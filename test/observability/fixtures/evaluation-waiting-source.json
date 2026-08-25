@@ -1,0 +1,7 @@
+{
+  "metricId": "QLT-025",
+  "sourceStatus": "WAITING_SOURCE",
+  "value": null,
+  "expectedUiLabel": "待外部评测数据",
+  "mustNotInfer": true
+}

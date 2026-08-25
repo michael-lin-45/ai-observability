@@ -94,6 +94,11 @@ management:
 # Prometheus 是默认热查询层；改为 sql 即可完全绕过 Prometheus。
 # 权威 metric_fact 写入始终开启，不依赖 Prometheus remote-write。
 observability:
+  alerts:
+    # DEMO 默认由本进程定时求值；生产多副本只允许 leader/统一调度节点设为 true。
+    scheduler-enabled: ${OBS_ALERT_SCHEDULER_ENABLED:true}
+    evaluation-interval-ms: ${OBS_ALERT_EVALUATION_INTERVAL_MS:30000}
+    evaluation-source: ${OBS_ALERT_EVALUATION_SOURCE:${OBS_METRIC_QUERY_SOURCE:prometheus}}
   metrics:
     query-source: ${OBS_METRIC_QUERY_SOURCE:prometheus}
     freshness-threshold: ${OBS_METRIC_FRESHNESS_THRESHOLD:PT10M}
@@ -103,6 +108,9 @@ observability:
       ttl: ${OBS_METRIC_CACHE_TTL:PT1M}
       default-window-alignment: ${OBS_METRIC_CACHE_WINDOW_ALIGNMENT:PT1M}
       failure-cooldown: ${OBS_METRIC_CACHE_FAILURE_COOLDOWN:PT30S}
+      # 单次 Redis 读/写操作的最长等待；远短于查询接口预算，
+      # 即便 OS TCP SYN 重传不受 connect-timeout 约束（如 Windows 黑洞 IP）也能快速降级。
+      op-timeout: ${OBS_METRIC_CACHE_OP_TIMEOUT:PT0.25S}
       max-entry-bytes: ${OBS_METRIC_CACHE_MAX_ENTRY_BYTES:262144}
     prometheus:
       base-url: ${OBS_PROMETHEUS_URL:http://127.0.0.1:9091}

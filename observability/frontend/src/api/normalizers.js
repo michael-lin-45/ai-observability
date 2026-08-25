@@ -1,0 +1,228 @@
+const EMPTY_ARRAY = Object.freeze([]);
+
+function firstDefined(...values) {
+  return values.find((value) => value !== undefined && value !== null);
+}
+
+function toFiniteNumber(value, fallback = 0) {
+  if (value === '' || value === null || value === undefined) return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function toUpperStatus(value, fallback = 'UNAVAILABLE') {
+  if (typeof value !== 'string' || value.trim() === '') return fallback;
+  return value.trim().toUpperCase();
+}
+
+function normalizeArray(value) {
+  return Array.isArray(value) ? value : EMPTY_ARRAY;
+}
+
+/**
+ * All list endpoints expose one stable, zero-based page contract to the UI.
+ * It accepts Spring Page-like maps, legacy arrays, and common records/items aliases.
+ */
+export function normalizePageEnvelope(payload, itemNormalizer = (item) => item) {
+  const source = Array.isArray(payload) ? {} : (payload || {});
+  const rawContent = Array.isArray(payload)
+    ? payload
+    : firstDefined(source.content, source.records, source.items, source.list, EMPTY_ARRAY);
+  const content = normalizeArray(rawContent).map(itemNormalizer);
+  const size = Math.max(0, toFiniteNumber(firstDefined(source.size, source.pageSize, source.limit), content.length));
+  const totalElements = Math.max(0, toFiniteNumber(firstDefined(source.totalElements, source.total), content.length));
+  const totalPages = Math.max(
+    0,
+    toFiniteNumber(source.totalPages, size > 0 ? Math.ceil(totalElements / size) : 0),
+  );
+  const number = Math.max(0, toFiniteNumber(firstDefined(source.number, source.page, source.pageNumber), 0));
+
+  return {
+    ...source,
+    content,
+    totalElements,
+    totalPages,
+    number,
+    size,
+  };
+}
+
+export function normalizeSessionTurn(turn = {}, index = 0) {
+  const turnNumber = Math.max(
+    1,
+    toFiniteNumber(firstDefined(turn.turnNumber, turn.turnIndex, turn.sequence, turn.sequenceNo), index + 1),
+  );
+  const durationMs = Math.max(
+    0,
+    toFiniteNumber(firstDefined(turn.durationMs, turn.duration_ms, turn.duration), 0),
+  );
+  const userMessage = firstDefined(turn.userMessage, turn.userQuery, turn.query, turn.inputProjection, '');
+  const aiMessage = firstDefined(turn.aiMessage, turn.aiResponse, turn.answer, turn.outputProjection, '');
+  const tokens = Math.max(
+    0,
+    toFiniteNumber(firstDefined(turn.tokens, turn.totalTokens, turn.tokenInput), 0),
+  );
+
+  return {
+    ...turn,
+    turnNumber,
+    turnIndex: turnNumber,
+    traceId: firstDefined(turn.traceId, turn.trace_id, null),
+    graphRunId: firstDefined(turn.graphRunId, turn.graph_run_id, null),
+    userMessage: userMessage == null ? '' : String(userMessage),
+    aiMessage: aiMessage == null ? '' : String(aiMessage),
+    status: toUpperStatus(firstDefined(turn.status, turn.outcome, turn.businessOutcome), 'UNKNOWN'),
+    durationMs,
+    duration: typeof turn.duration === 'string' ? turn.duration : `${durationMs}ms`,
+    tokens,
+    payloadAvailable: turn.payloadAvailable === true,
+  };
+}
+
+export function normalizeSessionDetail(payload) {
+  if (!payload) return null;
+  const rawTurns = Array.isArray(payload.turns) && payload.turns.length > 0
+    ? payload.turns
+    : normalizeArray(payload.timeline);
+  const turns = rawTurns.map(normalizeSessionTurn);
+  const totalDurationMs = Math.max(
+    0,
+    toFiniteNumber(firstDefined(payload.totalDurationMs, payload.durationMs, payload.duration), 0),
+  );
+  const totalTokens = Math.max(
+    0,
+    toFiniteNumber(firstDefined(payload.tokens, payload.totalTokens, payload.totalTokenInput), 0),
+  );
+
+  return {
+    ...payload,
+    turns,
+    totalDurationMs,
+    duration: totalDurationMs,
+    durationText: payload.durationText || formatDuration(totalDurationMs),
+    tokens: totalTokens,
+    summary: {
+      intentFlow: payload.summary?.intentFlow || payload.intentFlow || payload.agentChain || '-',
+      domainSwitches: toFiniteNumber(
+        firstDefined(payload.summary?.domainSwitches, payload.domainSwitches),
+        0,
+      ),
+      totalDuration: payload.summary?.totalDuration || payload.durationText || formatDuration(totalDurationMs),
+      totalTokens: toFiniteNumber(firstDefined(payload.summary?.totalTokens, totalTokens), 0),
+      ...(payload.summary || {}),
+    },
+  };
+}
+
+export function normalizeSpanNode(span = {}) {
+  const attributes = span.attributes && typeof span.attributes === 'object' ? span.attributes : {};
+  const durationMs = Math.max(
+    0,
+    toFiniteNumber(firstDefined(span.durationMs, span.duration_ms, span.duration), 0),
+  );
+  const spanKind = toUpperStatus(firstDefined(
+    span.spanKind,
+    span.span_kind,
+    attributes['obs.span.kind'],
+    attributes['span.kind'],
+  ), 'SPAN');
+
+  return {
+    ...span,
+    operationName: firstDefined(span.operationName, span.name, 'unnamed-span'),
+    spanKind,
+    durationMs,
+    statusCode: toUpperStatus(firstDefined(span.statusCode, span.status, span.outcome), 'UNSET'),
+    graphId: firstDefined(span.graphId, span.graph_id, attributes['graph.id'], null),
+    graphRunId: firstDefined(
+      span.graphRunId,
+      span.graph_run_id,
+      attributes['graph.run.id'],
+      attributes['graph_run_id'],
+      null,
+    ),
+    nodeId: firstDefined(span.nodeId, span.node_id, attributes['graph.node.id'], null),
+    outcome: toUpperStatus(firstDefined(span.outcome, attributes['graph.node.outcome'], span.statusCode), 'UNSET'),
+    attributes,
+    children: normalizeArray(span.children).map(normalizeSpanNode),
+  };
+}
+
+export function normalizeTraceDetail(payload) {
+  if (!payload) return null;
+  const durationMs = Math.max(
+    0,
+    toFiniteNumber(firstDefined(payload.durationMs, payload.totalDurationMs, payload.duration), 0),
+  );
+  const ttftMs = Math.max(0, toFiniteNumber(firstDefined(payload.ttftMs, payload.ttft), 0));
+
+  return {
+    ...payload,
+    durationMs,
+    totalDurationMs: durationMs,
+    ttftMs,
+    ttft: ttftMs,
+    statusCode: toUpperStatus(firstDefined(payload.statusCode, payload.status), 'UNSET'),
+    spanTree: normalizeArray(payload.spanTree).map(normalizeSpanNode),
+    waterfallSpans: normalizeArray(payload.waterfallSpans),
+  };
+}
+
+export function normalizeEvidence(evidence = {}) {
+  const metricIds = Array.isArray(evidence.metricIds)
+    ? evidence.metricIds
+    : [firstDefined(evidence.metricId, evidence.metric_id)].filter(Boolean);
+  return {
+    ...evidence,
+    metricIds,
+    metricId: firstDefined(evidence.metricId, evidence.metric_id, metricIds[0], null),
+    sourceStatus: toUpperStatus(firstDefined(evidence.sourceStatus, evidence.source_status), 'UNAVAILABLE'),
+    source: firstDefined(evidence.source, evidence.evidenceSource, evidence.evidence_source, 'unknown'),
+    sampleSize: toFiniteNumber(firstDefined(evidence.sampleSize, evidence.sample_size), 0),
+    window: {
+      start: firstDefined(evidence.window?.start, evidence.windowStart, evidence.evidenceWindowStart, null),
+      end: firstDefined(evidence.window?.end, evidence.windowEnd, evidence.evidenceWindowEnd, null),
+    },
+  };
+}
+
+/** Recursively normalizes only evidence envelopes; conclusions and values remain untouched. */
+export function normalizeInsightPayload(payload) {
+  if (Array.isArray(payload)) return payload.map(normalizeInsightPayload);
+  if (!payload || typeof payload !== 'object') return payload;
+
+  return Object.fromEntries(Object.entries(payload).map(([key, value]) => {
+    if (key === 'evidence') return [key, normalizeEvidence(value || {})];
+    return [key, normalizeInsightPayload(value)];
+  }));
+}
+
+export function normalizeAlertEvent(event = {}) {
+  return {
+    ...event,
+    metricId: firstDefined(event.metricId, event.metric_id, null),
+    sourceStatus: toUpperStatus(firstDefined(event.sourceStatus, event.source_status), 'UNAVAILABLE'),
+    source: firstDefined(event.source, event.evidenceSource, event.evidence_source, 'unknown'),
+    firedAt: firstDefined(event.firedAt, event.triggeredAt, event.triggered_at, null),
+    evidenceWindowStart: firstDefined(event.evidenceWindowStart, event.windowStart, null),
+    evidenceWindowEnd: firstDefined(event.evidenceWindowEnd, event.windowEnd, null),
+  };
+}
+
+export function normalizeAlertRule(rule = {}) {
+  const enabled = rule.enabled !== false;
+  return {
+    ...rule,
+    name: firstDefined(rule.name, rule.ruleName, '未命名规则'),
+    ruleName: firstDefined(rule.ruleName, rule.name, '未命名规则'),
+    status: firstDefined(rule.status, enabled ? 'active' : 'disabled'),
+    notify: firstDefined(rule.notify, rule.notifyChannels, '未配置'),
+    threshold: firstDefined(rule.threshold, '-'),
+  };
+}
+
+function formatDuration(durationMs) {
+  if (!durationMs) return '0ms';
+  if (durationMs < 1000) return `${durationMs}ms`;
+  return `${(durationMs / 1000).toFixed(durationMs < 10000 ? 1 : 0)}s`;
+}

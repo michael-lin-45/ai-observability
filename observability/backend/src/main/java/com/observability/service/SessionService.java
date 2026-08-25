@@ -180,6 +180,15 @@ public class SessionService {
             session.setChannel("chat");
         }
 
+        // Preserve the channel carried by the Session Bridge (APP, miniprogram,
+        // mobile_bank, ...).  The old implementation silently reset every new
+        // session to the generic "chat" label, making channel filters and replay
+        // dimensions inaccurate.
+        String channel = str(body.get("channel"), null);
+        if (channel != null && !channel.isBlank()) {
+            session.setChannel(channel.trim());
+        }
+
         // 更新元信息
         String userId = (String) body.getOrDefault("userId", extractUserId(sessionId));
         session.setUserId(userId);
@@ -244,6 +253,8 @@ public class SessionService {
 
             SessionTurn turn = new SessionTurn();
             turn.setSessionId(sessionId);
+            turn.setTurnId(str(t.get("turnId"), "turn-" + session.getTurnCount()));
+            turn.setSequenceNo(toLong(t.get("sequenceNo") != null ? t.get("sequenceNo") : t.get("sequence")));
             turn.setTurnNumber(session.getTurnCount());
             turn.setUserMessage(str(t.get("userMessage"), str(t.get("userInput"), "")));
             turn.setAiResponse(str(t.get("aiResponse"), ""));
@@ -253,6 +264,9 @@ public class SessionService {
             turn.setDurationMs(toLong(t.get("durationMs")));
             turn.setTokens(toLong(t.get("tokens")).intValue());
             turn.setTraceId(str(t.get("traceId"), ""));
+            turn.setGraphRunId(str(t.get("graphRunId"), null));
+            turn.setPayloadRef(str(t.get("payloadRef"), null));
+            turn.setPayloadAvailable(Boolean.TRUE.equals(toBoolean(t.get("payloadAvailable"))));
             turn.setStatus(str(t.get("status"), status));
             turn.setRerouteTriggered(Boolean.TRUE.equals(tReroute));
             turn.setTimestamp(now);

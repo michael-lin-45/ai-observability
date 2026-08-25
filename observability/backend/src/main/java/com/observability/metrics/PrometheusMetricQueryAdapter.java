@@ -1,6 +1,7 @@
 package com.observability.metrics;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -26,6 +27,7 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
     private final Clock clock;
     private final Duration freshnessThreshold;
 
+    @Autowired
     public PrometheusMetricQueryAdapter(
             PrometheusRangeClient client,
             @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold) {

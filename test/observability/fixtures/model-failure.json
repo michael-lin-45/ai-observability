@@ -1,0 +1,20 @@
+{
+  "scenario": "model-failure",
+  "sessionId": "fixture-session-model-failure",
+  "graphRunId": "fixture-graph-model-failure",
+  "intent": "WEALTH_INTERPRET",
+  "events": [
+    "GRAPH_RUN_STARTED",
+    "NODE_ENTERED:wealth_interpret",
+    "CHAT_MODEL_INVOKED",
+    "CHAT_MODEL_FAILED",
+    "NODE_FAILED",
+    "GRAPH_RUN_ENDED"
+  ],
+  "businessOutcome": "ERROR",
+  "expectedNodeSpans": ["wealth_interpret"],
+  "expectedChatSpans": 1,
+  "expectedErrorType": "low_sensitive",
+  "expectedReplayTurns": 1,
+  "mustNotContainInSpan": ["exception.message", "gen_ai.prompt", "gen_ai.completion"]
+}

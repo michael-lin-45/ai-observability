@@ -1,0 +1,131 @@
+import { describe, expect, test } from 'vitest';
+import {
+  normalizeAlertEvent,
+  normalizeInsightPayload,
+  normalizePageEnvelope,
+  normalizeSessionDetail,
+  normalizeTraceDetail,
+} from '../normalizers';
+
+describe('observability API normalizers', () => {
+  test('normalizes array and paged responses into one page envelope', () => {
+    expect(normalizePageEnvelope([{ id: 1 }])).toMatchObject({
+      content: [{ id: 1 }],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 1,
+    });
+
+    expect(normalizePageEnvelope({ records: [{ id: 2 }], total: '21', page: 2, pageSize: 10 }))
+      .toMatchObject({ content: [{ id: 2 }], totalElements: 21, totalPages: 3, number: 2, size: 10 });
+  });
+
+  test('normalizes session timeline into trace-linked graph turns without inventing payload', () => {
+    const result = normalizeSessionDetail({
+      sessionId: 'session-1',
+      totalDurationMs: 1200,
+      timeline: [{
+        sequence: 7,
+        graph_run_id: 'graph-run-7',
+        trace_id: 'trace-7',
+        query: '查询余额',
+        answer: null,
+        businessOutcome: 'WAITING_USER',
+        duration_ms: 320,
+      }],
+    });
+
+    expect(result.turns[0]).toMatchObject({
+      turnNumber: 7,
+      turnIndex: 7,
+      graphRunId: 'graph-run-7',
+      traceId: 'trace-7',
+      userMessage: '查询余额',
+      aiMessage: '',
+      status: 'WAITING_USER',
+      durationMs: 320,
+    });
+    expect(result.turns[0].payloadAvailable).toBe(false);
+  });
+
+  test('normalizes a recursive Graph Run to node to atomic span tree', () => {
+    const result = normalizeTraceDetail({
+      traceId: 'trace-1',
+      totalDurationMs: '960',
+      ttft: '220',
+      spanTree: [{
+        name: 'bank.transfer',
+        span_kind: 'GRAPH_RUN',
+        attributes: { 'graph.run.id': 'run-1' },
+        children: [{
+          operationName: 'extractParams',
+          spanKind: 'GRAPH_NODE',
+          node_id: 'extractParams',
+          outcome: 'COMPLETED',
+          children: [{
+            operationName: 'qwen-plus',
+            spanKind: 'GEN_AI',
+            statusCode: 'OK',
+          }],
+        }],
+      }],
+    });
+
+    expect(result).toMatchObject({ durationMs: 960, ttftMs: 220 });
+    expect(result.spanTree[0]).toMatchObject({
+      operationName: 'bank.transfer',
+      spanKind: 'GRAPH_RUN',
+      graphRunId: 'run-1',
+    });
+    expect(result.spanTree[0].children[0]).toMatchObject({
+      spanKind: 'GRAPH_NODE',
+      nodeId: 'extractParams',
+      outcome: 'COMPLETED',
+    });
+    expect(result.spanTree[0].children[0].children[0].spanKind).toBe('GEN_AI');
+  });
+
+  test('normalizes insight evidence and preserves non-numeric source states', () => {
+    const result = normalizeInsightPayload({
+      cards: [{
+        insightId: 'ins-1',
+        value: null,
+        evidence: {
+          metricId: 'QLT-021',
+          source_status: 'waiting_source',
+          evidenceSource: 'evaluation-system',
+          windowStart: '2026-08-25T00:00:00Z',
+          windowEnd: '2026-08-25T01:00:00Z',
+        },
+      }],
+    });
+
+    expect(result.cards[0].evidence).toMatchObject({
+      metricId: 'QLT-021',
+      sourceStatus: 'WAITING_SOURCE',
+      source: 'evaluation-system',
+      window: {
+        start: '2026-08-25T00:00:00Z',
+        end: '2026-08-25T01:00:00Z',
+      },
+    });
+    expect(result.cards[0].value).toBeNull();
+  });
+
+  test('normalizes alert evidence provenance', () => {
+    expect(normalizeAlertEvent({
+      id: 9,
+      metric_id: 'PERF-001',
+      sourceStatus: 'fresh',
+      evidenceSource: 'prometheus',
+      triggeredAt: '2026-08-25T01:02:03Z',
+    })).toMatchObject({
+      id: 9,
+      metricId: 'PERF-001',
+      sourceStatus: 'FRESH',
+      source: 'prometheus',
+      firedAt: '2026-08-25T01:02:03Z',
+    });
+  });
+});

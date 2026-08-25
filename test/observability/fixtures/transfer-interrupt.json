@@ -1,0 +1,8 @@
+{
+  "scenario": "transfer-interrupt-resume",
+  "sessionId": "fixture-session-interrupt",
+  "graphRunId": "fixture-graph-interrupt",
+  "events": ["TRANSFER_STARTED", "WAITING_USER", "TRANSFER_RESUMED", "TRANSFER_SUCCESS"],
+  "expectedReplayTurns": 2,
+  "expectedIdempotency": true
+}

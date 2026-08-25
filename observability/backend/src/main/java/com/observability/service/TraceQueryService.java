@@ -108,8 +108,12 @@ public class TraceQueryService {
         // 用子树正常 CLIENT span 的墙钟包络兜底重算，确保 E2E / 业务层 / TTFT 展示正确。
         SpanDurationNormalizer.normalize(spans);
 
-        // Filter to last L0->L1->L2 agent chain (handles reRoute scenarios)
-        List<SpanEntity> chainSpans = extractLastAgentChain(spans);
+        // Graph traces must retain the structural Graph Run and executed Node
+        // parents; filtering from the last L0 would orphan those nodes.  Legacy
+        // non-Graph traces keep the reRoute-aware last-agent-chain projection.
+        List<SpanEntity> chainSpans = containsGraphStructure(spans)
+                ? spans
+                : extractLastAgentChain(spans);
         // Build span tree from filtered chain
         List<SpanNodeVO> spanTree = buildSpanTree(chainSpans);
 
@@ -173,7 +177,12 @@ public class TraceQueryService {
         // 单请求视角：意图与 Agent 路径取该 trace 内「最后一段」业务链，
         // 避免把被多轮复用同一个 traceId 的整段会话当成一次请求（表现为"session 内容"）。
         String[] summary = buildTraceSummaryFromSpans(spans);
-        vo.setIntent(summary[0] != null ? summary[0] : "未识别");
+        String resolvedIntent = summary[0];
+        if (resolvedIntent == null || resolvedIntent.isBlank() || "未识别".equals(resolvedIntent)) {
+            Map<String, String> rootAttrs = parseAttributes(firstSpan.getAttributes());
+            resolvedIntent = rootAttrs.getOrDefault("intent", rootAttrs.get("domain"));
+        }
+        vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
         vo.setAgentChain(summary[1]);
 
         // TTFT — compute from first LLM span startTime vs trace root startTime
@@ -326,6 +335,19 @@ public class TraceQueryService {
         return vo;
     }
 
+    private boolean containsGraphStructure(List<SpanEntity> spans) {
+        for (SpanEntity span : spans) {
+            String attrs = span.getAttributes();
+            if (attrs != null && (attrs.contains("graph.run.id")
+                    || attrs.contains("graph.node.id")
+                    || attrs.contains("GRAPH_RUN")
+                    || attrs.contains("GRAPH_NODE"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * 构建一条 trace 内完整的分层路径（按时间顺序，含重路由回环）。
      * 例如正常: "L0 → L1-LLM1 → L1-LLM2 → L2"
@@ -414,37 +436,15 @@ public class TraceQueryService {
     }
 
     /**
-     * 计算 TTFT（首 Token 时延）——加权公式。
+     * 计算端到端 TTFT（请求进入到最终回复首 Token 的墙钟时延）。
      *
-     * <p><b>用户权威定义</b>：TTFT = Σ(中间层 Agent TPOT) + Σ(最深层非最终 LLM TOPT) + 最深层最终 LLM TTFT</p>
+     * <p>核心埋点写入的 {@code llm.first_token_time} 是请求时间轴上的绝对 epoch 毫秒（也兼容相对
+     * 请求起点的旧值），因此 TTFT 直接等于最深业务层最终 answer span 的首 Token 时刻减去请求起点。
+     * Agent/LLM span 的 startTime 与 duration 已经体现在这条墙钟时间轴中，不能再次累加，否则会重复计时。</p>
      *
-     * <p>流程：L0 → L1 → L2 三个 Agent 层，异常时可在任一层中断。取最深层 Agent（L2 &gt; L1 &gt; L0）
-     * 首次完整回复 span 的 TTFT，加中间路径上所有 Agent 的 TPOT。</p>
-     *
-     * <p><b>具体公式</b>（以 L2 为最深层、L2 内有 2 次 LLM 为例）：</p>
-     * <pre>TTFT = L0_TPOT + L1_TPOT + L2_LLM1_TOPT + L2_LLM2_TTFT</pre>
-     * <ul>
-     *   <li>L0_TPOT = L0 Agent span（如 DomainRouter）的墙钟耗时（duration）</li>
-     *   <li>L1_TPOT = L1 Agent span 的墙钟耗时（duration，非 LLM 调用 span）</li>
-     *   <li>L2-LLM1 TOPT = L2 第一次 LLM 调用的墙钟耗时（duration）</li>
-     *   <li>L2-LLM2 TTFT = L2 第二次 LLM 调用（最终产出完整回复那次）的 TTFT</li>
-     * </ul>
-     *
-     * <p><b>推广算法</b>：</p>
-     * <ol>
-     *   <li>按 agent.layer 属性或 operationName 前缀确定每个 span 的层级 rank（L0=1, L1=2, L2=3）</li>
-     *   <li>找出最深层 rank（maxRank）</li>
-     *   <li>对每一非最深层（L0 .. maxRank-1）：取该层 Agent span 的总 duration，累加为中间路径 TPOT</li>
-     *   <li>最深层内：收集所有 LLM span 按 startTime 排序，取最晚开始者作为"最终 answer span"；
-     *       非最终 LLM span 的墙钟耗时（duration）累加为 TOPT；
-     *       最终 LLM span 取其自身的 TTFT（优先 llm.first_token_time 属性，缺失时用 span.startTime 作为保守下界）</li>
-     *   <li>TTFT = sum(中间层 TPOT) + sum(非最终 LLM TOPT) + 最终 LLM TTFT</li>
-     *   <li>护栏：结果必须 &gt; 0 且 ≤ trace 总时长；超过总时长时取 最终 LLM span.startTime − rootStart 为兜底（仍超则返回 null）</li>
-     * </ol>
-     *
-     * <p><b>关键注意</b>：firstTokenAbsMs() 当前 Core 不写 llm.first_token_time 属性，实际总 fallback 到
-     * span.startTime —— 这意味着最终 LLM 的 TTFT 只有 span.startTime − rootStart（缺失了 span 自身内部的
-     * 首 token 延迟）。本次实现至少确保公式结构正确，数据缺位问题后续再治本。</p>
+     * <p>最深层存在多个调用时，选择最后开始且真正产出 Token 的 span；Cleanup/Finalize 等不产出
+     * Token 的尾部 span 不参与选择。缺少首 Token 属性时以 answer span 的 startTime 作为保守下界；
+     * 最深层完全没有 answer span 时，以该层 Agent span 的 startTime 兜底。</p>
      */
     public Long computeTTFT(List<SpanEntity> spans) {
         if (spans == null || spans.isEmpty()) return null;
@@ -475,27 +475,18 @@ public class TraceQueryService {
         }
         if (maxRank <= 0) return null;
 
-        // 4) 中间层 TPOT：对 L0 .. maxRank-1 层，取 Agent span 的 duration 累加
-        long intermediateTpot = 0;
-        for (int layer = 1; layer < maxRank; layer++) {
-            SpanEntity agentSpan = findAgentSpanForLayer(spans, layer);
-            if (agentSpan != null && agentSpan.getDurationMs() != null && agentSpan.getDurationMs() > 0) {
-                intermediateTpot += agentSpan.getDurationMs();
-            }
-        }
-
-        // 5) 最深层：收集 LLM span 按 startTime 排序，最晚开始者为最终 answer span
-        List<SpanEntity> deepestLLMSpans = new ArrayList<>();
+        // 4) 最深层：只收集真正产出 Token 的 span，按 startTime 选择最终 answer span
+        List<SpanEntity> answerSpans = new ArrayList<>();
         for (var s : spans) {
-            if (layerRankOf(s) == maxRank && isLLMSpan(s)) {
-                deepestLLMSpans.add(s);
+            if (layerRankOf(s) == maxRank && isAnswerProducing(s)) {
+                answerSpans.add(s);
             }
         }
-        deepestLLMSpans.sort(Comparator.comparing(s ->
+        answerSpans.sort(Comparator.comparing(s ->
                 s.getStartTime() == null ? Instant.EPOCH : s.getStartTime()));
 
-        if (deepestLLMSpans.isEmpty()) {
-            // 最深层无 LLM span → 用 Agent span 的 startTime 作为兜底
+        if (answerSpans.isEmpty()) {
+            // 最深层无 answer span → 用 Agent span 的 startTime 作为兜底
             SpanEntity agentSpan = findAgentSpanForLayer(spans, maxRank);
             if (agentSpan != null && agentSpan.getStartTime() != null) {
                 long fallback = agentSpan.getStartTime().toEpochMilli() - rootStart;
@@ -504,30 +495,17 @@ public class TraceQueryService {
             return null;
         }
 
-        // 非最终 LLM span（第一个到倒数第二个）的墙钟耗时累加 → TOPT
-        long nonFinalTopt = 0;
-        for (int i = 0; i < deepestLLMSpans.size() - 1; i++) {
-            SpanEntity s = deepestLLMSpans.get(i);
-            if (s.getDurationMs() != null && s.getDurationMs() > 0) {
-                nonFinalTopt += s.getDurationMs();
-            }
-        }
+        SpanEntity finalAnswer = answerSpans.get(answerSpans.size() - 1);
+        long ttft = firstTokenAbsMs(finalAnswer, rootStart) - rootStart;
 
-        // 最终 LLM span 的 TTFT
-        SpanEntity finalLLM = deepestLLMSpans.get(deepestLLMSpans.size() - 1);
-        long finalTTFT = firstTokenAbsMs(finalLLM, rootStart) - rootStart;
-
-        // 6) 求和
-        long ttft = intermediateTpot + nonFinalTopt + finalTTFT;
-
-        // 7) 护栏
+        // 5) 护栏
         if (ttft <= 0) return null;
         if (ttft > totalDurationMs) {
-            // 选错了 span 或某层 duration 畸大。回退到最终 LLM span 起点 − 请求起点
+            // 属性异常时回退到最终 answer span 起点 − 请求起点
             log.debug("[TraceQuery] computeTTFT guardrail: ttft={}ms exceeds totalDuration={}ms, "
                     + "falling back to answer span start", ttft, totalDurationMs);
-            long safe = (finalLLM.getStartTime() != null)
-                    ? (finalLLM.getStartTime().toEpochMilli() - rootStart) : totalDurationMs;
+            long safe = (finalAnswer.getStartTime() != null)
+                    ? (finalAnswer.getStartTime().toEpochMilli() - rootStart) : totalDurationMs;
             return (safe > 0 && safe <= totalDurationMs) ? safe : null;
         }
         return ttft;
@@ -626,9 +604,8 @@ public class TraceQueryService {
      * answer span 首 TOKEN 的绝对墙钟时间（epoch ms）。
      * 优先用属性 {@code llm.first_token_time}；缺失时用该 span 自身 startTime 作为保守下界。
      *
-     * <p>单位说明：Core 当前只写 {@code llm.first_token.latency}（Histogram，相对耗时 ms），
-     * 并不写 {@code llm.first_token_time} 属性，因此该属性在现有数据里通常缺失、走 startTime 兜底。
-     * 若未来被写入，按名称 {@code ...time} 推断为「绝对 epoch 毫秒」（与 {@code ...latency} 相对耗时区分）：
+     * <p>单位说明：Core 写入的 {@code llm.first_token_time} 为绝对 epoch 毫秒；为兼容旧数据，
+     * 若收到较小值则按「相对请求起点的耗时 ms」解释：
      * 值 ≥ 1e12 视为绝对 epoch，直接返回；否则视为「相对请求起点的耗时 ms」，返回 rootStart + v。
      */
     private long firstTokenAbsMs(SpanEntity s, long rootStart) {
@@ -1054,10 +1031,24 @@ public class TraceQueryService {
                     else if (!t.equals(v)) raw.put(key, t);
                 }
             }
+            // OTel semantic convention uses dotted baggage/attribute keys.  Normalize
+            // them to the legacy underscore/camel aliases consumed by the query layer so
+            // trace↔session joins work regardless of which producer emitted the span.
+            copyAttributeAlias(raw, "session.id", "session_id");
+            copyAttributeAlias(raw, "user.id", "user_id");
+            copyAttributeAlias(raw, "span.kind", "ai.span.kind");
             return raw;
         } catch (Exception e) {
             log.debug("[TraceQuery] Failed to parse attributes: {}", e.getMessage());
             return Map.of();
+        }
+    }
+
+    private void copyAttributeAlias(Map<String, String> attrs, String source, String target) {
+        String sourceValue = attrs.get(source);
+        if ((attrs.get(target) == null || attrs.get(target).isBlank())
+                && sourceValue != null && !sourceValue.isBlank()) {
+            attrs.put(target, sourceValue.trim());
         }
     }
 
@@ -1297,6 +1288,18 @@ public class TraceQueryService {
         Map<String, String> attrs = parseAttributes(biz.getAttributes());
         if (sessionId == null || sessionId.isBlank()) sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", null));
         String userId = attrs.getOrDefault("user_id", attrs.getOrDefault("userId", null));
+        // Standard OTel context attributes are usually attached to the HTTP root
+        // rather than the first business span.  Merge the root as a fallback so
+        // trace list rows retain the session/user join and filters remain useful.
+        if (biz != first) {
+            Map<String, String> rootAttrs = parseAttributes(first.getAttributes());
+            if (sessionId == null || sessionId.isBlank()) {
+                sessionId = rootAttrs.getOrDefault("session_id", rootAttrs.getOrDefault("sessionId", null));
+            }
+            if (userId == null || userId.isBlank()) {
+                userId = rootAttrs.getOrDefault("user_id", rootAttrs.getOrDefault("userId", null));
+            }
+        }
         String sessionDomain = null;
 
         if (sessionId != null && !sessionId.isBlank()) {
@@ -1318,7 +1321,12 @@ public class TraceQueryService {
         // 单请求视角：意图与 Agent 路径取该 trace 内「最后一段」业务链，
         // 避免把被多轮复用同一个 traceId 的整段会话当成一次请求（表现为"session 内容"）。
         String[] summary = buildTraceSummaryFromSpans(spans);
-        vo.setIntent(summary[0] != null ? summary[0] : "未识别");
+        String resolvedIntent = summary[0];
+        if (resolvedIntent == null || resolvedIntent.isBlank() || "未识别".equals(resolvedIntent)) {
+            Map<String, String> rootAttrs = parseAttributes(first.getAttributes());
+            resolvedIntent = rootAttrs.getOrDefault("intent", rootAttrs.get("domain"));
+        }
+        vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
         vo.setAgentChain(summary[1]);
         Long ttft = computeTTFT(spans);
         vo.setTtftMs(ttft != null ? ttft : null);

@@ -1,0 +1,9 @@
+{
+  "scenario": "transfer-success",
+  "sessionId": "fixture-session-success",
+  "graphRunId": "fixture-graph-success",
+  "intent": "TRANSFER",
+  "businessOutcome": "SUCCESS",
+  "expectedReplayTurns": 1,
+  "expectedSpanKinds": ["GRAPH_RUN", "BUSINESS_NODE", "SPRING_AI_CALL"]
+}

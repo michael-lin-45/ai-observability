@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.model.MetricFact;
 import com.observability.repository.MetricFactRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +31,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private final Clock clock;
     private final Duration freshnessThreshold;
 
+    @Autowired
     public SqlMetricQueryAdapter(
             MetricFactRepository repository,
             ObjectMapper objectMapper,

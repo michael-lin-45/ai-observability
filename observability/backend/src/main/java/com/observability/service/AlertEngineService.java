@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -87,7 +86,6 @@ public class AlertEngineService {
         this.evaluationSource = evaluationSource;
     }
 
-    @Scheduled(fixedRateString = "${observability.alerts.evaluation-interval-ms:30000}")
     public void evaluateRules() {
         List<AlertRule> rules = ruleRepo.findByEnabledTrue();
         Instant now = Instant.now();

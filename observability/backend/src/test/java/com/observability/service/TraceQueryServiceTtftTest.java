@@ -78,6 +78,20 @@ class TraceQueryServiceTtftTest {
         return sb.toString();
     }
 
+    @Test
+    void normalizesOtelDottedSessionAndUserAttributes() throws Exception {
+        Method parser = TraceQueryService.class.getDeclaredMethod("parseAttributes", String.class);
+        parser.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, String> parsed = (Map<String, String>) parser.invoke(traceSvc,
+                "{\"session.id\":\"session-demo-001\",\"user.id\":\"u-demo-001\",\"intent\":\"TRANSFER\"}");
+
+        assertEquals("session-demo-001", parsed.get("session_id"));
+        assertEquals("u-demo-001", parsed.get("user_id"));
+        assertEquals("TRANSFER", parsed.get("intent"));
+    }
+
     // ───────────────────────── A. computeTTFT 单元测试 ─────────────────────────
 
     /**

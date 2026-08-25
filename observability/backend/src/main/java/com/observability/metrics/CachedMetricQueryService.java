@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -49,6 +51,7 @@ public class CachedMetricQueryService {
     private final Duration ttl;
     private final Duration freshnessThreshold;
     private final Duration failureCooldown;
+    private final Duration redisOpTimeout;
     private final int maxEntryBytes;
     private final AtomicLong redisUnavailableUntilEpochMillis = new AtomicLong();
     private final ConcurrentHashMap<String, CompletableFuture<MetricQueryResult>> inFlight =
@@ -62,9 +65,10 @@ public class CachedMetricQueryService {
             @Value("${observability.metrics.cache.ttl:PT1M}") Duration ttl,
             @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold,
             @Value("${observability.metrics.cache.failure-cooldown:PT30S}") Duration failureCooldown,
+            @Value("${observability.metrics.cache.op-timeout:PT0.25S}") Duration redisOpTimeout,
             @Value("${observability.metrics.cache.max-entry-bytes:262144}") int maxEntryBytes) {
         this(redis, objectMapper, Clock.systemUTC(), redisKeys, ttl, freshnessThreshold,
-                failureCooldown, maxEntryBytes);
+                failureCooldown, redisOpTimeout, maxEntryBytes);
     }
 
     CachedMetricQueryService(
@@ -76,7 +80,7 @@ public class CachedMetricQueryService {
             Duration freshnessThreshold,
             int maxEntryBytes) {
         this(redis, objectMapper, clock, namespace, ttl, freshnessThreshold,
-                Duration.ofSeconds(30), maxEntryBytes);
+                Duration.ofSeconds(30), Duration.ofMillis(250), maxEntryBytes);
     }
 
     CachedMetricQueryService(
@@ -88,8 +92,22 @@ public class CachedMetricQueryService {
             Duration freshnessThreshold,
             Duration failureCooldown,
             int maxEntryBytes) {
+        this(redis, objectMapper, clock, namespace, ttl, freshnessThreshold,
+                failureCooldown, Duration.ofMillis(250), maxEntryBytes);
+    }
+
+    CachedMetricQueryService(
+            StringRedisTemplate redis,
+            ObjectMapper objectMapper,
+            Clock clock,
+            String namespace,
+            Duration ttl,
+            Duration freshnessThreshold,
+            Duration failureCooldown,
+            Duration redisOpTimeout,
+            int maxEntryBytes) {
         this(redis, objectMapper, clock, new ObservabilityRedisKeys(namespace), ttl,
-                freshnessThreshold, failureCooldown, maxEntryBytes);
+                freshnessThreshold, failureCooldown, redisOpTimeout, maxEntryBytes);
     }
 
     private CachedMetricQueryService(
@@ -100,6 +118,7 @@ public class CachedMetricQueryService {
             Duration ttl,
             Duration freshnessThreshold,
             Duration failureCooldown,
+            Duration redisOpTimeout,
             int maxEntryBytes) {
         this.redis = redis;
         this.objectMapper = objectMapper;
@@ -108,6 +127,7 @@ public class CachedMetricQueryService {
         this.ttl = requirePositive(ttl, "ttl");
         this.freshnessThreshold = requirePositive(freshnessThreshold, "freshnessThreshold");
         this.failureCooldown = requirePositive(failureCooldown, "failureCooldown");
+        this.redisOpTimeout = requirePositive(redisOpTimeout, "redisOpTimeout");
         if (maxEntryBytes <= 0) {
             throw new IllegalArgumentException("maxEntryBytes must be positive");
         }
@@ -167,11 +187,24 @@ public class CachedMetricQueryService {
     }
 
     private CacheLookup read(String key, MetricQuery query) {
+        String json;
         try {
-            String json = redis.opsForValue().get(key);
-            if (json == null || json.isBlank()) {
-                return CacheLookup.miss();
-            }
+            json = redisGetWithTimeout(key);
+        } catch (RedisOpTimeoutException timeout) {
+            markRedisUnavailable();
+            log.debug("[MetricCache] Read timed out after {} ms errorType=Timeout",
+                    redisOpTimeout.toMillis());
+            return CacheLookup.redisFailure();
+        } catch (RuntimeException exception) {
+            markRedisUnavailable();
+            log.debug("[MetricCache] Read bypassed errorType={}",
+                    exception.getClass().getSimpleName());
+            return CacheLookup.redisFailure();
+        }
+        if (json == null || json.isBlank()) {
+            return CacheLookup.miss();
+        }
+        try {
             MetricQueryResult cached = objectMapper.readValue(json, MetricQueryResult.class);
             if (!matches(query, cached) || !cacheable(cached)) {
                 log.warn("[MetricCache] Ignored invalid cached entry");
@@ -182,10 +215,6 @@ public class CachedMetricQueryService {
             log.debug("[MetricCache] Corrupt entry bypassed errorType={}",
                     exception.getClass().getSimpleName());
             return CacheLookup.miss();
-        } catch (RuntimeException exception) {
-            markRedisUnavailable();
-            log.debug("[MetricCache] Read bypassed errorType={}", exception.getClass().getSimpleName());
-            return CacheLookup.redisFailure();
         }
     }
 
@@ -193,19 +222,86 @@ public class CachedMetricQueryService {
         if (!cacheable(result)) {
             return;
         }
+        String json;
         try {
-            String json = objectMapper.writeValueAsString(result);
-            if (json.getBytes(StandardCharsets.UTF_8).length > maxEntryBytes) {
-                log.debug("[MetricCache] Entry skipped reason=max-size");
-                return;
-            }
-            redis.opsForValue().set(key, json, ttl);
+            json = objectMapper.writeValueAsString(result);
         } catch (JsonProcessingException exception) {
             log.debug("[MetricCache] Serialization bypassed errorType={}",
                     exception.getClass().getSimpleName());
+            return;
+        }
+        if (json.getBytes(StandardCharsets.UTF_8).length > maxEntryBytes) {
+            log.debug("[MetricCache] Entry skipped reason=max-size");
+            return;
+        }
+        try {
+            redisSetWithTimeout(key, json);
+        } catch (RedisOpTimeoutException timeout) {
+            markRedisUnavailable();
+            log.debug("[MetricCache] Write timed out after {} ms errorType=Timeout",
+                    redisOpTimeout.toMillis());
         } catch (RuntimeException exception) {
             markRedisUnavailable();
-            log.debug("[MetricCache] Write bypassed errorType={}", exception.getClass().getSimpleName());
+            log.debug("[MetricCache] Write bypassed errorType={}",
+                    exception.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Run a Redis GET with a bounded operation timeout. Even when the configured
+     * connect/command timeouts are not honored by the OS TCP stack (e.g. SYN
+     * retransmission to a black-hole IP on Windows), this guard ensures cache reads
+     * never block the request thread longer than {@link #redisOpTimeout}.
+     */
+    private String redisGetWithTimeout(String key) {
+        CompletableFuture<String> future = CompletableFuture.supplyAsync(
+                () -> redis.opsForValue().get(key));
+        try {
+            return future.get(redisOpTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            future.cancel(true);
+            throw new RedisOpTimeoutException("get", redisOpTimeout);
+        } catch (ExecutionException execution) {
+            Throwable cause = execution.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
+            throw new IllegalStateException("Unexpected Redis get failure", cause);
+        } catch (InterruptedException interrupt) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted during Redis get", interrupt);
+        }
+    }
+
+    private void redisSetWithTimeout(String key, String json) {
+        CompletableFuture<Void> future = CompletableFuture.runAsync(
+                () -> redis.opsForValue().set(key, json, ttl));
+        try {
+            future.get(redisOpTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            future.cancel(true);
+            throw new RedisOpTimeoutException("set", redisOpTimeout);
+        } catch (ExecutionException execution) {
+            Throwable cause = execution.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
+            throw new IllegalStateException("Unexpected Redis set failure", cause);
+        } catch (InterruptedException interrupt) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted during Redis set", interrupt);
+        }
+    }
+
+    private static final class RedisOpTimeoutException extends RuntimeException {
+        RedisOpTimeoutException(String op, Duration timeout) {
+            super("Redis " + op + " exceeded " + timeout.toMillis() + "ms");
         }
     }
 

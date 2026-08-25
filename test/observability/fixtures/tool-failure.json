@@ -1,0 +1,20 @@
+{
+  "scenario": "tool-failure",
+  "sessionId": "fixture-session-tool-failure",
+  "graphRunId": "fixture-graph-tool-failure",
+  "intent": "TRANSFER",
+  "events": [
+    "GRAPH_RUN_STARTED",
+    "NODE_ENTERED:executeTransfer",
+    "TOOL_INVOKED:transfer",
+    "TOOL_FAILED",
+    "NODE_FAILED",
+    "GRAPH_RUN_ENDED"
+  ],
+  "businessOutcome": "ERROR",
+  "expectedNodeSpans": ["executeTransfer"],
+  "expectedToolSpans": 1,
+  "expectedErrorType": "low_sensitive",
+  "expectedReplayTurns": 1,
+  "mustNotContainInSpan": ["exception.message", "rag.query"]
+}

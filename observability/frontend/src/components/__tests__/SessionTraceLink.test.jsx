@@ -1,0 +1,69 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import SessionDetailModal from '../SessionDetailModal';
+
+vi.mock('../../api/client', () => ({
+  submitSatisfaction: vi.fn(() => Promise.resolve()),
+}));
+
+const session = {
+  sessionId: 'session-91',
+  status: 'active',
+  userId: 'user-1',
+  channel: '手机银行',
+  timeRange: '20:00 - 20:01',
+  durationText: '1.5s',
+  tokens: 120,
+  turns: [
+    {
+      turnNumber: 1,
+      turnId: 'turn-1',
+      traceId: 'trace-turn-1',
+      graphRunId: 'graph-run-91',
+      time: '20:00:00',
+      intent: 'TRANSFER',
+      agentPath: 'bank.transfer',
+      confidence: 0.98,
+      duration: '1.5s',
+      tokens: 120,
+      status: 'WAITING_USER',
+      userMessage: '给 13800138000 转账到 6222021234567890123',
+      aiMessage: '已记录账号 6222021234567890123，请补充收款人',
+    },
+  ],
+};
+
+test('a session turn exposes graph run and opens its own trace', () => {
+  const onTraceClick = vi.fn();
+  render(
+    <SessionDetailModal
+      visible
+      session={session}
+      onClose={() => {}}
+      onTraceClick={onTraceClick}
+    />,
+  );
+
+  expect(screen.getByText('Graph Run')).toBeInTheDocument();
+  expect(screen.getByText('graph-run-91')).toBeInTheDocument();
+  expect(screen.getByText('等待用户补充')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /查看本轮 Trace/i }));
+  expect(onTraceClick).toHaveBeenCalledWith('trace-turn-1');
+});
+
+test('session replay applies browser-side masking as defense in depth', () => {
+  render(
+    <SessionDetailModal
+      visible
+      session={session}
+      onClose={() => {}}
+      onTraceClick={() => {}}
+    />,
+  );
+
+  expect(screen.queryByText(/13800138000/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/6222021234567890123/)).not.toBeInTheDocument();
+  expect(screen.getByText(/138\*{4}8000/)).toBeInTheDocument();
+  expect(screen.getAllByText(/6222\*+0123/).length).toBeGreaterThan(0);
+});
