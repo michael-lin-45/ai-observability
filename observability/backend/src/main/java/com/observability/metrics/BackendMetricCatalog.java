@@ -1,0 +1,300 @@
+package com.observability.metrics;
+
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Component;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+import java.io.InputStream;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** Fail-closed backend view of the generated 84-item metric catalog. */
+@Component
+public class BackendMetricCatalog {
+
+    private static final String RESOURCE = "observability/metric-catalog-v1.yaml";
+    private static final Duration MAX_QUERY_RANGE = Duration.ofHours(24);
+    private static final int MAX_QUERY_TAGS = 8;
+    private static final int MAX_TAG_VALUE_LENGTH = 128;
+    private static final Set<String> QUERY_WINDOWS = Set.of("5m");
+    private static final Set<String> NON_REALTIME_STATUSES = Set.of(
+            "WAITING_EXTERNAL", "WAITING_EVALUATION");
+    private static final Map<String, String> STANDARD_TAG_ALIASES = Map.ofEntries(
+            Map.entry("gen_ai.provider.name", "provider"),
+            Map.entry("gen_ai.system", "provider"),
+            Map.entry("gen_ai.request.model", "model"),
+            Map.entry("gen_ai.response.model", "model"));
+
+    private final Map<String, Definition> byId;
+    private final List<Definition> definitions;
+
+    public BackendMetricCatalog() {
+        this.definitions = load();
+        LinkedHashMap<String, Definition> index = new LinkedHashMap<>();
+        for (Definition definition : definitions) {
+            if (index.put(definition.id(), definition) != null) {
+                throw new IllegalStateException("Duplicate metric ID in generated catalog");
+            }
+        }
+        this.byId = Map.copyOf(index);
+        for (Definition definition : definitions) {
+            if (!byId.containsKey(definition.canonicalMetricId())) {
+                throw new IllegalStateException("Unknown canonical metric ID in generated catalog");
+            }
+        }
+    }
+
+    public ResolvedMetric resolveForIngest(
+            String metricName,
+            String explicitMetricId,
+            MetricInstrument instrument,
+            String sourceUnit,
+            Map<String, String> sourceAttributes) {
+        Map<String, String> attributes = normalizeAttributes(sourceAttributes);
+        Definition definition = explicitMetricId == null || explicitMetricId.isBlank()
+                ? resolveByNameAndFixedTags(metricName, attributes)
+                : requireDefinition(explicitMetricId);
+        Definition canonical = requireDefinition(definition.canonicalMetricId());
+        if (NON_REALTIME_STATUSES.contains(canonical.status())) {
+            throw new IllegalArgumentException(
+                    "Metric requires an external or evaluation source and cannot be ingested as realtime OTLP");
+        }
+        if (!canonical.canonicalName().equals(metricName)) {
+            throw new IllegalArgumentException("Metric canonical name does not match catalog");
+        }
+        if (canonical.instrument() != instrument) {
+            throw new IllegalArgumentException("Metric instrument does not match catalog");
+        }
+        LinkedHashMap<String, String> projected = new LinkedHashMap<>();
+        for (String allowed : canonical.allowedTags()) {
+            String value = attributes.get(allowed);
+            if (value != null) {
+                validateTagValue(value);
+                projected.put(allowed, value);
+            }
+        }
+        canonical.fixedTags().forEach((key, fixedValue) -> {
+            String supplied = attributes.get(key);
+            if (supplied != null && !fixedValue.equals(supplied)) {
+                throw new IllegalArgumentException("Metric fixed tag does not match catalog");
+            }
+            projected.put(key, fixedValue);
+        });
+        return new ResolvedMetric(
+                canonical.id(), canonical.canonicalName(), canonical.instrument(),
+                unitScale(sourceUnit, canonical.unit()), Map.copyOf(projected));
+    }
+
+    /** True when the physical metric name is governed by the generated catalog. */
+    public boolean governsCanonicalName(String metricName) {
+        if (metricName == null || metricName.isBlank()) {
+            return false;
+        }
+        return definitions.stream()
+                .filter(definition -> definition.id().equals(definition.canonicalMetricId()))
+                .anyMatch(definition -> definition.canonicalName().equals(metricName));
+    }
+
+    /** Public read-only catalog projection used by alerts and insight evidence. */
+    public MetricDescriptor describe(String metricId) {
+        Definition requested = requireDefinition(metricId);
+        Definition canonical = requireDefinition(requested.canonicalMetricId());
+        return new MetricDescriptor(
+                requested.id(), canonical.id(), canonical.canonicalName(),
+                canonical.instrument(), canonical.unit(), canonical.status(),
+                canonical.allowedTags(), canonical.fixedTags());
+    }
+
+    public MetricQuery governQuery(
+            String metricId,
+            String callerCanonicalName,
+            Instant from,
+            Instant to,
+            String window,
+            Map<String, String> requestedTags) {
+        Definition requested = requireDefinition(metricId);
+        Definition canonical = requireDefinition(requested.canonicalMetricId());
+        if (callerCanonicalName != null && !callerCanonicalName.isBlank()
+                && !canonical.canonicalName().equals(callerCanonicalName)) {
+            throw new IllegalArgumentException("Metric canonical name does not match catalog");
+        }
+        if (from == null || to == null || from.isAfter(to)
+                || Duration.between(from, to).compareTo(MAX_QUERY_RANGE) > 0) {
+            throw new IllegalArgumentException("Metric query range is invalid or too large");
+        }
+        if (!QUERY_WINDOWS.contains(window)) {
+            throw new IllegalArgumentException("Metric query window is not available");
+        }
+        Map<String, String> tags = requestedTags == null ? Map.of() : requestedTags;
+        if (tags.size() > MAX_QUERY_TAGS || !canonical.allowedTags().containsAll(tags.keySet())) {
+            throw new IllegalArgumentException("Metric query contains unsupported tags");
+        }
+        LinkedHashMap<String, String> governedTags = new LinkedHashMap<>();
+        tags.forEach((key, value) -> {
+            validateTagValue(value);
+            governedTags.put(key, value);
+        });
+        canonical.fixedTags().forEach((key, fixedValue) -> {
+            String supplied = governedTags.get(key);
+            if (supplied != null && !fixedValue.equals(supplied)) {
+                throw new IllegalArgumentException("Metric query fixed tag does not match catalog");
+            }
+            governedTags.put(key, fixedValue);
+        });
+        return new MetricQuery(
+                canonical.id(), canonical.canonicalName(), from, to, window, governedTags);
+    }
+
+    private Definition resolveByNameAndFixedTags(String metricName, Map<String, String> attributes) {
+        List<Definition> candidates = definitions.stream()
+                .filter(definition -> definition.id().equals(definition.canonicalMetricId()))
+                .filter(definition -> definition.canonicalName().equals(metricName))
+                .filter(definition -> definition.fixedTags().entrySet().stream()
+                        .allMatch(entry -> entry.getValue().equals(attributes.get(entry.getKey()))))
+                .toList();
+        if (candidates.size() != 1) {
+            throw new IllegalArgumentException("Metric identity is absent or ambiguous in catalog");
+        }
+        return candidates.get(0);
+    }
+
+    private Definition requireDefinition(String metricId) {
+        Definition definition = byId.get(metricId);
+        if (definition == null) {
+            throw new IllegalArgumentException("Unknown metric ID");
+        }
+        return definition;
+    }
+
+    private static Map<String, String> normalizeAttributes(Map<String, String> source) {
+        if (source == null || source.isEmpty()) {
+            return Map.of();
+        }
+        LinkedHashMap<String, String> normalized = new LinkedHashMap<>();
+        source.forEach((key, value) -> {
+            if (key == null || value == null || key.startsWith("ai.metric.")) {
+                return;
+            }
+            String catalogKey = STANDARD_TAG_ALIASES.getOrDefault(key, key);
+            String existing = normalized.putIfAbsent(catalogKey, value);
+            if (existing != null && !existing.equals(value)) {
+                throw new IllegalArgumentException("Conflicting metric tag aliases");
+            }
+        });
+        return Map.copyOf(normalized);
+    }
+
+    private static double unitScale(String sourceUnit, String catalogUnit) {
+        String source = sourceUnit == null ? "" : sourceUnit.trim().toLowerCase(Locale.ROOT);
+        String target = catalogUnit.trim().toLowerCase(Locale.ROOT);
+        if (source.equals(target) || source.isBlank()) {
+            if (source.isBlank() && "ms".equals(target)) {
+                throw new IllegalArgumentException("Duration metric source unit is required");
+            }
+            return 1.0;
+        }
+        if ("s".equals(source) && "ms".equals(target)) {
+            return 1_000.0;
+        }
+        throw new IllegalArgumentException("Metric source unit cannot be normalized to catalog unit");
+    }
+
+    private static void validateTagValue(String value) {
+        if (value == null || value.isBlank() || value.length() > MAX_TAG_VALUE_LENGTH
+                || value.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Metric tag value is invalid");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Definition> load() {
+        try (InputStream input = new ClassPathResource(RESOURCE).getInputStream()) {
+            LoaderOptions options = new LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            Object raw = new Yaml(new SafeConstructor(options)).load(input);
+            Map<String, Object> root = map(raw);
+            if (!"READY".equals(String.valueOf(root.get("generation_status")))) {
+                throw new IllegalStateException("Generated metric catalog is not ready");
+            }
+            List<Object> rows = (List<Object>) root.get("metrics");
+            List<Definition> result = new ArrayList<>(rows.size());
+            for (Object rowValue : rows) {
+                Map<String, Object> row = map(rowValue);
+                Set<String> allowed = new LinkedHashSet<>();
+                ((List<Object>) row.get("allowed_tags")).forEach(value -> allowed.add(String.valueOf(value)));
+                Map<String, String> fixed = new LinkedHashMap<>();
+                map(row.get("fixed_tags")).forEach((key, value) -> fixed.put(key, String.valueOf(value)));
+                result.add(new Definition(
+                        text(row, "id"), text(row, "canonical_metric_id"),
+                        text(row, "canonical_name"), MetricInstrument.valueOf(text(row, "instrument")),
+                        text(row, "unit"), text(row, "status"),
+                        Set.copyOf(allowed), Map.copyOf(fixed)));
+            }
+            Number declared = (Number) root.get("metric_count");
+            if (declared.intValue() != result.size()) {
+                throw new IllegalStateException("Generated metric catalog count mismatch");
+            }
+            return List.copyOf(result);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to load generated metric catalog", e);
+        }
+    }
+
+    private static Map<String, Object> map(Object value) {
+        if (!(value instanceof Map<?, ?> raw)) {
+            throw new IllegalStateException("Generated metric catalog object is invalid");
+        }
+        LinkedHashMap<String, Object> result = new LinkedHashMap<>();
+        raw.forEach((key, item) -> result.put(String.valueOf(key), item));
+        return result;
+    }
+
+    private static String text(Map<String, Object> values, String key) {
+        Object value = values.get(key);
+        if (value == null || String.valueOf(value).isBlank()) {
+            throw new IllegalStateException("Generated metric catalog field is missing");
+        }
+        return String.valueOf(value);
+    }
+
+    private record Definition(
+            String id,
+            String canonicalMetricId,
+            String canonicalName,
+            MetricInstrument instrument,
+            String unit,
+            String status,
+            Set<String> allowedTags,
+            Map<String, String> fixedTags) { }
+
+    public record ResolvedMetric(
+            String metricId,
+            String canonicalName,
+            MetricInstrument instrument,
+            double unitScale,
+            Map<String, String> tags) { }
+
+    public record MetricDescriptor(
+            String requestedMetricId,
+            String canonicalMetricId,
+            String canonicalName,
+            MetricInstrument instrument,
+            String unit,
+            String status,
+            Set<String> allowedTags,
+            Map<String, String> fixedTags) {
+
+        public boolean requiresExternalSource() {
+            return NON_REALTIME_STATUSES.contains(status);
+        }
+    }
+}

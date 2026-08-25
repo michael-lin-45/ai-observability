@@ -1,0 +1,127 @@
+# OpenTelemetry Collector Contrib 0.156.0 - DEMO authoritative configuration.
+# Session replay does not traverse this pipeline. Trace/metric/log pipelines do not use tail sampling.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - delete_key(span.attributes, "gen_ai.prompt")
+      - delete_key(span.attributes, "gen_ai.completion")
+      - delete_key(span.attributes, "gen_ai.request.prompt")
+      - delete_key(span.attributes, "gen_ai.response.completion")
+      - delete_key(span.attributes, "gen_ai.input.messages")
+      - delete_key(span.attributes, "gen_ai.output.messages")
+      - delete_key(span.attributes, "gen_ai.system_instructions")
+      - delete_key(span.attributes, "ai.io.prompt")
+      - delete_key(span.attributes, "ai.io.response")
+      - delete_key(span.attributes, "rag.query")
+      - delete_key(span.attributes, "exception.message")
+      - delete_key(span.attributes, "ai.agent.graph.state")
+      - delete_matching_keys(span.attributes, "(?i).*(password|secret|api[_-]?key|authorization).*")
+    log_statements:
+      - delete_key(log.attributes, "gen_ai.prompt")
+      - delete_key(log.attributes, "gen_ai.completion")
+      - delete_key(log.attributes, "gen_ai.input.messages")
+      - delete_key(log.attributes, "gen_ai.output.messages")
+      - delete_key(log.attributes, "gen_ai.system_instructions")
+      - delete_key(log.attributes, "ai.io.prompt")
+      - delete_key(log.attributes, "ai.io.response")
+      - delete_key(log.attributes, "rag.query")
+      - delete_key(log.attributes, "exception.message")
+      - delete_key(log.attributes, "ai.agent.graph.state")
+      - delete_matching_keys(log.attributes, "(?i).*(password|secret|api[_-]?key|authorization).*")
+    metric_statements:
+      - context: datapoint
+        statements:
+          - delete_key(attributes, "session.id")
+          - delete_key(attributes, "session_id")
+          - delete_key(attributes, "user.id")
+          - delete_key(attributes, "user_id")
+          - delete_key(attributes, "trace.id")
+          - delete_key(attributes, "trace_id")
+          - delete_matching_keys(attributes, "(?i).*(prompt|response|graph[_.]?state|password|secret|api[_-]?key|authorization).*")
+
+  filter/drop_noise:
+    error_mode: ignore
+    traces:
+      span:
+        - 'IsMatch(name, ".*[Hh]ealth.*")'
+        - 'IsMatch(name, ".*actuator.*")'
+
+  resource/environment:
+    attributes:
+      - key: deployment.environment.name
+        value: demo
+        action: upsert
+      - key: service.version
+        value: "1.0.0"
+        action: insert
+
+  batch:
+    timeout: 5s
+    send_batch_size: 1024
+    send_batch_max_size: 2048
+
+exporters:
+  otlp_http/json_backend:
+    endpoint: http://127.0.0.1:9090
+    encoding: json
+    compression: none
+    timeout: 5s
+    sending_queue:
+      enabled: true
+      num_consumers: 2
+      queue_size: 2048
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 5s
+      max_elapsed_time: 30s
+
+  prometheus:
+    endpoint: 127.0.0.1:9464
+    namespace: workbuddy
+    # Hot query only. The simultaneous OTLP/HTTP export below persists metric_fact.
+    resource_to_telemetry_conversion:
+      enabled: true
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8887
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, filter/drop_noise, resource/environment, batch]
+      exporters: [otlp_http/json_backend]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, resource/environment, batch]
+      exporters: [otlp_http/json_backend, prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, resource/environment, batch]
+      exporters: [otlp_http/json_backend]

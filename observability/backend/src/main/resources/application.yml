@@ -1,0 +1,108 @@
+spring:
+  application:
+    name: observability-backend
+  # 全局时区：北京时间。所有 Instant 经 Jackson 序列化到前端时按东八区输出。
+  jackson:
+    time-zone: Asia/Shanghai
+  # ── H2 文件数据库 ──
+  datasource:
+    url: jdbc:h2:file:./data/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: Asia/Shanghai
+  sql:
+    init:
+      mode: never
+      schema-locations: classpath:schema.sql
+  # ── Redis 连接 ──
+  data:
+    redis:
+      host: ${OBS_REDIS_HOST:127.0.0.1}
+      port: ${OBS_REDIS_PORT:6379}
+      # DEMO 默认使用独立逻辑库，避免和手机银行业务缓存共用 DB 0。
+      # 生产必须改为银行统一分配的实例/逻辑库，并保留环境级 namespace。
+      database: ${OBS_REDIS_DATABASE:6}
+      # Redis 只是可丢热层，超时必须显著短于受治理查询的接口预算。
+      connect-timeout: ${OBS_REDIS_CONNECT_TIMEOUT:250ms}
+      timeout: ${OBS_REDIS_TIMEOUT:250ms}
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 2
+
+# ==================== 服务配置 ====================
+server:
+  # DEMO 默认只接受同机 Collector/UI；生产跨主机部署必须显式覆盖，并配合防火墙/mTLS。
+  address: ${OBS_BACKEND_BIND_ADDRESS:127.0.0.1}
+  port: 9090
+  tomcat:
+    connection-timeout: 10s          # 连接超时（默认 20s，缩短防止 CLOSE_WAIT 堆积）
+    keep-alive-timeout: 15s          # Keep-Alive 空闲超时，强制回收僵尸连接
+    max-keep-alive-requests: 100     # 单连接最大复用次数
+    max-connections: 200             # 最大并发连接数
+    accept-count: 50                 # 等待队列长度
+  shutdown: graceful
+  lifecycle-timeout-per-phase: 15s
+
+# ==================== CORS ====================
+app:
+  cors:
+    allowed-origins: http://localhost:3000,http://127.0.0.1:3000
+
+# ==================== 可观测 V4 治理 ====================
+# T-L (P13 三层边界治理)：InsightsEngineService 只读闸门。
+# true = 禁止引擎执行任何写操作（L3 动作仅审计，不落地）。默认开启。
+insights:
+  readonly: true
+
+# ==================== 日志 ====================
+logging:
+  level:
+    com.observability: DEBUG
+    org.springframework.web: INFO
+    org.hibernate: WARN
+
+# ==================== Actuator 暴露（供指标验证） ====================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# ==================== 受治理指标查询 ====================
+# Prometheus 是默认热查询层；改为 sql 即可完全绕过 Prometheus。
+# 权威 metric_fact 写入始终开启，不依赖 Prometheus remote-write。
+observability:
+  metrics:
+    query-source: ${OBS_METRIC_QUERY_SOURCE:prometheus}
+    freshness-threshold: ${OBS_METRIC_FRESHNESS_THRESHOLD:PT10M}
+    cache:
+      enabled: ${OBS_METRIC_CACHE_ENABLED:true}
+      namespace: ${OBS_REDIS_NAMESPACE:workbuddy:obs:v1:demo}
+      ttl: ${OBS_METRIC_CACHE_TTL:PT1M}
+      default-window-alignment: ${OBS_METRIC_CACHE_WINDOW_ALIGNMENT:PT1M}
+      failure-cooldown: ${OBS_METRIC_CACHE_FAILURE_COOLDOWN:PT30S}
+      max-entry-bytes: ${OBS_METRIC_CACHE_MAX_ENTRY_BYTES:262144}
+    prometheus:
+      base-url: ${OBS_PROMETHEUS_URL:http://127.0.0.1:9091}

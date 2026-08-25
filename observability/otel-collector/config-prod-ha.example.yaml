@@ -1,0 +1,92 @@
+# Production example only. Bank-approved endpoints, credentials, HA topology and capacity values are mandatory.
+# Session/audit events use Outbox + event bus and remain independent of this telemetry pipeline.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 70
+    spike_limit_percentage: 20
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - delete_key(span.attributes, "gen_ai.prompt")
+      - delete_key(span.attributes, "gen_ai.completion")
+      - delete_key(span.attributes, "gen_ai.request.prompt")
+      - delete_key(span.attributes, "gen_ai.response.completion")
+      - delete_key(span.attributes, "gen_ai.input.messages")
+      - delete_key(span.attributes, "gen_ai.output.messages")
+      - delete_key(span.attributes, "gen_ai.system_instructions")
+      - delete_key(span.attributes, "ai.io.prompt")
+      - delete_key(span.attributes, "ai.io.response")
+      - delete_key(span.attributes, "rag.query")
+      - delete_key(span.attributes, "exception.message")
+      - delete_key(span.attributes, "ai.agent.graph.state")
+      - delete_matching_keys(span.attributes, "(?i).*(password|secret|api[_-]?key|authorization).*")
+    log_statements:
+      - delete_key(log.attributes, "gen_ai.prompt")
+      - delete_key(log.attributes, "gen_ai.completion")
+      - delete_key(log.attributes, "gen_ai.input.messages")
+      - delete_key(log.attributes, "gen_ai.output.messages")
+      - delete_key(log.attributes, "gen_ai.system_instructions")
+      - delete_key(log.attributes, "ai.io.prompt")
+      - delete_key(log.attributes, "ai.io.response")
+      - delete_key(log.attributes, "rag.query")
+      - delete_key(log.attributes, "exception.message")
+      - delete_key(log.attributes, "ai.agent.graph.state")
+      - delete_matching_keys(log.attributes, "(?i).*(password|secret|api[_-]?key|authorization).*")
+    metric_statements:
+      - context: datapoint
+        statements:
+          - delete_key(attributes, "session.id")
+          - delete_key(attributes, "session_id")
+          - delete_key(attributes, "user.id")
+          - delete_key(attributes, "user_id")
+          - delete_key(attributes, "trace.id")
+          - delete_key(attributes, "trace_id")
+          - delete_matching_keys(attributes, "(?i).*(prompt|response|graph[_.]?state|password|secret|api[_-]?key|authorization).*")
+  batch:
+    timeout: 2s
+    send_batch_size: 2048
+    send_batch_max_size: 4096
+
+exporters:
+  otlp_http/bank_telemetry_backend:
+    endpoint: ${env:OBSERVABILITY_OTLP_HTTP_ENDPOINT}
+    timeout: 10s
+    sending_queue:
+      enabled: true
+      num_consumers: 8
+      queue_size: 10000
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 30s
+      max_elapsed_time: 5m
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [otlp_http/bank_telemetry_backend]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [otlp_http/bank_telemetry_backend]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [otlp_http/bank_telemetry_backend]

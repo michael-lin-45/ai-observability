@@ -1,0 +1,40 @@
+rule_files:
+  - recording-rules.yml
+  - alert-rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo"}'
+        values: '0+10x10'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_sum{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo"}'
+        values: '0+1x10'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",le="0.05"}'
+        values: '0+2x10'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",le="0.1"}'
+        values: '0+8x10'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",le="0.5"}'
+        values: '0+10x10'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",le="+Inf"}'
+        values: '0+10x10'
+
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-005",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{ai_metric_id="RUN-005",instrument="timer",metric_id="RUN-005",model="demo",statistic="value",window="5m"}'
+            value: 100
+
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-005",window="5m",statistic="count"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{ai_metric_id="RUN-005",instrument="timer",metric_id="RUN-005",model="demo",statistic="count",window="5m"}'
+            value: 50
+
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-005",window="5m",statistic="p95"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{ai_metric_id="RUN-005",instrument="timer",metric_id="RUN-005",model="demo",statistic="p95",window="5m"}'
+            value: 400

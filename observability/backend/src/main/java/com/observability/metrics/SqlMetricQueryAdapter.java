@@ -1,0 +1,401 @@
+package com.observability.metrics;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.model.MetricFact;
+import com.observability.repository.MetricFactRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** SQL/信创 DB adapter; raw OTLP samples are authoritative and windows are materialized on query. */
+@Component
+public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort {
+
+    private static final TypeReference<Map<String, String>> TAG_TYPE = new TypeReference<>() { };
+    private static final TypeReference<List<Long>> LONG_LIST_TYPE = new TypeReference<>() { };
+    private static final TypeReference<List<Double>> DOUBLE_LIST_TYPE = new TypeReference<>() { };
+
+    private final MetricFactRepository repository;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+    private final Duration freshnessThreshold;
+
+    public SqlMetricQueryAdapter(
+            MetricFactRepository repository,
+            ObjectMapper objectMapper,
+            @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold) {
+        this(repository, objectMapper, Clock.systemUTC(), freshnessThreshold);
+    }
+
+    SqlMetricQueryAdapter(
+            MetricFactRepository repository,
+            ObjectMapper objectMapper,
+            Clock clock,
+            Duration freshnessThreshold) {
+        this.repository = repository;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.freshnessThreshold = freshnessThreshold;
+    }
+
+    @Override
+    public MetricIngestResult ingest(MetricObservation observation) {
+        if (repository.existsByFingerprint(observation.fingerprint())) {
+            return MetricIngestResult.DUPLICATE;
+        }
+        MetricFact fact = new MetricFact();
+        fact.setFingerprint(observation.fingerprint());
+        fact.setMetricId(observation.metricId());
+        fact.setCanonicalName(observation.canonicalName());
+        fact.setWindowStart(observation.windowStart());
+        fact.setWindowEnd(observation.windowEnd());
+        fact.setAggWindow(observation.window());
+        fact.setValue(observation.value());
+        fact.setSampleCount(observation.count());
+        fact.setSampleSum(observation.sum());
+        fact.setP50(observation.p50());
+        fact.setP95(observation.p95());
+        fact.setP99(observation.p99());
+        fact.setBucketCountsJson(writeJson(observation.bucketCounts()));
+        fact.setExplicitBoundsJson(writeJson(observation.explicitBounds()));
+        fact.setTagsJson(writeJson(observation.tags()));
+        fact.setInstrument(observation.instrument());
+        fact.setTemporality(observation.temporality());
+        fact.setSource(observation.source());
+        fact.setStatus(observation.status());
+        fact.setObservedAt(observation.observedAt());
+        fact.setIngestedAt(clock.instant());
+        try {
+            repository.saveAndFlush(fact);
+            return MetricIngestResult.INSERTED;
+        } catch (DataIntegrityViolationException duplicateRace) {
+            if (repository.existsByFingerprint(observation.fingerprint())) {
+                return MetricIngestResult.DUPLICATE;
+            }
+            throw duplicateRace;
+        }
+    }
+
+    @Override
+    public MetricQueryResult query(MetricQuery query) {
+        Duration window = parseWindow(query.window());
+        Instant fetchFrom = query.from().minus(window.multipliedBy(2));
+        List<MetricFact> facts = repository
+                .findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
+                        query.metricId(), fetchFrom, query.to())
+                .stream()
+                .filter(fact -> query.canonicalName().equals(fact.getCanonicalName()))
+                .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
+                .toList();
+        if (facts.isEmpty()) {
+            return waiting(query);
+        }
+
+        Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
+        for (MetricFact fact : facts) {
+            SeriesKey key = new SeriesKey(
+                    readTags(fact.getTagsJson()), fact.getInstrument(),
+                    readDoubleList(fact.getExplicitBoundsJson()));
+            bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
+        }
+
+        List<MetricPoint> points = new ArrayList<>();
+        List<Instant> evaluationTimes = evaluationTimes(query.from(), query.to(), window);
+        for (Map.Entry<SeriesKey, List<MetricFact>> entry : bySeries.entrySet()) {
+            List<MetricFact> series = entry.getValue();
+            for (Instant evaluationTime : evaluationTimes) {
+                MetricPoint point = aggregateAt(entry.getKey(), series, evaluationTime, window);
+                if (point != null) {
+                    points.add(point);
+                }
+            }
+        }
+        MetricFact latestFact = facts.stream()
+                .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
+                .max(Comparator.comparing(MetricFact::getObservedAt))
+                .orElse(null);
+        Instant latestObservedAt = latestFact == null ? null : latestFact.getObservedAt();
+        MetricDataStatus latestStatus = latestFact == null
+                ? MetricDataStatus.WAITING_SOURCE : latestFact.getStatus();
+        if (points.isEmpty() || latestObservedAt == null) {
+            return waiting(query);
+        }
+        points.sort(Comparator.comparing(MetricPoint::timestamp)
+                .thenComparing(point -> canonicalTags(point.tags())));
+        long freshness = freshnessSeconds(latestObservedAt);
+        MetricDataStatus status = latestStatus == MetricDataStatus.FRESH
+                && freshness > freshnessThreshold.toSeconds()
+                ? MetricDataStatus.STALE
+                : latestStatus;
+        return new MetricQueryResult(
+                query.metricId(), query.canonicalName(), query.window(), points,
+                status, latestObservedAt, freshness, "sql");
+    }
+
+    private MetricPoint aggregateAt(
+            SeriesKey key,
+            List<MetricFact> series,
+            Instant evaluationTime,
+            Duration window) {
+        Instant windowStart = evaluationTime.minus(window);
+        List<MetricFact> selected = new ArrayList<>();
+        MetricFact baseline = null;
+        for (MetricFact fact : series) {
+            if (fact.getWindowEnd().isAfter(evaluationTime)) {
+                break;
+            }
+            if (!fact.getWindowEnd().isAfter(windowStart)) {
+                baseline = fact;
+            } else {
+                selected.add(fact);
+            }
+        }
+        if (baseline != null) {
+            selected.add(0, baseline);
+        }
+        boolean hasWindowSample = selected.stream()
+                .anyMatch(fact -> fact.getWindowEnd().isAfter(windowStart));
+        if (selected.isEmpty() || !hasWindowSample) {
+            return null;
+        }
+        if (key.instrument() == MetricInstrument.GAUGE) {
+            MetricFact latest = selected.get(selected.size() - 1);
+            return new MetricPoint(
+                    evaluationTime, latest.getValue(), null, null,
+                    null, null, null, key.tags());
+        }
+
+        RollingAggregate aggregate = new RollingAggregate(key.bounds());
+        MetricFact previous = null;
+        for (MetricFact current : selected) {
+            boolean beforeOrAtStart = !current.getWindowEnd().isAfter(windowStart);
+            if (beforeOrAtStart) {
+                previous = current;
+                continue;
+            }
+            if (current.getTemporality() == MetricAggregationTemporality.DELTA) {
+                aggregate.addRaw(current, readLongList(current.getBucketCountsJson()));
+            } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
+                if (previous == null && current.getWindowStart().isBefore(windowStart)) {
+                    previous = current;
+                    continue;
+                }
+                aggregate.addCumulativeDelta(
+                        previous, current,
+                        previous == null ? List.of() : readLongList(previous.getBucketCountsJson()),
+                        readLongList(current.getBucketCountsJson()));
+            }
+            previous = current;
+        }
+        return aggregate.freeze(evaluationTime, key.tags(), selected.get(selected.size() - 1));
+    }
+
+    private MetricQueryResult waiting(MetricQuery query) {
+        return new MetricQueryResult(
+                query.metricId(), query.canonicalName(), query.window(), List.of(),
+                MetricDataStatus.WAITING_SOURCE, null, -1, "sql");
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            throw new IllegalStateException("Metric fact serialization failed", e);
+        }
+    }
+
+    private Map<String, String> readTags(String json) {
+        try {
+            return json == null || json.isBlank() ? Map.of() : objectMapper.readValue(json, TAG_TYPE);
+        } catch (Exception e) {
+            throw new IllegalStateException("Metric tags deserialization failed", e);
+        }
+    }
+
+    private List<Long> readLongList(String json) {
+        try {
+            return json == null || json.isBlank() ? List.of() : objectMapper.readValue(json, LONG_LIST_TYPE);
+        } catch (Exception e) {
+            throw new IllegalStateException("Metric bucket counts deserialization failed", e);
+        }
+    }
+
+    private List<Double> readDoubleList(String json) {
+        try {
+            return json == null || json.isBlank() ? List.of() : objectMapper.readValue(json, DOUBLE_LIST_TYPE);
+        } catch (Exception e) {
+            throw new IllegalStateException("Metric bucket bounds deserialization failed", e);
+        }
+    }
+
+    private static boolean matches(Map<String, String> actual, Map<String, String> expected) {
+        return expected.entrySet().stream()
+                .allMatch(entry -> entry.getValue().equals(actual.get(entry.getKey())));
+    }
+
+    private static Duration parseWindow(String window) {
+        if (window == null || !window.matches("[1-9][0-9]*[smhd]")) {
+            throw new IllegalArgumentException("Invalid metric window");
+        }
+        long magnitude = Long.parseLong(window.substring(0, window.length() - 1));
+        return switch (window.charAt(window.length() - 1)) {
+            case 's' -> Duration.ofSeconds(magnitude);
+            case 'm' -> Duration.ofMinutes(magnitude);
+            case 'h' -> Duration.ofHours(magnitude);
+            case 'd' -> Duration.ofDays(magnitude);
+            default -> throw new IllegalArgumentException("Invalid metric window");
+        };
+    }
+
+    private static List<Instant> evaluationTimes(Instant from, Instant to, Duration step) {
+        List<Instant> result = new ArrayList<>();
+        Instant cursor = from;
+        while (!cursor.isAfter(to)) {
+            result.add(cursor);
+            cursor = cursor.plus(step);
+        }
+        return List.copyOf(result);
+    }
+
+    private long freshnessSeconds(Instant sourceUpdatedAt) {
+        return Math.max(0, Duration.between(sourceUpdatedAt, clock.instant()).toSeconds());
+    }
+
+    private static String canonicalTags(Map<String, String> tags) {
+        return new java.util.TreeMap<>(tags).toString();
+    }
+
+    private record SeriesKey(
+            Map<String, String> tags,
+            MetricInstrument instrument,
+            List<Double> bounds) {
+        private SeriesKey {
+            tags = Map.copyOf(tags);
+            bounds = List.copyOf(bounds);
+        }
+    }
+
+    private static final class RollingAggregate {
+        private final List<Double> bounds;
+        private final long[] buckets;
+        private double value;
+        private double count;
+        private double sum;
+        private boolean hasValue;
+        private boolean hasHistogram;
+
+        private RollingAggregate(List<Double> bounds) {
+            this.bounds = bounds;
+            this.buckets = new long[bounds.isEmpty() ? 0 : bounds.size() + 1];
+        }
+
+        private void addRaw(MetricFact fact, List<Long> rawBuckets) {
+            if (fact.getValue() != null) {
+                value += fact.getValue();
+                hasValue = true;
+            }
+            if (fact.getSampleCount() != null) {
+                count += fact.getSampleCount();
+                hasHistogram = true;
+            }
+            if (fact.getSampleSum() != null) {
+                sum += fact.getSampleSum();
+            }
+            addBuckets(rawBuckets, null);
+        }
+
+        private void addCumulativeDelta(
+                MetricFact previous,
+                MetricFact current,
+                List<Long> previousBuckets,
+                List<Long> currentBuckets) {
+            boolean sameEpoch = previous != null
+                    && previous.getWindowStart().equals(current.getWindowStart());
+            if (current.getValue() != null) {
+                value += delta(previous == null ? null : previous.getValue(), current.getValue(), sameEpoch);
+                hasValue = true;
+            }
+            if (current.getSampleCount() != null) {
+                count += delta(previous == null ? null : previous.getSampleCount(), current.getSampleCount(), sameEpoch);
+                hasHistogram = true;
+            }
+            if (current.getSampleSum() != null) {
+                sum += delta(previous == null ? null : previous.getSampleSum(), current.getSampleSum(), sameEpoch);
+            }
+            addBuckets(currentBuckets, sameEpoch ? previousBuckets : null);
+        }
+
+        private void addBuckets(List<Long> current, List<Long> previous) {
+            if (buckets.length == 0 || current.size() != buckets.length) {
+                return;
+            }
+            for (int index = 0; index < buckets.length; index++) {
+                long currentValue = current.get(index);
+                long previousValue = previous != null && previous.size() == buckets.length
+                        ? previous.get(index) : 0L;
+                buckets[index] += currentValue >= previousValue
+                        ? currentValue - previousValue : currentValue;
+            }
+        }
+
+        private MetricPoint freeze(Instant timestamp, Map<String, String> tags, MetricFact latest) {
+            Double resultCount = hasHistogram ? count : null;
+            Double resultSum = hasHistogram ? sum : null;
+            Double resultValue = hasHistogram
+                    ? (count > 0 ? sum / count : 0.0)
+                    : (hasValue ? value : null);
+            boolean hasBuckets = java.util.Arrays.stream(buckets).sum() > 0;
+            Double p50 = hasBuckets ? Double.valueOf(percentile(0.50)) : latest.getP50();
+            Double p95 = hasBuckets ? Double.valueOf(percentile(0.95)) : latest.getP95();
+            Double p99 = hasBuckets ? Double.valueOf(percentile(0.99)) : latest.getP99();
+            return new MetricPoint(
+                    timestamp, resultValue, resultCount, resultSum, p50, p95, p99, tags);
+        }
+
+        private double percentile(double percentile) {
+            long total = java.util.Arrays.stream(buckets).sum();
+            if (total <= 0 || bounds.isEmpty()) {
+                return 0.0;
+            }
+            double rank = percentile * total;
+            long cumulative = 0;
+            double lower = 0.0;
+            for (int index = 0; index < buckets.length; index++) {
+                long bucket = buckets[index];
+                long next = cumulative + bucket;
+                if (rank <= next) {
+                    double upper = index < bounds.size()
+                            ? bounds.get(index)
+                            : bounds.get(bounds.size() - 1);
+                    if (bucket <= 0) {
+                        return upper;
+                    }
+                    double fraction = (rank - cumulative) / bucket;
+                    return lower + Math.max(0.0, Math.min(1.0, fraction)) * (upper - lower);
+                }
+                cumulative = next;
+                if (index < bounds.size()) {
+                    lower = bounds.get(index);
+                }
+            }
+            return bounds.get(bounds.size() - 1);
+        }
+
+        private static double delta(Double previous, double current, boolean sameEpoch) {
+            if (previous == null || !sameEpoch || current < previous) {
+                return current;
+            }
+            return current - previous;
+        }
+    }
+}

@@ -1,0 +1,153 @@
+package com.observability.controller;
+
+import com.observability.dto.ApiResponse;
+import com.observability.dto.RealtimeMetricsVO;
+import com.observability.dto.TrendVO;
+import com.observability.model.MetricsAgg;
+import com.observability.metrics.MetricQuery;
+import com.observability.metrics.MetricQueryResult;
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.service.MetricsQueryService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * 指标查询控制器
+ *
+ * GET /api/v1/metrics/realtime — 实时指标（Redis）
+ * GET /api/v1/metrics/history — 历史指标（H2）
+ */
+@RestController
+@RequestMapping("/api/v1/metrics")
+@Slf4j
+public class MetricsQueryController {
+
+    private final MetricsQueryService metricsQueryService;
+    private final BackendMetricCatalog metricCatalog;
+    private final Clock clock;
+    private final Duration defaultWindowAlignment;
+
+    @Autowired
+    public MetricsQueryController(
+            MetricsQueryService metricsQueryService,
+            BackendMetricCatalog metricCatalog,
+            @Value("${observability.metrics.cache.default-window-alignment:PT1M}")
+            Duration defaultWindowAlignment) {
+        this(metricsQueryService, metricCatalog, Clock.systemUTC(), defaultWindowAlignment);
+    }
+
+    MetricsQueryController(
+            MetricsQueryService metricsQueryService,
+            BackendMetricCatalog metricCatalog,
+            Clock clock,
+            Duration defaultWindowAlignment) {
+        this.metricsQueryService = metricsQueryService;
+        this.metricCatalog = metricCatalog;
+        this.clock = clock;
+        if (defaultWindowAlignment == null
+                || defaultWindowAlignment.isZero()
+                || defaultWindowAlignment.isNegative()) {
+            throw new IllegalArgumentException("defaultWindowAlignment must be positive");
+        }
+        this.defaultWindowAlignment = defaultWindowAlignment;
+    }
+
+    /**
+     * 获取实时指标（Redis 热层，前端 3s 轮询）
+     */
+    @GetMapping("/realtime")
+    public ApiResponse<RealtimeMetricsVO> getRealtime() {
+        try {
+            RealtimeMetricsVO vo = metricsQueryService.getRealtime();
+            return ApiResponse.ok(vo);
+        } catch (Exception e) {
+            log.warn("[MetricsQuery] Realtime query failed, errorType={}", e.getClass().getSimpleName());
+            return ApiResponse.error(500, "Failed to fetch realtime metrics");
+        }
+    }
+
+    /**
+     * 获取历史指标（H2 温层）
+     *
+     * @param from 开始时间 ISO 8601
+     * @param to   结束时间 ISO 8601
+     * @param step 聚合窗口（1m/5m/15m/1h）
+     */
+    @GetMapping("/history")
+    public ApiResponse<List<MetricsAgg>> getHistory(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false, defaultValue = "5m") String step) {
+        try {
+            List<MetricsAgg> history = metricsQueryService.getHistory(from, to, step);
+            return ApiResponse.ok(history);
+        } catch (Exception e) {
+            log.warn("[MetricsQuery] History query failed, errorType={}", e.getClass().getSimpleName());
+            return ApiResponse.error(500, "Failed to fetch metrics history");
+        }
+    }
+
+    /**
+     * 请求 & Token 趋势（最近 hours 小时，按 30 分钟分桶）
+     */
+    @GetMapping("/trend")
+    public ApiResponse<TrendVO> getTrend(@RequestParam(defaultValue = "6") int hours) {
+        try {
+            return ApiResponse.ok(metricsQueryService.getTrend(hours));
+        } catch (Exception e) {
+            log.warn("[MetricsQuery] Trend query failed, errorType={}", e.getClass().getSimpleName());
+            return ApiResponse.error(500, "Failed to fetch trend");
+        }
+    }
+
+    /**
+     * Catalog-driven query endpoint. Optional dimensions use {@code tag.<name>=<value>}.
+     * PromQL is intentionally not exposed to the browser.
+     */
+    @GetMapping("/query")
+    public ApiResponse<MetricQueryResult> queryGoverned(
+            @RequestParam String metricId,
+            @RequestParam(required = false) String canonicalName,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "5m") String step,
+            @RequestParam Map<String, String> requestParameters) {
+        try {
+            Instant effectiveTo = to == null ? alignedNow() : to;
+            Instant effectiveFrom = from == null ? effectiveTo.minusSeconds(3_600) : from;
+            Map<String, String> tags = new LinkedHashMap<>();
+            requestParameters.forEach((key, value) -> {
+                if (key.startsWith("tag.") && key.length() > 4) {
+                    tags.put(key.substring(4), value);
+                }
+            });
+            MetricQuery query = metricCatalog.governQuery(
+                    metricId, canonicalName, effectiveFrom, effectiveTo, step, tags);
+            return ApiResponse.ok(metricsQueryService.queryGoverned(query));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(400, "Invalid governed metric query");
+        } catch (Exception e) {
+            log.warn("[MetricsQuery] Governed query failed, errorType={}", e.getClass().getSimpleName());
+            return ApiResponse.error(500, "Failed to fetch governed metric");
+        }
+    }
+
+    private Instant alignedNow() {
+        long alignmentMillis = defaultWindowAlignment.toMillis();
+        if (alignmentMillis <= 0) {
+            return clock.instant();
+        }
+        long nowMillis = clock.instant().toEpochMilli();
+        return Instant.ofEpochMilli(Math.floorDiv(nowMillis, alignmentMillis) * alignmentMillis);
+    }
+}

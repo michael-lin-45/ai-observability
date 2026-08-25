@@ -1,0 +1,325 @@
+package com.observability.metrics;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.repository.MetricFactRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DataJpaTest(showSql = false, properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.show-sql=false",
+        "logging.level.org.hibernate.SQL=OFF"
+})
+class MetricQueryAdapterContractTest {
+
+    private static final Instant POINT_TIME = Instant.parse("2026-08-25T10:04:00Z");
+    private static final Clock CLOCK = Clock.fixed(
+            Instant.parse("2026-08-25T10:05:00Z"), ZoneOffset.UTC);
+
+    @Autowired
+    private MetricFactRepository repository;
+
+    @Test
+    void prometheusAndSqlExposeTheSameGovernedMetricContract() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        MetricObservation observation = MetricObservation.create(
+                "RUN-005",
+                "gen_ai.client.operation.duration",
+                POINT_TIME.minusSeconds(300),
+                POINT_TIME,
+                "5m",
+                420.0,
+                40.0,
+                16_800.0,
+                250.0,
+                780.0,
+                1_100.0,
+                Map.of("model", "bank-model-v1"),
+                "otlp",
+                MetricDataStatus.FRESH,
+                POINT_TIME);
+
+        sql.ingest(observation);
+        sql.ingest(observation);
+
+        assertThat(repository.countByFingerprint(observation.fingerprint())).isEqualTo(1);
+
+        PrometheusRangeClient client = (promql, from, to, step) -> List.of(
+                series("value", 420.0),
+                series("count", 40.0),
+                series("sum", 16_800.0),
+                series("p50", 250.0),
+                series("p95", 780.0),
+                series("p99", 1_100.0));
+        PrometheusMetricQueryAdapter prometheus = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQuery query = new MetricQuery(
+                "RUN-005",
+                "gen_ai.client.operation.duration",
+                POINT_TIME.minusSeconds(600),
+                POINT_TIME.plusSeconds(60),
+                "5m",
+                Map.of("model", "bank-model-v1"));
+
+        MetricQueryResult sqlResult = sql.query(query);
+        MetricQueryResult prometheusResult = prometheus.query(query);
+
+        assertEquivalent(sqlResult, prometheusResult);
+        assertThat(sqlResult.source()).isEqualTo("sql");
+        assertThat(prometheusResult.source()).isEqualTo("prometheus");
+    }
+
+    @Test
+    void sqlMaterializesFiveMinuteIncreaseFromLongLivedCumulativeCounterAndHandlesReset() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        Instant epoch = Instant.parse("2026-08-25T09:00:00Z");
+        ingestCounter(sql, epoch, Instant.parse("2026-08-25T10:00:00Z"), 100.0);
+        ingestCounter(sql, epoch, Instant.parse("2026-08-25T10:02:00Z"), 130.0);
+        ingestCounter(sql, epoch, POINT_TIME, 170.0);
+
+        MetricQuery beforeReset = new MetricQuery(
+                "RUN-011", "gen_ai.client.token.usage", POINT_TIME, POINT_TIME, "5m",
+                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1"));
+        assertThat(sql.query(beforeReset).points()).singleElement()
+                .extracting(MetricPoint::value)
+                .isEqualTo(70.0);
+
+        Instant resetTime = Instant.parse("2026-08-25T10:06:00Z");
+        ingestCounter(sql, resetTime, resetTime, 5.0);
+        MetricQuery afterReset = new MetricQuery(
+                "RUN-011", "gen_ai.client.token.usage", resetTime, resetTime, "5m",
+                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1"));
+        assertThat(sql.query(afterReset).points()).singleElement()
+                .extracting(MetricPoint::value)
+                .isEqualTo(75.0);
+    }
+
+    @Test
+    void sqlCombinesCumulativeHistogramBucketDeltasForFiveMinutePercentiles() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        Instant epoch = Instant.parse("2026-08-25T09:00:00Z");
+        assertThat(sql.ingest(histogramObservation(
+                epoch, Instant.parse("2026-08-25T10:00:00Z"), 10, 5_000,
+                List.of(0L, 5L, 10L)))).isEqualTo(MetricIngestResult.INSERTED);
+        assertThat(sql.ingest(histogramObservation(
+                epoch, Instant.parse("2026-08-25T10:02:00Z"), 14, 7_400,
+                List.of(0L, 7L, 14L)))).isEqualTo(MetricIngestResult.INSERTED);
+        assertThat(sql.ingest(histogramObservation(
+                epoch, POINT_TIME, 20, 11_000,
+                List.of(1L, 10L, 20L)))).isEqualTo(MetricIngestResult.INSERTED);
+
+        MetricQuery query = new MetricQuery(
+                "RUN-005", "gen_ai.client.operation.duration", POINT_TIME, POINT_TIME, "5m",
+                Map.of("model", "bank-model-v1"));
+
+        MetricPoint point = sql.query(query).points().get(0);
+        assertThat(point.count()).isEqualTo(10.0);
+        assertThat(point.sum()).isEqualTo(6_000.0);
+        assertThat(point.value()).isEqualTo(600.0);
+        assertThat(point.p50()).isGreaterThan(0.0);
+        assertThat(point.p95()).isGreaterThanOrEqualTo(point.p50());
+    }
+
+    @Test
+    void concurrentDuplicateIngestHasOneInsertAndNoRetryFailure() throws Exception {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        MetricObservation observation = counterObservation(
+                Instant.parse("2026-08-25T09:00:00Z"), POINT_TIME, 170.0);
+        int workers = 4;
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(workers);
+        try {
+            var futures = java.util.stream.IntStream.range(0, workers)
+                    .mapToObj(ignored -> executor.submit(() -> {
+                        ready.countDown();
+                        start.await(5, TimeUnit.SECONDS);
+                        return sql.ingest(observation);
+                    }))
+                    .toList();
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            Set<MetricIngestResult> results = futures.stream().map(future -> {
+                try {
+                    return future.get(10, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            }).collect(Collectors.toSet());
+            assertThat(results).containsExactlyInAnyOrder(
+                    MetricIngestResult.INSERTED, MetricIngestResult.DUPLICATE);
+        } finally {
+            executor.shutdownNow();
+        }
+        assertThat(repository.countByFingerprint(observation.fingerprint())).isEqualTo(1);
+    }
+
+    @Test
+    void unavailablePrometheusIsRepresentedExplicitly() {
+        PrometheusRangeClient client = (promql, from, to, step) -> {
+            throw new MetricSourceUnavailableException("prometheus unavailable");
+        };
+        PrometheusMetricQueryAdapter adapter = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQueryResult result = adapter.query(new MetricQuery(
+                "RUN-005",
+                "gen_ai.client.operation.duration",
+                POINT_TIME.minusSeconds(600),
+                POINT_TIME,
+                "5m",
+                Map.of()));
+
+        assertThat(result.metricId()).isEqualTo("RUN-005");
+        assertThat(result.status()).isEqualTo(MetricDataStatus.UNAVAILABLE);
+        assertThat(result.points()).isEmpty();
+        assertThat(result.source()).isEqualTo("prometheus");
+    }
+
+    @Test
+    void invalidCatalogIdentityIsRejectedInsteadOfReportedAsSourceOutage() {
+        PrometheusMetricQueryAdapter adapter = new PrometheusMetricQueryAdapter(
+                (promql, from, to, step) -> List.of(), CLOCK, Duration.ofMinutes(10));
+
+        assertThatThrownBy(() -> adapter.query(new MetricQuery(
+                "bad{selector}",
+                "gen_ai.client.operation.duration",
+                POINT_TIME.minusSeconds(600),
+                POINT_TIME,
+                "5m",
+                Map.of())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid metric ID");
+    }
+
+    @Test
+    void prometheusKeepsSeriesWithDifferentBusinessDimensionsSeparate() {
+        PrometheusRangeClient client = (promql, from, to, step) -> List.of(
+                series("value", 420.0, "model-a"),
+                series("p95", 780.0, "model-a"),
+                series("value", 840.0, "model-b"),
+                series("p95", 1_560.0, "model-b"));
+        PrometheusMetricQueryAdapter adapter = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQueryResult result = adapter.query(new MetricQuery(
+                "RUN-005", "gen_ai.client.operation.duration",
+                POINT_TIME.minusSeconds(300), POINT_TIME, "5m", Map.of()));
+
+        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).extracting(point -> point.tags().get("model"))
+                .containsExactlyInAnyOrder("model-a", "model-b");
+        assertThat(result.points()).extracting(MetricPoint::value)
+                .containsExactlyInAnyOrder(420.0, 840.0);
+    }
+
+    @Test
+    void prometheusRestoresCatalogTagNamesAndDropsTelemetryInfrastructureLabels() {
+        PrometheusRangeClient client = (promql, from, to, step) -> List.of(
+                new PrometheusRangeClient.PrometheusSeries(
+                        Map.of(
+                                "metric_id", "RUN-011",
+                                "window", "5m",
+                                "statistic", "value",
+                                "gen_ai_token_type", "input",
+                                "model", "bank-model-v1",
+                                "service_name", "agent-instance-a",
+                                "otel_scope_name", "io.micrometer"),
+                        List.of(new PrometheusRangeClient.PrometheusSample(POINT_TIME, 123.0))));
+        PrometheusMetricQueryAdapter adapter = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQueryResult result = adapter.query(new MetricQuery(
+                "RUN-011", "gen_ai.client.token.usage",
+                POINT_TIME.minusSeconds(300), POINT_TIME, "5m",
+                Map.of("gen_ai.token.type", "input")));
+
+        assertThat(result.points()).singleElement().satisfies(point ->
+                assertThat(point.tags()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "gen_ai.token.type", "input",
+                        "model", "bank-model-v1")));
+    }
+
+    private static PrometheusRangeClient.PrometheusSeries series(String statistic, double value) {
+        return series(statistic, value, null);
+    }
+
+    private static PrometheusRangeClient.PrometheusSeries series(
+            String statistic, double value, String model) {
+        java.util.LinkedHashMap<String, String> labels = new java.util.LinkedHashMap<>();
+        labels.put("metric_id", "RUN-005");
+        labels.put("window", "5m");
+        labels.put("statistic", statistic);
+        labels.put("model", model == null ? "bank-model-v1" : model);
+        return new PrometheusRangeClient.PrometheusSeries(
+                Map.copyOf(labels),
+                List.of(new PrometheusRangeClient.PrometheusSample(POINT_TIME, value)));
+    }
+
+    private void ingestCounter(SqlMetricQueryAdapter sql, Instant epoch, Instant time, double value) {
+        assertThat(sql.ingest(counterObservation(epoch, time, value)))
+                .isEqualTo(MetricIngestResult.INSERTED);
+    }
+
+    private MetricObservation counterObservation(Instant epoch, Instant time, double value) {
+        return MetricObservation.createRaw(
+                "RUN-011", "gen_ai.client.token.usage", epoch, time, "raw",
+                value, null, null, null, null, null,
+                List.of(), List.of(),
+                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1"),
+                MetricInstrument.COUNTER, MetricAggregationTemporality.CUMULATIVE,
+                "otlp", MetricDataStatus.FRESH, time);
+    }
+
+    private MetricObservation histogramObservation(
+            Instant epoch, Instant time, double count, double sum, List<Long> buckets) {
+        return MetricObservation.createRaw(
+                "RUN-005", "gen_ai.client.operation.duration", epoch, time, "raw",
+                sum / count, count, sum, null, null, null,
+                buckets, List.of(100.0, 500.0),
+                Map.of("model", "bank-model-v1"),
+                MetricInstrument.TIMER, MetricAggregationTemporality.CUMULATIVE,
+                "otlp", MetricDataStatus.FRESH, time);
+    }
+
+    private static void assertEquivalent(MetricQueryResult sql, MetricQueryResult prometheus) {
+        assertThat(prometheus.metricId()).isEqualTo(sql.metricId());
+        assertThat(prometheus.window()).isEqualTo(sql.window());
+        assertThat(prometheus.status()).isEqualTo(sql.status());
+        assertThat(prometheus.sourceUpdatedAt()).isEqualTo(sql.sourceUpdatedAt());
+        assertThat(prometheus.freshnessSeconds()).isEqualTo(sql.freshnessSeconds());
+        assertThat(prometheus.points()).hasSameSizeAs(sql.points());
+
+        MetricPoint expected = sql.points().get(0);
+        MetricPoint actual = prometheus.points().get(0);
+        assertThat(actual.timestamp()).isEqualTo(expected.timestamp());
+        assertThat(actual.value()).isEqualTo(expected.value());
+        assertThat(actual.count()).isEqualTo(expected.count());
+        assertThat(actual.sum()).isEqualTo(expected.sum());
+        assertThat(actual.p50()).isEqualTo(expected.p50());
+        assertThat(actual.p95()).isEqualTo(expected.p95());
+        assertThat(actual.p99()).isEqualTo(expected.p99());
+        assertThat(actual.tags()).isEqualTo(expected.tags());
+    }
+}

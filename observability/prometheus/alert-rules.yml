@@ -1,0 +1,34 @@
+groups:
+  - name: workbuddy-hot-layer-health
+    interval: 30s
+    rules:
+      - alert: WorkbuddyCollectorMetricTargetDown
+        expr: up{job="otel-collector-metrics"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: metric-pipeline
+        annotations:
+          summary: OpenTelemetry Collector metric target is unavailable
+          runbook: OBS-RUNBOOK-METRIC-001
+
+      - alert: WorkbuddyGovernedMetricPipelineEmpty
+        expr: absent(workbuddy:metric:window_value)
+        for: 5m
+        labels:
+          severity: warning
+          component: metric-pipeline
+        annotations:
+          summary: No governed metric recording series are available
+          runbook: OBS-RUNBOOK-METRIC-002
+
+      - alert: WorkbuddyModelLatencyP95High
+        expr: workbuddy:metric:window_value{metric_id="RUN-005",window="5m",statistic="p95"} > 5000
+        for: 5m
+        labels:
+          severity: warning
+          component: llm
+        annotations:
+          summary: Model call P95 duration is above 5 seconds
+          metric_id: RUN-005
+          runbook: OBS-RUNBOOK-LLM-001

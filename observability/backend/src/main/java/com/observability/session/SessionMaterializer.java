@@ -1,0 +1,271 @@
+package com.observability.session;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.model.Session;
+import com.observability.model.SessionTurn;
+import com.observability.repository.SessionRepository;
+import com.observability.repository.SessionTurnRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SessionMaterializer {
+
+    private static final TypeReference<Map<String, Object>> PROJECTION_TYPE = new TypeReference<>() { };
+
+    private final SessionFactEventRepository factRepository;
+    private final SessionRepository sessionRepository;
+    private final SessionTurnRepository turnRepository;
+    private final ObjectMapper objectMapper;
+
+    public SessionMaterializer(
+            SessionFactEventRepository factRepository,
+            SessionRepository sessionRepository,
+            SessionTurnRepository turnRepository,
+            ObjectMapper objectMapper) {
+        this.factRepository = factRepository;
+        this.sessionRepository = sessionRepository;
+        this.turnRepository = turnRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional
+    public void rebuild(String sessionId) {
+        List<SessionFactEvent> facts = factRepository.findBySessionIdOrderBySequenceNoAsc(sessionId);
+        if (facts.isEmpty()) {
+            return;
+        }
+
+        Session session = sessionRepository.findBySessionId(sessionId).orElseGet(Session::new);
+        session.setSessionId(sessionId);
+
+        Instant firstOccurredAt = null;
+        Instant lastOccurredAt = null;
+        String channel = session.getChannel() == null ? "chat" : session.getChannel();
+        String userId = session.getUserId();
+        String sessionStatus = "active";
+        String satisfactionRating = session.getSatisfactionRating();
+        boolean sessionRerouted = false;
+        Map<String, TurnState> turnStates = new LinkedHashMap<>();
+
+        for (SessionFactEvent fact : facts) {
+            firstOccurredAt = earlier(firstOccurredAt, fact.getOccurredAt());
+            lastOccurredAt = later(lastOccurredAt, fact.getOccurredAt());
+            Map<String, Object> projection = readProjection(fact.getSafeProjectionJson());
+
+            channel = text(projection.get("channel"), channel);
+            userId = text(projection.get("user_id_token"), userId);
+            sessionRerouted = sessionRerouted || bool(projection.get("rerouted"));
+
+            String eventType = fact.getEventType();
+            if ("SESSION_COMPLETED".equals(eventType)) {
+                sessionStatus = "completed";
+            } else if ("SESSION_CANCELLED".equals(eventType)) {
+                sessionStatus = "cancelled";
+            } else if ("USER_FEEDBACK_RECORDED".equals(eventType)) {
+                satisfactionRating = text(projection.get("feedback_rating"), satisfactionRating);
+            }
+
+            if (!isTurnOrGraphEvent(eventType) || fact.getTurnId() == null) {
+                continue;
+            }
+
+            TurnState state = turnStates.computeIfAbsent(
+                    fact.getTurnId(),
+                    ignored -> new TurnState(fact.getTurnId(), fact.getSequenceNo(), fact.getOccurredAt()));
+            state.sequenceNo = Math.max(state.sequenceNo, fact.getSequenceNo());
+            state.timestamp = later(state.timestamp, fact.getOccurredAt());
+            state.traceId = text(fact.getTraceId(), state.traceId);
+            state.graphRunId = text(fact.getGraphRunId(), state.graphRunId);
+            state.payloadRef = text(fact.getPayloadRef(), state.payloadRef);
+            state.inputSummary = text(projection.get("input_summary"), state.inputSummary);
+            state.outputSummary = text(projection.get("output_summary"), state.outputSummary);
+            state.intent = text(projection.get("intent"), state.intent);
+            state.agentPath = text(projection.get("agent_path"), state.agentPath);
+            state.confidence = decimal(projection.get("confidence"), state.confidence);
+            state.durationMs = whole(projection.get("duration_ms"), state.durationMs);
+            state.tokens = integer(projection.get("tokens"), state.tokens);
+            state.rerouted = state.rerouted || bool(projection.get("rerouted"));
+
+            if ("GRAPH_RUN_WAITING_USER".equals(eventType)) {
+                state.status = "waiting_user";
+            } else if ("GRAPH_RUN_FAILED".equals(eventType) || "TURN_FAILED".equals(eventType)) {
+                state.status = "failed";
+                sessionStatus = "error";
+            } else if ("TURN_COMPLETED".equals(eventType)) {
+                state.status = normalizedStatus(fact.getStatus(), "completed");
+                if (!"error".equals(sessionStatus)) {
+                    sessionStatus = "completed";
+                }
+            } else if ("TURN_STARTED".equals(eventType)) {
+                state.status = "active";
+            }
+        }
+
+        List<TurnState> orderedTurns = new ArrayList<>(turnStates.values());
+        orderedTurns.sort(Comparator
+                .comparingLong((TurnState state) -> state.firstSequence)
+                .thenComparing(state -> state.turnId));
+
+        session.setUserId(userId == null ? "unknown" : userId);
+        session.setChannel(channel);
+        session.setStartTime(firstOccurredAt);
+        session.setEndTime(lastOccurredAt);
+        session.setDurationSeconds(durationSeconds(firstOccurredAt, lastOccurredAt));
+        session.setTurnCount(orderedTurns.size());
+        session.setIntentFlow(intentFlow(orderedTurns));
+        session.setTotalTokens(orderedTurns.stream().mapToLong(state -> state.tokens).sum());
+        session.setStatus(sessionStatus);
+        session.setSatisfactionRating(satisfactionRating);
+        session.setRerouteTriggered(sessionRerouted || orderedTurns.stream().anyMatch(state -> state.rerouted));
+        sessionRepository.saveAndFlush(session);
+
+        turnRepository.deleteBySessionId(sessionId);
+        int turnNumber = 1;
+        for (TurnState state : orderedTurns) {
+            SessionTurn turn = new SessionTurn();
+            turn.setSessionId(sessionId);
+            turn.setTurnId(state.turnId);
+            turn.setSequenceNo(state.sequenceNo);
+            turn.setTurnNumber(turnNumber++);
+            turn.setUserMessage(state.inputSummary == null ? "" : state.inputSummary);
+            turn.setAiResponse(state.outputSummary == null ? "" : state.outputSummary);
+            turn.setIntent(state.intent == null ? "UNKNOWN" : state.intent);
+            turn.setAgentPath(state.agentPath == null ? "" : state.agentPath);
+            turn.setConfidence(state.confidence);
+            turn.setDurationMs(state.durationMs);
+            turn.setTokens(state.tokens);
+            turn.setStatus(state.status);
+            turn.setTraceId(state.traceId == null ? "" : state.traceId);
+            turn.setGraphRunId(state.graphRunId);
+            turn.setPayloadRef(state.payloadRef);
+            turn.setPayloadAvailable(state.payloadRef != null);
+            turn.setRerouteTriggered(state.rerouted);
+            turn.setTimestamp(state.timestamp);
+            turnRepository.save(turn);
+        }
+        turnRepository.flush();
+    }
+
+    private Map<String, Object> readProjection(String json) {
+        try {
+            return objectMapper.readValue(json, PROJECTION_TYPE);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Stored safe projection is invalid", exception);
+        }
+    }
+
+    private static boolean isTurnOrGraphEvent(String eventType) {
+        return eventType != null && (eventType.startsWith("TURN_") || eventType.startsWith("GRAPH_RUN_"));
+    }
+
+    private static Instant earlier(Instant current, Instant candidate) {
+        if (current == null) {
+            return candidate;
+        }
+        return candidate != null && candidate.isBefore(current) ? candidate : current;
+    }
+
+    private static Instant later(Instant current, Instant candidate) {
+        if (current == null) {
+            return candidate;
+        }
+        return candidate != null && candidate.isAfter(current) ? candidate : current;
+    }
+
+    private static long durationSeconds(Instant start, Instant end) {
+        if (start == null || end == null || end.isBefore(start)) {
+            return 0;
+        }
+        return Duration.between(start, end).getSeconds();
+    }
+
+    private static String intentFlow(List<TurnState> turns) {
+        return turns.stream()
+                .map(state -> state.intent)
+                .filter(value -> value != null && !value.isBlank())
+                .reduce((left, right) -> left + " → " + right)
+                .orElse(null);
+    }
+
+    private static String text(Object value, String fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        String text = value.toString().trim();
+        return text.isEmpty() ? fallback : text;
+    }
+
+    private static Double decimal(Object value, Double fallback) {
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        return fallback == null ? 0.0 : fallback;
+    }
+
+    private static Long whole(Object value, Long fallback) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        return fallback == null ? 0L : fallback;
+    }
+
+    private static Integer integer(Object value, Integer fallback) {
+        if (value instanceof Number number) {
+            long candidate = number.longValue();
+            if (candidate < 0) {
+                return 0;
+            }
+            return candidate > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) candidate;
+        }
+        return fallback == null ? 0 : fallback;
+    }
+
+    private static boolean bool(Object value) {
+        return value instanceof Boolean flag && flag;
+    }
+
+    private static String normalizedStatus(String value, String fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        return value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static final class TurnState {
+
+        private final String turnId;
+        private final long firstSequence;
+        private long sequenceNo;
+        private Instant timestamp;
+        private String inputSummary;
+        private String outputSummary;
+        private String intent;
+        private String agentPath;
+        private Double confidence = 0.0;
+        private Long durationMs = 0L;
+        private Integer tokens = 0;
+        private String status = "active";
+        private String traceId;
+        private String graphRunId;
+        private String payloadRef;
+        private boolean rerouted;
+
+        private TurnState(String turnId, long firstSequence, Instant timestamp) {
+            this.turnId = turnId;
+            this.firstSequence = firstSequence;
+            this.sequenceNo = firstSequence;
+            this.timestamp = timestamp;
+        }
+    }
+}

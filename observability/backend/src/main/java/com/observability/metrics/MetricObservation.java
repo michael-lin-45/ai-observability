@@ -1,0 +1,135 @@
+package com.observability.metrics;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+
+/** Immutable authoritative metric fact produced independently of Prometheus. */
+public record MetricObservation(
+        String fingerprint,
+        String metricId,
+        String canonicalName,
+        Instant windowStart,
+        Instant windowEnd,
+        String window,
+        Double value,
+        Double count,
+        Double sum,
+        Double p50,
+        Double p95,
+        Double p99,
+        List<Long> bucketCounts,
+        List<Double> explicitBounds,
+        Map<String, String> tags,
+        MetricInstrument instrument,
+        MetricAggregationTemporality temporality,
+        String source,
+        MetricDataStatus status,
+        Instant observedAt) {
+
+    public MetricObservation {
+        Objects.requireNonNull(fingerprint, "fingerprint");
+        Objects.requireNonNull(metricId, "metricId");
+        Objects.requireNonNull(canonicalName, "canonicalName");
+        Objects.requireNonNull(windowStart, "windowStart");
+        Objects.requireNonNull(windowEnd, "windowEnd");
+        Objects.requireNonNull(window, "window");
+        Objects.requireNonNull(instrument, "instrument");
+        Objects.requireNonNull(temporality, "temporality");
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(observedAt, "observedAt");
+        tags = tags == null ? Map.of() : Map.copyOf(tags);
+        bucketCounts = bucketCounts == null ? List.of() : List.copyOf(bucketCounts);
+        explicitBounds = explicitBounds == null ? List.of() : List.copyOf(explicitBounds);
+    }
+
+    public static MetricObservation create(
+            String metricId,
+            String canonicalName,
+            Instant windowStart,
+            Instant windowEnd,
+            String window,
+            Double value,
+            Double count,
+            Double sum,
+            Double p50,
+            Double p95,
+            Double p99,
+            Map<String, String> tags,
+            String source,
+            MetricDataStatus status,
+            Instant observedAt) {
+        Map<String, String> safeTags = tags == null ? Map.of() : Map.copyOf(tags);
+        String material = String.join("|",
+                safe(metricId), safe(canonicalName), safe(windowStart), safe(windowEnd), safe(window),
+                safe(value), safe(count), safe(sum), safe(p50), safe(p95), safe(p99),
+                canonicalTags(safeTags), safe(source), safe(status), safe(observedAt));
+        return new MetricObservation(
+                sha256(material), metricId, canonicalName, windowStart, windowEnd, window,
+                value, count, sum, p50, p95, p99, List.of(), List.of(), safeTags,
+                count == null ? MetricInstrument.GAUGE : MetricInstrument.TIMER,
+                MetricAggregationTemporality.DELTA,
+                source, status, observedAt);
+    }
+
+    public static MetricObservation createRaw(
+            String metricId,
+            String canonicalName,
+            Instant windowStart,
+            Instant windowEnd,
+            String window,
+            Double value,
+            Double count,
+            Double sum,
+            Double p50,
+            Double p95,
+            Double p99,
+            List<Long> bucketCounts,
+            List<Double> explicitBounds,
+            Map<String, String> tags,
+            MetricInstrument instrument,
+            MetricAggregationTemporality temporality,
+            String source,
+            MetricDataStatus status,
+            Instant observedAt) {
+        Map<String, String> safeTags = tags == null ? Map.of() : Map.copyOf(tags);
+        List<Long> safeCounts = bucketCounts == null ? List.of() : List.copyOf(bucketCounts);
+        List<Double> safeBounds = explicitBounds == null ? List.of() : List.copyOf(explicitBounds);
+        String material = String.join("|",
+                safe(metricId), safe(canonicalName), safe(windowStart), safe(windowEnd), safe(window),
+                safe(value), safe(count), safe(sum), safe(p50), safe(p95), safe(p99),
+                safe(safeCounts), safe(safeBounds), canonicalTags(safeTags),
+                safe(instrument), safe(temporality), safe(source), safe(status), safe(observedAt));
+        return new MetricObservation(
+                sha256(material), metricId, canonicalName, windowStart, windowEnd, window,
+                value, count, sum, p50, p95, p99, safeCounts, safeBounds, safeTags,
+                instrument, temporality, source, status, observedAt);
+    }
+
+    private static String canonicalTags(Map<String, String> tags) {
+        TreeMap<String, String> sorted = new TreeMap<>(Comparator.naturalOrder());
+        sorted.putAll(tags);
+        return sorted.toString();
+    }
+
+    private static String safe(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String sha256(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
+    }
+}
