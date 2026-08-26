@@ -57,8 +57,65 @@ public class RedisMetricsService {
         });
     }
 
+    /** 按增量值累加请求计数（用于 DELTA temporality 的 Sum：每次导出值本身就是增量）。 */
+    public void incrRequestCountBy(String window, long amount) {
+        if (amount <= 0) return;
+        safeOp(() -> {
+            String key = PREFIX + "request_count:" + window;
+            redis.opsForValue().increment(key, amount);
+            redis.expire(key, WINDOW_TTL.getOrDefault(window, 120), TimeUnit.SECONDS);
+        });
+    }
+
+    /**
+     * OTel Cumulative Counter 请求计数：按 delta 累加（与 incrTokenCountDelta 同模式）。
+     *
+     * 背景：OTLP Sum（monotonic cumulative）每隔导出周期（约 60s）会全量重发当前累计值，
+     * 值未变化也会重发。旧逻辑每收到一个 dataPoint 就 INCR +1，导致无用户访问时
+     * "访问次数"仍按导出频率虚涨（每分钟 +1）。改为记录每个序列（metricName+tags）
+     * 上次的累计值，仅累加正增量；delta<0 视为进程重启计数器归零，按当前值兜底。
+     *
+     * @param window     窗口（"1m"/"5m"/"15m"/"6h"）
+     * @param cumulative 当前 OTel Sum DataPoint 的累计值
+     * @param seriesKey  序列标识（metricName + tags），用于隔离不同序列的上次值
+     */
+    public void incrRequestCountDelta(String window, double cumulative, String seriesKey) {
+        safeOp(() -> applyCumulativeDelta(
+                PREFIX + "request_count:" + window, cumulative, seriesKey, window));
+    }
+
     public long getRequestCount(String window) {
         return safeGetLong(PREFIX + "request_count:" + window);
+    }
+
+    /** 共享的累积计数器 delta 累加逻辑（请求/错误计数复用）。 */
+    private void applyCumulativeDelta(String counterKey, double cumulative, String seriesKey, String window) {
+        String lastKey = counterKey + ":last:" + seriesKey;
+        String lastStr = redis.opsForValue().get(lastKey);
+        if (lastStr == null) {
+            // 首次观测（backend 重启 / lastKey 过期）：仅记录基线，不累加。
+            // 直接按 cumulative-0 累加会把该序列自进程启动以来的历史累计值
+            // 一次性灌入当前窗口，造成重启/空闲后尖峰。
+            redis.opsForValue().set(lastKey, String.valueOf(cumulative));
+            redis.expire(lastKey, WINDOW_TTL.getOrDefault(window, 120) * 2, TimeUnit.SECONDS);
+            return;
+        }
+        double last = Double.parseDouble(lastStr);
+
+        double delta = cumulative - last;
+        if (delta > 0) {
+            // 正常增量；仅在有真实增量时刷新计数器 TTL（空闲时让窗口自然过期）
+            redis.opsForValue().increment(counterKey, Math.round(delta));
+            redis.expire(counterKey, WINDOW_TTL.getOrDefault(window, 120), TimeUnit.SECONDS);
+        } else if (delta < 0) {
+            // cumulative 重置（上游进程重启归零）→ 用当前值作为增量
+            redis.opsForValue().increment(counterKey, Math.round(cumulative));
+            redis.expire(counterKey, WINDOW_TTL.getOrDefault(window, 120), TimeUnit.SECONDS);
+        }
+        // delta == 0 → 值未变化的重发，不累加也不续期（这正是修复的虚涨来源）
+
+        redis.opsForValue().set(lastKey, String.valueOf(cumulative));
+        redis.expire(lastKey, WINDOW_TTL.getOrDefault(window, 120) * 2, TimeUnit.SECONDS);
     }
 
     // ==================== Section ====================
@@ -69,6 +126,25 @@ public class RedisMetricsService {
             redis.opsForValue().increment(key);
             redis.expire(key, WINDOW_TTL.getOrDefault(window, 120), TimeUnit.SECONDS);
         });
+    }
+
+    /** 按增量值累加错误计数（用于 DELTA temporality 的 Sum：每次导出值本身就是增量）。 */
+    public void incrErrorCountBy(String window, long amount) {
+        if (amount <= 0) return;
+        safeOp(() -> {
+            String key = PREFIX + "error_count:" + window;
+            redis.opsForValue().increment(key, amount);
+            redis.expire(key, WINDOW_TTL.getOrDefault(window, 120), TimeUnit.SECONDS);
+        });
+    }
+
+    /**
+     * OTel Cumulative Counter 错误计数：按 delta 累加（同 {@link #incrRequestCountDelta}，
+     * 修复 llm.error.count 等累积计数器周期性重发导致的错误数虚涨）。
+     */
+    public void incrErrorCountDelta(String window, double cumulative, String seriesKey) {
+        safeOp(() -> applyCumulativeDelta(
+                PREFIX + "error_count:" + window, cumulative, seriesKey, window));
     }
 
     public long getErrorCount(String window) {
@@ -141,13 +217,19 @@ public class RedisMetricsService {
         return Map.of("avg", avg, "p50", p50, "p95", p95);
     }
 
-    /** 写入从直方图桶估算的时延分位数（OtlpParserService 调用） */
+    /**
+     * 写入从直方图桶估算的时延分位数（OtlpParserService 调用）。
+     * StringRedisTemplate 的 Hash 值序列化器只接受 String，Double 会在序列化时
+     * 抛 ClassCastException 被 safeOp 吞掉（Hash 恒为空），必须先转 String。
+     */
     public void setLatencyPercentiles(String window, double p50, double p95, double avg) {
         safeOp(() -> {
             String key = PREFIX + "latency:stats:" + window;
-            redis.opsForHash().put(key, "p50", p50);
-            redis.opsForHash().put(key, "p95", p95);
-            redis.opsForHash().put(key, "avg", avg);
+            Map<String, String> stats = Map.of(
+                    "p50", String.valueOf(p50),
+                    "p95", String.valueOf(p95),
+                    "avg", String.valueOf(avg));
+            redis.opsForHash().putAll(key, stats);
             redis.expire(key, WINDOW_TTL.getOrDefault(window, 120), TimeUnit.SECONDS);
         });
     }
@@ -455,13 +537,15 @@ public class RedisMetricsService {
         }
     }
 
-    /** 写入从直方图桶估算的 TTFT 分位数（OtlpParserService 调用，仅 1m 实时窗口） */
+    /** 写入从直方图桶估算的 TTFT 分位数（OtlpParserService 调用，仅 1m 实时窗口）。值必须转 String，见 {@link #setLatencyPercentiles}。 */
     public void setTTFTPercentiles(double p50, double p95, double p99) {
         safeOp(() -> {
             String key = PREFIX + "ttft:stats:1m";
-            redis.opsForHash().put(key, "p50", p50);
-            redis.opsForHash().put(key, "p95", p95);
-            redis.opsForHash().put(key, "p99", p99);
+            Map<String, String> stats = Map.of(
+                    "p50", String.valueOf(p50),
+                    "p95", String.valueOf(p95),
+                    "p99", String.valueOf(p99));
+            redis.opsForHash().putAll(key, stats);
             redis.expire(key, 120, TimeUnit.SECONDS);
         });
     }

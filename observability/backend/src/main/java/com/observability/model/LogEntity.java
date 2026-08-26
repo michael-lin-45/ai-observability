@@ -39,7 +39,7 @@ public class LogEntity {
     private Instant timestamp;
 
     /** JSON 附加属性 */
-    @Column(length = 1024)
+    @Column(columnDefinition = "TEXT")
     private String attributes;
 
     public LogEntity() {}

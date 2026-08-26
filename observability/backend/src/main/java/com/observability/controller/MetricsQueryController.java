@@ -111,6 +111,35 @@ public class MetricsQueryController {
     }
 
     /**
+     * 指标字典（支撑「指标实时监控」页：字典检索与覆盖治理）。
+     *
+     * @param includeLow 是否包含 LOW 优先级灰标指标；默认 false（仅 STANDARD=78 项）
+     * @param dimension  可选 D1-D7 过滤
+     */
+    @GetMapping("/catalog")
+    public ApiResponse<List<BackendMetricCatalog.MetricCatalogEntry>> getCatalog(
+            @RequestParam(defaultValue = "false") boolean includeLow,
+            @RequestParam(required = false) String dimension) {
+        try {
+            List<BackendMetricCatalog.MetricCatalogEntry> entries = metricCatalog.listCatalog();
+            if (!includeLow) {
+                entries = entries.stream()
+                        .filter(entry -> "STANDARD".equals(entry.implementationPriority()))
+                        .toList();
+            }
+            if (dimension != null && !dimension.isBlank()) {
+                entries = entries.stream()
+                        .filter(entry -> dimension.equals(entry.dimension()))
+                        .toList();
+            }
+            return ApiResponse.ok(entries);
+        } catch (Exception e) {
+            log.warn("[MetricsQuery] Catalog query failed, errorType={}", e.getClass().getSimpleName());
+            return ApiResponse.error(500, "Failed to fetch metric catalog");
+        }
+    }
+
+    /**
      * Catalog-driven query endpoint. Optional dimensions use {@code tag.<name>=<value>}.
      * PromQL is intentionally not exposed to the browser.
      */

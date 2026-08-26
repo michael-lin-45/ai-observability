@@ -66,6 +66,22 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
     List<String> findDistinctTraceIdsSince(@Param("from") Instant from);
 
     /**
+     * 获取时间范围内含业务 span（L0/L1/L2/llm）的去重 traceId，按最近开始时间倒序，最多 cap 条。
+     *
+     * 背景：OTel Java Agent 会为 @Scheduled 方法（如 SessionOutboxDispatcher.dispatchOnce 每 2s 一次）
+     * 以及 OTLP 导出自身创建大量无业务语义的噪声 trace（单 span、无 L0/L1/L2/llm）。
+     * 旧逻辑 findDistinctTraceIdsSince 无序枚举全部 trace 后才在内存中过滤业务 trace，
+     * 噪声超过枚举上限（500/2000）时业务 trace 被截断挤出 → trace 列表为空。
+     * 此查询把业务过滤下推到 SQL，保证只枚举业务 trace 且按时间倒序返回。
+     */
+    @Query(value = "SELECT trace_id FROM spans WHERE start_time >= :from "
+            + "AND (operation_name LIKE 'L0:%' OR operation_name LIKE 'L1%' "
+            + "OR operation_name LIKE 'L2:%' OR operation_name LIKE 'llm:%') "
+            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
+            nativeQuery = true)
+    List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap);
+
+    /**
      * 统计 trace 下的 span 数量
      */
     long countByTraceId(String traceId);

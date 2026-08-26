@@ -92,9 +92,11 @@ CREATE TABLE IF NOT EXISTS logs (
     service_name VARCHAR(64),
     message TEXT NOT NULL,
     "timestamp" TIMESTAMP NOT NULL,
-    attributes VARCHAR(1024),
+    attributes TEXT,
     PRIMARY KEY (id)
 );
+-- 已有库迁移：attributes 原为 VARCHAR(1024)，异常日志 attributes JSON（含堆栈）常超限被 22001 拒写
+ALTER TABLE logs ALTER COLUMN attributes TEXT;
 CREATE INDEX IF NOT EXISTS idx_logs_time ON logs("timestamp");
 CREATE INDEX IF NOT EXISTS idx_logs_trace ON logs(trace_id);
 CREATE INDEX IF NOT EXISTS idx_logs_level ON logs("level");

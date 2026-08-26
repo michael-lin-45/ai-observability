@@ -1191,12 +1191,16 @@ public class TraceQueryService {
      * 所有 parentSpanId 为空的"根 span"都是 Core OTel 导出器发往 Collector 的 OTLP 导出 span，
      * 导致旧逻辑 findRootSpansByTimeRange + findBusinessRootSpansByTimeRange 全部落空 → 列表为空。
      * 改为枚举去重 trace_id，对每个 trace 的 spans 聚合出列表 VO。
+     *
+     * 二次修复：改为 findBusinessTraceIdsSince 直接在 SQL 侧过滤含业务 span（L0/L1/L2/llm）的 trace
+     * 并按最近时间倒序取上限条数。此前 findDistinctTraceIdsSince 无序枚举全部 trace（含
+     * SessionOutboxDispatcher 每 2s 一条的 @Scheduled 噪声 trace），噪声超过 cap 后业务 trace
+     * 被截断挤出枚举窗口 → 列表"先有一条、后变空"。业务 trace 数据本身已持久化在 H2 spans 表。
      */
     private List<TraceListVO> collectTraceListVOs(Instant from, String intent, String sessionId,
                                                   String userId, String statusCode, int limit) {
         int cap = Math.min(Math.max(limit * 4, 500), 2000);
-        List<String> traceIds = spanRepository.findDistinctTraceIdsSince(from);
-        if (traceIds.size() > cap) traceIds = traceIds.subList(0, cap);
+        List<String> traceIds = spanRepository.findBusinessTraceIdsSince(from, cap);
 
         List<TraceListVO> result = new ArrayList<>();
         for (String tid : traceIds) {

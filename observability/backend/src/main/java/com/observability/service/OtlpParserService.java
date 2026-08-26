@@ -57,6 +57,9 @@ public class OtlpParserService {
     private final BackendMetricCatalog metricCatalog;
     private final MetricCompatibilityGuard metricCompatibilityGuard;
 
+    /** 日志 attributes JSON 持久化截断上限（列已扩为 TEXT，此为防超大堆栈的防御性上限） */
+    private static final int ATTRIBUTES_MAX_LENGTH = 8192;
+
     public OtlpParserService(RedisMetricsService redisMetricsService,
                              MetricsAggRepository metricsAggRepository,
                              SpanRepository spanRepository,
@@ -230,16 +233,14 @@ public class OtlpParserService {
                                 String dpTags = extractDataPointTags(dp.getAttributes());
                                 double value = dp.getValueAsDouble();
                                 if (metricName.contains("request") || metricName.contains("intent.recognized")) {
-                                    redisMetricsService.incrRequestCount("1m");
-                                    redisMetricsService.incrRequestCount("5m");
-                                    redisMetricsService.incrRequestCount("15m");
-                                    redisMetricsService.incrRequestCount("6h");
+                                    // 累积计数器 delta 感知：OTLP Sum（cumulative）每 ~60s 全量重发一次累计值，
+                                    // 值未变也重发；旧逻辑逐 dataPoint INCR +1 会在无用户访问时按导出频率虚涨。
+                                    applyCounterDelta(metric.getSum().getAggregationTemporality(),
+                                            metricName, dpTags, value, true);
                                 }
                                 if (metricName.contains("error")) {
-                                    redisMetricsService.incrErrorCount("1m");
-                                    redisMetricsService.incrErrorCount("5m");
-                                    redisMetricsService.incrErrorCount("15m");
-                                    redisMetricsService.incrErrorCount("6h");
+                                    applyCounterDelta(metric.getSum().getAggregationTemporality(),
+                                            metricName, dpTags, value, false);
                                 }
                                 if (dpTags != null && (metricName.contains("intent")
                                         || metricName.contains("router") || metricName.contains("domain"))) {
@@ -280,6 +281,52 @@ public class OtlpParserService {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * 计数器指标（request/error 类）按 aggregation temporality 正确累加：
+     * - CUMULATIVE（OTel 默认）：值为自进程启动的累计值，每个导出周期全量重发（值不变也重发），
+     *   必须按 delta 换算后累加，否则会按导出频率虚涨；
+     * - DELTA：值本身即自上次导出以来的增量，直接按值累加。
+     */
+    private void applyCounterDelta(String temporality, String metricName, String dpTags,
+                                   double value, boolean requestCounter) {
+        MetricAggregationTemporality parsed;
+        try {
+            parsed = MetricAggregationTemporality.fromOtlp(temporality, MetricInstrument.COUNTER);
+        } catch (RuntimeException e) {
+            // temporality 缺失或无法识别时按 CUMULATIVE 处理：宁可少计也不虚涨
+            parsed = MetricAggregationTemporality.CUMULATIVE;
+        }
+        String seriesKey = counterSeriesKey(metricName, dpTags);
+        for (String window : List.of("1m", "5m", "15m", "6h")) {
+            if (parsed == MetricAggregationTemporality.DELTA) {
+                long amount = (long) value;
+                if (requestCounter) {
+                    redisMetricsService.incrRequestCountBy(window, amount);
+                } else {
+                    redisMetricsService.incrErrorCountBy(window, amount);
+                }
+            } else {
+                if (requestCounter) {
+                    redisMetricsService.incrRequestCountDelta(window, value, seriesKey);
+                } else {
+                    redisMetricsService.incrErrorCountDelta(window, value, seriesKey);
+                }
+            }
+        }
+    }
+
+    /** 稳定序列标识：metricName + tags 摘要，用于隔离不同属性序列的累计值基线。 */
+    private String counterSeriesKey(String metricName, String tags) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest((metricName + "|" + (tags == null ? "" : tags))
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest).substring(0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            return Integer.toHexString((metricName + "|" + tags).hashCode());
         }
     }
 
@@ -449,7 +496,12 @@ public class OtlpParserService {
                         entity.setMessage(record.getMessage());
                         entity.setTimestamp(Instant.ofEpochMilli(
                                 OtlpLogPayload.LogRecord.nanoToMillis(record.getTimeUnixNano())));
-                        entity.setAttributes(record.extractAttributesJson());
+                        // 异常日志的 attributes JSON（含堆栈）可能很大，防御性截断防单条日志撑爆存储
+                        String attrsJson = record.extractAttributesJson();
+                        if (attrsJson.length() > ATTRIBUTES_MAX_LENGTH) {
+                            attrsJson = attrsJson.substring(0, ATTRIBUTES_MAX_LENGTH) + ",\"__truncated__\":true}";
+                        }
+                        entity.setAttributes(attrsJson);
 
                         logRepository.save(entity);
                         parsed++;

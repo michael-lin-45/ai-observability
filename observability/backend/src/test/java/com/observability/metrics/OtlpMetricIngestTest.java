@@ -169,7 +169,11 @@ class OtlpMetricIngestTest {
         verify(compatibilityGuard, never()).claim(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
 
         assertThat(parser.parseMetrics(mixed)).isEqualTo(2);
-        verify(redis, times(4)).incrRequestCount(org.mockito.ArgumentMatchers.any());
+        // cumulative 计数器改为 delta 感知：4 个窗口各调用一次 incrRequestCountDelta（而非旧 incrRequestCount +1）
+        verify(redis, times(4)).incrRequestCountDelta(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyDouble(),
+                org.mockito.ArgumentMatchers.any());
         verify(legacyRepository, times(3)).save(org.mockito.ArgumentMatchers.any());
         verify(compatibilityGuard, times(1)).claim(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());

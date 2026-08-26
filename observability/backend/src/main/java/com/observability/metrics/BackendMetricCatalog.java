@@ -114,6 +114,69 @@ public class BackendMetricCatalog {
                 canonical.allowedTags(), canonical.fixedTags());
     }
 
+    /**
+     * 展示层一级维度分组（D1-D7），依据指标工作簿一级维度映射（与 DEMO METRICS 的 d1 标注一致）。
+     * USG→D1 用户交互、RUN→D2 运行性能、AGT→D3 工具链、REL→D4 可靠性、
+     * QLT→D5 模型知识质量、BUS→D6 业务价值、GOV→D7 安全观测。
+     */
+    public static String dimensionGroup(String metricId) {
+        String prefix = metricId;
+        int dash = metricId.indexOf('-');
+        if (dash > 0) {
+            prefix = metricId.substring(0, dash);
+        }
+        return switch (prefix) {
+            case "USG" -> "D1";
+            case "RUN" -> "D2";
+            case "AGT" -> "D3";
+            case "REL" -> "D4";
+            case "QLT" -> "D5";
+            case "BUS" -> "D6";
+            case "GOV" -> "D7";
+            default -> "D1";
+        };
+    }
+
+    /** 指标字典全量投影（支撑 GET /api/v1/metrics/catalog）。 */
+    public List<MetricCatalogEntry> listCatalog() {
+        List<MetricCatalogEntry> entries = new ArrayList<>(definitions.size());
+        for (Definition definition : definitions) {
+            entries.add(new MetricCatalogEntry(
+                    definition.id(), definition.canonicalMetricId(), definition.displayName(),
+                    definition.canonicalName(), dimensionGroup(definition.id()),
+                    definition.subDimension(), definition.semanticType(), definition.instrument().name(),
+                    definition.unit(), definition.displayUnit(), definition.status(),
+                    definition.implementationPriority(), definition.businessPriority(),
+                    definition.definition(), definition.numerator(), definition.denominator(),
+                    definition.aggregation(), definition.dataSource(), definition.collection(),
+                    definition.securityLevel()));
+        }
+        return List.copyOf(entries);
+    }
+
+    /** 指标字典条目（catalog 接口返回结构）。 */
+    public record MetricCatalogEntry(
+            String metricId,
+            String canonicalMetricId,
+            String displayName,
+            String canonicalName,
+            String dimension,
+            String subDimension,
+            String semanticType,
+            String instrument,
+            String unit,
+            String displayUnit,
+            String status,
+            String implementationPriority,
+            String businessPriority,
+            String definition,
+            String numerator,
+            String denominator,
+            String aggregation,
+            String dataSource,
+            String collection,
+            String securityLevel) { }
+
     public MetricQuery governQuery(
             String metricId,
             String callerCanonicalName,
@@ -235,8 +298,15 @@ public class BackendMetricCatalog {
                 map(row.get("fixed_tags")).forEach((key, value) -> fixed.put(key, String.valueOf(value)));
                 result.add(new Definition(
                         text(row, "id"), text(row, "canonical_metric_id"),
-                        text(row, "canonical_name"), MetricInstrument.valueOf(text(row, "instrument")),
-                        text(row, "unit"), text(row, "status"),
+                        text(row, "canonical_name"), text(row, "display_name"),
+                        MetricInstrument.valueOf(text(row, "instrument")),
+                        text(row, "unit"), text(row, "display_unit"), text(row, "status"),
+                        text(row, "dimension"), text(row, "sub_dimension"), text(row, "semantic_type"),
+                        text(row, "implementation_priority"), text(row, "business_priority"),
+                        text(row, "definition"),
+                        textOrEmpty(row, "numerator"), textOrEmpty(row, "denominator"),
+                        text(row, "aggregation"), text(row, "data_source"), text(row, "collection"),
+                        text(row, "security_level"),
                         Set.copyOf(allowed), Map.copyOf(fixed)));
             }
             Number declared = (Number) root.get("metric_count");
@@ -266,13 +336,36 @@ public class BackendMetricCatalog {
         return String.valueOf(value);
     }
 
+    /** 宽松解析：字段可空（如 numerator/denominator），缺失返回空串。 */
+    private static String textOrEmpty(Map<String, Object> values, String key) {
+        Object value = values.get(key);
+        if (value == null) {
+            return "";
+        }
+        return String.valueOf(value);
+    }
+
     private record Definition(
             String id,
             String canonicalMetricId,
             String canonicalName,
+            String displayName,
             MetricInstrument instrument,
             String unit,
+            String displayUnit,
             String status,
+            String dimension,
+            String subDimension,
+            String semanticType,
+            String implementationPriority,
+            String businessPriority,
+            String definition,
+            String numerator,
+            String denominator,
+            String aggregation,
+            String dataSource,
+            String collection,
+            String securityLevel,
             Set<String> allowedTags,
             Map<String, String> fixedTags) { }
 
