@@ -55,6 +55,19 @@ export function fetchMetricsTrend(hours = 6) {
   return client.get('/metrics/trend', { params: { hours } });
 }
 
+/**
+ * 指标字典 — GET /metrics/catalog?includeLow=false&dimension=D1..D7
+ * 默认仅返回 STANDARD=78 项有效指标；includeLow=true 返回 84 项（含 6 项 LOW 灰标）。
+ */
+export function fetchMetricCatalog({ includeLow = false, dimension } = {}) {
+  return client.get('/metrics/catalog', { params: { includeLow, dimension } });
+}
+
+/** 单指标 governed 查询（详情下钻趋势）— GET /metrics/query?metricId=...&from=&to=&step= */
+export function fetchGovernedMetric(metricId, { from, to, step = '5m' } = {}) {
+  return client.get('/metrics/query', { params: { metricId, from, to, step } });
+}
+
 // ── Trace API ──
 
 export function fetchTraces(params = {}) {

@@ -1,0 +1,213 @@
+package com.observability.service;
+
+import java.lang.reflect.Method;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.dto.SpanNodeVO;
+import com.observability.dto.TraceDetailVO;
+import com.observability.model.SessionTurn;
+import com.observability.model.SpanEntity;
+import com.observability.repository.SessionRepository;
+import com.observability.repository.SessionTurnRepository;
+import com.observability.repository.SpanRepository;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * v1.2 Trace 链路可视化统一 —— 后端语义投影单测。
+ *
+ * 覆盖规格《AI业务可观测落地设计规格-v1.2-Trace链路可视化统一-0826.md》：
+ * - §4.4 瀑布图：按语义 spanKind（WATERFALL_SPAN_KINDS）过滤，HTTP 根不单独成行；
+ * - §4.4 语义标签：Graph Run / Node / RAG / LLM 等人类可读 label；
+ * - §4.3 IO：GRAPH_RUN 根 span 用 SessionTurn 回填轮次级输入/输出；
+ *   原子 span 的 IO 仅来自 ai.io.prompt / ai.io.response 受控投影；
+ * - §5.1 span_kind 规范化：operationName 前缀 + 属性 → 语义枚举。
+ */
+class TraceWaterfallSemanticTest {
+
+    private static final String TRACE_ID = "trace-wf";
+
+    // ── §4.4 瀑布图：语义 spanKind 过滤 ──
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void waterfallKeepsSemanticSpansAndDropsHttpRoot() {
+        TraceQueryService service = serviceWithGraphTrace(List.of());
+
+        TraceDetailVO vo = service.getTraceDetail(TRACE_ID);
+
+        List<Object> waterfall = vo.getWaterfallSpans();
+        assertThat(waterfall).isNotNull();
+
+        List<String> kinds = new ArrayList<>();
+        for (Object entry : waterfall) {
+            Map<String, Object> ws = (Map<String, Object>) entry;
+            assertThat(ws).containsKeys("spanKind", "label", "durationMs", "startOffsetMs");
+            kinds.add((String) ws.get("spanKind"));
+        }
+        // HTTP 根（E2E 由前端总耗时条渲染）与 OTHER span 不出现在瀑布图；
+        // 语义 span 按 DFS 顺序保留：GRAPH_RUN → GRAPH_NODE → GEN_AI → RAG。
+        assertThat(kinds).containsExactly("GRAPH_RUN", "GRAPH_NODE", "GEN_AI", "RAG");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void waterfallLabelsUseSemanticKinds() {
+        TraceQueryService service = serviceWithGraphTrace(List.of());
+
+        TraceDetailVO vo = service.getTraceDetail(TRACE_ID);
+
+        List<Object> waterfall = vo.getWaterfallSpans();
+        List<String> labels = new ArrayList<>();
+        for (Object entry : waterfall) {
+            labels.add((String) ((Map<String, Object>) entry).get("label"));
+        }
+        assertThat(labels).containsExactly(
+                "Graph Run · bank.transfer",
+                "Node · route",
+                "LLM 调用 · qwen-max",
+                "RAG 检索 · doc 5");
+    }
+
+    // ── §4.3 IO：GRAPH_RUN 轮次级回填 ──
+
+    @Test
+    void graphRunSpanIsEnrichedWithTurnIoButNodeIsNot() {
+        SessionTurn turn = new SessionTurn();
+        turn.setTraceId(TRACE_ID);
+        turn.setTurnNumber(1);
+        turn.setUserMessage("帮我查下卡尾号8888的余额");
+        turn.setAiResponse("您尾号8888的储蓄卡余额为 1,234.56 元。");
+        TraceQueryService service = serviceWithGraphTrace(List.of(turn));
+
+        TraceDetailVO vo = service.getTraceDetail(TRACE_ID);
+
+        // 树结构：root(HTTP) → run(GRAPH_RUN) → node(GRAPH_NODE) → [llm, rag]
+        SpanNodeVO root = vo.getSpanTree().get(0);
+        SpanNodeVO run = root.getChildren().get(0);
+        SpanNodeVO node = run.getChildren().get(0);
+
+        // GRAPH_RUN 代表整轮业务执行 → IO 即该轮用户输入与最终回答
+        assertThat(run.getIoPrompt()).isEqualTo("帮我查下卡尾号8888的余额");
+        assertThat(run.getIoResponse()).isEqualTo("您尾号8888的储蓄卡余额为 1,234.56 元。");
+        // GRAPH_NODE / 原子调用不做轮次级回填（IO 仅来自 ai.io.* 受控投影）
+        assertThat(node.getIoPrompt()).isNull();
+        assertThat(node.getIoResponse()).isNull();
+    }
+
+    // ── §4.3 IO：ai.io.* span 级受控投影 ──
+
+    @Test
+    void spanLevelIoProjectionFromAiIoAttributes() throws Exception {
+        TraceQueryService service = emptyService();
+        SpanEntity entity = span("llm-1", "node-1", "llm:qwen-max", "CLIENT", 60, 480,
+                "{\"ai.io.prompt\":\"提炼意图\",\"ai.io.response\":\"intent=balance\","
+                        + "\"gen_ai.request.model\":\"qwen-max\"}");
+
+        Method mapper = TraceQueryService.class.getDeclaredMethod("entityToVO", SpanEntity.class);
+        mapper.setAccessible(true);
+        SpanNodeVO vo = (SpanNodeVO) mapper.invoke(service, entity);
+
+        assertThat(vo.getIoPrompt()).isEqualTo("提炼意图");
+        assertThat(vo.getIoResponse()).isEqualTo("intent=balance");
+        assertThat(vo.getSpanKind()).isEqualTo("GEN_AI");
+    }
+
+    // ── §5.1 span_kind 规范化 ──
+
+    @Test
+    void normalizeSpanKindCoversUpstreamConventions() throws Exception {
+        assertSpanKind("agent.graph.run bank.transfer", "{}", "GRAPH_RUN");
+        assertSpanKind("agent.graph.node route", "{}", "GRAPH_NODE");
+        assertSpanKind("agent.router L0", "{}", "AGENT");
+        assertSpanKind("RAG:retrieve", "{}", "RAG");
+        assertSpanKind("MCP:queryRate", "{}", "MCP");
+        assertSpanKind("skill:transfer", "{}", "SKILL");
+        assertSpanKind("llm:qwen3-8b", "{}", "GEN_AI");
+        assertSpanKind("L0:qwen-plus", "{}", "GEN_AI");
+        assertSpanKind("tool.invoke", "{}", "TOOL");
+        assertSpanKind("http.post /api/bank/chat", "{}", "HTTP");
+        assertSpanKind("db.query", "{}", "DB");
+        assertSpanKind("POST /api/bank/chat", "{}", "OTHER");
+        // 上游显式声明优先于前缀推导
+        assertSpanKind("custom-op", "{\"ai.span.kind\":\"MCP\"}", "MCP");
+        // 历史/演示数据的旧版枚举（ai.span.kind 显式声明）折算到 v1.2 语义枚举
+        assertSpanKind("Node: route-transfer", "{\"ai.span.kind\":\"BUSINESS_NODE\"}", "GRAPH_NODE");
+        assertSpanKind("L0:qwen3-8b", "{\"ai.span.kind\":\"SPRING_AI_CALL\"}", "GEN_AI");
+        assertSpanKind("Graph Run: transfer-agent", "{\"ai.span.kind\":\"BUSINESS_RUN\"}", "GRAPH_RUN");
+    }
+
+    // ── fixtures ──
+
+    private void assertSpanKind(String operationName, String attributes, String expected) throws Exception {
+        TraceQueryService service = emptyService();
+        SpanEntity entity = span("s-" + Math.abs(operationName.hashCode()), null, operationName,
+                "INTERNAL", 0, 10, attributes);
+        Method mapper = TraceQueryService.class.getDeclaredMethod("entityToVO", SpanEntity.class);
+        mapper.setAccessible(true);
+        SpanNodeVO vo = (SpanNodeVO) mapper.invoke(service, entity);
+        assertThat(vo.getSpanKind())
+                .as("operationName=%s attrs=%s", operationName, attributes)
+                .isEqualTo(expected);
+    }
+
+    private TraceQueryService emptyService() {
+        return new TraceQueryService(
+                mock(SpanRepository.class),
+                mock(SessionRepository.class),
+                mock(SessionTurnRepository.class),
+                mock(RedisMetricsService.class),
+                new ObjectMapper());
+    }
+
+    /**
+     * 构造一条 Graph 业务 trace：
+     * root(POST /api/bank/chat, SERVER) → run(agent.graph.run, GRAPH_RUN)
+     *   → node(agent.graph.node route, GRAPH_NODE) → llm(llm:qwen-max, GEN_AI)
+     *                                                → rag(RAG:retrieve, RAG)
+     */
+    private TraceQueryService serviceWithGraphTrace(List<SessionTurn> turns) {
+        SpanRepository spans = mock(SpanRepository.class);
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE_ID)).thenReturn(List.of(
+                span("root", null, "POST /api/bank/chat", "SERVER", 0, 1400, "{}"),
+                span("run", "root", "agent.graph.run bank.transfer", "INTERNAL", 20, 1360,
+                        "{\"ai.span.kind\":\"GRAPH_RUN\",\"graph.id\":\"bank.transfer\","
+                                + "\"graph.run.id\":\"run-1\"}"),
+                span("node", "run", "agent.graph.node route", "INTERNAL", 40, 500,
+                        "{\"ai.span.kind\":\"GRAPH_NODE\",\"graph.node.id\":\"route\","
+                                + "\"graph.node.outcome\":\"OK\"}"),
+                span("llm", "node", "llm:qwen-max", "CLIENT", 60, 480,
+                        "{\"gen_ai.request.model\":\"qwen-max\"}"),
+                span("rag", "node", "RAG:retrieve", "CLIENT", 100, 200,
+                        "{\"rag.doc.count\":\"5\"}")));
+
+        SessionTurnRepository turnRepo = mock(SessionTurnRepository.class);
+        when(turnRepo.findByTraceId(TRACE_ID)).thenReturn(turns);
+
+        return new TraceQueryService(spans, mock(SessionRepository.class), turnRepo,
+                mock(RedisMetricsService.class), new ObjectMapper());
+    }
+
+    private static SpanEntity span(String id, String parent, String operation, String kind,
+                                   long startMs, long durationMs, String attributes) {
+        SpanEntity entity = new SpanEntity();
+        entity.setTraceId(TRACE_ID);
+        entity.setSpanId(id);
+        entity.setParentSpanId(parent);
+        entity.setOperationName(operation);
+        entity.setKind(kind);
+        entity.setStartTime(Instant.ofEpochMilli(startMs));
+        entity.setEndTime(Instant.ofEpochMilli(startMs + durationMs));
+        entity.setDurationMs(durationMs);
+        entity.setStatusCode("OK");
+        entity.setAttributes(attributes);
+        return entity;
+    }
+}

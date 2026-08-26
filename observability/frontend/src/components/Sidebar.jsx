@@ -6,6 +6,7 @@ import {
   MessageOutlined,
   ApartmentOutlined,
   BulbOutlined,
+  LineChartOutlined,
   FileTextOutlined,
   AlertOutlined,
   SettingOutlined,
@@ -47,6 +48,11 @@ function getMenuItems(alertCount) {
           key: '/insight',
           icon: <BulbOutlined />,
           label: 'AI 洞察',
+        },
+        {
+          key: '/catalog',
+          icon: <LineChartOutlined />,
+          label: '指标实时监控',
         },
         {
           key: '/logs',
@@ -95,7 +101,7 @@ function Sidebar({ collapsed = false }) {
 
   return (
     <Sider
-      width={220}
+      width={200}
       collapsedWidth={72}
       collapsed={collapsed}
       trigger={null}

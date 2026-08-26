@@ -8,6 +8,7 @@ import DashboardPage from '../pages/DashboardPage';
 import SessionViewerPage from '../pages/SessionViewerPage';
 import TraceExplorerPage from '../pages/TraceExplorerPage';
 import AIInsightsPage from '../pages/AIInsightsPage';
+import MetricsMonitorPage from '../pages/MetricsMonitorPage';
 import LogViewerPage from '../pages/LogViewerPage';
 import AlertRulesPage from '../pages/AlertRulesPage';
 import SettingsPage from '../pages/SettingsPage';
@@ -31,6 +32,7 @@ const ROUTE_META = {
   '/session': { title: '会话回放', subtitle: '逐轮对话、Graph Run 与 Trace 关联' },
   '/trace': { title: '链路追踪', subtitle: 'Graph Run、执行节点与原子调用' },
   '/insight': { title: 'AI 洞察', subtitle: '证据驱动的诊断与优化建议' },
+  '/catalog': { title: '指标实时监控', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },
   '/logs': { title: '日志查询', subtitle: '脱敏日志与 Trace 上下文检索' },
   '/alerts': { title: '告警中心', subtitle: '规则、事件与证据闭环' },
   '/settings': { title: '系统设置', subtitle: '存储、采集与运行状态' },
@@ -113,7 +115,7 @@ function AppLayout() {
   const screens = useBreakpoint();
   const compactSidebar = screens.lg === false;
   const narrowHeader = screens.md === false;
-  const sidebarWidth = compactSidebar ? 72 : 220;
+  const sidebarWidth = compactSidebar ? 72 : 200;
   const routeMeta = ROUTE_META[location.pathname] || ROUTE_META['/dashboard'];
 
   const handleTimeChange = (value) => {
@@ -204,6 +206,7 @@ function AppLayout() {
               <Route path="/session" element={<SessionViewerPage />} />
               <Route path="/trace" element={<TraceExplorerPage />} />
               <Route path="/insight" element={<AIInsightsPage />} />
+              <Route path="/catalog" element={<MetricsMonitorPage />} />
               <Route path="/logs" element={<LogViewerPage />} />
               <Route path="/alerts" element={<AlertRulesPage />} />
               <Route path="/settings" element={<SettingsPage />} />

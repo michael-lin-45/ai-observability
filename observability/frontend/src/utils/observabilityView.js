@@ -64,54 +64,68 @@ export function maskSensitiveText(value) {
   return text;
 }
 
+/**
+ * 统一 Span 语义类型体系（v1.2 §3.1）。
+ * DEMO 与前端共用同一套徽章文案/色板；与后端 normalizeSpanKind 的 11 值对齐。
+ */
+export const SPAN_KIND_META = {
+  GRAPH_RUN: { label: 'Graph Run', color: '#1677ff', background: '#f0f7ff' },
+  GRAPH_NODE: { label: '执行节点', color: '#722ed1', background: '#faf5ff' },
+  AGENT: { label: 'Agent', color: '#2f54eb', background: '#f0f5ff' },
+  GEN_AI: { label: 'LLM 调用', color: '#13a8a8', background: '#f0fffe' },
+  TOOL: { label: '工具调用', color: '#d46b08', background: '#fff7e6' },
+  RAG: { label: 'RAG 检索', color: '#c41d7f', background: '#fff0f6' },
+  MCP: { label: 'MCP 工具', color: '#0e7490', background: '#ecfeff' },
+  SKILL: { label: 'SKILL 执行', color: '#9254de', background: '#f9f0ff' },
+  HTTP: { label: 'HTTP 调用', color: '#389e0d', background: '#f6ffed' },
+  DB: { label: '数据库', color: '#595959', background: '#fafafa' },
+  OTHER: { label: '原子 Span', color: '#8c8c8c', background: '#fafafa' },
+};
+
+export function getSpanKindMeta(kind) {
+  const normalized = normalizeStatus(kind);
+  return SPAN_KIND_META[normalized] || SPAN_KIND_META.OTHER;
+}
+
 export function getSpanPresentation(span = {}) {
   const kind = normalizeStatus(span.spanKind);
   const operation = span.operationName || span.agentName || 'unnamed span';
   const attributes = span.attributes || {};
 
+  // 标题按类型取最有业务含义的标识
+  let title = operation;
   if (kind === 'GRAPH_RUN') {
-    return {
-      kind,
-      label: 'Graph Run',
-      title: span.graphId || operation.replace(/^agent\.graph\.run\s*/i, '') || operation,
-      accent: '#1677ff',
-      background: '#f0f7ff',
-    };
+    title = span.graphId || operation.replace(/^agent\.graph\.run\s*/i, '') || operation;
+  } else if (kind === 'GRAPH_NODE') {
+    title = span.nodeId || operation.replace(/^agent\.graph\.node\s*/i, '') || operation;
+  } else if (kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') {
+    title = attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || operation;
+  } else if (kind === 'TOOL') {
+    title = attributes['tool.name'] || operation;
+  } else if (kind === 'MCP') {
+    title = attributes['mcp.tool.name'] || operation;
+  } else if (kind === 'SKILL') {
+    title = attributes['skill.name'] || operation;
   }
-  if (kind === 'GRAPH_NODE' || kind === 'BUSINESS_NODE') {
-    return {
-      kind: 'GRAPH_NODE',
-      label: '执行节点',
-      title: span.nodeId || operation.replace(/^agent\.graph\.node\s*/i, '') || operation,
-      accent: '#722ed1',
-      background: '#faf5ff',
-    };
+
+  // 兼容历史数据：spanKind 缺失时按 operationName 粗判，避免语义徽章退化为 OTHER
+  let effectiveKind = kind;
+  if (kind === 'UNKNOWN' || kind === 'OTHER') {
+    if (/^agent\.graph\.run/i.test(operation)) effectiveKind = 'GRAPH_RUN';
+    else if (/^agent\.graph\.node/i.test(operation)) effectiveKind = 'GRAPH_NODE';
+    else if (/^(?:llm:|L[012][^:]*:)/.test(operation)) effectiveKind = 'GEN_AI';
+    else if (/tool/i.test(operation)) effectiveKind = 'TOOL';
+    else if (/^rag[:/]/i.test(operation)) effectiveKind = 'RAG';
   }
-  if (kind === 'SPRING_AI_CALL') {
-    return {
-      kind,
-      label: 'Spring AI 原子调用',
-      title: attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || operation,
-      accent: '#13a8a8',
-      background: '#f0ffff',
-    };
-  }
-  if (kind === 'GEN_AI' || /(?:chat|llm|model)/i.test(operation)) {
-    return {
-      kind: kind === 'UNKNOWN' ? 'GEN_AI' : kind,
-      label: 'LLM 调用',
-      title: attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || operation,
-      accent: '#13a8a8',
-      background: '#f0ffff',
-    };
-  }
-  if (kind === 'TOOL' || /tool/i.test(operation)) {
-    return { kind: 'TOOL', label: '工具调用', title: attributes['tool.name'] || operation, accent: '#d46b08', background: '#fff7e6' };
-  }
-  if (kind === 'HTTP') {
-    return { kind, label: 'HTTP 调用', title: operation, accent: '#389e0d', background: '#f6ffed' };
-  }
-  return { kind, label: '原子 Span', title: operation, accent: '#8c8c8c', background: '#fafafa' };
+  const effectiveMeta = getSpanKindMeta(effectiveKind);
+
+  return {
+    kind: effectiveKind === 'UNKNOWN' ? 'OTHER' : effectiveKind,
+    label: effectiveMeta.label,
+    title,
+    accent: effectiveMeta.color,
+    background: effectiveMeta.background,
+  };
 }
 
 const SAFE_ATTRIBUTE_KEYS = new Set([
@@ -125,6 +139,10 @@ const SAFE_ATTRIBUTE_KEYS = new Set([
   'db.system',
   'rpc.service',
   'tool.name',
+  'mcp.tool.name',
+  'skill.name',
+  'rag.doc.count',
+  'graph.node.outcome',
 ]);
 
 export function safeAttributeEntries(attributes = {}) {

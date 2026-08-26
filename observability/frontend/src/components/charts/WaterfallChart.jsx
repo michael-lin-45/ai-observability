@@ -1,5 +1,6 @@
 import React from 'react';
 import useECharts from '../../hooks/useECharts';
+import { getSpanKindMeta } from '../../utils/observabilityView';
 
 /**
  * WaterfallChart — Span 瀑布图
@@ -135,7 +136,11 @@ function WaterfallChart({ spans = [], ttftMs, totalMs }) {
       {sortedSpans.map((span, idx) => {
         const startPct = ((span.startOffsetMs || span.startMs || 0) / maxMs) * 100;
         const widthPct = ((span.durationMs || 0) / maxMs) * 100;
-        const color = span.color || layerColors[span.layer] || '#1677ff';
+        // v1.2 §4.4：语义色板优先（与 Span 树徽章同色）；后端 color / 旧版 layer 色仅兜底
+        const color = (span.spanKind && getSpanKindMeta(span.spanKind).color)
+          || span.color
+          || layerColors[span.layer]
+          || '#1677ff';
 
         return (
           <div

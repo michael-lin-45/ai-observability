@@ -102,7 +102,7 @@ test('masks sensitive values before rendering trace input and output', () => {
   expect(screen.getAllByText(/6222\*+0123/).length).toBeGreaterThan(0);
 });
 
-test('maps backend Graph semantic aliases to business-node and Spring AI labels', () => {
+test('maps backend Graph semantic kinds to v1.2 span labels', () => {
   const semanticTrace = {
     ...trace,
     spanTree: [{
@@ -113,12 +113,12 @@ test('maps backend Graph semantic aliases to business-node and Spring AI labels'
       children: [{
         spanId: 'node-alias',
         operationName: 'Node: route',
-        spanKind: 'BUSINESS_NODE',
+        spanKind: 'GRAPH_NODE',
         nodeId: 'route',
         children: [{
           spanId: 'ai-alias',
           operationName: 'L0:qwen3-8b',
-          spanKind: 'SPRING_AI_CALL',
+          spanKind: 'GEN_AI',
           children: [],
         }],
       }],
@@ -127,5 +127,5 @@ test('maps backend Graph semantic aliases to business-node and Spring AI labels'
   render(<TraceDetailModal visible trace={semanticTrace} onClose={() => {}} />);
 
   expect(screen.getByText('执行节点')).toBeInTheDocument();
-  expect(screen.getByText('Spring AI 原子调用')).toBeInTheDocument();
+  expect(screen.getByText('LLM 调用')).toBeInTheDocument();
 });

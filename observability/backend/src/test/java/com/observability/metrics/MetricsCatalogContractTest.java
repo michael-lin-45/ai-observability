@@ -1,0 +1,105 @@
+package com.observability.metrics;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 指标字典契约测试（GET /api/v1/metrics/catalog 数据层）。
+ *
+ * 覆盖规格 §14.4.4：84 项全量、78 项 STANDARD（默认视图）、6 项 LOW 灰标、
+ * D1-D7 维度映射（USG/RUN/AGT/REL/QLT/BUS/GOV）、字段完整性。
+ */
+class MetricsCatalogContractTest {
+
+    private final BackendMetricCatalog catalog = new BackendMetricCatalog();
+
+    @Test
+    void listCatalogReturnsExactly84UniqueEntries() {
+        List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
+        assertThat(entries).hasSize(84);
+        assertThat(entries.stream().map(BackendMetricCatalog.MetricCatalogEntry::metricId).distinct())
+                .hasSize(84);
+    }
+
+    @Test
+    void defaultViewIs78StandardEntriesAnd6LowGrey() {
+        Map<String, Long> byPriority = catalog.listCatalog().stream()
+                .collect(Collectors.groupingBy(
+                        BackendMetricCatalog.MetricCatalogEntry::implementationPriority,
+                        Collectors.counting()));
+        assertThat(byPriority).containsEntry("STANDARD", 78L);
+        assertThat(byPriority).containsEntry("LOW", 6L);
+    }
+
+    @Test
+    void dimensionGroupMatchesApprovedWorkbookGroups() {
+        Map<String, String> expected = Map.of(
+                "USG-002", "D1",
+                "RUN-004", "D2",
+                "AGT-001", "D3",
+                "REL-011", "D4",
+                "QLT-003", "D5",
+                "BUS-001", "D6",
+                "GOV-001", "D7");
+        expected.forEach((metricId, group) ->
+                assertThat(BackendMetricCatalog.dimensionGroup(metricId)).isEqualTo(group));
+    }
+
+    @Test
+    void everyEntryHasNonBlankCoreFieldsAndDimensionGroup() {
+        assertThat(catalog.listCatalog()).allSatisfy(entry -> {
+            assertThat(entry.metricId()).isNotBlank();
+            assertThat(entry.displayName()).isNotBlank();
+            assertThat(entry.canonicalName()).isNotBlank();
+            assertThat(entry.dimension()).matches("D[1-7]");
+            assertThat(entry.subDimension()).isNotBlank();
+            assertThat(entry.semanticType()).isNotBlank();
+            assertThat(entry.status()).isIn(
+                    "AVAILABLE", "PROXY", "ALIAS", "WAITING_EVALUATION", "WAITING_EXTERNAL");
+            assertThat(entry.implementationPriority()).isIn("STANDARD", "LOW");
+            assertThat(entry.definition()).isNotBlank();
+            assertThat(entry.dataSource()).isNotBlank();
+        });
+    }
+
+    @Test
+    void lowPriorityGreyMetricsAreTheApprovedSix() {
+        List<String> low = catalog.listCatalog().stream()
+                .filter(entry -> "LOW".equals(entry.implementationPriority()))
+                .map(BackendMetricCatalog.MetricCatalogEntry::metricId)
+                .sorted()
+                .toList();
+        assertThat(low).containsExactly("QLT-013", "QLT-016", "RUN-015", "RUN-016", "USG-014", "USG-015");
+    }
+
+    @Test
+    void waitingStatusesCarryExternalEvaluationSemantics() {
+        assertThat(catalog.listCatalog()).anySatisfy(entry ->
+                assertThat(entry.status()).isEqualTo("WAITING_EXTERNAL"));
+        assertThat(catalog.listCatalog()).anySatisfy(entry ->
+                assertThat(entry.status()).isEqualTo("WAITING_EVALUATION"));
+    }
+
+    @Test
+    void aliasReferencesResolveToExistingCanonical() {
+        // 设计允许别名/共享物理序列（如 BUS-019 别名 QLT-011、RUN-011/012 共享 gen_ai.client.token.usage 由 fixed tag 区分），
+        // 因此不做 canonical_name 唯一性断言；契约要求每个 canonicalMetricId 都能解析到目录内存在的指标。
+        Map<String, BackendMetricCatalog.MetricCatalogEntry> byId = catalog.listCatalog().stream()
+                .collect(Collectors.toMap(BackendMetricCatalog.MetricCatalogEntry::metricId, Function.identity()));
+        assertThat(catalog.listCatalog()).allSatisfy(entry ->
+                assertThat(byId).containsKey(entry.canonicalMetricId()));
+    }
+
+    @Test
+    void catalogEntryProjectionIsStableAcrossCalls() {
+        List<BackendMetricCatalog.MetricCatalogEntry> first = catalog.listCatalog();
+        List<BackendMetricCatalog.MetricCatalogEntry> second = catalog.listCatalog();
+        assertThat(first).isEqualTo(second);
+    }
+}

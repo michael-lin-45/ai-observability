@@ -969,7 +969,7 @@ public class TraceQueryService {
         vo.setAttributes(attrs);
         vo.setIoPrompt(attrs.get("ai.io.prompt"));
         vo.setIoResponse(attrs.get("ai.io.response"));
-        vo.setSpanKind(attrs.get("ai.span.kind"));
+        vo.setSpanKind(normalizeSpanKind(entity.getOperationName(), attrs));
         vo.setGraphId(attrs.get("graph.id"));
         vo.setGraphRunId(attrs.get("graph.run.id"));
         vo.setNodeId(attrs.get("graph.node.id"));
@@ -1587,13 +1587,17 @@ public class TraceQueryService {
      * 在 Span 树中递归查找第一个包含 IO 数据的节点（ioPrompt 或 ioResponse）
      */
     /**
-     * Enrich business spans (L0:/L1-LLM1:/L1-LLM2:/L2:) with userMessage/aiResponse
-     * from SessionTurn table, since OTel span attributes may be empty.
+     * Enrich business spans with userMessage/aiResponse from SessionTurn table,
+     * since OTel span attributes may be empty (生产端按安全策略不写 Prompt).
+     *
+     * <p>v1.2（0826）：回填范围在旧版 {@code L0:/L1-/L2:} 业务 span 基础上扩展
+     * {@code GRAPH_RUN} 根 span —— Graph Run 代表整轮业务执行，其 IO 即该轮
+     * 用户输入与最终回答。GRAPH_NODE / 原子调用 span 不做轮次级回填，其 IO
+     * 仅来自 {@code ai.io.prompt} / {@code ai.io.response} 受控投影。</p>
      */
     private void enrichBusinessSpans(List<SpanNodeVO> spans, com.observability.model.SessionTurn turn) {
         for (var span : spans) {
-            String name = span.getOperationName();
-            if (name != null && (name.startsWith("L0:") || name.startsWith("L1-") || name.startsWith("L2:"))) {
+            if (isTurnLevelBusinessSpan(span)) {
                 if (span.getIoPrompt() == null || span.getIoPrompt().isBlank()) {
                     span.setIoPrompt(turn.getUserMessage());
                 }
@@ -1605,6 +1609,18 @@ public class TraceQueryService {
                 enrichBusinessSpans(span.getChildren(), turn);
             }
         }
+    }
+
+    /**
+     * 判定 span 是否为「轮次级业务 span」——其 IO 可用 SessionTurn 回填：
+     * 旧版 L0:/L1-/L2: 命名，或语义 kind = GRAPH_RUN（Graph Run 根）。
+     */
+    private boolean isTurnLevelBusinessSpan(SpanNodeVO span) {
+        String name = span.getOperationName();
+        if (name != null && (name.startsWith("L0:") || name.startsWith("L1-") || name.startsWith("L2:"))) {
+            return true;
+        }
+        return "GRAPH_RUN".equals(span.getSpanKind());
     }
 
         private SpanNodeVO findFirstSpanWithIO(List<SpanNodeVO> tree) {
@@ -1636,7 +1652,8 @@ public class TraceQueryService {
     /**
      * 将 Span 树展平为瀑布图格式的列表。
      * 每个元素为 Map，包含 spanId, parentSpanId, operationName, durationMs,
-     * startOffsetMs（相对于 trace 起始的偏移）, layer（L0/L1/L2）, color。
+     * startOffsetMs（相对于 trace 起始的偏移）, layer（L0/L1/L2）, spanKind,
+     * label（语义标签）, color。业务判定见 {@link #WATERFALL_SPAN_KINDS}。
      */
     private List<Object> buildWaterfallSpans(List<SpanNodeVO> spanTree,
                                               Map<String, SpanEntity> spanMap,
@@ -1648,23 +1665,24 @@ public class TraceQueryService {
         return waterfall;
     }
 
+    /** 瀑布图展示的语义 span 集合（v1.2 §4.4）：Graph 骨架 + AI 语义原子调用。 */
+    private static final java.util.Set<String> WATERFALL_SPAN_KINDS = java.util.Set.of(
+            "GRAPH_RUN", "GRAPH_NODE", "AGENT", "GEN_AI", "RAG", "MCP", "SKILL", "TOOL");
+
     private void flattenForWaterfall(SpanNodeVO node,
                                       Map<String, SpanEntity> spanMap,
                                       long traceStartEpochMs,
                                       List<Object> result) {
         String opName = node.getOperationName();
+        String spanKind = node.getSpanKind();
 
-        // Skip non-business spans: POST CLIENT (LLM API calls), actuator, etc.
-        // Only show: HTTP root (SERVER), L0:, L1:, L1-LLM1:, L1-LLM2:, L2:, llm:
-        boolean isBusiness = false;
-        if (opName != null) {
-            if (opName.startsWith("L0:") || opName.startsWith("L1") || opName.startsWith("L2:") || opName.startsWith("llm:")) {
-                isBusiness = true;
-            }
-        }
+        // v1.2（0826）：业务判定由旧版 operationName 前缀（L0:/L1/L2:/llm:）改为
+        // 语义 spanKind 集合 —— 修复 agent.graph.* 真实数据被排除导致瀑布图为空。
+        // 旧版前缀 span 经 normalizeSpanKind 归入 GEN_AI/AGENT，天然兼容。
         // NOTE: the HTTP root span (SERVER /api/bank/chat) is intentionally excluded here.
         // The E2E 总耗时 bar is rendered by the frontend WaterfallChart from totalMs,
         // so including the HTTP root would create a duplicate, mislabeled E2E row.
+        boolean isBusiness = spanKind != null && WATERFALL_SPAN_KINDS.contains(spanKind);
         if (!isBusiness) {
             // Still recurse into children to find business spans
             if (node.getChildren() != null) {
@@ -1685,7 +1703,7 @@ public class TraceQueryService {
         String color = getLayerColor(layer);
 
         // Build a readable label for the waterfall
-        String label = buildWaterfallLabel(opName, layer);
+        String label = buildWaterfallLabel(opName, layer, node);
 
         Map<String, Object> ws = new LinkedHashMap<>();
         ws.put("spanId", node.getSpanId());
@@ -1695,6 +1713,7 @@ public class TraceQueryService {
         ws.put("durationMs", node.getDurationMs());
         ws.put("startOffsetMs", startOffsetMs);
         ws.put("layer", layer);
+        ws.put("spanKind", spanKind);
         ws.put("color", color);
         result.add(ws);
 
@@ -1707,17 +1726,62 @@ public class TraceQueryService {
 
     /**
      * Build a human-readable label for waterfall rows.
+     * v1.2：优先语义 spanKind 标签；旧版 L0/L1/L2 层级命名保留原有文案。
      */
-    private String buildWaterfallLabel(String opName, String layer) {
+    private String buildWaterfallLabel(String opName, String layer, SpanNodeVO node) {
         if (opName == null) return "unknown";
-        // Extract model name from operation name (e.g. "L0:qwen3-8b" -> "qwen3-8b")
+        // 旧版层级命名（L0:/L1-LLM1:/L2:）保留原有语义文案
         String model = opName.contains(":") ? opName.substring(opName.indexOf(":") + 1) : "";
-        if ("L0".equals(layer)) return "L0 领域路由 · LLM选L1" + (model.isEmpty() ? "" : " / " + model);
+        if ("L0".equals(layer) && opName.startsWith("L0:")) {
+            return "L0 领域路由 · LLM选L1" + (model.isEmpty() ? "" : " / " + model);
+        }
         if ("L1-LLM1".equals(layer)) return "L1-LLM1 上下文分类" + (model.isEmpty() ? "" : " / " + model);
         if ("L1-LLM2".equals(layer)) return "L1-LLM2 意图改写+识别" + (model.isEmpty() ? "" : " / " + model);
-        if ("L1".equals(layer)) return "L1 业务路由" + (model.isEmpty() ? "" : " / " + model);
-        if ("L2".equals(layer)) return "L2 业务执行" + (model.isEmpty() ? "" : " / " + model);
+        if ("L1".equals(layer) && (opName.startsWith("L1:") || opName.startsWith("L1-"))) {
+            return "L1 业务路由" + (model.isEmpty() ? "" : " / " + model);
+        }
+        if ("L2".equals(layer) && opName.startsWith("L2:")) {
+            return "L2 业务执行" + (model.isEmpty() ? "" : " / " + model);
+        }
         if (opName.contains("/api/bank/chat")) return "总耗时 / HTTP 入口";
+
+        // 语义 spanKind 标签（v1.2 §4.4）
+        Map<String, String> attrs = node.getAttributes() != null ? node.getAttributes() : Map.of();
+        String kind = node.getSpanKind();
+        if ("GRAPH_RUN".equals(kind)) {
+            String graphId = node.getGraphId() != null ? node.getGraphId()
+                    : opName.replaceFirst("(?i)^(agent\\.graph\\.run|graph\\s*run)[:\\s]*", "");
+            return "Graph Run · " + graphId;
+        }
+        if ("GRAPH_NODE".equals(kind)) {
+            String nodeId = node.getNodeId() != null ? node.getNodeId()
+                    : opName.replaceFirst("(?i)^(agent\\.graph\\.node|node)[:\\s]*", "");
+            return "Node · " + nodeId;
+        }
+        if ("RAG".equals(kind)) {
+            String docs = attrs.get("rag.doc.count");
+            return "RAG 检索" + (docs != null ? " · doc " + docs : "");
+        }
+        if ("MCP".equals(kind)) {
+            String tool = attrs.get("mcp.tool.name");
+            return "MCP 工具" + (tool != null ? " · " + tool : "");
+        }
+        if ("SKILL".equals(kind)) {
+            String skill = attrs.get("skill.name");
+            return "SKILL 执行" + (skill != null ? " · " + skill : "");
+        }
+        if ("TOOL".equals(kind)) {
+            String tool = attrs.get("tool.name");
+            return "工具调用" + (tool != null ? " · " + tool : "");
+        }
+        if ("AGENT".equals(kind)) {
+            return "Agent · " + opName.replaceFirst("(?i)^agent\\.router\\s*", "");
+        }
+        if ("GEN_AI".equals(kind)) {
+            String m = attrs.getOrDefault("gen_ai.request.model", attrs.get("gen_ai.response.model"));
+            if (m != null && !m.isBlank()) return "LLM 调用 · " + m;
+            return "LLM 调用" + (model.isEmpty() ? "" : " · " + model);
+        }
         return opName;
     }
 
@@ -1732,6 +1796,80 @@ public class TraceQueryService {
         if (operationName.contains("L1") || operationName.contains("Intent")) return "L1";
         if (operationName.contains("L2") || operationName.contains("Service") || operationName.contains("Graph")) return "L2";
         return "L0";
+    }
+
+    /**
+     * 产品语义 span_kind 规范化（契约 02-接口与事件契约 §5.1）。
+     *
+     * 优先取上游显式声明的 ai.span.kind（目前仅 Graph listener 声明 GRAPH_RUN/GRAPH_NODE），
+     * 其余 span 按上游埋点约定的 operation_name 前缀与安全属性推导：
+     * <pre>
+     * agent.graph.run*   → GRAPH_RUN   （GraphTraceLifecycleListener）
+     * agent.graph.node*  → GRAPH_NODE  （GraphTraceLifecycleListener）
+     * agent.router*      → AGENT       （DomainRouter 路由决策）
+     * RAG:retrieve/rerank→ RAG         （ObsDocumentRetriever / ObsReRanker，rag.* 属性）
+     * MCP:&lt;tool&gt;         → MCP         （McpToolCallback，mcp.tool.name 属性）
+     * skill:&lt;name&gt;        → SKILL       （ReactAgent 执行 SKILL.md 方法论，skill.name 属性）
+     * L0:模型 / llm:* 等 → GEN_AI      （ObsChatModel "&lt;layer&gt;:&lt;model&gt;"、Spring AI gen_ai.* 属性）
+     * tool.*             → TOOL
+     * http.*             → HTTP；db.* → DB
+     * 其余               → OTHER
+     * </pre>
+     * 枚举对齐业界（OpenInference/OpenTelemetry GenAI 语义约定）：LLM↔GEN_AI、
+     * CHAIN/AGENT↔AGENT、RETRIEVER↔RAG、TOOL/MCP、SKILL 为本项目业务扩展
+     * （L2 业务能力单元，语义上是 AGENT/CHAIN 的具名子类型）。
+     */
+    private String normalizeSpanKind(String operationName, Map<String, String> attrs) {
+        String declared = attrs.get("ai.span.kind");
+        if (declared != null && !declared.isBlank()) {
+            return normalizeLegacySpanKind(declared.trim().toUpperCase(java.util.Locale.ROOT));
+        }
+        String op = operationName == null ? "" : operationName.trim();
+        String lower = op.toLowerCase(java.util.Locale.ROOT);
+
+        if (lower.startsWith("agent.graph.run")) return "GRAPH_RUN";
+        if (lower.startsWith("agent.graph.node")) return "GRAPH_NODE";
+        // RAG：上游 ObsDocumentRetriever/ObsReRanker（RAG:retrieve / RAG:rerank + rag.* 属性）
+        if (lower.startsWith("rag:") || attrs.containsKey("rag.retriever") || attrs.containsKey("rag.doc.count")) {
+            return "RAG";
+        }
+        // MCP：上游 McpToolCallback（MCP:<tool> + mcp.tool.name 属性）
+        if (lower.startsWith("mcp:") || attrs.containsKey("mcp.tool.name")) return "MCP";
+        // SKILL：ReactAgent 执行 SKILL.md（skill:<name> + skill.name 属性）
+        if (lower.startsWith("skill:") || attrs.containsKey("skill.name")) return "SKILL";
+        // GEN_AI：ObsChatModel 的 "<layer>:<model>"（如 L0:qwen-plus）、Spring AI gen_ai.* span
+        if (attrs.containsKey("gen_ai.request.model") || attrs.containsKey("gen_ai.response.model")
+                || attrs.containsKey("model.name") || attrs.containsKey("ai.token.input")
+                || attrs.containsKey("ai.token.output")) {
+            return "GEN_AI";
+        }
+        if (lower.startsWith("llm:") || lower.contains("chatmodel") || lower.contains("genai")) return "GEN_AI";
+        if (op.matches("(?i)^L[012][^:]*:.*")) return "GEN_AI";
+        // AGENT：路由/编排决策（DomainRouter：agent.router L0）
+        if (lower.startsWith("agent.router")) return "AGENT";
+        // TOOL / HTTP / DB
+        if (lower.startsWith("tool") || lower.contains("tool.") || attrs.containsKey("tool.name")) return "TOOL";
+        if (attrs.containsKey("http.request.method") || attrs.containsKey("http.response.status_code")
+                || lower.startsWith("http")) return "HTTP";
+        if (attrs.containsKey("db.system") || lower.startsWith("db")) return "DB";
+        return "OTHER";
+    }
+
+    /**
+     * 旧版 span_kind 枚举 → v1.2 语义枚举（11 值）映射。
+     *
+     * 历史/演示数据通过 ai.span.kind 显式声明了旧枚举（BUSINESS_NODE、SPRING_AI_CALL 等），
+     * 显式声明优先路径原样返回旧值，会导致：Span 树徽章缺失、瀑布图语义过滤漏行。
+     * 统一在出口处把旧枚举折算到 v1.2 契约值，保证 11 值口径闭合。
+     */
+    private String normalizeLegacySpanKind(String kind) {
+        switch (kind) {
+            case "BUSINESS_NODE": return "GRAPH_NODE";
+            case "SPRING_AI_CALL":
+            case "LLM_CALL": return "GEN_AI";
+            case "BUSINESS_RUN": return "GRAPH_RUN";
+            default: return kind;
+        }
     }
 
     /**

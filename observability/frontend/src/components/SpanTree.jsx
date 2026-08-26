@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
-import { getSpanPresentation, safeAttributeEntries } from '../utils/observabilityView';
+import { getSpanPresentation, safeAttributeEntries, maskSensitiveText } from '../utils/observabilityView';
 
 /**
  * Semantic span tree for the real execution hierarchy returned by the API.
  * It never synthesizes planned Graph nodes: only nodes present in `children` render.
+ *
+ * v1.2：节点支持展开「输入/输出」受控投影（ioPrompt/ioResponse，渲染前脱敏）。
  */
 function SpanTree({ nodes = [], reRouted = false, reRoutePath = '' }) {
   if (!Array.isArray(nodes) || nodes.length === 0) {
@@ -31,6 +33,8 @@ function SpanTreeNode({ node, depth }) {
   const children = Array.isArray(node.children) ? node.children : [];
   const status = node.outcome || (node.statusCode === 'UNSET' ? 'OK' : node.statusCode) || 'OK';
   const attributes = safeAttributeEntries(node.attributes);
+  const [ioOpen, setIoOpen] = useState(false);
+  const hasIo = (node.ioPrompt && node.ioPrompt.trim()) || (node.ioResponse && node.ioResponse.trim());
 
   return (
     <div style={{ position: 'relative', marginLeft: depth ? 22 : 0 }}>
@@ -65,9 +69,21 @@ function SpanTreeNode({ node, depth }) {
               {node.kind && <span>OTel {node.kind}</span>}
             </div>
           </div>
-          <span style={{ fontSize: 11, color: '#595959', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-            {formatDuration(node.durationMs)}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 11, color: '#595959', fontVariantNumeric: 'tabular-nums' }}>
+              {formatDuration(node.durationMs)}
+            </span>
+            {hasIo && (
+              <button
+                type="button"
+                onClick={() => setIoOpen((v) => !v)}
+                aria-expanded={ioOpen}
+                style={ioToggleStyle}
+              >
+                {ioOpen ? '收起' : '输入/输出'}
+              </button>
+            )}
+          </div>
         </div>
 
         {attributes.length > 0 && (
@@ -80,6 +96,8 @@ function SpanTreeNode({ node, depth }) {
             ))}
           </dl>
         )}
+
+        {ioOpen && hasIo && <SpanIoPanel prompt={node.ioPrompt} response={node.ioResponse} />}
       </article>
 
       {children.length > 0 && (
@@ -92,6 +110,45 @@ function SpanTreeNode({ node, depth }) {
     </div>
   );
 }
+
+/**
+ * Span 级 IO 受控投影（v1.2 §4.3）：蓝底输入 / 绿底输出，渲染前统一脱敏。
+ * 数据来源：ai.io.* 属性受控投影，或 GRAPH_RUN 根 span 的 SessionTurn 回填。
+ */
+function SpanIoPanel({ prompt, response }) {
+  return (
+    <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }} data-testid="span-io-panel">
+      <div style={{ ...ioCardStyle, background: '#f6f8ff', borderLeft: '3px solid #1677ff', flex: 1, minWidth: 220 }}>
+        <div style={{ fontSize: 10, fontWeight: 700, color: '#1677ff', marginBottom: 4 }}>📥 输入（受控投影）</div>
+        <div style={{ fontSize: 11, color: '#1a1a1a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.5 }}>
+          {prompt ? maskSensitiveText(prompt) : '—'}
+        </div>
+      </div>
+      <div style={{ ...ioCardStyle, background: '#f6fff6', borderLeft: '3px solid #52c41a', flex: 1, minWidth: 220 }}>
+        <div style={{ fontSize: 10, fontWeight: 700, color: '#52c41a', marginBottom: 4 }}>📤 输出（受控投影）</div>
+        <div style={{ fontSize: 11, color: '#1a1a1a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.5 }}>
+          {response ? maskSensitiveText(response) : '—'}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const ioCardStyle = {
+  borderRadius: 6,
+  padding: '8px 10px',
+  textAlign: 'left',
+};
+
+const ioToggleStyle = {
+  border: '1px solid #d9d9d9',
+  borderRadius: 4,
+  background: '#fff',
+  color: '#595959',
+  fontSize: 10,
+  padding: '2px 8px',
+  cursor: 'pointer',
+};
 
 function Identifier({ label, value }) {
   return (
