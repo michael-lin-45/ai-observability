@@ -60,22 +60,23 @@ class InsightProvenanceTest {
         }
 
         Map<String, Object> latency = cards.get(0);
-        assertThat(latency.get("value")).isEqualTo(1_250.0);
-        assertThat(((Map<String, Object>) latency.get("evidence")).get("sampleSize"))
-                .isEqualTo(25L);
+        assertThat(latency.get("value")).isNull();
+        assertThat(((Map<String, Object>) latency.get("evidence")).get("sourceStatus"))
+                .isEqualTo("WAITING_EXTERNAL");
 
         Map<String, Object> intentAccuracy = cards.get(1);
         assertThat(intentAccuracy.get("metricId")).isEqualTo("QLT-025");
         assertThat(intentAccuracy.get("value")).isNull();
         assertThat(((Map<String, Object>) intentAccuracy.get("evidence")).get("sourceStatus"))
-                .isEqualTo("WAITING_SOURCE");
+                .isEqualTo("WAITING_EVALUATION");
         assertThat(intentAccuracy.get("conclusion").toString()).contains("待外部评测");
 
         Map<String, Object> businessCompletion = cards.get(2);
         assertThat(businessCompletion.get("metricId")).isEqualTo("BUS-020");
         assertThat(businessCompletion.get("value")).isNull();
         assertThat(((Map<String, Object>) businessCompletion.get("evidence")).get("sourceStatus"))
-                .isEqualTo("WAITING_SOURCE");
+                .isEqualTo("WAITING_EXTERNAL");
+        verifyNoInteractions(metrics);
     }
 
     @Test
@@ -90,7 +91,7 @@ class InsightProvenanceTest {
                 InsightEvidenceService.Statistic.LAST_VALUE);
 
         assertThat(value.value()).isNull();
-        assertThat(value.evidence().sourceStatus()).isEqualTo(MetricDataStatus.WAITING_SOURCE);
+        assertThat(value.evidence().sourceStatus()).isEqualTo(MetricDataStatus.WAITING_EVALUATION);
         verifyNoInteractions(metrics);
     }
 

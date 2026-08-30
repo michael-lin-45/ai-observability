@@ -57,7 +57,8 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                     series.isEmpty() ? "none" : series.get(0).labels());
             return merge(query, series);
         } catch (MetricSourceUnavailableException e) {
-            log.warn("[MetricQueryAdapter] metricId={} range query unavailable: {}", query.metricId(), e.getMessage());
+            log.warn("[MetricQueryAdapter] metricId={} range query unavailable errorType={}",
+                    query.metricId(), e.getClass().getSimpleName());
             return MetricQueryResult.unavailable(query, "prometheus");
         }
     }
@@ -83,9 +84,7 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
             }
         }
         if (byPoint.isEmpty()) {
-            return new MetricQueryResult(
-                    query.metricId(), query.canonicalName(), query.window(), List.of(),
-                    MetricDataStatus.WAITING_SOURCE, null, -1, "prometheus");
+            return MetricQueryResult.noData(query, "prometheus");
         }
         List<MetricPoint> points = byPoint.entrySet().stream()
                 .map(entry -> entry.getValue().freeze(entry.getKey().timestamp()))

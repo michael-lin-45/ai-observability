@@ -198,6 +198,24 @@ class MetricQueryAdapterContractTest {
     }
 
     @Test
+    void availableMetricWithoutSamplesIsNoDataInBothAdapters() {
+        MetricQuery query = new MetricQuery(
+                "RUN-002",
+                "ai.agent.turn.duration",
+                POINT_TIME.minusSeconds(300),
+                POINT_TIME,
+                "5m",
+                Map.of());
+        PrometheusMetricQueryAdapter prometheus = new PrometheusMetricQueryAdapter(
+                (promql, from, to, step) -> List.of(), CLOCK, Duration.ofMinutes(10));
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+
+        assertThat(prometheus.query(query).status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(sql.query(query).status()).isEqualTo(MetricDataStatus.NO_DATA);
+    }
+
+    @Test
     void invalidCatalogIdentityIsRejectedInsteadOfReportedAsSourceOutage() {
         PrometheusMetricQueryAdapter adapter = new PrometheusMetricQueryAdapter(
                 (promql, from, to, step) -> List.of(), CLOCK, Duration.ofMinutes(10));

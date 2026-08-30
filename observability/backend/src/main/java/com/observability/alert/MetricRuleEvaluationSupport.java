@@ -29,9 +29,10 @@ final class MetricRuleEvaluationSupport {
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(rule.metricId());
         Duration lookback = parseWindow(rule.window());
         Instant from = at.minus(lookback);
-        if (descriptor.requiresExternalSource()) {
+        MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
+        if (directoryStatus != null) {
             return new RuleEvaluationResult(
-                    descriptor.canonicalMetricId(), null, 0, MetricDataStatus.WAITING_SOURCE,
+                    descriptor.canonicalMetricId(), null, 0, directoryStatus,
                     from, at, null, "catalog");
         }
         MetricQuery query = catalog.governQuery(

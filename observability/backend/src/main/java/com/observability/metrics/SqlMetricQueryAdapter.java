@@ -100,7 +100,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
                 .toList();
         if (facts.isEmpty()) {
-            return waiting(query);
+            return noData(query);
         }
 
         Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
@@ -128,9 +128,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .orElse(null);
         Instant latestObservedAt = latestFact == null ? null : latestFact.getObservedAt();
         MetricDataStatus latestStatus = latestFact == null
-                ? MetricDataStatus.WAITING_SOURCE : latestFact.getStatus();
+                ? MetricDataStatus.NO_DATA : latestFact.getStatus();
         if (points.isEmpty() || latestObservedAt == null) {
-            return waiting(query);
+            return noData(query);
         }
         points.sort(Comparator.comparing(MetricPoint::timestamp)
                 .thenComparing(point -> canonicalTags(point.tags())));
@@ -202,10 +202,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         return aggregate.freeze(evaluationTime, key.tags(), selected.get(selected.size() - 1));
     }
 
-    private MetricQueryResult waiting(MetricQuery query) {
-        return new MetricQueryResult(
-                query.metricId(), query.canonicalName(), query.window(), List.of(),
-                MetricDataStatus.WAITING_SOURCE, null, -1, "sql");
+    private MetricQueryResult noData(MetricQuery query) {
+        return MetricQueryResult.noData(query, "sql");
     }
 
     private String writeJson(Object value) {

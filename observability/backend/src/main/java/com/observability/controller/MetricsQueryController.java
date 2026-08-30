@@ -1,6 +1,7 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
+import com.observability.dto.MetricBatchQueryRequest;
 import com.observability.dto.RealtimeMetricsVO;
 import com.observability.dto.TrendVO;
 import com.observability.model.MetricsAgg;
@@ -19,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 
 /**
@@ -175,6 +177,53 @@ public class MetricsQueryController {
         } catch (Exception e) {
             log.warn("[MetricsQuery] Governed query failed, errorType={}", e.getClass().getSimpleName());
             return ApiResponse.error(500, "Failed to fetch governed metric");
+        }
+    }
+
+    /**
+     * Stable-ID batch query. Invalid envelopes fail as one request; source failures remain per item.
+     */
+    @PostMapping("/query/batch")
+    public ApiResponse<Map<String, MetricQueryResult>> queryBatch(
+            @RequestBody MetricBatchQueryRequest request) {
+        try {
+            if (request == null || request.metricIds() == null) {
+                throw new IllegalArgumentException("Metric batch request is missing");
+            }
+            LinkedHashSet<String> metricIds = new LinkedHashSet<>();
+            for (String metricId : request.metricIds()) {
+                if (metricId == null || metricId.isBlank()) {
+                    throw new IllegalArgumentException("Metric batch ID is invalid");
+                }
+                metricIds.add(metricId.trim());
+            }
+            if (metricIds.isEmpty() || metricIds.size() > 95) {
+                throw new IllegalArgumentException("Metric batch must contain 1 to 95 unique IDs");
+            }
+            Instant effectiveTo = request.to() == null ? alignedNow() : request.to();
+            Instant effectiveFrom = request.from() == null
+                    ? effectiveTo.minusSeconds(3_600)
+                    : request.from();
+            String step = request.step() == null || request.step().isBlank()
+                    ? "5m"
+                    : request.step();
+            if (effectiveFrom.isAfter(effectiveTo)
+                    || Duration.between(effectiveFrom, effectiveTo).compareTo(Duration.ofHours(24)) > 0
+                    || !"5m".equals(step)) {
+                throw new IllegalArgumentException("Metric batch range or step is invalid");
+            }
+            LinkedHashMap<String, MetricQuery> queries = new LinkedHashMap<>();
+            for (String metricId : metricIds) {
+                queries.put(metricId, metricCatalog.governQuery(
+                        metricId, null, effectiveFrom, effectiveTo, step, Map.of()));
+            }
+            return ApiResponse.ok(metricsQueryService.queryGovernedBatch(queries));
+        } catch (IllegalArgumentException exception) {
+            return ApiResponse.error(400, "Invalid governed metric batch query");
+        } catch (Exception exception) {
+            log.warn("[MetricsQuery] Governed batch query failed errorType={}",
+                    exception.getClass().getSimpleName());
+            return ApiResponse.error(500, "Failed to fetch governed metric batch");
         }
     }
 

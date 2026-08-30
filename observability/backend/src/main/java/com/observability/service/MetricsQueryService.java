@@ -6,11 +6,17 @@ import com.observability.dto.RealtimeMetricsVO;
 import com.observability.dto.TrendVO;
 import com.observability.model.MetricsAgg;
 import com.observability.model.SpanEntity;
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.DerivedMetricEvaluator;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.CachedMetricQueryService;
+import com.observability.metrics.MetricInstrument;
+import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.MetricQueryResult;
+import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.metrics.MetricThresholdStatus;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.RedisMetricsSnapshotRepository;
 import com.observability.repository.SpanRepository;
@@ -22,11 +28,18 @@ import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 指标查询服务 — Redis 实时 + H2 历史
@@ -42,6 +55,22 @@ public class MetricsQueryService {
     private final ObjectMapper objectMapper;
     private final AIInsightsService aiInsightsService;
     private final TraceQueryService traceQueryService;
+    private final BackendMetricCatalog metricCatalog;
+    private final DerivedMetricEvaluator derivedMetricEvaluator;
+    private final MetricThresholdEvaluator thresholdEvaluator;
+    private final ExecutorService governedBatchExecutor = Executors.newFixedThreadPool(
+            8,
+            new java.util.concurrent.ThreadFactory() {
+                private final AtomicInteger sequence = new AtomicInteger();
+
+                @Override
+                public Thread newThread(Runnable runnable) {
+                    Thread thread = new Thread(
+                            runnable, "metric-query-batch-" + sequence.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                }
+            });
     private MetricQueryPort prometheusMetricQueryPort;
     private MetricQueryPort sqlMetricQueryPort;
     private CachedMetricQueryService governedMetricCache;
@@ -84,20 +113,38 @@ public class MetricsQueryService {
                 getRealtime();
                 log.info("[MetricsQuery] realtime warmup completed in {}ms", System.currentTimeMillis() - t0);
             } catch (Exception e) {
-                log.warn("[MetricsQuery] realtime warmup skipped: {}", e.getMessage());
+                log.warn("[MetricsQuery] realtime warmup skipped errorType={}",
+                        e.getClass().getSimpleName());
             }
         }, "realtime-warmup");
         warmup.setDaemon(true);
         warmup.start();
     }
 
-    public MetricsQueryService(RedisMetricsService redisMetrics,
-                               MetricsAggRepository metricsAggRepository,
-                               RedisMetricsSnapshotRepository snapshotRepository,
-                               SpanRepository spanRepository,
-                               ObjectMapper objectMapper,
-                               AIInsightsService aiInsightsService,
-                               TraceQueryService traceQueryService) {
+    public MetricsQueryService(
+            RedisMetricsService redisMetrics,
+            MetricsAggRepository metricsAggRepository,
+            RedisMetricsSnapshotRepository snapshotRepository,
+            SpanRepository spanRepository,
+            ObjectMapper objectMapper,
+            AIInsightsService aiInsightsService,
+            TraceQueryService traceQueryService) {
+        this(redisMetrics, metricsAggRepository, snapshotRepository, spanRepository,
+                objectMapper, aiInsightsService, traceQueryService, null, null, null);
+    }
+
+    @Autowired
+    public MetricsQueryService(
+            RedisMetricsService redisMetrics,
+            MetricsAggRepository metricsAggRepository,
+            RedisMetricsSnapshotRepository snapshotRepository,
+            SpanRepository spanRepository,
+            ObjectMapper objectMapper,
+            AIInsightsService aiInsightsService,
+            TraceQueryService traceQueryService,
+            BackendMetricCatalog metricCatalog,
+            DerivedMetricEvaluator derivedMetricEvaluator,
+            MetricThresholdEvaluator thresholdEvaluator) {
         this.redisMetrics = redisMetrics;
         this.metricsAggRepository = metricsAggRepository;
         this.snapshotRepository = snapshotRepository;
@@ -105,6 +152,9 @@ public class MetricsQueryService {
         this.objectMapper = objectMapper;
         this.aiInsightsService = aiInsightsService;
         this.traceQueryService = traceQueryService;
+        this.metricCatalog = metricCatalog;
+        this.derivedMetricEvaluator = derivedMetricEvaluator;
+        this.thresholdEvaluator = thresholdEvaluator;
     }
 
     /**
@@ -128,6 +178,28 @@ public class MetricsQueryService {
 
     /** Stable-ID metric query with explicit SQL fallback when the hot layer is unavailable. */
     public MetricQueryResult queryGoverned(MetricQuery query) {
+        return queryGoverned(query, new LinkedHashSet<>());
+    }
+
+    private MetricQueryResult queryGoverned(MetricQuery query, Set<String> derivationStack) {
+        BackendMetricCatalog.MetricDescriptor descriptor = metricCatalog == null
+                ? null
+                : metricCatalog.describe(query.metricId());
+        MetricQueryResult catalogState = catalogState(query, descriptor);
+        if (catalogState != null) {
+            return catalogState;
+        }
+        if (descriptor != null
+                && descriptor.instrument() == MetricInstrument.DERIVED
+                && !descriptor.derivedSourceIds().isEmpty()) {
+            return evaluateDerived(query, descriptor, derivationStack);
+        }
+        MetricQueryResult result = queryPhysical(query);
+        result = normalizeNoData(query, result);
+        return applyThreshold(descriptor, result);
+    }
+
+    private MetricQueryResult queryPhysical(MetricQuery query) {
         if (governedMetricCache != null) {
             return governedMetricCache.query(query, () -> queryGovernedUncached(query));
         }
@@ -140,18 +212,143 @@ public class MetricsQueryService {
         }
         MetricQueryResult hot = requirePort(prometheusMetricQueryPort, query, "prometheus").query(query);
         boolean needsFallback = hot.status() == MetricDataStatus.UNAVAILABLE
-                || hot.status() == MetricDataStatus.WAITING_SOURCE;
+                || hot.status() == MetricDataStatus.WAITING_SOURCE
+                || hot.status() == MetricDataStatus.NO_DATA;
         if (!needsFallback || sqlMetricQueryPort == null) {
             return hot;
         }
         MetricQueryResult fallback = sqlMetricQueryPort.query(query);
-        if (hot.status() == MetricDataStatus.WAITING_SOURCE
+        if ((hot.status() == MetricDataStatus.WAITING_SOURCE
+                || hot.status() == MetricDataStatus.NO_DATA)
                 && (fallback.status() == MetricDataStatus.WAITING_SOURCE
+                || fallback.status() == MetricDataStatus.NO_DATA
                 || fallback.status() == MetricDataStatus.UNAVAILABLE
                 || fallback.points().isEmpty())) {
             return hot;
         }
         return fallback.withSource("sql-fallback");
+    }
+
+    /** Bounded, order-preserving batch query with per-item failure isolation. */
+    public Map<String, MetricQueryResult> queryGovernedBatch(Map<String, MetricQuery> requested) {
+        if (requested == null || requested.isEmpty() || requested.size() > 95) {
+            throw new IllegalArgumentException("Metric batch must contain 1 to 95 unique IDs");
+        }
+        LinkedHashMap<String, MetricQuery> queries = new LinkedHashMap<>();
+        requested.forEach((metricId, query) -> {
+            if (metricId == null || query == null || !metricId.equals(query.metricId())) {
+                throw new IllegalArgumentException("Metric batch identity is invalid");
+            }
+            queries.putIfAbsent(metricId, query);
+        });
+        LinkedHashMap<String, CompletableFuture<MetricQueryResult>> futures = new LinkedHashMap<>();
+        queries.forEach((metricId, query) -> futures.put(metricId, CompletableFuture.supplyAsync(() -> {
+            try {
+                return queryGoverned(query);
+            } catch (RuntimeException exception) {
+                log.warn("[MetricsQuery] Batch item failed metricId={} errorType={}",
+                        metricId, exception.getClass().getSimpleName());
+                return MetricQueryResult.unavailable(query, "batch-query");
+            }
+        }, governedBatchExecutor)));
+        LinkedHashMap<String, MetricQueryResult> results = new LinkedHashMap<>();
+        futures.forEach((metricId, future) -> results.put(metricId, future.join()));
+        return Collections.unmodifiableMap(results);
+    }
+
+    private MetricQueryResult catalogState(
+            MetricQuery query,
+            BackendMetricCatalog.MetricDescriptor descriptor) {
+        if (descriptor == null) {
+            return null;
+        }
+        return switch (descriptor.status()) {
+            case WAITING_EVALUATION -> MetricQueryResult.waitingEvaluation(query, "catalog");
+            case WAITING_EXTERNAL -> MetricQueryResult.waitingExternal(query, "catalog");
+            case AVAILABLE, PROXY, ALIAS -> null;
+        };
+    }
+
+    private MetricQueryResult evaluateDerived(
+            MetricQuery target,
+            BackendMetricCatalog.MetricDescriptor descriptor,
+            Set<String> derivationStack) {
+        if (derivedMetricEvaluator == null) {
+            return MetricQueryResult.notImplemented(target, "catalog");
+        }
+        java.util.Optional<DerivedMetricEvaluator.Formula> formula =
+                derivedMetricEvaluator.resolveFormula(
+                        descriptor.derivedFormula(), descriptor.derivedSourceIds());
+        if (formula.isEmpty() || !derivationStack.add(target.metricId())) {
+            return MetricQueryResult.notImplemented(target, "catalog");
+        }
+        try {
+            List<MetricQueryResult> sources = new ArrayList<>();
+            for (String sourceId : descriptor.derivedSourceIds()) {
+                BackendMetricCatalog.MetricDescriptor sourceDescriptor = metricCatalog.describe(sourceId);
+                LinkedHashMap<String, String> sourceTags = new LinkedHashMap<>();
+                target.tags().forEach((key, value) -> {
+                    if (sourceDescriptor.allowedTags().contains(key)) {
+                        sourceTags.put(key, value);
+                    }
+                });
+                MetricQuery sourceQuery = metricCatalog.governQuery(
+                        sourceId, null, target.from(), target.to(), target.window(), sourceTags);
+                sources.add(queryGoverned(sourceQuery, derivationStack));
+            }
+            MetricQueryResult result = derivedMetricEvaluator.evaluate(
+                    formula.orElseThrow(), target, sources, descriptor.minimumSampleCount());
+            return applyThreshold(descriptor, result);
+        } finally {
+            derivationStack.remove(target.metricId());
+        }
+    }
+
+    private MetricQueryResult normalizeNoData(MetricQuery query, MetricQueryResult result) {
+        if (result == null) {
+            return MetricQueryResult.unavailable(query, "metric-query");
+        }
+        if (result.points().isEmpty()
+                && (result.status() == MetricDataStatus.FRESH
+                || result.status() == MetricDataStatus.WAITING_SOURCE)) {
+            return MetricQueryResult.noData(query, result.source());
+        }
+        return result;
+    }
+
+    private MetricQueryResult applyThreshold(
+            BackendMetricCatalog.MetricDescriptor descriptor,
+            MetricQueryResult result) {
+        if (descriptor == null
+                || thresholdEvaluator == null
+                || result.status() != MetricDataStatus.FRESH) {
+            return result.withThresholdStatus(MetricThresholdStatus.UNKNOWN);
+        }
+        Double value = singleLatestValue(result.points());
+        MetricThresholdStatus status = value == null
+                ? MetricThresholdStatus.UNKNOWN
+                : thresholdEvaluator.evaluate(thresholdEvaluator.from(descriptor), value);
+        return result.withThresholdStatus(status);
+    }
+
+    private static Double singleLatestValue(List<MetricPoint> points) {
+        if (points == null || points.isEmpty()) {
+            return null;
+        }
+        Instant latest = points.stream().map(MetricPoint::timestamp)
+                .max(Instant::compareTo).orElseThrow();
+        List<Double> values = points.stream()
+                .filter(point -> latest.equals(point.timestamp()))
+                .map(MetricPoint::value)
+                .filter(java.util.Objects::nonNull)
+                .filter(Double::isFinite)
+                .toList();
+        return values.size() == 1 ? values.get(0) : null;
+    }
+
+    @jakarta.annotation.PreDestroy
+    void shutdownGovernedBatchExecutor() {
+        governedBatchExecutor.shutdownNow();
     }
 
     private MetricQueryPort requirePort(MetricQueryPort port, MetricQuery query, String source) {
@@ -404,7 +601,8 @@ public class MetricsQueryService {
                 if (idx >= 0 && idx < buckets) req[idx]++;
             }
         } catch (Exception e) {
-            log.debug("[MetricsQuery] trend root span count failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] trend root span count failed errorType={}",
+                    e.getClass().getSimpleName());
         }
 
         // ── Token：累计增量 ──
@@ -451,7 +649,8 @@ public class MetricsQueryService {
                 prev = v;
             }
         } catch (Exception e) {
-            log.debug("[MetricsQuery] trend token delta failed for {}: {}", metric, e.getMessage());
+            log.debug("[MetricsQuery] trend token delta failed metric={} errorType={}",
+                    metric, e.getClass().getSimpleName());
         }
     }
 
@@ -466,7 +665,8 @@ public class MetricsQueryService {
                     .mapToLong(m -> m.getValue() != null ? m.getValue().longValue() : 0L)
                     .sum();
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 fallback sum failed for {}: {}", metricName, e.getMessage());
+            log.debug("[MetricsQuery] H2 fallback sum failed metric={} errorType={}",
+                    metricName, e.getClass().getSimpleName());
             return 0L;
         }
     }
@@ -488,7 +688,8 @@ public class MetricsQueryService {
             }
             return max;
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 max value failed for {}: {}", metricName, e.getMessage());
+            log.debug("[MetricsQuery] H2 max value failed metric={} errorType={}",
+                    metricName, e.getClass().getSimpleName());
             return 0L;
         }
     }
@@ -507,7 +708,8 @@ public class MetricsQueryService {
                 }
             }
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 intent fallback failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] H2 intent fallback failed errorType={}",
+                    e.getClass().getSimpleName());
         }
         return result;
     }
@@ -572,7 +774,8 @@ public class MetricsQueryService {
             cachedL0 = l0; cachedL1 = l1; cachedL2 = l2;
             return new long[]{l0, l1, l2};
         } catch (Exception e) {
-            log.debug("[MetricsQuery] agent call count from spans failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] agent call count from spans failed errorType={}",
+                    e.getClass().getSimpleName());
             return new long[]{cachedL0, cachedL1, cachedL2};
         }
     }
@@ -585,7 +788,8 @@ public class MetricsQueryService {
                     .filter(v -> v > 0)
                     .orElse(0L);
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 snapshot fallback failed for {}: {}", redisKey, e.getMessage());
+            log.debug("[MetricsQuery] H2 snapshot fallback failed key={} errorType={}",
+                    redisKey, e.getClass().getSimpleName());
             return 0L;
         }
     }
@@ -597,7 +801,8 @@ public class MetricsQueryService {
                     .filter(v -> v > 0)
                     .orElse(null);
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 snapshot fallback failed for {}: {}", redisKey, e.getMessage());
+            log.debug("[MetricsQuery] H2 snapshot fallback failed key={} errorType={}",
+                    redisKey, e.getClass().getSimpleName());
             return null;
         }
     }
@@ -615,7 +820,8 @@ public class MetricsQueryService {
             }
             return result;
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 intent distribution fallback failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] H2 intent distribution fallback failed errorType={}",
+                    e.getClass().getSimpleName());
             return Map.of();
         }
     }
@@ -639,7 +845,8 @@ public class MetricsQueryService {
             }
             return Map.of("avg", avg, "p50", p50, "p95", p95, "p99", p99);
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 latency fallback failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] H2 latency fallback failed errorType={}",
+                    e.getClass().getSimpleName());
             return Map.of("avg", 0.0, "p50", 0.0, "p95", 0.0, "p99", 0.0);
         }
     }
@@ -654,7 +861,8 @@ public class MetricsQueryService {
             long p99 = snapshotRepository.findLatestValueByKey("ttft_p99:" + window).map(v -> v.longValue()).orElse(0L);
             return Map.of("p50", p50, "p95", p95, "p99", p99);
         } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 TTFT fallback failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] H2 TTFT fallback failed errorType={}",
+                    e.getClass().getSimpleName());
             return Map.of("p50", 0L, "p95", 0L, "p99", 0L);
         }
     }
@@ -689,7 +897,8 @@ public class MetricsQueryService {
             cachedErrorRate = rate;
             return rate;
         } catch (Exception e) {
-            log.debug("[MetricsQuery] span-based error rate failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] span-based error rate failed errorType={}",
+                    e.getClass().getSimpleName());
             return cachedErrorRate;
         }
     }
@@ -760,7 +969,8 @@ public class MetricsQueryService {
             cachedE2eAvg = eAvg; cachedE2eP50 = e50; cachedE2eP95 = e95; cachedE2eP99 = e99; cachedE2eValid = ev;
             return new SpanDerivedLatency(t50, t95, t99, tv, eAvg, e50, e95, e99, ev);
         } catch (Exception e) {
-            log.debug("[MetricsQuery] span-based TTFT/latency fallback failed: {}", e.getMessage());
+            log.debug("[MetricsQuery] span-based TTFT/latency fallback failed errorType={}",
+                    e.getClass().getSimpleName());
             return new SpanDerivedLatency(cachedTtftP50, cachedTtftP95, cachedTtftP99, cachedTtftValid,
                     cachedE2eAvg, cachedE2eP50, cachedE2eP95, cachedE2eP99, cachedE2eValid);
         }

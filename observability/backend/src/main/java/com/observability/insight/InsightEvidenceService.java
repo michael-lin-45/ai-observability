@@ -34,10 +34,11 @@ public class InsightEvidenceService {
             String window,
             Statistic statistic) {
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(metricId);
-        if (descriptor.requiresExternalSource()) {
+        MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
+        if (directoryStatus != null) {
             return unavailable(
                     descriptor.canonicalMetricId(), from, to,
-                    MetricDataStatus.WAITING_SOURCE, "catalog");
+                    directoryStatus, "catalog");
         }
         MetricQuery query = catalog.governQuery(metricId, null, from, to, window, Map.of());
         MetricQueryResult result = metrics.queryGoverned(query);

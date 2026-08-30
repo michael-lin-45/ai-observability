@@ -321,6 +321,9 @@ public class CachedMetricQueryService {
                 || ageSeconds > freshnessThreshold.toSeconds()
                 ? MetricDataStatus.STALE
                 : MetricDataStatus.FRESH;
+        MetricThresholdStatus thresholdStatus = status == MetricDataStatus.FRESH
+                ? cached.thresholdStatus()
+                : MetricThresholdStatus.UNKNOWN;
         return new MetricQueryResult(
                 cached.metricId(),
                 cached.canonicalName(),
@@ -329,7 +332,8 @@ public class CachedMetricQueryService {
                 status,
                 cached.sourceUpdatedAt(),
                 ageSeconds,
-                "redis-cache");
+                "redis-cache",
+                thresholdStatus);
     }
 
     private boolean cacheable(MetricQueryResult result) {

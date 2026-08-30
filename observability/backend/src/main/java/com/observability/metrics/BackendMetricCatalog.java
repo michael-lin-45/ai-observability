@@ -131,8 +131,12 @@ public class BackendMetricCatalog {
         Definition canonical = requireDefinition(requested.canonicalMetricId());
         return new MetricDescriptor(
                 requested.id(), canonical.id(), canonical.canonicalName(),
-                canonical.instrument(), canonical.unit(), canonical.status(),
-                canonical.allowedTags(), canonical.fixedTags());
+                canonical.instrument(), canonical.unit(), requested.status(),
+                canonical.allowedTags(), canonical.fixedTags(),
+                requested.targetStatus(), requested.thresholdOperator(),
+                requested.warningThreshold(), requested.riskThreshold(), requested.direction(),
+                requested.derivedSourceIds(), requested.derivedFormula(),
+                requested.minimumSampleCount());
     }
 
     public Set<String> physicalCanonicalNames(String metricId) {
@@ -670,10 +674,32 @@ public class BackendMetricCatalog {
             String unit,
             ImplementationStatus status,
             Set<String> allowedTags,
-            Map<String, String> fixedTags) {
+            Map<String, String> fixedTags,
+            TargetStatus targetStatus,
+            ThresholdOperator thresholdOperator,
+            String warningThreshold,
+            String riskThreshold,
+            String direction,
+            List<String> derivedSourceIds,
+            String derivedFormula,
+            Integer minimumSampleCount) {
+
+        public MetricDescriptor {
+            allowedTags = Set.copyOf(allowedTags);
+            fixedTags = Map.copyOf(fixedTags);
+            derivedSourceIds = List.copyOf(derivedSourceIds);
+        }
 
         public boolean requiresExternalSource() {
             return NON_REALTIME_STATUSES.contains(status);
+        }
+
+        public MetricDataStatus directoryDataStatus() {
+            return switch (status) {
+                case WAITING_EVALUATION -> MetricDataStatus.WAITING_EVALUATION;
+                case WAITING_EXTERNAL -> MetricDataStatus.WAITING_EXTERNAL;
+                case AVAILABLE, PROXY, ALIAS -> null;
+            };
         }
     }
 }

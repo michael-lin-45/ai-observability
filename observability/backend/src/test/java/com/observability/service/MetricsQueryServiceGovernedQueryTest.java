@@ -2,11 +2,14 @@ package com.observability.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.metrics.CachedMetricQueryService;
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.DerivedMetricEvaluator;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.MetricQueryResult;
+import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.RedisMetricsSnapshotRepository;
 import com.observability.repository.SpanRepository;
@@ -15,7 +18,11 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -99,6 +106,103 @@ class MetricsQueryServiceGovernedQueryTest {
         verify(cache).query(eq(query), any());
     }
 
+    @Test
+    void catalogWaitingEvaluationShortCircuitsAllRealtimePorts() {
+        AtomicBoolean portCalled = new AtomicBoolean(false);
+        MetricQueryPort port = ignored -> {
+            portCalled.set(true);
+            return fresh(ignored, "unexpected");
+        };
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(port, port, "prometheus");
+        MetricQuery query = catalog.governQuery(
+                "GOV-004", null,
+                Instant.parse("2026-08-25T09:59:00Z"),
+                Instant.parse("2026-08-25T10:04:00Z"),
+                "5m", Map.of());
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.WAITING_EVALUATION);
+        assertThat(result.points()).isEmpty();
+        assertThat(portCalled).isFalse();
+    }
+
+    @Test
+    void availableMetricWithoutPointsIsNoDataAndBatchIsolatesSiblingFailure() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(query -> {
+            if (query.metricId().equals("RUN-003")) {
+                throw new IllegalStateException("source detail must not escape");
+            }
+            return new MetricQueryResult(
+                    query.metricId(), query.canonicalName(), query.window(), List.of(),
+                    MetricDataStatus.WAITING_SOURCE, null, -1, "prometheus");
+        }, null, "prometheus");
+        Map<String, MetricQuery> queries = new java.util.LinkedHashMap<>();
+        for (String id : List.of("RUN-002", "RUN-003")) {
+            queries.put(id, catalog.governQuery(
+                    id, null,
+                    Instant.parse("2026-08-25T09:59:00Z"),
+                    Instant.parse("2026-08-25T10:04:00Z"),
+                    "5m", Map.of()));
+        }
+
+        Map<String, MetricQueryResult> results = service.queryGovernedBatch(queries);
+
+        assertThat(results.get("RUN-002").status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(results.get("RUN-003").status()).isEqualTo(MetricDataStatus.UNAVAILABLE);
+        assertThat(results).containsOnlyKeys("RUN-002", "RUN-003");
+    }
+
+    @Test
+    void batchConcurrencyIsBoundedAtEightWorkers() throws Exception {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        AtomicInteger active = new AtomicInteger();
+        AtomicInteger maximum = new AtomicInteger();
+        CountDownLatch firstWave = new CountDownLatch(8);
+        CountDownLatch release = new CountDownLatch(1);
+        service.configureGovernedMetricPorts(query -> {
+            int current = active.incrementAndGet();
+            maximum.accumulateAndGet(current, Math::max);
+            firstWave.countDown();
+            try {
+                release.await(3, TimeUnit.SECONDS);
+                return MetricQueryResult.noData(query, "prometheus");
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted", exception);
+            } finally {
+                active.decrementAndGet();
+            }
+        }, null, "prometheus");
+        Map<String, MetricQuery> queries = new java.util.LinkedHashMap<>();
+        catalog.listCatalog().stream()
+                .filter(entry -> entry.status() == BackendMetricCatalog.ImplementationStatus.AVAILABLE)
+                .filter(entry -> !"DERIVED".equals(entry.instrument()))
+                .limit(12)
+                .forEach(entry -> queries.put(entry.metricId(), catalog.governQuery(
+                        entry.metricId(), null,
+                        Instant.parse("2026-08-25T09:59:00Z"),
+                        Instant.parse("2026-08-25T10:04:00Z"),
+                        "5m", Map.of())));
+
+        CompletableFuture<Map<String, MetricQueryResult>> batch = CompletableFuture.supplyAsync(
+                () -> service.queryGovernedBatch(queries));
+        try {
+            assertThat(firstWave.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(maximum.get()).isEqualTo(8);
+            release.countDown();
+            assertThat(batch.get(5, TimeUnit.SECONDS)).hasSize(12);
+        } finally {
+            release.countDown();
+            service.shutdownGovernedBatchExecutor();
+        }
+    }
+
     private MetricsQueryService service() {
         return new MetricsQueryService(
                 mock(RedisMetricsService.class),
@@ -108,6 +212,20 @@ class MetricsQueryServiceGovernedQueryTest {
                 new ObjectMapper(),
                 mock(AIInsightsService.class),
                 mock(TraceQueryService.class));
+    }
+
+    private MetricsQueryService service(BackendMetricCatalog catalog) {
+        return new MetricsQueryService(
+                mock(RedisMetricsService.class),
+                mock(MetricsAggRepository.class),
+                mock(RedisMetricsSnapshotRepository.class),
+                mock(SpanRepository.class),
+                new ObjectMapper(),
+                mock(AIInsightsService.class),
+                mock(TraceQueryService.class),
+                catalog,
+                new DerivedMetricEvaluator(),
+                new MetricThresholdEvaluator());
     }
 
     private MetricQuery query() {
