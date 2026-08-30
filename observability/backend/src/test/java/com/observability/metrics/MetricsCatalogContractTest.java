@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 指标字典契约测试（GET /api/v1/metrics/catalog 数据层）。
  *
- * 覆盖规格 §14.4.4：84 项全量、78 项 STANDARD（默认视图）、6 项 LOW 灰标、
+ * 覆盖 V10：95 项全量、89 项 STANDARD（默认视图）、6 项 LOW 灰标、
  * D1-D7 维度映射（USG/RUN/AGT/REL/QLT/BUS/GOV）、字段完整性。
  */
 class MetricsCatalogContractTest {
@@ -20,21 +20,21 @@ class MetricsCatalogContractTest {
     private final BackendMetricCatalog catalog = new BackendMetricCatalog();
 
     @Test
-    void listCatalogReturnsExactly84UniqueEntries() {
+    void listCatalogReturnsExactly95UniqueEntries() {
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
-        assertThat(entries).hasSize(84);
+        assertThat(entries).hasSize(95);
         assertThat(entries.stream().map(BackendMetricCatalog.MetricCatalogEntry::metricId).distinct())
-                .hasSize(84);
+                .hasSize(95);
     }
 
     @Test
-    void defaultViewIs78StandardEntriesAnd6LowGrey() {
-        Map<String, Long> byPriority = catalog.listCatalog().stream()
+    void defaultViewIs89StandardEntriesAnd6LowGrey() {
+        Map<BackendMetricCatalog.ImplementationPriority, Long> byPriority = catalog.listCatalog().stream()
                 .collect(Collectors.groupingBy(
                         BackendMetricCatalog.MetricCatalogEntry::implementationPriority,
                         Collectors.counting()));
-        assertThat(byPriority).containsEntry("STANDARD", 78L);
-        assertThat(byPriority).containsEntry("LOW", 6L);
+        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.STANDARD, 89L);
+        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.LOW, 6L);
     }
 
     @Test
@@ -60,9 +60,9 @@ class MetricsCatalogContractTest {
             assertThat(entry.dimension()).matches("D[1-7]");
             assertThat(entry.subDimension()).isNotBlank();
             assertThat(entry.semanticType()).isNotBlank();
-            assertThat(entry.status()).isIn(
-                    "AVAILABLE", "PROXY", "ALIAS", "WAITING_EVALUATION", "WAITING_EXTERNAL");
-            assertThat(entry.implementationPriority()).isIn("STANDARD", "LOW");
+            assertThat(entry.status()).isNotNull();
+            assertThat(entry.implementationPriority()).isNotNull();
+            assertThat(entry.businessPriority()).isNotNull();
             assertThat(entry.definition()).isNotBlank();
             assertThat(entry.dataSource()).isNotBlank();
         });
@@ -71,7 +71,8 @@ class MetricsCatalogContractTest {
     @Test
     void lowPriorityGreyMetricsAreTheApprovedSix() {
         List<String> low = catalog.listCatalog().stream()
-                .filter(entry -> "LOW".equals(entry.implementationPriority()))
+                .filter(entry -> entry.implementationPriority()
+                        == BackendMetricCatalog.ImplementationPriority.LOW)
                 .map(BackendMetricCatalog.MetricCatalogEntry::metricId)
                 .sorted()
                 .toList();
@@ -81,14 +82,14 @@ class MetricsCatalogContractTest {
     @Test
     void waitingStatusesCarryExternalEvaluationSemantics() {
         assertThat(catalog.listCatalog()).anySatisfy(entry ->
-                assertThat(entry.status()).isEqualTo("WAITING_EXTERNAL"));
+                assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL));
         assertThat(catalog.listCatalog()).anySatisfy(entry ->
-                assertThat(entry.status()).isEqualTo("WAITING_EVALUATION"));
+                assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_EVALUATION));
     }
 
     @Test
     void aliasReferencesResolveToExistingCanonical() {
-        // 设计允许别名/共享物理序列（如 BUS-019 别名 QLT-011、RUN-011/012 共享 gen_ai.client.token.usage 由 fixed tag 区分），
+        // 设计允许共享物理序列（如 RUN-011/012 共享 gen_ai.client.token.usage 由 fixed tag 区分），
         // 因此不做 canonical_name 唯一性断言；契约要求每个 canonicalMetricId 都能解析到目录内存在的指标。
         Map<String, BackendMetricCatalog.MetricCatalogEntry> byId = catalog.listCatalog().stream()
                 .collect(Collectors.toMap(BackendMetricCatalog.MetricCatalogEntry::metricId, Function.identity()));

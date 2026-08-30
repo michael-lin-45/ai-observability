@@ -113,24 +113,31 @@ public class MetricsQueryController {
     /**
      * 指标字典（支撑「指标实时监控」页：字典检索与覆盖治理）。
      *
-     * @param includeLow 是否包含 LOW 优先级灰标指标；默认 false（仅 STANDARD=78 项）
+     * @param includeLow 是否包含 LOW 优先级灰标指标；默认 false（仅 STANDARD=89 项）
      * @param dimension  可选 D1-D7 过滤
+     * @param envelope   是否返回带目录版本和源文件 SHA 的信封；默认保持历史数组响应
      */
     @GetMapping("/catalog")
-    public ApiResponse<List<BackendMetricCatalog.MetricCatalogEntry>> getCatalog(
+    public ApiResponse<?> getCatalog(
             @RequestParam(defaultValue = "false") boolean includeLow,
-            @RequestParam(required = false) String dimension) {
+            @RequestParam(required = false) String dimension,
+            @RequestParam(defaultValue = "false") boolean envelope) {
         try {
             List<BackendMetricCatalog.MetricCatalogEntry> entries = metricCatalog.listCatalog();
             if (!includeLow) {
                 entries = entries.stream()
-                        .filter(entry -> "STANDARD".equals(entry.implementationPriority()))
+                        .filter(entry -> entry.implementationPriority()
+                                == BackendMetricCatalog.ImplementationPriority.STANDARD)
                         .toList();
             }
             if (dimension != null && !dimension.isBlank()) {
                 entries = entries.stream()
                         .filter(entry -> dimension.equals(entry.dimension()))
                         .toList();
+            }
+            if (envelope) {
+                return ApiResponse.ok(new BackendMetricCatalog.MetricCatalogEnvelope(
+                        metricCatalog.catalogVersion(), metricCatalog.sourceSha256(), entries));
             }
             return ApiResponse.ok(entries);
         } catch (Exception e) {

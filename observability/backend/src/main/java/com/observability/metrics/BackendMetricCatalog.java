@@ -17,7 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Fail-closed backend view of the generated 84-item metric catalog. */
+/** Fail-closed backend view of the generated 95-item V10 metric catalog. */
 @Component
 public class BackendMetricCatalog {
 
@@ -26,8 +26,9 @@ public class BackendMetricCatalog {
     private static final int MAX_QUERY_TAGS = 8;
     private static final int MAX_TAG_VALUE_LENGTH = 128;
     private static final Set<String> QUERY_WINDOWS = Set.of("5m");
-    private static final Set<String> NON_REALTIME_STATUSES = Set.of(
-            "WAITING_EXTERNAL", "WAITING_EVALUATION");
+    private static final Set<ImplementationStatus> NON_REALTIME_STATUSES = Set.of(
+            ImplementationStatus.WAITING_EXTERNAL,
+            ImplementationStatus.WAITING_EVALUATION);
     private static final Map<String, String> STANDARD_TAG_ALIASES = Map.ofEntries(
             Map.entry("gen_ai.provider.name", "provider"),
             Map.entry("gen_ai.system", "provider"),
@@ -36,9 +37,14 @@ public class BackendMetricCatalog {
 
     private final Map<String, Definition> byId;
     private final List<Definition> definitions;
+    private final String catalogVersion;
+    private final String sourceSha256;
 
     public BackendMetricCatalog() {
-        this.definitions = load();
+        CatalogData loaded = load();
+        this.definitions = loaded.definitions();
+        this.catalogVersion = loaded.catalogVersion();
+        this.sourceSha256 = loaded.sourceSha256();
         LinkedHashMap<String, Definition> index = new LinkedHashMap<>();
         for (Definition definition : definitions) {
             if (index.put(definition.id(), definition) != null) {
@@ -49,6 +55,21 @@ public class BackendMetricCatalog {
         for (Definition definition : definitions) {
             if (!byId.containsKey(definition.canonicalMetricId())) {
                 throw new IllegalStateException("Unknown canonical metric ID in generated catalog");
+            }
+        }
+        Map<String, Set<String>> currentNameOwners = definitions.stream().collect(
+                java.util.stream.Collectors.groupingBy(
+                        Definition::canonicalName,
+                        java.util.stream.Collectors.mapping(Definition::id, java.util.stream.Collectors.toSet())));
+        for (Definition definition : definitions) {
+            for (String legacyName : definition.legacyCanonicalNames()) {
+                if (legacyName.isBlank()) {
+                    throw new IllegalStateException("Blank legacy canonical name in generated catalog");
+                }
+                Set<String> owners = currentNameOwners.getOrDefault(legacyName, Set.of());
+                if (!owners.isEmpty() && !owners.equals(Set.of(definition.id()))) {
+                    throw new IllegalStateException("Legacy canonical name collides with current metric identity");
+                }
             }
         }
     }
@@ -68,7 +89,7 @@ public class BackendMetricCatalog {
             throw new IllegalArgumentException(
                     "Metric requires an external or evaluation source and cannot be ingested as realtime OTLP");
         }
-        if (!canonical.canonicalName().equals(metricName)) {
+        if (!physicalCanonicalNames(canonical.id()).contains(metricName)) {
             throw new IllegalArgumentException("Metric canonical name does not match catalog");
         }
         if (canonical.instrument() != instrument) {
@@ -101,7 +122,7 @@ public class BackendMetricCatalog {
         }
         return definitions.stream()
                 .filter(definition -> definition.id().equals(definition.canonicalMetricId()))
-                .anyMatch(definition -> definition.canonicalName().equals(metricName));
+                .anyMatch(definition -> physicalCanonicalNames(definition.id()).contains(metricName));
     }
 
     /** Public read-only catalog projection used by alerts and insight evidence. */
@@ -112,6 +133,18 @@ public class BackendMetricCatalog {
                 requested.id(), canonical.id(), canonical.canonicalName(),
                 canonical.instrument(), canonical.unit(), canonical.status(),
                 canonical.allowedTags(), canonical.fixedTags());
+    }
+
+    public Set<String> physicalCanonicalNames(String metricId) {
+        Definition requested = requireDefinition(metricId);
+        Definition canonical = requireDefinition(requested.canonicalMetricId());
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        names.add(canonical.canonicalName());
+        names.addAll(canonical.legacyCanonicalNames());
+        if (requested != canonical) {
+            names.addAll(requested.legacyCanonicalNames());
+        }
+        return java.util.Collections.unmodifiableSet(names);
     }
 
     /**
@@ -144,12 +177,21 @@ public class BackendMetricCatalog {
             entries.add(new MetricCatalogEntry(
                     definition.id(), definition.canonicalMetricId(), definition.displayName(),
                     definition.canonicalName(), dimensionGroup(definition.id()),
-                    definition.subDimension(), definition.semanticType(), definition.instrument().name(),
-                    definition.unit(), definition.displayUnit(), definition.status(),
+                    definition.dimension(), definition.subDimension(), definition.sourceSheet(),
+                    definition.semanticType(), definition.instrument().name(),
+                    definition.unit(), definition.displayUnit(), definition.bucketsMs(),
+                    definition.percentiles(), definition.allowedTags(), definition.fixedTags(), definition.status(),
                     definition.implementationPriority(), definition.businessPriority(),
                     definition.definition(), definition.numerator(), definition.denominator(),
-                    definition.aggregation(), definition.dataSource(), definition.collection(),
-                    definition.securityLevel()));
+                    definition.aggregation(), definition.dataPlane(), definition.dataSource(),
+                    definition.collection(), definition.nativeSupport(), definition.securityLevel(),
+                    definition.classification(), definition.governanceTier(), definition.displayTier(),
+                    definition.target(), definition.targetStatus(), definition.thresholdOperator(),
+                    definition.warningThreshold(), definition.riskThreshold(), definition.direction(),
+                    definition.evidenceMode(), definition.freshnessSla(),
+                    definition.labelCoverageRequirement(), definition.responsibilityDomain(),
+                    definition.derivedSourceIds(), definition.derivedFormula(),
+                    definition.minimumSampleCount(), definition.legacyCanonicalNames()));
         }
         return List.copyOf(entries);
     }
@@ -161,21 +203,63 @@ public class BackendMetricCatalog {
             String displayName,
             String canonicalName,
             String dimension,
+            String dimensionName,
             String subDimension,
+            String sourceSheet,
             String semanticType,
             String instrument,
             String unit,
             String displayUnit,
-            String status,
-            String implementationPriority,
-            String businessPriority,
+            List<Double> bucketsMs,
+            List<Double> percentiles,
+            Set<String> allowedTags,
+            Map<String, String> fixedTags,
+            ImplementationStatus status,
+            ImplementationPriority implementationPriority,
+            BusinessPriority businessPriority,
             String definition,
             String numerator,
             String denominator,
             String aggregation,
+            String dataPlane,
             String dataSource,
             String collection,
-            String securityLevel) { }
+            String nativeSupport,
+            String securityLevel,
+            MetricClassification classification,
+            GovernanceTier governanceTier,
+            DisplayTier displayTier,
+            String target,
+            TargetStatus targetStatus,
+            ThresholdOperator thresholdOperator,
+            String warningThreshold,
+            String riskThreshold,
+            String direction,
+            String evidenceMode,
+            String freshnessSla,
+            String labelCoverageRequirement,
+            String responsibilityDomain,
+            List<String> derivedSourceIds,
+            String derivedFormula,
+            Integer minimumSampleCount,
+            List<String> legacyCanonicalNames) { }
+
+    public String catalogVersion() {
+        return catalogVersion;
+    }
+
+    public String sourceSha256() {
+        return sourceSha256;
+    }
+
+    public MetricCatalogEnvelope catalogEnvelope() {
+        return new MetricCatalogEnvelope(catalogVersion, sourceSha256, listCatalog());
+    }
+
+    public record MetricCatalogEnvelope(
+            String catalogVersion,
+            String sourceSha256,
+            List<MetricCatalogEntry> metrics) { }
 
     public MetricQuery governQuery(
             String metricId,
@@ -187,7 +271,7 @@ public class BackendMetricCatalog {
         Definition requested = requireDefinition(metricId);
         Definition canonical = requireDefinition(requested.canonicalMetricId());
         if (callerCanonicalName != null && !callerCanonicalName.isBlank()
-                && !canonical.canonicalName().equals(callerCanonicalName)) {
+                && !physicalCanonicalNames(canonical.id()).contains(callerCanonicalName)) {
             throw new IllegalArgumentException("Metric canonical name does not match catalog");
         }
         if (from == null || to == null || from.isAfter(to)
@@ -220,7 +304,7 @@ public class BackendMetricCatalog {
     private Definition resolveByNameAndFixedTags(String metricName, Map<String, String> attributes) {
         List<Definition> candidates = definitions.stream()
                 .filter(definition -> definition.id().equals(definition.canonicalMetricId()))
-                .filter(definition -> definition.canonicalName().equals(metricName))
+                .filter(definition -> physicalCanonicalNames(definition.id()).contains(metricName))
                 .filter(definition -> definition.fixedTags().entrySet().stream()
                         .allMatch(entry -> entry.getValue().equals(attributes.get(entry.getKey()))))
                 .toList();
@@ -287,7 +371,7 @@ public class BackendMetricCatalog {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Definition> load() {
+    private static CatalogData load() {
         try (InputStream input = new ClassPathResource(RESOURCE).getInputStream()) {
             LoaderOptions options = new LoaderOptions();
             options.setAllowDuplicateKeys(false);
@@ -296,32 +380,65 @@ public class BackendMetricCatalog {
             if (!"READY".equals(String.valueOf(root.get("generation_status")))) {
                 throw new IllegalStateException("Generated metric catalog is not ready");
             }
+            if (!"2.0".equals(text(root, "schema_version"))) {
+                throw new IllegalStateException("Generated metric catalog schema is unsupported");
+            }
             List<Object> rows = (List<Object>) root.get("metrics");
             List<Definition> result = new ArrayList<>(rows.size());
             for (Object rowValue : rows) {
                 Map<String, Object> row = map(rowValue);
-                Set<String> allowed = new LinkedHashSet<>();
-                ((List<Object>) row.get("allowed_tags")).forEach(value -> allowed.add(String.valueOf(value)));
+                Set<String> allowed = new LinkedHashSet<>(stringList(row, "allowed_tags"));
                 Map<String, String> fixed = new LinkedHashMap<>();
                 map(row.get("fixed_tags")).forEach((key, value) -> fixed.put(key, String.valueOf(value)));
                 result.add(new Definition(
                         text(row, "id"), text(row, "canonical_metric_id"),
                         text(row, "canonical_name"), text(row, "display_name"),
+                        text(row, "dimension"), textOrEmpty(row, "sub_dimension"),
+                        text(row, "source_sheet"), text(row, "semantic_type"),
                         MetricInstrument.valueOf(text(row, "instrument")),
-                        text(row, "unit"), text(row, "display_unit"), text(row, "status"),
-                        text(row, "dimension"), text(row, "sub_dimension"), text(row, "semantic_type"),
-                        text(row, "implementation_priority"), text(row, "business_priority"),
+                        text(row, "unit"), textOrEmpty(row, "display_unit"),
+                        doubleList(row, "buckets_ms"), doubleList(row, "percentiles"),
+                        Set.copyOf(allowed), Map.copyOf(fixed),
+                        enumValue(ImplementationStatus.class, text(row, "status")),
+                        enumValue(ImplementationPriority.class, text(row, "implementation_priority")),
+                        enumValue(BusinessPriority.class, text(row, "business_priority")),
                         text(row, "definition"),
                         textOrEmpty(row, "numerator"), textOrEmpty(row, "denominator"),
-                        text(row, "aggregation"), text(row, "data_source"), text(row, "collection"),
-                        text(row, "security_level"),
-                        Set.copyOf(allowed), Map.copyOf(fixed)));
+                        text(row, "aggregation"), text(row, "data_plane"), text(row, "data_source"),
+                        textOrEmpty(row, "collection"), textOrEmpty(row, "native_support"),
+                        textOrEmpty(row, "security_level"),
+                        metricClassification(presentText(row, "classification")),
+                        optionalEnumValue(
+                                GovernanceTier.class,
+                                presentText(row, "governance_tier"),
+                                GovernanceTier.NONE),
+                        optionalEnumValue(
+                                DisplayTier.class,
+                                presentText(row, "display_tier"),
+                                DisplayTier.NONE),
+                        textOrEmpty(row, "target"),
+                        enumValue(TargetStatus.class, text(row, "target_status")),
+                        optionalEnumValue(
+                                ThresholdOperator.class,
+                                presentText(row, "threshold_operator"),
+                                ThresholdOperator.NONE),
+                        textOrEmpty(row, "warning_threshold"), textOrEmpty(row, "risk_threshold"),
+                        textOrEmpty(row, "direction"), textOrEmpty(row, "evidence_mode"),
+                        textOrEmpty(row, "freshness_sla"),
+                        textOrEmpty(row, "label_coverage_requirement"),
+                        textOrEmpty(row, "responsibility_domain"),
+                        stringList(row, "derived_source_ids"), textOrEmpty(row, "derived_formula"),
+                        integerOrNull(row, "minimum_sample_count"),
+                        stringList(row, "legacy_canonical_names")));
             }
             Number declared = (Number) root.get("metric_count");
             if (declared.intValue() != result.size()) {
                 throw new IllegalStateException("Generated metric catalog count mismatch");
             }
-            return List.copyOf(result);
+            return new CatalogData(
+                    text(root, "catalog_version"),
+                    text(root, "source_sha256"),
+                    List.copyOf(result));
         } catch (Exception e) {
             throw new IllegalStateException("Failed to load generated metric catalog", e);
         }
@@ -344,6 +461,13 @@ public class BackendMetricCatalog {
         return String.valueOf(value);
     }
 
+    private static String presentText(Map<String, Object> values, String key) {
+        if (!values.containsKey(key)) {
+            throw new IllegalStateException("Generated metric catalog field is missing: " + key);
+        }
+        return textOrEmpty(values, key).trim();
+    }
+
     /** 宽松解析：字段可空（如 numerator/denominator），缺失返回空串。 */
     private static String textOrEmpty(Map<String, Object> values, String key) {
         Object value = values.get(key);
@@ -353,29 +477,183 @@ public class BackendMetricCatalog {
         return String.valueOf(value);
     }
 
+    @SuppressWarnings("unchecked")
+    private static List<String> stringList(Map<String, Object> values, String key) {
+        Object value = values.get(key);
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> list)) {
+            throw new IllegalStateException("Generated metric catalog list is invalid: " + key);
+        }
+        return list.stream().map(String::valueOf).toList();
+    }
+
+    private static List<Double> doubleList(Map<String, Object> values, String key) {
+        Object value = values.get(key);
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> list)) {
+            throw new IllegalStateException("Generated metric catalog number list is invalid: " + key);
+        }
+        return list.stream()
+                .map(item -> item instanceof Number number
+                        ? number.doubleValue()
+                        : Double.valueOf(String.valueOf(item)))
+                .toList();
+    }
+
+    private static Integer integerOrNull(Map<String, Object> values, String key) {
+        Object value = values.get(key);
+        if (value == null || String.valueOf(value).isBlank()) {
+            return null;
+        }
+        return value instanceof Number number ? number.intValue() : Integer.valueOf(String.valueOf(value));
+    }
+
+    private static <E extends Enum<E>> E enumValue(Class<E> type, String value) {
+        try {
+            return Enum.valueOf(type, value.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException("Generated metric catalog enum is invalid: " + value, exception);
+        }
+    }
+
+    private static <E extends Enum<E>> E optionalEnumValue(Class<E> type, String value, E fallback) {
+        return value.isBlank() ? fallback : enumValue(type, value);
+    }
+
+    private static MetricClassification metricClassification(String value) {
+        if (value.isBlank()) {
+            return MetricClassification.NONE;
+        }
+        return switch (value) {
+            case "通用安全围栏" -> MetricClassification.GENERAL_GUARDRAIL;
+            case "共享安全治理" -> MetricClassification.SHARED_SECURITY_GOVERNANCE;
+            case "业务合规判定器" -> MetricClassification.BUSINESS_COMPLIANCE_JUDGE;
+            case "运行时授权控制" -> MetricClassification.RUNTIME_AUTHORIZATION_CONTROL;
+            default -> throw new IllegalStateException("Generated metric classification is invalid: " + value);
+        };
+    }
+
     private record Definition(
             String id,
             String canonicalMetricId,
             String canonicalName,
             String displayName,
+            String dimension,
+            String subDimension,
+            String sourceSheet,
+            String semanticType,
             MetricInstrument instrument,
             String unit,
             String displayUnit,
-            String status,
-            String dimension,
-            String subDimension,
-            String semanticType,
-            String implementationPriority,
-            String businessPriority,
+            List<Double> bucketsMs,
+            List<Double> percentiles,
+            Set<String> allowedTags,
+            Map<String, String> fixedTags,
+            ImplementationStatus status,
+            ImplementationPriority implementationPriority,
+            BusinessPriority businessPriority,
             String definition,
             String numerator,
             String denominator,
             String aggregation,
+            String dataPlane,
             String dataSource,
             String collection,
+            String nativeSupport,
             String securityLevel,
-            Set<String> allowedTags,
-            Map<String, String> fixedTags) { }
+            MetricClassification classification,
+            GovernanceTier governanceTier,
+            DisplayTier displayTier,
+            String target,
+            TargetStatus targetStatus,
+            ThresholdOperator thresholdOperator,
+            String warningThreshold,
+            String riskThreshold,
+            String direction,
+            String evidenceMode,
+            String freshnessSla,
+            String labelCoverageRequirement,
+            String responsibilityDomain,
+            List<String> derivedSourceIds,
+            String derivedFormula,
+            Integer minimumSampleCount,
+            List<String> legacyCanonicalNames) {
+
+        private Definition {
+            bucketsMs = List.copyOf(bucketsMs);
+            percentiles = List.copyOf(percentiles);
+            allowedTags = Set.copyOf(allowedTags);
+            fixedTags = Map.copyOf(fixedTags);
+            derivedSourceIds = List.copyOf(derivedSourceIds);
+            legacyCanonicalNames = List.copyOf(legacyCanonicalNames);
+        }
+    }
+
+    private record CatalogData(
+            String catalogVersion,
+            String sourceSha256,
+            List<Definition> definitions) { }
+
+    public enum ImplementationStatus {
+        AVAILABLE,
+        PROXY,
+        ALIAS,
+        WAITING_EVALUATION,
+        WAITING_EXTERNAL
+    }
+
+    public enum ImplementationPriority {
+        STANDARD,
+        LOW
+    }
+
+    public enum BusinessPriority {
+        HIGH,
+        MEDIUM,
+        LOW
+    }
+
+    public enum MetricClassification {
+        NONE,
+        GENERAL_GUARDRAIL,
+        SHARED_SECURITY_GOVERNANCE,
+        BUSINESS_COMPLIANCE_JUDGE,
+        RUNTIME_AUTHORIZATION_CONTROL
+    }
+
+    public enum GovernanceTier {
+        NONE,
+        CORE,
+        DIAG,
+        DERIVED
+    }
+
+    public enum DisplayTier {
+        NONE,
+        TOP_KPI,
+        RISK_CHILD,
+        GOVERNANCE_DRAWER,
+        DERIVED_HIDDEN
+    }
+
+    public enum TargetStatus {
+        ACTIVE,
+        WAITING_SOURCE,
+        DIRECTIONAL,
+        UNSET
+    }
+
+    public enum ThresholdOperator {
+        NONE,
+        GTE,
+        LTE,
+        GT,
+        LT
+    }
 
     public record ResolvedMetric(
             String metricId,
@@ -390,7 +668,7 @@ public class BackendMetricCatalog {
             String canonicalName,
             MetricInstrument instrument,
             String unit,
-            String status,
+            ImplementationStatus status,
             Set<String> allowedTags,
             Map<String, String> fixedTags) {
 

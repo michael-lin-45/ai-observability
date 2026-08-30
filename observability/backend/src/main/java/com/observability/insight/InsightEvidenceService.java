@@ -39,11 +39,6 @@ public class InsightEvidenceService {
                     descriptor.canonicalMetricId(), from, to,
                     MetricDataStatus.WAITING_SOURCE, "catalog");
         }
-        if ("NOT_IMPLEMENTED".equals(descriptor.status())) {
-            return unavailable(
-                    descriptor.canonicalMetricId(), from, to,
-                    MetricDataStatus.NOT_IMPLEMENTED, "catalog");
-        }
         MetricQuery query = catalog.governQuery(metricId, null, from, to, window, Map.of());
         MetricQueryResult result = metrics.queryGoverned(query);
         if (result == null) {
