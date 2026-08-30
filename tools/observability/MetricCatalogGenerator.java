@@ -89,7 +89,6 @@ public final class MetricCatalogGenerator {
     private static final Map<String, List<String>> LEGACY_CANONICAL_NAMES = Map.ofEntries(
             Map.entry("BUS-002", List.of("ai.agent.handoff.total.count")),
             Map.entry("BUS-003", List.of("ai.agent.handoff.rate")),
-            Map.entry("BUS-019", List.of("ai.agent.rag.retrieval.empty.result.rate")),
             Map.entry("GOV-001", List.of("ai.agent.security.intercept.count")),
             Map.entry("GOV-002", List.of("ai.agent.security.intercept.correct.rate")),
             Map.entry("GOV-003", List.of("ai.agent.security.intercept.false_positive.rate")),
@@ -268,6 +267,18 @@ public final class MetricCatalogGenerator {
         require(ids.containsAll(PROXY_IDS), "Unknown PROXY registry IDs");
         require(metrics.stream().allMatch(metric -> metric.canonicalMetricId().equals(metric.id())),
                 "Every V10 metric must be independently addressable by its stable ID");
+        Map<String, Set<String>> currentNameOwners = metrics.stream().collect(Collectors.groupingBy(
+                Metric::canonicalName,
+                Collectors.mapping(Metric::id, Collectors.toSet())));
+        for (Metric metric : metrics) {
+            for (String legacyName : metric.legacyCanonicalNames()) {
+                require(!legacyName.isBlank(), "Legacy canonical name must not be blank for " + metric.id());
+                Set<String> owners = currentNameOwners.getOrDefault(legacyName, Set.of());
+                require(owners.isEmpty() || owners.equals(Set.of(metric.id())),
+                        "Legacy canonical name collides with current metric identity: "
+                                + legacyName + " owners=" + owners + " legacyOwner=" + metric.id());
+            }
+        }
         Set<String> lowIds = metrics.stream()
                 .filter(metric -> metric.implementationPriority().equals("LOW"))
                 .map(Metric::id)
