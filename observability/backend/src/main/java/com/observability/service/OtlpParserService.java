@@ -8,6 +8,7 @@ import com.observability.dto.OtlpMetricPayload;
 import com.observability.dto.OtlpTracePayload;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.BoundedJsonAttributes;
 import com.observability.metrics.MetricAggregationTemporality;
 import com.observability.metrics.MetricCompatibilityGuard;
 import com.observability.metrics.MetricIngestPort;
@@ -56,10 +57,7 @@ public class OtlpParserService {
     private final MetricIngestPort metricIngestPort;
     private final BackendMetricCatalog metricCatalog;
     private final MetricCompatibilityGuard metricCompatibilityGuard;
-
-    /** 日志 attributes JSON 持久化截断上限（spans.attributes 列已扩为 TEXT，20260828；
-     *  原 8192 会把含 [SYSTEM] 系统提示词的 ai.io.prompt 截断丢失，此为防超大堆栈的防御性上限） */
-    private static final int ATTRIBUTES_MAX_LENGTH = 65536;
+    private final BoundedJsonAttributes boundedLogAttributes;
 
     public OtlpParserService(RedisMetricsService redisMetricsService,
                              MetricsAggRepository metricsAggRepository,
@@ -77,6 +75,7 @@ public class OtlpParserService {
         this.metricIngestPort = metricIngestPort;
         this.metricCatalog = metricCatalog;
         this.metricCompatibilityGuard = metricCompatibilityGuard;
+        this.boundedLogAttributes = new BoundedJsonAttributes(objectMapper);
     }
 
     // ==================== Metrics 解析 ====================
@@ -497,12 +496,7 @@ public class OtlpParserService {
                         entity.setMessage(record.getMessage());
                         entity.setTimestamp(Instant.ofEpochMilli(
                                 OtlpLogPayload.LogRecord.nanoToMillis(record.getTimeUnixNano())));
-                        // 异常日志的 attributes JSON（含堆栈）可能很大，防御性截断防单条日志撑爆存储
-                        String attrsJson = record.extractAttributesJson();
-                        if (attrsJson.length() > ATTRIBUTES_MAX_LENGTH) {
-                            attrsJson = attrsJson.substring(0, ATTRIBUTES_MAX_LENGTH) + ",\"__truncated__\":true}";
-                        }
-                        entity.setAttributes(attrsJson);
+                        entity.setAttributes(boundedLogAttributes.serialize(record.getAttributes()));
 
                         logRepository.save(entity);
                         parsed++;
@@ -810,4 +804,3 @@ public class OtlpParserService {
 
 
 }
-

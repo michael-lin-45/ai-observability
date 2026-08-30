@@ -98,24 +98,6 @@ public class OtlpLogPayload {
             return "";
         }
 
-        /** 提取 attributes JSON */
-        public String extractAttributesJson() {
-            if (attributes == null || attributes.isEmpty()) return "{}";
-            StringBuilder sb = new StringBuilder("{");
-            boolean first = true;
-            for (var attr : attributes) {
-                if (!first) sb.append(",");
-                first = false;
-                sb.append("\"").append(attr.getKey()).append("\":\"");
-                var v = attr.getValue();
-                String sv = v != null ? v.getStringValue() : "";
-                sv = sv.replace("\\", "\\\\").replace("\"", "\\\"");
-                sb.append(sv).append("\"");
-            }
-            sb.append("}");
-            return sb.toString();
-        }
-
         /** nano 字符串转毫秒 */
         public static long nanoToMillis(String nanoStr) {
             if (nanoStr == null) return System.currentTimeMillis();

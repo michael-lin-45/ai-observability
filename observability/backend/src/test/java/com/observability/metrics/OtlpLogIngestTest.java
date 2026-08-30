@@ -12,6 +12,8 @@ import com.observability.service.RedisMetricsService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -27,7 +29,7 @@ import static org.mockito.Mockito.verify;
 class OtlpLogIngestTest {
 
     @Test
-    void oversizedAttributesArePersistedNotRejected() {
+    void oversizedAttributesArePersistedAsBoundedValidJson() throws Exception {
         LogRepository logRepository = mock(LogRepository.class);
         OtlpParserService parser = newParser(logRepository);
 
@@ -40,9 +42,12 @@ class OtlpLogIngestTest {
         ArgumentCaptor<LogEntity> captor = ArgumentCaptor.forClass(LogEntity.class);
         verify(logRepository, times(1)).save(captor.capture());
         LogEntity saved = captor.getValue();
-        // 截断上限 8192 + 截断标记，远小于原始长度且不会再触发 22001
-        assertThat(saved.getAttributes().length()).isLessThanOrEqualTo(8192 + 32);
-        assertThat(saved.getAttributes()).contains("__truncated__");
+        assertThat(saved.getAttributes().getBytes(StandardCharsets.UTF_8).length)
+                .isLessThanOrEqualTo(8192);
+        var parsed = new ObjectMapper().readTree(saved.getAttributes());
+        assertThat(parsed.isObject()).isTrue();
+        assertThat(parsed.path("__truncated__").asBoolean()).isTrue();
+        assertThat(parsed.path("exception.type").asText()).isNotBlank();
         assertThat(saved.getLevel()).isEqualTo("ERROR");
     }
 
