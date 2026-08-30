@@ -26,8 +26,30 @@ function AgentPerfTab() {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchAgentPerformance({ dimension });
-      setPerfData(data);
+      // 后端维度枚举是 agent|llm（前端"模型"TAB 对应后端 llm）
+      const backendDim = dimension === 'model' ? 'llm' : dimension;
+      const data = await fetchAgentPerformance({ dimension: backendDim });
+      // 清洗: LLM 维度剔除 model=unknown 的非模型 span; Agent 维度剔除被误分组进来的模型名行
+      const isModelLike = (name) => /sensenova|qwen|gpt-|deepseek|claude|flash-lite/i.test(name || '');
+      const rowName = (r) => r.model || r.agent || r.name || r.key;
+      const sanitize = (rows) =>
+        (rows || []).filter((r) =>
+          dimension === 'model'
+            ? rowName(r) !== 'unknown'
+            : !isModelLike(rowName(r)),
+        );
+      const pick = (obj) =>
+        Object.fromEntries(
+          Object.entries(obj || {}).map(([k, rows]) => [k, sanitize(rows)]),
+        );
+      const cleaned = {
+        ...data,
+        tables: pick(data?.tables),
+        boxplots: pick(data?.boxplots),
+        scatters: pick(data?.scatters),
+        categories: pick(data?.categories),
+      };
+      setPerfData(cleaned);
     } catch (err) {
       console.error('Failed to load agent performance:', err);
       setError(err.message || 'Agent 性能数据加载失败');

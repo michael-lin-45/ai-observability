@@ -23,6 +23,22 @@ public class SettingsController {
     }
 
     /**
+     * 系统设置聚合（20260828 补根端点）：前端 SettingsPage 一次拉取
+     * { collection: {...}, storage: {...} } 两块数据，此前仅有子路径导致
+     * GET /api/v1/settings 404、设置页显示"暂无设置数据"。
+     */
+    @GetMapping
+    public ApiResponse<Map<String, Object>> getSettings() {
+        try {
+            Map<String, Object> collection = settingsService.getCollectionConfig();
+            Map<String, Object> storage = settingsService.getStorageConfig();
+            return ApiResponse.ok(Map.of("collection", collection, "storage", storage));
+        } catch (Exception e) {
+            return ApiResponse.error(500, "Failed to fetch settings: " + e.getMessage());
+        }
+    }
+
+    /**
      * 获取采集配置
      */
     @GetMapping("/collection")

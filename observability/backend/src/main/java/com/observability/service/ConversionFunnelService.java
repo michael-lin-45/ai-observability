@@ -34,25 +34,33 @@ public class ConversionFunnelService {
         List<Session> sessions = sessionRepository.findByTimeRange(from, to,
                 org.springframework.data.domain.PageRequest.of(0, Integer.MAX_VALUE)).getContent();
 
-        // 漏斗阶段: 进入会话 → 意图识别 → L1路由 → L2执行 → 业务完成
+        // 漏斗阶段: 进入会话 → 意图识别 → 业务路由 → 业务执行 → 业务完成
+        // 20260828 修复: 原判定 flow.contains("L1")/("L2") 与实际数据格式(intentFlow 存
+        // "CHAT"/"TRANSFER→CHAT" 等意图链)永不匹配，导致路由/执行恒为 0。
+        // 新语义（对齐银行 Agent 业务漏斗）:
+        //   业务路由 = intentFlow 含业务域(TRANSFER/BILL/WEALTH) —— 纯闲聊会话在此自然衰减
+        //   业务执行 = 已路由到业务域 且 会话轮次>=2（发生过参数补全/执行交互）
+        //   业务完成 = 已路由业务域 且 status=completed
         long totalSessions = sessions.size();
         long intentRecognized = 0;
-        long l1Routed = 0;
-        long l2Executed = 0;
+        long bizRouted = 0;
+        long bizExecuted = 0;
         long businessCompleted = 0;
 
         for (Session s : sessions) {
             String flow = s.getIntentFlow();
             String status = s.getStatus();
+            boolean hasIntent = flow != null && !flow.isBlank();
+            boolean routedToBiz = hasIntent
+                    && flow.toUpperCase().matches(".*\\b(TRANSFER|BILL|WEALTH)\\b.*|.*(TRANSFER|BILL_QUERY|BILL_DETAIL|WEALTH_FILTER|WEALTH_INTERPRET|WEALTH_PURCHASE|WEALTH_RECOMMEND).*");
+            int turns = s.getTurnCount() == null ? 0 : s.getTurnCount();
 
-            if (flow != null && !flow.isEmpty()) {
-                intentRecognized++; // 有意图流即表示意图已识别
-                if (flow.contains("L1")) l1Routed++;
-                if (flow.contains("L2")) l2Executed++;
-            }
-            if ("completed".equals(status)) {
-                businessCompleted++;
-            }
+            if (hasIntent) intentRecognized++;
+            if (routedToBiz) bizRouted++;
+            // 业务执行: 路由到业务域后，发生过多轮交互(参数补全/确认) 或 单轮已完成。
+            // 保证漏斗单调: 业务完成(20) 不会大于 业务执行。
+            if (routedToBiz && (turns >= 2 || "completed".equals(status))) bizExecuted++;
+            if (routedToBiz && "completed".equals(status)) businessCompleted++;
         }
 
         // 避免零除
@@ -62,30 +70,30 @@ public class ConversionFunnelService {
         stages.add(Map.of("stage", "进入会话", "count", totalSessions, "rate", 100.0));
         stages.add(Map.of("stage", "意图识别", "count", Math.max(intentRecognized, totalSessions),
                 "rate", Math.round(intentRecognized * 1000.0 / totalSessions) / 10.0));
-        stages.add(Map.of("stage", "L1路由", "count", l1Routed,
-                "rate", Math.round(l1Routed * 1000.0 / totalSessions) / 10.0));
-        stages.add(Map.of("stage", "L2执行", "count", l2Executed,
-                "rate", Math.round(l2Executed * 1000.0 / totalSessions) / 10.0));
+        stages.add(Map.of("stage", "业务路由", "count", bizRouted,
+                "rate", Math.round(bizRouted * 1000.0 / totalSessions) / 10.0));
+        stages.add(Map.of("stage", "业务执行", "count", bizExecuted,
+                "rate", Math.round(bizExecuted * 1000.0 / totalSessions) / 10.0));
         stages.add(Map.of("stage", "业务完成", "count", businessCompleted,
                 "rate", Math.round(businessCompleted * 1000.0 / totalSessions) / 10.0));
 
         // 流失节点
         List<Map<String, Object>> dropOffs = new ArrayList<>();
-        long l1Drop = intentRecognized - l1Routed;
-        long l2Drop = l1Routed - l2Executed;
-        long bizDrop = l2Executed - businessCompleted;
+        long l1Drop = intentRecognized - bizRouted;
+        long l2Drop = bizRouted - bizExecuted;
+        long bizDrop = bizExecuted - businessCompleted;
 
         if (l1Drop > 0) {
-            dropOffs.add(Map.of("stage", "意图识别→L1路由", "count", l1Drop,
+            dropOffs.add(Map.of("stage", "意图识别→业务路由", "count", l1Drop,
                     "rate", Math.round(l1Drop * 1000.0 / Math.max(intentRecognized, 1)) / 10.0));
         }
         if (l2Drop > 0) {
-            dropOffs.add(Map.of("stage", "L1路由→L2执行", "count", l2Drop,
-                    "rate", Math.round(l2Drop * 1000.0 / Math.max(l1Routed, 1)) / 10.0));
+            dropOffs.add(Map.of("stage", "业务路由→业务执行", "count", l2Drop,
+                    "rate", Math.round(l2Drop * 1000.0 / Math.max(bizRouted, 1)) / 10.0));
         }
         if (bizDrop > 0) {
-            dropOffs.add(Map.of("stage", "L2执行→业务完成", "count", bizDrop,
-                    "rate", Math.round(bizDrop * 1000.0 / Math.max(l2Executed, 1)) / 10.0));
+            dropOffs.add(Map.of("stage", "业务执行→业务完成", "count", bizDrop,
+                    "rate", Math.round(bizDrop * 1000.0 / Math.max(bizExecuted, 1)) / 10.0));
         }
 
         // 放弃率饼图数据: 把 dropOffs 映射为 [{ name: stage, value: count }]

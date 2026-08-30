@@ -91,7 +91,7 @@ public class BackendMetricCatalog {
         });
         return new ResolvedMetric(
                 canonical.id(), canonical.canonicalName(), canonical.instrument(),
-                unitScale(sourceUnit, canonical.unit()), Map.copyOf(projected));
+                unitScale(metricName, sourceUnit, canonical.unit()), Map.copyOf(projected));
     }
 
     /** True when the physical metric name is governed by the generated catalog. */
@@ -256,9 +256,17 @@ public class BackendMetricCatalog {
         return Map.copyOf(normalized);
     }
 
-    private static double unitScale(String sourceUnit, String catalogUnit) {
+    private static double unitScale(String metricName, String sourceUnit, String catalogUnit) {
         String source = sourceUnit == null ? "" : sourceUnit.trim().toLowerCase(Locale.ROOT);
         String target = catalogUnit.trim().toLowerCase(Locale.ROOT);
+        // 20260828 Timer 单位 1000x 修复: 治理通道(ai.agent.*)的 Timer 经 Micrometer
+        // OtlpMeterRegistry 导出，payload unit 标 "ms" 但实测数值是**微秒**
+        // （23.1s 轮次 → 20043181，=20.04s×10^6µs）。按 µs→ms（÷1000）归一。
+        if ("ms".equals(source) && "ms".equals(target)
+                && metricName != null && metricName.startsWith("ai.agent.")
+                && (metricName.endsWith(".duration") || metricName.endsWith(".latency"))) {
+            return 0.001;
+        }
         if (source.equals(target) || source.isBlank()) {
             if (source.isBlank() && "ms".equals(target)) {
                 throw new IllegalArgumentException("Duration metric source unit is required");

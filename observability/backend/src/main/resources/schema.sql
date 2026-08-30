@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS spans (
 CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans(trace_id);
 CREATE INDEX IF NOT EXISTS idx_spans_time ON spans(start_time);
 CREATE INDEX IF NOT EXISTS idx_spans_opname ON spans(operation_name);
+-- 20260828 已有库迁移：attributes 原为 VARCHAR(4096)，治理通道 ai.io.prompt（含 [SYSTEM]
+-- 系统提示词，6KB+）超限被 22001 拒写/截断，导致 trace 详情看不到系统提示词
+ALTER TABLE spans ALTER COLUMN attributes TEXT;
 
 -- 日志表
 CREATE TABLE IF NOT EXISTS logs (
@@ -126,6 +129,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_sid ON sessions(session_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_time ON sessions(start_time);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
+-- 20260828: 毫秒精度时长（秒级取整导致单轮会话"0ms"误导）
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS duration_ms BIGINT;
 
 -- 2. session_turns — 会话轮次明细表
 CREATE TABLE IF NOT EXISTS session_turns (

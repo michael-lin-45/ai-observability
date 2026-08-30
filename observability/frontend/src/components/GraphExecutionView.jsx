@@ -3,12 +3,12 @@ import ExecutionStatusBadge from './ExecutionStatusBadge';
 import { getSpanKindMeta } from '../utils/observabilityView';
 
 /**
- * GraphExecutionView — Graph 执行视图（v1.2 §4.5，技术视角）
+ * GraphExecutionView — Graph 执行视图（v1.3 D3 纵向 Node 链）
  *
- * 按 graph.run.id 分段；每段为「实际执行 Node 卡片横向链」（→ 连接）：
+ * 按 graph.run.id 分段；每段为「实际执行 Node 纵向卡片链」（↓ 连接，纵向可见更多内容）：
  * - 段头：Graph ID + run ID + outcome + 耗时
  * - 中断 Run 段尾显示「业务中断 · 等待用户补充」标记（业务状态色，非系统错误）
- * - 只显示实际执行 Node，不合成计划节点；原子调用 span 在 Span 树/瀑布图查看
+ * - 只显示实际执行 Node，不合成计划节点；原子调用 span 在 Span 树/时间线查看
  *
  * Props:
  * - nodes: SpanNodeVO[]（trace.spanTree，根数组）
@@ -111,10 +111,10 @@ function RunSegment({ run }) {
       </header>
 
       {run.nodes.length > 0 ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 0, maxWidth: 420 }}>
           {run.nodes.map((n, i) => (
             <React.Fragment key={`${n.nodeId}-${i}`}>
-              {i > 0 && <div style={arrowStyle}>→</div>}
+              {i > 0 && <div style={connectorStyle}>↓</div>}
               <div
                 data-testid="graph-node-card"
                 style={{
@@ -123,15 +123,16 @@ function RunSegment({ run }) {
                   borderRadius: 6,
                   background: '#faf5ff',
                   padding: '8px 12px',
-                  minWidth: 120,
                 }}
               >
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#1f1f1f', wordBreak: 'break-all' }}>
-                  {n.nodeId}
-                </div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 4, fontSize: 10, color: '#737373' }}>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatDuration(n.durationMs)}</span>
-                  {n.atomic > 0 && <span>原子调用 ×{n.atomic}</span>}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#1f1f1f', wordBreak: 'break-all' }}>
+                    {n.nodeId}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, fontSize: 10, color: '#737373', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatDuration(n.durationMs)}</span>
+                    {n.atomic > 0 && <span>原子调用 ×{n.atomic}</span>}
+                  </div>
                 </div>
                 <div style={{ marginTop: 4 }}>
                   <ExecutionStatusBadge status={n.outcome || 'OK'} compact />
@@ -166,13 +167,15 @@ const emptyStyle = {
   borderRadius: 8,
 };
 
-const arrowStyle = {
+const connectorStyle = {
   display: 'flex',
   alignItems: 'center',
-  padding: '0 8px',
+  justifyContent: 'center',
+  padding: '2px 0',
   color: '#b37feb',
   fontSize: 14,
   fontWeight: 700,
+  lineHeight: 1,
 };
 
 const interruptedStyle = {

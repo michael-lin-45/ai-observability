@@ -45,6 +45,10 @@ public class Session {
     @Column(name = "duration_seconds")
     private Long durationSeconds;
 
+    /** 20260828: 毫秒精度时长（秒级取整导致单轮会话显示 0ms，改用毫秒数据源） */
+    @Column(name = "duration_ms")
+    private Long durationMs;
+
     @Column(name = "turn_count")
     private Integer turnCount;
 

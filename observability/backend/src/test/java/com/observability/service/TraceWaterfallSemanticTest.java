@@ -59,7 +59,7 @@ class TraceWaterfallSemanticTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void waterfallLabelsUseSemanticKinds() {
+    void waterfallLabelsAreGenericOperationNames() {
         TraceQueryService service = serviceWithGraphTrace(List.of());
 
         TraceDetailVO vo = service.getTraceDetail(TRACE_ID);
@@ -69,11 +69,25 @@ class TraceWaterfallSemanticTest {
         for (Object entry : waterfall) {
             labels.add((String) ((Map<String, Object>) entry).get("label"));
         }
-        assertThat(labels).containsExactly(
-                "Graph Run · bank.transfer",
-                "Node · route",
-                "LLM 调用 · qwen-max",
-                "RAG 检索 · doc 5");
+        // v1.3 D4：行标签 = operation name 派生（仅剥离埋点前缀），无 L0/L1/L2 定制文案
+        assertThat(labels).containsExactly("bank.transfer", "route", "qwen-max", "retrieve");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void waterfallRowsCarryNestingDepth() {
+        TraceQueryService service = serviceWithGraphTrace(List.of());
+
+        TraceDetailVO vo = service.getTraceDetail(TRACE_ID);
+
+        List<Object> waterfall = vo.getWaterfallSpans();
+        // v1.3 D4：depth 按树深度递增（HTTP root 不在瀑布内，run 为 0 层）
+        int[] expectedDepths = {0, 1, 2, 2};
+        for (int i = 0; i < waterfall.size(); i++) {
+            Map<String, Object> ws = (Map<String, Object>) waterfall.get(i);
+            assertThat(ws).containsKey("depth");
+            assertThat(((Number) ws.get("depth")).intValue()).isEqualTo(expectedDepths[i]);
+        }
     }
 
     // ── §4.3 IO：GRAPH_RUN 轮次级回填 ──

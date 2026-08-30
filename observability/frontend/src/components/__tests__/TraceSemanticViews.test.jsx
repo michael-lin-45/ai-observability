@@ -88,7 +88,7 @@ test('TraceDetailModal renders three view tabs with Span tree as default', () =>
   render(<TraceDetailModal visible trace={graphTrace} onClose={() => {}} />);
 
   const treeTab = screen.getByRole('tab', { name: 'Span 树' });
-  const waterfallTab = screen.getByRole('tab', { name: '瀑布图' });
+  const waterfallTab = screen.getByRole('tab', { name: '时间线' });
   const graphTab = screen.getByRole('tab', { name: 'Graph 视图' });
 
   expect(treeTab).toHaveAttribute('aria-selected', 'true');
@@ -170,4 +170,85 @@ test('SpanTree expands masked IO projection only for spans with projection', () 
   // 再次点击收起
   fireEvent.click(screen.getByRole('button', { name: '收起' }));
   expect(screen.queryByTestId('span-io-panel')).not.toBeInTheDocument();
+});
+
+// ── v1.3 D2/D4：两栏 Inspector + 瀑布图通用化 ──
+
+test('two-column layout: selecting a span row shows Inspector with raw IO and masking toggle', () => {
+  const trace = {
+    ...graphTrace,
+    spanTree: [
+      {
+        ...graphTrace.spanTree[0],
+        children: [
+          {
+            spanId: 'llm1',
+            operationName: 'llm:qwen-max',
+            spanKind: 'GEN_AI',
+            outcome: 'OK',
+            durationMs: 260,
+            ioPrompt: '帮我查余额，手机号 13800138000',
+            ioResponse: '您尾号8888的储蓄卡余额为 1,234.56 元。',
+            attributes: {
+              'gen_ai.request.model': 'qwen-max',
+              'ai.token.input': '120',
+              'ai.token.output': '45',
+            },
+            children: [],
+          },
+        ],
+      },
+    ],
+  };
+
+  render(<TraceDetailModal visible trace={trace} onClose={() => {}} />);
+
+  // 未选中：右栏显示 Trace 概要（B3）
+  expect(screen.getByTestId('trace-summary')).toBeInTheDocument();
+
+  // 左栏 span 列表可选中（B3）：点击 LLM 调用行
+  fireEvent.click(screen.getByText('qwen-max'));
+  expect(screen.getByTestId('span-inspector')).toBeInTheDocument();
+
+  // IO 卡片默认脱敏渲染（B2）：手机号掩码，不出现完整明文
+  expect(screen.getByTestId('span-inspector-io-input')).toHaveTextContent(/138\*\*\*\*8000/);
+  expect(screen.queryByText(/13800138000/)).not.toBeInTheDocument();
+
+  // 「显示原文」toggle 切换后显示 raw 原文（B2）
+  fireEvent.click(screen.getByTestId('io-raw-toggle'));
+  expect(screen.getByTestId('span-inspector-io-input')).toHaveTextContent(/13800138000/);
+  expect(screen.getByTestId('io-raw-toggle')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('waterfall rows use generic operation-name labels with depth indentation, no custom L0/L2 text', () => {
+  const trace = {
+    ...graphTrace,
+    waterfallSpans: [
+      { spanId: 'run-1', label: 'bank.transfer', spanKind: 'GRAPH_RUN', depth: 0, startOffsetMs: 0, durationMs: 1500 },
+      { spanId: 'n1', label: 'extractParams', spanKind: 'GRAPH_NODE', depth: 1, startOffsetMs: 40, durationMs: 420 },
+      { spanId: 'llm1', label: 'qwen-max', spanKind: 'GEN_AI', depth: 2, startOffsetMs: 60, durationMs: 260 },
+    ],
+  };
+
+  render(<TraceDetailModal visible trace={trace} onClose={() => {}} />);
+
+  fireEvent.click(screen.getByRole('tab', { name: '时间线' }));
+
+  // B4：行标签为 operation name 派生，无 L0/L1/L2 定制文案
+  const rows = screen.getAllByTestId('waterfall-row');
+  expect(rows).toHaveLength(3);
+  expect(screen.getByText('bank.transfer')).toBeInTheDocument();
+  expect(screen.getByText('extractParams')).toBeInTheDocument();
+  expect(screen.getByText('qwen-max')).toBeInTheDocument();
+  expect(screen.queryByText(/领域路由|业务执行|LLM选L1/)).not.toBeInTheDocument();
+
+  // B4：depth 缩进——第二行 paddingLeft 大于第一行
+  const firstRowLabel = rows[0].firstChild;
+  const secondRowLabel = rows[1].firstChild;
+  expect(Number(secondRowLabel.style.paddingLeft.replace('px', '')))
+    .toBeGreaterThan(Number(firstRowLabel.style.paddingLeft.replace('px', '')));
+
+  // 点击行选中 span → 右栏 Inspector（B3）
+  fireEvent.click(screen.getByText('qwen-max'));
+  expect(screen.getByTestId('span-inspector')).toBeInTheDocument();
 });

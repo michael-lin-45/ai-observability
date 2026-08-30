@@ -116,9 +116,15 @@ public class AgentPerformanceService {
         Aggregates agg = new Aggregates();
 
         // ── 1. 从 Span 构建调用次数 / 真实耗时分位 / 错误率（按 model 与 agent 双维度）──
+        // 20260828 根治: 只统计 LLM 调用 span（kind=GEN_AI 或 L0/L1/L2:<model> 命名约定）。
+        // 原实现遍历全部 span，非模型 span 全部落进 model=unknown（曾达 2.1 万条脏数据），
+        // 且模型名被误分进 agent 维度（"Agent TAB 出现 sensenova-6.8-flash-lite" 的来源）。
         try {
             List<SpanEntity> spans = spanRepository.findByStartTimeBetweenOrderByStartTimeDesc(from, to);
             for (SpanEntity s : spans) {
+                if (!isLlmSpan(s)) {
+                    continue;
+                }
                 String model = extractModel(s);
                 String agent = extractAgent(s);
                 String level = extractLevel(s);
@@ -300,6 +306,15 @@ public class AgentPerformanceService {
             }
         }
         return m;
+    }
+
+    /** LLM 调用 span 判定: kind=GEN_AI，或 L0/L1/L2:<model> 命名约定 */
+    private boolean isLlmSpan(SpanEntity s) {
+        if (s == null) return false;
+        if ("GEN_AI".equalsIgnoreCase(s.getKind())) return true;
+        String name = s.getOperationName();
+        return name != null
+                && (name.startsWith("L0:") || name.startsWith("L1:") || name.startsWith("L2:"));
     }
 
     private String extractAgent(SpanEntity s) {

@@ -1,6 +1,9 @@
 # Stable hot-query contract. The application emits bounded ai.metric.id / ai.metric.kind
 # labels; the Collector normalizes them to ai_metric_id / ai_metric_kind.
 # Timer outputs are normalized from Prometheus seconds to catalog milliseconds.
+# 20260828 单位修复: Timer 序列分两种单位 —— 默认(seconds, ×1000→ms) 与
+# 注册时 baseUnit=milliseconds 的序列(本身已是 ms, 不得再乘)。此前无差别 ×1000
+# 导致 RUN-001/002/003/025 等 ms Timer 的 p50/p95 全部显示为 µs 量级。
 groups:
   - name: workbuddy-governed-metrics-5m
     interval: 15s
@@ -10,13 +13,26 @@ groups:
           label_replace(
             (
               sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
               )
               /
               sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
               )
             ) * 1000,
+            "metric_id", "$1", "ai_metric_id", "(.+)"
+          )
+          or
+          label_replace(
+            (
+              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              )
+              /
+              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              )
+            ),
             "metric_id", "$1", "ai_metric_id", "(.+)"
           )
         labels:
@@ -28,7 +44,7 @@ groups:
         expr: |
           label_replace(
             sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase({__name__=~"workbuddy_.*_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
             ),
             "metric_id", "$1", "ai_metric_id", "(.+)"
           )
@@ -41,8 +57,15 @@ groups:
         expr: |
           label_replace(
             sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase({__name__=~"workbuddy_.*_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              increase({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
             ) * 1000,
+            "metric_id", "$1", "ai_metric_id", "(.+)"
+          )
+          or
+          label_replace(
+            sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+            ),
             "metric_id", "$1", "ai_metric_id", "(.+)"
           )
         labels:
@@ -56,9 +79,19 @@ groups:
             histogram_quantile(
               0.50,
               sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
               )
             ) * 1000,
+            "metric_id", "$1", "ai_metric_id", "(.+)"
+          )
+          or
+          label_replace(
+            histogram_quantile(
+              0.50,
+              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              )
+            ),
             "metric_id", "$1", "ai_metric_id", "(.+)"
           )
         labels:
@@ -72,9 +105,19 @@ groups:
             histogram_quantile(
               0.95,
               sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
               )
             ) * 1000,
+            "metric_id", "$1", "ai_metric_id", "(.+)"
+          )
+          or
+          label_replace(
+            histogram_quantile(
+              0.95,
+              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              )
+            ),
             "metric_id", "$1", "ai_metric_id", "(.+)"
           )
         labels:
@@ -88,9 +131,19 @@ groups:
             histogram_quantile(
               0.99,
               sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
               )
             ) * 1000,
+            "metric_id", "$1", "ai_metric_id", "(.+)"
+          )
+          or
+          label_replace(
+            histogram_quantile(
+              0.99,
+              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              )
+            ),
             "metric_id", "$1", "ai_metric_id", "(.+)"
           )
         labels:
@@ -158,3 +211,414 @@ groups:
           window: 5m
           statistic: p95
           instrument: distribution_summary
+
+  # ── 20260828 指标接线扩展（RUN-004/005/011/012/014/024、REL-015/018、QLT-003、BUS-003；AGT-002 无 run 级数据源暂撤）──
+  # 来源序列不含 ai_metric_id 标签，按 __name__ 匹配后 label_replace 固定 metric_id。
+  # 单位注意：_milliseconds 序列本身已是 ms，一律不再乘 1000；比率为 0-1 值（目录 unit="1"）。
+  - name: workbuddy-governed-metrics-wired
+    interval: 15s
+    rules:
+      # RUN-004 TTFT（agent 自有 first_token_latency Timer，含完整 bucket）—— 6 统计
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_llm_first_token_latency_milliseconds_sum[5m])
+            )
+            /
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_llm_first_token_latency_milliseconds_count[5m])
+            ),
+            "metric_id", "RUN-004", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
+            ),
+            "metric_id", "RUN-004", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: count
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_llm_first_token_latency_milliseconds_sum[5m])
+            ),
+            "metric_id", "RUN-004", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: sum
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.50,
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_llm_first_token_latency_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "RUN-004", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p50
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.95,
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_llm_first_token_latency_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "RUN-004", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p95
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.99,
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_llm_first_token_latency_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "RUN-004", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p99
+          instrument: timer
+      # RUN-005 LLM 调用耗时（20260829 换源: gen_ai.client.operation 死计数器→活跃的 llm_operation；仅 sum/count，无 bucket → 无分位数）
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, gen_ai_operation_name, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_llm_operation_duration_milliseconds_sum[5m])
+            )
+            /
+            sum without (__name__, job, instance, gen_ai_operation_name, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_llm_operation_duration_milliseconds_count[5m])
+            ),
+            "metric_id", "RUN-005", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, gen_ai_operation_name, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+            ),
+            "metric_id", "RUN-005", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: count
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, gen_ai_operation_name, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_llm_operation_duration_milliseconds_sum[5m])
+            ),
+            "metric_id", "RUN-005", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: sum
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.50,
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "RUN-005", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p50
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.95,
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "RUN-005", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p95
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.99,
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "RUN-005", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p99
+          instrument: timer
+      # REL-015 依赖(Redis)调用耗时（lettuce Timer，含 bucket）—— 6 统计
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_lettuce_command_completion_milliseconds_sum[5m])
+            )
+            /
+            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_lettuce_command_completion_milliseconds_count[5m])
+            ),
+            "metric_id", "REL-015", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_lettuce_command_completion_milliseconds_count[5m])
+            ),
+            "metric_id", "REL-015", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: count
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_lettuce_command_completion_milliseconds_sum[5m])
+            ),
+            "metric_id", "REL-015", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: sum
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.50,
+              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "REL-015", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p50
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.95,
+              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "REL-015", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p95
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            histogram_quantile(
+              0.99,
+              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m])
+              )
+            ),
+            "metric_id", "REL-015", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p99
+          instrument: timer
+      # QLT-003 意图准确率（intent_confidence DistributionSummary：avg=sum/count，分位数用预计算 quantile gauge）
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_agent_intent_confidence_sum[5m])
+            )
+            /
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              rate(workbuddy_agent_intent_confidence_count[5m])
+            ),
+            "metric_id", "QLT-003", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: distribution_summary
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            avg without (quantile, __name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              workbuddy_agent_intent_confidence{quantile="0.5"}
+            ),
+            "metric_id", "QLT-003", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p50
+          instrument: distribution_summary
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            avg without (quantile, __name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              workbuddy_agent_intent_confidence{quantile="0.95"}
+            ),
+            "metric_id", "QLT-003", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: p95
+          instrument: distribution_summary
+      # RUN-011 / RUN-012 token 用量（input / output）
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            label_replace(
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_llm_token_input_total[5m])
+              ),
+              "metric_id", "RUN-011", "application", ".*"
+            ),
+            "gen_ai_token_type", "input", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: counter
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            label_replace(
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_llm_token_output_total[5m])
+              ),
+              "metric_id", "RUN-012", "application", ".*"
+            ),
+            "gen_ai_token_type", "output", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: counter
+      # RUN-014 token 总用量（input+output）
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_llm_token_input_total[5m])
+              +
+              increase(workbuddy_llm_token_output_total[5m])
+            ),
+            "metric_id", "RUN-014", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: counter
+      # RUN-024 每轮 token 用量（(input+output) / intent_recognized）
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_llm_token_input_total[5m])
+              +
+              increase(workbuddy_llm_token_output_total[5m])
+            )
+            /
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_agent_intent_recognized_total[5m])
+            ),
+            "metric_id", "RUN-024", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: counter
+      # BUS-003 兜底/闲聊率 = fallback_or_chitchat / intent_recognized
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_ai_agent_fallback_or_chitchat_count_total[5m])
+            )
+            /
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_agent_intent_recognized_total[5m])
+            ),
+            "metric_id", "BUS-003", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: counter
+      # REL-018 模型调用错误率 = llm_error / intent_recognized
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_llm_error_count_total[5m])
+              )
+              or
+              0 * sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_agent_intent_recognized_total[5m])
+              )
+            )
+            /
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_agent_intent_recognized_total[5m])
+            ),
+            "metric_id", "REL-018", "application", ".*"
+          )
+        labels:
+          window: 5m
+          statistic: value
+          instrument: counter

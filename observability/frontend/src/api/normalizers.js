@@ -222,7 +222,7 @@ export function normalizeAlertRule(rule = {}) {
 }
 
 function formatDuration(durationMs) {
-  if (!durationMs) return '0ms';
-  if (durationMs < 1000) return `${durationMs}ms`;
-  return `${(durationMs / 1000).toFixed(durationMs < 10000 ? 1 : 0)}s`;
+  // 20260828: 会话时长统一秒、一位小数（与 SessionTable 口径一致）
+  if (!durationMs) return '0.0s';
+  return `${(durationMs / 1000).toFixed(1)}s`;
 }

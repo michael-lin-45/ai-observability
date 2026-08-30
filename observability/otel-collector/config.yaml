@@ -24,8 +24,12 @@ processors:
       - delete_key(span.attributes, "gen_ai.input.messages")
       - delete_key(span.attributes, "gen_ai.output.messages")
       - delete_key(span.attributes, "gen_ai.system_instructions")
-      - delete_key(span.attributes, "ai.io.prompt")
-      - delete_key(span.attributes, "ai.io.response")
+      # 20260828 治理拓扑修正: trace 管道放行 ai.io.prompt/ai.io.response。
+      # 这两个键由 Agent 端 governed 开关(observability.trace.include-prompt/completion)
+      # 控制写入——collector 再删会导致 trace 永远看不到报文内容(系统提示词/回复)。
+      # 旧的 gen_ai.* 原始键与 rag.query/exception.message 继续删除（脱敏不变）。
+      # - delete_key(span.attributes, "ai.io.prompt")
+      # - delete_key(span.attributes, "ai.io.response")
       - delete_key(span.attributes, "rag.query")
       - delete_key(span.attributes, "exception.message")
       - delete_key(span.attributes, "ai.agent.graph.state")

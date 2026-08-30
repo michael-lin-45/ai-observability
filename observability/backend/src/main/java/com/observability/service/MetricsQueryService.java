@@ -72,6 +72,25 @@ public class MetricsQueryService {
     private volatile double cachedE2eP99 = 0.0;
     private volatile boolean cachedE2eValid = false;
 
+    /**
+     * 20260828 大屏首查预热: /metrics/realtime 首击需冷加载 H2 连接池与页缓存
+     * （实测 15.4s，之后 0.19s）。启动完成后异步预热一次，把冷成本移出大屏首查。
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void warmupRealtimeOnStartup() {
+        Thread warmup = new Thread(() -> {
+            try {
+                long t0 = System.currentTimeMillis();
+                getRealtime();
+                log.info("[MetricsQuery] realtime warmup completed in {}ms", System.currentTimeMillis() - t0);
+            } catch (Exception e) {
+                log.warn("[MetricsQuery] realtime warmup skipped: {}", e.getMessage());
+            }
+        }, "realtime-warmup");
+        warmup.setDaemon(true);
+        warmup.start();
+    }
+
     public MetricsQueryService(RedisMetricsService redisMetrics,
                                MetricsAggRepository metricsAggRepository,
                                RedisMetricsSnapshotRepository snapshotRepository,

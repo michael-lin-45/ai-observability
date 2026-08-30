@@ -358,7 +358,9 @@ public class SessionService {
     private Map<String, Object> toSessionListVO(Session s, Long totalTokens) {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
-        Long durationMs = s.getDurationSeconds() != null ? s.getDurationSeconds() * 1000 : 0;
+        // 20260828: 毫秒精度优先（毫秒列回退秒×1000），消除单轮会话"0ms"误导
+        Long durationMs = s.getDurationMs() != null ? s.getDurationMs()
+                : (s.getDurationSeconds() != null ? s.getDurationSeconds() * 1000 : 0);
         Long tokenVal = totalTokens != null ? totalTokens : 0L;
 
         vo.put("sessionId", s.getSessionId());
@@ -426,7 +428,9 @@ public class SessionService {
     private Map<String, Object> toSessionDetailVO(Session s) {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
-        Long durationMs = s.getDurationSeconds() != null ? s.getDurationSeconds() * 1000 : 0;
+        // 20260828: 毫秒精度优先（毫秒列回退秒×1000）
+        Long durationMs = s.getDurationMs() != null ? s.getDurationMs()
+                : (s.getDurationSeconds() != null ? s.getDurationSeconds() * 1000 : 0);
         Long tokenVal = s.getTotalTokens() != null ? s.getTotalTokens() : 0;
         if (tokenVal == 0) {
             tokenVal = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(s.getSessionId())

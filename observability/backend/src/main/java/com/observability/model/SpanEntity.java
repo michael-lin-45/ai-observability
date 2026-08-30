@@ -54,8 +54,10 @@ public class SpanEntity {
     /**
      * JSON 自定义属性
      * 含 ai.io.prompt / ai.io.response / ai.token.* 等
+     * 20260828: 4096 → TEXT（治理通道完整 prompt 含 [SYSTEM] 系统提示词 6KB+，
+     * VARCHAR(4096) 会 22001 拒写；schema.sql 已同步 ALTER TABLE）
      */
-    @Column(length = 4096)
+    @Column(columnDefinition = "TEXT")
     private String attributes;
 
     public SpanEntity() {}

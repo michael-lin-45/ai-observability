@@ -238,11 +238,13 @@ function StatusBadge({ status }) {
 function formatDuration(ms) {
   if (ms == null) return '-';
   if (typeof ms === 'string') return ms;
-  if (ms < 1000) return `${ms}ms`;
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
+  // 20260828: 单位统一为秒、保留一位小数（数据源已毫秒化 duration_ms），
+  // 毫秒数据源根除"0ms/0s"误导；0 兜底为秒语义。
+  if (ms <= 0) return '0.0s';
+  const s = ms / 1000;
+  if (s < 60) return `${s.toFixed(1)}s`;
   const m = Math.floor(s / 60);
-  const rs = s % 60;
+  const rs = Math.round(s % 60);
   return `${m}m ${rs}s`;
 }
 

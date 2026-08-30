@@ -1,5 +1,6 @@
 package com.observability.metrics;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /** Hot-query adapter over stable recording rules; application services never build arbitrary PromQL. */
+@Slf4j
 @Component
 public class PrometheusMetricQueryAdapter implements MetricQueryPort {
 
@@ -49,8 +51,13 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         try {
             List<PrometheusRangeClient.PrometheusSeries> series = client.queryRange(
                     promql, query.from(), query.to(), query.window());
+            // 20260829 接线调试: 观察实际 promql 与返回 series（定位 RUN-011 WAITING_SOURCE）
+            log.info("[MetricQueryAdapter] metricId={} promql={} seriesCount={} firstLabels={}",
+                    query.metricId(), promql, series.size(),
+                    series.isEmpty() ? "none" : series.get(0).labels());
             return merge(query, series);
         } catch (MetricSourceUnavailableException e) {
+            log.warn("[MetricQueryAdapter] metricId={} range query unavailable: {}", query.metricId(), e.getMessage());
             return MetricQueryResult.unavailable(query, "prometheus");
         }
     }

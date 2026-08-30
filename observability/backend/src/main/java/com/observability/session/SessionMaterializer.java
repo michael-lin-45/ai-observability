@@ -122,6 +122,10 @@ public class SessionMaterializer {
         session.setStartTime(firstOccurredAt);
         session.setEndTime(lastOccurredAt);
         session.setDurationSeconds(durationSeconds(firstOccurredAt, lastOccurredAt));
+        // 20260828: 毫秒精度时长。事件流每轮仅一条 TURN_COMPLETED（无 START 事件），
+        // 单轮会话的事件跨度恒 0——取 max(事件跨度, Σ轮内durationMs) 才是真实时长。
+        long turnDurationSum = orderedTurns.stream().mapToLong(state -> state.durationMs).sum();
+        session.setDurationMs(Math.max(durationMillis(firstOccurredAt, lastOccurredAt), turnDurationSum));
         session.setTurnCount(orderedTurns.size());
         session.setIntentFlow(intentFlow(orderedTurns));
         session.setTotalTokens(orderedTurns.stream().mapToLong(state -> state.tokens).sum());
@@ -188,6 +192,14 @@ public class SessionMaterializer {
             return 0;
         }
         return Duration.between(start, end).getSeconds();
+    }
+
+    /** 20260828: 毫秒精度时长（列表/详情显示真实 ms，消除"0ms"误导） */
+    private static long durationMillis(Instant start, Instant end) {
+        if (start == null || end == null || end.isBefore(start)) {
+            return 0;
+        }
+        return Duration.between(start, end).toMillis();
     }
 
     private static String intentFlow(List<TurnState> turns) {

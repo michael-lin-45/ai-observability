@@ -57,8 +57,9 @@ public class OtlpParserService {
     private final BackendMetricCatalog metricCatalog;
     private final MetricCompatibilityGuard metricCompatibilityGuard;
 
-    /** 日志 attributes JSON 持久化截断上限（列已扩为 TEXT，此为防超大堆栈的防御性上限） */
-    private static final int ATTRIBUTES_MAX_LENGTH = 8192;
+    /** 日志 attributes JSON 持久化截断上限（spans.attributes 列已扩为 TEXT，20260828；
+     *  原 8192 会把含 [SYSTEM] 系统提示词的 ai.io.prompt 截断丢失，此为防超大堆栈的防御性上限） */
+    private static final int ATTRIBUTES_MAX_LENGTH = 65536;
 
     public OtlpParserService(RedisMetricsService redisMetricsService,
                              MetricsAggRepository metricsAggRepository,
@@ -581,6 +582,11 @@ public class OtlpParserService {
     private double legacyUnitScale(String metricName, String sourceUnit) {
         if ("s".equalsIgnoreCase(sourceUnit)) return 1_000.0;
         if ("ms".equalsIgnoreCase(sourceUnit)) return 1.0;
+        // 20260828 Timer 单位 1000x 修复: 治理通道(ai.agent.*)的 Timer 经 Micrometer
+        // OtlpMeterRegistry 导出，实测 base 单位为**微秒**（23.1s 轮次 → 20043181µs），
+        // unit 字段为空时曾落进 ".duration→×1000" 兜底被二次放大。治理 Timer 统一
+        // 按 µs→ms（÷1000）归一。Counter 不经过此路径，不受影响。
+        if (metricName != null && metricName.startsWith("ai.agent.")) return 0.001;
         if (metricName != null && !metricName.startsWith("llm.")
                 && (metricName.endsWith(".duration") || metricName.endsWith(".latency"))) {
             return 1_000.0;
@@ -739,11 +745,16 @@ public class OtlpParserService {
             double upperBound = (explicitBounds != null && i < explicitBounds.size())
                     ? (explicitBounds.get(i) != null ? explicitBounds.get(i) : Double.POSITIVE_INFINITY)
                     : Double.POSITIVE_INFINITY;
+            // 20260828 修复: 原实现 rank 落入 count=0 的空桶时直接 return upperBound，
+            // 导致直方图稀疏时 p50/p95 输出桶边界假值（实测 p50=p95=1000.0）。
+            // 空桶内没有样本，正确语义是跳过并继续累计，在首个覆盖 rank 的非空桶内插值。
+            if (count == 0) {
+                cum = nextCumSafe(cum, count);
+                lowerBound = upperBound;
+                continue;
+            }
             long nextCum = cum + count;
             if (nextCum >= rank) {
-                if (count == 0) {
-                    return upperBound;
-                }
                 if (Double.isInfinite(upperBound)) {
                     double step = lowerBound == 0.0 ? 1.0 : lowerBound * 0.1;
                     return lowerBound + step;
@@ -755,6 +766,10 @@ public class OtlpParserService {
             lowerBound = upperBound;
         }
         return lowerBound;
+    }
+
+    private static long nextCumSafe(long cum, long count) {
+        return cum + count;
     }
 
     private void extractAndUpdateIntent(String tags) {

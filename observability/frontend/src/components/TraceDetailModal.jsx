@@ -1,19 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import IOCards from './IOCards';
-import SpanTree from './SpanTree';
+import SpanList from './SpanList';
+import SpanInspector from './SpanInspector';
 import WaterfallChart from './charts/WaterfallChart';
 import GraphExecutionView from './GraphExecutionView';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import { maskSensitiveText } from '../utils/observabilityView';
 
 /**
- * TraceDetailModal — 全屏 Trace 详情 Modal（v1.2 三视图）
+ * TraceDetailModal — 全屏 Trace 详情 Modal（v1.3 两栏 Inspector 重设计）
  *
- * 结构（参照 v1.2 Trace 链路可视化统一方案 §4.1，业界共识：多视图并存）：
- * - 请求概要：输入/输出双色卡片（IOCards）
- * - Tab 1「Span 树」（默认，用户视角）：语义树 + span 级 IO 受控投影
- * - Tab 2「瀑布图」（技术视角）：语义色条 + TTFT + E2E 总耗时
- * - Tab 3「Graph 视图」（执行结构视角）：Graph Run 分段 → 实际执行 Node 链
+ * 结构（参照 v1.3 §D2，Langfuse/LangSmith 式两栏布局）：
+ * - 左栏（42%）：纵向 span 导航——「Span 树」（默认）或「时间线」（瀑布图）；
+ * - 右栏（58%）Inspector：
+ *   - 未选中 span：Trace 概要（请求输入/输出 IOCards + 元信息）；
+ *   - 选中 span：Span Inspector（指标 + 原始输入/输出 + 属性表）；
+ * - 「Graph 视图」Tab 全宽：Graph Run 分段 → 纵向 Node 链（v1.3 D3）。
  *
  * Props:
  * - trace: trace 详情对象
@@ -22,12 +24,13 @@ import { maskSensitiveText } from '../utils/observabilityView';
  */
 const TRACE_VIEWS = [
   { key: 'tree', label: 'Span 树' },
-  { key: 'waterfall', label: '瀑布图' },
+  { key: 'timeline', label: '时间线' },
   { key: 'graph', label: 'Graph 视图' },
 ];
 
 function TraceDetailModal({ trace, visible, onClose }) {
   const [view, setView] = useState('tree');
+  const [selectedSpanId, setSelectedSpanId] = useState(null);
 
   // ESC 关闭弹窗（兼容遮罩/✕ 之外的键盘关闭）
   useEffect(() => {
@@ -37,15 +40,17 @@ function TraceDetailModal({ trace, visible, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [visible, onClose]);
 
-  // 切换 trace 时回到默认视图
+  // 切换 trace 时回到默认视图并清空选中
   useEffect(() => {
-    if (visible) setView('tree');
+    if (visible) {
+      setView('tree');
+      setSelectedSpanId(null);
+    }
   }, [visible, trace?.traceId]);
 
   if (!visible || !trace) return null;
 
   // IOCards: try multiple field name conventions from backend
-  // Prefer ioInput/ioOutput objects, fallback to input/output, then inputText/outputText
   const rawInput = trace.ioInput || trace.input || { content: trace.inputText || '' };
   const rawOutput = trace.ioOutput || trace.output || { content: trace.outputText || '' };
   const input = {
@@ -57,9 +62,10 @@ function TraceDetailModal({ trace, visible, onClose }) {
     content: maskSensitiveText(rawOutput.content || '-'),
   };
 
-  // Build waterfall spans from real data only
   const waterfallSpans = buildWaterfallSpans(trace);
   const hasGraphSpans = containsGraphRun(trace.spanTree);
+  const selectedSpan = selectedSpanId ? findSpanById(trace.spanTree, selectedSpanId) : null;
+  const isTwoColumn = view === 'tree' || view === 'timeline';
 
   return (
     <div
@@ -83,9 +89,9 @@ function TraceDetailModal({ trace, visible, onClose }) {
         style={{
           background: '#fff',
           borderRadius: 8,
-          width: '90%',
-          maxWidth: 960,
-          maxHeight: '85vh',
+          width: '92%',
+          maxWidth: 1200,
+          maxHeight: '86vh',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -95,7 +101,7 @@ function TraceDetailModal({ trace, visible, onClose }) {
         {/* Modal 头部 */}
         <div
           style={{
-            padding: '16px 24px',
+            padding: '14px 24px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -136,128 +142,152 @@ function TraceDetailModal({ trace, visible, onClose }) {
           </span>
         </div>
 
-        {/* Modal 主体 */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
-          {/* (1) 输入/输出双色卡片 */}
-          <div
-            style={{
-              background: '#fff',
-              borderRadius: 8,
-              boxShadow: '0 1px 2px rgba(0,0,0,.03)',
-              padding: 20,
-              marginBottom: 16,
-            }}
-          >
-            <div style={{
-              fontSize: 13,
-              fontWeight: 600,
-              marginBottom: 12,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}>
-              <span>请求概要</span>
-              <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>
-                {trace.agentChain ? `业务链：${trace.agentChain}` : '业务链：—'}
-              </span>
-            </div>
-            <IOCards input={input} output={output} />
-          </div>
-
-          {/* (2) 三视图 Tab：Span 树 / 瀑布图 / Graph 视图 */}
-          <div
-            style={{
-              background: '#fff',
-              borderRadius: 8,
-              boxShadow: '0 1px 2px rgba(0,0,0,.03)',
-              padding: 20,
-              marginBottom: 16,
-            }}
-          >
-            <div
-              role="tablist"
-              aria-label="Trace 视图切换"
-              style={{ display: 'flex', gap: 4, borderBottom: '1px solid #f0f0f0', marginBottom: 14 }}
+        {/* 视图切换 Tab */}
+        <div
+          role="tablist"
+          aria-label="Trace 视图切换"
+          style={{
+            display: 'flex',
+            gap: 4,
+            borderBottom: '1px solid #f0f0f0',
+            padding: '0 24px',
+          }}
+        >
+          {TRACE_VIEWS.map((v) => (
+            <button
+              key={v.key}
+              type="button"
+              role="tab"
+              aria-selected={view === v.key}
+              onClick={() => setView(v.key)}
+              style={view === v.key ? activeTabStyle : tabStyle}
             >
-              {TRACE_VIEWS.map((v) => (
-                <button
-                  key={v.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === v.key}
-                  onClick={() => setView(v.key)}
-                  style={view === v.key ? activeTabStyle : tabStyle}
-                >
-                  {v.label}
-                </button>
-              ))}
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'rgba(0,0,0,.45)', alignSelf: 'center' }}>
-                {view === 'tree' && '仅展示实际执行 Span · 点击节点「输入/输出」查看受控投影'}
-                {view === 'waterfall' && '语义色条 · TTFT 黄色虚线'}
-                {view === 'graph' && (hasGraphSpans ? '按 Graph Run 分段 · 只显示实际执行 Node' : '该 Trace 无 Graph Run')}
-              </span>
-            </div>
+              {v.label}
+            </button>
+          ))}
+          <span style={{ marginLeft: 'auto', fontSize: 11, color: 'rgba(0,0,0,.45)', alignSelf: 'center', paddingRight: 8 }}>
+            {view === 'tree' && '点击左侧行，右侧查看 span 原始输入/输出'}
+            {view === 'timeline' && '行 = span · 语义色条 · depth 缩进 · TTFT 黄虚线'}
+            {view === 'graph' && (hasGraphSpans ? '按 Graph Run 分段 · 纵向 Node 链' : '该 Trace 无 Graph Run')}
+          </span>
+        </div>
 
-            {/* Tab 1: Span 树（默认） */}
-            {view === 'tree' && (
-              <div style={{ padding: '12px 0' }} data-testid="trace-view-tree">
-                {trace.spanTree && trace.spanTree.length > 0 ? (
-                  <SpanTree
-                    nodes={trace.spanTree}
-                    reRouted={trace.reRouted}
-                    reRoutePath={trace.reRoutePath}
-                  />
+        {/* Modal 主体 */}
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 24px' }}>
+          {isTwoColumn ? (
+            <div style={{ display: 'flex', gap: 16, minHeight: 0, height: '100%' }}>
+              {/* 左栏：span 导航（Span 树 / 时间线瀑布） */}
+              <div
+                style={{
+                  flexBasis: '42%',
+                  flexShrink: 0,
+                  border: '1px solid #f0f0f0',
+                  borderRadius: 8,
+                  padding: 10,
+                  overflowY: 'auto',
+                  minHeight: 0,
+                }}
+                data-testid="trace-view-left"
+              >
+                {view === 'tree' ? (
+                  <div data-testid="trace-view-tree">
+                    <SpanList
+                      nodes={trace.spanTree || []}
+                      selectedSpanId={selectedSpanId}
+                      onSelect={(span) => setSelectedSpanId(span?.spanId || null)}
+                    />
+                  </div>
                 ) : (
-                  <div style={{
-                    textAlign: 'center',
-                    padding: '40px 0',
-                    color: 'rgba(0,0,0,.25)',
-                    fontSize: 13,
-                  }}>
-                    暂无 Span 数据
+                  <div data-testid="trace-view-timeline">
+                    <WaterfallChart
+                      spans={waterfallSpans}
+                      ttftMs={trace.ttft ?? trace.ttftMs}
+                      totalMs={trace.durationMs || trace.totalDurationMs}
+                      onSelect={(span) => setSelectedSpanId(span?.spanId || null)}
+                    />
                   </div>
                 )}
               </div>
-            )}
 
-            {/* Tab 2: 瀑布图 */}
-            {view === 'waterfall' && (
-              <div data-testid="trace-view-waterfall">
-                {(trace.ttft ?? trace.ttftMs) != null && (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    padding: '2px 8px',
-                    borderRadius: 4,
-                    fontSize: 10,
-                    fontWeight: 500,
-                    background: '#fffbe6',
-                    color: '#faad14',
-                    border: '1px solid #ffe58f',
-                    marginBottom: 8,
-                  }}>
-                    TTFT {trace.ttft ?? trace.ttftMs}ms
-                  </span>
+              {/* 右栏：Inspector（未选中 → Trace 概要；选中 → Span Inspector） */}
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  border: '1px solid #f0f0f0',
+                  borderRadius: 8,
+                  padding: '14px 16px',
+                  overflowY: 'auto',
+                  minHeight: 0,
+                }}
+                data-testid="trace-view-inspector"
+              >
+                {selectedSpan ? (
+                  <SpanInspector span={selectedSpan} />
+                ) : (
+                  <TraceSummary trace={trace} input={input} output={output} />
                 )}
-                <WaterfallChart
-                  spans={waterfallSpans}
-                  ttftMs={trace.ttft ?? trace.ttftMs}
-                  totalMs={trace.durationMs || trace.totalDurationMs}
-                />
               </div>
-            )}
-
-            {/* Tab 3: Graph 视图 */}
-            {view === 'graph' && (
-              <div style={{ padding: '4px 0' }} data-testid="trace-view-graph">
-                <GraphExecutionView nodes={trace.spanTree || []} />
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            /* Graph 视图全宽 */
+            <div style={{ padding: '4px 0' }} data-testid="trace-view-graph">
+              <GraphExecutionView nodes={trace.spanTree || []} />
+            </div>
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+/** 未选中 span 时的 Trace 概要：IO 卡片 + 元信息。 */
+function TraceSummary({ trace, input, output }) {
+  const ttft = trace.ttft ?? trace.ttftMs;
+  const duration = trace.durationMs || trace.totalDurationMs;
+  const tokens = trace.tokens || trace.totalTokens;
+
+  return (
+    <div data-testid="trace-summary">
+      <div style={{
+        fontSize: 13,
+        fontWeight: 600,
+        marginBottom: 12,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+      }}>
+        <span>Trace 概要</span>
+        <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>
+          {trace.agentChain ? `业务链：${trace.agentChain}` : '业务链：—'}
+        </span>
+      </div>
+      <IOCards input={input} output={output} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+        <SummaryPill label="总耗时" value={duration != null ? formatDuration(duration) : '—'} />
+        <SummaryPill label="TTFT" value={ttft != null ? `${ttft}ms` : '—'} />
+        {tokens != null && <SummaryPill label="Tokens" value={String(tokens)} />}
+        {trace.intent && <SummaryPill label="意图" value={trace.intent} />}
+      </div>
+    </div>
+  );
+}
+
+function SummaryPill({ label, value }) {
+  return (
+    <span style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 6,
+      padding: '3px 10px',
+      borderRadius: 12,
+      background: '#fafafa',
+      border: '1px solid #f0f0f0',
+      fontSize: 11,
+    }}>
+      <span style={{ color: '#8c8c8c' }}>{label}</span>
+      <span style={{ color: '#1f1f1f', fontWeight: 600 }}>{value}</span>
+    </span>
   );
 }
 
@@ -286,7 +316,6 @@ function buildWaterfallSpans(trace) {
   if (trace.waterfallSpans && trace.waterfallSpans.length > 0) {
     return trace.waterfallSpans;
   }
-  // No real waterfall data — return empty; WaterfallChart should handle empty state
   return [];
 }
 
@@ -297,6 +326,22 @@ function containsGraphRun(nodes) {
     if (node.children && containsGraphRun(node.children)) return true;
   }
   return false;
+}
+
+/** 在 span 树中按 spanId 查找节点。 */
+function findSpanById(nodes, spanId) {
+  for (const node of nodes || []) {
+    if (node.spanId === spanId) return node;
+    const found = node.children ? findSpanById(node.children, spanId) : null;
+    if (found) return found;
+  }
+  return null;
+}
+
+function formatDuration(value) {
+  const duration = Number(value);
+  if (!Number.isFinite(duration)) return '—';
+  return duration >= 1000 ? `${(duration / 1000).toFixed(2)}s` : `${Math.round(duration)}ms`;
 }
 
 export default TraceDetailModal;

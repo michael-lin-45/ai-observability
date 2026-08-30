@@ -1660,7 +1660,7 @@ public class TraceQueryService {
                                               long traceStartEpochMs) {
         List<Object> waterfall = new ArrayList<>();
         for (SpanNodeVO node : spanTree) {
-            flattenForWaterfall(node, spanMap, traceStartEpochMs, waterfall);
+            flattenForWaterfall(node, spanMap, traceStartEpochMs, 0, waterfall);
         }
         return waterfall;
     }
@@ -1672,6 +1672,7 @@ public class TraceQueryService {
     private void flattenForWaterfall(SpanNodeVO node,
                                       Map<String, SpanEntity> spanMap,
                                       long traceStartEpochMs,
+                                      int depth,
                                       List<Object> result) {
         String opName = node.getOperationName();
         String spanKind = node.getSpanKind();
@@ -1687,7 +1688,7 @@ public class TraceQueryService {
             // Still recurse into children to find business spans
             if (node.getChildren() != null) {
                 for (SpanNodeVO child : node.getChildren()) {
-                    flattenForWaterfall(child, spanMap, traceStartEpochMs, result);
+                    flattenForWaterfall(child, spanMap, traceStartEpochMs, depth, result);
                 }
             }
             return;
@@ -1715,74 +1716,35 @@ public class TraceQueryService {
         ws.put("layer", layer);
         ws.put("spanKind", spanKind);
         ws.put("color", color);
+        // v1.3 D4：嵌套深度（根 = 0），前端按 depth 做行缩进
+        ws.put("depth", depth);
         result.add(ws);
 
         if (node.getChildren() != null) {
             for (SpanNodeVO child : node.getChildren()) {
-                flattenForWaterfall(child, spanMap, traceStartEpochMs, result);
+                flattenForWaterfall(child, spanMap, traceStartEpochMs, depth + 1, result);
             }
         }
     }
 
     /**
      * Build a human-readable label for waterfall rows.
-     * v1.2：优先语义 spanKind 标签；旧版 L0/L1/L2 层级命名保留原有文案。
+     *
+     * <p>v1.3 D4（0827）通用化：行标签 = operation name，仅剥离埋点约定前缀
+     * （agent.graph.run / agent.graph.node / agent.router / rag: / mcp: / skill: / llm:），
+     * 得到裸 span 名称（如 {@code bank.transfer}、{@code route}、{@code qwen3-8b}）。
+     * 删除 v1.2 的「L0 领域路由 · LLM选L1」「L2 业务执行」等定制文案——业界瀑布图
+     * （Jaeger/Tempo/Langfuse）行即 span 名称，语义由 spanKind chip + 色条表达。</p>
      */
     private String buildWaterfallLabel(String opName, String layer, SpanNodeVO node) {
-        if (opName == null) return "unknown";
-        // 旧版层级命名（L0:/L1-LLM1:/L2:）保留原有语义文案
-        String model = opName.contains(":") ? opName.substring(opName.indexOf(":") + 1) : "";
-        if ("L0".equals(layer) && opName.startsWith("L0:")) {
-            return "L0 领域路由 · LLM选L1" + (model.isEmpty() ? "" : " / " + model);
-        }
-        if ("L1-LLM1".equals(layer)) return "L1-LLM1 上下文分类" + (model.isEmpty() ? "" : " / " + model);
-        if ("L1-LLM2".equals(layer)) return "L1-LLM2 意图改写+识别" + (model.isEmpty() ? "" : " / " + model);
-        if ("L1".equals(layer) && (opName.startsWith("L1:") || opName.startsWith("L1-"))) {
-            return "L1 业务路由" + (model.isEmpty() ? "" : " / " + model);
-        }
-        if ("L2".equals(layer) && opName.startsWith("L2:")) {
-            return "L2 业务执行" + (model.isEmpty() ? "" : " / " + model);
-        }
-        if (opName.contains("/api/bank/chat")) return "总耗时 / HTTP 入口";
-
-        // 语义 spanKind 标签（v1.2 §4.4）
-        Map<String, String> attrs = node.getAttributes() != null ? node.getAttributes() : Map.of();
-        String kind = node.getSpanKind();
-        if ("GRAPH_RUN".equals(kind)) {
-            String graphId = node.getGraphId() != null ? node.getGraphId()
-                    : opName.replaceFirst("(?i)^(agent\\.graph\\.run|graph\\s*run)[:\\s]*", "");
-            return "Graph Run · " + graphId;
-        }
-        if ("GRAPH_NODE".equals(kind)) {
-            String nodeId = node.getNodeId() != null ? node.getNodeId()
-                    : opName.replaceFirst("(?i)^(agent\\.graph\\.node|node)[:\\s]*", "");
-            return "Node · " + nodeId;
-        }
-        if ("RAG".equals(kind)) {
-            String docs = attrs.get("rag.doc.count");
-            return "RAG 检索" + (docs != null ? " · doc " + docs : "");
-        }
-        if ("MCP".equals(kind)) {
-            String tool = attrs.get("mcp.tool.name");
-            return "MCP 工具" + (tool != null ? " · " + tool : "");
-        }
-        if ("SKILL".equals(kind)) {
-            String skill = attrs.get("skill.name");
-            return "SKILL 执行" + (skill != null ? " · " + skill : "");
-        }
-        if ("TOOL".equals(kind)) {
-            String tool = attrs.get("tool.name");
-            return "工具调用" + (tool != null ? " · " + tool : "");
-        }
-        if ("AGENT".equals(kind)) {
-            return "Agent · " + opName.replaceFirst("(?i)^agent\\.router\\s*", "");
-        }
-        if ("GEN_AI".equals(kind)) {
-            String m = attrs.getOrDefault("gen_ai.request.model", attrs.get("gen_ai.response.model"));
-            if (m != null && !m.isBlank()) return "LLM 调用 · " + m;
-            return "LLM 调用" + (model.isEmpty() ? "" : " · " + model);
-        }
-        return opName;
+        if (opName == null || opName.isBlank()) return "unknown";
+        String label = opName
+                .replaceFirst("(?i)^agent\\.graph\\.run[:\\s]*", "")
+                .replaceFirst("(?i)^agent\\.graph\\.node[:\\s]*", "")
+                .replaceFirst("(?i)^agent\\.router[:\\s]*", "")
+                .replaceFirst("(?i)^(rag|mcp|skill|llm)[:\\s]*", "")
+                .trim();
+        return label.isEmpty() ? opName : label;
     }
 
     /**

@@ -30,7 +30,16 @@ function SessionDetailModal({
   satisfactionDisabled = false,
 }) {
   const [submittingRating, setSubmittingRating] = useState(false);
-  const [submittedRating, setSubmittedRating] = useState(null);
+  // 20260828 修复"点赞状态跨会话共享"：原实现用单一 state，Modal 常驻渲染时
+  // 切换会话不会重置，A 会话评价后 B 会话直接显示"已提交"。改为按 sessionId 记忆。
+  const [submittedRatings, setSubmittedRatings] = useState({});
+  const currentRatingKey = session ? session.sessionId : '';
+  const submittedRating = submittedRatings[currentRatingKey] || null;
+
+  // 会话切换时清掉提交中的中间态
+  useEffect(() => {
+    setSubmittingRating(false);
+  }, [currentRatingKey]);
 
   // ESC 关闭弹窗（兼容遮罩/✕ 之外的键盘关闭）
   useEffect(() => {
@@ -55,13 +64,13 @@ function SessionDetailModal({
         rating: rating === 'like' ? 'satisfied' : 'unsatisfied',
         reason: rating === 'like' ? '用户满意' : '用户不满意',
       });
-      setSubmittedRating(rating);
+      setSubmittedRatings((prev) => ({ ...prev, [currentRatingKey]: rating }));
       // 同时回调外部 handler
       if (onSatisfaction) onSatisfaction(rating);
     } catch (err) {
       console.error('Failed to submit satisfaction:', err);
       // 即使失败也标记已提交（避免重复点击加重后端压力）
-      setSubmittedRating(rating);
+      setSubmittedRatings((prev) => ({ ...prev, [currentRatingKey]: rating }));
     } finally {
       setSubmittingRating(false);
     }

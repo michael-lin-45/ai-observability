@@ -25,8 +25,9 @@ processors:
       - delete_key(span.attributes, "gen_ai.input.messages")
       - delete_key(span.attributes, "gen_ai.output.messages")
       - delete_key(span.attributes, "gen_ai.system_instructions")
-      - delete_key(span.attributes, "ai.io.prompt")
-      - delete_key(span.attributes, "ai.io.response")
+      # v1.3 D1（0827）治理通道：ai.io.prompt / ai.io.response 仅由上游开关
+      # observability.trace.include-prompt / include-completion 显式写入（DEMO on），
+      # DEMO collector 对这两个治理键放行；gen_ai.* 框架语义键仍全量剥离。
       - delete_key(span.attributes, "rag.query")
       - delete_key(span.attributes, "exception.message")
       - delete_key(span.attributes, "ai.agent.graph.state")

@@ -1,20 +1,25 @@
 import React from 'react';
-import useECharts from '../../hooks/useECharts';
 import { getSpanKindMeta } from '../../utils/observabilityView';
 
 /**
- * WaterfallChart — Span 瀑布图
+ * WaterfallChart — Span 瀑布图（v1.3 D4 通用化）
  *
- * 参照 dashboard-v15 waterfall:
- * - 水平条，颜色编码（HTTP灰/Agent蓝/LLM紫/Tool青）
- * - TTFT 黄色虚线标记
+ * 业界模式（Jaeger/Tempo/Langfuse timeline）：
+ * - 行 = span（operation name 派生标签 + 语义 kind chip），嵌套用 depth 缩进；
+ * - 语义色板着色（与 Span 树/列表同色），无 L0/L1/L2 定制文案；
+ * - TTFT 黄色虚线 + E2E 总耗时条；
+ * - 点击行选中 span（两栏布局左栏 → 右栏 Inspector）。
  *
  * Props:
- * - spans: { label, type: 'http'|'agent'|'llm'|'tool', startMs, durationMs }[]
+ * - spans: { label, spanKind, depth, startOffsetMs, durationMs, spanId }[]
  * - ttftMs: TTFT 时间点
  * - totalMs: 总耗时
+ * - onSelect: (span) => void
  */
-function WaterfallChart({ spans = [], ttftMs, totalMs }) {
+const LABEL_WIDTH = 150;
+const CONTAINER_PADDING = 16;
+
+function WaterfallChart({ spans = [], ttftMs, totalMs, onSelect = null }) {
   if (!spans || spans.length === 0) {
     return (
       <div style={{ padding: 16, textAlign: 'center', color: 'rgba(0,0,0,.45)', fontSize: 12 }}>
@@ -23,10 +28,15 @@ function WaterfallChart({ spans = [], ttftMs, totalMs }) {
     );
   }
 
-  // Sort spans by startMs ascending; spans with 0/undefined startMs go first
-  const sortedSpans = [...spans].sort((a, b) => (a.startMs || 0) - (b.startMs || 0));
+  // v1.3：行自带 depth（树 DFS 顺序）时不重排，保证父先于子；
+  // 旧版数据无 depth 时按开始时间排序兜底。
+  const hasDepth = spans.some((s) => typeof s.depth === 'number');
+  const sortedSpans = hasDepth
+    ? [...spans]
+    : [...spans].sort((a, b) => (a.startOffsetMs ?? a.startMs ?? 0) - (b.startOffsetMs ?? b.startMs ?? 0));
 
-  const maxMs = totalMs || Math.max(...sortedSpans.map(s => (s.startMs || 0) + (s.durationMs || 0)));
+  const maxMs = totalMs || Math.max(...sortedSpans.map(s => (s.startOffsetMs ?? s.startMs ?? 0) + (s.durationMs || 0)));
+
   const layerColors = {
     'L0': '#1677ff',
     'L1-LLM1': '#722ed1',
@@ -36,33 +46,28 @@ function WaterfallChart({ spans = [], ttftMs, totalMs }) {
     'HTTP': '#8c8c8c',
   };
 
-  // TTFT 以「条形区」（flex:1，右移 180px 标签列 + 16px padding）为坐标基准，
-  // 与下方 span 条 left 算法一致；ttftFraction ∈ [0,1] 用于 calc 精确对齐。
+  // TTFT 以「条形区」（右移 LABEL_WIDTH + padding）为坐标基准，与 span 条 left 算法一致。
   const ttftFraction = ttftMs != null && maxMs > 0 ? ttftMs / maxMs : null;
-  const ttftPct = ttftFraction != null ? ttftFraction * 100 : null;
+  const barAreaOffset = CONTAINER_PADDING + LABEL_WIDTH;
+  const barAreaWidth = `100% - ${barAreaOffset + CONTAINER_PADDING}px`;
 
   return (
     <div
       style={{
         background: '#fafafa',
         borderRadius: 6,
-        padding: 16,
+        padding: CONTAINER_PADDING,
         position: 'relative',
       }}
     >
-      {/* TTFT 虚线标记：竖直虚线定位到「首 Token」时间点在时间轴上的像素位置。
-          关键修复（Bug 1）：此前 left 用百分比相对「整个容器（含 180px 标签列）」，
-          而 span 条在 flex:1 区（右移约 196px），导致虚线整体偏左约 192px。
-          现改用 CSS calc 将虚线放入与 span 条相同的坐标系：
-          左边界 = padding(16px) + 标签列(180px) = 196px；
-          可用宽度 = 100% - 16px(right padding) - 196px = (100% - 212px)。 */}
-      {ttftPct != null && ttftFraction != null && (
+      {/* TTFT 黄色虚线：定位到「首 Token」时间点在时间轴上的像素位置。 */}
+      {ttftFraction != null && (
         <div
           style={{
             position: 'absolute',
             top: 8,
             bottom: 8,
-            left: `calc(196px + (100% - 212px) * ${ttftFraction})`,
+            left: `calc(${barAreaOffset}px + (${barAreaWidth}) * ${ttftFraction})`,
             borderLeft: '2px dashed #faad14',
             zIndex: 2,
             pointerEvents: 'none',
@@ -89,26 +94,8 @@ function WaterfallChart({ spans = [], ttftMs, totalMs }) {
       )}
 
       {/* E2E 总耗时条（占满整条时间轴） */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          height: 30,
-          marginBottom: 4,
-        }}
-      >
-        <span
-          style={{
-            width: 180,
-            fontSize: 12,
-            fontWeight: 600,
-            color: 'rgba(0,0,0,.85)',
-            paddingRight: 12,
-            textAlign: 'right',
-            flexShrink: 0,
-            boxSizing: 'border-box',
-          }}
-        >
+      <div style={{ display: 'flex', alignItems: 'center', height: 30, marginBottom: 4 }}>
+        <span style={labelColumnStyle}>
           E2E 总耗时
         </span>
         <div style={{ flex: 1, position: 'relative', height: 18 }}>
@@ -134,37 +121,58 @@ function WaterfallChart({ spans = [], ttftMs, totalMs }) {
       </div>
 
       {sortedSpans.map((span, idx) => {
-        const startPct = ((span.startOffsetMs || span.startMs || 0) / maxMs) * 100;
+        const startPct = ((span.startOffsetMs ?? span.startMs ?? 0) / maxMs) * 100;
         const widthPct = ((span.durationMs || 0) / maxMs) * 100;
-        // v1.2 §4.4：语义色板优先（与 Span 树徽章同色）；后端 color / 旧版 layer 色仅兜底
-        const color = (span.spanKind && getSpanKindMeta(span.spanKind).color)
-          || span.color
-          || layerColors[span.layer]
-          || '#1677ff';
+        const kind = span.spanKind || 'OTHER';
+        const kindMeta = getSpanKindMeta(kind);
+        // v1.2 §4.4：语义色板优先；后端 color / 旧版 layer 色仅兜底
+        const color = kindMeta.color || span.color || layerColors[span.layer] || '#1677ff';
+        const depth = typeof span.depth === 'number' ? span.depth : 0;
 
         return (
           <div
-            key={idx}
+            key={span.spanId || idx}
+            onClick={onSelect ? () => onSelect(span) : undefined}
             style={{
               display: 'flex',
               alignItems: 'center',
               height: 30,
               marginBottom: 2,
+              cursor: onSelect ? 'pointer' : 'default',
+              borderRadius: 4,
             }}
+            data-testid="waterfall-row"
           >
-            {/* 标签 */}
+            {/* 标签列：kind chip + 名称，depth 缩进 */}
             <span
               style={{
-                width: 180,
-                fontSize: 12,
-                color: 'rgba(0,0,0,.65)',
-            paddingRight: 12,
-            textAlign: 'right',
-            flexShrink: 0,
-            boxSizing: 'border-box',
-          }}
-        >
-          {span.label || span.operationName || '-'}
+                ...labelColumnStyle,
+                paddingLeft: depth * 10,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <span
+                title={kindMeta.label}
+                style={{
+                  flexShrink: 0,
+                  width: 8,
+                  height: 8,
+                  borderRadius: 2,
+                  background: color,
+                }}
+              />
+              <span
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+                title={span.label || span.operationName || '-'}
+              >
+                {span.label || span.operationName || '-'}
+              </span>
             </span>
 
             {/* 条形 */}
@@ -195,5 +203,15 @@ function WaterfallChart({ spans = [], ttftMs, totalMs }) {
     </div>
   );
 }
+
+const labelColumnStyle = {
+  width: LABEL_WIDTH,
+  fontSize: 12,
+  color: 'rgba(0,0,0,.65)',
+  paddingRight: 12,
+  flexShrink: 0,
+  boxSizing: 'border-box',
+  textAlign: 'left',
+};
 
 export default WaterfallChart;
