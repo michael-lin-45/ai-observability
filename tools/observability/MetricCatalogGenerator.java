@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -31,15 +33,21 @@ import java.util.zip.ZipFile;
  *
  * <p>The application never parses Excel at runtime. This source-file-mode tool uses only the
  * Java 17 standard library, reads literal source sheets from the approved workbook, validates the
- * 84 stable metric IDs and writes deterministic YAML. Run from the repository root:</p>
+ * 95 stable metric IDs and writes deterministic YAML. D1-D7 are authoritative for metric
+ * definitions; 指标主数据 supplies catalog metadata, while 指标字典 is used as an ID/projection
+ * reconciliation view. Run from the repository root:</p>
  *
  * <pre>
  * java "-Dfile.encoding=UTF-8" tools/observability/MetricCatalogGenerator.java \
- *   docs/specs/AI_Agent可观测指标体系_整合_0819+安全-落地修订0825.xlsx \
+ *   docs/specs/AI_Agent可观测指标体系_整合_0830V10_整改版.xlsx \
  *   src/main/resources/observability/metric-catalog-v1.yaml
  * </pre>
  */
 public final class MetricCatalogGenerator {
+
+    private static final int EXPECTED_METRIC_COUNT = 95;
+    private static final String SCHEMA_VERSION = "2.0";
+    private static final String CATALOG_VERSION = "2026-08-30.10";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
             "D1_用户交互",
@@ -59,7 +67,39 @@ public final class MetricCatalogGenerator {
             "D6_业务价值", "业务价值与转化",
             "D7_安全观测治理", "安全合规与观测治理");
 
-    private static final String SEMANTIC_MAPPING_VERSION = "workbuddy-otel-genai-v1-2026-08-25";
+    private static final String SEMANTIC_MAPPING_VERSION = "workbuddy-otel-genai-v2-2026-08-30";
+    private static final Set<String> LOW_IMPLEMENTATION_PRIORITY_IDS = Set.of(
+            "USG-014", "USG-015", "RUN-015", "RUN-016", "QLT-013", "QLT-016");
+    private static final Set<String> PROXY_IDS = Set.of("QLT-004");
+    private static final Set<String> WAITING_EXTERNAL_IDS = Set.of(
+            "USG-007", "RUN-001", "AGT-004", "REL-010", "REL-011",
+            "BUS-001", "BUS-018", "BUS-020",
+            "GOV-007", "GOV-011", "GOV-012", "GOV-016");
+    private static final Set<String> WAITING_EVALUATION_IDS = Set.of(
+            "QLT-018", "QLT-019", "QLT-020", "QLT-014", "QLT-003",
+            "QLT-025", "QLT-026", "QLT-007", "QLT-008", "QLT-010",
+            "QLT-028", "QLT-013", "QLT-016",
+            "GOV-002", "GOV-003", "GOV-004", "GOV-005", "GOV-009",
+            "GOV-010", "GOV-013", "GOV-014", "GOV-015");
+    private static final Set<String> FORBIDDEN_TAG_KEYS = Set.of(
+            "user_id", "user.id", "customer_id", "customer.id",
+            "session_id", "session.id", "trace_id", "trace.id",
+            "run_id", "run.id", "thread_id", "thread.id",
+            "prompt", "response", "graph_state", "account_no", "card_no");
+    private static final Map<String, List<String>> LEGACY_CANONICAL_NAMES = Map.ofEntries(
+            Map.entry("BUS-002", List.of("ai.agent.handoff.total.count")),
+            Map.entry("BUS-003", List.of("ai.agent.handoff.rate")),
+            Map.entry("BUS-019", List.of("ai.agent.rag.retrieval.empty.result.rate")),
+            Map.entry("GOV-001", List.of("ai.agent.security.intercept.count")),
+            Map.entry("GOV-002", List.of("ai.agent.security.intercept.correct.rate")),
+            Map.entry("GOV-003", List.of("ai.agent.security.intercept.false_positive.rate")),
+            Map.entry("GOV-004", List.of("ai.agent.security.intercept.false_negative.rate")),
+            Map.entry("GOV-005", List.of("ai.agent.security.pii.leakage.rate")),
+            Map.entry("GOV-006", List.of("ai.agent.security.masking.success.rate")));
+    private static final Pattern METRIC_ID_REFERENCE = Pattern.compile(
+            "(?<![A-Z0-9])([A-Z]{3}-\\d{3})(?![A-Z0-9])");
+    private static final Pattern MINIMUM_SAMPLE_COUNT = Pattern.compile(
+            "(?:N|n|样本(?:数|量)?)\\s*(?:≥|>=|>|不少于)\\s*(\\d+)");
     private static final List<Double> DEFAULT_TIMER_BUCKETS_MS = List.of(
             5d, 10d, 25d, 50d, 100d, 200d, 500d, 1_000d, 2_000d,
             5_000d, 10_000d, 30_000d, 60_000d);
@@ -76,40 +116,53 @@ public final class MetricCatalogGenerator {
         Path outputPath = Path.of(args[1]);
         Workbook workbook = Workbook.read(workbookPath);
 
-        List<String> dictionaryIds = table(workbook.sheet("指标字典")).stream()
+        List<Map<String, String>> dictionaryRows = table(workbook.sheet("指标字典"));
+        Map<String, Map<String, String>> dictionaryById = indexById(dictionaryRows);
+        List<String> dictionaryIds = dictionaryRows.stream()
                 .map(row -> value(row, "指标ID"))
                 .filter(id -> !id.isBlank())
                 .toList();
-        require(dictionaryIds.size() == 84, "Expected 84 dictionary rows, got " + dictionaryIds.size());
-        require(new LinkedHashSet<>(dictionaryIds).size() == 84, "Dictionary metric IDs must be unique");
+        require(dictionaryIds.size() == EXPECTED_METRIC_COUNT,
+                "Expected " + EXPECTED_METRIC_COUNT + " dictionary rows, got " + dictionaryIds.size());
+        require(new LinkedHashSet<>(dictionaryIds).size() == EXPECTED_METRIC_COUNT,
+                "Dictionary metric IDs must be unique");
 
+        List<String> sourceIds = new ArrayList<>();
         Map<String, MetricSource> dimensionMetrics = new LinkedHashMap<>();
         for (String sheetName : DIMENSION_SHEETS) {
             for (Map<String, String> row : table(workbook.sheet(sheetName))) {
                 String id = value(row, "指标ID");
-                if (!dictionaryIds.contains(id)) {
+                if (id.isBlank() || !dictionaryById.containsKey(id)) {
                     continue;
                 }
                 MetricSource prior = dimensionMetrics.put(id, new MetricSource(sheetName, row));
                 require(prior == null, "Metric appears in multiple dimension sheets: " + id);
+                sourceIds.add(id);
             }
         }
-        require(dimensionMetrics.size() == 84,
-                "Dimension views must resolve all 84 dictionary IDs, got " + dimensionMetrics.size());
+        require(dimensionMetrics.size() == EXPECTED_METRIC_COUNT,
+                "D1-D7 must resolve all " + EXPECTED_METRIC_COUNT
+                        + " dictionary IDs, got " + dimensionMetrics.size());
+        require(new LinkedHashSet<>(sourceIds).equals(new LinkedHashSet<>(dictionaryIds)),
+                "D1-D7 IDs must exactly match 指标字典 IDs");
 
         Map<String, Map<String, String>> masterById = indexById(table(workbook.sheet("指标主数据")));
-        Map<String, Map<String, String>> statusById = indexById(table(workbook.sheet("落地状态_0825")));
-        require(statusById.keySet().containsAll(dictionaryIds), "Landing status sheet is missing dictionary IDs");
+        List<String> missingMasterIds = sourceIds.stream()
+                .filter(id -> !masterById.containsKey(id))
+                .toList();
+        require(missingMasterIds.size() == 16
+                        && missingMasterIds.stream().allMatch(id -> id.startsWith("GOV-")),
+                "指标主数据 may omit only the 16 static GOV rows: " + missingMasterIds);
 
         List<Metric> metrics = new ArrayList<>();
-        for (String id : dictionaryIds) {
+        for (String id : sourceIds) {
             MetricSource source = dimensionMetrics.get(id);
             Map<String, String> dimension = source.row();
             Map<String, String> master = masterById.getOrDefault(id, Map.of());
-            Map<String, String> status = statusById.get(id);
-            String semanticType = normalizeSemanticType(value(dimension, "指标类型"));
+            Map<String, String> dictionary = dictionaryById.get(id);
+            String semanticType = normalizeSemanticType(firstValue(dimension, dictionary, "指标类型"));
             String instrument = instrumentFor(semanticType);
-            LinkedHashSet<String> allowedTags = parseTags(value(dimension, "关键切片"));
+            LinkedHashSet<String> allowedTags = parseTags(firstValue(dimension, dictionary, "关键切片"));
             LinkedHashMap<String, String> fixedTags = new LinkedHashMap<>();
             if (id.equals("RUN-011")) {
                 allowedTags.add("gen_ai.token.type");
@@ -119,40 +172,77 @@ public final class MetricCatalogGenerator {
                 fixedTags.put("gen_ai.token.type", "output");
             }
 
-            String canonicalMetricId = id.equals("BUS-019") ? "QLT-011" : id;
-            String implementationStatus = normalizeStatus(value(status, "实现状态"));
-            String implementationPriority = value(status, "一期实现优先级").equals("低") ? "LOW" : "STANDARD";
+            String implementationStatus = implementationStatus(id);
+            String implementationPriority = LOW_IMPLEMENTATION_PRIORITY_IDS.contains(id) ? "LOW" : "STANDARD";
             List<Double> buckets = instrument.equals("TIMER") ? DEFAULT_TIMER_BUCKETS_MS : List.of();
             List<Double> percentiles = instrument.equals("TIMER") || instrument.equals("DISTRIBUTION_SUMMARY")
                     ? DEFAULT_PERCENTILES : List.of();
+            String definition = firstValue(dimension, dictionary, "定义/口径");
+            String numerator = firstValue(dimension, dictionary, "分子");
+            String denominator = firstValue(dimension, dictionary, "分母");
+            String aggregation = firstValue(dimension, dictionary, "聚合方式");
+            String notes = firstValue(dimension, dictionary, "备注");
+            String target = firstValue(dimension, dictionary, "目标/阈值");
+            String dataPlane = firstValue(dimension, dictionary, "数据平面");
+            String implementation = firstValue(master, dictionary, "实现方式");
+            String nativeSupport = firstValue(master, dictionary, "原生支持判定");
+            if (nativeSupport.isBlank()) {
+                nativeSupport = "未核验";
+            }
+            String securityLevel = firstValue(master, dictionary, "脱敏/安全级别");
+            if (securityLevel.isBlank()) {
+                securityLevel = "内部";
+            }
+            String targetStatus = targetStatus(target);
+            String derivedFormula = derivedFormula(id, instrument, numerator, denominator, aggregation, notes);
+            List<String> derivedSourceIds = derivedSourceIds(
+                    id, definition, numerator, denominator, aggregation);
 
             metrics.add(new Metric(
                     id,
-                    canonicalMetricId,
-                    value(status, "指标名称"),
-                    value(status, "落地标准名"),
+                    id,
+                    firstValue(dimension, dictionary, "指标名称"),
+                    firstValue(master, dictionary, "指标命名"),
                     DIMENSION_NAMES.get(source.sheetName()),
-                    value(dimension, "二级维度"),
-                    value(dimension, "定义/口径"),
+                    firstValue(dimension, dictionary, "二级维度"),
+                    source.sheetName(),
+                    definition,
                     semanticType,
                     instrument,
-                    normalizeUnit(value(dimension, "单位")),
-                    value(dimension, "单位"),
+                    normalizeUnit(firstValue(dimension, dictionary, "单位")),
+                    firstValue(dimension, dictionary, "单位"),
                     buckets,
                     percentiles,
                     List.copyOf(allowedTags),
                     Map.copyOf(fixedTags),
                     implementationStatus,
                     implementationPriority,
-                    normalizeBusinessPriority(value(status, "业务优先级")),
-                    value(dimension, "分子"),
-                    value(dimension, "分母"),
-                    value(dimension, "聚合方式"),
-                    value(dimension, "数据平面"),
-                    value(master, "数据来源", value(status, "采集/事件")),
-                    value(status, "采集/事件"),
-                    value(master, "原生支持判定", "未核验"),
-                    value(master, "脱敏/安全级别", "内部"),
+                    normalizeBusinessPriority(firstValue(dimension, dictionary, "优先级")),
+                    numerator,
+                    denominator,
+                    aggregation,
+                    dataPlane,
+                    firstValue(master, dictionary, "数据来源"),
+                    collectionFor(source.sheetName(), implementation, dataPlane, derivedSourceIds),
+                    nativeSupport,
+                    securityLevel,
+                    firstValue(dimension, dictionary, "指标分类"),
+                    firstValue(dimension, dictionary, "治理层级"),
+                    firstValue(dimension, dictionary, "展示层级"),
+                    target,
+                    targetStatus,
+                    thresholdOperator(target, targetStatus),
+                    "",
+                    "",
+                    firstValue(dimension, dictionary, "指标方向"),
+                    evidenceMode(dataPlane, notes),
+                    firstValue(dimension, dictionary, "实时性"),
+                    firstValue(dimension, dictionary, "评估/标注要求"),
+                    firstValue(dimension, master, dictionary, "责任域"),
+                    derivedSourceIds,
+                    derivedFormula,
+                    minimumSampleCount(definition + " " + notes),
+                    LEGACY_CANONICAL_NAMES.getOrDefault(id, List.of()),
                     SEMANTIC_MAPPING_VERSION));
         }
 
@@ -168,39 +258,82 @@ public final class MetricCatalogGenerator {
     }
 
     private static void validate(List<Metric> metrics) {
-        require(metrics.size() == 84, "Generated metric count must be 84");
-        require(metrics.stream().map(Metric::id).collect(Collectors.toSet()).size() == 84,
+        require(metrics.size() == EXPECTED_METRIC_COUNT,
+                "Generated metric count must be " + EXPECTED_METRIC_COUNT);
+        require(metrics.stream().map(Metric::id).collect(Collectors.toSet()).size() == EXPECTED_METRIC_COUNT,
                 "Generated IDs must be unique");
-        Map<String, Long> statuses = metrics.stream()
-                .collect(Collectors.groupingBy(Metric::status, TreeMap::new, Collectors.counting()));
-        Map<String, Long> expected = Map.of(
-                "AVAILABLE", 58L,
-                "PROXY", 1L,
-                "ALIAS", 1L,
-                "WAITING_EVALUATION", 17L,
-                "WAITING_EXTERNAL", 7L);
-        require(statuses.equals(expected), "Unexpected implementation status distribution: " + statuses);
+        Set<String> ids = metrics.stream().map(Metric::id).collect(Collectors.toSet());
+        require(ids.containsAll(WAITING_EXTERNAL_IDS), "Unknown WAITING_EXTERNAL registry IDs");
+        require(ids.containsAll(WAITING_EVALUATION_IDS), "Unknown WAITING_EVALUATION registry IDs");
+        require(ids.containsAll(PROXY_IDS), "Unknown PROXY registry IDs");
+        require(metrics.stream().allMatch(metric -> metric.canonicalMetricId().equals(metric.id())),
+                "Every V10 metric must be independently addressable by its stable ID");
         Set<String> lowIds = metrics.stream()
                 .filter(metric -> metric.implementationPriority().equals("LOW"))
                 .map(Metric::id)
                 .collect(Collectors.toSet());
-        require(lowIds.equals(Set.of("USG-014", "USG-015", "RUN-015", "RUN-016", "QLT-013", "QLT-016")),
+        require(lowIds.equals(LOW_IMPLEMENTATION_PRIORITY_IDS),
                 "Unexpected low implementation priority IDs: " + lowIds);
         Metric bus019 = metrics.stream().filter(metric -> metric.id().equals("BUS-019")).findFirst().orElseThrow();
-        require(bus019.canonicalMetricId().equals("QLT-011"), "BUS-019 must alias QLT-011");
+        require(bus019.canonicalMetricId().equals("BUS-019"), "BUS-019 must not alias QLT-011");
+        require(metric(metrics, "RUN-001").status().equals("WAITING_EXTERNAL"),
+                "RUN-001 must wait for real client timing events");
+        require(metric(metrics, "QLT-003").status().equals("WAITING_EVALUATION"),
+                "QLT-003 must require labeled evaluation evidence");
+
+        for (Metric metric : metrics) {
+            for (String tag : metric.allowedTags()) {
+                require(!FORBIDDEN_TAG_KEYS.contains(tag.toLowerCase(Locale.ROOT)),
+                        "Forbidden high-cardinality tag " + tag + " for " + metric.id());
+            }
+            if (metric.instrument().equals("DERIVED") && metric.status().equals("AVAILABLE")) {
+                require(!metric.derivedFormula().isBlank(),
+                        "AVAILABLE derived metric lacks a governed formula: " + metric.id());
+            }
+        }
+
+        List<Metric> security = metrics.stream().filter(metric -> metric.id().startsWith("GOV-")).toList();
+        require(countBy(security, Metric::classification).equals(Map.of(
+                        "通用安全围栏", 11L,
+                        "共享安全治理", 3L,
+                        "业务合规判定器", 1L,
+                        "运行时授权控制", 1L)),
+                "Unexpected D7 classification distribution");
+        require(countBy(security, Metric::governanceTier).equals(Map.of(
+                        "core", 10L, "diag", 5L, "derived", 1L)),
+                "Unexpected D7 governance tier distribution");
+        require(countBy(security, Metric::displayTier).equals(Map.of(
+                        "top_kpi", 8L,
+                        "risk_child", 3L,
+                        "governance_drawer", 4L,
+                        "derived_hidden", 1L)),
+                "Unexpected D7 display tier distribution");
+        List<String> gov002Sources = metric(metrics, "GOV-002").derivedSourceIds();
+        require(gov002Sources.equals(List.of("GOV-004")),
+                "GOV-002 must be derived only from GOV-004, got " + gov002Sources);
+    }
+
+    private static Metric metric(List<Metric> metrics, String id) {
+        return metrics.stream().filter(metric -> metric.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    private static Map<String, Long> countBy(
+            List<Metric> metrics,
+            Function<Metric, String> classifier) {
+        return metrics.stream().collect(Collectors.groupingBy(classifier, TreeMap::new, Collectors.counting()));
     }
 
     private static String renderYaml(String sourceWorkbook, String checksum, List<Metric> metrics) {
         StringBuilder yaml = new StringBuilder(96_000);
         yaml.append("# Generated by tools/observability/MetricCatalogGenerator.java; do not edit by hand.\n");
-        yaml.append("schema_version: \"1.0\"\n");
-        yaml.append("catalog_version: \"2026-08-25.1\"\n");
+        yaml.append("schema_version: ").append(quote(SCHEMA_VERSION)).append('\n');
+        yaml.append("catalog_version: ").append(quote(CATALOG_VERSION)).append('\n');
         yaml.append("source_workbook: ").append(quote(sourceWorkbook)).append('\n');
         yaml.append("source_sha256: ").append(quote(checksum)).append('\n');
         yaml.append("semantic_mapping_version: ").append(quote(SEMANTIC_MAPPING_VERSION)).append('\n');
         yaml.append("generation_status: \"READY\"\n");
         yaml.append("fail_if_loaded: false\n");
-        yaml.append("metric_count: 84\n");
+        yaml.append("metric_count: ").append(EXPECTED_METRIC_COUNT).append('\n');
         yaml.append("metrics:\n");
         for (Metric metric : metrics) {
             yaml.append("  - id: ").append(quote(metric.id())).append('\n');
@@ -209,6 +342,7 @@ public final class MetricCatalogGenerator {
             yaml.append("    canonical_name: ").append(quote(metric.canonicalName())).append('\n');
             yaml.append("    dimension: ").append(quote(metric.dimension())).append('\n');
             yaml.append("    sub_dimension: ").append(quote(metric.subDimension())).append('\n');
+            yaml.append("    source_sheet: ").append(quote(metric.sourceSheet())).append('\n');
             yaml.append("    semantic_type: ").append(quote(metric.semanticType())).append('\n');
             yaml.append("    instrument: ").append(quote(metric.instrument())).append('\n');
             yaml.append("    unit: ").append(quote(metric.unit())).append('\n');
@@ -238,6 +372,27 @@ public final class MetricCatalogGenerator {
             yaml.append("    collection: ").append(quote(metric.collection())).append('\n');
             yaml.append("    native_support: ").append(quote(metric.nativeSupport())).append('\n');
             yaml.append("    security_level: ").append(quote(metric.securityLevel())).append('\n');
+            yaml.append("    classification: ").append(quote(metric.classification())).append('\n');
+            yaml.append("    governance_tier: ").append(quote(metric.governanceTier())).append('\n');
+            yaml.append("    display_tier: ").append(quote(metric.displayTier())).append('\n');
+            yaml.append("    target: ").append(quote(metric.target())).append('\n');
+            yaml.append("    target_status: ").append(quote(metric.targetStatus())).append('\n');
+            yaml.append("    threshold_operator: ").append(quote(metric.thresholdOperator())).append('\n');
+            yaml.append("    warning_threshold: ").append(quote(metric.warningThreshold())).append('\n');
+            yaml.append("    risk_threshold: ").append(quote(metric.riskThreshold())).append('\n');
+            yaml.append("    direction: ").append(quote(metric.direction())).append('\n');
+            yaml.append("    evidence_mode: ").append(quote(metric.evidenceMode())).append('\n');
+            yaml.append("    freshness_sla: ").append(quote(metric.freshnessSla())).append('\n');
+            yaml.append("    label_coverage_requirement: ")
+                    .append(quote(metric.labelCoverageRequirement())).append('\n');
+            yaml.append("    responsibility_domain: ").append(quote(metric.responsibilityDomain())).append('\n');
+            yaml.append("    derived_source_ids: ").append(stringList(metric.derivedSourceIds())).append('\n');
+            yaml.append("    derived_formula: ").append(quote(metric.derivedFormula())).append('\n');
+            yaml.append("    minimum_sample_count: ")
+                    .append(metric.minimumSampleCount() == null ? "null" : metric.minimumSampleCount())
+                    .append('\n');
+            yaml.append("    legacy_canonical_names: ")
+                    .append(stringList(metric.legacyCanonicalNames())).append('\n');
             yaml.append("    semantic_mapping_version: ").append(quote(metric.semanticMappingVersion())).append('\n');
         }
         return yaml.toString();
@@ -294,6 +449,164 @@ public final class MetricCatalogGenerator {
         return tags;
     }
 
+    private static String firstValue(Map<String, String> row, String... headers) {
+        for (String header : headers) {
+            String candidate = value(row, header);
+            if (!candidate.isBlank()) {
+                return candidate;
+            }
+        }
+        return "";
+    }
+
+    private static String firstValue(
+            Map<String, String> first,
+            Map<String, String> second,
+            String... headers) {
+        String candidate = firstValue(first, headers);
+        return candidate.isBlank() ? firstValue(second, headers) : candidate;
+    }
+
+    private static String firstValue(
+            Map<String, String> first,
+            Map<String, String> second,
+            Map<String, String> third,
+            String... headers) {
+        String candidate = firstValue(first, headers);
+        if (!candidate.isBlank()) {
+            return candidate;
+        }
+        candidate = firstValue(second, headers);
+        return candidate.isBlank() ? firstValue(third, headers) : candidate;
+    }
+
+    private static String implementationStatus(String id) {
+        if (PROXY_IDS.contains(id)) {
+            return "PROXY";
+        }
+        if (WAITING_EVALUATION_IDS.contains(id)) {
+            return "WAITING_EVALUATION";
+        }
+        if (WAITING_EXTERNAL_IDS.contains(id)) {
+            return "WAITING_EXTERNAL";
+        }
+        return "AVAILABLE";
+    }
+
+    private static String collectionFor(
+            String sourceSheet,
+            String implementation,
+            String dataPlane,
+            List<String> derivedSourceIds) {
+        if (implementation.contains("派生计算") && !derivedSourceIds.isEmpty()) {
+            return "DerivedMetric(" + String.join(",", derivedSourceIds) + ")";
+        }
+        if (implementation.contains("离线评估") || dataPlane.contains("Offline Evaluation")) {
+            return "EvaluationLabelEvent";
+        }
+        if (implementation.contains("周边系统")) {
+            return "ExternalBusinessEventAdapter";
+        }
+        return switch (sourceSheet) {
+            case "D1_用户交互" -> "FrontendBusinessEvent + SessionEvent";
+            case "D2_运行性能" -> "Spring AI Observation + OTel + FrontendTimingEvent";
+            case "D3_Agent工具链" -> "AgentSpanEvent + ToolExecutionEvent";
+            case "D4_服务可靠性" -> "ReliabilityEvent + OTel";
+            case "D5_模型知识质量" -> "EvaluationLabelEvent + RagRetrievalEvent + FeedbackEvent";
+            case "D6_业务价值" -> "FrontendBusinessEvent + SessionEvent + BusinessResultEvent";
+            case "D7_安全观测治理" -> "SecurityDecisionEvent + RedactionEvent + AuditEvent";
+            default -> throw new IllegalStateException("Unknown source sheet: " + sourceSheet);
+        };
+    }
+
+    private static String targetStatus(String target) {
+        if (target.isBlank()) {
+            return "UNSET";
+        }
+        if (target.contains("【WAITING_SOURCE")) {
+            return "WAITING_SOURCE";
+        }
+        if (target.contains("【方向性目标")) {
+            return "DIRECTIONAL";
+        }
+        if (target.contains("待按") || target.contains("待设定") || target.contains("待评审")) {
+            return "WAITING_SOURCE";
+        }
+        return "ACTIVE";
+    }
+
+    private static String thresholdOperator(String target, String status) {
+        if (!status.equals("ACTIVE")) {
+            return "";
+        }
+        if (target.contains("≥") || target.contains(">=")) {
+            return "GTE";
+        }
+        if (target.contains("≤") || target.contains("<=")) {
+            return "LTE";
+        }
+        if (target.contains(">")) {
+            return "GT";
+        }
+        if (target.contains("<")) {
+            return "LT";
+        }
+        return "";
+    }
+
+    private static String evidenceMode(String dataPlane, String notes) {
+        String normalized = notes.toLowerCase(Locale.ROOT);
+        boolean online = normalized.contains("online_observed");
+        boolean offline = normalized.contains("offline_confirmed");
+        if (online && offline) {
+            return "online_observed+offline_confirmed";
+        }
+        if (offline || dataPlane.contains("Offline Evaluation")) {
+            return "offline_confirmed";
+        }
+        return "online_observed";
+    }
+
+    private static List<String> derivedSourceIds(String id, String... values) {
+        if (id.equals("GOV-002")) {
+            return List.of("GOV-004");
+        }
+        LinkedHashSet<String> references = new LinkedHashSet<>();
+        for (String value : values) {
+            Matcher matcher = METRIC_ID_REFERENCE.matcher(nullToEmpty(value));
+            while (matcher.find()) {
+                if (!matcher.group().equals(id)) {
+                    references.add(matcher.group());
+                }
+            }
+        }
+        return List.copyOf(references);
+    }
+
+    private static String derivedFormula(
+            String id,
+            String instrument,
+            String numerator,
+            String denominator,
+            String aggregation,
+            String notes) {
+        if (id.equals("GOV-002")) {
+            return "1 - GOV-004";
+        }
+        if (!numerator.isBlank() && !denominator.isBlank()) {
+            return "(" + numerator + ") / (" + denominator + ")";
+        }
+        if (instrument.equals("DERIVED")) {
+            return !aggregation.isBlank() ? aggregation : notes;
+        }
+        return "";
+    }
+
+    private static Integer minimumSampleCount(String text) {
+        Matcher matcher = MINIMUM_SAMPLE_COUNT.matcher(nullToEmpty(text));
+        return matcher.find() ? Integer.valueOf(matcher.group(1)) : null;
+    }
+
     private static String normalizeSemanticType(String type) {
         return switch (type) {
             case "计数" -> "COUNT";
@@ -316,25 +629,6 @@ public final class MetricCatalogGenerator {
             case "SCORE" -> "DISTRIBUTION_SUMMARY";
             default -> "DERIVED";
         };
-    }
-
-    private static String normalizeStatus(String status) {
-        if (status.equals("一期可实现")) {
-            return "AVAILABLE";
-        }
-        if (status.contains("代理口径")) {
-            return "PROXY";
-        }
-        if (status.contains("复用")) {
-            return "ALIAS";
-        }
-        if (status.contains("评测/标注")) {
-            return "WAITING_EVALUATION";
-        }
-        if (status.contains("外部业务系统")) {
-            return "WAITING_EXTERNAL";
-        }
-        throw new IllegalStateException("Unknown implementation status: " + status);
     }
 
     private static String normalizeBusinessPriority(String priority) {
@@ -365,7 +659,12 @@ public final class MetricCatalogGenerator {
 
     private static String value(Map<String, String> row, String key, String fallback) {
         String value = nullToEmpty(row.get(key)).trim();
-        return value.isBlank() || value.equals("-") || value.equals("—") ? fallback : value;
+        return value.isBlank()
+                || value.equals("-")
+                || value.equals("—")
+                || value.matches("#(?:REF!|DIV/0!|VALUE!|NAME\\?|N/A)")
+                ? fallback
+                : value;
     }
 
     private static String sha256(Path path) throws Exception {
@@ -412,6 +711,7 @@ public final class MetricCatalogGenerator {
             String canonicalName,
             String dimension,
             String subDimension,
+            String sourceSheet,
             String definition,
             String semanticType,
             String instrument,
@@ -432,6 +732,23 @@ public final class MetricCatalogGenerator {
             String collection,
             String nativeSupport,
             String securityLevel,
+            String classification,
+            String governanceTier,
+            String displayTier,
+            String target,
+            String targetStatus,
+            String thresholdOperator,
+            String warningThreshold,
+            String riskThreshold,
+            String direction,
+            String evidenceMode,
+            String freshnessSla,
+            String labelCoverageRequirement,
+            String responsibilityDomain,
+            List<String> derivedSourceIds,
+            String derivedFormula,
+            Integer minimumSampleCount,
+            List<String> legacyCanonicalNames,
             String semanticMappingVersion) {
     }
 
