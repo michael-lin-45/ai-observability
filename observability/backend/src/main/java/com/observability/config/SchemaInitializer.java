@@ -6,8 +6,10 @@ import com.observability.repository.AlertRuleRepository;
 import com.observability.repository.BusinessEventRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,7 +27,8 @@ import java.util.List;
  */
 @Slf4j
 @Component
-public class SchemaInitializer {
+@Order(Ordered.HIGHEST_PRECEDENCE)
+public class SchemaInitializer implements ApplicationRunner {
 
     @Autowired
     private DataSource dataSource;
@@ -39,7 +42,11 @@ public class SchemaInitializer {
     @Value("${observability.demo.seed-business-events:false}")
     private boolean seedBusinessEventsEnabled;
 
-    @EventListener(ApplicationReadyEvent.class)
+    @Override
+    public void run(ApplicationArguments args) {
+        initializeSchema();
+    }
+
     public void initializeSchema() {
         try (Connection conn = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("schema.sql"));

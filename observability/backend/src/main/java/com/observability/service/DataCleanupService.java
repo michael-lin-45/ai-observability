@@ -3,6 +3,10 @@ package com.observability.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -16,11 +20,12 @@ import java.time.Instant;
 /**
  * 定期清理旧数据，防止 H2 数据库文件无限膨胀导致启动缓慢。
  * 
- * 启动时执行一次（@PostConstruct），之后每天凌晨 3 点自动执行（@Scheduled）。
+ * 建表完成后按 ApplicationRunner 顺序在启动时执行一次，之后每天凌晨 3 点自动执行（@Scheduled）。
  * 默认保留 7 天数据。
  */
 @Component
-public class DataCleanupService {
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+public class DataCleanupService implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataCleanupService.class);
     private static final int RETENTION_DAYS = 7;
@@ -43,7 +48,11 @@ public class DataCleanupService {
         {"redis_metrics_snapshot", "\"timestamp\""},
     };
 
-    @jakarta.annotation.PostConstruct
+    @Override
+    public void run(ApplicationArguments args) {
+        cleanupOnStartup();
+    }
+
     public void cleanupOnStartup() {
         log.info("[DataCleanup] Starting startup cleanup, retention={} days", RETENTION_DAYS);
         Instant start = Instant.now();
@@ -87,12 +96,14 @@ public class DataCleanupService {
                         log.debug("[DataCleanup] {}: 0 old records, skipping", table);
                     }
                 } catch (Exception e) {
-                    log.warn("[DataCleanup] Failed to clean table {}: {}", table, e.getMessage());
+                    log.warn("[DataCleanup] Failed to clean table {}, errorType={}",
+                            table, e.getClass().getSimpleName());
                 }
             }
 
         } catch (Exception e) {
-            log.error("[DataCleanup] Fatal error during cleanup", e);
+            log.error("[DataCleanup] Fatal error during cleanup, errorType={}",
+                    e.getClass().getSimpleName());
         }
         return totalDeleted;
     }
