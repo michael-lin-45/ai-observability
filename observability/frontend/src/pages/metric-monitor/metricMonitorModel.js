@@ -1,0 +1,185 @@
+const RANGE_MS = Object.freeze({
+  '1h': 60 * 60 * 1000,
+  '6h': 6 * 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+});
+
+const THRESHOLD_STATES = new Set(['OK', 'WARN', 'RISK']);
+const WAITING_STATES = new Set([
+  'WAITING_SOURCE',
+  'WAITING_EVALUATION',
+  'WAITING_EXTERNAL',
+]);
+
+export function rangeToQuery(rangeKey, now = new Date()) {
+  const duration = RANGE_MS[rangeKey];
+  const to = now instanceof Date ? new Date(now.getTime()) : new Date(now);
+  if (!duration || Number.isNaN(to.getTime())) {
+    throw new Error('Invalid metric monitor range');
+  }
+  return {
+    from: new Date(to.getTime() - duration).toISOString(),
+    to: to.toISOString(),
+    step: '5m',
+  };
+}
+
+export function normalizeCatalogPayload(payload) {
+  if (Array.isArray(payload)) {
+    return { catalogVersion: null, sourceSha256: null, metrics: payload };
+  }
+  return {
+    catalogVersion: payload?.catalogVersion || null,
+    sourceSha256: payload?.sourceSha256 || null,
+    metrics: Array.isArray(payload?.metrics) ? payload.metrics : [],
+  };
+}
+
+export function toDisplayValue(value, entry) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+  const numeric = Number(value);
+  return entry?.displayUnit === '%' ? numeric * 100 : numeric;
+}
+
+export function metricDirection(entry) {
+  const direction = entry?.direction || '';
+  if (direction.includes('越低越好') || direction.includes('↓')) return 'down';
+  if (direction.includes('越高越好') || direction.includes('↑')) return 'up';
+  return 'watch';
+}
+
+export function displayDigits(entry) {
+  if (entry?.displayUnit === '%') return 2;
+  if (entry?.semanticType === 'COUNT' || entry?.instrument === 'COUNTER') return 0;
+  if (entry?.unit === 'ms') return 1;
+  return 2;
+}
+
+export function pointValue(point) {
+  if (!point) return null;
+  for (const field of ['value', 'p95', 'p50', 'count', 'sum']) {
+    const value = point[field];
+    if (value !== null && value !== undefined && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+  }
+  return null;
+}
+
+function catalogDataState(entry) {
+  if (WAITING_STATES.has(entry?.status)) return entry.status;
+  return 'UNAVAILABLE';
+}
+
+export function classifyMetric(entry, result) {
+  let dataState = result?.status || catalogDataState(entry);
+  const hasFinitePoint = Array.isArray(result?.points)
+    && result.points.some((point) => pointValue(point) !== null);
+  if (dataState === 'FRESH' && !hasFinitePoint) dataState = 'NO_DATA';
+
+  const backendThreshold = result?.thresholdStatus;
+  const includeInHealth = dataState === 'FRESH'
+    && hasFinitePoint
+    && THRESHOLD_STATES.has(backendThreshold);
+  return {
+    dataState,
+    thresholdState: includeInHealth ? backendThreshold : 'UNKNOWN',
+    includeInHealth,
+  };
+}
+
+export function dataBucketFor(dataState) {
+  if (dataState === 'FRESH') return 'FRESH';
+  if (dataState === 'NO_DATA' || dataState === 'STALE') return 'EMPTY';
+  if (WAITING_STATES.has(dataState)) return 'WAITING';
+  return 'UNAVAILABLE';
+}
+
+export function metricPresentation(classification) {
+  const { dataState, thresholdState, includeInHealth } = classification;
+  if (dataState === 'NO_DATA') return { label: '暂无数据', kind: 'empty', bar: '#bfbfbf', text: '#595959', bg: '#fafafa' };
+  if (dataState === 'STALE') return { label: '数据陈旧', kind: 'stale', bar: '#d48806', text: '#ad6800', bg: '#fffbe6' };
+  if (dataState === 'WAITING_EVALUATION') return { label: '待评测', kind: 'waiting', bar: '#d46b08', text: '#ad4e00', bg: '#fff7e6' };
+  if (dataState === 'WAITING_EXTERNAL') return { label: '需外部输入', kind: 'waiting', bar: '#d46b08', text: '#ad4e00', bg: '#fff7e6' };
+  if (dataState === 'WAITING_SOURCE') return { label: '待数据源', kind: 'waiting', bar: '#d46b08', text: '#ad4e00', bg: '#fff7e6' };
+  if (dataState === 'NOT_IMPLEMENTED') return { label: '尚未实现', kind: 'unavailable', bar: '#8c8c8c', text: '#595959', bg: '#fafafa' };
+  if (dataState === 'UNAVAILABLE') return { label: '查询不可用', kind: 'unavailable', bar: '#cf1322', text: '#cf1322', bg: '#fff2f0' };
+  if (includeInHealth && thresholdState === 'OK') return { label: '正常', kind: 'ok', bar: '#389e0d', text: '#389e0d', bg: '#f6ffed' };
+  if (includeInHealth && thresholdState === 'WARN') return { label: '预警', kind: 'warn', bar: '#d48806', text: '#d48806', bg: '#fffbe6' };
+  if (includeInHealth && thresholdState === 'RISK') return { label: '异常', kind: 'risk', bar: '#cf1322', text: '#cf1322', bg: '#fff2f0' };
+  return { label: '数据新鲜', kind: 'fresh', bar: '#1677ff', text: '#1677ff', bg: '#e6f4ff' };
+}
+
+function seriesKey(point) {
+  return JSON.stringify(Object.entries(point?.tags || {}).sort(([left], [right]) => left.localeCompare(right)));
+}
+
+function aggregateValue(entry, group) {
+  const values = group.map(pointValue).filter((value) => value !== null);
+  if (values.length !== group.length || values.length === 0) return null;
+  if (values.length === 1) return values[0];
+
+  if (entry?.instrument === 'TIMER') {
+    const hasWeights = group.every((point) => Number.isFinite(Number(point.count)) && Number.isFinite(Number(point.sum)));
+    if (hasWeights) {
+      const count = group.reduce((total, point) => total + Number(point.count), 0);
+      if (count > 0) return group.reduce((total, point) => total + Number(point.sum), 0) / count;
+    }
+  }
+
+  const aggregation = String(entry?.aggregation || '').toLowerCase();
+  if (entry?.instrument === 'COUNTER' || entry?.semanticType === 'COUNT' || /(^|\W)(sum|count)(\W|$)|总量|次数/.test(aggregation)) {
+    return values.reduce((total, value) => total + value, 0);
+  }
+  if (/max|最大/.test(aggregation)) return Math.max(...values);
+  if (/min|最小/.test(aggregation)) return Math.min(...values);
+  if (/avg|average|mean|平均|均值/.test(aggregation)) {
+    return values.reduce((total, value) => total + value, 0) / values.length;
+  }
+  return values.every((value) => value === values[0]) ? values[0] : null;
+}
+
+export function toMetricView(entry, result) {
+  const rawPoints = (Array.isArray(result?.points) ? result.points : [])
+    .filter((point) => pointValue(point) !== null)
+    .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
+  const seriesCount = new Set(rawPoints.map(seriesKey)).size;
+  const byTimestamp = new Map();
+  rawPoints.forEach((point) => {
+    const timestamp = point.timestamp;
+    if (!byTimestamp.has(timestamp)) byTimestamp.set(timestamp, []);
+    byTimestamp.get(timestamp).push(point);
+  });
+  const points = [...byTimestamp.entries()]
+    .map(([timestamp, group]) => ({
+      timestamp,
+      value: toDisplayValue(aggregateValue(entry, group), entry),
+      tags: group.length === 1 ? group[0].tags || {} : {},
+    }))
+    .filter((point) => point.value !== null)
+    .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
+  const requiresDimensionSelection = rawPoints.length > 0 && points.length === 0 && seriesCount > 1;
+  const current = points.length > 0 ? points[points.length - 1].value : null;
+  const first = points.find((point) => point.value !== 0);
+  const deltaPct = current !== null && first
+    ? ((current - first.value) / Math.abs(first.value)) * 100
+    : null;
+  const classification = classifyMetric(entry, result);
+  const presentation = requiresDimensionSelection
+    ? { label: `${seriesCount} 个维度序列`, kind: 'multi', bar: '#722ed1', text: '#722ed1', bg: '#f9f0ff' }
+    : metricPresentation(classification);
+  return {
+    entry,
+    result,
+    points,
+    current,
+    deltaPct,
+    classification,
+    presentation,
+    direction: metricDirection(entry),
+    digits: displayDigits(entry),
+    unit: entry?.displayUnit || entry?.unit || '',
+    seriesCount,
+    requiresDimensionSelection,
+  };
+}

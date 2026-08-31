@@ -57,10 +57,15 @@ export function fetchMetricsTrend(hours = 6) {
 
 /**
  * 指标字典 — GET /metrics/catalog?includeLow=false&dimension=D1..D7
- * 默认仅返回 STANDARD=78 项有效指标；includeLow=true 返回 84 项（含 6 项 LOW 灰标）。
+ * V10 共 95 项；默认返回 89 项 STANDARD，includeLow=true 返回含 6 项 LOW 的全量目录。
  */
-export function fetchMetricCatalog({ includeLow = false, dimension } = {}) {
-  return client.get('/metrics/catalog', { params: { includeLow, dimension } });
+export function fetchMetricCatalog({ includeLow = false, dimension, envelope = false } = {}) {
+  return client.get('/metrics/catalog', { params: { includeLow, dimension, envelope } });
+}
+
+/** 目录稳定 ID 批量查询 — POST /metrics/query/batch */
+export function fetchMetricBatch({ metricIds, from, to, step = '5m' }) {
+  return client.post('/metrics/query/batch', { metricIds, from, to, step });
 }
 
 /** 单指标 governed 查询（详情下钻趋势）— GET /metrics/query?metricId=...&from=&to=&step= */
