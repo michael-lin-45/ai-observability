@@ -15,7 +15,8 @@ class PrometheusMetricQueryAdapterWiringTest {
             .withInitializer(context -> context.getBeanFactory().setConversionService(
                     ApplicationConversionService.getSharedInstance()))
             .withUserConfiguration(AdapterConfiguration.class)
-            .withBean(PrometheusRangeClient.class, () -> mock(PrometheusRangeClient.class));
+            .withBean(PrometheusRangeClient.class, () -> mock(PrometheusRangeClient.class))
+            .withBean(BackendMetricCatalog.class, BackendMetricCatalog::new);
 
     @Test
     void defaultSpringConfigurationSelectsTheRuntimeConstructor() {

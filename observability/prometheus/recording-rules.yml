@@ -10,30 +10,36 @@ groups:
     rules:
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            (
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
+                rate({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-              /
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_seconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+            )
+            /
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
+                rate({__name__=~"workbuddy_.*_seconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ) * 1000,
-            "metric_id", "$1", "ai_metric_id", "(.+)"
-          )
+            )
+          ) * 1000
           or
-          label_replace(
-            (
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
+                rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-              /
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+            )
+            /
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
+                rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -42,11 +48,11 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            label_replace(
               increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+              , "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -55,18 +61,18 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            label_replace(
               increase({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
-            ) * 1000,
-            "metric_id", "$1", "ai_metric_id", "(.+)"
-          )
+              , "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
+          ) * 1000
           or
-          label_replace(
-            sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            label_replace(
               increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+              , "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -75,24 +81,24 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.50,
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          histogram_quantile(
+            0.50,
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ) * 1000,
-            "metric_id", "$1", "ai_metric_id", "(.+)"
-          )
+            )
+          ) * 1000
           or
-          label_replace(
-            histogram_quantile(
-              0.50,
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          histogram_quantile(
+            0.50,
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -101,24 +107,24 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.95,
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          histogram_quantile(
+            0.95,
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ) * 1000,
-            "metric_id", "$1", "ai_metric_id", "(.+)"
-          )
+            )
+          ) * 1000
           or
-          label_replace(
-            histogram_quantile(
-              0.95,
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          histogram_quantile(
+            0.95,
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -127,24 +133,24 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.99,
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          histogram_quantile(
+            0.99,
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ) * 1000,
-            "metric_id", "$1", "ai_metric_id", "(.+)"
-          )
+            )
+          ) * 1000
           or
-          label_replace(
-            histogram_quantile(
-              0.99,
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          histogram_quantile(
+            0.99,
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -153,11 +159,11 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            label_replace(
               increase({__name__=~"workbuddy_.*_total",ai_metric_kind="counter",ai_metric_id!=""}[5m])
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+              , "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -166,11 +172,11 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            max without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          max without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            label_replace(
               {ai_metric_kind="gauge",ai_metric_id!=""}
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+              , "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -179,17 +185,20 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            (
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_sum",ai_metric_kind="distribution_summary",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-              /
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            )
+            /
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_count",ai_metric_kind="distribution_summary",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
@@ -198,21 +207,21 @@ groups:
 
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.95,
-              sum without (__name__, job, instance, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+          histogram_quantile(
+            0.95,
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              label_replace(
                 rate({__name__=~"workbuddy_.*_bucket",ai_metric_kind="distribution_summary",ai_metric_id!=""}[5m])
+                , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
-            ),
-            "metric_id", "$1", "ai_metric_id", "(.+)"
+            )
           )
         labels:
           window: 5m
           statistic: p95
           instrument: distribution_summary
 
-  # ── 20260828 指标接线扩展（RUN-004/005/011/012/014/024、REL-015/018、QLT-003、BUS-003；AGT-002 无 run 级数据源暂撤）──
+  # ── 20260830 指标接线扩展（RUN-004/005/011/012/014/024、REL-015/018、BUS-003；AGT-002 无 run 级数据源暂撤）──
   # 来源序列不含 ai_metric_id 标签，按 __name__ 匹配后 label_replace 固定 metric_id。
   # 单位注意：_milliseconds 序列本身已是 ms，一律不再乘 1000；比率为 0-1 值（目录 unit="1"）。
   - name: workbuddy-governed-metrics-wired
@@ -232,6 +241,7 @@ groups:
             "metric_id", "RUN-004", "application", ".*"
           )
         labels:
+          metric_id: RUN-004
           window: 5m
           statistic: value
           instrument: timer
@@ -244,6 +254,7 @@ groups:
             "metric_id", "RUN-004", "application", ".*"
           )
         labels:
+          metric_id: RUN-004
           window: 5m
           statistic: count
           instrument: timer
@@ -256,6 +267,7 @@ groups:
             "metric_id", "RUN-004", "application", ".*"
           )
         labels:
+          metric_id: RUN-004
           window: 5m
           statistic: sum
           instrument: timer
@@ -271,6 +283,7 @@ groups:
             "metric_id", "RUN-004", "application", ".*"
           )
         labels:
+          metric_id: RUN-004
           window: 5m
           statistic: p50
           instrument: timer
@@ -286,6 +299,7 @@ groups:
             "metric_id", "RUN-004", "application", ".*"
           )
         labels:
+          metric_id: RUN-004
           window: 5m
           statistic: p95
           instrument: timer
@@ -301,6 +315,7 @@ groups:
             "metric_id", "RUN-004", "application", ".*"
           )
         labels:
+          metric_id: RUN-004
           window: 5m
           statistic: p99
           instrument: timer
@@ -318,6 +333,7 @@ groups:
             "metric_id", "RUN-005", "application", ".*"
           )
         labels:
+          metric_id: RUN-005
           window: 5m
           statistic: value
           instrument: timer
@@ -330,6 +346,7 @@ groups:
             "metric_id", "RUN-005", "application", ".*"
           )
         labels:
+          metric_id: RUN-005
           window: 5m
           statistic: count
           instrument: timer
@@ -342,6 +359,7 @@ groups:
             "metric_id", "RUN-005", "application", ".*"
           )
         labels:
+          metric_id: RUN-005
           window: 5m
           statistic: sum
           instrument: timer
@@ -357,6 +375,7 @@ groups:
             "metric_id", "RUN-005", "application", ".*"
           )
         labels:
+          metric_id: RUN-005
           window: 5m
           statistic: p50
           instrument: timer
@@ -372,6 +391,7 @@ groups:
             "metric_id", "RUN-005", "application", ".*"
           )
         labels:
+          metric_id: RUN-005
           window: 5m
           statistic: p95
           instrument: timer
@@ -387,6 +407,7 @@ groups:
             "metric_id", "RUN-005", "application", ".*"
           )
         labels:
+          metric_id: RUN-005
           window: 5m
           statistic: p99
           instrument: timer
@@ -404,6 +425,7 @@ groups:
             "metric_id", "REL-015", "application", ".*"
           )
         labels:
+          metric_id: REL-015
           window: 5m
           statistic: value
           instrument: timer
@@ -416,6 +438,7 @@ groups:
             "metric_id", "REL-015", "application", ".*"
           )
         labels:
+          metric_id: REL-015
           window: 5m
           statistic: count
           instrument: timer
@@ -428,6 +451,7 @@ groups:
             "metric_id", "REL-015", "application", ".*"
           )
         labels:
+          metric_id: REL-015
           window: 5m
           statistic: sum
           instrument: timer
@@ -443,6 +467,7 @@ groups:
             "metric_id", "REL-015", "application", ".*"
           )
         labels:
+          metric_id: REL-015
           window: 5m
           statistic: p50
           instrument: timer
@@ -458,6 +483,7 @@ groups:
             "metric_id", "REL-015", "application", ".*"
           )
         labels:
+          metric_id: REL-015
           window: 5m
           statistic: p95
           instrument: timer
@@ -473,50 +499,10 @@ groups:
             "metric_id", "REL-015", "application", ".*"
           )
         labels:
+          metric_id: REL-015
           window: 5m
           statistic: p99
           instrument: timer
-      # QLT-003 意图准确率（intent_confidence DistributionSummary：avg=sum/count，分位数用预计算 quantile gauge）
-      - record: workbuddy:metric:window_value
-        expr: |
-          label_replace(
-            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              rate(workbuddy_agent_intent_confidence_sum[5m])
-            )
-            /
-            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              rate(workbuddy_agent_intent_confidence_count[5m])
-            ),
-            "metric_id", "QLT-003", "application", ".*"
-          )
-        labels:
-          window: 5m
-          statistic: value
-          instrument: distribution_summary
-      - record: workbuddy:metric:window_value
-        expr: |
-          label_replace(
-            avg without (quantile, __name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              workbuddy_agent_intent_confidence{quantile="0.5"}
-            ),
-            "metric_id", "QLT-003", "application", ".*"
-          )
-        labels:
-          window: 5m
-          statistic: p50
-          instrument: distribution_summary
-      - record: workbuddy:metric:window_value
-        expr: |
-          label_replace(
-            avg without (quantile, __name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              workbuddy_agent_intent_confidence{quantile="0.95"}
-            ),
-            "metric_id", "QLT-003", "application", ".*"
-          )
-        labels:
-          window: 5m
-          statistic: p95
-          instrument: distribution_summary
       # RUN-011 / RUN-012 token 用量（input / output）
       - record: workbuddy:metric:window_value
         expr: |
@@ -530,6 +516,7 @@ groups:
             "gen_ai_token_type", "input", "application", ".*"
           )
         labels:
+          metric_id: RUN-011
           window: 5m
           statistic: value
           instrument: counter
@@ -545,6 +532,7 @@ groups:
             "gen_ai_token_type", "output", "application", ".*"
           )
         labels:
+          metric_id: RUN-012
           window: 5m
           statistic: value
           instrument: counter
@@ -560,6 +548,7 @@ groups:
             "metric_id", "RUN-014", "application", ".*"
           )
         labels:
+          metric_id: RUN-014
           window: 5m
           statistic: value
           instrument: counter
@@ -579,6 +568,7 @@ groups:
             "metric_id", "RUN-024", "application", ".*"
           )
         labels:
+          metric_id: RUN-024
           window: 5m
           statistic: value
           instrument: counter
@@ -596,6 +586,7 @@ groups:
             "metric_id", "BUS-003", "application", ".*"
           )
         labels:
+          metric_id: BUS-003
           window: 5m
           statistic: value
           instrument: counter
@@ -619,6 +610,7 @@ groups:
             "metric_id", "REL-018", "application", ".*"
           )
         labels:
+          metric_id: REL-018
           window: 5m
           statistic: value
           instrument: counter

@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** SQL/信创 DB adapter; raw OTLP samples are authoritative and windows are materialized on query. */
 @Component
@@ -30,13 +31,15 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final Duration freshnessThreshold;
+    private final BackendMetricCatalog catalog;
 
     @Autowired
     public SqlMetricQueryAdapter(
             MetricFactRepository repository,
             ObjectMapper objectMapper,
-            @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold) {
-        this(repository, objectMapper, Clock.systemUTC(), freshnessThreshold);
+            @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold,
+            BackendMetricCatalog catalog) {
+        this(repository, objectMapper, Clock.systemUTC(), freshnessThreshold, catalog);
     }
 
     SqlMetricQueryAdapter(
@@ -44,10 +47,20 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             ObjectMapper objectMapper,
             Clock clock,
             Duration freshnessThreshold) {
+        this(repository, objectMapper, clock, freshnessThreshold, new BackendMetricCatalog());
+    }
+
+    SqlMetricQueryAdapter(
+            MetricFactRepository repository,
+            ObjectMapper objectMapper,
+            Clock clock,
+            Duration freshnessThreshold,
+            BackendMetricCatalog catalog) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.freshnessThreshold = freshnessThreshold;
+        this.catalog = catalog;
     }
 
     @Override
@@ -90,15 +103,21 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     @Override
     public MetricQueryResult query(MetricQuery query) {
+        BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(query.metricId());
+        MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
+        if (directoryStatus != null) {
+            return MetricQueryResult.empty(query, directoryStatus, "catalog");
+        }
         Duration window = parseWindow(query.window());
         Instant fetchFrom = query.from().minus(window.multipliedBy(2));
-        List<MetricFact> facts = repository
+        Set<String> governedNames = catalog.physicalCanonicalNames(query.metricId());
+        List<MetricFact> facts = deduplicateFacts(repository
                 .findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
                         query.metricId(), fetchFrom, query.to())
                 .stream()
-                .filter(fact -> query.canonicalName().equals(fact.getCanonicalName()))
+                .filter(fact -> governedNames.contains(fact.getCanonicalName()))
                 .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
-                .toList();
+                .toList(), query.canonicalName());
         if (facts.isEmpty()) {
             return noData(query);
         }
@@ -135,8 +154,10 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         points.sort(Comparator.comparing(MetricPoint::timestamp)
                 .thenComparing(point -> canonicalTags(point.tags())));
         long freshness = freshnessSeconds(latestObservedAt);
+        Duration allowedFreshness = catalog.freshnessThreshold(
+                query.metricId(), freshnessThreshold);
         MetricDataStatus status = latestStatus == MetricDataStatus.FRESH
-                && freshness > freshnessThreshold.toSeconds()
+                && freshness > allowedFreshness.toSeconds()
                 ? MetricDataStatus.STALE
                 : latestStatus;
         return new MetricQueryResult(
@@ -204,6 +225,27 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     private MetricQueryResult noData(MetricQuery query) {
         return MetricQueryResult.noData(query, "sql");
+    }
+
+    private static List<MetricFact> deduplicateFacts(
+            List<MetricFact> facts,
+            String currentCanonicalName) {
+        LinkedHashMap<FactSourceIdentity, MetricFact> unique = new LinkedHashMap<>();
+        for (MetricFact fact : facts) {
+            FactSourceIdentity identity = new FactSourceIdentity(
+                    fact.getObservedAt(), fact.getSource(), fact.getWindowStart(), fact.getWindowEnd(),
+                    fact.getAggWindow(), fact.getTagsJson(), fact.getInstrument(), fact.getTemporality());
+            MetricFact existing = unique.get(identity);
+            if (existing == null
+                    || (!currentCanonicalName.equals(existing.getCanonicalName())
+                    && currentCanonicalName.equals(fact.getCanonicalName()))) {
+                unique.put(identity, fact);
+            }
+        }
+        return unique.values().stream()
+                .sorted(Comparator.comparing(MetricFact::getWindowEnd)
+                        .thenComparing(MetricFact::getObservedAt))
+                .toList();
     }
 
     private String writeJson(Object value) {
@@ -284,6 +326,16 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             bounds = List.copyOf(bounds);
         }
     }
+
+    private record FactSourceIdentity(
+            Instant observedAt,
+            String source,
+            Instant windowStart,
+            Instant windowEnd,
+            String window,
+            String tagsJson,
+            MetricInstrument instrument,
+            MetricAggregationTemporality temporality) { }
 
     private static final class RollingAggregate {
         private final List<Double> bounds;

@@ -28,26 +28,41 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
     private final PrometheusRangeClient client;
     private final Clock clock;
     private final Duration freshnessThreshold;
+    private final BackendMetricCatalog catalog;
 
     @Autowired
     public PrometheusMetricQueryAdapter(
             PrometheusRangeClient client,
-            @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold) {
-        this(client, Clock.systemUTC(), freshnessThreshold);
+            @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold,
+            BackendMetricCatalog catalog) {
+        this(client, Clock.systemUTC(), freshnessThreshold, catalog);
     }
 
     PrometheusMetricQueryAdapter(
             PrometheusRangeClient client,
             Clock clock,
             Duration freshnessThreshold) {
+        this(client, clock, freshnessThreshold, new BackendMetricCatalog());
+    }
+
+    PrometheusMetricQueryAdapter(
+            PrometheusRangeClient client,
+            Clock clock,
+            Duration freshnessThreshold,
+            BackendMetricCatalog catalog) {
         this.client = client;
         this.clock = clock;
         this.freshnessThreshold = freshnessThreshold;
+        this.catalog = catalog;
     }
 
     @Override
     public MetricQueryResult query(MetricQuery query) {
         String promql = buildPromql(query);
+        MetricDataStatus directoryStatus = catalog.describe(query.metricId()).directoryDataStatus();
+        if (directoryStatus != null) {
+            return MetricQueryResult.empty(query, directoryStatus, "catalog");
+        }
         try {
             List<PrometheusRangeClient.PrometheusSeries> series = client.queryRange(
                     promql, query.from(), query.to(), query.window());
@@ -93,7 +108,9 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                 .toList();
         Instant updatedAt = points.stream().map(MetricPoint::timestamp).max(Instant::compareTo).orElseThrow();
         long freshness = Math.max(0, Duration.between(updatedAt, clock.instant()).toSeconds());
-        MetricDataStatus status = freshness > freshnessThreshold.toSeconds()
+        Duration allowedFreshness = catalog.freshnessThreshold(
+                query.metricId(), freshnessThreshold);
+        MetricDataStatus status = freshness > allowedFreshness.toSeconds()
                 ? MetricDataStatus.STALE
                 : MetricDataStatus.FRESH;
         return new MetricQueryResult(

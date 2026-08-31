@@ -135,6 +135,7 @@ public class BackendMetricCatalog {
                 canonical.allowedTags(), canonical.fixedTags(),
                 requested.targetStatus(), requested.thresholdOperator(),
                 requested.warningThreshold(), requested.riskThreshold(), requested.direction(),
+                requested.freshnessSla(),
                 requested.derivedSourceIds(), requested.derivedFormula(),
                 requested.minimumSampleCount());
     }
@@ -149,6 +150,37 @@ public class BackendMetricCatalog {
             names.addAll(requested.legacyCanonicalNames());
         }
         return java.util.Collections.unmodifiableSet(names);
+    }
+
+    /** Convert the catalog cadence into a conservative staleness budget. */
+    public Duration freshnessThreshold(String metricId, Duration realtimeDefault) {
+        if (realtimeDefault == null || realtimeDefault.isZero() || realtimeDefault.isNegative()) {
+            throw new IllegalArgumentException("Realtime freshness default must be positive");
+        }
+        String raw = requireDefinition(metricId).freshnessSla().trim();
+        if (raw.startsWith("P")) {
+            try {
+                Duration parsed = Duration.parse(raw);
+                if (!parsed.isZero() && !parsed.isNegative()) {
+                    return parsed;
+                }
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // Descriptive workbook values are handled below.
+            }
+        }
+        if (raw.contains("实时")) {
+            return realtimeDefault;
+        }
+        if (raw.contains("日批")) {
+            return Duration.ofHours(36);
+        }
+        if (raw.contains("周批") || raw.contains("评估批次")) {
+            return Duration.ofDays(8);
+        }
+        if (raw.contains("月报")) {
+            return Duration.ofDays(32);
+        }
+        return realtimeDefault;
     }
 
     /**
@@ -680,6 +712,7 @@ public class BackendMetricCatalog {
             String warningThreshold,
             String riskThreshold,
             String direction,
+            String freshnessSla,
             List<String> derivedSourceIds,
             String derivedFormula,
             Integer minimumSampleCount) {

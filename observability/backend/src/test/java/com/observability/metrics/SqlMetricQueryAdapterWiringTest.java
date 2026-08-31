@@ -18,7 +18,8 @@ class SqlMetricQueryAdapterWiringTest {
                     ApplicationConversionService.getSharedInstance()))
             .withUserConfiguration(AdapterConfiguration.class)
             .withBean(MetricFactRepository.class, () -> mock(MetricFactRepository.class))
-            .withBean(ObjectMapper.class, ObjectMapper::new);
+            .withBean(ObjectMapper.class, ObjectMapper::new)
+            .withBean(BackendMetricCatalog.class, BackendMetricCatalog::new);
 
     @Test
     void defaultSpringConfigurationSelectsTheRuntimeConstructor() {
