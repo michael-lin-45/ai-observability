@@ -14,6 +14,7 @@ import com.observability.service.InsightsEngineService;
 import com.observability.service.MetricsQueryService;
 import com.observability.service.RedisMetricsService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -29,7 +31,7 @@ class InsightProvenanceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void everyMetricInsightContainsEvidenceAndWaitingSourcesNeverBecomeNumericFacts() {
+    void everyMetricInsightContainsEvidenceAndOnlyAvailableSourcesBecomeNumericFacts() {
         MetricsQueryService metrics = mock(MetricsQueryService.class);
         when(metrics.queryGoverned(any(MetricQuery.class))).thenAnswer(invocation -> {
             MetricQuery query = invocation.getArgument(0);
@@ -60,9 +62,10 @@ class InsightProvenanceTest {
         }
 
         Map<String, Object> latency = cards.get(0);
-        assertThat(latency.get("value")).isNull();
+        assertThat(latency.get("metricId")).isEqualTo("RUN-001");
+        assertThat(latency.get("value")).isEqualTo(1_250.0);
         assertThat(((Map<String, Object>) latency.get("evidence")).get("sourceStatus"))
-                .isEqualTo("WAITING_EXTERNAL");
+                .isEqualTo("FRESH");
 
         Map<String, Object> intentAccuracy = cards.get(1);
         assertThat(intentAccuracy.get("metricId")).isEqualTo("QLT-025");
@@ -76,7 +79,10 @@ class InsightProvenanceTest {
         assertThat(businessCompletion.get("value")).isNull();
         assertThat(((Map<String, Object>) businessCompletion.get("evidence")).get("sourceStatus"))
                 .isEqualTo("WAITING_EXTERNAL");
-        verifyNoInteractions(metrics);
+
+        ArgumentCaptor<MetricQuery> query = ArgumentCaptor.forClass(MetricQuery.class);
+        verify(metrics).queryGoverned(query.capture());
+        assertThat(query.getValue().metricId()).isEqualTo("RUN-001");
     }
 
     @Test
