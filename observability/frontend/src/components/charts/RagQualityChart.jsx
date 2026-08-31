@@ -1,5 +1,5 @@
 import React from 'react';
-import ReactEChartsCore from 'echarts-for-react';
+import ReactEChartsCore from './EChart';
 
 /**
  * RagQualityChart — RAG 检索质量子面板：Top-K 相关性 / 命中率分布折线图。

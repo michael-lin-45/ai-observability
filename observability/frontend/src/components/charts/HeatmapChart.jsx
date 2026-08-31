@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import ReactEChartsCore from 'echarts-for-react';
+import ReactEChartsCore from './EChart';
 import {
   computeCramersV,
   computeTopConfusionPairs,

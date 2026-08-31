@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, Table, Empty, Spin, Typography, Tag } from 'antd';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import Spin from 'antd/es/spin';
+import Table from 'antd/es/table';
+import Tag from 'antd/es/tag';
+import Typography from 'antd/es/typography';
 import { SettingOutlined } from '@ant-design/icons';
 import { fetchSettings } from '../api/client';
 

@@ -1,19 +1,26 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { Layout, Typography, Select, Button, Tag, Alert, Grid } from 'antd';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
+import Grid from 'antd/es/grid';
+import Layout from 'antd/es/layout';
+import Select from 'antd/es/select';
+import Tag from 'antd/es/tag';
+import Typography from 'antd/es/typography';
 import { ReloadOutlined } from '@ant-design/icons';
 import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
-import DashboardPage from '../pages/DashboardPage';
-import SessionViewerPage from '../pages/SessionViewerPage';
-import TraceExplorerPage from '../pages/TraceExplorerPage';
-import AIInsightsPage from '../pages/AIInsightsPage';
-import MetricsMonitorPage from '../pages/MetricsMonitorPage';
-import LogViewerPage from '../pages/LogViewerPage';
-import AlertRulesPage from '../pages/AlertRulesPage';
-import SettingsPage from '../pages/SettingsPage';
 import SessionReplay from './SessionReplay';
 import { useAppContext } from '../context/AppContext';
+
+const DashboardPage = lazy(() => import('../pages/DashboardPage'));
+const SessionViewerPage = lazy(() => import('../pages/SessionViewerPage'));
+const TraceExplorerPage = lazy(() => import('../pages/TraceExplorerPage'));
+const AIInsightsPage = lazy(() => import('../pages/AIInsightsPage'));
+const MetricsMonitorPage = lazy(() => import('../pages/MetricsMonitorPage'));
+const LogViewerPage = lazy(() => import('../pages/LogViewerPage'));
+const AlertRulesPage = lazy(() => import('../pages/AlertRulesPage'));
+const SettingsPage = lazy(() => import('../pages/SettingsPage'));
 
 const { Content } = Layout;
 const { Title } = Typography;
@@ -200,17 +207,19 @@ function AppLayout() {
           }}
         >
           <RouteErrorBoundary key={location.pathname} onRetry={() => { /* key 由 location 变化驱动重挂载 */ }}>
-            <Routes>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/session" element={<SessionViewerPage />} />
-              <Route path="/trace" element={<TraceExplorerPage />} />
-              <Route path="/insight" element={<AIInsightsPage />} />
-              <Route path="/catalog" element={<MetricsMonitorPage />} />
-              <Route path="/logs" element={<LogViewerPage />} />
-              <Route path="/alerts" element={<AlertRulesPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-            </Routes>
+            <Suspense fallback={<div role="status" aria-live="polite">页面加载中…</div>}>
+              <Routes>
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/session" element={<SessionViewerPage />} />
+                <Route path="/trace" element={<TraceExplorerPage />} />
+                <Route path="/insight" element={<AIInsightsPage />} />
+                <Route path="/catalog" element={<MetricsMonitorPage />} />
+                <Route path="/logs" element={<LogViewerPage />} />
+                <Route path="/alerts" element={<AlertRulesPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+              </Routes>
+            </Suspense>
           </RouteErrorBoundary>
         </Content>
       </Layout>

@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { ConfigProvider } from 'antd';
+import ConfigProvider from 'antd/es/config-provider';
 import AppLayout from './components/AppLayout';
 import { AppProvider } from './context/AppContext';
 import antdTheme from './theme/antdTheme';

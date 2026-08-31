@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, Table, Empty, Spin } from 'antd';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import Spin from 'antd/es/spin';
+import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import BoxplotChart from '../components/charts/BoxplotChart';
 import ScatterChart from '../components/charts/ScatterChart';

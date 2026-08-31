@@ -1,6 +1,9 @@
 import React from 'react';
-import { Card, Table, Tag, Empty } from 'antd';
-import ReactEChartsCore from 'echarts-for-react';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import Table from 'antd/es/table';
+import Tag from 'antd/es/tag';
+import ReactEChartsCore from './charts/EChart';
 import { DemoBadge } from './InsightKpiCard';
 import RagQualityChart from './charts/RagQualityChart';
 import { getRagMock } from '../services/mockInsights';

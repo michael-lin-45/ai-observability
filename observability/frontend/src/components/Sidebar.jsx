@@ -1,6 +1,7 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Layout, Menu } from 'antd';
+import Layout from 'antd/es/layout';
+import Menu from 'antd/es/menu';
 import {
   DashboardOutlined,
   MessageOutlined,

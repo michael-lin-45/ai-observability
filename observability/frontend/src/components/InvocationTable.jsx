@@ -1,5 +1,8 @@
 import React from 'react';
-import { Table, Tag, Empty, Typography } from 'antd';
+import Empty from 'antd/es/empty';
+import Table from 'antd/es/table';
+import Tag from 'antd/es/tag';
+import Typography from 'antd/es/typography';
 import { toInvocationRows } from '../services/insightAdapters';
 
 const { Text } = Typography;

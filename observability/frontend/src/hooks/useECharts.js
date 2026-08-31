@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
-import * as echarts from 'echarts';
+import echarts from '../lib/echarts';
 
 /**
  * useECharts — 图表统一 Hook

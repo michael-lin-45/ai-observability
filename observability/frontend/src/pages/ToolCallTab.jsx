@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, Table, Empty, Spin, Statistic, Space } from 'antd';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import Space from 'antd/es/space';
+import Spin from 'antd/es/spin';
+import Statistic from 'antd/es/statistic';
+import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import { fetchInvocations } from '../api/client';
 

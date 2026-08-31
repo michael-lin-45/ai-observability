@@ -1,5 +1,8 @@
 package com.observability.session;
 
+import com.observability.model.ToolCall;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,9 +11,43 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionSchemaContractTest {
+
+    @Test
+    void toolCallIndexUsesPhysicalColumnsInJpaAndExecutableSchema() {
+        Table table = ToolCall.class.getAnnotation(Table.class);
+        assertThat(table).isNotNull();
+        assertThat(Arrays.stream(table.indexes())
+                .filter(index -> "idx_mcp_name".equals(index.name()))
+                .map(Index::columnList))
+                .containsExactly("tool_name, \"timestamp\"");
+
+        EmbeddedDatabase database = new EmbeddedDatabaseBuilder()
+                .generateUniqueName(true)
+                .setType(EmbeddedDatabaseType.H2)
+                .build();
+        try {
+            new ResourceDatabasePopulator(new ClassPathResource("schema.sql"))
+                    .execute(database);
+
+            JdbcTemplate jdbc = new JdbcTemplate(database);
+            List<String> columns = jdbc.query(
+                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.INDEX_COLUMNS "
+                            + "WHERE TABLE_NAME = ? AND INDEX_NAME = ? ORDER BY ORDINAL_POSITION",
+                    (resultSet, rowNumber) -> resultSet.getString("COLUMN_NAME"),
+                    "TOOL_CALLS",
+                    "IDX_MCP_NAME");
+
+            assertThat(columns).containsExactly("TOOL_NAME", "timestamp");
+        } finally {
+            database.shutdown();
+        }
+    }
 
     @Test
     void schemaIsIdempotentAndContainsSessionEventReliabilityTables() {

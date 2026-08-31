@@ -1,5 +1,9 @@
 import React, { useState, useEffect, Suspense } from 'react';
-import { Card, Tabs, Spin, Alert, Button } from 'antd';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
+import Card from 'antd/es/card';
+import Spin from 'antd/es/spin';
+import Tabs from 'antd/es/tabs';
 import { on } from '../utils/nav';
 import { TAB_ITEMS } from './aiInsights.tabs';
 

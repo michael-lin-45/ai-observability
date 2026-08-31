@@ -1,6 +1,6 @@
 import React from 'react';
-import ReactEChartsCore from 'echarts-for-react';
-import { Empty } from 'antd';
+import ReactEChartsCore from './EChart';
+import Empty from 'antd/es/empty';
 
 /**
  * FunnelChart — ECharts 漏斗图

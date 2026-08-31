@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, Table, Empty, Spin } from 'antd';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import Spin from 'antd/es/spin';
+import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import FunnelChart from '../components/charts/FunnelChart';
 import InsightKpiCard, { DemoBadge } from '../components/InsightKpiCard';
-import ReactEChartsCore from 'echarts-for-react';
+import ReactEChartsCore from '../components/charts/EChart';
 import { fetchConversionFunnel } from '../api/client';
 import { toFunnelChartData, isEmpty } from '../services/insightAdapters';
 import { getConversionFunnelMock } from '../services/mockInsights';

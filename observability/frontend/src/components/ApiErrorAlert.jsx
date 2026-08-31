@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'antd';
+import Alert from 'antd/es/alert';
 
 /**
  * ApiErrorAlert — 统一 API 错误提示横幅（T-G 错误态）

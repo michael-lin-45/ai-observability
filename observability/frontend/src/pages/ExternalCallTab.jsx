@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, Segmented, Spin, Empty } from 'antd';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import Segmented from 'antd/es/segmented';
+import Spin from 'antd/es/spin';
 import { fetchInvocations } from '../api/client';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import InsightKpiCard, { DemoBadge } from '../components/InsightKpiCard';

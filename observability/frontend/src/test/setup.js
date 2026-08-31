@@ -2,6 +2,18 @@
 import '@testing-library/jest-dom';
 
 if (typeof window !== 'undefined') {
+  const noop = () => {};
+
+  if (typeof HTMLCanvasElement !== 'undefined') {
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      value: () => null,
+    });
+  }
+
+  const nativeGetComputedStyle = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (element) => nativeGetComputedStyle(element);
+
   // antd v5 响应式断点依赖 matchMedia（jsdom 未实现）
   if (!window.matchMedia) {
     window.matchMedia = (query) => ({
@@ -23,7 +35,5 @@ if (typeof window !== 'undefined') {
       disconnect() {}
     };
   }
-  if (!window.scrollTo) {
-    window.scrollTo = () => {};
-  }
+  window.scrollTo = noop;
 }

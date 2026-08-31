@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Empty, Grid, Input, Modal, Segmented, Spin } from 'antd';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
+import Empty from 'antd/es/empty';
+import Grid from 'antd/es/grid';
+import Input from 'antd/es/input';
+import Modal from 'antd/es/modal';
+import Segmented from 'antd/es/segmented';
+import Spin from 'antd/es/spin';
 import { ClockCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import MiniSpark from '../components/charts/MiniSpark';

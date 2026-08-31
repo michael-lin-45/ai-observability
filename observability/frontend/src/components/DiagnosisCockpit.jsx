@@ -1,17 +1,15 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { itab } from '../utils/nav';
-import {
-  Card,
-  Table,
-  Tag,
-  Empty,
-  Spin,
-  Button,
-  Alert,
-  Tooltip,
-  message,
-} from 'antd';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import message from 'antd/es/message';
+import Spin from 'antd/es/spin';
+import Table from 'antd/es/table';
+import Tag from 'antd/es/tag';
+import Tooltip from 'antd/es/tooltip';
 import {
   ThunderboltOutlined,
   WarningOutlined,
@@ -19,8 +17,8 @@ import {
   ApartmentOutlined,
   DotChartOutlined,
 } from '@ant-design/icons';
-import ReactEChartsCore from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactEChartsCore from './charts/EChart';
+import echarts from '../lib/echarts';
 import InsightEvidenceLine from './InsightEvidenceLine';
 import {
   fetchInsightsReport,
