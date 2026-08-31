@@ -14,7 +14,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "token_cost", indexes = {
-    @Index(name = "idx_tc_intent", columnList = "intent, timestamp")
+    @Index(name = "idx_tc_intent", columnList = "intent, \"timestamp\"")
 })
 @Data
 @NoArgsConstructor

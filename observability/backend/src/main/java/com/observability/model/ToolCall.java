@@ -14,7 +14,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "tool_calls", indexes = {
-    @Index(name = "idx_mcp_name", columnList = "toolName, timestamp")
+    @Index(name = "idx_mcp_name", columnList = "tool_name, \"timestamp\"")
 })
 @Data
 @NoArgsConstructor

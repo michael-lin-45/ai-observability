@@ -9,7 +9,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "metrics_agg", indexes = {
-    @Index(name = "idx_metrics_name_ts", columnList = "metricName, timestamp"),
+    @Index(name = "idx_metrics_name_ts", columnList = "metric_name, \"timestamp\""),
     @Index(name = "idx_metrics_window", columnList = "aggWindow")
 })
 public class MetricsAgg {

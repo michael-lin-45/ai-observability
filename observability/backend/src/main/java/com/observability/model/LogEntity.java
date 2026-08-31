@@ -9,9 +9,9 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "logs", indexes = {
-    @Index(name = "idx_logs_time", columnList = "timestamp"),
+    @Index(name = "idx_logs_time", columnList = "\"timestamp\""),
     @Index(name = "idx_logs_trace", columnList = "traceId"),
-    @Index(name = "idx_logs_level", columnList = "level")
+    @Index(name = "idx_logs_level", columnList = "\"level\"")
 })
 public class LogEntity {
 

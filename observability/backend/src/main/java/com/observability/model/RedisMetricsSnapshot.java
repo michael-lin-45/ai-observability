@@ -9,8 +9,8 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "redis_metrics_snapshot", indexes = {
-    @Index(name = "idx_rms_key_ts", columnList = "metricKey, timestamp"),
-    @Index(name = "idx_rms_ts", columnList = "timestamp")
+    @Index(name = "idx_rms_key_ts", columnList = "metric_key, \"timestamp\""),
+    @Index(name = "idx_rms_ts", columnList = "\"timestamp\"")
 })
 public class RedisMetricsSnapshot {
 

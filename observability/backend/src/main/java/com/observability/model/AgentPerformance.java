@@ -14,7 +14,7 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "agent_performance", indexes = {
-    @Index(name = "idx_ap_agent", columnList = "agentName, timestamp")
+    @Index(name = "idx_ap_agent", columnList = "agent_name, \"timestamp\"")
 })
 @Data
 @NoArgsConstructor
