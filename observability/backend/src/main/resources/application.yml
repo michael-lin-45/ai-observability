@@ -94,6 +94,9 @@ management:
 # Prometheus 是默认热查询层；改为 sql 即可完全绕过 Prometheus。
 # 权威 metric_fact 写入始终开启，不依赖 Prometheus remote-write。
 observability:
+  demo:
+    # Disabled by default: generated rows are never production/acceptance evidence.
+    seed-business-events: ${OBS_DEMO_SEED_BUSINESS_EVENTS:false}
   alerts:
     # DEMO 默认由本进程定时求值；生产多副本只允许 leader/统一调度节点设为 true。
     scheduler-enabled: ${OBS_ALERT_SCHEDULER_ENABLED:true}

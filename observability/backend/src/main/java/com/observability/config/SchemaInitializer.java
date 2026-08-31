@@ -10,6 +10,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -35,18 +36,24 @@ public class SchemaInitializer {
     @Autowired
     private BusinessEventRepository businessEventRepository;
 
+    @Value("${observability.demo.seed-business-events:false}")
+    private boolean seedBusinessEventsEnabled;
+
     @EventListener(ApplicationReadyEvent.class)
     public void initializeSchema() {
         try (Connection conn = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("schema.sql"));
             log.info("[SchemaInitializer] Schema initialization completed successfully");
         } catch (Exception e) {
-            log.warn("[SchemaInitializer] Schema initialization failed (tables may already exist): {}", e.getMessage());
+            log.warn("[SchemaInitializer] Schema initialization failed: errorType={}",
+                    e.getClass().getSimpleName());
         }
         // T-B：幂等种子 5 条默认告警规则（schema 已建表，确保 table 存在后再写入）
         seedDefaultAlertRules();
-        // V23 M1/M2：幂等种子业务埋点（业务引导办理 1,284 / 转人工 96，演示真值）
-        seedBusinessEvents();
+        // Demo fixtures are opt-in and must never be confused with observed facts.
+        if (seedBusinessEventsEnabled) {
+            seedBusinessEvents();
+        }
     }
 
     /** T-B 默认 5 条规则种子（§3.2⑤）。幂等：已存在则跳过。 */
@@ -100,14 +107,15 @@ public class SchemaInitializer {
             alertRuleRepository.saveAll(defaults);
             log.info("[SchemaInitializer] Seeded {} default alert rules", defaults.size());
         } catch (Exception e) {
-            log.warn("[SchemaInitializer] Failed to seed default alert rules: {}", e.getMessage());
+            log.warn("[SchemaInitializer] Failed to seed default alert rules: errorType={}",
+                    e.getClass().getSimpleName());
         }
     }
 
     /**
-     * V23 M1/M2 业务埋点种子（§8.1.9 / 任务分解 B2）。
-     * 幂等：business_events 非空则跳过。演示真值：mbank_card_click=1,284 / mbank_human_click=96。
-     * 时间统一北京时间；card_type / source 按维度分布，供前端 groupBy 聚合校验。
+     * V23 M1/M2 业务埋点演示种子（§8.1.9 / 任务分解 B2）。
+     * 幂等：business_events 非空则跳过。固定数量只是显式启用后的演示夹具，不是观测事实。
+     * 固定时间和 event_id 保证可复现；channel=demo 使查询层可明确排除演示数据。
      */
     private void seedBusinessEvents() {
         try {
@@ -115,14 +123,14 @@ public class SchemaInitializer {
                 return;
             }
             List<BusinessEvent> rows = new java.util.ArrayList<>();
-            Instant base = Instant.now().minusSeconds(3L * 86400);
+            Instant base = Instant.parse("2026-08-01T00:00:00Z");
             String[] cardTypes = {"credit_card", "debit_card", "loan", "wealth"};
             String[] sources = {"chat_bar", "card_menu", "timeout"};
-            String[] channels = {"app", "miniprogram"};
 
             // 业务引导办理 1,284
             for (int i = 0; i < 1284; i++) {
                 BusinessEvent e = new BusinessEvent();
+                e.setEventId("demo-card-" + i);
                 e.setSessionId("s-card-" + i);
                 e.setTraceId("t-card-" + i);
                 e.setUserId("u-" + (i % 200));
@@ -130,13 +138,14 @@ public class SchemaInitializer {
                 e.setEventType("mbank_card_click");
                 e.setCardType(cardTypes[i % cardTypes.length]);
                 e.setSource(null);
-                e.setChannel(channels[i % channels.length]);
+                e.setChannel("demo");
                 e.setCreatedAt(base.plusSeconds((long) i * 120));
                 rows.add(e);
             }
             // 转人工 96
             for (int i = 0; i < 96; i++) {
                 BusinessEvent e = new BusinessEvent();
+                e.setEventId("demo-human-" + i);
                 e.setSessionId("s-human-" + i);
                 e.setTraceId("t-human-" + i);
                 e.setUserId("u-" + (i % 50));
@@ -144,14 +153,15 @@ public class SchemaInitializer {
                 e.setEventType("mbank_human_click");
                 e.setCardType(null);
                 e.setSource(sources[i % sources.length]);
-                e.setChannel(channels[i % channels.length]);
+                e.setChannel("demo");
                 e.setCreatedAt(base.plusSeconds((long) i * 1500));
                 rows.add(e);
             }
             businessEventRepository.saveAll(rows);
             log.info("[SchemaInitializer] Seeded {} business_events (card_click=1284, human_click=96)", rows.size());
         } catch (Exception e) {
-            log.warn("[SchemaInitializer] Failed to seed business_events: {}", e.getMessage());
+            log.warn("[SchemaInitializer] Failed to seed business_events: errorType={}",
+                    e.getClass().getSimpleName());
         }
     }
 }

@@ -405,6 +405,7 @@ CREATE TABLE IF NOT EXISTS ai_action_audit (
 
 CREATE TABLE IF NOT EXISTS business_events (
     id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id    VARCHAR(128),            -- 客户端幂等键；旧客户端可为空
     session_id  VARCHAR(64),
     trace_id    VARCHAR(64),
     user_id     VARCHAR(64),
@@ -413,8 +414,21 @@ CREATE TABLE IF NOT EXISTS business_events (
     card_type   VARCHAR(32),            -- 仅 mbank_card_click：卡片业务类型
     source      VARCHAR(32),            -- 仅 mbank_human_click：chat_bar|card_menu|timeout（可 groupBy）
     channel     VARCHAR(32),
+    page        VARCHAR(64),
+    duration_ms BIGINT,
+    result      VARCHAR(16),
+    app_version VARCHAR(32),
+    endpoint    VARCHAR(128),
     created_at  TIMESTAMP
 );
+-- Existing H2 files predate these columns; keep startup migration idempotent.
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS event_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS page VARCHAR(64);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS duration_ms BIGINT;
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS result VARCHAR(16);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS app_version VARCHAR(32);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS endpoint VARCHAR(128);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_be_event_id ON business_events(event_id);
 CREATE INDEX IF NOT EXISTS idx_be_type_time ON business_events(event_type, created_at);
 CREATE INDEX IF NOT EXISTS idx_be_sid       ON business_events(session_id);
 CREATE INDEX IF NOT EXISTS idx_be_src       ON business_events(event_type, source);  -- 按 source 聚合索引

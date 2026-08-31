@@ -1,30 +1,49 @@
 package com.observability.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 /**
  * 业务埋点入库请求 — POST /api/v1/business-events。
  *
  * <p>校验规则（错误码见 §7.3）：
  * <ul>
- *   <li>{@code event_type} 必填，取值 mbank_card_click / mbank_human_click（40001 无效）</li>
+     *   <li>{@code event_type} 必填，且必须属于受控移动端事件集合（40001 无效）</li>
  *   <li>mbank_card_click 必传 {@code card_type}（40002 缺必传维度）</li>
  *   <li>mbank_human_click 必传 {@code source}（40002 缺必传维度）</li>
  * </ul>
  */
 public class BusinessEventIngestRequest {
 
+    @JsonAlias("event_id")
+    private String eventId;
+    @JsonAlias("session_id")
     private String sessionId;
+    @JsonAlias("trace_id")
     private String traceId;
+    @JsonAlias("user_id")
     private String userId;
     private String agent;
 
+    @JsonAlias("event_type")
     private String eventType;
 
+    @JsonAlias("card_type")
     private String cardType;
     private String source;
     private String channel;
+    private String page;
+    @JsonAlias("duration_ms")
+    private Long durationMs;
+    private String result;
+    @JsonAlias("app_version")
+    private String appVersion;
+    private String endpoint;
 
-    /** ISO-8601 时间戳字符串（北京时间），如 2026-07-23T10:00:00+08:00；为空则用当前时间 */
+    /** ISO-8601 时间戳字符串（可带时区偏移）；为空则使用服务端接收时间。 */
     private String ts;
+
+    public String getEventId() { return eventId; }
+    public void setEventId(String eventId) { this.eventId = eventId; }
 
     public String getSessionId() { return sessionId; }
     public void setSessionId(String sessionId) { this.sessionId = sessionId; }
@@ -49,6 +68,21 @@ public class BusinessEventIngestRequest {
 
     public String getChannel() { return channel; }
     public void setChannel(String channel) { this.channel = channel; }
+
+    public String getPage() { return page; }
+    public void setPage(String page) { this.page = page; }
+
+    public Long getDurationMs() { return durationMs; }
+    public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
+
+    public String getResult() { return result; }
+    public void setResult(String result) { this.result = result; }
+
+    public String getAppVersion() { return appVersion; }
+    public void setAppVersion(String appVersion) { this.appVersion = appVersion; }
+
+    public String getEndpoint() { return endpoint; }
+    public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
 
     public String getTs() { return ts; }
     public void setTs(String ts) { this.ts = ts; }

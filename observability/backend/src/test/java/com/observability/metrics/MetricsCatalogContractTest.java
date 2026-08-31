@@ -81,6 +81,11 @@ class MetricsCatalogContractTest {
 
     @Test
     void waitingStatusesCarryExternalEvaluationSemantics() {
+        assertThat(catalog.listCatalog().stream()
+                .filter(entry -> entry.metricId().equals("RUN-001"))
+                .findFirst()).hasValueSatisfying(entry ->
+                        assertThat(entry.status())
+                                .isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE));
         assertThat(catalog.listCatalog()).anySatisfy(entry ->
                 assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL));
         assertThat(catalog.listCatalog()).anySatisfy(entry ->

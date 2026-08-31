@@ -230,21 +230,26 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private static List<MetricFact> deduplicateFacts(
             List<MetricFact> facts,
             String currentCanonicalName) {
-        LinkedHashMap<FactSourceIdentity, MetricFact> unique = new LinkedHashMap<>();
+        LinkedHashMap<FactSourceIdentity, List<MetricFact>> grouped = new LinkedHashMap<>();
         for (MetricFact fact : facts) {
             FactSourceIdentity identity = new FactSourceIdentity(
                     fact.getObservedAt(), fact.getSource(), fact.getWindowStart(), fact.getWindowEnd(),
                     fact.getAggWindow(), fact.getTagsJson(), fact.getInstrument(), fact.getTemporality());
-            MetricFact existing = unique.get(identity);
-            if (existing == null
-                    || (!currentCanonicalName.equals(existing.getCanonicalName())
-                    && currentCanonicalName.equals(fact.getCanonicalName()))) {
-                unique.put(identity, fact);
-            }
+            grouped.computeIfAbsent(identity, ignored -> new ArrayList<>()).add(fact);
         }
-        return unique.values().stream()
+        List<MetricFact> unique = new ArrayList<>();
+        grouped.values().forEach(group -> {
+            List<MetricFact> current = group.stream()
+                    .filter(fact -> currentCanonicalName.equals(fact.getCanonicalName()))
+                    .toList();
+            // Prefer current-name facts over equivalent legacy dual-writes.
+            // Multiple current-name DELTA facts are distinct source events.
+            unique.addAll(current.isEmpty() ? group : current);
+        });
+        return unique.stream()
                 .sorted(Comparator.comparing(MetricFact::getWindowEnd)
-                        .thenComparing(MetricFact::getObservedAt))
+                        .thenComparing(MetricFact::getObservedAt)
+                        .thenComparing(MetricFact::getId))
                 .toList();
     }
 

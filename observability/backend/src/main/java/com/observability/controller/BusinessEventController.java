@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 业务埋点控制器 — M1/M2 真实业务埋点入库与聚合。
@@ -31,6 +32,16 @@ public class BusinessEventController {
 
     private static final String CARD_CLICK = "mbank_card_click";
     private static final String HUMAN_CLICK = "mbank_human_click";
+    private static final String PAGE_VIEW = "mbank_page_view";
+    private static final String SESSION_START = "mbank_session_start";
+    private static final String ONLINE_HEARTBEAT = "mbank_online_heartbeat";
+    private static final String QUESTION_SUBMIT = "mbank_question_submit";
+    private static final String CLIENT_TIMING = "mbank_turn_client_timing";
+    private static final Set<String> EVENT_TYPES = Set.of(
+            CARD_CLICK, HUMAN_CLICK, PAGE_VIEW, SESSION_START,
+            ONLINE_HEARTBEAT, QUESTION_SUBMIT, CLIENT_TIMING);
+    private static final Set<String> TIMING_RESULTS = Set.of(
+            "completed", "error", "cancelled");
 
     private final BusinessEventService businessEventService;
     private final BusinessEventQueryService queryService;
@@ -45,8 +56,8 @@ public class BusinessEventController {
     @PostMapping
     public ApiResponse<Void> ingest(@RequestBody BusinessEventIngestRequest req) {
         String eventType = req.getEventType();
-        if (!CARD_CLICK.equals(eventType) && !HUMAN_CLICK.equals(eventType)) {
-            return ApiResponse.error(40001, "invalid event_type: " + eventType);
+        if (!EVENT_TYPES.contains(eventType)) {
+            return ApiResponse.error(40001, "invalid event_type");
         }
         if (CARD_CLICK.equals(eventType)
                 && (req.getCardType() == null || req.getCardType().isBlank())) {
@@ -56,11 +67,29 @@ public class BusinessEventController {
                 && (req.getSource() == null || req.getSource().isBlank())) {
             return ApiResponse.error(40002, "mbank_human_click requires source");
         }
+        if (PAGE_VIEW.equals(eventType)
+                && (req.getPage() == null || req.getPage().isBlank())) {
+            return ApiResponse.error(40002, "mbank_page_view requires page");
+        }
+        if ((SESSION_START.equals(eventType)
+                || ONLINE_HEARTBEAT.equals(eventType)
+                || QUESTION_SUBMIT.equals(eventType))
+                && (req.getSessionId() == null || req.getSessionId().isBlank())) {
+            return ApiResponse.error(40002, eventType + " requires session_id");
+        }
+        if (CLIENT_TIMING.equals(eventType)
+                && (req.getDurationMs() == null
+                || req.getDurationMs() < 0
+                || req.getDurationMs() > 3_600_000
+                || !TIMING_RESULTS.contains(req.getResult()))) {
+            return ApiResponse.error(40002,
+                    "mbank_turn_client_timing requires bounded duration_ms and valid result");
+        }
         try {
-            businessEventService.ingest(req);
-            return ApiResponse.ok(null);
+            boolean inserted = businessEventService.ingest(req);
+            return ApiResponse.ok(null, inserted ? "ok" : "duplicate");
         } catch (Exception e) {
-            return ApiResponse.error(500, "ingest failed: " + e.getMessage());
+            return ApiResponse.error(500, "ingest failed");
         }
     }
 
@@ -76,7 +105,7 @@ public class BusinessEventController {
             Instant toI = parseInstant(to);
             return ApiResponse.ok(queryService.aggregate(event, groupBy, fromI, toI));
         } catch (Exception e) {
-            return ApiResponse.error(500, "aggregate failed: " + e.getMessage());
+            return ApiResponse.error(500, "aggregate failed");
         }
     }
 
@@ -91,7 +120,7 @@ public class BusinessEventController {
             Instant toI = parseInstant(to);
             return ApiResponse.ok(queryService.getEventCount(event, fromI, toI));
         } catch (Exception e) {
-            return ApiResponse.error(500, "count failed: " + e.getMessage());
+            return ApiResponse.error(500, "count failed");
         }
     }
 

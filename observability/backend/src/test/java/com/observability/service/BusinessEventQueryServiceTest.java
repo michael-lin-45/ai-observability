@@ -21,13 +21,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * BusinessEventQueryService 单测 — 锚定 V23 M1/M2 验收：
- *  - 入库 / getEventCount / aggregate 三者一致性（同一内存数据源下计数自洽）；
- *  - getEventCount 锚定 seed 计数：mbank_card_click = 1284、mbank_human_click = 96
- *    （对应 PRD M1④ / M2④「Zone D 业务效果卡②/③ 显示（seed 1,284 / 96 通过）」）。
- *
- * <p>说明：本测试以设计/PRD 为契约基准（见任务说明「以设计文档为准」）。
- * 计数 1284 / 96 取自 PRD 验收标准，通过 mock repository 透出，验证 Service 透传与聚合口径。
+ * BusinessEventQueryService unit tests use explicit fixtures only. Generated
+ * demo totals are not acceptance evidence and are disabled in normal runtime.
  */
 @ExtendWith(MockitoExtension.class)
 class BusinessEventQueryServiceTest {
@@ -43,21 +38,19 @@ class BusinessEventQueryServiceTest {
     }
 
     @Test
-    void getEventCount_returnsSeed_1284_for_card_click() {
-        // 锚定 PRD M1④：Zone D 业务效果卡②显示（seed 1,284 通过）
+    void getEventCount_returnsObservedCardClickCount() {
         when(repository.countByEventTypeAndCreatedAtBetween(eq("mbank_card_click"), any(), any()))
-                .thenReturn(1284L);
+                .thenReturn(3L);
         long count = queryService.getEventCount("mbank_card_click", null, null);
-        assertEquals(1284L, count);
+        assertEquals(3L, count);
     }
 
     @Test
-    void getEventCount_returnsSeed_96_for_human_click() {
-        // 锚定 PRD M2④：Zone D 业务效果卡③显示（seed 96 通过）
+    void getEventCount_returnsObservedHumanClickCount() {
         when(repository.countByEventTypeAndCreatedAtBetween(eq("mbank_human_click"), any(), any()))
-                .thenReturn(96L);
+                .thenReturn(2L);
         long count = queryService.getEventCount("mbank_human_click", null, null);
-        assertEquals(96L, count);
+        assertEquals(2L, count);
     }
 
     @Test

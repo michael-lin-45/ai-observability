@@ -113,6 +113,21 @@ public record MetricObservation(
                 instrument, temporality, source, status, observedAt);
     }
 
+    /**
+     * Adds a durable source-event identity to the storage fingerprint without
+     * exposing that high-cardinality identity as a metric tag.
+     */
+    public MetricObservation withSourceIdentity(String sourceIdentity) {
+        if (sourceIdentity == null || sourceIdentity.isBlank()) {
+            throw new IllegalArgumentException("Metric source identity must not be blank");
+        }
+        return new MetricObservation(
+                sha256(fingerprint + "|" + sourceIdentity.trim()),
+                metricId, canonicalName, windowStart, windowEnd, window,
+                value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
+                tags, instrument, temporality, source, status, observedAt);
+    }
+
     private static String canonicalTags(Map<String, String> tags) {
         TreeMap<String, String> sorted = new TreeMap<>(Comparator.naturalOrder());
         sorted.putAll(tags);

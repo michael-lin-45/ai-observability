@@ -12,12 +12,27 @@ import { ingestBusinessEvent, fetchBusinessEventCount } from '../api/client';
  */
 
 const DEFAULT_AGENT = 'bankAssistant';
+const MAX_ATTEMPTS = 2;
+const diagnostics = {
+  attempted: 0,
+  delivered: 0,
+  failed: 0,
+  retries: 0,
+  lastStatus: 'idle',
+  lastFailureAt: null,
+};
 
 /** 当前北京时间 ISO-8601（+08:00） */
 function nowBeijingIso() {
-  const d = new Date();
-  const local = new Date(d.getTime() + (d.getTimezoneOffset() + 8 * 60) * 60000);
+  const local = new Date(Date.now() + 8 * 60 * 60000);
   return local.toISOString().replace('Z', '+08:00');
+}
+
+function newEventId() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `evt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 /**
@@ -25,8 +40,10 @@ function nowBeijingIso() {
  * @param {string} eventName mbank_card_click | mbank_human_click
  * @param {object} props 埋点属性
  */
-export function track(eventName, props = {}) {
+export async function track(eventName, props = {}) {
+  const eventId = props.event_id || newEventId();
   const payload = {
+    event_id: eventId,
     session_id: props.session_id || null,
     trace_id: props.trace_id || null,
     user_id: props.user_id || null,
@@ -35,12 +52,46 @@ export function track(eventName, props = {}) {
     card_type: props.card_type || null,
     source: props.source || null,
     channel: props.channel || null,
+    page: props.page || null,
+    duration_ms: props.duration_ms ?? null,
+    result: props.result || null,
+    app_version: props.app_version || null,
+    endpoint: props.endpoint || null,
     ts: props.ts || nowBeijingIso(),
   };
-  return ingestBusinessEvent(payload).catch((e) => {
-    // 埋点失败不应阻断主业务
-    console.warn('[businessEvents] track failed:', e.message);
-  });
+  diagnostics.attempted += 1;
+  diagnostics.lastStatus = 'sending';
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    try {
+      await ingestBusinessEvent(payload);
+      diagnostics.delivered += 1;
+      diagnostics.lastStatus = 'delivered';
+      return;
+    } catch {
+      if (attempt + 1 < MAX_ATTEMPTS) {
+        diagnostics.retries += 1;
+        continue;
+      }
+    }
+  }
+  diagnostics.failed += 1;
+  diagnostics.lastStatus = 'failed';
+  diagnostics.lastFailureAt = new Date().toISOString();
+  // Keep product actions independent while exposing a safe acceptance signal.
+  console.warn('[businessEvents] delivery failed');
+}
+
+export function getBusinessEventDiagnostics() {
+  return { ...diagnostics };
+}
+
+export function resetBusinessEventDiagnosticsForTest() {
+  diagnostics.attempted = 0;
+  diagnostics.delivered = 0;
+  diagnostics.failed = 0;
+  diagnostics.retries = 0;
+  diagnostics.lastStatus = 'idle';
+  diagnostics.lastFailureAt = null;
 }
 
 /** 业务引导办理埋点（必传 card_type） */
@@ -67,6 +118,7 @@ export default {
   track,
   trackCardClick,
   trackHumanClick,
+  getBusinessEventDiagnostics,
   getCardClickCount,
   getHumanClickCount,
 };

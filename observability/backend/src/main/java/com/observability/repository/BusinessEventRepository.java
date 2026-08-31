@@ -13,6 +13,8 @@ import java.util.List;
 @Repository
 public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Long> {
 
+    boolean existsByEventId(String eventId);
+
     /** 按 event_type 查询全部（聚合时由 Service 内存按时间/维度过滤） */
     List<BusinessEvent> findByEventType(String eventType);
 

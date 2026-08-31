@@ -6,13 +6,13 @@ import java.time.Instant;
 /**
  * 业务埋点事件实体 — 映射 {@code business_events} 表。
  *
- * <p>V23 新增两个真实前端埋点：
+ * <p>受控移动端事件包括：
  * <ul>
  *   <li>{@code mbank_card_click} — 业务引导办理次数（必传 card_type）</li>
  *   <li>{@code mbank_human_click} — 转人工次数（必传 source）</li>
  * </ul>
  *
- * <p>所有时间统一北京时间（UTC+8），入库为 TIMESTAMP；展示层按 Asia/Shanghai 格式化。
+ * <p>时间以 {@link Instant} 入库；展示层按所需业务时区格式化。
  */
 @Entity
 @Table(name = "business_events")
@@ -21,6 +21,10 @@ public class BusinessEvent {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Client-generated idempotency key. Legacy events may leave it null. */
+    @Column(name = "event_id", unique = true, length = 128)
+    private String eventId;
 
     @Column(name = "session_id", length = 64)
     private String sessionId;
@@ -34,7 +38,7 @@ public class BusinessEvent {
     @Column(name = "agent", length = 64)
     private String agent;
 
-    /** mbank_card_click / mbank_human_click（非空） */
+    /** Controlled mobile event type (non-null). */
     @Column(name = "event_type", nullable = false, length = 32)
     private String eventType;
 
@@ -48,6 +52,21 @@ public class BusinessEvent {
 
     @Column(name = "channel", length = 32)
     private String channel;
+
+    @Column(name = "page", length = 64)
+    private String page;
+
+    @Column(name = "duration_ms")
+    private Long durationMs;
+
+    @Column(name = "result", length = 16)
+    private String result;
+
+    @Column(name = "app_version", length = 32)
+    private String appVersion;
+
+    @Column(name = "endpoint", length = 128)
+    private String endpoint;
 
     @Column(name = "created_at")
     private Instant createdAt;
@@ -70,6 +89,9 @@ public class BusinessEvent {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
+    public String getEventId() { return eventId; }
+    public void setEventId(String eventId) { this.eventId = eventId; }
 
     public String getSessionId() { return sessionId; }
     public void setSessionId(String sessionId) { this.sessionId = sessionId; }
@@ -94,6 +116,21 @@ public class BusinessEvent {
 
     public String getChannel() { return channel; }
     public void setChannel(String channel) { this.channel = channel; }
+
+    public String getPage() { return page; }
+    public void setPage(String page) { this.page = page; }
+
+    public Long getDurationMs() { return durationMs; }
+    public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
+
+    public String getResult() { return result; }
+    public void setResult(String result) { this.result = result; }
+
+    public String getAppVersion() { return appVersion; }
+    public void setAppVersion(String appVersion) { this.appVersion = appVersion; }
+
+    public String getEndpoint() { return endpoint; }
+    public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

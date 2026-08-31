@@ -4,7 +4,9 @@ import com.observability.dto.BusinessEventIngestRequest;
 import com.observability.model.BusinessEvent;
 import com.observability.repository.BusinessEventRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
@@ -18,9 +20,12 @@ import java.time.Instant;
 public class BusinessEventService {
 
     private final BusinessEventRepository repository;
+    private final BusinessEventMetricProjector metricProjector;
 
-    public BusinessEventService(BusinessEventRepository repository) {
+    public BusinessEventService(BusinessEventRepository repository,
+                                BusinessEventMetricProjector metricProjector) {
         this.repository = repository;
+        this.metricProjector = metricProjector;
     }
 
     /**
@@ -28,8 +33,15 @@ public class BusinessEventService {
      *
      * @param req 前端上报的埋点请求（已通过 Controller 层必填维度校验）
      */
-    public void ingest(BusinessEventIngestRequest req) {
+    @Transactional
+    public boolean ingest(BusinessEventIngestRequest req) {
+        String eventId = normalize(req.getEventId());
+        if (eventId != null && repository.existsByEventId(eventId)) {
+            return false;
+        }
+
         BusinessEvent entity = new BusinessEvent();
+        entity.setEventId(eventId);
         entity.setSessionId(req.getSessionId());
         entity.setTraceId(req.getTraceId());
         entity.setUserId(req.getUserId());
@@ -38,13 +50,33 @@ public class BusinessEventService {
         entity.setCardType(req.getCardType());
         entity.setSource(req.getSource());
         entity.setChannel(req.getChannel());
+        entity.setPage(req.getPage());
+        entity.setDurationMs(req.getDurationMs());
+        entity.setResult(req.getResult());
+        entity.setAppVersion(req.getAppVersion());
+        entity.setEndpoint(req.getEndpoint());
         entity.setCreatedAt(parseTs(req.getTs()));
-        repository.save(entity);
-        log.debug("[BusinessEvent] ingested {} session={} trace={}",
-                req.getEventType(), req.getSessionId(), req.getTraceId());
+        try {
+            repository.saveAndFlush(entity);
+        } catch (DataIntegrityViolationException duplicateRace) {
+            if (eventId != null && repository.existsByEventId(eventId)) {
+                return false;
+            }
+            throw duplicateRace;
+        }
+        metricProjector.project(entity);
+        log.debug("[BusinessEvent] ingested eventType={}", req.getEventType());
+        return true;
     }
 
-    /** 解析 ISO-8601 时间戳；为空或非法时回退到当前时间（北京时间） */
+    private static String normalize(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    /** Parse an ISO-8601 instant; absent or invalid legacy values use server receipt time. */
     private Instant parseTs(String ts) {
         if (ts == null || ts.isBlank()) return Instant.now();
         try {

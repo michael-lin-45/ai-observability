@@ -72,7 +72,7 @@ public final class MetricCatalogGenerator {
             "USG-014", "USG-015", "RUN-015", "RUN-016", "QLT-013", "QLT-016");
     private static final Set<String> PROXY_IDS = Set.of("QLT-004");
     private static final Set<String> WAITING_EXTERNAL_IDS = Set.of(
-            "USG-007", "RUN-001", "AGT-004", "REL-010", "REL-011",
+            "USG-007", "AGT-004", "REL-010", "REL-011",
             "BUS-001", "BUS-018", "BUS-020",
             "GOV-007", "GOV-011", "GOV-012", "GOV-016");
     private static final Set<String> WAITING_EVALUATION_IDS = Set.of(
@@ -287,8 +287,8 @@ public final class MetricCatalogGenerator {
                 "Unexpected low implementation priority IDs: " + lowIds);
         Metric bus019 = metrics.stream().filter(metric -> metric.id().equals("BUS-019")).findFirst().orElseThrow();
         require(bus019.canonicalMetricId().equals("BUS-019"), "BUS-019 must not alias QLT-011");
-        require(metric(metrics, "RUN-001").status().equals("WAITING_EXTERNAL"),
-                "RUN-001 must wait for real client timing events");
+        require(metric(metrics, "RUN-001").status().equals("AVAILABLE"),
+                "RUN-001 must be available after real client timing events are integrated");
         require(metric(metrics, "QLT-003").status().equals("WAITING_EVALUATION"),
                 "QLT-003 must require labeled evaluation evidence");
 
