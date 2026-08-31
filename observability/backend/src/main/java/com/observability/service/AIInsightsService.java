@@ -579,7 +579,7 @@ public class AIInsightsService {
     }
 
     private String buildOverallStats(Instant from, Instant to) {
-        Double acc = computeIntentAccuracy(from, to);
+        Double acc = computeRuntimeIntentAgreement(from, to);
         if (acc == null) return "暂无准确率样本";
         return String.format("总体意图准确率 %.1f%%", acc);
     }

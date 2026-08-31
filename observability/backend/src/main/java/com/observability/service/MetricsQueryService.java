@@ -476,7 +476,8 @@ public class MetricsQueryService {
         // 仅在 Redis 也无值时回退到 H2；若 H2 仍无数据才标记为 fallback。
         Double intentAcc = redisIntentAcc != null
                 ? redisIntentAcc
-                : aiInsightsService.computeIntentAccuracy(Instant.now().minusSeconds(6 * 3600), Instant.now());
+                : aiInsightsService.computeRuntimeIntentAgreement(
+                        Instant.now().minusSeconds(6 * 3600), Instant.now());
         vo.setIntentAccuracy(intentAcc);
         if (intentAcc == null) fallbackMetrics.add("intentAccuracy");
         Double redisRewriteAcc = redisMetrics.getRewriteAccuracy();

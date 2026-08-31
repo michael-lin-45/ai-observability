@@ -102,7 +102,7 @@ class InsightsEngineReadonlyTest {
     /** 为 readOnly=true 路径提供最小只读桩数据，避免 computeReport 内 NPE */
     private void stubReadOnlyRepos() {
         lenient().when(redisMetricsService.getLatencyStats(any())).thenReturn(java.util.Collections.emptyMap());
-        lenient().when(aiInsightsService.computeIntentAccuracy(any(), any())).thenReturn(0.0);
+        lenient().when(aiInsightsService.computeRuntimeIntentAgreement(any(), any())).thenReturn(0.0);
         lenient().when(aiInsightsService.computeBusinessSuccessRate(any(), any())).thenReturn(0.0);
         lenient().when(sessionRepository.findBySatisfactionRating(any(), any(), any(), any()))
                 .thenReturn(Page.empty());

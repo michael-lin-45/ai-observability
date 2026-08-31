@@ -11,7 +11,6 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,8 +72,8 @@ public class HttpPrometheusRangeClient implements PrometheusRangeClient {
         List<PrometheusSeries> series = new ArrayList<>();
         for (JsonNode item : result) {
             Map<String, String> labels = new LinkedHashMap<>();
-            Iterator<Map.Entry<String, JsonNode>> fields = item.path("metric").fields();
-            fields.forEachRemaining(entry -> labels.put(entry.getKey(), entry.getValue().asText()));
+            item.path("metric").properties()
+                    .forEach(entry -> labels.put(entry.getKey(), entry.getValue().asText()));
             List<PrometheusSample> samples = new ArrayList<>();
             for (JsonNode pair : item.path("values")) {
                 if (!pair.isArray() || pair.size() < 2) {
