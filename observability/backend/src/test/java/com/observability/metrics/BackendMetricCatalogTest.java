@@ -31,6 +31,32 @@ class BackendMetricCatalogTest {
     }
 
     @Test
+    void durationUnitAliasesPreserveRealMillisecondValues() {
+        BackendMetricCatalog.ResolvedMetric abbreviated = catalog.resolveForIngest(
+                "ai.agent.turn.server.duration",
+                "RUN-002",
+                MetricInstrument.TIMER,
+                "ms",
+                Map.of("result", "completed"));
+        BackendMetricCatalog.ResolvedMetric micrometer = catalog.resolveForIngest(
+                "ai.agent.turn.server.duration",
+                "RUN-002",
+                MetricInstrument.TIMER,
+                "milliseconds",
+                Map.of("result", "completed"));
+        BackendMetricCatalog.ResolvedMetric seconds = catalog.resolveForIngest(
+                "ai.agent.turn.server.duration",
+                "RUN-002",
+                MetricInstrument.TIMER,
+                "seconds",
+                Map.of("result", "completed"));
+
+        assertThat(abbreviated.unitScale()).isEqualTo(1.0);
+        assertThat(micrometer.unitScale()).isEqualTo(1.0);
+        assertThat(seconds.unitScale()).isEqualTo(1_000.0);
+    }
+
+    @Test
     void unknownOrMismatchedIdentityIsRejected() {
         assertThatThrownBy(() -> catalog.resolveForIngest(
                 "gen_ai.client.operation.duration", "RUN-999", MetricInstrument.TIMER, "s", Map.of()))

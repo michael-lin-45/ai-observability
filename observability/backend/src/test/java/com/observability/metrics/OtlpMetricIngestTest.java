@@ -109,6 +109,76 @@ class OtlpMetricIngestTest {
     }
 
     @Test
+    void micrometerMillisecondsTimerIsIngestedWithoutRescaling() throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper();
+        MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);
+        when(metricIngestPort.ingest(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(MetricIngestResult.INSERTED);
+        OtlpParserService parser = parser(objectMapper, metricIngestPort, successfulGuard(),
+                mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
+
+        String json = """
+                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                  "name":"ai.agent.turn.server.duration","unit":"milliseconds",
+                  "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_CUMULATIVE","dataPoints":[{
+                    "attributes":[
+                      {"key":"ai.metric.id","value":{"stringValue":"RUN-002"}},
+                      {"key":"ai.metric.kind","value":{"stringValue":"timer"}},
+                      {"key":"result","value":{"stringValue":"completed"}}
+                    ],
+                    "startTimeUnixNano":"1787651940000000000",
+                    "timeUnixNano":"1787652240000000000",
+                    "count":"1","sum":2033,
+                    "bucketCounts":[0,0,1],"explicitBounds":[1000,5000]
+                  }]}
+                }]}]}]}
+                """;
+
+        parser.parseMetrics(objectMapper.readValue(json, OtlpMetricPayload.class));
+
+        ArgumentCaptor<MetricObservation> captor = ArgumentCaptor.forClass(MetricObservation.class);
+        verify(metricIngestPort).ingest(captor.capture());
+        MetricObservation fact = captor.getValue();
+        assertThat(fact.metricId()).isEqualTo("RUN-002");
+        assertThat(fact.value()).isEqualTo(2033.0);
+        assertThat(fact.sum()).isEqualTo(2033.0);
+        assertThat(fact.explicitBounds()).containsExactly(1000.0, 5000.0);
+    }
+
+    @Test
+    void emptyDeltaTimerDoesNotCreateAFalseFreshFact() throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper();
+        MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);
+        RedisMetricsService redis = mock(RedisMetricsService.class);
+        MetricsAggRepository legacyRepository = mock(MetricsAggRepository.class);
+        OtlpParserService parser = parser(objectMapper, metricIngestPort, successfulGuard(),
+                redis, legacyRepository);
+
+        String json = """
+                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                  "name":"ai.agent.turn.server.duration","unit":"milliseconds",
+                  "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
+                    "attributes":[
+                      {"key":"ai.metric.id","value":{"stringValue":"RUN-002"}},
+                      {"key":"ai.metric.kind","value":{"stringValue":"timer"}},
+                      {"key":"result","value":{"stringValue":"completed"}}
+                    ],
+                    "startTimeUnixNano":"1787651940000000000",
+                    "timeUnixNano":"1787652240000000000",
+                    "count":"0","sum":0,
+                    "bucketCounts":[0,0,0],"explicitBounds":[1000,5000]
+                  }]}
+                }]}]}]}
+                """;
+
+        assertThat(parser.parseMetrics(
+                objectMapper.readValue(json, OtlpMetricPayload.class))).isEqualTo(1);
+
+        verifyNoInteractions(metricIngestPort, redis);
+        verify(legacyRepository, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void authoritativeFactFailurePropagatesSoCollectorCanRetry() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
         MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);

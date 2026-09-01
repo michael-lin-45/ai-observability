@@ -3,6 +3,7 @@ package com.observability.service;
 import com.observability.model.RedisMetricsSnapshot;
 import com.observability.repository.RedisMetricsSnapshotRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +26,10 @@ import java.util.Map;
  */
 @Slf4j
 @Service
+@ConditionalOnProperty(
+        prefix = "observability.metrics.legacy-snapshot-sync",
+        name = "enabled",
+        havingValue = "true")
 public class RedisH2SyncService {
 
     private final RedisMetricsService redisMetrics;

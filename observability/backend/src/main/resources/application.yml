@@ -33,6 +33,9 @@ spring:
     redis:
       host: ${OBS_REDIS_HOST:127.0.0.1}
       port: ${OBS_REDIS_PORT:6379}
+      # 本项目通过 RedisTemplate 访问 Redis，没有 Redis Repository；禁止把 19 个 JPA Repository 重复扫描一遍。
+      repositories:
+        enabled: false
       # DEMO 默认使用独立逻辑库，避免和手机银行业务缓存共用 DB 0。
       # 生产必须改为银行统一分配的实例/逻辑库，并保留环境级 namespace。
       database: ${OBS_REDIS_DATABASE:6}
@@ -62,7 +65,7 @@ server:
 # ==================== CORS ====================
 app:
   cors:
-    allowed-origins: http://localhost:3000,http://127.0.0.1:3000
+    allowed-origins: ${OBS_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8765,http://127.0.0.1:8765}
 
 # ==================== 可观测 V4 治理 ====================
 # T-L (P13 三层边界治理)：InsightsEngineService 只读闸门。
@@ -105,6 +108,9 @@ observability:
   metrics:
     query-source: ${OBS_METRIC_QUERY_SOURCE:prometheus}
     freshness-threshold: ${OBS_METRIC_FRESHNESS_THRESHOLD:PT10M}
+    # 仅供旧 getRealtime() 迁移兼容；稳定 ID 查询已完成切换，默认禁止把共享 Redis 快照灌入 H2。
+    legacy-snapshot-sync:
+      enabled: ${OBS_LEGACY_REDIS_SNAPSHOT_SYNC_ENABLED:false}
     cache:
       enabled: ${OBS_METRIC_CACHE_ENABLED:true}
       namespace: ${OBS_REDIS_NAMESPACE:workbuddy:obs:v1:demo}

@@ -377,16 +377,8 @@ public class BackendMetricCatalog {
     }
 
     private static double unitScale(String metricName, String sourceUnit, String catalogUnit) {
-        String source = sourceUnit == null ? "" : sourceUnit.trim().toLowerCase(Locale.ROOT);
-        String target = catalogUnit.trim().toLowerCase(Locale.ROOT);
-        // 20260828 Timer 单位 1000x 修复: 治理通道(ai.agent.*)的 Timer 经 Micrometer
-        // OtlpMeterRegistry 导出，payload unit 标 "ms" 但实测数值是**微秒**
-        // （23.1s 轮次 → 20043181，=20.04s×10^6µs）。按 µs→ms（÷1000）归一。
-        if ("ms".equals(source) && "ms".equals(target)
-                && metricName != null && metricName.startsWith("ai.agent.")
-                && (metricName.endsWith(".duration") || metricName.endsWith(".latency"))) {
-            return 0.001;
-        }
+        String source = normalizeUnit(sourceUnit);
+        String target = normalizeUnit(catalogUnit);
         if (source.equals(target) || source.isBlank()) {
             if (source.isBlank() && "ms".equals(target)) {
                 throw new IllegalArgumentException("Duration metric source unit is required");
@@ -397,6 +389,15 @@ public class BackendMetricCatalog {
             return 1_000.0;
         }
         throw new IllegalArgumentException("Metric source unit cannot be normalized to catalog unit");
+    }
+
+    private static String normalizeUnit(String unit) {
+        String normalized = unit == null ? "" : unit.trim().toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "millisecond", "milliseconds" -> "ms";
+            case "second", "seconds" -> "s";
+            default -> normalized;
+        };
     }
 
     private static void validateTagValue(String value) {

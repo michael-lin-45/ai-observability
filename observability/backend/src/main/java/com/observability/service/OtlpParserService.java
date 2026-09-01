@@ -127,6 +127,16 @@ public class OtlpParserService {
                         for (var dp : metric.getHistogram().getDataPoints()) {
                             try {
                                 double count = parseCount(dp.getCount());
+                                if (count == 0d) {
+                                    // Micrometer emits an empty DELTA histogram every export step when
+                                    // no new Timer sample was recorded. It carries no observation and
+                                    // must not refresh the governed metric's data freshness.
+                                    rejected.add(dp);
+                                    continue;
+                                }
+                                if (count < 0d) {
+                                    throw new IllegalArgumentException("Histogram count cannot be negative");
+                                }
                                 double average = count > 0 ? dp.getSum() / count : 0;
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
@@ -574,13 +584,13 @@ public class OtlpParserService {
     }
 
     private double legacyUnitScale(String metricName, String sourceUnit) {
-        if ("s".equalsIgnoreCase(sourceUnit)) return 1_000.0;
-        if ("ms".equalsIgnoreCase(sourceUnit)) return 1.0;
-        // 20260828 Timer 单位 1000x 修复: 治理通道(ai.agent.*)的 Timer 经 Micrometer
-        // OtlpMeterRegistry 导出，实测 base 单位为**微秒**（23.1s 轮次 → 20043181µs），
-        // unit 字段为空时曾落进 ".duration→×1000" 兜底被二次放大。治理 Timer 统一
-        // 按 µs→ms（÷1000）归一。Counter 不经过此路径，不受影响。
-        if (metricName != null && metricName.startsWith("ai.agent.")) return 0.001;
+        if ("s".equalsIgnoreCase(sourceUnit)
+                || "second".equalsIgnoreCase(sourceUnit)
+                || "seconds".equalsIgnoreCase(sourceUnit)) return 1_000.0;
+        if ("ms".equalsIgnoreCase(sourceUnit)
+                || "millisecond".equalsIgnoreCase(sourceUnit)
+                || "milliseconds".equalsIgnoreCase(sourceUnit)) return 1.0;
+        if (metricName != null && metricName.startsWith("ai.agent.")) return 1.0;
         if (metricName != null && !metricName.startsWith("llm.")
                 && (metricName.endsWith(".duration") || metricName.endsWith(".latency"))) {
             return 1_000.0;
