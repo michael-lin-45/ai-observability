@@ -1,6 +1,8 @@
 package com.observability.service;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,13 +23,24 @@ import org.springframework.stereotype.Component;
 public class AlertEvaluationScheduler {
 
     private final AlertEngineService alertEngineService;
+    private volatile boolean applicationReady;
 
     public AlertEvaluationScheduler(AlertEngineService alertEngineService) {
         this.alertEngineService = alertEngineService;
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    void onApplicationReady(ApplicationReadyEvent ignored) {
+        applicationReady = true;
+    }
+
     @Scheduled(fixedRateString = "${observability.alerts.evaluation-interval-ms:30000}")
     public void evaluateRules() {
+        // Scheduled tasks may fire before ApplicationRunner beans. SchemaInitializer is an
+        // ApplicationRunner, so wait for ApplicationReadyEvent instead of guessing a delay.
+        if (!applicationReady) {
+            return;
+        }
         alertEngineService.evaluateRules();
     }
 }

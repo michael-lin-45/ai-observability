@@ -85,10 +85,10 @@ test('renders catalog values and honest waiting states from one batch', async ()
   expect(qltTile).toHaveTextContent('待评测');
   expect(qltTile).not.toHaveTextContent('正常');
   expect(screen.getByTestId('hit-count')).toHaveTextContent('3');
-  expect(fetchMetricBatch).toHaveBeenCalledWith(expect.objectContaining({
+  await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalledWith(expect.objectContaining({
     metricIds: ['USG-002', 'RUN-002', 'QLT-003'],
     step: '5m',
-  }));
+  })));
 });
 
 test('loads and queries every one of the 95 catalog entries', async () => {

@@ -35,10 +35,12 @@ class AlertEvaluationSchedulerConditionTest {
     }
 
     @Test
-    void scheduledTickDelegatesToTheEngine() {
+    void scheduledTickDelegatesToTheEngineAfterApplicationIsReady() {
         AlertEngineService engine = mock(AlertEngineService.class);
+        AlertEvaluationScheduler scheduler = new AlertEvaluationScheduler(engine);
 
-        new AlertEvaluationScheduler(engine).evaluateRules();
+        scheduler.onApplicationReady(null);
+        scheduler.evaluateRules();
 
         verify(engine).evaluateRules();
     }

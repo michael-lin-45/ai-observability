@@ -75,6 +75,7 @@ public class MetricsQueryService {
     private MetricQueryPort sqlMetricQueryPort;
     private CachedMetricQueryService governedMetricCache;
     private String governedQuerySource = "prometheus";
+    private boolean legacyRealtimeWarmupEnabled;
 
     /** H2 回退节流：距上次回退至少 60s 才再次执行 */
     private volatile long lastFallbackMs = 0L;
@@ -102,11 +103,17 @@ public class MetricsQueryService {
     private volatile boolean cachedE2eValid = false;
 
     /**
-     * 20260828 大屏首查预热: /metrics/realtime 首击需冷加载 H2 连接池与页缓存
-     * （实测 15.4s，之后 0.19s）。启动完成后异步预热一次，把冷成本移出大屏首查。
+     * 旧版 /metrics/realtime 首查预热。
+     *
+     * <p>稳定 ID 指标监控已使用受治理查询链路；Redis 只是可丢热层，因此默认不在
+     * 应用启动时触发这条 Redis-first 的兼容路径。仍使用旧大屏且已部署 Redis 的环境
+     * 可以通过 observability.metrics.legacy-realtime-warmup.enabled=true 显式开启。</p>
      */
     @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
     public void warmupRealtimeOnStartup() {
+        if (!legacyRealtimeWarmupEnabled) {
+            return;
+        }
         Thread warmup = new Thread(() -> {
             try {
                 long t0 = System.currentTimeMillis();
@@ -119,6 +126,12 @@ public class MetricsQueryService {
         }, "realtime-warmup");
         warmup.setDaemon(true);
         warmup.start();
+    }
+
+    @Autowired
+    void configureLegacyRealtimeWarmup(
+            @Value("${observability.metrics.legacy-realtime-warmup.enabled:false}") boolean enabled) {
+        this.legacyRealtimeWarmupEnabled = enabled;
     }
 
     public MetricsQueryService(
