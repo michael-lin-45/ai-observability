@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   启动 AI 业务可观测全栈服务（后台 Collector/Prometheus/backend/Agent + 前台 frontend）
 .DESCRIPTION
@@ -157,18 +157,36 @@ function Start-Component {
   # 已运行检测：端口已就绪则跳过，不中断
   # 注意：不在此反查 PID（Get-NetTCPConnection 在本沙箱环境会挂起）；stop 脚本按进程名兜底清理
   if (Test-ReadyOnce -Probe $Probe) {
-    Write-Host "  [SKIP] $Name 已在运行（端口 $($Probe.Port) 就绪），跳过启动" -ForegroundColor Cyan
+    $reloadStalePrometheus = $false
     if ($Key -eq 'prometheus') {
       $rulesFile = Join-Path $obs 'prometheus\recording-rules.yml'
+      $promYml = Join-Path $obs 'prometheus\prometheus.yml'
       $promProc = Get-Process -Name 'prometheus' -ErrorAction SilentlyContinue | Select-Object -First 1
-      if ($promProc -and (Test-Path -LiteralPath $rulesFile)) {
-        $rulesMtime = (Get-Item -LiteralPath $rulesFile).LastWriteTime
-        if ($promProc.StartTime -lt $rulesMtime) {
-          Write-Host "  [WARN] Prometheus 进程启动于 $($promProc.StartTime.ToString('yyyy-MM-dd HH:mm:ss'))，早于 recording-rules.yml 变更 $($rulesMtime.ToString('yyyy-MM-dd HH:mm:ss'))。端口探活跳过会使派生规则停留在旧版本；请 restart -Component prometheus。" -ForegroundColor Yellow
+      if ($promProc) {
+        $stale = $false
+        if (Test-Path -LiteralPath $rulesFile) {
+          $rulesMtime = (Get-Item -LiteralPath $rulesFile).LastWriteTime
+          if ($promProc.StartTime -lt $rulesMtime) { $stale = $true }
+        }
+        if ((Test-Path -LiteralPath $promYml) -and ($promProc.StartTime -lt (Get-Item -LiteralPath $promYml).LastWriteTime)) {
+          $stale = $true
+        }
+        if ($stale) {
+          Write-Host "  [RESTART] Prometheus 进程启动于 $($promProc.StartTime.ToString('yyyy-MM-dd HH:mm:ss'))，早于规则/配置文件，停止旧进程并重新加载。" -ForegroundColor Yellow
+          Stop-Process -Id $promProc.Id -Force -ErrorAction SilentlyContinue
+          $deadline = (Get-Date).AddSeconds(15)
+          while ((Get-Date) -lt $deadline) {
+            if (-not (Test-ReadyOnce -Probe $Probe)) { break }
+            Start-Sleep -Milliseconds 300
+          }
+          $reloadStalePrometheus = $true
         }
       }
     }
-    return
+    if (-not $reloadStalePrometheus) {
+      Write-Host "  [SKIP] $Name 已在运行（端口 $($Probe.Port) 就绪），跳过启动" -ForegroundColor Cyan
+      return
+    }
   }
 
   # 启动
@@ -259,6 +277,11 @@ if ((ShouldStart 'agent')) {
       'SPRING_PROFILES_ACTIVE' = 'dev'
       'SERVER_PORT' = '8080'
       'OBSERVABILITY_RAG_REFERENCE_ENABLED' = 'true'
+      'OBSERVABILITY_E2E_FORCE_ERROR_TOKEN' = '__e2e006_provider_error__'
+    }
+    if ($env:CHAT_BASE_URL) {
+      $agentEnv['CHAT_BASE_URL'] = $env:CHAT_BASE_URL
+      Write-Host "  [INFO] 已透传 CHAT_BASE_URL=$($env:CHAT_BASE_URL)（用于故障注入，勿用于日常联调）" -ForegroundColor Yellow
     }
     if ($AgentApiKey) {
       foreach ($k in @('DOMAIN_API_KEY','CONTEXT_API_KEY','INTENT_API_KEY','PARAM_EXTRACT_API_KEY','CHAT_API_KEY','WEALTH_INTERPRET_API_KEY','WEALTH_PURCHASE_API_KEY','ORCH_PLANNER_API_KEY','ORCH_API_KEY','DECOMPOSE_API_KEY')) {

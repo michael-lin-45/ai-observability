@@ -43,7 +43,22 @@ if ($stopExit -ne 0) {
 }
 
 Write-Host "`n===== RESTART 阶段 2/2: 启动 (profile=$Profile, component=$Component) =====" -ForegroundColor Magenta
-& $hostExe -NoProfile -ExecutionPolicy Bypass -File $startScript -Profile $Profile -Component $Component -StartAgent:$StartAgent -AgentApiKey $AgentApiKey
+$startArgs = @(
+  '-NoProfile',
+  '-ExecutionPolicy', 'Bypass',
+  '-File', $startScript,
+  '-Profile', $Profile,
+  '-Component', $Component
+)
+# SwitchParameter 不能吃 "-StartAgent:True" 这种字符串；默认即为 $true。
+# Component=all 且明确不启 agent 时才传开关。
+if ($Component -eq 'all' -and -not $StartAgent) {
+  $startArgs += '-StartAgent:$false'
+}
+if (-not [string]::IsNullOrWhiteSpace($AgentApiKey)) {
+  $startArgs += @('-AgentApiKey', $AgentApiKey)
+}
+& $hostExe @startArgs
 $startExit = $LASTEXITCODE
 
 if ($startExit -ne 0) {

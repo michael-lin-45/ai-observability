@@ -60,5 +60,33 @@ if ($startScriptText -notmatch "'SPRING_PROFILES_ACTIVE'\s*=\s*'dev'") {
 if ($startScriptText -match '-javaagent:`"\$otelAgent`"') {
     throw 'start-observability-stack.ps1 must not wrap the javaagent path in extra double quotes; the path has no spaces and inner quotes break Start-Process / Maven -D parsing.'
 }
+# 规则文件新于进程时必须停掉旧 Prometheus 再拉起，不能只 WARN。
+if ($startScriptText -match '请 restart -Component prometheus') {
+    throw 'start-observability-stack.ps1 must auto-restart Prometheus when recording-rules.yml is newer than the process, not only print a WARN.'
+}
+if ($startScriptText -notmatch 'Stop-Process') {
+    throw 'start-observability-stack.ps1 must Stop-Process the stale Prometheus instance before starting a new one.'
+}
+if ($startScriptText -notmatch 'StartTime -lt \$rulesMtime') {
+    throw 'start-observability-stack.ps1 must compare Prometheus StartTime against recording-rules.yml mtime.'
+}
+if ($startScriptText -notmatch "OBSERVABILITY_E2E_FORCE_ERROR_TOKEN") {
+    throw 'start-observability-stack.ps1 must pass OBSERVABILITY_E2E_FORCE_ERROR_TOKEN so E2E-006 can emit a lifecycle error without hijacking CHAT_BASE_URL.'
+}
+
+$restartScript = Join-Path $repoRoot 'observability\scripts\restart-observability-stack.ps1'
+if (-not (Test-Path -LiteralPath $restartScript -PathType Leaf)) {
+    throw "Missing stack restart script: $restartScript"
+}
+$restartScriptText = Get-Content -LiteralPath $restartScript -Raw
+if ($restartScriptText -match '-AgentApiKey \$AgentApiKey') {
+    throw 'restart-observability-stack.ps1 must not pass -AgentApiKey when the value is empty; Windows PowerShell then fails with Missing an argument for parameter AgentApiKey.'
+}
+if ($restartScriptText -notmatch 'IsNullOrWhiteSpace\(\$AgentApiKey\)') {
+    throw 'restart-observability-stack.ps1 must omit -AgentApiKey unless a non-empty key is provided.'
+}
+if ($restartScriptText -match '-StartAgent:\$StartAgent') {
+    throw 'restart-observability-stack.ps1 must not splat -StartAgent:$StartAgent; Windows PowerShell SwitchParameter cannot bind that string token.'
+}
 
 Write-Output 'verify-observability.tests.ps1: PASS'

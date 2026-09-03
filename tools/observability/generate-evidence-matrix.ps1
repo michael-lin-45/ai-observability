@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ApiBaseUrl = 'http://127.0.0.1:9090',
     [switch]$SkipLive,
