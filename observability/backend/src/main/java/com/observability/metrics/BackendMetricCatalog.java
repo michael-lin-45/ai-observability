@@ -27,6 +27,7 @@ public class BackendMetricCatalog {
     private static final int MAX_TAG_VALUE_LENGTH = 128;
     private static final Set<String> QUERY_WINDOWS = Set.of("5m");
     private static final Set<ImplementationStatus> NON_REALTIME_STATUSES = Set.of(
+            ImplementationStatus.WAITING_SOURCE,
             ImplementationStatus.WAITING_EXTERNAL,
             ImplementationStatus.WAITING_EVALUATION);
     private static final Map<String, String> STANDARD_TAG_ALIASES = Map.ofEntries(
@@ -639,6 +640,7 @@ public class BackendMetricCatalog {
         AVAILABLE,
         PROXY,
         ALIAS,
+        WAITING_SOURCE,
         WAITING_EVALUATION,
         WAITING_EXTERNAL
     }
@@ -730,6 +732,7 @@ public class BackendMetricCatalog {
 
         public MetricDataStatus directoryDataStatus() {
             return switch (status) {
+                case WAITING_SOURCE -> MetricDataStatus.WAITING_SOURCE;
                 case WAITING_EVALUATION -> MetricDataStatus.WAITING_EVALUATION;
                 case WAITING_EXTERNAL -> MetricDataStatus.WAITING_EXTERNAL;
                 case AVAILABLE, PROXY, ALIAS -> null;

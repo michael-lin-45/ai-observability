@@ -80,11 +80,18 @@ public class BusinessEventMetricProjector {
         if (event.getDurationMs() == null) {
             return;
         }
-        BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe("RUN-001");
+        ingestClientTimingMetric("RUN-001", event);
+        // The current mobile event is explicitly a text-chat terminal timing event.
+        // RUN-025 must use this client boundary and must never reuse server RUN-002.
+        ingestClientTimingMetric("RUN-025", event);
+    }
+
+    private void ingestClientTimingMetric(String metricId, BusinessEvent event) {
+        BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(metricId);
         Instant observedAt = observedAt(event);
         double duration = event.getDurationMs().doubleValue();
         MetricObservation observation = MetricObservation.createRaw(
-                "RUN-001",
+                metricId,
                 descriptor.canonicalName(),
                 observedAt,
                 observedAt,

@@ -13,6 +13,7 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class BusinessEventMetricProjectorTest {
@@ -25,7 +26,7 @@ class BusinessEventMetricProjectorTest {
     }
 
     @Test
-    void clientTerminalTimingBecomesRun001HistogramFact() {
+    void textClientTerminalTimingBecomesRun001AndRun025HistogramFacts() {
         MetricIngestPort ingestPort = mock(MetricIngestPort.class);
         BusinessEventMetricProjector projector = new BusinessEventMetricProjector(
                 ingestPort,
@@ -39,15 +40,25 @@ class BusinessEventMetricProjectorTest {
         projector.project(event);
 
         ArgumentCaptor<MetricObservation> captured = ArgumentCaptor.forClass(MetricObservation.class);
-        verify(ingestPort).ingest(captured.capture());
-        MetricObservation observation = captured.getValue();
-        assertThat(observation.metricId()).isEqualTo("RUN-001");
-        assertThat(observation.canonicalName()).isEqualTo("ai.agent.turn.client.duration");
-        assertThat(observation.instrument()).isEqualTo(MetricInstrument.TIMER);
-        assertThat(observation.count()).isEqualTo(1.0);
-        assertThat(observation.sum()).isEqualTo(321.0);
-        assertThat(observation.bucketCounts()).hasSize(14).hasSize(observation.explicitBounds().size() + 1);
-        assertThat(observation.tags()).containsEntry("result", "completed");
+        verify(ingestPort, times(2)).ingest(captured.capture());
+        assertThat(captured.getAllValues()).extracting(MetricObservation::metricId)
+                .containsExactly("RUN-001", "RUN-025");
+        assertThat(captured.getAllValues()).allSatisfy(observation -> {
+            assertThat(observation.instrument()).isEqualTo(MetricInstrument.TIMER);
+            assertThat(observation.count()).isEqualTo(1.0);
+            assertThat(observation.sum()).isEqualTo(321.0);
+            assertThat(observation.bucketCounts())
+                    .hasSize(14)
+                    .hasSize(observation.explicitBounds().size() + 1);
+        });
+        assertThat(captured.getAllValues().get(0).canonicalName())
+                .isEqualTo("ai.agent.turn.client.duration");
+        assertThat(captured.getAllValues().get(0).tags())
+                .containsEntry("result", "completed")
+                .containsEntry("modality", "text");
+        assertThat(captured.getAllValues().get(1).canonicalName())
+                .isEqualTo("ai.agent.turn.text.duration");
+        assertThat(captured.getAllValues().get(1).tags()).isEmpty();
     }
 
     @Test

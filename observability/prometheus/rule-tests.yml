@@ -50,3 +50,63 @@ tests:
         exp_samples:
           - labels: 'workbuddy:metric:window_value{instrument="timer",metric_id="RUN-005",model="demo",statistic="p95",window="5m"}'
             value: 400
+
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_llm_token_input_total{application="demo"}'
+        values: '0+5x40'
+      - series: 'workbuddy_llm_token_output_total{application="demo"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_llm_error_count_total{application="demo"}'
+        values: '0+0.25x40'
+      - series: 'workbuddy_llm_operation_duration_milliseconds_count{application="demo"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_deepflux_rag_retrieval_hit_rate_sum{application="demo",collection="reference-corpus",retriever="minimal-reference"}'
+        values: '0+2x40'
+      - series: 'workbuddy_deepflux_rag_retrieval_hit_rate_count{application="demo",collection="reference-corpus",retriever="minimal-reference"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_run_count_total{application="demo",ai_metric_id="AGT-001",ai_metric_kind="counter"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",ai_metric_id="RUN-002",ai_metric_kind="timer",result="completed"}'
+        values: '0+2x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",ai_metric_id="RUN-002",ai_metric_kind="timer",result="error"}'
+        values: '0+0.5x40'
+
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-014",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="RUN-014",statistic="value",window="5m"}'
+            value: 3
+
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-018",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="REL-018",statistic="value",window="5m"}'
+            value: 0.1
+
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-002",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="AGT-002",statistic="value",window="5m"}'
+            value: 0.8
+
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-001",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="REL-001",statistic="value",window="5m"}'
+            value: 0.16666666666666666
+
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-005",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="REL-005",statistic="value",window="5m"}'
+            value: 0.2
+
+      - expr: 'workbuddy:metric:window_value{metric_id="QLT-011",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="QLT-011",statistic="value",window="5m"}'
+            value: 0.19999999999999996

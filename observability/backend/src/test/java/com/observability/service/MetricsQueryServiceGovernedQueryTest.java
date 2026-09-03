@@ -130,6 +130,60 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     @Test
+    void catalogWaitingSourceShortCircuitsAllRealtimePorts() {
+        AtomicBoolean portCalled = new AtomicBoolean(false);
+        MetricQueryPort port = ignored -> {
+            portCalled.set(true);
+            return fresh(ignored, "unexpected");
+        };
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(port, port, "prometheus");
+
+        for (String id : List.of("RUN-024", "REL-006")) {
+            MetricQuery query = catalog.governQuery(
+                    id, null,
+                    Instant.parse("2026-08-25T09:59:00Z"),
+                    Instant.parse("2026-08-25T10:04:00Z"),
+                    "5m", Map.of());
+
+            MetricQueryResult result = service.queryGoverned(query);
+
+            assertThat(result.status()).isEqualTo(MetricDataStatus.WAITING_SOURCE);
+            assertThat(result.points()).isEmpty();
+            assertThat(result.source()).isEqualTo("catalog");
+        }
+        assertThat(portCalled).isFalse();
+    }
+
+    @Test
+    void externalHandoffMetricsShortCircuitAllRealtimePorts() {
+        AtomicBoolean portCalled = new AtomicBoolean(false);
+        MetricQueryPort port = ignored -> {
+            portCalled.set(true);
+            return fresh(ignored, "unexpected");
+        };
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(port, port, "prometheus");
+
+        for (String id : List.of("BUS-002", "BUS-003")) {
+            MetricQuery query = catalog.governQuery(
+                    id, null,
+                    Instant.parse("2026-08-25T09:59:00Z"),
+                    Instant.parse("2026-08-25T10:04:00Z"),
+                    "5m", Map.of());
+
+            MetricQueryResult result = service.queryGoverned(query);
+
+            assertThat(result.status()).isEqualTo(MetricDataStatus.WAITING_EXTERNAL);
+            assertThat(result.points()).isEmpty();
+            assertThat(result.source()).isEqualTo("catalog");
+        }
+        assertThat(portCalled).isFalse();
+    }
+
+    @Test
     void availableMetricWithoutPointsIsNoDataAndBatchIsolatesSiblingFailure() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         MetricsQueryService service = service(catalog);

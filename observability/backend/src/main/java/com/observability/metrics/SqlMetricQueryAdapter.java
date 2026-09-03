@@ -105,9 +105,6 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     public MetricQueryResult query(MetricQuery query) {
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(query.metricId());
         MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
-        if (directoryStatus != null) {
-            return MetricQueryResult.empty(query, directoryStatus, "catalog");
-        }
         Duration window = parseWindow(query.window());
         Instant fetchFrom = query.from().minus(window.multipliedBy(2));
         Set<String> governedNames = catalog.physicalCanonicalNames(query.metricId());
@@ -119,7 +116,13 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
                 .toList(), query.canonicalName());
         if (facts.isEmpty()) {
-            return noData(query);
+            // Data-first: persisted facts stay readable after a directory downgrade so
+            // historical/legacy-name rows remain attributable; the waiting status only
+            // describes the absence of facts. MetricsQueryService still short-circuits
+            // waiting metrics before any port is called.
+            return directoryStatus == null
+                    ? noData(query)
+                    : MetricQueryResult.empty(query, directoryStatus, "catalog");
         }
 
         Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
@@ -408,13 +411,20 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         private MetricPoint freeze(Instant timestamp, Map<String, String> tags, MetricFact latest) {
             Double resultCount = hasHistogram ? count : null;
             Double resultSum = hasHistogram ? sum : null;
-            Double resultValue = hasHistogram
-                    ? (count > 0 ? sum / count : 0.0)
-                    : (hasValue ? value : null);
+            // An empty histogram window (count=0, e.g. an unchanged cumulative
+            // resent by OTLP) has no mean and no distribution; Prometheus recording
+            // rules omit those series too, so expose null instead of a misleading 0.
+            boolean emptyHistogram = hasHistogram && count == 0;
+            Double resultValue = emptyHistogram
+                    ? null
+                    : (hasHistogram ? sum / count : (hasValue ? value : null));
             boolean hasBuckets = java.util.Arrays.stream(buckets).sum() > 0;
-            Double p50 = hasBuckets ? Double.valueOf(percentile(0.50)) : latest.getP50();
-            Double p95 = hasBuckets ? Double.valueOf(percentile(0.95)) : latest.getP95();
-            Double p99 = hasBuckets ? Double.valueOf(percentile(0.99)) : latest.getP99();
+            Double p50 = hasBuckets ? Double.valueOf(percentile(0.50))
+                    : (emptyHistogram ? null : latest.getP50());
+            Double p95 = hasBuckets ? Double.valueOf(percentile(0.95))
+                    : (emptyHistogram ? null : latest.getP95());
+            Double p99 = hasBuckets ? Double.valueOf(percentile(0.99))
+                    : (emptyHistogram ? null : latest.getP99());
             return new MetricPoint(
                     timestamp, resultValue, resultCount, resultSum, p50, p95, p99, tags);
         }

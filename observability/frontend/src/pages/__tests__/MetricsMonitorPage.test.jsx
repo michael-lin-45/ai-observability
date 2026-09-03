@@ -71,6 +71,46 @@ function mockOk(catalog = SAMPLE_CATALOG) {
   fetchMetricBatch.mockResolvedValue(batchFor(catalog));
 }
 
+function tieredCatalog() {
+  const entries = [];
+  const d7Tiers = [
+    ...Array(8).fill('TOP_KPI'),
+    ...Array(3).fill('RISK_CHILD'),
+    ...Array(4).fill('GOVERNANCE_DRAWER'),
+    'DERIVED_HIDDEN',
+  ];
+  d7Tiers.forEach((displayTier, index) => {
+    const metricId = `GOV-${String(index + 1).padStart(3, '0')}`;
+    entries.push({
+      ...SAMPLE_CATALOG[0],
+      metricId,
+      canonicalMetricId: metricId,
+      displayName: `安全治理指标 ${index + 1}`,
+      dimension: 'D7',
+      displayTier,
+    });
+  });
+  for (let index = 0; index < 6; index += 1) {
+    entries.push({
+      ...SAMPLE_CATALOG[0],
+      metricId: `LOW-${String(index + 1).padStart(3, '0')}`,
+      canonicalMetricId: `LOW-${String(index + 1).padStart(3, '0')}`,
+      displayName: `低优先级指标 ${index + 1}`,
+      implementationPriority: 'LOW',
+    });
+  }
+  while (entries.length < 95) {
+    const metricId = `STD-${String(entries.length - 15).padStart(3, '0')}`;
+    entries.push({
+      ...SAMPLE_CATALOG[0],
+      metricId,
+      canonicalMetricId: metricId,
+      displayName: `常规指标 ${entries.length}`,
+    });
+  }
+  return entries;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -180,4 +220,55 @@ test('Space opens metric detail and closing returns focus to the tile', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
   await waitFor(() => expect(tile).toHaveFocus());
+});
+
+test('default production view hides LOW and derived hidden while querying all 95', async () => {
+  mockOk(tieredCatalog());
+  render(<MetricsMonitorPage />);
+
+  await screen.findByText('GOV-001');
+  expect(fetchMetricBatch.mock.calls[0][0].metricIds).toHaveLength(95);
+  expect(screen.getByTestId('query-count')).toHaveTextContent('95/95');
+  expect(screen.getByTestId('display-count')).toHaveTextContent('88');
+  expect(screen.queryByText('LOW-001')).not.toBeInTheDocument();
+  expect(screen.queryByText('GOV-016')).not.toBeInTheDocument();
+  expect(screen.queryByText('GOV-012')).not.toBeInTheDocument();
+});
+
+test('governance drawer stays reachable from the collapsed governance section', async () => {
+  mockOk(tieredCatalog());
+  render(<MetricsMonitorPage />);
+
+  await screen.findByText('GOV-001');
+  expect(screen.queryByText('GOV-012')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('governance-toggle'));
+  expect(await screen.findByText('GOV-012')).toBeInTheDocument();
+  expect(screen.getByText('GOV-015')).toBeInTheDocument();
+});
+
+test('full catalog mode exposes LOW and derived hidden without extra requests', async () => {
+  mockOk(tieredCatalog());
+  render(<MetricsMonitorPage />);
+  await screen.findByText('GOV-001');
+  expect(fetchMetricBatch).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByText('全量字典'));
+
+  expect(await screen.findByText('LOW-001')).toBeInTheDocument();
+  expect(screen.getByText('GOV-016')).toBeInTheDocument();
+  expect(screen.getByTestId('display-count')).toHaveTextContent('95');
+  expect(fetchMetricBatch).toHaveBeenCalledTimes(1);
+});
+
+test('D7 view promotes 8 KPI metrics and keeps the governance drawer collapsed', async () => {
+  mockOk(tieredCatalog());
+  render(<MetricsMonitorPage />);
+  await screen.findByText('GOV-001');
+
+  fireEvent.click(screen.getAllByText('D7 安全观测')[0]);
+
+  expect(await waitFor(() => expect(screen.getByTestId('hit-count')).toHaveTextContent('15')));
+  expect(screen.getAllByTestId('metric-tile').length).toBe(11);
+  expect(screen.queryByText('GOV-016')).not.toBeInTheDocument();
+  expect(screen.queryByText('GOV-012')).not.toBeInTheDocument();
 });

@@ -35,6 +35,35 @@ export function normalizeCatalogPayload(payload) {
   };
 }
 
+const D7_DISPLAY_TIERS = new Set(['TOP_KPI', 'RISK_CHILD', 'GOVERNANCE_DRAWER', 'DERIVED_HIDDEN']);
+const VIEW_MODES = new Set(['production', 'full']);
+
+export function buildDisplayPlan(entries, viewMode) {
+  if (!VIEW_MODES.has(viewMode)) {
+    throw new Error(`Unknown metric monitor view mode: ${viewMode}`);
+  }
+  const visible = [];
+  const governanceDrawer = [];
+  for (const entry of entries || []) {
+    if (entry.dimension === 'D7') {
+      const tier = entry.displayTier;
+      if (!D7_DISPLAY_TIERS.has(tier)) {
+        throw new Error(`D7 metric ${entry.metricId} has unknown display tier: ${tier}`);
+      }
+      if (tier === 'GOVERNANCE_DRAWER') {
+        governanceDrawer.push(entry);
+      } else if (viewMode === 'full' || tier !== 'DERIVED_HIDDEN') {
+        visible.push(entry);
+      }
+      continue;
+    }
+    if (viewMode === 'full' || entry.implementationPriority !== 'LOW') {
+      visible.push(entry);
+    }
+  }
+  return { visible, governanceDrawer, viewMode };
+}
+
 export function toDisplayValue(value, entry) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
   const numeric = Number(value);
@@ -57,9 +86,17 @@ export function displayDigits(entry) {
 
 export function pointValue(point) {
   if (!point) return null;
-  for (const field of ['value', 'p95', 'p50', 'count', 'sum']) {
+  for (const field of ['value', 'p95', 'p50']) {
     const value = point[field];
     if (value !== null && value !== undefined && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+  }
+  // count/sum only carry a displayable value when the bucket has samples;
+  // empty buckets (count=0, sum=0) must read as "no data", never as 0
+  for (const field of ['count', 'sum']) {
+    const value = point[field];
+    if (value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) !== 0) {
       return Number(value);
     }
   }

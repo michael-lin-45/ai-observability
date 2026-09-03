@@ -51,19 +51,32 @@ class BusinessEventMetricQueryIntegrationTest {
         event.setAppVersion("0.1.0");
         projector.project(event);
 
-        MetricQuery query = catalog.governQuery(
+        MetricQueryResult run001 = adapter.query(catalog.governQuery(
                 "RUN-001",
                 null,
                 OBSERVED_AT.minusSeconds(300),
-                OBSERVED_AT.plusSeconds(60),
+                OBSERVED_AT,
                 "5m",
-                Map.of());
-        MetricQueryResult result = adapter.query(query);
+                Map.of()));
+        MetricQueryResult run025 = adapter.query(catalog.governQuery(
+                "RUN-025",
+                null,
+                OBSERVED_AT.minusSeconds(300),
+                OBSERVED_AT,
+                "5m",
+                Map.of()));
 
-        assertThat(repository.count()).isEqualTo(1L);
-        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
-        assertThat(result.source()).isEqualTo("sql");
-        assertThat(result.points()).singleElement().satisfies(point -> {
+        // RUN-025 reuses the same client terminal boundary, so one event persists two facts.
+        assertThat(repository.count()).isEqualTo(2L);
+        assertThat(run001.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(run001.source()).isEqualTo("sql");
+        assertThat(run001.points()).singleElement().satisfies(point -> {
+            assertThat(point.count()).isEqualTo(1.0);
+            assertThat(point.sum()).isEqualTo(321.0);
+        });
+        assertThat(run025.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(run025.source()).isEqualTo("sql");
+        assertThat(run025.points()).singleElement().satisfies(point -> {
             assertThat(point.count()).isEqualTo(1.0);
             assertThat(point.sum()).isEqualTo(321.0);
         });
@@ -83,16 +96,27 @@ class BusinessEventMetricQueryIntegrationTest {
         projector.project(clientTiming("client-turn-1", 321L));
         projector.project(clientTiming("client-turn-2", 321L));
 
-        MetricQueryResult result = adapter.query(catalog.governQuery(
+        MetricQueryResult run001 = adapter.query(catalog.governQuery(
                 "RUN-001",
                 null,
                 OBSERVED_AT.minusSeconds(300),
-                OBSERVED_AT.plusSeconds(60),
+                OBSERVED_AT,
+                "5m",
+                Map.of()));
+        MetricQueryResult run025 = adapter.query(catalog.governQuery(
+                "RUN-025",
+                null,
+                OBSERVED_AT.minusSeconds(300),
+                OBSERVED_AT,
                 "5m",
                 Map.of()));
 
-        assertThat(repository.count()).isEqualTo(2L);
-        assertThat(result.points()).singleElement().satisfies(point -> {
+        assertThat(repository.count()).isEqualTo(4L);
+        assertThat(run001.points()).singleElement().satisfies(point -> {
+            assertThat(point.count()).isEqualTo(2.0);
+            assertThat(point.sum()).isEqualTo(642.0);
+        });
+        assertThat(run025.points()).singleElement().satisfies(point -> {
             assertThat(point.count()).isEqualTo(2.0);
             assertThat(point.sum()).isEqualTo(642.0);
         });

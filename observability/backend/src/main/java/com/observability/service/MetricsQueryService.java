@@ -276,6 +276,7 @@ public class MetricsQueryService {
             return null;
         }
         return switch (descriptor.status()) {
+            case WAITING_SOURCE -> MetricQueryResult.waitingSource(query, "catalog");
             case WAITING_EVALUATION -> MetricQueryResult.waitingEvaluation(query, "catalog");
             case WAITING_EXTERNAL -> MetricQueryResult.waitingExternal(query, "catalog");
             case AVAILABLE, PROXY, ALIAS -> null;

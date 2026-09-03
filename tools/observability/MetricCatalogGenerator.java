@@ -70,17 +70,22 @@ public final class MetricCatalogGenerator {
     private static final String SEMANTIC_MAPPING_VERSION = "workbuddy-otel-genai-v2-2026-08-30";
     private static final Set<String> LOW_IMPLEMENTATION_PRIORITY_IDS = Set.of(
             "USG-014", "USG-015", "RUN-015", "RUN-016", "QLT-013", "QLT-016");
-    private static final Set<String> PROXY_IDS = Set.of("QLT-004");
-    private static final Set<String> WAITING_EXTERNAL_IDS = Set.of(
-            "USG-007", "AGT-004", "REL-010", "REL-011",
-            "BUS-001", "BUS-018", "BUS-020",
-            "GOV-007", "GOV-011", "GOV-012", "GOV-016");
-    private static final Set<String> WAITING_EVALUATION_IDS = Set.of(
-            "QLT-018", "QLT-019", "QLT-020", "QLT-014", "QLT-003",
-            "QLT-025", "QLT-026", "QLT-007", "QLT-008", "QLT-010",
-            "QLT-028", "QLT-013", "QLT-016",
-            "GOV-002", "GOV-003", "GOV-004", "GOV-005", "GOV-009",
-            "GOV-010", "GOV-013", "GOV-014", "GOV-015");
+    private static final Path DEFAULT_EVIDENCE_PATH = Path.of(
+            "tools", "observability", "metric-implementation-evidence.tsv");
+    private static final List<String> EVIDENCE_HEADER = List.of(
+            "metric_id",
+            "implementation_status",
+            "evidence_type",
+            "producer_ref",
+            "source_signal",
+            "query_ref",
+            "test_ref",
+            "dependency_owner",
+            "missing_contract");
+    private static final Set<String> IMPLEMENTED_STATUSES = Set.of(
+            "AVAILABLE", "PROXY", "ALIAS");
+    private static final Set<String> WAITING_STATUSES = Set.of(
+            "WAITING_SOURCE", "WAITING_EVALUATION", "WAITING_EXTERNAL");
     private static final Set<String> FORBIDDEN_TAG_KEYS = Set.of(
             "user_id", "user.id", "customer_id", "customer.id",
             "session_id", "session.id", "trace_id", "trace.id",
@@ -108,11 +113,13 @@ public final class MetricCatalogGenerator {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) {
-            throw new IllegalArgumentException("Usage: MetricCatalogGenerator <source.xlsx> <output.yaml>");
+        if (args.length < 2 || args.length > 3) {
+            throw new IllegalArgumentException(
+                    "Usage: MetricCatalogGenerator <source.xlsx> <output.yaml> [implementation-evidence.tsv]");
         }
         Path workbookPath = Path.of(args[0]);
         Path outputPath = Path.of(args[1]);
+        Path evidencePath = args.length == 3 ? Path.of(args[2]) : DEFAULT_EVIDENCE_PATH;
         Workbook workbook = Workbook.read(workbookPath);
 
         List<Map<String, String>> dictionaryRows = table(workbook.sheet("指标字典"));
@@ -125,6 +132,7 @@ public final class MetricCatalogGenerator {
                 "Expected " + EXPECTED_METRIC_COUNT + " dictionary rows, got " + dictionaryIds.size());
         require(new LinkedHashSet<>(dictionaryIds).size() == EXPECTED_METRIC_COUNT,
                 "Dictionary metric IDs must be unique");
+        Map<String, EvidenceRow> evidenceById = readEvidence(evidencePath, dictionaryIds);
 
         List<String> sourceIds = new ArrayList<>();
         Map<String, MetricSource> dimensionMetrics = new LinkedHashMap<>();
@@ -171,7 +179,7 @@ public final class MetricCatalogGenerator {
                 fixedTags.put("gen_ai.token.type", "output");
             }
 
-            String implementationStatus = implementationStatus(id);
+            String implementationStatus = evidenceById.get(id).implementationStatus();
             String implementationPriority = LOW_IMPLEMENTATION_PRIORITY_IDS.contains(id) ? "LOW" : "STANDARD";
             List<Double> buckets = instrument.equals("TIMER") ? DEFAULT_TIMER_BUCKETS_MS : List.of();
             List<Double> percentiles = instrument.equals("TIMER") || instrument.equals("DISTRIBUTION_SUMMARY")
@@ -262,9 +270,9 @@ public final class MetricCatalogGenerator {
         require(metrics.stream().map(Metric::id).collect(Collectors.toSet()).size() == EXPECTED_METRIC_COUNT,
                 "Generated IDs must be unique");
         Set<String> ids = metrics.stream().map(Metric::id).collect(Collectors.toSet());
-        require(ids.containsAll(WAITING_EXTERNAL_IDS), "Unknown WAITING_EXTERNAL registry IDs");
-        require(ids.containsAll(WAITING_EVALUATION_IDS), "Unknown WAITING_EVALUATION registry IDs");
-        require(ids.containsAll(PROXY_IDS), "Unknown PROXY registry IDs");
+        require(metrics.stream().allMatch(metric -> IMPLEMENTED_STATUSES.contains(metric.status())
+                        || WAITING_STATUSES.contains(metric.status())),
+                "Every metric must use a reviewed implementation status");
         require(metrics.stream().allMatch(metric -> metric.canonicalMetricId().equals(metric.id())),
                 "Every V10 metric must be independently addressable by its stable ID");
         Map<String, Set<String>> currentNameOwners = metrics.stream().collect(Collectors.groupingBy(
@@ -491,17 +499,99 @@ public final class MetricCatalogGenerator {
         return candidate.isBlank() ? firstValue(third, headers) : candidate;
     }
 
-    private static String implementationStatus(String id) {
-        if (PROXY_IDS.contains(id)) {
-            return "PROXY";
+    private static Map<String, EvidenceRow> readEvidence(
+            Path evidencePath,
+            List<String> expectedIds) throws IOException {
+        require(Files.isRegularFile(evidencePath),
+                "Implementation evidence manifest not found: " + evidencePath);
+        List<String> lines = Files.readAllLines(evidencePath, StandardCharsets.UTF_8);
+        require(!lines.isEmpty(), "Implementation evidence manifest is empty: " + evidencePath);
+        require(Arrays.asList(lines.get(0).split("\\t", -1)).equals(EVIDENCE_HEADER),
+                "Implementation evidence header must be: " + EVIDENCE_HEADER);
+
+        Map<String, EvidenceRow> rows = new LinkedHashMap<>();
+        for (int index = 1; index < lines.size(); index++) {
+            if (lines.get(index).isBlank()) {
+                continue;
+            }
+            String[] columns = lines.get(index).split("\\t", -1);
+            require(columns.length == EVIDENCE_HEADER.size(),
+                    "Evidence line " + (index + 1) + " has " + columns.length + " columns");
+            EvidenceRow row = new EvidenceRow(
+                    columns[0].strip(),
+                    columns[1].strip(),
+                    columns[2].strip(),
+                    columns[3].strip(),
+                    columns[4].strip(),
+                    columns[5].strip(),
+                    columns[6].strip(),
+                    columns[7].strip(),
+                    columns[8].strip());
+            require(!row.metricId().isBlank(), "Evidence metric_id is blank at line " + (index + 1));
+            require(rows.put(row.metricId(), row) == null,
+                    "Duplicate evidence row for metric ID: " + row.metricId());
         }
-        if (WAITING_EVALUATION_IDS.contains(id)) {
-            return "WAITING_EVALUATION";
+
+        Set<String> expected = new LinkedHashSet<>(expectedIds);
+        Set<String> actual = new LinkedHashSet<>(rows.keySet());
+        Set<String> missing = new LinkedHashSet<>(expected);
+        missing.removeAll(actual);
+        Set<String> unknown = new LinkedHashSet<>(actual);
+        unknown.removeAll(expected);
+        require(missing.isEmpty() && unknown.isEmpty(),
+                "Implementation evidence IDs must exactly match the catalog; missing="
+                        + missing + " unknown=" + unknown);
+
+        for (EvidenceRow row : rows.values()) {
+            require(IMPLEMENTED_STATUSES.contains(row.implementationStatus())
+                            || WAITING_STATUSES.contains(row.implementationStatus()),
+                    "Unknown implementation status for " + row.metricId()
+                            + ": " + row.implementationStatus());
+            if (IMPLEMENTED_STATUSES.contains(row.implementationStatus())) {
+                require(!row.evidenceType().isBlank(),
+                        "Implemented metric lacks evidence_type: " + row.metricId());
+                require(!row.producerRef().isBlank(),
+                        "Implemented metric lacks producer_ref: " + row.metricId());
+                require(!row.sourceSignal().isBlank(),
+                        "Implemented metric lacks source_signal: " + row.metricId());
+                require(!row.queryRef().isBlank(),
+                        "Implemented metric lacks query_ref: " + row.metricId());
+                require(!row.testRef().isBlank(),
+                        "Implemented metric lacks test_ref: " + row.metricId());
+                validateReferences(row.metricId(), "producer_ref", row.producerRef());
+                validateReferences(row.metricId(), "query_ref", row.queryRef());
+                validateReferences(row.metricId(), "test_ref", row.testRef());
+                Matcher sourceMatcher = METRIC_ID_REFERENCE.matcher(row.sourceSignal());
+                while (sourceMatcher.find()) {
+                    String sourceId = sourceMatcher.group(1);
+                    if (sourceId.equals(row.metricId())) {
+                        continue;
+                    }
+                    EvidenceRow source = rows.get(sourceId);
+                    require(source != null,
+                            "Implemented metric " + row.metricId()
+                                    + " references unknown source metric " + sourceId);
+                    require(IMPLEMENTED_STATUSES.contains(source.implementationStatus()),
+                            "Implemented metric " + row.metricId()
+                                    + " depends on non-implemented source " + sourceId
+                                    + " status=" + source.implementationStatus());
+                }
+            } else {
+                require(!row.dependencyOwner().isBlank(),
+                        "Waiting metric lacks dependency_owner: " + row.metricId());
+                require(!row.missingContract().isBlank(),
+                        "Waiting metric lacks missing_contract: " + row.metricId());
+            }
         }
-        if (WAITING_EXTERNAL_IDS.contains(id)) {
-            return "WAITING_EXTERNAL";
+        return Map.copyOf(rows);
+    }
+
+    private static void validateReferences(String metricId, String kind, String references) {
+        for (String reference : references.split(";")) {
+            String pathText = reference.strip().split("#", 2)[0];
+            require(!pathText.isBlank() && Files.exists(Path.of(pathText)),
+                    kind + " does not exist for " + metricId + ": " + reference);
         }
-        return "AVAILABLE";
     }
 
     private static String collectionFor(
@@ -713,6 +803,18 @@ public final class MetricCatalogGenerator {
     }
 
     private record MetricSource(String sheetName, Map<String, String> row) {
+    }
+
+    private record EvidenceRow(
+            String metricId,
+            String implementationStatus,
+            String evidenceType,
+            String producerRef,
+            String sourceSignal,
+            String queryRef,
+            String testRef,
+            String dependencyOwner,
+            String missingContract) {
     }
 
     private record Metric(

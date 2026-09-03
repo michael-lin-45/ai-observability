@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
+  buildDisplayPlan,
   classifyMetric,
+  pointValue,
   rangeToQuery,
   toDisplayValue,
   toMetricView,
@@ -93,5 +95,114 @@ describe('display conversion', () => {
 
     expect(view.current).toBe(5);
     expect(view.requiresDimensionSelection).toBe(false);
+  });
+
+  test('treats empty histogram buckets (null value/p95/p50, count=0, sum=0) as no sample', () => {
+    const emptyBucket = {
+      timestamp: '2026-09-02T12:14:54.805Z',
+      value: null,
+      p50: null,
+      p95: null,
+      p99: null,
+      count: 0.0,
+      sum: 0.0,
+      tags: { result: 'completed' },
+    };
+
+    expect(pointValue(emptyBucket)).toBeNull();
+  });
+
+  test('keeps the last real sample as current value when trailing buckets are empty', () => {
+    const view = toMetricView(
+      { ...availableEntry, instrument: 'TIMER', displayUnit: '毫秒' },
+      {
+        status: 'FRESH',
+        thresholdStatus: 'UNKNOWN',
+        points: [
+          { timestamp: '2026-09-02T12:04:54.805Z', value: 5891, count: 1, sum: 5891, tags: {} },
+          { timestamp: '2026-09-02T12:09:54.805Z', value: 3601.5, count: 2, sum: 7203, tags: {} },
+          { timestamp: '2026-09-02T12:14:54.805Z', value: null, p50: null, p95: null, p99: null, count: 0.0, sum: 0.0, tags: {} },
+          { timestamp: '2026-09-02T12:19:54.805Z', value: null, p50: null, p95: null, p99: null, count: 0.0, sum: 0.0, tags: {} },
+        ],
+      },
+    );
+
+    expect(view.points.map((point) => point.timestamp)).toEqual([
+      '2026-09-02T12:04:54.805Z',
+      '2026-09-02T12:09:54.805Z',
+    ]);
+    expect(view.current).toBe(3601.5);
+    expect(view.deltaPct).not.toBe(-100);
+  });
+});
+
+describe('display plan tiers', () => {
+  const plainEntry = (metricId, { dimension = 'D1', implementationPriority = 'STANDARD' } = {}) => ({
+    metricId,
+    dimension,
+    implementationPriority,
+    displayTier: 'NONE',
+  });
+  const d7Entry = (metricId, displayTier) => ({
+    metricId,
+    dimension: 'D7',
+    implementationPriority: 'STANDARD',
+    displayTier,
+  });
+
+  test('production view hides LOW entries outside D7', () => {
+    const plan = buildDisplayPlan(
+      [plainEntry('USG-002'), plainEntry('USG-014', { implementationPriority: 'LOW' })],
+      'production',
+    );
+    expect(plan.visible.map((entry) => entry.metricId)).toEqual(['USG-002']);
+    expect(plan.governanceDrawer).toEqual([]);
+  });
+
+  test('production view applies the D7 8/3/4/1 tiers', () => {
+    const entries = [
+      d7Entry('GOV-001', 'TOP_KPI'),
+      d7Entry('GOV-002', 'TOP_KPI'),
+      d7Entry('GOV-009', 'RISK_CHILD'),
+      d7Entry('GOV-004', 'GOVERNANCE_DRAWER'),
+      d7Entry('GOV-003', 'GOVERNANCE_DRAWER'),
+      d7Entry('GOV-015', 'DERIVED_HIDDEN'),
+    ];
+    const plan = buildDisplayPlan(entries, 'production');
+    expect(plan.visible.map((entry) => entry.metricId))
+      .toEqual(['GOV-001', 'GOV-002', 'GOV-009']);
+    expect(plan.governanceDrawer.map((entry) => entry.metricId))
+      .toEqual(['GOV-004', 'GOV-003']);
+  });
+
+  test('full view exposes LOW and derived hidden while grouping governance drawer', () => {
+    const entries = [
+      plainEntry('USG-002'),
+      plainEntry('USG-014', { implementationPriority: 'LOW' }),
+      d7Entry('GOV-001', 'TOP_KPI'),
+      d7Entry('GOV-004', 'GOVERNANCE_DRAWER'),
+      d7Entry('GOV-015', 'DERIVED_HIDDEN'),
+    ];
+    const plan = buildDisplayPlan(entries, 'full');
+    expect(plan.visible.map((entry) => entry.metricId))
+      .toEqual(['USG-002', 'USG-014', 'GOV-001', 'GOV-015']);
+    expect(plan.governanceDrawer.map((entry) => entry.metricId)).toEqual(['GOV-004']);
+  });
+
+  test('unknown D7 display tier fails instead of silently disappearing', () => {
+    expect(() => buildDisplayPlan([d7Entry('GOV-X', 'NONE')], 'production')).toThrow(/GOV-X/);
+    expect(() => buildDisplayPlan([d7Entry('GOV-Y', 'SURPRISE')], 'full')).toThrow(/GOV-Y/);
+  });
+
+  test('never mutates the catalog entries', () => {
+    const entries = Object.freeze([
+      Object.freeze(plainEntry('USG-002')),
+      Object.freeze(d7Entry('GOV-004', 'GOVERNANCE_DRAWER')),
+    ]);
+    expect(() => buildDisplayPlan(entries, 'production')).not.toThrow();
+  });
+
+  test('rejects an unknown view mode', () => {
+    expect(() => buildDisplayPlan([plainEntry('USG-002')], 'surprise')).toThrow(/view mode/i);
   });
 });

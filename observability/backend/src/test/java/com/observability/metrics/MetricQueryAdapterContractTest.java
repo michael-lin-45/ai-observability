@@ -141,6 +141,45 @@ class MetricQueryAdapterContractTest {
     }
 
     @Test
+    void bothAdaptersReportEmptyHistogramWindowsAsNullValueInsteadOfZero() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        Instant epoch = Instant.parse("2026-08-25T09:00:00Z");
+        // Long-lived cumulative histogram unchanged between 09:58 and 10:04:
+        // OTLP resends the same cumulative value, so the 5m window delta is zero.
+        assertThat(sql.ingest(histogramObservation(
+                epoch, Instant.parse("2026-08-25T09:58:00Z"), 14, 7_400,
+                List.of(0L, 7L, 14L)))).isEqualTo(MetricIngestResult.INSERTED);
+        assertThat(sql.ingest(histogramObservation(
+                epoch, POINT_TIME, 14, 7_400,
+                List.of(0L, 7L, 14L)))).isEqualTo(MetricIngestResult.INSERTED);
+
+        MetricQuery query = new MetricQuery(
+                "RUN-005", "gen_ai.client.operation.duration", POINT_TIME, POINT_TIME, "5m",
+                Map.of("model", "bank-model-v1"));
+
+        // Recording rules keep count/sum series alive at 0 but omit the mean and
+        // quantile series for an empty window, so Prometheus yields null for them.
+        PrometheusRangeClient client = (promql, from, to, step) -> List.of(
+                series("count", 0.0),
+                series("sum", 0.0));
+        PrometheusMetricQueryAdapter prometheus = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQueryResult sqlResult = sql.query(query);
+        MetricQueryResult prometheusResult = prometheus.query(query);
+
+        assertEquivalent(sqlResult, prometheusResult);
+        MetricPoint point = sqlResult.points().get(0);
+        assertThat(point.count()).isEqualTo(0.0);
+        assertThat(point.sum()).isEqualTo(0.0);
+        assertThat(point.value()).isNull();
+        assertThat(point.p50()).isNull();
+        assertThat(point.p95()).isNull();
+        assertThat(point.p99()).isNull();
+    }
+
+    @Test
     void concurrentDuplicateIngestHasOneInsertAndNoRetryFailure() throws Exception {
         SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
                 repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
