@@ -113,7 +113,8 @@ function Sidebar({ collapsed = false }) {
       collapsed={collapsed}
       trigger={null}
       style={{
-        background: '#001529',
+        // 0905 壳层换肤：DEMO 方案B 海军蓝渐变（linear-gradient(180deg,#16305a,#122449)）
+        background: 'linear-gradient(180deg,#16305a 0%,#122449 100%)',
         borderRight: 'none',
         display: 'flex',
         flexDirection: 'column',
@@ -125,7 +126,7 @@ function Sidebar({ collapsed = false }) {
         overflow: 'auto',
       }}
     >
-      {/* 品牌区 */}
+      {/* 品牌区：金色渐变 Logo（对应 demo .sidebar-logo .logo-icon） */}
       <div
         style={{
           height: 56,
@@ -143,12 +144,15 @@ function Sidebar({ collapsed = false }) {
           style={{
             width: 28,
             height: 28,
-            background: '#1677ff',
+            background: 'linear-gradient(135deg,#d4af37 0%,#b8860b 100%)',
             borderRadius: 6,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             fontSize: 13,
+            fontWeight: 800,
+            color: '#122449',
+            letterSpacing: '.5px',
           }}
         >
           BA

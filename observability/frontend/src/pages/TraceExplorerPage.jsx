@@ -1,13 +1,14 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import TraceTable from '../components/TraceTable';
-import TraceDetailModal from '../components/TraceDetailModal';
+import TraceDetailDrawer from '../components/trace-detail/TraceDetailDrawer';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
+import { on } from '../utils/nav';
 
 /**
- * 链路追踪页 — 列表 + 全屏 Modal
+ * 链路追踪页 — 列表 + 全屏 TVD 详情抽屉（v2.0 方案B 金融风）
  *
  * 列表：Trace ID · Session ID · User ID · 意图 · Agents · 耗时 · TTFT · Token · 状态 · 查看详情
- * Modal：IO卡片 + Agent链路树 + Span瀑布图
+ * 抽屉：瀑布分析 / 运行视图 双轨 + Inspector 五页签（详情交互合同见 TVD 规格 §7）
  */
 function TraceExplorerPage() {
   const [filters, setFilters] = useState({
@@ -59,11 +60,17 @@ function TraceExplorerPage() {
     }
   }, [filters, pageSize]);
 
-  // Auto-load traces on mount；若 URL 带 ?traceId= 则预填筛选并定位该 trace（P0-5 整改）
+  // Auto-load traces on mount；若 URL 带 ?traceId= 则预填筛选并定位该 trace（P0-5 整改）；
+  // 若带 #trace=<id> 深链（TVD §7.3），直接落地打开详情抽屉（新页签/分享场景）
   useEffect(() => {
+    const hashMatch = window.location.hash.match(/#trace=([^&]+)/);
     const params = new URLSearchParams(window.location.search);
     const qTraceId = params.get('traceId');
-    if (qTraceId) {
+    if (hashMatch) {
+      const tid = decodeURIComponent(hashMatch[1]);
+      handleViewDetail({ traceId: tid });
+      handleSearch(0);
+    } else if (qTraceId) {
       setFilters((f) => ({ ...f, traceId: qTraceId }));
       // A Trace link from Session Replay should land on the same detail view,
       // not leave the operator to repeat the click after the list is filtered.
@@ -94,7 +101,20 @@ function TraceExplorerPage() {
   const handleCloseModal = useCallback(() => {
     setModalVisible(false);
     setSelectedTrace(null);
+    // TVD 关闭清 hash（规格 §7.3：恢复无锚 URL）
+    if (typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
   }, []);
+
+  // 接通「会话回放 → 链路详情」入口（nav.openTraceDetail 广播 trace:open，
+  // 此前无监听者属既有断链；抽屉挂载于本页，事件到达时直接打开详情）
+  useEffect(() => {
+    const off = on('trace:open', ({ detail }) => {
+      if (detail && detail.traceId) handleViewDetail({ traceId: detail.traceId });
+    });
+    return off;
+  }, [handleViewDetail]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -221,8 +241,8 @@ function TraceExplorerPage() {
         )}
       </div>
 
-      {/* Trace 详情 Modal */}
-      <TraceDetailModal
+      {/* Trace 详情 TVD 抽屉（v2.0） */}
+      <TraceDetailDrawer
         trace={selectedTrace}
         visible={modalVisible}
         onClose={handleCloseModal}

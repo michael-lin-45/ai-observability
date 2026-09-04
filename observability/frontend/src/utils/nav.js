@@ -42,9 +42,10 @@ export function itab(tabKey) {
   sw('/insights');
 }
 
-/** 打开链路详情弹窗（TraceDetailModal） */
+/** 打开链路详情（TVD 抽屉）：切到链路追踪页并广播 trace:open（由页面监听打开抽屉） */
 export function openTraceDetail(traceId) {
   emit('trace:open', { traceId });
+  sw(`/trace?traceId=${encodeURIComponent(traceId || '')}`);
 }
 
 /** 打开会话回放 */

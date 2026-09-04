@@ -50,3 +50,46 @@
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ── 0905 壳层换肤：DEMO 方案B 海军蓝导航 ─────────────────────────
+   侧栏金色激活左缘（demo .nav-item.active{border-left-color:#d4af37}）
+   与顶栏 2px 金线（demo .topbar::before）antd token 无法表达，走全局覆盖。 */
+.ant-menu-dark .ant-menu-item-selected {
+  box-shadow: inset 3px 0 0 #d4af37;
+}
+
+.app-topbar {
+  position: sticky;
+}
+
+.app-topbar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #b8860b 0%, #d4af37 38%, #9a7b2d 100%);
+  pointer-events: none;
+}
+
+.app-topbar .app-topbar-select .ant-select-selector {
+  background: rgba(255, 255, 255, .08) !important;
+  border-color: rgba(255, 255, 255, .18) !important;
+  color: rgba(255, 255, 255, .88) !important;
+}
+
+.app-topbar .app-topbar-select .ant-select-arrow {
+  color: rgba(255, 255, 255, .65);
+}
+
+.app-topbar .app-topbar-refresh.ant-btn {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .18);
+  color: rgba(255, 255, 255, .88);
+}
+
+.app-topbar .app-topbar-refresh.ant-btn:hover {
+  border-color: rgba(212, 175, 55, .55);
+  color: #ffd666;
+}

@@ -1,13 +1,21 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import TraceDetailModal from '../TraceDetailModal';
+import TraceDetailDrawer from '../trace-detail/TraceDetailDrawer';
 import GraphExecutionView from '../GraphExecutionView';
 import SpanTree from '../SpanTree';
 import { SPAN_KIND_META, getSpanKindMeta } from '../../utils/observabilityView';
 
+// 深链是规格 §7.3 行为：前一用例遗留的 #trace hash 会驱动下一用例直达 graph 视图，
+// 每个用例前重置 URL，保证互不干扰。
+beforeEach(() => {
+  window.history.replaceState(null, '', '/trace');
+});
+
 /**
- * v1.2 Trace 链路可视化统一 —— 前端组件测试。
- * 对应《AI业务可观测测试用例-v1.2》§8.2：TRC-VIS-006/007/008/010/013。
+ * v1.2 Trace 链路可视化统一 —— 前端组件测试（迁移至 TVD v2.0 抽屉）。
+ * 原《AI业务可观测测试用例-v1.2》§8.2：TRC-VIS-006/007/008/010/013。
+ * 0905：详情弹窗升级为 TVD（规格 v2.0），三视图 Tab 收敛为「瀑布分析|运行视图」双轨，
+ * 「显示原文」toggle 按规格 §6.3（D5 采集侧脱敏优先）改为 rawReserve 关闭态。
  */
 
 const graphTrace = {
@@ -15,6 +23,7 @@ const graphTrace = {
   statusCode: 'OK',
   status: '🟢正常',
   durationMs: 1500,
+  ttftMs: 620,
   ioInput: { label: '用户原始请求', content: '帮我转账' },
   ioOutput: { label: '最终输出', content: '请补充收款人' },
   spanTree: [
@@ -30,6 +39,7 @@ const graphTrace = {
       children: [
         {
           spanId: 'n1',
+          parentSpanId: 'run-1',
           operationName: 'agent.graph.node extractParams',
           spanKind: 'GRAPH_NODE',
           nodeId: 'extractParams',
@@ -39,6 +49,7 @@ const graphTrace = {
           children: [
             {
               spanId: 'llm1',
+              parentSpanId: 'n1',
               operationName: 'llm:qwen-max',
               spanKind: 'GEN_AI',
               outcome: 'OK',
@@ -50,6 +61,7 @@ const graphTrace = {
         },
         {
           spanId: 'n2',
+          parentSpanId: 'run-1',
           operationName: 'agent.graph.node askReceiver',
           spanKind: 'GRAPH_NODE',
           nodeId: 'askReceiver',
@@ -60,6 +72,12 @@ const graphTrace = {
         },
       ],
     },
+  ],
+  waterfallSpans: [
+    { spanId: 'run-1', label: 'bank.transfer', spanKind: 'GRAPH_RUN', depth: 0, startOffsetMs: 0, durationMs: 1500 },
+    { spanId: 'n1', label: 'extractParams', spanKind: 'GRAPH_NODE', depth: 1, startOffsetMs: 40, durationMs: 420 },
+    { spanId: 'n2', label: 'askReceiver', spanKind: 'GRAPH_NODE', depth: 1, startOffsetMs: 60, durationMs: 300 },
+    { spanId: 'llm1', label: 'qwen-max', spanKind: 'GEN_AI', depth: 2, startOffsetMs: 60, durationMs: 260 },
   ],
 };
 
@@ -82,29 +100,30 @@ test('SPAN_KIND_META defines all 11 semantic kinds with unified palette', () => 
   expect(getSpanKindMeta('SOMETHING_NEW').label).toBe('原子 Span');
 });
 
-// ── TRC-VIS-006 / TRC-VIS-010：三视图 Tab 与 Graph 视图 ──
+// ── TRC-VIS-006 / TRC-VIS-010：双视图 Tab（TVD v2.0） ──
 
-test('TraceDetailModal renders three view tabs with Span tree as default', () => {
-  render(<TraceDetailModal visible trace={graphTrace} onClose={() => {}} />);
+test('TVD drawer renders two view tabs with waterfall as default', () => {
+  render(<TraceDetailDrawer visible trace={graphTrace} onClose={() => {}} />);
 
-  const treeTab = screen.getByRole('tab', { name: 'Span 树' });
-  const waterfallTab = screen.getByRole('tab', { name: '时间线' });
-  const graphTab = screen.getByRole('tab', { name: 'Graph 视图' });
+  const wfTab = screen.getByTestId('tvd-tabwf');
+  const graphTab = screen.getByTestId('tvd-tabgraph');
+  expect(wfTab).toHaveTextContent('瀑布分析');
+  expect(graphTab).toHaveTextContent('运行视图');
+  expect(wfTab).toHaveAttribute('aria-selected', 'true');
 
-  expect(treeTab).toHaveAttribute('aria-selected', 'true');
-  expect(waterfallTab).toBeInTheDocument();
-  expect(graphTab).toBeInTheDocument();
+  // 默认渲染瀑布；运行视图未挂载
+  expect(screen.getByTestId('tvd-wfview')).toBeInTheDocument();
+  expect(screen.queryByTestId('tvd-graphview')).not.toBeInTheDocument();
 
-  // 默认渲染 Span 树；Graph 视图未挂载
-  expect(screen.getByTestId('trace-view-tree')).toBeInTheDocument();
-  expect(screen.queryByTestId('trace-view-graph')).not.toBeInTheDocument();
-
-  // 切换到 Graph 视图：按 run 分段、实际执行 Node 卡片链
+  // 切换到运行视图：SVG 画布按执行链渲染实际执行 Node
   fireEvent.click(graphTab);
-  expect(screen.getByTestId('trace-view-graph')).toBeInTheDocument();
-  expect(screen.queryByTestId('trace-view-tree')).not.toBeInTheDocument();
-  expect(screen.getAllByTestId('graph-run-segment')).toHaveLength(1);
-  expect(screen.getAllByTestId('graph-node-card')).toHaveLength(2);
+  expect(screen.getByTestId('tvd-graphview')).toBeInTheDocument();
+  expect(screen.queryByTestId('tvd-wfview')).not.toBeInTheDocument();
+  const svg = screen.getByTestId('tvd-gsvg');
+  expect(svg.querySelector('[data-nodeid="extractParams"]')).toBeTruthy();
+  expect(svg.querySelector('[data-nodeid="askReceiver"]')).toBeTruthy();
+  // 未执行 Node 不合成
+  expect(svg.querySelector('[data-nodeid="executeTransfer"]')).toBeNull();
 });
 
 test('GraphExecutionView chains only executed nodes and marks interrupted run', () => {
@@ -172,9 +191,9 @@ test('SpanTree expands masked IO projection only for spans with projection', () 
   expect(screen.queryByTestId('span-io-panel')).not.toBeInTheDocument();
 });
 
-// ── v1.3 D2/D4：两栏 Inspector + 瀑布图通用化 ──
+// ── v1.3 D2/B2 → TVD §6.3：Inspector IO 受控投影（原文入口为关闭态保留位） ──
 
-test('two-column layout: selecting a span row shows Inspector with raw IO and masking toggle', () => {
+test('TVD inspector shows masked IO with disabled raw reserve (no front-end reversal)', () => {
   const trace = {
     ...graphTrace,
     spanTree: [
@@ -183,6 +202,7 @@ test('two-column layout: selecting a span row shows Inspector with raw IO and ma
         children: [
           {
             spanId: 'llm1',
+            parentSpanId: 'run-1',
             operationName: 'llm:qwen-max',
             spanKind: 'GEN_AI',
             outcome: 'OK',
@@ -199,56 +219,45 @@ test('two-column layout: selecting a span row shows Inspector with raw IO and ma
         ],
       },
     ],
-  };
-
-  render(<TraceDetailModal visible trace={trace} onClose={() => {}} />);
-
-  // 未选中：右栏显示 Trace 概要（B3）
-  expect(screen.getByTestId('trace-summary')).toBeInTheDocument();
-
-  // 左栏 span 列表可选中（B3）：点击 LLM 调用行
-  fireEvent.click(screen.getByText('qwen-max'));
-  expect(screen.getByTestId('span-inspector')).toBeInTheDocument();
-
-  // IO 卡片默认脱敏渲染（B2）：手机号掩码，不出现完整明文
-  expect(screen.getByTestId('span-inspector-io-input')).toHaveTextContent(/138\*\*\*\*8000/);
-  expect(screen.queryByText(/13800138000/)).not.toBeInTheDocument();
-
-  // 「显示原文」toggle 切换后显示 raw 原文（B2）
-  fireEvent.click(screen.getByTestId('io-raw-toggle'));
-  expect(screen.getByTestId('span-inspector-io-input')).toHaveTextContent(/13800138000/);
-  expect(screen.getByTestId('io-raw-toggle')).toHaveAttribute('aria-pressed', 'true');
-});
-
-test('waterfall rows use generic operation-name labels with depth indentation, no custom L0/L2 text', () => {
-  const trace = {
-    ...graphTrace,
     waterfallSpans: [
       { spanId: 'run-1', label: 'bank.transfer', spanKind: 'GRAPH_RUN', depth: 0, startOffsetMs: 0, durationMs: 1500 },
-      { spanId: 'n1', label: 'extractParams', spanKind: 'GRAPH_NODE', depth: 1, startOffsetMs: 40, durationMs: 420 },
-      { spanId: 'llm1', label: 'qwen-max', spanKind: 'GEN_AI', depth: 2, startOffsetMs: 60, durationMs: 260 },
+      { spanId: 'llm1', label: 'qwen-max', spanKind: 'GEN_AI', depth: 1, startOffsetMs: 60, durationMs: 260 },
     ],
   };
 
-  render(<TraceDetailModal visible trace={trace} onClose={() => {}} />);
+  render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
 
-  fireEvent.click(screen.getByRole('tab', { name: '时间线' }));
+  // 选中 LLM span 行 → Inspector 展示
+  fireEvent.click(document.querySelector('[data-id="llm1"]'));
+  expect(screen.getByTestId('tvd-dtitle')).toHaveTextContent('qwen-max');
+
+  // IO 默认脱敏渲染（手机号掩码，不出现完整明文）
+  expect(screen.getByTestId('tvd-io-in')).toHaveTextContent(/138\*\*\*\*8000/);
+  expect(screen.queryByText(/13800138000/)).not.toBeInTheDocument();
+
+  // 规格 §6.3：ioRawEnabled=false → 无原文区块，仅保留关闭态入口（不提供前端反脱敏）
+  expect(screen.getByText(/显示原文 · 未启用/)).toBeInTheDocument();
+  expect(screen.queryByTestId('io-raw-toggle')).not.toBeInTheDocument();
+});
+
+// ── v1.3 D4 → TVD §4：瀑布行 operation-name 标签 + depth 缩进 ──
+
+test('waterfall rows use generic operation-name labels with depth indentation, no custom L0/L2 text', () => {
+  render(<TraceDetailDrawer visible trace={graphTrace} onClose={() => {}} />);
 
   // B4：行标签为 operation name 派生，无 L0/L1/L2 定制文案
-  const rows = screen.getAllByTestId('waterfall-row');
-  expect(rows).toHaveLength(3);
+  const rows = [...document.querySelectorAll('#tvd-rows .tvd-row')];
+  expect(rows.length).toBe(4);
   expect(screen.getByText('bank.transfer')).toBeInTheDocument();
   expect(screen.getByText('extractParams')).toBeInTheDocument();
-  expect(screen.getByText('qwen-max')).toBeInTheDocument();
   expect(screen.queryByText(/领域路由|业务执行|LLM选L1/)).not.toBeInTheDocument();
 
-  // B4：depth 缩进——第二行 paddingLeft 大于第一行
-  const firstRowLabel = rows[0].firstChild;
-  const secondRowLabel = rows[1].firstChild;
-  expect(Number(secondRowLabel.style.paddingLeft.replace('px', '')))
-    .toBeGreaterThan(Number(firstRowLabel.style.paddingLeft.replace('px', '')));
+  // B4：depth 缩进——子行 paddingLeft 大于父行（depth × 15px）
+  const cell = (row) => row.querySelector('.tvd-structure-cell');
+  expect(Number(cell(rows[1]).style.paddingLeft.replace('px', '')))
+    .toBeGreaterThan(Number(cell(rows[0]).style.paddingLeft.replace('px', '')));
 
-  // 点击行选中 span → 右栏 Inspector（B3）
-  fireEvent.click(screen.getByText('qwen-max'));
-  expect(screen.getByTestId('span-inspector')).toBeInTheDocument();
+  // 点击行选中 span → Inspector（单一详情入口）
+  fireEvent.click(document.querySelector('[data-id="llm1"]'));
+  expect(screen.getByTestId('tvd-dtitle')).toHaveTextContent('qwen-max');
 });

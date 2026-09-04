@@ -37,19 +37,22 @@ const antdTheme = {
   },
   components: {
     Layout: {
-      siderBg: '#001529',
+      siderBg: '#16305a',
       bodyBg: '#f0f2f5',
-      headerBg: '#ffffff',
+      headerBg: '#1c3d6e',
       headerPadding: '0 24px',
       headerHeight: 56,
     },
     Menu: {
-      darkItemBg: '#001529',
-      darkItemSelectedBg: '#1677ff',
+      // 0905 壳层换肤：DEMO 方案B 海军蓝导航（渐变侧栏上透明底 + 金色激活态，
+      // 金色左缘 3px 由 responsive.css 的 .ant-menu-item-selected box-shadow 补齐）
+      darkItemBg: 'transparent',
+      darkItemSelectedBg: 'rgba(212,175,55,.16)',
       darkItemColor: 'rgba(255,255,255,.65)',
       darkItemSelectedColor: '#fff',
       darkItemHoverBg: 'rgba(255,255,255,.06)',
-      darkSubMenuItemBg: '#001529',
+      darkSubMenuItemBg: 'transparent',
+      darkGroupTitleColor: 'rgba(255,255,255,.35)',
       itemBorderRadius: 0,
     },
     Card: {

@@ -1,0 +1,305 @@
+import { describe, expect, test } from 'vitest';
+import {
+  buildTvdTrace,
+  toTvdType,
+  projectIo,
+  barGeom,
+  selfDuration,
+  slowTop5,
+  errorClosure,
+  buildTvdHash,
+  parseTvdHash,
+  IO_MAX_CHARS,
+} from '../tvdModel';
+
+/** 等价 SpanNodeVO（waterfallSpans 携带起点）。 */
+function span(over = {}) {
+  return {
+    spanId: over.spanId || 's1',
+    parentSpanId: over.parentSpanId || null,
+    operationName: over.operationName || 'agent.graph.run bank.transfer',
+    spanKind: over.spanKind || 'GRAPH_RUN',
+    durationMs: over.durationMs ?? 1000,
+    statusCode: over.statusCode || 'OK',
+    outcome: over.outcome || 'OK',
+    attributes: over.attributes || {},
+    nodeId: over.nodeId || null,
+    graphRunId: over.graphRunId || 'run-1',
+    ioPrompt: over.ioPrompt,
+    ioResponse: over.ioResponse,
+    children: over.children || [],
+  };
+}
+
+const baseTrace = () => ({
+  traceId: 'trc_x1',
+  totalDurationMs: 10000,
+  ttftMs: 4000,
+  statusCode: 'OK',
+  spanTree: [
+    span({
+      spanId: 'root',
+      children: [
+        span({
+          spanId: 'n1',
+          parentSpanId: 'root',
+          spanKind: 'GRAPH_NODE',
+          operationName: 'agent.graph.node extract_params',
+          nodeId: 'extract_params',
+          durationMs: 380,
+          attributes: { 'gen_ai.request.model': 'qwen-plus', 'ai.token.input': '180', 'ai.token.output': '20' },
+        }),
+        span({
+          spanId: 'n2',
+          parentSpanId: 'root',
+          spanKind: 'GEN_AI',
+          operationName: 'llm:chat qwen-plus',
+          durationMs: 260,
+          attributes: { 'gen_ai.request.model': 'qwen-plus', 'ai.token.input': '50', 'ai.token.output': '30' },
+          children: [
+            span({
+              spanId: 'http1',
+              parentSpanId: 'n2',
+              spanKind: 'HTTP',
+              operationName: 'GET /api',
+              durationMs: 100,
+            }),
+          ],
+        }),
+      ],
+    }),
+  ],
+  waterfallSpans: [
+    { spanId: 'root', startOffsetMs: 0, durationMs: 10000 },
+    { spanId: 'n1', startOffsetMs: 60, durationMs: 380 },
+    { spanId: 'n2', startOffsetMs: 470, durationMs: 260 },
+  ],
+});
+
+describe('TC-TVD-001 kind 映射', () => {
+  test('spanKind 语义映射到 13 类 KIND', () => {
+    expect(toTvdType('GRAPH_RUN')).toBe('graph');
+    expect(toTvdType('GRAPH_NODE')).toBe('node');
+    expect(toTvdType('GEN_AI')).toBe('llm');
+    expect(toTvdType('GEN_AI', { 'gen_ai.operation.name': 'embed query' })).toBe('embedding');
+    expect(toTvdType('RAG')).toBe('retrieval');
+    expect(toTvdType('MCP')).toBe('mcp');
+    expect(toTvdType('TOOL')).toBe('tool');
+    expect(toTvdType('SKILL')).toBe('skill');
+    expect(toTvdType('GUARDRAIL')).toBe('guardrail');
+    expect(toTvdType('AGENT')).toBe('agent');
+    expect(toTvdType('HTTP')).toBe('http');
+    expect(toTvdType('DB')).toBe('db');
+    expect(toTvdType('UNKNOWN')).toBe('other');
+    expect(toTvdType('')).toBe('other');
+  });
+
+  test('徽章文案与规格 §2.4 单一来源', () => {
+    // 延迟导入避免循环依赖问题（tvdTokens 无依赖，直接可用）
+    return import('../tvdTokens').then(({ TVD_KIND }) => {
+      expect(TVD_KIND.graph.label).toBe('图运行');
+      expect(TVD_KIND.node.label).toBe('图节点');
+      expect(TVD_KIND.llm.label).toBe('LLM 调用');
+      expect(TVD_KIND.retrieval.label).toBe('RAG 检索');
+      expect(TVD_KIND.mcp.label).toBe('MCP 工具');
+      expect(TVD_KIND.guardrail.label).toBe('安全校验');
+      expect(TVD_KIND.agent.label).toBe('Agent');
+      expect(Object.keys(TVD_KIND)).toHaveLength(13);
+    });
+  });
+});
+
+describe('TC-TVD-002/003 起点与时长', () => {
+  test('waterfallSpans 提供精确起点；durationMs 映射 d', () => {
+    const tvd = buildTvdTrace(baseTrace());
+    expect(tvd.byId.get('n1').s).toBe(60);
+    expect(tvd.byId.get('n1').d).toBe(380);
+    expect(tvd.byId.get('n2').s).toBe(470);
+  });
+
+  test('waterfallSpans 未覆盖的 span（HTTP）回退父起点，不产生 NaN', () => {
+    const tvd = buildTvdTrace(baseTrace());
+    const http = tvd.byId.get('http1');
+    expect(http.s).toBe(470); // 父 n2 起点
+    expect(Number.isFinite(http.d)).toBe(true);
+  });
+});
+
+describe('TC-TVD-004 depth 计算', () => {
+  test('pid 链推算 depth：根=0 逐层 +1', () => {
+    const tvd = buildTvdTrace(baseTrace());
+    expect(tvd.byId.get('root').depth).toBe(0);
+    expect(tvd.byId.get('n1').depth).toBe(1);
+    expect(tvd.byId.get('http1').depth).toBe(2);
+  });
+});
+
+describe('TC-TVD-005/008/009 指标取值', () => {
+  test('tokens/model 取值与老代码同键（ai.token.* / gen_ai.request.model）', () => {
+    const tvd = buildTvdTrace(baseTrace());
+    const n1 = tvd.byId.get('n1');
+    expect(n1.tok).toEqual([180, 20]);
+    expect(n1.model).toBe('qwen-plus');
+    expect(tvd.byId.get('root').tok).toBeNull();
+  });
+
+  test('TC-TVD-007 E2E 首响 = ttftMs', () => {
+    expect(buildTvdTrace(baseTrace()).e2eFirstMs).toBe(4000);
+    expect(buildTvdTrace({ ...baseTrace(), ttftMs: null, ttft: 3500 }).e2eFirstMs).toBe(3500);
+  });
+
+  test('TC-TVD-009 span 级首 token（time_to_first_chunk）与流式标记', () => {
+    const t = baseTrace();
+    t.spanTree[0].children[1].attributes['gen_ai.response.time_to_first_chunk'] = '800';
+    t.spanTree[0].children[1].attributes['gen_ai.response.stream'] = 'true';
+    const tvd = buildTvdTrace(t);
+    const llm = tvd.byId.get('n2');
+    expect(llm.ttft).toBe(800);
+    expect(llm.stream).toBe(true);
+  });
+});
+
+describe('TC-TVD-006 错误态', () => {
+  test('statusCode/outcome ∈ ERROR/ERR/FAILED → err=true', () => {
+    const t = baseTrace();
+    t.spanTree[0].children[0].statusCode = 'ERROR';
+    t.spanTree[0].children[0].outcome = 'ERROR';
+    const tvd = buildTvdTrace(t);
+    expect(tvd.byId.get('n1').err).toBe(true);
+    expect(tvd.byId.get('n2').err).toBe(false);
+  });
+});
+
+describe('TC-TVD-010 循环组识别与徽章 token 口径', () => {
+  test('同 nodeId 连续 ≥2 个 GRAPH_NODE → grp；代表行 tokens = 各轮子级之和（防双计）', () => {
+    const t = baseTrace();
+    const root = t.spanTree[0];
+    const mkRound = (id, dur, childTok) => span({
+      spanId: id,
+      parentSpanId: 'root',
+      spanKind: 'GRAPH_NODE',
+      operationName: 'agent.graph.node plan_loop',
+      nodeId: 'plan_loop',
+      durationMs: dur,
+      attributes: childTok ? { 'ai.token.input': String(childTok) } : {},
+      children: childTok ? [span({
+        spanId: `${id}-llm`,
+        parentSpanId: id,
+        spanKind: 'GEN_AI',
+        operationName: 'llm:plan',
+        durationMs: dur - 100,
+        attributes: { 'ai.token.input': String(childTok) },
+      })] : [],
+    });
+    root.children.push(mkRound('r1', 2100, 1046));
+    root.children.push(mkRound('r2', 3000, 2759));
+    root.children.push(mkRound('r3', 1800, 1798));
+    const tvd = buildTvdTrace(t);
+    const grp = tvd.loopGroups.find((g) => g.nodeId === 'plan_loop');
+    expect(grp).toBeTruthy();
+    expect(grp.count).toBe(3);
+    const rep = tvd.byId.get('r1');
+    expect(rep.loopRep).toBe(true);
+    expect(rep.loopCount).toBe(3);
+    // 正确口径：1046+2759+1798=5603（每轮取子级子树之和），而非 wrapper 双计
+    expect(rep.loopTokens).toBe(5603);
+    expect(tvd.byId.get('r2').roundIndex).toBe(2);
+  });
+});
+
+describe('TC-TVD-011/012 IO 三层投影与脱敏', () => {
+  test('projectIo 脱敏手机号/卡号', () => {
+    const io = projectIo('请给 13800138000 转账到 6222021234567890123');
+    expect(io.text).not.toContain('13800138000');
+    expect(io.text).toContain('138****8000');
+    expect(io.truncated).toBe(false);
+  });
+
+  test('超 8192 字符截断并标注总长', () => {
+    const long = 'a'.repeat(IO_MAX_CHARS + 100);
+    const io = projectIo(long);
+    expect(io.truncated).toBe(true);
+    expect(io.total).toBe(IO_MAX_CHARS + 100);
+    expect(io.text.length).toBeLessThanOrEqual(IO_MAX_CHARS + 1);
+  });
+
+  test('空内容返回 null', () => {
+    expect(projectIo('')).toBeNull();
+    expect(projectIo(null)).toBeNull();
+  });
+
+  test('ROOT 概览 IO 来自 ioInput/ioOutput', () => {
+    const t = baseTrace();
+    t.ioInput = { label: '用户原始请求', content: '余额查询 13800138000' };
+    t.ioOutput = { label: '最终输出', content: '余额 100 元' };
+    const tvd = buildTvdTrace(t);
+    expect(tvd.rootIo.in.text).toContain('138****8000');
+    expect(tvd.rootIo.out.text).toContain('余额 100 元');
+  });
+});
+
+describe('几何与诊断集合', () => {
+  test('barGeom：left ≥ -4%、width ≥ 0.2%', () => {
+    const g1 = barGeom({ s: -500, d: 1 }, 1000);
+    expect(parseFloat(g1.left)).toBe(-4);
+    expect(parseFloat(g1.width)).toBeGreaterThanOrEqual(0.2);
+    const g2 = barGeom({ s: 100, d: 5 }, 1000);
+    expect(g2.left).toBe('10%');
+    expect(g2.width).toBe('0.5%');
+  });
+
+  test('selfDuration：自身 = 总 - 直接子级之和', () => {
+    const spanA = { d: 1000 };
+    const children = [{ d: 300 }, { d: 200 }];
+    expect(selfDuration(spanA, children)).toBe(500);
+    expect(selfDuration(spanA, [{ d: 300 }, { d: 900 }])).toBe(0);
+  });
+
+  test('slowTop5 聚合 grp 取代表', () => {
+    const spans = [
+      { id: 'a', d: 100, grp: null },
+      { id: 'b', d: 900, grp: 'g1' },
+      { id: 'c', d: 800, grp: 'g1' },
+      { id: 'd', d: 700, grp: null },
+    ];
+    const top = slowTop5(spans);
+    expect(top.has('b')).toBe(true);
+    expect(top.has('c')).toBe(false); // 同 grp 只取代表
+    expect(top.has('d')).toBe(true);
+  });
+
+  test('errorClosure 含祖先链', () => {
+    const t = baseTrace();
+    t.spanTree[0].children[1].children[0].statusCode = 'ERROR';
+    const tvd = buildTvdTrace(t);
+    const keep = errorClosure(tvd);
+    expect(keep.has('http1')).toBe(true);
+    expect(keep.has('n2')).toBe(true); // 祖先
+    expect(keep.has('root')).toBe(true);
+    expect(keep.has('n1')).toBe(false);
+  });
+});
+
+describe('深链（规格 §7.3）', () => {
+  test('build/parse 往返一致', () => {
+    const h = buildTvdHash('trc 1', 'graph', 's/2');
+    expect(h).toBe('#trace=trc%201&view=graph&sel=s%2F2');
+    const st = parseTvdHash(h);
+    expect(st).toEqual({ trace: 'trc 1', view: 'graph', sel: 's/2' });
+  });
+
+  test('parse 缺省与非法 view', () => {
+    expect(parseTvdHash('')).toEqual({ trace: null, view: 'wf', sel: null });
+    expect(parseTvdHash('#trace=t&view=bad').view).toBe('wf');
+    expect(parseTvdHash('#trace=t&view=graph').view).toBe('graph');
+  });
+});
+
+describe('TC-REG-090 空数据防御', () => {
+  test('null trace → null；空 spanTree → rootId null', () => {
+    expect(buildTvdTrace(null)).toBeNull();
+    const tvd = buildTvdTrace({ traceId: 't', spanTree: [], waterfallSpans: [] });
+    expect(tvd.rootId).toBeNull();
+    expect(tvd.spans).toHaveLength(0);
+  });
+});

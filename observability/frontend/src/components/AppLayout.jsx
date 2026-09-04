@@ -142,12 +142,13 @@ function AppLayout() {
 
       {/* 主内容区 */}
       <Layout style={{ marginLeft: sidebarWidth, transition: 'margin-left .2s' }}>
-        {/* 顶部栏 */}
+        {/* 顶部栏：DEMO 方案B 海军蓝渐变 + 顶部 2px 金线（.app-topbar::before，responsive.css） */}
         <div
+          className="app-topbar"
           style={{
             height: 56,
-            background: '#fff',
-            borderBottom: '1px solid #f0f0f0',
+            background: 'linear-gradient(180deg,#1c3d6e 0%,#16305a 100%)',
+            borderBottom: '1px solid #122449',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -166,15 +167,24 @@ function AppLayout() {
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
+                color: '#fff',
+                letterSpacing: '.3px',
               }}
             >
               {routeMeta.title}
             </Title>
             {!narrowHeader && (
-              <span style={{ color: 'rgba(0,0,0,.45)', fontSize: 11 }}>{routeMeta.subtitle}</span>
+              <span style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{routeMeta.subtitle}</span>
             )}
             {!narrowHeader && (
-              <Tag color="blue" style={{ margin: 0 }}>
+              <Tag
+                style={{
+                  margin: 0,
+                  background: 'rgba(212,175,55,.14)',
+                  color: '#ffd666',
+                  border: '1px solid rgba(212,175,55,.4)',
+                }}
+              >
                 P1 DEMO
               </Tag>
             )}
@@ -189,12 +199,14 @@ function AppLayout() {
                 style={{ width: 150 }}
                 size="small"
                 popupMatchSelectWidth={false}
+                className="app-topbar-select"
               />
             )}
             <Button
               icon={<ReloadOutlined />}
               size="small"
               onClick={handleRefresh}
+              className="app-topbar-refresh"
             />
           </div>
         </div>
