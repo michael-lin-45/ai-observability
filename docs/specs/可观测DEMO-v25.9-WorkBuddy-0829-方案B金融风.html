@@ -1529,15 +1529,29 @@ window.__DBG={METRICS:METRICS,genSeq:genSeq,fmtVal:fmtVal,deltaSemantic:deltaSem
 .g-gost:focus-visible rect{stroke-width:2.2}
 .tvd-gseg{margin:0 16px 16px;background:#fff;border:1px solid #f0f0f0;border-radius:8px;padding:12px 14px}
 .tvd-gseghdr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-.tvd-gchain{display:flex;flex-wrap:wrap;align-items:stretch;row-gap:8px}
-.tvd-gnode{border:1.5px solid var(--gn,#722ed1);border-radius:8px;background:linear-gradient(165deg,color-mix(in srgb,var(--gn,#722ed1) 9%,#fff) 0%,color-mix(in srgb,var(--gn,#722ed1) 3%,#fff) 55%,#fff 100%);padding:8px 12px;min-width:118px;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(28,61,110,.08);transition:box-shadow .15s ease,transform .15s ease}
-.tvd-gnode:hover{box-shadow:0 4px 14px rgba(28,61,110,.18);transform:translateY(-1px)}
-.tvd-gnid{font-size:12px;font-weight:600;color:rgba(0,0,0,.85)}
-.tvd-gnsub{font-size:10px;font-family:var(--tvd-font-mono);color:var(--gn,#722ed1);margin-top:2px}
-.tvd-gnbadge{margin-top:6px;background:color-mix(in srgb,var(--gn,#722ed1) 8%,#fff);border:1px solid color-mix(in srgb,var(--gn,#722ed1) 28%,#fff);border-radius:4px;font-size:10px;font-family:var(--tvd-font-mono);font-weight:700;color:var(--gn,#722ed1);text-align:center;padding:2px 8px}
-.tvd-gnbadge.bad{color:#ff4d4f}
-.tvd-garrow{display:flex;align-items:center;padding:0 10px;color:#94a3b8;font-weight:700}
+.tvd-gsegempty{font-size:12px;color:rgba(0,0,0,.45);padding:2px 0 4px}
+.tvd-gruncard{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;text-align:left;border:1px solid #f0f0f0;border-radius:8px;background:#fafafa;padding:8px 12px;margin-bottom:8px;cursor:pointer;font:inherit;transition:box-shadow .15s ease,transform .15s ease,border-color .15s ease}
+.tvd-gruncard:hover{box-shadow:0 4px 14px rgba(28,61,110,.16);transform:translateY(-1px);border-color:#d6e4ff}
+.tvd-gruncard:focus-visible{outline:2px solid var(--tvd-primary);outline-offset:1px}
+.tvd-grunentry{flex-basis:100%;font-size:11px;color:rgba(0,0,0,.55);font-family:var(--tvd-font-mono);display:flex;align-items:center;gap:6px}
+.tvd-grunentry .tvd-ic{width:13px;height:13px;color:#94a3b8}
 .tvd-ginterrupt{margin-top:10px;padding:6px 10px;font-size:11px;color:#ad6800;background:#fffbe6;border:1px solid #ffe58f;border-radius:6px}
+/* §5.7 历史 Trace 跳转 overlay（演示：模拟打开对应 run 的瀑布视图并携带 sel 定位） */
+.tvd-hist{position:fixed;inset:0;z-index:1350;background:rgba(15,23,42,.46);display:flex;align-items:center;justify-content:center;padding:24px}
+.tvd-hist[hidden]{display:none}
+.tvd-histbox{background:#fff;border-radius:12px;box-shadow:0 18px 60px rgba(0,0,0,.22);width:min(880px,94vw);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+.tvd-histhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;background:linear-gradient(135deg,#1c3d6e,#16305a);color:#fff}
+.tvd-histhead .tvd-x{border:1px solid rgba(255,255,255,.35);color:rgba(255,255,255,.85)}
+.tvd-histhead .tvd-x:hover{background:rgba(255,255,255,.12);color:#fff}
+.tvd-histnote{margin:12px 16px 0;padding:6px 10px;font-size:11px;color:#1c3d6e;background:#f0f5ff;border:1px solid #adc6ff;border-radius:6px}
+.tvd-histwf{padding:10px 16px 16px;overflow:auto}
+.tvd-histrow{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:3px 4px;border-radius:6px}
+.tvd-histrow.sel{background:#fffbe6;outline:1px solid #ffe58f}
+.tvd-histrow .nm{width:190px;flex:none;font-family:var(--tvd-font-mono);color:rgba(0,0,0,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvd-histrow .trk{flex:1;height:14px;position:relative;background:repeating-linear-gradient(to right,transparent 0,transparent calc(10% - 1px),#f0f0f0 calc(10% - 1px),#f0f0f0 10%)}
+.tvd-histrow .bar{position:absolute;top:2px;height:10px;border-radius:3px;opacity:.88}
+.tvd-histrow .du{min-width:86px;text-align:right;font-family:var(--tvd-font-mono);font-size:10px;color:rgba(0,0,0,.45)}
+.tvd-histrow .selmark{flex:none;font-size:10px;color:#ad6800;font-weight:700}
 .g-edge{fill:none;stroke:#cfccd8;stroke-width:1.6}
 .g-edge.cond{stroke-dasharray:5 4}
 .g-edge.unused{opacity:.5}
@@ -1907,7 +1921,7 @@ window.__DBG={METRICS:METRICS,genSeq:genSeq,fmtVal:fmtVal,deltaSemantic:deltaSem
 <div class="tvd-toolbar">
   <div class="tvd-viewbtns" role="tablist" aria-label="Trace 主视图">
     <button class="tvd-vbtn" data-v="wf" id="tvd-tabwf" role="tab" aria-selected="false">瀑布分析</button>
-    <button class="tvd-vbtn on" data-v="graph" id="tvd-tabgraph" role="tab" aria-selected="true">编排视图</button>
+    <button class="tvd-vbtn on" data-v="graph" id="tvd-tabgraph" role="tab" aria-selected="true">运行视图</button>
   </div>
   <input class="tvd-search" id="tvd-search" aria-label="搜索 Span" placeholder="搜索 Span、节点或模型">
   <div class="tvd-menu-wrap">
@@ -2053,7 +2067,7 @@ window.__DBG={METRICS:METRICS,genSeq:genSeq,fmtVal:fmtVal,deltaSemantic:deltaSem
       </div>
       <div class="tvd-gbody">
       <div class="tvd-gsvgbox" style="position:relative" id="tvd-gbox">
-        <div class="tvd-gscroll"><svg id="tvd-gsvg" viewBox="0 0 1240 440" role="img" aria-label="Graph 调用链画布"><defs><marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8a4b3"></path></marker></defs><path id="ge0" class="g-edge " d="M 92,236 L 116,236" marker-end="url(#tvdarr)"></path><path id="ge1" class="g-edge " d="M 260,236 L 275,236" marker-end="url(#tvdarr)"></path><path id="ge2" class="g-edge cond unused" d="M 294,213 L 294,122 L 416,122" marker-end="url(#tvdarr)"></path><text class="g-elabel "><tspan x="304" y="170">涉及政策/知识 ·</tspan><tspan x="304" y="188">未触发</tspan></text><path id="ge3" class="g-edge cond" d="M 294,259 L 294,350 L 416,350" marker-end="url(#tvdarr)"></path><text class="g-elabel hit"><tspan x="304" y="296">需实时行情 ·</tspan><tspan x="304" y="314">已触发</tspan></text><path id="ge4" class="g-edge " d="M 555,122 C 603,122 548,236 604,236" marker-end="url(#tvdarr)"></path><path id="ge5" class="g-edge " d="M 555,350 C 603,350 548,236 604,236" marker-end="url(#tvdarr)"></path><path id="ge6" class="g-edge " d="M 708,210 C 740,164 616,164 648,210" marker-end="url(#tvdarr)"></path><text class="g-elabel loopl" text-anchor="middle" x="678" y="160">回环 ×2 · while 继续优化</text><path id="ge7" class="g-edge " d="M 748,236 L 792,236" marker-end="url(#tvdarr)"></path><path id="ge8" class="g-edge " d="M 936,236 L 980,236" marker-end="url(#tvdarr)"></path><path id="ge9" class="g-edge " d="M 1124,236 L 1152,236" marker-end="url(#tvdarr)"></path><g class="g-gost gnodedata" data-k="__start__" role="button" tabindex="0" aria-label="回到整次图运行概览"><title>点击回到整次图运行概览</title><rect x="28" y="218" width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" stroke-dasharray="4 3"></rect><text class="g-elabel" text-anchor="middle" x="60" y="240">START</text></g><g class="g-node gnodedata" data-k="extract_params" data-kind="node" role="button" tabindex="0" aria-label="图节点 extract_params" aria-hidden="false">
+        <div class="tvd-gscroll"><svg id="tvd-gsvg" viewBox="0 0 1240 440" role="img" aria-label="Graph 调用链画布"><defs><marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8a4b3"></path></marker></defs><path id="ge0" class="g-edge " d="M 92,236 L 116,236" marker-end="url(#tvdarr)"></path><path id="ge1" class="g-edge " d="M 260,236 L 275,236" marker-end="url(#tvdarr)"></path><path id="ge2" class="g-edge cond" d="M 294,213 L 294,122 L 416,122" marker-end="url(#tvdarr)"></path><text class="g-elabel hit"><tspan x="304" y="170">涉及政策/知识 ·</tspan><tspan x="304" y="188">已触发</tspan></text><path id="ge3" class="g-edge cond" d="M 294,259 L 294,350 L 416,350" marker-end="url(#tvdarr)"></path><text class="g-elabel hit"><tspan x="304" y="296">需实时行情 ·</tspan><tspan x="304" y="314">已触发</tspan></text><path id="ge4" class="g-edge " d="M 555,122 C 603,122 548,236 604,236" marker-end="url(#tvdarr)"></path><path id="ge5" class="g-edge " d="M 555,350 C 603,350 548,236 604,236" marker-end="url(#tvdarr)"></path><path id="ge6" class="g-edge " d="M 708,210 C 740,164 616,164 648,210" marker-end="url(#tvdarr)"></path><text class="g-elabel loopl" text-anchor="middle" x="678" y="160">回环 ×2 · while 继续优化</text><path id="ge7" class="g-edge " d="M 748,236 L 792,236" marker-end="url(#tvdarr)"></path><path id="ge8" class="g-edge " d="M 936,236 L 980,236" marker-end="url(#tvdarr)"></path><path id="ge9" class="g-edge " d="M 1124,236 L 1152,236" marker-end="url(#tvdarr)"></path><path id="ge10" class="g-edge cond unused" d="M 1054,210 L 1054,148" marker-end="url(#tvdarr)"></path><text class="g-elabel "><tspan x="1064" y="172">需人工复核 ·</tspan><tspan x="1064" y="190">未触发</tspan></text><path id="ge11" class="g-edge " d="M 1124,122 L 1188,122 L 1188,214" marker-end="url(#tvdarr)"></path><g class="g-gost gnodedata" data-k="__start__" role="button" tabindex="0" aria-label="回到整次图运行概览"><title>点击回到整次图运行概览</title><rect x="28" y="218" width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" stroke-dasharray="4 3"></rect><text class="g-elabel" text-anchor="middle" x="60" y="240">START</text></g><g class="g-node gnodedata" data-k="extract_params" data-kind="node" role="button" tabindex="0" aria-label="图节点 extract_params" aria-hidden="false">
    <rect class="g-box selanchor" x="120" y="210" width="140" height="48" rx="8" stroke="#722ed1" data-nav="1" style="fill: rgb(240, 253, 244); stroke: rgb(114, 46, 209);"></rect>
    <text class="g-nlabel" x="130" y="231">extract_params</text>
    <text class="g-nsub" x="130" y="246" fill="#722ed1">图节点 · 参数提取</text><rect x="120" y="262" width="140" height="34" rx="4" fill="#fff" stroke="#f0f0f0"></rect>
@@ -2083,27 +2097,15 @@ window.__DBG={METRICS:METRICS,genSeq:genSeq,fmtVal:fmtVal,deltaSemantic:deltaSem
    <text class="g-nlabel" x="994" y="231">safety_check</text>
    <text class="g-nsub" x="994" y="246" fill="#d46b08">安全校验 · 网关</text><rect x="984" y="262" width="140" height="18" rx="4" fill="#fff" stroke="#f0f0f0"></rect>
     <text class="g-bdgtxt "><tspan x="994" y="275">0.36s · 3%</tspan></text>
-   <rect x="984" y="210" width="140" height="90" rx="8" fill="transparent"></rect></g><g pointer-events="none"><rect x="1156" y="218" width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" stroke-dasharray="4 3"></rect><text class="g-elabel" text-anchor="middle" x="1188" y="240">END</text></g></svg></div>
+   <rect x="984" y="210" width="140" height="90" rx="8" fill="transparent"></rect></g><g class="g-node gnodedata" data-k="human_review" data-kind="other" role="button" tabindex="0" aria-label="OTHER human_review">
+   <rect class="g-box selanchor" x="984" y="96" width="140" height="48" rx="8" stroke="#8c8c8c" data-nav="1" style="fill: rgb(250, 250, 250); stroke: rgb(140, 140, 140);"></rect>
+   <text class="g-nlabel" x="994" y="117">human_review</text>
+   <text class="g-nsub" x="994" y="132" fill="#8c8c8c">OTHER · 人工复核</text>
+   <rect x="984" y="96" width="140" height="90" rx="8" fill="transparent"></rect></g><g pointer-events="none"><rect x="1156" y="218" width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" stroke-dasharray="4 3"></rect><text class="g-elabel" text-anchor="middle" x="1188" y="240">END</text></g></svg></div>
         <div class="tvd-pop" id="tvd-pop" style="display:none"></div>
       </div>
-      <!-- 第二段 Run：业务中断示例（静态卡） -->
-<div class="tvd-gseg">
-        <div class="tvh" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-          <span class="tvd-kbadge" style="--kind:#2563eb;--kind-ink:#125fcc;--kind-rgb:37,99,235">GRAPH RUN</span>
-          <b style="font-size:13px">bank.transfer</b>
-          <span style="font-family:var(--tvd-font-mono);font-size:10px;color:rgba(0,0,0,.42)">run 2c1d99e0 · resume_of 9a7b55f1</span>
-          <span class="tvd-chip warn">WAITING_USER</span>
-          <span style="margin-left:auto;font-family:var(--tvd-font-mono);font-size:11px;color:rgba(0,0,0,.55)">4,120ms</span>
-        </div>
-        <div class="tvd-gchain">
-          <div class="tvd-gnode" style="--gn:#722ed1" title="历史 Run 2c1d99e0 的节点，不属于当前 Trace，无 Span 数据可联动"><div class="tvd-gnid">extractParams</div><div class="tvd-gnsub">图节点 · 参数提取</div><div class="tvd-gnbadge">380ms · OK</div></div>
-          <div class="tvd-garrow"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11"></path><path d="M9.5 4 13.5 8l-4 4"></path></svg></div>
-          <div class="tvd-gnode" style="--gn:#b8860b" title="历史 Run 2c1d99e0 的节点，不属于当前 Trace，无 Span 数据可联动"><div class="tvd-gnid">paramRouter</div><div class="tvd-gnsub">条件路由</div><div class="tvd-gnbadge">120ms · OK</div></div>
-          <div class="tvd-garrow"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11"></path><path d="M9.5 4 13.5 8l-4 4"></path></svg></div>
-          <div class="tvd-gnode" style="--gn:#faad14" title="历史 Run 2c1d99e0 的节点 · 业务中断点，后续节点未执行"><div class="tvd-gnid">askReceiver</div><div class="tvd-gnsub">图节点 · 追问收款人</div><div class="tvd-gnbadge bad">INTERRUPTED</div></div>
-        </div>
-        <div class="tvd-ginterrupt">业务中断 · 等待用户补充（非系统错误）—— 后续节点未生成 Span；恢复后新 Run 以 resume_of_graph_run_id + OTel Link 关联，人工等待时长不计入任何节点耗时</div>
-      </div>
+      <!-- §5.7 gseg：动态触发区域（默认隐藏；点击画布节点按 §5.5 三层规则渲染历史 Run 卡 / 空态） -->
+<div class="tvd-gseg" id="tvd-gseg" hidden></div>
       </div>
     </div>
   </div>
@@ -2130,6 +2132,14 @@ window.__DBG={METRICS:METRICS,genSeq:genSeq,fmtVal:fmtVal,deltaSemantic:deltaSem
 <div class="tvd-readmodal" id="tvd-readmodal" role="dialog" aria-modal="true" aria-labelledby="tvd-readtitle" hidden="">
   <div class="tvd-readhead"><b id="tvd-readtitle">单条内容全屏阅读</b><button class="tvd-readcopy" id="tvd-readcopy" type="button">复制报文</button><button class="tvd-x" id="tvd-readclose" type="button" title="关闭 (ESC)" aria-label="关闭"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button></div>
   <div class="tvd-readbody" id="tvd-readbody">我想把年终奖 5 万块做个稳健理财，有什么推荐？</div>
+</div>
+<!-- §5.7 历史 Trace 跳转 overlay（演示：模拟打开对应 run 的瀑布视图并携带 sel 定位） -->
+<div class="tvd-hist" id="tvd-hist" role="dialog" aria-modal="true" aria-labelledby="tvd-histtitle" hidden="">
+  <div class="tvd-histbox">
+    <div class="tvd-histhead"><span class="tvd-kbadge" title="GRAPH_RUN" style="--kind:#2563eb;--kind-ink:#125fcc;--kind-rgb:37,99,235">GRAPH RUN</span><b id="tvd-histtitle" style="font-size:13px">历史 Trace</b><span id="tvd-histmeta" style="display:flex;align-items:center;gap:8px;margin-left:auto"></span><button class="tvd-x" id="tvd-histclose" type="button" title="关闭 (ESC)" aria-label="关闭"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button></div>
+    <div class="tvd-histnote" id="tvd-histnote"></div>
+    <div class="tvd-histwf" id="tvd-histwf"></div>
+  </div>
 </div>
 
 <script>
@@ -2443,7 +2453,7 @@ function syncTreeWidth(){
 function rerenderAll(){renderRows();}
 function select(id){
  if(!id)return;
- selected=id;curRound=0;hidePop();rerenderAll();renderDetail(id);markGraph(id);syncHash(true);
+ selected=id;curRound=0;hidePop();rerenderAll();renderDetail(id);markGraph(id);syncHash(true);clearGseg();
 }
 function locate(id){
  ancestorsOpen(id).forEach(a=>exp.add(a));collapsedAll=false;syncCollapseBtn();rerenderAll();
@@ -2613,6 +2623,7 @@ const GN=[
  {k:'router',diamond:1,x:294,y:209},{k:'retrieve_knowledge',label:'retrieve_knowledge',sub:'知识库',kind:'retrieval',x:420,y:96},
  {k:'fetch_market_data',label:'fetch_market',sub:'行情',kind:'mcp',x:420,y:324},{k:'plan_loop',label:'plan_loop',sub:'迭代规划',kind:'agent',loop:1,x:608,y:210},
  {k:'compose_reply',label:'compose_reply',sub:'流式',kind:'llm',x:796,y:210},{k:'safety_check',label:'safety_check',sub:'网关',kind:'guardrail',x:984,y:210},
+ {k:'human_review',label:'human_review',sub:'人工复核',kind:'other',x:984,y:96},
  {k:'__end__',label:'END',x:1156,y:210,gost:1}];
 GN.forEach(n=>{n.w=n.gost?64:140});
 function wrapBadge(txt,maxW,font){
@@ -2635,7 +2646,9 @@ const GE=[
  {from:'router',to:'retrieve_knowledge',cond:'涉及政策/知识'},{from:'router',to:'fetch_market_data',cond:'需实时行情'},
  {from:'retrieve_knowledge',to:'plan_loop'},{from:'fetch_market_data',to:'plan_loop'},
  {from:'plan_loop',to:'plan_loop',loop:1},{from:'plan_loop',to:'compose_reply'},
- {from:'compose_reply',to:'safety_check'},{from:'safety_check',to:'__end__'}];
+ {from:'compose_reply',to:'safety_check'},{from:'safety_check',to:'__end__'},
+ {from:'safety_check',to:'human_review',cond:'需人工复核',pth:'M 1054,210 L 1054,148',lx:1064,ly:172},
+ {from:'human_review',to:'__end__',pth:'M 1124,122 L 1188,122 L 1188,214'}];
 function occOf(key){
  if(['__start__','__end__','router'].includes(key))return null;
  const direct=SPANS.filter(s=>s.nodeId===key&&s.pid==='s1'&&!s.grp).sort((a,b)=>(a.seq||1)-(b.seq||1));
@@ -2643,6 +2656,97 @@ function occOf(key){
  const grp=SPANS.find(s=>s.nodeId===key&&s.pid==='s1'&&s.grp);
  return grp?children(grp.id):[];
 }
+/* ── §5.5/§5.7 gseg 动态行为：L2 历史 Run 卡 / L3 空态（点击画布节点触发；演示数据） ── */
+let histOpener=null;
+const GSEG_HISTORY={
+ human_review:[
+  {run:'7c3d21a8',ts:'2026-09-03 14:22',chip:'ok',status:'COMPLETED',ms:'6,840ms',entry:'建议含 R3（年年红）→ 转人工复核通过',wf:'done'},
+  {run:'2c1d99e0',resumeOf:'9a7b55f1',ts:'2026-09-01 16:42',chip:'warn',status:'WAITING_USER',ms:'4,120ms',entry:'合规存疑 · 等待用户补充双录材料',interrupt:'业务中断 · 等待用户补充（非系统错误）—— 后续节点未生成 Span；恢复后新 Run 以 resume_of_graph_run_id + OTel Link 关联，人工等待时长不计入任何节点耗时',wf:'wait'}
+ ]};
+function clearGseg(){const seg=$('tvd-gseg');if(seg)seg.hidden=true;}
+function renderGseg(key){
+ const seg=$('tvd-gseg');if(!seg)return;
+ const runs=GSEG_HISTORY[key]||[];
+ seg.innerHTML=`<div class="tvd-gseghdr">
+  <span class="tvd-kbadge" title="HISTORY" style="--kind:#2563eb;--kind-ink:#125fcc;--kind-rgb:37,99,235">历史 RUNS</span>
+  <b style="font-size:13px">${esc(key)}</b>
+  <span style="font-size:11px;color:rgba(0,0,0,.45)">本次 Run 未执行 · 历史运行执行过 ${runs.length} 次（跨 Run 视角 · §5.5 第 2 层）</span>
+ </div>`
+ +runs.map((r,i)=>`<button type="button" class="tvd-gruncard" data-run="${i}" aria-label="打开历史 Run ${esc(r.run)} 的 Trace 瀑布视图">
+  <span class="tvd-kbadge" title="GRAPH_RUN" style="--kind:#2563eb;--kind-ink:#125fcc;--kind-rgb:37,99,235">GRAPH RUN</span>
+  <b style="font-size:12.5px">wealth.consult</b>
+  <span style="font-family:var(--tvd-font-mono);font-size:10px;color:rgba(0,0,0,.42)">run ${esc(r.run)}${r.resumeOf?` · resume_of ${esc(r.resumeOf)}`:''}</span>
+  <span class="tvd-chip ${r.chip}">${esc(r.status)}</span>
+  <span style="font-size:11px;color:rgba(0,0,0,.45)">${esc(r.ts)}</span>
+  <span style="margin-left:auto;font-family:var(--tvd-font-mono);font-size:11px;color:rgba(0,0,0,.55)">${esc(r.ms)}</span>
+  <span class="tvd-grunentry">入口摘要：${esc(r.entry)}${IC.arrowR}</span>
+ </button>`).join('')
+ +runs.filter(r=>r.interrupt).map(r=>`<div class="tvd-ginterrupt">${esc(r.interrupt)}</div>`).join('');
+ seg.hidden=false;
+ seg.querySelectorAll('[data-run]').forEach(btn=>btn.onclick=()=>openHist(key,runs[+btn.dataset.run]));
+}
+function handleGraphDefine(key){
+ clearGseg();
+ const runs=GSEG_HISTORY[key];
+ if(runs)renderGseg(key);
+ else{
+  const seg=$('tvd-gseg');if(!seg)return;
+  seg.innerHTML=`<div class="tvd-gseghdr">
+   <span class="tvd-kbadge" title="HISTORY" style="--kind:#8c8c8c;--kind-ink:#595959;--kind-rgb:140,140,140">历史 RUNS</span>
+   <b style="font-size:13px">${esc(key)}</b>
+   <span style="font-size:11px;color:rgba(0,0,0,.45)">该节点从未执行 · 无历史 Run 记录（§5.5 第 3 层 · 纯定义）</span>
+  </div><div class="tvd-gsegempty">演示数据中该节点没有历史执行记录；真实环境下此处列出其历史 Run 卡（时间、状态、入口摘要）。</div>`;
+  seg.hidden=false;
+ }
+ document.querySelectorAll('#tvd-gsvg .gnodedata').forEach(g=>g.classList.toggle('selg',g.dataset.k===key));
+ showNodeDefine(key,!!runs);
+}
+function showNodeDefine(key,hist){
+ const n=GN.find(x=>x.k===key)||{},isRouter=!!n.diamond,kindKey=n.kind||'node';
+ const ups=GE.filter(e=>e.to===key).map(e=>e.from),downs=GE.filter(e=>e.from===key).map(e=>e.to);
+ const kbadge=isRouter?`<span class="tvd-kbadge" title="ROUTER" style="--kind:#b8860b;--kind-ink:#8c6510;--kind-rgb:184,134,11">条件路由</span>`:`<span class="tvd-kbadge" title="${esc(KIND[kindKey].en)}" style="--kind:${KIND[kindKey].c};--kind-ink:${KIND[kindKey].ink};--kind-rgb:${KIND[kindKey].rgb}">${esc(KIND[kindKey].label)}</span>`;
+ const cfg=isRouter?[['类型','条件路由（switch）'],['路由依据','route ∈ policy_kb / market / human_review'],['出边分支','3 条（retrieve_knowledge / fetch_market_data / human_review）']]
+  :key==='human_review'?[['类型','人工复核节点（human-in-the-loop）'],['interrupt_before','human_review'],['审批动作','审核工单 → 双录确认 → resume'],['超时策略','24h 未复核自动升级合规席']]
+  :[['类型',KIND[kindKey].label+'（'+KIND[kindKey].en+'）'],['配置','（演示数据未提供）']];
+ $('tvd-detail').innerHTML=`<div class="tvd-dhead">
+  <div class="tvd-dtitle">${kbadge} ${esc(key)} <span class="tvd-subtag">节点定义视图</span></div>
+  <div class="tvd-dmeta">${hist
+   ?`<span class="tvd-chip warn">本次 Run 未执行</span><span class="tvd-tag">历史运行执行过 · 历史卡见画布下方 gseg</span>`
+   :`<span class="tvd-chip">从未执行</span><span class="tvd-tag">纯定义节点 · 本次与历史均无 Span</span>`}</div>
+  <div class="tvd-dactions"></div></div>
+ <div class="tvd-dbody" id="tvd-body">
+  <div class="tvd-sec"><div class="tvd-sect">节点定义（Inspector）</div><table class="tvd-kvt">${cfg.map(([k,v])=>`<tr><td>${esc(k)}</td><td style="font-family:var(--tvd-font-mono);color:#0958d9">${esc(String(v))}</td></tr>`).join('')}</table></div>
+  <div class="tvd-sec"><div class="tvd-sect">上下游（Graph 拓扑）</div><table class="tvd-kvt"><tr><td>上游</td><td style="font-family:var(--tvd-font-mono)">${ups.length?ups.map(esc).join(' , '):'—'}</td></tr><tr><td>下游</td><td style="font-family:var(--tvd-font-mono)">${downs.length?downs.map(esc).join(' , '):'—'}</td></tr></table></div>
+  ${hist?`<div class="tvd-doc" style="border-color:#ffe58f;background:#fffbe6"><b style="color:#ad6800">跨 Run 视角</b><div style="color:rgba(0,0,0,.55);margin-top:3px">该节点本次 Run 未产生 Span；画布下方 gseg 列出历史 Run 卡，点击卡片跳转对应历史 Trace 的瀑布视图（携带 sel 定位本节点）。</div></div>`:''}
+ </div>`;
+}
+function histWfHTML(kind){
+ const seq=[
+  ['wealth.consult','#1c3d6e',0,100,'11.5s'],
+  ['extract_params','#722ed1',2,4,'380ms'],
+  ['retrieve_knowledge','#c41d7f',7,15,'1.05s'],
+  ['fetch_market_data','#0e7490',7,18,'1.31s'],
+  ['plan_loop ×3','#2f54eb',26,50,'3.42s'],
+  ['compose_reply','#13a8a8',77,16,'1.12s'],
+  ['safety_check','#d46b08',94,3,'0.35s'],
+  ['human_review','#8c8c8c',98,kind==='done'?2:1,kind==='done'?'320ms':'INTERRUPTED']];
+ return seq.map((r,i)=>`<div class="tvd-histrow${i===7?' sel':''}"><span class="nm">${esc(r[0])}</span><span class="trk"><i class="bar" style="left:${r[2]}%;width:${r[3]}%;background:${r[1]}"></i></span><span class="du" style="${i===7&&kind!=='done'?'color:#ff4d4f;font-weight:700':''}">${esc(r[4])}</span>${i===7?'<span class="selmark">◀ sel</span>':''}</div>`).join('');
+}
+function openHist(key,run){
+ histOpener=document.activeElement;
+ $('tvd-histtitle').textContent=`历史 Trace · wealth.consult（run ${run.run}）`;
+ $('tvd-histmeta').innerHTML=`<span class="tvd-chip ${run.chip}">${esc(run.status)}</span><span style="font-size:11px;color:rgba(255,255,255,.75);font-family:var(--tvd-font-mono)">${esc(run.ts)} · ${esc(run.ms)}</span>`;
+ $('tvd-histnote').innerHTML=`模拟跳转：已打开对应历史 Trace 的瀑布视图，并按 <b>sel</b> 定位到 <b>${esc(key)}</b>（§5.7：点击 Run 卡 → 跳转对应历史 Trace 瀑布视图，携带 sel）。${run.resumeOf?`续跑链：由 run ${esc(run.resumeOf)} 续跑（resume_of · §8.5）。`:''}`;
+ $('tvd-histwf').innerHTML=histWfHTML(run.wf);
+ $('tvd-hist').hidden=false;
+ $('tvd-histclose').focus();
+}
+function closeHist(){
+ $('tvd-hist').hidden=true;
+ if(histOpener&&histOpener.focus)histOpener.focus();
+}
+$('tvd-histclose').onclick=closeHist;
+$('tvd-hist').addEventListener('click',e=>{if(e.target.id==='tvd-hist')closeHist();});
 function branchTokens(id){
  const s=BYID[id];let total=s&&s.tok?(s.tok[0]+s.tok[1]):0;
  children(id).forEach(child=>{total+=branchTokens(child.id);});
@@ -2654,8 +2758,9 @@ function initGraphOnce(){
  svg.innerHTML=`<defs><marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8a4b3"/></marker></defs>`+
  GE.map((e,i)=>{
   const a=GN.find(n=>n.k===e.from),b=GN.find(n=>n.k===e.to);let pth='';
-  const condUsed=!e.cond||e.cond==='需实时行情';
-  if(e.loop){pth=`M ${a.x+a.w-40},${a.y} C ${a.x+a.w-8},${a.y-46} ${a.x+8},${a.y-46} ${a.x+40},${a.y}`;}
+  const condUsed=!e.cond||e.cond!=='需人工复核'; /* 本次 Run：知识/行情两分支均已执行，仅「需人工复核」未触发（0905 第七轮纠偏） */
+  if(e.pth){pth=e.pth;}
+  else if(e.loop){pth=`M ${a.x+a.w-40},${a.y} C ${a.x+a.w-8},${a.y-46} ${a.x+8},${a.y-46} ${a.x+40},${a.y}`;}
   else if(a.diamond){pth=e.to==='retrieve_knowledge'?`M ${a.x},${a.y+4} L ${a.x},${b.y+26} L ${b.x-4},${b.y+26}`:`M ${a.x},${a.y+50} L ${a.x},${b.y+26} L ${b.x-4},${b.y+26}`;}
   else if(a.gost){pth=`M ${a.x+a.w},${a.y+26} L ${b.x-4},${b.y+26}`;}
   else if(e.from==='retrieve_knowledge'||e.from==='fetch_market_data'){pth=`M ${a.x+a.w-5},${a.y+26} C ${a.x+a.w+48},${a.y+26} ${b.x-60},${b.y+26} ${b.x-4},${b.y+26}`;}
@@ -2664,8 +2769,8 @@ function initGraphOnce(){
   let label='';
   if(e.loop)label=`<text class="g-elabel loopl" text-anchor="middle" x="${a.x+a.w/2}" y="${a.y-50}">回环 ×2 · while 继续优化</text>`;
   else if(e.cond){
-   const lines=wrapBadge(e.cond+(condUsed?' · 已触发':' · 未触发'),112,'400 14px Manrope,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif'),base=e.to==='retrieve_knowledge'?a.y-39:a.y+87;
-   label=`<text class="g-elabel ${condUsed?'hit':''}">${lines.map((l,li)=>`<tspan x="${a.x+10}" y="${base+li*18}">${esc(l)}</tspan>`).join('')}</text>`;
+   const lines=wrapBadge(e.cond+(condUsed?' · 已触发':' · 未触发'),112,'400 14px Manrope,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif'),base=e.ly!==undefined?e.ly:(e.to==='retrieve_knowledge'?a.y-39:a.y+87),lx0=e.lx!==undefined?e.lx:a.x+10;
+   label=`<text class="g-elabel ${condUsed?'hit':''}">${lines.map((l,li)=>`<tspan x="${lx0}" y="${base+li*18}">${esc(l)}</tspan>`).join('')}</text>`;
   }
   return `<path id="ge${i}" class="g-edge ${e.cond?'cond':''}${condUsed?'':' unused'}" d="${pth}" marker-end="url(#tvdarr)"/>`+label;
  }).join('')+
@@ -2699,7 +2804,9 @@ function initGraphOnce(){
  $('tvd-gsvg').addEventListener('click',e=>{
   const g=e.target.closest('.gnodedata');if(!g){hidePop();return;}
   if(g.dataset.k==='__start__'){hidePop();select(ROOT);return;}
-  const occ=occOf(g.dataset.k);if(!occ||!occ.length)return;
+  const occ=occOf(g.dataset.k);
+  if(!occ||!occ.length){handleGraphDefine(g.dataset.k);return;}
+  clearGseg();
   if(occ.length>1){const grp=SPANS.find(s=>s.nodeId===g.dataset.k&&s.pid==='s1'&&s.grp);select(grp?grp.id:occ[0].id);return;}
   select(occ[0].id);
  });
@@ -2708,7 +2815,9 @@ function initGraphOnce(){
    const g=e.target.closest('.gnodedata');if(!g)return;
    e.preventDefault();
    if(g.dataset.k==='__start__'){select(ROOT);return;}
-   const occ=occOf(g.dataset.k);if(!occ||!occ.length)return;
+   const occ=occOf(g.dataset.k);
+   if(!occ||!occ.length){handleGraphDefine(g.dataset.k);return;}
+   clearGseg();
    if(occ.length>1){const grp=SPANS.find(s=>s.nodeId===g.dataset.k&&s.pid==='s1'&&s.grp);select(grp?grp.id:occ[0].id);return;}
    select(occ[0].id);
   });
@@ -2748,7 +2857,7 @@ function markGraph(spanId){
  document.querySelectorAll('#tvd-gsvg .gnodedata').forEach(g=>{
   g.classList.toggle('selg',!!(s&&s.nodeId&&g.dataset.k===s.nodeId));});
 }
-const PLAYSEQ=['ge0','extract_params','ge1','router','ge2','retrieve_knowledge','ge3','fetch_market_data','ge4','plan_loop','ge6','plan_loop','ge6','plan_loop','ge7','compose_reply','ge8','safety_check','ge9'];
+const PLAYSEQ=['ge0','extract_params','ge1','router','ge2','retrieve_knowledge','ge3','fetch_market_data','ge4','ge5','plan_loop','ge6','plan_loop','ge6','plan_loop','ge7','compose_reply','ge8','safety_check','ge9'];
 function playback(){
  let i=0;clearP();playIndex=0;
  (function step(){if(i>=PLAYSEQ.length)return;const r=PLAYSEQ[i++];
@@ -2770,7 +2879,7 @@ function applyGraphColor(){
  document.querySelectorAll('#tvd-gsvg .gnodedata[data-k]').forEach(g=>{
   const occ=occOf(g.dataset.k)||[],box=g.querySelector('.g-box');if(!box)return;
   const error=occ.some(o=>errSub(o.id)),ms=occ.reduce((n,o)=>n+o.d,0);
-  box.style.fill=graphColor==='status'?(error?'#fef2f2':'#f0fdf4'):(ms>3000?'#fef2f2':ms>1200?'#fef3c7':'#f0fdf4');
+  box.style.fill=!occ.length?'#fafafa':(graphColor==='status'?(error?'#fef2f2':'#f0fdf4'):(ms>3000?'#fef2f2':ms>1200?'#fef3c7':'#f0fdf4'));
   box.style.stroke=error?'#dc2626':graphColor==='duration'&&ms>1200?'#b45309':box.getAttribute('stroke');
  });
  $('tvd-gcolor').textContent=graphColor==='status'?'按状态着色':'按耗时着色';
@@ -2951,7 +3060,7 @@ function close(){
  if(opener&&opener.focus)requestAnimationFrame(()=>opener.focus());
 }
 function escClose(e){
- if(e.key==='Escape'){e.stopPropagation();const menuOpen=menuPairs.some(([,menuId])=>!$(menuId).hidden);if(menuOpen){closeMenus(undefined,true);return;}const popOpen=$('tvd-pop').style.display==='block';if(popOpen){hidePop();return;}if(!$('tvd-readmodal').hidden)closeReader();else close();return;}
+ if(e.key==='Escape'){e.stopPropagation();const menuOpen=menuPairs.some(([,menuId])=>!$(menuId).hidden);if(menuOpen){closeMenus(undefined,true);return;}const popOpen=$('tvd-pop').style.display==='block';if(popOpen){hidePop();return;}if(!$('tvd-hist').hidden){closeHist();return;}if(!$('tvd-readmodal').hidden)closeReader();else close();return;}
  if(e.key==='Tab'){
   const focusable=[...$('traceDrawerV2').querySelectorAll('button:not([disabled]),input:not([disabled]),[tabindex="0"]')].filter(el=>!el.closest('[hidden]'));
   if(!focusable.length)return;const first=focusable[0],last=focusable[focusable.length-1];

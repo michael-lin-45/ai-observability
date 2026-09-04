@@ -21,6 +21,7 @@ const MetricsMonitorPage = lazy(() => import('../pages/MetricsMonitorPage'));
 const LogViewerPage = lazy(() => import('../pages/LogViewerPage'));
 const AlertRulesPage = lazy(() => import('../pages/AlertRulesPage'));
 const SettingsPage = lazy(() => import('../pages/SettingsPage'));
+const DisplayConfigPage = lazy(() => import('../pages/display-config/DisplayConfigPage'));
 
 const { Content } = Layout;
 const { Title } = Typography;
@@ -42,6 +43,7 @@ const ROUTE_META = {
   '/catalog': { title: '指标实时监控', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },
   '/logs': { title: '日志查询', subtitle: '脱敏日志与 Trace 上下文检索' },
   '/alerts': { title: '告警中心', subtitle: '规则、事件与证据闭环' },
+  '/display-config': { title: '指标展示配置', subtitle: '驾驶舱槽位与监控显隐，保存后即时生效' },
   '/settings': { title: '系统设置', subtitle: '存储、采集与运行状态' },
 };
 
@@ -217,6 +219,7 @@ function AppLayout() {
                 <Route path="/catalog" element={<MetricsMonitorPage />} />
                 <Route path="/logs" element={<LogViewerPage />} />
                 <Route path="/alerts" element={<AlertRulesPage />} />
+                <Route path="/display-config" element={<DisplayConfigPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Routes>
             </Suspense>

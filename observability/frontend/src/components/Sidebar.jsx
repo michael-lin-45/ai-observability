@@ -11,6 +11,7 @@ import {
   FileTextOutlined,
   AlertOutlined,
   SettingOutlined,
+  SlidersOutlined,
 } from '@ant-design/icons';
 import LiveIndicator from './LiveIndicator';
 import { useAppContext } from '../context/AppContext';
@@ -71,6 +72,11 @@ function getMenuItems(alertCount) {
           key: '/alerts',
           icon: <AlertOutlined />,
           label: alertCount > 0 ? `告警规则 (${alertCount})` : '告警规则',
+        },
+        {
+          key: '/display-config',
+          icon: <SlidersOutlined />,
+          label: '指标展示配置',
         },
         {
           key: '/settings',

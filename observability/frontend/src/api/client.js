@@ -283,4 +283,14 @@ export function fetchStorageConfig() {
   return client.get('/settings/storage');
 }
 
+/** 指标展示配置 — GET /display-config */
+export function fetchDisplayConfig() {
+  return client.get('/display-config');
+}
+
+/** 保存指标展示配置 — PUT /display-config */
+export function saveDisplayConfig(payload) {
+  return client.put('/display-config', payload);
+}
+
 export default client;

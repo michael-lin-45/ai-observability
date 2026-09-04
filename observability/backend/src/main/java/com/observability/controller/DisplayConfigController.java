@@ -1,0 +1,35 @@
+package com.observability.controller;
+
+import com.observability.display.DisplayConfigDocument;
+import com.observability.display.DisplayConfigService;
+import com.observability.dto.ApiResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/display-config")
+public class DisplayConfigController {
+
+    private final DisplayConfigService displayConfigService;
+
+    public DisplayConfigController(DisplayConfigService displayConfigService) {
+        this.displayConfigService = displayConfigService;
+    }
+
+    @GetMapping
+    public ApiResponse<DisplayConfigDocument> get() {
+        return ApiResponse.ok(displayConfigService.getOrCreate());
+    }
+
+    @PutMapping
+    public ApiResponse<DisplayConfigDocument> put(@RequestBody DisplayConfigDocument body) {
+        try {
+            return ApiResponse.ok(displayConfigService.save(body));
+        } catch (IllegalArgumentException ex) {
+            return ApiResponse.error(400, ex.getMessage());
+        }
+    }
+}

@@ -43,18 +43,20 @@ const CARD_CONFIG = [
   { key: 'satisfaction', name: '满意度', color: '#52c41a', bg: '#f6ffed', border: '#b7eb8f', tab: 'satisfaction' },
 ];
 
-function DiagnosisSummary4Cards({ risks, sourceStatus = 'UNAVAILABLE' }) {
+function DiagnosisSummary4Cards({ items, risks, sourceStatus = 'UNAVAILABLE' }) {
   const r = risks || DEFAULT_RISKS;
   const subs = r.subs || DEFAULT_RISKS.subs;
 
-  const cards = CARD_CONFIG.map((c) => ({
-    ...c,
-    value: r[c.key] != null ? r[c.key] : '-',
-    sub: subs[c.key] || '—',
-    sourceStatus: typeof sourceStatus === 'string'
-      ? sourceStatus
-      : (sourceStatus?.[c.key] || 'UNAVAILABLE'),
-  }));
+  const cards = Array.isArray(items) && items.length
+    ? items
+    : CARD_CONFIG.map((c) => ({
+        ...c,
+        value: r[c.key] != null ? r[c.key] : '-',
+        sub: subs[c.key] || '—',
+        sourceStatus: typeof sourceStatus === 'string'
+          ? sourceStatus
+          : (sourceStatus?.[c.key] || 'UNAVAILABLE'),
+      }));
 
   return (
     <div>

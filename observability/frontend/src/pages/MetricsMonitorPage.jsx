@@ -13,12 +13,14 @@ import MiniSpark from '../components/charts/MiniSpark';
 import useECharts from '../hooks/useECharts';
 import {
   buildDisplayPlan,
+  applyMonitorHidden,
   dataBucketFor,
   formatChartNumber,
   metricPresentation,
   toMetricView,
 } from './metric-monitor/metricMonitorModel';
 import useMetricMonitorData from './metric-monitor/useMetricMonitorData';
+import { useDisplayConfig } from './display-config/DisplayConfigContext';
 
 const { useBreakpoint } = Grid;
 
@@ -329,14 +331,15 @@ export default function MetricsMonitorPage() {
     lastRefresh,
     refresh,
   } = useMetricMonitorData(rangeKey);
+  const { config: displayConfig } = useDisplayConfig();
 
   const views = useMemo(() => Object.fromEntries(
     catalog.map((entry) => [entry.metricId, toMetricView(entry, results[entry.metricId])]),
   ), [catalog, results]);
 
   const displayPlan = useMemo(
-    () => buildDisplayPlan(catalog, viewMode),
-    [catalog, viewMode],
+    () => applyMonitorHidden(buildDisplayPlan(catalog, viewMode), displayConfig?.monitor?.hiddenMetricIds),
+    [catalog, viewMode, displayConfig],
   );
 
   const dataCounts = useMemo(() => {

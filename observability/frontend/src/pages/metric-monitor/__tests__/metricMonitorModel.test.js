@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  applyMonitorHidden,
   buildDisplayPlan,
   classifyMetric,
   formatChartNumber,
@@ -306,5 +307,15 @@ describe('display plan tiers', () => {
 
   test('rejects an unknown view mode', () => {
     expect(() => buildDisplayPlan([plainEntry('USG-002')], 'surprise')).toThrow(/view mode/i);
+  });
+
+  test('display-config hidden ids are removed from visible and drawer lists', () => {
+    const plan = buildDisplayPlan(
+      [plainEntry('USG-002'), d7Entry('GOV-004', 'GOVERNANCE_DRAWER')],
+      'production',
+    );
+    const hidden = applyMonitorHidden(plan, ['USG-002', 'GOV-004']);
+    expect(hidden.visible).toEqual([]);
+    expect(hidden.governanceDrawer).toEqual([]);
   });
 });

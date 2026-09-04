@@ -64,6 +64,18 @@ export function buildDisplayPlan(entries, viewMode) {
   return { visible, governanceDrawer, viewMode };
 }
 
+export function applyMonitorHidden(plan, hiddenMetricIds) {
+  const hidden = new Set(hiddenMetricIds || []);
+  if (!plan) {
+    return { visible: [], governanceDrawer: [], viewMode: 'production' };
+  }
+  return {
+    ...plan,
+    visible: (plan.visible || []).filter((entry) => !hidden.has(entry.metricId)),
+    governanceDrawer: (plan.governanceDrawer || []).filter((entry) => !hidden.has(entry.metricId)),
+  };
+}
+
 const DISCRETE_DISPLAY_UNITS = new Set(['人', '次', '个', '会话', 'Token']);
 
 export function isDiscreteDisplayUnit(unit) {

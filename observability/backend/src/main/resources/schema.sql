@@ -432,3 +432,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_be_event_id ON business_events(event_id);
 CREATE INDEX IF NOT EXISTS idx_be_type_time ON business_events(event_type, created_at);
 CREATE INDEX IF NOT EXISTS idx_be_sid       ON business_events(session_id);
 CREATE INDEX IF NOT EXISTS idx_be_src       ON business_events(event_type, source);  -- 按 source 聚合索引
+
+-- 指标展示配置（驾驶舱槽位 + 监控显隐），全员一份。
+CREATE TABLE IF NOT EXISTS display_config (
+    id BIGINT PRIMARY KEY,
+    payload_json CLOB NOT NULL,
+    config_version INT NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
