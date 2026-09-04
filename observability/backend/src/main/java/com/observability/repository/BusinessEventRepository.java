@@ -23,4 +23,6 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
 
     /** 按 event_type 总计数（seed 幂等判断） */
     long countByEventType(String eventType);
+
+    List<BusinessEvent> findByCreatedAtGreaterThanEqualAndCreatedAtLessThanEqual(Instant from, Instant to);
 }

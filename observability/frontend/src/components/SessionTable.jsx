@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React from 'react';
 import { formatBeijingTime } from '../utils/time';
 
 /**
@@ -27,19 +27,24 @@ const INTENT_BADGE = {
 
 const TH_STYLE = {
   textAlign: 'left',
-  padding: '10px 12px',
+  padding: '10px 8px',
   background: '#fafafa',
   borderBottom: '1px solid #f0f0f0',
   fontWeight: 600,
   color: 'rgba(0,0,0,.65)',
   whiteSpace: 'nowrap',
   fontSize: 13,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
 };
 
 const TD_STYLE = {
-  padding: '10px 12px',
+  padding: '10px 8px',
   borderBottom: '1px solid #f0f0f0',
   fontSize: 13,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
 };
 
 const MONO_STYLE = {
@@ -47,58 +52,12 @@ const MONO_STYLE = {
   fontSize: 12,
 };
 
-// 列宽拖拽手柄样式（绝对定位于 th 右边缘）
-const RESIZE_HANDLE_STYLE = {
-  position: 'absolute',
-  top: 0,
-  right: 0,
-  width: 5,
-  height: '100%',
-  cursor: 'col-resize',
-  userSelect: 'none',
-  zIndex: 1,
-};
+function cellText(value) {
+  if (value == null || value === '') return '-';
+  return String(value);
+}
 
 function SessionTable({ sessions = [], onViewSession, loading }) {
-  // ── 列宽可拖拽调整（宽度本地持久化）──
-  const DEFAULT_WIDTHS = { 0: 200, 1: 130, 2: 100, 3: 170, 4: 90, 5: 80, 6: 180, 7: 110, 8: 100, 9: 90 };
-  const [widths, setWidths] = useState(() => {
-    const merged = { ...DEFAULT_WIDTHS };
-    try {
-      const saved = localStorage.getItem('colWidths:sessionTable');
-      if (saved) Object.assign(merged, JSON.parse(saved));
-    } catch (e) { /* ignore malformed storage */ }
-    return merged;
-  });
-  const widthsRef = useRef(widths);
-  widthsRef.current = widths;
-
-  const startResize = (e, colIndex) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX;
-    const startW = widthsRef.current[colIndex] || 120;
-    const onMove = (ev) => {
-      const newW = Math.max(60, startW + (ev.clientX - startX));
-      setWidths((prev) => {
-        const next = { ...prev, [colIndex]: newW };
-        widthsRef.current = next;
-        return next;
-      });
-    };
-    const onUp = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      try {
-        localStorage.setItem('colWidths:sessionTable', JSON.stringify(widthsRef.current));
-      } catch (e) { /* ignore quota errors */ }
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  };
-
-  const totalWidth = Object.keys(widths).reduce((sum, k) => sum + (widths[k] || 0), 0);
-
   if (loading) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
@@ -116,20 +75,32 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
   }
 
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{ overflowX: 'hidden', width: '100%' }}>
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
+        <colgroup>
+          <col style={{ width: '16%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '4%' }} />
+        </colgroup>
         <thead>
           <tr>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[0] }}>Session ID<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 0)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[1] }}>User ID<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 1)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[2] }}>渠道<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 2)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[3] }}>时间<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 3)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[4] }}>时长<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 4)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[5] }}>轮次<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 5)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[6] }}>执行智能体<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 6)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[7] }}>Token<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 7)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[8] }}>会话状态<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 8)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[9] }}>操作<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 9)} /></th>
+            <th style={TH_STYLE}>Session ID</th>
+            <th style={TH_STYLE}>User ID</th>
+            <th style={TH_STYLE}>渠道</th>
+            <th style={TH_STYLE}>时间</th>
+            <th style={TH_STYLE}>时长</th>
+            <th style={TH_STYLE}>轮次</th>
+            <th style={TH_STYLE}>执行智能体</th>
+            <th style={TH_STYLE}>Token</th>
+            <th style={TH_STYLE}>会话状态</th>
+            <th style={TH_STYLE}>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -140,22 +111,22 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
               onMouseEnter={(e) => { e.currentTarget.style.background = '#fafafa'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
             >
-              <td style={TD_STYLE}>
+              <td style={TD_STYLE} title={cellText(s.sessionId)}>
                 <span
                   style={{ ...MONO_STYLE, color: '#1677ff', cursor: 'pointer' }}
                   onClick={() => onViewSession(s)}
                 >
-                  {s.sessionId || '-'}
+                  {cellText(s.sessionId)}
                 </span>
               </td>
-              <td style={TD_STYLE}>
-                <span style={MONO_STYLE}>{s.userId || '-'}</span>
+              <td style={TD_STYLE} title={cellText(s.userId)}>
+                <span style={MONO_STYLE}>{cellText(s.userId)}</span>
               </td>
-              <td style={TD_STYLE}>{s.channel || '-'}</td>
+              <td style={TD_STYLE}>{cellText(s.channel)}</td>
               <td style={TD_STYLE}>{formatBeijingTime(s.time) || '-'}</td>
               <td style={TD_STYLE}>{formatDuration(s.duration)}</td>
               <td style={{ ...TD_STYLE, fontFamily: MONO_STYLE.fontFamily }}>{s.rounds ?? '-'}</td>
-              <td style={TD_STYLE}>
+              <td style={TD_STYLE} title={(dedupAgents(s.agents) || []).join(' → ')}>
                 <span style={{ fontSize: 13 }}>
                   {(dedupAgents(s.agents) || []).join(' → ') || '-'}
                 </span>
@@ -171,7 +142,7 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
                   onClick={(e) => { e.stopPropagation(); onViewSession(s); }}
                   style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13 }}
                 >
-                  查看回放
+                  查看
                 </span>
               </td>
             </tr>

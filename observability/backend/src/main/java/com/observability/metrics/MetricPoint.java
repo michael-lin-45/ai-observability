@@ -17,4 +17,29 @@ public record MetricPoint(
     public MetricPoint {
         tags = tags == null ? Map.of() : Map.copyOf(tags);
     }
+
+    /**
+     * True when this window contains a real observation rather than an idle timer
+     * heartbeat ({@code count=0}, {@code value=null}). A finite {@code value} of 0
+     * (idle counters/gauges) still counts as an observation.
+     */
+    public boolean hasObservation() {
+        if (isFiniteNumber(value) || isFiniteNumber(p50) || isFiniteNumber(p95) || isFiniteNumber(p99)) {
+            return true;
+        }
+        return (count != null && count != 0.0 && Double.isFinite(count))
+                || (sum != null && sum != 0.0 && Double.isFinite(sum));
+    }
+
+    static Instant lastObservationAt(java.util.List<MetricPoint> points) {
+        return points.stream()
+                .filter(MetricPoint::hasObservation)
+                .map(MetricPoint::timestamp)
+                .max(Instant::compareTo)
+                .orElse(null);
+    }
+
+    private static boolean isFiniteNumber(Double sample) {
+        return sample != null && Double.isFinite(sample);
+    }
 }

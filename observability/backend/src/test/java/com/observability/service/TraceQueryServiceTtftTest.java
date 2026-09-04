@@ -92,6 +92,17 @@ class TraceQueryServiceTtftTest {
         assertEquals("TRANSFER", parsed.get("intent"));
     }
 
+    @Test
+    void extractsSessionIdFromHttpUrlWhenQueryAttributeIsMissing() throws Exception {
+        Method extractor = TraceQueryService.class.getDeclaredMethod("extractSessionIdFromUrl", String.class);
+        extractor.setAccessible(true);
+
+        String sessionId = (String) extractor.invoke(traceSvc,
+                "{\"http.url\":\"http://localhost:8080/api/bank/chat?sessionId=mobile-session-7\"}");
+
+        assertEquals("mobile-session-7", sessionId);
+    }
+
     // ───────────────────────── A. computeTTFT 单元测试 ─────────────────────────
 
     /**

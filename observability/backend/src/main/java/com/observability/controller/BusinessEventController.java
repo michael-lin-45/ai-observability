@@ -37,8 +37,9 @@ public class BusinessEventController {
     private static final String ONLINE_HEARTBEAT = "mbank_online_heartbeat";
     private static final String QUESTION_SUBMIT = "mbank_question_submit";
     private static final String CLIENT_TIMING = "mbank_turn_client_timing";
+    private static final String SESSION_COMPLETE = "mbank_session_complete";
     private static final Set<String> EVENT_TYPES = Set.of(
-            CARD_CLICK, HUMAN_CLICK, PAGE_VIEW, SESSION_START,
+            CARD_CLICK, HUMAN_CLICK, PAGE_VIEW, SESSION_START, SESSION_COMPLETE,
             ONLINE_HEARTBEAT, QUESTION_SUBMIT, CLIENT_TIMING);
     private static final Set<String> TIMING_RESULTS = Set.of(
             "completed", "error", "cancelled");
@@ -72,6 +73,7 @@ public class BusinessEventController {
             return ApiResponse.error(40002, "mbank_page_view requires page");
         }
         if ((SESSION_START.equals(eventType)
+                || SESSION_COMPLETE.equals(eventType)
                 || ONLINE_HEARTBEAT.equals(eventType)
                 || QUESTION_SUBMIT.equals(eventType))
                 && (req.getSessionId() == null || req.getSessionId().isBlank())) {

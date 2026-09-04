@@ -5,28 +5,39 @@ import Spin from 'antd/es/spin';
 import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import ReactEChartsCore from '../components/charts/EChart';
-import { fetchSatisfaction } from '../api/client';
+import { fetchSatisfaction, fetchMetricBatch } from '../api/client';
 
 /**
  * SatisfactionTab — 用户满意度 TAB
  *
- * - 满意度分布（三栏: 满意68%/一般22%/不满意10%，带进度条）
- * - 满意度趋势（7天折线图）
- * - 不满意原因分布（饼图）
- * - 低满意度会话列表（表格）
- * - 转人工率 Empty 占位
+ * - 满意度分布
+ * - QLT-021/022 点赞/点踩率（满意度接口投影）
+ * - BUS-001 主动转人工会话数
+ * - 满意度趋势 / 不满意原因 / 低分会话
  */
 function SatisfactionTab() {
   const [loading, setLoading] = useState(true);
   const [satData, setSatData] = useState(null);
+  const [governed, setGoverned] = useState({});
   const [error, setError] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchSatisfaction();
+      const to = new Date();
+      const from = new Date(to.getTime() - 24 * 60 * 60 * 1000);
+      const [data, batch] = await Promise.all([
+        fetchSatisfaction(),
+        fetchMetricBatch({
+          metricIds: ['QLT-021', 'QLT-022', 'BUS-001'],
+          from: from.toISOString(),
+          to: to.toISOString(),
+          step: '5m',
+        }).catch(() => ({})),
+      ]);
       setSatData(data);
+      setGoverned(batch || {});
     } catch (err) {
       console.error('Failed to load satisfaction data:', err);
       setError(err.message || '满意度数据加载失败');
@@ -41,6 +52,9 @@ function SatisfactionTab() {
 
   const distribution = satData?.distribution || {};
   const npsInfo = satData?.npsInfo;
+  const likeRate = formatPercent(latestMetricValue(governed['QLT-021']));
+  const dislikeRate = formatPercent(latestMetricValue(governed['QLT-022']));
+  const handoffCount = formatCount(latestMetricValue(governed['BUS-001']));
 
   return (
     <Spin spinning={loading}>
@@ -58,10 +72,17 @@ function SatisfactionTab() {
           </div>
         </Card>
 
-        {/* 转人工率 Empty 占位 */}
-        <Card title="转人工率">
-          <Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-        </Card>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+          <Card title="答案点赞率 QLT-021">
+            <GovernedStat value={likeRate} hint="点赞 / 有效评价" />
+          </Card>
+          <Card title="答案点踩率 QLT-022">
+            <GovernedStat value={dislikeRate} hint="点踩 / 有效评价" />
+          </Card>
+          <Card title="主动转人工 BUS-001">
+            <GovernedStat value={handoffCount} hint="含「转人工」关键字的会话" />
+          </Card>
+        </div>
 
         {/* 满意度趋势 + 不满意原因 */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -89,6 +110,34 @@ function SatisfactionTab() {
 }
 
 /* ── 满意度分布统计 ── */
+
+function latestMetricValue(result) {
+  const points = result?.points || [];
+  for (let i = points.length - 1; i >= 0; i -= 1) {
+    const value = Number(points[i]?.value);
+    if (Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+function formatPercent(value) {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+function formatCount(value) {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return String(Math.round(value));
+}
+
+function GovernedStat({ value, hint }) {
+  return (
+    <div style={{ textAlign: 'center', padding: 8 }}>
+      <div style={{ fontSize: 28, fontWeight: 700, color: '#1677ff' }}>{value}</div>
+      <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginTop: 4 }}>{hint}</div>
+    </div>
+  );
+}
 
 function SatisfactionStat({ value, label, color }) {
   const pctNum = parseInt(value);

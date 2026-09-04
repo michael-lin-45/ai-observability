@@ -1,6 +1,7 @@
 import React from 'react';
 import MiniSpark from './charts/MiniSpark';
 import DataSourceStatusBadge from './DataSourceStatusBadge';
+import { formatChartNumber, isDiscreteDisplayUnit } from '../pages/metric-monitor/metricMonitorModel';
 
 /**
  * MetricCard — KPI 指标卡片
@@ -26,6 +27,13 @@ import DataSourceStatusBadge from './DataSourceStatusBadge';
  * - empty: true 时显示 Empty 占位
  * - emptyText: 空状态文本
  */
+function formatCardValue(value, unit) {
+  if (value == null || value === '' || value === '-') return value;
+  if (!isDiscreteDisplayUnit(unit)) return value;
+  if (typeof value === 'string' && /[^\d.+eE-]/.test(value.trim())) return value;
+  return formatChartNumber(value, 0);
+}
+
 function MetricCard({
   label,
   icon,
@@ -99,7 +107,7 @@ function MetricCard({
         </div>
       ) : (
         <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2, color: 'rgba(0,0,0,.88)' }}>
-          {value}
+          {formatCardValue(value, unit)}
           {unit && (
             <span style={{ fontSize: 13, fontWeight: 400, color: 'rgba(0,0,0,.45)', marginLeft: 4 }}>
               {unit}

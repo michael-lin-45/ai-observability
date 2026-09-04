@@ -97,6 +97,7 @@ public class SatisfactionService {
 
             session.setSatisfactionRating(rating);
             session.setSatisfactionReason(reason);
+            session.setEndTime(Instant.now());
             sessionRepository.save(session);
 
             log.info("[Satisfaction] Feedback saved: sessionId={}, rating={}, reason={}",

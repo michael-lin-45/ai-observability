@@ -10,7 +10,6 @@ import com.observability.model.SpanEntity;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
@@ -85,8 +84,12 @@ public class SessionService {
         // 模糊（intentFlow LIKE）条件全部下推到数据库。
         Specification<Session> spec = (root, query, cb) -> {
             List<jakarta.persistence.criteria.Predicate> preds = new ArrayList<>();
-            if (fromFinal != null) preds.add(cb.greaterThanOrEqualTo(root.get("startTime"), fromFinal));
-            if (toFinal != null) preds.add(cb.lessThanOrEqualTo(root.get("startTime"), toFinal));
+            // 手机端默认 SID 会跨天复用：列表按最近活动（endTime，缺省 startTime），
+            // 不能用首次 startTime，否则今天有 TRACE 的会话会被 7 天窗滤掉。
+            jakarta.persistence.criteria.Expression<Instant> lastActivity =
+                    cb.coalesce(root.get("endTime"), root.get("startTime"));
+            if (fromFinal != null) preds.add(cb.greaterThanOrEqualTo(lastActivity, fromFinal));
+            if (toFinal != null) preds.add(cb.lessThanOrEqualTo(lastActivity, toFinal));
             if (sidFilter != null) preds.add(cb.equal(root.get("sessionId"), sidFilter));
             if (uidFilter != null) preds.add(cb.equal(root.get("userId"), uidFilter));
             if (chFilter != null) preds.add(cb.equal(root.get("channel"), chFilter));
@@ -99,11 +102,15 @@ public class SessionService {
                 preds.add(cb.like(root.get("intentFlow"),
                         "%" + lvlFilter.replace("%", "\\%") + "%"));
             }
+            if (query != null
+                    && query.getResultType() != Long.class
+                    && query.getResultType() != long.class) {
+                query.orderBy(cb.desc(lastActivity), cb.desc(root.get("startTime")));
+            }
             return cb.and(preds.toArray(new jakarta.persistence.criteria.Predicate[0]));
         };
 
-        Page<Session> pageResult = sessionRepository.findAll(spec,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "startTime")));
+        Page<Session> pageResult = sessionRepository.findAll(spec, PageRequest.of(page, size));
 
         List<Session> pageSlice = pageResult.getContent();
         long totalElements = pageResult.getTotalElements();
@@ -381,7 +388,8 @@ public class SessionService {
         vo.put("rounds", s.getTurnCount());
         vo.put("duration", durationMs);
         vo.put("tokens", tokenVal);
-        vo.put("time", s.getStartTime() != null ? BJ_FMT.format(s.getStartTime()) : null);
+        Instant lastActivity = s.getEndTime() != null ? s.getEndTime() : s.getStartTime();
+        vo.put("time", lastActivity != null ? BJ_FMT.format(lastActivity) : null);
         // 意图（取首个，用于筛选/徽标）
         if (intentFlow != null) {
             String[] parts = intentFlow.split("\\s*→\\s*");

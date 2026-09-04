@@ -64,6 +64,12 @@ export function buildDisplayPlan(entries, viewMode) {
   return { visible, governanceDrawer, viewMode };
 }
 
+const DISCRETE_DISPLAY_UNITS = new Set(['人', '次', '个', '会话', 'Token']);
+
+export function isDiscreteDisplayUnit(unit) {
+  return DISCRETE_DISPLAY_UNITS.has(String(unit || '').trim());
+}
+
 export function toDisplayValue(value, entry) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
   const numeric = Number(value);
@@ -79,9 +85,39 @@ export function metricDirection(entry) {
 
 export function displayDigits(entry) {
   if (entry?.displayUnit === '%') return 2;
-  if (entry?.semanticType === 'COUNT' || entry?.instrument === 'COUNTER') return 0;
+  if (
+    isDiscreteDisplayUnit(entry?.displayUnit)
+    || entry?.semanticType === 'COUNT'
+    || entry?.instrument === 'COUNTER'
+  ) return 0;
   if (entry?.unit === 'ms') return 1;
   return 2;
+}
+
+export function chartDigits(entry) {
+  return Math.min(2, displayDigits(entry));
+}
+
+export function roundChartNumber(value, digits = 2) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+  const places = Math.min(2, Math.max(0, Number.isFinite(Number(digits)) ? Number(digits) : 2));
+  const factor = 10 ** places;
+  return Math.round(Number(value) * factor) / factor;
+}
+
+export function formatChartNumber(value, digits = 2) {
+  const rounded = roundChartNumber(value, digits);
+  if (rounded === null) return '—';
+  const places = Math.min(2, Math.max(0, Number.isFinite(Number(digits)) ? Number(digits) : 2));
+  if (Math.abs(rounded) >= 1_000_000) {
+    return places === 0
+      ? `${Math.round(rounded / 1_000_000)}M`
+      : `${(rounded / 1_000_000).toFixed(2)}M`;
+  }
+  if (Math.abs(rounded) >= 10_000) {
+    return rounded.toLocaleString('zh-CN', { maximumFractionDigits: places });
+  }
+  return rounded.toFixed(places);
 }
 
 export function pointValue(point) {
@@ -187,10 +223,11 @@ export function toMetricView(entry, result) {
     if (!byTimestamp.has(timestamp)) byTimestamp.set(timestamp, []);
     byTimestamp.get(timestamp).push(point);
   });
+  const digits = chartDigits(entry);
   const points = [...byTimestamp.entries()]
     .map(([timestamp, group]) => ({
       timestamp,
-      value: toDisplayValue(aggregateValue(entry, group), entry),
+      value: roundChartNumber(toDisplayValue(aggregateValue(entry, group), entry), digits),
       tags: group.length === 1 ? group[0].tags || {} : {},
     }))
     .filter((point) => point.value !== null)
@@ -214,7 +251,7 @@ export function toMetricView(entry, result) {
     classification,
     presentation,
     direction: metricDirection(entry),
-    digits: displayDigits(entry),
+    digits,
     unit: entry?.displayUnit || entry?.unit || '',
     seriesCount,
     requiresDimensionSelection,

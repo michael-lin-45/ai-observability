@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React from 'react';
 import { formatBeijingTime } from '../utils/time';
 
 /**
@@ -29,19 +29,24 @@ const STATUS_META = {
 
 const TH_STYLE = {
   textAlign: 'left',
-  padding: '10px 12px',
+  padding: '10px 8px',
   background: '#fafafa',
   borderBottom: '1px solid #f0f0f0',
   fontWeight: 600,
   color: 'rgba(0,0,0,.65)',
   whiteSpace: 'nowrap',
   fontSize: 13,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
 };
 
 const TD_STYLE = {
-  padding: '10px 12px',
+  padding: '10px 8px',
   borderBottom: '1px solid #f0f0f0',
   fontSize: 13,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
 };
 
 const MONO_STYLE = {
@@ -49,58 +54,12 @@ const MONO_STYLE = {
   fontSize: 12,
 };
 
-// 列宽拖拽手柄样式（绝对定位于 th 右边缘）
-const RESIZE_HANDLE_STYLE = {
-  position: 'absolute',
-  top: 0,
-  right: 0,
-  width: 5,
-  height: '100%',
-  cursor: 'col-resize',
-  userSelect: 'none',
-  zIndex: 1,
-};
+function cellText(value) {
+  if (value == null || value === '') return '-';
+  return String(value);
+}
 
 function TraceTable({ traces = [], onViewDetail, loading }) {
-  // ── 列宽可拖拽调整（宽度本地持久化）──
-  const DEFAULT_WIDTHS = { 0: 200, 1: 170, 2: 110, 3: 110, 4: 90, 5: 160, 6: 90, 7: 90, 8: 90, 9: 90, 10: 90 };
-  const [widths, setWidths] = useState(() => {
-    const merged = { ...DEFAULT_WIDTHS };
-    try {
-      const saved = localStorage.getItem('colWidths:traceTable');
-      if (saved) Object.assign(merged, JSON.parse(saved));
-    } catch (e) { /* ignore malformed storage */ }
-    return merged;
-  });
-  const widthsRef = useRef(widths);
-  widthsRef.current = widths;
-
-  const startResize = (e, colIndex) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX;
-    const startW = widthsRef.current[colIndex] || 120;
-    const onMove = (ev) => {
-      const newW = Math.max(60, startW + (ev.clientX - startX));
-      setWidths((prev) => {
-        const next = { ...prev, [colIndex]: newW };
-        widthsRef.current = next;
-        return next;
-      });
-    };
-    const onUp = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      try {
-        localStorage.setItem('colWidths:traceTable', JSON.stringify(widthsRef.current));
-      } catch (e) { /* ignore quota errors */ }
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  };
-
-  const totalWidth = Object.keys(widths).reduce((sum, k) => sum + (widths[k] || 0), 0);
-
   if (loading) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
@@ -118,21 +77,34 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
   }
 
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{ overflowX: 'hidden', width: '100%' }}>
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
+        <colgroup>
+          <col style={{ width: '16%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '2%' }} />
+        </colgroup>
         <thead>
           <tr>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[0] }}>TraceID<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 0)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[1] }}>时间<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 1)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[2] }}>Session<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 2)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[3] }}>User<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 3)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[4] }}>意图<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 4)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[5] }}>Agents<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 5)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[6] }}>耗时<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 6)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[7] }}>TTFT<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 7)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[8] }}>Token<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 8)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[9] }}>状态<span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 9)} /></th>
-            <th style={{ ...TH_STYLE, position: 'relative', width: widths[10] }}><span style={RESIZE_HANDLE_STYLE} onMouseDown={(e) => startResize(e, 10)} /></th>
+            <th style={TH_STYLE}>TraceID</th>
+            <th style={TH_STYLE}>时间</th>
+            <th style={TH_STYLE}>Session</th>
+            <th style={TH_STYLE}>User</th>
+            <th style={TH_STYLE}>意图</th>
+            <th style={TH_STYLE}>Agents</th>
+            <th style={TH_STYLE}>耗时</th>
+            <th style={TH_STYLE}>TTFT</th>
+            <th style={TH_STYLE}>Token</th>
+            <th style={TH_STYLE}>状态</th>
+            <th style={TH_STYLE} />
           </tr>
         </thead>
         <tbody>
@@ -144,24 +116,24 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
               onMouseEnter={(e) => { e.currentTarget.style.background = '#fafafa'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
             >
-              <td style={{ ...TD_STYLE, wordBreak: 'break-all' }}>
-                <span style={{ ...MONO_STYLE, color: '#1677ff', fontSize: 11 }} title={t.traceId}>
-                  {t.traceId || '-'}
+              <td style={TD_STYLE} title={cellText(t.traceId)}>
+                <span style={{ ...MONO_STYLE, color: '#1677ff', fontSize: 11 }}>
+                  {cellText(t.traceId)}
                 </span>
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
                 {formatBeijingTime(t.timestamp)}
               </td>
-              <td style={{ ...TD_STYLE, wordBreak: 'break-all' }}>
-                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{t.sessionId || '-'}</span>
+              <td style={TD_STYLE} title={cellText(t.sessionId)}>
+                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{cellText(t.sessionId)}</span>
               </td>
-              <td style={TD_STYLE}>
-                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{t.userId || '-'}</span>
+              <td style={TD_STYLE} title={cellText(t.userId)}>
+                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{cellText(t.userId)}</span>
               </td>
               <td style={TD_STYLE}>
                 <IntentBadge intent={t.intent} />
               </td>
-              <td style={TD_STYLE}>
+              <td style={TD_STYLE} title={dedupAgentChain(t.agentChain)}>
                 <span style={{ ...MONO_STYLE, fontSize: 11 }}>{dedupAgentChain(t.agentChain)}</span>
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
@@ -181,7 +153,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                   onClick={(e) => { e.stopPropagation(); onViewDetail(t); }}
                   style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13 }}
                 >
-                  查看详情
+                  查看
                 </span>
               </td>
             </tr>

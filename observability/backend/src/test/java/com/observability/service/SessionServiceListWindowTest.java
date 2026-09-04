@@ -1,0 +1,82 @@
+package com.observability.service;
+
+import com.observability.model.Session;
+import com.observability.repository.SessionRepository;
+import com.observability.repository.SessionTurnRepository;
+import com.observability.repository.SpanRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+@DataJpaTest(showSql = false, properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.show-sql=false",
+        "logging.level.org.hibernate.SQL=OFF"
+})
+class SessionServiceListWindowTest {
+
+    private static final Instant NOW = Instant.parse("2026-09-04T08:00:00Z");
+
+    @Autowired
+    private SessionRepository sessionRepository;
+
+    @Autowired
+    private SessionTurnRepository sessionTurnRepository;
+
+    @Test
+    void recentlyActivePhoneSessionIsListedEvenWhenStartTimeIsOlderThanDefaultWindow() {
+        sessionRepository.save(session(
+                "100888",
+                NOW.minus(Duration.ofDays(30)),
+                NOW.minus(Duration.ofMinutes(2))));
+        sessionRepository.save(session(
+                "idle-old",
+                NOW.minus(Duration.ofDays(30)),
+                NOW.minus(Duration.ofDays(20))));
+        sessionRepository.save(session(
+                "fresh-seed",
+                NOW.minus(Duration.ofHours(1)),
+                NOW.minus(Duration.ofMinutes(50))));
+
+        SessionService service = new SessionService(
+                sessionRepository,
+                sessionTurnRepository,
+                mock(SpanRepository.class),
+                mock(RedisMetricsService.class));
+
+        Map<String, Object> page = service.listSessions(
+                NOW.minus(Duration.ofDays(7)), NOW, null, null, null,
+                null, null, null, 0, 10);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> content = (List<Map<String, Object>>) page.get("content");
+        assertThat(content).extracting(row -> row.get("sessionId"))
+                .containsExactly("100888", "fresh-seed")
+                .doesNotContain("idle-old");
+        assertThat(content.get(0).get("time")).isEqualTo("2026-09-04 15:58:00");
+        assertThat(sessionRepository.findAllByLastActivityBetween(
+                NOW.minus(Duration.ofDays(7)), NOW))
+                .extracting(Session::getSessionId)
+                .containsExactly("100888", "fresh-seed");
+    }
+
+    private static Session session(String sessionId, Instant start, Instant end) {
+        return Session.builder()
+                .sessionId(sessionId)
+                .userId("phone-user")
+                .channel("app")
+                .startTime(start)
+                .endTime(end)
+                .turnCount(1)
+                .status("completed")
+                .build();
+    }
+}

@@ -85,8 +85,8 @@ function ZoneDBusiness({ metrics }) {
 }
 
 function asCount(value) {
-  if (typeof value === 'number') return value;
-  if (value && value.count != null && Number.isFinite(Number(value.count))) return Number(value.count);
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.round(value);
+  if (value && value.count != null && Number.isFinite(Number(value.count))) return Math.round(Number(value.count));
   return null;
 }
 

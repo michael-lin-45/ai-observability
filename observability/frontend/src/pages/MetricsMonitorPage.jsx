@@ -14,6 +14,7 @@ import useECharts from '../hooks/useECharts';
 import {
   buildDisplayPlan,
   dataBucketFor,
+  formatChartNumber,
   metricPresentation,
   toMetricView,
 } from './metric-monitor/metricMonitorModel';
@@ -62,11 +63,8 @@ const THRESHOLD_BUCKETS = [
   { key: 'RISK', label: '异常', color: '#cf1322', bg: '#fff2f0', border: '#ffccc7' },
 ];
 
-function formatValue(value, digits = 1) {
-  if (value === null || value === undefined || Number.isNaN(value)) return '—';
-  if (Math.abs(value) >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  if (Math.abs(value) >= 10_000) return value.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
-  return Number(value).toFixed(digits);
+function formatValue(value, digits = 2) {
+  return formatChartNumber(value, digits);
 }
 
 function deltaSemantic(deltaPct, direction) {
@@ -85,20 +83,31 @@ function deltaSemantic(deltaPct, direction) {
   };
 }
 
-function TrendChart({ points, color }) {
+function TrendChart({ points, color, digits = 2 }) {
   const { chartRef, initChart, setOption } = useECharts();
   useEffect(() => {
     initChart();
     if (!points?.length) return;
     setOption({
       grid: { left: 42, right: 10, top: 12, bottom: 22 },
-      tooltip: { trigger: 'axis' },
+      tooltip: {
+        trigger: 'axis',
+        valueFormatter: (value) => formatChartNumber(value, digits),
+      },
       xAxis: {
         type: 'category',
         data: points.map((point) => new Date(point.timestamp).toLocaleTimeString('zh-CN', { hour12: false })),
         axisLabel: { fontSize: 9 },
       },
-      yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 9 } },
+      yAxis: {
+        type: 'value',
+        scale: digits !== 0,
+        minInterval: digits === 0 ? 1 : undefined,
+        axisLabel: {
+          fontSize: 9,
+          formatter: (value) => formatChartNumber(value, digits),
+        },
+      },
       series: [{
         type: 'line',
         data: points.map((point) => point.value),
@@ -108,7 +117,7 @@ function TrendChart({ points, color }) {
         areaStyle: { opacity: 0.12, color },
       }],
     });
-  }, [points, initChart, setOption, color]);
+  }, [points, initChart, setOption, color, digits]);
   return <div ref={chartRef} style={{ width: '100%', height: 220 }} />;
 }
 
@@ -246,7 +255,7 @@ function DetailModalBody({ entry, view, range, onRetry }) {
         {classification.dataState === 'STALE' && <Alert style={{ marginBottom: 10 }} type="warning" showIcon message="以下为陈旧数据，请勿作为当前健康结论" />}
         {requiresDimensionSelection ? (
           <Alert type="info" showIcon message={`存在 ${seriesCount} 个业务维度序列`} description="这些序列缺少可安全合并的分子/分母或聚合权重，因此页面不会任选一个值冒充总体值。请按目录允许标签查询后再比较。" />
-        ) : points.length > 0 ? <TrendChart points={points} color={presentation.bar} /> : <StatusAlert entry={entry} view={view} onRetry={onRetry} />}
+        ) : points.length > 0 ? <TrendChart points={points} color={presentation.bar} digits={digits} /> : <StatusAlert entry={entry} view={view} onRetry={onRetry} />}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: '0 24px', fontSize: 12 }}>

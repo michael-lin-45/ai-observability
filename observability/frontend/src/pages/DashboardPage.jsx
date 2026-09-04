@@ -115,12 +115,12 @@ function DashboardPage() {
           <MetricCard
             label="访问用户量 (DAU)"
             icon="👥"
-            value={metrics.dau != null ? metrics.dau.toLocaleString() : '-'}
+            value={metrics.dau != null ? Math.round(Number(metrics.dau)).toLocaleString() : '-'}
             unit="人"
             delta={metrics.activeSessionsDelta || null}
             deltaUp={metrics.activeSessionsDeltaUp}
             deltaNote="较昨日"
-            sub={`实时在线 ${metrics.realTimeOnline != null ? metrics.realTimeOnline + ' 人' : '-'}`}
+            sub={`实时在线 ${metrics.realTimeOnline != null ? `${Number(metrics.realTimeOnline)} 人` : '-'}`}
             sourceStatus={metricSourceStatus(metrics, ['dau', 'onlineUsers'], metrics.dau != null)}
             sparkColor="#1677ff"
           />
@@ -139,11 +139,11 @@ function DashboardPage() {
           <MetricCard
             label="Agent 调用 L0/L1/L2"
             icon="🤖"
-            value={metrics.agentCallCount != null ? metrics.agentCallCount.toLocaleString() : '-'}
+            value={metrics.agentCallCount != null ? Math.round(Number(metrics.agentCallCount)).toLocaleString() : '-'}
             unit="次"
             delta={metrics.agentCallDelta || null}
             deltaUp={metrics.agentCallDeltaUp}
-            sub={`L0: ${metrics.l0Calls != null ? metrics.l0Calls : '-'} · L1: ${metrics.l1Calls != null ? metrics.l1Calls : '-'} · L2: ${metrics.l2Calls != null ? metrics.l2Calls : '-'}`}
+            sub={`L0: ${metrics.l0Calls != null ? Math.round(Number(metrics.l0Calls)) : '-'} · L1: ${metrics.l1Calls != null ? Math.round(Number(metrics.l1Calls)) : '-'} · L2: ${metrics.l2Calls != null ? Math.round(Number(metrics.l2Calls)) : '-'}`}
             sourceStatus={metricSourceStatus(metrics, [], metrics.agentCallCount != null)}
             sparkColor="#1677ff"
           />

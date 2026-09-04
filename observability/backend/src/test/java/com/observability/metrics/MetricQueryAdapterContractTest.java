@@ -180,6 +180,67 @@ class MetricQueryAdapterContractTest {
     }
 
     @Test
+    void prometheusIdleTimerCountZeroDoesNotKeepMetricFresh() {
+        Instant observedAt = Instant.parse("2026-08-25T09:50:00Z");
+        Instant heartbeatAt = POINT_TIME;
+        PrometheusRangeClient client = (promql, from, to, step) -> List.of(
+                seriesSamples("value", List.of(sample(observedAt, 420.0))),
+                seriesSamples("count", List.of(sample(observedAt, 40.0), sample(heartbeatAt, 0.0))),
+                seriesSamples("sum", List.of(sample(observedAt, 16_800.0), sample(heartbeatAt, 0.0))));
+        PrometheusMetricQueryAdapter prometheus = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQueryResult result = prometheus.query(new MetricQuery(
+                "RUN-005", "gen_ai.client.operation.duration",
+                observedAt, heartbeatAt, "5m", Map.of("model", "bank-model-v1")));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+        assertThat(result.sourceUpdatedAt()).isEqualTo(observedAt);
+        assertThat(result.freshnessSeconds()).isEqualTo(900);
+        assertThat(result.points()).hasSize(2);
+    }
+
+    @Test
+    void sqlTimerHeartbeatResendDoesNotKeepMetricFresh() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        Instant epoch = Instant.parse("2026-08-25T09:00:00Z");
+        assertThat(sql.ingest(histogramObservation(
+                epoch, Instant.parse("2026-08-25T09:58:00Z"), 14, 7_400,
+                List.of(0L, 7L, 14L)))).isEqualTo(MetricIngestResult.INSERTED);
+        assertThat(sql.ingest(histogramObservation(
+                epoch, POINT_TIME, 14, 7_400,
+                List.of(0L, 7L, 14L)))).isEqualTo(MetricIngestResult.INSERTED);
+
+        MetricQueryResult result = sql.query(new MetricQuery(
+                "RUN-005", "gen_ai.client.operation.duration",
+                POINT_TIME, POINT_TIME, "5m", Map.of("model", "bank-model-v1")));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.sourceUpdatedAt()).isNull();
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.points().get(0).count()).isEqualTo(0.0);
+        assertThat(result.points().get(0).value()).isNull();
+    }
+
+    @Test
+    void prometheusIdleCounterZeroRemainsFresh() {
+        PrometheusRangeClient client = (promql, from, to, step) -> List.of(
+                series("value", 0.0));
+        PrometheusMetricQueryAdapter prometheus = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQueryResult result = prometheus.query(new MetricQuery(
+                "RUN-005", "gen_ai.client.operation.duration",
+                POINT_TIME.minusSeconds(300), POINT_TIME, "5m",
+                Map.of("model", "bank-model-v1")));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.sourceUpdatedAt()).isEqualTo(POINT_TIME);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+    }
+
+    @Test
     void concurrentDuplicateIngestHasOneInsertAndNoRetryFailure() throws Exception {
         SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
                 repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
@@ -316,6 +377,20 @@ class MetricQueryAdapterContractTest {
                 assertThat(point.tags()).containsExactlyInAnyOrderEntriesOf(Map.of(
                         "gen_ai.token.type", "input",
                         "model", "bank-model-v1")));
+    }
+
+    private static PrometheusRangeClient.PrometheusSample sample(Instant timestamp, double value) {
+        return new PrometheusRangeClient.PrometheusSample(timestamp, value);
+    }
+
+    private static PrometheusRangeClient.PrometheusSeries seriesSamples(
+            String statistic, List<PrometheusRangeClient.PrometheusSample> samples) {
+        java.util.LinkedHashMap<String, String> labels = new java.util.LinkedHashMap<>();
+        labels.put("metric_id", "RUN-005");
+        labels.put("window", "5m");
+        labels.put("statistic", statistic);
+        labels.put("model", "bank-model-v1");
+        return new PrometheusRangeClient.PrometheusSeries(Map.copyOf(labels), samples);
     }
 
     private static PrometheusRangeClient.PrometheusSeries series(String statistic, double value) {

@@ -106,7 +106,12 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                 .sorted(java.util.Comparator.comparing(MetricPoint::timestamp)
                         .thenComparing(point -> new TreeMap<>(point.tags()).toString()))
                 .toList();
-        Instant updatedAt = points.stream().map(MetricPoint::timestamp).max(Instant::compareTo).orElseThrow();
+        Instant updatedAt = MetricPoint.lastObservationAt(points);
+        if (updatedAt == null) {
+            return new MetricQueryResult(
+                    query.metricId(), query.canonicalName(), query.window(), points,
+                    MetricDataStatus.NO_DATA, null, -1, "prometheus");
+        }
         long freshness = Math.max(0, Duration.between(updatedAt, clock.instant()).toSeconds());
         Duration allowedFreshness = catalog.freshnessThreshold(
                 query.metricId(), freshnessThreshold);

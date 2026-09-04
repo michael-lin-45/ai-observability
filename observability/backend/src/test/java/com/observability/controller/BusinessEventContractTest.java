@@ -51,9 +51,10 @@ class BusinessEventContractTest {
         assertAccepted(controller, sessionEvent("mbank_session_start"));
         assertAccepted(controller, sessionEvent("mbank_online_heartbeat"));
         assertAccepted(controller, sessionEvent("mbank_question_submit"));
+        assertAccepted(controller, sessionEvent("mbank_session_complete"));
         assertAccepted(controller, clientTiming());
 
-        verify(service, org.mockito.Mockito.times(5))
+        verify(service, org.mockito.Mockito.times(6))
                 .ingest(org.mockito.ArgumentMatchers.any());
     }
 

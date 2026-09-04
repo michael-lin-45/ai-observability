@@ -1469,8 +1469,19 @@ public class TraceQueryService {
         try {
             Map<String, String> attrs = objectMapper.readValue(attributesJson,
                     new TypeReference<Map<String, String>>() {});
-            String query = attrs.get("url.query");
-            if (query == null || query.isBlank()) return null;
+            String query = firstNonBlank(
+                    attrs.get("url.query"),
+                    attrs.get("http.query"),
+                    queryOf(attrs.get("url.full")),
+                    queryOf(attrs.get("http.url")),
+                    queryOf(attrs.get("http.target")),
+                    queryOf(attrs.get("url.path")));
+            if (query == null || query.isBlank()) {
+                return firstNonBlank(
+                        attrs.get("session.id"),
+                        attrs.get("session_id"),
+                        attrs.get("sessionId"));
+            }
 
             // 解析 query string 中的 sessionId
             for (String pair : query.split("&")) {
@@ -1478,13 +1489,40 @@ public class TraceQueryService {
                 if (idx > 0) {
                     String key = pair.substring(0, idx);
                     String value = pair.substring(idx + 1);
-                    if ("sessionId".equals(key) || "session_id".equals(key)) {
+                    if ("sessionId".equals(key) || "session_id".equals(key) || "session.id".equals(key)) {
                         try { return java.net.URLDecoder.decode(value, "UTF-8").trim(); } catch (Exception ex) { return value.trim(); }
                     }
                 }
             }
+            return firstNonBlank(
+                    attrs.get("session.id"),
+                    attrs.get("session_id"),
+                    attrs.get("sessionId"));
         } catch (Exception e) {
             log.debug("[TraceQuery] Failed to extract sessionId from url.query: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private static String queryOf(String urlOrPath) {
+        if (urlOrPath == null || urlOrPath.isBlank()) {
+            return null;
+        }
+        int queryAt = urlOrPath.indexOf('?');
+        if (queryAt < 0 || queryAt >= urlOrPath.length() - 1) {
+            return null;
+        }
+        return urlOrPath.substring(queryAt + 1);
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
         }
         return null;
     }

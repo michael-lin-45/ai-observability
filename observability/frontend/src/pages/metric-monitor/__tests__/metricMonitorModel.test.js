@@ -2,8 +2,10 @@ import { describe, expect, test } from 'vitest';
 import {
   buildDisplayPlan,
   classifyMetric,
+  formatChartNumber,
   pointValue,
   rangeToQuery,
+  roundChartNumber,
   toDisplayValue,
   toMetricView,
 } from '../metricMonitorModel';
@@ -110,6 +112,106 @@ describe('display conversion', () => {
     };
 
     expect(pointValue(emptyBucket)).toBeNull();
+  });
+
+  test('rounds COUNT increase artifacts to whole times', () => {
+    const view = toMetricView(
+      {
+        metricId: 'AGT-001',
+        status: 'AVAILABLE',
+        semanticType: 'COUNT',
+        instrument: 'COUNTER',
+        displayUnit: '次',
+      },
+      {
+        status: 'FRESH',
+        thresholdStatus: 'UNKNOWN',
+        points: [
+          { timestamp: '2026-09-03T09:17:04.000Z', value: 1.0526315789473684, tags: {} },
+        ],
+      },
+    );
+
+    expect(view.current).toBe(1);
+    expect(view.digits).toBe(0);
+    expect(formatChartNumber(view.current, view.digits)).toBe('1');
+  });
+
+  test('treats 人/次/个 gauges as whole numbers even when semantic type is not COUNT', () => {
+    const view = toMetricView(
+      {
+        metricId: 'RUN-017',
+        status: 'AVAILABLE',
+        semanticType: 'GAUGE',
+        instrument: 'GAUGE',
+        displayUnit: '个',
+      },
+      {
+        status: 'FRESH',
+        thresholdStatus: 'UNKNOWN',
+        points: [{ timestamp: NOW.toISOString(), value: 1.72, tags: {} }],
+      },
+    );
+    expect(view.digits).toBe(0);
+    expect(view.current).toBe(2);
+    expect(formatChartNumber(view.current, view.digits)).toBe('2');
+
+    const people = toMetricView(
+      {
+        metricId: 'USG-001',
+        status: 'AVAILABLE',
+        semanticType: 'COUNT',
+        instrument: 'COUNTER',
+        displayUnit: '人',
+      },
+      {
+        status: 'FRESH',
+        thresholdStatus: 'UNKNOWN',
+        points: [{ timestamp: NOW.toISOString(), value: 3.04, tags: {} }],
+      },
+    );
+    expect(people.digits).toBe(0);
+    expect(formatChartNumber(people.current, people.digits)).toBe('3');
+  });
+
+  test('keeps rate units such as 次/人 on two decimal places', () => {
+    const view = toMetricView(
+      {
+        metricId: 'USG-016',
+        status: 'AVAILABLE',
+        semanticType: 'RATIO',
+        instrument: 'GAUGE',
+        displayUnit: '次/人',
+      },
+      {
+        status: 'FRESH',
+        thresholdStatus: 'UNKNOWN',
+        points: [{ timestamp: NOW.toISOString(), value: 1.256, tags: {} }],
+      },
+    );
+    expect(view.digits).toBe(2);
+    expect(view.current).toBe(1.26);
+  });
+
+  test('caps non-count trend values at two decimal places', () => {
+    expect(roundChartNumber(4356.591234, 2)).toBe(4356.59);
+    expect(formatChartNumber(4356.591234, 8)).toBe('4356.59');
+    const view = toMetricView(
+      {
+        metricId: 'RUN-014',
+        status: 'AVAILABLE',
+        semanticType: 'DERIVED',
+        instrument: 'DERIVED',
+        displayUnit: 'Token/轮',
+      },
+      {
+        status: 'FRESH',
+        thresholdStatus: 'UNKNOWN',
+        points: [{ timestamp: NOW.toISOString(), value: 4356.591234, tags: {} }],
+      },
+    );
+    expect(view.current).toBe(4356.59);
+    expect(view.digits).toBe(2);
   });
 
   test('keeps the last real sample as current value when trailing buckets are empty', () => {

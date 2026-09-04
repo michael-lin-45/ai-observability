@@ -109,6 +109,43 @@ class OtlpMetricIngestTest {
     }
 
     @Test
+    void llmFirstTokenLatencyAliasIngestsAsRun004() throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper();
+        MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);
+        when(metricIngestPort.ingest(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(MetricIngestResult.INSERTED);
+        OtlpParserService parser = parser(objectMapper, metricIngestPort, successfulGuard(),
+                mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
+
+        String json = """
+                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                  "name":"llm.first_token.latency",
+                  "unit":"ms",
+                  "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_CUMULATIVE","dataPoints":[{
+                    "attributes":[
+                      {"key":"model","value":{"stringValue":"bank-model-v1"}}
+                    ],
+                    "startTimeUnixNano":"1787651940000000000",
+                    "timeUnixNano":"1787652240000000000",
+                    "count":"2","sum":800,
+                    "bucketCounts":[0,1,1],"explicitBounds":[100,500]
+                  }]}
+                }]}]}]}
+                """;
+
+        parser.parseMetrics(objectMapper.readValue(json, OtlpMetricPayload.class));
+
+        ArgumentCaptor<MetricObservation> captor = ArgumentCaptor.forClass(MetricObservation.class);
+        verify(metricIngestPort).ingest(captor.capture());
+        MetricObservation fact = captor.getValue();
+        assertThat(fact.metricId()).isEqualTo("RUN-004");
+        assertThat(fact.canonicalName()).isEqualTo("gen_ai.client.operation.time_to_first_chunk");
+        assertThat(fact.value()).isEqualTo(400.0);
+        assertThat(fact.sum()).isEqualTo(800.0);
+        assertThat(fact.tags()).containsEntry("model", "bank-model-v1");
+    }
+
+    @Test
     void micrometerMillisecondsTimerIsIngestedWithoutRescaling() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
         MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);

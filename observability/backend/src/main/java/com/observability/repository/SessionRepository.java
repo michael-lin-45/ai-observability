@@ -58,6 +58,15 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
     List<Session> findAllByTimeRange(@Param("from") Instant from, @Param("to") Instant to);
 
     /**
+     * 按最近活动时间查询（endTime 缺省回退 startTime）。
+     */
+    @Query("SELECT s FROM Session s WHERE " +
+           "COALESCE(s.endTime, s.startTime) >= :from " +
+           "AND COALESCE(s.endTime, s.startTime) <= :to " +
+           "ORDER BY COALESCE(s.endTime, s.startTime) DESC")
+    List<Session> findAllByLastActivityBetween(@Param("from") Instant from, @Param("to") Instant to);
+
+    /**
      * 按时间和状态查询（不分页）
      */
     @Query("SELECT s FROM Session s WHERE " +

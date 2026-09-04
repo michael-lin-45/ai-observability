@@ -73,6 +73,8 @@ public class MetricsQueryService {
             });
     private MetricQueryPort prometheusMetricQueryPort;
     private MetricQueryPort sqlMetricQueryPort;
+    private MetricQueryPort businessEventFunnelQueryPort;
+    private MetricQueryPort satisfactionFunnelQueryPort;
     private CachedMetricQueryService governedMetricCache;
     private String governedQuerySource = "prometheus";
     private boolean legacyRealtimeWarmupEnabled;
@@ -185,6 +187,18 @@ public class MetricsQueryService {
     }
 
     @Autowired(required = false)
+    void configureBusinessEventFunnelQueryPort(
+            @Qualifier("businessEventFunnelQueryAdapter") MetricQueryPort businessEventFunnelQueryPort) {
+        this.businessEventFunnelQueryPort = businessEventFunnelQueryPort;
+    }
+
+    @Autowired(required = false)
+    void configureSatisfactionFunnelQueryPort(
+            @Qualifier("satisfactionFunnelQueryAdapter") MetricQueryPort satisfactionFunnelQueryPort) {
+        this.satisfactionFunnelQueryPort = satisfactionFunnelQueryPort;
+    }
+
+    @Autowired(required = false)
     void configureGovernedMetricCache(CachedMetricQueryService governedMetricCache) {
         this.governedMetricCache = governedMetricCache;
     }
@@ -221,12 +235,22 @@ public class MetricsQueryService {
 
     private MetricQueryResult queryGovernedUncached(MetricQuery query) {
         if ("sql".equalsIgnoreCase(governedQuerySource)) {
+            MetricQueryResult projected = queryProjectionPorts(query);
+            if (projected != null) {
+                return projected;
+            }
             return requirePort(sqlMetricQueryPort, query, "sql").query(query);
         }
         MetricQueryResult hot = requirePort(prometheusMetricQueryPort, query, "prometheus").query(query);
         boolean needsFallback = hot.status() == MetricDataStatus.UNAVAILABLE
                 || hot.status() == MetricDataStatus.WAITING_SOURCE
                 || hot.status() == MetricDataStatus.NO_DATA;
+        if (needsFallback) {
+            MetricQueryResult projected = queryProjectionPorts(query);
+            if (projected != null) {
+                return projected;
+            }
+        }
         if (!needsFallback || sqlMetricQueryPort == null) {
             return hot;
         }
@@ -240,6 +264,20 @@ public class MetricsQueryService {
             return hot;
         }
         return fallback.withSource("sql-fallback");
+    }
+
+    private MetricQueryResult queryProjectionPorts(MetricQuery query) {
+        for (MetricQueryPort port : new MetricQueryPort[] {
+                businessEventFunnelQueryPort, satisfactionFunnelQueryPort}) {
+            if (port == null) {
+                continue;
+            }
+            MetricQueryResult projected = port.query(query);
+            if (projected != null && !projected.points().isEmpty()) {
+                return projected;
+            }
+        }
+        return null;
     }
 
     /** Bounded, order-preserving batch query with per-item failure isolation. */

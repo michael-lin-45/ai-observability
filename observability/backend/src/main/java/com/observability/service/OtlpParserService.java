@@ -622,6 +622,10 @@ public class OtlpParserService {
             Instant fallbackNow) {
         Map<String, String> attributeMap = attributeMap(attributes);
         String metricId = resolveMetricId(metricName, attributeMap);
+        if (isFirstTokenLatency(metricName)) {
+            metricId = "RUN-004";
+            metricName = "gen_ai.client.operation.time_to_first_chunk";
+        }
         if (metricId == null && !metricCatalog.governsCanonicalName(metricName)) {
             return;
         }
@@ -697,7 +701,8 @@ public class OtlpParserService {
         if ("gen_ai.client.operation.duration".equals(metricName)) {
             return "RUN-005";
         }
-        if ("gen_ai.client.operation.time_to_first_chunk".equals(metricName)) {
+        if ("gen_ai.client.operation.time_to_first_chunk".equals(metricName)
+                || isFirstTokenLatency(metricName)) {
             return "RUN-004";
         }
         if ("gen_ai.client.token.usage".equals(metricName)) {
@@ -705,6 +710,17 @@ public class OtlpParserService {
             if ("input".equals(attributes.get("gen_ai.token.type"))) return "RUN-011";
         }
         return null;
+    }
+
+    private static boolean isFirstTokenLatency(String metricName) {
+        if (metricName == null || metricName.isBlank()) {
+            return false;
+        }
+        String normalized = metricName.toLowerCase();
+        return normalized.contains("first_token")
+                || normalized.contains("first.token")
+                || normalized.contains("time_to_first_chunk")
+                || normalized.contains("ttft");
     }
 
     private Instant fromUnixNano(String value, Instant fallback) {

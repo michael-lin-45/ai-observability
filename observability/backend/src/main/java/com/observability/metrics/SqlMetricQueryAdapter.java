@@ -144,18 +144,34 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 }
             }
         }
-        MetricFact latestFact = facts.stream()
-                .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
-                .max(Comparator.comparing(MetricFact::getObservedAt))
-                .orElse(null);
-        Instant latestObservedAt = latestFact == null ? null : latestFact.getObservedAt();
-        MetricDataStatus latestStatus = latestFact == null
-                ? MetricDataStatus.NO_DATA : latestFact.getStatus();
-        if (points.isEmpty() || latestObservedAt == null) {
+        if (points.isEmpty()) {
             return noData(query);
         }
         points.sort(Comparator.comparing(MetricPoint::timestamp)
                 .thenComparing(point -> canonicalTags(point.tags())));
+        List<Instant> observingTimes = points.stream()
+                .filter(MetricPoint::hasObservation)
+                .map(MetricPoint::timestamp)
+                .toList();
+        if (observingTimes.isEmpty()) {
+            return new MetricQueryResult(
+                    query.metricId(), query.canonicalName(), query.window(), points,
+                    MetricDataStatus.NO_DATA, null, -1, "sql");
+        }
+        Instant latestObservedAt = facts.stream()
+                .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
+                .filter(fact -> observingTimes.stream().anyMatch(time ->
+                        !fact.getWindowEnd().isAfter(time)
+                                && fact.getWindowEnd().isAfter(time.minus(window))))
+                .map(MetricFact::getObservedAt)
+                .max(Comparator.naturalOrder())
+                .orElseGet(() -> observingTimes.stream().max(Comparator.naturalOrder()).orElseThrow());
+        MetricFact latestFact = facts.stream()
+                .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
+                .max(Comparator.comparing(MetricFact::getObservedAt))
+                .orElse(null);
+        MetricDataStatus latestStatus = latestFact == null
+                ? MetricDataStatus.FRESH : latestFact.getStatus();
         long freshness = freshnessSeconds(latestObservedAt);
         Duration allowedFreshness = catalog.freshnessThreshold(
                 query.metricId(), freshnessThreshold);

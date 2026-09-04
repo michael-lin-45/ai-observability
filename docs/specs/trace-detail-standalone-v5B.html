@@ -36,7 +36,7 @@
 .tvd-ghost{cursor:pointer;font-size:12px;padding:3px 12px;border-radius:4px;border:1px solid #1677ff;color:#1677ff;background:#fff;text-decoration:none;display:inline-flex;align-items:center}
 .tvd-ghost:hover{background:#1677ff;color:#fff}
 .tvd-hint{font-size:11px;color:rgba(0,0,0,.35)}
-.tvd-x{cursor:pointer;width:26px;height:26px;line-height:24px;text-align:center;border-radius:4px;color:rgba(0,0,0,.45);border:none;background:none;font-size:16px}
+.tvd-x{cursor:pointer;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;color:rgba(0,0,0,.45);border:none;background:none;padding:0;flex:none}
 .tvd-x:hover{background:#f5f5f5;color:rgba(0,0,0,.88)}
 /* 统计条 */
 .tvd-stats{display:flex;gap:14px;align-items:center;padding:6px 20px;background:#fff;border-bottom:1px solid #f0f0f0;font-size:12px;color:rgba(0,0,0,.55);flex-wrap:wrap}
@@ -48,10 +48,13 @@
 #tvd-wftools::-webkit-scrollbar{display:none}
 .tvd-viewbtns{display:flex;background:#f5f5f5;border-radius:8px;padding:3px;gap:2px;flex:none}
 .tvd-vbtn{padding:4px 16px;border:none;border-radius:6px;background:none;cursor:pointer;font-size:13px;color:rgba(0,0,0,.58);white-space:nowrap}
-.tvd-vbtn.on{background:#fff;color:#1677ff;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.09)}
+.tvd-vbtn.on{background:#1c3d6e;color:#fff;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .tvd-tgl{cursor:pointer;font-size:12px;color:rgba(0,0,0,.58);border:1px solid #d9d9d9;background:#fff;border-radius:4px;padding:3px 10px;user-select:none;display:inline-flex;gap:4px;align-items:center;white-space:nowrap;min-height:28px}
 .tvd-tgl.on{color:#1677ff;border-color:#91caff;background:#e6f4ff}
 .tvd-tgl.gold{color:#d48806;border-color:#ffd591;background:#fffbe6}
+.tvd-tgl.primary{background:linear-gradient(180deg,#24497e 0%,#1c3d6e 100%);border-color:#16305a;color:#fff;font-weight:700}
+.tvd-tgl.primary:hover{background:linear-gradient(180deg,#2d5a99 0%,#24497e 100%)}
+.tvd-tgl.primary .tvd-ic{stroke:#f0d78c}
 .tvd-chipT{cursor:pointer;font-size:11px;color:rgba(0,0,0,.45);border:1px solid transparent;border-radius:9px;padding:2px 8px;display:inline-flex;gap:3px;align-items:center;user-select:none;background:transparent}
 .tvd-chipT.off{opacity:.32;text-decoration:line-through}
 .tvd-search{width:170px;border:1px solid #d9d9d9;border-radius:4px;padding:4px 10px;font-size:12px;outline:none}
@@ -60,20 +63,17 @@
 /* 主区：--tvd-pane 控制左右分栏；--tvd-tree 只控制瀑布内部树/时间比例 */
 .tvd-main{flex:1;min-height:0;display:flex}
 .tvd-left{width:var(--tvd-pane,60%);min-width:280px;display:flex;flex-direction:column;background:#fff;margin:10px 0 10px 10px;border:1px solid #f0f0f0;border-radius:8px;overflow:hidden}
-.tvd-left.zenhide{display:none}
 .tvd-resizer{width:6px;cursor:col-resize;flex:none}
 .tvd-resizer:hover{background:rgba(22,119,255,.18)}
 .tvd-detail{flex:1;min-width:340px;margin:10px 10px 10px 0;background:#fff;border:1px solid #f0f0f0;border-radius:8px;display:flex;flex-direction:column;min-height:0}
-.tvd-zenpill{position:absolute;left:14px;bottom:14px;z-index:50;display:none}
-#traceDrawerV2.zen .tvd-zenpill{display:block}
-#traceDrawerV2.zen .tvd-resizer{display:none}
-#traceDrawerV2.graph-mode:not(.detail-preset):not(.zen) .tvd-left{width:calc(100% - 370px)}
+#traceDrawerV2.graph-mode:not(.detail-preset) .tvd-left{width:calc(100% - 370px)}
 /* 瀑布（树） */
 .tvd-scroller{flex:1;overflow:auto;position:relative}
 .tvd-axiswrap{position:sticky;top:0;z-index:5;background:linear-gradient(#fff,#fafafa);border-bottom:1px solid #f0f0f0;margin-left:var(--tvd-tree,56%)}
 .tvd-e2etag{position:absolute;left:6px;top:3px;font-size:10px;color:#d48806;background:#fffbe6;border:1px solid #ffe58f;border-radius:3px;padding:0 5px;z-index:2}
-.tvd-axis{height:22px;position:relative;font-family:var(--tvd-font-mono);font-size:10px;color:rgba(0,0,0,.40)}
+.tvd-axis{height:22px;position:relative;font-family:var(--tvd-font-mono);font-size:10px;color:rgba(0,0,0,.40);overflow:hidden}
 .tvd-axis span.tick{position:absolute;top:3px;padding-left:4px;border-left:1px solid #e5e5e5;height:12px;white-space:nowrap}
+.tvd-axis span.tick.end{transform:translateX(-100%);padding-left:0;padding-right:4px;border-left:0;border-right:1px solid #e5e5e5}
 .tvd-stage{position:relative}
 .tvd-e2eline{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #faad14;z-index:4;pointer-events:none}
 .tvd-e2eline::after{content:attr(data-label);position:absolute;top:4px;left:6px;font-size:10px;font-weight:700;color:#d48806;background:#fffbe6;padding:1px 6px;border-radius:3px;white-space:nowrap}
@@ -83,11 +83,21 @@
 .tvd-row.half{opacity:.42}
 .tvd-row.selrow{background:#e6f4ff;box-shadow:inset 2px 0 0 #1677ff}
 .tvd-row.flash{animation:tvdflash 1s ease-out}
-#traceDrawerV2.tree-only .tvd-axiswrap,#traceDrawerV2.tree-only .tvd-cr{display:none}
+#traceDrawerV2.tree-only .tvd-axiswrap,#traceDrawerV2.tree-only .tvd-cr,#traceDrawerV2.tree-only .tvd-e2eline,#traceDrawerV2.tree-only .tvd-column-head.time{display:none}
+#traceDrawerV2.tree-only .tvd-column-heads{grid-template-columns:1fr 0}
 #traceDrawerV2.tree-only .tvd-row{grid-template-columns:1fr 0}
+/* 列宽测量态：临时按内容自然宽度排列以测出结构树所需宽度 */
+#tvd-rows.tvd-measure .tvd-cl,.tvd-column-head.tvd-measure{width:max-content}
+.tvd-tree-probe{position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none}
+.tvd-tree-probe .tvd-row{display:block}
+.tvd-tree-probe .tvd-cl{width:max-content}
+#traceDrawerV2.graph-mode #tvd-display-wrap{display:none}
+#tvd-gsvg .gnodedata.half{opacity:.38}
+.tvd-save-menu{width:190px;top:40px}
 #traceDrawerV2.compact .tvd-row{min-height:27px}
 #traceDrawerV2.compact .tvd-bar{top:5px;height:15px}
-#traceDrawerV2.compact .tvd-msgc,#traceDrawerV2.compact .tvd-code{font-size:13px;line-height:1.5}
+#traceDrawerV2.compact .tvd-msgc{font-size:11.5px;line-height:1.5}
+#traceDrawerV2.compact .tvd-code{font-size:13px;line-height:1.5}
 @keyframes tvdflash{0%{background:#bae0ff}100%{background:transparent}}
 .tvd-cl{display:flex;align-items:center;gap:6px;padding:3px 8px 3px 0;white-space:nowrap;overflow:hidden;min-width:0}
 .tvd-twisty{width:14px;flex:none;text-align:center;color:rgba(0,0,0,.38);cursor:pointer;font-size:9px;line-height:16px;border-radius:3px}
@@ -100,6 +110,7 @@
 .tvd-modeltag{font-size:10px;font-family:var(--tvd-font-mono);color:#531dab;border:1px solid #d3adf7;background:#f9f0ff;border-radius:3px;padding:0 4px;flex:none}
 .tvd-cachetag{font-size:10px;color:#d48806;border:1px dashed #ffd591;border-radius:3px;padding:0 4px;flex:none}
 .tvd-slowb{display:inline-block;background:#fffbe6;color:#d48806;border:1px solid #ffd591;font-size:10px;font-weight:700;padding:0 5px;border-radius:3px;line-height:15px;flex:none}
+.tvd-slowb.agg{border-style:dashed;background:#fff;opacity:.88}
 .tvd-mini{margin-left:auto;display:flex;gap:6px;align-items:center;padding-right:8px;font-family:var(--tvd-font-mono);font-size:10.5px;color:rgba(0,0,0,.48);flex:none}
 .tvd-mini .du{color:rgba(0,0,0,.78);min-width:52px;text-align:right;font-weight:600}
 .tvd-tok{color:#1677ff}
@@ -109,7 +120,7 @@
 .tvd-inline-card{min-width:0;padding:7px 9px;border-radius:6px;background:#fff;border:1px solid #edf1f7}
 .tvd-inline-card b{display:block;font-size:10px;color:rgba(0,0,0,.42);margin-bottom:3px}
 .tvd-inline-card span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(0,0,0,.68);font-size:11.5px}
-.tvd-cr{position:relative;min-width:0}
+.tvd-cr{position:relative;min-width:0;overflow-x:clip}
 .tvd-bar{position:absolute;top:8px;height:17px;border-radius:3px;cursor:pointer;min-width:3px;border:1px solid transparent;display:flex;align-items:center;padding:0 4px;font-size:9.5px;color:rgba(255,255,255,.92);font-family:var(--tvd-font-mono)}
 .tvd-bar.grp{border-style:dashed;background-image:repeating-linear-gradient(-45deg,transparent,transparent 4px,rgba(114,46,209,.07) 4px,rgba(114,46,209,.07) 8px)}
 .tvd-bar.errbar{outline:1.5px solid #ff4d4f}
@@ -117,7 +128,6 @@
 .tvd-bar.selpill{outline:2px solid #1677ff;outline-offset:1px}
 .tvd-ttdot{position:absolute;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;border:2.5px solid #d46b08;z-index:2;pointer-events:auto}
 .tvd-topn{position:absolute;top:-7px;right:-3px;font-size:9px;color:#d48806;background:#ffe58f;border-radius:7px;padding:0 4px;font-weight:800;font-family:var(--tvd-font-mono)}
-.tvd-endmark{text-align:center;color:rgba(0,0,0,.30);font-size:11px;padding:10px 0;letter-spacing:.3em}
 /* Graph 视图 */
 .tvd-gwrap{flex:1;overflow:auto;position:relative;background:#fbfbfc;display:none}
 .tvd-gtools{display:flex;gap:10px;align-items:center;padding:10px 16px;font-size:12px;color:rgba(0,0,0,.55)}
@@ -126,20 +136,23 @@
 .tvd-gseg{margin:0 16px 16px;background:#fff;border:1px solid #f0f0f0;border-radius:8px;padding:12px 14px}
 .tvd-gseghdr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .tvd-gchain{display:flex;flex-wrap:wrap;align-items:stretch;row-gap:8px}
-.tvd-gnode{border:1px solid #f0f0f0;border-top:3px solid #722ed1;border-radius:6px;background:#faf5ff;padding:8px 12px;min-width:112px}
-.tvd-gnid{font-size:12px;font-weight:600}
-.tvd-gnmeta{font-size:10px;color:rgba(0,0,0,.52);font-family:var(--tvd-font-mono);margin-top:3px}
-.tvd-garrow{display:flex;align-items:center;padding:0 10px;color:#b37feb;font-weight:700}
+.tvd-gnode{border:1.5px solid var(--gn,#722ed1);border-radius:8px;background:linear-gradient(165deg,color-mix(in srgb,var(--gn,#722ed1) 9%,#fff) 0%,color-mix(in srgb,var(--gn,#722ed1) 3%,#fff) 55%,#fff 100%);padding:8px 12px;min-width:118px;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(28,61,110,.08);transition:box-shadow .15s ease,transform .15s ease}
+.tvd-gnode:hover{box-shadow:0 4px 14px rgba(28,61,110,.18);transform:translateY(-1px)}
+.tvd-gnid{font-size:12px;font-weight:600;color:rgba(0,0,0,.85)}
+.tvd-gnsub{font-size:10px;font-family:var(--tvd-font-mono);color:var(--gn,#722ed1);margin-top:2px}
+.tvd-gnbadge{margin-top:6px;background:color-mix(in srgb,var(--gn,#722ed1) 8%,#fff);border:1px solid color-mix(in srgb,var(--gn,#722ed1) 28%,#fff);border-radius:4px;font-size:10px;font-family:var(--tvd-font-mono);font-weight:700;color:var(--gn,#722ed1);text-align:center;padding:2px 8px}
+.tvd-gnbadge.bad{color:#ff4d4f}
+.tvd-garrow{display:flex;align-items:center;padding:0 10px;color:#94a3b8;font-weight:700}
 .tvd-ginterrupt{margin-top:10px;padding:6px 10px;font-size:11px;color:#ad6800;background:#fffbe6;border:1px solid #ffe58f;border-radius:6px}
 .g-edge{fill:none;stroke:#cfccd8;stroke-width:1.6}
 .g-edge.cond{stroke-dasharray:5 4}
-.g-edge.unused{stroke:#e5e2ec;stroke-dasharray:3 5}
+.g-edge.unused{opacity:.5}
 .g-edge.runedge{stroke:#1677ff;stroke-width:2.6;filter:drop-shadow(0 0 3px rgba(22,119,255,.75))}
-.g-elabel{fill:rgba(0,0,0,.42);font-size:10.5px;user-select:none}
+.g-elabel{fill:rgba(0,0,0,.42);font-size:13px;user-select:none}
 .g-elabel.hit{fill:#d48806;font-weight:700}
 .g-elabel.loopl{fill:#d48806;font-family:var(--tvd-font-mono);font-weight:700}
-.g-nlabel{fill:rgba(0,0,0,.85);font-size:12px;font-weight:600;user-select:none}
-.g-nsub{fill:rgba(0,0,0,.45);font-size:10px;font-family:var(--tvd-font-mono)}
+.g-nlabel{fill:rgba(0,0,0,.85);font-size:14px;font-weight:600;user-select:none}
+.g-nsub{fill:rgba(0,0,0,.45);font-size:12px;font-family:var(--tvd-font-mono)}
 .g-node box,.g-box{fill:rgba(255,255,255,.96);stroke-width:1.5;transition:filter .18s}
 .g-node:hover .g-box{filter:brightness(.97) drop-shadow(0 1px 4px rgba(0,0,0,.10))}
 .g-node.selg .g-box{stroke-width:2.6}
@@ -147,7 +160,7 @@
 .g-node.pulse .g-box{animation:tvdgpulse .85s ease-out 2}
 @keyframes tvdgpulse{0%{filter:brightness(1)}35%{filter:brightness(1.06) drop-shadow(0 0 8px rgba(22,119,255,.85))}100%{filter:brightness(1)}}
 .g-bdg{fill:#fff;stroke:#e5e5e5;stroke-width:1;rx:4}
-.g-bdgtxt{fill:rgba(0,0,0,.72);font-size:10px;font-family:var(--tvd-font-mono);font-weight:700}
+.g-bdgtxt{fill:rgba(0,0,0,.72);font-size:12px;font-family:var(--tvd-font-mono);font-weight:700}
 .g-bdgtxt.bad{fill:#ff4d4f}
 .tvd-pop{position:absolute;background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:10px 12px;min-width:270px;box-shadow:0 8px 28px rgba(0,0,0,.14);z-index:20}
 .tvd-pop h4{font-size:12px;color:rgba(0,0,0,.55);margin-bottom:6px;font-weight:600}
@@ -177,7 +190,7 @@
 .tvd-role.system{color:#531dab;background:#f9f0ff}.tvd-role.user{color:#0958d9;background:#e6f4ff}
 .tvd-role.assistant{color:#389e0d;background:#f6ffed}.tvd-role.tool{color:#d46b08;background:#fff7e6}
 .tvd-mtag{margin-left:auto;font-size:10px;color:#d48806;border:1px dashed #ffd591;border-radius:3px;padding:0 5px}
-.tvd-msgc{padding:9px 12px;font-size:15px;font-family:var(--tvd-font-mono);line-height:1.65;white-space:pre-wrap;word-break:break-word;color:rgba(0,0,0,.80)}
+.tvd-msgc{padding:9px 12px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:rgba(0,0,0,.80)}
 .tvd-io-cards{display:flex;gap:8px;flex-wrap:wrap}
 .tvd-io-in,.tvd-io-out{flex:1;min-width:230px;border-radius:6px;padding:9px 12px}
 .tvd-io-in{background:#f6f8ff;border-left:3px solid #1677ff}
@@ -210,6 +223,11 @@
 .tvd-ev{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed #f0f0f0;font-size:12px;align-items:flex-start}
 .tvd-evts{font-family:var(--tvd-font-mono);color:rgba(0,0,0,.40);flex:none;font-size:11px}
 .tvd-evb{font-size:10px;border-radius:3px;padding:0 5px;height:fit-content;font-weight:700}
+.tvd-evtbl th{text-align:left;font-size:11px;color:rgba(0,0,0,.45);font-weight:600;border:1px solid #f0f0f0;padding:5px 9px;background:#fafafa}
+.tvd-evtbl td{border:1px solid #f0f0f0;padding:5px 9px;vertical-align:top;font-size:12px}
+.tvd-evtbl .tvd-evkind{font-family:var(--tvd-font-mono);font-size:11.5px;font-weight:600;color:rgba(0,0,0,.75);width:96px;white-space:nowrap}
+.tvd-evtbl .tvd-evts{width:82px;white-space:nowrap}
+.tvd-evtbl .tvd-evb{white-space:nowrap}
 .tvd-sum{display:flex;height:14px}
 .tvd-checkline{display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed #f5f5f5;font-size:12.5px;list-style:none}
 .tvd-footnote{padding:5px 20px;font-size:11px;color:rgba(0,0,0,.35);background:#fafafa;border-top:1px solid #f0f0f0}
@@ -226,7 +244,10 @@
 .tvd-read{margin-left:auto;border:0;background:none;color:#1677ff;font-size:11px;cursor:pointer}
 .tvd-readmodal{position:fixed;inset:7vh 8vw;z-index:1500;background:#fff;border:1px solid #e5e5e5;border-radius:12px;box-shadow:0 18px 60px rgba(0,0,0,.22);display:flex;flex-direction:column}
 .tvd-readmodal[hidden]{display:none}
-.tvd-readhead{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid #f0f0f0}
+.tvd-readhead{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid #f0f0f0}
+.tvd-readhead .tvd-readcopy{margin-left:auto;min-height:30px;border-radius:6px;border:1px solid transparent;background:#1677ff;color:#fff;font-weight:600;font-size:12px;padding:0 14px;cursor:pointer}
+.tvd-readhead .tvd-readcopy:hover{filter:brightness(1.15)}
+.tvd-readhead .tvd-readcopy:disabled{cursor:default}
 .tvd-readbody{padding:18px 22px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:15px/1.75 var(--tvd-font-mono)}
 @media(max-width:980px){.tvd-summary-grid{grid-template-columns:1fr}.tvd-toolbar{padding:7px 12px}.tvd-search{width:150px}.tvd-detail{min-width:300px}.tvd-inline.on{grid-template-columns:1fr}}
 
@@ -235,7 +256,7 @@
 .tvd-head{min-height:56px;padding:10px 18px;gap:10px;flex-wrap:nowrap;border-bottom-color:#e5e9ef}
 .tvd-title{font-size:16px;min-width:0}.tvd-title-label{white-space:nowrap}.tvd-title .tvd-mono{font-size:11px;margin-left:4px}
 .tvd-head-actions{gap:6px}.tvd-head .tvd-chip{padding:2px 8px}
-.tvd-ghost,.tvd-x{min-height:30px;border-radius:6px;font-weight:600}.tvd-x{width:auto;padding:0 10px;font-size:12px}
+.tvd-ghost,.tvd-x{min-height:30px;border-radius:6px;font-weight:600}.tvd-x .tvd-ic{width:15px;height:15px}
 .tvd-stats{min-height:38px;padding:6px 18px;gap:8px;background:#fbfcfd;border-bottom-color:#e8ecf1;flex-wrap:nowrap}
 .tvd-primary-fact{display:inline-flex;align-items:baseline;gap:6px;padding:3px 9px;border-radius:6px;color:#5b6678;background:#fff;border:1px solid #e7ebf0}
 .tvd-primary-fact b{font-size:13px;color:#172033}.tvd-primary-fact.emphasis{border-color:#f3d38b;background:#fffbeb;color:#8a5a08}
@@ -316,7 +337,7 @@
 .tvd-toolbar{background:var(--tvd-surface);border-bottom:1px solid var(--tvd-border);padding:10px 20px}
 .tvd-viewbtns{background:var(--tvd-surface-sunken);border:1px solid var(--tvd-border);border-radius:var(--tvd-r-md);padding:3px;gap:2px}
 .tvd-vbtn{border-radius:var(--tvd-r-sm);color:var(--tvd-text-2);font-weight:600}
-.tvd-vbtn.on{background:var(--tvd-surface);color:var(--tvd-primary);box-shadow:var(--tvd-sh-sm)}
+.tvd-vbtn.on{background:linear-gradient(180deg,#24497e 0%,#1c3d6e 100%);color:#fff;box-shadow:var(--tvd-sh-sm),inset 0 1px 0 rgba(255,255,255,.12)}
 .tvd-search{border-radius:var(--tvd-r-sm);border-color:var(--tvd-border);background:var(--tvd-surface-sunken);color:var(--tvd-text-1);font-family:var(--tvd-font-ui);min-height:34px}
 .tvd-search::placeholder{color:var(--tvd-text-3)}
 .tvd-search:focus{border-color:var(--tvd-primary);box-shadow:0 0 0 3px var(--tvd-primary-soft);background:var(--tvd-surface)}
@@ -326,8 +347,14 @@
 .tvd-menu input{accent-color:var(--tvd-primary)}
 .tvd-menu label{color:var(--tvd-text-1)}
 .tvd-menu-title{color:var(--tvd-text-3);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase}
+.tvd-menu-batch{display:flex;gap:8px;padding:6px 6px 2px}
+.tvd-menu-batch button{flex:1;min-height:26px;border:1px solid #dfe4eb;background:#fff;border-radius:5px;font-size:11.5px;font-weight:600;color:#5b6472;cursor:pointer}
+.tvd-menu-batch button:hover{border-color:#8ea6c8;color:#1c3d6e;background:#f6f9fd}
 .tvd-tgl{border-radius:var(--tvd-r-sm);border-color:var(--tvd-border);color:var(--tvd-text-2);min-height:34px;font-weight:600}
 .tvd-tgl.on{color:var(--tvd-primary);border-color:#b9c8e2;background:var(--tvd-primary-soft)}
+.tvd-tgl.primary{background:linear-gradient(180deg,#24497e 0%,#1c3d6e 100%);border-color:#16305a;color:#fff;font-weight:700;box-shadow:var(--tvd-sh-sm),inset 0 1px 0 rgba(255,255,255,.14)}
+.tvd-tgl.primary:hover{background:linear-gradient(180deg,#2d5a99 0%,#24497e 100%);border-color:#122449}
+.tvd-tgl.primary .tvd-ic{stroke:#f0d78c}
 .tvd-chipT{border-radius:var(--tvd-r-pill)}
 /* ── 主区面板：大圆角卡片化（拼接侧保持直角，与 resizer 无缝） ── */
 .tvd-left{border-color:var(--tvd-border);border-radius:var(--tvd-r-lg) 0 0 var(--tvd-r-lg);box-shadow:var(--tvd-sh-sm);background:var(--tvd-surface);margin:12px 0 12px 12px}
@@ -344,6 +371,7 @@
 .tvd-axiswrap{background:var(--tvd-surface);border-bottom-color:var(--tvd-border)}
 .tvd-axis{color:var(--tvd-text-3)}
 .tvd-axis span.tick{border-left-color:var(--tvd-border-strong)}
+.tvd-axis span.tick.end{border-right-color:var(--tvd-border-strong)}
 .tvd-row{border-bottom-color:#f0ede7}
 .tvd-structure-cell{background:var(--tvd-surface-sunken);border-right:1px solid var(--tvd-border)}
 .tvd-row:hover .tvd-structure-cell{background:#f4f2ec}
@@ -385,14 +413,13 @@
 .tvd-e2etag{color:var(--tvd-gold-strong);background:var(--tvd-gold-soft);border-color:#e0d2ab;font-weight:600}
 .tvd-e2eline{border-left:2px dashed #c9a84c}
 .tvd-e2eline::after{color:var(--tvd-gold-strong);background:var(--tvd-gold-soft)}
-.tvd-endmark{color:var(--tvd-text-3)}
+.tvd-e2eline.flip::after{left:auto;right:6px}
 /* ── Graph 视图 ── */
 .tvd-gwrap{background:var(--tvd-surface-sunken)}
 .tvd-gtools{border-bottom-color:var(--tvd-border);background:var(--tvd-surface);color:var(--tvd-text-2)}
 .tvd-gseg{border-color:var(--tvd-border);border-radius:var(--tvd-r-lg)}
-.tvd-gnode{border-color:var(--tvd-border);border-top:3px solid var(--tvd-border-strong);background:var(--tvd-surface);border-radius:var(--tvd-r-md)}
 .tvd-gnid{color:var(--tvd-text-1);font-weight:600}
-.tvd-gnmeta{color:var(--tvd-text-3)}
+.tvd-gnbadge.bad{color:var(--tvd-error);border-color:color-mix(in srgb,var(--tvd-error) 30%,#fff);background:color-mix(in srgb,var(--tvd-error) 7%,#fff)}
 .tvd-garrow{color:var(--tvd-text-3)}
 .tvd-garrow .tvd-ic{width:13px;height:13px}
 .tvd-ginterrupt{color:var(--tvd-warn);background:var(--tvd-warn-bg);border-color:#e6d9b0;border-radius:var(--tvd-r-md)}
@@ -460,6 +487,9 @@
 .tvd-read{color:var(--tvd-primary);font-weight:600}
 .tvd-readmodal{border-color:var(--tvd-border);border-radius:var(--tvd-r-lg);box-shadow:var(--tvd-sh-lg)}
 .tvd-readhead{border-bottom-color:var(--tvd-border)}
+.tvd-readhead .tvd-x{border:1px solid var(--tvd-border);color:var(--tvd-text-2);padding:0}
+.tvd-readhead .tvd-x:hover{background:#f3f4f6;color:var(--tvd-text-1)}
+.tvd-readhead .tvd-readcopy{background:var(--tvd-primary);border-color:transparent}
 .tvd-footnote{color:var(--tvd-text-3);background:var(--tvd-surface-sunken);border-top-color:var(--tvd-border)}
 .tvd-footnote .tvd-demob{display:inline-flex;align-items:center;font-size:9.5px;font-weight:700;letter-spacing:.08em;color:var(--tvd-gold);background:var(--tvd-gold-soft);border:1px solid #e0d2ab;border-radius:var(--tvd-r-pill);padding:1px 7px;margin-right:6px;text-transform:uppercase}
 /* ── 滚动条 ── */
@@ -476,21 +506,24 @@
   <div class="tvd-stats" id="tvd-stats" aria-label="Trace 核心指标"></div>
   <div class="tvd-head-actions">
     <span class="tvd-hint">ESC 返回列表 · 选择结果跨视图联动</span>
-    <a class="tvd-ghost" id="tvd-newtab" href="#" target="_blank" rel="noopener">新页签打开</a>
-    <button class="tvd-x" id="tvd-close" title="返回列表 (ESC)">关闭</button>
+    <a class="tvd-ghost" id="tvd-newtab" href="#" target="_blank" rel="noopener">在新页签打开</a>
+    <button class="tvd-x" id="tvd-close" title="返回列表 (ESC)" aria-label="关闭"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   </div>
 </div>
 <div class="tvd-toolbar">
   <div class="tvd-viewbtns" role="tablist" aria-label="Trace 主视图">
     <button class="tvd-vbtn on" data-v="wf" id="tvd-tabwf" role="tab" aria-selected="true">瀑布分析</button>
-    <button class="tvd-vbtn" data-v="graph" id="tvd-tabgraph" role="tab" aria-selected="false">Graph 运行</button>
+    <button class="tvd-vbtn" data-v="graph" id="tvd-tabgraph" role="tab" aria-selected="false">编排视图</button>
   </div>
   <input class="tvd-search" id="tvd-search" aria-label="搜索 Span" placeholder="搜索 Span、节点或模型">
   <div class="tvd-menu-wrap">
     <button class="tvd-menu-button" id="tvd-object-menu-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="tvd-object-menu">全部对象</button>
-    <div class="tvd-menu" id="tvd-object-menu" role="dialog" aria-label="对象筛选" hidden><div id="tvd-object-groups"></div></div>
+    <div class="tvd-menu" id="tvd-object-menu" role="dialog" aria-label="对象筛选" hidden>
+      <div class="tvd-menu-batch"><button type="button" id="tvd-obj-all">全选</button><button type="button" id="tvd-obj-none">全不选</button></div>
+      <div id="tvd-object-groups"></div>
+    </div>
   </div>
-  <div class="tvd-menu-wrap">
+  <div class="tvd-menu-wrap" id="tvd-display-wrap">
     <button class="tvd-menu-button" id="tvd-display-menu-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="tvd-display-menu">显示模式</button>
     <div class="tvd-menu" id="tvd-display-menu" role="dialog" aria-label="显示模式" hidden>
       <div class="tvd-menu-section" id="tvd-menu-diagnosis">
@@ -498,19 +531,11 @@
         <label><input type="checkbox" id="tvd-mode-errors">仅看错误</label>
         <label><input type="checkbox" id="tvd-mode-critical">关键路径</label>
         <label><input type="checkbox" id="tvd-mode-slow" checked>最慢调用标记</label>
-        <label><input type="checkbox" id="tvd-mode-tree">纯结构</label>
-        <label><input type="checkbox" id="tvd-mode-compact">紧凑密度</label>
-      </div>
-      <div class="tvd-menu-section tvd-graph-only" id="tvd-menu-graph" hidden>
-        <div class="tvd-menu-title"><span>Graph 运行</span></div>
-        <button class="tvd-menu-action" id="tvd-gcolor" type="button">按状态着色</button>
-        <button class="tvd-menu-action" id="tvd-gstep" type="button">单步回放</button>
       </div>
       <div class="tvd-menu-section">
-        <div class="tvd-menu-title"><span>详情布局</span></div>
-        <label><input type="radio" name="tvd-layout" value="std" checked>标准</label>
-        <label><input type="radio" name="tvd-layout" value="detail">详情优先</label>
-        <label><input type="radio" name="tvd-layout" value="zen">全屏详情</label>
+        <div class="tvd-menu-title"><span>显示布局</span></div>
+        <label><input type="radio" name="tvd-layout" value="std" checked>标准视图：结构树+瀑布图+Span详情</label>
+        <label><input type="radio" name="tvd-layout" value="lean">精简视图：隐藏瀑布图</label>
       </div>
     </div>
   </div>
@@ -524,22 +549,32 @@
         <div class="tvd-column-head time" id="tvd-time-head" role="columnheader"><span>时长分布</span><span class="tvd-column-count">E2E 11.52s</span></div>
       </div>
       <div class="tvd-axiswrap">
-        <span class="tvd-e2etag">E2E 首响 9.40s</span>
         <div class="tvd-axis" id="tvd-axis"></div>
       </div>
       <div class="tvd-stage" id="tvd-stage">
         <div class="tvd-e2eline" id="tvd-e2eline" data-label="E2E 首响 9.40s"></div>
         <div id="tvd-rows"></div>
       </div>
-      <div class="tvd-endmark">END</div>
     </div>
     <div class="tvd-gwrap" id="tvd-graphview">
       <div class="tvd-gtools">
-        <button class="tvd-tgl" id="tvd-replay">执行路径回放</button>
+        <button class="tvd-tgl primary" id="tvd-replay"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>执行路径回放</button>
+        <button class="tvd-tgl" id="tvd-gstep" type="button" title="按执行顺序逐个高亮节点/边">单步回放</button>
+        <button class="tvd-tgl" id="tvd-gcolor" type="button" title="切换节点填充色依据">按状态着色</button>
+        <div class="tvd-menu-wrap" id="tvd-save-wrap">
+          <button class="tvd-tgl" id="tvd-gsave" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="tvd-save-menu"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8"/><path d="M4.5 6.5 8 10l3.5-3.5"/><path d="M2.5 13.5h11"/></svg>保存图片</button>
+          <div class="tvd-menu tvd-save-menu" id="tvd-save-menu" role="dialog" aria-label="导出格式" hidden>
+            <div class="tvd-menu-section">
+              <div class="tvd-menu-title"><span>导出格式</span></div>
+              <button class="tvd-menu-action" data-save-fmt="png" type="button">PNG（无损 · 推荐）</button>
+              <button class="tvd-menu-action" data-save-fmt="jpeg" type="button">JPEG（体积小）</button>
+            </div>
+          </div>
+        </div>
         <span>Run 8f3a12c4 · COMPLETED</span><span id="tvd-glegend" hidden aria-label="Graph 节点类型图例"></span>
       </div>
       <div class="tvd-gsvgbox" style="position:relative" id="tvd-gbox">
-        <svg id="tvd-gsvg" viewBox="0 0 1160 470" role="img" aria-label="Graph 调用链画布"></svg>
+        <svg id="tvd-gsvg" viewBox="0 0 1440 470" role="img" aria-label="Graph 调用链画布"></svg>
         <div class="tvd-pop" id="tvd-pop" style="display:none"></div>
       </div>
       <!-- 第二段 Run：业务中断示例（静态卡） -->
@@ -552,11 +587,11 @@
           <span style="margin-left:auto;font-family:var(--tvd-font-mono);font-size:11px;color:rgba(0,0,0,.55)">4,120ms</span>
         </div>
         <div class="tvd-gchain">
-          <div class="tvd-gnode"><div class="tvd-gnid">extractParams</div><div class="tvd-gnmeta">380ms · OK</div></div>
+          <div class="tvd-gnode" style="--gn:#722ed1" title="历史 Run 2c1d99e0 的节点，不属于当前 Trace，无 Span 数据可联动"><div class="tvd-gnid">extractParams</div><div class="tvd-gnsub">图节点 · 参数提取</div><div class="tvd-gnbadge">380ms · OK</div></div>
           <div class="tvd-garrow"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11"/><path d="M9.5 4 13.5 8l-4 4"/></svg></div>
-          <div class="tvd-gnode"><div class="tvd-gnid">paramRouter</div><div class="tvd-gnmeta">120ms · OK</div></div>
+          <div class="tvd-gnode" style="--gn:#b8860b" title="历史 Run 2c1d99e0 的节点，不属于当前 Trace，无 Span 数据可联动"><div class="tvd-gnid">paramRouter</div><div class="tvd-gnsub">条件路由</div><div class="tvd-gnbadge">120ms · OK</div></div>
           <div class="tvd-garrow"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11"/><path d="M9.5 4 13.5 8l-4 4"/></svg></div>
-          <div class="tvd-gnode" style="border-top-color:#faad14"><div class="tvd-gnid">askReceiver</div><div class="tvd-gnmeta">INTERRUPTED</div></div>
+          <div class="tvd-gnode" style="--gn:#faad14" title="历史 Run 2c1d99e0 的节点 · 业务中断点，后续节点未执行"><div class="tvd-gnid">askReceiver</div><div class="tvd-gnsub">图节点 · 追问收款人</div><div class="tvd-gnbadge bad">INTERRUPTED</div></div>
         </div>
         <div class="tvd-ginterrupt">业务中断 · 等待用户补充（非系统错误）—— 后续节点未生成 Span；恢复后新 Run 以 resume_of_graph_run_id + OTel Link 关联，人工等待时长不计入任何节点耗时</div>
       </div>
@@ -570,10 +605,9 @@
     </div>
   </aside>
 </div>
-<button class="tvd-tgl tvd-zenpill" id="tvd-unzen">显示结构区</button>
 <footer class="tvd-footnote"><span class="tvd-demob">DEMO</span>TraceDetailV4 · 聚焦双轨 · V25.9 方案B 金融驾驶舱（深蓝头部 + 金色点缀 · 结构区与时间区同屏硬分区）｜E2E 首响 = Agent 入口打点（收到请求→首次返回用户）；模型首 token = 单次 LLM 的 time_to_first_chunk（条内圆点）｜静态演示数据，不代表生产采集已接通</footer>
 <div class="tvd-readmodal" id="tvd-readmodal" hidden role="dialog" aria-modal="true" aria-labelledby="tvd-readtitle">
-  <div class="tvd-readhead"><b id="tvd-readtitle">单条内容全屏阅读</b><button class="tvd-x" id="tvd-readclose" style="margin-left:auto">关闭</button></div>
+  <div class="tvd-readhead"><b id="tvd-readtitle">单条内容全屏阅读</b><button class="tvd-readcopy" id="tvd-readcopy" type="button">复制报文</button><button class="tvd-x" id="tvd-readclose" type="button" title="关闭 (ESC)" aria-label="关闭"><svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
   <div class="tvd-readbody" id="tvd-readbody"></div>
 </div>
 
@@ -693,7 +727,7 @@ const ROOT='s1',children=id=>CH[id]||[];
 function calcCost(s){if(!s.model)return 0;const p=PRICE[s.model];return ((s.tok?s.tok[0]:0)*p.i+(s.tok?s.tok[1]:0)*p.o)/1000;}
 let tIn=0,tOut=0,tCache=0,tCost=0;const modelCnt={};
 SPANS.forEach(s=>{s.cost=calcCost(s);tCost+=s.cost;if(s.tok){tIn+=s.tok[0];tOut+=s.tok[1];tCache+=(s.cache||0);}if(s.model)modelCnt[s.model]=(modelCnt[s.model]||0)+1;});
-const SLOWSET=new Map(SPANS.filter(s=>['llm','mcp','tool','retrieval','embedding'].includes(s.type)&&s.d>=150).sort((a,b)=>b.d-a.d).slice(0,3).map((s,i)=>[s.id,i]));
+const SLOWSET=new Map(SPANS.filter(s=>['llm','mcp','tool','retrieval','embedding'].includes(s.type)&&s.d>=150).sort((a,b)=>b.d-a.d).slice(0,5).map((s,i)=>[s.id,i]));
 const CP=new Set([ROOT]);
 (function(){let a=BYID[ROOT].d,g=0;while(a>430&&g++<60){const c=SPANS.filter(x=>!CP.has(x.id)&&x.id!==ROOT&&Math.abs(x.s+x.d-a)<=170).sort((x,y)=>y.s+y.d-(x.s+x.d))[0];if(!c){a-=200;continue;}CP.add(c.id);a=c.s;}})();
 (function(){const g=BYID['s10'];let tk=[0,0],cost=0;children('s10').forEach(o=>children(o.id).forEach(c=>{if(c.tok){tk[0]+=c.tok[0];tk[1]+=c.tok[1]}cost+=calcCost(c)}));g._aggTok=tk;g._aggCost=cost;})();
@@ -738,7 +772,11 @@ function renderObjectMenu(){
  }).join('');
   host.querySelectorAll('input[data-kind]').forEach(input=>input.addEventListener('change',()=>{
    filterType[input.dataset.kind]=input.checked;updateObjectMenuLabel();applyObjectFilters();
- }));
+  }));
+ const present=new Set(SPANS.map(s=>s.type));
+ const syncInputs=()=>{host.querySelectorAll('input[data-kind]').forEach(input=>input.checked=filterType[input.dataset.kind]);updateObjectMenuLabel();applyObjectFilters();};
+ $('tvd-obj-all').onclick=()=>{Object.keys(filterType).forEach(k=>{if(present.has(k))filterType[k]=true});syncInputs();};
+ $('tvd-obj-none').onclick=()=>{Object.keys(filterType).forEach(k=>{if(present.has(k))filterType[k]=false});syncInputs();};
  updateObjectMenuLabel();
 }
 function updateObjectMenuLabel(){
@@ -761,21 +799,24 @@ function applyObjectFilters(){
 function walkSeq(cb){
  (function walk(id,depth){
    const s=BYID[id];
-   if(depth===0||exp.has(id)){cb(s,depth);children(id).forEach(c=>walk(c.id,depth+1));}else cb(s,depth);
+   cb(s,depth);
+   if(!collapsedAll&&exp.has(id))children(id).forEach(c=>walk(c.id,depth+1));
  })(ROOT,0);
 }
 function matchQ(s){if(!q)return true;return (s.name+(s.sub||'')+(s.model||'')+KIND[s.type].label).toLowerCase().includes(q.toLowerCase());}
 function refId(ref){return typeof ref==='string'?ref:ref&&ref.id;}
 function errSub(ref){const id=refId(ref),s=BYID[id];return !!(s&&(s.err||children(id).some(c=>errSub(c.id))));}
+function slowSub(id){let n=SLOWSET.has(id)?1:0;children(id).forEach(c=>{n+=slowSub(c.id)});return n;}
 function cpSub(ref){const id=refId(ref);return CP.has(id)||children(id).some(c=>cpSub(c.id));}
-function barGeom(sp){const w=Math.max(1,win.e-win.s);let L=(sp.s-win.s)/w*100,W=sp.d/w*100;L=Math.max(L,-4);W=Math.min(Math.max(W,.2),(104-L));return{left:L+'%',width:W+'%'}}
-function rowHTML(s,depth){
- const kids=children(s.id),isRoot=s.id===ROOT,open=!collapsedAll&&exp.has(s.id);
+function barGeom(sp){const w=Math.max(1,win.e-win.s);let L=(sp.s-win.s)/w*100,W=sp.d/w*100;L=Math.max(L,-4);W=Math.min(Math.max(W,.2),(100-L));return{left:L+'%',width:W+'%'}}
+function rowHTML(s,depth,mClosed){
+ const kids=children(s.id),isRoot=s.id===ROOT,open=!mClosed&&!collapsedAll&&exp.has(s.id);
  let extra='';
  if(!isRoot){
   if(s.sub)extra+=`<span class="tvd-subtag">${s.sub}</span>`;
   if(s.grp)extra+=`<span class="tvd-subtag">循环 ×${s.grp}</span>`;
   if(fSlowOn()&&SLOWSET.has(s.id))extra+=`<span class="tvd-slowb" title="本 Trace 最慢 TOP-${SLOWSET.size}">慢 ${SLOWSET.get(s.id)+1}</span>`;
+  else if(fSlowOn()&&!open&&kids.length&&slowSub(s.id))extra+=`<span class="tvd-slowb agg" title="子树包含最慢 TOP-${SLOWSET.size} 节点 ×${slowSub(s.id)}，展开查看">含慢×${slowSub(s.id)}</span>`;
   if(s.cache)extra+=`<span class="tvd-cachetag">cache ${s.cache}</span>`;
  }
  if(s.err)extra+='<span style="color:#dc2626;font-weight:700">失败</span>';
@@ -805,6 +846,7 @@ function renderRows(){
  walkSeq((s,depth)=>buf.push(rowHTML(s,depth)));
  $('tvd-rows').innerHTML=buf.join('');
  applyDim();
+ syncTreeWidth();
 }
 function applyDim(){
  document.querySelectorAll('#tvd-rows .tvd-row').forEach(r=>{
@@ -817,6 +859,11 @@ function applyDim(){
   if(curView==='wf'&&fCp()&&!cpSub(s.id))cls+='half ';
   r.className=('tvd-row '+cls).trim();
  });
+ if(gInit&&q)document.querySelectorAll('#tvd-gsvg .gnodedata[data-k]').forEach(g=>{
+  const occ=occOf(g.dataset.k)||[],lbl=(g.getAttribute('aria-label')||'').toLowerCase();
+  g.classList.toggle('half',!lbl.includes(q.toLowerCase())&&!occ.some(o=>matchQ(o)));
+ });
+ else if(gInit)document.querySelectorAll('#tvd-gsvg .gnodedata.half').forEach(g=>g.classList.remove('half'));
 }
 function fCp(){return !!document.getElementById('tvd-mode-critical')?.checked;}
 function fSlowOn(){return !!document.getElementById('tvd-mode-slow')?.checked;}
@@ -827,9 +874,46 @@ function renderAxis(){
  const step=[500,1000,2000,5000].find(x=>w/x<=9)||5000;let h='';
  for(let t=0;t<=win.e;t+=step)h+=`<span class="tick" style="left:${t/win.e*100}%">${fmtD(t)}</span>`;
  el.innerHTML=h;
- /* 结构列占 56%，首响只在时间列内按 E2E 比例定位。 */
- const treePct=42,firstPct=treePct+(100-treePct)*(E2E_FIRST_MS/win.e);
- $('tvd-e2eline').style.left=firstPct.toFixed(3)+'%';
+ el.querySelectorAll('span.tick').forEach(tk=>{if(tk.offsetLeft+tk.offsetWidth>el.clientWidth-1)tk.classList.add('end');});
+ positionE2E();
+}
+/* 首响线：按结构树列实际渲染宽度定位（不再硬编码比例）；标签临近右缘时翻转到线左侧 */
+function positionE2E(){
+ const line=$('tvd-e2eline'),stage=$('tvd-stage');
+ if(!line||!stage)return;
+ const cell=stage.querySelector('.tvd-structure-cell'),total=stage.clientWidth;
+ const tree=cell?cell.offsetWidth:0;
+ const x=tree+Math.max(0,total-tree)*(E2E_FIRST_MS/win.e);
+ line.style.left=x.toFixed(1)+'px';
+ line.classList.toggle('flip',x+118>total);
+}
+/* 结构树列宽：按「全量 Span × 展开/折叠两种形态」探测最宽行，宽度对折叠/筛选/布局切换保持稳定 */
+function measureTreeMax(rows){
+ const probe=document.createElement('div');
+ probe.className='tvd-tree-probe';
+ let max=0;
+ [true,false].forEach(mc=>{
+  const buf=[];
+  (function walkAll(id,depth){const s=BYID[id];if(!s)return;buf.push(rowHTML(s,depth,mc));children(id).forEach(c=>walkAll(c.id,depth+1));})(ROOT,0);
+  probe.innerHTML=buf.join('');
+  rows.appendChild(probe);
+  probe.querySelectorAll('.tvd-cl').forEach(cl=>{max=Math.max(max,cl.getBoundingClientRect().width);});
+  rows.removeChild(probe);
+ });
+ return max;
+}
+function syncTreeWidth(){
+ const rootEl=$('traceDrawerV2'),rows=$('tvd-rows');
+ if(!rows||curView==='graph')return;
+ const head=$('tvd-structure-head');
+ let max=measureTreeMax(rows);
+ if(head){head.classList.add('tvd-measure');max=Math.max(max,head.getBoundingClientRect().width);head.classList.remove('tvd-measure');}
+ const avail=($('tvd-left').parentElement||document.body).clientWidth;
+ if(!avail)return;
+ const w=Math.min(Math.round(avail*.58),Math.max(300,Math.ceil(max)+14));
+ rootEl.style.setProperty('--tvd-tree',w+'px');
+ if(rootEl.classList.contains('tree-only'))rootEl.style.setProperty('--tvd-pane',(w+2)+'px');
+ positionE2E();
 }
 
 /* ═══════════ 选择 / 定位 / 折叠 ═══════════ */
@@ -839,19 +923,20 @@ function select(id){
  selected=id;hidePop();rerenderAll();renderDetail(id);markGraph(id);syncHash(true);
 }
 function locate(id){
- ancestorsOpen(id).forEach(a=>exp.add(a));collapsedAll=false;rerenderAll();
+ ancestorsOpen(id).forEach(a=>exp.add(a));collapsedAll=false;syncCollapseBtn();rerenderAll();
  setView('wf');
  requestAnimationFrame(()=>{const r=document.querySelector(`#tvd-rows .tvd-row[data-id="${id}"]`);
   if(r){r.scrollIntoView({block:'center'});r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash');}});
 }
 function ancestorsOpen(id){const p=[];let s=BYID[id];while(s&&s.pid){p.unshift(s.pid);s=BYID[s.pid];}return p;}
-function toggleNode(id){if(!children(id).length)return;if(exp.has(id))exp.delete(id);else exp.add(id);collapsedAll=false;rerenderAll();}
+function toggleNode(id){if(!children(id).length)return;if(exp.has(id))exp.delete(id);else exp.add(id);collapsedAll=false;syncCollapseBtn();rerenderAll();}
+function syncCollapseBtn(){const b=$('tvd-collapseall');if(b)b.textContent=collapsedAll?'全部展开':'全部折叠';}
 
 /* ═══════════ 详情面板 ═══════════ */
 let curTab='in';
 const TABS=['输入','输出','用量·时延','属性','事件'],TABKEY=['in','out','mt','at','ev'];
 function secT(t){return `<div class="tvd-sec">${t?`<div class="tvd-sect">${t}</div>`:''}`}
-function msgHTML(m){return `<div class="tvd-msg"><div class="tvd-msgh"><span class="tvd-role ${m.r}">${m.r.toUpperCase()}</span>${m.t?`<span class="tvd-mtag">${m.t}</span>`:''}<span class="tvd-mtag">${m.c.length} 字</span><button class="tvd-read" data-read>全屏查看</button></div><div class="tvd-msgc">${esc(m.c)}</div></div>`}
+function msgHTML(m){return `<div class="tvd-msg"><div class="tvd-msgh"><span class="tvd-role ${m.r}">${m.r.toUpperCase()}</span>${m.t?`<span class="tvd-mtag">${m.t}</span>`:''}<span class="tvd-mtag">${m.c.length} 字</span><button class="tvd-read" data-copy type="button">复制</button><button class="tvd-read" data-read type="button">全屏查看</button></div><div class="tvd-msgc">${esc(m.c)}</div></div>`}
 function statCell(k,v,c){return `<div class="tvd-stat"${c?` style="border-color:${c}"`:''}><div class="k">${k}</div><div class="v"${c?` style="color:${c}"`:''}>${v}</div></div>`}
 function maskChips(){return `<span class="tvd-maskchip" title="采集侧统一脱敏策略生效（masking.applied=true）">已脱敏</span>`}
 function rawReserve(){return `<div class="tvd-rawreserve">${IC.eye}<span>显示原文 · 未启用（采集侧脱敏生效中；接入原文权限接口后自动开放）</span></div>`}
@@ -926,11 +1011,11 @@ function drawTabBody(s,D){
  }else if(curTab==='at'){
   h=attrsOf(s).map(([title,attrs],index)=>{
    const rows=Object.entries(attrs);if(!rows.length)return '';
-   return `<details class="tvd-attribute-group" ${index===0?'open':''}><summary><span>${esc(title)}</span><span class="tvd-attribute-count">${rows.length} 字段</span></summary><table class="tvd-attribute-table"><thead><tr><th>属性</th><th>值</th><th>操作</th></tr></thead><tbody>${rows.map(([key,value])=>`<tr><td class="tvd-attribute-key">${esc(key)}</td><td class="tvd-attribute-value">${esc(String(value))}</td><td><button class="tvd-attribute-copy" type="button" data-copy-value="${esc(String(value))}" aria-label="复制 ${esc(key)}">复制</button></td></tr>`).join('')}</tbody></table></details>`;
+   return `<details class="tvd-attribute-group" open><summary><span>${esc(title)}</span><span class="tvd-attribute-count">${rows.length} 字段</span></summary><table class="tvd-attribute-table"><thead><tr><th>属性</th><th>值</th><th>操作</th></tr></thead><tbody>${rows.map(([key,value])=>`<tr><td class="tvd-attribute-key">${esc(key)}</td><td class="tvd-attribute-value">${esc(String(value))}</td><td><button class="tvd-attribute-copy" type="button" data-copy-value="${esc(String(value))}" aria-label="复制 ${esc(key)}">复制</button></td></tr>`).join('')}</tbody></table></details>`;
   }).join('');
  }else{
-  h=eventsOf(s).map(([ts,lvl,kind,msg,x])=>{const col=lvl==='error'?'var(--tvd-error)':lvl==='warn'?'var(--tvd-warn)':'var(--tvd-text-3)',bg=lvl==='error'?'var(--tvd-error-bg)':lvl==='warn'?'var(--tvd-warn-bg)':'var(--tvd-surface-sunken)';
-   return `<div class="tvd-ev"><span class="tvd-evts">${ts}</span><span class="tvd-evb" style="color:${col};background:${bg}">${lvl.toUpperCase()}</span><div style="flex:1"><b style="font-family:var(--tvd-font-mono);font-size:11.5px">${kind}</b><div style="color:rgba(0,0,0,.55)">${esc(msg)}</div>${x&&x.stack?`<details style="margin-top:3px"><summary style="cursor:pointer;color:rgba(0,0,0,.4);font-size:11px">堆栈</summary><pre class="tvd-code" style="margin-top:4px;font-size:11px;max-height:180px">${esc(x.stack)}</pre></details>`:''}</div></div>`}).join('');
+  h=`<table class="tvd-kvt tvd-evtbl"><thead><tr><th>事件</th><th>说明</th><th>级别</th><th>相对时间</th></tr></thead><tbody>${eventsOf(s).map(([ts,lvl,kind,msg,x])=>{const col=lvl==='error'?'var(--tvd-error)':lvl==='warn'?'var(--tvd-warn)':'var(--tvd-text-2)',bg=lvl==='error'?'var(--tvd-error-bg)':lvl==='warn'?'var(--tvd-warn-bg)':'var(--tvd-surface-sunken)';
+   return `<tr><td class="tvd-evkind">${esc(kind)}</td><td>${esc(msg)}${x&&x.stack?`<details style="margin-top:3px"><summary style="cursor:pointer;color:rgba(0,0,0,.4);font-size:11px">堆栈</summary><pre class="tvd-code" style="margin-top:4px;font-size:11px;max-height:180px">${esc(x.stack)}</pre></details>`:''}</td><td><span class="tvd-evb" style="color:${col};background:${bg}">${lvl.toUpperCase()}</span></td><td class="tvd-evts">${ts}</td></tr>`}).join('')}</tbody></table>`;
  }
  el.innerHTML=h;
  el.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{locate(b.dataset.jump);select(b.dataset.jump);});
@@ -955,24 +1040,31 @@ function renderDetail(id){
    ${s.nodeId?`<span class="tvd-tag">node_id=${s.nodeId}${s.seq&&!s.sub?' · exec_seq='+s.seq:''}</span>`:''}
    ${s.grp?`<span class="tvd-tag">循环组 ×${s.grp}</span>`:''}
    ${s.id===ROOT?`<span class="tvd-tag">Tokens ↑${fmtTok(tIn)} ↓${fmtTok(tOut)} · 缓存 ${fmtTok(tCache)}</span><span class="tvd-tag">成本 ${money(tCost)} · CNY DEMO</span><span class="tvd-tag">thread ${TRACE.threadId}</span><span class="tvd-tag">${TRACE.ts} · 用户 ${TRACE.user}</span>`:''}
-   <span class="tvd-maskchip">IO 已脱敏</span>
   </div>
   <div class="tvd-dactions">
-   <button class="tvd-dbtn" id="tvd-dloc">在瀑布中定位</button>
-   <button class="tvd-dbtn" id="tvd-dcopy">复制 JSON</button>
+   <button class="tvd-dbtn" id="tvd-dloc"${curView==='wf'?' style="display:none"':''}>在瀑布中定位</button>
   </div></div>
  <div class="tvd-dtabs" role="tablist" aria-label="Span 详情页签">${TABS.map((t,i)=>`<button class="tvd-dtab ${TABKEY[i]===curTab?'on':''}" type="button" role="tab" aria-selected="${TABKEY[i]===curTab}" data-tab="${TABKEY[i]}">${t}${(t==='事件'&&s.err)?'<span class="tvd-evdot"></span>':''}</button>`).join('')}</div>
  <div class="tvd-dbody" id="tvd-body"></div>`;
  drawTabBody(s,D);
  document.querySelectorAll('.tvd-dtab').forEach(b=>b.onclick=()=>{curTab=b.dataset.tab;document.querySelectorAll('.tvd-dtab').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b?'true':'false');});drawTabBody(s,D);});
  $('tvd-dloc').onclick=()=>locate(id);
- $('tvd-dcopy').onclick=function(){try{navigator.clipboard.writeText(pjson({...s,trace_id:TRACE.id}))}catch(e){}this.textContent='已复制';setTimeout(()=>this.textContent='复制 JSON',900);};
 }
 
+function legacyCopy(text){const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0;left:-9999px';document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove();}
+function copyText(text,btn){
+ const done=()=>{if(!btn)return;const old=btn.textContent;btn.textContent='已复制';btn.disabled=true;setTimeout(()=>{btn.textContent=old;btn.disabled=false;},900);};
+ const run=()=>{try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,()=>{legacyCopy(text);done();});else{legacyCopy(text);done();}}catch(e){legacyCopy(text);done();}};
+ run();
+}
 function bindReaderButtons(host){
  host.querySelectorAll('[data-read]').forEach(button=>button.onclick=()=>{
   const content=button.closest('.tvd-msg')?.querySelector('.tvd-msgc')||button.closest('.tvd-sec')?.querySelector('.tvd-code');
   openReader(content?content.textContent:'');
+ });
+ host.querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>{
+  const content=button.closest('.tvd-msg')?.querySelector('.tvd-msgc');
+  copyText(content?content.textContent:'',button);
  });
 }
 function openReader(text){
@@ -986,16 +1078,24 @@ function closeReader(){
  if(readerOpener&&readerOpener.focus)readerOpener.focus();
 }
 $('tvd-readclose').onclick=closeReader;
+$('tvd-readcopy').onclick=()=>copyText($('tvd-readbody').textContent,$('tvd-readcopy'));
 
 /* ═══════════ Graph 画布 ═══════════ */
 let gInit=false;
 const GN=[
- {k:'__start__',label:'START',x:44,y:210,gost:1},{k:'extract_params',label:'extract_params',sub:'参数提取',kind:'node',x:168,y:210},
- {k:'router',diamond:1,x:324,y:209},{k:'retrieve_knowledge',label:'retrieve_knowledge',sub:'知识库 RAG',kind:'retrieval',x:430,y:96},
- {k:'fetch_market_data',label:'fetch_market',sub:'实时行情',kind:'mcp',x:430,y:352},{k:'plan_loop',label:'plan_loop',sub:'迭代规划 ×3',kind:'agent',loop:1,x:636,y:210},
- {k:'compose_reply',label:'compose_reply',sub:'流式生成',kind:'llm',x:806,y:210},{k:'safety_check',label:'safety_check',sub:'安全网关',kind:'guardrail',x:946,y:210},
- {k:'__end__',label:'END',x:1078,y:210,gost:1}];
-GN.forEach(n=>{n.w=n.gost?(n.k==='__start__'?76:58):Math.max(118,(n.label||'router').length*7+22)});
+ {k:'__start__',label:'START',x:44,y:210,gost:1},{k:'extract_params',label:'extract_params',sub:'参数提取',kind:'node',x:174,y:210},
+ {k:'router',diamond:1,x:394,y:209},{k:'retrieve_knowledge',label:'retrieve_knowledge',sub:'知识库',kind:'retrieval',x:500,y:96},
+ {k:'fetch_market_data',label:'fetch_market',sub:'实时行情',kind:'mcp',x:500,y:324},{k:'plan_loop',label:'plan_loop',sub:'迭代规划 ×3',kind:'agent',loop:1,x:714,y:210},
+ {k:'compose_reply',label:'compose_reply',sub:'流式生成',kind:'llm',x:918,y:210},{k:'safety_check',label:'safety_check',sub:'安全网关',kind:'guardrail',x:1122,y:210},
+ {k:'__end__',label:'END',x:1326,y:210,gost:1}];
+GN.forEach(n=>{n.w=n.gost?76:150});
+function wrapBadge(txt,maxW){const out=[];let cur='',cw=0;
+ const chw=c=>c.charCodeAt(0)>255?12:7.2;
+ txt.split(' ').forEach(word=>{const ww=[...word].reduce((a,c)=>a+chw(c),0);
+  if(!cur){cur=word;cw=ww;}
+  else if(cw+7+ww<=maxW){cur+=' '+word;cw+=7+ww;}
+  else{out.push(cur);cur=word;cw=ww;}});
+ if(cur)out.push(cur);return out;}
 const GE=[
  {from:'__start__',to:'extract_params'},{from:'extract_params',to:'router'},
  {from:'router',to:'retrieve_knowledge',cond:'涉及政策/知识'},{from:'router',to:'fetch_market_data',cond:'需实时行情'},
@@ -1019,21 +1119,21 @@ function initGraphOnce(){
  const svg=$('tvd-gsvg');
  svg.innerHTML=`<defs><marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker></defs>`+
  GE.map((e,i)=>{
-  const a=GN.find(n=>n.k===e.from),b=GN.find(n=>n.k===e.to);let pth='',hit=false;
-  const used=occOf(e.to)&&e.from!=='router'||['__start__','router','retrieve_knowledge','fetch_market_data'].includes(e.from)&&e.to!=='__end__';
+  const a=GN.find(n=>n.k===e.from),b=GN.find(n=>n.k===e.to);let pth='';
+  const condUsed=!e.cond||e.cond==='需实时行情';
   if(e.loop){pth=`M ${a.x+a.w-40},${a.y} C ${a.x+a.w-8},${a.y-46} ${a.x+8},${a.y-46} ${a.x+40},${a.y}`;}
-  else if(a.diamond){pth=`M ${a.x+16},${a.y+27} L ${b.x-4},${b.y+26}`;hit=true;}
+  else if(a.diamond){pth=e.to==='retrieve_knowledge'?`M ${a.x},${a.y+4} L ${a.x},${b.y+26} L ${b.x-4},${b.y+26}`:`M ${a.x},${a.y+50} L ${a.x},${b.y+26} L ${b.x-4},${b.y+26}`;}
   else if(a.gost){pth=`M ${a.x+a.w},${a.y+26} L ${b.x-4},${b.y+26}`;}
   else if(e.from==='retrieve_knowledge'||e.from==='fetch_market_data'){pth=`M ${a.x+a.w-5},${a.y+26} C ${a.x+a.w+48},${a.y+26} ${b.x-60},${b.y+26} ${b.x-4},${b.y+26}`;}
   else if(b.diamond){pth=`M ${a.x+a.w},${a.y+26} L ${b.x-19},${a.y+26}`;}
   else{pth=`M ${a.x+a.w},${a.y+26} L ${b.x-4},${b.y+26}`;}
-  let lx,ly,anchor='';
-  if(e.loop){lx=a.x+a.w/2;ly=a.y-50;anchor=' text-anchor="middle"';}
-  else if(e.from==='router'){lx=e.cond==='涉及政策/知识'?a.x-130:a.x+70;ly=e.cond==='涉及政策/知识'?a.y-12:a.y+98;}
-  else{lx=a.x+28;ly=a.y+8;}
-  const condUsed=!e.cond||e.cond==='需实时行情';
-  return `<path id="ge${i}" class="g-edge ${e.cond?'cond':''}${condUsed?'':' unused'}" d="${pth}" marker-end="url(#tvdarr)"/>
-   ${e.cond||e.loop?`<text class="g-elabel ${e.loop?'loopl':condUsed?'hit':''}"${anchor} x="${lx}" y="${ly}">${e.loop?'回环 ×2 · while 继续优化':(e.cond?(condUsed?e.cond+' · 已触发':e.cond+' · 未触发'):'')}</text>`:''}`;
+  let label='';
+  if(e.loop)label=`<text class="g-elabel loopl" text-anchor="middle" x="${a.x+a.w/2}" y="${a.y-50}">回环 ×2 · while 继续优化</text>`;
+  else if(e.cond){
+   const lines=wrapBadge(e.cond+(condUsed?' · 已触发':' · 未触发'),100),base=e.to==='retrieve_knowledge'?a.y-39:a.y+87;
+   label=`<text class="g-elabel ${condUsed?'hit':''}">${lines.map((l,li)=>`<tspan x="${a.x+10}" y="${base+li*17}">${esc(l)}</tspan>`).join('')}</text>`;
+  }
+  return `<path id="ge${i}" class="g-edge ${e.cond?'cond':''}${condUsed?'':' unused'}" d="${pth}" marker-end="url(#tvdarr)"/>`+label;
  }).join('')+
  GN.map(n=>{
   const kind=n.kind||'node',occ=occOf(n.k),col=n.gost?'#bfbfbf':(n.k==='router'?'#b8860b':KIND[kind].c);
@@ -1042,12 +1142,12 @@ function initGraphOnce(){
    const totMs=occ.reduce((a,o)=>a+o.d,0),pct=Math.round(totMs/BYID[ROOT].d*100),tokens=occ.reduce((a,o)=>a+branchTokens(o.id),0);
    const errs=occ.some(o=>o.err||children(o.id).some(c=>c.err));
    const multi=occ.length>1;
-   const bl=`${multi?'循环×'+occ.length+' ':''}${(totMs/1000).toFixed(2)}s${multi?'':' · '+pct+'%'}${tokens?' · '+fmtTok(tokens)+' tok':''}`;
-   const bw=Math.ceil(bl.split('').reduce((w,c)=>w+(c.charCodeAt(0)>255?10:6),0))+14;
-   bdg=`<rect x="${n.x}" y="${n.y+56}" width="${bw}" height="18" rx="4" fill="#fff" stroke="#f0f0f0"/>
-    <text class="g-bdgtxt ${errs?'bad':''}" x="${n.x+7}" y="${n.y+69}">${bl}</text>`;
+   const bl=`${multi?'循环×'+occ.length+' ':''}${(totMs/1000).toFixed(2)}s${multi?'':' · '+pct+'%'}${tokens?' · '+fmtTok(tokens)+' token':''}`;
+   const lines=wrapBadge(bl,n.w-12),bh=20+(lines.length-1)*15;
+   bdg=`<rect x="${n.x}" y="${n.y+56}" width="${n.w}" height="${bh}" rx="4" fill="#fff" stroke="#f0f0f0"/>
+    <text class="g-bdgtxt ${errs?'bad':''}">${lines.map((l,i)=>`<tspan x="${n.x+n.w/2}" y="${n.y+70+i*15}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text>`;
   }
-  if(n.diamond)return `<g class="gnodedata" data-k="${n.k}"><path class="g-box" d="M${n.x},${n.y+4} l16,23 l-16,23 l-16,-23 z" stroke="#b8860b" fill="#fdf6e3"/><text class="g-elabel" text-anchor="middle" x="${n.x}" y="${n.y+92}">router 条件路由</text></g>`;
+  if(n.diamond)return `<g class="gnodedata" data-k="${n.k}"><path class="g-box" d="M${n.x},${n.y+4} l16,23 l-16,23 l-16,-23 z" stroke="#b8860b" fill="#fdf6e3"/><text class="g-elabel" text-anchor="end" x="${n.x-10}" y="${n.y-8}">router 条件路由</text></g>`;
   if(n.gost)return `<g pointer-events="none"><rect x="${n.x}" y="${n.y+8}" width="${n.w}" height="36" rx="18" fill="none" stroke="#d9d9d9" stroke-dasharray="4 3"/><text class="g-elabel" text-anchor="middle" x="${n.x+n.w/2}" y="${n.y+30}">${n.label}</text></g>`;
   return `<g class="g-node gnodedata" data-k="${n.k}" data-kind="${kind}" role="button" tabindex="0" aria-label="${esc(KIND[kind].label+' '+n.label)}">
    <rect class="g-box selanchor" x="${n.x}" y="${n.y}" width="${n.w}" height="52" rx="8" stroke="${col}" data-nav="1"/>
@@ -1134,47 +1234,102 @@ function applyGraphColor(){
 $('tvd-gcolor').onclick=()=>{graphColor=graphColor==='status'?'duration':'status';applyGraphColor();};
 $('tvd-gstep').onclick=playbackStep;
 
+/* ── 保存图片：克隆 SVG（内嵌样式+白底）→ Canvas 2x → PNG/JPEG 下载 ── */
+const GRAPH_EXPORT_CSS=`text{font-family:'Manrope',-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.g-nsub,.g-bdgtxt,.g-elabel.loopl{font-family:'JetBrains Mono','SF Mono',Consolas,monospace}
+.g-edge{fill:none;stroke:#d5cfc2;stroke-width:1.6}
+.g-edge.cond{stroke-dasharray:5 4}
+.g-edge.unused{opacity:.5}
+.g-elabel{fill:#8b91a0;font-size:13px}
+.g-elabel.hit{fill:#9a7b2d;font-weight:700}
+.g-elabel.loopl{fill:#9a7b2d;font-weight:700}
+.g-nlabel{fill:#232a35;font-size:14px;font-weight:600}
+.g-nsub{fill:#8b91a0;font-size:12px}
+.g-box{fill:rgba(255,255,255,.96);stroke-width:1.5}
+.g-node.selg .g-box{stroke-width:2.6}
+.g-node.legend-dim{opacity:.16}
+.g-bdgtxt{fill:#5c6470;font-size:12px;font-weight:700}
+.g-bdgtxt.bad{fill:#c0392b}`;
+let graphSaving=false;
+function exportGraphImage(fmt){
+ if(graphSaving)return;
+ const src=$('tvd-gsvg');if(!src||!src.innerHTML.trim())return;
+ graphSaving=true;
+ const clone=src.cloneNode(true);
+ clone.querySelectorAll('.runedge,.pulse').forEach(x=>x.classList.remove('runedge','pulse'));
+ clone.querySelectorAll('[tabindex]').forEach(x=>x.removeAttribute('tabindex'));
+ const vb=src.viewBox.baseVal,W=vb&&vb.width?vb.width:1160,H=vb&&vb.height?vb.height:470;
+ clone.setAttribute('xmlns','http://www.w3.org/2000/svg');
+ clone.setAttribute('width',W);clone.setAttribute('height',H);
+ clone.removeAttribute('class');clone.removeAttribute('style');
+ const NS='http://www.w3.org/2000/svg';
+ const bg=document.createElementNS(NS,'rect');
+ bg.setAttribute('width',W);bg.setAttribute('height',H);bg.setAttribute('fill','#ffffff');
+ const st=document.createElementNS(NS,'style');st.textContent=GRAPH_EXPORT_CSS;
+ clone.insertBefore(st,clone.firstChild);clone.insertBefore(bg,clone.firstChild);
+ const xml=new XMLSerializer().serializeToString(clone);
+ const img=new Image(),scale=2;
+ img.onload=()=>{
+  try{
+   const cv=document.createElement('canvas');cv.width=W*scale;cv.height=H*scale;
+   const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+   ctx.drawImage(img,0,0,cv.width,cv.height);
+   const a=document.createElement('a');
+   a.download=`graph-run-8f3a12c4.${fmt==='jpeg'?'jpg':'png'}`;
+   a.href=cv.toDataURL(fmt==='jpeg'?'image/jpeg':'image/png',.92);
+   a.click();
+  }catch(err){console.warn('导出失败',err);}
+  graphSaving=false;
+ };
+ img.onerror=()=>{console.warn('图片渲染失败：SVG 内含外部资源或字体受限');graphSaving=false;};
+ img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml);
+}
+document.querySelectorAll('[data-save-fmt]').forEach(btn=>btn.onclick=e=>{
+ e.stopPropagation();
+ exportGraphImage(btn.dataset.saveFmt);
+ $('tvd-save-menu').hidden=true;$('tvd-gsave').setAttribute('aria-expanded','false');$('tvd-gsave').focus();
+});
+
 /* ═══════════ 视图切换 / 布局预设 / 过滤器 ═══════════ */
 function setView(v){
  curView=v;hidePop();
+ const dloc=$('tvd-dloc');if(dloc)dloc.style.display=v==='wf'?'none':'';
  const rootEl=$('traceDrawerV2');rootEl.classList.toggle('graph-mode',v==='graph');
  $('tvd-graphview').style.display=v==='graph'?'block':'none';
  $('tvd-wfview').style.display=v==='graph'?'none':'block';
  $('tvd-tabwf').classList.toggle('on',v==='wf');$('tvd-tabwf').setAttribute('aria-selected',String(v==='wf'));
  $('tvd-tabgraph').classList.toggle('on',v==='graph');$('tvd-tabgraph').setAttribute('aria-selected',String(v==='graph'));
- $('tvd-menu-graph').hidden=v!=='graph';
- ['tvd-mode-critical','tvd-mode-tree'].forEach(id=>$(id).disabled=v==='graph');
  if(v==='graph')initGraphOnce();
   applyObjectFilters();syncHash(true);
 }
 $('tvd-tabwf').onclick=()=>setView('wf');
 $('tvd-tabgraph').onclick=()=>setView('graph');
 function setPreset(p){
- const rootEl=$('traceDrawerV2'),pane=p==='std'?'60%':p==='detail'?'35%':'0px';layoutPreset=p;
- rootEl.style.setProperty('--tvd-pane',pane);rootEl.dataset.layout=p;
- rootEl.classList.toggle('zen',p==='zen');rootEl.classList.toggle('detail-preset',p==='detail');
- $('tvd-left').classList.toggle('zenhide',p==='zen');
+ const rootEl=$('traceDrawerV2');layoutPreset=p;
+ rootEl.style.setProperty('--tvd-pane',p==='lean'?'30%':'60%');
+ rootEl.classList.toggle('tree-only',p==='lean');
+ rootEl.classList.remove('detail-preset');
  try{localStorage.setItem('tvd.layout',p)}catch(e){}
  document.querySelectorAll('input[name="tvd-layout"]').forEach(input=>input.checked=input.value===p);
- renderAxis();syncHash(true);
+ syncTreeWidth();syncHash(true);
 }
-$('tvd-unzen').onclick=()=>setPreset('std');
-try{setPreset(localStorage.getItem('tvd.layout')||'std')}catch(e){setPreset('std')}
+try{const saved=localStorage.getItem('tvd.layout');setPreset(saved==='lean'?'lean':'std')}catch(e){setPreset('std')}
 (function(){const rz=$('tvd-resizer');let on=false;
  rz.addEventListener('pointerdown',e=>{on=true;rz.setPointerCapture(e.pointerId);});
  rz.addEventListener('pointermove',e=>{if(!on)return;const rootRect=$('traceDrawerV2').getBoundingClientRect();const pct=Math.min(78,Math.max(24,(e.clientX-rootRect.left)/rootRect.width*100));$('traceDrawerV2').style.setProperty('--tvd-pane',pct.toFixed(1)+'%');renderAxis();});
- rz.addEventListener('pointerup',()=>{on=false;});rz.addEventListener('dblclick',()=>setPreset(layoutPreset));
+ rz.addEventListener('pointerup',()=>{on=false;syncTreeWidth();});rz.addEventListener('dblclick',()=>setPreset(layoutPreset));
 })();
-const menuPairs=[['tvd-object-menu-button','tvd-object-menu'],['tvd-display-menu-button','tvd-display-menu']];
+if(window.ResizeObserver)new ResizeObserver(()=>syncTreeWidth()).observe($('tvd-stage'));
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>syncTreeWidth());
+const menuPairs=[['tvd-object-menu-button','tvd-object-menu'],['tvd-display-menu-button','tvd-display-menu'],['tvd-gsave','tvd-save-menu']];
  function closeMenus(except,restoreFocus=false){menuPairs.forEach(([buttonId,menuId])=>{if(menuId===except)return;const wasOpen=!$(menuId).hidden;$(menuId).hidden=true;$(buttonId).setAttribute('aria-expanded','false');if(wasOpen&&restoreFocus)$(buttonId).focus();});}
  menuPairs.forEach(([buttonId,menuId])=>$(buttonId).onclick=e=>{e.stopPropagation();const open=$(menuId).hidden;closeMenus();$(menuId).hidden=!open;$(buttonId).setAttribute('aria-expanded',String(open));if(open)requestAnimationFrame(()=>$(menuId).querySelector('input,button')?.focus());});
 document.addEventListener('click',e=>{if(!e.target.closest('.tvd-menu-wrap'))closeMenus();});
-$('tvd-collapseall').onclick=function(){collapsedAll=!collapsedAll;if(!collapsedAll)exp=new Set(['s1']);this.textContent=collapsedAll?'展开根节点':'全部折叠';rerenderAll();};
+$('tvd-collapseall').onclick=function(){collapsedAll=!collapsedAll;if(!collapsedAll)exp=new Set(['s1','s2','s4','s7']);syncCollapseBtn();rerenderAll();};
 $('tvd-mode-errors').addEventListener('change',e=>{fErr=e.target.checked;rerenderAll();});
 $('tvd-mode-critical').addEventListener('change',()=>rerenderAll());
 $('tvd-mode-slow').addEventListener('change',()=>rerenderAll());
-$('tvd-mode-tree').addEventListener('change',e=>{$('traceDrawerV2').classList.toggle('tree-only',e.target.checked);renderAxis();});
-$('tvd-mode-compact').addEventListener('change',e=>{$('traceDrawerV2').classList.toggle('compact',e.target.checked);});
+try{(function(){const saved=localStorage.getItem('tvd.compact');const on=saved==null?true:saved==='1';$('traceDrawerV2').classList.toggle('compact',on);})()}catch(e){$('traceDrawerV2').classList.add('compact')}
 document.querySelectorAll('input[name="tvd-layout"]').forEach(input=>input.addEventListener('change',()=>{if(input.checked)setPreset(input.value);}));
 $('tvd-search').addEventListener('input',e=>{q=e.target.value.trim();qi=-1;qhits=[];if(q)SPANS.forEach(s=>{if(matchQ(s))qhits.push(s.id)});applyDim();});
 $('tvd-search').addEventListener('keydown',e=>{if(e.key==='Enter'&&qhits.length){qi=(qi+1)%qhits.length;ancestorsOpen(qhits[qi]).forEach(a=>exp.add(a));locate(qhits[qi]);select(qhits[qi]);}});
@@ -1216,6 +1371,7 @@ function doShow(){
  document.getElementById('traceDrawerV2').hidden=false;
  document.addEventListener('keydown',escClose,true);
  if(!window.__tvdInited){renderStats();renderObjectMenu();renderRows();renderAxis();window.__tvdInited=true;}
+ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>syncTreeWidth());
 }
 function doHide(){
  document.getElementById('traceDrawerV2').hidden=true;
