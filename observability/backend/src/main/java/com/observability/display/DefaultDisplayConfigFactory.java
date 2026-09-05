@@ -57,7 +57,9 @@ public final class DefaultDisplayConfigFactory {
         )));
         zones.add(new ZoneSpec("C", "kpi", "语义质量", "C", "#52c41a", List.of(
                 card("c-feedback", "用户反馈", null, "QLT-021", "点赞率",
-                        List.of(expr("QLT-022", "点踩率")))
+                        List.of(expr("QLT-022", "点踩率"))),
+                card("c-empty-rag", "检索空结果", null, "QLT-011", "无有效检索结果占比",
+                        List.of())
         )));
         zones.add(new ZoneSpec("D", "kpi", "业务效果", "D", "#d48806", List.of(
                 card("d-complete", "业务完成率", null, "COCKPIT.BUSINESS_COMPLETION", "Agent 图内结果",
@@ -67,8 +69,7 @@ public final class DefaultDisplayConfigFactory {
         )));
         zones.add(new ZoneSpec("E", "kpi", "知识检索", "E", "#08979c", List.of(
                 card("e-vec", "向量检索耗时", null, "RUN-006", null, List.of()),
-                card("e-rerank", "Rerank 耗时", null, "RUN-007", null, List.of()),
-                card("e-empty", "RAG 无有效检索", null, "QLT-011", "无有效检索结果占比", List.of())
+                card("e-rerank", "Rerank 耗时", null, "RUN-007", null, List.of())
         )));
         return List.copyOf(zones);
     }

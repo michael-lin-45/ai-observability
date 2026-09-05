@@ -89,7 +89,7 @@ const antdTheme = {
     },
     Button: {
       borderRadius: 6,
-      primaryColor: '#1677ff',
+      primaryColor: '#ffffff',
       defaultBorderColor: '#d9d9d9',
       paddingInline: 16,
     },

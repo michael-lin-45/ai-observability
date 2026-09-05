@@ -3,12 +3,18 @@
   启动 AI 业务可观测全栈服务（后台 Collector/Prometheus/backend/Agent + 前台 frontend）
 .DESCRIPTION
   按 demo-prom 或 demo-sql profile 启动全栈。具备三项健壮性能力：
-    1) 启动前探测：若组件端口已就绪则 [SKIP] 跳过，不中断程序；
-    2) 启动失败中断：若组件探活超时或进程秒退，打印组件名+日志路径+日志尾部后 exit 1；
+    1) 启动前探测：若组件端口已就绪则 [SKIP] 跳过，不中断程序（-Force 时改为强制重启该组件）；
+    2) 失败不中断：组件探活超时或秒退只记录失败并继续拉起后续组件，结尾汇总失败清单，
+       有失败时以退出码 2 结束（全失败/部分失败均为 2，全部成功为 0）；
     3) 选择性启动：通过 -Component 只启动指定组件（如 agent），便于单独拉起主 Agent。
+  -Force 强制模式（restart 脚本使用）：端口已被占用时不再跳过，而是终止白名单内
+  (java/javax/javaw/node/otelcol-contrib/prometheus/cmd) 的占用进程后照常启动；
+  白名单外进程占用端口则该组件记为失败，不影响其他组件。
   Agent 可选（需要 LLM API Key 或走规则模式）；不带 Agent 也能验证可观测基础设施。
 .PARAMETER Profile
   prom（默认）或 sql。prom 启动 Prometheus 热层；sql 仅用 SQL 权威路径。
+.PARAMETER Force
+  强制模式：已在运行的组件也终止后重启（不再 SKIP）；配合 restart 脚本实现真全栈重启。
 .PARAMETER Component
   all（默认）/ collector / prometheus / backend / agent / frontend。
   all 会启动全部；选单组件时只启动该组件（agent 不受 -StartAgent 限制）。
@@ -23,7 +29,8 @@ param(
   [ValidateSet('prom','sql')][string]$Profile = 'prom',
   [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component = 'all',
   [switch]$StartAgent = $true,
-  [string]$AgentApiKey = $env:SENSENOVA_API_KEY
+  [string]$AgentApiKey = $env:SENSENOVA_API_KEY,
+  [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,6 +56,7 @@ $script:lastProc = $null
 $script:lastOut = $null
 $script:lastErr = $null
 $script:componentSkip = $false
+$script:failedComponents = @()
 
 # ── 组件健康探针定义（含监听端口，用于跳过时反查 PID） ──
 $probes = @{
@@ -93,6 +101,61 @@ function Wait-Ready {
   return $false
 }
 
+# netstat -ano 解析端口监听进程（本沙箱 Get-NetTCPConnection 会挂起，与 stop 脚本保持一致）
+function Get-ListeningPids([int]$Port) {
+  $pids = @()
+  foreach ($line in (netstat -ano | Select-String (':{0}\s.*LISTENING' -f $Port))) {
+    $cols = ($line.ToString().Trim() -split '\s+')
+    $maybePid = $cols[-1]
+    if ($maybePid -match '^\d+$') { $pids += [int]$maybePid }
+  }
+  return ($pids | Sort-Object -Unique)
+}
+
+# 从 yml 中提取 models.*.api-key 占位符 ${ENV_NAME:默认值} 的非空默认值，返回 @{ 环境变量名=key }。
+# 背景：application.yml 已去除真实 key（仅剩 ${ENV:} 空默认占位），真实 key 保存在
+# application - Copy.yml。未显式传 -AgentApiKey 时由此兜底注入，避免 Agent 因
+# ModelConfig.requireCredential 启动失败。key 值绝不打印/落盘。
+function Get-AgentApiKeysFromYml {
+  param([string]$Path)
+  $result = @{}
+  if (-not (Test-Path -LiteralPath $Path)) { return $result }
+  foreach ($line in (Get-Content -LiteralPath $Path)) {
+    if ($line -match 'api-key:\s*\$\{([A-Za-z0-9_]+):([^}]*)\}') {
+      $envName = $matches[1]
+      $val = $matches[2].Trim()
+      if ($val) { $result[$envName] = $val }
+    }
+  }
+  return $result
+}
+
+# -Force 模式：终止白名单内的端口占用者并等待端口释放；白名单外进程占用则返回 $false
+function Force-FreePort {
+  param([int]$Port, [string]$Name)
+  $allow = @('java','javax','javaw','node','otelcol-contrib','prometheus','cmd')
+  foreach ($opid in (Get-ListeningPids -Port $Port)) {
+    $proc = Get-Process -Id $opid -ErrorAction SilentlyContinue
+    if (-not $proc) { continue }
+    if ($allow -notcontains $proc.ProcessName) {
+      Write-Host "  [FORCED][KEEP] $Name 端口 $Port 被 PID=$opid ($($proc.ProcessName)) 占用，不在白名单，不终止" -ForegroundColor Yellow
+      return $false
+    }
+    try {
+      Stop-Process -Id $opid -Force -ErrorAction Stop
+      Write-Host "  [FORCED] $Name 已强制终止旧实例 PID=$opid ($($proc.ProcessName))" -ForegroundColor Yellow
+    } catch {
+      Write-Host "  [WARN] 强制终止 PID=$opid 失败: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+  }
+  $deadline = (Get-Date).AddSeconds(10)
+  while ((Get-Date) -lt $deadline) {
+    if ((Get-ListeningPids -Port $Port).Count -eq 0) { return $true }
+    Start-Sleep -Milliseconds 500
+  }
+  return ((Get-ListeningPids -Port $Port).Count -eq 0)
+}
+
 function Start-Bg {
   param([string]$Name, [string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory, [hashtable]$EnvVars = @{})
   # 按次时间戳日志：避免旧实例句柄未释放导致的 Access denied（曾踩坑），并保留历次运行日志
@@ -121,27 +184,25 @@ function Start-Bg {
   return $p
 }
 
-function Fail-Component {
-  param([string]$Name, [string]$OutLog, [string]$ErrLog)
+function Register-Failure {
+  param([string]$Name, [string]$Reason = '', [string]$OutLog = '', [string]$ErrLog = '')
   Write-Host "`n[✗] 启动失败: $Name" -ForegroundColor Red
+  if ($Reason) { Write-Host "  原因         : $Reason" -ForegroundColor Red }
   Write-Host "  标准输出日志 : $OutLog" -ForegroundColor Red
   Write-Host "  错误日志     : $ErrLog" -ForegroundColor Red
-  if (Test-Path $ErrLog) {
+  if ($ErrLog -and (Test-Path $ErrLog)) {
     Write-Host "  ---- $ErrLog 尾部（最近 25 行） ----" -ForegroundColor Yellow
     Get-Content $ErrLog -Tail 25 | ForEach-Object { Write-Host "    $_" }
   }
-  if (Test-Path $OutLog) {
+  if ($OutLog -and (Test-Path $OutLog)) {
     Write-Host "  ---- $OutLog 尾部（最近 15 行） ----" -ForegroundColor Yellow
     Get-Content $OutLog -Tail 15 | ForEach-Object { Write-Host "    $_" }
   }
-  # 已成功启动的组件 PID 落盘，便于 stop-observability-stack.ps1 清理
+  # 记录失败但不中断：继续拉起后续组件，结尾统一汇总并决定退出码
+  $script:failedComponents += $Name
   try {
     $script:pids | ConvertTo-Json | Set-Content $pidFile
-    Write-Host "`n已启动组件 PID 已写入: $pidFile" -ForegroundColor Cyan
-  } catch {
-    Write-Host "`n[WARN] PID 清单写入失败(不影响失败诊断): $($_.Exception.Message)" -ForegroundColor Yellow
-  }
-  exit 1
+  } catch { }
 }
 
 function Start-Component {
@@ -154,38 +215,47 @@ function Start-Component {
     return
   }
 
-  # 已运行检测：端口已就绪则跳过，不中断
+  # 已运行检测：
+  #   非 Force：端口已就绪则跳过，不中断（Prometheus 另有配置新于进程时自动重启）
+  #   Force：强制重启——终止白名单内占用者后照常启动，不再跳过任何组件
   # 注意：不在此反查 PID（Get-NetTCPConnection 在本沙箱环境会挂起）；stop 脚本按进程名兜底清理
   if (Test-ReadyOnce -Probe $Probe) {
-    $reloadStalePrometheus = $false
-    if ($Key -eq 'prometheus') {
-      $rulesFile = Join-Path $obs 'prometheus\recording-rules.yml'
-      $promYml = Join-Path $obs 'prometheus\prometheus.yml'
-      $promProc = Get-Process -Name 'prometheus' -ErrorAction SilentlyContinue | Select-Object -First 1
-      if ($promProc) {
-        $stale = $false
-        if (Test-Path -LiteralPath $rulesFile) {
-          $rulesMtime = (Get-Item -LiteralPath $rulesFile).LastWriteTime
-          if ($promProc.StartTime -lt $rulesMtime) { $stale = $true }
-        }
-        if ((Test-Path -LiteralPath $promYml) -and ($promProc.StartTime -lt (Get-Item -LiteralPath $promYml).LastWriteTime)) {
-          $stale = $true
-        }
-        if ($stale) {
-          Write-Host "  [RESTART] Prometheus 进程启动于 $($promProc.StartTime.ToString('yyyy-MM-dd HH:mm:ss'))，早于规则/配置文件，停止旧进程并重新加载。" -ForegroundColor Yellow
-          Stop-Process -Id $promProc.Id -Force -ErrorAction SilentlyContinue
-          $deadline = (Get-Date).AddSeconds(15)
-          while ((Get-Date) -lt $deadline) {
-            if (-not (Test-ReadyOnce -Probe $Probe)) { break }
-            Start-Sleep -Milliseconds 300
+    if ($Force) {
+      if (-not (Force-FreePort -Port $Probe.Port -Name $Name)) {
+        Register-Failure -Name $Name -Reason "端口 $($Probe.Port) 被白名单外进程占用，无法强制释放" -OutLog $script:lastOut -ErrLog $script:lastErr
+        return
+      }
+    } else {
+      $reloadStalePrometheus = $false
+      if ($Key -eq 'prometheus') {
+        $rulesFile = Join-Path $obs 'prometheus\recording-rules.yml'
+        $promYml = Join-Path $obs 'prometheus\prometheus.yml'
+        $promProc = Get-Process -Name 'prometheus' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($promProc) {
+          $stale = $false
+          if (Test-Path -LiteralPath $rulesFile) {
+            $rulesMtime = (Get-Item -LiteralPath $rulesFile).LastWriteTime
+            if ($promProc.StartTime -lt $rulesMtime) { $stale = $true }
           }
-          $reloadStalePrometheus = $true
+          if ((Test-Path -LiteralPath $promYml) -and ($promProc.StartTime -lt (Get-Item -LiteralPath $promYml).LastWriteTime)) {
+            $stale = $true
+          }
+          if ($stale) {
+            Write-Host "  [RESTART] Prometheus 进程启动于 $($promProc.StartTime.ToString('yyyy-MM-dd HH:mm:ss'))，早于规则/配置文件，停止旧进程并重新加载。" -ForegroundColor Yellow
+            Stop-Process -Id $promProc.Id -Force -ErrorAction SilentlyContinue
+            $deadline = (Get-Date).AddSeconds(15)
+            while ((Get-Date) -lt $deadline) {
+              if (-not (Test-ReadyOnce -Probe $Probe)) { break }
+              Start-Sleep -Milliseconds 300
+            }
+            $reloadStalePrometheus = $true
+          }
         }
       }
-    }
-    if (-not $reloadStalePrometheus) {
-      Write-Host "  [SKIP] $Name 已在运行（端口 $($Probe.Port) 就绪），跳过启动" -ForegroundColor Cyan
-      return
+      if (-not $reloadStalePrometheus) {
+        Write-Host "  [SKIP] $Name 已在运行（端口 $($Probe.Port) 就绪），跳过启动" -ForegroundColor Cyan
+        return
+      }
     }
   }
 
@@ -196,13 +266,14 @@ function Start-Component {
   # 启动后 2s 检测是否秒退（崩溃）
   Start-Sleep -Seconds 2
   if ($script:lastProc -and $script:lastProc.HasExited) {
-    Fail-Component -Name $Name -OutLog $script:lastOut -ErrLog $script:lastErr
+    Register-Failure -Name $Name -OutLog $script:lastOut -ErrLog $script:lastErr
+    return
   }
 
-  # 等待就绪；超时则中断报错
+  # 等待就绪；超时则记为失败，继续后续组件
   $ok = Wait-Ready -Name $Name -Probe $Probe -TimeoutSec $TimeoutSec
   if (-not $ok) {
-    Fail-Component -Name $Name -OutLog $script:lastOut -ErrLog $script:lastErr
+    Register-Failure -Name $Name -OutLog $script:lastOut -ErrLog $script:lastErr
   }
 }
 
@@ -263,12 +334,20 @@ if ((ShouldStart 'agent')) {
   # 路径无空格，不要给 javaagent 再套一层双引号：Start-Process / Maven -D 会在内嵌引号处截断，
   # 后续 `--spring.profiles.active=dev` 会漏成 Maven CLI 未知选项导致秒退。
   $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=otlp -Dotel.logs.exporter=otlp"
+  # 模型 API Key 解析：显式 -AgentApiKey 优先；否则从 application - Copy.yml 兜底提取。
+  # application.yml 现已不含真实 key（${ENV:} 空默认占位），不注入时 Agent 会在
+  # ModelConfig.requireCredential 处抛 IllegalStateException 导致启动失败。
+  $script:agentKeyEnv = @{}
   if ($AgentApiKey) {
     Write-Host "  [INFO] 已传 -AgentApiKey：将覆盖 application.yml 中 models.*.api-key"
   } else {
-    # 注意：yml 里 models.*.api-key 均带默认值，未传参不等于「规则模式」。
-    # 仅当 yml 默认值也为空时，ModelConfig.requireCredential 会抛 IllegalStateException 导致启动失败。
-    Write-Host "  [INFO] 未传 -AgentApiKey：沿用 application.yml 中 models.*.api-key 的默认值" -ForegroundColor DarkCyan
+    $copyYml = Join-Path $root 'src\main\resources\application - Copy.yml'
+    $script:agentKeyEnv = Get-AgentApiKeysFromYml -Path $copyYml
+    if ($script:agentKeyEnv.Count -gt 0) {
+      Write-Host ("  [INFO] 未传 -AgentApiKey：已从 application - Copy.yml 提取 {0} 个模型 API Key（不回显），将注入对应环境变量" -f $script:agentKeyEnv.Count) -ForegroundColor DarkCyan
+    } else {
+      Write-Host "  [WARN] 未传 -AgentApiKey 且未能从 application - Copy.yml 提取到 key（文件缺失或占位符无默认值），Agent 可能启动失败" -ForegroundColor Yellow
+    }
   }
   # 20260829: mvnw spring-boot:run 含编译，实测从启动到就绪约 191s，原 180s 会误判失败并杀掉已启动的进程，放宽到 300s
   Start-Component -Key 'agent' -Name 'mobile-agent' -Probe $probes.agent -TimeoutSec 300 -Action {
@@ -287,6 +366,8 @@ if ((ShouldStart 'agent')) {
       foreach ($k in @('DOMAIN_API_KEY','CONTEXT_API_KEY','INTENT_API_KEY','PARAM_EXTRACT_API_KEY','CHAT_API_KEY','WEALTH_INTERPRET_API_KEY','WEALTH_PURCHASE_API_KEY','ORCH_PLANNER_API_KEY','ORCH_API_KEY','DECOMPOSE_API_KEY')) {
         $agentEnv[$k] = $AgentApiKey
       }
+    } elseif ($script:agentKeyEnv.Count -gt 0) {
+      foreach ($k in $script:agentKeyEnv.Keys) { $agentEnv[$k] = $script:agentKeyEnv[$k] }
     }
     Start-Bg -Name 'mobile-agent' -FilePath $agentMvnw `
       -Arguments @('-q', 'spring-boot:run', "-Dspring-boot.run.jvmArguments=$jvmArgs") `
@@ -306,7 +387,13 @@ Start-Component -Key 'frontend' -Name 'frontend' -Probe $probes.frontend -Timeou
 }
 
 # ── 汇总 ──
-Write-Host "`n===== 全栈启动完成 =====" -ForegroundColor Green
+$hasFailure = ($script:failedComponents.Count -gt 0)
+if ($hasFailure) {
+  Write-Host "`n===== 启动完成（部分组件失败）=====" -ForegroundColor Red
+  foreach ($f in $script:failedComponents) { Write-Host "  [✗] 失败: $f" -ForegroundColor Red }
+} else {
+  Write-Host "`n===== 全栈启动完成 =====" -ForegroundColor Green
+}
 Write-Host "  Collector    : http://127.0.0.1:13133/health"
 if ($Profile -eq 'prom') { Write-Host "  Prometheus   : http://127.0.0.1:9091/-/ready" }
 Write-Host "  backend      : http://127.0.0.1:9090/actuator/health"
@@ -323,4 +410,5 @@ try {
 Write-Host ""
 
 # 强制退出，确保后台任务上报完成（服务进程为 Start-Process 派生的独立进程，不会被杀死）
+if ($hasFailure) { [Environment]::Exit(2) }
 [Environment]::Exit(0)

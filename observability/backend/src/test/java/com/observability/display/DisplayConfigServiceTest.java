@@ -44,8 +44,10 @@ class DisplayConfigServiceTest {
         assertThat(cardTitles("A")).containsExactly("访问用户量", "请求负载", "运行健康");
         assertThat(cardTitles("D")).contains("业务完成率", "业务引导", "转人工");
         assertThat(primaryExpr("D", "业务完成率")).isEqualTo("COCKPIT.BUSINESS_COMPLETION");
-        assertThat(cardTitles("E")).contains("RAG 无有效检索");
-        assertThat(primaryExpr("E", "RAG 无有效检索")).isEqualTo("QLT-011");
+        assertThat(cardTitles("C")).containsExactly("用户反馈", "检索空结果");
+        assertThat(primaryExpr("C", "用户反馈")).isEqualTo("QLT-021");
+        assertThat(primaryExpr("C", "检索空结果")).isEqualTo("QLT-011");
+        assertThat(cardTitles("E")).containsExactly("向量检索耗时", "Rerank 耗时");
         assertThat(primaryExpr("B", "Token 消耗")).isEqualTo("RUN-011 + RUN-012");
         assertThat(doc.monitor().hiddenMetricIds()).contains("QLT-003", "BUS-020");
         assertThat(doc.monitor().hiddenMetricIds()).doesNotContain("USG-001", "BUS-001");
@@ -67,6 +69,28 @@ class DisplayConfigServiceTest {
         assertThatThrownBy(() -> service.save(incoming))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("unknown identifier");
+    }
+
+    @Test
+    void migratesLegacySemanticQualityToRecommendedTwoCards() {
+        DisplayConfigDocument stale = service.getOrCreate();
+        var oldC = new DisplayConfigDocument.ZoneSpec(
+                "C", "kpi", "语义质量", "C", "#52c41a",
+                List.of(new DisplayConfigDocument.CardSpec(
+                        "c-feedback", "用户反馈", null,
+                        new DisplayConfigDocument.ExprSpec("QLT-021", "点赞率"),
+                        List.of(new DisplayConfigDocument.ExprSpec("QLT-022", "点踩率")))));
+        List<DisplayConfigDocument.ZoneSpec> zones = stale.dashboard().zones().stream()
+                .map(z -> "C".equals(z.id()) ? oldC : z)
+                .toList();
+        DisplayConfigDocument incoming = new DisplayConfigDocument(
+                1, stale.version(), new DisplayConfigDocument.DashboardSpec(zones), stale.monitor());
+        service.save(incoming);
+
+        DisplayConfigDocument migrated = service.getOrCreate();
+        assertThat(cardTitles("C")).containsExactly("用户反馈", "检索空结果");
+        assertThat(primaryExpr("C", "检索空结果")).isEqualTo("QLT-011");
+        assertThat(migrated.version()).isGreaterThan(incoming.version());
     }
 
     @Test

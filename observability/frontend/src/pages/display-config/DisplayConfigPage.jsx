@@ -154,7 +154,7 @@ export default function DisplayConfigPage() {
         </div>
         <div style={{ flex: 1 }} />
         <Button onClick={() => config && setDraft(structuredClone(config))}>还原</Button>
-        <Button type="primary" loading={saving} onClick={onSave}>保存并生效</Button>
+        <Button type="primary" style={{ color: '#fff' }} loading={saving} onClick={onSave}>保存并生效</Button>
       </div>
       <Tabs
         activeKey={tab}
@@ -266,9 +266,10 @@ export default function DisplayConfigPage() {
                     style={{ width: 220 }}
                     allowClear
                   />
-                  <Button size="small" onClick={() => bulk('show')}>当前筛选：全部展示</Button>
-                  <Button size="small" onClick={() => bulk('hide')}>当前筛选：全部隐藏</Button>
+                  <Button size="small" onClick={() => bulk('select-all')}>全选</Button>
+                  <Button size="small" onClick={() => bulk('select-none')}>全不选</Button>
                   <Button size="small" onClick={() => bulk('hide-wait')}>当前筛选：关掉等待项</Button>
+                  <Button size="small" onClick={() => bulk('hide-unavailable')}>当前筛选：关掉不可用</Button>
                 </div>
                 <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginBottom: 8 }}>
                   将展示 {catalog.filter((m) => !hidden.has(m.metricId)).length} / {catalog.length}

@@ -34,7 +34,10 @@ $components = [ordered]@{
   backend    = @{ Ports = @(9090);  Names = @('java','javaw');     CmdPattern = 'observability[\\/]+backend[\\/]+mvnw\.cmd' }
   agent      = @{ Ports = @(8080);  Names = @('java','javaw');
                      CmdPattern = ('{0}|opentelemetry-javaagent\.jar' -f [regex]::Escape("$root\mvnw.cmd")) }
-  frontend   = @{ Ports = @(8765);  Names = @('node');             CmdPattern = '--port\s+8765|vite\.js' }
+  frontend   = @{ Ports = @(8765);  Names = @('node');
+                   # 只匹配 observability 前端自身的 vite（显式 8765 端口，或路径含 observability\frontend），
+                   # 不能裸匹配 vite.js——否则会把兄弟目录 mobile-ai-bank-ui(5173) 的 vite 一并误杀
+                   CmdPattern = '--port\s+8765|observability[\\/]+frontend.*vite\.js' }
 }
 # 额外允许被终止的宿主进程名（mvnw.cmd 的 cmd 宿主 / maven wrapper java）
 $extraKillNames = @('cmd')

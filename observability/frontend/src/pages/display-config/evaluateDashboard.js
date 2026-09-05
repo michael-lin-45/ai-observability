@@ -14,9 +14,8 @@ export function collectDashboardMetricIds(config) {
       });
     });
   });
-  ids.delete('COCKPIT.BUSINESS_COMPLETION');
   ids.delete('WINDOW_SECONDS');
-  return [...ids];
+  return [...ids].filter((id) => !String(id).startsWith('COCKPIT.'));
 }
 
 export function buildSamples(batchResults, realtime) {

@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 @Service
@@ -33,7 +35,7 @@ public class DisplayConfigService {
     @Transactional
     public DisplayConfigDocument getOrCreate() {
         return repository.findById(SINGLETON_ID)
-                .map(this::read)
+                .map(this::readAndMigrate)
                 .orElseGet(this::persistDefault);
     }
 
@@ -72,7 +74,7 @@ public class DisplayConfigService {
             }
         }
         for (String metricId : ids) {
-            if (DisplayFormula.BUSINESS_COMPLETION.equals(metricId)) {
+            if (metricId != null && metricId.startsWith("COCKPIT.")) {
                 continue;
             }
             if (catalog.describe(metricId) == null) {
@@ -93,6 +95,67 @@ public class DisplayConfigService {
             throw new IllegalArgumentException("expression required");
         }
         ids.addAll(DisplayFormula.metricIds(expr.expr()));
+    }
+
+    private DisplayConfigDocument readAndMigrate(DisplayConfigRecord record) {
+        DisplayConfigDocument current = read(record);
+        DisplayConfigDocument migrated = migrateRecommendedCockpit(current);
+        if (migrated == current) {
+            return current;
+        }
+        record.setPayloadJson(write(migrated));
+        record.setVersion(migrated.version());
+        record.setUpdatedAt(Instant.now());
+        repository.save(record);
+        return migrated;
+    }
+
+    DisplayConfigDocument migrateRecommendedCockpit(DisplayConfigDocument doc) {
+        DisplayConfigDocument def = DefaultDisplayConfigFactory.create(catalog);
+        var factoryC = zone(def, "C");
+        var factoryE = zone(def, "E");
+        boolean changed = false;
+        List<DisplayConfigDocument.ZoneSpec> zones = new ArrayList<>();
+        for (var zone : doc.dashboard().zones()) {
+            if ("C".equals(zone.id()) && needsSemanticQualityMigration(zone)) {
+                zones.add(factoryC);
+                changed = true;
+            } else if ("E".equals(zone.id()) && needsKnowledgeZoneMigration(zone)) {
+                zones.add(factoryE);
+                changed = true;
+            } else {
+                zones.add(zone);
+            }
+        }
+        if (!changed) {
+            return doc;
+        }
+        return new DisplayConfigDocument(
+                doc.schemaVersion(),
+                doc.version() + 1,
+                new DisplayConfigDocument.DashboardSpec(zones),
+                doc.monitor());
+    }
+
+    private static boolean needsSemanticQualityMigration(DisplayConfigDocument.ZoneSpec zone) {
+        List<String> titles = cardTitles(zone);
+        return titles.equals(List.of("用户反馈"))
+                || titles.contains("意图识别准确率");
+    }
+
+    private static boolean needsKnowledgeZoneMigration(DisplayConfigDocument.ZoneSpec zone) {
+        return cardTitles(zone).equals(List.of("向量检索耗时", "Rerank 耗时", "RAG 无有效检索"));
+    }
+
+    private static List<String> cardTitles(DisplayConfigDocument.ZoneSpec zone) {
+        return zone.cards().stream().map(DisplayConfigDocument.CardSpec::title).toList();
+    }
+
+    private static DisplayConfigDocument.ZoneSpec zone(DisplayConfigDocument doc, String id) {
+        return doc.dashboard().zones().stream()
+                .filter(z -> id.equals(z.id()))
+                .findFirst()
+                .orElseThrow();
     }
 
     private DisplayConfigDocument persistDefault() {

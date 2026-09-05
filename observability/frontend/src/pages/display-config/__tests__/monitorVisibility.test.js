@@ -34,7 +34,7 @@ describe('filterMonitorMetrics', () => {
 });
 
 describe('applyMonitorBulk', () => {
-  test('show/hide acts on the current filtered ids only', () => {
+  test('show/hide acts on the current page-view ids only', () => {
     const filtered = filterMonitorMetrics(CATALOG, { dim: 'D1', status: 'all', q: '' });
     const shown = applyMonitorBulk(['USG-007', 'QLT-003'], filtered, 'show');
     expect(shown).toEqual(['QLT-003']);
@@ -43,12 +43,23 @@ describe('applyMonitorBulk', () => {
     expect(hidden.sort()).toEqual(['USG-001', 'USG-007']);
   });
 
-  test('hide-wait only conceals WAITING_* in the filtered set', () => {
+  test('hide-wait after hide-all restores non-waiting rows in the current view', () => {
     const filtered = filterMonitorMetrics(CATALOG, { dim: 'all', status: 'all', q: '' });
-    const next = applyMonitorBulk(['QLT-003'], filtered, 'hide-wait');
-    expect(next.sort()).toEqual(['QLT-003', 'RUN-024', 'USG-007']);
+    const allHidden = applyMonitorBulk([], filtered, 'hide');
+    expect(allHidden.sort()).toEqual(['BUS-001', 'QLT-003', 'REL-X', 'RUN-024', 'USG-001', 'USG-007']);
+
+    const next = applyMonitorBulk(allHidden, filtered, 'hide-wait');
+    expect(next.sort()).toEqual(['QLT-003', 'RUN-024']);
     expect(next).not.toContain('USG-001');
+    expect(next).not.toContain('USG-007');
     expect(LIVE_STATUSES.has('PROXY')).toBe(true);
     expect(WAITING_PREFIX).toBe('WAITING_');
+  });
+
+  test('hide-unavailable after hide-all restores rows that are not external/unavailable', () => {
+    const filtered = filterMonitorMetrics(CATALOG, { dim: 'all', status: 'all', q: '' });
+    const allHidden = applyMonitorBulk([], filtered, 'hide');
+    const next = applyMonitorBulk(allHidden, filtered, 'hide-unavailable');
+    expect(next).toEqual(['USG-007']);
   });
 });
