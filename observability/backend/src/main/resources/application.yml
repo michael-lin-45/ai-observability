@@ -10,6 +10,12 @@ spring:
     driver-class-name: org.h2.Driver
     username: sa
     password:
+    hikari:
+      # 0905 性能修复：governed 指标批量查询固定占 8 线程（metric-query-batch 池），
+      # 默认 10 连接在仪表盘 3s 轮询场景下与 trace/实时查询互相饥饿 → 请求排队至秒级
+      maximum-pool-size: 24
+      minimum-idle: 6
+      connection-timeout: 8000
   h2:
     console:
       enabled: true

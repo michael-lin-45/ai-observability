@@ -50,11 +50,23 @@ function HealthBadge() {
   const [checking, setChecking] = useState(false);
   // 防止并发轮询/卸载后 setState
   const aliveRef = useRef(true);
+  // 0905 修复：5 项探测串行可超 15s 轮询间隔（后端慢时 /metrics/realtime 单项 4s+），
+  // 不设飞行中护栏会无限重叠堆积 → 连接池打满 → 全站请求 30s 超时
+  const inflightRef = useRef(false);
 
   const check = useCallback(async () => {
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || inflightRef.current) return;
+    inflightRef.current = true;
     setChecking(true);
+    try {
+      await runProbes();
+    } finally {
+      inflightRef.current = false;
+      if (aliveRef.current) setChecking(false);
+    }
+  }, []);
 
+  const runProbes = useCallback(async () => {
     // 1) 后端聚合 API（决定整体是否 DOWN）
     const backendProbe = await probe(async () => {
       const h = await fetchHealth();
@@ -105,7 +117,6 @@ function HealthBadge() {
       setState(nextState);
       setSources(nextSources);
       setLastChecked(new Date());
-      setChecking(false);
     }
   }, []);
 

@@ -3,6 +3,7 @@ package com.observability.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.*;
+import com.observability.model.Session;
 import com.observability.model.SpanEntity;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
@@ -1224,11 +1225,26 @@ public class TraceQueryService {
                                                   String userId, String statusCode, int limit) {
         int cap = Math.min(Math.max(limit * 4, 500), 2000);
         List<String> traceIds = spanRepository.findBusinessTraceIdsSince(from, cap);
+        if (traceIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        // 0905 性能修复：原实现为 N+1 —— 每个 trace 单独发一次 findByTraceIdOrderByStartTimeAsc
+        // （cap 最大 500 → 每次列表请求最多 501 次 H2 查询，耗时随 trace 数线性上涨至秒级）。
+        // 现改为单次 IN 批量取回 + 内存按 traceId 分组，查询数从 O(N) 降到 O(1)。
+        List<SpanEntity> allSpans = spanRepository.findByTraceIdIn(traceIds);
+        Map<String, List<SpanEntity>> spansByTrace = new HashMap<>();
+        for (SpanEntity s : allSpans) {
+            List<SpanEntity> list = spansByTrace.computeIfAbsent(s.getTraceId(), k -> new ArrayList<>());
+            list.add(s);
+        }
 
         List<TraceListVO> result = new ArrayList<>();
         for (String tid : traceIds) {
-            List<SpanEntity> spans = spanRepository.findByTraceIdOrderByStartTimeAsc(tid);
-            if (spans.isEmpty()) continue;
+            List<SpanEntity> spans = spansByTrace.get(tid);
+            if (spans == null || spans.isEmpty()) continue;
+            // 与 findByTraceIdOrderByStartTimeAsc 等价的排序（按开始时间升序）
+            spans.sort(Comparator.comparing(SpanEntity::getStartTime,
+                    Comparator.nullsLast(Comparator.naturalOrder())));
             TraceListVO vo = buildTraceListVOFromSpans(spans);
             if (vo == null) continue; // 无业务 span（OTLP 导出自 trace / 无埋点请求）→ 跳过
 
@@ -1249,6 +1265,33 @@ public class TraceQueryService {
                 if (vo.getStatusCode() == null || !vo.getStatusCode().equalsIgnoreCase(statusCode)) continue;
             }
             result.add(vo);
+        }
+
+        // 0905 性能修复：按页内出现的 sessionId 批量预取 Session，兜底补全缺失的 userId
+        // （替代原 buildTraceListVOFromSpans 内每 trace 一次 findBySessionId 的 N+1 查询）
+        Set<String> sessionIds = new HashSet<>();
+        for (TraceListVO vo : result) {
+            if (vo.getSessionId() != null && !vo.getSessionId().isBlank()
+                    && (vo.getUserId() == null || vo.getUserId().isBlank())) {
+                sessionIds.add(vo.getSessionId());
+            }
+        }
+        if (!sessionIds.isEmpty()) {
+            try {
+                List<Session> sessions = sessionRepository.findBySessionIdIn(sessionIds);
+                Map<String, Session> bySessionId = new HashMap<>();
+                for (Session session : sessions) {
+                    bySessionId.put(session.getSessionId(), session);
+                }
+                for (TraceListVO vo : result) {
+                    Session session = bySessionId.get(vo.getSessionId());
+                    if (session != null && (vo.getUserId() == null || vo.getUserId().isBlank())) {
+                        vo.setUserId(session.getUserId());
+                    }
+                }
+            } catch (Exception e) {
+                log.debug("[TraceQuery] collect: Batch session lookup failed: {}", e.getMessage());
+            }
         }
         return result;
     }
@@ -1327,21 +1370,8 @@ public class TraceQueryService {
                 userId = rootAttrs.getOrDefault("user_id", rootAttrs.getOrDefault("userId", null));
             }
         }
-        String sessionDomain = null;
-
-        if (sessionId != null && !sessionId.isBlank()) {
-            try {
-                var sessionOpt = sessionRepository.findBySessionId(sessionId);
-                if (sessionOpt.isPresent()) {
-                    var session = sessionOpt.get();
-                    if (userId == null || userId.isBlank()) userId = session.getUserId();
-                    sessionDomain = lastIntentOf(session.getIntentFlow());
-                }
-            } catch (Exception e) {
-                log.debug("[TraceQuery] collect: Failed to lookup session for traceId={}: {}", traceId, e.getMessage());
-            }
-        }
-
+        // 0905 性能修复：session 的 userId 兜底改为调用方批量预取（原为每 trace 一次 findBySessionId 的 N+1）；
+        // sessionDomain 在该路径为死赋值（buildTraceSummaryFromSpans 不消费），一并移除
         vo.setUserId(userId);
         vo.setSessionId(sessionId);
 

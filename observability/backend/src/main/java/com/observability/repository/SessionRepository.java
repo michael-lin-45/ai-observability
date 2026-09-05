@@ -25,6 +25,11 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
     Optional<Session> findBySessionId(String sessionId);
 
     /**
+     * 按 sessionId 集合批量查询（0905 性能修复：trace 列表消除每 trace 一次的 session N+1 查询）
+     */
+    List<Session> findBySessionIdIn(java.util.Collection<String> sessionIds);
+
+    /**
      * 按时间范围查询，分页
      */
     @Query("SELECT s FROM Session s WHERE " +
