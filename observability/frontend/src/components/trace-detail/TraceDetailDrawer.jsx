@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './drawer.css';
 import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, IO_RAW_ENABLED } from './tvdModel';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
-import WaterfallView, { computeVisibility, computeSlowMarks, hoverCardModel } from './WaterfallView';
+import WaterfallView, { computeVisibility, computeSearchDim, computeSlowMarks, hoverCardModel } from './WaterfallView';
 import GraphRunView from './GraphRunView';
 import InspectorPanel from './InspectorPanel';
 
@@ -53,6 +53,8 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
   const [preset, setPreset] = useState('std');
   const [pane, setPane] = useState(60);
   const [graphColorMode, setGraphColorMode] = useState('kind');
+  // 结构树宽自适应（DEMO syncTreeWidth 语义），由 WaterfallView 测量回报
+  const [treeWidth, setTreeWidth] = useState(300);
   const [readerText, setReaderText] = useState(null);
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerCopied, setReaderCopied] = useState(false);
@@ -90,6 +92,11 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
     setPane(l.pane);
     setPreset(l.preset);
   }, []);
+
+  // lean 预设：pane 跟随树宽（demo syncTreeWidth：tree-only 时 pane = 树宽+2px）
+  useEffect(() => {
+    if (preset === 'lean' && treeWidth > 0) setPane(Math.min(78, Math.max(24, treeWidth + 2)));
+  }, [preset, treeWidth]);
 
   // 打开/切换 trace：重置选中与视图（深链恢复优先）
   useEffect(() => {
@@ -174,7 +181,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
   };
 
   const setPresetBoth = (p) => {
-    // demo setPreset：lean → --tvd-pane 30%（隐藏瀑布时间条列，右侧详情放大）；std → 60%
+    // demo setPreset：std → 60%；lean → pane 交由树宽 effect 设为树宽+2px
     const nextPane = p === 'lean' ? 30 : 60;
     setPreset(p);
     setPane(nextPane);
@@ -218,10 +225,16 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
 
   const visibleSet = useMemo(() => {
     if (!tvd) return new Set();
-    let vis = computeVisibility(tvd, { kindFilter: kindFilter || new Set(Object.keys(TVD_KIND)), errorOnly: errClosure, q });
+    let vis = computeVisibility(tvd, { kindFilter: kindFilter || new Set(Object.keys(TVD_KIND)), errorOnly: errClosure });
     if (criticalSet) vis = new Set([...vis].filter((id) => criticalSet.has(id)));
     return vis;
-  }, [tvd, kindFilter, errClosure, q, criticalSet]);
+  }, [tvd, kindFilter, errClosure, criticalSet]);
+
+  // 搜索未命中行灰显（demo applyDim 语义），不隐藏
+  const searchDim = useMemo(
+    () => (tvd ? computeSearchDim(tvd, visibleSet, q) : new Set()),
+    [tvd, visibleSet, q],
+  );
 
   const slowMarks = useMemo(
     () => (tvd ? computeSlowMarks(tvd, slowMark) : { rankOf: new Map(), aggCount: new Map(), dim: new Set() }),
@@ -409,7 +422,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
       aria-modal="true"
       aria-labelledby="tvd-dialog-title"
       className={`compact${view === 'graph' ? ' graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`}
-      style={{ '--tvd-pane': `${pane}%`, '--tvd-tree': '300px' }}
+      style={{ '--tvd-pane': `${pane}%`, '--tvd-tree': `${treeWidth}px` }}
       data-testid="trace-drawer"
       tabIndex={-1}
       onKeyDown={(e) => {
@@ -600,6 +613,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
               expanded={expanded || new Set()}
               selectedId={selectedId}
               visibleSet={visibleSet}
+              searchDim={searchDim}
               slowMarks={slowMarks}
               onToggle={toggleNode}
               onSelect={select}
@@ -607,6 +621,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
               collapseAll={collapseAll}
               onCollapseAll={collapseAllToggle}
               onHoverSpan={onHoverSpan}
+              onTreeWidthChange={setTreeWidth}
             />
           ) : (
             <GraphRunView

@@ -15,7 +15,10 @@ const NODE_H = 48;
 const GAP_X = 44;
 const ROW_STEP = 132;
 const PER_ROW = 5;
-const MARGIN = 48;
+const MARGIN_Y = 48;
+/** 节点网格起点：START 胶囊（x=16..80）与 END 胶囊（行尾 +16..+80）不与节点重叠（0905 反馈修复） */
+const GRID_X0 = 104;
+const END_CAPSULE_W = 64;
 
 /** 从 TVD spans 收集执行链：GRAPH_RUN 下的 GRAPH_NODE 序列，按实际执行时序（起点偏移升序）排序（0905 修正回放顺序）。 */
 export function collectExecChain(tvd) {
@@ -45,8 +48,8 @@ export function layoutChain(chain) {
     idx: i,
     row: Math.floor(i / PER_ROW),
     col: i % PER_ROW,
-    x: MARGIN + (i % PER_ROW) * (NODE_W + GAP_X),
-    y: MARGIN + Math.floor(i / PER_ROW) * ROW_STEP,
+    x: GRID_X0 + (i % PER_ROW) * (NODE_W + GAP_X),
+    y: MARGIN_Y + Math.floor(i / PER_ROW) * ROW_STEP,
   }));
   const byIdx = nodes;
   const edges = [];
@@ -254,8 +257,12 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
   const { nodes, edges } = useMemo(() => layoutChain(run.chain), [run]);
   const chainLen = run.chain.length;
   const rows = Math.max(1, Math.ceil(chainLen / PER_ROW));
-  const vbW = MARGIN * 2 + PER_ROW * NODE_W + (PER_ROW - 1) * GAP_X;
-  const vbH = MARGIN * 2 + (rows - 1) * ROW_STEP + NODE_H + 60;
+  const lastNode = nodes[nodes.length - 1];
+  const vbW = Math.max(
+    GRID_X0 + PER_ROW * NODE_W + (PER_ROW - 1) * GAP_X,
+    (lastNode ? lastNode.x + NODE_W + 16 + END_CAPSULE_W : 0) + 16,
+  );
+  const vbH = MARGIN_Y * 2 + (rows - 1) * ROW_STEP + NODE_H + 60;
   const byId = tvd.byId;
 
   const nodeFill = (sp) => {
@@ -301,8 +308,8 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(tvd.rootId); }}
           >
             <title>点击回到整次图运行概览</title>
-            <rect x={8} y={MARGIN + 10} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
-            <text className="g-elabel" textAnchor="middle" x={40} y={MARGIN + 32}>START</text>
+            <rect x={16} y={MARGIN_Y + 10} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
+            <text className="g-elabel" textAnchor="middle" x={48} y={MARGIN_Y + 32}>START</text>
           </g>
 
           {/* 执行链边 */}
@@ -341,7 +348,7 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
           {nodes.length > 0 && (
             <path
               className="g-edge"
-              d={`M 72,${MARGIN + 28} L ${nodes[0].x - 6},${nodes[0].y + NODE_H / 2}`}
+              d={`M 80,${MARGIN_Y + 28} L ${nodes[0].x - 6},${nodes[0].y + NODE_H / 2}`}
               markerEnd={`url(#${markerId})`}
             />
           )}
@@ -351,8 +358,8 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
             const last = nodes[nodes.length - 1];
             return (
               <g pointerEvents="none">
-                <rect x={last.x + NODE_W + 8} y={last.y + 6} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
-                <text className="g-elabel" textAnchor="middle" x={last.x + NODE_W + 40} y={last.y + 28}>END</text>
+                <rect x={last.x + NODE_W + 16} y={last.y + 6} width={END_CAPSULE_W} height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
+                <text className="g-elabel" textAnchor="middle" x={last.x + NODE_W + 16 + END_CAPSULE_W / 2} y={last.y + 28}>END</text>
               </g>
             );
           })()}
@@ -395,8 +402,8 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
                   stroke={nodeStroke(sp)}
                   style={{ fill: nodeFill(sp) }}
                 />
-                <text className="g-nlabel" x={n.x + 10} y={n.y + 21}>{truncate(sp.name, 12)}</text>
-                <text className="g-nsub" x={n.x + 10} y={n.y + 38} fill={k.c}>{`${k.label} · ${sp.nodeId || ''}`.slice(0, 16)}</text>
+                <text className="g-nlabel" x={n.x + 10} y={n.y + 21} title={sp.name}>{fitText(sp.name, NODE_W - 20, 15)}</text>
+                <text className="g-nsub" x={n.x + 10} y={n.y + 38} fill={k.c} title={`${k.label} · ${sp.nodeId || ''}`}>{fitText(`${k.label} · ${sp.nodeId || ''}`, NODE_W - 20, 13)}</text>
                 <rect x={n.x} y={n.y + NODE_H + 4} width={NODE_W} height={badgeH} rx="4" fill="#fff" stroke="var(--tvd-border)" />
                 {badgeLines.map((line, li) => (
                   <text
@@ -418,7 +425,21 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
   );
 }
 
-function truncate(text, max) {
-  const s = String(text || '');
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+/** SVG 文本像素级截断：CJK 字符宽 ≈ fontSize，拉丁/数字 ≈ 0.6×fontSize（JetBrains Mono 实测近似）。 */
+function textWidthPx(text, fontSize) {
+  let w = 0;
+  for (const ch of String(text || '')) {
+    w += /[⺀-鿿豈-﷿！-｠　-〿]/.test(ch) ? fontSize : fontSize * 0.6;
+  }
+  return w;
+}
+
+function fitText(text, maxPx, fontSize) {
+  const str = String(text || '');
+  if (textWidthPx(str, fontSize) <= maxPx) return str;
+  let out = str;
+  while (out.length > 1 && textWidthPx(`${out}…`, fontSize) > maxPx) {
+    out = out.slice(0, -1);
+  }
+  return `${out}…`;
 }
