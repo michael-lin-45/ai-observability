@@ -78,7 +78,6 @@ export default function WaterfallView({
   const total = tvd.totalMs || 1;
   const e2eFrac = tvd.e2eFirstMs != null && total > 0 ? tvd.e2eFirstMs / total : null;
   const rowsRef = useRef(null);
-  const probeRef = useRef(null);
 
   const ticks = useMemo(() => {
     const list = [];
@@ -94,18 +93,18 @@ export default function WaterfallView({
   );
   const shownCount = visibleSpans.length;
 
-  // 结构树宽度自适应（对齐 DEMO syncTreeWidth/measureTreeMax：离屏探针测行内容自然宽度，
-  // --tvd-tree = min(容器×58%, max(300, 内容宽+14))），解决长名称/多徽标被截断
+  // 结构树宽度自适应（对齐 DEMO syncTreeWidth 语义：min(容器×58%, max(300, 内容宽+14))）。
+  // 测量用真实行 .tvd-structure-cell 的 scrollWidth（overflow:hidden 时即内容自然宽度），
+  // 效果同 DEMO 的离屏探针但不产生重复 DOM；宽足后只增不减（下限 300）。
   useLayoutEffect(() => {
-    const probe = probeRef.current;
-    const scroller = rowsRef.current;
-    if (!probe || !scroller || !onTreeWidthChange) return undefined;
+    const rows = rowsRef.current;
+    if (!rows || !onTreeWidthChange) return undefined;
     const id = requestAnimationFrame(() => {
       let max = 0;
-      probe.querySelectorAll('.tvd-cl').forEach((cl) => {
-        max = Math.max(max, cl.getBoundingClientRect().width);
+      rows.querySelectorAll('.tvd-structure-cell').forEach((cl) => {
+        max = Math.max(max, cl.scrollWidth);
       });
-      const left = scroller.closest('.tvd-left');
+      const left = rows.closest('.tvd-left');
       const avail = (left && left.parentElement ? left.parentElement.clientWidth : 0) || 1200;
       const w = Math.min(Math.round(avail * 0.58), Math.max(300, Math.ceil(max) + 14));
       onTreeWidthChange(w);
@@ -174,14 +173,6 @@ export default function WaterfallView({
           {shownCount === 0 && (
             <div className="tvd-empty" data-testid="tvd-wf-empty">当前筛选无结果，试试放宽条件</div>
           )}
-        </div>
-        {/* 树宽测量探针：绝对定位离屏（.tvd-tree-probe 样式随 DEMO 移植），按内容自然宽度测最大行宽 */}
-        <div className="tvd-tree-probe" ref={probeRef} aria-hidden="true">
-          {tvd.spans.map((sp) => (
-            <div className="tvd-row" key={`probe-${sp.id}`}>
-              <StructureCell span={sp} tvd={tvd} expanded hasChildren={sp.children.length > 0} />
-            </div>
-          ))}
         </div>
       </div>
     </div>
