@@ -93,23 +93,32 @@ export default function WaterfallView({
   );
   const shownCount = visibleSpans.length;
 
-  // 结构树宽度自适应（对齐 DEMO syncTreeWidth 语义：min(容器×58%, max(300, 内容宽+14))）。
-  // 测量用真实行 .tvd-structure-cell 的 scrollWidth（overflow:hidden 时即内容自然宽度），
-  // 效果同 DEMO 的离屏探针但不产生重复 DOM；宽足后只增不减（下限 300）。
+  // 结构树宽度自适应（对齐 DEMO syncTreeWidth/measureTreeMax：min(容器×58%, max(300, 自然宽+14))）。
+  // 必须用"离屏探针测自然宽度"：若测当前列的 scrollWidth，内容放得下时返回列宽本身，
+  // +14 后触发重渲染 → 宽度正反馈棘轮（0905 实测涨到 58% 上限、时间条被挤没）。
+  // 探针同步 append→测量→移除，不残留在 DOM 中（不影响可访问性查询）。
   useLayoutEffect(() => {
     const rows = rowsRef.current;
     if (!rows || !onTreeWidthChange) return undefined;
-    const id = requestAnimationFrame(() => {
-      let max = 0;
-      rows.querySelectorAll('.tvd-structure-cell').forEach((cl) => {
-        max = Math.max(max, cl.scrollWidth);
-      });
-      const left = rows.closest('.tvd-left');
-      const avail = (left && left.parentElement ? left.parentElement.clientWidth : 0) || 1200;
-      const w = Math.min(Math.round(avail * 0.58), Math.max(300, Math.ceil(max) + 14));
-      onTreeWidthChange(w);
+    const cells = rows.querySelectorAll('.tvd-structure-cell');
+    if (cells.length === 0) return undefined;
+    const probe = document.createElement('div');
+    probe.className = 'tvd-tree-probe';
+    probe.setAttribute('aria-hidden', 'true');
+    probe.innerHTML = [...cells]
+      .map((c) => `<div class="tvd-row"><div class="tvd-cl tvd-structure-cell">${c.innerHTML}</div></div>`)
+      .join('');
+    rows.appendChild(probe);
+    let max = 0;
+    probe.querySelectorAll('.tvd-structure-cell').forEach((cl) => {
+      max = Math.max(max, cl.getBoundingClientRect().width);
     });
-    return () => cancelAnimationFrame(id);
+    rows.removeChild(probe);
+    const left = rows.closest('.tvd-left');
+    const avail = (left && left.parentElement ? left.parentElement.clientWidth : 0) || 1200;
+    const w = Math.min(Math.round(avail * 0.58), Math.max(300, Math.ceil(max) + 14));
+    onTreeWidthChange(w);
+    return undefined;
   }, [visibleSpans, expanded, searchDim, onTreeWidthChange]);
 
   return (
