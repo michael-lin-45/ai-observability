@@ -317,6 +317,29 @@ public class TraceQueryService {
         }
         vo.setWaterfallSpans(buildWaterfallSpans(spanTree, spanMap, traceStartMs));
 
+        // ── E2E 首响（RUN-003 口径，0905）：请求接收(traceStart) → 首个回复内容。
+        // ObsChatModel 在 LLM span 记录 llm.first_token_time（首 token 绝对 epoch ms），
+        // 流式场景首个可见内容 ≈ 首个模型首 token 时刻；取全 trace 最早值相对 trace 起点。
+        vo.setTraceStartEpochMs(traceStartMs);
+        long firstTokenEpoch = Long.MAX_VALUE;
+        for (var s : spans) {
+            Map<String, String> spanAttrs = parseAttributes(s.getAttributes());
+            String ft = spanAttrs.get("llm.first_token_time");
+            if (ft != null && !ft.isBlank()) {
+                try {
+                    long t = Long.parseLong(ft.trim());
+                    if (t < firstTokenEpoch) {
+                        firstTokenEpoch = t;
+                    }
+                } catch (NumberFormatException e) {
+                    log.debug("[TraceQuery] Invalid llm.first_token_time: {}", ft);
+                }
+            }
+        }
+        if (firstTokenEpoch != Long.MAX_VALUE && firstTokenEpoch >= traceStartMs) {
+            vo.setE2eFirstMs(firstTokenEpoch - traceStartMs);
+        }
+
         // ── 重路由 (reRoute) 检测 ──
         // 一条 trace 内出现 >1 个 L0（领域路由）span → 发生过重路由。
         // 生成完整分层路径（含回环），供前端显示 "↻ 重路由" 横幅。

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { TVD_KIND, ic, fmtD, fmtTok, fmtInt, pct } from './tvdTokens';
+import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
 import { selfDuration, IO_RAW_ENABLED } from './tvdModel';
 
 /**
@@ -184,16 +184,14 @@ function RootMetaTags({ tvd }) {
   );
 }
 
-/** 输入/输出页签（§6.3 三层投影）：L1 脱敏正文 + L2 截断提示 + L3 rawReserve 关闭态。 */
+/** 输入/输出页签（§6.3 三层投影 + 0905 消息分区）：
+ * 输入 = SYSTEM 系统提示词 / CONTEXT 上下文·历史对话（含记忆注入）/ 当前输入 三区（来自 ai.io.prompt 的 [ROLE] 序列）；
+ * 输出 = 回复内容 + 流式指标（模型首 token，RUN-004 口径）；L2 截断提示 + L3 rawReserve 关闭态。 */
 function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
   let io;
   let role = tone === 'in' ? 'user' : 'assistant';
   if (isRoot) {
-    const raw = tone === 'in'
-      ? (tvd.rootIo && tvd.rootIo.in)
-      : (tvd.rootIo && tvd.rootIo.out);
-    io = raw;
-    role = tone === 'in' ? 'user' : 'assistant';
+    io = tone === 'in' ? (tvd.rootIo && tvd.rootIo.in) : (tvd.rootIo && tvd.rootIo.out);
   } else {
     io = tone === 'in' ? span.io.in : span.io.out;
   }
@@ -202,32 +200,104 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
     return <div className="tvd-empty">无{tone === 'in' ? '输入' : '输出'}内容（治理开关关闭或非 LLM/轮次级 span）</div>;
   }
 
+  // 输入页签：有 [ROLE] 消息序列时按 SYSTEM/CONTEXT/当前输入 分区渲染
+  const msgs = tone === 'in' ? io.msgs : null;
+  const hasSections = msgs && (msgs.system.length > 0 || msgs.history.length > 0 || msgs.current.length > 0);
+
   return (
     <div className="tvd-sec" data-testid={`tvd-io-${tone}`}>
-      <div className="tvd-sect">{isRoot ? (tone === 'in' ? '业务原始输入' : '业务最终输出') : (tone === 'in' ? '输入' : '输出')}</div>
-      <div className="tvd-msg">
-        <div className="tvd-msgh">
-          <span className={`tvd-role ${role}`}>{role.toUpperCase()}</span>
-          <span className="tvd-mtag">已脱敏</span>
-          <span className="tvd-mtag">{io.total} 字</span>
-          <CopyButton text={io.text} />
-          <button className="tvd-read" type="button" onClick={() => onOpenReader(io.text)} data-testid={`tvd-io-read-${tone}`}>
-            全屏查看
-          </button>
-        </div>
-        <div className="tvd-msgc">{io.text}</div>
-        {io.truncated && (
-          <div className="tvd-mtag" style={{ margin: '0 10px 8px', display: 'inline-block' }}>
-            已截断，共 {fmtInt(io.total)} 字符
-          </div>
-        )}
+      <div className="tvd-sect">
+        {isRoot ? (tone === 'in' ? '业务原始输入' : '业务最终输出') : (tone === 'in' ? '输入' : '输出')}
       </div>
+
+      {hasSections ? (
+        <>
+          {msgs.system.length > 0 && (
+            <MsgSection
+              testid="tvd-io-system"
+              title={`SYSTEM 系统提示词（${msgs.system.length} 条）`}
+              messages={msgs.system}
+              onOpenReader={onOpenReader}
+            />
+          )}
+          {msgs.history.length > 0 && (
+            <MsgSection
+              testid="tvd-io-context"
+              title={`CONTEXT 上下文 · 历史对话（${msgs.history.length} 条，含记忆注入）`}
+              messages={msgs.history}
+              onOpenReader={onOpenReader}
+            />
+          )}
+          {msgs.current.length > 0 && (
+            <MsgSection
+              testid="tvd-io-current"
+              title="当前输入（USER）"
+              messages={msgs.current}
+              onOpenReader={onOpenReader}
+            />
+          )}
+        </>
+      ) : (
+        <MessageCard text={io.text} role={role} onOpenReader={onOpenReader} readTestId={`tvd-io-read-${tone}`} />
+      )}
+
+      {tone === 'out' && span.stream && span.ttft != null && (
+        <div className="tvd-sec">
+          <div className="tvd-sect">流式指标</div>
+          <div className="tvd-statgrid" data-testid="tvd-stream-metrics">
+            <div className="tvd-stat">
+              <div className="k">模型首 token</div>
+              <div className="v" style={{ color: '#d46b08' }}>{fmtD(span.ttft)}</div>
+            </div>
+            <div className="tvd-stat">
+              <div className="k">生成时长</div>
+              <div className="v">{fmtD(span.d)}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {io.truncated && (
+        <div className="tvd-mtag" style={{ margin: '0 10px 8px', display: 'inline-block' }}>
+          已截断，共 {fmtInt(io.total)} 字符
+        </div>
+      )}
       {!IO_RAW_ENABLED && (
         <div className="tvd-rawreserve" title="采集侧脱敏生效中；接入原文权限接口后自动开放">
           <span dangerouslySetInnerHTML={ic('eye')} />
           <span>显示原文 · 未启用（采集侧脱敏生效中）</span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 消息分区（SYSTEM/CONTEXT/当前输入）：分组标题 + 逐条消息卡。 */
+function MsgSection({ title, messages, onOpenReader, testid }) {
+  return (
+    <div data-testid={testid}>
+      <div className="tvd-sect">{title}</div>
+      {messages.map((m, i) => (
+        <MessageCard key={i} text={m.text} role={m.role.toLowerCase()} onOpenReader={onOpenReader} compact />
+      ))}
+    </div>
+  );
+}
+
+/** 消息卡（demo msgHTML 同构）：role 头 + 字数/脱敏标记 + 复制/全屏查看 + 正文。 */
+function MessageCard({ text, role, onOpenReader, readTestId }) {
+  return (
+    <div className="tvd-msg">
+      <div className="tvd-msgh">
+        <span className={`tvd-role ${role}`}>{role.toUpperCase()}</span>
+        <span className="tvd-mtag">已脱敏</span>
+        <span className="tvd-mtag">{text.length} 字</span>
+        <CopyButton text={text} />
+        <button className="tvd-read" type="button" onClick={() => onOpenReader(text)} data-testid={readTestId}>
+          全屏查看
+        </button>
+      </div>
+      <div className="tvd-msgc">{text}</div>
     </div>
   );
 }
@@ -262,46 +332,60 @@ function CopyButton({ text, label = '复制' }) {
   );
 }
 
-/** 用量·时延页签（§6.2 mt）：耗时拆解 + tokens/缓存/首 token + 时间拆解条。 */
+/** 用量·时延页签（demo mt tab 同构）：时间分解条（自身/子级）+ Token 用量表（输入/输出/成本）。
+ * 0905 对齐 DEMO：移除自加 statgrid 与「占 E2E 首响」；ROOT 隐藏父级偏移行。 */
 function MetricsTab({ tvd, span, isRoot, childrenList }) {
   const selfMs = selfDuration(span, childrenList);
-  const childSum = span.d - selfMs;
-  const statRows = [
-    { k: '自身耗时', v: fmtD(selfMs) },
-    { k: '含子级耗时', v: fmtD(span.d) },
-  ];
-  if (span.tok) {
-    statRows.push({ k: '输入 Tokens', v: fmtInt(span.tok[0] || 0) });
-    statRows.push({ k: '输出 Tokens', v: fmtInt(span.tok[1] || 0) });
-  }
-  if (span.cache != null && span.cache > 0) statRows.push({ k: '缓存命中', v: fmtInt(span.cache) });
-  if (span.stream && span.ttft != null) statRows.push({ k: '模型首 token', v: fmtD(span.ttft) });
-  if (!isRoot && tvd.e2eFirstMs) statRows.push({ k: '占 E2E 首响', v: pct(span.d, tvd.e2eFirstMs) });
+  const childSum = Math.max(0, span.d - selfMs);
+  const total = Math.max(1, span.d);
+  const k = TVD_KIND[span.type];
 
   return (
     <div className="tvd-sec" data-testid="tvd-tab-mt">
-      <div className="tvd-sect">耗时拆解</div>
-      <div className="tvd-statgrid">
-        {statRows.map((r) => (
-          <div className="tvd-stat" key={r.k}>
-            <div className="k">{r.k}</div>
-            <div className="v">{r.v}</div>
-          </div>
-        ))}
+      <div className="tvd-sect">时间分解</div>
+      <div className="tvd-tbreak" data-testid="tvd-tbreak">
+        <i style={{ width: `${(selfMs / total) * 100}%`, background: k.c }} title={`自身执行 ${fmtD(selfMs)}`} />
+        <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={`子级调用 ${fmtD(childSum)}`} />
       </div>
-      {childrenList.length > 0 && (
-        <>
-          <div className="tvd-tbreak" data-testid="tvd-tbreak">
-            {childrenList.map((c) => (
-              <i key={c.id} title={`${c.name} ${fmtD(c.d)}`} style={{ width: `${Math.max(1, (c.d / Math.max(span.d, 1)) * 100)}%`, background: TVD_KIND[c.type].bar }} />
-            ))}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--tvd-text-3)' }}>
-            {isRoot
-              ? `自身 ${fmtD(selfMs)} ｜ 子级 ${fmtD(Math.max(0, childSum))}`
-              : `父级偏移 +${fmtD(span.s || 0)} ｜ 子级 ${fmtD(Math.max(0, childSum))}`}
-          </div>
-        </>
+      <span style={{ fontFamily: 'var(--tvd-font-mono)', fontSize: 11.5, color: 'rgba(0,0,0,.55)' }} data-testid="tvd-tbreak-text">
+        {isRoot ? '' : `父级偏移 +${fmtD(span.s || 0)}（相对父 Span 起点，不计入本段时长）｜ `}
+        自身 <b style={{ color: k.c }}>{fmtD(selfMs)}</b> ｜ 子级 {fmtD(childSum)}
+      </span>
+
+      <div style={{ marginTop: 14 }}>
+        <div className="tvd-sect">Token 用量</div>
+        <table className="tvd-kvt" data-testid="tvd-token-table">
+          <tbody>
+            <tr>
+              <td>输入 tokens</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>
+                {span.tok ? fmtInt(span.tok[0] || 0) : '—'}
+                {span.cache != null && span.cache > 0 && (
+                  <span style={{ color: '#d48806' }}>{` (缓存命中 ${fmtInt(span.cache)})`}</span>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td>输出 tokens</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{span.tok ? fmtInt(span.tok[1] || 0) : '—'}</td>
+            </tr>
+            <tr>
+              <td>成本</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>—</td>
+            </tr>
+          </tbody>
+        </table>
+        {span.stream && span.ttft != null && (
+          <p style={{ fontSize: 11, color: 'var(--tvd-text-3)', marginTop: 5 }} data-testid="tvd-mt-ttft">
+            模型首 token（RUN-004 口径）：<span style={{ fontFamily: 'var(--tvd-font-mono)' }}>{fmtD(span.ttft)}</span>
+          </p>
+        )}
+      </div>
+
+      {span.loopRep && span.loopCount > 1 && (
+        <p style={{ color: 'var(--tvd-text-2)', marginTop: 8 }} data-testid="tvd-loop-agg">
+          循环组合计 ↑{fmtTok(span.loopTokens)} tokens · {span.loopCount} 轮
+        </p>
       )}
     </div>
   );

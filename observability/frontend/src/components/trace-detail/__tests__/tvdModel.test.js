@@ -303,3 +303,100 @@ describe('TC-REG-090 空数据防御', () => {
     expect(tvd.spans).toHaveLength(0);
   });
 });
+
+/* ── 0905 第二轮：RUN-003 首响 / 首 token 换算 / 消息分区 / 时序排序 ── */
+import { parsePromptMessages } from '../tvdModel';
+
+describe('0905 E2E 首响 RUN-003 口径', () => {
+  test('优先取后端 e2eFirstMs，旧数据回退 ttftMs/ttft', () => {
+    expect(buildTvdTrace({ ...baseTrace(), e2eFirstMs: 5100 }).e2eFirstMs).toBe(5100);
+    expect(buildTvdTrace(baseTrace()).e2eFirstMs).toBe(4000);
+  });
+});
+
+describe('0905 span 级模型首 token（RUN-004 口径：llm.first_token_time 绝对 epoch 换算）', () => {
+  test('ttft = first_token_time - (traceStartEpochMs + span 起点偏移)', () => {
+    const t = baseTrace();
+    t.traceStartEpochMs = 1_000_000;
+    // n2 起点偏移 470ms → span 起点绝对 1_000_470；首 token 1_000_970 → ttft 500ms
+    t.spanTree[0].children[1].attributes['llm.first_token_time'] = '1000970';
+    const tvd = buildTvdTrace(t);
+    const llm = tvd.byId.get('n2');
+    expect(llm.ttft).toBe(500);
+    expect(llm.stream).toBe(true);
+  });
+
+  test('无 traceStartEpochMs 时回退 gen_ai.response.time_to_first_chunk', () => {
+    const t = baseTrace();
+    t.spanTree[0].children[1].attributes['gen_ai.response.time_to_first_chunk'] = '800';
+    expect(buildTvdTrace(t).byId.get('n2').ttft).toBe(800);
+  });
+});
+
+describe('0905 IO 消息分区（SYSTEM/CONTEXT/当前输入）', () => {
+  const prompt = [
+    '[SYSTEM] 你是银行助手，遵守合规话术',
+    '[USER] 查一下余额',
+    '[ASSISTANT] 您的余额是 100 元',
+    '[USER] 再转一笔3000',
+  ].join('\n');
+
+  test('解析 [ROLE] 前缀为 system/history/current 三区', () => {
+    const m = parsePromptMessages(prompt);
+    expect(m.system).toHaveLength(1);
+    expect(m.system[0].role).toBe('SYSTEM');
+    expect(m.system[0].text).toContain('银行助手');
+    // 历史 = 非末条 user + assistant
+    expect(m.history).toHaveLength(2);
+    expect(m.history[0].text).toContain('查一下余额');
+    expect(m.history[1].role).toBe('ASSISTANT');
+    // 当前输入 = 最后一条 user
+    expect(m.current).toHaveLength(1);
+    expect(m.current[0].text).toContain('再转一笔3000');
+  });
+
+  test('纯文本（无 ROLE 前缀）返回 null 回退单卡', () => {
+    expect(parsePromptMessages('我想转账')).toBeNull();
+    expect(parsePromptMessages('')).toBeNull();
+  });
+
+  test('AI/MODEL 角色别名归一为 ASSISTANT；多行正文归属同一条消息', () => {
+    const m = parsePromptMessages('[AI] line1\nline2\n[MODEL] next');
+    expect(m.history[0].role).toBe('ASSISTANT');
+    expect(m.history[0].text).toContain('line2');
+    expect(m.history[1].text).toBe('next');
+  });
+});
+
+describe('0905 执行时序排序与 ROOT 固定 GRAPH_RUN', () => {
+  test('兄弟 span 按起点偏移升序重排（waterfall/graph/循环组共用）', () => {
+    const t = baseTrace();
+    // startMap 后写覆盖：n1 起点改为 600ms（晚于 n2 的 470ms）
+    t.waterfallSpans.push({ spanId: 'n1', startOffsetMs: 600, durationMs: 380 });
+    // spanTree 顺序 n1→n2，但 n2 起点 470 < n1 起点 600 → 时序应为 n2 在前
+    const tvd = buildTvdTrace(t);
+    const rootChildren = tvd.childrenOf.get('root');
+    expect(rootChildren.map((c) => c.id)).toEqual(['n2', 'n1']);
+  });
+
+  test('ROOT 固定取 GRAPH_RUN（HTTP 根存在时不再充当 ROOT 概览）', () => {
+    const t = baseTrace();
+    // 在 HTTP 根之外再包一层 GRAPH_RUN 子树（真实数据：HTTP → … → GRAPH_RUN）
+    const tvd = buildTvdTrace(t);
+    expect(tvd.rootId).toBe('root'); // 本 fixture 的 root 即 GRAPH_RUN
+    // 嵌套场景：GRAPH_RUN 位于 HTTP 根之下
+    const nested = baseTrace();
+    nested.spanTree = [{
+      spanId: 'http-root', parentSpanId: null, spanKind: 'HTTP',
+      operationName: 'POST /api/bank/chat', durationMs: 2000, attributes: {},
+      children: nested.spanTree,
+    }];
+    nested.waterfallSpans = [
+      { spanId: 'http-root', startOffsetMs: 0, durationMs: 2000 },
+      ...nested.waterfallSpans.map((w) => ({ ...w, startOffsetMs: (w.startOffsetMs || 0) + 10 })),
+    ];
+    const tvd2 = buildTvdTrace(nested);
+    expect(tvd2.rootId).toBe('root');
+    expect(tvd2.byId.get('root').type).toBe('graph');
+  });
+});

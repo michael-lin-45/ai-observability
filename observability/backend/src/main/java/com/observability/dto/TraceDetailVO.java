@@ -49,6 +49,12 @@ public class TraceDetailVO {
     /** 展平后的瀑布图 Span 列表 */
     private List<Object> waterfallSpans;
 
+    // ── 首响口径（RUN-003 对齐，0905 Trace 详情 UI 升级） ──
+    /** 整条 trace 最早开始时间（HTTP 根 span 收到外部请求）epoch ms；前端据此换算 span 级相对时延 */
+    private Long traceStartEpochMs;
+    /** E2E 首响（RUN-003「服务端返回首个可见内容耗时」口径）：请求接收 → 首个回复内容，取首个 llm.first_token_time 相对 trace 起点 */
+    private Long e2eFirstMs;
+
     // ── 重路由 (reRoute) ──
     /** 是否发生重路由：一条 trace 内出现 >1 个 L0（领域路由）span */
     private boolean reRouted;
@@ -121,6 +127,13 @@ public class TraceDetailVO {
 
     public List<Object> getWaterfallSpans() { return waterfallSpans; }
     public void setWaterfallSpans(List<Object> waterfallSpans) { this.waterfallSpans = waterfallSpans; }
+
+    // ── 首响口径 Getters/Setters ──
+
+    public Long getTraceStartEpochMs() { return traceStartEpochMs; }
+    public void setTraceStartEpochMs(Long traceStartEpochMs) { this.traceStartEpochMs = traceStartEpochMs; }
+    public Long getE2eFirstMs() { return e2eFirstMs; }
+    public void setE2eFirstMs(Long e2eFirstMs) { this.e2eFirstMs = e2eFirstMs; }
 
     // ── 重路由 Getters/Setters ──
 

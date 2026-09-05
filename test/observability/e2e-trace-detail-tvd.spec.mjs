@@ -37,9 +37,12 @@ async function pickTrace(request) {
   const nodeSpan = flat.find((s) => String(s.spanKind).toUpperCase() === 'GRAPH_NODE');
   return {
     traceId: detail.traceId,
-    ttftMs: detail.ttftMs ?? detail.ttft,
+    ttftMs: detail.e2eFirstMs ?? detail.ttftMs ?? detail.ttft,
     durMs: detail.totalDurationMs ?? detail.durationMs,
     graphRunSpanId: runSpan ? runSpan.spanId : null,
+    graphTitle: runSpan
+      ? (runSpan.graphId || String(runSpan.operationName || '').replace(/^agent\.graph\.run\s*/i, ''))
+      : null,
     nodeSpanId: nodeSpan ? nodeSpan.spanId : null,
     nodeTitle: nodeSpan ? (nodeSpan.nodeId || nodeSpan.operationName) : null,
   };
@@ -77,7 +80,8 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     // 参数取值：E2E 首响 = 接口 ttftMs；E2E 总耗时 = 接口 totalDurationMs
     const rowDetail = await (await request.get(`${api}/traces/${row.traceId}`)).json();
     const d = rowDetail?.data || {};
-    const ttft = d.ttftMs ?? d.ttft;
+    // E2E 首响 = RUN-003 口径（后端 e2eFirstMs）；旧后端回退 ttftMs
+    const ttft = d.e2eFirstMs ?? d.ttftMs ?? d.ttft;
     const dur = d.totalDurationMs ?? d.durationMs;
     if (ttft != null) {
       const expected = ttft >= 1000 ? `${(ttft / 1000).toFixed(2)}s` : `${Math.round(ttft)}ms`;
@@ -161,13 +165,13 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     }
     await page.goto(`${base}/trace#trace=${picked.traceId}&view=wf&sel=${picked.graphRunSpanId}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('tvd-dtitle')).toContainText('TransferGraph', { timeout: 10000 });
+    await expect(page.getByTestId('tvd-dtitle')).toContainText(picked.graphTitle, { timeout: 10000 });
 
     // 用户点击节点（pushState）→ 后退恢复 GRAPH_RUN 选中
     await page.locator(`.tvd-row[data-id="${picked.nodeSpanId}"]`).click();
     await expect(page.getByTestId('tvd-dtitle')).toContainText(picked.nodeTitle, { timeout: 10000 });
     await page.goBack();
-    await expect(page.getByTestId('tvd-dtitle')).toContainText('TransferGraph', { timeout: 10000 });
+    await expect(page.getByTestId('tvd-dtitle')).toContainText(picked.graphTitle, { timeout: 10000 });
   });
 
   test('086 壳层海军蓝换肤：侧栏渐变 + 顶栏渐变金线', async ({ page }) => {

@@ -17,7 +17,7 @@ const ROW_STEP = 132;
 const PER_ROW = 5;
 const MARGIN = 48;
 
-/** 从 TVD spans 收集执行链：GRAPH_RUN 下的 GRAPH_NODE 序列（DFS 保序）。 */
+/** 从 TVD spans 收集执行链：GRAPH_RUN 下的 GRAPH_NODE 序列，按实际执行时序（起点偏移升序）排序（0905 修正回放顺序）。 */
 export function collectExecChain(tvd) {
   const runs = [];
   for (const sp of tvd.spans) {
@@ -30,6 +30,9 @@ export function collectExecChain(tvd) {
       }
     };
     walk(sp);
+    // DFS 序 ≠ 实际执行序（spanTree 装配顺序不保证时序）；按起点偏移稳定排序
+    chain.forEach((n, i) => { n._ord = i; });
+    chain.sort((a, b) => ((a.s ?? 0) - (b.s ?? 0)) || (a._ord - b._ord));
     runs.push({ runSpan: sp, chain });
   }
   return runs;
@@ -225,17 +228,18 @@ export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode
         </span>
       </div>
       <div className="tvd-gbody">
-        {runs.map((run) => (
+        {runs.map((run, i) => (
           <GraphCanvas
             key={run.runSpan.id}
             run={run}
+            runIndex={i}
             tvd={tvd}
             total={tvd.totalMs}
             selectedId={selectedId}
             onSelect={onSelect}
             colorMode={graphColorMode}
             legendDim={legendDim}
-            svgRef={svgRef}
+            svgRef={i === 0 ? svgRef : null}
           />
         ))}
       </div>
@@ -243,7 +247,10 @@ export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode
   );
 }
 
-function GraphCanvas({ run, tvd, total, selectedId, onSelect, colorMode, legendDim, svgRef }) {
+function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMode, legendDim, svgRef }) {
+  const svgId = runIndex === 0 ? 'tvd-gsvg' : `tvd-gsvg-${runIndex}`;
+  const testId = runIndex === 0 ? 'tvd-gsvg' : `tvd-gsvg-${runIndex}`;
+  const markerId = runIndex === 0 ? 'tvdarr' : `tvdarr-${runIndex}`;
   const { nodes, edges } = useMemo(() => layoutChain(run.chain), [run]);
   const chainLen = run.chain.length;
   const rows = Math.max(1, Math.ceil(chainLen / PER_ROW));
@@ -270,15 +277,15 @@ function GraphCanvas({ run, tvd, total, selectedId, onSelect, colorMode, legendD
     <div className="tvd-gsvgbox" id="tvd-gbox">
       <div className="tvd-gscroll">
         <svg
-          id="tvd-gsvg"
+          id={svgId}
           ref={svgRef}
           viewBox={`0 0 ${vbW} ${vbH}`}
           role="img"
           aria-label="Graph 执行链画布"
-          data-testid="tvd-gsvg"
+          data-testid={testId}
         >
           <defs>
-            <marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id={markerId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0 0L10 5L0 10z" fill="#a8a4b3" />
             </marker>
           </defs>
@@ -325,7 +332,7 @@ function GraphCanvas({ run, tvd, total, selectedId, onSelect, colorMode, legendD
                 data-edge={i}
                 className="g-edge"
                 d={d}
-                markerEnd="url(#tvdarr)"
+                markerEnd={`url(#${markerId})`}
               />
             );
           })}
@@ -335,7 +342,7 @@ function GraphCanvas({ run, tvd, total, selectedId, onSelect, colorMode, legendD
             <path
               className="g-edge"
               d={`M 72,${MARGIN + 28} L ${nodes[0].x - 6},${nodes[0].y + NODE_H / 2}`}
-              markerEnd="url(#tvdarr)"
+              markerEnd={`url(#${markerId})`}
             />
           )}
 

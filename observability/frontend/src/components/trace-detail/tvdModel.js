@@ -73,6 +73,48 @@ export function projectIo(rawText) {
   return { text: `${masked.slice(0, IO_MAX_CHARS)}…`, total, truncated: true };
 }
 
+/** 在投影结果上附加按 ROLE 解析的消息分区（SYSTEM/CONTEXT/当前输入），无 ROLE 前缀时为 null。 */
+function withMessages(io) {
+  if (io) io.msgs = parsePromptMessages(io.text);
+  return io;
+}
+
+/**
+ * 解析 ai.io.prompt（ObsChatModel.promptToText 格式：逐行 "[SYSTEM]/[USER]/[ASSISTANT]/[TOOL] 内容"）
+ * 为消息序列 → 输入页签分区（0905 用户裁决）：
+ * - SYSTEM 系统提示词
+ * - CONTEXT 上下文 · 历史对话（含记忆注入——记忆以消息形式并入 prompt，数据无独立标记）
+ * - 当前输入（最后一条 USER）
+ * 无 ROLE 前缀的纯文本 → null（回退单卡展示）。
+ */
+export function parsePromptMessages(rawText) {
+  if (rawText == null) return null;
+  const text = String(rawText);
+  if (!/^\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]/im.test(text)) return null;
+  const messages = [];
+  const lines = text.split('\n');
+  let cur = null;
+  for (const line of lines) {
+    const m = line.match(/^\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]\s?(.*)$/);
+    if (m) {
+      if (cur) messages.push(cur);
+      const role = m[1] === 'AI' ? 'ASSISTANT' : m[1] === 'MODEL' ? 'ASSISTANT' : m[1];
+      cur = { role, text: m[2] || '' };
+    } else if (cur) {
+      cur.text += `\n${line}`;
+    }
+  }
+  if (cur) messages.push(cur);
+  if (messages.length === 0) return null;
+
+  // 分区：system 全部；历史 = assistant/tool + 非末条 user；当前输入 = 最后一条 user
+  const lastUserIdx = messages.map((m) => m.role).lastIndexOf('USER');
+  const system = messages.filter((m) => m.role === 'SYSTEM');
+  const history = messages.filter((m, i) => m.role !== 'SYSTEM' && i !== lastUserIdx);
+  const current = lastUserIdx >= 0 ? [messages[lastUserIdx]] : [];
+  return { system, history, current };
+}
+
 /**
  * 循环组识别：同一父节点下连续的 GRAPH_NODE（type=node）且 nodeId 相同 ≥2 个 → grp。
  * 首个成员作为聚合代表行（loopRep），徽章 tokens = 各轮「子级子树 token 之和」口径防双计
@@ -124,15 +166,33 @@ function subtreeTokens(span) {
 /**
  * 构建展平 span 列表（DFS 保序），并对每个 span 完成 TVD 字段投影。
  * startMap：spanId → startOffsetMs（来自 waterfallSpans）。
+ * traceStartEpochMs：trace 起点绝对 epoch —— 用于把 llm.first_token_time（绝对 epoch）
+ * 换算为 span 级「模型首 token」时延（RUN-004 口径，0905）。
  */
-function flattenTree(nodes, startMap, parentId, depth, acc) {
+function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, seen) {
   for (const node of nodes || []) {
+    // 重路由场景同一 span 可能在树中复用出现 —— 按 spanId 去重（保留首次，跳过重复子树）
+    if (seen.has(node.spanId)) continue;
+    if (node.spanId != null) seen.add(node.spanId);
     const attributes = node.attributes && typeof node.attributes === 'object' ? node.attributes : {};
     const presentation = getSpanPresentation(node);
     const type = toTvdType(node.spanKind, attributes, node.operationName);
     const s = Object.prototype.hasOwnProperty.call(startMap, node.spanId)
       ? startMap[node.spanId]
       : (parentId ? null : 0); // 缺失起点：待父级回退（第二遍填充）；根缺省 0
+    const startOffset = s != null ? s : 0;
+    // RUN-004 口径：llm.first_token_time 为首 token 绝对 epoch ms（ObsChatModel 写入），
+    // 减去 span 起点即「模型首 token」时延；仅流式/存在该属性时有效
+    let ttft = null;
+    if (attributes['llm.first_token_time'] != null && traceStartEpochMs != null) {
+      const ftEpoch = toNum(attributes['llm.first_token_time']);
+      const spanStartEpoch = traceStartEpochMs + startOffset;
+      if (ftEpoch > 0 && ftEpoch >= spanStartEpoch) {
+        ttft = ftEpoch - spanStartEpoch;
+      }
+    } else if (attributes['gen_ai.response.time_to_first_chunk'] != null) {
+      ttft = toNum(attributes['gen_ai.response.time_to_first_chunk']);
+    }
     const span = {
       id: node.spanId,
       parentId,
@@ -145,23 +205,20 @@ function flattenTree(nodes, startMap, parentId, depth, acc) {
       tok: tokenPair(attributes, node.tokenBreakdown),
       cache: attributes['ai.token.cache'] != null ? toNum(attributes['ai.token.cache']) : null,
       err: isErrSpan(node),
-      stream: attributes['gen_ai.response.stream'] === 'true'
-        || (type === 'llm' && attributes['gen_ai.response.time_to_first_chunk'] != null),
-      ttft: attributes['gen_ai.response.time_to_first_chunk'] != null
-        ? toNum(attributes['gen_ai.response.time_to_first_chunk'])
-        : null,
+      stream: attributes['gen_ai.response.stream'] === 'true' || ttft != null,
+      ttft,
       model: attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || null,
       nodeId: node.nodeId || null,
       grp: null,
       statusCode: String(node.statusCode || node.outcome || 'UNSET').toUpperCase(),
       outcome: String(node.outcome || node.statusCode || 'UNSET').toUpperCase(),
       attributes,
-      io: { in: projectIo(node.ioPrompt), out: projectIo(node.ioResponse) },
+      io: { in: withMessages(projectIo(node.ioPrompt)), out: withMessages(projectIo(node.ioResponse)) },
       statusLabel: node.outcome || node.statusCode || null,
       children: [],
     };
     acc.push(span);
-    flattenTree(node.children, startMap, node.spanId, depth + 1, acc);
+    flattenTree(node.children, startMap, node.spanId, depth + 1, acc, traceStartEpochMs, seen);
     // children 在 buildTvdTrace 中按 parentId 二次装配
   }
   return acc;
@@ -170,13 +227,17 @@ function flattenTree(nodes, startMap, parentId, depth, acc) {
 /**
  * 主入口：trace → TVD 模型。
  * 返回 { traceId, totalMs, e2eFirstMs, rootId, spans, byId, childrenOf, order,
- *        kindCounts, loopGroups, traceMeta, statusCode }
+ *        kindCounts, loopGroups, traceMeta, rootIo, statusCode }
  */
 export function buildTvdTrace(trace) {
   if (!trace) return null;
   const totalMs = Math.max(0, toNum(trace.totalDurationMs ?? trace.durationMs));
-  const e2eFirstMs = trace.ttftMs != null ? toNum(trace.ttftMs)
-    : (trace.ttft != null ? toNum(trace.ttft) : null);
+  // E2E 首响（RUN-003「服务端返回首个可见内容耗时」口径）：后端 e2eFirstMs；
+  // 旧数据无该字段时回退 ttftMs/ttft
+  const e2eFirstMs = trace.e2eFirstMs != null ? toNum(trace.e2eFirstMs)
+    : (trace.ttftMs != null ? toNum(trace.ttftMs)
+      : (trace.ttft != null ? toNum(trace.ttft) : null));
+  const traceStartEpochMs = trace.traceStartEpochMs != null ? toNum(trace.traceStartEpochMs) : null;
 
   // spanId → startOffsetMs（waterfallSpans 是后端唯一携带起点的列表）
   const startMap = {};
@@ -186,11 +247,10 @@ export function buildTvdTrace(trace) {
     }
   }
 
-  const flat = flattenTree(trace.spanTree || [], startMap, null, 0, []);
+  const flat = flattenTree(trace.spanTree || [], startMap, null, 0, [], traceStartEpochMs, new Set());
   // 重建 children（flattenTree 里占位写法不成立，按 parentId 二次装配）
   const byId = new Map();
-  flat.forEach((sp) => byId.set(sp.id, sp));
-  const childrenOf = new Map();
+  flat.forEach((sp, i) => { sp._ord = i; byId.set(sp.id, sp); });
   for (const sp of flat) {
     // 起点回退：waterfallSpans 未覆盖的 span 继承父起点
     if (sp.s == null) {
@@ -199,20 +259,40 @@ export function buildTvdTrace(trace) {
     }
     if (sp.parentId && byId.has(sp.parentId)) {
       byId.get(sp.parentId).children.push(sp);
-      if (!childrenOf.has(sp.parentId)) childrenOf.set(sp.parentId, []);
-      childrenOf.get(sp.parentId).push(sp);
+    }
+  }
+  // 兄弟按实际执行时序（起点偏移升序，稳定）重排 —— L2 执行次序层；
+  // 瀑布行序、循环组连续性判定、graph 执行链均依赖该时序
+  for (const sp of flat) {
+    if (sp.children.length > 1) {
+      sp.children.sort((a, b) => ((a.s ?? 0) - (b.s ?? 0)) || (a._ord - b._ord));
     }
   }
   const roots = flat.filter((sp) => !sp.parentId || !byId.has(sp.parentId));
-  const order = flat.map((sp) => sp.id);
-  const loopGroups = markLoopGroups(flat, childrenOf);
+  roots.sort((a, b) => ((a.s ?? 0) - (b.s ?? 0)) || (a._ord - b._ord));
+  // 按（重排后的）DFS 序重建展平序与 childrenOf
+  const ordered = [];
+  const childrenOf = new Map();
+  const walkDfs = (list) => {
+    for (const sp of list) {
+      ordered.push(sp);
+      if (sp.children.length > 0) {
+        childrenOf.set(sp.id, sp.children);
+        walkDfs(sp.children);
+      }
+    }
+  };
+  walkDfs(roots);
+  const spans = ordered;
+  const order = spans.map((sp) => sp.id);
+  const loopGroups = markLoopGroups(spans, childrenOf);
 
-  // ROOT：首个 GRAPH_RUN，否则首个根 span
-  const rootSpan = roots.find((sp) => sp.type === 'graph') || roots[0] || null;
+  // ROOT：固定取 GRAPH_RUN 概览（0905 用户裁决）；无图运行时回退首个根 span
+  const rootSpan = spans.find((sp) => sp.type === 'graph') || roots[0] || null;
   const rootId = rootSpan ? rootSpan.id : null;
 
   const kindCounts = {};
-  for (const sp of flat) kindCounts[sp.type] = (kindCounts[sp.type] || 0) + 1;
+  for (const sp of spans) kindCounts[sp.type] = (kindCounts[sp.type] || 0) + 1;
 
   const traceMeta = {
     userId: trace.userId || null,
@@ -228,18 +308,19 @@ export function buildTvdTrace(trace) {
     return plainText || null;
   };
   const rootIo = {
-    in: projectIo(pickIoText(trace.ioInput, trace.inputText)),
-    out: projectIo(pickIoText(trace.ioOutput, trace.outputText)),
+    in: withMessages(projectIo(pickIoText(trace.ioInput, trace.inputText))),
+    out: withMessages(projectIo(pickIoText(trace.ioOutput, trace.outputText))),
   };
 
   return {
     traceId: trace.traceId,
     totalMs,
     e2eFirstMs,
+    traceStartEpochMs,
     statusCode: String(trace.statusCode || trace.status || 'UNSET').toUpperCase(),
     statusLabel: trace.status || null,
     rootId,
-    spans: flat,
+    spans,
     byId,
     order,
     childrenOf,

@@ -174,8 +174,11 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
   };
 
   const setPresetBoth = (p) => {
+    // demo setPreset：lean → --tvd-pane 30%（隐藏瀑布时间条列，右侧详情放大）；std → 60%
+    const nextPane = p === 'lean' ? 30 : 60;
     setPreset(p);
-    persistLayout(pane, p);
+    setPane(nextPane);
+    persistLayout(nextPane, p);
   };
 
   /* ── 中缝拖拽（§3.4 钳位 24%–78%） ── */
@@ -405,7 +408,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="tvd-dialog-title"
-      className={`${view === 'graph' ? 'graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`}
+      className={`compact${view === 'graph' ? ' graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`}
       style={{ '--tvd-pane': `${pane}%`, '--tvd-tree': '300px' }}
       data-testid="trace-drawer"
       tabIndex={-1}
