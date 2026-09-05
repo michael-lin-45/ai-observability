@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './drawer.css';
 import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, IO_RAW_ENABLED } from './tvdModel';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
-import WaterfallView, { computeVisibility, computeSearchDim, computeSlowMarks, hoverCardModel } from './WaterfallView';
+import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
 import GraphRunView from './GraphRunView';
 import InspectorPanel from './InspectorPanel';
 
@@ -55,6 +55,10 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
   const [graphColorMode, setGraphColorMode] = useState('kind');
   // 结构树宽自适应（DEMO syncTreeWidth 语义），由 WaterfallView 测量回报
   const [treeWidth, setTreeWidth] = useState(300);
+  // P0-4 业务步骤过滤（隐藏 HTTP/DB 系统噪声）
+  const [businessFilterOn, setBusinessFilterOn] = useState(false);
+  // C-2 循环组默认折叠（保存展开的 grp key）
+  const [loopExpanded, setLoopExpanded] = useState(new Set());
   const [readerText, setReaderText] = useState(null);
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerCopied, setReaderCopied] = useState(false);
@@ -119,6 +123,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
     setSlowMark(true);
     setReaderOpen(false);
     setReaderText(null);
+    setLoopExpanded(new Set());
     // 焦点落关闭按钮（§7.2 无障碍）
     setTimeout(() => { if (closeBtnRef.current) closeBtnRef.current.focus(); }, 0);
     // 仅在数据就绪（有 span）时改写 hash：详情异步到达前的首渲染会把深链 sel 抹掉
@@ -223,18 +228,21 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
     return keep;
   }, [tvd, criticalOnly]);
 
-  const visibleSet = useMemo(() => {
+  // 行隐藏集合（对象筛选 + 业务步骤过滤；demo kind-hidden 逐行语义）
+  const hiddenSet = useMemo(() => {
     if (!tvd) return new Set();
-    let vis = computeVisibility(tvd, { kindFilter: kindFilter || new Set(Object.keys(TVD_KIND)), errorOnly: errClosure });
-    if (criticalSet) vis = new Set([...vis].filter((id) => criticalSet.has(id)));
-    return vis;
-  }, [tvd, kindFilter, errClosure, criticalSet]);
+    return computeKindHidden(tvd, kindFilter || new Set(Object.keys(TVD_KIND)), businessFilterOn);
+  }, [tvd, kindFilter, businessFilterOn]);
 
-  // 搜索未命中行灰显（demo applyDim 语义），不隐藏
-  const searchDim = useMemo(
-    () => (tvd ? computeSearchDim(tvd, visibleSet, q) : new Set()),
-    [tvd, visibleSet, q],
-  );
+  // 灰显分层（demo applyDim）：仅看错误=dim；关键路径/搜索=half
+  const { dim: dimSet, half: halfSet } = useMemo(() => {
+    if (!tvd) return { dim: new Set(), half: new Set() };
+    return computeDimSets(tvd, new Set(tvd.spans.map((sp) => sp.id)), {
+      errorClosureSet: errClosure,
+      criticalSet,
+      q,
+    });
+  }, [tvd, errClosure, criticalSet, q]);
 
   const slowMarks = useMemo(
     () => (tvd ? computeSlowMarks(tvd, slowMark) : { rankOf: new Map(), aggCount: new Map(), dim: new Set() }),
@@ -243,8 +251,8 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
 
   /* ── 搜索 Enter 循环命中（§7.5） ── */
   const matchSeq = useMemo(
-    () => (q ? tvd.spans.filter((sp) => visibleSet.has(sp.id)).map((sp) => sp.id) : []),
-    [tvd, q, visibleSet],
+    () => (q ? tvd.spans.filter((sp) => !hiddenSet.has(sp.id)).map((sp) => sp.id) : []),
+    [tvd, q, hiddenSet],
   );
   const matchCursor = useRef(-1);
   const onSearchKey = (e) => {
@@ -279,7 +287,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
   /* ── 行键盘导航（§7.5）：↑/↓ 移动选中，← 折叠，→ 展开 ── */
   const onRowKeyDown = (e) => {
     if (!tvd) return;
-    const seq = tvd.order.filter((id) => visibleSet.has(id));
+    const seq = tvd.order.filter((id) => !hiddenSet.has(id));
     if (seq.length === 0) return;
     const curIdx = seq.indexOf(selectedId);
     if (e.key === 'ArrowDown') {
@@ -300,6 +308,14 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
       const next = new Set(prev || []);
       if (next.has(id)) next.delete(id); else next.add(id);
       setCollapseAll(next.size === 0);
+      return next;
+    });
+  };
+
+  const toggleLoop = (grp) => {
+    setLoopExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(grp)) next.delete(grp); else next.add(grp);
       return next;
     });
   };
@@ -612,8 +628,11 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
               tvd={tvd}
               expanded={expanded || new Set()}
               selectedId={selectedId}
-              visibleSet={visibleSet}
-              searchDim={searchDim}
+              hiddenSet={hiddenSet}
+              dimSet={dimSet}
+              halfSet={halfSet}
+              loopExpanded={loopExpanded}
+              onToggleLoop={toggleLoop}
               slowMarks={slowMarks}
               onToggle={toggleNode}
               onSelect={select}
@@ -622,12 +641,15 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
               onCollapseAll={collapseAllToggle}
               onHoverSpan={onHoverSpan}
               onTreeWidthChange={setTreeWidth}
+              businessFilterOn={businessFilterOn}
+              onToggleBusinessFilter={() => setBusinessFilterOn((v) => !v)}
             />
           ) : (
             <GraphRunView
               tvd={tvd}
               selectedId={selectedId}
               onSelect={select}
+              onHoverSpan={onHoverSpan}
               graphColorMode={graphColorMode}
               onGraphColorMode={setGraphColorMode}
             />

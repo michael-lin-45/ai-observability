@@ -37,6 +37,7 @@ async function pickTrace(request) {
   const nodeSpan = flat.find((s) => String(s.spanKind).toUpperCase() === 'GRAPH_NODE');
   return {
     traceId: detail.traceId,
+    graphDefinition: detail.graphDefinition || null,
     ttftMs: detail.e2eFirstMs ?? detail.ttftMs ?? detail.ttft,
     durMs: detail.totalDurationMs ?? detail.durationMs,
     graphRunSpanId: runSpan ? runSpan.spanId : null,
@@ -222,6 +223,32 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     // 允许 3s 余量收集异步 console
     await page.waitForTimeout(3000);
     expect(errors).toEqual([]);
+  });
+
+  test('090 P1 定义拓扑：有 graphDefinition 的 trace 渲染未执行节点与条件边标注', async ({ page, request }) => {
+    test.setTimeout(120000);
+    await getPicked(request);
+    if (!picked || !picked.graphDefinition) test.skip(true, '后端无带图定义的 trace');
+    await page.goto(`${base}/trace#trace=${picked.traceId}&view=graph`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    const svg = page.getByTestId('tvd-gsvg');
+    await expect(svg).toBeVisible({ timeout: 10000 });
+    // 工具条出现「图定义快照」与「展开原子步骤」（P2-1）
+    await expect(page.getByText('图定义快照')).toBeVisible();
+    await expect(page.getByTestId('tvd-gexpand')).toBeVisible();
+    const body = await svg.evaluate((el) => el.textContent);
+    // 条件边标注（已触发/未触发至少各一，视 Run 路径而定至少出现一种）
+    expect(body).toMatch(/已触发|未触发/);
+    // 未执行节点存在（含定义节点数 > occ 数时）
+    const unexecuted = await svg.locator('[data-unexecuted]').count();
+    const executedCount = await svg.locator('.g-node:not([data-unexecuted])').count();
+    expect(executedCount).toBeGreaterThan(0);
+    if (unexecuted > 0) {
+      // 点击未执行节点不伪造选中（dtitle 不变）
+      const before = await page.getByTestId('tvd-dtitle').textContent();
+      await svg.locator('[data-unexecuted]').first().click();
+      expect(await page.getByTestId('tvd-dtitle').textContent()).toBe(before);
+    }
   });
 
   test('088 窄屏（1024px）无横向溢出', async ({ page, request }) => {

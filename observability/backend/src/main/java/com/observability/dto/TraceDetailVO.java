@@ -54,6 +54,8 @@ public class TraceDetailVO {
     private Long traceStartEpochMs;
     /** E2E 首响（RUN-003「服务端返回首个可见内容耗时」口径）：请求接收 → 首个回复内容，取首个 llm.first_token_time 相对 trace 起点 */
     private Long e2eFirstMs;
+    /** 图定义快照（0906 P1：Agent 随 GRAPH_RUN span 上报的 graph.definition JSON），无则前端降级执行链 */
+    private String graphDefinition;
 
     // ── 重路由 (reRoute) ──
     /** 是否发生重路由：一条 trace 内出现 >1 个 L0（领域路由）span */
@@ -134,6 +136,8 @@ public class TraceDetailVO {
     public void setTraceStartEpochMs(Long traceStartEpochMs) { this.traceStartEpochMs = traceStartEpochMs; }
     public Long getE2eFirstMs() { return e2eFirstMs; }
     public void setE2eFirstMs(Long e2eFirstMs) { this.e2eFirstMs = e2eFirstMs; }
+    public String getGraphDefinition() { return graphDefinition; }
+    public void setGraphDefinition(String graphDefinition) { this.graphDefinition = graphDefinition; }
 
     // ── 重路由 Getters/Setters ──
 

@@ -348,13 +348,97 @@ describe('TC-TVD-050~052 运行视图', () => {
     expect(screen.getByTestId('tvd-dtitle')).toHaveTextContent('bank.transfer');
   });
 
-  test('无 Graph Run 空态', () => {
+  test('09-A 降级链：无 GRAPH_RUN 的 trace 渲染业务步骤链（不再空白）', () => {
     openDrawer({
       spanTree: [trace.spanTree[0].children[0]],
       waterfallSpans: trace.waterfallSpans.slice(1),
     });
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    // 降级链：业务 span（图节点/LLM）按时序成节点
+    const svg = screen.getByTestId('tvd-gsvg');
+    expect(svg.querySelector('[data-kind="node"]')).toBeTruthy();
+    expect(svg.querySelector('[data-kind="llm"]')).toBeTruthy();
+  });
+
+  test('09-A 降级链：纯系统调用（仅 HTTP）为空态', () => {
+    openDrawer({
+      spanTree: [{
+        spanId: 'http-only',
+        parentSpanId: null,
+        operationName: 'GET /health',
+        spanKind: 'HTTP',
+        durationMs: 5,
+        attributes: {},
+        children: [],
+      }],
+      waterfallSpans: [],
+    });
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     expect(screen.getByTestId('tvd-graph-empty')).toBeInTheDocument();
+  });
+
+  test('P1 定义拓扑：有 graphDefinition 时画未执行节点（#fafafa）且条件边标注', () => {
+    const withDef = {
+      ...trace,
+      // occ 补全 paramRouter→executeTransfer，使 CONTINUE 条件边命中
+      spanTree: [{
+        ...trace.spanTree[0],
+        children: [
+          ...trace.spanTree[0].children,
+          {
+            spanId: 'node-param',
+            parentSpanId: 'graph-run',
+            operationName: 'agent.graph.node paramRouter',
+            spanKind: 'GRAPH_NODE',
+            nodeId: 'paramRouter',
+            outcome: 'OK',
+            statusCode: 'UNSET',
+            durationMs: 3,
+            attributes: {},
+            children: [],
+          },
+          {
+            spanId: 'node-exec',
+            parentSpanId: 'graph-run',
+            operationName: 'agent.graph.node executeTransfer',
+            spanKind: 'GRAPH_NODE',
+            nodeId: 'executeTransfer',
+            outcome: 'OK',
+            statusCode: 'UNSET',
+            durationMs: 7,
+            attributes: {},
+            children: [],
+          },
+        ],
+      }],
+      waterfallSpans: [
+        ...trace.waterfallSpans,
+        { spanId: 'node-param', startOffsetMs: 480, durationMs: 3 },
+        { spanId: 'node-exec', startOffsetMs: 483, durationMs: 7 },
+      ],
+      graphDefinition: JSON.stringify({
+        graphId: 'bank.transfer',
+        nodes: [{ id: 'extractParams' }, { id: 'paramRouter' }, { id: 'executeTransfer' }, { id: 'humanReview' }],
+        edges: [
+          { from: 'extractParams', to: 'paramRouter' },
+          { from: 'paramRouter', cond: { WAIT: 'humanReview', CONTINUE: 'executeTransfer' } },
+          { from: 'executeTransfer', to: '__end__' },
+        ],
+      }),
+    };
+    render(<TraceDetailDrawer visible trace={withDef} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    const svg = screen.getByTestId('tvd-gsvg');
+    // 已执行节点正常，未执行节点标记 #fafafa
+    expect(svg.querySelector('[data-nodeid="humanReview"]')).toBeTruthy();
+    expect(svg.querySelector('[data-unexecuted]')).toBeTruthy();
+    // 条件边标签：已触发/未触发
+    expect(svg.textContent).toContain('已触发');
+    expect(svg.textContent).toContain('未触发');
+    // 点击未执行节点不选中（dtitle 保持 ROOT）
+    const before = screen.getByTestId('tvd-dtitle').textContent;
+    fireEvent.click(svg.querySelector('[data-nodeid="humanReview"]'));
+    expect(screen.getByTestId('tvd-dtitle').textContent).toBe(before);
   });
 });
 

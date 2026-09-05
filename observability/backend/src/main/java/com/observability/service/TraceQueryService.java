@@ -341,6 +341,16 @@ public class TraceQueryService {
             vo.setE2eFirstMs(firstTokenEpoch - traceStartMs);
         }
 
+        // ── 图定义快照（0906 P1-2）：取 GRAPH_RUN span 的 graph.definition 属性透传给前端 ──
+        for (var s : spans) {
+            Map<String, String> spanAttrs = parseAttributes(s.getAttributes());
+            String def = spanAttrs.get("graph.definition");
+            if (def != null && !def.isBlank()) {
+                vo.setGraphDefinition(def);
+                break;
+            }
+        }
+
         // ── 重路由 (reRoute) 检测 ──
         // 一条 trace 内出现 >1 个 L0（领域路由）span → 发生过重路由。
         // 生成完整分层路径（含回环），供前端显示 "↻ 重路由" 横幅。

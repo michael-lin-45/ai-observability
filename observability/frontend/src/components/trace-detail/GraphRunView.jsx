@@ -1,13 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtTok } from './tvdTokens';
+import { buildBusinessChain, spanForNodeId, FOLDED_KINDS } from './tvdModel';
 
 /**
- * GraphRunView — 运行视图（规格 §5）：gtools 冻结工具条 + SVG 执行画布。
+ * GraphRunView — 运行视图（规格 §5 + 0906 整合方案 P0-6/P1）：
  *
- * 真实数据为本次 Run 的 GRAPH_NODE 执行序列（无图定义层数据），画布按执行链渲染：
- * 节点 140×48 rx8 + 下缘徽章条（耗时·占比 / tokens），START/END 虚线胶囊；
- * 回放按执行次序渐次点亮（runedge + pulse），节点点击 select 对应 Span（§5.5 第 1 层）。
- * 图定义层（router 菱形/条件边/gseg）待后端补充数据后启用，见遗留问题清单。
+ * - 有 graph.definition（Agent 快照）→ **定义拓扑**：全部定义节点（未执行 #fafafa）、
+ *   条件边「已触发/未触发」、执行点亮回放；LLM/RAG/MCP 默认不进拓扑（P2-1 开关展开）；
+ * - 无定义（历史数据）→ **降级 09-A 业务步骤链（收窄版）**：业务 kind span 按时序
+ *   排列（含 LLM/RAG/MCP），HTTP/DB 折叠为父节点徽章，循环折叠 ×N；
+ * - 两种形态共用节点组件/回放器/hover 弹卡；节点点击 → Inspector（单一详情入口）。
  */
 
 const NODE_W = 140;
@@ -16,63 +18,121 @@ const GAP_X = 44;
 const ROW_STEP = 132;
 const PER_ROW = 5;
 const MARGIN_Y = 48;
-/** 节点网格起点：START 胶囊（x=16..80）与 END 胶囊（行尾 +16..+80）不与节点重叠（0905 反馈修复） */
 const GRID_X0 = 104;
 const END_CAPSULE_W = 64;
 
-/** 从 TVD spans 收集执行链：GRAPH_RUN 下的 GRAPH_NODE 序列，按实际执行时序（起点偏移升序）排序（0905 修正回放顺序）。 */
-export function collectExecChain(tvd) {
-  const runs = [];
-  for (const sp of tvd.spans) {
-    if (sp.type !== 'graph') continue;
-    const chain = [];
-    const walk = (node) => {
-      for (const c of node.children || []) {
-        if (c.type === 'node') chain.push(c);
-        walk(c);
-      }
-    };
-    walk(sp);
-    // DFS 序 ≠ 实际执行序（spanTree 装配顺序不保证时序）；按起点偏移稳定排序
-    chain.forEach((n, i) => { n._ord = i; });
-    chain.sort((a, b) => ((a.s ?? 0) - (b.s ?? 0)) || (a._ord - b._ord));
-    runs.push({ runSpan: sp, chain });
-  }
-  return runs;
-}
-
-/** 布局：执行链 → 节点坐标 + 连续回环弧线；跨行折行走右侧回绕。 */
-export function layoutChain(chain) {
-  const nodes = chain.map((sp, i) => ({
-    span: sp,
+function layoutItems(items) {
+  return items.map((it, i) => ({
+    ...it,
     idx: i,
     row: Math.floor(i / PER_ROW),
-    col: i % PER_ROW,
     x: GRID_X0 + (i % PER_ROW) * (NODE_W + GAP_X),
     y: MARGIN_Y + Math.floor(i / PER_ROW) * ROW_STEP,
   }));
-  const byIdx = nodes;
-  const edges = [];
-  for (let i = 0; i + 1 < byIdx.length; i += 1) {
-    const a = byIdx[i];
-    const b = byIdx[i + 1];
-    edges.push({ from: a, to: b, loop: b.nodeSpanBack || false });
-  }
-  return { nodes, edges };
 }
 
-export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode, onGraphColorMode }) {
-  const runs = useMemo(() => collectExecChain(tvd), [tvd]);
+export default function GraphRunView({
+  tvd,
+  selectedId,
+  onSelect,
+  graphColorMode,
+  onGraphColorMode,
+  onHoverSpan,
+}) {
+  const isDefinition = !!tvd.graphDef;
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const [legendDim, setLegendDim] = useState(null);
+  const [expandAtomic, setExpandAtomic] = useState(false); // P2-1，默认关
   const playTimers = useRef([]);
   const svgRef = useRef(null);
+  const stepSeq = useRef(-1);
 
   const clearTimers = () => { playTimers.current.forEach(clearTimeout); playTimers.current = []; };
   React.useEffect(() => () => clearTimers(), []);
 
-  const litEdge = useRef(null);
-  const litNode = useRef(null);
+  /* ── 显示序列与边 ── */
+  const { items, edges, runsLabel } = useMemo(() => {
+    if (isDefinition) {
+      // 定义拓扑：定义节点顺序布局；router = 含条件出边的节点
+      const routerIds = new Set(
+        tvd.graphDef.edges.filter((e) => e.cond).map((e) => e.from),
+      );
+      const raw = tvd.graphDef.nodes.map((dn) => {
+        const span = spanForNodeId(tvd, dn.id);
+        const executed = tvd.occ.includes(dn.id);
+        return {
+          defNode: dn,
+          span: executed ? span : null,
+          executed,
+          isRouter: routerIds.has(dn.id),
+          folded: [],
+          loopCount: 1,
+        };
+      });
+      if (expandAtomic) {
+        // P2-1：把已执行节点内的 LLM/RAG/MCP 子调用插入其后（Langfuse Expanded 形态）
+        const withAtomic = [];
+        for (const it of raw) {
+          withAtomic.push(it);
+          if (it.span && it.executed) {
+            for (const child of it.span.children || []) {
+              if (!FOLDED_KINDS.includes(child.type)) {
+                withAtomic.push({ span: child, executed: true, atomic: true, folded: [], loopCount: 1 });
+              }
+            }
+          }
+        }
+        var displayItems = withAtomic;
+      } else {
+        displayItems = raw;
+      }
+      const items = layoutItems(displayItems);
+      const edges = [];
+      tvd.graphDef.edges.forEach((e) => {
+        const fromIdx = displayItems.findIndex((it) => it.defNode && it.defNode.id === e.from);
+        if (e.cond) {
+          // 每个条件目标一条边（DEMO 形态：已触发/未触发各自独立标注）
+          for (const [value, toId] of Object.entries(e.cond)) {
+            const toIdx = displayItems.findIndex((it) => it.defNode && it.defNode.id === toId);
+            if (toIdx >= 0) edges.push({ from: fromIdx, to: toIdx, cond: { [value]: toId }, label: value });
+          }
+        } else {
+          const toIdx = displayItems.findIndex((it) => it.defNode && it.defNode.id === e.to);
+          if (toIdx >= 0) edges.push({ from: fromIdx, to: toIdx, cond: null });
+        }
+      });
+      const runSpans = tvd.spans.filter((sp) => sp.type === 'graph');
+      return {
+        items,
+        edges,
+        runsLabel: `${runSpans.map((r) => `Run ${r.id.slice(0, 8)} · ${r.outcome}`).join('  ')} · 图定义快照`,
+      };
+    }
+    // 降级 09-A 业务步骤链（收窄版）：业务 span 按时序，跨 Run 合并一条链
+    const items = layoutItems(buildBusinessChain(tvd));
+    const edges = [];
+    for (let i = 0; i + 1 < items.length; i += 1) edges.push({ from: i, to: i + 1, cond: null });
+    const runSpans = tvd.spans.filter((sp) => sp.type === 'graph');
+    return {
+      items,
+      edges,
+      runsLabel: runSpans.length > 0
+        ? `${runSpans.map((r) => `Run ${r.id.slice(0, 8)} · ${r.outcome}`).join('  ')} · 业务步骤链`
+        : '业务步骤链',
+    };
+  }, [tvd, isDefinition, expandAtomic]);
+
+  /* ── 回放序列：逐节点 + 进入该节点的边 ── */
+  const buildSteps = () => {
+    const steps = [];
+    items.forEach((it, idx) => {
+      if (it.executed === false) return;
+      const inEdge = edges.findIndex((e) => e.to === idx);
+      if (inEdge >= 0) steps.push({ type: 'edge', idx: inEdge });
+      steps.push({ type: 'node', idx });
+    });
+    return steps;
+  };
 
   const applyLit = (edgeIdx, nodeIdx) => {
     document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
@@ -80,28 +140,23 @@ export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode
     if (edgeIdx != null) {
       const el = document.querySelector(`#tvd-gsvg [data-edge="${edgeIdx}"]`);
       if (el) el.classList.add('runedge');
-      litEdge.current = edgeIdx;
     }
     if (nodeIdx != null) {
       const el = document.querySelector(`#tvd-gsvg [data-node="${nodeIdx}"]`);
-      if (el) el.classList.add('pulse');
-      litNode.current = nodeIdx;
-      setTimeout(() => el && el.classList.remove('pulse'), 700);
+      if (el) {
+        el.classList.add('pulse');
+        setTimeout(() => el.classList.remove('pulse'), 700);
+      }
     }
   };
 
   const playAll = () => {
     clearTimers();
-    const maxSteps = runs.reduce((a, r) => Math.max(a, r.chain.length * 2), 0);
     let t = 0;
-    for (let step = 0; step < maxSteps; step += 1) {
-      const isNode = step % 2 === 1;
-      const idx = Math.floor(step / 2);
-      const runIdx = 0;
-      const chain = runs[runIdx] ? runs[runIdx].chain : [];
-      if (idx >= chain.length) break;
+    for (const step of buildSteps()) {
+      const { type, idx } = step;
       playTimers.current.push(setTimeout(
-        () => applyLit(isNode ? null : idx, isNode ? idx : null),
+        () => applyLit(type === 'edge' ? idx : null, type === 'node' ? idx : null),
         t,
       ));
       t += 700;
@@ -110,16 +165,14 @@ export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode
 
   const playStep = () => {
     clearTimers();
-    const chain = runs[0] ? runs[0].chain : [];
-    const total = chain.length * 2;
-    const next = (stepSeq.current + 1) % total;
-    stepSeq.current = next;
-    const isNode = next % 2 === 1;
-    applyLit(isNode ? null : Math.floor(next / 2), isNode ? Math.floor(next / 2) : null);
+    const steps = buildSteps();
+    if (steps.length === 0) return;
+    stepSeq.current = (stepSeq.current + 1) % steps.length;
+    const { type, idx } = steps[stepSeq.current];
+    applyLit(type === 'edge' ? idx : null, type === 'node' ? idx : null);
   };
-  const stepSeq = useRef(-1);
 
-  /** 保存图片（规格 §5.9）：SVG 序列化 → canvas → PNG/JPEG。 */
+  /* ── 保存图片（规格 §5.9） ── */
   const saveImage = (fmt) => {
     setSaveMenuOpen(false);
     const svg = svgRef.current;
@@ -149,23 +202,25 @@ export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode
       };
       img.src = url;
     } catch (e) {
-      /* 导出失败静默（demo 同策略），控制台留痕 */
       console.warn('[TVD] graph export failed:', e);
     }
   };
 
-  if (runs.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview" style={{ display: 'flex' }}>
         <div className="tvd-gtools">运行视图</div>
         <div className="tvd-gbody">
           <div className="tvd-empty" data-testid="tvd-graph-empty">
-            该 Trace 无 Graph Run（不含 agent.graph.* span），请在瀑布分析查看
+            该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看
           </div>
         </div>
       </div>
     );
   }
+
+  const kindsInCanvas = [...new Set(items.map((it) => nodeKind(it)))];
+  const selIdx = selectedId ? items.findIndex((it) => it.span && it.span.id === selectedId) : -1;
 
   return (
     <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview" style={{ display: 'flex' }}>
@@ -188,6 +243,19 @@ export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode
         >
           按状态着色
         </button>
+        {isDefinition && (
+          <button
+            className="tvd-tgl"
+            id="tvd-gexpand"
+            type="button"
+            title="把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认关）"
+            aria-pressed={expandAtomic}
+            onClick={() => setExpandAtomic((v) => !v)}
+            data-testid="tvd-gexpand"
+          >
+            展开原子步骤
+          </button>
+        )}
         <div className="tvd-menu-wrap" id="tvd-save-wrap">
           <button
             className="tvd-tgl"
@@ -208,91 +276,115 @@ export default function GraphRunView({ tvd, selectedId, onSelect, graphColorMode
             </div>
           </div>
         </div>
-        {runs.map((r) => (
-          <span key={r.runSpan.id}>
-            Run {r.runSpan.id.slice(0, 8)} · {r.runSpan.outcome}
-          </span>
-        ))}
+        <span>{runsLabel}</span>
         <span id="tvd-glegend" aria-label="Graph 节点类型图例">
-          {Object.entries(TVD_KIND)
-            .filter(([key]) => runs.some((r) => r.chain.some((n) => n.type === key)))
-            .map(([key, k]) => (
-              <button
-                key={key}
-                type="button"
-                className={`tvd-chipT${legendDim && legendDim !== key ? ' off' : ''}`}
-                data-kind={key}
-                style={{ color: k.c, borderColor: `${k.c}55` }}
-                onClick={() => setLegendDim((cur) => (cur === key ? null : key))}
-              >
-                {k.label}
-              </button>
-            ))}
+          {presentKinds(kindsInCanvas).map(([key, k]) => (
+            <button
+              key={key}
+              type="button"
+              className={`tvd-chipT${legendDim && legendDim !== key ? ' off' : ''}`}
+              data-kind={key}
+              style={{ color: k.c, borderColor: `${k.c}55` }}
+              onClick={() => setLegendDim((cur) => (cur === key ? null : key))}
+            >
+              {k.label}
+            </button>
+          ))}
         </span>
       </div>
       <div className="tvd-gbody">
-        {runs.map((run, i) => (
-          <GraphCanvas
-            key={run.runSpan.id}
-            run={run}
-            runIndex={i}
-            tvd={tvd}
-            total={tvd.totalMs}
-            selectedId={selectedId}
-            onSelect={onSelect}
-            colorMode={graphColorMode}
-            legendDim={legendDim}
-            svgRef={i === 0 ? svgRef : null}
-          />
-        ))}
+        <GraphCanvas
+          items={items}
+          edges={edges}
+          tvd={tvd}
+          total={tvd.totalMs}
+          selectedId={selectedId}
+          selIdx={selIdx}
+          onSelect={onSelect}
+          onHoverSpan={onHoverSpan}
+          colorMode={graphColorMode}
+          legendDim={legendDim}
+          isDefinition={isDefinition}
+          svgRef={svgRef}
+        />
       </div>
     </div>
   );
 }
 
-function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMode, legendDim, svgRef }) {
-  const svgId = runIndex === 0 ? 'tvd-gsvg' : `tvd-gsvg-${runIndex}`;
-  const testId = runIndex === 0 ? 'tvd-gsvg' : `tvd-gsvg-${runIndex}`;
-  const markerId = runIndex === 0 ? 'tvdarr' : `tvdarr-${runIndex}`;
-  const { nodes, edges } = useMemo(() => layoutChain(run.chain), [run]);
-  const chainLen = run.chain.length;
-  const rows = Math.max(1, Math.ceil(chainLen / PER_ROW));
-  const lastNode = nodes[nodes.length - 1];
+/** 节点显示 kind：条件出边节点 → router（金色菱形）；其余用 span kind / 定义缺省 node。 */
+function nodeKind(item) {
+  if (item.isRouter) return 'router';
+  if (item.atomic) return item.span.type;
+  if (item.defNode) return item.span ? item.span.type : 'node';
+  return item.span.type;
+}
+
+const KIND_CHIP_ORDER = ['graph', 'node', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
+
+function presentKinds(kinds) {
+  return KIND_CHIP_ORDER
+    .filter((k) => kinds.includes(k))
+    .map((k) => [k, k === 'router'
+      ? { label: '路由', c: '#b8860b' }
+      : (TVD_KIND[k] || { label: k, c: '#8c8c8c' })]);
+}
+
+function GraphCanvas({
+  items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, colorMode, legendDim, svgRef,
+}) {
+  const rows = Math.max(1, ...items.map((it) => it.row + 1));
+  const last = items[items.length - 1];
   const vbW = Math.max(
     GRID_X0 + PER_ROW * NODE_W + (PER_ROW - 1) * GAP_X,
-    (lastNode ? lastNode.x + NODE_W + 16 + END_CAPSULE_W : 0) + 16,
+    (last ? last.x + NODE_W + 16 + END_CAPSULE_W : 0) + 16,
   );
   const vbH = MARGIN_Y * 2 + (rows - 1) * ROW_STEP + NODE_H + 60;
-  const byId = tvd.byId;
 
-  const nodeFill = (sp) => {
-    if (colorMode === 'status') {
-      return sp.err ? '#fef2f2' : '#f0fdf4';
-    }
+  const nodeFill = (it) => {
+    if (it.executed === false) return '#fafafa'; // 规格 §5.4 未执行态
+    if (colorMode === 'status') return it.span && it.span.err ? '#fef2f2' : '#f0fdf4';
     return '#ffffff';
   };
-  const nodeStroke = (sp) => {
-    if (colorMode === 'status' && sp.err) return 'var(--tvd-error)';
-    return TVD_KIND[sp.type].c;
+  const nodeStroke = (it) => {
+    if (it.executed === false) return '#b7b7b7';
+    if (colorMode === 'status' && it.span && it.span.err) return 'var(--tvd-error)';
+    return kindColor(it);
   };
 
-  const selNodeId = selectedId
-    ? nodes.find((n) => n.span.id === selectedId || (n.span.grp && byId.get(selectedId)?.grp === n.span.grp))?.idx
-    : null;
+  // U2 防重叠：同一 from 节点的多条条件边标签按 18px 步进垂直错位
+  const condLabelRow = {};
+  edges.forEach((e) => {
+    if (e.cond) {
+      const key = `${e.from}`;
+      condLabelRow[key] = (condLabelRow[key] || 0) + 1;
+      e.labelRow = condLabelRow[key] - 1;
+    }
+  });
+
+  /** 条件边命中：from 的下一执行节点 === 条件目标之一 → 已触发。 */
+  const edgeCondHit = (e) => {
+    const fromIt = items[e.from];
+    if (!e.cond || !fromIt) return false;
+    const fromId = fromIt.defNode ? fromIt.defNode.id : fromIt.span?.nodeId;
+    const fromOcc = tvd.occ.indexOf(fromId);
+    if (fromOcc < 0 || fromOcc + 1 >= tvd.occ.length) return false;
+    return Object.values(e.cond).includes(tvd.occ[fromOcc + 1]);
+  };
 
   return (
     <div className="tvd-gsvgbox" id="tvd-gbox">
       <div className="tvd-gscroll">
         <svg
-          id={svgId}
+          id="tvd-gsvg"
           ref={svgRef}
           viewBox={`0 0 ${vbW} ${vbH}`}
           role="img"
-          aria-label="Graph 执行链画布"
-          data-testid={testId}
+          aria-label="Graph 执行画布"
+          data-testid="tvd-gsvg"
         >
           <defs>
-            <marker id={markerId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0 0L10 5L0 10z" fill="#a8a4b3" />
             </marker>
           </defs>
@@ -312,110 +404,151 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
             <text className="g-elabel" textAnchor="middle" x={48} y={MARGIN_Y + 32}>START</text>
           </g>
 
-          {/* 执行链边 */}
+          {/* 边（定义边/链边；条件边虚线 + 已触发/未触发） */}
           {edges.map((e, i) => {
-            const { from, to } = e;
-            const sameRow = from.row === to.row;
+            const a = items[e.from];
+            const b = items[e.to];
+            if (!a || !b) return null;
+            const condHit = e.cond ? edgeCondHit(e) : null;
             let d;
-            if (sameRow) {
-              d = `M ${from.x + NODE_W},${from.y + NODE_H / 2} L ${to.x - 6},${to.y + NODE_H / 2}`;
-            } else if (to.row > from.row) {
-              const x1 = from.x + NODE_W / 2;
-              const y1 = from.y + NODE_H;
-              const x2 = to.x + NODE_W / 2;
-              const y2 = to.y;
+            if (a.row === b.row && b.x > a.x && b.x - a.x <= NODE_W + GAP_X + 2) {
+              d = `M ${a.x + NODE_W},${a.y + NODE_H / 2} L ${b.x - 6},${b.y + NODE_H / 2}`;
+            } else if (b.y > a.y) {
+              const x1 = a.x + NODE_W / 2;
+              const y1 = a.y + NODE_H;
+              const x2 = b.x + NODE_W / 2;
+              const y2 = b.y;
               d = `M ${x1},${y1} L ${x1},${(y1 + y2) / 2} L ${x2},${(y1 + y2) / 2} L ${x2},${y2 - 6}`;
             } else {
-              // 回绕（跨行向回连）：走行间空隙
-              const x1 = from.x + NODE_W / 2;
-              const y1 = from.y + NODE_H / 2;
-              const x2 = to.x + NODE_W / 2;
-              const y2 = to.y + NODE_H / 2;
+              const x1 = a.x + NODE_W / 2;
+              const y1 = a.y + NODE_H / 2;
+              const x2 = b.x + NODE_W / 2;
+              const y2 = b.y + NODE_H / 2;
               d = `M ${x1},${y1} C ${x1},${y1 - 56} ${x2},${y2 - 56} ${x2},${y2}`;
             }
             return (
-              <path
-                key={i}
-                data-edge={i}
-                className="g-edge"
-                d={d}
-                markerEnd={`url(#${markerId})`}
-              />
+              <g key={`edge-${i}`}>
+                <path
+                  data-edge={i}
+                  className={`g-edge${e.cond ? ' cond' : ''}${condHit === false ? ' unused' : ''}`}
+                  d={d}
+                  markerEnd="url(#tvdarr)"
+                />
+                {e.cond && (
+                  <text className={`g-elabel${condHit ? ' hit' : ''}`} textAnchor="middle" x={b.x + NODE_W / 2} y={b.y - 20}>
+                    <tspan x={b.x + NODE_W / 2} dy="0">{e.label}</tspan>
+                    <tspan x={b.x + NODE_W / 2} dy="15">{condHit ? '已触发' : '未触发'}</tspan>
+                  </text>
+                )}
+              </g>
             );
           })}
 
           {/* START → 首节点 */}
-          {nodes.length > 0 && (
+          {items.length > 0 && (
             <path
               className="g-edge"
-              d={`M 80,${MARGIN_Y + 28} L ${nodes[0].x - 6},${nodes[0].y + NODE_H / 2}`}
-              markerEnd={`url(#${markerId})`}
+              d={`M 80,${MARGIN_Y + 28} L ${items[0].x - 6},${items[0].y + NODE_H / 2}`}
+              markerEnd="url(#tvdarr)"
             />
           )}
 
-          {/* END 桩（幽灵元素，pointer-events:none） */}
-          {nodes.length > 0 && (() => {
-            const last = nodes[nodes.length - 1];
+          {/* END 桩（幽灵元素，跟随末节点行） */}
+          {items.length > 0 && (() => {
+            const lastIt = items[items.length - 1];
             return (
               <g pointerEvents="none">
-                <rect x={last.x + NODE_W + 16} y={last.y + 6} width={END_CAPSULE_W} height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
-                <text className="g-elabel" textAnchor="middle" x={last.x + NODE_W + 16 + END_CAPSULE_W / 2} y={last.y + 28}>END</text>
+                <rect x={lastIt.x + NODE_W + 16} y={lastIt.y + 6} width={END_CAPSULE_W} height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
+                <text className="g-elabel" textAnchor="middle" x={lastIt.x + NODE_W + 16 + END_CAPSULE_W / 2} y={lastIt.y + 28}>END</text>
               </g>
             );
           })()}
 
           {/* 节点 */}
-          {nodes.map((n) => {
-            const sp = n.span;
-            const k = TVD_KIND[sp.type];
-            const selected = selNodeId === n.idx;
-            const tokTotal = sp.tok ? (sp.tok[0] || 0) + (sp.tok[1] || 0) : 0;
-            const badgeLines = [
-              `${fmtD(sp.d)} · ${total > 0 ? Math.round((sp.d / total) * 100) : 0}%${sp.loopCount > 1 ? ` · 循环×${sp.loopCount}` : ''}`,
-            ];
-            if (sp.loopRep && sp.loopTokens > 0) badgeLines.push(`${fmtTok(sp.loopTokens)} token`);
-            else if (tokTotal > 0) badgeLines.push(`${fmtTok(tokTotal)} token`);
-            else if (sp.err) badgeLines[0] = `${fmtD(sp.d)} · 失败`;
-            const badgeH = 18 + 16 * (badgeLines.length - 1);
-            const dimByLegend = legendDim && sp.type !== legendDim;
+          {items.map((it) => {
+            const kindKey = nodeKind(it);
+            const k = kindKey === 'router'
+              ? { label: '路由', en: 'ROUTER', c: '#b8860b', ink: '#8a6508', rgb: '184,134,11' }
+              : (TVD_KIND[kindKey] || TVD_KIND.other);
+            const sp = it.span;
+            const selected = selIdx === it.idx;
+            const unexecuted = it.executed === false;
+            const tokTotal = sp && sp.tok ? (sp.tok[0] || 0) + (sp.tok[1] || 0) : 0;
+            const badgeLines = [];
+            if (unexecuted) {
+              badgeLines.push('未执行');
+            } else {
+              badgeLines.push(`${fmtD(it.span.d)} · ${total > 0 ? Math.round((it.span.d / total) * 100) : 0}%${it.loopCount > 1 ? ` · 循环×${it.loopCount}` : ''}`);
+              if (tokTotal > 0) badgeLines.push(`${fmtTok(tokTotal)} token`);
+              else if (it.span.err) badgeLines[0] = `${fmtD(it.span.d)} · 失败`;
+              for (const f of it.folded || []) {
+                badgeLines.push(`${(TVD_KIND[f.kind] || {}).label || f.kind} ×${f.count} · ${fmtD(f.ms)}`);
+              }
+            }
+            const badgeH = 18 + 16 * Math.max(0, badgeLines.length - 1);
+            const dimByLegend = legendDim && kindKey !== legendDim;
+            const isRouter = kindKey === 'router';
+            const cx = it.x + NODE_W / 2;
+            const cy = it.y + NODE_H / 2;
+            const displayName = it.defNode ? it.defNode.id : it.span.name;
+            const subName = it.defNode ? it.defNode.label : (it.span.nodeId || it.span.name);
             return (
               <g
-                key={sp.id}
-                data-node={n.idx}
+                key={sp ? sp.id : `def-${it.defNode ? it.defNode.id : it.idx}`}
+                data-node={it.idx}
                 className={`g-node gnodedata${selected ? ' selg' : ''}${dimByLegend ? ' legend-dim' : ''}`}
-                data-kind={sp.type}
-                data-nodeid={sp.nodeId}
-                role="button"
-                tabIndex={0}
-                aria-label={`${k.label} ${sp.name}`}
-                onClick={() => onSelect(sp.id)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(sp.id); }}
+                data-kind={kindKey}
+                data-nodeid={it.defNode ? it.defNode.id : (sp.nodeId || undefined)}
+                data-unexecuted={unexecuted || undefined}
+                role={unexecuted ? undefined : 'button'}
+                tabIndex={unexecuted ? -1 : 0}
+                aria-label={`${k.label} ${displayName}`}
+                onClick={unexecuted ? undefined : () => onSelect(it.span.id)}
+                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !unexecuted) onSelect(it.span.id); }}
+                onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e); }}
+                onMouseLeave={() => onHoverSpan(null)}
+                style={{ cursor: unexecuted ? 'default' : 'pointer' }}
               >
-                <title>{`${k.label} ${sp.name} · ${fmtD(sp.d)}`}</title>
-                <rect
-                  className="g-box selanchor"
-                  x={n.x}
-                  y={n.y}
-                  width={NODE_W}
-                  height={NODE_H}
-                  rx="8"
-                  stroke={nodeStroke(sp)}
-                  style={{ fill: nodeFill(sp) }}
-                />
-                <text className="g-nlabel" x={n.x + 10} y={n.y + 21} title={sp.name}>{fitText(sp.name, NODE_W - 20, 15)}</text>
-                <text className="g-nsub" x={n.x + 10} y={n.y + 38} fill={k.c} title={`${k.label} · ${sp.nodeId || ''}`}>{fitText(`${k.label} · ${sp.nodeId || ''}`, NODE_W - 20, 13)}</text>
-                <rect x={n.x} y={n.y + NODE_H + 4} width={NODE_W} height={badgeH} rx="4" fill="#fff" stroke="var(--tvd-border)" />
+                <title>{unexecuted ? '该节点在本次运行中未执行' : `${k.label} ${displayName} · ${fmtD(it.span.d)}`}</title>
+                {isRouter ? (
+                  <path
+                    className="g-box"
+                    d={`M ${cx},${it.y} L ${cx + NODE_W / 2},${cy} L ${cx},${it.y + NODE_H} L ${cx - NODE_W / 2},${cy} Z`}
+                    stroke={nodeStroke(it)}
+                    style={{ fill: unexecuted ? '#fafafa' : (colorMode === 'status' ? nodeFill(it) : '#fdf6e3') }}
+                  />
+                ) : (
+                  <rect
+                    className="g-box"
+                    x={it.x}
+                    y={it.y}
+                    width={NODE_W}
+                    height={NODE_H}
+                    rx="8"
+                    stroke={nodeStroke(it)}
+                    style={{ fill: nodeFill(it) }}
+                  />
+                )}
+                <text className="g-nlabel" x={it.x + 10} y={it.y + 21} title={displayName}>
+                  {fitText(displayName, NODE_W - 20, 15)}
+                </text>
+                <text className="g-nsub" x={it.x + 10} y={it.y + 38} fill={k.c} title={`${k.label} · ${subName}`}>
+                  {fitText(`${k.label} · ${subName}`, NODE_W - 20, 13)}
+                </text>
+                {badgeLines.length > 0 && (
+                  <rect x={it.x} y={it.y + NODE_H + 4} width={NODE_W} height={badgeH} rx="4" fill="#fff" stroke="var(--tvd-border)" style={{ pointerEvents: 'none' }} />
+                )}
                 {badgeLines.map((line, li) => (
                   <text
                     key={li}
-                    className={`g-bdgtxt${sp.err ? ' bad' : ''}`}
-                    x={n.x + 10}
-                    y={n.y + NODE_H + 17 + 16 * li}
+                    className={`g-bdgtxt${sp && sp.err ? ' bad' : ''}`}
+                    x={it.x + 10}
+                    y={it.y + NODE_H + 17 + 16 * li}
+                    style={{ pointerEvents: 'none' }}
                   >
                     {line}
                   </text>
                 ))}
-                <rect x={n.x} y={n.y} width={NODE_W} height={NODE_H + 4 + badgeH} rx="8" fill="transparent" />
               </g>
             );
           })}
@@ -425,11 +558,17 @@ function GraphCanvas({ run, runIndex, tvd, total, selectedId, onSelect, colorMod
   );
 }
 
-/** SVG 文本像素级截断：CJK 字符宽 ≈ fontSize，拉丁/数字 ≈ 0.6×fontSize（JetBrains Mono 实测近似）。 */
+function kindColor(it) {
+  const key = nodeKind(it);
+  if (key === 'router') return '#b8860b';
+  return (TVD_KIND[key] || TVD_KIND.other).c;
+}
+
+/** SVG 文本像素级截断：CJK ≈ fontSize，拉丁 ≈ 0.6×fontSize（JetBrains Mono 实测近似）。 */
 function textWidthPx(text, fontSize) {
   let w = 0;
   for (const ch of String(text || '')) {
-    w += /[⺀-鿿豈-﷿！-｠　-〿]/.test(ch) ? fontSize : fontSize * 0.6;
+    w += /[\u2E80-\u9FFF\uF900-\uFDFF\uFF01-\uFF60\u3000-\u303F]/.test(ch) ? fontSize : fontSize * 0.6;
   }
   return w;
 }

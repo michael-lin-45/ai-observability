@@ -302,6 +302,9 @@ export function buildTvdTrace(trace) {
     collectedAt: null,
   };
 
+  // P1：图定义层（Agent 端 governed 属性，随 GRAPH_RUN span 上报）——非法/缺失 → null 降级
+  const graphDef = parseGraphDefinition(trace.graphDefinition);
+
   // ROOT 概览的业务原始输入/输出（ioInput/ioOutput 对象或纯文本，均走三层投影）
   const pickIoText = (cardObj, plainText) => {
     if (cardObj && typeof cardObj === 'object' && cardObj.content) return String(cardObj.content);
@@ -328,6 +331,8 @@ export function buildTvdTrace(trace) {
     kindCounts,
     traceMeta,
     rootIo,
+    graphDef,
+    occ: executedNodeSequence({ spans }),
   };
 }
 
@@ -397,4 +402,112 @@ export function parseTvdHash(hash) {
     else if (k === 'sel') out.sel = v || null;
   }
   return out;
+}
+
+
+/* ══════════ P1/P0-6：图定义层与 09-A 降级业务步骤链（0906 整合方案） ══════════ */
+
+export const BUSINESS_CHAIN_KINDS = ['graph', 'node', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail'];
+/** 降级链/拓扑图上被折叠为父节点徽章的系统 kind */
+export const FOLDED_KINDS = ['http', 'db'];
+
+/**
+ * 解析 graph.definition（Agent 端 governed 属性，JSON 字符串）→ 严格校验，
+ * 非法/截断返回 null（前端降级，绝不把半截图当拓扑）。
+ * 形状：{"graphId","version"?,"nodes":[{"id"}],"edges":[{"from","to"}|{"from","cond":{"值":"目标节点"}}]}
+ */
+export function parseGraphDefinition(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const def = JSON.parse(raw);
+    if (!def || !Array.isArray(def.nodes) || !Array.isArray(def.edges)) return null;
+    const nodes = def.nodes
+      .filter((n) => n && typeof n.id === 'string' && n.id.trim() !== '')
+      .map((n) => ({ id: n.id, label: typeof n.label === 'string' ? n.label : n.id }));
+    if (nodes.length === 0) return null;
+    const nodeIds = new Set(nodes.map((n) => n.id));
+    const edges = [];
+    for (const e of def.edges || []) {
+      if (!e || typeof e.from !== 'string' || !nodeIds.has(e.from)) continue;
+      if (typeof e.to === 'string' && nodeIds.has(e.to)) {
+        edges.push({ from: e.from, to: e.to, cond: null });
+      } else if (e.cond && typeof e.cond === 'object') {
+        const cond = {};
+        for (const [value, target] of Object.entries(e.cond)) {
+          if (typeof target === 'string' && nodeIds.has(target)) cond[value] = target;
+        }
+        if (Object.keys(cond).length > 0) edges.push({ from: e.from, to: null, cond });
+      }
+    }
+    return { graphId: def.graphId || null, nodes, edges };
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * 执行占用序列（occ）：本次 Run 实际执行的节点 id，按起点时序去重。
+ * 由 type==='node' 的 span（nodeId 非空）推导。
+ */
+export function executedNodeSequence(tvd) {
+  const seq = [];
+  const seen = new Set();
+  for (const sp of tvd.spans) {
+    if (sp.type === 'node' && sp.nodeId && !seen.has(sp.nodeId)) {
+      seen.add(sp.nodeId);
+      seq.push(sp.nodeId);
+    }
+  }
+  return seq;
+}
+
+/**
+ * 条件边命中判定：from/to 均在 occ 且 from 先于 to → 已触发；否则未触发。
+ */
+export function condEdgeHit(edge, occ) {
+  if (edge.cond) {
+    const i = occ.indexOf(edge.from);
+    return Object.values(edge.cond).some((t) => {
+      const j = occ.indexOf(t);
+      return i >= 0 && j > i;
+    });
+  }
+  return null; // 无条件边无命中语义
+}
+
+/** nodeId → 对应 GRAPH_NODE span（取起点最早的一个，供节点点击下钻）。 */
+export function spanForNodeId(tvd, nodeId) {
+  let best = null;
+  for (const sp of tvd.spans) {
+    if (sp.type === 'node' && sp.nodeId === nodeId && (best == null || sp.s < best.s)) best = sp;
+  }
+  return best;
+}
+
+/**
+ * 09-A 业务步骤链（降级形态，收窄版）：业务 kind span 按时序排列；
+ * HTTP/DB 不成节点，聚合为前一业务节点的折叠徽章；循环同 nodeId 连续折叠 ×N。
+ * 返回 [{span, folded:[{kind,count,ms}], loopCount?}]
+ */
+export function buildBusinessChain(tvd) {
+  const items = [];
+  for (const sp of tvd.spans) {
+    if (sp.type === 'http' || sp.type === 'db') {
+      if (items.length > 0) {
+        const last = items[items.length - 1];
+        const f = last.folded.find((x) => x.kind === sp.type);
+        if (f) { f.count += 1; f.ms += sp.d; } else last.folded.push({ kind: sp.type, count: 1, ms: sp.d });
+      }
+      continue;
+    }
+    if (!BUSINESS_CHAIN_KINDS.includes(sp.type)) continue;
+    // 循环折叠：与前一业务节点同 grp
+    const prev = items[items.length - 1];
+    if (prev && prev.span.grp && prev.span.grp === sp.grp) {
+      prev.loopCount = (prev.loopCount || 1) + 1;
+      continue;
+    }
+    items.push({ span: sp, folded: [], loopCount: 1 });
+  }
+  return items;
 }

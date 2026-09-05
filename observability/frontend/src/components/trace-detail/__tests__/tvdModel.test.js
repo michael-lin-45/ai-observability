@@ -400,3 +400,50 @@ describe('0905 执行时序排序与 ROOT 固定 GRAPH_RUN', () => {
     expect(tvd2.byId.get('root').type).toBe('graph');
   });
 });
+
+/* ── 0906 P1：图定义解析与 09-A 业务步骤链 ── */
+import { parseGraphDefinition, buildBusinessChain, executedNodeSequence } from '../tvdModel';
+
+describe('0906 P1 graph.definition 解析', () => {
+  test('合法 JSON → nodes/edges 结构化；条件边保留映射', () => {
+    const def = parseGraphDefinition(JSON.stringify({
+      graphId: 'TransferGraph',
+      nodes: [{ id: 'a' }, { id: 'b' }],
+      edges: [{ from: 'a', to: 'b' }, { from: 'b', cond: { CONTINUE: 'a', WAIT: 'b' } }],
+    }));
+    expect(def.nodes.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(def.edges[0]).toEqual({ from: 'a', to: 'b', cond: null });
+    expect(def.edges[1].cond).toEqual({ CONTINUE: 'a', WAIT: 'b' });
+  });
+
+  test('非法/截断 JSON → null（降级执行链，不把半截图当拓扑）', () => {
+    expect(parseGraphDefinition('{"nodes":[{"id":"a"}],"edges":')).toBeNull();
+    expect(parseGraphDefinition('not json')).toBeNull();
+    expect(parseGraphDefinition(null)).toBeNull();
+    expect(parseGraphDefinition('{"nodes":[],"edges":[]}')).toBeNull(); // 空节点
+  });
+
+  test('executedNodeSequence 按 span 时序去重 nodeId（仅 GRAPH_NODE 计入）', () => {
+    const t = baseTrace();
+    t.spanTree[0].children[0].nodeId = 'a';
+    // 同 nodeId 第二次执行（循环）→ 去重只保留一次
+    t.spanTree[0].children.push({
+      spanId: 'n1-again', parentSpanId: 'root', spanKind: 'GRAPH_NODE',
+      operationName: 'agent.graph.node n1', nodeId: 'a', durationMs: 100,
+      statusCode: 'OK', outcome: 'OK', attributes: {}, children: [],
+    });
+    const tvd = buildTvdTrace(t);
+    expect(tvd.occ).toEqual(['a']);
+  });
+});
+
+describe('0906 P0-6 09-A 业务步骤链', () => {
+  test('HTTP/DB 折叠为父节点徽章；业务 kind 保留', () => {
+    const t = baseTrace();
+    const tvd = buildTvdTrace(t);
+    const chain = buildBusinessChain(tvd);
+    // root(graph) → n1(node) → n2(llm)；http1 折叠进 n2 徽章
+    expect(chain.map((c) => c.span.type)).toEqual(['graph', 'node', 'llm']);
+    expect(chain[2].folded).toEqual([{ kind: 'http', count: 1, ms: 100 }]);
+  });
+});

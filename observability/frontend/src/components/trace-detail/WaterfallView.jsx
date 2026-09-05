@@ -9,28 +9,33 @@ import { barGeom, selfDuration } from './tvdModel';
  * E2E 标线（--tvd-gold 虚线）标出首响时刻；行点击选中进 Inspector（规格 §7.1 单一详情入口）。
  */
 
-/** 可见行集合：对象筛选 ∩ 仅看错误（demo applyObjectFilters 语义）。
- * 搜索未命中的行不隐藏，改灰显（half）——对齐 DEMO applyDim。 */
-export function computeVisibility(tvd, { kindFilter, errorOnly }) {
-  const visible = new Set();
+/**
+ * 对象筛选 → 隐藏集合（demo kind-hidden 语义：逐行 display:none，子行不受父隐藏影响）。
+ * systemFilterOn=true 时额外隐藏 HTTP/DB 系统噪声（P0-4 业务步骤过滤）。
+ */
+export function computeKindHidden(tvd, kindFilter, systemFilterOn) {
+  const hidden = new Set();
   for (const sp of tvd.spans) {
-    if (!kindFilter.has(sp.type)) continue;
-    if (errorOnly && !errorOnly.has(sp.id)) continue;
-    visible.add(sp.id);
+    if (!kindFilter.has(sp.type)) hidden.add(sp.id);
+    else if (systemFilterOn && (sp.type === 'http' || sp.type === 'db')) hidden.add(sp.id);
   }
-  return visible;
+  return hidden;
 }
 
-/** 搜索灰显集合：命中行及其子树保持高亮，其余行降透明（demo matchQ 语义）。 */
-export function computeSearchDim(tvd, visibleSet, q) {
+/** 灰显分层（demo applyDim 语义）：仅看错误 → dim（含错误子树外全部）；关键路径/搜索 → half。dim 优先级高于 half。 */
+export function computeDimSets(tvd, visibleSet, { errorClosureSet, criticalSet, q }) {
   const dim = new Set();
+  const half = new Set();
   const needle = String(q || '').toLowerCase();
-  if (!needle) return dim;
-  const hit = (sp) => `${sp.name}${sp.model || ''}${TVD_KIND[sp.type].label}${sp.nodeId || ''}`.toLowerCase().includes(needle);
+  const hit = (sp) => !needle
+    || `${sp.name}${sp.model || ''}${TVD_KIND[sp.type].label}${sp.nodeId || ''}`.toLowerCase().includes(needle);
   for (const sp of tvd.spans) {
-    if (visibleSet.has(sp.id) && !hit(sp)) dim.add(sp.id);
+    if (!visibleSet.has(sp.id)) continue; // 被对象筛选隐藏的行不再叠加灰显
+    if (errorClosureSet && !errorClosureSet.has(sp.id)) { dim.add(sp.id); continue; }
+    if (criticalSet && !criticalSet.has(sp.id)) half.add(sp.id);
+    else if (needle && !hit(sp)) half.add(sp.id);
   }
-  return dim;
+  return { dim, half };
 }
 
 /** 慢 TOP-5 标记（对齐 DEMO applyDim 语义：只加「慢 N」/「含慢×N」徽标，不做灰显）。
@@ -64,8 +69,11 @@ export default function WaterfallView({
   tvd,
   expanded,
   selectedId,
-  visibleSet,
-  searchDim,
+  hiddenSet,
+  dimSet,
+  halfSet,
+  loopExpanded,
+  onToggleLoop,
   slowMarks,
   onToggle,
   onSelect,
@@ -74,6 +82,8 @@ export default function WaterfallView({
   onCollapseAll,
   onHoverSpan,
   onTreeWidthChange,
+  businessFilterOn,
+  onToggleBusinessFilter,
 }) {
   const total = tvd.totalMs || 1;
   const e2eFrac = tvd.e2eFirstMs != null && total > 0 ? tvd.e2eFirstMs / total : null;
@@ -88,10 +98,12 @@ export default function WaterfallView({
     return list;
   }, [total]);
 
-  const visibleSpans = tvd.spans.filter(
-    (sp) => visibleSet.has(sp.id) && ancestorsOpen(sp, tvd.byId, visibleSet, expanded),
-  );
-  const shownCount = visibleSpans.length;
+  // 行渲染集合：祖先展开 ∪ 循环组展开；对象筛选/灰显按行叠加（demo 语义）
+  const visibleSpans = tvd.spans.filter((sp) => {
+    if (sp.grp && sp.roundIndex > 1 && !loopExpanded.has(sp.grp)) return false; // C-2 循环默认折叠
+    return ancestorsOpen(sp, tvd.byId, expanded);
+  });
+  const shownCount = visibleSpans.filter((sp) => !hiddenSet.has(sp.id)).length;
 
   // 结构树宽度自适应（对齐 DEMO syncTreeWidth/measureTreeMax：min(容器×58%, max(300, 自然宽+14))）。
   // 必须用"离屏探针测自然宽度"：若测当前列的 scrollWidth，内容放得下时返回列宽本身，
@@ -119,7 +131,7 @@ export default function WaterfallView({
     const w = Math.min(Math.round(avail * 0.58), Math.max(300, Math.ceil(max) + 14));
     onTreeWidthChange(w);
     return undefined;
-  }, [visibleSpans, expanded, searchDim, onTreeWidthChange]);
+  }, [visibleSpans, expanded, onTreeWidthChange]);
 
   return (
     <div className="tvd-scroller" id="tvd-wfview" data-testid="tvd-wfview">
@@ -127,6 +139,17 @@ export default function WaterfallView({
         <div className="tvd-column-head structure" role="columnheader">
           <span>结构</span>
           <span className="tvd-column-count" data-testid="tvd-span-count">{shownCount} SPANS</span>
+          <button
+            className="tvd-column-action"
+            id="tvd-bizfilter"
+            type="button"
+            aria-pressed={businessFilterOn}
+            title="隐藏 HTTP/DB 等系统调用行，只看业务步骤"
+            onClick={onToggleBusinessFilter}
+            data-testid="tvd-bizfilter"
+          >
+            {businessFilterOn ? '显示全部' : '业务步骤'}
+          </button>
           <button className="tvd-column-action" id="tvd-collapseall" type="button" onClick={onCollapseAll}>
             {collapseAll ? '全部展开' : '全部折叠'}
           </button>
@@ -173,7 +196,10 @@ export default function WaterfallView({
               selected={sp.id === selectedId}
               rank={slowMarks.rankOf.get(sp.id)}
               agg={slowMarks.aggCount.get(sp.id)}
-              dim={searchDim.has(sp.id)}
+              kindHidden={hiddenSet.has(sp.id)}
+              dim={dimSet.has(sp.id)}
+              half={halfSet.has(sp.id) && !dimSet.has(sp.id)}
+              loopExpanded={loopExpanded.has(sp.grp)}
               onToggle={onToggle}
               onSelect={onSelect}
               onHoverSpan={onHoverSpan}
@@ -188,17 +214,17 @@ export default function WaterfallView({
   );
 }
 
-/** 行显隐：祖先被筛掉 → 隐藏；祖先被折叠 → 隐藏。 */
-function ancestorsOpen(sp, byId, visibleSet, expanded) {
+/** 行显隐：祖先被折叠 → 隐藏（对象筛选为逐行隐藏，不影响子行——demo 语义）。 */
+function ancestorsOpen(sp, byId, expanded) {
   let cur = sp;
   while (cur.parentId && byId.has(cur.parentId)) {
     cur = byId.get(cur.parentId);
-    if (!visibleSet.has(cur.id) || !expanded.has(cur.id)) return false;
+    if (!expanded.has(cur.id)) return false;
   }
   return true;
 }
 
-function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, dim, onToggle, onSelect, onHoverSpan }) {
+function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kindHidden, dim, half, loopExpanded, onToggle, onSelect, onHoverSpan, onToggleLoop }) {
   const k = TVD_KIND[span.type];
   const geom = barGeom(span, total);
   const sel = selected;
@@ -208,19 +234,30 @@ function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, dim
 
   return (
     <div
-      className={`tvd-row${sel ? ' selrow' : ''}${dim ? ' half' : ''}`}
+      className={`tvd-row${sel ? ' selrow' : ''}${kindHidden ? ' kind-hidden' : ''}${dim ? ' dim' : ''}${half ? ' half' : ''}`}
       data-id={span.id}
       data-type={span.type}
       role="option"
       aria-selected={sel}
-      tabIndex={0}
+      aria-hidden={kindHidden || undefined}
+      tabIndex={kindHidden ? -1 : 0}
       aria-label={`${k.label} ${span.name} ${fmtD(span.d)}`}
-      onClick={() => onSelect(span.id)}
-      onKeyDown={(e) => { if (e.key === 'Enter') onSelect(span.id); }}
+      onClick={() => { if (!kindHidden) onSelect(span.id); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !kindHidden) onSelect(span.id); }}
       onMouseEnter={(e) => onHoverSpan(span, e)}
       onMouseLeave={() => onHoverSpan(null)}
     >
-      <StructureCell span={span} tvd={tvd} expanded={expanded} hasChildren={hasChildren} rank={rank} agg={agg} onToggle={onToggle} />
+      <StructureCell
+        span={span}
+        tvd={tvd}
+        expanded={expanded}
+        hasChildren={hasChildren}
+        rank={rank}
+        agg={agg}
+        loopExpanded={loopExpanded}
+        onToggleLoop={onToggleLoop}
+        onToggle={onToggle}
+      />
       <div className="tvd-cr tvd-time-cell">
         <div
           className={`tvd-bar${span.grp ? ' grp' : ''}${span.err ? ' errbar errtick' : ''}${sel ? ' selpill' : ''}`}
@@ -236,8 +273,10 @@ function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, dim
 }
 
 /** 结构列单元格（行与树宽测量探针共用；探针场景事件回调为空）。 */
-function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, onToggle }) {
+function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpanded, onToggleLoop, onToggle }) {
   const k = TVD_KIND[span.type];
+  const isLoopRep = !!span.loopRep;
+  const loopOpen = !!loopExpanded;
   const badgeTok = span.loopRep && span.loopTokens > 0
     ? `↑${fmtTok(span.loopTokens)}`
     : (span.tok ? `↑${fmtTok(span.tok[0])}${span.tok[1] ? ` ↓${fmtTok(span.tok[1])}` : ''}` : null);
@@ -245,9 +284,14 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, onToggle }
   return (
     <div className="tvd-cl tvd-structure-cell" style={{ paddingLeft: span.depth * 15 }}>
       <span
-        className={`tvd-twisty${hasChildren ? (expanded ? ' open' : '') : ' leaf'}`}
+        className={`tvd-twisty${isLoopRep ? (loopOpen ? ' open' : '') : hasChildren ? (expanded ? ' open' : '') : ' leaf'}`}
         data-tw={span.id}
-        onClick={(e) => { if (hasChildren && onToggle) { e.stopPropagation(); onToggle(span.id); } }}
+        title={isLoopRep ? (loopOpen ? '收起循环轮次' : `展开循环 ${span.loopCount} 轮`) : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isLoopRep && onToggleLoop) onToggleLoop(span.grp);
+          else if (hasChildren && onToggle) onToggle(span.id);
+        }}
       >
         <span dangerouslySetInnerHTML={ic('chevron')} />
       </span>
