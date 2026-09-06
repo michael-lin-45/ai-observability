@@ -1,0 +1,5 @@
+# Production profile: mask user IO in query projection by default.
+# PATCH /api/v1/settings {redactUserData} still overrides in-memory; restart restores this default.
+# Do not activate this profile on the Demo stack.
+obs:
+  redact-user-data: true

@@ -237,8 +237,8 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     await expect(page.getByText('图定义快照')).toBeVisible();
     await expect(page.getByTestId('tvd-gexpand')).toBeVisible();
     const body = await svg.evaluate((el) => el.textContent);
-    // 条件边标注（已触发/未触发至少各一，视 Run 路径而定至少出现一种）
-    expect(body).toMatch(/已触发|未触发/);
+    // 条件边不再画已触发/未触发
+    expect(body).not.toMatch(/已触发|未触发/);
     // 未执行节点存在（含定义节点数 > occ 数时）
     const unexecuted = await svg.locator('[data-unexecuted]').count();
     const executedCount = await svg.locator('.g-node:not([data-unexecuted])').count();
@@ -263,5 +263,128 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
       innerWidth: window.innerWidth,
     }));
     expect(widths.scrollWidth).toBeLessThanOrEqual(widths.innerWidth);
+  });
+
+  test('E2E-091 抽屉默认无 compact class 且默认仅业务步骤', async ({ page, request }) => {
+    test.setTimeout(120000);
+    await getPicked(request);
+    if (!picked) test.skip(true, '后端无 trace 数据');
+    await page.goto(`${base}/trace#trace=${picked.traceId}`, { waitUntil: 'domcontentloaded' });
+    const drawer = page.getByTestId('trace-drawer');
+    await expect(drawer).toBeVisible({ timeout: 20000 });
+    const cls = await drawer.getAttribute('class');
+    expect(cls || '').not.toMatch(/\bcompact\b/);
+    const biz = page.getByTestId('tvd-bizfilter');
+    await expect(biz).toBeVisible();
+    await expect(biz).toHaveText('显示全部');
+    await expect(biz).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('E2E-092 transfer 3a66 运行视图仅一个菱形', async ({ page, request }) => {
+    test.setTimeout(120000);
+    const id = '3a66f49b0d22bda6c2bd212f96d52d61';
+    const resp = await request.get(`${api}/traces/${id}`);
+    if (!resp.ok()) test.skip(true, '栈上无该 transfer trace');
+    const body = await resp.json();
+    if (!body?.data?.traceId) test.skip(true, '栈上无该 transfer trace');
+    await page.goto(`${base}/trace#trace=${id}&view=graph`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('tvd-gsvg')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#tvd-gsvg [data-kind="router"]')).toHaveCount(1, { timeout: 10000 });
+    await page.getByTestId('tvd-tabwf').click();
+    const rows = await page.locator('.tvd-row').allTextContents();
+    const joined = rows.join('\n');
+    expect(joined).toMatch(/L0-DomainRouter|agent\.router L0/);
+  });
+
+  test('E2E-093 chat 7e9b Inspector 空态不含治理开关关闭', async ({ page, request }) => {
+    test.setTimeout(120000);
+    const id = '7e9b47988309f82f4b30f1113e80bbcb';
+    const resp = await request.get(`${api}/traces/${id}`);
+    if (!resp.ok()) test.skip(true, '栈上无该 CHAT trace');
+    const body = await resp.json();
+    if (!body?.data?.traceId) test.skip(true, '栈上无该 CHAT trace');
+    await page.goto(`${base}/trace#trace=${id}&view=wf&sel=`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    const rows = await page.locator('.tvd-row').allTextContents();
+    expect(rows.join('\n')).toMatch(/L0-DomainRouter|L1-ContextRouter|L1-SubGraphRouter|agent\.router/);
+    const llmRow = page.locator('.tvd-row').filter({ hasText: /L1:qwen|qwen3/ }).first();
+    if (await llmRow.count()) {
+      await llmRow.click();
+      const empty = page.getByTestId('tvd-dbody');
+      await expect(empty).toBeVisible();
+      const text = await empty.textContent();
+      expect(text || '').not.toContain('治理开关关闭');
+    }
+  });
+
+  test('E2E-094 旧转账 266a2e84 flatten 后 L0/L1/Graph 并列且默认无慢徽标', async ({ page, request }) => {
+    test.setTimeout(120000);
+    const id = '266a2e84e112373040857c2ce1394308';
+    const resp = await request.get(`${api}/traces/${id}`);
+    if (!resp.ok()) test.skip(true, '栈上无该旧转账 trace');
+    const body = await resp.json();
+    if (!body?.data?.traceId) test.skip(true, '栈上无该旧转账 trace');
+    await page.goto(`${base}/trace#trace=${id}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    const pads = await page.evaluate(() => {
+      const visible = [...document.querySelectorAll('.tvd-row')]
+        .filter((el) => !el.classList.contains('kind-hidden'))
+        .map((el) => ({
+          name: el.querySelector('.tvd-name')?.textContent || '',
+          pad: parseInt(el.querySelector('.tvd-structure-cell')?.style?.paddingLeft || '0', 10),
+        }));
+      const padOf = (re) => visible.find((r) => re.test(r.name))?.pad;
+      return {
+        padL0: padOf(/L0-DomainRouter/),
+        padL1: padOf(/L1-SubGraphRouter/),
+        padGraph: padOf(/TransferGraph/),
+        slowBadge: [...document.querySelectorAll('.tvd-slowb')].length,
+      };
+    });
+    expect(pads.padL0).toBeDefined();
+    expect(pads.padL1).toBe(pads.padL0);
+    expect(pads.padGraph).toBe(pads.padL0);
+    expect(pads.slowBadge).toBe(0);
+  });
+
+  test('E2E-095 CHAT LLM 输入含 SYSTEM', async ({ page, request }) => {
+    test.setTimeout(120000);
+    const id = 'cc5cbfc86a3c1c56f37d9ceed5f50203';
+    const resp = await request.get(`${api}/traces/${id}`);
+    if (!resp.ok()) test.skip(true, '栈上无该 CHAT trace');
+    const body = await resp.json();
+    if (!body?.data?.traceId) test.skip(true, '栈上无该 CHAT trace');
+    await page.goto(`${base}/trace#trace=${id}&view=wf`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    const joined = (await page.locator('.tvd-row').allTextContents()).join('\n');
+    expect(joined).toMatch(/L1-ChatService/);
+    const llmRow = page.locator('.tvd-row[data-type="llm"]').first();
+    await llmRow.click();
+    await page.getByTestId('tvd-dtab-in').click();
+    await expect(page.getByTestId('tvd-io-system')).toBeVisible({ timeout: 10000 });
+    const sys = await page.getByTestId('tvd-io-system').textContent();
+    expect(sys || '').toMatch(/银行助手|领域路由|L0/);
+  });
+
+  test('E2E-097 转账定义拓扑单 END、前置 L0/L1、条件边无 ASK_RECEIVER', async ({ page, request }) => {
+    test.setTimeout(120000);
+    const id = '4dc4e484788117ef1a0a453b96a57356';
+    const resp = await request.get(`${api}/traces/${id}`);
+    if (!resp.ok()) test.skip(true, '栈上无该转账 trace');
+    const body = await resp.json();
+    if (!body?.data?.traceId) test.skip(true, '栈上无该转账 trace');
+    await page.goto(`${base}/trace#trace=${id}&view=graph`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    const svg = page.getByTestId('tvd-gsvg');
+    await expect(svg).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('tvd-g-end')).toHaveCount(1);
+    const text = await svg.textContent();
+    expect(text || '').toMatch(/L0-DomainRouter/);
+    expect(text || '').toMatch(/L1-/);
+    expect(text || '').not.toContain('ASK_RECEIVER');
+    expect(text || '').not.toMatch(/已触发|未触发/);
+    await expect(page.getByTestId('tvd-g-cluster')).toBeVisible();
+    await expect(page.getByTestId('tvd-g-cluster')).toContainText(/TransferGraph|图运行/);
   });
 });

@@ -9,6 +9,7 @@ import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.SpanRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
@@ -27,17 +28,29 @@ public class TraceQueryService {
     private final SessionTurnRepository sessionTurnRepository;
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
+    private final SettingsService settingsService;
 
     public TraceQueryService(SpanRepository spanRepository,
                               SessionRepository sessionRepository,
-    SessionTurnRepository sessionTurnRepository,
+                              SessionTurnRepository sessionTurnRepository,
                               RedisMetricsService redisMetrics,
                               ObjectMapper objectMapper) {
+        this(spanRepository, sessionRepository, sessionTurnRepository, redisMetrics, objectMapper, null);
+    }
+
+    @Autowired
+    public TraceQueryService(SpanRepository spanRepository,
+                              SessionRepository sessionRepository,
+                              SessionTurnRepository sessionTurnRepository,
+                              RedisMetricsService redisMetrics,
+                              ObjectMapper objectMapper,
+                              SettingsService settingsService) {
         this.spanRepository = spanRepository;
         this.sessionRepository = sessionRepository;
         this.sessionTurnRepository = sessionTurnRepository;
         this.redisMetrics = redisMetrics;
         this.objectMapper = objectMapper;
+        this.settingsService = settingsService;
     }
 
     /**
@@ -318,28 +331,9 @@ public class TraceQueryService {
         }
         vo.setWaterfallSpans(buildWaterfallSpans(spanTree, spanMap, traceStartMs));
 
-        // ── E2E 首响（RUN-003 口径，0905）：请求接收(traceStart) → 首个回复内容。
-        // ObsChatModel 在 LLM span 记录 llm.first_token_time（首 token 绝对 epoch ms），
-        // 流式场景首个可见内容 ≈ 首个模型首 token 时刻；取全 trace 最早值相对 trace 起点。
+        // ── E2E 首响（RUN-003）：优先 L0 信封 e2e.first_visible_time，禁止用 LLM TTFT 冒充。
         vo.setTraceStartEpochMs(traceStartMs);
-        long firstTokenEpoch = Long.MAX_VALUE;
-        for (var s : spans) {
-            Map<String, String> spanAttrs = parseAttributes(s.getAttributes());
-            String ft = spanAttrs.get("llm.first_token_time");
-            if (ft != null && !ft.isBlank()) {
-                try {
-                    long t = Long.parseLong(ft.trim());
-                    if (t < firstTokenEpoch) {
-                        firstTokenEpoch = t;
-                    }
-                } catch (NumberFormatException e) {
-                    log.debug("[TraceQuery] Invalid llm.first_token_time: {}", ft);
-                }
-            }
-        }
-        if (firstTokenEpoch != Long.MAX_VALUE && firstTokenEpoch >= traceStartMs) {
-            vo.setE2eFirstMs(firstTokenEpoch - traceStartMs);
-        }
+        vo.setE2eFirstMs(computeE2eFirstMs(spans, traceStartMs));
 
         // ── 图定义快照（0906 P1-2）：取 GRAPH_RUN span 的 graph.definition 属性透传给前端 ──
         for (var s : spans) {
@@ -352,21 +346,75 @@ public class TraceQueryService {
         }
 
         // ── 重路由 (reRoute) 检测 ──
-        // 一条 trace 内出现 >1 个 L0（领域路由）span → 发生过重路由。
-        // 生成完整分层路径（含回环），供前端显示 "↻ 重路由" 横幅。
+        // 新流量：routing.reroute_count > 0（整轮共用一个 L0-DomainRouter）。
+        // 旧 trace：一条 trace 内出现 >1 个 L0 span。
+        boolean rerouted = false;
         int l0Count = 0;
         for (var s : spans) {
+            Map<String, String> spanAttrs = parseAttributes(s.getAttributes());
+            String rc = spanAttrs.get("routing.reroute_count");
+            if (rc != null && !rc.isBlank()) {
+                try {
+                    if (Integer.parseInt(rc.trim()) > 0) {
+                        rerouted = true;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // ignore
+                }
+            }
             String op = s.getOperationName();
-            if (op != null && (op.startsWith("L0:") || op.contains("DomainRouter"))) {
+            if (isL0EnvelopeName(op)) {
                 l0Count++;
             }
         }
-        if (l0Count > 1) {
+        if (!rerouted && l0Count > 1) {
+            rerouted = true;
+        }
+        if (rerouted) {
             vo.setRerouted(true);
             vo.setReRoutePath(buildFullAgentChain(spans));
         }
 
         return vo;
+    }
+
+    private Long computeE2eFirstMs(List<SpanEntity> spans, long traceStartMs) {
+        if (spans == null || spans.isEmpty()) {
+            return null;
+        }
+        for (var s : spans) {
+            if (!isL0EnvelopeName(s.getOperationName())) {
+                continue;
+            }
+            Map<String, String> attrs = parseAttributes(s.getAttributes());
+            String visible = attrs.get("e2e.first_visible_time");
+            if (visible == null || visible.isBlank()) {
+                continue;
+            }
+            try {
+                long t = Long.parseLong(visible.trim());
+                if (t >= traceStartMs) {
+                    return t - traceStartMs;
+                }
+            } catch (NumberFormatException e) {
+                log.debug("[TraceQuery] Invalid e2e.first_visible_time: {}", visible);
+            }
+        }
+        return null;
+    }
+
+    static boolean isL0EnvelopeName(String operationName) {
+        if (operationName == null || operationName.isBlank()) {
+            return false;
+        }
+        String name = operationName.trim();
+        if (name.equalsIgnoreCase("L0-DomainRouter")) {
+            return true;
+        }
+        if (name.regionMatches(true, 0, "agent.router L0", 0, "agent.router L0".length())) {
+            return true;
+        }
+        return name.contains("DomainRouter") && !name.contains(":");
     }
 
     private boolean containsGraphStructure(List<SpanEntity> spans) {
@@ -394,7 +442,7 @@ public class TraceQueryService {
             String name = s.getOperationName();
             if (name == null) continue;
             String layer = null;
-            if (name.startsWith("L0:") || name.contains("DomainRouter")) layer = "L0";
+            if (name.startsWith("L0:") || isL0EnvelopeName(name)) layer = "L0";
             else if (name.startsWith("L1-LLM1")) layer = "L1-LLM1";
             else if (name.startsWith("L1-LLM2")) layer = "L1-LLM2";
             else if (name.startsWith("L1:") || name.startsWith("L1-")) layer = "L1";
@@ -423,7 +471,7 @@ public class TraceQueryService {
         int lastL0Idx = -1;
         for (int i = spans.size() - 1; i >= 0; i--) {
             String opName = spans.get(i).getOperationName();
-            if (opName != null && (opName.startsWith("L0:") || opName.contains("DomainRouter"))) {
+            if (opName != null && (opName.startsWith("L0:") || isL0EnvelopeName(opName))) {
                 lastL0Idx = i;
                 break;
             }
@@ -686,46 +734,7 @@ public class TraceQueryService {
      * - reroute 场景按 L0 边界切分为多段，拼接为 "L0 → L1 → WEALTH → L0 → L1 → TRANSFER"
      */
     private String buildAgentChainFromSpans(List<SpanEntity> spans) {
-        List<SpanEntity> biz = new ArrayList<>();
-        for (var s : spans) {
-            String op = s.getOperationName();
-            if (op != null && (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:"))) {
-                biz.add(s);
-            }
-        }
-        if (biz.isEmpty()) return null;
-        biz.sort(Comparator.comparing(s -> s.getStartTime() == null ? Instant.EPOCH : s.getStartTime()));
-
-        // 按 L0 边界切分多个子链路（reroute 场景）
-        List<List<SpanEntity>> segments = new ArrayList<>();
-        List<SpanEntity> cur = null;
-        for (var s : biz) {
-            String op = s.getOperationName();
-            boolean isL0 = op.startsWith("L0:") || op.contains("DomainRouter");
-            if (isL0 && cur != null && !cur.isEmpty()) {
-                segments.add(cur);
-                cur = new ArrayList<>();
-            }
-            if (cur == null) cur = new ArrayList<>();
-            cur.add(s);
-        }
-        if (cur != null && !cur.isEmpty()) segments.add(cur);
-
-        List<String> chain = new ArrayList<>();
-        for (var seg : segments) {
-            boolean hasL0 = false, hasL1 = false;
-            String l2Biz = null;
-            for (var s : seg) {
-                String op = s.getOperationName();
-                if (op.startsWith("L0:") || op.contains("DomainRouter")) hasL0 = true;
-                else if (op.startsWith("L1")) hasL1 = true;
-                else if (op.startsWith("L2:")) l2Biz = businessNameOf(s);
-            }
-            if (hasL0) chain.add("L0");
-            if (hasL1) chain.add("L1");
-            if (l2Biz != null && !l2Biz.isBlank()) chain.add(l2Biz);
-        }
-        return chain.isEmpty() ? null : String.join(" → ", chain);
+        return extractFinalL2Agent(spans);
     }
 
     /** L2 业务 span 的业务智能体名称（如 WEALTH / TRANSFER），优先用 intent，回退 agent.name */
@@ -1001,8 +1010,10 @@ public class TraceQueryService {
         // 解析 attributes JSON → Map
         Map<String, String> attrs = parseAttributes(entity.getAttributes());
         vo.setAttributes(attrs);
-        vo.setIoPrompt(attrs.get("ai.io.prompt"));
-        vo.setIoResponse(attrs.get("ai.io.response"));
+        vo.setIoPrompt(maybeMaskIo(firstNonBlank(
+                attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
+        vo.setIoResponse(maybeMaskIo(firstNonBlank(
+                attrs.get("ai.io.response"), attrs.get("graph.node.output"))));
         vo.setSpanKind(normalizeSpanKind(entity.getOperationName(), attrs));
         vo.setGraphId(attrs.get("graph.id"));
         vo.setGraphRunId(attrs.get("graph.run.id"));
@@ -1046,6 +1057,16 @@ public class TraceQueryService {
         }
 
         return vo;
+    }
+
+    private String maybeMaskIo(String text) {
+        if (text == null) {
+            return null;
+        }
+        if (settingsService == null || !settingsService.isRedactUserData()) {
+            return text;
+        }
+        return text.replaceAll("\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$1****$2");
     }
 
     // ==================== 属性解析 ====================
@@ -1119,7 +1140,8 @@ public class TraceQueryService {
         for (var s : spans) {
             String op = s.getOperationName();
             if (op == null) continue;
-            if (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:")) {
+            if (op.contains("-LLM:") || op.contains("-llm:")
+                    || op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:")) {
                 Map<String, String> a = parseAttributes(s.getAttributes());
                 total += parseIntSafe(a.get("ai.token.input"));
                 total += parseIntSafe(a.get("ai.token.output"));
@@ -1131,6 +1153,85 @@ public class TraceQueryService {
     }
 
     // ==================== 列表 VO 构建 ====================
+
+    /** 列表「有业务」判定：兼容旧 L0:/llm: 前缀与现名 L0-DomainRouter / *-LLM: / agent.graph.* */
+    private boolean isListBusinessSpan(SpanEntity s) {
+        if (s == null) return false;
+        String op = s.getOperationName();
+        if (op == null || op.isBlank()) return false;
+        if (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:")) return true;
+        if (op.contains("-LLM:") || op.contains("-llm:")) return true;
+        if (op.contains("DomainRouter") || op.contains("ContextRouter")
+                || op.contains("SubGraphRouter") || op.contains("ChatService")) return true;
+        if (op.startsWith("agent.graph.") || op.startsWith("agent.router")) return true;
+        String kind = s.getKind();
+        return kind != null && ("GRAPH_RUN".equalsIgnoreCase(kind) || "AGENT".equalsIgnoreCase(kind)
+                || "GEN_AI".equalsIgnoreCase(kind) || "GRAPH_NODE".equalsIgnoreCase(kind));
+    }
+
+    private boolean isHttpRootSpan(SpanEntity s) {
+        if (s == null) return false;
+        String kind = s.getKind();
+        if (kind != null && ("SERVER".equalsIgnoreCase(kind) || "HTTP".equalsIgnoreCase(kind))) return true;
+        String op = s.getOperationName();
+        return op != null && (op.startsWith("HTTP ") || op.contains("/api/bank/chat"));
+    }
+
+    /** 列表耗时 = HTTP 根 E2E（与详情 totalDurationMs 一致）；无根则 L0 信封，再退业务窗。 */
+    private long resolveListE2eDurationMs(List<SpanEntity> spans) {
+        SpanEntity http = null;
+        SpanEntity l0 = null;
+        long startMs = Long.MAX_VALUE;
+        long endMs = Long.MIN_VALUE;
+        for (SpanEntity s : spans) {
+            if (isHttpRootSpan(s) && (http == null
+                    || (s.getDurationMs() != null && (http.getDurationMs() == null || s.getDurationMs() >= http.getDurationMs())))) {
+                http = s;
+            }
+            String op = s.getOperationName();
+            if (op != null && (op.contains("DomainRouter") || op.startsWith("L0:"))) {
+                if (l0 == null) l0 = s;
+            }
+            if (isListBusinessSpan(s)) {
+                if (s.getStartTime() != null) startMs = Math.min(startMs, s.getStartTime().toEpochMilli());
+                if (s.getEndTime() != null) endMs = Math.max(endMs, s.getEndTime().toEpochMilli());
+            }
+        }
+        if (http != null && http.getDurationMs() != null && http.getDurationMs() > 0) return http.getDurationMs();
+        if (l0 != null && l0.getDurationMs() != null && l0.getDurationMs() > 0) return l0.getDurationMs();
+        if (startMs != Long.MAX_VALUE && endMs > startMs) return endMs - startMs;
+        SpanEntity first = spans.isEmpty() ? null : spans.get(0);
+        return first != null && first.getDurationMs() != null ? first.getDurationMs() : 0;
+    }
+
+    /**
+     * 列表 Agents 列：本轮最终 L2 名称（GRAPH_RUN 如 TransferGraph；CHAT 为 ChatService）。
+     * 不再展示 L0 → L1 → 域 整链。
+     */
+    private String extractFinalL2Agent(List<SpanEntity> spans) {
+        String graphName = null;
+        boolean hasChat = false;
+        String l2 = null;
+        for (SpanEntity s : spans) {
+            String op = s.getOperationName();
+            if (op == null) continue;
+            String lower = op.toLowerCase();
+            if (lower.startsWith("agent.graph.run")) {
+                String name = op.replaceFirst("(?i)^agent\\.graph\\.run[:\\s]*", "").trim();
+                if (!name.isBlank()) graphName = name;
+            }
+            if (op.contains("ChatService")) hasChat = true;
+            if (op.startsWith("L2:")) l2 = businessNameOf(s);
+            String kind = s.getKind();
+            if (graphName == null && kind != null && "GRAPH_RUN".equalsIgnoreCase(kind)) {
+                String name = op.replaceFirst("(?i)^(agent\\.graph\\.run|graph run)[:\\s]*", "").trim();
+                if (!name.isBlank() && !name.equalsIgnoreCase(op)) graphName = name;
+            }
+        }
+        if (graphName != null) return graphName;
+        if (hasChat) return "ChatService";
+        return l2;
+    }
 
 
     /**
@@ -1320,8 +1421,7 @@ public class TraceQueryService {
         boolean hasBusiness = false;
         SpanEntity firstBiz = null;
         for (var s : spans) {
-            String op = s.getOperationName();
-            if (op != null && (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:"))) {
+            if (isListBusinessSpan(s)) {
                 hasBusiness = true;
                 if (firstBiz == null) firstBiz = s;
             }
@@ -1333,19 +1433,7 @@ public class TraceQueryService {
 
         SpanEntity first = spans.get(0);
         vo.setTimestamp(first.getStartTime());
-
-        // E2E 耗时：业务 span 首末时间差；无则取首 span durationMs
-        long startMs = Long.MAX_VALUE, endMs = Long.MIN_VALUE;
-        for (var s : spans) {
-            String op = s.getOperationName();
-            if (op != null && (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:"))) {
-                if (s.getStartTime() != null) startMs = Math.min(startMs, s.getStartTime().toEpochMilli());
-                if (s.getEndTime() != null) endMs = Math.max(endMs, s.getEndTime().toEpochMilli());
-            }
-        }
-        long duration = (startMs != Long.MAX_VALUE && endMs > startMs) ? (endMs - startMs)
-                : (first.getDurationMs() != null ? first.getDurationMs() : 0);
-        vo.setDurationMs(duration);
+        vo.setDurationMs(resolveListE2eDurationMs(spans));
 
         // 状态码：有 ERROR span → ERROR；否则取首个非 UNSET 状态；否则 OK
         String status = "OK";
@@ -1394,7 +1482,8 @@ public class TraceQueryService {
             resolvedIntent = rootAttrs.getOrDefault("intent", rootAttrs.get("domain"));
         }
         vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
-        vo.setAgentChain(summary[1]);
+        String l2Agent = extractFinalL2Agent(spans);
+        vo.setAgentChain(l2Agent != null && !l2Agent.isBlank() ? l2Agent : summary[1]);
         Long ttft = computeTTFT(spans);
         vo.setTtftMs(ttft != null ? ttft : null);
         long tokens = aggregateTokenTotal(spans);
@@ -1855,7 +1944,7 @@ public class TraceQueryService {
         if (operationName == null) return "L0";
         if (operationName.contains("L1-LLM1")) return "L1-LLM1";
         if (operationName.contains("L1-LLM2")) return "L1-LLM2";
-        if (operationName.contains("L0") || operationName.contains("DomainRouter")) return "L0";
+        if (operationName.contains("L0") || isL0EnvelopeName(operationName)) return "L0";
         if (operationName.contains("L1") || operationName.contains("Intent")) return "L1";
         if (operationName.contains("L2") || operationName.contains("Service") || operationName.contains("Graph")) return "L2";
         return "L0";
@@ -1906,10 +1995,11 @@ public class TraceQueryService {
                 || attrs.containsKey("ai.token.output")) {
             return "GEN_AI";
         }
-        if (lower.startsWith("llm:") || lower.contains("chatmodel") || lower.contains("genai")) return "GEN_AI";
+        if (lower.contains("-llm:") || lower.startsWith("llm:") || lower.contains("chatmodel") || lower.contains("genai")) return "GEN_AI";
         if (op.matches("(?i)^L[012][^:]*:.*")) return "GEN_AI";
         // AGENT：路由/编排决策（DomainRouter：agent.router L0）
         if (lower.startsWith("agent.router")) return "AGENT";
+        if (op.matches("(?i)^L\\d+-(DomainRouter|ContextRouter|SubGraphRouter|ChatService)$")) return "AGENT";
         // TOOL / HTTP / DB
         if (lower.startsWith("tool") || lower.contains("tool.") || attrs.containsKey("tool.name")) return "TOOL";
         if (attrs.containsKey("http.request.method") || attrs.containsKey("http.response.status_code")

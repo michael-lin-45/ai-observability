@@ -52,7 +52,7 @@ public class TraceDetailVO {
     // ── 首响口径（RUN-003 对齐，0905 Trace 详情 UI 升级） ──
     /** 整条 trace 最早开始时间（HTTP 根 span 收到外部请求）epoch ms；前端据此换算 span 级相对时延 */
     private Long traceStartEpochMs;
-    /** E2E 首响（RUN-003「服务端返回首个可见内容耗时」口径）：请求接收 → 首个回复内容，取首个 llm.first_token_time 相对 trace 起点 */
+    /** E2E 首响（RUN-003）：JSON=L0 整轮；SSE=首个用户可见 chunk。取 L0 `e2e.first_visible_time` 相对 trace 起点；无属性则为 null */
     private Long e2eFirstMs;
     /** 图定义快照（0906 P1：Agent 随 GRAPH_RUN span 上报的 graph.definition JSON），无则前端降级执行链 */
     private String graphDefinition;

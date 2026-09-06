@@ -73,6 +73,10 @@ app:
   cors:
     allowed-origins: ${OBS_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8765,http://127.0.0.1:8765}
 
+# ==================== Demo 脱敏（查询投影；采集 include-prompt 另计） ====================
+obs:
+  redact-user-data: false
+
 # ==================== 可观测 V4 治理 ====================
 # T-L (P13 三层边界治理)：InsightsEngineService 只读闸门。
 # true = 禁止引擎执行任何写操作（L3 动作仅审计，不落地）。默认开启。

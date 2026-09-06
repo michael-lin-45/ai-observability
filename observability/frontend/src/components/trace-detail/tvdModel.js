@@ -7,7 +7,7 @@
  * 设计约束（见 docs/design/observability/08-…开发设计）：
  * - kind 语义/标题推导/脱敏沿用 utils/observabilityView.js 老代码口径；
  * - span 起点取 waterfallSpans.startOffsetMs（spanId 关联），缺失时回退父 span 起点；
- * - E2E 首响 = 后端 ttftMs（后端现状唯一的「入口→首响」口径字段）；
+ * - E2E 首响 = 后端 e2eFirstMs（RUN-003）；缺失则 null，不回退 ttftMs
  * - IO 三层投影：脱敏（maskSensitiveText）→ 8192 截断 → rawReserve 关闭（ioRawEnabled=false）。
  */
 import { maskSensitiveText, getSpanPresentation } from '../../utils/observabilityView';
@@ -16,6 +16,10 @@ import { TVD_KIND } from './tvdTokens';
 export const IO_MAX_CHARS = 8192;
 /** 前端永不接收未脱敏原文（规格 §6.3 D5 结论） */
 export const IO_RAW_ENABLED = false;
+/** 慢调用阈值（毫秒）：打开「慢调用标记（≥2s）」后按时长 ≥ 此值标「慢」 */
+export const SLOW_MS = 2000;
+/** 运行视图水平主路径仅串 Agent / Graph / Node；LLM 竖向附属 */
+export const MAIN_PATH_KINDS = ['graph', 'node', 'agent'];
 
 const ERROR_STATES = new Set(['ERROR', 'ERR', 'FAILED']);
 
@@ -37,6 +41,7 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
   if (kind === 'AGENT') return 'agent';
   if (kind === 'HTTP') return 'http';
   if (kind === 'DB') return 'db';
+  if (/^agent\.router/i.test(operationName || '') || /^(L\d+)-(DomainRouter|ContextRouter|SubGraphRouter|ChatService)$/i.test(operationName || '')) return 'agent';
   if (/retrieve|search|vector/.test(op)) return 'retrieval';
   if (/guardrail|safety|moderat/.test(op)) return 'guardrail';
   if (/^agent\.graph\.run/i.test(operationName || '')) return 'graph';
@@ -64,10 +69,11 @@ function tokenPair(attributes, tokenBreakdown) {
   return tin || tout ? [tin, tout] : null;
 }
 
-/** IO 三层投影：L1 脱敏 → L2 8192 截断（标注截断前总长） */
-export function projectIo(rawText) {
+/** IO 三层投影：可选 L1 脱敏 → L2 8192 截断（标注截断前总长） */
+export function projectIo(rawText, opts = {}) {
   if (rawText == null || String(rawText).trim() === '') return null;
-  const masked = maskSensitiveText(String(rawText));
+  const redact = opts.redactUserData === true;
+  const masked = redact ? maskSensitiveText(String(rawText)) : String(rawText);
   const total = masked.length;
   if (total <= IO_MAX_CHARS) return { text: masked, total, truncated: false };
   return { text: `${masked.slice(0, IO_MAX_CHARS)}…`, total, truncated: true };
@@ -77,6 +83,21 @@ export function projectIo(rawText) {
 function withMessages(io) {
   if (io) io.msgs = parsePromptMessages(io.text);
   return io;
+}
+
+function pickSpanIo(node, attributes, keyPrompt, keyAlt) {
+  return firstNonBlank(
+    node[keyPrompt],
+    attributes[keyAlt],
+    attributes[keyPrompt === 'ioPrompt' ? 'ai.io.prompt' : 'ai.io.response'],
+  );
+}
+
+function firstNonBlank(...values) {
+  for (const v of values) {
+    if (v != null && String(v).trim() !== '') return String(v);
+  }
+  return null;
 }
 
 /**
@@ -89,7 +110,7 @@ function withMessages(io) {
  */
 export function parsePromptMessages(rawText) {
   if (rawText == null) return null;
-  const text = String(rawText);
+  const text = String(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   if (!/^\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]/im.test(text)) return null;
   const messages = [];
   const lines = text.split('\n');
@@ -105,14 +126,55 @@ export function parsePromptMessages(rawText) {
     }
   }
   if (cur) messages.push(cur);
-  if (messages.length === 0) return null;
+  const nonempty = messages.filter((m) => m.text != null && String(m.text).trim() !== '');
+  if (nonempty.length === 0) return null;
 
-  // 分区：system 全部；历史 = assistant/tool + 非末条 user；当前输入 = 最后一条 user
-  const lastUserIdx = messages.map((m) => m.role).lastIndexOf('USER');
-  const system = messages.filter((m) => m.role === 'SYSTEM');
-  const history = messages.filter((m, i) => m.role !== 'SYSTEM' && i !== lastUserIdx);
-  const current = lastUserIdx >= 0 ? [messages[lastUserIdx]] : [];
+  // 空/空白不进分区；CONTEXT 去掉与当前 USER 同文的历史 USER
+  const lastUserIdx = nonempty.map((m) => m.role).lastIndexOf('USER');
+  const current = lastUserIdx >= 0 ? [nonempty[lastUserIdx]] : [];
+  const currentText = current[0] ? String(current[0].text).trim() : '';
+  const system = nonempty.filter((m) => m.role === 'SYSTEM');
+  const history = nonempty.filter((m, i) => {
+    if (m.role === 'SYSTEM') return false;
+    if (i === lastUserIdx) return false;
+    if (m.role === 'USER' && String(m.text).trim() === currentText) return false;
+    return true;
+  });
   return { system, history, current };
+}
+
+/** CONTEXT 历史 → 轮次（问/答），与 SYSTEM、当前 USER 分区区分。 */
+export function pairContextTurns(history) {
+  const turns = [];
+  const list = Array.isArray(history) ? history : [];
+  let i = 0;
+  while (i < list.length) {
+    const m = list[i];
+    if (!m) { i += 1; continue; }
+    if (m.role === 'USER') {
+      const nxt = list[i + 1];
+      const a = nxt && nxt.role === 'ASSISTANT' ? nxt : null;
+      turns.push({ n: turns.length + 1, q: m, a });
+      i += a ? 2 : 1;
+      continue;
+    }
+    if (m.role === 'ASSISTANT') {
+      turns.push({ n: turns.length + 1, q: null, a: m });
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  return turns;
+}
+
+/** 结构树/对象头 LLM 展示名：去掉 `{caller}-LLM:`，只留模型。 */
+export function displayLlmTitle(title, attributes = {}) {
+  const model = attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'];
+  if (model && !/-LLM:/i.test(String(model))) return String(model);
+  const raw = String(title || '');
+  const stripped = raw.replace(/^.+-LLM:/i, '');
+  return stripped || raw;
 }
 
 /**
@@ -169,7 +231,7 @@ function subtreeTokens(span) {
  * traceStartEpochMs：trace 起点绝对 epoch —— 用于把 llm.first_token_time（绝对 epoch）
  * 换算为 span 级「模型首 token」时延（RUN-004 口径，0905）。
  */
-function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, seen) {
+function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, seen, ioOpts) {
   for (const node of nodes || []) {
     // 重路由场景同一 span 可能在树中复用出现 —— 按 spanId 去重（保留首次，跳过重复子树）
     if (seen.has(node.spanId)) continue;
@@ -198,7 +260,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       parentId,
       depth,
       type,
-      name: presentation.title,
+      name: type === 'llm' ? displayLlmTitle(presentation.title, attributes) : presentation.title,
       rawKind: String(node.spanKind || '').toUpperCase(),
       s,
       d: Math.max(0, toNum(node.durationMs)),
@@ -213,12 +275,15 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       statusCode: String(node.statusCode || node.outcome || 'UNSET').toUpperCase(),
       outcome: String(node.outcome || node.statusCode || 'UNSET').toUpperCase(),
       attributes,
-      io: { in: withMessages(projectIo(node.ioPrompt)), out: withMessages(projectIo(node.ioResponse)) },
+      io: {
+        in: withMessages(projectIo(pickSpanIo(node, attributes, 'ioPrompt', 'graph.node.input'), ioOpts)),
+        out: withMessages(projectIo(pickSpanIo(node, attributes, 'ioResponse', 'graph.node.output'), ioOpts)),
+      },
       statusLabel: node.outcome || node.statusCode || null,
       children: [],
     };
     acc.push(span);
-    flattenTree(node.children, startMap, node.spanId, depth + 1, acc, traceStartEpochMs, seen);
+    flattenTree(node.children, startMap, node.spanId, depth + 1, acc, traceStartEpochMs, seen, ioOpts);
     // children 在 buildTvdTrace 中按 parentId 二次装配
   }
   return acc;
@@ -229,14 +294,12 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
  * 返回 { traceId, totalMs, e2eFirstMs, rootId, spans, byId, childrenOf, order,
  *        kindCounts, loopGroups, traceMeta, rootIo, statusCode }
  */
-export function buildTvdTrace(trace) {
+export function buildTvdTrace(trace, opts = {}) {
   if (!trace) return null;
+  const ioOpts = { redactUserData: opts.redactUserData === true };
   const totalMs = Math.max(0, toNum(trace.totalDurationMs ?? trace.durationMs));
-  // E2E 首响（RUN-003「服务端返回首个可见内容耗时」口径）：后端 e2eFirstMs；
-  // 旧数据无该字段时回退 ttftMs/ttft
-  const e2eFirstMs = trace.e2eFirstMs != null ? toNum(trace.e2eFirstMs)
-    : (trace.ttftMs != null ? toNum(trace.ttftMs)
-      : (trace.ttft != null ? toNum(trace.ttft) : null));
+  // E2E 首响（RUN-003）：只用后端 e2eFirstMs；旧数据无该字段则 null（头部 —），禁止用 LLM TTFT 冒充
+  const e2eFirstMs = trace.e2eFirstMs != null ? toNum(trace.e2eFirstMs) : null;
   const traceStartEpochMs = trace.traceStartEpochMs != null ? toNum(trace.traceStartEpochMs) : null;
 
   // spanId → startOffsetMs（waterfallSpans 是后端唯一携带起点的列表）
@@ -247,7 +310,7 @@ export function buildTvdTrace(trace) {
     }
   }
 
-  const flat = flattenTree(trace.spanTree || [], startMap, null, 0, [], traceStartEpochMs, new Set());
+  const flat = flattenTree(trace.spanTree || [], startMap, null, 0, [], traceStartEpochMs, new Set(), ioOpts);
   // 重建 children（flattenTree 里占位写法不成立，按 parentId 二次装配）
   const byId = new Map();
   flat.forEach((sp, i) => { sp._ord = i; byId.set(sp.id, sp); });
@@ -257,6 +320,11 @@ export function buildTvdTrace(trace) {
       const parent = sp.parentId ? byId.get(sp.parentId) : null;
       sp.s = parent && parent.s != null ? parent.s : 0;
     }
+  }
+  wrapAgentLayers(flat, byId);
+  flattenLayerSiblings(flat);
+  for (const sp of flat) sp.children = [];
+  for (const sp of flat) {
     if (sp.parentId && byId.has(sp.parentId)) {
       byId.get(sp.parentId).children.push(sp);
     }
@@ -273,16 +341,17 @@ export function buildTvdTrace(trace) {
   // 按（重排后的）DFS 序重建展平序与 childrenOf
   const ordered = [];
   const childrenOf = new Map();
-  const walkDfs = (list) => {
+  const walkDfs = (list, depth = 0) => {
     for (const sp of list) {
+      sp.depth = depth;
       ordered.push(sp);
       if (sp.children.length > 0) {
         childrenOf.set(sp.id, sp.children);
-        walkDfs(sp.children);
+        walkDfs(sp.children, depth + 1);
       }
     }
   };
-  walkDfs(roots);
+  walkDfs(roots, 0);
   const spans = ordered;
   const order = spans.map((sp) => sp.id);
   const loopGroups = markLoopGroups(spans, childrenOf);
@@ -311,8 +380,8 @@ export function buildTvdTrace(trace) {
     return plainText || null;
   };
   const rootIo = {
-    in: withMessages(projectIo(pickIoText(trace.ioInput, trace.inputText))),
-    out: withMessages(projectIo(pickIoText(trace.ioOutput, trace.outputText))),
+    in: withMessages(projectIo(pickIoText(trace.ioInput, trace.inputText), ioOpts)),
+    out: withMessages(projectIo(pickIoText(trace.ioOutput, trace.outputText), ioOpts)),
   };
 
   return {
@@ -343,7 +412,7 @@ export function selfDuration(span, childrenList) {
   return Math.max(0, span.d - childSum);
 }
 
-/** 时间条几何（规格 §4.3）：left ≥ -4%、width ≥ 0.2%。 */
+/** 时间条几何（规格 §4.3）：s/d 相对 Trace E2E；left ≥ -4%、width ≥ 0.2%。 */
 export function barGeom(span, totalMs) {
   const w = totalMs > 0 ? totalMs : 1;
   let left = ((span.s || 0) / w) * 100;
@@ -450,15 +519,16 @@ export function parseGraphDefinition(raw) {
  * 由 type==='node' 的 span（nodeId 非空）推导。
  */
 export function executedNodeSequence(tvd) {
-  const seq = [];
+  const found = [];
   const seen = new Set();
   for (const sp of tvd.spans) {
     if (sp.type === 'node' && sp.nodeId && !seen.has(sp.nodeId)) {
       seen.add(sp.nodeId);
-      seq.push(sp.nodeId);
+      found.push(sp);
     }
   }
-  return seq;
+  found.sort((a, b) => (a.s - b.s) || String(a.id || '').localeCompare(String(b.id || '')));
+  return found.map((sp) => sp.nodeId);
 }
 
 /**
@@ -500,7 +570,7 @@ export function buildBusinessChain(tvd) {
       }
       continue;
     }
-    if (!BUSINESS_CHAIN_KINDS.includes(sp.type)) continue;
+    if (!MAIN_PATH_KINDS.includes(sp.type)) continue;
     // 循环折叠：与前一业务节点同 grp
     const prev = items[items.length - 1];
     if (prev && prev.span.grp && prev.span.grp === sp.grp) {
@@ -510,4 +580,498 @@ export function buildBusinessChain(tvd) {
     items.push({ span: sp, folded: [], loopCount: 1 });
   }
   return items;
+}
+
+/** 运行视图水平主路径（与 buildBusinessChain 同口径：仅 agent/graph/node）。 */
+export function buildMainPathChain(tvd) {
+  return buildBusinessChain(tvd);
+}
+
+/** 节点正下方竖向附属的 LLM / embedding，不进水平主链。 */
+export function llmSatellitesOf(span) {
+  if (!span || !Array.isArray(span.children)) return [];
+  return span.children.filter((c) => c.type === 'llm' || c.type === 'embedding');
+}
+
+export const TREE_ROW_PX = 38;
+export const TREE_ROW_COMPACT_PX = 27;
+export const TREE_HEADER_PX = 80;
+
+/** 以 38px 口径判定是否紧凑，避免 27↔38 振荡。 */
+export function shouldCompactTree(rowCount, viewportHeight, headerPx = TREE_HEADER_PX) {
+  if (!rowCount || !viewportHeight) return false;
+  return rowCount * TREE_ROW_PX + headerPx > viewportHeight;
+}
+
+export function ioEmptyReason(span, tone = 'in') {
+  const side = tone === 'in' ? '输入' : '输出';
+  if (span && span.type === 'node') {
+    return `该图节点未采集到状态${side}（旧 trace 无 graph.node.input/output）`;
+  }
+  if (span && (span.type === 'llm' || span.type === 'embedding' || span.type === 'agent')) {
+    return `无${side}内容（采集未包含 prompt/completion，或本 span 无 IO）`;
+  }
+  return `无${side}内容（非 LLM / 图节点 span）`;
+}
+
+export function routerLayerLabel(layer) {
+  const s = String(layer || '');
+  const m = s.match(/^L(\d+)/i);
+  return m ? `L${m[1]}` : s;
+}
+
+function isHttpLike(span) {
+  if (!span) return false;
+  if (span.type === 'http') return true;
+  const raw = String(span.rawKind || '').toUpperCase();
+  if (raw === 'HTTP' || raw === 'SERVER') return true;
+  return /^(HTTP\s|POST |GET |PUT |DELETE )/i.test(span.name || '');
+}
+
+function existingRouterSibling(spans, parentId, llmId, layer) {
+  return spans.find((sp) => {
+    if (sp.id === llmId || sp.parentId !== parentId) return false;
+    const fromAttr = sp.attributes && sp.attributes['agent.layer'];
+    const fromName = String(sp.name || '').match(/agent\.router\s+(\S+)/i);
+    const newName = String(sp.name || '').match(/^(L\d+)-(\S+)/);
+    const spLayer = routerLayerLabel(fromAttr || (fromName ? fromName[1] : (newName ? newName[1] : '')));
+    const isRouter = sp.type === 'agent'
+      || /^agent\.router/i.test(sp.name || '')
+      || /^(L\d+)-(DomainRouter|ContextRouter|SubGraphRouter|ChatService)$/i.test(sp.name || '');
+    return isRouter && spLayer === layer;
+  });
+}
+
+export function routerSpanName(layerRaw, agentName) {
+  const layer = routerLayerLabel(layerRaw);
+  const name = agentName || defaultRouterAgentName(layerRaw);
+  return `${layer}-${name}`;
+}
+
+function defaultRouterAgentName(layerRaw) {
+  const s = String(layerRaw || '');
+  if (/L1-LLM2/i.test(s)) return 'SubGraphRouter';
+  if (/L1-LLM1/i.test(s) || /^L1/i.test(s)) return 'ContextRouter';
+  return 'DomainRouter';
+}
+
+/**
+ * 旧 trace 兜底：LLM 挂在 HTTP 下且带 agent.layer → 虚拟父 L0-DomainRouter / L1-ContextRouter / L1-SubGraphRouter；
+ * 若已有 sibling（含旧名 agent.router L0/L1）则把 LLM 挂过去。
+ */
+export function wrapAgentLayers(spans, byId) {
+  if (!Array.isArray(spans) || spans.length === 0) return spans;
+  const index = byId || new Map(spans.map((sp) => [sp.id, sp]));
+  const virtuals = [];
+  for (const llm of [...spans]) {
+    if (llm.type !== 'llm') continue;
+    const layerRaw = llm.attributes && llm.attributes['agent.layer'];
+    if (!layerRaw) continue;
+    const parent = llm.parentId ? index.get(llm.parentId) : null;
+    if (!isHttpLike(parent)) continue;
+    const layer = routerLayerLabel(layerRaw);
+    const existing = existingRouterSibling(spans, parent.id, llm.id, layer);
+    if (existing) {
+      llm.parentId = existing.id;
+      continue;
+    }
+    const agentName = (llm.attributes && llm.attributes['agent.name']) || defaultRouterAgentName(layerRaw);
+    const virtName = routerSpanName(layerRaw, agentName);
+    const virtId = `virt:${virtName}:${llm.id}`;
+    const virt = {
+      id: virtId,
+      parentId: parent.id,
+      depth: (parent.depth || 0) + 1,
+      type: 'agent',
+      name: virtName,
+      rawKind: 'AGENT',
+      s: llm.s,
+      d: llm.d,
+      tok: null,
+      cache: null,
+      err: !!llm.err,
+      stream: false,
+      ttft: null,
+      model: null,
+      nodeId: null,
+      grp: null,
+      statusCode: 'OK',
+      outcome: 'OK',
+      attributes: {
+        'agent.layer': layerRaw,
+        'agent.name': agentName,
+        'virt.wrap': 'true',
+      },
+      io: { in: null, out: null },
+      statusLabel: 'OK',
+      children: [],
+      _ord: llm._ord,
+    };
+    virtuals.push(virt);
+    index.set(virtId, virt);
+    llm.parentId = virtId;
+  }
+  for (const virt of virtuals) spans.push(virt);
+  return spans;
+}
+
+function isL0Entry(span) {
+  const name = String(span && span.name ? span.name : '');
+  return /^L0-DomainRouter$/i.test(name) || /^agent\.router\s+L0/i.test(name);
+}
+
+function isHoistableLayerEntry(span) {
+  if (!span) return false;
+  if (span.type === 'graph') return true;
+  const name = String(span.name || '');
+  return /^(L1)-(ContextRouter|SubGraphRouter|ChatService)$/i.test(name)
+    || /^agent\.router\s+L1/i.test(name);
+}
+
+export function isLayerEntrySpan(span) {
+  if (!span || span.type !== 'agent') return false;
+  const name = String(span.name || '');
+  return /^L0-DomainRouter$/i.test(name)
+    || /^(L1)-(ContextRouter|SubGraphRouter|ChatService)$/i.test(name)
+    || /^agent\.router\s+L[01]/i.test(name);
+}
+
+/** 定义拓扑左侧前置的层入口，按时间序。09-A 链不要调用。 */
+export function collectLayerEntries(tvd) {
+  if (!tvd || !Array.isArray(tvd.spans)) return [];
+  return tvd.spans
+    .filter(isLayerEntrySpan)
+    .sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * keep-open 信封 L0 只为 E2E 时长：把子孙中的 L1 / Graph 提升为与 L0 同父。
+ * 不 hoist GRAPH_NODE / LLM。旧 trace 同样生效。
+ */
+export function flattenLayerSiblings(spans) {
+  if (!Array.isArray(spans) || spans.length === 0) return spans;
+  const childrenOf = new Map();
+  for (const sp of spans) {
+    if (!sp.parentId) continue;
+    if (!childrenOf.has(sp.parentId)) childrenOf.set(sp.parentId, []);
+    childrenOf.get(sp.parentId).push(sp);
+  }
+  const descendantsOf = (id) => {
+    const out = [];
+    const walk = (pid) => {
+      for (const child of childrenOf.get(pid) || []) {
+        out.push(child);
+        walk(child.id);
+      }
+    };
+    walk(id);
+    return out;
+  };
+  for (const l0 of spans.filter(isL0Entry)) {
+    const hoistParent = l0.parentId;
+    for (const desc of descendantsOf(l0.id)) {
+      if (isHoistableLayerEntry(desc)) desc.parentId = hoistParent;
+    }
+  }
+  return spans;
+}
+
+export const GRAPH_NODE_W = 152;
+export const GRAPH_NODE_H = 48;
+export const GRAPH_LAYER_GAP_X = 200;
+export const GRAPH_NODE_GAP_Y = 110;
+export const GRAPH_GRID_X0 = 104;
+export const GRAPH_MARGIN_Y = 48;
+/** END 胶囊与最右节点的水平间隙，保证入边横轴可见（不被 marker 吃掉）。 */
+export const GRAPH_END_GAP = 40;
+
+/**
+ * END 入边：末段必须水平进入胶囊（与 START 同构）。
+ * 跨行时先到 gutter 再竖切，最后 `L capsuleX-6,endCy`，避免 marker 落在竖线上。
+ */
+export function endJoinPath(fromRightX, midY, capsuleX, endCy) {
+  const tip = capsuleX - 6;
+  if (Math.abs(midY - endCy) < 1) {
+    return `M ${fromRightX},${midY} L ${tip},${endCy}`;
+  }
+  const gutterX = Math.max(fromRightX + 12, capsuleX - 24);
+  return `M ${fromRightX},${midY} L ${gutterX},${midY} L ${gutterX},${endCy} L ${tip},${endCy}`;
+}
+
+/**
+ * 路径回放步骤：层入口时序 + occ 相邻边（含回边）+ 已渲染的 Agent↔LLM 竖向往返。
+ * 未执行节点跳过；llmBranches 未挂上时不插入隐形 LLM。
+ * occ 为空时退回已执行 items 布局序。
+ */
+export function buildReplaySteps(items, edges, occ) {
+  const list = (items || []).map((it, i) => ({ ...it, idx: it.idx != null ? it.idx : i }));
+  const live = [];
+  const hasLayer = list.some((it) => it.isLayerEntry);
+  if (hasLayer) {
+    list.forEach((it) => { if (it.isLayerEntry && it.executed !== false) live.push(it); });
+    const occIds = Array.isArray(occ) ? occ : [];
+    if (occIds.length) {
+      const byId = new Map();
+      list.forEach((it) => {
+        if (!it.isLayerEntry && it.defNode && it.defNode.id) byId.set(it.defNode.id, it);
+      });
+      occIds.forEach((id) => {
+        const it = byId.get(id);
+        if (it && it.executed !== false) live.push(it);
+      });
+    } else {
+      list.forEach((it) => { if (!it.isLayerEntry && it.executed !== false) live.push(it); });
+    }
+  } else {
+    list.forEach((it) => { if (it.executed !== false) live.push(it); });
+  }
+  const steps = [];
+  live.forEach((it, i) => {
+    if (i > 0) {
+      const from = live[i - 1].idx;
+      const to = it.idx;
+      const edgeIdx = (edges || []).findIndex((e) => e.from === from && e.to === to);
+      if (edgeIdx >= 0) steps.push({ type: 'edge', idx: edgeIdx });
+    }
+    steps.push({ type: 'node', idx: it.idx });
+    (it.llmBranches || []).forEach((_, llmIdx) => {
+      steps.push({ type: 'llm', idx: it.idx, llmIdx });
+    });
+  });
+  return steps;
+}
+
+export const GRAPH_SKIP_GAP_Y = 28;
+
+function orthogonalPath(a, b, opts = {}) {
+  const ax = a.x + a.w;
+  const ay = a.y + a.h / 2;
+  const bx = b.x;
+  const by = b.y + b.h / 2;
+  const backedge = !!opts.backedge;
+  if (opts.skip) {
+    const peakY = Math.min(a.y, b.y) - GRAPH_SKIP_GAP_Y;
+    return `M ${ax},${ay} L ${ax + 10},${ay} L ${ax + 10},${peakY} L ${bx - 10},${peakY} L ${bx - 10},${by} L ${bx - 6},${by}`;
+  }
+  if (backedge && opts.toRouter) {
+    const topX = b.x + b.w / 2;
+    const topY = b.y;
+    const peakY = Math.min(a.y, topY) - 22 - Math.abs(opts.laneOffset || 0);
+    return `M ${a.x},${ay} L ${a.x - 10},${ay} L ${a.x - 10},${peakY} L ${topX},${peakY} L ${topX},${topY - 4}`;
+  }
+  if (backedge && b.x < a.x) {
+    const gutter = (b.x + b.w + a.x) / 2 + (opts.laneOffset || 0);
+    const tip = b.x + b.w + 6;
+    return `M ${a.x},${ay} L ${gutter},${ay} L ${gutter},${by} L ${tip},${by}`;
+  }
+  if (!backedge && Math.abs(ay - by) < 1) {
+    return `M ${ax},${ay} L ${bx - 6},${by}`;
+  }
+  if (!backedge && b.x > a.x) {
+    const midX = opts.midX != null ? opts.midX : ax + 36;
+    return `M ${ax},${ay} L ${midX},${ay} L ${midX},${by} L ${bx - 6},${by}`;
+  }
+  const loopX = Math.min(a.x, b.x) - 32 - Math.abs(opts.laneOffset || 0);
+  return `M ${a.x},${ay} L ${loopX},${ay} L ${loopX},${by} L ${bx},${by}`;
+}
+
+/**
+ * 分层 DAG 布局：同层 x 对齐、层内垂直居中；菱形仅 cond 目标 ≥ 3。
+ * opts.layerEntries: [{id,label}] 前置 L0/L1；CHAT 09-A 不要传。
+ * opts.executedNodeIds: 本 trace occ；层入口始终接到定义根；occ[0]≠根时另画 skip。
+ * opts.graphLabel: 虚线框标题（TransferGraph）。
+ */
+export function layoutDefinitionGraph(def, opts = {}) {
+  if (!def || !Array.isArray(def.nodes) || def.nodes.length === 0) {
+    return { nodes: [], edges: [], end: null, cluster: null, vbW: 400, vbH: 200 };
+  }
+  const layerEntries = Array.isArray(opts.layerEntries) ? opts.layerEntries : [];
+  const prefixN = layerEntries.length;
+  const nodeIds = def.nodes.map((n) => n.id);
+  const allFwd = [];
+  const condCountByFrom = {};
+  for (const e of def.edges || []) {
+    if (e.cond) {
+      const targets = Object.entries(e.cond).filter(([, to]) => nodeIds.includes(to));
+      condCountByFrom[e.from] = targets.length;
+      for (const [label, to] of targets) {
+        allFwd.push({ from: e.from, to, label, cond: { [label]: to } });
+      }
+    } else if (e.to && nodeIds.includes(e.to)) {
+      allFwd.push({ from: e.from, to: e.to, label: null, cond: null });
+    }
+  }
+
+  const inCount = {};
+  nodeIds.forEach((id) => { inCount[id] = 0; });
+  for (const e of allFwd) {
+    if (e.from !== e.to && inCount[e.to] != null) inCount[e.to] += 1;
+  }
+  const adj = {};
+  nodeIds.forEach((id) => { adj[id] = []; });
+  for (const e of allFwd) {
+    if (adj[e.from] && e.from !== e.to) adj[e.from].push(e.to);
+  }
+
+  const layerOf = {};
+  const roots = nodeIds.filter((id) => inCount[id] === 0);
+  const startNodes = roots.length ? roots : [nodeIds[0]];
+  startNodes.forEach((id) => { layerOf[id] = 0; });
+  const queue = [...startNodes];
+  while (queue.length) {
+    const u = queue.shift();
+    for (const v of adj[u] || []) {
+      if (!nodeIds.includes(v)) continue;
+      const nextLayer = (layerOf[u] || 0) + 1;
+      if (layerOf[v] == null) {
+        layerOf[v] = nextLayer;
+        queue.push(v);
+      } else if (layerOf[v] > 0 && nextLayer > layerOf[v] && layerOf[v] >= layerOf[u]) {
+        // ignore back-edges to earlier or equal layers
+      }
+    }
+  }
+  nodeIds.forEach((id) => { if (layerOf[id] == null) layerOf[id] = 0; });
+  if (prefixN > 0) {
+    nodeIds.forEach((id) => { layerOf[id] += prefixN; });
+  }
+
+  const byLayer = {};
+  layerEntries.forEach((entry, i) => {
+    (byLayer[i] ||= []).push(entry.id);
+  });
+  for (const n of def.nodes) {
+    const L = layerOf[n.id];
+    (byLayer[L] ||= []).push(n.id);
+  }
+  const layers = Object.keys(byLayer).map(Number).sort((a, b) => a - b);
+  let maxCount = 1;
+  layers.forEach((L) => { maxCount = Math.max(maxCount, byLayer[L].length); });
+  const totalH = Math.max(0, (maxCount - 1) * GRAPH_NODE_GAP_Y);
+
+  const positions = {};
+  for (const L of layers) {
+    const ids = byLayer[L];
+    const h = Math.max(0, (ids.length - 1) * GRAPH_NODE_GAP_Y);
+    const y0 = GRAPH_MARGIN_Y + (totalH - h) / 2;
+    ids.forEach((id, i) => {
+      positions[id] = {
+        id,
+        x: GRAPH_GRID_X0 + L * GRAPH_LAYER_GAP_X,
+        y: y0 + i * GRAPH_NODE_GAP_Y,
+        w: GRAPH_NODE_W,
+        h: GRAPH_NODE_H,
+        layer: L,
+      };
+    });
+  }
+
+  const nodes = [
+    ...layerEntries.map((e) => ({
+      ...positions[e.id],
+      label: e.label || e.id,
+      isRouter: false,
+      condTargetCount: 0,
+      isLayerEntry: true,
+    })),
+    ...def.nodes.map((n) => ({
+      ...positions[n.id],
+      label: n.label || n.id,
+      isRouter: (condCountByFrom[n.id] || 0) >= 3,
+      condTargetCount: condCountByFrom[n.id] || 0,
+    })),
+  ];
+
+  const firstRootId = startNodes[0];
+  const occ = Array.isArray(opts.executedNodeIds) ? opts.executedNodeIds.filter((id) => nodeIds.includes(id)) : [];
+  const extraFwd = [];
+  for (let i = 0; i + 1 < layerEntries.length; i += 1) {
+    extraFwd.push({ from: layerEntries[i].id, to: layerEntries[i + 1].id, label: null, cond: null, skip: false });
+  }
+  if (layerEntries.length && firstRootId) {
+    extraFwd.push({
+      from: layerEntries[layerEntries.length - 1].id,
+      to: firstRootId,
+      label: null,
+      cond: null,
+      skip: false,
+    });
+  }
+  const liveEntry = occ[0];
+  if (layerEntries.length && liveEntry && liveEntry !== firstRootId) {
+    extraFwd.push({
+      from: layerEntries[layerEntries.length - 1].id,
+      to: liveEntry,
+      label: null,
+      cond: null,
+      skip: true,
+    });
+  }
+  const pathSrc = [...extraFwd, ...allFwd];
+
+  const midXByFrom = {};
+  for (const e of pathSrc) {
+    const a = positions[e.from];
+    const b = positions[e.to];
+    if (!a || !b || e.from === e.to) continue;
+    const backedge = b.layer <= a.layer;
+    if (!backedge && b.x > a.x && midXByFrom[e.from] == null) {
+      midXByFrom[e.from] = a.x + a.w + 36;
+    }
+  }
+
+  const laidEdges = [];
+  let backLane = 0;
+  for (const e of pathSrc) {
+    const a = positions[e.from];
+    const b = positions[e.to];
+    if (!a || !b || e.from === e.to) continue;
+    const backedge = b.layer <= a.layer;
+    const horizontal = !backedge && Math.abs(a.y - b.y) < 1;
+    const toRouter = (condCountByFrom[e.to] || 0) >= 3;
+    const laneOffset = backedge ? ((backLane++ % 4) * 8 - 12) : 0;
+    laidEdges.push({
+      from: e.from,
+      to: e.to,
+      label: e.label,
+      cond: e.cond,
+      d: orthogonalPath(a, b, { midX: midXByFrom[e.from], laneOffset, backedge, skip: !!e.skip, toRouter }),
+      backedge,
+      horizontal: horizontal && !e.skip,
+      skip: !!e.skip,
+    });
+  }
+
+  const fwdFrom = new Set(laidEdges.filter((e) => !e.backedge).map((e) => e.from));
+  const terminals = nodes.filter((n) => !fwdFrom.has(n.id));
+  const maxX = Math.max(400, ...nodes.map((n) => n.x + n.w));
+  const maxY = Math.max(200, ...nodes.map((n) => n.y + n.h));
+  const endCy = terminals.length
+    ? terminals.reduce((s, n) => s + n.y + n.h / 2, 0) / terminals.length
+    : GRAPH_MARGIN_Y + GRAPH_NODE_H / 2;
+  const end = {
+    x: maxX + GRAPH_END_GAP,
+    y: endCy - 18,
+    w: 64,
+    h: 36,
+    cy: endCy,
+  };
+  const graphNodes = nodes.filter((n) => !n.isLayerEntry);
+  let cluster = null;
+  if (graphNodes.length) {
+    const padX = 22;
+    const padY = 36;
+    const minX = Math.min(...graphNodes.map((n) => n.x)) - padX;
+    const minY = Math.min(...graphNodes.map((n) => n.y)) - padY;
+    const maxXc = Math.max(...graphNodes.map((n) => n.x + n.w)) + padX;
+    const maxYc = Math.max(...graphNodes.map((n) => n.y + n.h)) + padY;
+    cluster = {
+      x: minX,
+      y: minY,
+      w: maxXc - minX,
+      h: maxYc - minY,
+      label: opts.graphLabel || def.graphId || def.name || 'Graph',
+    };
+  }
+  return { nodes, edges: laidEdges, end, cluster, vbW: end.x + end.w + 24, vbH: Math.max(maxY + 90, cluster ? cluster.y + cluster.h + 24 : 0) };
 }

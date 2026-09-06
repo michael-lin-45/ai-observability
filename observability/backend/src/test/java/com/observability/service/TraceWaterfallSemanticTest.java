@@ -137,15 +137,60 @@ class TraceWaterfallSemanticTest {
     // ── §5.1 span_kind 规范化 ──
 
     @Test
+    void e2eFirstMsUsesL0VisibleTimeNotEarliestLlmTtft() {
+        SpanRepository spans = mock(SpanRepository.class);
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE_ID)).thenReturn(List.of(
+                span("root", null, "POST /api/bank/chat", "SERVER", 1_000_000, 2000, "{}"),
+                span("l0", "root", "L0-DomainRouter", "INTERNAL", 1_000_000, 1900,
+                        "{\"agent.layer\":\"L0\",\"agent.name\":\"DomainRouter\","
+                                + "\"e2e.first_visible_time\":\"1000800\"}"),
+                span("llm", "l0", "L0:qwen-plus", "INTERNAL", 1_000_020, 400,
+                        "{\"llm.first_token_time\":\"1000120\",\"gen_ai.request.model\":\"qwen-plus\"}")));
+        TraceQueryService service = new TraceQueryService(
+                spans,
+                mock(SessionRepository.class),
+                mock(SessionTurnRepository.class),
+                mock(RedisMetricsService.class),
+                new ObjectMapper());
+        TraceDetailVO vo = service.getTraceDetail(TRACE_ID);
+        assertThat(vo.getE2eFirstMs()).isEqualTo(800L);
+        assertThat(vo.getE2eFirstMs()).isNotEqualTo(120L);
+    }
+
+    @Test
+    void e2eFirstMsNullWhenL0HasNoVisibleTimeEvenIfLlmTtftPresent() {
+        SpanRepository spans = mock(SpanRepository.class);
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE_ID)).thenReturn(List.of(
+                span("root", null, "POST /api/bank/chat", "SERVER", 1_000_000, 2000, "{}"),
+                span("l0", "root", "agent.router L0", "INTERNAL", 1_000_005, 0,
+                        "{\"agent.layer\":\"L0\",\"agent.name\":\"DomainRouter\"}"),
+                span("llm", "root", "L1:qwen-plus", "INTERNAL", 1_000_020, 400,
+                        "{\"llm.first_token_time\":\"1000120\",\"gen_ai.request.model\":\"qwen-plus\"}")));
+        TraceQueryService service = new TraceQueryService(
+                spans,
+                mock(SessionRepository.class),
+                mock(SessionTurnRepository.class),
+                mock(RedisMetricsService.class),
+                new ObjectMapper());
+        assertThat(service.getTraceDetail(TRACE_ID).getE2eFirstMs()).isNull();
+    }
+
+    @Test
     void normalizeSpanKindCoversUpstreamConventions() throws Exception {
         assertSpanKind("agent.graph.run bank.transfer", "{}", "GRAPH_RUN");
         assertSpanKind("agent.graph.node route", "{}", "GRAPH_NODE");
         assertSpanKind("agent.router L0", "{}", "AGENT");
+        assertSpanKind("L0-DomainRouter", "{}", "AGENT");
+        assertSpanKind("L1-ContextRouter", "{}", "AGENT");
+        assertSpanKind("L1-SubGraphRouter", "{}", "AGENT");
+        assertSpanKind("L1-ChatService", "{}", "AGENT");
         assertSpanKind("RAG:retrieve", "{}", "RAG");
         assertSpanKind("MCP:queryRate", "{}", "MCP");
         assertSpanKind("skill:transfer", "{}", "SKILL");
         assertSpanKind("llm:qwen3-8b", "{}", "GEN_AI");
         assertSpanKind("L0:qwen-plus", "{}", "GEN_AI");
+        assertSpanKind("extractParams-LLM:qwen3-30b-a3b", "{}", "GEN_AI");
+        assertSpanKind("ChatService-LLM:qwen3-30b-a3b", "{}", "GEN_AI");
         assertSpanKind("tool.invoke", "{}", "TOOL");
         assertSpanKind("http.post /api/bank/chat", "{}", "HTTP");
         assertSpanKind("db.query", "{}", "DB");

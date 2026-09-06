@@ -231,12 +231,10 @@ test('TVD inspector shows masked IO with disabled raw reserve (no front-end reve
   fireEvent.click(document.querySelector('[data-id="llm1"]'));
   expect(screen.getByTestId('tvd-dtitle')).toHaveTextContent('qwen-max');
 
-  // IO 默认脱敏渲染（手机号掩码，不出现完整明文）
-  expect(screen.getByTestId('tvd-io-in')).toHaveTextContent(/138\*\*\*\*8000/);
-  expect(screen.queryByText(/13800138000/)).not.toBeInTheDocument();
-
-  // 规格 §6.3：ioRawEnabled=false → 无原文区块，仅保留关闭态入口（不提供前端反脱敏）
-  expect(screen.getByText(/显示原文 · 未启用/)).toBeInTheDocument();
+  // 脱敏默认关：原文可见，不显示「已脱敏」/「显示原文」关闭态
+  expect(screen.getByTestId('tvd-io-in')).toHaveTextContent('13800138000');
+  expect(screen.queryByText('已脱敏')).not.toBeInTheDocument();
+  expect(screen.queryByText(/显示原文 · 未启用/)).not.toBeInTheDocument();
   expect(screen.queryByTestId('io-raw-toggle')).not.toBeInTheDocument();
 });
 

@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useReducer } from 'react';
+import React, { createContext, useContext, useEffect, useReducer } from 'react';
+import { fetchSettings } from '../api/client';
+import { setObsRedactUserData } from '../lib/obsSettings';
 
 const AppContext = createContext();
 
@@ -32,6 +34,14 @@ function appReducer(state, action) {
  */
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
+  useEffect(() => {
+    fetchSettings()
+      .then((data) => {
+        const on = !!(data?.redactUserData ?? data?.collection?.redactUserData);
+        setObsRedactUserData(on);
+      })
+      .catch(() => {});
+  }, []);
   return (
     <AppContext.Provider value={{ state, dispatch }}>
       {children}

@@ -2,11 +2,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Card from 'antd/es/card';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
+import Switch from 'antd/es/switch';
 import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
 import Typography from 'antd/es/typography';
 import { SettingOutlined } from '@ant-design/icons';
-import { fetchSettings } from '../api/client';
+import { fetchSettings, patchSettings } from '../api/client';
+import { setObsRedactUserData } from '../lib/obsSettings';
 
 const { Title, Paragraph } = Typography;
 
@@ -28,6 +30,7 @@ function SettingsPage() {
     try {
       const data = await fetchSettings();
       setSettings(data);
+      setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData));
     } catch (err) {
       console.error('Failed to load settings:', err);
       // Keep settings as null — render empty state
@@ -42,6 +45,17 @@ function SettingsPage() {
 
   const collection = settings?.collection || {};
   const storage = settings?.storage || {};
+  const redactUserData = !!(settings?.redactUserData ?? collection.redactUserData);
+
+  const onRedactChange = async (checked) => {
+    try {
+      const data = await patchSettings({ redactUserData: checked });
+      setSettings(data);
+      setObsRedactUserData(!!(data?.redactUserData ?? checked));
+    } catch (err) {
+      console.error('Failed to update redact setting:', err);
+    }
+  };
 
   return (
     <div>
@@ -60,6 +74,21 @@ function SettingsPage() {
           <Empty description="暂无设置数据" image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ marginBottom: 16 }} />
         )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <Card title="数据脱敏" extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>默认关闭</span>}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>是否开启数据脱敏</div>
+                <Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4, fontSize: 12 }}>
+                  打开后查询侧掩码手机号等用户数据，详情页显示「已脱敏」。关闭则原文展示。与 prompt 采集开关无关。
+                </Paragraph>
+              </div>
+              <Switch
+                checked={redactUserData}
+                onChange={onRedactChange}
+                data-testid="settings-redact-switch"
+              />
+            </div>
+          </Card>
           {/* 左: 采集配置 */}
           <Card
             title="采集配置"

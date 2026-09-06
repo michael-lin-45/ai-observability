@@ -28,7 +28,7 @@ const STATUS_META = {
 };
 
 const TH_STYLE = {
-  textAlign: 'left',
+  textAlign: 'center',
   padding: '10px 8px',
   background: '#fafafa',
   borderBottom: '1px solid #f0f0f0',
@@ -47,6 +47,7 @@ const TD_STYLE = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
+  textAlign: 'center',
 };
 
 const MONO_STYLE = {
@@ -80,17 +81,17 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
     <div style={{ overflowX: 'hidden', width: '100%' }}>
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
         <colgroup>
-          <col style={{ width: '16%' }} />
+          <col style={{ width: '15%' }} />
           <col style={{ width: '12%' }} />
-          <col style={{ width: '14%' }} />
           <col style={{ width: '12%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '7%' }} />
+          <col style={{ width: '7%' }} />
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '6%' }} />
           <col style={{ width: '8%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '6%' }} />
-          <col style={{ width: '6%' }} />
-          <col style={{ width: '6%' }} />
-          <col style={{ width: '6%' }} />
-          <col style={{ width: '2%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -104,7 +105,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
             <th style={TH_STYLE}>TTFT</th>
             <th style={TH_STYLE}>Token</th>
             <th style={TH_STYLE}>状态</th>
-            <th style={TH_STYLE} />
+            <th style={TH_STYLE}>操作</th>
           </tr>
         </thead>
         <tbody>

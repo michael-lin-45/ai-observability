@@ -244,8 +244,10 @@ function TraceExplorerPage() {
       {/* Trace 详情 TVD 抽屉（v2.0） */}
       <TraceDetailDrawer
         trace={selectedTrace}
+        traces={traces}
         visible={modalVisible}
         onClose={handleCloseModal}
+        onNavigate={handleViewDetail}
       />
     </div>
   );

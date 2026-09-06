@@ -279,6 +279,11 @@ export function fetchSettings() {
   return client.get('/settings');
 }
 
+/** 更新系统设置（脱敏开关等）— PATCH /settings */
+export function patchSettings(payload) {
+  return client.patch('/settings', payload);
+}
+
 /** 获取存储配置（含 redisStatus，用于数据健康三态角标 T-I）— GET /settings/storage */
 export function fetchStorageConfig() {
   return client.get('/settings/storage');

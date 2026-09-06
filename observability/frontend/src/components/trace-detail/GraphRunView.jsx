@@ -1,19 +1,23 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtTok } from './tvdTokens';
-import { buildBusinessChain, spanForNodeId, FOLDED_KINDS } from './tvdModel';
+import {
+  buildBusinessChain, spanForNodeId, FOLDED_KINDS, MAIN_PATH_KINDS, layoutDefinitionGraph,
+  llmSatellitesOf, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
+  endJoinPath, buildReplaySteps,
+} from './tvdModel';
 
 /**
  * GraphRunView — 运行视图（规格 §5 + 0906 整合方案 P0-6/P1）：
  *
  * - 有 graph.definition（Agent 快照）→ **定义拓扑**：全部定义节点（未执行 #fafafa）、
- *   条件边「已触发/未触发」、执行点亮回放；LLM/RAG/MCP 默认不进拓扑（P2-1 开关展开）；
+ *   未走边 unused 虚线、执行点亮回放；LLM/RAG/MCP 默认不进拓扑（P2-1 开关展开）；
  * - 无定义（历史数据）→ **降级 09-A 业务步骤链（收窄版）**：业务 kind span 按时序
  *   排列（含 LLM/RAG/MCP），HTTP/DB 折叠为父节点徽章，循环折叠 ×N；
  * - 两种形态共用节点组件/回放器/hover 弹卡；节点点击 → Inspector（单一详情入口）。
  */
 
-const NODE_W = 140;
-const NODE_H = 48;
+const NODE_W = GRAPH_NODE_W;
+const NODE_H = GRAPH_NODE_H;
 const GAP_X = 44;
 const ROW_STEP = 132;
 const PER_ROW = 5;
@@ -21,14 +25,26 @@ const MARGIN_Y = 48;
 const GRID_X0 = 104;
 const END_CAPSULE_W = 64;
 
-function layoutItems(items) {
+function layoutItems(items, rowStep = ROW_STEP) {
   return items.map((it, i) => ({
     ...it,
     idx: i,
     row: Math.floor(i / PER_ROW),
     x: GRID_X0 + (i % PER_ROW) * (NODE_W + GAP_X),
-    y: MARGIN_Y + Math.floor(i / PER_ROW) * ROW_STEP,
+    y: MARGIN_Y + Math.floor(i / PER_ROW) * rowStep,
   }));
+}
+
+function withLlmBranches(items, pickSatellites) {
+  return items.map((it) => ({
+    ...it,
+    llmBranches: it.span ? pickSatellites(it.span) : [],
+  }));
+}
+
+function atomicSatellitesOf(span) {
+  return (span?.children || []).filter((c) =>
+    !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type));
 }
 
 export default function GraphRunView({
@@ -51,102 +67,122 @@ export default function GraphRunView({
   React.useEffect(() => () => clearTimers(), []);
 
   /* ── 显示序列与边 ── */
-  const { items, edges, runsLabel } = useMemo(() => {
+  const { items, edges, runsLabel, endAnchor, cluster } = useMemo(() => {
     if (isDefinition) {
-      // 定义拓扑：定义节点顺序布局；router = 含条件出边的节点
-      const routerIds = new Set(
-        tvd.graphDef.edges.filter((e) => e.cond).map((e) => e.from),
-      );
-      const raw = tvd.graphDef.nodes.map((dn) => {
+      const layerEntries = collectLayerEntries(tvd);
+      const rawAgents = layerEntries.map((span) => ({
+        defNode: { id: `__layer:${span.id}`, label: span.name },
+        span,
+        executed: true,
+        isRouter: false,
+        folded: [],
+        loopCount: 1,
+        isLayerEntry: true,
+      }));
+      const rawNodes = tvd.graphDef.nodes.map((dn) => {
         const span = spanForNodeId(tvd, dn.id);
         const executed = tvd.occ.includes(dn.id);
         return {
           defNode: dn,
           span: executed ? span : null,
           executed,
-          isRouter: routerIds.has(dn.id),
+          isRouter: false,
           folded: [],
           loopCount: 1,
         };
       });
-      if (expandAtomic) {
-        // P2-1：把已执行节点内的 LLM/RAG/MCP 子调用插入其后（Langfuse Expanded 形态）
-        const withAtomic = [];
-        for (const it of raw) {
-          withAtomic.push(it);
-          if (it.span && it.executed) {
-            for (const child of it.span.children || []) {
-              if (!FOLDED_KINDS.includes(child.type)) {
-                withAtomic.push({ span: child, executed: true, atomic: true, folded: [], loopCount: 1 });
-              }
-            }
-          }
-        }
-        var displayItems = withAtomic;
-      } else {
-        displayItems = raw;
-      }
-      const items = layoutItems(displayItems);
-      const edges = [];
-      tvd.graphDef.edges.forEach((e) => {
-        const fromIdx = displayItems.findIndex((it) => it.defNode && it.defNode.id === e.from);
-        if (e.cond) {
-          // 每个条件目标一条边（DEMO 形态：已触发/未触发各自独立标注）
-          for (const [value, toId] of Object.entries(e.cond)) {
-            const toIdx = displayItems.findIndex((it) => it.defNode && it.defNode.id === toId);
-            if (toIdx >= 0) edges.push({ from: fromIdx, to: toIdx, cond: { [value]: toId }, label: value });
-          }
-        } else {
-          const toIdx = displayItems.findIndex((it) => it.defNode && it.defNode.id === e.to);
-          if (toIdx >= 0) edges.push({ from: fromIdx, to: toIdx, cond: null });
-        }
+      const raw = [...rawAgents, ...rawNodes];
+      const laid = layoutDefinitionGraph(tvd.graphDef, {
+        layerEntries: rawAgents.map((a) => ({ id: a.defNode.id, label: a.defNode.label })),
+        executedNodeIds: tvd.occ,
+        graphLabel: tvd.graphDef.graphId || tvd.graphDef.name
+          || (tvd.spans.find((sp) => sp.type === 'graph') || {}).name,
       });
+      const byDefId = new Map(raw.map((it) => [it.defNode.id, it]));
+      const pickSat = expandAtomic ? atomicSatellitesOf : () => [];
+      const items = laid.nodes.map((ln, i) => {
+        const base = byDefId.get(ln.id) || { defNode: { id: ln.id, label: ln.label }, span: null, executed: false, folded: [], loopCount: 1 };
+        return {
+          ...base,
+          idx: i,
+          x: ln.x,
+          y: ln.y,
+          row: ln.layer || 0,
+          isRouter: ln.isRouter,
+          layer: ln.layer,
+          llmBranches: base.span ? pickSat(base.span) : [],
+        };
+      });
+      const idToIdx = new Map(items.map((it, i) => [it.defNode.id, i]));
+      const edges = laid.edges
+        .map((e) => {
+          const from = idToIdx.get(e.from);
+          const to = idToIdx.get(e.to);
+          if (from == null || to == null) return null;
+          return {
+            from,
+            to,
+            cond: e.cond,
+            label: e.label,
+            d: e.d,
+            backedge: e.backedge,
+            horizontal: e.horizontal,
+            skip: e.skip,
+          };
+        })
+        .filter(Boolean);
       const runSpans = tvd.spans.filter((sp) => sp.type === 'graph');
       return {
         items,
         edges,
+        endAnchor: laid.end,
+        cluster: laid.cluster,
         runsLabel: `${runSpans.map((r) => `Run ${r.id.slice(0, 8)} · ${r.outcome}`).join('  ')} · 图定义快照`,
       };
     }
-    // 降级 09-A 业务步骤链（收窄版）：业务 span 按时序，跨 Run 合并一条链
-    const items = layoutItems(buildBusinessChain(tvd));
+    // 降级 09-A：主路径仅 agent/graph/node；LLM 竖向附属；不要再叠 L0/L1 前置
+    const rawChain = withLlmBranches(buildBusinessChain(tvd), llmSatellitesOf);
+    const hasSat = rawChain.some((it) => (it.llmBranches || []).length > 0);
+    const items = layoutItems(rawChain, hasSat ? 220 : ROW_STEP);
     const edges = [];
     for (let i = 0; i + 1 < items.length; i += 1) edges.push({ from: i, to: i + 1, cond: null });
     const runSpans = tvd.spans.filter((sp) => sp.type === 'graph');
     return {
       items,
       edges,
+      endAnchor: null,
+      cluster: null,
       runsLabel: runSpans.length > 0
         ? `${runSpans.map((r) => `Run ${r.id.slice(0, 8)} · ${r.outcome}`).join('  ')} · 业务步骤链`
         : '业务步骤链',
     };
   }, [tvd, isDefinition, expandAtomic]);
 
-  /* ── 回放序列：逐节点 + 进入该节点的边 ── */
-  const buildSteps = () => {
-    const steps = [];
-    items.forEach((it, idx) => {
-      if (it.executed === false) return;
-      const inEdge = edges.findIndex((e) => e.to === idx);
-      if (inEdge >= 0) steps.push({ type: 'edge', idx: inEdge });
-      steps.push({ type: 'node', idx });
-    });
-    return steps;
-  };
+  /* ── 回放序列：逐节点 + 进入该节点的边 + Agent↔LLM 往返 ── */
+  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : []);
 
-  const applyLit = (edgeIdx, nodeIdx) => {
+  const applyLit = (step) => {
     document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
     document.querySelectorAll('#tvd-gsvg .pulse').forEach((x) => x.classList.remove('pulse'));
-    if (edgeIdx != null) {
-      const el = document.querySelector(`#tvd-gsvg [data-edge="${edgeIdx}"]`);
+    if (!step) return;
+    if (step.type === 'edge') {
+      const el = document.querySelector(`#tvd-gsvg [data-edge="${step.idx}"]`);
       if (el) el.classList.add('runedge');
+      return;
     }
-    if (nodeIdx != null) {
-      const el = document.querySelector(`#tvd-gsvg [data-node="${nodeIdx}"]`);
+    if (step.type === 'llm') {
+      const el = document.querySelector(`#tvd-gsvg [data-llm="${step.idx}-${step.llmIdx}"]`);
       if (el) {
         el.classList.add('pulse');
+        el.querySelectorAll('.g-edge').forEach((p) => p.classList.add('runedge'));
         setTimeout(() => el.classList.remove('pulse'), 700);
       }
+      return;
+    }
+    const el = document.querySelector(`#tvd-gsvg [data-node="${step.idx}"]`);
+    if (el) {
+      el.classList.add('pulse');
+      setTimeout(() => el.classList.remove('pulse'), 700);
     }
   };
 
@@ -154,11 +190,7 @@ export default function GraphRunView({
     clearTimers();
     let t = 0;
     for (const step of buildSteps()) {
-      const { type, idx } = step;
-      playTimers.current.push(setTimeout(
-        () => applyLit(type === 'edge' ? idx : null, type === 'node' ? idx : null),
-        t,
-      ));
+      playTimers.current.push(setTimeout(() => applyLit(step), t));
       t += 700;
     }
   };
@@ -168,8 +200,7 @@ export default function GraphRunView({
     const steps = buildSteps();
     if (steps.length === 0) return;
     stepSeq.current = (stepSeq.current + 1) % steps.length;
-    const { type, idx } = steps[stepSeq.current];
-    applyLit(type === 'edge' ? idx : null, type === 'node' ? idx : null);
+    applyLit(steps[stepSeq.current]);
   };
 
   /* ── 保存图片（规格 §5.9） ── */
@@ -233,7 +264,7 @@ export default function GraphRunView({
           单步回放
         </button>
         <button
-          className="tvd-tgl"
+          className={`tvd-tgl${graphColorMode === 'status' ? ' on' : ' off'}`}
           id="tvd-gcolor"
           type="button"
           title="切换节点填充色依据"
@@ -245,7 +276,7 @@ export default function GraphRunView({
         </button>
         {isDefinition && (
           <button
-            className="tvd-tgl"
+            className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
             id="tvd-gexpand"
             type="button"
             title="把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认关）"
@@ -305,6 +336,9 @@ export default function GraphRunView({
           colorMode={graphColorMode}
           legendDim={legendDim}
           isDefinition={isDefinition}
+          expandAtomic={expandAtomic}
+          endAnchor={endAnchor}
+          cluster={cluster}
           svgRef={svgRef}
         />
       </div>
@@ -332,14 +366,25 @@ function presentKinds(kinds) {
 
 function GraphCanvas({
   items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, colorMode, legendDim, svgRef,
+  expandAtomic, endAnchor, cluster,
 }) {
-  const rows = Math.max(1, ...items.map((it) => it.row + 1));
-  const last = items[items.length - 1];
-  const vbW = Math.max(
-    GRID_X0 + PER_ROW * NODE_W + (PER_ROW - 1) * GAP_X,
-    (last ? last.x + NODE_W + 16 + END_CAPSULE_W : 0) + 16,
-  );
-  const vbH = MARGIN_Y * 2 + (rows - 1) * ROW_STEP + NODE_H + 60;
+  const maxX = items.reduce((m, it) => Math.max(m, (it.x || 0) + NODE_W), GRID_X0 + NODE_W);
+  const maxY = items.reduce((m, it) => {
+    const extra = (it.llmBranches || []).length * 70;
+    return Math.max(m, (it.y || 0) + NODE_H + extra);
+  }, NODE_H);
+  const endX = endAnchor ? endAnchor.x : maxX + GRAPH_END_GAP;
+  const vbW = Math.max(maxX + 16 + END_CAPSULE_W + 24, endX + END_CAPSULE_W + 24);
+  let minY = 0;
+  if (cluster) minY = Math.min(minY, cluster.y);
+  for (const e of edges) {
+    if (!e.d) continue;
+    for (const m of String(e.d).matchAll(/,(-?[\d.]+)/g)) {
+      minY = Math.min(minY, Number(m[1]) - 8);
+    }
+  }
+  const contentBottom = Math.max(MARGIN_Y * 2 + NODE_H + 60, maxY + 80, cluster ? cluster.y + cluster.h + 16 : 0);
+  const vbH = contentBottom - minY;
 
   const nodeFill = (it) => {
     if (it.executed === false) return '#fafafa'; // 规格 §5.4 未执行态
@@ -352,17 +397,7 @@ function GraphCanvas({
     return kindColor(it);
   };
 
-  // U2 防重叠：同一 from 节点的多条条件边标签按 18px 步进垂直错位
-  const condLabelRow = {};
-  edges.forEach((e) => {
-    if (e.cond) {
-      const key = `${e.from}`;
-      condLabelRow[key] = (condLabelRow[key] || 0) + 1;
-      e.labelRow = condLabelRow[key] - 1;
-    }
-  });
-
-  /** 条件边命中：from 的下一执行节点 === 条件目标之一 → 已触发。 */
+  /** 条件边命中：from 的下一执行节点 === 条件目标之一。未走边画 unused 虚线。 */
   const edgeCondHit = (e) => {
     const fromIt = items[e.from];
     if (!e.cond || !fromIt) return false;
@@ -378,88 +413,151 @@ function GraphCanvas({
         <svg
           id="tvd-gsvg"
           ref={svgRef}
-          viewBox={`0 0 ${vbW} ${vbH}`}
+          viewBox={`0 ${minY} ${vbW} ${vbH}`}
           role="img"
           aria-label="Graph 执行画布"
           data-testid="tvd-gsvg"
         >
           <defs>
-            <marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
               <path d="M0 0L10 5L0 10z" fill="#a8a4b3" />
+            </marker>
+            <marker id="tvdarr-run" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0 0L10 5L0 10z" fill="#1c3d6e" />
             </marker>
           </defs>
 
-          {/* START 桩（点击回整次图运行概览，§5.1） */}
-          <g
-            className="g-gost gnodedata"
-            data-k="__start__"
-            role="button"
-            tabIndex={0}
-            aria-label="回到整次图运行概览"
-            onClick={() => onSelect(tvd.rootId)}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(tvd.rootId); }}
-          >
-            <title>点击回到整次图运行概览</title>
-            <rect x={16} y={MARGIN_Y + 10} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
-            <text className="g-elabel" textAnchor="middle" x={48} y={MARGIN_Y + 32}>START</text>
-          </g>
+          {/* TransferGraph 虚线框（定义节点，不含 L0/L1） */}
+          {cluster && (
+            <g data-testid="tvd-g-cluster" pointerEvents="none">
+              <rect
+                x={cluster.x}
+                y={cluster.y}
+                width={cluster.w}
+                height={cluster.h}
+                rx="10"
+                fill="none"
+                stroke="#b7b7b7"
+                strokeDasharray="6 4"
+              />
+              <text className="g-elabel" x={cluster.x + 12} y={cluster.y + 16}>{cluster.label}</text>
+            </g>
+          )}
 
-          {/* 边（定义边/链边；条件边虚线 + 已触发/未触发） */}
+          {/* START 桩（点击回整次图运行概览，§5.1） */}
+          {items.length > 0 && (() => {
+            const first = items.reduce((a, b) => ((a.x ?? 0) <= (b.x ?? 0) ? a : b));
+            const midY = first.y + NODE_H / 2;
+            const startY = midY - 18;
+            return (
+              <g
+                className="g-gost gnodedata"
+                data-k="__start__"
+                role="button"
+                tabIndex={0}
+                aria-label="回到整次图运行概览"
+                onClick={() => onSelect(tvd.rootId)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(tvd.rootId); }}
+              >
+                <title>点击回到整次图运行概览</title>
+                <rect x={16} y={startY} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
+                <text className="g-elabel" textAnchor="middle" x={48} y={startY + 22}>START</text>
+              </g>
+            );
+          })()}
+
+          {/* 边（定义边/链边；未走边 unused 虚线；续跑 skip 抬高） */}
           {edges.map((e, i) => {
             const a = items[e.from];
             const b = items[e.to];
             if (!a || !b) return null;
             const condHit = e.cond ? edgeCondHit(e) : null;
-            let d;
-            if (a.row === b.row && b.x > a.x && b.x - a.x <= NODE_W + GAP_X + 2) {
-              d = `M ${a.x + NODE_W},${a.y + NODE_H / 2} L ${b.x - 6},${b.y + NODE_H / 2}`;
-            } else if (b.y > a.y) {
-              const x1 = a.x + NODE_W / 2;
-              const y1 = a.y + NODE_H;
-              const x2 = b.x + NODE_W / 2;
-              const y2 = b.y;
-              d = `M ${x1},${y1} L ${x1},${(y1 + y2) / 2} L ${x2},${(y1 + y2) / 2} L ${x2},${y2 - 6}`;
-            } else {
-              const x1 = a.x + NODE_W / 2;
-              const y1 = a.y + NODE_H / 2;
-              const x2 = b.x + NODE_W / 2;
-              const y2 = b.y + NODE_H / 2;
-              d = `M ${x1},${y1} C ${x1},${y1 - 56} ${x2},${y2 - 56} ${x2},${y2}`;
+            const unused = e.cond
+              ? condHit === false
+              : (a.executed === false || b.executed === false);
+            // 回放只给这条 path 加 runedge，禁止另算一条方向不同的 d
+            let d = e.d;
+            if (!d) {
+              if (a.row === b.row && b.x > a.x && Math.abs((a.y || 0) - (b.y || 0)) < 1) {
+                d = `M ${a.x + NODE_W},${a.y + NODE_H / 2} L ${b.x - 6},${b.y + NODE_H / 2}`;
+              } else if (b.y > a.y) {
+                const x1 = a.x + NODE_W / 2;
+                const y1 = a.y + NODE_H;
+                const x2 = b.x + NODE_W / 2;
+                const y2 = b.y;
+                d = `M ${x1},${y1} L ${x1},${(y1 + y2) / 2} L ${x2},${(y1 + y2) / 2} L ${x2},${y2 - 6}`;
+              } else {
+                const x1 = a.x + NODE_W / 2;
+                const y1 = a.y + NODE_H / 2;
+                const x2 = b.x + NODE_W / 2;
+                const y2 = b.y + NODE_H / 2;
+                const midX = Math.min(a.x, b.x) - 28;
+                d = `M ${a.x},${y1} L ${midX},${y1} L ${midX},${y2} L ${b.x},${y2}`;
+              }
             }
+            const fromId = a.isLayerEntry
+              ? (a.span?.name || a.defNode?.id)
+              : (a.defNode ? a.defNode.id : (a.span?.nodeId || a.span?.name));
+            const toId = b.isLayerEntry
+              ? (b.span?.name || b.defNode?.id)
+              : (b.defNode ? b.defNode.id : (b.span?.nodeId || b.span?.name));
             return (
               <g key={`edge-${i}`}>
                 <path
                   data-edge={i}
-                  className={`g-edge${e.cond ? ' cond' : ''}${condHit === false ? ' unused' : ''}`}
+                  data-from={fromId || undefined}
+                  data-to={toId || undefined}
+                  data-skip={e.skip || undefined}
+                  data-backedge={e.backedge || undefined}
+                  className={`g-edge${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}`}
                   d={d}
                   markerEnd="url(#tvdarr)"
                 />
-                {e.cond && (
-                  <text className={`g-elabel${condHit ? ' hit' : ''}`} textAnchor="middle" x={b.x + NODE_W / 2} y={b.y - 20}>
-                    <tspan x={b.x + NODE_W / 2} dy="0">{e.label}</tspan>
-                    <tspan x={b.x + NODE_W / 2} dy="15">{condHit ? '已触发' : '未触发'}</tspan>
-                  </text>
-                )}
               </g>
             );
           })}
 
-          {/* START → 首节点 */}
-          {items.length > 0 && (
-            <path
-              className="g-edge"
-              d={`M 80,${MARGIN_Y + 28} L ${items[0].x - 6},${items[0].y + NODE_H / 2}`}
-              markerEnd="url(#tvdarr)"
-            />
-          )}
-
-          {/* END 桩（幽灵元素，跟随末节点行） */}
+          {/* START → 首层最左节点（水平对齐） */}
           {items.length > 0 && (() => {
-            const lastIt = items[items.length - 1];
+            const first = items.reduce((a, b) => ((a.x ?? 0) <= (b.x ?? 0) ? a : b));
+            const y = first.y + NODE_H / 2;
+            return (
+              <path
+                className="g-edge"
+                data-testid="tvd-g-start-arrow"
+                d={`M 80,${y} L ${first.x - 6},${y}`}
+                markerEnd="url(#tvdarr)"
+              />
+            );
+          })()}
+
+          {/* END 桩：画布最右侧一枚，终端节点汇入 */}
+          {items.length > 0 && (() => {
+            const hasForward = new Set(edges.filter((e) => !e.backedge).map((e) => e.from));
+            const terminals = items.filter((it, idx) => !hasForward.has(idx));
+            if (terminals.length === 0) return null;
+            const capsuleX = endAnchor ? endAnchor.x : Math.max(...items.map((it) => (it.x || 0) + NODE_W)) + GRAPH_END_GAP;
+            const endCy = endAnchor && endAnchor.cy != null
+              ? endAnchor.cy
+              : terminals.reduce((s, it) => s + it.y + NODE_H / 2, 0) / terminals.length;
             return (
               <g pointerEvents="none">
-                <rect x={lastIt.x + NODE_W + 16} y={lastIt.y + 6} width={END_CAPSULE_W} height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
-                <text className="g-elabel" textAnchor="middle" x={lastIt.x + NODE_W + 16 + END_CAPSULE_W / 2} y={lastIt.y + 28}>END</text>
+                {terminals.map((it, i) => {
+                  const midY = it.y + NODE_H / 2;
+                  return (
+                    <path
+                      key={`end-arr-${i}`}
+                      className="g-edge"
+                      data-testid="tvd-g-end-arrow"
+                      d={endJoinPath(it.x + NODE_W, midY, capsuleX, endCy)}
+                      markerEnd="url(#tvdarr)"
+                    />
+                  );
+                })}
+                <g data-testid="tvd-g-end">
+                  <rect x={capsuleX} y={endCy - 18} width={END_CAPSULE_W} height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
+                  <text className="g-elabel" textAnchor="middle" x={capsuleX + END_CAPSULE_W / 2} y={endCy + 4}>END</text>
+                </g>
               </g>
             );
           })()}
@@ -485,21 +583,28 @@ function GraphCanvas({
                 badgeLines.push(`${(TVD_KIND[f.kind] || {}).label || f.kind} ×${f.count} · ${fmtD(f.ms)}`);
               }
             }
+            const hideMetricBadge = expandAtomic || ((it.llmBranches || []).length > 0);
+            const showBadge = badgeLines.length > 0 && (!hideMetricBadge || unexecuted);
             const badgeH = 18 + 16 * Math.max(0, badgeLines.length - 1);
             const dimByLegend = legendDim && kindKey !== legendDim;
             const isRouter = kindKey === 'router';
             const cx = it.x + NODE_W / 2;
             const cy = it.y + NODE_H / 2;
-            const displayName = it.defNode ? it.defNode.id : it.span.name;
-            const subName = it.defNode ? it.defNode.label : (it.span.nodeId || it.span.name);
+            const displayName = it.isLayerEntry
+              ? (it.span?.name || it.defNode?.label || it.defNode?.id)
+              : (it.defNode ? it.defNode.id : it.span.name);
+            const nodeIdAttr = it.isLayerEntry
+              ? (it.span?.name || it.defNode?.id)
+              : (it.defNode ? it.defNode.id : (sp.nodeId || undefined));
             return (
               <g
                 key={sp ? sp.id : `def-${it.defNode ? it.defNode.id : it.idx}`}
                 data-node={it.idx}
                 className={`g-node gnodedata${selected ? ' selg' : ''}${dimByLegend ? ' legend-dim' : ''}`}
                 data-kind={kindKey}
-                data-nodeid={it.defNode ? it.defNode.id : (sp.nodeId || undefined)}
+                data-nodeid={nodeIdAttr}
                 data-unexecuted={unexecuted || undefined}
+                data-router={isRouter || undefined}
                 role={unexecuted ? undefined : 'button'}
                 tabIndex={unexecuted ? -1 : 0}
                 aria-label={`${k.label} ${displayName}`}
@@ -529,16 +634,29 @@ function GraphCanvas({
                     style={{ fill: nodeFill(it) }}
                   />
                 )}
-                <text className="g-nlabel" x={it.x + 10} y={it.y + 21} title={displayName}>
-                  {fitText(displayName, NODE_W - 20, 15)}
-                </text>
-                <text className="g-nsub" x={it.x + 10} y={it.y + 38} fill={k.c} title={`${k.label} · ${subName}`}>
-                  {fitText(`${k.label} · ${subName}`, NODE_W - 20, 13)}
-                </text>
-                {badgeLines.length > 0 && (
-                  <rect x={it.x} y={it.y + NODE_H + 4} width={NODE_W} height={badgeH} rx="4" fill="#fff" stroke="var(--tvd-border)" style={{ pointerEvents: 'none' }} />
+                {isRouter ? (
+                  <>
+                    <text className="g-nlabel" textAnchor="middle" x={cx} y={it.y + 21} title={displayName}>
+                      {fitText(displayName, NODE_W - 36, 12)}
+                    </text>
+                    <text className="g-nsub" textAnchor="middle" x={cx} y={it.y + 38} fill={k.c} title={k.label}>
+                      {fitText(k.label, NODE_W - 36, 11)}
+                    </text>
+                  </>
+                ) : (
+                  <>
+                    <text className="g-nlabel" x={it.x + 10} y={it.y + 21} title={displayName}>
+                      {fitText(displayName, NODE_W - 20, 12)}
+                    </text>
+                    <text className="g-nsub" x={it.x + 10} y={it.y + 38} fill={k.c} title={k.label}>
+                      {fitText(k.label, NODE_W - 20, 11)}
+                    </text>
+                  </>
                 )}
-                {badgeLines.map((line, li) => (
+                {showBadge && (
+                  <rect data-testid="tvd-g-badge" x={it.x} y={it.y + NODE_H + 4} width={NODE_W} height={badgeH} rx="4" fill="#fff" stroke="var(--tvd-border)" style={{ pointerEvents: 'none' }} />
+                )}
+                {showBadge && badgeLines.map((line, li) => (
                   <text
                     key={li}
                     className={`g-bdgtxt${sp && sp.err ? ' bad' : ''}`}
@@ -552,6 +670,37 @@ function GraphCanvas({
               </g>
             );
           })}
+
+          {items.flatMap((it) => (it.llmBranches || []).map((llm, i) => {
+            const LLM_W = 120;
+            const LLM_H = 40;
+            const lx = it.x + (NODE_W - LLM_W) / 2;
+            const ly = it.y + NODE_H + 16 + i * (LLM_H + 28);
+            const cx = it.x + NODE_W / 2;
+            const k = TVD_KIND[llm.type] || TVD_KIND.llm;
+            return (
+              <g
+                key={`llm-${llm.id}`}
+                className="g-node gnodedata"
+                data-kind={llm.type}
+                data-llm-branch="true"
+                data-llm={`${it.idx}-${i}`}
+                role="button"
+                tabIndex={0}
+                aria-label={`${k.label} ${llm.name}`}
+                onClick={() => onSelect(llm.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(llm.id); }}
+                onMouseEnter={(e) => onHoverSpan(llm, e)}
+                onMouseLeave={() => onHoverSpan(null)}
+              >
+                <path className="g-edge" d={`M ${cx},${it.y + NODE_H} L ${cx},${ly}`} markerEnd="url(#tvdarr)" />
+                <path className="g-edge" d={`M ${cx + 10},${ly} L ${cx + 10},${it.y + NODE_H}`} markerEnd="url(#tvdarr)" />
+                <rect className="g-box" x={lx} y={ly} width={LLM_W} height={LLM_H} rx="8" stroke={k.c} style={{ fill: '#fff' }} />
+                <text className="g-nlabel" x={lx + 8} y={ly + 18}>{fitText(llm.name, LLM_W - 16, 12)}</text>
+                <text className="g-nsub" x={lx + 8} y={ly + 32} fill={k.c}>{fitText(k.label, LLM_W - 16, 11)}</text>
+              </g>
+            );
+          }))}
         </svg>
       </div>
     </div>

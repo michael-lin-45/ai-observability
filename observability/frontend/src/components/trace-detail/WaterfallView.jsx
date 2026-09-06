@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok } from './tvdTokens';
-import { barGeom, selfDuration } from './tvdModel';
+import { barGeom, selfDuration, SLOW_MS } from './tvdModel';
 
 /**
  * WaterfallView — 瀑布分析（规格 §4）：结构树列 × 时间条列。
@@ -38,29 +38,25 @@ export function computeDimSets(tvd, visibleSet, { errorClosureSet, criticalSet, 
   return { dim, half };
 }
 
-/** 慢 TOP-5 标记（对齐 DEMO applyDim 语义：只加「慢 N」/「含慢×N」徽标，不做灰显）。
- * 0905 修复：此前自加的"非慢子树全量降透明"导致结构树大面积灰显，与 DEMO 不符。 */
+/** 慢调用标记：打开后按时长 ≥ SLOW_MS（2s）标「慢」；含慢×N = 子树（不含自身）里 ≥2s 的节点数。 */
 export function computeSlowMarks(tvd, slowOn) {
   if (!slowOn) return { rankOf: new Map(), aggCount: new Map(), dim: new Set() };
-  const sorted = [...tvd.spans].sort((a, b) => b.d - a.d);
-  const seenGrp = new Set();
-  const top5 = [];
-  for (const sp of sorted) {
-    const key = sp.grp || sp.id;
-    if (seenGrp.has(key)) continue;
-    seenGrp.add(key);
-    top5.push(sp);
-    if (top5.length >= 5) break;
-  }
   const rankOf = new Map();
-  top5.forEach((sp, i) => rankOf.set(sp.id, i + 1));
-  const aggCount = new Map();
-  for (const sp of top5) {
-    let cur = sp;
-    while (cur.parentId && tvd.byId.has(cur.parentId)) {
-      cur = tvd.byId.get(cur.parentId);
-      aggCount.set(cur.id, (aggCount.get(cur.id) || 0) + 1);
+  for (const sp of tvd.spans) {
+    if (sp.d >= SLOW_MS) rankOf.set(sp.id, true);
+  }
+  const countSlowDesc = (sp) => {
+    let n = 0;
+    for (const child of sp.children || []) {
+      if (child.d >= SLOW_MS) n += 1;
+      n += countSlowDesc(child);
     }
+    return n;
+  };
+  const aggCount = new Map();
+  for (const sp of tvd.spans) {
+    const n = countSlowDesc(sp);
+    if (n > 0) aggCount.set(sp.id, n);
   }
   return { rankOf, aggCount, dim: new Set() };
 }
@@ -144,11 +140,11 @@ export default function WaterfallView({
             id="tvd-bizfilter"
             type="button"
             aria-pressed={businessFilterOn}
-            title="隐藏 HTTP/DB 等系统调用行，只看业务步骤"
+            title={businessFilterOn ? '显示全部 span，含 HTTP/DB 系统调用' : '隐藏 HTTP/DB 等系统调用行，只看业务步骤'}
             onClick={onToggleBusinessFilter}
             data-testid="tvd-bizfilter"
           >
-            {businessFilterOn ? '显示全部' : '业务步骤'}
+            {businessFilterOn ? '显示全部' : '仅业务步骤'}
           </button>
           <button className="tvd-column-action" id="tvd-collapseall" type="button" onClick={onCollapseAll}>
             {collapseAll ? '全部展开' : '全部折叠'}
@@ -229,8 +225,8 @@ function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kin
   const geom = barGeom(span, total);
   const sel = selected;
   const badgeTok = span.loopRep && span.loopTokens > 0
-    ? `↑${fmtTok(span.loopTokens)}`
-    : (span.tok ? `↑${fmtTok(span.tok[0])}${span.tok[1] ? ` ↓${fmtTok(span.tok[1])}` : ''}` : null);
+    ? fmtTok(span.loopTokens)
+    : (span.tok ? fmtTok((span.tok[0] || 0) + (span.tok[1] || 0)) : null);
 
   return (
     <div
@@ -262,6 +258,8 @@ function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kin
         <div
           className={`tvd-bar${span.grp ? ' grp' : ''}${span.err ? ' errbar errtick' : ''}${sel ? ' selpill' : ''}`}
           data-id={span.id}
+          data-start={span.s || 0}
+          data-dur={span.d}
           style={geom}
           title={span.name}
         >
@@ -278,8 +276,8 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
   const isLoopRep = !!span.loopRep;
   const loopOpen = !!loopExpanded;
   const badgeTok = span.loopRep && span.loopTokens > 0
-    ? `↑${fmtTok(span.loopTokens)}`
-    : (span.tok ? `↑${fmtTok(span.tok[0])}${span.tok[1] ? ` ↓${fmtTok(span.tok[1])}` : ''}` : null);
+    ? fmtTok(span.loopTokens)
+    : (span.tok ? fmtTok((span.tok[0] || 0) + (span.tok[1] || 0)) : null);
 
   return (
     <div className="tvd-cl tvd-structure-cell" style={{ paddingLeft: span.depth * 15 }}>
@@ -301,8 +299,8 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
       <span className={`tvd-name${span.id === tvd.rootId ? ' rootname' : ''}`} title={span.name}>{span.name}</span>
       {span.loopRep && <span className="tvd-subtag">循环 ×{span.loopCount}</span>}
       {span.err && <span style={{ color: 'var(--tvd-error)', fontWeight: 700, fontSize: 11, flex: 'none' }}>失败</span>}
-      {rank != null && <span className="tvd-slowb" title="本 Trace 最慢 TOP-5">慢 {rank}</span>}
-      {agg > 0 && <span className="tvd-slowb agg" title="子树包含最慢 TOP-5 节点，展开查看">含慢×{agg}</span>}
+      {rank != null && <span className="tvd-slowb" title="耗时 ≥ 2s">慢</span>}
+      {agg > 0 && <span className="tvd-slowb agg" title="子树含 ≥2s 节点，展开查看">含慢×{agg}</span>}
       <span className="tvd-mini">
         {badgeTok && <span className="tvd-tok">{badgeTok}</span>}
         {span.model && <span className="tvd-modeltag">{span.model}</span>}

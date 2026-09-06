@@ -32,9 +32,29 @@ public class SettingsController {
         try {
             Map<String, Object> collection = settingsService.getCollectionConfig();
             Map<String, Object> storage = settingsService.getStorageConfig();
-            return ApiResponse.ok(Map.of("collection", collection, "storage", storage));
+            return ApiResponse.ok(Map.of(
+                    "collection", collection,
+                    "storage", storage,
+                    "redactUserData", settingsService.isRedactUserData()));
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch settings: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 更新可写设置（目前仅用户数据脱敏开关，默认关，内存态）。
+     */
+    @PatchMapping
+    public ApiResponse<Map<String, Object>> patchSettings(@RequestBody Map<String, Object> body) {
+        try {
+            if (body != null && body.containsKey("redactUserData")) {
+                Object raw = body.get("redactUserData");
+                boolean enabled = raw instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(raw));
+                settingsService.setRedactUserData(enabled);
+            }
+            return getSettings();
+        } catch (Exception e) {
+            return ApiResponse.error(500, "Failed to update settings: " + e.getMessage());
         }
     }
 

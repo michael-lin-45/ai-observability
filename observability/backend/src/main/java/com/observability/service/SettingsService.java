@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 系统设置服务 — 从 application.yml 读取关键配置项
@@ -16,6 +17,7 @@ import java.util.Map;
 public class SettingsService {
 
     private final Environment env;
+    private final AtomicBoolean redactUserData;
 
     @Value("${spring.datasource.url:jdbc:h2:file:./data/observability}")
     private String datasourceUrl;
@@ -31,6 +33,9 @@ public class SettingsService {
 
     public SettingsService(Environment env) {
         this.env = env;
+        Boolean configured = env == null ? Boolean.FALSE
+                : env.getProperty("obs.redact-user-data", Boolean.class, Boolean.FALSE);
+        this.redactUserData = new AtomicBoolean(Boolean.TRUE.equals(configured));
     }
 
     /**
@@ -45,7 +50,17 @@ public class SettingsService {
         config.put("promptStorageEnabled", true);
         config.put("retentionDays", 30);
         config.put("otlpReceiverPort", serverPort);
+        config.put("redactUserData", redactUserData.get());
         return config;
+    }
+
+    public boolean isRedactUserData() {
+        return redactUserData.get();
+    }
+
+    public void setRedactUserData(boolean enabled) {
+        redactUserData.set(enabled);
+        log.info("[Settings] redactUserData={}", enabled);
     }
 
     /**

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
-import { selfDuration, IO_RAW_ENABLED } from './tvdModel';
+import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns } from './tvdModel';
+import { getObsRedactUserData } from '../../lib/obsSettings';
 
 /**
  * InspectorPanel — Inspector 右栏（规格 §6）：全页唯一详情载体。
@@ -47,6 +48,7 @@ export default function InspectorPanel({
   onRoundChange,
   onLocate,
   onOpenReader,
+  showLocate = true,
 }) {
   if (!span) {
     return (
@@ -95,7 +97,7 @@ export default function InspectorPanel({
           {shown.model && <span className="tvd-tag">{shown.model}</span>}
           {shown.tok && (
             <span className="tvd-tag">
-              Tokens ↑{fmtTok(shown.tok[0])}{shown.tok[1] ? ` ↓${fmtTok(shown.tok[1])}` : ''}
+              Tokens {fmtTok((shown.tok[0] || 0) + (shown.tok[1] || 0))}
             </span>
           )}
           {shown.stream && shown.ttft != null && <span className="tvd-tag">首 token {fmtD(shown.ttft)}</span>}
@@ -104,9 +106,11 @@ export default function InspectorPanel({
           {isRoot && <RootMetaTags tvd={tvd} />}
         </div>
         <div className="tvd-dactions">
-          <button className="tvd-dbtn" id="tvd-dloc" type="button" onClick={onLocate} data-testid="tvd-dloc">
-            在瀑布中定位
-          </button>
+          {showLocate !== false && (
+            <button className="tvd-dbtn" id="tvd-dloc" type="button" onClick={onLocate} data-testid="tvd-dloc">
+              在瀑布中定位
+            </button>
+          )}
         </div>
       </div>
 
@@ -176,7 +180,7 @@ function RootMetaTags({ tvd }) {
   return (
     <>
       <span className="tvd-tag" data-testid="tvd-root-tokens">
-        Tokens ↑{fmtTok(totalIn)} ↓{fmtTok(totalOut)}{totalCache > 0 ? ` · 缓存 ${fmtTok(totalCache)}` : ''}
+        Tokens {fmtTok(totalIn + totalOut)}{totalCache > 0 ? ` · 缓存 ${fmtTok(totalCache)}` : ''}
       </span>
       {tvd.traceMeta.sessionId && <span className="tvd-tag">thread {tvd.traceMeta.sessionId}</span>}
       {tvd.traceMeta.userId && <span className="tvd-tag">用户 {tvd.traceMeta.userId}</span>}
@@ -196,8 +200,20 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
     io = tone === 'in' ? span.io.in : span.io.out;
   }
 
+  const deterministic = span && span.attributes && span.attributes['routing.mode'] === 'deterministic';
+  const redactOn = getObsRedactUserData();
+
   if (!io || !io.text) {
-    return <div className="tvd-empty">无{tone === 'in' ? '输入' : '输出'}内容（治理开关关闭或非 LLM/轮次级 span）</div>;
+    return (
+      <div>
+        {deterministic && (
+          <div className="tvd-empty" data-testid="tvd-io-deterministic">
+            确定性路由（关键词命中），本层无 LLM 调用，不是漏埋点
+          </div>
+        )}
+        <div className="tvd-empty">{ioEmptyReason(span, tone)}</div>
+      </div>
+    );
   }
 
   // 输入页签：有 [ROLE] 消息序列时按 SYSTEM/CONTEXT/当前输入 分区渲染
@@ -206,10 +222,17 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
 
   return (
     <div className="tvd-sec" data-testid={`tvd-io-${tone}`}>
-      <div className="tvd-sect">
-        {isRoot ? (tone === 'in' ? '业务原始输入' : '业务最终输出') : (tone === 'in' ? '输入' : '输出')}
-      </div>
+      {isRoot && (
+        <div className="tvd-sect">
+          {tone === 'in' ? '业务原始输入' : '业务最终输出'}
+        </div>
+      )}
 
+      {deterministic && (
+        <div className="tvd-empty" data-testid="tvd-io-deterministic" style={{ marginBottom: 8 }}>
+          确定性路由（关键词命中），本层无 LLM 调用，不是漏埋点
+        </div>
+      )}
       {hasSections ? (
         <>
           {msgs.system.length > 0 && (
@@ -221,12 +244,7 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
             />
           )}
           {msgs.history.length > 0 && (
-            <MsgSection
-              testid="tvd-io-context"
-              title={`CONTEXT 上下文 · 历史对话（${msgs.history.length} 条，含记忆注入）`}
-              messages={msgs.history}
-              onOpenReader={onOpenReader}
-            />
+            <ContextTurnsSection history={msgs.history} onOpenReader={onOpenReader} />
           )}
           {msgs.current.length > 0 && (
             <MsgSection
@@ -262,17 +280,17 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
           已截断，共 {fmtInt(io.total)} 字符
         </div>
       )}
-      {!IO_RAW_ENABLED && (
-        <div className="tvd-rawreserve" title="采集侧脱敏生效中；接入原文权限接口后自动开放">
+      {redactOn && !IO_RAW_ENABLED && (
+        <div className="tvd-rawreserve" title="查询侧脱敏生效中">
           <span dangerouslySetInnerHTML={ic('eye')} />
-          <span>显示原文 · 未启用（采集侧脱敏生效中）</span>
+          <span>显示原文 · 未启用（查询侧脱敏生效中）</span>
         </div>
       )}
     </div>
   );
 }
 
-/** 消息分区（SYSTEM/CONTEXT/当前输入）：分组标题 + 逐条消息卡。 */
+/** 消息分区（SYSTEM / 当前输入）：分组标题 + 逐条消息卡。CONTEXT 走轮次表。 */
 function MsgSection({ title, messages, onOpenReader, testid }) {
   return (
     <div data-testid={testid}>
@@ -284,20 +302,60 @@ function MsgSection({ title, messages, onOpenReader, testid }) {
   );
 }
 
+function ContextTurnsSection({ history, onOpenReader }) {
+  const turns = pairContextTurns(history);
+  return (
+    <div data-testid="tvd-io-context">
+      <div className="tvd-sect">
+        {`CONTEXT 上下文 · 历史对话（${turns.length} 轮，含记忆注入）`}
+      </div>
+      <table className="tvd-ctx-turns" data-testid="tvd-io-context-turns">
+        <thead>
+          <tr>
+            <th>轮次</th>
+            <th>问</th>
+            <th>答</th>
+          </tr>
+        </thead>
+        <tbody>
+          {turns.map((t) => (
+            <tr key={t.n}>
+              <td className="tvd-ctx-n">第 {t.n} 轮</td>
+              <td><ContextCell text={t.q ? t.q.text : ''} onOpenReader={onOpenReader} /></td>
+              <td><ContextCell text={t.a ? t.a.text : ''} onOpenReader={onOpenReader} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ContextCell({ text, onOpenReader }) {
+  const value = text == null ? '' : String(text);
+  if (!value.trim()) return <span className="tvd-ctx-empty">—</span>;
+  return (
+    <div className="tvd-ctx-cell">
+      <div className="tvd-ctx-text">{value}</div>
+      <button className="tvd-read" type="button" onClick={() => onOpenReader(value)}>全屏查看</button>
+    </div>
+  );
+}
+
 /** 消息卡（demo msgHTML 同构）：role 头 + 字数/脱敏标记 + 复制/全屏查看 + 正文。 */
 function MessageCard({ text, role, onOpenReader, readTestId }) {
   return (
     <div className="tvd-msg">
       <div className="tvd-msgh">
         <span className={`tvd-role ${role}`}>{role.toUpperCase()}</span>
-        <span className="tvd-mtag">已脱敏</span>
+        {getObsRedactUserData() && <span className="tvd-mtag">已脱敏</span>}
         <span className="tvd-mtag">{text.length} 字</span>
         <CopyButton text={text} />
         <button className="tvd-read" type="button" onClick={() => onOpenReader(text)} data-testid={readTestId}>
           全屏查看
         </button>
       </div>
-      <div className="tvd-msgc">{text}</div>
+      <div className="tvd-msgc" data-testid="tvd-msgc">{text}</div>
     </div>
   );
 }
@@ -348,7 +406,7 @@ function MetricsTab({ tvd, span, isRoot, childrenList }) {
         <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={`子级调用 ${fmtD(childSum)}`} />
       </div>
       <span style={{ fontFamily: 'var(--tvd-font-mono)', fontSize: 11.5, color: 'rgba(0,0,0,.55)' }} data-testid="tvd-tbreak-text">
-        {isRoot ? '' : `父级偏移 +${fmtD(span.s || 0)}（相对父 Span 起点，不计入本段时长）｜ `}
+        {isRoot ? '' : `起点偏移 +${fmtD(span.s || 0)}（相对 Trace 起点，不计入本段时长）｜ `}
         自身 <b style={{ color: k.c }}>{fmtD(selfMs)}</b> ｜ 子级 {fmtD(childSum)}
       </span>
 
@@ -368,6 +426,10 @@ function MetricsTab({ tvd, span, isRoot, childrenList }) {
             <tr>
               <td>输出 tokens</td>
               <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{span.tok ? fmtInt(span.tok[1] || 0) : '—'}</td>
+            </tr>
+            <tr>
+              <td>总 tokens</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{span.tok ? fmtInt((span.tok[0] || 0) + (span.tok[1] || 0)) : '—'}</td>
             </tr>
             <tr>
               <td>成本</td>

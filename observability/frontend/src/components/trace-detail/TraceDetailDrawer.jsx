@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
-import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, IO_RAW_ENABLED } from './tvdModel';
+import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree } from './tvdModel';
+import { getObsRedactUserData } from '../../lib/obsSettings';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
 import GraphRunView from './GraphRunView';
@@ -14,8 +15,10 @@ import InspectorPanel from './InspectorPanel';
  *
  * Props:
  * - trace: fetchTraceDetail 的详情对象（SpanNodeVO 树）
+ * - traces: 当前列表页的 Trace 行（上一条/下一条）
  * - visible: boolean
  * - onClose: () => void
+ * - onNavigate: (trace) => void 跳到列表相邻条
  */
 
 const LAYOUT_KEY = 'tvd.layout';
@@ -34,8 +37,17 @@ function loadLayout() {
   }
 }
 
-export default function TraceDetailDrawer({ trace, visible, onClose }) {
-  const tvd = useMemo(() => (trace ? buildTvdTrace(trace) : null), [trace]);
+export default function TraceDetailDrawer({ trace, traces, visible, onClose, onNavigate }) {
+  const [redactUserData, setRedactUserData] = useState(getObsRedactUserData);
+  useEffect(() => {
+    const onRedact = () => setRedactUserData(getObsRedactUserData());
+    window.addEventListener('obs-redact-changed', onRedact);
+    return () => window.removeEventListener('obs-redact-changed', onRedact);
+  }, []);
+  const tvd = useMemo(
+    () => (trace ? buildTvdTrace(trace, { redactUserData }) : null),
+    [trace, redactUserData],
+  );
 
   const [view, setView] = useState('wf');
   const [selectedId, setSelectedId] = useState(null);
@@ -49,16 +61,17 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
   const [dispMenuOpen, setDispMenuOpen] = useState(false);
   const [errorOnly, setErrorOnly] = useState(false);
   const [criticalOnly, setCriticalOnly] = useState(false);
-  const [slowMark, setSlowMark] = useState(true);
+  const [slowMark, setSlowMark] = useState(false);
   const [preset, setPreset] = useState('std');
   const [pane, setPane] = useState(60);
-  const [graphColorMode, setGraphColorMode] = useState('kind');
+  const [graphColorMode, setGraphColorMode] = useState('status');
   // 结构树宽自适应（DEMO syncTreeWidth 语义），由 WaterfallView 测量回报
   const [treeWidth, setTreeWidth] = useState(300);
   // P0-4 业务步骤过滤（隐藏 HTTP/DB 系统噪声）
-  const [businessFilterOn, setBusinessFilterOn] = useState(false);
+  const [businessFilterOn, setBusinessFilterOn] = useState(true);
   // C-2 循环组默认折叠（保存展开的 grp key）
   const [loopExpanded, setLoopExpanded] = useState(new Set());
+  const [compact, setCompact] = useState(false);
   const [readerText, setReaderText] = useState(null);
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerCopied, setReaderCopied] = useState(false);
@@ -120,7 +133,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
     setQ('');
     setErrorOnly(false);
     setCriticalOnly(false);
-    setSlowMark(true);
+    setSlowMark(false);
     setReaderOpen(false);
     setReaderText(null);
     setLoopExpanded(new Set());
@@ -270,6 +283,10 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
     setSelectedId(id);
     setCurRound(0);
     setHover(null);
+    const picked = tvd.byId.get(id);
+    if (picked && (picked.type === 'llm' || picked.type === 'embedding')) {
+      setActiveTab('in');
+    }
   }, [tvd]);
 
   const locateInWaterfall = useCallback(() => {
@@ -414,6 +431,23 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
     return () => window.removeEventListener('mousedown', onDown);
   }, [visible]);
 
+  useEffect(() => {
+    if (!visible || view !== 'wf' || !tvd) {
+      setCompact(false);
+      return undefined;
+    }
+    const el = rootRef.current && rootRef.current.querySelector('.tvd-scroller');
+    if (!el) return undefined;
+    const apply = () => {
+      setCompact(shouldCompactTree(tvd.spans.length, el.clientHeight));
+    };
+    apply();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [visible, view, tvd, expanded, collapseAll, businessFilterOn]);
+
   if (!visible || !trace || !tvd) return null;
 
   const statusMeta = rootSpan ? {
@@ -423,6 +457,13 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
     : ['WAITING_USER', 'INTERRUPTED', 'REROUTE'].includes(statusMeta.outcome) ? 'warn' : 'ok';
   const headChipLabel = headChipCls === 'tvd-chip-err' ? '失败'
     : headChipCls === 'warn' ? '业务中断' : '已完成';
+
+  const traceList = Array.isArray(traces) ? traces : [];
+  const navIdx = traceList.findIndex((row) => row && row.traceId === tvd.traceId);
+  const canPrev = navIdx > 0 && typeof onNavigate === 'function';
+  const canNext = navIdx >= 0 && navIdx < traceList.length - 1 && typeof onNavigate === 'function';
+  const goPrev = () => { if (canPrev) onNavigate(traceList[navIdx - 1]); };
+  const goNext = () => { if (canNext) onNavigate(traceList[navIdx + 1]); };
 
   const enabledKinds = kindFilter || new Set(Object.keys(TVD_KIND));
   const kindTotal = Object.keys(TVD_KIND).length;
@@ -437,7 +478,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="tvd-dialog-title"
-      className={`compact${view === 'graph' ? ' graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`}
+      className={`${compact ? 'compact ' : ''}${view === 'graph' ? 'graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`.trim()}
       style={{ '--tvd-pane': `${pane}%`, '--tvd-tree': `${treeWidth}px` }}
       data-testid="trace-drawer"
       tabIndex={-1}
@@ -485,6 +526,28 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
           </span>
         </div>
         <div className="tvd-head-actions">
+          <div className="tvd-trace-nav" role="group" aria-label="相邻 Trace">
+            <button
+              type="button"
+              className="tvd-nav"
+              data-testid="tvd-prev"
+              disabled={!canPrev}
+              title="当前列表中的上一条"
+              onClick={goPrev}
+            >
+              上一条
+            </button>
+            <button
+              type="button"
+              className="tvd-nav"
+              data-testid="tvd-next"
+              disabled={!canNext}
+              title="当前列表中的下一条"
+              onClick={goNext}
+            >
+              下一条
+            </button>
+          </div>
           <span className="tvd-hint">ESC 返回列表 · 选择结果跨视图联动</span>
           <button
             className="tvd-x"
@@ -602,7 +665,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
               </label>
               <label>
                 <input type="checkbox" id="tvd-mode-slow" checked={slowMark} onChange={(e) => setSlowMark(e.target.checked)} />
-                最慢调用标记
+                慢调用标记（≥2s）
               </label>
             </div>
             <div className="tvd-menu-section">
@@ -676,6 +739,7 @@ export default function TraceDetailDrawer({ trace, visible, onClose }) {
           curRound={curRound}
           onRoundChange={handleRoundChange}
           onLocate={locateInWaterfall}
+          showLocate={view !== 'wf'}
           onOpenReader={(text) => { setReaderText(text); setReaderCopied(false); setReaderOpen(true); }}
         />
       </div>
