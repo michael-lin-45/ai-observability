@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trace 详情重设计 — 方案对比</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-muted: #f7f7f8;
+  --border: #e3e4e8;
+  --border-strong: #c8cad0;
+  --text-primary: #17181c;
+  --text-secondary: #4d5058;
+  --text-muted: #87898f;
+  --brand: #7c5cff;
+  --brand-soft: #f0ecff;
+  --accent: #0e9f9f;
+  --accent-soft: #e5f6f6;
+  --warn: #d97706;
+  --kind-graph: #7c5cff;
+  --kind-genai: #0e9f9f;
+  --kind-biz: #d97706;
+  --kind-mcp: #ec4899;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", "Cascadia Code", Consolas, "JetBrains Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text-primary);
+  display: flex;
+}
+
+/* ============ 左侧导航 ============ */
+.nav {
+  width: 260px;
+  min-width: 260px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100vh;
+  overflow-y: auto;
+}
+.nav-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+.nav-sub { font-size: 12px; color: var(--text-muted); margin-bottom: 20px; line-height: 1.6; }
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.nav-item:hover { background: var(--surface-muted); }
+.nav-item.active {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+}
+.nav-item .n-name { font-size: 14px; font-weight: 500; }
+.nav-item .n-desc { font-size: 12px; color: var(--text-muted); }
+.nav-item.active .n-desc { color: var(--brand); }
+.nav-section {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  margin: 20px 0 4px 14px;
+}
+
+/* ============ 右侧主区域 ============ */
+.main {
+  flex: 1;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 28px 36px 60px;
+}
+.option-header { margin-bottom: 24px; }
+.option-title { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 12px; }
+.badge-recommend {
+  font-size: 12px; font-weight: 500;
+  background: var(--brand-soft); color: var(--brand);
+  padding: 3px 12px; border-radius: 999px;
+}
+.option-desc { font-size: 14px; color: var(--text-secondary); margin-top: 8px; line-height: 1.7; max-width: 860px; }
+.option-pros {
+  display: flex; gap: 24px; margin-top: 12px;
+  font-size: 13px; color: var(--text-secondary); flex-wrap: wrap;
+}
+.option-pros span { display: inline-flex; align-items: center; gap: 6px; }
+.option-pros .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+/* ============ Mockup 通用框架 ============ */
+.mockup-shell {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 4px 24px rgba(0,0,0,.04);
+}
+.mockup-chrome {
+  height: 40px;
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 16px;
+}
+.mockup-chrome .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+.mockup-chrome .url {
+  flex: 1; margin-left: 12px;
+  font-family: var(--font-mono); font-size: 12px; color: var(--text-muted);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 12px;
+}
+.mockup-body { display: flex; min-height: 640px; }
+
+/* ============ Span 列表（大行高 48px） ============ */
+.span-list {
+  width: 340px; min-width: 300px;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 12px 8px;
+  background: var(--surface);
+}
+.span-list-title {
+  font-size: 12px; font-weight: 600; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: .6px;
+  padding: 4px 12px 12px;
+}
+.span-row {
+  display: flex; align-items: center; gap: 10px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  margin-bottom: 2px;
+}
+.span-row:hover { background: var(--surface-muted); }
+.span-row.selected {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+}
+.kind-chip { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.k-graph { background: var(--kind-graph); }
+.k-genai { background: var(--kind-genai); }
+.k-biz { background: var(--kind-biz); }
+.k-mcp { background: var(--kind-mcp); }
+.span-name {
+  font-family: var(--font-mono);
+  font-size: 15px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  flex: 1;
+}
+.span-dur {
+  font-family: var(--font-mono);
+  font-size: 13px; color: var(--text-muted);
+  flex-shrink: 0;
+}
+.span-row.selected .span-dur { color: var(--brand); }
+
+/* ============ Inspector 详情面板 ============ */
+.inspector {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 28px;
+  background: var(--surface);
+}
+.ins-header { margin-bottom: 20px; }
+.ins-name { font-family: var(--font-mono); font-size: 18px; font-weight: 600; word-break: break-all; }
+.ins-meta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.meta-tag {
+  font-size: 12px; font-weight: 500;
+  padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  background: var(--surface);
+}
+.meta-tag.t-kind { border-color: var(--kind-genai); color: var(--kind-genai); background: var(--accent-soft); }
+
+.metric-strip {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  margin: 20px 0;
+}
+.metric-block {
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 16px; background: var(--surface-muted);
+}
+.metric-label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+.metric-value { font-family: var(--font-mono); font-size: 18px; font-weight: 600; }
+
+/* IO 卡片 — 核心可读性 */
+.io-section { margin-top: 24px; }
+.io-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.io-title { font-size: 14px; font-weight: 600; }
+.raw-toggle {
+  font-size: 13px; font-weight: 500;
+  padding: 6px 14px; border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-secondary);
+  cursor: pointer;
+}
+.raw-toggle.on { background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }
+.io-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+.io-card.in { border-left: 3px solid var(--accent); }
+.io-card.out { border-left: 3px solid var(--kind-graph); }
+.io-card-label {
+  font-size: 12px; font-weight: 600;
+  padding: 10px 16px;
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.io-card-label .len { font-weight: 400; color: var(--text-muted); font-family: var(--font-mono); }
+.io-content {
+  padding: 16px 20px;
+  font-family: var(--font-mono);
+  font-size: 15px; line-height: 1.65;
+  color: var(--text-secondary);
+  white-space: pre-wrap; word-break: break-word;
+}
+.io-content .role { color: var(--brand); font-weight: 600; }
+.io-content.masked {
+  font-family: var(--font-sans);
+  font-size: 14px; color: var(--text-muted);
+  display: flex; align-items: center; gap: 10px;
+  padding: 20px;
+}
+
+/* 属性表 */
+.attrs { margin-top: 24px; }
+.attrs-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.attr-row {
+  display: grid; grid-template-columns: 240px 1fr; gap: 16px;
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.attr-key { font-family: var(--font-mono); color: var(--text-muted); }
+.attr-val { font-family: var(--font-mono); color: var(--text-secondary); word-break: break-all; }
+
+/* ============ 方案 B 瀑布图 ============ */
+.wf-wrap { padding: 20px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.wf-title { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 14px; }
+.wf-row {
+  display: flex; align-items: center; gap: 14px;
+  height: 44px; cursor: pointer;
+  border-radius: 8px; padding: 0 8px;
+  border: 1px solid transparent;
+}
+.wf-row:hover { background: var(--surface-muted); }
+.wf-row.selected { background: var(--brand-soft); border-color: var(--brand); }
+.wf-label {
+  width: 300px; flex-shrink: 0;
+  font-family: var(--font-mono); font-size: 15px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; gap: 8px;
+}
+.wf-track { flex: 1; height: 20px; position: relative; background: var(--surface-muted); border-radius: 4px; }
+.wf-bar {
+  position: absolute; top: 2px; height: 16px;
+  border-radius: 4px; min-width: 6px;
+  display: flex; align-items: center;
+}
+.wf-bar.b-graph { background: var(--kind-graph); }
+.wf-bar.b-genai { background: var(--kind-genai); }
+.wf-bar.b-biz { background: var(--kind-biz); }
+.wf-dur { width: 70px; text-align: right; font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); flex-shrink: 0; }
+.wf-axis {
+  display: flex; justify-content: space-between;
+  margin: 10px 0 0 314px;
+  font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);
+}
+
+/* ============ 方案 C 侧滑 ============ */
+.demo-c-body { display: flex; height: 640px; position: relative; overflow: hidden; }
+.c-main { flex: 1; padding: 20px 24px; overflow-y: auto; }
+.c-drawer {
+  width: 46%; min-width: 420px;
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 24px rgba(0,0,0,.06);
+  background: var(--surface);
+  padding: 24px 28px;
+  overflow-y: auto;
+}
+
+/* ============ 排版规格页 ============ */
+.spec-page { max-width: 900px; }
+.spec-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 24px 28px; margin-bottom: 20px;
+}
+.spec-card h3 { margin: 0 0 4px; font-size: 16px; }
+.spec-card .s-desc { font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
+.spec-row {
+  display: grid; grid-template-columns: 200px 1fr; gap: 20px;
+  padding: 18px 0; border-bottom: 1px solid var(--border);
+  align-items: center;
+}
+.spec-row:last-child { border-bottom: none; }
+.spec-name { font-size: 13px; font-weight: 600; }
+.spec-name small { display: block; font-weight: 400; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.spec-before { font-size: 12px; color: var(--text-muted); text-decoration: line-through; margin-right: 10px; }
+
+.view { display: none; }
+.view.active { display: block; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- 左侧导航 -->
+<div class="nav">
+  <div class="nav-title">Trace 详情重设计</div>
+  <div class="nav-sub">v1.3 · 2026-08-27<br>点击方案查看落地 UI 样例，样例内可点击 Span 切换详情</div>
+
+  <div class="nav-section">布局方案</div>
+  <div class="nav-item active" data-view="a">
+    <div class="n-name">方案 A · 全屏双栏</div>
+    <div class="n-desc">左 Span 列表 / 右详情面板</div>
+  </div>
+  <div class="nav-item" data-view="b">
+    <div class="n-name">方案 B · 瀑布 + 详情</div>
+    <div class="n-desc">上瀑布图 / 下全宽详情卡片</div>
+  </div>
+  <div class="nav-item" data-view="c">
+    <div class="n-name">方案 C · 侧滑面板</div>
+    <div class="n-desc">主视图 + 右侧滑出抽屉</div>
+  </div>
+
+  <div class="nav-section">通用规格</div>
+  <div class="nav-item" data-view="spec">
+    <div class="n-name">字体与密度规格</div>
+    <div class="n-desc">三方案共用可读性基线</div>
+  </div>
+</div>
+
+<!-- 右侧内容 -->
+<div class="main">
+
+  <!-- ================= 方案 A ================= -->
+  <div class="view active" id="view-a">
+    <div class="option-header">
+      <div class="option-title">方案 A · 全屏双栏 Inspector <span class="badge-recommend">推荐</span></div>
+      <div class="option-desc">
+        点击 Trace 后进入全屏详情页（替代当前的小弹窗）。左侧为 Span 树形列表（48px 大行高），右侧 Inspector 占约 65% 宽度，
+        集中展示选中 Span 的指标、原始输入/输出与属性。参考 Langfuse / LangSmith 的 trace 详情布局。
+      </div>
+      <div class="option-pros">
+        <span><span class="dot"></span>详情面板大，IO 原文全宽展示</span>
+        <span><span class="dot"></span>导航与详情同屏，无需来回滚动</span>
+        <span><span class="dot"></span>瀑布图可作为左栏的另一种视图切换</span>
+      </div>
+    </div>
+    <div class="mockup-shell">
+      <div class="mockup-chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">localhost:5173/traces/trc-demo-001</span>
+      </div>
+      <div class="mockup-body" id="demo-a">
+        <div class="span-list">
+          <div class="span-list-title">Spans · 6</div>
+          <!-- JS 渲染 -->
+        </div>
+        <div class="inspector" id="inspector-a">
+          <!-- JS 渲染 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 方案 B ================= -->
+  <div class="view" id="view-b">
+    <div class="option-header">
+      <div class="option-title">方案 B · 瀑布在上 + 详情在下</div>
+      <div class="option-desc">
+        上半屏为横向瀑布图（带时间轴、嵌套缩进），点击任意 bar 行，下半屏展示该 Span 的全宽详情卡片。
+        单列布局，宽度全部留给内容，长 prompt 阅读体验最好。参考 Jaeger / Chrome DevTools Performance 面板。
+      </div>
+      <div class="option-pros">
+        <span><span class="dot"></span>时间维度直观，耗时瓶颈一眼可见</span>
+        <span><span class="dot"></span>详情卡片独占全宽</span>
+        <span><span class="dot"></span>结构简单，无左右分栏</span>
+      </div>
+    </div>
+    <div class="mockup-shell">
+      <div class="mockup-chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">localhost:5173/traces/trc-demo-001</span>
+      </div>
+      <div>
+        <div class="wf-wrap" id="demo-b-waterfall">
+          <div class="wf-title">瀑布图 · 点击行查看详情</div>
+          <!-- JS 渲染 -->
+        </div>
+        <div class="inspector" id="inspector-b" style="min-height: 360px;">
+          <!-- JS 渲染 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 方案 C ================= -->
+  <div class="view" id="view-c">
+    <div class="option-header">
+      <div class="option-title">方案 C · 侧滑大面板</div>
+      <div class="option-desc">
+        Trace 列表页保持不变，点击 Span 后从右侧滑出约 45% 屏宽的抽屉面板展示详情。不离开当前浏览上下文，
+        适合"边扫列表边抽查"的使用方式。参考 Jaeger 的 minified trace + detail drawer。
+      </div>
+      <div class="option-pros">
+        <span><span class="dot"></span>不打断浏览，多个 Trace 连续抽查</span>
+        <span><span class="dot"></span>改造成本最低（列表页不动）</span>
+        <span><span class="dot"></span>面板可拖拽调整宽度</span>
+      </div>
+    </div>
+    <div class="mockup-shell">
+      <div class="mockup-chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">localhost:5173/traces</span>
+      </div>
+      <div class="demo-c-body">
+        <div class="c-main">
+          <div class="wf-title">Trace 列表 · 已选中 trc-demo-001</div>
+          <div id="demo-c-list"></div>
+        </div>
+        <div class="c-drawer" id="inspector-c">
+          <!-- JS 渲染 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 字体规格 ================= -->
+  <div class="view" id="view-spec">
+    <div class="spec-page">
+      <div class="option-header">
+        <div class="option-title">字体与密度规格（三方案共用）</div>
+        <div class="option-desc">解决"节点和详情太小看不清"的基线标准，无论选哪个方案均按此执行。</div>
+      </div>
+
+      <div class="spec-card">
+        <h3>字号体系</h3>
+        <div class="s-desc">等宽字体用于代码类内容（Span 名、IO 原文、属性值），提升长文本可读性</div>
+        <div class="spec-row">
+          <div class="spec-name">Span 名称<small>等宽 · 15px / 500</small></div>
+          <div><span class="spec-before">12px</span><span style="font-family:var(--font-mono);font-size:15px;font-weight:500">chat.qwen3-8b</span></div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">IO 原文<small>等宽 · 15px / 1.65 行高</small></div>
+          <div><span class="spec-before">12px</span><span style="font-family:var(--font-mono);font-size:15px;line-height:1.65">[SYSTEM] 你是银行客服助手，负责处理转账、查询等业务…</span></div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">Inspector 标题<small>等宽 · 18px / 600</small></div>
+          <div><span style="font-family:var(--font-mono);font-size:18px;font-weight:600">agent.llm.chat</span></div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">元信息 / 指标标签<small>无衬线 · 12-13px</small></div>
+          <div><span style="font-family:var(--font-mono);font-size:13px;color:var(--text-muted)">445ms · GEN_AI · qwen3-8b</span></div>
+        </div>
+      </div>
+
+      <div class="spec-card">
+        <h3>密度与尺寸</h3>
+        <div class="s-desc"></div>
+        <div class="spec-row">
+          <div class="spec-name">Span 行高<small>列表/瀑布行</small></div>
+          <div><span class="spec-before">~32px</span><b>48px（瀑布 44px）</b> · 点击热区加大，hover 反馈明确</div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">详情面板宽度<small>最小占比</small></div>
+          <div><b>≥60% 屏宽</b>（方案 A/C）或<b>全宽</b>（方案 B）</div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">IO 卡片内边距</div>
+          <div><b>16px 20px</b> · 卡片左侧 3px 语义色条（输入=青色 / 输出=紫色）</div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">内容截断策略</div>
+          <div>默认展开前 <b>40 行</b>，超出显示"展开全部"按钮；原文写入端在 <b>8192 字符</b>处截断并标注</div>
+        </div>
+      </div>
+
+      <div class="spec-card">
+        <h3>语义色（Span kind）</h3>
+        <div class="s-desc">沿用现有 kind 色彩语义，瀑布图与列表共用同一图例</div>
+        <div class="spec-row">
+          <div class="spec-name">GRAPH_NODE / GRAPH_RUN</div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="kind-chip k-graph"></span>紫色 <span style="font-family:var(--font-mono);color:var(--text-muted)">#7c5cff</span></div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">GEN_AI</div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="kind-chip k-genai"></span>青色 <span style="font-family:var(--font-mono);color:var(--text-muted)">#0e9f9f</span></div>
+        </div>
+        <div class="spec-row">
+          <div class="spec-name">BUSINESS / 工具调用</div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="kind-chip k-biz"></span>橙色 <span style="font-family:var(--font-mono);color:var(--text-muted)">#d97706</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============ 演示数据：银行转账 Trace ============
+const SPANS = [
+  {
+    id: 's1', name: 'agent.graph.run', kind: 'graph', kindLabel: 'GRAPH_RUN',
+    dur: 1280, offset: 0, depth: 0,
+    desc: '业务入口',
+    attrs: { 'trace.id': 'trc-demo-001', 'ai.agent.id': 'bank-assistant', 'deployment.environment': 'demo' },
+    prompt: null, response: null
+  },
+  {
+    id: 's2', name: 'router.selectSkill', kind: 'graph', kindLabel: 'GRAPH_NODE',
+    dur: 89, offset: 15, depth: 1,
+    desc: '意图路由',
+    attrs: { 'ai.agent.node.id': 'router', 'ai.agent.skill.selected': 'transfer' },
+    prompt: null, response: null
+  },
+  {
+    id: 's3', name: 'chat.qwen3-8b', kind: 'genai', kindLabel: 'GEN_AI',
+    dur: 445, offset: 112, depth: 1,
+    desc: '意图识别 LLM',
+    attrs: { 'gen_ai.system': 'qwen3-8b', 'gen_ai.request.model': 'qwen3-8b', 'gen_ai.usage.input_tokens': '312', 'gen_ai.usage.output_tokens': '48' },
+    prompt: `[SYSTEM] 你是银行智能客服助手，负责识别用户意图并抽取业务参数。\n可调用的技能：transfer(转账)、balance(余额查询)、bill(账单)。\n当前日期：2026-08-27。请以 JSON 输出。\n\n[USER] 帮我转500块到妈妈的卡上\n\n对话历史：\n[ASSISTANT] 您好，请问有什么可以帮您？`,
+    response: `{\n  "skill": "transfer",\n  "params": {\n    "amount": 500,\n    "payee": "妈妈",\n    "cardIndex": 1\n  },\n  "confidence": 0.94\n}`
+  },
+  {
+    id: 's4', name: 'transfer.execute', kind: 'biz', kindLabel: 'BUSINESS',
+    dur: 612, offset: 580, depth: 1,
+    desc: '转账执行',
+    attrs: { 'biz.type': 'transfer', 'biz.amount': '500.00', 'biz.result': 'SUCCESS', 'biz.ledger.txn': 'txn-20260827-00041' },
+    prompt: null, response: null
+  },
+  {
+    id: 's5', name: 'llm.replyCompose', kind: 'genai', kindLabel: 'GEN_AI',
+    dur: 118, offset: 1210, depth: 1,
+    desc: '回复生成 LLM',
+    attrs: { 'gen_ai.request.model': 'qwen3-8b', 'gen_ai.usage.input_tokens': '186', 'gen_ai.usage.output_tokens': '32' },
+    prompt: `[SYSTEM] 你是银行客服助手，请用友好、简洁的中文告知用户业务结果。\n\n[TOOL_RESULT] 转账 500.00 元至 收款人[妈妈] 成功，交易流水 txn-20260827-00041。`,
+    response: `好的，已成功为您转账 500 元到妈妈的账户，交易流水号 txn-20260827-00041，请查收～`
+  }
+];
+
+const TOTAL = 1280;
+
+function fmt(ms) {
+  if (ms >= 1000) return (ms / 1000).toFixed(2) + 's';
+  return ms + 'ms';
+}
+
+function kindClass(k) {
+  return { graph: 'k-graph', genai: 'k-genai', biz: 'k-biz', mcp: 'k-mcp' }[k] || 'k-graph';
+}
+function barClass(k) {
+  return { graph: 'b-graph', genai: 'b-genai', biz: 'b-biz' }[k] || 'b-graph';
+}
+
+// ============ Inspector 渲染（共用） ============
+function renderInspector(span) {
+  const hasIo = span.prompt || span.response;
+  const ioMask = `
+    <div class="io-card in">
+      <div class="io-card-label"><span>输入（提示词 / 上下文 / 用户输入）</span><span class="len">--</span></div>
+      <div class="io-content masked">🔒 原文已脱敏 — 点击右上角"显示原文"查看完整提示词</div>
+    </div>`;
+
+  const ioBlock = hasIo ? `
+    <div class="io-section">
+      <div class="io-header">
+        <span class="io-title">输入 / 输出</span>
+        <button class="raw-toggle" data-action="toggle-raw">👁 显示原文</button>
+      </div>
+      ${span.prompt ? `
+      <div class="io-card in">
+        <div class="io-card-label"><span>输入（提示词 / 上下文 / 用户输入）</span><span class="len">${span.prompt.length} chars</span></div>
+        <div class="io-content raw hidden"></div>
+        <div class="io-content masked">🔒 原文已脱敏 — 点击"显示原文"查看</div>
+      </div>` : ''}
+      ${span.response ? `
+      <div class="io-card out">
+        <div class="io-card-label"><span>输出（模型返回）</span><span class="len">${span.response.length} chars</span></div>
+        <div class="io-content raw hidden"></div>
+        <div class="io-content masked">🔒 原文已脱敏 — 点击"显示原文"查看</div>
+      </div>` : ''}
+    </div>` : `
+    <div class="io-section">
+      <div class="io-header"><span class="io-title">输入 / 输出</span></div>
+      <div class="io-card"><div class="io-content masked" style="display:block">该 Span 无输入/输出原文（非 GEN_AI 调用）</div></div>
+    </div>`;
+
+  const attrRows = Object.entries(span.attrs || {}).map(([k, v]) =>
+    `<div class="attr-row"><div class="attr-key">${k}</div><div class="attr-val">${v}</div></div>`
+  ).join('');
+
+  return `
+    <div class="ins-header">
+      <div class="ins-name">${span.name}</div>
+      <div class="ins-meta">
+        <span class="meta-tag t-kind">${span.kindLabel}</span>
+        <span class="meta-tag">${fmt(span.dur)}</span>
+        <span class="meta-tag">offset ${span.offset}ms</span>
+        <span class="meta-tag">${span.desc}</span>
+      </div>
+    </div>
+    <div class="metric-strip">
+      <div class="metric-block"><div class="metric-label">耗时</div><div class="metric-value">${span.dur}<span style="font-size:12px;color:var(--text-muted)">ms</span></div></div>
+      <div class="metric-block"><div class="metric-label">占比</div><div class="metric-value">${Math.round(span.dur / TOTAL * 100)}<span style="font-size:12px;color:var(--text-muted)">%</span></div></div>
+      <div class="metric-block"><div class="metric-label">开始</div><div class="metric-value" style="font-size:14px">+${span.offset}ms</div></div>
+      <div class="metric-block"><div class="metric-label">状态</div><div class="metric-value" style="font-size:14px;color:var(--accent)">OK</div></div>
+    </div>
+    ${ioBlock}
+    <div class="attrs">
+      <div class="attrs-title">属性 (${Object.keys(span.attrs || {}).length})</div>
+      ${attrRows}
+    </div>`;
+}
+
+// 原文内容（带角色着色）
+function rawHtml(text) {
+  const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.replace(/\[(SYSTEM|USER|ASSISTANT|TOOL_RESULT)\]/g, '<span class="role">[$1]</span>');
+}
+
+// ============ 方案 A：左列表 + 右 Inspector ============
+function renderA(selectedId) {
+  const listEl = document.querySelector('#demo-a .span-list');
+  const rows = SPANS.map(s => `
+    <div class="span-row ${s.id === selectedId ? 'selected' : ''}" data-span="${s.id}" style="padding-left:${12 + s.depth * 20}px">
+      <span class="kind-chip ${kindClass(s.kind)}"></span>
+      <span class="span-name">${s.name}</span>
+      <span class="span-dur">${fmt(s.dur)}</span>
+    </div>`).join('');
+  listEl.innerHTML = `<div class="span-list-title">Spans · ${SPANS.length}</div>` + rows;
+
+  const insEl = document.getElementById('inspector-a');
+  const span = SPANS.find(s => s.id === selectedId);
+  insEl.innerHTML = renderInspector(span);
+  bindInspector(insEl);
+}
+
+// ============ 方案 B：瀑布 + 下方详情 ============
+function renderB(selectedId) {
+  const wfEl = document.getElementById('demo-b-waterfall');
+  const rows = SPANS.map(s => {
+    const left = (s.offset / TOTAL) * 100;
+    const width = Math.max((s.dur / TOTAL) * 100, 0.5);
+    return `
+    <div class="wf-row ${s.id === selectedId ? 'selected' : ''}" data-span="${s.id}">
+      <div class="wf-label" style="padding-left:${s.depth * 18}px">
+        <span class="kind-chip ${kindClass(s.kind)}"></span>${s.name}
+      </div>
+      <div class="wf-track">
+        <div class="wf-bar ${barClass(s.kind)}" style="left:${left}%; width:${width}%"></div>
+      </div>
+      <div class="wf-dur">${fmt(s.dur)}</div>
+    </div>`;
+  }).join('');
+  wfEl.innerHTML = `<div class="wf-title">瀑布图 · 点击行查看详情</div>` + rows +
+    `<div class="wf-axis"><span>0ms</span><span>320ms</span><span>640ms</span><span>960ms</span><span>1.28s</span></div>`;
+
+  const insEl = document.getElementById('inspector-b');
+  const span = SPANS.find(s => s.id === selectedId);
+  insEl.innerHTML = renderInspector(span);
+  bindInspector(insEl);
+}
+
+// ============ 方案 C：列表 + 侧滑抽屉 ============
+function renderC(selectedId) {
+  const listEl = document.getElementById('demo-c-list');
+  const rows = SPANS.map(s => `
+    <div class="span-row ${s.id === selectedId ? 'selected' : ''}" data-span="${s.id}" style="padding-left:${12 + s.depth * 20}px">
+      <span class="kind-chip ${kindClass(s.kind)}"></span>
+      <span class="span-name">${s.name}</span>
+      <span class="span-dur">${fmt(s.dur)}</span>
+    </div>`).join('');
+  listEl.innerHTML = rows;
+
+  const insEl = document.getElementById('inspector-c');
+  const span = SPANS.find(s => s.id === selectedId);
+  insEl.innerHTML = `<div class="wf-title" style="margin-bottom:16px">Span 详情 · 侧滑面板</div>` + renderInspector(span);
+  bindInspector(insEl);
+}
+
+// Inspector 交互：原文开关
+function bindInspector(root) {
+  const btn = root.querySelector('.raw-toggle');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const on = !btn.classList.contains('on');
+    btn.classList.toggle('on', on);
+    btn.textContent = on ? '🔒 隐藏原文' : '👁 显示原文';
+    root.querySelectorAll('.io-card').forEach(card => {
+      const raw = card.querySelector('.io-content.raw');
+      const masked = card.querySelector('.io-content.masked');
+      if (!raw || !masked) return;
+      const text = card.classList.contains('in') ? raw.dataset.prompt : raw.dataset.response;
+      if (on) {
+        if (!raw.innerHTML) raw.innerHTML = rawHtml(text);
+        raw.classList.remove('hidden');
+        masked.classList.add('hidden');
+      } else {
+        raw.classList.add('hidden');
+        masked.classList.remove('hidden');
+      }
+    });
+  });
+}
+
+// 注入 prompt/response 数据到 DOM
+function stampData() {
+  // 通过闭包在 bindInspector 中访问数据
+}
+
+// ============ 视图切换 ============
+let currentView = 'a';
+let selected = { a: 's3', b: 's5', c: 's3' };
+
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+    item.classList.add('active');
+    currentView = item.dataset.view;
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + currentView).classList.add('active');
+    refresh();
+  });
+});
+
+function refresh() {
+  if (currentView === 'a') renderA(selected.a);
+  if (currentView === 'b') renderB(selected.b);
+  if (currentView === 'c') renderC(selected.c);
+  bindSpanClicks();
+}
+
+function bindSpanClicks() {
+  document.querySelectorAll('.span-row[data-span], .wf-row[data-span]').forEach(row => {
+    row.addEventListener('click', () => {
+      const id = row.dataset.span;
+      selected[currentView] = id;
+      refresh();
+    });
+  });
+}
+
+// 让 bindInspector 能拿到数据：给 raw 元素挂 dataset
+const origBind = bindInspector;
+bindInspector = function(root) {
+  // 数据打标
+  const spanId = root.closest('.view').id === 'view-a' ? selected.a
+    : root.closest('.view').id === 'view-b' ? selected.b : selected.c;
+  const span = SPANS.find(s => s.id === spanId);
+  root.querySelectorAll('.io-card.in .io-content.raw').forEach(el => el.dataset.prompt = span.prompt || '');
+  root.querySelectorAll('.io-card.out .io-content.raw').forEach(el => el.dataset.response = span.response || '');
+  origBind(root);
+};
+
+refresh();
+</script>
+</body>
+</html>
