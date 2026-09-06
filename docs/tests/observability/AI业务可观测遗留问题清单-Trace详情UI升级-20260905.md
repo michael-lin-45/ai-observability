@@ -5,7 +5,7 @@
 > v1.2（0906——全部待解决项补充建议解决方案；B-3 深化）
 > 分支：`feat/trace-detail-tvd-v2`
 > 状态标注：✅ 已解决 / 💬 已答复（无需改动）/ ⏳ 待讨论（**本版均已附建议方案**）/ 📌 待后端或 Agent 组
-> 关联：整合方案《docs/design/observability/10-结构树与会话路径-整合方案-0906.md》（P0/P1/P2 分期）
+> 关联：整合方案《docs/specs/observability/design/10-结构树与会话路径-整合方案-0906.md》（P0/P1/P2 分期）
 
 ## A. 需求理解
 

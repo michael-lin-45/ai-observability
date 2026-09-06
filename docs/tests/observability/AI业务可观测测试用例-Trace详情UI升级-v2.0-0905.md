@@ -2,7 +2,7 @@
 
 > 版本：v1.0（0905）
 > 被测对象：`observability/frontend/src/components/trace-detail/`（新模块）+ 全局壳层换肤
-> 上游设计：`docs/design/observability/08-Trace详情弹窗UI升级-TVD-v2.0-开发设计-0905.md`
+> 上游设计：`docs/specs/observability/design/08-Trace详情弹窗UI升级-TVD-v2.0-开发设计-0905.md`
 > UI 规格：`docs/specs/AI业务可观测Trace详情页-UI实现规格-v2.0-0904.md` §10 验收清单
 > 测试分层：UT（vitest+testing-library，jsdom）/ E2E（Playwright，chromium）
 
