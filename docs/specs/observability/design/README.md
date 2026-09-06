@@ -1,0 +1,31 @@
+# AI 业务可观测开发设计包
+
+版本：v1.0（2026-08-25）
+
+本目录把业务规格转换为可编码、可测试的技术契约。若文档冲突，优先级依次为：
+
+1. `docs/specs/架构讨论/Session埋点方案-最终整合版-0825.md`（Session ADR）；
+2. `docs/specs/AI业务可观测落地设计规格-v1.0-0825.md`（总体规格）；
+3. 本目录开发设计；
+4. 现有实现细节。
+
+## 文件索引
+
+| 文件 | 直接用途 |
+|---|---|
+| `01-开发架构与模块边界.md` | 约束模块职责、依赖方向、Span Owner、运行 profile 和实施顺序 |
+| `02-接口与事件契约.md` | 固定 SessionEvent、查询 API、状态码、幂等和兼容规则 |
+| `03-数据模型与信创适配设计.md` | 固定逻辑表、索引、留存、加密与数据库方言隔离边界 |
+| `04-配置与部署剖面.md` | 固定 demo-prom、demo-sql、prod-ha 的组件、配置键和降级行为 |
+| `05-指标目录与采集契约.md` | 固定 84 项目录、采集类型、标签基数和直方图口径 |
+| `06-Prometheus热层与MetricFact查询契约.md` | 固定 Prom/SQL 解耦、权威事实模型、查询状态与规则验证 |
+| `07-Redis弹性缓存与降级契约.md` | 固定 Redis 热缓存边界、命名空间、TTL、故障降级与生产隔离要求 |
+
+配套测试资产位于 `docs/tests/observability/`。正式测试结论只能写入后续生成的测试报告，报告模板中的状态不得预填为“通过”。
+
+## 开发入口
+
+- 主应用：Session 事件生产、事务 Outbox、Graph 三级 Trace、指标 Recorder、脱敏与 PayloadStore。
+- observability backend：Inbox/Materializer、Trace/Metric/Log 查询、Prom/SQL adapters、告警与洞察证据。
+- observability frontend：沿用自研统一 UI，展示 Session/Trace 关联、Graph Span、数据来源与实现状态。
+- 基础设施：OTel Collector、Prometheus、Redis；Kafka/Flink 不作为 DEMO 启动依赖。
