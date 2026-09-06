@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>目标架构：L0 双路径 + 四层可观测（整改对齐）</title>
+  <style>
+    body { font-family: system-ui, "Microsoft YaHei", sans-serif; margin: 24px; color: #222; background: #fafaf8; }
+    h1 { font-size: 18px; font-weight: 600; }
+    h2 { font-size: 15px; font-weight: 600; margin-top: 32px; }
+    p, li { font-size: 13px; line-height: 1.55; color: #444; }
+    .note { background: #F1EFE8; border-radius: 8px; padding: 12px 16px; max-width: 960px; }
+    svg { display: block; max-width: 960px; background: #fff; border: 1px solid #e5e4e0; border-radius: 12px; margin: 12px 0 8px; }
+  </style>
+</head>
+<body>
+  <h1>目标架构（2026-09-06）— 对齐行内四层稿，收口 Demo 双写</h1>
+  <div class="note">
+    <p><b>产品形态：保留 L0 双路径。</b>单意图走 L1 DomainService + L2 图（老方案）；多意图 / 编排等待中走 React 编排。不把两条路径收成一条运行时。</p>
+    <p><b>指标：应用只打 MetricRecorder（目录 ID）。</b>Redis 保留为热层（缓存 / DAU / 近期列表），不再当指标真值。行内用 Kafka + 信创 DB + 大数据归档；Demo 用 OTLP HTTP 直连，可视为 Kafka 的短路。</p>
+  </div>
+
+  <h2>1. L0 实际判定（不是「简单/复杂」，而是「单意图 / 多意图」）</h2>
+  <svg viewBox="0 0 960 560" width="100%" role="img">
+    <title>L0 双路径判定</title>
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+    </defs>
+    <style>
+      .t{font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:12px;fill:#666}
+      .h{font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:13px;font-weight:600;fill:#222}
+      .s{font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:11px;fill:#666}
+    </style>
+    <text class="h" x="480" y="28" text-anchor="middle" font-size="15">L0 DomainRouter：保留双路径（单意图老方案 / 多意图 React）</text>
+
+    <rect x="380" y="44" width="200" height="40" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+    <text class="h" x="480" y="68" text-anchor="middle">用户本轮输入</text>
+
+    <line x1="480" y1="84" x2="480" y2="104" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="360" y="104" width="240" height="44" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="h" x="480" y="122" text-anchor="middle">编排已在 WAITING_USER？</text>
+    <text class="s" x="480" y="138" text-anchor="middle">checkpoint 未完成的多意图任务</text>
+
+    <line x1="600" y1="126" x2="740" y2="126" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="668" y="118">是</text>
+    <rect x="740" y="104" width="180" height="44" rx="8" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+    <text class="h" x="830" y="122" text-anchor="middle">路径 B · React 编排</text>
+    <text class="s" x="830" y="138" text-anchor="middle">ORCHESTRATION</text>
+
+    <line x1="480" y1="148" x2="480" y2="168" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="490" y="162">否</text>
+
+    <rect x="360" y="168" width="240" height="40" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="h" x="480" y="192" text-anchor="middle">短答且有 lastDomain？</text>
+
+    <line x1="360" y1="188" x2="220" y2="188" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="290" y="180">是</text>
+    <rect x="40" y="168" width="180" height="44" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="130" y="186" text-anchor="middle">路径 A · 老方案</text>
+    <text class="s" x="130" y="202" text-anchor="middle">沿用上一领域 L1+L2</text>
+
+    <line x1="480" y1="208" x2="480" y2="228" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="490" y="222">否</text>
+
+    <rect x="360" y="228" width="240" height="44" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="h" x="480" y="246" text-anchor="middle">领域关键词命中几个？</text>
+    <text class="s" x="480" y="262" text-anchor="middle">yml routing.domains · 0ms</text>
+
+    <line x1="360" y1="250" x2="220" y2="250" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="280" y="242">恰好 1 个域</text>
+    <line x1="130" y1="212" x2="130" y2="250" stroke="#5F5E5A" stroke-width="1.5"/>
+
+    <line x1="600" y1="250" x2="740" y2="250" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="668" y="242">≥2 个域</text>
+    <line x1="830" y1="148" x2="830" y2="250" stroke="#5F5E5A" stroke-width="1.5"/>
+
+    <line x1="480" y1="272" x2="480" y2="292" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="490" y="286">0 个 → LLM</text>
+
+    <rect x="320" y="292" width="320" height="56" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+    <text class="h" x="480" y="314" text-anchor="middle">L0 LLM（l0-domain-rules.st）</text>
+    <text class="s" x="480" y="332" text-anchor="middle">可识别同域多意图 / 单域多步骤 / 取消+新意图</text>
+
+    <line x1="320" y1="320" x2="220" y2="320" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="268" y="312">单意图</text>
+    <line x1="130" y1="250" x2="130" y2="320" stroke="#5F5E5A" stroke-width="1.5"/>
+
+    <line x1="640" y1="320" x2="740" y2="320" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text class="s" x="688" y="312">多意图</text>
+    <line x1="830" y1="250" x2="830" y2="320" stroke="#5F5E5A" stroke-width="1.5"/>
+
+    <rect x="40" y="360" width="400" height="88" rx="12" fill="#F1EFE8" stroke="#0F6E56" stroke-width="1"/>
+    <text class="h" x="240" y="384" text-anchor="middle">路径 A · 保留（单意图）</text>
+    <text class="s" x="240" y="404" text-anchor="middle">TRANSFER → SingleSubAgent + TransferGraph</text>
+    <text class="s" x="240" y="420" text-anchor="middle">BILL / WEALTH → MultiSubAgent + 对应 L2 图</text>
+    <text class="s" x="240" y="436" text-anchor="middle">CHAT · UNSUPPORTED</text>
+
+    <rect x="520" y="360" width="400" height="88" rx="12" fill="#F1EFE8" stroke="#854F0B" stroke-width="1"/>
+    <text class="h" x="720" y="384" text-anchor="middle">路径 B · 保留（多意图 React）</text>
+    <text class="s" x="720" y="404" text-anchor="middle">OrchestrationAgent → plan → domain ReactAgent</text>
+    <text class="s" x="720" y="420" text-anchor="middle">L2 图仍由 GraphExecutionEngine 执行</text>
+    <text class="s" x="720" y="436" text-anchor="middle">整改：去掉 Tool 内阻塞，L2 当图节点</text>
+
+    <rect x="40" y="468" width="880" height="76" rx="8" fill="#fff" stroke="#888780" stroke-width="0.5" stroke-dasharray="4 3"/>
+    <text class="h" x="56" y="492">落地缺口（保留双路径时要补，而不是拆掉老方案）</text>
+    <text class="s" x="56" y="512">关键词路径只看「跨了几个领域」：同域两笔转账 / 「帮我做理财规划」会走路径 A，提示词却要求走 B。要靠 LLM 分支才能对齐产品语义。</text>
+    <text class="s" x="56" y="530">UNSUPPORTED yml 缩进错误会导致「贷款」掉进 CHAT。与双路径正交，必须先修。</text>
+  </svg>
+
+  <h2>2. 可观测目标架构（与行内四层稿对齐）</h2>
+  <svg viewBox="0 0 960 720" width="100%" role="img">
+    <title>银行 AI 可观测目标架构（整改对齐）</title>
+    <defs>
+      <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+    </defs>
+    <style>
+      .t{font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:12px;fill:#666}
+      .h{font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:13px;font-weight:600;fill:#222}
+      .s{font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:11px;fill:#666}
+      .ll{font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:13px;font-weight:500;fill:#444}
+    </style>
+    <text class="h" x="480" y="24" text-anchor="middle" font-size="15">可观测目标：目录埋点 + 热层 Redis + 信创 DB 真值（Kafka 行内 / OTLP Demo）</text>
+
+    <g transform="translate(200,36)">
+      <rect x="0" y="0" width="12" height="12" rx="2" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+      <text class="t" x="16" y="10">已有复用 / 保留</text>
+      <rect x="130" y="0" width="12" height="12" rx="2" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+      <text class="t" x="146" y="10">收口新增</text>
+      <rect x="220" y="0" width="12" height="12" rx="2" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+      <text class="t" x="236" y="10">行内可选 / Demo 短路</text>
+      <rect x="380" y="0" width="12" height="12" rx="2" fill="none" stroke="#888780" stroke-width="0.5" stroke-dasharray="3,2"/>
+      <text class="t" x="396" y="10">冻结（不再当真值）</text>
+    </g>
+
+    <!-- L1 Core -->
+    <rect x="40" y="60" width="880" height="100" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="ll" x="55" y="80">L1 Core 应用 — 采集只走目录端口</text>
+    <rect x="60" y="92" width="190" height="52" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="155" y="112" text-anchor="middle">Spring AI / SAA</text>
+    <text class="s" x="155" y="128" text-anchor="middle">Observation · 已有</text>
+    <rect x="266" y="92" width="200" height="52" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+    <text class="h" x="366" y="112" text-anchor="middle">MetricRecorder</text>
+    <text class="s" x="366" y="128" text-anchor="middle">AGT/RUN… 目录 ID · 唯一写入</text>
+    <rect x="482" y="92" width="190" height="52" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="577" y="112" text-anchor="middle">ObsChatModel</text>
+    <text class="s" x="577" y="128" text-anchor="middle">TTFT → RUN-004 · 修 Scope</text>
+    <rect x="688" y="92" width="210" height="52" rx="8" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+    <text class="h" x="793" y="112" text-anchor="middle">OTel Agent + 会话/业务事件</text>
+    <text class="s" x="793" y="128" text-anchor="middle">HTTP/JDBC · 事件不进指标 tag</text>
+
+    <line x1="480" y1="160" x2="480" y2="180" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr2)"/>
+    <text class="s" x="490" y="174">OTLP :4318  traces / metrics / logs</text>
+
+    <!-- Collector -->
+    <rect x="280" y="180" width="400" height="44" rx="8" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+    <text class="h" x="480" y="198" text-anchor="middle">OTel Collector · 行内新增 / Demo 已有</text>
+    <text class="s" x="480" y="214" text-anchor="middle">batch · filter · redact · multi-exporter</text>
+
+    <line x1="480" y1="224" x2="480" y2="244" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+    <!-- Transport split -->
+    <rect x="40" y="244" width="880" height="88" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="ll" x="55" y="264">L2 传输 — 同一套信号，两种落地</text>
+    <rect x="60" y="276" width="400" height="44" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="260" y="294" text-anchor="middle">行内：Kafka（已有复用）</text>
+    <text class="s" x="260" y="310" text-anchor="middle">otlp-spans / metrics / logs · 可接 Flink 消费</text>
+    <rect x="500" y="276" width="400" height="44" rx="8" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+    <text class="h" x="700" y="294" text-anchor="middle">Demo：OTLP HTTP JSON（短路）</text>
+    <text class="s" x="700" y="310" text-anchor="middle">直连观测后端 /v1/* · 等价于跳过 Kafka</text>
+
+    <line x1="480" y1="332" x2="480" y2="352" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr2)"/>
+    <text class="s" x="490" y="346">消费写入 / 解析入库</text>
+
+    <!-- Storage -->
+    <rect x="40" y="352" width="880" height="132" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="ll" x="55" y="372">L3 存储 — 真值在信创 DB；Redis 只做热层</text>
+    <rect x="60" y="384" width="200" height="84" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="160" y="408" text-anchor="middle">信创 DB · 真值</text>
+    <text class="s" x="160" y="426" text-anchor="middle">metric_fact（指纹幂等）</text>
+    <text class="s" x="160" y="442" text-anchor="middle">spans / sessions / events</text>
+    <text class="s" x="160" y="458" text-anchor="middle">Demo 用 H2 占位</text>
+    <rect x="280" y="384" width="200" height="84" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="380" y="408" text-anchor="middle">Redis · 热层保留</text>
+    <text class="s" x="380" y="426" text-anchor="middle">查询结果缓存</text>
+    <text class="s" x="380" y="442" text-anchor="middle">DAU / 在线 / recent list</text>
+    <text class="s" x="380" y="458" text-anchor="middle">不是 KPI 真值</text>
+    <rect x="500" y="384" width="200" height="84" rx="8" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+    <text class="h" x="600" y="408" text-anchor="middle">Prom / 行内 TSDB</text>
+    <text class="s" x="600" y="426" text-anchor="middle">Demo：Prom 热查询</text>
+    <text class="s" x="600" y="442" text-anchor="middle">行内：可换成现有时序</text>
+    <text class="s" x="600" y="458" text-anchor="middle">只服务 Histogram 分位</text>
+    <rect x="720" y="384" width="180" height="84" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="810" y="408" text-anchor="middle">大数据系统</text>
+    <text class="s" x="810" y="426" text-anchor="middle">长期归档 · 3 年</text>
+    <text class="s" x="810" y="442" text-anchor="middle">离线 DERIVED / 评测</text>
+    <text class="s" x="810" y="458" text-anchor="middle">Flink / 数仓</text>
+
+    <!-- Frozen -->
+    <rect x="40" y="500" width="880" height="44" rx="8" fill="none" stroke="#888780" stroke-width="0.5" stroke-dasharray="4 3"/>
+    <text class="s" x="56" y="518">冻结不再当真值：Redis request_count/error_count 窗口计数、H2 metrics_agg 同名双写、ObservabilityMetrics 的 agent.*/llm.* 平行序列</text>
+    <text class="s" x="56" y="534">大屏 getRealtime() 改为 MetricQueryPort（目录 ID）；空数据保持 UNAVAILABLE，禁止 98.2 类演示值</text>
+
+    <line x1="480" y1="544" x2="480" y2="564" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arr2)"/>
+    <text class="s" x="490" y="558">查询 API · MetricQueryPort / Trace / Session</text>
+
+    <rect x="40" y="564" width="880" height="72" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="ll" x="55" y="582">L4 展示</text>
+    <rect x="60" y="592" width="400" height="32" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+    <text class="h" x="260" y="612" text-anchor="middle">自研前端 · 会话 / 链路 / 目录监控 / 洞察</text>
+    <rect x="500" y="592" width="400" height="32" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="h" x="700" y="612" text-anchor="middle">行内传统看板 · 基础设施 / 告警 UI</text>
+
+    <rect x="40" y="652" width="880" height="52" rx="8" fill="none" stroke="#888780" stroke-width="0.5" stroke-dasharray="4 3"/>
+    <text class="s" x="56" y="672">排除不变：Langfuse（PG/Prisma）、ES / Tempo / Jaeger / Loki / PostgreSQL</text>
+    <text class="s" x="56" y="688">MetricRecorder 管 37 个可直接打的 COUNTER/TIMER/GAUGE/SUMMARY；其余 58 个 DERIVED 在事实层/查询层算，不在应用里打比率</text>
+  </svg>
+
+  <h2>和原稿的差异（只改 Demo 债，不改行内方向）</h2>
+  <ul>
+    <li>原稿「业务 Counter」收口为 <b>MetricRecorder + 指标目录</b>，避免 agent.* / deepflux.* / 目录 ID 三套名。</li>
+    <li>原稿 Redis「实时热层 · DAU/分位」保留；Demo 里用 Redis 当 KPI 真值的那条路径冻结。</li>
+    <li>原稿 Kafka 在行内复用；Demo 没有 Kafka，用 Collector→OTLP HTTP 短路，接口契约仍是 OTLP 三信号。</li>
+    <li>分位：Demo 可用 Prometheus histogram；行内可换成现有时序。查询一律经 MetricQueryPort，前端不写 PromQL。</li>
+  </ul>
+</body>
+</html>

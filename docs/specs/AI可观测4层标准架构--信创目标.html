@@ -1,0 +1,117 @@
+<svg viewBox="0 0 680 560" width="100%" role="img">
+  <title>银行 AI 可观测目标架构</title>
+  <desc>贴合银行真实环境(无ES/Jaeger/PG,全信创DB)的信创可观测架构,标注已有复用/新增/可选/排除组件</desc>
+  <defs>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .ts{font-family:var(--font-sans,system-ui);font-size:12px;fill:var(--color-text-secondary,#666)}
+    .th{font-family:var(--font-sans,system-ui);font-size:14px;font-weight:500;fill:var(--color-text-primary,#222)}
+    .ll{font-family:var(--font-sans,system-ui);font-size:13px;font-weight:500}
+  </style>
+
+  <text class="th" x="340" y="26" text-anchor="middle" font-size="15">银行 AI 可观测目标架构（贴合银行实际）</text>
+
+  <g transform="translate(150,40)">
+    <rect x="0" y="0" width="12" height="12" rx="2" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="ts" x="16" y="10">已有复用</text>
+    <rect x="90" y="0" width="12" height="12" rx="2" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+    <text class="ts" x="106" y="10">新增</text>
+    <rect x="170" y="0" width="12" height="12" rx="2" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+    <text class="ts" x="186" y="10">可选</text>
+    <rect x="250" y="0" width="12" height="12" rx="2" fill="none" stroke="#888780" stroke-width="0.5" stroke-dasharray="3,2"/>
+    <text class="ts" x="266" y="10">排除</text>
+  </g>
+
+  <g>
+    <rect x="40" y="58" width="600" height="92" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="ll" x="55" y="76" fill="#444441">Core 应用 — Spring AI</text>
+    <g>
+      <rect x="60" y="88" width="129" height="52" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+      <text class="th" x="124" y="107" text-anchor="middle">Spring AI/SAA</text>
+      <text class="ts" x="124" y="125" text-anchor="middle">Observation · 已有</text>
+    </g>
+    <g>
+      <rect x="204" y="88" width="129" height="52" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+      <text class="th" x="268" y="107" text-anchor="middle">ObsChatModel</text>
+      <text class="ts" x="268" y="125" text-anchor="middle">TTFT 手动 · 新增</text>
+    </g>
+    <g>
+      <rect x="348" y="88" width="129" height="52" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+      <text class="th" x="412" y="107" text-anchor="middle">业务 Counter</text>
+      <text class="ts" x="412" y="125" text-anchor="middle">自定义指标 · 新增</text>
+    </g>
+    <g>
+      <rect x="492" y="88" width="129" height="52" rx="8" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+      <text class="th" x="556" y="107" text-anchor="middle">OTel Agent</text>
+      <text class="ts" x="556" y="125" text-anchor="middle">HTTP/JDBC · 新增</text>
+    </g>
+  </g>
+
+  <line x1="340" y1="150" x2="340" y2="174" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow2)"/>
+  <text class="ts" x="350" y="167" fill="#5F5E5A">OTLP :4318</text>
+
+  <g>
+    <rect x="180" y="174" width="320" height="44" rx="8" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+    <text class="th" x="340" y="192" text-anchor="middle">OTel Collector · 新增</text>
+    <text class="ts" x="340" y="208" text-anchor="middle">batch · filter · tail_sampling · multi-exporter</text>
+  </g>
+
+  <line x1="340" y1="218" x2="340" y2="242" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow2)"/>
+  <text class="ts" x="350" y="235" fill="#5F5E5A">OTLP · 多 exporter</text>
+
+  <g>
+    <rect x="180" y="242" width="320" height="44" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+    <text class="th" x="340" y="260" text-anchor="middle">Kafka · 已有复用</text>
+    <text class="ts" x="340" y="276" text-anchor="middle">otlp-spans / metrics / logs</text>
+  </g>
+
+  <line x1="340" y1="286" x2="340" y2="310" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow2)"/>
+  <text class="ts" x="350" y="303" fill="#5F5E5A">消费写入</text>
+
+  <g>
+    <rect x="40" y="310" width="600" height="88" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="ll" x="55" y="328" fill="#444441">存储层 — 全部复用银行已有，不引入新存储</text>
+    <g>
+      <rect x="60" y="340" width="176" height="50" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+      <text class="th" x="148" y="359" text-anchor="middle">信创 DB</text>
+      <text class="ts" x="148" y="377" text-anchor="middle">spans/sessions/metrics_agg</text>
+    </g>
+    <g>
+      <rect x="251" y="340" width="176" height="50" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+      <text class="th" x="339" y="359" text-anchor="middle">Redis</text>
+      <text class="ts" x="339" y="377" text-anchor="middle">实时热层 · DAU/分位</text>
+    </g>
+    <g>
+      <rect x="442" y="340" width="176" height="50" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+      <text class="th" x="530" y="359" text-anchor="middle">大数据系统</text>
+      <text class="ts" x="530" y="377" text-anchor="middle">长期归档 · 3 年合规</text>
+    </g>
+  </g>
+
+  <line x1="340" y1="398" x2="340" y2="422" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow2)"/>
+  <text class="ts" x="350" y="415" fill="#5F5E5A">查询 API</text>
+
+  <g>
+    <rect x="40" y="422" width="600" height="72" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+    <text class="ll" x="55" y="440" fill="#444441">展示层 — 1 自研前端为主入口</text>
+    <g>
+      <rect x="60" y="452" width="272" height="36" rx="8" fill="#B5D4F4" stroke="#185FA5" stroke-width="0.5"/>
+      <text class="th" x="196" y="469" text-anchor="middle">自研前端</text>
+      <text class="ts" x="196" y="483" text-anchor="middle">AI 会话/链路/指标/洞察/日志/告警</text>
+    </g>
+    <g>
+      <rect x="347" y="452" width="271" height="36" rx="8" fill="#9FE1CB" stroke="#0F6E56" stroke-width="0.5"/>
+      <text class="th" x="482" y="469" text-anchor="middle">传统前端看板 · 已有</text>
+      <text class="ts" x="482" y="483" text-anchor="middle">基础设施/告警 UI</text>
+    </g>
+  </g>
+
+  <g>
+    <rect x="40" y="508" width="600" height="40" rx="8" fill="none" stroke="#888780" stroke-width="0.5" stroke-dasharray="4,3"/>
+    <text class="ts" x="55" y="525" fill="#5F5E5A">排除：Langfuse（强依赖 PG & Prisma， 无信创 DB 适配）</text>
+    <text class="ts" x="55" y="541" fill="#5F5E5A">排除：ES / Tempo / Jager / Loki / PostgreSQL（银行无，trace/log/metrics/session 全用信创 DB 查询API替代）</text>
+  </g>
+</svg>
