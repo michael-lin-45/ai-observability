@@ -68,7 +68,7 @@ class OtlpMetricIngestTest {
         assertThat(fact.bucketCounts()).containsExactly(0L, 1L, 2L, 1L);
         assertThat(fact.fingerprint()).hasSize(64);
         assertThat(fact.status()).isEqualTo(MetricDataStatus.FRESH);
-        verify(legacyRepository, times(2)).save(org.mockito.ArgumentMatchers.any());
+        verify(legacyRepository, times(1)).save(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -281,7 +281,7 @@ class OtlpMetricIngestTest {
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyDouble(),
                 org.mockito.ArgumentMatchers.any());
-        verify(legacyRepository, times(3)).save(org.mockito.ArgumentMatchers.any());
+        verify(legacyRepository, times(2)).save(org.mockito.ArgumentMatchers.any());
         verify(compatibilityGuard, times(1)).claim(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }

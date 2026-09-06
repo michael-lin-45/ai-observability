@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
-import { fetchMetricBatch, fetchRealtimeMetrics } from '../api/client';
+import { fetchMetricBatch } from '../api/client';
 import usePolling from '../hooks/usePolling';
 import DiagnosisSummary4Cards from '../components/dashboard/DiagnosisSummary4Cards';
 import { useAppContext } from '../context/AppContext';
@@ -35,7 +35,6 @@ function DashboardPage() {
     const range = rangeToQuery(
       state.timeRange === '7d' ? '24h' : (['1h', '6h', '24h'].includes(state.timeRange) ? state.timeRange : '6h'),
     );
-    const realtimeP = fetchRealtimeMetrics();
     const batchP = metricIds.length
       ? fetchMetricBatch({
         metricIds,
@@ -44,18 +43,14 @@ function DashboardPage() {
         step: range.step,
       })
       : Promise.resolve({});
-    const [realtimeResult, batchResult] = await Promise.allSettled([realtimeP, batchP]);
+    const [batchResult] = await Promise.allSettled([batchP]);
     const errors = [];
-    if (realtimeResult.status === 'fulfilled') {
-      if (realtimeResult.value) setMetrics(realtimeResult.value);
-    } else {
-      errors.push(realtimeResult.reason?.message || 'realtime failed');
-    }
     if (batchResult.status === 'fulfilled') {
       setBatch(batchResult.value || {});
     } else {
       errors.push(batchResult.reason?.message || 'batch failed');
     }
+    setMetrics(null);
     setError(errors.length ? errors.join('；') : null);
   }, [metricIds, state.timeRange]);
 

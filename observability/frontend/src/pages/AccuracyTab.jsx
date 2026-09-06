@@ -9,7 +9,6 @@ import ReactEChartsCore from '../components/charts/EChart';
 import HeatmapChart from '../components/charts/HeatmapChart';
 import { fetchAIAccuracyReport } from '../api/client';
 import { isEmpty } from '../services/insightAdapters';
-import { getAccuracyReportMock } from '../services/mockInsights';
 
 /**
  * normalizeOverallStats — 归一化「总体统计」字段，兼容两种后端返回：
@@ -72,7 +71,7 @@ function buildSummaryItems(stats) {
  * - 改写失败根因 TOP3（rootCauses，接 mock 兜底）
  * - 意图混淆矩阵（ECharts 热力图）
  *
- * 真实优先、空则 Mock：fetch 失败/空 → getAccuracyReportMock()（docs/system_design.md §1.2）。
+ * 真实优先：fetch 失败/空 → 空态，不回填 mock 准确率。
  */
 function AccuracyTab() {
   const [loading, setLoading] = useState(true);
@@ -87,8 +86,11 @@ function AccuracyTab() {
       // 单端点消费统一准确率报告；失败/空 → 回退 mock
       const data = await fetchAIAccuracyReport().catch(() => null);
       const isRealEmpty = isEmpty(data);
-      setAccuracyData(isRealEmpty ? getAccuracyReportMock() : data);
-      setDemo(isRealEmpty);
+      setAccuracyData(isRealEmpty ? null : data);
+      setDemo(false);
+      if (isRealEmpty) {
+        setError(null);
+      }
     } catch (err) {
       console.error('Failed to load accuracy data:', err);
       setError(err.message || '准确率数据加载失败');

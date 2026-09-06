@@ -1,5 +1,5 @@
-import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { Suspense, lazy, useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Grid from 'antd/es/grid';
@@ -12,6 +12,7 @@ import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
 import SessionReplay from './SessionReplay';
 import { useAppContext } from '../context/AppContext';
+import { registerNavigate } from '../utils/nav';
 
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
 const SessionViewerPage = lazy(() => import('../pages/SessionViewerPage'));
@@ -121,11 +122,16 @@ class RouteErrorBoundary extends React.Component {
 function AppLayout() {
   const { state, dispatch } = useAppContext();
   const location = useLocation();
+  const navigate = useNavigate();
   const screens = useBreakpoint();
   const compactSidebar = screens.lg === false;
   const narrowHeader = screens.md === false;
   const sidebarWidth = compactSidebar ? 72 : 200;
   const routeMeta = ROUTE_META[location.pathname] || ROUTE_META['/dashboard'];
+
+  useEffect(() => {
+    registerNavigate(navigate);
+  }, [navigate]);
 
   const handleTimeChange = (value) => {
     dispatch({ type: 'SET_TIME_RANGE', payload: value });

@@ -70,7 +70,7 @@ function ExternalCallTab() {
         totalFailed,
         errorRate: totalCalls > 0 ? Number(((totalFailed / totalCalls) * 100).toFixed(2)) : 0,
         successRate: totalCalls > 0 ? Number(((totalSuccess / totalCalls) * 100).toFixed(2)) : 0,
-        demo: false,
+        demo: true,
       };
     }
     if (seg === 'mcp') {

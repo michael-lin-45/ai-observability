@@ -90,12 +90,11 @@ const AIInsightsPage = () => {
           alignItems: 'center',
           gap: 6,
           fontSize: 11,
-          color: '#52c41a',
+          color: 'rgba(0,0,0,.45)',
           fontFamily: '"JetBrains Mono", monospace',
           fontWeight: 500,
         }}>
-          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#52c41a', display: 'inline-block' }} />
-          LIVE
+          数据以接口为准
         </span>
       </div>
 

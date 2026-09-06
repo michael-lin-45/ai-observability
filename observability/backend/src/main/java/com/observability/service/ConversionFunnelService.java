@@ -63,19 +63,19 @@ public class ConversionFunnelService {
             if (routedToBiz && "completed".equals(status)) businessCompleted++;
         }
 
-        // 避免零除
-        if (totalSessions == 0) totalSessions = 1;
+        long rateDenominator = totalSessions;
 
         List<Map<String, Object>> stages = new ArrayList<>();
-        stages.add(Map.of("stage", "进入会话", "count", totalSessions, "rate", 100.0));
-        stages.add(Map.of("stage", "意图识别", "count", Math.max(intentRecognized, totalSessions),
-                "rate", Math.round(intentRecognized * 1000.0 / totalSessions) / 10.0));
+        stages.add(Map.of("stage", "进入会话", "count", totalSessions,
+                "rate", totalSessions == 0 ? 0.0 : 100.0));
+        stages.add(Map.of("stage", "意图识别", "count", intentRecognized,
+                "rate", rateDenominator == 0 ? 0.0 : Math.round(intentRecognized * 1000.0 / rateDenominator) / 10.0));
         stages.add(Map.of("stage", "业务路由", "count", bizRouted,
-                "rate", Math.round(bizRouted * 1000.0 / totalSessions) / 10.0));
+                "rate", rateDenominator == 0 ? 0.0 : Math.round(bizRouted * 1000.0 / rateDenominator) / 10.0));
         stages.add(Map.of("stage", "业务执行", "count", bizExecuted,
-                "rate", Math.round(bizExecuted * 1000.0 / totalSessions) / 10.0));
+                "rate", rateDenominator == 0 ? 0.0 : Math.round(bizExecuted * 1000.0 / rateDenominator) / 10.0));
         stages.add(Map.of("stage", "业务完成", "count", businessCompleted,
-                "rate", Math.round(businessCompleted * 1000.0 / totalSessions) / 10.0));
+                "rate", rateDenominator == 0 ? 0.0 : Math.round(businessCompleted * 1000.0 / rateDenominator) / 10.0));
 
         // 流失节点
         List<Map<String, Object>> dropOffs = new ArrayList<>();

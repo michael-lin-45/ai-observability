@@ -39,7 +39,7 @@ export function sw(target) {
 /** 切换 AI 洞察 TAB（如 'diagnosis'），并跳转到洞察页 */
 export function itab(tabKey) {
   emit('ai-insights:tab', { tabKey });
-  sw('/insights');
+  sw('/insight');
 }
 
 /** 打开链路详情（TVD 抽屉）：切到链路追踪页并广播 trace:open（由页面监听打开抽屉） */
@@ -51,7 +51,7 @@ export function openTraceDetail(traceId) {
 /** 打开会话回放 */
 export function openSessionReplay(sessionId) {
   emit('session:replay', { sessionId });
-  sw('/sessions');
+  sw('/session');
 }
 
 export default {

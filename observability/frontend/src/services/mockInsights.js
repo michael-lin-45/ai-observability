@@ -63,12 +63,7 @@ export const getConversionFunnelMock = () => ({
 /* ───────── 准确率分析报告（AccuracyReportMock） ───────── */
 
 export const getAccuracyReportMock = () => ({
-  overallStats: [
-    { label: '整体意图准确率', value: 94.2, unit: '%' },
-    { label: '改写准确率', value: 91.5, unit: '%' },
-    { label: '混淆率', value: 3.8, unit: '%' },
-    { label: '样本量', value: 12840, unit: '条' },
-  ],
+  overallStats: [],
   trend: {
     categories: ['第1周', '第2周', '第3周', '第4周', '第5周', '第6周'],
     series: [

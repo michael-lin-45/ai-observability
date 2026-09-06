@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Tooltip from 'antd/es/tooltip';
 import {
   fetchHealth,
-  fetchRealtimeMetrics,
+  fetchMetricBatch,
   fetchStorageConfig,
   fetchTraces,
 } from '../api/client';
@@ -18,7 +18,7 @@ import { formatBeijingTime } from '../utils/time';
  *
  * 数据源（5 类，对应设计 Core发射/Collector/H2/Redis/前端）：
  *   后端聚合 API  ← GET /health
- *   指标数据源    ← GET /metrics/realtime
+ *   指标数据源    ← POST /metrics/query/batch
  *   存储(H2/Redis)← GET /settings/storage (redisStatus)
  *   链路(Collector)← GET /traces?size=1
  *   前端本应用    ← 恒为健康（自探测）
@@ -50,7 +50,7 @@ function HealthBadge() {
   const [checking, setChecking] = useState(false);
   // 防止并发轮询/卸载后 setState
   const aliveRef = useRef(true);
-  // 0905 修复：5 项探测串行可超 15s 轮询间隔（后端慢时 /metrics/realtime 单项 4s+），
+  // 0905 修复：5 项探测串行可超 15s 轮询间隔（后端慢时 batch 单项 4s+），
   // 不设飞行中护栏会无限重叠堆积 → 连接池打满 → 全站请求 30s 超时
   const inflightRef = useRef(false);
 
@@ -75,7 +75,16 @@ function HealthBadge() {
     });
 
     // 2) 指标数据源（Redis 热层）
-    const metricsProbe = await probe(() => fetchRealtimeMetrics());
+    const metricsProbe = await probe(async () => {
+      const to = new Date();
+      const from = new Date(to.getTime() - 3600_000);
+      await fetchMetricBatch({
+        metricIds: ['AGT-001'],
+        from: from.toISOString(),
+        to: to.toISOString(),
+        step: '5m',
+      });
+    });
 
     // 3) 存储（H2 / Redis）
     const storageProbe = await probe(async () => {

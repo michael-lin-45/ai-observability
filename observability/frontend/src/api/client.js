@@ -42,6 +42,7 @@ client.interceptors.response.use(
 
 // ── Metrics API ──
 
+/** @deprecated P3: 大屏/HealthBadge 只走 batch；保留出口避免外部脚本瞬时断裂。 */
 export function fetchRealtimeMetrics() {
   return client.get('/metrics/realtime');
 }

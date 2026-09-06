@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { applyMonitorHidden, buildDisplayPlan } from '../../metric-monitor/metricMonitorModel';
-import { collectDashboardMetricIds } from '../evaluateDashboard';
+import { collectDashboardMetricIds, buildSamples } from '../evaluateDashboard';
 
 test('cockpit default expressions collect catalog ids and skip cockpit alias', () => {
   const ids = collectDashboardMetricIds({
@@ -17,6 +17,16 @@ test('cockpit default expressions collect catalog ids and skip cockpit alias', (
     },
   });
   expect(ids).toEqual(['BUS-007']);
+});
+
+test('buildSamples does not require realtime and skips empty batch', () => {
+  const samples = buildSamples({
+    'AGT-001': { status: 'FRESH', points: [{ value: 3 }] },
+    'USG-009': { status: 'WAITING_SOURCE', points: [] },
+  }, null);
+  expect(samples['AGT-001'].value).toBe(3);
+  expect(samples['USG-009']).toBeUndefined();
+  expect(samples['COCKPIT.BUSINESS_COMPLETION']).toBeUndefined();
 });
 
 test('monitor hidden filter is independent from cockpit ids', () => {

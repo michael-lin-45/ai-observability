@@ -228,8 +228,7 @@ public class OtlpParserService {
                                         || metricName.contains("time_to_first_chunk") || metricName.contains("ttft")) {
                                     redisMetricsService.setTTFTPercentiles(p50, p95, p99);
                                 }
-                                saveMetric(metricName, dpTags, average, "1m", now);
-                                saveMetric(metricName, dpTags, dp.getSum(), "1m", now);
+                                saveMetric(metricName, dpTags, valueMs, "1m", now);
                             } catch (Exception e) {
                                 log.warn("[OtlpParser] Failed legacy histogram projection for metric={}, errorType={}",
                                         metricName, e.getClass().getSimpleName());
