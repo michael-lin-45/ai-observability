@@ -39,4 +39,33 @@ export function formatBeijingTime(value) {
   return BJ_FMT.format(date);
 }
 
+/**
+ * 日历时间：北京时间「YYYY-MM-DD HH:mm:ss」，不含 epoch / ISO。
+ * @param {string|number|null|undefined} value
+ * @returns {string|null}
+ */
+export function formatCalendarDateTime(value) {
+  if (value == null || value === '') return null;
+  let date;
+  if (typeof value === 'number') {
+    date = new Date(value < 1e12 ? value * 1000 : value);
+  } else {
+    date = new Date(value);
+  }
+  if (isNaN(date.getTime())) return null;
+  const parts = BJ_FMT.formatToParts(date);
+  const get = (type) => {
+    const part = parts.find((p) => p.type === type);
+    return part ? part.value : '';
+  };
+  const y = get('year');
+  const mo = get('month');
+  const d = get('day');
+  const h = get('hour');
+  const mi = get('minute');
+  const s = get('second');
+  if (!y || !mo || !d) return null;
+  return `${y}-${mo}-${d} ${h}:${mi}:${s}`;
+}
+
 export default formatBeijingTime;

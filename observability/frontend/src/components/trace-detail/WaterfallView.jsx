@@ -1,6 +1,6 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok } from './tvdTokens';
-import { barGeom, selfDuration, SLOW_MS } from './tvdModel';
+import { barGeom, selfDuration, SLOW_MS, displayDuration, isChatHttpHat } from './tvdModel';
 
 /**
  * WaterfallView — 瀑布分析（规格 §4）：结构树列 × 时间条列。
@@ -17,7 +17,9 @@ export function computeKindHidden(tvd, kindFilter, systemFilterOn) {
   const hidden = new Set();
   for (const sp of tvd.spans) {
     if (!kindFilter.has(sp.type)) hidden.add(sp.id);
-    else if (systemFilterOn && (sp.type === 'http' || sp.type === 'db')) hidden.add(sp.id);
+    else if (systemFilterOn && (sp.type === 'http' || sp.type === 'db')) {
+      if (!(sp.type === 'http' && isChatHttpHat(sp))) hidden.add(sp.id);
+    }
   }
   return hidden;
 }
@@ -77,7 +79,6 @@ export default function WaterfallView({
   collapseAll,
   onCollapseAll,
   onHoverSpan,
-  onTreeWidthChange,
   businessFilterOn,
   onToggleBusinessFilter,
 }) {
@@ -100,34 +101,6 @@ export default function WaterfallView({
     return ancestorsOpen(sp, tvd.byId, expanded);
   });
   const shownCount = visibleSpans.filter((sp) => !hiddenSet.has(sp.id)).length;
-
-  // 结构树宽度自适应（对齐 DEMO syncTreeWidth/measureTreeMax：min(容器×58%, max(300, 自然宽+14))）。
-  // 必须用"离屏探针测自然宽度"：若测当前列的 scrollWidth，内容放得下时返回列宽本身，
-  // +14 后触发重渲染 → 宽度正反馈棘轮（0905 实测涨到 58% 上限、时间条被挤没）。
-  // 探针同步 append→测量→移除，不残留在 DOM 中（不影响可访问性查询）。
-  useLayoutEffect(() => {
-    const rows = rowsRef.current;
-    if (!rows || !onTreeWidthChange) return undefined;
-    const cells = rows.querySelectorAll('.tvd-structure-cell');
-    if (cells.length === 0) return undefined;
-    const probe = document.createElement('div');
-    probe.className = 'tvd-tree-probe';
-    probe.setAttribute('aria-hidden', 'true');
-    probe.innerHTML = [...cells]
-      .map((c) => `<div class="tvd-row"><div class="tvd-cl tvd-structure-cell">${c.innerHTML}</div></div>`)
-      .join('');
-    rows.appendChild(probe);
-    let max = 0;
-    probe.querySelectorAll('.tvd-structure-cell').forEach((cl) => {
-      max = Math.max(max, cl.getBoundingClientRect().width);
-    });
-    rows.removeChild(probe);
-    const left = rows.closest('.tvd-left');
-    const avail = (left && left.parentElement ? left.parentElement.clientWidth : 0) || 1200;
-    const w = Math.min(Math.round(avail * 0.58), Math.max(300, Math.ceil(max) + 14));
-    onTreeWidthChange(w);
-    return undefined;
-  }, [visibleSpans, expanded, onTreeWidthChange]);
 
   return (
     <div className="tvd-scroller" id="tvd-wfview" data-testid="tvd-wfview">
@@ -222,7 +195,8 @@ function ancestorsOpen(sp, byId, expanded) {
 
 function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kindHidden, dim, half, loopExpanded, onToggle, onSelect, onHoverSpan, onToggleLoop }) {
   const k = TVD_KIND[span.type];
-  const geom = barGeom(span, total);
+  const dShow = displayDuration(span, tvd);
+  const geom = barGeom({ ...span, d: dShow }, total);
   const sel = selected;
   const badgeTok = span.loopRep && span.loopTokens > 0
     ? fmtTok(span.loopTokens)
@@ -237,7 +211,7 @@ function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kin
       aria-selected={sel}
       aria-hidden={kindHidden || undefined}
       tabIndex={kindHidden ? -1 : 0}
-      aria-label={`${k.label} ${span.name} ${fmtD(span.d)}`}
+      aria-label={`${k.label} ${span.name} ${fmtD(dShow)}`}
       onClick={() => { if (!kindHidden) onSelect(span.id); }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !kindHidden) onSelect(span.id); }}
       onMouseEnter={(e) => onHoverSpan(span, e)}
@@ -305,7 +279,7 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         {badgeTok && <span className="tvd-tok">{badgeTok}</span>}
         {span.model && <span className="tvd-modeltag">{span.model}</span>}
         {span.cache != null && span.cache > 0 && <span className="tvd-cachetag">缓存 {fmtTok(span.cache)}</span>}
-        <span className="du">{fmtD(span.d)}</span>
+        <span className="du">{fmtD(displayDuration(span, tvd))}</span>
       </span>
     </div>
   );

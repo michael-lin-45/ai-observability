@@ -4,6 +4,7 @@ import SessionTable from '../components/SessionTable';
 import SessionDetailModal from '../components/SessionDetailModal';
 import { fetchSessions, fetchSessionDetail } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
+import { resolveListPage } from '../utils/listQuery';
 
 /**
  * 会话回放页 — 筛选栏 + 列表 + 全屏 Modal
@@ -40,10 +41,11 @@ function SessionViewerPage() {
   }, []);
 
   const handleSearch = useCallback(async (pageNum = 0) => {
+    const nextPage = resolveListPage(pageNum);
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchSessions({ ...filters, page: pageNum, size: pageSize });
+      const data = await fetchSessions({ ...filters, page: nextPage, size: pageSize });
       if (data) {
         if (Array.isArray(data)) {
           setSessions(data);
@@ -56,7 +58,7 @@ function SessionViewerPage() {
         setSessions([]);
         setTotalElements(0);
       }
-      setPage(pageNum);
+      setPage(nextPage);
     } catch (err) {
       setError(err.message);
       setSessions([]);
@@ -125,7 +127,7 @@ function SessionViewerPage() {
       <SessionFilter
         filters={filters}
         onChange={handleFilterChange}
-        onSearch={handleSearch}
+        onSearch={() => handleSearch(0)}
       />
 
       {/* 会话列表 */}

@@ -3,6 +3,7 @@ import {
   buildTvdTrace,
   toTvdType,
   projectIo,
+  parsePromptMessages,
   barGeom,
   selfDuration,
   slowTop5,
@@ -16,7 +17,7 @@ import {
   buildMainPathChain,
   llmSatellitesOf,
 } from '../tvdModel';
-import { computeSlowMarks } from '../WaterfallView';
+import { computeSlowMarks, computeKindHidden } from '../WaterfallView';
 
 /** 等价 SpanNodeVO（waterfallSpans 携带起点）。 */
 function span(over = {}) {
@@ -224,12 +225,23 @@ describe('TC-TVD-011/012 IO 三层投影与脱敏', () => {
     expect(io.truncated).toBe(false);
   });
 
-  test('超 8192 字符截断并标注总长', () => {
+  test('超长纯文本截断并标注总长', () => {
     const long = 'a'.repeat(IO_MAX_CHARS + 100);
     const io = projectIo(long);
     expect(io.truncated).toBe(true);
     expect(io.total).toBe(IO_MAX_CHARS + 100);
     expect(io.text.length).toBeLessThanOrEqual(IO_MAX_CHARS + 1);
+  });
+
+  test('超长 [ROLE] prompt 从尾部截，保住历史和末条 USER', () => {
+    const prompt = `[SYSTEM] ${'规则'.repeat(20000)}\n[USER] 上一轮问余额\n[ASSISTANT] 100 元\n[USER] 对比一下稳利宝`;
+    const io = projectIo(prompt);
+    expect(io.truncated).toBe(true);
+    expect(io.text).toContain('[USER] 对比一下稳利宝');
+    expect(io.text).toContain('上一轮问余额');
+    const msgs = parsePromptMessages(io.text);
+    expect(msgs.current[0].text).toContain('对比一下稳利宝');
+    expect(msgs.history.some((m) => m.text.includes('上一轮问余额'))).toBe(true);
   });
 
   test('空内容返回 null', () => {
@@ -472,9 +484,23 @@ import {
   endJoinPath,
   buildReplaySteps,
   GRAPH_END_GAP,
+  GRAPH_NODE_H,
+  GRAPH_NODE_GAP_Y,
+  satelliteExtraBelow,
   pairContextTurns,
   displayLlmTitle,
+  l0ProcessingMs,
+  displayDuration,
+  isChatHttpHat,
+  isTraceOverviewSpan,
+  wallClockWindow,
+  graphOverviewSpan,
+  isCompositeRunPath,
+  buildCompositeSlots,
+  layoutCompositeRunPath,
+  graphRunSpans,
 } from '../tvdModel';
+import { TVD_KIND } from '../tvdTokens';
 
 const TRANSFER_DEF_JSON = JSON.stringify({
   graphId: 'TransferGraph',
@@ -550,6 +576,56 @@ describe('0906 二轮 wrapAgentLayers', () => {
     expect(tvd.byId.get(l0.parentId).type).toBe('agent');
     expect(tvd.byId.get(l1.parentId).name).toBe('L1-ContextRouter');
     expect(tvd.byId.get(l0.parentId).parentId).toBe('http-root');
+  });
+
+  test('UT-WRAP-03 layer=LLM 且 agent.name=模型名 不伪造 Agent', () => {
+    const nested = {
+      traceId: 'wealth-model-agent',
+      totalDurationMs: 2000,
+      spanTree: [{
+        spanId: 'http-root',
+        parentSpanId: null,
+        spanKind: 'HTTP',
+        operationName: 'HTTP POST /api/bank/chat',
+        durationMs: 2000,
+        attributes: {},
+        children: [
+          {
+            spanId: 'l0',
+            parentSpanId: 'http-root',
+            spanKind: 'AGENT',
+            operationName: 'L0-DomainRouter',
+            durationMs: 10,
+            attributes: { 'agent.layer': 'L0', 'agent.name': 'DomainRouter' },
+            children: [],
+          },
+          {
+            spanId: 'llm-orphan',
+            parentSpanId: 'http-root',
+            spanKind: 'GEN_AI',
+            operationName: 'qwen3.5-35b-a3b-LLM:qwen3.5-35b-a3b',
+            durationMs: 800,
+            attributes: {
+              'agent.layer': 'LLM',
+              'agent.name': 'qwen3.5-35b-a3b',
+              'gen_ai.request.model': 'qwen3.5-35b-a3b',
+            },
+            children: [],
+          },
+        ],
+      }],
+      waterfallSpans: [
+        { spanId: 'http-root', startOffsetMs: 0, durationMs: 2000 },
+        { spanId: 'l0', startOffsetMs: 8, durationMs: 10 },
+        { spanId: 'llm-orphan', startOffsetMs: 40, durationMs: 800 },
+      ],
+    };
+    const tvd = buildTvdTrace(nested);
+    const llm = tvd.byId.get('llm-orphan');
+    expect(llm.parentId).toBe('http-root');
+    expect(llm.type).toBe('llm');
+    const fake = [...tvd.byId.values()].filter((s) => /LLM-qwen/i.test(s.name));
+    expect(fake).toHaveLength(0);
   });
 
   test('UT-WRAP-02 已有 sibling agent.router L0 时把 LLM 挂到它下面', () => {
@@ -1114,6 +1190,354 @@ describe('0906 八轮 LLM 展示名 / CONTEXT 轮次', () => {
     expect(turns[1].q.text).toBe('查看转账记录');
     expect(turns[1].a.text).toBe('请问您要转给谁？');
     expect(m.current[0].text).toBe('李白');
+  });
+});
+
+describe('0907 L0 真实耗时 / HTTP 帽 / 扇出肩线', () => {
+  test('l0ProcessingMs 把 keep-open L0 裁到下一层入口', () => {
+    const tvd = buildTvdTrace(keepOpenTransferTree());
+    const l0 = tvd.byId.get('l0');
+    expect(l0.d).toBe(5480);
+    expect(l0ProcessingMs(l0, tvd)).toBe(10);
+    expect(displayDuration(l0, tvd)).toBe(10);
+  });
+
+  test('仅业务步骤保留 POST /api/bank/chat', () => {
+    const tvd = buildTvdTrace(keepOpenTransferTree());
+    const http = tvd.byId.get('http-root');
+    expect(isChatHttpHat(http)).toBe(true);
+    const hidden = computeKindHidden(tvd, new Set(Object.keys(TVD_KIND)), true);
+    expect(hidden.has('http-root')).toBe(false);
+  });
+
+  test('UT-LAY-10 扇出末段水平肩线 >= 28px', () => {
+    const { edges } = layoutDefinitionGraph(parseGraphDefinition(TRANSFER_DEF_JSON));
+    const fan = edges.filter((e) => e.from === 'paramRouter' && !e.backedge);
+    expect(fan).toHaveLength(4);
+    fan.forEach((e) => {
+      const pts = [...String(e.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      expect(pts.length).toBeGreaterThanOrEqual(3);
+      const [x1, y1] = pts[pts.length - 2];
+      const [x2, y2] = pts[pts.length - 1];
+      expect(y1).toBeCloseTo(y2, 5);
+      expect(x2 - x1).toBeGreaterThanOrEqual(28);
+    });
+  });
+
+  test('UT-LAY-11 skip 与 CONTINUE 回边包在 cluster 内', () => {
+    const { edges, cluster } = layoutDefinitionGraph(parseGraphDefinition(TRANSFER_DEF_JSON), {
+      layerEntries: [{ id: '__layer:l1', label: 'L1-ContextRouter' }],
+      executedNodeIds: ['askReceiver', 'paramRouter'],
+    });
+    expect(cluster).toBeTruthy();
+    const skip = edges.find((e) => e.skip && e.to === 'askReceiver');
+    const back = edges.find((e) => e.from === 'askReceiver' && e.to === 'paramRouter' && e.backedge);
+    const skipPts = [...String(skip.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const backPts = [...String(back.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const inside = (pts) => pts.filter(([x]) => x >= cluster.x && x <= cluster.x + cluster.w).forEach(([, y]) => {
+      expect(y).toBeGreaterThanOrEqual(cluster.y);
+      expect(y).toBeLessThanOrEqual(cluster.y + cluster.h);
+    });
+    inside(skipPts);
+    inside(backPts);
+    expect(Math.min(...backPts.map((p) => p[1]))).toBeGreaterThanOrEqual(cluster.y);
+  });
+
+  test('UT-LAY-12 extraBelow 把同层后续节点顶下去', () => {
+    const extra = satelliteExtraBelow(1);
+    expect(extra).toBeGreaterThan(0);
+    const plain = layoutDefinitionGraph(parseGraphDefinition(TRANSFER_DEF_JSON));
+    const laid = layoutDefinitionGraph(parseGraphDefinition(TRANSFER_DEF_JSON), {
+      extraBelowById: { askAmount: extra },
+    });
+    const ask0 = plain.nodes.find((n) => n.id === 'askAmount');
+    const nxt0 = plain.nodes.find((n) => n.id === 'executeTransfer');
+    const ask = laid.nodes.find((n) => n.id === 'askAmount');
+    const nxt = laid.nodes.find((n) => n.id === 'executeTransfer');
+    expect(ask.layer).toBe(nxt.layer);
+    expect(nxt0.y - ask0.y).toBe(GRAPH_NODE_GAP_Y);
+    expect(nxt.y - ask.y).toBe(GRAPH_NODE_GAP_Y + extra);
+    expect(nxt.y).toBeGreaterThanOrEqual(ask.y + GRAPH_NODE_H + extra);
+  });
+
+  test('UT-LAY-13 层入口 extraBelow 不抬高节点，L0/L1 中心对齐', () => {
+    const extra = satelliteExtraBelow(1);
+    const laid = layoutDefinitionGraph(parseGraphDefinition(TRANSFER_DEF_JSON), {
+      layerEntries: [
+        { id: '__layer:l0', label: 'L0-DomainRouter' },
+        { id: '__layer:l1', label: 'L1-ContextRouter' },
+      ],
+      extraBelowById: { '__layer:l1': extra },
+    });
+    const l0 = laid.nodes.find((n) => n.id === '__layer:l0');
+    const l1 = laid.nodes.find((n) => n.id === '__layer:l1');
+    expect(l0.y).toBe(l1.y);
+  });
+});
+
+describe('0907 Trace 墙钟时间', () => {
+  test('ROOT 与 HTTP 首节点用整条 Trace 起止，不输出 epoch', () => {
+    const origin = Date.UTC(2026, 8, 7, 4, 18, 3);
+    const tvd = buildTvdTrace({ ...keepOpenTransferTree(), traceStartEpochMs: origin });
+    const root = tvd.byId.get(tvd.rootId);
+    const http = tvd.byId.get('http-root');
+    expect(isTraceOverviewSpan(root, tvd)).toBe(true);
+    expect(isTraceOverviewSpan(http, tvd)).toBe(true);
+    const win = wallClockWindow(tvd, root);
+    expect(win.startMs).toBe(origin);
+    expect(win.endMs).toBe(origin + 7840);
+    expect(wallClockWindow(tvd, http)).toEqual(win);
+    const child = tvd.byId.get('n-ex');
+    expect(isTraceOverviewSpan(child, tvd)).toBe(false);
+    expect(wallClockWindow(tvd, child).startMs).toBe(origin + 3410);
+  });
+
+  test('无 traceStartEpochMs 不给墙钟窗口', () => {
+    const tvd = buildTvdTrace(keepOpenTransferTree());
+    expect(wallClockWindow(tvd, tvd.byId.get(tvd.rootId))).toBeNull();
+  });
+
+  test('路径 START 绑到首个 GRAPH_RUN', () => {
+    const tvd = buildTvdTrace(keepOpenTransferTree());
+    const ov = graphOverviewSpan(tvd);
+    expect(ov).toBeTruthy();
+    expect(ov.type).toBe('graph');
+    expect(isTraceOverviewSpan(ov, tvd)).toBe(true);
+    expect(graphOverviewSpan(tvd).id).toBe(tvd.rootId);
+  });
+});
+
+function w08MultiGraphTrace() {
+  const interpretRun = (runId) => ({
+    spanId: runId,
+    spanKind: 'GRAPH_RUN',
+    operationName: 'agent.graph.run WealthInterpretGraph',
+    graphId: 'WealthInterpretGraph',
+    durationMs: 100,
+    attributes: { 'graph.id': 'WealthInterpretGraph' },
+    children: [
+      {
+        spanId: `${runId}-extract`,
+        parentSpanId: runId,
+        spanKind: 'GRAPH_NODE',
+        operationName: 'agent.graph.node extractParams',
+        nodeId: 'extractParams',
+        durationMs: 20,
+        attributes: {},
+        children: [],
+      },
+      {
+        spanId: `${runId}-param`,
+        parentSpanId: runId,
+        spanKind: 'GRAPH_NODE',
+        operationName: 'agent.graph.node paramRouter',
+        nodeId: 'paramRouter',
+        durationMs: 3,
+        attributes: {},
+        children: [],
+      },
+      {
+        spanId: `${runId}-exec`,
+        parentSpanId: runId,
+        spanKind: 'GRAPH_NODE',
+        operationName: 'agent.graph.node executeWealthInterpret',
+        nodeId: 'executeWealthInterpret',
+        durationMs: 40,
+        attributes: {},
+        children: [],
+      },
+    ],
+  });
+  return {
+    traceId: '018c02cbb84415c5bf277a3239d013b1',
+    intent: 'ORCHESTRATION',
+    totalDurationMs: 5000,
+    spanTree: [{
+      spanId: 'http-root',
+      parentSpanId: null,
+      spanKind: 'HTTP',
+      operationName: 'HTTP POST /api/bank/chat',
+      durationMs: 5000,
+      attributes: {},
+      children: [
+        {
+          spanId: 'l0a', spanKind: 'AGENT', operationName: 'L0-DomainRouter', durationMs: 9,
+          attributes: { 'agent.layer': 'L0', 'agent.name': 'DomainRouter' }, children: [],
+        },
+        {
+          spanId: 'l1c', spanKind: 'AGENT', operationName: 'L1-ContextRouter', durationMs: 20,
+          attributes: { 'agent.layer': 'L1-LLM1', 'agent.name': 'ContextRouter' }, children: [],
+        },
+        {
+          spanId: 'l1s', spanKind: 'AGENT', operationName: 'L1-SubGraphRouter', durationMs: 20,
+          attributes: { 'agent.layer': 'L1-LLM2', 'agent.name': 'SubGraphRouter' }, children: [],
+        },
+        {
+          spanId: 'l0b', spanKind: 'AGENT', operationName: 'L0-DomainRouter', durationMs: 30,
+          attributes: { 'agent.layer': 'L0', 'agent.name': 'DomainRouter' },
+          children: [{
+            spanId: 'l0b-llm', parentSpanId: 'l0b', spanKind: 'GEN_AI',
+            operationName: 'DomainRouter-LLM:qwen3', durationMs: 25,
+            attributes: { 'agent.layer': 'L0', 'agent.name': 'DomainRouter' }, children: [],
+          }],
+        },
+        {
+          spanId: 'plan-llm', spanKind: 'GEN_AI', operationName: 'Planner-LLM:qwen3',
+          durationMs: 80, attributes: {}, children: [],
+        },
+        interpretRun('g-int-1'),
+        interpretRun('g-int-2'),
+        interpretRun('g-int-3'),
+        {
+          spanId: 'g-cmp', spanKind: 'GRAPH_RUN',
+          operationName: 'agent.graph.run PortfolioCompareGraph',
+          graphId: 'PortfolioCompareGraph', durationMs: 120,
+          attributes: { 'graph.id': 'PortfolioCompareGraph' },
+          children: [
+            {
+              spanId: 'cmp-extract', parentSpanId: 'g-cmp', spanKind: 'GRAPH_NODE',
+              operationName: 'agent.graph.node extractParams', nodeId: 'extractParams',
+              durationMs: 20, attributes: {}, children: [],
+            },
+            {
+              spanId: 'cmp-param', parentSpanId: 'g-cmp', spanKind: 'GRAPH_NODE',
+              operationName: 'agent.graph.node paramRouter', nodeId: 'paramRouter',
+              durationMs: 3, attributes: {}, children: [],
+            },
+            {
+              spanId: 'cmp-exec', parentSpanId: 'g-cmp', spanKind: 'GRAPH_NODE',
+              operationName: 'agent.graph.node executePortfolioCompare', nodeId: 'executePortfolioCompare',
+              durationMs: 40, attributes: {}, children: [],
+            },
+          ],
+        },
+        {
+          spanId: 'tail-llm', spanKind: 'GEN_AI', operationName: 'Skill-LLM:qwen3',
+          durationMs: 40, attributes: {}, children: [],
+        },
+      ],
+    }],
+    waterfallSpans: [
+      { spanId: 'http-root', startOffsetMs: 0, durationMs: 5000 },
+      { spanId: 'l0a', startOffsetMs: 1, durationMs: 9 },
+      { spanId: 'l1c', startOffsetMs: 12, durationMs: 20 },
+      { spanId: 'l1s', startOffsetMs: 35, durationMs: 20 },
+      { spanId: 'l0b', startOffsetMs: 60, durationMs: 30 },
+      { spanId: 'l0b-llm', startOffsetMs: 62, durationMs: 25 },
+      { spanId: 'plan-llm', startOffsetMs: 100, durationMs: 80 },
+      { spanId: 'g-int-1', startOffsetMs: 200, durationMs: 100 },
+      { spanId: 'g-int-1-extract', startOffsetMs: 201, durationMs: 20 },
+      { spanId: 'g-int-1-param', startOffsetMs: 222, durationMs: 3 },
+      { spanId: 'g-int-1-exec', startOffsetMs: 226, durationMs: 40 },
+      { spanId: 'g-int-2', startOffsetMs: 400, durationMs: 100 },
+      { spanId: 'g-int-2-extract', startOffsetMs: 401, durationMs: 20 },
+      { spanId: 'g-int-2-param', startOffsetMs: 422, durationMs: 3 },
+      { spanId: 'g-int-2-exec', startOffsetMs: 426, durationMs: 40 },
+      { spanId: 'g-int-3', startOffsetMs: 600, durationMs: 100 },
+      { spanId: 'g-int-3-extract', startOffsetMs: 601, durationMs: 20 },
+      { spanId: 'g-int-3-param', startOffsetMs: 622, durationMs: 3 },
+      { spanId: 'g-int-3-exec', startOffsetMs: 626, durationMs: 40 },
+      { spanId: 'g-cmp', startOffsetMs: 800, durationMs: 120 },
+      { spanId: 'cmp-extract', startOffsetMs: 801, durationMs: 20 },
+      { spanId: 'cmp-param', startOffsetMs: 822, durationMs: 3 },
+      { spanId: 'cmp-exec', startOffsetMs: 826, durationMs: 40 },
+      { spanId: 'tail-llm', startOffsetMs: 930, durationMs: 40 },
+    ],
+    graphDefinition: JSON.stringify({
+      graphId: 'WealthInterpretGraph',
+      nodes: [
+        { id: 'extractParams' },
+        { id: 'paramRouter' },
+        { id: 'askProductName' },
+        { id: 'executeWealthInterpret' },
+        { id: 'cancelExecution' },
+      ],
+      edges: [
+        { from: 'extractParams', to: 'paramRouter' },
+        {
+          from: 'paramRouter',
+          cond: {
+            ALL_GOOD: 'executeWealthInterpret',
+            ASK: 'askProductName',
+            CANCEL: 'cancelExecution',
+          },
+        },
+      ],
+    }),
+  };
+}
+
+describe('0907 多意图 composite 运行路径', () => {
+  test('单 GRAPH_RUN 转账不走复合路径', () => {
+    const tvd = buildTvdTrace(keepOpenTransferTree());
+    expect(isCompositeRunPath(tvd)).toBe(false);
+    expect(graphRunSpans(tvd)).toHaveLength(1);
+  });
+
+  test('W08 多 GRAPH_RUN + ORCHESTRATION 走复合路径', () => {
+    const tvd = buildTvdTrace(w08MultiGraphTrace());
+    expect(tvd.byId.get('g-int-1').graphId).toBe('WealthInterpretGraph');
+    expect(isCompositeRunPath(tvd)).toBe(true);
+    expect(graphRunSpans(tvd).map((s) => s.graphId)).toEqual([
+      'WealthInterpretGraph', 'WealthInterpretGraph', 'WealthInterpretGraph', 'PortfolioCompareGraph',
+    ]);
+    const ov = graphOverviewSpan(tvd);
+    expect(ov.type).toBe('http');
+    expect(isChatHttpHat(ov)).toBe(true);
+  });
+
+  test('槽位：两 L0 + L1 + 编排夹在图前/后 + 四次 GRAPH_RUN', () => {
+    const tvd = buildTvdTrace(w08MultiGraphTrace());
+    const kinds = buildCompositeSlots(tvd).map((s) => s.kind);
+    expect(kinds).toEqual([
+      'layer', 'layer', 'layer', 'layer', 'orch', 'graph', 'graph', 'graph', 'graph', 'orch',
+    ]);
+    const slots = buildCompositeSlots(tvd);
+    expect(slots[4].llms.map((s) => s.id)).toEqual(['plan-llm']);
+    expect(slots[9].llms.map((s) => s.id)).toEqual(['tail-llm']);
+    expect(slots[5].nodes.map((n) => n.nodeId)).toEqual(['extractParams', 'paramRouter', 'executeWealthInterpret']);
+    expect(slots[8].nodes.map((n) => n.nodeId)).toEqual(['extractParams', 'paramRouter', 'executePortfolioCompare']);
+  });
+
+  test('画布含 Compare、三次 interpret extract 不塌、不拿 Interpret 定义当底图', () => {
+    const tvd = buildTvdTrace(w08MultiGraphTrace());
+    const laid = layoutCompositeRunPath(tvd);
+    expect(laid.clusters.map((c) => c.label)).toEqual([
+      'WealthInterpretGraph #1',
+      'WealthInterpretGraph #2',
+      'WealthInterpretGraph #3',
+      'PortfolioCompareGraph',
+    ]);
+    expect(laid.nodes.some((n) => n.label === 'askProductName')).toBe(false);
+    expect(laid.nodes.some((n) => n.label === 'cancelExecution')).toBe(false);
+    expect(laid.nodes.some((n) => n.label === 'executePortfolioCompare')).toBe(true);
+    const interpretExtracts = laid.nodes.filter((n) =>
+      n.label === 'extractParams' && n.graphSpan && n.graphSpan.graphId === 'WealthInterpretGraph');
+    expect(interpretExtracts).toHaveLength(3);
+    expect(new Set(interpretExtracts.map((n) => n.id)).size).toBe(3);
+    expect(new Set(interpretExtracts.map((n) => n.graphSpan.id)).size).toBe(3);
+    expect(laid.nodes.filter((n) => n.slotKind === 'orch').map((n) => n.label)).toEqual(['编排', '编排']);
+    const colXs = [...new Set(laid.nodes.map((n) => n.x))];
+    expect(colXs.length).toBeGreaterThanOrEqual(9);
+  });
+
+  test('复合回放按画布时序，不先播完所有层入口', () => {
+    const tvd = buildTvdTrace(w08MultiGraphTrace());
+    const laid = layoutCompositeRunPath(tvd);
+    const items = laid.nodes.map((ln, i) => ({
+      ...ln, defNode: { id: ln.id, label: ln.label }, idx: i, executed: true, llmBranches: [],
+      isLayerEntry: ln.slotKind === 'layer',
+    }));
+    const idToIdx = new Map(items.map((it, i) => [it.id, i]));
+    const edges = laid.edges.map((e) => ({ from: idToIdx.get(e.from), to: idToIdx.get(e.to) }));
+    const steps = buildReplaySteps(items, edges, tvd.occ, { sequential: true });
+    const labels = steps.filter((s) => s.type === 'node').map((s) => items[s.idx].label);
+    expect(labels[0]).toBe('L0-DomainRouter');
+    const orchAt = labels.indexOf('编排');
+    const firstExtract = labels.indexOf('extractParams');
+    expect(orchAt).toBeGreaterThan(0);
+    expect(firstExtract).toBeGreaterThan(orchAt);
+    expect(labels.indexOf('executePortfolioCompare')).toBeGreaterThan(labels.lastIndexOf('executeWealthInterpret'));
   });
 });
 

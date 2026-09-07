@@ -3,6 +3,7 @@ import TraceTable from '../components/TraceTable';
 import TraceDetailDrawer from '../components/trace-detail/TraceDetailDrawer';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
 import { on } from '../utils/nav';
+import { resolveListPage } from '../utils/listQuery';
 
 /**
  * 链路追踪页 — 列表 + 全屏 TVD 详情抽屉（v2.0 方案B 金融风）
@@ -33,11 +34,14 @@ function TraceExplorerPage() {
   const [detailLoading, setDetailLoading] = useState(false);
 
   const handleSearch = useCallback(async (pageNum = 0, traceIdOverride = null) => {
+    const page = resolveListPage(pageNum);
     setLoading(true);
     setError(null);
     try {
-      const effectiveFilters = traceIdOverride ? { ...filters, traceId: traceIdOverride } : filters;
-      const data = await fetchTraces({ ...effectiveFilters, page: pageNum, size: pageSize });
+      const effectiveFilters = typeof traceIdOverride === 'string'
+        ? { ...filters, traceId: traceIdOverride }
+        : filters;
+      const data = await fetchTraces({ ...effectiveFilters, page, size: pageSize });
       if (data) {
         if (Array.isArray(data)) {
           setTraces(data);
@@ -50,7 +54,7 @@ function TraceExplorerPage() {
         setTraces([]);
         setTotalElements(0);
       }
-      setPage(pageNum);
+      setPage(page);
     } catch (err) {
       setError(err.message);
       setTraces([]);
@@ -111,6 +115,61 @@ function TraceExplorerPage() {
     }
   }, []);
 
+  const navIdx = traces.findIndex((row) => row && row.traceId === selectedTrace?.traceId);
+  const navCanPrev = navIdx > 0 || (navIdx === 0 && page > 0);
+  const navCanNext = (navIdx >= 0 && navIdx < traces.length - 1)
+    || (navIdx === traces.length - 1 && (page + 1) * pageSize < totalElements);
+
+  const handleNavigateAdjacent = useCallback(async (dir) => {
+    const currentId = selectedTrace?.traceId;
+    const idx = traces.findIndex((row) => row && row.traceId === currentId);
+    if (dir === 'prev') {
+      if (idx > 0) {
+        handleViewDetail(traces[idx - 1]);
+        return;
+      }
+      if (idx !== 0 || page <= 0) return;
+      const prevPage = page - 1;
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await fetchTraces({ ...filters, page: prevPage, size: pageSize });
+        const content = Array.isArray(data) ? data : (data?.content || []);
+        const total = Array.isArray(data) ? data.length : (data?.totalElements || 0);
+        setTraces(content);
+        setTotalElements(total);
+        setPage(prevPage);
+        if (content.length) handleViewDetail(content[content.length - 1]);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+    if (idx >= 0 && idx < traces.length - 1) {
+      handleViewDetail(traces[idx + 1]);
+      return;
+    }
+    if (idx !== traces.length - 1 || (page + 1) * pageSize >= totalElements) return;
+    const nextPage = page + 1;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchTraces({ ...filters, page: nextPage, size: pageSize });
+      const content = Array.isArray(data) ? data : (data?.content || []);
+      const total = Array.isArray(data) ? data.length : (data?.totalElements || 0);
+      setTraces(content);
+      setTotalElements(total);
+      setPage(nextPage);
+      if (content.length) handleViewDetail(content[0]);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedTrace, traces, page, pageSize, totalElements, filters, handleViewDetail]);
+
   // 接通「会话回放 → 链路详情」入口（nav.openTraceDetail 广播 trace:open，
   // 此前无监听者属既有断链；抽屉挂载于本页，事件到达时直接打开详情）
   useEffect(() => {
@@ -156,8 +215,8 @@ function TraceExplorerPage() {
         <input
           placeholder="trace.id"
           value={filters.traceId}
-          onChange={(e) => setFilters(prev => ({ ...prev, traceId: e.target.value }))}
-          style={inputStyle}
+          onChange={(e) => setFilters(prev => ({ ...prev, traceId: e.target.value.trim() }))}
+          style={{ ...inputStyle, width: 280, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
           onFocus={focusStyle}
           onBlur={blurStyle}
         />
@@ -170,6 +229,7 @@ function TraceExplorerPage() {
           <option value="TRANSFER">TRANSFER</option>
           <option value="BILL_QUERY">BILL_QUERY</option>
           <option value="WEALTH">WEALTH</option>
+          <option value="ORCHESTRATION">ORCHESTRATION</option>
           <option value="CHAT">CHAT</option>
         </select>
         <select
@@ -182,7 +242,7 @@ function TraceExplorerPage() {
           <option value="TransferService">TransferService</option>
           <option value="BillService">BillService</option>
         </select>
-        <button onClick={handleSearch} style={btnStyle}>查询</button>
+        <button type="button" onClick={() => handleSearch(0)} style={btnStyle}>查询</button>
       </div>
 
       {/* Trace 列表 */}
@@ -252,6 +312,9 @@ function TraceExplorerPage() {
         visible={modalVisible}
         onClose={handleCloseModal}
         onNavigate={handleViewDetail}
+        navCanPrev={navCanPrev}
+        navCanNext={navCanNext}
+        onNavigateAdjacent={handleNavigateAdjacent}
       />
     </div>
   );

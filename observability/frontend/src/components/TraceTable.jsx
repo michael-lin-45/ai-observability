@@ -17,7 +17,12 @@ const INTENT_BADGE = {
   BILL_QUERY: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
   BILL: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
   CHAT: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
+  SWITCH: { bg: '#fff7e6', color: '#d46b08', border: '#ffd591' },
+  FOLLOW: { bg: '#e6fffb', color: '#08979c', border: '#87e8de' },
+  FOLLOW_UP: { bg: '#e6fffb', color: '#08979c', border: '#87e8de' },
+  CANCEL: { bg: '#fff1f0', color: '#cf1322', border: '#ffa39e' },
   UNSUPPORTED: { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' },
+  ORCHESTRATION: { bg: '#fff0f6', color: '#c41d7f', border: '#ffadd2' },
 };
 
 const STATUS_META = {
@@ -81,17 +86,17 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
     <div style={{ overflowX: 'hidden', width: '100%' }}>
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
         <colgroup>
-          <col style={{ width: '15%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '10%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '11%' }} />
+          <col style={{ width: '11%' }} />
           <col style={{ width: '9%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '7%' }} />
-          <col style={{ width: '7%' }} />
-          <col style={{ width: '6%' }} />
-          <col style={{ width: '6%' }} />
+          <col style={{ width: '16%' }} />
+          <col style={{ width: '9%' }} />
           <col style={{ width: '8%' }} />
+          <col style={{ width: '7%' }} />
+          <col style={{ width: '6%' }} />
+          <col style={{ width: '5%' }} />
+          <col style={{ width: '4%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -166,23 +171,53 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
 }
 
 function IntentBadge({ intent }) {
-  const meta = INTENT_BADGE[intent] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
+  const raw = intent == null || intent === '' ? '-' : String(intent);
+  const parts = raw.split(/\s*->\s*/).filter(Boolean);
+  if (parts.length <= 1) {
+    const meta = INTENT_BADGE[raw] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
+    return (
+      <span
+        title={raw}
+        style={{
+          display: 'inline-block',
+          padding: '2px 8px',
+          borderRadius: 4,
+          fontSize: 10,
+          fontWeight: 600,
+          background: meta.bg,
+          color: meta.color,
+          border: `1px solid ${meta.border}`,
+          textAlign: 'center',
+        }}
+      >
+        {raw}
+      </span>
+    );
+  }
   return (
-    <span
-      style={{
-        display: 'inline-block',
-        padding: '2px 8px',
-        borderRadius: 4,
-        fontSize: 10,
-        fontWeight: 600,
-        background: meta.bg,
-        color: meta.color,
-        border: `1px solid ${meta.border}`,
-        minWidth: 82,
-        textAlign: 'center',
-      }}
-    >
-      {intent || '-'}
+    <span title={raw} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
+      {parts.map((p, i) => {
+        const meta = INTENT_BADGE[p] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
+        return (
+          <span key={`${p}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+            {i > 0 && <span style={{ color: 'rgba(0,0,0,.35)', fontSize: 10 }}>→</span>}
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '1px 6px',
+                borderRadius: 4,
+                fontSize: 10,
+                fontWeight: 600,
+                background: meta.bg,
+                color: meta.color,
+                border: `1px solid ${meta.border}`,
+              }}
+            >
+              {p}
+            </span>
+          </span>
+        );
+      })}
     </span>
   );
 }

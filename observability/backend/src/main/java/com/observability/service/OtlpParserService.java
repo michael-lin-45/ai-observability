@@ -559,6 +559,25 @@ public class OtlpParserService {
 
     private static final int MAX_SPAN_ATTR_CHARS = 4096;
     private static final int MAX_GRAPH_DEFINITION_CHARS = 8192;
+    /** 与 Agent 治理通道对齐：ai.io.* 不能再用 4096 从头截，否则会裁掉末条 USER / 历史。 */
+    private static final int MAX_GOVERNED_IO_CHARS = 32768;
+
+    static int spanAttributeCharLimit(String key) {
+        if ("graph.definition".equals(key)) {
+            return MAX_GRAPH_DEFINITION_CHARS;
+        }
+        if (isGovernedIoKey(key)) {
+            return MAX_GOVERNED_IO_CHARS;
+        }
+        return MAX_SPAN_ATTR_CHARS;
+    }
+
+    static boolean isGovernedIoKey(String key) {
+        return "ai.io.prompt".equals(key)
+                || "ai.io.response".equals(key)
+                || "graph.node.input".equals(key)
+                || "graph.node.output".equals(key);
+    }
 
     /**
      * 安全地将 span 属性序列化为 JSON 字符串。
@@ -580,7 +599,7 @@ public class OtlpParserService {
                 if (v == null) {
                     v = "";
                 }
-                int max = "graph.definition".equals(a.getKey()) ? MAX_GRAPH_DEFINITION_CHARS : MAX_SPAN_ATTR_CHARS;
+                int max = spanAttributeCharLimit(a.getKey());
                 if (v.length() > max) {
                     v = v.substring(0, max) + "…[truncated]";
                 }

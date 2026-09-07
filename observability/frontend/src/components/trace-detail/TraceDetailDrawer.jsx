@@ -15,29 +15,35 @@ import InspectorPanel from './InspectorPanel';
  *
  * Props:
  * - trace: fetchTraceDetail 的详情对象（SpanNodeVO 树）
- * - traces: 当前列表页的 Trace 行（上一条/下一条）
+ * - traces: 当前列表页的 Trace 行（上一条/下一条的回退数据源）
  * - visible: boolean
  * - onClose: () => void
- * - onNavigate: (trace) => void 跳到列表相邻条
+ * - onNavigate: (trace) => void 跳到列表相邻条（无跨页能力时的回退）
+ * - navCanPrev / navCanNext / onNavigateAdjacent: 父页跨页导航（有则覆盖列表下标）
  */
 
 const LAYOUT_KEY = 'tvd.layout';
 const PANE_MIN = 24;
 const PANE_MAX = 78;
+const STD_PANE = 60;
+const LEAN_PANE = 38;
 
 function loadLayout() {
   try {
     const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}');
     return {
-      pane: Number.isFinite(raw.pane) ? Math.min(PANE_MAX, Math.max(PANE_MIN, raw.pane)) : 60,
+      pane: Number.isFinite(raw.pane) ? Math.min(PANE_MAX, Math.max(PANE_MIN, raw.pane)) : STD_PANE,
       preset: raw.preset === 'lean' ? 'lean' : 'std',
     };
   } catch (e) {
-    return { pane: 60, preset: 'std' };
+    return { pane: STD_PANE, preset: 'std' };
   }
 }
 
-export default function TraceDetailDrawer({ trace, traces, visible, onClose, onNavigate }) {
+export default function TraceDetailDrawer({
+  trace, traces, visible, onClose, onNavigate,
+  navCanPrev, navCanNext, onNavigateAdjacent,
+}) {
   const [redactUserData, setRedactUserData] = useState(getObsRedactUserData);
   useEffect(() => {
     const onRedact = () => setRedactUserData(getObsRedactUserData());
@@ -63,19 +69,37 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
   const [criticalOnly, setCriticalOnly] = useState(false);
   const [slowMark, setSlowMark] = useState(false);
   const [preset, setPreset] = useState('std');
-  const [pane, setPane] = useState(60);
-  const [graphColorMode, setGraphColorMode] = useState('status');
-  // 结构树宽自适应（DEMO syncTreeWidth 语义），由 WaterfallView 测量回报
-  const [treeWidth, setTreeWidth] = useState(300);
+  const [pane, setPane] = useState(STD_PANE);
+  const graphColorMode = 'status';
   // P0-4 业务步骤过滤（隐藏 HTTP/DB 系统噪声）
   const [businessFilterOn, setBusinessFilterOn] = useState(true);
   // C-2 循环组默认折叠（保存展开的 grp key）
   const [loopExpanded, setLoopExpanded] = useState(new Set());
   const [compact, setCompact] = useState(false);
   const [readerText, setReaderText] = useState(null);
+  const [readerTurns, setReaderTurns] = useState(null);
+  const [readerTitle, setReaderTitle] = useState('单条内容全屏阅读');
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerCopied, setReaderCopied] = useState(false);
   const readerCopiedTimer = useRef(null);
+  const closeReader = () => {
+    setReaderOpen(false);
+    setReaderText(null);
+    setReaderTurns(null);
+  };
+  const openReader = (payload) => {
+    if (payload && typeof payload === 'object' && payload.kind === 'table') {
+      setReaderTurns(payload.turns || []);
+      setReaderTitle(payload.title || '历史对话（USER / ASSISTANT）');
+      setReaderText((payload.turns || []).map((t) => `第 ${t.n} 轮\n问：${t.q ? t.q.text : ''}\n答：${t.a ? t.a.text : ''}`).join('\n\n'));
+    } else {
+      setReaderTurns(null);
+      setReaderTitle('单条内容全屏阅读');
+      setReaderText(typeof payload === 'string' ? payload : String(payload || ''));
+    }
+    setReaderCopied(false);
+    setReaderOpen(true);
+  };
   const copyReaderText = () => {
     const text = readerText || '';
     const fallback = () => {
@@ -110,11 +134,6 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
     setPreset(l.preset);
   }, []);
 
-  // lean 预设：pane 跟随树宽（demo syncTreeWidth：tree-only 时 pane = 树宽+2px）
-  useEffect(() => {
-    if (preset === 'lean' && treeWidth > 0) setPane(Math.min(78, Math.max(24, treeWidth + 2)));
-  }, [preset, treeWidth]);
-
   // 打开/切换 trace：重置选中与视图（深链恢复优先）
   useEffect(() => {
     if (!visible || !tvd) return;
@@ -136,6 +155,7 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
     setSlowMark(false);
     setReaderOpen(false);
     setReaderText(null);
+    setReaderTurns(null);
     setLoopExpanded(new Set());
     // 焦点落关闭按钮（§7.2 无障碍）
     setTimeout(() => { if (closeBtnRef.current) closeBtnRef.current.focus(); }, 0);
@@ -199,8 +219,8 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
   };
 
   const setPresetBoth = (p) => {
-    // demo setPreset：std → 60%；lean → pane 交由树宽 effect 设为树宽+2px
-    const nextPane = p === 'lean' ? 30 : 60;
+    // std：左栏 60%；lean：缩左栏，把瀑布图腾出的空间给右侧详情
+    const nextPane = p === 'lean' ? LEAN_PANE : STD_PANE;
     setPreset(p);
     setPane(nextPane);
     persistLayout(nextPane, p);
@@ -365,8 +385,7 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
       if (dispMenuOpen) { setDispMenuOpen(false); return; }
       if (hover) { setHover(null); return; }
       if (readerOpen) {
-        setReaderOpen(false);
-        setReaderText(null);
+        closeReader();
         return;
       }
       onClose();
@@ -460,10 +479,23 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
 
   const traceList = Array.isArray(traces) ? traces : [];
   const navIdx = traceList.findIndex((row) => row && row.traceId === tvd.traceId);
-  const canPrev = navIdx > 0 && typeof onNavigate === 'function';
-  const canNext = navIdx >= 0 && navIdx < traceList.length - 1 && typeof onNavigate === 'function';
-  const goPrev = () => { if (canPrev) onNavigate(traceList[navIdx - 1]); };
-  const goNext = () => { if (canNext) onNavigate(traceList[navIdx + 1]); };
+  const parentNav = typeof onNavigateAdjacent === 'function';
+  const canPrev = parentNav
+    ? Boolean(navCanPrev)
+    : navIdx > 0 && typeof onNavigate === 'function';
+  const canNext = parentNav
+    ? Boolean(navCanNext)
+    : navIdx >= 0 && navIdx < traceList.length - 1 && typeof onNavigate === 'function';
+  const goPrev = () => {
+    if (!canPrev) return;
+    if (parentNav) onNavigateAdjacent('prev');
+    else onNavigate(traceList[navIdx - 1]);
+  };
+  const goNext = () => {
+    if (!canNext) return;
+    if (parentNav) onNavigateAdjacent('next');
+    else onNavigate(traceList[navIdx + 1]);
+  };
 
   const enabledKinds = kindFilter || new Set(Object.keys(TVD_KIND));
   const kindTotal = Object.keys(TVD_KIND).length;
@@ -479,7 +511,7 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
       aria-modal="true"
       aria-labelledby="tvd-dialog-title"
       className={`${compact ? 'compact ' : ''}${view === 'graph' ? 'graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`.trim()}
-      style={{ '--tvd-pane': `${pane}%`, '--tvd-tree': `${treeWidth}px` }}
+      style={{ '--tvd-pane': `${pane}%` }}
       data-testid="trace-drawer"
       tabIndex={-1}
       onKeyDown={(e) => {
@@ -532,7 +564,7 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
               className="tvd-nav"
               data-testid="tvd-prev"
               disabled={!canPrev}
-              title="当前列表中的上一条"
+              title={parentNav ? '上一条（可跨页）' : '当前列表中的上一条'}
               onClick={goPrev}
             >
               上一条
@@ -542,7 +574,7 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
               className="tvd-nav"
               data-testid="tvd-next"
               disabled={!canNext}
-              title="当前列表中的下一条"
+              title={parentNav ? '下一条（可跨页）' : '当前列表中的下一条'}
               onClick={goNext}
             >
               下一条
@@ -703,7 +735,6 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
               collapseAll={collapseAll}
               onCollapseAll={collapseAllToggle}
               onHoverSpan={onHoverSpan}
-              onTreeWidthChange={setTreeWidth}
               businessFilterOn={businessFilterOn}
               onToggleBusinessFilter={() => setBusinessFilterOn((v) => !v)}
             />
@@ -714,7 +745,6 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
               onSelect={select}
               onHoverSpan={onHoverSpan}
               graphColorMode={graphColorMode}
-              onGraphColorMode={setGraphColorMode}
             />
           )}
         </div>
@@ -740,7 +770,7 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
           onRoundChange={handleRoundChange}
           onLocate={locateInWaterfall}
           showLocate={view !== 'wf'}
-          onOpenReader={(text) => { setReaderText(text); setReaderCopied(false); setReaderOpen(true); }}
+          onOpenReader={openReader}
         />
       </div>
 
@@ -778,7 +808,7 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
       {readerOpen && (
         <div className="tvd-readmodal" id="tvd-readmodal" role="dialog" aria-modal="true" aria-labelledby="tvd-readtitle" data-testid="tvd-readmodal">
           <div className="tvd-readhead">
-            <b id="tvd-readtitle">单条内容全屏阅读</b>
+            <b id="tvd-readtitle">{readerTitle}</b>
             <button className="tvd-readcopy" id="tvd-readcopy" type="button" onClick={copyReaderText} data-testid="tvd-readcopy">
               {readerCopied ? '已复制' : '复制报文'}
             </button>
@@ -788,13 +818,36 @@ export default function TraceDetailDrawer({ trace, traces, visible, onClose, onN
               type="button"
               title="关闭 (ESC)"
               aria-label="关闭"
-              onClick={() => { setReaderOpen(false); setReaderText(null); }}
+              onClick={closeReader}
               data-testid="tvd-readclose"
             >
               <span dangerouslySetInnerHTML={ic('x')} />
             </button>
           </div>
-          <div className="tvd-readbody" id="tvd-readbody">{readerText}</div>
+          {readerTurns ? (
+            <div className="tvd-readbody tvd-readbody-table" id="tvd-readbody" data-testid="tvd-read-table">
+              <table className="tvd-ctx-turns">
+                <thead>
+                  <tr>
+                    <th>轮次</th>
+                    <th>问</th>
+                    <th>答</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {readerTurns.map((t) => (
+                    <tr key={t.n}>
+                      <td className="tvd-ctx-n">第 {t.n} 轮</td>
+                      <td>{t.q ? t.q.text : '—'}</td>
+                      <td>{t.a ? t.a.text : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="tvd-readbody" id="tvd-readbody">{readerText}</div>
+          )}
         </div>
       )}
     </div>

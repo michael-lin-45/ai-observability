@@ -8,12 +8,12 @@
  * - kind 语义/标题推导/脱敏沿用 utils/observabilityView.js 老代码口径；
  * - span 起点取 waterfallSpans.startOffsetMs（spanId 关联），缺失时回退父 span 起点；
  * - E2E 首响 = 后端 e2eFirstMs（RUN-003）；缺失则 null，不回退 ttftMs
- * - IO 三层投影：脱敏（maskSensitiveText）→ 8192 截断 → rawReserve 关闭（ioRawEnabled=false）。
+ * - IO 三层投影：脱敏（maskSensitiveText）→ 32768 截断（与 Agent 治理通道对齐）→ rawReserve 关闭（ioRawEnabled=false）。
  */
 import { maskSensitiveText, getSpanPresentation } from '../../utils/observabilityView';
 import { TVD_KIND } from './tvdTokens';
 
-export const IO_MAX_CHARS = 8192;
+export const IO_MAX_CHARS = 32768;
 /** Demo 默认明文；redactUserData=true 时前端再掩码（规格 v2.1，与采集 include-prompt 解耦） */
 export const IO_RAW_ENABLED = false;
 /** 慢调用阈值（毫秒）：打开「慢调用标记（≥2s）」后按时长 ≥ 此值标「慢」 */
@@ -41,7 +41,7 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
   if (kind === 'AGENT') return 'agent';
   if (kind === 'HTTP') return 'http';
   if (kind === 'DB') return 'db';
-  if (/^agent\.router/i.test(operationName || '') || /^(L\d+)-(DomainRouter|ContextRouter|SubGraphRouter|ChatService)$/i.test(operationName || '')) return 'agent';
+  if (/^agent\.router/i.test(operationName || '') || /^L\d+-[A-Za-z0-9_]+/.test(operationName || '')) return 'agent';
   if (/retrieve|search|vector/.test(op)) return 'retrieval';
   if (/guardrail|safety|moderat/.test(op)) return 'guardrail';
   if (/^agent\.graph\.run/i.test(operationName || '')) return 'graph';
@@ -69,17 +69,24 @@ function tokenPair(attributes, tokenBreakdown) {
   return tin || tout ? [tin, tout] : null;
 }
 
-/** IO 三层投影：可选 L1 脱敏 → L2 8192 截断（标注截断前总长） */
+/** IO 三层投影：可选 L1 脱敏 → L2 32768 截断（标注截断前总长）。带 [ROLE] 的 prompt 从尾部截，保住历史和末条 USER。 */
 export function projectIo(rawText, opts = {}) {
   if (rawText == null || String(rawText).trim() === '') return null;
   const redact = opts.redactUserData === true;
   const masked = redact ? maskSensitiveText(String(rawText)) : String(rawText);
   const total = masked.length;
   if (total <= IO_MAX_CHARS) return { text: masked, total, truncated: false };
+  const rolePrefixed = /^\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]/im.test(masked);
+  if (rolePrefixed) {
+    let tail = masked.slice(Math.max(0, total - IO_MAX_CHARS));
+    const roleAt = tail.search(/\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]/);
+    if (roleAt > 0) tail = tail.slice(roleAt);
+    return { text: tail, total, truncated: true };
+  }
   return { text: `${masked.slice(0, IO_MAX_CHARS)}…`, total, truncated: true };
 }
 
-/** 在投影结果上附加按 ROLE 解析的消息分区（SYSTEM/CONTEXT/当前输入），无 ROLE 前缀时为 null。 */
+/** 在投影结果上附加按 ROLE 解析的消息分区（SYSTEM / 历史对话 USER·ASSISTANT / 当前输入），无 ROLE 前缀时为 null。 */
 function withMessages(io) {
   if (io) io.msgs = parsePromptMessages(io.text);
   return io;
@@ -102,9 +109,9 @@ function firstNonBlank(...values) {
 
 /**
  * 解析 ai.io.prompt（ObsChatModel.promptToText 格式：逐行 "[SYSTEM]/[USER]/[ASSISTANT]/[TOOL] 内容"）
- * 为消息序列 → 输入页签分区（0905 用户裁决）：
+ * 为消息序列 → 输入页签分区：
  * - SYSTEM 系统提示词
- * - CONTEXT 上下文 · 历史对话（含记忆注入——记忆以消息形式并入 prompt，数据无独立标记）
+ * - 历史对话（报文角色 USER / ASSISTANT / TOOL；ai.io.prompt 没有名为 CONTEXT 的字段）
  * - 当前输入（最后一条 USER）
  * 无 ROLE 前缀的纯文本 → null（回退单卡展示）。
  */
@@ -143,7 +150,7 @@ export function parsePromptMessages(rawText) {
   return { system, history, current };
 }
 
-/** CONTEXT 历史 → 轮次（问/答），与 SYSTEM、当前 USER 分区区分。 */
+/** 历史对话 → 轮次（问/答），与 SYSTEM、当前 USER 分区区分。 */
 export function pairContextTurns(history) {
   const turns = [];
   const list = Array.isArray(history) ? history : [];
@@ -271,6 +278,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       ttft,
       model: attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || null,
       nodeId: node.nodeId || null,
+      graphId: node.graphId || attributes['graph.id'] || null,
       grp: null,
       statusCode: String(node.statusCode || node.outcome || 'UNSET').toUpperCase(),
       outcome: String(node.outcome || node.statusCode || 'UNSET').toUpperCase(),
@@ -659,6 +667,20 @@ function defaultRouterAgentName(layerRaw) {
  * 旧 trace 兜底：LLM 挂在 HTTP 下且带 agent.layer → 虚拟父 L0-DomainRouter / L1-ContextRouter / L1-SubGraphRouter；
  * 若已有 sibling（含旧名 agent.router L0/L1）则把 LLM 挂过去。
  */
+function isWrappableRouterLayer(layerRaw) {
+  const layer = routerLayerLabel(layerRaw);
+  return layer === 'L0' || layer === 'L1';
+}
+
+function looksLikeModelAgentName(name, attributes = {}) {
+  const raw = String(name || '').trim();
+  if (!raw) return true;
+  if (raw === 'LLM' || raw === 'unknown' || raw === 'UNKNOWN') return true;
+  const model = attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || attributes['model.name'];
+  if (model && raw === String(model)) return true;
+  return /^(qwen|gpt-|glm-|deepseek|llama|moonshot)/i.test(raw);
+}
+
 export function wrapAgentLayers(spans, byId) {
   if (!Array.isArray(spans) || spans.length === 0) return spans;
   const index = byId || new Map(spans.map((sp) => [sp.id, sp]));
@@ -675,7 +697,12 @@ export function wrapAgentLayers(spans, byId) {
       llm.parentId = existing.id;
       continue;
     }
-    const agentName = (llm.attributes && llm.attributes['agent.name']) || defaultRouterAgentName(layerRaw);
+    // 只给 L0/L1 路由层补虚拟父。ModelConfig 兜底 layer=LLM、name=模型名 时不要伪造 Agent。
+    if (!isWrappableRouterLayer(layerRaw)) continue;
+    const attrName = llm.attributes && llm.attributes['agent.name'];
+    const agentName = looksLikeModelAgentName(attrName, llm.attributes || {})
+      ? defaultRouterAgentName(layerRaw)
+      : (attrName || defaultRouterAgentName(layerRaw));
     const virtName = routerSpanName(layerRaw, agentName);
     const virtId = `virt:${virtName}:${llm.id}`;
     const virt = {
@@ -736,12 +763,196 @@ export function isLayerEntrySpan(span) {
     || /^agent\.router\s+L[01]/i.test(name);
 }
 
+/** 仅业务步骤时保留的 E2E 帽：HTTP POST /api/bank/chat */
+export function isChatHttpHat(span) {
+  return !!span && span.type === 'http' && /\/api\/bank\/chat/i.test(String(span.name || ''));
+}
+
+/** 瀑布首行 / 路径 START / 默认 ROOT / 首个 GRAPH_RUN：展示整条 Trace 的墙钟时间。 */
+export function isTraceOverviewSpan(span, tvd) {
+  if (!span || !tvd) return false;
+  if (span.id === tvd.rootId) return true;
+  if (isChatHttpHat(span)) return true;
+  if (Array.isArray(tvd.order) && tvd.order[0] === span.id) return true;
+  if (span.type === 'graph') {
+    const first = (tvd.spans || []).find((s) => s.type === 'graph');
+    return !!(first && first.id === span.id);
+  }
+  return false;
+}
+
+/** 路径图 START 绑定的概览对象：优先首个 GRAPH_RUN，否则 ROOT。多图/编排绑 HTTP 帽。 */
+export function graphOverviewSpan(tvd) {
+  if (!tvd) return null;
+  if (isCompositeRunPath(tvd)) {
+    const hat = (tvd.spans || []).find(isChatHttpHat);
+    if (hat) return hat;
+    if (tvd.rootId && tvd.byId) return tvd.byId.get(tvd.rootId);
+  }
+  const run = (tvd.spans || []).find((s) => s.type === 'graph');
+  if (run) return run;
+  return tvd.rootId && tvd.byId ? tvd.byId.get(tvd.rootId) : null;
+}
+
+/**
+ * 墙钟窗口。概览用 Trace 起止；其它 span 用自身相对起点 + 时长。
+ * 缺 traceStartEpochMs 时返回 null（不展示 epoch 数字）。
+ */
+export function wallClockWindow(tvd, span) {
+  const origin = tvd && tvd.traceStartEpochMs != null ? Number(tvd.traceStartEpochMs) : NaN;
+  if (!Number.isFinite(origin)) return null;
+  const overview = isTraceOverviewSpan(span, tvd);
+  const startMs = overview ? origin : origin + ((span && span.s) || 0);
+  const durationMs = overview
+    ? Math.max(0, tvd.totalMs || (span && span.d) || 0)
+    : Math.max(0, (span && span.d) || 0);
+  return { startMs, endMs: startMs + durationMs, durationMs, overview };
+}
+
+/**
+ * L0 keep-open 时 duration = 整轮。展示用「下一层入口开始 − L0 开始」，
+ * 即真实路由耗时（含本层 LLM）。新流量 L0 已在 route() 结束，d 本身就是该值。
+ */
+export function l0ProcessingMs(span, tvd) {
+  if (!span) return 0;
+  if (!isL0Entry(span)) return span.d || 0;
+  const others = (tvd && Array.isArray(tvd.spans) ? tvd.spans : [])
+    .filter((s) => s && s.id !== span.id && (isLayerEntrySpan(s) || s.type === 'graph'))
+    .filter((s) => (s.s || 0) > (span.s || 0) + 1)
+    .sort((a, b) => (a.s || 0) - (b.s || 0));
+  if (others.length) return Math.max(1, others[0].s - (span.s || 0));
+  const llmKids = (span.children || []).filter((c) => c && c.type === 'llm');
+  if (llmKids.length) {
+    const end = Math.max(...llmKids.map((c) => (c.s || 0) + (c.d || 0)));
+    return Math.max(1, end - (span.s || 0));
+  }
+  return span.d || 0;
+}
+
+export function displayDuration(span, tvd) {
+  if (!span) return 0;
+  return isL0Entry(span) ? l0ProcessingMs(span, tvd) : (span.d || 0);
+}
+
 /** 定义拓扑左侧前置的层入口，按时间序。09-A 链不要调用。 */
 export function collectLayerEntries(tvd) {
   if (!tvd || !Array.isArray(tvd.spans)) return [];
   return tvd.spans
     .filter(isLayerEntrySpan)
     .sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+}
+
+export function graphIdOf(span) {
+  if (!span) return null;
+  if (span.graphId) return String(span.graphId);
+  const attr = span.attributes && span.attributes['graph.id'];
+  if (attr) return String(attr);
+  const name = String(span.name || '');
+  const m = name.match(/^agent\.graph\.run\s+(.+)$/i);
+  if (m) return m[1].trim();
+  return name || null;
+}
+
+export function graphRunSpans(tvd) {
+  return (tvd?.spans || [])
+    .filter((s) => s.type === 'graph')
+    .sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * 多图 / 编排：不要拿第一条 GRAPH_RUN 的定义当整张底图。
+ * 单意图单图（转账/筛选）仍走定义拓扑。
+ */
+export function isCompositeRunPath(tvd) {
+  if (!tvd) return false;
+  const runs = graphRunSpans(tvd);
+  if (runs.length > 1) return true;
+  const ids = new Set(runs.map(graphIdOf).filter(Boolean));
+  if (ids.size > 1) return true;
+  return String(tvd.traceMeta?.intent || '').toUpperCase() === 'ORCHESTRATION';
+}
+
+function spanAncestors(span, byId) {
+  const out = [];
+  let cur = span;
+  const seen = new Set();
+  while (cur && cur.parentId && byId && byId.has(cur.parentId)) {
+    if (seen.has(cur.parentId)) break;
+    seen.add(cur.parentId);
+    cur = byId.get(cur.parentId);
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+
+/** parent 不是 graph/node/层入口的 LLM：编排层孤儿（Planner/Skill），不是 L0/L1 子调用。 */
+export function isOrphanPlannerLlm(span, tvd) {
+  if (!span || span.type !== 'llm') return false;
+  const anc = spanAncestors(span, tvd && tvd.byId);
+  if (anc.some((a) => a.type === 'graph' || a.type === 'node')) return false;
+  if (anc.some((a) => isLayerEntrySpan(a))) return false;
+  return true;
+}
+
+function graphNodesOfRun(runSpan) {
+  const out = [];
+  const walk = (sp) => {
+    for (const child of sp.children || []) {
+      if (child.type === 'graph') continue;
+      if (child.type === 'node') out.push(child);
+      walk(child);
+    }
+  };
+  walk(runSpan);
+  return out.sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * 复合路径槽：层入口 + 夹在中间的编排 LLM 组 + 每个 GRAPH_RUN。
+ * 不伪造 planNode / 编排 GRAPH_RUN。
+ */
+export function buildCompositeSlots(tvd) {
+  const layers = collectLayerEntries(tvd);
+  const runs = graphRunSpans(tvd);
+  const orphans = (tvd?.spans || [])
+    .filter((s) => isOrphanPlannerLlm(s, tvd))
+    .sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+
+  const anchors = [
+    ...layers.map((span) => ({ kind: 'layer', span, s: span.s || 0 })),
+    ...runs.map((span) => ({ kind: 'graph', span, s: span.s || 0 })),
+  ].sort((a, b) => a.s - b.s
+    || (a.kind === 'layer' ? -1 : 1)
+    || String(a.span.id).localeCompare(String(b.span.id)));
+
+  const slots = [];
+  const usedOrphans = new Set();
+  const takeOrphansBefore = (t) => {
+    const group = orphans.filter((o) => !usedOrphans.has(o.id) && (o.s || 0) < t);
+    group.forEach((o) => usedOrphans.add(o.id));
+    return group;
+  };
+
+  for (const anc of anchors) {
+    const pending = takeOrphansBefore(anc.s);
+    if (pending.length) {
+      slots.push({ kind: 'orch', span: pending[0], llms: pending });
+    }
+    if (anc.kind === 'graph') {
+      slots.push({ kind: 'graph', span: anc.span, nodes: graphNodesOfRun(anc.span) });
+    } else {
+      slots.push({ kind: 'layer', span: anc.span });
+    }
+  }
+  const rest = orphans.filter((o) => !usedOrphans.has(o.id));
+  if (rest.length) slots.push({ kind: 'orch', span: rest[0], llms: rest });
+  return slots;
+}
+
+export function shortGraphName(span) {
+  const id = graphIdOf(span);
+  if (!id) return 'Graph';
+  return String(id).replace(/^agent\.graph\.run\s+/i, '') || 'Graph';
 }
 
 /**
@@ -776,14 +987,41 @@ export function flattenLayerSiblings(spans) {
   return spans;
 }
 
-export const GRAPH_NODE_W = 152;
-export const GRAPH_NODE_H = 48;
+export const GRAPH_NODE_W = 148;
+export const GRAPH_NODE_H = 44;
 export const GRAPH_LAYER_GAP_X = 200;
-export const GRAPH_NODE_GAP_Y = 110;
-export const GRAPH_GRID_X0 = 104;
-export const GRAPH_MARGIN_Y = 48;
+export const GRAPH_NODE_GAP_Y = 84;
+/** 首列 x：START 胶囊右缘 80，再留一段与 L0↔L1 同量级的箭头。 */
+export const GRAPH_GRID_X0 = 160;
+export const GRAPH_MARGIN_Y = 40;
+/** 复合路径列距：给虚线框左右 padding，避免相邻 GRAPH_RUN 框重叠。 */
+export const GRAPH_COMPOSITE_COL_GAP = GRAPH_LAYER_GAP_X + 56;
 /** END 胶囊与最右节点的水平间隙，保证入边横轴可见（不被 marker 吃掉）。 */
 export const GRAPH_END_GAP = 40;
+export const GRAPH_SAT_W = 118;
+export const GRAPH_SAT_H = 36;
+/** 父节点底边到第一颗卫星顶边。 */
+export const GRAPH_SAT_GAP = 20;
+/** 卫星顶边到下一颗卫星顶边。 */
+export const GRAPH_SAT_PITCH = 56;
+
+/** 卫星栈相对父节点底边占用的高度（无卫星为 0）。 */
+export function satelliteStackH(count) {
+  const n = Number(count) || 0;
+  if (n <= 0) return 0;
+  return GRAPH_SAT_GAP + (n - 1) * GRAPH_SAT_PITCH + GRAPH_SAT_H;
+}
+
+/** 同层下一节点需要额外下移的距离，避免和卫星重叠。 */
+export function satelliteExtraBelow(count) {
+  const stack = satelliteStackH(count);
+  if (!stack) return 0;
+  return Math.max(0, GRAPH_NODE_H + stack + 16 - GRAPH_NODE_GAP_Y);
+}
+
+export function satelliteTop(parentY, index = 0) {
+  return parentY + GRAPH_NODE_H + GRAPH_SAT_GAP + index * GRAPH_SAT_PITCH;
+}
 
 /**
  * END 入边：末段必须水平进入胶囊（与 START 同构）。
@@ -802,28 +1040,33 @@ export function endJoinPath(fromRightX, midY, capsuleX, endCy) {
  * 路径回放步骤：层入口时序 + occ 相邻边（含回边）+ 已渲染的 Agent↔LLM 竖向往返。
  * 未执行节点跳过；llmBranches 未挂上时不插入隐形 LLM。
  * occ 为空时退回已执行 items 布局序。
+ * sequential：复合路径按画布时序回放（层入口与 GRAPH_RUN 交错，不能先播完所有 L0/L1）。
  */
-export function buildReplaySteps(items, edges, occ) {
+export function buildReplaySteps(items, edges, occ, opts = {}) {
   const list = (items || []).map((it, i) => ({ ...it, idx: it.idx != null ? it.idx : i }));
   const live = [];
-  const hasLayer = list.some((it) => it.isLayerEntry);
-  if (hasLayer) {
-    list.forEach((it) => { if (it.isLayerEntry && it.executed !== false) live.push(it); });
-    const occIds = Array.isArray(occ) ? occ : [];
-    if (occIds.length) {
-      const byId = new Map();
-      list.forEach((it) => {
-        if (!it.isLayerEntry && it.defNode && it.defNode.id) byId.set(it.defNode.id, it);
-      });
-      occIds.forEach((id) => {
-        const it = byId.get(id);
-        if (it && it.executed !== false) live.push(it);
-      });
-    } else {
-      list.forEach((it) => { if (!it.isLayerEntry && it.executed !== false) live.push(it); });
-    }
-  } else {
+  if (opts.sequential) {
     list.forEach((it) => { if (it.executed !== false) live.push(it); });
+  } else {
+    const hasLayer = list.some((it) => it.isLayerEntry);
+    if (hasLayer) {
+      list.forEach((it) => { if (it.isLayerEntry && it.executed !== false) live.push(it); });
+      const occIds = Array.isArray(occ) ? occ : [];
+      if (occIds.length) {
+        const byId = new Map();
+        list.forEach((it) => {
+          if (!it.isLayerEntry && it.defNode && it.defNode.id) byId.set(it.defNode.id, it);
+        });
+        occIds.forEach((id) => {
+          const it = byId.get(id);
+          if (it && it.executed !== false) live.push(it);
+        });
+      } else {
+        list.forEach((it) => { if (!it.isLayerEntry && it.executed !== false) live.push(it); });
+      }
+    } else {
+      list.forEach((it) => { if (it.executed !== false) live.push(it); });
+    }
   }
   const steps = [];
   live.forEach((it, i) => {
@@ -843,21 +1086,25 @@ export function buildReplaySteps(items, edges, occ) {
 
 export const GRAPH_SKIP_GAP_Y = 28;
 
+function pathPoints(d) {
+  return [...String(d || '').matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+}
+
 function orthogonalPath(a, b, opts = {}) {
   const ax = a.x + a.w;
   const ay = a.y + a.h / 2;
   const bx = b.x;
   const by = b.y + b.h / 2;
   const backedge = !!opts.backedge;
+  const peakY = Math.min(a.y, b.y) - GRAPH_SKIP_GAP_Y;
   if (opts.skip) {
-    const peakY = Math.min(a.y, b.y) - GRAPH_SKIP_GAP_Y;
     return `M ${ax},${ay} L ${ax + 10},${ay} L ${ax + 10},${peakY} L ${bx - 10},${peakY} L ${bx - 10},${by} L ${bx - 6},${by}`;
   }
   if (backedge && opts.toRouter) {
     const topX = b.x + b.w / 2;
     const topY = b.y;
-    const peakY = Math.min(a.y, topY) - 22 - Math.abs(opts.laneOffset || 0);
-    return `M ${a.x},${ay} L ${a.x - 10},${ay} L ${a.x - 10},${peakY} L ${topX},${peakY} L ${topX},${topY - 4}`;
+    const roofY = Math.min(a.y, topY) - 40 - Math.abs(opts.laneOffset || 0);
+    return `M ${a.x},${ay} L ${a.x - 10},${ay} L ${a.x - 10},${roofY} L ${topX},${roofY} L ${topX},${topY - 4}`;
   }
   if (backedge && b.x < a.x) {
     const gutter = (b.x + b.w + a.x) / 2 + (opts.laneOffset || 0);
@@ -868,8 +1115,13 @@ function orthogonalPath(a, b, opts = {}) {
     return `M ${ax},${ay} L ${bx - 6},${by}`;
   }
   if (!backedge && b.x > a.x) {
-    const midX = opts.midX != null ? opts.midX : ax + 36;
-    return `M ${ax},${ay} L ${midX},${ay} L ${midX},${by} L ${bx - 6},${by}`;
+    const gap = Math.max(48, bx - ax);
+    const stub = Math.min(20, Math.max(14, gap * 0.16));
+    const inboundLen = Math.max(28, gap * 0.32);
+    const tip = bx - 6;
+    const shared = opts.midX != null ? opts.midX : ax + stub;
+    const busX = Math.min(Math.max(shared, ax + stub), tip - inboundLen);
+    return `M ${ax},${ay} L ${busX},${ay} L ${busX},${by} L ${tip},${by}`;
   }
   const loopX = Math.min(a.x, b.x) - 32 - Math.abs(opts.laneOffset || 0);
   return `M ${a.x},${ay} L ${loopX},${ay} L ${loopX},${by} L ${bx},${by}`;
@@ -880,6 +1132,7 @@ function orthogonalPath(a, b, opts = {}) {
  * opts.layerEntries: [{id,label}] 前置 L0/L1；CHAT 09-A 不要传。
  * opts.executedNodeIds: 本 trace occ；层入口始终接到定义根；occ[0]≠根时另画 skip。
  * opts.graphLabel: 虚线框标题（TransferGraph）。
+ * opts.extraBelowById: 节点 id → 额外下移（展开原子步骤时给 LLM 留空）。
  */
 export function layoutDefinitionGraph(def, opts = {}) {
   if (!def || !Array.isArray(def.nodes) || def.nodes.length === 0) {
@@ -945,24 +1198,34 @@ export function layoutDefinitionGraph(def, opts = {}) {
     (byLayer[L] ||= []).push(n.id);
   }
   const layers = Object.keys(byLayer).map(Number).sort((a, b) => a - b);
-  let maxCount = 1;
-  layers.forEach((L) => { maxCount = Math.max(maxCount, byLayer[L].length); });
-  const totalH = Math.max(0, (maxCount - 1) * GRAPH_NODE_GAP_Y);
+  const extraBelowById = opts.extraBelowById || {};
+  const layerSpan = (ids) => {
+    if (!ids.length) return 0;
+    let y = 0;
+    ids.forEach((_, i) => {
+      if (i > 0) y += GRAPH_NODE_GAP_Y + (extraBelowById[ids[i - 1]] || 0);
+    });
+    return y + GRAPH_NODE_H;
+  };
+  let totalH = 0;
+  layers.forEach((L) => { totalH = Math.max(totalH, layerSpan(byLayer[L])); });
 
   const positions = {};
   for (const L of layers) {
     const ids = byLayer[L];
-    const h = Math.max(0, (ids.length - 1) * GRAPH_NODE_GAP_Y);
-    const y0 = GRAPH_MARGIN_Y + (totalH - h) / 2;
+    const h = layerSpan(ids);
+    const y0 = GRAPH_MARGIN_Y + Math.max(0, totalH - h) / 2;
+    let y = y0;
     ids.forEach((id, i) => {
       positions[id] = {
         id,
         x: GRAPH_GRID_X0 + L * GRAPH_LAYER_GAP_X,
-        y: y0 + i * GRAPH_NODE_GAP_Y,
+        y,
         w: GRAPH_NODE_W,
         h: GRAPH_NODE_H,
         layer: L,
       };
+      if (i < ids.length - 1) y += GRAPH_NODE_GAP_Y + (extraBelowById[id] || 0);
     });
   }
 
@@ -1016,9 +1279,12 @@ export function layoutDefinitionGraph(def, opts = {}) {
     if (!a || !b || e.from === e.to) continue;
     const backedge = b.layer <= a.layer;
     if (!backedge && b.x > a.x && midXByFrom[e.from] == null) {
-      midXByFrom[e.from] = a.x + a.w + 36;
+      const gap = Math.max(48, b.x - (a.x + a.w));
+      midXByFrom[e.from] = a.x + a.w + Math.max(36, gap * 0.42);
     }
   }
+
+  const graphPositions = def.nodes.map((n) => positions[n.id]).filter(Boolean);
 
   const laidEdges = [];
   let backLane = 0;
@@ -1035,11 +1301,45 @@ export function layoutDefinitionGraph(def, opts = {}) {
       to: e.to,
       label: e.label,
       cond: e.cond,
-      d: orthogonalPath(a, b, { midX: midXByFrom[e.from], laneOffset, backedge, skip: !!e.skip, toRouter }),
+      d: orthogonalPath(a, b, {
+        midX: midXByFrom[e.from],
+        laneOffset,
+        backedge,
+        skip: !!e.skip,
+        toRouter,
+      }),
       backedge,
       horizontal: horizontal && !e.skip,
       skip: !!e.skip,
     });
+  }
+
+  let cluster = null;
+  if (graphPositions.length) {
+    const padX = 28;
+    const padY = 22;
+    let minX = Math.min(...graphPositions.map((n) => n.x));
+    let minY = Math.min(...graphPositions.map((n) => n.y));
+    let maxXc = Math.max(...graphPositions.map((n) => n.x + n.w));
+    let maxYc = Math.max(...graphPositions.map((n) => n.y + n.h + (extraBelowById[n.id] || 0)));
+    const colLeft = minX;
+    const colRight = maxXc;
+    for (const e of laidEdges) {
+      for (const [x, y] of pathPoints(e.d)) {
+        if (x < colLeft - 8 || x > colRight + 8) continue;
+        minX = Math.min(minX, x);
+        maxXc = Math.max(maxXc, x);
+        minY = Math.min(minY, y);
+        maxYc = Math.max(maxYc, y);
+      }
+    }
+    cluster = {
+      x: minX - padX,
+      y: minY - padY,
+      w: (maxXc + padX) - (minX - padX),
+      h: (maxYc + padY) - (minY - padY),
+      label: opts.graphLabel || def.graphId || def.name || 'Graph',
+    };
   }
 
   const fwdFrom = new Set(laidEdges.filter((e) => !e.backedge).map((e) => e.from));
@@ -1056,22 +1356,157 @@ export function layoutDefinitionGraph(def, opts = {}) {
     h: 36,
     cy: endCy,
   };
-  const graphNodes = nodes.filter((n) => !n.isLayerEntry);
-  let cluster = null;
-  if (graphNodes.length) {
-    const padX = 22;
-    const padY = 36;
-    const minX = Math.min(...graphNodes.map((n) => n.x)) - padX;
-    const minY = Math.min(...graphNodes.map((n) => n.y)) - padY;
-    const maxXc = Math.max(...graphNodes.map((n) => n.x + n.w)) + padX;
-    const maxYc = Math.max(...graphNodes.map((n) => n.y + n.h)) + padY;
-    cluster = {
-      x: minX,
-      y: minY,
-      w: maxXc - minX,
-      h: maxYc - minY,
-      label: opts.graphLabel || def.graphId || def.name || 'Graph',
-    };
-  }
   return { nodes, edges: laidEdges, end, cluster, vbW: end.x + end.w + 24, vbH: Math.max(maxY + 90, cluster ? cluster.y + cluster.h + 24 : 0) };
+}
+
+function atomicChildCount(span) {
+  return (span?.children || []).filter((c) =>
+    !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type)).length;
+}
+
+function compositeEdgePath(a, b) {
+  const ax = a.x + a.w;
+  const ay = a.y + a.h / 2;
+  const bx = b.x;
+  const by = b.y + b.h / 2;
+  if (Math.abs(ay - by) < 1 && bx > ax) {
+    return { d: `M ${ax},${ay} L ${bx - 6},${by}`, horizontal: true };
+  }
+  if (Math.abs(b.x - a.x) < 1) {
+    const x = a.x + a.w / 2;
+    const y1 = a.y + a.h;
+    const y2 = b.y;
+    return { d: `M ${x},${y1} L ${x},${y2 - 6}`, horizontal: false };
+  }
+  const gutterX = a.x + a.w + Math.max(12, (b.x - (a.x + a.w)) / 2);
+  return {
+    d: `M ${ax},${ay} L ${gutterX},${ay} L ${gutterX},${by} L ${bx - 6},${by}`,
+    horizontal: false,
+  };
+}
+
+/**
+ * 多意图 / 多 GRAPH_RUN 运行路径：按结构树对象层级画已执行步骤。
+ * 每个 GRAPH_RUN 一列虚线框，框内只画该 run 的已执行 GRAPH_NODE（runId:nodeId 去重）。
+ * 不把 Interpret 定义里的灰 askProductName 画进对比场景。
+ */
+export function layoutCompositeRunPath(tvd, opts = {}) {
+  const expandAtomic = !!opts.expandAtomic;
+  const slots = buildCompositeSlots(tvd);
+  const nodes = [];
+  const clusters = [];
+  const totalByName = {};
+  const seenByName = {};
+  for (const slot of slots) {
+    if (slot.kind !== 'graph') continue;
+    const name = shortGraphName(slot.span);
+    totalByName[name] = (totalByName[name] || 0) + 1;
+  }
+
+  let col = 0;
+  for (const slot of slots) {
+    const x = GRAPH_GRID_X0 + col * GRAPH_COMPOSITE_COL_GAP;
+    if (slot.kind === 'layer' || slot.kind === 'orch') {
+      const id = slot.kind === 'layer' ? `__layer:${slot.span.id}` : `__orch:${slot.span.id}`;
+      nodes.push({
+        id,
+        label: slot.kind === 'orch' ? '编排' : slot.span.name,
+        x,
+        y: GRAPH_MARGIN_Y,
+        w: GRAPH_NODE_W,
+        h: GRAPH_NODE_H,
+        layer: 0,
+        isRouter: false,
+        slotKind: slot.kind,
+        span: slot.span,
+        llms: slot.llms || [],
+      });
+      col += 1;
+      continue;
+    }
+
+    const inners = (slot.nodes && slot.nodes.length) ? slot.nodes : [slot.span];
+    let y = GRAPH_MARGIN_Y + 8;
+    const startIdx = nodes.length;
+    inners.forEach((sp, i) => {
+      const nodeId = sp.type === 'node' ? (sp.nodeId || sp.name) : shortGraphName(sp);
+      const id = `${slot.span.id}:${nodeId}:${i}`;
+      const satCount = expandAtomic ? atomicChildCount(sp) : 0;
+      nodes.push({
+        id,
+        label: nodeId,
+        x,
+        y,
+        w: GRAPH_NODE_W,
+        h: GRAPH_NODE_H,
+        layer: i,
+        isRouter: false,
+        slotKind: 'graph',
+        span: sp,
+        graphSpan: slot.span,
+      });
+      y += GRAPH_NODE_GAP_Y + satelliteExtraBelow(satCount);
+    });
+    const graphPositions = nodes.slice(startIdx);
+    const padX = 28;
+    const padY = 22;
+    const minX = Math.min(...graphPositions.map((n) => n.x));
+    const minY = Math.min(...graphPositions.map((n) => n.y));
+    const maxXc = Math.max(...graphPositions.map((n) => n.x + n.w));
+    const maxYc = Math.max(...graphPositions.map((n) => {
+      const sat = expandAtomic ? atomicChildCount(n.span) : 0;
+      return n.y + n.h + satelliteExtraBelow(sat);
+    }));
+    const gName = shortGraphName(slot.span);
+    seenByName[gName] = (seenByName[gName] || 0) + 1;
+    const label = totalByName[gName] > 1 ? `${gName} #${seenByName[gName]}` : gName;
+    clusters.push({
+      x: minX - padX,
+      y: minY - padY,
+      w: (maxXc + padX) - (minX - padX),
+      h: (maxYc + padY) - (minY - padY),
+      label,
+    });
+    col += 1;
+  }
+
+  const edges = [];
+  for (let i = 0; i + 1 < nodes.length; i += 1) {
+    const a = nodes[i];
+    const b = nodes[i + 1];
+    const { d, horizontal } = compositeEdgePath(a, b);
+    edges.push({
+      from: a.id,
+      to: b.id,
+      cond: null,
+      d,
+      horizontal,
+      backedge: false,
+      skip: false,
+    });
+  }
+
+  const last = nodes[nodes.length - 1];
+  const maxX = Math.max(
+    400,
+    ...nodes.map((n) => n.x + n.w),
+    ...clusters.map((c) => c.x + c.w),
+  );
+  const endCy = last ? last.y + last.h / 2 : GRAPH_MARGIN_Y + GRAPH_NODE_H / 2;
+  const end = {
+    x: maxX + GRAPH_END_GAP,
+    y: endCy - 18,
+    w: 64,
+    h: 36,
+    cy: endCy,
+  };
+  return {
+    nodes,
+    edges,
+    end,
+    clusters,
+    cluster: clusters[0] || null,
+    vbW: end.x + end.w + 24,
+    vbH: Math.max(200, ...nodes.map((n) => n.y + n.h + 90), ...clusters.map((c) => c.y + c.h + 24)),
+  };
 }

@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
-import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns } from './tvdModel';
+import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow } from './tvdModel';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { maskSensitiveText } from '../../utils/observabilityView';
+import { formatCalendarDateTime } from '../../utils/time';
 
 /**
  * InspectorPanel — Inspector 右栏（规格 §6）：全页唯一详情载体。
  *
- * - dhead 对象头：KIND 徽章 + 名称；meta 行首状态 chip + 时长/起点偏移/model/tokens/ttft/nodeId/grp；
- *   ROOT 追加 Tokens 汇总与 thread/采集时间（起点 +0ms 对整图无意义 → 隐藏，§6.1 0904 修订）；
+ * - dhead 对象头：KIND 徽章 + 名称；meta 行首状态 chip + 时长；
+ *   ROOT / 瀑布首行 / 路径 START：墙钟开始·结束、Run 短号、图定义快照/业务步骤链；
+ *   概览不堆 Tokens / thread / userId / model / node_id（用量与属性页承担）；
  * - rtabs 轮次 TAB（grp≥2）：全部/#1…#N；「属性」页签组级例外（§5.5）；
  * - dtabs 五页签：输入/输出/用量·时延/属性/事件；纯前端态不进深链；
  * - readmodal 全屏阅读弹层由父级（drawer）统一管理 ESC 分层。
@@ -65,6 +67,10 @@ export default function InspectorPanel({
   // 「属性」页签例外——内容保持组级（按 span 聚合）。
   const shown = bodySpanOverride || span;
   const isRoot = shown.id === tvd.rootId;
+  const isOverview = isTraceOverviewSpan(shown, tvd);
+  const wall = wallClockWindow(tvd, shown);
+  const wallStart = wall ? formatCalendarDateTime(wall.startMs) : null;
+  const wallEnd = wall ? formatCalendarDateTime(wall.endMs) : null;
   const k = TVD_KIND[shown.type];
   const chip = statusChipOf(shown, tvd);
   const children = tvd.childrenOf.get(shown.id) || [];
@@ -83,7 +89,7 @@ export default function InspectorPanel({
             {k.label}
           </span>
           {' '}
-          {isRoot ? rootTitle(shown, tvd) : shown.name}
+          {shown.name}
         </div>
         <div className="tvd-dmeta" data-testid="tvd-dmeta">
           <span className={`tvd-chip ${chip.cls}`}>
@@ -92,19 +98,30 @@ export default function InspectorPanel({
           </span>
           <span className="tvd-tag">
             <span dangerouslySetInnerHTML={ic('clock')} />
-            {fmtD(shown.d)}
+            {fmtD(isOverview && wall ? wall.durationMs : shown.d)}
           </span>
-          {!isRoot && <span className="tvd-tag">起点 +{fmtD(shown.s || 0)}</span>}
-          {shown.model && <span className="tvd-tag">{shown.model}</span>}
-          {shown.tok && (
+          {isOverview && wallStart && (
+            <span className="tvd-tag" data-testid="tvd-wall-start">开始 {wallStart}</span>
+          )}
+          {isOverview && wallEnd && (
+            <span className="tvd-tag" data-testid="tvd-wall-end">结束 {wallEnd}</span>
+          )}
+          {!isRoot && !isOverview && <span className="tvd-tag">起点 +{fmtD(shown.s || 0)}</span>}
+          {!isOverview && shown.model && <span className="tvd-tag">{shown.model}</span>}
+          {!isOverview && shown.tok && (
             <span className="tvd-tag">
               Tokens {fmtTok((shown.tok[0] || 0) + (shown.tok[1] || 0))}
             </span>
           )}
-          {shown.stream && shown.ttft != null && <span className="tvd-tag">首 token {fmtD(shown.ttft)}</span>}
-          {shown.nodeId && <span className="tvd-tag">node_id={shown.nodeId}</span>}
-          {shown.loopCount > 1 && <span className="tvd-tag">循环组 ×{shown.loopCount}</span>}
-          {isRoot && <RootMetaTags tvd={tvd} />}
+          {!isOverview && shown.stream && shown.ttft != null && <span className="tvd-tag">首 token {fmtD(shown.ttft)}</span>}
+          {!isOverview && shown.nodeId && <span className="tvd-tag">node_id={shown.nodeId}</span>}
+          {!isOverview && shown.loopCount > 1 && <span className="tvd-tag">循环组 ×{shown.loopCount}</span>}
+          {isOverview && (
+            <>
+              <span className="tvd-tag" data-testid="tvd-run-id">Run {(tvd.traceId || shown.id || '').slice(0, 8)}</span>
+              <span className="tvd-tag" data-testid="tvd-graph-source">{tvd.graphDef ? '图定义快照' : '业务步骤链'}</span>
+            </>
+          )}
         </div>
         <div className="tvd-dactions">
           {showLocate !== false && (
@@ -160,42 +177,29 @@ export default function InspectorPanel({
       </div>
 
       <div className="tvd-dbody" id="tvd-body" data-testid="tvd-dbody">
-        {activeTab === 'in' && <IoTab tvd={tvd} span={tabsSpan} isRoot={isRoot} tone="in" onOpenReader={onOpenReader} />}
-        {activeTab === 'out' && <IoTab tvd={tvd} span={tabsSpan} isRoot={isRoot} tone="out" onOpenReader={onOpenReader} />}
-        {activeTab === 'mt' && <MetricsTab tvd={tvd} span={tabsSpan} isRoot={isRoot} childrenList={isAttrsTab ? tvd.childrenOf.get(span.id) || [] : children} />}
-        {activeTab === 'at' && <AttrsTab span={span} isRoot={isRoot} tvd={tvd} />}
+        {activeTab === 'in' && <IoTab tvd={tvd} span={tabsSpan} isRoot={isRoot} isOverview={isOverview} tone="in" onOpenReader={onOpenReader} />}
+        {activeTab === 'out' && <IoTab tvd={tvd} span={tabsSpan} isRoot={isRoot} isOverview={isOverview} tone="out" onOpenReader={onOpenReader} />}
+        {activeTab === 'mt' && <MetricsTab tvd={tvd} span={tabsSpan} isOverview={isOverview} childrenList={isAttrsTab ? tvd.childrenOf.get(span.id) || [] : children} />}
+        {activeTab === 'at' && <AttrsTab span={span} isRoot={isRoot} isOverview={isOverview} tvd={tvd} />}
         {activeTab === 'ev' && <EventsTab span={tabsSpan} tvd={tvd} />}
       </div>
     </aside>
   );
 }
 
-function rootTitle(span, tvd) {
-  return `${span.name} 运行 ${tvd.traceId ? `#${tvd.traceId.slice(0, 8)}` : ''}`;
-}
-
-function RootMetaTags({ tvd }) {
+function overviewTokenTotals(tvd) {
   const totalIn = tvd.spans.reduce((a, s) => a + (s.tok ? s.tok[0] : 0), 0);
   const totalOut = tvd.spans.reduce((a, s) => a + (s.tok ? s.tok[1] : 0), 0);
   const totalCache = tvd.spans.reduce((a, s) => a + (s.cache || 0), 0);
-  return (
-    <>
-      <span className="tvd-tag" data-testid="tvd-root-tokens">
-        Tokens {fmtTok(totalIn + totalOut)}{totalCache > 0 ? ` · 缓存 ${fmtTok(totalCache)}` : ''}
-      </span>
-      {tvd.traceMeta.sessionId && <span className="tvd-tag">thread {tvd.traceMeta.sessionId}</span>}
-      {tvd.traceMeta.userId && <span className="tvd-tag">用户 {tvd.traceMeta.userId}</span>}
-    </>
-  );
+  return { totalIn, totalOut, totalCache };
 }
 
 /** 输入/输出页签（§6.3 三层投影 + 0905 消息分区）：
- * 输入 = SYSTEM 系统提示词 / CONTEXT 上下文·历史对话（含记忆注入）/ 当前输入 三区（来自 ai.io.prompt 的 [ROLE] 序列）；
+ * 输入 = SYSTEM 系统提示词 / 历史对话（USER·ASSISTANT，报文无 CONTEXT 字段）/ 当前输入；
  * 输出 = 回复内容 + 流式指标（模型首 token，RUN-004 口径）；L2 截断提示 + L3 rawReserve 关闭态。 */
-function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
+function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   let io;
-  let role = tone === 'in' ? 'user' : 'assistant';
-  if (isRoot) {
+  if (isRoot || isOverview) {
     io = tone === 'in' ? (tvd.rootIo && tvd.rootIo.in) : (tvd.rootIo && tvd.rootIo.out);
   } else {
     io = tone === 'in' ? span.io.in : span.io.out;
@@ -217,13 +221,18 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
     );
   }
 
-  // 输入页签：有 [ROLE] 消息序列时按 SYSTEM/CONTEXT/当前输入 分区渲染
+  // 输入页签：有 [ROLE] 消息序列时按 SYSTEM / 历史对话 / 当前输入 分区渲染
   const msgs = tone === 'in' ? io.msgs : null;
   const hasSections = msgs && (msgs.system.length > 0 || msgs.history.length > 0 || msgs.current.length > 0);
+  const llmLike = span && span.type === 'llm';
+  const fallbackRole = llmLike ? (tone === 'in' ? 'user' : 'assistant') : (tone === 'in' ? 'node-in' : 'node-out');
+  const fallbackRoleLabel = llmLike
+    ? (tone === 'in' ? 'USER' : 'ASSISTANT')
+    : (tone === 'in' ? '节点输入' : '节点输出');
 
   return (
     <div className="tvd-sec" data-testid={`tvd-io-${tone}`}>
-      {isRoot && (
+      { (isRoot || isOverview) && (
         <div className="tvd-sect">
           {tone === 'in' ? '业务原始输入' : '业务最终输出'}
         </div>
@@ -257,7 +266,13 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
           )}
         </>
       ) : (
-        <MessageCard text={io.text} role={role} onOpenReader={onOpenReader} readTestId={`tvd-io-read-${tone}`} />
+        <MessageCard
+          text={io.text}
+          role={fallbackRole}
+          roleLabel={fallbackRoleLabel}
+          onOpenReader={onOpenReader}
+          readTestId={`tvd-io-read-${tone}`}
+        />
       )}
 
       {tone === 'out' && span.stream && span.ttft != null && (
@@ -291,7 +306,7 @@ function IoTab({ tvd, span, isRoot, tone, onOpenReader }) {
   );
 }
 
-/** 消息分区（SYSTEM / 当前输入）：分组标题 + 逐条消息卡。CONTEXT 走轮次表。 */
+/** 消息分区（SYSTEM / 当前输入）：分组标题 + 逐条消息卡。历史对话走轮次表。 */
 function MsgSection({ title, messages, onOpenReader, testid }) {
   return (
     <div data-testid={testid}>
@@ -305,50 +320,62 @@ function MsgSection({ title, messages, onOpenReader, testid }) {
 
 function ContextTurnsSection({ history, onOpenReader }) {
   const turns = pairContextTurns(history);
+  const openTable = () => onOpenReader({
+    kind: 'table',
+    title: `历史对话（${turns.length} 轮）`,
+    turns,
+  });
   return (
     <div data-testid="tvd-io-context">
-      <div className="tvd-sect">
-        {`CONTEXT 上下文 · 历史对话（${turns.length} 轮，含记忆注入）`}
+      <div className="tvd-sect tvd-ctx-head">
+        <span>{`历史对话（USER / ASSISTANT，${turns.length} 轮）`}</span>
+        {turns.length > 0 && (
+          <button className="tvd-read" type="button" data-testid="tvd-io-context-read" onClick={openTable}>
+            全屏查看
+          </button>
+        )}
       </div>
-      <table className="tvd-ctx-turns" data-testid="tvd-io-context-turns">
-        <thead>
-          <tr>
-            <th>轮次</th>
-            <th>问</th>
-            <th>答</th>
-          </tr>
-        </thead>
-        <tbody>
-          {turns.map((t) => (
-            <tr key={t.n}>
-              <td className="tvd-ctx-n">第 {t.n} 轮</td>
-              <td><ContextCell text={t.q ? t.q.text : ''} onOpenReader={onOpenReader} /></td>
-              <td><ContextCell text={t.a ? t.a.text : ''} onOpenReader={onOpenReader} /></td>
+      <div className="tvd-ctx-scroll">
+        <table className="tvd-ctx-turns" data-testid="tvd-io-context-turns">
+          <thead>
+            <tr>
+              <th>轮次</th>
+              <th>问</th>
+              <th>答</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {turns.map((t) => (
+              <tr key={t.n}>
+                <td className="tvd-ctx-n">第 {t.n} 轮</td>
+                <td><ContextCell text={t.q ? t.q.text : ''} /></td>
+                <td><ContextCell text={t.a ? t.a.text : ''} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
-function ContextCell({ text, onOpenReader }) {
+function ContextCell({ text }) {
   const value = text == null ? '' : String(text);
   if (!value.trim()) return <span className="tvd-ctx-empty">—</span>;
   return (
     <div className="tvd-ctx-cell">
       <div className="tvd-ctx-text">{value}</div>
-      <button className="tvd-read" type="button" onClick={() => onOpenReader(value)}>全屏查看</button>
     </div>
   );
 }
 
 /** 消息卡（demo msgHTML 同构）：role 头 + 字数/脱敏标记 + 复制/全屏查看 + 正文。 */
-function MessageCard({ text, role, onOpenReader, readTestId }) {
+function MessageCard({ text, role, roleLabel, onOpenReader, readTestId }) {
+  const label = roleLabel || String(role || '').toUpperCase();
   return (
     <div className="tvd-msg">
       <div className="tvd-msgh">
-        <span className={`tvd-role ${role}`}>{role.toUpperCase()}</span>
+        <span className={`tvd-role ${role}`}>{label}</span>
         {getObsRedactUserData() && <span className="tvd-mtag">已脱敏</span>}
         <span className="tvd-mtag">{text.length} 字</span>
         <CopyButton text={text} />
@@ -391,13 +418,16 @@ function CopyButton({ text, label = '复制' }) {
   );
 }
 
-/** 用量·时延页签（demo mt tab 同构）：时间分解条（自身/子级）+ Token 用量表（输入/输出/成本）。
- * 0905 对齐 DEMO：移除自加 statgrid 与「占 E2E 首响」；ROOT 隐藏父级偏移行。 */
-function MetricsTab({ tvd, span, isRoot, childrenList }) {
+/** 用量·时延页签：时间分解条 + Token 用量表。墙钟已在概览对象头，这里不再重复。 */
+function MetricsTab({ tvd, span, isOverview, childrenList }) {
   const selfMs = selfDuration(span, childrenList);
   const childSum = Math.max(0, span.d - selfMs);
   const total = Math.max(1, span.d);
   const k = TVD_KIND[span.type];
+  const agg = isOverview ? overviewTokenTotals(tvd) : null;
+  const tokIn = agg ? agg.totalIn : (span.tok ? span.tok[0] || 0 : null);
+  const tokOut = agg ? agg.totalOut : (span.tok ? span.tok[1] || 0 : null);
+  const tokCache = agg ? agg.totalCache : (span.cache || 0);
 
   return (
     <div className="tvd-sec" data-testid="tvd-tab-mt">
@@ -407,7 +437,7 @@ function MetricsTab({ tvd, span, isRoot, childrenList }) {
         <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={`子级调用 ${fmtD(childSum)}`} />
       </div>
       <span style={{ fontFamily: 'var(--tvd-font-mono)', fontSize: 11.5, color: 'rgba(0,0,0,.55)' }} data-testid="tvd-tbreak-text">
-        {isRoot ? '' : `起点偏移 +${fmtD(span.s || 0)}（相对 Trace 起点，不计入本段时长）｜ `}
+        {isOverview ? '' : `起点偏移 +${fmtD(span.s || 0)}（相对 Trace 起点，不计入本段时长）｜ `}
         自身 <b style={{ color: k.c }}>{fmtD(selfMs)}</b> ｜ 子级 {fmtD(childSum)}
       </span>
 
@@ -417,20 +447,20 @@ function MetricsTab({ tvd, span, isRoot, childrenList }) {
           <tbody>
             <tr>
               <td>输入 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>
-                {span.tok ? fmtInt(span.tok[0] || 0) : '—'}
-                {span.cache != null && span.cache > 0 && (
-                  <span style={{ color: '#d48806' }}>{` (缓存命中 ${fmtInt(span.cache)})`}</span>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }} data-testid={isOverview ? 'tvd-root-tokens' : undefined}>
+                {tokIn != null ? fmtInt(tokIn) : '—'}
+                {tokCache > 0 && (
+                  <span style={{ color: '#d48806' }}>{` (缓存命中 ${fmtInt(tokCache)})`}</span>
                 )}
               </td>
             </tr>
             <tr>
               <td>输出 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{span.tok ? fmtInt(span.tok[1] || 0) : '—'}</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{tokOut != null ? fmtInt(tokOut) : '—'}</td>
             </tr>
             <tr>
               <td>总 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{span.tok ? fmtInt((span.tok[0] || 0) + (span.tok[1] || 0)) : '—'}</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{tokIn != null || tokOut != null ? fmtInt((tokIn || 0) + (tokOut || 0)) : '—'}</td>
             </tr>
             <tr>
               <td>成本</td>
@@ -455,10 +485,14 @@ function MetricsTab({ tvd, span, isRoot, childrenList }) {
 }
 
 /** 属性页签（§6.2 at）：OTel 风格键值表（组级：ROOT/循环节点显示组级聚合）。 */
-function AttrsTab({ span, isRoot, tvd }) {
+function AttrsTab({ span, isRoot, isOverview, tvd }) {
   const entries = [];
   const collect = (sp, prefixRoot) => {
     for (const [key, value] of Object.entries(sp.attributes || {})) {
+      if (key === 'graph.definition' || key === 'ai.io.prompt' || key === 'ai.io.response'
+          || key === 'graph.node.input' || key === 'graph.node.output') {
+        continue;
+      }
       const text = String(value);
       entries.push([key, getObsRedactUserData() ? maskSensitiveText(text) : text]);
     }
@@ -468,7 +502,7 @@ function AttrsTab({ span, isRoot, tvd }) {
       if (tvd.traceMeta.agentChain) entries.push(['ai.agent.chain', tvd.traceMeta.agentChain]);
     }
   };
-  collect(span, isRoot);
+  collect(span, isRoot || isOverview);
 
   // 按前缀分组（gen_ai.* / ai.* / graph.* / 其它）
   const groups = new Map();

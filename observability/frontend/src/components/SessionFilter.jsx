@@ -40,7 +40,7 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
       <input
-        style={inputStyle}
+        style={{ ...inputStyle, width: 220, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
         placeholder="session.id"
         value={filters.sessionId || ''}
         onChange={handleChange('sessionId')}
@@ -74,6 +74,7 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
         <option value="TRANSFER">TRANSFER</option>
         <option value="WEALTH">WEALTH</option>
         <option value="BILL_QUERY">BILL_QUERY</option>
+        <option value="ORCHESTRATION">ORCHESTRATION</option>
       </select>
       <select
         style={selectStyle}

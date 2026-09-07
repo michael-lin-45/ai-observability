@@ -49,13 +49,16 @@ public class TraceQueryController {
             @RequestParam(required = false) String sessionId,
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String statusCode,
+            @RequestParam(required = false) String traceId,
+            @RequestParam(required = false) String agent,
             @RequestParam(required = false, defaultValue = "50") int limit,
-            @RequestParam(required = false, defaultValue = "0") int page,
-            @RequestParam(required = false, defaultValue = "10") int size) {
+            @RequestParam(required = false, defaultValue = "0") String page,
+            @RequestParam(required = false, defaultValue = "10") String size) {
         try {
             Instant fromInstant = parseInstantOrNull(from);
             Map<String, Object> result = traceQueryService.listTracesPaginated(
-                    fromInstant, intent, sessionId, userId, statusCode, limit, page, size);
+                    fromInstant, intent, sessionId, userId, statusCode, traceId, agent,
+                    limit, parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10));
             return ApiResponse.ok(result);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list traces: " + e.getMessage());
@@ -123,6 +126,16 @@ public class TraceQueryController {
             return Instant.parse(value);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    static int parseNonNegativeInt(String raw, int fallback) {
+        if (raw == null || raw.isBlank()) return fallback;
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value < 0 ? fallback : value;
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 

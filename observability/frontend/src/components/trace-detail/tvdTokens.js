@@ -43,6 +43,8 @@ export function ic(name) {
     eye: '<path d="M1.6 8s2.4-4.4 6.4-4.4S14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="2"/>',
     arrowUR: '<path d="M4.5 11.5 11.5 4.5"/><path d="M6 4.5h5.5V10"/>',
     arrowR: '<path d="M2.5 8h11"/><path d="M9.5 4 13.5 8l-4 4"/>',
+    plus: '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+    minus: '<path d="M3.2 8h9.6"/>',
   };
   return {
     __html: `<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true">${paths[name] || ''}</svg>`,

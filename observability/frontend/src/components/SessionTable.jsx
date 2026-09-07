@@ -23,6 +23,7 @@ const INTENT_BADGE = {
   WEALTH: { bg: '#f9f0ff', color: '#722ed1', border: '#d3adf7' },
   BILL_QUERY: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
   CHAT: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
+  ORCHESTRATION: { bg: '#fff0f6', color: '#c41d7f', border: '#ffadd2' },
 };
 
 const TH_STYLE = {

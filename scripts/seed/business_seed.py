@@ -4,8 +4,9 @@
 手机银行 AI Agent — 业务用例批量下发脚本 (business_seed.py)
 
 用途:
-    内置 30 个手机银行常见业务用例（转账/账单/账户查询/理财筛选·推荐·解读·
-    购买·对比·风险评估·行情洞察/资产分析/理财规划/意图消歧/闲聊/不支持功能），
+    内置 34 个手机银行常见业务用例（转账/账单/账户查询/理财筛选·推荐·解读·
+    购买·对比·风险评估·行情洞察/资产分析/理财规划/多意图编排 React/
+    意图消歧/闲聊/不支持功能），
     支持批处理下发到被测 Agent，用于业务数据播种 / 可观测性指标训练 / 回归测试。
 
 与参考脚本(test/seed.sh, test/seed_all.py)的差异:
@@ -28,14 +29,23 @@
     WEALTH_MARKET_INSIGHT  市场行情洞察(SKILL)
     ACCOUNT_ASSET_ANALYSIS 账户资产综合分析(SKILL)
     WEALTH_PLANNING_REPORT 理财规划报告(SKILL, 触发编排)
+    ORCHESTRATION     多意图 React 编排 (R01-R04)
     CHAT / UNSUPPORTED / DISAMBIGUATION(消歧组)
+
+HTTP 传输:
+    默认 Accept: application/json → 等管道结束后一次性返回。
+    --sse 则 Accept: text/event-stream，按 CHUNK/THINK/COMPLETE 解析流。
+    意图级 token 流还取决于 application.yml 的 streamable: true
+    （WEALTH_RECOMMEND / WEALTH_INTERPRET / 部分 SKILL）。
 
 用法示例:
     python business_seed.py --count 5            # 下发前5个用例(跨类别均衡)
-    python business_seed.py                      # 全量30个
+    python business_seed.py                      # 全量35个
+    python business_seed.py --sse                # 全量走 SSE
     python business_seed.py --count 8 --shuffle  # 随机抽8个
     python business_seed.py --ids T01,W10,C01    # 指定用例ID下发
-    python business_seed.py --count 30 --dry-run # 只打印选取结果不发送
+    python business_seed.py --ids R01,R02,R03,R04,S03  # 多意图/编排
+    python business_seed.py --count 35 --dry-run # 只打印选取结果不发送
     python business_seed.py --delay 2 --timeout 180
     python business_seed.py --users 3            # 3个真实可计 UV 的 userId 轮换
     python business_seed.py --no-emit-events     # 只打 Agent, 不上报客户端埋点/点赞
@@ -74,7 +84,7 @@ DEFAULT_EVENTS = "http://127.0.0.1:9090/api/v1/business-events"
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 # ============================================================
-# 用例池 — 30 个手机银行常见业务用例
+# 用例池 — 35 个手机银行常见业务用例
 # 结构: (case_id, 分类, 标题, 期望意图前缀列表, [各轮用户输入])
 # 多轮用例共享同一 sessionId; 写操作需二轮"确认/取消"
 # ============================================================
@@ -156,14 +166,31 @@ CASES = [
 
     # ---------- S 分析/规划类 (3) ----------
     ("S01", "分析", "账户资产综合分析",
-     ["ACCOUNT_ASSET_ANALYSIS"],
+     ["ACCOUNT_ASSET_ANALYSIS", "ORCHESTRATION"],
      ["帮我分析一下我的资产配置情况"]),
     ("S02", "分析", "月度收支模式分析",
-     ["ACCOUNT_ASSET_ANALYSIS"],
+     ["ACCOUNT_ASSET_ANALYSIS", "ORCHESTRATION"],
      ["分析下我这个月的收支模式"]),
     ("S03", "分析", "理财规划报告生成",
      ["WEALTH_PLANNING_REPORT", "ORCHESTRATION"],
      ["根据我的资产情况做一份理财规划报告"]),
+
+    # ---------- R 多意图编排 / React (4) ----------
+    # DomainRouter Rule B: 一句命中 ≥2 个域关键词 → ORCHESTRATION
+    ("R01", "编排", "跨域关键词-转账+理财",
+     ["ORCHESTRATION", "TRANSFER", "WEALTH"],
+     ["转账理财"]),
+    # DomainRouter Rule A/D: 然后|同时 分句且各句落不同域
+    ("R02", "编排", "分句多意图-查账单再转账",
+     ["ORCHESTRATION", "BILL", "TRANSFER"],
+     ["查一下账单然后转账给李四"]),
+    ("R03", "编排", "并列多意图-查余额同时推荐理财",
+     ["ORCHESTRATION", "BILL", "WEALTH"],
+     ["帮我查余额，同时推荐稳健理财"]),
+    # 同域独立操作也会进编排（两笔转账）
+    ("R04", "编排", "同域独立操作-两笔转账",
+     ["ORCHESTRATION", "TRANSFER"],
+     ["转账给妈，再转账给爸"]),
 
     # ---------- C 消歧/闲聊/兜底类 (4) ----------
     ("C01", "其他", "模糊诉求触发意图消歧",
@@ -183,7 +210,7 @@ CASES = [
      ["我要转人工"]),
 ]
 
-CATEGORY_ORDER = {"转账": 0, "账单": 1, "理财": 2, "分析": 3, "其他": 4}
+CATEGORY_ORDER = {"转账": 0, "账单": 1, "理财": 2, "分析": 3, "编排": 4, "其他": 5}
 
 
 def balanced_order(cases):
@@ -235,6 +262,53 @@ def http_json(url, payload=None, timeout=30, method=None):
         if not raw:
             return {}
         return json.loads(raw)
+
+
+_SSE_TERMINAL = {"COMPLETE", "INTERRUPTED", "ERROR", "CANCELLED"}
+
+
+def parse_sse_events(raw):
+    """解析 OpenAI 兼容 SSE：data: {json} / data: [DONE]。"""
+    events = []
+    for block in raw.replace("\r\n", "\n").split("\n\n"):
+        data_lines = []
+        for line in block.split("\n"):
+            if line.startswith("data:"):
+                data_lines.append(line[5:].lstrip())
+        if not data_lines:
+            continue
+        payload = "\n".join(data_lines).strip()
+        if not payload or payload == "[DONE]":
+            continue
+        try:
+            events.append(json.loads(payload))
+        except json.JSONDecodeError:
+            events.append({"type": "RAW", "content": payload[:200]})
+    return events
+
+
+def http_sse(url, payload, timeout=180):
+    """POST 并读取 text/event-stream。返回 (events, content_type, first_byte_ms)。"""
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Accept": "text/event-stream",
+        "Content-Type": "application/json; charset=utf-8",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    t0 = time.time()
+    first_byte_ms = None
+    chunks = []
+    with _OPENER.open(req, timeout=timeout) as resp:
+        ctype = resp.headers.get("Content-Type") or ""
+        while True:
+            piece = resp.read(256)
+            if not piece:
+                break
+            if first_byte_ms is None:
+                first_byte_ms = max(0, int((time.time() - t0) * 1000))
+            chunks.append(piece)
+    raw = b"".join(chunks).decode("utf-8", "replace")
+    return parse_sse_events(raw), ctype, first_byte_ms
 
 
 def new_event_id():
@@ -314,6 +388,9 @@ def journey_spec(cid, _cat=None):
         spec["handoff"] = "chat_bar"
     if cid == "H01":
         spec.update(tab="chat", click=None, extra_pages=[], abort=False, feedback="unsatisfied")
+    if cid.startswith("R"):
+        spec.update(tab="chat", click=None, extra_pages=["transfer", "wealth", "account"],
+                    feedback="satisfied")
     return spec
 
 
@@ -358,11 +435,37 @@ def emit_ok(args, counters, event_type, session_id, user_id, extra=None):
         counters[1] += 1
 
 
-def send_turn(base_url, session_id, user_id, message, timeout):
+def send_turn(base_url, session_id, user_id, message, timeout, sse=False):
     """发送一轮对话, 返回 (ok, status_text, intent_text, reply_snippet)"""
     url = "%s?sessionId=%s" % (base_url, urllib.parse.quote(session_id, safe=""))
+    payload = {"message": message, "userId": user_id}
     try:
-        d = http_json(url, {"message": message, "userId": user_id}, timeout=timeout)
+        if sse:
+            events, ctype, first_ms = http_sse(url, payload, timeout=timeout)
+            n_chunk = sum(1 for e in events if str(e.get("type") or "").upper() == "CHUNK")
+            n_think = sum(1 for e in events if str(e.get("type") or "").upper() == "THINK")
+            last = None
+            acc = []
+            for ev in events:
+                t = str(ev.get("type") or "").upper()
+                if t == "CHUNK" and ev.get("content"):
+                    acc.append(str(ev.get("content")))
+                if t in _SSE_TERMINAL:
+                    last = ev
+            if last is None and events:
+                last = events[-1]
+            d = last or {}
+            status = str(d.get("status") or d.get("type") or "?")
+            intent = str(d.get("intent") or "-")
+            reply = (d.get("content") or d.get("question")
+                     or d.get("errorMessage") or "".join(acc))
+            snippet = reply[:48].replace("\n", " ")
+            stream_tag = "sse ct=%s ev=%d chunk=%d think=%d first=%sms" % (
+                "event-stream" if "event-stream" in ctype else ctype[:24] or "?",
+                len(events), n_chunk, n_think,
+                first_ms if first_ms is not None else "-")
+            return True, status, intent, ("%s | %s" % (stream_tag, snippet)).strip(" |")
+        d = http_json(url, payload, timeout=timeout)
         status = str(d.get("status") or "?")
         intent = str(d.get("intent") or "-")
         reply = (d.get("content") or d.get("question")
@@ -404,9 +507,9 @@ def intent_matches(expected_prefixes, actual_intent):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="手机银行 AI 业务用例批量下发脚本 (内置30个常见业务用例)")
+        description="手机银行 AI 业务用例批量下发脚本 (内置34个常见业务用例)")
     ap.add_argument("--count", type=int, default=len(CASES),
-                    help="本次下发用例个数(默认全部30个)")
+                    help="本次下发用例个数(默认全部)")
     ap.add_argument("--ids", type=str, default=None,
                     help="指定用例ID列表, 如 --ids T01,W10,C01 (优先于--count)")
     ap.add_argument("--shuffle", action="store_true",
@@ -437,6 +540,8 @@ def main():
                     help="只打印将下发的用例清单, 不实际发送")
     ap.add_argument("--skip-health", action="store_true",
                     help="跳过 Agent /actuator/health 预检")
+    ap.add_argument("--sse", action="store_true",
+                    help="Accept: text/event-stream 流式读取（默认 JSON 一次性返回）")
     args = ap.parse_args()
 
     selected = select_cases(args)
@@ -456,6 +561,7 @@ def main():
     print("  USERS  : %s" % ",".join(user_pool))
     print("  PIPE   : events=%s feedback=%s handoff=%s"
           % (args.emit_events, args.feedback, args.handoff))
+    print("  HTTP   : %s" % ("SSE text/event-stream" if args.sse else "JSON application/json"))
     print("=" * 72)
 
     if total_cases == 0:
@@ -522,7 +628,7 @@ def main():
                 t0 = time.time()
                 s_ok, status, intent, snippet = send_turn(
                     args.base_url, sid_full, user_id, msg,
-                    min(0.5, args.timeout))
+                    min(0.5, args.timeout), sse=args.sse)
                 duration_ms = max(400, int((time.time() - t0) * 1000))
                 print("  L%d %-28s -> ⏹ abort [%s][%s] %s"
                       % (ti, short, status, intent, snippet), flush=True)
@@ -535,7 +641,7 @@ def main():
                 break
             t0 = time.time()
             s_ok, status, intent, snippet = send_turn(
-                args.base_url, sid_full, user_id, msg, args.timeout)
+                args.base_url, sid_full, user_id, msg, args.timeout, sse=args.sse)
             duration_ms = max(0, int((time.time() - t0) * 1000))
             mark = "✅" if s_ok else "❌"
             print("  L%d %-28s -> %s [%s][%s] %s"

@@ -7,6 +7,7 @@ import {
   normalizeSessionDetail,
   normalizeTraceDetail,
 } from './normalizers';
+import { compactQuery, resolveListPage } from '../utils/listQuery';
 
 /**
  * Axios 实例 — 统一后端 API 调用
@@ -63,27 +64,33 @@ export function fetchMetricBatch({ metricIds, from, to, step = '5m' }) {
 // ── Trace API ──
 
 export function fetchTraces(params = {}) {
-  const { from, intent, limit = 500, userId, sessionId, traceId, status, agent, page = 0, size = 10 } = params;
+  const { from, intent, limit = 500, userId, sessionId, traceId, status, agent, page, size = 10 } = params;
   return client.get('/traces', {
-    params: { from, intent, limit, userId, sessionId, traceId, statusCode: status, agent, page, size },
+    params: compactQuery({
+      from, intent, limit, userId, sessionId, traceId, statusCode: status, agent,
+      page: resolveListPage(page), size,
+    }),
   }).then(normalizePageEnvelope);
 }
 
 export function fetchTraceDetail(traceId) {
-  return client.get(`/traces/${traceId}`).then(normalizeTraceDetail);
+  return client.get(`/traces/${encodeURIComponent(traceId)}`).then(normalizeTraceDetail);
 }
 
 // ── Session API ──
 
 export function fetchSessions(params = {}) {
-  const { userId, sessionId, channel, intent, agent, status, page, size } = params;
+  const { userId, sessionId, channel, intent, agent, status, page, size = 10 } = params;
   return client.get('/sessions', {
-    params: { userId, sessionId, channel, intent, agentLevel: agent, status, page, size },
+    params: compactQuery({
+      userId, sessionId, channel, intent, agentLevel: agent, status,
+      page: resolveListPage(page), size,
+    }),
   }).then(normalizePageEnvelope);
 }
 
 export function fetchSessionDetail(sessionId) {
-  return client.get(`/sessions/${sessionId}`).then(normalizeSessionDetail);
+  return client.get(`/sessions/${encodeURIComponent(sessionId)}`).then(normalizeSessionDetail);
 }
 
 // ── Logs API ──

@@ -1,29 +1,36 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { TVD_KIND, fmtD, fmtTok } from './tvdTokens';
+import { TVD_KIND, fmtD, fmtTok, ic } from './tvdTokens';
 import {
   buildBusinessChain, spanForNodeId, FOLDED_KINDS, MAIN_PATH_KINDS, layoutDefinitionGraph,
+  layoutCompositeRunPath, isCompositeRunPath,
   llmSatellitesOf, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
-  endJoinPath, buildReplaySteps,
+  GRAPH_SAT_W, GRAPH_SAT_H, satelliteStackH, satelliteExtraBelow, satelliteTop,
+  endJoinPath, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
+  GRAPH_GRID_X0,
 } from './tvdModel';
 
 /**
  * GraphRunView — 运行视图（规格 §5 + 0906 整合方案 P0-6/P1）：
  *
- * - 有 graph.definition（Agent 快照）→ **定义拓扑**：全部定义节点（未执行 #fafafa）、
- *   未走边 unused 虚线、执行点亮回放；LLM/RAG/MCP 默认不进拓扑（P2-1 开关展开）；
- * - 无定义（历史数据）→ **降级 09-A 业务步骤链（收窄版）**：业务 kind span 按时序
- *   排列（含 LLM/RAG/MCP），HTTP/DB 折叠为父节点徽章，循环折叠 ×N；
- * - 两种形态共用节点组件/回放器/hover 弹卡；节点点击 → Inspector（单一详情入口）。
+ * - 单意图、单 GRAPH_RUN 且有 graph.definition → **定义拓扑**（未执行灰节点、条件边）；
+ * - 多 GRAPH_RUN / ORCHESTRATION → **复合运行路径**：层入口 + 编排 + 每张已执行图一列虚线框；
+ * - 无定义（历史数据）→ **降级 09-A 业务步骤链（收窄版）**；
+ * - 三种形态共用节点组件/回放器/hover 弹卡；节点点击 → Inspector（单一详情入口）。
  */
 
 const NODE_W = GRAPH_NODE_W;
 const NODE_H = GRAPH_NODE_H;
-const GAP_X = 44;
-const ROW_STEP = 132;
+const GAP_X = 40;
+const ROW_STEP = 108;
 const PER_ROW = 5;
-const MARGIN_Y = 48;
-const GRID_X0 = 104;
-const END_CAPSULE_W = 64;
+const MARGIN_Y = 36;
+const GRID_X0 = GRAPH_GRID_X0;
+const END_CAPSULE_W = 56;
+const GRAPH_ZOOM_MIN = 0.6;
+const GRAPH_ZOOM_MAX = 1.6;
+const GRAPH_ZOOM_STEP = 0.15;
+const GRAPH_ZOOM_DEFAULT = 1;
+const GRAPH_ZOOM_FIT_MAX = 1;
 
 function layoutItems(items, rowStep = ROW_STEP) {
   return items.map((it, i) => ({
@@ -47,27 +54,106 @@ function atomicSatellitesOf(span) {
     !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type));
 }
 
+function clampFitZoom(z) {
+  const snapped = Math.round(Number(z) * 20) / 20;
+  return Math.min(GRAPH_ZOOM_FIT_MAX, Math.max(GRAPH_ZOOM_MIN, snapped));
+}
+
+function computeGraphViewBox(items, edges, clusters, endAnchor) {
+  const clusterList = Array.isArray(clusters) ? clusters : (clusters ? [clusters] : []);
+  const maxX = (items || []).reduce((m, it) => Math.max(m, (it.x || 0) + NODE_W), GRID_X0 + NODE_W);
+  const maxY = (items || []).reduce((m, it) => {
+    const extra = satelliteStackH((it.llmBranches || []).length);
+    return Math.max(m, (it.y || 0) + NODE_H + extra);
+  }, NODE_H);
+  const endX = endAnchor ? endAnchor.x : maxX + GRAPH_END_GAP;
+  const vbW = Math.max(maxX + 16 + END_CAPSULE_W + 24, endX + END_CAPSULE_W + 24);
+  let minY = 0;
+  for (const cluster of clusterList) minY = Math.min(minY, cluster.y);
+  for (const e of edges || []) {
+    if (!e.d) continue;
+    for (const m of String(e.d).matchAll(/,(-?[\d.]+)/g)) {
+      minY = Math.min(minY, Number(m[1]) - 8);
+    }
+  }
+  const clusterBottom = clusterList.reduce((m, c) => Math.max(m, c.y + c.h + 16), 0);
+  const contentBottom = Math.max(MARGIN_Y * 2 + NODE_H + 60, maxY + 80, clusterBottom);
+  return { vbW, vbH: contentBottom - minY, minY };
+}
+
 export default function GraphRunView({
   tvd,
   selectedId,
   onSelect,
   graphColorMode,
-  onGraphColorMode,
   onHoverSpan,
 }) {
-  const isDefinition = !!tvd.graphDef;
+  const composite = isCompositeRunPath(tvd);
+  const isDefinition = !!tvd.graphDef && !composite;
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
-  const [legendDim, setLegendDim] = useState(null);
+  const [hiddenKinds, setHiddenKinds] = useState(() => new Set());
   const [expandAtomic, setExpandAtomic] = useState(false); // P2-1，默认关
+  const [zoom, setZoom] = useState(GRAPH_ZOOM_DEFAULT);
   const playTimers = useRef([]);
   const svgRef = useRef(null);
+  const scrollRef = useRef(null);
+  const userZoomed = useRef(false);
   const stepSeq = useRef(-1);
 
   const clearTimers = () => { playTimers.current.forEach(clearTimeout); playTimers.current = []; };
   React.useEffect(() => () => clearTimers(), []);
+  React.useLayoutEffect(() => {
+    userZoomed.current = false;
+    setHiddenKinds(new Set());
+    setZoom(GRAPH_ZOOM_DEFAULT);
+  }, [tvd.traceId]);
 
   /* ── 显示序列与边 ── */
-  const { items, edges, runsLabel, endAnchor, cluster } = useMemo(() => {
+  const { items, edges, endAnchor, clusters } = useMemo(() => {
+    if (composite) {
+      const laid = layoutCompositeRunPath(tvd, { expandAtomic });
+      const items = laid.nodes.map((ln, i) => ({
+        defNode: { id: ln.id, label: ln.label },
+        span: ln.span,
+        executed: true,
+        isRouter: false,
+        folded: [],
+        loopCount: 1,
+        isLayerEntry: ln.slotKind === 'layer',
+        isOrch: ln.slotKind === 'orch',
+        idx: i,
+        x: ln.x,
+        y: ln.y,
+        row: ln.layer || 0,
+        llmBranches: ln.slotKind === 'orch'
+          ? (ln.llms || [])
+          : (expandAtomic ? atomicSatellitesOf(ln.span) : []),
+      }));
+      const idToIdx = new Map(items.map((it, i) => [it.defNode.id, i]));
+      const edges = (laid.edges || [])
+        .map((e) => {
+          const from = idToIdx.get(e.from);
+          const to = idToIdx.get(e.to);
+          if (from == null || to == null) return null;
+          return {
+            from,
+            to,
+            cond: e.cond,
+            label: e.label,
+            d: e.d,
+            backedge: e.backedge,
+            horizontal: e.horizontal,
+            skip: e.skip,
+          };
+        })
+        .filter(Boolean);
+      return {
+        items,
+        edges,
+        endAnchor: laid.end,
+        clusters: laid.clusters || [],
+      };
+    }
     if (isDefinition) {
       const layerEntries = collectLayerEntries(tvd);
       const rawAgents = layerEntries.map((span) => ({
@@ -92,14 +178,21 @@ export default function GraphRunView({
         };
       });
       const raw = [...rawAgents, ...rawNodes];
+      const pickSat = expandAtomic ? atomicSatellitesOf : () => [];
+      const extraBelowById = {};
+      if (expandAtomic) {
+        raw.forEach((it) => {
+          extraBelowById[it.defNode.id] = satelliteExtraBelow(it.span ? pickSat(it.span).length : 0);
+        });
+      }
       const laid = layoutDefinitionGraph(tvd.graphDef, {
         layerEntries: rawAgents.map((a) => ({ id: a.defNode.id, label: a.defNode.label })),
         executedNodeIds: tvd.occ,
         graphLabel: tvd.graphDef.graphId || tvd.graphDef.name
           || (tvd.spans.find((sp) => sp.type === 'graph') || {}).name,
+        extraBelowById,
       });
       const byDefId = new Map(raw.map((it) => [it.defNode.id, it]));
-      const pickSat = expandAtomic ? atomicSatellitesOf : () => [];
       const items = laid.nodes.map((ln, i) => {
         const base = byDefId.get(ln.id) || { defNode: { id: ln.id, label: ln.label }, span: null, executed: false, folded: [], loopCount: 1 };
         return {
@@ -131,35 +224,71 @@ export default function GraphRunView({
           };
         })
         .filter(Boolean);
-      const runSpans = tvd.spans.filter((sp) => sp.type === 'graph');
       return {
         items,
         edges,
         endAnchor: laid.end,
-        cluster: laid.cluster,
-        runsLabel: `${runSpans.map((r) => `Run ${r.id.slice(0, 8)} · ${r.outcome}`).join('  ')} · 图定义快照`,
+        clusters: laid.cluster ? [laid.cluster] : [],
       };
     }
     // 降级 09-A：主路径仅 agent/graph/node；LLM 竖向附属；不要再叠 L0/L1 前置
     const rawChain = withLlmBranches(buildBusinessChain(tvd), llmSatellitesOf);
-    const hasSat = rawChain.some((it) => (it.llmBranches || []).length > 0);
-    const items = layoutItems(rawChain, hasSat ? 220 : ROW_STEP);
+    const maxSat = rawChain.reduce((m, it) => Math.max(m, (it.llmBranches || []).length), 0);
+    const satRow = maxSat > 0 ? NODE_H + satelliteStackH(maxSat) + 24 : ROW_STEP;
+    const items = layoutItems(rawChain, satRow);
     const edges = [];
     for (let i = 0; i + 1 < items.length; i += 1) edges.push({ from: i, to: i + 1, cond: null });
-    const runSpans = tvd.spans.filter((sp) => sp.type === 'graph');
-    return {
-      items,
-      edges,
-      endAnchor: null,
-      cluster: null,
-      runsLabel: runSpans.length > 0
-        ? `${runSpans.map((r) => `Run ${r.id.slice(0, 8)} · ${r.outcome}`).join('  ')} · 业务步骤链`
-        : '业务步骤链',
+      return {
+        items,
+        edges,
+        endAnchor: null,
+        clusters: [],
     };
-  }, [tvd, isDefinition, expandAtomic]);
+  }, [tvd, isDefinition, composite, expandAtomic]);
+
+  const viewBox = useMemo(
+    () => computeGraphViewBox(items, edges, clusters, endAnchor),
+    [items, edges, clusters, endAnchor],
+  );
+
+  const applyFitZoom = React.useCallback(() => {
+    if (userZoomed.current) return;
+    const el = scrollRef.current;
+    if (!el || !viewBox.vbW) return;
+    const avail = el.clientWidth;
+    if (!avail || avail < 40) return;
+    const next = clampFitZoom(avail / viewBox.vbW);
+    setZoom((z) => (Math.abs(z - next) < 0.001 ? z : next));
+  }, [viewBox.vbW]);
+
+  React.useLayoutEffect(() => { applyFitZoom(); }, [applyFitZoom, expandAtomic, tvd.traceId]);
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => applyFitZoom());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [applyFitZoom]);
+
+  const bumpZoom = (delta) => {
+    userZoomed.current = true;
+    setZoom((z) => {
+      const next = Math.round((z + delta) * 100) / 100;
+      return Math.min(GRAPH_ZOOM_MAX, Math.max(GRAPH_ZOOM_MIN, next));
+    });
+  };
+
+  const toggleKind = (key) => {
+    setHiddenKinds((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   /* ── 回放序列：逐节点 + 进入该节点的边 + Agent↔LLM 往返 ── */
-  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : []);
+  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : [], { sequential: composite });
 
   const applyLit = (step) => {
     document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
@@ -250,7 +379,10 @@ export default function GraphRunView({
     );
   }
 
-  const kindsInCanvas = [...new Set(items.map((it) => nodeKind(it)))];
+  const kindsInCanvas = [...new Set([
+    ...items.map((it) => nodeKind(it)),
+    ...items.flatMap((it) => (it.llmBranches || []).map((s) => s.type)),
+  ])];
   const selIdx = selectedId ? items.findIndex((it) => it.span && it.span.id === selectedId) : -1;
 
   return (
@@ -263,18 +395,7 @@ export default function GraphRunView({
         <button className="tvd-tgl" id="tvd-gstep" type="button" title="按执行顺序逐个高亮节点/边" onClick={playStep} data-testid="tvd-gstep">
           单步回放
         </button>
-        <button
-          className={`tvd-tgl${graphColorMode === 'status' ? ' on' : ' off'}`}
-          id="tvd-gcolor"
-          type="button"
-          title="切换节点填充色依据"
-          aria-pressed={graphColorMode === 'status'}
-          onClick={() => onGraphColorMode(graphColorMode === 'status' ? 'kind' : 'status')}
-          data-testid="tvd-gcolor"
-        >
-          按状态着色
-        </button>
-        {isDefinition && (
+        {(isDefinition || composite) && (
           <button
             className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
             id="tvd-gexpand"
@@ -307,20 +428,48 @@ export default function GraphRunView({
             </div>
           </div>
         </div>
-        <span>{runsLabel}</span>
-        <span id="tvd-glegend" aria-label="Graph 节点类型图例">
-          {presentKinds(kindsInCanvas).map(([key, k]) => (
-            <button
-              key={key}
-              type="button"
-              className={`tvd-chipT${legendDim && legendDim !== key ? ' off' : ''}`}
-              data-kind={key}
-              style={{ color: k.c, borderColor: `${k.c}55` }}
-              onClick={() => setLegendDim((cur) => (cur === key ? null : key))}
-            >
-              {k.label}
-            </button>
-          ))}
+        <span className="tvd-glegend" id="tvd-glegend" role="group" aria-label="节点类型显隐">
+          {presentKinds(kindsInCanvas).map(([key, k]) => {
+            const hidden = hiddenKinds.has(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`tvd-chipT${hidden ? ' off' : ''}`}
+                data-kind={key}
+                data-testid={`tvd-gkind-${key}`}
+                style={{ color: k.c, borderColor: `${k.c}55` }}
+                aria-pressed={!hidden}
+                title={hidden ? `显示${k.label}` : `隐藏${k.label}`}
+                onClick={() => toggleKind(key)}
+              >
+                {k.label}
+              </button>
+            );
+          })}
+        </span>
+        <span className="tvd-gzoom" role="group" aria-label="画布缩放">
+          <button
+            className="tvd-tgl tvd-gzoom-btn"
+            type="button"
+            title="缩小"
+            disabled={zoom <= GRAPH_ZOOM_MIN + 0.001}
+            onClick={() => bumpZoom(-GRAPH_ZOOM_STEP)}
+            data-testid="tvd-gzoom-out"
+          >
+            <span dangerouslySetInnerHTML={ic('minus')} />
+          </button>
+          <span className="tvd-gzoom-pct" data-testid="tvd-gzoom-pct">{Math.round(zoom * 100)}%</span>
+          <button
+            className="tvd-tgl tvd-gzoom-btn"
+            type="button"
+            title="放大"
+            disabled={zoom >= GRAPH_ZOOM_MAX - 0.001}
+            onClick={() => bumpZoom(GRAPH_ZOOM_STEP)}
+            data-testid="tvd-gzoom-in"
+          >
+            <span dangerouslySetInnerHTML={ic('plus')} />
+          </button>
         </span>
       </div>
       <div className="tvd-gbody">
@@ -334,12 +483,14 @@ export default function GraphRunView({
           onSelect={onSelect}
           onHoverSpan={onHoverSpan}
           colorMode={graphColorMode}
-          legendDim={legendDim}
-          isDefinition={isDefinition}
+          hiddenKinds={hiddenKinds}
           expandAtomic={expandAtomic}
           endAnchor={endAnchor}
-          cluster={cluster}
+          clusters={clusters}
           svgRef={svgRef}
+          scrollRef={scrollRef}
+          viewBox={viewBox}
+          zoom={zoom}
         />
       </div>
     </div>
@@ -349,42 +500,57 @@ export default function GraphRunView({
 /** 节点显示 kind：条件出边节点 → router（金色菱形）；其余用 span kind / 定义缺省 node。 */
 function nodeKind(item) {
   if (item.isRouter) return 'router';
+  if (item.isOrch) return 'agent';
+  if (item.isLayerEntry || (item.span && isLayerEntrySpan(item.span))) return 'layer';
   if (item.atomic) return item.span.type;
   if (item.defNode) return item.span ? item.span.type : 'node';
   return item.span.type;
 }
 
-const KIND_CHIP_ORDER = ['graph', 'node', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
+function canvasNodeLabel(it) {
+  if (it.isOrch) return it.defNode?.label || '编排';
+  if (it.isLayerEntry) return it.span?.name || it.defNode?.label || it.defNode?.id;
+  if (it.span?.nodeId) return it.span.nodeId;
+  if (it.defNode?.label) return it.defNode.label;
+  if (it.defNode) return it.defNode.id;
+  return it.span?.name;
+}
+
+function canvasNodeId(it) {
+  if (it.isOrch) return '编排';
+  if (it.isLayerEntry) return it.span?.name || it.defNode?.id;
+  if (it.span?.nodeId) return it.span.nodeId;
+  if (it.defNode) return it.defNode.id;
+  return undefined;
+}
+
+function canvasEndpointId(it) {
+  return canvasNodeId(it) || it.span?.name;
+}
+
+const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
 
 function presentKinds(kinds) {
   return KIND_CHIP_ORDER
     .filter((k) => kinds.includes(k))
-    .map((k) => [k, k === 'router'
-      ? { label: '路由', c: '#b8860b' }
-      : (TVD_KIND[k] || { label: k, c: '#8c8c8c' })]);
+    .map((k) => {
+      if (k === 'router') return [k, { label: '路由', c: '#b8860b' }];
+      if (k === 'layer') return [k, { label: '层路由', c: '#2f54eb' }];
+      return [k, TVD_KIND[k] || { label: k, c: '#8c8c8c' }];
+    });
 }
 
 function GraphCanvas({
-  items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, colorMode, legendDim, svgRef,
-  expandAtomic, endAnchor, cluster,
+  items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, colorMode, hiddenKinds,
+  expandAtomic, endAnchor, clusters = [], svgRef, scrollRef, viewBox, zoom = 1,
 }) {
-  const maxX = items.reduce((m, it) => Math.max(m, (it.x || 0) + NODE_W), GRID_X0 + NODE_W);
-  const maxY = items.reduce((m, it) => {
-    const extra = (it.llmBranches || []).length * 70;
-    return Math.max(m, (it.y || 0) + NODE_H + extra);
-  }, NODE_H);
-  const endX = endAnchor ? endAnchor.x : maxX + GRAPH_END_GAP;
-  const vbW = Math.max(maxX + 16 + END_CAPSULE_W + 24, endX + END_CAPSULE_W + 24);
-  let minY = 0;
-  if (cluster) minY = Math.min(minY, cluster.y);
-  for (const e of edges) {
-    if (!e.d) continue;
-    for (const m of String(e.d).matchAll(/,(-?[\d.]+)/g)) {
-      minY = Math.min(minY, Number(m[1]) - 8);
-    }
-  }
-  const contentBottom = Math.max(MARGIN_Y * 2 + NODE_H + 60, maxY + 80, cluster ? cluster.y + cluster.h + 16 : 0);
-  const vbH = contentBottom - minY;
+  const vbW = viewBox?.vbW || 400;
+  const vbH = viewBox?.vbH || 200;
+  const minY = viewBox?.minY || 0;
+  const hidden = hiddenKinds || new Set();
+  const pan = useRef(null);
+
+  const itemHidden = (it) => !!(it && hidden.has(nodeKind(it)));
 
   const nodeFill = (it) => {
     if (it.executed === false) return '#fafafa'; // 规格 §5.4 未执行态
@@ -407,29 +573,67 @@ function GraphCanvas({
     return Object.values(e.cond).includes(tvd.occ[fromOcc + 1]);
   };
 
+  const onPanDown = (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest('.g-node, .g-gost, button, [role="button"]')) return;
+    const el = scrollRef && scrollRef.current;
+    if (!el) return;
+    pan.current = { x: e.clientX, y: e.clientY, sl: el.scrollLeft, st: el.scrollTop };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* jsdom */ }
+    el.classList.add('is-panning');
+  };
+  const onPanMove = (e) => {
+    if (!pan.current) return;
+    const el = scrollRef && scrollRef.current;
+    if (!el) return;
+    el.scrollLeft = pan.current.sl - (e.clientX - pan.current.x);
+    el.scrollTop = pan.current.st - (e.clientY - pan.current.y);
+  };
+  const onPanUp = () => {
+    const el = scrollRef && scrollRef.current;
+    if (el) el.classList.remove('is-panning');
+    pan.current = null;
+  };
+
   return (
     <div className="tvd-gsvgbox" id="tvd-gbox">
-      <div className="tvd-gscroll">
+      <div
+        className="tvd-gscroll"
+        ref={scrollRef}
+        data-testid="tvd-gscroll"
+        onPointerDown={onPanDown}
+        onPointerMove={onPanMove}
+        onPointerUp={onPanUp}
+        onPointerCancel={onPanUp}
+      >
         <svg
           id="tvd-gsvg"
           ref={svgRef}
+          width={Math.round(vbW * zoom)}
+          height={Math.round(vbH * zoom)}
           viewBox={`0 ${minY} ${vbW} ${vbH}`}
           role="img"
           aria-label="Graph 执行画布"
           data-testid="tvd-gsvg"
         >
           <defs>
-            <marker id="tvdarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <marker id="tvdarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
               <path d="M0 0L10 5L0 10z" fill="#a8a4b3" />
             </marker>
-            <marker id="tvdarr-run" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <marker id="tvdarr-run" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M0 0L10 5L0 10z" fill="#1c3d6e" />
+            </marker>
+            <marker id="tvdarr-llm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
+              <path d="M0 0L10 5L0 10z" fill="#a8a4b3" />
+            </marker>
+            <marker id="tvdarr-llm-run" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto">
               <path d="M0 0L10 5L0 10z" fill="#1c3d6e" />
             </marker>
           </defs>
 
-          {/* TransferGraph 虚线框（定义节点，不含 L0/L1） */}
-          {cluster && (
-            <g data-testid="tvd-g-cluster" pointerEvents="none">
+          {/* GRAPH_RUN 虚线框（定义节点或复合路径的已执行图，不含 L0/L1/编排） */}
+          {(clusters || []).map((cluster, ci) => (
+            <g key={`cluster-${ci}-${cluster.label || ci}`} data-testid="tvd-g-cluster" pointerEvents="none">
               <rect
                 x={cluster.x}
                 y={cluster.y}
@@ -442,7 +646,7 @@ function GraphCanvas({
               />
               <text className="g-elabel" x={cluster.x + 12} y={cluster.y + 16}>{cluster.label}</text>
             </g>
-          )}
+          ))}
 
           {/* START 桩（点击回整次图运行概览，§5.1） */}
           {items.length > 0 && (() => {
@@ -456,8 +660,8 @@ function GraphCanvas({
                 role="button"
                 tabIndex={0}
                 aria-label="回到整次图运行概览"
-                onClick={() => onSelect(tvd.rootId)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(tvd.rootId); }}
+                onClick={() => onSelect((graphOverviewSpan(tvd) || {}).id || tvd.rootId)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect((graphOverviewSpan(tvd) || {}).id || tvd.rootId); }}
               >
                 <title>点击回到整次图运行概览</title>
                 <rect x={16} y={startY} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
@@ -495,12 +699,8 @@ function GraphCanvas({
                 d = `M ${a.x},${y1} L ${midX},${y1} L ${midX},${y2} L ${b.x},${y2}`;
               }
             }
-            const fromId = a.isLayerEntry
-              ? (a.span?.name || a.defNode?.id)
-              : (a.defNode ? a.defNode.id : (a.span?.nodeId || a.span?.name));
-            const toId = b.isLayerEntry
-              ? (b.span?.name || b.defNode?.id)
-              : (b.defNode ? b.defNode.id : (b.span?.nodeId || b.span?.name));
+            const fromId = canvasEndpointId(a);
+            const toId = canvasEndpointId(b);
             return (
               <g key={`edge-${i}`}>
                 <path
@@ -509,7 +709,7 @@ function GraphCanvas({
                   data-to={toId || undefined}
                   data-skip={e.skip || undefined}
                   data-backedge={e.backedge || undefined}
-                  className={`g-edge${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}`}
+                  className={`g-edge${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}${itemHidden(a) || itemHidden(b) ? ' legend-hide' : ''}`}
                   d={d}
                   markerEnd="url(#tvdarr)"
                 />
@@ -567,7 +767,9 @@ function GraphCanvas({
             const kindKey = nodeKind(it);
             const k = kindKey === 'router'
               ? { label: '路由', en: 'ROUTER', c: '#b8860b', ink: '#8a6508', rgb: '184,134,11' }
-              : (TVD_KIND[kindKey] || TVD_KIND.other);
+              : kindKey === 'layer'
+                ? { label: '层路由', en: 'LAYER', c: '#2f54eb', ink: '#2643bc', rgb: '47,84,235' }
+                : (TVD_KIND[kindKey] || TVD_KIND.other);
             const sp = it.span;
             const selected = selIdx === it.idx;
             const unexecuted = it.executed === false;
@@ -576,9 +778,9 @@ function GraphCanvas({
             if (unexecuted) {
               badgeLines.push('未执行');
             } else {
-              badgeLines.push(`${fmtD(it.span.d)} · ${total > 0 ? Math.round((it.span.d / total) * 100) : 0}%${it.loopCount > 1 ? ` · 循环×${it.loopCount}` : ''}`);
+              badgeLines.push(`${fmtD(displayDuration(it.span, tvd))} · ${total > 0 ? Math.round((displayDuration(it.span, tvd) / total) * 100) : 0}%${it.loopCount > 1 ? ` · 循环×${it.loopCount}` : ''}`);
               if (tokTotal > 0) badgeLines.push(`${fmtTok(tokTotal)} token`);
-              else if (it.span.err) badgeLines[0] = `${fmtD(it.span.d)} · 失败`;
+              else if (it.span.err) badgeLines[0] = `${fmtD(displayDuration(it.span, tvd))} · 失败`;
               for (const f of it.folded || []) {
                 badgeLines.push(`${(TVD_KIND[f.kind] || {}).label || f.kind} ×${f.count} · ${fmtD(f.ms)}`);
               }
@@ -586,21 +788,17 @@ function GraphCanvas({
             const hideMetricBadge = expandAtomic || ((it.llmBranches || []).length > 0);
             const showBadge = badgeLines.length > 0 && (!hideMetricBadge || unexecuted);
             const badgeH = 18 + 16 * Math.max(0, badgeLines.length - 1);
-            const dimByLegend = legendDim && kindKey !== legendDim;
+            const kindHidden = itemHidden(it);
             const isRouter = kindKey === 'router';
             const cx = it.x + NODE_W / 2;
             const cy = it.y + NODE_H / 2;
-            const displayName = it.isLayerEntry
-              ? (it.span?.name || it.defNode?.label || it.defNode?.id)
-              : (it.defNode ? it.defNode.id : it.span.name);
-            const nodeIdAttr = it.isLayerEntry
-              ? (it.span?.name || it.defNode?.id)
-              : (it.defNode ? it.defNode.id : (sp.nodeId || undefined));
+            const displayName = canvasNodeLabel(it);
+            const nodeIdAttr = canvasNodeId(it);
             return (
               <g
                 key={sp ? sp.id : `def-${it.defNode ? it.defNode.id : it.idx}`}
                 data-node={it.idx}
-                className={`g-node gnodedata${selected ? ' selg' : ''}${dimByLegend ? ' legend-dim' : ''}`}
+                className={`g-node gnodedata${selected ? ' selg' : ''}${kindHidden ? ' legend-hide' : ''}`}
                 data-kind={kindKey}
                 data-nodeid={nodeIdAttr}
                 data-unexecuted={unexecuted || undefined}
@@ -614,7 +812,7 @@ function GraphCanvas({
                 onMouseLeave={() => onHoverSpan(null)}
                 style={{ cursor: unexecuted ? 'default' : 'pointer' }}
               >
-                <title>{unexecuted ? '该节点在本次运行中未执行' : `${k.label} ${displayName} · ${fmtD(it.span.d)}`}</title>
+                <title>{unexecuted ? '该节点在本次运行中未执行' : `${k.label} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`}</title>
                 {isRouter ? (
                   <path
                     className="g-box"
@@ -636,20 +834,20 @@ function GraphCanvas({
                 )}
                 {isRouter ? (
                   <>
-                    <text className="g-nlabel" textAnchor="middle" x={cx} y={it.y + 21} title={displayName}>
-                      {fitText(displayName, NODE_W - 36, 12)}
+                    <text className="g-nlabel" textAnchor="middle" x={cx} y={it.y + 18} title={displayName}>
+                      {fitText(displayName, NODE_W - 32, 12)}
                     </text>
-                    <text className="g-nsub" textAnchor="middle" x={cx} y={it.y + 38} fill={k.c} title={k.label}>
-                      {fitText(k.label, NODE_W - 36, 11)}
+                    <text className="g-nsub" textAnchor="middle" x={cx} y={it.y + 34} fill={k.c} title={k.label}>
+                      {fitText(k.label, NODE_W - 32, 10.5)}
                     </text>
                   </>
                 ) : (
                   <>
-                    <text className="g-nlabel" x={it.x + 10} y={it.y + 21} title={displayName}>
+                    <text className="g-nlabel" x={it.x + 10} y={it.y + 18} title={displayName}>
                       {fitText(displayName, NODE_W - 20, 12)}
                     </text>
-                    <text className="g-nsub" x={it.x + 10} y={it.y + 38} fill={k.c} title={k.label}>
-                      {fitText(k.label, NODE_W - 20, 11)}
+                    <text className="g-nsub" x={it.x + 10} y={it.y + 34} fill={k.c} title={k.label}>
+                      {fitText(k.label, NODE_W - 20, 10.5)}
                     </text>
                   </>
                 )}
@@ -672,16 +870,17 @@ function GraphCanvas({
           })}
 
           {items.flatMap((it) => (it.llmBranches || []).map((llm, i) => {
-            const LLM_W = 120;
-            const LLM_H = 40;
+            const LLM_W = GRAPH_SAT_W;
+            const LLM_H = GRAPH_SAT_H;
             const lx = it.x + (NODE_W - LLM_W) / 2;
-            const ly = it.y + NODE_H + 16 + i * (LLM_H + 28);
+            const ly = satelliteTop(it.y, i);
             const cx = it.x + NODE_W / 2;
             const k = TVD_KIND[llm.type] || TVD_KIND.llm;
+            const satHidden = itemHidden(it) || hidden.has(llm.type);
             return (
               <g
                 key={`llm-${llm.id}`}
-                className="g-node gnodedata"
+                className={`g-node gnodedata${satHidden ? ' legend-hide' : ''}`}
                 data-kind={llm.type}
                 data-llm-branch="true"
                 data-llm={`${it.idx}-${i}`}
@@ -693,11 +892,11 @@ function GraphCanvas({
                 onMouseEnter={(e) => onHoverSpan(llm, e)}
                 onMouseLeave={() => onHoverSpan(null)}
               >
-                <path className="g-edge" d={`M ${cx},${it.y + NODE_H} L ${cx},${ly}`} markerEnd="url(#tvdarr)" />
-                <path className="g-edge" d={`M ${cx + 10},${ly} L ${cx + 10},${it.y + NODE_H}`} markerEnd="url(#tvdarr)" />
+                <path className="g-edge g-edge-llm" d={`M ${cx - 10},${it.y + NODE_H} L ${cx - 10},${ly}`} markerEnd="url(#tvdarr-llm)" />
+                <path className="g-edge g-edge-llm" d={`M ${cx + 10},${ly} L ${cx + 10},${it.y + NODE_H}`} markerEnd="url(#tvdarr-llm)" />
                 <rect className="g-box" x={lx} y={ly} width={LLM_W} height={LLM_H} rx="8" stroke={k.c} style={{ fill: '#fff' }} />
-                <text className="g-nlabel" x={lx + 8} y={ly + 18}>{fitText(llm.name, LLM_W - 16, 12)}</text>
-                <text className="g-nsub" x={lx + 8} y={ly + 32} fill={k.c}>{fitText(k.label, LLM_W - 16, 11)}</text>
+                <text className="g-nlabel" x={lx + 8} y={ly + 16}>{fitText(llm.name, LLM_W - 16, 12)}</text>
+                <text className="g-nsub" x={lx + 8} y={ly + 28} fill={k.c}>{fitText(k.label, LLM_W - 16, 10.5)}</text>
               </g>
             );
           }))}
@@ -710,6 +909,7 @@ function GraphCanvas({
 function kindColor(it) {
   const key = nodeKind(it);
   if (key === 'router') return '#b8860b';
+  if (key === 'layer') return '#2f54eb';
   return (TVD_KIND[key] || TVD_KIND.other).c;
 }
 

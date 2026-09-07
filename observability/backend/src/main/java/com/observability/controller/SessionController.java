@@ -38,14 +38,15 @@ public class SessionController {
             @RequestParam(required = false) String sessionId,
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String channel,
-            @RequestParam(required = false, defaultValue = "0") int page,
-            @RequestParam(required = false, defaultValue = "10") int size) {
+            @RequestParam(required = false, defaultValue = "0") String page,
+            @RequestParam(required = false, defaultValue = "10") String size) {
         try {
             Instant fromInstant = parseInstantOrNull(from);
             Instant toInstant = parseInstantOrNull(to);
             Map<String, Object> result = sessionService.listSessions(
                     fromInstant, toInstant, intent, agentLevel, status,
-                    sessionId, userId, channel, page, size);
+                    sessionId, userId, channel,
+                    parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10));
             return ApiResponse.ok(result);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list sessions: " + e.getMessage());
@@ -87,6 +88,16 @@ public class SessionController {
             return Instant.parse(value);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    static int parseNonNegativeInt(String raw, int fallback) {
+        if (raw == null || raw.isBlank()) return fallback;
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value < 0 ? fallback : value;
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 }

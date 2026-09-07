@@ -68,6 +68,34 @@ class SessionServiceListWindowTest {
                 .containsExactly("100888", "fresh-seed");
     }
 
+    @Test
+    void listBySessionIdReturnsExactMatchInsideWindow() {
+        sessionRepository.save(session(
+                "100888",
+                NOW.minus(Duration.ofHours(2)),
+                NOW.minus(Duration.ofMinutes(2))));
+        sessionRepository.save(session(
+                "fresh-seed",
+                NOW.minus(Duration.ofHours(1)),
+                NOW.minus(Duration.ofMinutes(50))));
+
+        SessionService service = new SessionService(
+                sessionRepository,
+                sessionTurnRepository,
+                mock(SpanRepository.class),
+                mock(RedisMetricsService.class));
+
+        Map<String, Object> page = service.listSessions(
+                NOW.minus(Duration.ofDays(7)), NOW, null, null, null,
+                "100888", null, null, 0, 10);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> content = (List<Map<String, Object>>) page.get("content");
+        assertThat(content).extracting(row -> row.get("sessionId"))
+                .containsExactly("100888");
+        assertThat(page.get("totalElements")).isEqualTo(1L);
+    }
+
     private static Session session(String sessionId, Instant start, Instant end) {
         return Session.builder()
                 .sessionId(sessionId)

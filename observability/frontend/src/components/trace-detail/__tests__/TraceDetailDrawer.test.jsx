@@ -229,6 +229,7 @@ describe('TC-TVD-023/024/025 工具栏交互', () => {
     expect(document.getElementById('tvd-display-menu').textContent).toContain('显示布局');
     fireEvent.click(screen.getByText('精简视图：隐藏瀑布图'));
     expect(screen.getByTestId('trace-drawer').className).toContain('tree-only');
+    expect(screen.getByTestId('trace-drawer').style.getPropertyValue('--tvd-pane')).toBe('38%');
   });
 });
 
@@ -245,10 +246,25 @@ describe('TC-TVD-034/030 瀑布行选中与几何', () => {
     expect(JSON.parse(bar.style.width.replace('%', '') || '0')).toBeGreaterThan(0);
   });
 
-  test('ROOT 概览隐藏起点偏移', () => {
+  test('ROOT 概览隐藏起点偏移；Tokens 放在用量页', () => {
     openDrawer();
     expect(screen.queryByTestId('tvd-dmeta')).toBeInTheDocument();
     expect(screen.getByTestId('tvd-dmeta').textContent).not.toContain('起点 +0ms');
+    expect(screen.getByTestId('tvd-dmeta').textContent).not.toMatch(/thread /);
+    expect(screen.getByTestId('tvd-dmeta').textContent).not.toMatch(/用户 /);
+    fireEvent.click(screen.getByTestId('tvd-dtab-mt'));
+    expect(screen.getByTestId('tvd-root-tokens')).toBeInTheDocument();
+  });
+
+  test('默认 ROOT 展示日历开始结束，不含 epoch', () => {
+    const origin = Date.UTC(2026, 8, 7, 4, 18, 3);
+    openDrawer({ traceStartEpochMs: origin, durationMs: 1500, totalDurationMs: 1500 });
+    expect(screen.getByTestId('tvd-wall-start')).toHaveTextContent('开始 2026-09-07 12:18:03');
+    expect(screen.getByTestId('tvd-wall-end')).toHaveTextContent('结束 2026-09-07 12:18:04');
+    expect(screen.getByTestId('tvd-dmeta').textContent).not.toMatch(/1[0-9]{12}/);
+    expect(screen.getByTestId('tvd-run-id').textContent).toMatch(/Run /);
+    fireEvent.click(screen.getByTestId('tvd-dtab-mt'));
+    expect(screen.queryByTestId('tvd-wallclock-table')).toBeNull();
     expect(screen.getByTestId('tvd-root-tokens')).toBeInTheDocument();
   });
 });
@@ -331,18 +347,42 @@ describe('TC-TVD-066 TVD 对外 API', () => {
 
 describe('TC-TVD-050~052 运行视图', () => {
   test('SVG 画布 + 节点点击 select + START 回概览', () => {
-    openDrawer();
+    const origin = Date.UTC(2026, 8, 7, 4, 18, 3);
+    openDrawer({ traceStartEpochMs: origin, durationMs: 1500, totalDurationMs: 1500 });
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     const svg = screen.getByTestId('tvd-gsvg');
     expect(svg).toBeInTheDocument();
+    expect(Number(svg.getAttribute('width'))).toBeGreaterThan(400);
+    expect(svg.getAttribute('viewBox')).toBeTruthy();
     // 图节点按钮（aria-label）
     const node = svg.querySelector('[data-nodeid="extractParams"]');
     expect(node).toBeTruthy();
     fireEvent.click(node);
     expect(screen.getByTestId('tvd-dtitle')).toHaveTextContent('extractParams');
+    expect(screen.queryByTestId('tvd-wall-start')).toBeNull();
     // START 桩回 ROOT 概览
     fireEvent.click(svg.querySelector('.g-gost'));
     expect(screen.getByTestId('tvd-dtitle')).toHaveTextContent('bank.transfer');
+    expect(screen.getByTestId('tvd-wall-start')).toHaveTextContent('开始 2026-09-07 12:18:03');
+    expect(screen.getByTestId('tvd-wall-end')).toHaveTextContent('结束 2026-09-07 12:18:04');
+    expect(screen.getByTestId('tvd-run-id').textContent).toMatch(/Run /);
+    expect(screen.getByTestId('tvd-graph-source')).toHaveTextContent('业务步骤链');
+    expect(screen.getByTestId('tvd-graphview').textContent).not.toMatch(/图定义快照|业务步骤链/);
+  });
+
+  test('路径图提供放大缩小；无测量宽度时默认 100%', () => {
+    openDrawer();
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    const svg = screen.getByTestId('tvd-gsvg');
+    const w0 = Number(svg.getAttribute('width'));
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('100%');
+    expect(screen.getByTestId('tvd-gzoom-out').textContent).not.toMatch(/缩小/);
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    expect(Number(screen.getByTestId('tvd-gsvg').getAttribute('width'))).toBeGreaterThan(w0);
+    expect(screen.getByTestId('tvd-gzoom-pct')).not.toHaveTextContent('100%');
+    fireEvent.click(screen.getByTestId('tvd-gzoom-out'));
+    expect(Number(screen.getByTestId('tvd-gsvg').getAttribute('width'))).toBe(w0);
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('100%');
   });
 
   test('09-A 降级链：无 GRAPH_RUN 的 trace 渲染业务步骤链（不再空白）', () => {
@@ -511,6 +551,41 @@ describe('0906 四轮 慢标 / token / IO / 运行视图箭头', () => {
     expect(screen.getByTestId('tvd-io-current')).toBeInTheDocument();
   });
 
+  test('图节点输出用「节点输出」而不是 ASSISTANT', () => {
+    const withNodeIo = {
+      ...trace,
+      spanTree: [{
+        ...trace.spanTree[0],
+        children: [{
+          spanId: 'node-balance',
+          parentSpanId: 'graph-run',
+          operationName: 'agent.graph.node executeBalanceQuery',
+          spanKind: 'GRAPH_NODE',
+          nodeId: 'executeBalanceQuery',
+          outcome: 'OK',
+          durationMs: 80,
+          ioPrompt: '{"_latestUserInput":"查一下我的账户余额"}',
+          ioResponse: '{"_latestUserInput":"查一下我的账户余额","_outputContent":"您的活期余额为 12,345.67 元"}',
+          attributes: {},
+          children: [],
+        }],
+      }],
+      waterfallSpans: [
+        { spanId: 'graph-run', startOffsetMs: 0, durationMs: 1500 },
+        { spanId: 'node-balance', startOffsetMs: 60, durationMs: 80 },
+      ],
+    };
+    openDrawer(withNodeIo);
+    fireEvent.click(document.querySelector('[data-id="node-balance"]'));
+    fireEvent.click(screen.getByTestId('tvd-dtab-in'));
+    expect(screen.getByTestId('tvd-io-in').textContent).toMatch(/节点输入/);
+    expect(screen.getByTestId('tvd-io-in').textContent).not.toMatch(/ASSISTANT/);
+    fireEvent.click(screen.getByTestId('tvd-dtab-out'));
+    expect(screen.getByTestId('tvd-io-out').textContent).toMatch(/节点输出/);
+    expect(screen.getByTestId('tvd-io-out').textContent).toContain('您的活期余额');
+    expect(screen.getByTestId('tvd-io-out').querySelector('.tvd-role.assistant')).toBeNull();
+  });
+
   test('UT-IO-03 点 LLM 行保留 CRLF SYSTEM 并打开输入页', () => {
     const withIo = {
       ...trace,
@@ -572,6 +647,13 @@ describe('0906 四轮 慢标 / token / IO / 运行视图箭头', () => {
     expect(screen.getByTestId('tvd-io-context').textContent).toMatch(/转人工/);
     expect(screen.getByTestId('tvd-io-context').querySelector('.tvd-role.user')).toBeNull();
     expect(screen.getByTestId('tvd-io-current').textContent).toMatch(/李白/);
+    expect(screen.getByTestId('tvd-io-context-read')).toBeInTheDocument();
+    expect(screen.getByTestId('tvd-io-context').querySelectorAll('[data-testid="tvd-io-context-read"]').length).toBe(1);
+    expect(screen.getByTestId('tvd-io-context-turns').textContent).not.toMatch(/全屏查看/);
+    fireEvent.click(screen.getByTestId('tvd-io-context-read'));
+    expect(screen.getByTestId('tvd-readmodal')).toBeInTheDocument();
+    expect(screen.getByTestId('tvd-read-table').textContent).toMatch(/第 1 轮/);
+    expect(screen.getByTestId('tvd-read-table').textContent).toMatch(/转人工/);
   });
 
   test('UT-GRAPH-01 START/END 箭头；水平链无 LLM 主节点', () => {
@@ -580,6 +662,10 @@ describe('0906 四轮 慢标 / token / IO / 运行视图箭头', () => {
     const svg = screen.getByTestId('tvd-gsvg');
     expect(svg.querySelector('[data-testid="tvd-g-start-arrow"]')).toBeTruthy();
     expect(svg.querySelector('[data-testid="tvd-g-end-arrow"]')).toBeTruthy();
+    const startD = svg.querySelector('[data-testid="tvd-g-start-arrow"]')?.getAttribute('d') || '';
+    const startXs = [...startD.matchAll(/(-?[\d.]+),/g)].map((m) => Number(m[1]));
+    expect(startXs.length).toBeGreaterThanOrEqual(2);
+    expect(startXs[startXs.length - 1] - startXs[0]).toBeGreaterThanOrEqual(40);
     const mainLlm = [...svg.querySelectorAll('.g-node[data-kind="llm"]')]
       .filter((n) => n.getAttribute('data-llm-branch') !== 'true');
     expect(mainLlm).toHaveLength(0);
@@ -753,17 +839,85 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     expect(exX).toBeGreaterThanOrEqual(clusterX);
   });
 
-  test('UT-TGL-01 默认按状态着色点亮；展开原子步骤默认置灰', () => {
+  test('UT-TGL-01 按状态着色默认生效但不占工具栏；展开原子步骤默认关', () => {
     render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
-    const colorBtn = screen.getByTestId('tvd-gcolor');
-    expect(colorBtn).toHaveClass('on');
-    expect(colorBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('tvd-gcolor')).toBeNull();
+    const extract = screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="extractParams"] .g-box');
+    expect(extract?.style.fill || extract?.getAttribute('fill') || '').toMatch(/240,\s*253,\s*244|#f0fdf4|#fafafa/);
     const expandBtn = screen.getByTestId('tvd-gexpand');
     expect(expandBtn).toHaveClass('off');
     expect(expandBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(expandBtn);
     expect(expandBtn).toHaveClass('on');
+  });
+
+  test('UT-KIND-01 类型芯片独立显隐，隐藏而非变淡', () => {
+    render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    const nodeChip = screen.getByTestId('tvd-gkind-node');
+    expect(nodeChip).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(nodeChip);
+    expect(nodeChip).toHaveAttribute('aria-pressed', 'false');
+    expect(nodeChip).toHaveClass('off');
+    const extract = screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="extractParams"]');
+    expect(extract.className.baseVal || extract.getAttribute('class')).toMatch(/legend-hide/);
+    const router = screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="paramRouter"]');
+    expect(router.className.baseVal || router.getAttribute('class')).not.toMatch(/legend-hide/);
+    const agent = [...screen.getByTestId('tvd-gsvg').querySelectorAll('.g-node')].find((n) => (n.textContent || '').includes('L0-DomainRouter'));
+    expect(agent.className.baseVal || agent.getAttribute('class')).not.toMatch(/legend-hide/);
+    expect(screen.getByTestId('tvd-gkind-layer')).toHaveTextContent('层路由');
+    expect(screen.queryByTestId('tvd-gkind-agent')).toBeNull();
+    expect(agent.textContent).toMatch(/层路由/);
+    expect(agent.textContent).not.toMatch(/Agent/);
+  });
+
+  test('展开原子步骤后同层节点让出 LLM 高度', () => {
+    const trace = transferDefTrace();
+    const graph = trace.spanTree[0].children.find((c) => c.spanKind === 'GRAPH_RUN');
+    graph.children.push({
+      spanId: 'node-ask-amt',
+      parentSpanId: 'graph-run',
+      spanKind: 'GRAPH_NODE',
+      operationName: 'agent.graph.node askAmount',
+      nodeId: 'askAmount',
+      durationMs: 200,
+      attributes: {},
+      children: [{
+        spanId: 'llm-amt',
+        parentSpanId: 'node-ask-amt',
+        spanKind: 'GEN_AI',
+        operationName: 'qwen3-30b-a3b',
+        durationMs: 180,
+        attributes: {},
+        children: [],
+      }],
+    });
+    trace.waterfallSpans.push(
+      { spanId: 'node-ask-amt', startOffsetMs: 3930, durationMs: 200 },
+      { spanId: 'llm-amt', startOffsetMs: 3935, durationMs: 180 },
+    );
+    render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    fireEvent.click(screen.getByTestId('tvd-gexpand'));
+    const svg = screen.getByTestId('tvd-gsvg');
+    const askY = Number(svg.querySelector('[data-nodeid="askAmount"] rect')?.getAttribute('y') || 0);
+    const llmRect = svg.querySelector('[data-llm-branch="true"] rect');
+    const llmY = Number(llmRect?.getAttribute('y') || 0);
+    const llmH = Number(llmRect?.getAttribute('height') || 0);
+    const nextY = Number(svg.querySelector('[data-nodeid="executeTransfer"] rect')?.getAttribute('y') || 0);
+    expect(llmY).toBeGreaterThan(askY);
+    expect(nextY).toBeGreaterThanOrEqual(llmY + llmH);
+  });
+
+  test('画布左键拖动进入平移态', () => {
+    openDrawer();
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    const sc = screen.getByTestId('tvd-gscroll');
+    fireEvent.pointerDown(sc, { button: 0, clientX: 40, clientY: 40 });
+    expect(sc.className).toMatch(/is-panning/);
+    fireEvent.pointerUp(sc);
+    expect(sc.className).not.toMatch(/is-panning/);
   });
 
   test('UT-NAV-01 上一条/下一条按当前列表跳转', () => {
@@ -794,11 +948,136 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     expect(onNavigate).toHaveBeenCalledWith({ traceId: 'trace-c' });
   });
 
+  test('跨页上一条/下一条走 onNavigateAdjacent', () => {
+    const onNavigate = vi.fn();
+    const onNavigateAdjacent = vi.fn();
+    render(
+      <TraceDetailDrawer
+        visible
+        trace={transferDefTrace()}
+        traces={[{ traceId: '4dc4e484-fixture' }]}
+        onClose={() => {}}
+        onNavigate={onNavigate}
+        navCanPrev
+        navCanNext
+        onNavigateAdjacent={onNavigateAdjacent}
+      />,
+    );
+    const prev = screen.getByTestId('tvd-prev');
+    const next = screen.getByTestId('tvd-next');
+    expect(prev).not.toBeDisabled();
+    expect(next).not.toBeDisabled();
+    fireEvent.click(prev);
+    fireEvent.click(next);
+    expect(onNavigateAdjacent).toHaveBeenCalledWith('prev');
+    expect(onNavigateAdjacent).toHaveBeenCalledWith('next');
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
   test('UT-LOC-01 瀑布视图隐藏定位；运行视图显示', () => {
     render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
     expect(screen.queryByTestId('tvd-dloc')).toBeNull();
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     expect(screen.getByTestId('tvd-dloc')).toBeTruthy();
+  });
+});
+
+describe('0907 多意图 composite 运行路径画布', () => {
+  function orchTrace() {
+    const interpret = (runId) => ({
+      spanId: runId,
+      spanKind: 'GRAPH_RUN',
+      operationName: 'agent.graph.run WealthInterpretGraph',
+      graphId: 'WealthInterpretGraph',
+      durationMs: 80,
+      attributes: { 'graph.id': 'WealthInterpretGraph' },
+      children: [
+        { spanId: `${runId}-ex`, parentSpanId: runId, spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node extractParams', nodeId: 'extractParams', durationMs: 10, attributes: {}, children: [] },
+        { spanId: `${runId}-pr`, parentSpanId: runId, spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node paramRouter', nodeId: 'paramRouter', durationMs: 2, attributes: {}, children: [] },
+        { spanId: `${runId}-exw`, parentSpanId: runId, spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node executeWealthInterpret', nodeId: 'executeWealthInterpret', durationMs: 20, attributes: {}, children: [] },
+      ],
+    });
+    return {
+      traceId: '018c02cbb84415c5bf277a3239d013b1',
+      intent: 'ORCHESTRATION',
+      totalDurationMs: 3000,
+      spanTree: [{
+        spanId: 'http-root',
+        spanKind: 'HTTP',
+        operationName: 'HTTP POST /api/bank/chat',
+        durationMs: 3000,
+        attributes: {},
+        children: [
+          { spanId: 'l0', spanKind: 'AGENT', operationName: 'L0-DomainRouter', durationMs: 8, attributes: {}, children: [] },
+          { spanId: 'l1', spanKind: 'AGENT', operationName: 'L1-SubGraphRouter', durationMs: 12, attributes: {}, children: [] },
+          { spanId: 'plan', spanKind: 'GEN_AI', operationName: 'Planner-LLM', durationMs: 40, attributes: {}, children: [] },
+          interpret('g1'),
+          interpret('g2'),
+          interpret('g3'),
+          {
+            spanId: 'gcmp',
+            spanKind: 'GRAPH_RUN',
+            operationName: 'agent.graph.run PortfolioCompareGraph',
+            graphId: 'PortfolioCompareGraph',
+            durationMs: 90,
+            attributes: { 'graph.id': 'PortfolioCompareGraph' },
+            children: [
+              { spanId: 'c-ex', parentSpanId: 'gcmp', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node extractParams', nodeId: 'extractParams', durationMs: 10, attributes: {}, children: [] },
+              { spanId: 'c-pr', parentSpanId: 'gcmp', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node paramRouter', nodeId: 'paramRouter', durationMs: 2, attributes: {}, children: [] },
+              { spanId: 'c-go', parentSpanId: 'gcmp', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node executePortfolioCompare', nodeId: 'executePortfolioCompare', durationMs: 30, attributes: {}, children: [] },
+            ],
+          },
+        ],
+      }],
+      waterfallSpans: [
+        { spanId: 'http-root', startOffsetMs: 0, durationMs: 3000 },
+        { spanId: 'l0', startOffsetMs: 1, durationMs: 8 },
+        { spanId: 'l1', startOffsetMs: 10, durationMs: 12 },
+        { spanId: 'plan', startOffsetMs: 30, durationMs: 40 },
+        { spanId: 'g1', startOffsetMs: 80, durationMs: 80 },
+        { spanId: 'g1-ex', startOffsetMs: 81, durationMs: 10 },
+        { spanId: 'g1-pr', startOffsetMs: 92, durationMs: 2 },
+        { spanId: 'g1-exw', startOffsetMs: 95, durationMs: 20 },
+        { spanId: 'g2', startOffsetMs: 170, durationMs: 80 },
+        { spanId: 'g2-ex', startOffsetMs: 171, durationMs: 10 },
+        { spanId: 'g2-pr', startOffsetMs: 182, durationMs: 2 },
+        { spanId: 'g2-exw', startOffsetMs: 185, durationMs: 20 },
+        { spanId: 'g3', startOffsetMs: 260, durationMs: 80 },
+        { spanId: 'g3-ex', startOffsetMs: 261, durationMs: 10 },
+        { spanId: 'g3-pr', startOffsetMs: 272, durationMs: 2 },
+        { spanId: 'g3-exw', startOffsetMs: 275, durationMs: 20 },
+        { spanId: 'gcmp', startOffsetMs: 350, durationMs: 90 },
+        { spanId: 'c-ex', startOffsetMs: 351, durationMs: 10 },
+        { spanId: 'c-pr', startOffsetMs: 362, durationMs: 2 },
+        { spanId: 'c-go', startOffsetMs: 365, durationMs: 30 },
+      ],
+      graphDefinition: JSON.stringify({
+        graphId: 'WealthInterpretGraph',
+        nodes: [
+          { id: 'extractParams' }, { id: 'paramRouter' }, { id: 'askProductName' },
+          { id: 'executeWealthInterpret' }, { id: 'cancelExecution' },
+        ],
+        edges: [
+          { from: 'extractParams', to: 'paramRouter' },
+          { from: 'paramRouter', cond: { ALL_GOOD: 'executeWealthInterpret', ASK: 'askProductName', CANCEL: 'cancelExecution' } },
+        ],
+      }),
+    };
+  }
+
+  test('多 GRAPH_RUN 不把第一条 Interpret 定义当底图，画出 Compare 与三次 extract', () => {
+    render(<TraceDetailDrawer visible trace={orchTrace()} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    const svg = screen.getByTestId('tvd-gsvg');
+    expect(svg.textContent).toMatch(/PortfolioCompareGraph/);
+    expect(svg.textContent).toMatch(/WealthInterpretGraph #1/);
+    expect(svg.textContent).toMatch(/WealthInterpretGraph #3/);
+    expect(svg.textContent).toMatch(/executePortfolioCompare/);
+    expect(svg.textContent).toMatch(/编排/);
+    expect(svg.textContent).not.toMatch(/askProductName/);
+    expect(svg.querySelectorAll('[data-testid="tvd-g-cluster"]')).toHaveLength(4);
+    expect(svg.querySelectorAll('[data-nodeid="extractParams"]')).toHaveLength(4);
+    expect(svg.querySelector('[data-nodeid="executePortfolioCompare"]')).toBeTruthy();
   });
 });
 

@@ -27,6 +27,11 @@ class TraceQueryServiceListProjectionTest {
 
     private static SpanEntity span(String id, String parent, String kind, String op,
                                    long startMs, long durMs) {
+        return span(id, parent, kind, op, startMs, durMs, null);
+    }
+
+    private static SpanEntity span(String id, String parent, String kind, String op,
+                                   long startMs, long durMs, String attributesJson) {
         SpanEntity e = new SpanEntity();
         e.setTraceId("t-list");
         e.setSpanId(id);
@@ -37,6 +42,9 @@ class TraceQueryServiceListProjectionTest {
         e.setEndTime(Instant.ofEpochMilli(startMs + durMs));
         e.setDurationMs(durMs);
         e.setStatusCode("OK");
+        if (attributesJson != null) {
+            e.setAttributes(attributesJson);
+        }
         return e;
     }
 
@@ -86,5 +94,37 @@ class TraceQueryServiceListProjectionTest {
         TraceListVO vo = listVo(spans);
         assertEquals("ChatService", vo.getAgentChain());
         assertEquals(3150L, vo.getDurationMs());
+    }
+
+    @Test
+    void listIntentJoinsRouterStepsInTimeOrder() throws Exception {
+        long t0 = 1_000_000L;
+        List<SpanEntity> spans = List.of(
+                span("http", null, "SERVER", "HTTP POST /api/bank/chat", t0, 1880),
+                span("l0", "http", "INTERNAL", "L0-DomainRouter", t0 + 10, 20,
+                        "{\"intent\":\"TRANSFER\",\"routing.mode\":\"deterministic\"}"),
+                span("l1c", "http", "INTERNAL", "L1-ContextRouter", t0 + 40, 5,
+                        "{\"intent\":\"SWITCH\",\"routing.mode\":\"short_circuit\"}"),
+                span("l1s", "http", "INTERNAL", "L1-SubGraphRouter", t0 + 50, 400,
+                        "{\"intent\":\"TRANSFER\",\"routing.mode\":\"llm\"}")
+        );
+        TraceListVO vo = listVo(spans);
+        assertEquals("TRANSFER->SWITCH->TRANSFER", vo.getIntent());
+    }
+
+    @Test
+    void listIntentForOrchestrationWithoutL1IsOrchestration() throws Exception {
+        long t0 = 1_000_000L;
+        List<SpanEntity> spans = List.of(
+                span("http", null, "SERVER", "HTTP POST /api/bank/chat", t0, 4200),
+                span("l0", "http", "INTERNAL", "L0-DomainRouter", t0 + 8, 40,
+                        "{\"intent\":\"ORCHESTRATION\",\"routing.mode\":\"deterministic\"}"),
+                span("llm", "http", "INTERNAL", "qwen3-30b-a3b-LLM:qwen3-30b-a3b", t0 + 80, 900),
+                span("g1", "http", "INTERNAL", "agent.graph.run AccountBalanceGraph", t0 + 1000, 800),
+                span("g2", "http", "INTERNAL", "agent.graph.run WealthPurchaseGraph", t0 + 1900, 2200)
+        );
+        TraceListVO vo = listVo(spans);
+        assertEquals("ORCHESTRATION", vo.getIntent());
+        assertEquals("WealthPurchaseGraph", vo.getAgentChain());
     }
 }

@@ -59,11 +59,16 @@ public class TraceQueryService {
      */
     public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
                                          String userId, String statusCode, int limit) {
+        return listTraces(from, intent, sessionId, userId, statusCode, null, null, limit);
+    }
+
+    public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
+                                         String userId, String statusCode,
+                                         String traceId, String agent, int limit) {
         if (from == null) from = Instant.now().minusSeconds(7 * 86400);
         if (limit <= 0) limit = 50;
 
-        // 按 trace_id 去重枚举（不再依赖根 span 语义，规避 OTLP 导出 span 被误判为根导致列表为空）
-        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, limit);
+        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
         all.sort((a, b) -> {
             if (a.getTimestamp() == null) return 1;
             if (b.getTimestamp() == null) return -1;
@@ -78,14 +83,20 @@ public class TraceQueryService {
     public Map<String, Object> listTracesPaginated(Instant from, String intent, String sessionId,
                                                     String userId, String statusCode, int limit,
                                                     int page, int size) {
+        return listTracesPaginated(from, intent, sessionId, userId, statusCode, null, null, limit, page, size);
+    }
+
+    public Map<String, Object> listTracesPaginated(Instant from, String intent, String sessionId,
+                                                    String userId, String statusCode,
+                                                    String traceId, String agent, int limit,
+                                                    int page, int size) {
         if (from == null) from = Instant.now().minusSeconds(7 * 86400);
         if (size <= 0) size = 10;
         if (size > 200) size = 200;
         if (page < 0) page = 0;
         if (limit <= 0) limit = 500;
 
-        // 按 trace_id 去重枚举（不再依赖根 span 语义，规避 OTLP 导出 span 被误判为根导致列表为空）
-        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, limit);
+        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
         all.sort((a, b) -> {
             if (a.getTimestamp() == null) return 1;
             if (b.getTimestamp() == null) return -1;
@@ -384,7 +395,8 @@ public class TraceQueryService {
             return null;
         }
         for (var s : spans) {
-            if (!isL0EnvelopeName(s.getOperationName())) {
+            String op = s.getOperationName();
+            if (!isL0EnvelopeName(op) && !isChatHttpName(op)) {
                 continue;
             }
             Map<String, String> attrs = parseAttributes(s.getAttributes());
@@ -419,6 +431,10 @@ public class TraceQueryService {
             return true;
         }
         return name.contains("DomainRouter") && !name.contains(":");
+    }
+
+    static boolean isChatHttpName(String operationName) {
+        return operationName != null && operationName.contains("/api/bank/chat");
     }
 
     private boolean containsGraphStructure(List<SpanEntity> spans) {
@@ -762,7 +778,7 @@ public class TraceQueryService {
         List<SpanEntity> biz = new ArrayList<>();
         for (var s : spans) {
             String op = s.getOperationName();
-            if (op != null && (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:"))) {
+            if (op != null && isRouterOperation(op)) {
                 biz.add(s);
             }
         }
@@ -788,22 +804,18 @@ public class TraceQueryService {
         // 取最后一段（最近一次用户请求）
         List<SpanEntity> seg = segments.get(segments.size() - 1);
 
-        // 意图：优先 L2 业务名，其次 L0 领域
-        String intent = null;
-        String l0Domain = null;
+        // 意图：业务流里各层路由/识别结果按时序拼接，如 TRANSFER->SWITCH->TRANSFER
+        List<String> intentSteps = new ArrayList<>();
         for (var s : seg) {
-            String op = s.getOperationName();
-            Map<String, String> a = parseAttributes(s.getAttributes());
-            if (op.startsWith("L0:") || op.contains("DomainRouter")) {
-                String it = a.get("intent");
-                if (it != null && !it.isBlank()) l0Domain = normalizeDomain(it);
+            String step = routerIntentStep(s);
+            if (step == null || step.isBlank()) {
+                continue;
             }
-            if (op.startsWith("L2:")) {
-                String bizName = businessNameOf(s);
-                if (bizName != null && !bizName.isBlank()) intent = normalizeDomain(bizName);
+            if (intentSteps.isEmpty() || !step.equals(intentSteps.get(intentSteps.size() - 1))) {
+                intentSteps.add(step);
             }
         }
-        if (intent == null) intent = l0Domain != null ? l0Domain : "未识别";
+        String intent = intentSteps.isEmpty() ? "未识别" : String.join("->", intentSteps);
 
         // Agent 路径：L0 → L1 → (L2 业务名)
         boolean hasL0 = false, hasL1 = false;
@@ -832,7 +844,47 @@ public class TraceQueryService {
         if (up.contains("BILL")) return "BILL_QUERY";
         if (up.contains("CHAT")) return "CHAT";
         if (up.contains("UNSUPPORTED")) return "UNSUPPORTED";
+        if (up.contains("ORCHESTRATION")) return "ORCHESTRATION";
         return "未识别";
+    }
+
+    /** L0/L1 路由器上的识别结果；ContextRouter 保留 SWITCH/FOLLOW/CANCEL。 */
+    private String routerIntentStep(SpanEntity span) {
+        String op = span.getOperationName();
+        if (op == null || op.isBlank()) {
+            return null;
+        }
+        if (!isRouterOperation(op)) {
+            return null;
+        }
+        Map<String, String> attrs = parseAttributes(span.getAttributes());
+        String raw = attrs.get("intent");
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String up = raw.trim().toUpperCase();
+        if (up.equals("SWITCH") || up.equals("FOLLOW") || up.equals("FOLLOW_UP")
+                || up.equals("CANCEL") || up.equals("RESUME")) {
+            return up.equals("FOLLOW_UP") ? "FOLLOW" : up;
+        }
+        String domain = normalizeDomain(raw);
+        return "未识别".equals(domain) ? raw.trim() : domain;
+    }
+
+    private static boolean isRouterOperation(String op) {
+        if (op == null || op.isBlank()) {
+            return false;
+        }
+        if (op.contains("-LLM") || op.toLowerCase().startsWith("llm:")) {
+            return false;
+        }
+        return op.contains("DomainRouter")
+                || op.contains("ContextRouter")
+                || op.contains("SubGraphRouter")
+                || op.contains("ChatService")
+                || op.startsWith("L0:")
+                || op.startsWith("L0-")
+                || op.startsWith("L1-");
     }
 
     /**
@@ -1113,7 +1165,7 @@ public class TraceQueryService {
 
     // ==================== 列表 VO 构建 ====================
 
-    /** 列表「有业务」判定：兼容旧 L0:/llm: 前缀与现名 L0-DomainRouter / *-LLM: / agent.graph.* */
+    /** 列表「有业务」判定：兼容旧 L0:/llm: 前缀与现名 L0-DomainRouter / *-LLM: / agent.graph.*。须与 SpanRepository.findBusinessTraceIdsSince 同口径。 */
     private boolean isListBusinessSpan(SpanEntity s) {
         if (s == null) return false;
         String op = s.getOperationName();
@@ -1207,15 +1259,21 @@ public class TraceQueryService {
      * 被截断挤出枚举窗口 → 列表"先有一条、后变空"。业务 trace 数据本身已持久化在 H2 spans 表。
      */
     private List<TraceListVO> collectTraceListVOs(Instant from, String intent, String sessionId,
-                                                  String userId, String statusCode, int limit) {
-        int cap = Math.min(Math.max(limit * 4, 500), 2000);
-        List<String> traceIds = spanRepository.findBusinessTraceIdsSince(from, cap);
-        if (traceIds.isEmpty()) {
-            return new ArrayList<>();
+                                                  String userId, String statusCode,
+                                                  String traceId, String agent, int limit) {
+        List<String> traceIds;
+        if (traceId != null && !traceId.isBlank()) {
+            traceIds = resolveTraceIds(traceId);
+            if (traceIds.isEmpty()) {
+                return new ArrayList<>();
+            }
+        } else {
+            int cap = Math.min(Math.max(limit * 4, 500), 2000);
+            traceIds = spanRepository.findBusinessTraceIdsSince(from, cap);
+            if (traceIds.isEmpty()) {
+                return new ArrayList<>();
+            }
         }
-        // 0905 性能修复：原实现为 N+1 —— 每个 trace 单独发一次 findByTraceIdOrderByStartTimeAsc
-        // （cap 最大 500 → 每次列表请求最多 501 次 H2 查询，耗时随 trace 数线性上涨至秒级）。
-        // 现改为单次 IN 批量取回 + 内存按 traceId 分组，查询数从 O(N) 降到 O(1)。
         List<SpanEntity> allSpans = spanRepository.findByTraceIdIn(traceIds);
         Map<String, List<SpanEntity>> spansByTrace = new HashMap<>();
         for (SpanEntity s : allSpans) {
@@ -1227,27 +1285,26 @@ public class TraceQueryService {
         for (String tid : traceIds) {
             List<SpanEntity> spans = spansByTrace.get(tid);
             if (spans == null || spans.isEmpty()) continue;
-            // 与 findByTraceIdOrderByStartTimeAsc 等价的排序（按开始时间升序）
             spans.sort(Comparator.comparing(SpanEntity::getStartTime,
                     Comparator.nullsLast(Comparator.naturalOrder())));
             TraceListVO vo = buildTraceListVOFromSpans(spans);
-            if (vo == null) continue; // 无业务 span（OTLP 导出自 trace / 无埋点请求）→ 跳过
+            if (vo == null) continue;
 
-            // 意图过滤
             if (intent != null && !intent.isBlank()) {
                 if (vo.getIntent() == null || !vo.getIntent().toUpperCase().contains(intent.toUpperCase())) continue;
             }
-            // sessionId 过滤
             if (sessionId != null && !sessionId.isBlank()) {
                 if (vo.getSessionId() == null || !vo.getSessionId().contains(sessionId)) continue;
             }
-            // userId 过滤
             if (userId != null && !userId.isBlank()) {
                 if (vo.getUserId() == null || !vo.getUserId().contains(userId)) continue;
             }
-            // statusCode 过滤
             if (statusCode != null && !statusCode.isBlank()) {
                 if (vo.getStatusCode() == null || !vo.getStatusCode().equalsIgnoreCase(statusCode)) continue;
+            }
+            if (agent != null && !agent.isBlank()) {
+                String chain = vo.getAgentChain() == null ? "" : vo.getAgentChain();
+                if (!chain.toUpperCase().contains(agent.toUpperCase())) continue;
             }
             result.add(vo);
         }
@@ -1279,6 +1336,28 @@ public class TraceQueryService {
             }
         }
         return result;
+    }
+
+    /**
+     * 列表按 traceId 查询：先精确，再前缀（兼容输入框里贴了截断 hex）。
+     * 不走时间窗枚举，避免目标 trace 不在最近 cap 条业务 trace 里时查不到。
+     */
+    private List<String> resolveTraceIds(String raw) {
+        String needle = sanitizeTraceIdQuery(raw);
+        if (needle.length() < 6) {
+            return List.of();
+        }
+        List<SpanEntity> exact = spanRepository.findByTraceIdOrderByStartTimeAsc(needle);
+        if (!exact.isEmpty()) {
+            return List.of(needle);
+        }
+        List<String> prefixed = spanRepository.findTraceIdsByPrefix(needle, 50);
+        return prefixed == null ? List.of() : prefixed;
+    }
+
+    static String sanitizeTraceIdQuery(String raw) {
+        if (raw == null) return "";
+        return raw.trim().replace("…", "").replace("...", "").replaceAll("[^A-Za-z0-9-]", "");
     }
 
     /**
@@ -1726,7 +1805,7 @@ public class TraceQueryService {
         if (op.matches("(?i)^L[012][^:]*:.*")) return "GEN_AI";
         // AGENT：路由/编排决策（DomainRouter：agent.router L0）
         if (lower.startsWith("agent.router")) return "AGENT";
-        if (op.matches("(?i)^L\\d+-(DomainRouter|ContextRouter|SubGraphRouter|ChatService)$")) return "AGENT";
+        if (op.matches("(?i)^L\\d+-[A-Za-z0-9_]+$")) return "AGENT";
         // TOOL / HTTP / DB
         if (lower.startsWith("tool") || lower.contains("tool.") || attrs.containsKey("tool.name")) return "TOOL";
         if (attrs.containsKey("http.request.method") || attrs.containsKey("http.response.status_code")

@@ -62,23 +62,37 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
     List<SpanEntity> findByTraceIdIn(List<String> traceIds);
 
     /**
+     * 按 traceId 前缀查找（列表精确查询：UI 可能只贴了截断后的 hex）。
+     */
+    @Query(value = "SELECT trace_id FROM spans WHERE trace_id LIKE CONCAT(:prefix, '%') "
+            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
+            nativeQuery = true)
+    List<String> findTraceIdsByPrefix(@Param("prefix") String prefix, @Param("cap") int cap);
+
+    /**
      * 获取时间范围内所有不重复的 traceId
      */
     @Query("SELECT DISTINCT s.traceId FROM SpanEntity s WHERE s.startTime >= :from")
     List<String> findDistinctTraceIdsSince(@Param("from") Instant from);
 
     /**
-     * 获取时间范围内含业务 span（L0/L1/L2/llm）的去重 traceId，按最近开始时间倒序，最多 cap 条。
+     * 获取时间范围内含业务 span 的去重 traceId，按最近开始时间倒序，最多 cap 条。
+     *
+     * 必须与 {@code TraceQueryService#isListBusinessSpan} 同口径：现名是
+     * {@code L0-DomainRouter} / {@code *-LLM:} / {@code agent.graph.*}，不再只有旧前缀
+     * {@code L0:} / {@code llm:}。编排 trace 通常没有 L1，旧 SQL 会把它们整条挤出列表。
      *
      * 背景：OTel Java Agent 会为 @Scheduled 方法（如 SessionOutboxDispatcher.dispatchOnce 每 2s 一次）
-     * 以及 OTLP 导出自身创建大量无业务语义的噪声 trace（单 span、无 L0/L1/L2/llm）。
-     * 旧逻辑 findDistinctTraceIdsSince 无序枚举全部 trace 后才在内存中过滤业务 trace，
-     * 噪声超过枚举上限（500/2000）时业务 trace 被截断挤出 → trace 列表为空。
-     * 此查询把业务过滤下推到 SQL，保证只枚举业务 trace 且按时间倒序返回。
+     * 以及 OTLP 导出自身创建大量无业务语义的噪声 trace。旧逻辑 findDistinctTraceIdsSince
+     * 无序枚举后才在内存过滤，噪声超过 cap 时业务 trace 被挤出 → 列表为空。
      */
     @Query(value = "SELECT trace_id FROM spans WHERE start_time >= :from "
-            + "AND (operation_name LIKE 'L0:%' OR operation_name LIKE 'L1%' "
-            + "OR operation_name LIKE 'L2:%' OR operation_name LIKE 'llm:%') "
+            + "AND (operation_name LIKE 'L0%' OR operation_name LIKE 'L1%' "
+            + "OR operation_name LIKE 'L2%' OR operation_name LIKE 'llm:%' "
+            + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
+            + "OR operation_name LIKE '%DomainRouter%' OR operation_name LIKE '%ContextRouter%' "
+            + "OR operation_name LIKE '%SubGraphRouter%' OR operation_name LIKE '%ChatService%' "
+            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%') "
             + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
             nativeQuery = true)
     List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap);

@@ -184,6 +184,8 @@ class TraceWaterfallSemanticTest {
         assertSpanKind("L1-ContextRouter", "{}", "AGENT");
         assertSpanKind("L1-SubGraphRouter", "{}", "AGENT");
         assertSpanKind("L1-ChatService", "{}", "AGENT");
+        assertSpanKind("L2-WEALTH_FILTER", "{}", "AGENT");
+        assertSpanKind("L2-ORCHESTRATION", "{}", "AGENT");
         assertSpanKind("RAG:retrieve", "{}", "RAG");
         assertSpanKind("MCP:queryRate", "{}", "MCP");
         assertSpanKind("skill:transfer", "{}", "SKILL");
