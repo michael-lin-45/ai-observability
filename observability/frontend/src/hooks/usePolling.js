@@ -48,5 +48,5 @@ export default function usePolling(callback, intervalMs = 3000, enabled = true) 
       clearInterval(timer);
       runningRef.current = false;
     };
-  }, [intervalMs, enabled]);
+  }, [intervalMs, enabled, callback]);
 }

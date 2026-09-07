@@ -10,7 +10,6 @@ import Typography from 'antd/es/typography';
 import { ReloadOutlined } from '@ant-design/icons';
 import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
-import SessionReplay from './SessionReplay';
 import { useAppContext } from '../context/AppContext';
 import { registerNavigate } from '../utils/nav';
 
@@ -244,9 +243,6 @@ function AppLayout() {
           </RouteErrorBoundary>
         </Content>
       </Layout>
-
-      {/* 全局会话回放（响应 openSessionReplay / session:replay） */}
-      <SessionReplay />
     </Layout>
   );
 }

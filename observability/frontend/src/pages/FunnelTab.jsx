@@ -9,7 +9,6 @@ import InsightKpiCard, { DemoBadge } from '../components/InsightKpiCard';
 import ReactEChartsCore from '../components/charts/EChart';
 import { fetchConversionFunnel } from '../api/client';
 import { toFunnelChartData, isEmpty } from '../services/insightAdapters';
-import { getConversionFunnelMock } from '../services/mockInsights';
 
 /**
  * FunnelTab — 业务转化漏斗 TAB（改造版）。
@@ -20,7 +19,7 @@ import { getConversionFunnelMock } from '../services/mockInsights';
  * - 漏斗明细表：放弃率阈值着色 + 最大放弃阶段高亮
  * - 流失画像 3 表（按意图 / 渠道 / 时段，接 mock 兜底修复空画像）
  *
- * 真实优先、空则 Mock：fetch 失败/空 → getConversionFunnelMock()（docs/system_design.md §1.2）。
+ * 真实优先、空则空态：fetch 失败/空 → 不回填 mock。
  */
 function FunnelTab() {
   const [loading, setLoading] = useState(true);
@@ -35,8 +34,8 @@ function FunnelTab() {
       // 真实优先：失败/空 → 回退 mock
       const data = await fetchConversionFunnel().catch(() => null);
       const isRealEmpty = isEmpty(data);
-      setFunnelData(isRealEmpty ? getConversionFunnelMock() : data);
-      setDemo(isRealEmpty);
+      setFunnelData(isRealEmpty ? null : data);
+      setDemo(false);
     } catch (err) {
       console.error('Failed to load funnel data:', err);
       setError(err.message || '转化漏斗数据加载失败');

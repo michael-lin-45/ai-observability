@@ -17,7 +17,8 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * Trace 查询服务 — H2 查询 + Redis recent fallback
+ * Trace 查询服务 — 列表与详情同文件；指标查询在 {@code MetricsQueryService}。
+ * 列表入口：{@link #listTracesPaginated}；详情入口：{@link #getTraceDetail}。
  */
 @Slf4j
 @Service
@@ -275,16 +276,16 @@ public class TraceQueryService {
             if (matchedTurn.getUserMessage() != null && !matchedTurn.getUserMessage().isBlank()) {
                 Map<String, String> ioInput = new LinkedHashMap<>();
                 ioInput.put("type", "text");
-                ioInput.put("content", matchedTurn.getUserMessage());
+                ioInput.put("content", maybeMaskIo(matchedTurn.getUserMessage()));
                 vo.setIoInput(ioInput);
-                vo.setInputText(matchedTurn.getUserMessage());
+                vo.setInputText(maybeMaskIo(matchedTurn.getUserMessage()));
             }
             if (matchedTurn.getAiResponse() != null && !matchedTurn.getAiResponse().isBlank()) {
                 Map<String, String> ioOutput = new LinkedHashMap<>();
                 ioOutput.put("type", "text");
-                ioOutput.put("content", matchedTurn.getAiResponse());
+                ioOutput.put("content", maybeMaskIo(matchedTurn.getAiResponse()));
                 vo.setIoOutput(ioOutput);
-                vo.setOutputText(matchedTurn.getAiResponse());
+                vo.setOutputText(maybeMaskIo(matchedTurn.getAiResponse()));
             }
         }
 
@@ -408,6 +409,9 @@ public class TraceQueryService {
             return false;
         }
         String name = operationName.trim();
+        if (name.startsWith("L0:")) {
+            return true;
+        }
         if (name.equalsIgnoreCase("L0-DomainRouter")) {
             return true;
         }
@@ -754,78 +758,6 @@ public class TraceQueryService {
         return an != null ? an : "L2";
     }
 
-    /**
-     * 构建意图链（业务视角，单轮 trace 只取本 trace 各层的真实识别结果）：
-     * - L0 意图 = 领域（WEALTH 等），追加 " Domain" 后缀便于区分
-     * - L1-LLM1 意图 = 上下文路由结果（switch-new 等）
-     * - L1-LLM2 意图 = 意图识别结果（wealth-filter 等）
-     * - L2 意图 = 工作流意图
-     * 拼接为 "WEALTH Domain → switch-new → wealth-filter → XXX"
-     */
-    private String buildIntentChainFromSpans(List<SpanEntity> spans, String sessionDomain) {
-        List<SpanEntity> biz = new ArrayList<>();
-        for (var s : spans) {
-            String op = s.getOperationName();
-            if (op != null && (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:"))) biz.add(s);
-        }
-        if (biz.isEmpty()) return null;
-        biz.sort(Comparator.comparing(s -> s.getStartTime() == null ? Instant.EPOCH : s.getStartTime()));
-
-        // 按 L0 边界切分
-        List<List<SpanEntity>> segments = new ArrayList<>();
-        List<SpanEntity> cur = null;
-        for (var s : biz) {
-            String op = s.getOperationName();
-            boolean isL0 = op.startsWith("L0:") || op.contains("DomainRouter");
-            if (isL0 && cur != null && !cur.isEmpty()) {
-                segments.add(cur);
-                cur = new ArrayList<>();
-            }
-            if (cur == null) cur = new ArrayList<>();
-            cur.add(s);
-        }
-        if (cur != null && !cur.isEmpty()) segments.add(cur);
-
-        List<String> parts = new ArrayList<>();
-        for (var seg : segments) {
-            String l0Intent = null, l1a = null, l1b = null, l2Intent = null, l2Biz = null;
-            for (var s : seg) {
-                String op = s.getOperationName();
-                Map<String, String> a = parseAttributes(s.getAttributes());
-                String it = a.get("intent");
-                if (op.startsWith("L0:") || op.contains("DomainRouter")) {
-                    if (it != null && !it.isBlank()) l0Intent = it;
-                } else if (op.startsWith("L1-LLM1")) {
-                    l1a = it;
-                } else if (op.startsWith("L1-LLM2")) {
-                    l1b = it;
-                } else if (op.startsWith("L1:")) {
-                    if (l1a == null && it != null && !it.isBlank()) l1a = it;
-                } else if (op.startsWith("L2:")) {
-                    l2Intent = it;
-                    l2Biz = businessNameOf(s);
-                }
-            }
-            String domain = l0Intent;
-            if (domain == null || domain.isBlank()) domain = l2Biz;
-            if (domain == null || domain.isBlank()) domain = sessionDomain;
-            if (domain == null || domain.isBlank()) domain = "未识别";
-            parts.add(domain + " Domain");
-            if (l1a != null && !l1a.isBlank()) parts.add(l1a);
-            if (l1b != null && !l1b.isBlank()) parts.add(l1b);
-            if (l2Intent != null && !l2Intent.isBlank()) parts.add(l2Intent);
-        }
-        return parts.isEmpty() ? null : String.join(" → ", parts);
-    }
-
-    /**
-     * 从 trace 的 spans 推导「单请求视角」的意图与 Agent 路径。
-     *
-     * 一条 trace 的 traceId 可能被多轮对话复用（历史数据缺陷），
-     * 此时按 L0 边界切分为多段，取【最后一段】作为该 trace 所代表的那一次用户请求。
-     *
-     * @return String[2] — [0]=意图(单一领域/业务标识), [1]=Agent 路径(如 "L0 → L1 → WEALTH")
-     */
     private String[] buildTraceSummaryFromSpans(List<SpanEntity> spans) {
         List<SpanEntity> biz = new ArrayList<>();
         for (var s : spans) {
@@ -944,15 +876,6 @@ public class TraceQueryService {
         return 0;
     }
 
-    private String lastIntentOf(String flow) {
-        if (flow == null || flow.isBlank()) return null;
-        String[] parts = flow.split("\\s*→\\s*");
-        for (int i = parts.length - 1; i >= 0; i--) {
-            if (!parts[i].isBlank()) return parts[i].trim();
-        }
-        return null;
-    }
-
     // ==================== Span 树构建算法 ====================
 
     /**
@@ -1008,7 +931,7 @@ public class TraceQueryService {
         vo.setStatusCode(entity.getStatusCode());
 
         // 解析 attributes JSON → Map
-        Map<String, String> attrs = parseAttributes(entity.getAttributes());
+        Map<String, String> attrs = maybeMaskAttributes(parseAttributes(entity.getAttributes()));
         vo.setAttributes(attrs);
         vo.setIoPrompt(maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
@@ -1059,6 +982,20 @@ public class TraceQueryService {
         return vo;
     }
 
+    private Map<String, String> maybeMaskAttributes(Map<String, String> attrs) {
+        if (attrs == null || attrs.isEmpty()) {
+            return attrs;
+        }
+        if (settingsService == null || !settingsService.isRedactUserData()) {
+            return attrs;
+        }
+        Map<String, String> masked = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : attrs.entrySet()) {
+            masked.put(entry.getKey(), maybeMaskIo(entry.getValue()));
+        }
+        return masked;
+    }
+
     private String maybeMaskIo(String text) {
         if (text == null) {
             return null;
@@ -1066,7 +1003,29 @@ public class TraceQueryService {
         if (settingsService == null || !settingsService.isRedactUserData()) {
             return text;
         }
-        return text.replaceAll("\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$1****$2");
+        return maskSensitiveText(text);
+    }
+
+    /** Align with frontend maskSensitiveText: key / email / phone / id card / bank card. */
+    static String maskSensitiveText(String value) {
+        if (value == null || value.isEmpty()) {
+            return value;
+        }
+        String text = value.replaceAll("(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]");
+        text = text.replaceAll("(?i)([A-Z0-9._%+-]{1,2})[A-Z0-9._%+-]*(@[A-Z0-9.-]+\\.[A-Z]{2,})", "$1***$2");
+        text = text.replaceAll("\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$1****$2");
+        text = text.replaceAll("\\b(\\d{6})\\d{8}(\\d{3}[0-9Xx])\\b", "$1********$2");
+        java.util.regex.Matcher card = java.util.regex.Pattern
+                .compile("\\b(\\d{4})(\\d{4,11})(\\d{4})\\b")
+                .matcher(text);
+        StringBuilder cards = new StringBuilder();
+        while (card.find()) {
+            card.appendReplacement(cards,
+                    java.util.regex.Matcher.quoteReplacement(
+                            card.group(1) + "*".repeat(card.group(2).length()) + card.group(3)));
+        }
+        card.appendTail(cards);
+        return cards.toString();
     }
 
     // ==================== 属性解析 ====================
@@ -1234,91 +1193,6 @@ public class TraceQueryService {
     }
 
 
-    /**
-     * Fast version of buildTraceListVO for list pagination.
-     * Skips expensive child-span and SessionTurn DB lookups to keep list queries fast.
-     */
-    private TraceListVO buildTraceListVOFast(SpanEntity rootSpan) {
-        String traceId = rootSpan.getTraceId();
-        TraceListVO vo = new TraceListVO();
-        vo.setTraceId(traceId);
-        vo.setTimestamp(rootSpan.getStartTime());
-        vo.setDurationMs(rootSpan.getDurationMs() != null ? rootSpan.getDurationMs() : 0);
-        vo.setStatusCode(rootSpan.getStatusCode());
-
-        // 1. Extract sessionId from root span URL
-        String sessionId = extractSessionIdFromUrl(rootSpan.getAttributes());
-
-        // 2. Enrich from Session table (single lookup)
-        String intent = null;
-        String userId = null;
-        if (sessionId != null && !sessionId.isBlank()) {
-            try {
-                var sessionOpt = sessionRepository.findBySessionId(sessionId);
-                if (sessionOpt.isPresent()) {
-                    var session = sessionOpt.get();
-                    userId = session.getUserId();
-                    intent = session.getIntentFlow();
-                    // agentChain will be set below from trace spans, not session
-                    // (session.intentFlow accumulates all turns in the session)
-                }
-            } catch (Exception e) {
-                log.debug("[TraceQuery] Fast: Failed to lookup session for traceId={}: {}", traceId, e.getMessage());
-            }
-        }
-
-        // 3. Parse root span attributes only (no child span search)
-        Map<String, String> attrs = parseAttributes(rootSpan.getAttributes());
-
-        if (intent == null || intent.isBlank()) {
-            intent = attrs.getOrDefault("intent", attrs.getOrDefault("domain", null));
-        }
-        if (userId == null || userId.isBlank()) {
-            userId = attrs.getOrDefault("user_id", attrs.getOrDefault("userId", null));
-        }
-        if (sessionId == null || sessionId.isBlank()) {
-            sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", null));
-        }
-
-        vo.setIntent(intent);
-        vo.setUserId(userId);
-        vo.setSessionId(sessionId);
-        // Build agentChain from trace spans (not session.intentFlow)
-        List<SpanEntity> traceSpans = spanRepository.findByTraceIdOrderByStartTimeAsc(traceId);
-        String traceAgentChain = buildAgentChainFromSpans(traceSpans);
-        vo.setAgentChain(traceAgentChain);
-
-        // TTFT — 从 span 链计算（与详情一致），仅兜底读根 span 属性
-        Long ttftVal = computeTTFT(traceSpans);
-        if (ttftVal != null) {
-            vo.setTtftMs(ttftVal);
-        } else {
-            String ttftStr = attrs.get("llm.first_token_time");
-            if (ttftStr != null) {
-                try { vo.setTtftMs(Long.parseLong(ttftStr)); } catch (NumberFormatException e) { /* ignore */ }
-            }
-        }
-
-        // Token 总量 — 聚合业务 span（L0:/L1-/L2:/llm:）的 ai.token.input/output
-        long tokenTotal = aggregateTokenTotal(traceSpans);
-        if (tokenTotal <= 0) {
-            int sysToken = parseIntSafe(attrs.get("ai.token.system"));
-            int ctxToken = parseIntSafe(attrs.get("ai.token.context"));
-            int outToken = parseIntSafe(attrs.get("ai.token.output"));
-            tokenTotal = (long) sysToken + ctxToken + outToken;
-        }
-        vo.setTokenTotal(tokenTotal > 0 ? tokenTotal : null);
-
-        // Status code normalization
-        String sc = vo.getStatusCode();
-        if ("UNSET".equalsIgnoreCase(sc)) {
-            vo.setStatusCode("OK");
-            sc = "OK";
-        }
-        vo.setStatusDot("ERROR".equalsIgnoreCase(sc) ? "ERR" : "OK");
-
-        return vo;
-    }
 
     /**
      * 按 trace_id 去重枚举 trace 列表（核心修复：不再依赖"根 span"语义）。
@@ -1492,130 +1366,6 @@ public class TraceQueryService {
         return vo;
     }
 
-    private TraceListVO buildTraceListVO(SpanEntity rootSpan) {
-        String traceId = rootSpan.getTraceId();
-        TraceListVO vo = new TraceListVO();
-        vo.setTraceId(traceId);
-        vo.setTimestamp(rootSpan.getStartTime());
-        vo.setDurationMs(rootSpan.getDurationMs() != null ? rootSpan.getDurationMs() : 0);
-        vo.setStatusCode(rootSpan.getStatusCode());
-
-        // ── 1. 从根 Span 的 url.query 中提取 sessionId ──
-        String sessionIdFromUrl = extractSessionIdFromUrl(rootSpan.getAttributes());
-
-        // ── 2. 从 Session 表补充业务属性（意图、Agent链、userId）──
-        String sessionId = sessionIdFromUrl;
-        String intent = null;
-        String userId = null;
-        String agentChain = null;
-        if (sessionId != null && !sessionId.isBlank()) {
-            try {
-                var sessionOpt = sessionRepository.findBySessionId(sessionId);
-                if (sessionOpt.isPresent()) {
-                    var session = sessionOpt.get();
-                    userId = session.getUserId();
-                    intent = session.getIntentFlow();
-                    agentChain = session.getIntentFlow();
-                }
-            } catch (Exception e) {
-                log.debug("[TraceQuery] Failed to lookup session for traceId={}: {}", traceId, e.getMessage());
-            }
-        }
-
-        // ── 3. 跨 Span 属性提取兜底 ──
-        Map<String, String> attrs = extractBusinessAttributes(traceId, rootSpan.getAttributes());
-
-        if (intent == null || intent.isBlank()) {
-            intent = attrs.getOrDefault("intent", attrs.getOrDefault("domain", "未识别"));
-        }
-        if (userId == null || userId.isBlank()) {
-            userId = attrs.getOrDefault("user_id", attrs.getOrDefault("userId", "未采集"));
-        }
-        if (sessionId == null || sessionId.isBlank()) {
-            sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", "未采集"));
-        }
-
-        vo.setIntent(intent);
-        vo.setUserId(userId);
-        vo.setSessionId(sessionId);
-
-// TTFT: compute from all spans of this trace
-        Long ttftVal = computeTTFT(
-                spanRepository.findByTraceIdOrderByStartTimeAsc(traceId));
-        if (ttftVal != null) {
-            vo.setTtftMs(ttftVal);
-        } else {
-            // Fallback: try attribute
-            String ttftStr = attrs.get("llm.first_token_time");
-            if (ttftStr != null) {
-                try { vo.setTtftMs(Long.parseLong(ttftStr)); } catch (NumberFormatException e) { /* ignore */ }
-            }
-        }
-
-// Token total from attributes
-        int sysToken = parseIntSafe(attrs.get("ai.token.system"));
-        int ctxToken = parseIntSafe(attrs.get("ai.token.context"));
-        int outToken = parseIntSafe(attrs.get("ai.token.output"));
-        long tokenTotal = (long) sysToken + ctxToken + outToken;
-        vo.setTokenTotal(tokenTotal > 0 ? tokenTotal : null);
-        
-        // Fallback: aggregate tokens from SessionTurn if span attributes are empty
-        if (tokenTotal <= 0 && sessionId != null && !sessionId.isBlank()) {
-            try {
-                var turns = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(sessionId);
-                if (turns != null && !turns.isEmpty()) {
-                    // Sum tokens from the last turn (matching this trace)
-                    var lastTurn = turns.get(turns.size() - 1);
-                    if (lastTurn.getTokens() != null && lastTurn.getTokens() > 0) {
-                        vo.setTokenTotal(lastTurn.getTokens().longValue());
-                    }
-                }
-            } catch (Exception e) {
-                log.debug("[TraceQuery] Failed to enrich tokens from SessionTurn: {}", e.getMessage());
-            }
-        }
-
-        // Fallback: enrich TTFT and tokens from SessionTurn if span attributes are empty
-        if ((vo.getTtftMs() == null || vo.getTtftMs() == 0) && sessionId != null && !sessionId.isBlank()) {
-            try {
-                var turns = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(sessionId);
-                if (turns != null && !turns.isEmpty()) {
-                    var turn = turns.get(turns.size() - 1);
-                    // SessionTurn doesn't have ttftMs field — skip TTFT enrichment
-                    if (tokenTotal <= 0 && turn.getTokens() != null && turn.getTokens() > 0) {
-                        vo.setTokenTotal(turn.getTokens().longValue());
-                    }
-                }
-            } catch (Exception e) {
-                log.debug("[TraceQuery] Failed to enrich TTFT/tokens from SessionTurn: {}", e.getMessage());
-            }
-        }
-
-        // Status code 规范化：UNSET → OK
-        String sc = vo.getStatusCode();
-        if ("UNSET".equalsIgnoreCase(sc)) {
-            vo.setStatusCode("OK");
-            sc = "OK";
-        }
-        vo.setStatusDot("ERROR".equalsIgnoreCase(sc) ? "🔴异常" : "🟢正常");
-
-        // 统计 LLM 调用次数
-        long llmCalls = spanRepository.countByTraceId(traceId);
-        vo.setLlmCalls((int) llmCalls);
-
-        // 构建 Agent 链（优先用 Session 表的 intentFlow，其次从 operationName 提取 L0/L1/L2）
-        if (agentChain == null || agentChain.isBlank()) {
-            agentChain = buildAgentChain(traceId);
-        }
-        vo.setAgentChain(agentChain);
-
-        return vo;
-    }
-
-    /**
-     * 从 Span 的 url.query 属性解析 sessionId
-     * 例如: url.query="sessionId=diagnose-fix1" → "diagnose-fix1"
-     */
     private String extractSessionIdFromUrl(String attributesJson) {
         if (attributesJson == null || attributesJson.isBlank()) return null;
         try {
@@ -1789,10 +1539,10 @@ public class TraceQueryService {
         for (var span : spans) {
             if (isTurnLevelBusinessSpan(span)) {
                 if (span.getIoPrompt() == null || span.getIoPrompt().isBlank()) {
-                    span.setIoPrompt(turn.getUserMessage());
+                    span.setIoPrompt(maybeMaskIo(turn.getUserMessage()));
                 }
                 if (span.getIoResponse() == null || span.getIoResponse().isBlank()) {
-                    span.setIoResponse(turn.getAiResponse());
+                    span.setIoResponse(maybeMaskIo(turn.getAiResponse()));
                 }
             }
             if (span.getChildren() != null) {
@@ -1813,29 +1563,6 @@ public class TraceQueryService {
         return "GRAPH_RUN".equals(span.getSpanKind());
     }
 
-        private SpanNodeVO findFirstSpanWithIO(List<SpanNodeVO> tree) {
-        for (SpanNodeVO node : tree) {
-            SpanNodeVO found = findFirstSpanWithIORecursive(node);
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    private SpanNodeVO findFirstSpanWithIORecursive(SpanNodeVO node) {
-        // 当前节点有 IO 数据？
-        if ((node.getIoPrompt() != null && !node.getIoPrompt().isBlank())
-                || (node.getIoResponse() != null && !node.getIoResponse().isBlank())) {
-            return node;
-        }
-        // 递归子节点
-        if (node.getChildren() != null) {
-            for (SpanNodeVO child : node.getChildren()) {
-                SpanNodeVO found = findFirstSpanWithIORecursive(child);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
 
     // ==================== 瀑布图构建 ====================
 
@@ -2040,13 +1767,4 @@ public class TraceQueryService {
         }
     }
 
-    /**
-     * 判断字符串是否为业务空值：null / 空字符串 / "N/A" / "未识别" / "未采集"
-     */
-    private boolean isBlankOrSentinel(String s) {
-        if (s == null || s.isBlank()) return true;
-        return "N/A".equalsIgnoreCase(s.trim())
-                || "未识别".equals(s.trim())
-                || "未采集".equals(s.trim());
-    }
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
 import { fetchMetricBatch } from '../api/client';
@@ -24,7 +24,6 @@ const DIAG_STYLE = [
 function DashboardPage() {
   const { config } = useDisplayConfig();
   const { state } = useAppContext();
-  const [metrics, setMetrics] = useState(null);
   const [batch, setBatch] = useState({});
   const [error, setError] = useState(null);
 
@@ -50,19 +49,12 @@ function DashboardPage() {
     } else {
       errors.push(batchResult.reason?.message || 'batch failed');
     }
-    setMetrics(null);
     setError(errors.length ? errors.join('；') : null);
   }, [metricIds, state.timeRange]);
 
   usePolling(loadMetrics, 3000, true);
 
-  useEffect(() => {
-    if (metricIds.length) {
-      loadMetrics();
-    }
-  }, [metricIds, loadMetrics]);
-
-  const samples = useMemo(() => buildSamples(batch, metrics), [batch, metrics]);
+  const samples = useMemo(() => buildSamples(batch, null), [batch]);
 
   if (!config) {
     return (

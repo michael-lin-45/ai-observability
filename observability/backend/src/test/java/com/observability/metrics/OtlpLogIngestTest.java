@@ -81,7 +81,8 @@ class OtlpLogIngestTest {
                 new ObjectMapper(),
                 metricIngestPort,
                 new BackendMetricCatalog(),
-                guard);
+                guard,
+                false);
     }
 
     private OtlpLogPayload logPayload(String severity, String stackTrace) {

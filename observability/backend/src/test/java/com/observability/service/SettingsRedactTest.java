@@ -57,6 +57,8 @@ class SettingsRedactTest {
         SpanNodeVO masked = (SpanNodeVO) mapper.invoke(service, entity);
         assertThat(masked.getIoPrompt()).contains("138****8000");
         assertThat(masked.getIoPrompt()).doesNotContain("13800138000");
+        assertThat(masked.getAttributes().get("ai.io.prompt")).contains("138****8000");
+        assertThat(masked.getAttributes().get("ai.io.prompt")).doesNotContain("13800138000");
     }
 
     @Test

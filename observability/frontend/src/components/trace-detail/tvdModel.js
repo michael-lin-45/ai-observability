@@ -14,7 +14,7 @@ import { maskSensitiveText, getSpanPresentation } from '../../utils/observabilit
 import { TVD_KIND } from './tvdTokens';
 
 export const IO_MAX_CHARS = 8192;
-/** 前端永不接收未脱敏原文（规格 §6.3 D5 结论） */
+/** Demo 默认明文；redactUserData=true 时前端再掩码（规格 v2.1，与采集 include-prompt 解耦） */
 export const IO_RAW_ENABLED = false;
 /** 慢调用阈值（毫秒）：打开「慢调用标记（≥2s）」后按时长 ≥ 此值标「慢」 */
 export const SLOW_MS = 2000;

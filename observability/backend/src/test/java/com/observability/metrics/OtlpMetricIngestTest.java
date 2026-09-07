@@ -40,7 +40,8 @@ class OtlpMetricIngestTest {
                 objectMapper,
                 metricIngestPort,
                 new BackendMetricCatalog(),
-                compatibilityGuard);
+                compatibilityGuard,
+                true);
 
         OtlpMetricPayload payload = payload(objectMapper);
 
@@ -362,7 +363,8 @@ class OtlpMetricIngestTest {
                 objectMapper,
                 metricIngestPort,
                 new BackendMetricCatalog(),
-                compatibilityGuard);
+                compatibilityGuard,
+                true);
     }
 
     private static MetricCompatibilityGuard successfulGuard() {

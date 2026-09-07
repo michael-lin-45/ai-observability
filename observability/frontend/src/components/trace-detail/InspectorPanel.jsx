@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
 import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns } from './tvdModel';
 import { getObsRedactUserData } from '../../lib/obsSettings';
+import { maskSensitiveText } from '../../utils/observabilityView';
 
 /**
  * InspectorPanel — Inspector 右栏（规格 §6）：全页唯一详情载体。
@@ -458,7 +459,8 @@ function AttrsTab({ span, isRoot, tvd }) {
   const entries = [];
   const collect = (sp, prefixRoot) => {
     for (const [key, value] of Object.entries(sp.attributes || {})) {
-      entries.push([key, String(value)]);
+      const text = String(value);
+      entries.push([key, getObsRedactUserData() ? maskSensitiveText(text) : text]);
     }
     if (prefixRoot) {
       // ROOT：汇总核心业务标签

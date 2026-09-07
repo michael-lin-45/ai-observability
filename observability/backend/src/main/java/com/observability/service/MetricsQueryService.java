@@ -847,18 +847,6 @@ public class MetricsQueryService {
         }
     }
 
-    private Double getDoubleWithFallback(String redisKey, Double redisValue) {
-        if (redisValue != null && redisValue > 0) return redisValue;
-        try {
-            return snapshotRepository.findLatestValueByKey(redisKey)
-                    .filter(v -> v > 0)
-                    .orElse(null);
-        } catch (Exception e) {
-            log.debug("[MetricsQuery] H2 snapshot fallback failed key={} errorType={}",
-                    redisKey, e.getClass().getSimpleName());
-            return null;
-        }
-    }
 
     private Map<String, Long> getIntentDistributionWithFallback(Map<String, Long> redisValue) {
         if (redisValue != null && !redisValue.isEmpty()) return redisValue;

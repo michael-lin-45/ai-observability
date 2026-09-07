@@ -24,6 +24,8 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      */
     List<SpanEntity> findByTraceIdOrderByStartTimeAsc(String traceId);
 
+    boolean existsByTraceIdAndSpanId(String traceId, String spanId);
+
     /**
      * 按时间范围查询根 span（parentSpanId IS NULL 或空字符串），分页
      *

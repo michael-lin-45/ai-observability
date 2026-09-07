@@ -13,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Clock;
@@ -65,17 +67,12 @@ public class MetricsQueryController {
     }
 
     /**
-     * 获取实时指标（Redis 热层，前端 3s 轮询）
+     * 遗产实时指标口已退役。前台只走 /metrics/query/batch。
      */
     @GetMapping("/realtime")
-    public ApiResponse<RealtimeMetricsVO> getRealtime() {
-        try {
-            RealtimeMetricsVO vo = metricsQueryService.getRealtime();
-            return ApiResponse.ok(vo);
-        } catch (Exception e) {
-            log.warn("[MetricsQuery] Realtime query failed, errorType={}", e.getClass().getSimpleName());
-            return ApiResponse.error(500, "Failed to fetch realtime metrics");
-        }
+    public ResponseEntity<ApiResponse<Void>> getRealtime() {
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(ApiResponse.error(410, "Deprecated. Use POST /api/v1/metrics/query/batch"));
     }
 
     /**

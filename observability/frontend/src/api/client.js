@@ -47,15 +47,6 @@ export function fetchRealtimeMetrics() {
   return client.get('/metrics/realtime');
 }
 
-export function fetchMetricsHistory(from, to, step = '5m') {
-  return client.get('/metrics/history', { params: { from, to, step } });
-}
-
-/** 请求 & Token 趋势 — GET /metrics/trend?hours=6（后端按 30min 分桶） */
-export function fetchMetricsTrend(hours = 6) {
-  return client.get('/metrics/trend', { params: { hours } });
-}
-
 /**
  * 指标字典 — GET /metrics/catalog?includeLow=false&dimension=D1..D7
  * V10 共 95 项；默认返回 89 项 STANDARD，includeLow=true 返回含 6 项 LOW 的全量目录。
@@ -67,11 +58,6 @@ export function fetchMetricCatalog({ includeLow = false, dimension, envelope = f
 /** 目录稳定 ID 批量查询 — POST /metrics/query/batch */
 export function fetchMetricBatch({ metricIds, from, to, step = '5m' }) {
   return client.post('/metrics/query/batch', { metricIds, from, to, step });
-}
-
-/** 单指标 governed 查询（详情下钻趋势）— GET /metrics/query?metricId=...&from=&to=&step= */
-export function fetchGovernedMetric(metricId, { from, to, step = '5m' } = {}) {
-  return client.get('/metrics/query', { params: { metricId, from, to, step } });
 }
 
 // ── Trace API ──
@@ -110,15 +96,6 @@ export function fetchLogs({ from, to, level, traceId, q, userId, sessionId, page
 
 // ── AI Insights API ──
 
-export function fetchAIInsights(type, from, to) {
-  return client.get('/ai/insights', { params: { type, from, to } }).then(normalizeInsightPayload);
-}
-
-/** 意图混淆矩阵 — GET /ai/confusion-matrix */
-export function fetchConfusionMatrix(params = {}) {
-  return client.get('/ai/confusion-matrix', { params });
-}
-
 /** 统一准确率分析报告 — GET /ai/accuracy-report（趋势+改写表+根因+混淆矩阵） */
 export function fetchAIAccuracyReport(params = {}) {
   return client.get('/ai/accuracy-report', { params });
@@ -132,11 +109,6 @@ export function fetchAgentPerformance(params = {}) {
 /** Token 成本分析 — GET /ai/token-cost?type=trend|breakdown|detail */
 export function fetchTokenCost(params = {}) {
   return client.get('/ai/token-cost', { params });
-}
-
-/** 工具调用统计 — GET /ai/tool-stats */
-export function fetchToolStats(params = {}) {
-  return client.get('/ai/tool-stats', { params });
 }
 
 /** 业务转化漏斗 — GET /ai/conversion-funnel */
@@ -202,13 +174,6 @@ export function ingestBusinessEvent(data) {
 export function fetchBusinessEventCount(event, from, to) {
   return client.get('/business-events/count', {
     params: { event, from, to },
-  });
-}
-
-/** 业务事件聚合 — GET /business-events/agg?event=&groupBy=&from=&to= */
-export function fetchBusinessEventAgg(event, groupBy, from, to) {
-  return client.get('/business-events/agg', {
-    params: { event, groupBy, from, to },
   });
 }
 

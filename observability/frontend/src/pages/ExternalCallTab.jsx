@@ -10,7 +10,6 @@ import InvocationTable from '../components/InvocationTable';
 import RagPanel from '../components/RagPanel';
 import ToolCallTab from './ToolCallTab';
 import { isEmpty } from '../services/insightAdapters';
-import { getSkillInvocationsMock, getMcpInvocationsMock } from '../services/mockInsights';
 
 /**
  * 外部调用 TAB（改造版）。
@@ -33,8 +32,7 @@ function ExternalCallTab() {
   const [mcp, setMcp] = useState([]);
   const [mcpDemo, setMcpDemo] = useState(false);
 
-  // SKILL 段 mock 直给（无需 fetch），始终有数据
-  const skill = getSkillInvocationsMock();
+  const skill = [];
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -46,10 +44,10 @@ function ExternalCallTab() {
       ]);
       const aEmpty = isEmpty(a);
       const mEmpty = isEmpty(m);
-      setAll(aEmpty ? getMcpInvocationsMock().concat(getSkillInvocationsMock()) : (a || []));
-      setAllDemo(aEmpty);
-      setMcp(mEmpty ? getMcpInvocationsMock() : (m || []));
-      setMcpDemo(mEmpty);
+      setAll(aEmpty ? [] : (a || []));
+      setAllDemo(false);
+      setMcp(mEmpty ? [] : (m || []));
+      setMcpDemo(false);
     } catch (err) {
       console.error('[ExternalCallTab] load failed:', err);
       setError(err.message || '外部调用数据加载失败');
@@ -70,7 +68,7 @@ function ExternalCallTab() {
         totalFailed,
         errorRate: totalCalls > 0 ? Number(((totalFailed / totalCalls) * 100).toFixed(2)) : 0,
         successRate: totalCalls > 0 ? Number(((totalSuccess / totalCalls) * 100).toFixed(2)) : 0,
-        demo: true,
+        demo: false,
       };
     }
     if (seg === 'mcp') {

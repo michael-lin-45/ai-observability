@@ -13,9 +13,8 @@ import {
   fetchInsightsConversion, fetchInsightsActions, fetchAgentPerformance, refreshInsights,
 } from '../api/client';
 import { isEmpty } from '../services/insightAdapters';
-import { getDiagnosisMocks } from '../services/mockInsights';
 import { DemoBadge } from './InsightKpiCard';
-import DiagnosisSummary4Cards, { DEFAULT_RISKS } from './dashboard/DiagnosisSummary4Cards';
+import DiagnosisSummary4Cards from './dashboard/DiagnosisSummary4Cards';
 import InsightEvidenceLine from './InsightEvidenceLine';
 import { emit } from '../utils/nav';
 // 复用驾驶舱的 4 个已验证子区块（M6：DiagnosisCockpit 降级为被复用子区块）
@@ -25,23 +24,8 @@ import {
 } from './DiagnosisCockpit';
 
 /**
- * 优先行动严重度归一（按 rank）：保证「智能诊断摘要」条 HIGH/MEDIUM/LOW 非空，
- * 避免 mock 数据全部归为 MEDIUM 导致摘要计数全 0（Task C）。
- */
-const SEVERITY_BY_RANK = { 1: 'HIGH', 2: 'HIGH', 3: 'MEDIUM', 4: 'MEDIUM', 5: 'LOW' };
-
-/**
- * DiagnosisUnified — 整合后的「智能诊断」统一视图（对齐 DEMO V23 智能诊断 TAB）。
- *
- * 区块顺序（对齐 DEMO V23 L582-677）：
- *   摘要条（紫色渐变，承担快照角色；无独立「诊断快照」卡）
- *   ② 优先行动 TOP5  ③ 三列彩色瓶颈卡（性能 / 准确率 / 转化）
- *   ⑦ 瓶颈可视化（Agent P95 vs 错误率散点）  ④ 慢会话根因表（可展开）
- *   ⑤ 不满意共性表  「更多诊断信号」（可折叠，3 条）
- *
- * 注意：DEMO 智能诊断 TAB 不含「独立快照卡」与「转化漏斗卡」（漏斗有独立 TAB），
- * 故二者已从本 TAB 移除，以对齐 DEMO。各区块独立 mock 兜底：对应 fetch 失败/空
- * → getDiagnosisMocks() 对应子块，并加 subtle DEMO 角标。保留 refresh 按钮 + global-refresh 监听。
+ * DiagnosisUnified — 整合后的「智能诊断」统一视图。
+ * 空数据保持空态，禁止 mock 填 LIVE 数字。
  */
 function DiagnosisUnified() {
   const navigate = useNavigate();
@@ -85,15 +69,13 @@ function DiagnosisUnified() {
       ]);
       if (!aliveRef.current) return;
 
-      const mock = getDiagnosisMocks();
-
       // ① 诊断快照
       if (rep.status === 'fulfilled' && !isEmpty(rep.value)) {
         setReport(rep.value || null);
         setReportDemo(false);
       } else {
-        setReport(mock.snapshot);
-        setReportDemo(true);
+        setReport(null);
+        setReportDemo(false);
       }
 
       // ② 优先行动 TOP5
@@ -101,17 +83,8 @@ function DiagnosisUnified() {
         setActions(act.value || []);
         setActionsDemo(false);
       } else {
-        setActions(mock.topActions.map((a) => ({
-          id: `mock-${a.rank}`,
-          title: a.title,
-          description: a.impact,
-          // 按 rank 归一严重度，避免全部 MEDIUM 导致摘要 HIGH/MED/LOW 全 0（Task C）
-          severity: SEVERITY_BY_RANK[a.rank] || 'MEDIUM',
-          boundary: 'L1',
-          // 深链 TAB（T02）：mock 数据已带 tab，真实数据由 ActionList 启发式兜底
-          tab: a.tab,
-        })));
-        setActionsDemo(true);
+        setActions([]);
+        setActionsDemo(false);
       }
 
       // ③ 三类瓶颈卡
@@ -119,29 +92,28 @@ function DiagnosisUnified() {
         setBottlenecks(bn.value || []);
         setBottlenecksDemo(false);
       } else {
-        setBottlenecks(mock.bottlenecks.map((b) => ({ category: b.type.toUpperCase(), title: b.title, value: b.value, unit: b.unit, detail: b.desc })));
-        setBottlenecksDemo(true);
+        setBottlenecks([]);
+        setBottlenecksDemo(false);
       }
 
       // ⑤ 不满意共性表
       const unsatClusters = unsat.status === 'fulfilled' && !isEmpty(unsat.value)
         ? (unsat.value?.clusters || [])
-        : mock.unsatisfied.map((u) => ({ dimension: u.theme, count: u.count, commonPattern: `流失率 ${u.rate}%`, examples: [u.sample] }));
+        : [];
       setUnsatisfied(unsatClusters);
-      // 整体不满意率（报告级），用于「不满意共性表」条件触发（<10% 隐去表格）
       const unsatOverall = unsat.status === 'fulfilled' && !isEmpty(unsat.value)
         ? (unsat.value?.rate ?? null)
         : null;
       setUnsatOverallRate(unsatOverall);
-      setUnsatDemo(!(unsat.status === 'fulfilled' && !isEmpty(unsat.value)));
+      setUnsatDemo(false);
 
       // ⑥ 转化漏斗 Progress
       if (conv.status === 'fulfilled' && !isEmpty(conv.value)) {
         setConversion(conv.value || null);
         setConvDemo(false);
       } else {
-        setConversion({ stages: mock.conversionProgress.map((p) => ({ name: p.stage, count: 0 })), mockProgress: mock.conversionProgress });
-        setConvDemo(true);
+        setConversion(null);
+        setConvDemo(false);
       }
 
       // ⑦ Agent P95 vs 错误率散点
@@ -149,15 +121,13 @@ function DiagnosisUnified() {
         setAgentPerf(perf.value || null);
         setPerfDemo(false);
       } else {
-        setAgentPerf({
-          tables: { agent: mock.agentScatter.map((a) => ({ agent: a.agent, ttftP95: a.p95Ms, errorRate: a.errorRate, calls: 100 })) },
-        });
-        setPerfDemo(true);
+        setAgentPerf(null);
+        setPerfDemo(false);
       }
 
       const failed = [rep, bn, act, unsat, conv, perf].filter((r) => r.status === 'rejected');
       if (failed.length === 6) {
-        setError('洞察引擎暂不可达，已展示演示数据');
+        setError('洞察引擎暂不可达');
       }
     } catch (err) {
       if (aliveRef.current) setError(err.message || '加载诊断数据失败');
@@ -205,8 +175,7 @@ function DiagnosisUnified() {
   }, [rootCauseMap]);
 
   // 慢会话行：真实 report.slowSessions.rows 优先；否则 mock 适配
-  const slowSessions = report?.slowSessions?.rows
-    || getDiagnosisMocks().slowSessions.map((s) => ({ sessionId: s.sessionId, durationSeconds: s.durationSec, turnCount: '-', intentFlow: s.bottleneck }));
+  const slowSessions = report?.slowSessions?.rows || [];
 
   // 转化漏斗 Progress 列表
   const conversionProgress = (() => {
@@ -220,7 +189,6 @@ function DiagnosisUnified() {
   })();
 
   // 智能诊断摘要条 — 严重度角标统计（actions 为空 → DEMO 默认占位 3 HIGH / 2 MEDIUM / 1 LOW）
-  const isActionsEmpty = !actions || actions.length === 0;
   const severityCounts = (actions || []).reduce(
     (acc, a) => {
       const s = (a.severity || '').toUpperCase();
@@ -231,12 +199,11 @@ function DiagnosisUnified() {
     },
     { high: 0, med: 0, low: 0 },
   );
-  const highCount = isActionsEmpty ? 3 : severityCounts.high;
-  const medCount = isActionsEmpty ? 2 : severityCounts.med;
-  const lowCount = isActionsEmpty ? 1 : severityCounts.low;
+  const highCount = severityCounts.high;
+  const medCount = severityCounts.med;
+  const lowCount = severityCounts.low;
 
-  // 诊断摘要「四卡」数据（性能瓶颈 / 准确率风险 / 转化流失 / 满意度），对齐 DEMO 概览，含下钻
-  const risks = (report && report.risks) || DEFAULT_RISKS;
+  const risks = (report && report.risks) || [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

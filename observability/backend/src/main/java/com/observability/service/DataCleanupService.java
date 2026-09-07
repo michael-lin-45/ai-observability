@@ -38,6 +38,7 @@ public class DataCleanupService implements ApplicationRunner {
      */
     private static final String[][] TABLE_TIME_COLS = {
         {"spans",              "start_time"},
+        {"metric_fact",        "ingested_at"},
         {"logs",               "\"timestamp\""},
         {"sessions",           "start_time"},
         {"session_turns",      "\"timestamp\""},

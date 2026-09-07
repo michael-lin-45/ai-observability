@@ -21,10 +21,6 @@ export function DisplayConfigProvider({ children }) {
 
   useEffect(() => {
     reload().catch(() => {});
-    const timer = setInterval(() => {
-      reload().catch(() => {});
-    }, 5000);
-    return () => clearInterval(timer);
   }, [reload]);
 
   const save = useCallback(async (next) => {

@@ -22,6 +22,7 @@ import com.observability.repository.LogRepository;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.SpanRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -58,6 +59,7 @@ public class OtlpParserService {
     private final BackendMetricCatalog metricCatalog;
     private final MetricCompatibilityGuard metricCompatibilityGuard;
     private final BoundedJsonAttributes boundedLogAttributes;
+    private final boolean legacyDualWrite;
 
     public OtlpParserService(RedisMetricsService redisMetricsService,
                              MetricsAggRepository metricsAggRepository,
@@ -66,7 +68,8 @@ public class OtlpParserService {
                              ObjectMapper objectMapper,
                              MetricIngestPort metricIngestPort,
                              BackendMetricCatalog metricCatalog,
-                             MetricCompatibilityGuard metricCompatibilityGuard) {
+                             MetricCompatibilityGuard metricCompatibilityGuard,
+                             @Value("${obs.ingest.legacy-dual-write:false}") boolean legacyDualWrite) {
         this.redisMetricsService = redisMetricsService;
         this.metricsAggRepository = metricsAggRepository;
         this.spanRepository = spanRepository;
@@ -76,6 +79,7 @@ public class OtlpParserService {
         this.metricCatalog = metricCatalog;
         this.metricCompatibilityGuard = metricCompatibilityGuard;
         this.boundedLogAttributes = new BoundedJsonAttributes(objectMapper);
+        this.legacyDualWrite = legacyDualWrite;
     }
 
     // ==================== Metrics 解析 ====================
@@ -105,6 +109,10 @@ public class OtlpParserService {
         // Phase 2 only preserves the old dashboard path. The durable claim prevents a
         // retried Collector export from incrementing legacy counters more than once.
         String batchFingerprint = metricBatchFingerprint(payload);
+        if (!legacyDualWrite) {
+            log.info("[OtlpParser] Legacy Redis/metrics_agg dual-write disabled, service={}", serviceName);
+            return parsed;
+        }
         if (!metricCompatibilityGuard.claim(batchFingerprint, now)) {
             log.info("[OtlpParser] Skipped duplicate legacy metric batch, service={}", serviceName);
             return parsed;
@@ -392,6 +400,7 @@ public class OtlpParserService {
         }
 
         int parsed = 0;
+        int saveFailures = 0;
         // 1) collect all spans in this OTLP export (one export usually carries a whole trace)
         List<SpanEntity> all = new ArrayList<>();
         Map<SpanEntity, String> svcOf = new IdentityHashMap<>();
@@ -427,12 +436,17 @@ public class OtlpParserService {
             SpanDurationNormalizer.normalize(group);
             for (SpanEntity e : group) {
                 try {
+                    if (e.getTraceId() != null && e.getSpanId() != null
+                            && spanRepository.existsByTraceIdAndSpanId(e.getTraceId(), e.getSpanId())) {
+                        continue;
+                    }
                     spanRepository.save(e);
                     parsed++;
 
                     // push this trace into the recent list (Redis dedups)
                     pushRecentTrace(e.getTraceId(), svcOf.get(e), e.getOperationName());
                 } catch (Exception ex) {
+                    saveFailures++;
                     log.warn("[OtlpParser] Failed to save span traceId={}, spanId={}, errorType={}",
                             e.getTraceId(), e.getSpanId(), ex.getClass().getSimpleName());
                 }
@@ -440,6 +454,9 @@ public class OtlpParserService {
         }
 
         log.info("[OtlpParser] Parsed {} spans", parsed);
+        if (saveFailures > 0) {
+            throw new IllegalStateException("Failed to persist " + saveFailures + " spans");
+        }
         return parsed;
     }
 
@@ -469,7 +486,7 @@ public class OtlpParserService {
             entity.setStatusCode("UNSET");
         }
 
-        entity.setAttributes(buildAttributesJson(span.getAttributes()));
+        entity.setAttributes(buildAttributesJson(span.getAttributes(), span.getEvents()));
         return entity;
     }
 
@@ -540,6 +557,9 @@ public class OtlpParserService {
 
     // ==================== Helpers ====================
 
+    private static final int MAX_SPAN_ATTR_CHARS = 4096;
+    private static final int MAX_GRAPH_DEFINITION_CHARS = 8192;
+
     /**
      * 安全地将 span 属性序列化为 JSON 字符串。
      * 手写拼接会因未转义换行/控制字符产生非法 JSON，导致后端解析失败、
@@ -547,12 +567,45 @@ public class OtlpParserService {
      * 改用 ObjectMapper 序列化保证输出为合法 JSON。
      */
     private String buildAttributesJson(List<OtlpMetricPayload.Attribute> attrs) {
-        if (attrs == null || attrs.isEmpty()) return "{}";
-        Map<String, String> map = new LinkedHashMap<>();
-        for (var a : attrs) {
-            if (a.getKey() == null) continue;
-            String v = a.getValue() != null ? a.getValue().getStringValue() : "";
-            map.put(a.getKey(), v != null ? v : "");
+        return buildAttributesJson(attrs, null);
+    }
+
+    private String buildAttributesJson(List<OtlpMetricPayload.Attribute> attrs,
+                                       List<OtlpTracePayload.SpanEvent> events) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (attrs != null) {
+            for (var a : attrs) {
+                if (a.getKey() == null) continue;
+                String v = a.getValue() != null ? a.getValue().getStringValue() : "";
+                if (v == null) {
+                    v = "";
+                }
+                int max = "graph.definition".equals(a.getKey()) ? MAX_GRAPH_DEFINITION_CHARS : MAX_SPAN_ATTR_CHARS;
+                if (v.length() > max) {
+                    v = v.substring(0, max) + "…[truncated]";
+                }
+                map.put(a.getKey(), v);
+            }
+        }
+        if (events != null && !events.isEmpty()) {
+            List<Map<String, String>> serialized = new ArrayList<>();
+            for (OtlpTracePayload.SpanEvent event : events) {
+                if (event == null || event.getName() == null || event.getName().isBlank()) {
+                    continue;
+                }
+                Map<String, String> one = new LinkedHashMap<>();
+                one.put("name", event.getName());
+                if (event.getTimeUnixNano() != null) {
+                    one.put("timeUnixNano", event.getTimeUnixNano());
+                }
+                serialized.add(one);
+            }
+            if (!serialized.isEmpty()) {
+                map.put("otel.events", serialized);
+            }
+        }
+        if (map.isEmpty()) {
+            return "{}";
         }
         try {
             return objectMapper.writeValueAsString(map);

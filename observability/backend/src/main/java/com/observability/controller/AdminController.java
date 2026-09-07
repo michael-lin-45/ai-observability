@@ -6,6 +6,7 @@ import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.RedisMetricsSnapshotRepository;
 import com.observability.repository.SpanRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -26,6 +27,7 @@ import java.util.function.IntSupplier;
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/admin")
+@ConditionalOnProperty(name = "obs.admin.destructive-endpoints", havingValue = "true", matchIfMissing = true)
 public class AdminController {
 
     private final SpanRepository spanRepository;

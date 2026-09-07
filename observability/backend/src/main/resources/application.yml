@@ -76,6 +76,9 @@ app:
 # ==================== Demo 脱敏（查询投影；采集 include-prompt 另计） ====================
 obs:
   redact-user-data: false
+  ingest:
+    # 遗产 Redis / metrics_agg 双写默认关；权威面只写 metric_fact。
+    legacy-dual-write: ${OBS_INGEST_LEGACY_DUAL_WRITE:false}
 
 # ==================== 可观测 V4 治理 ====================
 # T-L (P13 三层边界治理)：InsightsEngineService 只读闸门。

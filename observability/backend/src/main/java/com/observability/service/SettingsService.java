@@ -1,8 +1,10 @@
 package com.observability.service;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
@@ -31,11 +33,18 @@ public class SettingsService {
     @Value("${server.port:9090}")
     private int serverPort;
 
+    private StringRedisTemplate redis;
+
     public SettingsService(Environment env) {
         this.env = env;
         Boolean configured = env == null ? Boolean.FALSE
                 : env.getProperty("obs.redact-user-data", Boolean.class, Boolean.FALSE);
         this.redactUserData = new AtomicBoolean(Boolean.TRUE.equals(configured));
+    }
+
+    @Autowired(required = false)
+    public void setRedis(StringRedisTemplate redis) {
+        this.redis = redis;
     }
 
     /**
@@ -77,12 +86,31 @@ public class SettingsService {
 
         config.put("databaseType", dbType);
         config.put("redisHost", redisHost + ":" + redisPort);
-        config.put("redisStatus", "connected"); // P0 简化
+        config.put("redisStatus", pingRedis());
         config.put("metricsRetentionHours", 24);
         config.put("traceRetentionDays", 7);
         config.put("logRetentionDays", 30);
         config.put("datasourceUrl", datasourceUrl);
 
         return config;
+    }
+
+    private String pingRedis() {
+        if (redis == null) {
+            return "disconnected";
+        }
+        try {
+            var factory = redis.getConnectionFactory();
+            if (factory == null) {
+                return "disconnected";
+            }
+            try (var connection = factory.getConnection()) {
+                String pong = connection.ping();
+                return pong != null ? "connected" : "disconnected";
+            }
+        } catch (Exception e) {
+            log.warn("[Settings] Redis ping failed: {}", e.getClass().getSimpleName());
+            return "disconnected";
+        }
     }
 }

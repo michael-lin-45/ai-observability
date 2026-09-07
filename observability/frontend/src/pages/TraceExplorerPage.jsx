@@ -66,15 +66,17 @@ function TraceExplorerPage() {
     const hashMatch = window.location.hash.match(/#trace=([^&]+)/);
     const params = new URLSearchParams(window.location.search);
     const qTraceId = params.get('traceId');
+    const qSessionId = params.get('sessionId');
     if (hashMatch) {
       const tid = decodeURIComponent(hashMatch[1]);
       handleViewDetail({ traceId: tid });
       handleSearch(0);
     } else if (qTraceId) {
       setFilters((f) => ({ ...f, traceId: qTraceId }));
-      // A Trace link from Session Replay should land on the same detail view,
-      // not leave the operator to repeat the click after the list is filtered.
       handleSearch(0, qTraceId).then(() => handleViewDetail({ traceId: qTraceId }));
+    } else if (qSessionId) {
+      setFilters((f) => ({ ...f, sessionId: qSessionId }));
+      handleSearch(0);
     } else {
       handleSearch(0);
     }
@@ -82,19 +84,21 @@ function TraceExplorerPage() {
   }, []);
 
   const handleViewDetail = useCallback(async (trace) => {
+    const gen = (handleViewDetail.gen = (handleViewDetail.gen || 0) + 1);
     setModalVisible(true);
     setDetailLoading(true);
     setSelectedTrace(trace);
 
     try {
       const detail = await fetchTraceDetail(trace.traceId);
+      if (gen !== handleViewDetail.gen) return;
       if (detail) {
         setSelectedTrace(detail);
       }
     } catch (err) {
       // Keep the row-level trace data as fallback
     } finally {
-      setDetailLoading(false);
+      if (gen === handleViewDetail.gen) setDetailLoading(false);
     }
   }, []);
 

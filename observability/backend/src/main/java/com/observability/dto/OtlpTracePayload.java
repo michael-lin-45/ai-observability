@@ -76,6 +76,7 @@ public class OtlpTracePayload {
         private String endTimeUnixNano;
         private SpanStatus status;
         private List<OtlpMetricPayload.Attribute> attributes;
+        private List<SpanEvent> events;
 
         // 从 attributes 提取自定义属性 JSON
         public String extractAttributesJson() {
@@ -171,6 +172,22 @@ public class OtlpTracePayload {
         public void setEndTimeUnixNano(String endTimeUnixNano) { this.endTimeUnixNano = endTimeUnixNano; }
         public SpanStatus getStatus() { return status; }
         public void setStatus(SpanStatus status) { this.status = status; }
+        public List<OtlpMetricPayload.Attribute> getAttributes() { return attributes; }
+        public void setAttributes(List<OtlpMetricPayload.Attribute> attributes) { this.attributes = attributes; }
+        public List<SpanEvent> getEvents() { return events; }
+        public void setEvents(List<SpanEvent> events) { this.events = events; }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class SpanEvent {
+        private String name;
+        private String timeUnixNano;
+        private List<OtlpMetricPayload.Attribute> attributes;
+
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public String getTimeUnixNano() { return timeUnixNano; }
+        public void setTimeUnixNano(String timeUnixNano) { this.timeUnixNano = timeUnixNano; }
         public List<OtlpMetricPayload.Attribute> getAttributes() { return attributes; }
         public void setAttributes(List<OtlpMetricPayload.Attribute> attributes) { this.attributes = attributes; }
     }

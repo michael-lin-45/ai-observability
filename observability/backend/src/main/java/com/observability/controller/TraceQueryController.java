@@ -101,7 +101,7 @@ public class TraceQueryController {
                 m.put("parentSpanId", s.getParentSpanId());
                 m.put("statusCode", s.getStatusCode());
                 m.put("serviceName", s.getServiceName());
-                m.put("attributes", s.getAttributes());
+                m.put("attributeChars", s.getAttributes() == null ? 0 : s.getAttributes().length());
                 samples.add(m);
             }
             result.put("rootSpanSamples", samples);

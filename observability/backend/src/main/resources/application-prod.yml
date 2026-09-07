@@ -3,3 +3,5 @@
 # Do not activate this profile on the Demo stack.
 obs:
   redact-user-data: true
+  admin:
+    destructive-endpoints: false
