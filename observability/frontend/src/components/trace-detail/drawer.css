@@ -46,7 +46,7 @@
 #traceDrawerV2 .tvd-left{width:var(--tvd-pane,60%);min-width:280px;display:flex;flex-direction:column;background:#fff;margin:10px 0 10px 10px;border:1px solid #f0f0f0;border-radius:8px;overflow:hidden}
 #traceDrawerV2 .tvd-resizer{width:6px;cursor:col-resize;flex:none}
 #traceDrawerV2 .tvd-resizer:hover{background:rgba(22,119,255,.18)}
-#traceDrawerV2 .tvd-detail{flex:1;min-width:340px;margin:10px 10px 10px 0;background:#fff;border:1px solid #f0f0f0;border-radius:8px;display:flex;flex-direction:column;min-height:0}
+#traceDrawerV2 .tvd-detail{flex:1;min-width:340px;margin:10px 10px 10px 0;background:#fff;border:1px solid #f0f0f0;border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 #traceDrawerV2.graph-mode:not(.detail-preset) .tvd-left{width:calc(100% - 370px)}
 #traceDrawerV2 .tvd-scroller{flex:1;overflow:auto;position:relative}
 #traceDrawerV2 .tvd-axiswrap{position:sticky;top:0;z-index:5;background:linear-gradient(#fff,#fafafa);border-bottom:1px solid #f0f0f0;margin-left:var(--tvd-tree,50%);width:calc(100% - var(--tvd-tree,50%))}
@@ -171,7 +171,7 @@
 #traceDrawerV2 .tvd-rtab{border:1px solid #f0f0f0;background:#fff;border-radius:5px;padding:3px 12px;font-size:12px;color:rgba(0,0,0,.58);cursor:pointer;font-family:var(--tvd-font-mono)}
 #traceDrawerV2 .tvd-rtab.on{color:#1677ff;border-color:#91caff;background:#f0f8ff;font-weight:600}
 #traceDrawerV2 .tvd-rsum{margin-left:auto;font-family:var(--tvd-font-mono);font-size:11px;color:rgba(0,0,0,.45)}
-#traceDrawerV2 .tvd-dbody{flex:1;overflow-y:auto;padding:14px 16px 40px}
+#traceDrawerV2 .tvd-dbody{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;padding:14px 16px 16px;scrollbar-gutter:auto;scrollbar-width:thin}
 #traceDrawerV2 .tvd-empty{margin:auto;text-align:center;color:rgba(0,0,0,.35);font-size:12.5px;line-height:2}
 #traceDrawerV2 .tvd-sec{margin-bottom:14px}
 #traceDrawerV2 .tvd-sect{font-size:11px;color:rgba(0,0,0,.42);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 6px}
@@ -345,7 +345,7 @@
 #traceDrawerV2 .tvd-dbtn{min-height:30px;border-radius:6px;padding:4px 10px;font-weight:600}
 #traceDrawerV2 .tvd-dtabs{padding:0 10px;gap:6px}
 #traceDrawerV2 .tvd-dtab{min-height:38px;padding:9px 10px}
-#traceDrawerV2 .tvd-dbody{padding:14px 16px 36px;background:#fff}
+#traceDrawerV2 .tvd-dbody{padding:14px 16px 16px;background:#fff}
 #traceDrawerV2 .tvd-attribute-group{border:1px solid #e1e6ed;border-radius:8px;margin-bottom:10px;overflow:hidden;background:#fff}
 #traceDrawerV2 .tvd-attribute-group summary{display:flex;align-items:center;gap:8px;min-height:38px;padding:8px 10px;background:#f7f8fa;color:#344054;font-size:12px;font-weight:700;cursor:pointer;list-style:none}
 #traceDrawerV2 .tvd-attribute-group summary::-webkit-details-marker{display:none}
@@ -367,7 +367,7 @@
 #traceDrawerV2 .gnodedata[role="button"]:focus{outline:none}
 #traceDrawerV2 .gnodedata[role="button"]:focus .g-box{stroke:#1677ff;stroke-width:3}
 #traceDrawerV2 .tvd-footnote{padding:6px 18px;color:#7a8494;background:#f7f8fa}
-#traceDrawerV2 .tvd-empty{padding:30px;color:#7a8494}
+#traceDrawerV2 .tvd-empty{padding:12px 8px;color:#7a8494}
 @media(max-width:1099px){#traceDrawerV2{--tvd-pane:48%}
 #traceDrawerV2 .tvd-search{width:180px}
 #traceDrawerV2 .tvd-detail{min-width:330px}
@@ -577,9 +577,21 @@
 #traceDrawerV2 .tvd-readhead{border-bottom-color:var(--tvd-border)}
 #traceDrawerV2 .tvd-footnote{color:var(--tvd-text-3);background:var(--tvd-surface-sunken);border-top-color:var(--tvd-border)}
 #traceDrawerV2 .tvd-footnote .tvd-demob{display:inline-flex;align-items:center;font-size:9.5px;font-weight:700;letter-spacing:.08em;color:var(--tvd-gold);background:var(--tvd-gold-soft);border:1px solid #e0d2ab;border-radius:var(--tvd-r-pill);padding:1px 7px;margin-right:6px;text-transform:uppercase}
-#traceDrawerV2 ::-webkit-scrollbar{width:10px;height:10px}
-#traceDrawerV2 ::-webkit-scrollbar-thumb{background:#d8d2c6;border-radius:var(--tvd-r-pill);border:2px solid var(--tvd-bg)}
-#traceDrawerV2 ::-webkit-scrollbar-thumb:hover{background:#c2baa8}
-#traceDrawerV2 ::-webkit-scrollbar-track{background:transparent}
+#traceDrawerV2 .tvd-scroller::-webkit-scrollbar,
+#traceDrawerV2 .tvd-gscroll::-webkit-scrollbar,
+#traceDrawerV2 .tvd-code::-webkit-scrollbar,
+#traceDrawerV2 .tvd-readbody::-webkit-scrollbar{width:10px;height:10px}
+#traceDrawerV2 .tvd-scroller::-webkit-scrollbar-thumb,
+#traceDrawerV2 .tvd-gscroll::-webkit-scrollbar-thumb,
+#traceDrawerV2 .tvd-code::-webkit-scrollbar-thumb,
+#traceDrawerV2 .tvd-readbody::-webkit-scrollbar-thumb{background:#d8d2c6;border-radius:var(--tvd-r-pill);border:2px solid var(--tvd-bg)}
+#traceDrawerV2 .tvd-scroller::-webkit-scrollbar-thumb:hover,
+#traceDrawerV2 .tvd-gscroll::-webkit-scrollbar-thumb:hover,
+#traceDrawerV2 .tvd-code::-webkit-scrollbar-thumb:hover,
+#traceDrawerV2 .tvd-readbody::-webkit-scrollbar-thumb:hover{background:#c2baa8}
+#traceDrawerV2 .tvd-scroller::-webkit-scrollbar-track,
+#traceDrawerV2 .tvd-gscroll::-webkit-scrollbar-track,
+#traceDrawerV2 .tvd-code::-webkit-scrollbar-track,
+#traceDrawerV2 .tvd-readbody::-webkit-scrollbar-track{background:transparent}
 @media (prefers-reduced-motion:reduce){#traceDrawerV2 *{animation:none!important;transition:none!important}
 }

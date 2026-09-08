@@ -4,7 +4,7 @@ import { formatBeijingTime } from '../utils/time';
 /**
  * TraceTable — 链路追踪列表
  *
- * 列: Trace ID · Session ID · User ID · 意图(Badge) · Agents路径 · 耗时 · TTFT · Token · 状态 · 查看详情
+ * 列: Trace ID · Session ID · User ID · 意图(Badge) · Agents路径 · 耗时 · 首响应耗时 · Token · 状态 · 查看详情
  *
  * Props:
  * - traces: 链路数组
@@ -86,14 +86,14 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
     <div style={{ overflowX: 'hidden', width: '100%' }}>
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
         <colgroup>
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '11%' }} />
-          <col style={{ width: '11%' }} />
-          <col style={{ width: '9%' }} />
-          <col style={{ width: '16%' }} />
-          <col style={{ width: '9%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '10%' }} />
           <col style={{ width: '8%' }} />
-          <col style={{ width: '7%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '16%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '11%' }} />
           <col style={{ width: '6%' }} />
           <col style={{ width: '5%' }} />
           <col style={{ width: '4%' }} />
@@ -107,7 +107,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
             <th style={TH_STYLE}>意图</th>
             <th style={TH_STYLE}>Agents</th>
             <th style={TH_STYLE}>耗时</th>
-            <th style={TH_STYLE}>TTFT</th>
+            <th style={TH_STYLE}>首响应耗时</th>
             <th style={TH_STYLE}>Token</th>
             <th style={TH_STYLE}>状态</th>
             <th style={TH_STYLE}>操作</th>
@@ -139,8 +139,8 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
               <td style={TD_STYLE}>
                 <IntentBadge intent={t.intent} />
               </td>
-              <td style={TD_STYLE} title={dedupAgentChain(t.agentChain)}>
-                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{dedupAgentChain(t.agentChain)}</span>
+              <td style={TD_STYLE} title={formatAgentChain(t.agentChain)}>
+                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{formatAgentChain(t.agentChain)}</span>
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
                 {formatMs(t.durationMs)}
@@ -259,6 +259,12 @@ function formatMs(ms) {
 function formatK(n) {
   if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
   return String(n);
+}
+
+function formatAgentChain(chain) {
+  if (!chain || chain === 'N/A') return '-';
+  if (chain.includes('+')) return chain;
+  return dedupAgentChain(chain);
 }
 
 function dedupAgentChain(chain) {

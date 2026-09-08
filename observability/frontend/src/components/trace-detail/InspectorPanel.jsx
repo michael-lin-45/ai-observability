@@ -213,7 +213,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
       <div>
         {deterministic && (
           <div className="tvd-empty" data-testid="tvd-io-deterministic">
-            确定性路由（关键词命中），本层无 LLM 调用，不是漏埋点
+            确定性路由（关键词命中），本层无 LLM 调用。
           </div>
         )}
         <div className="tvd-empty">{ioEmptyReason(span, tone)}</div>
@@ -240,7 +240,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
 
       {deterministic && (
         <div className="tvd-empty" data-testid="tvd-io-deterministic" style={{ marginBottom: 8 }}>
-          确定性路由（关键词命中），本层无 LLM 调用，不是漏埋点
+          确定性路由（关键词命中），本层无 LLM 调用。
         </div>
       )}
       {hasSections ? (

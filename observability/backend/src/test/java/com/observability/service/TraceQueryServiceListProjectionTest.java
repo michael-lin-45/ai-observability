@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 
 /**
- * 六轮：Trace 列表 E2E 耗时 = HTTP 根时长；Agents = 最终 L2（GRAPH_RUN / ChatService）。
+ * 六轮：Trace 列表 E2E 耗时 = HTTP 根时长；Agents = 最终 L2（多意图 Transfer+Chat）。
  */
 class TraceQueryServiceListProjectionTest {
 
@@ -78,7 +78,7 @@ class TraceQueryServiceListProjectionTest {
                 span("g", "http", "INTERNAL", "agent.graph.run TransferGraph", t0 + 3400, 1400)
         );
         TraceListVO vo = listVo(spans);
-        assertEquals("TransferGraph", vo.getAgentChain());
+        assertEquals("Transfer", vo.getAgentChain());
         assertEquals(5000L, vo.getDurationMs());
     }
 
@@ -92,7 +92,7 @@ class TraceQueryServiceListProjectionTest {
                 span("llm", "l1", "INTERNAL", "ChatService-LLM:qwen3-30b-a3b", t0 + 1610, 1400)
         );
         TraceListVO vo = listVo(spans);
-        assertEquals("ChatService", vo.getAgentChain());
+        assertEquals("Chat", vo.getAgentChain());
         assertEquals(3150L, vo.getDurationMs());
     }
 
@@ -125,6 +125,19 @@ class TraceQueryServiceListProjectionTest {
         );
         TraceListVO vo = listVo(spans);
         assertEquals("ORCHESTRATION", vo.getIntent());
-        assertEquals("WealthPurchaseGraph", vo.getAgentChain());
+        assertEquals("AccountBalance+WealthPurchase", vo.getAgentChain());
+    }
+
+    @Test
+    void listAgentsJoinsTransferAndChat() throws Exception {
+        long t0 = 1_000_000L;
+        List<SpanEntity> spans = List.of(
+                span("http", null, "SERVER", "HTTP POST /api/bank/chat", t0, 4200),
+                span("l0", "http", "INTERNAL", "L0-DomainRouter", t0 + 8, 40),
+                span("g", "http", "INTERNAL", "agent.graph.run TransferGraph", t0 + 200, 1800),
+                span("chat", "http", "INTERNAL", "L1-ChatService", t0 + 2100, 900)
+        );
+        TraceListVO vo = listVo(spans);
+        assertEquals("Transfer+Chat", vo.getAgentChain());
     }
 }

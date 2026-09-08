@@ -1216,32 +1216,82 @@ public class TraceQueryService {
     }
 
     /**
-     * 列表 Agents 列：本轮最终 L2 名称（GRAPH_RUN 如 TransferGraph；CHAT 为 ChatService）。
-     * 不再展示 L0 → L1 → 域 整链。
+     * 列表 Agents 列：本轮最终 L2 名称。单意图一个；多意图按执行序用 {@code +} 拼接，
+     * 如 {@code Transfer+Chat}。不展示 L0/L1/编排图。
      */
     private String extractFinalL2Agent(List<SpanEntity> spans) {
-        String graphName = null;
-        boolean hasChat = false;
-        String l2 = null;
+        LinkedHashSet<String> names = new LinkedHashSet<>();
         for (SpanEntity s : spans) {
-            String op = s.getOperationName();
-            if (op == null) continue;
-            String lower = op.toLowerCase();
-            if (lower.startsWith("agent.graph.run")) {
-                String name = op.replaceFirst("(?i)^agent\\.graph\\.run[:\\s]*", "").trim();
-                if (!name.isBlank()) graphName = name;
-            }
-            if (op.contains("ChatService")) hasChat = true;
-            if (op.startsWith("L2:")) l2 = businessNameOf(s);
-            String kind = s.getKind();
-            if (graphName == null && kind != null && "GRAPH_RUN".equalsIgnoreCase(kind)) {
-                String name = op.replaceFirst("(?i)^(agent\\.graph\\.run|graph run)[:\\s]*", "").trim();
-                if (!name.isBlank() && !name.equalsIgnoreCase(op)) graphName = name;
+            String label = listL2Label(s);
+            if (label != null && !label.isBlank()) {
+                names.add(label);
             }
         }
-        if (graphName != null) return graphName;
-        if (hasChat) return "ChatService";
-        return l2;
+        if (names.isEmpty()) {
+            return null;
+        }
+        return String.join("+", names);
+    }
+
+    private String listL2Label(SpanEntity s) {
+        String op = s.getOperationName();
+        if (op == null || op.isBlank()) {
+            return null;
+        }
+        String kind = s.getKind();
+        boolean graphRun = "GRAPH_RUN".equalsIgnoreCase(kind)
+                || op.toLowerCase(Locale.ROOT).startsWith("agent.graph.run");
+        if (graphRun) {
+            String name = op.replaceFirst("(?i)^agent\\.graph\\.run[:\\s]*", "").trim();
+            if (name.isBlank() || name.equalsIgnoreCase(op)) {
+                Map<String, String> attrs = parseAttributes(s.getAttributes());
+                String gid = attrs.get("graph.id");
+                if (gid != null && !gid.isBlank()) {
+                    name = gid.trim();
+                }
+            }
+            if (name.isBlank() || "orchestration".equalsIgnoreCase(name)) {
+                return null;
+            }
+            return shortL2DisplayName(name);
+        }
+        if (op.contains("ChatService")) {
+            return "Chat";
+        }
+        if (op.startsWith("L2-") || op.startsWith("L2:")) {
+            return shortL2DisplayName(op);
+        }
+        return null;
+    }
+
+    static String shortL2DisplayName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String name = raw.trim();
+        if (name.regionMatches(true, 0, "L2-", 0, 3) || name.regionMatches(true, 0, "L2:", 0, 3)) {
+            name = name.substring(3);
+        }
+        if ("ChatService".equalsIgnoreCase(name) || "CHAT".equalsIgnoreCase(name)) {
+            return "Chat";
+        }
+        if (name.length() > 5 && name.regionMatches(true, name.length() - 5, "Graph", 0, 5)) {
+            name = name.substring(0, name.length() - 5);
+        }
+        if (name.indexOf('_') >= 0) {
+            StringBuilder sb = new StringBuilder();
+            for (String part : name.split("_")) {
+                if (part.isEmpty()) {
+                    continue;
+                }
+                sb.append(Character.toUpperCase(part.charAt(0)));
+                if (part.length() > 1) {
+                    sb.append(part.substring(1).toLowerCase(Locale.ROOT));
+                }
+            }
+            return sb.toString();
+        }
+        return name;
     }
 
 

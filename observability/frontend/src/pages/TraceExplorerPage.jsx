@@ -8,7 +8,7 @@ import { resolveListPage } from '../utils/listQuery';
 /**
  * 链路追踪页 — 列表 + 全屏 TVD 详情抽屉（v2.0 方案B 金融风）
  *
- * 列表：Trace ID · Session ID · User ID · 意图 · Agents · 耗时 · TTFT · Token · 状态 · 查看详情
+ * 列表：Trace ID · Session ID · User ID · 意图 · Agents · 耗时 · 首响应耗时 · Token · 状态 · 查看详情
  * 抽屉：瀑布分析 / 运行视图 双轨 + Inspector 五页签（详情交互合同见 TVD 规格 §7）
  */
 function TraceExplorerPage() {

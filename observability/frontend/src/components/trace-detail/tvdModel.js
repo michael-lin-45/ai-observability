@@ -136,18 +136,50 @@ export function parsePromptMessages(rawText) {
   const nonempty = messages.filter((m) => m.text != null && String(m.text).trim() !== '');
   if (nonempty.length === 0) return null;
 
+  // ReactAgent 常把 instruction 再塞一条 USER；提到 SYSTEM，避免「当前输入」变成专家提示词。
+  for (let i = nonempty.length - 1; i >= 0; i -= 1) {
+    if (nonempty[i].role === 'USER' && looksLikeAgentInstruction(nonempty[i].text)) {
+      nonempty[i] = { ...nonempty[i], role: 'SYSTEM' };
+    }
+  }
+
+  // 旧 trace：同一条 USER 把原问和【对话历史】粘在一起。拆开后原问才是当前输入。
+  const expanded = [];
+  for (const m of nonempty) {
+    if (m.role === 'USER') {
+      const raw = String(m.text);
+      const idx = raw.indexOf('【对话历史】');
+      if (idx > 0) {
+        const query = raw.slice(0, idx).trim();
+        const hist = raw.slice(idx).trim();
+        if (hist) expanded.push({ role: 'USER', text: hist });
+        if (query) expanded.push({ role: 'USER', text: query });
+        continue;
+      }
+    }
+    expanded.push(m);
+  }
+
   // 空/空白不进分区；CONTEXT 去掉与当前 USER 同文的历史 USER
-  const lastUserIdx = nonempty.map((m) => m.role).lastIndexOf('USER');
-  const current = lastUserIdx >= 0 ? [nonempty[lastUserIdx]] : [];
+  const lastUserIdx = expanded.map((m) => m.role).lastIndexOf('USER');
+  const current = lastUserIdx >= 0 ? [expanded[lastUserIdx]] : [];
   const currentText = current[0] ? String(current[0].text).trim() : '';
-  const system = nonempty.filter((m) => m.role === 'SYSTEM');
-  const history = nonempty.filter((m, i) => {
+  const system = expanded.filter((m) => m.role === 'SYSTEM');
+  const history = expanded.filter((m, i) => {
     if (m.role === 'SYSTEM') return false;
     if (i === lastUserIdx) return false;
     if (m.role === 'USER' && String(m.text).trim() === currentText) return false;
     return true;
   });
   return { system, history, current };
+}
+
+function looksLikeAgentInstruction(text) {
+  const t = String(text || '').trim();
+  if (t.length < 24) return false;
+  return (t.startsWith('你是') && (t.includes('专家') || t.includes('助手') || t.includes('分析师')))
+    || t.startsWith('You are')
+    || t.includes('## Skills System');
 }
 
 /** 历史对话 → 轮次（问/答），与 SYSTEM、当前 USER 分区区分。 */
@@ -268,6 +300,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       depth,
       type,
       name: type === 'llm' ? displayLlmTitle(presentation.title, attributes) : presentation.title,
+      operationName: node.operationName || '',
       rawKind: String(node.spanKind || '').toUpperCase(),
       s,
       d: Math.max(0, toNum(node.durationMs)),
@@ -616,6 +649,9 @@ export function ioEmptyReason(span, tone = 'in') {
   if (span && span.type === 'node') {
     return `该图节点未采集到状态${side}（旧 trace 无 graph.node.input/output）`;
   }
+  if (span && span.type === 'agent' && /^L2-/.test(String(span.name || ''))) {
+    return `L2 层信封，${side}在子图节点或 LLM 上`;
+  }
   if (span && (span.type === 'llm' || span.type === 'embedding' || span.type === 'agent')) {
     return `无${side}内容（采集未包含 prompt/completion，或本 span 无 IO）`;
   }
@@ -751,7 +787,7 @@ function isHoistableLayerEntry(span) {
   if (!span) return false;
   if (span.type === 'graph') return true;
   const name = String(span.name || '');
-  return /^(L1)-(ContextRouter|SubGraphRouter|ChatService)$/i.test(name)
+  return /^(L1)-(ContextRouter|SubGraphRouter|ChatService|OrchDecomposer)$/i.test(name)
     || /^agent\.router\s+L1/i.test(name);
 }
 
@@ -759,7 +795,7 @@ export function isLayerEntrySpan(span) {
   if (!span || span.type !== 'agent') return false;
   const name = String(span.name || '');
   return /^L0-DomainRouter$/i.test(name)
-    || /^(L1)-(ContextRouter|SubGraphRouter|ChatService)$/i.test(name)
+    || /^(L1)-(ContextRouter|SubGraphRouter|ChatService|OrchDecomposer)$/i.test(name)
     || /^agent\.router\s+L[01]/i.test(name);
 }
 
@@ -885,9 +921,12 @@ function spanAncestors(span, byId) {
   return out;
 }
 
-/** parent 不是 graph/node/层入口的 LLM：编排层孤儿（Planner/Skill），不是 L0/L1 子调用。 */
+/** parent 不是 graph/node/层入口的规划 LLM：编排槽。改写/拆解等孤儿 LLM 不冒充编排 Agent。 */
 export function isOrphanPlannerLlm(span, tvd) {
   if (!span || span.type !== 'llm') return false;
+  const attrs = span.attributes || {};
+  const hay = [span.name, span.operationName, attrs['agent.name']].filter(Boolean).join(' ');
+  if (!/planNode|Planner|orch-planner/i.test(hay)) return false;
   const anc = spanAncestors(span, tvd && tvd.byId);
   if (anc.some((a) => a.type === 'graph' || a.type === 'node')) return false;
   if (anc.some((a) => isLayerEntrySpan(a))) return false;

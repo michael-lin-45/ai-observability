@@ -481,6 +481,7 @@ import {
   ioEmptyReason,
   routerLayerLabel,
   collectLayerEntries,
+  isLayerEntrySpan,
   endJoinPath,
   buildReplaySteps,
   GRAPH_END_GAP,
@@ -767,6 +768,56 @@ describe('0906 二轮 shouldCompactTree / ioEmptyReason / projectIo 脱敏', () 
     expect(llmMsg).toMatch(/prompt|采集/);
   });
 
+  test('L2 信封空态指向子图节点', () => {
+    expect(ioEmptyReason({ type: 'agent', name: 'L2-BILL_ACCOUNT_QUERY' }, 'in'))
+      .toMatch(/L2 层信封/);
+  });
+
+  test('L1-OrchDecomposer 是层入口，出现在复合路径', () => {
+    expect(isLayerEntrySpan({ type: 'agent', name: 'L1-OrchDecomposer' })).toBe(true);
+    const tvd = buildTvdTrace({
+      traceId: 'orch-decomp',
+      intent: 'ORCHESTRATION',
+      totalDurationMs: 2000,
+      spanTree: [{
+        spanId: 'http-root',
+        spanKind: 'HTTP',
+        operationName: 'HTTP POST /api/bank/chat',
+        durationMs: 2000,
+        attributes: {},
+        children: [
+          {
+            spanId: 'l0', spanKind: 'AGENT', operationName: 'L0-DomainRouter', durationMs: 8,
+            attributes: { 'agent.layer': 'L0', 'agent.name': 'DomainRouter' }, children: [],
+          },
+          {
+            spanId: 'decomp', spanKind: 'AGENT', operationName: 'L1-OrchDecomposer', durationMs: 400,
+            attributes: { 'agent.layer': 'L1', 'agent.name': 'OrchDecomposer' },
+            children: [{
+              spanId: 'decomp-llm', parentSpanId: 'decomp', spanKind: 'GEN_AI',
+              operationName: 'OrchDecomposer-LLM:qwen3', durationMs: 390,
+              attributes: { 'agent.layer': 'L1', 'agent.name': 'OrchDecomposer' }, children: [],
+            }],
+          },
+          {
+            spanId: 'g-orch', spanKind: 'GRAPH_RUN',
+            operationName: 'agent.graph.run orchestration', graphId: 'orchestration',
+            durationMs: 1500, attributes: { 'graph.id': 'orchestration' }, children: [],
+          },
+        ],
+      }],
+      waterfallSpans: [
+        { spanId: 'http-root', startOffsetMs: 0, durationMs: 2000 },
+        { spanId: 'l0', startOffsetMs: 1, durationMs: 8 },
+        { spanId: 'decomp', startOffsetMs: 10, durationMs: 400 },
+        { spanId: 'decomp-llm', startOffsetMs: 12, durationMs: 390 },
+        { spanId: 'g-orch', startOffsetMs: 420, durationMs: 1500 },
+      ],
+    });
+    expect(collectLayerEntries(tvd).map((s) => s.name)).toEqual(['L0-DomainRouter', 'L1-OrchDecomposer']);
+    expect(buildCompositeSlots(tvd).map((s) => s.kind)).toEqual(['layer', 'layer', 'graph']);
+  });
+
   test('UT-IOE-02 默认不脱敏；redactUserData 才掩码', () => {
     const raw = '帮我给 13800138000 转账';
     expect(projectIo(raw).text).toContain('13800138000');
@@ -984,6 +1035,26 @@ describe('0906 四轮 parsePromptMessages 空区与去重', () => {
     expect(m.current).toHaveLength(1);
     expect(m.current[0].text).toContain('今天天气不错');
     expect(m.history.filter((x) => x.role === 'USER')).toHaveLength(0);
+  });
+
+  test('ReactAgent instruction 当作 SYSTEM，当前输入是用户原话', () => {
+    const m = parsePromptMessages([
+      '[USER] 先查询余额，然后再买1万的汇添富理财产品。',
+      '[USER] 你是多意图编排规划专家。根据用户输入，生成执行计划。',
+    ].join('\n'));
+    expect(m.system[0].text).toContain('多意图编排规划专家');
+    expect(m.current[0].text).toContain('先查询余额');
+    expect(m.history).toHaveLength(0);
+  });
+
+  test('同一条 USER 粘了对话历史时，当前输入只留原问', () => {
+    const m = parsePromptMessages([
+      '[USER] 先查询余额，然后再买1万的汇添富理财产品。【对话历史】USER: 你好',
+      '[USER] 你是多意图编排规划专家。根据用户输入，生成执行计划。',
+    ].join('\n'));
+    expect(m.system[0].text).toContain('多意图编排规划专家');
+    expect(m.current[0].text).toBe('先查询余额，然后再买1万的汇添富理财产品。');
+    expect(m.history.some((x) => x.text.includes('【对话历史】'))).toBe(true);
   });
 });
 
@@ -1491,11 +1562,11 @@ describe('0907 多意图 composite 运行路径', () => {
     const tvd = buildTvdTrace(w08MultiGraphTrace());
     const kinds = buildCompositeSlots(tvd).map((s) => s.kind);
     expect(kinds).toEqual([
-      'layer', 'layer', 'layer', 'layer', 'orch', 'graph', 'graph', 'graph', 'graph', 'orch',
+      'layer', 'layer', 'layer', 'layer', 'orch', 'graph', 'graph', 'graph', 'graph',
     ]);
     const slots = buildCompositeSlots(tvd);
     expect(slots[4].llms.map((s) => s.id)).toEqual(['plan-llm']);
-    expect(slots[9].llms.map((s) => s.id)).toEqual(['tail-llm']);
+    expect(slots.some((s) => (s.llms || []).some((l) => l.id === 'tail-llm'))).toBe(false);
     expect(slots[5].nodes.map((n) => n.nodeId)).toEqual(['extractParams', 'paramRouter', 'executeWealthInterpret']);
     expect(slots[8].nodes.map((n) => n.nodeId)).toEqual(['extractParams', 'paramRouter', 'executePortfolioCompare']);
   });
@@ -1517,7 +1588,7 @@ describe('0907 多意图 composite 运行路径', () => {
     expect(interpretExtracts).toHaveLength(3);
     expect(new Set(interpretExtracts.map((n) => n.id)).size).toBe(3);
     expect(new Set(interpretExtracts.map((n) => n.graphSpan.id)).size).toBe(3);
-    expect(laid.nodes.filter((n) => n.slotKind === 'orch').map((n) => n.label)).toEqual(['编排', '编排']);
+    expect(laid.nodes.filter((n) => n.slotKind === 'orch').map((n) => n.label)).toEqual(['编排']);
     const colXs = [...new Set(laid.nodes.map((n) => n.x))];
     expect(colXs.length).toBeGreaterThanOrEqual(9);
   });
