@@ -528,6 +528,17 @@ function canvasEndpointId(it) {
   return canvasNodeId(it) || it.span?.name;
 }
 
+/** 同列向下的后继：正下方耗时条会挡住竖箭头，耗时改进行内副标题。 */
+function hasVerticalSuccessor(items, edges, idx) {
+  const a = items[idx];
+  if (!a) return false;
+  return (edges || []).some((e) => {
+    if (e.from !== idx) return false;
+    const b = items[e.to];
+    return !!b && Math.abs((a.x || 0) - (b.x || 0)) < 1 && (b.y || 0) > (a.y || 0);
+  });
+}
+
 const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
 
 function presentKinds(kinds) {
@@ -785,7 +796,9 @@ function GraphCanvas({
                 badgeLines.push(`${(TVD_KIND[f.kind] || {}).label || f.kind} ×${f.count} · ${fmtD(f.ms)}`);
               }
             }
-            const hideMetricBadge = expandAtomic || ((it.llmBranches || []).length > 0);
+            const hideForSatellites = expandAtomic || ((it.llmBranches || []).length > 0);
+            const verticalOut = hasVerticalSuccessor(items, edges, it.idx);
+            const hideMetricBadge = hideForSatellites || verticalOut;
             const showBadge = badgeLines.length > 0 && (!hideMetricBadge || unexecuted);
             const badgeH = 18 + 16 * Math.max(0, badgeLines.length - 1);
             const kindHidden = itemHidden(it);
@@ -794,6 +807,11 @@ function GraphCanvas({
             const cy = it.y + NODE_H / 2;
             const displayName = canvasNodeLabel(it);
             const nodeIdAttr = canvasNodeId(it);
+            const dur = displayDuration(it.span, tvd);
+            const durPct = total > 0 ? Math.round((dur / total) * 100) : 0;
+            const inNodeMetric = verticalOut && !unexecuted && !hideForSatellites;
+            const subLabel = inNodeMetric ? `${fmtD(dur)} · ${durPct}%` : k.label;
+            const subTitle = inNodeMetric ? `${k.label} · ${fmtD(dur)} · ${durPct}%` : k.label;
             return (
               <g
                 key={sp ? sp.id : `def-${it.defNode ? it.defNode.id : it.idx}`}
@@ -837,8 +855,8 @@ function GraphCanvas({
                     <text className="g-nlabel" textAnchor="middle" x={cx} y={it.y + 18} title={displayName}>
                       {fitText(displayName, NODE_W - 32, 12)}
                     </text>
-                    <text className="g-nsub" textAnchor="middle" x={cx} y={it.y + 34} fill={k.c} title={k.label}>
-                      {fitText(k.label, NODE_W - 32, 10.5)}
+                    <text className="g-nsub" textAnchor="middle" x={cx} y={it.y + 34} fill={k.c} title={subTitle}>
+                      {fitText(subLabel, NODE_W - 32, 10.5)}
                     </text>
                   </>
                 ) : (
@@ -846,8 +864,8 @@ function GraphCanvas({
                     <text className="g-nlabel" x={it.x + 10} y={it.y + 18} title={displayName}>
                       {fitText(displayName, NODE_W - 20, 12)}
                     </text>
-                    <text className="g-nsub" x={it.x + 10} y={it.y + 34} fill={k.c} title={k.label}>
-                      {fitText(k.label, NODE_W - 20, 10.5)}
+                    <text className="g-nsub" x={it.x + 10} y={it.y + 34} fill={k.c} title={subTitle}>
+                      {fitText(subLabel, NODE_W - 20, 10.5)}
                     </text>
                   </>
                 )}

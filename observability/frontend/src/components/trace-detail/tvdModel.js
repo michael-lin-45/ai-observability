@@ -1426,7 +1426,7 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
     }
 
     const inners = (slot.nodes && slot.nodes.length) ? slot.nodes : [slot.span];
-    let y = GRAPH_MARGIN_Y + 8;
+    let y = GRAPH_MARGIN_Y;
     const startIdx = nodes.length;
     inners.forEach((sp, i) => {
       const nodeId = sp.type === 'node' ? (sp.nodeId || sp.name) : shortGraphName(sp);

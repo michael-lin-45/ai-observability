@@ -1079,6 +1079,20 @@ describe('0907 多意图 composite 运行路径画布', () => {
     expect(svg.querySelectorAll('[data-nodeid="extractParams"]')).toHaveLength(4);
     expect(svg.querySelector('[data-nodeid="executePortfolioCompare"]')).toBeTruthy();
   });
+
+  test('竖列节点不在正下方画耗时条，副标题改展示耗时', () => {
+    render(<TraceDetailDrawer visible trace={orchTrace()} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    const svg = screen.getByTestId('tvd-gsvg');
+    const extracts = [...svg.querySelectorAll('[data-nodeid="extractParams"]')];
+    expect(extracts.length).toBeGreaterThan(0);
+    extracts.forEach((el) => {
+      expect(el.querySelector('[data-testid="tvd-g-badge"]')).toBeNull();
+      expect(el.querySelector('.g-nsub').textContent).toMatch(/\d+(ms|s)/);
+    });
+    const last = svg.querySelector('[data-nodeid="executePortfolioCompare"]');
+    expect(last.querySelector('[data-testid="tvd-g-badge"]')).toBeTruthy();
+  });
 });
 
 function awaitWaitHash() {

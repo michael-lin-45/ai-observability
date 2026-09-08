@@ -486,6 +486,7 @@ import {
   GRAPH_END_GAP,
   GRAPH_NODE_H,
   GRAPH_NODE_GAP_Y,
+  GRAPH_MARGIN_Y,
   satelliteExtraBelow,
   pairContextTurns,
   displayLlmTitle,
@@ -1538,6 +1539,20 @@ describe('0907 多意图 composite 运行路径', () => {
     expect(orchAt).toBeGreaterThan(0);
     expect(firstExtract).toBeGreaterThan(orchAt);
     expect(labels.indexOf('executePortfolioCompare')).toBeGreaterThan(labels.lastIndexOf('executeWealthInterpret'));
+  });
+
+  test('编排到竖列首节点 y 对齐，入边是水平直线', () => {
+    const tvd = buildTvdTrace(w08MultiGraphTrace());
+    const laid = layoutCompositeRunPath(tvd);
+    const orchIdx = laid.nodes.findIndex((n) => n.slotKind === 'orch');
+    const orch = laid.nodes[orchIdx];
+    const firstGraph = laid.nodes.slice(orchIdx + 1).find((n) => n.slotKind === 'graph');
+    expect(orch.y).toBe(GRAPH_MARGIN_Y);
+    expect(firstGraph.y).toBe(orch.y);
+    const edge = laid.edges.find((e) => e.from === orch.id && e.to === firstGraph.id);
+    expect(edge).toBeTruthy();
+    expect(edge.horizontal).toBe(true);
+    expect(edge.d).not.toMatch(/L [\d.]+,[\d.]+ L [\d.]+,/);
   });
 });
 
