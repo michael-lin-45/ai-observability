@@ -399,8 +399,29 @@ def obs_origin(events_url):
     return "%s://%s" % (parsed.scheme, parsed.netloc)
 
 
+def wait_session(origin, session_id, timeout, retries=30, interval=1.5):
+    """OTLP 物化会话后再写满意度；编排图比单意图慢。"""
+    url = origin + "/api/v1/sessions/" + urllib.parse.quote(session_id, safe="")
+    last = "not-checked"
+    for _ in range(max(1, retries)):
+        try:
+            d = http_json(url, timeout=min(timeout, 10))
+            if d.get("code") == 0 and d.get("data"):
+                return True, None
+            last = "%s %s" % (d.get("code"), d.get("message") or "")
+        except urllib.error.HTTPError as e:
+            last = "HTTP %s" % e.code
+        except Exception as e:
+            last = str(e)[:100]
+        time.sleep(interval)
+    return False, last
+
+
 def submit_feedback(origin, session_id, rating, timeout, retries=12):
     """对齐观测台 SessionDetailModal：会话入库后再 POST /api/v1/ai/satisfaction。"""
+    ready, wait_detail = wait_session(origin, session_id, timeout)
+    if not ready:
+        return False, "session not ready: %s" % wait_detail
     url = origin + "/api/v1/ai/satisfaction"
     reason = {
         "satisfied": "用户满意",

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>指标展示配置 · 三方向初稿</title>
+  <link rel="stylesheet" href="proto-chrome.css" />
+  <style>
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    .lead { color: var(--text-2); font-size: 14px; max-width: 720px; line-height: 1.7; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 24px; }
+    .opt { display: grid; grid-template-columns: 140px 1fr auto; gap: 16px; align-items: start; background: #fff; padding: 20px; border-radius: 8px; text-decoration: none; color: inherit; border: 1px solid var(--border); }
+    .opt:hover { border-color: #91caff; }
+    .tag { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--primary); }
+    .opt h2 { margin: 4px 0 6px; font-size: 16px; }
+    .opt p { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.65; }
+    .rec { font-size: 11px; background: #e6f4ff; color: #0958d9; padding: 2px 8px; border-radius: 4px; font-weight: 600; }
+    .meta { font-size: 12px; color: var(--text-3); margin-top: 24px; }
+    .rules { background: #fff; border-radius: 8px; padding: 16px 20px; margin-top: 20px; font-size: 13px; color: var(--text-2); }
+    .rules h3 { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>指标展示配置 · 三方向初稿</h1>
+    <p class="lead">
+      字典有 95 项、7 个一级、若干二级。这个后台页只决定「总览大屏」和「指标实时监控」<b>画哪些</b>，不改接入状态。
+      下面三版骨架不同，请点进去操作后再选一版（或说明要混用哪几块）。选定前不会进入开发。
+    </p>
+    <div class="rules">
+      <h3>三版共用的产品假设（可改）</h3>
+      <ol>
+        <li>入口：侧栏「管理 → 指标展示配置」，与系统设置分开。</li>
+        <li>数据：展示策略是覆盖层，YAML / catalog status 仍是 AVAILABLE / WAITING_*。</li>
+        <li>级联：D1–D7 → 二级维度 → 指标 ID。取消上级等于隐藏全部下级；勾选上级等于全部重新展示；部分勾选为半选。</li>
+        <li>默认预设：只展示已接通（33 项），等待数据源 / 外部 / 评测的先藏起来，仍可手动打开。</li>
+        <li>持久化：保存后全员生效（不是本机 localStorage）。本原型不写后端。</li>
+      </ol>
+    </div>
+    <div class="grid">
+      <a class="opt" href="direction-tree.html">
+        <div>
+          <div class="tag">逻辑一 · 目录树</div>
+          <div class="rec">建议作为开发底稿</div>
+        </div>
+        <div>
+          <h2>A. 三级目录树 + 级联勾选</h2>
+          <p>主区是可折叠树，右侧是生效范围与当前隐藏清单。适合「先关一整类（如 D7 安全、D5 评测）再个别捞回」。两页共用同一可见集。</p>
+        </div>
+        <div class="btn primary">打开 A</div>
+      </a>
+      <a class="opt" href="direction-table.html">
+        <div>
+          <div class="tag">逻辑二 · 对照表</div>
+        </div>
+        <div>
+          <h2>B. 筛选表 + 总览 / 详情分列开关</h2>
+          <p>按一级、接入状态筛选后批量改。总览和指标详情可以不一致——总览只留 KPI，详情仍给内部看等待项。结构是「运维对照表」，不是树。</p>
+        </div>
+        <div class="btn">打开 B</div>
+      </a>
+      <a class="opt" href="direction-preview.html">
+        <div>
+          <div class="tag">逻辑三 · 即预览</div>
+        </div>
+        <div>
+          <h2>C. 左配置、右立刻看到少了什么</h2>
+          <p>左边窄树改勾选，右边切「总览 / 详情」预览：Zone 整段消失、监控 Tab 被划掉。适合确认「关错会不会把大屏挖空」。</p>
+        </div>
+        <div class="btn">打开 C</div>
+      </a>
+    </div>
+    <p class="meta">
+      真实字典 95 项已灌入原型（catalog-data.js）。打开方式：用浏览器打开本目录的 index.html。
+      回复时请说选 A / B / C，或「A 的树 + C 的预览」这类混用。
+    </p>
+  </div>
+</body>
+</html>

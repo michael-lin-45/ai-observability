@@ -17,6 +17,8 @@
 
 旧进程上的历史 trace **不得**作为本轮结论。
 
+0909 补充：全量 `business_seed.py` 会把账单/理财的 `extractParams` 污染进 T-*。自动化分类必须要求 `TransferGraph`/`executeTransfer`，不能只看 `extractParams`。窄种子仍是场景对照的首选前置。
+
 ## 3. 分层
 
 | 层 | 内容 |

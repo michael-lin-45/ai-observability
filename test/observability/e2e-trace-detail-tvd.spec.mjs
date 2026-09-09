@@ -49,6 +49,26 @@ async function pickTrace(request) {
   };
 }
 
+/** 优先无 GRAPH_RUN 的短树，避免全量种子胖树触发 auto-compact。 */
+async function pickShortTrace(request) {
+  const list = await (await request.get(`${api}/traces?size=50`)).json();
+  const items = list?.data?.content || [];
+  const walk = (nodes, out) => (nodes || []).forEach((n) => { out.push(n); walk(n.children, out); });
+  let best = null;
+  for (const item of items) {
+    const resp = await (await request.get(`${api}/traces/${item.traceId}`)).json();
+    const d = resp?.data;
+    if (!d) continue;
+    const flat = [];
+    walk(d.spanTree || [], flat);
+    const hasGraph = flat.some((s) => String(s.spanKind).toUpperCase() === 'GRAPH_RUN');
+    const n = flat.length;
+    const score = (hasGraph ? 1000 : 0) + n;
+    if (!best || score < best.score) best = { traceId: d.traceId, n, hasGraph, score };
+  }
+  return best;
+}
+
 test.describe('E2E Trace 详情 TVD 抽屉', () => {
   let picked;
   let picking;
@@ -62,24 +82,22 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
 
   test('080 列表 → 查看详情按钮打开抽屉（按钮点击正确性 + 参数取值）', async ({ page, request }) => {
     test.setTimeout(120000);
-    // 以列表首行为断言基准（按钮打开的就是首行）
     const list = await (await request.get(`${api}/traces?size=1`)).json();
     const row = list?.data?.content?.[0];
     if (!row) test.skip(true, '后端无 trace 数据');
     await page.goto(`${base}/trace`, { waitUntil: 'domcontentloaded' });
-    // 列表行存在 → 点击「查看」
-    const detailBtn = page.getByText('查看', { exact: true }).first();
+    const detailBtn = page.getByTestId('trace-open-detail').first();
     await expect(detailBtn).toBeVisible({ timeout: 30000 });
+    const clickedId = await detailBtn.getAttribute('data-trace-id');
+    expect(clickedId).toBeTruthy();
     await detailBtn.click();
-    // 抽屉打开：头部骨架
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 15000 });
-    // 打开的是所点行对应的 trace
-    await expect(page.getByTestId('tvd-trace-id')).toHaveText(row.traceId, { timeout: 15000 });
+    await expect(page.getByTestId('tvd-trace-id')).toHaveText(clickedId, { timeout: 15000 });
     // 头部双指标 + 状态 chip
     await expect(page.getByText('E2E 总耗时')).toBeVisible();
     await expect(page.getByText('E2E 首响')).toBeVisible();
     // 参数取值：E2E 首响 = 接口 ttftMs；E2E 总耗时 = 接口 totalDurationMs
-    const rowDetail = await (await request.get(`${api}/traces/${row.traceId}`)).json();
+    const rowDetail = await (await request.get(`${api}/traces/${clickedId}`)).json();
     const d = rowDetail?.data || {};
     // E2E 首响 = RUN-003 口径（后端 e2eFirstMs）；旧后端回退 ttftMs
     const ttft = d.e2eFirstMs ?? d.ttftMs ?? d.ttft;
@@ -94,7 +112,7 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     }
     // 深链写入
     await expect.poll(() => page.evaluate(() => window.location.hash))
-      .toContain('trace=' + row.traceId);
+      .toContain('trace=' + clickedId);
   });
 
   test('081 双视图切换 + 菜单 + ESC 分层 + 关闭按钮（按钮点击正确性）', async ({ page, request }) => {
@@ -265,19 +283,21 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     expect(widths.scrollWidth).toBeLessThanOrEqual(widths.innerWidth);
   });
 
-  test('E2E-091 抽屉默认无 compact class 且默认仅业务步骤', async ({ page, request }) => {
+  test('E2E-091 抽屉默认仅业务步骤；短树无 compact，胖树允许溢出 compact', async ({ page, request }) => {
     test.setTimeout(120000);
-    await getPicked(request);
-    if (!picked) test.skip(true, '后端无 trace 数据');
-    await page.goto(`${base}/trace#trace=${picked.traceId}`, { waitUntil: 'domcontentloaded' });
+    const short = await pickShortTrace(request);
+    if (!short) test.skip(true, '后端无 trace 数据');
+    await page.goto(`${base}/trace#trace=${short.traceId}`, { waitUntil: 'domcontentloaded' });
     const drawer = page.getByTestId('trace-drawer');
     await expect(drawer).toBeVisible({ timeout: 20000 });
-    const cls = await drawer.getAttribute('class');
-    expect(cls || '').not.toMatch(/\bcompact\b/);
+    await expect(page.getByTestId('tvd-wfview')).toBeVisible({ timeout: 15000 });
     const biz = page.getByTestId('tvd-bizfilter');
     await expect(biz).toBeVisible();
     await expect(biz).toHaveText('显示全部');
     await expect(biz).toHaveAttribute('aria-pressed', 'true');
+    if (!short.hasGraph && short.n <= 10) {
+      await expect.poll(async () => (await drawer.getAttribute('class')) || '').not.toMatch(/\bcompact\b/);
+    }
   });
 
   test('E2E-092 transfer 3a66 运行视图仅一个菱形', async ({ page, request }) => {

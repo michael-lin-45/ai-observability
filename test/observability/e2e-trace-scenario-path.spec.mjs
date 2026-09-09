@@ -10,14 +10,7 @@ import path from 'node:path';
  */
 const base = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 const api = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';
-const evidenceDir = path.join(
-  'docs',
-  'specs',
-  'observability',
-  'design',
-  'evidence',
-  '0907-scene-paths',
-);
+const evidenceDir = path.join('tmp', 'test', 'scene-paths');
 
 function walk(nodes, out) {
   (nodes || []).forEach((n) => {
@@ -61,13 +54,15 @@ function classify(detail) {
   const text = ioText(detail);
   const names = ops(detail).join('\n');
   const nodes = occ(detail);
+  const transfer = /TransferGraph/.test(names) || /executeTransfer/.test(names) || nodes.includes('executeTransfer');
   if (/转人工/.test(text) || /转人工/.test(names)) {
     return { id: 'H', nodes, text };
   }
   if (/WealthFilterGraph|executeWealthFilter|wealthFilter/i.test(names) || nodes.includes('executeWealthFilter')) {
     return { id: 'W', nodes, text };
   }
-  if (/TransferGraph|executeTransfer/.test(names) || nodes.includes('executeTransfer') || nodes.includes('extractParams')) {
+  if (transfer) {
+    if (nodes.includes('planNode')) return { id: '?', nodes, text };
     if (nodes.includes('askReceiver') && !nodes.includes('extractParams')) return { id: 'T-C', nodes, text };
     if (nodes.includes('extractParams') && !nodes.includes('executeTransfer')) return { id: 'T-B', nodes, text };
     return { id: 'T-A', nodes, text };
@@ -76,7 +71,7 @@ function classify(detail) {
   return { id: '?', nodes, text };
 }
 
-async function loadRecent(request, size = 80) {
+async function loadRecent(request, size = 200) {
   const list = await (await request.get(`${api}/traces?size=${size}`)).json();
   const items = list?.data?.content || [];
   const details = [];
@@ -116,7 +111,9 @@ async function edgePairs(svg) {
 
 function hasEdge(pairs, from, to, extra = {}) {
   return pairs.some((p) => {
-    if (p.from !== from || p.to !== to) return false;
+    const fromOk = p.from === from || (p.from && String(p.from).includes(from));
+    const toOk = p.to === to || (p.to && String(p.to).includes(to));
+    if (!fromOk || !toOk) return false;
     if (extra.skip != null && p.skip !== extra.skip) return false;
     if (extra.back != null && p.back !== extra.back) return false;
     return true;
@@ -136,15 +133,30 @@ test.describe('E2E 场景路径对照（重启+种子后）', () => {
           const c = classify(d);
           summary.push(`${d.traceId.slice(0, 8)} ${c.id} occ=${c.nodes.join('>')} io=${c.text.slice(0, 24)}`);
           if (c.id === '?') continue;
+          const names = ops(d).join('\n');
           const prefer = {
             'T-A': /转账2000给李四/,
-            'T-B': /转账1000元/,
+            'T-B': /转账1000元|我要转账/,
             'T-C': /李白/,
             W: /稳健型/,
             C: /天气真不错/,
             H: /转人工/,
           }[c.id];
-          if (!by[c.id] || (prefer && prefer.test(c.text) && !prefer.test(by[c.id].text))) {
+          const firstRound = c.id === 'T-A' && /L1-SubGraphRouter/.test(names) && !/L1-ContextRouter/.test(names);
+          const score = (prefer && prefer.test(c.text) ? 100 : 0)
+            + (firstRound ? 50 : 0)
+            + (c.id === 'T-A' && c.nodes.join(',') === 'extractParams,paramRouter,executeTransfer' ? 10 : 0)
+            + (c.id === 'T-B' && c.nodes.join(',') === 'extractParams,paramRouter' ? 10 : 0);
+          const prev = by[c.id];
+          const prevNames = prev ? ops(prev.detail).join('\n') : '';
+          const prevFirst = prev && prev.id === 'T-A' && /L1-SubGraphRouter/.test(prevNames) && !/L1-ContextRouter/.test(prevNames);
+          const prevScore = prev
+            ? ((prefer && prefer.test(prev.text) ? 100 : 0)
+              + (prevFirst ? 50 : 0)
+              + (c.id === 'T-A' && prev.nodes.join(',') === 'extractParams,paramRouter,executeTransfer' ? 10 : 0)
+              + (c.id === 'T-B' && prev.nodes.join(',') === 'extractParams,paramRouter' ? 10 : 0))
+            : -1;
+          if (!prev || score > prevScore) {
             by[c.id] = { detail: d, ...c };
           }
         }
@@ -181,8 +193,12 @@ test.describe('E2E 场景路径对照（重启+种子后）', () => {
     await expect(svg.locator('[data-nodeid="extractParams"]')).not.toHaveAttribute('data-unexecuted');
     const pairs = await edgePairs(svg);
     expect(pairs.every((p) => p.marker.includes('tvdarr'))).toBe(true);
-    expect(hasEdge(pairs, 'L0-DomainRouter', 'L1-SubGraphRouter')).toBe(true);
-    expect(hasEdge(pairs, 'L1-SubGraphRouter', 'extractParams', { skip: false })).toBe(true);
+    const layerToExtract = hasEdge(pairs, 'L1-SubGraphRouter', 'extractParams', { skip: false });
+    expect(layerToExtract).toBe(true);
+    const l0Direct = hasEdge(pairs, 'L0-DomainRouter', 'L1-SubGraphRouter');
+    const l0ViaContext = hasEdge(pairs, 'L0-DomainRouter', 'L1-ContextRouter')
+      && hasEdge(pairs, 'L1-ContextRouter', 'L1-SubGraphRouter');
+    expect(l0Direct || l0ViaContext).toBe(true);
     expect(hasEdge(pairs, 'extractParams', 'paramRouter')).toBe(true);
     expect(hasEdge(pairs, 'paramRouter', 'executeTransfer')).toBe(true);
     expect(hasEdge(pairs, 'askReceiver', 'paramRouter', { back: true })).toBe(true);

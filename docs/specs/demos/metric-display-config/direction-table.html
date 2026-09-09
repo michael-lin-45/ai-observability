@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>方向 B · 双表面对照表 — 指标展示配置</title>
+  <link rel="stylesheet" href="proto-chrome.css" />
+  <style>
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .pill { height: 28px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--border-s); background: #fff; font-size: 12px; cursor: pointer; color: var(--text-2); }
+    .pill.on { background: #e6f4ff; border-color: #91caff; color: var(--primary); font-weight: 600; }
+    .bulk { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; font-size: 12px; color: var(--text-2); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th { position: sticky; top: 0; background: #fafafa; text-align: left; font-weight: 500; color: var(--text-2); border-bottom: 1px solid var(--border-s); padding: 8px 10px; z-index: 2; }
+    tbody td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr.dim-row td { background: #f5f7fa; font-weight: 600; font-size: 12px; color: var(--text-2); }
+    tr.off td { color: var(--text-3); }
+    .pair { display: flex; gap: 16px; }
+    .pair label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
+    .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .legend .card { padding: 12px 14px; font-size: 12px; color: var(--text-2); }
+    .legend b { color: var(--text); font-size: 18px; font-variant-numeric: tabular-nums; display: block; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sider">
+      <div class="brand">
+        <div class="logo">BA</div>
+        <div>
+          <div class="brand-t">Bank AI</div>
+          <div class="brand-s">observability</div>
+        </div>
+      </div>
+      <div class="nav-g">监控</div>
+      <div class="nav-i muted">总览大屏</div>
+      <div class="nav-i muted">指标实时监控</div>
+      <div class="nav-g">管理</div>
+      <div class="nav-i muted">告警规则</div>
+      <div class="nav-i on">指标展示配置</div>
+      <div class="nav-i muted">系统设置</div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <div>
+          <h1>指标展示配置</h1>
+          <div class="sub">总览大屏 与 指标详情 可分别开关 · 表格批量</div>
+        </div>
+        <div class="sp"></div>
+        <a class="dir-link" href="index.html">返回三方向</a>
+      </header>
+      <div class="assume">本方向的差异：两页可见集可以不一致。例如总览只留已接通 KPI，指标详情仍保留待评测项给内部排查。</div>
+      <div class="body">
+        <div class="savebar" id="savebar">
+          <span>有未保存的展示变更</span>
+          <div class="sp"></div>
+          <button class="btn" id="sync">用详情覆盖总览（对齐）</button>
+          <button class="btn" id="revert">还原</button>
+          <button class="btn primary" id="save">保存并生效</button>
+        </div>
+        <div class="legend">
+          <div class="card"><b id="dash-n">—</b>总览大屏将展示的指标（Zone 卡只渲染这些 ID）</div>
+          <div class="card"><b id="mon-n">—</b>指标详情将展示的指标（含二级分组）</div>
+        </div>
+        <div class="filters" id="filters"></div>
+        <div class="bulk">
+          <span id="sel-n">未勾选行</span>
+          <button class="btn" data-bulk="dash-on">勾选行 → 总览开</button>
+          <button class="btn" data-bulk="dash-off">勾选行 → 总览关</button>
+          <button class="btn" data-bulk="mon-on">勾选行 → 详情开</button>
+          <button class="btn" data-bulk="mon-off">勾选行 → 详情关</button>
+          <button class="btn" data-bulk="hide-wait">当前筛选：关掉等待项</button>
+          <input class="search" id="q" placeholder="搜索 ID / 名称" />
+        </div>
+        <div class="card" style="overflow:auto; max-height: calc(100vh - 280px);">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:36px"><input class="cb" type="checkbox" id="all-rows" /></th>
+                <th>一级 / 二级</th>
+                <th>指标</th>
+                <th>接入状态</th>
+                <th>总览大屏</th>
+                <th>指标详情</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast">已保存（原型不写后端）</div>
+  <script src="catalog-data.js"></script>
+  <script src="proto-kit.js"></script>
+  <script>
+    var dash = MDC.defaultVisible();
+    var mon = MDC.defaultVisible();
+    var savedD = JSON.parse(JSON.stringify(dash));
+    var savedM = JSON.parse(JSON.stringify(mon));
+    var dimFilter = "all";
+    var statusFilter = "all";
+    var q = "";
+    var selected = {};
+
+    function dirty() {
+      return JSON.stringify(dash) !== JSON.stringify(savedD) || JSON.stringify(mon) !== JSON.stringify(savedM);
+    }
+    function shown(map) {
+      return MDC.CATALOG.filter(function (m) { return map[m.id]; }).length;
+    }
+    function filtered() {
+      var needle = q.trim().toLowerCase();
+      return MDC.CATALOG.filter(function (m) {
+        if (dimFilter !== "all" && m.d !== dimFilter) return false;
+        if (statusFilter !== "all" && m.status !== statusFilter) return false;
+        if (needle && (m.id + m.name + m.sub).toLowerCase().indexOf(needle) < 0) return false;
+        return true;
+      });
+    }
+    function renderFilters() {
+      var html = '<button class="pill' + (dimFilter === "all" ? " on" : "") + '" data-dim="all">全部一级</button>';
+      MDC.D_ORDER.forEach(function (d) {
+        html += '<button class="pill' + (dimFilter === d ? " on" : "") + '" data-dim="' + d + '">' + d + "</button>";
+      });
+      html += '<span style="width:8px"></span>';
+      [["all","全部状态"],["AVAILABLE","已接通"],["WAITING_SOURCE","待数据源"],["WAITING_EXTERNAL","需外部"],["WAITING_EVALUATION","待评测"]].forEach(function (s) {
+        html += '<button class="pill' + (statusFilter === s[0] ? " on" : "") + '" data-st="' + s[0] + '">' + s[1] + "</button>";
+      });
+      document.getElementById("filters").innerHTML = html;
+    }
+    function render() {
+      document.getElementById("dash-n").textContent = shown(dash);
+      document.getElementById("mon-n").textContent = shown(mon);
+      document.getElementById("savebar").classList.toggle("on", dirty());
+      var rows = filtered();
+      var nSel = Object.keys(selected).filter(function (id) { return selected[id]; }).length;
+      document.getElementById("sel-n").textContent = nSel ? ("已勾选 " + nSel + " 行") : "未勾选行";
+      var html = "";
+      var lastD = "";
+      rows.forEach(function (m) {
+        if (m.d !== lastD) {
+          lastD = m.d;
+          html += '<tr class="dim-row"><td></td><td colspan="5">' + m.dLabel + "</td></tr>";
+        }
+        var bothOff = !dash[m.id] && !mon[m.id];
+        html += '<tr class="' + (bothOff ? "off" : "") + '">';
+        html += '<td><input class="cb" type="checkbox" data-sel="' + m.id + '"' + (selected[m.id] ? " checked" : "") + " /></td>";
+        html += "<td>" + m.d + " / " + m.sub + "</td>";
+        html += "<td><span class='mono'>" + m.id + "</span>　" + m.name + "</td>";
+        html += "<td>" + MDC.statusChip(m.status) + "</td>";
+        html += '<td><label class="pair"><input class="cb" type="checkbox" data-dash="' + m.id + '"' + (dash[m.id] ? " checked" : "") + " /> 展示</label></td>";
+        html += '<td><label class="pair"><input class="cb" type="checkbox" data-mon="' + m.id + '"' + (mon[m.id] ? " checked" : "") + " /> 展示</label></td>";
+        html += "</tr>";
+      });
+      document.getElementById("tbody").innerHTML = html || '<tr><td colspan="6" style="padding:24px;color:var(--text-3)">无匹配指标</td></tr>';
+    }
+
+    document.getElementById("filters").addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.dim) dimFilter = b.dataset.dim;
+      if (b.dataset.st) statusFilter = b.dataset.st;
+      renderFilters();
+      render();
+    });
+    document.getElementById("q").addEventListener("input", function (e) { q = e.target.value; render(); });
+    document.getElementById("tbody").addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.dataset.sel) selected[t.dataset.sel] = t.checked;
+      if (t.dataset.dash) dash[t.dataset.dash] = t.checked;
+      if (t.dataset.mon) mon[t.dataset.mon] = t.checked;
+      render();
+    });
+    document.getElementById("all-rows").addEventListener("change", function (e) {
+      filtered().forEach(function (m) { selected[m.id] = e.target.checked; });
+      render();
+    });
+    document.querySelectorAll("[data-bulk]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var ids = Object.keys(selected).filter(function (id) { return selected[id]; });
+        if (!ids.length && b.getAttribute("data-bulk") !== "hide-wait") return;
+        var act = b.getAttribute("data-bulk");
+        if (act === "dash-on") ids.forEach(function (id) { dash[id] = true; });
+        if (act === "dash-off") ids.forEach(function (id) { dash[id] = false; });
+        if (act === "mon-on") ids.forEach(function (id) { mon[id] = true; });
+        if (act === "mon-off") ids.forEach(function (id) { mon[id] = false; });
+        if (act === "hide-wait") {
+          filtered().forEach(function (m) {
+            if (m.status !== "AVAILABLE") { dash[m.id] = false; mon[m.id] = false; }
+          });
+        }
+        render();
+      });
+    });
+    document.getElementById("sync").addEventListener("click", function () {
+      dash = JSON.parse(JSON.stringify(mon));
+      render();
+    });
+    document.getElementById("revert").addEventListener("click", function () {
+      dash = JSON.parse(JSON.stringify(savedD));
+      mon = JSON.parse(JSON.stringify(savedM));
+      render();
+    });
+    document.getElementById("save").addEventListener("click", function () {
+      savedD = JSON.parse(JSON.stringify(dash));
+      savedM = JSON.parse(JSON.stringify(mon));
+      render();
+      document.getElementById("toast").classList.add("on");
+      setTimeout(function () { document.getElementById("toast").classList.remove("on"); }, 1600);
+    });
+    renderFilters();
+    render();
+  </script>
+</body>
+</html>

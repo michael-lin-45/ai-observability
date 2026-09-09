@@ -1,0 +1,65 @@
+/* Bank AI observability chrome — shared by three layout directions. */
+:root {
+  --primary: #1677ff;
+  --sidebar: #001529;
+  --bg: #f0f2f5;
+  --card: #fff;
+  --text: rgba(0,0,0,.88);
+  --text-2: rgba(0,0,0,.65);
+  --text-3: rgba(0,0,0,.45);
+  --border: #f0f0f0;
+  --border-s: #d9d9d9;
+  --ok: #389e0d;
+  --ok-bg: #f6ffed;
+  --wait: #d46b08;
+  --wait-bg: #fff7e6;
+  --eval: #0958d9;
+  --eval-bg: #e6f4ff;
+  --danger: #cf1322;
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); }
+button, input, select { font: inherit; }
+a { color: var(--primary); }
+.app { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; }
+.sider { background: var(--sidebar); color: #fff; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+.brand { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.logo { width: 28px; height: 28px; background: var(--primary); border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.brand-t { font-size: 14px; font-weight: 600; line-height: 1.2; color: #e8edf4; }
+.brand-s { font-size: 10px; color: rgba(255,255,255,.45); font-family: var(--mono); }
+.nav-g { padding: 14px 20px 6px; font-size: 11px; color: rgba(255,255,255,.35); letter-spacing: .08em; }
+.nav-i { display: flex; align-items: center; gap: 8px; padding: 8px 20px; color: rgba(255,255,255,.65); font-size: 13px; cursor: default; }
+.nav-i.on { background: var(--primary); color: #fff; }
+.nav-i.muted { opacity: .55; }
+.main { display: flex; flex-direction: column; min-width: 0; }
+.top { height: 56px; background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 24px; gap: 16px; }
+.top h1 { margin: 0; font-size: 16px; font-weight: 600; }
+.top .sub { color: var(--text-3); font-size: 12px; }
+.top .sp { flex: 1; }
+.assume { background: #fffbe6; border-bottom: 1px solid #ffe58f; color: #ad6800; font-size: 12px; padding: 8px 24px; }
+.body { padding: 16px 24px 32px; flex: 1; }
+.chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 4px; font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip-ok { background: var(--ok-bg); color: var(--ok); border-color: #b7eb8f; }
+.chip-wait { background: var(--wait-bg); color: var(--wait); border-color: #ffd591; }
+.chip-eval { background: var(--eval-bg); color: #0958d9; border-color: #91caff; }
+.chip-off { background: #f5f5f5; color: var(--text-3); border-color: var(--border-s); }
+.chip-mix { background: #e6f4ff; color: var(--primary); border-color: #91caff; }
+.btn { height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border-s); background: #fff; color: var(--text); cursor: pointer; font-size: 13px; }
+.btn:hover { border-color: var(--primary); color: var(--primary); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn.primary:hover { filter: brightness(1.05); color: #fff; }
+.btn.ghost { background: transparent; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.search { height: 32px; border: 1px solid var(--border-s); border-radius: 6px; padding: 0 10px; width: 220px; background: #fff; }
+.card { background: #fff; border-radius: var(--radius); box-shadow: 0 1px 2px rgba(0,0,0,.03), 0 1px 6px -1px rgba(0,0,0,.02); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.cb { width: 14px; height: 14px; accent-color: var(--primary); cursor: pointer; }
+.toast { position: fixed; right: 24px; bottom: 24px; background: #001529; color: #fff; padding: 10px 14px; border-radius: 6px; font-size: 13px; display: none; z-index: 20; }
+.toast.on { display: block; }
+.savebar { position: sticky; top: 0; z-index: 5; display: none; align-items: center; gap: 12px; background: #e6f4ff; border: 1px solid #91caff; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+.savebar.on { display: flex; }
+.dir-link { font-size: 12px; color: var(--text-3); text-decoration: none; }
+.dir-link:hover { color: var(--primary); }

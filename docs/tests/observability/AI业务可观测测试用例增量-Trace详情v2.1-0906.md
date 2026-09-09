@@ -98,7 +98,7 @@
 | 用例 | 验证点 | 结果 |
 |---|---|---|
 | E2E-090 | 有 graphDefinition trace：拓扑渲染、图定义快照徽标、展开原子步骤开关、**无**已触发/未触发文案、点击未执行不选中 | |
-| E2E-091 | 抽屉默认无 `compact` class（短树）；结构树默认仅业务步骤（按钮「显示全部」，HTTP/DB 行隐藏） | ✅ |
+| E2E-091 | 短树默认无 `compact` class；胖 GRAPH_RUN 允许溢出 compact。结构树默认仅业务步骤（按钮「显示全部」，HTTP/DB 行隐藏） | 0909 改：与 v2.1 溢出规则对齐 |
 | E2E-092 | 若存在 trace `3a66f49b…`：运行视图仅一个菱形（paramRouter）；瀑布能识别 `L0-DomainRouter` 或旧名 `agent.router L0` | ✅ |
 | E2E-093 | 若存在 trace `7e9b4798…`：瀑布 LLM 不直接挂 HTTP（有 router 父，虚拟新名或旧名）；Inspector 空态不含「治理开关关闭」 | ✅ |
 | E2E-094 | 旧转账 `266a2e84…`：flatten 后 L0/L1/Graph 并列（同 parent）；慢标默认无徽标 | ✅ |

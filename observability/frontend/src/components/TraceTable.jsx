@@ -156,6 +156,8 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
               </td>
               <td style={TD_STYLE}>
                 <span
+                  data-testid="trace-open-detail"
+                  data-trace-id={t.traceId}
                   onClick={(e) => { e.stopPropagation(); onViewDetail(t); }}
                   style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13 }}
                 >

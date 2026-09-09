@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>方向 A · 目录树级联 — 指标展示配置</title>
+  <link rel="stylesheet" href="proto-chrome.css" />
+  <style>
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .dim { border-bottom: 1px solid var(--border); }
+    .dim:last-child { border-bottom: 0; }
+    .dim-h, .sub-h, .met { display: grid; grid-template-columns: 22px 22px 1fr auto auto; gap: 8px; align-items: center; padding: 8px 16px; }
+    .dim-h { background: #fafafa; font-weight: 600; font-size: 13px; cursor: pointer; }
+    .sub-h { padding-left: 36px; background: #fff; font-size: 13px; color: var(--text-2); cursor: pointer; }
+    .met { padding-left: 56px; font-size: 13px; border-top: 1px solid var(--border); }
+    .met.off { opacity: .55; }
+    .caret { width: 16px; text-align: center; color: var(--text-3); font-size: 10px; }
+    .count { font-size: 12px; color: var(--text-3); }
+    .rail { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 12px; }
+    .rail h3 { margin: 0 0 8px; font-size: 13px; }
+    .stat { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px dashed var(--border); }
+    .stat b { font-variant-numeric: tabular-nums; }
+    .rule { font-size: 12px; color: var(--text-2); padding: 10px 14px; }
+    .rule li { margin: 6px 0; }
+    .hidden-list { max-height: 220px; overflow: auto; font-size: 12px; }
+    .hidden-list div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sider">
+      <div class="brand">
+        <div class="logo">BA</div>
+        <div>
+          <div class="brand-t">Bank AI</div>
+          <div class="brand-s">observability</div>
+        </div>
+      </div>
+      <div class="nav-g">监控</div>
+      <div class="nav-i muted">总览大屏</div>
+      <div class="nav-i muted">指标实时监控</div>
+      <div class="nav-g">管理</div>
+      <div class="nav-i muted">告警规则</div>
+      <div class="nav-i on">指标展示配置</div>
+      <div class="nav-i muted">系统设置</div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <div>
+          <h1>指标展示配置</h1>
+          <div class="sub">控制总览大屏与指标实时监控的可见范围 · 目录树级联</div>
+        </div>
+        <div class="sp"></div>
+        <a class="dir-link" href="index.html">返回三方向</a>
+      </header>
+      <div class="assume">设计假设：隐藏只改展示策略，不改字典 status；一级 D1–D7 → 二级维度 → 指标 ID 三级联动；两页共用同一可见集。</div>
+      <div class="body">
+        <div class="savebar" id="savebar">
+          <span>有未保存的展示变更</span>
+          <div class="sp"></div>
+          <button class="btn" id="revert">还原</button>
+          <button class="btn primary" id="save">保存并生效</button>
+        </div>
+        <div class="layout">
+          <div>
+            <div class="toolbar">
+              <input class="search" id="q" placeholder="搜索 ID / 名称 / 二级维度" />
+              <button class="btn" data-preset="available">预设：仅已接通</button>
+              <button class="btn" data-preset="hide_eval">预设：隐藏待评测</button>
+              <button class="btn" data-preset="all">全部展示</button>
+            </div>
+            <div class="card" id="tree"></div>
+          </div>
+          <aside class="rail">
+            <div class="card" style="padding:14px">
+              <h3>生效范围</h3>
+              <div class="stat">字典总量 <b>95</b></div>
+              <div class="stat">将展示 <b id="n-shown">—</b></div>
+              <div class="stat">将隐藏 <b id="n-hidden">—</b></div>
+              <div class="stat">总览 Zone 保留 <b id="n-zones">—</b></div>
+              <div class="stat">监控 Tab 保留 <b id="n-tabs">—</b></div>
+            </div>
+            <div class="card rule">
+              <h3 style="margin:0 0 8px;font-size:13px">级联规则</h3>
+              <ol>
+                <li>取消一级，其下全部二级与指标同时隐藏。</li>
+                <li>勾选一级，其下全部指标重新展示（含原先单独隐藏的项）。</li>
+                <li>只改部分指标时，上级显示半选。</li>
+                <li>隐藏不改变接入状态，字典里仍是待数据源 / 待评测。</li>
+              </ol>
+            </div>
+            <div class="card">
+              <h3 style="padding:14px 14px 0">当前隐藏</h3>
+              <div class="hidden-list" id="hidden"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast">已保存（原型不写后端）</div>
+  <script src="catalog-data.js"></script>
+  <script src="proto-kit.js"></script>
+  <script>
+    var vis = MDC.defaultVisible();
+    var saved = JSON.parse(JSON.stringify(vis));
+    var open = { D1: true, D2: true };
+    var q = "";
+
+    function dirty() { return JSON.stringify(vis) !== JSON.stringify(saved); }
+    function idsOf(node) { return MDC.dimIds(node); }
+
+    function render() {
+      var c = MDC.counts(vis);
+      document.getElementById("n-shown").textContent = c.shown;
+      document.getElementById("n-hidden").textContent = c.hidden;
+      var zones = MDC.dashboardImpact(vis).filter(function (z) { return !z.empty; });
+      document.getElementById("n-zones").textContent = zones.length + " / 5";
+      var tabs = MDC.monitorTabs(vis).filter(function (t) { return t.shown > 0; });
+      document.getElementById("n-tabs").textContent = tabs.length + " / 7";
+      document.getElementById("savebar").classList.toggle("on", dirty());
+
+      var hidden = MDC.CATALOG.filter(function (m) { return !vis[m.id]; });
+      document.getElementById("hidden").innerHTML = hidden.slice(0, 40).map(function (m) {
+        return "<div><span class='mono'>" + m.id + "</span><span>" + m.name + "</span></div>";
+      }).join("") + (hidden.length > 40 ? "<div style='padding:8px 14px;color:var(--text-3)'>其余 " + (hidden.length - 40) + " 项…</div>" : "");
+
+      var needle = q.trim().toLowerCase();
+      var html = "";
+      MDC.buildTree().forEach(function (d) {
+        var dIds = idsOf(d);
+        var matchDim = !needle || d.label.toLowerCase().indexOf(needle) >= 0 || d.subs.some(function (s) {
+          return s.name.toLowerCase().indexOf(needle) >= 0 || s.metrics.some(function (m) {
+            return (m.id + m.name).toLowerCase().indexOf(needle) >= 0;
+          });
+        });
+        if (!matchDim) return;
+        var st = MDC.triState(dIds, vis);
+        var shown = dIds.filter(function (id) { return vis[id]; }).length;
+        html += '<div class="dim">';
+        html += '<div class="dim-h" data-toggle-dim="' + d.d + '">';
+        html += '<span class="caret">' + (open[d.d] ? "▼" : "▶") + '</span>';
+        html += '<input class="cb" type="checkbox" data-dim="' + d.d + '"' + (st === "on" ? " checked" : "") + ' />';
+        html += "<span>" + d.label + "</span>";
+        html += '<span class="count">' + shown + " / " + dIds.length + "</span>";
+        html += (st === "mix" ? '<span class="chip chip-mix">部分</span>' : (st === "off" ? '<span class="chip chip-off">全隐</span>' : '<span class="chip chip-ok">全显</span>'));
+        html += "</div>";
+        if (open[d.d]) {
+          d.subs.forEach(function (s) {
+            var sIds = MDC.subIds(s);
+            var sst = MDC.triState(sIds, vis);
+            html += '<div class="sub-h">';
+            html += "<span></span>";
+            html += '<input class="cb" type="checkbox" data-sub="' + d.d + "|" + s.name + '"' + (sst === "on" ? " checked" : "") + ' />';
+            html += "<span>" + s.name + "</span>";
+            html += '<span class="count">' + sIds.filter(function (id) { return vis[id]; }).length + " / " + sIds.length + "</span>";
+            html += sst === "mix" ? '<span class="chip chip-mix">部分</span>' : "<span></span>";
+            html += "</div>";
+            s.metrics.forEach(function (m) {
+              if (needle && (m.id + m.name + s.name).toLowerCase().indexOf(needle) < 0 && d.label.toLowerCase().indexOf(needle) < 0) return;
+              html += '<div class="met' + (vis[m.id] ? "" : " off") + '">';
+              html += "<span></span>";
+              html += '<input class="cb" type="checkbox" data-id="' + m.id + '"' + (vis[m.id] ? " checked" : "") + ' />';
+              html += "<span><span class='mono'>" + m.id + "</span>　" + m.name + (m.prio === "LOW" ? " <span class='chip chip-off'>LOW</span>" : "") + "</span>";
+              html += MDC.statusChip(m.status);
+              html += vis[m.id] ? "<span></span>" : '<span class="chip chip-off">隐藏</span>';
+              html += "</div>";
+            });
+          });
+        }
+        html += "</div>";
+      });
+      document.getElementById("tree").innerHTML = html;
+
+      document.querySelectorAll("input[data-dim]").forEach(function (el) {
+        var node = MDC.buildTree().find(function (d) { return d.d === el.getAttribute("data-dim"); });
+        el.indeterminate = MDC.triState(idsOf(node), vis) === "mix";
+      });
+      document.querySelectorAll("input[data-sub]").forEach(function (el) {
+        var parts = el.getAttribute("data-sub").split("|");
+        var node = MDC.buildTree().find(function (d) { return d.d === parts[0]; });
+        var sub = node.subs.find(function (s) { return s.name === parts[1]; });
+        el.indeterminate = MDC.triState(MDC.subIds(sub), vis) === "mix";
+      });
+    }
+
+    document.getElementById("tree").addEventListener("click", function (e) {
+      var tog = e.target.closest("[data-toggle-dim]");
+      if (tog && e.target.type !== "checkbox") {
+        var d = tog.getAttribute("data-toggle-dim");
+        open[d] = !open[d];
+        render();
+        return;
+      }
+    });
+    document.getElementById("tree").addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.dataset.id) {
+        vis[t.dataset.id] = t.checked;
+      } else if (t.dataset.dim) {
+        var node = MDC.buildTree().find(function (d) { return d.d === t.dataset.dim; });
+        vis = MDC.setMany(vis, idsOf(node), t.checked);
+      } else if (t.dataset.sub) {
+        var parts = t.dataset.sub.split("|");
+        var node = MDC.buildTree().find(function (d) { return d.d === parts[0]; });
+        var sub = node.subs.find(function (s) { return s.name === parts[1]; });
+        vis = MDC.setMany(vis, MDC.subIds(sub), t.checked);
+      }
+      render();
+    });
+    document.getElementById("q").addEventListener("input", function (e) { q = e.target.value; render(); });
+    document.querySelectorAll("[data-preset]").forEach(function (b) {
+      b.addEventListener("click", function () { vis = MDC.applyPreset(b.getAttribute("data-preset")); render(); });
+    });
+    document.getElementById("revert").addEventListener("click", function () { vis = JSON.parse(JSON.stringify(saved)); render(); });
+    document.getElementById("save").addEventListener("click", function () {
+      saved = JSON.parse(JSON.stringify(vis));
+      render();
+      var t = document.getElementById("toast");
+      t.classList.add("on");
+      setTimeout(function () { t.classList.remove("on"); }, 1600);
+    });
+    render();
+  </script>
+</body>
+</html>

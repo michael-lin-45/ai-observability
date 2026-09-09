@@ -45,7 +45,7 @@
 
 | # | 问题 | 状态 | 建议解决方案 |
 |---|---|---|---|
-| D-1 | 根级 playwright.config.js 双配置 | 💬 | 维持；两份配置同步维护已写入注释 |
+| D-1 | 根级 playwright.config.js 双配置 | ✅ | 0908 只留根 `playwright.config.mjs` |
 | D-2 | e2e-metrics-monitor 7/9 既有失败（目录 78→31） | 📌 | **建议**：由指标展示配置负责人更新该 spec 断言（78→31 或改为读 catalog 数量动态断言，后者免维护） |
 | D-3 | trace:open 断链 | ✅ | 已接通 |
 | D-4 | 旧 TraceDetailModal 删除 | ✅ | 已完成 |

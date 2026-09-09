@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>方向 C · 配置即预览 — 指标展示配置</title>
+  <link rel="stylesheet" href="proto-chrome.css" />
+  <style>
+    .split { display: grid; grid-template-columns: 380px 1fr; gap: 0; min-height: calc(100vh - 96px); }
+    .left { border-right: 1px solid var(--border); background: #fff; display: flex; flex-direction: column; min-height: calc(100vh - 96px); }
+    .left-h { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .tree { overflow: auto; flex: 1; }
+    .row { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 6px 16px; font-size: 13px; }
+    .row.d { font-weight: 600; background: #fafafa; cursor: pointer; }
+    .row.s { padding-left: 28px; color: var(--text-2); }
+    .row.m { padding-left: 44px; }
+    .row.m.off { opacity: .45; }
+    .right { padding: 16px 20px 32px; overflow: auto; }
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+    .tab { padding: 8px 16px; font-size: 13px; color: var(--text-2); cursor: pointer; border-bottom: 2px solid transparent; }
+    .tab.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+    .zone { margin-bottom: 16px; }
+    .zone-h { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 8px; padding-left: 8px; border-left: 3px solid #1677ff; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    .mcard { background: #fff; border-radius: 8px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .mcard .k { font-size: 12px; color: var(--text-3); }
+    .mcard .v { font-size: 20px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .empty-zone { font-size: 12px; color: var(--text-3); padding: 12px; background: #fafafa; border-radius: 8px; }
+    .mtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .mtab { font-size: 12px; padding: 4px 10px; border: 1px solid var(--border-s); border-radius: 4px; background: #fff; color: var(--text-2); }
+    .mtab.gone { text-decoration: line-through; opacity: .4; }
+    .mlist { display: flex; flex-direction: column; gap: 6px; }
+    .mitem { background: #fff; border-radius: 6px; padding: 8px 12px; display: flex; justify-content: space-between; font-size: 13px; }
+    .ghost { outline: 1px dashed #ffccc7; background: #fff2f0; color: #cf1322; font-size: 11px; padding: 8px 12px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sider">
+      <div class="brand">
+        <div class="logo">BA</div>
+        <div>
+          <div class="brand-t">Bank AI</div>
+          <div class="brand-s">observability</div>
+        </div>
+      </div>
+      <div class="nav-g">监控</div>
+      <div class="nav-i muted">总览大屏</div>
+      <div class="nav-i muted">指标实时监控</div>
+      <div class="nav-g">管理</div>
+      <div class="nav-i muted">告警规则</div>
+      <div class="nav-i on">指标展示配置</div>
+      <div class="nav-i muted">系统设置</div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <div>
+          <h1>指标展示配置</h1>
+          <div class="sub">左侧改可见性，右侧立刻看到总览 / 详情会少什么</div>
+        </div>
+        <div class="sp"></div>
+        <button class="btn" id="revert">还原</button>
+        <button class="btn primary" id="save">保存并生效</button>
+        <a class="dir-link" href="index.html">返回三方向</a>
+      </header>
+      <div class="assume">本方向的差异：配置和后果同一屏。隐藏一整级后，总览对应 Zone 会整段消失，指标详情的 D 分组 Tab 也会撤掉。</div>
+      <div class="split">
+        <div class="left">
+          <div class="left-h">
+            <input class="search" id="q" placeholder="搜索指标" style="width:100%" />
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn" data-preset="available">仅已接通</button>
+              <button class="btn" data-preset="all">全部展示</button>
+            </div>
+            <div style="font-size:12px;color:var(--text-3)" id="sum"></div>
+          </div>
+          <div class="tree" id="tree"></div>
+        </div>
+        <div class="right">
+          <div class="tabs">
+            <div class="tab on" data-view="dash">预览 · 总览大屏</div>
+            <div class="tab" data-view="mon">预览 · 指标详情</div>
+          </div>
+          <div id="preview"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast">已保存（原型不写后端）</div>
+  <script src="catalog-data.js"></script>
+  <script src="proto-kit.js"></script>
+  <script>
+    var vis = MDC.defaultVisible();
+    var saved = JSON.parse(JSON.stringify(vis));
+    var open = { D1: true, D6: true };
+    var q = "";
+    var view = "dash";
+
+    function renderTree() {
+      var needle = q.trim().toLowerCase();
+      var c = MDC.counts(vis);
+      document.getElementById("sum").textContent = "展示 " + c.shown + " / 隐藏 " + c.hidden + (JSON.stringify(vis) !== JSON.stringify(saved) ? " · 未保存" : "");
+      var html = "";
+      MDC.buildTree().forEach(function (d) {
+        var dIds = MDC.dimIds(d);
+        var st = MDC.triState(dIds, vis);
+        html += '<div class="row d" data-open="' + d.d + '">';
+        html += '<input class="cb" type="checkbox" data-dim="' + d.d + '"' + (st === "on" ? " checked" : "") + " />";
+        html += "<span>" + d.label + "</span>";
+        html += '<span class="count">' + dIds.filter(function (id) { return vis[id]; }).length + "/" + dIds.length + "</span>";
+        html += "</div>";
+        if (open[d.d]) {
+          d.subs.forEach(function (s) {
+            var sIds = MDC.subIds(s);
+            var sst = MDC.triState(sIds, vis);
+            html += '<div class="row s">';
+            html += '<input class="cb" type="checkbox" data-sub="' + d.d + "|" + s.name + '"' + (sst === "on" ? " checked" : "") + " />";
+            html += "<span>" + s.name + "</span>";
+            html += "<span>" + sIds.filter(function (id) { return vis[id]; }).length + "/" + sIds.length + "</span>";
+            html += "</div>";
+            s.metrics.forEach(function (m) {
+              if (needle && (m.id + m.name).toLowerCase().indexOf(needle) < 0) return;
+              html += '<div class="row m' + (vis[m.id] ? "" : " off") + '">';
+              html += '<input class="cb" type="checkbox" data-id="' + m.id + '"' + (vis[m.id] ? " checked" : "") + " />";
+              html += "<span><span class='mono'>" + m.id + "</span> " + m.name + "</span>";
+              html += MDC.statusChip(m.status);
+              html += "</div>";
+            });
+          });
+        }
+      });
+      document.getElementById("tree").innerHTML = html;
+      document.querySelectorAll("input[data-dim]").forEach(function (el) {
+        var node = MDC.buildTree().find(function (d) { return d.d === el.dataset.dim; });
+        el.indeterminate = MDC.triState(MDC.dimIds(node), vis) === "mix";
+      });
+      document.querySelectorAll("input[data-sub]").forEach(function (el) {
+        var p = el.dataset.sub.split("|");
+        var node = MDC.buildTree().find(function (d) { return d.d === p[0]; });
+        var sub = node.subs.find(function (s) { return s.name === p[1]; });
+        el.indeterminate = MDC.triState(MDC.subIds(sub), vis) === "mix";
+      });
+    }
+
+    function renderPreview() {
+      document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("on", t.dataset.view === view); });
+      if (view === "dash") {
+        var html = "";
+        MDC.dashboardImpact(vis).forEach(function (z) {
+          html += '<div class="zone">';
+          html += '<div class="zone-h" style="border-left-color:' + z.color + '">Zone ' + z.id + "　" + z.name;
+          if (z.empty) html += ' <span class="chip chip-off">整段隐藏</span>';
+          else if (z.hidden) html += ' <span class="chip chip-mix">少 ' + z.hidden + " 卡</span>";
+          html += "</div>";
+          if (z.empty) {
+            html += '<div class="ghost">该 Zone 下配置的卡片指标均已隐藏，总览页不再渲染这一段。</div>';
+          } else {
+            html += '<div class="cards">';
+            z.cards.forEach(function (c) {
+              html += '<div class="mcard"><div class="k">' + c.label + '</div><div class="v">—</div><div class="k mono">' + c.id + "</div></div>";
+            });
+            html += "</div>";
+          }
+          html += "</div>";
+        });
+        document.getElementById("preview").innerHTML = html;
+      } else {
+        var tabs = MDC.monitorTabs(vis);
+        var html = '<div class="mtabs">';
+        tabs.forEach(function (t) {
+          html += '<span class="mtab' + (t.shown ? "" : " gone") + '">' + t.d + " " + t.shown + "/" + t.total + "</span>";
+        });
+        html += "</div><div class='mlist'>";
+        MDC.CATALOG.filter(function (m) { return vis[m.id]; }).slice(0, 18).forEach(function (m) {
+          html += '<div class="mitem"><span><span class="mono">' + m.id + "</span>　" + m.name + "</span>" + MDC.statusChip(m.status) + "</div>";
+        });
+        var more = MDC.counts(vis).shown - 18;
+        if (more > 0) html += '<div class="empty-zone">其余 ' + more + " 张卡片按二级维度分组，此处省略。</div>";
+        html += "</div>";
+        document.getElementById("preview").innerHTML = html;
+      }
+    }
+
+    function render() { renderTree(); renderPreview(); }
+
+    document.getElementById("tree").addEventListener("click", function (e) {
+      var row = e.target.closest("[data-open]");
+      if (row && e.target.type !== "checkbox") {
+        open[row.dataset.open] = !open[row.dataset.open];
+        render();
+      }
+    });
+    document.getElementById("tree").addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.dataset.id) vis[t.dataset.id] = t.checked;
+      else if (t.dataset.dim) {
+        var node = MDC.buildTree().find(function (d) { return d.d === t.dataset.dim; });
+        vis = MDC.setMany(vis, MDC.dimIds(node), t.checked);
+      } else if (t.dataset.sub) {
+        var p = t.dataset.sub.split("|");
+        var node = MDC.buildTree().find(function (d) { return d.d === p[0]; });
+        var sub = node.subs.find(function (s) { return s.name === p[1]; });
+        vis = MDC.setMany(vis, MDC.subIds(sub), t.checked);
+      }
+      render();
+    });
+    document.getElementById("q").addEventListener("input", function (e) { q = e.target.value; render(); });
+    document.querySelectorAll("[data-preset]").forEach(function (b) {
+      b.addEventListener("click", function () { vis = MDC.applyPreset(b.getAttribute("data-preset")); render(); });
+    });
+    document.querySelectorAll(".tab").forEach(function (t) {
+      t.addEventListener("click", function () { view = t.dataset.view; renderPreview(); });
+    });
+    document.getElementById("revert").addEventListener("click", function () { vis = JSON.parse(JSON.stringify(saved)); render(); });
+    document.getElementById("save").addEventListener("click", function () {
+      saved = JSON.parse(JSON.stringify(vis));
+      render();
+      document.getElementById("toast").classList.add("on");
+      setTimeout(function () { document.getElementById("toast").classList.remove("on"); }, 1600);
+    });
+    render();
+  </script>
+</body>
+</html>

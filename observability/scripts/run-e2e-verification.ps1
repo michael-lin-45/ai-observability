@@ -167,10 +167,10 @@ function Run-E2E-001 {
   $e2eSpec = Join-Path $root 'test\observability\e2e-observability.spec.mjs'
   $uiBase = "http://127.0.0.1:$FrontendPort"
   $env:OBS_UI_BASE_URL = $uiBase
-  Push-Location (Join-Path $root 'observability\frontend')
+  Push-Location $root
   try {
-    # Playwright 需要在 frontend 目录下运行，用 playwright.config.js
-    $pwResult = & npx playwright test --config playwright.config.js --reporter=line 2>&1 | Out-String
+    # 仓库根 playwright.config.mjs，避免 frontend 与根 @playwright/test 双副本
+    $pwResult = & npx playwright test --config playwright.config.mjs --reporter=line 2>&1 | Out-String
     $pwPass = $pwResult -match 'passed|✓'
     Record -Id 'E2E-001.5' -Status (Pf ($pwPass) 'PASS' 'WARN') `
       -Detail "Playwright UI 六大页面: $(if ($pwPass) { '通过' } else { '跳过或失败' })"
