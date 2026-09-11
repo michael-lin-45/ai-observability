@@ -114,6 +114,13 @@ public class MetricCatalogStore {
     }
 
     @Transactional(readOnly = true)
+    public VersionSnapshot version(Long versionId) {
+        return snapshot(versions.findById(versionId)
+                .orElseThrow(() -> new CatalogValidationException(
+                        "unknown metric catalog version: " + versionId)));
+    }
+
+    @Transactional(readOnly = true)
     public Optional<MetricCatalogDocument> find(Long versionId, String metricId) {
         return entries.findByVersionIdAndMetricId(versionId, metricId)
                 .map(record -> MetricCatalogDocument.fromRecord(record, objectMapper));
@@ -142,6 +149,43 @@ public class MetricCatalogStore {
     public VersionSnapshot resetDraft(long expectedRevision) {
         VersionSnapshot active = activeVersion();
         return replaceDraft(listAll(active.id()), expectedRevision);
+    }
+
+    @Transactional(readOnly = true)
+    public String nextVersionCode() {
+        return incrementVersion(activeVersion().versionCode());
+    }
+
+    @Transactional
+    public PublishStoreResult publishDraft(
+            long expectedRevision,
+            String changeSummary) {
+        MetricCatalogVersionRecord active = versions.findByState("ACTIVE")
+                .orElseThrow(() -> new IllegalStateException("Active metric catalog version is missing"));
+        MetricCatalogVersionRecord draft = versions.findByState("DRAFT")
+                .orElseThrow(() -> new IllegalStateException("Draft metric catalog version is missing"));
+        if (draft.getRevision() != expectedRevision) {
+            throw new CatalogRevisionConflictException(expectedRevision, draft.getRevision());
+        }
+        List<MetricCatalogDocument> documents = listAll(draft.getId());
+        Instant now = clock.instant();
+        String versionCode = incrementVersion(active.getVersionCode());
+
+        active.setState("ARCHIVED");
+        versions.save(active);
+        draft.setVersionCode(versionCode);
+        draft.setState("ACTIVE");
+        draft.setSourceType("MANUAL");
+        draft.setPublishedBy("admin");
+        draft.setPublishedAt(now);
+        draft.setChangeSummary(changeSummary);
+        versions.save(draft);
+
+        MetricCatalogVersionRecord nextDraft = version(
+                versionCode + "-draft", "DRAFT", "MANUAL",
+                draft.getSourceSha256(), draft.getId(), documents, now);
+        saveEntries(nextDraft.getId(), documents);
+        return new PublishStoreResult(snapshot(draft), snapshot(nextDraft), documents);
     }
 
     public String contentSha256(List<MetricCatalogDocument> documents) {
@@ -193,6 +237,28 @@ public class MetricCatalogStore {
                 record.getSourceType(), record.getSourceSha256(), record.getContentSha256(),
                 record.getBaseVersionId(), record.getRowCount(), record.getRevision(),
                 record.getCreatedAt(), record.getPublishedAt(), record.getChangeSummary());
+    }
+
+    private static String incrementVersion(String current) {
+        int dot = current.lastIndexOf('.');
+        if (dot > 0) {
+            try {
+                return current.substring(0, dot + 1)
+                        + (Integer.parseInt(current.substring(dot + 1)) + 1);
+            } catch (NumberFormatException ignored) {
+                // Fall through to an explicit first revision suffix.
+            }
+        }
+        return current + ".1";
+    }
+
+    public record PublishStoreResult(
+            VersionSnapshot active,
+            VersionSnapshot draft,
+            List<MetricCatalogDocument> documents) {
+        public PublishStoreResult {
+            documents = List.copyOf(documents);
+        }
     }
 
     public record VersionSnapshot(

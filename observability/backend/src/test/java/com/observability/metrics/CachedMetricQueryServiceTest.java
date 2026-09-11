@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -80,6 +81,29 @@ class CachedMetricQueryServiceTest {
         verify(values).set(key.capture(), anyString(), eq(TTL));
         assertThat(key.getValue()).startsWith(NAMESPACE + ":metrics:query:");
         assertThat(key.getValue()).doesNotContain("bank-model-v1");
+    }
+
+    @Test
+    void catalogVersionChangeUsesANewCacheKey() {
+        AtomicReference<String> catalogVersion = new AtomicReference<>("2026-09-11.1");
+        CachedMetricQueryService versionedCache = new CachedMetricQueryService(
+                redis,
+                objectMapper,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                NAMESPACE,
+                TTL,
+                FRESHNESS,
+                catalogVersion::get,
+                262_144);
+        when(values.get(anyString())).thenReturn(null);
+
+        versionedCache.query(query(), () -> fresh("prometheus", NOW.minusSeconds(15)));
+        catalogVersion.set("2026-09-11.2");
+        versionedCache.query(query(), () -> fresh("prometheus", NOW.minusSeconds(14)));
+
+        ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+        verify(values, times(2)).get(keys.capture());
+        assertThat(keys.getAllValues()).hasSize(2).doesNotHaveDuplicates();
     }
 
     @Test

@@ -314,7 +314,7 @@ git commit -m "feat(metrics): expose metric dictionary management api"
 - Consumes: 已验证的 ACTIVE `List<MetricCatalogDocument>`。
 - Produces: `BackendMetricCatalog.replaceSnapshot(CatalogSnapshot)`；一次调用固定读取一个 snapshot；缓存键含目录版本。
 
-- [ ] **Step 1: 写发布切换失败测试**
+- [x] **Step 1: 写发布切换失败测试**
 
 ```java
 service.updateDraft("RUN-024", row -> row.withDisplayName("单轮平均总 Token"), revision);
@@ -327,23 +327,23 @@ assertThat(catalog.listCatalog()).filteredOn(e -> e.metricId().equals("RUN-024")
 
 另测构造快照失败时 ACTIVE 不切换、旧查询请求不混入新快照、展示配置引用阻塞发布。
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricCatalogPublishIntegrationTest,BackendMetricCatalogTest' test`
 
 Expected: FAIL，目录仍为启动时 final 字段。
 
-- [ ] **Step 3: 实现 `CatalogSnapshot` 与原子替换**
+- [x] **Step 3: 实现 `CatalogSnapshot` 与原子替换**
 
 将 `catalogVersion/sourceSha256/contentSha256/definitions/byId` 封装为不可变快照。所有公共方法开头执行一次 `CatalogSnapshot snapshot = snapshotRef.get()`，后续只使用该局部变量。发布先构造新快照，再事务切换，提交后替换引用并驱逐目录版本相关缓存。
 
-- [ ] **Step 4: 运行集成测试和既有指标查询回归**
+- [x] **Step 4: 运行集成测试和既有指标查询回归**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricCatalogPublishIntegrationTest,BackendMetricCatalogTest,MetricsQueryServiceGovernedQueryTest,DisplayConfigServiceTest' test`
 
 Expected: PASS；发布后同一版本贯穿 catalog、governQuery、缓存与展示配置。
 
-- [ ] **Step 5: 提交原子发布**
+- [x] **Step 5: 提交原子发布**
 
 ```powershell
 git add observability/backend/src/main/java/com/observability/metrics/BackendMetricCatalog.java observability/backend/src/main/java/com/observability/metrics/catalog/MetricDictionaryService.java observability/backend/src/main/java/com/observability/metrics/CachedMetricQueryService.java observability/backend/src/main/java/com/observability/display/DisplayConfigService.java observability/backend/src/test/java/com/observability/metrics/catalog/MetricCatalogPublishIntegrationTest.java observability/backend/src/test/java/com/observability/metrics/BackendMetricCatalogTest.java

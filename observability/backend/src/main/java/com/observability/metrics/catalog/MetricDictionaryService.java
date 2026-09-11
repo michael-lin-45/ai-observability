@@ -3,17 +3,20 @@ package com.observability.metrics.catalog;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.display.DisplayFormula;
+import com.observability.metrics.BackendMetricCatalog;
 import com.observability.model.DisplayConfigRecord;
 import com.observability.repository.AlertRuleRepository;
 import com.observability.repository.DisplayConfigRepository;
 import com.observability.repository.MetricFactRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 
@@ -26,6 +29,7 @@ public class MetricDictionaryService {
     private final AlertRuleRepository alerts;
     private final DisplayConfigRepository displays;
     private final ObjectMapper objectMapper;
+    private final BackendMetricCatalog catalog;
 
     public MetricDictionaryService(
             MetricCatalogStore store,
@@ -34,12 +38,25 @@ public class MetricDictionaryService {
             AlertRuleRepository alerts,
             DisplayConfigRepository displays,
             ObjectMapper objectMapper) {
+        this(store, validator, facts, alerts, displays, objectMapper, new BackendMetricCatalog());
+    }
+
+    @Autowired
+    public MetricDictionaryService(
+            MetricCatalogStore store,
+            MetricCatalogValidator validator,
+            MetricFactRepository facts,
+            AlertRuleRepository alerts,
+            DisplayConfigRepository displays,
+            ObjectMapper objectMapper,
+            BackendMetricCatalog catalog) {
         this.store = store;
         this.validator = validator;
         this.facts = facts;
         this.alerts = alerts;
         this.displays = displays;
         this.objectMapper = objectMapper;
+        this.catalog = catalog;
     }
 
     @Transactional(readOnly = true)
@@ -141,6 +158,53 @@ public class MetricDictionaryService {
     public MetricCatalogStore.VersionSnapshot resetDraft(long expectedRevision) {
         requireRevision(expectedRevision, store.draftVersion().revision());
         return store.resetDraft(expectedRevision);
+    }
+
+    public PublishResult publishDraft(String changeSummary, long expectedRevision) {
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        requireRevision(expectedRevision, draft.revision());
+        List<MetricCatalogDocument> documents = store.listAll(draft.id());
+        MetricCatalogValidator.CatalogValidationReport report = validator.validate(documents);
+        if (!report.valid()) {
+            throw new CatalogValidationException(report);
+        }
+        validateDisplayReferences(documents);
+        String nextVersionCode = store.nextVersionCode();
+        BackendMetricCatalog.PreparedSnapshot prepared = catalog.prepareSnapshot(
+                nextVersionCode, draft.sourceSha256(), draft.contentSha256(), documents);
+        MetricCatalogStore.PublishStoreResult stored = store.publishDraft(
+                expectedRevision, changeSummary == null ? "" : changeSummary.trim());
+        catalog.replaceSnapshot(prepared);
+        return new PublishResult(stored.active(), stored.draft(), report.warnings());
+    }
+
+    private void validateDisplayReferences(List<MetricCatalogDocument> candidate) {
+        Set<String> candidateIds = candidate.stream()
+                .map(MetricCatalogDocument::metricId)
+                .collect(java.util.stream.Collectors.toSet());
+        MetricCatalogStore.VersionSnapshot active = store.activeVersion();
+        for (MetricCatalogDocument current : store.listAll(active.id())) {
+            if (!candidateIds.contains(current.metricId()) && displayReferences(current.metricId())) {
+                throw new CatalogValidationException(
+                        current.metricId() + " is referenced by display_config");
+            }
+        }
+    }
+
+    @Transactional
+    public MetricCatalogStore.VersionSnapshot restoreVersion(
+            long versionId,
+            long expectedRevision) {
+        MetricCatalogStore.VersionSnapshot source = store.version(versionId);
+        if (!"ARCHIVED".equals(source.state()) && !"ACTIVE".equals(source.state())) {
+            throw new CatalogValidationException("only ACTIVE or ARCHIVED versions can be restored");
+        }
+        List<MetricCatalogDocument> documents = store.listAll(source.id());
+        MetricCatalogValidator.CatalogValidationReport report = validator.validate(documents);
+        if (!report.valid()) {
+            throw new CatalogValidationException(report);
+        }
+        return store.replaceDraft(documents, expectedRevision);
     }
 
     private void validateOrThrow(List<MetricCatalogDocument> candidate) {
@@ -256,6 +320,15 @@ public class MetricDictionaryService {
             int size) {
         public PageResult {
             items = List.copyOf(items);
+        }
+    }
+
+    public record PublishResult(
+            MetricCatalogStore.VersionSnapshot active,
+            MetricCatalogStore.VersionSnapshot draft,
+            List<MetricCatalogValidator.CatalogValidationIssue> warnings) {
+        public PublishResult {
+            warnings = List.copyOf(warnings);
         }
     }
 }

@@ -53,6 +53,7 @@ public class CachedMetricQueryService {
     private final Duration failureCooldown;
     private final Duration redisOpTimeout;
     private final int maxEntryBytes;
+    private final Supplier<String> catalogVersion;
     private final AtomicLong redisUnavailableUntilEpochMillis = new AtomicLong();
     private final ConcurrentHashMap<String, CompletableFuture<MetricQueryResult>> inFlight =
             new ConcurrentHashMap<>();
@@ -62,13 +63,14 @@ public class CachedMetricQueryService {
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             ObservabilityRedisKeys redisKeys,
+            BackendMetricCatalog catalog,
             @Value("${observability.metrics.cache.ttl:PT1M}") Duration ttl,
             @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold,
             @Value("${observability.metrics.cache.failure-cooldown:PT30S}") Duration failureCooldown,
             @Value("${observability.metrics.cache.op-timeout:PT0.25S}") Duration redisOpTimeout,
             @Value("${observability.metrics.cache.max-entry-bytes:262144}") int maxEntryBytes) {
         this(redis, objectMapper, Clock.systemUTC(), redisKeys, ttl, freshnessThreshold,
-                failureCooldown, redisOpTimeout, maxEntryBytes);
+                failureCooldown, redisOpTimeout, catalog::catalogVersion, maxEntryBytes);
     }
 
     CachedMetricQueryService(
@@ -80,7 +82,20 @@ public class CachedMetricQueryService {
             Duration freshnessThreshold,
             int maxEntryBytes) {
         this(redis, objectMapper, clock, namespace, ttl, freshnessThreshold,
-                Duration.ofSeconds(30), Duration.ofMillis(250), maxEntryBytes);
+                Duration.ofSeconds(30), Duration.ofMillis(250), () -> "bootstrap", maxEntryBytes);
+    }
+
+    CachedMetricQueryService(
+            StringRedisTemplate redis,
+            ObjectMapper objectMapper,
+            Clock clock,
+            String namespace,
+            Duration ttl,
+            Duration freshnessThreshold,
+            Supplier<String> catalogVersion,
+            int maxEntryBytes) {
+        this(redis, objectMapper, clock, namespace, ttl, freshnessThreshold,
+                Duration.ofSeconds(30), Duration.ofMillis(250), catalogVersion, maxEntryBytes);
     }
 
     CachedMetricQueryService(
@@ -93,7 +108,7 @@ public class CachedMetricQueryService {
             Duration failureCooldown,
             int maxEntryBytes) {
         this(redis, objectMapper, clock, namespace, ttl, freshnessThreshold,
-                failureCooldown, Duration.ofMillis(250), maxEntryBytes);
+                failureCooldown, Duration.ofMillis(250), () -> "bootstrap", maxEntryBytes);
     }
 
     CachedMetricQueryService(
@@ -106,8 +121,23 @@ public class CachedMetricQueryService {
             Duration failureCooldown,
             Duration redisOpTimeout,
             int maxEntryBytes) {
+        this(redis, objectMapper, clock, namespace, ttl, freshnessThreshold,
+                failureCooldown, redisOpTimeout, () -> "bootstrap", maxEntryBytes);
+    }
+
+    CachedMetricQueryService(
+            StringRedisTemplate redis,
+            ObjectMapper objectMapper,
+            Clock clock,
+            String namespace,
+            Duration ttl,
+            Duration freshnessThreshold,
+            Duration failureCooldown,
+            Duration redisOpTimeout,
+            Supplier<String> catalogVersion,
+            int maxEntryBytes) {
         this(redis, objectMapper, clock, new ObservabilityRedisKeys(namespace), ttl,
-                freshnessThreshold, failureCooldown, redisOpTimeout, maxEntryBytes);
+                freshnessThreshold, failureCooldown, redisOpTimeout, catalogVersion, maxEntryBytes);
     }
 
     private CachedMetricQueryService(
@@ -119,6 +149,7 @@ public class CachedMetricQueryService {
             Duration freshnessThreshold,
             Duration failureCooldown,
             Duration redisOpTimeout,
+            Supplier<String> catalogVersion,
             int maxEntryBytes) {
         this.redis = redis;
         this.objectMapper = objectMapper;
@@ -128,6 +159,7 @@ public class CachedMetricQueryService {
         this.freshnessThreshold = requirePositive(freshnessThreshold, "freshnessThreshold");
         this.failureCooldown = requirePositive(failureCooldown, "failureCooldown");
         this.redisOpTimeout = requirePositive(redisOpTimeout, "redisOpTimeout");
+        this.catalogVersion = catalogVersion;
         if (maxEntryBytes <= 0) {
             throw new IllegalArgumentException("maxEntryBytes must be positive");
         }
@@ -352,6 +384,7 @@ public class CachedMetricQueryService {
 
     private String fingerprint(MetricQuery query) {
         StringBuilder canonical = new StringBuilder(256);
+        appendFingerprintField(canonical, catalogVersion.get());
         appendFingerprintField(canonical, query.metricId());
         appendFingerprintField(canonical, query.canonicalName());
         appendFingerprintField(canonical, String.valueOf(query.from().toEpochMilli()));

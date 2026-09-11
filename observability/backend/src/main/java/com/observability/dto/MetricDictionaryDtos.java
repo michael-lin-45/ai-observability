@@ -14,6 +14,10 @@ public final class MetricDictionaryDtos {
 
     public record ImportCommitRequest(long revision) { }
 
+    public record PublishRequest(long revision, String changeSummary) { }
+
+    public record RestoreRequest(long versionId, long revision) { }
+
     public record DictionaryEntriesResponse(
             List<MetricCatalogDocument> items,
             long total,

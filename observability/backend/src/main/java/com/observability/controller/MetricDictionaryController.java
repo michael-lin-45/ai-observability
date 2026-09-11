@@ -5,6 +5,8 @@ import com.observability.dto.MetricDictionaryDtos.DictionaryEntriesResponse;
 import com.observability.dto.MetricDictionaryDtos.EntryMutation;
 import com.observability.dto.MetricDictionaryDtos.ImportCommitRequest;
 import com.observability.dto.MetricDictionaryDtos.RevisionRequest;
+import com.observability.dto.MetricDictionaryDtos.PublishRequest;
+import com.observability.dto.MetricDictionaryDtos.RestoreRequest;
 import com.observability.metrics.catalog.CatalogEntryQuery;
 import com.observability.metrics.catalog.CatalogRevisionConflictException;
 import com.observability.metrics.catalog.CatalogValidationException;
@@ -113,6 +115,18 @@ public class MetricDictionaryController {
     @PostMapping("/reset")
     public ApiResponse<?> reset(@RequestBody RevisionRequest request) {
         return ApiResponse.ok(dictionary.resetDraft(request.revision()));
+    }
+
+    @PostMapping("/publish")
+    public ApiResponse<?> publish(@RequestBody PublishRequest request) {
+        return ApiResponse.ok(dictionary.publishDraft(
+                request.changeSummary(), request.revision()));
+    }
+
+    @PostMapping("/restore")
+    public ApiResponse<?> restore(@RequestBody RestoreRequest request) {
+        return ApiResponse.ok(dictionary.restoreVersion(
+                request.versionId(), request.revision()));
     }
 
     @PostMapping(path = "/import/validate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

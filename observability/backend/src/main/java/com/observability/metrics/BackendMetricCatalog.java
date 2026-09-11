@@ -1,5 +1,7 @@
 package com.observability.metrics;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.metrics.catalog.MetricCatalogDocument;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Fail-closed backend view of the generated 95-item V10 metric catalog. */
 @Component
@@ -39,25 +42,27 @@ public class BackendMetricCatalog {
             Map.entry("gen_ai.request.model", "model"),
             Map.entry("gen_ai.response.model", "model"));
 
-    private final Map<String, Definition> byId;
-    private final List<Definition> definitions;
-    private final String catalogVersion;
-    private final String sourceSha256;
-    private final String contentSha256;
+    private final AtomicReference<RuntimeSnapshot> snapshotRef;
 
     public BackendMetricCatalog() {
         CatalogData loaded = load();
-        this.definitions = loaded.definitions();
-        this.catalogVersion = loaded.catalogVersion();
-        this.sourceSha256 = loaded.sourceSha256();
-        this.contentSha256 = contentSha256(loaded.definitions());
+        this.snapshotRef = new AtomicReference<>(runtimeSnapshot(
+                loaded.catalogVersion(), loaded.sourceSha256(),
+                contentSha256(loaded.definitions()), loaded.definitions()));
+    }
+
+    private static RuntimeSnapshot runtimeSnapshot(
+            String catalogVersion,
+            String sourceSha256,
+            String contentSha256,
+            List<Definition> definitions) {
         LinkedHashMap<String, Definition> index = new LinkedHashMap<>();
         for (Definition definition : definitions) {
             if (index.put(definition.id(), definition) != null) {
                 throw new IllegalStateException("Duplicate metric ID in generated catalog");
             }
         }
-        this.byId = Map.copyOf(index);
+        Map<String, Definition> byId = Map.copyOf(index);
         for (Definition definition : definitions) {
             if (!byId.containsKey(definition.canonicalMetricId())) {
                 throw new IllegalStateException("Unknown canonical metric ID in generated catalog");
@@ -78,6 +83,9 @@ public class BackendMetricCatalog {
                 }
             }
         }
+        return new RuntimeSnapshot(
+                catalogVersion, sourceSha256, contentSha256,
+                List.copyOf(definitions), byId);
     }
 
     public ResolvedMetric resolveForIngest(
@@ -86,16 +94,17 @@ public class BackendMetricCatalog {
             MetricInstrument instrument,
             String sourceUnit,
             Map<String, String> sourceAttributes) {
+        RuntimeSnapshot snapshot = snapshotRef.get();
         Map<String, String> attributes = normalizeAttributes(sourceAttributes);
         Definition definition = explicitMetricId == null || explicitMetricId.isBlank()
-                ? resolveByNameAndFixedTags(metricName, attributes)
-                : requireDefinition(explicitMetricId);
-        Definition canonical = requireDefinition(definition.canonicalMetricId());
+                ? resolveByNameAndFixedTags(snapshot, metricName, attributes)
+                : requireDefinition(snapshot, explicitMetricId);
+        Definition canonical = requireDefinition(snapshot, definition.canonicalMetricId());
         if (NON_REALTIME_STATUSES.contains(canonical.status())) {
             throw new IllegalArgumentException(
                     "Metric requires an external or evaluation source and cannot be ingested as realtime OTLP");
         }
-        if (!physicalCanonicalNames(canonical.id()).contains(metricName)) {
+        if (!physicalCanonicalNames(snapshot, canonical.id()).contains(metricName)) {
             throw new IllegalArgumentException("Metric canonical name does not match catalog");
         }
         if (canonical.instrument() != instrument) {
@@ -126,15 +135,17 @@ public class BackendMetricCatalog {
         if (metricName == null || metricName.isBlank()) {
             return false;
         }
-        return definitions.stream()
+        RuntimeSnapshot snapshot = snapshotRef.get();
+        return snapshot.definitions().stream()
                 .filter(definition -> definition.id().equals(definition.canonicalMetricId()))
-                .anyMatch(definition -> physicalCanonicalNames(definition.id()).contains(metricName));
+                .anyMatch(definition -> physicalCanonicalNames(snapshot, definition.id()).contains(metricName));
     }
 
     /** Public read-only catalog projection used by alerts and insight evidence. */
     public MetricDescriptor describe(String metricId) {
-        Definition requested = requireDefinition(metricId);
-        Definition canonical = requireDefinition(requested.canonicalMetricId());
+        RuntimeSnapshot snapshot = snapshotRef.get();
+        Definition requested = requireDefinition(snapshot, metricId);
+        Definition canonical = requireDefinition(snapshot, requested.canonicalMetricId());
         return new MetricDescriptor(
                 requested.id(), canonical.id(), canonical.canonicalName(),
                 canonical.instrument(), canonical.unit(), requested.status(),
@@ -147,8 +158,12 @@ public class BackendMetricCatalog {
     }
 
     public Set<String> physicalCanonicalNames(String metricId) {
-        Definition requested = requireDefinition(metricId);
-        Definition canonical = requireDefinition(requested.canonicalMetricId());
+        return physicalCanonicalNames(snapshotRef.get(), metricId);
+    }
+
+    private static Set<String> physicalCanonicalNames(RuntimeSnapshot snapshot, String metricId) {
+        Definition requested = requireDefinition(snapshot, metricId);
+        Definition canonical = requireDefinition(snapshot, requested.canonicalMetricId());
         LinkedHashSet<String> names = new LinkedHashSet<>();
         names.add(canonical.canonicalName());
         names.addAll(canonical.legacyCanonicalNames());
@@ -163,7 +178,8 @@ public class BackendMetricCatalog {
         if (realtimeDefault == null || realtimeDefault.isZero() || realtimeDefault.isNegative()) {
             throw new IllegalArgumentException("Realtime freshness default must be positive");
         }
-        String raw = requireDefinition(metricId).freshnessSla().trim();
+        RuntimeSnapshot snapshot = snapshotRef.get();
+        String raw = requireDefinition(snapshot, metricId).freshnessSla().trim();
         if (raw.startsWith("P")) {
             try {
                 Duration parsed = Duration.parse(raw);
@@ -214,8 +230,12 @@ public class BackendMetricCatalog {
 
     /** 指标字典全量投影（支撑 GET /api/v1/metrics/catalog）。 */
     public List<MetricCatalogEntry> listCatalog() {
-        List<MetricCatalogEntry> entries = new ArrayList<>(definitions.size());
-        for (Definition definition : definitions) {
+        return listCatalog(snapshotRef.get());
+    }
+
+    private static List<MetricCatalogEntry> listCatalog(RuntimeSnapshot snapshot) {
+        List<MetricCatalogEntry> entries = new ArrayList<>(snapshot.definitions().size());
+        for (Definition definition : snapshot.definitions()) {
             entries.add(new MetricCatalogEntry(
                     definition.id(), definition.canonicalMetricId(), definition.displayName(),
                     definition.canonicalName(), dimensionGroup(definition.id()),
@@ -299,19 +319,22 @@ public class BackendMetricCatalog {
             String missingContract) { }
 
     public String catalogVersion() {
-        return catalogVersion;
+        return snapshotRef.get().catalogVersion();
     }
 
     public String sourceSha256() {
-        return sourceSha256;
+        return snapshotRef.get().sourceSha256();
     }
 
     public String contentSha256() {
-        return contentSha256;
+        return snapshotRef.get().contentSha256();
     }
 
     public MetricCatalogEnvelope catalogEnvelope() {
-        return new MetricCatalogEnvelope(catalogVersion, sourceSha256, contentSha256, listCatalog());
+        RuntimeSnapshot snapshot = snapshotRef.get();
+        return new MetricCatalogEnvelope(
+                snapshot.catalogVersion(), snapshot.sourceSha256(), snapshot.contentSha256(),
+                listCatalog(snapshot));
     }
 
     public record MetricCatalogEnvelope(
@@ -330,6 +353,56 @@ public class BackendMetricCatalog {
         }
     }
 
+    public PreparedSnapshot prepareSnapshot(
+            String catalogVersion,
+            String sourceSha256,
+            String contentSha256,
+            List<MetricCatalogDocument> documents) {
+        ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+        List<Definition> definitions = documents.stream()
+                .map(MetricCatalogDocument::payload)
+                .map(payload -> objectMapper.convertValue(payload, MetricCatalogEntry.class))
+                .map(BackendMetricCatalog::definitionFromEntry)
+                .toList();
+        return new PreparedSnapshot(runtimeSnapshot(
+                catalogVersion, sourceSha256, contentSha256, definitions));
+    }
+
+    public void replaceSnapshot(PreparedSnapshot prepared) {
+        if (prepared == null || prepared.snapshot == null) {
+            throw new IllegalArgumentException("prepared metric catalog snapshot is required");
+        }
+        snapshotRef.set(prepared.snapshot);
+    }
+
+    private static Definition definitionFromEntry(MetricCatalogEntry entry) {
+        return new Definition(
+                entry.metricId(), entry.canonicalMetricId(), entry.canonicalName(), entry.displayName(),
+                entry.dimensionName(), entry.subDimension(), entry.sourceSheet(), entry.semanticType(),
+                MetricInstrument.valueOf(entry.instrument()), entry.unit(), entry.displayUnit(),
+                entry.bucketsMs(), entry.percentiles(), entry.allowedTags(), entry.fixedTags(),
+                entry.status(), entry.implementationPriority(), entry.businessPriority(),
+                entry.definition(), entry.numerator(), entry.denominator(), entry.aggregation(),
+                entry.dataPlane(), entry.dataSource(), entry.implementationMethod(), entry.collection(),
+                entry.nativeSupport(), entry.securityLevel(), entry.classification(),
+                entry.governanceTier(), entry.displayTier(), entry.target(), entry.targetStatus(),
+                entry.thresholdOperator(), entry.warningThreshold(), entry.riskThreshold(),
+                entry.direction(), entry.evidenceMode(), entry.freshnessSla(),
+                entry.labelCoverageRequirement(), entry.responsibilityDomain(),
+                entry.derivedSourceIds(), entry.derivedFormula(), entry.minimumSampleCount(),
+                entry.legacyCanonicalNames(), entry.evidenceType(), entry.producerRef(),
+                entry.sourceSignal(), entry.queryRef(), entry.testRef(), entry.dependencyOwner(),
+                entry.missingContract());
+    }
+
+    public static final class PreparedSnapshot {
+        private final RuntimeSnapshot snapshot;
+
+        private PreparedSnapshot(RuntimeSnapshot snapshot) {
+            this.snapshot = snapshot;
+        }
+    }
+
     public MetricQuery governQuery(
             String metricId,
             String callerCanonicalName,
@@ -337,10 +410,11 @@ public class BackendMetricCatalog {
             Instant to,
             String window,
             Map<String, String> requestedTags) {
-        Definition requested = requireDefinition(metricId);
-        Definition canonical = requireDefinition(requested.canonicalMetricId());
+        RuntimeSnapshot snapshot = snapshotRef.get();
+        Definition requested = requireDefinition(snapshot, metricId);
+        Definition canonical = requireDefinition(snapshot, requested.canonicalMetricId());
         if (callerCanonicalName != null && !callerCanonicalName.isBlank()
-                && !physicalCanonicalNames(canonical.id()).contains(callerCanonicalName)) {
+                && !physicalCanonicalNames(snapshot, canonical.id()).contains(callerCanonicalName)) {
             throw new IllegalArgumentException("Metric canonical name does not match catalog");
         }
         if (from == null || to == null || from.isAfter(to)
@@ -370,10 +444,13 @@ public class BackendMetricCatalog {
                 canonical.id(), canonical.canonicalName(), from, to, window, governedTags);
     }
 
-    private Definition resolveByNameAndFixedTags(String metricName, Map<String, String> attributes) {
-        List<Definition> candidates = definitions.stream()
+    private static Definition resolveByNameAndFixedTags(
+            RuntimeSnapshot snapshot,
+            String metricName,
+            Map<String, String> attributes) {
+        List<Definition> candidates = snapshot.definitions().stream()
                 .filter(definition -> definition.id().equals(definition.canonicalMetricId()))
-                .filter(definition -> physicalCanonicalNames(definition.id()).contains(metricName))
+                .filter(definition -> physicalCanonicalNames(snapshot, definition.id()).contains(metricName))
                 .filter(definition -> definition.fixedTags().entrySet().stream()
                         .allMatch(entry -> entry.getValue().equals(attributes.get(entry.getKey()))))
                 .toList();
@@ -383,8 +460,8 @@ public class BackendMetricCatalog {
         return candidates.get(0);
     }
 
-    private Definition requireDefinition(String metricId) {
-        Definition definition = byId.get(metricId);
+    private static Definition requireDefinition(RuntimeSnapshot snapshot, String metricId) {
+        Definition definition = snapshot.byId().get(metricId);
         if (definition == null) {
             throw new IllegalArgumentException("Unknown metric ID");
         }
@@ -680,6 +757,13 @@ public class BackendMetricCatalog {
             String catalogVersion,
             String sourceSha256,
             List<Definition> definitions) { }
+
+    private record RuntimeSnapshot(
+            String catalogVersion,
+            String sourceSha256,
+            String contentSha256,
+            List<Definition> definitions,
+            Map<String, Definition> byId) { }
 
     public enum ImplementationStatus {
         AVAILABLE,
