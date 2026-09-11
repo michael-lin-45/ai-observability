@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import MetricDictionaryPage from '../MetricDictionaryPage';
 
@@ -57,4 +57,19 @@ test('new metric opens fail-closed draft and edit keeps metric id immutable', as
   fireEvent.click(screen.getByRole('button', { name: '关闭编辑器' }));
   fireEvent.click(screen.getByRole('button', { name: '编辑 RUN-024' }));
   expect(await screen.findByLabelText('指标 ID')).toBeDisabled();
+});
+
+test('renders concise filter defaults in a single horizontal row', async () => {
+  render(<MetricDictionaryPage />);
+  const filterBar = document.querySelector('.metric-dictionary-filters');
+  await waitFor(() => expect(filterBar).not.toBeNull());
+
+  expect(within(filterBar).getByText('一级维度', { exact: true })).toBeInTheDocument();
+  expect(within(filterBar).getByText('二级维度', { exact: true })).toBeInTheDocument();
+  expect(within(filterBar).getByText('数据来源', { exact: true })).toBeInTheDocument();
+  expect(within(filterBar).getByText('实现方式', { exact: true })).toBeInTheDocument();
+  expect(within(filterBar).getByText('业务优先级', { exact: true })).toBeInTheDocument();
+  expect(within(filterBar).getByText('实现状态', { exact: true })).toBeInTheDocument();
+  expect(within(filterBar).queryByText('全部一级维度', { exact: true })).not.toBeInTheDocument();
+  expect(window.getComputedStyle(filterBar).flexWrap).toBe('nowrap');
 });

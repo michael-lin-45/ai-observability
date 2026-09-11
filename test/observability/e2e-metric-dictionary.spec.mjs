@@ -25,7 +25,7 @@ async function closeImport(page) {
 
 test.beforeAll(() => fs.mkdirSync(artifacts, { recursive: true }));
 
-test('页面、菜单顺序、组合筛选和三种桌面宽度无整页横向溢出', async ({ page }) => {
+test('页面、菜单顺序、组合筛选和多种视口布局无整页横向溢出', async ({ page }) => {
   const unexpectedConsoleErrors = [];
   page.on('console', (entry) => { if (entry.type() === 'error') unexpectedConsoleErrors.push(entry.text()); });
   await openDictionary(page);
@@ -36,6 +36,11 @@ test('页面、菜单顺序、组合筛选和三种桌面宽度无整页横向�
   expect(await displayConfig.evaluate((node, next) => Boolean(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await dictionary.elementHandle())).toBeTruthy();
   expect(await dictionary.evaluate((node, next) => Boolean(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await settings.elementHandle())).toBeTruthy();
 
+  const filterBar = page.locator('.metric-dictionary-filters');
+  const defaultFilterLabels = await filterBar.locator('.ant-select-selection-item').allTextContents();
+  expect(defaultFilterLabels).toEqual(['一级维度', '二级维度', '数据来源', '实现方式', '业务优先级', '实现状态']);
+  expect(defaultFilterLabels.some((label) => label.includes('全部'))).toBeFalsy();
+
   // Ant Select 的可见 selection-item 会覆盖内部 search input，使用 force 点击其可交互入口。
   const dimensionSelect = page.getByRole('combobox', { name: '一级维度' });
   await dimensionSelect.click({ force: true });
@@ -45,9 +50,17 @@ test('页面、菜单顺序、组合筛选和三种桌面宽度无整页横向�
   await expect(page.getByText('BUS-001', { exact: true })).toBeVisible();
 
   for (const viewport of [
-    { width: 1024, height: 768 }, { width: 1366, height: 768 }, { width: 1557, height: 900 },
+    { width: 594, height: 442 }, { width: 1024, height: 768 }, { width: 1366, height: 768 }, { width: 1557, height: 900 },
   ]) {
     await page.setViewportSize(viewport);
+    const filterLayout = await filterBar.evaluate((element) => ({
+      display: getComputedStyle(element).display,
+      flexWrap: getComputedStyle(element).flexWrap,
+      childTops: Array.from(element.children).map((child) => Math.round(child.getBoundingClientRect().top)),
+    }));
+    expect(filterLayout.display, `${viewport.width}px filter display`).toBe('flex');
+    expect(filterLayout.flexWrap, `${viewport.width}px filter wrapping`).toBe('nowrap');
+    expect(new Set(filterLayout.childTops).size, `${viewport.width}px filter row count`).toBe(1);
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
