@@ -37,7 +37,7 @@
 - Consumes: `metric-implementation-evidence.tsv` 的九列证据契约。
 - Produces: YAML 每行新增 `evidence_type`、`producer_ref`、`source_signal`、`query_ref`、`test_ref`、`dependency_owner`、`missing_contract`；目录版本 `2026-09-11.1`。
 
-- [ ] **Step 1: 写生成器失败测试**
+- [x] **Step 1: 写生成器失败测试**
 
 在 parity test 中加载 `RUN-024` 与 `QLT-003`，分别断言已实现证据和等待依赖被投影：
 
@@ -48,13 +48,13 @@ assertThat(qlt003).containsEntry("dependency_owner", "外部测评系统");
 assertThat(qlt003.get("missing_contract").toString()).isNotBlank();
 ```
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `./mvnw.cmd -q '-Dtest=MetricCatalogGeneratorEvidenceValidationTest,MetricCatalogGeneratorParityTest' test`
 
 Expected: FAIL，YAML 条目缺少证据字段或目录版本仍为 `2026-09-10.5`。
 
-- [ ] **Step 3: 最小实现证据投影并重新生成 YAML**
+- [x] **Step 3: 最小实现证据投影并重新生成 YAML**
 
 扩展生成器 `Metric` record 和 YAML writer，将 `EvidenceRow` 七个业务字段原样投影；将 `CATALOG_VERSION` 改为 `2026-09-11.1`。运行：
 
@@ -65,13 +65,13 @@ java "-Dfile.encoding=UTF-8" tools/observability/MetricCatalogGenerator.java `
   tools/observability/metric-implementation-evidence.tsv
 ```
 
-- [ ] **Step 4: 验证 GREEN 和 95 项状态不漂移**
+- [x] **Step 4: 验证 GREEN 和 95 项状态不漂移**
 
 Run: `./mvnw.cmd -q '-Dtest=MetricCatalogGeneratorEvidenceValidationTest,MetricCatalogGeneratorParityTest' test`
 
 Expected: PASS；目录计数仍为 95，状态仍为 AVAILABLE 38 / WAITING_SOURCE 21 / WAITING_EXTERNAL 36 / WAITING_EVALUATION 0。
 
-- [ ] **Step 5: 提交证据契约**
+- [x] **Step 5: 提交证据契约**
 
 ```powershell
 git add docs/tests/observability/指标字典配置与版本发布测试方案-20260911.md tools/observability/MetricCatalogGenerator.java src/main/resources/observability/metric-catalog-v1.yaml src/test/java/com/mobileagent/app/observability/metrics/MetricCatalogGeneratorEvidenceValidationTest.java src/test/java/com/mobileagent/app/observability/metrics/MetricCatalogGeneratorParityTest.java observability/backend/src/test/java/com/observability/metrics/V10MetricCatalogContractTest.java

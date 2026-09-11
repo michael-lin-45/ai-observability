@@ -47,7 +47,7 @@ public final class MetricCatalogGenerator {
 
     private static final int EXPECTED_METRIC_COUNT = 95;
     private static final String SCHEMA_VERSION = "2.0";
-    private static final String CATALOG_VERSION = "2026-09-10.5";
+    private static final String CATALOG_VERSION = "2026-09-11.1";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
             "D1_用户交互",
@@ -183,7 +183,8 @@ public final class MetricCatalogGenerator {
                 fixedTags.put("gen_ai.token.type", "output");
             }
 
-            String implementationStatus = evidenceById.get(id).implementationStatus();
+            EvidenceRow evidence = evidenceById.get(id);
+            String implementationStatus = evidence.implementationStatus();
             String implementationPriority = LOW_IMPLEMENTATION_PRIORITY_IDS.contains(id) ? "LOW" : "STANDARD";
             List<Double> buckets = instrument.equals("TIMER") ? DEFAULT_TIMER_BUCKETS_MS : List.of();
             List<Double> percentiles = instrument.equals("TIMER") || instrument.equals("DISTRIBUTION_SUMMARY")
@@ -259,6 +260,13 @@ public final class MetricCatalogGenerator {
                     derivedFormula,
                     minimumSampleCount(definition + " " + notes),
                     LEGACY_CANONICAL_NAMES.getOrDefault(id, List.of()),
+                    evidence.evidenceType(),
+                    evidence.producerRef(),
+                    evidence.sourceSignal(),
+                    evidence.queryRef(),
+                    evidence.testRef(),
+                    evidence.dependencyOwner(),
+                    evidence.missingContract(),
                     SEMANTIC_MAPPING_VERSION));
         }
 
@@ -421,6 +429,13 @@ public final class MetricCatalogGenerator {
                     .append('\n');
             yaml.append("    legacy_canonical_names: ")
                     .append(stringList(metric.legacyCanonicalNames())).append('\n');
+            yaml.append("    evidence_type: ").append(quote(metric.evidenceType())).append('\n');
+            yaml.append("    producer_ref: ").append(quote(metric.producerRef())).append('\n');
+            yaml.append("    source_signal: ").append(quote(metric.sourceSignal())).append('\n');
+            yaml.append("    query_ref: ").append(quote(metric.queryRef())).append('\n');
+            yaml.append("    test_ref: ").append(quote(metric.testRef())).append('\n');
+            yaml.append("    dependency_owner: ").append(quote(metric.dependencyOwner())).append('\n');
+            yaml.append("    missing_contract: ").append(quote(metric.missingContract())).append('\n');
             yaml.append("    semantic_mapping_version: ").append(quote(metric.semanticMappingVersion())).append('\n');
         }
         return yaml.toString();
@@ -891,6 +906,13 @@ public final class MetricCatalogGenerator {
             String derivedFormula,
             Integer minimumSampleCount,
             List<String> legacyCanonicalNames,
+            String evidenceType,
+            String producerRef,
+            String sourceSignal,
+            String queryRef,
+            String testRef,
+            String dependencyOwner,
+            String missingContract,
             String semanticMappingVersion) {
     }
 
