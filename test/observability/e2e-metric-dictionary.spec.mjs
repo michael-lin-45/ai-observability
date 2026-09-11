@@ -39,9 +39,8 @@ test('页面、菜单顺序、组合筛选和三种桌面宽度无整页横向�
   // Ant Select 的可见 selection-item 会覆盖内部 search input，使用 force 点击其可交互入口。
   const dimensionSelect = page.getByRole('combobox', { name: '一级维度' });
   await dimensionSelect.click({ force: true });
-  // 下拉采用虚拟列表，键盘选择避免选项浮层在窄视口中位于视口外。
-  await dimensionSelect.press('ArrowDown');
-  await dimensionSelect.press('Enter');
+  // 一级维度只有 7 项且禁用虚拟化，直接按标签选择，不依赖 facet 返回顺序。
+  await page.getByRole('option', { name: /^D6 \(/ }).click();
   await page.getByLabel('搜索指标').fill('BUS-001');
   await expect(page.getByText('BUS-001', { exact: true })).toBeVisible();
 

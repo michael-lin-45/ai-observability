@@ -254,7 +254,7 @@ export default function MetricDictionaryPage() {
         <div className="metric-dictionary-toolbar">
           <div className="metric-dictionary-filters">
             <Input.Search aria-label="搜索指标" placeholder="搜索 ID / 名称 / 定义" allowClear style={{ width: 220 }} value={filters.q} onChange={(event) => setFilter('q', event.target.value)} />
-            <Select aria-label="一级维度" value={filters.dimension} style={{ width: 150 }} options={[{ value: 'all', label: '全部一级维度' }, ...options(facets.dimension)]} onChange={(value) => setFilter('dimension', value)} />
+            <Select aria-label="一级维度" value={filters.dimension} virtual={false} style={{ width: 150 }} options={[{ value: 'all', label: '全部一级维度' }, ...options(facets.dimension)]} onChange={(value) => setFilter('dimension', value)} />
             <Select aria-label="二级维度" value={filters.subDimension} style={{ width: 170 }} options={[{ value: 'all', label: '全部二级维度' }, ...options(facets.subDimension)]} onChange={(value) => setFilter('subDimension', value)} />
             <Select aria-label="数据来源" value={filters.dataSource} style={{ width: 180 }} options={[{ value: 'all', label: '全部数据来源' }, ...options(facets.dataSource)]} onChange={(value) => setFilter('dataSource', value)} />
             <Select aria-label="实现方式" value={filters.implementationMethod} style={{ width: 190 }} options={[{ value: 'all', label: '全部实现方式' }, ...options(facets.implementationMethod)]} onChange={(value) => setFilter('implementationMethod', value)} />
