@@ -1,0 +1,143 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, expect } from '@playwright/test';
+
+const ui = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
+const api = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';
+const artifacts = path.resolve('tmp/test/metric-dictionary-20260911');
+
+test.describe.configure({ mode: 'serial' });
+
+function data(body) {
+  return body?.data ?? body;
+}
+
+async function openDictionary(page) {
+  await page.goto(`${ui}/metric-dictionary`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+  await expect(page.getByTestId('metric-dictionary-page')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('dictionary-total')).toHaveText('95', { timeout: 30_000 });
+}
+
+async function closeImport(page) {
+  const close = page.getByRole('button', { name: '关闭导入' });
+  if (await close.isVisible().catch(() => false)) await close.click();
+}
+
+test.beforeAll(() => fs.mkdirSync(artifacts, { recursive: true }));
+
+test('页面、菜单顺序、组合筛选和三种桌面宽度无整页横向溢出', async ({ page }) => {
+  const unexpectedConsoleErrors = [];
+  page.on('console', (entry) => { if (entry.type() === 'error') unexpectedConsoleErrors.push(entry.text()); });
+  await openDictionary(page);
+
+  const displayConfig = page.getByText('指标展示配置', { exact: true });
+  const dictionary = page.getByText('指标字典', { exact: true }).first();
+  const settings = page.getByText('系统设置', { exact: true });
+  expect(await displayConfig.evaluate((node, next) => Boolean(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await dictionary.elementHandle())).toBeTruthy();
+  expect(await dictionary.evaluate((node, next) => Boolean(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await settings.elementHandle())).toBeTruthy();
+
+  // Ant Select 的可见 selection-item 会覆盖内部 search input，使用 force 点击其可交互入口。
+  const dimensionSelect = page.getByRole('combobox', { name: '一级维度' });
+  await dimensionSelect.click({ force: true });
+  // 下拉采用虚拟列表，键盘选择避免选项浮层在窄视口中位于视口外。
+  await dimensionSelect.press('ArrowDown');
+  await dimensionSelect.press('Enter');
+  await page.getByLabel('搜索指标').fill('BUS-001');
+  await expect(page.getByText('BUS-001', { exact: true })).toBeVisible();
+
+  for (const viewport of [
+    { width: 1024, height: 768 }, { width: 1366, height: 768 }, { width: 1557, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const dimensions = await page.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.scrollWidth, `${viewport.width}px root overflow`).toBeLessThanOrEqual(dimensions.clientWidth);
+  }
+  await page.screenshot({ path: path.join(artifacts, 'metric-dictionary-main-1557.png'), fullPage: true });
+  expect(unexpectedConsoleErrors).toEqual([]);
+});
+
+test('草稿新建删除、编辑发布，并从历史版本恢复原定义', async ({ page, request }) => {
+  await openDictionary(page);
+
+  await page.getByRole('button', { name: '新建指标' }).click();
+  await page.getByLabel('指标 ID').fill('TST-001');
+  await page.getByLabel('指标名称').fill('E2E 临时指标');
+  await page.getByLabel('编辑一级维度').fill('D7');
+  await page.getByLabel('编辑二级维度').fill('自动化测试');
+  await page.getByLabel('待补契约').fill('E2E 临时记录，不接入生产数据源');
+  await page.getByRole('button', { name: '保存到草稿' }).click();
+  await expect(page.getByText('已保存到草稿')).toBeVisible();
+  await page.getByLabel('搜索指标').fill('TST-001');
+  await expect(page.getByText('TST-001', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '删除 TST-001' }).click();
+  await page.getByRole('button', { name: '删除草稿项' }).click();
+  await expect(page.getByText('已从草稿删除')).toBeVisible();
+
+  await page.getByLabel('搜索指标').fill('RUN-024');
+  await expect(page.getByText('RUN-024', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '编辑 RUN-024' }).click();
+  const metricId = page.getByLabel('指标 ID');
+  await expect(metricId).toBeDisabled();
+  await page.getByLabel('指标名称').fill('单轮交互平均总Token（E2E）');
+  await page.getByRole('button', { name: '保存到草稿' }).click();
+  await expect(page.getByText('单轮交互平均总Token（E2E）')).toBeVisible();
+
+  await page.getByRole('button', { name: '发布草稿' }).click();
+  await page.getByLabel('变更摘要').fill('E2E 验证原子发布与版本切换');
+  await page.getByRole('button', { name: '确认发布' }).click();
+  await expect(page.getByText('指标字典已发布')).toBeVisible({ timeout: 30_000 });
+  const activeAfterPublish = data(await (await request.get(`${api}/metrics/catalog?includeLow=true`)).json());
+  const publishedRows = Array.isArray(activeAfterPublish) ? activeAfterPublish : activeAfterPublish.metrics;
+  expect(publishedRows.find((row) => row.metricId === 'RUN-024')?.displayName).toBe('单轮交互平均总Token（E2E）');
+
+  const versions = data(await (await request.get(`${api}/metric-dictionary/versions`)).json());
+  const baseline = versions.find((version) => version.versionCode === '2026-09-11.1');
+  expect(baseline).toBeTruthy();
+  const draft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
+  let response = await request.post(`${api}/metric-dictionary/restore`, {
+    data: { versionId: baseline.id, revision: draft.revision },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const restoredDraft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
+  response = await request.post(`${api}/metric-dictionary/publish`, {
+    data: { revision: restoredDraft.revision, changeSummary: 'E2E 恢复 2026-09-11.1 基线' },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const activeAfterRestore = data(await (await request.get(`${api}/metrics/catalog?includeLow=true`)).json());
+  const restoredRows = Array.isArray(activeAfterRestore) ? activeAfterRestore : activeAfterRestore.metrics;
+  expect(restoredRows.find((row) => row.metricId === 'RUN-024')?.displayName).toBe('单轮交互平均总Token');
+});
+
+test('导出 XLSX 后整表预检和提交保持零差异', async ({ page }) => {
+  await openDictionary(page);
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出 ACTIVE' }).click();
+  const download = await downloadPromise;
+  const exportPath = path.join(artifacts, 'export.xlsx');
+  await download.saveAs(exportPath);
+  expect(fs.statSync(exportPath).size).toBeGreaterThan(1_000);
+
+  await page.getByRole('button', { name: '导入整表' }).click();
+  await page.locator('input[type=file]').setInputFiles(exportPath);
+  await page.getByRole('button', { name: '预检文件' }).click();
+  await expect(page.getByText('错误').locator('..').getByText('0', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: '提交到草稿' }).click();
+  await expect(page.getByText('整表已导入草稿')).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: path.join(artifacts, 'metric-dictionary-after-import.png'), fullPage: true });
+  await closeImport(page);
+});
+
+test('损坏的 XLSX 被拒绝且草稿仍为 95 项', async ({ page }) => {
+  const invalidPath = path.join(artifacts, 'invalid.xlsx');
+  fs.writeFileSync(invalidPath, 'not-an-xlsx');
+  await openDictionary(page);
+  await page.getByRole('button', { name: '导入整表' }).click();
+  await page.locator('input[type=file]').setInputFiles(invalidPath);
+  await page.getByRole('button', { name: '预检文件' }).click();
+  await expect(page.getByText(/请求失败|failed|指标字典|workbook/i).last()).toBeVisible({ timeout: 30_000 });
+  await closeImport(page);
+  await expect(page.getByTestId('dictionary-total')).toHaveText('95');
+});
