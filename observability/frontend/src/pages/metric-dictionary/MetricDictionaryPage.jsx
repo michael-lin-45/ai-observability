@@ -252,22 +252,24 @@ export default function MetricDictionaryPage() {
       </Card>
       <Card>
         <div className="metric-dictionary-toolbar">
-          <div className="metric-dictionary-filters">
+          <div className="metric-dictionary-toolbar-top">
             <Input.Search aria-label="搜索指标" placeholder="搜索 ID / 名称 / 定义" allowClear style={{ width: 220 }} value={filters.q} onChange={(event) => setFilter('q', event.target.value)} />
-            <Select aria-label="一级维度" value={filters.dimension} virtual={false} style={{ width: 150 }} options={[{ value: 'all', label: '一级维度' }, ...options(facets.dimension)]} onChange={(value) => setFilter('dimension', value)} />
-            <Select aria-label="二级维度" value={filters.subDimension} style={{ width: 170 }} options={[{ value: 'all', label: '二级维度' }, ...options(facets.subDimension)]} onChange={(value) => setFilter('subDimension', value)} />
-            <Select aria-label="数据来源" value={filters.dataSource} style={{ width: 180 }} options={[{ value: 'all', label: '数据来源' }, ...options(facets.dataSource)]} onChange={(value) => setFilter('dataSource', value)} />
-            <Select aria-label="实现方式" value={filters.implementationMethod} style={{ width: 190 }} options={[{ value: 'all', label: '实现方式' }, ...options(facets.implementationMethod)]} onChange={(value) => setFilter('implementationMethod', value)} />
-            <Select aria-label="业务优先级" value={filters.businessPriority} style={{ width: 150 }} options={[{ value: 'all', label: '业务优先级' }, ...options(facets.businessPriority)]} onChange={(value) => setFilter('businessPriority', value)} />
-            <Select aria-label="实现状态" value={filters.implementationStatus} style={{ width: 170 }} options={[{ value: 'all', label: '实现状态' }, ...options(facets.implementationStatus)]} onChange={(value) => setFilter('implementationStatus', value)} />
+            <div className="metric-dictionary-actions">
+              <Button aria-label="新建指标" icon={<PlusOutlined />} type="primary" onClick={openNew}>新建指标</Button>
+              <Button aria-label="导入整表" icon={<CloudUploadOutlined />} onClick={() => { setImportPreview(null); setImportOpen(true); }}>导入整表</Button>
+              <Button aria-label="导出 ACTIVE" icon={<DownloadOutlined />} onClick={download}>导出 ACTIVE</Button>
+              <Button aria-label="校验草稿" icon={<CheckCircleOutlined />} onClick={async () => { const report = await validateMetricDictionaryDraft(); setValidation(report); message[report.errors?.length ? 'error' : 'success'](report.errors?.length ? `校验发现 ${report.errors.length} 项错误` : '草稿校验通过'); }}>校验草稿</Button>
+              <Button aria-label="发布草稿" icon={<SendOutlined />} onClick={validateAndOpenPublish}>发布草稿</Button>
+              <Button aria-label="重置草稿" icon={<RollbackOutlined />} danger onClick={reset}>重置草稿</Button>
+            </div>
           </div>
-          <div className="metric-dictionary-actions">
-            <Button aria-label="新建指标" icon={<PlusOutlined />} type="primary" onClick={openNew}>新建指标</Button>
-            <Button aria-label="导入整表" icon={<CloudUploadOutlined />} onClick={() => { setImportPreview(null); setImportOpen(true); }}>导入整表</Button>
-            <Button aria-label="导出 ACTIVE" icon={<DownloadOutlined />} onClick={download}>导出 ACTIVE</Button>
-            <Button aria-label="校验草稿" icon={<CheckCircleOutlined />} onClick={async () => { const report = await validateMetricDictionaryDraft(); setValidation(report); message[report.errors?.length ? 'error' : 'success'](report.errors?.length ? `校验发现 ${report.errors.length} 项错误` : '草稿校验通过'); }}>校验草稿</Button>
-            <Button aria-label="发布草稿" icon={<SendOutlined />} onClick={validateAndOpenPublish}>发布草稿</Button>
-            <Button aria-label="重置草稿" icon={<RollbackOutlined />} danger onClick={reset}>重置草稿</Button>
+          <div className="metric-dictionary-filters">
+            <Select aria-label="一级维度" value={filters.dimension} virtual={false} style={{ width: 120 }} options={[{ value: 'all', label: '一级维度' }, ...options(facets.dimension)]} onChange={(value) => setFilter('dimension', value)} />
+            <Select aria-label="二级维度" value={filters.subDimension} style={{ width: 130 }} options={[{ value: 'all', label: '二级维度' }, ...options(facets.subDimension)]} onChange={(value) => setFilter('subDimension', value)} />
+            <Select aria-label="数据来源" value={filters.dataSource} style={{ width: 145 }} options={[{ value: 'all', label: '数据来源' }, ...options(facets.dataSource)]} onChange={(value) => setFilter('dataSource', value)} />
+            <Select aria-label="实现方式" value={filters.implementationMethod} style={{ width: 155 }} options={[{ value: 'all', label: '实现方式' }, ...options(facets.implementationMethod)]} onChange={(value) => setFilter('implementationMethod', value)} />
+            <Select aria-label="业务优先级" value={filters.businessPriority} style={{ width: 125 }} options={[{ value: 'all', label: '业务优先级' }, ...options(facets.businessPriority)]} onChange={(value) => setFilter('businessPriority', value)} />
+            <Select aria-label="实现状态" value={filters.implementationStatus} style={{ width: 135 }} options={[{ value: 'all', label: '实现状态' }, ...options(facets.implementationStatus)]} onChange={(value) => setFilter('implementationStatus', value)} />
           </div>
         </div>
         <div className="metric-dictionary-table-wrap">

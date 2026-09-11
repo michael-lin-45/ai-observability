@@ -73,3 +73,16 @@ test('renders concise filter defaults in a single horizontal row', async () => {
   expect(within(filterBar).queryByText('全部一级维度', { exact: true })).not.toBeInTheDocument();
   expect(window.getComputedStyle(filterBar).flexWrap).toBe('nowrap');
 });
+
+test('places action buttons after search and keeps filters on the second row', async () => {
+  render(<MetricDictionaryPage />);
+  const toolbar = document.querySelector('.metric-dictionary-toolbar');
+  const topRow = toolbar.querySelector('.metric-dictionary-toolbar-top');
+  const filterBar = toolbar.querySelector('.metric-dictionary-filters');
+  await waitFor(() => expect(topRow).not.toBeNull());
+
+  expect(topRow.querySelector('[aria-label="搜索指标"]')).toBeInTheDocument();
+  expect(topRow.querySelector('[aria-label="新建指标"]')).toBeInTheDocument();
+  expect(filterBar.querySelector('[aria-label="搜索指标"]')).toBeNull();
+  expect(topRow.nextElementSibling).toBe(filterBar);
+});

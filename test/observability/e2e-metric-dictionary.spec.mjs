@@ -36,7 +36,12 @@ test('页面、菜单顺序、组合筛选和多种视口布局无整页横向�
   expect(await displayConfig.evaluate((node, next) => Boolean(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await dictionary.elementHandle())).toBeTruthy();
   expect(await dictionary.evaluate((node, next) => Boolean(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await settings.elementHandle())).toBeTruthy();
 
-  const filterBar = page.locator('.metric-dictionary-filters');
+  const toolbar = page.locator('.metric-dictionary-toolbar');
+  const topRow = toolbar.locator('.metric-dictionary-toolbar-top');
+  const filterBar = toolbar.locator('.metric-dictionary-filters');
+  await expect(topRow.locator('[aria-label="搜索指标"]')).toBeVisible();
+  await expect(topRow.getByRole('button', { name: '新建指标' })).toBeVisible();
+  expect(await topRow.evaluate((element) => element.nextElementSibling?.classList.contains('metric-dictionary-filters'))).toBeTruthy();
   const defaultFilterLabels = await filterBar.locator('.ant-select-selection-item').allTextContents();
   expect(defaultFilterLabels).toEqual(['一级维度', '二级维度', '数据来源', '实现方式', '业务优先级', '实现状态']);
   expect(defaultFilterLabels.some((label) => label.includes('全部'))).toBeFalsy();
