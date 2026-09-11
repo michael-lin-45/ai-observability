@@ -455,29 +455,29 @@ git commit -m "feat(metrics-ui): add governed metric dictionary page"
 - Consumes: Tasks 1-8 完整实现。
 - Produces: 无回归的构建结果；所有设计变更和意外问题写入“问题处理及跟踪记录”。
 
-- [ ] **Step 1: 运行根项目目录治理测试**
+- [x] **Step 1: 运行根项目目录治理测试**
 
 Run: `./mvnw.cmd -q '-Dtest=MetricCatalogGeneratorEvidenceValidationTest,MetricCatalogGeneratorParityTest,MetricCatalogContractTest' test`
 
 Expected: PASS。
 
-- [ ] **Step 2: 运行观测后端全量测试**
+- [x] **Step 2: 运行观测后端全量测试**
 
 Run: `cd observability/backend; ../../mvnw.cmd test`
 
 Expected: 0 failures，0 errors。
 
-- [ ] **Step 3: 运行观测前端全量测试和构建**
+- [x] **Step 3: 运行观测前端全量测试和构建**
 
 Run: `cd observability/frontend; npm.cmd test; npm.cmd run build`
 
 Expected: 全部 PASS。
 
-- [ ] **Step 4: 修复范围内回归并回写设计/用例**
+- [x] **Step 4: 修复范围内回归并回写设计/用例**
 
 任何失败先记录复现、根因、设计影响、修复和验证命令；小问题直接修复。涉及发布模型、导入语义或权限边界的大变更停止并请求用户确认。
 
-- [ ] **Step 5: 提交回归修正**
+- [x] **Step 5: 提交回归修正**
 
 ```powershell
 git add docs/specs/observability/design/21-指标字典配置与版本发布-0911.md docs/tests/observability/指标字典配置与版本发布测试方案-20260911.md
@@ -496,7 +496,7 @@ git commit -m "test(metrics): close metric dictionary regression gaps"
 - Consumes: 可运行的 backend/frontend、当前 95 项目录。
 - Produces: 可复跑 Playwright E2E、精选截图、XLSX 核验结果和最终测试报告。
 
-- [ ] **Step 1: 写 E2E 并确认在未启动服务时失败**
+- [x] **Step 1: 写 E2E 并确认在未启动服务时失败**
 
 用例覆盖菜单顺序、95 项、全部筛选、草稿 CRUD、导入 diff、非法导入、发布切换、恢复版本、下载 XLSX、键盘和无整页横向溢出。
 
@@ -504,21 +504,21 @@ Run: `npx.cmd playwright test test/observability/e2e-metric-dictionary.spec.mjs 
 
 Expected: 服务未启动时连接失败，证明用例不是静态假通过。
 
-- [ ] **Step 2: 启动全栈并执行种子/健康检查**
+- [x] **Step 2: 启动全栈并执行种子/健康检查**
 
 复用仓库现有启动方式；所有一次性日志写入 `tmp/test/metric-dictionary-20260911/`。确认 backend 9090、frontend 8765 和 `/actuator/health` 正常。
 
-- [ ] **Step 3: 运行 E2E 与浏览器证据采集**
+- [x] **Step 3: 运行 E2E 与浏览器证据采集**
 
 Run: `npx.cmd playwright test test/observability/e2e-metric-dictionary.spec.mjs --reporter=line`
 
 Expected: 全部 PASS；console error 为 0；1024、1366、1557 视口均满足 `document.documentElement.scrollWidth <= clientWidth`。
 
-- [ ] **Step 4: 验证导出 XLSX**
+- [x] **Step 4: 验证导出 XLSX**
 
-将下载文件保存到 `tmp/test/metric-dictionary-20260911/export.xlsx`，用工作区表格工具检查“指标字典”和“导出说明”、95 行、版本 `2026-09-11.1`、来源 SHA、内容 SHA、首行筛选和公式错误扫描；将精选证据提升到 `docs/tests/observability/evidence/`。
+将下载文件保存到 `tmp/test/metric-dictionary-20260911/export.xlsx`，用工作区表格工具检查“指标字典”和“导出说明”、95 行、基线内容 SHA、首行筛选和公式错误扫描；E2E 发布/恢复会按原子发布规则递增版本号，不能把递增后的版本号误判为内容漂移；将精选证据提升到 `docs/tests/observability/evidence/`。
 
-- [ ] **Step 5: 写报告并做最终差异检查**
+- [x] **Step 5: 写报告并做最终差异检查**
 
 报告记录测试环境、命令、用例矩阵、通过数、XLSX 检查、截图、问题处理和剩余边界。运行：
 

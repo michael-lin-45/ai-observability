@@ -239,12 +239,12 @@ export default function MetricDictionaryPage() {
   ];
 
   return (
-    <div className="metric-dictionary-page">
+    <div className="metric-dictionary-page" data-testid="metric-dictionary-page">
       {contextHolder}
       {error && <Alert type="error" showIcon closable message="指标字典加载失败" description={error} action={<Button size="small" onClick={load}>重试</Button>} style={{ marginBottom: 12 }} />}
       <Card className="metric-dictionary-summary">
         <div className="metric-dictionary-summary-grid">
-          <div><div className="metric-dictionary-summary-label">草稿指标数</div><div className="metric-dictionary-summary-value">{data.total}</div></div>
+          <div><div className="metric-dictionary-summary-label">草稿指标数</div><div className="metric-dictionary-summary-value" data-testid="dictionary-total">{data.total}</div></div>
           <div><div className="metric-dictionary-summary-label">当前草稿</div><div className="metric-dictionary-summary-value">{data.versionCode}</div></div>
           <div><div className="metric-dictionary-summary-label">草稿修订号</div><div className="metric-dictionary-summary-value">r{data.revision}</div></div>
           <div><div className="metric-dictionary-summary-label">内容 SHA</div><div className="metric-dictionary-summary-value metric-dictionary-summary-hash" title={data.contentSha256}>{data.contentSha256}</div></div>

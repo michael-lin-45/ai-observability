@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.redis.ObservabilityRedisKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -63,14 +64,14 @@ public class CachedMetricQueryService {
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             ObservabilityRedisKeys redisKeys,
-            BackendMetricCatalog catalog,
+            ObjectProvider<BackendMetricCatalog> catalogProvider,
             @Value("${observability.metrics.cache.ttl:PT1M}") Duration ttl,
             @Value("${observability.metrics.freshness-threshold:PT10M}") Duration freshnessThreshold,
             @Value("${observability.metrics.cache.failure-cooldown:PT30S}") Duration failureCooldown,
             @Value("${observability.metrics.cache.op-timeout:PT0.25S}") Duration redisOpTimeout,
             @Value("${observability.metrics.cache.max-entry-bytes:262144}") int maxEntryBytes) {
         this(redis, objectMapper, Clock.systemUTC(), redisKeys, ttl, freshnessThreshold,
-                failureCooldown, redisOpTimeout, catalog::catalogVersion, maxEntryBytes);
+                failureCooldown, redisOpTimeout, catalogVersion(catalogProvider), maxEntryBytes);
     }
 
     CachedMetricQueryService(
@@ -414,6 +415,12 @@ public class CachedMetricQueryService {
             throw new IllegalArgumentException(name + " must be positive");
         }
         return value;
+    }
+
+    private static Supplier<String> catalogVersion(
+            ObjectProvider<BackendMetricCatalog> catalogProvider) {
+        BackendMetricCatalog catalog = catalogProvider.getIfAvailable(BackendMetricCatalog::new);
+        return catalog::catalogVersion;
     }
 
     private record CacheLookup(MetricQueryResult result, boolean redisAvailable) {

@@ -15,6 +15,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,6 +64,7 @@ public class MetricDictionaryWorkbookService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
+    @Autowired
     public MetricDictionaryWorkbookService(
             MetricCatalogStore store,
             MetricCatalogImportJobRepository imports,
@@ -143,7 +145,7 @@ public class MetricDictionaryWorkbookService {
         job.setFileSha256(sha256(bytes));
         job.setBaseVersionId(draft.id());
         job.setBaseRevision(draft.revision());
-        job.setStatus("VALIDATED");
+        job.setStatus(report.valid() ? "VALIDATED" : "INVALID");
         job.setNormalizedPayloadJson(write(parsed));
         job.setDiffJson(write(diff));
         job.setValidationJson(write(report));
@@ -157,7 +159,15 @@ public class MetricDictionaryWorkbookService {
     public MetricCatalogStore.VersionSnapshot commitImport(String jobId, long expectedRevision) {
         MetricCatalogImportJobRecord job = imports.findById(jobId)
                 .orElseThrow(() -> new ExpiredImportJobException(jobId));
-        if (job.getExpiresAt().isBefore(clock.instant()) || !"VALIDATED".equals(job.getStatus())) {
+        if (job.getExpiresAt().isBefore(clock.instant())) {
+            throw new ExpiredImportJobException(jobId);
+        }
+        if ("INVALID".equals(job.getStatus())) {
+            MetricCatalogValidator.CatalogValidationReport report =
+                    validator.validate(read(job.getNormalizedPayloadJson()));
+            throw new CatalogValidationException(report);
+        }
+        if (!"VALIDATED".equals(job.getStatus())) {
             throw new ExpiredImportJobException(jobId);
         }
         if (job.getBaseRevision() != expectedRevision) {

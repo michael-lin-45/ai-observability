@@ -123,6 +123,28 @@ class MetricDictionaryWorkbookServiceTest {
     }
 
     @Test
+    void invalidPreviewIsRecordedAsInvalidAndCannotBeCommitted() throws Exception {
+        byte[] exported = service.exportXlsx(store.activeVersion().id(), CatalogEntryQuery.all());
+        byte[] invalid;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(exported));
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            workbook.getSheet("指标字典").getRow(1).getCell(7).setCellValue("NOT_A_STATUS");
+            workbook.write(output);
+            invalid = output.toByteArray();
+        }
+
+        MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
+                "invalid.xlsx", invalid, store.draftVersion().revision());
+
+        assertThat(preview.errors()).isNotEmpty();
+        assertThat(imports.findById(preview.jobId()).orElseThrow().getStatus()).isEqualTo("INVALID");
+        assertThatThrownBy(() -> service.commitImport(
+                preview.jobId(), store.draftVersion().revision()))
+                .isInstanceOf(CatalogValidationException.class)
+                .hasMessageContaining("implementationStatus");
+    }
+
+    @Test
     void escapesFormulaLikeTextDuringExport() throws Exception {
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
         var rows = new ArrayList<>(store.listAll(draft.id()));

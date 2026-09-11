@@ -10,6 +10,7 @@ import com.observability.repository.MetricCatalogEntryRepository;
 import com.observability.repository.MetricCatalogImportJobRepository;
 import com.observability.repository.MetricCatalogVersionRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,7 @@ public class MetricCatalogStore {
     private final BackendMetricCatalog embeddedCatalog;
     private final Clock clock;
 
+    @Autowired
     public MetricCatalogStore(
             MetricCatalogVersionRepository versions,
             MetricCatalogEntryRepository entries,
