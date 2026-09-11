@@ -1,0 +1,29 @@
+package com.observability.dto;
+
+import com.observability.metrics.catalog.MetricCatalogDocument;
+
+import java.util.List;
+
+public final class MetricDictionaryDtos {
+
+    private MetricDictionaryDtos() { }
+
+    public record RevisionRequest(long revision) { }
+
+    public record EntryMutation(long revision, MetricCatalogDocument entry) { }
+
+    public record ImportCommitRequest(long revision) { }
+
+    public record DictionaryEntriesResponse(
+            List<MetricCatalogDocument> items,
+            long total,
+            int page,
+            int size,
+            long revision,
+            String versionCode,
+            String contentSha256) {
+        public DictionaryEntriesResponse {
+            items = List.copyOf(items);
+        }
+    }
+}

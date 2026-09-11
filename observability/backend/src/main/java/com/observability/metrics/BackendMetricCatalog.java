@@ -7,9 +7,12 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,12 +43,14 @@ public class BackendMetricCatalog {
     private final List<Definition> definitions;
     private final String catalogVersion;
     private final String sourceSha256;
+    private final String contentSha256;
 
     public BackendMetricCatalog() {
         CatalogData loaded = load();
         this.definitions = loaded.definitions();
         this.catalogVersion = loaded.catalogVersion();
         this.sourceSha256 = loaded.sourceSha256();
+        this.contentSha256 = contentSha256(loaded.definitions());
         LinkedHashMap<String, Definition> index = new LinkedHashMap<>();
         for (Definition definition : definitions) {
             if (index.put(definition.id(), definition) != null) {
@@ -301,14 +306,29 @@ public class BackendMetricCatalog {
         return sourceSha256;
     }
 
+    public String contentSha256() {
+        return contentSha256;
+    }
+
     public MetricCatalogEnvelope catalogEnvelope() {
-        return new MetricCatalogEnvelope(catalogVersion, sourceSha256, listCatalog());
+        return new MetricCatalogEnvelope(catalogVersion, sourceSha256, contentSha256, listCatalog());
     }
 
     public record MetricCatalogEnvelope(
             String catalogVersion,
             String sourceSha256,
+            String contentSha256,
             List<MetricCatalogEntry> metrics) { }
+
+    private static String contentSha256(List<Definition> definitions) {
+        try {
+            byte[] canonical = definitions.toString().getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(canonical));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Failed to hash generated metric catalog", exception);
+        }
+    }
 
     public MetricQuery governQuery(
             String metricId,

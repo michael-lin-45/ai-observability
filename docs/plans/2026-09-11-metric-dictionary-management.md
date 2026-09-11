@@ -266,7 +266,7 @@ git commit -m "feat(metrics): add governed metric dictionary xlsx exchange"
 - Consumes: `MetricDictionaryService` 和 `MetricDictionaryWorkbookService`。
 - Produces: `/api/v1/metric-dictionary/**` REST 契约；现有 `/api/v1/metrics/catalog` 信封新增 `contentSha256`。
 
-- [ ] **Step 1: 写控制器失败测试**
+- [x] **Step 1: 写控制器失败测试**
 
 使用 MockMvc 覆盖 versions、entries、facets、CRUD、validate、publish、reset、restore、import validate/commit 和 XLSX 下载。断言 400/409/410 错误码及下载 Content-Type：
 
@@ -277,23 +277,23 @@ mockMvc.perform(get("/api/v1/metric-dictionary/export.xlsx"))
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
 ```
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricDictionaryControllerTest,MetricsCatalogControllerTest' test`
 
 Expected: FAIL，路由不存在或 catalog 信封缺少 contentSha256。
 
-- [ ] **Step 3: 实现 DTO、控制器和异常映射**
+- [x] **Step 3: 实现 DTO、控制器和异常映射**
 
 Controller 只做参数、HTTP 和下载头处理；领域规则留在 Service。导出文件名通过 RFC 5987 `filename*` 编码，不拼接上传文件名。统一将 `CatalogValidationException -> 400`、`CatalogRevisionConflictException -> 409`、`ExpiredImportJobException -> 410`。
 
-- [ ] **Step 4: 运行控制器和后端目录契约测试**
+- [x] **Step 4: 运行控制器和后端目录契约测试**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricDictionaryControllerTest,MetricsCatalogControllerTest,V10MetricCatalogContractTest' test`
 
 Expected: PASS；旧数组响应仍有 89 项 STANDARD，信封仍兼容且增加内容 SHA。
 
-- [ ] **Step 5: 提交 API**
+- [x] **Step 5: 提交 API**
 
 ```powershell
 git add observability/backend/src/main/java/com/observability/controller/MetricDictionaryController.java observability/backend/src/main/java/com/observability/dto/MetricDictionaryDtos.java observability/backend/src/main/java/com/observability/controller/MetricsQueryController.java observability/backend/src/test/java/com/observability/controller/MetricDictionaryControllerTest.java observability/backend/src/test/java/com/observability/controller/MetricsCatalogControllerTest.java

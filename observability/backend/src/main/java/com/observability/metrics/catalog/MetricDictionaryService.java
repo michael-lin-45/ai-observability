@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Function;
 
 @Service
 public class MetricDictionaryService {
@@ -121,6 +123,20 @@ public class MetricDictionaryService {
         return validator.validate(store.listAll(draft.id()));
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Map<String, Long>> facets() {
+        List<MetricCatalogDocument> rows = store.listAll(store.draftVersion().id());
+        Map<String, Map<String, Long>> result = new LinkedHashMap<>();
+        result.put("dimension", counts(rows, MetricCatalogDocument::dimension));
+        result.put("subDimension", counts(rows, MetricCatalogDocument::subDimension));
+        result.put("dataSource", counts(rows, MetricCatalogDocument::dataSource));
+        result.put("implementationMethod", counts(rows, MetricCatalogDocument::implementationMethod));
+        result.put("businessPriority", counts(rows, MetricCatalogDocument::businessPriority));
+        result.put("implementationPriority", counts(rows, MetricCatalogDocument::implementationPriority));
+        result.put("implementationStatus", counts(rows, MetricCatalogDocument::implementationStatus));
+        return Map.copyOf(result);
+    }
+
     @Transactional
     public MetricCatalogStore.VersionSnapshot resetDraft(long expectedRevision) {
         requireRevision(expectedRevision, store.draftVersion().revision());
@@ -218,6 +234,19 @@ public class MetricDictionaryService {
 
     private static boolean blank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static Map<String, Long> counts(
+            List<MetricCatalogDocument> rows,
+            Function<MetricCatalogDocument, String> extractor) {
+        Map<String, Long> result = new TreeMap<>();
+        for (MetricCatalogDocument row : rows) {
+            String value = extractor.apply(row);
+            if (value != null && !value.isBlank()) {
+                result.merge(value, 1L, Long::sum);
+            }
+        }
+        return Map.copyOf(result);
     }
 
     public record PageResult(

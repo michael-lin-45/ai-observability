@@ -136,7 +136,8 @@ public class MetricsQueryController {
             }
             if (envelope) {
                 return ApiResponse.ok(new BackendMetricCatalog.MetricCatalogEnvelope(
-                        metricCatalog.catalogVersion(), metricCatalog.sourceSha256(), entries));
+                        metricCatalog.catalogVersion(), metricCatalog.sourceSha256(),
+                        metricCatalog.contentSha256(), entries));
             }
             return ApiResponse.ok(entries);
         } catch (Exception e) {

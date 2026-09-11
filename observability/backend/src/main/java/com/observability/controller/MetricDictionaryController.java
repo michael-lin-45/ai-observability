@@ -1,0 +1,193 @@
+package com.observability.controller;
+
+import com.observability.dto.ApiResponse;
+import com.observability.dto.MetricDictionaryDtos.DictionaryEntriesResponse;
+import com.observability.dto.MetricDictionaryDtos.EntryMutation;
+import com.observability.dto.MetricDictionaryDtos.ImportCommitRequest;
+import com.observability.dto.MetricDictionaryDtos.RevisionRequest;
+import com.observability.metrics.catalog.CatalogEntryQuery;
+import com.observability.metrics.catalog.CatalogRevisionConflictException;
+import com.observability.metrics.catalog.CatalogValidationException;
+import com.observability.metrics.catalog.ExpiredImportJobException;
+import com.observability.metrics.catalog.MetricCatalogStore;
+import com.observability.metrics.catalog.MetricDictionaryService;
+import com.observability.metrics.catalog.MetricDictionaryWorkbookService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/metric-dictionary")
+public class MetricDictionaryController {
+
+    private static final MediaType XLSX = MediaType.parseMediaType(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+    private final MetricDictionaryService dictionary;
+    private final MetricDictionaryWorkbookService workbooks;
+    private final MetricCatalogStore store;
+
+    public MetricDictionaryController(
+            MetricDictionaryService dictionary,
+            MetricDictionaryWorkbookService workbooks,
+            MetricCatalogStore store) {
+        this.dictionary = dictionary;
+        this.workbooks = workbooks;
+        this.store = store;
+    }
+
+    @GetMapping("/versions")
+    public ApiResponse<?> versions() {
+        return ApiResponse.ok(store.listVersions());
+    }
+
+    @GetMapping("/entries")
+    public ApiResponse<DictionaryEntriesResponse> entries(
+            @RequestParam(required = false) String dimension,
+            @RequestParam(required = false) String subDimension,
+            @RequestParam(required = false) String dataSource,
+            @RequestParam(required = false) String implementationMethod,
+            @RequestParam(required = false) String businessPriority,
+            @RequestParam(required = false) String implementationPriority,
+            @RequestParam(required = false) String implementationStatus,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        CatalogEntryQuery query = query(
+                dimension, subDimension, dataSource, implementationMethod,
+                businessPriority, implementationPriority, implementationStatus, q, page, size);
+        MetricDictionaryService.PageResult result = dictionary.listDraft(query);
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        return ApiResponse.ok(new DictionaryEntriesResponse(
+                result.items(), result.total(), result.page(), result.size(), draft.revision(),
+                draft.versionCode(), draft.contentSha256()));
+    }
+
+    @GetMapping("/facets")
+    public ApiResponse<?> facets() {
+        return ApiResponse.ok(dictionary.facets());
+    }
+
+    @PostMapping("/entries")
+    public ApiResponse<?> create(@RequestBody EntryMutation request) {
+        return ApiResponse.ok(dictionary.createDraft(request.entry(), request.revision()));
+    }
+
+    @PutMapping("/entries/{metricId}")
+    public ApiResponse<?> update(
+            @PathVariable String metricId,
+            @RequestBody EntryMutation request) {
+        return ApiResponse.ok(dictionary.updateDraft(metricId, request.entry(), request.revision()));
+    }
+
+    @DeleteMapping("/entries/{metricId}")
+    public ApiResponse<?> delete(
+            @PathVariable String metricId,
+            @RequestParam long revision) {
+        dictionary.deleteDraft(metricId, revision);
+        return ApiResponse.ok(Map.of("metricId", metricId));
+    }
+
+    @PostMapping("/validate")
+    public ApiResponse<?> validate() {
+        return ApiResponse.ok(dictionary.validateDraft());
+    }
+
+    @PostMapping("/reset")
+    public ApiResponse<?> reset(@RequestBody RevisionRequest request) {
+        return ApiResponse.ok(dictionary.resetDraft(request.revision()));
+    }
+
+    @PostMapping(path = "/import/validate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<?> validateImport(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam long revision) throws Exception {
+        return ApiResponse.ok(workbooks.validateImport(
+                file.getOriginalFilename(), file.getBytes(), revision));
+    }
+
+    @PostMapping("/import/{jobId}/commit")
+    public ApiResponse<?> commitImport(
+            @PathVariable String jobId,
+            @RequestBody ImportCommitRequest request) {
+        return ApiResponse.ok(workbooks.commitImport(jobId, request.revision()));
+    }
+
+    @GetMapping("/export.xlsx")
+    public ResponseEntity<byte[]> export(
+            @RequestParam(defaultValue = "ACTIVE") String version,
+            @RequestParam(required = false) String dimension,
+            @RequestParam(required = false) String subDimension,
+            @RequestParam(required = false) String dataSource,
+            @RequestParam(required = false) String implementationMethod,
+            @RequestParam(required = false) String businessPriority,
+            @RequestParam(required = false) String implementationPriority,
+            @RequestParam(required = false) String implementationStatus,
+            @RequestParam(required = false) String q) {
+        MetricCatalogStore.VersionSnapshot selected = "DRAFT".equalsIgnoreCase(version)
+                ? store.draftVersion() : store.activeVersion();
+        CatalogEntryQuery query = query(
+                dimension, subDimension, dataSource, implementationMethod,
+                businessPriority, implementationPriority, implementationStatus, q, 0, 200);
+        byte[] bytes = workbooks.exportXlsx(selected.id(), query);
+        String name = "指标字典-" + selected.versionCode() + ".xlsx";
+        String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .contentType(XLSX)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
+                .body(bytes);
+    }
+
+    @ExceptionHandler(CatalogRevisionConflictException.class)
+    ResponseEntity<ErrorResponse> revisionConflict(CatalogRevisionConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse("CATALOG_REVISION_CONFLICT", exception.getMessage()));
+    }
+
+    @ExceptionHandler(CatalogValidationException.class)
+    ResponseEntity<ErrorResponse> validationError(CatalogValidationException exception) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorResponse("CATALOG_VALIDATION_FAILED", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ExpiredImportJobException.class)
+    ResponseEntity<ErrorResponse> expiredImport(ExpiredImportJobException exception) {
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(new ErrorResponse("IMPORT_JOB_EXPIRED", exception.getMessage()));
+    }
+
+    private static CatalogEntryQuery query(
+            String dimension,
+            String subDimension,
+            String dataSource,
+            String implementationMethod,
+            String businessPriority,
+            String implementationPriority,
+            String implementationStatus,
+            String q,
+            int page,
+            int size) {
+        return new CatalogEntryQuery(
+                dimension, subDimension, dataSource, implementationMethod,
+                businessPriority, implementationPriority, implementationStatus, q, page, size);
+    }
+
+    record ErrorResponse(String code, String message) { }
+}

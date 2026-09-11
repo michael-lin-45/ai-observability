@@ -10,6 +10,8 @@ import com.observability.repository.MetricCatalogEntryRepository;
 import com.observability.repository.MetricCatalogImportJobRepository;
 import com.observability.repository.MetricCatalogVersionRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
@@ -77,6 +79,12 @@ public class MetricCatalogStore {
         saveEntries(draft.getId(), documents);
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void initializeRuntimeCatalog() {
+        initializeIfEmpty();
+    }
+
     @Transactional(readOnly = true)
     public VersionSnapshot activeVersion() {
         return snapshot(versions.findByState("ACTIVE")
@@ -93,6 +101,15 @@ public class MetricCatalogStore {
     public List<MetricCatalogDocument> listAll(Long versionId) {
         return entries.findByVersionIdOrderByMetricIdAsc(versionId).stream()
                 .map(record -> MetricCatalogDocument.fromRecord(record, objectMapper))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<VersionSnapshot> listVersions() {
+        return versions.findAll().stream()
+                .sorted(Comparator.comparing(MetricCatalogVersionRecord::getCreatedAt).reversed()
+                        .thenComparing(MetricCatalogVersionRecord::getId).reversed())
+                .map(MetricCatalogStore::snapshot)
                 .toList();
     }
 
