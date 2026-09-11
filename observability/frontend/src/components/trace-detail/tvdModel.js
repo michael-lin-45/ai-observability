@@ -443,6 +443,7 @@ export function buildTvdTrace(trace, opts = {}) {
     rootIo,
     graphDef,
     occ: executedNodeSequence({ spans }),
+    visits: executedNodeVisits({ spans }),
   };
 }
 
@@ -570,6 +571,25 @@ export function executedNodeSequence(tvd) {
   }
   found.sort((a, b) => (a.s - b.s) || String(a.id || '').localeCompare(String(b.id || '')));
   return found.map((sp) => sp.nodeId);
+}
+
+/** 含循环的访问序：同 nodeId 多次进入都保留，供条件边命中。 */
+export function executedNodeVisits(tvd) {
+  const found = [];
+  for (const sp of tvd.spans) {
+    if (sp.type === 'node' && sp.nodeId) found.push(sp);
+  }
+  found.sort((a, b) => (a.s - b.s) || String(a.id || '').localeCompare(String(b.id || '')));
+  return found.map((sp) => sp.nodeId);
+}
+
+/** 相邻访问：from 的下一次就是 to（循环里 paramRouter 可出现多次）。 */
+export function adjacentVisitHit(fromId, toId, visits) {
+  if (!fromId || !toId || !Array.isArray(visits)) return false;
+  for (let i = 0; i + 1 < visits.length; i += 1) {
+    if (visits[i] === fromId && visits[i + 1] === toId) return true;
+  }
+  return false;
 }
 
 /**
@@ -1402,16 +1422,16 @@ function orthogonalPath(a, b, opts = {}) {
     const cx = b.x + b.w / 2;
     const lane = Math.abs(opts.laneOffset || 0);
     if (opts.toBottom) {
-      const fx = a.x;
-      const fy = a.y + a.h / 2;
+      const fx = a.x + a.w / 2;
+      const fy = a.y + a.h;
       const botY = b.y + b.h;
-      const dropY = Math.max(a.y + a.h, botY) + 28 + lane;
+      const dropY = Math.max(fy, botY) + 28 + lane;
       return `M ${fx},${fy} L ${fx},${dropY} L ${cx},${dropY} L ${cx},${botY + 4}`;
     }
     const fx = a.x + a.w / 2;
     const fy = a.y;
     const topY = b.y;
-    const roofY = Math.min(fy, topY) - 40 - lane;
+    const roofY = opts.roofY != null ? opts.roofY : (Math.min(fy, topY) - 40 - lane);
     return `M ${fx},${fy} L ${fx},${roofY} L ${cx},${roofY} L ${cx},${topY - 4}`;
   }
   if (backedge && b.x < a.x) {
@@ -1596,7 +1616,6 @@ export function layoutDefinitionGraph(def, opts = {}) {
 
   const laidEdges = [];
   let backLane = 0;
-  const routerApexUsed = {};
   for (const e of pathSrc) {
     const a = positions[e.from];
     const b = positions[e.to];
@@ -1605,17 +1624,24 @@ export function layoutDefinitionGraph(def, opts = {}) {
     const horizontal = !backedge && Math.abs(a.y - b.y) < 1;
     const toRouter = (condCountByFrom[e.to] || 0) >= 3;
     const laneOffset = backedge ? ((backLane++ % 4) * 8 - 12) : 0;
-    const fromTop = !Object.values(positions).some((n) => (
-      n.id !== a.id
-      && Math.abs((n.x || 0) - a.x) < 1
-      && (n.y || 0) < a.y - 8
-    ));
-    let toBottom = false;
-    if (backedge && toRouter) {
-      const used = routerApexUsed[e.to] || new Set();
-      toBottom = used.has('top');
-      used.add(toBottom ? 'bottom' : 'top');
-      routerApexUsed[e.to] = used;
+    const fromTop = !Object.values(positions).some((n) => {
+      if (n.id === a.id || Math.abs((n.x || 0) - a.x) >= 1 || (n.y || 0) >= a.y - 8) return false;
+      return pathSrc.some((pe) => (
+        pe.from !== pe.to
+        && ((pe.from === a.id && pe.to === n.id) || (pe.to === a.id && pe.from === n.id))
+      ));
+    });
+    const toBottom = !!(backedge && toRouter && !fromTop);
+    let roofY;
+    if (backedge && toRouter && fromTop) {
+      const above = Object.values(positions).filter((n) => (
+        n.id !== a.id
+        && Math.abs((n.x || 0) - a.x) < 1
+        && (n.y || 0) < a.y - 8
+      ));
+      roofY = above.length
+        ? (Math.max(...above.map((n) => n.y + n.h)) + a.y) / 2 + (laneOffset || 0)
+        : Math.min(a.y, b.y) - 40 - Math.abs(laneOffset || 0);
     }
     laidEdges.push({
       from: e.from,
@@ -1631,6 +1657,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
         fromTop,
         fromBottom: !fromTop,
         toBottom,
+        roofY,
       }),
       backedge,
       horizontal: horizontal && !e.skip,

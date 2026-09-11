@@ -845,6 +845,10 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     expect(svg.querySelector('path[data-from="extractParams"][data-to="paramRouter"]')).toBeTruthy();
     expect(svg.querySelector('path[data-from="paramRouter"][data-to="executeTransfer"]')).toBeTruthy();
     expect(svg.querySelector('path[data-from="askReceiver"][data-to="paramRouter"][data-backedge]')).toBeTruthy();
+    expect(svg.querySelector('path[data-from="askReceiver"][data-to="paramRouter"][data-backedge]').className.baseVal || '')
+      .toMatch(/unused/);
+    expect(svg.querySelector('path[data-from="paramRouter"][data-to="executeTransfer"]').className.baseVal || '')
+      .not.toMatch(/unused/);
     const clusterX = Number(cluster.querySelector('rect')?.getAttribute('x') || 0);
     expect(exX).toBeGreaterThanOrEqual(clusterX);
   });

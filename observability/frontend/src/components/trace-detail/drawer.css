@@ -129,9 +129,9 @@
 #traceDrawerV2 .g-gost:focus-visible rect{stroke-width:2.2}
 #traceDrawerV2 .g-edge{fill:none;stroke:#cfccd8;stroke-width:1.6}
 #traceDrawerV2 .g-edge.cond{stroke-dasharray:5 4}
-#traceDrawerV2 .g-edge.back{stroke:#7b6fd6;stroke-dasharray:3 5;opacity:.95}
+#traceDrawerV2 .g-edge.back:not(.unused){stroke:#0e8f8c;stroke-dasharray:3 5;opacity:.95}
 #traceDrawerV2 .g-edge.skip{stroke:#c47b16;stroke-dasharray:7 4}
-#traceDrawerV2 .g-edge.unused{opacity:.5}
+#traceDrawerV2 .g-edge.unused{stroke:#cfccd8;opacity:.5}
 #traceDrawerV2 .g-edge.g-edge-llm{stroke-width:1.2;marker-end:url(#tvdarr-llm)}
 #traceDrawerV2 .g-edge.runedge{stroke:#1677ff;stroke-width:2;filter:drop-shadow(0 0 2px rgba(22,119,255,.55));marker-end:url(#tvdarr-run)}
 #traceDrawerV2 .g-edge.g-edge-llm.runedge{stroke-width:1.5;filter:none;marker-end:url(#tvdarr-llm-run)}
@@ -510,7 +510,8 @@
 #traceDrawerV2 .tvd-gnbadge.bad{color:var(--tvd-error);border-color:color-mix(in srgb,var(--tvd-error) 30%,#fff);background:color-mix(in srgb,var(--tvd-error) 7%,#fff)}
 #traceDrawerV2 .tvd-garrow .tvd-ic{width:13px;height:13px}
 #traceDrawerV2 .g-edge{stroke:#d5cfc2}
-#traceDrawerV2 .g-edge.back{stroke:#6b5ce7}
+#traceDrawerV2 .g-edge.back:not(.unused){stroke:#0e8f8c}
+#traceDrawerV2 .g-edge.unused{stroke:#d5cfc2}
 #traceDrawerV2 .g-edge.skip{stroke:#c47b16}
 #traceDrawerV2 .g-edge.runedge{stroke:var(--tvd-primary);filter:drop-shadow(0 0 2px rgba(28,61,110,.4));marker-end:url(#tvdarr-run)}
 #traceDrawerV2 .g-edge.g-edge-llm.runedge{stroke-width:1.5;filter:none;marker-end:url(#tvdarr-llm-run)}

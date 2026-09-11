@@ -6,7 +6,7 @@ import {
   llmSatellitesOf, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
   satelliteBoxForAttach, pickSatelliteAttach, satelliteStackH, satelliteExtraBelow,
   endJoinPath, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
-  GRAPH_GRID_X0,
+  GRAPH_GRID_X0, adjacentVisitHit,
 } from './tvdModel';
 
 /**
@@ -578,14 +578,14 @@ function GraphCanvas({
     return kindColor(it);
   };
 
-  /** 条件边命中：from 的下一执行节点 === 条件目标之一。未走边画 unused 虚线。 */
+  /** 条件边命中：访问序里 from 的下一次就是这条边的 to。未走边画 unused 虚线。 */
   const edgeCondHit = (e) => {
     const fromIt = items[e.from];
-    if (!e.cond || !fromIt) return false;
+    const toIt = items[e.to];
+    if (!e.cond || !fromIt || !toIt) return false;
     const fromId = fromIt.defNode ? fromIt.defNode.id : fromIt.span?.nodeId;
-    const fromOcc = tvd.occ.indexOf(fromId);
-    if (fromOcc < 0 || fromOcc + 1 >= tvd.occ.length) return false;
-    return Object.values(e.cond).includes(tvd.occ[fromOcc + 1]);
+    const toId = toIt.defNode ? toIt.defNode.id : toIt.span?.nodeId;
+    return adjacentVisitHit(fromId, toId, tvd.visits || tvd.occ || []);
   };
 
   const onPanDown = (e) => {
@@ -634,6 +634,9 @@ function GraphCanvas({
           <defs>
             <marker id="tvdarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
               <path d="M0 0L10 5L0 10z" fill="#a8a4b3" />
+            </marker>
+            <marker id="tvdarr-back" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+              <path d="M0 0L10 5L0 10z" fill="#0e8f8c" />
             </marker>
             <marker id="tvdarr-run" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
               <path d="M0 0L10 5L0 10z" fill="#1c3d6e" />
@@ -726,7 +729,7 @@ function GraphCanvas({
                   data-backedge={e.backedge || undefined}
                   className={`g-edge${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}${itemHidden(a) || itemHidden(b) ? ' legend-hide' : ''}`}
                   d={d}
-                  markerEnd="url(#tvdarr)"
+                  markerEnd={e.backedge && !unused ? 'url(#tvdarr-back)' : 'url(#tvdarr)'}
                 />
               </g>
             );

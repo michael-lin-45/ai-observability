@@ -427,7 +427,7 @@ describe('0905 执行时序排序与 ROOT 固定 GRAPH_RUN', () => {
 });
 
 /* ── 0906 P1：图定义解析与 09-A 业务步骤链 ── */
-import { parseGraphDefinition, buildBusinessChain, executedNodeSequence } from '../tvdModel';
+import { parseGraphDefinition, buildBusinessChain, executedNodeSequence, adjacentVisitHit } from '../tvdModel';
 
 describe('0906 P1 graph.definition 解析', () => {
   test('合法 JSON → nodes/edges 结构化；条件边保留映射', () => {
@@ -459,6 +459,16 @@ describe('0906 P1 graph.definition 解析', () => {
     });
     const tvd = buildTvdTrace(t);
     expect(tvd.occ).toEqual(['a']);
+    expect(tvd.visits).toEqual(['a', 'a']);
+    expect(adjacentVisitHit('paramRouter', 'askAmount', [
+      'extractParams', 'paramRouter', 'askAmount', 'paramRouter', 'executeTransfer',
+    ])).toBe(true);
+    expect(adjacentVisitHit('paramRouter', 'executeTransfer', [
+      'extractParams', 'paramRouter', 'askAmount', 'paramRouter', 'executeTransfer',
+    ])).toBe(true);
+    expect(adjacentVisitHit('askReceiver', 'paramRouter', [
+      'extractParams', 'paramRouter', 'askAmount', 'paramRouter', 'executeTransfer',
+    ])).toBe(false);
   });
 });
 
@@ -1213,10 +1223,13 @@ describe('0906 六轮 END 横箭 / 续跑入口 / 回放含 LLM', () => {
     expect(beAmt).toBeTruthy();
     const amtPts = [...String(beAmt.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
     expect(amtPts).toHaveLength(4);
-    expect(amtPts[0][0]).toBeCloseTo(amt.x, 5);
+    expect(amtPts[0][0]).toBeCloseTo(amt.x + amt.w / 2, 5);
+    expect(amtPts[0][1]).toBeCloseTo(amt.y, 5);
     expect(amtPts[amtPts.length - 1][0]).toBeCloseTo(router.x + router.w / 2, 5);
-    expect(amtPts[amtPts.length - 1][1]).toBeCloseTo(router.y + router.h + 4, 5);
-    expect(amtPts[amtPts.length - 2][1]).toBeGreaterThan(amtPts[amtPts.length - 1][1]);
+    expect(amtPts[amtPts.length - 1][1]).toBeCloseTo(router.y - 4, 5);
+    expect(amtPts[amtPts.length - 2][1]).toBeLessThan(amtPts[amtPts.length - 1][1]);
+    expect(amtPts[1][1]).toBeGreaterThan(ask.y + ask.h);
+    expect(amtPts[1][1]).toBeLessThan(amt.y);
   });
 
   test('UT-REPLAY-01 buildReplaySteps 含 llm 往返', () => {
