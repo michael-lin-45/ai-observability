@@ -96,7 +96,7 @@ git commit -m "feat(metrics): project catalog evidence into runtime yaml"
 - Consumes: `BackendMetricCatalog.catalogEnvelope()` 的 95 项启动目录。
 - Produces: `MetricCatalogStore.initializeIfEmpty()`, `activeVersion()`, `draftVersion()`, `listEntries(CatalogEntryQuery)`, `replaceDraft(List<MetricCatalogDocument>)`。
 
-- [ ] **Step 1: 写空库初始化失败测试**
+- [x] **Step 1: 写空库初始化失败测试**
 
 ```java
 @Test
@@ -110,13 +110,13 @@ void initializesOneActiveAndOneDraftFromEmbeddedCatalog() {
 
 同时断言重复调用幂等、ACTIVE 恰好一个、DRAFT 最多一个、`contentSha256` 为 64 位。
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricCatalogStoreTest' test`
 
 Expected: FAIL，版本表、实体或 Store 尚不存在。
 
-- [ ] **Step 3: 增加表、实体、Repository 和事务 Store**
+- [x] **Step 3: 增加表、实体、Repository 和事务 Store**
 
 `MetricCatalogStore.initializeIfEmpty()` 使用 `@Transactional`，先查询 ACTIVE；空库时保存 YAML 快照为 ACTIVE，再复制同内容为 DRAFT。内容 SHA 通过稳定字段顺序的 JSON UTF-8 字节计算：
 
@@ -128,13 +128,13 @@ String contentSha256(List<MetricCatalogDocument> rows) {
 }
 ```
 
-- [ ] **Step 4: 运行 Store 测试**
+- [x] **Step 4: 运行 Store 测试**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricCatalogStoreTest' test`
 
 Expected: PASS，95 项、ACTIVE/DRAFT、SHA 和幂等性均通过。
 
-- [ ] **Step 5: 提交目录仓库**
+- [x] **Step 5: 提交目录仓库**
 
 ```powershell
 git add observability/backend/src/main/resources/schema.sql observability/backend/src/main/java/com/observability/model/MetricCatalogVersionRecord.java observability/backend/src/main/java/com/observability/model/MetricCatalogEntryRecord.java observability/backend/src/main/java/com/observability/model/MetricCatalogImportJobRecord.java observability/backend/src/main/java/com/observability/repository/MetricCatalogVersionRepository.java observability/backend/src/main/java/com/observability/repository/MetricCatalogEntryRepository.java observability/backend/src/main/java/com/observability/repository/MetricCatalogImportJobRepository.java observability/backend/src/main/java/com/observability/metrics/catalog/MetricCatalogDocument.java observability/backend/src/main/java/com/observability/metrics/catalog/MetricCatalogStore.java observability/backend/src/test/java/com/observability/metrics/catalog/MetricCatalogStoreTest.java

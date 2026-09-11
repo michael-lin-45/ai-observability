@@ -485,3 +485,55 @@ CREATE TABLE IF NOT EXISTS display_config (
     config_version INT NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
+
+-- 版本化指标字典。YAML 只负责空库初始化；ACTIVE 是运行时目录真值。
+CREATE TABLE IF NOT EXISTS metric_catalog_version (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    version_code VARCHAR(64) NOT NULL UNIQUE,
+    state VARCHAR(16) NOT NULL,
+    source_type VARCHAR(24) NOT NULL,
+    source_sha256 VARCHAR(64),
+    content_sha256 VARCHAR(64) NOT NULL,
+    base_version_id BIGINT,
+    row_count INT NOT NULL,
+    revision BIGINT NOT NULL,
+    created_by VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    published_by VARCHAR(64),
+    published_at TIMESTAMP,
+    change_summary VARCHAR(512)
+);
+CREATE INDEX IF NOT EXISTS idx_metric_catalog_version_state
+    ON metric_catalog_version(state);
+
+CREATE TABLE IF NOT EXISTS metric_catalog_entry (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    version_id BIGINT NOT NULL,
+    metric_id VARCHAR(32) NOT NULL,
+    dimension VARCHAR(8) NOT NULL,
+    sub_dimension VARCHAR(128),
+    data_source VARCHAR(256),
+    collection VARCHAR(256),
+    business_priority VARCHAR(16) NOT NULL,
+    implementation_priority VARCHAR(16) NOT NULL,
+    implementation_status VARCHAR(32) NOT NULL,
+    display_name VARCHAR(256) NOT NULL,
+    payload_json CLOB NOT NULL,
+    CONSTRAINT uk_metric_catalog_entry UNIQUE(version_id, metric_id)
+);
+CREATE INDEX IF NOT EXISTS idx_metric_catalog_entry_filter
+    ON metric_catalog_entry(version_id, dimension, implementation_status, business_priority);
+
+CREATE TABLE IF NOT EXISTS metric_catalog_import_job (
+    id VARCHAR(64) PRIMARY KEY,
+    file_name VARCHAR(256) NOT NULL,
+    file_sha256 VARCHAR(64) NOT NULL,
+    base_version_id BIGINT NOT NULL,
+    base_revision BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    normalized_payload_json CLOB NOT NULL,
+    diff_json CLOB NOT NULL,
+    validation_json CLOB NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    expires_at TIMESTAMP NOT NULL
+);

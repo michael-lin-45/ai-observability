@@ -1,0 +1,162 @@
+package com.observability.metrics.catalog;
+
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.model.MetricCatalogEntryRecord;
+import com.observability.model.MetricCatalogVersionRecord;
+import com.observability.repository.MetricCatalogEntryRepository;
+import com.observability.repository.MetricCatalogImportJobRepository;
+import com.observability.repository.MetricCatalogVersionRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+
+@Service
+public class MetricCatalogStore {
+
+    private final MetricCatalogVersionRepository versions;
+    private final MetricCatalogEntryRepository entries;
+    @SuppressWarnings("unused")
+    private final MetricCatalogImportJobRepository imports;
+    private final ObjectMapper objectMapper;
+    private final BackendMetricCatalog embeddedCatalog;
+    private final Clock clock;
+
+    public MetricCatalogStore(
+            MetricCatalogVersionRepository versions,
+            MetricCatalogEntryRepository entries,
+            MetricCatalogImportJobRepository imports,
+            ObjectMapper objectMapper,
+            BackendMetricCatalog embeddedCatalog) {
+        this(versions, entries, imports, objectMapper, embeddedCatalog, Clock.systemUTC());
+    }
+
+    public MetricCatalogStore(
+            MetricCatalogVersionRepository versions,
+            MetricCatalogEntryRepository entries,
+            MetricCatalogImportJobRepository imports,
+            ObjectMapper objectMapper,
+            BackendMetricCatalog embeddedCatalog,
+            Clock clock) {
+        this.versions = versions;
+        this.entries = entries;
+        this.imports = imports;
+        this.objectMapper = objectMapper.copy()
+                .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+                .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        this.embeddedCatalog = embeddedCatalog;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public void initializeIfEmpty() {
+        if (versions.count() > 0) {
+            return;
+        }
+        List<MetricCatalogDocument> documents = embeddedCatalog.listCatalog().stream()
+                .map(entry -> MetricCatalogDocument.fromEntry(entry, objectMapper))
+                .toList();
+        Instant now = clock.instant();
+        MetricCatalogVersionRecord active = version(
+                embeddedCatalog.catalogVersion(), "ACTIVE", "BOOTSTRAP_YAML",
+                embeddedCatalog.sourceSha256(), null, documents, now);
+        saveEntries(active.getId(), documents);
+        MetricCatalogVersionRecord draft = version(
+                embeddedCatalog.catalogVersion() + "-draft", "DRAFT", "MANUAL",
+                embeddedCatalog.sourceSha256(), active.getId(), documents, now);
+        saveEntries(draft.getId(), documents);
+    }
+
+    @Transactional(readOnly = true)
+    public VersionSnapshot activeVersion() {
+        return snapshot(versions.findByState("ACTIVE")
+                .orElseThrow(() -> new IllegalStateException("Active metric catalog version is missing")));
+    }
+
+    @Transactional(readOnly = true)
+    public VersionSnapshot draftVersion() {
+        return snapshot(versions.findByState("DRAFT")
+                .orElseThrow(() -> new IllegalStateException("Draft metric catalog version is missing")));
+    }
+
+    @Transactional(readOnly = true)
+    public List<MetricCatalogDocument> listAll(Long versionId) {
+        return entries.findByVersionIdOrderByMetricIdAsc(versionId).stream()
+                .map(record -> MetricCatalogDocument.fromRecord(record, objectMapper))
+                .toList();
+    }
+
+    public String contentSha256(List<MetricCatalogDocument> documents) {
+        try {
+            List<MetricCatalogDocument> ordered = documents.stream()
+                    .sorted(Comparator.comparing(MetricCatalogDocument::metricId))
+                    .toList();
+            byte[] canonical = objectMapper.writeValueAsString(ordered)
+                    .getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(canonical));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Failed to hash metric catalog content", exception);
+        }
+    }
+
+    private MetricCatalogVersionRecord version(
+            String versionCode,
+            String state,
+            String sourceType,
+            String sourceSha256,
+            Long baseVersionId,
+            List<MetricCatalogDocument> documents,
+            Instant now) {
+        MetricCatalogVersionRecord record = new MetricCatalogVersionRecord();
+        record.setVersionCode(versionCode);
+        record.setState(state);
+        record.setSourceType(sourceType);
+        record.setSourceSha256(sourceSha256);
+        record.setContentSha256(contentSha256(documents));
+        record.setBaseVersionId(baseVersionId);
+        record.setRowCount(documents.size());
+        record.setRevision(0L);
+        record.setCreatedBy("admin");
+        record.setCreatedAt(now);
+        return versions.save(record);
+    }
+
+    private void saveEntries(Long versionId, List<MetricCatalogDocument> documents) {
+        List<MetricCatalogEntryRecord> records = documents.stream()
+                .map(document -> document.toRecord(versionId, objectMapper))
+                .toList();
+        entries.saveAll(records);
+    }
+
+    private static VersionSnapshot snapshot(MetricCatalogVersionRecord record) {
+        return new VersionSnapshot(
+                record.getId(), record.getVersionCode(), record.getState(),
+                record.getSourceType(), record.getSourceSha256(), record.getContentSha256(),
+                record.getBaseVersionId(), record.getRowCount(), record.getRevision(),
+                record.getCreatedAt(), record.getPublishedAt(), record.getChangeSummary());
+    }
+
+    public record VersionSnapshot(
+            Long id,
+            String versionCode,
+            String state,
+            String sourceType,
+            String sourceSha256,
+            String contentSha256,
+            Long baseVersionId,
+            Integer rowCount,
+            Long revision,
+            Instant createdAt,
+            Instant publishedAt,
+            String changeSummary) { }
+}

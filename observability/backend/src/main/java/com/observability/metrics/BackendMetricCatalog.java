@@ -228,7 +228,10 @@ public class BackendMetricCatalog {
                     definition.evidenceMode(), definition.freshnessSla(),
                     definition.labelCoverageRequirement(), definition.responsibilityDomain(),
                     definition.derivedSourceIds(), definition.derivedFormula(),
-                    definition.minimumSampleCount(), definition.legacyCanonicalNames()));
+                    definition.minimumSampleCount(), definition.legacyCanonicalNames(),
+                    definition.evidenceType(), definition.producerRef(), definition.sourceSignal(),
+                    definition.queryRef(), definition.testRef(), definition.dependencyOwner(),
+                    definition.missingContract()));
         }
         return List.copyOf(entries);
     }
@@ -279,7 +282,14 @@ public class BackendMetricCatalog {
             List<String> derivedSourceIds,
             String derivedFormula,
             Integer minimumSampleCount,
-            List<String> legacyCanonicalNames) { }
+            List<String> legacyCanonicalNames,
+            String evidenceType,
+            String producerRef,
+            String sourceSignal,
+            String queryRef,
+            String testRef,
+            String dependencyOwner,
+            String missingContract) { }
 
     public String catalogVersion() {
         return catalogVersion;
@@ -467,7 +477,11 @@ public class BackendMetricCatalog {
                         textOrEmpty(row, "responsibility_domain"),
                         stringList(row, "derived_source_ids"), textOrEmpty(row, "derived_formula"),
                         integerOrNull(row, "minimum_sample_count"),
-                        stringList(row, "legacy_canonical_names")));
+                        stringList(row, "legacy_canonical_names"),
+                        textOrEmpty(row, "evidence_type"), textOrEmpty(row, "producer_ref"),
+                        textOrEmpty(row, "source_signal"), textOrEmpty(row, "query_ref"),
+                        textOrEmpty(row, "test_ref"), textOrEmpty(row, "dependency_owner"),
+                        textOrEmpty(row, "missing_contract")));
             }
             Number declared = (Number) root.get("metric_count");
             if (declared.intValue() != result.size()) {
@@ -619,7 +633,14 @@ public class BackendMetricCatalog {
             List<String> derivedSourceIds,
             String derivedFormula,
             Integer minimumSampleCount,
-            List<String> legacyCanonicalNames) {
+            List<String> legacyCanonicalNames,
+            String evidenceType,
+            String producerRef,
+            String sourceSignal,
+            String queryRef,
+            String testRef,
+            String dependencyOwner,
+            String missingContract) {
 
         private Definition {
             bucketsMs = List.copyOf(bucketsMs);

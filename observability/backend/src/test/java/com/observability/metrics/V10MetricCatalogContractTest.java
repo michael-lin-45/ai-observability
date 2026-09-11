@@ -35,8 +35,24 @@ class V10MetricCatalogContractTest {
         assertThat(security.targetStatus()).isEqualTo(BackendMetricCatalog.TargetStatus.WAITING_SOURCE);
         assertThat(security.dataPlane()).isNotBlank();
 
+        BackendMetricCatalog.MetricCatalogEntry guardrail = catalog.listCatalog().stream()
+                .filter(item -> item.metricId().equals("GOV-001"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(guardrail.dependencyOwner()).contains("安全围栏");
+        assertThat(guardrail.missingContract()).contains("安全围栏系统未接入");
+
+        BackendMetricCatalog.MetricCatalogEntry run024 = catalog.listCatalog().stream()
+                .filter(item -> item.metricId().equals("RUN-024"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(run024.evidenceType()).isEqualTo("PROMETHEUS_RULE");
+        assertThat(run024.producerRef()).contains("ObsChatModel.java");
+        assertThat(run024.queryRef()).contains("MetricsQueryService.java");
+        assertThat(run024.testRef()).contains("PrometheusGovernedMetricRuleContractTest.java");
+
         BackendMetricCatalog.MetricCatalogEnvelope envelope = catalog.catalogEnvelope();
-        assertThat(envelope.catalogVersion()).isEqualTo("2026-09-10.5");
+        assertThat(envelope.catalogVersion()).isEqualTo("2026-09-11.1");
         assertThat(envelope.sourceSha256()).hasSize(64);
         assertThat(envelope.metrics()).hasSize(95);
     }
@@ -65,6 +81,9 @@ class V10MetricCatalogContractTest {
                     .isEqualTo(enumName(expected.get("governance_tier"), "NONE"));
             assertThat(entry.displayTier().name())
                     .isEqualTo(enumName(expected.get("display_tier"), "NONE"));
+            assertThat(entry.evidenceType()).isEqualTo(expected.get("evidence_type"));
+            assertThat(entry.dependencyOwner()).isEqualTo(expected.get("dependency_owner"));
+            assertThat(entry.missingContract()).isEqualTo(expected.get("missing_contract"));
         }
     }
 
