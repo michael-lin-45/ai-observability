@@ -364,7 +364,7 @@ git commit -m "feat(metrics): publish catalog snapshots atomically"
 - Consumes: `/api/v1/metric-dictionary` REST 契约。
 - Produces: `fetchMetricDictionaryVersions`, `fetchMetricDictionaryEntries`, `fetchMetricDictionaryFacets`, CRUD/import/publish/export API；`buildDictionaryQuery(filters, page)`。
 
-- [ ] **Step 1: 写导航和筛选模型失败测试**
+- [x] **Step 1: 写导航和筛选模型失败测试**
 
 ```javascript
 expect(buildDictionaryQuery({ dimension: 'D5', dataSource: '外部测评', q: '准确率' }, 2))
@@ -373,23 +373,23 @@ expect(buildDictionaryQuery({ dimension: 'D5', dataSource: '外部测评', q: '�
 
 组件测试断言管理菜单顺序为“指标展示配置 → 指标字典 → 系统设置”。
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `cd observability/frontend; npm.cmd test -- --run src/pages/metric-dictionary/__tests__/metricDictionaryModel.test.js src/pages/display-config/__tests__/DisplayConfigPage.test.jsx`
 
 Expected: FAIL，模型和新菜单不存在。
 
-- [ ] **Step 3: 实现 API、模型、路由与菜单**
+- [x] **Step 3: 实现 API、模型、路由与菜单**
 
 使用 `BookOutlined`，新增 `/metric-dictionary` route meta。查询构造器删除空字符串、`all` 和 undefined，确保筛选与导出复用完全相同参数。
 
-- [ ] **Step 4: 运行模型和导航测试**
+- [x] **Step 4: 运行模型和导航测试**
 
 Run: `cd observability/frontend; npm.cmd test -- --run src/pages/metric-dictionary/__tests__/metricDictionaryModel.test.js src/pages/display-config/__tests__/DisplayConfigPage.test.jsx`
 
 Expected: PASS。
 
-- [ ] **Step 5: 提交前端契约**
+- [x] **Step 5: 提交前端契约**
 
 ```powershell
 git add observability/frontend/src/api/client.js observability/frontend/src/components/Sidebar.jsx observability/frontend/src/components/AppLayout.jsx observability/frontend/src/pages/metric-dictionary/metricDictionaryModel.js observability/frontend/src/pages/metric-dictionary/__tests__/metricDictionaryModel.test.js observability/frontend/src/pages/display-config/__tests__/DisplayConfigPage.test.jsx
@@ -412,7 +412,7 @@ git commit -m "feat(metrics-ui): add metric dictionary route and api"
 - Consumes: Task 7 API 和模型。
 - Produces: 完整管理页面；编辑抽屉提交 `draftRevision`；导入预检/提交；发布确认；筛选/整表导出。
 
-- [ ] **Step 1: 写页面行为失败测试**
+- [x] **Step 1: 写页面行为失败测试**
 
 覆盖 95 项摘要、组合筛选、新建默认 WAITING_SOURCE、编辑 ID 只读、删除确认、409 保留表单、导入 diff、无错误才能提交、发布必须填写摘要、导出带当前筛选。
 
@@ -422,23 +422,23 @@ await waitFor(() => expect(fetchMetricDictionaryEntries)
   .toHaveBeenLastCalledWith(expect.objectContaining({ dimension: 'D5' })));
 ```
 
-- [ ] **Step 2: 运行页面测试确认 RED**
+- [x] **Step 2: 运行页面测试确认 RED**
 
 Run: `cd observability/frontend; npm.cmd test -- --run src/pages/metric-dictionary/__tests__`
 
 Expected: FAIL，页面组件不存在。
 
-- [ ] **Step 3: 实现页面组件**
+- [x] **Step 3: 实现页面组件**
 
 使用 Ant Design Table、Form、Drawer、Upload、Modal、Select、Tag、Pagination。表格容器 `overflowX:auto`，页面根节点 `minWidth:0; maxWidth:100%`。所有可交互图标有 aria-label；抽屉关闭后焦点返回触发按钮。
 
-- [ ] **Step 4: 运行页面测试和前端构建**
+- [x] **Step 4: 运行页面测试和前端构建**
 
 Run: `cd observability/frontend; npm.cmd test -- --run src/pages/metric-dictionary/__tests__; npm.cmd run build`
 
 Expected: 页面测试 PASS，Vite build PASS。
 
-- [ ] **Step 5: 提交页面**
+- [x] **Step 5: 提交页面**
 
 ```powershell
 git add observability/frontend/src/pages/metric-dictionary observability/frontend/src/components/AppLayout.jsx

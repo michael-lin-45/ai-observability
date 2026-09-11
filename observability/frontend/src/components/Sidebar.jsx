@@ -12,6 +12,7 @@ import {
   AlertOutlined,
   SettingOutlined,
   SlidersOutlined,
+  BookOutlined,
 } from '@ant-design/icons';
 import LiveIndicator from './LiveIndicator';
 import { useAppContext } from '../context/AppContext';
@@ -77,6 +78,11 @@ function getMenuItems(alertCount) {
           key: '/display-config',
           icon: <SlidersOutlined />,
           label: '指标展示配置',
+        },
+        {
+          key: '/metric-dictionary',
+          icon: <BookOutlined />,
+          label: '指标字典',
         },
         {
           key: '/settings',

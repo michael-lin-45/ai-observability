@@ -1,0 +1,25 @@
+.metric-dictionary-page { min-width: 0; max-width: 100%; }
+.metric-dictionary-summary { margin-bottom: 12px; }
+.metric-dictionary-summary .ant-card-body { padding: 14px 18px; }
+.metric-dictionary-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)); gap: 16px; }
+.metric-dictionary-summary-label { color: rgba(0,0,0,.45); font-size: 12px; }
+.metric-dictionary-summary-value { color: #16305a; font-size: 20px; font-weight: 650; margin-top: 2px; }
+.metric-dictionary-summary-hash { font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric-dictionary-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.metric-dictionary-filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.metric-dictionary-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.metric-dictionary-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; }
+.metric-dictionary-id { font-family: 'JetBrains Mono', monospace; color: #16305a; font-weight: 650; }
+.metric-dictionary-definition { max-width: 320px; color: rgba(0,0,0,.65); }
+.metric-dictionary-drawer-footer, .metric-dictionary-modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.metric-dictionary-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.metric-dictionary-issue-list { max-height: 180px; overflow: auto; padding-left: 20px; color: rgba(0,0,0,.65); }
+.metric-dictionary-import-preview { margin-top: 16px; display: grid; gap: 12px; }
+@media (max-width: 900px) {
+  .metric-dictionary-summary-grid { grid-template-columns: 1fr 1fr; }
+  .metric-dictionary-toolbar { flex-direction: column; }
+  .metric-dictionary-actions { justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  .metric-dictionary-summary-grid, .metric-dictionary-form-grid { grid-template-columns: 1fr; }
+}

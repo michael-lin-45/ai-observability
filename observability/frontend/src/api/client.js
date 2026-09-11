@@ -271,4 +271,63 @@ export function saveDisplayConfig(payload) {
   return client.put('/display-config', payload);
 }
 
+// ── Metric Dictionary Governance API ──
+
+export function fetchMetricDictionaryVersions() {
+  return client.get('/metric-dictionary/versions');
+}
+
+export function fetchMetricDictionaryEntries(params = {}) {
+  return client.get('/metric-dictionary/entries', { params });
+}
+
+export function fetchMetricDictionaryFacets() {
+  return client.get('/metric-dictionary/facets');
+}
+
+export function createMetricDictionaryEntry(entry, revision) {
+  return client.post('/metric-dictionary/entries', { entry, revision });
+}
+
+export function updateMetricDictionaryEntry(metricId, entry, revision) {
+  return client.put(`/metric-dictionary/entries/${encodeURIComponent(metricId)}`, { entry, revision });
+}
+
+export function deleteMetricDictionaryEntry(metricId, revision) {
+  return client.delete(`/metric-dictionary/entries/${encodeURIComponent(metricId)}`, { params: { revision } });
+}
+
+export function validateMetricDictionaryDraft() {
+  return client.post('/metric-dictionary/validate');
+}
+
+export function resetMetricDictionaryDraft(revision) {
+  return client.post('/metric-dictionary/reset', { revision });
+}
+
+export function publishMetricDictionaryDraft(revision, changeSummary) {
+  return client.post('/metric-dictionary/publish', { revision, changeSummary });
+}
+
+export function restoreMetricDictionaryVersion(versionId, revision) {
+  return client.post('/metric-dictionary/restore', { versionId, revision });
+}
+
+export function validateMetricDictionaryImport(file, revision) {
+  const form = new FormData();
+  form.append('file', file);
+  return client.post('/metric-dictionary/import/validate', form, {
+    params: { revision },
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+}
+
+export function commitMetricDictionaryImport(jobId, revision) {
+  return client.post(`/metric-dictionary/import/${encodeURIComponent(jobId)}/commit`, { revision });
+}
+
+export function exportMetricDictionary(params = {}) {
+  return client.get('/metric-dictionary/export.xlsx', { params, responseType: 'blob' });
+}
+
 export default client;

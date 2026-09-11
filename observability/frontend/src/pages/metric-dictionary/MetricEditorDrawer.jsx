@@ -1,0 +1,179 @@
+import React, { useEffect } from 'react';
+import Button from 'antd/es/button';
+import Drawer from 'antd/es/drawer';
+import Form from 'antd/es/form';
+import Input from 'antd/es/input';
+import Select from 'antd/es/select';
+import Space from 'antd/es/space';
+import Alert from 'antd/es/alert';
+
+const { TextArea } = Input;
+
+const BUSINESS_PRIORITIES = [
+  { value: 'HIGH', label: '高' }, { value: 'MEDIUM', label: '中' }, { value: 'LOW', label: '低' },
+];
+const IMPLEMENTATION_PRIORITIES = [
+  { value: 'STANDARD', label: '标准' }, { value: 'LOW', label: '低优先级' },
+];
+const STATUSES = [
+  'AVAILABLE', 'PROXY', 'ALIAS', 'WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERNAL',
+].map((value) => ({ value, label: value }));
+
+function payloadFor(values, initial) {
+  const prior = initial?.payload || {};
+  const metricId = values.metricId?.trim();
+  return {
+    ...prior,
+    metricId,
+    canonicalMetricId: prior.canonicalMetricId || metricId,
+    displayName: values.displayName,
+    canonicalName: values.canonicalName || prior.canonicalName || `custom.metric.${metricId?.toLowerCase().replace('-', '.')}`,
+    dimension: values.dimension,
+    dimensionName: prior.dimensionName || values.dimension,
+    subDimension: values.subDimension,
+    sourceSheet: prior.sourceSheet || '页面维护',
+    semanticType: prior.semanticType || 'COUNT',
+    instrument: prior.instrument || 'COUNTER',
+    unit: prior.unit || '1',
+    displayUnit: prior.displayUnit || '次',
+    bucketsMs: prior.bucketsMs || [],
+    percentiles: prior.percentiles || [],
+    allowedTags: prior.allowedTags || [],
+    fixedTags: prior.fixedTags || {},
+    status: values.implementationStatus,
+    implementationPriority: values.implementationPriority,
+    businessPriority: values.businessPriority,
+    definition: values.definition || '',
+    numerator: values.numerator || '',
+    denominator: values.denominator || '',
+    aggregation: values.aggregation || 'Sum',
+    dataPlane: prior.dataPlane || '',
+    dataSource: values.dataSource || '',
+    implementationMethod: values.implementationMethod || '',
+    collection: values.collection || '',
+    nativeSupport: prior.nativeSupport || '待接入',
+    securityLevel: prior.securityLevel || '内部',
+    classification: prior.classification || 'NONE',
+    governanceTier: prior.governanceTier || 'NONE',
+    displayTier: prior.displayTier || 'NONE',
+    target: prior.target || '待设定',
+    targetStatus: prior.targetStatus || 'UNSET',
+    thresholdOperator: prior.thresholdOperator || 'NONE',
+    warningThreshold: prior.warningThreshold || '',
+    riskThreshold: prior.riskThreshold || '',
+    direction: prior.direction || '',
+    evidenceMode: prior.evidenceMode || 'online_observed',
+    freshnessSla: prior.freshnessSla || '实时/准实时',
+    labelCoverageRequirement: prior.labelCoverageRequirement || '',
+    responsibilityDomain: prior.responsibilityDomain || '',
+    derivedSourceIds: prior.derivedSourceIds || [],
+    derivedFormula: prior.derivedFormula || '',
+    minimumSampleCount: prior.minimumSampleCount ?? null,
+    legacyCanonicalNames: prior.legacyCanonicalNames || [],
+    evidenceType: prior.evidenceType || '',
+    producerRef: values.producerRef || '',
+    sourceSignal: prior.sourceSignal || '',
+    queryRef: values.queryRef || '',
+    testRef: values.testRef || '',
+    dependencyOwner: prior.dependencyOwner || '',
+    missingContract: values.missingContract || '',
+  };
+}
+
+export default function MetricEditorDrawer({ open, entry, saving, error, onSave, onClose, afterClose }) {
+  const [form] = Form.useForm();
+  const editing = Boolean(entry?.metricId);
+
+  useEffect(() => {
+    if (!open) return;
+    form.setFieldsValue({
+      ...entry,
+      canonicalName: entry?.payload?.canonicalName || '',
+      definition: entry?.payload?.definition || '',
+      numerator: entry?.payload?.numerator || '',
+      denominator: entry?.payload?.denominator || '',
+      aggregation: entry?.payload?.aggregation || '',
+      producerRef: entry?.payload?.producerRef || '',
+      queryRef: entry?.payload?.queryRef || '',
+      testRef: entry?.payload?.testRef || '',
+      missingContract: entry?.payload?.missingContract || '',
+    });
+  }, [entry, form, open]);
+
+  const submit = async () => {
+    const values = await form.validateFields();
+    onSave({
+      ...entry,
+      ...values,
+      metricId: values.metricId.trim().toUpperCase(),
+      payload: payloadFor(values, entry),
+    });
+  };
+
+  return (
+    <Drawer
+      title={editing ? `编辑指标 · ${entry.metricId}` : '新建指标'}
+      open={open}
+      width={640}
+      onClose={onClose}
+      afterOpenChange={(visible) => { if (!visible) afterClose?.(); }}
+      extra={<Button aria-label="关闭编辑器" onClick={onClose}>关闭</Button>}
+      footer={<div className="metric-dictionary-drawer-footer"><Button onClick={onClose}>取消</Button><Button type="primary" loading={saving} onClick={submit}>保存到草稿</Button></div>}
+    >
+      {error && <Alert type="error" showIcon message="保存失败，表单内容已保留" description={error} />}
+      <Form form={form} layout="vertical" requiredMark="optional">
+        <div className="metric-dictionary-form-grid">
+          <Form.Item name="metricId" label="指标 ID" rules={[{ required: true }, { pattern: /^[A-Z]{3}-\d{3}$/, message: '格式示例：RUN-024' }]}>
+            <Input aria-label="指标 ID" disabled={editing} placeholder="例如 NEW-001" />
+          </Form.Item>
+          <Form.Item name="displayName" label="指标名称" rules={[{ required: true }]}>
+            <Input aria-label="指标名称" />
+          </Form.Item>
+          <Form.Item name="dimension" label="一级维度" rules={[{ required: true }]}>
+            <Input aria-label="编辑一级维度" placeholder="D1–D7" />
+          </Form.Item>
+          <Form.Item name="subDimension" label="二级维度">
+            <Input aria-label="编辑二级维度" />
+          </Form.Item>
+          <Form.Item name="dataSource" label="数据来源">
+            <Input aria-label="编辑数据来源" />
+          </Form.Item>
+          <Form.Item name="implementationMethod" label="实现方式">
+            <Input aria-label="编辑实现方式" />
+          </Form.Item>
+          <Form.Item name="businessPriority" label="业务优先级" rules={[{ required: true }]}>
+            <Select aria-label="业务优先级" options={BUSINESS_PRIORITIES} />
+          </Form.Item>
+          <Form.Item name="implementationPriority" label="实现优先级" rules={[{ required: true }]}>
+            <Select aria-label="实现优先级" options={IMPLEMENTATION_PRIORITIES} />
+          </Form.Item>
+          <Form.Item name="implementationStatus" label="实现状态" rules={[{ required: true }]}>
+            <Select aria-label="实现状态" options={STATUSES} />
+          </Form.Item>
+          <Form.Item name="canonicalName" label="规范名称">
+            <Input aria-label="规范名称" placeholder="新增时留空将按指标 ID 生成" />
+          </Form.Item>
+        </div>
+        <Form.Item name="collection" label="采集契约">
+          <Input aria-label="采集契约" />
+        </Form.Item>
+        <Form.Item name="definition" label="指标定义">
+          <TextArea aria-label="指标定义" rows={3} />
+        </Form.Item>
+        <div className="metric-dictionary-form-grid">
+          <Form.Item name="numerator" label="分子"><Input aria-label="分子" /></Form.Item>
+          <Form.Item name="denominator" label="分母"><Input aria-label="分母" /></Form.Item>
+          <Form.Item name="aggregation" label="聚合方式"><Input aria-label="聚合方式" /></Form.Item>
+          <Form.Item name="missingContract" label="待补契约"><Input aria-label="待补契约" /></Form.Item>
+        </div>
+        <Form.Item label="AVAILABLE 证据">
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Form.Item name="producerRef" noStyle><Input aria-label="生产者证据" placeholder="producerRef" /></Form.Item>
+            <Form.Item name="queryRef" noStyle><Input aria-label="查询证据" placeholder="queryRef" /></Form.Item>
+            <Form.Item name="testRef" noStyle><Input aria-label="测试证据" placeholder="testRef" /></Form.Item>
+          </Space>
+        </Form.Item>
+      </Form>
+    </Drawer>
+  );
+}
