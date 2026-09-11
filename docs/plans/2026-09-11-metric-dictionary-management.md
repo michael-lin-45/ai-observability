@@ -213,7 +213,7 @@ git commit -m "feat(metrics): add governed metric dictionary drafts"
 - Consumes: XLSX `InputStream`、当前 DRAFT、`CatalogEntryQuery`。
 - Produces: `validateImport(MultipartFile, revision) -> ImportPreview`, `commitImport(jobId, revision)`, `exportXlsx(versionId, query) -> byte[]`。
 
-- [ ] **Step 1: 写 XLSX 往返和恶意输入失败测试**
+- [x] **Step 1: 写 XLSX 往返和恶意输入失败测试**
 
 ```java
 byte[] exported = workbookService.exportXlsx(activeId, CatalogEntryQuery.all());
@@ -224,13 +224,13 @@ assertThat(preview.rows()).isEqualTo(95);
 
 另测缺 Sheet、缺必填列、重复 ID、2,001 行、101 列、公式无缓存、过期 job、基线 revision 冲突、以 `= + - @` 开头文本的导出转义。
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricDictionaryWorkbookServiceTest' test`
 
 Expected: FAIL，POI 依赖和 WorkbookService 尚不存在。
 
-- [ ] **Step 3: 增加 Apache POI 并实现安全读写**
+- [x] **Step 3: 增加 Apache POI 并实现安全读写**
 
 使用 `poi-ooxml`，配置 Spring multipart `max-file-size: 10MB`。解析时设置 ZipSecureFile 限制，拒绝宏、外部链接和非 XLSX；读取公式只使用缓存结果，不调用 FormulaEvaluator。导出创建“指标字典”和“导出说明”，冻结首行、开启筛选、设置合理列宽。
 
@@ -240,13 +240,13 @@ ZipSecureFile.setMaxEntrySize(20L * 1024 * 1024);
 ZipSecureFile.setMaxTextSize(10L * 1024 * 1024);
 ```
 
-- [ ] **Step 4: 运行 XLSX 测试并用表格工具检查样例**
+- [x] **Step 4: 运行 XLSX 测试并用表格工具检查样例**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricDictionaryWorkbookServiceTest' test`
 
 Expected: PASS。将一次导出保存到 `tmp/test/metric-dictionary-roundtrip.xlsx`，检查两张 Sheet、95 行、版本、来源 SHA、内容 SHA 和公式错误扫描。
 
-- [ ] **Step 5: 提交工作簿服务**
+- [x] **Step 5: 提交工作簿服务**
 
 ```powershell
 git add observability/backend/pom.xml observability/backend/src/main/resources/application.yml observability/backend/src/main/java/com/observability/metrics/catalog/MetricDictionaryWorkbookService.java observability/backend/src/main/java/com/observability/metrics/catalog/MetricCatalogDiffService.java observability/backend/src/test/java/com/observability/metrics/catalog/MetricDictionaryWorkbookServiceTest.java observability/backend/src/test/resources/metric-dictionary

@@ -144,6 +144,7 @@ public class MetricDictionaryService {
         payload.put("dimension", incoming.dimension());
         payload.put("subDimension", incoming.subDimension());
         payload.put("dataSource", incoming.dataSource());
+        payload.put("implementationMethod", incoming.implementationMethod());
         payload.put("collection", incoming.collection());
         payload.put("businessPriority", incoming.businessPriority());
         payload.put("implementationPriority", incoming.implementationPriority());
@@ -151,7 +152,7 @@ public class MetricDictionaryService {
         payload.put("displayName", incoming.displayName());
         return new MetricCatalogDocument(
                 metricId, incoming.dimension(), incoming.subDimension(), incoming.dataSource(),
-                incoming.collection(), incoming.businessPriority(), incoming.implementationPriority(),
+                incoming.implementationMethod(), incoming.collection(), incoming.businessPriority(), incoming.implementationPriority(),
                 status, incoming.displayName(), payload);
     }
 

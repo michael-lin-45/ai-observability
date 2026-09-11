@@ -14,6 +14,7 @@ public record MetricCatalogDocument(
         String dimension,
         String subDimension,
         String dataSource,
+        String implementationMethod,
         String collection,
         String businessPriority,
         String implementationPriority,
@@ -27,13 +28,28 @@ public record MetricCatalogDocument(
         payload = Collections.unmodifiableMap(new LinkedHashMap<>(payload));
     }
 
+    public MetricCatalogDocument(
+            String metricId,
+            String dimension,
+            String subDimension,
+            String dataSource,
+            String collection,
+            String businessPriority,
+            String implementationPriority,
+            String implementationStatus,
+            String displayName,
+            Map<String, Object> payload) {
+        this(metricId, dimension, subDimension, dataSource, collection, collection,
+                businessPriority, implementationPriority, implementationStatus, displayName, payload);
+    }
+
     public static MetricCatalogDocument fromEntry(
             BackendMetricCatalog.MetricCatalogEntry entry,
             ObjectMapper objectMapper) {
         Map<String, Object> fields = objectMapper.convertValue(entry, MAP_TYPE);
         return new MetricCatalogDocument(
                 entry.metricId(), entry.dimension(), entry.subDimension(), entry.dataSource(),
-                entry.collection(), entry.businessPriority().name(),
+                entry.implementationMethod(), entry.collection(), entry.businessPriority().name(),
                 entry.implementationPriority().name(), entry.status().name(),
                 entry.displayName(), fields);
     }
@@ -45,6 +61,7 @@ public record MetricCatalogDocument(
         record.setDimension(dimension);
         record.setSubDimension(subDimension);
         record.setDataSource(dataSource);
+        record.setImplementationMethod(implementationMethod);
         record.setCollection(collection);
         record.setBusinessPriority(businessPriority);
         record.setImplementationPriority(implementationPriority);
@@ -65,7 +82,8 @@ public record MetricCatalogDocument(
             Map<String, Object> fields = objectMapper.readValue(record.getPayloadJson(), MAP_TYPE);
             return new MetricCatalogDocument(
                     record.getMetricId(), record.getDimension(), record.getSubDimension(),
-                    record.getDataSource(), record.getCollection(), record.getBusinessPriority(),
+                    record.getDataSource(), record.getImplementationMethod(), record.getCollection(),
+                    record.getBusinessPriority(),
                     record.getImplementationPriority(), record.getImplementationStatus(),
                     record.getDisplayName(), fields);
         } catch (Exception exception) {

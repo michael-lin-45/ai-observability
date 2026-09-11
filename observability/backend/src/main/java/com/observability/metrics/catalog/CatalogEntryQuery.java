@@ -6,7 +6,7 @@ public record CatalogEntryQuery(
         String dimension,
         String subDimension,
         String dataSource,
-        String collection,
+        String implementationMethod,
         String businessPriority,
         String implementationPriority,
         String implementationStatus,
@@ -27,7 +27,7 @@ public record CatalogEntryQuery(
         return equalsIfSet(dimension, row.dimension())
                 && equalsIfSet(subDimension, row.subDimension())
                 && containsIfSet(dataSource, row.dataSource())
-                && containsIfSet(collection, row.collection())
+                && containsIfSet(implementationMethod, row.implementationMethod())
                 && equalsIfSet(businessPriority, row.businessPriority())
                 && equalsIfSet(implementationPriority, row.implementationPriority())
                 && equalsIfSet(implementationStatus, row.implementationStatus())
@@ -37,7 +37,7 @@ public record CatalogEntryQuery(
     private static String searchable(MetricCatalogDocument row) {
         return String.join(" ", safe(row.metricId()), safe(row.displayName()),
                 safe(row.dimension()), safe(row.subDimension()), safe(row.dataSource()),
-                safe(row.collection())).toLowerCase(Locale.ROOT);
+                safe(row.implementationMethod()), safe(row.collection())).toLowerCase(Locale.ROOT);
     }
 
     private static boolean equalsIfSet(String filter, String value) {

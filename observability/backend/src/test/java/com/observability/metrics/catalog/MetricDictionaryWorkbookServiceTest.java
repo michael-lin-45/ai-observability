@@ -1,0 +1,144 @@
+package com.observability.metrics.catalog;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.repository.MetricCatalogEntryRepository;
+import com.observability.repository.MetricCatalogImportJobRepository;
+import com.observability.repository.MetricCatalogVersionRepository;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DataJpaTest(showSql = false, properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.show-sql=false",
+        "logging.level.org.hibernate.SQL=OFF"
+})
+class MetricDictionaryWorkbookServiceTest {
+
+    @Autowired MetricCatalogVersionRepository versions;
+    @Autowired MetricCatalogEntryRepository entries;
+    @Autowired MetricCatalogImportJobRepository imports;
+
+    private MetricCatalogStore store;
+    private MetricDictionaryWorkbookService service;
+
+    @BeforeEach
+    void setUp() {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        Clock clock = Clock.fixed(Instant.parse("2026-09-11T06:30:00Z"), ZoneOffset.UTC);
+        store = new MetricCatalogStore(
+                versions, entries, imports, mapper, new BackendMetricCatalog(), clock);
+        store.initializeIfEmpty();
+        service = new MetricDictionaryWorkbookService(
+                store, imports, new MetricCatalogValidator(),
+                new MetricCatalogDiffService(), mapper, clock);
+    }
+
+    @Test
+    void exportsAndReimportsTheCompleteCatalogWithoutSemanticDrift() throws Exception {
+        MetricCatalogStore.VersionSnapshot active = store.activeVersion();
+        byte[] bytes = service.exportXlsx(active.id(), CatalogEntryQuery.all());
+        String exportPath = System.getProperty("metric.dictionary.export.path");
+        if (exportPath != null && !exportPath.isBlank()) {
+            Path target = Path.of(exportPath);
+            Files.createDirectories(target.getParent());
+            Files.write(target, bytes);
+        }
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            assertThat(workbook.getSheet("指标字典")).isNotNull();
+            assertThat(workbook.getSheet("导出说明")).isNotNull();
+            assertThat(workbook.getSheet("指标字典").getLastRowNum()).isEqualTo(95);
+        }
+
+        MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
+                "metric-dictionary.xlsx", bytes, store.draftVersion().revision());
+        assertThat(preview.errors()).isEmpty();
+        assertThat(preview.rows()).isEqualTo(95);
+        assertThat(preview.diff().added()).isZero();
+        assertThat(preview.diff().removed()).isZero();
+        assertThat(preview.diff().changed()).isZero();
+        service.commitImport(preview.jobId(), store.draftVersion().revision());
+        assertThat(store.listAll(store.draftVersion().id())).hasSize(95);
+    }
+
+    @Test
+    void importsTheAuthoritativeWorkbookWithTitleRowAndInheritedEvidence() throws Exception {
+        Path workbook = Path.of("..", "..", "docs", "specs",
+                "AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx");
+
+        MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
+                workbook.getFileName().toString(), Files.readAllBytes(workbook),
+                store.draftVersion().revision());
+
+        assertThat(preview.rows()).isEqualTo(95);
+        assertThat(preview.errors()).isEmpty();
+    }
+
+    @Test
+    void rejectsMissingDictionarySheetAndOversizedColumnCount() throws Exception {
+        byte[] missingSheet;
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            workbook.createSheet("Sheet1");
+            workbook.write(output);
+            missingSheet = output.toByteArray();
+        }
+        assertThatThrownBy(() -> service.validateImport(
+                "missing.xlsx", missingSheet, store.draftVersion().revision()))
+                .isInstanceOf(CatalogValidationException.class)
+                .hasMessageContaining("指标字典");
+
+        byte[] tooWide;
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var row = workbook.createSheet("指标字典").createRow(0);
+            for (int index = 0; index < 101; index++) {
+                row.createCell(index).setCellValue("列" + index);
+            }
+            row.getCell(0).setCellValue("指标ID");
+            workbook.write(output);
+            tooWide = output.toByteArray();
+        }
+        assertThatThrownBy(() -> service.validateImport(
+                "wide.xlsx", tooWide, store.draftVersion().revision()))
+                .isInstanceOf(CatalogValidationException.class)
+                .hasMessageContaining("100");
+    }
+
+    @Test
+    void escapesFormulaLikeTextDuringExport() throws Exception {
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        var rows = new ArrayList<>(store.listAll(draft.id()));
+        MetricCatalogDocument source = rows.get(0);
+        var payload = new LinkedHashMap<>(source.payload());
+        payload.put("displayName", "=HYPERLINK(\"https://invalid.example\")");
+        rows.set(0, new MetricCatalogDocument(
+                source.metricId(), source.dimension(), source.subDimension(), source.dataSource(),
+                source.collection(), source.businessPriority(), source.implementationPriority(),
+                source.implementationStatus(), "=HYPERLINK(\"https://invalid.example\")", payload));
+        store.replaceDraft(rows, draft.revision());
+
+        byte[] bytes = service.exportXlsx(store.draftVersion().id(), CatalogEntryQuery.all());
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            String displayName = workbook.getSheet("指标字典").getRow(1).getCell(8).getStringCellValue();
+            assertThat(displayName).startsWith("'=");
+        }
+    }
+}

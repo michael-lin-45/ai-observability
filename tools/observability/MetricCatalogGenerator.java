@@ -240,6 +240,7 @@ public final class MetricCatalogGenerator {
                     aggregation,
                     dataPlane,
                     firstValue(master, dictionary, "数据来源"),
+                    implementation,
                     collectionFor(id, source.sheetName(), implementation, dataPlane, derivedSourceIds),
                     nativeSupport,
                     securityLevel,
@@ -405,6 +406,7 @@ public final class MetricCatalogGenerator {
             yaml.append("    aggregation: ").append(quote(metric.aggregation())).append('\n');
             yaml.append("    data_plane: ").append(quote(metric.dataPlane())).append('\n');
             yaml.append("    data_source: ").append(quote(metric.dataSource())).append('\n');
+            yaml.append("    implementation_method: ").append(quote(metric.implementationMethod())).append('\n');
             yaml.append("    collection: ").append(quote(metric.collection())).append('\n');
             yaml.append("    native_support: ").append(quote(metric.nativeSupport())).append('\n');
             yaml.append("    security_level: ").append(quote(metric.securityLevel())).append('\n');
@@ -886,6 +888,7 @@ public final class MetricCatalogGenerator {
             String aggregation,
             String dataPlane,
             String dataSource,
+            String implementationMethod,
             String collection,
             String nativeSupport,
             String securityLevel,

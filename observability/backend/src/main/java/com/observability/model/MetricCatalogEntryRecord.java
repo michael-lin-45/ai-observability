@@ -38,6 +38,9 @@ public class MetricCatalogEntryRecord {
     @Column(name = "data_source", length = 256)
     private String dataSource;
 
+    @Column(name = "implementation_method", length = 256)
+    private String implementationMethod;
+
     @Column(length = 256)
     private String collection;
 
@@ -69,6 +72,8 @@ public class MetricCatalogEntryRecord {
     public void setSubDimension(String subDimension) { this.subDimension = subDimension; }
     public String getDataSource() { return dataSource; }
     public void setDataSource(String dataSource) { this.dataSource = dataSource; }
+    public String getImplementationMethod() { return implementationMethod; }
+    public void setImplementationMethod(String implementationMethod) { this.implementationMethod = implementationMethod; }
     public String getCollection() { return collection; }
     public void setCollection(String collection) { this.collection = collection; }
     public String getBusinessPriority() { return businessPriority; }

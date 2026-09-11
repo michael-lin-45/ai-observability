@@ -81,6 +81,7 @@ class V10MetricCatalogContractTest {
                     .isEqualTo(enumName(expected.get("governance_tier"), "NONE"));
             assertThat(entry.displayTier().name())
                     .isEqualTo(enumName(expected.get("display_tier"), "NONE"));
+            assertThat(entry.implementationMethod()).isEqualTo(expected.get("implementation_method"));
             assertThat(entry.evidenceType()).isEqualTo(expected.get("evidence_type"));
             assertThat(entry.dependencyOwner()).isEqualTo(expected.get("dependency_owner"));
             assertThat(entry.missingContract()).isEqualTo(expected.get("missing_contract"));

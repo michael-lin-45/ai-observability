@@ -513,6 +513,7 @@ CREATE TABLE IF NOT EXISTS metric_catalog_entry (
     dimension VARCHAR(8) NOT NULL,
     sub_dimension VARCHAR(128),
     data_source VARCHAR(256),
+    implementation_method VARCHAR(256),
     collection VARCHAR(256),
     business_priority VARCHAR(16) NOT NULL,
     implementation_priority VARCHAR(16) NOT NULL,
@@ -521,6 +522,7 @@ CREATE TABLE IF NOT EXISTS metric_catalog_entry (
     payload_json CLOB NOT NULL,
     CONSTRAINT uk_metric_catalog_entry UNIQUE(version_id, metric_id)
 );
+ALTER TABLE metric_catalog_entry ADD COLUMN IF NOT EXISTS implementation_method VARCHAR(256);
 CREATE INDEX IF NOT EXISTS idx_metric_catalog_entry_filter
     ON metric_catalog_entry(version_id, dimension, implementation_status, business_priority);
 
