@@ -194,8 +194,8 @@ function TraceExplorerPage() {
         </div>
       )}
 
-      {/* 筛选栏 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      {/* 筛选栏（0910：压缩宽度让「查询」与筛选项保持同行，窄窗口 flexWrap 自然回退） */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <input
           placeholder="user.id"
           value={filters.userId}
@@ -216,7 +216,7 @@ function TraceExplorerPage() {
           placeholder="trace.id"
           value={filters.traceId}
           onChange={(e) => setFilters(prev => ({ ...prev, traceId: e.target.value.trim() }))}
-          style={{ ...inputStyle, width: 280, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
+          style={{ ...inputStyle, width: 220, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
           onFocus={focusStyle}
           onBlur={blurStyle}
         />
@@ -325,13 +325,13 @@ const inputStyle = {
   border: '1px solid #d9d9d9',
   borderRadius: 6,
   fontSize: 13,
-  width: 160,
+  width: 150,
   outline: 'none',
   boxSizing: 'border-box',
 };
 
 const selectStyle = {
-  padding: '6px 28px 6px 12px',
+  padding: '6px 24px 6px 12px',
   border: '1px solid #d9d9d9',
   borderRadius: 6,
   fontSize: 13,

@@ -18,6 +18,8 @@ import java.util.Set;
 public class DisplayConfigService {
 
     public static final long SINGLETON_ID = 1L;
+    private static final Set<String> RECENTLY_PROMOTED_METRICS = Set.of(
+            "QLT-023", "BUS-002", "BUS-003", "BUS-008", "RUN-024");
 
     private final DisplayConfigRepository repository;
     private final BackendMetricCatalog catalog;
@@ -87,6 +89,27 @@ public class DisplayConfigService {
                     throw new IllegalArgumentException("unknown hidden metric: " + hidden);
                 }
             }
+            document.monitor().moduleOrderByDimension().forEach((dimension, modules) ->
+                    rejectDuplicates(modules, "duplicate ordered module: "));
+            document.monitor().metricOrderByModule().forEach((module, metricIds) -> {
+                rejectDuplicates(metricIds, "duplicate ordered metric: ");
+                for (String metricId : metricIds) {
+                    try {
+                        catalog.describe(metricId);
+                    } catch (IllegalArgumentException exception) {
+                        throw new IllegalArgumentException("unknown ordered metric: " + metricId);
+                    }
+                }
+            });
+        }
+    }
+
+    private static void rejectDuplicates(List<String> values, String messagePrefix) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (String value : values) {
+            if (!seen.add(value)) {
+                throw new IllegalArgumentException(messagePrefix + value);
+            }
         }
     }
 
@@ -114,27 +137,61 @@ public class DisplayConfigService {
         DisplayConfigDocument def = DefaultDisplayConfigFactory.create(catalog);
         var factoryC = zone(def, "C");
         var factoryE = zone(def, "E");
+        var factoryDiagnosis = zone(def, "diagnosis");
         boolean changed = false;
         List<DisplayConfigDocument.ZoneSpec> zones = new ArrayList<>();
         for (var zone : doc.dashboard().zones()) {
-            if ("C".equals(zone.id()) && needsSemanticQualityMigration(zone)) {
-                zones.add(factoryC);
+            if ("diagnosis".equals(zone.id()) && needsDiagnosisMigration(zone)) {
+                zones.add(factoryDiagnosis.withHidden(zone.hidden()));
+                changed = true;
+            } else if ("C".equals(zone.id()) && needsSemanticQualityMigration(zone)) {
+                zones.add(factoryC.withHidden(zone.hidden()));
                 changed = true;
             } else if ("E".equals(zone.id()) && needsKnowledgeZoneMigration(zone)) {
-                zones.add(factoryE);
+                zones.add(factoryE.withHidden(zone.hidden()));
                 changed = true;
             } else {
                 zones.add(zone);
             }
         }
-        if (!changed) {
+        List<String> hidden = doc.monitor().hiddenMetricIds();
+        boolean legacyAutoHidden = hidden.size() >= 20
+                && hidden.stream().anyMatch(RECENTLY_PROMOTED_METRICS::contains);
+        List<String> migratedHidden = legacyAutoHidden
+                ? hidden.stream().filter(id -> !RECENTLY_PROMOTED_METRICS.contains(id)).toList()
+                : hidden;
+        boolean monitorChanged = !migratedHidden.equals(hidden);
+        if (!changed && !monitorChanged) {
             return doc;
         }
         return new DisplayConfigDocument(
                 doc.schemaVersion(),
                 doc.version() + 1,
                 new DisplayConfigDocument.DashboardSpec(zones),
-                doc.monitor());
+                new DisplayConfigDocument.MonitorSpec(
+                        migratedHidden,
+                        doc.monitor().moduleOrderByDimension(),
+                        doc.monitor().metricOrderByModule()));
+    }
+
+    private static boolean needsDiagnosisMigration(DisplayConfigDocument.ZoneSpec zone) {
+        List<String> titles = cardTitles(zone);
+        return titles.contains("准确率风险")
+                || titles.contains("转化流失")
+                || titles.contains("兜底与闲聊")
+                || titles.contains("提示问引导")
+                || usesLegacyTokenCardFormula(zone);
+    }
+
+    private static boolean usesLegacyTokenCardFormula(DisplayConfigDocument.ZoneSpec zone) {
+        return zone.cards().stream().anyMatch(card ->
+                "diag-token".equals(card.id())
+                        && card.primary() != null
+                        && "RUN-014".equals(card.primary().expr())
+                        && ("单轮均耗 Token".equals(card.primary().label())
+                        || (card.secondary() != null && card.secondary().stream()
+                        .anyMatch(expr -> "RUN-011 + RUN-012".equals(expr.expr())
+                                || "RUN-024".equals(expr.expr())))));
     }
 
     private static boolean needsSemanticQualityMigration(DisplayConfigDocument.ZoneSpec zone) {

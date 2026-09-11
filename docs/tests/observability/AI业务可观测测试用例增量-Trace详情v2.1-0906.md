@@ -56,7 +56,7 @@
 | UT-WF-01 | barGeom(493,780,1880) 终点 = 1273/1880 | ✅ |
 | UT-LIST-BE-01 | 列表 durationMs = HTTP 根时长；Agents=`TransferGraph` / `ChatService` | ✅ |
 | UT-MSG-01 | Inspector 消息卡带 `tvd-msgc` 固定高度类 | |
-| UT-TGL-01 | 默认按状态着色按钮 `on`；展开原子步骤默认 `off` | |
+| UT-TGL-01 | 默认按状态着色按钮 `on`；展开原子步骤默认 `on`（0910 改，原 `off`） | |
 | UT-LAY-07 | 续跑 occ 从 askReceiver 起：L1 skip 边抬高，extractParams→paramRouter 仅一条 | |
 | UT-REPLAY-02 | 回放边序 = L0→L1→askReceiver→paramRouter→executeTransfer（含 CONTINUE 回边） | |
 | UT-NAV-01 | 抽屉头部上一条/下一条；当前列表首条上一条 disabled | |
@@ -64,6 +64,9 @@
 | UT-LAY-09 | CONTINUE 回边 `d` 落到菱形顶角（to.y）而非右顶点 | |
 | UT-LLM-03 | `displayLlmTitle('ContextRouter-LLM:qwen3')` → `qwen3` | |
 | UT-CTX-01 | `pairContextTurns`：USER+ASSISTANT 合成第 N 轮 | |
+| UT-ZOOM-01 | 缩放步进 10%：100%→110%→120%；反向 → 回 100%；夹在 60%–160% | 0910 增 |
+| UT-GSET-01 | 图设置会话缓存：改缩放 + 关「展开原子步骤」→ 切瀑布 TAB → 回运行视图，两项保持不回退默认 | 0910 增 |
+| UT-GSET-02 | 会话边界：换 trace（上一条/下一条）后缩放/展开回到默认（100%/开） | 0910 增 |
 
 ## Agent / 观测后端 UT
 
@@ -110,6 +113,7 @@
 | E2E-100 | 续跑定义拓扑：extractParams 灰色未执行；L1 **虚线对接** extractParams，另有 skip 到本轮 occ[0]；菱形标题居中、无已触发文案 | |
 | E2E-101 | Trace 列表：表头居中、操作列「查看」、Agents 为 L2 名、耗时=详情 E2E | |
 | E2E-102 | 续跑 `8941b041…`：extractParams 灰且左侧有 L1 对接；TransferGraph 虚线框；L1→askReceiver skip 不与 extract→param 共线；回放不点亮 extract→param；Inspector CONTEXT 为轮次表；上一条/下一条可见 | |
+| E2E-103 | 图设置三参数（0910）：「展开原子步骤」默认 on；放大两次 = 120%（10% 步进）；切瀑布 TAB 再回运行视图，120% 与开关状态保持 | 0910 增 |
 | E2E-SC-T | SC-T-A：T01 首轮对象含 L0、L1-SubGraphRouter、TransferGraph 虚线框、extractParams、paramRouter、executeTransfer；occ 不跳过 extractParams；箭头 marker 沿 path | ✅ `3baba4aa…` |
 | E2E-SC-T-B | SC-T-B：转账1000元 extract 已跑、askReceiver 灰、无 executeTransfer；L1→extractParams | ✅ `07acd085…` |
 | E2E-SC-T-C | SC-T-C：FOLLOW 灰 extract 对接 L1、skip 到 askReceiver、CONTINUE 回边 | ✅ `8941b041…`（对照；本轮「李白」为 SWITCH） |

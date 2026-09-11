@@ -81,7 +81,7 @@ class MetricIdentityMigrationTest {
     }
 
     @Test
-    void waitingEvaluationMetricNeverQueriesOnlineConfidenceSeries() {
+    void waitingExternalMetricNeverQueriesOnlineConfidenceSeries() {
         AtomicBoolean clientCalled = new AtomicBoolean(false);
         PrometheusMetricQueryAdapter prometheus = new PrometheusMetricQueryAdapter(
                 (promql, from, to, step) -> {
@@ -92,7 +92,7 @@ class MetricIdentityMigrationTest {
 
         MetricQueryResult result = prometheus.query(query);
 
-        assertThat(result.status()).isEqualTo(MetricDataStatus.WAITING_EVALUATION);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.WAITING_EXTERNAL);
         assertThat(result.points()).isEmpty();
         assertThat(clientCalled).isFalse();
     }

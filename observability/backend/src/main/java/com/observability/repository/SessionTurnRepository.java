@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -24,6 +25,11 @@ public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> 
      * 按 traceId 查询轮次
      */
     List<SessionTurn> findByTraceId(String traceId);
+
+    /** Query answer facts for the governed feedback projection window. */
+    @Query("SELECT t FROM SessionTurn t WHERE t.timestamp >= :from AND t.timestamp <= :to "
+            + "ORDER BY t.timestamp ASC")
+    List<SessionTurn> findAllByTimestampBetween(@Param("from") Instant from, @Param("to") Instant to);
 
     /**
      * 统计指定会话的轮次数

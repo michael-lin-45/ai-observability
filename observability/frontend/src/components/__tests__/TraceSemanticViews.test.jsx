@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import TraceDetailDrawer from '../trace-detail/TraceDetailDrawer';
 import GraphExecutionView from '../GraphExecutionView';
 import SpanTree from '../SpanTree';
@@ -246,8 +246,8 @@ test('waterfall rows use generic operation-name labels with depth indentation, n
   // B4：行标签为 operation name 派生，无 L0/L1/L2 定制文案
   const rows = [...document.querySelectorAll('#tvd-rows .tvd-row')];
   expect(rows.length).toBe(4);
-  expect(screen.getByText('bank.transfer')).toBeInTheDocument();
-  expect(screen.getByText('extractParams')).toBeInTheDocument();
+  expect(within(document.querySelector('#tvd-rows')).getByText('bank.transfer')).toBeInTheDocument();
+  expect(within(document.querySelector('#tvd-rows')).getByText('extractParams')).toBeInTheDocument();
   expect(screen.queryByText(/领域路由|业务执行|LLM选L1/)).not.toBeInTheDocument();
 
   // B4：depth 缩进——子行 paddingLeft 大于父行（depth × 15px）

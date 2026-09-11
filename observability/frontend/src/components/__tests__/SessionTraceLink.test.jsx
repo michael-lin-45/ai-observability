@@ -33,7 +33,7 @@ const session = {
   ],
 };
 
-test('a session turn exposes graph run and opens its own trace', () => {
+test('a session turn exposes one universal TraceID entry and opens its own trace', () => {
   const onTraceClick = vi.fn();
   render(
     <SessionDetailModal
@@ -44,12 +44,48 @@ test('a session turn exposes graph run and opens its own trace', () => {
     />,
   );
 
-  expect(screen.getByText('Graph Run')).toBeInTheDocument();
-  expect(screen.getByText('graph-run-91')).toBeInTheDocument();
+  expect(screen.getByText('TraceID')).toBeInTheDocument();
+  expect(screen.getByText('trace-turn-1')).toBeInTheDocument();
+  expect(screen.queryByText('Graph Run')).not.toBeInTheDocument();
+  expect(screen.queryByText('graph-run-91')).not.toBeInTheDocument();
+  expect(screen.queryByText(/bank\.transfer/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/trace:/i)).not.toBeInTheDocument();
   expect(screen.getByText('等待用户补充')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: /查看本轮 Trace/i }));
   expect(onTraceClick).toHaveBeenCalledWith('trace-turn-1');
+});
+
+test('a session turn hides confidence when the source did not provide it', () => {
+  const withoutConfidence = {
+    ...session,
+    turns: [{ ...session.turns[0], confidence: null }],
+  };
+
+  render(
+    <SessionDetailModal
+      visible
+      session={withoutConfidence}
+      onClose={() => {}}
+      onTraceClick={() => {}}
+    />,
+  );
+
+  expect(screen.queryByText(/置信度/)).not.toBeInTheDocument();
+  expect(screen.getByText(/意图/)).toHaveTextContent('TRANSFER');
+});
+
+test('a session turn hides legacy confidence values until a real collection contract is enabled', () => {
+  render(
+    <SessionDetailModal
+      visible
+      session={session}
+      onClose={() => {}}
+      onTraceClick={() => {}}
+    />,
+  );
+
+  expect(screen.queryByText(/置信度/)).not.toBeInTheDocument();
 });
 
 test('session replay applies browser-side masking as defense in depth', () => {

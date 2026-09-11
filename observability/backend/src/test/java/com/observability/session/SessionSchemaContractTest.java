@@ -65,6 +65,10 @@ class SessionSchemaContractTest {
             assertThat(tableCount(jdbc, "SESSION_EVENT_INBOX")).isEqualTo(1);
             assertThat(tableCount(jdbc, "SESSION_FACT_EVENTS")).isEqualTo(1);
             assertThat(tableCount(jdbc, "SESSION_EVENT_QUARANTINE")).isEqualTo(1);
+            assertThat(tableCount(jdbc, "ANSWER_FEEDBACK")).isEqualTo(1);
+            assertThat(tableCount(jdbc, "ANSWER_PRESENTED")).isEqualTo(1);
+            assertThat(columnCount(jdbc, "ANSWER_FEEDBACK", "ANSWER_ID")).isEqualTo(1);
+            assertThat(columnCount(jdbc, "ANSWER_FEEDBACK", "USER_ID_HASH")).isEqualTo(1);
             assertThat(columnCount(jdbc, "SESSION_TURNS", "TURN_ID")).isEqualTo(1);
             assertThat(columnCount(jdbc, "SESSION_TURNS", "GRAPH_RUN_ID")).isEqualTo(1);
         } finally {

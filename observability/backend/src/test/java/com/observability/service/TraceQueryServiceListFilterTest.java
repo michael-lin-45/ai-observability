@@ -83,6 +83,63 @@ class TraceQueryServiceListFilterTest {
         assertTrue(content.get(0).getIntent().contains("WEALTH"));
     }
 
+    @Test
+    void listNoFilterUsesSqlPagedFastPath() {
+        // 0910 性能整改：无筛选进页默认态走 SQL 侧分页（窗口查询返回 [traceId, total] 行），
+        // 不再全量枚举业务 trace 后内存分页
+        List<SpanEntity> spans = businessSpans(FULL_ID);
+        when(spanRepository.findBusinessTracePageSince(any(), anyInt(), anyInt()))
+                .thenReturn(List.<Object[]>of(new Object[]{FULL_ID, 1L}));
+        when(spanRepository.findByTraceIdIn(List.of(FULL_ID))).thenReturn(spans);
+
+        Map<String, Object> page = svc.listTracesPaginated(
+                Instant.now(), null, null, null, null, null, null, 50, 0, 10);
+
+        assertEquals(1, page.get("totalElements"));
+        assertEquals(1, page.get("totalPages"));
+        assertEquals(0, page.get("number"));
+        assertEquals(10, page.get("size"));
+        @SuppressWarnings("unchecked")
+        List<TraceListVO> content = (List<TraceListVO>) page.get("content");
+        assertEquals(1, content.size());
+        assertEquals(FULL_ID, content.get(0).getTraceId());
+        verify(spanRepository, never()).findBusinessTraceIdsSince(any(), anyInt());
+    }
+
+    @Test
+    void listWithIntentFilterKeepsFullCollectPath() {
+        // 属性筛选需解析 attributes 跨 span 匹配，保留全量收集路径
+        List<SpanEntity> spans = businessSpans(FULL_ID);
+        when(spanRepository.findBusinessTraceIdsSince(any(), anyInt())).thenReturn(List.of(FULL_ID));
+        when(spanRepository.findByTraceIdIn(List.of(FULL_ID))).thenReturn(spans);
+
+        Map<String, Object> page = svc.listTracesPaginated(
+                Instant.now(), "WEALTH", null, null, null, null, null, 50, 0, 10);
+
+        @SuppressWarnings("unchecked")
+        List<TraceListVO> content = (List<TraceListVO>) page.get("content");
+        assertEquals(1, content.size());
+        verify(spanRepository, never()).findBusinessTracePageSince(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void listPageBeyondRangeReturnsEmptyContentWithTotal() {
+        // 越界页：主查询返回空页 → 回查第 0 页取真实 total，content 保持为空
+        when(spanRepository.findBusinessTracePageSince(any(), anyInt(), anyInt()))
+                .thenReturn(List.of(),
+                        List.<Object[]>of(new Object[]{FULL_ID, 1L}));
+
+        Map<String, Object> page = svc.listTracesPaginated(
+                Instant.now(), null, null, null, null, null, null, 50, 5, 10);
+
+        assertEquals(1, page.get("totalElements"));
+        assertEquals(1, page.get("totalPages"));
+        @SuppressWarnings("unchecked")
+        List<TraceListVO> content = (List<TraceListVO>) page.get("content");
+        assertTrue(content.isEmpty());
+        verify(spanRepository, never()).findByTraceIdIn(any());
+    }
+
     private static List<SpanEntity> businessSpans(String traceId) {
         return List.of(
                 span(traceId, "http", null, "SERVER", "HTTP POST /api/bank/chat", 0, 1200, null),

@@ -86,17 +86,17 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
     <div style={{ overflowX: 'hidden', width: '100%' }}>
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
         <colgroup>
+          <col style={{ width: '12%' }} />
           <col style={{ width: '13%' }} />
-          <col style={{ width: '10%' }} />
-          <col style={{ width: '10%' }} />
+          <col style={{ width: '9%' }} />
           <col style={{ width: '8%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '16%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '11%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '7%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '6%' }} />
           <col style={{ width: '6%' }} />
           <col style={{ width: '5%' }} />
-          <col style={{ width: '4%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -127,7 +127,10 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                   {cellText(t.traceId)}
                 </span>
               </td>
-              <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
+              <td
+                style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}
+                title={formatBeijingTime(t.timestamp)}
+              >
                 {formatBeijingTime(t.timestamp)}
               </td>
               <td style={TD_STYLE} title={cellText(t.sessionId)}>

@@ -2,13 +2,19 @@ package com.observability.service;
 
 import com.observability.dto.BusinessEventIngestRequest;
 import com.observability.model.BusinessEvent;
+import com.observability.model.AnswerPresented;
 import com.observability.repository.BusinessEventRepository;
+import com.observability.repository.AnswerPresentedRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
 
 /**
  * 业务埋点入库服务 — 将前端埋点映射为 {@link BusinessEvent} 实体并落库。
@@ -21,11 +27,20 @@ public class BusinessEventService {
 
     private final BusinessEventRepository repository;
     private final BusinessEventMetricProjector metricProjector;
+    private final AnswerPresentedRepository answerPresentedRepository;
 
     public BusinessEventService(BusinessEventRepository repository,
                                 BusinessEventMetricProjector metricProjector) {
+        this(repository, metricProjector, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public BusinessEventService(BusinessEventRepository repository,
+                                BusinessEventMetricProjector metricProjector,
+                                AnswerPresentedRepository answerPresentedRepository) {
         this.repository = repository;
         this.metricProjector = metricProjector;
+        this.answerPresentedRepository = answerPresentedRepository;
     }
 
     /**
@@ -55,7 +70,12 @@ public class BusinessEventService {
         entity.setResult(req.getResult());
         entity.setAppVersion(req.getAppVersion());
         entity.setEndpoint(req.getEndpoint());
-        entity.setCreatedAt(parseTs(req.getTs()));
+        entity.setTurnId(normalize(req.getTurnId()));
+        entity.setSuggestionId(normalize(req.getSuggestionId()));
+        entity.setExposureId(normalize(req.getExposureId()));
+        entity.setPosition(req.getPosition());
+        Instant createdAt = parseTs(req.getTs());
+        entity.setCreatedAt(createdAt);
         try {
             repository.saveAndFlush(entity);
         } catch (DataIntegrityViolationException duplicateRace) {
@@ -63,6 +83,25 @@ public class BusinessEventService {
                 return false;
             }
             throw duplicateRace;
+        }
+        if ("mbank_answer_presented".equals(req.getEventType())) {
+            if (answerPresentedRepository == null) {
+                throw new IllegalStateException("answer_presented repository is unavailable");
+            }
+            AnswerPresented presented = AnswerPresented.builder()
+                    .eventId(eventId)
+                    .sessionId(req.getSessionId().trim())
+                    .turnId(req.getTurnId().trim())
+                    .answerId(req.getAnswerId().trim())
+                    .userIdHash(userHash(req.getUserId(), req.getSessionId()))
+                    .intent(normalize(req.getIntent()))
+                    .answerStatus(req.getAnswerStatus().trim().toUpperCase(Locale.ROOT))
+                    .presentedAt(createdAt)
+                    .presentationVersion(req.getPresentationVersion())
+                    .source(normalize(req.getSource()))
+                    .appVersion(normalize(req.getAppVersion()))
+                    .build();
+            answerPresentedRepository.saveAndFlush(presented);
         }
         metricProjector.project(entity);
         log.debug("[BusinessEvent] ingested eventType={}", req.getEventType());
@@ -83,6 +122,23 @@ public class BusinessEventService {
             return Instant.parse(ts);
         } catch (Exception e) {
             return Instant.now();
+        }
+    }
+
+    private static String userHash(String userId, String sessionId) {
+        String identity = userId == null || userId.isBlank()
+                ? "anonymous:" + (sessionId == null ? "" : sessionId.trim())
+                : userId.trim();
+        try {
+            byte[] bytes = MessageDigest.getInstance("SHA-256")
+                    .digest(identity.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder(bytes.length * 2);
+            for (byte item : bytes) {
+                result.append(String.format(Locale.ROOT, "%02x", item));
+            }
+            return result.toString();
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
     }
 }

@@ -145,7 +145,7 @@ test.describe('E2E-004 指标实时监控', () => {
       await page.getByPlaceholder('搜索指标名称 / ID / 口径').fill(waiting.metricId);
       await expect(page.getByTestId('hit-count')).not.toHaveText('0', { timeout: 10000 });
       const tile = page.getByTestId('metric-tile').filter({ hasText: waiting.metricId }).first();
-      await expect(tile.getByText(/待评测|需外部输入|暂无数据/)).toBeVisible();
+      await expect(tile.getByText(/待评测|需外部输入|待数据源|暂无数据/)).toBeVisible();
       await expect(tile.getByText('正常')).toHaveCount(0);
       return;
     }
@@ -175,5 +175,65 @@ test.describe('E2E-004.11 catalog 接口契约', () => {
     const bodyD2 = await resD2.json();
     expect(unwrapList(bodyD2).length).toBe(15);
     expect(unwrapList(bodyD2).every((entry) => entry.dimension === 'D2')).toBeTruthy();
+  });
+});
+
+test.describe('E2E-004.12 外部系统等待契约', () => {
+  test('测评与安全围栏未接入时返回 WAITING_EXTERNAL 且不造数', async ({ request }) => {
+    const to = new Date();
+    const from = new Date(to.getTime() - 5 * 60 * 1000);
+    const res = await request.post(`${api}/metrics/query/batch`, {
+      data: {
+        metricIds: ['QLT-003', 'GOV-001', 'GOV-008'],
+        from: from.toISOString(),
+        to: to.toISOString(),
+        step: '5m',
+      },
+    });
+    expect(res.ok()).toBeTruthy();
+    const body = await res.json();
+    expect(body.code).toBe(0);
+    for (const metricId of ['QLT-003', 'GOV-001', 'GOV-008']) {
+      const item = body.data?.[metricId];
+      expect(item, metricId).toBeTruthy();
+      expect(item.status, metricId).toBe('WAITING_EXTERNAL');
+      expect(item.source, metricId).toBe('catalog');
+      expect(item.points, metricId).toEqual([]);
+      expect(item).not.toHaveProperty('value');
+    }
+  });
+});
+
+test.describe('E2E-004.13 二次整改指标合同', () => {
+  test('BUS-008 可查询、RUN-014 总量与 RUN-024 单轮均耗可查询', async ({ request }) => {
+    const to = new Date();
+    const from = new Date(to.getTime() - 60 * 60 * 1000);
+    const query = await request.post(`${api}/metrics/query/batch`, {
+      data: {
+        metricIds: ['BUS-008', 'RUN-014', 'RUN-024', 'REL-005', 'REL-018'],
+        from: from.toISOString(),
+        to: to.toISOString(),
+        step: '5m',
+      },
+    });
+    expect(query.ok()).toBeTruthy();
+    const body = await query.json();
+    expect(body.data?.['BUS-008']?.status).not.toBe('NOT_IMPLEMENTED');
+    expect(body.data?.['REL-005']?.status).not.toBe('NOT_IMPLEMENTED');
+    expect(body.data?.['RUN-024']?.status).not.toBe('WAITING_SOURCE');
+
+    const catalog = unwrapList(await (await request.get(`${api}/metrics/catalog?includeLow=true`)).json());
+    expect(catalog.find((entry) => entry.metricId === 'RUN-014')?.displayName)
+      .toBe('周期总Token消耗量');
+    expect(catalog.find((entry) => entry.metricId === 'RUN-024')?.displayName)
+      .toBe('单轮交互平均总Token');
+
+    const config = await (await request.get(`${api}/display-config`)).json();
+    const diagnosis = config.data?.dashboard?.zones?.find((zone) => zone.id === 'diagnosis');
+    const tokenCard = diagnosis?.cards?.find((card) => card.id === 'diag-token');
+    expect(tokenCard?.primary?.expr).toBe('RUN-024');
+    expect(tokenCard?.secondary?.map((item) => item.expr)).toEqual(['RUN-014']);
+    expect(config.data?.monitor?.hiddenMetricIds || [])
+      .not.toEqual(expect.arrayContaining(['QLT-023', 'BUS-002', 'BUS-003', 'BUS-008', 'RUN-024']));
   });
 });

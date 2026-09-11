@@ -98,6 +98,32 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
     List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap);
 
     /**
+     * 无筛选列表快路径：一条查询同时取「一页业务 traceId + 总数」（COUNT(*) OVER() 在
+     * GROUP BY 结果上计算总组数），避免 COUNT 与取页各扫一遍。
+     * 排序用 MIN(start_time) 倒序，与列表 VO 按 trace 首个 span 开始时间倒序的展示口径一致
+     * （findBusinessTraceIdsSince 的 MAX 口径只作枚举预排序，最终仍会在内存按 VO 时间戳重排）。
+     *
+     * <p>0910 性能整改：WHERE 口径与 {@link #findBusinessTraceIdsSince} 相同，但此前该形状的
+     * 查询走 idx_spans_time 范围扫全行（含大 attributes TEXT 列），实测 COUNT 3.4s；新增覆盖索引
+     * {@code idx_spans_time_trace_op(start_time, trace_id, operation_name)} 后只扫紧凑索引项，
+     * 单次扫描（含页切片与总数）降到 ~0.8s。索引在 schema.sql 维护。</p>
+     *
+     * @return 每行 [trace_id(String), total_cnt(Long)]
+     */
+    @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM spans WHERE start_time >= :from "
+            + "AND (operation_name LIKE 'L0%' OR operation_name LIKE 'L1%' "
+            + "OR operation_name LIKE 'L2%' OR operation_name LIKE 'llm:%' "
+            + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
+            + "OR operation_name LIKE '%DomainRouter%' OR operation_name LIKE '%ContextRouter%' "
+            + "OR operation_name LIKE '%SubGraphRouter%' OR operation_name LIKE '%ChatService%' "
+            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%') "
+            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset",
+            nativeQuery = true)
+    List<Object[]> findBusinessTracePageSince(@Param("from") Instant from,
+                                              @Param("limit") int limit,
+                                              @Param("offset") int offset);
+
+    /**
      * 统计 trace 下的 span 数量
      */
     long countByTraceId(String traceId);

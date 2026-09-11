@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -80,7 +81,7 @@ class MetricsCatalogContractTest {
     }
 
     @Test
-    void waitingStatusesCarryExternalEvaluationSemantics() {
+    void waitingStatusesCarryExternalSystemSemantics() {
         assertThat(catalog.listCatalog().stream()
                 .filter(entry -> entry.metricId().equals("RUN-001"))
                 .findFirst()).hasValueSatisfying(entry ->
@@ -88,8 +89,30 @@ class MetricsCatalogContractTest {
                                 .isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE));
         assertThat(catalog.listCatalog()).anySatisfy(entry ->
                 assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL));
-        assertThat(catalog.listCatalog()).anySatisfy(entry ->
-                assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_EVALUATION));
+        Map<BackendMetricCatalog.ImplementationStatus, Long> statuses = catalog.listCatalog().stream()
+                .collect(Collectors.groupingBy(
+                        BackendMetricCatalog.MetricCatalogEntry::status,
+                        Collectors.counting()));
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 38L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 21L);
+        assertThat(statuses.getOrDefault(BackendMetricCatalog.ImplementationStatus.WAITING_EVALUATION, 0L)).isZero();
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL, 36L);
+        assertThat(catalog.listCatalog().stream()
+                .filter(entry -> Set.of("QLT-003", "GOV-001", "GOV-008").contains(entry.metricId()))
+                .map(BackendMetricCatalog.MetricCatalogEntry::status))
+                .containsOnly(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL);
+        assertThat(catalog.listCatalog()).anySatisfy(entry -> {
+            if (entry.metricId().equals("BUS-002")) {
+                assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
+                assertThat(entry.definition()).contains("最终用户可见");
+            }
+        });
+        assertThat(catalog.listCatalog()).anySatisfy(entry -> {
+            if (entry.metricId().equals("BUS-008")) {
+                assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
+                assertThat(entry.definition()).contains("提示问点击次数");
+            }
+        });
     }
 
     @Test

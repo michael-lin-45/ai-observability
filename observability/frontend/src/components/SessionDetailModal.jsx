@@ -238,12 +238,14 @@ function SessionDetailModal({
                       {idx + 1}
                     </span>
                     <span>{turn.time}</span>
-                    <IntentBadge intent={turn.intent} />
                   </div>
-                  <div style={{ color: 'rgba(0,0,0,.45)' }}>
-                    {turn.agentPath} · 置信度 {turn.confidence} · 耗时 {turn.duration}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', color: 'rgba(0,0,0,.45)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      意图 <IntentBadge intent={turn.intent} />
+                    </span>
+                    <span>· 耗时 {turn.duration}</span>
                     {turn.status && (
-                      <span style={{ marginLeft: 6 }}>
+                      <span>
                         <ExecutionStatusBadge status={turn.status} compact />
                       </span>
                     )}
@@ -252,7 +254,7 @@ function SessionDetailModal({
 
                 {/* Turn Body */}
                 <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {(turn.graphRunId || turn.traceId) && (
+                  {turn.traceId && (
                     <div
                       style={{
                         display: 'flex',
@@ -268,9 +270,9 @@ function SessionDetailModal({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        <strong style={{ color: '#0958d9' }}>Graph Run</strong>
-                        <code style={{ color: '#434343', wordBreak: 'break-all' }}>
-                          {turn.graphRunId || '未采集'}
+                        <strong style={{ color: '#0958d9' }}>TraceID</strong>
+                        <code title={turn.traceId} style={{ color: '#434343', wordBreak: 'break-all' }}>
+                          {turn.traceId}
                         </code>
                       </div>
                       {turn.traceId && onTraceClick && (
@@ -331,8 +333,6 @@ function SessionDetailModal({
                         tokens: turn.tokens ? `${turn.tokens} tokens` : null,
                         model: turn.model,
                         params: turn.params,
-                        traceId: turn.traceId,
-                        onTraceClick: onTraceClick,
                       }}
                     />
                   )}

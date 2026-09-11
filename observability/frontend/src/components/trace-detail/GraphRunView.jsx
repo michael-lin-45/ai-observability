@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { TVD_KIND, fmtD, fmtTok, ic } from './tvdTokens';
+import { TVD_KIND, fmtD, ic } from './tvdTokens';
 import {
   buildBusinessChain, spanForNodeId, FOLDED_KINDS, MAIN_PATH_KINDS, layoutDefinitionGraph,
   layoutCompositeRunPath, isCompositeRunPath,
   llmSatellitesOf, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
-  GRAPH_SAT_W, GRAPH_SAT_H, satelliteStackH, satelliteExtraBelow, satelliteTop,
+  satelliteBoxForAttach, pickSatelliteAttach, satelliteStackH, satelliteExtraBelow,
   endJoinPath, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
   GRAPH_GRID_X0,
 } from './tvdModel';
@@ -26,10 +26,10 @@ const PER_ROW = 5;
 const MARGIN_Y = 36;
 const GRID_X0 = GRAPH_GRID_X0;
 const END_CAPSULE_W = 56;
+export const GRAPH_ZOOM_DEFAULT = 1;
 const GRAPH_ZOOM_MIN = 0.6;
 const GRAPH_ZOOM_MAX = 1.6;
-const GRAPH_ZOOM_STEP = 0.15;
-const GRAPH_ZOOM_DEFAULT = 1;
+const GRAPH_ZOOM_STEP = 0.10;
 const GRAPH_ZOOM_FIT_MAX = 1;
 
 function layoutItems(items, rowStep = ROW_STEP) {
@@ -61,14 +61,22 @@ function clampFitZoom(z) {
 
 function computeGraphViewBox(items, edges, clusters, endAnchor) {
   const clusterList = Array.isArray(clusters) ? clusters : (clusters ? [clusters] : []);
-  const maxX = (items || []).reduce((m, it) => Math.max(m, (it.x || 0) + NODE_W), GRID_X0 + NODE_W);
-  const maxY = (items || []).reduce((m, it) => {
-    const extra = satelliteStackH((it.llmBranches || []).length);
-    return Math.max(m, (it.y || 0) + NODE_H + extra);
-  }, NODE_H);
+  let maxX = (items || []).reduce((m, it) => Math.max(m, (it.x || 0) + NODE_W), GRID_X0 + NODE_W);
+  let maxY = (items || []).reduce((m, it) => Math.max(m, (it.y || 0) + NODE_H), NODE_H);
   const endX = endAnchor ? endAnchor.x : maxX + GRAPH_END_GAP;
-  const vbW = Math.max(maxX + 16 + END_CAPSULE_W + 24, endX + END_CAPSULE_W + 24);
   let minY = 0;
+  for (const it of items || []) {
+    const sats = it.llmBranches || [];
+    if (!sats.length) continue;
+    const attach = pickSatelliteAttach(it, items, edges);
+    sats.forEach((_, i) => {
+      const box = satelliteBoxForAttach({ x: it.x, y: it.y, w: NODE_W, h: NODE_H }, attach, i);
+      maxX = Math.max(maxX, box.x + box.w);
+      maxY = Math.max(maxY, box.y + box.h);
+      minY = Math.min(minY, box.y);
+    });
+  }
+  const vbW = Math.max(maxX + 16 + END_CAPSULE_W + 24, endX + END_CAPSULE_W + 24);
   for (const cluster of clusterList) minY = Math.min(minY, cluster.y);
   for (const e of edges || []) {
     if (!e.d) continue;
@@ -81,41 +89,46 @@ function computeGraphViewBox(items, edges, clusters, endAnchor) {
   return { vbW, vbH: contentBottom - minY, minY };
 }
 
+/**
+ * Props（zoom/expandAtomic/userZoomed 由 TraceDetailDrawer 持有，切 TAB 不丢；11-开发设计 §13）：
+ * - expandAtomic / onToggleExpandAtomic：P2-1 展开原子步骤（默认开）
+ * - zoom / userZoomed / onZoomChange(next, isUser)：画布缩放；isUser=true 标记手动缩放（fit 不再覆盖）
+ */
 export default function GraphRunView({
   tvd,
   selectedId,
   onSelect,
   graphColorMode,
   onHoverSpan,
+  expandAtomic = true,
+  onToggleExpandAtomic,
+  zoom = GRAPH_ZOOM_DEFAULT,
+  userZoomed = false,
+  onZoomChange,
 }) {
   const composite = isCompositeRunPath(tvd);
   const isDefinition = !!tvd.graphDef && !composite;
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const [hiddenKinds, setHiddenKinds] = useState(() => new Set());
-  const [expandAtomic, setExpandAtomic] = useState(false); // P2-1，默认关
-  const [zoom, setZoom] = useState(GRAPH_ZOOM_DEFAULT);
   const playTimers = useRef([]);
   const svgRef = useRef(null);
   const scrollRef = useRef(null);
-  const userZoomed = useRef(false);
   const stepSeq = useRef(-1);
 
   const clearTimers = () => { playTimers.current.forEach(clearTimeout); playTimers.current = []; };
   React.useEffect(() => () => clearTimers(), []);
   React.useLayoutEffect(() => {
-    userZoomed.current = false;
     setHiddenKinds(new Set());
-    setZoom(GRAPH_ZOOM_DEFAULT);
   }, [tvd.traceId]);
 
   /* ── 显示序列与边 ── */
   const { items, edges, endAnchor, clusters } = useMemo(() => {
     if (composite) {
-      const laid = layoutCompositeRunPath(tvd, { expandAtomic });
+      const laid = layoutCompositeRunPath(tvd);
       const items = laid.nodes.map((ln, i) => ({
         defNode: { id: ln.id, label: ln.label },
         span: ln.span,
-        executed: true,
+        executed: ln.executed !== false,
         isRouter: false,
         folded: [],
         loopCount: 1,
@@ -125,9 +138,12 @@ export default function GraphRunView({
         x: ln.x,
         y: ln.y,
         row: ln.layer || 0,
-        llmBranches: ln.slotKind === 'orch'
+        llmBranches: ln.executed === false
+          ? []
+          : (ln.slotKind === 'orch'
           ? (ln.llms || [])
-          : (expandAtomic ? atomicSatellitesOf(ln.span) : []),
+          : (expandAtomic ? atomicSatellitesOf(ln.span) : [])),
+        nested: ln.nested || [],
       }));
       const idToIdx = new Map(items.map((it, i) => [it.defNode.id, i]));
       const edges = (laid.edges || [])
@@ -178,13 +194,15 @@ export default function GraphRunView({
         };
       });
       const raw = [...rawAgents, ...rawNodes];
-      const pickSat = expandAtomic ? atomicSatellitesOf : () => [];
+      const satCounts = {};
+      raw.forEach((it) => {
+        satCounts[it.defNode.id] = it.span ? atomicSatellitesOf(it.span).length : 0;
+      });
       const extraBelowById = {};
-      if (expandAtomic) {
-        raw.forEach((it) => {
-          extraBelowById[it.defNode.id] = satelliteExtraBelow(it.span ? pickSat(it.span).length : 0);
-        });
-      }
+      Object.entries(satCounts).forEach(([id, count]) => {
+        extraBelowById[id] = satelliteExtraBelow(count);
+      });
+      const pickSat = expandAtomic ? atomicSatellitesOf : () => [];
       const laid = layoutDefinitionGraph(tvd.graphDef, {
         layerEntries: rawAgents.map((a) => ({ id: a.defNode.id, label: a.defNode.label })),
         executedNodeIds: tvd.occ,
@@ -231,7 +249,7 @@ export default function GraphRunView({
         clusters: laid.cluster ? [laid.cluster] : [],
       };
     }
-    // 降级 09-A：主路径仅 agent/graph/node；LLM 竖向附属；不要再叠 L0/L1 前置
+    // 降级 09-A：主路径仅 agent/graph/node；LLM 侧挂附属；不要再叠 L0/L1 前置
     const rawChain = withLlmBranches(buildBusinessChain(tvd), llmSatellitesOf);
     const maxSat = rawChain.reduce((m, it) => Math.max(m, (it.llmBranches || []).length), 0);
     const satRow = maxSat > 0 ? NODE_H + satelliteStackH(maxSat) + 24 : ROW_STEP;
@@ -252,14 +270,14 @@ export default function GraphRunView({
   );
 
   const applyFitZoom = React.useCallback(() => {
-    if (userZoomed.current) return;
+    if (userZoomed) return;
     const el = scrollRef.current;
     if (!el || !viewBox.vbW) return;
     const avail = el.clientWidth;
     if (!avail || avail < 40) return;
     const next = clampFitZoom(avail / viewBox.vbW);
-    setZoom((z) => (Math.abs(z - next) < 0.001 ? z : next));
-  }, [viewBox.vbW]);
+    if (Math.abs(zoom - next) >= 0.001) onZoomChange(next, false);
+  }, [viewBox.vbW, userZoomed, zoom, onZoomChange]);
 
   React.useLayoutEffect(() => { applyFitZoom(); }, [applyFitZoom, expandAtomic, tvd.traceId]);
   React.useEffect(() => {
@@ -271,11 +289,8 @@ export default function GraphRunView({
   }, [applyFitZoom]);
 
   const bumpZoom = (delta) => {
-    userZoomed.current = true;
-    setZoom((z) => {
-      const next = Math.round((z + delta) * 100) / 100;
-      return Math.min(GRAPH_ZOOM_MAX, Math.max(GRAPH_ZOOM_MIN, next));
-    });
+    const next = Math.round((zoom + delta) * 100) / 100;
+    onZoomChange(Math.min(GRAPH_ZOOM_MAX, Math.max(GRAPH_ZOOM_MIN, next)), true);
   };
 
   const toggleKind = (key) => {
@@ -400,9 +415,9 @@ export default function GraphRunView({
             className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
             id="tvd-gexpand"
             type="button"
-            title="把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认关）"
+            title="把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认开）"
             aria-pressed={expandAtomic}
-            onClick={() => setExpandAtomic((v) => !v)}
+            onClick={onToggleExpandAtomic}
             data-testid="tvd-gexpand"
           >
             展开原子步骤
@@ -526,17 +541,6 @@ function canvasNodeId(it) {
 
 function canvasEndpointId(it) {
   return canvasNodeId(it) || it.span?.name;
-}
-
-/** 同列向下的后继：正下方耗时条会挡住竖箭头，耗时改进行内副标题。 */
-function hasVerticalSuccessor(items, edges, idx) {
-  const a = items[idx];
-  if (!a) return false;
-  return (edges || []).some((e) => {
-    if (e.from !== idx) return false;
-    const b = items[e.to];
-    return !!b && Math.abs((a.x || 0) - (b.x || 0)) < 1 && (b.y || 0) > (a.y || 0);
-  });
 }
 
 const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
@@ -784,23 +788,6 @@ function GraphCanvas({
             const sp = it.span;
             const selected = selIdx === it.idx;
             const unexecuted = it.executed === false;
-            const tokTotal = sp && sp.tok ? (sp.tok[0] || 0) + (sp.tok[1] || 0) : 0;
-            const badgeLines = [];
-            if (unexecuted) {
-              badgeLines.push('未执行');
-            } else {
-              badgeLines.push(`${fmtD(displayDuration(it.span, tvd))} · ${total > 0 ? Math.round((displayDuration(it.span, tvd) / total) * 100) : 0}%${it.loopCount > 1 ? ` · 循环×${it.loopCount}` : ''}`);
-              if (tokTotal > 0) badgeLines.push(`${fmtTok(tokTotal)} token`);
-              else if (it.span.err) badgeLines[0] = `${fmtD(displayDuration(it.span, tvd))} · 失败`;
-              for (const f of it.folded || []) {
-                badgeLines.push(`${(TVD_KIND[f.kind] || {}).label || f.kind} ×${f.count} · ${fmtD(f.ms)}`);
-              }
-            }
-            const hideForSatellites = expandAtomic || ((it.llmBranches || []).length > 0);
-            const verticalOut = hasVerticalSuccessor(items, edges, it.idx);
-            const hideMetricBadge = hideForSatellites || verticalOut;
-            const showBadge = badgeLines.length > 0 && (!hideMetricBadge || unexecuted);
-            const badgeH = 18 + 16 * Math.max(0, badgeLines.length - 1);
             const kindHidden = itemHidden(it);
             const isRouter = kindKey === 'router';
             const cx = it.x + NODE_W / 2;
@@ -808,10 +795,9 @@ function GraphCanvas({
             const displayName = canvasNodeLabel(it);
             const nodeIdAttr = canvasNodeId(it);
             const dur = displayDuration(it.span, tvd);
-            const durPct = total > 0 ? Math.round((dur / total) * 100) : 0;
-            const inNodeMetric = verticalOut && !unexecuted && !hideForSatellites;
-            const subLabel = inNodeMetric ? `${fmtD(dur)} · ${durPct}%` : k.label;
-            const subTitle = inNodeMetric ? `${k.label} · ${fmtD(dur)} · ${durPct}%` : k.label;
+            let subLabel = unexecuted ? `${k.label} · 未执行` : `${k.label} · ${fmtD(dur)}`;
+            if (!unexecuted && it.loopCount > 1) subLabel += ` · 循环×${it.loopCount}`;
+            const subTitle = subLabel;
             return (
               <g
                 key={sp ? sp.id : `def-${it.defNode ? it.defNode.id : it.idx}`}
@@ -869,59 +855,74 @@ function GraphCanvas({
                     </text>
                   </>
                 )}
-                {showBadge && (
-                  <rect data-testid="tvd-g-badge" x={it.x} y={it.y + NODE_H + 4} width={NODE_W} height={badgeH} rx="4" fill="#fff" stroke="var(--tvd-border)" style={{ pointerEvents: 'none' }} />
-                )}
-                {showBadge && badgeLines.map((line, li) => (
-                  <text
-                    key={li}
-                    className={`g-bdgtxt${sp && sp.err ? ' bad' : ''}`}
-                    x={it.x + 10}
-                    y={it.y + NODE_H + 17 + 16 * li}
-                    style={{ pointerEvents: 'none' }}
-                  >
-                    {line}
-                  </text>
-                ))}
               </g>
             );
           })}
 
-          {items.flatMap((it) => (it.llmBranches || []).map((llm, i) => {
-            const LLM_W = GRAPH_SAT_W;
-            const LLM_H = GRAPH_SAT_H;
-            const lx = it.x + (NODE_W - LLM_W) / 2;
-            const ly = satelliteTop(it.y, i);
-            const cx = it.x + NODE_W / 2;
-            const k = TVD_KIND[llm.type] || TVD_KIND.llm;
-            const satHidden = itemHidden(it) || hidden.has(llm.type);
-            return (
-              <g
-                key={`llm-${llm.id}`}
-                className={`g-node gnodedata${satHidden ? ' legend-hide' : ''}`}
-                data-kind={llm.type}
-                data-llm-branch="true"
-                data-llm={`${it.idx}-${i}`}
-                role="button"
-                tabIndex={0}
-                aria-label={`${k.label} ${llm.name}`}
-                onClick={() => onSelect(llm.id)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(llm.id); }}
-                onMouseEnter={(e) => onHoverSpan(llm, e)}
-                onMouseLeave={() => onHoverSpan(null)}
-              >
-                <path className="g-edge g-edge-llm" d={`M ${cx - 10},${it.y + NODE_H} L ${cx - 10},${ly}`} markerEnd="url(#tvdarr-llm)" />
-                <path className="g-edge g-edge-llm" d={`M ${cx + 10},${ly} L ${cx + 10},${it.y + NODE_H}`} markerEnd="url(#tvdarr-llm)" />
-                <rect className="g-box" x={lx} y={ly} width={LLM_W} height={LLM_H} rx="8" stroke={k.c} style={{ fill: '#fff' }} />
-                <text className="g-nlabel" x={lx + 8} y={ly + 16}>{fitText(llm.name, LLM_W - 16, 12)}</text>
-                <text className="g-nsub" x={lx + 8} y={ly + 28} fill={k.c}>{fitText(k.label, LLM_W - 16, 10.5)}</text>
-              </g>
-            );
-          }))}
+          {items.flatMap((it) => {
+            const sats = it.llmBranches || [];
+            if (!sats.length) return [];
+            const attach = pickSatelliteAttach(it, items, edges);
+            return sats.map((llm, i) => {
+              const box = satelliteBoxForAttach({ x: it.x, y: it.y, w: NODE_W, h: NODE_H }, attach, i);
+              const trips = llmRoundTripPaths({ x: it.x, y: it.y }, box, attach);
+              const k = TVD_KIND[llm.type] || TVD_KIND.llm;
+              const satHidden = itemHidden(it) || hidden.has(llm.type);
+              const llmDur = displayDuration(llm, tvd);
+              const llmSub = `${k.label} · ${fmtD(llmDur)}`;
+              return (
+                <g
+                  key={`llm-${llm.id}`}
+                  className={`g-node gnodedata${satHidden ? ' legend-hide' : ''}`}
+                  data-kind={llm.type}
+                  data-llm-branch="true"
+                  data-llm-attach={attach.mode}
+                  data-llm-side={attach.side}
+                  data-llm={`${it.idx}-${i}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${k.label} ${llm.name}`}
+                  onClick={() => onSelect(llm.id)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(llm.id); }}
+                  onMouseEnter={(e) => onHoverSpan(llm, e)}
+                  onMouseLeave={() => onHoverSpan(null)}
+                >
+                  {trips.map((d, ti) => (
+                    <path key={ti} className="g-edge g-edge-llm" d={d} markerEnd="url(#tvdarr-llm)" />
+                  ))}
+                  <rect className="g-box" x={box.x} y={box.y} width={box.w} height={box.h} rx="8" stroke={k.c} style={{ fill: '#fff' }} />
+                  <text className="g-nlabel" x={box.x + 8} y={box.y + 16}>{fitText(llm.name, box.w - 16, 12)}</text>
+                  <text className="g-nsub" x={box.x + 8} y={box.y + 28} fill={k.c}>{fitText(llmSub, box.w - 16, 10.5)}</text>
+                </g>
+              );
+            });
+          })}
         </svg>
       </div>
     </div>
   );
+}
+
+function llmRoundTripPaths(parent, box, attach) {
+  if (attach?.mode === 'side' && attach.side === 'left') {
+    const cy = parent.y + NODE_H / 2;
+    return [
+      `M ${parent.x},${cy - 8} L ${box.x + box.w},${cy - 8}`,
+      `M ${box.x + box.w},${cy + 8} L ${parent.x},${cy + 8}`,
+    ];
+  }
+  if (attach?.mode === 'side') {
+    const cy = parent.y + NODE_H / 2;
+    return [
+      `M ${parent.x + NODE_W},${cy - 8} L ${box.x},${cy - 8}`,
+      `M ${box.x},${cy + 8} L ${parent.x + NODE_W},${cy + 8}`,
+    ];
+  }
+  const cx = parent.x + NODE_W / 2;
+  return [
+    `M ${cx - 10},${parent.y + NODE_H} L ${cx - 10},${box.y}`,
+    `M ${cx + 10},${box.y} L ${cx + 10},${parent.y + NODE_H}`,
+  ];
 }
 
 function kindColor(it) {

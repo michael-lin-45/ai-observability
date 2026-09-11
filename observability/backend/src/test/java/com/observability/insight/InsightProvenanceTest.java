@@ -71,7 +71,7 @@ class InsightProvenanceTest {
         assertThat(intentAccuracy.get("metricId")).isEqualTo("QLT-025");
         assertThat(intentAccuracy.get("value")).isNull();
         assertThat(((Map<String, Object>) intentAccuracy.get("evidence")).get("sourceStatus"))
-                .isEqualTo("WAITING_EVALUATION");
+                .isEqualTo("WAITING_EXTERNAL");
         assertThat(intentAccuracy.get("conclusion").toString()).contains("待外部评测");
 
         Map<String, Object> businessCompletion = cards.get(2);
@@ -86,7 +86,7 @@ class InsightProvenanceTest {
     }
 
     @Test
-    void waitingEvaluationMetricDoesNotQueryTheRealtimeMetricPlane() {
+    void waitingExternalMetricDoesNotQueryTheRealtimeMetricPlane() {
         MetricsQueryService metrics = mock(MetricsQueryService.class);
         InsightEvidenceService evidence = new InsightEvidenceService(
                 new BackendMetricCatalog(), metrics);
@@ -97,7 +97,7 @@ class InsightProvenanceTest {
                 InsightEvidenceService.Statistic.LAST_VALUE);
 
         assertThat(value.value()).isNull();
-        assertThat(value.evidence().sourceStatus()).isEqualTo(MetricDataStatus.WAITING_EVALUATION);
+        assertThat(value.evidence().sourceStatus()).isEqualTo(MetricDataStatus.WAITING_EXTERNAL);
         verifyNoInteractions(metrics);
     }
 

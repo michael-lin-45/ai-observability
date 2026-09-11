@@ -82,6 +82,10 @@ CREATE TABLE IF NOT EXISTS spans (
 CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans(trace_id);
 CREATE INDEX IF NOT EXISTS idx_spans_time ON spans(start_time);
 CREATE INDEX IF NOT EXISTS idx_spans_opname ON spans(operation_name);
+-- 0910 性能整改：业务 trace 枚举（findBusinessTracePageSince / findBusinessTraceIdsSince）
+-- 的覆盖索引——start_time 打头支持时间窗 seek，且含 trace_id+operation_name，使枚举扫描
+-- 不回表读大 attributes TEXT 列（584MB 表实测业务 trace COUNT 3.4s → 0.8s）
+CREATE INDEX IF NOT EXISTS idx_spans_time_trace_op ON spans(start_time, trace_id, operation_name);
 -- 20260828 已有库迁移：attributes 原为 VARCHAR(4096)，治理通道 ai.io.prompt（含 [SYSTEM]
 -- 系统提示词，6KB+）超限被 22001 拒写/截断，导致 trace 详情看不到系统提示词
 ALTER TABLE spans ALTER COLUMN attributes TEXT;
@@ -156,6 +160,43 @@ CREATE TABLE IF NOT EXISTS session_turns (
 );
 CREATE INDEX IF NOT EXISTS idx_turns_sid ON session_turns(session_id);
 CREATE INDEX IF NOT EXISTS idx_turns_trace ON session_turns(trace_id);
+
+-- 2a. answer_feedback — 回答级反馈事实（session satisfaction 仍只服务 BUS-015）
+CREATE TABLE IF NOT EXISTS answer_feedback (
+    id BIGINT AUTO_INCREMENT,
+    session_id VARCHAR(128) NOT NULL,
+    answer_id VARCHAR(128) NOT NULL,
+    user_id_hash VARCHAR(64) NOT NULL,
+    rating VARCHAR(16) NOT NULL,
+    reason VARCHAR(512),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_answer_feedback_user UNIQUE (answer_id, user_id_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_answer_feedback_session ON answer_feedback(session_id);
+CREATE INDEX IF NOT EXISTS idx_answer_feedback_created ON answer_feedback(created_at);
+
+-- 2b. answer_presented — 客户端实际呈现且可评价的回答事实（QLT-021/022/023）
+CREATE TABLE IF NOT EXISTS answer_presented (
+    id BIGINT AUTO_INCREMENT,
+    event_id VARCHAR(128) NOT NULL,
+    session_id VARCHAR(128) NOT NULL,
+    turn_id VARCHAR(128) NOT NULL,
+    answer_id VARCHAR(128) NOT NULL,
+    user_id_hash VARCHAR(64) NOT NULL,
+    intent VARCHAR(64),
+    answer_status VARCHAR(32) NOT NULL,
+    presented_at TIMESTAMP NOT NULL,
+    presentation_version INT,
+    source VARCHAR(64),
+    app_version VARCHAR(32),
+    PRIMARY KEY (id),
+    CONSTRAINT uk_answer_presented_event UNIQUE (event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_answer_presented_time ON answer_presented(presented_at);
+CREATE INDEX IF NOT EXISTS idx_answer_presented_session ON answer_presented(session_id);
+CREATE INDEX IF NOT EXISTS idx_answer_presented_answer ON answer_presented(answer_id);
 
 -- 3. agent_performance — Agent性能快照表
 CREATE TABLE IF NOT EXISTS agent_performance (
@@ -428,6 +469,10 @@ ALTER TABLE business_events ADD COLUMN IF NOT EXISTS duration_ms BIGINT;
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS result VARCHAR(16);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS app_version VARCHAR(32);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS endpoint VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS turn_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS suggestion_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS exposure_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS position_index INT;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_be_event_id ON business_events(event_id);
 CREATE INDEX IF NOT EXISTS idx_be_type_time ON business_events(event_type, created_at);
 CREATE INDEX IF NOT EXISTS idx_be_sid       ON business_events(session_id);

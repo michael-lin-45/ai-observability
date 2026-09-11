@@ -68,6 +68,18 @@ public class BusinessEvent {
     @Column(name = "endpoint", length = 128)
     private String endpoint;
 
+    @Column(name = "turn_id", length = 128)
+    private String turnId;
+
+    @Column(name = "suggestion_id", length = 128)
+    private String suggestionId;
+
+    @Column(name = "exposure_id", length = 128)
+    private String exposureId;
+
+    @Column(name = "position_index")
+    private Integer position;
+
     @Column(name = "created_at")
     private Instant createdAt;
 
@@ -131,6 +143,18 @@ public class BusinessEvent {
 
     public String getEndpoint() { return endpoint; }
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+
+    public String getTurnId() { return turnId; }
+    public void setTurnId(String turnId) { this.turnId = turnId; }
+
+    public String getSuggestionId() { return suggestionId; }
+    public void setSuggestionId(String suggestionId) { this.suggestionId = suggestionId; }
+
+    public String getExposureId() { return exposureId; }
+    public void setExposureId(String exposureId) { this.exposureId = exposureId; }
+
+    public Integer getPosition() { return position; }
+    public void setPosition(Integer position) { this.position = position; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

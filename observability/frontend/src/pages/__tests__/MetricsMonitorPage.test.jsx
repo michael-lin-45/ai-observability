@@ -3,9 +3,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import MetricsMonitorPage from '../MetricsMonitorPage';
 
+const displayConfigState = vi.hoisted(() => ({ config: null }));
+
 vi.mock('../../api/client', () => ({
   fetchMetricCatalog: vi.fn(),
   fetchMetricBatch: vi.fn(),
+}));
+vi.mock('../display-config/DisplayConfigContext', () => ({
+  useDisplayConfig: () => displayConfigState,
 }));
 
 import { fetchMetricBatch, fetchMetricCatalog } from '../../api/client';
@@ -113,6 +118,36 @@ function tieredCatalog() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  displayConfigState.config = null;
+});
+
+test('dimension sort consumes configured module and in-module metric order', async () => {
+  const orderedCatalog = [
+    { ...SAMPLE_CATALOG[0], metricId: 'USG-001', canonicalMetricId: 'USG-001', displayName: '访问用户', subDimension: '访问' },
+    { ...SAMPLE_CATALOG[0], metricId: 'USG-002', canonicalMetricId: 'USG-002', displayName: '页面访问', subDimension: '访问' },
+    { ...SAMPLE_CATALOG[0], metricId: 'USG-009', canonicalMetricId: 'USG-009', displayName: '七日留存', subDimension: '留存' },
+  ];
+  displayConfigState.config = {
+    monitor: {
+      hiddenMetricIds: [],
+      moduleOrderByDimension: { D1: ['留存', '访问'] },
+      metricOrderByModule: { 'D1::访问': ['USG-002', 'USG-001'] },
+    },
+  };
+  mockOk(orderedCatalog);
+
+  render(<MetricsMonitorPage />);
+
+  const retained = await screen.findByText('USG-009');
+  const pageViews = screen.getByText('USG-002');
+  const visitors = screen.getByText('USG-001');
+  expect(retained.compareDocumentPosition(pageViews) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(pageViews.compareDocumentPosition(visitors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('radio', { name: 'D1 用户交互' }));
+  const retainedShortcut = screen.getByRole('button', { name: '留存' });
+  const accessShortcut = screen.getByRole('button', { name: '访问' });
+  expect(retainedShortcut.compareDocumentPosition(accessShortcut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test('renders catalog values and honest waiting states from one batch', async () => {

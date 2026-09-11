@@ -21,6 +21,7 @@ import {
 } from './metric-monitor/metricMonitorModel';
 import useMetricMonitorData from './metric-monitor/useMetricMonitorData';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
+import { applyMonitorOrder } from './display-config/displayOrder';
 
 const { useBreakpoint } = Grid;
 
@@ -374,13 +375,8 @@ export default function MetricsMonitorPage() {
   }, [dim, secDims, search, statusFilter, views]);
 
   const sortEntries = useCallback((list) => {
-    const dimensionRank = { D1: 0, D2: 1, D3: 2, D4: 3, D5: 4, D6: 5, D7: 6 };
-    const priorityRank = { HIGH: 0, MEDIUM: 1, LOW: 2 };
     if (sortBy === 'dim') {
-      return [...list].sort((left, right) =>
-        (dimensionRank[left.dimension] ?? 9) - (dimensionRank[right.dimension] ?? 9)
-        || (left.subDimension || '').localeCompare(right.subDimension || '', 'zh-CN')
-        || (priorityRank[left.businessPriority] ?? 9) - (priorityRank[right.businessPriority] ?? 9));
+      return applyMonitorOrder(list, displayConfig?.monitor, catalog);
     }
     if (sortBy === 'delta') {
       return [...list].sort((left, right) =>
@@ -394,7 +390,7 @@ export default function MetricsMonitorPage() {
       const rightState = rightView.classification.includeInHealth ? rightView.classification.thresholdState : dataBucketFor(rightView.classification.dataState);
       return (rank[leftState] ?? 9) - (rank[rightState] ?? 9);
     });
-  }, [sortBy, views]);
+  }, [catalog, displayConfig?.monitor, sortBy, views]);
 
   const filtered = useMemo(
     () => sortEntries(displayPlan.visible.filter(matchesFilters)),
@@ -402,15 +398,19 @@ export default function MetricsMonitorPage() {
   );
 
   const governanceFiltered = useMemo(
-    () => displayPlan.governanceDrawer.filter(matchesFilters),
-    [displayPlan, matchesFilters],
+    () => sortEntries(displayPlan.governanceDrawer.filter(matchesFilters)),
+    [displayPlan, matchesFilters, sortEntries],
   );
 
   const hitCount = filtered.length + governanceFiltered.length;
 
   const subDimensionOptions = useMemo(() => dim === 'all' ? [] : [...new Set(
-    catalog.filter((entry) => entry.dimension === dim).map((entry) => entry.subDimension),
-  )].sort((left, right) => left.localeCompare(right, 'zh-CN')), [catalog, dim]);
+    applyMonitorOrder(
+      catalog.filter((entry) => entry.dimension === dim),
+      displayConfig?.monitor,
+      catalog,
+    ).map((entry) => entry.subDimension),
+  )], [catalog, dim, displayConfig?.monitor]);
 
   const groupedByDim = useMemo(() => ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7']
     .map((dimension) => ({

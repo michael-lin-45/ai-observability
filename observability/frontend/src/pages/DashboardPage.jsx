@@ -1,7 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
-import { fetchMetricBatch } from '../api/client';
+import { fetchMetricBatch, fetchMetricCatalog } from '../api/client';
 import usePolling from '../hooks/usePolling';
 import DiagnosisSummary4Cards from '../components/dashboard/DiagnosisSummary4Cards';
 import { useAppContext } from '../context/AppContext';
@@ -10,6 +10,7 @@ import {
   buildSamples,
   collectDashboardMetricIds,
   evaluateCard,
+  isDashboardZoneVisible,
 } from './display-config/evaluateDashboard';
 import { rangeToQuery } from './metric-monitor/metricMonitorModel';
 import { windowSecondsForRange } from './display-config/displayFormula';
@@ -25,10 +26,24 @@ function DashboardPage() {
   const { config } = useDisplayConfig();
   const { state } = useAppContext();
   const [batch, setBatch] = useState({});
+  const [catalog, setCatalog] = useState([]);
   const [error, setError] = useState(null);
 
   const metricIds = useMemo(() => collectDashboardMetricIds(config), [config]);
   const windowSeconds = windowSecondsForRange(state.timeRange);
+
+  useEffect(() => {
+    let active = true;
+    fetchMetricCatalog({ includeLow: true })
+      .then((payload) => {
+        if (!active) return;
+        setCatalog(Array.isArray(payload) ? payload : (payload?.metrics || []));
+      })
+      .catch(() => {
+        if (active) setError('指标目录加载失败，卡片将按原始样本展示。');
+      });
+    return () => { active = false; };
+  }, []);
 
   const loadMetrics = useCallback(async () => {
     const range = rangeToQuery(
@@ -54,7 +69,7 @@ function DashboardPage() {
 
   usePolling(loadMetrics, 3000, true);
 
-  const samples = useMemo(() => buildSamples(batch, null), [batch]);
+  const samples = useMemo(() => buildSamples(batch, null, catalog), [batch, catalog]);
 
   if (!config) {
     return (
@@ -76,7 +91,7 @@ function DashboardPage() {
           后端数据加载失败，请检查后端服务 — {error}
         </div>
       )}
-      {zones.map((zone) => {
+      {zones.filter(isDashboardZoneVisible).map((zone) => {
         if (zone.kind === 'diagnosis') {
           const items = (zone.cards || []).map((card, index) => {
             const evaluated = evaluateCard(card, samples, windowSeconds);
@@ -91,7 +106,7 @@ function DashboardPage() {
               value: evaluated.value == null ? '-' : formatDash(evaluated.value),
               sub: evaluated.secondary.map((s) => `${s.label || ''} ${s.value == null ? '—' : formatDash(s.value)}`).join(' · ')
                 || card.primary?.label || '',
-              sourceStatus: evaluated.value == null ? 'UNAVAILABLE' : 'FRESH',
+              sourceStatus: evaluated.status || (evaluated.value == null ? 'UNAVAILABLE' : 'FRESH'),
             };
           });
           return <DiagnosisSummary4Cards key={zone.id} items={items} />;
@@ -115,10 +130,10 @@ function DashboardPage() {
                     value={evaluated.value == null ? '-' : formatDash(evaluated.value)}
                     unit=""
                     sub={sub || card.primary?.label || ''}
-                    sourceStatus={evaluated.value == null ? 'UNAVAILABLE' : 'FRESH'}
+                    sourceStatus={evaluated.status || (evaluated.value == null ? 'UNAVAILABLE' : 'FRESH')}
                     metricId={card.primary?.expr}
                     empty={evaluated.value == null}
-                    emptyText={evaluated.error ? '待数据' : '暂无'}
+                    emptyText={emptyTextForStatus(evaluated.status, evaluated.error)}
                   />
                 );
               })}
@@ -128,6 +143,13 @@ function DashboardPage() {
       })}
     </div>
   );
+}
+
+function emptyTextForStatus(status, error) {
+  if (status === 'WAITING_EXTERNAL') return '需外部输入';
+  if (status === 'WAITING_EVALUATION') return '待评测';
+  if (status === 'WAITING_SOURCE') return '待数据源';
+  return error ? '待数据' : '暂无';
 }
 
 function formatDash(value) {

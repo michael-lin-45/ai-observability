@@ -19,10 +19,10 @@ import static org.mockito.Mockito.verify;
 class BusinessEventMetricProjectorTest {
 
     @Test
-    void pageViewAndQuestionAndCardClickBecomeGovernedCounters() {
+    void pageViewAndQuestionAndSuggestionClickBecomeGovernedCounters() {
         assertCounter("mbank_page_view", "USG-002", "ai.agent.access.page.count");
         assertCounter("mbank_question_submit", "USG-003", "ai.agent.question.total.count");
-        assertCounter("mbank_card_click", "BUS-007", "ai.agent.business.button.click.count");
+        assertCounter("mbank_suggestion_click", "BUS-007", "ai.agent.suggestion.prompt.click.count");
     }
 
     @Test
@@ -75,6 +75,15 @@ class BusinessEventMetricProjectorTest {
         verify(ingestPort, never()).ingest(org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    void legacyCardClickDoesNotMasqueradeAsSuggestionClick() {
+        MetricIngestPort ingestPort = mock(MetricIngestPort.class);
+        new BusinessEventMetricProjector(ingestPort, new BackendMetricCatalog())
+                .project(event("mbank_card_click"));
+
+        verify(ingestPort, never()).ingest(org.mockito.ArgumentMatchers.any());
+    }
+
     private static void assertCounter(String eventType,
                                       String metricId,
                                       String canonicalName) {
@@ -84,6 +93,7 @@ class BusinessEventMetricProjectorTest {
                 new BackendMetricCatalog());
         BusinessEvent event = event(eventType);
         event.setCardType("wealth");
+        event.setSuggestionId("balance");
         event.setPage("chat");
 
         projector.project(event);

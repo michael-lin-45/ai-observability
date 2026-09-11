@@ -74,6 +74,20 @@ class SessionEventIngestServiceTest {
     }
 
     @Test
+    void missingConfidenceRemainsNullInsteadOfBecomingFabricatedZero() {
+        ingestService.ingest(event(
+                "event-without-confidence",
+                1,
+                "TURN_COMPLETED",
+                "turn-without-confidence",
+                Map.of("intent", "wealth", "duration_ms", 320)));
+
+        SessionTurn turn = turnRepository.findBySessionIdOrderByTurnNumberAsc("session-ordered").get(0);
+
+        assertThat(turn.getConfidence()).isNull();
+    }
+
+    @Test
     void outOfOrderEventsAreRebuiltIntoSequenceOrder() {
         ingestService.ingest(event(
                 "event-3",

@@ -39,7 +39,7 @@ public class BusinessEventMetricProjector {
         switch (event.getEventType()) {
             case "mbank_page_view" -> ingestCounter("USG-002", event, pageTags(event));
             case "mbank_question_submit" -> ingestCounter("USG-003", event, questionTags(event));
-            case "mbank_card_click" -> ingestCounter("BUS-007", event, cardTags(event));
+            case "mbank_suggestion_click" -> ingestCounter("BUS-007", event, suggestionTags(event));
             case "mbank_turn_client_timing" -> ingestClientTiming(event);
             // UV, active users, retention, conversion, and effective handoff require
             // distinct-count/denominator/downstream evidence and stay event-only here.
@@ -139,6 +139,13 @@ public class BusinessEventMetricProjector {
         Map<String, String> tags = baseTags(event);
         put(tags, "business_type", event.getCardType());
         put(tags, "card_type", event.getCardType());
+        return tags;
+    }
+
+    private static Map<String, String> suggestionTags(BusinessEvent event) {
+        Map<String, String> tags = baseTags(event);
+        put(tags, "business_type", event.getSuggestionId());
+        put(tags, "position", event.getPosition() == null ? null : String.valueOf(event.getPosition()));
         return tags;
     }
 

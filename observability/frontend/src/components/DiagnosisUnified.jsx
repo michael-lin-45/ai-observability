@@ -245,7 +245,7 @@ function DiagnosisUnified() {
         </Button>
       </div>
 
-      {/* 诊断摘要四卡（性能瓶颈 2 / 准确率风险 3 / 转化流失 1 / 满意度 4.1，含下钻）— Task C */}
+      {/* 诊断摘要四卡：性能、交互深度、Token成本、用户反馈；等待态保持空值。 */}
       <DiagnosisSummary4Cards risks={risks} sourceStatus={reportDemo ? 'DEMO_FIXTURE' : 'FRESH'} />
 
       {error && (

@@ -224,6 +224,60 @@ function aggregateValue(entry, group) {
   return values.every((value) => value === values[0]) ? values[0] : null;
 }
 
+/**
+ * Reduce the 5-minute points returned for a selected range into one formula
+ * sample. Counters/counts are window totals; timers use a weighted mean and
+ * retain the latest percentile fields; gauges/ratios use the latest point.
+ * A non-counter with multiple tag series is deliberately left unresolved so a
+ * dashboard never picks one dimension and presents it as an overall value.
+ */
+export function reduceMetricResult(entry, result) {
+  const rawPoints = (Array.isArray(result?.points) ? result.points : [])
+    .filter((point) => pointValue(point) !== null)
+    .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
+  const status = result?.status || 'UNAVAILABLE';
+  if (rawPoints.length === 0) {
+    return result?.status ? { value: null, status } : null;
+  }
+
+  const seriesCount = new Set(rawPoints.map(seriesKey)).size;
+  const isCounter = entry?.instrument === 'COUNTER'
+    || entry?.semanticType === 'COUNT'
+    || /(^|\W)(sum|count)(\W|$)|总量|次数/.test(String(entry?.aggregation || '').toLowerCase());
+  if (seriesCount > 1 && !isCounter) {
+    return { value: null, status: 'MULTI_DIMENSION' };
+  }
+
+  const latest = rawPoints[rawPoints.length - 1];
+  let value;
+  let p50 = null;
+  let p95 = null;
+  let p99 = null;
+  if (isCounter) {
+    value = rawPoints.reduce((total, point) => total + pointValue(point), 0);
+  } else if (entry?.instrument === 'TIMER') {
+    value = aggregateValue(entry, rawPoints);
+    p50 = Number.isFinite(Number(latest.p50)) ? Number(latest.p50) : null;
+    p95 = Number.isFinite(Number(latest.p95)) ? Number(latest.p95) : null;
+    p99 = Number.isFinite(Number(latest.p99)) ? Number(latest.p99) : null;
+  } else {
+    value = pointValue(latest);
+    p50 = Number.isFinite(Number(latest.p50)) ? Number(latest.p50) : null;
+    p95 = Number.isFinite(Number(latest.p95)) ? Number(latest.p95) : null;
+    p99 = Number.isFinite(Number(latest.p99)) ? Number(latest.p99) : null;
+  }
+  if (value === null || !Number.isFinite(Number(value))) {
+    return { value: null, status: 'NO_DATA' };
+  }
+  return {
+    value: Number(value),
+    p50,
+    p95,
+    p99,
+    status,
+  };
+}
+
 export function toMetricView(entry, result) {
   const rawPoints = (Array.isArray(result?.points) ? result.points : [])
     .filter((point) => pointValue(point) !== null)
@@ -245,7 +299,10 @@ export function toMetricView(entry, result) {
     .filter((point) => point.value !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const requiresDimensionSelection = rawPoints.length > 0 && points.length === 0 && seriesCount > 1;
-  const current = points.length > 0 ? points[points.length - 1].value : null;
+  const rangeSample = reduceMetricResult(entry, result);
+  const current = entry?.instrument === 'COUNTER' || entry?.semanticType === 'COUNT'
+    ? roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits)
+    : (points.length > 0 ? points[points.length - 1].value : null);
   const first = points.find((point) => point.value !== 0);
   const deltaPct = current !== null && first
     ? ((current - first.value) / Math.abs(first.value)) * 100

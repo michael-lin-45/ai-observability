@@ -1,0 +1,114 @@
+package com.observability.service;
+
+import com.observability.model.AnswerFeedback;
+import com.observability.model.Session;
+import com.observability.repository.AnswerFeedbackRepository;
+import com.observability.repository.AnswerPresentedRepository;
+import com.observability.repository.SessionRepository;
+import com.observability.repository.SessionTurnRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class SatisfactionServiceAnswerFeedbackTest {
+
+    @Mock
+    private SessionRepository sessionRepository;
+
+    @Mock
+    private SessionTurnRepository sessionTurnRepository;
+
+    @Mock
+    private AnswerFeedbackRepository answerFeedbackRepository;
+
+    @Mock
+    private AnswerPresentedRepository answerPresentedRepository;
+
+    @InjectMocks
+    private SatisfactionService service;
+
+    @Test
+    void answerFeedbackIsPersistedWithoutMutatingSessionSatisfaction() {
+        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
+        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
+        when(answerPresentedRepository.existsBySessionIdAndAnswerId("s-1", "a-1")).thenReturn(true);
+        when(answerFeedbackRepository.findByAnswerIdAndUserIdHash(eq("a-1"), any()))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.submitSatisfaction("s-1", "a-1", "satisfied", "helpful")).isTrue();
+
+        ArgumentCaptor<AnswerFeedback> captor = ArgumentCaptor.forClass(AnswerFeedback.class);
+        verify(answerFeedbackRepository).save(captor.capture());
+        AnswerFeedback saved = captor.getValue();
+        assertThat(saved.getSessionId()).isEqualTo("s-1");
+        assertThat(saved.getAnswerId()).isEqualTo("a-1");
+        assertThat(saved.getUserIdHash()).hasSize(64).doesNotContain("user-1");
+        assertThat(saved.getRating()).isEqualTo("satisfied");
+        assertThat(saved.getCreatedAt()).isNotNull();
+        assertThat(saved.getUpdatedAt()).isNotNull();
+        verify(sessionRepository, never()).save(any(Session.class));
+    }
+
+    @Test
+    void sameAnswerAndUserIsUpdatedIdempotently() {
+        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
+        AnswerFeedback existing = AnswerFeedback.builder()
+                .sessionId("s-1")
+                .answerId("a-1")
+                .userIdHash("8b3f2b2f6e7b9f7f6d3e2c17f0db2f6f2e5a9b7f2e1f6a6d1d8d7c6b5a4f3e2d")
+                .rating("satisfied")
+                .reason("old")
+                .build();
+        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
+        when(answerPresentedRepository.existsBySessionIdAndAnswerId("s-1", "a-1")).thenReturn(true);
+        when(answerFeedbackRepository.findByAnswerIdAndUserIdHash(eq("a-1"), any()))
+                .thenReturn(Optional.of(existing));
+
+        assertThat(service.submitSatisfaction("s-1", "a-1", "unsatisfied", "changed")).isTrue();
+
+        verify(answerFeedbackRepository).save(existing);
+        assertThat(existing.getRating()).isEqualTo("unsatisfied");
+        assertThat(existing.getReason()).isEqualTo("changed");
+        assertThat(existing.getUpdatedAt()).isNotNull();
+        verify(sessionRepository, never()).save(any(Session.class));
+    }
+
+    @Test
+    void feedbackForAnAnswerThatWasNotPresentedIsRejected() {
+        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
+        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
+        when(answerPresentedRepository.existsBySessionIdAndAnswerId("s-1", "a-missing"))
+                .thenReturn(false);
+
+        assertThat(service.submitSatisfaction("s-1", "a-missing", "satisfied", null)).isFalse();
+        verify(answerFeedbackRepository, never()).save(any(AnswerFeedback.class));
+    }
+
+    @Test
+    void missingMessageIdKeepsLegacySessionScope() {
+        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
+        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
+
+        assertThat(service.submitSatisfaction("s-1", null, "neutral", "session reason")).isTrue();
+
+        assertThat(session.getSatisfactionRating()).isEqualTo("neutral");
+        assertThat(session.getSatisfactionReason()).isEqualTo("session reason");
+        verify(sessionRepository).save(session);
+        verify(answerFeedbackRepository, never()).save(any(AnswerFeedback.class));
+    }
+}

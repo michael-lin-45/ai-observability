@@ -120,6 +120,98 @@ class BusinessEventFunnelQueryTest {
         assertThat(cancel.points().get(cancel.points().size() - 1).value()).isEqualTo(0.5);
     }
 
+    @Test
+    void suggestionClicksIgnoreLegacyCardClicksAndCountPromptEvents() {
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("BUS-007", "ai.agent.suggestion.prompt.click.count"),
+                List.of(
+                        event("mbank_card_click", "user-a", T0.minusSeconds(40)),
+                        suggestion("mbank_suggestion_click", "s-1", "e-1", "user-a", T0.minusSeconds(30)),
+                        suggestion("mbank_suggestion_click", "s-2", "e-2", "user-a", T0.minusSeconds(20))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(2.0);
+    }
+
+    @Test
+    void suggestionRateUsesDistinctImpressionsAsDenominator() {
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("BUS-008", "ai.agent.suggestion.prompt.click.rate"),
+                List.of(
+                        suggestion("mbank_suggestion_impression", "s-1", "e-1", "user-a", "session-a", T0.minusSeconds(40)),
+                        suggestion("mbank_suggestion_impression", "s-1", "e-1", "user-a", "session-a", T0.minusSeconds(39)),
+                        suggestion("mbank_suggestion_impression", "s-2", "e-2", "user-a", "session-a", T0.minusSeconds(30)),
+                        suggestion("mbank_suggestion_impression", "s-3", "e-3", "user-a", "session-a", T0.minusSeconds(20)),
+                        suggestion("mbank_suggestion_impression", "s-1", "e-1", "user-b", "session-b", T0.minusSeconds(19)),
+                        suggestion("mbank_suggestion_click", "s-1", "e-1", "user-a", "session-a", T0.minusSeconds(10)),
+                        suggestion("mbank_suggestion_click", "s-2", "e-2", "user-a", "session-a", T0.minusSeconds(5))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(2.0 / 4.0);
+    }
+
+    @Test
+    void suggestionCountReturnsZeroWhenPromptsWereShownButNeverClicked() {
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("BUS-007", "ai.agent.suggestion.prompt.click.count"),
+                List.of(suggestion("mbank_suggestion_impression", "s-1", "e-1", "user-a", T0.minusSeconds(10))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points().get(result.points().size() - 1).value()).isZero();
+    }
+
+    @Test
+    void fallbackAndChitchatCountOncePerTurnAndRateUsesAllTerminalTurns() {
+        MetricQueryResult count = BusinessEventFunnelQuery.evaluate(
+                query("BUS-002", "ai.agent.fallback_or_chitchat.count"),
+                List.of(
+                        outcome("t-1", "fallback", T0.minusSeconds(40)),
+                        outcome("t-1", "fallback", T0.minusSeconds(39)),
+                        outcome("t-2", "chitchat", T0.minusSeconds(30)),
+                        outcome("t-3", "completed", T0.minusSeconds(20))),
+                T0,
+                Duration.ofMinutes(10));
+        MetricQueryResult rate = BusinessEventFunnelQuery.evaluate(
+                query("BUS-003", "ai.agent.fallback_or_chitchat.rate"),
+                List.of(
+                        outcome("t-1", "fallback", T0.minusSeconds(40)),
+                        outcome("t-1", "fallback", T0.minusSeconds(39)),
+                        outcome("t-2", "chitchat", T0.minusSeconds(30)),
+                        outcome("t-3", "completed", T0.minusSeconds(20))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(count.points().get(count.points().size() - 1).value()).isEqualTo(2.0);
+        assertThat(rate.points().get(rate.points().size() - 1).value()).isEqualTo(2.0 / 3.0);
+    }
+
+    @Test
+    void cancelledAndErrorTurnsDoNotEnterFallbackCohort() {
+        MetricQueryResult count = BusinessEventFunnelQuery.evaluate(
+                query("BUS-002", "ai.agent.fallback_or_chitchat.count"),
+                List.of(
+                        outcome("t-1", "fallback", T0.minusSeconds(40)),
+                        outcome("t-2", "cancelled", T0.minusSeconds(30)),
+                        outcome("t-3", "error", T0.minusSeconds(20))),
+                T0,
+                Duration.ofMinutes(10));
+        MetricQueryResult rate = BusinessEventFunnelQuery.evaluate(
+                query("BUS-003", "ai.agent.fallback_or_chitchat.rate"),
+                List.of(
+                        outcome("t-1", "fallback", T0.minusSeconds(40)),
+                        outcome("t-2", "cancelled", T0.minusSeconds(30)),
+                        outcome("t-3", "error", T0.minusSeconds(20))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(count.points().get(count.points().size() - 1).value()).isEqualTo(1.0);
+        assertThat(rate.points().get(rate.points().size() - 1).value()).isEqualTo(1.0);
+    }
+
     private static MetricQuery query(String metricId, String canonicalName) {
         return new MetricQuery(
                 metricId,
@@ -141,6 +233,30 @@ class BusinessEventFunnelQueryTest {
         event.setSessionId("session-" + userId);
         event.setChannel(channel);
         event.setCreatedAt(createdAt);
+        return event;
+    }
+
+    private static BusinessEvent suggestion(
+            String type, String suggestionId, String exposureId, String userId, Instant createdAt) {
+        BusinessEvent event = event(type, userId, createdAt);
+        event.setSuggestionId(suggestionId);
+        event.setExposureId(exposureId);
+        event.setEventId(type + "-" + exposureId + "-" + createdAt.getEpochSecond());
+        return event;
+    }
+
+    private static BusinessEvent suggestion(
+            String type, String suggestionId, String exposureId, String userId, String sessionId, Instant createdAt) {
+        BusinessEvent event = suggestion(type, suggestionId, exposureId, userId, createdAt);
+        event.setSessionId(sessionId);
+        return event;
+    }
+
+    private static BusinessEvent outcome(String turnId, String result, Instant createdAt) {
+        BusinessEvent event = event("mbank_turn_outcome", "user-a", createdAt);
+        event.setTurnId(turnId);
+        event.setResult(result);
+        event.setEventId("outcome-" + turnId + "-" + createdAt.getEpochSecond());
         return event;
     }
 }

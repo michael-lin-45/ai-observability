@@ -3,8 +3,7 @@
 <html lang="zh-CN"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bank AI Observability — V25.9 · Trace 聚焦双轨 · 方案B 金融驾驶舱</title>
-<link href="./可观测DEMO-v25.9-WorkBuddy-0903-方案B金融风_files/css2" rel="stylesheet">
-<script src="./可观测DEMO-v25.9-WorkBuddy-0903-方案B金融风_files/echarts.min.js.download"></script>
+<script src="./assets/echarts.min.js"></script>
 <style>
 :root{
 --primary:#1677ff;--primary-bg:#e6f4ff;--success:#52c41a;--warning:#faad14;--error:#ff4d4f;--purple:#722ed1;--cyan:#13c2c2;
@@ -153,6 +152,26 @@ body{font-family:var(--font);background:var(--bg-layout);-webkit-font-smoothing:
 .metric-card:hover,.insight-mini:hover,.alert-card:hover,.health-list-item:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(15,23,42,.08)}
 .card{background:linear-gradient(180deg,#fff,#fbfcfd);border:1px solid #e8eaf0}
 
+/* ===== v25.9b 总览卡片紧凑化 + 诊断摘要 4 卡（对齐 8765/dashboard DiagnosisSummary4Cards / MetricCard） ===== */
+.metric-card{padding:14px 16px}
+.metric-card .metric-label{margin-bottom:6px}
+.metric-card .metric-value{font-size:24px}
+.metric-card .metric-delta{margin-top:2px}
+.metric-mini-chart{height:36px;margin-top:8px}
+.zone{margin-bottom:16px}
+.tag-rag{background:#e6fffb;color:var(--rag-deep)}
+.diag-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.diag-card{border-radius:8px;padding:12px 14px;cursor:pointer;border-left:3px solid var(--border-strong);transition:box-shadow .2s}
+.diag-card:hover{box-shadow:0 4px 12px rgba(0,0,0,.1)}
+.diag-card .d-name{font-size:11px;font-weight:600;margin-bottom:8px}
+.diag-card .d-val{font-family:var(--mono);font-size:24px;font-weight:800;line-height:1.1}
+.diag-card .d-sub{font-size:11px;color:rgba(0,0,0,.45);margin-top:6px}
+.diag-perf{background:#fff7f7;border-left-color:#ffccc7}.diag-perf .d-name,.diag-perf .d-val{color:var(--error)}
+.diag-acc{background:#fffbe6;border-left-color:#ffe58f}.diag-acc .d-name,.diag-acc .d-val{color:var(--warning)}
+.diag-conv{background:#faf5ff;border-left-color:#d3adf7}.diag-conv .d-name,.diag-conv .d-val{color:var(--purple)}
+.diag-sat{background:#f6ffed;border-left-color:#b7eb8f}.diag-sat .d-name,.diag-sat .d-val{color:var(--success)}
+
+
 /* Data Health Credibility Card */
 .health-card{display:flex;gap:22px;align-items:center;padding:18px 22px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:16px;box-shadow:var(--shadow-card)}
 .health-ring{position:relative;width:88px;height:88px;flex-shrink:0;border-radius:50%;background:conic-gradient(var(--success) 0% 78%,#e8eaf0 78% 100%)}
@@ -278,56 +297,40 @@ body{font-family:var(--font);background:var(--bg-layout);-webkit-font-smoothing:
 
 <!-- OVERVIEW -->
 <div class="page" id="p-overview">
-  <!-- 诊断摘要：四大维度一眼看全（点击下钻到智能诊断 TAB） -->
-  <div class="card" style="margin-bottom:16px;border:1px solid var(--border);background:#fff">
-    <div class="card-header"><div class="card-title">📊 诊断摘要</div><span class="text-sm text-muted">自动跨 TAB 聚合 · 近 6h 窗口</span></div>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:0 8px 8px">
-      <div style="text-align:center;padding:12px 8px;background:#fff7f7;border-radius:var(--radius-sm);border:1px solid #ffccc7;cursor:pointer" onclick="gotoInsightTab('diagnosis')">
-        <div style="font-size:11px;color:var(--error);font-weight:600;margin-bottom:4px">性能瓶颈</div>
-        <div style="font-size:24px;font-weight:800;color:var(--error)">2</div>
-        <div style="font-size:11px;color:var(--text-tertiary);margin-top:4px">理财咨询 P95 超标</div>
-      </div>
-      <div style="text-align:center;padding:12px 8px;background:#fffbe6;border-radius:var(--radius-sm);border:1px solid #ffe58f;cursor:pointer" onclick="gotoInsightTab('diagnosis')">
-        <div style="font-size:11px;color:var(--warning);font-weight:600;margin-bottom:4px">准确率风险</div>
-        <div style="font-size:24px;font-weight:800;color:var(--warning)">3</div>
-        <div style="font-size:11px;color:var(--text-tertiary);margin-top:4px">低置信度意图</div>
-      </div>
-      <div style="text-align:center;padding:12px 8px;background:#faf5ff;border-radius:var(--radius-sm);border:1px solid #d3adf7;cursor:pointer" onclick="gotoInsightTab('diagnosis')">
-        <div style="font-size:11px;color:var(--purple);font-weight:600;margin-bottom:4px">转化流失</div>
-        <div style="font-size:24px;font-weight:800;color:var(--purple)">1</div>
-        <div style="font-size:11px;color:var(--text-tertiary);margin-top:4px">参数提取阶段</div>
-      </div>
-      <div style="text-align:center;padding:12px 8px;background:#f6ffed;border-radius:var(--radius-sm);border:1px solid #b7eb8f;cursor:pointer" onclick="gotoInsightTab('satisfaction')">
-        <div style="font-size:11px;color:var(--success);font-weight:600;margin-bottom:4px">满意度</div>
-        <div style="font-size:24px;font-weight:800;color:var(--success)">4.1</div>
-        <div style="font-size:11px;color:var(--text-tertiary);margin-top:4px">↑ 0.2 较昨日</div>
-      </div>
+  <!-- 诊断摘要：四大风险维度一眼看全（v25.9b 对齐 8765/dashboard DiagnosisSummary4Cards：左色条 + 左对齐 + mono 大数；点击下钻到智能诊断 TAB） -->
+  <div class="zone" style="margin-bottom:16px">
+    <div class="zone-title">诊断摘要<span class="zone-tag tag-l1">跨 TAB 聚合</span><span style="font-size:11px;color:var(--text-tertiary);font-weight:400">近 6h 窗口</span><span style="margin-left:auto;font-size:12px;color:var(--primary);cursor:pointer;font-weight:500" onclick="gotoInsightTab('diagnosis')">查看智能诊断 →</span></div>
+    <div class="diag-grid">
+      <div class="diag-card diag-perf" onclick="gotoInsightTab('diagnosis')"><div class="d-name">性能瓶颈</div><div class="d-val">2</div><div class="d-sub">理财咨询 P95 超标</div></div>
+      <div class="diag-card diag-acc" onclick="gotoInsightTab('diagnosis')"><div class="d-name">准确率风险</div><div class="d-val">3</div><div class="d-sub">低置信度意图</div></div>
+      <div class="diag-card diag-conv" onclick="gotoInsightTab('diagnosis')"><div class="d-name">转化流失</div><div class="d-val">1</div><div class="d-sub">参数提取阶段</div></div>
+      <div class="diag-card diag-sat" onclick="gotoInsightTab('satisfaction')"><div class="d-name">满意度</div><div class="d-val">4.1</div><div class="d-sub">↑ 0.2 较昨日</div></div>
     </div>
   </div>
   <div class="zone"><div class="zone-title"><span class="zone-tag tag-l1">A</span> 系统健康 </div><div class="metric-grid">
-    <div class="metric-card" data-mid="USG-001"><div class="metric-label">访问用户量(DAU)<span class="trust trust-pending"> </span></div><div class="metric-value">1,324<span class="metric-unit">人</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼6.1%</div><div class="metric-sub">DAU 由 SessionBridge 上报 userId 去重</div><div class="metric-mini-chart" id="mini-A1" _echarts_instance_="ec_1788451540928" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="USG-002"><div class="metric-label">访问次数<span>📈</span></div><div class="metric-value">135,892<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼1.1%</div><div class="metric-sub">QPS=45次/s</div><div class="metric-mini-chart" id="mini-A2" _echarts_instance_="ec_1788451540929" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="AGT-001"><div class="metric-label">Agent 调用次数<span>🤖</span></div><div class="metric-value">4,072<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼2.3%</div><div class="metric-sub">H2 spans 真实计数</div><div class="metric-mini-chart" id="mini-A3" _echarts_instance_="ec_1788451540930" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
+    <div class="metric-card" data-mid="USG-001"><div class="metric-label">访问用户量(DAU)</div><div class="metric-value">1,324<span class="metric-unit">人</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼6.1%</div><div class="metric-mini-chart" id="mini-A1"></div></div>
+    <div class="metric-card" data-mid="USG-002"><div class="metric-label">访问次数<span>📈</span></div><div class="metric-value">135,892<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼1.1%</div><div class="metric-sub">QPS=45次/s</div><div class="metric-mini-chart" id="mini-A2"></div></div>
+    <div class="metric-card" data-mid="AGT-001"><div class="metric-label">Agent 调用次数<span>🤖</span></div><div class="metric-value">4,072<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼2.3%</div><div class="metric-mini-chart" id="mini-A3"></div></div>
   </div></div>
   <div class="zone"><div class="zone-title"><span class="zone-tag tag-l2">B</span> AI 性能 </div><div class="metric-grid">
-    <div class="metric-card" data-mid="RUN-014"><div class="metric-label">Token 调用量<span>🪙</span></div><div class="metric-value">2.4<span class="metric-unit">M</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▲9.1%</div><div class="metric-sub">输入 1.82M · 输出 0.52M</div><div class="metric-mini-chart" id="mini-B1" _echarts_instance_="ec_1788451540931" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="RUN-004"><div class="metric-label">首 Token 时延 P95<span>⏱</span></div><div class="metric-value">473<span class="metric-unit">ms</span></div><div class="metric-delta" style="color: rgb(255, 77, 79);">▲1.5%</div><div class="metric-sub">P50: 210ms · P99: 920ms</div><div class="metric-mini-chart" id="mini-B2" _echarts_instance_="ec_1788451540932" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="RUN-002"><div class="metric-label">P95 系统时延<span>⚡</span></div><div class="metric-value">698<span class="metric-unit">ms</span></div><div class="metric-delta" style="color: rgb(255, 77, 79);">▲2.3%</div><div class="metric-sub">P50: 210ms · P99: 920ms</div><div class="metric-mini-chart" id="mini-B3" _echarts_instance_="ec_1788451540933" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
+    <div class="metric-card" data-mid="RUN-014"><div class="metric-label">Token 调用量<span>🪙</span></div><div class="metric-value">2.4<span class="metric-unit">M</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▲9.1%</div><div class="metric-sub">输入 1.82M · 输出 0.52M</div><div class="metric-mini-chart" id="mini-B1"></div></div>
+    <div class="metric-card" data-mid="RUN-004"><div class="metric-label">首 Token 时延 P95<span>⏱</span></div><div class="metric-value">473<span class="metric-unit">ms</span></div><div class="metric-delta" style="color: rgb(255, 77, 79);">▲1.5%</div><div class="metric-sub">P50: 210ms · P99: 920ms</div><div class="metric-mini-chart" id="mini-B2"></div></div>
+    <div class="metric-card" data-mid="RUN-002"><div class="metric-label">P95 系统时延<span>⚡</span></div><div class="metric-value">698<span class="metric-unit">ms</span></div><div class="metric-delta" style="color: rgb(255, 77, 79);">▲2.3%</div><div class="metric-sub">P50: 210ms · P99: 920ms</div><div class="metric-mini-chart" id="mini-B3"></div></div>
   </div></div>
   <div class="zone"><div class="zone-title"><span class="zone-tag tag-l3">C</span> 智能体语义质量 </div><div class="metric-grid">
-    <div class="metric-card" data-mid="QLT-003"><div class="metric-label">意图识别综合正确率<span>🎯</span></div><div class="metric-value">94.6<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲6.9%</div><div class="metric-sub">各 Agent 汇总平均正确率 · L0 98.2% · L1 94.2%</div><div class="metric-mini-chart" id="mini-C1" _echarts_instance_="ec_1788451540934" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="QLT-025"><div class="metric-label">意图改写正确率<span>✍️</span></div><div class="metric-value">96.3<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲5.1%</div><div class="metric-sub">L1 意图改写平均正确率</div><div class="metric-mini-chart" id="mini-C2" _echarts_instance_="ec_1788451540935" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="QLT-024"><div class="metric-label">重路由比率（Reroute）<span>🔀</span></div><div class="metric-value">6.9<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▼2.8%</div><div class="metric-sub">意图识别错误后重路由</div><div class="metric-mini-chart" id="mini-C3" _echarts_instance_="ec_1788451540936" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
+    <div class="metric-card" data-mid="QLT-003"><div class="metric-label">意图识别综合正确率<span>🎯</span></div><div class="metric-value">94.6<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲6.9%</div><div class="metric-sub">L0 98.2% · L1 94.2%</div><div class="metric-mini-chart" id="mini-C1"></div></div>
+    <div class="metric-card" data-mid="QLT-025"><div class="metric-label">意图改写正确率<span>✍️</span></div><div class="metric-value">96.3<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲5.1%</div><div class="metric-mini-chart" id="mini-C2"></div></div>
+    <div class="metric-card" data-mid="QLT-024"><div class="metric-label">重路由比率（Reroute）<span>🔀</span></div><div class="metric-value">6.9<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▼2.8%</div><div class="metric-mini-chart" id="mini-C3"></div></div>
   </div></div>
   <div class="zone"><div class="zone-title"><span class="zone-tag tag-l4">D</span> 业务效果 </div><div class="metric-grid" style="grid-template-columns:repeat(3,1fr)">
-    <div class="metric-card" data-mid="BUS-012"><div class="metric-label">业务完成率 ✅</div><div class="metric-value">86.4<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(255, 77, 79);">▼9.9%</div><div class="metric-sub">success/(success+fail) 实时聚合</div><div class="metric-mini-chart" id="mini-D1" _echarts_instance_="ec_1788451540937" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="BUS-018"><div class="metric-label">业务引导办理次数 📲</div><div class="metric-value">1,301<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▲7.8%</div><div class="metric-sub">用户点击手机银行回复卡片次数汇总</div><div class="metric-mini-chart" id="mini-D2" _echarts_instance_="ec_1788451540938" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="BUS-001"><div class="metric-label">转人工次数 🧑‍💼</div><div class="metric-value">96<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼2.2%</div><div class="metric-sub">点击回复内"转人工"超链接次数</div><div class="metric-mini-chart" id="mini-D3" _echarts_instance_="ec_1788451540939" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
+    <div class="metric-card" data-mid="BUS-012"><div class="metric-label">业务完成率 ✅</div><div class="metric-value">86.4<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(255, 77, 79);">▼9.9%</div><div class="metric-mini-chart" id="mini-D1"></div></div>
+    <div class="metric-card" data-mid="BUS-018"><div class="metric-label">业务引导办理次数 📲</div><div class="metric-value">1,301<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▲7.8%</div><div class="metric-mini-chart" id="mini-D2"></div></div>
+    <div class="metric-card" data-mid="BUS-001"><div class="metric-label">转人工次数 🧑‍💼</div><div class="metric-value">96<span class="metric-unit">次</span></div><div class="metric-delta" style="color: rgb(140, 140, 140);">▼2.2%</div><div class="metric-mini-chart" id="mini-D3"></div></div>
   </div></div>
-  <div class="zone"><div class="zone-title"><span class="zone-tag tag-l4">E</span> 知识检索（RAG） </div><div class="metric-grid">
-    <div class="metric-card" data-mid="RUN-006" style="border-top:3px solid var(--rag)"><div class="metric-label">检索时延 P95<span>🔍</span></div><div class="metric-value" style="color:var(--rag-deep)">44<span class="metric-unit">ms</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▼6.8%</div><div class="metric-sub">重排 + 召回端到端 P95</div><div class="metric-mini-chart" id="mini-E1" _echarts_instance_="ec_1788451540940" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="QLT-008" style="border-top:3px solid var(--rag)"><div class="metric-label">命中率（Top-K）<span>🎯</span></div><div class="metric-value" style="color:var(--rag-deep)">88.5<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲9.4%</div><div class="metric-sub">Top-5 命中阈值 ≥0.7 占比</div><div class="metric-mini-chart" id="mini-E2" _echarts_instance_="ec_1788451540941" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
-    <div class="metric-card" data-mid="QLT-007" style="border-top:3px solid var(--rag)"><div class="metric-label">Top-K 相关性<span>📐</span></div><div class="metric-value" style="color:var(--rag-deep)">92.1<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲0.2%</div><div class="metric-sub">平均相关性评分（0~1）</div><div class="metric-mini-chart" id="mini-E3" _echarts_instance_="ec_1788451540942" style="user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0);"><div style="position: relative; width: 0px; height: 32px; padding: 0px; margin: 0px; border-width: 0px;"><canvas data-zr-dom-id="zr_0" width="0" height="48" style="position: absolute; left: 0px; top: 0px; width: 0px; height: 32px; user-select: none; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); padding: 0px; margin: 0px; border-width: 0px;"></canvas></div></div></div>
+  <div class="zone"><div class="zone-title"><span class="zone-tag tag-rag">E</span> 知识检索（RAG） </div><div class="metric-grid">
+    <div class="metric-card" data-mid="RUN-006" style="border-top:3px solid var(--rag)"><div class="metric-label">检索时延 P95<span>🔍</span></div><div class="metric-value" style="color:var(--rag-deep)">44<span class="metric-unit">ms</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▼6.8%</div><div class="metric-mini-chart" id="mini-E1"></div></div>
+    <div class="metric-card" data-mid="QLT-008" style="border-top:3px solid var(--rag)"><div class="metric-label">命中率（Top-K）<span>🎯</span></div><div class="metric-value" style="color:var(--rag-deep)">88.5<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲9.4%</div><div class="metric-mini-chart" id="mini-E2"></div></div>
+    <div class="metric-card" data-mid="QLT-007" style="border-top:3px solid var(--rag)"><div class="metric-label">Top-K 相关性<span>📐</span></div><div class="metric-value" style="color:var(--rag-deep)">92.1<span class="metric-unit">%</span></div><div class="metric-delta" style="color: rgb(82, 196, 26);">▲0.2%</div><div class="metric-mini-chart" id="mini-E3"></div></div>
   </div></div>
 </div>
 
@@ -387,16 +390,16 @@ body{font-family:var(--font);background:var(--bg-layout);-webkit-font-smoothing:
   <div class="filter-bar">
     <input class="filter-input" placeholder="user.id"><input class="filter-input" placeholder="session.id"><input class="filter-input" placeholder="trace.id">
     <select class="filter-select"><option>全部层级</option><option>L0</option><option>L1</option><option>L2</option></select>
-    <select class="filter-select"><option>全部状态</option><option>正常</option><option>异常</option><option>WAITING_SOURCE</option></select>
+    <select class="filter-select"><option>全部状态</option><option>正常</option><option>异常</option></select>
     <button class="btn-primary">查询</button>
-    <span class="text-muted" style="margin-left:auto;font-size:11px">静态 DEMO · 仅首行提供完整详情，其余行等待数据源</span>
+    <span class="text-muted" style="margin-left:auto;font-size:11px">静态 DEMO · 点击「查看」复用首行示例详情</span>
   </div>
   <div class="card" style="padding:0;overflow-x:auto">
     <table class="tbl" style="table-layout:fixed;min-width:980px;font-size:11px"><colgroup><col style="width:78px"><col style="width:68px"><col style="width:96px"><col style="width:112px"><col style="width:112px"><col style="width:62px"><col style="width:72px"><col style="width:64px"><col style="width:112px"><col style="width:60px"></colgroup><thead><tr><th>Trace ID</th><th>User ID</th><th>Session ID</th><th>Agents 链</th><th>意图链</th><th>耗时</th><th title="E2E 首响：Agent 入口收到请求至首次返回用户的时间；不是单次模型首 token">E2E 首响</th><th>Token</th><th>状态</th><th>操作</th></tr></thead><tbody>
       <tr onclick="openTraceDetail('c3d4e5f6')"><td class="mono">c3d4e5f6</td><td class="mono">u_8821</td><td class="mono link" onclick="sw('session');event.stopPropagation()">s_3f09a1b2</td><td class="mono">L0→WEALTH</td><td class="mono">WEALTH_CONSULT</td><td>11.52s</td><td>9.40s</td><td>7,448</td><td><span class="badge badge-warning">成功 · 含重试</span></td><td><button class="trace-view-btn" onclick="openTraceDetail('c3d4e5f6');event.stopPropagation()">查看</button></td></tr>
-      <tr><td class="mono">a1b2c3d4</td><td class="mono">u_8821</td><td class="mono">s_3f09a1b2</td><td class="mono">L0→TRANSFER</td><td class="mono">TRANSFER</td><td>UNAVAILABLE</td><td>UNAVAILABLE</td><td>UNAVAILABLE</td><td><span class="badge badge-info">WAITING_SOURCE</span></td><td><button class="trace-view-btn" disabled="" title="后端数据未接入" style="opacity:.45;cursor:not-allowed">待接入</button></td></tr>
-      <tr><td class="mono">d5e6f7a8</td><td class="mono">u_8821</td><td class="mono">s_3f09a1b2</td><td class="mono">L0→TRANSFER</td><td class="mono">FOLLOW_UP</td><td>UNAVAILABLE</td><td>UNAVAILABLE</td><td>UNAVAILABLE</td><td><span class="badge badge-info">WAITING_SOURCE</span></td><td><button class="trace-view-btn" disabled="" title="后端数据未接入" style="opacity:.45;cursor:not-allowed">待接入</button></td></tr>
-      <tr><td class="mono">test3r2</td><td class="mono">test3</td><td class="mono">test3</td><td class="mono">L0→CHAT</td><td class="mono">CHAT</td><td>UNAVAILABLE</td><td>UNAVAILABLE</td><td>UNAVAILABLE</td><td><span class="badge badge-error">异常 · 无详情源</span></td><td><button class="trace-view-btn" disabled="" title="后端数据未接入" style="opacity:.45;cursor:not-allowed">待接入</button></td></tr>
+      <tr onclick="openTraceDetail('c3d4e5f6')"><td class="mono">a1b2c3d4</td><td class="mono">u_8821</td><td class="mono link" onclick="sw('session');event.stopPropagation()">s_3f09a1b2</td><td class="mono">L0→TRANSFER</td><td class="mono">TRANSFER</td><td>3.28s</td><td>2.65s</td><td>3,842</td><td><span class="badge badge-warning">成功 · 参数追问</span></td><td><button class="trace-view-btn" onclick="openTraceDetail('c3d4e5f6');event.stopPropagation()">查看</button></td></tr>
+      <tr onclick="openTraceDetail('c3d4e5f6')"><td class="mono">d5e6f7a8</td><td class="mono">u_8821</td><td class="mono link" onclick="sw('session');event.stopPropagation()">s_3f09a1b2</td><td class="mono">L0→TRANSFER</td><td class="mono">FOLLOW_UP</td><td>2.14s</td><td>1.87s</td><td>2,364</td><td><span class="badge badge-success">成功</span></td><td><button class="trace-view-btn" onclick="openTraceDetail('c3d4e5f6');event.stopPropagation()">查看</button></td></tr>
+      <tr onclick="openTraceDetail('c3d4e5f6')"><td class="mono">b8c9d0e1</td><td class="mono">u_8821</td><td class="mono link" onclick="sw('session');event.stopPropagation()">s_3f09a1b2</td><td class="mono">L0→CHAT</td><td class="mono">CHAT</td><td>1.05s</td><td>0.86s</td><td>1,512</td><td><span class="badge badge-success">正常</span></td><td><button class="trace-view-btn" onclick="openTraceDetail('c3d4e5f6');event.stopPropagation()">查看</button></td></tr>
     </tbody></table>
   </div>
 </div>
@@ -1009,11 +1012,19 @@ function initAllCharts(){
   // RAG tab - 5 子指标趋势 + 检索质量子面板
   if(document.getElementById('chart-rag-trend'))reg('chart-rag-trend',{tooltip:{trigger:'axis'},legend:{data:['重排时延P95','召回文档数','RAG触发率','检索错误率','重排错误率'],textStyle:{fontSize:11}},grid:{left:50,right:50,top:30,bottom:30,containLabel:true},xAxis:{type:'category',data:['10:00','11:00','12:00','13:00','14:00','15:00','16:00']},yAxis:[{type:'value',name:'ms / 篇'},{type:'value',name:'%'}],series:[{name:'重排时延P95',type:'line',data:[52,49,47,46,45,44,45],itemStyle:{color:'#08979c'}},{name:'召回文档数',type:'line',data:[7.4,7.8,8.0,8.1,8.2,8.3,8.2],itemStyle:{color:'#13c2c2'}},{name:'RAG触发率',type:'line',yAxisIndex:1,data:[58,60,61,62,63,63,64],itemStyle:{color:'#722ed1'}},{name:'检索错误率',type:'line',yAxisIndex:1,data:[0.6,0.5,0.5,0.4,0.4,0.4,0.4],itemStyle:{color:'#ff4d4f'}},{name:'重排错误率',type:'line',yAxisIndex:1,data:[0.2,0.2,0.1,0.1,0.1,0.1,0.1],itemStyle:{color:'#faad14'}}]});
   if(document.getElementById('chart-rag-quality'))reg('chart-rag-quality',{tooltip:{trigger:'axis'},legend:{data:['Top-1','Top-3','Top-5'],textStyle:{fontSize:11}},grid:{left:40,right:20,top:30,bottom:30,containLabel:true},xAxis:{type:'category',data:['07-04','07-06','07-08','07-10']},yAxis:{type:'value',max:100,name:'%'},series:[{name:'Top-1',type:'line',data:[44,47,50,52],itemStyle:{color:'#08979c'}},{name:'Top-3',type:'line',data:[55,58,61,63],itemStyle:{color:'#13c2c2'}},{name:'Top-5',type:'line',data:[58,61,63,64],itemStyle:{color:'#722ed1'}}]});
-  // mini sparklines (含 Zone E)
-  ['mini-A1','mini-A2','mini-A3','mini-B1','mini-B2','mini-B3','mini-C1','mini-C2','mini-C3','mini-D1','mini-D2','mini-D3','mini-E1','mini-E2','mini-E3'].forEach((id,i)=>{const el=document.getElementById(id);if(el)reg(id,{grid:{top:2,bottom:2,left:0,right:0},xAxis:{type:'category',show:false,data:[1,2,3,4,5,6,7]},yAxis:{show:false,type:'value'},series:[{type:'line',data:[10,14,12,18,16,20,22].map(v=>v+(i%3)),smooth:true,lineStyle:{width:2,color:['#1677ff','#52c41a','#722ed1','#08979c'][i%4]},areaStyle:{opacity:0.1}}]});});
+  /* v25.9b 总览 ABCDE 迷你趋势：与卡片数值同源（genSeq 24h 确定性序列，卡片曲线末点=当前值）；
+     渐变面积平滑折线对齐 8765/dashboard MetricCard+MiniSpark；颜色按 Zone 主题（A-E） */
+  const ZONE_COLOR={A:'#1677ff',B:'#722ed1',C:'#52c41a',D:'#d48806',E:'#08979c'};
+  const rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';};
+  document.querySelectorAll('#p-overview .metric-card[data-mid]').forEach(card=>{
+    const el=card.querySelector('.metric-mini-chart'); if(!el)return;
+    const m=METRICS.find(x=>x.id===card.dataset.mid); if(!m)return;
+    const seq=genSeq(m,'24h');
+    const c=ZONE_COLOR[el.id.split('-')[1][0]]||'#1677ff';
+    reg(el.id,{grid:{top:3,bottom:2,left:0,right:0},xAxis:{type:'category',show:false,data:seq.map((_,i)=>i)},yAxis:{show:false,type:'value',min:v=>Math.floor(v.min*0.85),max:v=>Math.ceil(v.max*1.15)},series:[{type:'line',data:seq,smooth:true,symbol:'none',lineStyle:{width:1.5,color:c},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:rgba(c,0.15)},{offset:1,color:rgba(c,0.01)}])}}]});
+  });
 }
 window.addEventListener('resize',()=>charts.forEach(c=>c.resize()));
-initAllCharts();
 
 /* ═══════════ v25 指标明细库 + AI洞察覆盖全景 ═══════════ */
 /* 数据源：《AI_Agent可观测指标体系_整合_0819+安全.xlsx》指标字典 v2.1-2026-08-05（84 原子指标）
@@ -1146,7 +1157,16 @@ function catSort(val,el){
 }
 
 /* v25.4 变更：移除 CAT_GROUPS 硬编码对比组（"留存率/Token 用量/端到端时延..." 等 17 个），统一按指标字典 sub_dimension 二级维度名分组展示，避免"留存率 7 日/30 日 cohort 对比"等非字典名混杂在"会话与留存"等字典名中；详情弹窗聚合约束 chip fallback 文案由"口径可比才并列"兜底 */
-METRICS.forEach(m=>{m.seq=genSeq(m,'24h');m.cur=m.seq[m.seq.length-1];m.prev=m.seq[0];});
+/* v25.9c 波动分级（总览 ABCDE 与实时监控页同源生效）：
+   小 0.55——稳定耗时/调用类；大 2+——QPS 流量、P95 时延、小计数等天然跳变指标。
+   B/C/D 三区按反馈整体上调（正确率类因 base>90% 抖动减半，vol 需更高才有可见起伏）；
+   未点名的指标按 id 哈希自动三档分布，避免整屏同一波动幅度。 */
+const VOL_MAP={'QLT-003':1.6,'QLT-025':1.6,'QLT-024':2.2,'RUN-014':2.2,'RUN-004':2.6,'RUN-002':2.6,'BUS-012':2.2,'BUS-018':2.2,'BUS-001':2.4,'USG-002':2.0};
+const VOL_SMALL=['RUN-006','AGT-001'];
+METRICS.forEach(m=>{
+  m.vol=VOL_MAP[m.id]||(VOL_SMALL.includes(m.id)?0.55:(hashSeed(m.id)%3===0?0.7:hashSeed(m.id)%3===1?1.0:1.7));
+  m.seq=genSeq(m,'24h');m.cur=m.seq[m.seq.length-1];m.prev=m.seq[0];
+});
 /* 确定性 PRNG（mulberry32）：同 seed 恒同序列 */
 function seededRnd(seed){
   let a=seed>>>0;
@@ -1170,24 +1190,31 @@ function genSeq(m, range){
   const seed=hashSeed(m.id+'|'+rng+'|'+(m.slice||'all'));
   const r=seededRnd(seed);
   const isPct=(m.unitD==='%'||m.unit==='%');
-  /* 找到本指标命中且时间点>=场景起始的场景影响 */
+  /* 高位百分比指标（base>90%）抖动减半：贴近 100% 时不长时间贴顶出平顶 */
+  const amp=(isPct&&base>90)?0.5:1;
+  /* 波动分级（v25.9c）：m.vol 缩放抖动幅度、反比缩放均值回归——大档更"漂"，小档更贴均线 */
+  const vol=m.vol||1;
+  /* 当前值锚点：先消耗一次随机数固定末值（同 seed 恒同序列） */
+  const anchor=isPct?Math.min(100,Math.round(base*(0.98+r()*0.04)*10)/10):Math.round(base*(0.98+r()*0.08)*10)/10;
   const evt=SCENARIOS.find(s=>s.affect[m.id]);
+  const evtIdx=evt?Math.floor(evt.time*(n-1)):-1;
+  const f=evt?evt.affect[m.id]:1;
   const arr=[];
+  let v=base*(0.96+r()*0.08);
   for(let i=0;i<n;i++){
-    let v=base*(0.90+r()*0.20);                       /* 基线波动（确定性） */
-    if(evt && i>=Math.floor(evt.time*(n-1))){          /* 场景影响：事件后按系数抬升/下降 */
-      const f=evt.affect[m.id];
-      v=base*((0.90+r()*0.20)*f);
-      /* 事件后单调趋近目标，模拟"变化后持续" */
-      const t=(i-Math.floor(evt.time*(n-1)))/(n-1-Math.floor(evt.time*(n-1)));
-      v=base*(f-(f-1)*(1-t)*(1-t));                    /* ease-out 到目标倍率 */
+    const lvl=(evt&&i>=evtIdx)?base*f:base;            /* 场景影响：事件后平台水位整体抬升/下降 */
+    if(i===evtIdx){ v=lvl*(0.97+r()*0.06); }           /* 事件点一次性台阶跳变，随后在新水位波动（非渐变抛物线） */
+    else if(i>0){
+      /* 均值回归随机游走 + 双频抖动：有起伏趋势，避免白噪声锯齿与水平直线 */
+      v+=(lvl-v)*(0.12/vol)+amp*vol*((r()-0.5)*base*0.07+(r()-0.5)*base*0.02);
     }
     if(m.dir==='down') v=Math.max(v,base*0.5);
     if(m.dir==='up') v=Math.min(Math.max(v,base*0.55),isPct?100:base*1.18);
     if(isPct) v=Math.min(Math.max(v,0),100);
-    arr.push(Math.round(v*10)/10);
+    arr.push(Math.round(v*10000)/10000);               /* 保留小基数指标（base<1）波形，显示层各自圆整 */
   }
-  arr[n-1]=isPct?Math.min(100,Math.round(base*(0.98+r()*0.04)*10)/10):Math.round(base*(0.98+r()*0.08)*10)/10;
+  /* 末 3 点向当前值锚点平滑过渡，避免末点单点悬崖 */
+  for(let k=0;k<3;k++){ const w=(3-k)/3; const idx=n-1-k; arr[idx]=Math.round((arr[idx]*(1-w)+anchor*w)*10000)/10000; }
   return arr;
 }
 function round1(x){return Math.round(x*10)/10;}
@@ -1389,6 +1416,8 @@ setInterval(()=>{
 
 if(document.getElementById('cat-body')){catD2Bar();catRender();}
 if(document.querySelectorAll('.metric-card[data-mid]').length) syncAllValues();
+/* 首次图表初始化挪到 METRICS/genSeq 定义之后：迷你趋势直接读同源序列（v25.9b） */
+initAllCharts();
 window.__DBG={METRICS:METRICS,genSeq:genSeq,fmtVal:fmtVal,deltaSemantic:deltaSemantic,SCENARIOS:SCENARIOS};
 </script>
 <!--TVD-FRAGMENT-START-->

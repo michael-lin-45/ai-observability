@@ -671,19 +671,29 @@ describe('0906 四轮 慢标 / token / IO / 运行视图箭头', () => {
     expect(mainLlm).toHaveLength(0);
   });
 
-  test('UT-GRAPH-02 副标题仅图例；有 LLM 附属时无 badge', () => {
+  test('UT-GRAPH-02 副标题为类型 · 耗时；无灰框；LLM 默认竖挂往返', () => {
     openDrawer();
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     const svg = screen.getByTestId('tvd-gsvg');
-    const subs = [...svg.querySelectorAll('.g-nsub')].map((el) => el.textContent);
-    expect(subs.length).toBeGreaterThan(0);
-    subs.forEach((t) => {
-      expect(t).not.toMatch(/L0-Domain|extractParams|qwen/i);
-      expect(t).not.toMatch(/ · /);
+    const nodeSubs = [...svg.querySelectorAll('.g-node:not([data-llm-branch]) .g-nsub')].map((el) => el.textContent);
+    expect(nodeSubs.length).toBeGreaterThan(0);
+    nodeSubs.forEach((t) => {
+      expect(t).not.toMatch(/%/);
+      expect(t).toMatch(/ · /);
+      expect(t).not.toMatch(/extractParams|qwen/i);
     });
-    expect(svg.querySelector('[data-nodeid="extractParams"] .g-bdgtxt')).toBeNull();
-    expect(svg.querySelector('[data-nodeid="extractParams"] [data-testid="tvd-g-badge"]')).toBeNull();
-    expect(svg.querySelector('[data-llm-branch="true"]')).toBeTruthy();
+    expect(svg.querySelector('[data-testid="tvd-g-badge"]')).toBeNull();
+    const parent = svg.querySelector('[data-nodeid="extractParams"]');
+    const llm = svg.querySelector('[data-llm-branch="true"]');
+    expect(parent).toBeTruthy();
+    expect(llm).toBeTruthy();
+    expect(llm.getAttribute('data-llm-attach')).toBe('below');
+    expect(llm.getAttribute('data-llm-side')).toBe('bottom');
+    expect(llm.querySelectorAll('path.g-edge-llm')).toHaveLength(2);
+    const parentY = Number(parent.querySelector('rect')?.getAttribute('y') || 0);
+    const parentH = Number(parent.querySelector('rect')?.getAttribute('height') || 0);
+    const llmY = Number(llm.querySelector('rect')?.getAttribute('y') || 0);
+    expect(llmY).toBeGreaterThan(parentY + parentH);
   });
 });
 
@@ -839,17 +849,18 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     expect(exX).toBeGreaterThanOrEqual(clusterX);
   });
 
-  test('UT-TGL-01 按状态着色默认生效但不占工具栏；展开原子步骤默认关', () => {
+  test('UT-TGL-01 按状态着色默认生效但不占工具栏；展开原子步骤默认开（0910 改）', () => {
     render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     expect(screen.queryByTestId('tvd-gcolor')).toBeNull();
     const extract = screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="extractParams"] .g-box');
     expect(extract?.style.fill || extract?.getAttribute('fill') || '').toMatch(/240,\s*253,\s*244|#f0fdf4|#fafafa/);
     const expandBtn = screen.getByTestId('tvd-gexpand');
+    expect(expandBtn).toHaveClass('on');
+    expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(expandBtn);
     expect(expandBtn).toHaveClass('off');
     expect(expandBtn).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(expandBtn);
-    expect(expandBtn).toHaveClass('on');
   });
 
   test('UT-KIND-01 类型芯片独立显隐，隐藏而非变淡', () => {
@@ -872,7 +883,7 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     expect(agent.textContent).not.toMatch(/Agent/);
   });
 
-  test('展开原子步骤后同层节点让出 LLM 高度', () => {
+  test('展开原子步骤后同层节点让出 LLM 高度（默认开，不再先点开关）', () => {
     const trace = transferDefTrace();
     const graph = trace.spanTree[0].children.find((c) => c.spanKind === 'GRAPH_RUN');
     graph.children.push({
@@ -899,7 +910,6 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     );
     render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
-    fireEvent.click(screen.getByTestId('tvd-gexpand'));
     const svg = screen.getByTestId('tvd-gsvg');
     const askY = Number(svg.querySelector('[data-nodeid="askAmount"] rect')?.getAttribute('y') || 0);
     const llmRect = svg.querySelector('[data-llm-branch="true"] rect');
@@ -908,6 +918,46 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     const nextY = Number(svg.querySelector('[data-nodeid="executeTransfer"] rect')?.getAttribute('y') || 0);
     expect(llmY).toBeGreaterThan(askY);
     expect(nextY).toBeGreaterThanOrEqual(llmY + llmH);
+  });
+
+  test('UT-ZOOM-01 缩放步进 10%：100→110→120，反向回退', () => {
+    render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('100%');
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('110%');
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('120%');
+    fireEvent.click(screen.getByTestId('tvd-gzoom-out'));
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('110%');
+  });
+
+  test('UT-GSET-01 图设置会话缓存：切瀑布 TAB 往返，缩放/展开不回退默认', () => {
+    render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    fireEvent.click(screen.getByTestId('tvd-gexpand')); // 默认开 → 关
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('120%');
+    expect(screen.getByTestId('tvd-gexpand')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByTestId('tvd-tabwf'));
+    expect(screen.queryByTestId('tvd-graphview')).toBeNull();
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('120%');
+    expect(screen.getByTestId('tvd-gexpand')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('UT-GSET-02 会话边界：换 trace 后缩放/展开回默认', () => {
+    const { rerender } = render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    fireEvent.click(screen.getByTestId('tvd-gexpand'));
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('120%');
+    rerender(<TraceDetailDrawer visible trace={{ ...transferDefTrace(), traceId: 'next-trace' }} onClose={() => {}} />);
+    // hash 仍为 view=graph → 停留运行视图，但设置恢复默认
+    expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('100%');
+    expect(screen.getByTestId('tvd-gexpand')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('画布左键拖动进入平移态', () => {
@@ -1080,7 +1130,7 @@ describe('0907 多意图 composite 运行路径画布', () => {
     expect(svg.querySelector('[data-nodeid="executePortfolioCompare"]')).toBeTruthy();
   });
 
-  test('竖列节点不在正下方画耗时条，副标题改展示耗时', () => {
+  test('竖列节点不在正下方画耗时条，副标题为类型 · 耗时', () => {
     render(<TraceDetailDrawer visible trace={orchTrace()} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     const svg = screen.getByTestId('tvd-gsvg');
@@ -1088,10 +1138,12 @@ describe('0907 多意图 composite 运行路径画布', () => {
     expect(extracts.length).toBeGreaterThan(0);
     extracts.forEach((el) => {
       expect(el.querySelector('[data-testid="tvd-g-badge"]')).toBeNull();
-      expect(el.querySelector('.g-nsub').textContent).toMatch(/\d+(ms|s)/);
+      expect(el.querySelector('.g-nsub').textContent).toMatch(/图节点 · \d+(ms|s)/);
+      expect(el.querySelector('.g-nsub').textContent).not.toMatch(/%/);
     });
     const last = svg.querySelector('[data-nodeid="executePortfolioCompare"]');
-    expect(last.querySelector('[data-testid="tvd-g-badge"]')).toBeTruthy();
+    expect(last.querySelector('[data-testid="tvd-g-badge"]')).toBeNull();
+    expect(last.querySelector('.g-nsub').textContent).toMatch(/图节点 · \d+(ms|s)/);
   });
 });
 

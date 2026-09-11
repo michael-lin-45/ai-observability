@@ -646,6 +646,10 @@ export function shouldCompactTree(rowCount, viewportHeight, headerPx = TREE_HEAD
 
 export function ioEmptyReason(span, tone = 'in') {
   const side = tone === 'in' ? '输入' : '输出';
+  const errType = span && span.attributes ? span.attributes['error.type'] : null;
+  if (span && span.type === 'llm' && tone === 'out' && errType === 'empty_response') {
+    return '模型没有返回文本（error.type=empty_response）。ReAct 调工具的那一轮正文常为空；若结构树随后有 L2 子图，说明工具已执行，不是采集漏了。';
+  }
   if (span && span.type === 'node') {
     return `该图节点未采集到状态${side}（旧 trace 无 graph.node.input/output）`;
   }
@@ -783,9 +787,11 @@ function isL0Entry(span) {
   return /^L0-DomainRouter$/i.test(name) || /^agent\.router\s+L0/i.test(name);
 }
 
-function isHoistableLayerEntry(span) {
+function isHoistableLayerEntry(span, byId) {
   if (!span) return false;
-  if (span.type === 'graph') return true;
+  if (span.type === 'graph') {
+    return !spanAncestors(span, byId).some((a) => a.type === 'graph');
+  }
   const name = String(span.name || '');
   return /^(L1)-(ContextRouter|SubGraphRouter|ChatService|OrchDecomposer)$/i.test(name)
     || /^agent\.router\s+L1/i.test(name);
@@ -901,11 +907,34 @@ export function graphRunSpans(tvd) {
  */
 export function isCompositeRunPath(tvd) {
   if (!tvd) return false;
-  const runs = graphRunSpans(tvd);
+  const runs = topLevelGraphRuns(tvd);
   if (runs.length > 1) return true;
   const ids = new Set(runs.map(graphIdOf).filter(Boolean));
   if (ids.size > 1) return true;
   return String(tvd.traceMeta?.intent || '').toUpperCase() === 'ORCHESTRATION';
+}
+
+/** 挂在另一张 GRAPH_RUN 下面的子图（如 transfer_agent 里的 TransferGraph）。 */
+export function isNestedGraphRun(span, tvd) {
+  if (!span || span.type !== 'graph') return false;
+  return spanAncestors(span, tvd && tvd.byId).some((a) => a.type === 'graph');
+}
+
+export function topLevelGraphRuns(tvd) {
+  return graphRunSpans(tvd).filter((s) => !isNestedGraphRun(s, tvd));
+}
+
+export function spawningGraphNode(runSpan, tvd) {
+  return spanAncestors(runSpan, tvd && tvd.byId).find((a) => a.type === 'node') || null;
+}
+
+export function nestedGraphRunsOf(nodeSpan, tvd) {
+  if (!nodeSpan) return [];
+  return graphRunSpans(tvd).filter((run) => {
+    if (!isNestedGraphRun(run, tvd)) return false;
+    const spawn = spawningGraphNode(run, tvd);
+    return spawn && spawn.id === nodeSpan.id;
+  });
 }
 
 function spanAncestors(span, byId) {
@@ -978,6 +1007,7 @@ export function buildCompositeSlots(tvd) {
       slots.push({ kind: 'orch', span: pending[0], llms: pending });
     }
     if (anc.kind === 'graph') {
+      if (isNestedGraphRun(anc.span, tvd)) continue;
       slots.push({ kind: 'graph', span: anc.span, nodes: graphNodesOfRun(anc.span) });
     } else {
       slots.push({ kind: 'layer', span: anc.span });
@@ -1017,10 +1047,11 @@ export function flattenLayerSiblings(spans) {
     walk(id);
     return out;
   };
+  const byId = new Map(spans.map((s) => [s.id, s]));
   for (const l0 of spans.filter(isL0Entry)) {
     const hoistParent = l0.parentId;
     for (const desc of descendantsOf(l0.id)) {
-      if (isHoistableLayerEntry(desc)) desc.parentId = hoistParent;
+      if (isHoistableLayerEntry(desc, byId)) desc.parentId = hoistParent;
     }
   }
   return spans;
@@ -1039,7 +1070,9 @@ export const GRAPH_COMPOSITE_COL_GAP = GRAPH_LAYER_GAP_X + 56;
 export const GRAPH_END_GAP = 40;
 export const GRAPH_SAT_W = 118;
 export const GRAPH_SAT_H = 36;
-/** 父节点底边到第一颗卫星顶边。 */
+/** 父节点侧缘到卫星盒。 */
+export const GRAPH_SAT_SIDE_GAP = 14;
+/** 父节点底边到第一颗卫星顶边（仅旧竖挂计算）。 */
 export const GRAPH_SAT_GAP = 20;
 /** 卫星顶边到下一颗卫星顶边。 */
 export const GRAPH_SAT_PITCH = 56;
@@ -1062,6 +1095,208 @@ export function satelliteTop(parentY, index = 0) {
   return parentY + GRAPH_NODE_H + GRAPH_SAT_GAP + index * GRAPH_SAT_PITCH;
 }
 
+export function satelliteSideBox(parent, side, index = 0) {
+  const y = (parent.y || 0) + (GRAPH_NODE_H - GRAPH_SAT_H) / 2 + index * GRAPH_SAT_PITCH;
+  const x = side === 'left'
+    ? (parent.x || 0) - GRAPH_SAT_SIDE_GAP - GRAPH_SAT_W
+    : (parent.x || 0) + (parent.w || GRAPH_NODE_W) + GRAPH_SAT_SIDE_GAP;
+  return { x, y, w: GRAPH_SAT_W, h: GRAPH_SAT_H, side };
+}
+
+export function satelliteBelowBox(parent, index = 0) {
+  return {
+    x: (parent.x || 0) + ((parent.w || GRAPH_NODE_W) - GRAPH_SAT_W) / 2,
+    y: satelliteTop(parent.y || 0, index),
+    w: GRAPH_SAT_W,
+    h: GRAPH_SAT_H,
+    side: 'bottom',
+  };
+}
+
+function rectsOverlap(a, b, pad = 2) {
+  return a.x < b.x + b.w + pad && a.x + a.w + pad > b.x
+    && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+}
+
+function sameItem(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.idx != null && b.idx != null) return a.idx === b.idx;
+  const aid = a.id || a.defNode?.id;
+  const bid = b.id || b.defNode?.id;
+  return aid != null && aid === bid;
+}
+
+function itemId(item) {
+  if (!item) return null;
+  if (item.id != null) return item.id;
+  if (item.defNode && item.defNode.id != null) return item.defNode.id;
+  return item.idx;
+}
+
+function edgeOther(e, item, items = []) {
+  const idx = item?.idx;
+  const id = itemId(item);
+  let otherKey = null;
+  if (idx != null && (e.from === idx || e.to === idx)) {
+    otherKey = e.from === idx ? e.to : e.from;
+    if (items[otherKey]) return items[otherKey];
+  }
+  if (id != null && (e.from === id || e.to === id)) {
+    otherKey = e.from === id ? e.to : e.from;
+    return (items || []).find((n) => itemId(n) === otherKey) || items[otherKey] || null;
+  }
+  return null;
+}
+
+function edgeTouches(e, item) {
+  const idx = item?.idx;
+  const id = itemId(item);
+  return (idx != null && (e.from === idx || e.to === idx))
+    || (id != null && (e.from === id || e.to === id));
+}
+
+function occupiedPorts(item, items = [], edges = []) {
+  const sides = new Set();
+  (edges || []).forEach((e) => {
+    const other = edgeOther(e, item, items);
+    if (!other) return;
+    const fromHere = (item.idx != null && e.from === item.idx)
+      || (itemId(item) != null && e.from === itemId(item));
+    const side = fromHere
+      ? (e.fromSide || defaultFromSide(item, other))
+      : (e.toSide || defaultToSide(item, other));
+    if (side) sides.add(side);
+  });
+  const hasOut = (edges || []).some((e) => {
+    if (e.backedge || e.skip) return false;
+    if (item.idx != null && e.from === item.idx) return true;
+    return itemId(item) != null && e.from === itemId(item);
+  });
+  if ((edges || []).length && !hasOut) sides.add('right');
+  return sides;
+}
+
+function rectHitsItems(box, item, items = []) {
+  return (items || []).some((other) => {
+    if (!other || sameItem(other, item)) return false;
+    return rectsOverlap(box, {
+      x: other.x || 0,
+      y: other.y || 0,
+      w: other.w || GRAPH_NODE_W,
+      h: other.h || GRAPH_NODE_H,
+    });
+  });
+}
+
+function belowBlocked(item, items = [], edges = []) {
+  if (rectHitsItems(satelliteBelowBox(item), item, items)) return true;
+  return (edges || []).some((e) => {
+    if (!edgeTouches(e, item)) return false;
+    const other = edgeOther(e, item, items);
+    if (!other) return false;
+    return Math.abs((other.x || 0) - (item.x || 0)) < 1
+      && (other.y || 0) > (item.y || 0) + 8;
+  });
+}
+
+function sideBlocked(item, side, items = [], edges = []) {
+  if (occupiedPorts(item, items, edges).has(side)) return true;
+  return rectHitsItems(satelliteSideBox(item, side), item, items);
+}
+
+/**
+ * LLM 挂点：
+ * 1. 下方走廊空闲 → 竖挂（纵向往返两根线）；
+ * 2. 下方被同列节点/向下主路径占用 → 侧挂（水平往返两根线）；
+ * 3. 侧挂选边：嵌套子图在右 → 左；右边已被主路径/END 占用或会撞节点 → 左；否则右。
+ */
+export function pickSatelliteAttach(item, items = [], edges = []) {
+  if ((item?.nested || []).length) {
+    if (!sideBlocked(item, 'left', items, edges)) return { mode: 'side', side: 'left' };
+    if (!belowBlocked(item, items, edges)) return { mode: 'below', side: 'bottom' };
+    return { mode: 'side', side: 'right' };
+  }
+  if (!belowBlocked(item, items, edges)) return { mode: 'below', side: 'bottom' };
+  if (!sideBlocked(item, 'right', items, edges)) return { mode: 'side', side: 'right' };
+  if (!sideBlocked(item, 'left', items, edges)) return { mode: 'side', side: 'left' };
+  return { mode: 'below', side: 'bottom' };
+}
+
+export function satelliteBoxForAttach(parent, attach, index = 0) {
+  if (attach?.mode === 'side') return satelliteSideBox(parent, attach.side, index);
+  return satelliteBelowBox(parent, index);
+}
+
+const CLUSTER_PAD_X = 22;
+const CLUSTER_PAD_Y = 18;
+const CLUSTER_CLEAR = 10;
+
+function nodeRect(n) {
+  return { x: n.x, y: n.y, w: n.w || GRAPH_NODE_W, h: n.h || GRAPH_NODE_H };
+}
+
+function unionRect(rects, padX = 0, padY = 0) {
+  const minX = Math.min(...rects.map((r) => r.x));
+  const minY = Math.min(...rects.map((r) => r.y));
+  const maxX = Math.max(...rects.map((r) => r.x + r.w));
+  const maxY = Math.max(...rects.map((r) => r.y + r.h));
+  return {
+    x: minX - padX,
+    y: minY - padY,
+    w: (maxX + padX) - (minX - padX),
+    h: (maxY + padY) - (minY - padY),
+  };
+}
+
+function shrinkClusterFromForeign(box, foreignRects, keep) {
+  for (const f of foreignRects) {
+    if (!rectsOverlap(box, f)) continue;
+    if (f.x + f.w <= keep.x + 4) {
+      const nx = f.x + f.w + CLUSTER_CLEAR;
+      if (nx > box.x && nx <= keep.x) {
+        box.w -= (nx - box.x);
+        box.x = nx;
+      }
+    } else if (f.x >= keep.x + keep.w - 4) {
+      box.w = Math.min(box.w, f.x - CLUSTER_CLEAR - box.x);
+    } else if (f.y + f.h <= keep.y + 4) {
+      const ny = f.y + f.h + CLUSTER_CLEAR;
+      if (ny > box.y && ny <= keep.y) {
+        box.h -= (ny - box.y);
+        box.y = ny;
+      }
+    } else if (f.y >= keep.y + keep.h - 4) {
+      box.h = Math.min(box.h, f.y - CLUSTER_CLEAR - box.y);
+    }
+  }
+  box.w = Math.max(8, box.w);
+  box.h = Math.max(8, box.h);
+}
+
+function separateClusterBoxes(clusters, keeps) {
+  const gap = 8;
+  for (let i = 0; i < clusters.length; i += 1) {
+    for (let j = i + 1; j < clusters.length; j += 1) {
+      const a = clusters[i];
+      const b = clusters[j];
+      if (!rectsOverlap(a, b, gap)) continue;
+      const aLeft = (a.x + a.w / 2) <= (b.x + b.w / 2);
+      const L = aLeft ? a : b;
+      const R = aLeft ? b : a;
+      const lKeep = aLeft ? keeps[i] : keeps[j];
+      const rKeep = aLeft ? keeps[j] : keeps[i];
+      const split = (Math.min(L.x + L.w, R.x + R.w) + Math.max(L.x, R.x)) / 2;
+      const lMaxRight = split - gap / 2;
+      const rMinLeft = split + gap / 2;
+      L.w = Math.max(lKeep.x + lKeep.w + CLUSTER_PAD_X - L.x, Math.min(L.w, lMaxRight - L.x));
+      const right = R.x + R.w;
+      R.x = Math.min(rKeep.x - CLUSTER_PAD_X, Math.max(R.x, rMinLeft));
+      R.w = Math.max(8, right - R.x);
+    }
+  }
+}
+
 /**
  * END 入边：末段必须水平进入胶囊（与 START 同构）。
  * 跨行时先到 gutter 再竖切，最后 `L capsuleX-6,endCy`，避免 marker 落在竖线上。
@@ -1079,13 +1314,37 @@ export function endJoinPath(fromRightX, midY, capsuleX, endCy) {
  * 路径回放步骤：层入口时序 + occ 相邻边（含回边）+ 已渲染的 Agent↔LLM 竖向往返。
  * 未执行节点跳过；llmBranches 未挂上时不插入隐形 LLM。
  * occ 为空时退回已执行 items 布局序。
- * sequential：复合路径按画布时序回放（层入口与 GRAPH_RUN 交错，不能先播完所有 L0/L1）。
+ * sequential：复合路径按画布路径回放（层入口与 GRAPH_RUN 交错；嵌套 L2 插在触发节点之后）。
  */
 export function buildReplaySteps(items, edges, occ, opts = {}) {
   const list = (items || []).map((it, i) => ({ ...it, idx: it.idx != null ? it.idx : i }));
   const live = [];
   if (opts.sequential) {
-    list.forEach((it) => { if (it.executed !== false) live.push(it); });
+    const idOf = (it) => (it && (it.id != null ? it.id : it.defNode && it.defNode.id));
+    const byId = new Map();
+    list.forEach((it) => {
+      const id = idOf(it);
+      if (id != null) byId.set(id, it);
+    });
+    const nestedIds = new Set();
+    list.forEach((it) => {
+      (it.nested || []).forEach((nest) => {
+        (nest.nodes || []).forEach((n) => { if (n && n.id != null) nestedIds.add(n.id); });
+      });
+    });
+    const seen = new Set();
+    const pushLive = (it) => {
+      if (!it || it.executed === false || seen.has(it.idx)) return;
+      seen.add(it.idx);
+      live.push(it);
+      (it.nested || []).forEach((nest) => {
+        (nest.nodes || []).forEach((n) => { if (n && n.id != null) pushLive(byId.get(n.id)); });
+      });
+    };
+    list.forEach((it) => {
+      if (nestedIds.has(idOf(it))) return;
+      pushLive(it);
+    });
   } else {
     const hasLayer = list.some((it) => it.isLayerEntry);
     if (hasLayer) {
@@ -1140,10 +1399,20 @@ function orthogonalPath(a, b, opts = {}) {
     return `M ${ax},${ay} L ${ax + 10},${ay} L ${ax + 10},${peakY} L ${bx - 10},${peakY} L ${bx - 10},${by} L ${bx - 6},${by}`;
   }
   if (backedge && opts.toRouter) {
-    const topX = b.x + b.w / 2;
+    const cx = b.x + b.w / 2;
+    const lane = Math.abs(opts.laneOffset || 0);
+    if (opts.toBottom) {
+      const fx = a.x;
+      const fy = a.y + a.h / 2;
+      const botY = b.y + b.h;
+      const dropY = Math.max(a.y + a.h, botY) + 28 + lane;
+      return `M ${fx},${fy} L ${fx},${dropY} L ${cx},${dropY} L ${cx},${botY + 4}`;
+    }
+    const fx = a.x + a.w / 2;
+    const fy = a.y;
     const topY = b.y;
-    const roofY = Math.min(a.y, topY) - 40 - Math.abs(opts.laneOffset || 0);
-    return `M ${a.x},${ay} L ${a.x - 10},${ay} L ${a.x - 10},${roofY} L ${topX},${roofY} L ${topX},${topY - 4}`;
+    const roofY = Math.min(fy, topY) - 40 - lane;
+    return `M ${fx},${fy} L ${fx},${roofY} L ${cx},${roofY} L ${cx},${topY - 4}`;
   }
   if (backedge && b.x < a.x) {
     const gutter = (b.x + b.w + a.x) / 2 + (opts.laneOffset || 0);
@@ -1327,6 +1596,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
 
   const laidEdges = [];
   let backLane = 0;
+  const routerApexUsed = {};
   for (const e of pathSrc) {
     const a = positions[e.from];
     const b = positions[e.to];
@@ -1335,6 +1605,18 @@ export function layoutDefinitionGraph(def, opts = {}) {
     const horizontal = !backedge && Math.abs(a.y - b.y) < 1;
     const toRouter = (condCountByFrom[e.to] || 0) >= 3;
     const laneOffset = backedge ? ((backLane++ % 4) * 8 - 12) : 0;
+    const fromTop = !Object.values(positions).some((n) => (
+      n.id !== a.id
+      && Math.abs((n.x || 0) - a.x) < 1
+      && (n.y || 0) < a.y - 8
+    ));
+    let toBottom = false;
+    if (backedge && toRouter) {
+      const used = routerApexUsed[e.to] || new Set();
+      toBottom = used.has('top');
+      used.add(toBottom ? 'bottom' : 'top');
+      routerApexUsed[e.to] = used;
+    }
     laidEdges.push({
       from: e.from,
       to: e.to,
@@ -1346,6 +1628,9 @@ export function layoutDefinitionGraph(def, opts = {}) {
         backedge,
         skip: !!e.skip,
         toRouter,
+        fromTop,
+        fromBottom: !fromTop,
+        toBottom,
       }),
       backedge,
       horizontal: horizontal && !e.skip,
@@ -1379,6 +1664,12 @@ export function layoutDefinitionGraph(def, opts = {}) {
       h: (maxYc + padY) - (minY - padY),
       label: opts.graphLabel || def.graphId || def.name || 'Graph',
     };
+    const keep = { x: minX, y: minY, w: maxXc - minX, h: maxYc - minY };
+    const graphIds = new Set(graphPositions.map((n) => n.id));
+    const foreign = nodes.filter((n) => !graphIds.has(n.id)).map((n) => ({
+      x: n.x, y: n.y, w: n.w, h: n.h,
+    }));
+    shrinkClusterFromForeign(cluster, foreign, keep);
   }
 
   const fwdFrom = new Set(laidEdges.filter((e) => !e.backedge).map((e) => e.from));
@@ -1403,127 +1694,337 @@ function atomicChildCount(span) {
     !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type)).length;
 }
 
-function compositeEdgePath(a, b) {
-  const ax = a.x + a.w;
-  const ay = a.y + a.h / 2;
-  const bx = b.x;
-  const by = b.y + b.h / 2;
-  if (Math.abs(ay - by) < 1 && bx > ax) {
-    return { d: `M ${ax},${ay} L ${bx - 6},${by}`, horizontal: true };
+function sideCenter(n, side) {
+  const cx = n.x + n.w / 2;
+  const cy = n.y + n.h / 2;
+  if (side === 'left') return { x: n.x, y: cy };
+  if (side === 'right') return { x: n.x + n.w, y: cy };
+  if (side === 'top') return { x: cx, y: n.y };
+  return { x: cx, y: n.y + n.h };
+}
+
+function stubOut(pt, side, dist) {
+  if (side === 'left') return { x: pt.x - dist, y: pt.y };
+  if (side === 'right') return { x: pt.x + dist, y: pt.y };
+  if (side === 'top') return { x: pt.x, y: pt.y - dist };
+  return { x: pt.x, y: pt.y + dist };
+}
+
+function defaultFromSide(a, b) {
+  const dx = (b.x + b.w / 2) - (a.x + a.w / 2);
+  const dy = (b.y + b.h / 2) - (a.y + a.h / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left';
+  return dy >= 0 ? 'bottom' : 'top';
+}
+
+function defaultToSide(a, b) {
+  const dx = (b.x + b.w / 2) - (a.x + a.w / 2);
+  const dy = (b.y + b.h / 2) - (a.y + a.h / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'left' : 'right';
+  return dy >= 0 ? 'top' : 'bottom';
+}
+
+function pickFreeSide(n, used, toward, preferred) {
+  const taken = used.get(n.id) || new Set();
+  if (preferred && !taken.has(preferred)) return preferred;
+  const tx = toward.x + toward.w / 2;
+  const ty = toward.y + toward.h / 2;
+  const sides = ['bottom', 'left', 'right', 'top'];
+  const free = sides.filter((s) => !taken.has(s));
+  const pool = free.length ? free : sides;
+  return pool.slice().sort((s1, s2) => {
+    const p1 = sideCenter(n, s1);
+    const p2 = sideCenter(n, s2);
+    const d1 = (p1.x - tx) ** 2 + (p1.y - ty) ** 2;
+    const d2 = (p2.x - tx) ** 2 + (p2.y - ty) ** 2;
+    return d1 - d2;
+  })[0];
+}
+
+function occupySide(used, id, side) {
+  if (!used.has(id)) used.set(id, new Set());
+  used.get(id).add(side);
+}
+
+function portEdgePath(a, fromSide, b, toSide) {
+  const p = sideCenter(a, fromSide);
+  const q = sideCenter(b, toSide);
+  const s = stubOut(p, fromSide, 14);
+  const inbound = stubOut(q, toSide, 6);
+  if (fromSide === 'left' && toSide === 'right') {
+    const gutter = (b.x + b.w + a.x) / 2;
+    if (Math.abs(p.y - inbound.y) < 1) {
+      return { d: `M ${p.x},${p.y} L ${inbound.x},${inbound.y}`, horizontal: true };
+    }
+    return {
+      d: `M ${p.x},${p.y} L ${gutter},${p.y} L ${gutter},${inbound.y} L ${inbound.x},${inbound.y}`,
+      horizontal: false,
+    };
   }
-  if (Math.abs(b.x - a.x) < 1) {
-    const x = a.x + a.w / 2;
-    const y1 = a.y + a.h;
-    const y2 = b.y;
-    return { d: `M ${x},${y1} L ${x},${y2 - 6}`, horizontal: false };
+  if (fromSide === 'right' && toSide === 'left') {
+    if (Math.abs(p.y - inbound.y) < 1) {
+      return { d: `M ${p.x},${p.y} L ${inbound.x},${inbound.y}`, horizontal: true };
+    }
+    const gutterX = a.x + a.w + Math.max(12, (b.x - (a.x + a.w)) / 2);
+    return {
+      d: `M ${p.x},${p.y} L ${gutterX},${p.y} L ${gutterX},${inbound.y} L ${inbound.x},${inbound.y}`,
+      horizontal: false,
+    };
   }
-  const gutterX = a.x + a.w + Math.max(12, (b.x - (a.x + a.w)) / 2);
+  if (fromSide === 'bottom' && toSide === 'right') {
+    return {
+      d: `M ${p.x},${p.y} L ${p.x},${inbound.y} L ${inbound.x},${inbound.y}`,
+      horizontal: false,
+    };
+  }
+  if (fromSide === 'bottom' && toSide === 'top') {
+    return { d: `M ${p.x},${p.y} L ${inbound.x},${inbound.y}`, horizontal: false };
+  }
   return {
-    d: `M ${ax},${ay} L ${gutterX},${ay} L ${gutterX},${by} L ${bx - 6},${by}`,
+    d: `M ${p.x},${p.y} L ${s.x},${s.y} L ${inbound.x},${s.y} L ${inbound.x},${inbound.y}`,
     horizontal: false,
   };
 }
 
+function compositeEdgePath(a, b, opts = {}) {
+  const fromSide = opts.fromSide || defaultFromSide(a, b);
+  const toSide = opts.toSide || defaultToSide(a, b);
+  return portEdgePath(a, fromSide, b, toSide);
+}
+
 /**
  * 多意图 / 多 GRAPH_RUN 运行路径：按结构树对象层级画已执行步骤。
- * 每个 GRAPH_RUN 一列虚线框，框内只画该 run 的已执行 GRAPH_NODE（runId:nodeId 去重）。
+ * 每个顶层 GRAPH_RUN 一列虚线框；嵌套 L2（transfer_agent 内的 TransferGraph）挂在
+ * 触发它的图节点右侧，走完再回到下一编排节点（conditionCheck / summarizeNode）。
  * 不把 Interpret 定义里的灰 askProductName 画进对比场景。
  */
 export function layoutCompositeRunPath(tvd, opts = {}) {
-  const expandAtomic = !!opts.expandAtomic;
+  // 原子模式是默认布局：始终预留卫星空间。expandAtomic 只控制是否画出 LLM。
+  void opts.expandAtomic;
   const slots = buildCompositeSlots(tvd);
   const nodes = [];
   const clusters = [];
   const totalByName = {};
   const seenByName = {};
-  for (const slot of slots) {
-    if (slot.kind !== 'graph') continue;
-    const name = shortGraphName(slot.span);
+  const slotColumns = [];
+
+  const bumpName = (span) => {
+    const name = shortGraphName(span);
     totalByName[name] = (totalByName[name] || 0) + 1;
+  };
+  for (const slot of slots) {
+    if (slot.kind === 'graph') bumpName(slot.span);
+  }
+  for (const run of graphRunSpans(tvd)) {
+    if (isNestedGraphRun(run, tvd)) bumpName(run);
   }
 
-  let col = 0;
+  const pushLaid = (partial) => {
+    const node = {
+      w: GRAPH_NODE_W,
+      h: GRAPH_NODE_H,
+      isRouter: false,
+      executed: true,
+      ...partial,
+    };
+    nodes.push(node);
+    return node;
+  };
+
+  const satPad = GRAPH_SAT_SIDE_GAP + GRAPH_SAT_W;
+  const defaultGutter = GRAPH_COMPOSITE_COL_GAP - GRAPH_NODE_W;
+  const padsForSpans = (spans) => {
+    let left = 0;
+    let right = 0;
+    (spans || []).forEach((sp, i) => {
+      if (atomicChildCount(sp) <= 0) return;
+      if (nestedGraphRunsOf(sp, tvd).length > 0) {
+        left = Math.max(left, satPad);
+        return;
+      }
+      if (i + 1 < spans.length) right = Math.max(right, satPad);
+    });
+    return { left, right };
+  };
+  const extraYForSpan = (sp, spans, i) => {
+    if (atomicChildCount(sp) <= 0) return 0;
+    if (nestedGraphRunsOf(sp, tvd).length > 0) return 0;
+    if (i + 1 < spans.length) return 0;
+    return satelliteExtraBelow(atomicChildCount(sp));
+  };
+
+  const pendingClusters = [];
+  let rightEdge = GRAPH_GRID_X0 - defaultGutter;
   for (const slot of slots) {
-    const x = GRAPH_GRID_X0 + col * GRAPH_COMPOSITE_COL_GAP;
     if (slot.kind === 'layer' || slot.kind === 'orch') {
+      const rightSat = 0;
+      const x = rightEdge + defaultGutter;
       const id = slot.kind === 'layer' ? `__layer:${slot.span.id}` : `__orch:${slot.span.id}`;
-      nodes.push({
+      const laid = pushLaid({
         id,
         label: slot.kind === 'orch' ? '编排' : slot.span.name,
         x,
         y: GRAPH_MARGIN_Y,
-        w: GRAPH_NODE_W,
-        h: GRAPH_NODE_H,
         layer: 0,
-        isRouter: false,
         slotKind: slot.kind,
         span: slot.span,
         llms: slot.llms || [],
       });
-      col += 1;
+      slotColumns.push({ kind: slot.kind, nodes: [laid] });
+      rightEdge = x + GRAPH_NODE_W + rightSat;
       continue;
     }
 
     const inners = (slot.nodes && slot.nodes.length) ? slot.nodes : [slot.span];
+    const pads = padsForSpans(inners);
+    const x = Math.max(
+      rightEdge + defaultGutter,
+      rightEdge + CLUSTER_CLEAR + pads.left + CLUSTER_PAD_X,
+    );
     let y = GRAPH_MARGIN_Y;
-    const startIdx = nodes.length;
+    const columnNodes = [];
     inners.forEach((sp, i) => {
       const nodeId = sp.type === 'node' ? (sp.nodeId || sp.name) : shortGraphName(sp);
-      const id = `${slot.span.id}:${nodeId}:${i}`;
-      const satCount = expandAtomic ? atomicChildCount(sp) : 0;
-      nodes.push({
-        id,
+      const extra = extraYForSpan(sp, inners, i);
+      const laid = pushLaid({
+        id: `${slot.span.id}:${nodeId}:${i}`,
         label: nodeId,
         x,
         y,
-        w: GRAPH_NODE_W,
-        h: GRAPH_NODE_H,
         layer: i,
-        isRouter: false,
         slotKind: 'graph',
         span: sp,
         graphSpan: slot.span,
+        extraBelow: extra,
+        satBelowH: extra > 0 ? satelliteStackH(atomicChildCount(sp)) : 0,
       });
-      y += GRAPH_NODE_GAP_Y + satelliteExtraBelow(satCount);
+      columnNodes.push(laid);
+      y += GRAPH_NODE_GAP_Y + extra;
     });
-    const graphPositions = nodes.slice(startIdx);
-    const padX = 28;
-    const padY = 22;
-    const minX = Math.min(...graphPositions.map((n) => n.x));
-    const minY = Math.min(...graphPositions.map((n) => n.y));
-    const maxXc = Math.max(...graphPositions.map((n) => n.x + n.w));
-    const maxYc = Math.max(...graphPositions.map((n) => {
-      const sat = expandAtomic ? atomicChildCount(n.span) : 0;
-      return n.y + n.h + satelliteExtraBelow(sat);
-    }));
-    const gName = shortGraphName(slot.span);
-    seenByName[gName] = (seenByName[gName] || 0) + 1;
-    const label = totalByName[gName] > 1 ? `${gName} #${seenByName[gName]}` : gName;
-    clusters.push({
-      x: minX - padX,
-      y: minY - padY,
-      w: (maxXc + padX) - (minX - padX),
-      h: (maxYc + padY) - (minY - padY),
-      label,
+    const extras = appendUnexecutedCompletePath(tvd, columnNodes, x, y);
+    extras.forEach((extra) => {
+      nodes.push(extra);
+      columnNodes.push(extra);
     });
-    col += 1;
+    pendingClusters.push({ span: slot.span, nodes: columnNodes });
+    slotColumns.push({ kind: 'graph', nodes: columnNodes });
+
+    let nestedRight = x + GRAPH_NODE_W + pads.right;
+    columnNodes.forEach((pn) => {
+      if (!pn.span) return;
+      const nestedRuns = nestedGraphRunsOf(pn.span, tvd);
+      nestedRuns.forEach((run, ri) => {
+        const nestedInners = graphNodesOfRun(run);
+        const nPads = padsForSpans(nestedInners);
+        const nx = Math.max(
+          x + (ri + 1) * GRAPH_COMPOSITE_COL_GAP,
+          x + GRAPH_NODE_W + pads.right + CLUSTER_PAD_X * 2 + CLUSTER_CLEAR
+            + nPads.left + ri * GRAPH_COMPOSITE_COL_GAP,
+        );
+        let ny = pn.y;
+        const nestedLaid = [];
+        nestedInners.forEach((sp, i) => {
+          const nodeId = sp.type === 'node' ? (sp.nodeId || sp.name) : shortGraphName(sp);
+          const extra = extraYForSpan(sp, nestedInners, i);
+          const laid = pushLaid({
+            id: `${run.id}:${nodeId}:${i}`,
+            label: nodeId,
+            x: nx,
+            y: ny,
+            layer: i,
+            slotKind: 'graph',
+            span: sp,
+            graphSpan: run,
+            spawnId: pn.id,
+            extraBelow: extra,
+            satBelowH: extra > 0 ? satelliteStackH(atomicChildCount(sp)) : 0,
+          });
+          nestedLaid.push(laid);
+          ny += GRAPH_NODE_GAP_Y + extra;
+        });
+        pendingClusters.push({ span: run, nodes: nestedLaid });
+        pn.nested = (pn.nested || []).concat([{ run, nodes: nestedLaid }]);
+        nestedRight = Math.max(nestedRight, nx + GRAPH_NODE_W + nPads.right);
+      });
+    });
+    rightEdge = Math.max(x + GRAPH_NODE_W + pads.right, nestedRight);
   }
 
   const edges = [];
-  for (let i = 0; i + 1 < nodes.length; i += 1) {
-    const a = nodes[i];
-    const b = nodes[i + 1];
-    const { d, horizontal } = compositeEdgePath(a, b);
+  const usedPorts = new Map();
+  const pushEdge = (a, b, extra = {}) => {
+    if (!a || !b) return;
+    const fromSide = pickFreeSide(a, usedPorts, b, extra.fromSide || defaultFromSide(a, b));
+    const toSide = pickFreeSide(b, usedPorts, a, extra.toSide || defaultToSide(a, b));
+    occupySide(usedPorts, a.id, fromSide);
+    occupySide(usedPorts, b.id, toSide);
+    const { d, horizontal } = compositeEdgePath(a, b, { fromSide, toSide });
     edges.push({
       from: a.id,
       to: b.id,
-      cond: null,
+      cond: extra.cond || null,
+      label: extra.label || null,
       d,
       horizontal,
       backedge: false,
       skip: false,
+      fromSide,
+      toSide,
     });
+  };
+
+  for (let i = 0; i + 1 < slotColumns.length; i += 1) {
+    const aList = slotColumns[i].nodes;
+    const bList = slotColumns[i + 1].nodes;
+    if (aList.length && bList.length) pushEdge(aList[aList.length - 1], bList[0]);
   }
+
+  for (const column of slotColumns) {
+    if (column.kind !== 'graph') continue;
+    const list = column.nodes;
+    for (let i = 0; i + 1 < list.length; i += 1) {
+      if (list[i].nested && list[i].nested.length) continue;
+      pushEdge(list[i], list[i + 1]);
+    }
+    for (let i = 0; i < list.length; i += 1) {
+      const pn = list[i];
+      for (const nest of pn.nested || []) {
+        if (!nest.nodes.length) continue;
+        pushEdge(pn, nest.nodes[0]);
+        for (let j = 0; j + 1 < nest.nodes.length; j += 1) {
+          pushEdge(nest.nodes[j], nest.nodes[j + 1]);
+        }
+        const next = list[i + 1];
+        if (next) pushEdge(nest.nodes[nest.nodes.length - 1], next);
+      }
+    }
+  }
+
+  const clusterKeeps = [];
+  pendingClusters.forEach((group) => {
+    if (!group.nodes.length) return;
+    const rects = [];
+    group.nodes.forEach((n) => {
+      rects.push(nodeRect(n));
+      const satN = atomicChildCount(n.span);
+      if (satN <= 0) return;
+      const attach = pickSatelliteAttach(n, nodes, edges);
+      for (let i = 0; i < satN; i += 1) {
+        rects.push(satelliteBoxForAttach(n, attach, i));
+      }
+    });
+    const keep = unionRect(rects, 0, 0);
+    const box = unionRect(rects, CLUSTER_PAD_X, CLUSTER_PAD_Y);
+    const memberIds = new Set(group.nodes.map((n) => n.id));
+    const foreign = nodes.filter((n) => !memberIds.has(n.id)).map(nodeRect);
+    shrinkClusterFromForeign(box, foreign, keep);
+    const gName = shortGraphName(group.span);
+    seenByName[gName] = (seenByName[gName] || 0) + 1;
+    const label = totalByName[gName] > 1 ? `${gName} #${seenByName[gName]}` : gName;
+    clusters.push({ ...box, label });
+    clusterKeeps.push(keep);
+  });
+  separateClusterBoxes(clusters, clusterKeeps);
 
   const last = nodes[nodes.length - 1];
   const maxX = Math.max(
@@ -1548,4 +2049,31 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
     vbW: end.x + end.w + 24,
     vbH: Math.max(200, ...nodes.map((n) => n.y + n.h + 90), ...clusters.map((c) => c.y + c.h + 24)),
   };
+}
+
+function appendUnexecutedCompletePath(tvd, columnNodes, x, y) {
+  const def = tvd && tvd.graphDef;
+  if (!def || !Array.isArray(def.nodes) || !columnNodes.length) return [];
+  const defIds = new Set(def.nodes.map((n) => n.id));
+  const have = new Set(columnNodes.map((n) => n.label));
+  const extras = [];
+  let nextY = y;
+  for (const id of ['prepareSummary', 'summarizeNode']) {
+    if (!defIds.has(id) || have.has(id)) continue;
+    extras.push({
+      id: `__pending:${id}`,
+      label: id,
+      x,
+      y: nextY,
+      w: GRAPH_NODE_W,
+      h: GRAPH_NODE_H,
+      layer: columnNodes.length + extras.length,
+      isRouter: false,
+      slotKind: 'graph',
+      span: null,
+      executed: false,
+    });
+    nextY += GRAPH_NODE_GAP_Y;
+  }
+  return extras;
 }

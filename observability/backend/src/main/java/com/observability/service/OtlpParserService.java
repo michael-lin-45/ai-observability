@@ -697,6 +697,7 @@ public class OtlpParserService {
             metricId = "RUN-004";
             metricName = "gen_ai.client.operation.time_to_first_chunk";
         }
+        metricName = normalizeLegacyMetricName(metricName, metricId);
         if (metricId == null && !metricCatalog.governsCanonicalName(metricName)) {
             return;
         }
@@ -769,6 +770,15 @@ public class OtlpParserService {
         if (explicit != null && !explicit.isBlank()) {
             return explicit;
         }
+        if ("llm.operation.duration".equals(metricName)) {
+            return "RUN-005";
+        }
+        if ("llm.token.input".equals(metricName)) {
+            return "RUN-011";
+        }
+        if ("llm.token.output".equals(metricName)) {
+            return "RUN-012";
+        }
         if ("gen_ai.client.operation.duration".equals(metricName)) {
             return "RUN-005";
         }
@@ -781,6 +791,22 @@ public class OtlpParserService {
             if ("input".equals(attributes.get("gen_ai.token.type"))) return "RUN-011";
         }
         return null;
+    }
+
+    /**
+     * Keep compatibility aliases at the OTLP boundary only. Business producers
+     * must emit governed canonical names; older llm.* meters are normalized here
+     * before catalog validation and fact persistence.
+     */
+    private static String normalizeLegacyMetricName(String metricName, String metricId) {
+        if ("RUN-005".equals(metricId) && "llm.operation.duration".equals(metricName)) {
+            return "gen_ai.client.operation.duration";
+        }
+        if (("RUN-011".equals(metricId) || "RUN-012".equals(metricId))
+                && ("llm.token.input".equals(metricName) || "llm.token.output".equals(metricName))) {
+            return "gen_ai.client.token.usage";
+        }
+        return metricName;
     }
 
     private static boolean isFirstTokenLatency(String metricName) {

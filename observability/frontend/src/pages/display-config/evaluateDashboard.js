@@ -1,15 +1,25 @@
-import { collectMetricIds, evaluateFormula, lastSample } from './displayFormula';
+import { collectMetricIds, evaluateFormula, BUSINESS_COMPLETION } from './displayFormula';
+import { reduceMetricResult } from '../metric-monitor/metricMonitorModel';
+
+const DASHBOARD_ALIAS_METRICS = Object.freeze({
+  [BUSINESS_COMPLETION]: 'BUS-020',
+});
+
+export function isDashboardZoneVisible(zone) {
+  return !zone?.hidden;
+}
 
 export function collectDashboardMetricIds(config) {
   const ids = new Set();
   (config?.dashboard?.zones || []).forEach((zone) => {
+    if (!isDashboardZoneVisible(zone)) return;
     (zone.cards || []).forEach((card) => {
       try {
-        collectMetricIds(card.primary?.expr || '').forEach((id) => ids.add(id));
+        collectMetricIds(card.primary?.expr || '').forEach((id) => ids.add(DASHBOARD_ALIAS_METRICS[id] || id));
       } catch { /* draft formulas may be invalid */ }
       (card.secondary || []).forEach((item) => {
         try {
-          collectMetricIds(item.expr || '').forEach((id) => ids.add(id));
+          collectMetricIds(item.expr || '').forEach((id) => ids.add(DASHBOARD_ALIAS_METRICS[id] || id));
         } catch { /* ignore */ }
       });
     });
@@ -18,15 +28,20 @@ export function collectDashboardMetricIds(config) {
   return [...ids].filter((id) => !String(id).startsWith('COCKPIT.'));
 }
 
-export function buildSamples(batchResults, realtime) {
+export function buildSamples(batchResults, realtime, catalogEntries = []) {
   const samples = {};
+  const catalog = new Map((Array.isArray(catalogEntries) ? catalogEntries : catalogEntries?.metrics || [])
+    .filter((entry) => entry?.metricId)
+    .map((entry) => [entry.metricId, entry]));
   Object.entries(batchResults || {}).forEach(([metricId, result]) => {
-    const sample = lastSample(result);
+    const sample = reduceMetricResult(catalog.get(metricId) || { metricId }, result);
     if (sample) samples[metricId] = sample;
   });
-  const completion = realtime?.completionRate;
-  if (completion != null && Number.isFinite(Number(completion))) {
-    samples['COCKPIT.BUSINESS_COMPLETION'] = { value: Number(completion) };
+  const completion = samples['BUS-020'];
+  if (completion) samples[BUSINESS_COMPLETION] = completion;
+  const realtimeCompletion = realtime?.completionRate;
+  if (realtimeCompletion != null && Number.isFinite(Number(realtimeCompletion))) {
+    samples[BUSINESS_COMPLETION] = { value: Number(realtimeCompletion), status: 'FRESH' };
   }
   return samples;
 }
@@ -41,8 +56,14 @@ export function evaluateCard(card, samples, windowSeconds) {
         return { label: item.label || item.expr, value: null };
       }
     });
-    return { value, secondary, error: null };
+    return { value, secondary, error: null, status: null };
   } catch (err) {
-    return { value: null, secondary: [], error: err.message };
+    let status = null;
+    try {
+      status = collectMetricIds(card.primary?.expr || '')
+        .map((id) => samples?.[id]?.status)
+        .find((candidate) => String(candidate || '').startsWith('WAITING_')) || null;
+    } catch { /* invalid formula is reported by the original parser error */ }
+    return { value: null, secondary: [], error: err.message, status };
   }
 }

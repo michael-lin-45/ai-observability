@@ -7,6 +7,8 @@ import com.observability.dto.TrendVO;
 import com.observability.model.MetricsAgg;
 import com.observability.model.SpanEntity;
 import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.BusinessEventFunnelQuery;
+import com.observability.metrics.AnswerFeedbackFunnelQuery;
 import com.observability.metrics.DerivedMetricEvaluator;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.CachedMetricQueryService;
@@ -234,6 +236,16 @@ public class MetricsQueryService {
     }
 
     private MetricQueryResult queryGovernedUncached(MetricQuery query) {
+        // The business/feedback projections are authoritative for their stable
+        // IDs.  Even NO_DATA is meaningful here (there is no valid fact yet);
+        // never fall through to an old Prometheus series or Redis cache that
+        // could resurrect the pre-migration semantics.
+        if (isAuthoritativeProjectionMetric(query)) {
+            MetricQueryResult projected = queryProjectionPorts(query);
+            if (projected != null) {
+                return projected;
+            }
+        }
         if ("sql".equalsIgnoreCase(governedQuerySource)) {
             MetricQueryResult projected = queryProjectionPorts(query);
             if (projected != null) {
@@ -267,17 +279,32 @@ public class MetricsQueryService {
     }
 
     private MetricQueryResult queryProjectionPorts(MetricQuery query) {
+        if (query != null && AnswerFeedbackFunnelQuery.supports(query.metricId())
+                && satisfactionFunnelQueryPort != null) {
+            return satisfactionFunnelQueryPort.query(query);
+        }
+        if (query != null && BusinessEventFunnelQuery.supports(query.metricId())
+                && businessEventFunnelQueryPort != null) {
+            return businessEventFunnelQueryPort.query(query);
+        }
         for (MetricQueryPort port : new MetricQueryPort[] {
                 businessEventFunnelQueryPort, satisfactionFunnelQueryPort}) {
             if (port == null) {
                 continue;
             }
             MetricQueryResult projected = port.query(query);
-            if (projected != null && !projected.points().isEmpty()) {
+            if (projected != null && (isAuthoritativeProjectionMetric(query)
+                    || !projected.points().isEmpty())) {
                 return projected;
             }
         }
         return null;
+    }
+
+    private static boolean isAuthoritativeProjectionMetric(MetricQuery query) {
+        return query != null
+                && (BusinessEventFunnelQuery.supports(query.metricId())
+                || AnswerFeedbackFunnelQuery.supports(query.metricId()));
     }
 
     /** Bounded, order-preserving batch query with per-item failure isolation. */

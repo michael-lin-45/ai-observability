@@ -508,8 +508,8 @@ groups:
         expr: |
           label_replace(
             label_replace(
-              sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                increase(workbuddy_llm_token_input_total[5m])
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, ai_metric_id, ai_metric_kind, gen_ai_token_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase({ai_metric_id="RUN-011",ai_metric_kind="counter"}[5m])
               ),
               "metric_id", "RUN-011", "application", ".*"
             ),
@@ -524,8 +524,8 @@ groups:
         expr: |
           label_replace(
             label_replace(
-              sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                increase(workbuddy_llm_token_output_total[5m])
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, ai_metric_id, ai_metric_kind, gen_ai_token_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase({ai_metric_id="RUN-012",ai_metric_kind="counter"}[5m])
               ),
               "metric_id", "RUN-012", "application", ".*"
             ),
@@ -536,30 +536,18 @@ groups:
           window: 5m
           statistic: value
           instrument: counter
-      # RUN-014 单轮平均 Token = (input+output) / 有效用户轮次(REL-016)
-      # 无轮次时 0/0 会丢点并留下陈旧均值；or (token increase == 0) 让空窗与 RUN-011/012 对齐为 0。
+      # RUN-014 周期总 Token = input + output。
+      # 任一侧无权威 Usage 时保持 NO_DATA；不得把空窗伪造为 0。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
             (
-              (
-                sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                  increase(workbuddy_llm_token_input_total[5m])
-                  +
-                  increase(workbuddy_llm_token_output_total[5m])
-                )
-                /
-                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                  increase({ai_metric_id="REL-016",ai_metric_kind="counter"}[5m])
-                )
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, gen_ai_token_type, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase({ai_metric_id="RUN-011",ai_metric_kind="counter"}[5m])
               )
-              or
-              (
-                sum without (__name__, job, instance, agent_level, agent_name, intent, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                  increase(workbuddy_llm_token_input_total[5m])
-                  +
-                  increase(workbuddy_llm_token_output_total[5m])
-                ) == 0
+              +
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, gen_ai_token_type, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase({ai_metric_id="RUN-012",ai_metric_kind="counter"}[5m])
               )
             ),
             "metric_id", "RUN-014", "application", ".*"
@@ -569,18 +557,39 @@ groups:
           window: 5m
           statistic: value
           instrument: derived
-      # REL-018 模型调用错误率 = llm_error / model_operation_count
+      # RUN-024 单轮交互平均总 Token = RUN-014 / 同窗有效提问总次数(REL-016)。
+      # 无有效提问或 RUN-014 无完整 Token 事实时保持 NO_DATA。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
             (
+              sum without (__name__, metric_id, window, statistic, instrument) (
+                workbuddy:metric:window_value{metric_id="RUN-014",window="5m",statistic="value"}
+              )
+              /
               sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                increase(workbuddy_llm_error_count_total[5m])
+                increase({ai_metric_id="REL-016",ai_metric_kind="counter"}[5m])
+              )
+            ),
+            "metric_id", "RUN-024", "application", ".*"
+          )
+        labels:
+          metric_id: RUN-024
+          window: 5m
+          statistic: value
+          instrument: derived
+      # REL-018 模型调用错误率 = 返回错误或空回答的调用数 / 调用开始数
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            (
+              sum without (__name__, job, instance, model, error_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_llm_call_failed_total[5m])
               )
             )
             /
-            sum without (__name__, job, instance, gen_ai_operation_name, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+            sum without (__name__, job, instance, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_llm_call_started_total[5m])
             ),
             "metric_id", "REL-018", "application", ".*"
           )
@@ -637,8 +646,14 @@ groups:
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
-            sum without (metric_id, statistic, instrument, window, result) (
-              workbuddy:metric:window_value{metric_id="RUN-002",statistic="count",result="error"}
+            (
+              sum without (metric_id, statistic, instrument, window, result) (
+                workbuddy:metric:window_value{metric_id="RUN-002",statistic="count",result="error"}
+              )
+              or
+              0 * sum without (metric_id, statistic, instrument, window, ai_metric_id, ai_metric_kind) (
+                workbuddy:metric:window_value{metric_id="REL-016",statistic="value"}
+              )
             )
             /
             sum without (metric_id, statistic, instrument, window) (

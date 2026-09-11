@@ -2,8 +2,11 @@ package com.observability.service;
 
 import com.observability.model.Session;
 import com.observability.model.SessionTurn;
+import com.observability.model.AnswerFeedback;
+import com.observability.repository.AnswerPresentedRepository;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
+import com.observability.repository.AnswerFeedbackRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -12,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /**
@@ -23,11 +29,29 @@ public class SatisfactionService {
 
     private final SessionRepository sessionRepository;
     private final SessionTurnRepository sessionTurnRepository;
+    private final AnswerFeedbackRepository answerFeedbackRepository;
+    private final AnswerPresentedRepository answerPresentedRepository;
 
     public SatisfactionService(SessionRepository sessionRepository,
                                SessionTurnRepository sessionTurnRepository) {
+        this(sessionRepository, sessionTurnRepository, null, null);
+    }
+
+    public SatisfactionService(SessionRepository sessionRepository,
+                               SessionTurnRepository sessionTurnRepository,
+                               AnswerFeedbackRepository answerFeedbackRepository) {
+        this(sessionRepository, sessionTurnRepository, answerFeedbackRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SatisfactionService(SessionRepository sessionRepository,
+                               SessionTurnRepository sessionTurnRepository,
+                               AnswerFeedbackRepository answerFeedbackRepository,
+                               AnswerPresentedRepository answerPresentedRepository) {
         this.sessionRepository = sessionRepository;
         this.sessionTurnRepository = sessionTurnRepository;
+        this.answerFeedbackRepository = answerFeedbackRepository;
+        this.answerPresentedRepository = answerPresentedRepository;
     }
 
     /**
@@ -106,6 +130,92 @@ public class SatisfactionService {
         } catch (Exception e) {
             log.error("[Satisfaction] Failed to submit feedback: {}", e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Submit answer-level feedback. The answer path never mutates the session
+     * satisfaction columns; those columns remain the BUS-015 session contract.
+     */
+    @Transactional
+    public boolean submitSatisfaction(String sessionId, String answerId, String rating, String reason) {
+        if (answerId == null || answerId.isBlank()) {
+            return submitSatisfaction(sessionId, rating, reason);
+        }
+        if (answerFeedbackRepository == null) {
+            log.warn("[Satisfaction] Answer feedback repository is unavailable");
+            return false;
+        }
+        String normalizedSessionId = sessionId == null ? "" : sessionId.trim();
+        String normalizedAnswerId = answerId.trim();
+        String normalizedRating = rating == null ? "" : rating.trim().toLowerCase(Locale.ROOT);
+        if (normalizedSessionId.isEmpty() || normalizedAnswerId.isEmpty()
+                || !List.of("satisfied", "neutral", "unsatisfied").contains(normalizedRating)) {
+            return false;
+        }
+        try {
+            Session session = sessionRepository.findBySessionId(normalizedSessionId).orElse(null);
+            if (session == null) {
+                log.warn("[Satisfaction] Session not found for answer feedback: {}", normalizedSessionId);
+                return false;
+            }
+            if (answerPresentedRepository != null
+                    && !answerPresentedRepository.existsBySessionIdAndAnswerId(
+                            normalizedSessionId, normalizedAnswerId)) {
+                log.warn("[Satisfaction] Answer was not presented: sessionId={}, answerId={}",
+                        normalizedSessionId, normalizedAnswerId);
+                return false;
+            }
+            String userId = session.getUserId();
+            String userIdHash = userId == null || userId.isBlank()
+                    ? sha256("anonymous:" + normalizedSessionId)
+                    : sha256(userId.trim());
+            Instant now = Instant.now();
+            AnswerFeedback feedback = answerFeedbackRepository
+                    .findByAnswerIdAndUserIdHash(normalizedAnswerId, userIdHash)
+                    .orElse(null);
+            if (feedback != null) {
+                if (feedback.getSessionId() != null
+                        && !normalizedSessionId.equals(feedback.getSessionId())) {
+                    log.warn("[Satisfaction] Answer feedback session mismatch: answerId={}", normalizedAnswerId);
+                    return false;
+                }
+                feedback.setSessionId(normalizedSessionId);
+                feedback.setRating(normalizedRating);
+                feedback.setReason(reason);
+                feedback.setUpdatedAt(now);
+            } else {
+                feedback = AnswerFeedback.builder()
+                        .sessionId(normalizedSessionId)
+                        .answerId(normalizedAnswerId)
+                        .userIdHash(userIdHash)
+                        .rating(normalizedRating)
+                        .reason(reason)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build();
+            }
+            answerFeedbackRepository.save(feedback);
+            log.info("[Satisfaction] Answer feedback saved: sessionId={}, answerId={}, rating={}",
+                    normalizedSessionId, normalizedAnswerId, normalizedRating);
+            return true;
+        } catch (Exception e) {
+            log.error("[Satisfaction] Failed to submit answer feedback: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private static String sha256(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder(bytes.length * 2);
+            for (byte item : bytes) {
+                result.append(String.format(Locale.ROOT, "%02x", item));
+            }
+            return result.toString();
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
     }
 

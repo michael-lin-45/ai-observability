@@ -37,7 +37,7 @@ const TIME_OPTIONS = [
 
 const ROUTE_META = {
   '/dashboard': { title: 'AI 业务可观测总览', subtitle: '健康、性能、质量与业务结果' },
-  '/session': { title: '会话回放', subtitle: '逐轮对话、Graph Run 与 Trace 关联' },
+  '/session': { title: '会话回放', subtitle: '逐轮对话、TraceID 与链路关联' },
   '/trace': { title: '链路追踪', subtitle: 'Graph Run、执行节点与原子调用' },
   '/insight': { title: 'AI 洞察', subtitle: '证据驱动的诊断与优化建议' },
   '/catalog': { title: '指标实时监控', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },

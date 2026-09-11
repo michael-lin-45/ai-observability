@@ -53,8 +53,9 @@ class BusinessEventContractTest {
         assertAccepted(controller, sessionEvent("mbank_question_submit"));
         assertAccepted(controller, sessionEvent("mbank_session_complete"));
         assertAccepted(controller, clientTiming());
+        assertAccepted(controller, answerPresented());
 
-        verify(service, org.mockito.Mockito.times(6))
+        verify(service, org.mockito.Mockito.times(7))
                 .ingest(org.mockito.ArgumentMatchers.any());
     }
 
@@ -73,6 +74,19 @@ class BusinessEventContractTest {
 
         assertThat(aggregate.getMessage()).isEqualTo("aggregate failed");
         assertThat(count.getMessage()).isEqualTo("count failed");
+    }
+
+    @Test
+    void rejectsAnswerPresentationWithoutClientIdentity() {
+        BusinessEventController controller = new BusinessEventController(
+                mock(BusinessEventService.class), mock(BusinessEventQueryService.class));
+        BusinessEventIngestRequest request = new BusinessEventIngestRequest();
+        request.setEventType("mbank_answer_presented");
+        request.setSessionId("session-1");
+
+        ApiResponse<Void> response = controller.ingest(request);
+
+        assertThat(response.getCode()).isEqualTo(40002);
     }
 
     private static void assertAccepted(BusinessEventController controller,
@@ -100,6 +114,18 @@ class BusinessEventContractTest {
         request.setEventType("mbank_turn_client_timing");
         request.setDurationMs(100L);
         request.setResult("completed");
+        return request;
+    }
+
+    private static BusinessEventIngestRequest answerPresented() {
+        BusinessEventIngestRequest request = new BusinessEventIngestRequest();
+        request.setEventType("mbank_answer_presented");
+        request.setEventId("presentation-1");
+        request.setSessionId("session-1");
+        request.setTurnId("turn-1");
+        request.setAnswerId("turn-1");
+        request.setAnswerStatus("COMPLETED");
+        request.setPresentationVersion(1);
         return request;
     }
 }

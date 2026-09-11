@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
@@ -144,6 +145,64 @@ class OtlpMetricIngestTest {
         assertThat(fact.value()).isEqualTo(400.0);
         assertThat(fact.sum()).isEqualTo(800.0);
         assertThat(fact.tags()).containsEntry("model", "bank-model-v1");
+    }
+
+    @Test
+    void legacyLlmAliasesResolveToGovernedCatalogIdsAtOtlpBoundary() throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper();
+        MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);
+        when(metricIngestPort.ingest(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(MetricIngestResult.INSERTED);
+        OtlpParserService parser = parser(objectMapper, metricIngestPort, successfulGuard(),
+                mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
+
+        String json = """
+                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[
+                  {"name":"llm.operation.duration","unit":"ms","histogram":{
+                    "aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
+                      "attributes":[{"key":"model","value":{"stringValue":"bank-model-v1"}}],
+                      "startTimeUnixNano":"1787651940000000000",
+                      "timeUnixNano":"1787652240000000000","count":"1","sum":400,
+                      "bucketCounts":[0,1],"explicitBounds":[500]
+                    }]}},
+                  {"name":"llm.token.input","unit":"{token}","sum":{
+                    "aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
+                      "attributes":[{"key":"model","value":{"stringValue":"bank-model-v1"}}],
+                      "startTimeUnixNano":"1787651940000000000",
+                      "timeUnixNano":"1787652240000000000","asInt":"12"}]}},
+                  {"name":"llm.token.output","unit":"{token}","sum":{
+                    "aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
+                      "attributes":[{"key":"model","value":{"stringValue":"bank-model-v1"}}],
+                      "startTimeUnixNano":"1787651940000000000",
+                      "timeUnixNano":"1787652240000000000","asInt":"7"}]}}
+                ]}]}]}
+                """;
+
+        assertThat(parser.parseMetrics(objectMapper.readValue(json, OtlpMetricPayload.class)))
+                .isEqualTo(3);
+
+        ArgumentCaptor<MetricObservation> captor = ArgumentCaptor.forClass(MetricObservation.class);
+        verify(metricIngestPort, times(3)).ingest(captor.capture());
+        List<MetricObservation> facts = captor.getAllValues();
+        assertThat(facts).extracting(MetricObservation::metricId)
+                .containsExactlyInAnyOrder("RUN-005", "RUN-011", "RUN-012");
+        assertThat(facts).filteredOn(fact -> fact.metricId().equals("RUN-005"))
+                .singleElement().satisfies(fact -> {
+                    assertThat(fact.canonicalName()).isEqualTo("gen_ai.client.operation.duration");
+                    assertThat(fact.value()).isEqualTo(400.0);
+                });
+        assertThat(facts).filteredOn(fact -> fact.metricId().equals("RUN-011"))
+                .singleElement().satisfies(fact -> {
+                    assertThat(fact.canonicalName()).isEqualTo("gen_ai.client.token.usage");
+                    assertThat(fact.value()).isEqualTo(12.0);
+                    assertThat(fact.tags()).containsEntry("gen_ai.token.type", "input");
+                });
+        assertThat(facts).filteredOn(fact -> fact.metricId().equals("RUN-012"))
+                .singleElement().satisfies(fact -> {
+                    assertThat(fact.canonicalName()).isEqualTo("gen_ai.client.token.usage");
+                    assertThat(fact.value()).isEqualTo(7.0);
+                    assertThat(fact.tags()).containsEntry("gen_ai.token.type", "output");
+                });
     }
 
     @Test

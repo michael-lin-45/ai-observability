@@ -5,42 +5,43 @@ import DataSourceStatusBadge from '../DataSourceStatusBadge';
 /**
  * 诊断摘要 4 卡（V23 M6 / 任务分解 B3，对齐 DEMO V23）。
  *
- * 由「4 张 KPI 卡」改为「4 张风险计数卡」：
- *   性能瓶颈(红) / 准确率风险(黄) / 转化流失(紫) / 满意度(绿)。
+ * 诊断摘要固定展示性能、交互深度、Token成本、用户反馈四个
+ * 有生产者或可等待的模块；准确率与业务完成率等需要外部评测/下游状态的指标
+ * 不在这里伪造数值。
  * 每张卡：维度名(11px 彩色) + 大字数值(24px 800) + 副文(具体问题)。
- * 点击下钻：性能/准确率 → 智能诊断 TAB；满意度 → 满意度 TAB。
+ * 点击下钻：性能/交互/Token → 智能诊断 TAB；满意度 → 满意度 TAB。
  *
  * 数据来自新增的 `risks` prop（后端就绪后由 insights 聚合取数；
  * 未就绪时由调用方注入 mock 形状，不要再从 RealtimeMetricsVO 取 KPI）。
  *
  * @typedef {Object} Risks
  * @property {number} perf        性能瓶颈计数
- * @property {number} accuracy    准确率风险计数
- * @property {number} conversion  转化流失计数
- * @property {number} satisfaction 满意度评分
- * @property {Object} subs       { perf, accuracy, conversion, satisfaction } 各卡副文
+ * @property {number} depth      提问次数
+ * @property {number} token      单轮均耗 Token
+ * @property {number} satisfaction 有评价回答覆盖率
+ * @property {Object} subs       { perf, depth, token, satisfaction } 各卡副文
  */
 
 // mock 兜底形状（与 DEMO V23 L261-286 hex 完全一致）
 export const DEFAULT_RISKS = {
-  perf: 2,
-  accuracy: 3,
-  conversion: 1,
-  satisfaction: 4.1,
+  perf: '-',
+  depth: '-',
+  token: '-',
+  satisfaction: '-',
   subs: {
-    perf: '理财咨询 P95 超标',
-    accuracy: '低置信度意图',
-    conversion: '参数提取阶段',
-    satisfaction: '↑ 0.2 较昨日',
+    perf: '暂无真实数据',
+    depth: 'USG-003 · 暂无真实数据',
+    token: 'RUN-024 · 暂无真实数据',
+    satisfaction: 'QLT-023 · 暂无真实数据',
   },
 };
 
 // 四卡静态样式（维度名色 / 背景 / 边框 / 下钻 TAB）
 const CARD_CONFIG = [
   { key: 'perf', name: '性能瓶颈', color: '#ff4d4f', bg: '#fff7f7', border: '#ffccc7', tab: 'diagnosis' },
-  { key: 'accuracy', name: '准确率风险', color: '#faad14', bg: '#fffbe6', border: '#ffe58f', tab: 'diagnosis' },
-  { key: 'conversion', name: '转化流失', color: '#722ed1', bg: '#faf5ff', border: '#d3adf7', tab: 'diagnosis' },
-  { key: 'satisfaction', name: '满意度', color: '#52c41a', bg: '#f6ffed', border: '#b7eb8f', tab: 'satisfaction' },
+  { key: 'depth', name: '交互深度', color: '#faad14', bg: '#fffbe6', border: '#ffe58f', tab: 'diagnosis' },
+  { key: 'token', name: 'Token成本', color: '#722ed1', bg: '#faf5ff', border: '#d3adf7', tab: 'diagnosis' },
+  { key: 'satisfaction', name: '用户反馈', color: '#52c41a', bg: '#f6ffed', border: '#b7eb8f', tab: 'satisfaction' },
 ];
 
 function DiagnosisSummary4Cards({ items, risks, sourceStatus = 'UNAVAILABLE' }) {
@@ -51,7 +52,9 @@ function DiagnosisSummary4Cards({ items, risks, sourceStatus = 'UNAVAILABLE' }) 
     ? items
     : CARD_CONFIG.map((c) => ({
         ...c,
-        value: r[c.key] != null ? r[c.key] : '-',
+        value: r[c.key] != null
+          ? r[c.key]
+          : c.key === 'depth' ? (r.accuracy ?? r.fallback) : c.key === 'token' ? (r.conversion ?? r.guide) : '-',
         sub: subs[c.key] || '—',
         sourceStatus: typeof sourceStatus === 'string'
           ? sourceStatus

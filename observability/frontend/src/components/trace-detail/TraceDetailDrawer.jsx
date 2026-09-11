@@ -4,7 +4,7 @@ import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactT
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
-import GraphRunView from './GraphRunView';
+import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
 import InspectorPanel from './InspectorPanel';
 
 /**
@@ -71,6 +71,14 @@ export default function TraceDetailDrawer({
   const [preset, setPreset] = useState('std');
   const [pane, setPane] = useState(STD_PANE);
   const graphColorMode = 'status';
+  // 运行视图设置（11-开发设计 §13）：GraphRunView 随 TAB 切换卸载，状态由抽屉持有 → 单次详情会话内切 TAB 不丢
+  const [graphExpandAtomic, setGraphExpandAtomic] = useState(true); // P2-1，默认开
+  const [graphZoom, setGraphZoom] = useState(GRAPH_ZOOM_DEFAULT);
+  const [graphUserZoomed, setGraphUserZoomed] = useState(false);
+  const handleGraphZoom = useCallback((next, user) => {
+    if (user) setGraphUserZoomed(true);
+    setGraphZoom(next);
+  }, []);
   // P0-4 业务步骤过滤（隐藏 HTTP/DB 系统噪声）
   const [businessFilterOn, setBusinessFilterOn] = useState(true);
   // C-2 循环组默认折叠（保存展开的 grp key）
@@ -157,6 +165,10 @@ export default function TraceDetailDrawer({
     setReaderText(null);
     setReaderTurns(null);
     setLoopExpanded(new Set());
+    // 运行视图设置恢复默认（会话边界：换 trace / 重开抽屉；切 TAB 不在此列）
+    setGraphExpandAtomic(true);
+    setGraphZoom(GRAPH_ZOOM_DEFAULT);
+    setGraphUserZoomed(false);
     // 焦点落关闭按钮（§7.2 无障碍）
     setTimeout(() => { if (closeBtnRef.current) closeBtnRef.current.focus(); }, 0);
     // 仅在数据就绪（有 span）时改写 hash：详情异步到达前的首渲染会把深链 sel 抹掉
@@ -745,6 +757,11 @@ export default function TraceDetailDrawer({
               onSelect={select}
               onHoverSpan={onHoverSpan}
               graphColorMode={graphColorMode}
+              expandAtomic={graphExpandAtomic}
+              onToggleExpandAtomic={() => setGraphExpandAtomic((v) => !v)}
+              zoom={graphZoom}
+              userZoomed={graphUserZoomed}
+              onZoomChange={handleGraphZoom}
             />
           )}
         </div>

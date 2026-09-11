@@ -37,10 +37,16 @@ public class BusinessEventController {
     private static final String ONLINE_HEARTBEAT = "mbank_online_heartbeat";
     private static final String QUESTION_SUBMIT = "mbank_question_submit";
     private static final String CLIENT_TIMING = "mbank_turn_client_timing";
+    private static final String ANSWER_PRESENTED = "mbank_answer_presented";
+    private static final String SUGGESTION_IMPRESSION = "mbank_suggestion_impression";
+    private static final String SUGGESTION_CLICK = "mbank_suggestion_click";
+    private static final String TURN_OUTCOME = "mbank_turn_outcome";
     private static final String SESSION_COMPLETE = "mbank_session_complete";
     private static final Set<String> EVENT_TYPES = Set.of(
             CARD_CLICK, HUMAN_CLICK, PAGE_VIEW, SESSION_START, SESSION_COMPLETE,
             ONLINE_HEARTBEAT, QUESTION_SUBMIT, CLIENT_TIMING);
+    private static final Set<String> EXTENDED_EVENT_TYPES = Set.of(
+            ANSWER_PRESENTED, SUGGESTION_IMPRESSION, SUGGESTION_CLICK, TURN_OUTCOME);
     private static final Set<String> TIMING_RESULTS = Set.of(
             "completed", "error", "cancelled");
 
@@ -57,7 +63,7 @@ public class BusinessEventController {
     @PostMapping
     public ApiResponse<Void> ingest(@RequestBody BusinessEventIngestRequest req) {
         String eventType = req.getEventType();
-        if (!EVENT_TYPES.contains(eventType)) {
+        if (!EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
             return ApiResponse.error(40001, "invalid event_type");
         }
         if (CARD_CLICK.equals(eventType)
@@ -86,6 +92,32 @@ public class BusinessEventController {
                 || !TIMING_RESULTS.contains(req.getResult()))) {
             return ApiResponse.error(40002,
                     "mbank_turn_client_timing requires bounded duration_ms and valid result");
+        }
+        if (ANSWER_PRESENTED.equals(eventType)) {
+            if (isBlank(req.getEventId()) || isBlank(req.getSessionId())
+                    || isBlank(req.getTurnId()) || isBlank(req.getAnswerId())
+                    || isBlank(req.getAnswerStatus())) {
+                return ApiResponse.error(40002,
+                        "mbank_answer_presented requires event_id, session_id, turn_id, answer_id and answer_status");
+            }
+            if (req.getPresentationVersion() != null && req.getPresentationVersion() < 1) {
+                return ApiResponse.error(40002, "presentation_version must be positive");
+            }
+        }
+        if ((SUGGESTION_IMPRESSION.equals(eventType) || SUGGESTION_CLICK.equals(eventType))
+                && (isBlank(req.getEventId()) || isBlank(req.getSessionId())
+                || isBlank(req.getPage()) || isBlank(req.getSuggestionId()))) {
+            return ApiResponse.error(40002,
+                    eventType + " requires event_id, session_id, page and suggestion_id");
+        }
+        if (SUGGESTION_IMPRESSION.equals(eventType) && isBlank(req.getExposureId())) {
+            return ApiResponse.error(40002, "mbank_suggestion_impression requires exposure_id");
+        }
+        if (TURN_OUTCOME.equals(eventType)
+                && (isBlank(req.getEventId()) || isBlank(req.getSessionId())
+                || isBlank(req.getTurnId()) || isBlank(req.getResult()))) {
+            return ApiResponse.error(40002,
+                    "mbank_turn_outcome requires event_id, session_id, turn_id and result");
         }
         try {
             boolean inserted = businessEventService.ingest(req);
@@ -133,5 +165,9 @@ public class BusinessEventController {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

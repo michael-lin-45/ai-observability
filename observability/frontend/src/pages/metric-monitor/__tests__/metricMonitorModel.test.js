@@ -7,6 +7,7 @@ import {
   pointValue,
   rangeToQuery,
   roundChartNumber,
+  reduceMetricResult,
   toDisplayValue,
   toMetricView,
 } from '../metricMonitorModel';
@@ -41,6 +42,49 @@ test('keeps data availability independent from threshold health', () => {
     thresholdState: 'UNKNOWN',
     includeInHealth: false,
   });
+});
+
+test('reduces selected-range counter points instead of using the last 5m bucket', () => {
+  const sample = reduceMetricResult(
+    { metricId: 'USG-002', instrument: 'COUNTER', semanticType: 'COUNT', aggregation: 'Sum' },
+    {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:50:00.000Z', value: 4 },
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 6 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 2 },
+      ],
+    },
+  );
+  expect(sample).toMatchObject({ value: 12, status: 'FRESH' });
+});
+
+test('reduces timers by weighted mean while keeping latest percentile fields', () => {
+  const sample = reduceMetricResult(
+    { metricId: 'RUN-005', instrument: 'TIMER', semanticType: 'DURATION', aggregation: 'P50/P95' },
+    {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 100, count: 1, sum: 100, p95: 150 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 300, count: 3, sum: 900, p95: 350 },
+      ],
+    },
+  );
+  expect(sample).toMatchObject({ value: 250, p95: 350, status: 'FRESH' });
+});
+
+test('does not select one gauge dimension as an overall dashboard value', () => {
+  const sample = reduceMetricResult(
+    { metricId: 'USG-007', instrument: 'GAUGE', semanticType: 'RATIO' },
+    {
+      status: 'FRESH',
+      points: [
+        { timestamp: NOW.toISOString(), value: 0.2, tags: { channel: 'app' } },
+        { timestamp: NOW.toISOString(), value: 0.4, tags: { channel: 'web' } },
+      ],
+    },
+  );
+  expect(sample).toEqual({ value: null, status: 'MULTI_DIMENSION' });
 });
 
 test('uses catalog waiting state before a query result exists', () => {
@@ -86,7 +130,7 @@ describe('display conversion', () => {
     expect(view.presentation.label).toBe('2 个维度序列');
   });
 
-  test('sums compatible counter dimensions into one card value', () => {
+test('sums compatible counter dimensions into one card value', () => {
     const view = toMetricView({ ...availableEntry, instrument: 'COUNTER', semanticType: 'COUNT', displayUnit: '次' }, {
       status: 'FRESH',
       thresholdStatus: 'UNKNOWN',
@@ -97,8 +141,25 @@ describe('display conversion', () => {
     });
 
     expect(view.current).toBe(5);
-    expect(view.requiresDimensionSelection).toBe(false);
-  });
+  expect(view.requiresDimensionSelection).toBe(false);
+});
+
+test('monitor current for a counter represents the selected range, not the last bucket', () => {
+  const view = toMetricView(
+    { ...availableEntry, instrument: 'COUNTER', semanticType: 'COUNT', displayUnit: '次' },
+    {
+      status: 'FRESH',
+      thresholdStatus: 'UNKNOWN',
+      points: [
+        { timestamp: '2026-08-30T02:50:00.000Z', value: 4, tags: {} },
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 6, tags: {} },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 2, tags: {} },
+      ],
+    },
+  );
+  expect(view.current).toBe(12);
+  expect(view.points.at(-1).value).toBe(2);
+});
 
   test('treats empty histogram buckets (null value/p95/p50, count=0, sum=0) as no sample', () => {
     const emptyBucket = {
@@ -199,7 +260,7 @@ describe('display conversion', () => {
     expect(formatChartNumber(4356.591234, 8)).toBe('4356.59');
     const view = toMetricView(
       {
-        metricId: 'RUN-014',
+        metricId: 'RUN-024',
         status: 'AVAILABLE',
         semanticType: 'DERIVED',
         instrument: 'DERIVED',

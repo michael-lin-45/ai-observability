@@ -12,9 +12,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Windowed like / dislike rates from persisted session satisfaction ratings.
- * Unrated sessions are excluded from the denominator.
+ * Legacy session-scoped like/dislike projection retained for compatibility
+ * with old callers and historical tests. Governed QLT-021/022 production
+ * queries use {@link AnswerFeedbackFunnelQuery}; session satisfaction is not
+ * an answer-level substitute.
  */
+@Deprecated(forRemoval = false)
 public final class SatisfactionFunnelQuery {
 
     static final Set<String> METRIC_IDS = Set.of("QLT-021", "QLT-022");

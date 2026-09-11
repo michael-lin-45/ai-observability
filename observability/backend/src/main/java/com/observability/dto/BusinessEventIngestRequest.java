@@ -39,6 +39,22 @@ public class BusinessEventIngestRequest {
     private String appVersion;
     private String endpoint;
 
+    @JsonAlias("turn_id")
+    private String turnId;
+    @JsonAlias("answer_id")
+    private String answerId;
+    private String intent;
+    @JsonAlias("answer_status")
+    private String answerStatus;
+    @JsonAlias("presentation_version")
+    private Integer presentationVersion;
+
+    @JsonAlias("suggestion_id")
+    private String suggestionId;
+    @JsonAlias("exposure_id")
+    private String exposureId;
+    private Integer position;
+
     /** ISO-8601 时间戳字符串（可带时区偏移）；为空则使用服务端接收时间。 */
     private String ts;
 
@@ -83,6 +99,32 @@ public class BusinessEventIngestRequest {
 
     public String getEndpoint() { return endpoint; }
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+
+    public String getTurnId() { return turnId; }
+    public void setTurnId(String turnId) { this.turnId = turnId; }
+
+    public String getAnswerId() { return answerId; }
+    public void setAnswerId(String answerId) { this.answerId = answerId; }
+
+    public String getIntent() { return intent; }
+    public void setIntent(String intent) { this.intent = intent; }
+
+    public String getAnswerStatus() { return answerStatus; }
+    public void setAnswerStatus(String answerStatus) { this.answerStatus = answerStatus; }
+
+    public Integer getPresentationVersion() { return presentationVersion; }
+    public void setPresentationVersion(Integer presentationVersion) {
+        this.presentationVersion = presentationVersion;
+    }
+
+    public String getSuggestionId() { return suggestionId; }
+    public void setSuggestionId(String suggestionId) { this.suggestionId = suggestionId; }
+
+    public String getExposureId() { return exposureId; }
+    public void setExposureId(String exposureId) { this.exposureId = exposureId; }
+
+    public Integer getPosition() { return position; }
+    public void setPosition(Integer position) { this.position = position; }
 
     public String getTs() { return ts; }
     public void setTs(String ts) { this.ts = ts; }

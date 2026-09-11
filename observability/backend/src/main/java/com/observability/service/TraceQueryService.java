@@ -69,11 +69,7 @@ public class TraceQueryService {
         if (limit <= 0) limit = 50;
 
         List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
-        all.sort((a, b) -> {
-            if (a.getTimestamp() == null) return 1;
-            if (b.getTimestamp() == null) return -1;
-            return b.getTimestamp().compareTo(a.getTimestamp());
-        });
+        sortTracesByTimestampDesc(all);
         return all.size() > limit ? all.subList(0, limit) : all;
     }
 
@@ -96,12 +92,21 @@ public class TraceQueryService {
         if (page < 0) page = 0;
         if (limit <= 0) limit = 500;
 
+        // 0910 性能整改：无筛选（进页默认态）走 SQL 侧分页快路径。旧行为每次都把窗口内
+        // 全部业务 trace 的 span（含大 attributes JSON，实测 411 trace / ~1.5 万 span / 3.7s）
+        // 全量载入内存建 VO 后再切一页 10 条；intent/session/user/status/agent 筛选需解析
+        // attributes 跨 span 匹配，保留全量收集路径。
+        boolean hasAttributeFilter = (intent != null && !intent.isBlank())
+                || (sessionId != null && !sessionId.isBlank())
+                || (userId != null && !userId.isBlank())
+                || (statusCode != null && !statusCode.isBlank())
+                || (agent != null && !agent.isBlank());
+        if ((traceId == null || traceId.isBlank()) && !hasAttributeFilter) {
+            return listTracesPageBySql(from, page, size);
+        }
+
         List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
-        all.sort((a, b) -> {
-            if (a.getTimestamp() == null) return 1;
-            if (b.getTimestamp() == null) return -1;
-            return b.getTimestamp().compareTo(a.getTimestamp());
-        });
+        sortTracesByTimestampDesc(all);
 
         int total = all.size();
         int totalPages = (int) Math.ceil((double) total / size);
@@ -118,6 +123,98 @@ public class TraceQueryService {
         result.put("number", page);
         result.put("size", size);
         return result;
+    }
+
+    /**
+     * 无筛选列表的 SQL 分页快路径：一条窗口查询取「一页 traceId + 总数」（0910 性能整改），
+     * 仅加载页内 trace 的 span 建 VO（页大小 10 → span 加载量从 ~1.5 万降到 ~数百）。
+     * total 口径与旧路径一致＝窗口内业务 trace 数（旧路径 VO 非空判定与 SQL 业务口径
+     * 在现网数据下等价：业务 trace 必含 L0/路由/Graph 命名的 span）。
+     */
+    private Map<String, Object> listTracesPageBySql(Instant from, int page, int size) {
+        List<TraceListVO> pageContent = new ArrayList<>();
+        long total = 0;
+        List<Object[]> pageRows = spanRepository.findBusinessTracePageSince(from, size, page * size);
+        if (pageRows.isEmpty() && page > 0) {
+            // 页码越界（前端翻页按钮不会到达）：回查第 0 页仅取真实 total，保持 envelope 契约
+            List<Object[]> firstRows = spanRepository.findBusinessTracePageSince(from, 1, 0);
+            if (!firstRows.isEmpty()) {
+                total = ((Number) firstRows.get(0)[1]).longValue();
+            }
+        }
+        if (!pageRows.isEmpty()) {
+            total = ((Number) pageRows.get(0)[1]).longValue();
+            List<String> traceIds = new ArrayList<>(pageRows.size());
+            for (Object[] row : pageRows) {
+                traceIds.add((String) row[0]);
+            }
+            Map<String, List<SpanEntity>> spansByTrace =
+                    groupSpansByTrace(spanRepository.findByTraceIdIn(traceIds));
+            for (String tid : traceIds) {
+                List<SpanEntity> spans = spansByTrace.get(tid);
+                if (spans == null || spans.isEmpty()) continue;
+                spans.sort(Comparator.comparing(SpanEntity::getStartTime,
+                        Comparator.nullsLast(Comparator.naturalOrder())));
+                TraceListVO vo = buildTraceListVOFromSpans(spans);
+                if (vo != null) pageContent.add(vo);
+            }
+            fillMissingUserIds(pageContent);
+            // SpanDurationNormalizer 可能微调 start_time，按 VO 时间戳重排一次对齐旧口径
+            sortTracesByTimestampDesc(pageContent);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("content", pageContent);
+        result.put("totalElements", (int) Math.min(total, Integer.MAX_VALUE));
+        result.put("totalPages", (int) Math.ceil((double) total / size));
+        result.put("number", page);
+        result.put("size", size);
+        return result;
+    }
+
+    private Map<String, List<SpanEntity>> groupSpansByTrace(List<SpanEntity> allSpans) {
+        Map<String, List<SpanEntity>> spansByTrace = new HashMap<>();
+        for (SpanEntity s : allSpans) {
+            spansByTrace.computeIfAbsent(s.getTraceId(), k -> new ArrayList<>()).add(s);
+        }
+        return spansByTrace;
+    }
+
+    private void sortTracesByTimestampDesc(List<TraceListVO> vos) {
+        vos.sort((a, b) -> {
+            if (a.getTimestamp() == null) return 1;
+            if (b.getTimestamp() == null) return -1;
+            return b.getTimestamp().compareTo(a.getTimestamp());
+        });
+    }
+
+    /** 批量补全缺失 userId：按页内 sessionId 预取 Session（替代逐 trace N+1 查询）。 */
+    private void fillMissingUserIds(List<TraceListVO> vos) {
+        Set<String> sessionIds = new HashSet<>();
+        for (TraceListVO vo : vos) {
+            if (vo.getSessionId() != null && !vo.getSessionId().isBlank()
+                    && (vo.getUserId() == null || vo.getUserId().isBlank())) {
+                sessionIds.add(vo.getSessionId());
+            }
+        }
+        if (sessionIds.isEmpty()) {
+            return;
+        }
+        try {
+            List<Session> sessions = sessionRepository.findBySessionIdIn(sessionIds);
+            Map<String, Session> bySessionId = new HashMap<>();
+            for (Session session : sessions) {
+                bySessionId.put(session.getSessionId(), session);
+            }
+            for (TraceListVO vo : vos) {
+                Session session = bySessionId.get(vo.getSessionId());
+                if (session != null && (vo.getUserId() == null || vo.getUserId().isBlank())) {
+                    vo.setUserId(session.getUserId());
+                }
+            }
+        } catch (Exception e) {
+            log.debug("[TraceQuery] collect: Batch session lookup failed: {}", e.getMessage());
+        }
     }
 
 
@@ -1325,11 +1422,7 @@ public class TraceQueryService {
             }
         }
         List<SpanEntity> allSpans = spanRepository.findByTraceIdIn(traceIds);
-        Map<String, List<SpanEntity>> spansByTrace = new HashMap<>();
-        for (SpanEntity s : allSpans) {
-            List<SpanEntity> list = spansByTrace.computeIfAbsent(s.getTraceId(), k -> new ArrayList<>());
-            list.add(s);
-        }
+        Map<String, List<SpanEntity>> spansByTrace = groupSpansByTrace(allSpans);
 
         List<TraceListVO> result = new ArrayList<>();
         for (String tid : traceIds) {
@@ -1361,30 +1454,7 @@ public class TraceQueryService {
 
         // 0905 性能修复：按页内出现的 sessionId 批量预取 Session，兜底补全缺失的 userId
         // （替代原 buildTraceListVOFromSpans 内每 trace 一次 findBySessionId 的 N+1 查询）
-        Set<String> sessionIds = new HashSet<>();
-        for (TraceListVO vo : result) {
-            if (vo.getSessionId() != null && !vo.getSessionId().isBlank()
-                    && (vo.getUserId() == null || vo.getUserId().isBlank())) {
-                sessionIds.add(vo.getSessionId());
-            }
-        }
-        if (!sessionIds.isEmpty()) {
-            try {
-                List<Session> sessions = sessionRepository.findBySessionIdIn(sessionIds);
-                Map<String, Session> bySessionId = new HashMap<>();
-                for (Session session : sessions) {
-                    bySessionId.put(session.getSessionId(), session);
-                }
-                for (TraceListVO vo : result) {
-                    Session session = bySessionId.get(vo.getSessionId());
-                    if (session != null && (vo.getUserId() == null || vo.getUserId().isBlank())) {
-                        vo.setUserId(session.getUserId());
-                    }
-                }
-            } catch (Exception e) {
-                log.debug("[TraceQuery] collect: Batch session lookup failed: {}", e.getMessage());
-            }
-        }
+        fillMissingUserIds(result);
         return result;
     }
 

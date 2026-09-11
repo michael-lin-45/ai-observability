@@ -347,8 +347,9 @@ def journey_spec(cid, _cat=None):
     """按银行手机端真实路径推导客户端事件（只发目录已接线的行为）。
 
     已接线: PV/UV/提问/漏斗(USG-001/002/003/006/008/011/014/015/016/017)、
-    快捷办理点击(BUS-007)、客户端耗时(RUN-001/025)。
-    点赞/转人工只是会话收尾，不是主路径。
+    首页/回答后提示问(BUS-007/008)、交互终态(BUS-002/003)、
+    回答呈现与点赞(QLT-021/022/023)、客户端耗时(RUN-001/025)。
+    旧 mbank_card_click 不再计入新版 BUS-007。
     """
     spec = {
         "tab": "chat", "click": None, "extra_pages": [],
@@ -417,8 +418,8 @@ def wait_session(origin, session_id, timeout, retries=30, interval=1.5):
     return False, last
 
 
-def submit_feedback(origin, session_id, rating, timeout, retries=12):
-    """对齐观测台 SessionDetailModal：会话入库后再 POST /api/v1/ai/satisfaction。"""
+def submit_feedback(origin, session_id, rating, timeout, retries=12, message_id=None):
+    """会话入库后再 POST /api/v1/ai/satisfaction。有 messageId 时写回答级 QLT。"""
     ready, wait_detail = wait_session(origin, session_id, timeout)
     if not ready:
         return False, "session not ready: %s" % wait_detail
@@ -428,14 +429,17 @@ def submit_feedback(origin, session_id, rating, timeout, retries=12):
         "unsatisfied": "用户不满意",
         "neutral": "一般",
     }.get(rating, "")
+    body = {
+        "sessionId": session_id,
+        "rating": rating,
+        "reason": reason,
+    }
+    if message_id:
+        body["messageId"] = message_id
     last = "unknown"
     for _ in range(max(1, retries)):
         try:
-            d = http_json(url, {
-                "sessionId": session_id,
-                "rating": rating,
-                "reason": reason,
-            }, timeout=min(timeout, 15))
+            d = http_json(url, body, timeout=min(timeout, 15))
             code = d.get("code")
             if code == 0:
                 return True, d.get("message") or "ok"
@@ -456,10 +460,49 @@ def emit_ok(args, counters, event_type, session_id, user_id, extra=None):
         counters[1] += 1
 
 
-def send_turn(base_url, session_id, user_id, message, timeout, sse=False):
-    """发送一轮对话, 返回 (ok, status_text, intent_text, reply_snippet)"""
+def new_turn_id():
+    return "t-%d-%04x" % (int(time.time() * 1000), random.randint(0, 0xFFFF))
+
+
+def turn_outcome_kind(http_ok, status, intent, snippet, abort=False):
+    if abort:
+        return "cancelled"
+    if not http_ok or str(status).upper() in ("ERROR", "ERR") or str(status).startswith("HTTP"):
+        return "error"
+    text = str(snippet or "")
+    intent_u = str(intent or "").upper()
+    if "功能暂不支持" in text or intent_u.startswith("UNSUPPORTED"):
+        return "fallback"
+    if intent_u == "CHAT" or intent_u.startswith("CHAT"):
+        return "chitchat"
+    return "completed"
+
+
+def emit_suggestion_surface(args, counters, session_id, user_id, view_key, click_index=None):
+    for position in range(4):
+        suggestion_id = "prompt-%s-%d" % (view_key, position)
+        exposure_id = "%s:%s" % (session_id, suggestion_id)
+        emit_ok(args, counters, "mbank_suggestion_impression", session_id, user_id, {
+            "page": view_key,
+            "suggestionId": suggestion_id,
+            "exposureId": exposure_id,
+            "position": position,
+        })
+        if click_index == position:
+            emit_ok(args, counters, "mbank_suggestion_click", session_id, user_id, {
+                "page": view_key,
+                "suggestionId": suggestion_id,
+                "exposureId": exposure_id,
+                "position": position,
+            })
+
+
+def send_turn(base_url, session_id, user_id, message, timeout, sse=False, turn_id=None):
+    """发送一轮对话, 返回 (ok, status_text, intent_text, reply_snippet, outcome)"""
     url = "%s?sessionId=%s" % (base_url, urllib.parse.quote(session_id, safe=""))
     payload = {"message": message, "userId": user_id}
+    if turn_id:
+        payload["turnId"] = turn_id
     try:
         if sse:
             events, ctype, first_ms = http_sse(url, payload, timeout=timeout)
@@ -485,22 +528,22 @@ def send_turn(base_url, session_id, user_id, message, timeout, sse=False):
                 "event-stream" if "event-stream" in ctype else ctype[:24] or "?",
                 len(events), n_chunk, n_think,
                 first_ms if first_ms is not None else "-")
-            return True, status, intent, ("%s | %s" % (stream_tag, snippet)).strip(" |")
+            return True, status, intent, ("%s | %s" % (stream_tag, snippet)).strip(" |"), d.get("outcome")
         d = http_json(url, payload, timeout=timeout)
         status = str(d.get("status") or "?")
         intent = str(d.get("intent") or "-")
         reply = (d.get("content") or d.get("question")
                  or d.get("errorMessage") or "")
         snippet = reply[:60].replace("\n", " ")
-        return True, status, intent, snippet
+        return True, status, intent, snippet, d.get("outcome")
     except urllib.error.HTTPError as e:
         try:
             b = e.read().decode("utf-8", "replace")[:100]
         except Exception:
             b = ""
-        return False, "HTTP%s" % e.code, "-", b.replace("\n", " ")
+        return False, "HTTP%s" % e.code, "-", b.replace("\n", " "), None
     except Exception as e:
-        return False, "ERR", "-", str(e)[:100].replace("\n", " ")
+        return False, "ERR", "-", str(e)[:100].replace("\n", " "), None
 
 
 def agent_health_url(base_url):
@@ -625,12 +668,14 @@ def main():
                  ",".join(spec["extra_pages"]) or "-",
                  spec["abort"]))
         last_status, last_intent = "-", "-"
+        last_turn_id = None
         sent_ok = 0
 
         # 1) 打开会话：首载 chat PV，再按银行路径逛 Tab / 快捷办理
         emit_ok(args, counters, "mbank_session_start", sid_full, user_id)
         emit_ok(args, counters, "mbank_online_heartbeat", sid_full, user_id)
         emit_ok(args, counters, "mbank_page_view", sid_full, user_id, {"page": "chat"})
+        emit_suggestion_surface(args, counters, sid_full, user_id, "home", click_index=1)
         for page in spec["extra_pages"]:
             if page != "chat":
                 emit_ok(args, counters, "mbank_page_view", sid_full, user_id, {"page": page})
@@ -644,12 +689,15 @@ def main():
 
         for ti, msg in enumerate(turns, 1):
             short = msg if len(msg) <= 26 else msg[:24] + ".."
-            emit_ok(args, counters, "mbank_question_submit", sid_full, user_id)
+            turn_id = new_turn_id()
+            emit_ok(args, counters, "mbank_question_submit", sid_full, user_id, {
+                "turnId": turn_id,
+            })
             if spec["abort"] and ti == 1:
                 t0 = time.time()
-                s_ok, status, intent, snippet = send_turn(
+                s_ok, status, intent, snippet, sse_outcome = send_turn(
                     args.base_url, sid_full, user_id, msg,
-                    min(0.5, args.timeout), sse=args.sse)
+                    min(0.5, args.timeout), sse=args.sse, turn_id=turn_id)
                 duration_ms = max(400, int((time.time() - t0) * 1000))
                 print("  L%d %-28s -> ⏹ abort [%s][%s] %s"
                       % (ti, short, status, intent, snippet), flush=True)
@@ -657,12 +705,19 @@ def main():
                     "durationMs": min(duration_ms, 3_600_000),
                     "result": "cancelled",
                     "endpoint": "/api/bank/chat",
+                    "turnId": turn_id,
+                })
+                emit_ok(args, counters, "mbank_turn_outcome", sid_full, user_id, {
+                    "turnId": turn_id,
+                    "result": "cancelled",
+                    "intent": intent,
                 })
                 last_status, last_intent = "CANCELLED", intent
                 break
             t0 = time.time()
-            s_ok, status, intent, snippet = send_turn(
-                args.base_url, sid_full, user_id, msg, args.timeout, sse=args.sse)
+            s_ok, status, intent, snippet, sse_outcome = send_turn(
+                args.base_url, sid_full, user_id, msg, args.timeout, sse=args.sse,
+                turn_id=turn_id)
             duration_ms = max(0, int((time.time() - t0) * 1000))
             mark = "✅" if s_ok else "❌"
             print("  L%d %-28s -> %s [%s][%s] %s"
@@ -674,12 +729,32 @@ def main():
             else:
                 fail_turns += 1
             result = timing_result(s_ok, status)
+            outcome = sse_outcome or turn_outcome_kind(s_ok, status, intent, snippet)
             emit_ok(args, counters, "mbank_turn_client_timing", sid_full, user_id, {
                 "durationMs": min(duration_ms, 3_600_000),
                 "result": result,
                 "endpoint": "/api/bank/chat",
+                "turnId": turn_id,
+            })
+            emit_ok(args, counters, "mbank_turn_outcome", sid_full, user_id, {
+                "turnId": turn_id,
+                "result": outcome,
+                "intent": intent,
             })
             if result == "completed":
+                last_turn_id = turn_id
+                emit_ok(args, counters, "mbank_answer_presented", sid_full, user_id, {
+                    "turnId": turn_id,
+                    "answerId": turn_id,
+                    "answerStatus": "COMPLETED",
+                    "presentationVersion": 1,
+                    "intent": intent,
+                    "page": "chat",
+                    "source": "business_seed",
+                })
+                if ti == 1:
+                    emit_suggestion_surface(
+                        args, counters, sid_full, user_id, "post-answer", click_index=2)
                 emit_ok(args, counters, "mbank_session_complete", sid_full, user_id)
             time.sleep(args.delay)
 
@@ -688,12 +763,15 @@ def main():
             emit_ok(args, counters, "mbank_human_click", sid_full, user_id,
                     {"source": spec["handoff"]})
 
-        # 4) 点赞/点踩：观测台会话详情，必须等 Session 入库
+        # 4) 点赞/点踩：有 turnId 时写回答级反馈，否则只更新历史会话满意度
         if args.feedback and spec["feedback"] and sent_ok > 0:
-            ok, detail = submit_feedback(origin, sid_full, spec["feedback"], args.timeout)
+            ok, detail = submit_feedback(
+                origin, sid_full, spec["feedback"], args.timeout,
+                message_id=None if spec["feedback"] == "neutral" else last_turn_id)
             if ok:
                 fb_ok += 1
-                print("    · satisfaction %s" % spec["feedback"], flush=True)
+                print("    · satisfaction %s messageId=%s"
+                      % (spec["feedback"], last_turn_id or "-"), flush=True)
             else:
                 fb_fail += 1
                 print("    [feedback] %s 失败: %s" % (spec["feedback"], detail), flush=True)

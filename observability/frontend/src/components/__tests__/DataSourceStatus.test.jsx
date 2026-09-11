@@ -4,6 +4,7 @@ import DataSourceStatusBadge from '../DataSourceStatusBadge';
 
 test.each([
   ['WAITING_SOURCE', '等待外部数据源'],
+  ['WAITING_EXTERNAL', '需外部系统'],
   ['NOT_IMPLEMENTED', '待实现'],
   ['DEMO_FIXTURE', '演示数据'],
 ])('%s renders an explicit non-numeric state', (status, label) => {

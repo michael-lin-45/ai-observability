@@ -36,7 +36,7 @@ class V10MetricCatalogContractTest {
         assertThat(security.dataPlane()).isNotBlank();
 
         BackendMetricCatalog.MetricCatalogEnvelope envelope = catalog.catalogEnvelope();
-        assertThat(envelope.catalogVersion()).isEqualTo("2026-08-30.10");
+        assertThat(envelope.catalogVersion()).isEqualTo("2026-09-10.5");
         assertThat(envelope.sourceSha256()).hasSize(64);
         assertThat(envelope.metrics()).hasSize(95);
     }

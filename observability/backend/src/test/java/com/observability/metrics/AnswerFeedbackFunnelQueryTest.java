@@ -1,0 +1,100 @@
+package com.observability.metrics;
+
+import com.observability.model.AnswerFeedback;
+import com.observability.model.AnswerPresented;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class AnswerFeedbackFunnelQueryTest {
+
+    private static final Instant T0 = Instant.parse("2026-09-04T10:00:00Z");
+
+    @Test
+    void thumbCountsUseFinalAnswerStateAndDoNotReturnRates() {
+        List<AnswerPresented> answers = List.of(
+                answer("s-1", "a-1", "user-hash", T0.minusSeconds(40)),
+                answer("s-1", "a-2", "user-hash", T0.minusSeconds(30)),
+                answer("s-2", "a-3", "other-user", T0.minusSeconds(20)));
+        List<AnswerFeedback> feedback = List.of(
+                feedback("s-1", "a-1", "user-hash", "satisfied", T0.minusSeconds(15)),
+                feedback("s-1", "a-1", "user-hash", "unsatisfied", T0.minusSeconds(10)),
+                feedback("s-1", "a-2", "user-hash", "satisfied", T0.minusSeconds(5)),
+                feedback("s-2", "a-3", "other-user", "neutral", T0.minusSeconds(4)));
+
+        MetricQueryResult up = AnswerFeedbackFunnelQuery.evaluate(
+                query("QLT-021"), answers, feedback, T0, Duration.ofMinutes(10));
+        MetricQueryResult down = AnswerFeedbackFunnelQuery.evaluate(
+                query("QLT-022"), answers, feedback, T0, Duration.ofMinutes(10));
+
+        assertThat(up.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(up.points()).last().extracting(MetricPoint::value).isEqualTo(1.0);
+        assertThat(down.points()).last().extracting(MetricPoint::value).isEqualTo(1.0);
+    }
+
+    @Test
+    void coverageUsesAnswerDenominatorAndReturnsZeroWhenNoAnswerIsRated() {
+        List<AnswerPresented> answers = List.of(
+                answer("s-1", "a-1", "user-hash", T0.minusSeconds(40)),
+                answer("s-1", "a-2", "user-hash", T0.minusSeconds(30)),
+                answer("s-1", "a-3", "user-hash", T0.minusSeconds(20)),
+                answer("s-1", "a-4", "user-hash", T0.minusSeconds(10)));
+        List<AnswerFeedback> feedback = List.of(
+                feedback("s-1", "a-1", "user-hash", "satisfied", T0.minusSeconds(5)),
+                feedback("s-1", "a-2", "user-hash", "unsatisfied", T0.minusSeconds(4)),
+                feedback("s-1", "a-2", "user-hash", "satisfied", T0.minusSeconds(3)));
+
+        MetricQueryResult result = AnswerFeedbackFunnelQuery.evaluate(
+                query("QLT-023"), answers, feedback, T0, Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).last().extracting(MetricPoint::value).isEqualTo(0.5);
+
+        MetricQueryResult noFeedback = AnswerFeedbackFunnelQuery.evaluate(
+                query("QLT-023"), answers, List.of(), T0, Duration.ofMinutes(10));
+        assertThat(noFeedback.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(noFeedback.points()).last().extracting(MetricPoint::value).isEqualTo(0.0);
+    }
+
+    @Test
+    void noPresentedAnswerFactsRemainNoData() {
+        MetricQueryResult result = AnswerFeedbackFunnelQuery.evaluate(
+                query("QLT-023"), List.of(), List.of(), T0, Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    private static MetricQuery query(String metricId) {
+        return new MetricQuery(metricId, "ai.agent.feedback.coverage.rate",
+                T0.minus(Duration.ofMinutes(5)), T0, "5m", java.util.Map.of());
+    }
+
+    private static AnswerPresented answer(
+            String sessionId, String answerId, String userHash, Instant timestamp) {
+        return AnswerPresented.builder()
+                .sessionId(sessionId)
+                .turnId(answerId)
+                .answerId(answerId)
+                .userIdHash(userHash)
+                .answerStatus("COMPLETED")
+                .presentedAt(timestamp)
+                .build();
+    }
+
+    private static AnswerFeedback feedback(
+            String sessionId, String answerId, String userHash, String rating, Instant createdAt) {
+        return AnswerFeedback.builder()
+                .sessionId(sessionId)
+                .answerId(answerId)
+                .userIdHash(userHash)
+                .rating(rating)
+                .createdAt(createdAt)
+                .updatedAt(createdAt)
+                .build();
+    }
+}

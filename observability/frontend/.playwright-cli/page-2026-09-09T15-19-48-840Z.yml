@@ -1,0 +1,56 @@
+- generic [ref=f4e3]:
+  - complementary [ref=f4e4]:
+    - generic [ref=f4e5]:
+      - generic [ref=f4e6]:
+        - generic [ref=f4e7]: BA
+        - generic [ref=f4e8]:
+          - generic [ref=f4e9]: Bank AI
+          - generic [ref=f4e10]: observability
+      - menu [ref=f4e11]:
+        - text: 监控
+        - group [ref=f4e12]:
+          - menuitem "dashboard 总览大屏" [ref=f4e13] [cursor=pointer]:
+            - img "dashboard" [ref=f4e14]
+            - generic [ref=f4e17]: 总览大屏
+          - menuitem "message 会话回放" [ref=f4e18] [cursor=pointer]:
+            - img "message" [ref=f4e19]
+            - generic [ref=f4e22]: 会话回放
+          - menuitem "apartment 链路追踪" [ref=f4e23] [cursor=pointer]:
+            - img "apartment" [ref=f4e24]
+            - generic [ref=f4e27]: 链路追踪
+          - menuitem "bulb AI 洞察" [ref=f4e28] [cursor=pointer]:
+            - img "bulb" [ref=f4e29]
+            - generic [ref=f4e32]: AI 洞察
+          - menuitem "line-chart 指标实时监控" [ref=f4e33] [cursor=pointer]:
+            - img "line-chart" [ref=f4e34]
+            - generic [ref=f4e37]: 指标实时监控
+          - menuitem "file-text 日志查询" [ref=f4e38] [cursor=pointer]:
+            - img "file-text" [ref=f4e39]
+            - generic [ref=f4e42]: 日志查询
+        - text: 管理
+        - group [ref=f4e43]:
+          - menuitem "alert 告警规则" [ref=f4e44] [cursor=pointer]:
+            - img "alert" [ref=f4e45]
+            - generic [ref=f4e48]: 告警规则
+          - menuitem "sliders 指标展示配置" [ref=f4e49] [cursor=pointer]:
+            - img "sliders" [ref=f4e50]
+            - generic [ref=f4e53]: 指标展示配置
+          - menuitem "setting 系统设置" [ref=f4e54] [cursor=pointer]:
+            - img "setting" [ref=f4e55]
+            - generic [ref=f4e58]: 系统设置
+      - generic [ref=f4e59]: mobile-ai-demo · v0.1
+  - generic [ref=f4e62]:
+    - generic [ref=f4e63]:
+      - generic [ref=f4e64]:
+        - heading "链路追踪" [level=5] [ref=f4e65]
+        - generic [ref=f4e66]: Graph Run、执行节点与原子调用
+        - generic [ref=f4e67]: P1 DEMO
+      - generic [ref=f4e68]:
+        - generic [ref=f4e69]: 数据健康：健康
+        - generic [ref=f4e73] [cursor=pointer]:
+          - combobox [ref=f4e75]
+          - generic "最近6小时" [ref=f4e76]
+        - button [ref=f4e77] [cursor=pointer]:
+          - img "reload" [ref=f4e79]
+    - main [ref=f4e82]:
+      - status [ref=f4e83]: 页面加载中…

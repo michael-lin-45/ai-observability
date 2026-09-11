@@ -11,7 +11,8 @@ import { fetchSatisfaction, fetchMetricBatch } from '../api/client';
  * SatisfactionTab — 用户满意度 TAB
  *
  * - 满意度分布
- * - QLT-021/022 点赞/点踩率（满意度接口投影）
+ * - QLT-021/022 最终点赞/点踩回答数（回答级反馈事实投影）
+ * - QLT-023 有评价回答覆盖率
  * - BUS-001 主动转人工会话数
  * - 满意度趋势 / 不满意原因 / 低分会话
  */
@@ -30,7 +31,7 @@ function SatisfactionTab() {
       const [data, batch] = await Promise.all([
         fetchSatisfaction(),
         fetchMetricBatch({
-          metricIds: ['QLT-021', 'QLT-022', 'BUS-001'],
+          metricIds: ['QLT-021', 'QLT-022', 'QLT-023', 'BUS-001'],
           from: from.toISOString(),
           to: to.toISOString(),
           step: '5m',
@@ -52,8 +53,9 @@ function SatisfactionTab() {
 
   const distribution = satData?.distribution || {};
   const npsInfo = satData?.npsInfo;
-  const likeRate = formatPercent(latestMetricValue(governed['QLT-021']));
-  const dislikeRate = formatPercent(latestMetricValue(governed['QLT-022']));
+  const likeCount = formatCount(latestMetricValue(governed['QLT-021']));
+  const dislikeCount = formatCount(latestMetricValue(governed['QLT-022']));
+  const coverageRate = formatPercent(latestMetricValue(governed['QLT-023']));
   const handoffCount = formatCount(latestMetricValue(governed['BUS-001']));
 
   return (
@@ -72,12 +74,15 @@ function SatisfactionTab() {
           </div>
         </Card>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-          <Card title="答案点赞率 QLT-021">
-            <GovernedStat value={likeRate} hint="点赞 / 有效评价" />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
+          <Card title="答案点赞数 QLT-021">
+            <GovernedStat value={likeCount} hint="最终状态为点赞的有效回答数" />
           </Card>
-          <Card title="答案点踩率 QLT-022">
-            <GovernedStat value={dislikeRate} hint="点踩 / 有效评价" />
+          <Card title="答案点踩数 QLT-022">
+            <GovernedStat value={dislikeCount} hint="最终状态为点踩的有效回答数" />
+          </Card>
+          <Card title="有评价回答覆盖率 QLT-023">
+            <GovernedStat value={coverageRate} hint="最终点赞或点踩回答数 / 回答总数" />
           </Card>
           <Card title="主动转人工 BUS-001">
             <GovernedStat value={handoffCount} hint="含「转人工」关键字的会话" />

@@ -32,12 +32,12 @@ public final class DefaultDisplayConfigFactory {
         zones.add(new ZoneSpec("diagnosis", "diagnosis", "诊断摘要", null, "#1677ff", List.of(
                 card("diag-perf", "性能瓶颈", "#ff4d4f", "P95(RUN-003)", "首个可见内容 P95",
                         List.of(expr("P50(RUN-003)", "P50"))),
-                card("diag-accuracy", "准确率风险", "#faad14", "QLT-021", "答案点赞率",
-                        List.of(expr("QLT-022", "点踩率"))),
-                card("diag-conversion", "转化流失", "#722ed1", "COCKPIT.BUSINESS_COMPLETION", "业务完成率",
-                        List.of()),
-                card("diag-sat", "满意度", "#52c41a", "QLT-021", "答案点赞率",
-                        List.of(expr("QLT-022", "点踩率")))
+                card("diag-depth", "交互深度", "#faad14", "USG-003", "提问次数",
+                        List.of(expr("USG-017", "人均提问"), expr("BUS-001", "转人工会话"))),
+                card("diag-token", "Token成本", "#722ed1", "RUN-024", "单轮均耗 Token",
+                        List.of(expr("RUN-014", "周期总量"))),
+                card("diag-sat", "用户反馈", "#52c41a", "QLT-023", "有评价回答覆盖率",
+                        List.of(expr("QLT-021", "点赞回答数"), expr("QLT-022", "点踩回答数")))
         )));
         zones.add(new ZoneSpec("A", "kpi", "系统健康", "A", "#1677ff", List.of(
                 card("a-dau", "访问用户量", null, "USG-001", "UV",
@@ -56,15 +56,15 @@ public final class DefaultDisplayConfigFactory {
                         List.of(expr("P50(RUN-004)", "P50"), expr("P99(RUN-004)", "P99")))
         )));
         zones.add(new ZoneSpec("C", "kpi", "语义质量", "C", "#52c41a", List.of(
-                card("c-feedback", "用户反馈", null, "QLT-021", "点赞率",
-                        List.of(expr("QLT-022", "点踩率"))),
+                card("c-feedback", "用户反馈", null, "QLT-023", "有评价回答覆盖率",
+                        List.of(expr("QLT-021", "点赞回答数"), expr("QLT-022", "点踩回答数"))),
                 card("c-empty-rag", "检索空结果", null, "QLT-011", "无有效检索结果占比",
                         List.of())
         )));
         zones.add(new ZoneSpec("D", "kpi", "业务效果", "D", "#d48806", List.of(
                 card("d-complete", "业务完成率", null, "COCKPIT.BUSINESS_COMPLETION", "Agent 图内结果",
                         List.of()),
-                card("d-guide", "业务引导", null, "BUS-007", "按钮点击次数", List.of()),
+                card("d-guide", "业务引导", null, "BUS-007", "提示问点击次数", List.of()),
                 card("d-handoff", "转人工", null, "BUS-001", "主动转人工会话", List.of())
         )));
         zones.add(new ZoneSpec("E", "kpi", "知识检索", "E", "#08979c", List.of(

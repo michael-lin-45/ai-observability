@@ -1,0 +1,34 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import TraceTable from '../TraceTable';
+
+const trace = {
+  traceId: '6a966c487c74f86abcdef1234567890',
+  timestamp: '2026-09-09T12:40:28Z',
+  sessionId: 'sff85d3fef',
+  userId: 'ui-user-1',
+  intent: 'ORCHESTRATION',
+  agentChain: 'WealthPurchase',
+  durationMs: 18100,
+  ttftMs: 17000,
+  tokenTotal: 13200,
+  statusCode: 'OK',
+};
+
+test('column widths fit the table and preserve complete time/status/action affordances', () => {
+  const { container } = render(
+    <TraceTable traces={[trace]} onViewDetail={() => {}} loading={false} />,
+  );
+
+  const widths = [...container.querySelectorAll('col')]
+    .map((col) => Number.parseFloat(col.style.width));
+  expect(widths.reduce((sum, width) => sum + width, 0)).toBe(100);
+
+  const timeText = '2026/09/09 20:40:28';
+  const timeCell = screen.getByText(timeText).closest('td');
+  expect(timeCell).toHaveAttribute('title', timeText);
+  expect(screen.getByText('正常')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '操作' })).toBeInTheDocument();
+  expect(screen.getByText('查看')).toBeInTheDocument();
+});
+

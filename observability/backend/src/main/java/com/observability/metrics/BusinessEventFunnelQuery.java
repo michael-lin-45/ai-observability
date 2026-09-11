@@ -23,7 +23,8 @@ public final class BusinessEventFunnelQuery {
     static final Set<String> METRIC_IDS = Set.of(
             "USG-001", "USG-008", "USG-011",
             "USG-006", "USG-016", "USG-017",
-            "USG-014", "USG-015");
+            "USG-014", "USG-015",
+            "BUS-002", "BUS-003", "BUS-007", "BUS-008");
 
     private BusinessEventFunnelQuery() {
     }
@@ -109,8 +110,123 @@ public final class BusinessEventFunnelQuery {
                     evaluationTime,
                     cancelledSessions(inWindow).size(),
                     distinctSessions(inWindow, "mbank_session_start").size());
+            case "BUS-007" -> countIfPresent(
+                    evaluationTime, countType(inWindow, "mbank_suggestion_click"), inWindow);
+            case "BUS-008" -> suggestionClickRate(evaluationTime, inWindow);
+            case "BUS-002" -> turnOutcomeCount(evaluationTime, inWindow, true);
+            case "BUS-003" -> turnOutcomeRate(evaluationTime, inWindow);
             default -> List.of();
         };
+    }
+
+    private static List<MetricPoint> countIfPresent(
+            Instant timestamp, long count, List<BusinessEvent> inWindow) {
+        // A visible impression is sufficient evidence that the prompt surface
+        // existed; zero clicks is a valid count and must not become NO_DATA.
+        return inWindow.stream().anyMatch(event ->
+                        "mbank_suggestion_click".equals(event.getEventType())
+                                || "mbank_suggestion_impression".equals(event.getEventType()))
+                ? List.of(point(timestamp, count, Map.of()))
+                : List.of();
+    }
+
+    private static List<MetricPoint> suggestionClickRate(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        List<BusinessEvent> impressions = inWindow.stream()
+                .filter(event -> "mbank_suggestion_impression".equals(event.getEventType()))
+                .toList();
+        if (impressions.isEmpty()) {
+            return List.of();
+        }
+        Set<String> exposures = impressions.stream()
+                .map(BusinessEventFunnelQuery::impressionIdentity)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        long clicks = countType(inWindow, "mbank_suggestion_click");
+        return ratio(timestamp, clicks, exposures.size());
+    }
+
+    private static List<MetricPoint> turnOutcomeCount(
+            Instant timestamp, List<BusinessEvent> inWindow, boolean fallbackOrChitchat) {
+        Map<String, BusinessEvent> outcomes = latestTurnOutcomes(inWindow);
+        if (outcomes.isEmpty()) {
+            return List.of();
+        }
+        long count = outcomes.values().stream()
+                .filter(event -> !fallbackOrChitchat || isFallbackOrChitchat(event.getResult()))
+                .count();
+        return List.of(point(timestamp, count, Map.of()));
+    }
+
+    private static List<MetricPoint> turnOutcomeRate(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        Map<String, BusinessEvent> outcomes = latestTurnOutcomes(inWindow);
+        if (outcomes.isEmpty()) {
+            return List.of();
+        }
+        long numerator = outcomes.values().stream()
+                .filter(event -> isFallbackOrChitchat(event.getResult()))
+                .count();
+        return ratio(timestamp, numerator, outcomes.size());
+    }
+
+    private static Map<String, BusinessEvent> latestTurnOutcomes(List<BusinessEvent> events) {
+        Map<String, BusinessEvent> latest = new LinkedHashMap<>();
+        events.stream()
+                .filter(event -> "mbank_turn_outcome".equals(event.getEventType()))
+                .filter(event -> isTerminalTurnResult(event.getResult()))
+                .sorted(Comparator.comparing(
+                        BusinessEvent::getCreatedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .forEach(event -> latest.put(eventIdentity(event), event));
+        return latest;
+    }
+
+    private static boolean isTerminalTurnResult(String result) {
+        if (result == null || result.isBlank()) {
+            return false;
+        }
+        String normalized = result.trim().toLowerCase(Locale.ROOT);
+        return normalized.equals("completed")
+                || normalized.equals("normal")
+                || normalized.equals("fallback")
+                || normalized.equals("chitchat")
+                || normalized.equals("fallback_or_chitchat");
+    }
+
+    private static boolean isFallbackOrChitchat(String result) {
+        if (result == null) {
+            return false;
+        }
+        String normalized = result.trim().toLowerCase(Locale.ROOT);
+        return normalized.equals("fallback")
+                || normalized.equals("chitchat")
+                || normalized.equals("fallback_or_chitchat");
+    }
+
+    private static String eventIdentity(BusinessEvent event) {
+        if (event.getExposureId() != null && !event.getExposureId().isBlank()) {
+            return "exposure:" + event.getExposureId().trim();
+        }
+        if (event.getTurnId() != null && !event.getTurnId().isBlank()) {
+            return "turn:" + event.getTurnId().trim();
+        }
+        if (event.getEventId() != null && !event.getEventId().isBlank()) {
+            return "event:" + event.getEventId().trim();
+        }
+        return "row:" + String.valueOf(event.getId());
+    }
+
+    private static String impressionIdentity(BusinessEvent event) {
+        String session = event.getSessionId() == null ? "" : event.getSessionId().trim();
+        String exposure = event.getExposureId() == null ? "" : event.getExposureId().trim();
+        String suggestion = event.getSuggestionId() == null ? "" : event.getSuggestionId().trim();
+        if (!exposure.isEmpty()) {
+            // exposure_id is only unique within a client/session. Include the
+            // suggestion and session so one user's deterministic UI key cannot
+            // collapse another user's exposure in the global fact table.
+            return "impression:" + session + ":" + exposure + ":" + suggestion;
+        }
+        return eventIdentity(event);
     }
 
     private static List<MetricPoint> channelUv(List<BusinessEvent> inWindow, Instant evaluationTime) {

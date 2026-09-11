@@ -488,7 +488,10 @@ import {
   GRAPH_NODE_H,
   GRAPH_NODE_GAP_Y,
   GRAPH_MARGIN_Y,
+  GRAPH_NODE_W,
   satelliteExtraBelow,
+  pickSatelliteAttach,
+  satelliteSideBox,
   pairContextTurns,
   displayLlmTitle,
   l0ProcessingMs,
@@ -766,6 +769,13 @@ describe('0906 二轮 shouldCompactTree / ioEmptyReason / projectIo 脱敏', () 
     expect(nodeMsg).toMatch(/图节点/);
     expect(llmMsg).not.toMatch(/治理开关关闭/);
     expect(llmMsg).toMatch(/prompt|采集/);
+  });
+
+  test('LLM 空输出且 empty_response 说明是模型空正文，不是采集漏了', () => {
+    expect(ioEmptyReason({ type: 'llm', attributes: { 'error.type': 'empty_response' } }, 'out'))
+      .toMatch(/empty_response/);
+    expect(ioEmptyReason({ type: 'llm', attributes: { 'error.type': 'empty_response' } }, 'out'))
+      .not.toMatch(/采集未包含/);
   });
 
   test('L2 信封空态指向子图节点', () => {
@@ -1185,14 +1195,28 @@ describe('0906 六轮 END 横箭 / 续跑入口 / 回放含 LLM', () => {
       layerEntries: [{ id: '__layer:l1', label: 'L1-ContextRouter' }],
     });
     const router = nodes.find((n) => n.id === 'paramRouter');
+    const ask = nodes.find((n) => n.id === 'askReceiver');
     const be = edges.find((e) => e.from === 'askReceiver' && e.to === 'paramRouter' && e.backedge);
     expect(router).toBeTruthy();
     expect(be).toBeTruthy();
+    const pts = [...String(be.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(pts[0][0]).toBeCloseTo(ask.x + ask.w / 2, 5);
+    expect(pts[0][1]).toBeCloseTo(ask.y, 5);
     const tail = String(be.d).match(/L\s+([\d.]+),([\d.]+)\s*$/);
     expect(tail).toBeTruthy();
     expect(Number(tail[1])).toBeCloseTo(router.x + router.w / 2, 5);
     expect(Number(tail[2])).toBeCloseTo(router.y - 4, 5);
     expect(Number(tail[1])).not.toBeCloseTo(router.x + router.w, 0);
+    expect(pts[pts.length - 2][1]).toBeLessThan(Number(tail[2]));
+    const amt = nodes.find((n) => n.id === 'askAmount');
+    const beAmt = edges.find((e) => e.from === 'askAmount' && e.to === 'paramRouter' && e.backedge);
+    expect(beAmt).toBeTruthy();
+    const amtPts = [...String(beAmt.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(amtPts).toHaveLength(4);
+    expect(amtPts[0][0]).toBeCloseTo(amt.x, 5);
+    expect(amtPts[amtPts.length - 1][0]).toBeCloseTo(router.x + router.w / 2, 5);
+    expect(amtPts[amtPts.length - 1][1]).toBeCloseTo(router.y + router.h + 4, 5);
+    expect(amtPts[amtPts.length - 2][1]).toBeGreaterThan(amtPts[amtPts.length - 1][1]);
   });
 
   test('UT-REPLAY-01 buildReplaySteps 含 llm 往返', () => {
@@ -1330,6 +1354,29 @@ describe('0907 L0 真实耗时 / HTTP 帽 / 扇出肩线', () => {
     expect(nxt0.y - ask0.y).toBe(GRAPH_NODE_GAP_Y);
     expect(nxt.y - ask.y).toBe(GRAPH_NODE_GAP_Y + extra);
     expect(nxt.y).toBeGreaterThanOrEqual(ask.y + GRAPH_NODE_H + extra);
+  });
+
+  test('LLM 默认竖挂；下方占用才侧挂，并避开已占用的右端口', () => {
+    const parent = { x: 416, y: 40, w: GRAPH_NODE_W, h: GRAPH_NODE_H, nested: [] };
+    expect(pickSatelliteAttach(parent, []).mode).toBe('below');
+    const below = {
+      x: parent.x, y: parent.y + GRAPH_NODE_GAP_Y, w: GRAPH_NODE_W, h: GRAPH_NODE_H,
+    };
+    expect(pickSatelliteAttach(parent, [parent, below]).mode).toBe('side');
+    expect(pickSatelliteAttach(parent, [parent, below]).side).toBe('right');
+    const right = satelliteSideBox(parent, 'right', 0);
+    expect(right.x).toBeGreaterThan(parent.x + parent.w);
+    expect(pickSatelliteAttach({ ...parent, nested: [{ run: { id: 'n' } }] }, [parent, below]).side)
+      .toBe('left');
+    const last = { idx: 1, x: parent.x, y: parent.y + GRAPH_NODE_GAP_Y, w: GRAPH_NODE_W, h: GRAPH_NODE_H };
+    const above = { idx: 0, ...parent };
+    expect(pickSatelliteAttach(last, [above, last], [{ from: 0, to: 1 }]).mode).toBe('below');
+    const blocked = { idx: 0, ...parent };
+    const under = { idx: 1, ...below };
+    const east = { idx: 2, x: parent.x + 220, y: parent.y, w: GRAPH_NODE_W, h: GRAPH_NODE_H };
+    expect(pickSatelliteAttach(blocked, [blocked, under, east], [
+      { from: 0, to: 2, fromSide: 'right', toSide: 'left' },
+    ]).side).toBe('left');
   });
 
   test('UT-LAY-13 层入口 extraBelow 不抬高节点，L0/L1 中心对齐', () => {
@@ -1612,6 +1659,26 @@ describe('0907 多意图 composite 运行路径', () => {
     expect(labels.indexOf('executePortfolioCompare')).toBeGreaterThan(labels.lastIndexOf('executeWealthInterpret'));
   });
 
+  test('嵌套 L2 回放：bill_agent 下一步是 executeBalanceQuery，不是 conditionCheck', () => {
+    const tvd = buildTvdTrace(orchNestedBalanceTrace());
+    const laid = layoutCompositeRunPath(tvd);
+    const items = laid.nodes.map((ln, i) => ({
+      ...ln, defNode: { id: ln.id, label: ln.label }, idx: i,
+      executed: ln.executed !== false, llmBranches: [],
+      isLayerEntry: ln.slotKind === 'layer',
+    }));
+    const idToIdx = new Map(items.map((it, i) => [it.id, i]));
+    const edges = laid.edges.map((e) => ({ from: idToIdx.get(e.from), to: idToIdx.get(e.to) }));
+    const steps = buildReplaySteps(items, edges, tvd.occ, { sequential: true });
+    const labels = steps.filter((s) => s.type === 'node').map((s) => items[s.idx].label);
+    const billAt = labels.indexOf('bill_agent');
+    const queryAt = labels.indexOf('executeBalanceQuery');
+    const condAt = labels.indexOf('conditionCheckNode');
+    expect(billAt).toBeGreaterThanOrEqual(0);
+    expect(queryAt).toBe(billAt + 1);
+    expect(condAt).toBe(queryAt + 1);
+  });
+
   test('编排到竖列首节点 y 对齐，入边是水平直线', () => {
     const tvd = buildTvdTrace(w08MultiGraphTrace());
     const laid = layoutCompositeRunPath(tvd);
@@ -1625,5 +1692,268 @@ describe('0907 多意图 composite 运行路径', () => {
     expect(edge.horizontal).toBe(true);
     expect(edge.d).not.toMatch(/L [\d.]+,[\d.]+ L [\d.]+,/);
   });
+
+  test('编排嵌套 L2：agent → 子图 → conditionCheck，summarizeNode 不接到 L2', () => {
+    const tvd = buildTvdTrace(orchNestedTransferTrace());
+    expect(isCompositeRunPath(tvd)).toBe(true);
+    expect(buildCompositeSlots(tvd).filter((s) => s.kind === 'graph').map((s) => s.span.graphId))
+      .toEqual(['orchestration']);
+    const laid = layoutCompositeRunPath(tvd);
+    const labels = laid.nodes.map((n) => n.label);
+    expect(labels).toContain('transfer_agent');
+    expect(labels).toContain('extractParams');
+    expect(labels).toContain('conditionCheckNode');
+    expect(labels).toContain('summarizeNode');
+    const agent = laid.nodes.find((n) => n.label === 'transfer_agent');
+    const extract = laid.nodes.find((n) => n.label === 'extractParams');
+    const param = laid.nodes.find((n) => n.label === 'paramRouter');
+    const cond = laid.nodes.find((n) => n.label === 'conditionCheckNode');
+    const summary = laid.nodes.find((n) => n.label === 'summarizeNode');
+    expect(extract.x).toBeGreaterThan(agent.x);
+    expect(laid.edges.some((e) => e.from === agent.id && e.to === extract.id)).toBe(true);
+    expect(laid.edges.some((e) => e.from === param.id && e.to === cond.id)).toBe(true);
+    expect(laid.edges.some((e) => e.from === agent.id && e.to === cond.id)).toBe(false);
+    expect(laid.edges.some((e) => e.from === summary.id && e.to === extract.id)).toBe(false);
+    expect(summary.executed).toBe(false);
+    const ret = laid.edges.find((e) => e.from === param.id && e.to === cond.id);
+    const pts = [...String(ret.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(pts[0][0]).toBe(param.x);
+    expect(pts[pts.length - 1][0]).toBeCloseTo(cond.x + cond.w + 6, 5);
+    expect(pts[pts.length - 1][0]).toBeLessThan(param.x);
+  });
+
+  test('单节点 L2 左端已被入边占用时，回边从下端接到 conditionCheck 右缘', () => {
+    const tvd = buildTvdTrace(orchNestedBalanceTrace());
+    const laid = layoutCompositeRunPath(tvd);
+    const agent = laid.nodes.find((n) => n.label === 'bill_agent');
+    const query = laid.nodes.find((n) => n.label === 'executeBalanceQuery');
+    const cond = laid.nodes.find((n) => n.label === 'conditionCheckNode');
+    expect(agent).toBeTruthy();
+    expect(query).toBeTruthy();
+    expect(cond).toBeTruthy();
+    const enter = laid.edges.find((e) => e.from === agent.id && e.to === query.id);
+    const ret = laid.edges.find((e) => e.from === query.id && e.to === cond.id);
+    expect(enter.toSide).toBe('left');
+    expect(ret.fromSide).toBe('bottom');
+    expect(ret.toSide).toBe('right');
+    const pts = [...String(ret.d).matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(pts).toHaveLength(3);
+    expect(pts[0][0]).toBeCloseTo(query.x + query.w / 2, 5);
+    expect(pts[0][1]).toBeCloseTo(query.y + query.h, 5);
+    expect(pts[pts.length - 1][0]).toBeCloseTo(cond.x + cond.w + 6, 5);
+  });
+
+  test('原子开关不改布局；虚框有边距且编排/嵌套框不重叠', () => {
+    const tvd = buildTvdTrace(orchNestedBalanceTrace());
+    const on = layoutCompositeRunPath(tvd, { expandAtomic: true });
+    const off = layoutCompositeRunPath(tvd, { expandAtomic: false });
+    const l0 = on.nodes.find((n) => n.label === 'L0-DomainRouter');
+    const bill = on.nodes.find((n) => n.label === 'bill_agent');
+    const query = on.nodes.find((n) => n.label === 'executeBalanceQuery');
+    const orch = on.clusters.find((c) => c.label === 'orchestration');
+    const bal = on.clusters.find((c) => c.label === 'AccountBalanceGraph');
+    expect(orch).toBeTruthy();
+    expect(bal).toBeTruthy();
+    const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    expect(overlap(orch, { x: l0.x, y: l0.y, w: l0.w, h: l0.h })).toBe(false);
+    expect(overlap(orch, { x: bill.x, y: bill.y, w: bill.w, h: bill.h })).toBe(true);
+    expect(orch.x).toBeLessThan(bill.x - 8);
+    expect(orch.y).toBeLessThan(bill.y - 8);
+    expect(overlap(bal, { x: bill.x, y: bill.y, w: bill.w, h: bill.h })).toBe(false);
+    expect(overlap(orch, bal)).toBe(false);
+    expect(query.x).toBeGreaterThanOrEqual(bal.x + 8);
+    expect(query.x + query.w).toBeLessThanOrEqual(bal.x + bal.w - 8);
+    expect(query.y).toBeGreaterThanOrEqual(bal.y + 8);
+    expect(query.y + query.h).toBeLessThanOrEqual(bal.y + bal.h - 8);
+    const plan = on.nodes.find((n) => n.label === 'planNode');
+    const planSat = satelliteSideBox(plan, 'right', 0);
+    expect(planSat.x).toBeGreaterThanOrEqual(orch.x);
+    expect(planSat.x + planSat.w).toBeLessThanOrEqual(orch.x + orch.w);
+    const billSat = satelliteSideBox(bill, 'left', 0);
+    expect(billSat.x).toBeGreaterThanOrEqual(orch.x);
+    expect(billSat.x + billSat.w).toBeLessThanOrEqual(orch.x + orch.w);
+    const offOrch = off.clusters.find((c) => c.label === 'orchestration');
+    const offBal = off.clusters.find((c) => c.label === 'AccountBalanceGraph');
+    expect(offOrch.w).toBe(orch.w);
+    expect(offOrch.h).toBe(orch.h);
+    expect(offBal.w).toBe(bal.w);
+    expect(offBal.h).toBe(bal.h);
+  });
 });
+
+function orchNestedTransferTrace() {
+  return {
+    traceId: 'orch-nested',
+    intent: 'ORCHESTRATION',
+    totalDurationMs: 3000,
+    spanTree: [{
+      spanId: 'http-root',
+      spanKind: 'HTTP',
+      operationName: 'HTTP POST /api/bank/chat',
+      durationMs: 3000,
+      attributes: {},
+      children: [
+        {
+          spanId: 'l0', spanKind: 'AGENT', operationName: 'L0-DomainRouter', durationMs: 10,
+          attributes: { 'agent.layer': 'L0', 'agent.name': 'DomainRouter' }, children: [],
+        },
+        {
+          spanId: 'g-orch', spanKind: 'GRAPH_RUN',
+          operationName: 'agent.graph.run orchestration', graphId: 'orchestration',
+          durationMs: 2800, attributes: { 'graph.id': 'orchestration' },
+          children: [
+            {
+              spanId: 'plan', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node planNode',
+              nodeId: 'planNode', durationMs: 20, attributes: {}, children: [],
+            },
+            {
+              spanId: 'exec', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node executeStepNode',
+              nodeId: 'executeStepNode', durationMs: 5, attributes: {}, children: [],
+            },
+            {
+              spanId: 'xfer', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node transfer_agent',
+              nodeId: 'transfer_agent', durationMs: 800, attributes: {},
+              children: [{
+                spanId: 'l2', spanKind: 'AGENT', operationName: 'L2-TRANSFER', durationMs: 700,
+                attributes: {},
+                children: [{
+                  spanId: 'g-xfer', spanKind: 'GRAPH_RUN',
+                  operationName: 'agent.graph.run TransferGraph', graphId: 'TransferGraph',
+                  durationMs: 600, attributes: { 'graph.id': 'TransferGraph' },
+                  children: [
+                    {
+                      spanId: 'ex', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node extractParams',
+                      nodeId: 'extractParams', durationMs: 50, attributes: {}, children: [],
+                    },
+                    {
+                      spanId: 'pr', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node paramRouter',
+                      nodeId: 'paramRouter', durationMs: 3, attributes: {}, children: [],
+                    },
+                  ],
+                }],
+              }],
+            },
+            {
+              spanId: 'cond', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node conditionCheckNode',
+              nodeId: 'conditionCheckNode', durationMs: 8, attributes: {}, children: [],
+            },
+          ],
+        },
+      ],
+    }],
+    waterfallSpans: [
+      { spanId: 'http-root', startOffsetMs: 0, durationMs: 3000 },
+      { spanId: 'l0', startOffsetMs: 1, durationMs: 10 },
+      { spanId: 'g-orch', startOffsetMs: 20, durationMs: 2800 },
+      { spanId: 'plan', startOffsetMs: 21, durationMs: 20 },
+      { spanId: 'exec', startOffsetMs: 42, durationMs: 5 },
+      { spanId: 'xfer', startOffsetMs: 48, durationMs: 800 },
+      { spanId: 'l2', startOffsetMs: 50, durationMs: 700 },
+      { spanId: 'g-xfer', startOffsetMs: 52, durationMs: 600 },
+      { spanId: 'ex', startOffsetMs: 53, durationMs: 50 },
+      { spanId: 'pr', startOffsetMs: 104, durationMs: 3 },
+      { spanId: 'cond', startOffsetMs: 850, durationMs: 8 },
+    ],
+    graphDefinition: JSON.stringify({
+      graphId: 'orchestration',
+      nodes: [
+        { id: 'planNode' }, { id: 'executeStepNode' }, { id: 'transfer_agent' },
+        { id: 'conditionCheckNode' }, { id: 'prepareSummary' }, { id: 'summarizeNode' },
+      ],
+      edges: [
+        { from: 'transfer_agent', to: 'conditionCheckNode' },
+        { from: 'prepareSummary', to: 'summarizeNode' },
+      ],
+    }),
+  };
+}
+
+function orchNestedBalanceTrace() {
+  return {
+    traceId: 'orch-balance',
+    intent: 'ORCHESTRATION',
+    totalDurationMs: 2000,
+    spanTree: [{
+      spanId: 'http-root',
+      spanKind: 'HTTP',
+      operationName: 'HTTP POST /api/bank/chat',
+      durationMs: 2000,
+      attributes: {},
+      children: [
+        {
+          spanId: 'l0', spanKind: 'AGENT', operationName: 'L0-DomainRouter', durationMs: 8,
+          attributes: { 'agent.layer': 'L0', 'agent.name': 'DomainRouter' }, children: [],
+        },
+        {
+          spanId: 'g-orch', spanKind: 'GRAPH_RUN',
+          operationName: 'agent.graph.run orchestration', graphId: 'orchestration',
+          durationMs: 1800, attributes: { 'graph.id': 'orchestration' },
+          children: [
+            {
+              spanId: 'plan', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node planNode',
+              nodeId: 'planNode', durationMs: 10, attributes: {},
+              children: [{
+                spanId: 'plan-llm', spanKind: 'GEN_AI', operationName: 'Planner-LLM:qwen',
+                durationMs: 8, attributes: {}, children: [],
+              }],
+            },
+            {
+              spanId: 'exec', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node executeStepNode',
+              nodeId: 'executeStepNode', durationMs: 4, attributes: {}, children: [],
+            },
+            {
+              spanId: 'bill', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node bill_agent',
+              nodeId: 'bill_agent', durationMs: 400, attributes: {},
+              children: [
+                {
+                  spanId: 'bill-llm', spanKind: 'GEN_AI', operationName: 'bill_agent-LLM:qwen',
+                  durationMs: 12, attributes: {}, children: [],
+                },
+                {
+                  spanId: 'l2', spanKind: 'AGENT', operationName: 'L2-BILL_ACCOUNT_QUERY', durationMs: 350,
+                  attributes: {},
+                  children: [{
+                    spanId: 'g-bal', spanKind: 'GRAPH_RUN',
+                    operationName: 'agent.graph.run AccountBalanceGraph', graphId: 'AccountBalanceGraph',
+                    durationMs: 300, attributes: { 'graph.id': 'AccountBalanceGraph' },
+                    children: [{
+                      spanId: 'q', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node executeBalanceQuery',
+                      nodeId: 'executeBalanceQuery', durationMs: 6, attributes: {}, children: [],
+                    }],
+                  }],
+                },
+              ],
+            },
+            {
+              spanId: 'cond', spanKind: 'GRAPH_NODE', operationName: 'agent.graph.node conditionCheckNode',
+              nodeId: 'conditionCheckNode', durationMs: 33, attributes: {}, children: [],
+            },
+          ],
+        },
+      ],
+    }],
+    waterfallSpans: [
+      { spanId: 'http-root', startOffsetMs: 0, durationMs: 2000 },
+      { spanId: 'l0', startOffsetMs: 1, durationMs: 8 },
+      { spanId: 'g-orch', startOffsetMs: 10, durationMs: 1800 },
+      { spanId: 'plan', startOffsetMs: 12, durationMs: 10 },
+      { spanId: 'plan-llm', startOffsetMs: 13, durationMs: 8 },
+      { spanId: 'exec', startOffsetMs: 24, durationMs: 4 },
+      { spanId: 'bill', startOffsetMs: 30, durationMs: 400 },
+      { spanId: 'bill-llm', startOffsetMs: 31, durationMs: 12 },
+      { spanId: 'l2', startOffsetMs: 32, durationMs: 350 },
+      { spanId: 'g-bal', startOffsetMs: 34, durationMs: 300 },
+      { spanId: 'q', startOffsetMs: 36, durationMs: 6 },
+      { spanId: 'cond', startOffsetMs: 440, durationMs: 33 },
+    ],
+    graphDefinition: JSON.stringify({
+      graphId: 'orchestration',
+      nodes: [
+        { id: 'planNode' }, { id: 'executeStepNode' }, { id: 'bill_agent' },
+        { id: 'conditionCheckNode' }, { id: 'prepareSummary' }, { id: 'summarizeNode' },
+      ],
+      edges: [],
+    }),
+  };
+}
 

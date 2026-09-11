@@ -1,0 +1,215 @@
+- generic [ref=f5e3]:
+  - complementary [ref=f5e4]:
+    - generic [ref=f5e5]:
+      - generic [ref=f5e6]:
+        - generic [ref=f5e7]: BA
+        - generic [ref=f5e8]:
+          - generic [ref=f5e9]: Bank AI
+          - generic [ref=f5e10]: observability
+      - menu [ref=f5e11]:
+        - text: 监控
+        - group [ref=f5e12]:
+          - menuitem "dashboard 总览大屏" [ref=f5e13] [cursor=pointer]:
+            - img "dashboard" [ref=f5e14]
+            - generic [ref=f5e17]: 总览大屏
+          - menuitem "message 会话回放" [active] [ref=f5e18] [cursor=pointer]:
+            - img "message" [ref=f5e19]
+            - generic [ref=f5e22]: 会话回放
+          - menuitem "apartment 链路追踪" [ref=f5e23] [cursor=pointer]:
+            - img "apartment" [ref=f5e24]
+            - generic [ref=f5e27]: 链路追踪
+          - menuitem "bulb AI 洞察" [ref=f5e28] [cursor=pointer]:
+            - img "bulb" [ref=f5e29]
+            - generic [ref=f5e32]: AI 洞察
+          - menuitem "line-chart 指标实时监控" [ref=f5e33] [cursor=pointer]:
+            - img "line-chart" [ref=f5e34]
+            - generic [ref=f5e37]: 指标实时监控
+          - menuitem "file-text 日志查询" [ref=f5e38] [cursor=pointer]:
+            - img "file-text" [ref=f5e39]
+            - generic [ref=f5e42]: 日志查询
+        - text: 管理
+        - group [ref=f5e43]:
+          - menuitem "alert 告警规则" [ref=f5e44] [cursor=pointer]:
+            - img "alert" [ref=f5e45]
+            - generic [ref=f5e48]: 告警规则
+          - menuitem "sliders 指标展示配置" [ref=f5e49] [cursor=pointer]:
+            - img "sliders" [ref=f5e50]
+            - generic [ref=f5e53]: 指标展示配置
+          - menuitem "setting 系统设置" [ref=f5e54] [cursor=pointer]:
+            - img "setting" [ref=f5e55]
+            - generic [ref=f5e58]: 系统设置
+      - generic [ref=f5e59]: mobile-ai-demo · v0.1
+  - generic [ref=f5e62]:
+    - generic [ref=f5e63]:
+      - generic [ref=f5e64]:
+        - heading "会话回放" [level=5] [ref=f5e303]
+        - generic [ref=f5e66]: 逐轮对话、Graph Run 与 Trace 关联
+        - generic [ref=f5e67]: P1 DEMO
+      - generic [ref=f5e68]:
+        - generic [ref=f5e69]: 数据健康：健康
+        - generic [ref=f5e73] [cursor=pointer]:
+          - combobox [ref=f5e75]
+          - generic "最近6小时" [ref=f5e76]
+        - button [ref=f5e77] [cursor=pointer]:
+          - img "reload" [ref=f5e79]
+    - main [ref=f5e82]:
+      - generic [ref=f5e304]:
+        - generic [ref=f5e305]:
+          - textbox "session.id" [ref=f5e306]
+          - textbox "user.id" [ref=f5e307]
+          - combobox [ref=f5e308] [cursor=pointer]:
+            - option "全部渠道" [selected]
+            - option "APP"
+            - option "小程序"
+          - combobox [ref=f5e309] [cursor=pointer]:
+            - option "全部意图" [selected]
+            - option "CHAT"
+            - option "TRANSFER"
+            - option "WEALTH"
+            - option "BILL_QUERY"
+            - option "ORCHESTRATION"
+          - combobox [ref=f5e310] [cursor=pointer]:
+            - option "全部智能体" [selected]
+            - option "L0"
+            - option "TransferService"
+            - option "BillService"
+            - option "WealthConsult"
+          - combobox [ref=f5e311] [cursor=pointer]:
+            - option "全部状态" [selected]
+            - option "正常"
+            - option "异常"
+            - option "偏慢"
+          - button "查询" [ref=f5e312] [cursor=pointer]
+        - generic [ref=f5e313]:
+          - generic [ref=f5e314]:
+            - generic [ref=f5e315]: 会话列表
+            - generic [ref=f5e316]: 10 条
+          - table [ref=f5e318]:
+            - rowgroup [ref=f5e330]:
+              - row [ref=f5e331]:
+                - columnheader "Session ID" [ref=f5e332]
+                - columnheader "User ID" [ref=f5e333]
+                - columnheader "渠道" [ref=f5e334]
+                - columnheader "时间" [ref=f5e335]
+                - columnheader "时长" [ref=f5e336]
+                - columnheader "轮次" [ref=f5e337]
+                - columnheader "执行智能体" [ref=f5e338]
+                - columnheader "Token" [ref=f5e339]
+                - columnheader "会话状态" [ref=f5e340]
+                - columnheader "操作" [ref=f5e341]
+            - rowgroup [ref=f5e342]:
+              - row [ref=f5e343] [cursor=pointer]:
+                - cell "sd5fb0346fb6f" [ref=f5e344]
+                - cell "ui-user-dcff8fcd-698e-4cb5-b76d-e05b77a5e11e" [ref=f5e345]
+                - cell "app" [ref=f5e346]
+                - cell "2026/09/09 22:52:25" [ref=f5e347]
+                - cell "15.1s" [ref=f5e348]
+                - cell "2" [ref=f5e349]
+                - cell "BILL → WEALTH" [ref=f5e350]
+                - cell "0" [ref=f5e351]
+                - cell "异常" [ref=f5e352]
+                - cell "查看" [ref=f5e355]
+              - row [ref=f5e356] [cursor=pointer]:
+                - cell "sff85d3feff13" [ref=f5e357]
+                - cell "ui-user-dcff8fcd-698e-4cb5-b76d-e05b77a5e11e" [ref=f5e358]
+                - cell "app" [ref=f5e359]
+                - cell "2026/09/09 20:44:03" [ref=f5e360]
+                - cell "2m 33s" [ref=f5e361]
+                - cell "7" [ref=f5e362]
+                - cell "ORCHESTRATION" [ref=f5e363]
+                - cell "4,530" [ref=f5e364]
+                - cell "异常" [ref=f5e365]
+                - cell "查看" [ref=f5e368]
+              - row [ref=f5e369] [cursor=pointer]:
+                - cell "s3435c65d1355" [ref=f5e370]
+                - cell "ui-user-dcff8fcd-698e-4cb5-b76d-e05b77a5e11e" [ref=f5e371]
+                - cell "app" [ref=f5e372]
+                - cell "2026/09/09 20:40:41" [ref=f5e373]
+                - cell "12.8s" [ref=f5e374]
+                - cell "2" [ref=f5e375]
+                - cell "WEALTH" [ref=f5e376]
+                - cell "170" [ref=f5e377]
+                - cell "正常" [ref=f5e378]
+                - cell "查看" [ref=f5e381]
+              - row [ref=f5e382] [cursor=pointer]:
+                - cell "sb1e397256289" [ref=f5e383]
+                - cell "ui-user-dcff8fcd-698e-4cb5-b76d-e05b77a5e11e" [ref=f5e384]
+                - cell "app" [ref=f5e385]
+                - cell "2026/09/09 20:39:36" [ref=f5e386]
+                - cell "47.4s" [ref=f5e387]
+                - cell "5" [ref=f5e388]
+                - cell "TRANSFER" [ref=f5e389]
+                - cell "294" [ref=f5e390]
+                - cell "正常" [ref=f5e391]
+                - cell "查看" [ref=f5e394]
+              - row [ref=f5e395] [cursor=pointer]:
+                - cell "s0de6b25bf9f9" [ref=f5e396]
+                - cell "ui-user-dcff8fcd-698e-4cb5-b76d-e05b77a5e11e" [ref=f5e397]
+                - cell "app" [ref=f5e398]
+                - cell "2026/09/09 20:38:17" [ref=f5e399]
+                - cell "7.3s" [ref=f5e400]
+                - cell "2" [ref=f5e401]
+                - cell "WEALTH" [ref=f5e402]
+                - cell "286" [ref=f5e403]
+                - cell "正常" [ref=f5e404]
+                - cell "查看" [ref=f5e407]
+              - row [ref=f5e408] [cursor=pointer]:
+                - cell "e2e-v3-chat-1788921133169" [ref=f5e409]
+                - cell "e2e-v3" [ref=f5e410]
+                - cell "app" [ref=f5e411]
+                - cell "2026/09/09 10:32:20" [ref=f5e412]
+                - cell "2.2s" [ref=f5e413]
+                - cell "1" [ref=f5e414]
+                - cell "L1" [ref=f5e415]
+                - cell "126" [ref=f5e416]
+                - cell "正常" [ref=f5e417]
+                - cell "查看" [ref=f5e420]
+              - row [ref=f5e421] [cursor=pointer]:
+                - cell "e2e-v3-wealth-1788921133169" [ref=f5e422]
+                - cell "e2e-v3" [ref=f5e423]
+                - cell "app" [ref=f5e424]
+                - cell "2026/09/09 10:32:18" [ref=f5e425]
+                - cell "1.7s" [ref=f5e426]
+                - cell "1" [ref=f5e427]
+                - cell "WEALTH" [ref=f5e428]
+                - cell "87" [ref=f5e429]
+                - cell "正常" [ref=f5e430]
+                - cell "查看" [ref=f5e433]
+              - row [ref=f5e434] [cursor=pointer]:
+                - cell "e2e-v3-bill-1788921133169" [ref=f5e435]
+                - cell "e2e-v3" [ref=f5e436]
+                - cell "app" [ref=f5e437]
+                - cell "2026/09/09 10:32:16" [ref=f5e438]
+                - cell "1.5s" [ref=f5e439]
+                - cell "1" [ref=f5e440]
+                - cell "BILL" [ref=f5e441]
+                - cell "83" [ref=f5e442]
+                - cell "正常" [ref=f5e443]
+                - cell "查看" [ref=f5e446]
+              - row [ref=f5e447] [cursor=pointer]:
+                - cell "e2e-v3-transfer-1788921133169" [ref=f5e448]
+                - cell "e2e-v3" [ref=f5e449]
+                - cell "app" [ref=f5e450]
+                - cell "2026/09/09 10:32:14" [ref=f5e451]
+                - cell "1.5s" [ref=f5e452]
+                - cell "1" [ref=f5e453]
+                - cell "TRANSFER" [ref=f5e454]
+                - cell "77" [ref=f5e455]
+                - cell "正常" [ref=f5e456]
+                - cell "查看" [ref=f5e459]
+              - row [ref=f5e460] [cursor=pointer]:
+                - cell "e2e-v3-loan-1788921133169" [ref=f5e461]
+                - cell "e2e-v3" [ref=f5e462]
+                - cell "app" [ref=f5e463]
+                - cell "2026/09/09 10:32:13" [ref=f5e464]
+                - cell "0.0s" [ref=f5e465]
+                - cell "1" [ref=f5e466]
+                - cell "L1" [ref=f5e467]
+                - cell "0" [ref=f5e468]
+                - cell "异常" [ref=f5e469]
+                - cell "查看" [ref=f5e472]
+          - generic [ref=f5e473]:
+            - generic [ref=f5e474]: 1-10 / 169
+            - button "上一页" [disabled] [ref=f5e475]
+            - generic [ref=f5e476]: 1 / 17
+            - button "下一页" [ref=f5e477] [cursor=pointer]

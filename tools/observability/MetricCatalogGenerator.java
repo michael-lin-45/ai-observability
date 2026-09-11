@@ -39,7 +39,7 @@ import java.util.zip.ZipFile;
  *
  * <pre>
  * java "-Dfile.encoding=UTF-8" tools/observability/MetricCatalogGenerator.java \
- *   docs/specs/AI_Agent可观测指标体系_整合_0830V10_整改版.xlsx \
+ *   docs/specs/AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx \
  *   src/main/resources/observability/metric-catalog-v1.yaml
  * </pre>
  */
@@ -47,7 +47,7 @@ public final class MetricCatalogGenerator {
 
     private static final int EXPECTED_METRIC_COUNT = 95;
     private static final String SCHEMA_VERSION = "2.0";
-    private static final String CATALOG_VERSION = "2026-08-30.10";
+    private static final String CATALOG_VERSION = "2026-09-10.5";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
             "D1_用户交互",
@@ -92,8 +92,12 @@ public final class MetricCatalogGenerator {
             "run_id", "run.id", "thread_id", "thread.id",
             "prompt", "response", "graph_state", "account_no", "card_no");
     private static final Map<String, List<String>> LEGACY_CANONICAL_NAMES = Map.ofEntries(
+            Map.entry("QLT-021", List.of("ai.agent.feedback.thumb.up.rate")),
+            Map.entry("QLT-022", List.of("ai.agent.feedback.thumb.down.rate")),
             Map.entry("BUS-002", List.of("ai.agent.handoff.total.count")),
             Map.entry("BUS-003", List.of("ai.agent.handoff.rate")),
+            Map.entry("BUS-007", List.of("ai.agent.business.button.click.count")),
+            Map.entry("BUS-008", List.of("ai.agent.business.button.click.rate")),
             Map.entry("GOV-001", List.of("ai.agent.security.intercept.count")),
             Map.entry("GOV-002", List.of("ai.agent.security.intercept.correct.rate")),
             Map.entry("GOV-003", List.of("ai.agent.security.intercept.false_positive.rate")),
@@ -184,6 +188,8 @@ public final class MetricCatalogGenerator {
             List<Double> buckets = instrument.equals("TIMER") ? DEFAULT_TIMER_BUCKETS_MS : List.of();
             List<Double> percentiles = instrument.equals("TIMER") || instrument.equals("DISTRIBUTION_SUMMARY")
                     ? DEFAULT_PERCENTILES : List.of();
+            String displayName = firstValue(dimension, dictionary, "指标名称");
+            String canonicalName = firstValue(master, dictionary, "指标命名");
             String definition = firstValue(dimension, dictionary, "定义/口径");
             String numerator = firstValue(dimension, dictionary, "分子");
             String denominator = firstValue(dimension, dictionary, "分母");
@@ -201,6 +207,9 @@ public final class MetricCatalogGenerator {
                 securityLevel = "内部";
             }
             String targetStatus = targetStatus(target);
+            String unit = normalizeUnit(firstValue(dimension, dictionary, "单位"));
+            String displayUnit = firstValue(dimension, dictionary, "单位");
+
             String derivedFormula = derivedFormula(id, instrument, numerator, denominator, aggregation, notes);
             List<String> derivedSourceIds = derivedSourceIds(
                     id, definition, numerator, denominator, aggregation);
@@ -208,16 +217,16 @@ public final class MetricCatalogGenerator {
             metrics.add(new Metric(
                     id,
                     id,
-                    firstValue(dimension, dictionary, "指标名称"),
-                    firstValue(master, dictionary, "指标命名"),
+                    displayName,
+                    canonicalName,
                     DIMENSION_NAMES.get(source.sheetName()),
                     firstValue(dimension, dictionary, "二级维度"),
                     source.sheetName(),
                     definition,
                     semanticType,
                     instrument,
-                    normalizeUnit(firstValue(dimension, dictionary, "单位")),
-                    firstValue(dimension, dictionary, "单位"),
+                    unit,
+                    displayUnit,
                     buckets,
                     percentiles,
                     List.copyOf(allowedTags),
@@ -230,7 +239,7 @@ public final class MetricCatalogGenerator {
                     aggregation,
                     dataPlane,
                     firstValue(master, dictionary, "数据来源"),
-                    collectionFor(source.sheetName(), implementation, dataPlane, derivedSourceIds),
+                    collectionFor(id, source.sheetName(), implementation, dataPlane, derivedSourceIds),
                     nativeSupport,
                     securityLevel,
                     firstValue(dimension, dictionary, "指标分类"),
@@ -297,8 +306,8 @@ public final class MetricCatalogGenerator {
         require(bus019.canonicalMetricId().equals("BUS-019"), "BUS-019 must not alias QLT-011");
         require(metric(metrics, "RUN-001").status().equals("AVAILABLE"),
                 "RUN-001 must be available after real client timing events are integrated");
-        require(metric(metrics, "QLT-003").status().equals("WAITING_EVALUATION"),
-                "QLT-003 must require labeled evaluation evidence");
+        require(metric(metrics, "QLT-003").status().equals("WAITING_EXTERNAL"),
+                "QLT-003 must wait for the external labeled evaluation system");
 
         for (Metric metric : metrics) {
             for (String tag : metric.allowedTags()) {
@@ -595,10 +604,24 @@ public final class MetricCatalogGenerator {
     }
 
     private static String collectionFor(
+            String metricId,
             String sourceSheet,
             String implementation,
             String dataPlane,
             List<String> derivedSourceIds) {
+        String governedCollection = switch (metricId) {
+            case "QLT-021", "QLT-022", "QLT-023" -> "AnswerPresentedEvent + AnswerFeedbackEvent";
+            case "BUS-002", "BUS-003" -> "TurnOutcomeEvent";
+            case "BUS-007", "BUS-008" -> "SuggestionImpressionEvent + SuggestionClickEvent";
+            case "RUN-014" -> "PrometheusRecordingRule(RUN-011,RUN-012)";
+            case "RUN-024" -> "PrometheusRecordingRule(RUN-014,REL-016)";
+            case "REL-005" -> "TurnLifecycleMetrics + PrometheusRecordingRule";
+            case "REL-018" -> "LlmCallLifecycleMetrics + PrometheusRecordingRule";
+            default -> "";
+        };
+        if (!governedCollection.isBlank()) {
+            return governedCollection;
+        }
         if (implementation.contains("派生计算") && !derivedSourceIds.isEmpty()) {
             return "DerivedMetric(" + String.join(",", derivedSourceIds) + ")";
         }
@@ -671,6 +694,12 @@ public final class MetricCatalogGenerator {
     private static List<String> derivedSourceIds(String id, String... values) {
         if (id.equals("GOV-002")) {
             return List.of("GOV-004");
+        }
+        // BUS-003 is evaluated from the same terminal-outcome event stream as
+        // BUS-002; keep it as a direct projection so a stale/partial source
+        // cannot be silently treated as a generic derived metric.
+        if (id.equals("BUS-003") || id.equals("BUS-008") || id.equals("RUN-024") || id.equals("REL-005")) {
+            return List.of();
         }
         LinkedHashSet<String> references = new LinkedHashSet<>();
         for (String value : values) {

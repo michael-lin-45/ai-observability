@@ -18,6 +18,8 @@ const SOURCE_STATUS = {
   FRESH: { label: '实时', tone: 'fresh', color: '#237804', background: '#f6ffed', border: '#b7eb8f', numeric: true },
   STALE: { label: '缓存数据', tone: 'stale', color: '#ad6800', background: '#fffbe6', border: '#ffe58f', numeric: true },
   WAITING_SOURCE: { label: '等待外部数据源', tone: 'waiting', color: '#0958d9', background: '#e6f4ff', border: '#91caff', numeric: false },
+  WAITING_EXTERNAL: { label: '需外部系统', tone: 'waiting', color: '#ad6800', background: '#fff7e6', border: '#ffd591', numeric: false },
+  WAITING_EVALUATION: { label: '待评测', tone: 'waiting', color: '#ad6800', background: '#fff7e6', border: '#ffd591', numeric: false },
   NOT_IMPLEMENTED: { label: '待实现', tone: 'pending', color: '#531dab', background: '#f9f0ff', border: '#d3adf7', numeric: false },
   DEMO_FIXTURE: { label: '演示数据', tone: 'fixture', color: '#874d00', background: '#fff7e6', border: '#ffd591', numeric: false },
   UNAVAILABLE: { label: '数据不可用', tone: 'error', color: '#cf1322', background: '#fff2f0', border: '#ffccc7', numeric: false },

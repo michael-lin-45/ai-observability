@@ -43,12 +43,18 @@ public class SatisfactionController {
     /**
      * 提交满意度反馈
      *
-     * Request Body: { "sessionId": "sess_xxx", "rating": "satisfied", "reason": "可选" }
+     * Request Body: { "sessionId": "sess_xxx", "messageId": "ai_xxx",
+     * "rating": "satisfied", "reason": "可选" }
+     *
+     * <p>{@code messageId} is optional for the legacy session-level BUS-015
+     * contract. When present it is persisted as answer-level feedback and is
+     * never silently downgraded to session satisfaction.</p>
      */
     @PostMapping
     public ApiResponse<Map<String, Object>> submitSatisfaction(@RequestBody Map<String, String> body) {
         try {
             String sessionId = body.get("sessionId");
+            String messageId = body.get("messageId");
             String rating = body.get("rating");
             String reason = body.get("reason");
 
@@ -61,10 +67,26 @@ public class SatisfactionController {
             if (!List.of("satisfied", "neutral", "unsatisfied").contains(rating)) {
                 return ApiResponse.error(400, "rating must be one of: satisfied, neutral, unsatisfied");
             }
+            if (messageId != null && messageId.length() > 128) {
+                return ApiResponse.error(400, "messageId must be at most 128 characters");
+            }
+            if (reason != null && reason.length() > 512) {
+                return ApiResponse.error(400, "reason must be at most 512 characters");
+            }
 
-            boolean success = satisfactionService.submitSatisfaction(sessionId, rating, reason);
+            boolean answerScoped = messageId != null && !messageId.isBlank();
+            boolean success = answerScoped
+                    ? satisfactionService.submitSatisfaction(sessionId, messageId, rating, reason)
+                    : satisfactionService.submitSatisfaction(sessionId, rating, reason);
             if (success) {
-                return ApiResponse.ok(Map.of("sessionId", sessionId, "rating", rating),
+                Map<String, Object> response = new java.util.LinkedHashMap<>();
+                response.put("sessionId", sessionId);
+                response.put("rating", rating);
+                response.put("scope", answerScoped ? "ANSWER" : "SESSION");
+                if (answerScoped) {
+                    response.put("messageId", messageId);
+                }
+                return ApiResponse.ok(response,
                         "Feedback submitted successfully");
             } else {
                 return ApiResponse.error(404, "Session not found: " + sessionId);

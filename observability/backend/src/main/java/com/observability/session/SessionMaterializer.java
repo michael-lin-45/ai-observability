@@ -222,7 +222,7 @@ public class SessionMaterializer {
         if (value instanceof Number number) {
             return number.doubleValue();
         }
-        return fallback == null ? 0.0 : fallback;
+        return fallback;
     }
 
     private static Long whole(Object value, Long fallback) {
@@ -264,7 +264,7 @@ public class SessionMaterializer {
         private String outputSummary;
         private String intent;
         private String agentPath;
-        private Double confidence = 0.0;
+        private Double confidence;
         private Long durationMs = 0L;
         private Integer tokens = 0;
         private String status = "active";

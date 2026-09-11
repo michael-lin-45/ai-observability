@@ -407,4 +407,37 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     await expect(page.getByTestId('tvd-g-cluster')).toBeVisible();
     await expect(page.getByTestId('tvd-g-cluster')).toContainText(/TransferGraph|图运行/);
   });
+
+  test('E2E-103 图设置会话缓存：展开原子默认开、10% 步进、切 TAB 保持', async ({ page, request }) => {
+    test.setTimeout(120000);
+    await getPicked(request);
+    if (!picked) test.skip(true, '后端无 trace 数据');
+    await page.goto(`${base}/trace#trace=${picked.traceId}&view=graph`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('tvd-gsvg')).toBeVisible({ timeout: 15000 });
+    // 1)「展开原子步骤」默认 on（P2-1 0910 改）；降级链无该按钮时跳过此项
+    const expand = page.getByTestId('tvd-gexpand');
+    if (await expand.count()) {
+      await expect(expand).toHaveAttribute('aria-pressed', 'true');
+      await expect(expand).toHaveClass(/on/);
+    }
+    // 2) 缩放 10% 步进：fit 初值可能非 100%，以初值 +10%/+20% 断言
+    const pct = page.getByTestId('tvd-gzoom-pct');
+    await expect(pct).toHaveText(/^\d+%$/);
+    const initial = parseInt((await pct.textContent()).replace('%', ''), 10);
+    await page.getByTestId('tvd-gzoom-in').click();
+    await expect(pct).toHaveText(`${initial + 10}%`);
+    await page.getByTestId('tvd-gzoom-in').click();
+    await expect(pct).toHaveText(`${initial + 20}%`);
+    // 3) 切瀑布 TAB 再回运行视图：GraphRunView 卸载重挂，缩放与开关状态保持
+    await page.getByTestId('tvd-tabwf').click();
+    await expect(page.getByTestId('tvd-wfview')).toBeVisible();
+    await page.getByTestId('tvd-tabgraph').click();
+    await expect(page.getByTestId('tvd-gsvg')).toBeVisible({ timeout: 15000 });
+    await expect(pct).toHaveText(`${initial + 20}%`);
+    if (await expand.count()) {
+      await expect(expand).toHaveAttribute('aria-pressed', 'true');
+      await expect(expand).toHaveClass(/on/);
+    }
+  });
 });
