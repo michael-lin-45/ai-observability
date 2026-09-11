@@ -157,7 +157,7 @@ git commit -m "feat(metrics): add versioned metric catalog store"
 - Consumes: `MetricCatalogStore` 和当前展示配置、告警、metric_fact 引用。
 - Produces: `createDraftEntry`, `updateDraftEntry`, `deleteDraftEntry`, `validateDraft`, `publishDraft`, `resetDraft`, `restoreVersion`。
 
-- [ ] **Step 1: 写 CRUD、过滤和校验失败测试**
+- [x] **Step 1: 写 CRUD、过滤和校验失败测试**
 
 覆盖：新建默认 WAITING_SOURCE、修改时 ID 不变、删除只改 DRAFT、dimension/dataSource/collection/priority/status 组合筛选、revision 冲突返回领域异常。
 
@@ -167,13 +167,13 @@ assertThatThrownBy(() -> service.createDraft(availableWithoutEvidence, revision)
         .hasMessageContaining("AVAILABLE requires producer_ref");
 ```
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricDictionaryServiceTest,MetricCatalogValidatorTest' test`
 
 Expected: FAIL，Service 和 Validator 尚不存在。
 
-- [ ] **Step 3: 实现验证器和草稿服务**
+- [x] **Step 3: 实现验证器和草稿服务**
 
 验证器返回 `CatalogValidationReport(errors, warnings)`，每项含 `code, metricId, field, message`。发布检查稳定 ID、枚举、派生依赖环、canonicalName+fixedTags 歧义、AVAILABLE 证据、等待态缺失契约和外部系统禁升规则。
 
@@ -186,13 +186,13 @@ boolean existsByMetricIdAndEnabledTrue(String metricId);
 
 展示配置中的表达式复用 `DisplayFormula` 提取 ID，不用字符串模糊匹配。
 
-- [ ] **Step 4: 运行测试确认 GREEN**
+- [x] **Step 4: 运行测试确认 GREEN**
 
 Run: `cd observability/backend; ../../mvnw.cmd -q '-Dtest=MetricDictionaryServiceTest,MetricCatalogValidatorTest' test`
 
 Expected: PASS；阻塞错误不改变 ACTIVE，草稿 revision 每次成功写入后递增。
 
-- [ ] **Step 5: 提交草稿服务**
+- [x] **Step 5: 提交草稿服务**
 
 ```powershell
 git add observability/backend/src/main/java/com/observability/metrics/catalog observability/backend/src/main/java/com/observability/repository/MetricFactRepository.java observability/backend/src/main/java/com/observability/repository/AlertRuleRepository.java observability/backend/src/main/java/com/observability/repository/DisplayConfigRepository.java observability/backend/src/test/java/com/observability/metrics/catalog

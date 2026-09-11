@@ -26,4 +26,6 @@ public interface AlertRuleRepository extends JpaRepository<AlertRule, Long> {
      * 按指标名查询
      */
     List<AlertRule> findByMetricName(String metricName);
+
+    boolean existsByMetricIdAndEnabledTrue(String metricId);
 }

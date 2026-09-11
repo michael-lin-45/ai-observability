@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class MetricCatalogStore {
@@ -93,6 +94,37 @@ public class MetricCatalogStore {
         return entries.findByVersionIdOrderByMetricIdAsc(versionId).stream()
                 .map(record -> MetricCatalogDocument.fromRecord(record, objectMapper))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<MetricCatalogDocument> find(Long versionId, String metricId) {
+        return entries.findByVersionIdAndMetricId(versionId, metricId)
+                .map(record -> MetricCatalogDocument.fromRecord(record, objectMapper));
+    }
+
+    @Transactional
+    public VersionSnapshot replaceDraft(
+            List<MetricCatalogDocument> documents,
+            long expectedRevision) {
+        MetricCatalogVersionRecord draft = versions.findByState("DRAFT")
+                .orElseThrow(() -> new IllegalStateException("Draft metric catalog version is missing"));
+        if (draft.getRevision() != expectedRevision) {
+            throw new CatalogRevisionConflictException(expectedRevision, draft.getRevision());
+        }
+        entries.deleteByVersionId(draft.getId());
+        entries.flush();
+        saveEntries(draft.getId(), documents);
+        draft.setRevision(draft.getRevision() + 1);
+        draft.setRowCount(documents.size());
+        draft.setContentSha256(contentSha256(documents));
+        versions.save(draft);
+        return snapshot(draft);
+    }
+
+    @Transactional
+    public VersionSnapshot resetDraft(long expectedRevision) {
+        VersionSnapshot active = activeVersion();
+        return replaceDraft(listAll(active.id()), expectedRevision);
     }
 
     public String contentSha256(List<MetricCatalogDocument> documents) {

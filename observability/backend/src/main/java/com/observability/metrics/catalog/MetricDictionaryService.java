@@ -1,0 +1,231 @@
+package com.observability.metrics.catalog;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.display.DisplayFormula;
+import com.observability.model.DisplayConfigRecord;
+import com.observability.repository.AlertRuleRepository;
+import com.observability.repository.DisplayConfigRepository;
+import com.observability.repository.MetricFactRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class MetricDictionaryService {
+
+    private final MetricCatalogStore store;
+    private final MetricCatalogValidator validator;
+    private final MetricFactRepository facts;
+    private final AlertRuleRepository alerts;
+    private final DisplayConfigRepository displays;
+    private final ObjectMapper objectMapper;
+
+    public MetricDictionaryService(
+            MetricCatalogStore store,
+            MetricCatalogValidator validator,
+            MetricFactRepository facts,
+            AlertRuleRepository alerts,
+            DisplayConfigRepository displays,
+            ObjectMapper objectMapper) {
+        this.store = store;
+        this.validator = validator;
+        this.facts = facts;
+        this.alerts = alerts;
+        this.displays = displays;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult listDraft(CatalogEntryQuery query) {
+        List<MetricCatalogDocument> filtered = store.listAll(store.draftVersion().id()).stream()
+                .filter(query::matches)
+                .toList();
+        int from = Math.min(filtered.size(), query.page() * query.size());
+        int to = Math.min(filtered.size(), from + query.size());
+        return new PageResult(filtered.subList(from, to), filtered.size(), query.page(), query.size());
+    }
+
+    @Transactional(readOnly = true)
+    public MetricCatalogDocument getDraft(String metricId) {
+        return store.find(store.draftVersion().id(), metricId)
+                .orElseThrow(() -> new CatalogValidationException("unknown metricId: " + metricId));
+    }
+
+    @Transactional
+    public MetricCatalogDocument createDraft(
+            MetricCatalogDocument incoming,
+            long expectedRevision) {
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        requireRevision(expectedRevision, draft.revision());
+        if (store.find(draft.id(), incoming.metricId()).isPresent()) {
+            throw new CatalogValidationException("duplicate metricId: " + incoming.metricId());
+        }
+        String status = blank(incoming.implementationStatus())
+                ? "WAITING_SOURCE" : incoming.implementationStatus();
+        MetricCatalogDocument created = normalize(incoming, incoming.metricId(), status);
+        List<MetricCatalogDocument> candidate = new ArrayList<>(store.listAll(draft.id()));
+        candidate.add(created);
+        validateOrThrow(candidate);
+        store.replaceDraft(candidate, expectedRevision);
+        return created;
+    }
+
+    @Transactional
+    public MetricCatalogDocument updateDraft(
+            String metricId,
+            MetricCatalogDocument incoming,
+            long expectedRevision) {
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        requireRevision(expectedRevision, draft.revision());
+        if (!metricId.equals(incoming.metricId())) {
+            throw new CatalogValidationException("metricId is immutable");
+        }
+        List<MetricCatalogDocument> candidate = new ArrayList<>(store.listAll(draft.id()));
+        int index = indexOf(candidate, metricId);
+        MetricCatalogDocument updated = normalize(
+                incoming, metricId, incoming.implementationStatus());
+        candidate.set(index, updated);
+        validateOrThrow(candidate);
+        store.replaceDraft(candidate, expectedRevision);
+        return updated;
+    }
+
+    @Transactional
+    public void deleteDraft(String metricId, long expectedRevision) {
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        requireRevision(expectedRevision, draft.revision());
+        if (facts.existsByMetricId(metricId)) {
+            throw new CatalogValidationException(metricId + " is referenced by metric_fact");
+        }
+        if (alerts.existsByMetricIdAndEnabledTrue(metricId)) {
+            throw new CatalogValidationException(metricId + " is referenced by an enabled alert rule");
+        }
+        if (displayReferences(metricId)) {
+            throw new CatalogValidationException(metricId + " is referenced by display_config");
+        }
+        List<MetricCatalogDocument> candidate = new ArrayList<>(store.listAll(draft.id()));
+        int index = indexOf(candidate, metricId);
+        candidate.remove(index);
+        validateOrThrow(candidate);
+        store.replaceDraft(candidate, expectedRevision);
+    }
+
+    @Transactional(readOnly = true)
+    public MetricCatalogValidator.CatalogValidationReport validateDraft() {
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        return validator.validate(store.listAll(draft.id()));
+    }
+
+    @Transactional
+    public MetricCatalogStore.VersionSnapshot resetDraft(long expectedRevision) {
+        requireRevision(expectedRevision, store.draftVersion().revision());
+        return store.resetDraft(expectedRevision);
+    }
+
+    private void validateOrThrow(List<MetricCatalogDocument> candidate) {
+        MetricCatalogValidator.CatalogValidationReport report = validator.validate(candidate);
+        if (!report.valid()) {
+            throw new CatalogValidationException(report);
+        }
+    }
+
+    private MetricCatalogDocument normalize(
+            MetricCatalogDocument incoming,
+            String metricId,
+            String status) {
+        Map<String, Object> payload = new LinkedHashMap<>(incoming.payload());
+        payload.put("metricId", metricId);
+        payload.put("canonicalMetricId", metricId);
+        payload.put("dimension", incoming.dimension());
+        payload.put("subDimension", incoming.subDimension());
+        payload.put("dataSource", incoming.dataSource());
+        payload.put("collection", incoming.collection());
+        payload.put("businessPriority", incoming.businessPriority());
+        payload.put("implementationPriority", incoming.implementationPriority());
+        payload.put("status", status);
+        payload.put("displayName", incoming.displayName());
+        return new MetricCatalogDocument(
+                metricId, incoming.dimension(), incoming.subDimension(), incoming.dataSource(),
+                incoming.collection(), incoming.businessPriority(), incoming.implementationPriority(),
+                status, incoming.displayName(), payload);
+    }
+
+    private boolean displayReferences(String metricId) {
+        for (DisplayConfigRecord record : displays.findAll()) {
+            try {
+                if (references(objectMapper.readTree(record.getPayloadJson()), null, metricId)) {
+                    return true;
+                }
+            } catch (Exception exception) {
+                throw new IllegalStateException("invalid display configuration", exception);
+            }
+        }
+        return false;
+    }
+
+    private boolean references(JsonNode node, String fieldName, String metricId) {
+        if (node == null) {
+            return false;
+        }
+        if (node.isTextual()) {
+            String value = node.textValue();
+            if (metricId.equals(value)) {
+                return true;
+            }
+            if ("expr".equals(fieldName)) {
+                return DisplayFormula.metricIds(value).contains(metricId);
+            }
+            return false;
+        }
+        if (node.isArray()) {
+            for (JsonNode child : node) {
+                if (references(child, fieldName, metricId)) {
+                    return true;
+                }
+            }
+        } else if (node.isObject()) {
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var field = fields.next();
+                if (references(field.getValue(), field.getKey(), metricId)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int indexOf(List<MetricCatalogDocument> rows, String metricId) {
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).metricId().equals(metricId)) {
+                return index;
+            }
+        }
+        throw new CatalogValidationException("unknown metricId: " + metricId);
+    }
+
+    private static void requireRevision(long expected, long actual) {
+        if (expected != actual) {
+            throw new CatalogRevisionConflictException(expected, actual);
+        }
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    public record PageResult(
+            List<MetricCatalogDocument> items,
+            long total,
+            int page,
+            int size) {
+        public PageResult {
+            items = List.copyOf(items);
+        }
+    }
+}

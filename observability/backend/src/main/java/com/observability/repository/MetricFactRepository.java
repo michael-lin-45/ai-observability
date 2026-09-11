@@ -11,6 +11,7 @@ import java.util.List;
 public interface MetricFactRepository extends JpaRepository<MetricFact, Long> {
     boolean existsByFingerprint(String fingerprint);
     long countByFingerprint(String fingerprint);
+    boolean existsByMetricId(String metricId);
 
     List<MetricFact> findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
             String metricId, Instant from, Instant to);
