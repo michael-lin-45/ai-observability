@@ -29,16 +29,7 @@ public final class DefaultDisplayConfigFactory {
 
     private static List<ZoneSpec> zones() {
         List<ZoneSpec> zones = new ArrayList<>();
-        zones.add(new ZoneSpec("diagnosis", "diagnosis", "诊断摘要", null, "#1677ff", List.of(
-                card("diag-perf", "性能瓶颈", "#ff4d4f", "P95(RUN-003)", "首个可见内容 P95",
-                        List.of(expr("P50(RUN-003)", "P50"))),
-                card("diag-depth", "交互深度", "#faad14", "USG-003", "提问次数",
-                        List.of(expr("USG-017", "人均提问"), expr("BUS-001", "转人工会话"))),
-                card("diag-token", "Token成本", "#722ed1", "RUN-024", "单轮均耗 Token",
-                        List.of(expr("RUN-014", "周期总量"))),
-                card("diag-sat", "用户反馈", "#52c41a", "QLT-023", "有评价回答覆盖率",
-                        List.of(expr("QLT-021", "点赞回答数"), expr("QLT-022", "点踩回答数")))
-        )));
+        zones.add(new ZoneSpec("diagnosis", "diagnosis", "诊断摘要", null, "#1677ff", List.of()));
         zones.add(new ZoneSpec("A", "kpi", "系统健康", "A", "#1677ff", List.of(
                 card("a-dau", "访问用户量", null, "USG-001", "UV",
                         List.of(expr("USG-003", "提问次数"))),
@@ -48,7 +39,7 @@ public final class DefaultDisplayConfigFactory {
                         List.of(expr("AGT-002", "Agent 执行成功率")))
         )));
         zones.add(new ZoneSpec("B", "kpi", "AI 性能", "B", "#722ed1", List.of(
-                card("b-token", "Token 消耗", null, "RUN-011 + RUN-012", "输入+输出",
+                card("b-token", "Token 消耗", null, "RUN-014", "周期总量",
                         List.of(expr("RUN-011", "输入"), expr("RUN-012", "输出"))),
                 card("b-first", "首个可见内容", null, "P95(RUN-003)", "P95",
                         List.of(expr("P50(RUN-003)", "P50"), expr("P99(RUN-003)", "P99"))),

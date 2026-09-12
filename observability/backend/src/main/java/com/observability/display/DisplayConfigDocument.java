@@ -46,6 +46,10 @@ public record DisplayConfigDocument(
         public ZoneSpec withHidden(boolean hidden) {
             return new ZoneSpec(id, kind, name, letter, color, cards, hidden);
         }
+
+        public ZoneSpec withCards(List<CardSpec> cards) {
+            return new ZoneSpec(id, kind, name, letter, color, cards, hidden);
+        }
     }
 
     public record CardSpec(

@@ -146,6 +146,9 @@ public class DisplayConfigService {
             if ("diagnosis".equals(zone.id()) && needsDiagnosisMigration(zone)) {
                 zones.add(factoryDiagnosis.withHidden(zone.hidden()));
                 changed = true;
+            } else if ("B".equals(zone.id()) && needsTokenPrimaryMigration(zone)) {
+                zones.add(migrateTokenPrimary(zone));
+                changed = true;
             } else if ("C".equals(zone.id()) && needsSemanticQualityMigration(zone)) {
                 zones.add(factoryC.withHidden(zone.hidden()));
                 changed = true;
@@ -180,23 +183,29 @@ public class DisplayConfigService {
     }
 
     private static boolean needsDiagnosisMigration(DisplayConfigDocument.ZoneSpec zone) {
-        List<String> titles = cardTitles(zone);
-        return titles.contains("准确率风险")
-                || titles.contains("转化流失")
-                || titles.contains("兜底与闲聊")
-                || titles.contains("提示问引导")
-                || usesLegacyTokenCardFormula(zone);
+        return !zone.cards().isEmpty();
     }
 
-    private static boolean usesLegacyTokenCardFormula(DisplayConfigDocument.ZoneSpec zone) {
+    private static boolean needsTokenPrimaryMigration(DisplayConfigDocument.ZoneSpec zone) {
         return zone.cards().stream().anyMatch(card ->
-                "diag-token".equals(card.id())
-                        && card.primary() != null
-                        && "RUN-014".equals(card.primary().expr())
-                        && ("单轮均耗 Token".equals(card.primary().label())
-                        || (card.secondary() != null && card.secondary().stream()
-                        .anyMatch(expr -> "RUN-011 + RUN-012".equals(expr.expr())
-                                || "RUN-024".equals(expr.expr())))));
+                card.primary() != null && "RUN-011 + RUN-012".equals(card.primary().expr()));
+    }
+
+    private static DisplayConfigDocument.ZoneSpec migrateTokenPrimary(DisplayConfigDocument.ZoneSpec zone) {
+        List<DisplayConfigDocument.CardSpec> cards = zone.cards().stream().map(card -> {
+            if (card.primary() == null || !"RUN-011 + RUN-012".equals(card.primary().expr())) {
+                return card;
+            }
+            return new DisplayConfigDocument.CardSpec(
+                    card.id(),
+                    card.title(),
+                    card.color(),
+                    new DisplayConfigDocument.ExprSpec("RUN-014", "周期总量"),
+                    List.of(
+                            new DisplayConfigDocument.ExprSpec("RUN-011", "输入"),
+                            new DisplayConfigDocument.ExprSpec("RUN-012", "输出")));
+        }).toList();
+        return zone.withCards(cards);
     }
 
     private static boolean needsSemanticQualityMigration(DisplayConfigDocument.ZoneSpec zone) {

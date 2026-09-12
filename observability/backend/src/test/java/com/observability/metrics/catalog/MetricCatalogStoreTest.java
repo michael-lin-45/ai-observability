@@ -62,6 +62,36 @@ class MetricCatalogStoreTest {
         assertThat(draft.rowCount()).isEqualTo(95);
         assertThat(store.listAll(active.id())).hasSize(95);
         assertThat(store.listAll(draft.id())).hasSize(95);
+        assertThat(store.find(active.id(), "RUN-003"))
+                .hasValueSatisfying(document ->
+                        assertThat(String.valueOf(document.payload().getOrDefault("warningThreshold", "")))
+                                .isIn("", "null"));
+        assertThat(store.find(active.id(), "BUS-018"))
+                .hasValueSatisfying(document -> {
+                    assertThat(document.implementationStatus()).isEqualTo("AVAILABLE");
+                    assertThat(document.displayName()).isEqualTo("业务引导办理次数");
+                    assertThat(String.valueOf(document.payload().get("status"))).isEqualTo("AVAILABLE");
+                });
+    }
+
+    @Test
+    void initializeRuntimeCatalogDoesNotRewriteYamlStatusesOrInventSlo() {
+        store.initializeIfEmpty();
+        long entryCount = entries.count();
+        String activeHash = store.activeVersion().contentSha256();
+
+        store.initializeRuntimeCatalog();
+
+        assertThat(entries.count()).isEqualTo(entryCount);
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-12.1");
+        assertThat(store.activeVersion().contentSha256()).isEqualTo(activeHash);
+        assertThat(store.find(store.activeVersion().id(), "BUS-018"))
+                .hasValueSatisfying(document ->
+                        assertThat(document.implementationStatus()).isEqualTo("AVAILABLE"));
+        assertThat(store.find(store.activeVersion().id(), "RUN-003"))
+                .hasValueSatisfying(document ->
+                        assertThat(String.valueOf(document.payload().getOrDefault("warningThreshold", "")))
+                                .isIn("", "null"));
     }
 
     @Test

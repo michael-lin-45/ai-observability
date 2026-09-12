@@ -49,9 +49,11 @@ function MetricCard({
   metricId,
   empty = false,
   emptyText = '暂无',
+  title,
 }) {
   return (
     <div
+      title={title || undefined}
       style={{
         background: '#fff',
         borderRadius: 8,

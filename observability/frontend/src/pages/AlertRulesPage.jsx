@@ -113,7 +113,11 @@ function AlertRulesPage() {
 
   const rulesColumns = [
     { title: '规则名', dataIndex: 'name', key: 'name', render: (t) => <span style={{ fontWeight: 500 }}>{t || '未命名规则'}</span> },
-    { title: '阈值', dataIndex: 'threshold', key: 'threshold', render: (t) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{t}</span> },
+    { title: '阈值', dataIndex: 'threshold', key: 'threshold', render: (t, record) => (
+      <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>
+        {record.dataSourceStatus === 'SLO_INACTIVE' ? 'SLO 未启用' : (t ?? '来自字典')}
+      </span>
+    ) },
     {
       title: '状态', dataIndex: 'status', key: 'status', align: 'center',
       render: (s) => {
@@ -225,8 +229,12 @@ function AlertRulesPage() {
           <Form.Item name="name" label="规则名称" rules={[{ required: true, message: '请输入规则名称' }]}>
             <Input placeholder="例: 首 Token P95 异常" />
           </Form.Item>
-          <Form.Item name="threshold" label="阈值" rules={[{ required: true, message: '请输入阈值' }]}>
-            <Input placeholder="例: > 1.2s / 5min" />
+          <Form.Item
+            name="threshold"
+            label="阈值"
+            extra="来自指标字典 SLO，不可在此修改"
+          >
+            <Input disabled placeholder="SLO 未启用" />
           </Form.Item>
           <Form.Item name="status" label="状态" initialValue="active">
             <Select>

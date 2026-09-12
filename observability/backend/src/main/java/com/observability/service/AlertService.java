@@ -1,5 +1,8 @@
 package com.observability.service;
 
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.CatalogAlertThresholds;
+import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.repository.AlertEventRepository;
@@ -22,23 +25,30 @@ public class AlertService {
 
     private final AlertRuleRepository alertRuleRepository;
     private final AlertEventRepository alertEventRepository;
+    private final BackendMetricCatalog catalog;
+    private final MetricThresholdEvaluator thresholdEvaluator;
 
     public AlertService(AlertRuleRepository alertRuleRepository,
-                        AlertEventRepository alertEventRepository) {
+                        AlertEventRepository alertEventRepository,
+                        BackendMetricCatalog catalog,
+                        MetricThresholdEvaluator thresholdEvaluator) {
         this.alertRuleRepository = alertRuleRepository;
         this.alertEventRepository = alertEventRepository;
+        this.catalog = catalog;
+        this.thresholdEvaluator = thresholdEvaluator;
     }
 
     // ==================== 规则 CRUD ====================
 
     /** 获取所有告警规则 */
     public List<AlertRule> listRules() {
-        return alertRuleRepository.findAll();
+        return alertRuleRepository.findAll().stream().map(this::overlayCatalogThreshold).toList();
     }
 
     /** 获取单条规则 */
     public AlertRule getRule(Long id) {
-        return alertRuleRepository.findById(id).orElse(null);
+        AlertRule rule = alertRuleRepository.findById(id).orElse(null);
+        return rule == null ? null : overlayCatalogThreshold(rule);
     }
 
     /** 创建规则 */
@@ -50,9 +60,9 @@ public class AlertService {
         if (rule.getWindow() == null) rule.setWindow("5m");
         if (rule.getDurationSeconds() == null) rule.setDurationSeconds(0);
         if (rule.getVersion() == null) rule.setVersion(1);
-        if (rule.getDataSourceStatus() == null) rule.setDataSourceStatus("AVAILABLE");
+        bindCatalogThreshold(rule, rule.getSeverity());
         log.info("[Alert] Creating rule: {}", rule.getRuleName());
-        return alertRuleRepository.save(rule);
+        return overlayCatalogThreshold(alertRuleRepository.save(rule));
     }
 
     /** 更新规则 */
@@ -67,8 +77,6 @@ public class AlertService {
         if (update.getScopeJson() != null) existing.setScopeJson(update.getScopeJson());
         if (update.getAggregation() != null) existing.setAggregation(update.getAggregation());
         if (update.getWindow() != null) existing.setWindow(update.getWindow());
-        if (update.getThreshold() != null) existing.setThreshold(update.getThreshold());
-        if (update.getOperator() != null) existing.setOperator(update.getOperator());
         if (update.getDurationSeconds() != null) existing.setDurationSeconds(update.getDurationSeconds());
         if (update.getSeverity() != null) existing.setSeverity(update.getSeverity());
         if (update.getEnabled() != null) existing.setEnabled(update.getEnabled());
@@ -77,9 +85,10 @@ public class AlertService {
         if (update.getEvaluationInterval() != null) existing.setEvaluationInterval(update.getEvaluationInterval());
         existing.setVersion(Math.max(1, existing.getVersion() == null ? 1 : existing.getVersion()) + 1);
         existing.setBreachStartedAt(null);
+        bindCatalogThreshold(existing, existing.getSeverity());
 
         log.info("[Alert] Updating rule id={}: {}", id, existing.getRuleName());
-        return alertRuleRepository.save(existing);
+        return overlayCatalogThreshold(alertRuleRepository.save(existing));
     }
 
     /** 获取单条事件 */
@@ -171,5 +180,24 @@ public class AlertService {
         vo.put("notifyResult", event.getNotifyResult());
         vo.put("suppressionCount", event.getSuppressionCount());
         return vo;
+    }
+
+    private AlertRule overlayCatalogThreshold(AlertRule rule) {
+        bindCatalogThreshold(rule, rule.getSeverity());
+        return rule;
+    }
+
+    private void bindCatalogThreshold(AlertRule rule, String severity) {
+        CatalogAlertThresholds.Bound bound = CatalogAlertThresholds.bind(
+                catalog, thresholdEvaluator, rule.getMetricId(), severity);
+        if (!bound.active()) {
+            rule.setDataSourceStatus("SLO_INACTIVE");
+            return;
+        }
+        rule.setThreshold(bound.threshold());
+        rule.setOperator(bound.operator());
+        if (rule.getDataSourceStatus() == null || "SLO_INACTIVE".equals(rule.getDataSourceStatus())) {
+            rule.setDataSourceStatus("AVAILABLE");
+        }
     }
 }

@@ -106,6 +106,22 @@ export function metricDirection(entry) {
   return 'watch';
 }
 
+export function formatDeltaSemantic(deltaPct, direction) {
+  if (deltaPct === null || deltaPct === undefined || Number.isNaN(deltaPct)) {
+    return { text: '无前值', color: 'rgba(0,0,0,.45)', good: null };
+  }
+  const arrow = deltaPct >= 0 ? '↑' : '↓';
+  if (direction === 'watch') {
+    return { text: `${arrow} ${Math.abs(deltaPct).toFixed(1)}%`, color: 'rgba(0,0,0,.45)', good: null };
+  }
+  const bad = direction === 'down' ? deltaPct > 0 : deltaPct < 0;
+  return {
+    text: `${arrow} ${Math.abs(deltaPct).toFixed(1)}%`,
+    color: bad ? '#cf1322' : '#389e0d',
+    good: !bad,
+  };
+}
+
 export function displayDigits(entry) {
   if (entry?.displayUnit === '%') return 2;
   if (

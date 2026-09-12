@@ -9,6 +9,7 @@ const CATALOG = [
   { metricId: 'RUN-003', displayName: '服务端返回首个可见内容耗时', displayUnit: '毫秒', semanticType: 'DURATION', unit: 'ms' },
   { metricId: 'RUN-011', displayName: '周期总输入Token 量', displayUnit: 'Token', semanticType: 'COUNT' },
   { metricId: 'RUN-012', displayName: '周期总输出Token 量', displayUnit: 'Token', semanticType: 'COUNT' },
+  { metricId: 'RUN-014', displayName: '周期总Token消耗量', displayUnit: 'Token', semanticType: 'COUNT' },
   { metricId: 'QLT-023', displayName: '有评价回答覆盖率', displayUnit: '%', semanticType: 'RATIO' },
   { metricId: 'BUS-020', displayName: '业务完成率', displayUnit: '%', semanticType: 'RATIO' },
   { metricId: 'BUS-009', displayName: '业务办理启动用户数', displayUnit: '人', semanticType: 'DISTINCT_COUNT' },
@@ -17,7 +18,7 @@ const CATALOG = [
   { metricId: 'BUS-018', displayName: '业务引导办理次数', displayUnit: '次', semanticType: 'COUNT' },
 ];
 
-test('uses catalog display names instead of demo titles, labels, or metric ids', () => {
+test('prefers configured short title and secondary labels over catalog full names', () => {
   const presented = presentDashboardCard(
     {
       title: '访问用户量',
@@ -27,13 +28,27 @@ test('uses catalog display names instead of demo titles, labels, or metric ids',
     { value: 0, secondary: [{ label: '提问次数', value: null }] },
     CATALOG,
   );
+  expect(presented.title).toBe('访问用户量');
+  expect(presented.hint).toBe('智能体访问用户数 UV');
+  expect(presented.subLines.join(' ')).toContain('提问次数');
+  expect(presented.subLines.join(' ')).not.toContain('智能体提问次数');
+  expect(JSON.stringify(presented)).not.toMatch(/USG-00[13]/);
+  expect(presented.metricId).toBeUndefined();
+});
+
+test('falls back to catalog display names when title and label are empty', () => {
+  const presented = presentDashboardCard(
+    {
+      title: '',
+      primary: { expr: 'USG-001', label: '' },
+      secondary: [{ expr: 'USG-003', label: 'USG-003' }],
+    },
+    { value: 12, secondary: [{ value: 58 }] },
+    CATALOG,
+  );
   expect(presented.title).toBe('智能体访问用户数 UV');
   expect(presented.subLines.join(' ')).toContain('智能体提问次数');
-  expect(presented.subLines[0]).not.toBe('提问次数 —');
-  expect(presented.subLines.join(' ')).not.toContain('访问用户量');
   expect(JSON.stringify(presented)).not.toMatch(/USG-00[13]/);
-  expect(presented.title).not.toBe('访问用户量');
-  expect(presented.metricId).toBeUndefined();
 });
 
 test('formats AGT-002 ratio 1 as 100 percent', () => {
@@ -41,49 +56,50 @@ test('formats AGT-002 ratio 1 as 100 percent', () => {
     {
       title: '运行健康',
       primary: { expr: 'AGT-002', label: 'Agent 执行成功率' },
-      secondary: [{ expr: 'REL-005', label: 'REL-005' }],
+      secondary: [{ expr: 'REL-005', label: '报错率' }],
     },
-    { value: 1, secondary: [{ label: 'REL-005', value: 0 }] },
+    { value: 1, secondary: [{ label: '报错率', value: 0 }] },
     CATALOG,
   );
-  expect(presented.title).toBe('Agent 执行成功率');
+  expect(presented.title).toBe('运行健康');
   expect(presented.value).toBe('100');
   expect(presented.unit).toBe('%');
-  expect(presented.subLines.join(' ')).toMatch(/服务异常报错率/);
+  expect(presented.subLines.join(' ')).toMatch(/报错率/);
   expect(presented.subLines.join(' ')).toMatch(/0%/);
   expect(presented.subLines.join(' ')).not.toMatch(/REL-005/);
 });
 
-test('percentile formula still uses the underlying catalog name', () => {
+test('percentile card keeps the configured short title', () => {
   const presented = presentDashboardCard(
     { title: '首个可见内容', primary: { expr: 'P95(RUN-003)', label: 'P95' }, secondary: [] },
     { value: 55.4, secondary: [] },
     CATALOG,
   );
-  expect(presented.title).toBe('服务端返回首个可见内容耗时');
+  expect(presented.title).toBe('首个可见内容');
+  expect(presented.hint).toBe('服务端返回首个可见内容耗时');
 });
 
-test('joins composite token formulas with catalog names', () => {
+test('token card uses configured title instead of joining catalog names', () => {
   const presented = presentDashboardCard(
-    { title: 'Token 消耗', primary: { expr: 'RUN-011 + RUN-012', label: '输入+输出' }, secondary: [] },
+    { title: 'Token 消耗', primary: { expr: 'RUN-014', label: '周期总量' }, secondary: [] },
     { value: 12, secondary: [] },
     CATALOG,
   );
-  expect(presented.title).toBe('周期总输入Token 量 + 周期总输出Token 量');
+  expect(presented.title).toBe('Token 消耗');
 });
 
-test('diagnosis coverage ratio uses catalog name and percent scale', () => {
+test('diagnosis coverage ratio keeps short title and percent scale', () => {
   const presented = presentDashboardCard(
     { title: '用户反馈', primary: { expr: 'QLT-023', label: '有评价回答覆盖率' }, secondary: [] },
     { value: 0.625, secondary: [] },
     CATALOG,
   );
-  expect(presented.title).toBe('有评价回答覆盖率');
+  expect(presented.title).toBe('用户反馈');
   expect(presented.value).toBe('62.5');
   expect(presented.unit).toBe('%');
 });
 
-test('business funnel card uses the governed catalog names and ratio scale', () => {
+test('business funnel card uses short names and ratio scale', () => {
   const presented = presentDashboardCard(
     {
       title: '业务引导办理',
@@ -96,11 +112,11 @@ test('business funnel card uses the governed catalog names and ratio scale', () 
     { value: 70, secondary: [{ value: 0.15 }, { value: 40 }] },
     CATALOG,
   );
-  expect(presented.title).toBe('业务引导办理次数');
+  expect(presented.title).toBe('业务引导办理');
   expect(presented.value).toBe('70');
   expect(presented.subLines).toEqual([
-    '· 搜索结果卡片点击率 15%',
-    '· 业务办理启动用户数 40人',
+    '· 卡片点击率 15%',
+    '· 启动用户数 40人',
   ]);
 });
 
@@ -109,9 +125,9 @@ test('puts every secondary metric on its own bullet line instead of joining with
     {
       title: '提问次数',
       primary: { expr: 'USG-003', label: '提问次数' },
-      secondary: [{ expr: 'RUN-011', label: 'a' }, { expr: 'RUN-012', label: 'b' }],
+      secondary: [{ expr: 'RUN-011', label: '输入' }, { expr: 'RUN-012', label: '输出' }],
     },
-    { value: 58, secondary: [{ label: 'a', value: 1146575 }, { label: 'b', value: 52366 }] },
+    { value: 58, secondary: [{ label: '输入', value: 1146575 }, { label: '输出', value: 52366 }] },
     CATALOG,
   );
   expect(presented.subLines).toHaveLength(2);

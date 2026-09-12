@@ -42,11 +42,7 @@ class DisplayConfigServiceTest {
 
         assertThat(doc.dashboard().zones()).extracting(DisplayConfigDocument.ZoneSpec::id)
                 .containsExactly("diagnosis", "A", "B", "C", "D", "E");
-        assertThat(cardTitles("diagnosis")).containsExactly("性能瓶颈", "交互深度", "Token成本", "用户反馈");
-        assertThat(primaryExpr("diagnosis", "交互深度")).isEqualTo("USG-003");
-        assertThat(secondaryExprs("diagnosis", "交互深度")).containsExactly("USG-017", "BUS-001");
-        assertThat(primaryExpr("diagnosis", "Token成本")).isEqualTo("RUN-024");
-        assertThat(secondaryExprs("diagnosis", "Token成本")).containsExactly("RUN-014");
+        assertThat(cardTitles("diagnosis")).isEmpty();
         assertThat(cardTitles("A")).containsExactly("访问用户量", "请求负载", "运行健康");
         assertThat(cardTitles("D")).containsExactly("业务跳转转化率", "业务引导办理", "转人工");
         assertThat(primaryExpr("D", "业务跳转转化率")).isEqualTo("BUS-012");
@@ -56,7 +52,7 @@ class DisplayConfigServiceTest {
         assertThat(primaryExpr("C", "用户反馈")).isEqualTo("QLT-023");
         assertThat(primaryExpr("C", "检索空结果")).isEqualTo("QLT-011");
         assertThat(cardTitles("E")).containsExactly("向量检索耗时", "Rerank 耗时");
-        assertThat(primaryExpr("B", "Token 消耗")).isEqualTo("RUN-011 + RUN-012");
+        assertThat(primaryExpr("B", "Token 消耗")).isEqualTo("RUN-014");
         assertThat(doc.monitor().hiddenMetricIds()).contains("QLT-003", "BUS-020");
         assertThat(doc.monitor().hiddenMetricIds()).doesNotContain("USG-001", "BUS-001");
         assertThat(stored.get()).isNotNull();
@@ -130,9 +126,7 @@ class DisplayConfigServiceTest {
                 1, stale.version(), new DisplayConfigDocument.DashboardSpec(zones), stale.monitor()));
 
         DisplayConfigDocument migrated = service.getOrCreate();
-        assertThat(cardTitles("diagnosis")).containsExactly("性能瓶颈", "交互深度", "Token成本", "用户反馈");
-        assertThat(primaryExpr("diagnosis", "交互深度")).isEqualTo("USG-003");
-        assertThat(secondaryExprs("diagnosis", "交互深度")).containsExactly("USG-017", "BUS-001");
+        assertThat(cardTitles("diagnosis")).isEmpty();
         assertThat(migrated.version()).isGreaterThan(stale.version());
     }
 
@@ -165,28 +159,18 @@ class DisplayConfigServiceTest {
                 1, stale.version(), new DisplayConfigDocument.DashboardSpec(zones), stale.monitor()));
 
         DisplayConfigDocument migrated = service.getOrCreate();
-        assertThat(cardTitles("diagnosis")).containsExactly("性能瓶颈", "交互深度", "Token成本", "用户反馈");
-        assertThat(primaryExpr("diagnosis", "Token成本")).isEqualTo("RUN-024");
-        assertThat(secondaryExprs("diagnosis", "Token成本")).containsExactly("RUN-014");
+        assertThat(cardTitles("diagnosis")).isEmpty();
     }
 
     @Test
-    void migratesLegacyTokenCardFormulaWithoutOverwritingOtherDiagnosisCards() {
+    void clearsPersistedDiagnosisKpiCards() {
         DisplayConfigDocument current = service.getOrCreate();
-        var diagnosis = current.dashboard().zones().stream()
-                .filter(zone -> "diagnosis".equals(zone.id()))
-                .findFirst()
-                .orElseThrow();
-        var legacyCards = diagnosis.cards().stream()
-                .map(card -> "diag-token".equals(card.id())
-                        ? new DisplayConfigDocument.CardSpec(
-                                "diag-token", "Token成本", "#722ed1",
-                                new DisplayConfigDocument.ExprSpec("RUN-014", "单轮均耗 Token"),
-                                List.of(new DisplayConfigDocument.ExprSpec("RUN-011 + RUN-012", "周期总量")))
-                        : card)
-                .toList();
         var legacyDiagnosis = new DisplayConfigDocument.ZoneSpec(
-                diagnosis.id(), diagnosis.kind(), diagnosis.name(), diagnosis.letter(), diagnosis.color(), legacyCards);
+                "diagnosis", "diagnosis", "诊断摘要", null, "#1677ff",
+                List.of(new DisplayConfigDocument.CardSpec(
+                        "diag-token", "Token成本", "#722ed1",
+                        new DisplayConfigDocument.ExprSpec("RUN-014", "单轮均耗 Token"),
+                        List.of(new DisplayConfigDocument.ExprSpec("RUN-011 + RUN-012", "周期总量")))));
         var zones = current.dashboard().zones().stream()
                 .map(zone -> "diagnosis".equals(zone.id()) ? legacyDiagnosis : zone)
                 .toList();
@@ -195,40 +179,36 @@ class DisplayConfigServiceTest {
                 new DisplayConfigDocument.DashboardSpec(zones), current.monitor()));
 
         DisplayConfigDocument migrated = service.getOrCreate();
-
-        assertThat(primaryExpr("diagnosis", "Token成本")).isEqualTo("RUN-024");
-        assertThat(secondaryExprs("diagnosis", "Token成本")).containsExactly("RUN-014");
+        assertThat(cardTitles("diagnosis")).isEmpty();
         assertThat(migrated.version()).isGreaterThan(current.version());
     }
 
     @Test
-    void migratesPersistedInvertedRun014Run024TokenCard() {
+    void migratesAdditiveTokenPrimaryToRun014() {
         DisplayConfigDocument current = service.getOrCreate();
-        var diagnosis = current.dashboard().zones().stream()
-                .filter(zone -> "diagnosis".equals(zone.id()))
+        var zoneB = current.dashboard().zones().stream()
+                .filter(zone -> "B".equals(zone.id()))
                 .findFirst()
                 .orElseThrow();
-        var legacyCards = diagnosis.cards().stream()
-                .map(card -> "diag-token".equals(card.id())
+        var legacyCards = zoneB.cards().stream().map(card ->
+                "b-token".equals(card.id())
                         ? new DisplayConfigDocument.CardSpec(
-                                "diag-token", "Token成本", "#722ed1",
-                                new DisplayConfigDocument.ExprSpec("RUN-014", "单轮均耗 Token"),
-                                List.of(new DisplayConfigDocument.ExprSpec("RUN-024", "成功任务均耗")))
+                                card.id(), card.title(), card.color(),
+                                new DisplayConfigDocument.ExprSpec("RUN-011 + RUN-012", "输入+输出"),
+                                List.of(new DisplayConfigDocument.ExprSpec("RUN-011", "输入"),
+                                        new DisplayConfigDocument.ExprSpec("RUN-012", "输出")))
                         : card)
                 .toList();
-        var legacyDiagnosis = new DisplayConfigDocument.ZoneSpec(
-                diagnosis.id(), diagnosis.kind(), diagnosis.name(), diagnosis.letter(), diagnosis.color(), legacyCards);
         var zones = current.dashboard().zones().stream()
-                .map(zone -> "diagnosis".equals(zone.id()) ? legacyDiagnosis : zone)
+                .map(zone -> "B".equals(zone.id()) ? zone.withCards(legacyCards) : zone)
                 .toList();
         service.save(new DisplayConfigDocument(
                 current.schemaVersion(), current.version(),
                 new DisplayConfigDocument.DashboardSpec(zones), current.monitor()));
 
         DisplayConfigDocument migrated = service.getOrCreate();
-
-        assertThat(primaryExpr("diagnosis", "Token成本")).isEqualTo("RUN-024");
-        assertThat(secondaryExprs("diagnosis", "Token成本")).containsExactly("RUN-014");
+        assertThat(primaryExpr("B", "Token 消耗")).isEqualTo("RUN-014");
+        assertThat(secondaryExprs("B", "Token 消耗")).containsExactly("RUN-011", "RUN-012");
         assertThat(migrated.version()).isGreaterThan(current.version());
     }
 

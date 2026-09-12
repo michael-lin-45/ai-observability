@@ -230,9 +230,11 @@ test.describe('E2E-004.13 二次整改指标合同', () => {
 
     const config = await (await request.get(`${api}/display-config`)).json();
     const diagnosis = config.data?.dashboard?.zones?.find((zone) => zone.id === 'diagnosis');
-    const tokenCard = diagnosis?.cards?.find((card) => card.id === 'diag-token');
-    expect(tokenCard?.primary?.expr).toBe('RUN-024');
-    expect(tokenCard?.secondary?.map((item) => item.expr)).toEqual(['RUN-014']);
+    expect(diagnosis?.cards || []).toEqual([]);
+    const tokenCard = config.data?.dashboard?.zones
+      ?.find((zone) => zone.id === 'B')
+      ?.cards?.find((card) => card.id === 'b-token');
+    expect(tokenCard?.primary?.expr).toBe('RUN-014');
     expect(config.data?.monitor?.hiddenMetricIds || [])
       .not.toEqual(expect.arrayContaining(['QLT-023', 'BUS-002', 'BUS-003', 'BUS-008', 'RUN-024']));
   });

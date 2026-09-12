@@ -12,14 +12,14 @@ export function catalogDisplayName(expr, catalogEntries = []) {
 
 export function presentDashboardCard(card, evaluated, catalogEntries = []) {
   const catalog = catalogMap(catalogEntries);
-  const title = catalogDisplayName(card?.primary?.expr, catalog);
+  const catalogTitle = catalogDisplayName(card?.primary?.expr, catalog);
+  const title = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
   const primaryFormat = formatMetricValue(evaluated?.value, card?.primary?.expr, catalog);
   const secondary = Array.isArray(evaluated?.secondary) ? evaluated.secondary : [];
   const specs = Array.isArray(card?.secondary) ? card.secondary : [];
-  // 副指标一行一项：两个及以上时不再把「 · 」当行内分隔符，改为「 · 」起行前缀。
   const subLines = secondary.map((item, index) => {
     const expr = specs[index]?.expr || '';
-    const name = catalogDisplayName(expr, catalog);
+    const name = usableLabel(specs[index]?.label || item?.label, expr) || catalogDisplayName(expr, catalog);
     const formatted = formatMetricValue(item?.value, expr, catalog);
     const valueText = formatted.text == null
       ? '—'
@@ -29,11 +29,22 @@ export function presentDashboardCard(card, evaluated, catalogEntries = []) {
 
   return {
     title,
+    hint: catalogTitle || undefined,
     value: primaryFormat.text == null ? '-' : primaryFormat.text,
     unit: primaryFormat.text == null ? '' : (primaryFormat.unit || ''),
     subLines,
     empty: evaluated?.value == null,
   };
+}
+
+function usableLabel(label, expr) {
+  const text = String(label || '').trim();
+  if (!text) return '';
+  const formula = String(expr || '').trim();
+  if (text === formula) return '';
+  if (/^[A-Z]{2,8}-\d{3}$/.test(text)) return '';
+  if (/^(P50|P95|P99)\([A-Z]{2,8}-\d{3}\)$/.test(text)) return '';
+  return text;
 }
 
 function formatMetricValue(raw, expr, catalog) {

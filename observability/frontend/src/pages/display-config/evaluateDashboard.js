@@ -12,7 +12,7 @@ export function isDashboardZoneVisible(zone) {
 export function collectDashboardMetricIds(config) {
   const ids = new Set();
   (config?.dashboard?.zones || []).forEach((zone) => {
-    if (!isDashboardZoneVisible(zone)) return;
+    if (!isDashboardZoneVisible(zone) || zone.kind === 'diagnosis') return;
     (zone.cards || []).forEach((card) => {
       try {
         collectMetricIds(card.primary?.expr || '').forEach((id) => ids.add(DASHBOARD_ALIAS_METRICS[id] || id));

@@ -136,6 +136,52 @@ export default function DisplayConfigPage() {
     setDraft({ ...draft, monitor });
   };
 
+  const updateSecondary = (zoneIdx, cardIdx, secondaryIdx, patch) => {
+    const zones = draft.dashboard.zones.map((zone, zi) => {
+      if (zi !== zoneIdx) return zone;
+      return {
+        ...zone,
+        cards: zone.cards.map((card, ci) => {
+          if (ci !== cardIdx) return card;
+          const secondary = [...(card.secondary || [])];
+          secondary[secondaryIdx] = { ...secondary[secondaryIdx], ...patch };
+          return { ...card, secondary };
+        }),
+      };
+    });
+    setDraft({ ...draft, dashboard: { ...draft.dashboard, zones } });
+  };
+
+  const addSecondary = (zoneIdx, cardIdx) => {
+    const zones = draft.dashboard.zones.map((zone, zi) => {
+      if (zi !== zoneIdx) return zone;
+      return {
+        ...zone,
+        cards: zone.cards.map((card, ci) => (
+          ci === cardIdx
+            ? { ...card, secondary: [...(card.secondary || []), { expr: '', label: '' }] }
+            : card
+        )),
+      };
+    });
+    setDraft({ ...draft, dashboard: { ...draft.dashboard, zones } });
+  };
+
+  const removeSecondary = (zoneIdx, cardIdx, secondaryIdx) => {
+    const zones = draft.dashboard.zones.map((zone, zi) => {
+      if (zi !== zoneIdx) return zone;
+      return {
+        ...zone,
+        cards: zone.cards.map((card, ci) => (
+          ci === cardIdx
+            ? { ...card, secondary: (card.secondary || []).filter((_, index) => index !== secondaryIdx) }
+            : card
+        )),
+      };
+    });
+    setDraft({ ...draft, dashboard: { ...draft.dashboard, zones } });
+  };
+
   const addCard = (zoneIdx) => {
     const zones = draft.dashboard.zones.map((zone, zi) => {
       if (zi !== zoneIdx) return zone;
@@ -236,7 +282,9 @@ export default function DisplayConfigPage() {
                           onUp={() => moveZone(zi, -1)}
                           onDown={() => moveZone(zi, 1)}
                         />
-                        <Button size="small" onClick={() => addCard(zi)}>加卡片</Button>
+                        {zone.kind !== 'diagnosis' && (
+                          <Button size="small" onClick={() => addCard(zi)}>加卡片</Button>
+                        )}
                         <Button
                           size="small"
                           onClick={() => updateZone(zi, { hidden: !zone.hidden })}
@@ -244,11 +292,16 @@ export default function DisplayConfigPage() {
                           {zone.hidden ? '显示' : '隐藏'}
                         </Button>
                       </div>
-                      {(zone.cards || []).map((card, ci) => (
-                        <div key={card.id} data-testid={`dashboard-card-${card.id}`} style={rowBox}>
+                      {zone.kind === 'diagnosis' ? (
+                        <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
+                          诊断摘要扫描当前未隐藏的 A–E 指标，仅可显示或隐藏本条。
+                        </div>
+                      ) : (zone.cards || []).map((card, ci) => (
+                        <div key={card.id} data-testid={`dashboard-card-${card.id}`} style={{ ...rowBox, flexWrap: 'wrap' }}>
                           <Input
                             value={card.title}
                             onChange={(e) => updateCard(zi, ci, { title: e.target.value })}
+                            placeholder="短标题"
                             style={{ width: 160 }}
                           />
                           <Input
@@ -257,18 +310,7 @@ export default function DisplayConfigPage() {
                               primary: { ...card.primary, expr: e.target.value },
                             })}
                             placeholder="主指标公式，如 P95(RUN-003)"
-                            style={{ flex: 1 }}
-                          />
-                          <Input
-                            value={(card.secondary || []).map((s) => s.expr).join(' ; ')}
-                            onChange={(e) => updateCard(zi, ci, {
-                              secondary: e.target.value.split(';').map((expr) => ({
-                                expr: expr.trim(),
-                                label: expr.trim(),
-                              })).filter((s) => s.expr),
-                            })}
-                            placeholder="副指标，分号分隔"
-                            style={{ flex: 1 }}
+                            style={{ flex: 1, minWidth: 180 }}
                           />
                           <OrderButtons
                             upLabel={`上移指标 ${card.title}`}
@@ -279,6 +321,28 @@ export default function DisplayConfigPage() {
                             onDown={() => moveCard(zi, ci, 1)}
                           />
                           <Button size="small" danger onClick={() => removeCard(zi, ci)}>删</Button>
+                          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {(card.secondary || []).map((item, si) => (
+                              <div key={`${card.id}-sec-${si}`} style={{ display: 'flex', gap: 8 }}>
+                                <Input
+                                  value={item.expr || ''}
+                                  onChange={(e) => updateSecondary(zi, ci, si, { expr: e.target.value })}
+                                  placeholder="副指标公式"
+                                  data-testid={`dashboard-secondary-expr-${card.id}-${si}`}
+                                  style={{ flex: 1 }}
+                                />
+                                <Input
+                                  value={item.label || ''}
+                                  onChange={(e) => updateSecondary(zi, ci, si, { label: e.target.value })}
+                                  placeholder="短标签"
+                                  data-testid={`dashboard-secondary-label-${card.id}-${si}`}
+                                  style={{ width: 140 }}
+                                />
+                                <Button size="small" onClick={() => removeSecondary(zi, ci, si)}>去副指标</Button>
+                              </div>
+                            ))}
+                            <Button size="small" onClick={() => addSecondary(zi, ci)}>加副指标</Button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -291,12 +355,18 @@ export default function DisplayConfigPage() {
                       <div style={{ color: 'rgba(0,0,0,.45)', marginBottom: 4 }}>{zone.name}</div>
                       {(zone.cards || []).map((card) => (
                         <div key={card.id} style={{ padding: '4px 0', borderBottom: '1px solid #f0f0f0' }}>
-                          {card.title}
+                          {zone.kind === 'diagnosis' ? '结论条 + 超阈值清单' : card.title}
                           <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: '#8c8c8c' }}>
-                            {card.primary?.expr}
+                            {zone.kind === 'diagnosis' ? '扫描当前 A–E' : card.primary?.expr}
                           </div>
                         </div>
                       ))}
+                      {zone.kind === 'diagnosis' && !(zone.cards || []).length && (
+                        <div style={{ padding: '4px 0', fontSize: 13, color: 'rgba(0,0,0,.65)' }}>
+                          结论条 + 超阈值清单
+                          <div style={{ fontSize: 11, color: '#8c8c8c' }}>扫描当前 A–E</div>
+                        </div>
+                      )}
                     </div>
                   ))}
                   {(draft.dashboard.zones || []).some((zone) => zone.hidden) && (

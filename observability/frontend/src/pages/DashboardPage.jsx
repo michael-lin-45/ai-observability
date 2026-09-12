@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
+import DiagnosisInsightStrip from '../components/dashboard/DiagnosisInsightStrip';
 import { fetchMetricBatch, fetchMetricCatalog } from '../api/client';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
-import DiagnosisSummary4Cards from '../components/dashboard/DiagnosisSummary4Cards';
 import { useAppContext } from '../context/AppContext';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import {
@@ -13,15 +13,18 @@ import {
   isDashboardZoneVisible,
 } from './display-config/evaluateDashboard';
 import { presentDashboardCard } from './display-config/dashboardPresentation';
+import { presentWindowChange, sparkDisplaySeries } from './display-config/dashboardSpark';
+import { buildDiagnosisInsight } from './display-config/diagnosisInsight';
 import { rangeToQuery } from './metric-monitor/metricMonitorModel';
 import { windowSecondsForRange } from './display-config/displayFormula';
 
-const DIAG_STYLE = [
-  { bg: '#fff7f7', border: '#ffccc7' },
-  { bg: '#fffbe6', border: '#ffe58f' },
-  { bg: '#faf5ff', border: '#d3adf7' },
-  { bg: '#f6ffed', border: '#b7eb8f' },
-];
+const WINDOW_LABEL = {
+  '30m': '近 30m',
+  '1h': '近 1h',
+  '6h': '近 6h',
+  '24h': '近 24h',
+  '7d': '近 7d',
+};
 
 function DashboardPage() {
   const { config } = useDisplayConfig();
@@ -32,6 +35,10 @@ function DashboardPage() {
 
   const metricIds = useMemo(() => collectDashboardMetricIds(config), [config]);
   const windowSeconds = windowSecondsForRange(state.timeRange);
+  const catalogById = useMemo(
+    () => new Map((catalog || []).filter((entry) => entry?.metricId).map((entry) => [entry.metricId, entry])),
+    [catalog],
+  );
 
   useEffect(() => {
     let active = true;
@@ -74,6 +81,12 @@ function DashboardPage() {
   useGlobalRefresh(loadMetrics);
 
   const samples = useMemo(() => buildSamples(batch, null, catalog), [batch, catalog]);
+  const diagnosis = useMemo(() => buildDiagnosisInsight({
+    config,
+    samples,
+    catalogEntries: catalog,
+    windowLabel: WINDOW_LABEL[state.timeRange] || '近 6h',
+  }), [config, samples, catalog, state.timeRange]);
 
   if (!config) {
     return (
@@ -97,24 +110,7 @@ function DashboardPage() {
       )}
       {zones.filter(isDashboardZoneVisible).map((zone) => {
         if (zone.kind === 'diagnosis') {
-          const items = (zone.cards || []).map((card, index) => {
-            const evaluated = evaluateCard(card, samples, windowSeconds);
-            const style = DIAG_STYLE[index % DIAG_STYLE.length];
-            const presented = presentDashboardCard(card, evaluated, catalog);
-            return {
-              key: card.id,
-              name: presented.title,
-              color: card.color || '#1677ff',
-              bg: style.bg,
-              border: style.border,
-              tab: 'diagnosis',
-              value: presented.empty ? '-' : presented.value,
-              unit: presented.empty ? '' : presented.unit,
-              subLines: presented.empty ? [] : presented.subLines,
-              sourceStatus: evaluated.status || (evaluated.value == null ? 'UNAVAILABLE' : 'FRESH'),
-            };
-          });
-          return <DiagnosisSummary4Cards key={zone.id} items={items} />;
+          return <DiagnosisInsightStrip key={zone.id} insight={diagnosis} />;
         }
         return (
           <div key={zone.id}>
@@ -126,13 +122,23 @@ function DashboardPage() {
               {(zone.cards || []).map((card) => {
                 const evaluated = evaluateCard(card, samples, windowSeconds);
                 const presented = presentDashboardCard(card, evaluated, catalog);
+                const primaryId = String(card.primary?.expr || '').replace(/^P\d+\(([A-Z]{2,8}-\d{3})\)$/, '$1');
+                const entry = catalogById.get(primaryId) || catalogById.get(card.primary?.expr);
+                const sparkData = sparkDisplaySeries(card.primary?.expr, batch[primaryId] || batch[entry?.metricId], entry);
+                const change = presentWindowChange(sparkData, entry);
                 return (
                   <MetricCard
                     key={card.id}
                     label={presented.title}
+                    title={presented.hint}
                     value={presented.value}
                     unit={presented.unit}
                     subLines={presented.subLines}
+                    sparkData={sparkData}
+                    sparkColor={zone.color || '#1677ff'}
+                    delta={change.text}
+                    deltaUp={change.deltaUp}
+                    deltaNote={change.text ? change.note : null}
                     sourceStatus={evaluated.status || (evaluated.value == null ? 'UNAVAILABLE' : 'FRESH')}
                     empty={presented.empty}
                     emptyText={emptyTextForStatus(evaluated.status, evaluated.error)}

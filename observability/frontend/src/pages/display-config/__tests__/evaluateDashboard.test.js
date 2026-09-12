@@ -66,7 +66,7 @@ test('maps the business completion cockpit alias to BUS-020 and preserves extern
   expect(evaluated.status).toBe('WAITING_EXTERNAL');
 });
 
-test('diagnosis depth card collects two secondary metric ids', () => {
+test('diagnosis zone is not scanned for cockpit metric ids', () => {
   const ids = collectDashboardMetricIds({
     dashboard: {
       zones: [{
@@ -80,7 +80,7 @@ test('diagnosis depth card collects two secondary metric ids', () => {
       }],
     },
   });
-  expect(ids).toEqual(['USG-003', 'USG-017', 'BUS-001']);
+  expect(ids).toEqual([]);
 });
 
 test('token cost shows RUN-024 per-turn average with RUN-014 period total', () => {

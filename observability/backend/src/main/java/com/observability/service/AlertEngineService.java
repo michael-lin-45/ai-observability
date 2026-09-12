@@ -7,6 +7,9 @@ import com.observability.alert.AlertRuleDefinition;
 import com.observability.alert.RuleEvaluationPort;
 import com.observability.alert.RuleEvaluationResult;
 import com.observability.metrics.MetricDataStatus;
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.CatalogAlertThresholds;
+import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.redis.ObservabilityRedisKeys;
@@ -51,6 +54,8 @@ public class AlertEngineService {
     private final StringRedisTemplate redis;
     private final RedisMetricsService metrics;
     private final ObservabilityRedisKeys redisKeys;
+    private final BackendMetricCatalog catalog;
+    private final MetricThresholdEvaluator thresholdEvaluator;
     private final AlertLifecycleStateMachine lifecycle = new AlertLifecycleStateMachine();
     private final ObjectMapper objectMapper = new ObjectMapper();
     private RuleEvaluationPort prometheusEvaluationPort;
@@ -66,13 +71,17 @@ public class AlertEngineService {
                               AlertNotifyService notifyService,
                               StringRedisTemplate redis,
                               RedisMetricsService metrics,
-                              ObservabilityRedisKeys redisKeys) {
+                              ObservabilityRedisKeys redisKeys,
+                              BackendMetricCatalog catalog,
+                              MetricThresholdEvaluator thresholdEvaluator) {
         this.ruleRepo = ruleRepo;
         this.eventRepo = eventRepo;
         this.notifyService = notifyService;
         this.redis = redis;
         this.metrics = metrics;
         this.redisKeys = redisKeys;
+        this.catalog = catalog;
+        this.thresholdEvaluator = thresholdEvaluator;
     }
 
     @Autowired
@@ -100,6 +109,19 @@ public class AlertEngineService {
     }
 
     private void evaluateOne(AlertRule entity, Instant now) {
+        String metricId = firstNonBlank(entity.getMetricId(), legacyMetricId(entity.getMetricName()));
+        CatalogAlertThresholds.Bound bound = CatalogAlertThresholds.bind(
+                catalog, thresholdEvaluator, metricId, entity.getSeverity());
+        if (!bound.active()) {
+            entity.setMetricId(metricId);
+            entity.setDataSourceStatus("SLO_INACTIVE");
+            entity.setLastEvaluatedAt(now);
+            ruleRepo.save(entity);
+            return;
+        }
+        entity.setMetricId(metricId);
+        entity.setThreshold(bound.threshold());
+        entity.setOperator(bound.operator());
         AlertRuleDefinition rule = toDefinition(entity);
         RuleEvaluationResult evaluation = evaluate(rule, entity, now);
         List<AlertEvent> open = eventRepo.findByRuleIdAndStatusInOrderByTriggeredAtDesc(

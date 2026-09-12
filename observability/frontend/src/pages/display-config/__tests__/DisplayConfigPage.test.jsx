@@ -15,14 +15,19 @@ const CONFIG = {
     zones: [
       {
         id: 'diagnosis', kind: 'diagnosis', name: '诊断摘要', letter: null, hidden: false,
-        cards: [
-          { id: 'diag-a', title: '性能瓶颈', primary: { expr: 'RUN-003' }, secondary: [] },
-          { id: 'diag-b', title: '交互深度', primary: { expr: 'USG-003' }, secondary: [] },
-        ],
+        cards: [],
       },
       {
         id: 'A', kind: 'kpi', name: '系统健康', letter: 'A', hidden: false,
-        cards: [{ id: 'a-uv', title: '访问用户量', primary: { expr: 'USG-001' }, secondary: [] }],
+        cards: [
+          {
+            id: 'a-uv',
+            title: '访问用户量',
+            primary: { expr: 'USG-001' },
+            secondary: [{ expr: 'USG-003', label: '提问次数' }],
+          },
+          { id: 'a-load', title: '请求负载', primary: { expr: 'REL-016' }, secondary: [] },
+        ],
       },
     ],
   },
@@ -56,11 +61,23 @@ describe('dashboard ordering controls', () => {
       screen.getByTestId('dashboard-zone-diagnosis'),
     ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '下移指标 性能瓶颈' }));
-    expect(screen.getByTestId('dashboard-card-diag-b').compareDocumentPosition(
-      screen.getByTestId('dashboard-card-diag-a'),
+    fireEvent.click(screen.getByRole('button', { name: '下移指标 访问用户量' }));
+    expect(screen.getByTestId('dashboard-card-a-load').compareDocumentPosition(
+      screen.getByTestId('dashboard-card-a-uv'),
     ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('button', { name: '下移指标 性能瓶颈' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '下移指标 访问用户量' })).toBeDisabled();
+    expect(screen.getByTestId('dashboard-secondary-label-a-uv-0').value ||
+      screen.getByTestId('dashboard-secondary-label-a-uv-0').getAttribute('value'))
+      .toBe('提问次数');
+  });
+
+  test('keeps secondary short labels independent from the formula', async () => {
+    render(<DisplayConfigPage />);
+    const label = await screen.findByTestId('dashboard-secondary-label-a-uv-0');
+    fireEvent.change(screen.getByTestId('dashboard-secondary-expr-a-uv-0'), { target: { value: 'USG-017' } });
+    fireEvent.change(label, { target: { value: '人均提问' } });
+    expect(screen.getByTestId('dashboard-secondary-label-a-uv-0')).toHaveValue('人均提问');
+    expect(screen.getByTestId('dashboard-secondary-expr-a-uv-0')).toHaveValue('USG-017');
   });
 });
 
