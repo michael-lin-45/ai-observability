@@ -82,6 +82,17 @@ export function isDiscreteDisplayUnit(unit) {
   return DISCRETE_DISPLAY_UNITS.has(String(unit || '').trim());
 }
 
+/**
+ * 展示单位规范：耗时类指标在界面上一律写作 ms（工作簿/目录口径仍保留“毫秒”）。
+ *
+ * 只作用于渲染文案，因此不改动判定逻辑：`isDiscreteDisplayUnit` 与
+ * `displayUnit === '%'` 仍比对目录原始值。
+ */
+export function normalizeDisplayUnit(unit) {
+  if (unit == null) return '';
+  return String(unit).replace(/毫秒/g, 'ms');
+}
+
 export function toDisplayValue(value, entry) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
   const numeric = Number(value);
@@ -321,7 +332,7 @@ export function toMetricView(entry, result) {
     presentation,
     direction: metricDirection(entry),
     digits,
-    unit: entry?.displayUnit || entry?.unit || '',
+    unit: normalizeDisplayUnit(entry?.displayUnit || entry?.unit || ''),
     seriesCount,
     requiresDimensionSelection,
   };

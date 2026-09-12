@@ -24,7 +24,13 @@ public final class BusinessEventFunnelQuery {
             "USG-001", "USG-008", "USG-011",
             "USG-006", "USG-016", "USG-017",
             "USG-014", "USG-015",
-            "BUS-002", "BUS-003", "BUS-007", "BUS-008");
+            "BUS-002", "BUS-003", "BUS-007", "BUS-008",
+            "BUS-009", "BUS-012", "BUS-017", "BUS-018", "QLT-027");
+
+    private static final Duration BUSINESS_ATTRIBUTION_WINDOW = Duration.ofHours(24);
+    private static final Set<String> REFUSAL_REASONS = Set.of(
+            "DEPENDENCY_UNAVAILABLE", "OUT_OF_SCOPE", "UNABLE_TO_ANSWER",
+            "UPSTREAM_ERROR", "REROUTE_EXHAUSTED");
 
     private BusinessEventFunnelQuery() {
     }
@@ -115,8 +121,169 @@ public final class BusinessEventFunnelQuery {
             case "BUS-008" -> suggestionClickRate(evaluationTime, inWindow);
             case "BUS-002" -> turnOutcomeCount(evaluationTime, inWindow, true);
             case "BUS-003" -> turnOutcomeRate(evaluationTime, inWindow);
+            case "BUS-017" -> resultCardClickRate(evaluationTime, inWindow);
+            case "BUS-009" -> businessStartUserCount(evaluationTime, inWindow);
+            case "BUS-018" -> businessStartCount(evaluationTime, inWindow);
+            case "BUS-012" -> businessConversionRate(
+                    evaluationTime, events, windowStart, evaluationTime);
+            case "QLT-027" -> refusalRate(evaluationTime, inWindow);
             default -> List.of();
         };
+    }
+
+    private static List<MetricPoint> resultCardClickRate(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        Set<String> impressions = inWindow.stream()
+                .filter(event -> "mbank_result_card_impression".equals(event.getEventType()))
+                .map(BusinessEventFunnelQuery::cardExposureIdentity)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (impressions.isEmpty()) {
+            return List.of();
+        }
+        long clickedExposures = inWindow.stream()
+                .filter(event -> "mbank_result_card_click".equals(event.getEventType()))
+                .map(BusinessEventFunnelQuery::cardExposureIdentity)
+                .filter(impressions::contains)
+                .collect(Collectors.toCollection(LinkedHashSet::new))
+                .size();
+        return ratio(timestamp, clickedExposures, impressions.size());
+    }
+
+    private static List<MetricPoint> businessStartUserCount(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        boolean funnelPresent = hasCardFunnelEvidence(inWindow);
+        if (!funnelPresent) {
+            return List.of();
+        }
+        long users = inWindow.stream()
+                .filter(event -> "mbank_business_flow_started".equals(event.getEventType()))
+                .filter(event -> countableUser(event.getUserId()))
+                .map(event -> event.getUserId().trim())
+                .collect(Collectors.toCollection(LinkedHashSet::new))
+                .size();
+        return List.of(point(timestamp, users, Map.of()));
+    }
+
+    private static List<MetricPoint> businessStartCount(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        if (!hasCardFunnelEvidence(inWindow)) {
+            return List.of();
+        }
+        long starts = inWindow.stream()
+                .filter(event -> "mbank_business_flow_started".equals(event.getEventType()))
+                .map(BusinessEventFunnelQuery::flowIdentity)
+                .filter(identity -> identity != null)
+                .collect(Collectors.toCollection(LinkedHashSet::new))
+                .size();
+        return List.of(point(timestamp, starts, Map.of()));
+    }
+
+    private static List<MetricPoint> businessConversionRate(
+            Instant timestamp,
+            List<BusinessEvent> allEvents,
+            Instant windowStart,
+            Instant evaluationTime) {
+        Map<String, Instant> starts = new LinkedHashMap<>();
+        allEvents.stream()
+                .filter(event -> "mbank_business_flow_started".equals(event.getEventType()))
+                .filter(event -> inRange(event.getCreatedAt(), windowStart, evaluationTime))
+                .sorted(Comparator.comparing(BusinessEvent::getCreatedAt))
+                .forEach(event -> {
+                    String flow = flowIdentity(event);
+                    if (flow != null) {
+                        starts.putIfAbsent(flow, event.getCreatedAt());
+                    }
+                });
+        if (starts.isEmpty()) {
+            return List.of();
+        }
+        Set<String> completed = allEvents.stream()
+                .filter(event -> "mbank_business_flow_completed".equals(event.getEventType()))
+                .filter(event -> isBusinessSuccess(event.getResult()))
+                .filter(event -> event.getCreatedAt() != null && !event.getCreatedAt().isAfter(evaluationTime))
+                .map(event -> {
+                    String flow = flowIdentity(event);
+                    Instant startedAt = flow == null ? null : starts.get(flow);
+                    if (startedAt == null
+                            || event.getCreatedAt().isBefore(startedAt)
+                            || event.getCreatedAt().isAfter(startedAt.plus(BUSINESS_ATTRIBUTION_WINDOW))) {
+                        return null;
+                    }
+                    return flow;
+                })
+                .filter(flow -> flow != null)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return ratio(timestamp, completed.size(), starts.size());
+    }
+
+    private static List<MetricPoint> refusalRate(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        Set<String> questions = inWindow.stream()
+                .filter(event -> "mbank_question_submit".equals(event.getEventType()))
+                .map(BusinessEvent::getTurnId)
+                .filter(turnId -> turnId != null && !turnId.isBlank())
+                .map(String::trim)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (questions.isEmpty()) {
+            return List.of();
+        }
+        Map<String, BusinessEvent> outcomes = latestAllTurnOutcomes(inWindow);
+        long refused = questions.stream()
+                .map(outcomes::get)
+                .filter(event -> event != null && isControlledRefusal(event))
+                .count();
+        return ratio(timestamp, refused, questions.size());
+    }
+
+    private static Map<String, BusinessEvent> latestAllTurnOutcomes(List<BusinessEvent> events) {
+        Map<String, BusinessEvent> latest = new LinkedHashMap<>();
+        events.stream()
+                .filter(event -> "mbank_turn_outcome".equals(event.getEventType()))
+                .filter(event -> event.getTurnId() != null && !event.getTurnId().isBlank())
+                .sorted(Comparator.comparing(
+                        BusinessEvent::getCreatedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .forEach(event -> latest.put(event.getTurnId().trim(), event));
+        return latest;
+    }
+
+    private static boolean isControlledRefusal(BusinessEvent event) {
+        if (event.getResult() == null || event.getOutcomeReason() == null) {
+            return false;
+        }
+        String result = event.getResult().trim().toLowerCase(Locale.ROOT);
+        return (result.equals("fallback") || result.equals("error"))
+                && REFUSAL_REASONS.contains(event.getOutcomeReason().trim().toUpperCase(Locale.ROOT));
+    }
+
+    private static boolean hasCardFunnelEvidence(List<BusinessEvent> events) {
+        return events.stream().anyMatch(event ->
+                "mbank_result_card_impression".equals(event.getEventType())
+                        || "mbank_result_card_click".equals(event.getEventType())
+                        || "mbank_business_flow_started".equals(event.getEventType())
+                        || "mbank_business_flow_completed".equals(event.getEventType()));
+    }
+
+    private static String cardExposureIdentity(BusinessEvent event) {
+        if (event.getExposureId() == null || event.getExposureId().isBlank()
+                || event.getCardId() == null || event.getCardId().isBlank()) {
+            return eventIdentity(event);
+        }
+        String session = event.getSessionId() == null ? "" : event.getSessionId().trim();
+        return "card:" + session + ":" + event.getExposureId().trim()
+                + ":" + event.getCardId().trim();
+    }
+
+    private static String flowIdentity(BusinessEvent event) {
+        if (event.getFlowId() == null || event.getFlowId().isBlank()) {
+            return null;
+        }
+        String session = event.getSessionId() == null ? "" : event.getSessionId().trim();
+        return "flow:" + session + ":" + event.getFlowId().trim();
+    }
+
+    private static boolean isBusinessSuccess(String result) {
+        return "SUCCESS".equalsIgnoreCase(result) || "ACCEPTED".equalsIgnoreCase(result);
     }
 
     private static List<MetricPoint> countIfPresent(

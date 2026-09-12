@@ -17,6 +17,7 @@ import {
   dataBucketFor,
   formatChartNumber,
   metricPresentation,
+  normalizeDisplayUnit,
   toMetricView,
 } from './metric-monitor/metricMonitorModel';
 import useMetricMonitorData from './metric-monitor/useMetricMonitorData';
@@ -269,7 +270,7 @@ function DetailModalBody({ entry, view, range, onRetry }) {
         <SetRow label="数据源" value={result?.source || entry.dataSource} />
         <SetRow label="数据更新于" value={updated} />
         <SetRow label="规范单位" value={entry.unit} />
-        <SetRow label="展示单位" value={entry.displayUnit} />
+        <SetRow label="展示单位" value={normalizeDisplayUnit(entry.displayUnit)} />
         <SetRow label="指标类型" value={entry.semanticType} />
         <SetRow label="聚合方式" value={entry.aggregation} />
         <SetRow label="目录状态" value={entry.status} />

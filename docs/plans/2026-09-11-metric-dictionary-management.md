@@ -1,6 +1,6 @@
 # 指标字典配置与版本发布 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQ agent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在观测后台增加可查看、筛选、增删改、整表导入导出并经校验发布的指标字典页面，发布后所有目录消费者原子读取同一 ACTIVE 版本。
 

@@ -47,7 +47,7 @@ public final class MetricCatalogGenerator {
 
     private static final int EXPECTED_METRIC_COUNT = 95;
     private static final String SCHEMA_VERSION = "2.0";
-    private static final String CATALOG_VERSION = "2026-09-11.1";
+    private static final String CATALOG_VERSION = "2026-09-12.1";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
             "D1_用户交互",
@@ -628,8 +628,12 @@ public final class MetricCatalogGenerator {
             List<String> derivedSourceIds) {
         String governedCollection = switch (metricId) {
             case "QLT-021", "QLT-022", "QLT-023" -> "AnswerPresentedEvent + AnswerFeedbackEvent";
+            case "QLT-027" -> "QuestionSubmitEvent + TurnOutcomeEvent";
             case "BUS-002", "BUS-003" -> "TurnOutcomeEvent";
             case "BUS-007", "BUS-008" -> "SuggestionImpressionEvent + SuggestionClickEvent";
+            case "BUS-009", "BUS-018" -> "ResultCardEvent + BusinessFlowStartedEvent";
+            case "BUS-012" -> "BusinessFlowStartedEvent + BusinessFlowCompletedEvent";
+            case "BUS-017" -> "ResultCardImpressionEvent + ResultCardClickEvent";
             case "RUN-014" -> "PrometheusRecordingRule(RUN-011,RUN-012)";
             case "RUN-024" -> "PrometheusRecordingRule(RUN-014,REL-016)";
             case "REL-005" -> "TurnLifecycleMetrics + PrometheusRecordingRule";

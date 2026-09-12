@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -210,6 +211,93 @@ class BusinessEventFunnelQueryTest {
 
         assertThat(count.points().get(count.points().size() - 1).value()).isEqualTo(1.0);
         assertThat(rate.points().get(rate.points().size() - 1).value()).isEqualTo(1.0);
+    }
+
+    @Test
+    void cardFunnelMatchesFiveHundredSeventyFiveSeventyTwentyOneExample() {
+        List<BusinessEvent> events = new ArrayList<>();
+        for (int index = 0; index < 500; index++) {
+            events.add(cardEvent("mbank_result_card_impression", index, T0.minusSeconds(240)));
+        }
+        for (int index = 0; index < 75; index++) {
+            events.add(cardEvent("mbank_result_card_click", index, T0.minusSeconds(180)));
+        }
+        for (int index = 0; index < 70; index++) {
+            BusinessEvent started = flowEvent("mbank_business_flow_started", index, T0.minusSeconds(120));
+            started.setUserId("user-" + (index % 40));
+            events.add(started);
+        }
+        for (int index = 0; index < 21; index++) {
+            BusinessEvent completed = flowEvent("mbank_business_flow_completed", index, T0.minusSeconds(60));
+            completed.setResult(index % 2 == 0 ? "SUCCESS" : "ACCEPTED");
+            events.add(completed);
+        }
+
+        assertThat(lastValue("BUS-017", events)).isEqualTo(0.15);
+        assertThat(lastValue("BUS-018", events)).isEqualTo(70.0);
+        assertThat(lastValue("BUS-009", events)).isEqualTo(40.0);
+        assertThat(lastValue("BUS-012", events)).isEqualTo(0.30);
+    }
+
+    @Test
+    void fallbackRateUsesLatestOutcomeAndControlledUserVisibleFailures() {
+        List<BusinessEvent> events = new ArrayList<>();
+        for (int index = 0; index < 10; index++) {
+            BusinessEvent question = event("mbank_question_submit", "user-a", T0.minusSeconds(250 - index));
+            question.setTurnId("q-" + index);
+            events.add(question);
+        }
+        events.add(reasonedOutcome("q-0", "fallback", "DEPENDENCY_UNAVAILABLE", T0.minusSeconds(100)));
+        events.add(reasonedOutcome("q-1", "fallback", "OUT_OF_SCOPE", T0.minusSeconds(90)));
+        events.add(reasonedOutcome("q-2", "error", "UPSTREAM_ERROR", T0.minusSeconds(80)));
+        events.add(reasonedOutcome("q-3", "fallback", "REROUTE_EXHAUSTED", T0.minusSeconds(70)));
+        events.add(reasonedOutcome("q-4", "fallback", "UNABLE_TO_ANSWER", T0.minusSeconds(65)));
+        events.add(reasonedOutcome("q-4", "completed", null, T0.minusSeconds(60)));
+
+        assertThat(lastValue("QLT-027", events)).isEqualTo(0.4);
+    }
+
+    private static double lastValue(String metricId, List<BusinessEvent> events) {
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query(metricId, "test." + metricId.toLowerCase()), events, T0, Duration.ofMinutes(10));
+        assertThat(result.points()).isNotEmpty();
+        return result.points().get(result.points().size() - 1).value();
+    }
+
+    private static BusinessEvent cardEvent(String type, int index, Instant createdAt) {
+        BusinessEvent event = event(type, "user-" + index, createdAt.plusMillis(index));
+        event.setTurnId("search-turn-1");
+        event.setExposureId("exposure-" + index);
+        event.setCardType("transfer");
+        invokeSetter(event, "setSearchId", "search-1");
+        invokeSetter(event, "setCardId", "card-" + index);
+        return event;
+    }
+
+    private static BusinessEvent flowEvent(String type, int index, Instant createdAt) {
+        BusinessEvent event = event(type, "user-" + index, createdAt.plusMillis(index));
+        event.setTurnId("flow-turn-" + index);
+        invokeSetter(event, "setFlowId", "flow-" + index);
+        invokeSetter(event, "setCardId", "card-" + index);
+        invokeSetter(event, "setBusinessType", index % 2 == 0 ? "TRANSFER" : "WEALTH_PURCHASE");
+        return event;
+    }
+
+    private static BusinessEvent reasonedOutcome(
+            String turnId, String result, String reason, Instant createdAt) {
+        BusinessEvent event = outcome(turnId, result, createdAt);
+        if (reason != null) {
+            invokeSetter(event, "setOutcomeReason", reason);
+        }
+        return event;
+    }
+
+    private static void invokeSetter(BusinessEvent event, String method, String value) {
+        try {
+            BusinessEvent.class.getMethod(method, String.class).invoke(event, value);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError("missing funnel field setter: " + method, exception);
+        }
     }
 
     private static MetricQuery query(String metricId, String canonicalName) {

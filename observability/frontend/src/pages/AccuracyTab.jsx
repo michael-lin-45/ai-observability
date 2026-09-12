@@ -9,6 +9,7 @@ import ReactEChartsCore from '../components/charts/EChart';
 import HeatmapChart from '../components/charts/HeatmapChart';
 import { fetchAIAccuracyReport } from '../api/client';
 import { isEmpty } from '../services/insightAdapters';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * normalizeOverallStats — 归一化「总体统计」字段，兼容两种后端返回：
@@ -102,6 +103,8 @@ function AccuracyTab() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useGlobalRefresh(loadData);
 
   const overallStats = normalizeOverallStats(accuracyData?.overallStats);
   const confusionData = accuracyData?.confusion || null;

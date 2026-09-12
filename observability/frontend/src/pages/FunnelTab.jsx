@@ -9,6 +9,7 @@ import InsightKpiCard, { DemoBadge } from '../components/InsightKpiCard';
 import ReactEChartsCore from '../components/charts/EChart';
 import { fetchConversionFunnel } from '../api/client';
 import { toFunnelChartData, isEmpty } from '../services/insightAdapters';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * FunnelTab — 业务转化漏斗 TAB（改造版）。
@@ -47,6 +48,8 @@ function FunnelTab() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useGlobalRefresh(loadData);
 
   const details = funnelData?.details || [];
   const maxAbandoned = details.reduce((m, d) => Math.max(m, d.abandoned || 0), 0);

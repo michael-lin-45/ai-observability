@@ -53,7 +53,7 @@ class MetricCatalogStoreTest {
 
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        assertThat(active.versionCode()).isEqualTo("2026-09-11.1");
+        assertThat(active.versionCode()).isEqualTo("2026-09-12.1");
         assertThat(active.state()).isEqualTo("ACTIVE");
         assertThat(active.rowCount()).isEqualTo(95);
         assertThat(active.sourceSha256()).hasSize(64);

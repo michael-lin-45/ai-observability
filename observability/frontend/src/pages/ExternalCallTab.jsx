@@ -10,6 +10,7 @@ import InvocationTable from '../components/InvocationTable';
 import RagPanel from '../components/RagPanel';
 import ToolCallTab from './ToolCallTab';
 import { isEmpty } from '../services/insightAdapters';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * 外部调用 TAB（改造版）。
@@ -57,6 +58,8 @@ function ExternalCallTab() {
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  useGlobalRefresh(loadData);
 
   const summary = (() => {
     if (seg === 'skill') {

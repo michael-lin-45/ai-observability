@@ -6,6 +6,7 @@ import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import ReactEChartsCore from '../components/charts/EChart';
 import { fetchTokenCost } from '../api/client';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * TokenCostTab — Token 成本 TAB
@@ -45,6 +46,8 @@ function TokenCostTab() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useGlobalRefresh(loadData);
 
   return (
     <Spin spinning={loading}>

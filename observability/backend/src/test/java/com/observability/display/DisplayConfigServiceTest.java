@@ -48,8 +48,10 @@ class DisplayConfigServiceTest {
         assertThat(primaryExpr("diagnosis", "Token成本")).isEqualTo("RUN-024");
         assertThat(secondaryExprs("diagnosis", "Token成本")).containsExactly("RUN-014");
         assertThat(cardTitles("A")).containsExactly("访问用户量", "请求负载", "运行健康");
-        assertThat(cardTitles("D")).contains("业务完成率", "业务引导", "转人工");
-        assertThat(primaryExpr("D", "业务完成率")).isEqualTo("COCKPIT.BUSINESS_COMPLETION");
+        assertThat(cardTitles("D")).containsExactly("业务跳转转化率", "业务引导办理", "转人工");
+        assertThat(primaryExpr("D", "业务跳转转化率")).isEqualTo("BUS-012");
+        assertThat(primaryExpr("D", "业务引导办理")).isEqualTo("BUS-018");
+        assertThat(secondaryExprs("D", "业务引导办理")).containsExactly("BUS-017", "BUS-009");
         assertThat(cardTitles("C")).containsExactly("用户反馈", "检索空结果");
         assertThat(primaryExpr("C", "用户反馈")).isEqualTo("QLT-023");
         assertThat(primaryExpr("C", "检索空结果")).isEqualTo("QLT-011");
@@ -249,6 +251,37 @@ class DisplayConfigServiceTest {
         assertThat(migrated.monitor().hiddenMetricIds()).contains("REL-006");
         assertThat(migrated.monitor().moduleOrderByDimension()).isEqualTo(moduleOrder);
         assertThat(migrated.monitor().metricOrderByModule()).isEqualTo(metricOrder);
+    }
+
+    @Test
+    void migratesLegacyBusinessCardsToTheCorrelatedSearchFunnel() {
+        DisplayConfigDocument current = service.getOrCreate();
+        var oldD = new DisplayConfigDocument.ZoneSpec(
+                "D", "kpi", "业务效果", "D", "#d48806", List.of(
+                new DisplayConfigDocument.CardSpec(
+                        "d-complete", "业务完成率", null,
+                        new DisplayConfigDocument.ExprSpec("COCKPIT.BUSINESS_COMPLETION", "Agent 图内结果"),
+                        List.of()),
+                new DisplayConfigDocument.CardSpec(
+                        "d-guide", "业务引导", null,
+                        new DisplayConfigDocument.ExprSpec("BUS-007", "提示问点击次数"),
+                        List.of()),
+                new DisplayConfigDocument.CardSpec(
+                        "d-handoff", "转人工", null,
+                        new DisplayConfigDocument.ExprSpec("BUS-001", "主动转人工会话"),
+                        List.of())));
+        var zones = current.dashboard().zones().stream()
+                .map(zone -> "D".equals(zone.id()) ? oldD : zone)
+                .toList();
+        service.save(new DisplayConfigDocument(
+                1, current.version(), new DisplayConfigDocument.DashboardSpec(zones), current.monitor()));
+
+        DisplayConfigDocument migrated = service.getOrCreate();
+        assertThat(cardTitles("D")).containsExactly("业务跳转转化率", "业务引导办理", "转人工");
+        assertThat(primaryExpr("D", "业务跳转转化率")).isEqualTo("BUS-012");
+        assertThat(primaryExpr("D", "业务引导办理")).isEqualTo("BUS-018");
+        assertThat(secondaryExprs("D", "业务引导办理")).containsExactly("BUS-017", "BUS-009");
+        assertThat(migrated.version()).isGreaterThan(current.version());
     }
 
     @Test

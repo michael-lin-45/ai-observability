@@ -54,6 +54,18 @@ public class BusinessEventIngestRequest {
     @JsonAlias("exposure_id")
     private String exposureId;
     private Integer position;
+    @JsonAlias("search_id")
+    private String searchId;
+    @JsonAlias("card_id")
+    private String cardId;
+    @JsonAlias("flow_id")
+    private String flowId;
+    @JsonAlias("business_type")
+    private String businessType;
+    @JsonAlias("action_type")
+    private String actionType;
+    @JsonAlias("outcome_reason")
+    private String outcomeReason;
 
     /** ISO-8601 时间戳字符串（可带时区偏移）；为空则使用服务端接收时间。 */
     private String ts;
@@ -125,6 +137,24 @@ public class BusinessEventIngestRequest {
 
     public Integer getPosition() { return position; }
     public void setPosition(Integer position) { this.position = position; }
+
+    public String getSearchId() { return searchId; }
+    public void setSearchId(String searchId) { this.searchId = searchId; }
+
+    public String getCardId() { return cardId; }
+    public void setCardId(String cardId) { this.cardId = cardId; }
+
+    public String getFlowId() { return flowId; }
+    public void setFlowId(String flowId) { this.flowId = flowId; }
+
+    public String getBusinessType() { return businessType; }
+    public void setBusinessType(String businessType) { this.businessType = businessType; }
+
+    public String getActionType() { return actionType; }
+    public void setActionType(String actionType) { this.actionType = actionType; }
+
+    public String getOutcomeReason() { return outcomeReason; }
+    public void setOutcomeReason(String outcomeReason) { this.outcomeReason = outcomeReason; }
 
     public String getTs() { return ts; }
     public void setTs(String ts) { this.ts = ts; }

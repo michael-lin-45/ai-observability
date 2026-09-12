@@ -17,6 +17,7 @@ import { DemoBadge } from './InsightKpiCard';
 import DiagnosisSummary4Cards from './dashboard/DiagnosisSummary4Cards';
 import InsightEvidenceLine from './InsightEvidenceLine';
 import { emit } from '../utils/nav';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 // 复用驾驶舱的 4 个已验证子区块（M6：DiagnosisCockpit 降级为被复用子区块）
 // 注：三类瓶颈卡不再复用 BottleneckCards（单卡网格），改为本文件三列彩色卡对齐 DEMO V23
 import {
@@ -148,13 +149,12 @@ function DiagnosisUnified() {
   useEffect(() => {
     aliveRef.current = true;
     loadAll();
-    const onRefresh = () => loadAll();
-    window.addEventListener('global-refresh', onRefresh);
     return () => {
       aliveRef.current = false;
-      window.removeEventListener('global-refresh', onRefresh);
     };
   }, [loadAll]);
+
+  useGlobalRefresh(loadAll);
 
   const loadRootCause = useCallback(async (sessionId) => {
     if (!sessionId || rootCauseMap[sessionId]) return;

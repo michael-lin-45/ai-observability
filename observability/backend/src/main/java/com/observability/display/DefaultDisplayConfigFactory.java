@@ -62,9 +62,10 @@ public final class DefaultDisplayConfigFactory {
                         List.of())
         )));
         zones.add(new ZoneSpec("D", "kpi", "业务效果", "D", "#d48806", List.of(
-                card("d-complete", "业务完成率", null, "COCKPIT.BUSINESS_COMPLETION", "Agent 图内结果",
+                card("d-complete", "业务跳转转化率", null, "BUS-012", "成功办理 / 办理启动",
                         List.of()),
-                card("d-guide", "业务引导", null, "BUS-007", "提示问点击次数", List.of()),
+                card("d-guide", "业务引导办理", null, "BUS-018", "办理启动次数",
+                        List.of(expr("BUS-017", "卡片点击率"), expr("BUS-009", "启动用户数"))),
                 card("d-handoff", "转人工", null, "BUS-001", "主动转人工会话", List.of())
         )));
         zones.add(new ZoneSpec("E", "kpi", "知识检索", "E", "#08979c", List.of(

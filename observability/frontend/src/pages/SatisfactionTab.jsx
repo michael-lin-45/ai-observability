@@ -6,6 +6,7 @@ import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import ReactEChartsCore from '../components/charts/EChart';
 import { fetchSatisfaction, fetchMetricBatch } from '../api/client';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * SatisfactionTab — 用户满意度 TAB
@@ -50,6 +51,8 @@ function SatisfactionTab() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useGlobalRefresh(loadData);
 
   const distribution = satData?.distribution || {};
   const npsInfo = satData?.npsInfo;

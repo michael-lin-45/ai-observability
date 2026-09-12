@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { fetchLogs } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { maskSensitiveText } from '../utils/observabilityView';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * 日志查询页 — 表格 + 级别筛选 + 全文搜索 + TraceID/UserID/SessionID 输入
@@ -73,6 +74,8 @@ function LogViewerPage() {
   useEffect(() => {
     loadLogs();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useGlobalRefresh(loadLogs);
 
   const handleTraceClick = (traceId) => {
     if (traceId) {

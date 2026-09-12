@@ -8,6 +8,7 @@ import com.observability.service.BusinessEventService;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -83,6 +84,51 @@ class BusinessEventContractTest {
         BusinessEventIngestRequest request = new BusinessEventIngestRequest();
         request.setEventType("mbank_answer_presented");
         request.setSessionId("session-1");
+
+        ApiResponse<Void> response = controller.ingest(request);
+
+        assertThat(response.getCode()).isEqualTo(40002);
+    }
+
+    @Test
+    void acceptsCorrelatedCardFunnelPayloadAndControlledEvents() {
+        String json = """
+                {
+                  "event_id": "impression-1",
+                  "session_id": "session-1",
+                  "turn_id": "turn-search-1",
+                  "event_type": "mbank_result_card_impression",
+                  "search_id": "search-1",
+                  "card_id": "card-transfer-1",
+                  "exposure_id": "exposure-1",
+                  "card_type": "transfer",
+                  "position": 0
+                }
+                """;
+
+        assertThatNoException().isThrownBy(() -> {
+            BusinessEventIngestRequest request = new ObjectMapper()
+                    .readValue(json, BusinessEventIngestRequest.class);
+            BusinessEventService service = mock(BusinessEventService.class);
+            when(service.ingest(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+            BusinessEventController controller = new BusinessEventController(
+                    service, mock(BusinessEventQueryService.class));
+
+            assertThat(controller.ingest(request).getCode()).isZero();
+        });
+    }
+
+    @Test
+    void rejectsFallbackOutcomeWithoutControlledReason() {
+        BusinessEventService service = mock(BusinessEventService.class);
+        BusinessEventController controller = new BusinessEventController(
+                service, mock(BusinessEventQueryService.class));
+        BusinessEventIngestRequest request = new BusinessEventIngestRequest();
+        request.setEventType("mbank_turn_outcome");
+        request.setEventId("outcome-1");
+        request.setSessionId("session-1");
+        request.setTurnId("turn-1");
+        request.setResult("fallback");
 
         ApiResponse<Void> response = controller.ingest(request);
 

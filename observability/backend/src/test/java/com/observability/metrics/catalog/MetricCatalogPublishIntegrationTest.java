@@ -64,10 +64,10 @@ class MetricCatalogPublishIntegrationTest {
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "rename RUN-024", store.draftVersion().revision());
 
-        assertThat(result.active().versionCode()).isEqualTo("2026-09-11.2");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-11.2");
-        assertThat(store.draftVersion().versionCode()).isEqualTo("2026-09-11.2-draft");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-11.2");
+        assertThat(result.active().versionCode()).isEqualTo("2026-09-12.2");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-12.2");
+        assertThat(store.draftVersion().versionCode()).isEqualTo("2026-09-12.2-draft");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-12.2");
         assertThat(catalog.listCatalog())
                 .filteredOn(entry -> entry.metricId().equals("RUN-024"))
                 .singleElement()
@@ -96,7 +96,7 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("RUN-024")
                 .hasMessageContaining("display_config");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-11.1");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-11.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-12.1");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-12.1");
     }
 }

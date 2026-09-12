@@ -1,7 +1,17 @@
 import React from 'react';
 import { getSourceStatusMeta } from '../utils/observabilityView';
 
-function DataSourceStatusBadge({ status, value, suffix = '', compact = false, showValue = true }) {
+/**
+ * 数据源状态徽章。
+ *
+ * 徽章只露出中文口径（实时 / 数据不可用 / 等待外部数据源…），机器可读的枚举码
+ * 始终保留在 `data-source-status` 属性上，供测试与自动化查询。
+ * 英文枚举码（FRESH / UNAVAILABLE…）会与中文标签重复表达同一状态，在紧凑卡片里
+ * 纯属噪音，因此默认不再渲染；确需并排展示审计码时传 `showCode`。
+ */
+function DataSourceStatusBadge({
+  status, value, suffix = '', compact = false, showValue = true, showCode = false,
+}) {
   const meta = getSourceStatusMeta(status);
   const hasValue = meta.numeric && value !== null && value !== undefined && Number.isFinite(Number(value));
 
@@ -31,7 +41,7 @@ function DataSourceStatusBadge({ status, value, suffix = '', compact = false, sh
       >
         {meta.label}
       </span>
-      <code style={{ fontSize: 9, color: '#8c8c8c' }}>{meta.status}</code>
+      {showCode && <code style={{ fontSize: 9, color: '#8c8c8c' }}>{meta.status}</code>}
     </span>
   );
 }

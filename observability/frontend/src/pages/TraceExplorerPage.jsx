@@ -4,6 +4,7 @@ import TraceDetailDrawer from '../components/trace-detail/TraceDetailDrawer';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
 import { on } from '../utils/nav';
 import { resolveListPage } from '../utils/listQuery';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * 链路追踪页 — 列表 + 全屏 TVD 详情抽屉（v2.0 方案B 金融风）
@@ -86,6 +87,8 @@ function TraceExplorerPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useGlobalRefresh(() => handleSearch(page));
 
   const handleViewDetail = useCallback(async (trace) => {
     const gen = (handleViewDetail.gen = (handleViewDetail.gen || 0) + 1);

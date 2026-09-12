@@ -80,6 +80,24 @@ public class BusinessEvent {
     @Column(name = "position_index")
     private Integer position;
 
+    @Column(name = "search_id", length = 128)
+    private String searchId;
+
+    @Column(name = "card_id", length = 128)
+    private String cardId;
+
+    @Column(name = "flow_id", length = 128)
+    private String flowId;
+
+    @Column(name = "business_type", length = 64)
+    private String businessType;
+
+    @Column(name = "action_type", length = 32)
+    private String actionType;
+
+    @Column(name = "outcome_reason", length = 32)
+    private String outcomeReason;
+
     @Column(name = "created_at")
     private Instant createdAt;
 
@@ -155,6 +173,24 @@ public class BusinessEvent {
 
     public Integer getPosition() { return position; }
     public void setPosition(Integer position) { this.position = position; }
+
+    public String getSearchId() { return searchId; }
+    public void setSearchId(String searchId) { this.searchId = searchId; }
+
+    public String getCardId() { return cardId; }
+    public void setCardId(String cardId) { this.cardId = cardId; }
+
+    public String getFlowId() { return flowId; }
+    public void setFlowId(String flowId) { this.flowId = flowId; }
+
+    public String getBusinessType() { return businessType; }
+    public void setBusinessType(String businessType) { this.businessType = businessType; }
+
+    public String getActionType() { return actionType; }
+    public void setActionType(String actionType) { this.actionType = actionType; }
+
+    public String getOutcomeReason() { return outcomeReason; }
+    public void setOutcomeReason(String outcomeReason) { this.outcomeReason = outcomeReason; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

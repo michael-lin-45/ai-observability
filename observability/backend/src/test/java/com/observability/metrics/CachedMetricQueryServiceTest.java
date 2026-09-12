@@ -85,7 +85,7 @@ class CachedMetricQueryServiceTest {
 
     @Test
     void catalogVersionChangeUsesANewCacheKey() {
-        AtomicReference<String> catalogVersion = new AtomicReference<>("2026-09-11.1");
+        AtomicReference<String> catalogVersion = new AtomicReference<>("2026-09-12.1");
         CachedMetricQueryService versionedCache = new CachedMetricQueryService(
                 redis,
                 objectMapper,

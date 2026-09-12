@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchMetricBatch, fetchMetricCatalog } from '../../api/client';
+import useGlobalRefresh from '../../hooks/useGlobalRefresh';
 import { normalizeCatalogPayload, rangeToQuery } from './metricMonitorModel';
-
-// 一次刷新最多查询 95 个 24h 序列，按分钟刷新以避免给 Prometheus 制造无意义的高频回放负载。
-const AUTO_REFRESH_MS = import.meta.env.MODE === 'test' ? 0 : 60_000;
 
 function unavailableResults(metricIds) {
   return Object.fromEntries(metricIds.map((metricId) => [metricId, {
@@ -86,11 +84,7 @@ export default function useMetricMonitorData(rangeKey) {
     return () => { active = false; };
   }, [catalogLoaded, catalogState.metrics, rangeKey, refreshToken]);
 
-  useEffect(() => {
-    if (!AUTO_REFRESH_MS) return undefined;
-    const timer = window.setInterval(refresh, AUTO_REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  useGlobalRefresh(refresh);
 
   return {
     ...catalogState,

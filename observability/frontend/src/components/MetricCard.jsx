@@ -21,7 +21,7 @@ import { formatChartNumber, isDiscreteDisplayUnit } from '../pages/metric-monito
  * - delta: 环比变化文本（如 '↑ 12.3%'）
  * - deltaUp: true=红色箭头（变差）, false=绿色箭头（变好）, null=无箭头
  * - deltaNote: 变化说明（如 '较昨日'）
- * - sub: 副指标文本
+ * - subLines: 副指标文本数组（一行一项，由大屏 presentDashboardCard 生成）
  * - sparkData: mini spark 数据 number[]
  * - sparkColor: mini spark 颜色
  * - empty: true 时显示 Empty 占位
@@ -42,7 +42,7 @@ function MetricCard({
   delta,
   deltaUp,
   deltaNote,
-  sub,
+  subLines,
   sparkData,
   sparkColor,
   sourceStatus,
@@ -137,10 +137,12 @@ function MetricCard({
         </div>
       )}
 
-      {/* 副指标 */}
-      {sub && (
+      {/* 副指标：一行一项，避免多个副指标挤在同一行被折行截断 */}
+      {Array.isArray(subLines) && subLines.length > 0 && (
         <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginTop: 2 }}>
-          {sub}
+          {subLines.map((line, index) => (
+            <div key={line + index} style={{ marginTop: index === 0 ? 0 : 2 }}>{line}</div>
+          ))}
         </div>
       )}
 

@@ -74,6 +74,12 @@ public class BusinessEventService {
         entity.setSuggestionId(normalize(req.getSuggestionId()));
         entity.setExposureId(normalize(req.getExposureId()));
         entity.setPosition(req.getPosition());
+        entity.setSearchId(normalize(req.getSearchId()));
+        entity.setCardId(normalize(req.getCardId()));
+        entity.setFlowId(normalize(req.getFlowId()));
+        entity.setBusinessType(normalize(req.getBusinessType()));
+        entity.setActionType(normalize(req.getActionType()));
+        entity.setOutcomeReason(normalize(req.getOutcomeReason()));
         Instant createdAt = parseTs(req.getTs());
         entity.setCreatedAt(createdAt);
         try {

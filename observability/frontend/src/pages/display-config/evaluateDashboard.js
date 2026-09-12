@@ -1,7 +1,7 @@
 import { collectMetricIds, evaluateFormula, BUSINESS_COMPLETION } from './displayFormula';
 import { reduceMetricResult } from '../metric-monitor/metricMonitorModel';
 
-const DASHBOARD_ALIAS_METRICS = Object.freeze({
+export const DASHBOARD_ALIAS_METRICS = Object.freeze({
   [BUSINESS_COMPLETION]: 'BUS-020',
 });
 

@@ -16,6 +16,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, AlertOutlined } from '@ant-
 import { fetchAlertRules, createAlertRule, updateAlertRule, deleteAlertRule, fetchAlertEvents } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import DataSourceStatusBadge from '../components/DataSourceStatusBadge';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 const { Title, Paragraph } = Typography;
 const { Option } = Select;
@@ -65,6 +66,8 @@ function AlertRulesPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useGlobalRefresh(loadData, { enabled: !modalVisible });
 
   const handleCreate = () => {
     setEditingRule(null);

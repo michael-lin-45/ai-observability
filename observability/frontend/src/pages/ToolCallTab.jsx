@@ -7,6 +7,7 @@ import Statistic from 'antd/es/statistic';
 import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import { fetchInvocations } from '../api/client';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * 工具函数调用子视图（V23 B4 / 任务分解 M10）。
@@ -34,6 +35,8 @@ function ToolCallTab() {
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  useGlobalRefresh(loadData);
 
   const totalCalls = rows.reduce((a, r) => a + (r.calls || 0), 0);
   const totalSuccess = rows.reduce((a, r) => a + (r.success || 0), 0);

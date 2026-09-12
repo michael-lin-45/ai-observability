@@ -8,6 +8,7 @@ import BoxplotChart from '../components/charts/BoxplotChart';
 import ScatterChart from '../components/charts/ScatterChart';
 import InsightKpiCard from '../components/InsightKpiCard';
 import { fetchAgentPerformance } from '../api/client';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * AgentPerfTab — Agent 性能 TAB
@@ -64,6 +65,8 @@ function AgentPerfTab() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useGlobalRefresh(loadData);
 
   const isAgent = dimension === 'agent';
   const kpis = perfData?.kpis || {};

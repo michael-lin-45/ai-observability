@@ -8,7 +8,7 @@ import DataSourceStatusBadge from '../DataSourceStatusBadge';
  * 诊断摘要固定展示性能、交互深度、Token成本、用户反馈四个
  * 有生产者或可等待的模块；准确率与业务完成率等需要外部评测/下游状态的指标
  * 不在这里伪造数值。
- * 每张卡：维度名(11px 彩色) + 大字数值(24px 800) + 副文(具体问题)。
+ * 每张卡：维度名(11px 彩色) + 数值行(20px 800，单位 12px 同行不换行) + 副文(逐条一行，`· ` 起行)。
  * 点击下钻：性能/交互/Token → 智能诊断 TAB；满意度 → 满意度 TAB。
  *
  * 数据来自新增的 `risks` prop（后端就绪后由 insights 聚合取数；
@@ -73,34 +73,59 @@ function DiagnosisSummary4Cards({ items, risks, sourceStatus = 'UNAVAILABLE' }) 
         </span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 16 }}>
-        {cards.map((c) => (
-          <div
-            key={c.key}
-            onClick={() => itab(c.tab)}
-            style={{
-              background: c.bg,
-              borderRadius: 8,
-              boxShadow: '0 1px 2px rgba(0,0,0,.03)',
-              padding: '16px 18px',
-              cursor: 'pointer',
-              borderLeft: `3px solid ${c.border}`,
-              transition: 'box-shadow .2s',
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,.08)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.boxShadow = '0 1px 2px rgba(0,0,0,.03)'; }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <span style={{ fontSize: 11, color: c.color, fontWeight: 600 }}>{c.name}</span>
-              <span style={{ marginLeft: 'auto' }}>
-                <DataSourceStatusBadge status={c.sourceStatus} compact showValue={false} />
-              </span>
+        {cards.map((c) => {
+          // 副指标一行一项：多个副指标各自起行，旧单串 `sub` 仍兼容。
+          const subLines = Array.isArray(c.subLines) ? c.subLines : (c.sub ? [c.sub] : []);
+          return (
+            <div
+              key={c.key}
+              onClick={() => itab(c.tab)}
+              style={{
+                background: c.bg,
+                borderRadius: 8,
+                boxShadow: '0 1px 2px rgba(0,0,0,.03)',
+                padding: '16px 18px',
+                cursor: 'pointer',
+                borderLeft: `3px solid ${c.border}`,
+                transition: 'box-shadow .2s',
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.boxShadow = '0 1px 2px rgba(0,0,0,.03)'; }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <span style={{ fontSize: 11, color: c.color, fontWeight: 600 }}>{c.name}</span>
+                <span style={{ marginLeft: 'auto' }}>
+                  <DataSourceStatusBadge status={c.sourceStatus} compact showValue={false} />
+                </span>
+              </div>
+              {/* 数值与单位同一行：字号收紧 + nowrap，避免长值换行挤成两行 */}
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 3, whiteSpace: 'nowrap', marginTop: 2 }}>
+                <span
+                  style={{
+                    fontFamily: '"JetBrains Mono", monospace',
+                    fontWeight: 800,
+                    fontSize: 20,
+                    lineHeight: 1.2,
+                    color: c.color,
+                  }}
+                >
+                  {c.value}
+                </span>
+                {c.unit && (
+                  <span style={{ fontSize: 12, fontWeight: 500, color: 'rgba(0,0,0,.45)' }}>{c.unit}</span>
+                )}
+              </div>
+              {subLines.map((line, index) => (
+                <div
+                  key={line + index}
+                  style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', marginTop: index === 0 ? 6 : 2 }}
+                >
+                  {line}
+                </div>
+              ))}
             </div>
-            <div style={{ fontFamily: '"JetBrains Mono", monospace', fontWeight: 800, fontSize: 24, color: c.color }}>
-              {c.value}
-            </div>
-            <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', marginTop: 6 }}>{c.sub}</div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

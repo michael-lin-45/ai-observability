@@ -41,14 +41,26 @@ public class BusinessEventController {
     private static final String SUGGESTION_IMPRESSION = "mbank_suggestion_impression";
     private static final String SUGGESTION_CLICK = "mbank_suggestion_click";
     private static final String TURN_OUTCOME = "mbank_turn_outcome";
+    private static final String RESULT_CARD_IMPRESSION = "mbank_result_card_impression";
+    private static final String RESULT_CARD_CLICK = "mbank_result_card_click";
+    private static final String BUSINESS_FLOW_STARTED = "mbank_business_flow_started";
+    private static final String BUSINESS_FLOW_COMPLETED = "mbank_business_flow_completed";
     private static final String SESSION_COMPLETE = "mbank_session_complete";
     private static final Set<String> EVENT_TYPES = Set.of(
             CARD_CLICK, HUMAN_CLICK, PAGE_VIEW, SESSION_START, SESSION_COMPLETE,
             ONLINE_HEARTBEAT, QUESTION_SUBMIT, CLIENT_TIMING);
     private static final Set<String> EXTENDED_EVENT_TYPES = Set.of(
-            ANSWER_PRESENTED, SUGGESTION_IMPRESSION, SUGGESTION_CLICK, TURN_OUTCOME);
+            ANSWER_PRESENTED, SUGGESTION_IMPRESSION, SUGGESTION_CLICK, TURN_OUTCOME,
+            RESULT_CARD_IMPRESSION, RESULT_CARD_CLICK,
+            BUSINESS_FLOW_STARTED, BUSINESS_FLOW_COMPLETED);
     private static final Set<String> TIMING_RESULTS = Set.of(
             "completed", "error", "cancelled");
+    private static final Set<String> FLOW_SUCCESS_RESULTS = Set.of("SUCCESS", "ACCEPTED");
+    private static final Set<String> OUTCOME_REASONS = Set.of(
+            "DEPENDENCY_UNAVAILABLE", "OUT_OF_SCOPE", "UNABLE_TO_ANSWER",
+            "UPSTREAM_ERROR", "REROUTE_EXHAUSTED");
+    private static final Set<String> ACTION_TYPES = Set.of(
+            "open", "primary_action", "secondary_action");
 
     private final BusinessEventService businessEventService;
     private final BusinessEventQueryService queryService;
@@ -118,6 +130,48 @@ public class BusinessEventController {
                 || isBlank(req.getTurnId()) || isBlank(req.getResult()))) {
             return ApiResponse.error(40002,
                     "mbank_turn_outcome requires event_id, session_id, turn_id and result");
+        }
+        if (TURN_OUTCOME.equals(eventType)
+                && ("fallback".equalsIgnoreCase(req.getResult())
+                || "error".equalsIgnoreCase(req.getResult()))
+                && (isBlank(req.getOutcomeReason())
+                || !OUTCOME_REASONS.contains(req.getOutcomeReason()))) {
+            return ApiResponse.error(40002,
+                    "fallback/error turn outcome requires controlled outcome_reason");
+        }
+        if (RESULT_CARD_IMPRESSION.equals(eventType)
+                && (isBlank(req.getEventId()) || isBlank(req.getSessionId())
+                || isBlank(req.getTurnId()) || isBlank(req.getSearchId())
+                || isBlank(req.getCardId()) || isBlank(req.getExposureId())
+                || isBlank(req.getCardType()) || req.getPosition() == null
+                || req.getPosition() < 0)) {
+            return ApiResponse.error(40002,
+                    "mbank_result_card_impression requires correlated card exposure fields");
+        }
+        if (RESULT_CARD_CLICK.equals(eventType)
+                && (isBlank(req.getEventId()) || isBlank(req.getSessionId())
+                || isBlank(req.getTurnId()) || isBlank(req.getSearchId())
+                || isBlank(req.getCardId()) || isBlank(req.getExposureId())
+                || isBlank(req.getCardType()) || isBlank(req.getActionType())
+                || !ACTION_TYPES.contains(req.getActionType()))) {
+            return ApiResponse.error(40002,
+                    "mbank_result_card_click requires correlated card click fields");
+        }
+        if (BUSINESS_FLOW_STARTED.equals(eventType)
+                && (isBlank(req.getEventId()) || isBlank(req.getSessionId())
+                || isBlank(req.getTurnId()) || isBlank(req.getFlowId())
+                || isBlank(req.getCardId()) || isBlank(req.getBusinessType())
+                || isBlank(req.getUserId()))) {
+            return ApiResponse.error(40002,
+                    "mbank_business_flow_started requires correlated flow fields");
+        }
+        if (BUSINESS_FLOW_COMPLETED.equals(eventType)
+                && (isBlank(req.getEventId()) || isBlank(req.getSessionId())
+                || isBlank(req.getTurnId()) || isBlank(req.getFlowId())
+                || isBlank(req.getBusinessType())
+                || !FLOW_SUCCESS_RESULTS.contains(req.getResult()))) {
+            return ApiResponse.error(40002,
+                    "mbank_business_flow_completed requires SUCCESS or ACCEPTED result");
         }
         try {
             boolean inserted = businessEventService.ingest(req);

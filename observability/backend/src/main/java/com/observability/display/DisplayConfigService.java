@@ -19,7 +19,8 @@ public class DisplayConfigService {
 
     public static final long SINGLETON_ID = 1L;
     private static final Set<String> RECENTLY_PROMOTED_METRICS = Set.of(
-            "QLT-023", "BUS-002", "BUS-003", "BUS-008", "RUN-024");
+            "QLT-023", "QLT-027", "BUS-002", "BUS-003", "BUS-008", "BUS-009",
+            "BUS-012", "BUS-017", "BUS-018", "RUN-024");
 
     private final DisplayConfigRepository repository;
     private final BackendMetricCatalog catalog;
@@ -138,6 +139,7 @@ public class DisplayConfigService {
         var factoryC = zone(def, "C");
         var factoryE = zone(def, "E");
         var factoryDiagnosis = zone(def, "diagnosis");
+        var factoryD = zone(def, "D");
         boolean changed = false;
         List<DisplayConfigDocument.ZoneSpec> zones = new ArrayList<>();
         for (var zone : doc.dashboard().zones()) {
@@ -149,6 +151,9 @@ public class DisplayConfigService {
                 changed = true;
             } else if ("E".equals(zone.id()) && needsKnowledgeZoneMigration(zone)) {
                 zones.add(factoryE.withHidden(zone.hidden()));
+                changed = true;
+            } else if ("D".equals(zone.id()) && needsBusinessFunnelMigration(zone)) {
+                zones.add(factoryD.withHidden(zone.hidden()));
                 changed = true;
             } else {
                 zones.add(zone);
@@ -202,6 +207,14 @@ public class DisplayConfigService {
 
     private static boolean needsKnowledgeZoneMigration(DisplayConfigDocument.ZoneSpec zone) {
         return cardTitles(zone).equals(List.of("向量检索耗时", "Rerank 耗时", "RAG 无有效检索"));
+    }
+
+    private static boolean needsBusinessFunnelMigration(DisplayConfigDocument.ZoneSpec zone) {
+        return zone.cards().stream().anyMatch(card ->
+                ("d-complete".equals(card.id()) && card.primary() != null
+                        && "COCKPIT.BUSINESS_COMPLETION".equals(card.primary().expr()))
+                        || ("d-guide".equals(card.id()) && card.primary() != null
+                        && "BUS-007".equals(card.primary().expr())));
     }
 
     private static List<String> cardTitles(DisplayConfigDocument.ZoneSpec zone) {

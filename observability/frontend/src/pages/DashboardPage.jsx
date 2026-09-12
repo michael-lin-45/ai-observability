@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
 import { fetchMetricBatch, fetchMetricCatalog } from '../api/client';
-import usePolling from '../hooks/usePolling';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import DiagnosisSummary4Cards from '../components/dashboard/DiagnosisSummary4Cards';
 import { useAppContext } from '../context/AppContext';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
@@ -12,6 +12,7 @@ import {
   evaluateCard,
   isDashboardZoneVisible,
 } from './display-config/evaluateDashboard';
+import { presentDashboardCard } from './display-config/dashboardPresentation';
 import { rangeToQuery } from './metric-monitor/metricMonitorModel';
 import { windowSecondsForRange } from './display-config/displayFormula';
 
@@ -67,7 +68,10 @@ function DashboardPage() {
     setError(errors.length ? errors.join('；') : null);
   }, [metricIds, state.timeRange]);
 
-  usePolling(loadMetrics, 3000, true);
+  useEffect(() => {
+    loadMetrics();
+  }, [loadMetrics]);
+  useGlobalRefresh(loadMetrics);
 
   const samples = useMemo(() => buildSamples(batch, null, catalog), [batch, catalog]);
 
@@ -96,16 +100,17 @@ function DashboardPage() {
           const items = (zone.cards || []).map((card, index) => {
             const evaluated = evaluateCard(card, samples, windowSeconds);
             const style = DIAG_STYLE[index % DIAG_STYLE.length];
+            const presented = presentDashboardCard(card, evaluated, catalog);
             return {
               key: card.id,
-              name: card.title,
+              name: presented.title,
               color: card.color || '#1677ff',
               bg: style.bg,
               border: style.border,
               tab: 'diagnosis',
-              value: evaluated.value == null ? '-' : formatDash(evaluated.value),
-              sub: evaluated.secondary.map((s) => `${s.label || ''} ${s.value == null ? '—' : formatDash(s.value)}`).join(' · ')
-                || card.primary?.label || '',
+              value: presented.empty ? '-' : presented.value,
+              unit: presented.empty ? '' : presented.unit,
+              subLines: presented.empty ? [] : presented.subLines,
               sourceStatus: evaluated.status || (evaluated.value == null ? 'UNAVAILABLE' : 'FRESH'),
             };
           });
@@ -120,19 +125,16 @@ function DashboardPage() {
             <div style={metricGridStyle}>
               {(zone.cards || []).map((card) => {
                 const evaluated = evaluateCard(card, samples, windowSeconds);
-                const sub = evaluated.secondary
-                  .map((item) => `${item.label || ''} ${item.value == null ? '—' : formatDash(item.value)}`)
-                  .join(' · ');
+                const presented = presentDashboardCard(card, evaluated, catalog);
                 return (
                   <MetricCard
                     key={card.id}
-                    label={card.title}
-                    value={evaluated.value == null ? '-' : formatDash(evaluated.value)}
-                    unit=""
-                    sub={sub || card.primary?.label || ''}
+                    label={presented.title}
+                    value={presented.value}
+                    unit={presented.unit}
+                    subLines={presented.subLines}
                     sourceStatus={evaluated.status || (evaluated.value == null ? 'UNAVAILABLE' : 'FRESH')}
-                    metricId={card.primary?.expr}
-                    empty={evaluated.value == null}
+                    empty={presented.empty}
                     emptyText={emptyTextForStatus(evaluated.status, evaluated.error)}
                   />
                 );
@@ -150,14 +152,6 @@ function emptyTextForStatus(status, error) {
   if (status === 'WAITING_EVALUATION') return '待评测';
   if (status === 'WAITING_SOURCE') return '待数据源';
   return error ? '待数据' : '暂无';
-}
-
-function formatDash(value) {
-  if (value == null || Number.isNaN(Number(value))) return '-';
-  const n = Number(value);
-  if (Math.abs(n) >= 1000) return n.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
-  if (Number.isInteger(n)) return String(n);
-  return n.toFixed(Math.abs(n) >= 10 ? 1 : 2);
 }
 
 function sectionHeaderStyle(color) {

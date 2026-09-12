@@ -52,7 +52,7 @@ class MetricDictionaryControllerTest {
                 "MEDIUM", "STANDARD", "AVAILABLE", "单轮交互平均总Token", Map.of());
         when(dictionary.listDraft(any())).thenReturn(
                 new MetricDictionaryService.PageResult(List.of(row), 1, 0, 20));
-        when(store.draftVersion()).thenReturn(version(2L, "2026-09-11.1-draft", "DRAFT", 4L));
+        when(store.draftVersion()).thenReturn(version(2L, "2026-09-12.1-draft", "DRAFT", 4L));
 
         mvc.perform(get("/api/v1/metric-dictionary/entries")
                         .param("dimension", "D2")
@@ -65,7 +65,7 @@ class MetricDictionaryControllerTest {
 
     @Test
     void downloadsXlsxWithStableServerGeneratedFileName() throws Exception {
-        when(store.activeVersion()).thenReturn(version(1L, "2026-09-11.1", "ACTIVE", 0L));
+        when(store.activeVersion()).thenReturn(version(1L, "2026-09-12.1", "ACTIVE", 0L));
         when(workbooks.exportXlsx(anyLong(), any())).thenReturn(new byte[]{1, 2, 3});
 
         mvc.perform(get("/api/v1/metric-dictionary/export.xlsx"))

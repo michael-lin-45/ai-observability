@@ -1,16 +1,17 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Grid from 'antd/es/grid';
 import Layout from 'antd/es/layout';
 import Select from 'antd/es/select';
-import Tag from 'antd/es/tag';
 import Typography from 'antd/es/typography';
 import { ReloadOutlined } from '@ant-design/icons';
 import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
 import { useAppContext } from '../context/AppContext';
+import { dispatchGlobalRefresh } from '../lib/pageRefresh';
+import useRouteAutoRefresh from '../hooks/useRouteAutoRefresh';
 import { registerNavigate } from '../utils/nav';
 
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
@@ -129,17 +130,22 @@ function AppLayout() {
   const narrowHeader = screens.md === false;
   const sidebarWidth = compactSidebar ? 72 : 200;
   const routeMeta = ROUTE_META[location.pathname] || ROUTE_META['/dashboard'];
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     registerNavigate(navigate);
   }, [navigate]);
+
+  useRouteAutoRefresh(location.pathname);
 
   const handleTimeChange = (value) => {
     dispatch({ type: 'SET_TIME_RANGE', payload: value });
   };
 
   const handleRefresh = () => {
-    window.dispatchEvent(new CustomEvent('global-refresh'));
+    setRefreshing(true);
+    dispatchGlobalRefresh();
+    window.setTimeout(() => setRefreshing(false), 600);
   };
 
   return (
@@ -183,18 +189,6 @@ function AppLayout() {
             {!narrowHeader && (
               <span style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{routeMeta.subtitle}</span>
             )}
-            {!narrowHeader && (
-              <Tag
-                style={{
-                  margin: 0,
-                  background: 'rgba(212,175,55,.14)',
-                  color: '#ffd666',
-                  border: '1px solid rgba(212,175,55,.4)',
-                }}
-              >
-                P1 DEMO
-              </Tag>
-            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {!narrowHeader && <HealthBadge />}
@@ -210,10 +204,11 @@ function AppLayout() {
               />
             )}
             <Button
-              icon={<ReloadOutlined />}
+              icon={<ReloadOutlined spin={refreshing} />}
               size="small"
               onClick={handleRefresh}
               className="app-topbar-refresh"
+              aria-label="刷新"
             />
           </div>
         </div>

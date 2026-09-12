@@ -5,6 +5,7 @@ import SessionDetailModal from '../components/SessionDetailModal';
 import { fetchSessions, fetchSessionDetail } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { resolveListPage } from '../utils/listQuery';
+import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * 会话回放页 — 筛选栏 + 列表 + 全屏 Modal
@@ -73,6 +74,8 @@ function SessionViewerPage() {
     handleSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useGlobalRefresh(() => handleSearch(page));
 
   const handleViewSession = useCallback(async (session) => {
     setModalVisible(true);

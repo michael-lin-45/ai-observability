@@ -202,7 +202,7 @@ function Sidebar({ collapsed = false }) {
       >
         <LiveIndicator />
         <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-          mobile-ai-demo · v0.1
+          LIVE
         </span>
       </div>}
     </Sider>
