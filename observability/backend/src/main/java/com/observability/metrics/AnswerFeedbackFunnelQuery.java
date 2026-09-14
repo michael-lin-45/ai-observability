@@ -54,7 +54,7 @@ public final class AnswerFeedbackFunnelQuery {
         for (Instant evaluationTime : times) {
             Instant windowStart = evaluationTime.minus(window);
             ObservedPoint point = pointAt(
-                    query.metricId(), safeAnswers, safeFeedback, windowStart, evaluationTime);
+                    query.metricId(), safeAnswers, safeFeedback, windowStart, evaluationTime, query.from());
             if (point != null && point.point().value() != null
                     && Double.isFinite(point.point().value())) {
                 observed.add(point);
@@ -91,10 +91,16 @@ public final class AnswerFeedbackFunnelQuery {
             List<AnswerPresented> answers,
             List<AnswerFeedback> feedback,
             Instant windowStart,
-            Instant evaluationTime) {
+            Instant evaluationTime,
+            Instant periodStart) {
+        // Coverage is a selected-period answer cohort. A rating may arrive in
+        // a later 5m bucket than the answer; retain it while recomputing the
+        // final state for every answer through the evaluation time.
+        boolean cumulativeCoverage = "QLT-023".equals(metricId);
+        Instant answerStart = cumulativeCoverage ? periodStart : windowStart;
         Map<String, AnswerPresented> eligibleAnswers = new LinkedHashMap<>();
         for (AnswerPresented answer : answers) {
-            if (!isAnswer(answer) || !inRange(answer.getPresentedAt(), windowStart, evaluationTime)) {
+            if (!isAnswer(answer) || !inRange(answer.getPresentedAt(), answerStart, evaluationTime)) {
                 continue;
             }
             String sessionId = normalizeId(answer.getSessionId());
@@ -115,7 +121,9 @@ public final class AnswerFeedbackFunnelQuery {
         // remains correct for legacy duplicate rows and imported seed data.
         Map<String, AnswerFeedback> latestFeedback = new LinkedHashMap<>();
         for (AnswerFeedback row : feedback) {
-            if (row == null || !inRange(feedbackTimestamp(row), windowStart, evaluationTime)) {
+            Instant feedbackAt = feedbackTimestamp(row);
+            if (row == null || feedbackAt == null || feedbackAt.isAfter(evaluationTime)
+                    || (!cumulativeCoverage && !inRange(feedbackAt, windowStart, evaluationTime))) {
                 continue;
             }
             String sessionId = normalizeId(row.getSessionId());

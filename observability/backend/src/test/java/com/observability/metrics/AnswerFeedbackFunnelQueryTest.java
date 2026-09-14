@@ -69,9 +69,36 @@ class AnswerFeedbackFunnelQueryTest {
         assertThat(result.points()).isEmpty();
     }
 
+    @Test
+    void coverageUsesTheWholeSelectedPeriodWhenLatestBucketHasNoFeedback() {
+        List<AnswerPresented> answers = List.of(
+                answer("s-1", "a-1", "user-hash", T0.minus(Duration.ofMinutes(14))),
+                answer("s-1", "a-2", "user-hash", T0.minus(Duration.ofMinutes(12))),
+                answer("s-1", "a-3", "user-hash", T0.minus(Duration.ofMinutes(8))),
+                answer("s-1", "a-4", "user-hash", T0.minus(Duration.ofMinutes(2))));
+        List<AnswerFeedback> feedback = List.of(
+                feedback("s-1", "a-1", "user-hash", "satisfied", T0.minus(Duration.ofMinutes(2))),
+                feedback("s-1", "a-2", "user-hash", "unsatisfied", T0.minus(Duration.ofMinutes(1))));
+
+        MetricQueryResult result = AnswerFeedbackFunnelQuery.evaluate(
+                queryWindow("QLT-023", T0.minus(Duration.ofMinutes(15)), T0),
+                answers,
+                feedback,
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(0.5);
+    }
+
     private static MetricQuery query(String metricId) {
         return new MetricQuery(metricId, "ai.agent.feedback.coverage.rate",
                 T0.minus(Duration.ofMinutes(5)), T0, "5m", java.util.Map.of());
+    }
+
+    private static MetricQuery queryWindow(String metricId, Instant from, Instant to) {
+        return new MetricQuery(metricId, "ai.agent.feedback.coverage.rate",
+                from, to, "5m", java.util.Map.of());
     }
 
     private static AnswerPresented answer(

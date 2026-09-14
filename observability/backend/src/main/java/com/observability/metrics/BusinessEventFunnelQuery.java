@@ -54,12 +54,16 @@ public final class BusinessEventFunnelQuery {
         for (Instant evaluationTime : times) {
             Instant windowStart = evaluationTime.minus(window);
             List<MetricPoint> evaluated = pointsAt(
-                    query.metricId(), safeEvents, windowStart, evaluationTime);
+                    query.metricId(), safeEvents, windowStart, evaluationTime, query.from());
             if (evaluated.isEmpty()) {
                 continue;
             }
+            // BUS-012 is a selected-period conversion cohort. Keep its source
+            // timestamp on the same period so a completion in a later 5m
+            // bucket cannot make an otherwise valid cohort look empty/stale.
+            Instant sourceStart = "BUS-012".equals(query.metricId()) ? query.from() : windowStart;
             Instant sourceUpdatedAt = latestSourceTimestamp(
-                    query.metricId(), safeEvents, windowStart, evaluationTime);
+                    query.metricId(), safeEvents, sourceStart, evaluationTime);
             evaluated.stream()
                     .filter(point -> point.value() != null && Double.isFinite(point.value()))
                     .map(point -> new ObservedPoint(point, sourceUpdatedAt))
@@ -108,7 +112,8 @@ public final class BusinessEventFunnelQuery {
             String metricId,
             List<BusinessEvent> events,
             Instant windowStart,
-            Instant evaluationTime) {
+            Instant evaluationTime,
+            Instant periodStart) {
         List<BusinessEvent> inWindow = events.stream()
                 .filter(event -> inRange(event.getCreatedAt(), windowStart, evaluationTime))
                 .toList();
@@ -139,8 +144,11 @@ public final class BusinessEventFunnelQuery {
             case "BUS-017" -> resultCardClickRate(evaluationTime, inWindow);
             case "BUS-009" -> businessStartUserCount(evaluationTime, inWindow);
             case "BUS-018" -> businessStartCount(evaluationTime, inWindow);
+            // Conversion is recomputed for the selected-period cohort at each
+            // point. This lets a delayed SUCCESS/ACCEPTED completion update the
+            // curve instead of being lost at a five-minute boundary.
             case "BUS-012" -> businessConversionRate(
-                    evaluationTime, events, windowStart, evaluationTime);
+                    evaluationTime, events, periodStart, evaluationTime);
             case "QLT-027" -> refusalRate(evaluationTime, inWindow);
             default -> List.of();
         };
@@ -196,12 +204,12 @@ public final class BusinessEventFunnelQuery {
     private static List<MetricPoint> businessConversionRate(
             Instant timestamp,
             List<BusinessEvent> allEvents,
-            Instant windowStart,
+            Instant periodStart,
             Instant evaluationTime) {
         Map<String, Instant> starts = new LinkedHashMap<>();
         allEvents.stream()
                 .filter(event -> "mbank_business_flow_started".equals(event.getEventType()))
-                .filter(event -> inRange(event.getCreatedAt(), windowStart, evaluationTime))
+                .filter(event -> inRange(event.getCreatedAt(), periodStart, evaluationTime))
                 .sorted(Comparator.comparing(BusinessEvent::getCreatedAt))
                 .forEach(event -> {
                     String flow = flowIdentity(event);

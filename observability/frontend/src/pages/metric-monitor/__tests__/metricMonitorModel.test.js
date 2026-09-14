@@ -351,7 +351,7 @@ test('monitor current for a counter represents the selected range, not the last 
     expect(view.digits).toBe(2);
   });
 
-  test('keeps the last real sample as current value when trailing buckets are empty', () => {
+  test('uses the selected-range weighted timer value when trailing buckets are empty', () => {
     const view = toMetricView(
       { ...availableEntry, instrument: 'TIMER', displayUnit: '毫秒' },
       {
@@ -370,7 +370,7 @@ test('monitor current for a counter represents the selected range, not the last 
       '2026-09-02T12:04:54.805Z',
       '2026-09-02T12:09:54.805Z',
     ]);
-    expect(view.current).toBe(3601.5);
+    expect(view.current).toBe(4364.67);
     expect(view.deltaPct).not.toBe(-100);
   });
 });

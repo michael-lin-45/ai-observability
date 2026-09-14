@@ -356,6 +356,23 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void conversionCohortSurvivesFiveMinuteBoundary() {
+        BusinessEvent started = flowEvent("mbank_business_flow_started", 1, T0.minus(Duration.ofMinutes(14)));
+        BusinessEvent completed = flowEvent("mbank_business_flow_completed", 1, T0.minus(Duration.ofMinutes(2)));
+        completed.setResult("ACCEPTED");
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                queryWindow("BUS-012", "ai.agent.funnel.conversion.rate",
+                        T0.minus(Duration.ofMinutes(15)), T0),
+                List.of(started, completed),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(1.0);
+    }
+
+    @Test
     void fallbackRateUsesLatestOutcomeAndControlledUserVisibleFailures() {
         List<BusinessEvent> events = new ArrayList<>();
         for (int index = 0; index < 10; index++) {
@@ -424,6 +441,11 @@ class BusinessEventFunnelQueryTest {
                 T0,
                 "5m",
                 java.util.Map.of());
+    }
+
+    private static MetricQuery queryWindow(
+            String metricId, String canonicalName, Instant from, Instant to) {
+        return new MetricQuery(metricId, canonicalName, from, to, "5m", java.util.Map.of());
     }
 
     private static BusinessEvent event(String type, String userId, Instant createdAt) {

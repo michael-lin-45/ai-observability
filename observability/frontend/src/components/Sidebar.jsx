@@ -23,7 +23,7 @@ const { Sider } = Layout;
 /**
  * 导航项分组定义
  *
- * 监控组：总览 / 会话 / 链路 / AI洞察 / 日志
+ * 监控组：总览 / 指标 / 会话 / 链路 / 日志 / AI洞察
  * 管理组：告警规则 / 系统设置
  *
  * @param {number} alertCount        未处理告警数（告警规则 badge）
@@ -42,6 +42,11 @@ function getMenuItems(alertCount, aiInsightsEnabled = true) {
           label: '总览大屏',
         },
         {
+          key: '/catalog',
+          icon: <LineChartOutlined />,
+          label: '指标监控',
+        },
+        {
           key: '/session',
           icon: <MessageOutlined />,
           label: '会话回放',
@@ -51,6 +56,11 @@ function getMenuItems(alertCount, aiInsightsEnabled = true) {
           icon: <ApartmentOutlined />,
           label: '链路追踪',
         },
+        {
+          key: '/logs',
+          icon: <FileTextOutlined />,
+          label: '日志查询',
+        },
         ...(aiInsightsEnabled
           ? [{
               key: '/insight',
@@ -58,16 +68,6 @@ function getMenuItems(alertCount, aiInsightsEnabled = true) {
               label: 'AI 洞察',
             }]
           : []),
-        {
-          key: '/catalog',
-          icon: <LineChartOutlined />,
-          label: '指标监控',
-        },
-        {
-          key: '/logs',
-          icon: <FileTextOutlined />,
-          label: '日志查询',
-        },
       ],
     },
     {

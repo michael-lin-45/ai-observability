@@ -352,9 +352,15 @@ export function toMetricView(entry, result) {
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const requiresDimensionSelection = rawPoints.length > 0 && points.length === 0 && seriesCount > 1;
   const rangeSample = reduceMetricResult(entry, result);
-  const current = entry?.instrument === 'COUNTER' || entry?.semanticType === 'COUNT'
-    ? roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits)
-    : (points.length > 0 ? points[points.length - 1].value : null);
+  const latestPointValue = points.length > 0 ? points[points.length - 1].value : null;
+  const current = entry?.instrument === 'COUNTER'
+    || entry?.semanticType === 'COUNT'
+    || entry?.instrument === 'TIMER'
+    ? roundChartNumber(
+      toDisplayValue(rangeSample?.value ?? latestPointValue, entry),
+      digits,
+    )
+    : latestPointValue;
   const first = points.find((point) => point.value !== 0);
   const deltaPct = current !== null && first
     ? ((current - first.value) / Math.abs(first.value)) * 100

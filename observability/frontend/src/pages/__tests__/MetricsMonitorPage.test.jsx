@@ -240,8 +240,10 @@ test('catalog direction keeps latency increase red', async () => {
   render(<MetricsMonitorPage />);
   const tile = (await screen.findByText('RUN-002')).closest('[data-testid="metric-tile"]');
   const delta = tile.querySelector('[data-testid="metric-delta"]');
-  expect(delta.style.color).toBe('rgb(207, 19, 34)');
-  expect(delta).toHaveTextContent('↑');
+  await waitFor(() => {
+    expect(delta.style.color).toBe('rgb(207, 19, 34)');
+    expect(delta).toHaveTextContent('↑');
+  });
 });
 
 test('Space opens metric detail and closing returns focus to the tile', async () => {
