@@ -35,7 +35,7 @@ public class TraceQueryController {
     /**
      * 查询 Trace 列表
      *
-     * @param from       开始时间 ISO 8601（可选，默认最近 1 小时）
+     * @param from       开始时间 ISO 8601（可选，默认最近 24 小时，与前端时间范围上限一致）
      * @param intent     意图筛选（可选）
      * @param sessionId  会话ID筛选（可选）
      * @param userId     用户ID筛选（可选）
@@ -62,6 +62,20 @@ public class TraceQueryController {
             return ApiResponse.ok(result);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list traces: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 链路数据源轻量探针。健康角标只需要确认 spans 存储可读，不能调用分页列表接口，
+     * 否则会为一个探针执行全量 trace 计数并与列表首屏竞争连接/IO。
+     */
+    @GetMapping("/health")
+    public ApiResponse<Map<String, Object>> traceHealth() {
+        try {
+            spanRepository.findAnySpanSince(Instant.now().minusSeconds(3600));
+            return ApiResponse.ok(Map.of("status", "UP"));
+        } catch (Exception e) {
+            return ApiResponse.error(503, "Trace storage unavailable: " + e.getMessage());
         }
     }
 

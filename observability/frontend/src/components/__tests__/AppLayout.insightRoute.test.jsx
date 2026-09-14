@@ -17,7 +17,7 @@ vi.mock('../../api/client', async (importOriginal) => {
     fetchHealth: vi.fn().mockResolvedValue({ status: 'UP' }),
     fetchMetricBatch: vi.fn().mockResolvedValue([]),
     fetchStorageConfig: vi.fn().mockResolvedValue({ redisStatus: 'connected' }),
-    fetchTraces: vi.fn().mockResolvedValue({ items: [] }),
+    fetchTraceHealth: vi.fn().mockResolvedValue({ status: 'UP' }),
   };
 });
 

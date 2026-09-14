@@ -73,6 +73,11 @@ export function fetchTraces(params = {}) {
   }).then(normalizePageEnvelope);
 }
 
+/** 链路存储轻量探针 — 不触发分页、计数或 Trace VO 组装。 */
+export function fetchTraceHealth() {
+  return client.get('/traces/health');
+}
+
 export function fetchTraceDetail(traceId) {
   return client.get(`/traces/${encodeURIComponent(traceId)}`).then(normalizeTraceDetail);
 }

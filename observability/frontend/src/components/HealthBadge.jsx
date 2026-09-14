@@ -4,7 +4,7 @@ import {
   fetchHealth,
   fetchMetricBatch,
   fetchStorageConfig,
-  fetchTraces,
+  fetchTraceHealth,
 } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 
@@ -20,7 +20,7 @@ import { formatBeijingTime } from '../utils/time';
  *   后端聚合 API  ← GET /health
  *   指标数据源    ← POST /metrics/query/batch
  *   存储(H2/Redis)← GET /settings/storage (redisStatus)
- *   链路(Collector)← GET /traces?size=1
+ *   链路(Collector)← GET /traces/health（轻量索引探针）
  *   前端本应用    ← 恒为健康（自探测）
  *
  * 轮询间隔 15s；后端未就绪时整体降级为 DOWN，不注入假数据。
@@ -93,9 +93,7 @@ function HealthBadge() {
     });
 
     // 4) 链路（Collector 是否仍在喂数据）
-    const collectorProbe = await probe(() =>
-      fetchTraces({ size: 1, page: 0 })
-    );
+    const collectorProbe = await probe(() => fetchTraceHealth());
 
     // 5) 前端本应用（自探测，恒健康）
     const frontendProbe = { status: 'healthy', error: null };

@@ -9,6 +9,7 @@ import com.observability.repository.SpanRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.ArgumentCaptor;
 
 class TraceQueryServiceListFilterTest {
 
@@ -104,6 +106,21 @@ class TraceQueryServiceListFilterTest {
         assertEquals(1, content.size());
         assertEquals(FULL_ID, content.get(0).getTraceId());
         verify(spanRepository, never()).findBusinessTraceIdsSince(any(), anyInt());
+    }
+
+    @Test
+    void listWithoutFromUsesTheSupportedTwentyFourHourWindow() {
+        when(spanRepository.findBusinessTracePageSince(any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
+
+        Instant before = Instant.now();
+        svc.listTracesPaginated(null, null, null, null, null, null, null, 50, 0, 10);
+
+        ArgumentCaptor<Instant> fromCaptor = ArgumentCaptor.forClass(Instant.class);
+        verify(spanRepository).findBusinessTracePageSince(fromCaptor.capture(), anyInt(), anyInt());
+        Duration age = Duration.between(fromCaptor.getValue(), before);
+        assertTrue(age.compareTo(Duration.ofHours(23).plusMinutes(59)) >= 0);
+        assertTrue(age.compareTo(Duration.ofHours(24).plusMinutes(1)) <= 0);
     }
 
     @Test

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { StrictMode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import TraceExplorerPage from '../TraceExplorerPage';
@@ -36,4 +36,18 @@ test('loads a deep-linked Trace detail without waiting for the list request', as
 
   resolveList({ content: [{ traceId: 'trace-1' }], totalElements: 1 });
   expect(await screen.findByTestId('trace-drawer')).toBeInTheDocument();
+});
+
+test('does not issue duplicate list requests during a StrictMode mount replay', async () => {
+  window.history.replaceState(null, '', '/trace');
+  api.fetchTraces.mockResolvedValue({ content: [], totalElements: 0 });
+
+  render(
+    <StrictMode>
+      <TraceExplorerPage />
+    </StrictMode>,
+  );
+
+  await waitFor(() => expect(api.fetchTraces).toHaveBeenCalled());
+  expect(api.fetchTraces).toHaveBeenCalledTimes(1);
 });

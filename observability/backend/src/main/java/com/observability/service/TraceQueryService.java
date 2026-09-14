@@ -24,6 +24,13 @@ import java.util.*;
 @Service
 public class TraceQueryService {
 
+    /**
+     * 列表未传 from 时的默认窗口。前端全局时间选择器最大为 24h；将列表默认限制在
+     * 同一上限内，避免把每天持续产生的 OTLP 噪声 trace 一并做 GROUP BY。通过
+     * traceId 精确查询仍可访问更早的单条链路。
+     */
+    private static final long DEFAULT_TRACE_WINDOW_SECONDS = 24 * 60 * 60L;
+
     private final SpanRepository spanRepository;
     private final SessionRepository sessionRepository;
     private final SessionTurnRepository sessionTurnRepository;
@@ -65,7 +72,7 @@ public class TraceQueryService {
     public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
                                          String userId, String statusCode,
                                          String traceId, String agent, int limit) {
-        if (from == null) from = Instant.now().minusSeconds(7 * 86400);
+        if (from == null) from = Instant.now().minusSeconds(DEFAULT_TRACE_WINDOW_SECONDS);
         if (limit <= 0) limit = 50;
 
         List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
@@ -86,7 +93,7 @@ public class TraceQueryService {
                                                     String userId, String statusCode,
                                                     String traceId, String agent, int limit,
                                                     int page, int size) {
-        if (from == null) from = Instant.now().minusSeconds(7 * 86400);
+        if (from == null) from = Instant.now().minusSeconds(DEFAULT_TRACE_WINDOW_SECONDS);
         if (size <= 0) size = 10;
         if (size > 200) size = 200;
         if (page < 0) page = 0;

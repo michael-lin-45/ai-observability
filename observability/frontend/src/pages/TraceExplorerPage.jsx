@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import TraceTable from '../components/TraceTable';
 import TraceDetailDrawer from '../components/trace-detail/TraceDetailDrawer';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
@@ -33,6 +33,7 @@ function TraceExplorerPage() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedTrace, setSelectedTrace] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const initialLoadStartedRef = useRef(false);
 
   const handleSearch = useCallback(async (pageNum = 0, traceIdOverride = null) => {
     const page = resolveListPage(pageNum);
@@ -68,6 +69,12 @@ function TraceExplorerPage() {
   // Auto-load traces on mount；若 URL 带 ?traceId= 则预填筛选并定位该 trace（P0-5 整改）；
   // 若带 #trace=<id> 深链（TVD §7.3），直接落地打开详情抽屉（新页签/分享场景）
   useEffect(() => {
+    // React.StrictMode 在开发态会重放挂载 effect。列表请求是有副作用的
+    // 数据库查询，不能因 effect replay 并发发两次；真实路由重新挂载时
+    // ref 会随页面实例重置，仍会正常重新加载。
+    if (initialLoadStartedRef.current) return;
+    initialLoadStartedRef.current = true;
+
     const hashMatch = window.location.hash.match(/#trace=([^&]+)/);
     const params = new URLSearchParams(window.location.search);
     const qTraceId = params.get('traceId');

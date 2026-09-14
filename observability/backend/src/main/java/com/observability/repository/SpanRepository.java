@@ -124,6 +124,14 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
                                               @Param("offset") int offset);
 
     /**
+     * 轻量链路探针：只读取索引列并在命中第一条 span 后立即返回，供健康角标使用。
+     * 不复用分页列表查询，避免 COUNT(*) OVER、GROUP BY 和 attributes 大字段组装与
+     * Trace 列表首屏争用数据库连接。
+     */
+    @Query(value = "SELECT 1 FROM spans WHERE start_time >= :from LIMIT 1", nativeQuery = true)
+    List<Integer> findAnySpanSince(@Param("from") Instant from);
+
+    /**
      * 统计 trace 下的 span 数量
      */
     long countByTraceId(String traceId);

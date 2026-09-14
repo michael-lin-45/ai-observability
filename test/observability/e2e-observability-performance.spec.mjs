@@ -17,6 +17,23 @@ test('指标监控首卡在交互预算内出现', async ({ page }) => {
   expect(await page.getByTestId('metric-tile').count()).toBeGreaterThan(0);
 });
 
+test('Trace 列表首屏在交互预算内出现且不重复请求', async ({ page }) => {
+  const startedAt = Date.now();
+  const listRequests = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/v1/traces') listRequests.push(request);
+  });
+
+  await page.goto(`${base}/trace`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: 30000 });
+
+  const firstRowMs = Date.now() - startedAt;
+  expect(firstRowMs).toBeLessThan(INTERACTIVE_BUDGET_MS);
+  expect(listRequests).toHaveLength(1);
+  expect(await page.locator('tbody tr').count()).toBeGreaterThan(0);
+});
+
 test('会话回放跳转 Trace 在交互预算内打开详情抽屉', async ({ page }) => {
   const startedAt = Date.now();
   await page.goto(`${base}/session`, { waitUntil: 'domcontentloaded' });
