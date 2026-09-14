@@ -8,6 +8,10 @@ import { ingestBusinessEvent, fetchBusinessEventCount } from '../api/client';
  *   track('mbank_card_click',  { session_id, trace_id, agent, card_type, ts })
  *   track('mbank_human_click', { session_id, trace_id, agent, card_type, source, ts })
  *
+ * `mbank_human_click` remains a legacy event-plane UI click. It is not the
+ * source of BUS-001; BUS-001 is recorded server-side for each matching user
+ * message and deliberately does not deduplicate by session_id.
+ *
  * 时间统一北京时间（UTC+8），ts 输出 ISO-8601（+08:00）。
  */
 
@@ -99,7 +103,7 @@ export function trackCardClick({ session_id, trace_id, agent, card_type, channel
   return track('mbank_card_click', { session_id, trace_id, agent, card_type, channel, ts });
 }
 
-/** 转人工埋点（必传 source: chat_bar|card_menu|timeout） */
+/** 旧版转人工入口埋点（必传 source: chat_bar|card_menu|timeout；不投影 BUS-001） */
 export function trackHumanClick({ session_id, trace_id, agent, source, channel, ts }) {
   return track('mbank_human_click', { session_id, trace_id, agent, source, channel, ts });
 }
@@ -109,7 +113,7 @@ export async function getCardClickCount(from, to) {
   return fetchBusinessEventCount('mbank_card_click', from, to);
 }
 
-/** 查询转人工次数（mbank_human_click） */
+/** 查询旧版转人工入口点击次数（mbank_human_click；不等同 BUS-001） */
 export async function getHumanClickCount(from, to) {
   return fetchBusinessEventCount('mbank_human_click', from, to);
 }

@@ -14,7 +14,7 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
  * - 满意度分布
  * - QLT-021/022 最终点赞/点踩回答数（回答级反馈事实投影）
  * - QLT-023 有评价回答覆盖率
- * - BUS-001 主动转人工会话数
+ * - BUS-001 主动转人工次数
  * - 满意度趋势 / 不满意原因 / 低分会话
  */
 function SatisfactionTab() {
@@ -87,8 +87,8 @@ function SatisfactionTab() {
           <Card title="有评价回答覆盖率 QLT-023">
             <GovernedStat value={coverageRate} hint="最终点赞或点踩回答数 / 回答总数" />
           </Card>
-          <Card title="主动转人工 BUS-001">
-            <GovernedStat value={handoffCount} hint="含「转人工」关键字的会话" />
+          <Card title="主动转人工次数 BUS-001">
+            <GovernedStat value={handoffCount} hint="每条命中人工/转人工/转客服表达的用户消息计 1 次" />
           </Card>
         </div>
 

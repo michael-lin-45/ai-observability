@@ -242,6 +242,122 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     @Test
+    void staleRecordingRuleFallsBackToSqlDerivedRatio() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        Instant at = Instant.parse("2026-09-13T08:00:00Z");
+        MetricQuery agt002 = catalog.governQuery("AGT-002", null, at.minusSeconds(300), at, "5m", Map.of());
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(query -> {
+            if ("AGT-002".equals(query.metricId())) {
+                return new MetricQueryResult(
+                        query.metricId(), query.canonicalName(), query.window(),
+                        List.of(new MetricPoint(at.minusSeconds(3600), 1.0, null, null, null, null, null, Map.of())),
+                        MetricDataStatus.STALE, at.minusSeconds(3600), 3600, "prometheus");
+            }
+            return MetricQueryResult.noData(query, "prometheus");
+        }, query -> {
+            if ("AGT-001".equals(query.metricId())) {
+                return new MetricQueryResult(
+                        query.metricId(), query.canonicalName(), query.window(),
+                        List.of(new MetricPoint(at, 10.0, 10.0, null, null, null, null, Map.of())),
+                        MetricDataStatus.FRESH, at, 0, "sql");
+            }
+            if ("RUN-002".equals(query.metricId()) && "completed".equals(query.tags().get("result"))) {
+                return new MetricQueryResult(
+                        query.metricId(), query.canonicalName(), query.window(),
+                        List.of(new MetricPoint(at, 120.0, 8.0, null, null, null, null, Map.of())),
+                        MetricDataStatus.FRESH, at, 0, "sql");
+            }
+            return MetricQueryResult.noData(query, "sql");
+        }, "prometheus");
+
+        MetricQueryResult result = service.queryGoverned(agt002);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.source()).startsWith("sql-derived:");
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.8);
+    }
+
+    @Test
+    void sqlModeDerivesRel018FromLlmCallSpans() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        SpanRepository spans = mock(SpanRepository.class);
+        Instant to = Instant.now();
+        Instant from = to.minusSeconds(600);
+        Instant firstCall = from.plusSeconds(60);
+        Instant secondCall = from.plusSeconds(360);
+        when(spans.findLlmCallSamplesBetween(any(Instant.class), any(Instant.class)))
+                .thenReturn(List.<Object[]>of(
+                        new Object[] { firstCall, "DomainRouter-LLM:test-model", "ERROR",
+                                "{\"error.type\":\"empty_response\",\"model.name\":\"test-model\"}" },
+                        new Object[] { secondCall, "DomainRouter-LLM:test-model", "UNSET",
+                                "{\"model.name\":\"test-model\"}" }));
+        MetricsQueryService service = new MetricsQueryService(
+                mock(RedisMetricsService.class),
+                mock(MetricsAggRepository.class),
+                mock(RedisMetricsSnapshotRepository.class),
+                spans,
+                new ObjectMapper(),
+                mock(AIInsightsService.class),
+                mock(TraceQueryService.class),
+                catalog,
+                new DerivedMetricEvaluator(),
+                new MetricThresholdEvaluator());
+        service.configureGovernedMetricPorts(
+                ignored -> MetricQueryResult.noData(ignored, "prometheus"),
+                ignored -> MetricQueryResult.noData(ignored, "sql"),
+                "sql");
+        MetricQuery query = catalog.governQuery("REL-018", null, from, to, "5m", Map.of());
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.source()).startsWith("sql-derived:");
+        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).extracting(MetricPoint::value)
+                .containsExactly(1.0, 0.0);
+    }
+
+    @Test
+    void sqlModeKeepsRel018CurveWhenTheLatestLlmSampleIsStale() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        SpanRepository spans = mock(SpanRepository.class);
+        Instant to = Instant.now().minusSeconds(1_800);
+        Instant from = to.minusSeconds(600);
+        Instant firstCall = from.plusSeconds(60);
+        Instant secondCall = from.plusSeconds(360);
+        when(spans.findLlmCallSamplesBetween(any(Instant.class), any(Instant.class)))
+                .thenReturn(List.<Object[]>of(
+                        new Object[] { firstCall, "DomainRouter-LLM:test-model", "ERROR",
+                                "{\"error.type\":\"empty_response\"}" },
+                        new Object[] { secondCall, "DomainRouter-LLM:test-model", "UNSET", "{}" }));
+        MetricsQueryService service = new MetricsQueryService(
+                mock(RedisMetricsService.class),
+                mock(MetricsAggRepository.class),
+                mock(RedisMetricsSnapshotRepository.class),
+                spans,
+                new ObjectMapper(),
+                mock(AIInsightsService.class),
+                mock(TraceQueryService.class),
+                catalog,
+                new DerivedMetricEvaluator(),
+                new MetricThresholdEvaluator());
+        service.configureGovernedMetricPorts(
+                ignored -> MetricQueryResult.noData(ignored, "prometheus"),
+                ignored -> MetricQueryResult.noData(ignored, "sql"),
+                "sql");
+        MetricQuery query = catalog.governQuery("REL-018", null, from, to, "5m", Map.of());
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+        assertThat(result.source()).startsWith("sql-derived:");
+        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).extracting(MetricPoint::value)
+                .containsExactly(1.0, 0.0);
+    }
+
+    @Test
     void batchConcurrencyIsBoundedAtEightWorkers() throws Exception {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         MetricsQueryService service = service(catalog);

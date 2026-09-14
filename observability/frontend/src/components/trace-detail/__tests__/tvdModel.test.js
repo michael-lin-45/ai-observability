@@ -493,6 +493,9 @@ import {
   collectLayerEntries,
   isLayerEntrySpan,
   endJoinPath,
+  endJoinPathAvoiding,
+  serialStubPad,
+  GRAPH_SAT_SIDE_GAP,
   buildReplaySteps,
   GRAPH_END_GAP,
   GRAPH_NODE_H,
@@ -502,6 +505,17 @@ import {
   satelliteExtraBelow,
   pickSatelliteAttach,
   satelliteSideBox,
+  parseRagIo,
+  partitionSerialStub,
+  serialStubBoxes,
+  serialStubGroup,
+  serialStubSize,
+  stubGroupRoundTrip,
+  atomicExtraBelow,
+  orderAtomicSatellites,
+  GRAPH_SAT_W,
+  GRAPH_STUB_GAP_X,
+  GRAPH_STUB_PAD_X,
   pairContextTurns,
   displayLlmTitle,
   l0ProcessingMs,
@@ -786,6 +800,10 @@ describe('0906 二轮 shouldCompactTree / ioEmptyReason / projectIo 脱敏', () 
       .toMatch(/empty_response/);
     expect(ioEmptyReason({ type: 'llm', attributes: { 'error.type': 'empty_response' } }, 'out'))
       .not.toMatch(/采集未包含/);
+  });
+
+  test('RAG 空态说明旧 trace 或治理开关', () => {
+    expect(ioEmptyReason({ type: 'retrieval' }, 'in')).toMatch(/RAG/);
   });
 
   test('L2 信封空态指向子图节点', () => {
@@ -1970,3 +1988,124 @@ function orchNestedBalanceTrace() {
   };
 }
 
+describe('RAG I/O 解析与串行 stub', () => {
+  test('parseRagIo 拆 QUERY / meta / DOC', () => {
+    const parsed = parseRagIo([
+      '[QUERY] 帮我看看稳利宝',
+      'index: demo-product-catalog-v1',
+      'top_k: 8',
+      'retriever: simple',
+      '',
+      '[DOC 1] score=0.9100 match=EXACT_NAME id=product:P0001234 name=稳利宝',
+      '业绩比较基准：6.8%',
+      '',
+      '[DOC 2] score=0.4000 match=NONE id=other',
+      '另一篇',
+    ].join('\n'));
+    expect(parsed.query).toBe('帮我看看稳利宝');
+    expect(parsed.meta.top_k).toBe('8');
+    expect(parsed.docs).toHaveLength(2);
+    expect(parsed.docs[0].score).toBe('0.9100');
+    expect(parsed.docs[0].content).toContain('业绩比较基准');
+    expect(parsed.docs[1].id).toBe('other');
+  });
+
+  test('parseRagIo 识别 EMPTY / ERROR', () => {
+    expect(parseRagIo('[EMPTY] 未召回文档').empty).toMatch(/未召回/);
+    expect(parseRagIo('[ERROR] IllegalStateException').error).toBe('IllegalStateException');
+    expect(parseRagIo('plain text')).toBeNull();
+  });
+
+  test('仅 LLM 不进串行 stub；retrieve→rerank→LLM 才串', () => {
+    const llmOnly = partitionSerialStub([{ id: 'l', type: 'llm', s: 10 }]);
+    expect(llmOnly.serial).toEqual([]);
+    expect(llmOnly.rest).toHaveLength(1);
+    const pipeline = partitionSerialStub([
+      { id: 'llm', type: 'llm', s: 30 },
+      { id: 'rerank', type: 'retrieval', name: 'RAG:rerank', s: 20 },
+      { id: 'ret', type: 'retrieval', name: 'RAG:retrieve', s: 10 },
+    ]);
+    expect(pipeline.serial.map((s) => s.id)).toEqual(['ret', 'rerank', 'llm']);
+    expect(pipeline.rest).toEqual([]);
+  });
+
+  test('串行 stub 右侧垂直居中，整框往返，不顶同列节点', () => {
+    const parent = { x: 400, y: 40, w: GRAPH_NODE_W, h: GRAPH_NODE_H };
+    const laid = serialStubGroup(parent, 3);
+    expect(laid.group.x).toBe(parent.x + parent.w + GRAPH_SAT_SIDE_GAP);
+    expect(laid.group.y).toBe(parent.y + (parent.h - laid.group.h) / 2);
+    expect(laid.boxes).toHaveLength(3);
+    expect(laid.boxes[0].x).toBe(laid.group.x + GRAPH_STUB_PAD_X);
+    expect(laid.boxes[0].y).toBe(laid.boxes[2].y);
+    expect(laid.boxes[1].x).toBeGreaterThan(laid.boxes[0].x + GRAPH_SAT_W);
+    expect(serialStubSize(3).w).toBe(3 * GRAPH_SAT_W + 2 * GRAPH_STUB_GAP_X);
+    const trips = stubGroupRoundTrip(parent, laid.group);
+    expect(trips).toHaveLength(2);
+    expect(trips[0]).toMatch(/L /);
+    expect(trips[1]).toMatch(/L /);
+    expect(trips[0]).toContain(String(parent.x + parent.w));
+    const span = {
+      children: [
+        { type: 'retrieval', s: 1 },
+        { type: 'retrieval', s: 2 },
+        { type: 'llm', s: 3 },
+      ],
+    };
+    expect(atomicExtraBelow(span)).toBe(0);
+    expect(orderAtomicSatellites(span).map((s) => s.type)).toEqual(['retrieval', 'retrieval', 'llm']);
+    expect(serialStubBoxes(parent, 3)).toEqual(laid.boxes);
+    const pad = serialStubPad(3);
+    expect(pad.right).toBe(GRAPH_SAT_SIDE_GAP + laid.group.w);
+    expect(pad.above).toBeGreaterThan(0);
+    expect(pad.below).toBe(pad.above);
+  });
+
+  test('satPad 延长虚线框和 END；同列 ask/execute/cancel 等距', () => {
+    const def = {
+      graphId: 'WealthInterpret',
+      nodes: [
+        { id: 'extractParams' },
+        { id: 'paramRouter' },
+        { id: 'askProductName' },
+        { id: 'executeWealthInterpret' },
+        { id: 'cancelExecution' },
+      ],
+      edges: [
+        { from: 'extractParams', to: 'paramRouter' },
+        {
+          from: 'paramRouter',
+          cond: {
+            ASK: 'askProductName',
+            ALL_GOOD: 'executeWealthInterpret',
+            CANCEL: 'cancelExecution',
+          },
+        },
+      ],
+    };
+    const pad = serialStubPad(3);
+    const plain = layoutDefinitionGraph(def);
+    const laid = layoutDefinitionGraph(def, { satPadById: { executeWealthInterpret: pad } });
+    const ask = laid.nodes.find((n) => n.id === 'askProductName');
+    const exe = laid.nodes.find((n) => n.id === 'executeWealthInterpret');
+    const can = laid.nodes.find((n) => n.id === 'cancelExecution');
+    expect(exe.y - ask.y).toBe(GRAPH_NODE_GAP_Y);
+    expect(can.y - exe.y).toBe(GRAPH_NODE_GAP_Y);
+    expect(laid.end.x).toBeGreaterThanOrEqual(exe.x + exe.w + pad.right + GRAPH_END_GAP - 1);
+    expect(laid.cluster.x + laid.cluster.w).toBeGreaterThan(exe.x + exe.w + pad.right);
+    expect(plain.end.x).toBeLessThan(laid.end.x);
+  });
+
+  test('END 入边从节点顶边绕开右侧流水线', () => {
+    const parent = { x: 400, y: 100, w: GRAPH_NODE_W, h: GRAPH_NODE_H };
+    const laid = serialStubGroup(parent, 3);
+    const pad = serialStubPad(3);
+    const capsuleX = parent.x + parent.w + pad.right + GRAPH_END_GAP;
+    const endCy = parent.y + parent.h / 2;
+    const d = endJoinPathAvoiding(parent, laid.group, capsuleX, endCy);
+    const through = endJoinPath(parent.x + parent.w, endCy, capsuleX, endCy);
+    expect(d).not.toBe(through);
+    expect(d).toMatch(new RegExp(`L ${capsuleX - 6},${endCy}$`));
+    const ys = [...d.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+    expect(Math.min(...ys)).toBeLessThan(laid.group.y);
+  });
+});

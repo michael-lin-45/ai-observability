@@ -64,18 +64,18 @@ class MetricDictionaryWorkbookServiceTest {
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             assertThat(workbook.getSheet("指标字典")).isNotNull();
             assertThat(workbook.getSheet("导出说明")).isNotNull();
-            assertThat(workbook.getSheet("指标字典").getLastRowNum()).isEqualTo(95);
+            assertThat(workbook.getSheet("指标字典").getLastRowNum()).isEqualTo(96);
         }
 
         MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
                 "metric-dictionary.xlsx", bytes, store.draftVersion().revision());
         assertThat(preview.errors()).isEmpty();
-        assertThat(preview.rows()).isEqualTo(95);
+        assertThat(preview.rows()).isEqualTo(96);
         assertThat(preview.diff().added()).isZero();
         assertThat(preview.diff().removed()).isZero();
         assertThat(preview.diff().changed()).isZero();
         service.commitImport(preview.jobId(), store.draftVersion().revision());
-        assertThat(store.listAll(store.draftVersion().id())).hasSize(95);
+        assertThat(store.listAll(store.draftVersion().id())).hasSize(96);
     }
 
     @Test
@@ -87,7 +87,7 @@ class MetricDictionaryWorkbookServiceTest {
                 workbook.getFileName().toString(), Files.readAllBytes(workbook),
                 store.draftVersion().revision());
 
-        assertThat(preview.rows()).isEqualTo(95);
+        assertThat(preview.rows()).isEqualTo(96);
         assertThat(preview.errors()).isEmpty();
     }
 
@@ -142,6 +142,39 @@ class MetricDictionaryWorkbookServiceTest {
                 preview.jobId(), store.draftVersion().revision()))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("implementationStatus");
+    }
+
+    @Test
+    void formulaCellsWithoutACachedResultFallBackInsteadOfImportingZero() throws Exception {
+        byte[] exported = service.exportXlsx(store.activeVersion().id(), CatalogEntryQuery.all());
+
+        byte[] withoutCache;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(exported));
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.getSheet("指标字典");
+            int priorityColumn = -1;
+            for (var cell : sheet.getRow(0)) {
+                if ("业务优先级".equals(cell.getStringCellValue())) {
+                    priorityColumn = cell.getColumnIndex();
+                }
+            }
+            assertThat(priorityColumn).isNotNegative();
+            // A writer that drops formula caches (openpyxl does this on every save) leaves a
+            // formula cell with no <v> behind. POI coerces that to the numeric 0, which used to
+            // surface as INVALID_ENUM on businessPriority and as a silent "0" in every other
+            // projected column. The import must treat it as blank and inherit the stored value.
+            var priority = sheet.getRow(1).getCell(priorityColumn);
+            priority.setBlank();
+            priority.setCellFormula("IF(1=1,\"HIGH\",\"LOW\")");
+            workbook.write(output);
+            withoutCache = output.toByteArray();
+        }
+
+        MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
+                "exported-without-cache.xlsx", withoutCache, store.draftVersion().revision());
+
+        assertThat(preview.errors()).isEmpty();
+        assertThat(preview.diff().changed()).isZero();
     }
 
     @Test

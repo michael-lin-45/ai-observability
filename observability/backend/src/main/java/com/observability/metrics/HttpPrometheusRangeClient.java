@@ -83,13 +83,35 @@ public class HttpPrometheusRangeClient implements PrometheusRangeClient {
                 long seconds = epoch.longValue();
                 int nanos = epoch.subtract(BigDecimal.valueOf(seconds))
                         .movePointRight(9).intValue();
-                double value = Double.parseDouble(pair.get(1).asText());
-                if (Double.isFinite(value)) {
+                Double value = parseSampleValue(pair.get(1).asText());
+                if (value != null) {
                     samples.add(new PrometheusSample(Instant.ofEpochSecond(seconds, nanos), value));
                 }
             }
             series.add(new PrometheusSeries(labels, samples));
         }
         return List.copyOf(series);
+    }
+
+    /** Prom matrix uses NaN/+Inf/-Inf; those must not fail the whole 6h query. */
+    static Double parseSampleValue(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        if ("NaN".equalsIgnoreCase(raw)
+                || "+Inf".equals(raw)
+                || "-Inf".equals(raw)
+                || "Inf".equals(raw)
+                || "Infinity".equalsIgnoreCase(raw)
+                || "+Infinity".equalsIgnoreCase(raw)
+                || "-Infinity".equalsIgnoreCase(raw)) {
+            return null;
+        }
+        try {
+            double value = Double.parseDouble(raw);
+            return Double.isFinite(value) ? value : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 }

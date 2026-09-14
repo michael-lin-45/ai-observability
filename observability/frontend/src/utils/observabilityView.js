@@ -23,6 +23,8 @@ const SOURCE_STATUS = {
   NOT_IMPLEMENTED: { label: '待实现', tone: 'pending', color: '#531dab', background: '#f9f0ff', border: '#d3adf7', numeric: false },
   DEMO_FIXTURE: { label: '演示数据', tone: 'fixture', color: '#874d00', background: '#fff7e6', border: '#ffd591', numeric: false },
   UNAVAILABLE: { label: '数据不可用', tone: 'error', color: '#cf1322', background: '#fff2f0', border: '#ffccc7', numeric: false },
+  NO_DATA: { label: '暂无数据', tone: 'empty', color: '#8c8c8c', background: '#fafafa', border: '#d9d9d9', numeric: false },
+  EMPTY: { label: '暂无数据', tone: 'empty', color: '#8c8c8c', background: '#fafafa', border: '#d9d9d9', numeric: false },
 };
 
 export function normalizeStatus(status) {

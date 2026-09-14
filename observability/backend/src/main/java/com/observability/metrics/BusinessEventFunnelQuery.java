@@ -50,20 +50,40 @@ public final class BusinessEventFunnelQuery {
         List<BusinessEvent> safeEvents = events == null ? List.of() : List.copyOf(events);
         Duration window = parseWindow(query.window());
         List<Instant> times = evaluationTimes(query.from(), query.to(), window);
-        List<MetricPoint> points = new ArrayList<>();
+        List<ObservedPoint> observed = new ArrayList<>();
         for (Instant evaluationTime : times) {
             Instant windowStart = evaluationTime.minus(window);
-            points.addAll(pointsAt(query.metricId(), safeEvents, windowStart, evaluationTime));
+            List<MetricPoint> evaluated = pointsAt(
+                    query.metricId(), safeEvents, windowStart, evaluationTime);
+            if (evaluated.isEmpty()) {
+                continue;
+            }
+            Instant sourceUpdatedAt = latestSourceTimestamp(
+                    query.metricId(), safeEvents, windowStart, evaluationTime);
+            evaluated.stream()
+                    .filter(point -> point.value() != null && Double.isFinite(point.value()))
+                    .map(point -> new ObservedPoint(point, sourceUpdatedAt))
+                    .forEach(observed::add);
         }
-        points = points.stream()
-                .filter(point -> point.value() != null && Double.isFinite(point.value()))
-                .sorted(Comparator.comparing(MetricPoint::timestamp)
-                        .thenComparing(point -> String.valueOf(point.tags())))
-                .toList();
-        if (points.isEmpty()) {
+        observed.sort(Comparator.comparing((ObservedPoint item) -> item.point().timestamp())
+                .thenComparing(item -> String.valueOf(item.point().tags())));
+        if (observed.isEmpty()) {
             return MetricQueryResult.noData(query, "business-event");
         }
-        Instant updatedAt = points.get(points.size() - 1).timestamp();
+        List<MetricPoint> points = observed.stream()
+                .map(ObservedPoint::point)
+                .toList();
+        Instant updatedAt = observed.stream()
+                .map(ObservedPoint::updatedAt)
+                .filter(value -> value != null)
+                .max(Instant::compareTo)
+                .orElse(null);
+        if (updatedAt == null) {
+            // A point without a source timestamp cannot honestly be called
+            // fresh; fail closed instead of using the synthetic evaluation
+            // bucket time as evidence.
+            return MetricQueryResult.noData(query, "business-event");
+        }
         long freshness = Math.max(0, Duration.between(updatedAt, now).toSeconds());
         MetricDataStatus status = freshness > freshnessThreshold.toSeconds()
                 ? MetricDataStatus.STALE
@@ -93,29 +113,24 @@ public final class BusinessEventFunnelQuery {
                 .filter(event -> inRange(event.getCreatedAt(), windowStart, evaluationTime))
                 .toList();
         return switch (metricId) {
-            case "USG-001" -> List.of(point(evaluationTime, distinctUsers(inWindow, "mbank_page_view").size(), Map.of()));
-            case "USG-008" -> List.of(point(evaluationTime, firstVisitUsers(events, windowStart, evaluationTime).size(), Map.of()));
+            case "USG-001" -> distinctUsers(inWindow, "mbank_page_view").isEmpty()
+                    ? List.of()
+                    : List.of(point(evaluationTime, distinctUsers(inWindow, "mbank_page_view").size(), Map.of()));
+            case "USG-008" -> distinctUsers(inWindow, "mbank_page_view").isEmpty()
+                    ? List.of()
+                    : List.of(point(evaluationTime, firstVisitUsers(events, windowStart, evaluationTime).size(), Map.of()));
             case "USG-011" -> channelUv(inWindow, evaluationTime);
-            case "USG-006" -> ratio(
-                    evaluationTime,
-                    distinctUsers(inWindow, "mbank_question_submit").size(),
-                    distinctUsers(inWindow, "mbank_page_view").size());
+            case "USG-006" -> activationRate(evaluationTime, inWindow);
             case "USG-016" -> ratio(
                     evaluationTime,
-                    countType(inWindow, "mbank_page_view"),
+                    countableEventCount(inWindow, "mbank_page_view"),
                     distinctUsers(inWindow, "mbank_page_view").size());
             case "USG-017" -> ratio(
                     evaluationTime,
-                    countType(inWindow, "mbank_question_submit"),
+                    distinctQuestionTurns(inWindow).size(),
                     distinctUsers(inWindow, "mbank_question_submit").size());
-            case "USG-014" -> ratio(
-                    evaluationTime,
-                    distinctSessions(inWindow, "mbank_session_complete").size(),
-                    distinctSessions(inWindow, "mbank_session_start").size());
-            case "USG-015" -> ratio(
-                    evaluationTime,
-                    cancelledSessions(inWindow).size(),
-                    distinctSessions(inWindow, "mbank_session_start").size());
+            case "USG-014" -> sessionCompletionRate(evaluationTime, inWindow);
+            case "USG-015" -> sessionCancelRate(evaluationTime, inWindow);
             case "BUS-007" -> countIfPresent(
                     evaluationTime, countType(inWindow, "mbank_suggestion_click"), inWindow);
             case "BUS-008" -> suggestionClickRate(evaluationTime, inWindow);
@@ -233,6 +248,43 @@ public final class BusinessEventFunnelQuery {
                 .filter(event -> event != null && isControlledRefusal(event))
                 .count();
         return ratio(timestamp, refused, questions.size());
+    }
+
+    private static List<MetricPoint> activationRate(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        Set<String> visitUsers = distinctUsers(inWindow, "mbank_page_view");
+        if (visitUsers.isEmpty()) {
+            return List.of();
+        }
+        Set<String> questionUsers = distinctUsers(inWindow, "mbank_question_submit");
+        questionUsers.retainAll(visitUsers);
+        return ratio(timestamp, questionUsers.size(), visitUsers.size());
+    }
+
+    private static List<MetricPoint> sessionCompletionRate(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        Set<String> started = distinctSessions(inWindow, "mbank_session_start");
+        if (started.isEmpty()) {
+            return List.of();
+        }
+        Set<String> completed = distinctSessions(inWindow, "mbank_session_complete");
+        completed.retainAll(started);
+        return ratio(timestamp, completed.size(), started.size());
+    }
+
+    private static List<MetricPoint> sessionCancelRate(
+            Instant timestamp, List<BusinessEvent> inWindow) {
+        Set<String> started = distinctSessions(inWindow, "mbank_session_start");
+        if (started.isEmpty()) {
+            return List.of();
+        }
+        Set<String> cancelled = cancelledSessions(inWindow);
+        cancelled.retainAll(started);
+        // A session that has already reached a successful completion is not
+        // an aborted session, even if a later turn in the same session is
+        // cancelled. Keep the two terminal cohorts mutually exclusive.
+        cancelled.removeAll(distinctSessions(inWindow, "mbank_session_complete"));
+        return ratio(timestamp, cancelled.size(), started.size());
     }
 
     private static Map<String, BusinessEvent> latestAllTurnOutcomes(List<BusinessEvent> events) {
@@ -413,6 +465,51 @@ public final class BusinessEventFunnelQuery {
         return points;
     }
 
+    private static Instant latestSourceTimestamp(
+            String metricId,
+            List<BusinessEvent> events,
+            Instant windowStart,
+            Instant evaluationTime) {
+        Set<String> sourceTypes = sourceEventTypes(metricId);
+        return events.stream()
+                .filter(event -> sourceTypes.contains(event.getEventType()))
+                .filter(event -> inRange(event.getCreatedAt(), windowStart, evaluationTime))
+                .map(BusinessEvent::getCreatedAt)
+                .filter(value -> value != null)
+                .max(Instant::compareTo)
+                .orElse(null);
+    }
+
+    private static Set<String> sourceEventTypes(String metricId) {
+        return switch (metricId) {
+            case "USG-001", "USG-008", "USG-011", "USG-016" ->
+                    Set.of("mbank_page_view");
+            case "USG-006" ->
+                    Set.of("mbank_page_view", "mbank_question_submit");
+            case "USG-017" ->
+                    Set.of("mbank_question_submit");
+            case "USG-014" ->
+                    Set.of("mbank_session_start", "mbank_session_complete");
+            case "USG-015" ->
+                    Set.of("mbank_session_start", "mbank_session_complete",
+                            "mbank_turn_client_timing");
+            case "BUS-002", "BUS-003" ->
+                    Set.of("mbank_turn_outcome");
+            case "BUS-007", "BUS-008" ->
+                    Set.of("mbank_suggestion_click", "mbank_suggestion_impression");
+            case "BUS-009", "BUS-018" ->
+                    Set.of("mbank_result_card_impression", "mbank_result_card_click",
+                            "mbank_business_flow_started", "mbank_business_flow_completed");
+            case "BUS-012" ->
+                    Set.of("mbank_business_flow_started", "mbank_business_flow_completed");
+            case "BUS-017" ->
+                    Set.of("mbank_result_card_impression", "mbank_result_card_click");
+            case "QLT-027" ->
+                    Set.of("mbank_question_submit", "mbank_turn_outcome");
+            default -> Set.of();
+        };
+    }
+
     private static Set<String> firstVisitUsers(
             List<BusinessEvent> allEvents,
             Instant windowStart,
@@ -457,8 +554,44 @@ public final class BusinessEventFunnelQuery {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    private static Set<String> distinctQuestionTurns(List<BusinessEvent> events) {
+        Set<String> identities = new LinkedHashSet<>();
+        int fallbackIndex = 0;
+        for (BusinessEvent event : events) {
+            if (!"mbank_question_submit".equals(event.getEventType())
+                    || !countableUser(event.getUserId())) {
+                continue;
+            }
+            identities.add(questionIdentity(event, fallbackIndex++));
+        }
+        return identities;
+    }
+
+    private static String questionIdentity(BusinessEvent event, int fallbackIndex) {
+        if (event.getTurnId() != null && !event.getTurnId().isBlank()) {
+            return "turn:" + event.getTurnId().trim();
+        }
+        if (event.getEventId() != null && !event.getEventId().isBlank()) {
+            return "event:" + event.getEventId().trim();
+        }
+        if (event.getId() != null) {
+            return "row:" + event.getId();
+        }
+        // Legacy producers did not always send turn_id/event_id. Keep each
+        // such persisted event observable instead of collapsing all rows into
+        // one synthetic "row:null" identity.
+        return "question-row:" + fallbackIndex;
+    }
+
     private static long countType(List<BusinessEvent> events, String eventType) {
         return events.stream().filter(event -> eventType.equals(event.getEventType())).count();
+    }
+
+    private static long countableEventCount(List<BusinessEvent> events, String eventType) {
+        return events.stream()
+                .filter(event -> eventType.equals(event.getEventType()))
+                .filter(event -> countableUser(event.getUserId()))
+                .count();
     }
 
     private static List<MetricPoint> ratio(Instant timestamp, double numerator, double denominator) {
@@ -500,5 +633,8 @@ public final class BusinessEventFunnelQuery {
             cursor = cursor.plus(step);
         }
         return List.copyOf(result);
+    }
+
+    private record ObservedPoint(MetricPoint point, Instant updatedAt) {
     }
 }

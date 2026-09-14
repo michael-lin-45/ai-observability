@@ -60,8 +60,24 @@ class MetricsBatchQueryControllerTest {
     }
 
     @Test
-    void batchRejectsMoreThan95UniqueIdsBeforeAnyQuery() {
-        List<String> ids = IntStream.rangeClosed(1, 96)
+    void batchAcceptsAFullCatalogOfIds() {
+        List<String> ids = new BackendMetricCatalog().listCatalog().stream()
+                .map(com.observability.metrics.BackendMetricCatalog.MetricCatalogEntry::metricId)
+                .toList();
+        when(service.queryGovernedBatch(anyMap())).thenReturn(Map.of());
+
+        ApiResponse<Map<String, MetricQueryResult>> response = controller.queryBatch(
+                new MetricBatchQueryRequest(ids, TO.minusSeconds(300), TO, "5m"));
+
+        assertThat(ids).hasSize(96);
+        assertThat(response.getCode()).isZero();
+        verify(service).queryGovernedBatch(anyMap());
+    }
+
+    @Test
+    void batchRejectsMoreThanCatalogUniqueIdsBeforeAnyQuery() {
+        int limit = new BackendMetricCatalog().listCatalog().size();
+        List<String> ids = IntStream.rangeClosed(1, limit + 1)
                 .mapToObj(index -> "INVALID-" + index)
                 .toList();
 

@@ -1,4 +1,5 @@
 const RANGE_MS = Object.freeze({
+  '30m': 30 * 60 * 1000,
   '1h': 60 * 60 * 1000,
   '6h': 6 * 60 * 60 * 1000,
   '24h': 24 * 60 * 60 * 1000,
@@ -13,7 +14,10 @@ const WAITING_STATES = new Set([
 
 export function rangeToQuery(rangeKey, now = new Date()) {
   const duration = RANGE_MS[rangeKey];
-  const to = now instanceof Date ? new Date(now.getTime()) : new Date(now);
+  const rawTo = now instanceof Date ? new Date(now.getTime()) : new Date(now);
+  // Batch-cache keys are window based; keep the moving wall clock out of the
+  // key while preserving the governed five-minute sampling contract.
+  const to = new Date(Math.floor(rawTo.getTime() / (5 * 60 * 1000)) * (5 * 60 * 1000));
   if (!duration || Number.isNaN(to.getTime())) {
     throw new Error('Invalid metric monitor range');
   }
@@ -222,6 +226,19 @@ export function metricPresentation(classification) {
   return { label: '数据新鲜', kind: 'fresh', bar: '#1677ff', text: '#1677ff', bg: '#e6f4ff' };
 }
 
+function percentileOf(group, field) {
+  const valued = (Array.isArray(group) ? group : [])
+    .filter((point) => Number.isFinite(Number(point?.[field])));
+  if (valued.length === 0) return null;
+  if (valued.length === 1) return Number(valued[0][field]);
+  const weighted = valued.every((point) => Number.isFinite(Number(point.count)) && Number(point.count) > 0);
+  if (weighted) {
+    const count = valued.reduce((total, point) => total + Number(point.count), 0);
+    return valued.reduce((total, point) => total + Number(point[field]) * Number(point.count), 0) / count;
+  }
+  return Math.max(...valued.map((point) => Number(point[field])));
+}
+
 function seriesKey(point) {
   return JSON.stringify(Object.entries(point?.tags || {}).sort(([left], [right]) => left.localeCompare(right)));
 }
@@ -267,26 +284,34 @@ export function reduceMetricResult(entry, result) {
     return result?.status ? { value: null, status } : null;
   }
 
+  const latest = rawPoints[rawPoints.length - 1];
+  const latestTs = new Date(latest.timestamp).getTime();
+  const latestSeriesCount = new Set(
+    rawPoints.filter((point) => new Date(point.timestamp).getTime() === latestTs).map(seriesKey),
+  ).size;
   const seriesCount = new Set(rawPoints.map(seriesKey)).size;
   const isCounter = entry?.instrument === 'COUNTER'
     || entry?.semanticType === 'COUNT'
     || /(^|\W)(sum|count)(\W|$)|总量|次数/.test(String(entry?.aggregation || '').toLowerCase());
-  if (seriesCount > 1 && !isCounter) {
+  const isTimer = entry?.instrument === 'TIMER';
+  const dimensionCount = isTimer ? latestSeriesCount : seriesCount;
+  // TIMER 总览要全体模型的耗时；同秒多 model 不得打成 MULTI_DIMENSION 把 P95 卡掏空。
+  if (dimensionCount > 1 && !isCounter && !isTimer) {
     return { value: null, status: 'MULTI_DIMENSION' };
   }
 
-  const latest = rawPoints[rawPoints.length - 1];
+  const latestGroup = rawPoints.filter((point) => new Date(point.timestamp).getTime() === latestTs);
   let value;
   let p50 = null;
   let p95 = null;
   let p99 = null;
   if (isCounter) {
     value = rawPoints.reduce((total, point) => total + pointValue(point), 0);
-  } else if (entry?.instrument === 'TIMER') {
+  } else if (isTimer) {
     value = aggregateValue(entry, rawPoints);
-    p50 = Number.isFinite(Number(latest.p50)) ? Number(latest.p50) : null;
-    p95 = Number.isFinite(Number(latest.p95)) ? Number(latest.p95) : null;
-    p99 = Number.isFinite(Number(latest.p99)) ? Number(latest.p99) : null;
+    p50 = percentileOf(latestGroup, 'p50');
+    p95 = percentileOf(latestGroup, 'p95');
+    p99 = percentileOf(latestGroup, 'p99');
   } else {
     value = pointValue(latest);
     p50 = Number.isFinite(Number(latest.p50)) ? Number(latest.p50) : null;

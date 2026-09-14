@@ -45,9 +45,16 @@ import java.util.zip.ZipFile;
  */
 public final class MetricCatalogGenerator {
 
-    private static final int EXPECTED_METRIC_COUNT = 95;
+    private static final int EXPECTED_METRIC_COUNT = 96;
+    /** Bump together with the workbook whenever a new SLO round seeds more threshold pairs. */
+    private static final int SLO_SEEDED_METRIC_COUNT = 15;
     private static final String SCHEMA_VERSION = "2.0";
-    private static final String CATALOG_VERSION = "2026-09-12.1";
+    /**
+     * 升 .3 是因为工作簿新增 RUN-008「知识库检索耗时」并把 RUN-007 阈值 150/300 调为 200/400、
+     * RUN-003/004 阈值改为 P95 口径（5000/10000、4000/6000），workbook SHA-256 随之变化。
+     * 按"禁止同版本异构"的约定必须升版。
+     */
+    private static final String CATALOG_VERSION = "2026-09-13.3";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
             "D1_用户交互",
@@ -197,6 +204,9 @@ public final class MetricCatalogGenerator {
             String aggregation = firstValue(dimension, dictionary, "聚合方式");
             String notes = firstValue(dimension, dictionary, "备注");
             String target = firstValue(dimension, dictionary, "目标/阈值");
+            String warningThreshold = firstValue(dimension, dictionary, "预警阈值");
+            String riskThreshold = firstValue(dimension, dictionary, "危险阈值");
+            String direction = firstValue(dimension, dictionary, "指标方向");
             String dataPlane = firstValue(dimension, dictionary, "数据平面");
             String implementation = firstValue(master, dictionary, "实现方式");
             String nativeSupport = firstValue(master, dictionary, "原生支持判定");
@@ -207,7 +217,9 @@ public final class MetricCatalogGenerator {
             if (securityLevel.isBlank()) {
                 securityLevel = "内部";
             }
-            String targetStatus = targetStatus(target);
+            String targetStatus = targetStatus(target, warningThreshold, riskThreshold);
+            String thresholdOperator = thresholdOperator(
+                    target, targetStatus, direction, warningThreshold, riskThreshold);
             String unit = normalizeUnit(firstValue(dimension, dictionary, "单位"));
             String displayUnit = firstValue(dimension, dictionary, "单位");
 
@@ -249,10 +261,10 @@ public final class MetricCatalogGenerator {
                     firstValue(dimension, dictionary, "展示层级"),
                     target,
                     targetStatus,
-                    thresholdOperator(target, targetStatus),
-                    "",
-                    "",
-                    firstValue(dimension, dictionary, "指标方向"),
+                    thresholdOperator,
+                    warningThreshold,
+                    riskThreshold,
+                    direction,
                     evidenceMode(dataPlane, notes),
                     firstValue(dimension, dictionary, "实时性"),
                     firstValue(dimension, dictionary, "评估/标注要求"),
@@ -348,6 +360,50 @@ public final class MetricCatalogGenerator {
         List<String> gov002Sources = metric(metrics, "GOV-002").derivedSourceIds();
         require(gov002Sources.equals(List.of("GOV-004")),
                 "GOV-002 must be derived only from GOV-004, got " + gov002Sources);
+
+        validateSloThresholds(metrics);
+    }
+
+    /**
+     * Guards the machine-readable SLO contract: pairs only, numeric only, directional only, and
+     * never inverted (a HIGH_BAD metric whose risk bar sits below its warning bar can never fire).
+     */
+    private static void validateSloThresholds(List<Metric> metrics) {
+        List<Metric> seeded = metrics.stream()
+                .filter(metric -> !metric.warningThreshold().isBlank() || !metric.riskThreshold().isBlank())
+                .toList();
+        require(seeded.size() == SLO_SEEDED_METRIC_COUNT,
+                "Expected " + SLO_SEEDED_METRIC_COUNT + " metrics with seeded SLO thresholds, got "
+                        + seeded.size() + " -> " + seeded.stream().map(Metric::id).toList());
+        for (Metric metric : seeded) {
+            require(!metric.warningThreshold().isBlank() && !metric.riskThreshold().isBlank(),
+                    "SLO thresholds must be filled as a pair: " + metric.id());
+            Double warning = parseThresholdNumber(metric.warningThreshold());
+            Double risk = parseThresholdNumber(metric.riskThreshold());
+            require(warning != null && risk != null,
+                    "SLO thresholds must be numeric for " + metric.id());
+            require(metric.targetStatus().equals("ACTIVE"),
+                    "SLO thresholds require target_status=ACTIVE for " + metric.id());
+            require(!metric.thresholdOperator().isBlank(),
+                    "SLO thresholds require a derived operator for " + metric.id());
+            String normalized = nullToEmpty(metric.direction()).trim().toUpperCase(Locale.ROOT);
+            boolean higherIsBetter = normalized.contains("越高越好") || normalized.startsWith("↑");
+            boolean lowerIsBetter = normalized.contains("越低越好") || normalized.startsWith("↓");
+            require(higherIsBetter || lowerIsBetter,
+                    "SLO thresholds require a directional metric: " + metric.id()
+                            + " direction=" + metric.direction());
+            if (higherIsBetter) {
+                require(risk <= warning,
+                        "LOW_BAD metric must satisfy risk <= warning: " + metric.id()
+                                + " warning=" + metric.warningThreshold()
+                                + " risk=" + metric.riskThreshold());
+            } else {
+                require(risk >= warning,
+                        "HIGH_BAD metric must satisfy risk >= warning: " + metric.id()
+                                + " warning=" + metric.warningThreshold()
+                                + " risk=" + metric.riskThreshold());
+            }
+        }
     }
 
     private static Metric metric(List<Metric> metrics, String id) {
@@ -627,6 +683,7 @@ public final class MetricCatalogGenerator {
             String dataPlane,
             List<String> derivedSourceIds) {
         String governedCollection = switch (metricId) {
+            case "BUS-001" -> "BankControllerKeywordHandoff";
             case "QLT-021", "QLT-022", "QLT-023" -> "AnswerPresentedEvent + AnswerFeedbackEvent";
             case "QLT-027" -> "QuestionSubmitEvent + TurnOutcomeEvent";
             case "BUS-002", "BUS-003" -> "TurnOutcomeEvent";
@@ -664,7 +721,14 @@ public final class MetricCatalogGenerator {
         };
     }
 
-    private static String targetStatus(String target) {
+    /**
+     * A structured SLO pair (both numeric columns present and parseable) always wins over the
+     * descriptive text: the text column is a human note, not the machine-readable contract.
+     */
+    private static String targetStatus(String target, String warningThreshold, String riskThreshold) {
+        if (hasThresholdPair(warningThreshold, riskThreshold)) {
+            return "ACTIVE";
+        }
         if (target.isBlank()) {
             return "UNSET";
         }
@@ -680,8 +744,31 @@ public final class MetricCatalogGenerator {
         return "ACTIVE";
     }
 
-    private static String thresholdOperator(String target, String status) {
+    /**
+     * Emits the comparison operator that describes how the target is phrased, matching
+     * {@code MetricThresholdEvaluator.direction(String, ThresholdOperator)}: "越高越好" means the
+     * goal reads "≥ X" (GTE), "越低越好" means "≤ X" (LTE). Only when shape cannot be derived from
+     * the declared direction do we fall back to scraping the descriptive text.
+     */
+    private static String thresholdOperator(
+            String target,
+            String status,
+            String direction,
+            String warningThreshold,
+            String riskThreshold) {
         if (!status.equals("ACTIVE")) {
+            return "";
+        }
+        if (hasThresholdPair(warningThreshold, riskThreshold)) {
+            String normalized = nullToEmpty(direction).trim().toUpperCase(Locale.ROOT);
+            if (normalized.contains("越高越好") || normalized.startsWith("↑")
+                    || normalized.contains("LOW_BAD")) {
+                return "GTE";
+            }
+            if (normalized.contains("越低越好") || normalized.startsWith("↓")
+                    || normalized.contains("HIGH_BAD")) {
+                return "LTE";
+            }
             return "";
         }
         if (target.contains("≥") || target.contains(">=")) {
@@ -697,6 +784,28 @@ public final class MetricCatalogGenerator {
             return "LT";
         }
         return "";
+    }
+
+    private static boolean hasThresholdPair(String warningThreshold, String riskThreshold) {
+        return parseThresholdNumber(warningThreshold) != null && parseThresholdNumber(riskThreshold) != null;
+    }
+
+    /** Mirrors the runtime parser so the generated catalogue never claims a value it cannot bind. */
+    private static Double parseThresholdNumber(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String value = raw.trim().replace(",", "");
+        boolean percent = value.endsWith("%");
+        if (percent) {
+            value = value.substring(0, value.length() - 1).trim();
+        }
+        try {
+            double parsed = Double.parseDouble(value);
+            return percent ? parsed / 100.0 : parsed;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static String evidenceMode(String dataPlane, String notes) {
@@ -719,7 +828,9 @@ public final class MetricCatalogGenerator {
         // BUS-003 is evaluated from the same terminal-outcome event stream as
         // BUS-002; keep it as a direct projection so a stale/partial source
         // cannot be silently treated as a generic derived metric.
-        if (id.equals("BUS-003") || id.equals("BUS-008") || id.equals("RUN-024") || id.equals("REL-005")) {
+        // RUN-024/REL-005/AGT-002 keep empty derived_source_ids: generic RATIO would
+        // divide timer duration by a counter. Tagged SQL fallback is RecordingRuleDerivedQuery.
+        if (id.equals("BUS-003") || id.equals("BUS-008") || id.equals("RUN-024") || id.equals("REL-005") || id.equals("AGT-002")) {
             return List.of();
         }
         LinkedHashSet<String> references = new LinkedHashSet<>();

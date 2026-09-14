@@ -16,6 +16,8 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
 import java.util.LinkedHashMap;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -64,15 +66,43 @@ class MetricCatalogPublishIntegrationTest {
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "rename RUN-024", store.draftVersion().revision());
 
-        assertThat(result.active().versionCode()).isEqualTo("2026-09-12.2");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-12.2");
-        assertThat(store.draftVersion().versionCode()).isEqualTo("2026-09-12.2-draft");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-12.2");
+        // The embedded yml ships "2026-09-13.3"; publishing always increments, so the new active
+        // snapshot is ".4" and the freshly seeded draft is ".4-draft".
+        assertThat(result.active().versionCode()).isEqualTo("2026-09-13.4");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-13.4");
+        assertThat(store.draftVersion().versionCode()).isEqualTo("2026-09-13.4-draft");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-13.4");
         assertThat(catalog.listCatalog())
                 .filteredOn(entry -> entry.metricId().equals("RUN-024"))
                 .singleElement()
                 .extracting(BackendMetricCatalog.MetricCatalogEntry::displayName)
                 .isEqualTo("单轮平均总 Token");
+    }
+
+    @Test
+    void publishesDraftWhoseImportedPayloadUsesBlankStringsForUnsetEnums() {
+        List<MetricCatalogDocument> draft = store.listAll(store.draftVersion().id());
+        List<MetricCatalogDocument> imported = draft.stream().map(row -> {
+            Map<String, Object> payload = new LinkedHashMap<>(row.payload());
+            payload.put("targetStatus", "");
+            payload.put("thresholdOperator", "");
+            payload.put("target", "");
+            return new MetricCatalogDocument(
+                    row.metricId(), row.dimension(), row.subDimension(), row.dataSource(),
+                    row.implementationMethod(), row.collection(), row.businessPriority(),
+                    row.implementationPriority(), row.implementationStatus(), row.displayName(), payload);
+        }).toList();
+        store.replaceDraft(imported, store.draftVersion().revision());
+
+        MetricDictionaryService.PublishResult result = service.publishDraft(
+                "整表导入保留空枚举字面量", store.draftVersion().revision());
+
+        assertThat(result.active().versionCode()).isEqualTo("2026-09-13.4");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-13.4");
+        assertThat(catalog.describe("RUN-003").targetStatus())
+                .isEqualTo(BackendMetricCatalog.TargetStatus.UNSET);
+        assertThat(catalog.describe("RUN-003").thresholdOperator())
+                .isEqualTo(BackendMetricCatalog.ThresholdOperator.NONE);
     }
 
     @Test
@@ -96,7 +126,7 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("RUN-024")
                 .hasMessageContaining("display_config");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-12.1");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-12.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-13.3");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-13.3");
     }
 }

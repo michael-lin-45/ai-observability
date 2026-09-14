@@ -9,7 +9,7 @@ import java.time.Instant;
  * <p>受控移动端事件包括：
  * <ul>
  *   <li>{@code mbank_card_click} — 业务引导办理次数（必传 card_type）</li>
- *   <li>{@code mbank_human_click} — 转人工次数（必传 source）</li>
+ *   <li>{@code mbank_human_click} — 旧版转人工入口点击次数（必传 source；不等同 BUS-001）</li>
  * </ul>
  *
  * <p>时间以 {@link Instant} 入库；展示层按所需业务时区格式化。

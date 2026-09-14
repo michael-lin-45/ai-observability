@@ -35,14 +35,15 @@ public class SettingsController {
             return ApiResponse.ok(Map.of(
                     "collection", collection,
                     "storage", storage,
-                    "redactUserData", settingsService.isRedactUserData()));
+                    "redactUserData", settingsService.isRedactUserData(),
+                    "aiInsightsEnabled", settingsService.isAiInsightsEnabled()));
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch settings: " + e.getMessage());
         }
     }
 
     /**
-     * 更新可写设置（目前仅用户数据脱敏开关，默认关，内存态）。
+     * 更新可写设置（用户数据脱敏开关 / AI 洞察显隐开关，均为内存态）。
      */
     @PatchMapping
     public ApiResponse<Map<String, Object>> patchSettings(@RequestBody Map<String, Object> body) {
@@ -51,6 +52,11 @@ public class SettingsController {
                 Object raw = body.get("redactUserData");
                 boolean enabled = raw instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(raw));
                 settingsService.setRedactUserData(enabled);
+            }
+            if (body != null && body.containsKey("aiInsightsEnabled")) {
+                Object raw = body.get("aiInsightsEnabled");
+                boolean enabled = raw instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(raw));
+                settingsService.setAiInsightsEnabled(enabled);
             }
             return getSettings();
         } catch (Exception e) {

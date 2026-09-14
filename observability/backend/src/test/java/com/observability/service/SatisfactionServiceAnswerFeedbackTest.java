@@ -1,6 +1,7 @@
 package com.observability.service;
 
 import com.observability.model.AnswerFeedback;
+import com.observability.model.AnswerPresented;
 import com.observability.model.Session;
 import com.observability.repository.AnswerFeedbackRepository;
 import com.observability.repository.AnswerPresentedRepository;
@@ -14,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -26,6 +28,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class SatisfactionServiceAnswerFeedbackTest {
+
+    private static final String PRESENTED_USER_HASH = "a".repeat(64);
 
     @Mock
     private SessionRepository sessionRepository;
@@ -46,7 +50,8 @@ class SatisfactionServiceAnswerFeedbackTest {
     void answerFeedbackIsPersistedWithoutMutatingSessionSatisfaction() {
         Session session = Session.builder().sessionId("s-1").userId("user-1").build();
         when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
-        when(answerPresentedRepository.existsBySessionIdAndAnswerId("s-1", "a-1")).thenReturn(true);
+        when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-1", "a-1"))
+                .thenReturn(List.of(presented("s-1", "a-1", PRESENTED_USER_HASH)));
         when(answerFeedbackRepository.findByAnswerIdAndUserIdHash(eq("a-1"), any()))
                 .thenReturn(Optional.empty());
 
@@ -75,7 +80,8 @@ class SatisfactionServiceAnswerFeedbackTest {
                 .reason("old")
                 .build();
         when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
-        when(answerPresentedRepository.existsBySessionIdAndAnswerId("s-1", "a-1")).thenReturn(true);
+        when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-1", "a-1"))
+                .thenReturn(List.of(presented("s-1", "a-1", existing.getUserIdHash())));
         when(answerFeedbackRepository.findByAnswerIdAndUserIdHash(eq("a-1"), any()))
                 .thenReturn(Optional.of(existing));
 
@@ -90,13 +96,30 @@ class SatisfactionServiceAnswerFeedbackTest {
 
     @Test
     void feedbackForAnAnswerThatWasNotPresentedIsRejected() {
-        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
-        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
-        when(answerPresentedRepository.existsBySessionIdAndAnswerId("s-1", "a-missing"))
-                .thenReturn(false);
+        when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-1", "a-missing"))
+                .thenReturn(List.of());
 
         assertThat(service.submitSatisfaction("s-1", "a-missing", "satisfied", null)).isFalse();
         verify(answerFeedbackRepository, never()).save(any(AnswerFeedback.class));
+        verify(answerPresentedRepository)
+                .findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-1", "a-missing");
+    }
+
+    @Test
+    void presentedAnswerAcceptsFeedbackBeforeSessionProjectionExists() {
+        AnswerPresented presented = presented("s-late", "a-1", PRESENTED_USER_HASH);
+        when(sessionRepository.findBySessionId("s-late")).thenReturn(Optional.empty());
+        when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-late", "a-1"))
+                .thenReturn(List.of(presented));
+        when(answerFeedbackRepository.findByAnswerIdAndUserIdHash("a-1", PRESENTED_USER_HASH))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.submitSatisfaction("s-late", "a-1", "satisfied", null)).isTrue();
+
+        ArgumentCaptor<AnswerFeedback> captor = ArgumentCaptor.forClass(AnswerFeedback.class);
+        verify(answerFeedbackRepository).save(captor.capture());
+        assertThat(captor.getValue().getUserIdHash()).isEqualTo(PRESENTED_USER_HASH);
+        assertThat(captor.getValue().getSessionId()).isEqualTo("s-late");
     }
 
     @Test
@@ -110,5 +133,15 @@ class SatisfactionServiceAnswerFeedbackTest {
         assertThat(session.getSatisfactionReason()).isEqualTo("session reason");
         verify(sessionRepository).save(session);
         verify(answerFeedbackRepository, never()).save(any(AnswerFeedback.class));
+    }
+
+    private static AnswerPresented presented(String sessionId, String answerId, String userIdHash) {
+        return AnswerPresented.builder()
+                .sessionId(sessionId)
+                .turnId(answerId)
+                .answerId(answerId)
+                .userIdHash(userIdHash)
+                .answerStatus("COMPLETED")
+                .build();
     }
 }

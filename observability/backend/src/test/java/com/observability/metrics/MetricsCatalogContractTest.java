@@ -21,20 +21,20 @@ class MetricsCatalogContractTest {
     private final BackendMetricCatalog catalog = new BackendMetricCatalog();
 
     @Test
-    void listCatalogReturnsExactly95UniqueEntries() {
+    void listCatalogReturnsExactly96UniqueEntries() {
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
-        assertThat(entries).hasSize(95);
+        assertThat(entries).hasSize(96);
         assertThat(entries.stream().map(BackendMetricCatalog.MetricCatalogEntry::metricId).distinct())
-                .hasSize(95);
+                .hasSize(96);
     }
 
     @Test
-    void defaultViewIs89StandardEntriesAnd6LowGrey() {
+    void defaultViewIs90StandardEntriesAnd6LowGrey() {
         Map<BackendMetricCatalog.ImplementationPriority, Long> byPriority = catalog.listCatalog().stream()
                 .collect(Collectors.groupingBy(
                         BackendMetricCatalog.MetricCatalogEntry::implementationPriority,
                         Collectors.counting()));
-        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.STANDARD, 89L);
+        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.STANDARD, 90L);
         assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.LOW, 6L);
     }
 
@@ -93,10 +93,10 @@ class MetricsCatalogContractTest {
                 .collect(Collectors.groupingBy(
                         BackendMetricCatalog.MetricCatalogEntry::status,
                         Collectors.counting()));
-        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 38L);
-        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 21L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 44L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 17L);
         assertThat(statuses.getOrDefault(BackendMetricCatalog.ImplementationStatus.WAITING_EVALUATION, 0L)).isZero();
-        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL, 36L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL, 35L);
         assertThat(catalog.listCatalog().stream()
                 .filter(entry -> Set.of("QLT-003", "GOV-001", "GOV-008").contains(entry.metricId()))
                 .map(BackendMetricCatalog.MetricCatalogEntry::status))
@@ -111,6 +111,13 @@ class MetricsCatalogContractTest {
             if (entry.metricId().equals("BUS-008")) {
                 assertThat(entry.status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
                 assertThat(entry.definition()).contains("提示问点击次数");
+            }
+        });
+        assertThat(catalog.listCatalog()).anySatisfy(entry -> {
+            if (entry.metricId().equals("BUS-001")) {
+                assertThat(entry.displayName()).isEqualTo("主动转人工次数");
+                assertThat(entry.definition()).contains("不要求客服系统确认");
+                assertThat(entry.collection()).isEqualTo("BankControllerKeywordHandoff");
             }
         });
     }

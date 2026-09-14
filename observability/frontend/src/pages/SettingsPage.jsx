@@ -8,16 +8,16 @@ import Tag from 'antd/es/tag';
 import Typography from 'antd/es/typography';
 import { SettingOutlined } from '@ant-design/icons';
 import { fetchSettings, patchSettings } from '../api/client';
-import { setObsRedactUserData } from '../lib/obsSettings';
+import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSettings';
 
 const { Title, Paragraph } = Typography;
 
 /**
  * SettingsPage — 系统设置页
  *
- * 双栏布局:
- * - 左: 采集配置（OTel Collector 状态/采样率/Tag策略/Prompt存储）
- * - 右: 存储后端（Metrics/Trace/Logs/业务画像）
+ * 双栏布局（每行两张卡）:
+ * - 第一行: 数据脱敏开关 / AI 洞察显隐开关（可写，内存态）
+ * - 第二行: 采集配置 / 存储后端（只读信息）
  *
  * 调用 /api/v1/settings 获取数据
  */
@@ -31,6 +31,7 @@ function SettingsPage() {
       const data = await fetchSettings();
       setSettings(data);
       setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData));
+      setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
     } catch (err) {
       console.error('Failed to load settings:', err);
       // Keep settings as null — render empty state
@@ -46,6 +47,7 @@ function SettingsPage() {
   const collection = settings?.collection || {};
   const storage = settings?.storage || {};
   const redactUserData = !!(settings?.redactUserData ?? collection.redactUserData);
+  const aiInsightsEnabled = settings?.aiInsightsEnabled !== false;
 
   const onRedactChange = async (checked) => {
     try {
@@ -54,6 +56,16 @@ function SettingsPage() {
       setObsRedactUserData(!!(data?.redactUserData ?? checked));
     } catch (err) {
       console.error('Failed to update redact setting:', err);
+    }
+  };
+
+  const onAiInsightsChange = async (checked) => {
+    try {
+      const data = await patchSettings({ aiInsightsEnabled: checked });
+      setSettings(data);
+      setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
+    } catch (err) {
+      console.error('Failed to update AI insights setting:', err);
     }
   };
 
@@ -86,6 +98,26 @@ function SettingsPage() {
                 checked={redactUserData}
                 onChange={onRedactChange}
                 data-testid="settings-redact-switch"
+              />
+            </div>
+          </Card>
+          {/* AI 洞察显隐：关闭后该页面入口整体隐藏（导航 + 路由 + 大屏下钻） */}
+          <Card
+            title="AI 洞察"
+            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>默认显示</span>}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>是否显示 AI 洞察</div>
+                <Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4, fontSize: 12 }}>
+                  关闭后隐藏左侧「AI 洞察」菜单，直达 /insight 的链接会回到总览大屏，
+                  大屏上的「查看智能诊断 →」与诊断行下钻一并隐藏。重新打开即恢复。
+                </Paragraph>
+              </div>
+              <Switch
+                checked={aiInsightsEnabled}
+                onChange={onAiInsightsChange}
+                data-testid="settings-ai-insights-switch"
               />
             </div>
           </Card>

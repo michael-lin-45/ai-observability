@@ -1,0 +1,373 @@
+package com.observability.metrics;
+
+import java.time.Instant;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+
+/**
+ * SQL/source fallback for Prometheus recording-rule ratios that have no
+ * {@code metric_fact} of their own. Source queries keep their governed tags
+ * (for example {@code result=completed} on RUN-002).
+ */
+public final class RecordingRuleDerivedQuery {
+
+    /** Internal source keys used only by the SQL/span fallback; never exposed in the catalog API. */
+    public static final String RAW_LLM_CALL_STARTED = "__raw_llm_call_started";
+    public static final String RAW_LLM_CALL_FAILED = "__raw_llm_call_failed";
+
+    static final Set<String> METRIC_IDS = Set.of(
+            "AGT-002", "REL-001", "REL-005", "REL-018", "RUN-014", "RUN-024");
+
+    private final BackendMetricCatalog catalog;
+    private final DerivedMetricEvaluator evaluator;
+
+    public RecordingRuleDerivedQuery(BackendMetricCatalog catalog, DerivedMetricEvaluator evaluator) {
+        this.catalog = catalog;
+        this.evaluator = evaluator;
+    }
+
+    public static boolean supports(String metricId) {
+        return metricId != null && METRIC_IDS.contains(metricId);
+    }
+
+    public static boolean isRawSource(String metricId) {
+        return RAW_LLM_CALL_STARTED.equals(metricId) || RAW_LLM_CALL_FAILED.equals(metricId);
+    }
+
+    public MetricQueryResult evaluate(
+            MetricQuery query,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        if (query == null || !supports(query.metricId()) || sources == null || catalog == null) {
+            return MetricQueryResult.noData(query, "sql-derived");
+        }
+        return switch (query.metricId()) {
+            case "AGT-002" -> ratioCountOverValue(
+                    query, sources, "RUN-002", Map.of("result", "completed"), "AGT-001", true);
+            case "REL-005" -> ratioCountOverValue(
+                    query, sources, "RUN-002", Map.of("result", "error"), "REL-016", true);
+            case "REL-001" -> rel001(query, sources);
+            case "REL-018" -> rel018(query, sources);
+            case "RUN-014" -> sumRequired(query, sources, "RUN-011", "RUN-012");
+            case "RUN-024" -> run024(query, sources);
+            default -> MetricQueryResult.noData(query, "sql-derived");
+        };
+    }
+
+    /**
+     * REL-001 = max 1-minute request rate observed in each 5-minute output bucket.
+     * REL-016 is a counter, so points at the same timestamp are first combined across
+     * label series, then divided by the one-minute interval.  A real zero remains a
+     * valid point; an entirely empty source remains NO_DATA.
+     */
+    private MetricQueryResult rel001(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        Duration outputWindow = parseWindow(target.window());
+        MetricQuery sourceQuery = sourceQuery(
+                target, "REL-016", target.tags(), "1m", target.from().minus(outputWindow));
+        MetricQueryResult requests = sources.apply(sourceQuery);
+        if (!isUsable(requests)) {
+            return MetricQueryResult.noData(target, sourceName(requests, requests));
+        }
+
+        Map<Instant, Double> requestCounts = new LinkedHashMap<>();
+        for (MetricPoint point : requests.points()) {
+            if (point.timestamp() == null) {
+                continue;
+            }
+            Double value = finite(point.value())
+                    ? point.value()
+                    : (finite(point.count()) ? point.count() : null);
+            if (finite(value)) {
+                requestCounts.merge(point.timestamp(), value, Double::sum);
+            }
+        }
+
+        List<MetricPoint> peaks = new ArrayList<>();
+        for (Instant evaluationTime : evaluationTimes(target.from(), target.to(), outputWindow)) {
+            Double peakCount = null;
+            Instant windowStart = evaluationTime.minus(outputWindow);
+            for (Map.Entry<Instant, Double> entry : requestCounts.entrySet()) {
+                Instant sampleTime = entry.getKey();
+                if (sampleTime.isAfter(evaluationTime) || sampleTime.isBefore(windowStart)) {
+                    continue;
+                }
+                peakCount = peakCount == null
+                        ? entry.getValue()
+                        : Math.max(peakCount, entry.getValue());
+            }
+            if (finite(peakCount)) {
+                peaks.add(new MetricPoint(
+                        evaluationTime, peakCount / 60.0, null, null,
+                        null, null, null, Map.of()));
+            }
+        }
+        if (peaks.isEmpty()) {
+            return MetricQueryResult.noData(target, sourceName(requests, requests));
+        }
+        return derivedResult(target, peaks, requests, requests);
+    }
+
+    /**
+     * REL-018 = failed/empty LLM calls divided by started calls.  The source
+     * callback is backed by LLM spans when SQL is the selected query source;
+     * Prometheus remains the primary source when its recording rule is fresh.
+     */
+    private MetricQueryResult rel018(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        MetricQueryResult started = sources.apply(rawSourceQuery(target, RAW_LLM_CALL_STARTED));
+        MetricQueryResult failed = sources.apply(rawSourceQuery(target, RAW_LLM_CALL_FAILED));
+        return ratioSeries(target, failed, started, false, true);
+    }
+
+    private MetricQueryResult ratioCountOverValue(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources,
+            String numeratorId,
+            Map<String, String> numeratorTags,
+            String denominatorId,
+            boolean zeroIfNumeratorAbsent) {
+        MetricQueryResult numerator = sources.apply(sourceQuery(target, numeratorId, numeratorTags));
+        MetricQueryResult denominator = sources.apply(sourceQuery(target, denominatorId, Map.of()));
+        return ratioSeries(target, numerator, denominator, true, zeroIfNumeratorAbsent);
+    }
+
+    private MetricQueryResult run024(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        MetricQueryResult periodTokens = sources.apply(sourceQuery(target, "RUN-014", Map.of()));
+        if (!hasPositiveValue(periodTokens)) {
+            periodTokens = sumRequired(target, sources, "RUN-011", "RUN-012");
+        }
+        MetricQueryResult turns = sources.apply(sourceQuery(target, "REL-016", Map.of()));
+        return ratioSeries(target, periodTokens, turns, false, false);
+    }
+
+    /**
+     * Evaluate a recording-rule ratio for every source evaluation bucket.
+     *
+     * <p>The old fallback selected one "last positive" point. That was enough
+     * for a summary card, but it silently collapsed a range query to one point,
+     * leaving the dashboard sparkline with no visible segment. Derivation now
+     * aligns the two source series by timestamp and emits an honest point for
+     * each bucket for which the denominator is present.</p>
+     */
+    private MetricQueryResult ratioSeries(
+            MetricQuery target,
+            MetricQueryResult numerator,
+            MetricQueryResult denominator,
+            boolean numeratorUsesCount,
+            boolean zeroIfNumeratorAbsent) {
+        if (!isUsable(denominator)) {
+            return MetricQueryResult.noData(target, sourceName(numerator, denominator));
+        }
+
+        TreeSet<Instant> timestamps = new TreeSet<>();
+        denominator.points().stream()
+                .map(MetricPoint::timestamp)
+                .filter(java.util.Objects::nonNull)
+                .forEach(timestamps::add);
+        if (isUsable(numerator)) {
+            numerator.points().stream()
+                    .map(MetricPoint::timestamp)
+                    .filter(java.util.Objects::nonNull)
+                    .forEach(timestamps::add);
+        }
+
+        List<MetricPoint> derivedPoints = new ArrayList<>();
+        for (Instant timestamp : timestamps) {
+            Double denominatorValue = valueAt(denominator, timestamp, false);
+            if (!finite(denominatorValue) || denominatorValue <= 0.0) {
+                continue;
+            }
+            Double numeratorValue = valueAt(numerator, timestamp, numeratorUsesCount);
+            if (!finite(numeratorValue)) {
+                if (!zeroIfNumeratorAbsent) {
+                    continue;
+                }
+                numeratorValue = 0.0;
+            }
+            var derived = evaluator.ratio(numeratorValue, denominatorValue, 0);
+            if (derived.isEmpty()) {
+                continue;
+            }
+            derivedPoints.add(new MetricPoint(
+                    timestamp, derived.getAsDouble(), denominatorValue,
+                    null, null, null, null, Map.of()));
+        }
+        if (derivedPoints.isEmpty()) {
+            return MetricQueryResult.noData(target, sourceName(numerator, denominator));
+        }
+        return derivedResult(target, derivedPoints, numerator, denominator);
+    }
+
+    private MetricQueryResult sumRequired(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources,
+            String leftId,
+            String rightId) {
+        MetricQueryResult left = sources.apply(sourceQuery(target, leftId, Map.of()));
+        MetricQueryResult right = sources.apply(sourceQuery(target, rightId, Map.of()));
+        if (!isUsable(left) || !isUsable(right)) {
+            return MetricQueryResult.noData(target, sourceName(left, right));
+        }
+
+        TreeSet<Instant> timestamps = new TreeSet<>();
+        left.points().stream()
+                .map(MetricPoint::timestamp)
+                .filter(java.util.Objects::nonNull)
+                .forEach(timestamps::add);
+        right.points().stream()
+                .map(MetricPoint::timestamp)
+                .filter(java.util.Objects::nonNull)
+                .forEach(timestamps::add);
+        List<MetricPoint> sums = new ArrayList<>();
+        for (Instant timestamp : timestamps) {
+            Double leftValue = valueAt(left, timestamp, false);
+            Double rightValue = valueAt(right, timestamp, false);
+            if (!finite(leftValue) || !finite(rightValue)) {
+                continue;
+            }
+            double sum = leftValue + rightValue;
+            sums.add(new MetricPoint(timestamp, sum, null, sum, null, null, null, Map.of()));
+        }
+        if (sums.isEmpty()) {
+            return MetricQueryResult.noData(target, sourceName(left, right));
+        }
+        return derivedResult(target, sums, left, right);
+    }
+
+    private MetricQuery sourceQuery(MetricQuery target, String metricId, Map<String, String> tags) {
+        return sourceQuery(target, metricId, tags, target.window(), target.from());
+    }
+
+    private MetricQuery sourceQuery(
+            MetricQuery target,
+            String metricId,
+            Map<String, String> tags,
+            String window,
+            Instant from) {
+        BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(metricId);
+        return new MetricQuery(
+                descriptor.canonicalMetricId(), descriptor.canonicalName(),
+                from, target.to(), window, tags);
+    }
+
+    private MetricQuery rawSourceQuery(MetricQuery target, String rawMetricId) {
+        return new MetricQuery(
+                rawMetricId, rawMetricId,
+                target.from(), target.to(), target.window(), target.tags());
+    }
+
+    private static boolean isUsable(MetricQueryResult result) {
+        return result != null
+                && (result.status() == MetricDataStatus.FRESH || result.status() == MetricDataStatus.STALE)
+                && result.points() != null
+                && !result.points().isEmpty();
+    }
+
+    private static boolean finite(Double value) {
+        return value != null && Double.isFinite(value);
+    }
+
+    private static boolean hasPositiveValue(MetricQueryResult result) {
+        if (!isUsable(result)) {
+            return false;
+        }
+        return result.points().stream()
+                .map(MetricPoint::value)
+                .anyMatch(value -> finite(value) && value > 0.0);
+    }
+
+    private static Double valueAt(
+            MetricQueryResult result,
+            Instant timestamp,
+            boolean useCount) {
+        if (!isUsable(result) || timestamp == null) {
+            return null;
+        }
+        double total = 0.0;
+        boolean found = false;
+        for (MetricPoint point : result.points()) {
+            if (!timestamp.equals(point.timestamp())) {
+                continue;
+            }
+            Double value = useCount ? point.count() : point.value();
+            if (finite(value)) {
+                total += value;
+                found = true;
+            }
+        }
+        return found && Double.isFinite(total) ? total : null;
+    }
+
+    private static MetricQueryResult derivedResult(
+            MetricQuery target,
+            List<MetricPoint> points,
+            MetricQueryResult left,
+            MetricQueryResult right) {
+        points.sort(Comparator.comparing(MetricPoint::timestamp));
+        Instant updatedAt = java.util.stream.Stream.of(left, right)
+                .filter(java.util.Objects::nonNull)
+                .map(MetricQueryResult::sourceUpdatedAt)
+                .filter(java.util.Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElseGet(() -> points.get(points.size() - 1).timestamp());
+        long freshness = java.util.stream.Stream.of(left, right)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(MetricQueryResult::freshnessSeconds)
+                .max().orElse(-1L);
+        return new MetricQueryResult(
+                target.metricId(), target.canonicalName(), target.window(),
+                points, derivedStatus(left, right), updatedAt, freshness,
+                sourceName(left, right));
+    }
+
+    private static MetricDataStatus derivedStatus(
+            MetricQueryResult left,
+            MetricQueryResult right) {
+        return java.util.stream.Stream.of(left, right)
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(result -> result.status() == MetricDataStatus.STALE)
+                ? MetricDataStatus.STALE
+                : MetricDataStatus.FRESH;
+    }
+
+    private static String sourceName(MetricQueryResult left, MetricQueryResult right) {
+        String leftId = left == null ? "?" : left.metricId();
+        String rightId = right == null ? "?" : right.metricId();
+        return "sql-derived:" + leftId + "," + rightId;
+    }
+
+    private static Duration parseWindow(String window) {
+        if (window == null || !window.matches("[1-9][0-9]*[smhd]")) {
+            throw new IllegalArgumentException("Invalid metric window");
+        }
+        long magnitude = Long.parseLong(window.substring(0, window.length() - 1));
+        return switch (window.charAt(window.length() - 1)) {
+            case 's' -> Duration.ofSeconds(magnitude);
+            case 'm' -> Duration.ofMinutes(magnitude);
+            case 'h' -> Duration.ofHours(magnitude);
+            case 'd' -> Duration.ofDays(magnitude);
+            default -> throw new IllegalArgumentException("Invalid metric window");
+        };
+    }
+
+    private static List<Instant> evaluationTimes(Instant from, Instant to, Duration step) {
+        List<Instant> result = new ArrayList<>();
+        Instant cursor = from;
+        while (!cursor.isAfter(to)) {
+            result.add(cursor);
+            cursor = cursor.plus(step);
+        }
+        return result;
+    }
+}

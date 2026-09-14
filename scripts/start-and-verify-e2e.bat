@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  AI 业务可观测全栈启动 + E2E-001/002/003 验证
+REM  AI 业务可观测全栈 + 新版全量 Seed + 手机端/观测端 Playwright 验证
 REM  用法：
 REM    start-and-verify-e2e.bat              -- demo-prom + Agent（规则模式）
 REM    start-and-verify-e2e.bat prom key    -- demo-prom + Agent（带 LLM Key）
@@ -10,9 +10,9 @@ REM ============================================================
 
 setlocal enabledelayedexpansion
 
-REM 本脚本位于 scripts/，运维 ps1 在 observability/scripts/
+REM 本脚本只保留旧参数兼容，实际工作统一交给 run-full-ui-e2e.ps1。
 set "REPO_ROOT=%~dp0.."
-set "OBS_SCRIPTS=%REPO_ROOT%\observability\scripts"
+set "RUNNER=%~dp0run-full-ui-e2e.ps1"
 
 set "PROFILE=%~1"
 if "%PROFILE%"=="" set "PROFILE=prom"
@@ -26,41 +26,30 @@ if /i "%~2"=="noagent" (
 
 echo.
 echo ============================================================
-echo   AI 业务可观测全栈启动 + E2E 验证
+echo   AI 业务可观测全栈 + 新版全量 UI E2E 验证
 echo   Profile: %PROFILE%  Agent: !START_AGENT!  API Key: %API_KEY%
 echo ============================================================
 
-REM ── 1. 启动全栈 ──
-echo.
-echo [1/2] 启动可观测全栈...
+REM ── 统一入口 ──
 if "%API_KEY%"=="" (
   if /i "%START_AGENT%"=="$false" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%OBS_SCRIPTS%\start-observability-stack.ps1" -Profile %PROFILE% -StartAgent:$false
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE% -StartAgent:$false -SkipSeed
   ) else (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%OBS_SCRIPTS%\start-observability-stack.ps1" -Profile %PROFILE%
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE%
   )
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%OBS_SCRIPTS%\start-observability-stack.ps1" -Profile %PROFILE% -AgentApiKey "%API_KEY%"
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE% -AgentApiKey "%API_KEY%"
 )
 
 if errorlevel 1 (
-  echo [ERROR] 全栈启动失败，请检查日志: output\audit\observability\stack-logs\
+  echo [ERROR] 新版全量 E2E 失败，请检查 tmp\test\ 与 output\audit\observability\stack-logs\
   pause
   exit /b 1
 )
 
-REM ── 2. 运行 E2E 验证 ──
-echo.
-echo [2/2] 运行 E2E-001/002/003 验证...
-if /i "%START_AGENT%"=="$false" (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%OBS_SCRIPTS%\run-e2e-verification.ps1" -AgentAvailable:$false
-) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%OBS_SCRIPTS%\run-e2e-verification.ps1" -AgentAvailable:$true
-)
-
 echo.
 echo ============================================================
-echo   全栈仍在运行。停止服务请运行:
+echo   验证通过。全栈仍在运行；停止服务请运行:
 echo   powershell -File observability\scripts\stop-observability-stack.ps1
 echo ============================================================
 echo.

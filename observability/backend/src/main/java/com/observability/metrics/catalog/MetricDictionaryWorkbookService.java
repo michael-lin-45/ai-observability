@@ -14,7 +14,9 @@ import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCell;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -249,7 +251,9 @@ public class MetricDictionaryWorkbookService {
                         firstNonBlank(value(row, headers, "实现方式", "采集方式"), base == null ? "" : base.implementationMethod()),
                         base == null ? "" : base.collection(),
                         businessPriority, implementationPriority, status,
-                        cellText(row.getCell(nameColumn)), payload);
+                        firstNonBlank(cellText(row.getCell(nameColumn)),
+                                base == null ? "" : base.displayName()),
+                        payload);
                 result.add(normalize(document));
             }
             return result;
@@ -384,6 +388,16 @@ public class MetricDictionaryWorkbookService {
         if (cell == null) {
             return "";
         }
+        if (cell.getCellType() == CellType.FORMULA && !hasCachedFormulaValue(cell)) {
+            // A formula cell whose <v> cache is missing or empty reads as blank. This mirrors
+            // MetricCatalogGenerator.Workbook, which parses the very same workbook straight from
+            // XML and yields "" for that case. Without this guard POI coerces the empty cache to
+            // the numeric 0 and the import would silently write "0" into dimension, unit, priority
+            // and every other projected column instead of inheriting the existing catalog value.
+            // Workbook writers such as openpyxl drop cached results on save, so this is a normal
+            // input to expect from a round-tripped export.
+            return "";
+        }
         CellType type = cell.getCellType() == CellType.FORMULA
                 ? cell.getCachedFormulaResultType() : cell.getCellType();
         return switch (type) {
@@ -395,6 +409,19 @@ public class MetricDictionaryWorkbookService {
             case ERROR, _NONE, FORMULA -> throw new CatalogValidationException(
                     "formula cell must have a non-error cached value");
         };
+    }
+
+    /**
+     * True when the cell carries a usable cached formula result, i.e. the underlying XML has a
+     * non-empty {@code <v>} element. Error caches ({@code #REF!} and friends) still count as
+     * present so that {@link #cellText} keeps rejecting them.
+     */
+    private static boolean hasCachedFormulaValue(Cell cell) {
+        if (!(cell instanceof XSSFCell xssfCell)) {
+            return true;
+        }
+        CTCell raw = xssfCell.getCTCell();
+        return raw != null && raw.isSetV() && raw.getV() != null && !raw.getV().isEmpty();
     }
 
     private static Map<String, Object> basePayload(MetricCatalogDocument base) {

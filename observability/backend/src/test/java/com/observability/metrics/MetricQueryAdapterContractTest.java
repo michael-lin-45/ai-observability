@@ -170,13 +170,8 @@ class MetricQueryAdapterContractTest {
         MetricQueryResult prometheusResult = prometheus.query(query);
 
         assertEquivalent(sqlResult, prometheusResult);
-        MetricPoint point = sqlResult.points().get(0);
-        assertThat(point.count()).isEqualTo(0.0);
-        assertThat(point.sum()).isEqualTo(0.0);
-        assertThat(point.value()).isNull();
-        assertThat(point.p50()).isNull();
-        assertThat(point.p95()).isNull();
-        assertThat(point.p99()).isNull();
+        assertThat(sqlResult.points()).isEmpty();
+        assertThat(prometheusResult.points()).isEmpty();
     }
 
     @Test
@@ -197,7 +192,8 @@ class MetricQueryAdapterContractTest {
         assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
         assertThat(result.sourceUpdatedAt()).isEqualTo(observedAt);
         assertThat(result.freshnessSeconds()).isEqualTo(900);
-        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).hasSize(1);
+        assertThat(result.points().get(0).timestamp()).isEqualTo(observedAt);
     }
 
     @Test
@@ -218,9 +214,7 @@ class MetricQueryAdapterContractTest {
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
         assertThat(result.sourceUpdatedAt()).isNull();
-        assertThat(result.points()).isNotEmpty();
-        assertThat(result.points().get(0).count()).isEqualTo(0.0);
-        assertThat(result.points().get(0).value()).isNull();
+        assertThat(result.points()).isEmpty();
     }
 
     @Test
@@ -313,6 +307,48 @@ class MetricQueryAdapterContractTest {
 
         assertThat(prometheus.query(query).status()).isEqualTo(MetricDataStatus.NO_DATA);
         assertThat(sql.query(query).status()).isEqualTo(MetricDataStatus.NO_DATA);
+    }
+
+    @Test
+    void sqlDerivesQlt011FromRawRagHitSamples() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        Instant first = Instant.parse("2026-08-25T10:02:00Z");
+        Instant second = Instant.parse("2026-08-25T10:04:00Z");
+        sql.ingest(ragHitObservation(first, 2, 2));
+        sql.ingest(ragHitObservation(second, 2, 0));
+
+        MetricQueryResult result = sql.query(new MetricQuery(
+                "QLT-011", "ai.agent.rag.retrieval.empty.result.rate",
+                POINT_TIME,
+                POINT_TIME, "5m", Map.of()));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.source()).isEqualTo("sql-rag-derived");
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(0.5);
+            assertThat(point.count()).isEqualTo(4.0);
+            assertThat(point.sum()).isEqualTo(2.0);
+        });
+    }
+
+    @Test
+    void sqlDerivesQlt011AsARealZeroWhenEveryRagQueryHits() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        Instant observed = Instant.parse("2026-08-25T10:04:00Z");
+        sql.ingest(ragHitObservation(observed, 2, 2));
+
+        MetricQueryResult result = sql.query(new MetricQuery(
+                "QLT-011", "ai.agent.rag.retrieval.empty.result.rate",
+                POINT_TIME,
+                POINT_TIME, "5m", Map.of()));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(0.0);
+            assertThat(point.hasObservation()).isTrue();
+        });
     }
 
     @Test
@@ -435,6 +471,16 @@ class MetricQueryAdapterContractTest {
                 "otlp", MetricDataStatus.FRESH, time);
     }
 
+    private MetricObservation ragHitObservation(Instant time, double count, double sum) {
+        return MetricObservation.createRaw(
+                RagHitRateProjection.RAW_METRIC_ID, RagHitRateProjection.RAW_CANONICAL_NAME,
+                time.minusSeconds(60), time, "raw", sum / count, count, sum,
+                null, null, null, List.of(), List.of(),
+                Map.of("collection", "demo-product-catalog-v1"),
+                MetricInstrument.DISTRIBUTION_SUMMARY, MetricAggregationTemporality.DELTA,
+                "otlp", MetricDataStatus.FRESH, time);
+    }
+
     private static void assertEquivalent(MetricQueryResult sql, MetricQueryResult prometheus) {
         assertThat(prometheus.metricId()).isEqualTo(sql.metricId());
         assertThat(prometheus.window()).isEqualTo(sql.window());
@@ -442,6 +488,9 @@ class MetricQueryAdapterContractTest {
         assertThat(prometheus.sourceUpdatedAt()).isEqualTo(sql.sourceUpdatedAt());
         assertThat(prometheus.freshnessSeconds()).isEqualTo(sql.freshnessSeconds());
         assertThat(prometheus.points()).hasSameSizeAs(sql.points());
+        if (sql.points().isEmpty()) {
+            return;
+        }
 
         MetricPoint expected = sql.points().get(0);
         MetricPoint actual = prometheus.points().get(0);

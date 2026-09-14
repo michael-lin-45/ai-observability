@@ -10,13 +10,25 @@ test.describe('observability live smoke', () => {
       ['/dashboard', '总览大屏'],
       ['/session', '会话回放'],
       ['/trace', '链路追踪'],
-      ['/catalog', '指标实时监控'],
+      ['/catalog', '指标监控'],
       ['/insight', 'AI 洞察'],
       ['/logs', '日志查询'],
       ['/alerts', '告警规则'],
     ]) {
       // domcontentloaded + 长超时：容忍 vite dev 首次编译新页面（如 /catalog）较慢
       await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+      if (path === '/insight') {
+        // AI 洞察是可配置的。其显隐与开关的正/反向行为由
+        // e2e-ai-insights-visibility.spec.mjs 专门覆盖；本通用冒烟不能
+        // 因为另一个 worker 正在切换运行态开关而产生竞态失败。
+        const heading = page.getByText(marker, { exact: true }).first();
+        if (await heading.count()) {
+          await expect(heading).toBeVisible({ timeout: 20000 });
+        } else {
+          await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20000 });
+        }
+        continue;
+      }
       await expect(page.getByText(marker, { exact: true }).first()).toBeVisible({ timeout: 20000 });
     }
   });

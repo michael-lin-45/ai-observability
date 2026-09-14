@@ -8,6 +8,7 @@ import { fetchMetricCatalog } from '../../api/client';
 import { normalizeCatalogPayload } from '../metric-monitor/metricMonitorModel';
 import { useDisplayConfig } from './DisplayConfigContext';
 import { collectMetricIds } from './displayFormula';
+import { primaryLabelFor } from './dashboardPresentation';
 import {
   buildOrderedMonitorTree,
   moduleKey,
@@ -57,6 +58,16 @@ export default function DisplayConfigPage() {
     [catalog, draft?.monitor],
   );
   const monitorOrderLocked = Boolean(q.trim()) || statusFilter !== 'all';
+
+  // 诊断摘要只读取「未隐藏且非诊断自身」展示区的主/副指标。E 区默认隐藏，可见区可能继续变化，
+  // 因此这里按当前配置动态推导范围，不能写死 A–E（否则与真实扫描范围不符）。
+  const scannedScope = useMemo(() => {
+    const letters = (draft?.dashboard?.zones || [])
+      .filter((zone) => !zone.hidden && zone.kind !== 'diagnosis')
+      .map((zone) => zone.letter || zone.id)
+      .filter(Boolean);
+    return letters.length ? `未隐藏展示区（${letters.join('、')}）` : '未隐藏展示区';
+  }, [draft?.dashboard?.zones]);
 
   const setHiddenIds = (hiddenMetricIds) => {
     setDraft({
@@ -294,7 +305,7 @@ export default function DisplayConfigPage() {
                       </div>
                       {zone.kind === 'diagnosis' ? (
                         <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-                          诊断摘要扫描当前未隐藏的 A–E 指标，仅可显示或隐藏本条。
+                          诊断摘要只读取{scannedScope}的主/副指标，本条仅可显示或隐藏。
                         </div>
                       ) : (zone.cards || []).map((card, ci) => (
                         <div key={card.id} data-testid={`dashboard-card-${card.id}`} style={{ ...rowBox, flexWrap: 'wrap' }}>
@@ -311,6 +322,15 @@ export default function DisplayConfigPage() {
                             })}
                             placeholder="主指标公式，如 P95(RUN-003)"
                             style={{ flex: 1, minWidth: 180 }}
+                          />
+                          <Input
+                            value={card.primary?.label || ''}
+                            onChange={(e) => updateCard(zi, ci, {
+                              primary: { ...card.primary, label: e.target.value },
+                            })}
+                            placeholder="主指标短标签"
+                            data-testid={`dashboard-primary-label-${card.id}`}
+                            style={{ width: 150 }}
                           />
                           <OrderButtons
                             upLabel={`上移指标 ${card.title}`}
@@ -353,18 +373,36 @@ export default function DisplayConfigPage() {
                   {(draft.dashboard.zones || []).filter((zone) => !zone.hidden).map((zone) => (
                     <div key={zone.id} style={{ marginBottom: 10, fontSize: 13 }}>
                       <div style={{ color: 'rgba(0,0,0,.45)', marginBottom: 4 }}>{zone.name}</div>
-                      {(zone.cards || []).map((card) => (
-                        <div key={card.id} style={{ padding: '4px 0', borderBottom: '1px solid #f0f0f0' }}>
-                          {zone.kind === 'diagnosis' ? '结论条 + 超阈值清单' : card.title}
-                          <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: '#8c8c8c' }}>
-                            {zone.kind === 'diagnosis' ? '扫描当前 A–E' : card.primary?.expr}
+                      {(zone.cards || []).map((card) => {
+                        if (zone.kind === 'diagnosis') {
+                          return (
+                            <div key={card.id} style={{ padding: '4px 0', borderBottom: '1px solid #f0f0f0' }}>
+                              结论条 + 超阈值清单
+                              <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: '#8c8c8c' }}>
+                                {`扫描${scannedScope}`}
+                              </div>
+                            </div>
+                          );
+                        }
+                        const primaryLabel = primaryLabelFor(card);
+                        return (
+                          <div key={card.id} style={{ padding: '4px 0', borderBottom: '1px solid #f0f0f0' }}>
+                            {card.title}
+                            <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, color: '#8c8c8c' }}>
+                              {card.primary?.expr}
+                            </div>
+                            {primaryLabel && (
+                              <div style={{ fontSize: 11, color: '#8c8c8c' }}>
+                                主指标标签：{primaryLabel}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                       {zone.kind === 'diagnosis' && !(zone.cards || []).length && (
                         <div style={{ padding: '4px 0', fontSize: 13, color: 'rgba(0,0,0,.65)' }}>
                           结论条 + 超阈值清单
-                          <div style={{ fontSize: 11, color: '#8c8c8c' }}>扫描当前 A–E</div>
+                          <div style={{ fontSize: 11, color: '#8c8c8c' }}>扫描{scannedScope}</div>
                         </div>
                       )}
                     </div>

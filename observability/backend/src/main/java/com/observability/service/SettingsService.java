@@ -21,6 +21,16 @@ public class SettingsService {
     private final Environment env;
     private final AtomicBoolean redactUserData;
 
+    /**
+     * AI 洞察显隐开关（系统设置页可改，内存态）。
+     *
+     * 语义：true = 显示「AI 洞察」入口与页面（现状）；false = 导航菜单、/insight 路由
+     * 以及总览大屏上的智能诊断下钻入口一并隐藏。
+     * 与 redactUserData 同样是运行期参数，不落库；重启回落到 application.yml 的
+     * `obs.ai-insights-enabled`（缺省 true）。
+     */
+    private final AtomicBoolean aiInsightsEnabled;
+
     @Value("${spring.datasource.url:jdbc:h2:file:./data/observability}")
     private String datasourceUrl;
 
@@ -40,6 +50,11 @@ public class SettingsService {
         Boolean configured = env == null ? Boolean.FALSE
                 : env.getProperty("obs.redact-user-data", Boolean.class, Boolean.FALSE);
         this.redactUserData = new AtomicBoolean(Boolean.TRUE.equals(configured));
+
+        Boolean aiConfigured = env == null ? Boolean.TRUE
+                : env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.TRUE);
+        // 只有显式配置为 false 才关闭；缺省/未配置一律显示（保持现状）。
+        this.aiInsightsEnabled = new AtomicBoolean(!Boolean.FALSE.equals(aiConfigured));
     }
 
     @Autowired(required = false)
@@ -70,6 +85,16 @@ public class SettingsService {
     public void setRedactUserData(boolean enabled) {
         redactUserData.set(enabled);
         log.info("[Settings] redactUserData={}", enabled);
+    }
+
+    /** AI 洞察是否显示（默认 true）。 */
+    public boolean isAiInsightsEnabled() {
+        return aiInsightsEnabled.get();
+    }
+
+    public void setAiInsightsEnabled(boolean enabled) {
+        aiInsightsEnabled.set(enabled);
+        log.info("[Settings] aiInsightsEnabled={}", enabled);
     }
 
     /**

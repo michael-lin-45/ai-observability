@@ -15,6 +15,41 @@ class BusinessEventFunnelQueryTest {
     private static final Instant T0 = Instant.parse("2026-09-03T10:00:00Z");
 
     @Test
+    void uvMetricsReturnNoDataWhenThereAreNoCountablePageViews() {
+        MetricQueryResult users = BusinessEventFunnelQuery.evaluate(
+                query("USG-001", "ai.agent.access.user.count"),
+                List.of(),
+                T0,
+                Duration.ofMinutes(10));
+        MetricQueryResult newUsers = BusinessEventFunnelQuery.evaluate(
+                query("USG-008", "ai.agent.access.new.user.count"),
+                List.of(event("mbank_page_view", "test-bot", T0.minusSeconds(10))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(users.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(users.points()).isEmpty();
+        assertThat(newUsers.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(newUsers.points()).isEmpty();
+    }
+
+    @Test
+    void rollingWindowUsesLatestSourceEventForFreshnessRatherThanEvaluationTime() {
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                new MetricQuery(
+                        "USG-001", "ai.agent.access.user.count",
+                        T0.minus(Duration.ofHours(1)), T0, "1h", java.util.Map.of()),
+                List.of(event("mbank_page_view", "user-a", T0.minus(Duration.ofMinutes(59)))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+        assertThat(result.freshnessSeconds()).isEqualTo(59 * 60);
+        assertThat(result.sourceUpdatedAt()).isEqualTo(T0.minus(Duration.ofMinutes(59)));
+    }
+
+    @Test
     void countsDistinctPageViewUsersAndExcludesTestTraffic() {
         MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
                 query("USG-001", "ai.agent.access.user.count"),
@@ -77,6 +112,19 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void activationRateIntersectsQuestionUsersWithTheVisitCohort() {
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("USG-006", "ai.agent.funnel.visit.to.ask.rate"),
+                List.of(
+                        event("mbank_page_view", "user-a", T0.minusSeconds(40)),
+                        event("mbank_question_submit", "user-b", T0.minusSeconds(20))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points().get(result.points().size() - 1).value()).isZero();
+    }
+
+    @Test
     void viewsPerUserAndQuestionsPerUserUseDistinctDenominators() {
         MetricQueryResult views = BusinessEventFunnelQuery.evaluate(
                 query("USG-016", "ai.agent.access.page.per_user"),
@@ -96,6 +144,35 @@ class BusinessEventFunnelQueryTest {
 
         assertThat(views.points().get(views.points().size() - 1).value()).isEqualTo(1.5);
         assertThat(questions.points().get(questions.points().size() - 1).value()).isEqualTo(2.0);
+    }
+
+    @Test
+    void viewsPerUserExcludesTestTrafficFromTheNumerator() {
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("USG-016", "ai.agent.access.page.per_user"),
+                List.of(
+                        event("mbank_page_view", "user-a", T0.minusSeconds(40)),
+                        event("mbank_page_view", "test-bot", T0.minusSeconds(20))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(1.0);
+    }
+
+    @Test
+    void questionsPerUserDeduplicatesRepeatedEventsForTheSameTurn() {
+        BusinessEvent first = event("mbank_question_submit", "user-a", T0.minusSeconds(40));
+        first.setTurnId("turn-1");
+        BusinessEvent retry = event("mbank_question_submit", "user-a", T0.minusSeconds(20));
+        retry.setTurnId("turn-1");
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("USG-017", "ai.agent.ask.per_user"),
+                List.of(first, retry),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(1.0);
     }
 
     @Test
@@ -119,6 +196,45 @@ class BusinessEventFunnelQueryTest {
 
         assertThat(completion.points().get(completion.points().size() - 1).value()).isEqualTo(0.5);
         assertThat(cancel.points().get(cancel.points().size() - 1).value()).isEqualTo(0.5);
+    }
+
+    @Test
+    void completionAndCancelRatesIntersectTerminalSessionsWithStartedSessions() {
+        BusinessEvent startA = event("mbank_session_start", "user-a", T0.minusSeconds(50));
+        BusinessEvent startB = event("mbank_session_start", "user-b", T0.minusSeconds(45));
+        BusinessEvent completeC = event("mbank_session_complete", "user-c", T0.minusSeconds(20));
+        BusinessEvent cancelledC = event("mbank_turn_client_timing", "user-c", T0.minusSeconds(10));
+        cancelledC.setResult("cancelled");
+
+        MetricQueryResult completion = BusinessEventFunnelQuery.evaluate(
+                query("USG-014", "ai.agent.session.completion.rate"),
+                List.of(startA, startB, completeC),
+                T0,
+                Duration.ofMinutes(10));
+        MetricQueryResult cancel = BusinessEventFunnelQuery.evaluate(
+                query("USG-015", "ai.agent.session.cancel.rate"),
+                List.of(startA, startB, cancelledC),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(completion.points().get(completion.points().size() - 1).value()).isZero();
+        assertThat(cancel.points().get(cancel.points().size() - 1).value()).isZero();
+    }
+
+    @Test
+    void cancelRateExcludesSessionsThatAlreadyCompleted() {
+        BusinessEvent start = event("mbank_session_start", "user-a", T0.minusSeconds(50));
+        BusinessEvent complete = event("mbank_session_complete", "user-a", T0.minusSeconds(30));
+        BusinessEvent cancelledLaterTurn = event("mbank_turn_client_timing", "user-a", T0.minusSeconds(10));
+        cancelledLaterTurn.setResult("cancelled");
+
+        MetricQueryResult cancel = BusinessEventFunnelQuery.evaluate(
+                query("USG-015", "ai.agent.session.cancel.rate"),
+                List.of(start, complete, cancelledLaterTurn),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(cancel.points().get(cancel.points().size() - 1).value()).isZero();
     }
 
     @Test

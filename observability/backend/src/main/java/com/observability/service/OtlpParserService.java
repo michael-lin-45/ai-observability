@@ -15,6 +15,7 @@ import com.observability.metrics.MetricIngestPort;
 import com.observability.metrics.MetricIngestException;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricObservation;
+import com.observability.metrics.RagHitRateProjection;
 import com.observability.model.LogEntity;
 import com.observability.model.MetricsAgg;
 import com.observability.model.SpanEntity;
@@ -146,6 +147,18 @@ public class OtlpParserService {
                                     throw new IllegalArgumentException("Histogram count cannot be negative");
                                 }
                                 double average = count > 0 ? dp.getSum() / count : 0;
+                                if (RagHitRateProjection.isRawMetric(metricName)) {
+                                    ingestRawRagHitRate(
+                                            dp.getAttributes(),
+                                            dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
+                                            average, count, dp.getSum(),
+                                            dp.getBucketCounts(), dp.getExplicitBounds(),
+                                            MetricAggregationTemporality.fromOtlp(
+                                                    metric.getHistogram().getAggregationTemporality(),
+                                                    MetricInstrument.DISTRIBUTION_SUMMARY),
+                                            now);
+                                    continue;
+                                }
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
                                         dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
@@ -218,6 +231,7 @@ public class OtlpParserService {
                     if (metric.getHistogram() != null && metric.getHistogram().getDataPoints() != null) {
                         for (var dp : metric.getHistogram().getDataPoints()) {
                             if (rejectedGovernedPoints.contains(dp)) continue;
+                            if (RagHitRateProjection.isRawMetric(metricName)) continue;
                             try {
                                 String dpTags = extractDataPointTags(dp.getAttributes());
                                 double count = parseCount(dp.getCount());
@@ -745,6 +759,62 @@ public class OtlpParserService {
             throw e;
         } catch (RuntimeException e) {
             throw new MetricIngestException("Authoritative metric fact write failed", e);
+        }
+    }
+
+    private void ingestRawRagHitRate(
+            List<OtlpMetricPayload.Attribute> attributes,
+            String startTimeUnixNano,
+            String timeUnixNano,
+            Double value,
+            Double count,
+            Double sum,
+            List<Long> bucketCounts,
+            List<Double> explicitBounds,
+            MetricAggregationTemporality temporality,
+            Instant fallbackNow) {
+        if (count == null || count <= 0 || value == null || !Double.isFinite(value)
+                || value < 0d || value > 1d || sum == null || !Double.isFinite(sum)
+                || sum < 0d || sum > count) {
+            throw new IllegalArgumentException("RAG hit-rate samples must be finite binary observations");
+        }
+        Instant windowEnd = fromUnixNano(timeUnixNano, fallbackNow);
+        Instant windowStart = fromUnixNano(startTimeUnixNano, windowEnd.minusSeconds(60));
+        if (windowStart.isAfter(windowEnd)) {
+            windowStart = windowEnd.minusSeconds(60);
+        }
+        List<Long> normalizedCounts = bucketCounts == null
+                ? List.of()
+                : bucketCounts.stream().map(item -> item == null ? 0L : item).toList();
+        List<Double> normalizedBounds = explicitBounds == null
+                ? List.of()
+                : explicitBounds.stream().map(item -> item == null ? 0d : item).toList();
+        MetricObservation observation = MetricObservation.createRaw(
+                RagHitRateProjection.RAW_METRIC_ID,
+                RagHitRateProjection.RAW_CANONICAL_NAME,
+                windowStart,
+                windowEnd,
+                "raw",
+                value,
+                count,
+                sum,
+                null,
+                null,
+                null,
+                normalizedCounts,
+                normalizedBounds,
+                RagHitRateProjection.projectTags(attributeMap(attributes)),
+                MetricInstrument.DISTRIBUTION_SUMMARY,
+                temporality,
+                "otlp",
+                MetricDataStatus.FRESH,
+                windowEnd);
+        try {
+            metricIngestPort.ingest(observation);
+        } catch (MetricIngestException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new MetricIngestException("Authoritative RAG hit-rate fact write failed", e);
         }
     }
 

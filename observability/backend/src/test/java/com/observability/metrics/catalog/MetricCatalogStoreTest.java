@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,15 +36,17 @@ class MetricCatalogStoreTest {
     private MetricCatalogImportJobRepository imports;
 
     private MetricCatalogStore store;
+    private BackendMetricCatalog catalog;
 
     @BeforeEach
     void setUp() {
+        catalog = new BackendMetricCatalog();
         store = new MetricCatalogStore(
                 versions,
                 entries,
                 imports,
                 new ObjectMapper().findAndRegisterModules(),
-                new BackendMetricCatalog(),
+                catalog,
                 Clock.fixed(Instant.parse("2026-09-11T02:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -53,16 +56,17 @@ class MetricCatalogStoreTest {
 
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        assertThat(active.versionCode()).isEqualTo("2026-09-12.1");
+        assertThat(active.versionCode()).isEqualTo("2026-09-13.3");
         assertThat(active.state()).isEqualTo("ACTIVE");
-        assertThat(active.rowCount()).isEqualTo(95);
+        assertThat(active.rowCount()).isEqualTo(96);
         assertThat(active.sourceSha256()).hasSize(64);
         assertThat(active.contentSha256()).hasSize(64);
         assertThat(draft.state()).isEqualTo("DRAFT");
-        assertThat(draft.rowCount()).isEqualTo(95);
-        assertThat(store.listAll(active.id())).hasSize(95);
-        assertThat(store.listAll(draft.id())).hasSize(95);
-        assertThat(store.find(active.id(), "RUN-003"))
+        assertThat(draft.rowCount()).isEqualTo(96);
+        assertThat(store.listAll(active.id())).hasSize(96);
+        assertThat(store.listAll(draft.id())).hasSize(96);
+        // BUS-009 is a workbook row without a declared SLO pair, so it must persist no threshold.
+        assertThat(store.find(active.id(), "BUS-009"))
                 .hasValueSatisfying(document ->
                         assertThat(String.valueOf(document.payload().getOrDefault("warningThreshold", "")))
                                 .isIn("", "null"));
@@ -83,12 +87,12 @@ class MetricCatalogStoreTest {
         store.initializeRuntimeCatalog();
 
         assertThat(entries.count()).isEqualTo(entryCount);
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-12.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-13.3");
         assertThat(store.activeVersion().contentSha256()).isEqualTo(activeHash);
         assertThat(store.find(store.activeVersion().id(), "BUS-018"))
                 .hasValueSatisfying(document ->
                         assertThat(document.implementationStatus()).isEqualTo("AVAILABLE"));
-        assertThat(store.find(store.activeVersion().id(), "RUN-003"))
+        assertThat(store.find(store.activeVersion().id(), "BUS-009"))
                 .hasValueSatisfying(document ->
                         assertThat(String.valueOf(document.payload().getOrDefault("warningThreshold", "")))
                                 .isIn("", "null"));
@@ -102,10 +106,67 @@ class MetricCatalogStoreTest {
         store.initializeIfEmpty();
 
         assertThat(versions.count()).isEqualTo(2);
-        assertThat(entries.count()).isEqualTo(190);
+        assertThat(entries.count()).isEqualTo(192);
         var reversed = new ArrayList<>(store.listAll(store.activeVersion().id()));
         Collections.reverse(reversed);
         assertThat(store.contentSha256(reversed))
                 .isEqualTo(firstHash);
+    }
+
+    @Test
+    void startupPromotesNewerEmbeddedCatalogOverPersistedLegacyActive() {
+        store.initializeIfEmpty();
+        var legacyActive = versions.findByState("ACTIVE").orElseThrow();
+        legacyActive.setVersionCode("2026-09-11.9");
+        versions.saveAndFlush(legacyActive);
+        var legacyDraft = versions.findByState("DRAFT").orElseThrow();
+        legacyDraft.setVersionCode("2026-09-11.9-draft");
+        versions.saveAndFlush(legacyDraft);
+
+        store.initializeRuntimeCatalog();
+
+        assertThat(versions.countByState("ACTIVE")).isEqualTo(1);
+        assertThat(versions.countByState("DRAFT")).isEqualTo(1);
+        assertThat(store.activeVersion().versionCode()).isEqualTo(catalog.catalogVersion());
+        assertThat(store.draftVersion().versionCode()).isEqualTo(catalog.catalogVersion() + "-draft");
+        assertThat(store.find(store.activeVersion().id(), "BUS-001"))
+                .hasValueSatisfying(document ->
+                        assertThat(document.displayName()).isEqualTo("主动转人工次数"));
+    }
+
+    @Test
+    void startupLoadsPersistedActiveWhenItIsNewerThanEmbeddedCatalog() {
+        store.initializeIfEmpty();
+        MetricCatalogDocument current = store.find(store.draftVersion().id(), "RUN-024").orElseThrow();
+        var payload = new LinkedHashMap<>(current.payload());
+        payload.put("displayName", "持久化新版本名称");
+        MetricCatalogDocument changed = new MetricCatalogDocument(
+                current.metricId(), current.dimension(), current.subDimension(), current.dataSource(),
+                current.implementationMethod(), current.collection(), current.businessPriority(),
+                current.implementationPriority(), current.implementationStatus(),
+                "持久化新版本名称", payload);
+        var documents = new ArrayList<>(store.listAll(store.draftVersion().id()));
+        documents.set(documents.indexOf(current), changed);
+        store.replaceDraft(documents, store.draftVersion().revision());
+        String persistedVersion = store.publishDraft(
+                store.draftVersion().revision(), "newer persisted catalog").active().versionCode();
+
+        store.initializeRuntimeCatalog();
+
+        assertThat(store.activeVersion().versionCode()).isEqualTo(persistedVersion);
+        assertThat(store.find(store.activeVersion().id(), "RUN-024"))
+                .hasValueSatisfying(document ->
+                        assertThat(document.displayName()).isEqualTo("持久化新版本名称"));
+        assertThat(store.activeVersion().versionCode()).isEqualTo(catalog.catalogVersion());
+    }
+
+    @Test
+    void catalogVersionComparisonUsesNumericRevisionSegments() {
+        assertThat(MetricCatalogStore.compareCatalogVersions("2026-09-13.10", "2026-09-13.2"))
+                .isPositive();
+        assertThat(MetricCatalogStore.compareCatalogVersions("2026-09-14.1", "2026-09-13.99"))
+                .isPositive();
+        assertThat(MetricCatalogStore.compareCatalogVersions("2026-09-13.2", "2026-09-13.2"))
+                .isZero();
     }
 }

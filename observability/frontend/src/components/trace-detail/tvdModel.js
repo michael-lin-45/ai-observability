@@ -676,10 +676,58 @@ export function ioEmptyReason(span, tone = 'in') {
   if (span && span.type === 'agent' && /^L2-/.test(String(span.name || ''))) {
     return `L2 层信封，${side}在子图节点或 LLM 上`;
   }
+  if (span && span.type === 'retrieval') {
+    return `无${side}内容（旧 trace 未采集 RAG 查询/文档，或治理开关关闭）`;
+  }
   if (span && (span.type === 'llm' || span.type === 'embedding' || span.type === 'agent')) {
     return `无${side}内容（采集未包含 prompt/completion，或本 span 无 IO）`;
   }
   return `无${side}内容（非 LLM / 图节点 span）`;
+}
+
+/**
+ * RAG I/O 文本（[QUERY] / [DOC n] / [EMPTY] / [ERROR]）→ 详情卡分区。
+ * 无法识别时返回 null，回退普通消息卡。
+ */
+export function parseRagIo(rawText) {
+  if (rawText == null) return null;
+  const text = String(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!text) return null;
+  if (!/^\[(QUERY|DOC \d+|EMPTY|ERROR)\]/m.test(text)) return null;
+  const queryMatch = text.match(/^\[QUERY\]\s?(.*)$/m);
+  const emptyMatch = text.match(/^\[EMPTY\]\s?(.*)$/m);
+  const errorMatch = text.match(/^\[ERROR\]\s?(.*)$/m);
+  const meta = {};
+  for (const line of text.split('\n')) {
+    const m = line.match(/^(index|top_k|retriever|reranker|candidates):\s*(.*)$/);
+    if (m) meta[m[1]] = m[2].trim();
+  }
+  const docs = [];
+  const docRe = /\[DOC (\d+)\]([^\n]*)\n?([\s\S]*?)(?=\n\[DOC \d+\]|\n\[EMPTY\]|\n\[ERROR\]|$)/g;
+  let dm;
+  while ((dm = docRe.exec(text)) != null) {
+    const head = String(dm[2] || '').trim();
+    const fields = {};
+    for (const part of head.split(/\s+/)) {
+      const kv = part.match(/^([a-z_]+)=(.*)$/i);
+      if (kv) fields[kv[1]] = kv[2];
+    }
+    docs.push({
+      n: Number(dm[1]),
+      score: fields.score || null,
+      match: fields.match || null,
+      id: fields.id || null,
+      name: fields.name || null,
+      content: String(dm[3] || '').trim(),
+    });
+  }
+  return {
+    query: queryMatch ? String(queryMatch[1] || '').trim() : null,
+    meta,
+    docs,
+    empty: emptyMatch ? String(emptyMatch[1] || '未召回文档').trim() : null,
+    error: errorMatch ? String(errorMatch[1] || 'Error').trim() : null,
+  };
 }
 
 export function routerLayerLabel(layer) {
@@ -1133,6 +1181,156 @@ export function satelliteBelowBox(parent, index = 0) {
   };
 }
 
+/** 串行 stub 盒之间的水平间隙（retrieve → rerank → LLM）。 */
+export const GRAPH_STUB_GAP_X = 22;
+export const GRAPH_STUB_PAD_X = 10;
+export const GRAPH_STUB_PAD_Y = 8;
+export const GRAPH_STUB_LABEL_H = 14;
+
+export function atomicSatellitesOf(span) {
+  return (span?.children || []).filter((c) =>
+    !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type));
+}
+
+/**
+ * 父节点下若有 RAG（retrieve/rerank/embed），把 RAG + 随后的 LLM 画成串行 stub；
+ * 仅 LLM 时仍走卫星往返线。
+ */
+export function partitionSerialStub(sats) {
+  const list = Array.isArray(sats) ? sats : [];
+  const sorted = [...list].sort((a, b) => (a.s || 0) - (b.s || 0)
+    || String(a.id || '').localeCompare(String(b.id || '')));
+  const hasRag = sorted.some((s) => s.type === 'retrieval' || s.type === 'embedding');
+  if (!hasRag) return { serial: [], rest: list };
+  const serial = [];
+  const rest = [];
+  for (const s of sorted) {
+    if (s.type === 'retrieval' || s.type === 'embedding' || s.type === 'llm') serial.push(s);
+    else rest.push(s);
+  }
+  return { serial, rest };
+}
+
+export function serialStubSize(count) {
+  const n = Number(count) || 0;
+  if (n <= 0) return { w: 0, h: 0 };
+  return {
+    w: n * GRAPH_SAT_W + Math.max(0, n - 1) * GRAPH_STUB_GAP_X,
+    h: GRAPH_SAT_H,
+  };
+}
+
+/**
+ * 检索流水线框：默认挂在父节点右侧并垂直居中，避免插进同列 ask/execute/cancel 之间。
+ * 往返线画在父节点 ↔ 整框，框内 retrieve → rerank → LLM 单向箭头。
+ */
+export function serialStubGroup(parent, count, opts = {}) {
+  const n = Number(count) || 0;
+  if (n <= 0) return null;
+  const inner = serialStubSize(n);
+  const w = inner.w + GRAPH_STUB_PAD_X * 2;
+  const h = GRAPH_STUB_LABEL_H + GRAPH_STUB_PAD_Y * 2 + inner.h;
+  const pw = parent.w || GRAPH_NODE_W;
+  const ph = parent.h || GRAPH_NODE_H;
+  const side = opts.side === 'below' ? 'below' : 'right';
+  const x = side === 'below'
+    ? (parent.x || 0)
+    : (parent.x || 0) + pw + GRAPH_SAT_SIDE_GAP;
+  const y = side === 'below'
+    ? (parent.y || 0) + ph + GRAPH_SAT_GAP
+    : (parent.y || 0) + (ph - h) / 2;
+  const boxes = Array.from({ length: n }, (_, i) => ({
+    x: x + GRAPH_STUB_PAD_X + i * (GRAPH_SAT_W + GRAPH_STUB_GAP_X),
+    y: y + GRAPH_STUB_LABEL_H + GRAPH_STUB_PAD_Y,
+    w: GRAPH_SAT_W,
+    h: GRAPH_SAT_H,
+    side: side === 'below' ? 'bottom' : 'right',
+  }));
+  return { group: { x, y, w, h, side }, boxes };
+}
+
+/** 定义图虚线框 / END 占位：流水线在右侧时向右、上下各扩多少。 */
+export function serialStubPad(count) {
+  const laid = serialStubGroup({ x: 0, y: 0, w: GRAPH_NODE_W, h: GRAPH_NODE_H }, count);
+  if (!laid) return { right: 0, above: 0, below: 0 };
+  const extraY = Math.max(0, (laid.group.h - GRAPH_NODE_H) / 2);
+  return {
+    right: GRAPH_SAT_SIDE_GAP + laid.group.w,
+    above: extraY,
+    below: extraY,
+  };
+}
+
+export function serialStubBoxes(parent, count) {
+  return serialStubGroup(parent, count)?.boxes || [];
+}
+
+export function stubGroupRoundTrip(parent, group) {
+  if (!parent || !group) return [];
+  const pw = parent.w || GRAPH_NODE_W;
+  const ph = parent.h || GRAPH_NODE_H;
+  const parentRight = (parent.x || 0) + pw;
+  const parentBottom = (parent.y || 0) + ph;
+  if ((group.x || 0) >= parentRight - 1) {
+    const cy = (parent.y || 0) + ph / 2;
+    return [
+      `M ${parentRight},${cy - 8} L ${group.x},${cy - 8}`,
+      `M ${group.x},${cy + 8} L ${parentRight},${cy + 8}`,
+    ];
+  }
+  const cx = (parent.x || 0) + pw / 2;
+  return [
+    `M ${cx - 10},${parentBottom} L ${cx - 10},${group.y}`,
+    `M ${cx + 10},${group.y} L ${cx + 10},${parentBottom}`,
+  ];
+}
+
+export function stubInboundPath(parent, box) {
+  const cx = (parent.x || 0) + (parent.w || GRAPH_NODE_W) / 2;
+  const bx = box.x + box.w / 2;
+  const fromY = (parent.y || 0) + (parent.h || GRAPH_NODE_H);
+  if (Math.abs(cx - bx) < 1) {
+    return `M ${cx},${fromY} L ${bx},${box.y}`;
+  }
+  const midY = fromY + GRAPH_SAT_GAP / 2;
+  return `M ${cx},${fromY} L ${cx},${midY} L ${bx},${midY} L ${bx},${box.y}`;
+}
+
+export function stubSerialPath(fromBox, toBox) {
+  const y = fromBox.y + fromBox.h / 2;
+  return `M ${fromBox.x + fromBox.w},${y} L ${toBox.x},${y}`;
+}
+
+/** RAG 流水线侧挂，不把同列 ask/cancel 顶下去；其余原子步骤仍预留下方高度。 */
+export function atomicExtraBelow(span) {
+  const { serial, rest } = partitionSerialStub(atomicSatellitesOf(span));
+  if (serial.length) return 0;
+  return satelliteExtraBelow(rest.length);
+}
+
+export function orderAtomicSatellites(span) {
+  const sats = atomicSatellitesOf(span);
+  const { serial, rest } = partitionSerialStub(sats);
+  return serial.length ? [...serial, ...rest] : sats;
+}
+
+export function atomicSatelliteRects(parent, sats, items = [], edges = []) {
+  const { serial, rest } = partitionSerialStub(sats);
+  const rects = [];
+  if (serial.length) {
+    const laid = serialStubGroup(parent, serial.length);
+    if (laid) {
+      rects.push(laid.group, ...laid.boxes);
+    }
+    const attach = { mode: 'side', side: 'right' };
+    rest.forEach((_, i) => rects.push(satelliteBoxForAttach(parent, attach, i)));
+    return rects;
+  }
+  const attach = pickSatelliteAttach(parent, items, edges);
+  (sats || []).forEach((_, i) => rects.push(satelliteBoxForAttach(parent, attach, i)));
+  return rects;
+}
+
 function rectsOverlap(a, b, pad = 2) {
   return a.x < b.x + b.w + pad && a.x + a.w + pad > b.x
     && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
@@ -1330,6 +1528,26 @@ export function endJoinPath(fromRightX, midY, capsuleX, endCy) {
   return `M ${fromRightX},${midY} L ${gutterX},${midY} L ${gutterX},${endCy} L ${tip},${endCy}`;
 }
 
+/** 父节点右侧有检索流水线时，从节点顶边绕过整框再进 END，避免横穿流水线。 */
+export function endJoinPathAvoiding(parent, avoid, capsuleX, endCy) {
+  const midY = (parent.y || 0) + (parent.h || GRAPH_NODE_H) / 2;
+  const fromRight = (parent.x || 0) + (parent.w || GRAPH_NODE_W);
+  const tip = capsuleX - 6;
+  const corridor = {
+    x: fromRight,
+    y: Math.min(midY, endCy) - 3,
+    w: Math.max(8, tip - fromRight),
+    h: Math.abs(endCy - midY) + 6,
+  };
+  if (!avoid || !rectsOverlap(corridor, avoid, 6)) {
+    return endJoinPath(fromRight, midY, capsuleX, endCy);
+  }
+  const cx = (parent.x || 0) + (parent.w || GRAPH_NODE_W) / 2;
+  const clearY = Math.min(parent.y || 0, avoid.y) - 12;
+  const busX = Math.min(Math.max(avoid.x + avoid.w + 16, fromRight + 12), tip - 16);
+  return `M ${cx},${parent.y || 0} L ${cx},${clearY} L ${busX},${clearY} L ${busX},${endCy} L ${tip},${endCy}`;
+}
+
 /**
  * 路径回放步骤：层入口时序 + occ 相邻边（含回边）+ 已渲染的 Agent↔LLM 竖向往返。
  * 未执行节点跳过；llmBranches 未挂上时不插入隐形 LLM。
@@ -1439,14 +1657,26 @@ function orthogonalPath(a, b, opts = {}) {
     const tip = b.x + b.w + 6;
     return `M ${a.x},${ay} L ${gutter},${ay} L ${gutter},${by} L ${tip},${by}`;
   }
-  if (!backedge && Math.abs(ay - by) < 1) {
-    return `M ${ax},${ay} L ${bx - 6},${by}`;
-  }
   if (!backedge && b.x > a.x) {
     const gap = Math.max(48, bx - ax);
     const stub = Math.min(20, Math.max(14, gap * 0.16));
     const inboundLen = Math.max(28, gap * 0.32);
     const tip = bx - 6;
+    const corridor = {
+      x: ax,
+      y: Math.min(ay, by) - 3,
+      w: Math.max(8, tip - ax),
+      h: Math.abs(by - ay) + 6,
+    };
+    if (opts.avoid && rectsOverlap(corridor, opts.avoid, 6)) {
+      const cx = a.x + a.w / 2;
+      const clearY = Math.min(a.y, opts.avoid.y) - 12;
+      const busX = Math.min(Math.max(opts.avoid.x + opts.avoid.w + 16, ax + 12), tip - 16);
+      return `M ${cx},${a.y} L ${cx},${clearY} L ${busX},${clearY} L ${busX},${by} L ${tip},${by}`;
+    }
+    if (Math.abs(ay - by) < 1) {
+      return `M ${ax},${ay} L ${bx - 6},${by}`;
+    }
     const shared = opts.midX != null ? opts.midX : ax + stub;
     const busX = Math.min(Math.max(shared, ax + stub), tip - inboundLen);
     return `M ${ax},${ay} L ${busX},${ay} L ${busX},${by} L ${tip},${by}`;
@@ -1461,6 +1691,7 @@ function orthogonalPath(a, b, opts = {}) {
  * opts.executedNodeIds: 本 trace occ；层入口始终接到定义根；occ[0]≠根时另画 skip。
  * opts.graphLabel: 虚线框标题（TransferGraph）。
  * opts.extraBelowById: 节点 id → 额外下移（展开原子步骤时给 LLM 留空）。
+ * opts.satPadById: 节点 id → { right, above, below }，检索流水线侧挂时扩虚线框和 END。
  */
 export function layoutDefinitionGraph(def, opts = {}) {
   if (!def || !Array.isArray(def.nodes) || def.nodes.length === 0) {
@@ -1527,6 +1758,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
   }
   const layers = Object.keys(byLayer).map(Number).sort((a, b) => a - b);
   const extraBelowById = opts.extraBelowById || {};
+  const satPadById = opts.satPadById || {};
   const layerSpan = (ids) => {
     if (!ids.length) return 0;
     let y = 0;
@@ -1643,6 +1875,15 @@ export function layoutDefinitionGraph(def, opts = {}) {
         ? (Math.max(...above.map((n) => n.y + n.h)) + a.y) / 2 + (laneOffset || 0)
         : Math.min(a.y, b.y) - 40 - Math.abs(laneOffset || 0);
     }
+    const fromPad = satPadById[e.from] || {};
+    const avoid = fromPad.right
+      ? {
+        x: a.x + a.w + GRAPH_SAT_SIDE_GAP,
+        y: a.y - (fromPad.above || 0),
+        w: Math.max(0, fromPad.right - GRAPH_SAT_SIDE_GAP),
+        h: a.h + (fromPad.above || 0) + (fromPad.below || 0),
+      }
+      : null;
     laidEdges.push({
       from: e.from,
       to: e.to,
@@ -1658,6 +1899,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
         fromBottom: !fromTop,
         toBottom,
         roofY,
+        avoid,
       }),
       backedge,
       horizontal: horizontal && !e.skip,
@@ -1670,9 +1912,11 @@ export function layoutDefinitionGraph(def, opts = {}) {
     const padX = 28;
     const padY = 22;
     let minX = Math.min(...graphPositions.map((n) => n.x));
-    let minY = Math.min(...graphPositions.map((n) => n.y));
-    let maxXc = Math.max(...graphPositions.map((n) => n.x + n.w));
-    let maxYc = Math.max(...graphPositions.map((n) => n.y + n.h + (extraBelowById[n.id] || 0)));
+    let minY = Math.min(...graphPositions.map((n) => n.y - ((satPadById[n.id] || {}).above || 0)));
+    let maxXc = Math.max(...graphPositions.map((n) => n.x + n.w + ((satPadById[n.id] || {}).right || 0)));
+    let maxYc = Math.max(...graphPositions.map((n) => (
+      n.y + n.h + Math.max(extraBelowById[n.id] || 0, (satPadById[n.id] || {}).below || 0)
+    )));
     const colLeft = minX;
     const colRight = maxXc;
     for (const e of laidEdges) {
@@ -1701,7 +1945,10 @@ export function layoutDefinitionGraph(def, opts = {}) {
 
   const fwdFrom = new Set(laidEdges.filter((e) => !e.backedge).map((e) => e.from));
   const terminals = nodes.filter((n) => !fwdFrom.has(n.id));
-  const maxX = Math.max(400, ...nodes.map((n) => n.x + n.w));
+  const maxX = Math.max(
+    400,
+    ...nodes.map((n) => n.x + n.w + ((satPadById[n.id] || {}).right || 0)),
+  );
   const maxY = Math.max(200, ...nodes.map((n) => n.y + n.h));
   const endCy = terminals.length
     ? terminals.reduce((s, n) => s + n.y + n.h / 2, 0) / terminals.length
@@ -1717,8 +1964,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
 }
 
 function atomicChildCount(span) {
-  return (span?.children || []).filter((c) =>
-    !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type)).length;
+  return atomicSatellitesOf(span).length;
 }
 
 function sideCenter(n, side) {
@@ -1864,7 +2110,13 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
     let left = 0;
     let right = 0;
     (spans || []).forEach((sp, i) => {
-      if (atomicChildCount(sp) <= 0) return;
+      const sats = atomicSatellitesOf(sp);
+      if (!sats.length) return;
+      const { serial } = partitionSerialStub(sats);
+      if (serial.length) {
+        const pad = serialStubPad(serial.length);
+        right = Math.max(right, pad.right);
+      }
       if (nestedGraphRunsOf(sp, tvd).length > 0) {
         left = Math.max(left, satPad);
         return;
@@ -1877,7 +2129,7 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
     if (atomicChildCount(sp) <= 0) return 0;
     if (nestedGraphRunsOf(sp, tvd).length > 0) return 0;
     if (i + 1 < spans.length) return 0;
-    return satelliteExtraBelow(atomicChildCount(sp));
+    return atomicExtraBelow(sp);
   };
 
   const pendingClusters = [];
@@ -1923,7 +2175,7 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
         span: sp,
         graphSpan: slot.span,
         extraBelow: extra,
-        satBelowH: extra > 0 ? satelliteStackH(atomicChildCount(sp)) : 0,
+        satBelowH: extra > 0 ? atomicExtraBelow(sp) : 0,
       });
       columnNodes.push(laid);
       y += GRAPH_NODE_GAP_Y + extra;
@@ -1964,7 +2216,7 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
             graphSpan: run,
             spawnId: pn.id,
             extraBelow: extra,
-            satBelowH: extra > 0 ? satelliteStackH(atomicChildCount(sp)) : 0,
+            satBelowH: extra > 0 ? atomicExtraBelow(sp) : 0,
           });
           nestedLaid.push(laid);
           ny += GRAPH_NODE_GAP_Y + extra;
@@ -2033,12 +2285,9 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
     const rects = [];
     group.nodes.forEach((n) => {
       rects.push(nodeRect(n));
-      const satN = atomicChildCount(n.span);
-      if (satN <= 0) return;
-      const attach = pickSatelliteAttach(n, nodes, edges);
-      for (let i = 0; i < satN; i += 1) {
-        rects.push(satelliteBoxForAttach(n, attach, i));
-      }
+      const sats = atomicSatellitesOf(n.span);
+      if (!sats.length) return;
+      atomicSatelliteRects(n, sats, nodes, edges).forEach((box) => rects.push(box));
     });
     const keep = unionRect(rects, 0, 0);
     const box = unionRect(rects, CLUSTER_PAD_X, CLUSTER_PAD_Y);

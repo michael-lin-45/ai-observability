@@ -10,10 +10,29 @@ export function catalogDisplayName(expr, catalogEntries = []) {
   return [...new Set(names)].join(' + ');
 }
 
+/**
+ * 主指标短标签（Q4）。
+ *
+ * `card.primary.label` 是"这张卡的大号数字是什么指标"的短名，此前全站不渲染、UI 也无编辑入口，
+ * 属于死配置 —— 于是 a-health 卡上 `expr=AGT-002` 却挂着「服务异常报错率」也无人发现。
+ * 现在把它渲染到主数值下方，规则是"只在这一行真正补充信息时才出现"：
+ * 空值/等于公式/等于指标 ID/等于 P95(RUN-003) 这类无信息写法由 `usableLabel` 过滤，
+ * 再排除与卡片标题重复的情形（否则卡头卡身同一句话）。
+ */
+export function primaryLabelFor(card, effectiveTitle) {
+  const label = usableLabel(card?.primary?.label, card?.primary?.expr);
+  if (!label) return '';
+  const title = effectiveTitle === undefined
+    ? usableLabel(card?.title, card?.primary?.expr)
+    : String(effectiveTitle || '').trim();
+  return label === title ? '' : label;
+}
+
 export function presentDashboardCard(card, evaluated, catalogEntries = []) {
   const catalog = catalogMap(catalogEntries);
   const catalogTitle = catalogDisplayName(card?.primary?.expr, catalog);
   const title = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
+  const primaryLabel = primaryLabelFor(card, title);
   const primaryFormat = formatMetricValue(evaluated?.value, card?.primary?.expr, catalog);
   const secondary = Array.isArray(evaluated?.secondary) ? evaluated.secondary : [];
   const specs = Array.isArray(card?.secondary) ? card.secondary : [];
@@ -29,6 +48,7 @@ export function presentDashboardCard(card, evaluated, catalogEntries = []) {
 
   return {
     title,
+    primaryLabel,
     hint: catalogTitle || undefined,
     value: primaryFormat.text == null ? '-' : primaryFormat.text,
     unit: primaryFormat.text == null ? '' : (primaryFormat.unit || ''),

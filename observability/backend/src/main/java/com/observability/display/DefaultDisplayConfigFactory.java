@@ -39,8 +39,8 @@ public final class DefaultDisplayConfigFactory {
                         List.of(expr("AGT-002", "Agent 执行成功率")))
         )));
         zones.add(new ZoneSpec("B", "kpi", "AI 性能", "B", "#722ed1", List.of(
-                card("b-token", "Token 消耗", null, "RUN-014", "周期总量",
-                        List.of(expr("RUN-011", "输入"), expr("RUN-012", "输出"))),
+                card("b-token", "单轮交互平均总Token", null, "RUN-024", "单轮均耗",
+                        List.of(expr("RUN-014", "周期总量"))),
                 card("b-first", "首个可见内容", null, "P95(RUN-003)", "P95",
                         List.of(expr("P50(RUN-003)", "P50"), expr("P99(RUN-003)", "P99"))),
                 card("b-ttft", "模型 TTFT", null, "P95(RUN-004)", "P95",
@@ -57,7 +57,7 @@ public final class DefaultDisplayConfigFactory {
                         List.of()),
                 card("d-guide", "业务引导办理", null, "BUS-018", "办理启动次数",
                         List.of(expr("BUS-017", "卡片点击率"), expr("BUS-009", "启动用户数"))),
-                card("d-handoff", "转人工", null, "BUS-001", "主动转人工会话", List.of())
+                card("d-handoff", "转人工", null, "BUS-001", "主动转人工次数", List.of())
         )));
         zones.add(new ZoneSpec("E", "kpi", "知识检索", "E", "#08979c", List.of(
                 card("e-vec", "向量检索耗时", null, "RUN-006", null, List.of()),

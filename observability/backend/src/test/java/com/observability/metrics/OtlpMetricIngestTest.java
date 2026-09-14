@@ -276,6 +276,44 @@ class OtlpMetricIngestTest {
     }
 
     @Test
+    void ragHitRateHistogramIsPersistedAsAnInternalRawSampleForQlt011() throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper();
+        MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);
+        when(metricIngestPort.ingest(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(MetricIngestResult.INSERTED);
+        OtlpParserService parser = parser(objectMapper, metricIngestPort, successfulGuard(),
+                mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
+
+        String json = """
+                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                  "name":"deepflux.rag.retrieval.hit_rate","unit":"1",
+                  "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
+                    "attributes":[{"key":"collection","value":{"stringValue":"demo-product-catalog-v1"}}],
+                    "startTimeUnixNano":"1787651940000000000",
+                    "timeUnixNano":"1787652060000000000",
+                    "count":"2","sum":1.0,
+                    "bucketCounts":[1,1],"explicitBounds":[0.5]
+                  }]}
+                }]}]}]}
+                """;
+
+        assertThat(parser.parseMetrics(objectMapper.readValue(json, OtlpMetricPayload.class)))
+                .isEqualTo(1);
+
+        ArgumentCaptor<MetricObservation> captor = ArgumentCaptor.forClass(MetricObservation.class);
+        verify(metricIngestPort).ingest(captor.capture());
+        MetricObservation fact = captor.getValue();
+        assertThat(fact.metricId()).isEqualTo(RagHitRateProjection.RAW_METRIC_ID);
+        assertThat(fact.canonicalName()).isEqualTo(RagHitRateProjection.RAW_CANONICAL_NAME);
+        assertThat(fact.instrument()).isEqualTo(MetricInstrument.DISTRIBUTION_SUMMARY);
+        assertThat(fact.temporality()).isEqualTo(MetricAggregationTemporality.DELTA);
+        assertThat(fact.value()).isEqualTo(0.5);
+        assertThat(fact.count()).isEqualTo(2.0);
+        assertThat(fact.sum()).isEqualTo(1.0);
+        assertThat(fact.tags()).containsEntry("collection", "demo-product-catalog-v1");
+    }
+
+    @Test
     void authoritativeFactFailurePropagatesSoCollectorCanRetry() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
         MetricIngestPort metricIngestPort = mock(MetricIngestPort.class);

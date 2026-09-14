@@ -11,9 +11,10 @@ import {
   collectDashboardMetricIds,
   evaluateCard,
   isDashboardZoneVisible,
+  resolveDashboardMetricId,
 } from './display-config/evaluateDashboard';
 import { presentDashboardCard } from './display-config/dashboardPresentation';
-import { presentWindowChange, sparkDisplaySeries } from './display-config/dashboardSpark';
+import { presentDashboardDelta, sparkDisplaySeries } from './display-config/dashboardSpark';
 import { buildDiagnosisInsight } from './display-config/diagnosisInsight';
 import { rangeToQuery } from './metric-monitor/metricMonitorModel';
 import { windowSecondsForRange } from './display-config/displayFormula';
@@ -25,6 +26,7 @@ const WINDOW_LABEL = {
   '24h': '近 24h',
   '7d': '近 7d',
 };
+const SUPPORTED_DASHBOARD_RANGES = new Set(['30m', '1h', '6h', '24h']);
 
 function DashboardPage() {
   const { config } = useDisplayConfig();
@@ -34,7 +36,8 @@ function DashboardPage() {
   const [error, setError] = useState(null);
 
   const metricIds = useMemo(() => collectDashboardMetricIds(config), [config]);
-  const windowSeconds = windowSecondsForRange(state.timeRange);
+  const dashboardRange = SUPPORTED_DASHBOARD_RANGES.has(state.timeRange) ? state.timeRange : '6h';
+  const windowSeconds = windowSecondsForRange(dashboardRange);
   const catalogById = useMemo(
     () => new Map((catalog || []).filter((entry) => entry?.metricId).map((entry) => [entry.metricId, entry])),
     [catalog],
@@ -54,9 +57,11 @@ function DashboardPage() {
   }, []);
 
   const loadMetrics = useCallback(async () => {
-    const range = rangeToQuery(
-      state.timeRange === '7d' ? '24h' : (['1h', '6h', '24h'].includes(state.timeRange) ? state.timeRange : '6h'),
-    );
+    // Keep the displayed range and the governed query range identical. The
+    // backend intentionally caps batch queries at 24h; unsupported persisted
+    // state falls back to the default 6h instead of silently relabelling a
+    // 24h query as 7d.
+    const range = rangeToQuery(dashboardRange);
     const batchP = metricIds.length
       ? fetchMetricBatch({
         metricIds,
@@ -73,7 +78,7 @@ function DashboardPage() {
       errors.push(batchResult.reason?.message || 'batch failed');
     }
     setError(errors.length ? errors.join('；') : null);
-  }, [metricIds, state.timeRange]);
+  }, [metricIds, dashboardRange]);
 
   useEffect(() => {
     loadMetrics();
@@ -85,8 +90,8 @@ function DashboardPage() {
     config,
     samples,
     catalogEntries: catalog,
-    windowLabel: WINDOW_LABEL[state.timeRange] || '近 6h',
-  }), [config, samples, catalog, state.timeRange]);
+    windowLabel: WINDOW_LABEL[dashboardRange] || '近 6h',
+  }), [config, samples, catalog, dashboardRange]);
 
   if (!config) {
     return (
@@ -122,14 +127,17 @@ function DashboardPage() {
               {(zone.cards || []).map((card) => {
                 const evaluated = evaluateCard(card, samples, windowSeconds);
                 const presented = presentDashboardCard(card, evaluated, catalog);
-                const primaryId = String(card.primary?.expr || '').replace(/^P\d+\(([A-Z]{2,8}-\d{3})\)$/, '$1');
+                const primaryId = resolveDashboardMetricId(card.primary?.expr);
                 const entry = catalogById.get(primaryId) || catalogById.get(card.primary?.expr);
-                const sparkData = sparkDisplaySeries(card.primary?.expr, batch[primaryId] || batch[entry?.metricId], entry);
-                const change = presentWindowChange(sparkData, entry);
+                const sparkData = sparkDisplaySeries(card.primary?.expr, batch[primaryId], entry);
+                // 与主数值同源：presented.empty 为真时不给 delta（否则会用 toMetricView 的
+                // 混算口径标出一个主数值根本没给出的变化率，见 dashboardSpark.presentDashboardDelta）
+                const change = presentDashboardDelta(sparkData, entry, { empty: presented.empty });
                 return (
                   <MetricCard
                     key={card.id}
                     label={presented.title}
+                    primaryLabel={presented.primaryLabel}
                     title={presented.hint}
                     value={presented.value}
                     unit={presented.unit}
@@ -139,7 +147,7 @@ function DashboardPage() {
                     delta={change.text}
                     deltaUp={change.deltaUp}
                     deltaNote={change.text ? change.note : null}
-                    sourceStatus={evaluated.status || (evaluated.value == null ? 'UNAVAILABLE' : 'FRESH')}
+                    sourceStatus={evaluated.status || (evaluated.value == null ? 'NO_DATA' : 'FRESH')}
                     empty={presented.empty}
                     emptyText={emptyTextForStatus(evaluated.status, evaluated.error)}
                   />
@@ -157,6 +165,7 @@ function emptyTextForStatus(status, error) {
   if (status === 'WAITING_EXTERNAL') return '需外部输入';
   if (status === 'WAITING_EVALUATION') return '待评测';
   if (status === 'WAITING_SOURCE') return '待数据源';
+  if (status === 'NO_DATA' || status === 'EMPTY') return '暂无数据';
   return error ? '待数据' : '暂无';
 }
 

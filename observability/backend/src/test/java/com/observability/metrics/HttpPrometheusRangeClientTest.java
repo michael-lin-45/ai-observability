@@ -48,6 +48,33 @@ class HttpPrometheusRangeClientTest {
     }
 
     @Test
+    void skipsPrometheusInfAndNaNWithoutFailingTheRange() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(containsString("/api/v1/query_range")))
+                .andRespond(withSuccess("""
+                        {"status":"success","data":{"resultType":"matrix","result":[{
+                          "metric":{"__name__":"workbuddy:metric:window_value","metric_id":"AGT-002","statistic":"value","window":"5m"},
+                          "values":[[1787652000,"0.8"],[1787652300,"+Inf"],[1787652600,"NaN"],[1787652900,"1"]]
+                        }]}}
+                        """, MediaType.APPLICATION_JSON));
+        HttpPrometheusRangeClient client = new HttpPrometheusRangeClient(
+                builder, new ObjectMapper(), "http://prometheus.invalid");
+
+        var result = client.queryRange(
+                "workbuddy:metric:window_value{metric_id=\"AGT-002\"}",
+                Instant.parse("2026-08-25T09:59:00Z"),
+                Instant.parse("2026-08-25T10:16:00Z"),
+                "5m");
+
+        assertThat(result).singleElement().satisfies(series -> {
+            assertThat(series.samples()).extracting(PrometheusRangeClient.PrometheusSample::value)
+                    .containsExactly(0.8, 1.0);
+        });
+        server.verify();
+    }
+
+    @Test
     void upstreamFailureUsesASanitizedException() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

@@ -6,6 +6,7 @@ import { fetchSessions, fetchSessionDetail } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { resolveListPage } from '../utils/listQuery';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { openTraceDetail } from '../utils/nav';
 
 /**
  * 会话回放页 — 筛选栏 + 列表 + 全屏 Modal
@@ -102,7 +103,7 @@ function SessionViewerPage() {
 
   const handleTraceClick = useCallback((traceId) => {
     if (traceId) {
-      window.location.href = `/trace?traceId=${encodeURIComponent(traceId)}`;
+      openTraceDetail(traceId);
     }
   }, []);
 

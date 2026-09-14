@@ -1,10 +1,12 @@
 package com.observability.alert;
 
 import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.CatalogAlertThresholds;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.MetricQueryResult;
+import com.observability.metrics.MetricThresholdEvaluator;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -92,6 +94,40 @@ class AlertRuleContractTest {
         assertThat(recovered.action()).isEqualTo(AlertLifecycleStateMachine.Action.RESOLVE);
         assertThat(recovered.fingerprint()).isEqualTo(firing.fingerprint());
         assertThat(repeatedRecovery.action()).isEqualTo(AlertLifecycleStateMachine.Action.NONE);
+    }
+
+    @Test
+    void workbookSloRoundOneBindsAlertThresholdsAndLeavesObservationOnlyMetricsInactive() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricThresholdEvaluator evaluator = new MetricThresholdEvaluator();
+
+        // RUN-003 is "越低越好" (HIGH_BAD): the workbook lands the P95 pair as the machine-readable
+        // contract (warning 5000 ms, critical 10000 ms), breach on the upper side. The P50/P99 pairs
+        // live in the「目标/阈值」note column only and do not feed target_status or the operator.
+        CatalogAlertThresholds.Bound run003Warning =
+                CatalogAlertThresholds.bind(catalog, evaluator, "RUN-003", "WARNING");
+        assertThat(run003Warning.active()).isTrue();
+        assertThat(run003Warning.threshold()).isEqualTo(5000d);
+        assertThat(run003Warning.operator()).isEqualTo("GTE");
+        CatalogAlertThresholds.Bound run003Critical =
+                CatalogAlertThresholds.bind(catalog, evaluator, "RUN-003", "CRITICAL");
+        assertThat(run003Critical.threshold()).isEqualTo(10000d);
+
+        // AGT-002 is "越高越好" (LOW_BAD): the percent pair is scaled to 0.97 / 0.95, breach below.
+        CatalogAlertThresholds.Bound agt002Warning =
+                CatalogAlertThresholds.bind(catalog, evaluator, "AGT-002", "WARNING");
+        assertThat(agt002Warning.active()).isTrue();
+        assertThat(agt002Warning.threshold()).isEqualTo(0.97d);
+        assertThat(agt002Warning.operator()).isEqualTo("LTE");
+
+        // REL-016 is observation-only (request-spike rate). It has no expressible target, so the
+        // engine must keep reporting SLO_INACTIVE instead of borrowing an unrelated bound.
+        assertThat(CatalogAlertThresholds.bind(catalog, evaluator, "REL-016", "WARNING").active())
+                .isFalse();
+
+        // A metric with no workbook SLO pair stays inactive as well.
+        assertThat(CatalogAlertThresholds.bind(catalog, evaluator, "BUS-009", "WARNING").active())
+                .isFalse();
     }
 
     private AlertRuleDefinition modelErrorRule(Duration forDuration) {

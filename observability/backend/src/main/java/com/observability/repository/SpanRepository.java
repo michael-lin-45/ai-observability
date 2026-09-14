@@ -200,4 +200,19 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
     @Query(value = "SELECT COUNT(DISTINCT trace_id) FROM spans WHERE operation_name LIKE :prefix AND start_time >= :from", nativeQuery = true)
     long countDistinctTraceByOpNamePrefixSince(@Param("prefix") String prefix, @Param("from") Instant from);
 
+    /**
+     * Lightweight projection of LLM call spans used by the SQL fallback for
+     * REL-018.  ObsChatModel names one span per provider call as
+     * {@code <agent>-LLM:<model>} and marks provider errors/empty answers with
+     * statusCode=ERROR and/or an {@code error.type} attribute.  Selecting only
+     * the four required columns avoids loading unrelated trace payloads.
+     */
+    @Query(value = "SELECT start_time, operation_name, status_code, attributes FROM spans "
+            + "WHERE start_time >= :from AND start_time <= :to "
+            + "AND (operation_name LIKE '%-LLM:%' OR operation_name LIKE 'llm:%') "
+            + "ORDER BY start_time ASC", nativeQuery = true)
+    List<Object[]> findLlmCallSamplesBetween(
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
 }

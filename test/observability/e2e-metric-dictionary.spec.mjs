@@ -12,10 +12,22 @@ function data(body) {
   return body?.data ?? body;
 }
 
-async function openDictionary(page) {
+async function currentDraftCount(request) {
+  const response = await request.get(`${api}/metric-dictionary/entries?page=0&size=1`);
+  expect(response.ok()).toBeTruthy();
+  const body = data(await response.json());
+  return Number(body?.total || 0);
+}
+
+async function openDictionary(page, request) {
   await page.goto(`${ui}/metric-dictionary`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   await expect(page.getByTestId('metric-dictionary-page')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('dictionary-total')).toHaveText('95', { timeout: 30_000 });
+  // The catalog is versioned and may grow (RUN-008 was added after the original
+  // 95-item baseline). Compare the summary with the live draft envelope instead
+  // of freezing an obsolete count in the browser contract.
+  const expected = await currentDraftCount(request);
+  await expect(page.getByTestId('dictionary-total')).toHaveText(String(expected), { timeout: 30_000 });
+  return expected;
 }
 
 async function closeImport(page) {
@@ -25,10 +37,10 @@ async function closeImport(page) {
 
 test.beforeAll(() => fs.mkdirSync(artifacts, { recursive: true }));
 
-test('页面、菜单顺序、组合筛选和多种视口布局无整页横向溢出', async ({ page }) => {
+test('页面、菜单顺序、组合筛选和多种视口布局无整页横向溢出', async ({ page, request }) => {
   const unexpectedConsoleErrors = [];
   page.on('console', (entry) => { if (entry.type() === 'error') unexpectedConsoleErrors.push(entry.text()); });
-  await openDictionary(page);
+  await openDictionary(page, request);
 
   const displayConfig = page.getByText('指标展示配置', { exact: true });
   const dictionary = page.getByText('指标字典', { exact: true }).first();
@@ -77,7 +89,14 @@ test('页面、菜单顺序、组合筛选和多种视口布局无整页横向�
 });
 
 test('草稿新建删除、编辑发布，并从历史版本恢复原定义', async ({ page, request }) => {
-  await openDictionary(page);
+  await openDictionary(page, request);
+
+  // 用例末尾要把字典恢复到「进入本用例之前」的状态，所以基线必须在动手改动之前抓取。
+  // 禁止硬编码 2026-09-11.1（功能发布基线）——那会把功能基线之后入库的内容（如 SLO 阈值回灌）
+  // 一起回滚掉，等于每次跑 E2E 都静默销毁一版字典数据。见设计 28 §问题处理及跟踪记录 Q13。
+  const versionsBefore = data(await (await request.get(`${api}/metric-dictionary/versions`)).json());
+  const baseline = versionsBefore.find((version) => version.state === 'ACTIVE');
+  expect(baseline, '字典必须存在 ACTIVE 版本，否则用例无法回滚到测试前状态').toBeTruthy();
 
   await page.getByRole('button', { name: '新建指标' }).click();
   await page.getByLabel('指标 ID').fill('TST-001');
@@ -110,9 +129,6 @@ test('草稿新建删除、编辑发布，并从历史版本恢复原定义', as
   const publishedRows = Array.isArray(activeAfterPublish) ? activeAfterPublish : activeAfterPublish.metrics;
   expect(publishedRows.find((row) => row.metricId === 'RUN-024')?.displayName).toBe('单轮交互平均总Token（E2E）');
 
-  const versions = data(await (await request.get(`${api}/metric-dictionary/versions`)).json());
-  const baseline = versions.find((version) => version.versionCode === '2026-09-11.1');
-  expect(baseline).toBeTruthy();
   const draft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
   let response = await request.post(`${api}/metric-dictionary/restore`, {
     data: { versionId: baseline.id, revision: draft.revision },
@@ -120,7 +136,7 @@ test('草稿新建删除、编辑发布，并从历史版本恢复原定义', as
   expect(response.ok(), await response.text()).toBeTruthy();
   const restoredDraft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
   response = await request.post(`${api}/metric-dictionary/publish`, {
-    data: { revision: restoredDraft.revision, changeSummary: 'E2E 恢复 2026-09-11.1 基线' },
+    data: { revision: restoredDraft.revision, changeSummary: `E2E 恢复进入用例前的 ACTIVE 基线 ${baseline.versionCode}` },
   });
   expect(response.ok(), await response.text()).toBeTruthy();
   const activeAfterRestore = data(await (await request.get(`${api}/metrics/catalog?includeLow=true`)).json());
@@ -128,8 +144,8 @@ test('草稿新建删除、编辑发布，并从历史版本恢复原定义', as
   expect(restoredRows.find((row) => row.metricId === 'RUN-024')?.displayName).toBe('单轮交互平均总Token');
 });
 
-test('导出 XLSX 后整表预检和提交保持零差异', async ({ page }) => {
-  await openDictionary(page);
+test('导出 XLSX 后整表预检和提交保持零差异', async ({ page, request }) => {
+  await openDictionary(page, request);
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出 ACTIVE' }).click();
   const download = await downloadPromise;
@@ -147,14 +163,14 @@ test('导出 XLSX 后整表预检和提交保持零差异', async ({ page }) => 
   await closeImport(page);
 });
 
-test('损坏的 XLSX 被拒绝且草稿仍为 95 项', async ({ page }) => {
+test('损坏的 XLSX 被拒绝且草稿仍为当前项数', async ({ page, request }) => {
   const invalidPath = path.join(artifacts, 'invalid.xlsx');
   fs.writeFileSync(invalidPath, 'not-an-xlsx');
-  await openDictionary(page);
+  const expected = await openDictionary(page, request);
   await page.getByRole('button', { name: '导入整表' }).click();
   await page.locator('input[type=file]').setInputFiles(invalidPath);
   await page.getByRole('button', { name: '预检文件' }).click();
   await expect(page.getByText(/请求失败|failed|指标字典|workbook/i).last()).toBeVisible({ timeout: 30_000 });
   await closeImport(page);
-  await expect(page.getByTestId('dictionary-total')).toHaveText('95');
+  await expect(page.getByTestId('dictionary-total')).toHaveText(String(expected));
 });

@@ -110,7 +110,7 @@ public class MetricsQueryController {
     }
 
     /**
-     * 指标字典（支撑「指标实时监控」页：字典检索与覆盖治理）。
+     * 指标字典（支撑「指标监控」页：字典检索与覆盖治理）。
      *
      * @param includeLow 是否包含 LOW 优先级灰标指标；默认 false（仅 STANDARD=89 项）
      * @param dimension  可选 D1-D7 过滤
@@ -195,8 +195,8 @@ public class MetricsQueryController {
                 }
                 metricIds.add(metricId.trim());
             }
-            if (metricIds.isEmpty() || metricIds.size() > 95) {
-                throw new IllegalArgumentException("Metric batch must contain 1 to 95 unique IDs");
+            if (metricIds.isEmpty() || metricIds.size() > metricCatalog.listCatalog().size()) {
+                throw new IllegalArgumentException("Metric batch must contain 1 to catalog-size unique IDs");
             }
             Instant effectiveTo = request.to() == null ? alignedNow() : request.to();
             Instant effectiveFrom = request.from() == null

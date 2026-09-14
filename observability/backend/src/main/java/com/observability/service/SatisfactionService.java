@@ -3,6 +3,7 @@ package com.observability.service;
 import com.observability.model.Session;
 import com.observability.model.SessionTurn;
 import com.observability.model.AnswerFeedback;
+import com.observability.model.AnswerPresented;
 import com.observability.repository.AnswerPresentedRepository;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
@@ -155,21 +156,30 @@ public class SatisfactionService {
         }
         try {
             Session session = sessionRepository.findBySessionId(normalizedSessionId).orElse(null);
-            if (session == null) {
-                log.warn("[Satisfaction] Session not found for answer feedback: {}", normalizedSessionId);
-                return false;
+            String userIdHash;
+            if (answerPresentedRepository != null) {
+                List<AnswerPresented> presented = answerPresentedRepository
+                        .findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc(
+                                normalizedSessionId, normalizedAnswerId);
+                if (presented == null || presented.isEmpty()) {
+                    log.warn("[Satisfaction] Answer was not presented: sessionId={}, answerId={}",
+                            normalizedSessionId, normalizedAnswerId);
+                    return false;
+                }
+                userIdHash = presented.get(0).getUserIdHash();
+                if (userIdHash == null || userIdHash.isBlank()) {
+                    userIdHash = sha256("anonymous:" + normalizedSessionId);
+                }
+            } else {
+                if (session == null) {
+                    log.warn("[Satisfaction] Session not found for answer feedback: {}", normalizedSessionId);
+                    return false;
+                }
+                String userId = session.getUserId();
+                userIdHash = userId == null || userId.isBlank()
+                        ? sha256("anonymous:" + normalizedSessionId)
+                        : sha256(userId.trim());
             }
-            if (answerPresentedRepository != null
-                    && !answerPresentedRepository.existsBySessionIdAndAnswerId(
-                            normalizedSessionId, normalizedAnswerId)) {
-                log.warn("[Satisfaction] Answer was not presented: sessionId={}, answerId={}",
-                        normalizedSessionId, normalizedAnswerId);
-                return false;
-            }
-            String userId = session.getUserId();
-            String userIdHash = userId == null || userId.isBlank()
-                    ? sha256("anonymous:" + normalizedSessionId)
-                    : sha256(userId.trim());
             Instant now = Instant.now();
             AnswerFeedback feedback = answerFeedbackRepository
                     .findByAnswerIdAndUserIdHash(normalizedAnswerId, userIdHash)

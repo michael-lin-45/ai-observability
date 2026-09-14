@@ -52,7 +52,9 @@ class DisplayConfigServiceTest {
         assertThat(primaryExpr("C", "用户反馈")).isEqualTo("QLT-023");
         assertThat(primaryExpr("C", "检索空结果")).isEqualTo("QLT-011");
         assertThat(cardTitles("E")).containsExactly("向量检索耗时", "Rerank 耗时");
-        assertThat(primaryExpr("B", "Token 消耗")).isEqualTo("RUN-014");
+        assertThat(cardTitles("B")).contains("单轮交互平均总Token");
+        assertThat(primaryExpr("B", "单轮交互平均总Token")).isEqualTo("RUN-024");
+        assertThat(secondaryExprs("B", "单轮交互平均总Token")).containsExactly("RUN-014");
         assertThat(doc.monitor().hiddenMetricIds()).contains("QLT-003", "BUS-020");
         assertThat(doc.monitor().hiddenMetricIds()).doesNotContain("USG-001", "BUS-001");
         assertThat(stored.get()).isNotNull();
@@ -184,7 +186,7 @@ class DisplayConfigServiceTest {
     }
 
     @Test
-    void migratesAdditiveTokenPrimaryToRun014() {
+    void migratesLegacyTokenCardToRun024() {
         DisplayConfigDocument current = service.getOrCreate();
         var zoneB = current.dashboard().zones().stream()
                 .filter(zone -> "B".equals(zone.id()))
@@ -207,8 +209,8 @@ class DisplayConfigServiceTest {
                 new DisplayConfigDocument.DashboardSpec(zones), current.monitor()));
 
         DisplayConfigDocument migrated = service.getOrCreate();
-        assertThat(primaryExpr("B", "Token 消耗")).isEqualTo("RUN-014");
-        assertThat(secondaryExprs("B", "Token 消耗")).containsExactly("RUN-011", "RUN-012");
+        assertThat(primaryExpr("B", "单轮交互平均总Token")).isEqualTo("RUN-024");
+        assertThat(secondaryExprs("B", "单轮交互平均总Token")).containsExactly("RUN-014");
         assertThat(migrated.version()).isGreaterThan(current.version());
     }
 
@@ -248,7 +250,7 @@ class DisplayConfigServiceTest {
                         List.of()),
                 new DisplayConfigDocument.CardSpec(
                         "d-handoff", "转人工", null,
-                        new DisplayConfigDocument.ExprSpec("BUS-001", "主动转人工会话"),
+                        new DisplayConfigDocument.ExprSpec("BUS-001", "主动转人工次数"),
                         List.of())));
         var zones = current.dashboard().zones().stream()
                 .map(zone -> "D".equals(zone.id()) ? oldD : zone)

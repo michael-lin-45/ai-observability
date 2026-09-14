@@ -150,3 +150,66 @@ test('normalizes the millisecond display unit to ms in both value and sub lines'
   expect(presented.subLines[0]).toContain('604ms');
   expect(presented.subLines.join(' ')).not.toContain('毫秒');
 });
+
+// ── Q4：主指标 label 从"死配置"变成大屏可见的一行文案 ──────────────────────────
+// 背景：a-health 卡 primary.expr=AGT-002（Agent 执行成功率）却挂着 label「服务异常报错率」，
+// 因为 primary.label 全站不渲染、展示配置页也不给编辑入口，错配长期无人发现。
+
+test('surfaces the primary short label that names the card main number', () => {
+  const presented = presentDashboardCard(
+    { title: '访问用户量', primary: { expr: 'USG-001', label: 'UV' }, secondary: [] },
+    { value: 3, secondary: [] },
+    CATALOG,
+  );
+  expect(presented.primaryLabel).toBe('UV');
+});
+
+test('keeps the primary label line empty when unconfigured instead of falling back to the catalog name', () => {
+  // a-health 清空 primary.label 后的形状：主数值下方不再多一行，
+  // 但副行仍然是"空标签回落目录名"的老口径，两处行为必须分开。
+  const presented = presentDashboardCard(
+    {
+      title: '运行健康',
+      primary: { expr: 'AGT-002', label: '' },
+      secondary: [{ expr: 'REL-005', label: '' }],
+    },
+    { value: 1, secondary: [{ value: 0 }] },
+    CATALOG,
+  );
+  expect(presented.primaryLabel).toBe('');
+  expect(presented.subLines.join(' ')).toContain('服务异常报错率');
+});
+
+test('avoids repeating the card title as the primary label', () => {
+  const presented = presentDashboardCard(
+    { title: '提问次数', primary: { expr: 'USG-003', label: '提问次数' }, secondary: [] },
+    { value: 58, secondary: [] },
+    CATALOG,
+  );
+  expect(presented.primaryLabel).toBe('');
+});
+
+test('avoids repeating the catalog title when the card has no short title of its own', () => {
+  const presented = presentDashboardCard(
+    { title: '', primary: { expr: 'AGT-002', label: 'Agent 执行成功率' }, secondary: [] },
+    { value: 1, secondary: [] },
+    CATALOG,
+  );
+  expect(presented.title).toBe('Agent 执行成功率');
+  expect(presented.primaryLabel).toBe('');
+});
+
+test('drops primary labels that only restate the formula or the metric id', () => {
+  const asMetricId = presentDashboardCard(
+    { title: '耗时', primary: { expr: 'RUN-003', label: 'RUN-003' }, secondary: [] },
+    { value: 1, secondary: [] },
+    CATALOG,
+  );
+  const asPercentileExpr = presentDashboardCard(
+    { title: '首个可见内容', primary: { expr: 'P95(RUN-003)', label: 'P95(RUN-003)' }, secondary: [] },
+    { value: 1, secondary: [] },
+    CATALOG,
+  );
+  expect(asMetricId.primaryLabel).toBe('');
+  expect(asPercentileExpr.primaryLabel).toBe('');
+});

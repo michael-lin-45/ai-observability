@@ -15,12 +15,16 @@ import { formatChartNumber, isDiscreteDisplayUnit } from '../pages/metric-monito
  *
  * Props:
  * - label: 指标名称
+ * - primaryLabel: 主指标短标签（大号数字是什么指标），空则不渲染（由 presentDashboardCard 判定）
  * - icon: 图标（emoji 字符串）
  * - value: 主数值
  * - unit: 单位
- * - delta: 环比变化文本（如 '↑ 12.3%'）
- * - deltaUp: true=红色箭头（变差）, false=绿色箭头（变好）, null=无箭头
- * - deltaNote: 变化说明（如 '较昨日'）
+ * - delta: 环比变化文本（如 '↑ 12.3%'）。**锚定在曲线区块的右上角**（`position:'absolute'; top:0; right:0`，
+ *   见 `data-testid="card-spark-block"`），与曲线顶部的距离是固定值 —— 因此**不受主数值下方 0~2 行副指标的影响**，
+ *   永远贴着曲线。不再是卡片左侧的独立描述行，也不再挂在主数值那一行（挂数值行时，副指标一多就把 delta 顶离曲线）。
+ *   无曲线数据时退化为单独的右对齐小字行。
+ * - deltaUp: true=红色（变差）, false=绿色（变好）, null=灰色（仅观察）
+ * - deltaNote: 变化口径说明（如 '所选时间内'）—— 只在 delta 的 tooltip 里出现，不占卡片正面
  * - subLines: 副指标文本数组（一行一项，由大屏 presentDashboardCard 生成）
  * - sparkData: mini spark 数据 number[]
  * - sparkColor: mini spark 颜色
@@ -36,6 +40,7 @@ function formatCardValue(value, unit) {
 
 function MetricCard({
   label,
+  primaryLabel,
   icon,
   value,
   unit,
@@ -51,6 +56,22 @@ function MetricCard({
   emptyText = '暂无',
   title,
 }) {
+  const hasSpark = !empty && Array.isArray(sparkData) && sparkData.length > 0;
+  // 语义色：变差=红、变好=绿、仅观察=灰（与卡片内其它红绿保持同一套 token）
+  const deltaColor = deltaUp === true ? '#ff4d4f'
+    : deltaUp === false ? '#52c41a'
+    : 'rgba(0,0,0,.45)';
+  // 标注文字样式（两处复用：曲线右上角的绝对定位版 + 无曲线时的右对齐行版）
+  const deltaTextStyle = {
+    fontSize: 11,
+    fontFamily: "'JetBrains Mono', monospace",
+    color: deltaColor,
+    whiteSpace: 'nowrap',
+    lineHeight: 1.2,
+  };
+  // 曲线顶部相对区块顶部的固定偏移：标注行高 11px × 1.2 ≈ 13.2px，取 15px ⇒ 标注底边距曲线顶约 2px。
+  // 这个距离是**常量**，不随卡片内容变化，所以 delta 永远贴着曲线右上角。
+  const DELTA_BAND = 15;
   return (
     <div
       title={title || undefined}
@@ -95,47 +116,56 @@ function MetricCard({
         </span>
       </div>
 
-      {/* 主数值 */}
-      {empty ? (
-        <div
-          style={{
-            fontSize: 28,
-            fontWeight: 700,
-            lineHeight: 1.2,
-            color: 'rgba(0,0,0,.25)',
-          }}
-        >
-          {emptyText}
-        </div>
-      ) : (
-        <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2, color: 'rgba(0,0,0,.88)' }}>
-          {formatCardValue(value, unit)}
-          {unit && (
-            <span style={{ fontSize: 13, fontWeight: 400, color: 'rgba(0,0,0,.45)', marginLeft: 4 }}>
-              {unit}
+      {/* 主数值 + 单位（变化标注不在这行：见下方曲线区块，避免被副指标顶离曲线） */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, minWidth: 0 }}>
+        {empty ? (
+          <span
+            style={{
+              fontSize: 28,
+              fontWeight: 700,
+              lineHeight: 1.2,
+              color: 'rgba(0,0,0,.25)',
+            }}
+          >
+            {emptyText}
+          </span>
+        ) : (
+          <>
+            <span
+              style={{
+                fontSize: 28,
+                fontWeight: 700,
+                lineHeight: 1.2,
+                color: 'rgba(0,0,0,.88)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {formatCardValue(value, unit)}
             </span>
-          )}
-        </div>
-      )}
+            {unit && (
+              <span
+                style={{
+                  fontSize: 13,
+                  fontWeight: 400,
+                  color: 'rgba(0,0,0,.45)',
+                  marginBottom: 3,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {unit}
+              </span>
+            )}
+          </>
+        )}
+        {/* 变化标注不在这行：它锚定在曲线区块的右上角（见下方 card-spark-block），
+            否则主数值下方每多一行副指标，就会把 delta 往远离曲线的方向顶一次。
+            「所选时间内」这类口径说明只进 tooltip，不在卡片正面占字。 */}
+      </div>
 
-      {/* 环比变化 */}
-      {delta && (
-        <div
-          style={{
-            fontSize: 12,
-            marginTop: 4,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            color: deltaUp === true ? '#ff4d4f'
-              : deltaUp === false ? '#52c41a'
-              : 'rgba(0,0,0,.45)',
-          }}
-        >
-          {delta}
-          {deltaNote && (
-            <span style={{ color: 'rgba(0,0,0,.45)' }}>{deltaNote}</span>
-          )}
+      {/* 主指标短标签：说明上面的大号数字是什么指标（未配置/与标题重复时不渲染） */}
+      {primaryLabel && (
+        <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginTop: 2 }}>
+          {primaryLabel}
         </div>
       )}
 
@@ -152,10 +182,35 @@ function MetricCard({
         <code style={{ fontSize: 9, color: '#8c8c8c', marginTop: 2 }}>{metricId}</code>
       )}
 
-      {/* Mini Spark 折线图 */}
-      {!empty && Array.isArray(sparkData) && sparkData.length > 0 && (
-        <div style={{ height: 32, marginTop: 4 }}>
-          <MiniSpark data={sparkData} color={sparkColor} />
+      {/* 曲线区块：变化标注锚在本区块的**右上角**（固定距离），因而永远紧贴曲线 ——
+          与主数值下方挂了 0 行还是 2 行副指标完全无关（挂在数值行的写法就会被副指标顶离曲线）。
+          曲线本身仍是整行宽度：标注只向上吃一条纵向预留带，不占横向空间。 */}
+      {hasSpark && (
+        <div data-testid="card-spark-block" style={{ position: 'relative', marginTop: 4, minWidth: 0 }}>
+          {delta && (
+            <span
+              data-testid="card-delta"
+              title={deltaNote || undefined}
+              style={{ ...deltaTextStyle, position: 'absolute', top: 0, right: 0 }}
+            >
+              {delta}
+            </span>
+          )}
+          <div
+            data-testid="card-spark"
+            style={{ height: 32, marginTop: delta ? DELTA_BAND : 0, minWidth: 0 }}
+          >
+            <MiniSpark data={sparkData} color={sparkColor} />
+          </div>
+        </div>
+      )}
+
+      {/* 无曲线数据时标注无处可锚，退化为单独的右对齐小字行 */}
+      {!hasSpark && delta && (
+        <div data-testid="card-delta-row" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+          <span data-testid="card-delta" title={deltaNote || undefined} style={deltaTextStyle}>
+            {delta}
+          </span>
         </div>
       )}
     </div>

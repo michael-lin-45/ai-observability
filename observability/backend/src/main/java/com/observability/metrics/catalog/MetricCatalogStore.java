@@ -23,9 +23,14 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class MetricCatalogStore {
+
+    private static final Pattern VERSION_NUMBER = Pattern.compile("\\d+");
 
     private final MetricCatalogVersionRepository versions;
     private final MetricCatalogEntryRepository entries;
@@ -85,6 +90,66 @@ public class MetricCatalogStore {
     @Transactional
     public void initializeRuntimeCatalog() {
         initializeIfEmpty();
+        MetricCatalogVersionRecord active = versions.findByState("ACTIVE")
+                .orElseThrow(() -> new IllegalStateException("Active metric catalog version is missing"));
+        int embeddedVsPersisted = compareCatalogVersions(
+                embeddedCatalog.catalogVersion(), active.getVersionCode());
+        if (embeddedVsPersisted > 0) {
+            promoteEmbeddedCatalog(active);
+            return;
+        }
+
+        // 管理页面可能已经发布了比代码内嵌 YAML 更新的版本。重启时必须从 H2
+        // 恢复运行时快照，否则“页面 ACTIVE”和查询实际使用的目录会再次分裂。
+        List<MetricCatalogDocument> documents = listAll(active.getId());
+        embeddedCatalog.replaceSnapshot(embeddedCatalog.prepareSnapshot(
+                active.getVersionCode(), active.getSourceSha256(),
+                active.getContentSha256(), documents));
+    }
+
+    private void promoteEmbeddedCatalog(MetricCatalogVersionRecord legacyActive) {
+        List<MetricCatalogDocument> documents = embeddedCatalog.listCatalog().stream()
+                .map(entry -> MetricCatalogDocument.fromEntry(entry, objectMapper))
+                .toList();
+        Instant now = clock.instant();
+
+        legacyActive.setState("ARCHIVED");
+        versions.save(legacyActive);
+        versions.findByState("DRAFT").ifPresent(draft -> {
+            draft.setState("SUPERSEDED");
+            versions.save(draft);
+        });
+
+        MetricCatalogVersionRecord active = version(
+                embeddedCatalog.catalogVersion(), "ACTIVE", "BOOTSTRAP_YAML",
+                embeddedCatalog.sourceSha256(), legacyActive.getId(), documents, now);
+        saveEntries(active.getId(), documents);
+        MetricCatalogVersionRecord draft = version(
+                embeddedCatalog.catalogVersion() + "-draft", "DRAFT", "MANUAL",
+                embeddedCatalog.sourceSha256(), active.getId(), documents, now);
+        saveEntries(draft.getId(), documents);
+    }
+
+    static int compareCatalogVersions(String left, String right) {
+        List<Integer> leftParts = versionNumbers(left);
+        List<Integer> rightParts = versionNumbers(right);
+        int size = Math.max(leftParts.size(), rightParts.size());
+        for (int index = 0; index < size; index++) {
+            int leftValue = index < leftParts.size() ? leftParts.get(index) : 0;
+            int rightValue = index < rightParts.size() ? rightParts.get(index) : 0;
+            int compared = Integer.compare(leftValue, rightValue);
+            if (compared != 0) return compared;
+        }
+        return 0;
+    }
+
+    private static List<Integer> versionNumbers(String version) {
+        List<Integer> numbers = new ArrayList<>();
+        Matcher matcher = VERSION_NUMBER.matcher(version == null ? "" : version);
+        while (matcher.find()) {
+            numbers.add(Integer.parseInt(matcher.group()));
+        }
+        return numbers;
     }
 
     @Transactional(readOnly = true)

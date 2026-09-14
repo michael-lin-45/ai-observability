@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons';
 import LiveIndicator from './LiveIndicator';
 import { useAppContext } from '../context/AppContext';
+import useAiInsightsEnabled from '../hooks/useAiInsightsEnabled';
 
 const { Sider } = Layout;
 
@@ -24,8 +25,11 @@ const { Sider } = Layout;
  *
  * 监控组：总览 / 会话 / 链路 / AI洞察 / 日志
  * 管理组：告警规则 / 系统设置
+ *
+ * @param {number} alertCount        未处理告警数（告警规则 badge）
+ * @param {boolean} aiInsightsEnabled 「AI 洞察」显隐（系统设置可切）；false 时整项不渲染
  */
-function getMenuItems(alertCount) {
+function getMenuItems(alertCount, aiInsightsEnabled = true) {
   return [
     {
       type: 'group',
@@ -47,15 +51,17 @@ function getMenuItems(alertCount) {
           icon: <ApartmentOutlined />,
           label: '链路追踪',
         },
-        {
-          key: '/insight',
-          icon: <BulbOutlined />,
-          label: 'AI 洞察',
-        },
+        ...(aiInsightsEnabled
+          ? [{
+              key: '/insight',
+              icon: <BulbOutlined />,
+              label: 'AI 洞察',
+            }]
+          : []),
         {
           key: '/catalog',
           icon: <LineChartOutlined />,
-          label: '指标实时监控',
+          label: '指标监控',
         },
         {
           key: '/logs',
@@ -104,6 +110,7 @@ function Sidebar({ collapsed = false }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { state } = useAppContext();
+  const aiInsightsEnabled = useAiInsightsEnabled();
 
   // 提取一级路径作为 selectedKey
   const selectedKey = '/' + location.pathname.split('/')[1];
@@ -179,7 +186,7 @@ function Sidebar({ collapsed = false }) {
         theme="dark"
         selectedKeys={[selectedKey]}
         onClick={handleClick}
-        items={getMenuItems(state.alertCount)}
+        items={getMenuItems(state.alertCount, aiInsightsEnabled)}
         style={{
           flex: 1,
           background: 'transparent',

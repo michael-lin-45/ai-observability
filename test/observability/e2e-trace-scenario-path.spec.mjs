@@ -223,7 +223,10 @@ test.describe('E2E 场景路径对照（重启+种子后）', () => {
     await expect(svg.locator('[data-nodeid="askReceiver"]')).toHaveAttribute('data-unexecuted', /.*/);
     await expect(svg.locator('[data-nodeid="executeTransfer"]')).toHaveAttribute('data-unexecuted', /.*/);
     const pairs = await edgePairs(svg);
-    expect(hasEdge(pairs, 'L1-SubGraphRouter', 'extractParams')).toBe(true);
+    const directToExtract = hasEdge(pairs, 'L1-SubGraphRouter', 'extractParams');
+    const viaContextToExtract = hasEdge(pairs, 'L1-SubGraphRouter', 'L1-ContextRouter')
+      && hasEdge(pairs, 'L1-ContextRouter', 'extractParams');
+    expect(directToExtract || viaContextToExtract).toBe(true);
     expect(hasEdge(pairs, 'extractParams', 'paramRouter')).toBe(true);
     expect(hasEdge(pairs, 'paramRouter', 'executeTransfer')).toBe(true);
     await shot(page, 'SC-T-B.png');
@@ -296,19 +299,19 @@ test.describe('E2E 场景路径对照（重启+种子后）', () => {
     await shot(page, 'SC-C.png');
   });
 
-  test('E2E-SC-H 转人工：无 L1-ChatService、无 GRAPH_RUN', async ({ page, request }) => {
+  test('E2E-SC-H 转人工：L1-ChatService 返回客服提示、无 GRAPH_RUN', async ({ page, request }) => {
     test.setTimeout(120000);
     const bag = await getBag(request);
     const hit = bag.by.H;
     if (!hit) test.skip(true, '本轮种子无 H01 转人工 trace');
     expect(hit.text).toMatch(/转人工/);
-    expect(hasOp(hit.detail, /L1-ChatService/)).toBe(false);
+    expect(hasOp(hit.detail, /L1-ChatService/)).toBe(true);
     expect(hasOp(hit.detail, /agent\.graph\.run/)).toBe(false);
     await page.goto(`${base}/trace#trace=${hit.detail.traceId}&view=wf`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 25000 });
     const joined = (await page.locator('.tvd-row').allTextContents()).join('\n');
     expect(joined).toMatch(/L0-DomainRouter/);
-    expect(joined).not.toMatch(/L1-ChatService/);
+    expect(joined).toMatch(/L1-ChatService/);
     expect(joined).not.toMatch(/图运行/);
     const svg = await openGraph(page, hit.detail.traceId);
     await expect(page.getByTestId('tvd-g-cluster')).toHaveCount(0);

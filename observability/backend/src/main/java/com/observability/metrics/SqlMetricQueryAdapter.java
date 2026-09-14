@@ -106,6 +106,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(query.metricId());
         MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
         Duration window = parseWindow(query.window());
+        if (RagHitRateProjection.DERIVED_METRIC_ID.equals(query.metricId())) {
+            return queryRagHitRate(query, directoryStatus, window);
+        }
         Instant fetchFrom = query.from().minus(window.multipliedBy(2));
         Set<String> governedNames = catalog.physicalCanonicalNames(query.metricId());
         List<MetricFact> facts = deduplicateFacts(repository
@@ -149,15 +152,18 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         }
         points.sort(Comparator.comparing(MetricPoint::timestamp)
                 .thenComparing(point -> canonicalTags(point.tags())));
-        List<Instant> observingTimes = points.stream()
+        points = points.stream()
+                // Keep SQL and Prometheus query ports on the same contract:
+                // empty timer heartbeats are not data points and cannot produce
+                // a curve or make a NO_DATA response look populated.
                 .filter(MetricPoint::hasObservation)
+                .toList();
+        if (points.isEmpty()) {
+            return noData(query);
+        }
+        List<Instant> observingTimes = points.stream()
                 .map(MetricPoint::timestamp)
                 .toList();
-        if (observingTimes.isEmpty()) {
-            return new MetricQueryResult(
-                    query.metricId(), query.canonicalName(), query.window(), points,
-                    MetricDataStatus.NO_DATA, null, -1, "sql");
-        }
         Instant latestObservedAt = facts.stream()
                 .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
                 .filter(fact -> observingTimes.stream().anyMatch(time ->
@@ -182,6 +188,88 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         return new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(), points,
                 status, latestObservedAt, freshness, "sql");
+    }
+
+    /**
+     * Materialize QLT-011 from the raw binary RAG hit samples.  The raw meter
+     * is kept outside the 96-item catalog because it is an input signal, not a
+     * user-facing metric.  Samples are aggregated per collection first (so
+     * cumulative series never subtract against another collection), then
+     * combined and inverted to empty-result rate.
+     */
+    private MetricQueryResult queryRagHitRate(
+            MetricQuery query, MetricDataStatus directoryStatus, Duration window) {
+        Instant fetchFrom = query.from().minus(window.multipliedBy(2));
+        List<MetricFact> facts = deduplicateFacts(repository
+                .findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
+                        RagHitRateProjection.RAW_METRIC_ID, fetchFrom, query.to())
+                .stream()
+                .filter(fact -> RagHitRateProjection.RAW_CANONICAL_NAME.equals(fact.getCanonicalName()))
+                .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
+                .toList(), RagHitRateProjection.RAW_CANONICAL_NAME);
+        if (facts.isEmpty()) {
+            return directoryStatus == null
+                    ? noData(query)
+                    : MetricQueryResult.empty(query, directoryStatus, "sql-rag-derived");
+        }
+
+        Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
+        for (MetricFact fact : facts) {
+            SeriesKey key = new SeriesKey(
+                    readTags(fact.getTagsJson()), fact.getInstrument(),
+                    readDoubleList(fact.getExplicitBoundsJson()));
+            bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
+        }
+
+        List<MetricPoint> points = new ArrayList<>();
+        for (Instant evaluationTime : evaluationTimes(query.from(), query.to(), window)) {
+            double totalCount = 0d;
+            double hitSum = 0d;
+            for (Map.Entry<SeriesKey, List<MetricFact>> entry : bySeries.entrySet()) {
+                MetricPoint raw = aggregateAt(entry.getKey(), entry.getValue(), evaluationTime, window);
+                if (raw == null || raw.count() == null || raw.sum() == null
+                        || !Double.isFinite(raw.count()) || !Double.isFinite(raw.sum())
+                        || raw.count() <= 0d || raw.sum() < 0d || raw.sum() > raw.count()) {
+                    continue;
+                }
+                totalCount += raw.count();
+                hitSum += raw.sum();
+            }
+            if (totalCount <= 0d) {
+                continue;
+            }
+            double emptyCount = totalCount - hitSum;
+            points.add(new MetricPoint(
+                    evaluationTime,
+                    emptyCount / totalCount,
+                    totalCount,
+                    emptyCount,
+                    null,
+                    null,
+                    null,
+                    Map.of()));
+        }
+        if (points.isEmpty()) {
+            return noData(query);
+        }
+
+        points.sort(Comparator.comparing(MetricPoint::timestamp));
+        Instant latestObservedAt = facts.stream()
+                .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
+                .map(MetricFact::getObservedAt)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        if (latestObservedAt == null) {
+            return noData(query);
+        }
+        long freshness = freshnessSeconds(latestObservedAt);
+        Duration allowedFreshness = catalog.freshnessThreshold(
+                query.metricId(), freshnessThreshold);
+        MetricDataStatus status = freshness > allowedFreshness.toSeconds()
+                ? MetricDataStatus.STALE : MetricDataStatus.FRESH;
+        return new MetricQueryResult(
+                query.metricId(), query.canonicalName(), query.window(), points,
+                status, latestObservedAt, freshness, "sql-rag-derived");
     }
 
     private MetricPoint aggregateAt(

@@ -103,9 +103,16 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         }
         List<MetricPoint> points = byPoint.entrySet().stream()
                 .map(entry -> entry.getValue().freeze(entry.getKey().timestamp()))
+                // Recording rules intentionally keep timer count/sum series alive
+                // during idle windows.  Those buckets are not observations and
+                // must not leak into the governed API as phantom points.
+                .filter(MetricPoint::hasObservation)
                 .sorted(java.util.Comparator.comparing(MetricPoint::timestamp)
                         .thenComparing(point -> new TreeMap<>(point.tags()).toString()))
                 .toList();
+        if (points.isEmpty()) {
+            return MetricQueryResult.noData(query, "prometheus");
+        }
         Instant updatedAt = MetricPoint.lastObservationAt(points);
         if (updatedAt == null) {
             return new MetricQueryResult(

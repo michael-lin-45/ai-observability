@@ -8,6 +8,8 @@
  * 组件通过 on(name, handler) 订阅对应事件。
  */
 
+import { getObsAiInsightsEnabled } from '../lib/obsSettings';
+
 const bus = new EventTarget();
 
 /** 内部：派发命名事件 */
@@ -36,8 +38,16 @@ export function sw(target) {
   }
 }
 
-/** 切换 AI 洞察 TAB（如 'diagnosis'），并跳转到洞察页 */
+/**
+ * 切换 AI 洞察 TAB（如 'diagnosis'），并跳转到洞察页。
+ *
+ * 系统设置关闭「AI 洞察」时该深链整体失效（不广播 TAB、不跳路由）——
+ * 这是兜底拦截：可见入口已由各组件自行隐藏，此处防漏网调用把用户送到不存在的页面。
+ */
 export function itab(tabKey) {
+  if (!getObsAiInsightsEnabled()) {
+    return;
+  }
   emit('ai-insights:tab', { tabKey });
   sw('/insight');
 }

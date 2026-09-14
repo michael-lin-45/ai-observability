@@ -1,11 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, ic } from './tvdTokens';
 import {
-  buildBusinessChain, spanForNodeId, FOLDED_KINDS, MAIN_PATH_KINDS, layoutDefinitionGraph,
+  buildBusinessChain, spanForNodeId, layoutDefinitionGraph,
   layoutCompositeRunPath, isCompositeRunPath,
   llmSatellitesOf, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
-  satelliteBoxForAttach, pickSatelliteAttach, satelliteStackH, satelliteExtraBelow,
-  endJoinPath, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
+  satelliteBoxForAttach, pickSatelliteAttach, satelliteStackH, atomicExtraBelow,
+  partitionSerialStub, serialStubGroup, serialStubPad, stubGroupRoundTrip, stubSerialPath,
+  atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
+  endJoinPathAvoiding, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
   GRAPH_GRID_X0, adjacentVisitHit,
 } from './tvdModel';
 
@@ -49,11 +51,6 @@ function withLlmBranches(items, pickSatellites) {
   }));
 }
 
-function atomicSatellitesOf(span) {
-  return (span?.children || []).filter((c) =>
-    !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type));
-}
-
 function clampFitZoom(z) {
   const snapped = Math.round(Number(z) * 20) / 20;
   return Math.min(GRAPH_ZOOM_FIT_MAX, Math.max(GRAPH_ZOOM_MIN, snapped));
@@ -68,9 +65,8 @@ function computeGraphViewBox(items, edges, clusters, endAnchor) {
   for (const it of items || []) {
     const sats = it.llmBranches || [];
     if (!sats.length) continue;
-    const attach = pickSatelliteAttach(it, items, edges);
-    sats.forEach((_, i) => {
-      const box = satelliteBoxForAttach({ x: it.x, y: it.y, w: NODE_W, h: NODE_H }, attach, i);
+    const parent = { x: it.x, y: it.y, w: NODE_W, h: NODE_H, nested: it.nested };
+    atomicSatelliteRects(parent, sats, items, edges).forEach((box) => {
       maxX = Math.max(maxX, box.x + box.w);
       maxY = Math.max(maxY, box.y + box.h);
       minY = Math.min(minY, box.y);
@@ -142,7 +138,7 @@ export default function GraphRunView({
           ? []
           : (ln.slotKind === 'orch'
           ? (ln.llms || [])
-          : (expandAtomic ? atomicSatellitesOf(ln.span) : [])),
+          : (expandAtomic ? orderAtomicSatellites(ln.span) : [])),
         nested: ln.nested || [],
       }));
       const idToIdx = new Map(items.map((it, i) => [it.defNode.id, i]));
@@ -194,21 +190,23 @@ export default function GraphRunView({
         };
       });
       const raw = [...rawAgents, ...rawNodes];
-      const satCounts = {};
-      raw.forEach((it) => {
-        satCounts[it.defNode.id] = it.span ? atomicSatellitesOf(it.span).length : 0;
-      });
       const extraBelowById = {};
-      Object.entries(satCounts).forEach(([id, count]) => {
-        extraBelowById[id] = satelliteExtraBelow(count);
+      const satPadById = {};
+      raw.forEach((it) => {
+        extraBelowById[it.defNode.id] = it.span ? atomicExtraBelow(it.span) : 0;
+        if (expandAtomic && it.span) {
+          const { serial } = partitionSerialStub(atomicSatellitesOf(it.span));
+          if (serial.length) satPadById[it.defNode.id] = serialStubPad(serial.length);
+        }
       });
-      const pickSat = expandAtomic ? atomicSatellitesOf : () => [];
+      const pickSat = expandAtomic ? orderAtomicSatellites : () => [];
       const laid = layoutDefinitionGraph(tvd.graphDef, {
         layerEntries: rawAgents.map((a) => ({ id: a.defNode.id, label: a.defNode.label })),
         executedNodeIds: tvd.occ,
         graphLabel: tvd.graphDef.graphId || tvd.graphDef.name
           || (tvd.spans.find((sp) => sp.type === 'graph') || {}).name,
         extraBelowById,
+        satPadById,
       });
       const byDefId = new Map(raw.map((it) => [it.defNode.id, it]));
       const items = laid.nodes.map((ln, i) => {
@@ -761,13 +759,21 @@ function GraphCanvas({
             return (
               <g pointerEvents="none">
                 {terminals.map((it, i) => {
-                  const midY = it.y + NODE_H / 2;
+                  const { serial } = partitionSerialStub(it.llmBranches || []);
+                  const avoid = serial.length
+                    ? serialStubGroup({ x: it.x, y: it.y, w: NODE_W, h: NODE_H }, serial.length)?.group
+                    : null;
                   return (
                     <path
                       key={`end-arr-${i}`}
                       className="g-edge"
                       data-testid="tvd-g-end-arrow"
-                      d={endJoinPath(it.x + NODE_W, midY, capsuleX, endCy)}
+                      d={endJoinPathAvoiding(
+                        { x: it.x, y: it.y, w: NODE_W, h: NODE_H },
+                        avoid,
+                        capsuleX,
+                        endCy,
+                      )}
                       markerEnd="url(#tvdarr)"
                     />
                   );
@@ -865,44 +871,94 @@ function GraphCanvas({
           {items.flatMap((it) => {
             const sats = it.llmBranches || [];
             if (!sats.length) return [];
-            const attach = pickSatelliteAttach(it, items, edges);
-            return sats.map((llm, i) => {
-              const box = satelliteBoxForAttach({ x: it.x, y: it.y, w: NODE_W, h: NODE_H }, attach, i);
-              const trips = llmRoundTripPaths({ x: it.x, y: it.y }, box, attach);
-              const k = TVD_KIND[llm.type] || TVD_KIND.llm;
-              const satHidden = itemHidden(it) || hidden.has(llm.type);
-              const llmDur = displayDuration(llm, tvd);
-              const llmSub = `${k.label} · ${fmtD(llmDur)}`;
-              return (
+            const parent = { x: it.x, y: it.y, w: NODE_W, h: NODE_H, nested: it.nested };
+            const { serial, rest } = partitionSerialStub(sats);
+            const laid = serialStubGroup(parent, serial.length);
+            const restAttach = serial.length
+              ? { mode: 'side', side: 'right' }
+              : pickSatelliteAttach(it, items, edges);
+            const drawn = [];
+            if (laid) {
+              const trips = stubGroupRoundTrip(parent, laid.group);
+              const satHidden = itemHidden(it) || serial.some((s) => hidden.has(s.type));
+              drawn.push(
                 <g
-                  key={`llm-${llm.id}`}
-                  className={`g-node gnodedata${satHidden ? ' legend-hide' : ''}`}
-                  data-kind={llm.type}
-                  data-llm-branch="true"
-                  data-llm-attach={attach.mode}
-                  data-llm-side={attach.side}
-                  data-llm={`${it.idx}-${i}`}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${k.label} ${llm.name}`}
-                  onClick={() => onSelect(llm.id)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(llm.id); }}
-                  onMouseEnter={(e) => onHoverSpan(llm, e)}
-                  onMouseLeave={() => onHoverSpan(null)}
+                  key={`stub-${it.idx}`}
+                  data-testid="tvd-g-stub"
+                  data-llm-attach="stub"
+                  className={satHidden ? 'legend-hide' : undefined}
+                  pointerEvents="none"
                 >
                   {trips.map((d, ti) => (
                     <path key={ti} className="g-edge g-edge-llm" d={d} markerEnd="url(#tvdarr-llm)" />
                   ))}
-                  <rect className="g-box" x={box.x} y={box.y} width={box.w} height={box.h} rx="8" stroke={k.c} style={{ fill: '#fff' }} />
-                  <text className="g-nlabel" x={box.x + 8} y={box.y + 16}>{fitText(llm.name, box.w - 16, 12)}</text>
-                  <text className="g-nsub" x={box.x + 8} y={box.y + 28} fill={k.c}>{fitText(llmSub, box.w - 16, 10.5)}</text>
-                </g>
+                  <rect
+                    className="g-stub-frame"
+                    x={laid.group.x}
+                    y={laid.group.y}
+                    width={laid.group.w}
+                    height={laid.group.h}
+                    rx="8"
+                  />
+                  <text className="g-elabel" x={laid.group.x + 10} y={laid.group.y + 12}>检索流水线</text>
+                </g>,
               );
+            }
+            serial.forEach((llm, i) => {
+              const box = laid.boxes[i];
+              const trips = i === 0 ? [] : [stubSerialPath(laid.boxes[i - 1], box)];
+              drawn.push(renderSatellite({
+                it, llm, i: sats.indexOf(llm), box, trips, attach: { mode: 'below', side: 'bottom' },
+                tvd, hidden, itemHidden, onSelect, onHoverSpan,
+                stub: true,
+              }));
             });
+            rest.forEach((llm, i) => {
+              const box = satelliteBoxForAttach(parent, restAttach, i);
+              const trips = llmRoundTripPaths({ x: it.x, y: it.y }, box, restAttach);
+              drawn.push(renderSatellite({
+                it, llm, i: sats.indexOf(llm), box, trips, attach: restAttach,
+                tvd, hidden, itemHidden, onSelect, onHoverSpan,
+                stub: false,
+              }));
+            });
+            return drawn;
           })}
         </svg>
       </div>
     </div>
+  );
+}
+
+function renderSatellite({ it, llm, i, box, trips, attach, tvd, hidden, itemHidden, onSelect, onHoverSpan, stub }) {
+  const k = TVD_KIND[llm.type] || TVD_KIND.llm;
+  const satHidden = itemHidden(it) || hidden.has(llm.type);
+  const llmDur = displayDuration(llm, tvd);
+  const llmSub = `${k.label} · ${fmtD(llmDur)}`;
+  return (
+    <g
+      key={`llm-${llm.id}`}
+      className={`g-node gnodedata${satHidden ? ' legend-hide' : ''}`}
+      data-kind={llm.type}
+      data-llm-branch="true"
+      data-llm-attach={stub ? 'stub' : attach.mode}
+      data-llm-side={attach.side}
+      data-llm={`${it.idx}-${i}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${k.label} ${llm.name}`}
+      onClick={() => onSelect(llm.id)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(llm.id); }}
+      onMouseEnter={(e) => onHoverSpan(llm, e)}
+      onMouseLeave={() => onHoverSpan(null)}
+    >
+      {trips.map((d, ti) => (
+        <path key={ti} className="g-edge g-edge-llm" d={d} markerEnd="url(#tvdarr-llm)" />
+      ))}
+      <rect className="g-box" x={box.x} y={box.y} width={box.w} height={box.h} rx="8" stroke={k.c} style={{ fill: '#fff' }} />
+      <text className="g-nlabel" x={box.x + 8} y={box.y + 16}>{fitText(llm.name, box.w - 16, 12)}</text>
+      <text className="g-nsub" x={box.x + 8} y={box.y + 28} fill={k.c}>{fitText(llmSub, box.w - 16, 10.5)}</text>
+    </g>
   );
 }
 

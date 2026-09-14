@@ -1,11 +1,11 @@
 import React, { createContext, useContext, useEffect, useReducer } from 'react';
 import { fetchSettings } from '../api/client';
-import { setObsRedactUserData } from '../lib/obsSettings';
+import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSettings';
 
 const AppContext = createContext();
 
 const initialState = {
-  /** 全局时间范围: 30m / 1h / 6h / 24h / 7d */
+  /** 全局时间范围：与受治理批量查询一致，仅支持 30m / 1h / 6h / 24h */
   timeRange: '6h',
   /** 未处理告警数量（Sidebar badge 计数） */
   alertCount: 0,
@@ -39,6 +39,8 @@ export function AppProvider({ children }) {
       .then((data) => {
         const on = !!(data?.redactUserData ?? data?.collection?.redactUserData);
         setObsRedactUserData(on);
+        // 缺字段一律视为开启（保持现状），避免后端未升级时误隐藏 AI 洞察。
+        setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
       })
       .catch(() => {});
   }, []);

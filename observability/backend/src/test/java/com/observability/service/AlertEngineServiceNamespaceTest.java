@@ -68,17 +68,18 @@ class AlertEngineServiceNamespaceTest {
     }
 
     @Test
-    void yamlWithoutWorkbookSloSkipsEvaluation() {
+    void metricWithoutWorkbookSloSkipsEvaluation() {
         AlertRuleRepository rules = mock(AlertRuleRepository.class);
         AlertEventRepository events = mock(AlertEventRepository.class);
         AlertNotifyService notifier = mock(AlertNotifyService.class);
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         RedisMetricsService metrics = mock(RedisMetricsService.class);
+        // BUS-009 has no workbook SLO pair, so the engine must stay out of the evaluation path.
         AlertRule rule = AlertRule.builder()
                 .id(7L)
                 .ruleName("first visible content")
                 .metricName("latency_p95")
-                .metricId("RUN-003")
+                .metricId("BUS-009")
                 .severity("WARNING")
                 .enabled(true)
                 .window("5m")

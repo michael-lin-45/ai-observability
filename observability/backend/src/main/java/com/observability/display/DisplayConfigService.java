@@ -188,24 +188,48 @@ public class DisplayConfigService {
 
     private static boolean needsTokenPrimaryMigration(DisplayConfigDocument.ZoneSpec zone) {
         return zone.cards().stream().anyMatch(card ->
-                card.primary() != null && "RUN-011 + RUN-012".equals(card.primary().expr()));
+                "b-token".equals(card.id())
+                        && card.primary() != null
+                        && ("RUN-011 + RUN-012".equals(card.primary().expr())
+                        || isLegacyTotalTokenCard(card)));
     }
 
     private static DisplayConfigDocument.ZoneSpec migrateTokenPrimary(DisplayConfigDocument.ZoneSpec zone) {
         List<DisplayConfigDocument.CardSpec> cards = zone.cards().stream().map(card -> {
-            if (card.primary() == null || !"RUN-011 + RUN-012".equals(card.primary().expr())) {
+            if (!"b-token".equals(card.id()) || card.primary() == null
+                    || (!"RUN-011 + RUN-012".equals(card.primary().expr()) && !isLegacyTotalTokenCard(card))) {
                 return card;
             }
             return new DisplayConfigDocument.CardSpec(
                     card.id(),
-                    card.title(),
+                    "Token 消耗".equals(card.title()) || card.title() == null || card.title().isBlank()
+                            ? "单轮交互平均总Token" : card.title(),
                     card.color(),
-                    new DisplayConfigDocument.ExprSpec("RUN-014", "周期总量"),
-                    List.of(
-                            new DisplayConfigDocument.ExprSpec("RUN-011", "输入"),
-                            new DisplayConfigDocument.ExprSpec("RUN-012", "输出")));
+                    new DisplayConfigDocument.ExprSpec("RUN-024", "单轮均耗"),
+                    List.of(new DisplayConfigDocument.ExprSpec("RUN-014", "周期总量")));
         }).toList();
         return zone.withCards(cards);
+    }
+
+    /**
+     * Older persisted cockpit versions used RUN-014 as the primary card even
+     * though the label/secondary expressions described a per-turn average.
+     * Only migrate that unambiguous legacy shape; an arbitrary user card that
+     * intentionally shows the period total remains untouched.
+     */
+    private static boolean isLegacyTotalTokenCard(DisplayConfigDocument.CardSpec card) {
+        if (!"RUN-014".equals(card.primary().expr())) {
+            return false;
+        }
+        boolean hasPerTurnLabel = card.primary().label() != null
+                && card.primary().label().contains("单轮均耗");
+        boolean hasRun024Secondary = card.secondary().stream()
+                .anyMatch(expr -> "RUN-024".equals(expr.expr()));
+        boolean hasInputOutputSecondary = card.secondary().stream()
+                .map(DisplayConfigDocument.ExprSpec::expr)
+                .toList()
+                .equals(List.of("RUN-011", "RUN-012"));
+        return hasPerTurnLabel || hasRun024Secondary || hasInputOutputSecondary;
     }
 
     private static boolean needsSemanticQualityMigration(DisplayConfigDocument.ZoneSpec zone) {

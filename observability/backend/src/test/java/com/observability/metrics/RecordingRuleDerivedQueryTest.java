@@ -1,0 +1,249 @@
+package com.observability.metrics;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class RecordingRuleDerivedQueryTest {
+
+    private static final Instant AT = Instant.parse("2026-09-13T08:00:00Z");
+    private final BackendMetricCatalog catalog = new BackendMetricCatalog();
+    private final RecordingRuleDerivedQuery query = new RecordingRuleDerivedQuery(
+            catalog, new DerivedMetricEvaluator());
+
+    @Test
+    void agt002UsesCompletedCountOverStartedRuns() {
+        MetricQuery target = target("AGT-002");
+        MetricQueryResult result = query.evaluate(target, source -> {
+            if ("RUN-002".equals(source.metricId()) && "completed".equals(source.tags().get("result"))) {
+                return fresh(source, 120.0, 8.0);
+            }
+            if ("AGT-001".equals(source.metricId())) {
+                return fresh(source, 10.0, 10.0);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.8);
+        assertThat(result.source()).startsWith("sql-derived:");
+    }
+
+    @Test
+    void agt002PreservesEachSourceBucketForRangeCharts() {
+        Instant earlier = AT.minusSeconds(300);
+        MetricQueryResult result = query.evaluate(target("AGT-002"), source -> {
+            if ("RUN-002".equals(source.metricId()) && "completed".equals(source.tags().get("result"))) {
+                return fresh(source, List.of(
+                        point(earlier, 80.0, 4.0),
+                        point(AT, 120.0, 8.0)));
+            }
+            if ("AGT-001".equals(source.metricId())) {
+                return fresh(source, List.of(
+                        point(earlier, 5.0, 5.0),
+                        point(AT, 10.0, 10.0)));
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).extracting(MetricPoint::value)
+                .containsExactly(0.8, 0.8);
+    }
+
+    @Test
+    void agt002IsZeroWhenRunsStartedButNoneCompleted() {
+        MetricQuery target = target("AGT-002");
+        MetricQueryResult result = query.evaluate(target, source -> {
+            if ("AGT-001".equals(source.metricId())) {
+                return fresh(source, 5.0, 5.0);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+    }
+
+    @Test
+    void rel005IsZeroWhenAcceptedTurnsExistWithoutErrors() {
+        MetricQueryResult result = query.evaluate(target("REL-005"), source -> {
+            if ("REL-016".equals(source.metricId())) {
+                return fresh(source, 155.0, 155.0);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+    }
+
+    @Test
+    void rel001BuildsFiveMinutePeakTpsFromOneMinuteRequestBuckets() {
+        Instant earlier = AT.minusSeconds(300);
+        MetricQueryResult result = query.evaluate(target("REL-001"), source -> {
+            if ("REL-016".equals(source.metricId())) {
+                assertThat(source.window()).isEqualTo("1m");
+                return fresh(source, List.of(
+                        point(earlier, 12.0, null),
+                        point(AT, 30.0, null)));
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).extracting(MetricPoint::value)
+                .containsExactly(0.2, 0.5);
+    }
+
+    @Test
+    void rel018UsesLlmLifecycleSignalsAndEmitsZeroForSuccessfulBuckets() {
+        Instant earlier = AT.minusSeconds(300);
+        MetricQueryResult result = query.evaluate(target("REL-018"), source -> {
+            if (RecordingRuleDerivedQuery.RAW_LLM_CALL_STARTED.equals(source.metricId())) {
+                return fresh(source, List.of(
+                        point(earlier, 2.0, null),
+                        point(AT, 3.0, null)));
+            }
+            if (RecordingRuleDerivedQuery.RAW_LLM_CALL_FAILED.equals(source.metricId())) {
+                return fresh(source, List.of(
+                        point(earlier, 1.0, null),
+                        point(AT, 0.0, null)));
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).extracting(MetricPoint::value)
+                .containsExactly(0.5, 0.0);
+    }
+
+    @Test
+    void run024StaysEmptyWhenOnlyOneTokenSideExists() {
+        MetricQueryResult result = query.evaluate(target("RUN-024"), source -> {
+            if ("RUN-011".equals(source.metricId())) {
+                return fresh(source, 40.0, null);
+            }
+            if ("REL-016".equals(source.metricId())) {
+                return fresh(source, 10.0, 10.0);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
+    void run024DividesPeriodTokensByAcceptedTurns() {
+        MetricQueryResult result = query.evaluate(target("RUN-024"), source -> {
+            if ("RUN-014".equals(source.metricId())) {
+                return fresh(source, 150.0, null);
+            }
+            if ("REL-016".equals(source.metricId())) {
+                return fresh(source, 10.0, 10.0);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(15.0);
+    }
+
+    @Test
+    void run024PreservesEachSourceBucketForRangeCharts() {
+        Instant earlier = AT.minusSeconds(300);
+        MetricQueryResult result = query.evaluate(target("RUN-024"), source -> {
+            if ("RUN-014".equals(source.metricId())) {
+                return fresh(source, List.of(
+                        point(earlier, 100.0, null),
+                        point(AT, 200.0, null)));
+            }
+            if ("REL-016".equals(source.metricId())) {
+                return fresh(source, List.of(
+                        point(earlier, 10.0, 10.0),
+                        point(AT, 20.0, 20.0)));
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).hasSize(2);
+        assertThat(result.points()).extracting(MetricPoint::value)
+                .containsExactly(10.0, 10.0);
+    }
+
+    @Test
+    void run014RequiresBothTokenSides() {
+        MetricQueryResult missing = query.evaluate(target("RUN-014"), source -> {
+            if ("RUN-011".equals(source.metricId())) {
+                return fresh(source, 40.0, null);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+        MetricQueryResult both = query.evaluate(target("RUN-014"), source -> {
+            if ("RUN-011".equals(source.metricId())) {
+                return fresh(source, 40.0, null);
+            }
+            if ("RUN-012".equals(source.metricId())) {
+                return fresh(source, 10.0, null);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(missing.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(both.points()).singleElement().extracting(MetricPoint::value).isEqualTo(50.0);
+    }
+
+    @Test
+    void agt002UsesLastPositiveDenominatorWhenLatestBucketIsZero() {
+        Instant earlier = AT.minusSeconds(300);
+        MetricQueryResult result = query.evaluate(target("AGT-002"), source -> {
+            if ("AGT-001".equals(source.metricId())) {
+                return new MetricQueryResult(
+                        source.metricId(), source.canonicalName(), source.window(),
+                        List.of(
+                                new MetricPoint(earlier, 10.0, 10.0, null, null, null, null, Map.of()),
+                                new MetricPoint(AT, 0.0, 0.0, null, null, null, null, Map.of())),
+                        MetricDataStatus.FRESH, AT, 0, "sql");
+            }
+            if ("RUN-002".equals(source.metricId()) && "completed".equals(source.tags().get("result"))) {
+                return new MetricQueryResult(
+                        source.metricId(), source.canonicalName(), source.window(),
+                        List.of(new MetricPoint(earlier, 120.0, 8.0, null, null, null, null, Map.of())),
+                        MetricDataStatus.FRESH, earlier, 0, "sql");
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.8);
+    }
+
+    private MetricQuery target(String metricId) {
+        return catalog.governQuery(
+                metricId, null, AT.minusSeconds(300), AT, "5m", Map.of());
+    }
+
+    private static MetricQueryResult fresh(MetricQuery query, double value, Double count) {
+        return fresh(query, List.of(point(AT, value, count)));
+    }
+
+    private static MetricQueryResult fresh(MetricQuery query, List<MetricPoint> points) {
+        return new MetricQueryResult(
+                query.metricId(), query.canonicalName(), query.window(),
+                points,
+                MetricDataStatus.FRESH, AT, 0, "sql");
+    }
+
+    private static MetricPoint point(Instant timestamp, double value, Double count) {
+        return new MetricPoint(timestamp, value, count, null, null, null, null, Map.of());
+    }
+}

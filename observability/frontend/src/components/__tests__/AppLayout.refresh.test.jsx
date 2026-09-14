@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AppProvider } from '../../context/AppContext';
-import AppLayout from '../AppLayout';
+import AppLayout, { TIME_OPTIONS } from '../AppLayout';
 
 vi.mock('../HealthBadge', () => ({ default: () => <span>health</span> }));
 vi.mock('../../pages/DashboardPage', () => ({ default: () => <div>dashboard-page</div> }));
@@ -60,4 +60,8 @@ test('topbar refresh button dispatches global-refresh', () => {
 test('topbar does not show P1 DEMO', () => {
   renderLogsLayout();
   expect(screen.queryByText('P1 DEMO')).not.toBeInTheDocument();
+});
+
+test('global time options match the governed batch query ranges', () => {
+  expect(TIME_OPTIONS.map((option) => option.value)).toEqual(['30m', '1h', '6h', '24h']);
 });

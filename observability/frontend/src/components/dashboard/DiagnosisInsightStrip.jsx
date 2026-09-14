@@ -1,5 +1,6 @@
 import React from 'react';
 import { itab } from '../../utils/nav';
+import useAiInsightsEnabled from '../../hooks/useAiInsightsEnabled';
 
 const TONE = {
   RISK: { bg: '#fff2f0', border: '#ff4d4f', text: '#cf1322', pill: '#ff4d4f' },
@@ -8,8 +9,19 @@ const TONE = {
   UNKNOWN: { bg: '#fafafa', border: '#d9d9d9', text: '#8c8c8c', pill: '#8c8c8c' },
 };
 
+/**
+ * DiagnosisInsightStrip — 总览大屏「诊断摘要」条。
+ *
+ * 数据本身恒定展示；只有「指向 AI 洞察」的交互入口受系统设置里的显隐开关控制：
+ * 关闭时移除「查看智能诊断 →」、行下钻与「还有 N 项 →」按钮，行退化为纯展示。
+ */
 function DiagnosisInsightStrip({ insight }) {
   const tone = TONE[insight?.severity] || TONE.UNKNOWN;
+  const aiInsightsEnabled = useAiInsightsEnabled();
+  const RowTag = aiInsightsEnabled ? 'button' : 'div';
+  const rowClickProps = aiInsightsEnabled
+    ? { type: 'button', onClick: () => itab('diagnosis') }
+    : {};
   return (
     <div data-testid="diagnosis-insight-strip">
       <div style={sectionHeaderStyle}>
@@ -18,12 +30,15 @@ function DiagnosisInsightStrip({ insight }) {
         <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>
           {insight?.windowLabel || '近 6h'}
         </span>
-        <span
-          style={{ marginLeft: 'auto', fontSize: 11, color: '#1677ff', cursor: 'pointer' }}
-          onClick={() => itab('diagnosis')}
-        >
-          查看智能诊断 →
-        </span>
+        {aiInsightsEnabled ? (
+          <span
+            data-testid="diagnosis-insight-deeplink"
+            style={{ marginLeft: 'auto', fontSize: 11, color: '#1677ff', cursor: 'pointer' }}
+            onClick={() => itab('diagnosis')}
+          >
+            查看智能诊断 →
+          </span>
+        ) : null}
       </div>
       <div style={{
         border: `1px solid ${tone.border}`,
@@ -47,14 +62,13 @@ function DiagnosisInsightStrip({ insight }) {
         {(insight?.rows || []).map((row) => {
           const rowTone = TONE[row.status] || TONE.WARN;
           return (
-            <button
-              type="button"
+            <RowTag
+              {...rowClickProps}
               key={`${row.metricId}-${row.expr}`}
               data-testid={`diagnosis-row-${row.metricId}`}
-              onClick={() => itab('diagnosis')}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '56px minmax(0, 1.4fr) minmax(0, 1.2fr) 88px 72px',
+                gridTemplateColumns: '64px minmax(0, 1.4fr) minmax(0, 1.2fr) 88px 72px',
                 gap: 8,
                 width: '100%',
                 textAlign: 'left',
@@ -62,15 +76,27 @@ function DiagnosisInsightStrip({ insight }) {
                 borderTop: '1px solid #f0f0f0',
                 background: '#fff',
                 padding: '8px 14px',
-                cursor: 'pointer',
+                cursor: aiInsightsEnabled ? 'pointer' : 'default',
                 fontSize: 12,
                 color: 'rgba(0,0,0,.75)',
               }}
             >
               <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
                 color: rowTone.pill,
-                fontWeight: 700,
-              }}>{row.status === 'RISK' ? '红' : '橙'}</span>
+                fontWeight: 600,
+              }}>
+                <span style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: rowTone.pill,
+                  flex: '0 0 auto',
+                }} />
+                {row.status === 'RISK' ? '高危' : '预警'}
+              </span>
               <span>{row.label}</span>
               <span>
                 {row.valueText}
@@ -80,12 +106,13 @@ function DiagnosisInsightStrip({ insight }) {
               <span style={{ color: rowTone.text, fontWeight: 600 }}>
                 {row.deviationPct == null ? '' : `超 ${Math.round(row.deviationPct)}%`}
               </span>
-            </button>
+            </RowTag>
           );
         })}
-        {insight?.overflow > 0 ? (
+        {aiInsightsEnabled && insight?.overflow > 0 ? (
           <button
             type="button"
+            data-testid="diagnosis-overflow-deeplink"
             onClick={() => itab('diagnosis')}
             style={{
               width: '100%',

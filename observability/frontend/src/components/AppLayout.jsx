@@ -12,6 +12,7 @@ import HealthBadge from './HealthBadge';
 import { useAppContext } from '../context/AppContext';
 import { dispatchGlobalRefresh } from '../lib/pageRefresh';
 import useRouteAutoRefresh from '../hooks/useRouteAutoRefresh';
+import useAiInsightsEnabled from '../hooks/useAiInsightsEnabled';
 import { registerNavigate } from '../utils/nav';
 
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
@@ -29,12 +30,11 @@ const { Content } = Layout;
 const { Title } = Typography;
 const { useBreakpoint } = Grid;
 
-const TIME_OPTIONS = [
+export const TIME_OPTIONS = [
   { value: '30m', label: '最近30分钟' },
   { value: '1h', label: '最近1小时' },
   { value: '6h', label: '最近6小时' },
   { value: '24h', label: '最近24小时' },
-  { value: '7d', label: '最近7天' },
 ];
 
 const ROUTE_META = {
@@ -42,7 +42,7 @@ const ROUTE_META = {
   '/session': { title: '会话回放', subtitle: '逐轮对话、TraceID 与链路关联' },
   '/trace': { title: '链路追踪', subtitle: 'Graph Run、执行节点与原子调用' },
   '/insight': { title: 'AI 洞察', subtitle: '证据驱动的诊断与优化建议' },
-  '/catalog': { title: '指标实时监控', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },
+  '/catalog': { title: '指标监控', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },
   '/logs': { title: '日志查询', subtitle: '脱敏日志与 Trace 上下文检索' },
   '/alerts': { title: '告警中心', subtitle: '规则、事件与证据闭环' },
   '/display-config': { title: '指标展示配置', subtitle: '驾驶舱槽位与监控显隐，保存后即时生效' },
@@ -131,6 +131,8 @@ function AppLayout() {
   const sidebarWidth = compactSidebar ? 72 : 200;
   const routeMeta = ROUTE_META[location.pathname] || ROUTE_META['/dashboard'];
   const [refreshing, setRefreshing] = useState(false);
+  // 「AI 洞察」显隐（系统设置可切）：关闭时 /insight 路由整体不可达，回落总览大屏。
+  const aiInsightsEnabled = useAiInsightsEnabled();
 
   useEffect(() => {
     registerNavigate(navigate);
@@ -229,7 +231,10 @@ function AppLayout() {
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/session" element={<SessionViewerPage />} />
                 <Route path="/trace" element={<TraceExplorerPage />} />
-                <Route path="/insight" element={<AIInsightsPage />} />
+                <Route
+                  path="/insight"
+                  element={aiInsightsEnabled ? <AIInsightsPage /> : <Navigate to="/dashboard" replace />}
+                />
                 <Route path="/catalog" element={<MetricsMonitorPage />} />
                 <Route path="/logs" element={<LogViewerPage />} />
                 <Route path="/alerts" element={<AlertRulesPage />} />

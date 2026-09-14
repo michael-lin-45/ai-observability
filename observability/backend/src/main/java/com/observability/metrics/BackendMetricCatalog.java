@@ -361,11 +361,41 @@ public class BackendMetricCatalog {
         ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
         List<Definition> definitions = documents.stream()
                 .map(MetricCatalogDocument::payload)
+                .map(BackendMetricCatalog::bindableEntryPayload)
                 .map(payload -> objectMapper.convertValue(payload, MetricCatalogEntry.class))
                 .map(BackendMetricCatalog::definitionFromEntry)
                 .toList();
         return new PreparedSnapshot(runtimeSnapshot(
                 catalogVersion, sourceSha256, contentSha256, definitions));
+    }
+
+    /**
+     * 管理侧（整表导入 / 字典编辑）会以 JSON 往返 payload，空串是"未设置"的合法写法——与 YAML 加载器
+     * 对空枚举列的兜底（{@link #optionalEnumValue}）语义一致。Jackson 无法把 "" 强转成枚举，若不做归一
+     * 会让整次发布 500；这里把空白枚举字段换成与 YAML 相同的缺省值，再交给 Jackson 绑定。
+     */
+    private static Map<String, Object> bindableEntryPayload(Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            return payload;
+        }
+        Map<String, Object> sanitized = new LinkedHashMap<>(payload);
+        sanitized.put("status", enumFieldOr(payload.get("status"), "WAITING_SOURCE"));
+        sanitized.put("implementationPriority",
+                enumFieldOr(payload.get("implementationPriority"), "STANDARD"));
+        sanitized.put("businessPriority", enumFieldOr(payload.get("businessPriority"), "MEDIUM"));
+        sanitized.put("classification", enumFieldOr(payload.get("classification"), "NONE"));
+        sanitized.put("governanceTier", enumFieldOr(payload.get("governanceTier"), "NONE"));
+        sanitized.put("displayTier", enumFieldOr(payload.get("displayTier"), "NONE"));
+        sanitized.put("targetStatus", enumFieldOr(payload.get("targetStatus"), "UNSET"));
+        sanitized.put("thresholdOperator", enumFieldOr(payload.get("thresholdOperator"), "NONE"));
+        return sanitized;
+    }
+
+    private static Object enumFieldOr(Object raw, String fallback) {
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            return fallback;
+        }
+        return raw;
     }
 
     public void replaceSnapshot(PreparedSnapshot prepared) {

@@ -24,6 +24,9 @@ async function pickTrace(request) {
     if (!d) continue;
     const flat = [];
     walk(d.spanTree || [], flat);
+    // A stale/unknown trace may be represented by a 200 response with an
+    // empty tree. It is not valid UI evidence and must not become the fallback.
+    if (flat.length === 0) continue;
     if (flat.some((s) => String(s.spanKind).toUpperCase() === 'GRAPH_RUN')) {
       detail = d;
       break;
@@ -61,12 +64,75 @@ async function pickShortTrace(request) {
     if (!d) continue;
     const flat = [];
     walk(d.spanTree || [], flat);
+    if (flat.length === 0) continue;
     const hasGraph = flat.some((s) => String(s.spanKind).toUpperCase() === 'GRAPH_RUN');
     const n = flat.length;
     const score = (hasGraph ? 1000 : 0) + n;
     if (!best || score < best.score) best = { traceId: d.traceId, n, hasGraph, score };
   }
   return best;
+}
+
+/**
+ * 选择一条真实包含 L1-ChatService 及其模型 SYSTEM 输入的近期 CHAT trace。
+ * 不使用历史硬编码 TraceID，避免数据保留/重放异常让 UI 契约测试失真。
+ */
+async function pickChatTraceWithSystemInput(request) {
+  const list = await (await request.get(`${api}/traces?size=50`)).json();
+  const items = list?.data?.content || [];
+  const walk = (nodes, out) => (nodes || []).forEach((node) => {
+    out.push(node);
+    walk(node.children, out);
+  });
+
+  for (const item of items) {
+    const response = await request.get(`${api}/traces/${item.traceId}`);
+    if (!response.ok()) continue;
+    const body = await response.json();
+    const detail = body?.data;
+    if (!detail) continue;
+
+    const spans = [];
+    walk(detail.spanTree || [], spans);
+    const chatAgent = spans.find((span) => /L1-ChatService/i.test(String(span.operationName || '')));
+    const chatLlm = spans.find((span) =>
+      String(span.spanKind || '').toUpperCase() === 'GEN_AI'
+      && /ChatService-LLM/i.test(String(span.operationName || ''))
+      && /^\[SYSTEM\]/.test(String(span.ioPrompt || ''))
+    );
+    if (chatAgent && chatLlm) {
+      return { traceId: detail.traceId, llmSpanId: chatLlm.spanId };
+    }
+  }
+  return null;
+}
+
+/**
+ * 按真实 trace 内容选择场景，不依赖已过期的固定 TraceID。
+ * 详情接口对不存在的 ID 兼容返回 200 + 空 spanTree，因此空树必须视为
+ * “不存在”，否则 UI 会打开一个看似成功但没有任何结构的空抽屉。
+ */
+async function findTrace(request, predicate) {
+  const list = await (await request.get(`${api}/traces?size=50`)).json();
+  const items = list?.data?.content || [];
+  const walk = (nodes, out) => (nodes || []).forEach((node) => {
+    out.push(node);
+    walk(node.children, out);
+  });
+  for (const item of items) {
+    const response = await request.get(`${api}/traces/${item.traceId}`);
+    if (!response.ok()) continue;
+    const detail = (await response.json())?.data;
+    if (!detail || !Array.isArray(detail.spanTree) || detail.spanTree.length === 0) continue;
+    const spans = [];
+    walk(detail.spanTree, spans);
+    if (predicate(detail, spans)) return { detail, spans };
+  }
+  return null;
+}
+
+function hasOperation(spans, pattern) {
+  return spans.some((span) => pattern.test(String(span.operationName || '')));
 }
 
 test.describe('E2E Trace 详情 TVD 抽屉', () => {
@@ -300,13 +366,12 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     }
   });
 
-  test('E2E-092 transfer 3a66 运行视图仅一个菱形', async ({ page, request }) => {
+  test('E2E-092 transfer 运行视图仅一个菱形', async ({ page, request }) => {
     test.setTimeout(120000);
-    const id = '3a66f49b0d22bda6c2bd212f96d52d61';
-    const resp = await request.get(`${api}/traces/${id}`);
-    if (!resp.ok()) test.skip(true, '栈上无该 transfer trace');
-    const body = await resp.json();
-    if (!body?.data?.traceId) test.skip(true, '栈上无该 transfer trace');
+    const pickedTransfer = await findTrace(request, (_detail, spans) =>
+      hasOperation(spans, /TransferGraph/i) && hasOperation(spans, /L0-DomainRouter/i));
+    if (!pickedTransfer) test.skip(true, '近期无带 TransferGraph 的 transfer trace');
+    const id = pickedTransfer.detail.traceId;
     await page.goto(`${base}/trace#trace=${id}&view=graph`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
     await expect(page.getByTestId('tvd-gsvg')).toBeVisible({ timeout: 15000 });
@@ -317,13 +382,12 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     expect(joined).toMatch(/L0-DomainRouter|agent\.router L0/);
   });
 
-  test('E2E-093 chat 7e9b Inspector 空态不含治理开关关闭', async ({ page, request }) => {
+  test('E2E-093 chat Inspector 空态不含治理开关关闭', async ({ page, request }) => {
     test.setTimeout(120000);
-    const id = '7e9b47988309f82f4b30f1113e80bbcb';
-    const resp = await request.get(`${api}/traces/${id}`);
-    if (!resp.ok()) test.skip(true, '栈上无该 CHAT trace');
-    const body = await resp.json();
-    if (!body?.data?.traceId) test.skip(true, '栈上无该 CHAT trace');
+    const pickedChat = await findTrace(request, (_detail, spans) =>
+      hasOperation(spans, /L0-DomainRouter/i) && hasOperation(spans, /L1-ChatService/i));
+    if (!pickedChat) test.skip(true, '近期无带 L1-ChatService 的 CHAT trace');
+    const id = pickedChat.detail.traceId;
     await page.goto(`${base}/trace#trace=${id}&view=wf&sel=`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
     const rows = await page.locator('.tvd-row').allTextContents();
@@ -338,15 +402,33 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     }
   });
 
-  test('E2E-094 旧转账 266a2e84 flatten 后 L0/L1/Graph 并列且默认无慢徽标', async ({ page, request }) => {
+  test('E2E-094 旧 keep-open 转账 flatten 后 L0/L1/Graph 并列且默认无慢徽标', async ({ page, request }) => {
     test.setTimeout(120000);
-    const id = '266a2e84e112373040857c2ce1394308';
-    const resp = await request.get(`${api}/traces/${id}`);
-    if (!resp.ok()) test.skip(true, '栈上无该旧转账 trace');
-    const body = await resp.json();
-    if (!body?.data?.traceId) test.skip(true, '栈上无该旧转账 trace');
+    const pickedLegacy = await findTrace(request, (_detail, spans) => {
+      const l0 = spans.find((span) => /L0-DomainRouter/i.test(String(span.operationName || '')));
+      const graph = spans.find((span) => /TransferGraph/i.test(String(span.operationName || '')));
+      const parentById = new Map(spans.map((span) => [span.spanId, span.parentSpanId]));
+      if (!l0 || !graph) return false;
+      let parent = graph.parentSpanId;
+      while (parent) {
+        if (parent === l0.spanId) return true;
+        parent = parentById.get(parent);
+      }
+      return false;
+    });
+    if (!pickedLegacy) test.skip(true, '近期无旧 keep-open transfer trace 可验证 flatten');
+    const id = pickedLegacy.detail.traceId;
     await page.goto(`${base}/trace#trace=${id}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
+    // The drawer shell becomes visible before the asynchronous detail payload
+    // has rendered. Wait for the three contract rows instead of sampling the
+    // DOM during that intermediate loading state.
+    await expect(page.locator('.tvd-row').filter({ hasText: 'L0-DomainRouter' }).first())
+      .toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.tvd-row').filter({ hasText: 'L1-SubGraphRouter' }).first())
+      .toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.tvd-row').filter({ hasText: 'TransferGraph' }).first())
+      .toBeVisible({ timeout: 15000 });
     const pads = await page.evaluate(() => {
       const visible = [...document.querySelectorAll('.tvd-row')]
         .filter((el) => !el.classList.contains('kind-hidden'))
@@ -370,16 +452,14 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
 
   test('E2E-095 CHAT LLM 输入含 SYSTEM', async ({ page, request }) => {
     test.setTimeout(120000);
-    const id = 'cc5cbfc86a3c1c56f37d9ceed5f50203';
-    const resp = await request.get(`${api}/traces/${id}`);
-    if (!resp.ok()) test.skip(true, '栈上无该 CHAT trace');
-    const body = await resp.json();
-    if (!body?.data?.traceId) test.skip(true, '栈上无该 CHAT trace');
-    await page.goto(`${base}/trace#trace=${id}&view=wf`, { waitUntil: 'domcontentloaded' });
+    const pickedChat = await pickChatTraceWithSystemInput(request);
+    if (!pickedChat) test.skip(true, '近期无同时包含 L1-ChatService 与 SYSTEM 输入的 CHAT trace');
+    await page.goto(`${base}/trace#trace=${pickedChat.traceId}&view=wf`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
     const joined = (await page.locator('.tvd-row').allTextContents()).join('\n');
     expect(joined).toMatch(/L1-ChatService/);
-    const llmRow = page.locator('.tvd-row[data-type="llm"]').first();
+    const llmRow = page.locator(`.tvd-row[data-id="${pickedChat.llmSpanId}"]`);
+    await expect(llmRow).toBeVisible({ timeout: 10000 });
     await llmRow.click();
     await page.getByTestId('tvd-dtab-in').click();
     await expect(page.getByTestId('tvd-io-system')).toBeVisible({ timeout: 10000 });
@@ -389,11 +469,12 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
 
   test('E2E-097 转账定义拓扑单 END、前置 L0/L1、条件边无 ASK_RECEIVER', async ({ page, request }) => {
     test.setTimeout(120000);
-    const id = '4dc4e484788117ef1a0a453b96a57356';
-    const resp = await request.get(`${api}/traces/${id}`);
-    if (!resp.ok()) test.skip(true, '栈上无该转账 trace');
-    const body = await resp.json();
-    if (!body?.data?.traceId) test.skip(true, '栈上无该转账 trace');
+    const pickedTransfer = await findTrace(request, (detail, spans) =>
+      Boolean(detail.graphDefinition)
+      && hasOperation(spans, /TransferGraph/i)
+      && hasOperation(spans, /L0-DomainRouter/i));
+    if (!pickedTransfer) test.skip(true, '近期无带图定义的 TransferGraph trace');
+    const id = pickedTransfer.detail.traceId;
     await page.goto(`${base}/trace#trace=${id}&view=graph`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
     const svg = page.getByTestId('tvd-gsvg');

@@ -86,9 +86,9 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
           <col style={{ width: '8%' }} />
           <col style={{ width: '6%' }} />
           <col style={{ width: '14%' }} />
+          <col style={{ width: '5%' }} />
           <col style={{ width: '8%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '4%' }} />
+          <col style={{ width: '7%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -101,7 +101,7 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
             <th style={TH_STYLE}>执行智能体</th>
             <th style={TH_STYLE}>Token</th>
             <th style={TH_STYLE}>会话状态</th>
-            <th style={TH_STYLE}>操作</th>
+            <th style={{ ...TH_STYLE, overflow: 'visible', textOverflow: 'clip' }}>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -138,10 +138,10 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
               <td style={TD_STYLE}>
                 <StatusBadge status={s.status} />
               </td>
-              <td style={TD_STYLE}>
+              <td style={{ ...TD_STYLE, overflow: 'visible', textOverflow: 'clip' }}>
                 <span
                   onClick={(e) => { e.stopPropagation(); onViewSession(s); }}
-                  style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13 }}
+                  style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13, whiteSpace: 'nowrap' }}
                 >
                   查看
                 </span>

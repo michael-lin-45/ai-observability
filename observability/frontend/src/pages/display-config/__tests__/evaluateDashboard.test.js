@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { applyMonitorHidden, buildDisplayPlan } from '../../metric-monitor/metricMonitorModel';
-import { collectDashboardMetricIds, buildSamples, evaluateCard } from '../evaluateDashboard';
+import { collectDashboardMetricIds, buildSamples, evaluateCard, dashboardCardSourceStatus, resolveDashboardMetricId } from '../evaluateDashboard';
 
 test('cockpit default expressions collect catalog ids and skip cockpit alias', () => {
   const ids = collectDashboardMetricIds({
@@ -97,6 +97,61 @@ test('token cost shows RUN-024 per-turn average with RUN-014 period total', () =
   }, samples, 300);
   expect(evaluated.value).toBe(12);
   expect(evaluated.secondary).toEqual([{ label: '周期总量', value: 120 }]);
+});
+
+test('empty primary sample is NO_DATA rather than unavailable', () => {
+  const samples = buildSamples({
+    'REL-005': { status: 'NO_DATA', points: [] },
+  }, null, [{ metricId: 'REL-005', instrument: 'DERIVED', semanticType: 'RATIO' }]);
+  const evaluated = evaluateCard(
+    { primary: { expr: 'REL-005' }, secondary: [] },
+    samples,
+    300,
+  );
+  expect(evaluated.value).toBeNull();
+  expect(evaluated.status).toBe('NO_DATA');
+  expect(dashboardCardSourceStatus({ primary: { expr: 'REL-005' } }, samples, null, 'missing sample: REL-005'))
+    .toBe('NO_DATA');
+});
+
+test('dashboard resolves alias expressions to the batch metric identity for curves', () => {
+  expect(resolveDashboardMetricId('COCKPIT.BUSINESS_COMPLETION')).toBe('BUS-020');
+  expect(resolveDashboardMetricId('P95(RUN-003)')).toBe('RUN-003');
+  expect(resolveDashboardMetricId('RUN-011 + RUN-012')).toBeNull();
+});
+
+test('finite primary value keeps STALE source status instead of claiming realtime', () => {
+  const samples = buildSamples({
+    'AGT-002': { status: 'STALE', points: [{ timestamp: '2026-09-14T02:00:00Z', value: 0.75 }] },
+  }, null, [{ metricId: 'AGT-002', instrument: 'GAUGE', semanticType: 'RATIO' }]);
+  const evaluated = evaluateCard(
+    { primary: { expr: 'AGT-002' }, secondary: [] },
+    samples,
+    3600,
+  );
+
+  expect(evaluated.value).toBe(0.75);
+  expect(evaluated.status).toBe('STALE');
+  expect(dashboardCardSourceStatus(
+    { primary: { expr: 'AGT-002' } },
+    samples,
+    evaluated.value,
+    null,
+  )).toBe('STALE');
+});
+
+test('dashboard alias carries the underlying BUS-020 freshness badge', () => {
+  const samples = buildSamples({
+    'BUS-020': { status: 'STALE', points: [{ timestamp: '2026-09-14T02:00:00Z', value: 0.4 }] },
+  }, null, [{ metricId: 'BUS-020', instrument: 'GAUGE', semanticType: 'RATIO' }]);
+  const evaluated = evaluateCard(
+    { primary: { expr: 'COCKPIT.BUSINESS_COMPLETION' }, secondary: [] },
+    samples,
+    3600,
+  );
+
+  expect(evaluated.value).toBe(0.4);
+  expect(evaluated.status).toBe('STALE');
 });
 
 test('monitor hidden filter is independent from cockpit ids', () => {

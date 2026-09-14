@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
-import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow } from './tvdModel';
+import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo } from './tvdModel';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { maskSensitiveText } from '../../utils/observabilityView';
 import { formatCalendarDateTime } from '../../utils/time';
@@ -224,6 +224,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   // 输入页签：有 [ROLE] 消息序列时按 SYSTEM / 历史对话 / 当前输入 分区渲染
   const msgs = tone === 'in' ? io.msgs : null;
   const hasSections = msgs && (msgs.system.length > 0 || msgs.history.length > 0 || msgs.current.length > 0);
+  const ragIo = span && span.type === 'retrieval' ? parseRagIo(io.text) : null;
   const llmLike = span && span.type === 'llm';
   const fallbackRole = llmLike ? (tone === 'in' ? 'user' : 'assistant') : (tone === 'in' ? 'node-in' : 'node-out');
   const fallbackRoleLabel = llmLike
@@ -243,7 +244,9 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
           确定性路由（关键词命中），本层无 LLM 调用。
         </div>
       )}
-      {hasSections ? (
+      {ragIo ? (
+        <RagIoCards rag={ragIo} tone={tone} onOpenReader={onOpenReader} />
+      ) : hasSections ? (
         <>
           {msgs.system.length > 0 && (
             <MsgSection
@@ -306,7 +309,56 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   );
 }
 
-/** 消息分区（SYSTEM / 当前输入）：分组标题 + 逐条消息卡。历史对话走轮次表。 */
+/** RAG 输入/输出：QUERY 卡 + 文档卡（精排输入也会带上候选文档）。 */
+function RagIoCards({ rag, tone, onOpenReader }) {
+  const metaBits = Object.entries(rag.meta || {})
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}=${v}`);
+  return (
+    <div data-testid={`tvd-rag-io-${tone}`}>
+      {tone === 'in' && rag.query != null && (
+        <MessageCard
+          text={rag.query}
+          role="query"
+          roleLabel="QUERY"
+          onOpenReader={onOpenReader}
+          readTestId="tvd-io-read-in"
+        />
+      )}
+      {metaBits.length > 0 && tone === 'in' && (
+        <div className="tvd-mtag" style={{ margin: '0 10px 8px', display: 'inline-block' }} data-testid="tvd-rag-meta">
+          {metaBits.join(' · ')}
+        </div>
+      )}
+      {rag.error && (
+        <MessageCard text={rag.error} role="error" roleLabel="ERROR" onOpenReader={onOpenReader} />
+      )}
+      {rag.empty && !rag.docs.length && (
+        <MessageCard text={rag.empty} role="empty" roleLabel="EMPTY" onOpenReader={onOpenReader} />
+      )}
+      {rag.docs.map((doc) => {
+        const bits = [
+          doc.score != null ? `score ${doc.score}` : null,
+          doc.match ? `match ${doc.match}` : null,
+          doc.name || null,
+          doc.id ? `id=${doc.id}` : null,
+        ].filter(Boolean);
+        const body = doc.content || '（无正文）';
+        return (
+          <MessageCard
+            key={doc.n}
+            text={bits.length ? `${bits.join(' · ')}\n${body}` : body}
+            role="doc"
+            roleLabel={`DOC ${doc.n}`}
+            onOpenReader={onOpenReader}
+            readTestId={tone === 'out' ? 'tvd-io-read-out' : undefined}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 function MsgSection({ title, messages, onOpenReader, testid }) {
   return (
     <div data-testid={testid}>
@@ -471,6 +523,15 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
         {span.stream && span.ttft != null && (
           <p style={{ fontSize: 11, color: 'var(--tvd-text-3)', marginTop: 5 }} data-testid="tvd-mt-ttft">
             模型首 token（RUN-004 口径）：<span style={{ fontFamily: 'var(--tvd-font-mono)' }}>{fmtD(span.ttft)}</span>
+          </p>
+        )}
+        {span.type === 'retrieval' && (
+          <p style={{ fontSize: 11, color: 'var(--tvd-text-3)', marginTop: 5 }} data-testid="tvd-rag-token-note">
+            {/rerank/i.test(String(span.name || ''))
+              ? '本地元数据精排，不调用生成/嵌入模型，无 token 用量。'
+              : (tokIn != null
+                ? '输入 tokens 为本次查询向量化的估算（字符/1.5）；检索本身不产生输出 tokens。'
+                : '本次检索未记录嵌入 token。')}
           </p>
         )}
       </div>

@@ -33,7 +33,7 @@ async function queryMetrics(request, from, to) {
   return envelope.code === 0 ? envelope.data : null;
 }
 
-test('search-card funnel and structured fallback reach governed metrics', async ({ page, request }) => {
+test('search-card funnel and structured fallback reach governed metrics', async ({ page, request }, testInfo) => {
   test.setTimeout(240_000);
   const startedAt = new Date(Date.now() - 5 * 60_000);
   const delivered = [];
@@ -212,7 +212,9 @@ test('search-card funnel and structured fallback reach governed metrics', async 
   ).toBe(true);
   expect(delivered.filter(item => item.status !== 200), 'all event writes should be accepted').toEqual([]);
 
-  const to = new Date(Date.now() + 60_000);
+  // 派生指标按 5 分钟步长求值；把查询上界推进一个完整步长，
+  // 确保刚写入的事件落入下一个评估点，而不是因 +1 分钟等满轮询超时。
+  const to = new Date(Date.now() + 6 * 60_000);
   let metrics;
   await expect.poll(async () => {
     metrics = await queryMetrics(request, startedAt.toISOString(), to.toISOString());
@@ -232,10 +234,17 @@ test('search-card funnel and structured fallback reach governed metrics', async 
   const rawDir = path.resolve('tmp/test/search-card-funnel-20260912');
   fs.mkdirSync(evidenceDir, { recursive: true });
   fs.mkdirSync(rawDir, { recursive: true });
-  await page.screenshot({
-    path: path.join(evidenceDir, '20260912-search-card-funnel-e2e.png'),
-    fullPage: true,
-  });
+  // Write through Playwright's per-test output first. Directly overwriting
+  // the curated evidence PNG can fail on Windows when an image viewer still
+  // holds that file; the business/metric assertions must not be coupled to
+  // that optional evidence copy.
+  const shot = testInfo.outputPath('search-card-funnel-20260912.png');
+  await page.screenshot({ path: shot, fullPage: true });
+  try {
+    fs.copyFileSync(shot, path.join(evidenceDir, '20260912-search-card-funnel-e2e.png'));
+  } catch (error) {
+    console.warn(`[evidence] curated screenshot copy skipped: ${error?.code || error}`);
+  }
   fs.writeFileSync(
     path.join(rawDir, 'e2e-search-card-funnel.json'),
     JSON.stringify({ delivered, metrics }, null, 2),

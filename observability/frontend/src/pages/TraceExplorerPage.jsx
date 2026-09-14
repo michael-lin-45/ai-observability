@@ -78,7 +78,11 @@ function TraceExplorerPage() {
       handleSearch(0);
     } else if (qTraceId) {
       setFilters((f) => ({ ...f, traceId: qTraceId }));
-      handleSearch(0, qTraceId).then(() => handleViewDetail({ traceId: qTraceId }));
+      // Deep-link navigation must not serialize the list request ahead of the
+      // detail request.  The drawer can render as soon as the trace detail is
+      // available while the filtered list fills in behind it.
+      handleViewDetail({ traceId: qTraceId });
+      handleSearch(0, qTraceId);
     } else if (qSessionId) {
       setFilters((f) => ({ ...f, sessionId: qSessionId }));
       handleSearch(0);

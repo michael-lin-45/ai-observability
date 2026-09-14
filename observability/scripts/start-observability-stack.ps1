@@ -319,7 +319,9 @@ $backendEnv = @{
   'OBS_PROMETHEUS_ENABLED'  = $env:OBS_PROMETHEUS_ENABLED
 }
 if ($env:OBS_PROMETHEUS_URL) { $backendEnv['OBS_PROMETHEUS_URL'] = $env:OBS_PROMETHEUS_URL }
-Start-Component -Key 'backend' -Name 'obs-backend' -Probe $probes.backend -TimeoutSec 120 -Action {
+# 就绪窗口 240s：实测冷启动约 150s（5s 启动清理 + 10s Web 容器初始化 + 95 项目录装载/SLO 校验），
+# 原先的 120s 会把"已就绪但要等 150s"误判成 [TIMEOUT] 并计入失败汇总。见设计 28 §6 Q11。
+Start-Component -Key 'backend' -Name 'obs-backend' -Probe $probes.backend -TimeoutSec 240 -Action {
   Start-Bg -Name 'obs-backend' -FilePath $backendMvnw `
     -Arguments @('-q', 'spring-boot:run', '-Dspring-boot.run.arguments=--server.port=9090') `
     -WorkingDirectory $backendDir -EnvVars $backendEnv

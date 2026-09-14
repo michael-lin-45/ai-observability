@@ -434,7 +434,7 @@ export default function MetricsMonitorPage() {
       <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'linear-gradient(90deg,#f0f7ff,#fff)', border: '1px solid #e6ebf0', borderRadius: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: error ? '#ff4d4f' : loading ? '#faad14' : '#52c41a' }} />
-          指标实时监控
+          指标监控
           <span style={{ fontWeight: 400, color: 'rgba(0,0,0,.45)', fontSize: 12 }}>V10 {catalogVersion || '目录'} · 批量取数 · {range.label}</span>
         </div>
 

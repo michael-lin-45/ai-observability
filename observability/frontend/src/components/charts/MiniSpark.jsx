@@ -50,7 +50,10 @@ function MiniSpark({ data, color = '#1677ff', height = 32 }) {
           type: 'line',
           data: seriesData,
           smooth: true,
-          symbol: 'none',
+          // A one-bucket fallback is still an honest observation. Show it as a
+          // dot instead of an empty chart; never synthesize a second point.
+          symbol: sparkSymbol(seriesData),
+          symbolSize: sparkSymbolSize(seriesData),
           lineStyle: { color, width: 1.5 },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -74,6 +77,14 @@ function MiniSpark({ data, color = '#1677ff', height = 32 }) {
       style={{ width: '100%', height, minHeight: height }}
     />
   );
+}
+
+export function sparkSymbol(data) {
+  return Array.isArray(data) && data.length === 1 ? 'circle' : 'none';
+}
+
+export function sparkSymbolSize(data) {
+  return Array.isArray(data) && data.length === 1 ? 6 : 0;
 }
 
 /** hex → rgba 转换（用于渐变） */

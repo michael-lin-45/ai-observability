@@ -4,7 +4,7 @@
 手机银行 AI Agent — 业务用例批量下发脚本 (business_seed.py)
 
 用途:
-    内置 34 个手机银行常见业务用例（转账/账单/账户查询/理财筛选·推荐·解读·
+    内置 35 个手机银行常见业务用例（转账/账单/账户查询/理财筛选·推荐·解读·
     购买·对比·风险评估·行情洞察/资产分析/理财规划/多意图编排 React/
     意图消歧/闲聊/不支持功能），
     支持批处理下发到被测 Agent，用于业务数据播种 / 可观测性指标训练 / 回归测试。
@@ -154,9 +154,10 @@ CASES = [
     ("W09", "理财", "主题基金收益风险比较",
      ["WEALTH_PORTFOLIO_COMPARE"],
      ["比较一下科技成长基金和新能源进取基金的收益和风险"]),
-    ("W10", "理财", "购买理财含二次确认",
-     ["WEALTH_PURCHASE"],
-     ["我想买10000块的朝朝盈", "确认购买"]),
+    ("W10", "理财", "购买理财含风控与二次确认",
+     ["WEALTH_PURCHASE", "ORCHESTRATION"],
+     ["我想买10000块的朝朝盈", "是", "30-45", "稳定", "1-3年", "不能接受亏损",
+      "尾号1234", "基金名称: 朝朝盈，购买金额: 10000 元，扣款账户: 尾号****1234 储蓄卡"]),
     ("W11", "理财", "风险评估问卷作答",
      ["WEALTH_RISK_ASSESSMENT"],
      ["帮我做个风险评估问卷", "45岁左右，收入稳定，有一些投资经验，能承受少量亏损"]),
@@ -205,9 +206,9 @@ CASES = [
     ("U02", "其他", "不支持功能-信用卡积分",
      ["UNSUPPORTED"],
      ["信用卡积分怎么兑换礼品？"]),
-    ("H01", "其他", "关键字转人工-我要转人工",
+    ("H01", "其他", "主动转人工关键词重复计次",
      ["CHAT"],
-     ["我要转人工"]),
+     ["人工", "你好", "转人工", "转客服", "转人工客服", "人工客服"]),
 ]
 
 CATEGORY_ORDER = {"转账": 0, "账单": 1, "理财": 2, "分析": 3, "编排": 4, "其他": 5}
@@ -419,10 +420,17 @@ def wait_session(origin, session_id, timeout, retries=30, interval=1.5):
 
 
 def submit_feedback(origin, session_id, rating, timeout, retries=12, message_id=None):
-    """会话入库后再 POST /api/v1/ai/satisfaction。有 messageId 时写回答级 QLT。"""
-    ready, wait_detail = wait_session(origin, session_id, timeout)
-    if not ready:
-        return False, "session not ready: %s" % wait_detail
+    """POST /api/v1/ai/satisfaction。
+
+    回答级反馈以 ``answer_presented`` 事件为授权事实，事件可能先于
+    Session 物化落库；因此携带 messageId 时不能先等待 Session，否则会把
+    合法的回答反馈误判成 404。接口本身带有限次重试，覆盖事件异步入库窗口。
+    仅旧版会话级反馈（没有 messageId）仍等待 Session 投影。
+    """
+    if not message_id:
+        ready, wait_detail = wait_session(origin, session_id, timeout)
+        if not ready:
+            return False, "session not ready: %s" % wait_detail
     url = origin + "/api/v1/ai/satisfaction"
     reason = {
         "satisfied": "用户满意",
@@ -571,7 +579,7 @@ def intent_matches(expected_prefixes, actual_intent):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="手机银行 AI 业务用例批量下发脚本 (内置34个常见业务用例)")
+        description="手机银行 AI 业务用例批量下发脚本 (内置35个常见业务用例)")
     ap.add_argument("--count", type=int, default=len(CASES),
                     help="本次下发用例个数(默认全部)")
     ap.add_argument("--ids", type=str, default=None,
@@ -758,16 +766,19 @@ def main():
                 emit_ok(args, counters, "mbank_session_complete", sid_full, user_id)
             time.sleep(args.delay)
 
-        # 3) 转人工：不支持类在对话结束后点（手机端尚无按钮，但事件契约已存在）
+        # 3) 旧版显式转人工按钮补点：仅覆盖 mbank_human_click 兼容事件。
+        # BUS-001 以用户每次提交的转人工关键词计次，由上面的 H01 对话轮次验证，
+        # 不依赖 sessionId 去重，也不依赖外部客服系统接入。
         if args.handoff and spec["handoff"]:
             emit_ok(args, counters, "mbank_human_click", sid_full, user_id,
                     {"source": spec["handoff"]})
 
-        # 4) 点赞/点踩：有 turnId 时写回答级反馈，否则只更新历史会话满意度
+        # 4) 回答评价：前端评价始终绑定本轮 answer_presented；即使是
+        # synthetic neutral 也走回答级接口，避免等待异步 Session 投影。
         if args.feedback and spec["feedback"] and sent_ok > 0:
             ok, detail = submit_feedback(
                 origin, sid_full, spec["feedback"], args.timeout,
-                message_id=None if spec["feedback"] == "neutral" else last_turn_id)
+                message_id=last_turn_id)
             if ok:
                 fb_ok += 1
                 print("    · satisfaction %s messageId=%s"

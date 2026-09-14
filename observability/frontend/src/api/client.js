@@ -50,7 +50,7 @@ export function fetchRealtimeMetrics() {
 
 /**
  * 指标字典 — GET /metrics/catalog?includeLow=false&dimension=D1..D7
- * V10 共 95 项；默认返回 89 项 STANDARD，includeLow=true 返回含 6 项 LOW 的全量目录。
+ * V10 共 96 项；默认返回 90 项 STANDARD，includeLow=true 返回含 6 项 LOW 的全量目录。
  */
 export function fetchMetricCatalog({ includeLow = false, dimension, envelope = false } = {}) {
   return client.get('/metrics/catalog', { params: { includeLow, dimension, envelope } });

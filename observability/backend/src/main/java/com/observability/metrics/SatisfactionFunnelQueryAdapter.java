@@ -4,6 +4,8 @@ import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.AnswerFeedbackRepository;
 import com.observability.repository.AnswerPresentedRepository;
+import com.observability.model.AnswerFeedback;
+import com.observability.model.AnswerPresented;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -11,9 +13,14 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 
 @Component("satisfactionFunnelQueryAdapter")
 public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
+
+    /** Shared short-lived read-through snapshot for QLT-021/022/023 batch queries. */
+    private static final Duration SNAPSHOT_TTL = Duration.ofSeconds(5);
 
     private final SessionRepository legacyRepository;
     private final SessionTurnRepository sessionTurnRepository;
@@ -22,6 +29,8 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
     private final BackendMetricCatalog catalog;
     private final Clock clock;
     private final Duration freshnessThreshold;
+    private final Object snapshotLock = new Object();
+    private volatile AnswerSnapshot snapshot;
 
     @Autowired
     public SatisfactionFunnelQueryAdapter(
@@ -89,11 +98,61 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
                     clock.instant(),
                     catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
         }
+        AnswerSnapshot current = loadSnapshot(lookbackStart, query.to());
         return AnswerFeedbackFunnelQuery.evaluate(
                 query,
-                answerPresentedRepository.findAllByPresentedAtBetween(lookbackStart, query.to()),
-                answerFeedbackRepository.findAllByCreatedAtBetween(lookbackStart, query.to()),
+                current.answers(),
+                current.feedback(),
                 clock.instant(),
                 catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
+    }
+
+    private AnswerSnapshot loadSnapshot(Instant from, Instant to) {
+        // Preserve the exact requested range in the local key. Frontend batch
+        // windows are five-minute aligned, while direct API callers may not be.
+        SnapshotKey key = new SnapshotKey(from, to);
+        AnswerSnapshot current = snapshot;
+        long now = clock.millis();
+        if (isUsable(current, key, now)) {
+            return current;
+        }
+        synchronized (snapshotLock) {
+            current = snapshot;
+            now = clock.millis();
+            if (isUsable(current, key, now)) {
+                return current;
+            }
+            List<AnswerPresented> answers = answerPresentedRepository
+                    .findAllByPresentedAtBetween(from, to);
+            List<AnswerFeedback> feedback = answerFeedbackRepository
+                    .findAllByCreatedAtBetween(from, to);
+            AnswerSnapshot loaded = new AnswerSnapshot(
+                    key,
+                    now,
+                    answers == null ? List.of() : List.copyOf(answers),
+                    feedback == null ? List.of() : List.copyOf(feedback));
+            snapshot = loaded;
+            return loaded;
+        }
+    }
+
+    private static boolean isUsable(AnswerSnapshot current, SnapshotKey key, long now) {
+        return current != null
+                && current.key().equals(key)
+                && now - current.loadedAtMillis() < SNAPSHOT_TTL.toMillis();
+    }
+
+    private record SnapshotKey(Instant from, Instant to) {
+        private SnapshotKey {
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(to, "to");
+        }
+    }
+
+    private record AnswerSnapshot(
+            SnapshotKey key,
+            long loadedAtMillis,
+            List<AnswerPresented> answers,
+            List<AnswerFeedback> feedback) {
     }
 }

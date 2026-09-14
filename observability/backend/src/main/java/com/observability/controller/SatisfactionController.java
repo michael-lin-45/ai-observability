@@ -89,7 +89,9 @@ public class SatisfactionController {
                 return ApiResponse.ok(response,
                         "Feedback submitted successfully");
             } else {
-                return ApiResponse.error(404, "Session not found: " + sessionId);
+                return ApiResponse.error(404, answerScoped
+                        ? "Answer was not presented: " + messageId
+                        : "Session not found: " + sessionId);
             }
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to submit satisfaction: " + e.getMessage());

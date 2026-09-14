@@ -22,12 +22,27 @@ const availableEntry = {
 };
 
 test('builds exact governed query ranges', () => {
+  expect(rangeToQuery('30m', NOW)).toEqual({
+    from: '2026-08-30T02:30:00.000Z',
+    to: '2026-08-30T03:00:00.000Z',
+    step: '5m',
+  });
   expect(rangeToQuery('24h', NOW)).toEqual({
     from: '2026-08-29T03:00:00.000Z',
     to: '2026-08-30T03:00:00.000Z',
     step: '5m',
   });
   expect(() => rangeToQuery('7d', NOW)).toThrow(/range/i);
+});
+
+test('aligns a moving clock to the five-minute query bucket for cache reuse', () => {
+  const unaligned = new Date('2026-08-30T03:04:37.123Z');
+
+  expect(rangeToQuery('1h', unaligned)).toEqual({
+    from: '2026-08-30T02:00:00.000Z',
+    to: '2026-08-30T03:00:00.000Z',
+    step: '5m',
+  });
 });
 
 test('keeps data availability independent from threshold health', () => {
@@ -71,6 +86,66 @@ test('reduces timers by weighted mean while keeping latest percentile fields', (
     },
   );
   expect(sample).toMatchObject({ value: 250, p95: 350, status: 'FRESH' });
+});
+
+test('timer P95 uses the latest bucket even if an older model series exists in the range', () => {
+  const sample = reduceMetricResult(
+    { metricId: 'RUN-004', instrument: 'TIMER', semanticType: 'DURATION', aggregation: 'P50/P95' },
+    {
+      status: 'FRESH',
+      points: [
+        {
+          timestamp: '2026-08-30T02:50:00.000Z',
+          value: 400,
+          count: 2,
+          sum: 800,
+          p95: 500,
+          tags: { model: 'qwen3.5-27b', modality: 'text' },
+        },
+        {
+          timestamp: '2026-08-30T03:00:00.000Z',
+          value: 600,
+          count: 4,
+          sum: 2400,
+          p95: 1181,
+          tags: { model: 'qwen3-30b-a3b-instruct-2507', modality: 'text' },
+        },
+      ],
+    },
+  );
+  expect(sample.status).toBe('FRESH');
+  expect(sample.p95).toBe(1181);
+  expect(sample.value).toBeCloseTo(3200 / 6);
+});
+
+test('timer P95 still resolves when two models share the latest timestamp', () => {
+  const sample = reduceMetricResult(
+    { metricId: 'RUN-004', instrument: 'TIMER', semanticType: 'DURATION', aggregation: 'P50/P95' },
+    {
+      status: 'FRESH',
+      points: [
+        {
+          timestamp: '2026-08-30T03:00:00.000Z',
+          value: 400,
+          count: 2,
+          sum: 800,
+          p95: 500,
+          tags: { model: 'qwen3.5-27b', modality: 'text' },
+        },
+        {
+          timestamp: '2026-08-30T03:00:00.000Z',
+          value: 600,
+          count: 4,
+          sum: 2400,
+          p95: 1181,
+          tags: { model: 'qwen3-30b-a3b-instruct-2507', modality: 'text' },
+        },
+      ],
+    },
+  );
+  expect(sample.status).toBe('FRESH');
+  expect(sample.p95).toBeCloseTo((500 * 2 + 1181 * 4) / 6);
+  expect(sample.value).toBeCloseTo(3200 / 6);
 });
 
 test('does not select one gauge dimension as an overall dashboard value', () => {

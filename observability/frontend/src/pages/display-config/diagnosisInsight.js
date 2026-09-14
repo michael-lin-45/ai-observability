@@ -5,6 +5,28 @@ import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-m
 
 const WAITING = new Set(['WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERNAL']);
 
+const REASON_ORDER = [
+  'NO_VALUE',
+  'NO_TARGET',
+  'WAITING_DATA',
+  'NO_SAMPLE',
+  'DIRECTION_UNKNOWN',
+  'INCONSISTENT',
+  'OBSERVE_ONLY',
+  'BAND',
+];
+
+const REASON_LABEL = {
+  NO_VALUE: '待补阈值',
+  NO_TARGET: '目标基线待定',
+  WAITING_DATA: '数据源待接入',
+  NO_SAMPLE: '窗口内无采样',
+  DIRECTION_UNKNOWN: '指标方向未定义',
+  INCONSISTENT: '阈值档位倒挂',
+  OBSERVE_ONLY: '观察项，不做阈值判定',
+  BAND: '需双边区间阈值，暂不支持判定',
+};
+
 export function buildDiagnosisInsight({
   config,
   samples,
@@ -13,14 +35,16 @@ export function buildDiagnosisInsight({
 } = {}) {
   const catalog = catalogMap(catalogEntries);
   const scanned = collectCockpitScanItems(config, samples, catalog);
+  const reasons = countReasons(scanned);
   const judged = scanned.filter((item) => item.judgeable);
   if (judged.length === 0) {
     return {
       state: 'unjudgable',
       severity: 'UNKNOWN',
       windowLabel,
-      headline: `${windowLabel} 诊断摘要暂不可判定：驾驶舱指标尚未启用 SLO 阈值`,
-      detail: '补阈值后将按超标项自动列出。不显示 DEMO 件数。',
+      headline: '诊断摘要暂不可判定',
+      detail: unjudgableDetail(reasons),
+      reasons,
       rows: [],
       overflow: 0,
     };
@@ -31,8 +55,9 @@ export function buildDiagnosisInsight({
       state: 'unjudgable',
       severity: 'UNKNOWN',
       windowLabel,
-      headline: `${windowLabel} 诊断摘要暂不可判定：驾驶舱指标尚未启用 SLO 阈值`,
-      detail: '补阈值后将按超标项自动列出。不显示 DEMO 件数。',
+      headline: '诊断摘要暂不可判定',
+      detail: unjudgableDetail(reasons),
+      reasons,
       rows: [],
       overflow: 0,
     };
@@ -48,8 +73,9 @@ export function buildDiagnosisInsight({
       state: 'ok',
       severity: 'OK',
       windowLabel,
-      headline: `${windowLabel} 未发现超阈值指标，A–E 模块运行正常`,
+      headline: okHeadline(scanned),
       detail: '',
+      reasons,
       rows: [],
       overflow: 0,
     };
@@ -61,8 +87,9 @@ export function buildDiagnosisInsight({
     state: 'breach',
     severity: worst.status === 'RISK' ? 'RISK' : 'WARN',
     windowLabel,
-    headline: `${windowLabel} · ${breaches.length} 项超阈值，最紧急在 ${worst.zoneName}`,
+    headline: `${breaches.length} 项超阈值，最紧急在 ${worst.zoneName}`,
     detail: '',
+    reasons,
     rows,
     overflow,
   };
@@ -78,7 +105,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
         zone,
         card,
         expr: card.primary?.expr,
-        label: usableScanLabel(card.title, card.primary?.expr, catalog),
+        label: diagnosisItemLabel(card, card.title, card.primary?.expr, catalog),
         value: evaluated?.value,
         statusHint: evaluated?.status,
         catalog,
@@ -88,7 +115,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
           zone,
           card,
           expr: spec.expr,
-          label: usableScanLabel(spec.label, spec.expr, catalog),
+          label: diagnosisItemLabel(card, spec.label, spec.expr, catalog),
           value: evaluated?.secondary?.[index]?.value,
           statusHint: evaluated?.status,
           catalog,
@@ -115,6 +142,7 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
       cardId: card.id,
       judgeable: false,
       status: 'UNKNOWN',
+      unjudgedReason: target.reason || 'UNKNOWN_REASON',
     });
     return;
   }
@@ -128,6 +156,7 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
       cardId: card.id,
       judgeable: true,
       status: 'UNKNOWN',
+      unjudgedReason: waiting ? 'WAITING_DATA' : 'NO_SAMPLE',
     });
     return;
   }
@@ -159,6 +188,24 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
   });
 }
 
+function diagnosisItemLabel(card, ownLabel, expr, catalog) {
+  const percentile = percentileFromExpr(expr);
+  if (!percentile) {
+    return usableScanLabel(ownLabel, expr, catalog);
+  }
+  const primaryName = stripPercentileSuffix(usableScanLabel(card?.title, card?.primary?.expr, catalog));
+  return primaryName ? `${primaryName}（${percentile}）` : percentile;
+}
+
+function percentileFromExpr(expr) {
+  const match = String(expr || '').trim().match(/^(P50|P95|P99)\(([A-Z]{2,8}-\d{3})\)$/i);
+  return match ? match[1].toUpperCase() : null;
+}
+
+function stripPercentileSuffix(name) {
+  return String(name || '').replace(/[（(]P(?:50|95|99)[）)]$/i, '').trim();
+}
+
 function usableScanLabel(label, expr, catalog) {
   const text = String(label || '').trim();
   if (text && text !== String(expr || '').trim() && !/^[A-Z]{2,8}-\d{3}$/.test(text)) {
@@ -168,17 +215,19 @@ function usableScanLabel(label, expr, catalog) {
 }
 
 function thresholdTarget(entry) {
-  if (!entry || String(entry.targetStatus || '').toUpperCase() !== 'ACTIVE') {
-    return { active: false };
+  if (!entry) return { active: false, reason: 'NO_TARGET' };
+  const direction = parseDirection(entry.direction, entry.thresholdOperator);
+  if (direction === 'OBSERVE_ONLY') return { active: false, reason: 'OBSERVE_ONLY' };
+  if (direction === 'BAND') return { active: false, reason: 'BAND' };
+  if (String(entry.targetStatus || '').toUpperCase() !== 'ACTIVE') {
+    return { active: false, reason: 'NO_TARGET' };
   }
   const warning = parseThresholdNumber(entry.warningThreshold);
   const risk = parseThresholdNumber(entry.riskThreshold);
-  const direction = parseDirection(entry.direction, entry.thresholdOperator);
-  if (warning == null || risk == null || direction === 'UNKNOWN') {
-    return { active: false };
-  }
-  if (direction === 'HIGH_BAD' && risk < warning) return { active: false };
-  if (direction === 'LOW_BAD' && risk > warning) return { active: false };
+  if (warning == null || risk == null) return { active: false, reason: 'NO_VALUE' };
+  if (direction === 'UNKNOWN') return { active: false, reason: 'DIRECTION_UNKNOWN' };
+  if (direction === 'HIGH_BAD' && risk < warning) return { active: false, reason: 'INCONSISTENT' };
+  if (direction === 'LOW_BAD' && risk > warning) return { active: false, reason: 'INCONSISTENT' };
   return { active: true, warning, risk, direction, inclusive: true };
 }
 
@@ -196,6 +245,8 @@ function parseDirection(rawDirection, operator) {
   const value = String(rawDirection || '').trim().toUpperCase();
   if (value.includes('HIGH_BAD') || value.includes('越低越好') || value.startsWith('↓')) return 'HIGH_BAD';
   if (value.includes('LOW_BAD') || value.includes('越高越好') || value.startsWith('↑')) return 'LOW_BAD';
+  if (value.includes('仅观察')) return 'OBSERVE_ONLY';
+  if (value.includes('目标区间')) return 'BAND';
   const op = String(operator || '').toUpperCase();
   if (op === 'GTE' || op === 'GT') return 'LOW_BAD';
   if (op === 'LTE' || op === 'LT') return 'HIGH_BAD';
@@ -221,6 +272,51 @@ function formatScanValue(raw, expr, catalog) {
   const digits = displayDigits(entry);
   const rounded = Number(Number(scaled).toFixed(digits));
   return `${rounded}${normalizeDisplayUnit(entry?.displayUnit) || ''}`;
+}
+
+function countReasons(scanned) {
+  const reasons = {};
+  (scanned || []).forEach((item) => {
+    if (item.status !== 'UNKNOWN') return;
+    const key = item.unjudgedReason || 'UNKNOWN_REASON';
+    reasons[key] = (reasons[key] || 0) + 1;
+  });
+  return reasons;
+}
+
+function unjudgableDetail(reasons) {
+  const entries = Object.keys(reasons || {})
+    .filter((key) => (reasons[key] || 0) > 0)
+    .sort((left, right) => {
+      const li = REASON_ORDER.indexOf(left);
+      const ri = REASON_ORDER.indexOf(right);
+      return (li < 0 ? REASON_ORDER.length : li) - (ri < 0 ? REASON_ORDER.length : ri);
+    })
+    .map((key) => `${reasons[key]} 项${REASON_LABEL[key] || key}`);
+  if (entries.length === 0) return '';
+  const total = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+  const pending = REASON_ORDER
+    .filter((key) => key !== 'OBSERVE_ONLY' && key !== 'BAND')
+    .reduce((sum, key) => sum + (reasons[key] || 0), 0);
+  const head = `共 ${total} 项未参与判定：${entries.join('、')}。`;
+  if (pending === 0) return head;
+  if (pending === total) return `${head}补齐后可自动列出超标项。`;
+  return `${head}其中 ${pending} 项补齐后可自动列出超标项。`;
+}
+
+function uniqueZoneNames(scanned) {
+  const names = [];
+  (scanned || []).forEach((item) => {
+    if (item.zoneName && !names.includes(item.zoneName)) names.push(item.zoneName);
+  });
+  return names;
+}
+
+function okHeadline(scanned) {
+  const names = uniqueZoneNames(scanned);
+  if (names.length === 0) return '未发现超阈值指标';
+  if (names.length <= 3) return `未发现超阈值指标，${names.join('、')} 运行正常`;
+  return `未发现超阈值指标，全部 ${names.length} 个监控分区运行正常`;
 }
 
 function resolveCatalogIds(expr) {

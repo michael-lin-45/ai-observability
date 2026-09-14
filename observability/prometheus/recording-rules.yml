@@ -228,14 +228,15 @@ groups:
     interval: 15s
     rules:
       # RUN-004 TTFT（agent 自有 first_token_latency Timer，含完整 bucket）—— 6 统计
+      # 总览要的是全体模型 P95；model/modality 必须 drop，否则 6h 窗里换过模型会被前端打成 MULTI_DIMENSION。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
-            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
               rate(workbuddy_llm_first_token_latency_milliseconds_sum[5m])
             )
             /
-            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
               rate(workbuddy_llm_first_token_latency_milliseconds_count[5m])
             ),
             "metric_id", "RUN-004", "application", ".*"
@@ -248,7 +249,7 @@ groups:
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
-            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
               increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
             ),
             "metric_id", "RUN-004", "application", ".*"
@@ -261,7 +262,7 @@ groups:
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
-            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+            sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
               increase(workbuddy_llm_first_token_latency_milliseconds_sum[5m])
             ),
             "metric_id", "RUN-004", "application", ".*"
@@ -276,7 +277,7 @@ groups:
           label_replace(
             histogram_quantile(
               0.50,
-              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
                 rate(workbuddy_llm_first_token_latency_milliseconds_bucket[5m])
               )
             ),
@@ -292,7 +293,7 @@ groups:
           label_replace(
             histogram_quantile(
               0.95,
-              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
                 rate(workbuddy_llm_first_token_latency_milliseconds_bucket[5m])
               )
             ),
@@ -308,7 +309,7 @@ groups:
           label_replace(
             histogram_quantile(
               0.99,
-              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
                 rate(workbuddy_llm_first_token_latency_milliseconds_bucket[5m])
               )
             ),
@@ -586,6 +587,10 @@ groups:
               sum without (__name__, job, instance, model, error_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
                 increase(workbuddy_llm_call_failed_total[5m])
               )
+              or
+              0 * sum without (__name__, job, instance, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_llm_call_started_total[5m])
+              )
             )
             /
             sum without (__name__, job, instance, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
@@ -599,15 +604,22 @@ groups:
           statistic: value
           instrument: derived
 
-      # AGT-002 成功结束 Run 数 / 已开始 Run 数
+      # AGT-002 成功结束 Run 数 / 已开始 Run 数。
+      # 有开始、尚无 completed 时与 REL-005 同构补 0，不得因缺 completed 序列变成空窗。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
-            sum without (metric_id, statistic, instrument, window, result) (
-              workbuddy:metric:window_value{metric_id="RUN-002",statistic="count",result="completed"}
+            (
+              sum without (metric_id, statistic, instrument, window, result, intent, agent_id, model, modality, endpoint) (
+                workbuddy:metric:window_value{metric_id="RUN-002",statistic="count",result="completed"}
+              )
+              or
+              0 * sum without (metric_id, statistic, instrument, window, ai_metric_id, ai_metric_kind, intent, agent_id, model, modality, endpoint) (
+                workbuddy:metric:window_value{metric_id="AGT-001",statistic="value"}
+              )
             )
             /
-            sum without (metric_id, statistic, instrument, window) (
+            sum without (metric_id, statistic, instrument, window, intent, agent_id, model, modality, endpoint) (
               workbuddy:metric:window_value{metric_id="AGT-001",statistic="value"}
             ),
             "metric_id", "AGT-002", "application", ".*"
