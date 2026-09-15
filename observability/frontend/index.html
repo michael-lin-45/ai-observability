@@ -4,9 +4,28 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!--
+      ★ 刻意不引用任何外网字体（0915 事故修复，勿加回）。
+      原先此处是 Google Fonts 的渲染阻塞样式表；国内网络下该请求会挂起到 TCP 超时
+      （实测 5.8~10.0s，4 次中 3 次 ERR_CONNECTION_CLOSED），而 head 中未决的阻塞样式表
+      会让 Chrome 不渲染 ⇒ 首屏白屏约 10 秒，表现为「页面打不开」（nginx 侧对应多个 499
+      客户端主动断开）。实测：带字体首屏均值 9471ms / 最坏 10764ms；去掉后 912ms / 最坏 1000ms。
+      改为纯系统字体栈：本机装了 Inter / JetBrains Mono 就用，没装逐级回退，零外网依赖。
+    -->
+    <style>
+      html,
+      body {
+        font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+          'Hiragino Sans GB', 'Microsoft YaHei', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      code,
+      kbd,
+      pre,
+      samp {
+        font-family: 'JetBrains Mono', 'SF Mono', Consolas, 'Liberation Mono', Menlo,
+          'Courier New', monospace;
+      }
+    </style>
     <title>Mobile AI Bank — Observability</title>
   </head>
   <body>
