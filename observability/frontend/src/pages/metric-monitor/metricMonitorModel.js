@@ -97,8 +97,15 @@ export function normalizeDisplayUnit(unit) {
   return String(unit).replace(/毫秒/g, 'ms');
 }
 
+/** Canonical values for percent units are fractions, never display percentages. */
+export function isValidMetricValue(value, entry) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return false;
+  const numeric = Number(value);
+  return entry?.displayUnit !== '%' || (numeric >= 0 && numeric <= 1);
+}
+
 export function toDisplayValue(value, entry) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+  if (!isValidMetricValue(value, entry)) return null;
   const numeric = Number(value);
   return entry?.displayUnit === '%' ? numeric * 100 : numeric;
 }
@@ -190,7 +197,16 @@ function catalogDataState(entry) {
 export function classifyMetric(entry, result) {
   let dataState = result?.status || catalogDataState(entry);
   const hasFinitePoint = Array.isArray(result?.points)
-    && result.points.some((point) => pointValue(point) !== null);
+    && result.points.some((point) => {
+      const value = pointValue(point);
+      return value !== null && isValidMetricValue(value, entry);
+    });
+  const hasInvalidPoint = Array.isArray(result?.points)
+    && result.points.some((point) => {
+      const value = pointValue(point);
+      return value !== null && !isValidMetricValue(value, entry);
+    });
+  if (hasInvalidPoint && !hasFinitePoint) dataState = 'NO_DATA';
   if (dataState === 'FRESH' && !hasFinitePoint) dataState = 'NO_DATA';
 
   const backendThreshold = result?.thresholdStatus;
@@ -243,6 +259,19 @@ function seriesKey(point) {
   return JSON.stringify(Object.entries(point?.tags || {}).sort(([left], [right]) => left.localeCompare(right)));
 }
 
+export function aggregationKind(entry) {
+  const semanticType = String(entry?.semanticType || '').trim().toUpperCase();
+  if (semanticType === 'DISTINCT_COUNT') return 'DISTINCT_COUNT';
+  const aggregation = String(entry?.aggregation || '').trim().toLowerCase();
+  if (/distinct|unique|去重/.test(aggregation)) return 'DISTINCT_COUNT';
+  if (entry?.instrument === 'COUNTER' || semanticType === 'COUNT') return 'SUM';
+  if (/(^|\W)(sum|count)(\W|$)|总量|次数/.test(aggregation)) return 'SUM';
+  if (/\bmax\b|最大|峰值/.test(aggregation)) return 'MAX';
+  if (/\bmin\b|最小/.test(aggregation)) return 'MIN';
+  if (/\b(avg|average|mean)\b|平均|均值/.test(aggregation)) return 'AVG';
+  return 'LATEST';
+}
+
 function aggregateValue(entry, group) {
   const values = group.map(pointValue).filter((value) => value !== null);
   if (values.length !== group.length || values.length === 0) return null;
@@ -256,32 +285,57 @@ function aggregateValue(entry, group) {
     }
   }
 
-  const aggregation = String(entry?.aggregation || '').toLowerCase();
-  if (entry?.instrument === 'COUNTER' || entry?.semanticType === 'COUNT' || /(^|\W)(sum|count)(\W|$)|总量|次数/.test(aggregation)) {
+  const kind = aggregationKind(entry);
+  if (kind === 'DISTINCT_COUNT') {
+    // Multiple same-timestamp series represent dimensions, not additional
+    // time buckets. Do not invent a global UV by summing them.
+    return group.length === 1 ? values[0] : null;
+  }
+  if (kind === 'SUM') {
     return values.reduce((total, value) => total + value, 0);
   }
-  if (/max|最大/.test(aggregation)) return Math.max(...values);
-  if (/min|最小/.test(aggregation)) return Math.min(...values);
-  if (/avg|average|mean|平均|均值/.test(aggregation)) {
+  if (kind === 'MAX') return Math.max(...values);
+  if (kind === 'MIN') return Math.min(...values);
+  if (kind === 'AVG') {
     return values.reduce((total, value) => total + value, 0) / values.length;
   }
   return values.every((value) => value === values[0]) ? values[0] : null;
 }
 
+function weightedRatio(group) {
+  const weighted = group.filter((point) =>
+    Number.isFinite(Number(point?.value))
+    && Number.isFinite(Number(point?.count))
+    && Number(point.count) > 0);
+  if (weighted.length !== group.length || weighted.length === 0) return null;
+  const denominator = weighted.reduce((total, point) => total + Number(point.count), 0);
+  if (denominator <= 0) return null;
+  return weighted.reduce(
+    (total, point) => total + Number(point.value) * Number(point.count),
+    0,
+  ) / denominator;
+}
+
 /**
  * Reduce the 5-minute points returned for a selected range into one formula
- * sample. Counters/counts are window totals; timers use a weighted mean and
- * retain the latest percentile fields; gauges/ratios use the latest point.
- * A non-counter with multiple tag series is deliberately left unresolved so a
- * dashboard never picks one dimension and presents it as an overall value.
+ * sample. Sum metrics are range totals; distinct counts use the latest
+ * cumulative period sample; Max/Min/Avg metrics use the named range
+ * aggregation; timers use a weighted mean and retain the latest percentile
+ * fields; ratios use denominator-weighted values when the source provides the
+ * denominator, otherwise the latest point. A non-counter with multiple tag
+ * series is deliberately left unresolved so a dashboard never picks one
+ * dimension and presents it as an overall value.
  */
 export function reduceMetricResult(entry, result) {
-  const rawPoints = (Array.isArray(result?.points) ? result.points : [])
+  const sourcePoints = (Array.isArray(result?.points) ? result.points : [])
     .filter((point) => pointValue(point) !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const status = result?.status || 'UNAVAILABLE';
+  const rawPoints = sourcePoints.filter((point) => isValidMetricValue(pointValue(point), entry));
   if (rawPoints.length === 0) {
-    return result?.status ? { value: null, status } : null;
+    return sourcePoints.length > 0
+      ? { value: null, status: 'NO_DATA' }
+      : (result?.status ? { value: null, status } : null);
   }
 
   const latest = rawPoints[rawPoints.length - 1];
@@ -290,9 +344,8 @@ export function reduceMetricResult(entry, result) {
     rawPoints.filter((point) => new Date(point.timestamp).getTime() === latestTs).map(seriesKey),
   ).size;
   const seriesCount = new Set(rawPoints.map(seriesKey)).size;
-  const isCounter = entry?.instrument === 'COUNTER'
-    || entry?.semanticType === 'COUNT'
-    || /(^|\W)(sum|count)(\W|$)|总量|次数/.test(String(entry?.aggregation || '').toLowerCase());
+  const kind = aggregationKind(entry);
+  const isCounter = kind === 'SUM';
   const isTimer = entry?.instrument === 'TIMER';
   const dimensionCount = isTimer ? latestSeriesCount : seriesCount;
   // TIMER 总览要全体模型的耗时；同秒多 model 不得打成 MULTI_DIMENSION 把 P95 卡掏空。
@@ -312,13 +365,21 @@ export function reduceMetricResult(entry, result) {
     p50 = percentileOf(latestGroup, 'p50');
     p95 = percentileOf(latestGroup, 'p95');
     p99 = percentileOf(latestGroup, 'p99');
+  } else if (kind === 'MAX') {
+    value = Math.max(...rawPoints.map(pointValue));
+  } else if (kind === 'MIN') {
+    value = Math.min(...rawPoints.map(pointValue));
+  } else if (kind === 'AVG') {
+    value = rawPoints.reduce((total, point) => total + pointValue(point), 0) / rawPoints.length;
   } else {
-    value = pointValue(latest);
+    value = entry?.semanticType === 'RATIO'
+      ? (weightedRatio(rawPoints) ?? pointValue(latest))
+      : pointValue(latest);
     p50 = Number.isFinite(Number(latest.p50)) ? Number(latest.p50) : null;
     p95 = Number.isFinite(Number(latest.p95)) ? Number(latest.p95) : null;
     p99 = Number.isFinite(Number(latest.p99)) ? Number(latest.p99) : null;
   }
-  if (value === null || !Number.isFinite(Number(value))) {
+  if (!isValidMetricValue(value, entry)) {
     return { value: null, status: 'NO_DATA' };
   }
   return {
@@ -331,9 +392,10 @@ export function reduceMetricResult(entry, result) {
 }
 
 export function toMetricView(entry, result) {
-  const rawPoints = (Array.isArray(result?.points) ? result.points : [])
+  const sourcePoints = (Array.isArray(result?.points) ? result.points : [])
     .filter((point) => pointValue(point) !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
+  const rawPoints = sourcePoints.filter((point) => isValidMetricValue(pointValue(point), entry));
   const seriesCount = new Set(rawPoints.map(seriesKey)).size;
   const byTimestamp = new Map();
   rawPoints.forEach((point) => {
@@ -353,19 +415,21 @@ export function toMetricView(entry, result) {
   const requiresDimensionSelection = rawPoints.length > 0 && points.length === 0 && seriesCount > 1;
   const rangeSample = reduceMetricResult(entry, result);
   const latestPointValue = points.length > 0 ? points[points.length - 1].value : null;
-  const current = entry?.instrument === 'COUNTER'
-    || entry?.semanticType === 'COUNT'
-    || entry?.instrument === 'TIMER'
-    ? roundChartNumber(
-      toDisplayValue(rangeSample?.value ?? latestPointValue, entry),
-      digits,
-    )
-    : latestPointValue;
+  const reducedValue = rangeSample?.status === 'MULTI_DIMENSION'
+    ? null
+    : rangeSample?.value;
+  const current = roundChartNumber(
+    toDisplayValue(reducedValue ?? latestPointValue, entry),
+    digits,
+  );
   const first = points.find((point) => point.value !== 0);
   const deltaPct = current !== null && first
     ? ((current - first.value) / Math.abs(first.value)) * 100
     : null;
-  const classification = classifyMetric(entry, result);
+  const classification = classifyMetric(
+    entry,
+    result,
+  );
   const presentation = requiresDimensionSelection
     ? { label: `${seriesCount} 个维度序列`, kind: 'multi', bar: '#722ed1', text: '#722ed1', bg: '#f9f0ff' }
     : metricPresentation(classification);

@@ -148,7 +148,7 @@ public class BackendMetricCatalog {
         Definition canonical = requireDefinition(snapshot, requested.canonicalMetricId());
         return new MetricDescriptor(
                 requested.id(), canonical.id(), canonical.canonicalName(),
-                canonical.instrument(), canonical.unit(), requested.status(),
+                canonical.instrument(), canonical.unit(), canonical.displayUnit(), requested.status(),
                 canonical.allowedTags(), canonical.fixedTags(),
                 requested.targetStatus(), requested.thresholdOperator(),
                 requested.warningThreshold(), requested.riskThreshold(), requested.direction(),
@@ -870,6 +870,7 @@ public class BackendMetricCatalog {
             String canonicalName,
             MetricInstrument instrument,
             String unit,
+            String displayUnit,
             ImplementationStatus status,
             Set<String> allowedTags,
             Map<String, String> fixedTags,

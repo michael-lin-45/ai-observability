@@ -29,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class MetricsQueryServiceGovernedQueryTest {
@@ -107,6 +108,113 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     @Test
+    void authoritativeProjectionBypassesCacheToAvoidStaleWindowSemantics() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricQuery query = catalog.governQuery(
+                "USG-017", null,
+                Instant.parse("2026-09-14T00:00:00Z"),
+                Instant.parse("2026-09-15T00:00:00Z"),
+                "5m", Map.of());
+        CachedMetricQueryService cache = mock(CachedMetricQueryService.class);
+        when(cache.query(eq(query), any())).thenReturn(fresh(query, "redis-cache", 1.0));
+        AtomicBoolean projectionCalled = new AtomicBoolean(false);
+        MetricQueryPort projection = ignored -> {
+            projectionCalled.set(true);
+            return fresh(ignored, "business-event", 2.0);
+        };
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(
+                ignored -> MetricQueryResult.noData(ignored, "prometheus"),
+                ignored -> MetricQueryResult.noData(ignored, "sql"),
+                "prometheus");
+        service.configureBusinessEventFunnelQueryPort(projection);
+        service.configureGovernedMetricCache(cache);
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(projectionCalled).isTrue();
+        assertThat(result.source()).isEqualTo("business-event");
+        assertThat(result.points()).singleElement()
+                .extracting(MetricPoint::value)
+                .isEqualTo(2.0);
+        verifyNoInteractions(cache);
+    }
+
+    @Test
+    void derivedMetricBypassesCacheAfterRuleSemanticsChange() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricQuery query = catalog.governQuery(
+                "AGT-002", null,
+                Instant.parse("2026-09-14T00:00:00Z"),
+                Instant.parse("2026-09-15T00:00:00Z"),
+                "5m", Map.of());
+        CachedMetricQueryService cache = mock(CachedMetricQueryService.class);
+        when(cache.query(eq(query), any())).thenReturn(fresh(query, "redis-cache", 0.99));
+        AtomicBoolean prometheusCalled = new AtomicBoolean(false);
+        MetricQueryPort prometheus = ignored -> {
+            prometheusCalled.set(true);
+            return fresh(ignored, "prometheus", 0.75);
+        };
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(
+                prometheus,
+                ignored -> MetricQueryResult.noData(ignored, "sql"),
+                "prometheus");
+        service.configureGovernedMetricCache(cache);
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(prometheusCalled).isTrue();
+        assertThat(result.source()).isEqualTo("prometheus");
+        assertThat(result.points()).singleElement()
+                .extracting(MetricPoint::value)
+                .isEqualTo(0.75);
+        verifyNoInteractions(cache);
+    }
+
+    @Test
+    void derivedFallbackUsesOneHotSourceForItsOperandsInsteadOfMixingRedisAndPrometheus() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        Instant at = Instant.parse("2026-09-14T00:05:00Z");
+        MetricQuery query = catalog.governQuery(
+                "AGT-002", null, at.minusSeconds(300), at, "5m", Map.of());
+        CachedMetricQueryService cache = mock(CachedMetricQueryService.class);
+        when(cache.query(any(), any())).thenAnswer(invocation -> {
+            MetricQuery cachedQuery = invocation.getArgument(0);
+            return pointResult(cachedQuery, at,
+                    "AGT-001".equals(cachedQuery.metricId()) ? 100.0 : 1.0,
+                    1.0, "redis-cache");
+        });
+        java.util.Set<String> prometheusCalls = new java.util.LinkedHashSet<>();
+        MetricQueryPort prometheus = source -> {
+            prometheusCalls.add(source.metricId() + ":" + source.tags().getOrDefault("result", ""));
+            if ("AGT-002".equals(source.metricId())) {
+                return MetricQueryResult.noData(source, "prometheus");
+            }
+            if ("AGT-001".equals(source.metricId())) {
+                return pointResult(source, at, 10.0, 10.0, "prometheus");
+            }
+            if ("RUN-002".equals(source.metricId())
+                    && "completed".equals(source.tags().get("result"))) {
+                return pointResult(source, at, 8.0, 8.0, "prometheus");
+            }
+            return MetricQueryResult.noData(source, "prometheus");
+        };
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(prometheus, null, "prometheus");
+        service.configureGovernedMetricCache(cache);
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(prometheusCalls).contains("AGT-002:", "RUN-002:completed", "AGT-001:");
+        assertThat(result.source()).startsWith("sql-derived:");
+        assertThat(result.points()).singleElement()
+                .extracting(MetricPoint::value)
+                .isEqualTo(0.8);
+        verifyNoInteractions(cache);
+    }
+
+    @Test
     void catalogWaitingExternalMetricsShortCircuitAllRealtimePorts() {
         AtomicBoolean portCalled = new AtomicBoolean(false);
         MetricQueryPort port = ignored -> {
@@ -170,7 +278,7 @@ class MetricsQueryServiceGovernedQueryTest {
         AtomicBoolean projectionCalled = new AtomicBoolean(false);
         MetricQueryPort projection = ignored -> {
             projectionCalled.set(true);
-            return fresh(ignored, "business-event");
+            return fresh(ignored, "business-event", 0.42);
         };
         MetricsQueryService service = service(catalog);
         service.configureGovernedMetricPorts(
@@ -191,7 +299,9 @@ class MetricsQueryServiceGovernedQueryTest {
         AtomicBoolean portCalled = new AtomicBoolean(false);
         MetricQueryPort port = ignored -> {
             portCalled.set(true);
-            return fresh(ignored, "business-event");
+            return "BUS-003".equals(ignored.metricId())
+                    ? fresh(ignored, "business-event", 0.42)
+                    : fresh(ignored, "business-event");
         };
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         MetricsQueryService service = service(catalog);
@@ -276,6 +386,64 @@ class MetricsQueryServiceGovernedQueryTest {
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.source()).startsWith("sql-derived:");
         assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.8);
+    }
+
+    @Test
+    void invalidFreshPercentageIsFailedClosedBeforeItReachesTheUi() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricQuery query = catalog.governQuery(
+                "AGT-002", null,
+                Instant.parse("2026-09-13T07:55:00Z"),
+                Instant.parse("2026-09-13T08:00:00Z"),
+                "5m", Map.of());
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(
+                ignored -> new MetricQueryResult(
+                        ignored.metricId(), ignored.canonicalName(), ignored.window(),
+                        List.of(new MetricPoint(
+                                Instant.parse("2026-09-13T08:00:00Z"),
+                                1.3333, null, null, null, null, null, Map.of())),
+                        MetricDataStatus.FRESH,
+                        Instant.parse("2026-09-13T08:00:00Z"), 0, "prometheus"),
+                ignored -> MetricQueryResult.noData(ignored, "sql"),
+                "prometheus");
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
+    void invalidHistoricalPercentageDoesNotHideLaterValidObservations() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricQuery query = catalog.governQuery(
+                "AGT-002", null,
+                Instant.parse("2026-09-14T00:00:00Z"),
+                Instant.parse("2026-09-15T00:00:00Z"),
+                "5m", Map.of());
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(
+                ignored -> new MetricQueryResult(
+                        ignored.metricId(), ignored.canonicalName(), ignored.window(),
+                        List.of(
+                                new MetricPoint(
+                                        Instant.parse("2026-09-14T23:55:00Z"),
+                                        1.3333, null, null, null, null, null, Map.of()),
+                                new MetricPoint(
+                                        Instant.parse("2026-09-15T00:00:00Z"),
+                                        1.0, null, null, null, null, null, Map.of())),
+                        MetricDataStatus.FRESH,
+                        Instant.parse("2026-09-15T00:00:00Z"), 0, "prometheus"),
+                ignored -> MetricQueryResult.noData(ignored, "sql"),
+                "prometheus");
+
+        MetricQueryResult result = service.queryGoverned(query);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement()
+                .extracting(MetricPoint::value)
+                .isEqualTo(1.0);
     }
 
     @Test
@@ -439,11 +607,24 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     private MetricQueryResult fresh(MetricQuery query, String source) {
+        return fresh(query, source, 420.0);
+    }
+
+    private MetricQueryResult fresh(MetricQuery query, String source, double value) {
         Instant time = Instant.parse("2026-08-25T10:04:00Z");
         return new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(),
-                List.of(new MetricPoint(time, 420.0, 40.0, 16_800.0,
-                        250.0, 780.0, 1_100.0, Map.of())),
+                List.of(new MetricPoint(time, value, 40.0, 16_800.0,
+                250.0, 780.0, 1_100.0, Map.of())),
+                MetricDataStatus.FRESH, time, 0, source);
+    }
+
+    private static MetricQueryResult pointResult(
+            MetricQuery query, Instant time, double value, double count, String source) {
+        return new MetricQueryResult(
+                query.metricId(), query.canonicalName(), query.window(),
+                List.of(new MetricPoint(time, value, count, null,
+                        null, null, null, Map.of())),
                 MetricDataStatus.FRESH, time, 0, source);
     }
 }

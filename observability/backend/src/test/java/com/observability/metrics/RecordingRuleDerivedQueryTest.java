@@ -71,6 +71,23 @@ class RecordingRuleDerivedQueryTest {
     }
 
     @Test
+    void agt002RejectsACompletedToStartedRatioAboveOne() {
+        MetricQueryResult result = query.evaluate(target("AGT-002"), source -> {
+            if ("AGT-001".equals(source.metricId())) {
+                return fresh(source, 3.0, 3.0);
+            }
+            if ("RUN-002".equals(source.metricId())
+                    && "completed".equals(source.tags().get("result"))) {
+                return fresh(source, 5.0, 5.0);
+            }
+            return MetricQueryResult.noData(source, "sql");
+        });
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
     void rel005IsZeroWhenAcceptedTurnsExistWithoutErrors() {
         MetricQueryResult result = query.evaluate(target("REL-005"), source -> {
             if ("REL-016".equals(source.metricId())) {

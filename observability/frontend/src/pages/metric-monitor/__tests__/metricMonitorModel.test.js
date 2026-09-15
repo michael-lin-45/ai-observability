@@ -74,6 +74,89 @@ test('reduces selected-range counter points instead of using the last 5m bucket'
   expect(sample).toMatchObject({ value: 12, status: 'FRESH' });
 });
 
+test('does not sum distinct-count samples across the selected range', () => {
+  const sample = reduceMetricResult(
+    {
+      metricId: 'USG-001',
+      instrument: 'DERIVED',
+      semanticType: 'DISTINCT_COUNT',
+      aggregation: 'Distinct Count',
+      displayUnit: '人',
+    },
+    {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:50:00.000Z', value: 1 },
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 2 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 3 },
+      ],
+    },
+  );
+
+  expect(sample).toMatchObject({ value: 3, status: 'FRESH' });
+});
+
+test('honors an explicit distinct aggregation even when the instrument is a counter', () => {
+  const sample = reduceMetricResult(
+    {
+      metricId: 'BUS-018',
+      instrument: 'COUNTER',
+      semanticType: 'COUNT',
+      aggregation: 'Distinct Count',
+      displayUnit: '次',
+    },
+    {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 2 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 3 },
+      ],
+    },
+  );
+
+  expect(sample).toMatchObject({ value: 3, status: 'FRESH' });
+});
+
+test('uses the selected-range aggregation for derived Sum and Max cards', () => {
+  const sum = toMetricView(
+    {
+      metricId: 'RUN-014',
+      instrument: 'DERIVED',
+      semanticType: 'DERIVED',
+      aggregation: 'Sum',
+      displayUnit: 'Token',
+    },
+    {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:50:00.000Z', value: 2 },
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 3 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 0 },
+      ],
+    },
+  );
+  const max = toMetricView(
+    {
+      metricId: 'REL-001',
+      instrument: 'DERIVED',
+      semanticType: 'RATE',
+      aggregation: 'Max/P95',
+      displayUnit: 'req/s',
+    },
+    {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:50:00.000Z', value: 0.2 },
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 0.5 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 0 },
+      ],
+    },
+  );
+
+  expect(sum.current).toBe(5);
+  expect(max.current).toBe(0.5);
+});
+
 test('reduces timers by weighted mean while keeping latest percentile fields', () => {
   const sample = reduceMetricResult(
     { metricId: 'RUN-005', instrument: 'TIMER', semanticType: 'DURATION', aggregation: 'P50/P95' },
@@ -188,6 +271,43 @@ describe('display conversion', () => {
     expect(toDisplayValue(0.013, availableEntry)).toBe(1.3);
     expect(toDisplayValue(0.013, { ...availableEntry, displayUnit: '1' })).toBe(0.013);
     expect(toDisplayValue(null, availableEntry)).toBeNull();
+  });
+
+  test('fails closed when a percentage result is outside the canonical fraction range', () => {
+    const invalidResult = {
+      status: 'FRESH',
+      thresholdStatus: 'RISK',
+      points: [{ timestamp: NOW.toISOString(), value: 1.3333, tags: {} }],
+    };
+
+    expect(toDisplayValue(1.3333, availableEntry)).toBeNull();
+    expect(reduceMetricResult(availableEntry, invalidResult))
+      .toEqual({ value: null, status: 'NO_DATA' });
+
+    const view = toMetricView(availableEntry, invalidResult);
+    expect(view.current).toBeNull();
+    expect(view.points).toEqual([]);
+    expect(view.classification.dataState).toBe('NO_DATA');
+    expect(view.presentation.label).toBe('暂无数据');
+  });
+
+  test('keeps later valid percentage points when an older point is invalid', () => {
+    const mixedResult = {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 1.3333, tags: {} },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 1, tags: {} },
+      ],
+    };
+
+    expect(reduceMetricResult(availableEntry, mixedResult)).toMatchObject({
+      value: 1,
+      status: 'FRESH',
+    });
+    const view = toMetricView(availableEntry, mixedResult);
+    expect(view.current).toBe(100);
+    expect(view.points).toHaveLength(1);
+    expect(view.classification.dataState).toBe('FRESH');
   });
 
   test('never chooses an arbitrary ratio when multiple business dimensions exist', () => {

@@ -25,6 +25,10 @@ public final class RecordingRuleDerivedQuery {
     static final Set<String> METRIC_IDS = Set.of(
             "AGT-002", "REL-001", "REL-005", "REL-018", "RUN-014", "RUN-024");
 
+    /** Ratio metrics whose canonical unit is a fraction displayed as a percent. */
+    private static final Set<String> BOUNDED_RATIO_METRICS = Set.of(
+            "AGT-002", "REL-005", "REL-018");
+
     private final BackendMetricCatalog catalog;
     private final DerivedMetricEvaluator evaluator;
 
@@ -199,8 +203,18 @@ public final class RecordingRuleDerivedQuery {
             if (derived.isEmpty()) {
                 continue;
             }
+            double ratio = derived.getAsDouble();
+            if (BOUNDED_RATIO_METRICS.contains(target.metricId())
+                    && (ratio < 0.0 || ratio > 1.0 || !Double.isFinite(ratio))) {
+                // A completed/error count cannot exceed the corresponding
+                // started/request population. Returning NO_DATA keeps an
+                // invalid source visible as a data-quality problem instead
+                // of turning it into a plausible-looking 133% card.
+                return MetricQueryResult.noData(
+                        target, sourceName(numerator, denominator) + ":invalid-ratio");
+            }
             derivedPoints.add(new MetricPoint(
-                    timestamp, derived.getAsDouble(), denominatorValue,
+                    timestamp, ratio, denominatorValue,
                     null, null, null, null, Map.of()));
         }
         if (derivedPoints.isEmpty()) {

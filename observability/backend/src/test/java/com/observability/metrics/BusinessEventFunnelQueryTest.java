@@ -69,6 +69,23 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void selectedPeriodUvDoesNotResetToTheLastRollingFiveMinuteBucket() {
+        MetricQuery resultQuery = queryWindow(
+                "USG-001", "ai.agent.access.user.count",
+                T0.minus(Duration.ofMinutes(10)), T0);
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                resultQuery,
+                List.of(
+                        event("mbank_page_view", "user-a", T0.minus(Duration.ofMinutes(7))),
+                        event("mbank_page_view", "user-b", T0.minus(Duration.ofMinutes(2)))),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(2.0);
+    }
+
+    @Test
     void firstVisitCountsOnlyUsersWhoseEarliestPageViewIsInWindow() {
         MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
                 query("USG-008", "ai.agent.access.new_user.count"),
@@ -144,6 +161,42 @@ class BusinessEventFunnelQueryTest {
 
         assertThat(views.points().get(views.points().size() - 1).value()).isEqualTo(1.5);
         assertThat(questions.points().get(questions.points().size() - 1).value()).isEqualTo(2.0);
+    }
+
+    @Test
+    void questionsPerUserUsesTheSelectedPeriodInsteadOfAddingRollingBuckets() {
+        MetricQuery query = queryWindow(
+                "USG-017", "ai.agent.question.per_user",
+                T0.minus(Duration.ofMinutes(10)), T0);
+        BusinessEvent first = event(
+                "mbank_question_submit", "user-a", T0.minus(Duration.ofMinutes(7)));
+        first.setTurnId("turn-1");
+        BusinessEvent second = event(
+                "mbank_question_submit", "user-a", T0.minus(Duration.ofMinutes(2)));
+        second.setTurnId("turn-2");
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query, List.of(first, second), T0, Duration.ofMinutes(10));
+
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(2.0);
+    }
+
+    @Test
+    void businessStartCountUsesUniqueFlowsAcrossTheSelectedPeriod() {
+        MetricQuery query = queryWindow(
+                "BUS-018", "ai.agent.business.guide.count",
+                T0.minus(Duration.ofMinutes(10)), T0);
+        BusinessEvent first = flowEvent(
+                "mbank_business_flow_started", 1, T0.minus(Duration.ofMinutes(7)));
+        BusinessEvent second = flowEvent(
+                "mbank_business_flow_started", 2, T0.minus(Duration.ofMinutes(2)));
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query, List.of(first, second), T0, Duration.ofMinutes(10));
+
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(2.0);
     }
 
     @Test

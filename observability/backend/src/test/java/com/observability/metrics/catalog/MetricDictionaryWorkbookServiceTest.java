@@ -129,6 +129,27 @@ class MetricDictionaryWorkbookServiceTest {
                 assertThat(item.field()).isEqualTo("definition"));
     }
 
+    @Test
+    void rejectsClearingRequiredDisplayNameInFullSnapshot() throws Exception {
+        byte[] exported = service.exportXlsx(store.activeVersion().id(), CatalogEntryQuery.all());
+        byte[] cleared;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(exported));
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            workbook.getSheet("指标字典").getRow(1).getCell(8).setBlank();
+            workbook.write(output);
+            cleared = output.toByteArray();
+        }
+
+        MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
+                "full-clear-required.xlsx", cleared, store.draftVersion().revision());
+
+        assertThat(preview.errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("REQUIRED_FIELD");
+        assertThat(preview.cleared()).anySatisfy(item ->
+                assertThat(item.field()).isEqualTo("displayName"));
+    }
+
     private static String instructions(XSSFWorkbook workbook, String key) {
         var sheet = workbook.getSheet("导出说明");
         for (int index = 0; index <= sheet.getLastRowNum(); index++) {

@@ -99,6 +99,33 @@ test('token cost shows RUN-024 per-turn average with RUN-014 period total', () =
   expect(evaluated.secondary).toEqual([{ label: '周期总量', value: 120 }]);
 });
 
+test('dashboard samples use the same selected-range semantics as metric panorama', () => {
+  const samples = buildSamples({
+    'RUN-014': {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:50:00.000Z', value: 2 },
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 3 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 0 },
+      ],
+    },
+    'REL-001': {
+      status: 'FRESH',
+      points: [
+        { timestamp: '2026-08-30T02:50:00.000Z', value: 0.2 },
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 0.5 },
+        { timestamp: '2026-08-30T03:00:00.000Z', value: 0 },
+      ],
+    },
+  }, null, [
+    { metricId: 'RUN-014', instrument: 'DERIVED', semanticType: 'DERIVED', aggregation: 'Sum' },
+    { metricId: 'REL-001', instrument: 'DERIVED', semanticType: 'RATE', aggregation: 'Max/P95' },
+  ]);
+
+  expect(samples['RUN-014']).toMatchObject({ value: 5, status: 'FRESH' });
+  expect(samples['REL-001']).toMatchObject({ value: 0.5, status: 'FRESH' });
+});
+
 test('empty primary sample is NO_DATA rather than unavailable', () => {
   const samples = buildSamples({
     'REL-005': { status: 'NO_DATA', points: [] },

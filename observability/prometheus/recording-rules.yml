@@ -630,6 +630,22 @@ groups:
           statistic: value
           instrument: derived
 
+      # AGT-002 的分母样本：让受治理查询保留每个桶的已开始 Run 数，
+      # 以便选定周期按 numerator / denominator 加权，而不是对桶比例取末值。
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (metric_id, statistic, instrument, window, intent, agent_id, model, modality, endpoint) (
+              workbuddy:metric:window_value{metric_id="AGT-001",statistic="value"}
+            ),
+            "metric_id", "AGT-002", "application", ".*"
+          )
+        labels:
+          metric_id: AGT-002
+          window: 5m
+          statistic: count
+          instrument: derived
+
       # REL-001 基础序列：REL-016 的 1 分钟请求速率
       - record: workbuddy:metric:request_rate_1m
         expr: |

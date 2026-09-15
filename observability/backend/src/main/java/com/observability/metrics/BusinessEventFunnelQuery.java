@@ -27,6 +27,17 @@ public final class BusinessEventFunnelQuery {
             "BUS-002", "BUS-003", "BUS-007", "BUS-008",
             "BUS-009", "BUS-012", "BUS-017", "BUS-018", "QLT-027");
 
+    /**
+     * These definitions describe a value over the selected query period.  The
+     * backend still emits one point per five-minute evaluation time so charts
+     * can show progress, but each point is cumulative from query.from() to the
+     * evaluation time.  Treating those points as independent rolling buckets
+     * would double count UVs and make period ratios depend on the last bucket.
+     */
+    private static final Set<String> SELECTED_PERIOD_METRICS = Set.of(
+            "USG-001", "USG-008", "USG-011", "USG-016", "USG-017",
+            "BUS-009", "BUS-018");
+
     private static final Duration BUSINESS_ATTRIBUTION_WINDOW = Duration.ofHours(24);
     private static final Set<String> REFUSAL_REASONS = Set.of(
             "DEPENDENCY_UNAVAILABLE", "OUT_OF_SCOPE", "UNABLE_TO_ANSWER",
@@ -50,18 +61,21 @@ public final class BusinessEventFunnelQuery {
         List<BusinessEvent> safeEvents = events == null ? List.of() : List.copyOf(events);
         Duration window = parseWindow(query.window());
         List<Instant> times = evaluationTimes(query.from(), query.to(), window);
+        boolean selectedPeriodMetric = usesSelectedPeriod(query.metricId());
         List<ObservedPoint> observed = new ArrayList<>();
         for (Instant evaluationTime : times) {
             Instant windowStart = evaluationTime.minus(window);
+            Instant metricStart = selectedPeriodMetric ? query.from() : windowStart;
             List<MetricPoint> evaluated = pointsAt(
-                    query.metricId(), safeEvents, windowStart, evaluationTime, query.from());
+                    query.metricId(), safeEvents, metricStart, evaluationTime, query.from());
             if (evaluated.isEmpty()) {
                 continue;
             }
             // BUS-012 is a selected-period conversion cohort. Keep its source
             // timestamp on the same period so a completion in a later 5m
             // bucket cannot make an otherwise valid cohort look empty/stale.
-            Instant sourceStart = "BUS-012".equals(query.metricId()) ? query.from() : windowStart;
+            Instant sourceStart = selectedPeriodMetric || "BUS-012".equals(query.metricId())
+                    ? query.from() : windowStart;
             Instant sourceUpdatedAt = latestSourceTimestamp(
                     query.metricId(), safeEvents, sourceStart, evaluationTime);
             evaluated.stream()
@@ -516,6 +530,10 @@ public final class BusinessEventFunnelQuery {
                     Set.of("mbank_question_submit", "mbank_turn_outcome");
             default -> Set.of();
         };
+    }
+
+    private static boolean usesSelectedPeriod(String metricId) {
+        return SELECTED_PERIOD_METRICS.contains(metricId);
     }
 
     private static Set<String> firstVisitUsers(

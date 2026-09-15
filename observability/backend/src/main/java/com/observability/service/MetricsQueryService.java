@@ -229,12 +229,31 @@ public class MetricsQueryService {
                 && !descriptor.derivedSourceIds().isEmpty()) {
             return evaluateDerived(query, descriptor, derivationStack);
         }
-        MetricQueryResult result = queryPhysical(query, derivationStack);
+        MetricQueryResult result = queryPhysical(query, descriptor, derivationStack);
         result = normalizeNoData(query, result);
+        result = failClosedInvalidPercent(query, descriptor, result);
         return applyThreshold(descriptor, result);
     }
 
-    private MetricQueryResult queryPhysical(MetricQuery query, Set<String> derivationStack) {
+    private MetricQueryResult queryPhysical(
+            MetricQuery query,
+            BackendMetricCatalog.MetricDescriptor descriptor,
+            Set<String> derivationStack) {
+        // Projection-backed metrics carry period semantics that can change as
+        // the event window advances. Do not let a Redis entry created under a
+        // previous rolling-window implementation resurrect those semantics.
+        // The same rule applies to derived metrics: a cache entry can outlive
+        // a recording-rule/formula correction and reintroduce an invalid
+        // percentage such as the former 133.33% AGT-002 value.
+        if (isAuthoritativeProjectionMetric(query)
+                || (descriptor != null && descriptor.instrument() == MetricInstrument.DERIVED)
+                // A derived fallback must read every operand from its hot/SQL
+                // query path. Otherwise one operand can come from stale Redis
+                // while another comes from Prometheus, producing a ratio from
+                // mixed snapshots.
+                || (derivationStack != null && !derivationStack.isEmpty())) {
+            return queryGovernedUncached(query, derivationStack);
+        }
         if (governedMetricCache != null) {
             return governedMetricCache.query(query, () -> queryGovernedUncached(query, derivationStack));
         }
@@ -650,6 +669,7 @@ public class MetricsQueryService {
             }
             MetricQueryResult result = derivedMetricEvaluator.evaluate(
                     formula.orElseThrow(), target, sources, descriptor.minimumSampleCount());
+            result = failClosedInvalidPercent(target, descriptor, result);
             return applyThreshold(descriptor, result);
         } finally {
             derivationStack.remove(target.metricId());
@@ -666,6 +686,67 @@ public class MetricsQueryService {
             return MetricQueryResult.noData(query, result.source());
         }
         return result;
+    }
+
+    /**
+     * Percent display units are canonical fractions in the governed catalog.
+     * A source value outside [0, 1] is an invalid observation, not a value to
+     * clamp or format.  Remove invalid historical points so they cannot hide
+     * later valid observations in a long range; if no valid point remains,
+     * fail closed at the API boundary so every consumer sees NO_DATA.
+     */
+    private MetricQueryResult failClosedInvalidPercent(
+            MetricQuery query,
+            BackendMetricCatalog.MetricDescriptor descriptor,
+            MetricQueryResult result) {
+        if (descriptor == null
+                || !"%".equals(descriptor.displayUnit())
+                || result == null
+                || result.points() == null
+                || result.points().isEmpty()) {
+            return result;
+        }
+        List<MetricPoint> validPoints = result.points().stream()
+                .filter(point -> isValidPercentValue(point.value()))
+                .toList();
+        if (validPoints.size() == result.points().size()) {
+            return result;
+        }
+        int invalidCount = result.points().size() - validPoints.size();
+        log.warn("[MetricsQuery] metricId={} filtered invalid percent points={} source={}",
+                query.metricId(), invalidCount, result.source());
+        if (validPoints.isEmpty()) {
+            return MetricQueryResult.empty(
+                    query, MetricDataStatus.NO_DATA,
+                    "invalid-percent:" + String.valueOf(result.source()));
+        }
+
+        Instant latestValidAt = validPoints.stream()
+                .map(MetricPoint::timestamp)
+                .filter(java.util.Objects::nonNull)
+                .max(Instant::compareTo)
+                .orElse(null);
+        boolean latestObservationWasInvalid = result.sourceUpdatedAt() != null
+                && latestValidAt != null
+                && result.sourceUpdatedAt().isAfter(latestValidAt);
+        MetricDataStatus status = latestObservationWasInvalid
+                ? MetricDataStatus.STALE
+                : result.status();
+        Instant sourceUpdatedAt = latestObservationWasInvalid
+                ? latestValidAt
+                : result.sourceUpdatedAt();
+        long freshnessSeconds = latestObservationWasInvalid
+                ? Math.max(0, java.time.Duration.between(latestValidAt, Instant.now()).toSeconds())
+                : result.freshnessSeconds();
+        return new MetricQueryResult(
+                result.metricId(), result.canonicalName(), result.window(), validPoints,
+                status, sourceUpdatedAt, freshnessSeconds,
+                "invalid-percent-filtered:" + String.valueOf(result.source()),
+                result.thresholdStatus());
+    }
+
+    private static boolean isValidPercentValue(Double value) {
+        return value == null || (Double.isFinite(value) && value >= 0.0 && value <= 1.0);
     }
 
     private MetricQueryResult applyThreshold(
