@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { fetchLogs } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { maskSensitiveText } from '../utils/observabilityView';
@@ -20,6 +21,7 @@ const LEVEL_CONFIG = {
 };
 
 function LogViewerPage() {
+  const navigate = useNavigate();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -79,7 +81,9 @@ function LogViewerPage() {
 
   const handleTraceClick = (traceId) => {
     if (traceId) {
-      window.location.href = `/trace?traceId=${encodeURIComponent(traceId)}`;
+      // 必须走 SPA 路由：window.location.href 是绝对路径，在 /obs/ 前缀部署下
+      // 会把 /obs 吃掉并整页跳转，直接被 nginx 兜底到手机银行站点（0915 同类问题）。
+      navigate(`/trace?traceId=${encodeURIComponent(traceId)}`);
     }
   };
 

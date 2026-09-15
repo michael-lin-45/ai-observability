@@ -29,6 +29,16 @@ function vendorChunk(id) {
 
 export default defineConfig({
   plugins: [react()],
+
+  /*
+   * base 决定静态资源 URL 前缀，必须与部署方式一致：
+   *   - 独立域名 / 独立端口（应用跑在根路径）→ 默认 '/'   ← 当前云端方案（obs.<ip>.nip.io）
+   *   - 路径前缀部署（nginx location /obs/）→ VITE_BASE=/obs/ npm run build
+   * 改 base 无需同步改 router：main.jsx 的 basename 跟随 import.meta.env.BASE_URL，
+   * 所以这里改完即自动对齐。
+   */
+  base: process.env.VITE_BASE || '/',
+
   build: {
     rollupOptions: {
       output: {
