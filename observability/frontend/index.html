@@ -2,7 +2,17 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <!--
+      ★ favicon 用内联 data-URI（0915 修）。
+      原先 href="/vite.svg" 是 Vite 脚手架的**死引用**：本仓既没有 public/ 目录、产物里也没有
+      vite.svg；在 /obs/ 前缀部署下它 404，又被 nginx 的 try_files 兜底成 index.html
+      （返回 200 HTML 当图标）。改内联后零额外请求，且与构建 base（/ 或 /obs/）无关。
+    -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzE2NzdmZiIvPjxwYXRoIGQ9Ik00LjUgMjAuNWg1bDMuMi05LjUgNC4xIDEzLjYgMy4xLTguMmg3LjYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--
       ★ 刻意不引用任何外网字体（0915 事故修复，勿加回）。
