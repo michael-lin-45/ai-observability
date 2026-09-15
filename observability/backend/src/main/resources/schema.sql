@@ -510,6 +510,8 @@ CREATE TABLE IF NOT EXISTS metric_catalog_version (
     published_at TIMESTAMP,
     change_summary VARCHAR(512)
 );
+ALTER TABLE metric_catalog_version
+    ADD COLUMN IF NOT EXISTS content_hash_version INT NOT NULL DEFAULT 1;
 CREATE INDEX IF NOT EXISTS idx_metric_catalog_version_state
     ON metric_catalog_version(state);
 
