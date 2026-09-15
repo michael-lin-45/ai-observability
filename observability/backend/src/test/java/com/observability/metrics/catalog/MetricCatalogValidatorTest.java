@@ -33,6 +33,23 @@ class MetricCatalogValidatorTest {
     }
 
     @Test
+    void rejectsDraftWithoutPhysicalInstrumentDescription() {
+        MetricCatalogDocument source = document("RUN-011");
+        Map<String, Object> payload = new LinkedHashMap<>(source.payload());
+        payload.put("instrumentDescription", " ");
+
+        MetricCatalogValidator.CatalogValidationReport report = validator.validate(
+                List.of(copy(source, source.metricId(), source.implementationStatus(), payload)));
+
+        assertThat(report.errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("REQUIRED_FIELD");
+        assertThat(report.errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::field)
+                .contains("instrumentDescription");
+    }
+
+    @Test
     void rejectsExternalDependencyPromotedToAvailable() {
         MetricCatalogDocument source = document("GOV-001");
         MetricCatalogDocument invalid = copy(
@@ -51,6 +68,75 @@ class MetricCatalogValidatorTest {
         assertThat(validator.validate(List.of(first, second)).errors())
                 .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
                 .contains("DERIVED_DEPENDENCY_CYCLE");
+    }
+
+    @Test
+    void rejectsUnknownDerivedDependency() {
+        MetricCatalogDocument invalid = derived("TST-001", List.of("NO-999"));
+
+        assertThat(validator.validate(List.of(invalid)).errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("UNKNOWN_DERIVED_SOURCE");
+    }
+
+    @Test
+    void rejectsFixedTagOutsideAllowedTags() {
+        MetricCatalogDocument source = document("RUN-024");
+        Map<String, Object> payload = new LinkedHashMap<>(source.payload());
+        payload.put("fixedTags", Map.of("region", "cn"));
+
+        assertThat(validator.validate(List.of(copy(source, source.metricId(), source.implementationStatus(), payload))).errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("FIXED_TAG_NOT_ALLOWED");
+    }
+
+    @Test
+    void rejectsMalformedThreshold() {
+        MetricCatalogDocument source = document("RUN-024");
+        Map<String, Object> payload = new LinkedHashMap<>(source.payload());
+        payload.put("thresholdOperator", "LTE");
+        payload.put("warningThreshold", "not-a-number");
+        payload.put("riskThreshold", "10");
+
+        assertThat(validator.validate(List.of(copy(source, source.metricId(), source.implementationStatus(), payload))).errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("INVALID_THRESHOLD");
+    }
+
+    @Test
+    void rejectsReversedThresholdOrderForLowerIsBetterMetric() {
+        MetricCatalogDocument source = document("RUN-024");
+        Map<String, Object> payload = new LinkedHashMap<>(source.payload());
+        payload.put("thresholdOperator", "LTE");
+        payload.put("warningThreshold", "20");
+        payload.put("riskThreshold", "10");
+
+        assertThat(validator.validate(List.of(copy(source, source.metricId(), source.implementationStatus(), payload))).errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("THRESHOLD_ORDER_INVALID");
+    }
+
+    @Test
+    void rejectsWrongShapesInsteadOfSilentlySkippingTagContracts() {
+        MetricCatalogDocument source = document("RUN-024");
+        Map<String, Object> payload = new LinkedHashMap<>(source.payload());
+        payload.put("allowedTags", "service.name");
+        payload.put("fixedTags", "region=cn");
+
+        assertThat(validator.validate(List.of(copy(source, source.metricId(), source.implementationStatus(), payload))).errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("INVALID_FIELD_SHAPE");
+    }
+
+    @Test
+    void rejectsDuplicateValuesInUnorderedTagLists() {
+        MetricCatalogDocument source = document("RUN-024");
+        Map<String, Object> payload = new LinkedHashMap<>(source.payload());
+        payload.put("allowedTags", List.of("service.name", "service.name"));
+
+        assertThat(validator.validate(List.of(copy(source, source.metricId(), source.implementationStatus(), payload))).errors())
+                .extracting(MetricCatalogValidator.CatalogValidationIssue::code)
+                .contains("DUPLICATE_TAG");
     }
 
     private MetricCatalogDocument document(String metricId) {

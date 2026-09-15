@@ -56,11 +56,12 @@ class MetricCatalogStoreTest {
 
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        assertThat(active.versionCode()).isEqualTo("2026-09-13.3");
+        assertThat(active.versionCode()).isEqualTo("2026-09-14.4");
         assertThat(active.state()).isEqualTo("ACTIVE");
         assertThat(active.rowCount()).isEqualTo(96);
         assertThat(active.sourceSha256()).hasSize(64);
         assertThat(active.contentSha256()).hasSize(64);
+        assertThat(active.contentHashVersion()).isEqualTo(2);
         assertThat(draft.state()).isEqualTo("DRAFT");
         assertThat(draft.rowCount()).isEqualTo(96);
         assertThat(store.listAll(active.id())).hasSize(96);
@@ -87,7 +88,7 @@ class MetricCatalogStoreTest {
         store.initializeRuntimeCatalog();
 
         assertThat(entries.count()).isEqualTo(entryCount);
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-13.3");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-14.4");
         assertThat(store.activeVersion().contentSha256()).isEqualTo(activeHash);
         assertThat(store.find(store.activeVersion().id(), "BUS-018"))
                 .hasValueSatisfying(document ->
@@ -114,24 +115,59 @@ class MetricCatalogStoreTest {
     }
 
     @Test
-    void startupPromotesNewerEmbeddedCatalogOverPersistedLegacyActive() {
+    void startupKeepsPersistedActiveWhenEmbeddedCatalogIsNewer() {
         store.initializeIfEmpty();
+        MetricCatalogDocument current = store.find(store.draftVersion().id(), "RUN-024").orElseThrow();
+        var payload = new LinkedHashMap<>(current.payload());
+        payload.put("displayName", "数据库保留的版本名称");
+        MetricCatalogDocument changed = new MetricCatalogDocument(
+                current.metricId(), current.dimension(), current.subDimension(), current.dataSource(),
+                current.implementationMethod(), current.collection(), current.businessPriority(),
+                current.implementationPriority(), current.implementationStatus(),
+                "数据库保留的版本名称", payload);
+        var documents = new ArrayList<>(store.listAll(store.draftVersion().id()));
+        documents.set(documents.indexOf(current), changed);
+        store.replaceDraft(documents, store.draftVersion().revision());
+        store.publishDraft(store.draftVersion().revision(), "persisted legacy baseline");
+
         var legacyActive = versions.findByState("ACTIVE").orElseThrow();
         legacyActive.setVersionCode("2026-09-11.9");
         versions.saveAndFlush(legacyActive);
         var legacyDraft = versions.findByState("DRAFT").orElseThrow();
         legacyDraft.setVersionCode("2026-09-11.9-draft");
         versions.saveAndFlush(legacyDraft);
+        Long activeId = legacyActive.getId();
 
         store.initializeRuntimeCatalog();
 
         assertThat(versions.countByState("ACTIVE")).isEqualTo(1);
         assertThat(versions.countByState("DRAFT")).isEqualTo(1);
-        assertThat(store.activeVersion().versionCode()).isEqualTo(catalog.catalogVersion());
-        assertThat(store.draftVersion().versionCode()).isEqualTo(catalog.catalogVersion() + "-draft");
+        assertThat(store.activeVersion().id()).isEqualTo(activeId);
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-11.9");
+        assertThat(store.draftVersion().versionCode()).isEqualTo("2026-09-11.9-draft");
         assertThat(store.find(store.activeVersion().id(), "BUS-001"))
                 .hasValueSatisfying(document ->
                         assertThat(document.displayName()).isEqualTo("主动转人工次数"));
+        assertThat(store.find(store.activeVersion().id(), "RUN-024"))
+                .hasValueSatisfying(document ->
+                        assertThat(document.displayName()).isEqualTo("数据库保留的版本名称"));
+        assertThat(store.baselineStatus().status()).isEqualTo("EMBEDDED_AHEAD");
+    }
+
+    @Test
+    void baselineStatusIsMatchWhenEmbeddedAndActiveContentIsEqual() {
+        store.initializeIfEmpty();
+
+        MetricCatalogStore.CatalogBaselineStatus status = store.baselineStatus();
+
+        assertThat(status.status()).isEqualTo("MATCH");
+        assertThat(status.embeddedVersion()).isEqualTo(catalog.catalogVersion());
+        assertThat(status.activeVersion()).isEqualTo(catalog.catalogVersion());
+        assertThat(status.embeddedContentSha256()).hasSize(64);
+        assertThat(status.activeContentSha256()).isEqualTo(status.embeddedContentSha256());
+        assertThat(status.baselineContentStatus()).isEqualTo("MATCH");
+        assertThat(status.baselineTechnicalStatus()).isEqualTo("MATCH");
+        assertThat(status.baselineDriftCount()).isZero();
     }
 
     @Test

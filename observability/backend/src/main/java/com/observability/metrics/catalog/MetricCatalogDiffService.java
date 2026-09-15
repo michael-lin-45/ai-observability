@@ -18,7 +18,8 @@ public class MetricCatalogDiffService {
         long removed = previous.keySet().stream().filter(id -> !next.containsKey(id)).count();
         long changed = next.entrySet().stream()
                 .filter(entry -> previous.containsKey(entry.getKey()))
-                .filter(entry -> !entry.getValue().equals(previous.get(entry.getKey())))
+                .filter(entry -> !MetricCatalogSemantics.canonicalizeForComparison(entry.getValue())
+                        .equals(MetricCatalogSemantics.canonicalizeForComparison(previous.get(entry.getKey()))))
                 .count();
         return new CatalogDiff(added, removed, changed);
     }

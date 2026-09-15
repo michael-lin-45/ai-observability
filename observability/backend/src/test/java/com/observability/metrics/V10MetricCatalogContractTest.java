@@ -52,7 +52,7 @@ class V10MetricCatalogContractTest {
         assertThat(run024.testRef()).contains("PrometheusGovernedMetricRuleContractTest.java");
 
         BackendMetricCatalog.MetricCatalogEnvelope envelope = catalog.catalogEnvelope();
-        assertThat(envelope.catalogVersion()).isEqualTo("2026-09-13.3");
+        assertThat(envelope.catalogVersion()).isEqualTo("2026-09-14.4");
         assertThat(envelope.sourceSha256()).hasSize(64);
         assertThat(envelope.metrics()).hasSize(96);
     }
@@ -71,6 +71,7 @@ class V10MetricCatalogContractTest {
             BackendMetricCatalog.MetricCatalogEntry entry = actual.get(expected.get("id").toString());
             assertThat(entry).isNotNull();
             assertThat(entry.canonicalMetricId()).isEqualTo(expected.get("canonical_metric_id"));
+            assertThat(entry.instrumentDescription()).isEqualTo(expected.get("instrument_description"));
             assertThat(entry.unit()).isEqualTo(expected.get("unit"));
             assertThat(entry.status().name()).isEqualTo(expected.get("status"));
             assertThat(entry.sourceSheet()).isEqualTo(expected.get("source_sheet"));

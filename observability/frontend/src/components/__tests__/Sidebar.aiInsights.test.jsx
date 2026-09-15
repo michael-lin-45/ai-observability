@@ -36,7 +36,7 @@ test('AI 洞察开启时侧边栏保留「AI 洞察」菜单项（现状）', as
   expect(await screen.findByText('AI 洞察')).toBeInTheDocument();
 });
 
-test('侧边栏按总览大屏、指标监控、日志查询、AI 洞察的顺序展示', async () => {
+test('侧边栏按总览大屏、指标全景、日志查询、AI 洞察的顺序展示', async () => {
   mocks.fetchSettings.mockResolvedValue({ aiInsightsEnabled: true });
 
   renderSidebar();
@@ -46,7 +46,7 @@ test('侧边栏按总览大屏、指标监控、日志查询、AI 洞察的顺�
 
   expect(labels.slice(0, 6)).toEqual([
     '总览大屏',
-    '指标监控',
+    '指标全景',
     '会话回放',
     '链路追踪',
     '日志查询',

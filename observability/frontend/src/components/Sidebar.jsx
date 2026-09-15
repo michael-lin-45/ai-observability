@@ -44,7 +44,7 @@ function getMenuItems(alertCount, aiInsightsEnabled = true) {
         {
           key: '/catalog',
           icon: <LineChartOutlined />,
-          label: '指标监控',
+          label: '指标全景',
         },
         {
           key: '/session',

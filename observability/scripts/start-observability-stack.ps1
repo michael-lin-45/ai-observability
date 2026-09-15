@@ -333,9 +333,12 @@ if ((ShouldStart 'agent')) {
   $otelAgent = Join-Path $obs 'opentelemetry-javaagent.jar'
   # Java agent 2.x 默认协议是 http/protobuf（4318）。只写 4317 会把 HTTP 打到 gRPC 端口，
   # 表现为 Failed to export spans/metrics/logs，而 collector health/4317 监听仍显示正常。
-  # 路径无空格，不要给 javaagent 再套一层双引号：Start-Process / Maven -D 会在内嵌引号处截断，
-  # 后续 `--spring.profiles.active=dev` 会漏成 Maven CLI 未知选项导致秒退。
-  $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=otlp -Dotel.logs.exporter=otlp"
+  # 路径无空格，不要给 javaagent 路径单独套引号；但必须把整个
+  # `spring-boot.run.jvmArguments` 属性包成一个带引号的 Start-Process 参数。
+  # 否则 ArgumentList 会按空格拆开，只有第一个 javaagent 参数能传到 forked JVM，
+  # 其余 `-Dotel.*` 会落到 Maven CLI，应用进程实际看不到这些开关。
+  $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=otlp -Dotel.logs.exporter=otlp -Dotel.instrumentation.runtime-telemetry.enabled=false"
+  $jvmArgumentsProperty = '-Dspring-boot.run.jvmArguments="{0}"' -f $jvmArgs
   # 模型 API Key 解析：显式 -AgentApiKey 优先；否则从 application - Copy.yml 兜底提取。
   # application.yml 现已不含真实 key（${ENV:} 空默认占位），不注入时 Agent 会在
   # ModelConfig.requireCredential 处抛 IllegalStateException 导致启动失败。
@@ -372,7 +375,7 @@ if ((ShouldStart 'agent')) {
       foreach ($k in $script:agentKeyEnv.Keys) { $agentEnv[$k] = $script:agentKeyEnv[$k] }
     }
     Start-Bg -Name 'mobile-agent' -FilePath $agentMvnw `
-      -Arguments @('-q', 'spring-boot:run', "-Dspring-boot.run.jvmArguments=$jvmArgs") `
+      -Arguments @('-q', 'spring-boot:run', $jvmArgumentsProperty) `
       -WorkingDirectory $root -EnvVars $agentEnv
   }
 } else {

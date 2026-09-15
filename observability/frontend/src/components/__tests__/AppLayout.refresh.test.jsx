@@ -65,3 +65,9 @@ test('topbar does not show P1 DEMO', () => {
 test('global time options match the governed batch query ranges', () => {
   expect(TIME_OPTIONS.map((option) => option.value)).toEqual(['30m', '1h', '6h', '24h']);
 });
+
+test('topbar time selector defaults to the 24h range', () => {
+  renderLogsLayout();
+  expect(screen.getByText('最近24小时')).toBeInTheDocument();
+  expect(screen.queryByText('最近6小时')).not.toBeInTheDocument();
+});

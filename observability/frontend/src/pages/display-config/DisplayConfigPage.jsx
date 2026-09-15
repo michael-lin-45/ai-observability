@@ -250,7 +250,7 @@ export default function DisplayConfigPage() {
         <div>
           <div style={{ fontSize: 16, fontWeight: 600 }}>指标展示配置</div>
           <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-            驾驶舱按槽位配置，模块可隐藏（不是删除）。指标监控按目录显隐。保存后全员即时生效。
+            驾驶舱按槽位配置，模块可隐藏（不是删除）。指标全景按目录显隐。保存后全员即时生效。
           </div>
         </div>
         <div style={{ flex: 1 }} />
@@ -419,7 +419,7 @@ export default function DisplayConfigPage() {
           },
           {
             key: 'monitor',
-            label: '指标监控',
+            label: '指标全景',
             children: (
               <div>
                 <div style={pillRow}>

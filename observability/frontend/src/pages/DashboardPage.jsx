@@ -27,6 +27,8 @@ const WINDOW_LABEL = {
   '7d': '近 7d',
 };
 const SUPPORTED_DASHBOARD_RANGES = new Set(['30m', '1h', '6h', '24h']);
+/** 总览大屏默认周期：与 AppContext.timeRange 初值保持一致 */
+const DEFAULT_DASHBOARD_RANGE = '24h';
 
 function DashboardPage() {
   const { config } = useDisplayConfig();
@@ -36,7 +38,7 @@ function DashboardPage() {
   const [error, setError] = useState(null);
 
   const metricIds = useMemo(() => collectDashboardMetricIds(config), [config]);
-  const dashboardRange = SUPPORTED_DASHBOARD_RANGES.has(state.timeRange) ? state.timeRange : '6h';
+  const dashboardRange = SUPPORTED_DASHBOARD_RANGES.has(state.timeRange) ? state.timeRange : DEFAULT_DASHBOARD_RANGE;
   const windowSeconds = windowSecondsForRange(dashboardRange);
   const catalogById = useMemo(
     () => new Map((catalog || []).filter((entry) => entry?.metricId).map((entry) => [entry.metricId, entry])),
@@ -59,8 +61,8 @@ function DashboardPage() {
   const loadMetrics = useCallback(async () => {
     // Keep the displayed range and the governed query range identical. The
     // backend intentionally caps batch queries at 24h; unsupported persisted
-    // state falls back to the default 6h instead of silently relabelling a
-    // 24h query as 7d.
+    // state falls back to DEFAULT_DASHBOARD_RANGE (24h) instead of silently
+    // relabelling a 24h query as 7d.
     const range = rangeToQuery(dashboardRange);
     const batchP = metricIds.length
       ? fetchMetricBatch({
@@ -90,7 +92,7 @@ function DashboardPage() {
     config,
     samples,
     catalogEntries: catalog,
-    windowLabel: WINDOW_LABEL[dashboardRange] || '近 6h',
+    windowLabel: WINDOW_LABEL[dashboardRange] || WINDOW_LABEL[DEFAULT_DASHBOARD_RANGE],
   }), [config, samples, catalog, dashboardRange]);
 
   if (!config) {

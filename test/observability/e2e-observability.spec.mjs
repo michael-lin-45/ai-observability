@@ -10,7 +10,7 @@ test.describe('observability live smoke', () => {
       ['/dashboard', '总览大屏'],
       ['/session', '会话回放'],
       ['/trace', '链路追踪'],
-      ['/catalog', '指标监控'],
+      ['/catalog', '指标全景'],
       ['/insight', 'AI 洞察'],
       ['/logs', '日志查询'],
       ['/alerts', '告警规则'],

@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Fail-closed backend view of the generated 95-item V10 metric catalog. */
+/** Fail-closed backend view of the generated 96-item V10 metric catalog. */
 @Component
 public class BackendMetricCatalog {
 
@@ -238,7 +238,7 @@ public class BackendMetricCatalog {
         for (Definition definition : snapshot.definitions()) {
             entries.add(new MetricCatalogEntry(
                     definition.id(), definition.canonicalMetricId(), definition.displayName(),
-                    definition.canonicalName(), dimensionGroup(definition.id()),
+                    definition.canonicalName(), definition.instrumentDescription(), dimensionGroup(definition.id()),
                     definition.dimension(), definition.subDimension(), definition.sourceSheet(),
                     definition.semanticType(), definition.instrument().name(),
                     definition.unit(), definition.displayUnit(), definition.bucketsMs(),
@@ -268,6 +268,7 @@ public class BackendMetricCatalog {
             String canonicalMetricId,
             String displayName,
             String canonicalName,
+            String instrumentDescription,
             String dimension,
             String dimensionName,
             String subDimension,
@@ -408,6 +409,7 @@ public class BackendMetricCatalog {
     private static Definition definitionFromEntry(MetricCatalogEntry entry) {
         return new Definition(
                 entry.metricId(), entry.canonicalMetricId(), entry.canonicalName(), entry.displayName(),
+                entry.instrumentDescription(),
                 entry.dimensionName(), entry.subDimension(), entry.sourceSheet(), entry.semanticType(),
                 MetricInstrument.valueOf(entry.instrument()), entry.unit(), entry.displayUnit(),
                 entry.bucketsMs(), entry.percentiles(), entry.allowedTags(), entry.fixedTags(),
@@ -570,6 +572,7 @@ public class BackendMetricCatalog {
                 result.add(new Definition(
                         text(row, "id"), text(row, "canonical_metric_id"),
                         text(row, "canonical_name"), text(row, "display_name"),
+                        text(row, "instrument_description"),
                         text(row, "dimension"), textOrEmpty(row, "sub_dimension"),
                         text(row, "source_sheet"), text(row, "semantic_type"),
                         MetricInstrument.valueOf(text(row, "instrument")),
@@ -724,6 +727,7 @@ public class BackendMetricCatalog {
             String canonicalMetricId,
             String canonicalName,
             String displayName,
+            String instrumentDescription,
             String dimension,
             String subDimension,
             String sourceSheet,

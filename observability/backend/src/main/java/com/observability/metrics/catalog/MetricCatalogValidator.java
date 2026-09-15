@@ -2,6 +2,7 @@ package com.observability.metrics.catalog;
 
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,6 +20,9 @@ public class MetricCatalogValidator {
             "WAITING_EVALUATION", "WAITING_EXTERNAL");
     private static final Set<String> BUSINESS_PRIORITIES = Set.of("HIGH", "MEDIUM", "LOW");
     private static final Set<String> IMPLEMENTATION_PRIORITIES = Set.of("STANDARD", "LOW");
+    private static final Set<String> THRESHOLD_OPERATORS = Set.of("NONE", "GTE", "GT", "LTE", "LT");
+    private static final Pattern THRESHOLD_VALUE = Pattern.compile(
+            "^([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+))(%)?$");
 
     public CatalogValidationReport validate(List<MetricCatalogDocument> rows) {
         List<CatalogValidationIssue> errors = new ArrayList<>();
@@ -31,14 +35,16 @@ public class MetricCatalogValidator {
             if (!ids.add(row.metricId())) {
                 error(errors, "DUPLICATE_METRIC_ID", row.metricId(), "metricId", "duplicate metricId");
             }
-            String identity = text(row.payload(), "canonicalName") + "|" + row.payload().get("fixedTags");
+            String identity = MetricCatalogSemantics.canonicalIdentity(row);
             String previous = identities.putIfAbsent(identity, row.metricId());
-            if (previous != null && !identity.startsWith("|")) {
+            if (previous != null && !text(row.payload(), "canonicalName").isBlank()) {
                 error(errors, "AMBIGUOUS_CANONICAL_IDENTITY", row.metricId(), "canonicalName",
                         "canonicalName + fixedTags duplicates " + previous);
             }
-            dependencies.put(row.metricId(), stringList(row.payload().get("derivedSourceIds")));
+            dependencies.put(row.metricId(), stringList(
+                    row.payload().get("derivedSourceIds"), errors, row.metricId(), "derivedSourceIds"));
         }
+        validateDependencyReferences(dependencies, ids, errors);
         detectCycles(dependencies, errors);
         return new CatalogValidationReport(errors, warnings);
     }
@@ -52,9 +58,14 @@ public class MetricCatalogValidator {
         }
         required(errors, row.metricId(), "displayName", row.displayName());
         required(errors, row.metricId(), "dimension", row.dimension());
+        required(errors, row.metricId(), "instrumentDescription",
+                text(row.payload(), "instrumentDescription"));
         enumValue(errors, row.metricId(), "implementationStatus", row.implementationStatus(), STATUSES);
         enumValue(errors, row.metricId(), "businessPriority", row.businessPriority(), BUSINESS_PRIORITIES);
         enumValue(errors, row.metricId(), "implementationPriority", row.implementationPriority(), IMPLEMENTATION_PRIORITIES);
+        validateFieldShapes(row, errors);
+        validateTagContract(row, errors);
+        validateThresholds(row, errors);
 
         if (Set.of("AVAILABLE", "PROXY", "ALIAS").contains(row.implementationStatus())) {
             for (String field : List.of("producerRef", "queryRef", "testRef")) {
@@ -75,6 +86,103 @@ public class MetricCatalogValidator {
                     "waiting metric should describe its missing contract"));
         }
     }
+
+    private static void validateDependencyReferences(
+            Map<String, List<String>> dependencies,
+            Set<String> ids,
+            List<CatalogValidationIssue> errors) {
+        dependencies.forEach((metricId, sources) -> sources.stream()
+                .filter(source -> !ids.contains(source))
+                .forEach(source -> error(errors, "UNKNOWN_DERIVED_SOURCE", metricId,
+                        "derivedSourceIds", "unknown derived source: " + source)));
+    }
+
+    private static void validateTagContract(
+            MetricCatalogDocument row,
+            List<CatalogValidationIssue> errors) {
+        List<String> allowedValues = stringList(
+                row.payload().get("allowedTags"), errors, row.metricId(), "allowedTags");
+        duplicateValues(allowedValues, row.metricId(), "allowedTags", "DUPLICATE_TAG", errors);
+        List<String> legacyNames = stringList(
+                row.payload().get("legacyCanonicalNames"), errors, row.metricId(), "legacyCanonicalNames");
+        duplicateValues(legacyNames, row.metricId(), "legacyCanonicalNames",
+                "DUPLICATE_LEGACY_CANONICAL_NAME", errors);
+        Set<String> allowedTags = new HashSet<>(allowedValues);
+        Object fixedTags = row.payload().get("fixedTags");
+        if (fixedTags instanceof Map<?, ?> fixed) {
+            fixed.keySet().stream()
+                    .map(String::valueOf)
+                    .filter(key -> !allowedTags.contains(key))
+                    .forEach(key -> error(errors, "FIXED_TAG_NOT_ALLOWED", row.metricId(),
+                            "fixedTags", "fixed tag is not declared in allowedTags: " + key));
+        }
+    }
+
+    private static void validateFieldShapes(
+            MetricCatalogDocument row,
+            List<CatalogValidationIssue> errors) {
+        for (String field : List.of("allowedTags", "derivedSourceIds", "legacyCanonicalNames")) {
+            Object value = row.payload().get(field);
+            if (value != null && !(value instanceof List<?>)) {
+                error(errors, "INVALID_FIELD_SHAPE", row.metricId(), field,
+                        field + " must be a JSON array");
+            }
+        }
+        Object fixedTags = row.payload().get("fixedTags");
+        if (fixedTags != null && !(fixedTags instanceof Map<?, ?>)) {
+            error(errors, "INVALID_FIELD_SHAPE", row.metricId(), "fixedTags",
+                    "fixedTags must be a JSON object");
+        }
+    }
+
+    private static void validateThresholds(
+            MetricCatalogDocument row,
+            List<CatalogValidationIssue> errors) {
+        String operator = text(row.payload(), "thresholdOperator").toUpperCase();
+        if (!operator.isBlank() && !THRESHOLD_OPERATORS.contains(operator)) {
+            error(errors, "INVALID_THRESHOLD_OPERATOR", row.metricId(), "thresholdOperator",
+                    "thresholdOperator has an unsupported value");
+            return;
+        }
+        String warningRaw = text(row.payload(), "warningThreshold");
+        String riskRaw = text(row.payload(), "riskThreshold");
+        ThresholdValue warning = parseThreshold(row.metricId(), "warningThreshold", warningRaw, errors);
+        ThresholdValue risk = parseThreshold(row.metricId(), "riskThreshold", riskRaw, errors);
+        if (warning == null || risk == null) {
+            return;
+        }
+        if (!warning.unit().equals(risk.unit())) {
+            error(errors, "THRESHOLD_UNIT_MISMATCH", row.metricId(), "riskThreshold",
+                    "warningThreshold and riskThreshold must use the same unit");
+            return;
+        }
+        int comparison = warning.value().compareTo(risk.value());
+        if ((Set.of("LTE", "LT").contains(operator) && comparison > 0)
+                || (Set.of("GTE", "GT").contains(operator) && comparison < 0)) {
+            error(errors, "THRESHOLD_ORDER_INVALID", row.metricId(), "riskThreshold",
+                    "warningThreshold/riskThreshold order is inconsistent with thresholdOperator");
+        }
+    }
+
+    private static ThresholdValue parseThreshold(
+            String metricId,
+            String field,
+            String raw,
+            List<CatalogValidationIssue> errors) {
+        if (raw.isBlank()) {
+            return null;
+        }
+        var matcher = THRESHOLD_VALUE.matcher(raw);
+        if (!matcher.matches()) {
+            error(errors, "INVALID_THRESHOLD", metricId, field,
+                    field + " must be a number or percentage");
+            return null;
+        }
+        return new ThresholdValue(new BigDecimal(matcher.group(1)),
+                matcher.group(2) == null ? "" : matcher.group(2));
+    }
+
+    private record ThresholdValue(BigDecimal value, String unit) { }
 
     private static boolean isUnconnectedExternal(String value) {
         return value.contains("外部测评") || value.contains("安全围栏系统未接入")
@@ -115,11 +223,34 @@ public class MetricCatalogValidator {
         active.remove(id);
     }
 
-    private static List<String> stringList(Object value) {
+    private static List<String> stringList(
+            Object value,
+            List<CatalogValidationIssue> errors,
+            String metricId,
+            String field) {
+        if (value == null) {
+            return List.of();
+        }
         if (!(value instanceof List<?> list)) {
+            error(errors, "INVALID_FIELD_SHAPE", metricId, field,
+                    field + " must be a JSON array");
             return List.of();
         }
         return list.stream().map(String::valueOf).toList();
+    }
+
+    private static void duplicateValues(
+            List<String> values,
+            String metricId,
+            String field,
+            String code,
+            List<CatalogValidationIssue> errors) {
+        Set<String> seen = new HashSet<>();
+        for (String value : values) {
+            if (!seen.add(value)) {
+                error(errors, code, metricId, field, field + " contains duplicate value: " + value);
+            }
+        }
     }
 
     private static void required(

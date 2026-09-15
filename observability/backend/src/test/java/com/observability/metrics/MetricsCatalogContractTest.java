@@ -58,6 +58,7 @@ class MetricsCatalogContractTest {
             assertThat(entry.metricId()).isNotBlank();
             assertThat(entry.displayName()).isNotBlank();
             assertThat(entry.canonicalName()).isNotBlank();
+            assertThat(entry.instrumentDescription()).isNotBlank();
             assertThat(entry.dimension()).matches("D[1-7]");
             assertThat(entry.subDimension()).isNotBlank();
             assertThat(entry.semanticType()).isNotBlank();
@@ -67,6 +68,22 @@ class MetricsCatalogContractTest {
             assertThat(entry.definition()).isNotBlank();
             assertThat(entry.dataSource()).isNotBlank();
         });
+    }
+
+    @Test
+    void sharedTokenInstrumentUsesOnePhysicalDescriptionWhileBusinessDefinitionsDiffer() {
+        Map<String, BackendMetricCatalog.MetricCatalogEntry> byId = catalog.listCatalog().stream()
+                .collect(Collectors.toMap(BackendMetricCatalog.MetricCatalogEntry::metricId, Function.identity()));
+        BackendMetricCatalog.MetricCatalogEntry input = byId.get("RUN-011");
+        BackendMetricCatalog.MetricCatalogEntry output = byId.get("RUN-012");
+
+        assertThat(input).isNotNull();
+        assertThat(output).isNotNull();
+        assertThat(input.canonicalName()).isEqualTo("gen_ai.client.token.usage");
+        assertThat(output.canonicalName()).isEqualTo(input.canonicalName());
+        assertThat(input.instrumentDescription()).isNotBlank()
+                .isEqualTo(output.instrumentDescription());
+        assertThat(input.definition()).isNotEqualTo(output.definition());
     }
 
     @Test

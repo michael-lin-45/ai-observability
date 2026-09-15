@@ -112,7 +112,7 @@ public class MetricsQueryService {
     /**
      * 旧版 /metrics/realtime 首查预热。
      *
-     * <p>稳定 ID 指标监控已使用受治理查询链路；Redis 只是可丢热层，因此默认不在
+     * <p>稳定 ID 指标全景已使用受治理查询链路；Redis 只是可丢热层，因此默认不在
      * 应用启动时触发这条 Redis-first 的兼容路径。仍使用旧大屏且已部署 Redis 的环境
      * 可以通过 observability.metrics.legacy-realtime-warmup.enabled=true 显式开启。</p>
      */

@@ -14,8 +14,8 @@ Set-StrictMode -Version Latest
 
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $scriptRoot
-$expectedMetricCount = 95
-$expectedFormulaCount = 2933
+$expectedMetricCount = 96
+$expectedFormulaCount = 2969
 $expectedOriginalWorkbookSha256 = 'd945c940cde40bdf136c8f8cb3b3199f3ef7a95bfddbE02736a21612c624e969'.ToLowerInvariant()
 
 function Resolve-VerificationPath {
@@ -138,20 +138,24 @@ function Test-WorkbookFormulaContract {
 $CatalogPath = Resolve-VerificationPath $CatalogPath 'src\main\resources\observability\metric-catalog-v1.yaml'
 $specRoot = Join-Path $repoRoot 'docs\specs'
 if ([string]::IsNullOrWhiteSpace($CorrectedWorkbookPath)) {
-    $correctedCandidates = @(Get-ChildItem -LiteralPath $specRoot -Filter '*0830V10*.xlsx' |
-        Where-Object { $_.Name -match '_0830V10_.+\.xlsx$' })
-    Assert-Contract ($correctedCandidates.Count -eq 1) `
-        "Expected exactly one corrected V10 workbook; found $($correctedCandidates.Count)."
-    $CorrectedWorkbookPath = $correctedCandidates[0].FullName
+    # The repository keeps several historical V10 workbooks and backups. Resolve the
+    # explicitly governed formula-repair workbook instead of guessing from a glob.
+    $authoritativeRelative = 'AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx'
+    $authoritativePath = Join-Path $specRoot $authoritativeRelative
+    Assert-Contract (Test-Path -LiteralPath $authoritativePath -PathType Leaf) `
+        "Authoritative corrected V10 workbook is missing: $authoritativePath"
+    $CorrectedWorkbookPath = $authoritativePath
 } else {
     $CorrectedWorkbookPath = Resolve-VerificationPath $CorrectedWorkbookPath ''
 }
 if ([string]::IsNullOrWhiteSpace($OriginalWorkbookPath)) {
-    $originalCandidates = @(Get-ChildItem -LiteralPath $specRoot -Filter '*0830V10.xlsx' |
-        Where-Object { $_.Name -match '_0830V10\.xlsx$' })
-    Assert-Contract ($originalCandidates.Count -eq 1) `
-        "Expected exactly one original V10 workbook; found $($originalCandidates.Count)."
-    $OriginalWorkbookPath = $originalCandidates[0].FullName
+    # The immutable pre-remediation baseline is intentionally kept under specs/backup.
+    # Resolve it explicitly so newer top-level working copies do not make verification ambiguous.
+    $originalRelative = 'backup\AI_Agent可观测指标体系_整合_0830V10.xlsx'
+    $originalPath = Join-Path $specRoot $originalRelative
+    Assert-Contract (Test-Path -LiteralPath $originalPath -PathType Leaf) `
+        "Original V10 workbook baseline is missing: $originalPath"
+    $OriginalWorkbookPath = $originalPath
 } else {
     $OriginalWorkbookPath = Resolve-VerificationPath $OriginalWorkbookPath ''
 }
@@ -204,7 +208,7 @@ try {
         'tools/observability/MetricCatalogGenerator.java',
         $CorrectedWorkbookPath,
         $temporaryCatalog
-    ) $repoRoot 'regenerate the 95-item catalog'
+    ) $repoRoot ("regenerate the {0}-item catalog" -f $expectedMetricCount)
 
     $checkedInCatalogHash = (Get-FileHash -LiteralPath $CatalogPath -Algorithm SHA256).Hash
     $generatedCatalogHash = (Get-FileHash -LiteralPath $temporaryCatalog -Algorithm SHA256).Hash
@@ -247,7 +251,7 @@ if (-not $SkipPrometheus) {
 }
 
 if (-not $SkipApi) {
-    Write-Output '[verify] live API contract for all 95 metrics and 1h/6h/24h windows'
+    Write-Output ("[verify] live API contract for all {0} metrics and 1h/6h/24h windows" -f $expectedMetricCount)
     $baseUrl = $ApiBaseUrl.TrimEnd('/')
     $health = Invoke-RestMethod -Uri "$baseUrl/health" -TimeoutSec 15
     Assert-Contract ($health.code -eq 0) 'Health endpoint returned a nonzero code.'

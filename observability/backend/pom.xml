@@ -69,10 +69,9 @@
     </dependencies>
 
     <build>
-        <!-- 20260828: 构建输出整体切到 target-<时间戳> —— 本机沙箱过滤层禁止改写
-             任何已存在的构建产物（原 target/ 下第二次构建即 Access denied）。
-             时间戳目录确保每次构建/重启只创建新文件。策略放开后可改回 target。 -->
-        <directory>${project.basedir}/target-${maven.build.timestamp}</directory>
+        <!-- 构建输出统一放在仓库 tmp/test 下，避免时间戳产物挤占模块目录；
+             时间戳目录确保每次构建/重启都使用独立目录。 -->
+        <directory>${project.basedir}/../../tmp/test/maven-targets/observability-backend/target-${maven.build.timestamp}</directory>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>

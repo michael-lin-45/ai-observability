@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
 const base = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 const INTERACTIVE_BUDGET_MS = 5000;
 
-test('指标监控首卡在交互预算内出现', async ({ page }) => {
+test('指标全景首卡在交互预算内出现', async ({ page }) => {
   const startedAt = Date.now();
   await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('metric-tile').first()).toBeVisible({ timeout: 30000 });

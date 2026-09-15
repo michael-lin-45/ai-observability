@@ -34,6 +34,7 @@ function payloadFor(values, initial) {
     sourceSheet: prior.sourceSheet || '页面维护',
     semanticType: prior.semanticType || 'COUNT',
     instrument: prior.instrument || 'COUNTER',
+    instrumentDescription: prior.instrumentDescription || '待部署技术契约',
     unit: prior.unit || '1',
     displayUnit: prior.displayUnit || '次',
     bucketsMs: prior.bucketsMs || [],

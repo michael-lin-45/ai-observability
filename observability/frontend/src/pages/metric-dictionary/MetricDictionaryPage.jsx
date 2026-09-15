@@ -21,6 +21,7 @@ import {
   exportMetricDictionary,
   fetchMetricDictionaryEntries,
   fetchMetricDictionaryFacets,
+  fetchMetricDictionaryReleaseCheck,
   fetchMetricDictionaryVersions,
   publishMetricDictionaryDraft,
   resetMetricDictionaryDraft,
@@ -41,6 +42,7 @@ const EMPTY_FILTERS = {
   q: '', dimension: 'all', subDimension: 'all', dataSource: 'all', implementationMethod: 'all',
   businessPriority: 'all', implementationPriority: 'all', implementationStatus: 'all',
 };
+const READY_RELEASE_CHECK = { status: 'READY', changes: [], technicalFields: [], message: '可发布' };
 
 function errorText(error) {
   return error?.response?.data?.message || error?.message || '请求失败';
@@ -61,6 +63,7 @@ export default function MetricDictionaryPage() {
   const [data, setData] = useState(EMPTY_PAGE);
   const [facets, setFacets] = useState({});
   const [versions, setVersions] = useState([]);
+  const [releaseCheck, setReleaseCheck] = useState(READY_RELEASE_CHECK);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editor, setEditor] = useState(null);
@@ -81,14 +84,16 @@ export default function MetricDictionaryPage() {
     setLoading(true);
     setError('');
     try {
-      const [entries, nextFacets, nextVersions] = await Promise.all([
+      const [entries, nextFacets, nextVersions, nextReleaseCheck] = await Promise.all([
         fetchMetricDictionaryEntries(query),
         fetchMetricDictionaryFacets(),
         fetchMetricDictionaryVersions(),
+        fetchMetricDictionaryReleaseCheck(),
       ]);
       setData(entries || EMPTY_PAGE);
       setFacets(nextFacets || {});
       setVersions(nextVersions || []);
+      setReleaseCheck(nextReleaseCheck || READY_RELEASE_CHECK);
     } catch (nextError) {
       setError(errorText(nextError));
     } finally {
@@ -149,8 +154,11 @@ export default function MetricDictionaryPage() {
 
   const validateAndOpenPublish = async () => {
     try {
-      const report = await validateMetricDictionaryDraft();
+      const [report, nextReleaseCheck] = await Promise.all([
+        validateMetricDictionaryDraft(), fetchMetricDictionaryReleaseCheck(),
+      ]);
       setValidation(report);
+      setReleaseCheck(nextReleaseCheck || READY_RELEASE_CHECK);
       setPublishOpen(true);
     } catch (nextError) {
       message.error(errorText(nextError));
@@ -218,6 +226,20 @@ export default function MetricDictionaryPage() {
     }
   };
 
+  const downloadFull = async () => {
+    try {
+      const blob = await exportMetricDictionary({ version: 'ACTIVE' });
+      const url = URL.createObjectURL(blob instanceof Blob ? blob : new Blob([blob]));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `指标字典-${versions.find((item) => item.state === 'ACTIVE')?.versionCode || 'ACTIVE'}-FULL.xlsx`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (nextError) {
+      message.error(errorText(nextError));
+    }
+  };
+
   const columns = [
     { title: '指标 ID', dataIndex: 'metricId', width: 108, fixed: 'left', render: (value) => <span className="metric-dictionary-id">{value}</span> },
     { title: '指标名称', dataIndex: 'displayName', width: 180 },
@@ -242,6 +264,26 @@ export default function MetricDictionaryPage() {
     <div className="metric-dictionary-page" data-testid="metric-dictionary-page">
       {contextHolder}
       {error && <Alert type="error" showIcon closable message="指标字典加载失败" description={error} action={<Button size="small" onClick={load}>重试</Button>} style={{ marginBottom: 12 }} />}
+      {releaseCheck.status !== 'READY' && (
+        <Alert
+          data-testid="metric-release-gate"
+          type="warning"
+          showIcon
+          message="草稿包含待部署的技术契约变更"
+          description={releaseCheck.message || releaseCheck.changes?.slice(0, 6).map((change) => `${change.metricId}.${change.field}`).join('；')}
+          style={{ marginBottom: 12 }}
+        />
+      )}
+      {releaseCheck.baselineContentStatus && releaseCheck.baselineContentStatus !== 'MATCH' && (
+        <Alert
+          data-testid="metric-baseline-drift"
+          type="info"
+          showIcon
+          message="YAML 基线存在内容漂移"
+          description={`内容状态：${releaseCheck.baselineContentStatus}；技术状态：${releaseCheck.baselineTechnicalStatus || '未知'}；技术漂移 ${releaseCheck.baselineDriftCount || 0} 项。该诊断不阻断展示字段发布。`}
+          style={{ marginBottom: 12 }}
+        />
+      )}
       <Card className="metric-dictionary-summary">
         <div className="metric-dictionary-summary-grid">
           <div><div className="metric-dictionary-summary-label">草稿指标数</div><div className="metric-dictionary-summary-value" data-testid="dictionary-total">{data.total}</div></div>
@@ -257,7 +299,8 @@ export default function MetricDictionaryPage() {
             <div className="metric-dictionary-actions">
               <Button aria-label="新建指标" icon={<PlusOutlined />} type="primary" onClick={openNew}>新建指标</Button>
               <Button aria-label="导入整表" icon={<CloudUploadOutlined />} onClick={() => { setImportPreview(null); setImportOpen(true); }}>导入整表</Button>
-              <Button aria-label="导出 ACTIVE" icon={<DownloadOutlined />} onClick={download}>导出 ACTIVE</Button>
+              <Button aria-label="导出 ACTIVE" icon={<DownloadOutlined />} onClick={download}>导出当前筛选</Button>
+              <Button aria-label="导出全量 ACTIVE" icon={<DownloadOutlined />} onClick={downloadFull}>导出全量 ACTIVE</Button>
               <Button aria-label="校验草稿" icon={<CheckCircleOutlined />} onClick={async () => { const report = await validateMetricDictionaryDraft(); setValidation(report); message[report.errors?.length ? 'error' : 'success'](report.errors?.length ? `校验发现 ${report.errors.length} 项错误` : '草稿校验通过'); }}>校验草稿</Button>
               <Button aria-label="发布草稿" icon={<SendOutlined />} onClick={validateAndOpenPublish}>发布草稿</Button>
               <Button aria-label="重置草稿" icon={<RollbackOutlined />} danger onClick={reset}>重置草稿</Button>
@@ -297,7 +340,7 @@ export default function MetricDictionaryPage() {
         onValidate={validateImport} onCommit={commitImport} onCancel={() => setImportOpen(false)}
       />
       <MetricPublishModal
-        open={publishOpen} revision={data.revision} validation={validation} loading={publishing}
+        open={publishOpen} revision={data.revision} validation={validation} releaseCheck={releaseCheck} loading={publishing}
         onPublish={publish} onCancel={() => setPublishOpen(false)}
       />
     </div>

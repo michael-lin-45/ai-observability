@@ -32,6 +32,9 @@ public class MetricCatalogVersionRecord {
     @Column(name = "content_sha256", nullable = false, length = 64)
     private String contentSha256;
 
+    @Column(name = "content_hash_version")
+    private Integer contentHashVersion;
+
     @Column(name = "base_version_id")
     private Long baseVersionId;
 
@@ -68,6 +71,8 @@ public class MetricCatalogVersionRecord {
     public void setSourceSha256(String sourceSha256) { this.sourceSha256 = sourceSha256; }
     public String getContentSha256() { return contentSha256; }
     public void setContentSha256(String contentSha256) { this.contentSha256 = contentSha256; }
+    public Integer getContentHashVersion() { return contentHashVersion; }
+    public void setContentHashVersion(Integer contentHashVersion) { this.contentHashVersion = contentHashVersion; }
     public Long getBaseVersionId() { return baseVersionId; }
     public void setBaseVersionId(Long baseVersionId) { this.baseVersionId = baseVersionId; }
     public Integer getRowCount() { return rowCount; }

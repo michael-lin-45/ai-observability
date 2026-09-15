@@ -39,6 +39,10 @@ public class MetricCatalogStore {
     private final ObjectMapper objectMapper;
     private final BackendMetricCatalog embeddedCatalog;
     private final Clock clock;
+    private final String embeddedBaselineVersion;
+    private final String embeddedBaselineSourceSha256;
+    private final List<MetricCatalogDocument> embeddedBaselineDocuments;
+    private final String embeddedBaselineContentSha256;
 
     @Autowired
     public MetricCatalogStore(
@@ -65,6 +69,14 @@ public class MetricCatalogStore {
                 .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
         this.embeddedCatalog = embeddedCatalog;
         this.clock = clock;
+        // Capture the classpath YAML baseline before the runtime snapshot can be
+        // replaced by the database ACTIVE version during application startup.
+        this.embeddedBaselineVersion = embeddedCatalog.catalogVersion();
+        this.embeddedBaselineSourceSha256 = embeddedCatalog.sourceSha256();
+        this.embeddedBaselineDocuments = List.copyOf(embeddedCatalog.listCatalog().stream()
+                .map(entry -> MetricCatalogDocument.fromEntry(entry, this.objectMapper))
+                .toList());
+        this.embeddedBaselineContentSha256 = contentSha256(embeddedBaselineDocuments);
     }
 
     @Transactional
@@ -92,42 +104,53 @@ public class MetricCatalogStore {
         initializeIfEmpty();
         MetricCatalogVersionRecord active = versions.findByState("ACTIVE")
                 .orElseThrow(() -> new IllegalStateException("Active metric catalog version is missing"));
-        int embeddedVsPersisted = compareCatalogVersions(
-                embeddedCatalog.catalogVersion(), active.getVersionCode());
-        if (embeddedVsPersisted > 0) {
-            promoteEmbeddedCatalog(active);
-            return;
-        }
 
         // 管理页面可能已经发布了比代码内嵌 YAML 更新的版本。重启时必须从 H2
         // 恢复运行时快照，否则“页面 ACTIVE”和查询实际使用的目录会再次分裂。
+        // DB 中存在 ACTIVE 时，DB 是唯一运行时真值；嵌入 YAML 只作为基线诊断，
+        // 不再按版本号自动提升或覆盖数据库历史。
         List<MetricCatalogDocument> documents = listAll(active.getId());
         embeddedCatalog.replaceSnapshot(embeddedCatalog.prepareSnapshot(
                 active.getVersionCode(), active.getSourceSha256(),
-                active.getContentSha256(), documents));
+                contentSha256(documents), documents));
     }
 
-    private void promoteEmbeddedCatalog(MetricCatalogVersionRecord legacyActive) {
-        List<MetricCatalogDocument> documents = embeddedCatalog.listCatalog().stream()
-                .map(entry -> MetricCatalogDocument.fromEntry(entry, objectMapper))
-                .toList();
-        Instant now = clock.instant();
+    @Transactional(readOnly = true)
+    public CatalogBaselineStatus baselineStatus() {
+        Optional<MetricCatalogVersionRecord> activeOptional = versions.findByState("ACTIVE");
+        if (activeOptional.isEmpty()) {
+            return new CatalogBaselineStatus(
+                    "UNINITIALIZED", embeddedBaselineVersion, null,
+                    embeddedBaselineSourceSha256, null,
+                    embeddedBaselineContentSha256, null,
+                    "UNINITIALIZED", "UNINITIALIZED", List.of());
+        }
+        MetricCatalogVersionRecord active = activeOptional.get();
+        List<MetricCatalogDocument> activeDocuments = listAll(active.getId());
+        String activeContentSha256 = contentSha256(activeDocuments);
+        boolean contentMatches = java.util.Objects.equals(
+                embeddedBaselineContentSha256, activeContentSha256);
+        int versionComparison = compareCatalogVersions(
+                embeddedBaselineVersion, active.getVersionCode());
+        String contentStatus = statusFor(contentMatches, versionComparison);
+        List<MetricCatalogReleaseGate.TechnicalChange> baselineDrift =
+                MetricCatalogReleaseGate.technicalChanges(embeddedBaselineDocuments, activeDocuments);
+        String technicalStatus = statusFor(baselineDrift.isEmpty(), versionComparison);
+        return new CatalogBaselineStatus(
+                contentStatus, embeddedBaselineVersion, active.getVersionCode(),
+                embeddedBaselineSourceSha256, active.getSourceSha256(),
+                embeddedBaselineContentSha256, activeContentSha256,
+                contentStatus, technicalStatus, baselineDrift);
+    }
 
-        legacyActive.setState("ARCHIVED");
-        versions.save(legacyActive);
-        versions.findByState("DRAFT").ifPresent(draft -> {
-            draft.setState("SUPERSEDED");
-            versions.save(draft);
-        });
-
-        MetricCatalogVersionRecord active = version(
-                embeddedCatalog.catalogVersion(), "ACTIVE", "BOOTSTRAP_YAML",
-                embeddedCatalog.sourceSha256(), legacyActive.getId(), documents, now);
-        saveEntries(active.getId(), documents);
-        MetricCatalogVersionRecord draft = version(
-                embeddedCatalog.catalogVersion() + "-draft", "DRAFT", "MANUAL",
-                embeddedCatalog.sourceSha256(), active.getId(), documents, now);
-        saveEntries(draft.getId(), documents);
+    private static String statusFor(boolean matches, int versionComparison) {
+        return matches
+                ? "MATCH"
+                : versionComparison > 0
+                ? "EMBEDDED_AHEAD"
+                : versionComparison < 0
+                ? "DB_AHEAD"
+                : "DIVERGED";
     }
 
     static int compareCatalogVersions(String left, String right) {
@@ -208,6 +231,7 @@ public class MetricCatalogStore {
         draft.setRevision(draft.getRevision() + 1);
         draft.setRowCount(documents.size());
         draft.setContentSha256(contentSha256(documents));
+        draft.setContentHashVersion(MetricCatalogSemantics.CURRENT_HASH_VERSION);
         versions.save(draft);
         return snapshot(draft);
     }
@@ -260,7 +284,7 @@ public class MetricCatalogStore {
             List<MetricCatalogDocument> ordered = documents.stream()
                     .sorted(Comparator.comparing(MetricCatalogDocument::metricId))
                     .toList();
-            byte[] canonical = objectMapper.writeValueAsString(ordered)
+            byte[] canonical = MetricCatalogSemantics.canonicalJson(ordered)
                     .getBytes(StandardCharsets.UTF_8);
             return HexFormat.of().formatHex(
                     MessageDigest.getInstance("SHA-256").digest(canonical));
@@ -283,6 +307,7 @@ public class MetricCatalogStore {
         record.setSourceType(sourceType);
         record.setSourceSha256(sourceSha256);
         record.setContentSha256(contentSha256(documents));
+        record.setContentHashVersion(MetricCatalogSemantics.CURRENT_HASH_VERSION);
         record.setBaseVersionId(baseVersionId);
         record.setRowCount(documents.size());
         record.setRevision(0L);
@@ -303,7 +328,8 @@ public class MetricCatalogStore {
                 record.getId(), record.getVersionCode(), record.getState(),
                 record.getSourceType(), record.getSourceSha256(), record.getContentSha256(),
                 record.getBaseVersionId(), record.getRowCount(), record.getRevision(),
-                record.getCreatedAt(), record.getPublishedAt(), record.getChangeSummary());
+                record.getCreatedAt(), record.getPublishedAt(), record.getChangeSummary(),
+                record.getContentHashVersion() == null ? 1 : record.getContentHashVersion());
     }
 
     private static String incrementVersion(String current) {
@@ -328,6 +354,38 @@ public class MetricCatalogStore {
         }
     }
 
+    public record CatalogBaselineStatus(
+            String status,
+            String embeddedVersion,
+            String activeVersion,
+            String embeddedSourceSha256,
+            String activeSourceSha256,
+            String embeddedContentSha256,
+            String activeContentSha256,
+            String baselineContentStatus,
+            String baselineTechnicalStatus,
+            List<MetricCatalogReleaseGate.TechnicalChange> baselineDrift) {
+        public CatalogBaselineStatus {
+            baselineDrift = baselineDrift == null ? List.of() : List.copyOf(baselineDrift);
+        }
+
+        public CatalogBaselineStatus(
+                String status,
+                String embeddedVersion,
+                String activeVersion,
+                String embeddedSourceSha256,
+                String activeSourceSha256,
+                String embeddedContentSha256,
+                String activeContentSha256) {
+            this(status, embeddedVersion, activeVersion, embeddedSourceSha256, activeSourceSha256,
+                    embeddedContentSha256, activeContentSha256, status, status, List.of());
+        }
+
+        public int baselineDriftCount() {
+            return baselineDrift.size();
+        }
+    }
+
     public record VersionSnapshot(
             Long id,
             String versionCode,
@@ -340,5 +398,23 @@ public class MetricCatalogStore {
             Long revision,
             Instant createdAt,
             Instant publishedAt,
-            String changeSummary) { }
+            String changeSummary,
+            Integer contentHashVersion) {
+        public VersionSnapshot(
+                Long id,
+                String versionCode,
+                String state,
+                String sourceType,
+                String sourceSha256,
+                String contentSha256,
+                Long baseVersionId,
+                Integer rowCount,
+                Long revision,
+                Instant createdAt,
+                Instant publishedAt,
+                String changeSummary) {
+            this(id, versionCode, state, sourceType, sourceSha256, contentSha256, baseVersionId,
+                    rowCount, revision, createdAt, publishedAt, changeSummary, 1);
+        }
+    }
 }

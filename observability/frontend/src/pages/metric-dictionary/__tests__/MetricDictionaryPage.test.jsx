@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   fetchMetricDictionaryEntries: vi.fn(),
   fetchMetricDictionaryFacets: vi.fn(),
   fetchMetricDictionaryVersions: vi.fn(),
+  fetchMetricDictionaryReleaseCheck: vi.fn(),
   createMetricDictionaryEntry: vi.fn(),
   updateMetricDictionaryEntry: vi.fn(),
   deleteMetricDictionaryEntry: vi.fn(),
@@ -38,6 +39,10 @@ beforeEach(() => {
     implementationPriority: { STANDARD: 89 }, implementationStatus: { AVAILABLE: 33 },
   });
   api.fetchMetricDictionaryVersions.mockResolvedValue([]);
+  api.fetchMetricDictionaryReleaseCheck.mockResolvedValue({
+    status: 'READY', changes: [], message: '可发布',
+    baselineContentStatus: 'MATCH', baselineTechnicalStatus: 'MATCH', baselineDriftCount: 0,
+  });
 });
 
 test('shows draft summary and sends combined dimension filter', async () => {

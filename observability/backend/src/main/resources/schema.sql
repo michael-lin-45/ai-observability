@@ -500,6 +500,7 @@ CREATE TABLE IF NOT EXISTS metric_catalog_version (
     source_type VARCHAR(24) NOT NULL,
     source_sha256 VARCHAR(64),
     content_sha256 VARCHAR(64) NOT NULL,
+    content_hash_version INT NOT NULL DEFAULT 1,
     base_version_id BIGINT,
     row_count INT NOT NULL,
     revision BIGINT NOT NULL,

@@ -14,6 +14,7 @@ import com.observability.metrics.catalog.ExpiredImportJobException;
 import com.observability.metrics.catalog.MetricCatalogStore;
 import com.observability.metrics.catalog.MetricDictionaryService;
 import com.observability.metrics.catalog.MetricDictionaryWorkbookService;
+import com.observability.metrics.catalog.TechnicalContractChangeException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -79,7 +80,7 @@ public class MetricDictionaryController {
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
         return ApiResponse.ok(new DictionaryEntriesResponse(
                 result.items(), result.total(), result.page(), result.size(), draft.revision(),
-                draft.versionCode(), draft.contentSha256()));
+                draft.versionCode(), draft.contentSha256(), draft.contentHashVersion()));
     }
 
     @GetMapping("/facets")
@@ -110,6 +111,11 @@ public class MetricDictionaryController {
     @PostMapping("/validate")
     public ApiResponse<?> validate() {
         return ApiResponse.ok(dictionary.validateDraft());
+    }
+
+    @GetMapping("/release-check")
+    public ApiResponse<?> releaseCheck() {
+        return ApiResponse.ok(dictionary.releaseCheck());
     }
 
     @PostMapping("/reset")
@@ -175,10 +181,20 @@ public class MetricDictionaryController {
                 .body(new ErrorResponse("CATALOG_REVISION_CONFLICT", exception.getMessage()));
     }
 
+    @ExceptionHandler(TechnicalContractChangeException.class)
+    ResponseEntity<ReleaseGateErrorResponse> technicalContractChange(
+            TechnicalContractChangeException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ReleaseGateErrorResponse(
+                        "TECHNICAL_CONTRACT_REQUIRES_DEPLOYMENT",
+                        exception.getMessage(), exception.releaseCheck()));
+    }
+
     @ExceptionHandler(CatalogValidationException.class)
     ResponseEntity<ErrorResponse> validationError(CatalogValidationException exception) {
+        String message = exception.getMessage();
         return ResponseEntity.badRequest()
-                .body(new ErrorResponse("CATALOG_VALIDATION_FAILED", exception.getMessage()));
+                .body(new ErrorResponse(validationCode(message), message));
     }
 
     @ExceptionHandler(ExpiredImportJobException.class)
@@ -204,4 +220,23 @@ public class MetricDictionaryController {
     }
 
     record ErrorResponse(String code, String message) { }
+
+    record ReleaseGateErrorResponse(
+            String code,
+            String message,
+            Object releaseCheck) { }
+
+    private static String validationCode(String message) {
+        if (message == null) {
+            return "CATALOG_VALIDATION_FAILED";
+        }
+        for (String code : new String[]{
+                "PARTIAL_SNAPSHOT_NOT_IMPORTABLE", "INVALID_SNAPSHOT_METADATA",
+                "INVALID_FIELD_SHAPE", "REQUIRED_FIELD"}) {
+            if (message.startsWith(code)) {
+                return code;
+            }
+        }
+        return "CATALOG_VALIDATION_FAILED";
+    }
 }

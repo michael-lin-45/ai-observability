@@ -33,7 +33,7 @@ import java.util.zip.ZipFile;
  *
  * <p>The application never parses Excel at runtime. This source-file-mode tool uses only the
  * Java 17 standard library, reads literal source sheets from the approved workbook, validates the
- * 95 stable metric IDs and writes deterministic YAML. D1-D7 are authoritative for metric
+ * 96 stable metric IDs and writes deterministic YAML. D1-D7 are authoritative for metric
  * definitions; 指标主数据 supplies catalog metadata, while 指标字典 is used as an ID/projection
  * reconciliation view. Run from the repository root:</p>
  *
@@ -50,11 +50,11 @@ public final class MetricCatalogGenerator {
     private static final int SLO_SEEDED_METRIC_COUNT = 15;
     private static final String SCHEMA_VERSION = "2.0";
     /**
-     * 升 .3 是因为工作簿新增 RUN-008「知识库检索耗时」并把 RUN-007 阈值 150/300 调为 200/400、
-     * RUN-003/004 阈值改为 P95 口径（5000/10000、4000/6000），workbook SHA-256 随之变化。
-     * 按"禁止同版本异构"的约定必须升版。
+     * 升 .4 是因为工作簿新增共享物理 Instrument description 字段，避免同名 Token
+     * Instrument 使用不同业务定义作为 OTLP description。
      */
-    private static final String CATALOG_VERSION = "2026-09-13.3";
+    private static final String CATALOG_VERSION = "2026-09-14.4";
+    private static final String INSTRUMENT_DESCRIPTION_HEADER = "物理Instrument描述";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
             "D1_用户交互",
@@ -198,6 +198,9 @@ public final class MetricCatalogGenerator {
                     ? DEFAULT_PERCENTILES : List.of();
             String displayName = firstValue(dimension, dictionary, "指标名称");
             String canonicalName = firstValue(master, dictionary, "指标命名");
+            String instrumentDescription = firstValue(master, dictionary, INSTRUMENT_DESCRIPTION_HEADER);
+            require(!instrumentDescription.isBlank(),
+                    "Missing physical Instrument description for " + id);
             String definition = firstValue(dimension, dictionary, "定义/口径");
             String numerator = firstValue(dimension, dictionary, "分子");
             String denominator = firstValue(dimension, dictionary, "分母");
@@ -228,11 +231,12 @@ public final class MetricCatalogGenerator {
                     id, definition, numerator, denominator, aggregation);
 
             metrics.add(new Metric(
-                    id,
-                    id,
-                    displayName,
-                    canonicalName,
-                    DIMENSION_NAMES.get(source.sheetName()),
+                     id,
+                     id,
+                     displayName,
+                     canonicalName,
+                     instrumentDescription,
+                     DIMENSION_NAMES.get(source.sheetName()),
                     firstValue(dimension, dictionary, "二级维度"),
                     source.sheetName(),
                     definition,
@@ -308,7 +312,16 @@ public final class MetricCatalogGenerator {
         Map<String, Set<String>> currentNameOwners = metrics.stream().collect(Collectors.groupingBy(
                 Metric::canonicalName,
                 Collectors.mapping(Metric::id, Collectors.toSet())));
+        Map<PhysicalInstrumentKey, String> descriptionsByInstrument = new LinkedHashMap<>();
         for (Metric metric : metrics) {
+            require(!metric.instrumentDescription().isBlank(),
+                    "Physical Instrument description must not be blank: " + metric.id());
+            PhysicalInstrumentKey key = new PhysicalInstrumentKey(
+                    metric.canonicalName(), metric.instrument(), metric.unit());
+            String priorDescription = descriptionsByInstrument.putIfAbsent(key, metric.instrumentDescription());
+            require(priorDescription == null || priorDescription.equals(metric.instrumentDescription()),
+                    "Physical Instrument description conflict for " + key
+                            + ": " + priorDescription + " vs " + metric.instrumentDescription());
             for (String legacyName : metric.legacyCanonicalNames()) {
                 require(!legacyName.isBlank(), "Legacy canonical name must not be blank for " + metric.id());
                 Set<String> owners = currentNameOwners.getOrDefault(legacyName, Set.of());
@@ -433,6 +446,8 @@ public final class MetricCatalogGenerator {
             yaml.append("    canonical_metric_id: ").append(quote(metric.canonicalMetricId())).append('\n');
             yaml.append("    display_name: ").append(quote(metric.displayName())).append('\n');
             yaml.append("    canonical_name: ").append(quote(metric.canonicalName())).append('\n');
+            yaml.append("    instrument_description: ")
+                    .append(quote(metric.instrumentDescription())).append('\n');
             yaml.append("    dimension: ").append(quote(metric.dimension())).append('\n');
             yaml.append("    sub_dimension: ").append(quote(metric.subDimension())).append('\n');
             yaml.append("    source_sheet: ").append(quote(metric.sourceSheet())).append('\n');
@@ -983,6 +998,7 @@ public final class MetricCatalogGenerator {
             String canonicalMetricId,
             String displayName,
             String canonicalName,
+            String instrumentDescription,
             String dimension,
             String subDimension,
             String sourceSheet,
@@ -1032,6 +1048,9 @@ public final class MetricCatalogGenerator {
             String dependencyOwner,
             String missingContract,
             String semanticMappingVersion) {
+    }
+
+    private record PhysicalInstrumentKey(String canonicalName, String instrument, String unit) {
     }
 
     private record Workbook(Map<String, List<List<String>>> sheets) {

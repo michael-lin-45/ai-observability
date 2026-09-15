@@ -25,8 +25,11 @@ function Assert-Contract {
 $catalogText = Get-Content -LiteralPath $catalogPath -Raw
 $catalogVersion = [regex]::Match($catalogText, '(?m)^catalog_version:\s*"([^"]+)"').Groups[1].Value
 $sourceSha = [regex]::Match($catalogText, '(?m)^source_sha256:\s*"([^"]+)"').Groups[1].Value
+$metricCountMatch = [regex]::Match($catalogText, '(?m)^metric_count:\s*(\d+)\s*$')
 Assert-Contract ($catalogVersion -ne '') 'Catalog is missing catalog_version.'
 Assert-Contract ($sourceSha -ne '') 'Catalog is missing source_sha256.'
+Assert-Contract $metricCountMatch.Success 'Catalog is missing metric_count.'
+$expectedMetricCount = [int]$metricCountMatch.Groups[1].Value
 
 $catalog = @{}
 $blockPattern = [regex]::new('(?ms)^  - id: "([A-Z]{3}-\d{3})"\r?\n(.*?)(?=^  - id: "|\z)')
@@ -38,11 +41,13 @@ foreach ($match in $blockPattern.Matches($catalogText)) {
         DataPlane = [regex]::Match($body, '(?m)^    data_plane:\s*"(.*)"\s*$').Groups[1].Value
     }
 }
-Assert-Contract ($catalog.Count -eq 95) "Catalog must contain 95 metrics; found $($catalog.Count)."
+Assert-Contract ($catalog.Count -eq $expectedMetricCount) `
+    "Catalog must contain $expectedMetricCount metrics; found $($catalog.Count)."
 
-# ── 证据清单 TSV（95 行，状态唯一事实源）──
+# ── 证据清单 TSV（行数必须与目录声明一致，状态唯一事实源）──
 $evidence = @(Import-Csv -LiteralPath $tsvPath -Delimiter "`t")
-Assert-Contract ($evidence.Count -eq 95) "Evidence TSV must contain 95 rows; found $($evidence.Count)."
+Assert-Contract ($evidence.Count -eq $expectedMetricCount) `
+    "Evidence TSV must contain $expectedMetricCount rows; found $($evidence.Count)."
 
 # ── live 1h 数据状态（可选，默认要求 backend 在线）──
 $liveStatus = @{}
@@ -66,8 +71,8 @@ if (-not $SkipLive) {
     foreach ($property in $batch.data.PSObject.Properties) {
         $liveStatus[$property.Name] = $property.Value.status
     }
-    Assert-Contract ($liveStatus.Count -eq 95) `
-        "Live batch query must return 95 results; found $($liveStatus.Count)."
+    Assert-Contract ($liveStatus.Count -eq $expectedMetricCount) `
+        "Live batch query must return $expectedMetricCount results; found $($liveStatus.Count)."
 }
 
 # ── 合并行：目录状态与证据状态必须一致，live 状态单独成列 ──
@@ -112,7 +117,7 @@ $md = [System.Text.StringBuilder]::new()
 [void]$md.AppendLine('# AI 业务可观测 0830V10 指标实现证据矩阵')
 [void]$md.AppendLine()
 [void]$md.AppendLine('- 生成时间：' + $generatedAt.ToString('yyyy-MM-dd HH:mm:ss') + '（北京时间）')
-[void]$md.AppendLine('- 数据来源：`tools/observability/metric-implementation-evidence.tsv`（95 行实现证据清单，状态唯一事实源）、运行时目录 `' + $catalogPath.Substring($repoRoot.Length + 1) + '`（catalog ' + $catalogVersion + '，source SHA-256 ' + $sourceSha + '）' + $(if ($SkipLive) { '；live 状态未采集（-SkipLive）' } else { '、live 批量查询 ' + $ApiBaseUrl + '（1h 窗口）' }))
+[void]$md.AppendLine('- 数据来源：`tools/observability/metric-implementation-evidence.tsv`（' + $expectedMetricCount + ' 行实现证据清单，状态唯一事实源）、运行时目录 `' + $catalogPath.Substring($repoRoot.Length + 1) + '`（catalog ' + $catalogVersion + '，source SHA-256 ' + $sourceSha + '）' + $(if ($SkipLive) { '；live 状态未采集（-SkipLive）' } else { '、live 批量查询 ' + $ApiBaseUrl + '（1h 窗口）' }))
 [void]$md.AppendLine('- 生成方式：`tools/observability/generate-evidence-matrix.ps1`；目录状态与证据清单状态逐项一致性校验通过（不一致即失败）')
 [void]$md.AppendLine('- 列说明：「目录状态」为冻结的实现状态；「live 1h 状态」为重启后 1h 窗口的数据状态，AVAILABLE 指标显示 NO_DATA 表示窗口内无生产者活动（真实 QWEN/三端 E2E 未跑），不是缺陷；「缺失合同」直接取自证据清单')
 [void]$md.AppendLine()
@@ -137,7 +142,7 @@ if (-not $SkipLive) {
 [void]$md.AppendLine('| 冻结分布 | 2026-09-02 | 95 行证据清单驱动的目录状态：AVAILABLE 22、WAITING_SOURCE 36、WAITING_EVALUATION 23、WAITING_EXTERNAL 14（本矩阵唯一事实源） |')
 [void]$md.AppendLine('| live 复核 | 2026-09-02 19:45 起 | 以冻结目录重启 backend 后的运行态：目录 API 与 1h/6h/24h 批量分布均与冻结值一致，无 NOT_IMPLEMENTED |')
 [void]$md.AppendLine()
-[void]$md.AppendLine('## 3. 95 行明细')
+[void]$md.AppendLine('## 3. ' + $expectedMetricCount + ' 行明细')
 [void]$md.AppendLine()
 [void]$md.AppendLine('| ID | 指标 | 目录状态 | 数据平面 | 生产者/投影路径 | 查询链路 | source 信号 | 测试证据 | 外部依赖 | 缺失合同 | live 1h 状态 |')
 [void]$md.AppendLine('|---|---|---|---|---|---|---|---|---|---|---|')

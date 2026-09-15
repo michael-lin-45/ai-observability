@@ -306,6 +306,10 @@ export function validateMetricDictionaryDraft() {
   return client.post('/metric-dictionary/validate');
 }
 
+export function fetchMetricDictionaryReleaseCheck() {
+  return client.get('/metric-dictionary/release-check');
+}
+
 export function resetMetricDictionaryDraft(revision) {
   return client.post('/metric-dictionary/reset', { revision });
 }

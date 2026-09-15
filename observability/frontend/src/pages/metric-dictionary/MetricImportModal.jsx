@@ -42,12 +42,29 @@ export default function MetricImportModal({ open, preview, loading, onValidate, 
             <Statistic title="删除" value={diff.removed || 0} />
             <Statistic title="错误" value={errors.length} valueStyle={errors.length ? { color: '#cf1322' } : undefined} />
           </Space>
+          {preview.fullSnapshot && preview.exportScope === 'FULL' && (preview.clearedTotal > 0 || preview.removedTotal > 0) && (
+            <Alert
+              type="warning"
+              showIcon
+              message={`${preview.clearedTotal > 0 ? `将清空 ${preview.clearedTotal} 个字段` : ''}${preview.clearedTotal > 0 && preview.removedTotal > 0 ? '；' : ''}${preview.removedTotal > 0 ? `将删除 ${preview.removedTotal} 个指标` : ''}`}
+              description={(preview.cleared || []).slice(0, 5).map((item) => `${item.metricId}.${item.field}`).join('；')}
+              style={{ marginTop: 12 }}
+            />
+          )}
           {errors.length > 0 && <Alert type="error" showIcon message={errors.map((issue) => issue.message).join('；')} />}
         </div>
       )}
       <div className="metric-dictionary-modal-footer">
         <Button aria-label="关闭导入" onClick={onCancel}>关闭</Button>
-        <Button type="primary" disabled={!preview?.jobId || errors.length > 0} loading={loading} onClick={() => onCommit(preview.jobId)}>提交到草稿</Button>
+        <Button
+          type="primary"
+          disabled={!preview?.jobId || errors.length > 0 || preview.exportScope === 'FILTERED'}
+          loading={loading}
+          onClick={() => onCommit(preview.jobId)}
+        >
+          {preview?.fullSnapshot && (preview.clearedTotal > 0 || preview.removedTotal > 0)
+            ? '确认清空/删除并提交' : '提交到草稿'}
+        </Button>
       </div>
     </Modal>
   );

@@ -30,6 +30,7 @@ public class MetricDictionaryService {
     private final DisplayConfigRepository displays;
     private final ObjectMapper objectMapper;
     private final BackendMetricCatalog catalog;
+    private final MetricCatalogReleaseGate releaseGate;
 
     public MetricDictionaryService(
             MetricCatalogStore store,
@@ -38,7 +39,21 @@ public class MetricDictionaryService {
             AlertRuleRepository alerts,
             DisplayConfigRepository displays,
             ObjectMapper objectMapper) {
-        this(store, validator, facts, alerts, displays, objectMapper, new BackendMetricCatalog());
+        this(store, validator, facts, alerts, displays, objectMapper,
+                new BackendMetricCatalog(), new MetricCatalogReleaseGate());
+    }
+
+    /** Kept for focused tests and small embedders that provide the runtime catalog explicitly. */
+    public MetricDictionaryService(
+            MetricCatalogStore store,
+            MetricCatalogValidator validator,
+            MetricFactRepository facts,
+            AlertRuleRepository alerts,
+            DisplayConfigRepository displays,
+            ObjectMapper objectMapper,
+            BackendMetricCatalog catalog) {
+        this(store, validator, facts, alerts, displays, objectMapper,
+                catalog, new MetricCatalogReleaseGate());
     }
 
     @Autowired
@@ -49,7 +64,8 @@ public class MetricDictionaryService {
             AlertRuleRepository alerts,
             DisplayConfigRepository displays,
             ObjectMapper objectMapper,
-            BackendMetricCatalog catalog) {
+            BackendMetricCatalog catalog,
+            MetricCatalogReleaseGate releaseGate) {
         this.store = store;
         this.validator = validator;
         this.facts = facts;
@@ -57,6 +73,7 @@ public class MetricDictionaryService {
         this.displays = displays;
         this.objectMapper = objectMapper;
         this.catalog = catalog;
+        this.releaseGate = releaseGate;
     }
 
     @Transactional(readOnly = true)
@@ -141,6 +158,14 @@ public class MetricDictionaryService {
     }
 
     @Transactional(readOnly = true)
+    public MetricCatalogReleaseGate.ReleaseCheck releaseCheck() {
+        MetricCatalogStore.VersionSnapshot active = store.activeVersion();
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        return releaseGate.check(store.listAll(active.id()), store.listAll(draft.id()))
+                .withBaseline(store.baselineStatus());
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, Map<String, Long>> facets() {
         List<MetricCatalogDocument> rows = store.listAll(store.draftVersion().id());
         Map<String, Map<String, Long>> result = new LinkedHashMap<>();
@@ -169,9 +194,10 @@ public class MetricDictionaryService {
             throw new CatalogValidationException(report);
         }
         validateDisplayReferences(documents);
+        releaseGate.requireReady(releaseCheck());
         String nextVersionCode = store.nextVersionCode();
         BackendMetricCatalog.PreparedSnapshot prepared = catalog.prepareSnapshot(
-                nextVersionCode, draft.sourceSha256(), draft.contentSha256(), documents);
+                nextVersionCode, draft.sourceSha256(), store.contentSha256(documents), documents);
         MetricCatalogStore.PublishStoreResult stored = store.publishDraft(
                 expectedRevision, changeSummary == null ? "" : changeSummary.trim());
         catalog.replaceSnapshot(prepared);

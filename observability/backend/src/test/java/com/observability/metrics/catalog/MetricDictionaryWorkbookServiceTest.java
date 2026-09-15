@@ -63,8 +63,20 @@ class MetricDictionaryWorkbookServiceTest {
 
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             assertThat(workbook.getSheet("指标字典")).isNotNull();
+            assertThat(workbook.getSheet("指标主数据")).isNotNull();
+            assertThat(workbook.getSheet("指标总览")).isNotNull();
             assertThat(workbook.getSheet("导出说明")).isNotNull();
             assertThat(workbook.getSheet("指标字典").getLastRowNum()).isEqualTo(96);
+            var headers = workbook.getSheet("指标字典").getRow(0);
+            var headerValues = new java.util.HashSet<String>();
+            for (var cell : headers) {
+                headerValues.add(cell.getStringCellValue());
+            }
+            assertThat(headerValues).contains("canonicalName", "allowedTags", "derivedFormula");
+            assertThat(workbook.getSheet("指标总览").getRow(1).getCell(1).getCellFormula())
+                    .contains("COUNTIF");
+            assertThat(instructions(workbook, "导出范围")).isEqualTo("FULL");
+            assertThat(instructions(workbook, "导出格式版本")).isEqualTo("2");
         }
 
         MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
@@ -76,6 +88,56 @@ class MetricDictionaryWorkbookServiceTest {
         assertThat(preview.diff().changed()).isZero();
         service.commitImport(preview.jobId(), store.draftVersion().revision());
         assertThat(store.listAll(store.draftVersion().id())).hasSize(96);
+    }
+
+    @Test
+    void rejectsFilteredExportAsAnImportableFullSnapshot() throws Exception {
+        byte[] bytes = service.exportXlsx(store.activeVersion().id(),
+                new CatalogEntryQuery("D2", null, null, null, null, null, null, null, 0, 200));
+
+        assertThatThrownBy(() -> service.validateImport(
+                "filtered.xlsx", bytes, store.draftVersion().revision()))
+                .isInstanceOf(CatalogValidationException.class)
+                .hasMessageContaining("PARTIAL_SNAPSHOT_NOT_IMPORTABLE");
+    }
+
+    @Test
+    void reportsFullSnapshotClearsSeparatelyFromMissingColumns() throws Exception {
+        byte[] exported = service.exportXlsx(store.activeVersion().id(), CatalogEntryQuery.all());
+        byte[] cleared;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(exported));
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.getSheet("指标字典");
+            int definitionColumn = -1;
+            for (var cell : sheet.getRow(0)) {
+                if ("definition".equals(cell.getStringCellValue())) {
+                    definitionColumn = cell.getColumnIndex();
+                }
+            }
+            assertThat(definitionColumn).isNotNegative();
+            sheet.getRow(1).getCell(definitionColumn).setBlank();
+            workbook.write(output);
+            cleared = output.toByteArray();
+        }
+
+        MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
+                "full-clear.xlsx", cleared, store.draftVersion().revision());
+
+        assertThat(preview.fullSnapshot()).isTrue();
+        assertThat(preview.clearedTotal()).isGreaterThanOrEqualTo(1);
+        assertThat(preview.cleared()).anySatisfy(item ->
+                assertThat(item.field()).isEqualTo("definition"));
+    }
+
+    private static String instructions(XSSFWorkbook workbook, String key) {
+        var sheet = workbook.getSheet("导出说明");
+        for (int index = 0; index <= sheet.getLastRowNum(); index++) {
+            var row = sheet.getRow(index);
+            if (row != null && key.equals(row.getCell(0).getStringCellValue())) {
+                return row.getCell(1).getStringCellValue();
+            }
+        }
+        return null;
     }
 
     @Test
@@ -195,5 +257,31 @@ class MetricDictionaryWorkbookServiceTest {
             String displayName = workbook.getSheet("指标字典").getRow(1).getCell(8).getStringCellValue();
             assertThat(displayName).startsWith("'=");
         }
+    }
+
+    @Test
+    void importsAnExplicitFullPayloadColumnAlongsideTheJsonEnvelope() throws Exception {
+        byte[] exported = service.exportXlsx(store.activeVersion().id(), CatalogEntryQuery.all());
+        byte[] changed;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(exported));
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.getSheet("指标字典");
+            int canonicalNameColumn = -1;
+            for (var cell : sheet.getRow(0)) {
+                if ("canonicalName".equals(cell.getStringCellValue())) {
+                    canonicalNameColumn = cell.getColumnIndex();
+                }
+            }
+            assertThat(canonicalNameColumn).isNotNegative();
+            sheet.getRow(1).getCell(canonicalNameColumn).setCellValue("ai.agent.changed.for.import");
+            workbook.write(output);
+            changed = output.toByteArray();
+        }
+
+        MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
+                "full-payload-change.xlsx", changed, store.draftVersion().revision());
+
+        assertThat(preview.errors()).isEmpty();
+        assertThat(preview.diff().changed()).isEqualTo(1);
     }
 }

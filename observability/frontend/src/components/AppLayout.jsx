@@ -42,7 +42,7 @@ const ROUTE_META = {
   '/session': { title: '会话回放', subtitle: '逐轮对话、TraceID 与链路关联' },
   '/trace': { title: '链路追踪', subtitle: 'Graph Run、执行节点与原子调用' },
   '/insight': { title: 'AI 洞察', subtitle: '证据驱动的诊断与优化建议' },
-  '/catalog': { title: '指标监控', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },
+  '/catalog': { title: '指标全景', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },
   '/logs': { title: '日志查询', subtitle: '脱敏日志与 Trace 上下文检索' },
   '/alerts': { title: '告警中心', subtitle: '规则、事件与证据闭环' },
   '/display-config': { title: '指标展示配置', subtitle: '驾驶舱槽位与监控显隐，保存后即时生效' },

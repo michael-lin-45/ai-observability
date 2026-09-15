@@ -4,6 +4,8 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import MetricsMonitorPage from '../MetricsMonitorPage';
 
 const displayConfigState = vi.hoisted(() => ({ config: null }));
+// 显示周期现由顶栏全局控件驱动（AppContext.timeRange）；改写此镜像即模拟顶栏切换
+const appState = vi.hoisted(() => ({ timeRange: '24h' }));
 
 vi.mock('../../api/client', () => ({
   fetchMetricCatalog: vi.fn(),
@@ -11,6 +13,9 @@ vi.mock('../../api/client', () => ({
 }));
 vi.mock('../display-config/DisplayConfigContext', () => ({
   useDisplayConfig: () => displayConfigState,
+}));
+vi.mock('../../context/AppContext', () => ({
+  useAppContext: () => ({ state: appState, dispatch: () => {} }),
 }));
 
 import { fetchMetricBatch, fetchMetricCatalog } from '../../api/client';
@@ -182,18 +187,61 @@ test('loads and queries every one of the 95 catalog entries', async () => {
   expect(fetchMetricBatch.mock.calls[0][0].metricIds).toHaveLength(95);
 });
 
-test('range changes issue a new exact batch request', async () => {
+test('uses the shared global range: defaults to 24h and follows topbar changes', async () => {
+  appState.timeRange = '24h';
+  mockOk();
+  // 每次 render 都必须接管自己的 unmount：否则上一次的树仍挂在 body 上，
+  // 同页会出现两个 metrics-monitor-page，后续断言报 multiple elements。
+  let view = render(<MetricsMonitorPage />);
+  await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalledTimes(1));
+  const initial = fetchMetricBatch.mock.calls.at(-1)[0];
+
+  // 默认周期 = 24h：首屏即按 24h 窗口取数，页头同步标注近 24h（不得再是 6h）
+  expect(new Date(initial.to).getTime() - new Date(initial.from).getTime()).toBe(24 * 3600_000);
+  expect(screen.getByTestId('metrics-monitor-page')).toHaveTextContent('批量取数 · 近 24h');
+  expect(screen.getByTestId('metrics-monitor-page')).not.toHaveTextContent('批量取数 · 近 6h');
+  // 页内不再自建周期控件：两套控件会互相矛盾，周期只认顶栏那一个
+  expect(screen.queryByText('近 6h', { exact: true })).not.toBeInTheDocument();
+
+  // 顶栏切到 1h ⇒ 本页跟随同一参数，发出精确 1h 窗口的请求
+  view.unmount();
+  appState.timeRange = '1h';
+  view = render(<MetricsMonitorPage />);
+  await waitFor(() => {
+    const last = fetchMetricBatch.mock.calls.at(-1)[0];
+    expect(new Date(last.to).getTime() - new Date(last.from).getTime()).toBe(3600_000);
+  });
+  expect(screen.getByTestId('metrics-monitor-page')).toHaveTextContent('批量取数 · 近 1h');
+
+  // 顶栏支持的 30m 档位同样可用
+  view.unmount();
+  appState.timeRange = '30m';
+  view = render(<MetricsMonitorPage />);
+  await waitFor(() => {
+    const last = fetchMetricBatch.mock.calls.at(-1)[0];
+    expect(new Date(last.to).getTime() - new Date(last.from).getTime()).toBe(30 * 60_000);
+  });
+
+  // 历史/非法持久化值（如已下线的 7d）回落默认 24h，不静默换成别的窗口
+  view.unmount();
+  appState.timeRange = '7d';
+  view = render(<MetricsMonitorPage />);
+  await waitFor(() => {
+    const last = fetchMetricBatch.mock.calls.at(-1)[0];
+    expect(new Date(last.to).getTime() - new Date(last.from).getTime()).toBe(24 * 3600_000);
+  });
+  expect(screen.getByTestId('metrics-monitor-page')).toHaveTextContent('批量取数 · 近 24h');
+});
+
+test('page header no longer duplicates the global refresh control', async () => {
   mockOk();
   render(<MetricsMonitorPage />);
-  await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalledTimes(1));
-  const firstFrom = new Date(fetchMetricBatch.mock.calls[0][0].from).getTime();
+  await screen.findByText('USG-002');
 
-  fireEvent.click(screen.getByText('近 24h'));
-
-  await waitFor(() => expect(fetchMetricBatch.mock.calls.length).toBeGreaterThanOrEqual(2));
-  const second = fetchMetricBatch.mock.calls.at(-1)[0];
-  expect(new Date(second.from).getTime()).toBeLessThan(firstFrom);
-  expect(new Date(second.to).getTime() - new Date(second.from).getTime()).toBe(24 * 3600_000);
+  // 刷新动作已由顶栏全局按钮 + 路由自动刷新承担，页内不再放第二个刷新入口（0915）
+  expect(screen.queryByRole('button', { name: '刷新指标' })).not.toBeInTheDocument();
+  // 但数据新鲜度时间必须保留：E2E 以「刷新于 HH:mm:ss」为契约断言
+  expect(screen.getByText(/刷新于 \d{2}:\d{2}:\d{2}/)).toBeInTheDocument();
 });
 
 test('no-data is excluded from normal health and never shown as green normal', async () => {

@@ -153,7 +153,7 @@ describe('dashboard primary label control', () => {
 describe('metric monitor ordering controls', () => {
   test('moving a metric does not toggle its visibility checkbox', async () => {
     render(<DisplayConfigPage />);
-    fireEvent.click(screen.getByRole('tab', { name: '指标监控' }));
+    fireEvent.click(screen.getByRole('tab', { name: '指标全景' }));
 
     const checkbox = await screen.findByRole('checkbox', { name: /USG-001/ });
     expect(checkbox).toBeChecked();
@@ -164,7 +164,7 @@ describe('metric monitor ordering controls', () => {
 
   test('moves second-level modules and disables ordering while search filters siblings', async () => {
     render(<DisplayConfigPage />);
-    fireEvent.click(screen.getByRole('tab', { name: '指标监控' }));
+    fireEvent.click(screen.getByRole('tab', { name: '指标全景' }));
 
     await screen.findByText('七日留存');
     fireEvent.click(screen.getByRole('button', { name: '上移二级模块 D1 留存' }));

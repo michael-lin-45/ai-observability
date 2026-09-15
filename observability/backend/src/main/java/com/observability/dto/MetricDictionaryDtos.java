@@ -25,7 +25,19 @@ public final class MetricDictionaryDtos {
             int size,
             long revision,
             String versionCode,
-            String contentSha256) {
+            String contentSha256,
+            Integer contentHashVersion) {
+        public DictionaryEntriesResponse(
+                List<MetricCatalogDocument> items,
+                long total,
+                int page,
+                int size,
+                long revision,
+                String versionCode,
+                String contentSha256) {
+            this(items, total, page, size, revision, versionCode, contentSha256, 1);
+        }
+
         public DictionaryEntriesResponse {
             items = List.copyOf(items);
         }

@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * E2E-004 指标监控（/catalog）
+ * E2E-004 指标全景（/catalog）
  *
- * 命名（0914 更名）：菜单/顶栏/页面内标题统一为 4 字「指标监控」，与展示配置页签口径一致；
- * 旧称「指标实时监控」仅保留在历史文档与测试报告文件名中。
+ * 命名（0915 更名）：菜单/顶栏/页面内标题统一为 4 字「指标全景」，与展示配置页签口径一致；
+ * 沿革：「指标实时监控」→（0914）「指标监控」→（0915）「指标全景」；
+ * 旧称仅保留在历史文档与测试报告文件名中。
  * 现行合同：版本化目录（当前 96/90，数量随权威字典版本变化）+
  * 展示配置生产视图。
  * 设计：《14-全量播种E2E失败修复-0909.md》
@@ -73,13 +74,13 @@ async function openCatalog(page) {
   await expect(page.getByTestId('metric-tile').first()).toBeVisible({ timeout: PAGE_TIMEOUT });
 }
 
-test.describe('E2E-004 指标监控', () => {
+test.describe('E2E-004 指标全景', () => {
   test('004.1 路由可达 + 菜单入口 + 页面标题', async ({ page }) => {
     await page.goto(`${base}/catalog`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await expect(page.getByTestId('metrics-monitor-page')).toBeVisible({ timeout: PAGE_TIMEOUT });
-    await expect(page.getByText('指标监控', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(/指标监控/).first()).toBeVisible();
-    await expect(page.getByText('指标监控', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText('指标全景', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/指标全景/).first()).toBeVisible();
+    await expect(page.getByText('指标全景', { exact: true }).last()).toBeVisible();
   });
 
   test('004.2 默认生产视图：查询全部目录，命中数跟 hidden/LOW/治理抽屉', async ({ page, request }) => {
@@ -118,10 +119,19 @@ test.describe('E2E-004 指标监控', () => {
     }
   });
 
-  test('004.6 时间范围切换（1h/6h/24h）', async ({ page }) => {
+  test('004.6 时间范围切换（顶栏统一控件驱动 30m/1h/6h/24h）', async ({ page }) => {
     await openCatalog(page);
-    for (const label of ['近 1h', '近 6h', '近 24h']) {
-      await page.getByText(label, { exact: true }).click();
+    // 2026-09-15 起周期控件统一到顶栏右上角（与总览大屏共用 AppContext.timeRange），
+    // 指标全景页不再自建 Segmented；这里改从顶栏下拉切换。
+    const cases = [
+      ['最近30分钟', '近 30m'],
+      ['最近1小时', '近 1h'],
+      ['最近6小时', '近 6h'],
+      ['最近24小时', '近 24h'],
+    ];
+    for (const [option, label] of cases) {
+      await page.locator('.app-topbar-select').first().click();
+      await page.getByRole('option', { name: option }).click();
       await expect(page.getByText(`批量取数 · ${label}`)).toBeVisible();
     }
   });

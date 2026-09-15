@@ -146,6 +146,8 @@ test('草稿新建删除、编辑发布，并从历史版本恢复原定义', as
 
 test('导出 XLSX 后整表预检和提交保持零差异', async ({ page, request }) => {
   await openDictionary(page, request);
+  const releaseCheck = data(await (await request.get(`${api}/metric-dictionary/release-check`)).json());
+  expect(releaseCheck.status).toBe('READY');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出 ACTIVE' }).click();
   const download = await downloadPromise;
@@ -161,6 +163,30 @@ test('导出 XLSX 后整表预检和提交保持零差异', async ({ page, reque
   await expect(page.getByText('整表已导入草稿')).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: path.join(artifacts, 'metric-dictionary-after-import.png'), fullPage: true });
   await closeImport(page);
+});
+
+test('技术契约变更在发布前被闸门拦截并可安全重置', async ({ page, request }) => {
+  await openDictionary(page, request);
+  await page.getByLabel('搜索指标').fill('RUN-024');
+  await expect(page.getByText('RUN-024', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '编辑 RUN-024' }).click();
+  await page.getByLabel('规范名称').fill('ai.agent.token.total.e2e.changed');
+  await page.getByRole('button', { name: '保存到草稿' }).click();
+  await expect(page.getByText('已保存到草稿')).toBeVisible();
+
+  const gate = data(await (await request.get(`${api}/metric-dictionary/release-check`)).json());
+  expect(gate.status).toBe('REQUIRES_DEPLOYMENT');
+  expect(gate.changes.some((change) => change.metricId === 'RUN-024' && change.field === 'canonicalName')).toBeTruthy();
+
+  await page.getByRole('button', { name: '发布草稿' }).click();
+  await expect(page.getByText(/技术契约变更需要先部署/)).toBeVisible();
+  await page.getByLabel('变更摘要').fill('E2E 应拒绝技术契约热发布');
+  await expect(page.getByRole('button', { name: '确认发布' })).toBeDisabled();
+  await page.getByRole('button', { name: /取\s*消/ }).last().click();
+
+  const draft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
+  const reset = await request.post(`${api}/metric-dictionary/reset`, { data: { revision: draft.revision } });
+  expect(reset.ok(), await reset.text()).toBeTruthy();
 });
 
 test('损坏的 XLSX 被拒绝且草稿仍为当前项数', async ({ page, request }) => {

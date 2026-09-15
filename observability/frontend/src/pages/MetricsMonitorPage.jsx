@@ -7,7 +7,7 @@ import Input from 'antd/es/input';
 import Modal from 'antd/es/modal';
 import Segmented from 'antd/es/segmented';
 import Spin from 'antd/es/spin';
-import { ClockCircleOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined } from '@ant-design/icons';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import MiniSpark from '../components/charts/MiniSpark';
 import useECharts from '../hooks/useECharts';
@@ -24,6 +24,7 @@ import {
 import useMetricMonitorData from './metric-monitor/useMetricMonitorData';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import { applyMonitorOrder } from './display-config/displayOrder';
+import { useAppContext } from '../context/AppContext';
 
 const { useBreakpoint } = Grid;
 
@@ -49,11 +50,20 @@ const VIEW_MODE_OPTIONS = [
   { value: 'full', label: '全量字典' },
 ];
 
-const TIME_RANGES = [
-  { key: '1h', label: '近 1h' },
-  { key: '6h', label: '近 6h' },
-  { key: '24h', label: '近 24h' },
-];
+const RANGE_LABEL = {
+  '30m': '近 30m',
+  '1h': '近 1h',
+  '6h': '近 6h',
+  '24h': '近 24h',
+};
+
+/**
+ * 显示周期由**顶栏右上角的全局控件**统一驱动（AppContext.timeRange），
+ * 与总览大屏共用同一个参数，本页不再自建周期控件，避免两套控件互相矛盾。
+ * 支持档位与顶栏 TIME_OPTIONS、后端受治理批量查询一致。
+ */
+const SUPPORTED_RANGES = new Set(['30m', '1h', '6h', '24h']);
+const DEFAULT_RANGE_KEY = '24h';
 
 const DATA_BUCKETS = [
   { key: 'FRESH', label: '新鲜', color: '#1677ff', bg: '#e6f4ff', border: '#91caff' },
@@ -302,16 +312,19 @@ function FilterChip({ item, count, active, testId, onClick }) {
 }
 
 export default function MetricsMonitorPage() {
+  const { state } = useAppContext();
   const [dim, setDim] = useState('all');
   const [secDims, setSecDims] = useState([]);
   const [sortBy, setSortBy] = useState('dim');
   const [search, setSearch] = useState('');
-  const [rangeKey, setRangeKey] = useState('6h');
   const [statusFilter, setStatusFilter] = useState(null);
   const [viewMode, setViewMode] = useState('production');
   const [governanceOpen, setGovernanceOpen] = useState(false);
   const [detailEntry, setDetailEntry] = useState(null);
   const lastTriggerRef = useRef(null);
+
+  // 周期完全跟随顶栏全局控件；历史/非法值回落到默认 24h
+  const rangeKey = SUPPORTED_RANGES.has(state.timeRange) ? state.timeRange : DEFAULT_RANGE_KEY;
 
   const {
     catalogVersion,
@@ -424,7 +437,7 @@ export default function MetricsMonitorPage() {
   const screens = useBreakpoint();
   const columns = (screens.xxl || screens.xl || screens.lg) ? 4 : screens.md ? 3 : screens.sm ? 2 : 1;
   const cardGrid = { display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 10 };
-  const range = TIME_RANGES.find((item) => item.key === rangeKey) || TIME_RANGES[1];
+  const range = { key: rangeKey, label: RANGE_LABEL[rangeKey] || RANGE_LABEL[DEFAULT_RANGE_KEY] };
   const refreshTime = lastRefresh ? lastRefresh.toLocaleTimeString('zh-CN', { hour12: false }) : '—';
   const lowCount = catalog.filter((entry) => entry.implementationPriority === 'LOW').length;
   const detailView = detailEntry ? views[detailEntry.metricId] : null;
@@ -434,8 +447,13 @@ export default function MetricsMonitorPage() {
       <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'linear-gradient(90deg,#f0f7ff,#fff)', border: '1px solid #e6ebf0', borderRadius: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: error ? '#ff4d4f' : loading ? '#faad14' : '#52c41a' }} />
-          指标监控
-          <span style={{ fontWeight: 400, color: 'rgba(0,0,0,.45)', fontSize: 12 }}>V10 {catalogVersion || '目录'} · 批量取数 · {range.label}</span>
+          指标全景
+          <span
+            title="显示周期由页面右上角的时间范围控件统一控制（与总览大屏同一参数）"
+            style={{ fontWeight: 400, color: 'rgba(0,0,0,.45)', fontSize: 12 }}
+          >
+            V10 {catalogVersion || '目录'} · 批量取数 · {range.label}（右上角切换）
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
@@ -453,11 +471,11 @@ export default function MetricsMonitorPage() {
           })}
         </div>
 
+        {/* 只保留数据新鲜度时间：刷新动作已由顶栏全局按钮 + 路由自动刷新承担，
+            页内再放一个刷新按钮属重复入口，已移除（0915）。 */}
         <div style={{ flex: 1, minWidth: 150, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'rgba(0,0,0,.45)' }}>
           <ClockCircleOutlined /> 刷新于 {refreshTime}
-          <Button size="small" type="text" aria-label="刷新指标" icon={<ReloadOutlined spin={loading} />} onClick={refresh} />
         </div>
-        <Segmented size="small" value={rangeKey} onChange={setRangeKey} options={TIME_RANGES.map((item) => ({ value: item.key, label: item.label }))} />
       </div>
 
       {error && <ApiErrorAlert error={error} onRetry={refresh} />}

@@ -5,8 +5,11 @@ import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSetting
 const AppContext = createContext();
 
 const initialState = {
-  /** 全局时间范围：与受治理批量查询一致，仅支持 30m / 1h / 6h / 24h */
-  timeRange: '6h',
+  /**
+   * 全局时间范围：与受治理批量查询一致，仅支持 30m / 1h / 6h / 24h。
+   * 默认 24h —— 总览大屏与顶栏下拉共用此初值（后端批量查询上限即 24h）。
+   */
+  timeRange: '24h',
   /** 未处理告警数量（Sidebar badge 计数） */
   alertCount: 0,
   /** Collector 在线状态 */
