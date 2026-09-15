@@ -23,8 +23,14 @@ const SOURCE_STATUS = {
   NOT_IMPLEMENTED: { label: '待实现', tone: 'pending', color: '#531dab', background: '#f9f0ff', border: '#d3adf7', numeric: false },
   DEMO_FIXTURE: { label: '演示数据', tone: 'fixture', color: '#874d00', background: '#fff7e6', border: '#ffd591', numeric: false },
   UNAVAILABLE: { label: '数据不可用', tone: 'error', color: '#cf1322', background: '#fff2f0', border: '#ffccc7', numeric: false },
+  // ★「还没拿到数」≠「确实没有数」（0915）：加载中必须有自己的文案与配色。
+  //   此前没有 LOADING 条目，未加载会被兜底成 UNAVAILABLE（「数据不可用」），
+  //   与 NO_DATA 一起造成「系统没数据」的误判。
+  LOADING: { label: '加载中', tone: 'loading', color: '#0958d9', background: '#f0f5ff', border: '#adc6ff', numeric: false },
+  // 暂无数据：服务端明确没有这个指标 / 从未上报（可用性口径）
   NO_DATA: { label: '暂无数据', tone: 'empty', color: '#8c8c8c', background: '#fafafa', border: '#d9d9d9', numeric: false },
-  EMPTY: { label: '暂无数据', tone: 'empty', color: '#8c8c8c', background: '#fafafa', border: '#d9d9d9', numeric: false },
+  // 区间无数据：指标本身存在、链路也通，只是所选时间窗内没有数据点（查询口径）
+  EMPTY: { label: '区间无数据', tone: 'empty-window', color: '#595959', background: '#fafafa', border: '#bfbfbf', borderStyle: 'dashed', numeric: false },
 };
 
 export function normalizeStatus(status) {

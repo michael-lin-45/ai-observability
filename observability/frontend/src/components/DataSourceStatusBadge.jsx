@@ -36,7 +36,9 @@ function DataSourceStatusBadge({
           fontWeight: 600,
           color: meta.color,
           background: meta.background,
-          border: `1px solid ${meta.border}`,
+          // borderStyle 缺省为 solid ⇒ 既有状态的边框渲染逐字节不变；
+          // EMPTY（区间无数据）用虚线框与 NO_DATA 的实线框区分（0915）。
+          border: `1px ${meta.borderStyle || 'solid'} ${meta.border}`,
         }}
       >
         {meta.label}

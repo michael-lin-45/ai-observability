@@ -14,6 +14,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -53,6 +55,15 @@ class TraceQueryServiceListProjectionTest {
         Method m = TraceQueryService.class.getDeclaredMethod("buildTraceListVOFromSpans", List.class);
         m.setAccessible(true);
         return (TraceListVO) m.invoke(svc, spans);
+    }
+
+    private boolean retryRecovered(TraceListVO vo) {
+        try {
+            Method getter = TraceListVO.class.getMethod("isRetryRecovered");
+            return Boolean.TRUE.equals(getter.invoke(vo));
+        } catch (ReflectiveOperationException | ClassCastException ignored) {
+            return false;
+        }
     }
 
     @Test
@@ -139,5 +150,74 @@ class TraceQueryServiceListProjectionTest {
         );
         TraceListVO vo = listVo(spans);
         assertEquals("Transfer+Chat", vo.getAgentChain());
+    }
+
+    @Test
+    void recoveredLlmClientErrorKeepsTraceNormalAndMarksRecovery() throws Exception {
+        long t0 = 1_000_000L;
+        SpanEntity root = span("http", null, "SERVER", "HTTP POST /api/bank/chat", t0, 22_000,
+                "{\"http.response.status_code\":\"200\"}");
+        root.setStatusCode("UNSET");
+        SpanEntity l0 = span("l0", "http", "INTERNAL", "L0-DomainRouter", t0 + 10, 21_500,
+                "{\"intent\":\"WEALTH\"}");
+        l0.setStatusCode("UNSET");
+        SpanEntity llm = span("llm", "l0", "INTERNAL", "DomainRouter-LLM:qwen3.5-35b-a3b", t0 + 20, 21_000);
+        llm.setStatusCode("UNSET");
+
+        SpanEntity failedAttempt = span("failed", "llm", "CLIENT", "POST", t0 + 100, 19_237);
+        failedAttempt.setStatusCode("ERROR");
+        failedAttempt.setAttributes("{}");
+        SpanEntity recoveredAttempt = span("retry", "llm", "CLIENT", "POST", t0 + 19_500, 809,
+                "{\"http.response.status_code\":\"200\"}");
+        recoveredAttempt.setStatusCode("UNSET");
+
+        TraceListVO vo = listVo(List.of(root, l0, llm, failedAttempt, recoveredAttempt));
+
+        assertEquals("OK", vo.getStatusCode());
+        assertTrue(retryRecovered(vo));
+    }
+
+    @Test
+    void unrecoveredLlmClientErrorKeepsTraceAbnormal() throws Exception {
+        long t0 = 1_000_000L;
+        SpanEntity root = span("http", null, "SERVER", "HTTP POST /api/bank/chat", t0, 20_000,
+                "{\"http.response.status_code\":\"200\"}");
+        root.setStatusCode("UNSET");
+        SpanEntity l0 = span("l0", "http", "INTERNAL", "L0-DomainRouter", t0 + 10, 19_500,
+                "{\"intent\":\"WEALTH\"}");
+        l0.setStatusCode("UNSET");
+        SpanEntity llm = span("llm", "l0", "INTERNAL", "DomainRouter-LLM:qwen3.5-35b-a3b", t0 + 20, 19_300);
+        llm.setStatusCode("UNSET");
+        SpanEntity failedAttempt = span("failed", "llm", "CLIENT", "POST", t0 + 100, 19_237);
+        failedAttempt.setStatusCode("ERROR");
+        failedAttempt.setAttributes("{}");
+
+        TraceListVO vo = listVo(List.of(root, l0, llm, failedAttempt));
+
+        assertEquals("ERROR", vo.getStatusCode());
+        assertFalse(retryRecovered(vo));
+    }
+
+    @Test
+    void failedRootRequestOverridesRecoveredChildAttempt() throws Exception {
+        long t0 = 1_000_000L;
+        SpanEntity root = span("http", null, "SERVER", "HTTP POST /api/bank/chat", t0, 22_000,
+                "{\"http.response.status_code\":\"500\"}");
+        root.setStatusCode("UNSET");
+        SpanEntity l0 = span("l0", "http", "INTERNAL", "L0-DomainRouter", t0 + 10, 21_500,
+                "{\"intent\":\"WEALTH\"}");
+        l0.setStatusCode("UNSET");
+        SpanEntity llm = span("llm", "l0", "INTERNAL", "DomainRouter-LLM:qwen3.5-35b-a3b", t0 + 20, 21_000);
+        llm.setStatusCode("UNSET");
+        SpanEntity failedAttempt = span("failed", "llm", "CLIENT", "POST", t0 + 100, 19_237);
+        failedAttempt.setStatusCode("ERROR");
+        SpanEntity recoveredAttempt = span("retry", "llm", "CLIENT", "POST", t0 + 19_500, 809,
+                "{\"http.response.status_code\":\"200\"}");
+        recoveredAttempt.setStatusCode("UNSET");
+
+        TraceListVO vo = listVo(List.of(root, l0, llm, failedAttempt, recoveredAttempt));
+
+        assertEquals("ERROR", vo.getStatusCode());
+        assertFalse(retryRecovered(vo));
     }
 }

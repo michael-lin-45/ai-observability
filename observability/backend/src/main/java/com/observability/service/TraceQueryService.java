@@ -24,12 +24,30 @@ import java.util.*;
 @Service
 public class TraceQueryService {
 
+    private record TraceStatusProjection(String statusCode, boolean retryRecovered) {}
+
     /**
-     * 列表未传 from 时的默认窗口。前端全局时间选择器最大为 24h；将列表默认限制在
-     * 同一上限内，避免把每天持续产生的 OTLP 噪声 trace 一并做 GROUP BY。通过
-     * traceId 精确查询仍可访问更早的单条链路。
+     * 列表未传 from 时的查询起点。
+     *
+     * <p>★ 0915 裁决：**24h 周期只对「指标（metrics）」有效** —— trace 与 session 都是
+     * **静态记录**，列表必须能按固定条数一路翻到表尾，不受时间窗约束。因此 from 缺省 =
+     * 不限时间（{@link Instant#EPOCH}），即「全表静态分页」；只有显式传 from 才做区间过滤。
+     *
+     * <p>性能：全量走覆盖索引 {@code idx_spans_time_trace_op}，云端 22 万 span 实测
+     * ~250-350ms，与带 24h 窗口同量级，可接受。原 24h 兜底常量随之废弃。
      */
-    private static final long DEFAULT_TRACE_WINDOW_SECONDS = 24 * 60 * 60L;
+    private static final Instant TRACE_WINDOW_FLOOR = Instant.EPOCH;
+
+    /**
+     * 带属性筛选（intent/session/user/status/agent）时，内存收集路径的候选 trace 池下限/上限。
+     * 该路径需解析 attributes 跨 span 匹配、无法在 SQL 侧过滤，故先按时间倒序取 cap 条候选再筛。
+     *
+     * <p>★ cap 会**同时决定 {@code totalElements}**（= 筛选后命中条数）⇒ cap 过小会让分页总数偏小：
+     * 实测 {@code limit=10}（cap=500）得 65 条、{@code limit=500}（cap=2000）得 138 条。
+     * 放开全量后候选池必须显著大于表内业务 trace 数，故下限提到 {@link #TRACE_COLLECT_CAP_MIN}。
+     */
+    private static final int TRACE_COLLECT_CAP_MIN = 5000;
+    private static final int TRACE_COLLECT_CAP_MAX = 20000;
 
     private final SpanRepository spanRepository;
     private final SessionRepository sessionRepository;
@@ -72,7 +90,7 @@ public class TraceQueryService {
     public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
                                          String userId, String statusCode,
                                          String traceId, String agent, int limit) {
-        if (from == null) from = Instant.now().minusSeconds(DEFAULT_TRACE_WINDOW_SECONDS);
+        if (from == null) from = TRACE_WINDOW_FLOOR;
         if (limit <= 0) limit = 50;
 
         List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
@@ -82,6 +100,10 @@ public class TraceQueryService {
 
     /**
      * Trace list with pagination - collects all filtered results then slices by page/size.
+     *
+     * <p>★ 0915 裁决：trace 是**静态记录**（24h 周期只对指标有效）⇒ from 缺省即全表静态分页，
+     * 分页必须能按固定 size 一路翻到表尾，totalElements 为全表业务 trace 数、不得被窗口或
+     * 候选池 cap 截断（否则前端"下一条"会在中途判定到底而卡住/空白）。
      */
     public Map<String, Object> listTracesPaginated(Instant from, String intent, String sessionId,
                                                     String userId, String statusCode, int limit,
@@ -93,16 +115,18 @@ public class TraceQueryService {
                                                     String userId, String statusCode,
                                                     String traceId, String agent, int limit,
                                                     int page, int size) {
-        if (from == null) from = Instant.now().minusSeconds(DEFAULT_TRACE_WINDOW_SECONDS);
+        if (from == null) from = TRACE_WINDOW_FLOOR;
         if (size <= 0) size = 10;
         if (size > 200) size = 200;
         if (page < 0) page = 0;
         if (limit <= 0) limit = 500;
 
-        // 0910 性能整改：无筛选（进页默认态）走 SQL 侧分页快路径。旧行为每次都把窗口内
-        // 全部业务 trace 的 span（含大 attributes JSON，实测 411 trace / ~1.5 万 span / 3.7s）
+        // 0910 性能整改：无筛选（进页默认态）走 SQL 侧分页快路径。旧行为每次都把全部业务
+        // trace 的 span（含大 attributes JSON，实测 411 trace / ~1.5 万 span / 3.7s）
         // 全量载入内存建 VO 后再切一页 10 条；intent/session/user/status/agent 筛选需解析
         // attributes 跨 span 匹配，保留全量收集路径。
+        // 0915：快路径的 COUNT(*) OVER() 天然给全表业务 trace 总数，放开窗口后无需改动；
+        // 筛选路径的 total 依赖 collectTraceListVOs 的候选池 cap，见该方法内注释。
         boolean hasAttributeFilter = (intent != null && !intent.isBlank())
                 || (sessionId != null && !sessionId.isBlank())
                 || (userId != null && !userId.isBlank())
@@ -133,10 +157,12 @@ public class TraceQueryService {
     }
 
     /**
-     * 无筛选列表的 SQL 分页快路径：一条窗口查询取「一页 traceId + 总数」（0910 性能整改），
+     * 无筛选列表的 SQL 分页快路径：一条查询取「一页 traceId + 总数」（0910 性能整改），
      * 仅加载页内 trace 的 span 建 VO（页大小 10 → span 加载量从 ~1.5 万降到 ~数百）。
-     * total 口径与旧路径一致＝窗口内业务 trace 数（旧路径 VO 非空判定与 SQL 业务口径
-     * 在现网数据下等价：业务 trace 必含 L0/路由/Graph 命名的 span）。
+     *
+     * <p>0915：因 trace 是静态记录，from 缺省为 {@link #TRACE_WINDOW_FLOOR}（= 全表），
+     * 查询走覆盖索引 {@code idx_spans_time_trace_op}，云端 22 万 span 实测 ~250-350ms。
+     * 快路径的 total 由 {@code COUNT(*) OVER()} 给出，等于全表业务 trace 数，**不受候选池 cap 影响**。
      */
     private Map<String, Object> listTracesPageBySql(Instant from, int page, int size) {
         List<TraceListVO> pageContent = new ArrayList<>();
@@ -1422,7 +1448,11 @@ public class TraceQueryService {
                 return new ArrayList<>();
             }
         } else {
-            int cap = Math.min(Math.max(limit * 4, 500), 2000);
+            // ★ 0915 修复：cap 既是候选池、也是 totalElements 的上限（totalElements = 筛选后命中条数）。
+            // 旧口径上限 2000，且 limit=500 时刚好顶到 2000，一旦表内业务 trace 超过候选池，
+            // 列表末页会提前"到底"（点"下一条"卡住/空白）。放开窗口为全表静态分页后，候选池
+            // 必须大于全表业务 trace 数，故下限提到 TRACE_COLLECT_CAP_MIN。
+            int cap = Math.min(Math.max(limit * 4, TRACE_COLLECT_CAP_MIN), TRACE_COLLECT_CAP_MAX);
             traceIds = spanRepository.findBusinessTraceIdsSince(from, cap);
             if (traceIds.isEmpty()) {
                 return new ArrayList<>();
@@ -1515,20 +1545,12 @@ public class TraceQueryService {
         vo.setTimestamp(first.getStartTime());
         vo.setDurationMs(resolveListE2eDurationMs(spans));
 
-        // 状态码：有 ERROR span → ERROR；否则取首个非 UNSET 状态；否则 OK
-        String status = "OK";
-        for (var s : spans) {
-            String sc = s.getStatusCode();
-            if ("ERROR".equalsIgnoreCase(sc)) { status = "ERROR"; break; }
-        }
-        if (!"ERROR".equalsIgnoreCase(status)) {
-            for (var s : spans) {
-                String sc = s.getStatusCode();
-                if (sc != null && !sc.isBlank() && !"UNSET".equalsIgnoreCase(sc)) { status = sc; break; }
-            }
-        }
-        vo.setStatusCode(status);
-        vo.setStatusDot("ERROR".equalsIgnoreCase(status) ? "ERR" : "OK");
+        // Trace 状态代表最终请求结果；失败后被同一 LLM 父 Span 的后续成功尝试恢复，
+        // 只记录 retryRecovered，不把整条最终成功的 Trace 误报为 ERROR。
+        TraceStatusProjection traceStatus = resolveTraceStatus(spans);
+        vo.setStatusCode(traceStatus.statusCode());
+        vo.setRetryRecovered(traceStatus.retryRecovered());
+        vo.setStatusDot("ERROR".equalsIgnoreCase(traceStatus.statusCode()) ? "ERR" : "OK");
 
         // sessionId / userId：优先业务 span 属性，回退 Session 表
         SpanEntity biz = firstBiz != null ? firstBiz : first;
@@ -1570,6 +1592,120 @@ public class TraceQueryService {
         vo.setTokenTotal(tokens > 0 ? tokens : null);
 
         return vo;
+    }
+
+    /**
+     * 计算 Trace 列表使用的最终状态。
+     *
+     * <p>根 HTTP 请求的非 2xx 优先视为最终失败；其余 ERROR Span 只有在同一父 Span
+     * 下存在同操作、时间上位于失败尝试之后且成功的 Client Span 时才视为已恢复重试。
+     * 原始 Span 的 ERROR 状态不被修改，详情和错误指标仍可看到该失败尝试。</p>
+     */
+    private TraceStatusProjection resolveTraceStatus(List<SpanEntity> spans) {
+        SpanEntity root = findTraceRootSpan(spans);
+        if (root != null && isErrorStatus(root.getStatusCode())) {
+            return new TraceStatusProjection("ERROR", false);
+        }
+
+        Integer rootHttpStatus = httpResponseStatus(root);
+        if (rootHttpStatus != null && !isSuccessHttpStatus(rootHttpStatus)) {
+            return new TraceStatusProjection("ERROR", false);
+        }
+
+        boolean retryRecovered = false;
+        for (SpanEntity span : spans) {
+            if (!isErrorStatus(span.getStatusCode())) {
+                continue;
+            }
+            if (isRecoveredClientAttempt(span, spans)) {
+                retryRecovered = true;
+                continue;
+            }
+            return new TraceStatusProjection("ERROR", false);
+        }
+        return new TraceStatusProjection("OK", retryRecovered);
+    }
+
+    private SpanEntity findTraceRootSpan(List<SpanEntity> spans) {
+        for (SpanEntity span : spans) {
+            if (isBlank(span.getParentSpanId()) && "SERVER".equalsIgnoreCase(span.getKind())) {
+                return span;
+            }
+        }
+        for (SpanEntity span : spans) {
+            if (isBlank(span.getParentSpanId())) {
+                return span;
+            }
+        }
+        return spans.isEmpty() ? null : spans.get(0);
+    }
+
+    private boolean isRecoveredClientAttempt(SpanEntity failed, List<SpanEntity> spans) {
+        if (!"CLIENT".equalsIgnoreCase(failed.getKind()) || isBlank(failed.getParentSpanId())) {
+            return false;
+        }
+        for (SpanEntity candidate : spans) {
+            if (candidate == failed
+                    || !failed.getParentSpanId().equals(candidate.getParentSpanId())
+                    || !Objects.equals(failed.getOperationName(), candidate.getOperationName())
+                    || !startsAfter(failed, candidate)) {
+                continue;
+            }
+            if (isSuccessfulClientAttempt(candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isSuccessfulClientAttempt(SpanEntity span) {
+        if (isErrorStatus(span.getStatusCode())) {
+            return false;
+        }
+        Integer httpStatus = httpResponseStatus(span);
+        if (httpStatus != null) {
+            return isSuccessHttpStatus(httpStatus);
+        }
+        return "OK".equalsIgnoreCase(span.getStatusCode());
+    }
+
+    private boolean startsAfter(SpanEntity failed, SpanEntity candidate) {
+        if (failed.getEndTime() != null && candidate.getStartTime() != null) {
+            return !candidate.getStartTime().isBefore(failed.getEndTime());
+        }
+        return failed.getStartTime() != null && candidate.getStartTime() != null
+                && candidate.getStartTime().isAfter(failed.getStartTime());
+    }
+
+    private Integer httpResponseStatus(SpanEntity span) {
+        if (span == null) {
+            return null;
+        }
+        Map<String, String> attrs = parseAttributes(span.getAttributes());
+        for (String key : List.of("http.response.status_code", "http.status_code", "http.response.status")) {
+            String value = attrs.get(key);
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            try {
+                return Integer.valueOf(value.trim());
+            } catch (NumberFormatException ignored) {
+                // Continue through the compatible attribute names.
+            }
+        }
+        return null;
+    }
+
+    private boolean isSuccessHttpStatus(int status) {
+        return status >= 200 && status < 300;
+    }
+
+    private boolean isErrorStatus(String status) {
+        return "ERROR".equalsIgnoreCase(status);
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private String extractSessionIdFromUrl(String attributesJson) {

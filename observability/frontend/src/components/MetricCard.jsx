@@ -2,6 +2,7 @@ import React from 'react';
 import MiniSpark from './charts/MiniSpark';
 import DataSourceStatusBadge from './DataSourceStatusBadge';
 import { formatChartNumber, isDiscreteDisplayUnit } from '../pages/metric-monitor/metricMonitorModel';
+import './skeleton.css';
 
 /**
  * MetricCard — KPI 指标卡片
@@ -30,6 +31,9 @@ import { formatChartNumber, isDiscreteDisplayUnit } from '../pages/metric-monito
  * - sparkColor: mini spark 颜色
  * - empty: true 时显示 Empty 占位
  * - emptyText: 空状态文本
+ * - loading: true 且 empty 时渲染**骨架占位**而不是「暂无数据」（0915）
+ *   ——「还没拿到数」≠「确实没有数」：首屏 batch 未返回时不能对用户宣称无数据。
+ *   加载期间同时抑制数据源徽章、曲线与变化标注（没有数就没有形）。
  */
 function formatCardValue(value, unit) {
   if (value == null || value === '' || value === '-') return value;
@@ -54,8 +58,12 @@ function MetricCard({
   metricId,
   empty = false,
   emptyText = '暂无',
+  loading = false,
   title,
 }) {
+  // 「要显示骨架」= 正在加载 **且** 没有值可显示。有值时即使正在刷新也照常显示旧值，
+  // 否则每次全局刷新都会把已看到的数据闪成骨架。
+  const showSkeleton = Boolean(loading && empty);
   const hasSpark = !empty && Array.isArray(sparkData) && sparkData.length > 0;
   // 语义色：变差=红、变好=绿、仅观察=灰（与卡片内其它红绿保持同一套 token）
   const deltaColor = deltaUp === true ? '#ff4d4f'
@@ -111,14 +119,32 @@ function MetricCard({
       >
         <span>{label}</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {sourceStatus && <DataSourceStatusBadge status={sourceStatus} compact showValue={false} />}
+          {/* 加载期间不渲染徽章：徽章是「数据源状态」的结论，数还没到就不该下结论 */}
+          {sourceStatus && !showSkeleton && (
+            <DataSourceStatusBadge status={sourceStatus} compact showValue={false} />
+          )}
           {icon && <span style={{ fontSize: 16 }}>{icon}</span>}
         </span>
       </div>
 
       {/* 主数值 + 单位（变化标注不在这行：见下方曲线区块，避免被副指标顶离曲线） */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, minWidth: 0 }}>
-        {empty ? (
+        {showSkeleton ? (
+          // 加载态：明确是「正在取数」，不是「没有数据」
+          <div
+            data-testid="metric-card-skeleton"
+            role="status"
+            aria-live="polite"
+            style={{ display: 'flex', alignItems: 'flex-end', gap: 8, minWidth: 0 }}
+          >
+            <span
+              className="obs-skeleton-bar"
+              aria-hidden="true"
+              style={{ width: 96, height: 26, borderRadius: 5 }}
+            />
+            <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginBottom: 3 }}>加载中…</span>
+          </div>
+        ) : empty ? (
           <span
             style={{
               fontSize: 28,
@@ -205,8 +231,9 @@ function MetricCard({
         </div>
       )}
 
-      {/* 无曲线数据时标注无处可锚，退化为单独的右对齐小字行 */}
-      {!hasSpark && delta && (
+      {/* 无曲线数据时标注无处可锚，退化为单独的右对齐小字行。
+          加载期间整条抑制：数还没到就没有「环比」可言（否则会显示旧值的百分比）。 */}
+      {!showSkeleton && !hasSpark && delta && (
         <div data-testid="card-delta-row" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
           <span data-testid="card-delta" title={deltaNote || undefined} style={deltaTextStyle}>
             {delta}

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import SessionFilter from '../components/SessionFilter';
 import SessionTable from '../components/SessionTable';
 import SessionDetailModal from '../components/SessionDetailModal';
@@ -37,6 +37,7 @@ function SessionViewerPage() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const restoreHandledRef = useRef(false);
 
   const handleFilterChange = useCallback((name, value) => {
     setFilters(prev => ({ ...prev, [name]: value }));
@@ -96,14 +97,31 @@ function SessionViewerPage() {
     }
   }, []);
 
+  // Trace 详情关闭后通过临时 query 恢复原会话详情；消费后立即清理，避免刷新重复打开。
+  useEffect(() => {
+    if (restoreHandledRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const restoreSessionId = params.get('restoreSessionId');
+    if (!restoreSessionId) return;
+
+    restoreHandledRef.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('restoreSessionId');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    handleViewSession({ sessionId: restoreSessionId });
+  }, [handleViewSession]);
+
   const handleCloseModal = useCallback(() => {
     setModalVisible(false);
     setSelectedSession(null);
   }, []);
 
-  const handleTraceClick = useCallback((traceId) => {
+  const handleTraceClick = useCallback((traceId, context = null) => {
     if (traceId) {
-      openTraceDetail(traceId);
+      const returnContext = context?.sessionId
+        ? { returnTo: 'session', sessionId: context.sessionId }
+        : undefined;
+      openTraceDetail(traceId, returnContext);
     }
   }, []);
 

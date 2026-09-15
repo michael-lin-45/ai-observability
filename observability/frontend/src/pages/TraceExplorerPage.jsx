@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import TraceTable from '../components/TraceTable';
 import TraceDetailDrawer from '../components/trace-detail/TraceDetailDrawer';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
-import { on } from '../utils/nav';
+import { on, sw } from '../utils/nav';
 import { resolveListPage } from '../utils/listQuery';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
@@ -34,6 +34,8 @@ function TraceExplorerPage() {
   const [selectedTrace, setSelectedTrace] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const initialLoadStartedRef = useRef(false);
+  const transientTraceRef = useRef(false);
+  const returnContextRef = useRef(null);
 
   const handleSearch = useCallback(async (pageNum = 0, traceIdOverride = null) => {
     const page = resolveListPage(pageNum);
@@ -79,11 +81,17 @@ function TraceExplorerPage() {
     const params = new URLSearchParams(window.location.search);
     const qTraceId = params.get('traceId');
     const qSessionId = params.get('sessionId');
+    const returnTo = params.get('returnTo');
+    const returnSessionId = params.get('returnSessionId');
+    if (returnTo === 'session' && returnSessionId) {
+      returnContextRef.current = { sessionId: returnSessionId };
+    }
     if (hashMatch) {
       const tid = decodeURIComponent(hashMatch[1]);
       handleViewDetail({ traceId: tid });
       handleSearch(0);
     } else if (qTraceId) {
+      transientTraceRef.current = true;
       setFilters((f) => ({ ...f, traceId: qTraceId }));
       // Deep-link navigation must not serialize the list request ahead of the
       // detail request.  The drawer can render as soon as the trace detail is
@@ -120,14 +128,38 @@ function TraceExplorerPage() {
     }
   }, []);
 
+  const clearTraceUrl = useCallback((clearTraceQuery = false) => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.hash = '';
+    if (clearTraceQuery) {
+      url.searchParams.delete('traceId');
+      url.searchParams.delete('returnTo');
+      url.searchParams.delete('returnSessionId');
+    }
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+  }, []);
+
   const handleCloseModal = useCallback(() => {
     setModalVisible(false);
     setSelectedTrace(null);
-    // TVD 关闭清 hash（规格 §7.3：恢复无锚 URL）
-    if (typeof window !== 'undefined' && window.location.hash) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+    const returnContext = returnContextRef.current;
+    returnContextRef.current = null;
+    if (returnContext?.sessionId) {
+      sw(`/session?restoreSessionId=${encodeURIComponent(returnContext.sessionId)}`, { replace: true });
+      return;
     }
-  }, []);
+
+    const clearTraceQuery = transientTraceRef.current;
+    transientTraceRef.current = false;
+    clearTraceUrl(clearTraceQuery);
+    if (clearTraceQuery) {
+      // 深链带来的 traceId 只用于打开这一轮详情，关闭后恢复普通列表。
+      setFilters((f) => ({ ...f, traceId: '' }));
+      handleSearch(0, '');
+    }
+  }, [clearTraceUrl, handleSearch]);
 
   const navIdx = traces.findIndex((row) => row && row.traceId === selectedTrace?.traceId);
   const navCanPrev = navIdx > 0 || (navIdx === 0 && page > 0);

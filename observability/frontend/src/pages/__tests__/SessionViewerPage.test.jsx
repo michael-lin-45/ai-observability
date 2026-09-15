@@ -24,7 +24,13 @@ vi.mock('../../components/SessionTable', () => ({
 vi.mock('../../components/SessionDetailModal', () => ({
   default: ({ visible, session, onTraceClick }) => visible && session ? (
     <div role="dialog">
-      <button type="button" onClick={() => onTraceClick(session.traceId)}>查看完整链路</button>
+      <span data-testid="session-modal-id">{session.sessionId}</span>
+      <button
+        type="button"
+        onClick={() => onTraceClick(session.traceId, { sessionId: session.sessionId })}
+      >
+        查看完整链路
+      </button>
     </div>
   ) : null,
 }));
@@ -32,6 +38,7 @@ vi.mock('../../hooks/useGlobalRefresh', () => ({ default: () => {} }));
 
 beforeEach(() => {
   openTraceDetail.mockClear();
+  window.history.replaceState(null, '', '/session');
 });
 
 test('opens Trace through the SPA navigation bus instead of reloading the document', async () => {
@@ -41,5 +48,17 @@ test('opens Trace through the SPA navigation bus instead of reloading the docume
   fireEvent.click(screen.getByRole('button', { name: '查看' }));
   fireEvent.click(await screen.findByRole('button', { name: '查看完整链路' }));
 
-  await waitFor(() => expect(openTraceDetail).toHaveBeenCalledWith('trace-1'));
+  await waitFor(() => expect(openTraceDetail).toHaveBeenCalledWith(
+    'trace-1',
+    { returnTo: 'session', sessionId: 'session-1' },
+  ));
+});
+
+test('restores the Session Replay detail after returning from Trace', async () => {
+  window.history.replaceState(null, '', '/session?restoreSessionId=session-restore');
+
+  render(<SessionViewerPage />);
+
+  expect(await screen.findByTestId('session-modal-id')).toHaveTextContent('session-restore');
+  await waitFor(() => expect(window.location.search).toBe(''));
 });

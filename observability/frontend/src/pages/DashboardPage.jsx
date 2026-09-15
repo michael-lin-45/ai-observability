@@ -36,6 +36,10 @@ function DashboardPage() {
   const [batch, setBatch] = useState({});
   const [catalog, setCatalog] = useState([]);
   const [error, setError] = useState(null);
+  // ★ 加载态初值必须是 true（0915 空态误导修复）：
+  //   组件一挂载就要开始渲染，而 batch 至少要到下一帧才回来。
+  //   没有这个标志时，首屏 ~400ms 里 24 张卡会全部渲染成灰色「暂无数据」。
+  const [loading, setLoading] = useState(true);
 
   const metricIds = useMemo(() => collectDashboardMetricIds(config), [config]);
   const dashboardRange = SUPPORTED_DASHBOARD_RANGES.has(state.timeRange) ? state.timeRange : DEFAULT_DASHBOARD_RANGE;
@@ -63,23 +67,29 @@ function DashboardPage() {
     // backend intentionally caps batch queries at 24h; unsupported persisted
     // state falls back to DEFAULT_DASHBOARD_RANGE (24h) instead of silently
     // relabelling a 24h query as 7d.
-    const range = rangeToQuery(dashboardRange);
-    const batchP = metricIds.length
-      ? fetchMetricBatch({
-        metricIds,
-        from: range.from,
-        to: range.to,
-        step: range.step,
-      })
-      : Promise.resolve({});
-    const [batchResult] = await Promise.allSettled([batchP]);
-    const errors = [];
-    if (batchResult.status === 'fulfilled') {
-      setBatch(batchResult.value || {});
-    } else {
-      errors.push(batchResult.reason?.message || 'batch failed');
+    setLoading(true);
+    try {
+      const range = rangeToQuery(dashboardRange);
+      const batchP = metricIds.length
+        ? fetchMetricBatch({
+          metricIds,
+          from: range.from,
+          to: range.to,
+          step: range.step,
+        })
+        : Promise.resolve({});
+      const [batchResult] = await Promise.allSettled([batchP]);
+      const errors = [];
+      if (batchResult.status === 'fulfilled') {
+        setBatch(batchResult.value || {});
+      } else {
+        errors.push(batchResult.reason?.message || 'batch failed');
+      }
+      setError(errors.length ? errors.join('；') : null);
+    } finally {
+      // 无论成功失败都要落地 loading，否则首屏会永远停在骨架上。
+      setLoading(false);
     }
-    setError(errors.length ? errors.join('；') : null);
   }, [metricIds, dashboardRange]);
 
   useEffect(() => {
@@ -127,7 +137,7 @@ function DashboardPage() {
             </div>
             <div style={metricGridStyle}>
               {(zone.cards || []).map((card) => {
-                const evaluated = evaluateCard(card, samples, windowSeconds);
+                const evaluated = evaluateCard(card, samples, windowSeconds, { loading });
                 const presented = presentDashboardCard(card, evaluated, catalog);
                 const primaryId = resolveDashboardMetricId(card.primary?.expr);
                 const entry = catalogById.get(primaryId) || catalogById.get(card.primary?.expr);
@@ -151,6 +161,8 @@ function DashboardPage() {
                     deltaNote={change.text ? change.note : null}
                     sourceStatus={evaluated.status || (evaluated.value == null ? 'NO_DATA' : 'FRESH')}
                     empty={presented.empty}
+                    // 只有该卡自身被判 LOADING 时才进骨架态；全局刷新期间已显示的值不动
+                    loading={evaluated.status === 'LOADING'}
                     emptyText={emptyTextForStatus(evaluated.status, evaluated.error)}
                   />
                 );
@@ -163,7 +175,9 @@ function DashboardPage() {
   );
 }
 
-function emptyTextForStatus(status, error) {
+export function emptyTextForStatus(status, error) {
+  // 加载态有自己的口径：不能借用「暂无数据」，否则等于在数还没到时就宣称无数据（0915）
+  if (status === 'LOADING') return '加载中…';
   if (status === 'WAITING_EXTERNAL') return '需外部输入';
   if (status === 'WAITING_EVALUATION') return '待评测';
   if (status === 'WAITING_SOURCE') return '待数据源';

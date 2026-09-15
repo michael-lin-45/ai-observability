@@ -33,14 +33,24 @@ public class TraceQueryController {
     }
 
     /**
-     * 查询 Trace 列表
+     * 查询 Trace 列表（**全表静态分页**）
      *
-     * @param from       开始时间 ISO 8601（可选，默认最近 24 小时，与前端时间范围上限一致）
-     * @param intent     意图筛选（可选）
+     * <p>★ 0915 裁决：24h 周期只对「指标（metrics）」有效；trace / session 都是**静态记录**
+     * ⇒ 本接口 {@code from} 缺省时**不限时间**（全表），分页按 {@code size} 固定条数由后端
+     * 返回、可一路翻到表尾；{@code totalElements} 是**全表业务 trace 总数**，前端"下一条"
+     * 因此能跨页即时取到下一行，不会中途卡住或空白。只有显式传 {@code from} 才做区间过滤。
+     * 注：本接口**只有 from、没有 to**（区间上界恒为「现在」）。
+     *
+     * @param from       开始时间 ISO 8601（可选；缺省不限时间 = 全表静态分页）
+     * @param intent     意图筛选（可选，命中则走内存收集路径）
      * @param sessionId  会话ID筛选（可选）
      * @param userId     用户ID筛选（可选）
      * @param statusCode 状态码筛选（可选，OK/ERROR）
-     * @param limit      返回数量（默认 50）
+     * @param traceId    traceId 精确/前缀查询（可选，32 位完整值优先）
+     * @param agent      Agent/执行链筛选（可选）
+     * @param limit      候选池规模（默认 50；仅内存收集路径使用，无筛选走 SQL 快路径忽略）
+     * @param size       每页条数（默认 10，上限 200）
+     * @param page       页码（0 基，**默认 0**；传 1 会跳过整页 ⇒ 得空 content 但 totalElements 非 0）
      */
     @GetMapping
     public ApiResponse<Map<String, Object>> listTraces(

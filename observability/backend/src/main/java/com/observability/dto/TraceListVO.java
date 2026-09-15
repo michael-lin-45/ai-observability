@@ -25,6 +25,9 @@ public class TraceListVO {
     /** 状态圆点: 🟢正常 / 🔴异常 */
     private String statusDot;
 
+    /** 子调用曾失败但后续重试成功；不改变最终 Trace 状态。 */
+    private boolean retryRecovered;
+
     public TraceListVO() {}
 
     public TraceListVO(String traceId, String userId, String sessionId, String intent,
@@ -66,4 +69,6 @@ public class TraceListVO {
     public void setTokenTotal(Long tokenTotal) { this.tokenTotal = tokenTotal; }
     public String getStatusDot() { return statusDot; }
     public void setStatusDot(String statusDot) { this.statusDot = statusDot; }
+    public boolean isRetryRecovered() { return retryRecovered; }
+    public void setRetryRecovered(boolean retryRecovered) { this.retryRecovered = retryRecovered; }
 }

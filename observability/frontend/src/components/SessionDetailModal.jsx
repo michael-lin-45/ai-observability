@@ -17,7 +17,7 @@ import { maskSensitiveText } from '../utils/observabilityView';
  * - session: 会话详情对象
  * - visible: boolean
  * - onClose: () => void
- * - onTraceClick: (traceId) => void
+ * - onTraceClick: (traceId, { sessionId }) => void
  * - onSatisfaction: (rating) => void
  * - satisfactionDisabled: boolean
  */
@@ -178,7 +178,7 @@ function SessionDetailModal({
             <div style={{ display: 'flex', gap: 8 }}>
               {onTraceClick && session.traceId && (
                 <button
-                  onClick={() => onTraceClick(session.traceId)}
+                  onClick={() => onTraceClick(session.traceId, { sessionId: session.sessionId })}
                   style={{
                     padding: '6px 16px',
                     background: '#1677ff',
@@ -278,7 +278,7 @@ function SessionDetailModal({
                       {turn.traceId && onTraceClick && (
                         <button
                           type="button"
-                          onClick={() => onTraceClick(turn.traceId)}
+                          onClick={() => onTraceClick(turn.traceId, { sessionId: session.sessionId })}
                           style={{
                             border: '1px solid #91caff',
                             borderRadius: 6,

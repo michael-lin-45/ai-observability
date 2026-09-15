@@ -592,13 +592,13 @@ export default function TraceDetailDrawer({
               下一条
             </button>
           </div>
-          <span className="tvd-hint">ESC 返回列表 · 选择结果跨视图联动</span>
+          <span className="tvd-hint">ESC 关闭 · 选择结果跨视图联动</span>
           <button
             className="tvd-x"
             id="tvd-close"
             ref={closeBtnRef}
             type="button"
-            title="返回列表 (ESC)"
+            title="关闭 (ESC)"
             aria-label="关闭"
             onClick={onClose}
             data-testid="tvd-close"

@@ -53,7 +53,7 @@ test('a session turn exposes one universal TraceID entry and opens its own trace
   expect(screen.getByText('等待用户补充')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: /查看本轮 Trace/i }));
-  expect(onTraceClick).toHaveBeenCalledWith('trace-turn-1');
+  expect(onTraceClick).toHaveBeenCalledWith('trace-turn-1', { sessionId: 'session-91' });
 });
 
 test('a session turn hides confidence when the source did not provide it', () => {

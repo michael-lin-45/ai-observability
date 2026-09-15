@@ -63,7 +63,7 @@ export function buildSamples(batchResults, realtime, catalogEntries = []) {
   return samples;
 }
 
-export function evaluateCard(card, samples, windowSeconds) {
+export function evaluateCard(card, samples, windowSeconds, options = {}) {
   try {
     const value = evaluateFormula(card.primary?.expr || '', samples, windowSeconds);
     const secondary = (card.secondary || []).map((item) => {
@@ -73,18 +73,37 @@ export function evaluateCard(card, samples, windowSeconds) {
         return { label: item.label || item.expr, value: null };
       }
     });
-    return { value, secondary, error: null, status: dashboardCardSourceStatus(card, samples, value, null) };
+    return {
+      value,
+      secondary,
+      error: null,
+      status: dashboardCardSourceStatus(card, samples, value, null, options),
+    };
   } catch (err) {
     return {
       value: null,
       secondary: [],
       error: err.message,
-      status: dashboardCardSourceStatus(card, samples, null, err.message),
+      status: dashboardCardSourceStatus(card, samples, null, err.message, options),
     };
   }
 }
 
-export function dashboardCardSourceStatus(card, samples, value, error) {
+/**
+ * 卡片数据源状态。
+ *
+ * ★「还没拿到数」≠「确实没有数」（0915 空态误导修复）
+ *
+ * 首屏 batch 未返回时 `samples` 是空对象，旧实现一路落到 `error || value == null`
+ * 被判 NO_DATA ⇒ 24 张卡全部渲染成 28px 灰色「暂无数据」，用户读到的结论是
+ * 「系统没有数据」，实际是「请求还在飞」。现在由 `options.loading` 显式区分。
+ *
+ * 判定刻意收窄（必须同时满足三条），否则每次全局刷新都会把已显示的数据闪回骨架：
+ *   1) 正在加载；2) 取不到值；3) **一点样本都没有**（即确实「还没拿到」）。
+ * 只要已有样本，哪怕值取不到，也保留样本自身的业务状态（WAITING_* / STALE / NO_DATA…）。
+ */
+export function dashboardCardSourceStatus(card, samples, value, error, options = {}) {
+  const { loading = false } = options || {};
   let ids = [];
   try {
     ids = collectMetricIds(card?.primary?.expr || '')
@@ -93,6 +112,9 @@ export function dashboardCardSourceStatus(card, samples, value, error) {
     ids = [];
   }
   const statuses = ids.map((id) => samples?.[id]?.status).filter(Boolean);
+
+  if (loading && value == null && statuses.length === 0) return 'LOADING';
+
   const waiting = statuses.find((status) => String(status || '').startsWith('WAITING_'));
   if (waiting) return waiting;
   // A finite value can still be an old cache value. Preserve that source

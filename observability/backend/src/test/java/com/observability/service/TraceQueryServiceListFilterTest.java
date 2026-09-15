@@ -9,7 +9,6 @@ import com.observability.repository.SpanRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -109,18 +108,36 @@ class TraceQueryServiceListFilterTest {
     }
 
     @Test
-    void listWithoutFromUsesTheSupportedTwentyFourHourWindow() {
+    void listWithoutFromUsesFullStaticPaging() {
+        // ★ 0915 裁决：24h 周期只对「指标」有效；trace / session 是**静态记录** ⇒
+        // 列表未传 from 时必须全表静态分页（from = Instant.EPOCH），才能按固定 size 翻到表尾。
+        // 若此断言失败，说明有人把 24h 窗口兜底加回来了 ⇒ 前端 totalElements 被压小、
+        // "下一条"会在中途判定到底而卡住或空白（本次修复的原始 bug）。
         when(spanRepository.findBusinessTracePageSince(any(), anyInt(), anyInt()))
                 .thenReturn(List.of());
 
-        Instant before = Instant.now();
         svc.listTracesPaginated(null, null, null, null, null, null, null, 50, 0, 10);
 
         ArgumentCaptor<Instant> fromCaptor = ArgumentCaptor.forClass(Instant.class);
         verify(spanRepository).findBusinessTracePageSince(fromCaptor.capture(), anyInt(), anyInt());
-        Duration age = Duration.between(fromCaptor.getValue(), before);
-        assertTrue(age.compareTo(Duration.ofHours(23).plusMinutes(59)) >= 0);
-        assertTrue(age.compareTo(Duration.ofHours(24).plusMinutes(1)) <= 0);
+        assertEquals(Instant.EPOCH, fromCaptor.getValue());
+    }
+
+    @Test
+    void attributeFilterCandidateCapIsLargeEnoughForWholeTable() {
+        // ★ 0915：属性筛选路径的候选池 cap 会**同时决定 totalElements**（= 筛选后命中条数）。
+        // 旧口径上限 2000、且 limit=500 时刚好顶到 2000 ⇒ 表内业务 trace 超过候选池后，
+        // 列表末页提前"到底"，前端"下一条"卡住/空白。这里钉住候选池下限。
+        List<SpanEntity> spans = businessSpans(FULL_ID);
+        when(spanRepository.findBusinessTraceIdsSince(any(), anyInt())).thenReturn(List.of(FULL_ID));
+        when(spanRepository.findByTraceIdIn(List.of(FULL_ID))).thenReturn(spans);
+
+        svc.listTracesPaginated(Instant.EPOCH, "WEALTH", null, null, null, null, null, 10, 0, 10);
+
+        ArgumentCaptor<Integer> capCaptor = ArgumentCaptor.forClass(Integer.class);
+        verify(spanRepository).findBusinessTraceIdsSince(any(), capCaptor.capture());
+        assertTrue(capCaptor.getValue() >= 5000,
+                "候选池上限须显著大于全表业务 trace 数，实际=" + capCaptor.getValue());
     }
 
     @Test

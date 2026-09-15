@@ -1,0 +1,32 @@
+/*
+ * 骨架屏灰条（0915「空态误导」修复）
+ *
+ * 加载态与空态必须在视觉上可分：空态是「没有数据」（静态灰字/灰框），
+ * 加载态是「正在取数」（流动的灰条 + 文案）。共用一个类，避免每张卡各写一遍渐变。
+ *
+ * 注意：vitest 配置 css:false ⇒ 单测里这些样式不参与断言，
+ * 测试一律断言结构（data-testid），不看动画。
+ */
+.obs-skeleton-bar {
+  display: inline-block;
+  background: linear-gradient(90deg, #f0f0f0 25%, #f7f7f7 37%, #f0f0f0 63%);
+  background-size: 400% 100%;
+  animation: obs-skeleton-shimmer 1.4s ease infinite;
+}
+
+@keyframes obs-skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* 尊重「减少动态效果」偏好：这类用户看到静态灰条即可，不需要流动 */
+@media (prefers-reduced-motion: reduce) {
+  .obs-skeleton-bar {
+    animation: none;
+  }
+}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { itab, openSessionReplay, registerNavigate } from '../nav';
+import { itab, openSessionReplay, openTraceDetail, registerNavigate } from '../nav';
 import { setObsAiInsightsEnabled } from '../../lib/obsSettings';
 
 beforeEach(() => {
@@ -14,6 +14,17 @@ describe('nav paths align with Sidebar', () => {
     expect(navigate).toHaveBeenCalledWith('/insight');
     openSessionReplay('s1');
     expect(navigate).toHaveBeenCalledWith('/session');
+  });
+
+  test('Trace opened from Session Replay carries a return context', () => {
+    const navigate = vi.fn();
+    registerNavigate(navigate);
+
+    openTraceDetail('trace-1', { returnTo: 'session', sessionId: 'session-1' });
+
+    expect(navigate).toHaveBeenCalledWith(
+      '/trace?traceId=trace-1&returnTo=session&returnSessionId=session-1',
+    );
   });
 });
 

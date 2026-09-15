@@ -155,7 +155,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 {t.tokenTotal != null ? formatK(t.tokenTotal) : '-'}
               </td>
               <td style={TD_STYLE}>
-                <StatusBadge status={t.statusCode} />
+                <StatusBadge status={t.statusCode} retryRecovered={t.retryRecovered === true} />
               </td>
               <td style={TD_STYLE}>
                 <span
@@ -227,10 +227,12 @@ function IntentBadge({ intent }) {
   );
 }
 
-function StatusBadge({ status }) {
+function StatusBadge({ status, retryRecovered = false }) {
   const meta = STATUS_META[status] || STATUS_META.OK;
+  const recovered = retryRecovered && (status === 'OK' || status == null || status === '');
   return (
     <span
+      title={recovered ? '最终请求成功，但存在失败重试' : meta.label}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -245,7 +247,8 @@ function StatusBadge({ status }) {
       }}
     >
       <span style={{ width: 6, height: 6, borderRadius: '50%', display: 'inline-block', background: meta.color }} />
-      {meta.label}
+      <span>{meta.label}</span>
+      {recovered && <span aria-label="已重试恢复" title="已重试恢复" style={{ color: '#fa8c16', fontWeight: 700 }}>↻</span>}
     </span>
   );
 }

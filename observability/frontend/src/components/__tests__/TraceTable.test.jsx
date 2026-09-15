@@ -32,3 +32,15 @@ test('column widths fit the table and preserve complete time/status/action affor
   expect(screen.getByText('查看')).toBeInTheDocument();
 });
 
+test('shows recovered retry hint while keeping the final status normal', () => {
+  render(
+    <TraceTable
+      traces={[{ ...trace, retryRecovered: true }]}
+      onViewDetail={() => {}}
+      loading={false}
+    />,
+  );
+
+  expect(screen.getByText('正常')).toBeInTheDocument();
+  expect(screen.getByLabelText('已重试恢复')).toBeInTheDocument();
+});

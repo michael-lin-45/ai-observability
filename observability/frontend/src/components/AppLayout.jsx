@@ -9,6 +9,7 @@ import Typography from 'antd/es/typography';
 import { ReloadOutlined } from '@ant-design/icons';
 import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
+import PageSkeleton from './PageSkeleton';
 import { useAppContext } from '../context/AppContext';
 import { dispatchGlobalRefresh } from '../lib/pageRefresh';
 import useRouteAutoRefresh from '../hooks/useRouteAutoRefresh';
@@ -225,7 +226,10 @@ function AppLayout() {
           }}
         >
           <RouteErrorBoundary key={location.pathname} onRetry={() => { /* key 由 location 变化驱动重挂载 */ }}>
-            <Suspense fallback={<div role="status" aria-live="polite">页面加载中…</div>}>
+            {/* 懒加载兜底：必须是骨架而不是裸文本（0915）。
+                所有路由都是 React.lazy ⇒ 每次切页都会经过这里，
+                旧的「一行小黑字 + 一片空白」会被当成页面坏了。 */}
+            <Suspense fallback={<PageSkeleton />}>
               <Routes>
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<DashboardPage />} />

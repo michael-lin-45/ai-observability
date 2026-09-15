@@ -30,11 +30,19 @@ export function registerNavigate(navigate) {
 }
 
 /** 跨页 SPA 路由切换：sw('dashboard') / sw('insights') */
-export function sw(target) {
+export function sw(target, options = {}) {
   if (_navigate) {
-    _navigate(target);
+    if (Object.keys(options).length > 0) {
+      _navigate(target, options);
+    } else {
+      _navigate(target);
+    }
   } else if (typeof window !== 'undefined') {
-    window.location.hash = '#' + target;
+    if (options.replace) {
+      window.history.replaceState(window.history.state, '', target);
+    } else {
+      window.location.hash = '#' + target;
+    }
   }
 }
 
@@ -52,10 +60,19 @@ export function itab(tabKey) {
   sw('/insight');
 }
 
-/** 打开链路详情（TVD 抽屉）：切到链路追踪页并广播 trace:open（由页面监听打开抽屉） */
-export function openTraceDetail(traceId) {
-  emit('trace:open', { traceId });
-  sw(`/trace?traceId=${encodeURIComponent(traceId || '')}`);
+/**
+ * 打开链路详情（TVD 抽屉）：切到链路追踪页并广播 trace:open（由页面监听打开抽屉）。
+ * returnContext 只描述可恢复的来源上下文，不参与 Trace 列表筛选。
+ */
+export function openTraceDetail(traceId, returnContext = null) {
+  const params = new URLSearchParams();
+  params.set('traceId', traceId || '');
+  if (returnContext?.returnTo === 'session' && returnContext.sessionId) {
+    params.set('returnTo', 'session');
+    params.set('returnSessionId', returnContext.sessionId);
+  }
+  emit('trace:open', { traceId, returnContext });
+  sw(`/trace?${params.toString()}`);
 }
 
 /** 打开会话回放 */
