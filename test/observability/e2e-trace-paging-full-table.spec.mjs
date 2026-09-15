@@ -19,6 +19,16 @@ import { test, expect } from '@playwright/test';
 
 const CLOUD = 'http://43.142.41.32';
 const UI = process.env.OBS_UI_BASE_URL || CLOUD + '/obs';
+/**
+ * ★ 0915 修：API base 必须与 UI 同源联动。
+ * 从前第 2 条用例里**硬编码了 `${CLOUD}/api/v1/traces`** 直取后端，于是只要用
+ * OBS_UI_BASE_URL 把 UI 指到别的环境，就变成「UI 打 A / API 打 B」的错配：
+ *   本地 total=1269 / pages=127，云端 total=1199 / totalPages=120
+ *   ⇒ 拿本地的页数去请求云端末页（page=126 > 120）⇒ 越界返回 0 条
+ *   ⇒ 误报「末页为空」。（上轮全程打云端，两边同源，所以没暴露。）
+ * 口径与仓内多数 spec 一致：OBS_API_BASE_URL **含 /api/v1**。
+ */
+const API = process.env.OBS_API_BASE_URL || CLOUD + '/api/v1';
 
 /** 分页器区间文案形如 "1-10 / 1199" */
 const RANGE_RE = /^(\d+)-(\d+)\s*\/\s*(\d+)$/;
@@ -120,7 +130,7 @@ test.describe.serial('Trace 全表静态分页与跨页导航', () => {
     // 用 URL 直达末页：点击 119 次不现实，改为直接请求后端分页再核对 UI 到底页行为
     const last = p0.pages;
     const api = await page.request.get(
-      `${CLOUD}/api/v1/traces?page=${last - 1}&size=10`);
+      `${API}/traces?page=${last - 1}&size=10`);
     const body = await api.json();
     const data = body.data || body;
     const content = data.content || [];

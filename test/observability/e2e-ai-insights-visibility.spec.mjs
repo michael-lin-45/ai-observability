@@ -22,7 +22,10 @@ import { test, expect } from '@playwright/test';
  */
 
 const UI = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
-const API = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090';
+// ★ 0915 统一口径：OBS_API_BASE_URL **含 /api/v1**（与仓内多数 spec 一致）。
+// 从前这里是 `...:9090` 不含后缀、在调用处再拼 `/api/v1`，于是云端要跑多个 spec 时
+// 无法用一个变量值同时满足两种口径（7 个含、2 个不含）⇒ 只能分批跑，必踩坑。
+const API = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';
 
 const SWITCH = '[data-testid="settings-ai-insights-switch"]';
 const STRIP = '[data-testid="diagnosis-insight-strip"]';
@@ -32,14 +35,14 @@ const sidebar = (page) => page.locator('aside').first();
 const topbar = (page) => page.locator('.app-topbar').first();
 
 async function getSwitch(request) {
-  const res = await request.get(`${API}/api/v1/settings`);
+  const res = await request.get(`${API}/settings`);
   expect(res.ok()).toBeTruthy();
   const body = await res.json();
   return body.data.aiInsightsEnabled;
 }
 
 async function setSwitch(request, enabled) {
-  const res = await request.patch(`${API}/api/v1/settings`, { data: { aiInsightsEnabled: enabled } });
+  const res = await request.patch(`${API}/settings`, { data: { aiInsightsEnabled: enabled } });
   expect(res.ok(), `PATCH /api/v1/settings 失败：${res.status()}`).toBeTruthy();
   const body = await res.json();
   expect(body.data.aiInsightsEnabled, '开关未按预期落定').toBe(enabled);

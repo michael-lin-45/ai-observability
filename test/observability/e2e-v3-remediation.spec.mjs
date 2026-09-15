@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 // Observability Vite is :8765. :5173 is bank-ui and will fail these markers.
-const API = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090';
+// ★ 0915 统一口径：OBS_API_BASE_URL **含 /api/v1**（与仓内多数 spec 一致，避免云端分批跑）。
+const API = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';
 
 /**
  * ★ 0915：AI 洞察改为**默认关闭**（后端 `obs.ai-insights-enabled` 缺省 false，服务重启后自动关）。
@@ -10,7 +11,7 @@ const API = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090';
  *    不能与其它 observability spec 并行（playwright.config.mjs 默认 `workers: 1` 已保证串行）。
  */
 async function setAiInsights(request, enabled) {
-  const res = await request.patch(`${API}/api/v1/settings`, { data: { aiInsightsEnabled: enabled } });
+  const res = await request.patch(`${API}/settings`, { data: { aiInsightsEnabled: enabled } });
   expect(res.ok(), `PATCH /api/v1/settings 失败：${res.status()}`).toBeTruthy();
 }
 
