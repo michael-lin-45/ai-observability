@@ -24,10 +24,14 @@ public class SettingsService {
     /**
      * AI 洞察显隐开关（系统设置页可改，内存态）。
      *
-     * 语义：true = 显示「AI 洞察」入口与页面（现状）；false = 导航菜单、/insight 路由
-     * 以及总览大屏上的智能诊断下钻入口一并隐藏。
+     * 语义：true = 显示「AI 洞察」入口与页面；false = 导航菜单、/insight 路由
+     * 以及总览大屏上的智能诊断下钻入口一并隐藏（收口 4 处，见 DEEP-NOTES §24.6）。
      * 与 redactUserData 同样是运行期参数，不落库；重启回落到 application.yml 的
-     * `obs.ai-insights-enabled`（缺省 true）。
+     * `obs.ai-insights-enabled`。
+     *
+     * ★ 0915 主人裁决：该配置**默认 false** —— 服务重启后自动关闭。
+     * 旧口径「默认 true = 保持现状显示」会让每次重启都把已关闭的洞察又打开，属缺陷。
+     * 需要开启：`OBS_AI_INSIGHTS_ENABLED=true`，或在设置页里临时切（仅本次运行有效）。
      */
     private final AtomicBoolean aiInsightsEnabled;
 
@@ -51,10 +55,10 @@ public class SettingsService {
                 : env.getProperty("obs.redact-user-data", Boolean.class, Boolean.FALSE);
         this.redactUserData = new AtomicBoolean(Boolean.TRUE.equals(configured));
 
-        Boolean aiConfigured = env == null ? Boolean.TRUE
-                : env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.TRUE);
-        // 只有显式配置为 false 才关闭；缺省/未配置一律显示（保持现状）。
-        this.aiInsightsEnabled = new AtomicBoolean(!Boolean.FALSE.equals(aiConfigured));
+        // ★ 0915：默认改为 false（缺省/未配置 = 关闭）。只有显式配置为 true 才显示。
+        Boolean aiConfigured = env == null ? Boolean.FALSE
+                : env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.FALSE);
+        this.aiInsightsEnabled = new AtomicBoolean(Boolean.TRUE.equals(aiConfigured));
     }
 
     @Autowired(required = false)
@@ -87,7 +91,7 @@ public class SettingsService {
         log.info("[Settings] redactUserData={}", enabled);
     }
 
-    /** AI 洞察是否显示（默认 true）。 */
+    /** AI 洞察是否显示（★ 默认 false：重启后自动关闭）。 */
     public boolean isAiInsightsEnabled() {
         return aiInsightsEnabled.get();
     }

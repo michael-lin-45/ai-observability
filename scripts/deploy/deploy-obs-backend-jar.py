@@ -47,18 +47,38 @@ def newest_jar():
 
 
 def assert_jar_has_change(jar, required=("TRACE_WINDOW_FLOOR", "TRACE_COLLECT_CAP_MIN")):
-    """★ 部署前把「jar 里真有这次改动」验出来，避免拿旧 jar 覆盖线上（redeploy.sh v3.2 踩过）。"""
+    """★ 部署前把「jar 里真有这次改动」验出来，避免拿旧 jar 覆盖线上（redeploy.sh v3.2 踩过）。
+
+    检查两类标记：
+      A. class 常量池（行为改动，如静态分页的 TRACE_WINDOW_FLOOR）
+      B. 打进 jar 的 application.yml（配置缺省值改动，如 ai-insights-enabled 缺省 false）
+    B 之所以必要：`AtomicBoolean` 这类「运行期开关重启即回落配置」的语义下，
+    **缺省值就是重启后的状态** —— 缺省没打进去，换了 jar 也照样「重启又被打开」。
+    """
     with zipfile.ZipFile(jar) as z:
         names = [n for n in z.namelist() if n.endswith("TraceQueryService.class")]
         if not names:
             raise SystemExit("jar 内找不到 TraceQueryService.class：%s" % jar)
         blob = z.read(names[0]).decode("latin-1")
+        yml = z.read("BOOT-INF/classes/application.yml").decode("utf-8", "replace") \
+            if "BOOT-INF/classes/application.yml" in z.namelist() else ""
     missing = [k for k in required if k not in blob]
     if missing:
         raise SystemExit("★ jar 缺少本次改动标记 %s ⇒ 拒绝部署（可能是旧构建）" % missing)
     if "DEFAULT_TRACE_WINDOW_SECONDS" in blob:
         raise SystemExit("★ jar 里旧常量 DEFAULT_TRACE_WINDOW_SECONDS 仍在 ⇒ 拒绝部署")
-    print("[ok] jar 已含本次改动：%s（旧 24h 常量已移除）" % ", ".join(required))
+    print("[ok] jar 已含改动 A（class 常量池）：%s（旧 24h 常量已移除）" % ", ".join(required))
+
+    # ---- B: 配置缺省值 ----
+    m = re.search(r"ai-insights-enabled:\s*(\S+)", yml)
+    if not m:
+        raise SystemExit("★ jar 内 application.yml 找不到 ai-insights-enabled ⇒ 拒绝部署")
+    got = m.group(1)
+    if got != "${OBS_AI_INSIGHTS_ENABLED:false}":
+        raise SystemExit(
+            "★ ai-insights-enabled 缺省应为 ${OBS_AI_INSIGHTS_ENABLED:false}，"
+            "实为 %r ⇒ 拒绝部署（重启后仍会自动打开）" % got)
+    print("[ok] jar 已含改动 B（application.yml）：ai-insights-enabled 缺省 = false")
 
 
 def run_remote(cmd, sudo=True, timeout=900):

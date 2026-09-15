@@ -8,8 +8,10 @@ import { test, expect } from '@playwright/test';
  *
  * 覆盖 4 处收口：① 侧栏菜单项 ② /insight 路由 ③ 大屏「查看智能诊断 →」 ④ 诊断行下钻（同一入口体系）
  *
- * ⚠️ 本用例会改线上运行态设置（后端内存态）。afterAll 一律还原为「显示」，
- *    否则会连带打挂 e2e-observability.spec.mjs（它断言 /insight 显示「AI 洞察」）。
+ * ⚠️ 本用例会改线上运行态设置（后端内存态）。afterEach/afterAll 一律还原为**关闭**
+ *    —— 因为「AI 洞察」自 0915 起**缺省就是关闭**（后端重启后自动关，主人裁决）。
+ *    从前还原成「显示」会把洞察打开留在线上，正是「重启后被打开」之外的**第二条**被打开的路径。
+ *    `e2e-observability.spec.mjs` 对 /insight 已做正反两态容错，还原成关闭不会打挂它。
  *
  * ⚠️⚠️ 运行约束：**本 spec 改的是全局运行期开关，不能与其它 observability spec 并行**。
  *    Playwright 默认按文件分 worker（多文件 = 多 worker 并行），并发时会出现
@@ -44,15 +46,15 @@ async function setSwitch(request, enabled) {
   return body.data;
 }
 
-// fail-closed 还原：无论用例成败，都把开关恢复成「显示」
-// afterEach：把 off 窗口压缩到单个用例之内（中途失败也不会把 off 状态留给别的 spec）
+// fail-closed 还原：无论用例成败，都把开关恢复成**关闭**（0915 起的新缺省）
+// afterEach：把 on 窗口压缩到单个用例之内（中途失败也不会把 on 状态留给别的 spec）
 test.afterEach(async ({ request }) => {
-  await setSwitch(request, true);
+  await setSwitch(request, false);
 });
 
 // afterAll：文件级兜底
 test.afterAll(async ({ request }) => {
-  await setSwitch(request, true);
+  await setSwitch(request, false);
 });
 
 test.describe('AI 洞察显隐开关（系统设置）', () => {
@@ -64,7 +66,18 @@ test.describe('AI 洞察显隐开关（系统设置）', () => {
     page.on('pageerror', (err) => console.error('[pageerror]', err.message));
   });
 
-  test('关闭态：侧栏无菜单项、大屏下钻入口消失、/insight 直链回落总览', async ({ page, request }) => {
+  test('关闭态（★ 也是重启后的缺省态）：侧栏无菜单项、大屏下钻入口消失、/insight 直链回落总览', async ({ page, request }) => {
+    // ★ 0915 主人裁决：服务重启后 AI 洞察必须**自动关闭**（缺省 false）。
+    //   分工说明（避免断言语义混淆）：
+    //     · 「缺省值就是 false」由后端单测 aiInsightsEnabledDefaultsFalseAndRoundTrips /
+    //       ymlExplicitTrueEnablesAiInsights 钉住；
+    //     · 「重启后确实回落 false」由云端验收（换 jar 后重启、回读 /api/v1/settings）钉住；
+    //     · 下面这条断言钉的是**状态卫生**：本 spec 进来时开关就应当是关闭的。
+    //       若为 true —— 要么上一轮 E2E 没还原成功（afterAll 失效），要么有人手工打开了。
+    //       E2E 不该去重启服务，所以这里不能直接验证"重启后的缺省"。
+    expect(await getSwitch(request),
+      '进入本 spec 时 AI 洞察应为关闭（缺省态）；为 true 说明 afterEach/afterAll 还原失效').toBe(false);
+
     await setSwitch(request, false);
 
     // ① 侧栏：AI 洞察消失，其它项不受影响
@@ -85,7 +98,7 @@ test.describe('AI 洞察显隐开关（系统设置）', () => {
     await expect(topbar(page)).toContainText('AI 业务可观测总览', { timeout: 15000 });
   });
 
-  test('开启态（现状）：侧栏有菜单项、大屏入口存在、/insight 正常渲染', async ({ page, request }) => {
+  test('开启态（在设置页打开后）：侧栏有菜单项、大屏入口存在、/insight 正常渲染', async ({ page, request }) => {
     await setSwitch(request, true);
 
     await page.goto(`${UI}/dashboard`, { waitUntil: 'domcontentloaded', timeout: 90000 });
@@ -133,22 +146,15 @@ test.describe('AI 洞察显隐开关（系统设置）', () => {
     await page.goto(`${UI}/dashboard`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await expect(page.locator(STRIP)).toBeVisible({ timeout: 45000 });
 
-    // 6h 窗口可能无超阈值项（诊断为 UNJUDGABLE）⇒ 尝试放宽到 7 天，争取拿到真实诊断行
-    if ((await rows().count()) === 0) {
-      const sel = page.locator('.app-topbar-select').first();
-      if (await sel.count()) {
-        try {
-          await sel.click();
-          await page.getByTitle('最近7天').click({ timeout: 8000 });
-          await page.waitForTimeout(4000);
-        } catch (err) {
-          console.warn('[e2e] 放宽时间范围失败，继续按当前窗口判定：', err.message);
-        }
-      }
-    }
-
+    // ★ 0915 修订：这里原先会尝试「放宽到最近7天」以争取拿到诊断行。
+    //   但 7d 档已在 0915 的窗口裁决中**移除**（显示周期上限 24h，`rangeToQuery('7d')` 直接 throw），
+    //   所以 `getByTitle('最近7天')` 永远等不到 —— 该分支是死代码，只会稳定打出一条误导性的
+    //   `[e2e] 放宽时间范围失败` 警告，让人误以为环境有问题。顶栏默认已是 24h（最宽档），
+    //   无从再放宽，故直接删掉该分支，无诊断行时按 test.skip 明示跳过。
     const total = await rows().count();
-    test.skip(total === 0, '当前数据窗口无诊断行（无预警/高危项），行下钻 A/B 由单测 DiagnosisInsightStrip 覆盖');
+    test.skip(total === 0,
+      '当前 24h 窗口无诊断行（无预警/高危项）；行下钻 A/B 由单测 DiagnosisInsightStrip 覆盖。' +
+      '★ 注意：窗口上限是 24h（已移除 7d 档），无法靠放宽时间范围拿到更多诊断行。');
 
     await expect(row()).toHaveJSProperty('tagName', 'BUTTON');
     await row().click();

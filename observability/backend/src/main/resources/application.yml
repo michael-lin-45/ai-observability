@@ -80,8 +80,10 @@ app:
 # ==================== Demo 脱敏（查询投影；采集 include-prompt 另计） ====================
 obs:
   redact-user-data: false
-  # AI 洞察显隐开关：由「系统设置」页在线切换（内存态，重启回落到此处配置）。默认 true = 保持现状显示。
-  ai-insights-enabled: ${OBS_AI_INSIGHTS_ENABLED:true}
+  # AI 洞察显隐开关：由「系统设置」页在线切换（内存态，重启回落到此处配置）。
+  # ★ 0915 主人裁决：**默认 false** —— 服务重启后自动关闭，不再出现「重启又被打开了」。
+  #   临时开启：改 OBS_AI_INSIGHTS_ENABLED=true（云端 /opt/bank/obs/.env）或在设置页里切（仅本次运行有效）。
+  ai-insights-enabled: ${OBS_AI_INSIGHTS_ENABLED:false}
   ingest:
     # 遗产 Redis / metrics_agg 双写默认关；权威面只写 metric_fact。
     legacy-dual-write: ${OBS_INGEST_LEGACY_DUAL_WRITE:false}
