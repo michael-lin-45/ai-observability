@@ -149,15 +149,32 @@ test.describe('AI 洞察显隐开关（系统设置）', () => {
     await page.goto(`${UI}/dashboard`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await expect(page.locator(STRIP)).toBeVisible({ timeout: 45000 });
 
-    // ★ 0915 修订：这里原先会尝试「放宽到最近7天」以争取拿到诊断行。
-    //   但 7d 档已在 0915 的窗口裁决中**移除**（显示周期上限 24h，`rangeToQuery('7d')` 直接 throw），
-    //   所以 `getByTitle('最近7天')` 永远等不到 —— 该分支是死代码，只会稳定打出一条误导性的
-    //   `[e2e] 放宽时间范围失败` 警告，让人误以为环境有问题。顶栏默认已是 24h（最宽档），
-    //   无从再放宽，故直接删掉该分支，无诊断行时按 test.skip 明示跳过。
+    /* ★★ 2026-09-18 修正：本条原先在这里**立刻**数行，拿到 0 就 `test.skip`，
+       并把理由写成「旧引擎载荷 rows 恒为空 ⇒ 本 E2E 在本产品态下**永久跳过**（不是环境偶发）」。
+       实测证明该判据与理由**都是错的**：
+         · `DiagnosisInsightStrip` 无自有请求，数据来自父级 `insight` prop；数据未到时
+           **外壳照样渲染**（headline 空、rows 空数组）⇒「容器已可见」≠「数据已落定」；
+         · 立刻 `rows().count()` 读到的是**加载中的瞬时 0**，而不是「确实没有行」；
+         · 现场实测（`tmp/debug/probe-diagnosis-strip.mjs`，开关置 on）：该页**确实渲染 2 行**
+           —— `diagnosis-row-RUN-004`（模型 TTFT P99 4816.7ms > 4000ms）、
+           `diagnosis-row-AGT-002`（Agent 执行成功率 95% < 97%）。
+       ⇒ 根因是**三态违规**（LOADING 被读成 NO_DATA，I-16 家族），后果是
+       **一个本可运行的用例被错误判据永久静音，还输出了一条与现场相反的产品结论**。
+       修法：① 产品侧补落定挂点 `data-loading`（`insight` 未到 = 1）；
+             ② 本处**先等落定再数行**，`skip` 只作为数据态守卫，且理由不再宣称"永久"。 */
+    await expect(page.locator(STRIP)).toHaveAttribute('data-loading', '0', { timeout: 45000 });
+
     const total = await rows().count();
-    test.skip(total === 0,
-      '当前 24h 窗口无诊断行（无预警/高危项）；行下钻 A/B 由单测 DiagnosisInsightStrip 覆盖。' +
-      '★ 注意：窗口上限是 24h（已移除 7d 档），无法靠放宽时间范围拿到更多诊断行。');
+    test.skip(
+      total === 0,
+      '本次运行落定后诊断行数仍为 0 ⇒ 跳过（**数据态**，不是「本产品态永久跳过」）：' +
+        '`insight.rows` 为空只说明这一窗没有超阈值的受治理项，' +
+        '或该 zone 在显示配置里被隐藏 —— 两者都随数据/配置变化，可再跑。' +
+        '若长期为 0，应先查 `/api/v1/ai/insights/v2/*` 是否返回了超阈值行，' +
+        '再决定是否重指向受治理路径（等价门控契约另有覆盖：单测 ' +
+        '`DiagnosisInsightStrip.test.jsx`（夹具驱动）；受治理路径的行内下钻与处置动作 → ' +
+        'E2E `e2e-ai-insights-p3-audit.spec.mjs`）。',
+    );
 
     await expect(row()).toHaveJSProperty('tagName', 'BUTTON');
     await row().click();
@@ -167,6 +184,7 @@ test.describe('AI 洞察显隐开关（系统设置）', () => {
     await setSwitch(request, false);
     await page.goto(`${UI}/dashboard`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await expect(page.locator(STRIP)).toBeVisible({ timeout: 45000 });
+    await expect(page.locator(STRIP)).toHaveAttribute('data-loading', '0', { timeout: 45000 });
     await expect(row()).toHaveJSProperty('tagName', 'DIV');
 
     await row().click();

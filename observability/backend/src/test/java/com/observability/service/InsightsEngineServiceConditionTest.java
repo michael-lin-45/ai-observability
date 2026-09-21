@@ -24,9 +24,12 @@ import org.springframework.data.domain.PageRequest;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -213,5 +216,46 @@ class InsightsEngineServiceConditionTest {
         assertEquals(0L, block.getTotal());
         assertFalse(block.isTriggered());
         assertTrue(block.getClusters().isEmpty());
+    }
+
+    // ============ L1 漏斗：禁止无源推算（AIINS-P0-05）============
+
+    /**
+     * 设计 39 §5.1：L1 漏斗只展示有真实事实的阶段。
+     * 原实现 `InsightsEngineService.java:258` 把「意图识别成功」写成
+     * `Math.round(total * 0.92)`（无任何事件源），且「进入业务办理」「业务成功完成」
+     * 都直接等于会话 completed，把内部会话状态冒充业务阶段。
+     */
+    @SuppressWarnings("unchecked")
+    @Test
+    void conversion_noFabricatedStages() {
+        // total = 100 会话；completed = 40 ⇒ 原实现的假阶段会出现 92（=100*0.92）
+        when(sessionRepository.countByStartTimeBetween(any(), any())).thenReturn(100L);
+        doReturn(new PageImpl<>(List.of(), PageRequest.of(0, 1), 40L)).when(sessionRepository)
+                .findByStatusAndStartTimeBetween(eq("completed"), any(), any(), any(PageRequest.class));
+
+        Map<String, Object> conv = service.analyzeConversion();
+        List<Map<String, Object>> stages = (List<Map<String, Object>>) conv.get("stages");
+        assertNotNull(stages);
+
+        List<String> names = stages.stream()
+                .map(s -> (String) s.get("name"))
+                .collect(Collectors.toList());
+        assertEquals(List.of("访问会话", "会话完成（内部状态）"), names,
+                "只允许保留有真实事实的阶段；意图识别与外部办结无源，不得出现在漏斗里");
+
+        assertTrue(names.stream().noneMatch(n -> n.contains("意图识别")),
+                "「意图识别成功」无受治理事件源，不得按 total*0.92 推算");
+        for (Map<String, Object> s : stages) {
+            long count = ((Number) s.get("count")).longValue();
+            assertNotEquals(92L, count, "不得出现 100*0.92 的推算阶段值");
+        }
+
+        // 阶段缺口与外部办结状态必须显式声明，不以会话 completed 冒充
+        assertEquals("WAITING_EXTERNAL", conv.get("externalCompletionStatus"));
+        assertNotNull(conv.get("stageGaps"));
+        assertFalse(((List<?>) conv.get("stageGaps")).isEmpty());
+        assertEquals(100L, conv.get("totalSessions"));
+        assertEquals(40L, conv.get("completedSessions"));
     }
 }

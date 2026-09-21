@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -57,11 +58,13 @@ public class MetricDictionaryController {
     }
 
     @GetMapping("/versions")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_READ')")
     public ApiResponse<?> versions() {
         return ApiResponse.ok(store.listVersions());
     }
 
     @GetMapping("/entries")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_READ')")
     public ApiResponse<DictionaryEntriesResponse> entries(
             @RequestParam(required = false) String dimension,
             @RequestParam(required = false) String subDimension,
@@ -84,16 +87,19 @@ public class MetricDictionaryController {
     }
 
     @GetMapping("/facets")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_READ')")
     public ApiResponse<?> facets() {
         return ApiResponse.ok(dictionary.facets());
     }
 
     @PostMapping("/entries")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
     public ApiResponse<?> create(@RequestBody EntryMutation request) {
         return ApiResponse.ok(dictionary.createDraft(request.entry(), request.revision()));
     }
 
     @PutMapping("/entries/{metricId}")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
     public ApiResponse<?> update(
             @PathVariable String metricId,
             @RequestBody EntryMutation request) {
@@ -101,6 +107,7 @@ public class MetricDictionaryController {
     }
 
     @DeleteMapping("/entries/{metricId}")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
     public ApiResponse<?> delete(
             @PathVariable String metricId,
             @RequestParam long revision) {
@@ -109,33 +116,39 @@ public class MetricDictionaryController {
     }
 
     @PostMapping("/validate")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
     public ApiResponse<?> validate() {
         return ApiResponse.ok(dictionary.validateDraft());
     }
 
     @GetMapping("/release-check")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_READ')")
     public ApiResponse<?> releaseCheck() {
         return ApiResponse.ok(dictionary.releaseCheck());
     }
 
     @PostMapping("/reset")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
     public ApiResponse<?> reset(@RequestBody RevisionRequest request) {
         return ApiResponse.ok(dictionary.resetDraft(request.revision()));
     }
 
     @PostMapping("/publish")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_PUBLISH')")
     public ApiResponse<?> publish(@RequestBody PublishRequest request) {
         return ApiResponse.ok(dictionary.publishDraft(
                 request.changeSummary(), request.revision()));
     }
 
     @PostMapping("/restore")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_PUBLISH')")
     public ApiResponse<?> restore(@RequestBody RestoreRequest request) {
         return ApiResponse.ok(dictionary.restoreVersion(
                 request.versionId(), request.revision()));
     }
 
     @PostMapping(path = "/import/validate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
     public ApiResponse<?> validateImport(
             @RequestPart("file") MultipartFile file,
             @RequestParam long revision) throws Exception {
@@ -144,6 +157,7 @@ public class MetricDictionaryController {
     }
 
     @PostMapping("/import/{jobId}/commit")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
     public ApiResponse<?> commitImport(
             @PathVariable String jobId,
             @RequestBody ImportCommitRequest request) {
@@ -151,6 +165,7 @@ public class MetricDictionaryController {
     }
 
     @GetMapping("/export.xlsx")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_READ')")
     public ResponseEntity<byte[]> export(
             @RequestParam(defaultValue = "ACTIVE") String version,
             @RequestParam(required = false) String dimension,

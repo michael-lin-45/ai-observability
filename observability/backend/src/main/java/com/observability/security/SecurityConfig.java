@@ -1,0 +1,341 @@
+package com.observability.security;
+
+import com.observability.repository.AuthUserRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.session.SessionInformationExpiredStrategy;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.Arrays;
+import java.util.List;
+
+/** Explicit application and management security chains for Task 2. */
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8765,http://127.0.0.1:8765}")
+            String configuredOrigins) {
+        List<String> origins = Arrays.stream(configuredOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        CorsConfiguration api = new CorsConfiguration();
+        api.setAllowedOrigins(origins);
+        api.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        api.setAllowedHeaders(List.of("*"));
+        api.setAllowCredentials(true);
+        CorsConfiguration health = new CorsConfiguration(api);
+        health.setAllowedMethods(List.of("GET"));
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", api);
+        source.registerCorsConfiguration("/health", health);
+        return source;
+    }
+
+    @Bean
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    @Bean
+    public AuthenticationProvider databaseAuthenticationProvider(
+            DatabaseUserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder);
+        return provider;
+    }
+
+    @Bean
+    public OperationsBasicAuthenticationProvider operationsBasicAuthenticationProvider(
+            @Value("${management.security.username:}") String username,
+            @Value("${management.security.password:}") String password) {
+        return new OperationsBasicAuthenticationProvider(username, password);
+    }
+
+    @Bean
+    public PublicIngestRateLimiter publicIngestRateLimiter(
+            @Value("${OBS_INGEST_PUBLIC_RATE_LIMIT_PER_MINUTE:${app.ingest.public.rate-limit-per-minute:60}}") int limit,
+            @Value("${OBS_INGEST_PUBLIC_RATE_LIMIT_MAX_KEYS:${app.ingest.public.rate-limit-max-keys:10000}}") int maxKeys) {
+        return new PublicIngestRateLimiter(limit, java.time.Clock.systemUTC(), maxKeys);
+    }
+
+    @Bean
+    public JsonSecurityResponseWriter jsonSecurityResponseWriter(
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+        return new JsonSecurityResponseWriter(objectMapper);
+    }
+
+    @Bean
+    public AuthenticationEntryPoint jsonAuthenticationEntryPoint(JsonSecurityResponseWriter writer) {
+        return new JsonAuthenticationEntryPoint(writer);
+    }
+
+    @Bean
+    public AccessDeniedHandler jsonAccessDeniedHandler(JsonSecurityResponseWriter writer) {
+        return new JsonAccessDeniedHandler(writer);
+    }
+
+    @Bean
+    public JsonAuthenticationSuccessHandler jsonAuthenticationSuccessHandler(
+            SecuritySessionService sessionService, JsonSecurityResponseWriter writer,
+            SessionRegistry sessionRegistry) {
+        return new JsonAuthenticationSuccessHandler(sessionService, writer, sessionRegistry);
+    }
+
+    @Bean
+    public JsonAuthenticationFailureHandler jsonAuthenticationFailureHandler(
+            SecuritySessionService sessionService, JsonSecurityResponseWriter writer) {
+        return new JsonAuthenticationFailureHandler(sessionService, writer);
+    }
+
+    @Bean
+    public SessionInformationExpiredStrategy jsonSessionInformationExpiredStrategy(
+            JsonSecurityResponseWriter writer) {
+        return new JsonSessionInformationExpiredStrategy(writer);
+    }
+
+    @Bean
+    @Order(1)
+    public SecurityFilterChain managementSecurityFilterChain(
+            HttpSecurity http,
+            OperationsBasicAuthenticationProvider operationsProvider,
+            JsonSecurityResponseWriter writer) throws Exception {
+        http.securityMatcher(EndpointRequest.toAnyEndpoint())
+                .csrf(AbstractHttpConfigurer::disable)
+                .authenticationProvider(operationsProvider)
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(EndpointRequest.to("health")).permitAll()
+                        .anyRequest().hasRole("ACTUATOR_OPERATIONS"))
+                .httpBasic(httpBasic -> httpBasic.realmName("observability-operations"))
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setHeader("WWW-Authenticate", "Basic realm=\"observability-operations\"");
+                            writer.write(response, 401, 401001, "AUTH_REQUIRED");
+                        })
+                        .accessDeniedHandler(new JsonAccessDeniedHandler(writer)))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
+    public SecurityFilterChain applicationSecurityFilterChain(
+            HttpSecurity http,
+            AuthenticationProvider databaseAuthenticationProvider,
+            JsonAuthenticationSuccessHandler successHandler,
+                JsonAuthenticationFailureHandler failureHandler,
+                AuthenticationEntryPoint jsonAuthenticationEntryPoint,
+            AccessDeniedHandler jsonAccessDeniedHandler,
+            SessionRegistry sessionRegistry,
+            SessionInformationExpiredStrategy expiredStrategy,
+            JsonSecurityResponseWriter writer,
+            AuthUserRepository authUserRepository,
+            PublicIngestRateLimiter publicIngestRateLimiter,
+            @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
+            @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) throws Exception {
+        CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfRepository.setCookiePath("/");
+        csrfRepository.setHeaderName("X-XSRF-TOKEN");
+        csrfRepository.setParameterName("_csrf");
+
+        http.authenticationProvider(databaseAuthenticationProvider)
+                .cors(Customizer.withDefaults())
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfRepository)
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                        .ignoringRequestMatchers(
+                                new AntPathRequestMatcher("/api/v1/public/business-events", "POST"),
+                                new AntPathRequestMatcher("/api/v1/public/answer-feedback", "POST"),
+                                new AntPathRequestMatcher("/api/v1/business-events", "POST"),
+                                new AntPathRequestMatcher("/api/v1/ai/satisfaction", "POST"),
+                                new AntPathRequestMatcher("/v1/metrics", "POST"),
+                                new AntPathRequestMatcher("/v1/traces", "POST"),
+                                new AntPathRequestMatcher("/v1/logs", "POST"),
+                                new AntPathRequestMatcher("/api/v1/metrics", "POST"),
+                                new AntPathRequestMatcher("/api/v1/traces", "POST"),
+                                new AntPathRequestMatcher("/api/v1/logs", "POST"),
+                                new AntPathRequestMatcher("/api/v1/sessions/events", "POST"))
+                        .withObjectPostProcessor(new org.springframework.security.config.annotation.ObjectPostProcessor<CsrfFilter>() {
+                            @Override
+                            public <O extends CsrfFilter> O postProcess(O filter) {
+                                filter.setAccessDeniedHandler(jsonAccessDeniedHandler);
+                                return filter;
+                            }
+                        }))
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(HttpMethod.GET, "/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/business-events", "/api/v1/public/answer-feedback")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/business-events", "/api/v1/ai/satisfaction").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/v1/metrics", "/v1/traces", "/v1/logs",
+                                "/api/v1/metrics", "/api/v1/traces", "/api/v1/logs",
+                                "/api/v1/sessions/events").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
+                        .requestMatchers("/api/v1/auth/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/metrics/query/batch")
+                        .hasAuthority(PermissionCodes.OBS_METRICS_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/metrics", "/api/v1/metrics/**")
+                        .hasAuthority(PermissionCodes.OBS_METRICS_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/sessions", "/api/v1/sessions/**")
+                        .hasAuthority(PermissionCodes.OBS_SESSION_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/sessions")
+                        .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/traces/debug/**")
+                        .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/traces", "/api/v1/traces/**")
+                        .hasAuthority(PermissionCodes.OBS_TRACE_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/logs", "/api/v1/logs/**")
+                        .hasAuthority(PermissionCodes.OBS_LOG_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/business-events/**")
+                        .hasAuthority(PermissionCodes.OBS_METRICS_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ai/debug/**")
+                        .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ai/insights/refresh", "/api/v1/ai/insights/v2/refresh",
+                                "/api/v1/ai/insights/v2/audit")
+                        .hasAuthority(PermissionCodes.OBS_INSIGHT_ACTION)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ai/prompt-versions/**")
+                        .hasAuthority(PermissionCodes.OBS_PROMPT_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ai/**")
+                        .hasAuthority(PermissionCodes.OBS_INSIGHT_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ai/satisfaction")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/alerts/**")
+                        .hasAuthority(PermissionCodes.OBS_ALERT_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/alerts/**")
+                        .hasAuthority(PermissionCodes.OBS_ALERT_WRITE)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/alerts/**")
+                        .hasAuthority(PermissionCodes.OBS_ALERT_WRITE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/alerts/**")
+                        .hasAuthority(PermissionCodes.OBS_ALERT_WRITE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/display-config")
+                        .hasAuthority(PermissionCodes.OBS_DISPLAY_CONFIG_READ)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/display-config")
+                        .hasAuthority(PermissionCodes.OBS_DISPLAY_CONFIG_WRITE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/metric-dictionary/**")
+                        .hasAuthority(PermissionCodes.OBS_METRIC_DICT_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/metric-dictionary/publish", "/api/v1/metric-dictionary/restore")
+                        .hasAuthority(PermissionCodes.OBS_METRIC_DICT_PUBLISH)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/metric-dictionary/**")
+                        .hasAuthority(PermissionCodes.OBS_METRIC_DICT_WRITE)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/metric-dictionary/**")
+                        .hasAuthority(PermissionCodes.OBS_METRIC_DICT_WRITE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/metric-dictionary/**")
+                        .hasAuthority(PermissionCodes.OBS_METRIC_DICT_WRITE)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/settings")
+                        .hasAuthority(PermissionCodes.OBS_SETTINGS_WRITE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/settings", "/api/v1/settings/**")
+                        .hasAuthority(PermissionCodes.OBS_SETTINGS_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ai/prompt-versions/**")
+                        .hasAuthority(PermissionCodes.OBS_PROMPT_WRITE)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/ai/prompt-versions/**")
+                        .hasAuthority(PermissionCodes.OBS_PROMPT_WRITE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/ai/prompt-versions/**")
+                        .hasAuthority(PermissionCodes.OBS_PROMPT_WRITE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/invocations", "/api/v1/invocations/**")
+                        .hasAuthority(PermissionCodes.OBS_INSIGHT_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/security/users")
+                        .hasAuthority(PermissionCodes.OBS_USER_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/security/users", "/api/v1/security/users/**")
+                        .hasAuthority(PermissionCodes.OBS_USER_WRITE)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/security/users/**")
+                        .hasAuthority(PermissionCodes.OBS_USER_WRITE)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/security/users/**")
+                        .hasAuthority(PermissionCodes.OBS_USER_WRITE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/security/roles", "/api/v1/security/permissions")
+                        .hasAuthority(PermissionCodes.OBS_ROLE_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/security/roles")
+                        .hasAuthority(PermissionCodes.OBS_ROLE_WRITE)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/security/roles/**")
+                        .hasAuthority(PermissionCodes.OBS_ROLE_WRITE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/security/roles/**")
+                        .hasAuthority(PermissionCodes.OBS_ROLE_WRITE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/security/audit-events")
+                        .hasAuthority(PermissionCodes.OBS_SECURITY_AUDIT_READ)
+                        .requestMatchers("/api/v1/admin/**")
+                        .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
+                        .requestMatchers("/actuator/**").denyAll()
+                        .requestMatchers("/h2-console/**").denyAll()
+                        .requestMatchers("/api/v1/**", "/v1/**").denyAll()
+                        .anyRequest().permitAll())
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(jsonAuthenticationEntryPoint)
+                        .accessDeniedHandler(jsonAccessDeniedHandler))
+                .formLogin(form -> form
+                        .loginProcessingUrl("/api/v1/auth/login")
+                        .usernameParameter("username")
+                        .passwordParameter("password")
+                        .successHandler(successHandler)
+                        .failureHandler(failureHandler)
+                        .permitAll())
+                .logout(logout -> logout
+                        .logoutRequestMatcher(new AntPathRequestMatcher("/api/v1/auth/logout", "POST"))
+                        .invalidateHttpSession(true)
+                        .clearAuthentication(true)
+                        .deleteCookies("OBSSESSION", "XSRF-TOKEN")
+                        .logoutSuccessHandler((request, response, authentication) -> {
+                            if (authentication == null) {
+                                writer.write(response, 401, 401001, "AUTH_REQUIRED");
+                            } else {
+                                writer.write(response, 200, com.observability.dto.ApiResponse.ok(null));
+                            }
+                        }))
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
+                        .sessionFixation(fixation -> fixation.changeSessionId())
+                        .invalidSessionStrategy(new JsonInvalidSessionStrategy(writer))
+                        .maximumSessions(3)
+                        .maxSessionsPreventsLogin(false)
+                        .sessionRegistry(sessionRegistry)
+                        .expiredSessionStrategy(expiredStrategy));
+
+        http.addFilterBefore(new SessionTimeoutFilter(sessionTimeout, jsonAuthenticationEntryPoint),
+                org.springframework.security.web.context.SecurityContextHolderFilter.class);
+        http.addFilterBefore(new PublicIngestGuardFilter(publicIngestRateLimiter, writer), CsrfFilter.class);
+        http.addFilterBefore(new IngestTokenFilter(ingestToken, writer), AuthorizationFilter.class);
+        http.addFilterAfter(new AuthVersionFilter(authUserRepository, sessionRegistry, writer),
+                org.springframework.security.web.context.SecurityContextHolderFilter.class);
+        http.addFilterAfter(new MustChangePasswordFilter(jsonAccessDeniedHandler),
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
+        http.addFilterAfter(new NoStoreAuthenticationResponseFilter(), MustChangePasswordFilter.class);
+        return http.build();
+    }
+}

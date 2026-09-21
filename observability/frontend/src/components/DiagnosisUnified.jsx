@@ -3,137 +3,175 @@ import { useNavigate } from 'react-router-dom';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
-import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
+import { AimOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import {
-  ThunderboltOutlined, AimOutlined, DotChartOutlined,
-} from '@ant-design/icons';
-import {
-  fetchInsightsReport, fetchBottlenecks, fetchRootCause, fetchUnsatisfied,
-  fetchInsightsConversion, fetchInsightsActions, fetchAgentPerformance, refreshInsights,
+  fetchInsightsReport, fetchRootCause, fetchInsightsActions, refreshInsights,
 } from '../api/client';
 import { isEmpty } from '../services/insightAdapters';
+import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { DemoBadge } from './InsightKpiCard';
-import DiagnosisSummary4Cards from './dashboard/DiagnosisSummary4Cards';
-import InsightEvidenceLine from './InsightEvidenceLine';
-import { emit } from '../utils/nav';
+import InsightGovernedFindings from './InsightGovernedFindings';
+import { formatBeijingTime } from '../utils/time';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
-// 复用驾驶舱的 4 个已验证子区块（M6：DiagnosisCockpit 降级为被复用子区块）
-// 注：三类瓶颈卡不再复用 BottleneckCards（单卡网格），改为本文件三列彩色卡对齐 DEMO V23
-import {
-  ActionList, SlowSessionTable, UnsatisfiedTable, PerfScatter,
-} from './DiagnosisCockpit';
+// 两个**经运行态对账确认仍有真值**的旧引擎区块
+import { ActionList, SlowSessionTable } from './DiagnosisCockpit';
+import { Chip, CodeText, Records, SectionTitle } from './insightPresentation';
+import '../styles/insightConsole.css';
 
 /**
  * DiagnosisUnified — 整合后的「智能诊断」统一视图。
- * 空数据保持空态，禁止 mock 填 LIVE 数字。
+ *
+ * ★ 本 Tab 的权威口径区是 `InsightGovernedFindings`（统一证据快照 v2，与页头同窗同 `snapshotId`）。
+ *   旧洞察引擎（v1 接口）**只保留经对账证明仍有真值的两个区块**，其余停用。
+ *
+ * ── P2 收尾：旧引擎六区块逐项对账结果（2026-09-18，本机 9090 实测）────────────────
+ * 设计 39 §6 第 3 步要求「逐项对账完成后停用」。对账第一件事是拿到现状事实，
+ * 实测证据见 `tmp/test/p24-legacy-blocks.txt` 与 `tmp/test/p24-report-shape.json`。
+ *
+ * | 旧区块 | 接口 | 运行态实测 | 裁决 |
+ * |---|---|---|---|
+ * | 优先行动 TOP5 | `/ai/insights/actions` | 1 条 `act-data-readiness`（「证据不足，未生成业务健康结论」） | **保留** |
+ * | 慢会话根因表 | `/ai/insights-report` → `slowSessions` | `triggered=true`、5 行真实会话（时长/轮次/意图流） | **保留** |
+ * | 三类瓶颈卡 | `/ai/insights/bottlenecks` | 3 条，`value` **全为 null**；且其中 QLT-025、BUS-020 在目录里是 `WAITING_EXTERNAL` | **停用** |
+ * | 诊断摘要四卡 | `/ai/insights-report` → `risks` | 响应里**根本没有 `risks` 键**（顶层 11 键无此项）⇒ 四卡恒为空壳 | **停用** |
+ * | Agent 散点 | `/ai/agent-performance` | `kpis.totalCalls=0`、`tables/boxplots/scatters` 全空 | **停用** |
+ * | 不满意共性表 | `/ai/insights/unsatisfied` | `unsatisfied=0 / clusters=[]`，只有 `total=529` 没有「未评会话」数 | **停用** |
+ *
+ * 停用三类瓶颈卡的理由值得单独写清：它的卡片标题字面就是「性能瓶颈 / 准确率问题 / 转化瓶颈」，
+ * 即**宣称了当前瓶颈**；而三条的 `value` 全为 null，其中两条（QLT-025 改写准确率、BUS-020 办结率）
+ * 在目录里是 `WAITING_EXTERNAL` —— 设计 §7 验收门槛明确「WAITING_*、NO_DATA、STALE 不得生成
+ * 当前业务健康结论」。把等待项列成「瓶颈」正是该条要防的事。
+ *
+ * 停用不满意共性表同理：`total=529 / unsatisfied=0` 会把「529 个会话里绝大多数**从未评分**」
+ * 读成「不满意率 0%」。用户反馈的权威口径在满意度 Tab（回答级受治理切片 + 会话级评价需带未评样本）。
+ *
+ * 停用的四块**不是悄悄消失**：下方 `legacy-suspended-blocks` 逐条写明停用原因与所需数据合同，
+ * 便于复核与将来恢复。若恢复其中任何一块，必须同时恢复它被停用前的那条诚实性约束
+ * （例如四卡恢复时必须回到 AIINS-P0-07：来源为空不得标「实时」）。
+ * ────────────────────────────────────────────────────────────────────────
+ *
+ * ★ 摘要条（AIINS-P0-07 继续生效）：文案由「来源就绪 N/N + 本页真实加载时刻」组成，
+ *   删除写死的「更新于 2 分钟前 · 基于近 6h 数据 · 自动扫描 6 个 TAB 指标」；
+ *   LOADING 与 NO_DATA 分开（加载中不得宣称「就绪 0/N」）。
  */
+/**
+ * 旧引擎四块停用记录（P2 收尾 #24）。
+ *
+ * ★ 为什么抽成模块级常量而不是散在 JSX 里：这四条**每一条都是对账结论**，
+ *   第 2 栏（依据）与第 3 栏（恢复条件）必须成对出现 —— 只写「停用了」而不写
+ *   「什么条件下能装回来」，半年后没人敢动它。写成结构化数据后，
+ *   三栏对齐由渲染层保证，不会出现「某一条忘了写恢复条件」。
+ */
+const SUSPENDED_LEGACY_BLOCKS = [
+  {
+    index: '01',
+    name: '诊断摘要四卡',
+    reason: (
+      <>
+        <CodeText>/ai/insights-report</CodeText> 响应里<strong>没有 risks 键</strong>（顶层 11 个键无此项）
+        ⇒ 四张卡永远是空的。数据就绪摘要的权威口径已在受治理区。
+      </>
+    ),
+    recovery: '恢复：先让该接口真的返回 risks，并同时恢复 AIINS-P0-07 的约束 —— 来源为空时不得标「实时」。',
+  },
+  {
+    index: '02',
+    name: '三类瓶颈卡',
+    reason: (
+      <>
+        三条的 value 全为 null，其中改写准确率（QLT-025）与办结率（BUS-020）目录状态是{' '}
+        <CodeText>WAITING_EXTERNAL</CodeText> —— 等待外部源的项不得生成当前业务结论（设计 §7）。
+        卡片标题字面写「瓶颈」，等于宣称了当前瓶颈。
+      </>
+    ),
+    recovery: '恢复：相关外部源接入、目录状态离开 WAITING_EXTERNAL 之后。',
+  },
+  {
+    index: '03',
+    name: 'Agent P95 vs 错误率散点',
+    reason: (
+      <>
+        <CodeText>/ai/agent-performance</CodeText> 运行态 <CodeText>totalCalls=0</CodeText>、
+        tables/boxplots/scatters 全空。Agent 性能的权威口径在「Agent 性能」TAB 的受治理切片。
+      </>
+    ),
+    recovery: '恢复：旧接口重新有真实调用记录；在此之前一律以受治理切片为准。',
+  },
+  {
+    index: '04',
+    name: '不满意共性表',
+    reason: (
+      <>
+        <CodeText>/ai/insights/unsatisfied</CodeText> 运行态 <CodeText>unsatisfied=0</CodeText>、
+        clusters=[]，且只有 total=529 而没有「未评会话」数 —— 会把「绝大多数会话从未评分」
+        读成「不满意率 0%」。用户反馈的权威口径在「用户满意度」TAB。
+      </>
+    ),
+    recovery: '恢复：接口补上「未评会话」样本之后；否则满意率不得单独呈现。',
+  },
+];
+
 function DiagnosisUnified() {
   const navigate = useNavigate();
+  // ★ 受治理判定区的共享快照：本 Tab 同页有两套数据源（受治理快照 + 旧洞察引擎），
+  //   刷新必须**一起**刷，否则点一次按钮就会让上下两区停在不同时点而页面不提示这一点
+  const governed = useInsightSnapshot();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const [report, setReport] = useState(null);
   const [actions, setActions] = useState([]);
-  const [bottlenecks, setBottlenecks] = useState([]);
-  const [unsatisfied, setUnsatisfied] = useState([]);
-  const [unsatOverallRate, setUnsatOverallRate] = useState(null);
-  const [conversion, setConversion] = useState(null);
-  const [agentPerf, setAgentPerf] = useState(null);
 
   const [reportDemo, setReportDemo] = useState(false);
   const [actionsDemo, setActionsDemo] = useState(false);
-  const [bottlenecksDemo, setBottlenecksDemo] = useState(false);
-  const [unsatDemo, setUnsatDemo] = useState(false);
-  const [convDemo, setConvDemo] = useState(false);
-  const [perfDemo, setPerfDemo] = useState(false);
-
-  // 「更多诊断信号（可折叠）」展开态
-  const [moreOpen, setMoreOpen] = useState(false);
 
   const [rootCauseMap, setRootCauseMap] = useState({});
   const aliveRef = useRef(true);
+  // 本页真实拉取完成时刻（★ AIINS-P0-07：取代写死的「更新于 2 分钟前」）
+  const [loadedAt, setLoadedAt] = useState(null);
 
   const loadAll = useCallback(async () => {
     if (!aliveRef.current) return;
     setLoading(true);
     setError(null);
     try {
-      const [rep, bn, act, unsat, conv, perf] = await Promise.allSettled([
+      // ★ 只请求**仍被渲染**的两个来源（对账后停用的四个接口不再发请求）：
+      //   请求一个不渲染的接口会同时造成两件坏事 —— 白等一次网络往返，
+      //   以及让「来源就绪 N/N」里含一个页面上根本看不见的来源。
+      const [rep, act] = await Promise.allSettled([
         fetchInsightsReport(),
-        fetchBottlenecks(),
         fetchInsightsActions(),
-        fetchUnsatisfied(),
-        fetchInsightsConversion(),
-        fetchAgentPerformance({ dimension: 'agent' }),
       ]);
       if (!aliveRef.current) return;
 
-      // ① 诊断快照
+      // ① 诊断快照（仅用于慢会话根因表；其 bottlenecks/unsatisfied 已停用）
       if (rep.status === 'fulfilled' && !isEmpty(rep.value)) {
         setReport(rep.value || null);
-        setReportDemo(false);
       } else {
         setReport(null);
-        setReportDemo(false);
       }
+      setReportDemo(false);
 
       // ② 优先行动 TOP5
       if (act.status === 'fulfilled' && !isEmpty(act.value)) {
         setActions(act.value || []);
-        setActionsDemo(false);
       } else {
         setActions([]);
-        setActionsDemo(false);
       }
+      setActionsDemo(false);
 
-      // ③ 三类瓶颈卡
-      if (bn.status === 'fulfilled' && !isEmpty(bn.value)) {
-        setBottlenecks(bn.value || []);
-        setBottlenecksDemo(false);
-      } else {
-        setBottlenecks([]);
-        setBottlenecksDemo(false);
-      }
-
-      // ⑤ 不满意共性表
-      const unsatClusters = unsat.status === 'fulfilled' && !isEmpty(unsat.value)
-        ? (unsat.value?.clusters || [])
-        : [];
-      setUnsatisfied(unsatClusters);
-      const unsatOverall = unsat.status === 'fulfilled' && !isEmpty(unsat.value)
-        ? (unsat.value?.rate ?? null)
-        : null;
-      setUnsatOverallRate(unsatOverall);
-      setUnsatDemo(false);
-
-      // ⑥ 转化漏斗 Progress
-      if (conv.status === 'fulfilled' && !isEmpty(conv.value)) {
-        setConversion(conv.value || null);
-        setConvDemo(false);
-      } else {
-        setConversion(null);
-        setConvDemo(false);
-      }
-
-      // ⑦ Agent P95 vs 错误率散点
-      if (perf.status === 'fulfilled' && !isEmpty(perf.value)) {
-        setAgentPerf(perf.value || null);
-        setPerfDemo(false);
-      } else {
-        setAgentPerf(null);
-        setPerfDemo(false);
-      }
-
-      const failed = [rep, bn, act, unsat, conv, perf].filter((r) => r.status === 'rejected');
-      if (failed.length === 6) {
+      if (rep.status === 'rejected' && act.status === 'rejected') {
         setError('洞察引擎暂不可达');
       }
     } catch (err) {
       if (aliveRef.current) setError(err.message || '加载诊断数据失败');
     } finally {
-      if (aliveRef.current) setLoading(false);
+      if (aliveRef.current) {
+        setLoading(false);
+        setLoadedAt(new Date());
+      }
     }
   }, []);
 
@@ -146,6 +184,17 @@ function DiagnosisUnified() {
     loadAll();
   }, [loadAll]);
 
+  /**
+   * 旧引擎与受治理快照的联合刷新（含全局定时刷新）。
+   *
+   * ★ 为什么必须联合：本 Tab 同时呈现两套来源。若只刷一套，页面会出现
+   *   「上方受治理判定停在旧 `snapshotId`、下方旧引擎已更新」而**页面上没有任何提示** ——
+   *   读者会把两区当成同一时刻的事实来交叉推断（设计 §4.1 要求同一页面访问共享一套坐标）。
+   */
+  const refreshAll = useCallback(async () => {
+    await Promise.allSettled([handleRefresh(), governed.reload()]);
+  }, [handleRefresh, governed]);
+
   useEffect(() => {
     aliveRef.current = true;
     loadAll();
@@ -154,7 +203,7 @@ function DiagnosisUnified() {
     };
   }, [loadAll]);
 
-  useGlobalRefresh(loadAll);
+  useGlobalRefresh(refreshAll);
 
   const loadRootCause = useCallback(async (sessionId) => {
     if (!sessionId || rootCauseMap[sessionId]) return;
@@ -174,27 +223,18 @@ function DiagnosisUnified() {
     }
   }, [rootCauseMap]);
 
-  // 慢会话行：真实 report.slowSessions.rows 优先；否则 mock 适配
+  // 慢会话行：真实 report.slowSessions.rows 优先（无 mock 兜底 —— 空就是空）
   const slowSessions = report?.slowSessions?.rows || [];
 
-  // 转化漏斗 Progress 列表
-  const conversionProgress = (() => {
-    if (conversion?.mockProgress) return conversion.mockProgress;
-    const stages = conversion?.stages || [];
-    const total = conversion?.totalSessions || 0;
-    return stages.map((s) => ({
-      stage: s.name,
-      rate: total > 0 ? Math.round(((s.count || 0) / total) * 100) : 0,
-    }));
-  })();
+  // ★ AIINS-P0-05 附注：原 `conversionProgress` 从未被渲染，属死代码且留着 mock 口子，已删除。
 
-  // 智能诊断摘要条 — 严重度角标统计（actions 为空 → DEMO 默认占位 3 HIGH / 2 MEDIUM / 1 LOW）
+  // 摘要条角标统计（★ AIINS-P0-07：actions 为空即如实为 0，无 DEMO 占位兜底）
   const severityCounts = (actions || []).reduce(
-    (acc, a) => {
-      const s = (a.severity || '').toUpperCase();
-      if (s === 'HIGH') acc.high += 1;
-      else if (s === 'MEDIUM' || s === 'MED') acc.med += 1;
-      else if (s === 'LOW') acc.low += 1;
+    (acc, action) => {
+      const severity = (action.severity || '').toUpperCase();
+      if (severity === 'HIGH') acc.high += 1;
+      else if (severity === 'MEDIUM' || severity === 'MED') acc.med += 1;
+      else if (severity === 'LOW') acc.low += 1;
       return acc;
     },
     { high: 0, med: 0, low: 0 },
@@ -203,89 +243,131 @@ function DiagnosisUnified() {
   const medCount = severityCounts.med;
   const lowCount = severityCounts.low;
 
-  const risks = (report && report.risks) || [];
+  // ★ AIINS-P0-07：数据就绪摘要由真实来源计算，不再使用固定文案。
+  //   对账后旧引擎只剩两个仍被渲染的来源（诊断快照→慢会话 / 行动建议）。
+  const SOURCE_TOTAL = 2;
+  const readySources = [report, actions].filter((value) => !isEmpty(value)).length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* 智能诊断摘要条 — DEMO V23 .diagnosis-summary 紫色渐变样式 */}
+      {/* 智能诊断摘要条 —— UI 重设计 0918。
+          改版前：一条紫蓝渐变横条里并排塞了「标题 + 一整句 meta 长文案 + 三个严重度徽章 + 按钮」，
+          四件不同层级的东西抢同一条水平线，且 meta 那句要逐字读完才知道在说什么。
+          改版后拆成两行、每行只承担一件事：
+            第 1 行 = 身份与动作（标题 / 严重度计数 / 刷新）
+            第 2 行 = 口径声明（来源就绪 / 加载时刻 / 判定归属），全部落成筹码。 */}
       <div
-        className="diagnosis-summary-banner"
+        className="diagnosis-summary-banner ix-scope"
         style={{
           display: 'flex',
-          gap: 12,
-          alignItems: 'center',
-          padding: '14px 18px',
-          background: 'linear-gradient(135deg,#f9f0ff,#e6f7ff)',
+          flexDirection: 'column',
+          gap: 10,
+          padding: '13px 18px 12px',
+          background: 'linear-gradient(180deg,#faf7ff 0%,#fff 62%)',
           borderRadius: 8,
-          border: '1px solid #d3adf7',
+          border: '1px solid #e9dcfa',
+          borderLeft: '3px solid #722ed1',
           marginBottom: 16,
         }}
       >
-        <span style={{ fontSize: 20 }}>🧠</span>
-        <div className="diagnosis-summary-copy" style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ fontWeight: 700, fontSize: 14 }}>智能诊断摘要</span>
-          <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginLeft: 10 }}>
-            更新于 2 分钟前 · 基于近 6h 数据 · 自动扫描 6 个 TAB 指标
-          </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 15, lineHeight: 1 }} aria-hidden="true">🧠</span>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>智能诊断摘要</span>
+          <div className="diagnosis-summary-badges" style={{ display: 'flex', gap: 6 }}>
+            <Chip tone={highCount > 0 ? 'danger' : 'plain'} v={`${highCount} HIGH`} />
+            <Chip tone={medCount > 0 ? 'warn' : 'plain'} v={`${medCount} MEDIUM`} />
+            <Chip tone="plain" v={`${lowCount} LOW`} />
+          </div>
+          <Button
+            className="diagnosis-summary-refresh"
+            size="small"
+            style={{ marginLeft: 'auto' }}
+            icon={<ThunderboltOutlined />}
+            loading={loading}
+            onClick={refreshAll}
+          >
+            刷新洞察
+          </Button>
         </div>
-        <div className="diagnosis-summary-badges" style={{ display: 'flex', gap: 8 }}>
-          <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#fff2f0', color: '#ff4d4f', border: '1px solid #ffccc7' }}>{highCount} HIGH</span>
-          <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#fff7e6', color: '#fa8c16', border: '1px solid #ffe7ba' }}>{medCount} MEDIUM</span>
-          <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#e6f7ff', color: '#1677ff', border: '1px solid #91d5ff' }}>{lowCount} LOW</span>
-        </div>
-        <Button
-          className="diagnosis-summary-refresh"
-          size="small"
-          style={{ marginLeft: 'auto' }}
-          icon={<ThunderboltOutlined />}
-          loading={loading}
-          onClick={handleRefresh}
+
+        {/* ★ 这一段的只读挂点（`data-loading` / `data-ready-sources` / `data-source-total`）
+            与文案必须**同时**保留：诚实性契约就落在它们的一致性上（AIINS-P0-07）。 */}
+        <span
+          data-testid="diagnosis-summary-meta"
+          data-loading={loading ? '1' : '0'}
+          data-ready-sources={readySources}
+          data-source-total={SOURCE_TOTAL}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
         >
-          刷新洞察
-        </Button>
+          {/* ★ 请求未返回前不得给出「就绪 N/N」这种已定论的数（LOADING 与 NO_DATA 分开）。
+              ★ 明确写「旧引擎」并指向受治理区：两套来源同页时，读者必须知道
+                「业务健康判定以哪一区为准」，否则会把旧引擎的就绪数当成业务结论。 */}
+          <Chip
+            testId="diagnosis-summary-ready"
+            tone={loading ? 'plain' : readySources > 0 ? 'info' : 'warn'}
+            v={
+              loading
+                ? `旧引擎来源加载中…（共 ${SOURCE_TOTAL} 个来源，待返回）`
+                : `旧引擎来源就绪 ${readySources}/${SOURCE_TOTAL}`
+            }
+          />
+          {!loading && loadedAt ? (
+            <Chip testId="diagnosis-summary-loaded-at" v={`本页加载于 ${formatBeijingTime(loadedAt)}`} />
+          ) : null}
+          <Chip v="业务健康判定以上方受治理判定区为准" />
+        </span>
       </div>
 
-      {/* 诊断摘要四卡：性能、交互深度、Token成本、用户反馈；等待态保持空值。 */}
-      <DiagnosisSummary4Cards risks={risks} sourceStatus={reportDemo ? 'DEMO_FIXTURE' : 'FRESH'} />
+      {/* ★ 受治理判定区：当前异常 Top5 / 仅历史参考 / 数据待办，
+          全部来自统一证据快照 v2，与页头摘要条同源同窗（同一 snapshotId）。
+          这是本 Tab 的「权威口径」区；下面各区块属旧洞察引擎，两者不得混算（设计 §4.1/§5）。 */}
+      <InsightGovernedFindings />
+
+      {/* ↓↓ 旧引擎：只保留经对账确认仍有真值的两个区块 ↓↓ */}
+      <div
+        className="ix-scope"
+        data-testid="legacy-engine-notice"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap',
+          fontSize: 12,
+          color: 'rgba(0,0,0,.45)',
+          background: '#fafafa',
+          border: '1px dashed #d9d9d9',
+          borderRadius: 6,
+          padding: '7px 12px',
+        }}
+      >
+        <span style={{ fontFamily: 'var(--ix-mono)', fontSize: 11, color: 'rgba(0,0,0,.35)' }}>↓ 旧洞察引擎</span>
+        <span>以下两块仍由旧洞察引擎提供，各来源以自身窗口为准（多为近 6h 或近 7d）</span>
+        <Chip tone="warn" v="不与上方受治理判定混算" />
+        <span>其余四块已按运行态对账停用，逐条原因见页末</span>
+      </div>
 
       {error && (
         <Alert type="warning" showIcon message={error} style={{ borderRadius: 8 }} />
       )}
 
       <Spin spinning={loading && !report}>
-        {/* ② 优先行动建议 TOP5 — DEMO V23 紫色边框 + 紫色渐变底（保持不变） */}
+        {/* 优先行动建议 TOP5 —— 运行态实测有 1 条真实建议（「证据不足，未生成业务健康结论」） */}
         <Card
           size="small"
-          title={<span style={{ color: '#722ed1' }}>⚡ 优先行动建议（TOP 5）</span>}
+          title={<span style={{ fontSize: 13, fontWeight: 600 }}>⚡ 优先行动建议（TOP 5）</span>}
           extra={actionsDemo ? <DemoBadge /> : null}
-          style={{ border: '2px solid #722ed1', background: 'linear-gradient(135deg,#faf5ff 0%,#f9f0ff 100%)', borderRadius: 8 }}
+          /* UI 重设计 0918：原来是 2px 紫边 + 紫底渐变，在整个灰阶页面里是一块"喊话区"。
+             改为左侧 3px 竖条后，强调仍在但不再和正文抢注意力。 */
+          style={{ borderLeft: '3px solid #722ed1', borderRadius: 8 }}
         >
           <ActionList actions={actions} />
         </Card>
 
-        {/* ③ 三类瓶颈卡 — 三列彩色卡（对齐 DEMO V23 L618-622：🔴性能#ff4d4f / 🟡准确率#faad14 / 🟣转化#722ed1） */}
-        <BottleneckColumns bottlenecks={bottlenecks} demo={bottlenecksDemo} />
-
-        {/* ⑦ 瓶颈可视化 — Agent P95 vs 错误率散点（对齐 DEMO 顺序：置于三类诊断卡之后） */}
+        {/* 慢会话根因表 —— 运行态实测 slowSessions.triggered=true、5 行真实会话 */}
         <Card
           size="small"
           title={
-            <span>
-              <DotChartOutlined style={{ color: '#13c2c2', marginRight: 6 }} />
-              Agent P95 时延 vs 错误率（红线 1500ms）
-            </span>
-          }
-          extra={perfDemo ? <DemoBadge /> : null}
-          style={{ borderRadius: 8 }}
-        >
-          <PerfScatter perf={agentPerf} />
-        </Card>
-
-        {/* ④ 慢会话根因表 */}
-        <Card
-          size="small"
-          title={
-            <span>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>
               <AimOutlined style={{ color: '#1677ff', marginRight: 6 }} />
               慢会话根因表
             </span>
@@ -300,184 +382,30 @@ function DiagnosisUnified() {
             onJumpTrace={(sid) => navigate(`/trace?sessionId=${encodeURIComponent(sid)}`)}
           />
         </Card>
-
-        {/* ⑤ 不满意会话共性表 */}
-        <Card
-          size="small"
-          title={
-            <span>
-              <DotChartOutlined style={{ color: '#722ed1', marginRight: 6 }} />
-              不满意会话共性表
-            </span>
-          }
-          extra={unsatDemo ? <DemoBadge /> : null}
-          style={{ borderRadius: 8 }}
-        >
-          <UnsatisfiedTable unsatisfied={unsatisfied} overallRate={unsatOverallRate} />
-        </Card>
-
-        {/* 更多诊断信号（可折叠）— 新增，对齐 DEMO V23 L654-677 */}
-        <Card size="small" style={{ borderRadius: 8, border: '1px dashed #d9d9d9' }}>
-          <div
-            role="button"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen((o) => !o)}
-            style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <span style={{ color: 'rgba(0,0,0,.45)', fontSize: 13, fontWeight: 500 }}>
-              {moreOpen ? '▼' : '▶'} 更多诊断信号（{MORE_DIAGNOSIS_SIGNALS.length} 条 · 未进 TOP5 但有趋势价值）
-            </span>
-          </div>
-          {moreOpen && (
-            <div className="diagnosis-more-grid" style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-              {MORE_DIAGNOSIS_SIGNALS.map((s) => (
-                <div
-                  key={s.title}
-                  role="button"
-                  onClick={() => emit('ai-insights:tab', { tabKey: s.tab })}
-                  style={{
-                    cursor: 'pointer',
-                    padding: '10px 12px',
-                    borderLeft: `3px solid ${s.color}`,
-                    background: '#fafafa',
-                    borderRadius: 6,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600 }}>{s.title}</span>
-                    <span style={{ fontSize: 11, color: '#fa8c16', border: '1px solid #ffe7ba', background: '#fff7e6', borderRadius: 4, padding: '0 6px' }}>{s.sev}</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: 'rgba(0,0,0,.65)' }}>{s.sub}</div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.85)', marginTop: 4 }}>{s.metric}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
       </Spin>
+
+      {/* 停用说明：四块不悄悄消失，逐条写明原因与恢复条件。
+          ★ UI 重设计 0918：改版前这里是**一个格子里五段 12px 白文**（主人的原话
+            「一个格子那么多文字」）—— 读第五段时已经忘了第一段说的是哪一块。
+            改成三栏结构表（区块 / 停用依据 / 恢复条件）后，四行内容**竖向可比**：
+            想看「哪几块能恢复」只需扫最右一列。 */}
+      <Card
+        size="small"
+        title={<SectionTitle>已停用的旧引擎区块（运行态对账后移除）</SectionTitle>}
+        style={{ borderRadius: 8 }}
+      >
+        <Records
+          testId="legacy-suspended-blocks"
+          countAttr={SUSPENDED_LEGACY_BLOCKS.length}
+          headers={['区块', '停用依据（运行态实测）', '恢复条件']}
+          items={SUSPENDED_LEGACY_BLOCKS}
+        />
+        <div style={{ marginTop: 10, fontSize: 11.5, color: 'rgba(0,0,0,.45)' }}>
+          恢复其中任何一块时，必须同时恢复它被停用前的诚实性约束（例如四卡恢复后不得在来源为空时标「实时」）。
+        </div>
+      </Card>
     </div>
   );
 }
-
-/* ───────── ③ 三类瓶颈卡（三列彩色卡，对齐 DEMO V23 L618-622）───────── */
-
-// 列定义：性能 / 准确率 / 转化，emoji + 主色 + 行项浅色背景（与 DEMO 一致）
-const BOTTLENECK_COLUMNS = [
-  { key: 'perf', emoji: '🔴', title: '性能瓶颈', color: '#ff4d4f', rowBgs: ['#fff2f0', '#fffbe6', '#f6ffed'] },
-  { key: 'accuracy', emoji: '🟡', title: '准确率问题', color: '#faad14', rowBgs: ['#fffbe6', '#fff2f0', '#f6ffed'] },
-  { key: 'conversion', emoji: '🟣', title: '转化瓶颈', color: '#722ed1', rowBgs: ['#fff2f0', '#fffbe6', '#f6ffed'] },
-];
-
-/**
- * 将瓶颈 category 归一为三列 key。
- * 兼容真实数据 'PERFORMANCE' 与 mock 映射后的 'PERF'（均含 PERF），
- * 以及 'ACCURACY' / 'CONVERSION'。
- */
-function bucketOfCategory(category) {
-  const c = (category || '').toUpperCase();
-  if (c.includes('PERF')) return 'perf';
-  if (c.includes('ACC')) return 'accuracy';
-  if (c.includes('CONV')) return 'conversion';
-  return 'accuracy';
-}
-
-/**
- * BottleneckColumns — 三列彩色瓶颈卡（替代原单卡 BottleneckCards，对齐 DEMO V23）。
- *
- * 数据仍来自 diagnosis TAB 的 bottlenecks state（{category,title,value,unit,detail}）。
- * 按 category 分到 性能 / 准确率 / 转化 三列，每列套 DEMO 配色与 emoji 图标，
- * 行项使用浅色背景（#fff2f0 / #fffbe6 / #f6ffed 循环）。
- */
-export function BottleneckColumns({ bottlenecks, demo }) {
-  const list = bottlenecks || [];
-  const grouped = { perf: [], accuracy: [], conversion: [] };
-  list.forEach((b) => {
-    const key = bucketOfCategory(b.category);
-    grouped[key].push(b);
-  });
-
-  if (list.length === 0) {
-    return <Empty description="暂无瓶颈数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
-  }
-
-  return (
-    <div className="diagnosis-bottleneck-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-      {BOTTLENECK_COLUMNS.map((col) => {
-        const rows = grouped[col.key] || [];
-        return (
-          <Card key={col.key} size="small" style={{ borderRadius: 8 }}>
-            <div style={{ marginBottom: 12 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: col.color }}>
-                {col.emoji} {col.title}
-              </span>
-              {demo && col.key === 'perf' && (
-                <span style={{ float: 'right' }}><DemoBadge /></span>
-              )}
-            </div>
-            <div style={{ fontSize: 12, lineHeight: 1.8 }}>
-              {rows.length > 0 ? (
-                rows.map((b, i) => (
-                  <div
-                    key={b.category || i}
-                    style={{
-                      padding: '8px 10px',
-                      background: col.rowBgs[i % col.rowBgs.length],
-                      borderRadius: 4,
-                      marginBottom: 6,
-                    }}
-                  >
-                    <strong>
-                      {b.title}
-                      {b.value != null ? ` ${b.value}${b.unit ? ' ' + b.unit : ''}` : ''}
-                    </strong>
-                    {b.detail && (
-                      <>
-                        <br />
-                        <span style={{ color: 'rgba(0,0,0,.45)' }}>{b.detail}</span>
-                      </>
-                    )}
-                    <InsightEvidenceLine evidence={b.evidence} value={b.value} suffix={b.unit || ''} />
-                  </div>
-                ))
-              ) : (
-                <Empty description="暂无" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-              )}
-            </div>
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-
-/* ───────── 更多诊断信号（可折叠，对齐 DEMO V23 L654-677）───────── */
-
-// 3 条 mini 诊断信号（未进 TOP5 但有趋势价值）；点击跳转到对应 TAB
-const MORE_DIAGNOSIS_SIGNALS = [
-  {
-    title: 'LLM 失败重试率',
-    sev: '中',
-    sub: '近 6h 错误率 1.3%，SenseNova 端点波动',
-    metric: '重试 0.9%',
-    tab: 'perf',
-    color: '#ff4d4f',
-  },
-  {
-    title: '重路由比率（Reroute） 14.2%',
-    sev: '中',
-    sub: '转账↔理财 易混淆 · 待 Core 度量',
-    metric: '14.2%',
-    tab: 'accuracy',
-    color: '#faad14',
-  },
-  {
-    title: '转账转化率低于账单',
-    sev: '中',
-    sub: '转账 87.6% vs 账单 95%',
-    metric: '差 7.4%',
-    tab: 'funnel',
-    color: '#722ed1',
-  },
-];
 
 export default DiagnosisUnified;

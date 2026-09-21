@@ -114,7 +114,9 @@ function Get-ListeningPids([int]$Port) {
 
 # 从 yml 中提取 models.*.api-key 占位符 ${ENV_NAME:默认值} 的非空默认值，返回 @{ 环境变量名=key }。
 # 背景：application.yml 已去除真实 key（仅剩 ${ENV:} 空默认占位），真实 key 保存在
-# application - Copy.yml。未显式传 -AgentApiKey 时由此兜底注入，避免 Agent 因
+# config\snapshots\application - Copy.yml（2026-09-18 由 src\main\resources 移出归档；
+# 该目录及其旧的 resources 路径均已 gitignore，pom 亦排除出构建产物）。
+# 未显式传 -AgentApiKey 时由此兜底注入，避免 Agent 因
 # ModelConfig.requireCredential 启动失败。key 值绝不打印/落盘。
 function Get-AgentApiKeysFromYml {
   param([string]$Path)
@@ -339,19 +341,39 @@ if ((ShouldStart 'agent')) {
   # 其余 `-Dotel.*` 会落到 Maven CLI，应用进程实际看不到这些开关。
   $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=otlp -Dotel.logs.exporter=otlp -Dotel.instrumentation.runtime-telemetry.enabled=false"
   $jvmArgumentsProperty = '-Dspring-boot.run.jvmArguments="{0}"' -f $jvmArgs
-  # 模型 API Key 解析：显式 -AgentApiKey 优先；否则从 application - Copy.yml 兜底提取。
+  # 模型 API Key 解析：显式 -AgentApiKey 优先；否则从配置快照兜底提取。
   # application.yml 现已不含真实 key（${ENV:} 空默认占位），不注入时 Agent 会在
   # ModelConfig.requireCredential 处抛 IllegalStateException 导致启动失败。
+  # ★ 2026-09-18：含明文密钥的快照已从 src\main\resources 归档到 config\snapshots\
+  #   （两处均已 gitignore，pom 亦排除出构建产物）。这里按候选顺序取第一个**存在**的文件：
+  #   Get-AgentApiKeysFromYml 在路径不存在时**静默返回空表**，若只改路径而不加候选兜底，
+  #   文件一旦再次搬家就只会打一行 WARN、然后 Agent 起不来 —— 症状离根因很远。
   $script:agentKeyEnv = @{}
   if ($AgentApiKey) {
     Write-Host "  [INFO] 已传 -AgentApiKey：将覆盖 application.yml 中 models.*.api-key"
   } else {
-    $copyYml = Join-Path $root 'src\main\resources\application - Copy.yml'
+    # 候选只放「同一份 key 快照的两个位置」。刻意**不**把 application - 0917.yml
+    # 之类列进来：实测它只有 1 个非空 key，回落到它会打成 [INFO] 已提取 1 个 而跳过
+    # 下面的完整性 WARN ⇒ 变成「部分注入」的静默失败。
+    $snapshotCandidates = @(
+      (Join-Path $root 'config\snapshots\application - Copy.yml'),
+      (Join-Path $root 'src\main\resources\application - Copy.yml')
+    )
+    $copyYml = $null
+    foreach ($cand in $snapshotCandidates) {
+      if (Test-Path -LiteralPath $cand) { $copyYml = $cand; break }
+    }
+    if (-not $copyYml) { $copyYml = $snapshotCandidates[0] }
     $script:agentKeyEnv = Get-AgentApiKeysFromYml -Path $copyYml
     if ($script:agentKeyEnv.Count -gt 0) {
-      Write-Host ("  [INFO] 未传 -AgentApiKey：已从 application - Copy.yml 提取 {0} 个模型 API Key（不回显），将注入对应环境变量" -f $script:agentKeyEnv.Count) -ForegroundColor DarkCyan
+      Write-Host ("  [INFO] 未传 -AgentApiKey：已从 {0} 提取 {1} 个模型 API Key（不回显），将注入对应环境变量" -f $copyYml, $script:agentKeyEnv.Count) -ForegroundColor DarkCyan
+      # 10 = 上面 -AgentApiKey 分支枚举的模型 key 个数。少于它说明快照不完整，
+      # 只注入一部分会表现为「Agent 起来了但部分意图调不通」，必须显式说出来。
+      if ($script:agentKeyEnv.Count -lt 10) {
+        Write-Host ("  [WARN] 只提取到 {0}/10 个模型 API Key，快照可能不完整；缺的请用 -AgentApiKey 显式传入（否则对应意图会调不通）" -f $script:agentKeyEnv.Count) -ForegroundColor Yellow
+      }
     } else {
-      Write-Host "  [WARN] 未传 -AgentApiKey 且未能从 application - Copy.yml 提取到 key（文件缺失或占位符无默认值），Agent 可能启动失败" -ForegroundColor Yellow
+      Write-Host ("  [WARN] 未传 -AgentApiKey 且未能从 {0} 提取到 key（文件缺失或占位符无默认值），Agent 可能启动失败" -f $copyYml) -ForegroundColor Yellow
     }
   }
   # 20260829: mvnw spring-boot:run 含编译，实测从启动到就绪约 191s，原 180s 会误判失败并杀掉已启动的进程，放宽到 300s

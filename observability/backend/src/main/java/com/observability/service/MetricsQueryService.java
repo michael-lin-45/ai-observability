@@ -41,8 +41,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -63,6 +66,8 @@ public class MetricsQueryService {
     private final DerivedMetricEvaluator derivedMetricEvaluator;
     private final MetricThresholdEvaluator thresholdEvaluator;
     private final RecordingRuleDerivedQuery recordingRuleDerivedQuery;
+    /** Per-item wait ceiling in queryGovernedBatch; HTTP layer timeouts are the first line of defence. */
+    private static final Duration BATCH_ITEM_WAIT_LIMIT = Duration.ofSeconds(60);
     private final ExecutorService governedBatchExecutor = Executors.newFixedThreadPool(
             8,
             new java.util.concurrent.ThreadFactory() {
@@ -622,7 +627,24 @@ public class MetricsQueryService {
             }
         }, governedBatchExecutor)));
         LinkedHashMap<String, MetricQueryResult> results = new LinkedHashMap<>();
-        futures.forEach((metricId, future) -> results.put(metricId, future.join()));
+        futures.forEach((metricId, future) -> {
+            try {
+                results.put(metricId, future.get(BATCH_ITEM_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS));
+            } catch (TimeoutException timeout) {
+                future.cancel(true);
+                log.warn("[MetricsQuery] Batch item timed out metricId={}", metricId);
+                results.put(metricId, MetricQueryResult.unavailable(queries.get(metricId), "batch-timeout"));
+            } catch (ExecutionException failure) {
+                log.warn("[MetricsQuery] Batch item errored metricId={} errorType={}",
+                        metricId, failure.getCause() == null
+                                ? "unknown" : failure.getCause().getClass().getSimpleName());
+                results.put(metricId, MetricQueryResult.unavailable(queries.get(metricId), "batch-query"));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                future.cancel(true);
+                results.put(metricId, MetricQueryResult.unavailable(queries.get(metricId), "batch-interrupted"));
+            }
+        });
         return Collections.unmodifiableMap(results);
     }
 

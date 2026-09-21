@@ -1,13 +1,10 @@
 /* Business-observability responsive guardrails.  Desktop cards retain the DEMO
    composition; narrow screens stack the evidence instead of squeezing text into
    one-character columns. */
-.diagnosis-summary-copy {
-  min-width: 0;
-}
 
-.diagnosis-summary-copy > span {
-  display: inline-block;
-}
+/* ★ 2026-09-18 UI 重设计：`.diagnosis-summary-copy` 已随旧结构一并移除
+   （摘要条不再是一条横向 flex，而是「身份行 + 口径筹码行」两行），
+   这里原本给它的 3 条规则已是死规则，直接删掉而不是留着迷惑后来者。 */
 
 @media (max-width: 600px) {
   .insights-tabs .ant-tabs-nav-wrap {
@@ -24,25 +21,21 @@
     padding: 12px !important;
   }
 
-  .diagnosis-summary-copy {
-    flex: 1 1 calc(100% - 42px) !important;
-  }
-
-  .diagnosis-summary-copy > span {
-    display: block;
-    margin-left: 0 !important;
-    margin-top: 4px;
-    line-height: 1.5;
-  }
-
   .diagnosis-summary-badges {
-    flex: 1 1 100%;
     flex-wrap: wrap;
-    margin-left: 30px;
   }
 
   .diagnosis-summary-refresh {
     margin-left: auto !important;
+  }
+
+  /* 状态带的四个指标格在窄屏改为两列，避免等宽数字被压成竖排 */
+  .ix-scope .ix-stats {
+    gap: 10px 20px;
+  }
+
+  .ix-scope .ix-stat {
+    min-width: calc(50% - 10px);
   }
 
   .diagnosis-bottleneck-grid,

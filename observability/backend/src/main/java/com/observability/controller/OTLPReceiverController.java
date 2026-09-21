@@ -1,10 +1,13 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
+import com.observability.dto.OtlpLogPayload;
+import com.observability.dto.OtlpMetricPayload;
+import com.observability.dto.OtlpTracePayload;
+import com.observability.service.OtlpParserService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,17 +16,33 @@ import java.util.Map;
 
 /**
  * Legacy OTLP ingest under {@code /api/v1}. Collector standard path is {@code /v1}.
- * Kept as HTTP 410 so misconfigured exporters fail closed instead of silently dual-writing.
+ * Kept as an exact compatibility alias for exporters that still use the
+ * historical /api/v1 prefix.  The FilterChain requires the independent
+ * OBS_INGEST_TOKEN before any of these methods can execute.
  */
 @Slf4j
 @RestController
 @RequestMapping("/api/v1")
 public class OTLPReceiverController {
 
-    @PostMapping(value = {"/metrics", "/traces", "/logs"}, consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<Map<String, Object>>> gone() {
-        log.warn("[OTLP] /api/v1 ingest is retired; use POST /v1/{{metrics|traces|logs}}");
-        return ResponseEntity.status(HttpStatus.GONE)
-                .body(ApiResponse.error(410, "Deprecated. Use POST /v1/metrics|/v1/traces|/v1/logs"));
+    private final OtlpParserService parserService;
+
+    public OTLPReceiverController(OtlpParserService parserService) {
+        this.parserService = parserService;
+    }
+
+    @PostMapping(value = "/metrics", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<Map<String, Object>> receiveMetrics(@RequestBody OtlpMetricPayload payload) {
+        return ApiResponse.ok(Map.of("parsed", parserService.parseMetrics(payload)));
+    }
+
+    @PostMapping(value = "/traces", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<Map<String, Object>> receiveTraces(@RequestBody OtlpTracePayload payload) {
+        return ApiResponse.ok(Map.of("parsed", parserService.parseTraces(payload)));
+    }
+
+    @PostMapping(value = "/logs", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<Map<String, Object>> receiveLogs(@RequestBody OtlpLogPayload payload) {
+        return ApiResponse.ok(Map.of("parsed", parserService.parseLogs(payload)));
     }
 }

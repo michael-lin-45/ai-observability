@@ -3,6 +3,7 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.service.SettingsService;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.Map;
 
@@ -28,6 +29,7 @@ public class SettingsController {
      * GET /api/v1/settings 404、设置页显示"暂无设置数据"。
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_SETTINGS_READ')")
     public ApiResponse<Map<String, Object>> getSettings() {
         try {
             Map<String, Object> collection = settingsService.getCollectionConfig();
@@ -46,6 +48,7 @@ public class SettingsController {
      * 更新可写设置（用户数据脱敏开关 / AI 洞察显隐开关，均为内存态）。
      */
     @PatchMapping
+    @PreAuthorize("hasAuthority('OBS_SETTINGS_WRITE')")
     public ApiResponse<Map<String, Object>> patchSettings(@RequestBody Map<String, Object> body) {
         try {
             if (body != null && body.containsKey("redactUserData")) {
@@ -68,6 +71,7 @@ public class SettingsController {
      * 获取采集配置
      */
     @GetMapping("/collection")
+    @PreAuthorize("hasAuthority('OBS_SETTINGS_READ')")
     public ApiResponse<Map<String, Object>> getCollectionConfig() {
         try {
             Map<String, Object> config = settingsService.getCollectionConfig();
@@ -81,6 +85,7 @@ public class SettingsController {
      * 获取存储配置
      */
     @GetMapping("/storage")
+    @PreAuthorize("hasAuthority('OBS_SETTINGS_READ')")
     public ApiResponse<Map<String, Object>> getStorageConfig() {
         try {
             Map<String, Object> config = settingsService.getStorageConfig();

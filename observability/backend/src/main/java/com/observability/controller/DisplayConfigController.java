@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api/v1/display-config")
@@ -20,11 +21,13 @@ public class DisplayConfigController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_DISPLAY_CONFIG_READ')")
     public ApiResponse<DisplayConfigDocument> get() {
         return ApiResponse.ok(displayConfigService.getOrCreate());
     }
 
     @PutMapping
+    @PreAuthorize("hasAuthority('OBS_DISPLAY_CONFIG_WRITE')")
     public ApiResponse<DisplayConfigDocument> put(@RequestBody DisplayConfigDocument body) {
         try {
             return ApiResponse.ok(displayConfigService.save(body));

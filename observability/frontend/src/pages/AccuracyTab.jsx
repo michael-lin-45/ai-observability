@@ -1,320 +1,410 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import Card from 'antd/es/card';
-import Empty from 'antd/es/empty';
+import React, { useCallback, useMemo } from 'react';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
-import Table from 'antd/es/table';
-import ApiErrorAlert from '../components/ApiErrorAlert';
-import { DemoBadge } from '../components/InsightKpiCard';
-import ReactEChartsCore from '../components/charts/EChart';
-import HeatmapChart from '../components/charts/HeatmapChart';
-import { fetchAIAccuracyReport } from '../api/client';
-import { isEmpty } from '../services/insightAdapters';
+import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import useInsightTabSlice from '../hooks/useInsightTabSlice';
+import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import InsightSliceReadiness from '../components/InsightSliceReadiness';
+import InsightReferenceSection from '../components/InsightReferenceSection';
+import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
+import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
+import { Panel, Records } from '../components/insightPresentation';
 
 /**
- * normalizeOverallStats — 归一化「总体统计」字段，兼容两种后端返回：
- *   1) 数组（mock / 标准报告）：原样返回
- *   2) 字符串（后端 buildOverallStats 返回整句摘要，如 "总体意图准确率 94.2%"）：
- *      包成单元素数组，label 取完整文案，value/unit 留空，交给 InsightKpiCard 渲染。
- * 其余（undefined / null / 空串 / 非预期类型）一律回退为空数组，保证 .map 可用。
+ * AccuracyTab — 准确率分析 TAB（P2-8：迁移到统一受治理快照）。
  *
- * @param {*} raw - accuracyData.overallStats 的原始值
- * @returns {Array<{label: string, value: string, unit: string}>}
- */
-function normalizeOverallStats(raw) {
-  if (Array.isArray(raw)) return raw;
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    // 后端吐的是整句字符串，包成单卡片展示（InsightKpiCard 对空 value/unit 安全）
-    return [{ label: raw.trim(), value: '', unit: '' }];
-  }
-  return [];
-}
-
-/**
- * buildSummaryItems — 将 overallStats 规整为「单行摘要条」展示项。
- * 口径与 V23 DEMO 对齐：整体意图准确率 / 改写准确率 L1 / 混淆率 / 样本量。
- *  - 标签「改写准确率」→ 显式「改写准确率 L1」；
- *  - 「样本量」数值做 k 缩写（12840 → 12.8k），去掉「条」单位。
- * @param {Array<{label,value,unit}>} stats
- * @returns {Array<{label:string,value:string,unit:string}>}
- */
-function buildSummaryItems(stats) {
-  const items = (stats || []).map((s) => {
-    let label = s.label != null ? `${s.label}` : '';
-    let value = s.value != null ? `${s.value}` : '-';
-    let unit = s.unit != null ? `${s.unit}` : '';
-    if (label.includes('改写')) {
-      label = '改写准确率 L1';
-    }
-    if (label.includes('样本')) {
-      const n = Number(value) || 0;
-      value = n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`;
-      unit = '';
-    }
-    // (h) 混淆率容错：后端 overallStats 未提供「混淆率」（value 为空）时跳过该项，
-    // 不自行从矩阵反算（口径可能不一致），并 warn 提示补字段（设计 §8 Q2）。
-    if (label.includes('混淆') && (value === '-' || value === '')) {
-      console.warn('[AccuracyTab] overallStats 缺「混淆率」字段，已隐藏该项（不前端反算）');
-      return null;
-    }
-    return { label, value, unit };
-  });
-  return items.filter(Boolean);
-}
-
-/**
- * AccuracyTab — 准确率分析 TAB（改造版）。
+ * ★ 本 Tab 迁移时做了一件**减法**，这是它最重要的一处改动：把「准确率」这个名字从
+ *   没有准确率数据的地方收回来。
  *
- * 内容:
- * - 顶部 KPI 汇总（共享 InsightKpiCard，来自 overallStats）
- * - 意图识别准确率趋势（ECharts 折线图，5条线）
- * - 改写准确率分析表（rewrite，接 mock 兜底）
- * - 改写失败根因 TOP3（rootCauses，接 mock 兜底）
- * - 意图混淆矩阵（ECharts 热力图）
+ *   旧实现从 `GET /ai/accuracy-report` 取一份报告并画出：准确率趋势折线、改写准确率表、
+ *   改写失败根因 TOP3、意图混淆矩阵。运行态实测该接口是**空壳** ——
+ *   `trend.series[0].data = []`、`rewrite = []`、`confusion = {labels:[], matrix:[], totalSamples:0}`、
+ *   `overallStats = "暂无准确率样本"`。也就是说四块图一直画的是「没有数据」，
+ *   而它们的**标题仍然叫「准确率」**，读者会把空白读成「准确率低」或「没采集」。
  *
- * 真实优先：fetch 失败/空 → 空态，不回填 mock 准确率。
+ *   设计 §5.1 的裁决更彻底：目录里 QLT-003 / QLT-025 / QLT-026 **本身就是 `WAITING_EXTERNAL`**
+ *   （真实评测准确率要等外部评测源），而 QLT-011 / QLT-021 / QLT-022 / QLT-023 是
+ *   **代理信号**、明确「不是准确率」。混淆矩阵 / Cramér's V / 改写准确率**没有受治理源**
+ *   ⇒ 只能显示等待态，**禁止用 DEFAULT_MATRIX 之类的默认矩阵填充**（I-03 已是 P0 止血项，
+ *   本轮把最后一条通往它的渲染路径也从本页移除）。
+ *
+ * ★ 三个分区互斥且不得互相代入：
+ *   ① 真实评测准确率：等外部评测源（QLT-003/025/026），**显示等待态**，由目录真实状态驱动；
+ *   ② 代理信号（检索命中与用户反馈）：QLT-011 / QLT-021 / QLT-022 / QLT-023，
+ *      标题上就写清「不是准确率」；
+ *   ③ 已移除的分析块：说明它们为什么不在页面上，以及缺的是哪种合同。
+ *
+ * ★ QLT-027（拒答率）与 BUS-003（转兜底率）**刻意不进本页**：设计 §5.1 把它们划归
+ *   诊断 / 业务质量线索。把它们摆进准确率页会让读者以为「拒答率低 = 答得准」。
  */
 function AccuracyTab() {
-  const [loading, setLoading] = useState(true);
-  const [accuracyData, setAccuracyData] = useState(null);
-  const [demo, setDemo] = useState(false);
-  const [error, setError] = useState(null);
+  const snapshot = useInsightSnapshot();
+  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('accuracy');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      setError(null);
-      // 单端点消费统一准确率报告；失败/空 → 回退 mock
-      const data = await fetchAIAccuracyReport().catch(() => null);
-      const isRealEmpty = isEmpty(data);
-      setAccuracyData(isRealEmpty ? null : data);
-      setDemo(false);
-      if (isRealEmpty) {
-        setError(null);
-      }
-    } catch (err) {
-      console.error('Failed to load accuracy data:', err);
-      setError(err.message || '准确率数据加载失败');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
+  const refreshAll = useCallback(
+    () => Promise.allSettled([snapshot.reload(), reload()]),
+    [snapshot, reload]
+  );
+  useGlobalRefresh(refreshAll);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  /**
+   * ★ 真实评测准确率的三个指标 **没有判定规则**，因此不在 accuracy 切片里 ——
+   *   它们只能从目录覆盖取。若为此单独发一次请求就会引入第二个时间窗（I-34 同族）。
+   */
+  const { rowsById, missing } = useInsightCatalogRows(['QLT-003', 'QLT-025', 'QLT-026']);
 
-  useGlobalRefresh(loadData);
+  /**
+   * ★ 「可自动判定」只能取**后端**返回的 dataReadiness.ruleDefined，不能前端自己数「有 ruleId 的行数」。
+   *   枚举语义（InsightRuleStatus）：DEFINED = 有版本化规则**且本次样本达标**，才可产出当前结论；
+   *   而 STALE_REFERENCE_ONLY（越阈但过期）与 SAMPLE_BELOW_MINIMUM（样本不足）同样带 ruleId，
+   *   却**明确不许产出当前结论**。前端自己数会把它们算成「可判定」，等于把过期点升格为当前故障。
+   */
+  const ruleDefined = slice?.dataReadiness?.ruleDefined ?? 0;
 
-  const overallStats = normalizeOverallStats(accuracyData?.overallStats);
-  const confusionData = accuracyData?.confusion || null;
+  const ruleMetrics = useMemo(() => metrics.filter((row) => !!row.ruleId), [metrics]);
+  const unruledMetrics = useMemo(
+    () => metrics.filter((row) => !row.ruleId && row.ruleStatus === 'SCANNED_UNDEFINED'),
+    [metrics]
+  );
+
+  const readiness = useMemo(() => {
+    const withValue = ruleMetrics.filter((row) => row.hasValue).length;
+    const waiting = ruleMetrics.filter((row) => row.isWaiting).length;
+    const unavailable = ruleMetrics.filter(
+      (row) => !row.isWaiting && row.queryStatus === 'UNAVAILABLE'
+    ).length;
+    const noData = ruleMetrics.filter((row) => row.queryStatus === 'NO_DATA').length;
+    const observationOnly = ruleMetrics.filter((row) => row.thresholdStatus === 'UNKNOWN').length;
+    const stale = ruleMetrics.filter((row) => row.ruleStatus === 'STALE_REFERENCE_ONLY').length;
+    return {
+      slice: metrics.length,
+      governed: ruleDefined,
+      withValue,
+      waiting,
+      unavailable,
+      noData,
+      observationOnly,
+      stale,
+      undefinedRule: unruledMetrics.length,
+    };
+  }, [metrics, ruleMetrics, unruledMetrics, ruleDefined]);
+
+  const kpis = useMemo(
+    () => PROXY_SPECS.map((spec) => ({ ...spec, row: metricOf(metrics, spec.metricId) })),
+    [metrics]
+  );
+
+  const pending = loading || snapshot.loading || !snapshot.snapshotId;
+  const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
+  const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
+
+  /** ① 的等待原因一律取目录真实状态，不写死文案（写死会在上游状态变化后变成过期声明）。 */
+  const evalGaps = useMemo(
+    () =>
+      ['QLT-003', 'QLT-025', 'QLT-026'].map((metricId) => {
+        const row = rowsById.get(metricId) || null;
+        return { metricId, row, reason: evalGapReason(metricId, row) };
+      }),
+    [rowsById]
+  );
+
+  /**
+   * ★ 本页当前有没有「真实评测源」——**由目录行的取值现算，不写死 '0'**。
+   *   写死的标记会在评测源落地后继续宣称「没有源」，把新到的数据挡在页面之外，
+   *   而它恰恰是下游与 E2E 用来判断本页状态的那一位。
+   */
+  const hasRealEvalSource = useMemo(
+    () =>
+      ['QLT-003', 'QLT-025', 'QLT-026'].some((metricId) => {
+        const row = rowsById.get(metricId);
+        return !!row && row.value != null;
+      }),
+    [rowsById]
+  );
 
   return (
-    <Spin spinning={loading}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <ApiErrorAlert error={error} onRetry={loadData} />
+    <div
+      data-testid="accuracy-tab"
+      data-loading={pending ? '1' : '0'}
+      data-snapshot-id={snapshot.snapshotId || ''}
+      data-metric-count={metrics.length}
+      data-rule-metric-count={ruleMetrics.length}
+      data-all-stale={allStale ? '1' : '0'}
+      data-has-real-eval-source={hasRealEvalSource ? '1' : '0'}
+      className="ix-stack"
+    >
+      {error && (
+        <Alert
+          data-testid="accuracy-error"
+          type="error"
+          showIcon
+          message="准确率相关指标未取到数据"
+          description={
+            <>
+              <div>{error}</div>
+              {/* ★「没拿到数」不得被读成「准确率低」 */}
+              <div style={{ marginTop: 4 }}>此为「没拿到数」，不代表「模型答得不准」。</div>
+              <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
+                重试
+              </Button>
+            </>
+          }
+        />
+      )}
 
-        {/* 顶部单行摘要条（竖向 divider + 数值/单位层级 + 小图标，对齐 DEMO v24 L682，应用 frontend-design） */}
-        {overallStats.length > 0 && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              flexWrap: 'wrap',
-              padding: '12px 16px',
-              background: '#fff',
-              borderRadius: 8,
-              border: '1px solid #f0f0f0',
-              boxShadow: '0 1px 2px rgba(0,0,0,.02)',
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.45)', marginRight: 8 }}>
-              <span style={{ fontSize: 14 }}>🎯</span> 准确率概览
-            </span>
-            {demo && <DemoBadge />}
-            {buildSummaryItems(overallStats).map((it, i) => (
-              <React.Fragment key={i}>
-                {i > 0 && <span style={{ width: 1, height: 18, background: '#f0f0f0', margin: '0 14px' }} />}
-                <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, whiteSpace: 'nowrap' }}>
-                  <span style={{ fontSize: 12, color: 'rgba(0,0,0,.55)' }}>{it.label}</span>
-                  <span style={{ fontSize: 16, fontWeight: 700, color: 'rgba(0,0,0,.88)', fontFamily: '"JetBrains Mono", monospace' }}>{it.value}</span>
-                  {it.unit && <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{it.unit}</span>}
-                </span>
-              </React.Fragment>
-            ))}
-          </div>
-        )}
+      {windowMismatch && !error && (
+        <Alert
+          data-testid="accuracy-window-mismatch"
+          type="warning"
+          showIcon
+          message="本 TAB 与页头摘要条不在同一时间窗"
+          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+        />
+      )}
 
-        {/* ── 意图识别准确率趋势 ── */}
-        <Card
-          title="意图识别准确率趋势"
-          extra={overallStats[0] ? <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{overallStats[0].label} {overallStats[0].value}{overallStats[0].unit}</span> : null}
-        >
-          <AccuracyTrendChart data={accuracyData?.trend} />
-        </Card>
+      {allStale && !error && (
+        <Alert
+          data-testid="accuracy-stale-banner"
+          type="warning"
+          showIcon
+          message="本窗全部准确率相关指标均已超出新鲜度 SLA，仅作历史参考"
+          description="下列数字不是当前时刻的质量情况，不得据此判定准确率。"
+        />
+      )}
 
-        {/* ── 改写准确率分析表 ── */}
-        <Card
-          title="改写准确率分析"
-          extra={demo ? <DemoBadge /> : null}
-        >
-          <Table
-            dataSource={accuracyData?.rewrite || []}
-            columns={REWRITE_COLUMNS}
-            pagination={false}
-            size="small"
-            locale={{ emptyText: <Empty description="暂无改写数据" /> }}
+      {/* ── ① 真实评测准确率：等待外部评测源 ── */}
+      <div
+        data-testid="accuracy-real-eval-gaps"
+        data-count="3"
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}
+      >
+        <InsightWaitingCard
+          testId="accuracy-eval-accuracy-waiting"
+          title={REAL_EVAL_TITLE['QLT-003']}
+          reason={gapOf(evalGaps, 'QLT-003')}
+          guidance="由带标注样本的评测批次给出，按批次的样本量、模型版本与标注口径成组呈现；页面不自算。"
+        />
+        <InsightWaitingCard
+          testId="accuracy-eval-rewrite-waiting"
+          title={REAL_EVAL_TITLE['QLT-025']}
+          reason={gapOf(evalGaps, 'QLT-025')}
+          guidance="改写是否正确需要标注真值；没有标注合同前，旧实现的「改写准确率分析表」已从本页移除。"
+        />
+        <InsightWaitingCard
+          testId="accuracy-eval-confusion-waiting"
+          title={REAL_EVAL_TITLE['QLT-026']}
+          reason={gapOf(evalGaps, 'QLT-026')}
+          guidance="矩阵需要「实际意图 × 预测意图」的配对标注样本；无样本时不渲染矩阵，也不使用任何默认矩阵填充。"
+        />
+      </div>
+
+      {missing.length > 0 && (
+        <div data-testid="accuracy-eval-missing" className="ix-note ix-note--warn">
+          目录中未找到：{missing.join('、')}（这是「目录没有这一项」，不是「这一项没数据」）。
+        </div>
+      )}
+
+      <InsightSliceReadiness
+        testIdPrefix="accuracy"
+        counts={readiness}
+        unruledIds={unruledMetrics.map((row) => row.metricId)}
+        verdict={verdict}
+        pending={pending}
+        snapshot={{
+          snapshotId: snapshot.snapshotId,
+          range: snapshot.range,
+          catalogVersion: snapshot.catalogVersion,
+          ruleVersion: snapshot.ruleVersion,
+        }}
+      />
+
+      <Spin spinning={pending}>
+        {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
+        <div className="ix-stack">
+          {/* ── ② 代理信号：标题上就写清「不是准确率」 ── */}
+          <Panel title="代理信号（检索命中与用户反馈 · 不是准确率）">
+            <div className="ix-stack ix-stack--tight">
+              {/* 合规声明由「11px 小字 + 浅黄底整块」改为 `.ix-banner`：同一套警示样式，
+                  与其它区块的浅黄声明不再各写各的底色/边框/圆角。 */}
+              <div data-testid="accuracy-proxy-caveat" className="ix-banner">
+                下列指标是质量的<b>侧面</b>证据，<b>不是</b>准确率：检索无结果占比只说明检索没召回；
+                点赞与点踩只反映用户主动反馈的那部分回答，覆盖率不足时不能反推整体满意度或正确率。
+                拒答率（QLT-027）与转兜底率（BUS-003）按设计归入诊断与业务质量线索，此处不呈现。
+              </div>
+
+              <div data-testid="accuracy-proxy-kpis" className="ix-kpis">
+                {kpis.map((kpi) => (
+                  <InsightSliceKpiCard
+                    key={kpi.metricId}
+                    testIdPrefix="accuracy-kpi"
+                    spec={kpi}
+                    row={kpi.row}
+                    loading={pending}
+                  />
+                ))}
+              </div>
+
+              <InsightSliceTable
+                testId="accuracy-proxy-table"
+                rows={ruleMetrics}
+                columns={sliceColumns(PROXY_COLUMN)}
+                emptyText="本窗无代理信号行"
+              />
+            </div>
+          </Panel>
+
+          {/* ── ③ 已移除的分析块：说明为什么不在页面上 ──
+              ★ UI 重设计第三阶段：原为**三段以 `·` 开头的段落**堆在一个格子里 ——
+                读第三段时已经忘了第一段说的是哪一块，且「哪几块能恢复」完全扫不出来。
+                改用 `.ix-records` 三栏固定列宽（分析块 / 为什么不呈现 / 恢复条件），
+                让三行**竖向可比**。`data-count` 仍报 3（语义不变）。 */}
+          <Panel title="本页已移除的分析块">
+            <div className="ix-stack ix-stack--tight">
+              <div className="ix-note">无受治理源：下列三块在旧实现里都有图或表，这里说明它们为什么不在页面上。</div>
+              <Records
+                testId="accuracy-removed-blocks"
+                countAttr={3}
+                headers={['分析块', '为什么不呈现', '恢复条件']}
+                items={REMOVED_BLOCKS}
+              />
+            </div>
+          </Panel>
+
+          <InsightReferenceSection
+            testIdPrefix="accuracy"
+            references={slice?.historicalReferences || []}
           />
-        </Card>
-
-        {/* ── 改写失败根因 TOP3 ── */}
-        <Card
-          title="改写失败根因 TOP3"
-          extra={demo ? <DemoBadge /> : null}
-        >
-          <RootCauseCards data={accuracyData?.rootCauses} />
-        </Card>
-
-        {/* ── 意图混淆矩阵 ── */}
-        <Card
-          title="意图混淆矩阵"
-          extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>行=实际 · 列=预测</span>}
-        >
-          {confusionData ? (
-            <HeatmapChart
-              xLabels={confusionData.labels || ['转账', '账单', '理财咨询', '理财解读', '闲聊']}
-              yLabels={confusionData.labels || ['转账', '账单', '理财咨询', '理财解读', '闲聊']}
-              matrix={confusionData.matrix || []}
-              height={280}
-              showCramers
-              showTopPairs
-            />
-          ) : (
-            <HeatmapChart height={280} showCramers showTopPairs />
-          )}
-        </Card>
-      </div>
-    </Spin>
-  );
-}
-
-/* ── 准确率趋势折线图 ── */
-
-function AccuracyTrendChart({ data }) {
-  if (!data) {
-    return (
-      <div style={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Empty description="暂无准确率数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-      </div>
-    );
-  }
-
-  const allSeries = (data.series && data.series.length > 0) ? data.series : [];
-  const allCategories = data.categories || [];
-  const colorPalette = ['#1677ff', '#722ed1', '#52c41a', '#13c2c2', '#faad14'];
-  const symbolPalette = ['circle', 'diamond', 'triangle', 'rect', 'roundRect'];
-
-  const series = allSeries.map((s, idx) => ({
-    name: s.name || '—',
-    type: 'line',
-    smooth: true,
-    data: s.data || [],
-    itemStyle: { color: s.color || colorPalette[idx % colorPalette.length] },
-    symbol: s.symbol || symbolPalette[idx % symbolPalette.length],
-    symbolSize: 4,
-  }));
-
-  const option = {
-    tooltip: {
-      trigger: 'axis',
-      textStyle: { color: 'rgba(0,0,0,.65)' },
-    },
-    legend: {
-      data: allSeries.map((s, idx) => s.name || `系列${idx + 1}`),
-      top: 0,
-      textStyle: { fontSize: 10, color: 'rgba(0,0,0,.65)' },
-    },
-    grid: { left: 40, right: 15, top: 30, bottom: 25 },
-    xAxis: {
-      type: 'category',
-      data: allCategories.length > 0 ? allCategories : Array.from({ length: (allSeries[0]?.data || []).length }, (_, i) => String(i + 1)),
-      axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
-    },
-    yAxis: {
-      type: 'value',
-      min: 0,
-      max: 100,
-      axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', formatter: '{value}%' },
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-    },
-    series: series,
-  };
-
-  return (
-    <ReactEChartsCore
-      option={option}
-      style={{ height: 280 }}
-      notMerge
-      lazyUpdate
-    />
-  );
-}
-
-/* ── 改写准确率列 ── */
-
-const REWRITE_COLUMNS = [
-  { title: '改写场景', dataIndex: 'scene', key: 'scene' },
-  { title: '总次数', dataIndex: 'total', key: 'total', align: 'center' },
-  { title: '正确次数', dataIndex: 'correct', key: 'correct', align: 'center' },
-  {
-    title: '准确率', dataIndex: 'rate', key: 'rate', align: 'center',
-    render: (val) => <span style={{ color: val > 90 ? '#52c41a' : '#faad14', fontWeight: 600 }}>{val}%</span>,
-  },
-  {
-    title: '趋势', dataIndex: 'trend', key: 'trend', align: 'center',
-    render: (val) => <span style={{ color: val > 0 ? '#52c41a' : '#ff4d4f' }}>{val > 0 ? `↑ ${val}%` : `↓ ${Math.abs(val)}%`}</span>,
-  },
-  { title: '典型错误', dataIndex: 'errorExample', key: 'errorExample', render: (t) => <span style={{ color: 'rgba(0,0,0,.45)' }}>{t}</span> },
-];
-
-/* ── 根因卡片（兼容 pct 数值 0-1 或百分比字符串）── */
-
-function RootCauseCards({ data }) {
-  if (!data || data.length === 0) {
-    return <Empty description="暂无根因数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
-  }
-
-  return (
-    <div style={{ display: 'flex', gap: 16 }}>
-      {data.map((c) => {
-        const pctStr = typeof c.pct === 'number' ? `${(c.pct * 100).toFixed(1)}%` : (c.pct || '0%');
-        return (
-          <div
-            key={c.rank || c.key}
-            style={{
-              flex: 1,
-              background: c.bg || '#fff2f0',
-              borderRadius: 6,
-              padding: '16px 20px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <span style={{ fontWeight: 600, fontSize: 14 }}>{c.rank}. {c.title}</span>
-              <span style={{ fontFamily: '"JetBrains Mono", monospace', fontWeight: 700, fontSize: 20, color: c.color || '#ff4d4f' }}>
-                {c.count}
-              </span>
-            </div>
-            <div style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', marginBottom: 8 }}>{c.desc}</div>
-            <div style={{ height: 8, background: 'rgba(0,0,0,.06)', borderRadius: 4, overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: pctStr, background: c.color || '#ff4d4f', borderRadius: 4 }} />
-            </div>
-            <div style={{ textAlign: 'right', fontSize: 12, color: c.color || '#ff4d4f', marginTop: 4 }}>{pctStr}</div>
-          </div>
-        );
-      })}
+        </div>
+      </Spin>
     </div>
   );
+}
+
+/* ─────────────────────────── 呈现映射 ─────────────────────────── */
+
+/** §5.1 划给本页的代理信号指标。`kindLabel` 是量纲标签：占比与计数不可相加。 */
+const PROXY_SPECS = [
+  { metricId: 'QLT-011', label: '检索空结果占比', kindLabel: '占比', bg: '#f9f0ff' },
+  { metricId: 'QLT-021', label: '答案点赞数', kindLabel: '计数', bg: '#f6ffed' },
+  { metricId: 'QLT-022', label: '答案点踩数', kindLabel: '计数', bg: '#fff2f0' },
+  { metricId: 'QLT-023', label: '有评价回答覆盖率', kindLabel: '占比', bg: '#f0f5ff' },
+];
+
+const PROXY_COLUMN = {
+  title: '信号',
+  key: 'proxy',
+  render: (_, row) => (
+    <span style={{ fontSize: 12, fontWeight: 500 }}>{PROXY_LABEL[row.metricId] || '其它'}</span>
+  ),
+};
+
+const PROXY_LABEL = {
+  'QLT-011': '检索 · 无结果占比',
+  'QLT-021': '反馈 · 点赞',
+  'QLT-022': '反馈 · 点踩',
+  'QLT-023': '反馈 · 覆盖率',
+};
+
+/**
+ * 「本页已移除的分析块」的三行内容（UI 重设计第三阶段，`Records` 的输入）。
+ *
+ * ★ 三栏是固定语义：**分析块 / 为什么不呈现 / 恢复条件**。
+ *   重设计前这三块是一条条 `·` 开头的段落，里面「为什么」与「怎么办」揉在同一句，
+ *   读者扫不出「哪几块能恢复、各自等什么」—— 这正是换三栏结构的唯一理由。
+ *
+ * ★ 文案与旧 HTML 段落**逐字等价**（`不渲染矩阵` / `默认矩阵兜底` 两条被单测与 E2E 点名，
+ *   一个字都不能少）；这里只做「分栏」，不做改写。
+ */
+const REMOVED_BLOCKS = [
+  {
+    index: '01',
+    name: '准确率趋势折线',
+    reason: '旧接口 trend.series[].data 恒为空数组 ⇒ 图上只有坐标轴，读者会误读成「准确率跌到 0」。',
+    recovery: '评测源接入后按批次重建。',
+  },
+  {
+    index: '02',
+    name: '改写准确率分析表与改写失败根因 TOP3',
+    reason:
+      '需要标注真值才能算对错；目录当前无对应受治理指标（顶层摘要 overallStats 只有一句「暂无准确率样本」）。',
+    recovery: '取得标注真值合同后重建；在此之前不画替代表。',
+  },
+  {
+    index: '03',
+    name: "意图混淆矩阵与 Cramér's V",
+    reason: 'confusion.totalSamples = 0 —— 没有「实际意图 × 预测意图」的配对标注样本。',
+    recovery: '空样本时不渲染矩阵，也不采用任何默认矩阵兜底（P0 AIINS-P0-01 的结论继续生效）。',
+  },
+];
+
+/*
+ * ★ I-63：这里原有 `REAL_EVAL_LABEL = { QLT-003:'评测准确率', QLT-025:'改写准确率',
+ *   QLT-026:'意图混淆矩阵' }`，只被 `evalGapReason` 用作名字前缀。它已删除，原因有二：
+ *   ① 它与三张等待卡的**标题**（'真实评测准确率' / '改写准确率' / "混淆矩阵与 Cramér's V"）
+ *      是两套并不一致的命名 —— 同一项指标在页面上有两个名字，改一处必忘另一处；
+ *   ② 前缀写在「缺什么」里是重复劳动：标题就在同一张卡片的上方。
+ *   现在人类可读名只有一个来源：等待卡的 `title`。
+ */
+
+/** 真实评测指标的等待卡标题：**命名唯一来源**（`evalGapReason` 不再另起名字）。 */
+const REAL_EVAL_TITLE = {
+  'QLT-003': '真实评测准确率（QLT-003）',
+  'QLT-025': '改写准确率（QLT-025）',
+  'QLT-026': "混淆矩阵与 Cramér's V（QLT-026）",
+};
+
+function metricOf(metrics, metricId) {
+  return metrics.find((row) => row.metricId === metricId) || null;
+}
+
+function gapOf(gaps, metricId) {
+  const hit = gaps.find((item) => item.metricId === metricId);
+  return hit ? hit.reason : `目录中未找到 ${metricId}，无法确认其状态。`;
+}
+
+/**
+ * 真实评测指标的等待原因：**取目录真实状态**，不写死「待接入」。
+ *
+ * ★ 写死文案的风险是它会过期：上游把 QLT-025 发源之后，页面还会说「等待接入」，
+ *   与指标字典显示的状态自相矛盾（本仓已在多处踩过「写死的状态说明」这个坑）。
+ *
+ * ★ 返回**分段数组**而非一句话（I-63）：现场把三段拼成一句后长这样（120+ 字、无换行）——
+ *   「意图混淆矩阵 WAITING_EXTERNAL（缺合同：外部测评系统未接入：缺少多模态意图标注集及
+ *     QLT-003/004 证据）：目录等待态 WAITING_EXTERNAL：未发源查询，须先补齐数据源/实现合同…」
+ *   两个毛病：① 目录 `reason` 自带「目录等待态 WAITING_EXTERNAL：」前缀，与结构化状态位
+ *   拼在一起**同一状态说了两遍**；② 嵌套冒号把「缺哪份合同」埋进长句里。
+ *   分段后由 `ReasonLines` 逐行呈现，每段只讲一件事。
+ *
+ * ★ 不再拼 `REAL_EVAL_LABEL` 的名字前缀：卡片标题已经写了人类可读名（且与这里的旧名并不一致），
+ *   两套命名并存必然「改一处忘一处」，索性只保留标题那套。
+ */
+function evalGapReason(metricId, row) {
+  if (!row) return [`目录中未找到 ${metricId}`, '无法确认其状态。'];
+  const status = row.queryStatus || '未知状态';
+  const segments = [status];
+  if (row.missingContract) segments.push(`缺合同：${row.missingContract}`);
+  const detail = dropStatusEcho(row.reason, status);
+  if (detail) segments.push(detail);
+  return segments;
+}
+
+/**
+ * 去掉目录 `reason` 开头的**状态回声**（I-63）。
+ *
+ * 现场形态：「目录等待态 WAITING_EXTERNAL：未发源查询，须先补齐数据源/实现合同，不会因源恢复自动变绿」。
+ * 状态已经作为独立一段呈现，这里只保留它**后半句的后果说明**。
+ * 不做这步就会得到「WAITING_EXTERNAL … 目录等待态 WAITING_EXTERNAL：…」这种让读者
+ * 怀疑「是不是两个不同的状态」的句子。
+ */
+function dropStatusEcho(reason, status) {
+  if (!reason) return '';
+  const text = String(reason).trim();
+  const withStatus = new RegExp(`^(目录等待态\\s*)?${status}\\s*[：:]\\s*`);
+  if (withStatus.test(text)) return text.replace(withStatus, '').trim();
+  return text.replace(/^目录等待态\s*[：:]\s*/, '').trim();
 }
 
 export default AccuracyTab;

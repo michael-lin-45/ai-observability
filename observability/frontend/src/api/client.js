@@ -18,9 +18,75 @@ import { compactQuery, resolveListPage } from '../utils/listQuery';
 const client = axios.create({
   baseURL: '/api/v1',
   timeout: 30000,
+  withCredentials: true,
+  xsrfCookieName: 'XSRF-TOKEN',
+  xsrfHeaderName: 'X-XSRF-TOKEN',
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+let csrfRequest = null;
+let authSessionInvalidator = null;
+let authInvalidationInFlight = false;
+
+export function setAuthSessionInvalidator(handler) {
+  authSessionInvalidator = typeof handler === 'function' ? handler : null;
+  if (!authSessionInvalidator) authInvalidationInFlight = false;
+}
+
+export function resetAuthInvalidation() {
+  authInvalidationInFlight = false;
+}
+
+function readCookie(name) {
+  if (typeof document === 'undefined') return '';
+  const prefix = `${name}=`;
+  const item = document.cookie.split(';').map((value) => value.trim()).find((value) => value.startsWith(prefix));
+  return item ? decodeURIComponent(item.slice(prefix.length)) : '';
+}
+
+function requestPath(config = {}) {
+  const url = config.url || '';
+  try {
+    return new URL(url, config.baseURL || window.location.origin).pathname;
+  } catch {
+    return url;
+  }
+}
+
+function isAuthEndpoint(config = {}) {
+  const path = requestPath(config);
+  return path.endsWith('/auth/csrf') || path.endsWith('/auth/login') || path.endsWith('/auth/me');
+}
+
+function isSafeMethod(method) {
+  return ['get', 'head', 'options'].includes(String(method || 'get').toLowerCase());
+}
+
+async function ensureCsrfCookie() {
+  if (readCookie('XSRF-TOKEN')) return;
+  if (!csrfRequest) {
+    csrfRequest = client.get('/auth/csrf', { skipCsrf: true })
+      .finally(() => { csrfRequest = null; });
+  }
+  await csrfRequest;
+}
+
+// The explicit interceptor covers fetch/XHR adapters and leaves Axios' native
+// xsrf support enabled as a second line of defence.
+client.interceptors.request.use(async (config) => {
+  config.withCredentials = true;
+  const skipCsrf = config.skipCsrf === true || isAuthEndpoint(config);
+  if (!skipCsrf && !isSafeMethod(config.method)) await ensureCsrfCookie();
+  const token = readCookie('XSRF-TOKEN');
+  if (token) {
+    config.headers = config.headers || {};
+    const headerName = config.xsrfHeaderName || client.defaults.xsrfHeaderName;
+    if (!config.headers[headerName]) config.headers[headerName] = token;
+  }
+  delete config.skipCsrf;
+  return config;
 });
 
 // 响应拦截器：统一解包 ApiResponse
@@ -31,12 +97,20 @@ client.interceptors.response.use(
       if (body.code === 0) {
         return body.data;
       }
-      return Promise.reject(new Error(body.message || `API error code=${body.code}`));
+      const envelopeError = new Error(body.message || `API error code=${body.code}`);
+      envelopeError.response = { ...response, data: body };
+      return Promise.reject(envelopeError);
     }
     return body;
   },
   (error) => {
-    console.error('[API] Request failed:', error.message);
+    const status = error?.response?.status;
+    if (status === 401 && !isAuthEndpoint(error.config) && authSessionInvalidator && !authInvalidationInFlight) {
+      authInvalidationInFlight = true;
+      Promise.resolve(authSessionInvalidator(error)).finally(() => {
+        authInvalidationInFlight = false;
+      });
+    }
     return Promise.reject(error);
   }
 );
@@ -173,6 +247,78 @@ export function fetchInsightsActions() {
 /** 清缓存重算 — POST /ai/insights/refresh */
 export function refreshInsights() {
   return client.post('/ai/insights/refresh');
+}
+
+// ── AI Insights v2：统一证据快照（只读，设计 39 §4.1）──
+//
+// v2 与 v1 并行存在：页面逐 Tab 对账完成后再停止调用 v1（设计 §4.1 明确要求）。
+// 快照把「目录覆盖 / 当窗状态 / 阈值与规则门禁」放在同一信封里，
+// 因此 v2 消费方不需要自己拼时间窗或自行判定新鲜度。
+
+/**
+ * 快照总览 — GET /ai/insights/v2/overview?range={30m|1h|6h|24h}
+ *
+ * 返回 `snapshotId/window/catalogVersion/sourceSha256/ruleVersion/coverage/dataReadiness/topInsights/tabSummaries`。
+ * `coverage` 是**发布目录逐项清点**（含 WAITING_* 与无点项），不是「查询成功数」。
+ */
+export function fetchInsightSnapshot({ range = '24h' } = {}) {
+  return client.get('/ai/insights/v2/overview', { params: { range } });
+}
+
+/**
+ * 单 Tab 快照切片 — GET /ai/insights/v2/tabs/{tabKey}?range=...&snapshotId=...
+ *
+ * ★ 带上 `snapshotId` 是**一致性**要求，不是缓存优化（设计 39 §4.1）：
+ *   页头摘要条与本切片是两次请求，两者之间可能跨过 5 分钟窗口边界。
+ *   服务端拿到 `snapshotId` 后，若那份快照仍在缓存里就直接回它，
+ *   于是这一屏「略微过时但完全自洽」；不带的话服务端只能回最新快照，
+ *   就会变成「页头窗口 A、表里窗口 B」两套数同屏。
+ *
+ * 响应额外带 `requestedSnapshotId` / `snapshotIdMatched` / `snapshotIdNote`：
+ * 调用方据此判断自己拿到的是不是想要的那一份，**不必靠猜**。
+ */
+export function fetchInsightTab(tabKey, { range = '24h', snapshotId = null } = {}) {
+  const params = { range };
+  if (snapshotId) {
+    params.snapshotId = snapshotId;
+  }
+  return client.get(`/ai/insights/v2/tabs/${encodeURIComponent(tabKey)}`, { params });
+}
+
+/** 快照缓存诊断（只读）— GET /ai/insights/v2/cache（扫描次数/命中/合并） */
+export function fetchInsightCacheStats() {
+  return client.get('/ai/insights/v2/cache');
+}
+
+/** 只重算只读快照 — POST /ai/insights/v2/refresh?range=...（不写任何业务数据） */
+export function refreshInsightSnapshot({ range = '24h' } = {}) {
+  return client.post('/ai/insights/v2/refresh', null, { params: { range } });
+}
+
+/** 规则表自述（规则版本 / 支持窗口 / Tab 键）— GET /ai/insights/v2/rules */
+export function fetchInsightRules() {
+  return client.get('/ai/insights/v2/rules');
+}
+
+/**
+ * 追加一条人工处置留痕 — POST /ai/insights/v2/audit。
+ *
+ * ★ 这是本组接口里**唯一会落库**的一个，且只写审计表：它不执行任何动作、
+ *   不改动被观测数据（设计 39 §6 第 4 步）。
+ * ★ `eventId` 由调用方生成并复用 ⇒ 网络重试不会写出第二条留痕（服务端按幂等原样返回）。
+ */
+export function recordInsightAudit(payload) {
+  return client.post('/ai/insights/v2/audit', payload);
+}
+
+/** 单条命中的留痕时间线与处理时长 — GET /ai/insights/v2/audit?findingId=... */
+export function fetchInsightAudit({ findingId } = {}) {
+  return client.get('/ai/insights/v2/audit', { params: { findingId } });
+}
+
+/** 最近操作留痕（运维视图）— GET /ai/insights/v2/audit/recent */
+export function fetchRecentInsightAudits() {
+  return client.get('/ai/insights/v2/audit/recent');
 }
 
 // ── Business Events API（V23 M1/M2 真实业务埋点）──

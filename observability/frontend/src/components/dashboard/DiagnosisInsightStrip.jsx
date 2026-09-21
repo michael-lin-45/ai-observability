@@ -14,16 +14,41 @@ const TONE = {
  *
  * 数据本身恒定展示；只有「指向 AI 洞察」的交互入口受系统设置里的显隐开关控制：
  * 关闭时移除「查看智能诊断 →」、行下钻与「还有 N 项 →」按钮，行退化为纯展示。
+ *
+ * ★ `data-loading` 挂点（2026-09-18 补，与七个 TAB 的根挂点同一约定）：
+ *   本组件**无自有请求**，数据来自父级的 `insight` prop；数据未到时它照样渲染外壳
+ *   （`insight?.headline` 为空、`rows` 为空数组）。于是「容器已可见」与「数据已落定」
+ *   是**两个时刻** —— 这本身没错（不该让整条摘要占着骨架闪烁），但没有落定标识时，
+ *   下游只能靠"等一会儿"或"数行数"来判断，而**数行数会把「还没到」读成「确实没有」**。
+ *   实证：`e2e-ai-insights-visibility.spec.mjs` 的「诊断行下钻 A/B」用例
+ *   在容器可见后**立刻** `rows().count()`，拿到瞬时 0 就 `test.skip`，
+ *   并把理由写成「旧引擎载荷 rows 恒为空 ⇒ 本 E2E 永久跳过」——
+ *   而 2026-09-18 实测该页**确实渲染 2 行**（`diagnosis-row-RUN-004` / `-AGT-002`）。
+ *   即：**一个可跑的用例被一条错误的判据永久静音了**，还附带一条与现场相反的产品结论。
+ *
+ *   ⚠️ 落定信号只能是父级的 **`loading`**，不能是本组件拿到的 `insight`：
+ *   父级用 `useMemo` 在**首屏**就把 `insight` 造成了一个非 null 对象
+ *   （`buildDiagnosisInsight({ config, samples: 空, … })`）⇒ 拿 `insight == null`
+ *   当"没到"会从第一帧起就恒为「已落定」（本挂点第一版就写错了，E2E 仍读到 0 行才暴露）。
+ *   `loading` 由父级在 `fetchMetricBatch` 前后翻转，才是真正的落定边界。
  */
-function DiagnosisInsightStrip({ insight }) {
+function DiagnosisInsightStrip({ insight, loading = false }) {
   const tone = TONE[insight?.severity] || TONE.UNKNOWN;
   const aiInsightsEnabled = useAiInsightsEnabled();
   const RowTag = aiInsightsEnabled ? 'button' : 'div';
   const rowClickProps = aiInsightsEnabled
     ? { type: 'button', onClick: () => itab('diagnosis') }
     : {};
+  /** 未落定 = 父级仍在取数，或父级压根没给 `insight`（缺值）。 */
+  const pending = loading || insight == null;
   return (
-    <div data-testid="diagnosis-insight-strip">
+    <div
+      data-testid="diagnosis-insight-strip"
+      /* 1 = 还没到（缺值 / 取数中），0 = 已落定。
+         ★ 缺值≠0 的纪律在这里同样成立：未落定只表示"没拿到"，
+         不代表"没有超阈值项"（后者由 `insight.rows.length === 0` 表达）。 */
+      data-loading={pending ? '1' : '0'}
+    >
       <div style={sectionHeaderStyle}>
         诊断摘要
         <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>跨 TAB 聚合</span>

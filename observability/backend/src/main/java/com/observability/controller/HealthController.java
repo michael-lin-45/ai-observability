@@ -4,7 +4,6 @@ import com.observability.dto.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -15,11 +14,6 @@ public class HealthController {
 
     @GetMapping("/health")
     public ApiResponse<Map<String, Object>> health() {
-        return ApiResponse.ok(Map.of(
-                "status", "UP",
-                "service", "observability-backend",
-                "timestamp", Instant.now().toString(),
-                "version", "0.1.0"
-        ));
+        return ApiResponse.ok(Map.of("status", "UP"));
     }
 }

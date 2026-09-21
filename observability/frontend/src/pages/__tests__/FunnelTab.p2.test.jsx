@@ -1,0 +1,340 @@
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+
+/**
+ * P2-5 — 业务转化漏斗 TAB 迁移到统一受治理快照。
+ *
+ * 这一份钉的是「**口径**」，而不是画得好不好看：
+ *   - 数据只能来自 v2 快照切片；旧的 `GET /ai/conversion-funnel`（运行态实测全 0 空壳）
+ *     必须**不再被调用**；
+ *   - 目录里的 BUS-007/008、BUS-017、BUS-009、BUS-012、BUS-002/003 是**各自独立口径**的事件流，
+ *     不保证是同一批人 ⇒ 页面把它们作**并列线索**呈现，**不给「总进入」、不做逐阶段求和**。
+ *     这正是 AIINS-P0-04 的结论再往前一步：P0 只是把 280 改成 57，P2 的裁决是
+ *     「没有 cohort 合同就不给总进入」—— 因为 57 同样是一个不存在的分母；
+ *   - BUS-020（外部真实办结）是 `WAITING_EXTERNAL` ⇒ 等待原因必须来自**目录真实状态**，
+ *     不得写死；也不得用会话 completed 冒充交易办结；
+ *   - 三块需要合同才能画的图位显式等待，不用替代图填充。
+ */
+
+const mocks = vi.hoisted(() => ({
+  fetchInsightSnapshot: vi.fn(),
+  refreshInsightSnapshot: vi.fn(),
+  fetchInsightTab: vi.fn(),
+  fetchConversionFunnel: vi.fn(),
+}));
+
+vi.mock('../../api/client', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchInsightSnapshot: mocks.fetchInsightSnapshot,
+    refreshInsightSnapshot: mocks.refreshInsightSnapshot,
+    fetchInsightTab: mocks.fetchInsightTab,
+    fetchConversionFunnel: mocks.fetchConversionFunnel,
+  };
+});
+
+vi.mock('../../components/charts/EChart', () => ({
+  default: () => <div data-testid="echart-stub" />,
+}));
+
+// eslint-disable-next-line import/first
+import FunnelTab from '../FunnelTab';
+// eslint-disable-next-line import/first
+import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
+// eslint-disable-next-line import/first
+import { SNAP_ID, metricRow, overviewPayload, slicePayload, waitSettled, WAIT } from './insightSliceHarness';
+
+/** 现场 funnel 切片形状：10 行，BUS-007/008/017、USG-006/014/015 有值(STALE、值 0)，其余 NO_DATA。 */
+function funnelSlice(snapshotId = SNAP_ID) {
+  return slicePayload(
+    'funnel',
+    [
+      metricRow({ metricId: 'BUS-007', displayName: '提示问触发次数', value: 0, sampleSize: 3 }),
+      metricRow({ metricId: 'BUS-008', displayName: '提示问命中商户次数', value: 0, sampleSize: 3 }),
+      metricRow({ metricId: 'BUS-017', displayName: '搜索结果卡曝光次数', value: 0, sampleSize: 3 }),
+      metricRow({ metricId: 'USG-006', displayName: '用户激活数', value: 0, sampleSize: 3 }),
+      metricRow({ metricId: 'USG-014', displayName: '用户任务完成数', value: 0, sampleSize: 3 }),
+      metricRow({ metricId: 'USG-015', displayName: '用户关键动作数', value: 0, sampleSize: 3 }),
+      metricRow({
+        metricId: 'BUS-009',
+        displayName: '办理启动次数',
+        value: null,
+        sampleSize: 0,
+        queryStatus: 'NO_DATA',
+        ruleStatus: 'NO_OBSERVATION',
+      }),
+      metricRow({
+        metricId: 'BUS-012',
+        displayName: '业务跳转次数',
+        value: null,
+        sampleSize: 0,
+        queryStatus: 'NO_DATA',
+        ruleStatus: 'NO_OBSERVATION',
+      }),
+      metricRow({
+        metricId: 'BUS-002',
+        displayName: '业务成功数',
+        value: null,
+        sampleSize: 0,
+        queryStatus: 'NO_DATA',
+        ruleStatus: 'NO_OBSERVATION',
+      }),
+      metricRow({
+        metricId: 'BUS-003',
+        displayName: '转兜底次数',
+        value: null,
+        sampleSize: 0,
+        queryStatus: 'NO_DATA',
+        ruleStatus: 'NO_OBSERVATION',
+      }),
+    ],
+    snapshotId
+  );
+}
+
+/** 目录覆盖：BUS-020 的真实状态（`WAITING_EXTERNAL`）—— 等待卡文案必须读它。 */
+function coverageWithBus020() {
+  return [
+    {
+      metricId: 'BUS-020',
+      displayName: '外部真实办结率',
+      catalogStatus: 'AVAILABLE',
+      queryStatus: 'WAITING_EXTERNAL',
+      ruleStatus: 'SCANNED_UNDEFINED',
+      value: null,
+      unit: '1',
+      displayUnit: '%',
+      sampleSize: 0,
+      sliceCount: 0,
+      thresholdStatus: 'UNKNOWN',
+      reason: '等待外部系统回传办结真值',
+      responsibilityDomain: '业务研发',
+    },
+  ];
+}
+
+function renderFunnel(snapshotId = SNAP_ID, coverage = coverageWithBus020()) {
+  const overview = overviewPayload(snapshotId);
+  overview.coverage = coverage;
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockResolvedValue(funnelSlice(snapshotId));
+  return render(
+    <InsightSnapshotProvider range="24h">
+      <FunnelTab />
+    </InsightSnapshotProvider>
+  );
+}
+
+beforeEach(() => {
+  mocks.fetchInsightSnapshot.mockReset();
+  mocks.refreshInsightSnapshot.mockReset();
+  mocks.fetchInsightTab.mockReset();
+  mocks.fetchConversionFunnel.mockReset();
+  mocks.refreshInsightSnapshot.mockResolvedValue({});
+  mocks.fetchConversionFunnel.mockResolvedValue({});
+});
+
+test('P2-5 不再调用旧漏斗接口（运行态全 0 空壳），只消费 v2 切片', async () => {
+  renderFunnel();
+  await waitSettled('funnel-tab');
+
+  expect(mocks.fetchInsightTab).toHaveBeenCalled();
+  expect(mocks.fetchInsightTab.mock.calls[0][0]).toBe('funnel');
+  expect(mocks.fetchConversionFunnel).not.toHaveBeenCalled();
+});
+
+test('P2-5 逐阶段求和 280 与错误口径 4/280 得到的 1.4% 都不得出现', async () => {
+  const { container } = renderFunnel();
+  await waitSettled('funnel-tab');
+
+  expect(container.textContent).not.toContain('280');
+  expect(container.textContent).not.toContain('1.4%');
+});
+
+test('P2-5 不再出现「总进入 / 总放弃 / 整体放弃率」三张卡（无 cohort 合同即不给总进入）', async () => {
+  renderFunnel();
+  await waitSettled('funnel-tab');
+
+  // 旧实现的三个量都建立在「同一批人逐级收敛」这一未成立的假设上
+  expect(screen.queryByText('总进入')).not.toBeInTheDocument();
+  expect(screen.queryByText('总放弃')).not.toBeInTheDocument();
+  expect(screen.queryByText('整体放弃率')).not.toBeInTheDocument();
+});
+
+test('P2-5 各环节作并列线索呈现，行数等于切片行数，并明说不是同一批人、不求和', async () => {
+  const { container } = renderFunnel();
+  await waitSettled('funnel-tab');
+
+  const table = screen.getByTestId('funnel-lineage-table');
+  expect(table.getAttribute('data-row-count')).toBe('10');
+  // 文案里有 <b> 包裹，逐节点断言会被标签拆开，故整体看容器文本
+  expect(container.textContent).toContain('同一批人逐级收敛');
+  expect(container.textContent).toContain('不给出总转化率，也不把各行数值相加');
+});
+
+test('P2-5 三块需要合同才能画的图位显式等待，不用替代图填充', async () => {
+  renderFunnel();
+  await waitSettled('funnel-tab');
+
+  const gaps = screen.getByTestId('funnel-contract-gaps');
+  expect(gaps.getAttribute('data-count')).toBe('3');
+  expect(screen.getByTestId('funnel-cohort-waiting')).toBeInTheDocument();
+  expect(screen.getByTestId('funnel-settle-waiting')).toBeInTheDocument();
+  expect(screen.getByTestId('funnel-churn-waiting')).toBeInTheDocument();
+  // 旧实现画的 ECharts 漏斗（运行态一直是空壳）不得再出现
+  expect(screen.queryByTestId('echart-stub')).not.toBeInTheDocument();
+});
+
+test('P2-5 BUS-020 的等待原因取自目录真实状态，不是写死文案', async () => {
+  renderFunnel();
+  await waitSettled('funnel-tab');
+
+  const card = screen.getByTestId('funnel-settle-waiting');
+  expect(card.textContent).toContain('WAITING_EXTERNAL');
+  expect(card.textContent).toContain('等待外部系统回传办结真值');
+});
+
+test('P2-5 BUS-020 若不在目录覆盖里，必须说「目录未找到」而不是编一个状态', async () => {
+  renderFunnel(SNAP_ID, []);
+  await waitSettled('funnel-tab');
+
+  expect(screen.getByTestId('funnel-settle-waiting').textContent).toContain(
+    '目录中未找到 BUS-020'
+  );
+});
+
+test('P2-5 全部行超出新鲜度 SLA 时给横幅，说明不得据此判定漏斗断点', async () => {
+  renderFunnel();
+  await waitSettled('funnel-tab');
+
+  // 现场 6 行有值全是 STALE_REFERENCE_ONLY，另 4 行 NO_DATA ⇒ 并非全 STALE
+  expect(screen.getByTestId('funnel-tab').getAttribute('data-all-stale')).toBe('0');
+  expect(screen.queryByTestId('funnel-stale-banner')).not.toBeInTheDocument();
+});
+
+test('P2-5 全 STALE 的窗口必须出横幅（不得让过期点看起来像当前转化）', async () => {
+  const rows = funnelSlice().metrics.map((row) =>
+    row.value == null
+      ? { ...row, value: 0, queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' }
+      : row
+  );
+  const overview = overviewPayload(SNAP_ID);
+  overview.coverage = coverageWithBus020();
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockResolvedValue(slicePayload('funnel', rows));
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <FunnelTab />
+    </InsightSnapshotProvider>
+  );
+  await waitFor(() => {
+    expect(screen.getByTestId('funnel-tab').getAttribute('data-loading')).toBe('0');
+  }, WAIT);
+
+  expect(screen.getByTestId('funnel-tab').getAttribute('data-all-stale')).toBe('1');
+  expect(screen.getByTestId('funnel-stale-banner')).toBeInTheDocument();
+});
+
+test('P2-5 本窗口径摘要：判定档为 none（有值但无可产出结论的规则）', async () => {
+  renderFunnel();
+  await waitSettled('funnel-tab');
+
+  const readiness = screen.getByTestId('funnel-readiness');
+  // ★ 现场 6 行有值全是 STALE_REFERENCE_ONLY ⇒ 后端的可判定规则数为 0。
+  //   这正是不许前端「数带 ruleId 的行数」的原因：那会得出「可自动判定 10 项」的假结论。
+  expect(readiness.getAttribute('data-verdict')).toBe('none');
+  expect(readiness.getAttribute('data-with-value')).toBe('6');
+  expect(readiness.getAttribute('data-rule-defined')).toBe('0');
+  expect(screen.getByTestId('funnel-verdict').textContent).toContain('没有');
+});
+
+test('P2-5 判定档只信后端的 ruleDefined：切片报 2 条可判定时必须照实显示 auto', async () => {
+  const overview = overviewPayload(SNAP_ID);
+  overview.coverage = coverageWithBus020();
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockResolvedValue(slicePayload('funnel', funnelSlice().metrics, SNAP_ID, 2));
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <FunnelTab />
+    </InsightSnapshotProvider>
+  );
+  await waitSettled('funnel-tab');
+
+  const readiness = screen.getByTestId('funnel-readiness');
+  expect(readiness.getAttribute('data-verdict')).toBe('auto');
+  expect(readiness.getAttribute('data-rule-defined')).toBe('2');
+  expect(screen.getByTestId('funnel-verdict').textContent).toContain('可自动判定 2 项');
+});
+
+test('P2-5 摘要里的信封带出快照 ID 与目录/规则版本，便于跨页对账', async () => {
+  renderFunnel();
+  await waitSettled('funnel-tab');
+
+  const envelope = screen.getByTestId('funnel-envelope').textContent;
+  expect(envelope).toContain(SNAP_ID);
+  expect(envelope).toContain('2026-09-14.8');
+  expect(envelope).toContain('aiins-rules-2026-09-17.2');
+});
+
+test('P2-5 取数失败：显式区分「没拿到数」与「本窗没有转化」', async () => {
+  const overview = overviewPayload(SNAP_ID);
+  overview.coverage = coverageWithBus020();
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockRejectedValue(new Error('boom'));
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <FunnelTab />
+    </InsightSnapshotProvider>
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId('funnel-error')).toBeInTheDocument();
+  }, WAIT);
+  expect(screen.getByTestId('funnel-error').textContent).toContain(
+    '不代表「本窗没有转化发生」'
+  );
+});
+
+test('P2-5 切片与页头快照 ID 不一致时给窗口提示，不静默混用两套数据', async () => {
+  const overview = overviewPayload(SNAP_ID);
+  overview.coverage = coverageWithBus020();
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockResolvedValue(funnelSlice('snap-other-window'));
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <FunnelTab />
+    </InsightSnapshotProvider>
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId('funnel-tab').getAttribute('data-loading')).toBe('0');
+  }, WAIT);
+  expect(screen.getByTestId('funnel-window-mismatch')).toBeInTheDocument();
+});
+
+test('P2-5 加载中不显示任何「有值」结论（LOADING 与 NO_DATA 必须分开）', async () => {
+  const overview = overviewPayload(SNAP_ID);
+  overview.coverage = coverageWithBus020();
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockReturnValue(new Promise(() => {}));
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <FunnelTab />
+    </InsightSnapshotProvider>
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId('funnel-tab').getAttribute('data-loading')).toBe('1');
+  }, WAIT);
+  const readiness = screen.getByTestId('funnel-readiness');
+  // 加载中 attr 为空串，不是 0 —— 否则「还没到」会被读成「确实是 0」
+  expect(readiness.getAttribute('data-with-value')).toBe('');
+  expect(screen.getByTestId('funnel-verdict').textContent).toContain('尚未取到');
+});

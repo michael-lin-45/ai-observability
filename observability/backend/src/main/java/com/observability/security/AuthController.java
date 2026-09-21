@@ -1,0 +1,66 @@
+package com.observability.security;
+
+import com.observability.dto.ApiResponse;
+import com.observability.security.dto.AuthUserResponse;
+import com.observability.security.dto.ChangePasswordRequest;
+import com.observability.security.dto.CsrfResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+/** Authentication/session API; business/user administration APIs belong to later tasks. */
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+
+    private final SecuritySessionService sessionService;
+
+    public AuthController(SecuritySessionService sessionService) {
+        this.sessionService = sessionService;
+    }
+
+    @GetMapping("/csrf")
+    public ApiResponse<CsrfResponse> csrf(CsrfToken csrfToken, HttpServletRequest request) {
+        Object rawToken = request.getAttribute(SpaCsrfTokenRequestHandler.RAW_TOKEN_ATTRIBUTE);
+        String token = rawToken instanceof String raw ? raw : csrfToken.getToken();
+        return ApiResponse.ok(new CsrfResponse(token, csrfToken.getHeaderName(),
+                csrfToken.getParameterName()));
+    }
+
+    @GetMapping("/me")
+    public ApiResponse<AuthUserResponse> me(@AuthenticationPrincipal CurrentUserPrincipal principal) {
+        return ApiResponse.ok(AuthUserResponse.from(principal));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<ApiResponse<?>> changePassword(
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            @RequestBody ChangePasswordRequest request,
+            HttpServletRequest httpRequest) {
+        try {
+            sessionService.changePassword(principal, request.oldPassword(), request.newPassword(), httpRequest);
+            return ResponseEntity.ok(ApiResponse.ok(Map.of("changed", true)));
+        } catch (IllegalArgumentException ex) {
+            // Deliberately do not echo which password rule failed or any
+            // supplied secret into the response or logs.
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400001, "PASSWORD_CHANGE_INVALID"));
+        }
+    }
+
+    /** Explicitly keep logout POST-only; the actual POST is handled by LogoutFilter. */
+    @GetMapping("/logout")
+    public ResponseEntity<ApiResponse<?>> getLogoutIsNotAllowed() {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(ApiResponse.error(405001, "METHOD_NOT_ALLOWED"));
+    }
+}

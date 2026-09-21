@@ -67,7 +67,9 @@ const DEFAULT_RANGE_KEY = '24h';
 
 const DATA_BUCKETS = [
   { key: 'FRESH', label: '新鲜', color: '#1677ff', bg: '#e6f4ff', border: '#91caff' },
-  { key: 'EMPTY', label: '无数据/陈旧', color: '#ad6800', bg: '#fffbe6', border: '#ffe58f' },
+  { key: 'EMPTY', label: '无数据', color: '#ad6800', bg: '#fffbe6', border: '#ffe58f' },
+  // ★ 0919 全景审核 PANO-6：「陈旧（有值但过期）」不再并进「无数据」（PANO-6 之模型侧同源修改）
+  { key: 'STALE', label: '陈旧', color: '#874d00', bg: '#fff7e6', border: '#ffd591' },
   { key: 'UNAVAILABLE', label: '不可用', color: '#cf1322', bg: '#fff2f0', border: '#ffccc7' },
   { key: 'WAITING', label: '等待', color: '#ad4e00', bg: '#fff7e6', border: '#ffd591' },
 ];
@@ -77,6 +79,22 @@ const THRESHOLD_BUCKETS = [
   { key: 'WARN', label: '预警', color: '#d48806', bg: '#fffbe6', border: '#ffe58f' },
   { key: 'RISK', label: '异常', color: '#cf1322', bg: '#fff2f0', border: '#ffccc7' },
 ];
+
+/**
+ * 读取深链参数 `?metricId=`（P3）。
+ *
+ * ★ 用 `window.location.search` 而不是 `useSearchParams`：本页的既有单测在**无 Router**
+ *   的环境下渲染它，而深链只在「进入本页」时需要读一次。
+ * ★ 只认 `metricId`；空串按「没有深链」处理（`?metricId=` 不该打开任何东西）。
+ */
+function readDeepLinkMetricId() {
+  if (typeof window === 'undefined' || !window.location || !window.location.search) {
+    return null;
+  }
+  const value = new URLSearchParams(window.location.search).get('metricId');
+  const trimmed = value == null ? '' : value.trim();
+  return trimmed === '' ? null : trimmed;
+}
 
 function formatValue(value, digits = 2) {
   return formatChartNumber(value, digits);
@@ -227,7 +245,7 @@ function StatusAlert({ entry, view, onRetry }) {
 }
 
 function DetailModalBody({ entry, view, range, onRetry }) {
-  const { result, current, deltaPct, points, presentation, direction, digits, unit, classification, requiresDimensionSelection, seriesCount } = view;
+  const { result, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification, requiresDimensionSelection, seriesCount } = view;
   const delta = deltaSemantic(deltaPct, direction);
   const freshness = result?.freshnessSeconds >= 0 ? `${result.freshnessSeconds}s` : '—';
   const updated = result?.sourceUpdatedAt ? new Date(result.sourceUpdatedAt).toLocaleString('zh-CN', { hour12: false }) : '—';
@@ -236,11 +254,13 @@ function DetailModalBody({ entry, view, range, onRetry }) {
     <div data-testid="detail-modal-body">
       <div style={{ display: 'flex', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f0f5ff', borderRadius: 8 }}>
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>当前值</div>
+          {/* PANO-2：标签随聚合口径变化（窗口合计/均值/峰值…），不再一律叫「当前值」 */}
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{valueLabel}</div>
           <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'JetBrains Mono',monospace" }}>{formatValue(current, digits)} <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{unit}</span></div>
         </div>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f6ffed', borderRadius: 8 }}>
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>窗口变化</div>
+          {/* PANO-1：口径已改为末桶 vs 首个非零桶（窗内趋势），不是跨窗环比 */}
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }} title="本窗口内末桶相对首个非零桶的变化，不是与上一周期比较">窗内趋势</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: delta.color }}>{delta.text}</div>
         </div>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: presentation.bg, borderRadius: 8 }}>
@@ -322,6 +342,12 @@ export default function MetricsMonitorPage() {
   const [governanceOpen, setGovernanceOpen] = useState(false);
   const [detailEntry, setDetailEntry] = useState(null);
   const lastTriggerRef = useRef(null);
+  // ★ 深链入口（P3）：`/catalog?metricId=RUN-001` 必须真的落到那个指标上。
+  //   读取 `window.location.search` 而不用 `useSearchParams`：本页允许在**无 Router** 的
+  //   环境下渲染（既有单测就是这样），而深链参数只在「进入本页时」需要读一次。
+  const [deepLinkId, setDeepLinkId] = useState(() => readDeepLinkMetricId());
+  const [deepLinkMissing, setDeepLinkMissing] = useState(null);
+  const handledDeepLinkRef = useRef(null);
 
   // 周期完全跟随顶栏全局控件；历史/非法值回落到默认 24h
   const rangeKey = SUPPORTED_RANGES.has(state.timeRange) ? state.timeRange : DEFAULT_RANGE_KEY;
@@ -347,7 +373,7 @@ export default function MetricsMonitorPage() {
   );
 
   const dataCounts = useMemo(() => {
-    const counts = { FRESH: 0, EMPTY: 0, UNAVAILABLE: 0, WAITING: 0 };
+    const counts = { FRESH: 0, EMPTY: 0, STALE: 0, UNAVAILABLE: 0, WAITING: 0 };
     catalog.forEach((entry) => {
       counts[dataBucketFor(views[entry.metricId].classification.dataState)] += 1;
     });
@@ -385,7 +411,7 @@ export default function MetricsMonitorPage() {
       return [...list].sort((left, right) =>
         Math.abs(views[right.metricId].deltaPct ?? -Infinity) - Math.abs(views[left.metricId].deltaPct ?? -Infinity));
     }
-    const rank = { RISK: 0, WARN: 1, UNAVAILABLE: 2, WAITING: 3, EMPTY: 4, OK: 5, FRESH: 6 };
+    const rank = { RISK: 0, WARN: 1, UNAVAILABLE: 2, WAITING: 3, EMPTY: 4, STALE: 5, OK: 6, FRESH: 7 };
     return [...list].sort((left, right) => {
       const leftView = views[left.metricId];
       const rightView = views[right.metricId];
@@ -428,6 +454,28 @@ export default function MetricsMonitorPage() {
     setDetailEntry(entry);
   }, []);
 
+  /**
+   * 深链落地：`/catalog?metricId=RUN-001` ⇒ 打开该指标明细，并把 ID 填进搜索框
+   * （关掉弹窗后仍能看到它，而不是回到 96 项全量里再找一遍）。
+   *
+   * ★ 只处理一次（`handledDeepLinkRef`）：否则每次目录刷新都会重新弹窗。
+   * ★ 目标不在目录时**必须显式提示** —— 静默什么都不做，与「链接本来就是死的」
+   *   在页面上的表现完全一样（I-56 的教训）。
+   */
+  useEffect(() => {
+    if (!deepLinkId || loading || catalog.length === 0) return;
+    const entry = catalog.find((item) => item.metricId === deepLinkId);
+    if (!entry) {
+      setDeepLinkMissing(deepLinkId);
+      return;
+    }
+    setDeepLinkMissing(null);
+    if (handledDeepLinkRef.current === deepLinkId) return;
+    handledDeepLinkRef.current = deepLinkId;
+    setSearch(deepLinkId);
+    openDetail(entry, null);
+  }, [deepLinkId, catalog, loading, openDetail]);
+
   const closeDetail = useCallback(() => setDetailEntry(null), []);
   const returnFocus = useCallback(() => {
     lastTriggerRef.current?.focus?.();
@@ -444,6 +492,18 @@ export default function MetricsMonitorPage() {
 
   return (
     <div data-testid="metrics-monitor-page" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* ★ 深链结果必须显式交代（P3）：`/catalog?metricId=X` 的目标若不在当前目录，
+          静默什么都不做，会与「链接本来就是死链」表现出完全一样的结果 ——
+          那正是 `/metrics?metricId=…` 那条死链长期没被发现的原因（I-56）。 */}
+      {deepLinkMissing && (
+        <Alert
+          type="warning"
+          showIcon
+          data-testid="metric-deeplink-missing"
+          message={`深链目标 ${deepLinkMissing} 不在当前目录或已被隐藏，未打开明细`}
+          description="请到「指标字典」核对该 ID 是否存在；本提示不代表该指标没有数据。"
+        />
+      )}
       <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'linear-gradient(90deg,#f0f7ff,#fff)', border: '1px solid #e6ebf0', borderRadius: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: error ? '#ff4d4f' : loading ? '#faad14' : '#52c41a' }} />
@@ -458,10 +518,13 @@ export default function MetricsMonitorPage() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>数据</span>
-          {DATA_BUCKETS.map((item) => {
+          {/* ★ 0919 全景审核 PANO-4（I-16 同族）：批量未落定时 results={} ⇒
+              `catalogDataState` 会把约 90 项判成「不可用」，筹码在加载中就摆出吓人的红数。
+              落定前不显示任何计数——「还没查」不能画成「查了都挂了」。 */}
+          {!loading || Object.keys(results).length > 0 ? DATA_BUCKETS.map((item) => {
             const filter = `data:${item.key}`;
             return <FilterChip key={item.key} item={item} count={dataCounts[item.key]} active={statusFilter === filter} testId={`data-chip-${item.key}`} onClick={() => setStatusFilter(statusFilter === filter ? null : filter)} />;
-          })}
+          }) : <span data-testid="data-chips-pending" style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>数据状态统计中…</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>阈值</span>
@@ -487,7 +550,9 @@ export default function MetricsMonitorPage() {
         <Segmented size="small" value={sortBy} onChange={setSortBy} options={SORT_OPTIONS} />
         <Input.Search allowClear placeholder="搜索指标名称 / ID / 口径" style={{ flex: 1, minWidth: 200, maxWidth: 360 }} onChange={(event) => setSearch(event.target.value)} />
         <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-          已查询 <b data-testid="query-count">{catalog.length}/{catalog.length}</b> · 当前展示 <b data-testid="display-count">{displayPlan.visible.length + displayPlan.governanceDrawer.length}</b> 项 · 命中 <b data-testid="hit-count">{hitCount}</b> 个
+          {/* ★ 0919 全景审核 PANO-5（I-16 同族）：旧写法 `{catalog.length}/{catalog.length}` 是恒等式，
+              batch 报错/在飞时都照样显示 96/96，把「没查完」冒充「全部查过」。分子改为**实际拿到结果数**。 */}
+          已查询 <b data-testid="query-count">{Math.min(Object.keys(results).length, catalog.length)}/{catalog.length}</b> · 当前展示 <b data-testid="display-count">{displayPlan.visible.length + displayPlan.governanceDrawer.length}</b> 项 · 命中 <b data-testid="hit-count">{hitCount}</b> 个
         </span>
       </div>
 
@@ -507,7 +572,7 @@ export default function MetricsMonitorPage() {
 
       <Spin spinning={loading}>
         {filtered.length === 0 ? (
-          <Empty description={search ? '没有命中指标，换一个关键词试试' : catalog.length ? '该筛选条件暂无指标' : '指标目录暂不可用'} style={{ padding: 40 }} />
+          <Empty description={search ? '没有命中指标，换一个关键词试试' : catalog.length ? '该筛选条件暂无指标' : loading ? '指标目录加载中…' : '指标目录暂不可用'} style={{ padding: 40 }} />
         ) : sortBy === 'dim' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {groupedByDim.map((group) => {

@@ -127,7 +127,11 @@ function DashboardPage() {
       )}
       {zones.filter(isDashboardZoneVisible).map((zone) => {
         if (zone.kind === 'diagnosis') {
-          return <DiagnosisInsightStrip key={zone.id} insight={diagnosis} />;
+          /* ★ 落定信号必须由父级传入（2026-09-18）：`diagnosis` 是 `useMemo` 的产物，
+             首屏（数据未到）就是一个非 null 对象 ⇒ 子组件无法靠 `insight == null`
+             判断"数据到没到"，会把加载中误读成"确实没有行"。
+             `loading` 在 `fetchMetricBatch` 前后翻转，才是真正的落定边界。 */
+          return <DiagnosisInsightStrip key={zone.id} insight={diagnosis} loading={loading} />;
         }
         return (
           <div key={zone.id}>

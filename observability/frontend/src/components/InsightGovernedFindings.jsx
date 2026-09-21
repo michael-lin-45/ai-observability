@@ -1,0 +1,473 @@
+import React from 'react';
+import Alert from 'antd/es/alert';
+import Card from 'antd/es/card';
+import Empty from 'antd/es/empty';
+import Spin from 'antd/es/spin';
+import { AuditOutlined } from '@ant-design/icons';
+import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { formatMetricValue, normalizeFindingLinks } from '../services/insightAdapters';
+import { formatObservedAge } from './InsightReadinessBar';
+import { InsightFindingActions } from './InsightFindingActions';
+import { sw } from '../utils/nav';
+
+/**
+ * InsightGovernedFindings — 受治理判定区（设计 39 §4.2 / §5「智能诊断」首期显示，P2-1）。
+ *
+ * 数据**全部**来自统一证据快照 v2，与 `InsightReadinessBar` 同源同窗（同一 `snapshotId`）。
+ * 本组件替代「智能诊断」Tab 里原来那套自有接口的异常口径，并解决 I-29 的真实故障：
+ * 运行态 24h 下 `thresholdStatus` 有 `RISK:4 / WARN:1`，但 `topInsights=0`
+ * —— 因为 `RISK/WARN` 全部落在 STALE 项上而被 §4.2 正确过滤，页面却**没有任何出口**
+ * 承载它们，于是异常区在真实数据下恒为空白，运维无法区分「确实没问题」与「压根判不了」。
+ *
+ * 三块分区，语义互斥且**禁止合并**：
+ *   ① 当前异常 Top5 —— 只含当窗新鲜、样本过门禁、越阈的项。这才是「当前告警」。
+ *   ② 仅历史参考   —— 越阈但最新点已过 SLA。**每行 `referenceOnly=true`，且没有 `severity`**
+ *                    （只有 `referenceSeverity`）。任何按 `severity` 排序/染色/计数的写法都
+ *                    拿不到值 —— 这是后端刻意设计的防误读闸门，不要在前端「补齐」它。
+ *   ③ 数据待办     —— 等待态/拿不到/无点/未定义/样本不足。是缺口与责任方，**不是业务异常**。
+ *
+ * ★ 三态纪律（I-16）：LOADING 期间不显示任何「已完成」数字；失败是说「没拿到数」，
+ *   绝不渲染成 0 条 / 空列表 —— 那会把「没拿到」谎报成「确实没有」。
+ *
+ * ── UI 重设计 2026-09-18 ────────────────────────────────────────────────────
+ * 本组件是主人反馈「一个格子那么多文字」最典型的现场：单条判定最多 8 段文字
+ * （严重度 / 指标 / 分类 · 责任方 / 当前值 · n / 结论 / 影响 / 建议 / 限制 / 复核条件），
+ * 八段**同字号同行距同字色**堆在一个浅色块里，一屏五行 = 40 段无层级文字。
+ * 本轮按「性质分档」重排（见 §15 类注释），**信息一条不删**：
+ *   头部（身份 + 当前值）→ 结论（唯一正文）→ 影响/建议（次级）→ 限制/复核（脚注）。
+ * 所有 `data-*` 挂点、所有文案**零改动** —— 本组件的挂点被 P0/P3/snapshot 三个 spec 依赖。
+ */
+export function InsightGovernedFindings() {
+  const {
+    loading,
+    error,
+    notices,
+    dataReadiness,
+    topInsights,
+    historicalReferences,
+    dataBacklog,
+    catalogVersion,
+    ruleVersion,
+    snapshotId,
+    window: snapshotWindow,
+    range,
+    reload,
+  } = useInsightSnapshot();
+
+  const withValue = dataReadiness ? dataReadiness.withValue : null;
+  const ruleDefined = dataReadiness ? dataReadiness.ruleDefined : null;
+
+  /**
+   * ★ 判据是「当窗可判定的规则数」，**不是** `topInsights.length === 0`。
+   *   现场 `fresh=2`（USG-016/017 是日批/周批，12h 年龄仍判 FRESH），若按 `fresh === 0`
+   *   判定，本提示在最需要它的场景下**根本不出现**（I-29 页面侧自踩过的坑）。
+   */
+  const cannotJudgeNow = withValue != null && withValue > 0 && ruleDefined === 0;
+  const referenceRows = Array.isArray(historicalReferences) ? historicalReferences : [];
+
+  if (loading) {
+    return (
+      <Card
+        size="small"
+        title={<Title />}
+        style={{ borderRadius: 8 }}
+        data-testid="governed-findings"
+        data-loading="1"
+      >
+        <div className="ix-hold">
+          <Spin size="small" />
+          <div className="ix-hold__meta" style={{ marginTop: 8 }}>
+            受治理判定加载中…（待统一快照返回）
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card
+        size="small"
+        title={<Title />}
+        style={{ borderRadius: 8 }}
+        data-testid="governed-findings"
+        data-loading="0"
+      >
+        <Alert
+          type="warning"
+          showIcon
+          message="受治理判定未取到数据"
+          description={
+            <span>
+              {error}
+              <div className="ix-note" style={{ marginTop: 6 }}>
+                此为「没拿到数」，不代表「确实没有数」；本区在拿到统一快照前不作任何结论。
+              </div>
+            </span>
+          }
+          action={<a onClick={() => reload()}>重试</a>}
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <Card
+      size="small"
+      title={<Title />}
+      extra={
+        /* ★ 这里**不能**用 `.ix-footnote`：那个类自带 `border-top` + `padding-top`，
+           放进 antd Card 的 `extra` 槽会在标题栏里画出一条多余横线。
+           信封信息要的是"等宽小字"，不是"页脚分隔"。 */
+        <span className="ix-mono-note" data-testid="governed-envelope">
+          {`快照 ${snapshotId || '—'} · 窗 ${range} · 目录 ${catalogVersion || '—'} · 规则 ${ruleVersion || '—'}`}
+        </span>
+      }
+      /* 顶部一条极浅蓝线曾用来标记「这是受治理区」。现在整页都用同一套卡片边框，
+         这圈蓝色描边反而让本卡与相邻卡**不同族**，而它并不是不同族的区块。 */
+      style={{ borderRadius: 8 }}
+      data-testid="governed-findings"
+      data-loading="0"
+      data-snapshot-id={snapshotId || ''}
+      data-current-count={topInsights.length}
+      data-reference-count={referenceRows.length}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* ① 当前异常 Top5 */}
+        <section data-testid="governed-current">
+          <SectionTitle
+            color="#ff4d4f"
+            text={`当前异常（Top ${Math.min(5, Math.max(topInsights.length, 0)) || 5}）`}
+          />
+          {topInsights.length > 0 ? (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+              data-testid="governed-current-list"
+            >
+              {topInsights.slice(0, 5).map((insight) => (
+                <CurrentRow key={String(insight.insightId || insight.metricId)} insight={insight} />
+              ))}
+            </div>
+          ) : (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                <span data-testid="governed-current-empty" style={{ fontSize: 12 }}>
+                  {cannotJudgeNow
+                    ? `本窗没有任何可形成当前结论的判定（自动判定 ${ruleDefined} 项，窗口内可取值 ${withValue} 项）`
+                    : '本窗没有越阈且可形成当前结论的项'}
+                </span>
+              }
+            />
+          )}
+        </section>
+
+        {/* ② 仅历史参考（I-29 ①） */}
+        <section data-testid="governed-references">
+          <SectionTitle
+            color="#fa8c16"
+            text={`仅历史参考（${referenceRows.length}）· 不得作为当前告警`}
+          />
+          {referenceRows.length > 0 ? (
+            <>
+              <div className="ix-banner" data-testid="governed-reference-warning" style={{ marginBottom: 8 }}>
+                以下各项的最新点均已超出新鲜度 SLA，仅用于交代「历史上曾经越阈」；
+                不得作为当前告警、不得据此处置，也不生成任何业务健康结论。
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {referenceRows.map((reference) => (
+                  <ReferenceRow key={reference.referenceId} reference={reference} />
+                ))}
+              </div>
+            </>
+          ) : (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                <span data-testid="governed-references-empty" style={{ fontSize: 12 }}>
+                  没有「曾越阈但已过期」的项
+                </span>
+              }
+            />
+          )}
+        </section>
+
+        {/* ③ 数据待办 */}
+        <section data-testid="governed-backlog">
+          <SectionTitle color="#1677ff" text="数据待办（缺口与责任方，非业务异常）" />
+          <BacklogTable backlog={dataBacklog} />
+        </section>
+
+        {notices.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message="快照契约提示"
+            description={
+              <ul data-testid="governed-notices" style={{ margin: 0, paddingLeft: 18, fontSize: 12 }}>
+                {notices.map((notice) => (
+                  <li key={notice}>{notice}</li>
+                ))}
+              </ul>
+            }
+          />
+        )}
+
+        <div className="ix-note">
+          {snapshotWindow
+            ? `同窗坐标 ${snapshotWindow.from} ~ ${snapshotWindow.to}（步长 ${snapshotWindow.step}）`
+            : '未取到窗口坐标'}
+          ；本区数值均可定位到同窗受治理指标 ID，逐项明细见「指标实时监控」。
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Title() {
+  return (
+    <span style={{ fontWeight: 600 }}>
+      <AuditOutlined style={{ color: '#1677ff', marginRight: 6 }} />
+      受治理判定（统一证据快照）
+    </span>
+  );
+}
+
+/**
+ * SectionTitle —— 分区标题。
+ *
+ * ★ 三块分区各用一色的竖条（异常红 / 参考琥珀 / 待办蓝）承担「这是哪一块」，
+ *   文字本身不带颜色 —— 彩色文字在灰阶正文里会与「严重度」抢语义：
+ *   原来 `<div style={{color}}>{text}</div>` 让「数据待办」这个**非异常**分区也长着蓝色标题。
+ */
+function SectionTitle({ color, text }) {
+  return (
+    <div className="ix-section" style={{ '--ix-section-accent': color }}>
+      <span className="ix-section__bar" aria-hidden="true" />
+      <span className="ix-section__title">{text}</span>
+    </div>
+  );
+}
+
+/** 当前异常行：只有 `severity` 为 HIGH/MEDIUM/LOW 的项才会走到这里（后端已按候选池过滤）。 */
+function CurrentRow({ insight }) {
+  const evidence = Array.isArray(insight.evidence) ? insight.evidence[0] || {} : {};
+  const severity = String(insight.severity || 'LOW').toUpperCase();
+  const tone = SEVERITY_TONE[severity] || SEVERITY_TONE.LOW;
+  const valueText = formatMetricValue(
+    typeof evidence.value === 'number' ? evidence.value : null,
+    evidence.unit,
+    evidence.displayUnit
+  );
+  const limitations = Array.isArray(insight.limitations) ? insight.limitations : [];
+
+  return (
+    <div
+      className="ix-finding"
+      data-testid={`governed-current-${insight.metricId}`}
+      data-severity={severity}
+      style={{ '--ix-accent': tone.solid }}
+    >
+      {/* 头行：严重度（多重） + 指标 ID（是谁） + 分类·责任方（找谁） + 当前值（凭什么判） */}
+      <div className="ix-finding__head">
+        <span className="ix-sev" style={{ background: tone.solid }}>
+          {severity}
+        </span>
+        <span className="ix-finding__id">{insight.metricId}</span>
+        <span className="ix-finding__meta">
+          {insight.category}
+          {insight.ownerDomain ? ` · 责任方 ${insight.ownerDomain}` : ''}
+        </span>
+        <span className="ix-finding__value">
+          {evidence.statistic} {valueText}
+          {evidence.sampleSize != null ? ` · n=${evidence.sampleSize}` : ''}
+        </span>
+      </div>
+
+      {/* 结论：本行唯一的正文，给最实的字色 */}
+      <div className="ix-finding__conclusion">{insight.conclusion}</div>
+
+      {insight.impact && <div className="ix-finding__line">影响：{insight.impact}</div>}
+      {insight.recommendedAction && (
+        <div className="ix-finding__line">建议：{insight.recommendedAction}</div>
+      )}
+      {limitations.length > 0 && (
+        <div className="ix-finding__foot ix-finding__foot--warn">限制：{limitations.join('；')}</div>
+      )}
+      {/* 复核条件由**后端**唯一生成（含「连续 N 个窗口」这个策略数字与目录阈值），
+          前端只负责呈现 —— 页面各写一遍必然给出不同的关闭标准。 */}
+      {insight.reviewCondition && (
+        <div
+          className="ix-finding__foot"
+          data-testid={`governed-current-${insight.metricId}-review`}
+        >
+          {insight.reviewCondition}
+        </div>
+      )}
+      <InsightFindingActions
+        findingId={insight.insightId || `AIINS-${insight.metricId}`}
+        findingKind="CURRENT"
+        metricId={insight.metricId}
+        ruleId={insight.ruleId || null}
+        snapshotId={insight.snapshotId || null}
+        detectedAt={evidence.latestPointAt || null}
+        links={normalizeFindingLinks(insight.links)}
+        onNavigate={sw}
+      />
+    </div>
+  );
+}
+
+/**
+ * 仅历史参考行。
+ *
+ * ★ 渲染的是 `referenceSeverity` 而**不是** `severity` —— 后端参考分区没有 `severity` 字段。
+ *   若在此处写 `insight.severity || 'LOW'` 之类的兜底，就等于给历史点补出一个「当前严重度」，
+ *   把 I-29 的防误读闸门从内部拆掉。缺少该字段时应显示「参考」而不是任何严重度。
+ *
+ * ★ 视觉上也必须与「当前异常」区分：参考行用**描边**徽标（`.ix-sev--ghost`）+ 琥珀色条，
+ *   而当前异常用**实心**徽标 + 严重度色 —— 如果两族都用实心红/橙徽标，
+ *   运维扫一眼色就分不出哪条现在要动手。
+ */
+function ReferenceRow({ reference }) {
+  const evidence = reference.evidence && typeof reference.evidence === 'object' ? reference.evidence : {};
+  const valueText = formatMetricValue(
+    typeof evidence.value === 'number' ? evidence.value : null,
+    evidence.unit,
+    evidence.displayUnit
+  );
+  const ageText = reference.ageText || formatObservedAge(reference.ageSeconds) || '未知';
+  const isRisk = reference.thresholdStatus === 'RISK';
+
+  return (
+    <div
+      className="ix-finding"
+      data-testid={`governed-reference-${reference.metricId}`}
+      data-reference-only="1"
+      data-threshold-status={reference.thresholdStatus || ''}
+      style={{ '--ix-accent': '#fa8c16' }}
+    >
+      <div className="ix-finding__head">
+        <span className="ix-sev ix-sev--ghost" data-testid={`governed-reference-${reference.metricId}-badge`}>
+          仅历史参考
+        </span>
+        <span className="ix-finding__id">{reference.metricId}</span>
+        <span className="ix-finding__meta">
+          {reference.category}
+          {reference.ownerDomain ? ` · 责任方 ${reference.ownerDomain}` : ''}
+        </span>
+        <span className="ix-finding__value">
+          当时 {reference.thresholdStatus}（参考档 {reference.referenceSeverity}）· {evidence.statistic}{' '}
+          {valueText} · 最新点 {ageText}
+        </span>
+      </div>
+
+      <div className="ix-finding__conclusion">{reference.conclusion}</div>
+
+      {reference.recommendedAction && (
+        <div className="ix-finding__line">建议：{reference.recommendedAction}</div>
+      )}
+      {reference.reviewCondition && (
+        <div
+          className="ix-finding__foot"
+          data-testid={`governed-reference-${reference.metricId}-review`}
+        >
+          {reference.reviewCondition}
+        </div>
+      )}
+      {isRisk && (
+        <div className="ix-finding__foot">
+          注：「当时 RISK」是历史事实，不构成当前告警；排期请以恢复产出为先。
+        </div>
+      )}
+      {/* ★ 历史参考行**只给下钻链接，不给处置动作**：它没有「当前待办」语义，
+          给它一个「确认」按钮等于把历史事实升格成当前工单。
+          下钻仍是必要的 —— 运维要能一步查到该指标现在的样子（AIINS-E2E-02）。 */}
+      {normalizeFindingLinks(reference.links).length > 0 && (
+        <div
+          data-testid={`governed-reference-${reference.metricId}-links`}
+          style={{ marginTop: 4, display: 'flex', gap: 10, fontSize: 11 }}
+        >
+          {normalizeFindingLinks(reference.links).map((link) => (
+            <a
+              key={link.kind || link.href}
+              data-testid={`governed-reference-${reference.metricId}-link-${link.kind}`}
+              data-href={link.href}
+              onClick={() => sw(link.href)}
+            >
+              {link.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 数据待办表：六桶恒定存在，计数为 0 的桶不渲染（保留在契约里供对账）。 */
+function BacklogTable({ backlog }) {
+  if (!backlog) {
+    return (
+      <Alert
+        type="warning"
+        showIcon
+        data-testid="governed-backlog-missing"
+        message="未取到数据待办分区"
+        description="无法区分「指标缺口」与「业务健康」，因此本区不显示任何缺口计数。"
+      />
+    );
+  }
+  const rows = Array.isArray(backlog.rows) ? backlog.rows : [];
+  const nonEmpty = rows.filter((row) => row.count > 0);
+
+  return (
+    <div
+      data-testid="governed-backlog-table"
+      data-total={backlog.total}
+      data-bucketed={backlog.bucketed}
+      data-auto-judged={backlog.autoJudged}
+    >
+      {/* 对账说明：三个数相加 = 覆盖项数，据此核对缺口未被少算 */}
+      <div className="ix-note" style={{ marginBottom: 8 }}>
+        目录覆盖 {backlog.total == null ? '—' : backlog.total} 项；缺口 {backlog.bucketed == null ? '—' : backlog.bucketed} 项；
+        另 {backlog.autoJudged == null ? '—' : backlog.autoJudged} 项可自动判定、无需处理
+        （三者相加恒等于覆盖项数，据此可核对缺口未被少算）。
+      </div>
+      {nonEmpty.length === 0 ? (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={<span style={{ fontSize: 12 }}>没有登记中的缺口</span>}
+        />
+      ) : (
+        <div className="ix-backlog">
+          {nonEmpty.map((row) => (
+            <div
+              className="ix-backlog__row"
+              key={row.key}
+              data-testid={`governed-backlog-${row.key}`}
+              data-count={row.count}
+            >
+              <span className="ix-backlog__count">{row.count}</span>
+              <div style={{ minWidth: 0 }}>
+                <div className="ix-backlog__label">{row.label}</div>
+                <div className="ix-backlog__meta">
+                  {row.ownersText ? `责任域：${row.ownersText}` : '责任域未标注'}
+                  {row.metricIds.length > 0 ? ` · 例：${row.metricIds.slice(0, 4).join('、')}` : ''}
+                </div>
+                {row.nextStep && <div className="ix-backlog__next">下一步：{row.nextStep}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SEVERITY_TONE = {
+  HIGH: { bg: '#fff2f0', border: '#ffccc7', solid: '#ff4d4f' },
+  MEDIUM: { bg: '#fff7e6', border: '#ffe7ba', solid: '#fa8c16' },
+  LOW: { bg: '#e6f7ff', border: '#91d5ff', solid: '#1677ff' },
+};
+
+export default InsightGovernedFindings;

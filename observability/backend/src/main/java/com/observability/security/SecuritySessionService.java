@@ -1,0 +1,208 @@
+package com.observability.security;
+
+import com.observability.model.AuthUser;
+import com.observability.model.SecurityAuditEvent;
+import com.observability.repository.AuthUserRepository;
+import com.observability.repository.SecurityAuditEventRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.session.SessionInformation;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/** Transactional authentication state transitions and session invalidation. */
+@Service
+public class SecuritySessionService {
+
+    public static final int MAX_FAILED_ATTEMPTS = 5;
+    public static final long LOCK_MINUTES = 15;
+
+    private final AuthUserRepository userRepository;
+    private final SecurityAuditEventRepository auditEventRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final PasswordPolicy passwordPolicy;
+    private final SessionRegistry sessionRegistry;
+
+    public SecuritySessionService(AuthUserRepository userRepository,
+                                  SecurityAuditEventRepository auditEventRepository,
+                                  PasswordEncoder passwordEncoder,
+                                  SessionRegistry sessionRegistry) {
+        this.userRepository = userRepository;
+        this.auditEventRepository = auditEventRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.passwordPolicy = new PasswordPolicy();
+        this.sessionRegistry = sessionRegistry;
+    }
+
+    @Transactional
+    public CurrentUserPrincipal recordLoginSuccess(Authentication authentication) {
+        CurrentUserPrincipal authenticated = authentication.getPrincipal() instanceof CurrentUserPrincipal principal
+                ? principal : null;
+        AuthUser user = authenticated == null
+                ? userRepository.findByUsername(authentication.getName()).orElseThrow()
+                : userRepository.findById(authenticated.getUserId()).orElseThrow();
+        Instant now = Instant.now();
+        user.setFailedAttempts(0);
+        user.setLockedUntil(null);
+        user.setLastLoginAt(now);
+        AuthUser saved = userRepository.saveAndFlush(user);
+        saveAudit(saved, "LOGIN_SUCCESS", "AUTH_USER", String.valueOf(saved.getId()), "SUCCESS",
+                "{\"source\":\"form-login\"}");
+        return CurrentUserPrincipal.from(saved);
+    }
+
+    @Transactional
+    public void recordLoginFailure(String username) {
+        String normalized = normalizeForAudit(username);
+        AuthUser user = normalized == null ? null : userRepository.findByUsername(normalized).orElse(null);
+        Instant now = Instant.now();
+        if (user == null) {
+            saveAudit(null, "LOGIN_FAILURE", "AUTH_USER", normalized, "DENIED",
+                    "{\"reason\":\"invalid-credentials\"}");
+            return;
+        }
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            saveAudit(user, "LOGIN_FAILURE", "AUTH_USER", String.valueOf(user.getId()), "DENIED",
+                    "{\"reason\":\"invalid-credentials\"}");
+            return;
+        }
+        if (user.getLockedUntil() != null && !user.getLockedUntil().isAfter(now)) {
+            user.setLockedUntil(null);
+            user.setFailedAttempts(0);
+        }
+        user.setFailedAttempts(user.getFailedAttempts() + 1);
+        if (user.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            user.setLockedUntil(now.plus(LOCK_MINUTES, ChronoUnit.MINUTES));
+        }
+        AuthUser saved = userRepository.saveAndFlush(user);
+        saveAudit(saved, "LOGIN_FAILURE", "AUTH_USER", String.valueOf(saved.getId()), "DENIED",
+                "{\"reason\":\"invalid-credentials\"}");
+    }
+
+    /**
+     * Changes a password in the same transaction as the security state and
+     * audit event.  Sessions are expired only in the transaction's afterCommit
+     * callback so a rollback cannot log a user out without changing the hash.
+     */
+    @Transactional
+    public void changePassword(CurrentUserPrincipal principal, String oldPassword,
+                               String newPassword, HttpServletRequest request) {
+        AuthUser user = userRepository.findById(principal.getUserId()).orElseThrow();
+        if (oldPassword == null || !passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
+            throw new IllegalArgumentException("old password is invalid");
+        }
+        passwordPolicy.validate(user.getUsername(), newPassword);
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw new IllegalArgumentException("new password must differ");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setMustChangePassword(false);
+        user.setPasswordChangedAt(Instant.now());
+        user.setAuthVersion(user.getAuthVersion() + 1);
+        AuthUser saved = userRepository.saveAndFlush(user);
+        saveAudit(saved, "PASSWORD_CHANGED", "AUTH_USER", String.valueOf(saved.getId()), "SUCCESS",
+                "{\"source\":\"self-service\"}");
+
+        Runnable invalidate = () -> expireSessions(principal);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidate.run();
+                }
+            });
+        } else {
+            invalidate.run();
+        }
+    }
+
+    /**
+     * Register a post-commit invalidation for users whose effective security
+     * state changed.  Registering before commit would create a dangerous
+     * split-brain state when the database transaction subsequently rolls back.
+     */
+    public void invalidateUsersAfterCommit(Collection<Long> userIds) {
+        Set<Long> ids = userIds == null ? Set.of() : new HashSet<>(userIds);
+        if (ids.isEmpty()) {
+            return;
+        }
+        Runnable invalidate = () -> expireUserIds(ids);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidate.run();
+                }
+            });
+        } else {
+            invalidate.run();
+        }
+    }
+
+    public void invalidateUserAfterCommit(Long userId) {
+        invalidateUsersAfterCommit(userId == null ? Set.of() : Set.of(userId));
+    }
+
+    private void expireSessions(CurrentUserPrincipal principal) {
+        for (SessionInformation information : sessionRegistry.getAllSessions(principal, true)) {
+            information.expireNow();
+        }
+        Authentication current = SecurityContextHolder.getContext().getAuthentication();
+        if (current != null && current.getPrincipal() instanceof CurrentUserPrincipal currentPrincipal
+                && currentPrincipal.equals(principal)) {
+            for (SessionInformation information : sessionRegistry.getAllSessions(currentPrincipal, true)) {
+                information.expireNow();
+            }
+        }
+    }
+
+    private void expireUserIds(Set<Long> userIds) {
+        for (Object candidate : sessionRegistry.getAllPrincipals()) {
+            if (!(candidate instanceof CurrentUserPrincipal principal)
+                    || principal.getUserId() == null || !userIds.contains(principal.getUserId())) {
+                continue;
+            }
+            for (SessionInformation information : sessionRegistry.getAllSessions(principal, true)) {
+                information.expireNow();
+            }
+        }
+    }
+
+    private void saveAudit(AuthUser actor, String action, String targetType, String targetId,
+                           String outcome, String detailsJson) {
+        auditEventRepository.save(SecurityAuditEvent.builder()
+                .eventId(UUID.randomUUID().toString())
+                .occurredAt(Instant.now())
+                .actorUserId(actor == null ? null : actor.getId())
+                .actorUsername(actor == null ? null : actor.getUsername())
+                .action(action)
+                .targetType(targetType)
+                .targetId(targetId)
+                .outcome(outcome)
+                .detailsJson(detailsJson)
+                .build());
+    }
+
+    private String normalizeForAudit(String username) {
+        if (username == null) {
+            return null;
+        }
+        try {
+            return passwordPolicy.normalizeUsername(username);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+}

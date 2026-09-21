@@ -3,6 +3,7 @@ import {
   applyMonitorHidden,
   buildDisplayPlan,
   classifyMetric,
+  dataBucketFor,
   formatChartNumber,
   pointValue,
   rangeToQuery,
@@ -492,6 +493,68 @@ test('monitor current for a counter represents the selected range, not the last 
     ]);
     expect(view.current).toBe(4364.67);
     expect(view.deltaPct).not.toBe(-100);
+  });
+
+  // ★ 0919 全景审核 PANO-1/PANO-2 回归守卫（设计 39 §8 I-74）。
+  test('compares bucket against bucket for in-window trend, not range total against first bucket', () => {
+    const view = toMetricView(
+      {
+        metricId: 'USG-005',
+        status: 'AVAILABLE',
+        semanticType: 'COUNT',
+        instrument: 'COUNTER',
+        displayUnit: '次',
+      },
+      {
+        status: 'FRESH',
+        thresholdStatus: 'UNKNOWN',
+        points: [
+          { timestamp: '2026-09-02T12:00:00.000Z', value: 100, tags: {} },
+          { timestamp: '2026-09-02T12:05:00.000Z', value: 200, tags: {} },
+          { timestamp: '2026-09-02T12:10:00.000Z', value: 300, tags: {} },
+        ],
+      },
+    );
+    // 窗口合计（current）仍是求和 600，但「窗内趋势」必须取末桶 vs 首个非零桶：
+    // 旧实现 (600-100)/100 = +500%，把 24h 总量与 5m 桶比，环比虚高数倍。
+    expect(view.current).toBe(600);
+    expect(view.deltaPct).toBeCloseTo(200, 6);
+    // PANO-2：窗口聚合值不得再统一叫「当前值」，求和口径必须标「窗口合计」。
+    expect(view.valueLabel).toBe('窗口合计');
+  });
+
+  test('labels the window aggregate by its aggregation kind', () => {
+    const latest = {
+      metricId: 'RUN-021',
+      status: 'AVAILABLE',
+      semanticType: 'GAUGE',
+      instrument: 'GAUGE',
+      displayUnit: '个',
+    };
+    const result = {
+      status: 'FRESH',
+      thresholdStatus: 'UNKNOWN',
+      points: [{ timestamp: NOW.toISOString(), value: 1.5, tags: {} }],
+    };
+    expect(toMetricView(latest, result).valueLabel).toBe('当前值');
+    expect(toMetricView(
+      { ...latest, aggregation: '窗口峰值 max' },
+      result,
+    ).valueLabel).toBe('窗口峰值');
+    expect(toMetricView(
+      { ...latest, semanticType: 'DISTINCT_COUNT' },
+      result,
+    ).valueLabel).toBe('窗口去重数');
+  });
+
+  test('keeps stale data in its own bucket instead of merging into empty', () => {
+    // PANO-6：后端把 STALE 与 NO_DATA 分开下发，前端分桶统计也不得合并
+    //（「查产出链路」与「查是否无活动」是两种运维动作，见设计 §4.2）。
+    expect(dataBucketFor('STALE')).toBe('STALE');
+    expect(dataBucketFor('NO_DATA')).toBe('EMPTY');
+    expect(dataBucketFor('FRESH')).toBe('FRESH');
+    expect(dataBucketFor('WAITING_SOURCE')).toBe('WAITING');
+    expect(dataBucketFor('UNAVAILABLE')).toBe('UNAVAILABLE');
   });
 });
 

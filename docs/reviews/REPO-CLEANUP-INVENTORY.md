@@ -193,8 +193,11 @@ tools/
 
 | 文件 | git | 判断 | 建议 |
 |---|---|---|---|
-| `src/main/resources/application - Copy.yml` | **已忽略**（已实测 `git check-ignore -v` → 命中 `.gitignore:143: * - Copy.*`） | **Windows 复制残留**（名字带空格且 `- Copy`） | **可删**（未入库，删了无痕） |
-| `src/main/resources/application--讯飞.yml` | 已忽略（`:188`） | 讯飞模型配置副本 | 保留（已忽略） |
+| ~~`src/main/resources/application - Copy.yml`~~ | **已于 0918 移出** → `config/snapshots/`（该目录已 gitignore，`.gitignore:166`） | Windows 复制残留，**含 10 个明文模型 API Key** | **保留在归档目录**：栈启动脚本按 `config\snapshots\` 优先、旧 `src\main\resources\` 兜底读取（见 `observability/scripts/start-observability-stack.ps1`）。`src/main/resources/` 下**已无此文件** |
+| ~~`src/main/resources/application--讯飞.yml`~~ | **已于 0918 移出** → `config/snapshots/` | 讯飞模型配置副本 | **保留在归档目录**；`src/main/resources/` 下**已无此文件** |
+| `config/snapshots/application - 0917.yml` | 随同归档 | 0917 配置快照（仅 1 个非空 key：`RAG_EMBEDDING_API_KEY`） | 保留；★ **刻意不作为栈启动脚本的候选** —— 回落它会只注入 1 个 key 且不打 WARN，变成「部分注入」的静默失败 |
+
+★ **不要再把配置快照放回 `src/main/resources/`**：那会让 `mvn` 把它复制进 `target/classes`，而两个 pom 的 `<directory>` 都用 `${maven.build.timestamp}` ⇒ **每次构建新建目录、旧目录永不清理**，于是每构建一次就多一份明文 key 副本（实测历史构建产物里已累积 **537 份**快照副本、其中 465 个文件带明文 key，清单见 `tmp/debug/plaintext-key-audit.txt`）。
 
 ### 4.3 `docs/` 根散落文件
 

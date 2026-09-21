@@ -31,7 +31,8 @@ function InsightEvidenceLine({ evidence, value, suffix = '' }) {
         <code key={metricId} style={{ color: '#595959', fontSize: 10 }}>{metricId}</code>
       ))}
       <span>
-        {evidence.source || 'unknown'} · 样本 {evidence.sampleSize ?? 0}
+        {/* 0919 全景审核 PANO-9：缺字段说「样本 —」，`?? 0` 会把「没给样本数」说成「样本为 0」（I-43 同族） */}
+        {evidence.source || 'unknown'} · 样本 {evidence.sampleSize ?? '—'}
       </span>
     </div>
   );

@@ -43,4 +43,16 @@ public class InvocationRecord {
 
     /** 典型错误（无则 null） */
     private String lastError;
+
+    /**
+     * 数据来源标记（★ 设计 39 §2.4 / I-04）。
+     *
+     * <p>`seed` = 演示固定台账（当前唯一来源，无调用级真实埋点）；
+     * `live` = 来自真实埋点/受治理指标的聚合。
+     *
+     * <p>必须逐行透出，前端据它显示 DEMO 标识，避免把 seed 当 live 汇总误导运维。
+     * 该字段是**诚实性契约**，接入真实埋点前不得改成 live。
+     */
+    @Builder.Default
+    private String provenance = "seed";
 }

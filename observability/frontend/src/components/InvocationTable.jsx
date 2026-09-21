@@ -21,12 +21,15 @@ const CATEGORY_COLOR = { rag: 'purple', tool: 'blue', skill: 'cyan', mcp: 'geekb
  * - dataSource: 原始调用记录数组（InvocationRecordMock 或 VO）
  * - showCategory: 是否显示「类别」列（默认 true；SKILL/MCP 单段可传 false）
  * - demo: mock 回退角标
+ * - emptyText: 空态文案（缺省「暂无调用数据」；真实/DEMO 分区需给出各自口径说明）
  */
-function InvocationTable({ dataSource = [], showCategory = true, demo = false }) {
+function InvocationTable({
+  dataSource = [], showCategory = true, demo = false, emptyText = '暂无调用数据',
+}) {
   const rows = toInvocationRows(dataSource);
 
   if (rows.length === 0) {
-    return <Empty description="暂无调用数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
+    return <Empty description={emptyText} image={Empty.PRESENTED_IMAGE_SIMPLE} />;
   }
 
   const columns = [

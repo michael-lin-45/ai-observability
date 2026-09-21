@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import Button from 'antd/es/button';
 import Card from 'antd/es/card';
 import Empty from 'antd/es/empty';
 import Space from 'antd/es/space';
@@ -7,25 +8,32 @@ import Statistic from 'antd/es/statistic';
 import Table from 'antd/es/table';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import { fetchInvocations } from '../api/client';
+import { splitByProvenance, summarizeInvocations } from '../services/insightAdapters';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 
 /**
  * 工具函数调用子视图（V23 B4 / 任务分解 M10）。
  *
  * 作为「外部调用」TAB 的「工具函数」分段内容。展示业务系统工具函数（crm / risk / ots / doc）
- * 的聚合指标与明细。不再内嵌图表，数据来自 GET /invocations?category=tool。
+ * 的聚合指标与明细。数据来自 GET /invocations?category=tool。
+ *
+ * ★ 数据来源分区（AIINS-P0-03 · 设计 39 §2.4 / §5.1）：
+ *   该接口当前返回 `InvocationRecordService.seed()` 固定台账（tool 段合计 5,010 次），
+ *   与真实运行无关。因此总调用/成功率/P95/错误率**只统计 `provenance === 'live'` 的记录**；
+ *   seed 隔离到 DEMO 区，默认折叠、不计入汇总。
  */
 function ToolCallTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [rows, setRows] = useState([]);
+  const [showDemo, setShowDemo] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await fetchInvocations('tool');
-      setRows(data || []);
+      setRows(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('[ToolCallTab] load failed:', err);
       setError(err.message || '工具函数调用数据加载失败');
@@ -38,28 +46,65 @@ function ToolCallTab() {
 
   useGlobalRefresh(loadData);
 
-  const totalCalls = rows.reduce((a, r) => a + (r.calls || 0), 0);
-  const totalSuccess = rows.reduce((a, r) => a + (r.success || 0), 0);
-  const totalFailed = rows.reduce((a, r) => a + (r.failed || 0), 0);
-  const successRate = totalCalls > 0 ? ((totalSuccess / totalCalls) * 100).toFixed(1) : '0.0';
-  const p95 = rows.length ? Math.max(...rows.map((r) => r.p95LatencyMs || 0)) : 0;
-  const errorRate = totalCalls > 0 ? ((totalFailed / totalCalls) * 100).toFixed(2) : '0.00';
+  const { live, demo } = splitByProvenance(rows);
+  const demoActive = showDemo && demo.length > 0;
+  const active = demoActive ? demo : live;
+
+  const summary = summarizeInvocations(active);
+  const totalCalls = summary.totalCalls;
+  const successRate = totalCalls > 0
+    ? ((summary.totalSuccess / totalCalls) * 100).toFixed(1)
+    : null;
+  // P95 取段内最大点级值，仅代表该批记录；无记录 ⇒ 不展示（不写 0ms）
+  // ★ 0919 全景审核 PANO-10：旧实现 `Number(r?.p95LatencyMs) || 0` 全 null 时会算出 0，
+  //   恰好违反了上面这行注释——先过滤再取 max，一条有效值都没有就是 null。
+  const p95Values = active
+    .map((r) => Number(r?.p95LatencyMs))
+    .filter((n) => Number.isFinite(n));
+  const p95 = p95Values.length > 0 ? Math.max(...p95Values) : null;
+  const errorRate = summary.errorRate == null ? null : summary.errorRate.toFixed(2);
 
   return (
     <Card size="small" title="工具函数调用">
       <ApiErrorAlert error={error} onRetry={loadData} />
       <Spin spinning={loading}>
         <Space wrap style={{ marginBottom: 12 }}>
-          <Statistic title="总调用" value={totalCalls} />
-          <Statistic title="成功率" value={successRate} suffix="%" valueStyle={{ color: '#52c41a' }} />
-          <Statistic title="P95 耗时" value={p95} suffix="ms" valueStyle={{ color: '#faad14' }} />
-          <Statistic title="错误率" value={errorRate} suffix="%" valueStyle={{ color: '#cf1322' }} />
+          <Statistic title="总调用" value={totalCalls == null ? '—' : totalCalls} />
+          <Statistic title="成功率" value={successRate == null ? '—' : successRate} suffix={successRate == null ? '' : '%'} valueStyle={{ color: '#52c41a' }} />
+          <Statistic title="P95 耗时" value={p95 == null ? '—' : p95} suffix={p95 == null ? '' : 'ms'} valueStyle={{ color: '#faad14' }} />
+          <Statistic title="错误率" value={errorRate == null ? '—' : errorRate} suffix={errorRate == null ? '' : '%'} valueStyle={{ color: '#cf1322' }} />
         </Space>
-        {rows.length === 0 && !loading ? (
+
+        {demo.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+              marginBottom: 12,
+              padding: '8px 10px',
+              background: '#fffbe6',
+              border: '1px solid #ffe7ba',
+              borderRadius: 6,
+            }}
+          >
+            <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', lineHeight: 1.6, flex: 1, minWidth: 220 }}>
+              {live.length > 0
+                ? `另有 ${demo.length} 条固定 DEMO 台账未计入上方汇总（调用级真实埋点接入前不参与统计）。`
+                : `工具函数调用级明细尚未接入真实埋点（AGT-016 / AGT-017 / AGT-018 等待来源），上方汇总无可用数据；下方 ${demo.length} 条为固定 DEMO 台账。`}
+            </span>
+            <Button size="small" onClick={() => setShowDemo((v) => !v)}>
+              {demoActive ? '隐藏 DEMO 台账' : `查看 DEMO 台账（${demo.length} 条）`}
+            </Button>
+          </div>
+        )}
+
+        {active.length === 0 && !loading ? (
           <Empty description="暂无工具函数调用" image={Empty.PRESENTED_IMAGE_SIMPLE} />
         ) : (
           <Table
-            dataSource={rows}
+            dataSource={active}
             rowKey="name"
             pagination={false}
             size="small"

@@ -3,14 +3,20 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.dto.BusinessEventAggRow;
 import com.observability.dto.BusinessEventIngestRequest;
+import com.observability.ingest.PublicBusinessEventRequest;
+import com.observability.ingest.PublicBusinessEventValidator;
 import com.observability.service.BusinessEventQueryService;
 import com.observability.service.BusinessEventService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
 import java.util.List;
@@ -72,7 +78,6 @@ public class BusinessEventController {
     }
 
     /** 前端埋点入库 */
-    @PostMapping
     public ApiResponse<Void> ingest(@RequestBody BusinessEventIngestRequest req) {
         String eventType = req.getEventType();
         if (!EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
@@ -181,8 +186,29 @@ public class BusinessEventController {
         }
     }
 
+    /**
+     * Strict compatibility adapter for the legacy anonymous path.  The direct
+     * service contract above remains available to existing Java callers, while
+     * HTTP input uses the same allowlist/length rules as the new public path.
+     */
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Void>> ingestPublic(@RequestBody PublicBusinessEventRequest request) {
+        String error = PublicBusinessEventValidator.validate(request);
+        if (error != null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(40001, error));
+        }
+        try {
+            boolean inserted = businessEventService.ingest(request);
+            return ResponseEntity.status(inserted ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                    .body(ApiResponse.ok(null, inserted ? "accepted" : "duplicate"));
+        } catch (Exception ignored) {
+            return ResponseEntity.internalServerError().body(ApiResponse.error(500, "ingest failed"));
+        }
+    }
+
     /** 聚合（按维度 groupBy） */
     @GetMapping("/agg")
+    @PreAuthorize("hasAuthority('OBS_METRICS_READ')")
     public ApiResponse<List<BusinessEventAggRow>> agg(
             @RequestParam String event,
             @RequestParam(required = false) String groupBy,
@@ -199,6 +225,7 @@ public class BusinessEventController {
 
     /** 事件计数（M1④ BusinessEventQueryService.getEventCount 直接透出） */
     @GetMapping("/count")
+    @PreAuthorize("hasAuthority('OBS_METRICS_READ')")
     public ApiResponse<Long> count(
             @RequestParam String event,
             @RequestParam(required = false) String from,

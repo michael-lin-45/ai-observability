@@ -548,3 +548,117 @@ CREATE TABLE IF NOT EXISTS metric_catalog_import_job (
     created_at TIMESTAMP NOT NULL,
     expires_at TIMESTAMP NOT NULL
 );
+
+-- ============================================================
+-- ★ P3 新增：洞察命中的人工处置审计（设计 39 §6 第 4 步）
+--   只记「操作留痕」，不触发任何自动执行或业务写入。
+--   `event_id` 唯一 ⇒ 前端重试不会写出两条；`detected_at` 是命中点时刻，
+--   处理时长 = 首次处置时刻 − detected_at，因此必须与操作同表存下来。
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS insight_finding_audit (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id VARCHAR(64) NOT NULL UNIQUE,
+    finding_id VARCHAR(96) NOT NULL,
+    finding_kind VARCHAR(16) NOT NULL,
+    metric_id VARCHAR(32),
+    rule_id VARCHAR(64),
+    snapshot_id VARCHAR(128),
+    detected_at TIMESTAMP,
+    action VARCHAR(24) NOT NULL,
+    actor VARCHAR(64),
+    note CLOB,
+    occurred_at TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ifa_finding ON insight_finding_audit(finding_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_ifa_time ON insight_finding_audit(occurred_at);
+
+-- ============================================================
+-- 用户登录与 RBAC 安全持久化（Task 1）
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS auth_user (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(64) NOT NULL,
+    display_name VARCHAR(128) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+    failed_attempts INT NOT NULL DEFAULT 0,
+    locked_until TIMESTAMP,
+    last_login_at TIMESTAMP,
+    password_changed_at TIMESTAMP NOT NULL,
+    auth_version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_auth_user_username UNIQUE (username)
+);
+CREATE INDEX IF NOT EXISTS idx_auth_user_enabled ON auth_user(enabled);
+CREATE INDEX IF NOT EXISTS idx_auth_user_locked_until ON auth_user(locked_until);
+
+CREATE TABLE IF NOT EXISTS auth_role (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    description VARCHAR(512),
+    system_role BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_auth_role_code UNIQUE (code)
+);
+
+CREATE TABLE IF NOT EXISTS auth_permission (
+    code VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(128) NOT NULL,
+    permission_group VARCHAR(64) NOT NULL,
+    description VARCHAR(512),
+    display_order INT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_auth_permission_group_order
+    ON auth_permission(permission_group, display_order);
+
+CREATE TABLE IF NOT EXISTS auth_user_role (
+    user_id BIGINT NOT NULL,
+    role_id BIGINT NOT NULL,
+    PRIMARY KEY (user_id, role_id),
+    CONSTRAINT fk_auth_user_role_user FOREIGN KEY (user_id)
+        REFERENCES auth_user(id) ON DELETE CASCADE,
+    CONSTRAINT fk_auth_user_role_role FOREIGN KEY (role_id)
+        REFERENCES auth_role(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_auth_user_role_role ON auth_user_role(role_id);
+
+CREATE TABLE IF NOT EXISTS auth_role_permission (
+    role_id BIGINT NOT NULL,
+    permission_code VARCHAR(64) NOT NULL,
+    PRIMARY KEY (role_id, permission_code),
+    CONSTRAINT fk_auth_role_permission_role FOREIGN KEY (role_id)
+        REFERENCES auth_role(id) ON DELETE CASCADE,
+    CONSTRAINT fk_auth_role_permission_permission FOREIGN KEY (permission_code)
+        REFERENCES auth_permission(code) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_auth_role_permission_permission
+    ON auth_role_permission(permission_code);
+
+CREATE TABLE IF NOT EXISTS security_audit_event (
+    event_id VARCHAR(64) PRIMARY KEY,
+    occurred_at TIMESTAMP NOT NULL,
+    actor_user_id BIGINT,
+    actor_username VARCHAR(64),
+    action VARCHAR(64) NOT NULL,
+    target_type VARCHAR(64),
+    target_id VARCHAR(128),
+    outcome VARCHAR(32) NOT NULL,
+    request_id VARCHAR(128),
+    client_ip VARCHAR(64),
+    details_json CLOB,
+    CONSTRAINT fk_security_audit_actor FOREIGN KEY (actor_user_id)
+        REFERENCES auth_user(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_security_audit_occurred_at
+    ON security_audit_event(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_security_audit_actor
+    ON security_audit_event(actor_user_id, occurred_at);

@@ -95,8 +95,26 @@ public class SatisfactionService {
         // 低分会话列表
         List<Map<String, Object>> lowScoreSessions = buildLowScoreSessions(sessions);
 
+        // ★ 会话级评价的**样本口径**（设计 39 §5.1「会话评分单独标会话评价，显示已评/未评样本」）。
+        //   此前 `unrated` 被算出来却从未出口 —— 页面因此拿不到「有多少会话根本没评分」，
+        //   只能看到 3 条满意 2 条一般，很容易被读成「整体满意度 60%」。
+        //   低覆盖率下外推「整体满意」是设计明令禁止的呈现，故把分母一起给出。
+        //   闭合关系：rated + unrated == total，任何一侧缺失都不得在页面被相加。
+        Map<String, Object> sessionSamples = new LinkedHashMap<>();
+        sessionSamples.put("rated", rated);
+        sessionSamples.put("unrated", unrated);
+        // ★ 必须显式转 long：`List#size()` 是 int，直接放进去会得到 `Integer`，
+        //   与同对象的 `rated`/`unrated`（long）**类型不一致** —— 本对象会在
+        //   `Map<String,Object>` 里被逐键消费，混用会让下游 `instanceof Long` / 强转
+        //   一类写法随机失败（本仓已因此丢过一版用例）。三个数同一类型是这条契约的一部分。
+        sessionSamples.put("total", (long) sessions.size());
+        sessionSamples.put("ratedRate", sessions.isEmpty()
+                ? null
+                : Math.round(rated * 1000.0 / sessions.size()) / 10.0);
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("distribution", distribution);
+        result.put("sessionSamples", sessionSamples);
         result.put("satisfiedRate", Math.round(satisfiedRate * 10.0) / 10.0);
         result.put("trend", trend);
         result.put("unsatisfiedReasons", reasons);

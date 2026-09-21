@@ -4,8 +4,11 @@ import Button from 'antd/es/button';
 import Card from 'antd/es/card';
 import Spin from 'antd/es/spin';
 import Tabs from 'antd/es/tabs';
+import InsightReadinessBar from '../components/InsightReadinessBar';
+import { InsightSnapshotProvider } from '../context/InsightSnapshotContext';
 import { on } from '../utils/nav';
 import { TAB_ITEMS } from './aiInsights.tabs';
+import '../styles/insightConsole.css';
 
 /**
  * AI 洞察页 — TAB 框架（整合改造版）。
@@ -52,9 +55,10 @@ const AIInsightsPage = () => {
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {tab.icon}
           <span>{tab.label}</span>
-          <span style={{ fontSize: 10, color: 'rgba(0,0,0,.35)', fontWeight: 400, marginLeft: 2 }}>
-            {tab.subtitle}
-          </span>
+          {/* 角色标签（诊断看 / 算法看 / …）只在**激活态**显示：
+              七个 TAB 各带一枚灰字会在导航上形成第二道文字墙，而角色只对
+              「正在看的这一个」有用（`insightConsole.css` 里用 CSS 收起，不动数据结构）。 */}
+          <span className="ix-tab-role">{tab.subtitle}</span>
         </span>
       ),
       children: (
@@ -72,49 +76,40 @@ const AIInsightsPage = () => {
   });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Topbar */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 16,
-        padding: '0 0 16px',
-        borderBottom: '1px solid #f0f0f0',
-      }}>
-        <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', fontFamily: '"JetBrains Mono", monospace' }}>
-          home / <span style={{ color: 'rgba(0,0,0,.88)' }}>AI 洞察</span>
-        </span>
-        <span style={{
-          marginLeft: 'auto',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          fontSize: 11,
-          color: 'rgba(0,0,0,.45)',
-          fontFamily: '"JetBrains Mono", monospace',
-          fontWeight: 500,
-        }}>
-          数据以接口为准
-        </span>
-      </div>
+    /* 统一证据快照（P1-4）：本次页面访问只取一份，七个 Tab 共享同一 from/to、目录版本与快照 ID（设计 §4.1） */
+    <InsightSnapshotProvider>
+      <div className="ix-scope" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* 页头 —— UI 重设计 0918：原来只有一行 12px 面包屑，页面**没有标题层级**
+            （读者拿不到"我在哪、这一页多大范围"的第一眼信息）。现在标题与面包屑分开：
+            面包屑降为等宽小字，并把「数据以接口为准」这条口径声明固定到右端。 */}
+        <div className="ix-pagehead">
+          <span className="ix-crumb">
+            home / <span className="ix-crumb__here">AI 洞察</span>
+          </span>
+          <span className="ix-pagehead__note">数据以接口为准</span>
+        </div>
 
-      {/* TAB 导航 + 内容 */}
-      <Card styles={{ body: { padding: '20px 20px 16px' } }}>
-        <Tabs
-          className="insights-tabs"
-          activeKey={activeKey}
-          onChange={(key) => {
-            setActiveKey(key);
-            if (!loadedTabs.has(key)) {
-              loadedTabs.add(key);
-            }
-          }}
-          items={tabItems}
-          size="large"
-          tabBarStyle={{ marginBottom: 16, borderBottom: '1px solid #f0f0f0' }}
-        />
-      </Card>
-    </div>
+        {/* 覆盖 / 新鲜度 / 规则覆盖摘要（I-09：顶栏探针徽章不能替代业务数据健康判断） */}
+        <InsightReadinessBar />
+
+        {/* TAB 导航 + 内容 */}
+        <Card styles={{ body: { padding: '18px 20px 14px' } }}>
+          <Tabs
+            className="insights-tabs"
+            activeKey={activeKey}
+            onChange={(key) => {
+              setActiveKey(key);
+              if (!loadedTabs.has(key)) {
+                loadedTabs.add(key);
+              }
+            }}
+            items={tabItems}
+            size="large"
+            tabBarStyle={{ marginBottom: 16, borderBottom: '1px solid #f0f0f0' }}
+          />
+        </Card>
+      </div>
+    </InsightSnapshotProvider>
   );
 };
 

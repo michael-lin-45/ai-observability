@@ -2,13 +2,17 @@ package com.observability.metrics;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -19,17 +23,40 @@ import java.util.Map;
 @Component
 public class HttpPrometheusRangeClient implements PrometheusRangeClient {
 
-    private final RestClient client;
+    private final RestClient.Builder builder;
+    private final Duration connectTimeout;
+    private final Duration readTimeout;
+    private RestClient client;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
 
     public HttpPrometheusRangeClient(
             RestClient.Builder builder,
             ObjectMapper objectMapper,
-            @Value("${observability.metrics.prometheus.base-url:http://127.0.0.1:9091}") String baseUrl) {
+            @Value("${observability.metrics.prometheus.base-url:http://127.0.0.1:9091}") String baseUrl,
+            @Value("${observability.metrics.prometheus.connect-timeout:3s}") Duration connectTimeout,
+            @Value("${observability.metrics.prometheus.read-timeout:10s}") Duration readTimeout) {
+        this.builder = builder;
+        this.connectTimeout = connectTimeout;
+        this.readTimeout = readTimeout;
         this.client = builder.build();
         this.objectMapper = objectMapper;
         this.baseUrl = baseUrl;
+    }
+
+    /**
+     * 容器启动时把超时装进注入的 builder（无超时的出站调用会让 Prometheus 挂起时批查询线程
+     * 被无限占住，对照 Redis 路径的 250ms 超时范本）。放在 PostConstruct 而非构造器，
+     * 是为了不覆盖测试里 MockRestServiceServer 绑定到 builder 的 mock 请求工厂。
+     */
+    @PostConstruct
+    void applyTimeouts() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(connectTimeout)
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(readTimeout);
+        this.client = builder.requestFactory(requestFactory).build();
     }
 
     @Override

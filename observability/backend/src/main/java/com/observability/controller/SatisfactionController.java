@@ -1,9 +1,14 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
+import com.observability.ingest.AnswerFeedbackRequest;
 import com.observability.service.SatisfactionService;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +34,7 @@ public class SatisfactionController {
      * 获取满意度聚合数据
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getSatisfaction(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
@@ -50,8 +56,7 @@ public class SatisfactionController {
      * contract. When present it is persisted as answer-level feedback and is
      * never silently downgraded to session satisfaction.</p>
      */
-    @PostMapping
-    public ApiResponse<Map<String, Object>> submitSatisfaction(@RequestBody Map<String, String> body) {
+    public ApiResponse<Map<String, Object>> submitSatisfaction(Map<String, String> body) {
         try {
             String sessionId = body.get("sessionId");
             String messageId = body.get("messageId");
@@ -60,6 +65,9 @@ public class SatisfactionController {
 
             if (sessionId == null || sessionId.isBlank()) {
                 return ApiResponse.error(400, "sessionId is required");
+            }
+            if (sessionId.length() > 128) {
+                return ApiResponse.error(400, "sessionId must be at most 128 characters");
             }
             if (rating == null || rating.isBlank()) {
                 return ApiResponse.error(400, "rating is required (satisfied|neutral|unsatisfied)");
@@ -96,5 +104,26 @@ public class SatisfactionController {
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to submit satisfaction: " + e.getMessage());
         }
+    }
+
+    /** Strict JSON adapter for the legacy anonymous compatibility path. */
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> submitSatisfactionStrict(
+            @RequestBody AnswerFeedbackRequest request) {
+        Map<String, String> body = new java.util.LinkedHashMap<>();
+        if (request != null) {
+            body.put("sessionId", request.getSessionId());
+            body.put("messageId", request.getMessageId());
+            body.put("rating", request.getRating());
+            body.put("reason", request.getReason());
+        }
+        ApiResponse<Map<String, Object>> result = submitSatisfaction(body);
+        int code = result.getCode();
+        HttpStatus status = code == 0
+                ? HttpStatus.OK
+                : code == 404 ? HttpStatus.NOT_FOUND
+                : code >= 500 ? HttpStatus.INTERNAL_SERVER_ERROR
+                : HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(result);
     }
 }

@@ -5,6 +5,7 @@ import {
   computeTopConfusionPairs,
   cramersHealth,
   toIntentLabel,
+  totalCount,
 } from '../../services/confusionStats';
 
 /**
@@ -26,25 +27,24 @@ import {
  *
  * 归一化口径：NORMALIZE_AXIS='row'（占实际意图比例），严禁列归一或原始计数展示。
  *
+ * ── 空矩阵契约（★ AIINS-P0-01 · 设计 39 §2.4 / §5.1）──
+ *   无带标注评测样本时（matrix 为空数组、仅含空壳行、或样本总数 = 0），
+ *   **不渲染**热力图、Cramér's V 摘要卡与 Top-3 混淆对，改为「等待评测」空态。
+ *   严禁用硬编码默认矩阵兜底：那会让准确率 TAB 在零样本时看起来“有完整混淆矩阵”，
+ *   比留白更误导。真实评测准确率（QLT-003/025/026）当前为 WAITING_EXTERNAL，
+ *   该空态即为其诚实呈现。
+ *
  * Props:
  * - xLabels: string[]  预测意图（列）
  * - yLabels: string[]  实际意图（行）
- * - matrix:  number[][] 原始计数 matrix[row=actual][col=predicted]
+ * - matrix:  number[][] 原始计数 matrix[row=actual][col=predicted]；空 ⇒ 等待评测空态
  * - height:  number (default 280)
  * - showCramers:  boolean (default true) 是否挂 Cramér's V 摘要卡
  * - showTopPairs: boolean (default true) 是否渲染 Top-3 混淆对
  * - narrow:  boolean | null (default null) 显式窄屏；null 时按 480px 自动判定
+ * - awaitingHint: string 空态补充说明（缺省用标准评测等待文案）
  */
 const DEFAULT_LABELS = ['转账', '账单', '理财咨询', '理财解读', '闲聊'];
-
-// 默认混淆矩阵（行=实际、列=预测），与 DEFAULT_LABELS 对齐；无数据兜底用
-const DEFAULT_MATRIX = [
-  [920, 30, 12, 8, 30],
-  [25, 880, 18, 10, 67],
-  [14, 20, 760, 140, 66],
-  [9, 12, 130, 770, 79],
-  [22, 18, 14, 11, 980],
-];
 
 // 对角线深绿铺底
 const DIAG_COLOR = '#237804';
@@ -91,6 +91,7 @@ function HeatmapChart({
   showCramers = true,
   showTopPairs = true,
   narrow = null,
+  awaitingHint,
 }) {
   const autoNarrow = useIsNarrow(480);
   const isNarrow = narrow != null ? narrow : autoNarrow;
@@ -99,9 +100,19 @@ function HeatmapChart({
   const labelsX = (xLabels.length > 0 ? xLabels : DEFAULT_LABELS).map(toIntentLabel); // x = 预测
   const labelsY = (yLabels.length > 0 ? yLabels : DEFAULT_LABELS).map(toIntentLabel); // y = 实际
 
-  const hasData = Array.isArray(matrix) && matrix.length > 0
-    && Array.isArray(matrix[0]) && matrix[0].length > 0;
-  const sourceMatrix = hasData ? matrix : DEFAULT_MATRIX;
+  // ★ AIINS-P0-01：只有「矩阵形状完整且样本总数 > 0」才算有数据。
+  //   空数组 / 仅含空壳行（如 [[]]）/ 全零矩阵一律视为无标注样本；
+  //   绝不再用 DEFAULT_MATRIX 兜底（那会在零样本时伪造一整套混淆结论）。
+  const hasShape = Array.isArray(matrix) && matrix.length > 0
+    && matrix.some((row) => Array.isArray(row) && row.length > 0);
+  const sampleCount = hasShape ? totalCount(matrix) : 0;
+  const hasData = hasShape && sampleCount > 0;
+
+  if (!hasData) {
+    return <AwaitingEvaluation height={height} hint={awaitingHint} />;
+  }
+
+  const sourceMatrix = matrix;
 
   // 派生统计（纯函数，DEMO 内联同算法）
   const cramersV = computeCramersV(sourceMatrix);
@@ -216,6 +227,47 @@ function HeatmapChart({
         单元格数值 = 占该行（实际意图）比例，矩阵已按行归一化 0–100%（对角为正确分类占比）。
         {isNarrow && ' 窄屏已隐藏完整矩阵，仅展示 Top-3 混淆对。'}
       </div>
+    </div>
+  );
+}
+
+/* ── 等待评测空态（★ AIINS-P0-01）── */
+
+/**
+ * AwaitingEvaluation — 无带标注评测样本时的诚实空态。
+ *
+ * 替代原来的 DEFAULT_MATRIX 兜底：不渲染混淆矩阵、Cramér's V 与 Top-3 混淆对，
+ * 明确说明缺少什么、依赖哪一方，避免零样本被读成“有完整混淆矩阵”。
+ */
+function AwaitingEvaluation({ height = 280, hint }) {
+  return (
+    <div
+      data-testid="heatmap-awaiting-eval"
+      style={{
+        minHeight: Math.min(height, 200),
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        padding: '24px 16px',
+        background: '#fafafa',
+        border: '1px dashed #d9d9d9',
+        borderRadius: 8,
+        textAlign: 'center',
+      }}
+    >
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(0,0,0,.65)' }}>
+        等待评测 · 暂无带标注样本
+      </div>
+      <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', lineHeight: 1.7, maxWidth: 460 }}>
+        混淆矩阵、Cramér&apos;s V 与 Top-3 混淆对需要带标注的意图评测样本；
+        真实评测准确率（QLT-003 / QLT-025 / QLT-026）当前为等待外部评测源，
+        因此本区暂不出图，也不以默认矩阵代替。
+      </div>
+      {hint && (
+        <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{hint}</div>
+      )}
     </div>
   );
 }

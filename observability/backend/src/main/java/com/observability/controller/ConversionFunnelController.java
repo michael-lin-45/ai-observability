@@ -3,6 +3,7 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.service.ConversionFunnelService;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/v1/ai/conversion-funnel")
+@PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
 public class ConversionFunnelController {
 
     private final ConversionFunnelService conversionFunnelService;

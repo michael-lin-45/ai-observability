@@ -1,0 +1,368 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+
+/**
+ * P2-6 — 用户满意度 TAB 迁移到统一受治理快照。
+ *
+ * 设计 39 §5.1 把本 Tab 拆成三个**互不相通**的分区，这份用例钉的就是「不许相通」：
+ *   ① 回答级反馈（受治理，当窗）：QLT-021/022/023 + BUS-001；
+ *   ② 会话级评价（**另一来源**：会话评分表，固定近 7 天，不随顶栏周期）——
+ *      运行态实测这份数据是真的（satisfied=3 / neutral=2 / satisfiedRate=60.0），
+ *      所以保留；但它与 ① 不是同一批样本，两处比率不得互相代入；
+ *   ③ 低评价会话：脱敏 + 回放。
+ *
+ * 另外三条是设计点名的诚实性规则：
+ *   - **反馈 0 与无评分分开**：QLT-021 本窗 0 条 ≠ QLT-023「当窗无观测点」；
+ *   - **低覆盖率不外推整体满意**；
+ *   - **会话级样本必须有分母**：`sessionSamples` 缺失时明说「口径未返回」，不得显示 0。
+ */
+
+const mocks = vi.hoisted(() => ({
+  fetchInsightSnapshot: vi.fn(),
+  refreshInsightSnapshot: vi.fn(),
+  fetchInsightTab: vi.fn(),
+  fetchSatisfaction: vi.fn(),
+  fetchMetricBatch: vi.fn(),
+  openSessionReplay: vi.fn(),
+}));
+
+vi.mock('../../api/client', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchInsightSnapshot: mocks.fetchInsightSnapshot,
+    refreshInsightSnapshot: mocks.refreshInsightSnapshot,
+    fetchInsightTab: mocks.fetchInsightTab,
+    fetchSatisfaction: mocks.fetchSatisfaction,
+    fetchMetricBatch: mocks.fetchMetricBatch,
+  };
+});
+
+vi.mock('../../utils/nav', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, openSessionReplay: mocks.openSessionReplay };
+});
+
+const chartSpy = vi.hoisted(() => ({ options: [] }));
+vi.mock('../../components/charts/EChart', () => ({
+  default: ({ option }) => {
+    chartSpy.options.push(option);
+    return <div data-testid="echart-stub" />;
+  },
+}));
+
+// eslint-disable-next-line import/first
+import SatisfactionTab, { maskUserId } from '../SatisfactionTab';
+// eslint-disable-next-line import/first
+import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
+// eslint-disable-next-line import/first
+import { SNAP_ID, metricRow, overviewPayload, slicePayload, waitSettled, WAIT } from './insightSliceHarness';
+
+/** ① 现场 satisfaction 切片：BUS-001 有值（带 channel/handoff_reason），QLT-021/022/023 全 NO_DATA。 */
+function satisfactionSlice(overrides = {}) {
+  const rows = [
+    metricRow({
+      metricId: 'QLT-021',
+      displayName: '答案点赞数',
+      unit: '{count}',
+      displayUnit: '条',
+      value: 0,
+      sampleSize: 2,
+      ...(overrides['QLT-021'] || {}),
+    }),
+    metricRow({
+      metricId: 'QLT-022',
+      displayName: '答案点踩数',
+      unit: '{count}',
+      displayUnit: '条',
+      value: null,
+      sampleSize: 0,
+      queryStatus: 'NO_DATA',
+      ruleStatus: 'NO_DATA',
+      ...(overrides['QLT-022'] || {}),
+    }),
+    metricRow({
+      metricId: 'QLT-023',
+      displayName: '有评价回答覆盖率',
+      unit: '1',
+      displayUnit: '%',
+      value: null,
+      sampleSize: 0,
+      queryStatus: 'NO_DATA',
+      ruleStatus: 'NO_DATA',
+      ...(overrides['QLT-023'] || {}),
+    }),
+    metricRow({
+      metricId: 'BUS-001',
+      displayName: '主动转人工次数',
+      unit: '{count}',
+      displayUnit: '次',
+      value: 3,
+      sampleSize: 1,
+      scope: { channel: 'app', handoff_reason: 'keyword' },
+      ...(overrides['BUS-001'] || {}),
+    }),
+  ];
+  return slicePayload('satisfaction', rows, overrides.snapshotId || SNAP_ID);
+}
+
+/** ② 会话评分（真实存在的另一来源）。 */
+const SESSION_OK = {
+  distribution: { satisfied: 3, neutral: 2, unsatisfied: 0 },
+  sessionSamples: { rated: 5, unrated: 17, total: 22, ratedRate: 22.7 },
+  satisfiedRate: 60.0,
+  trend: [
+    { date: '2026-09-11', satisfiedRate: 55.0 },
+    { date: '2026-09-12', satisfiedRate: 60.0 },
+  ],
+  unsatisfiedReasons: [
+    { reason: '答非所问', count: 8, percentage: 53.3 },
+    { reason: '响应太慢', count: 7, percentage: 46.7 },
+  ],
+  lowScoreSessions: [
+    { sessionId: 'sess-abcdef', userId: 'user-123456', domain: '转账', rating: 2, reason: '答非所问', duration: '3分12秒' },
+  ],
+};
+
+function pieOption() {
+  return chartSpy.options.find(
+    (option) => Array.isArray(option?.series) && option.series.some((s) => s && s.type === 'pie')
+  );
+}
+
+function lineOption() {
+  return chartSpy.options.find(
+    (option) => Array.isArray(option?.series) && option.series.some((s) => s && s.type === 'line')
+  );
+}
+
+function renderSatisfaction({ slice, session = SESSION_OK } = {}) {
+  const overview = overviewPayload(SNAP_ID);
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockResolvedValue(slice || satisfactionSlice());
+  mocks.fetchSatisfaction.mockResolvedValue(session);
+  return render(
+    <InsightSnapshotProvider range="24h">
+      <SatisfactionTab />
+    </InsightSnapshotProvider>
+  );
+}
+
+beforeEach(() => {
+  chartSpy.options.length = 0;
+  mocks.fetchInsightSnapshot.mockReset();
+  mocks.refreshInsightSnapshot.mockReset();
+  mocks.fetchInsightTab.mockReset();
+  mocks.fetchSatisfaction.mockReset();
+  mocks.fetchMetricBatch.mockReset();
+  mocks.openSessionReplay.mockReset();
+  mocks.refreshInsightSnapshot.mockResolvedValue({});
+  mocks.fetchMetricBatch.mockResolvedValue({});
+});
+
+test('P2-6 回答级反馈只消费 v2 切片，不再走 fetchMetricBatch 的第二个时间窗', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  expect(mocks.fetchInsightTab.mock.calls[0][0]).toBe('satisfaction');
+  expect(mocks.fetchMetricBatch).not.toHaveBeenCalled();
+});
+
+test('P2-6 反馈 0 与「当窗无观测点」必须分开说清，不得混成同一件事', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  const notes = screen.getByTestId('satisfaction-zero-notes').textContent;
+  // QLT-021 有值 0 ⇒ 「确实一条都没有」
+  expect(notes).toContain('QLT-021');
+  expect(notes).toContain('确实一条都没有');
+  // QLT-023 无观测点 ⇒ 既不是 0 也不是有反馈
+  expect(notes).toContain('QLT-023');
+  expect(notes).toContain('当窗无观测点');
+});
+
+test('P2-6 有值 0 的卡片 data-has-value 为 1（0 是合法观测，不是缺数据）', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  const card = screen.getByTestId('satisfaction-kpi-QLT-021');
+  expect(card.getAttribute('data-has-value')).toBe('1');
+  expect(card.textContent).toContain('0');
+});
+
+test('P2-6 覆盖率缺失时不外推「整体满意」，且明说无法判断覆盖面', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  const caveat = screen.getByTestId('satisfaction-coverage-caveat').textContent;
+  expect(caveat).toContain('不得由点赞数反推「整体满意」');
+});
+
+test('P2-6 覆盖率不足 100% 时给出反推禁令', async () => {
+  renderSatisfaction({ slice: satisfactionSlice({ 'QLT-023': { value: 0.42, sampleSize: 2, queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' } }) });
+  await waitSettled('satisfaction-tab');
+
+  const caveat = screen.getByTestId('satisfaction-coverage-caveat').textContent;
+  expect(caveat).toContain('42%');
+  expect(caveat).toContain('不得据此外推整体满意度');
+});
+
+test('P2-6 覆盖率满分时不出现多余禁令（避免噪声提示）', async () => {
+  renderSatisfaction({ slice: satisfactionSlice({ 'QLT-023': { value: 1, sampleSize: 2, queryStatus: 'FRESH', ruleStatus: 'DEFINED' } }) });
+  await waitSettled('satisfaction-tab');
+
+  expect(screen.queryByTestId('satisfaction-coverage-caveat')).not.toBeInTheDocument();
+});
+
+test('P2-6 会话级样本带出已评 / 未评 / 总数，覆盖率不足时不得只报满意率', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  const text = screen.getByTestId('satisfaction-session-samples').textContent;
+  expect(text).toContain('已评 5');
+  expect(text).toContain('未评 17');
+  expect(text).toContain('共 22');
+  expect(text).toContain('22.7%');
+  const hooks = screen.getByTestId('satisfaction-session-hooks');
+  expect(hooks.getAttribute('data-unrated')).toBe('17');
+  expect(hooks.getAttribute('data-total')).toBe('22');
+});
+
+test('P2-6 后端未返回 sessionSamples 时必须说「口径未返回」，不得显示 0 个未评', async () => {
+  renderSatisfaction({ session: { ...SESSION_OK, sessionSamples: undefined } });
+  await waitSettled('satisfaction-tab');
+
+  const text = screen.getByTestId('satisfaction-session-samples').textContent;
+  expect(text).toContain('样本口径未返回');
+  expect(text).not.toContain('未评 0');
+  expect(screen.getByTestId('satisfaction-session-hooks').getAttribute('data-has-samples')).toBe('0');
+});
+
+test('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图拿到真实原因与计数', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  await waitFor(() => {
+    expect(pieOption()).toBeTruthy();
+  }, WAIT);
+  const data = pieOption().series.find((s) => s.type === 'pie').data;
+  expect(data).toEqual([
+    { name: '答非所问', value: 8 },
+    { name: '响应太慢', value: 7 },
+  ]);
+});
+
+test('P2-6 会话满意度趋势读 [{date,satisfiedRate}]，不得退回默认周轴', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  await waitFor(() => {
+    expect(lineOption()).toBeTruthy();
+  }, WAIT);
+  const line = lineOption();
+  expect(line.xAxis.data).toEqual(['2026-09-11', '2026-09-12']);
+  expect(line.series.find((s) => s.type === 'line').data).toEqual([55.0, 60.0]);
+  expect(line.xAxis.data).not.toContain('周一');
+});
+
+test('P2-6 会话两区窗口必须分别标注：受治理区同窗，会话区固定 7 天', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  expect(screen.getByText(/回答级反馈（受治理指标 · 与页头同窗）/)).toBeInTheDocument();
+  expect(screen.getByText(/固定近 7 天，不随顶栏周期/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/两处的比率不得互相代入/)
+  ).toBeInTheDocument();
+});
+
+test('P2-6 低评价会话的用户标识必须脱敏，完整账号不得出现在页面上', async () => {
+  const { container } = renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  expect(container.textContent).not.toContain('user-123456');
+  expect(screen.getByTestId('satisfaction-low-sessions').textContent).toContain('us***6');
+});
+
+test('maskUserId 对短 ID 也不得原样输出（长度不足时统一打掩码）', () => {
+  expect(maskUserId('u1')).toBe('u***');
+  expect(maskUserId('user-123456')).toBe('us***6');
+  expect(maskUserId(null)).toBe('—');
+});
+
+test('P2-6 回放按钮接通 nav.openSessionReplay，不再是一个假的 cursor:pointer', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  fireEvent.click(screen.getByTestId('satisfaction-replay-sess-abcdef'));
+  expect(mocks.openSessionReplay).toHaveBeenCalledWith('sess-abcdef');
+});
+
+test('P2-6 会话级取数失败时只影响 ② 区，① 区的受治理行照常呈现', async () => {
+  const overview = overviewPayload(SNAP_ID);
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockResolvedValue(satisfactionSlice());
+  mocks.fetchSatisfaction.mockRejectedValue(new Error('sat down'));
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <SatisfactionTab />
+    </InsightSnapshotProvider>
+  );
+  await waitSettled('satisfaction-tab');
+
+  expect(screen.getByTestId('satisfaction-session-error')).toBeInTheDocument();
+  expect(screen.getByTestId('satisfaction-answer-table').getAttribute('data-row-count')).toBe('4');
+});
+
+test('P2-6 受治理取数失败：显式区分「没拿到数」与「本窗没有用户反馈」', async () => {
+  const overview = overviewPayload(SNAP_ID);
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockRejectedValue(new Error('boom'));
+  mocks.fetchSatisfaction.mockResolvedValue(SESSION_OK);
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <SatisfactionTab />
+    </InsightSnapshotProvider>
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId('satisfaction-error')).toBeInTheDocument();
+  }, WAIT);
+  expect(screen.getByTestId('satisfaction-error').textContent).toContain(
+    '不代表「本窗没有用户反馈」'
+  );
+});
+
+test('P2-6 判定档只信后端的 ruleDefined（现场为 0 ⇒ none）', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+
+  const readiness = screen.getByTestId('satisfaction-readiness');
+  expect(readiness.getAttribute('data-verdict')).toBe('none');
+  expect(readiness.getAttribute('data-rule-defined')).toBe('0');
+  expect(screen.getByTestId('satisfaction-verdict').textContent).toContain('没有');
+});
+
+test('P2-6 加载中不显示任何 0 或结论；LOADING 与 NO_DATA 分开', async () => {
+  const overview = overviewPayload(SNAP_ID);
+  mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+  mocks.fetchInsightTab.mockReturnValue(new Promise(() => {}));
+  mocks.fetchSatisfaction.mockReturnValue(new Promise(() => {}));
+
+  render(
+    <InsightSnapshotProvider range="24h">
+      <SatisfactionTab />
+    </InsightSnapshotProvider>
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId('satisfaction-tab').getAttribute('data-loading')).toBe('1');
+  }, WAIT);
+  expect(screen.getByTestId('satisfaction-kpi-QLT-021').textContent).toContain('—');
+  expect(screen.getByTestId('satisfaction-session-hooks').getAttribute('data-loading')).toBe('1');
+  expect(screen.getByTestId('satisfaction-session-samples').textContent).toContain('加载中');
+  expect(screen.getByTestId('satisfaction-verdict').textContent).toContain('尚未取到');
+});

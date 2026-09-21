@@ -101,4 +101,24 @@ class InvocationRecordServiceTest {
         assertEquals(2, qb.getFailed());
         assertNull(qb.getLastError());
     }
+
+    // ============ 数据来源诚实性契约（★ AIINS-P0-03 · 设计 39 §2.4 I-04）============
+
+    /**
+     * 本 Service 的输出全部是演示固定台账（无调用级真实埋点），
+     * 因此每条记录都必须显式标 `provenance = seed`；前端据此把它们隔离到
+     * DEMO 区、不计入「总调用/成功/失败/错误率」真实汇总。
+     * 缺这个字段会让固定 seed 被读成当前真实调用（现场 8,360 次即由此而来）。
+     */
+    @Test
+    void everyRecord_isFlaggedAsSeedProvenance() {
+        for (String category : List.of("all", "tool", "rag", "skill", "mcp")) {
+            List<InvocationRecord> records = service.getInvocations(category);
+            assertTrue(records.size() > 0, category + " 段不应为空");
+            for (InvocationRecord r : records) {
+                assertEquals("seed", r.getProvenance(),
+                        category + " 段记录必须标记 seed 来源，不得被当成 live 真实调用");
+            }
+        }
+    }
 }

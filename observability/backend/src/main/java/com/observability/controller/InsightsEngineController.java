@@ -3,6 +3,7 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.dto.UnsatisfiedBlock;
 import com.observability.service.InsightsEngineService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,6 +41,7 @@ public class InsightsEngineController {
 
     /** 聚合报告（带缓存） */
     @GetMapping("/insights-report")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getInsightsReport() {
         try {
             return ApiResponse.ok(insightsEngineService.generateReport());
@@ -50,6 +52,7 @@ public class InsightsEngineController {
 
     /** 瓶颈（L1 确定性聚合） */
     @GetMapping("/insights/bottlenecks")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<List<Map<String, Object>>> getBottlenecks() {
         try {
             return ApiResponse.ok(insightsEngineService.analyzePerformance());
@@ -60,6 +63,7 @@ public class InsightsEngineController {
 
     /** 慢会话根因（L2 模糊推断） */
     @GetMapping("/insights/root-cause/{sessionId}")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getRootCause(@PathVariable String sessionId) {
         try {
             return ApiResponse.ok(insightsEngineService.analyzeSlowSession(sessionId));
@@ -70,6 +74,7 @@ public class InsightsEngineController {
 
     /** 不满意会话共性聚类（L2 模糊推断） */
     @GetMapping("/insights/unsatisfied")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<UnsatisfiedBlock> getUnsatisfied() {
         try {
             return ApiResponse.ok(insightsEngineService.clusterUnsatisfied());
@@ -80,6 +85,7 @@ public class InsightsEngineController {
 
     /** 转化漏斗（L1 确定性计数） */
     @GetMapping("/insights/conversion")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getConversion() {
         try {
             return ApiResponse.ok(insightsEngineService.analyzeConversion());
@@ -90,6 +96,7 @@ public class InsightsEngineController {
 
     /** 优化建议 Top10（L2 模糊建议） */
     @GetMapping("/insights/actions")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<List<Map<String, Object>>> getActions() {
         try {
             return ApiResponse.ok(insightsEngineService.suggestActions());
@@ -100,6 +107,7 @@ public class InsightsEngineController {
 
     /** 清缓存重算 */
     @PostMapping("/insights/refresh")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_ACTION')")
     public ApiResponse<Map<String, Object>> refresh() {
         try {
             return ApiResponse.ok(insightsEngineService.refresh());

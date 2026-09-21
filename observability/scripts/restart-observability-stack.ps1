@@ -12,7 +12,8 @@
        不再"跳过已运行组件"；白名单外进程占用则该组件记失败，不影响其他组件。
     3) 单组件启动失败不再中断：继续拉起后续组件，结尾汇总失败清单，退出码 2（全部成功为 0）。
   Agent API Key：显式传 -AgentApiKey 优先；否则若设置了环境变量 SENSENOVA_API_KEY 则使用之；
-  两者都缺省时，start 脚本自动从 src\main\resources\application - Copy.yml 提取各模型 key 注入
+  两者都缺省时，start 脚本自动从 config\snapshots\application - Copy.yml 提取各模型 key 注入
+  （该快照 2026-09-18 由 src\main\resources 移出归档；start 脚本按候选路径兜底查找）
   （application.yml 已去除真实 key）。
 .PARAMETER Profile
   prom（默认）或 sql。

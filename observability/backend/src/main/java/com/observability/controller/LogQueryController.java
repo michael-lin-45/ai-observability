@@ -4,6 +4,7 @@ import com.observability.dto.ApiResponse;
 import com.observability.service.LogQueryService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
 import java.util.Map;
@@ -37,6 +38,7 @@ public class LogQueryController {
      * @param size      每页大小（默认 50，最大 200）
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_LOG_READ')")
     public ApiResponse<Map<String, Object>> queryLogs(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,

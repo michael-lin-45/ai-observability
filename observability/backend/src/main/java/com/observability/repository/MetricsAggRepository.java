@@ -35,6 +35,15 @@ public interface MetricsAggRepository extends JpaRepository<MetricsAgg, Long> {
     List<String> findDistinctMetricNames();
 
     /**
+     * 旧表实际行数（COUNT(*)）。
+     *
+     * ★ 必须与 {@link #findDistinctMetricNames()} 的 size 区分：后者是「不同指标名数」，
+     * 表为空与非空但无名字是两回事。诊断「旧链路是否停写」须同时记录两个数（见设计 39 §5）。
+     */
+    @Query("SELECT COUNT(m) FROM MetricsAgg m")
+    long countAllRows();
+
+    /**
      * 按 agg_window 查询指定时间范围内的指标
      */
     @Query("SELECT m FROM MetricsAgg m WHERE m.aggWindow = :window AND m.timestamp BETWEEN :from AND :to ORDER BY m.timestamp")

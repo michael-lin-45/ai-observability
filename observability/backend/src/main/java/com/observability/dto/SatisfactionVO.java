@@ -4,8 +4,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 满意度视图对象 — 对应 GET /api/v1/ai/satisfaction 响应
+ * 满意度视图对象。
+ *
+ * ★ 注意（P2-6 核对）：**本类不是线上响应契约**。
+ *   `SatisfactionController#getSatisfaction` 实际返回 `ApiResponse&lt;Map&lt;String,Object&gt;&gt;`，
+ *   字段集由 `SatisfactionService#getSatisfaction` 组装（`distribution` / `sessionSamples` /
+ *   `satisfiedRate` / `trend`(List&lt;Map&gt;) / `unsatisfiedReasons` / `lowScoreSessions`）。
+ *   本类既未被任何代码引用，也没有 `sessionSamples`，若照它实现消费方会漏掉「未评样本」。
+ *   保留仅为兼容历史引用；新增消费方请以 Service 组装结果与设计 39 §5.1 为准。
  */
+@Deprecated(forRemoval = false)
 public class SatisfactionVO {
 
     /** 满意度分布: satisfied / neutral / unsatisfied */

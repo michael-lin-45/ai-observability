@@ -6,6 +6,7 @@ import com.observability.model.AlertRule;
 import com.observability.service.AlertService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
 import java.util.List;
@@ -34,6 +35,7 @@ public class AlertController {
 
     /** 规则列表 */
     @GetMapping("/rules")
+    @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
     public ApiResponse<List<AlertRule>> listRules() {
         try {
             return ApiResponse.ok(alertService.listRules());
@@ -44,6 +46,7 @@ public class AlertController {
 
     /** 获取单条规则 */
     @GetMapping("/rules/{id}")
+    @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
     public ApiResponse<AlertRule> getRule(@PathVariable Long id) {
         try {
             AlertRule rule = alertService.getRule(id);
@@ -58,6 +61,7 @@ public class AlertController {
 
     /** 创建规则 */
     @PostMapping("/rules")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ApiResponse<AlertRule> createRule(@RequestBody AlertRule rule) {
         try {
             AlertRule created = alertService.createRule(rule);
@@ -69,6 +73,7 @@ public class AlertController {
 
     /** 更新规则 */
     @PutMapping("/rules/{id}")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ApiResponse<AlertRule> updateRule(@PathVariable Long id, @RequestBody AlertRule rule) {
         try {
             AlertRule updated = alertService.updateRule(id, rule);
@@ -83,6 +88,7 @@ public class AlertController {
 
     /** 删除规则 */
     @DeleteMapping("/rules/{id}")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ApiResponse<Void> deleteRule(@PathVariable Long id) {
         try {
             boolean deleted = alertService.deleteRule(id);
@@ -99,6 +105,7 @@ public class AlertController {
 
     /** 告警事件列表 */
     @GetMapping("/events")
+    @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
     public ApiResponse<Map<String, Object>> listEvents(
             @RequestParam(required = false) Long ruleId,
             @RequestParam(required = false) String status,
@@ -116,6 +123,7 @@ public class AlertController {
 
     /** 告警事件详情 */
     @GetMapping("/events/{id}")
+    @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
     public ApiResponse<AlertEvent> getEvent(@PathVariable Long id) {
         try {
             AlertEvent event = alertService.getEvent(id);
@@ -130,6 +138,7 @@ public class AlertController {
 
     /** T-B 状态机：人工确认事件（FIRING/ACKED → ACKED） */
     @PostMapping("/events/{id}/ack")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ApiResponse<AlertEvent> ackEvent(@PathVariable Long id) {
         try {
             AlertEvent event = alertService.ackEvent(id);

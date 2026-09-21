@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +30,7 @@ class HttpPrometheusRangeClientTest {
                         }]}}
                         """, MediaType.APPLICATION_JSON));
         HttpPrometheusRangeClient client = new HttpPrometheusRangeClient(
-                builder, new ObjectMapper(), "http://prometheus.invalid");
+                builder, new ObjectMapper(), "http://prometheus.invalid", Duration.ofSeconds(3), Duration.ofSeconds(10));
 
         var result = client.queryRange(
                 "workbuddy:metric:window_value{metric_id=\"RUN-005\"}",
@@ -59,7 +60,7 @@ class HttpPrometheusRangeClientTest {
                         }]}}
                         """, MediaType.APPLICATION_JSON));
         HttpPrometheusRangeClient client = new HttpPrometheusRangeClient(
-                builder, new ObjectMapper(), "http://prometheus.invalid");
+                builder, new ObjectMapper(), "http://prometheus.invalid", Duration.ofSeconds(3), Duration.ofSeconds(10));
 
         var result = client.queryRange(
                 "workbuddy:metric:window_value{metric_id=\"AGT-002\"}",
@@ -81,7 +82,7 @@ class HttpPrometheusRangeClientTest {
         server.expect(requestTo(containsString("/api/v1/query_range")))
                 .andRespond(withServerError().body("sensitive upstream diagnostics"));
         HttpPrometheusRangeClient client = new HttpPrometheusRangeClient(
-                builder, new ObjectMapper(), "http://prometheus.invalid");
+                builder, new ObjectMapper(), "http://prometheus.invalid", Duration.ofSeconds(3), Duration.ofSeconds(10));
 
         assertThatThrownBy(() -> client.queryRange(
                 "up", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), "1m"))

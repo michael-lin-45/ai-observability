@@ -3,6 +3,7 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.model.PromptVersion;
 import com.observability.service.PromptVersionService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,6 +43,7 @@ public class PromptVersionController {
 
     /** 创建版本 */
     @PostMapping
+    @PreAuthorize("hasAuthority('OBS_PROMPT_WRITE')")
     public ApiResponse<PromptVersion> create(@RequestBody Map<String, Object> body) {
         try {
             String promptKey = (String) body.get("promptKey");
@@ -60,6 +62,7 @@ public class PromptVersionController {
      * - 否则按 promptKey 返回全部版本列表（promptKey 可空）。
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_PROMPT_READ')")
     public ApiResponse<?> list(@RequestParam(required = false) String promptKey,
                                @RequestParam(required = false) String status) {
         try {
@@ -76,6 +79,7 @@ public class PromptVersionController {
 
     /** 取当前 ACTIVE 版本（等价约定 /active/{key}） */
     @GetMapping("/active/{promptKey}")
+    @PreAuthorize("hasAuthority('OBS_PROMPT_READ')")
     public ApiResponse<PromptVersion> getActive(@PathVariable String promptKey) {
         try {
             PromptVersion active = promptVersionService.getActive(promptKey);
@@ -90,6 +94,7 @@ public class PromptVersionController {
 
     /** 获取单条版本 */
     @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('OBS_PROMPT_READ')")
     public ApiResponse<PromptVersion> get(@PathVariable Long id) {
         try {
             PromptVersion pv = promptVersionService.get(id);
@@ -104,6 +109,7 @@ public class PromptVersionController {
 
     /** 激活版本（POST 约定，兼容 PUT） */
     @PostMapping("/{id}/activate")
+    @PreAuthorize("hasAuthority('OBS_PROMPT_WRITE')")
     public ApiResponse<PromptVersion> activate(@PathVariable Long id) {
         try {
             PromptVersion activated = promptVersionService.activate(id);
@@ -118,12 +124,14 @@ public class PromptVersionController {
 
     /** 激活版本（PUT 兼容约定） */
     @PutMapping("/{id}/activate")
+    @PreAuthorize("hasAuthority('OBS_PROMPT_WRITE')")
     public ApiResponse<PromptVersion> activatePut(@PathVariable Long id) {
         return activate(id);
     }
 
     /** 删除版本 */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('OBS_PROMPT_WRITE')")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         try {
             promptVersionService.delete(id);

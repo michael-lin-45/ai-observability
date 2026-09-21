@@ -43,7 +43,7 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      * HTTP SERVER span that should be the trace root.
      */
     @Query(value = "SELECT * FROM spans WHERE kind = 'SERVER' " +
-           "AND operation_name LIKE 'GET %' OR operation_name LIKE 'POST %' OR operation_name LIKE 'PUT %' OR operation_name LIKE 'DELETE %' " +
+           "AND (operation_name LIKE 'GET %' OR operation_name LIKE 'POST %' OR operation_name LIKE 'PUT %' OR operation_name LIKE 'DELETE %') " +
            "AND start_time >= :from ORDER BY start_time DESC",
            countQuery = "SELECT COUNT(*) FROM spans WHERE kind = 'SERVER' " +
            "AND (operation_name LIKE 'GET %' OR operation_name LIKE 'POST %' OR operation_name LIKE 'PUT %' OR operation_name LIKE 'DELETE %') " +

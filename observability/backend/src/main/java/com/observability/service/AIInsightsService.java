@@ -25,6 +25,16 @@ public class AIInsightsService {
     private final MetricsAggRepository metricsAggRepository;
     private final SpanRepository spanRepository;
 
+    /**
+     * 运行进程实际生效的旧双写开关（只读观测，仅供诊断接口回报）。
+     *
+     * ★ 必须回报「运行进程实际值」而不是读 application.yml 文本：开关可通过环境变量
+     * `OBS_INGEST_LEGACY_DUAL_WRITE` 覆盖，读文本会得出与进程不符的结论（设计 39 §2.1/§5）。
+     * 字段注入不改变构造签名，现有纯单测不受影响。
+     */
+    @org.springframework.beans.factory.annotation.Value("${obs.ingest.legacy-dual-write:false}")
+    private boolean legacyDualWrite;
+
     public AIInsightsService(MetricsAggRepository metricsAggRepository,
                              SpanRepository spanRepository) {
         this.metricsAggRepository = metricsAggRepository;
@@ -616,6 +626,10 @@ public class AIInsightsService {
             var names = metricsAggRepository.findDistinctMetricNames();
             result.put("distinctMetricNames", names);
             result.put("count", names.size());
+            // ★ count 是「不同指标名数」，不是表行数；两者分开回报，避免诊断时混用（设计 39 §2.1/§5）
+            result.put("distinctNameCount", names.size());
+            result.put("totalRows", metricsAggRepository.countAllRows());
+            result.put("legacyDualWrite", legacyDualWrite);
             
             // For each name, count records and get latest value
             Instant from = Instant.now().minusSeconds(7 * 86400);

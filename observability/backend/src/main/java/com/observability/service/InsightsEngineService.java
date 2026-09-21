@@ -244,7 +244,16 @@ public class InsightsEngineService {
                 .build();
     }
 
-    /** GET /api/v1/ai/insights/conversion — L1 确定性漏斗 */
+    /**
+     * GET /api/v1/ai/insights/conversion — L1 确定性漏斗。
+     *
+     * ★ AIINS-P0-05（设计 39 §2.4 / §5.1）：原实现有两个无源/错位阶段：
+     *   1) 「意图识别成功」= Math.round(total * 0.92) —— 常数推算，无任何事件源；
+     *   2) 「进入业务办理」「业务成功完成」都直接等于会话 completed，
+     *      把内部会话状态冒充业务阶段。
+     * 现只保留有真实事实的两个阶段（访问会话 → 会话完成（内部状态）），
+     * 并显式声明阶段缺口与外部办结状态；缺源的部分不由后端或前端推算补数。
+     */
     public Map<String, Object> analyzeConversion() {
         Map<String, Object> result = boundaryCard("L1", null, false);
         Instant from = Instant.now().minusSeconds(7 * 86400);
@@ -255,14 +264,19 @@ public class InsightsEngineService {
 
         List<Map<String, Object>> stages = new ArrayList<>();
         stages.add(stage("访问会话", total));
-        stages.add(stage("意图识别成功", Math.round(total * 0.92)));
-        stages.add(stage("进入业务办理", completed));
-        stages.add(stage("业务成功完成", completed));
+        stages.add(stage("会话完成（内部状态）", completed));
 
         result.put("stages", stages);
         result.put("totalSessions", total);
         result.put("completedSessions", completed);
         result.put("conversionRate", total > 0 ? round2(completed * 100.0 / total) : 0.0);
+        // 口径与缺口声明：两阶段同窗同 cohort；内部完成不等于外部业务办结
+        result.put("cohortNote", "仅「访问会话」「会话完成（内部状态）」两阶段，"
+                + "同窗 7 天会话 cohort；会话完成是内部状态，不是外部业务办结。");
+        result.put("stageGaps", List.of(
+                "意图识别成功：无受治理事件源，已删除按 total*0.92 推算的假阶段",
+                "外部真实业务办结：BUS-020 = WAITING_EXTERNAL，不以会话 completed 冒充"));
+        result.put("externalCompletionStatus", "WAITING_EXTERNAL");
         return result;
     }
 

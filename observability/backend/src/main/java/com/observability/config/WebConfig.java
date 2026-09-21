@@ -27,11 +27,12 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedOrigins(origins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
-                .allowCredentials(false)
+                .allowCredentials(true)
                 .maxAge(3600);
 
         registry.addMapping("/health")
                 .allowedOrigins(origins)
-                .allowedMethods("GET");
+                .allowedMethods("GET")
+                .allowCredentials(true);
     }
 }

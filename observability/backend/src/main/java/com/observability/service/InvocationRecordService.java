@@ -11,11 +11,18 @@ import java.util.List;
  * 外部调用台账服务（V23 B4 / 任务分解 M10）。
  *
  * <p>独立服务于 ToolStatsService（不扩展之），统一聚合 RAG / 工具函数 / SKILL / MCP 四类外部调用。
- * 数据以确定性 seed 提供（演示环境无真实调用上报时仍可观测），B5 将接入 McpToolCallback 真实埋点。
+ *
+ * <p>★ 设计 39 §2.4 / I-04：当前**没有**调用级真实埋点（目录 AGT-016/017/018 均为
+ * WAITING_SOURCE），故本服务返回的全部是**演示 seed**，逐行带 `provenance=seed`。
+ * 前端必须据此显示 DEMO 标识，**不得把这里的合计当作当前真实调用量**。
+ * 接入真实调用级埋点后，改为按来源分别标记（live/seed），不得整体改标 live。
  */
 @Slf4j
 @Service
 public class InvocationRecordService {
+
+    /** 数据来源标记：演示 seed（无真实调用级埋点时的唯一来源）。 */
+    static final String PROVENANCE_SEED = "seed";
 
     /** 演示用 seed 台账（首次构造后不变） */
     private final List<InvocationRecord> records = seed();
@@ -77,6 +84,7 @@ public class InvocationRecordService {
                 .p95LatencyMs(p95)
                 .errorRate(errorRate)
                 .lastError(lastError)
+                .provenance(PROVENANCE_SEED)
                 .build();
     }
 }

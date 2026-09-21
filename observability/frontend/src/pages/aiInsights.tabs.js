@@ -3,7 +3,7 @@ import {
   SafetyCertificateOutlined,
   CheckCircleOutlined,
   ThunderboltOutlined,
-  DollarOutlined,
+  BarChartOutlined,
   ApiOutlined,
   FunnelPlotOutlined,
   SmileOutlined,
@@ -47,9 +47,15 @@ export const TAB_ITEMS = [
   },
   {
     key: 'token',
-    label: 'Token 成本',
-    icon: h(DollarOutlined),
-    subtitle: '成本看',
+    /**
+     * ★ 标签叫「用量」而不是「成本」（设计 39 §5.1：无批准价格表 ⇒ 改称「Token 用量与效率」）：
+     *   货币成本缺价格表版本/币种/模型版本/生效区间/账单对账五件套合同，页面里**没有任何金额**。
+     *   标签若继续写「成本」，读者会以为点进去能看到钱 —— 与「页面不得呈现无源数字」同一条纪律，
+     *   只是这次误导发生在**入口命名**上。图标同理换成柱状图，避免美元符号继续暗示金额。
+     */
+    label: 'Token 用量',
+    icon: h(BarChartOutlined),
+    subtitle: '用量看',
     component: lazy(() => import('./TokenCostTab')),
   },
   {

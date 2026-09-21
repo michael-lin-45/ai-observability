@@ -1,0 +1,1124 @@
+/*
+ * insightConsole.css — AI 洞察控制台表现层（UI 重设计 2026-09-18）
+ *
+ * 为什么要单独一层样式，而不是继续加内联 style：
+ *   重设计前的首要问题是**信息密度失控** —— 一个「格子」里塞进整段 12px 白文
+ *   （摘要条橙色警示、旧引擎停用说明、KPI 卡的 4 行注脚）。内联 style 让
+ *   「同一层级的东西各写各的字号/间距」，于是没人能一眼看出哪些是同一档信息。
+ *   这一层把「排版尺度」固化成可复用的类，改一处即改全站。
+ *
+ * 设计方向：**精密仪表盘（precision instrument）** —— 克制的灰阶 + 单一强调色，
+ *   数字用等宽字形对齐，事实用「筹码（chip）」承载而不是句子，
+ *   每块区域只留**一行**结论，长依据折叠到次级层次。
+ *
+ * 硬约束（与设计 39 §7 / 记忆 §23 一致）：
+ *   - 不引入任何墙外资源（字体/CDN/图标），字体栈只用系统已装字体；
+ *   - 选择器全部收在 `.ix-scope` 下，不污染其它页面；
+ *   - 颜色对比度满足正文 4.5:1（灰阶最低用到 rgba(0,0,0,.45) 且仅用于 11px 以上的辅助文字）。
+ */
+
+.ix-scope {
+  /* ── 色板：单强调色（蓝），四档语义色（绿/琥珀/红/灰） ───────────────── */
+  --ix-text: rgba(0, 0, 0, 0.88);
+  --ix-text-2: rgba(0, 0, 0, 0.65);
+  --ix-text-3: rgba(0, 0, 0, 0.45);
+  --ix-line: #f0f0f0;
+  --ix-line-2: #e6e8eb;
+  --ix-bg: #fafbfc;
+  --ix-bg-sunken: #f5f6f8;
+
+  --ix-blue: #1677ff;
+  --ix-blue-fg: #0958d9;
+  --ix-blue-bg: #f0f7ff;
+  --ix-blue-line: #bae0ff;
+
+  --ix-amber: #ad4e00;
+  --ix-amber-bg: #fffaf0;
+  --ix-amber-line: #ffd591;
+
+  --ix-red: #a8071a;
+  --ix-red-bg: #fff5f5;
+  --ix-red-line: #ffccc7;
+
+  --ix-green: #237804;
+  --ix-green-bg: #f8fff0;
+  --ix-green-line: #b7eb8f;
+
+  --ix-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+  --ix-radius: 8px;
+
+  color: var(--ix-text);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 1. 状态带（band）—— 页头摘要的**唯一**容器形态
+ *
+ * 左侧 3px 强调竖条是「这块是什么性质」的第一视觉信号（一眼扫色，不读字）。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-band {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--ix-line);
+  border-radius: var(--ix-radius);
+  padding: 14px 18px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: ix-rise 0.32s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.ix-band::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 3px;
+  border-radius: var(--ix-radius) 0 0 var(--ix-radius);
+  background: var(--ix-line-2);
+}
+
+.ix-band--warn::before { background: #fa8c16; }
+.ix-band--ok::before { background: #52c41a; }
+.ix-band--info::before { background: var(--ix-blue); }
+.ix-band--danger::before { background: #ff4d4f; }
+
+.ix-band--warn { background: linear-gradient(180deg, #fffaf2 0%, #fff 42%); }
+
+@keyframes ix-rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ix-band { animation: none; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 2. 结论行（verdict）—— 每块区域**只允许一行**结论
+ *
+ * 纪律：这里是「一句话」，不是「一段话」。超过 ~46 个汉字就说明你想说的
+ * 不止一件事，应该拆成下面的筹码（chip），而不是把字号缩小硬塞。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-verdict {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ix-verdict__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ix-line-2);
+  transform: translateY(-2px);
+}
+
+.ix-verdict--warn .ix-verdict__dot { background: #fa8c16; box-shadow: 0 0 0 3px rgba(250, 140, 22, 0.14); }
+.ix-verdict--ok .ix-verdict__dot { background: #52c41a; box-shadow: 0 0 0 3px rgba(82, 196, 26, 0.14); }
+.ix-verdict--info .ix-verdict__dot { background: var(--ix-blue); box-shadow: 0 0 0 3px rgba(22, 119, 255, 0.12); }
+.ix-verdict--danger .ix-verdict__dot { background: #ff4d4f; box-shadow: 0 0 0 3px rgba(255, 77, 79, 0.14); }
+
+.ix-verdict__title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ix-text);
+}
+
+.ix-verdict--warn .ix-verdict__title { color: var(--ix-amber); }
+.ix-verdict--danger .ix-verdict__title { color: var(--ix-red); }
+.ix-verdict--ok .ix-verdict__title { color: var(--ix-green); }
+
+.ix-verdict__sub {
+  font-size: 12px;
+  color: var(--ix-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 3. 指标格（stat）—— 数字是主角，标签是配角
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 34px;
+  align-items: flex-end;
+}
+
+.ix-stat {
+  min-width: 92px;
+}
+
+.ix-stat__label {
+  font-size: 11px;
+  color: var(--ix-text-3);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.ix-stat__value {
+  margin-top: 2px;
+  font-family: var(--ix-mono);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ix-text);
+}
+
+.ix-stat--warn .ix-stat__value { color: var(--ix-amber); }
+.ix-stat--ok .ix-stat__value { color: var(--ix-green); }
+.ix-stat--muted .ix-stat__value { color: var(--ix-text-2); font-size: 19px; }
+
+.ix-stat__hint {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--ix-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 4. 筹码（chip）—— 长句的替代品
+ *
+ * 「42 项已过期」比「其中 42 项已过期（最新点 21.1 小时前）」更适合扫读：
+ * 前者一眼可数，后者需要逐字读。**事实进筹码，理由进标题（title 属性）。**
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ix-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 4px;
+  border: 1px solid var(--ix-line-2);
+  background: var(--ix-bg);
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--ix-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ix-chip__k { color: var(--ix-text-3); }
+.ix-chip__v { font-weight: 600; color: var(--ix-text); }
+
+.ix-chip--warn { background: var(--ix-amber-bg); border-color: var(--ix-amber-line); color: var(--ix-amber); }
+.ix-chip--warn .ix-chip__v { color: var(--ix-amber); }
+.ix-chip--danger { background: var(--ix-red-bg); border-color: var(--ix-red-line); color: var(--ix-red); }
+.ix-chip--danger .ix-chip__v { color: var(--ix-red); }
+.ix-chip--ok { background: var(--ix-green-bg); border-color: var(--ix-green-line); color: var(--ix-green); }
+.ix-chip--ok .ix-chip__v { color: var(--ix-green); }
+.ix-chip--info { background: var(--ix-blue-bg); border-color: var(--ix-blue-line); color: var(--ix-blue-fg); }
+.ix-chip--info .ix-chip__v { color: var(--ix-blue-fg); }
+.ix-chip--plain { background: #fff; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 5. 脚注（footnote）—— 版本号与快照 ID 的唯一落点
+ *
+ * 判据：**不许出现在正文里**。它们是「要能查到」而不是「要读到」的信息，
+ * 所以给最弱的一档灰 + 等宽字形，一行收尾。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--ix-line);
+  font-size: 11px;
+  color: var(--ix-text-3);
+  font-family: var(--ix-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ix-footnote__sep { color: #d9d9d9; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 6. 结构列表（record list）—— 替代「一个格子里五段白文」
+ *
+ * 三栏固定：名称（谁） / 依据（为什么） / 恢复条件（怎么办）。
+ * 栏宽固定是关键 —— 它让七行内容**竖向可比**，而段落堆叠做不到。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-records {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ix-line);
+  border-radius: var(--ix-radius);
+  overflow: hidden;
+}
+
+.ix-record {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0 16px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--ix-line);
+  font-size: 12px;
+  line-height: 1.65;
+  background: #fff;
+}
+
+.ix-record:last-child { border-bottom: none; }
+.ix-record:nth-child(even):not(.ix-record--head) { background: var(--ix-bg); }
+
+/* 表头：把三栏的语义写死一次，省得每行都要自称「依据 …」 */
+.ix-record--head {
+  background: var(--ix-bg-sunken) !important;
+  border-bottom: 1px solid var(--ix-line-2);
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.ix-record__head {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ix-text-3);
+}
+
+.ix-record__name {
+  font-weight: 600;
+  color: var(--ix-text);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ix-record__idx {
+  flex: none;
+  font-family: var(--ix-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ix-text-3);
+  background: var(--ix-bg-sunken);
+  border: 1px solid var(--ix-line-2);
+  border-radius: 3px;
+  padding: 0 5px;
+  line-height: 16px;
+}
+
+.ix-record__why { color: var(--ix-text-2); }
+.ix-record__how { color: var(--ix-text-3); }
+
+.ix-record__code {
+  font-family: var(--ix-mono);
+  font-size: 11px;
+  background: var(--ix-bg-sunken);
+  border: 1px solid var(--ix-line);
+  border-radius: 3px;
+  padding: 0 4px;
+  color: var(--ix-text-2);
+}
+
+@media (max-width: 1180px) {
+  .ix-record { grid-template-columns: 1fr; gap: 4px; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 7. 页头与分区标题
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-pagehead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ix-line);
+}
+
+.ix-crumb {
+  font-family: var(--ix-mono);
+  font-size: 12px;
+  color: var(--ix-text-3);
+}
+
+.ix-crumb__here { color: var(--ix-text); }
+
+.ix-pagehead__note {
+  margin-left: auto;
+  font-family: var(--ix-mono);
+  font-size: 11px;
+  color: var(--ix-text-3);
+}
+
+/* 分区标题：左侧 2px 竖条 + 14px/600 */
+.ix-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ix-section__bar {
+  width: 2px;
+  height: 13px;
+  border-radius: 1px;
+  background: var(--ix-blue);
+}
+
+.ix-section__title { font-size: 13px; font-weight: 600; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 8. TAB 栏 —— 七个 TAB 的「角色」只在**激活态**显示
+ *
+ * 七个 (图标 + 名称 + 灰字角色) 并排会把 TAB 栏变成一堵墙；角色信息只对
+ * 「正在看的那一个」有用，所以其余一律收起。CSS 收起而非条件渲染，
+ * 是为了不动 TAB_ITEMS 的数据结构（那是 E2E 与若干用例的输入）。
+ * ───────────────────────────────────────────────────────────────────────── */
+.insights-tabs .ant-tabs-tab .ix-tab-role {
+  display: none;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 15px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--ix-bg-sunken);
+  border: 1px solid var(--ix-line-2);
+  color: var(--ix-text-3);
+}
+
+.insights-tabs .ant-tabs-tab-active .ix-tab-role {
+  display: inline-block;
+  background: var(--ix-blue-bg);
+  border-color: var(--ix-blue-line);
+  color: var(--ix-blue-fg);
+}
+
+.insights-tabs .ant-tabs-nav::before { border-bottom-color: var(--ix-line); }
+
+/* 停顿（no-data / waiting）统一视觉：虚线框 + 居中一行说明，不给替代图 */
+.ix-hold {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  border: 1px dashed var(--ix-line-2);
+  border-radius: var(--ix-radius);
+  background: var(--ix-bg);
+  padding: 22px 16px;
+  color: var(--ix-text-3);
+  font-size: 12px;
+}
+
+.ix-hold__title { font-size: 12.5px; color: var(--ix-text-2); font-weight: 500; }
+.ix-hold__meta { font-size: 11px; color: var(--ix-text-3); }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 7.1 「缺什么」的分段排版（I-63）
+ *
+ * 等待理由由**目录真实字段**拼成（状态位 / 缺的合同 / 目录自带的说明），三段语义互不相同。
+ * 拼成一句长串时现场长这样（120+ 字、无换行、嵌套冒号、状态说两遍）：
+ *   「意图混淆矩阵 WAITING_EXTERNAL（缺合同：外部测评系统未接入：缺少多模态意图标注集及
+ *     QLT-003/004 证据）：目录等待态 WAITING_EXTERNAL：未发源查询，须先补齐数据源/实现合同…」
+ * ⇒ 每段独立成行，读者按「状态 → 缺哪份合同 → 后果」三行扫读，不再逐字找。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-reason {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 640px;
+}
+
+/* 小标签而不是「缺什么：」——冒号会把读者的视线往后拽进长句 */
+.ix-reason__label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ix-text-3);
+}
+
+.ix-reason__item {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ix-text-2);
+  word-break: break-word;
+}
+
+/* 第一段是**状态位**（机器可读的判定依据）⇒ 等宽字形，一眼与自然语言区分开 */
+.ix-reason__item--status {
+  font-family: var(--ix-mono);
+  font-size: 11.5px;
+  color: var(--ix-text-3);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 9. 卡片壳（card）—— 全站唯一的容器形态，消灭「卡中卡双层边框」
+ *
+ * 重设计前每个 Tab 各自 `borderRadius: 8 / padding: '12px 16px' / #fff`，
+ * 数值各不相同（圆角 6/8/10、内距 10/12/14/16 混用）⇒ 一屏内出现四种「卡片手感」。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-card {
+  background: #fff;
+  border: 1px solid var(--ix-line);
+  border-radius: var(--ix-radius);
+}
+
+.ix-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--ix-line);
+}
+
+.ix-card__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ix-text);
+}
+
+.ix-card__extra { margin-left: auto; }
+
+.ix-card__body { padding: 14px; }
+.ix-card__body--tight { padding: 10px 14px; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 10. KPI 卡 —— 数字是主角，且**不用整块彩色背景**
+ *
+ * 重设计前的 KPI 卡是「彩色底 + 居中 label + 大数字」：七个 Tab 各一排，
+ * 一屏内出现 12 块不同颜色的色块，它们之间**没有语义关系**却同等显眼 ——
+ * 于是「哪里有问题」这个最重要的信息被颜色噪音淹没。
+ * 现在改为：白底 + 顶部 2px 语义条 + 仅数值着色。颜色只在**表示状态**时出现。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ix-kpi {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 200px;
+  padding: 12px 14px 11px;
+  background: #fff;
+  border: 1px solid var(--ix-line);
+  border-radius: var(--ix-radius);
+  overflow: hidden;
+}
+
+/* 顶部语义条：`--ix-accent` 由 tone 决定，缺省极浅灰（=「这块没有特别含义」） */
+.ix-kpi::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--ix-accent, var(--ix-line-2));
+}
+
+.ix-kpi--ok { --ix-accent: #52c41a; }
+.ix-kpi--warn { --ix-accent: #fa8c16; }
+.ix-kpi--danger { --ix-accent: #ff4d4f; }
+.ix-kpi--info { --ix-accent: var(--ix-blue); }
+
+.ix-kpi__top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ix-kpi__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ix-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 量纲标签（计数/时延/并发）—— 它不是分类摆件，是「别把两张卡相加」的提示 */
+.ix-kpi__kind {
+  flex: none;
+  font-size: 10px;
+  line-height: 15px;
+  letter-spacing: 0.04em;
+  padding: 0 5px;
+  border: 1px solid var(--ix-line-2);
+  border-radius: 3px;
+  color: var(--ix-text-3);
+}
+
+.ix-kpi__value {
+  margin-top: 5px;
+  font-family: var(--ix-mono);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ix-text);
+}
+
+.ix-kpi--muted .ix-kpi__value { color: rgba(0, 0, 0, 0.25); }
+.ix-kpi--warn .ix-kpi__value { color: var(--ix-amber); }
+.ix-kpi--danger .ix-kpi__value { color: var(--ix-red); }
+.ix-kpi--ok .ix-kpi__value { color: var(--ix-green); }
+
+.ix-kpi__unit {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ix-text-3);
+}
+
+/* 元信息行：metricId / 统计量 / 样本 —— 合并成一行等宽小字，
+   而不是原来的「三行 11px 白文」（读的时候无从判断哪行是身份、哪行是口径）。
+   ★ 用普通文本流而非 flex 布局：这些片段原本是一个文本节点里的
+   `metricId · 统计量（窗） · 样本 N`，改 flex 会改变 DOM 文本边界，
+   而 E2E 的 `toContainText` 正比对这一整行。 */
+.ix-kpi__meta {
+  margin-top: 6px;
+  font-family: var(--ix-mono);
+  font-size: 11px;
+  color: var(--ix-text-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ix-kpi__state {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ix-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ix-kpi__state--warn { color: var(--ix-amber); }
+
+/* 切片出处：多切片行取「最差者」，不写出来会被当成总量（§4.1）⇒ 必须可见，但降为脚注档 */
+.ix-kpi__slice {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ix-amber);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 11. 表格密度（受治理切片明细）
+ *
+ * 表头原来用 antd 缺省（14px / 深字 / 白底），与表体几乎同重 ⇒ 「表头」这一行
+ * 抢了「数据」的注意力。改为 11px 小字 + 浅底 + 字距，让它退成「栏位说明」。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-table .ant-table { font-size: 12px; }
+
+.ix-table .ant-table-thead > tr > th {
+  background: var(--ix-bg-sunken) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.05em;
+  color: var(--ix-text-3) !important;
+  padding: 8px 10px !important;
+  /* ★ 表头不断行（UI 重设计第三阶段）：`外部调用` 等 10 列表在 1200px 内容宽下，
+     列宽会被内容列挤到只剩两个字宽，于是「样本」被断成「样 / 本」、
+     「数据点时刻」断成三行 —— 栏位说明本来就短，断行只会让它更难认。
+     内容单元格不做 nowrap（切片 ID 很长，必须能换行）。 */
+  white-space: nowrap;
+}
+
+.ix-table .ant-table-tbody > tr > td { padding: 8px 10px !important; }
+
+.ix-table .ant-table-tbody > tr:nth-child(even) > td { background: var(--ix-bg); }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 12. 行式列表（替代「一段段白文」）—— 参考项 / 台账 / 责任域
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.ix-row {
+  padding: 9px 0;
+  border-top: 1px solid var(--ix-line);
+}
+
+.ix-row:first-child { border-top: none; }
+
+.ix-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ix-row__name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ix-text);
+}
+
+.ix-row__badge {
+  font-family: var(--ix-mono);
+  font-size: 11px;
+  color: var(--ix-text-3);
+}
+
+.ix-row__body {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ix-text-2);
+}
+
+.ix-row__foot {
+  margin-top: 2px;
+  font-family: var(--ix-mono);
+  font-size: 11px;
+  color: var(--ix-text-3);
+}
+
+/* 警示行（新增 / 需处置）—— 用左侧竖条表达「这条要动手」 */
+.ix-row--todo { border-left: 2px solid #fa8c16; padding-left: 10px; margin-left: -12px; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 13. 单 Tab 口径摘要（原 `InsightSliceReadiness` 内联件）
+ *
+ * 它承载的 5 个数是**同一档信息**（都是"这一窗有多少项"），所以走 `.ix-stats`；
+ * 结论行是另一档（一句话判断），单独一档字号。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-readiness {
+  padding: 13px 16px 11px;
+}
+
+.ix-readiness .ix-stats { gap: 8px 28px; }
+
+.ix-readiness .ix-stat { min-width: 0; }
+.ix-readiness .ix-stat__value { font-size: 20px; }
+
+/* 结论行：本 Tab「这一窗能不能判」。给独立的一档，与 5 个数字拉开。 */
+.ix-readiness__verdict {
+  margin-top: 11px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ix-text-2);
+}
+
+.ix-readiness__verdict--none { color: var(--ix-amber); }
+
+/* 次级声明（观察项 / 缺口点名）—— 与结论行同档但更弱，因为它们不是「判断」而是「口径说明」 */
+.ix-readiness__note {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ix-text-3);
+}
+
+.ix-readiness__note--warn { color: var(--ix-amber); }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 14. 通用说明行（note）—— 「这一块是空的 / 这一块的规矩是什么」
+ *
+ * 与 `.ix-hold`（虚线框、居中、占位感）的区别：note 是**伴生说明**，
+ * 出现在本来就有内容的区块里，不该抢视觉重量。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-note {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ix-text-3);
+}
+
+.ix-note--warn { color: var(--ix-amber); }
+
+/* 说明行分组容器：同类说明合并后可能有多组，组间距 2px（组内是一件事，组间是两件事） */
+.ix-notes {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* 指标 ID 列表（`QLT-021 / QLT-022 / …`）：等宽 + 略深，让"哪些指标属这一类"一眼可数 */
+.ix-note__ids {
+  font-family: var(--ix-mono);
+  font-weight: 600;
+  color: var(--ix-text-2);
+}
+
+/* 卡片内标题（antd `<Card title>` 里包一层，让字号与 `.ix-card__title` 一致） */
+.ant-card-head .ix-card__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ix-text);
+}
+
+/* antd Card 观感收口：与本页 `.ix-card` 同一套边框/圆角，避免两种卡手感并排 */
+.ix-scope .ant-card {
+  border-color: var(--ix-line);
+  border-radius: var(--ix-radius);
+}
+
+.ix-scope .ant-card-head {
+  min-height: 44px;
+  padding: 0 14px;
+  border-bottom-color: var(--ix-line);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 15. 判定卡（finding）—— 受治理判定区一行 = 一个「待判定的事实」
+ *
+ * 重设计前它是「整块浅色底的 8 段白文、行距 1.7、字号 12px」：
+ *   `[HIGH] REL-005 服务异常 · 责任方 X         p95 1200ms · n=7`
+ *   `结论…` / `影响：…` / `建议：…` / `限制：…` / `复核条件…` / `[按钮]`
+ * 八段里只有「结论」和「当前值」是判定依据，其余是解释与处置；
+ * 但八段同字号、同字色、同行距 ⇒ 一屏五行就是 40 段文字，读者无法定位。
+ *
+ * 现在：白底 + 左侧 3px 严重度竖条（一眼扫色定轻重），
+ * 内部四档：`__head`（身份与当前值）→ `__conclusion`（结论，唯一的正文）→
+ * `__line`（影响 / 建议）→ `__foot`（限制 / 复核条件，最弱一档）。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-finding {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--ix-line);
+  border-radius: 6px;
+  padding: 10px 12px 9px 15px;
+}
+
+.ix-finding::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 3px;
+  border-radius: 6px 0 0 6px;
+  background: var(--ix-accent, var(--ix-line-2));
+}
+
+.ix-finding__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.ix-finding__id {
+  font-family: var(--ix-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ix-text);
+}
+
+.ix-finding__meta { font-size: 11.5px; color: var(--ix-text-3); }
+
+/* 当前值：贴右端 —— 它是「为什么这条被判定为异常」的量化依据 */
+.ix-finding__value {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ix-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ix-finding__conclusion {
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ix-text);
+}
+
+.ix-finding__line {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ix-text-2);
+}
+
+.ix-finding__foot {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ix-text-3);
+}
+
+.ix-finding__foot--warn { color: var(--ix-amber); }
+
+/* 严重度徽标：实心小方框，只出现在「当前异常」行（参考行不得出现，见 I-29） */
+.ix-sev {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--ix-line-2);
+}
+
+/* 参考档徽标：非实心（因为它**不是**当前严重度），用描边把两者明确区分 */
+.ix-sev--ghost {
+  color: var(--ix-amber);
+  background: var(--ix-amber-bg);
+  border: 1px solid var(--ix-amber-line);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 16. 数据待办桶（backlog row）
+ *
+ * 重设计前是「灰底卡片 + 46px 居中大数字 + 三段说明」，与上面的判定卡
+ * 长得**几乎一样**（同样灰底、同样圆角、同样 12px），于是读者会把
+ * 「缺口 / 责任方」（工程待办）误读成「业务异常」—— 而这两件事的处置人完全不同。
+ * 现在改为「白底 + 右对齐等宽大数字 + 无左侧色条」：与 `.ix-finding` 明确不同族。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-backlog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ix-backlog__row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: #fff;
+  border: 1px solid var(--ix-line);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.ix-backlog__count {
+  flex: none;
+  min-width: 38px;
+  text-align: right;
+  font-family: var(--ix-mono);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ix-blue);
+  font-variant-numeric: tabular-nums;
+}
+
+.ix-backlog__label { font-size: 12.5px; font-weight: 600; color: var(--ix-text); }
+
+.ix-backlog__meta {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ix-text-3);
+}
+
+.ix-backlog__next {
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ix-text-2);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 17. 区块内联警示条（不带图标，用于"这一块不是当前告警"这类整块声明）
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-banner {
+  padding: 7px 11px;
+  border-radius: 4px;
+  border: 1px solid var(--ix-amber-line);
+  background: var(--ix-amber-bg);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ix-amber);
+}
+
+.ix-banner--info {
+  border-color: var(--ix-blue-line);
+  background: var(--ix-blue-bg);
+  color: var(--ix-blue-fg);
+}
+
+/* `.ix-section__bar` 支持按语义着色（异常红 / 参考琥珀 / 待办蓝） */
+.ix-section__bar { background: var(--ix-section-accent, var(--ix-blue)); }
+
+/* 等宽小字（无边框、无内距）—— 用于 antd Card 的 `extra` 槽等"附在标题旁"的凭据信息。
+   与 `.ix-footnote` 的区别：后者是**页脚**（自带上边框分隔），放进标题栏会多画一条线。 */
+.ix-mono-note {
+  font-family: var(--ix-mono);
+  font-size: 11px;
+  color: var(--ix-text-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 18. 处置动作条（finding actions）—— 判定卡的收尾区
+ *
+ * 重设计前它是 `border-top: 1px dashed rgba(0,0,0,.12)`（虚线）+ 居左三按钮 + 输入框。
+ * 虚线在中文后台里读作「这里被裁掉了 / 内容不完整」，而它其实只是**分隔**；
+ * 且 12% 黑太浅，在 1200px 宽的行里几乎看不见，于是「按钮属于上一条还是下一条」有歧义。
+ * 改为实线 + 略深的浅灰（`--ix-line`），与卡片内其它分隔线同款。
+ * ───────────────────────────────────────────────────────────────────────── */
+.ix-actions {
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--ix-line);
+}
+
+.ix-actions__row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ix-actions__summary {
+  margin-top: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ix-actions__error {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ix-red);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 19. Tab 内部区块补件（UI 重设计第三阶段 2026-09-18）
+ *
+ * 第二阶段已把**共享件**收口，但五个 Tab 页面自身仍是内联 style（`ix-*` 使用数为 0）。
+ * 本节的四个类专治那三处系统性浪费（详见设计 39 §10.7.1）：
+ *   ① 纵向节奏靠逐块手写 `marginBottom: 16`  ⇒ `.ix-stack`
+ *   ② antd 卡头 44px 只为一行 12px 标题     ⇒ `.ix-card__head`（9px 内距，配合 `Panel`）
+ *   ③ 页内维度切换手写下划线                 ⇒ `.ix-subtab`
+ * 另外把「三列居中大数字 + 居中进度条」换成行式占比条 `.ix-bar*`：
+ *   居中对齐让三个不同位数的数字**小数点对不齐**，也无法与「占比」同行比较。
+ * ───────────────────────────────────────────────────────────────────────── */
+
+/* 纵向节奏：整页/整块内部统一 16px，替代逐块 `marginBottom: 16`。
+   ★ 放在 `<Spin>` 之内也一样生效（antd Spin 会插一层容器，外层 gap 传不进去）。 */
+.ix-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ix-stack--tight { gap: 10px; }
+
+/* 在 `.ix-stack` 内由 gap 统一给间距 ⇒ 说明行分组自身不再叠加顶部外边距
+   （否则「KPI 卡 → 说明分组」会出现 10 + 10 = 20px 的双倍间距） */
+.ix-stack > .ix-notes { margin-top: 0; }
+
+/* 说明行的加强档：用于**带分母的关键口径**（如「已评 20 / 未评 5 / 共 25 个会话」）。
+   与 `.ix-note` 同一字号，只提一档字色 —— 它是要被读到的数字，不是伴生注释。 */
+.ix-note--strong { color: var(--ix-text-2); }
+
+/* 行式占比条：label 与计数同行（右对齐等宽），条在下，占比进脚注。
+   与 `.ix-stat`（label 在上、值在下）的区别：占比条需要**计数与分母同时可见**，
+   上下排列会把分母挤到第三行，读者无法一眼核对「这个 60% 是几除几」。 */
+.ix-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 18px;
+}
+
+.ix-bar {
+  padding: 10px 12px 9px;
+  background: #fff;
+  border: 1px solid var(--ix-line);
+  border-radius: var(--ix-radius);
+}
+
+.ix-bar__top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ix-bar__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ix-text-2);
+}
+
+/* 计数贴右端：三个数字右对齐后才能**竖向比大小**（居中排列做不到） */
+.ix-bar__count {
+  margin-left: auto;
+  font-family: var(--ix-mono);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ix-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ix-bar--muted .ix-bar__count { color: rgba(0, 0, 0, 0.25); }
+
+.ix-bar__track {
+  margin-top: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ix-bg-sunken);
+  overflow: hidden;
+}
+
+/* ★ 填充宽度必须由**调用方内联**给出（`style={{ width: '60%' }}`）：
+   单测 `SatisfactionTab.p0.test.jsx` 用 `n.style.width` 扫百分比字面量，
+   搬进 CSS 变量会让它扫不到任何百分比（见设计 39 §10.7.3）。 */
+.ix-bar__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ix-accent, var(--ix-blue));
+}
+
+.ix-bar__foot {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--ix-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 页内维度切换（Agent 维度 / LLM 维度）：比 TAB 栏低一档，只做「同一块数据的两种切法」 */
+.ix-subtabs {
+  display: flex;
+  gap: 2px;
+  margin: -14px -14px 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--ix-line);
+}
+
+.ix-subtab {
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ix-text-3);
+  border-bottom: 2px solid transparent;
+}
+
+.ix-subtab:hover { color: var(--ix-text-2); }
+
+.ix-subtab--active {
+  color: var(--ix-blue);
+  border-bottom-color: var(--ix-blue);
+  font-weight: 600;
+}
+
+/* 图/表上方的小标题：它是「这一块画的是什么」，不是分区标题 ⇒ 比 `.ix-section__title` 低一档 */
+.ix-subhead {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ix-text-3);
+  margin-bottom: 6px;
+}
+
+/* 图表空态占位：三处图位高度原先各写各的（200 / 200 / 200 但外层 div 不同），统一到这里 */
+.ix-empty {
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 1180px) {
+  .ix-bars { grid-template-columns: 1fr; }
+}
+

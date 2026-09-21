@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import java.util.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
 import java.util.List;
@@ -53,6 +54,7 @@ public class TraceQueryController {
      * @param page       页码（0 基，**默认 0**；传 1 会跳过整页 ⇒ 得空 content 但 totalElements 非 0）
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
     public ApiResponse<Map<String, Object>> listTraces(
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String intent,
@@ -80,6 +82,7 @@ public class TraceQueryController {
      * 否则会为一个探针执行全量 trace 计数并与列表首屏竞争连接/IO。
      */
     @GetMapping("/health")
+    @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
     public ApiResponse<Map<String, Object>> traceHealth() {
         try {
             spanRepository.findAnySpanSince(Instant.now().minusSeconds(3600));
@@ -93,6 +96,7 @@ public class TraceQueryController {
      * 获取 Trace 详情（含 Span 层级树）
      */
     @GetMapping("/{traceId}")
+    @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
     public ApiResponse<TraceDetailVO> getTraceDetail(@PathVariable String traceId) {
         try {
             TraceDetailVO detail = traceQueryService.getTraceDetail(traceId);
@@ -104,6 +108,7 @@ public class TraceQueryController {
 
     // === DEBUG: Span statistics ===
     @GetMapping("/debug/span-stats")
+    @PreAuthorize("hasAuthority('OBS_ADMIN_DIAGNOSTICS')")
     public ApiResponse<Map<String, Object>> debugSpanStats() {
         Map<String, Object> result = new LinkedHashMap<>();
         try {

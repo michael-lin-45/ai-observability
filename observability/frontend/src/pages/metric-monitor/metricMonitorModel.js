@@ -222,7 +222,11 @@ export function classifyMetric(entry, result) {
 
 export function dataBucketFor(dataState) {
   if (dataState === 'FRESH') return 'FRESH';
-  if (dataState === 'NO_DATA' || dataState === 'STALE') return 'EMPTY';
+  if (dataState === 'NO_DATA') return 'EMPTY';
+  // ★ 0919 全景审核 PANO-6：「有值但陈旧」与「压根没值」是两种数据态、两种运维动作
+  //   （查产出链路 vs 查是否无活动），后端 `MetricDataStatus` 本就分开，
+  //   全景页不得合并计数（I-16/§4.2 同源纪律）。
+  if (dataState === 'STALE') return 'STALE';
   if (WAITING_STATES.has(dataState)) return 'WAITING';
   return 'UNAVAILABLE';
 }
@@ -423,8 +427,12 @@ export function toMetricView(entry, result) {
     digits,
   );
   const first = points.find((point) => point.value !== 0);
-  const deltaPct = current !== null && first
-    ? ((current - first.value) / Math.abs(first.value)) * 100
+  // ★ 0919 全景审核 PANO-1：旧实现拿「窗口聚合值」（COUNTER 是 24h 总量）对比「首个 5m 桶」，
+  //   对求和型指标环比必然虚高数十倍。改为**桶间同口径**（末桶 vs 首个非零桶），
+  //   与 dashboardSpark 的「末桶 vs 首桶」口径一致；页面上该项语义是「窗内趋势」。
+  const latestBucketValue = points.length > 0 ? points[points.length - 1].value : null;
+  const deltaPct = latestBucketValue !== null && first
+    ? ((latestBucketValue - first.value) / Math.abs(first.value)) * 100
     : null;
   const classification = classifyMetric(
     entry,
@@ -438,6 +446,9 @@ export function toMetricView(entry, result) {
     result,
     points,
     current,
+    // ★ 0919 全景审核 PANO-2：`current` 是**窗口聚合值**（COUNTER=区间求和、AVG=区间均值…），
+    //   旧版一律标「当前值」会把 24h 总量读成瞬时值。按聚合口径给标签，不许再造一个统一叫法。
+    valueLabel: ({ SUM: '窗口合计', MAX: '窗口峰值', MIN: '窗口谷值', AVG: '窗口均值', DISTINCT_COUNT: '窗口去重数' })[aggregationKind(entry)] || '当前值',
     deltaPct,
     classification,
     presentation,

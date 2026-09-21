@@ -9,11 +9,8 @@ import com.observability.service.MetricsQueryService;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
 
 /** Read-only deterministic evidence builder. It never asks an LLM to create metric values. */
 @Service
@@ -47,13 +44,9 @@ public class InsightEvidenceService {
                     descriptor.canonicalMetricId(), from, to,
                     MetricDataStatus.UNAVAILABLE, "metric-query");
         }
-        List<MetricPoint> latest = latestPoints(result.points());
-        Double value = select(latest, statistic);
-        long samples = latest.stream().map(MetricPoint::count)
-                .filter(Objects::nonNull).mapToLong(Double::longValue).sum();
-        if (samples == 0 && !latest.isEmpty()) {
-            samples = latest.size();
-        }
+        List<MetricPoint> latest = MetricPointStatistics.latestPoints(result.points());
+        Double value = MetricPointStatistics.select(latest, statistic);
+        long samples = MetricPointStatistics.sampleSize(latest);
         InsightEvidence evidence = new InsightEvidence(
                 List.of(descriptor.canonicalMetricId()), samples, from, to,
                 result.status(), result.source(), result.sourceUpdatedAt(), Map.of(), Map.of());
@@ -68,28 +61,6 @@ public class InsightEvidenceService {
             String source) {
         return new InsightMetricValue(null, new InsightEvidence(
                 List.of(metricId), 0, from, to, status, source, null, Map.of(), Map.of()));
-    }
-
-    private static List<MetricPoint> latestPoints(List<MetricPoint> points) {
-        if (points == null || points.isEmpty()) {
-            return List.of();
-        }
-        Instant latest = points.stream().map(MetricPoint::timestamp)
-                .max(Instant::compareTo).orElseThrow();
-        return points.stream().filter(point -> latest.equals(point.timestamp())).toList();
-    }
-
-    private static Double select(List<MetricPoint> points, Statistic statistic) {
-        Function<MetricPoint, Double> selector = switch (statistic) {
-            case LAST_VALUE -> MetricPoint::value;
-            case COUNT -> MetricPoint::count;
-            case SUM -> MetricPoint::sum;
-            case P50 -> MetricPoint::p50;
-            case P95 -> MetricPoint::p95;
-            case P99 -> MetricPoint::p99;
-        };
-        return points.stream().map(selector).filter(Objects::nonNull)
-                .max(Comparator.naturalOrder()).orElse(null);
     }
 
     public enum Statistic {

@@ -1,191 +1,612 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import Card from 'antd/es/card';
+import React, { useCallback, useMemo } from 'react';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
 import Table from 'antd/es/table';
-import ApiErrorAlert from '../components/ApiErrorAlert';
 import ReactEChartsCore from '../components/charts/EChart';
-import { fetchSatisfaction, fetchMetricBatch } from '../api/client';
+import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import InsightSliceReadiness from '../components/InsightSliceReadiness';
+import InsightReferenceSection from '../components/InsightReferenceSection';
+import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
+import { InsightSliceKpiCard } from '../components/InsightSliceCard';
+import { Panel } from '../components/insightPresentation';
+import { Mono } from '../components/insightSliceAtoms';
+import { fetchSatisfaction } from '../api/client';
+import { openSessionReplay } from '../utils/nav';
 
 /**
- * SatisfactionTab — 用户满意度 TAB
+ * SatisfactionTab — 用户满意度 TAB（P2-6：迁移到统一受治理快照）。
  *
- * - 满意度分布
- * - QLT-021/022 最终点赞/点踩回答数（回答级反馈事实投影）
- * - QLT-023 有评价回答覆盖率
- * - BUS-001 主动转人工次数
- * - 满意度趋势 / 不满意原因 / 低分会话
+ * 设计 39 §5.1 把本 Tab 拆成**三个互不相通的分区**，这是迁移的全部要点：
+ *
+ * ① 回答级反馈（受治理，当窗）：QLT-021 点赞 / QLT-022 点踩 / QLT-023 有评价回答覆盖率，
+ *    加 BUS-001 主动转人工。全部来自 v2 快照的 `satisfaction` 切片，与页头摘要条**同窗同快照**。
+ *    旧的 `fetchMetricBatch` 路径已移除 —— 它自带第二个时间窗（I-34 / I-35 同族）。
+ *
+ * ② 会话级评价（**另一来源**，固定近 7 天）：`GET /ai/satisfaction` 的会话评分。
+ *    它**不是**回答级反馈的替代，也**不随顶栏周期**变化（后端固定 `now-7d`），
+ *    因此单独成卡、单独标注窗口，绝不与 ① 的样本相加。
+ *    运行态实测这份数据是**真的**（`satisfied=3 / neutral=2`、`satisfiedRate=60.0`、
+ *    `trend` 8 点），所以保留为独立分区而不是删掉。
+ *
+ * ③ 低评价会话（脱敏 + 回放）：用户标识脱敏后展示，回放按钮接 `nav.openSessionReplay`。
+ *
+ * ★ 三条被设计点名、必须落在页面上的诚实性规则：
+ *   - **反馈 0 与无评分分开**：QLT-021 本窗 0 条是「确实没有点赞」，`NO_DATA` 是
+ *     「当窗没有观测点」，二者都必须可见且不被读成同一件事（`InsightSliceKpiCard` 的
+ *     `data-has-value` 是机制，「分档说明」是给人看的解释）。
+ *   - **低覆盖率不外推整体满意**：回答级覆盖率 QLT-023 没有值或不足 100% 时，
+ *     页面明说「点赞/点踩只能代表已评价的那部分回答」，不得由 60% 的正反馈反推「整体满意」。
+ *   - **会话级样本必须有分母**：后端 `sessionSamples`（rated / unrated / total）缺省时
+ *     不当作 0 处理，而是明说「样本口径未返回」。
  */
 function SatisfactionTab() {
-  const [loading, setLoading] = useState(true);
-  const [satData, setSatData] = useState(null);
-  const [governed, setGoverned] = useState({});
-  const [error, setError] = useState(null);
+  const snapshot = useInsightSnapshot();
+  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('satisfaction');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
+  const refreshAll = useCallback(
+    () => Promise.allSettled([snapshot.reload(), reload()]),
+    [snapshot, reload]
+  );
+  useGlobalRefresh(refreshAll);
+
+  /* ── ② 会话级评价（另一来源）：独立请求，独立失败，不影响 ① 的呈现 ── */
+  const [sessionState, setSessionState] = React.useState({
+    loading: true,
+    data: null,
+    error: null,
+  });
+
+  const loadSession = useCallback(async () => {
+    setSessionState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const to = new Date();
-      const from = new Date(to.getTime() - 24 * 60 * 60 * 1000);
-      const [data, batch] = await Promise.all([
-        fetchSatisfaction(),
-        fetchMetricBatch({
-          metricIds: ['QLT-021', 'QLT-022', 'QLT-023', 'BUS-001'],
-          from: from.toISOString(),
-          to: to.toISOString(),
-          step: '5m',
-        }).catch(() => ({})),
-      ]);
-      setSatData(data);
-      setGoverned(batch || {});
+      const data = await fetchSatisfaction();
+      setSessionState({ loading: false, data: data || null, error: null });
     } catch (err) {
-      console.error('Failed to load satisfaction data:', err);
-      setError(err.message || '满意度数据加载失败');
-    } finally {
-      setLoading(false);
+      setSessionState({
+        loading: false,
+        data: null,
+        error: err?.message || '会话评价值加载失败',
+      });
     }
   }, []);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  React.useEffect(() => {
+    loadSession();
+  }, [loadSession]);
 
-  useGlobalRefresh(loadData);
+  /** 会话级与回答级一起刷：两区同页，只刷一边会让读者把两处数字当同一时点比较。 */
+  const refreshEverything = useCallback(
+    () => Promise.allSettled([snapshot.reload(), reload(), loadSession()]),
+    [snapshot, reload, loadSession]
+  );
+  useGlobalRefresh(refreshEverything);
 
-  const distribution = satData?.distribution || {};
-  const npsInfo = satData?.npsInfo;
-  const likeCount = formatCount(latestMetricValue(governed['QLT-021']));
-  const dislikeCount = formatCount(latestMetricValue(governed['QLT-022']));
-  const coverageRate = formatPercent(latestMetricValue(governed['QLT-023']));
-  const handoffCount = formatCount(latestMetricValue(governed['BUS-001']));
+  /**
+   * ★ 「可自动判定」只能取**后端**返回的 dataReadiness.ruleDefined，不能前端自己数「有 ruleId 的行数」。
+   *   枚举语义（InsightRuleStatus）：DEFINED = 有版本化规则**且本次样本达标**，才可产出当前结论；
+   *   而 STALE_REFERENCE_ONLY（越阈但过期）与 SAMPLE_BELOW_MINIMUM（样本不足）同样带 ruleId，
+   *   却**明确不许产出当前结论**。前端自己数会把它们算成「可判定」，等于把过期点升格为当前故障。
+   */
+  const ruleDefined = slice?.dataReadiness?.ruleDefined ?? 0;
+
+  const ruleMetrics = useMemo(() => metrics.filter((row) => !!row.ruleId), [metrics]);
+  const unruledMetrics = useMemo(
+    () => metrics.filter((row) => !row.ruleId && row.ruleStatus === 'SCANNED_UNDEFINED'),
+    [metrics]
+  );
+
+  const readiness = useMemo(() => {
+    const withValue = ruleMetrics.filter((row) => row.hasValue).length;
+    const waiting = ruleMetrics.filter((row) => row.isWaiting).length;
+    const unavailable = ruleMetrics.filter(
+      (row) => !row.isWaiting && row.queryStatus === 'UNAVAILABLE'
+    ).length;
+    const noData = ruleMetrics.filter((row) => row.queryStatus === 'NO_DATA').length;
+    const observationOnly = ruleMetrics.filter((row) => row.thresholdStatus === 'UNKNOWN').length;
+    const stale = ruleMetrics.filter((row) => row.ruleStatus === 'STALE_REFERENCE_ONLY').length;
+    return {
+      slice: metrics.length,
+      governed: ruleDefined,
+      withValue,
+      waiting,
+      unavailable,
+      noData,
+      observationOnly,
+      stale,
+      undefinedRule: unruledMetrics.length,
+    };
+  }, [metrics, ruleMetrics, unruledMetrics, ruleDefined]);
+
+  const kpis = useMemo(
+    () => KPI_SPECS.map((spec) => ({ ...spec, row: metricOf(metrics, spec.metricId) })),
+    [metrics]
+  );
+
+  const pending = loading || snapshot.loading || !snapshot.snapshotId;
+  const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
+  const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
+
+  /** ① 的零值分档说明：把「确实 0」与「没有观测点」逐项写清（设计 §5.1 最后一句）。 */
+  const zeroNotes = useMemo(
+    () =>
+      kpis
+        .map((kpi) => ({ spec: kpi, text: zeroStateNote(kpi.row, kpi.label) }))
+        .filter((item) => !!item.text),
+    [kpis]
+  );
+
+  /**
+   * ★ UI 重设计 2026-09-18：**按文案合并同类项**。
+   *
+   * 现场形态（满意度 Tab，2026-09-18 实测）：四个首期指标全部 NO_DATA，于是
+   * `zeroStateNote` 对四条给出**逐字相同**的说明，页面上就出现
+   *   `QLT-021：当窗无观测点：既不是 0 条，也不是有反馈。`
+   *   `QLT-022：当窗无观测点：既不是 0 条，也不是有反馈。`
+   *   `QLT-023：…` / `BUS-001：…`
+   * —— 四行一模一样，读者被迫读第二遍才发现「是同一件事」。
+   * 合并成一行「QLT-021 / QLT-022 / QLT-023 / BUS-001：当窗无观测点…」后，
+   * **一条信息都没少**（四个 ID 都在、说明都在），但读者一眼就知道这是**同一类缺口**。
+   *
+   * `data-count` 仍报**原始条数**（4）—— 它表达的是「有几个指标处于分档说明态」，
+   * 与「渲染了几行」是两件事，挂点语义不变。
+   */
+  const groupedZeroNotes = useMemo(() => {
+    const byText = new Map();
+    for (const item of zeroNotes) {
+      if (!byText.has(item.text)) byText.set(item.text, { text: item.text, ids: [] });
+      byText.get(item.text).ids.push(item.spec.metricId);
+    }
+    return [...byText.values()];
+  }, [zeroNotes]);
+
+  const coverageRow = useMemo(() => metricOf(metrics, 'QLT-023'), [metrics]);
+  const coverageCaveat = coverageRowCaveat(coverageRow);
+
+  /* ── ② 的归一层 ── */
+  const samples = useMemo(() => normalizeSessionSamples(sessionState.data?.sessionSamples), [
+    sessionState.data,
+  ]);
+  const distribution = sessionState.data?.distribution || {};
+  const reasons = useMemo(
+    () => normalizeReasons(sessionState.data?.unsatisfiedReasons || sessionState.data?.reasons),
+    [sessionState.data]
+  );
+  const trend = useMemo(() => normalizeTrend(sessionState.data?.trend), [sessionState.data]);
+  const ratedTotal = ['satisfied', 'neutral', 'unsatisfied'].reduce(
+    (sum, key) => sum + (Number(distribution[key]) || 0),
+    0
+  );
+  const shareOf = (key) =>
+    ratedTotal > 0 ? ((Number(distribution[key]) || 0) / ratedTotal) * 100 : null;
 
   return (
-    <Spin spinning={loading}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <ApiErrorAlert error={error} onRetry={loadData} />
-        {/* 满意度分布 */}
-        <Card
-          title="用户满意度分布"
-          extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{npsInfo || '—'}</span>}
-        >
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-            <SatisfactionStat value={distribution.satisfied || '—'} label="👍 满意" color="#52c41a" />
-            <SatisfactionStat value={distribution.neutral || '—'} label="😐 一般" color="#faad14" />
-            <SatisfactionStat value={distribution.unsatisfied || '—'} label="👎 不满意" color="#ff4d4f" />
-          </div>
-        </Card>
+    <div
+      data-testid="satisfaction-tab"
+      data-loading={pending ? '1' : '0'}
+      data-snapshot-id={snapshot.snapshotId || ''}
+      data-metric-count={metrics.length}
+      data-rule-metric-count={ruleMetrics.length}
+      data-all-stale={allStale ? '1' : '0'}
+      className="ix-stack"
+    >
+      {error && (
+        <Alert
+          data-testid="satisfaction-error"
+          type="error"
+          showIcon
+          message="满意度受治理指标未取到数据"
+          description={
+            <>
+              <div>{error}</div>
+              {/* ★「没拿到数」不得被读成「确实没有差评」 */}
+              <div style={{ marginTop: 4 }}>此为「没拿到数」，不代表「本窗没有用户反馈」。</div>
+              <Button size="small" style={{ marginTop: 8 }} onClick={refreshEverything}>
+                重试
+              </Button>
+            </>
+          }
+        />
+      )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
-          <Card title="答案点赞数 QLT-021">
-            <GovernedStat value={likeCount} hint="最终状态为点赞的有效回答数" />
-          </Card>
-          <Card title="答案点踩数 QLT-022">
-            <GovernedStat value={dislikeCount} hint="最终状态为点踩的有效回答数" />
-          </Card>
-          <Card title="有评价回答覆盖率 QLT-023">
-            <GovernedStat value={coverageRate} hint="最终点赞或点踩回答数 / 回答总数" />
-          </Card>
-          <Card title="主动转人工次数 BUS-001">
-            <GovernedStat value={handoffCount} hint="每条命中人工/转人工/转客服表达的用户消息计 1 次" />
-          </Card>
-        </div>
+      {windowMismatch && !error && (
+        <Alert
+          data-testid="satisfaction-window-mismatch"
+          type="warning"
+          showIcon
+          message="本 TAB 与页头摘要条不在同一时间窗"
+          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+        />
+      )}
 
-        {/* 满意度趋势 + 不满意原因 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <Card title="满意度趋势（7天）">
-            <SatTrendChart data={satData?.trend} />
-          </Card>
-          <Card title="不满意原因分布">
-            <SatReasonPieChart data={satData?.reasons} />
-          </Card>
-        </div>
+      {allStale && !error && (
+        <Alert
+          data-testid="satisfaction-stale-banner"
+          type="warning"
+          showIcon
+          message="本窗全部满意度指标均已超出新鲜度 SLA，仅作历史参考"
+          description="下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。"
+        />
+      )}
 
-        {/* 低满意度会话列表 */}
-        <Card title="低满意度会话（需关注）">
-          <Table
-            dataSource={satData?.lowScoreSessions || []}
-            columns={LOW_SAT_COLUMNS}
-            pagination={false}
-            size="small"
-            locale={{ emptyText: <Empty description="暂无低满意度会话" /> }}
+      <InsightSliceReadiness
+        testIdPrefix="satisfaction"
+        counts={readiness}
+        unruledIds={unruledMetrics.map((row) => row.metricId)}
+        verdict={verdict}
+        pending={pending}
+        snapshot={{
+          snapshotId: snapshot.snapshotId,
+          range: snapshot.range,
+          catalogVersion: snapshot.catalogVersion,
+          ruleVersion: snapshot.ruleVersion,
+        }}
+      />
+
+      <Spin spinning={pending}>
+        {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出，
+            三个分区各自的卡头由 antd Card（min-height 44px）换成 `Panel`（9px 内距）。 */}
+        <div className="ix-stack">
+          {/* ── ① 回答级反馈（受治理 · 当窗） ── */}
+          <Panel title="回答级反馈（受治理指标 · 与页头同窗）">
+            <div className="ix-stack ix-stack--tight">
+              <div data-testid="satisfaction-kpis" className="ix-kpis">
+                {kpis.map((kpi) => (
+                  <InsightSliceKpiCard
+                    key={kpi.metricId}
+                    testIdPrefix="satisfaction-kpi"
+                    spec={kpi}
+                    row={kpi.row}
+                    loading={pending}
+                  />
+                ))}
+              </div>
+
+              {/* ★ 反馈 0 与无评分分开：逐项写清「这个缺口是哪一种」。
+                  同类说明已合并成一行（见 groupedZeroNotes），`data-count` 仍报原始条数。 */}
+              {zeroNotes.length > 0 && (
+                <div
+                  data-testid="satisfaction-zero-notes"
+                  data-count={zeroNotes.length}
+                  className="ix-notes"
+                >
+                  {groupedZeroNotes.map((group) => (
+                    <div className="ix-note" key={group.text}>
+                      <span className="ix-note__ids">{group.ids.join(' / ')}</span>
+                      ：{group.text}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {coverageCaveat && (
+                <div data-testid="satisfaction-coverage-caveat" className="ix-banner">
+                  {coverageCaveat}
+                </div>
+              )}
+
+              <InsightSliceTable
+                testId="satisfaction-answer-table"
+                rows={ruleMetrics}
+                columns={sliceColumns(FEEDBACK_COLUMN)}
+                emptyText="本窗无回答级反馈行"
+              />
+            </div>
+          </Panel>
+
+          {/* ── ② 会话级评价（另一来源 · 固定 7 天 · 与 ① 不同分母） ── */}
+          <Panel title="会话级评价（另一来源：会话评分表 · 固定近 7 天，不随顶栏周期）">
+            <div className="ix-stack ix-stack--tight">
+              {sessionState.error && (
+                <Alert
+                  data-testid="satisfaction-session-error"
+                  type="warning"
+                  showIcon
+                  message="会话评价值没拿到"
+                  description="这一块与上方受治理指标不是同一来源；它没拿到不影响上方的呈现，也不代表没有评分。"
+                />
+              )}
+
+              <div
+                data-testid="satisfaction-session-hooks"
+                data-loading={sessionState.loading ? '1' : '0'}
+                data-has-samples={samples ? '1' : '0'}
+                data-rated={samples ? samples.rated : ''}
+                data-unrated={samples ? samples.unrated : ''}
+                data-total={samples ? samples.total : ''}
+                data-trend-points={trend && Array.isArray(trend.values) ? trend.values.length : 0}
+                data-reason-count={reasons.length}
+                style={{ display: 'none' }}
+              />
+
+              {/* 分母先行：`.ix-note--strong` 是「要被读到的数字」，与上下方的伴生说明分档 */}
+              <div
+                data-testid="satisfaction-session-samples"
+                className="ix-note ix-note--strong"
+              >
+                {samplesText(samples, sessionState.loading)}
+              </div>
+
+              <div className="ix-bars">
+                <SatisfactionStat
+                  count={distribution.satisfied ?? null}
+                  share={shareOf('satisfied')}
+                  label="满意"
+                  color="#52c41a"
+                />
+                <SatisfactionStat
+                  count={distribution.neutral ?? null}
+                  share={shareOf('neutral')}
+                  label="一般"
+                  color="#faad14"
+                />
+                <SatisfactionStat
+                  count={distribution.unsatisfied ?? null}
+                  share={shareOf('unsatisfied')}
+                  label="不满意"
+                  color="#ff4d4f"
+                />
+              </div>
+
+              <div className="ix-note">
+                会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 16,
+                }}
+              >
+                <div>
+                  <div className="ix-subhead">满意率趋势（会话级 · 近 7 天）</div>
+                  <SatTrendChart data={trend} />
+                </div>
+                <div>
+                  <div className="ix-subhead">不满意原因分布（会话级）</div>
+                  <SatReasonPieChart data={reasons} />
+                </div>
+              </div>
+            </div>
+          </Panel>
+
+          {/* ── ③ 低评价会话（脱敏 · 可回放） ── */}
+          <Panel title="低评价会话（需关注）">
+            <div className="ix-stack ix-stack--tight">
+              <Table
+                data-testid="satisfaction-low-sessions"
+                data-row-count={(sessionState.data?.lowScoreSessions || []).length}
+                data-loading={sessionState.loading ? '1' : '0'}
+                data-source="session-rating"
+                data-window="7d-fixed"
+                rowKey={(row) => row?.sessionId || row?.userId || 'unknown-session'}
+                dataSource={sessionState.data?.lowScoreSessions || []}
+                columns={lowSessionColumns()}
+                pagination={false}
+                size="small"
+                locale={{
+                  emptyText: <Empty description="暂无低评价会话" image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+                }}
+              />
+              <div className="ix-note">
+                用户标识已脱敏：只保留首尾字符用于区分，不展示完整账号；会话号是跳转回放所需的系统标识，不含个人信息。
+              </div>
+            </div>
+          </Panel>
+
+          <InsightReferenceSection
+            testIdPrefix="satisfaction"
+            references={slice?.historicalReferences || []}
           />
-        </Card>
-      </div>
-    </Spin>
+        </div>
+      </Spin>
+    </div>
   );
 }
 
-/* ── 满意度分布统计 ── */
+/* ─────────────────────────── 呈现映射 ─────────────────────────── */
 
-function latestMetricValue(result) {
-  const points = result?.points || [];
-  for (let i = points.length - 1; i >= 0; i -= 1) {
-    const value = Number(points[i]?.value);
-    if (Number.isFinite(value)) return value;
+/** §5.1 指定的满意度首期指标。`kindLabel` 是量纲标签：计数与比值不可相加。 */
+const KPI_SPECS = [
+  { metricId: 'QLT-021', label: '答案点赞数', kindLabel: '计数', bg: '#f6ffed' },
+  { metricId: 'QLT-022', label: '答案点踩数', kindLabel: '计数', bg: '#fff2f0' },
+  { metricId: 'QLT-023', label: '有评价回答覆盖率', kindLabel: '占比', bg: '#f0f5ff' },
+  { metricId: 'BUS-001', label: '主动转人工次数', kindLabel: '计数', bg: '#fff7e6' },
+];
+
+const FEEDBACK_COLUMN = {
+  title: '反馈口径',
+  key: 'feedback',
+  render: (_, row) => (
+    <span style={{ fontSize: 12, fontWeight: 500 }}>{FEEDBACK_LABEL[row.metricId] || '其它'}</span>
+  ),
+};
+
+const FEEDBACK_LABEL = {
+  'QLT-021': '回答级 · 点赞',
+  'QLT-022': '回答级 · 点踩',
+  'QLT-023': '回答级 · 覆盖率',
+  'BUS-001': '会话级 · 转人工',
+};
+
+function metricOf(metrics, metricId) {
+  return metrics.find((row) => row.metricId === metricId) || null;
+}
+
+/**
+ * 逐项写出「这个缺口属于哪一种」（设计 §5.1：反馈 0 与无评分分开）。
+ *
+ * ★ 只用行上已有的状态字段判断，不猜测：
+ *   - 有值且为 0 → 「本窗确实是 0 条」，这是观测，不是缺数据；
+ *   - `NO_DATA`  → 「当窗没有观测点」，既不是 0 也不是有反馈；
+ *   - 等待态     → 「等外部源」，责任在上游而非本页；
+ *   - 没拿到数   → 查询失败，必须能被看见。
+ *
+ * @returns {string|null} 无需说明时返回 null（如正常运行时的非零值）
+ */
+function zeroStateNote(row, label) {
+  if (!row) return '目录切片里没有这一项，无法确认它是否被纳入本窗。';
+  if (row.hasValue && row.value === 0) {
+    return `本窗取到 0，这是「确实一条都没有」，不是「没有这项数据」（样本 ${row.sampleSize ?? '—'}）。`;
   }
+  if (row.hasValue) {
+    // 有非零值：仅在观测项（无阈值）时提示「不产出判定」，避免读者当成健康结论。
+    if (row.thresholdStatus === 'UNKNOWN') {
+      return `目录未定义阈值 ⇒ 只呈现观测值，不产出正常/异常判定。`;
+    }
+    return null;
+  }
+  if (row.isWaiting) return `等外部源（${row.queryStatus}）：既不是 0 条，也不是没有这项。`;
+  if (row.queryStatus === 'NO_DATA') return '当窗无观测点：既不是 0 条，也不是有反馈。';
+  if (row.queryStatus === 'UNAVAILABLE') return '没拿到数：查询未成功，不得当成 0。';
+  return `状态 ${row.queryStatus || '未知'}：没有可呈现的取值。`;
+}
+
+/**
+ * 覆盖率不足时的反推禁令（设计 §5.1：低覆盖率时不外推整体满意）。
+ *
+ * @returns {string|null} 覆盖率已知且为满分时返回 null（此时无需禁令）
+ */
+function coverageRowCaveat(row) {
+  if (!row) return null;
+  if (!row.hasValue) {
+    return '有评价回答覆盖率本窗没有取值：无法判断这份反馈覆盖了多少回答，因此不得由点赞数反推「整体满意」。';
+  }
+  const rate = Number(row.value);
+  if (!isFinite(rate)) return null;
+  // 后端比值型指标的 `unit=1`，受治理值是分数；兼容已归一成百分数的情况。
+  const percent = rate <= 1 ? rate * 100 : rate;
+  if (percent >= 100) return null;
+  return `有评价回答覆盖率 ${Number(percent.toFixed(1))}%：点赞与点踩只代表「已评价的那部分回答」，不得据此外推整体满意度。`;
+}
+
+function normalizeSessionSamples(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  // ★ `Number(null) === 0`：缺字段必须回 null，不能静默变成「0 个未评」。
+  const num = (value) => (value == null || !isFinite(Number(value)) ? null : Number(value));
+  const rated = num(raw.rated);
+  const unrated = num(raw.unrated);
+  const total = num(raw.total);
+  if (rated == null && unrated == null && total == null) return null;
+  return { rated, unrated, total, ratedRate: num(raw.ratedRate) };
+}
+
+function samplesText(samples, loading) {
+  if (loading) return '会话级样本加载中。';
+  if (!samples) {
+    return '会话级样本口径未返回（后端未给出 rated / unrated / total），无法判断这份满意率覆盖了多少会话。';
+  }
+  const ratedText = samples.rated == null ? '—' : samples.rated;
+  const unratedText = samples.unrated == null ? '—' : samples.unrated;
+  const totalText = samples.total == null ? '—' : samples.total;
+  const rateText = samples.ratedRate == null ? '不可计算' : `${samples.ratedRate}%`;
+  return `已评 ${ratedText} / 未评 ${unratedText} / 共 ${totalText} 个会话（已评占比 ${rateText}）。`;
+}
+
+function normalizeReasons(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item) => {
+      const name = item?.name != null ? item.name : item?.reason != null ? item.reason : null;
+      const rawValue = item?.value != null ? item.value : item?.count;
+      const value = Number(rawValue);
+      if (name == null || !isFinite(value) || value <= 0) return null;
+      return { name, value };
+    })
+    .filter(Boolean);
+}
+
+function normalizeTrend(trend) {
+  if (Array.isArray(trend)) {
+    if (trend.length === 0) return null;
+    return {
+      categories: trend.map((point) =>
+        point?.date != null ? point.date : point?.name != null ? point.name : '—'
+      ),
+      values: trend.map((point) => {
+        const raw = point?.satisfiedRate != null ? point.satisfiedRate : point?.value;
+        if (raw == null) return null;
+        const num = Number(raw);
+        return isFinite(num) ? num : null;
+      }),
+    };
+  }
+  if (trend && Array.isArray(trend.values) && trend.values.length > 0) return trend;
   return null;
 }
 
-function formatPercent(value) {
-  if (value == null || !Number.isFinite(value)) return '—';
-  return `${(value * 100).toFixed(1)}%`;
-}
+/* ─────────────────────────── 子组件 ─────────────────────────── */
 
-function formatCount(value) {
-  if (value == null || !Number.isFinite(value)) return '—';
-  return String(Math.round(value));
-}
-
-function GovernedStat({ value, hint }) {
+/**
+ * 会话级三档分布 —— UI 重设计第三阶段（§10.7）。
+ *
+ * ★ 改版前：「三列居中 32px 大数字 + 居中 label + 居中进度条」，三处毛病：
+ *   ① 居中排列让**三个不同位数的数字小数点对不齐**，无法竖向比大小；
+ *   ② 计数与占比挤在同一行的 `满意 · 占已评 60%` 里，两者都是「要对比的量」却同等字号；
+ *   ③ 进度条居中且与数字分离，读者要把视线拉回去才能把「60%」对上「满意」。
+ *   现在改为 `.ix-bar`：label 与计数同一行（计数右对齐等宽）→ 条在下 → 占比进脚注。
+ *
+ * ★ 硬约束：填充宽度**必须是内联字面量** `style={{ width: '60%' }}`。
+ *   单测 `SatisfactionTab.p0.test.jsx` 用 `n.style.width` 扫百分比来判「比例条按占比绘制」，
+ *   把宽度搬进 CSS 变量（`--ix-width`）会让它扫不到任何百分比，红成「期望含 60%、实际空」。
+ *   设计 39 §10.7.3 已把这条写成纪律。
+ */
+function SatisfactionStat({ count, share, label, color }) {
+  const hasCount = count != null && isFinite(Number(count));
+  const hasShare = share != null && isFinite(Number(share));
+  const percent = hasCount && hasShare ? Math.round(Number(share)) : 0;
   return (
-    <div style={{ textAlign: 'center', padding: 8 }}>
-      <div style={{ fontSize: 28, fontWeight: 700, color: '#1677ff' }}>{value}</div>
-      <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginTop: 4 }}>{hint}</div>
-    </div>
-  );
-}
-
-function SatisfactionStat({ value, label, color }) {
-  const pctNum = parseInt(value);
-  return (
-    <div style={{ textAlign: 'center', padding: 12 }}>
-      <div style={{ fontSize: 32, fontWeight: 700, color, marginBottom: 4 }}>{value}</div>
-      <div style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', marginBottom: 8 }}>{label}</div>
-      <div style={{ height: 8, background: '#f0f0f0', borderRadius: 4, overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${isNaN(pctNum) ? 0 : pctNum}%`, background: color, borderRadius: 4 }} />
+    <div className={hasCount ? 'ix-bar' : 'ix-bar ix-bar--muted'}>
+      <div className="ix-bar__top">
+        <span className="ix-bar__label">{label}</span>
+        <span className="ix-bar__count">{hasCount ? count : '—'}</span>
+      </div>
+      <div className="ix-bar__track">
+        <div className="ix-bar__fill" style={{ '--ix-accent': color, width: `${percent}%` }} />
+      </div>
+      {/* 分母必须与占比同时可见：只说 60% 而不说「占已评」会被当成占全部会话 */}
+      <div className="ix-bar__foot">
+        {hasCount && hasShare ? `占已评 ${percent}%` : '占比不可计算（未返回已评分母）'}
       </div>
     </div>
   );
 }
-
-/* ── 满意度趋势折线图 ── */
 
 function SatTrendChart({ data }) {
   if (!data) {
     return (
-      <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="ix-empty">
         <Empty description="暂无趋势数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }
 
+  const numeric = (data.values || []).map(Number).filter((value) => isFinite(value));
+  const lo = numeric.length > 0 ? Math.min(...numeric) : 0;
+  const hi = numeric.length > 0 ? Math.max(...numeric) : 100;
+  const yMin = data.yAxisMin != null ? data.yAxisMin : Math.max(0, Math.floor(lo - 5));
+  const yMax = data.yAxisMax != null ? data.yAxisMax : Math.min(100, Math.ceil(hi + 5));
+
   const option = {
-    tooltip: {
-      trigger: 'axis',
-      textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' },
-    },
+    tooltip: { trigger: 'axis', textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' } },
     grid: { left: 40, right: 15, top: 15, bottom: 25 },
     xAxis: {
       type: 'category',
-      data: data.categories || ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+      data:
+        data.categories && data.categories.length > 0
+          ? data.categories
+          : (data.values || []).map((_, index) => `#${index + 1}`),
       axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
     },
     yAxis: {
       type: 'value',
-      min: data.yAxisMin != null ? data.yAxisMin : 60,
-      max: data.yAxisMax != null ? data.yAxisMax : 100,
+      min: yMin,
+      max: yMax,
       axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#f0f0f0' } },
     },
@@ -200,79 +621,107 @@ function SatTrendChart({ data }) {
     ],
   };
 
-  return (
-    <ReactEChartsCore
-      option={option}
-      style={{ height: 200 }}
-      notMerge
-      lazyUpdate
-    />
-  );
+  return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
 }
-
-/* ── 不满意原因饼图 ── */
 
 function SatReasonPieChart({ data }) {
   if (!data || data.length === 0) {
     return (
-      <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="ix-empty">
         <Empty description="暂无原因数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }
 
   const option = {
-    tooltip: {
-      trigger: 'item',
-      textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' },
-    },
-    legend: {
-      bottom: 0,
-      textStyle: { fontSize: 11 },
-    },
+    tooltip: { trigger: 'item', textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' } },
+    legend: { bottom: 0, textStyle: { fontSize: 11 } },
     series: [
       {
         type: 'pie',
         radius: ['35%', '60%'],
         center: ['50%', '42%'],
-        data: data,
-        label: {
-          fontSize: 11,
-        },
+        data,
+        label: { fontSize: 11 },
       },
     ],
   };
 
-  return (
-    <ReactEChartsCore
-      option={option}
-      style={{ height: 200 }}
-      notMerge
-      lazyUpdate
-    />
-  );
+  return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
 }
 
-/* ── 低满意度会话列 ── */
+/**
+ * 用户标识脱敏：只保留首 2 位与末 1 位。
+ * 长度不足时不拼接，直接统一成固定长度占位，避免「短 ID 因为没被截断反而全见」。
+ */
+export function maskUserId(value) {
+  if (value == null) return '—';
+  const text = String(value);
+  if (text.length <= 4) return `${text.slice(0, 1)}***`;
+  return `${text.slice(0, 2)}***${text.slice(-1)}`;
+}
 
-const LOW_SAT_COLUMNS = [
-  { title: 'Session ID', dataIndex: 'sessionId', key: 'sessionId', render: (v) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, color: '#1677ff', cursor: 'pointer' }}>{v}</span> },
-  { title: 'User ID', dataIndex: 'userId', key: 'userId', render: (v) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v}</span> },
-  { title: '域', dataIndex: 'domain', key: 'domain' },
-  {
-    title: '满意度', dataIndex: 'rating', key: 'rating', align: 'center',
-    render: (v) => (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 500, background: '#fff2f0', color: '#ff4d4f', border: '1px solid #ffccc7' }}>
-        👎 {v} 分
-      </span>
-    ),
-  },
-  { title: '原因', dataIndex: 'reason', key: 'reason' },
-  { title: '会话时长', dataIndex: 'duration', key: 'duration', render: (v) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v}</span> },
-  {
-    title: '操作', dataIndex: 'action', key: 'action', align: 'center',
-    render: () => <span style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13 }}>查看回放</span>,
-  },
-];
+function lowSessionColumns() {
+  return [
+    {
+      title: '会话号',
+      dataIndex: 'sessionId',
+      key: 'sessionId',
+      render: (value) => <Mono>{value || '—'}</Mono>,
+    },
+    {
+      title: '用户（脱敏）',
+      dataIndex: 'userId',
+      key: 'userId',
+      render: (value) => <Mono>{maskUserId(value)}</Mono>,
+    },
+    { title: '域', dataIndex: 'domain', key: 'domain', render: (value) => value || '—' },
+    {
+      title: '评分',
+      dataIndex: 'rating',
+      key: 'rating',
+      align: 'center',
+      render: (value) => (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            padding: '1px 8px',
+            borderRadius: 4,
+            fontSize: 11,
+            background: '#fff2f0',
+            color: '#ff4d4f',
+            border: '1px solid #ffccc7',
+          }}
+        >
+          {value == null ? '—' : `${value} 分`}
+        </span>
+      ),
+    },
+    { title: '原因', dataIndex: 'reason', key: 'reason', render: (value) => value || '—' },
+    {
+      title: '会话时长',
+      dataIndex: 'duration',
+      key: 'duration',
+      render: (value) => <Mono>{value || '—'}</Mono>,
+    },
+    {
+      title: '回放',
+      key: 'action',
+      align: 'center',
+      render: (_, row) => (
+        <Button
+          type="link"
+          size="small"
+          data-testid={`satisfaction-replay-${row.sessionId || 'unknown'}`}
+          disabled={!row.sessionId}
+          onClick={() => openSessionReplay(row.sessionId)}
+        >
+          查看回放
+        </Button>
+      ),
+    },
+  ];
+}
 
 export default SatisfactionTab;

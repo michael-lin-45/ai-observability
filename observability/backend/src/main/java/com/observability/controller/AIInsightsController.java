@@ -4,6 +4,7 @@ import com.observability.dto.AIInsightVO;
 import com.observability.dto.ApiResponse;
 import com.observability.service.AIInsightsService;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -32,6 +33,7 @@ public class AIInsightsController {
      * @param to   结束时间 ISO 8601（可选，默认现在）
      */
     @GetMapping("/insights")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<AIInsightVO> getInsights(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
@@ -49,6 +51,7 @@ public class AIInsightsController {
      * 供前端 AccuracyTab 单端点消费，修复前后端契约错配。
      */
     @GetMapping("/accuracy-report")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getAccuracyReport(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
@@ -63,11 +66,13 @@ public class AIInsightsController {
      * 混淆矩阵
      */
     @GetMapping("/debug/metric-names")
+    @PreAuthorize("hasAuthority('OBS_ADMIN_DIAGNOSTICS')")
     public Map<String, Object> debugMetricNames() {
         return aiInsightsService.debugMetricNames();
     }
 
     @GetMapping("/debug/metric-samples")
+    @PreAuthorize("hasAuthority('OBS_ADMIN_DIAGNOSTICS')")
     public Map<String, Object> debugMetricSamples(
             @RequestParam(defaultValue = "agent.rewrite.accuracy") String metricName,
             @RequestParam(defaultValue = "5") int limit) {
@@ -75,6 +80,7 @@ public class AIInsightsController {
     }
 
     @GetMapping("/confusion-matrix")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getConfusionMatrix(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {

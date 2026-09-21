@@ -18,7 +18,7 @@ spring:
       connection-timeout: 8000
   h2:
     console:
-      enabled: true
+      enabled: false
       path: /h2-console
   jpa:
     open-in-view: false
@@ -63,6 +63,15 @@ server:
   # DEMO 默认只接受同机 Collector/UI；生产跨主机部署必须显式覆盖，并配合防火墙/mTLS。
   address: ${OBS_BACKEND_BIND_ADDRESS:127.0.0.1}
   port: 9090
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: OBSSESSION
+        http-only: true
+        same-site: lax
+        path: /
+        secure: ${OBS_SESSION_COOKIE_SECURE:false}
   tomcat:
     connection-timeout: 10s          # 连接超时（默认 20s，缩短防止 CLOSE_WAIT 堆积）
     keep-alive-timeout: 15s          # Keep-Alive 空闲超时，强制回收僵尸连接
@@ -103,13 +112,19 @@ logging:
 
 # ==================== Actuator 暴露（供指标验证） ====================
 management:
+  server:
+    address: 127.0.0.1
+    port: 9092
   endpoints:
     web:
       exposure:
         include: health,info,metrics
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
+  security:
+    username: ${OBS_ACTUATOR_USERNAME:}
+    password: ${OBS_ACTUATOR_PASSWORD:}
   metrics:
     tags:
       application: ${spring.application.name}

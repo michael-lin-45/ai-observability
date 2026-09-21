@@ -1,285 +1,283 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import Card from 'antd/es/card';
-import Empty from 'antd/es/empty';
+import React, { useCallback, useMemo } from 'react';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
-import Table from 'antd/es/table';
-import ApiErrorAlert from '../components/ApiErrorAlert';
-import FunnelChart from '../components/charts/FunnelChart';
-import InsightKpiCard, { DemoBadge } from '../components/InsightKpiCard';
-import ReactEChartsCore from '../components/charts/EChart';
-import { fetchConversionFunnel } from '../api/client';
-import { toFunnelChartData, isEmpty } from '../services/insightAdapters';
+import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import useInsightTabSlice from '../hooks/useInsightTabSlice';
+import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import InsightSliceReadiness from '../components/InsightSliceReadiness';
+import InsightReferenceSection from '../components/InsightReferenceSection';
+import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
+import { InsightWaitingCard } from '../components/InsightSliceCard';
+import { Panel } from '../components/insightPresentation';
 
 /**
- * FunnelTab — 业务转化漏斗 TAB（改造版）。
+ * FunnelTab — 业务转化漏斗 TAB（P2-5：迁移到统一受治理快照）。
  *
- * - 顶部流失气泡概览 + 共享彩色 KPI 卡（InsightKpiCard）
- * - 业务转化漏斗（ECharts funnel，stages 经 toFunnelChartData 归一 {name,value}，修复 undefined）
- * - 分阶段放弃率（环形饼图）
- * - 漏斗明细表：放弃率阈值着色 + 最大放弃阶段高亮
- * - 流失画像 3 表（按意图 / 渠道 / 时段，接 mock 兜底修复空画像）
+ * ★ 本 Tab 最重要的一个判断：**没有 cohort 合同就不画漏斗**。
+ *   旧实现从 `/ai/conversion-funnel` 取一条五阶段漏斗并绘成 ECharts 图形；运行态实测该接口
+ *   返回**全 0**（5 阶段 `count=0`、明细全 0、`conversionRate`/`abandonRate` 均为 `—`、
+ *   `dropOffs`/`abandonPie` 空数组）—— 也就是说图形一直是空壳，而页面还给它配了彩色气泡，
+ *   读者只会得出「转化率很低」的错误印象。
  *
- * 真实优先、空则空态：fetch 失败/空 → 不回填 mock。
+ * ★ 更要紧的是**口径**（沿用 AIINS-P0-04 的结论并再往前一步）：
+ *   设计 §5.1 明确「总进入仅取首阶段去重群体，**不加总阶段**」。而受治理目录里的
+ *   BUS-007/008（提示问）、BUS-017（搜索结果卡）、BUS-009（办理启动）、BUS-012（跳转）、
+ *   BUS-002/003（内部业务结果）是**各自独立口径的事件流**，并不保证是同一批人：
+ *   把它们首尾相接画成一条漏斗，等于宣称一个不存在的分母。
+ *   所以本 Tab 把它们作为**并列线索**逐项呈现（每项各自的状态、值、数据点时刻），
+ *   只在拿到「单一 cohort 的逐阶段事件合同」时才恢复漏斗形态。
+ *
+ * ★ 另两条不得违反的呈现纪律：
+ *   - `BUS-020`（外部真实办结）目录状态是 `WAITING_EXTERNAL` ⇒ **不得**用会话 `completed`
+ *     冒充交易办结，也不得把它画进任何「转化成功」的位置；
+ *   - 流失画像需要**合法同群事件切片**，当前没有 ⇒ 显式等待，不用时间/渠道分布拼一个假的。
  */
 function FunnelTab() {
-  const [loading, setLoading] = useState(true);
-  const [funnelData, setFunnelData] = useState(null);
-  const [demo, setDemo] = useState(false);
-  const [error, setError] = useState(null);
+  const snapshot = useInsightSnapshot();
+  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('funnel');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      // 真实优先：失败/空 → 回退 mock
-      const data = await fetchConversionFunnel().catch(() => null);
-      const isRealEmpty = isEmpty(data);
-      setFunnelData(isRealEmpty ? null : data);
-      setDemo(false);
-    } catch (err) {
-      console.error('Failed to load funnel data:', err);
-      setError(err.message || '转化漏斗数据加载失败');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  useGlobalRefresh(loadData);
-
-  const details = funnelData?.details || [];
-  const maxAbandoned = details.reduce((m, d) => Math.max(m, d.abandoned || 0), 0);
-  const totalEntered = details.reduce((s, d) => s + (d.entered || 0), 0);
-  const totalAbandoned = details.reduce((s, d) => s + (d.abandoned || 0), 0);
-  const overallAbandonRate = totalEntered > 0 ? ((totalAbandoned / totalEntered) * 100).toFixed(1) : '0.0';
-
-  const churn = funnelData?.churnProfile || {};
-
-  return (
-    <Spin spinning={loading}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <ApiErrorAlert error={error} onRetry={loadData} />
-
-        {/* 顶部流失气泡概览 + 共享 KPI 卡 */}
-        <Card size="small">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{
-                width: 44, height: 44, borderRadius: '50%',
-                background: abandonColorBg(overallAbandonRate),
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 11, fontWeight: 700, color: abandonColor(overallAbandonRate),
-                border: `2px solid ${abandonColor(overallAbandonRate)}`,
-              }}>
-                流失
-              </span>
-              <div>
-                <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>整体放弃率</div>
-                <div style={{ fontFamily: '"JetBrains Mono", monospace', fontWeight: 700, fontSize: 20, color: abandonColor(overallAbandonRate) }}>
-                  {overallAbandonRate}%
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 12, flex: 1, minWidth: 0 }}>
-              <InsightKpiCard label="总进入" value={totalEntered} color="#1677ff" bg="#f0f5ff" demo={demo} />
-              <InsightKpiCard label="总放弃" value={totalAbandoned} color="#ff4d4f" bg="#fff2f0" demo={demo} />
-              <InsightKpiCard
-                label="最大放弃阶段"
-                value={maxAbandoned > 0 ? maxAbandonStage(details, maxAbandoned) : '—'}
-                color="#fa8c16"
-                bg="#fff7e6"
-                demo={demo}
-              />
-            </div>
-          </div>
-        </Card>
-
-        {/* 业务转化漏斗 + 分阶段放弃率 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <Card
-            title="业务转化漏斗"
-            extra={demo ? <DemoBadge /> : null}
-          >
-            <FunnelChart data={toFunnelChartData(funnelData?.stages || [])} height={280} />
-          </Card>
-          <Card
-            title="分阶段放弃率"
-            extra={demo ? <DemoBadge /> : null}
-          >
-            <AbandonPieChart data={funnelData?.abandonPie} />
-          </Card>
-        </div>
-
-        {/* 漏斗明细表 */}
-        <Card
-          title="漏斗明细"
-          extra={demo ? <DemoBadge /> : null}
-        >
-          <Table
-            dataSource={details}
-            columns={FUNNEL_DETAIL_COLUMNS(maxAbandoned)}
-            pagination={false}
-            size="small"
-            rowKey="stage"
-            locale={{ emptyText: <Empty description="暂无漏斗数据" /> }}
-          />
-        </Card>
-
-        {/* 流失画像 3 表 */}
-        <Card
-          title="流失画像"
-          extra={demo ? <DemoBadge /> : null}
-        >
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-            <ChurnTable title="按意图" rows={churn.intent} />
-            <ChurnTable title="按渠道" rows={churn.channel} />
-            <ChurnTable title="按时段" rows={churn.time} />
-          </div>
-        </Card>
-      </div>
-    </Spin>
+  /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
+  const refreshAll = useCallback(
+    () => Promise.allSettled([snapshot.reload(), reload()]),
+    [snapshot, reload]
   );
-}
+  useGlobalRefresh(refreshAll);
 
-/* ── 流失画像子表 ── */
+  /**
+   * ★ 从**目录覆盖**取本 Tab 规则未覆盖、但必须据实呈现的项：
+   *   BUS-020 真实办结率（`WAITING_EXTERNAL`）—— 它没有规则，因此不在 funnel 切片里。
+   */
+  const { rowsById } = useInsightCatalogRows(['BUS-020']);
 
-function ChurnTable({ title, rows }) {
-  const data = rows || [];
+  /**
+   * ★ 「可自动判定」只能取**后端**返回的 dataReadiness.ruleDefined，不能前端自己数「有 ruleId 的行数」。
+   *   枚举语义（InsightRuleStatus）：DEFINED = 有版本化规则**且本次样本达标**，才可产出当前结论；
+   *   而 STALE_REFERENCE_ONLY（越阈但过期）与 SAMPLE_BELOW_MINIMUM（样本不足）同样带 ruleId，
+   *   却**明确不许产出当前结论**。前端自己数会把它们算成「可判定」，等于把过期点升格为当前故障。
+   */
+  const ruleDefined = slice?.dataReadiness?.ruleDefined ?? 0;
+
+  const ruleMetrics = useMemo(() => metrics.filter((row) => !!row.ruleId), [metrics]);
+  const unruledMetrics = useMemo(
+    () => metrics.filter((row) => !row.ruleId && row.ruleStatus === 'SCANNED_UNDEFINED'),
+    [metrics]
+  );
+
+  const readiness = useMemo(() => {
+    const withValue = ruleMetrics.filter((row) => row.hasValue).length;
+    const waiting = ruleMetrics.filter((row) => row.isWaiting).length;
+    const unavailable = ruleMetrics.filter(
+      (row) => !row.isWaiting && row.queryStatus === 'UNAVAILABLE'
+    ).length;
+    const noData = ruleMetrics.filter((row) => row.queryStatus === 'NO_DATA').length;
+    const observationOnly = ruleMetrics.filter((row) => row.thresholdStatus === 'UNKNOWN').length;
+    const stale = ruleMetrics.filter((row) => row.ruleStatus === 'STALE_REFERENCE_ONLY').length;
+    return {
+      slice: metrics.length,
+      governed: ruleDefined,
+      withValue,
+      waiting,
+      unavailable,
+      noData,
+      observationOnly,
+      stale,
+      undefinedRule: unruledMetrics.length,
+    };
+  }, [metrics, ruleMetrics, unruledMetrics, ruleDefined]);
+
+  const pending = loading || snapshot.loading || !snapshot.snapshotId;
+  const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
+  const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
+
+  /** 按业务环节排序呈现，而不是按 metricId 字典序 —— 读者关心的是流程顺序。 */
+  const lineage = useMemo(() => {
+    const order = STAGE_ORDER.map((id) => metrics.find((row) => row.metricId === id)).filter(Boolean);
+    const rest = metrics.filter((row) => !STAGE_ORDER.includes(row.metricId));
+    return [...order, ...rest];
+  }, [metrics]);
+
+  const settleRow = rowsById.get('BUS-020') || null;
+
   return (
-    <div>
-      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: 'rgba(0,0,0,.65)' }}>{title}</div>
-      {data.length === 0 ? (
-        <Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-      ) : (
-        <Table
-          dataSource={data}
-          pagination={false}
-          size="small"
-          rowKey={(r, i) => r.name || i}
-          columns={[
-            { title: '维度', dataIndex: 'name', render: (t) => <span style={{ fontSize: 12 }}>{t}</span> },
-            { title: '流失', dataIndex: 'count', align: 'right', render: (v) => <span style={{ color: '#ff4d4f' }}>{v}</span> },
-            {
-              title: '流失率', dataIndex: 'rate', align: 'right',
-              render: (v) => <span style={{ color: abandonColor(v), fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v}%</span>,
-            },
-          ]}
+    <div
+      data-testid="funnel-tab"
+      data-loading={pending ? '1' : '0'}
+      data-snapshot-id={snapshot.snapshotId || ''}
+      data-metric-count={metrics.length}
+      data-rule-metric-count={ruleMetrics.length}
+      data-all-stale={allStale ? '1' : '0'}
+      className="ix-stack"
+    >
+      {error && (
+        <Alert
+          data-testid="funnel-error"
+          type="error"
+          showIcon
+          message="业务转化未取到数据"
+          description={
+            <>
+              <div>{error}</div>
+              {/* ★「没拿到数」不得被读成「确实没有转化」（I-16 / I-25 同族） */}
+              <div style={{ marginTop: 4 }}>此为「没拿到数」，不代表「本窗没有转化发生」。</div>
+              <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
+                重试
+              </Button>
+            </>
+          }
         />
       )}
+
+      {windowMismatch && !error && (
+        <Alert
+          data-testid="funnel-window-mismatch"
+          type="warning"
+          showIcon
+          message="本 TAB 与页头摘要条不在同一时间窗"
+          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+        />
+      )}
+
+      {allStale && !error && (
+        <Alert
+          data-testid="funnel-stale-banner"
+          type="warning"
+          showIcon
+          message="本窗全部业务转化指标均已超出新鲜度 SLA，仅作历史参考"
+          description="下列数字不是当前时刻的转化情况，不得据此判定业务健康或漏斗断点。"
+        />
+      )}
+
+      {/* ── ① 本窗口径（紧凑筹码 + 一行结论，替代原来的长段落） ── */}
+      <InsightSliceReadiness
+        testIdPrefix="funnel"
+        counts={readiness}
+        unruledIds={unruledMetrics.map((row) => row.metricId)}
+        verdict={verdict}
+        pending={pending}
+        snapshot={{
+          snapshotId: snapshot.snapshotId,
+          range: snapshot.range,
+          catalogVersion: snapshot.catalogVersion,
+          ruleVersion: snapshot.ruleVersion,
+        }}
+      />
+
+      <Spin spinning={pending}>
+        {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
+        <div className="ix-stack">
+          {/* ── ② 业务环节线索：并列呈现，不首尾相接（口径不同即不得拼漏斗） ── */}
+          {/* ★ 卡头只留**名字**（「业务环节线索」）；原卡头括号里的「各环节独立口径，并列不入同一分母」
+              与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
+          <Panel title="业务环节线索" dense>
+            <div className="ix-stack ix-stack--tight">
+              <div className="ix-note">各环节独立口径，并列不入同一分母。</div>
+              {lineage.length === 0 ? (
+                <div data-testid="funnel-lineage-empty" className="ix-note">
+                  本窗没有业务转化环节的受治理指标行。
+                </div>
+              ) : (
+                <InsightSliceTable
+                  testId="funnel-lineage-table"
+                  rows={lineage}
+                  columns={sliceColumns(STAGE_COLUMN)}
+                  emptyText="本窗无业务转化环节行"
+                />
+              )}
+              <div className="ix-note">
+                上表各行取的是「该环节自己的事件口径」，<b>不是</b>同一批人逐级收敛 ——
+                因此不给出总转化率，也不把各行数值相加。
+              </div>
+            </div>
+          </Panel>
+
+          {/* ── ③ 需要合同才能给的三块：显式等待，不画替代图 ── */}
+          <div
+            data-testid="funnel-contract-gaps"
+            data-count="3"
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}
+          >
+            <InsightWaitingCard
+              testId="funnel-cohort-waiting"
+              title="同 cohort 漏斗与总进入"
+              reason="缺「单一 cohort 的逐阶段事件合同」：现有环节是各自独立的指标口径，不保证是同一批人。"
+              guidance="设计 §5.1 要求总进入只取首阶段去重群体、且禁止逐阶段求和；合同就位前不拼漏斗。"
+            />
+            <InsightWaitingCard
+              testId="funnel-settle-waiting"
+              title="真实办结率（BUS-020）"
+              reason={
+                settleRow
+                  ? `目录状态 ${settleRow.queryStatus}：${
+                      settleRow.reason || '等待外部系统真值（未发源查询）'
+                    }`
+                  : '目录中未找到 BUS-020，无法确认其状态。'
+              }
+              guidance="外部真实办结以外部系统回传为准；会话 completed 不冒充交易办结。"
+            />
+            <InsightWaitingCard
+              testId="funnel-churn-waiting"
+              title="流失画像（按意图 / 渠道 / 时段）"
+              reason="缺合法同群事件切片：流失画像要求「同一批进入者」在维度上的分布。"
+              guidance="不使用会话特征或全站分布拼替代画像；同群切片就位后再启用。"
+            />
+          </div>
+
+          <InsightReferenceSection
+            testIdPrefix="funnel"
+            references={slice?.historicalReferences || []}
+          />
+        </div>
+      </Spin>
     </div>
   );
 }
 
-/* ── 放弃率环形饼图 ── */
+/* ─────────────────────────── 呈现映射与列 ─────────────────────────── */
 
-function AbandonPieChart({ data }) {
-  if (!data || data.length === 0) {
-    return (
-      <div style={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Empty description="暂无放弃率数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-      </div>
-    );
-  }
+/**
+ * 业务环节标签。★ 只做**称呼映射**，不改变任何数值口径 ——
+ * 具体取值仍由后端按各自合同给出（BUS-007/008 提示问、BUS-017 搜索结果卡、
+ * BUS-009 办理启动、BUS-012 跳转、BUS-002/003 内部业务结果、USG-006/014/015 用户侧）。
+ */
+const STAGE_LABELS = {
+  'USG-006': '用户侧 · 激活',
+  'USG-014': '用户侧 · 完成',
+  'USG-015': '用户侧 · 关键动作',
+  'BUS-007': '业务侧 · 提示问',
+  'BUS-008': '业务侧 · 提示问（备）',
+  'BUS-017': '业务侧 · 搜索结果卡',
+  'BUS-009': '业务侧 · 办理启动',
+  'BUS-012': '业务侧 · 跳转外部',
+  'BUS-018': '业务侧 · 跳转结果',
+  'BUS-002': '内部结果 · 业务成功',
+  'BUS-003': '内部结果 · 转兜底',
+};
 
-  const option = {
-    tooltip: {
-      trigger: 'item',
-      textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' },
-      formatter: '{b}: {c} 次 ({d}%)',
-    },
-    legend: {
-      bottom: 0,
-      textStyle: { fontSize: 11 },
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: ['35%', '60%'],
-        center: ['50%', '42%'],
-        data: data,
-        label: {
-          fontSize: 11,
-          formatter: '{b}\n{d}%',
-        },
-      },
-    ],
-  };
+/** 流程顺序（读者关心的是「从进入到办结」的先后，不是 ID 字典序）。 */
+const STAGE_ORDER = [
+  'USG-006',
+  'USG-014',
+  'USG-015',
+  'BUS-007',
+  'BUS-008',
+  'BUS-017',
+  'BUS-009',
+  'BUS-012',
+  'BUS-018',
+  'BUS-002',
+  'BUS-003',
+];
 
-  return (
-    <ReactEChartsCore
-      option={option}
-      style={{ height: 280 }}
-      notMerge
-      lazyUpdate
-    />
-  );
-}
-
-/* ── 漏斗明细列（含阈值着色 + 最大高亮）── */
-
-function FUNNEL_DETAIL_COLUMNS(maxAbandoned) {
-  return [
-    { title: '阶段', dataIndex: 'stage', key: 'stage', render: (t) => <span style={{ fontWeight: 500 }}>{t}</span> },
-    { title: '进入数', dataIndex: 'entered', key: 'entered', align: 'right', render: (v) => <Mono>{v?.toLocaleString()}</Mono> },
-    { title: '完成数', dataIndex: 'completed', key: 'completed', align: 'right', render: (v) => <Mono style={{ color: '#52c41a' }}>{v?.toLocaleString()}</Mono> },
-    {
-      title: '放弃数', dataIndex: 'abandoned', key: 'abandoned', align: 'right',
-      render: (v, r) => {
-        const isMax = maxAbandoned > 0 && v === maxAbandoned;
-        return (
-          <span style={{
-            color: v > 0 ? '#ff4d4f' : 'inherit',
-            fontWeight: isMax ? 700 : 400,
-            fontFamily: '"JetBrains Mono", monospace', fontSize: 12,
-            background: isMax ? '#fff1f0' : 'transparent',
-            padding: isMax ? '2px 6px' : '0',
-            borderRadius: isMax ? 4 : 0,
-          }}>{v > 0 ? v?.toLocaleString() : '—'}</span>
-        );
-      },
-    },
-    {
-      title: '转化率', dataIndex: 'conversionRate', key: 'conversionRate', align: 'right',
-      render: (v) => <span style={{ color: '#52c41a', fontWeight: 600, fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v}</span>,
-    },
-    {
-      title: '放弃率', dataIndex: 'abandonRate', key: 'abandonRate', align: 'right',
-      render: (v) => <span style={{ color: abandonColor(v), fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v}</span>,
-    },
-    { title: '主要放弃原因', dataIndex: 'reason', key: 'reason', render: (t) => <span style={{ color: 'rgba(0,0,0,.45)' }}>{t || '—'}</span> },
-  ];
-}
-
-/* ── 辅助 ── */
-
-/** 放弃率阈值着色：>25% 红，>10% 橙，否则绿 */
-function abandonColor(v) {
-  if (v == null || v === '—') return 'inherit';
-  const n = typeof v === 'number' ? v : parseFloat(String(v).replace('%', ''));
-  if (isNaN(n)) return 'inherit';
-  if (n > 25) return '#ff4d4f';
-  if (n > 10) return '#faad14';
-  return '#52c41a';
-}
-
-function abandonColorBg(v) {
-  const c = abandonColor(v);
-  if (c === '#ff4d4f') return '#fff2f0';
-  if (c === '#faad14') return '#fffbe6';
-  return '#f6ffed';
-}
-
-function maxAbandonStage(details, max) {
-  const hit = details.find((d) => (d.abandoned || 0) === max);
-  return hit ? hit.stage : '—';
-}
-
-function Mono({ children, style, ...rest }) {
-  return <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, ...style }} {...rest}>{children}</span>;
-}
+const STAGE_COLUMN = {
+  title: '业务环节',
+  key: 'stage',
+  render: (_, row) => (
+    <span style={{ fontSize: 12, fontWeight: 500 }}>
+      {STAGE_LABELS[row.metricId] || '其它环节'}
+    </span>
+  ),
+};
 
 export default FunnelTab;

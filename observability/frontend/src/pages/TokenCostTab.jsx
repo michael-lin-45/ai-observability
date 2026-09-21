@@ -1,214 +1,401 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import Card from 'antd/es/card';
+import React, { useCallback, useMemo } from 'react';
+import Table from 'antd/es/table';
+import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
-import Table from 'antd/es/table';
-import ApiErrorAlert from '../components/ApiErrorAlert';
-import ReactEChartsCore from '../components/charts/EChart';
-import { fetchTokenCost } from '../api/client';
+import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
+import InsightSliceReadiness from '../components/InsightSliceReadiness';
+import InsightReferenceSection from '../components/InsightReferenceSection';
+import { sliceColumns } from '../components/InsightSliceTable';
+import { Panel } from '../components/insightPresentation';
+import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
 
 /**
- * TokenCostTab — Token 成本 TAB
+ * TokenCostTab — Token **用量与效率** TAB（P2-3：迁移到统一受治理快照）。
  *
- * - Token 消耗趋势（堆叠柱状图，按模型）
- * - Token 成本拆解（ECharts 饼图，按意图，标注 {b}\n{c}次 ({d}%)）
- * - Token 明细表（意图×模型交叉表）
- * 全文使用 `tokens`（非 `tok` 缩写）
+ * ★ 为什么标题不是「Token 成本」（设计 §5.1）：
+ *   货币成本需要**价格表版本、币种、模型版本、生效区间与账单对账**五件套合同，
+ *   当前一件都没有。旧实现里的 `costEstimate` / 「成本拆解」饼图因此是无源数据，
+ *   本 Tab 直接去掉，改名为「Token 用量与效率」，人民币成本单列为待接入项。
+ *
+ * ★ 数据来源**只有一处**：与页头摘要条同一份 v2 快照的 `token` 切片（设计 39 §4.1）。
+ *   旧的 `GET /api/v1/ai/token-cost`（trend/breakdown/detail 三种 type）已停止调用 ——
+ *   它读 `metrics_agg`，而该表因 `obs.ingest.legacy-dual-write=false` 恒为 0 行，
+ *   运行态实测三种 type 全部返回 `{totalInput:0,totalOutput:0,totalCost:0,breakdown:[]}`：
+ *   **不报错、返回 code 0、页面显示「暂无数据」** —— 静默空，正是「TAB 空置」的来源。
+ *
+ * 四块内容与各自的诚实性纪律：
+ *   ① 覆盖与可判定性：先讲清「本窗拿到了什么、有没有能形成结论的口径」（token 的 4 条规则
+ *      **全是观察项**，所以答案是「没有」——必须明说，不得让读者以为「正常」）；
+ *   ② KPI：四个指标**逐项标量纲**（Token / Token/轮），绝不拼成同一分母；
+ *   ③ 按模型切片：只收**当前确有 `model` 标签**的行，并点明切片值不是总量；
+ *   ④ 缺合同的项（按意图拆解 / 人民币成本）显式等待态，不画替代图。
  */
 function TokenCostTab() {
-  const [loading, setLoading] = useState(true);
-  const [trendData, setTrendData] = useState(null);
-  const [breakdownData, setBreakdownData] = useState(null);
-  const [detailData, setDetailData] = useState(null);
-  const [error, setError] = useState(null);
+  const snapshot = useInsightSnapshot();
+  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('token');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [trendRes, breakdownRes, detailRes] = await Promise.allSettled([
-        fetchTokenCost({ type: 'trend' }),
-        fetchTokenCost({ type: 'breakdown' }),
-        fetchTokenCost({ type: 'detail' }),
-      ]);
-      if (trendRes.status === 'fulfilled') setTrendData(trendRes.value);
-      if (breakdownRes.status === 'fulfilled') setBreakdownData(breakdownRes.value);
-      if (detailRes.status === 'fulfilled') setDetailData(detailRes.value?.content || detailRes.value || []);
-    } catch (err) {
-      console.error('Failed to load token cost data:', err);
-      setError(err.message || 'Token 成本数据加载失败');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
+  const refreshAll = useCallback(
+    () => Promise.allSettled([snapshot.reload(), reload()]),
+    [snapshot, reload]
+  );
+  useGlobalRefresh(refreshAll);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  /** 受治理判据：**有 `ruleId`** 才算进分母（`SCANNED_UNDEFINED` 是缺口，不是已治理，I-39）。 */
+  const ruleMetrics = useMemo(() => metrics.filter((row) => !!row.ruleId), [metrics]);
+  const unruledMetrics = useMemo(
+    () => metrics.filter((row) => !row.ruleId && row.ruleStatus === 'SCANNED_UNDEFINED'),
+    [metrics]
+  );
 
-  useGlobalRefresh(loadData);
+  const readiness = useMemo(() => {
+    const withValue = ruleMetrics.filter((row) => row.hasValue).length;
+    const waiting = ruleMetrics.filter((row) => row.isWaiting).length;
+    const unavailable = ruleMetrics.filter(
+      (row) => !row.isWaiting && row.queryStatus === 'UNAVAILABLE'
+    ).length;
+    const noData = ruleMetrics.filter((row) => row.queryStatus === 'NO_DATA').length;
+    /**
+     * ★ Token 的 4 条规则在 `InsightRuleRegistry` 里全部是 `observed(...)`（观察项）：
+     *   目录没有给它们设阈值（`thresholdOperator=NONE`）⇒ 本 Tab **天然不出自动判定**。
+     *   这不是「都正常」，而是「本口径不参与判定」，必须与「判定为 0 项」分开说。
+     */
+    const observationOnly = ruleMetrics.filter((row) => row.thresholdStatus === 'UNKNOWN').length;
+    const stale = ruleMetrics.filter((row) => row.ruleStatus === 'STALE_REFERENCE_ONLY').length;
+    return {
+      /* ★ I-61：这里原有 `total: ruleMetrics.length`（有 `ruleId` 的行数），只被内联就绪块那句
+         「其中已定义判定口径的 N 项」用到。迁移到公共件后该句删除，这个**误导性中间量**
+         随之移除 —— 它的名字听起来像「可判定」，实际只是「有规则行」，与「可判定 0 项」
+         并列必然被读成「都治理好了、只是没触发」（I-39/I-52）。 */
+      withValue,
+      waiting,
+      unavailable,
+      noData,
+      observationOnly,
+      stale,
+      undefinedRule: unruledMetrics.length,
+      ruleDefined: (slice?.dataReadiness?.ruleDefined ?? 0) || 0,
+    };
+  }, [ruleMetrics, unruledMetrics, slice]);
+
+  const kpis = useMemo(
+    () => KPI_SPECS.map((spec) => ({ ...spec, row: metricOf(metrics, spec.metricId) })),
+    [metrics]
+  );
+
+  /**
+   * 按模型切片矩阵（§5.1「仅在当前点具备对应标签时按模型展示切片」）。
+   *
+   * ★★ 只收当前**确有 `model` 标签**的 RUN-011/RUN-012 —— 这一点必须与卡片标题
+   *   「仅列出当前确有 model 标签的行」逐字一致（I-63）。
+   *
+   *   曾经的兜底写法是把无标签行归到一个 `SLICELESS_KEY`（「（未带 model 标签）」）分组，
+   *   其结果不是「更完整」，而是**三重自相矛盾**：
+   *     ① 卡片标题与下方 `token-unsliced-model` 都声明这些行「不复制到各模型」，
+   *        矩阵里却真给它们渲染了一行 —— 同一张卡片自己打自己；
+   *     ② 「模型」列出现「（未带 model 标签）」这种**不是模型的模型**，
+   *        读者会把该行的总体值读成某个模型的切片值（§5.1 禁止的正是这件事）；
+   *     ③ 运行态实测 RUN-011/012 的 `scope = {}`（**六类标签一个都没有**），
+   *        于是矩阵恒有一行假模型 —— 图看起来「有内容」，实际是把总量当切片摆出来。
+   *   无标签行由 `modelUnsliced` 单列点名，信息不会丢，**不需要**在矩阵里留位。
+   */
+  const modelMatrix = useMemo(() => {
+    const tokenRows = metrics.filter(
+      (row) =>
+        (row.metricId === 'RUN-011' || row.metricId === 'RUN-012') && row.scope?.model != null
+    );
+    const byModel = new Map();
+    tokenRows.forEach((row) => {
+      const model = row.scope.model;
+      if (!byModel.has(model)) byModel.set(model, { model, input: null, output: null });
+      const entry = byModel.get(model);
+      if (row.metricId === 'RUN-011') entry.input = row;
+      if (row.metricId === 'RUN-012') entry.output = row;
+    });
+    return [...byModel.values()];
+  }, [metrics]);
+
+  /** ★ 无标签的 Token 指标（用来把空态说清楚）：RUN-011/012 未带标签时也要点名，不能让读者以为「没采集」。 */
+  const tokenSliceless = useMemo(
+    () =>
+      metrics.filter(
+        (row) =>
+          (row.metricId === 'RUN-011' || row.metricId === 'RUN-012') && row.scope?.model == null
+      ),
+    [metrics]
+  );
+
+  const modelSliced = useMemo(
+    () => metrics.filter((row) => row.scope && row.scope.model != null),
+    [metrics]
+  );
+  const modelUnsliced = useMemo(
+    () => metrics.filter((row) => !row.scope || row.scope.model == null),
+    [metrics]
+  );
+
+  /** 意图拆解是否真的有可用标签点 —— 由数据决定，不写死。 */
+  const intentRows = useMemo(
+    () => metrics.filter((row) => row.scope && row.scope.intent != null),
+    [metrics]
+  );
+
+  const pending = loading || snapshot.loading || !snapshot.snapshotId;
+
+  /**
+   * 判定档：`pending`（还没取到）/ `none`（当窗没有可形成结论的判定）/ `auto`。
+   * ★ 必须有 `pending`：否则加载中 `ruleDefined=0` 会被渲染成「本窗可自动判定 0 项」（I-40）。
+   */
+  const verdict = pending ? 'pending' : readiness.ruleDefined > 0 ? 'auto' : 'none';
+
+  /** 全部行都超出新鲜度 SLA ⇒ 整页只能作历史参考，必须横幅级说明。 */
+  const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
 
   return (
-    <Spin spinning={loading}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <ApiErrorAlert error={error} onRetry={loadData} />
-        {/* Token 消耗趋势 + 成本拆解 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <Card title="Token 消耗趋势（按模型）">
-            <TokenTrendChart data={trendData} />
-          </Card>
-          <Card title="Token 成本拆解（按意图）">
-            <TokenPieChart data={breakdownData} />
-          </Card>
-        </div>
+    <div
+      data-testid="token-cost-tab"
+      data-loading={pending ? '1' : '0'}
+      data-snapshot-id={snapshot.snapshotId || ''}
+      data-metric-count={metrics.length}
+      data-rule-metric-count={ruleMetrics.length}
+      data-model-slice-count={modelSliced.length}
+      data-all-stale={allStale ? '1' : '0'}
+      className="ix-stack"
+    >
+      {error && (
+        <Alert
+          data-testid="token-error"
+          type="error"
+          showIcon
+          message="Token 用量未取到数据"
+          description={
+            <>
+              <div>{error}</div>
+              {/* ★ 「没拿到数」不得被读成「确实没有消耗」（I-16 / I-25 同族） */}
+              <div style={{ marginTop: 4 }}>
+                此为「没拿到数」，不代表「Token 用量确实为 0」。
+              </div>
+              <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
+                重试
+              </Button>
+            </>
+          }
+        />
+      )}
 
-        {/* Token 明细表 */}
-        <Card title="Token 明细（按意图 × 模型）">
-          <Table
-            dataSource={detailData || []}
-            columns={TOKEN_DETAIL_COLUMNS}
-            pagination={false}
-            size="small"
-            locale={{ emptyText: <Empty description="暂无 Token 数据" /> }}
+      {windowMismatch && !error && (
+        <Alert
+          data-testid="token-window-mismatch"
+          type="warning"
+          showIcon
+          message="本 TAB 与页头摘要条不在同一时间窗"
+          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+        />
+      )}
+
+      {allStale && !error && (
+        <Alert
+          data-testid="token-stale-banner"
+          type="warning"
+          showIcon
+          message="本窗全部 Token 指标均已超出新鲜度 SLA，仅作历史参考"
+          description="下列数字不是当前时刻的用量，不得据此做容量或成本结论；需要当前值请先恢复受治理产出。"
+        />
+      )}
+
+      {/* ── ① 覆盖与可判定性（走公共件，I-61） ── */}
+      {/* ★ I-61：本块原先内联了一份 `InsightSliceReadiness` 的等价实现，与公共件**漂移出可见差异**
+          （多一句「已定义判定口径的 N 项」、措辞「没有」vs「没有任何」）。
+          迁移到公共件后：
+            ①措辞全站一份；
+            ②删掉了「已定义判定口径的 N 项」这个**误导性中间量** —— 它数的是「有 `ruleId` 的行数」，
+              与同一块里的「可判定 0 项」并列出现，读者会读成「4 项都治理好了、只是没触发」，
+              而 I-52 的语义是 `ruleDefined`（有版本化规则**且**本次样本达标）才叫可判定。
+          `data-testid` 前缀与既有挂点（`token-readiness` / `-verdict` / `-unruled` /
+          `-observation-only` / `-envelope`）完全不变。 */}
+      <InsightSliceReadiness
+        testIdPrefix="token"
+        counts={{
+          slice: metrics.length,
+          governed: readiness.ruleDefined,
+          withValue: readiness.withValue,
+          waiting: readiness.waiting,
+          unavailable: readiness.unavailable,
+          noData: readiness.noData,
+          observationOnly: readiness.observationOnly,
+          stale: readiness.stale,
+          undefinedRule: readiness.undefinedRule,
+        }}
+        unruledIds={unruledMetrics.map((row) => row.metricId)}
+        verdict={verdict}
+        pending={pending}
+        snapshot={{
+          snapshotId: snapshot.snapshotId,
+          range: snapshot.range,
+          catalogVersion: snapshot.catalogVersion,
+          ruleVersion: snapshot.ruleVersion,
+        }}
+      />
+
+      <Spin spinning={pending}>
+        {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
+        <div className="ix-stack">
+          {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
+          <div data-testid="token-kpis" className="ix-kpis">
+            {kpis.map((kpi) => (
+              <InsightSliceKpiCard
+                key={kpi.metricId}
+                testIdPrefix="token-kpi"
+                spec={kpi}
+                row={kpi.row}
+                loading={pending}
+              />
+            ))}
+          </div>
+
+          {/* ── ③ 按模型切片 ── */}
+          {/* ★ 卡头只留名字；「仅列出当前确有 model 标签的行」是这张表的**取值域声明**，
+              下沉到卡体首行（§10.7.1 #2）—— 原实现把它塞在标题括号里，与名字同处一行。 */}
+          <Panel title="按模型切片">
+            <div className="ix-stack ix-stack--tight">
+              <div className="ix-note">仅列出当前确有 model 标签的行。</div>
+              <div data-testid="token-model-matrix" data-row-count={modelMatrix.length} className="ix-note">
+                {/* ★ 必须点明切片值不是总量：RUN-011/012 的 displayName 写着「周期总⋯」， */}
+                {/*   但它的值取自单个 model 切片 —— 不写出来读者会把两者当成同口径。 */}
+                {/* ★ 另注：JSX 文本里**不得**写 Markdown 的 `**` 或反引号 —— 它们会被原样 */}
+                {/*   渲染成星号/反引号漏给用户（I-32，本轮 E2E 又一次咬到）。 */}
+                RUN-011/RUN-012 按 model 标签切片，每格是「该模型」的用量，不是全模型总量；
+                全模型总量见 RUN-014。
+              </div>
+              {modelMatrix.length === 0 ? (
+                <Empty
+                  data-testid="token-model-matrix-empty"
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={
+                    tokenSliceless.length > 0
+                      ? `本窗没有任何 Token 指标带 model 切片（${tokenSliceless
+                          .map((row) => row.metricId)
+                          .join('、')} 只有总体口径，不是「没采集」）`
+                      : '本窗没有任何 Token 指标带 model 切片'
+                  }
+                />
+              ) : (
+                <Table
+                  data-testid="token-table-model"
+                  data-row-count={modelMatrix.length}
+                  rowKey={(row) => row.model}
+                  pagination={false}
+                  size="small"
+                  dataSource={modelMatrix}
+                  columns={MODEL_COLUMNS}
+                />
+              )}
+              {modelUnsliced.length > 0 && (
+                <div
+                  data-testid="token-unsliced-model"
+                  data-count={modelUnsliced.length}
+                  className="ix-note"
+                >
+                  {/* ★ 用词必须与取值域一致：`modelUnsliced` 取的是**本窗全部切片行**，
+                      不是「受治理行」—— 存在 `SCANNED_UNDEFINED` 行时自称「受治理指标」就是假话（I-39 同族）。 */}
+                  本窗未带 model 切片的指标 {modelUnsliced.length} 项（总体口径，不复制到各模型）：
+                  {modelUnsliced.map((row) => row.metricId).join('、')}
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          {/* ── ④ 缺合同的项：显式等待态 ── */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <InsightWaitingCard
+              testId="token-intent-waiting"
+              title="按意图拆解"
+              reason={
+                intentRows.length > 0
+                  ? '本窗已有 intent 标签点，可开启。'
+                  : 'RUN-014/RUN-024 目录允许 intent，但当前窗口内没有任何带该标签的观测点。'
+              }
+              guidance="不暗中改称「模型拆解」充数；待生产者提供 intent 观测点后再开启。"
+            />
+            <InsightWaitingCard
+              testId="token-cost-waiting"
+              title="人民币成本"
+              reason="无批准价格表：缺价格表版本、币种、模型版本、生效区间与账单对账合同。"
+              guidance="本 Tab 只呈现 Token 用量与效率；金额待合同接入后另立分区，不用估算值代替。"
+            />
+          </div>
+
+          {/* ── 越阈但已过期的项：只作历史参考（token 全为观察项时本分区必为空） ── */}
+          <InsightReferenceSection
+            testIdPrefix="token"
+            references={slice?.historicalReferences || []}
           />
-        </Card>
-      </div>
-    </Spin>
+        </div>
+      </Spin>
+    </div>
   );
 }
 
-/* ── Token 趋势堆叠柱状图 ── */
+/* ───────────────────────────── 表格与工具 ───────────────────────────── */
 
-function TokenTrendChart({ data }) {
-  // data shape: { totalInput, totalOutput, totalCost, breakdown: [{key, inputTokens, outputTokens, costEstimate}] }
-  if (!data || !data.breakdown || data.breakdown.length === 0) {
-    return (
-      <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Empty description="暂无趋势数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-      </div>
-    );
+/** §5.1 指定的 Token 首期指标。`kindLabel` 是量纲标签（Token / Token/轮），不是分类摆件。 */
+const KPI_SPECS = [
+  { metricId: 'RUN-011', label: '周期总输入 Token', kindLabel: 'Token', bg: '#f9f0ff' },
+  { metricId: 'RUN-012', label: '周期总输出 Token', kindLabel: 'Token', bg: '#f6ffed' },
+  { metricId: 'RUN-014', label: '周期总 Token 消耗', kindLabel: 'Token', bg: '#f0f5ff' },
+  { metricId: 'RUN-024', label: '单轮交互平均 Token', kindLabel: 'Token/轮', bg: '#fff7e6' },
+];
+
+/**
+ * ★ I-63：**不得**再为「无 model 标签」的行设兜底分组名。
+ *   曾经这里有过 `SLICELESS_KEY = '（未带 model 标签）'`，它让矩阵在被切片指标全无标签时
+ *   仍渲染出一行「假模型」，把总体值摆成了切片值。无标签行走 `modelUnsliced` 单列点名。
+ */
+
+function metricOf(metrics, metricId) {
+  return metrics.find((row) => row.metricId === metricId) || null;
+}
+
+/** 模型矩阵一格：值 + 该行自己的数据点时刻（I-42）。 */
+function MatrixCell({ row }) {
+  if (!row) {
+    return <span style={{ fontSize: 11, color: 'rgba(0,0,0,.25)' }}>本模型无该切片</span>;
   }
-
-  const breakdown = data.breakdown || [];
-  const categories = breakdown.map(d => d.key || 'unknown');
-  const colorPalette = ['#722ed1', '#d3adf7', '#1677ff', '#52c41a'];
-
-  const option = {
-    tooltip: {
-      trigger: 'axis',
-      textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' },
-    },
-    legend: {
-      data: ['输入 Token', '输出 Token'],
-      top: 0,
-      textStyle: { fontSize: 11 },
-    },
-    grid: { left: 40, right: 15, top: 30, bottom: 25 },
-    xAxis: {
-      type: 'category',
-      data: categories,
-      axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
-    },
-    yAxis: {
-      type: 'value',
-      axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-    },
-    series: [
-      {
-        name: '输入 Token',
-        type: 'bar',
-        stack: 't',
-        data: breakdown.map(d => d.inputTokens || 0),
-        itemStyle: { color: colorPalette[0] },
-      },
-      {
-        name: '输出 Token',
-        type: 'bar',
-        stack: 't',
-        data: breakdown.map(d => d.outputTokens || 0),
-        itemStyle: { color: colorPalette[1] },
-      },
-    ],
-  };
-
   return (
-    <ReactEChartsCore
-      option={option}
-      style={{ height: 200 }}
-      notMerge
-      lazyUpdate
-    />
+    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+      <Mono style={{ color: row.hasValue ? 'inherit' : 'rgba(0,0,0,.25)' }}>{row.valueText}</Mono>
+      <PointAgeCell row={row} />
+    </span>
   );
 }
 
-/* ── Token 饼图 ── */
-
-function TokenPieChart({ data }) {
-  // data shape: { totalInput, totalOutput, totalCost, breakdown: [{key, inputTokens, outputTokens, costEstimate}] }
-  const breakdown = data?.breakdown;
-  if (!breakdown || breakdown.length === 0) {
-    return (
-      <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Empty description="暂无成本数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-      </div>
-    );
-  }
-
-  const pieData = breakdown.map(d => ({
-    name: d.key || 'unknown',
-    value: (d.inputTokens || 0) + (d.outputTokens || 0),
-  }));
-
-  const option = {
-    tooltip: {
-      trigger: 'item',
-      textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' },
-    },
-    legend: {
-      bottom: 0,
-      textStyle: { fontSize: 11 },
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: ['40%', '65%'],
-        center: ['50%', '45%'],
-        data: pieData,
-        label: {
-          fontSize: 11,
-          formatter: '{b}\n{c}次 ({d}%)',
-        },
-      },
-    ],
-  };
-
-  return (
-    <ReactEChartsCore
-      option={option}
-      style={{ height: 200 }}
-      notMerge
-      lazyUpdate
-    />
-  );
-}
-
-/* ── Token 明细列 ── */
-
-const TOKEN_DETAIL_COLUMNS = [
-  { title: '意图', dataIndex: 'intent', key: 'intent' },
-  { title: '模型', dataIndex: 'model', key: 'model', render: (m) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, color: '#722ed1' }}>{m}</span> },
-  { title: '调用次数', dataIndex: 'calls', key: 'calls', align: 'right', render: (v) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v?.toLocaleString()}</span> },
-  { title: '输入 Token', dataIndex: 'inputTokens', key: 'inputTokens', align: 'right', render: (v) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v?.toLocaleString()}</span> },
-  { title: '输出 Token', dataIndex: 'outputTokens', key: 'outputTokens', align: 'right', render: (v) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v?.toLocaleString()}</span> },
-  { title: '总 Token', dataIndex: 'totalTokens', key: 'totalTokens', align: 'right', render: (v) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, fontWeight: 600 }}>{v?.toLocaleString()}</span> },
+const MODEL_COLUMNS = [
   {
-    title: '占比', dataIndex: 'percentage', key: 'percentage', align: 'right',
-    render: (v) => {
-      const pct = parseFloat(v);
-      return <span style={{ color: pct > 20 ? '#1677ff' : 'rgba(0,0,0,.65)', fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v}</span>;
-    },
+    title: '模型',
+    key: 'model',
+    render: (_, row) => (
+      <span data-testid="token-model-slice" style={{ fontSize: 12, fontWeight: 500, color: '#722ed1' }}>
+        {row.model}
+        {row.input?.scope?.modality ? ` · ${row.input.scope.modality}` : ''}
+      </span>
+    ),
+  },
+  {
+    title: '输入 Token',
+    key: 'input',
+    align: 'right',
+    render: (_, row) => <MatrixCell row={row.input} />,
+  },
+  {
+    title: '输出 Token',
+    key: 'output',
+    align: 'right',
+    render: (_, row) => <MatrixCell row={row.output} />,
   },
 ];
 

@@ -17,6 +17,12 @@ import java.util.stream.Collectors;
 /**
  * Windowed distinct-count / funnel facts from persisted mobile business events.
  * Test, ephemeral and blank user ids are excluded from UV-style numerators.
+ *
+ * <p>★ I-77（0919 全景审核，登记待裁决）：本类<b>不实现</b> {@code MetricQuery.tags()}
+ * 维度过滤 —— 传入的切片条件不参与事件筛选，产出值永远是全口径的。禁止任何调用方
+ * 以「按标签切片」的语义使用本查询（会得到"总量贴切片标签"的假切片，§5.1 / I-64 同族）。
+ * 下推过滤、内存过滤还是显式抛不支持，待设计裁决后补齐；裁决前如需切片展示，只能走
+ * 带真实标签的受治理序列。
  */
 public final class BusinessEventFunnelQuery {
 

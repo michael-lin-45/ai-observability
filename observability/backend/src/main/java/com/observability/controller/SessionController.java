@@ -4,6 +4,7 @@ import com.observability.dto.ApiResponse;
 import com.observability.service.SessionService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
 import java.util.Map;
@@ -29,6 +30,7 @@ public class SessionController {
      * 会话列表
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_SESSION_READ')")
     public ApiResponse<Map<String, Object>> listSessions(
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
@@ -57,6 +59,7 @@ public class SessionController {
      * 会话详情
      */
     @GetMapping("/{sessionId}")
+    @PreAuthorize("hasAuthority('OBS_SESSION_READ')")
     public ApiResponse<Map<String, Object>> getSessionDetail(@PathVariable String sessionId) {
         try {
             Map<String, Object> detail = sessionService.getSessionDetail(sessionId != null ? sessionId.trim() : sessionId);
@@ -73,6 +76,7 @@ public class SessionController {
      * 接收主应用桥接的会话数据（upsert）
      */
     @PostMapping
+    @PreAuthorize("hasAuthority('OBS_ADMIN_DIAGNOSTICS')")
     public ApiResponse<Map<String, Object>> upsertSession(@RequestBody Map<String, Object> body) {
         try {
             sessionService.upsertSession(body);
