@@ -71,7 +71,7 @@
 
 | 门 | 判据 | 不过的后果 |
 |---|---|---|
-| **G0 技术前置** | ① collector 对 `span.events` 的语句在 0.154/0.156 均可用；② provider 扩展可注入且 Resource 生效；③ RailManager 可装载并热重载（含 `priority: int =` 写法验证）；④ **rail 钩子全集与 ctx 契约核对**（回调框架 `AsyncCallbackFramework` + `DeepAgentRail.get_callbacks()` 已在 `agent-core` @ `c7e844b` 核实存在，此项为签名与事件枚举核对，非可行性验证） | 回退：内容策略改档①、治理属性改由 collector 推导、脱敏全部移到 collector |
+| **G0 技术前置** | ① provider 扩展可注入且 Resource 生效（`OTEL_SERVICE_NAME` 须与 `obs_system` 注册值一致，否则全落 `UNKNOWN`）；② RailManager 可装载并热重载（含 `priority: int =` 写法验证）；③ **rail 钩子全集与 ctx 契约核对**（回调框架 `AsyncCallbackFramework` + `DeepAgentRail.get_callbacks()` 已在 `agent-core` @ `c7e844b` 核实存在，此项为签名与事件枚举核对，非可行性验证）；④ **档④ 三处旧配置已撤**（Collector 正文 `delete_key` 撤销、策略文件白名单放行正文键、`OTEL_REDACT_*` 保持 `False`） | 回退：治理属性改由 collector 推导、脱敏全部落在 collector 与中台 L-c；**内容策略不再作为回退项**（档④ 已定，见 `55 §4.4`） |
 | **G1 链路通** | S1 剧本下三信号端到端入库，trace/metric/log 三处可见同一 traceId | 排查后重跑，不得带病进入 G2 |
 | **G2 合规零泄漏** | §4.1 矩阵 4 通路 × 5 类型 = 20 组注入，**落库零原文命中** | **禁止交付**，无例外 |
 | **G3 口径正确** | 21 条指标全部有归属（命中或显式丢弃并计数）；`metric_fact` 无 `metric_id IS NULL`；`ai.metric.id`/`agent.layer`/`turn.id` 覆盖率 ≥95% | 回 B1/B2 修 |
@@ -123,7 +123,7 @@
 
 | 风险 | 缓解 |
 |---|---|
-| G0-① events 语句不可用 | 提前一天单独验证；不通则内容策略降档①并重估 G2 范围 |
+| G0-④ 旧配置未撤净 | 提前一天单独验证：只要还残留一条正文 `delete_key` 或 `OTEL_REDACT_*=true`，链路详情与回放就会缺内容 ⇒ **判 G0 未过，不得进入 T5 联调**。（原"G0-① events 语句不可用则降档①"一项随档④作废：本期不收事件属性，无需该语法） |
 | 上游依赖分支漂移导致结果不可复现 | 锁 commit 并写入报告；每次回归重跑前核对 |
 | PoC Agent 与真实助手行为差异 ⇒ 结论外推过度 | 报告中明确"结论适用于 PoC 覆盖的场景类型"，真实助手接入后需补一轮回归 |
 | 敏感串矩阵覆盖不全造成假绿 | 矩阵按类型 × 通路交叉，且额外加一条"未知形态长数字串"用例 |

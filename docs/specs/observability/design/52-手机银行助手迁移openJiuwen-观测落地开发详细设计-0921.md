@@ -14,9 +14,8 @@
 
 | 目标 | 实现 | 是否写代码 |
 |---|---|---|
-| 档①：内容不出进程 | 对方原生开关 `OTEL_LOG_MESSAGES=false` + `OTEL_REDACT_PROMPTS=true` + `OTEL_REDACT_COMPLETIONS=true`（其 redact 值同时用于 attribute 与 event 两侧） | **零代码**，仅配置 |
-| 档②：掩码后保留 | Collector `transform` 用 `replace_pattern()` 做值级掩码 + `delete_key()` 删敏感键 + events 语句 | 配置级 |
-| Resource 注入与安全默认值强制 | `BankTelemetryProviderExtension`（官方扩展点） | 少量 Python |
+| ~~档①：内容不出进程~~ / ~~档②：掩码后保留~~ → **档④：仅敏感个人信息值级脱敏**（**2026-09-22 批复，权威见 `55 §4.4` + `56 §D0/§D0.1`**） | 对方 `OTEL_LOG_MESSAGES` 保持 `True`、`OTEL_REDACT_PROMPTS/COMPLETIONS` 保持 **`False`**（对方 redact 为"全有或全无"，开任何一档都与档④不符）；掩码由**我方 Collector 值级 `replace_pattern` + 中台入库前 L-c** 两处做，规则必须同源 | 配置级 + 中台少量代码（T0-4） |
+| ~~Resource 注入与安全默认值强制~~ → 仍需要，但"安全默认值"含义变更 | `BankTelemetryProviderExtension`（官方扩展点）注入 `service.name`（须登记进 `obs_system`）等 Resource；**不再负责内容删键** | 少量 Python |
 
 ⇒ **我方在对方仓里只需要写 rail + provider 扩展两件事**，不写 processor。工作量与风险同步下降（`52` §A 由 6-9 pd 降为 4-6 pd）。
 
@@ -211,9 +210,11 @@ class BankTelemetryProviderExtension(TelemetryProviderExtension):
 | `BANK_OBS_INGEST_URL` | `http://127.0.0.1:9090` | 会话事件端点 |
 | `BANK_OBS_INGEST_TOKEN` | 无 | 缺失则 sink 失败关闭并告警（不静默） |
 | `BANK_APP_ID` / `BANK_DOMAIN_ID` / `BANK_ENV` | 必填/`mobile-bank`/必填 | Resource 注入 |
-| `BANK_OBS_CONTENT` | `none` | `none`（档①）/ `masked`（档②，配合 collector） |
+| `BANK_OBS_CONTENT` | `pii_only` | **档④ 下固定为 `pii_only`**：不改内容、只做 PII 值级掩码（掩码动作发生在 Collector 与中台 L-c，扩展包本身不删不掩）。旧值 `none`(档①)/`masked`(档②) **作废** |
 | `BANK_OBS_ID_TOKEN_KEY` | 必填 | 身份令牌化 HMAC 密钥，**与我方 collector 同一密钥**（否则两侧哈希不一致，关联断裂） |
-| 对方原生 | `OTEL_ENABLED=true`、`OTEL_EXPORTER_TYPE=otlp`、`OTEL_EXPORTER_OTLP_ENDPOINT=http://<collector>:4317`、`OTEL_LOG_MESSAGES`（按档）、`OTEL_REDACT_PROMPTS/COMPLETIONS`（档①=true） | 部署清单固化，不依赖默认值 |
+| 对方原生 | `OTEL_ENABLED=true`（默认 **False**）、`OTEL_EXPORTER_TYPE=otlp`（默认 **`"none"`**）、`OTEL_EXPORTER_OTLP_ENDPOINT=http://<collector>:4317`、**`OTEL_LOG_MESSAGES=True`（保持默认，正文需保留）**、**`OTEL_REDACT_PROMPTS=False` / `OTEL_REDACT_COMPLETIONS=False`（必须保持 False；开任何一档 = 对方"全有或全无"式全量替换，与档④冲突）** | 部署清单固化，不依赖默认值 |
+| **`OTEL_SERVICE_NAME`** | 默认 **`jiuwenclaw`** | ⚠️ **T0 新增前置**：该值必须登记进 `obs_system.resource_service_names`，否则全部数据落 `UNKNOWN`（`56 §A2`）。建议由 A3 provider 扩展改写为可读名（如 `mbank-jiuwen-agent`），同时把 `jiuwenclaw` 登记为别名防漏 |
+| **`OTEL_SAMPLE_RATE`** | 默认 **1.0**（被 `max(0.0,min(1.0,x))` 夹取，`config.py:33,261,300`） | 实测**无 Dify 式 0.1 丢数陷阱**；仍要求部署清单**显式写 1.0**，不依赖对方未来版本的默认值 |
 
 ### A5. 完成判据（仓 A）
 
@@ -225,54 +226,73 @@ class BankTelemetryProviderExtension(TelemetryProviderExtension):
 
 ## B. 仓 B：我方中台与前端（Java / React）
 
-### B1. `resolveMetricId()` 映射扩充
+### B1. 指标映射：**改为 profile，不再扩充 Java 常量**
 
-`observability/backend/src/main/java/com/observability/service/OtlpParserService.java`，在现有 `gen_ai.*` 分支后追加（**用常量表而非散 if，便于随对方版本维护**）：
+> **2026-09-22 回写修订（原方案作废）**：本节原主张"`OtlpParserService` 内加 `JIUWEN_METRIC_ID_BY_NAME` 常量表"。T0-2（`56 §B5`）确立"内核零框架常量"后，该做法与多框架并存正面冲突 ⇒ **映射一律落到 `semantic-mapping/openjiuwen-v1.yaml`**，Java 侧不新增任何框架专有指标名常量。映射内容 12 条**原样迁移**，不变。
 
-```java
-private static final Map<String, String> JIUWEN_METRIC_ID_BY_NAME = Map.ofEntries(
-    Map.entry("jiuwenclaw.request.count",        "REL-016"),
-    Map.entry("jiuwenclaw.request.error.count",  "REL-005"),
-    Map.entry("jiuwenclaw.request.duration",     "REL-001"),
-    Map.entry("jiuwenclaw.agent.duration",       "RUN-002"),
-    Map.entry("gen_ai.tool.duration",            "AGT-020"),   // 新增目录条目
-    Map.entry("gen_ai.tool.call.count",          "AGT-021"),
-    Map.entry("gen_ai.tool.error.count",         "AGT-022"),
-    Map.entry("gen_ai.skill.call.count",         "AGT-016"),   // 了结长期 WAITING_SOURCE
-    Map.entry("gen_ai.skill.duration",           "AGT-017"),
-    Map.entry("gen_ai.skill.error.count",        "AGT-018"),
-    Map.entry("gen_ai.tool.token.usage",         "RUN-013"),
-    Map.entry("gen_ai.skill.token.usage",        "RUN-015"));
+```yaml
+profile: openjiuwen-v1          # 由 obs_system.mapping_profile 指向（56 §A1/A2）
+match_rules:
+  - {source_name: jiuwenclaw.request.count,       metric_id: REL-016}
+  - {source_name: jiuwenclaw.request.error.count, metric_id: REL-005}
+  - {source_name: jiuwenclaw.request.duration,    metric_id: REL-001}
+  - {source_name: jiuwenclaw.agent.duration,      metric_id: RUN-002}
+  - {source_name: gen_ai.tool.duration,           metric_id: AGT-020}   # 新增目录条目
+  - {source_name: gen_ai.tool.call.count,         metric_id: AGT-021}
+  - {source_name: gen_ai.tool.error.count,        metric_id: AGT-022}
+  - {source_name: gen_ai.skill.call.count,        metric_id: AGT-016}   # 了结长期 WAITING_SOURCE
+  - {source_name: gen_ai.skill.duration,          metric_id: AGT-017}
+  - {source_name: gen_ai.skill.error.count,       metric_id: AGT-018}
+  - {source_name: gen_ai.tool.token.usage,        metric_id: RUN-013}
+  - {source_name: gen_ai.skill.token.usage,       metric_id: RUN-015}
 ```
 
-token 子类（`gen_ai.token.type` ∈ `cache_read`/`cache_creation`/`reasoning`）按 §6.3 裁决**显式映射为 RUN-011/012 的子维度**（保留 `gen_ai.token.type` 标签，不合并、不丢弃）。
+**无需 profile 的 3 条**（内核现有归一已覆盖，避免重复声明）：`gen_ai.client.operation.duration`→RUN-005、`gen_ai.client.token.usage`→RUN-011/012、`gen_ai.client.token.first_token_duration`→RUN-004（子串 `first_token`）。
 
-> 新增 ID（AGT-016~022、RUN-013/015）必须**先在目录工作簿登记再落代码**，走既有 xlsx → `MetricCatalogGenerator` → 发布闸门流程；`MetricCompatibilityGuard` 会拦未登记 ID。
+token 子类（`gen_ai.token.type` ∈ `cache_read`/`cache_creation`/`reasoning`）按 §6.3 裁决**显式映射为 RUN-011/012 的子维度**（保留 `gen_ai.token.type` 标签，不合并、不丢弃），在 profile 内用 `on_attr` 表达。
 
-### B2. 指标准入断言（`OtlpParserService.java:709-716` 一带）
+> 新增 ID（AGT-016~022、RUN-013/015）必须**先在目录工作簿登记再落 profile**，走既有 xlsx → `MetricCatalogGenerator` → 发布闸门流程；`MetricCompatibilityGuard` 会拦未登记 ID，且 profile 加载校验（`56 §B4`）会在启动期直接拒绝引用不存在 ID 的规则。
+>
+> **仍有 6 条对方指标无映射**（`gen_ai.client.operation.count` + `jiuwenclaw.session.active`/`.created.count`/`.state`/`.stuck`/`.stuck_age_ms`），处置待 `59 §9 Q2` 拍板；未处置前会以 `UNMAPPED` 现形于台账（属预期，不是缺陷）。
 
-现状：`if (metricId == null && !metricCatalog.governsCanonicalName(metricName)) return;` ⇒ 名字被治理但 ID 为 null 时**继续入库**。改为：
+### B2. 指标准入（改为"按名解析兜底 + 台账留痕"）
+
+> **2026-09-22 回写修订（原方案有误，会误杀）**：原提议 `if (metricId == null) return;` 一刀切。但 `resolveMetricId()` 返回 null **不等于不可治理**——`OtlpParserService:715` 只是"null 且不受管"才 return，其后 `BackendMetricCatalog.resolveForIngest()`（`:99-102`）**仍能按目录规范名解析出 ID**。一刀切会把"目录里已有规范名、但 profile 未列"的点也杀掉。
+
+现状两条分支的准确描述（本轮实测）：
+
+| 情形 | 现状行为 | 问题 |
+|---|---|---|
+| `metricId==null` 且**不受管** | `:715-717` 静默 `return` | 无任何留痕（I-2 违背） |
+| `metricId==null` 但**受管** | 继续走 `resolveForIngest` 按名解析 ⇒ 正常入库，`metric_fact.metric_id` 永不为 NULL（列本身 `NOT NULL`，`schema.sql:19`） | 不是缺陷；**不能杀** |
+| 受管但校验失败（状态/名/instrument/fixedTag） | `rejectGovernedPoint()`（`:364-369`）逐点拒收 + IdentityHashMap 防重复计入 | 只 `log.warn`，**不可观测** |
+
+修订后的做法（与 `56 §C` 同源，**本期不写新管线，只接台账**）：
 
 ```java
+String metricId = mappingRepository.active(systemKey).resolveId(metricName, attributeMap);  // T0-2 后的形态
 if (metricId == null) {
-    unmappedMetricCounter.increment(Tags.of("metric.name", metricName,
-                                            "governed", String.valueOf(governed)));
-    if (governed) {
-        log.warn("[OTLP] metric {} governed by catalog but unresolved to an ID; dropped", metricName);
+    // ① 不杀：交目录按规范名解析（现状能力保留）；② 解析仍失败才丢弃，并留痕
+    if (!metricCatalog.governsCanonicalName(metricName)) {
+        rejectionLedger.record(systemKey, metricName, UNMAPPED, null);   // I-2
+        return;
     }
-    return;                       // 一律不落 metric_fact
 }
 ```
 
-配套：新增计数器 `obs.metric.unmapped.count`（按 metric.name 分维），并在管理台"数据来源状态"里暴露；**CI 断言：`metric_fact` 不得存在 `metric_id IS NULL` 的行**。
+配套（取代原"计数器 + CI 断言"两句）：
 
-### B3. `spans.attributes` 扩容
+- 台账表 `obs_metric_rejection`，按 `(system_key, source_metric_name, reason)` **聚合累加**而非逐点插行（`56 §C1/C2`）。
+- 治理指标 `OBS-001` = `obs.metric.unmapped.count`、`OBS-002` = `obs.metric.rejection.count`（⚠️ `metric_id VARCHAR(32)`，短 ID 是硬约束）。
+- **CI 断言升级为两条**（取代原"`metric_id IS NULL`"——该断言在当前实现下恒真，无检测力）：① 业务指标入库侧 `metric_id IS NULL` = 0；② `UNMAPPED` 名单与设计的映射清单（含 §B1 的 6 条已知缺口）**一一对应，多一条即缺陷**。
 
-对方 `attribute_value_max_length` 默认 **10240**，我方列为 `VARCHAR(4096)` 且要装 attributes + `otel.events` ⇒ 必然溢出。
+### B3. `spans.attributes` 扩容（**已由 T0-5 统一承接，本节只留结论与更正**）
 
-- `observability/backend/src/main/resources/schema.sql`：`attributes VARCHAR(4096)` → `attributes CLOB`（H2 MySQL 模式），或 `VARCHAR(32768)` 若需索引友好；同时把 events 拆到独立列 `events CLOB`，`OtlpParserService.buildAttributesJson` 改为分别写两列。
-- 迁移：`SchemaInitializer` 用 `ScriptUtils.executeSqlScript` 执行 `schema.sql`（`spring.sql.init.mode=never`），**只保证建表不保证改列** ⇒ 在 `schema.sql` 追加幂等 `ALTER TABLE spans ALTER COLUMN attributes CLOB;`（参照既有 `ALTER TABLE logs ALTER COLUMN attributes TEXT;` 的写法），并在启动日志打印实际列类型以便核验。
-- 兜底：入库前按 32KB 截断并置 `attributes_truncated=true`，**不得静默丢整条 span**。
+> **2026-09-22 更正**：本节原写"列为 `VARCHAR(4096)` 且要装 attributes + `otel.events` ⇒ 必然溢出"。实测两点需修正：① `buildAttributesJson` 序列化 events 时**只写 `name` 与 `timeUnixNano`，事件属性被丢弃**（`OtlpParserService:629-634`；模型侧 `dto/OtlpTracePayload.SpanEvent:185,:191` 确有 attributes 字段）⇒ 溢出主因不是 events；② 真正的矛盾是**我方自己**给治理内容键开了 32768 字符上限（`:577 MAX_GOVERNED_IO_CHARS`，作用于 `ai.io.prompt`/`ai.io.response`/`graph.node.input`/`graph.node.output`），而整包 JSON 共用一个 `VARCHAR(4096)` 列（`schema.sql:79`）⇒ 上限形同虚设；超限时逐条 catch → `saveFailures++` → `:471` **整批 OTLP 请求失败**。对方 10240 长值同样超列。
+
+- **施工归属变更**：拆列与迁移**并入 `56 §E1` / `56 §I`**（T0-5），本节不再单列脚本；`52` 侧只需保证 openJiuwen 联调时 T0-5 已交付（`59 §8` 的 G-T0b 门）。
+- **events 分列本期不做**：受绑定规则 **B-1** 约束（`55 §4.4`）——事件属性入库必须与 L-c 值级脱敏同批上线，否则等于把未脱敏正文收进库里。当前保持丢弃现状，开关 `observability.ingest.persist-span-events=false`。
+- 兜底原则保留：**不得因单条超限静默丢整条 span**；改为逐条记 `PERSIST_FAILED` 台账 + 批次 `partial` 标记（`56 §E2`）。
 
 ### B4. 时间性与新鲜度（工作量已下调）
 
@@ -319,22 +339,27 @@ processors:
           - delete_key(attributes, "jiuwenclaw.domain.id")
           - delete_key(attributes, "jiuwenclaw.app.id")
     # logs 管线同样处理
-  # 2) 内容脱敏：补齐属性侧 4 组键 + 事件侧
+  # 2) 内容处理：档④ = 只做 PII 值级掩码，不删正文（规则与 56 §D0.1 同源，权威见 55 §4.4）
   transform/redact_bank:
     trace_statements:
       - context: span
         statements:
-          # 属性侧新增（现配置完全没有这四组）
-          - delete_key(attributes, "gen_ai.tool.arguments")
-          - delete_key(attributes, "gen_ai.tool.result")
-          - delete_key(attributes, "gen_ai.tool.definitions")
-          - delete_matching_keys(attributes, "gen_ai\\.context\\..*")
-          # 值级掩码：现 delete_matching_keys 只匹配键名，自由文本里的卡号/身份证不受影响
-          - replace_pattern(attributes["gen_ai.output.messages"], "\\d{15,19}", "****")
-          - replace_pattern(attributes["gen_ai.input.messages"],  "(1[3-9]\\d)\\d{4}(\\d{4})", "$1****$2")
-          # 事件侧（P0-G0 必须实测此语法在 0.154/0.156 的可用性）
-          - delete_matching_keys(span.events.attributes, ".*")        # 档①：全删事件属性
-    # 档②改为对事件属性做 replace_pattern 掩码而非删除
+          # ❗前置动作：撤销 config-demo.yaml:21-33 的 9 条正文 delete_key
+          #   （gen_ai.prompt / completion / request.prompt / response.completion /
+          #     input.messages / output.messages / system_instructions / rag.query /
+          #     exception.message / ai.agent.graph.state）与 :36-39 的 4 条 logs 删除
+          #   —— 保留原文即可诊断，删键与档④直接冲突
+          # ❗本节原列的"新增 delete_key：tool.arguments / tool.result / tool.definitions /
+          #    gen_ai.context.*" 与"delete_matching_keys(span.events.attributes, .*") 全部作废：
+          #    前者删的是该保留的正文；后者属档①。事件属性本期仍不收（B-1，见 56 §D4）
+          # 值级 PII 掩码（唯一保留项；键名正则匹配不到自由文本里的号码）
+          - replace_pattern(attributes["gen_ai.input.messages"],  "(1[3-9]\\d)\\d{4}(\\d{4})", "$1****$2")      # 手机号 前3后4
+          - replace_pattern(attributes["gen_ai.output.messages"], "(1[3-9]\\d)\\d{4}(\\d{4})", "$1****$2")
+          - replace_pattern(attributes["gen_ai.tool.result"],     "(1[3-9]\\d)\\d{4}(\\d{4})", "$1****$2")
+          - replace_pattern(attributes["gen_ai.tool.arguments"],  "(1[3-9]\\d)\\d{4}(\\d{4})", "$1****$2")
+          - replace_pattern(attributes["ai.io.prompt"],           "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+          # 身份证(18) 与银行卡(13-19) 同型规则各一条，前后保留位数见 56 §D0.1；
+          # 数字类必须带边界断言（防误掩 19 位订单号/流水号）——Collector 与中台 L-c 两份规则必须一致
   # 3) 环境标识：撤销 upsert demo，改按来源透传 + 缺失才补
   resource/environment:
     attributes:
@@ -396,3 +421,9 @@ service:
 | DD-008 | 是否可用 `SpanRecordProcessor.add_consumer()` 做脱敏 | **不可**：consumer 是旁路消费，不改变实际导出内容 ⇒ §0 的两层分工（原生开关 + collector 掩码）结论不变 |
 | DD-009 | 出现"业务基于 LangChain"的第三场景 | 见 `51` §10：可行，对方已有 `CliAgentAdapter` + `TRACEPARENT` 注入 + loopback OTLP receiver + bridge（已用于 claude/codex）；两形态与六处变化、+8~20 pd 增量已评估 |
 | DD-010 | 本文 §A 的 rail 代码片段基于对方 `AgentTraceBindingRail` 的钩子形态反推 | 施工首日须以 `agent-core` 的 `harness/rails/base.py` 与官方 callback 文档核对**钩子全集与 ctx 契约**（`before_task_iteration`/`after_task_iteration`/`get_callbacks` 已确认，model/tool 级钩子名以文档为准），不得直接照抄本文片段 |
+| **W-1** | 2026-09-22 **§B1 作废并替换**：原"Java 常量表 `JIUWEN_METRIC_ID_BY_NAME`"与 T0-2「内核零框架常量」（`56 §B5`）冲突 | 改为 `semantic-mapping/openjiuwen-v1.yaml` profile，**12 条映射内容原样迁移**；目录登记与 `MetricCompatibilityGuard`、profile 启动校验三重约束不变 |
+| **W-2** | 2026-09-22 **§B2 原方案会误杀**：`if (metricId==null) return;` 一刀切，但 `resolveForIngest:99-102` 之后仍能按目录规范名解析出 ID | §B2 重写为"profile 未命中→按名解析兜底→仍失败记 `UNMAPPED` 台账后丢弃"；CI 断言从恒真的"`metric_id IS NULL`=0"升级为"入库 0 条 + 台账名单与设计清单一一对应"（`55 V4`） |
+| **W-3** | 2026-09-22 §A4 缺两个 T0 新增前置变量 | 补 `OTEL_SERVICE_NAME`（默认 `jiuwenclaw`，**必须登记进 `obs_system`** 否则全落 UNKNOWN）与 `OTEL_SAMPLE_RATE`（实测默认 **1.0**、有 0..1 夹取 ⇒ 无 Dify 式丢数陷阱，但仍要求显式写值）。`OTEL_ENABLED`/`OTEL_EXPORTER_TYPE` 原表已有 |
+| **W-4** | 2026-09-22 **§B3 溢出归因不准**：原文称"列要装 attributes + `otel.events` ⇒ 必然溢出" | 实测 events **只序列化 name+time，事件属性被丢弃**（`:629-634`）⇒ 溢出主因是**我方自设的 32768 治理键上限**（`:577`）与 4096 单列矛盾，且超限会 `:471` **整批失败**。施工归属改到 `56 §E1/§I`（T0-5）；**events 分列受绑定规则 B-1 约束本期不做** |
+| **W-5** | 2026-09-22 §E 的 70-78 pd 与 T0 重复计数 | `§B2`（≈P3）与 `§B3`（≈P9+P5 局部）已被 T0 吸收 ⇒ T5 增量取 **62-70 pd**（`plan §3.1`）。§E 表不重算，以本条为准 |
+| **W-6** | 2026-09-22 DD-009 的"形态 α"结论已被推翻 | bridge **非透传丢原始属性**、claude flavour 无 TRACEPARENT、常驻 Python 进程走的 `ExternalTeamClient` 通道无 trace 关联 ⇒ α 已从本期关键路径摘除（`51 §11 MIG-010`）。LangChain 二期独立接入，见 `plan §1.3` |

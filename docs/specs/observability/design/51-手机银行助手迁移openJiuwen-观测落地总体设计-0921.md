@@ -108,6 +108,8 @@
 
 ### 4.2 指标映射（21 条 → 我方目录）
 
+> **2026-09-22：下表里 `request.error.count`→REL-005、`request.duration`→REL-001、`agent.duration`→RUN-002/003 三行作废。** 现行裁决在 `60` §0 N2/N8。其余「开箱命中」行仍可作候选，但大屏是否变亮还取决于 Prometheus 规则和单位，不只看映射表。
+
 | 来源指标 | 我方 ID | 方式 |
 |---|---|---|
 | `gen_ai.client.operation.duration` | RUN-005 | **开箱命中** |
@@ -143,15 +145,24 @@
 
 ## 6. 安全与合规设计
 
-### 6.1 内容策略（三档，需拍板；默认按第 2 档设计）
+### 6.1 内容策略：**已定档④，本节只作引用，不再自定规则**
 
-| 档 | 行为 | 影响 |
+> **权威口径 = `55 §4.4`（分层职责与已接受风险）+ `56 §D0/§D0.1`（PII 规则表、实现落点、要撤销的旧配置）。本节若与那两节冲突，一律以那两节为准。**
+
+**主人 2026-09-22 批复**：**档④ = 仅对敏感个人信息做值级脱敏**——身份证号 / 手机号 / 银行卡号 / API 密钥按行业常规规则掩码（保留前后若干位、中间 `*`）；**会话正文、工具入参出参、系统指令等其余内容一律保留原文、不做脱敏**；姓名、地址等其他类型待银行客户提出需求再扩。
+
+对本文其余部分与 `52` 的直接影响（**施工前必读**）：
+
+| # | 影响 | 落点 |
 |---|---|---|
-| ① 全丢 | processor 删除全部内容键与内容事件；对方 `OTEL_LOG_MESSAGES=false` | 链路详情无内容页；会话回放只剩时间线 |
-| **② 掩码后保留（推荐）** | processor 对内容做结构化掩码（保留角色/长度/结构，掩掉正文与标识符），写入 `ai.io.*` 治理通道 | 内容页可用且合规；**必须扩我方白名单并处理 `.*prompt.*` deny 冲突** |
-| ③ 明文入库 | 不做处理 | 银行场景基本不可批 |
+| 1 | §4/§6.2 与 `52 §0` 里按"档① 内容不出进程 / 档② 掩码后保留"设计的分支**全部作废**；`OTEL_REDACT_PROMPTS/COMPLETIONS` 必须保持 **`False`**（对方 redact 是"全有或全无"，开了等于回到档①）、`OTEL_LOG_MESSAGES` 保持 `True` | `56 §D0` 直接后果③ |
+| 2 | 我方 Collector 现有的**正文类 `delete_key` 必须撤销**（`config-demo.yaml:21-33` 九条 + `:36-39` 四条），否则"该保留的正文被删掉" | `56 §D0` 直接后果① 与 `56 §F` |
+| 3 | 采集侧策略文件需**放行正文键**：`redaction-policy-v1.yaml` 的 `allowed_span_attributes` 补 `ai.io.prompt`/`ai.io.response`/`graph.node.input`/`graph.node.output`，并把 `.*prompt.*`/`.*completion.*`/`.*response.*content.*` 三条 deny 收窄（`:43` 是白名单优先，不放行则正文根本采不进来） | `56 §D0` 直接后果② |
+| 4 | 新增**入库前（L-c）值级 PII 掩码**一层；显示期掩码（L-d）与之同规则，且不得被当成合规手段 | `55 §4.4` |
+| 5 | §6.2 "必须补的脱敏缺口"里，凡以"删除正文"为目标的项目**降为不做**；仍要做的是**值级扫描**（工具返回自由文本里的卡号等）与 Redis 摘要通道 | `56 §D2` |
+| 6 | 明文正文长期留存 H2 属**已接受风险**；将来客户要求数据清除时只能靠 `56 §E1` 独立列 + 定向删除脚本，显示期掩码无法补救 | `55 §4.4` 末段 |
 
-⚠️ 对方 `OTEL_LOG_MESSAGES` 与 `OTEL_REDACT_PROMPTS/COMPLETIONS` **默认分别是 true / false**，即开箱明文全采 ⇒ 部署清单必须显式设置，不得依赖默认值。
+⚠️ 历史备注：本节原为"三档待拍板（默认按档②设计）"，该推荐已被上述批复取代，变更记录见本文 §11 **MIG-013**。
 
 ### 6.2 必须补的脱敏缺口（实测我方现配置）
 
@@ -167,6 +178,8 @@
 
 ## 7. 五功能落地结论（承接 `50` §3）
 
+> **效果百分比和「8/19 卡」作废。** 验收看 `60` §2–§3：13 张主卡里确定可亮 REL-016；路径图没有条件边拓扑。本节表只保留当时的动作清单，数字不要引用。
+
 | 功能 | 首版 | 补齐后 | 关键动作 |
 |---|---|---|---|
 | 链路追踪 | 树/瀑布/属性页可用；路径图不可用 | ≈85-90% | 类型别名、layer 推导、内容页按 §6.1、图视图降级提示 |
@@ -179,7 +192,7 @@
 
 | 阶段 | 内容 | 出口门 |
 |---|---|---|
-| **P0 前置验证** | 四项实测：① collector 对 span events 的语句可用性；② provider 扩展注入生效；③ RailManager 装载与热重载（含 `priority: int =` 注解坑）；④ collector 0.154↔0.156 语法差异。另加 ⑤ **核对 rail 钩子全集与 ctx 契约**（回调框架本身已核实存在，见 MIG-009；此项对齐 `52` DD-010） | **G0：五项全过，否则回退方案（内容策略改档①、脱敏移到 collector）** |
+| **P0 前置验证** | 五项实测：① **档④ 三处旧配置已撤净**（Collector 正文 `delete_key` 撤销、策略文件白名单放行 `ai.io.*`/`graph.node.*`、`OTEL_REDACT_*` 保持 `False`）——原"collector 对 span events 语句可用性 / 0.154↔0.156 语法差异"两项随档④作废（本期不收事件属性，见 `56 §D4`）；② provider 扩展注入生效（`OTEL_SERVICE_NAME` 须与 `obs_system` 注册值一致）；③ RailManager 装载与热重载（含 `priority: int =` 注解坑）；④ collector 版本 `validate` 通过；⑤ **核对 rail 钩子全集与 ctx 契约**（回调框架本身已核实存在，见 MIG-009；此项对齐 `52` DD-010） | **G0：全过，否则不得进入 T5 联调**（回退项不再包含"内容策略改档①"——档④ 已定，见 `55 §4.4`） |
 | **P1 链路打通** | PoC Agent + collector 出口接管 + 三信号入库 | G1：一条真实请求可看到 trace/metric/log 三处 |
 | **P2 合规收口** | §6.2 全量补齐 + §6.3 准入断言 + 值级扫描 | **G2：三通道敏感串旁路用例全绿，否则不得继续** |
 | **P3 语义补齐** | rail 写治理属性 + 会话推送 + 指标映射扩充 | G3：`ai.metric.id` 覆盖 ≥95%，会话回放可见真实轮次 |
@@ -195,7 +208,7 @@ P0/P2 是硬门；P3 与 P4 可部分并行。
 | 对方开发态分支演进导致属性名或钩子签名变化 | 锁 commit `f38d72ba` 起建；映射以 `attributes.py`/`METRIC_SPECS` 常量名为准，不以行号为准；回归用例纳入 CI |
 | RailManager 装载失败或 priority 未被识别（默认 50） | P0 验证；rail 加载失败时**应用照常启动但显式上报"治理未启用"**，不静默 |
 | 单 Agent 模式下上游 team_span 为 None（对方代码注释明示 `ObservabilityRail` 会 early return） | rail 内用 `trace_bindings.resolve_session()` + `get_root_span()` 双路取根 span，取不到则跳过并计数，不抛异常 |
-| 内容策略未定就开工 | §6.1 作为 P0 前置拍板项；未定则默认按档②设计但实现留开关 |
+| 内容策略未定就开工 | **已解除**：§6.1 定档④（仅 PII 值级脱敏），权威口径在 `55 §4.4` / `56 §D0`；P0 前置项改为"确认三处旧配置已撤销/放行"（§6.1 影响表 1-3） |
 | spans 属性列溢出（对方单属性上限 10240，我方列 4096） | P2 一并扩容；扩容前**先关闭内容采集**再联调，避免入库失败被误判为链路问题 |
 | 双 collector / 双后端重复上报 | 部署清单明确"我方 collector 为唯一入口"；demo 期 Langfuse 仅用于对账 |
 | 回滚 | 三处均为配置或独立扩展包：撤 exporter 目标、停用扩展（`toggle_extension`）、还原 collector 配置 ⇒ **可分钟级回滚，不影响对方业务进程** |
@@ -251,15 +264,21 @@ P0/P2 是硬门；P3 与 P4 可部分并行。
 | MIG-003 | `49` 未给会话事件的确切报文格式 | 本轮实测 `SessionEventIngestRequest` 为 `@JsonNaming(SnakeCase)` 单事件 record，15 字段，已在 §4.3 固化 |
 | MIG-004 | rail 扩展的装载约束此前只有"存在机制"的结论 | 本轮实测硬约束四条（文件夹 ASCII 标识符名、必须 `rail.py`、类名正则 `\w+Rail\((DeepAgentRail\|AgentRail)\)`、**`priority: int = N` 必须带类型注解否则静默取 50**），已写入 `52` 与测试用例 |
 | MIG-005 | 我方脱敏 `delete_matching_keys` 只匹配键名不扫值 | 本轮实测确认，列为 §6.2 必补项与 G2 硬门 |
-| MIG-006 | 内容策略三档未定 | §6.1 列为 P0 前置拍板；设计按档②、实现留开关 |
+| MIG-006 | 内容策略三档未定 | **已被 MIG-013 取代**：定档④（仅 PII 值级脱敏，正文保留）。原"设计按档②、实现留开关"作废，勿按此实现 |
 | MIG-007 | 主人对"基于 openJiuwen 做可观测"的理解可能是"openJiuwen 是可观测平台" | §1.4 澄清：openJiuwen 是**被观测的运行时**，观测平台是我方中台；并给出代码归属表（主体 ≈61,000 行留我方仓，对方侧只有 400-700 行扩展包且**不必 fork**） |
 | MIG-008 | 出现第三种场景（业务基于 LangChain） | 实测 agent-core 后确认可行并给出两形态与六处变化（§10）；关键证据是对方已有 `CliAgentAdapter` + `TRACEPARENT` 注入 + loopback OTLP receiver + bridge 的外部 agent 接入框架（已用于 claude/codex） |
 | MIG-009 | `52` DD-002 曾把回调注册 API 标为"上游不可见、待验证" | **已关闭**：`agent-core` 克隆后实测到 `openjiuwen.core.runner.callback` 的 `AsyncCallbackFramework`（含 `HookType`、`EventFilter`/`RateLimitFilter`/`CircuitBreakerFilter`、带回滚的 `CallbackChain`）与 `DeepAgentRail.get_callbacks()` 桥接，且**官方 API 文档已生成**（`docs/en/2.Development Guide/API Docs/openjiuwen.core/runner/callback/`）⇒ 退化方案不再需要 |
+| MIG-010 | **§10 形态 α 的机制判断偏乐观、工作量低估**（2026-09-22 复核 agent-core 外部接入面） | 实测四点：① `bridge.py:928-957` **非透传**——外部 span 被重命名为 `llm.call`、re-parent 到 `turn_span`、**原始 attributes 基本丢弃**（只留 `model`/`turn_id`），原生 id 降级为 `codex.native.*` 属性；② **claude flavour 未找到 `TRACEPARENT` 注入**（只有 codex `runtime.py:919-923`），说明该机制并非通用能力而是逐 flavour 实现；③ loopback receiver **只保留 `run_sampling_request` 单个 span 名**（`otel_receiver.py:28,70-94`），其余全丢，且每成员各起一个 receiver；④ `CliRuntimeBase` 硬绑 `ProcessLike/ProcessTransport`（`external/runtime.py:48,516-517`，subprocess 语义），**常驻 Python 进程要走 `ExternalTeamClient`（`external/client.py:72`，`TEAM_JOIN_ENV`）这条 L0 通道，而它没有 TRACEPARENT 注入、没有 OTLP 回灌 ⇒ 拿得到"成员对称"拿不到链路串联**。⇒ "LangChain 只是再加一个 flavour" 不成立，α 实际要在对方侧仿写三处（env 注入 + receiver + bridge），且 bridge 属性保真需改造上游。**因此 §10.3 的 +12-20 pd 视为下限，且本项已从本期关键路径摘除**（新计划改为 LangChain 与 openJiuwen **各自独立接入我方平台**，不做复合拓扑；见 `docs/plans/LangChain与openJiuwen双框架适配实施计划-20260922.md`） |
+| MIG-011 | **openJiuwen 的"低码工作流"是代码式 SwarmFlow，且节点级遥测缺失**（`51`/`52` 未覆盖） | 实测：无拖拽画布（前端 `package.json` 无 react-flow/xyflow），编排在 `swarmflow` 外部依赖 + 本仓桥接层（`agents/harness/team/handlers/workflow_state.py:41-79` 的 `run_id`/`phase`/`label`/`node_type`/`agent_id`）；**这些字段从未进入遥测**，只作 checkpoint 快照（`team_helpers.py:488-518`）；`callbacks.py:389-430` 的 13 个回调只覆盖 `LLMCallEvents`/`ToolCallEvents`/`AgentEvents`，`gen_ai.span.type` 仅 `tool`/`agent`/`model`；`metrics.py:37-77` 的 21 条指标**无任何 workflow/node 维度**；`gateway.py:331` 的 `GEN_AI_SPAN_TYPE="workflow"` 是入站请求标签、与 SwarmFlow 无关。⇒ 工作流内部 LLM/工具调用因复用同一回调框架而被**间接**覆盖，但"哪个节点、第几阶段、整条流程耗时"三类信息缺失。**若要把低码工作流纳入观测，需新增一条适配（订阅 `command.workflows` / `workflow.updated` 快照补 run/node span + 补 workflow 级指标），属本文范围外，另立工作项** |
+| MIG-012 | 验证载体与对账基准：不需要自建，**对方仓自带** | 实测 `scripts/e2e_telemetry_trace.py`（驱动 Gateway WS、封 OTLP JSON 证据、**硬编码 21 个期望指标**与禁用 span 名单）、`tests/system_tests/verify_telemetry_e2e.py:12-16`、`deploy/observability/docker-compose.yml`（Collector→Langfuse）⇒ 可直接用我方 collector 替换其出口做**双端对账**。启动最短路径 `jiuwenswarm-init` → `jiuwenswarm chat "..."`（`docs/en/Quickstart.md:45-48,98`），必填 `MODEL_NAME/API_BASE/API_KEY/MODEL_PROVIDER` 四项，DB 默认 sqlite，`jiuwenbox` 为 Linux+bubblewrap 沙箱服务不可当载体。⚠️ **遥测默认关闭**（`telemetry/config.py:15` `enabled=False`、exporter 默认 `none`），必须显式 `OTEL_ENABLED=true` + `OTEL_TRACES_EXPORTER=otlp` |
+| MIG-013 | **【2026-09-22 主人批复】§6.1 内容策略三档建议作废**，改选**档④ = 仅敏感个人信息值级脱敏**（身份证 / 手机号 / 银行卡 / 密钥按行业常规"前 N 后 M + `*`"），**会话正文、工具入参出参、系统指令等保留原文不脱敏**，姓名地址等待银行客户提需再扩 | 权威口径改到 `55 §4.4`（分层与已接受残余风险）与 `56 §D0/§D0.1`（规则表与实现落点），本文 §6.1 不再作为依据。**触发三处必要改动**：① 撤销 `otel-collector/config-demo.yaml:21-33`（9 条）与 `:36-39`（4 条）正文类 `delete_key`——否则正文该留却被删；② `src/main/resources/observability/redaction-policy-v1.yaml` 的 `allowed_span_attributes` 放行 `ai.io.prompt`/`ai.io.response`/`graph.node.input`/`graph.node.output`，并把 `:53-55` 的 `.*prompt.*`/`.*completion.*`/`.*response.*content.*` 三条 deny 收窄；③ 对方 `OTEL_REDACT_PROMPTS/COMPLETIONS` **保持 `False`**、`OTEL_LOG_MESSAGES` 保持 `True`（对方 redact 是"全有或全无"，与档④不兼容，开了就等于回到档①）。另：B-1 绑定规则的合规阻塞解除但本期仍不收 events 属性；明文正文长期留存记为**已接受风险**，将来客户要求数据清除时只能靠 `56 §E1` 独立列 + 定向删除脚本补救 |
 
 ## 12. 审批点
 
 1. **范围确认（MIG-001）**：本项目是否只做观测迁移，业务 Agent 重建另立项？
-2. **内容策略选档**（§6.1）：建议档②（掩码后保留）。
+2. **内容策略选档**（§6.1）：✅ 已批复 **档④（仅敏感个人信息值级脱敏，其余内容保留原文）**，细则以 `55 §4.4` / `56 §D0`、`56 §D0.1` 为准。
 3. **准入裁决**（§6.3）：token 三子类采用"显式映射 + 入库断言"。
 4. **阶段与硬门**（§8）：认可 P0/P2 为不可跳过的门。
 5. 认可后进入 `52` 开发详细设计与测试方案/用例执行；开发在 openJiuwen 库进行，我方中台改动在 `mobile-ai-bank-demo` 库进行。
+6. **【2026-09-22 新增】形态 α（LangChain 挂 openJiuwen 下）是否本期放弃**：因 MIG-010 的机制复核结论，建议**本期摘除**，LangChain 与 openJiuwen 各自独立接入我方平台；α 保留为"未来复合拓扑"候选，需重估工作量后才启动。
+7. **【2026-09-22 新增】低码 SwarmFlow 是否纳入本期观测范围**：因 MIG-011，节点/阶段级遥测在对方侧缺失，纳入即等于给上游补埋点（可作贡献候选 C 系列），但会把本文范围从"只迁观测"扩到"改对方采集"。建议**本期只做高码 Agent 路径**，低码列为跟踪项。

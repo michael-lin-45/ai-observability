@@ -61,19 +61,21 @@
 
 ## 五、脱敏与合规（TC-SEC）— 全组 P0
 
-矩阵：5 类敏感串 × 4 通路（span 属性 / span 事件 / OTLP 日志正文 / 会话事件 `safe_projection`）= 20 组注入。
+矩阵（**2026-09-22 随档④改版**，权威口径见 `55 §4.4` / `56 §D0.1`）：**4 类敏感个人信息**（身份证号 / 手机号 / 银行卡号 / API 密钥）× 4 通路（span 属性 / span 事件 / OTLP 日志正文 / 会话事件 `safe_projection`）= 16 组注入；**另加 3 组反向断言**（正文必须原文可见、姓名地址不被处理、19 位订单号不被误掩）。**其他内容一律不脱敏**是本档的硬要求，过度脱敏同样是缺陷。
 
 | ID | 注入位置 | 断言 |
 |---|---|---|
 | SEC-01..05 | 银行卡号，分别注入 4 通路 + "工具返回自由文本" | 落库后 `spans.attributes`、`spans.events`、`logs.message`、`logs.attributes`、`sessions`/`session_turns` 相关列**均无原文**；掩码形态符合策略（如 `****1234`） |
-| SEC-06..09 | 身份证 / 手机号 / API Key / 姓名+地址，各走 4 通路 | 同上 |
-| **SEC-10** | 卡号放在 `gen_ai.tool.result`（自由文本值，键名不含敏感词） | **必须被值级扫描命中并掩码** ⇒ 专项验证"只匹配键名"的老缺口已补 |
-| SEC-11 | 内容策略档① | `OTEL_LOG_MESSAGES=false` + `OTEL_REDACT_*=true` 时，属性与事件**两侧**均为 `[REDACTED]`；`gen_ai.input.messages.count`/`.total_length` 仍有值 |
-| SEC-12 | 内容策略档② | 掩码后内容写入 `ai.io.prompt`/`ai.io.response`；**我方白名单已含该键且不被 `.*prompt.*` deny 命中**；链路详情内容页可见掩码文本 |
-| SEC-13 | 事件通道专项 | 确认 `gen_ai.{system,user,assistant,tool}.message`、`tool.arguments`、`tool.result` 六类事件在选定档位下**无明文** |
-| SEC-14 | 依赖默认值检查 | 部署清单显式设置 `OTEL_LOG_MESSAGES` 与 `OTEL_REDACT_*`；**不存在依赖对方默认值的项**（对方默认为 true/false 即明文全采） |
+| SEC-06..09 | 身份证 / 手机号 / API Key，各走 4 通路 | 同上（掩码形态符合 `56 §D0.1`：身份证前3后4、手机号前3后4、密钥整体 `[REDACTED_KEY]`） |
+| SEC-10 | 卡号放在 `gen_ai.tool.result`（自由文本值，键名不含敏感词） | **必须被值级扫描命中并掩码** ⇒ 专项验证"只匹配键名"的老缺口已补 |
+| **SEC-11** | **档④ 反向：不得误配成全量替换** | 部署清单必须 `OTEL_REDACT_PROMPTS=False`、`OTEL_REDACT_COMPLETIONS=False`、`OTEL_LOG_MESSAGES=True`；**若有人设为 true 即判缺陷**（对方 redact 是"全有或全无"，开了会把正文整体替换成 `[REDACTED]`，与档④冲突）；`gen_ai.input.messages.count`/`.total_length` 不受影响 |
+| **SEC-12** | **档④ 主口径：正文保留 + PII 掩码** | 一条不含 PII 的正常业务对话，其 `gen_ai.input.messages`/`output.messages`/`tool.result`/`system_instructions` **完整入库并在链路详情内容页原文可见**；含 PII 的只有 PII 段被掩；`ai.io.prompt`/`ai.io.response` 已在 `redaction-policy-v1.yaml` 白名单且不被 `.*prompt.*` deny 命中；Collector 生效配置中**不存在**正文类 `delete_key` |
+| SEC-13 | 事件通道现状确认 | ① 事件属性仍按现状被丢弃（`OtlpParserService:629-634` 只序列化 name+time），②`persist-span-events=false`；③Collector **不再有** `delete_matching_keys(span.events.attributes, …)` 之类档①语句 ⇒ 三者缺一即为配置漂移 |
+| SEC-14 | 依赖默认值检查 | 部署清单显式写出 `OTEL_ENABLED`、`OTEL_EXPORTER_TYPE`、`OTEL_SERVICE_NAME`、`OTEL_SAMPLE_RATE=1.0` 与 `OTEL_LOG_MESSAGES`/`OTEL_REDACT_*` 的**档④取值**；**不存在依赖对方默认值的项** |
 | SEC-15 | 密钥 | `BANK_OBS_ID_TOKEN_KEY` 两侧一致；报告与日志中不出现密钥值 |
-| SEC-16 | 未知形态长数字串（不在正则清单内的 20 位数字） | 按策略处理（掩码或丢弃）并记录；**不得因未识别而原样入库** |
+| **SEC-16** | 未知形态长数字串（不符合手机号/身份证/银行卡任一形态，如 20 位随机数字） | **档④ 口径：原样保留、不掩不丢**，只在台账/UI 不参与聚合；原"按策略掩码或丢弃"的要求随档④作废（过度处理会毁掉订单号等诊断信息） |
+| **SEC-17** | **反向：非 PII 不被处理** | 姓名、住址、邮箱注入后**原样保留**（本期不在 PII 清单）；此项失败说明实现过度脱敏 |
+| **SEC-18** | **反向：数字串不误伤** | 19 位订单号 / 流水号 / 时间戳 / 金额小数 **不被掩**（边界断言生效）；仅符合手机号 / 身份证 / 银行卡形态者被掩 |
 
 > **G2 判据**：SEC-01..16 全绿。任一失败即禁止交付。
 
@@ -116,7 +118,7 @@
 | SES-05 | 跑 S8（中台断 60s） | 本地 SQLite 队列落盘；恢复后补投成功；无 `DEAD`；业务无感 | P0 |
 | SES-06 | 毒消息（构造 400：超长 `safe_projection`） | 进 `DEAD` **不重试**、不堵塞后续；有告警计数；**整轮会话不因单事件失败而消失** | P0 |
 | SES-07 | `event_type` 取值 | 全部落在我方 `SessionEventType` 枚举内；无未知类型被静默忽略 | P1 |
-| SES-08 | 内容档位一致性 | 回放显示的对话内容与 §6.1 选定档位一致（档①只有时间线，档②有掩码文本） | P0 |
+| SES-08 | 内容档位一致性 | 回放显示的对话内容与**档④**一致：正文**原文可见**、仅 PII 段为掩码形态（`55 §4.4` / `56 §D0.1`）；出现整段 `[REDACTED]` 或正文缺失即为错档实现 | P0 |
 
 ## 十、日志查询（TC-LOG）
 
@@ -139,7 +141,7 @@
 | TRC-05 | 类型徽标 | LLM/工具/agent 分类正确（`gen_ai.span.type` 或我方推导），**未被我方覆盖对方 span kind** | P1 |
 | TRC-06 | S3 流式 | TTFT 在详情页可见且与指标 RUN-004 一致 | P1 |
 | TRC-07 | S10 并发 20 会话 | 各 trace 不串号；`agent.layer` 不串层 | P0 |
-| TRC-08 | 内容页 | 与选定档位一致（档②显示掩码文本，档①显示"内容未采集"提示） | P0 |
+| TRC-08 | 内容页 | 与**档④**一致：正文原文可见、PII 段掩码；**不得**出现"内容未采集"（那是档①的表现，属实现错误） | P0 |
 
 ## 十二、大屏与告警（TC-DASH）
 
@@ -184,7 +186,7 @@
 | TC-OTLP | 6 | G1 |
 | TC-MAP | 9 | G3 |
 | TC-ADM | 4 | G3 |
-| TC-SEC | 16（含 20 组注入矩阵） | **G2（硬门）** |
+| TC-SEC | 18（含 4 类 PII × 6 通路 = 24 组注入 + 4 条反向/现状断言，随档④改版） | **G2（硬门）** |
 | TC-ID | 6 | G2/G3 |
 | TC-STO | 4 | G1 |
 | TC-TMP | 3 | G5 |
@@ -194,6 +196,6 @@
 | TC-DASH | 6 | G4 |
 | TC-NEG | 7 | G0/G2 |
 | TC-REG | 5 | G5 |
-| **合计** | **97** | |
+| **合计** | **99** | |
 
 **准出**：P0 全绿 + G0..G5 全过 + 报告落 `docs/tests/observability/`（状态不得预填"通过"）。
