@@ -1,5 +1,6 @@
 param(
   [int]$BackendPort = 9090,
+  [int]$ManagementPort = 9092,
   [int]$FrontendPort = 8765,
   [int]$PrometheusPort = 9091,
   [switch]$SkipFrontend,
@@ -8,7 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $base = "http://127.0.0.1:$BackendPort/api/v1"
-$healthUri = "http://127.0.0.1:$BackendPort/actuator/health"
+$healthUri = "http://127.0.0.1:$ManagementPort/actuator/health"
 
 # 1) Backend 健康检查（必须 UP）。
 $health = Invoke-RestMethod $healthUri

@@ -134,8 +134,13 @@ management:
 # 权威 metric_fact 写入始终开启，不依赖 Prometheus remote-write。
 observability:
   demo:
-    # Disabled by default: generated rows are never production/acceptance evidence.
     seed-business-events: ${OBS_DEMO_SEED_BUSINESS_EVENTS:false}
+  ingest:
+    partial-failure-tolerant: ${OBS_INGEST_PARTIAL_FAILURE_TOLERANT:false}
+    persist-span-events: ${OBS_INGEST_PERSIST_SPAN_EVENTS:false}
+  rejection:
+    max-keys: ${OBS_REJECTION_MAX_KEYS:2048}
+    flush-interval: ${OBS_REJECTION_FLUSH_INTERVAL:PT30S}
   alerts:
     # DEMO 默认由本进程定时求值；生产多副本只允许 leader/统一调度节点设为 true。
     scheduler-enabled: ${OBS_ALERT_SCHEDULER_ENABLED:true}

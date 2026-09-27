@@ -1,0 +1,56 @@
+# openJiuwen high-code profile. Durations stay unmapped until a catalog id exists (60 N8).
+# Error counts are written as RUN-002{result=error}. They do not occupy the ratio id.
+# Request duration and agent duration stay unmapped. Do not invent placeholder ids here.
+schema_version: "1.0"
+profile: openjiuwen-v1
+semantic_mapping_version: "2026-09-22.1"
+source_namespace:
+  strip_prefixes: []
+  alias_groups:
+    provider: [gen_ai.provider.name, gen_ai.system]
+    model: [gen_ai.request.model, gen_ai.response.model]
+match_rules:
+  - when_attr: ai.metric.id
+    use_attr_value: true
+  - source_name: jiuwenclaw.request.count
+    match: exact
+    metric_id: REL-016
+  - source_name: jiuwenclaw.request.error.count
+    match: exact
+    write_as:
+      metric_id: RUN-002
+      tags:
+        result: error
+  - source_name: gen_ai.skill.call.count
+    match: exact
+    metric_id: AGT-016
+  - source_name: gen_ai.skill.duration
+    match: exact
+    metric_id: AGT-017
+  - source_name: gen_ai.skill.error.count
+    match: exact
+    write_as:
+      metric_id: AGT-016
+      tags:
+        result: error
+  - source_name: gen_ai.client.operation.duration
+    match: exact
+    metric_id: RUN-005
+  - source_name: first_token
+    match: substring_any
+    variants: [first_token, first.token, time_to_first_chunk, ttft]
+    metric_id: RUN-004
+    rename_canonical_to: gen_ai.client.operation.time_to_first_chunk
+  - source_name: gen_ai.client.token.usage
+    match: exact
+    on_attr:
+      gen_ai.token.type:
+        input: RUN-011
+        output: RUN-012
+        cache_read: RUN-011
+        cache_creation: RUN-011
+        reasoning: RUN-012
+value_formats: {}
+redaction:
+  mask_value_patterns: [phone, national_id, bank_card, secret]
+  governed_io_keys: [ai.io.prompt, ai.io.response, graph.node.input, graph.node.output]

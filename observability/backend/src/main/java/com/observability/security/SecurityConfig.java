@@ -1,6 +1,7 @@
 package com.observability.security;
 
 import com.observability.repository.AuthUserRepository;
+import com.observability.service.SettingsService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
@@ -109,15 +110,16 @@ public class SecurityConfig {
     }
 
     @Bean
-    public AccessDeniedHandler jsonAccessDeniedHandler(JsonSecurityResponseWriter writer) {
-        return new JsonAccessDeniedHandler(writer);
+    public AccessDeniedHandler jsonAccessDeniedHandler(JsonSecurityResponseWriter writer,
+                                                       SecurityAuditService auditService) {
+        return new JsonAccessDeniedHandler(writer, auditService);
     }
 
     @Bean
     public JsonAuthenticationSuccessHandler jsonAuthenticationSuccessHandler(
             SecuritySessionService sessionService, JsonSecurityResponseWriter writer,
-            SessionRegistry sessionRegistry) {
-        return new JsonAuthenticationSuccessHandler(sessionService, writer, sessionRegistry);
+            SessionRegistry sessionRegistry, SettingsService settingsService) {
+        return new JsonAuthenticationSuccessHandler(sessionService, writer, sessionRegistry, settingsService);
     }
 
     @Bean
@@ -168,6 +170,7 @@ public class SecurityConfig {
             SessionInformationExpiredStrategy expiredStrategy,
             JsonSecurityResponseWriter writer,
             AuthUserRepository authUserRepository,
+            SecurityAuditService auditService,
             PublicIngestRateLimiter publicIngestRateLimiter,
             @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
             @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) throws Exception {
@@ -184,8 +187,6 @@ public class SecurityConfig {
                         .ignoringRequestMatchers(
                                 new AntPathRequestMatcher("/api/v1/public/business-events", "POST"),
                                 new AntPathRequestMatcher("/api/v1/public/answer-feedback", "POST"),
-                                new AntPathRequestMatcher("/api/v1/business-events", "POST"),
-                                new AntPathRequestMatcher("/api/v1/ai/satisfaction", "POST"),
                                 new AntPathRequestMatcher("/v1/metrics", "POST"),
                                 new AntPathRequestMatcher("/v1/traces", "POST"),
                                 new AntPathRequestMatcher("/v1/logs", "POST"),
@@ -206,7 +207,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/business-events", "/api/v1/public/answer-feedback")
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/business-events", "/api/v1/ai/satisfaction").permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/metrics", "/v1/traces", "/v1/logs",
                                 "/api/v1/metrics", "/api/v1/traces", "/api/v1/logs",
                                 "/api/v1/sessions/events").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
@@ -237,7 +237,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/ai/**")
                         .hasAuthority(PermissionCodes.OBS_INSIGHT_READ)
                         .requestMatchers(HttpMethod.POST, "/api/v1/ai/satisfaction")
-                        .permitAll()
+                        .hasAuthority(PermissionCodes.OBS_SESSION_READ)
                         .requestMatchers(HttpMethod.GET, "/api/v1/alerts/**")
                         .hasAuthority(PermissionCodes.OBS_ALERT_READ)
                         .requestMatchers(HttpMethod.POST, "/api/v1/alerts/**")
@@ -295,7 +295,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").denyAll()
                         .requestMatchers("/h2-console/**").denyAll()
                         .requestMatchers("/api/v1/**", "/v1/**").denyAll()
-                        .anyRequest().permitAll())
+                        .requestMatchers("/error").permitAll()
+                        .anyRequest().authenticated())
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(jsonAuthenticationEntryPoint)
                         .accessDeniedHandler(jsonAccessDeniedHandler))
@@ -314,9 +315,18 @@ public class SecurityConfig {
                         .logoutSuccessHandler((request, response, authentication) -> {
                             if (authentication == null) {
                                 writer.write(response, 401, 401001, "AUTH_REQUIRED");
-                            } else {
-                                writer.write(response, 200, com.observability.dto.ApiResponse.ok(null));
+                                return;
                             }
+                            if (authentication.getPrincipal() instanceof CurrentUserPrincipal principal) {
+                                try {
+                                    auditService.record(principal, "LOGOUT", "AUTH_USER",
+                                            String.valueOf(principal.getUserId()), "SUCCESS",
+                                            java.util.Map.of(), request);
+                                } catch (RuntimeException ignored) {
+                                    // Logout must succeed even when the audit write fails.
+                                }
+                            }
+                            writer.write(response, 200, com.observability.dto.ApiResponse.ok(null));
                         }))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)

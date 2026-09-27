@@ -1,0 +1,42 @@
+schema_version: "1.0"
+profile: legacy-default-v1
+semantic_mapping_version: "2026-09-22.1"
+source_namespace:
+  strip_prefixes: []
+  alias_groups:
+    provider: [gen_ai.provider.name, gen_ai.system]
+    model: [gen_ai.request.model, gen_ai.response.model]
+match_rules:
+  - when_attr: ai.metric.id
+    use_attr_value: true
+  - source_name: llm.operation.duration
+    match: exact
+    metric_id: RUN-005
+    rename_canonical_to: gen_ai.client.operation.duration
+  - source_name: gen_ai.client.operation.duration
+    match: exact
+    metric_id: RUN-005
+  - source_name: llm.token.input
+    match: exact
+    metric_id: RUN-011
+    rename_canonical_to: gen_ai.client.token.usage
+  - source_name: llm.token.output
+    match: exact
+    metric_id: RUN-012
+    rename_canonical_to: gen_ai.client.token.usage
+  - source_name: first_token
+    match: substring_any
+    variants: [first_token, first.token, time_to_first_chunk, ttft]
+    metric_id: RUN-004
+    rename_canonical_to: gen_ai.client.operation.time_to_first_chunk
+  - source_name: gen_ai.client.token.usage
+    match: exact
+    on_attr:
+      gen_ai.token.type:
+        input: RUN-011
+        output: RUN-012
+value_formats:
+  gen_ai.tool.definitions: json
+redaction:
+  mask_value_patterns: [phone, national_id, bank_card, secret]
+  governed_io_keys: [ai.io.prompt, ai.io.response, graph.node.input, graph.node.output]

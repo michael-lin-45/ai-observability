@@ -7,6 +7,9 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
 
+import com.observability.ingest.SystemResolution;
+import com.observability.ingest.SystemResolver;
+import com.observability.metrics.MetricRejectionLedger;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -63,18 +66,25 @@ public class SessionEventIngestService {
     private final SessionEventQuarantineRepository quarantineRepository;
     private final SessionMaterializer materializer;
     private final ObjectMapper objectMapper;
+    private final SystemResolver systemResolver;
+    private final MetricRejectionLedger rejectionLedger;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public SessionEventIngestService(
             SessionInboxEventRepository inboxRepository,
             SessionFactEventRepository factRepository,
             SessionEventQuarantineRepository quarantineRepository,
             SessionMaterializer materializer,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) SystemResolver systemResolver,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) MetricRejectionLedger rejectionLedger) {
         this.inboxRepository = inboxRepository;
         this.factRepository = factRepository;
         this.quarantineRepository = quarantineRepository;
         this.materializer = materializer;
         this.objectMapper = objectMapper;
+        this.systemResolver = systemResolver;
+        this.rejectionLedger = rejectionLedger;
     }
 
     @Transactional
@@ -114,17 +124,22 @@ public class SessionEventIngestService {
         }
 
         Instant receivedAt = Instant.now();
-        inboxRepository.saveAndFlush(new SessionInboxEvent(
+        String systemKey = stampSystem(request.producer());
+        SessionInboxEvent inbox = new SessionInboxEvent(
                 request.producer(),
                 request.eventId(),
                 request.sessionId(),
                 request.sequence(),
                 "PROCESSED",
-                receivedAt));
-        factRepository.saveAndFlush(new SessionFactEvent(
+                receivedAt);
+        inbox.assignSystemKey(systemKey);
+        inboxRepository.saveAndFlush(inbox);
+        SessionFactEvent fact = new SessionFactEvent(
                 request,
                 serializeProjection(request),
-                receivedAt));
+                receivedAt);
+        fact.assignSystemKey(systemKey);
+        factRepository.saveAndFlush(fact);
         materializer.rebuild(request.sessionId());
 
         log.debug(
@@ -203,11 +218,13 @@ public class SessionEventIngestService {
         if (quarantineRepository.existsByProducerAndEventId(request.producer(), request.eventId())) {
             return;
         }
-        quarantineRepository.save(new SessionEventQuarantine(
+        SessionEventQuarantine quarantine = new SessionEventQuarantine(
                 request,
                 digest(request),
                 "UNSUPPORTED_SCHEMA",
-                Instant.now()));
+                Instant.now());
+        quarantine.assignSystemKey(stampSystem(request.producer()));
+        quarantineRepository.save(quarantine);
     }
 
     private String serializeProjection(SessionEventIngestRequest request) {
@@ -232,6 +249,17 @@ public class SessionEventIngestService {
                 throw new IllegalStateException("SHA-256 is unavailable", impossible);
             }
         }
+    }
+
+    private String stampSystem(String producer) {
+        if (systemResolver == null) {
+            return "mbank-demo";
+        }
+        SystemResolution resolution = systemResolver.resolveProducer(producer);
+        if (!resolution.matched() && rejectionLedger != null) {
+            rejectionLedger.record(resolution.systemKey(), producer, "UNREGISTERED_SYSTEM", null);
+        }
+        return resolution.systemKey();
     }
 
     private static boolean blank(String value) {

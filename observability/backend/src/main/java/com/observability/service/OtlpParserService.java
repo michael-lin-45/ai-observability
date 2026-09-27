@@ -6,6 +6,16 @@ import com.observability.dto.ApiResponse;
 import com.observability.dto.OtlpLogPayload;
 import com.observability.dto.OtlpMetricPayload;
 import com.observability.dto.OtlpTracePayload;
+import com.observability.ingest.IngestMaskingPolicy;
+import com.observability.ingest.PythonReprParser;
+import com.observability.ingest.SystemDirectory;
+import com.observability.ingest.SystemResolution;
+import com.observability.ingest.SystemResolver;
+import com.observability.metrics.catalog.ResolvedMapping;
+import com.observability.metrics.catalog.SemanticMappingProfile;
+import com.observability.metrics.catalog.SemanticMappingRepository;
+import com.observability.metrics.catalog.ValueFormat;
+import com.observability.metrics.MetricRejectionLedger;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.BoundedJsonAttributes;
@@ -61,6 +71,13 @@ public class OtlpParserService {
     private final MetricCompatibilityGuard metricCompatibilityGuard;
     private final BoundedJsonAttributes boundedLogAttributes;
     private final boolean legacyDualWrite;
+    private final SystemResolver systemResolver;
+    private final SystemDirectory systemDirectory;
+    private final SemanticMappingRepository mappingRepository;
+    private final MetricRejectionLedger rejectionLedger;
+    private final IngestMaskingPolicy maskingPolicy;
+    private final boolean partialFailureTolerant;
+    private final boolean preserveLegacySystem;
 
     public OtlpParserService(RedisMetricsService redisMetricsService,
                              MetricsAggRepository metricsAggRepository,
@@ -71,6 +88,50 @@ public class OtlpParserService {
                              BackendMetricCatalog metricCatalog,
                              MetricCompatibilityGuard metricCompatibilityGuard,
                              @Value("${obs.ingest.legacy-dual-write:false}") boolean legacyDualWrite) {
+        this(redisMetricsService, metricsAggRepository, spanRepository, logRepository, objectMapper,
+                metricIngestPort, metricCatalog, metricCompatibilityGuard, legacyDualWrite,
+                null, null, new SemanticMappingRepository(metricCatalog),
+                MetricRejectionLedger.memoryOnly(), new IngestMaskingPolicy(), false, true);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OtlpParserService(RedisMetricsService redisMetricsService,
+                             MetricsAggRepository metricsAggRepository,
+                             SpanRepository spanRepository,
+                             LogRepository logRepository,
+                             ObjectMapper objectMapper,
+                             MetricIngestPort metricIngestPort,
+                             BackendMetricCatalog metricCatalog,
+                             MetricCompatibilityGuard metricCompatibilityGuard,
+                             @Value("${obs.ingest.legacy-dual-write:false}") boolean legacyDualWrite,
+                             SystemResolver systemResolver,
+                             SystemDirectory systemDirectory,
+                             SemanticMappingRepository mappingRepository,
+                             MetricRejectionLedger rejectionLedger,
+                             IngestMaskingPolicy maskingPolicy,
+                             @Value("${observability.ingest.partial-failure-tolerant:false}") boolean partialFailureTolerant) {
+        this(redisMetricsService, metricsAggRepository, spanRepository, logRepository, objectMapper,
+                metricIngestPort, metricCatalog, metricCompatibilityGuard, legacyDualWrite,
+                systemResolver, systemDirectory, mappingRepository, rejectionLedger, maskingPolicy,
+                partialFailureTolerant, false);
+    }
+
+    private OtlpParserService(RedisMetricsService redisMetricsService,
+                              MetricsAggRepository metricsAggRepository,
+                              SpanRepository spanRepository,
+                              LogRepository logRepository,
+                              ObjectMapper objectMapper,
+                              MetricIngestPort metricIngestPort,
+                              BackendMetricCatalog metricCatalog,
+                              MetricCompatibilityGuard metricCompatibilityGuard,
+                              boolean legacyDualWrite,
+                              SystemResolver systemResolver,
+                              SystemDirectory systemDirectory,
+                              SemanticMappingRepository mappingRepository,
+                              MetricRejectionLedger rejectionLedger,
+                              IngestMaskingPolicy maskingPolicy,
+                              boolean partialFailureTolerant,
+                              boolean preserveLegacySystem) {
         this.redisMetricsService = redisMetricsService;
         this.metricsAggRepository = metricsAggRepository;
         this.spanRepository = spanRepository;
@@ -81,6 +142,13 @@ public class OtlpParserService {
         this.metricCompatibilityGuard = metricCompatibilityGuard;
         this.boundedLogAttributes = new BoundedJsonAttributes(objectMapper);
         this.legacyDualWrite = legacyDualWrite;
+        this.systemResolver = systemResolver;
+        this.systemDirectory = systemDirectory;
+        this.mappingRepository = mappingRepository;
+        this.rejectionLedger = rejectionLedger;
+        this.maskingPolicy = maskingPolicy;
+        this.partialFailureTolerant = partialFailureTolerant;
+        this.preserveLegacySystem = preserveLegacySystem;
     }
 
     // ==================== Metrics 解析 ====================
@@ -128,6 +196,10 @@ public class OtlpParserService {
         Set<Object> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var resourceMetric : payload.getResourceMetrics()) {
             if (resourceMetric.getScopeMetrics() == null) continue;
+            SystemResolution resolution = resolutionFor(
+                    resourceMetric.getResource() == null ? null : resourceMetric.getResource().getServiceName(),
+                    resourceMetric.getResource() == null ? Map.of() : resourceMetric.getResource().attributeMap());
+            String systemKey = resolution.systemKey();
             for (var scopeMetric : resourceMetric.getScopeMetrics()) {
                 if (scopeMetric.getMetrics() == null) continue;
                 for (var metric : scopeMetric.getMetrics()) {
@@ -171,11 +243,11 @@ public class OtlpParserService {
                                         MetricAggregationTemporality.fromOtlp(
                                                 metric.getHistogram().getAggregationTemporality(),
                                                 MetricInstrument.TIMER),
-                                        now);
+                                        now, systemKey);
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
-                                rejectGovernedPoint(rejected, dp, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
@@ -190,11 +262,11 @@ public class OtlpParserService {
                                         MetricAggregationTemporality.fromOtlp(
                                                 metric.getSum().getAggregationTemporality(),
                                                 MetricInstrument.COUNTER),
-                                        now);
+                                        now, systemKey);
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
-                                rejectGovernedPoint(rejected, dp, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
@@ -206,11 +278,11 @@ public class OtlpParserService {
                                         dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
                                         dp.getValueAsDouble(), null, null, null, null, null,
                                         List.of(), List.of(), MetricInstrument.GAUGE,
-                                        MetricAggregationTemporality.GAUGE, now);
+                                        MetricAggregationTemporality.GAUGE, now, systemKey);
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
-                                rejectGovernedPoint(rejected, dp, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
@@ -362,10 +434,28 @@ public class OtlpParserService {
     }
 
     private void rejectGovernedPoint(
-            Set<Object> rejected, Object dataPoint, String metricName, RuntimeException cause) {
+            Set<Object> rejected, Object dataPoint, String systemKey, String metricName, RuntimeException cause) {
         rejected.add(dataPoint);
+        rejectionLedger.record(systemKey, metricName, reasonOf(cause), cause);
         log.warn("[OtlpParser] Dropped governed metric point metric={}, reasonType={}",
                 metricName, cause.getClass().getSimpleName());
+    }
+
+    private static String reasonOf(RuntimeException cause) {
+        String message = cause.getMessage() == null ? "" : cause.getMessage();
+        if (message.contains("external or evaluation")) {
+            return "NON_REALTIME_STATUS";
+        }
+        if (message.contains("instrument")) {
+            return "INSTRUMENT_MISMATCH";
+        }
+        if (message.contains("fixed tag") || message.contains("Conflicting metric tag")) {
+            return "FIXED_TAG_MISMATCH";
+        }
+        if (message.contains("canonical name") || message.contains("Unknown metric")) {
+            return "NAME_MISMATCH";
+        }
+        return "NAME_MISMATCH";
     }
 
     private int countDataPoints(OtlpMetricPayload payload) {
@@ -408,24 +498,30 @@ public class OtlpParserService {
      * @return 成功解析�?span 数量
      */
     public int parseTraces(OtlpTracePayload payload) {
+        return parseTracesOutcome(payload).parsed();
+    }
+
+    public ParseOutcome parseTracesOutcome(OtlpTracePayload payload) {
         if (payload == null || payload.getResourceSpans() == null) {
             log.warn("[OtlpParser] Empty traces payload");
-            return 0;
+            return new ParseOutcome(0, 0, false);
         }
 
         int parsed = 0;
         int saveFailures = 0;
-        // 1) collect all spans in this OTLP export (one export usually carries a whole trace)
         List<SpanEntity> all = new ArrayList<>();
         Map<SpanEntity, String> svcOf = new IdentityHashMap<>();
         for (var resourceSpan : payload.getResourceSpans()) {
             if (resourceSpan.getScopeSpans() == null) continue;
             String serviceName = resourceSpan.getServiceName();
+            Map<String, String> resourceAttributes = resourceSpan.getResource() == null
+                    ? Map.of() : resourceSpan.getResource().attributeMap();
+            SystemResolution resolution = resolutionFor(serviceName, resourceAttributes);
             for (var scopeSpan : resourceSpan.getScopeSpans()) {
                 if (scopeSpan.getSpans() == null) continue;
                 for (var span : scopeSpan.getSpans()) {
                     try {
-                        SpanEntity entity = buildSpanEntity(span, serviceName);
+                        SpanEntity entity = buildSpanEntity(span, serviceName, resolution.systemKey());
                         all.add(entity);
                         svcOf.put(entity, serviceName);
                     } catch (Exception e) {
@@ -436,11 +532,6 @@ public class OtlpParserService {
             }
         }
 
-        // 2) group by traceId; normalize degenerate durations BEFORE persisting.
-        //    Upstream Core's OTel instrumentation occasionally reports ~1000x inflated
-        //    durations (root=2373098ms / L0=1185064ms) while CLIENT spans (real HTTP
-        //    calls) are correct. SpanDurationNormalizer recomputes inflated spans from
-        //    their subtree's trustworthy CLIENT-span wall-clock envelope.
         Map<String, List<SpanEntity>> byTrace = new LinkedHashMap<>();
         for (SpanEntity e : all) {
             byTrace.computeIfAbsent(e.getTraceId(), k -> new ArrayList<>()).add(e);
@@ -448,7 +539,11 @@ public class OtlpParserService {
         for (var entry : byTrace.entrySet()) {
             List<SpanEntity> group = entry.getValue();
             SpanDurationNormalizer.normalize(group);
+            java.util.Set<String> systems = new java.util.LinkedHashSet<>();
             for (SpanEntity e : group) {
+                if (e.getSystemKey() != null) {
+                    systems.add(e.getSystemKey());
+                }
                 try {
                     if (e.getTraceId() != null && e.getSpanId() != null
                             && spanRepository.existsByTraceIdAndSpanId(e.getTraceId(), e.getSpanId())) {
@@ -456,22 +551,34 @@ public class OtlpParserService {
                     }
                     spanRepository.save(e);
                     parsed++;
-
-                    // push this trace into the recent list (Redis dedups)
                     pushRecentTrace(e.getTraceId(), svcOf.get(e), e.getOperationName());
                 } catch (Exception ex) {
                     saveFailures++;
+                    rejectionLedger.record(e.getSystemKey(), e.getOperationName(), "PERSIST_FAILED", ex);
                     log.warn("[OtlpParser] Failed to save span traceId={}, spanId={}, errorType={}",
                             e.getTraceId(), e.getSpanId(), ex.getClass().getSimpleName());
                 }
             }
+            if (entry.getKey() != null) {
+                try {
+                    systems.addAll(spanRepository.findDistinctSystemKeysByTraceId(entry.getKey()));
+                } catch (RuntimeException ignored) {
+                    // Query is optional when the repository double does not implement it.
+                }
+            }
+            if (systems.size() > 1) {
+                rejectionLedger.record(String.join(",", systems), entry.getKey(), "CROSS_SYSTEM_TRACE", null);
+            }
         }
 
         log.info("[OtlpParser] Parsed {} spans", parsed);
-        if (saveFailures > 0) {
+        if (saveFailures > 0 && !partialFailureTolerant) {
             throw new IllegalStateException("Failed to persist " + saveFailures + " spans");
         }
-        return parsed;
+        return new ParseOutcome(parsed, saveFailures, saveFailures > 0);
+    }
+
+    public record ParseOutcome(int parsed, int failed, boolean partial) {
     }
 
     /**
@@ -479,12 +586,13 @@ public class OtlpParserService {
      * Parsing and unit conversion strictly follow the OTLP spec:
      * nanoToMillis = ns/1e6, durationMs = endMs - startMs.
      */
-    private SpanEntity buildSpanEntity(OtlpTracePayload.Span span, String serviceName) {
+    private SpanEntity buildSpanEntity(OtlpTracePayload.Span span, String serviceName, String systemKey) {
         SpanEntity entity = new SpanEntity();
         entity.setTraceId(span.getTraceId());
         entity.setSpanId(span.getSpanId());
         entity.setParentSpanId(span.getParentSpanId());
         entity.setServiceName(serviceName);
+        entity.setSystemKey(systemKey);
         entity.setOperationName(span.getName());
         entity.setKind(OtlpTracePayload.Span.kindName(span.getKind()));
 
@@ -500,7 +608,7 @@ public class OtlpParserService {
             entity.setStatusCode("UNSET");
         }
 
-        entity.setAttributes(buildAttributesJson(span.getAttributes(), span.getEvents()));
+        applySpanAttributes(entity, span.getAttributes(), span.getEvents());
         return entity;
     }
 
@@ -525,6 +633,9 @@ public class OtlpParserService {
 
             for (var scopeLog : resourceLog.getScopeLogs()) {
                 if (scopeLog.getLogRecords() == null) continue;
+                SystemResolution resolution = resolutionFor(
+                        resourceLog.getServiceName(),
+                        resourceLog.getResource() == null ? Map.of() : resourceLog.getResource().attributeMap());
 
                 for (var record : scopeLog.getLogRecords()) {
                     try {
@@ -533,10 +644,13 @@ public class OtlpParserService {
                         entity.setSpanId(record.getSpanId());
                         entity.setLevel(record.getNormalizedLevel());
                         entity.setServiceName(resourceLog.getServiceName());
-                        entity.setMessage(record.getMessage());
+                        entity.setSystemKey(resolution.systemKey());
+                        String message = record.getMessage() == null ? "" : maskingPolicy.maskText(record.getMessage());
+                        entity.setMessage(message);
                         entity.setTimestamp(Instant.ofEpochMilli(
                                 OtlpLogPayload.LogRecord.nanoToMillis(record.getTimeUnixNano())));
-                        entity.setAttributes(boundedLogAttributes.serialize(record.getAttributes()));
+                        entity.setAttributes(maskingPolicy.maskText(
+                                boundedLogAttributes.serialize(record.getAttributes())));
 
                         logRepository.save(entity);
                         parsed++;
@@ -593,6 +707,17 @@ public class OtlpParserService {
                 || "graph.node.output".equals(key);
     }
 
+    private static void assignGovernedColumn(SpanEntity entity, String key, String value) {
+        switch (key) {
+            case "ai.io.prompt" -> entity.setIoPromptMasked(value);
+            case "ai.io.response" -> entity.setIoResponseMasked(value);
+            case "graph.node.input" -> entity.setGraphNodeInput(value);
+            case "graph.node.output" -> entity.setGraphNodeOutput(value);
+            default -> {
+            }
+        }
+    }
+
     /**
      * 安全地将 span 属性序列化为 JSON 字符串。
      * 手写拼接会因未转义换行/控制字符产生非法 JSON，导致后端解析失败、
@@ -600,11 +725,18 @@ public class OtlpParserService {
      * 改用 ObjectMapper 序列化保证输出为合法 JSON。
      */
     private String buildAttributesJson(List<OtlpMetricPayload.Attribute> attrs) {
-        return buildAttributesJson(attrs, null);
+        return buildAttributesJson(attrs, null, null);
+    }
+
+    private void applySpanAttributes(SpanEntity entity,
+                                     List<OtlpMetricPayload.Attribute> attrs,
+                                     List<OtlpTracePayload.SpanEvent> events) {
+        entity.setAttributes(buildAttributesJson(attrs, events, entity));
     }
 
     private String buildAttributesJson(List<OtlpMetricPayload.Attribute> attrs,
-                                       List<OtlpTracePayload.SpanEvent> events) {
+                                       List<OtlpTracePayload.SpanEvent> events,
+                                       SpanEntity governedTarget) {
         Map<String, Object> map = new LinkedHashMap<>();
         if (attrs != null) {
             for (var a : attrs) {
@@ -612,6 +744,11 @@ public class OtlpParserService {
                 String v = a.getValue() != null ? a.getValue().getStringValue() : "";
                 if (v == null) {
                     v = "";
+                }
+                v = maskingPolicy.maskText(v);
+                if (governedTarget != null && isGovernedIoKey(a.getKey())) {
+                    assignGovernedColumn(governedTarget, a.getKey(), v);
+                    continue;
                 }
                 int max = spanAttributeCharLimit(a.getKey());
                 if (v.length() > max) {
@@ -704,15 +841,21 @@ public class OtlpParserService {
             List<Double> explicitBounds,
             MetricInstrument instrument,
             MetricAggregationTemporality temporality,
-            Instant fallbackNow) {
-        Map<String, String> attributeMap = attributeMap(attributes);
-        String metricId = resolveMetricId(metricName, attributeMap);
-        if (isFirstTokenLatency(metricName)) {
-            metricId = "RUN-004";
-            metricName = "gen_ai.client.operation.time_to_first_chunk";
+            Instant fallbackNow,
+            String systemKey) {
+        Map<String, String> attributeMap = new LinkedHashMap<>(attributeMap(attributes));
+        SemanticMappingProfile profile = profileFor(systemKey);
+        applyValueFormats(profile, attributeMap, systemKey);
+        ResolvedMapping mapped = profile.resolve(metricName, attributeMap);
+        String metricId = mapped.metricId();
+        if (mapped.renameCanonicalTo() != null && !mapped.renameCanonicalTo().isBlank()) {
+            metricName = mapped.renameCanonicalTo();
         }
-        metricName = normalizeLegacyMetricName(metricName, metricId);
+        if (!mapped.fixedTags().isEmpty()) {
+            attributeMap.putAll(mapped.fixedTags());
+        }
         if (metricId == null && !metricCatalog.governsCanonicalName(metricName)) {
+            rejectionLedger.record(systemKey, metricName, "UNMAPPED", null);
             return;
         }
         MetricInstrument effectiveInstrument = "distribution_summary".equals(
@@ -752,12 +895,14 @@ public class OtlpParserService {
                 temporality,
                 "otlp",
                 MetricDataStatus.FRESH,
-                windowEnd);
+                windowEnd).withSystemKey(systemKey);
         try {
             metricIngestPort.ingest(observation);
         } catch (MetricIngestException e) {
+            rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
             throw e;
         } catch (RuntimeException e) {
+            rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
             throw new MetricIngestException("Authoritative metric fact write failed", e);
         }
     }
@@ -835,59 +980,50 @@ public class OtlpParserService {
         return Map.copyOf(result);
     }
 
-    private String resolveMetricId(String metricName, Map<String, String> attributes) {
-        String explicit = attributes.get("ai.metric.id");
-        if (explicit != null && !explicit.isBlank()) {
-            return explicit;
+    private SystemResolution resolutionFor(String serviceName, Map<String, String> resourceAttributes) {
+        if (preserveLegacySystem || systemResolver == null) {
+            return SystemResolution.matched("mbank-demo");
         }
-        if ("llm.operation.duration".equals(metricName)) {
-            return "RUN-005";
+        SystemResolution resolution = systemResolver.resolveResource(serviceName, resourceAttributes);
+        if (!resolution.matched()) {
+            rejectionLedger.record(resolution.systemKey(),
+                    serviceName == null ? "" : serviceName, "UNREGISTERED_SYSTEM", null);
         }
-        if ("llm.token.input".equals(metricName)) {
-            return "RUN-011";
-        }
-        if ("llm.token.output".equals(metricName)) {
-            return "RUN-012";
-        }
-        if ("gen_ai.client.operation.duration".equals(metricName)) {
-            return "RUN-005";
-        }
-        if ("gen_ai.client.operation.time_to_first_chunk".equals(metricName)
-                || isFirstTokenLatency(metricName)) {
-            return "RUN-004";
-        }
-        if ("gen_ai.client.token.usage".equals(metricName)) {
-            if ("output".equals(attributes.get("gen_ai.token.type"))) return "RUN-012";
-            if ("input".equals(attributes.get("gen_ai.token.type"))) return "RUN-011";
-        }
-        return null;
+        return resolution;
     }
 
-    /**
-     * Keep compatibility aliases at the OTLP boundary only. Business producers
-     * must emit governed canonical names; older llm.* meters are normalized here
-     * before catalog validation and fact persistence.
-     */
-    private static String normalizeLegacyMetricName(String metricName, String metricId) {
-        if ("RUN-005".equals(metricId) && "llm.operation.duration".equals(metricName)) {
-            return "gen_ai.client.operation.duration";
+    private SemanticMappingProfile profileFor(String systemKey) {
+        String profileName = SemanticMappingRepository.LEGACY_PROFILE;
+        if (systemDirectory != null && systemKey != null) {
+            profileName = systemDirectory.systems().stream()
+                    .filter(system -> systemKey.equals(system.systemKey()))
+                    .map(system -> system.mappingProfile())
+                    .findFirst()
+                    .orElse(SemanticMappingRepository.LEGACY_PROFILE);
         }
-        if (("RUN-011".equals(metricId) || "RUN-012".equals(metricId))
-                && ("llm.token.input".equals(metricName) || "llm.token.output".equals(metricName))) {
-            return "gen_ai.client.token.usage";
-        }
-        return metricName;
+        return mappingRepository.active(profileName);
     }
 
-    private static boolean isFirstTokenLatency(String metricName) {
-        if (metricName == null || metricName.isBlank()) {
-            return false;
+    private void applyValueFormats(SemanticMappingProfile profile, Map<String, String> attributes, String systemKey) {
+        if (profile.valueFormats().isEmpty() || attributes.isEmpty()) {
+            return;
         }
-        String normalized = metricName.toLowerCase();
-        return normalized.contains("first_token")
-                || normalized.contains("first.token")
-                || normalized.contains("time_to_first_chunk")
-                || normalized.contains("ttft");
+        for (Map.Entry<String, ValueFormat> entry : profile.valueFormats().entrySet()) {
+            if (entry.getValue() != ValueFormat.PYTHON_REPR) {
+                continue;
+            }
+            String raw = attributes.get(entry.getKey());
+            if (raw == null) {
+                raw = attributes.get(profile.strip(entry.getKey()));
+            }
+            if (raw == null) {
+                continue;
+            }
+            PythonReprParser.ParseResult parsed = PythonReprParser.parse(raw);
+            if (parsed.fallback()) {
+                rejectionLedger.record(systemKey, entry.getKey(), "VALUE_FORMAT_FALLBACK", null);
+            }
+        }
     }
 
     private Instant fromUnixNano(String value, Instant fallback) {

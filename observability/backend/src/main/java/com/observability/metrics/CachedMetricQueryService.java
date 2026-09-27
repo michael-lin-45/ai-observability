@@ -391,6 +391,7 @@ public class CachedMetricQueryService {
         appendFingerprintField(canonical, String.valueOf(query.from().toEpochMilli()));
         appendFingerprintField(canonical, String.valueOf(query.to().toEpochMilli()));
         appendFingerprintField(canonical, query.window());
+        appendFingerprintField(canonical, query.systemKey() == null ? "*" : query.systemKey());
         query.tags().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey(Comparator.naturalOrder()))
                 .forEach(entry -> {

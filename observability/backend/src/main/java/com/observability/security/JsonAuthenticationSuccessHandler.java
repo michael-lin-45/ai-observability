@@ -2,6 +2,7 @@ package com.observability.security;
 
 import com.observability.dto.ApiResponse;
 import com.observability.security.dto.AuthUserResponse;
+import com.observability.service.SettingsService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -20,22 +21,25 @@ public final class JsonAuthenticationSuccessHandler implements AuthenticationSuc
     private final SecuritySessionService sessionService;
     private final JsonSecurityResponseWriter writer;
     private final SessionRegistry sessionRegistry;
+    private final SettingsService settingsService;
 
     public JsonAuthenticationSuccessHandler(SecuritySessionService sessionService,
                                             JsonSecurityResponseWriter writer,
-                                            SessionRegistry sessionRegistry) {
+                                            SessionRegistry sessionRegistry,
+                                            SettingsService settingsService) {
         this.sessionService = sessionService;
         this.writer = writer;
         this.sessionRegistry = sessionRegistry;
+        this.settingsService = settingsService;
     }
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
         try {
-            CurrentUserPrincipal principal = sessionService.recordLoginSuccess(authentication);
+            CurrentUserPrincipal principal = sessionService.recordLoginSuccess(authentication, request);
             writer.write(response, HttpServletResponse.SC_OK,
-                    ApiResponse.ok(AuthUserResponse.from(principal)));
+                    ApiResponse.ok(AuthUserResponse.from(principal, settingsService.isAiInsightsEnabled())));
         } catch (RuntimeException failure) {
             failClosed(request);
             writer.write(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,

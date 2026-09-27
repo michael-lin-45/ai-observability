@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './auth.setup.mjs';
 
 /**
  * E2E — Trace 详情 TVD v2.0 抽屉（方案B 金融风）
@@ -264,7 +264,10 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     await page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded' });
     // 侧栏海军蓝渐变（#16305a → #122449）
     const siderBg = await page.evaluate(() => {
-      const el = document.querySelector('.ant-layout-sider');
+      // AppLayout exposes the fixed sidebar as the complementary landmark;
+      // depending on the Ant Design wrapper version, the implementation class
+      // is not guaranteed to be `.ant-layout-sider` in the rendered DOM.
+      const el = document.querySelector('aside, [role="complementary"]');
       return el ? getComputedStyle(el).backgroundImage || getComputedStyle(el).background : '';
     });
     expect(siderBg).toContain('rgb(22, 48, 90)');

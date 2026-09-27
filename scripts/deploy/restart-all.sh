@@ -24,7 +24,7 @@ UNITS=(redis-server otelcol prometheus nginx obs-backend bank-app)
 VERIFY_ONLY=0
 [ "${1:-}" = "--verify" ] && VERIFY_ONLY=1
 
-OBS_HEALTH=http://127.0.0.1:9090/actuator/health
+OBS_HEALTH=http://127.0.0.1:9092/actuator/health
 APP_HEALTH=http://127.0.0.1:8080/actuator/health
 UI_URL=http://127.0.0.1/obs/
 

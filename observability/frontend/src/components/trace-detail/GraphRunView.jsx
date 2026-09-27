@@ -118,7 +118,7 @@ export default function GraphRunView({
   }, [tvd.traceId]);
 
   /* ── 显示序列与边 ── */
-  const { items, edges, endAnchor, clusters } = useMemo(() => {
+  const { items, edges, endAnchor, clusters, missingDefinition } = useMemo(() => {
     if (composite) {
       const laid = layoutCompositeRunPath(tvd);
       const items = laid.nodes.map((ln, i) => ({
@@ -164,6 +164,7 @@ export default function GraphRunView({
         edges,
         endAnchor: laid.end,
         clusters: laid.clusters || [],
+        missingDefinition: false,
       };
     }
     if (isDefinition) {
@@ -245,20 +246,31 @@ export default function GraphRunView({
         edges,
         endAnchor: laid.end,
         clusters: laid.cluster ? [laid.cluster] : [],
+        missingDefinition: false,
       };
     }
-    // 降级 09-A：主路径仅 agent/graph/node；LLM 侧挂附属；不要再叠 L0/L1 前置
-    const rawChain = withLlmBranches(buildBusinessChain(tvd), llmSatellitesOf);
-    const maxSat = rawChain.reduce((m, it) => Math.max(m, (it.llmBranches || []).length), 0);
-    const satRow = maxSat > 0 ? NODE_H + satelliteStackH(maxSat) + 24 : ROW_STEP;
-    const items = layoutItems(rawChain, satRow);
-    const edges = [];
-    for (let i = 0; i + 1 < items.length; i += 1) edges.push({ from: i, to: i + 1, cond: null });
+    const rawChain = withLlmBranches(buildBusinessChain(tvd), llmSatellitesOf)
+      .filter((it) => it.span && (it.span.type === 'graph' || it.span.type === 'node'));
+    if (rawChain.length === 0) {
       return {
-        items,
-        edges,
+        items: [],
+        edges: [],
         endAnchor: null,
         clusters: [],
+        missingDefinition: true,
+      };
+    }
+    const maxSat = rawChain.reduce((m, it) => Math.max(m, (it.llmBranches || []).length), 0);
+    const satRow = maxSat > 0 ? NODE_H + satelliteStackH(maxSat) + 24 : ROW_STEP;
+    const chainItems = layoutItems(rawChain, satRow);
+    const chainEdges = [];
+    for (let i = 0; i + 1 < chainItems.length; i += 1) chainEdges.push({ from: i, to: i + 1, cond: null });
+    return {
+      items: chainItems,
+      edges: chainEdges,
+      endAnchor: null,
+      clusters: [],
+      missingDefinition: true,
     };
   }, [tvd, isDefinition, composite, expandAtomic]);
 
@@ -385,7 +397,7 @@ export default function GraphRunView({
         <div className="tvd-gtools">运行视图</div>
         <div className="tvd-gbody">
           <div className="tvd-empty" data-testid="tvd-graph-empty">
-            该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看
+            {missingDefinition ? '无图定义' : '该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看'}
           </div>
         </div>
       </div>
@@ -401,6 +413,7 @@ export default function GraphRunView({
   return (
     <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview" style={{ display: 'flex' }}>
       <div className="tvd-gtools">
+        {missingDefinition && <span data-testid="tvd-graph-no-definition">无图定义</span>}
         <button className="tvd-tgl primary" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
           <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
           执行路径回放

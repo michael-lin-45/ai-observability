@@ -50,6 +50,9 @@ public class SessionFactEvent {
     @Column(nullable = false, length = 64)
     private String producer;
 
+    @Column(name = "system_key", nullable = false, length = 64)
+    private String systemKey = "mbank-demo";
+
     @Column(name = "session_id", nullable = false, length = 128)
     private String sessionId;
 
@@ -100,5 +103,11 @@ public class SessionFactEvent {
         this.payloadRef = request.payloadRef();
         this.safeProjectionJson = safeProjectionJson;
         this.receivedAt = receivedAt;
+    }
+
+    public void assignSystemKey(String systemKey) {
+        if (systemKey != null && !systemKey.isBlank()) {
+            this.systemKey = systemKey;
+        }
     }
 }

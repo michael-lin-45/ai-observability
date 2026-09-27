@@ -120,6 +120,33 @@ class RecordingRuleDerivedQueryTest {
     }
 
     @Test
+    void externalHistogramSecondsBecomeMillisecondsOnceAndRel005StaysARatio() throws Exception {
+        assertThat(RecordingRuleDerivedQuery.externalHistogramCatalogId(
+                "gen_ai.client.operation.duration")).isEqualTo("RUN-005");
+        assertThat(RecordingRuleDerivedQuery.externalHistogramCatalogId(
+                "gen_ai_client_operation_time_to_first_chunk_seconds")).isEqualTo("RUN-004");
+        assertThat(RecordingRuleDerivedQuery.externalHistogramCatalogId(
+                "jiuwenclaw.request.duration")).isNull();
+        assertThat(RecordingRuleDerivedQuery.externalHistogramCatalogId(
+                "jiuwenclaw.request.error.count")).isNull();
+
+        double millis = RecordingRuleDerivedQuery.toCatalogMillis(1.2, "s");
+        assertThat(millis).isEqualTo(1200.0);
+        assertThat(millis).isNotEqualTo(1.2);
+        assertThat(millis).isNotEqualTo(1_200_000.0);
+        assertThat(RecordingRuleDerivedQuery.toCatalogMillis(1200.0, "ms")).isEqualTo(1200.0);
+
+        String rules = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "../prometheus/recording-rules.yml"));
+        assertThat(rules).contains("gen_ai_client_operation_duration_seconds_sum");
+        assertThat(rules).contains(") * 1000");
+        int rel005 = rules.indexOf("metric_id=\"RUN-002\",statistic=\"count\",result=\"error\"");
+        int rel016 = rules.indexOf("metric_id=\"REL-016\"", rel005);
+        assertThat(rel005).isGreaterThan(0);
+        assertThat(rel016).isGreaterThan(rel005);
+    }
+
+    @Test
     void rel018UsesLlmLifecycleSignalsAndEmitsZeroForSuccessfulBuckets() {
         Instant earlier = AT.minusSeconds(300);
         MetricQueryResult result = query.evaluate(target("REL-018"), source -> {

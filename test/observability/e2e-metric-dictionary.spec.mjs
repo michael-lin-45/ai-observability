@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect, postJson } from './auth.setup.mjs';
 
 const ui = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 const api = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';
-const artifacts = path.resolve('tmp/test/metric-dictionary-20260911');
+const artifacts = path.resolve(process.env.OBS_E2E_ARTIFACTS_DIR || 'tmp/test/metric-dictionary-20260911');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -130,13 +130,13 @@ test('草稿新建删除、编辑发布，并从历史版本恢复原定义', as
   expect(publishedRows.find((row) => row.metricId === 'RUN-024')?.displayName).toBe('单轮交互平均总Token（E2E）');
 
   const draft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
-  let response = await request.post(`${api}/metric-dictionary/restore`, {
-    data: { versionId: baseline.id, revision: draft.revision },
+  let response = await postJson(request, `${api}/metric-dictionary/restore`, {
+    versionId: baseline.id, revision: draft.revision,
   });
   expect(response.ok(), await response.text()).toBeTruthy();
   const restoredDraft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
-  response = await request.post(`${api}/metric-dictionary/publish`, {
-    data: { revision: restoredDraft.revision, changeSummary: `E2E 恢复进入用例前的 ACTIVE 基线 ${baseline.versionCode}` },
+  response = await postJson(request, `${api}/metric-dictionary/publish`, {
+    revision: restoredDraft.revision, changeSummary: `E2E 恢复进入用例前的 ACTIVE 基线 ${baseline.versionCode}`,
   });
   expect(response.ok(), await response.text()).toBeTruthy();
   const activeAfterRestore = data(await (await request.get(`${api}/metrics/catalog?includeLow=true`)).json());
@@ -185,7 +185,7 @@ test('技术契约变更在发布前被闸门拦截并可安全重置', async ({
   await page.getByRole('button', { name: /取\s*消/ }).last().click();
 
   const draft = data(await (await request.get(`${api}/metric-dictionary/entries?page=0&size=1`)).json());
-  const reset = await request.post(`${api}/metric-dictionary/reset`, { data: { revision: draft.revision } });
+  const reset = await postJson(request, `${api}/metric-dictionary/reset`, { revision: draft.revision });
   expect(reset.ok(), await reset.text()).toBeTruthy();
 });
 

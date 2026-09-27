@@ -4,6 +4,7 @@ import com.observability.dto.ApiResponse;
 import com.observability.security.dto.AuthUserResponse;
 import com.observability.security.dto.ChangePasswordRequest;
 import com.observability.security.dto.CsrfResponse;
+import com.observability.service.SettingsService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,9 +24,11 @@ import java.util.Map;
 public class AuthController {
 
     private final SecuritySessionService sessionService;
+    private final SettingsService settingsService;
 
-    public AuthController(SecuritySessionService sessionService) {
+    public AuthController(SecuritySessionService sessionService, SettingsService settingsService) {
         this.sessionService = sessionService;
+        this.settingsService = settingsService;
     }
 
     @GetMapping("/csrf")
@@ -38,7 +41,7 @@ public class AuthController {
 
     @GetMapping("/me")
     public ApiResponse<AuthUserResponse> me(@AuthenticationPrincipal CurrentUserPrincipal principal) {
-        return ApiResponse.ok(AuthUserResponse.from(principal));
+        return ApiResponse.ok(AuthUserResponse.from(principal, settingsService.isAiInsightsEnabled()));
     }
 
     @PostMapping("/change-password")

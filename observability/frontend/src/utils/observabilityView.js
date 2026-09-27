@@ -89,7 +89,7 @@ export const SPAN_KIND_META = {
   SKILL: { label: 'SKILL 执行', color: '#9254de', background: '#f9f0ff' },
   HTTP: { label: 'HTTP 调用', color: '#389e0d', background: '#f6ffed' },
   DB: { label: '数据库', color: '#595959', background: '#fafafa' },
-  OTHER: { label: '原子 Span', color: '#8c8c8c', background: '#fafafa' },
+  OTHER: { label: '类型未识别', color: '#8c8c8c', background: '#fafafa' },
 };
 
 export function getSpanKindMeta(kind) {
@@ -111,7 +111,7 @@ export function getSpanPresentation(span = {}) {
   } else if (kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') {
     title = attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || operation;
   } else if (kind === 'TOOL') {
-    title = attributes['tool.name'] || operation;
+    title = attributes['gen_ai.tool.name'] || attributes['tool.name'] || operation;
   } else if (kind === 'MCP') {
     title = attributes['mcp.tool.name'] || operation;
   } else if (kind === 'SKILL') {

@@ -18,6 +18,7 @@ public final class JsonSessionInformationExpiredStrategy implements SessionInfor
 
     @Override
     public void onExpiredSessionDetected(SessionInformationExpiredEvent event) throws IOException {
+        SessionCookieSupport.clearSessionCookie(event.getResponse());
         writer.write(event.getResponse(), HttpServletResponse.SC_UNAUTHORIZED, 401001, "AUTH_REQUIRED");
     }
 }

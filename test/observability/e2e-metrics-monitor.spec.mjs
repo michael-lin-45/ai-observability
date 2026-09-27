@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, postJson } from './auth.setup.mjs';
 
 /**
  * E2E-004 指标全景（/catalog）
@@ -141,8 +141,10 @@ test.describe('E2E-004 指标全景', () => {
     await page.getByTestId('metric-tile').first().click();
     const modal = page.getByTestId('detail-modal-body');
     await expect(modal).toBeVisible();
-    await expect(modal.getByText('当前值', { exact: true })).toBeVisible();
-    await expect(modal.getByText('窗口变化', { exact: true })).toBeVisible();
+    // Labels follow the governed aggregation semantics; they are deliberately
+    // not frozen to the old generic "当前值 / 窗口变化" wording.
+    await expect(modal.getByText(/^(当前值|窗口合计|窗口峰值|窗口谷值|窗口均值|窗口去重数)$/)).toBeVisible();
+    await expect(modal.getByText('窗内趋势', { exact: true })).toBeVisible();
     await expect(modal.getByText('一级维度', { exact: true })).toBeVisible();
     await expect(modal.getByText('二级维度', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Close|关闭/ }).click();
@@ -212,13 +214,11 @@ test.describe('E2E-004.12 外部系统等待契约', () => {
   test('测评与安全围栏未接入时返回 WAITING_EXTERNAL 且不造数', async ({ request }) => {
     const to = new Date();
     const from = new Date(to.getTime() - 5 * 60 * 1000);
-    const res = await request.post(`${api}/metrics/query/batch`, {
-      data: {
+    const res = await postJson(request, `${api}/metrics/query/batch`, {
         metricIds: ['QLT-003', 'GOV-001', 'GOV-008'],
         from: from.toISOString(),
         to: to.toISOString(),
         step: '5m',
-      },
     });
     expect(res.ok()).toBeTruthy();
     const body = await res.json();
@@ -238,13 +238,11 @@ test.describe('E2E-004.13 二次整改指标合同', () => {
   test('BUS-008 可查询、RUN-014 总量与 RUN-024 单轮均耗可查询', async ({ request }) => {
     const to = new Date();
     const from = new Date(to.getTime() - 60 * 60 * 1000);
-    const query = await request.post(`${api}/metrics/query/batch`, {
-      data: {
+    const query = await postJson(request, `${api}/metrics/query/batch`, {
         metricIds: ['BUS-001', 'BUS-008', 'RUN-014', 'RUN-024', 'REL-005', 'REL-018'],
         from: from.toISOString(),
         to: to.toISOString(),
         step: '5m',
-      },
     });
     expect(query.ok()).toBeTruthy();
     const body = await query.json();
@@ -284,13 +282,11 @@ test.describe('E2E-004.13 二次整改指标合同', () => {
   test('REL-001 与 REL-018 有样本时卡片保留值和曲线', async ({ page, request }) => {
     const to = new Date();
     const from = new Date(to.getTime() - 6 * 60 * 60 * 1000);
-    const query = await request.post(`${api}/metrics/query/batch`, {
-      data: {
+    const query = await postJson(request, `${api}/metrics/query/batch`, {
         metricIds: ['REL-001', 'REL-018'],
         from: from.toISOString(),
         to: to.toISOString(),
         step: '5m',
-      },
     });
     expect(query.ok()).toBeTruthy();
     const body = await query.json();

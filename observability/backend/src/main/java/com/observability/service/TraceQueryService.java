@@ -1113,7 +1113,8 @@ public class TraceQueryService {
         vo.setStatusCode(entity.getStatusCode());
 
         // 解析 attributes JSON → Map
-        Map<String, String> attrs = maybeMaskAttributes(parseAttributes(entity.getAttributes()));
+        Map<String, String> attrs = overlayGovernedColumns(entity,
+                maybeMaskAttributes(parseAttributes(entity.getAttributes())));
         vo.setAttributes(attrs);
         vo.setIoPrompt(maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
@@ -1210,6 +1211,24 @@ public class TraceQueryService {
         return cards.toString();
     }
 
+    private static Map<String, String> overlayGovernedColumns(SpanEntity entity, Map<String, String> attrs) {
+        Map<String, String> copy = new java.util.LinkedHashMap<>();
+        if (attrs != null) {
+            copy.putAll(attrs);
+        }
+        putColumn(copy, "ai.io.prompt", entity.getIoPromptMasked());
+        putColumn(copy, "ai.io.response", entity.getIoResponseMasked());
+        putColumn(copy, "graph.node.input", entity.getGraphNodeInput());
+        putColumn(copy, "graph.node.output", entity.getGraphNodeOutput());
+        return copy;
+    }
+
+    private static void putColumn(Map<String, String> attrs, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            attrs.put(key, value);
+        }
+    }
+
     // ==================== 属性解析 ====================
 
     private Map<String, String> parseAttributes(String attributesJson) {
@@ -1256,8 +1275,8 @@ public class TraceQueryService {
             // Core 实际 emit 的是 ai.token.input / ai.token.output
             int sys = parseIntSafe(attrs.get("ai.token.system"));
             int ctx = parseIntSafe(attrs.get("ai.token.context"));
-            int in = parseIntSafe(attrs.get("ai.token.input"));
-            int out = parseIntSafe(attrs.get("ai.token.output"));
+            int in = firstToken(attrs, "ai.token.input", "gen_ai.usage.input_tokens");
+            int out = firstToken(attrs, "ai.token.output", "gen_ai.usage.output_tokens");
             if (sys > 0 || ctx > 0 || in > 0 || out > 0) {
                 return new TokenBreakdownVO(sys, ctx, in, out);
             }
@@ -1269,7 +1288,16 @@ public class TraceQueryService {
 
     private int parseIntSafe(String s) {
         if (s == null) return 0;
-        try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; }
+        try { return Integer.parseInt(s.trim()); } catch (NumberFormatException e) {
+            try { return (int) Double.parseDouble(s.trim()); } catch (NumberFormatException ignored) { return 0; }
+        }
+    }
+
+    private int firstToken(Map<String, String> attrs, String primary, String fallback) {
+        if (attrs.containsKey(primary) && attrs.get(primary) != null && !attrs.get(primary).isBlank()) {
+            return parseIntSafe(attrs.get(primary));
+        }
+        return parseIntSafe(attrs.get(fallback));
     }
 
     /**
@@ -2045,6 +2073,10 @@ public class TraceQueryService {
         if (declared != null && !declared.isBlank()) {
             return normalizeLegacySpanKind(declared.trim().toUpperCase(java.util.Locale.ROOT));
         }
+        String genAiKind = genAiSemanticKind(attrs);
+        if (genAiKind != null) {
+            return genAiKind;
+        }
         String op = operationName == null ? "" : operationName.trim();
         String lower = op.toLowerCase(java.util.Locale.ROOT);
 
@@ -2075,6 +2107,43 @@ public class TraceQueryService {
                 || lower.startsWith("http")) return "HTTP";
         if (attrs.containsKey("db.system") || lower.startsWith("db")) return "DB";
         return "OTHER";
+    }
+
+    /**
+     * Shared GenAI semantic keys. Both openJiuwen and LangChain write these;
+     * the mapping is by attribute value, not by framework name.
+     * model/chat → GEN_AI, tool/execute_tool → TOOL, agent → AGENT.
+     * An unrecognized token falls through so the span stays on the tree as OTHER.
+     */
+    private static String genAiSemanticKind(Map<String, String> attrs) {
+        if (attrs == null || attrs.isEmpty()) {
+            return null;
+        }
+        String fromType = mapGenAiToken(attrs.get("gen_ai.span.type"));
+        if (fromType != null) {
+            return fromType;
+        }
+        String fromOperation = mapGenAiToken(attrs.get("gen_ai.operation.name"));
+        if (fromOperation != null) {
+            return fromOperation;
+        }
+        String toolName = attrs.get("gen_ai.tool.name");
+        if (toolName != null && !toolName.isBlank()) {
+            return "TOOL";
+        }
+        return null;
+    }
+
+    private static String mapGenAiToken(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "model", "llm", "chat", "generate_content", "text_completion" -> "GEN_AI";
+            case "tool", "execute_tool" -> "TOOL";
+            case "agent", "invoke_agent", "chain" -> "AGENT";
+            default -> null;
+        };
     }
 
     /**

@@ -25,9 +25,7 @@ public final class PublicIngestGuardFilter extends OncePerRequestFilter {
     public static final long MAX_PUBLIC_BODY_BYTES = 64 * 1024L;
     private static final Set<String> PUBLIC_POST_PATHS = Set.of(
             "/api/v1/public/business-events",
-            "/api/v1/public/answer-feedback",
-            "/api/v1/business-events",
-            "/api/v1/ai/satisfaction");
+            "/api/v1/public/answer-feedback");
 
     private final PublicIngestRateLimiter rateLimiter;
     private final JsonSecurityResponseWriter responseWriter;

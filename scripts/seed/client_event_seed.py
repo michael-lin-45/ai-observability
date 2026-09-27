@@ -18,7 +18,6 @@ import random
 import sys
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 
 try:
@@ -27,7 +26,8 @@ try:
 except Exception:
     pass
 
-DEFAULT_EVENTS = "http://127.0.0.1:9090/api/v1/business-events"
+DEFAULT_EVENTS = "http://127.0.0.1:9090/api/v1/public/business-events"
+DEFAULT_MANAGEMENT_HEALTH = "http://127.0.0.1:9092/actuator/health"
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 # (event_type, extra) extra 为 dict 或 None
@@ -372,10 +372,8 @@ def main():
         print("[DRY-RUN] 仅展示清单, 未发送任何请求。")
         return 0
 
-    health = urllib.parse.urlunparse(
-        urllib.parse.urlparse(args.events_url)._replace(path="/actuator/health", query="", fragment=""))
-    if not args.skip_health and not probe_backend(health):
-        print("[ERROR] 观测后端健康检查未通过: %s" % health)
+    if not args.skip_health and not probe_backend(DEFAULT_MANAGEMENT_HEALTH):
+        print("[ERROR] 观测后端健康检查未通过: %s" % DEFAULT_MANAGEMENT_HEALTH)
         return 2
 
     ok = fail = 0

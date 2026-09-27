@@ -60,13 +60,23 @@ function isErrSpan(span) {
 }
 
 function tokenPair(attributes, tokenBreakdown) {
-  let tin = toNum(attributes['ai.token.input']);
-  let tout = toNum(attributes['ai.token.output']);
+  let tin = readToken(attributes, 'ai.token.input', 'gen_ai.usage.input_tokens');
+  let tout = readToken(attributes, 'ai.token.output', 'gen_ai.usage.output_tokens');
   if (!tin && !tout && tokenBreakdown && typeof tokenBreakdown === 'object') {
     tin = toNum(tokenBreakdown.input ?? tokenBreakdown.prompt);
     tout = toNum(tokenBreakdown.output ?? tokenBreakdown.completion);
   }
   return tin || tout ? [tin, tout] : null;
+}
+
+function readToken(attributes, primary, fallback) {
+  if (attributes && attributes[primary] != null && String(attributes[primary]).trim() !== '') {
+    return toNum(attributes[primary]);
+  }
+  if (attributes && attributes[fallback] != null && String(attributes[fallback]).trim() !== '') {
+    return toNum(attributes[fallback]);
+  }
+  return 0;
 }
 
 /** IO 三层投影：可选 L1 脱敏 → L2 32768 截断（标注截断前总长）。带 [ROLE] 的 prompt 从尾部截，保住历史和末条 USER。 */
@@ -97,6 +107,7 @@ function pickSpanIo(node, attributes, keyPrompt, keyAlt) {
     node[keyPrompt],
     attributes[keyAlt],
     attributes[keyPrompt === 'ioPrompt' ? 'ai.io.prompt' : 'ai.io.response'],
+    attributes[keyPrompt === 'ioPrompt' ? 'gen_ai.input.messages' : 'gen_ai.output.messages'],
   );
 }
 
@@ -118,9 +129,11 @@ function firstNonBlank(...values) {
 export function parsePromptMessages(rawText) {
   if (rawText == null) return null;
   const text = String(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  if (!/^\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]/im.test(text)) return null;
+  const fromGenAiJson = genAiMessagesAsRoleText(text);
+  const source = fromGenAiJson || text;
+  if (!/^\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]/im.test(source)) return null;
   const messages = [];
-  const lines = text.split('\n');
+  const lines = source.split('\n');
   let cur = null;
   for (const line of lines) {
     const m = line.match(/^\[(SYSTEM|USER|ASSISTANT|AI|TOOL|FUNCTION|MODEL)\]\s?(.*)$/);
@@ -172,6 +185,57 @@ export function parsePromptMessages(rawText) {
     return true;
   });
   return { system, history, current };
+}
+
+/** GenAI JSON messages (`gen_ai.input.messages`) → the same `[ROLE] text` lines the role parser already understands. */
+function genAiMessagesAsRoleText(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : (parsed && Array.isArray(parsed.messages) ? parsed.messages : null);
+  if (!list || list.length === 0) return null;
+  const lines = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const role = genAiRole(item.role || item.type);
+    const body = genAiContent(item);
+    if (!role || !String(body).trim()) continue;
+    lines.push(`[${role}] ${String(body).trim()}`);
+  }
+  return lines.length ? lines.join('\n') : null;
+}
+
+function genAiRole(role) {
+  switch (String(role || '').trim().toLowerCase()) {
+    case 'system': return 'SYSTEM';
+    case 'user':
+    case 'human': return 'USER';
+    case 'assistant':
+    case 'ai':
+    case 'model': return 'ASSISTANT';
+    case 'tool':
+    case 'function': return 'TOOL';
+    default: return null;
+  }
+}
+
+function genAiContent(item) {
+  if (typeof item.content === 'string') return item.content;
+  if (typeof item.text === 'string') return item.text;
+  const parts = Array.isArray(item.content) ? item.content : (Array.isArray(item.parts) ? item.parts : null);
+  if (!parts) return '';
+  return parts.map((part) => {
+    if (typeof part === 'string') return part;
+    if (part && typeof part === 'object') return part.text || part.content || '';
+    return '';
+  }).filter(Boolean).join('\n');
 }
 
 function looksLikeAgentInstruction(text) {

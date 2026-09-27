@@ -1,11 +1,13 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, postJson } from './auth.setup.mjs';
 import { mkdirSync, copyFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const base = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 const api = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';
-const evidenceDir = resolve(fileURLToPath(dirname(import.meta.url)), '../../docs/tests/observability/evidence');
+const evidenceDir = process.env.OBS_E2E_EVIDENCE_DIR
+  ? resolve(process.env.OBS_E2E_EVIDENCE_DIR)
+  : resolve(fileURLToPath(dirname(import.meta.url)), '../../docs/tests/observability/evidence');
 
 function unwrapList(body) {
   const data = body?.data;
@@ -50,13 +52,11 @@ test.describe('dashboard UI 0912', () => {
     // 这三张卡是当前回归重点。等批量查询真正收敛后再截图，否则页面标题虽已出现，
     // 指标请求仍可能在异步加载，旧用例会把一张全是“暂无数据”的截图误判为通过。
     const regressionMetricIds = ['QLT-011', 'AGT-002', 'RUN-024'];
-    const regressionQuery = await page.request.post(`${api}/metrics/query/batch`, {
-      data: {
+    const regressionQuery = await postJson(page.request, `${api}/metrics/query/batch`, {
         metricIds: regressionMetricIds,
         from: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
         to: new Date().toISOString(),
         step: '5m',
-      },
     });
     expect(regressionQuery.ok()).toBeTruthy();
     const regressionBody = await regressionQuery.json();

@@ -11,6 +11,7 @@
 param(
   [switch]$AgentAvailable = $true,
   [int]$BackendPort = 9090,
+  [int]$ManagementPort = 9092,
   [int]$AgentPort = 8080,
   [int]$FrontendPort = 8765,
   [int]$PrometheusPort = 9091
@@ -53,7 +54,7 @@ function Invoke-BackendPost { param([string]$Path, $Body)
   return $null
 }
 
-function Wait-BackendReady { param([int]$Port = 9090, [int]$TimeoutSec = 120)
+function Wait-BackendReady { param([int]$Port = 9092, [int]$TimeoutSec = 120)
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   while ((Get-Date) -lt $deadline) {
     try {
@@ -300,7 +301,7 @@ function Run-E2E-003 {
   $env:OBS_PROMETHEUS_ENABLED = 'true'
   Start-Process -FilePath $backendMvnw -ArgumentList @('-q', 'spring-boot:run', '-Dspring-boot.run.arguments=--server.port=9090') -WindowStyle Hidden | Out-Null
   # 等 backend 就绪
-  $ready = Wait-BackendReady -Port 9090 -TimeoutSec 120
+  $ready = Wait-BackendReady -Port $ManagementPort -TimeoutSec 120
   Record -Id 'E2E-003.3b-restart' -Status (Pf $ready) `
     -Detail "backend 重启后 UP: $ready（Outbox PENDING 应在重启后投递）"
 

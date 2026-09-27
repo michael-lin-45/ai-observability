@@ -662,3 +662,125 @@ CREATE INDEX IF NOT EXISTS idx_security_audit_occurred_at
     ON security_audit_event(occurred_at);
 CREATE INDEX IF NOT EXISTS idx_security_audit_actor
     ON security_audit_event(actor_user_id, occurred_at);
+
+-- T0-a: multi-system identity, rejection ledger, graph topology, capacity columns.
+-- Idempotent: safe to run twice (56 §I).
+
+CREATE TABLE IF NOT EXISTS obs_system (
+    system_key           VARCHAR(64)  NOT NULL,
+    display_name         VARCHAR(128) NOT NULL,
+    status               VARCHAR(16)  NOT NULL,
+    mapping_profile      VARCHAR(64)  NOT NULL,
+    resource_service_names CLOB       NOT NULL,
+    deployment_environment VARCHAR(64),
+    default_catalog_version VARCHAR(32),
+    created_at           TIMESTAMP    NOT NULL,
+    updated_at           TIMESTAMP    NOT NULL,
+    PRIMARY KEY (system_key)
+);
+
+CREATE TABLE IF NOT EXISTS obs_system_producer (
+    producer   VARCHAR(64) NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP   NOT NULL,
+    CONSTRAINT uk_obs_system_producer UNIQUE (producer)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_system_producer_sys ON obs_system_producer(system_key);
+
+CREATE TABLE IF NOT EXISTS obs_metric_rejection (
+    id                BIGINT AUTO_INCREMENT,
+    system_key        VARCHAR(64)  NOT NULL,
+    source_metric_name VARCHAR(192) NOT NULL,
+    reason            VARCHAR(32)  NOT NULL,
+    detail            VARCHAR(512),
+    count_value       BIGINT       NOT NULL DEFAULT 0,
+    first_seen_at     TIMESTAMP    NOT NULL,
+    last_seen_at      TIMESTAMP    NOT NULL,
+    sample_hash       VARCHAR(64),
+    PRIMARY KEY (id),
+    CONSTRAINT uk_obs_metric_rejection UNIQUE (system_key, source_metric_name, reason)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_metric_rejection_recent ON obs_metric_rejection(last_seen_at);
+
+CREATE TABLE IF NOT EXISTS graph_topology (
+    id               BIGINT AUTO_INCREMENT,
+    system_key       VARCHAR(64)  NOT NULL,
+    graph_id         VARCHAR(128) NOT NULL,
+    topology_source  VARCHAR(32)  NOT NULL,
+    definition_json  CLOB         NOT NULL,
+    revision         BIGINT       NOT NULL,
+    captured_at      TIMESTAMP    NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_graph_topology_revision UNIQUE (system_key, graph_id, revision)
+);
+
+MERGE INTO obs_system
+    (system_key, display_name, status, mapping_profile, resource_service_names,
+     deployment_environment, default_catalog_version, created_at, updated_at)
+KEY (system_key)
+VALUES ('mbank-demo', '手机银行助手 Demo', 'ACTIVE', 'legacy-default-v1',
+        '["mobile-ai-bank-agent","mobile-bank-demo"]', 'demo', NULL,
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+MERGE INTO obs_system
+    (system_key, display_name, status, mapping_profile, resource_service_names,
+     deployment_environment, default_catalog_version, created_at, updated_at)
+KEY (system_key)
+VALUES ('jiuwenclaw', 'openJiuwen 高码', 'ACTIVE', 'openjiuwen-v1',
+        '["jiuwenclaw"]', NULL, NULL,
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+MERGE INTO obs_system_producer (producer, system_key, created_at)
+KEY (producer)
+VALUES ('jiuwenclaw', 'jiuwenclaw', CURRENT_TIMESTAMP);
+
+MERGE INTO obs_system_producer (producer, system_key, created_at)
+KEY (producer)
+VALUES ('jiuwenswarm-mobile-bank-agent', 'jiuwenclaw', CURRENT_TIMESTAMP);
+
+MERGE INTO obs_system
+    (system_key, display_name, status, mapping_profile, resource_service_names,
+     deployment_environment, default_catalog_version, created_at, updated_at)
+KEY (system_key)
+VALUES ('credit-mall-lc', '积分商城 LangGraph', 'ACTIVE', 'langchain-v1',
+        '["credit-mall-lc-agent"]', 'credit-mall', NULL,
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+MERGE INTO obs_system_producer (producer, system_key, created_at)
+KEY (producer)
+VALUES ('credit-mall-lc-agent', 'credit-mall-lc', CURRENT_TIMESTAMP);
+
+ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE metrics_agg ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE logs ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_event_inbox ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_fact_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_event_quarantine ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE agent_performance ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE token_cost ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE display_config ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+
+ALTER TABLE metric_fact DROP CONSTRAINT IF EXISTS uk_metric_fact_fingerprint;
+ALTER TABLE metric_fact ADD CONSTRAINT IF NOT EXISTS uk_metric_fact_identity UNIQUE (system_key, fingerprint);
+
+DROP INDEX IF EXISTS idx_metric_fact_query;
+CREATE INDEX IF NOT EXISTS idx_metric_fact_query
+    ON metric_fact(system_key, metric_id, agg_window, window_end);
+DROP INDEX IF EXISTS idx_metrics_name_ts;
+CREATE INDEX IF NOT EXISTS idx_metrics_name_ts
+    ON metrics_agg(system_key, metric_name, "timestamp");
+CREATE INDEX IF NOT EXISTS idx_spans_system_trace ON spans(system_key, trace_id);
+CREATE INDEX IF NOT EXISTS idx_spans_system_time ON spans(system_key, start_time);
+
+ALTER TABLE spans ALTER COLUMN attributes CLOB;
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS io_prompt_masked CLOB;
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS io_response_masked CLOB;
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS graph_node_input CLOB;
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS graph_node_output CLOB;

@@ -63,6 +63,23 @@ public class OtlpMetricPayload {
                     .map(a -> a.value != null ? a.value.getStringValue() : null)
                     .findFirst().orElse("unknown");
         }
+
+        public Map<String, String> attributeMap() {
+            if (attributes == null || attributes.isEmpty()) {
+                return Map.of();
+            }
+            java.util.LinkedHashMap<String, String> map = new java.util.LinkedHashMap<>();
+            for (Attribute attribute : attributes) {
+                if (attribute == null || attribute.key == null || attribute.value == null) {
+                    continue;
+                }
+                String value = attribute.value.getStringValue();
+                if (value != null) {
+                    map.put(attribute.key, value);
+                }
+            }
+            return Map.copyOf(map);
+        }
     }
 
     // ── ScopeMetric ──

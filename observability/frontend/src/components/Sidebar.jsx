@@ -2,21 +2,12 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Layout from 'antd/es/layout';
 import Menu from 'antd/es/menu';
-import {
-  DashboardOutlined,
-  MessageOutlined,
-  ApartmentOutlined,
-  BulbOutlined,
-  LineChartOutlined,
-  FileTextOutlined,
-  AlertOutlined,
-  SettingOutlined,
-  SlidersOutlined,
-  BookOutlined,
-} from '@ant-design/icons';
 import LiveIndicator from './LiveIndicator';
 import { useAppContext } from '../context/AppContext';
 import useAiInsightsEnabled from '../hooks/useAiInsightsEnabled';
+import { useAuth } from '../security/AuthContext';
+import { filterAccessibleRoutes } from '../security/permissionModel';
+import { ROUTE_MANIFEST, groupLabel } from '../security/routeManifest';
 
 const { Sider } = Layout;
 
@@ -29,75 +20,32 @@ const { Sider } = Layout;
  * @param {number} alertCount        未处理告警数（告警规则 badge）
  * @param {boolean} aiInsightsEnabled 「AI 洞察」显隐（系统设置可切）；false 时整项不渲染
  */
-function getMenuItems(alertCount, aiInsightsEnabled = true) {
-  return [
-    {
+export function getMenuItems(alertCount, subject = {}) {
+  const accessible = filterAccessibleRoutes(ROUTE_MANIFEST, subject)
+    // Task 6 routes deliberately have no component yet. Keep them available
+    // to the router for 403 deep-link checks, but do not expose dead menu
+    // links until their pages are supplied by Task 6.
+    .filter((route) => route.component !== null);
+  const byGroup = new Map();
+  accessible.forEach((route) => {
+    const item = {
+      key: route.path,
+      icon: route.icon ? React.createElement(route.icon) : null,
+      label: route.path === '/alerts' && alertCount > 0
+        ? `${route.menuLabel || route.title} (${alertCount})`
+        : (route.menuLabel || route.title),
+    };
+    const current = byGroup.get(route.group) || [];
+    byGroup.set(route.group, [...current, item]);
+  });
+  return [...byGroup.entries()]
+    .filter(([, children]) => children.length > 0)
+    .map(([group, children]) => ({
       type: 'group',
-      label: '监控',
-      key: 'group-monitor',
-      children: [
-        {
-          key: '/dashboard',
-          icon: <DashboardOutlined />,
-          label: '总览大屏',
-        },
-        {
-          key: '/catalog',
-          icon: <LineChartOutlined />,
-          label: '指标全景',
-        },
-        {
-          key: '/session',
-          icon: <MessageOutlined />,
-          label: '会话回放',
-        },
-        {
-          key: '/trace',
-          icon: <ApartmentOutlined />,
-          label: '链路追踪',
-        },
-        {
-          key: '/logs',
-          icon: <FileTextOutlined />,
-          label: '日志查询',
-        },
-        ...(aiInsightsEnabled
-          ? [{
-              key: '/insight',
-              icon: <BulbOutlined />,
-              label: 'AI 洞察',
-            }]
-          : []),
-      ],
-    },
-    {
-      type: 'group',
-      label: '管理',
-      key: 'group-admin',
-      children: [
-        {
-          key: '/alerts',
-          icon: <AlertOutlined />,
-          label: alertCount > 0 ? `告警规则 (${alertCount})` : '告警规则',
-        },
-        {
-          key: '/display-config',
-          icon: <SlidersOutlined />,
-          label: '指标展示配置',
-        },
-        {
-          key: '/metric-dictionary',
-          icon: <BookOutlined />,
-          label: '指标字典',
-        },
-        {
-          key: '/settings',
-          icon: <SettingOutlined />,
-          label: '系统设置',
-        },
-      ],
-    },
-  ];
+      label: groupLabel(group),
+      key: `group-${group}`,
+      children,
+    }));
 }
 
 /**
@@ -110,7 +58,20 @@ function Sidebar({ collapsed = false }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { state } = useAppContext();
-  const aiInsightsEnabled = useAiInsightsEnabled();
+  const auth = useAuth();
+  // The real auth projection comes from `/auth/me`; only legacy isolated
+  // component tests use the old module-level compatibility hook.
+  const legacyAiInsightsEnabled = useAiInsightsEnabled();
+  const subject = {
+    user: auth.user,
+    // Keep the no-provider compatibility path permissive for existing
+    // isolated shell tests; AuthProvider always supplies a real array.
+    permissions: auth.isLegacy ? null : auth.permissions,
+    featureFlags: auth.isLegacy
+      ? { ...auth.featureFlags, aiInsights: legacyAiInsightsEnabled }
+      : (auth.featureFlags || { aiInsights: false }),
+    isLegacy: auth.isLegacy,
+  };
 
   // 提取一级路径作为 selectedKey
   const selectedKey = '/' + location.pathname.split('/')[1];
@@ -186,7 +147,7 @@ function Sidebar({ collapsed = false }) {
         theme="dark"
         selectedKeys={[selectedKey]}
         onClick={handleClick}
-        items={getMenuItems(state.alertCount, aiInsightsEnabled)}
+        items={getMenuItems(state.alertCount, subject)}
         style={{
           flex: 1,
           background: 'transparent',

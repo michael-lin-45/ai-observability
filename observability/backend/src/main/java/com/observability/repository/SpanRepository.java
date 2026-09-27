@@ -26,6 +26,9 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
 
     boolean existsByTraceIdAndSpanId(String traceId, String spanId);
 
+    @Query("select distinct s.systemKey from SpanEntity s where s.traceId = :traceId")
+    List<String> findDistinctSystemKeysByTraceId(@Param("traceId") String traceId);
+
     /**
      * 按时间范围查询根 span（parentSpanId IS NULL 或空字符串），分页
      *

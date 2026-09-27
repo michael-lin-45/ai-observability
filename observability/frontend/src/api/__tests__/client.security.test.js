@@ -12,7 +12,7 @@ describe('security axios policy', () => {
     client.defaults.adapter = adapter;
     resetAuthInvalidation();
     setAuthSessionInvalidator(null);
-    document.cookie = 'XSRF-TOKEN=csrf-cookie';
+    document.cookie = 'XSRF-TOKEN=csrf-fixture';
   });
 
   test('uses Cookie credentials and the approved Spring CSRF names', () => {
@@ -22,7 +22,9 @@ describe('security axios policy', () => {
   });
 
   test('concurrent protected 401 responses invalidate auth once', async () => {
-    const invalidate = vi.fn();
+    let release;
+    const invalidation = new Promise((resolve) => { release = resolve; });
+    const invalidate = vi.fn(() => invalidation);
     setAuthSessionInvalidator(invalidate);
     const error = (status) => ({
       config: { url: '/sessions' },
@@ -31,8 +33,26 @@ describe('security axios policy', () => {
     });
     adapter.mockRejectedValue(error(401));
 
+    const pending = Promise.allSettled([client.get('/sessions'), client.get('/traces')]);
+    await vi.waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    release();
+    await pending;
     await Promise.allSettled([client.get('/sessions'), client.get('/traces')]);
     expect(invalidate).toHaveBeenCalledTimes(1);
+    resetAuthInvalidation();
+  });
+
+  test('login endpoint 401 remains a local form error', async () => {
+    const invalidate = vi.fn();
+    setAuthSessionInvalidator(invalidate);
+    adapter.mockRejectedValue({
+      config: { url: '/auth/login', method: 'post' },
+      response: { status: 401, data: { code: 401002, message: 'AUTHENTICATION_FAILED' } },
+    });
+
+    await expect(client.post('/auth/login', new URLSearchParams('username=alice&password=bad')))
+      .rejects.toMatchObject({ response: { status: 401 } });
+    expect(invalidate).not.toHaveBeenCalled();
   });
 
   test('403 preserves structured response and does not invalidate auth', async () => {
@@ -44,6 +64,34 @@ describe('security axios policy', () => {
     expect(result.response.status).toBe(403);
     expect(result.response.data.code).toBe(403001);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  test('a protected write initializes CSRF once and does not retry the business request', async () => {
+    document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/';
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/auth/csrf') {
+        document.cookie = 'XSRF-TOKEN=csrf-fixture; path=/';
+        return {
+          config,
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          data: { code: 0, message: 'OK', data: { token: 'csrf-fixture' } },
+        };
+      }
+      return {
+        config,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data: { code: 0, message: 'OK', data: { saved: true } },
+      };
+    });
+
+    await client.post('/settings', { redactUserData: true });
+    expect(adapter).toHaveBeenCalledTimes(2);
+    const write = adapter.mock.calls.find(([config]) => config.url === '/settings')[0];
+    expect(write.headers['X-XSRF-TOKEN']).toBe('csrf-fixture');
   });
 });
 

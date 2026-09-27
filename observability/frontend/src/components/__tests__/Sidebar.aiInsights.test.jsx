@@ -56,6 +56,9 @@ test('侧边栏按总览大屏、指标全景、日志查询、AI 洞察的顺�
 
 test('AI 洞察关闭时侧边栏不渲染「AI 洞察」菜单项，其它项不受影响', async () => {
   mocks.fetchSettings.mockResolvedValue({ aiInsightsEnabled: false });
+  // This isolated Sidebar render has no AuthProvider; seed the legacy mirror
+  // explicitly. The real entry receives the authoritative flag from /auth/me.
+  setObsAiInsightsEnabled(false);
 
   renderSidebar();
 

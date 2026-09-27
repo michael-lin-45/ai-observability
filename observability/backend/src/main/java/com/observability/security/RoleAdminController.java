@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -33,11 +34,13 @@ public class RoleAdminController {
     }
 
     @GetMapping("/permissions")
+    @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
     public ApiResponse<List<PermissionResponse>> permissions() {
         return ApiResponse.ok(service.listPermissions());
     }
 
     @GetMapping("/roles")
+    @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
     public ApiResponse<PageResponse<RoleResponse>> roles(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -46,6 +49,7 @@ public class RoleAdminController {
     }
 
     @PostMapping("/roles")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
     public ApiResponse<RoleResponse> create(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @RequestBody RoleCreateRequest request,
@@ -54,6 +58,7 @@ public class RoleAdminController {
     }
 
     @PutMapping("/roles/{id}")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
     public ApiResponse<RoleResponse> update(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @PathVariable Long id,
@@ -63,6 +68,7 @@ public class RoleAdminController {
     }
 
     @DeleteMapping("/roles/{id}")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
     public ApiResponse<Void> delete(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @PathVariable Long id,
@@ -73,6 +79,7 @@ public class RoleAdminController {
     }
 
     @PutMapping("/roles/{id}/permissions")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
     public ApiResponse<RoleResponse> updatePermissions(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @PathVariable Long id,

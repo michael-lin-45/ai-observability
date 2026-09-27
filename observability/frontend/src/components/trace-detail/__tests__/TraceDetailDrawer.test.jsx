@@ -385,16 +385,22 @@ describe('TC-TVD-050~052 运行视图', () => {
     expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('100%');
   });
 
-  test('09-A 降级链：无 GRAPH_RUN 的 trace 渲染业务步骤链（不再空白）', () => {
+  test('无 graph.definition 且只有 Agent 步骤时显示无图定义', () => {
     openDrawer({
-      spanTree: [trace.spanTree[0].children[0]],
-      waterfallSpans: trace.waterfallSpans.slice(1),
+      spanTree: [{
+        spanId: 'agent-only',
+        parentSpanId: null,
+        operationName: 'planner',
+        spanKind: 'AGENT',
+        durationMs: 20,
+        attributes: { 'gen_ai.span.type': 'agent' },
+        children: [],
+      }],
+      waterfallSpans: [{ spanId: 'agent-only', startOffsetMs: 0, durationMs: 20, spanKind: 'AGENT' }],
     });
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
-    // 降级链：业务 span（图节点/LLM）按时序成节点
-    const svg = screen.getByTestId('tvd-gsvg');
-    expect(svg.querySelector('[data-kind="node"]')).toBeTruthy();
-    expect(svg.querySelector('[data-kind="llm"]')).toBeTruthy();
+    expect(screen.getByTestId('tvd-graph-empty')).toHaveTextContent('无图定义');
+    expect(screen.queryByTestId('tvd-gsvg')).not.toBeInTheDocument();
   });
 
   test('09-A 降级链：纯系统调用（仅 HTTP）为空态', () => {

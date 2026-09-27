@@ -3,15 +3,9 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.dto.BusinessEventAggRow;
 import com.observability.dto.BusinessEventIngestRequest;
-import com.observability.ingest.PublicBusinessEventRequest;
-import com.observability.ingest.PublicBusinessEventValidator;
 import com.observability.service.BusinessEventQueryService;
 import com.observability.service.BusinessEventService;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -26,8 +20,10 @@ import java.util.Set;
  * 业务埋点控制器 — M1/M2 真实业务埋点入库与聚合。
  *
  * <ul>
- *   <li>POST /api/v1/business-events — 前端埋点入库</li>
  *   <li>GET  /api/v1/business-events/agg — 按维度 groupBy 聚合</li>
+ *   <li>匿名/机器写入不再由本控制器提供：浏览器埋点走精确公开入口
+ *       {@code POST /api/v1/public/business-events}（{@link com.observability.ingest.PublicBusinessEventController}），
+ *       本类的 {@code ingest} 只保留旧 DTO 的业务校验契约，无 HTTP 映射。</li>
  * </ul>
  *
  * <p>错误码（§7.3）：40001=无效 event_type；40002=缺必传维度。
@@ -183,26 +179,6 @@ public class BusinessEventController {
             return ApiResponse.ok(null, inserted ? "ok" : "duplicate");
         } catch (Exception e) {
             return ApiResponse.error(500, "ingest failed");
-        }
-    }
-
-    /**
-     * Strict compatibility adapter for the legacy anonymous path.  The direct
-     * service contract above remains available to existing Java callers, while
-     * HTTP input uses the same allowlist/length rules as the new public path.
-     */
-    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<Void>> ingestPublic(@RequestBody PublicBusinessEventRequest request) {
-        String error = PublicBusinessEventValidator.validate(request);
-        if (error != null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error(40001, error));
-        }
-        try {
-            boolean inserted = businessEventService.ingest(request);
-            return ResponseEntity.status(inserted ? HttpStatus.ACCEPTED : HttpStatus.OK)
-                    .body(ApiResponse.ok(null, inserted ? "accepted" : "duplicate"));
-        } catch (Exception ignored) {
-            return ResponseEntity.internalServerError().body(ApiResponse.error(500, "ingest failed"));
         }
     }
 

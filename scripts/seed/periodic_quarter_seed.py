@@ -31,6 +31,7 @@ BUSINESS_SCRIPT = SEED_DIR / "business_seed.py"
 CLIENT_EVENT_SCRIPT = SEED_DIR / "client_event_seed.py"
 DEFAULT_STATE = ROOT / "tmp" / "test" / "periodic-seed-state.json"
 DEFAULT_LOCK = ROOT / "tmp" / "test" / "periodic-seed.lock"
+DEFAULT_EVENTS = "http://127.0.0.1:9090/api/v1/public/business-events"
 BATCH_COUNT = 4
 
 
@@ -306,7 +307,7 @@ def parse_args():
                         help="互斥锁文件（默认 tmp/test/periodic-seed.lock）")
     parser.add_argument("--base-url", default="http://127.0.0.1:8080/api/bank/chat",
                         help="Agent 对话接口")
-    parser.add_argument("--events-url", default="http://127.0.0.1:9090/api/v1/business-events",
+    parser.add_argument("--events-url", default=DEFAULT_EVENTS,
                         help="观测业务事件接口")
     parser.add_argument("--channel", default="app", help="客户端事件 channel")
     parser.add_argument("--delay", type=float, default=1.0,

@@ -213,3 +213,21 @@ test('drops primary labels that only restate the formula or the metric id', () =
   expect(asMetricId.primaryLabel).toBe('');
   expect(asPercentileExpr.primaryLabel).toBe('');
 });
+
+test('waiting and not-implemented cards do not render 0; a fresh REL-016 value still shows', () => {
+  const waiting = presentDashboardCard(
+    { title: '报错率', primary: { expr: 'REL-005' }, secondary: [] },
+    { value: 0, status: 'WAITING_SOURCE', secondary: [] },
+    CATALOG,
+  );
+  expect(waiting.value).toBe('-');
+  expect(waiting.empty).toBe(true);
+
+  const fresh = presentDashboardCard(
+    { title: '有效请求', primary: { expr: 'REL-016' }, secondary: [] },
+    { value: 12, status: 'FRESH', secondary: [] },
+    CATALOG,
+  );
+  expect(fresh.empty).toBe(false);
+  expect(fresh.value).not.toBe('-');
+});

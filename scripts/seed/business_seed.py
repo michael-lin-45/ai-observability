@@ -78,7 +78,7 @@ except Exception:
     pass
 
 DEFAULT_BASE = "http://127.0.0.1:8080/api/bank/chat"
-DEFAULT_EVENTS = "http://127.0.0.1:9090/api/v1/business-events"
+DEFAULT_EVENTS = "http://127.0.0.1:9090/api/v1/public/business-events"
 
 # Windows 本机直连，不走系统代理（否则 127.0.0.1 常被代理劫持超时）
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -420,7 +420,7 @@ def wait_session(origin, session_id, timeout, retries=30, interval=1.5):
 
 
 def submit_feedback(origin, session_id, rating, timeout, retries=12, message_id=None):
-    """POST /api/v1/ai/satisfaction。
+    """Submit answer-level public feedback or authenticated session CSAT.
 
     回答级反馈以 ``answer_presented`` 事件为授权事实，事件可能先于
     Session 物化落库；因此携带 messageId 时不能先等待 Session，否则会把
@@ -431,7 +431,10 @@ def submit_feedback(origin, session_id, rating, timeout, retries=12, message_id=
         ready, wait_detail = wait_session(origin, session_id, timeout)
         if not ready:
             return False, "session not ready: %s" % wait_detail
-    url = origin + "/api/v1/ai/satisfaction"
+    if message_id:
+        url = origin + "/api/v1/public/answer-feedback"
+    else:
+        url = origin + "/api/v1/ai/satisfaction"
     reason = {
         "satisfied": "用户满意",
         "unsatisfied": "用户不满意",

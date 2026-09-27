@@ -10,6 +10,7 @@ import java.util.List;
 @Repository
 public interface MetricFactRepository extends JpaRepository<MetricFact, Long> {
     boolean existsByFingerprint(String fingerprint);
+    boolean existsBySystemKeyAndFingerprint(String systemKey, String fingerprint);
     long countByFingerprint(String fingerprint);
     boolean existsByMetricId(String metricId);
 

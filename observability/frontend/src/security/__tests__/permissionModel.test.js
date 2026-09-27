@@ -4,6 +4,7 @@ import {
   getFirstAccessibleRoute,
   sanitizeReturnPath,
 } from '../permissionModel';
+import { ROUTE_MANIFEST } from '../routeManifest';
 
 const routes = [
   { path: '/dashboard', permission: 'OBS_DASHBOARD_READ', group: 'monitor' },
@@ -40,6 +41,14 @@ test('first accessible route is permission and feature aware', () => {
     permissions: ['OBS_SETTINGS_READ'],
     featureFlags: { aiInsights: true },
   }).path).toBe('/settings');
+});
+
+test('operator projection uses the same manifest permissions for monitor and alert routes', () => {
+  const visible = filterAccessibleRoutes(ROUTE_MANIFEST, {
+    permissions: ['OBS_DASHBOARD_READ', 'OBS_ALERT_READ'],
+    featureFlags: { aiInsights: true },
+  }).filter((route) => route.component !== null);
+  expect(visible.map((route) => route.path)).toEqual(['/dashboard', '/alerts']);
 });
 
 describe('basename-local return paths', () => {

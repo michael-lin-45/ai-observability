@@ -1,9 +1,7 @@
 package com.observability.security;
 
 import com.observability.model.AuthUser;
-import com.observability.model.SecurityAuditEvent;
 import com.observability.repository.AuthUserRepository;
-import com.observability.repository.SecurityAuditEventRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,8 +17,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /** Transactional authentication state transitions and session invalidation. */
 @Service
@@ -30,24 +28,24 @@ public class SecuritySessionService {
     public static final long LOCK_MINUTES = 15;
 
     private final AuthUserRepository userRepository;
-    private final SecurityAuditEventRepository auditEventRepository;
+    private final SecurityAuditService auditService;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
     private final SessionRegistry sessionRegistry;
 
     public SecuritySessionService(AuthUserRepository userRepository,
-                                  SecurityAuditEventRepository auditEventRepository,
+                                  SecurityAuditService auditService,
                                   PasswordEncoder passwordEncoder,
                                   SessionRegistry sessionRegistry) {
         this.userRepository = userRepository;
-        this.auditEventRepository = auditEventRepository;
+        this.auditService = auditService;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = new PasswordPolicy();
         this.sessionRegistry = sessionRegistry;
     }
 
     @Transactional
-    public CurrentUserPrincipal recordLoginSuccess(Authentication authentication) {
+    public CurrentUserPrincipal recordLoginSuccess(Authentication authentication, HttpServletRequest request) {
         CurrentUserPrincipal authenticated = authentication.getPrincipal() instanceof CurrentUserPrincipal principal
                 ? principal : null;
         AuthUser user = authenticated == null
@@ -58,24 +56,32 @@ public class SecuritySessionService {
         user.setLockedUntil(null);
         user.setLastLoginAt(now);
         AuthUser saved = userRepository.saveAndFlush(user);
-        saveAudit(saved, "LOGIN_SUCCESS", "AUTH_USER", String.valueOf(saved.getId()), "SUCCESS",
-                "{\"source\":\"form-login\"}");
+        auditService.record(CurrentUserPrincipal.from(saved), "LOGIN_SUCCESS", "AUTH_USER",
+                String.valueOf(saved.getId()), "SUCCESS",
+                Map.of("source", "form-login"), request);
         return CurrentUserPrincipal.from(saved);
     }
 
+    /**
+     * Records one failed authentication attempt.  The lock transition is audited
+     * as its own action so 总体方案 §11's 登录成功/失败/锁定 are three distinguishable
+     * events in the audit trail; the external response stays identical for every
+     * branch, so this precision never leaks account state to the caller.
+     */
     @Transactional
-    public void recordLoginFailure(String username) {
+    public void recordLoginFailure(String username, HttpServletRequest request) {
         String normalized = normalizeForAudit(username);
         AuthUser user = normalized == null ? null : userRepository.findByUsername(normalized).orElse(null);
         Instant now = Instant.now();
         if (user == null) {
-            saveAudit(null, "LOGIN_FAILURE", "AUTH_USER", normalized, "DENIED",
-                    "{\"reason\":\"invalid-credentials\"}");
+            auditService.record((Long) null, null, "LOGIN_FAILURE", "AUTH_USER", normalized, "DENIED",
+                    Map.of("source", "form-login"), request);
             return;
         }
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
-            saveAudit(user, "LOGIN_FAILURE", "AUTH_USER", String.valueOf(user.getId()), "DENIED",
-                    "{\"reason\":\"invalid-credentials\"}");
+            auditService.record(CurrentUserPrincipal.from(user), "LOGIN_LOCKED", "AUTH_USER",
+                    String.valueOf(user.getId()), "DENIED",
+                    Map.of("source", "form-login", "status", "locked"), request);
             return;
         }
         if (user.getLockedUntil() != null && !user.getLockedUntil().isAfter(now)) {
@@ -83,12 +89,16 @@ public class SecuritySessionService {
             user.setFailedAttempts(0);
         }
         user.setFailedAttempts(user.getFailedAttempts() + 1);
-        if (user.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+        boolean justLocked = user.getFailedAttempts() >= MAX_FAILED_ATTEMPTS;
+        if (justLocked) {
             user.setLockedUntil(now.plus(LOCK_MINUTES, ChronoUnit.MINUTES));
         }
         AuthUser saved = userRepository.saveAndFlush(user);
-        saveAudit(saved, "LOGIN_FAILURE", "AUTH_USER", String.valueOf(saved.getId()), "DENIED",
-                "{\"reason\":\"invalid-credentials\"}");
+        auditService.record(CurrentUserPrincipal.from(saved),
+                justLocked ? "LOGIN_LOCKED" : "LOGIN_FAILURE", "AUTH_USER",
+                String.valueOf(saved.getId()), "DENIED",
+                justLocked ? Map.of("source", "form-login", "status", "locked")
+                        : Map.of("source", "form-login"), request);
     }
 
     /**
@@ -112,8 +122,9 @@ public class SecuritySessionService {
         user.setPasswordChangedAt(Instant.now());
         user.setAuthVersion(user.getAuthVersion() + 1);
         AuthUser saved = userRepository.saveAndFlush(user);
-        saveAudit(saved, "PASSWORD_CHANGED", "AUTH_USER", String.valueOf(saved.getId()), "SUCCESS",
-                "{\"source\":\"self-service\"}");
+        auditService.record(CurrentUserPrincipal.from(saved), "PASSWORD_CHANGED", "AUTH_USER",
+                String.valueOf(saved.getId()), "SUCCESS",
+                Map.of("source", "self-service", "authVersion", saved.getAuthVersion()), request);
 
         Runnable invalidate = () -> expireSessions(principal);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -178,21 +189,6 @@ public class SecuritySessionService {
                 information.expireNow();
             }
         }
-    }
-
-    private void saveAudit(AuthUser actor, String action, String targetType, String targetId,
-                           String outcome, String detailsJson) {
-        auditEventRepository.save(SecurityAuditEvent.builder()
-                .eventId(UUID.randomUUID().toString())
-                .occurredAt(Instant.now())
-                .actorUserId(actor == null ? null : actor.getId())
-                .actorUsername(actor == null ? null : actor.getUsername())
-                .action(action)
-                .targetType(targetType)
-                .targetId(targetId)
-                .outcome(outcome)
-                .detailsJson(detailsJson)
-                .build());
     }
 
     private String normalizeForAudit(String username) {

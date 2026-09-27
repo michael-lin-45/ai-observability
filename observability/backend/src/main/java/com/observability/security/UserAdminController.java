@@ -11,6 +11,7 @@ import com.observability.security.dto.UserUnlockRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,6 +33,7 @@ public class UserAdminController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_USER_READ')")
     public ApiResponse<PageResponse<UserAdminResponse>> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -41,6 +43,7 @@ public class UserAdminController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('OBS_USER_WRITE')")
     public ApiResponse<UserAdminResponse> create(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @RequestBody UserCreateRequest request,
@@ -49,6 +52,7 @@ public class UserAdminController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasAuthority('OBS_USER_WRITE')")
     public ApiResponse<UserAdminResponse> update(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @PathVariable Long id,
@@ -58,6 +62,7 @@ public class UserAdminController {
     }
 
     @PutMapping("/{id}/roles")
+    @PreAuthorize("hasAuthority('OBS_USER_WRITE')")
     public ApiResponse<UserAdminResponse> replaceRoles(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @PathVariable Long id,
@@ -67,6 +72,7 @@ public class UserAdminController {
     }
 
     @PostMapping("/{id}/reset-password")
+    @PreAuthorize("hasAuthority('OBS_USER_WRITE')")
     public ApiResponse<UserAdminResponse> resetPassword(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @PathVariable Long id,
@@ -76,6 +82,7 @@ public class UserAdminController {
     }
 
     @PostMapping("/{id}/unlock")
+    @PreAuthorize("hasAuthority('OBS_USER_WRITE')")
     public ApiResponse<UserAdminResponse> unlock(
             @AuthenticationPrincipal CurrentUserPrincipal actor,
             @PathVariable Long id,

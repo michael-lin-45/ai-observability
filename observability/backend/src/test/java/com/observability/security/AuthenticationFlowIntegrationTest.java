@@ -151,6 +151,29 @@ class AuthenticationFlowIntegrationTest {
     }
 
     @Test
+    @DisplayName("/auth/me projects the authoritative AI flag to VIEWER without opening settings read")
+    void meProjectsAuthoritativeFeatureFlagWithoutSettingsPermission() throws Exception {
+        boolean previous = settingsService.isAiInsightsEnabled();
+        settingsService.setAiInsightsEnabled(false);
+        try {
+            AuthUser viewer = createUser(false, "VIEWER", defaultPassword, 0, null);
+            MockHttpSession session = new MockHttpSession();
+            login(viewer.getUsername(), defaultPassword, session);
+
+            MvcResult result = mockMvc.perform(get("/api/v1/auth/me").session(session))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode flags = json(result).path("data").path("featureFlags");
+            assertThat(flags.path("aiInsights").isBoolean()).isTrue();
+            assertThat(flags.path("aiInsights").asBoolean()).isFalse();
+            mockMvc.perform(get("/api/v1/settings").session(session))
+                    .andExpect(status().isForbidden());
+        } finally {
+            settingsService.setAiInsightsEnabled(previous);
+        }
+    }
+
+    @Test
     @DisplayName("login state and session fail closed when the success audit transaction fails")
     void loginAuditFailureRollsBackAndInvalidatesCurrentSession() throws Exception {
         Instant previousLogin = Instant.now().minusSeconds(120);
@@ -273,9 +296,12 @@ class AuthenticationFlowIntegrationTest {
         assertThat(refreshed.getFailedAttempts()).isZero();
         assertThat(refreshed.getLockedUntil()).isNull();
         assertThat(refreshed.getLastLoginAt()).isNotNull();
-        assertThat(auditEventRepository.findAll()).anyMatch(event ->
-                "LOGIN_SUCCESS".equals(event.getAction())
-                        && user.getUsername().equals(event.getActorUsername()));
+        SecurityAuditEvent loginAudit = auditEventRepository.findAll().stream()
+                .filter(event -> "LOGIN_SUCCESS".equals(event.getAction()))
+                .filter(event -> user.getUsername().equals(event.getActorUsername()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(loginAudit.getActorUserId()).isEqualTo(user.getId());
     }
 
     @Test
@@ -338,7 +364,13 @@ class AuthenticationFlowIntegrationTest {
                 .andReturn();
         assertThat(json(changed).path("code").asInt()).isZero();
 
-        mockMvc.perform(get("/api/v1/auth/me").session(first)).andExpect(status().isUnauthorized());
+        MvcResult expiredCurrentSession = mockMvc.perform(get("/api/v1/auth/me")
+                        .session(first)
+                        .cookie(new Cookie("OBSSESSION", first.getId())))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+        assertThat(expiredCurrentSession.getResponse().getHeaders("Set-Cookie"))
+                .anyMatch(cookie -> cookie.startsWith("OBSSESSION=") && cookie.contains("Max-Age=0"));
         mockMvc.perform(get("/api/v1/auth/me").session(second)).andExpect(status().isUnauthorized());
         AuthUser refreshed = userRepository.findById(user.getId()).orElseThrow();
         assertThat(refreshed.isMustChangePassword()).isFalse();

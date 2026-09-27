@@ -12,7 +12,7 @@ import { describe, expect, test } from 'vitest';
  *    （更糟的是前端当时根本没渲染 `links`，连"点一下"的机会都没有）。
  *
  * 本条用例把两个工件拉到一起：从后端源码里抽出**所有**会被下发的 href，
- * 逐一比对 `AppLayout.jsx` 里的 `<Route path>`。任何一侧单方面改路由/改链接都会红。
+ * 逐一比对统一 route manifest 里的路径。任何一侧单方面改路由/改链接都会红。
  *
  * ★ 断言里显式先证明"两份工件都真的被读到了"，否则路径写错会让本守卫退化成恒绿。
  */
@@ -21,7 +21,7 @@ const BACKEND_SERVICE = path.join(
   REPO_ROOT,
   'observability/backend/src/main/java/com/observability/insight/InsightSnapshotService.java',
 );
-const APP_LAYOUT = path.join(REPO_ROOT, 'observability/frontend/src/components/AppLayout.jsx');
+const ROUTE_MANIFEST = path.join(REPO_ROOT, 'observability/frontend/src/security/routeManifest.jsx');
 
 function readOrFail(file) {
   try {
@@ -44,9 +44,9 @@ function backendLinkPaths() {
 }
 
 function frontendRoutes() {
-  const source = readOrFail(APP_LAYOUT);
-  const routes = [...source.matchAll(/path="([^"]+)"/g)].map((match) => match[1]);
-  expect(routes.length, 'AppLayout 里一个 <Route path> 都没抽到 —— 抽取规则与实现不符').toBeGreaterThan(0);
+  const source = readOrFail(ROUTE_MANIFEST);
+  const routes = [...source.matchAll(/path:\s*'([^']+)'/g)].map((match) => match[1]);
+  expect(routes.length, '统一 route manifest 里一个 path 都没抽到 —— 抽取规则与实现不符').toBeGreaterThan(0);
   return routes;
 }
 

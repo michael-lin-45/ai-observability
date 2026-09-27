@@ -43,6 +43,12 @@ public class MetricsQueryController {
     private final Clock clock;
     private final Duration defaultWindowAlignment;
 
+    @Autowired(required = false)
+    private com.observability.ingest.SystemDirectory systemDirectory;
+
+    @Autowired(required = false)
+    private com.observability.metrics.catalog.SemanticMappingRepository mappingRepository;
+
     @Autowired
     public MetricsQueryController(
             MetricsQueryService metricsQueryService,
@@ -171,7 +177,21 @@ public class MetricsQueryController {
             });
             MetricQuery query = metricCatalog.governQuery(
                     metricId, canonicalName, effectiveFrom, effectiveTo, step, tags);
-            return ApiResponse.ok(metricsQueryService.queryGoverned(query));
+            String systemKey = requestParameters.get("systemKey");
+            if (systemKey != null && !systemKey.isBlank()) {
+                if (systemDirectory != null && !systemDirectory.isKnownSystemKey(systemKey)) {
+                    return ApiResponse.error(400, "Unknown systemKey");
+                }
+                query = query.withSystemKey(systemKey);
+            }
+            ApiResponse<MetricQueryResult> response = ApiResponse.ok(metricsQueryService.queryGoverned(query));
+            if (mappingRepository != null) {
+                Map<String, Object> meta = new LinkedHashMap<>();
+                meta.put("catalog_version", metricCatalog.catalogVersion());
+                meta.put("semantic_mapping_version", mappingRepository.semanticMappingVersion());
+                response.setMeta(meta);
+            }
+            return response;
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(400, "Invalid governed metric query");
         } catch (Exception e) {

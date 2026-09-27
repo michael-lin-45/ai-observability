@@ -13,6 +13,7 @@ public class ApiResponse<T> {
     private int code;
     private String message;
     private T data;
+    private java.util.Map<String, Object> meta;
 
     public ApiResponse() {}
 
@@ -47,4 +48,7 @@ public class ApiResponse<T> {
 
     public T getData() { return data; }
     public void setData(T data) { this.data = data; }
+
+    public java.util.Map<String, Object> getMeta() { return meta; }
+    public void setMeta(java.util.Map<String, Object> meta) { this.meta = meta; }
 }

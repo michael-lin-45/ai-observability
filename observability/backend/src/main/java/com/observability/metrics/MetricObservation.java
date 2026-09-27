@@ -31,7 +31,8 @@ public record MetricObservation(
         MetricAggregationTemporality temporality,
         String source,
         MetricDataStatus status,
-        Instant observedAt) {
+        Instant observedAt,
+        String systemKey) {
 
     public MetricObservation {
         Objects.requireNonNull(fingerprint, "fingerprint");
@@ -48,6 +49,7 @@ public record MetricObservation(
         tags = tags == null ? Map.of() : Map.copyOf(tags);
         bucketCounts = bucketCounts == null ? List.of() : List.copyOf(bucketCounts);
         explicitBounds = explicitBounds == null ? List.of() : List.copyOf(explicitBounds);
+        systemKey = systemKey == null || systemKey.isBlank() ? "mbank-demo" : systemKey;
     }
 
     public static MetricObservation create(
@@ -76,7 +78,7 @@ public record MetricObservation(
                 value, count, sum, p50, p95, p99, List.of(), List.of(), safeTags,
                 count == null ? MetricInstrument.GAUGE : MetricInstrument.TIMER,
                 MetricAggregationTemporality.DELTA,
-                source, status, observedAt);
+                source, status, observedAt, "mbank-demo");
     }
 
     public static MetricObservation createRaw(
@@ -110,7 +112,7 @@ public record MetricObservation(
         return new MetricObservation(
                 sha256(material), metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, safeCounts, safeBounds, safeTags,
-                instrument, temporality, source, status, observedAt);
+                instrument, temporality, source, status, observedAt, "mbank-demo");
     }
 
     /**
@@ -125,7 +127,15 @@ public record MetricObservation(
                 sha256(fingerprint + "|" + sourceIdentity.trim()),
                 metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
-                tags, instrument, temporality, source, status, observedAt);
+                tags, instrument, temporality, source, status, observedAt, systemKey);
+    }
+
+    /** Storage dimension only. The fingerprint material is intentionally unchanged. */
+    public MetricObservation withSystemKey(String replacement) {
+        return new MetricObservation(
+                fingerprint, metricId, canonicalName, windowStart, windowEnd, window,
+                value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
+                tags, instrument, temporality, source, status, observedAt, replacement);
     }
 
     private static String canonicalTags(Map<String, String> tags) {

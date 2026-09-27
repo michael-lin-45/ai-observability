@@ -1,0 +1,46 @@
+# LangChain / LangGraph profile for obs_system credit-mall-lc.
+# LC-Q1 is not approved: do not map operation.count onto a new catalog id.
+# AGT-020/021/022 are absent from the 96-row catalog, so tool instruments stay unmapped.
+# RUN-004 and AGT-016~018 are forbidden for this source. Do not display 0.
+schema_version: "1.0"
+profile: langchain-v1
+semantic_mapping_version: "2026-09-22.1"
+requires_versions:
+  langgraph: ">=1.2,<2"
+  langsmith: ">=0.9"
+  langchain_core: ">=1.6,<2"
+source_namespace:
+  strip_prefixes: ["langsmith.metadata.", "langsmith.span.", "gen_ai."]
+  alias_groups:
+    provider: [gen_ai.provider.name, gen_ai.system]
+    model: [gen_ai.request.model, gen_ai.response.model]
+    session:
+      from: langsmith.metadata.session_id
+      reject: [langsmith.trace.session_id]
+    user: [langsmith.metadata.user_id]
+    turn: [langsmith.metadata.turn_id]
+match_rules:
+  - when_attr: ai.metric.id
+    use_attr_value: true
+  - source_name: client.operation.duration
+    match: exact
+    metric_id: RUN-005
+    rename_canonical_to: gen_ai.client.operation.duration
+  - source_name: client.token.usage
+    match: exact
+    on_attr:
+      gen_ai.token.type:
+        input: RUN-011
+        output: RUN-012
+forbidden_metrics: [RUN-004, AGT-016, AGT-017, AGT-018]
+value_formats:
+  gen_ai.tool.definitions: json
+  langgraph_triggers: python_repr
+  langgraph_path: python_repr
+  gen_ai.usage.input_token_details: python_repr
+redaction:
+  mask_value_patterns: [phone, national_id, bank_card, secret]
+  governed_io_keys: [ai.io.prompt, ai.io.response, graph.node.input, graph.node.output]
+session_policy:
+  accept: [langsmith.metadata.session_id]
+  reject: [langsmith.trace.session_id]

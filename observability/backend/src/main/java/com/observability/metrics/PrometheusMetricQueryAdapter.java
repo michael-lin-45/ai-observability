@@ -140,6 +140,9 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         LinkedHashMap<String, String> labels = new LinkedHashMap<>();
         labels.put("metric_id", query.metricId());
         labels.put("window", query.window());
+        if (query.systemKey() != null && !query.systemKey().isBlank()) {
+            labels.put("system_key", query.systemKey());
+        }
         query.tags().forEach((key, value) -> {
             String normalized = key.replace('.', '_');
             if (!LABEL_NAME.matcher(normalized).matches()) {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SettingsPage from '../SettingsPage';
 import { getObsAiInsightsEnabled, setObsAiInsightsEnabled } from '../../lib/obsSettings';
 
@@ -72,4 +72,36 @@ test('关闭后重新打开会回写 true', async () => {
   await waitFor(() => {
     expect(getObsAiInsightsEnabled()).toBe(true);
   });
+});
+
+test('卸载后迟到的设置读取不会写入全局镜像', async () => {
+  let resolveFetch;
+  mocks.fetchSettings.mockReturnValue(new Promise((resolve) => { resolveFetch = resolve; }));
+
+  const view = render(<SettingsPage />);
+  view.unmount();
+
+  await act(async () => {
+    resolveFetch({ collection: {}, storage: {}, aiInsightsEnabled: false });
+  });
+
+  expect(getObsAiInsightsEnabled()).toBe(true);
+});
+
+test('卸载后迟到的设置保存不会广播旧会话的开关值', async () => {
+  mocks.fetchSettings.mockResolvedValue({ collection: {}, storage: {}, aiInsightsEnabled: true });
+  let resolvePatch;
+  mocks.patchSettings.mockReturnValue(new Promise((resolve) => { resolvePatch = resolve; }));
+
+  const view = render(<SettingsPage />);
+  const switchEl = await screen.findByTestId('settings-ai-insights-switch');
+  fireEvent.click(switchEl);
+  await waitFor(() => expect(mocks.patchSettings).toHaveBeenCalledWith({ aiInsightsEnabled: false }));
+  view.unmount();
+
+  await act(async () => {
+    resolvePatch({ collection: {}, storage: {}, aiInsightsEnabled: false });
+  });
+
+  expect(getObsAiInsightsEnabled()).toBe(true);
 });

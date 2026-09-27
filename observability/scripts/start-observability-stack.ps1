@@ -47,6 +47,10 @@ if ($Profile -eq 'prom') {
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $obs = Join-Path $root 'observability'
+$tokenFile = Join-Path $obs 'backend\data\obs-ingest-token.txt'
+if ([string]::IsNullOrWhiteSpace($env:OBS_INGEST_TOKEN) -and (Test-Path $tokenFile)) {
+  $env:OBS_INGEST_TOKEN = (Get-Content -Path $tokenFile -Raw).Trim()
+}
 $logDir = Join-Path $root 'output\audit\observability\stack-logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $pidFile = Join-Path $logDir 'stack-pids.json'
@@ -62,7 +66,7 @@ $script:failedComponents = @()
 $probes = @{
   collector  = @{ Port = 13133; Url = 'http://127.0.0.1:13133/health';      Text = 'Server available|ok|healthy'; JsonPath = $null; JsonVal = $null }
   prometheus = @{ Port = 9091;  Url = 'http://127.0.0.1:9091/-/ready';      Text = $null;                        JsonPath = $null; JsonVal = $null }
-  backend    = @{ Port = 9090;  Url = 'http://127.0.0.1:9090/actuator/health'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
+  backend    = @{ Port = 9092;  Url = 'http://127.0.0.1:9092/actuator/health'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
   agent      = @{ Port = 8080;  Url = 'http://127.0.0.1:8080/actuator/health'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
   frontend   = @{ Port = 8765;  Url = 'http://127.0.0.1:8765/';             Text = $null;                        JsonPath = $null; JsonVal = $null }
 }
@@ -320,6 +324,15 @@ $backendEnv = @{
   'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
   'OBS_PROMETHEUS_ENABLED'  = $env:OBS_PROMETHEUS_ENABLED
 }
+if (-not [string]::IsNullOrWhiteSpace($env:OBS_INGEST_TOKEN)) {
+  $backendEnv['OBS_INGEST_TOKEN'] = $env:OBS_INGEST_TOKEN
+}
+if (-not [string]::IsNullOrWhiteSpace($env:OBS_BOOTSTRAP_ADMIN_USERNAME)) {
+  $backendEnv['OBS_BOOTSTRAP_ADMIN_USERNAME'] = $env:OBS_BOOTSTRAP_ADMIN_USERNAME
+}
+if (-not [string]::IsNullOrWhiteSpace($env:OBS_BOOTSTRAP_ADMIN_PASSWORD)) {
+  $backendEnv['OBS_BOOTSTRAP_ADMIN_PASSWORD'] = $env:OBS_BOOTSTRAP_ADMIN_PASSWORD
+}
 if ($env:OBS_PROMETHEUS_URL) { $backendEnv['OBS_PROMETHEUS_URL'] = $env:OBS_PROMETHEUS_URL }
 # 就绪窗口 240s：实测冷启动约 150s（5s 启动清理 + 10s Web 容器初始化 + 95 项目录装载/SLO 校验），
 # 原先的 120s 会把"已就绪但要等 150s"误判成 [TIMEOUT] 并计入失败汇总。见设计 28 §6 Q11。
@@ -423,7 +436,7 @@ if ($hasFailure) {
 }
 Write-Host "  Collector    : http://127.0.0.1:13133/health"
 if ($Profile -eq 'prom') { Write-Host "  Prometheus   : http://127.0.0.1:9091/-/ready" }
-Write-Host "  backend      : http://127.0.0.1:9090/actuator/health"
+Write-Host "  backend      : http://127.0.0.1:9092/actuator/health"
 Write-Host "  Agent        : http://127.0.0.1:8080/actuator/health (POST /api/bank/chat?sessionId=xxx)"
 Write-Host "  frontend     : http://127.0.0.1:8765/"
 Write-Host "  日志目录      : $logDir"

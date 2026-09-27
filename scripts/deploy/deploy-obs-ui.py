@@ -36,6 +36,7 @@ DIST = os.path.join(REPO, "observability", "frontend", "dist")
 NGINX_DIR = os.path.join(HERE, "nginx")
 CONF = os.path.join(NGINX_DIR, "bank-demo.nginx.conf")
 API_CONF = os.path.join(NGINX_DIR, "bank-demo-api.conf")
+HTTP_CONF = os.path.join(NGINX_DIR, "bank-demo-http.conf")
 OUT = os.path.join(REPO, "tmp", "deploy")
 TGZ = os.path.join(OUT, "obs-ui-dist.tar.gz")
 LOG = os.path.join(OUT, "deploy-obs-ui.txt")
@@ -74,8 +75,8 @@ for token in idx.split('"'):
 has_prefix = "/obs/assets/" in idx
 w("[0] 产物入口 = %s" % (entry or "(未找到)"))
 if WITH_NGINX:
-    if not os.path.exists(CONF) or not os.path.exists(API_CONF):
-        die("缺少 nginx 模板：%s / %s" % (CONF, API_CONF))
+    if not os.path.exists(CONF) or not os.path.exists(API_CONF) or not os.path.exists(HTTP_CONF):
+        die("缺少 nginx 模板：%s / %s / %s" % (CONF, API_CONF, HTTP_CONF))
     conf_text = open(CONF, encoding="utf-8").read()
     w("    nginx 模板 = %s" % ("路径前缀 /obs/" if "location /obs/" in conf_text else "(需人工核对)"))
 if not has_prefix:
@@ -95,7 +96,9 @@ w("[1] packed %.2f MB" % (os.path.getsize(TGZ) / 1048576))
 # ── 2) 上传 ──
 uploads = [(TGZ, "/tmp/obs-ui-dist.tar.gz")]
 if WITH_NGINX:
-    uploads += [(CONF, "/tmp/bank-demo.nginx.conf"), (API_CONF, "/tmp/bank-demo-api.conf")]
+    uploads += [(CONF, "/tmp/bank-demo.nginx.conf"),
+                (API_CONF, "/tmp/bank-demo-api.conf"),
+                (HTTP_CONF, "/tmp/bank-demo-http.conf")]
 for local, remote in uploads:
     r = subprocess.run([SCP, "-q"] + OPTS + [local, "%s:%s" % (HOST, remote)],
                        capture_output=True, text=True, encoding="utf-8",
@@ -120,14 +123,19 @@ steps = [
 if WITH_NGINX:
     steps += [
         "mkdir -p /etc/nginx/snippets",
-        "cp -f /etc/nginx/sites-available/bank-demo /tmp/bank-demo.nginx.bak 2>/dev/null || true",
-        "cp -f /etc/nginx/snippets/bank-demo-api.conf /tmp/bank-demo-api.bak 2>/dev/null || true",
+        "mkdir -p /etc/nginx/conf.d",
+        "rm -f /tmp/bank-demo.nginx.bak /tmp/bank-demo-api.bak /tmp/bank-demo-http.bak",
+        "if [ -e /etc/nginx/sites-available/bank-demo ]; then cp -p /etc/nginx/sites-available/bank-demo /tmp/bank-demo.nginx.bak; fi",
+        "if [ -e /etc/nginx/snippets/bank-demo-api.conf ]; then cp -p /etc/nginx/snippets/bank-demo-api.conf /tmp/bank-demo-api.bak; fi",
+        "if [ -e /etc/nginx/conf.d/bank-demo-http.conf ]; then cp -p /etc/nginx/conf.d/bank-demo-http.conf /tmp/bank-demo-http.bak; fi",
         "install -m 644 -o root -g root /tmp/bank-demo-api.conf /etc/nginx/snippets/bank-demo-api.conf",
+        "install -m 644 -o root -g root /tmp/bank-demo-http.conf /etc/nginx/conf.d/bank-demo-http.conf",
         "install -m 644 -o root -g root /tmp/bank-demo.nginx.conf /etc/nginx/sites-available/bank-demo",
         "if nginx -t 2>&1; then systemctl reload nginx; echo NGINX_RELOAD_OK; "
         "else "
-        "([ -f /tmp/bank-demo.nginx.bak ] && cp -f /tmp/bank-demo.nginx.bak /etc/nginx/sites-available/bank-demo) || true; "
-        "([ -f /tmp/bank-demo-api.bak ] && cp -f /tmp/bank-demo-api.bak /etc/nginx/snippets/bank-demo-api.conf) || true; "
+        "if [ -e /tmp/bank-demo.nginx.bak ]; then cp -p /tmp/bank-demo.nginx.bak /etc/nginx/sites-available/bank-demo; else rm -f /etc/nginx/sites-available/bank-demo; fi; "
+        "if [ -e /tmp/bank-demo-api.bak ]; then cp -p /tmp/bank-demo-api.bak /etc/nginx/snippets/bank-demo-api.conf; else rm -f /etc/nginx/snippets/bank-demo-api.conf; fi; "
+        "if [ -e /tmp/bank-demo-http.bak ]; then cp -p /tmp/bank-demo-http.bak /etc/nginx/conf.d/bank-demo-http.conf; else rm -f /etc/nginx/conf.d/bank-demo-http.conf; fi; "
         "echo NGINX_TEST_FAILED_ROLLED_BACK; exit 1; fi",
     ]
 

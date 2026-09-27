@@ -1,0 +1,65 @@
+# openJiuwen high-code collector. Same tier-4 mask as config-demo.yaml.
+# The dev-stable web process must set OTEL_ENABLED=true, OTEL_EXPORTER_TYPE=otlp,
+# OTEL_SERVICE_NAME=jiuwenclaw, OTEL_SAMPLE_RATE=1.0, and keep OTEL_REDACT_* false.
+# This file does not enable those defaults.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  transform/content_mask:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - replace_pattern(attributes["gen_ai.input.messages"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["gen_ai.tool.result"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.prompt"], "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+
+  resource/environment:
+    attributes:
+      - key: deployment.environment.name
+        value: demo
+        action: insert
+      - key: service.version
+        value: "1.0.0"
+        action: insert
+
+  batch:
+    timeout: 5s
+    send_batch_size: 1024
+    send_batch_max_size: 2048
+
+exporters:
+  otlp_http/json_backend:
+    endpoint: http://127.0.0.1:9090
+    encoding: json
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch]
+      exporters: [otlp_http/json_backend]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/environment, batch]
+      exporters: [otlp_http/json_backend]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch]
+      exporters: [otlp_http/json_backend]

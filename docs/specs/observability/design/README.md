@@ -1,6 +1,6 @@
 # AI 业务可观测开发设计包
 
-版本：v1.1（2026-09-12），索引页更新 2026-09-22
+版本：v1.3（2026-09-27）
 
 > **⚠️ 施工前必读 `00-现行口径与作废条款索引-0922.md`**：本目录内多份文档按时间累积，早期结论部分已被更新（如内容策略三档 → 档④、`52 §B1` Java 常量 → profile、`§B2` 一刀切准入 → 台账）。**读到本表/索引中标为"已作废"的表述即视为过期文本**，以实现索引与最新编号文档为准。若你正在改某处口径，**同一批必须更新该索引**。
 
@@ -12,11 +12,13 @@
 3. 本目录开发设计（**编号大者优先**，`60` 的可行性裁决晚于 `50`/`59` 的效果判断；`55`/`56` 晚于 `51`/`52` 的中台落点）；
 4. 现有实现细节。
 
+> **OpenJiuwen 专项入口（2026-09-27）**：事实先读 `70`，正式总体/详设读 `71/72`，共享 T0 读 `55/56`，效果判据读 `60` v1.3。`51/52/59` 是早期 Python 高码专项，保留历史与局部实现参考，不再单独代表七仓现行方案。
+
 ## 文件索引
 
 | 文件 | 直接用途 |
 |---|---|
-| `00-现行口径与作废条款索引-0922.md` | **施工前必读 · 议题级口径归属**：现行权威文档表、R-1~R-7 已作废表述→现行替代（内容策略档④、`OTEL_REDACT_*` 保持 False、撤销正文删键、映射改 profile、准入一刀切误杀、恒真 CI 断言、environment `upsert`→`insert`）、I-1~I-6 不变式、四平台能力速查（LangChain 只产 traces / LangGraph 拓扑仍须取 API / openJiuwen 6 条无映射 / Dify 采样 0.1）、编号规则 |
+| `00-现行口径与作废条款索引-0922.md` | **施工前必读 · 议题级口径归属**：现行权威文档表、R-1~R-23（含 R-17b）作废表述→现行替代、I-1~I-9 不变式、跨框架事实速查、编号规则；最新两项为 Lifecycle/Terminal 公共 SPI 与 Langfuse/Tempo 可选 Trace Sink |
 | `01-开发架构与模块边界.md` | 约束模块职责、依赖方向、Span Owner、运行 profile 和实施顺序 |
 | `02-接口与事件契约.md` | 固定 SessionEvent、查询 API、状态码、幂等和兼容规则 |
 | `03-数据模型与信创适配设计.md` | 固定逻辑表、索引、留存、加密与数据库方言隔离边界 |
@@ -52,11 +54,14 @@
 | `57-LangChain与LangGraph业务系统适配-总体设计-0922.md` | **二期总体设计**：决定性事实（`langsmith[otel]` **只产 traces**、token 是 span attribute 故 spanmetrics 派生不出、**TTFT 不可得**、`langsmith.trace.session_id` 是 project 不是会话、采样默认 100% 真丢点在队列溢出）+ LangGraph 的 5 个节点键/HITL join key/`checkpoint_ns` 分层与**PULL 边无源节点**限制；五项交付物（profile、**指标 recorder**、collector、Session+HITL 关联、拓扑采集器）；五能力×两形态可得性表（链路追踪按 `60` N5 降为 🔶）；L0-L5 门；49-72 pd；风险 LC1-LC9 |
 | `58-LangChain与LangGraph业务系统适配-开发详细设计-0922.md` | **二期详设**：`adapters/langchain-py/` 包结构与配置全表（禁依赖 SDK 默认值、`requires_versions` 与 lock 互校）、recorder instrument↔目录 ID 对照与四条纪律（单记录方/`usage` 缺失不产 0 点/成本自算/基数闸门）、`langchain-v1.yaml` 全文（命名空间剥离 + `python_repr` + `forbidden_metrics`）、Session 15 字段与 HITL `(thread_id,checkpoint_ns,task_id)` 关联、拓扑 `get_graph(xray=True).to_json()` + `path_map` 强制断言 + 骨架⊕实测合流算法、**D-0 必做改 kind 判定与工具键**、Demo 五形态双模载体、10 条完成判据、DD-L1~L6 |
 | `59-openJiuwen适配增量-验证载体与低码跟踪-总体设计-0922.md` | **一期 openJiuwen 增量确认件**（不重做 `51`/`52`）：验证载体定案（直接用 dev-stable 本体，`jiuwenswarm chat` 最短路径、`jiuwenbox` 与 `examples/` 均排除、**不建 `stable-obs` 分支**）、遥测默认值实测（`OTEL_ENABLED=False`/`OTEL_EXPORTER_TYPE="none"`/`OTEL_SERVICE_NAME="jiuwenclaw"` 须注册否则全落 UNKNOWN；**`OTEL_SAMPLE_RATE` 默认 1.0，排除 Dify 式丢数陷阱**）、★对账基准实算（对方 e2e 21 条清单 = 内核命中 3 + profile 可亮 10 + 待登记 2 + **6 条无映射缺口**）、对 `52 §B1`/`§B2` 两处回写、低码 SwarmFlow 三条改造与 P12 接口对接、G-T0a/G-T0b/G-对账三门。**§4.1 三条作废映射已按 `60` N2/N8 从 YAML 删除并改写**（不再"保留作对照"）|
-| `60-四核心功能跨框架落地可行性-总体设计-0922.md` | **四功能可行性验收基线**（v1.2）：总览 / 指标全景 / 会话回放 / 链路 × 各框架。大屏确定可亮 1/13。§0.1 说明只看本文即可判断能否落地；§0.2 吸收了 `51`/`55` 仍有效的契约与不变式。写代码时 T0 仍看 `55`/`56`，openJiuwen 扩展包仍看 `51`/`52`，LangChain 看 `57`/`58` |
+| `60-四核心功能跨框架落地可行性-总体设计-0922.md` | **四功能可行性验收基线**（v1.3）：总览 / 指标全景 / 会话回放 / 链路 × 各框架；低码已按路线 A 重算。写代码时 T0 看 `55/56`，OpenJiuwen 七仓看 `71/72`（早期 Python 扩展细节可回看 `51/52`），LangChain 看 `57/58` |
+| `70-openJiuwen可观测取证总集-0927.md` | **七仓事实权威**：仓/分支/版本/fetch 四元组、Python/Java/低码能力、分支代次、D-01~D-56、待裁决与挂账；`62`~`66` 已退休为占位 |
+| `71-openJiuwen七仓AI业务可观测整合-总体设计-0927.md` | **OpenJiuwen 现行正式总体 Spec v1.1**：契约中枢 + 遥测/可靠事实双平面；Lifecycle Source/Terminal Outcome 公共 SPI（finance/icbc 仅首批 Profile）；可选 Langfuse/Tempo fan-out Trace Sink；五页面复用、能力归属、分期与 OJ-V1~V14 |
+| `72-openJiuwen七仓AI业务可观测整合-开发详细设计-0927.md` | **七仓代码级详设 v1.1**：Compatibility BOM、flavor profile、canonical envelope/reliable fact、公共 lifecycle/terminal 合同、Python/Java/Studio adapter、external sink registry/projection/ledger、query correctness、AI 洞察证据合同 |
 
-> 编号说明：`57`/`58` = 二期 LangChain/LangGraph 总体设计与详设（2026-09-22 已出稿，按 `60` §0 N2/N5/N8 与 §12 对齐）；`60` 是四功能可行性裁决，冲突时优先于 `50`/`59` 的效果判断。`61` = P13 外部指标补齐通道规范（只定义不采集，**活文档、不在退休范围**）。`62`/`63`/`64`/`65`/`66` = openJiuwen 取证系列（`62` Python 三仓 · `63` Java 两仓 · `64` 末两仓 `agent-runtime-java`+`agent-studio` 与低码通道翻案 · `65` **分支维度**：`agent-core-java@finance` 与 `agent-runtime-java@icbc_shanghai` 工行版 + 可施工埋点落点 · `66` 分支全景与「双线」对比）——**★2026-09-27 五份已全部退休为 7 行占位文件，正文并入 `70`**：概念口径（结论 / 编号 / 方向 / 四元组落笔）**以 `70` 为准**，逐文件行号级证据读 git `7fe93c0` 或 `tmp/debug/retired-0927/`（占位文件内含"正文落点→`70 §x`"映射）。全局口径以 `00` 为准。**下一个可用号 = `71`**（`67`~`69` 未占用；新增文档须在 `00 §5` 续登记）。
+> 编号说明：`57`/`58` = 二期 LangChain/LangGraph 总体设计与详设；`60` = 四核心功能效果裁决；`61` = P13 规范；`62`~`66` 已退休并入 `70`；`70` = 七仓事实层；`71/72` = OpenJiuwen 七仓现行总体 Spec/详设。全局口径以 `00` 为准。**下一个可用号 = `73`**。
 
-配套测试资产位于 `docs/tests/observability/`：openJiuwen 迁移的测试方案与 **99** 条用例（2026-09-22 随档④由 97 条改版，TC-SEC 扩为 18 条含 4 条反向断言）见 `手机银行助手迁移openJiuwen-观测测试方案/测试用例-0921.md`；T0 的测试方案与 **133** 条用例 / **16** 组（P0 **82** · P1 **50** · P2 **1**；演进：0922 首版 80 条 / 10 组 → 0926 随 `56 §B7` 增 TC-KEY 组 10 条 → **0927 随 DD-20~DD-25 与 I-7/I-8 增 43 条**：TC-CODE 9 / TC-MODE 8 / TC-SKEW 8 / TC-LCSEC 8 / TC-GATE 9 / KEY-11 1）见 `多系统并存与语义映射配置化-测试方案/测试用例-0922.md`；二期 LangChain/LangGraph 的测试方案与 **140** 条用例见 `LangChain与LangGraph适配-测试方案/测试用例-0922.md`（验收编号与 `60` §12 的 V-* 对齐，不另起一套）。正式测试结论只能写入后续生成的测试报告，报告模板中的状态不得预填为“通过”。
+配套测试资产位于 `docs/tests/observability/`：OpenJiuwen 七仓现行专项测试为 `openJiuwen七仓AI业务可观测整合-测试方案/测试用例-0927.md`，**90 条/15 组（P0 60/P1 30）**；其中 OJ-STUDIO 为二期，OJ-SINK 仅在选择可选 external sink 时纳入准出。旧 `手机银行助手迁移openJiuwen-*` **99 条**为早期 Python 迁移历史资产，统计时不得与新套件重复相加。共享 T0 为 **133 条/16 组（P0 82/P1 50/P2 1）**；二期 LangChain/LangGraph 为 **140 条**。正式结论只能写入后续测试报告，状态不得预填“通过”。
 
 ## 开发入口
 

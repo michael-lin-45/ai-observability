@@ -29,6 +29,7 @@ function normalizeBasename(value) {
 function permissionsOf(subject) {
   if (subject == null) return null;
   if (Array.isArray(subject)) return new Set(subject);
+  if (subject.isLegacy === true) return null;
   return new Set(subject.permissions || subject.user?.permissions || []);
 }
 
@@ -57,8 +58,16 @@ export function filterAccessibleRoutes(routes = [], subject = {}) {
 }
 
 export function getFirstAccessibleRoute(routes = [], subject = {}) {
-  return filterAccessibleRoutes(routes, subject).find((route) => route.path !== '/')
-    || filterAccessibleRoutes(routes, subject)[0]
+  const accessible = filterAccessibleRoutes(routes, subject);
+  // A manifest entry with component:null is an explicit future placeholder.
+  // Test-only route objects may omit component altogether, so preserve their
+  // model semantics while excluding null placeholders from root selection.
+  const renderable = accessible.filter((route) => (
+    route.component !== null
+    && (route.component !== undefined || !Object.prototype.hasOwnProperty.call(route, 'component'))
+  ));
+  return renderable.find((route) => route.path !== '/')
+    || renderable[0]
     || { path: '/dashboard' };
 }
 
@@ -90,4 +99,3 @@ export function currentBasename() {
   const base = (import.meta.env?.BASE_URL || '/').replace(/\/+$/, '');
   return base || '/';
 }
-

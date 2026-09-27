@@ -31,6 +31,9 @@ public class SpanEntity {
     @Column(name = "service_name", length = 64)
     private String serviceName;
 
+    @Column(name = "system_key", nullable = false, length = 64)
+    private String systemKey = "mbank-demo";
+
     @Column(name = "operation_name", length = 256)
     private String operationName;
 
@@ -57,8 +60,24 @@ public class SpanEntity {
      * 20260828: 4096 → TEXT（治理通道完整 prompt 含 [SYSTEM] 系统提示词 6KB+，
      * VARCHAR(4096) 会 22001 拒写；schema.sql 已同步 ALTER TABLE）
      */
-    @Column(columnDefinition = "TEXT")
+    @Column(columnDefinition = "CLOB")
     private String attributes;
+
+    @Lob
+    @Column(name = "io_prompt_masked")
+    private String ioPromptMasked;
+
+    @Lob
+    @Column(name = "io_response_masked")
+    private String ioResponseMasked;
+
+    @Lob
+    @Column(name = "graph_node_input")
+    private String graphNodeInput;
+
+    @Lob
+    @Column(name = "graph_node_output")
+    private String graphNodeOutput;
 
     public SpanEntity() {}
 
@@ -78,6 +97,9 @@ public class SpanEntity {
 
     public String getServiceName() { return serviceName; }
     public void setServiceName(String serviceName) { this.serviceName = serviceName; }
+
+    public String getSystemKey() { return systemKey; }
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
 
     public String getOperationName() { return operationName; }
     public void setOperationName(String operationName) { this.operationName = operationName; }
@@ -99,4 +121,13 @@ public class SpanEntity {
 
     public String getAttributes() { return attributes; }
     public void setAttributes(String attributes) { this.attributes = attributes; }
+
+    public String getIoPromptMasked() { return ioPromptMasked; }
+    public void setIoPromptMasked(String ioPromptMasked) { this.ioPromptMasked = ioPromptMasked; }
+    public String getIoResponseMasked() { return ioResponseMasked; }
+    public void setIoResponseMasked(String ioResponseMasked) { this.ioResponseMasked = ioResponseMasked; }
+    public String getGraphNodeInput() { return graphNodeInput; }
+    public void setGraphNodeInput(String graphNodeInput) { this.graphNodeInput = graphNodeInput; }
+    public String getGraphNodeOutput() { return graphNodeOutput; }
+    public void setGraphNodeOutput(String graphNodeOutput) { this.graphNodeOutput = graphNodeOutput; }
 }

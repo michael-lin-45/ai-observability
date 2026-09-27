@@ -10,7 +10,7 @@
    修复前候选池 cap 会截断 totalElements（实测 65 vs 138），会让「下一条」提前变灰。
 5) 断言 URL 一律用 urlencode 拼（手写 +08:00 会被 %%2B 编码吃掉并静默回落到默认窗）。
 
-本脚本在**云端**用 python3 跑（obs-backend 只监听 127.0.0.1:9090）。
+本脚本在**云端**用 python3 跑（业务 API 监听 127.0.0.1:9090，管理探针监听 127.0.0.1:9092）。
 """
 import json
 import sys
@@ -18,6 +18,7 @@ import urllib.parse
 import urllib.request
 
 BASE = "http://127.0.0.1:9090"
+MANAGEMENT_BASE = "http://127.0.0.1:9092"
 FAILS = []
 
 
@@ -45,7 +46,9 @@ def times_of(page):
 
 
 print("=== A. 健康 ===")
-health, _ = get("/actuator/health")
+with urllib.request.urlopen(MANAGEMENT_BASE + "/actuator/health", timeout=120) as response:
+    health_body = json.loads(response.read().decode("utf-8"))
+health = health_body.get("data") if isinstance(health_body, dict) and "data" in health_body else health_body
 print("  status=%s db=%s redis=%s" % (health.get("status"),
                                      (health.get("components", {}).get("db") or {}).get("status"),
                                      (health.get("components", {}).get("redis") or {}).get("status")))

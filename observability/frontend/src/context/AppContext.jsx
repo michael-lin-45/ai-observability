@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useReducer } from 'react';
 import { fetchSettings } from '../api/client';
-import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSettings';
+import { setObsRedactUserData } from '../lib/obsSettings';
 
 const AppContext = createContext();
 
@@ -42,8 +42,6 @@ export function AppProvider({ children }) {
       .then((data) => {
         const on = !!(data?.redactUserData ?? data?.collection?.redactUserData);
         setObsRedactUserData(on);
-        // 缺字段一律视为开启（保持现状），避免后端未升级时误隐藏 AI 洞察。
-        setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
       })
       .catch(() => {});
   }, []);

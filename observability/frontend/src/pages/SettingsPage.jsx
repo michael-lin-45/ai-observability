@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Card from 'antd/es/card';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
@@ -24,19 +24,32 @@ const { Title, Paragraph } = Typography;
 function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState(null);
+  const mounted = useRef(false);
+  const requestGeneration = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      requestGeneration.current += 1;
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
+    const request = ++requestGeneration.current;
     setLoading(true);
     try {
       const data = await fetchSettings();
+      if (!mounted.current || request !== requestGeneration.current) return;
       setSettings(data);
       setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData));
       setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
     } catch (err) {
+      if (!mounted.current || request !== requestGeneration.current) return;
       console.error('Failed to load settings:', err);
       // Keep settings as null — render empty state
     } finally {
-      setLoading(false);
+      if (mounted.current && request === requestGeneration.current) setLoading(false);
     }
   }, []);
 
@@ -50,21 +63,27 @@ function SettingsPage() {
   const aiInsightsEnabled = settings?.aiInsightsEnabled !== false;
 
   const onRedactChange = async (checked) => {
+    const request = ++requestGeneration.current;
     try {
       const data = await patchSettings({ redactUserData: checked });
+      if (!mounted.current || request !== requestGeneration.current) return;
       setSettings(data);
       setObsRedactUserData(!!(data?.redactUserData ?? checked));
     } catch (err) {
+      if (!mounted.current || request !== requestGeneration.current) return;
       console.error('Failed to update redact setting:', err);
     }
   };
 
   const onAiInsightsChange = async (checked) => {
+    const request = ++requestGeneration.current;
     try {
       const data = await patchSettings({ aiInsightsEnabled: checked });
+      if (!mounted.current || request !== requestGeneration.current) return;
       setSettings(data);
       setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
     } catch (err) {
+      if (!mounted.current || request !== requestGeneration.current) return;
       console.error('Failed to update AI insights setting:', err);
     }
   };

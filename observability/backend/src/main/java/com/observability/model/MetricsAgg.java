@@ -21,6 +21,9 @@ public class MetricsAgg {
     @Column(name = "metric_name", nullable = false, length = 128)
     private String metricName;
 
+    @Column(name = "system_key", nullable = false, length = 64)
+    private String systemKey = "mbank-demo";
+
     /** JSON 标签，如 {"intent":"TRANSFER","model":"qwen-plus"} */
     @Column(length = 512)
     private String tags;
@@ -51,6 +54,9 @@ public class MetricsAgg {
 
     public String getMetricName() { return metricName; }
     public void setMetricName(String metricName) { this.metricName = metricName; }
+
+    public String getSystemKey() { return systemKey; }
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
 
     public String getTags() { return tags; }
     public void setTags(String tags) { this.tags = tags; }

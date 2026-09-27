@@ -57,6 +57,9 @@ public final class AuthVersionFilter extends OncePerRequestFilter {
         }
         if (user == null || !user.isEnabled() || user.getAuthVersion() != principal.getAuthVersion()) {
             invalidate(request, principal);
+            if (SessionCookieSupport.hasSessionCookie(request)) {
+                SessionCookieSupport.clearSessionCookie(response);
+            }
             responseWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED, 401001, "AUTH_REQUIRED");
             return;
         }

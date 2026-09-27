@@ -30,7 +30,10 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const user = await auth.login(username, password);
-      const subject = { permissions: user?.permissions || auth.permissions || [], featureFlags: { aiInsights: true } };
+      const subject = {
+        permissions: user?.permissions || auth.permissions || [],
+        featureFlags: user?.featureFlags || auth.featureFlags || { aiInsights: false },
+      };
       if (user?.mustChangePassword) {
         navigate('/change-password', { replace: true });
         return;

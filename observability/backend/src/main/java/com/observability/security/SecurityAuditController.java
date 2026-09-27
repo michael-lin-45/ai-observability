@@ -4,6 +4,7 @@ import com.observability.dto.ApiResponse;
 import com.observability.security.dto.PageResponse;
 import com.observability.security.dto.SecurityAuditResponse;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +23,7 @@ public class SecurityAuditController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('OBS_SECURITY_AUDIT_READ')")
     public ApiResponse<PageResponse<SecurityAuditResponse>> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,

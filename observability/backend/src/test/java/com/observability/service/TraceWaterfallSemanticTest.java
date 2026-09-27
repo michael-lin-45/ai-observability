@@ -59,6 +59,55 @@ class TraceWaterfallSemanticTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void genAiToolAndAgentEnterWaterfallUnrecognizedStaysOnTheTree() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String toolAttrs = mapper.writeValueAsString(Map.of(
+                "gen_ai.span.type", "tool",
+                "gen_ai.tool.name", "balance",
+                "gen_ai.operation.name", "execute_tool",
+                "gen_ai.input.messages", "[{\"role\":\"user\",\"content\":\"查一下余额\"}]",
+                "gen_ai.usage.input_tokens", "11",
+                "gen_ai.usage.output_tokens", "4"));
+        String agentAttrs = mapper.writeValueAsString(Map.of("gen_ai.span.type", "agent"));
+        SpanRepository spans = mock(SpanRepository.class);
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE_ID)).thenReturn(List.of(
+                span("root", null, "POST /api/bank/chat", "SERVER", 0, 1200, "{}"),
+                span("tool", "root", "balance", "INTERNAL", 10, 400, toolAttrs),
+                span("agent", "root", "planner", "INTERNAL", 20, 300, agentAttrs),
+                span("noise", "root", "healthcheck", "INTERNAL", 30, 5, "{}")));
+        TraceQueryService service = new TraceQueryService(
+                spans, mock(SessionRepository.class), mock(SessionTurnRepository.class),
+                mock(RedisMetricsService.class), mapper);
+
+        TraceDetailVO detail = service.getTraceDetail(TRACE_ID);
+        List<String> waterfallKinds = new ArrayList<>();
+        for (Object entry : detail.getWaterfallSpans()) {
+            waterfallKinds.add((String) ((Map<String, Object>) entry).get("spanKind"));
+        }
+        assertThat(waterfallKinds).contains("TOOL", "AGENT").doesNotContain("OTHER");
+
+        SpanNodeVO noise = findSpan(detail.getSpanTree(), "noise");
+        assertThat(noise).isNotNull();
+        assertThat(noise.getSpanKind()).isEqualTo("OTHER");
+
+        SpanNodeVO tool = findSpan(detail.getSpanTree(), "tool");
+        assertThat(tool.getSpanKind()).isEqualTo("TOOL");
+        assertThat(tool.getTokenBreakdown().getInputTokens()).isEqualTo(11);
+        assertThat(tool.getTokenBreakdown().getOutputTokens()).isEqualTo(4);
+    }
+
+    private static SpanNodeVO findSpan(List<SpanNodeVO> nodes, String spanId) {
+        if (nodes == null) return null;
+        for (SpanNodeVO node : nodes) {
+            if (spanId.equals(node.getSpanId())) return node;
+            SpanNodeVO child = findSpan(node.getChildren(), spanId);
+            if (child != null) return child;
+        }
+        return null;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void waterfallLabelsAreGenericOperationNames() {
         TraceQueryService service = serviceWithGraphTrace(List.of());
 

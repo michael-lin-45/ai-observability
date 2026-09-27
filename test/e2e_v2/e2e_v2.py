@@ -7,27 +7,107 @@ e2e_v2.py — 可观测平台第二轮 E2E 断言套件（按模块）
 """
 import argparse
 import json
+import os
 import time
+import urllib.parse
 import urllib.request
 import urllib.error
 
 RESULTS = []
 
 
-def req(url, timeout=60, headers=None, data=None, method="GET"):
+def req(url, timeout=60, headers=None, data=None, method="GET", return_headers=False):
     r = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 本机直连，不走代理
     try:
         with opener.open(r, timeout=timeout) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8"))
+            result = resp.status, json.loads(resp.read().decode("utf-8"))
+            return (*result, resp.headers) if return_headers else result
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
         try:
-            return e.code, json.loads(body)
+            result = e.code, json.loads(body)
         except Exception:
-            return e.code, {"raw": body[:200]}
+            result = e.code, {"raw": body[:200]}
+        return (*result, e.headers) if return_headers else result
     except Exception as e:
-        return -1, {"error": repr(e)}
+        result = -1, {"error": repr(e)}
+        return (*result, None) if return_headers else result
+
+
+def _cookies_from_header(header):
+    cookies = {}
+    for item in (header or "").split(";"):
+        name, separator, value = item.strip().partition("=")
+        if separator and name:
+            cookies[name] = value
+    return cookies
+
+
+def _cookies_from_response(headers):
+    cookies = {}
+    if headers is None:
+        return cookies
+    for value in headers.get_all("Set-Cookie", []):
+        pair = value.split(";", 1)[0]
+        name, separator, cookie_value = pair.partition("=")
+        if not separator or not name:
+            continue
+        if cookie_value:
+            cookies[name] = cookie_value
+        else:
+            cookies.pop(name, None)
+    return cookies
+
+
+def _cookie_header(cookies):
+    return "; ".join(f"{name}={value}" for name, value in cookies.items())
+
+
+def authenticated_session(base, username, password):
+    """Return a cookie + CSRF header for the session-level CSAT contract.
+
+    Credentials are supplied by the caller's environment and are never
+    printed. This is deliberately separate from answer-level public feedback:
+    the payload below has no messageId and must stay on the authenticated
+    Session Replay endpoint.
+    """
+    csrf_code, csrf_body, csrf_headers = req(
+        f"{base}/api/v1/auth/csrf", return_headers=True)
+    token = ((csrf_body.get("data") or {}).get("token")
+             if isinstance(csrf_body, dict) else None)
+    if csrf_code != 200 or not token:
+        return None, f"csrf bootstrap failed (HTTP {csrf_code})"
+
+    cookies = _cookies_from_response(csrf_headers)
+    login_headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Cookie": _cookie_header(cookies),
+        "X-XSRF-TOKEN": token,
+    }
+    login_code, _, login_response_headers = req(
+        f"{base}/api/v1/auth/login",
+        headers=login_headers,
+        data=urllib.parse.urlencode({"username": username, "password": password}).encode(),
+        method="POST",
+        return_headers=True,
+    )
+    if login_code != 200:
+        return None, f"login failed (HTTP {login_code})"
+
+    cookies.update(_cookies_from_response(login_response_headers))
+    refreshed_code, refreshed_body, refreshed_headers = req(
+        f"{base}/api/v1/auth/csrf",
+        headers={"Cookie": _cookie_header(cookies)},
+        return_headers=True,
+    )
+    refreshed_token = ((refreshed_body.get("data") or {}).get("token")
+                       if isinstance(refreshed_body, dict) else None)
+    if refreshed_code != 200 or not refreshed_token:
+        return None, f"csrf refresh failed (HTTP {refreshed_code})"
+    cookies.update(_cookies_from_response(refreshed_headers))
+    cookies["XSRF-TOKEN"] = refreshed_token
+    return {"Cookie": _cookie_header(cookies), "X-XSRF-TOKEN": refreshed_token}, None
 
 
 def check(case_id, name, cond, detail=""):
@@ -41,6 +121,10 @@ def main():
     ap.add_argument("--base", default="http://127.0.0.1:9090")
     ap.add_argument("--prom", default="http://127.0.0.1:9091")
     ap.add_argument("--agent", default="http://127.0.0.1:8080")
+    ap.add_argument("--auth-username", default=os.environ.get("OBS_E2E_USERNAME", ""),
+                    help="Session Replay CSAT 用户名（默认读取 OBS_E2E_USERNAME）")
+    ap.add_argument("--auth-password", default=os.environ.get("OBS_E2E_PASSWORD", ""),
+                    help="Session Replay CSAT 密码（默认读取 OBS_E2E_PASSWORD，不回显）")
     args = ap.parse_args()
     B, P, A = args.base, args.prom, args.agent
 
@@ -83,11 +167,19 @@ def main():
     if content:
         sid = content[0].get("sessionId")
         payload = json.dumps({"sessionId": sid, "rating": "satisfied", "reason": "E2E"}).encode()
-        c1, r1 = req(f"{B}/api/v1/ai/satisfaction", data=payload,
-                     headers={"Content-Type": "application/json"}, method="POST")
-        c2, r2 = req(f"{B}/api/v1/ai/satisfaction", data=payload,
-                     headers={"Content-Type": "application/json"}, method="POST")
-        check("M2-06", "满意度可提交且幂等", c1 in (200, 201, 409) and c2 in (200, 201, 409), f"{c1},{c2}")
+        auth_headers, auth_error = authenticated_session(
+            B, args.auth_username, args.auth_password)
+        if auth_headers is None:
+            check("M2-06", "满意度可提交且幂等", False,
+                  f"NOT_RUN: {auth_error}; set OBS_E2E_USERNAME/OBS_E2E_PASSWORD")
+        else:
+            auth_headers = {**auth_headers, "Content-Type": "application/json"}
+            c1, r1 = req(f"{B}/api/v1/ai/satisfaction", data=payload,
+                         headers=auth_headers, method="POST")
+            c2, r2 = req(f"{B}/api/v1/ai/satisfaction", data=payload,
+                         headers=auth_headers, method="POST")
+            check("M2-06", "满意度可提交且幂等",
+                  c1 in (200, 201, 409) and c2 in (200, 201, 409), f"{c1},{c2}")
 
     # ─────────────── M3 Trace ───────────────
     code, tr = req(f"{B}/api/v1/traces?page=0&size=10")

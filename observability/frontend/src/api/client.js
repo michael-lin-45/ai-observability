@@ -107,9 +107,10 @@ client.interceptors.response.use(
     const status = error?.response?.status;
     if (status === 401 && !isAuthEndpoint(error.config) && authSessionInvalidator && !authInvalidationInFlight) {
       authInvalidationInFlight = true;
-      Promise.resolve(authSessionInvalidator(error)).finally(() => {
-        authInvalidationInFlight = false;
-      });
+      // Keep the gate closed until AuthContext explicitly resets it after a
+      // fresh login/logout. A fast resolver here must not let a burst of 401s
+      // enqueue multiple redirects in the same session.
+      Promise.resolve(authSessionInvalidator(error)).catch(() => {});
     }
     return Promise.reject(error);
   }
@@ -207,9 +208,14 @@ export function fetchSatisfaction(params = {}) {
   return client.get('/ai/satisfaction', { params });
 }
 
-/** 提交满意度评价 — POST /ai/satisfaction */
+/** 会话级 Session Replay 评价 — 认证 Session + CSRF + OBS_SESSION_READ。 */
 export function submitSatisfaction(data) {
   return client.post('/ai/satisfaction', data);
+}
+
+/** 回答级公开评价 — 严格要求 messageId，不得降级为会话级评价。 */
+export function submitAnswerFeedback(data) {
+  return client.post('/public/answer-feedback', data);
 }
 
 // ── Insights Engine API（诊断驾驶舱 / 智能洞察 T-H 数据源）──
@@ -323,9 +329,9 @@ export function fetchRecentInsightAudits() {
 
 // ── Business Events API（V23 M1/M2 真实业务埋点）──
 
-/** 业务埋点入库 — POST /business-events */
+/** 业务埋点入库 — POST /public/business-events */
 export function ingestBusinessEvent(data) {
-  return client.post('/business-events', data);
+  return client.post('/public/business-events', data);
 }
 
 /** 业务事件计数 — GET /business-events/count?event=&from=&to= */

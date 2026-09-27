@@ -43,6 +43,6 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, Long> {
     long countEnabledUsersByRoleCode(@Param("code") String code);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select distinct u from AuthUser u join u.roles r where r.id = :roleId")
+    @Query("select distinct u from AuthUser u join u.roles r where r.id = :roleId order by u.id asc")
     List<AuthUser> findUsersByRoleIdForUpdate(@Param("roleId") Long roleId);
 }

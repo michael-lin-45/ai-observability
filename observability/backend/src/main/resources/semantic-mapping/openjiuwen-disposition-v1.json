@@ -1,0 +1,212 @@
+{
+  "schema_version": "1.0",
+  "profile": "openjiuwen-v1",
+  "source_snapshot": {
+    "repository": "jiuwenswarm",
+    "branch": "dev-stable",
+    "commit": "c5f8031226e29a4f10ea9e52999719d488839f5e",
+    "version": "0.2.3",
+    "path": "jiuwenswarm/telemetry/metrics.py",
+    "evidence": "docs/specs/observability/design/70-openJiuwen可观测取证总集-0927.md §2.5 B2"
+  },
+  "mapping_summary": {
+    "source_metric_rows": 21,
+    "profile_mapped_rows": 8,
+    "profile_unmapped_rows": 13,
+    "profile_mapping_cases": 9
+  },
+  "metrics": [
+    {
+      "name": "jiuwenclaw.request.duration",
+      "kind": "histogram",
+      "unit": "s",
+      "disposition": "WAITING_CATALOG_ID",
+      "rationale": "R-10 forbids reusing the retired request-duration target; keep unmapped until a governed catalog ID is registered.",
+      "evidence": ["00 §2 R-10", "70 §2.5 B2 row 1"],
+      "profile_expectations": []
+    },
+    {
+      "name": "jiuwenclaw.request.count",
+      "kind": "counter",
+      "unit": "{request}",
+      "disposition": "MAPPED",
+      "rationale": "Request count maps to the existing REL-016 catalog definition.",
+      "evidence": ["70 §2.5 B2 row 2"],
+      "profile_expectations": [{"attributes": {}, "metric_id": "REL-016", "fixed_tags": {}}]
+    },
+    {
+      "name": "jiuwenclaw.request.error.count",
+      "kind": "counter",
+      "unit": "{request}",
+      "disposition": "MAPPED",
+      "rationale": "Error count is represented as RUN-002 with result=error; it is not a success-ratio denominator.",
+      "evidence": ["70 §2.5 B2 row 3", "60 §12"],
+      "profile_expectations": [{"attributes": {}, "metric_id": "RUN-002", "fixed_tags": {"result": "error"}}]
+    },
+    {
+      "name": "jiuwenclaw.agent.duration",
+      "kind": "histogram",
+      "unit": "s",
+      "disposition": "WAITING_CATALOG_ID",
+      "rationale": "No governed duration ID is assigned; do not guess or reuse a neighboring duration metric.",
+      "evidence": ["70 §2.5 B2 row 4", "60 N8"],
+      "profile_expectations": []
+    },
+    {
+      "name": "gen_ai.client.operation.duration",
+      "kind": "histogram",
+      "unit": "s",
+      "disposition": "MAPPED",
+      "rationale": "Operation duration maps to RUN-005 using the profile's seconds-to-milliseconds conversion contract.",
+      "evidence": ["70 §2.5 B2 row 5", "70 D-20"],
+      "profile_expectations": [{"attributes": {}, "metric_id": "RUN-005", "fixed_tags": {}}]
+    },
+    {
+      "name": "gen_ai.client.operation.count",
+      "kind": "counter",
+      "unit": "{call}",
+      "disposition": "UNMAPPED_REQUIRES_CATALOG_DECISION",
+      "rationale": "The source counter has no approved target metric ID in the current catalog/profile.",
+      "evidence": ["70 §2.5 B2 row 6", "70 D-21"],
+      "profile_expectations": []
+    },
+    {
+      "name": "gen_ai.client.token.usage",
+      "kind": "counter",
+      "unit": "{token}",
+      "disposition": "MAPPED_BY_TOKEN_TYPE",
+      "rationale": "Input/output token types map separately to RUN-011/RUN-012; other types use the profile's explicit compatibility mapping.",
+      "evidence": ["70 §2.5 B2 row 7", "60 §12"],
+      "profile_expectations": [
+        {"attributes": {"gen_ai.token.type": "input"}, "metric_id": "RUN-011", "fixed_tags": {}},
+        {"attributes": {"gen_ai.token.type": "output"}, "metric_id": "RUN-012", "fixed_tags": {}}
+      ]
+    },
+    {
+      "name": "gen_ai.tool.duration",
+      "kind": "histogram",
+      "unit": "s",
+      "disposition": "UNMAPPED_REQUIRES_CATALOG_DECISION",
+      "rationale": "No approved tool-duration metric ID is present in the current governed catalog/profile.",
+      "evidence": ["70 §2.5 B2 row 8", "70 D-21"],
+      "profile_expectations": []
+    },
+    {
+      "name": "gen_ai.tool.call.count",
+      "kind": "counter",
+      "unit": "{call}",
+      "disposition": "UNMAPPED_REQUIRES_CATALOG_DECISION",
+      "rationale": "No approved tool-call metric ID is present in the current governed catalog/profile.",
+      "evidence": ["70 §2.5 B2 row 9", "70 D-21"],
+      "profile_expectations": []
+    },
+    {
+      "name": "gen_ai.tool.error.count",
+      "kind": "counter",
+      "unit": "{call}",
+      "disposition": "UNMAPPED_REQUIRES_CATALOG_DECISION",
+      "rationale": "No approved tool-error metric ID is present in the current governed catalog/profile.",
+      "evidence": ["70 §2.5 B2 row 10", "70 D-21"],
+      "profile_expectations": []
+    },
+    {
+      "name": "jiuwenclaw.session.active",
+      "kind": "observable_gauge",
+      "unit": "{session}",
+      "disposition": "WAITING_GAUGE_CONTRACT_DECISION",
+      "rationale": "This is an asynchronous observable gauge; ingestion, temporality, and freshness semantics need an explicit contract before mapping.",
+      "evidence": ["70 §2.5 B2 row 11", "70 Q-04"],
+      "profile_expectations": []
+    },
+    {
+      "name": "jiuwenclaw.session.created.count",
+      "kind": "counter",
+      "unit": "{session}",
+      "disposition": "UNMAPPED_REQUIRES_CATALOG_DECISION",
+      "rationale": "No approved catalog target is assigned to the created-session source counter.",
+      "evidence": ["70 §2.5 B2 row 12", "70 D-21"],
+      "profile_expectations": []
+    },
+    {
+      "name": "jiuwenclaw.session.state",
+      "kind": "counter",
+      "unit": "{transition}",
+      "disposition": "SOURCE_CANDIDATE_REQUIRES_FACT_CONTRACT",
+      "rationale": "The source can contribute to USG-014/015 numerators, but registration, state normalization, deduplication, and authoritative denominator contracts remain required.",
+      "evidence": ["70 §2.5 B2 row 13", "70 §2.5 B3", "70 §6.6 P5"],
+      "profile_expectations": []
+    },
+    {
+      "name": "jiuwenclaw.session.stuck",
+      "kind": "counter",
+      "unit": "{occurrence}",
+      "disposition": "SOURCE_CANDIDATE_REQUIRES_FACT_CONTRACT",
+      "rationale": "The source is a potential stuck-session signal, not yet a governed metric mapping or reliable terminal fact.",
+      "evidence": ["70 §2.5 B2 row 14", "70 §2.5 B3", "70 §6.6 P5"],
+      "profile_expectations": []
+    },
+    {
+      "name": "jiuwenclaw.session.stuck_age_ms",
+      "kind": "histogram",
+      "unit": "ms",
+      "disposition": "UNMAPPED_REQUIRES_CATALOG_DECISION",
+      "rationale": "The diagnostic distribution has no approved catalog target in the current profile.",
+      "evidence": ["70 §2.5 B2 row 15", "70 D-21"],
+      "profile_expectations": []
+    },
+    {
+      "name": "gen_ai.skill.call.count",
+      "kind": "counter",
+      "unit": "{call}",
+      "disposition": "MAPPED",
+      "rationale": "Skill call count maps to AGT-016.",
+      "evidence": ["70 §2.5 B2 row 16"],
+      "profile_expectations": [{"attributes": {}, "metric_id": "AGT-016", "fixed_tags": {}}]
+    },
+    {
+      "name": "gen_ai.skill.duration",
+      "kind": "histogram",
+      "unit": "s",
+      "disposition": "MAPPED",
+      "rationale": "Skill duration maps to AGT-017.",
+      "evidence": ["70 §2.5 B2 row 17"],
+      "profile_expectations": [{"attributes": {}, "metric_id": "AGT-017", "fixed_tags": {}}]
+    },
+    {
+      "name": "gen_ai.skill.error.count",
+      "kind": "counter",
+      "unit": "{call}",
+      "disposition": "MAPPED",
+      "rationale": "Skill error count maps to AGT-016 with result=error and never to the ratio metric AGT-018.",
+      "evidence": ["70 §2.5 B2 row 18", "00 §2 R-16"],
+      "profile_expectations": [{"attributes": {}, "metric_id": "AGT-016", "fixed_tags": {"result": "error"}}]
+    },
+    {
+      "name": "gen_ai.tool.token.usage",
+      "kind": "counter",
+      "unit": "{token}",
+      "disposition": "UNMAPPED_REQUIRES_CATALOG_DECISION",
+      "rationale": "Tool token usage is distinct from skill and aggregate model token ownership; no target mapping is approved.",
+      "evidence": ["70 §2.5 B2 row 19", "70 D-21"],
+      "profile_expectations": []
+    },
+    {
+      "name": "gen_ai.skill.token.usage",
+      "kind": "counter",
+      "unit": "{token}",
+      "disposition": "WAITING_TOKEN_OWNERSHIP_DECISION",
+      "rationale": "R-15 explicitly retires the RUN-015 mapping; keep unmapped until skill-token ownership and deduplication semantics are decided.",
+      "evidence": ["70 §2.5 B2 row 20", "00 §2 R-15"],
+      "profile_expectations": []
+    },
+    {
+      "name": "gen_ai.client.token.first_token_duration",
+      "kind": "histogram",
+      "unit": "s",
+      "disposition": "MAPPED",
+      "rationale": "The profile recognizes first-token aliases and maps the source to RUN-004; the duration unit conversion is governed separately.",
+      "evidence": ["70 §2.5 B2 row 21", "70 D-20"],
+      "profile_expectations": [{"attributes": {}, "metric_id": "RUN-004", "fixed_tags": {}}]
+    }
+  ]
+}

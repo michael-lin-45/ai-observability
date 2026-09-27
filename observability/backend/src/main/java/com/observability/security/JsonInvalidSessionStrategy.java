@@ -18,6 +18,7 @@ public final class JsonInvalidSessionStrategy implements InvalidSessionStrategy 
     @Override
     public void onInvalidSessionDetected(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
+        SessionCookieSupport.clearSessionCookie(response);
         writer.write(response, HttpServletResponse.SC_UNAUTHORIZED, 401001, "AUTH_REQUIRED");
     }
 }

@@ -2,6 +2,8 @@ package com.observability;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
@@ -12,7 +14,16 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 存储: Redis (热层, 127.0.0.1:6379) + H2 (温层, file:./data/observability)
  */
 @SpringBootApplication
-@EnableJpaRepositories(basePackages = {"com.observability.repository", "com.observability.session"})
+@EnableJpaRepositories(
+        basePackages = {
+                "com.observability.repository",
+                "com.observability.session",
+                "com.observability.ingest",
+                "com.observability.metrics"
+        },
+        excludeFilters = @ComponentScan.Filter(
+                type = FilterType.REGEX,
+                pattern = "com\\.observability\\.metrics\\.catalog\\..*"))
 @EnableScheduling
 public class ObservabilityBackendApplication {
 

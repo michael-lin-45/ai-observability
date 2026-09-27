@@ -65,10 +65,12 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     @Override
     public MetricIngestResult ingest(MetricObservation observation) {
-        if (repository.existsByFingerprint(observation.fingerprint())) {
+        String systemKey = observation.systemKey();
+        if (repository.existsBySystemKeyAndFingerprint(systemKey, observation.fingerprint())) {
             return MetricIngestResult.DUPLICATE;
         }
         MetricFact fact = new MetricFact();
+        fact.setSystemKey(systemKey);
         fact.setFingerprint(observation.fingerprint());
         fact.setMetricId(observation.metricId());
         fact.setCanonicalName(observation.canonicalName());
@@ -94,7 +96,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             repository.saveAndFlush(fact);
             return MetricIngestResult.INSERTED;
         } catch (DataIntegrityViolationException duplicateRace) {
-            if (repository.existsByFingerprint(observation.fingerprint())) {
+            if (repository.existsBySystemKeyAndFingerprint(systemKey, observation.fingerprint())) {
                 return MetricIngestResult.DUPLICATE;
             }
             throw duplicateRace;
@@ -115,6 +117,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
                         query.metricId(), fetchFrom, query.to())
                 .stream()
+                .filter(fact -> query.systemKey() == null || query.systemKey().equals(fact.getSystemKey()))
                 .filter(fact -> governedNames.contains(fact.getCanonicalName()))
                 .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
                 .toList(), query.canonicalName());
@@ -131,6 +134,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
         for (MetricFact fact : facts) {
             SeriesKey key = new SeriesKey(
+                    fact.getSystemKey(),
                     readTags(fact.getTagsJson()), fact.getInstrument(),
                     readDoubleList(fact.getExplicitBoundsJson()));
             bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
@@ -204,6 +208,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
                         RagHitRateProjection.RAW_METRIC_ID, fetchFrom, query.to())
                 .stream()
+                .filter(fact -> query.systemKey() == null || query.systemKey().equals(fact.getSystemKey()))
                 .filter(fact -> RagHitRateProjection.RAW_CANONICAL_NAME.equals(fact.getCanonicalName()))
                 .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
                 .toList(), RagHitRateProjection.RAW_CANONICAL_NAME);
@@ -216,6 +221,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
         for (MetricFact fact : facts) {
             SeriesKey key = new SeriesKey(
+                    fact.getSystemKey(),
                     readTags(fact.getTagsJson()), fact.getInstrument(),
                     readDoubleList(fact.getExplicitBoundsJson()));
             bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
@@ -302,7 +308,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             MetricFact latest = selected.get(selected.size() - 1);
             return new MetricPoint(
                     evaluationTime, latest.getValue(), null, null,
-                    null, null, null, key.tags());
+                    null, null, null, key.tags(), key.systemKey());
         }
 
         RollingAggregate aggregate = new RollingAggregate(key.bounds());
@@ -340,6 +346,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         LinkedHashMap<FactSourceIdentity, List<MetricFact>> grouped = new LinkedHashMap<>();
         for (MetricFact fact : facts) {
             FactSourceIdentity identity = new FactSourceIdentity(
+                    fact.getSystemKey(),
                     fact.getObservedAt(), fact.getSource(), fact.getWindowStart(), fact.getWindowEnd(),
                     fact.getAggWindow(), fact.getTagsJson(), fact.getInstrument(), fact.getTemporality());
             grouped.computeIfAbsent(identity, ignored -> new ArrayList<>()).add(fact);
@@ -430,6 +437,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     }
 
     private record SeriesKey(
+            String systemKey,
             Map<String, String> tags,
             MetricInstrument instrument,
             List<Double> bounds) {
@@ -440,6 +448,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     }
 
     private record FactSourceIdentity(
+            String systemKey,
             Instant observedAt,
             String source,
             Instant windowStart,
@@ -530,7 +539,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             Double p99 = hasBuckets ? Double.valueOf(percentile(0.99))
                     : (emptyHistogram ? null : latest.getP99());
             return new MetricPoint(
-                    timestamp, resultValue, resultCount, resultSum, p50, p95, p99, tags);
+                    timestamp, resultValue, resultCount, resultSum, p50, p95, p99, tags,
+                    latest.getSystemKey());
         }
 
         private double percentile(double percentile) {

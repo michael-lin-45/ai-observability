@@ -20,6 +20,9 @@ public final class JsonAuthenticationEntryPoint implements AuthenticationEntryPo
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException authException) throws IOException, ServletException {
+        if (SessionCookieSupport.hasSessionCookie(request)) {
+            SessionCookieSupport.clearSessionCookie(response);
+        }
         writer.write(response, HttpServletResponse.SC_UNAUTHORIZED, 401001, "AUTH_REQUIRED");
     }
 }

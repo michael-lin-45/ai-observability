@@ -265,7 +265,7 @@ class RequestAuthorizationMatrixIntegrationTest {
     }
 
     @Test
-    void publicAndLegacyPostsBypassMustChangeButProtectedReadsStillEnforceIt() throws Exception {
+    void onlyExactPublicPostBypassesMustChangeButProtectedReadsAndLegacyWritesStillEnforceIt() throws Exception {
         AuthUser bootstrap = createUser("VIEWER", true);
         MockHttpSession session = login(bootstrap, password);
         String publicBody = "{\"event_id\":\"task3-must-change-public-" + UUID.randomUUID()
@@ -281,8 +281,8 @@ class RequestAuthorizationMatrixIntegrationTest {
         mockMvc.perform(post("/api/v1/business-events").session(session)
                         .with(remote("198.51.100.93"))
                         .contentType("application/json").content(legacyBody))
-                .andExpect(status().isAccepted());
-        assertThat(businessEventRepository.count()).isEqualTo(before + 2);
+                .andExpect(status().isForbidden());
+        assertThat(businessEventRepository.count()).isEqualTo(before + 1);
 
         mockMvc.perform(get("/api/v1/metrics/catalog").session(session))
                 .andExpect(status().isForbidden());

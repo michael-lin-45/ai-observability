@@ -10,7 +10,9 @@ const api = vi.hoisted(() => ({ me: vi.fn(), getCsrf: vi.fn(), login: vi.fn(), c
 vi.mock('../../api/security', () => api);
 
 function renderAt(path, user) {
-  api.me.mockResolvedValue(user);
+  if (user) {
+    api.me.mockResolvedValue(user);
+  }
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
@@ -37,7 +39,7 @@ test('anonymous protected route renders only login and preserves a safe return',
 
 test('viewer direct unauthorized route renders forbidden and does not mount target', async () => {
   renderAt('/settings', { username: 'viewer', permissions: ['OBS_DASHBOARD_READ'] });
-  expect(await screen.findByTestId('forbidden')).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('403 无权访问');
   expect(screen.queryByTestId('settings')).not.toBeInTheDocument();
 });
 

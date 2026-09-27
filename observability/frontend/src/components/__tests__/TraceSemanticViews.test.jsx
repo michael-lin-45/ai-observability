@@ -97,7 +97,7 @@ test('SPAN_KIND_META defines all 11 semantic kinds with unified palette', () => 
     expect(meta.background, `background of ${kind}`).toMatch(/^#[0-9a-f]{6}$/i);
   }
   // 未知 kind 兜底为 OTHER，不抛异常
-  expect(getSpanKindMeta('SOMETHING_NEW').label).toBe('原子 Span');
+  expect(getSpanKindMeta('SOMETHING_NEW').label).toBe('类型未识别');
 });
 
 // ── TRC-VIS-006 / TRC-VIS-010：双视图 Tab（TVD v2.0） ──

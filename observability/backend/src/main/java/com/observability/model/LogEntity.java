@@ -32,6 +32,9 @@ public class LogEntity {
     @Column(name = "service_name", length = 64)
     private String serviceName;
 
+    @Column(name = "system_key", nullable = false, length = 64)
+    private String systemKey = "mbank-demo";
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String message;
 
@@ -60,6 +63,9 @@ public class LogEntity {
 
     public String getServiceName() { return serviceName; }
     public void setServiceName(String serviceName) { this.serviceName = serviceName; }
+
+    public String getSystemKey() { return systemKey; }
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
 
     public String getMessage() { return message; }
     public void setMessage(String message) { this.message = message; }

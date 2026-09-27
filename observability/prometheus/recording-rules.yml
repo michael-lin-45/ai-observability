@@ -1,5 +1,8 @@
 # Stable hot-query contract. The application emits bounded ai.metric.id / ai.metric.kind
 # labels; the Collector normalizes them to ai_metric_id / ai_metric_kind.
+# T0-1: system_key is a preserved aggregation label. Do not add it to any `without`
+# list. Series that carry system_key stay split by system. Series from before the
+# cutover have no system_key and are not joined across that point (DD-11).
 # Timer outputs are normalized from Prometheus seconds to catalog milliseconds.
 # 20260828 单位修复: Timer 序列分两种单位 —— 默认(seconds, ×1000→ms) 与
 # 注册时 baseUnit=milliseconds 的序列(本身已是 ms, 不得再乘)。此前无差别 ×1000
@@ -715,3 +718,48 @@ groups:
           window: 5m
           statistic: value
           instrument: derived
+
+  # T0-c: external GenAI histograms are seconds. Bind them to catalog ids and scale once (×1000 → ms).
+  # *_milliseconds_* series are not in this group, so a value already in ms is not multiplied again.
+  # REL-005 stays the RUN-002{result=error} / REL-016 ratio in the group above. Do not turn it into an error counter.
+  - name: workbuddy-external-genai-histograms-5m
+    interval: 15s
+    rules:
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            (
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality) (
+                rate(gen_ai_client_operation_duration_seconds_sum[5m])
+              )
+              /
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality) (
+                rate(gen_ai_client_operation_duration_seconds_count[5m])
+              )
+            ) * 1000,
+            "metric_id", "RUN-005", "__name__", ".*"
+          )
+        labels:
+          metric_id: RUN-005
+          window: 5m
+          statistic: value
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            (
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality) (
+                rate(gen_ai_client_operation_time_to_first_chunk_seconds_sum[5m])
+              )
+              /
+              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality) (
+                rate(gen_ai_client_operation_time_to_first_chunk_seconds_count[5m])
+              )
+            ) * 1000,
+            "metric_id", "RUN-004", "__name__", ".*"
+          )
+        labels:
+          metric_id: RUN-004
+          window: 5m
+          statistic: value
+          instrument: timer

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
@@ -15,17 +15,13 @@ import { dispatchGlobalRefresh } from '../lib/pageRefresh';
 import useRouteAutoRefresh from '../hooks/useRouteAutoRefresh';
 import useAiInsightsEnabled from '../hooks/useAiInsightsEnabled';
 import { registerNavigate } from '../utils/nav';
-
-const DashboardPage = lazy(() => import('../pages/DashboardPage'));
-const SessionViewerPage = lazy(() => import('../pages/SessionViewerPage'));
-const TraceExplorerPage = lazy(() => import('../pages/TraceExplorerPage'));
-const AIInsightsPage = lazy(() => import('../pages/AIInsightsPage'));
-const MetricsMonitorPage = lazy(() => import('../pages/MetricsMonitorPage'));
-const LogViewerPage = lazy(() => import('../pages/LogViewerPage'));
-const AlertRulesPage = lazy(() => import('../pages/AlertRulesPage'));
-const SettingsPage = lazy(() => import('../pages/SettingsPage'));
-const DisplayConfigPage = lazy(() => import('../pages/display-config/DisplayConfigPage'));
-const MetricDictionaryPage = lazy(() => import('../pages/metric-dictionary/MetricDictionaryPage'));
+import { useAuth } from '../security/AuthContext';
+import RequireAuth from '../security/RequireAuth';
+import RequirePermission from '../security/RequirePermission';
+import { ROUTE_MANIFEST, routeMetaByPath } from '../security/routeManifest';
+import { getFirstAccessibleRoute } from '../security/permissionModel';
+import LoginPage from '../pages/LoginPage';
+import ChangePasswordPage from '../pages/ChangePasswordPage';
 
 const { Content } = Layout;
 const { Title } = Typography;
@@ -37,19 +33,6 @@ export const TIME_OPTIONS = [
   { value: '6h', label: '最近6小时' },
   { value: '24h', label: '最近24小时' },
 ];
-
-const ROUTE_META = {
-  '/dashboard': { title: 'AI 业务可观测总览', subtitle: '健康、性能、质量与业务结果' },
-  '/session': { title: '会话回放', subtitle: '逐轮对话、TraceID 与链路关联' },
-  '/trace': { title: '链路追踪', subtitle: 'Graph Run、执行节点与原子调用' },
-  '/insight': { title: 'AI 洞察', subtitle: '证据驱动的诊断与优化建议' },
-  '/catalog': { title: '指标全景', subtitle: '指标字典 · 覆盖治理 · 实时趋势' },
-  '/logs': { title: '日志查询', subtitle: '脱敏日志与 Trace 上下文检索' },
-  '/alerts': { title: '告警中心', subtitle: '规则、事件与证据闭环' },
-  '/display-config': { title: '指标展示配置', subtitle: '驾驶舱槽位与监控显隐，保存后即时生效' },
-  '/metric-dictionary': { title: '指标字典', subtitle: '定义、证据、版本与发布治理' },
-  '/settings': { title: '系统设置', subtitle: '存储、采集与运行状态' },
-};
 
 /**
  * RouteErrorBoundary — 路由级错误边界（Task B：止血整页白屏）。
@@ -115,6 +98,39 @@ class RouteErrorBoundary extends React.Component {
   }
 }
 
+function RootRedirect({ auth, featureFlags }) {
+  const target = getFirstAccessibleRoute(ROUTE_MANIFEST, {
+    user: auth.user,
+    permissions: auth.permissions,
+    featureFlags,
+    isLegacy: auth.isLegacy,
+  }).path;
+  return <Navigate to={target} replace />;
+}
+
+function ManifestRoutes({ auth, featureFlags }) {
+  return (
+    <Routes>
+      <Route path="/" element={<RootRedirect auth={auth} featureFlags={featureFlags} />} />
+      {ROUTE_MANIFEST.filter((route) => route.component).map((route) => {
+        const Page = route.component;
+        return (
+          <Route
+            key={route.path}
+            path={route.path}
+            element={(
+              <RequirePermission route={route} featureFlags={featureFlags}>
+                {Page ? <Page /> : null}
+              </RequirePermission>
+            )}
+          />
+        );
+      })}
+      <Route path="*" element={<RootRedirect auth={auth} featureFlags={featureFlags} />} />
+    </Routes>
+  );
+}
+
 /**
  * AppLayout — 全局布局组件
  *
@@ -124,16 +140,26 @@ class RouteErrorBoundary extends React.Component {
  */
 function AppLayout() {
   const { state, dispatch } = useAppContext();
+  const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const screens = useBreakpoint();
   const compactSidebar = screens.lg === false;
   const narrowHeader = screens.md === false;
   const sidebarWidth = compactSidebar ? 72 : 200;
-  const routeMeta = ROUTE_META[location.pathname] || ROUTE_META['/dashboard'];
+  const routeMeta = routeMetaByPath(location.pathname) || routeMetaByPath('/dashboard');
   const [refreshing, setRefreshing] = useState(false);
   // 「AI 洞察」显隐（系统设置可切）：关闭时 /insight 路由整体不可达，回落总览大屏。
-  const aiInsightsEnabled = useAiInsightsEnabled();
+  // Real AuthProvider state is projected from `/auth/me` and fails closed.
+  // Keep the legacy hook only for isolated pre-auth component tests.
+  const legacyAiInsightsEnabled = useAiInsightsEnabled();
+  const aiInsightsEnabled = auth.isLegacy
+    ? legacyAiInsightsEnabled
+    : auth.featureFlags?.aiInsights === true;
+  const featureFlags = {
+    ...auth.featureFlags,
+    aiInsights: aiInsightsEnabled,
+  };
 
   useEffect(() => {
     registerNavigate(navigate);
@@ -150,6 +176,19 @@ function AppLayout() {
     dispatchGlobalRefresh();
     window.setTimeout(() => setRefreshing(false), 600);
   };
+
+  // Authentication is initialized above the shell. Public pages must not
+  // inherit the shell's data probes or expose protected navigation.
+  if (location.pathname === '/login') {
+    return <Routes><Route path="/login" element={<LoginPage />} /></Routes>;
+  }
+  if (location.pathname === '/change-password') {
+    return (
+      <Routes>
+        <Route path="/change-password" element={<RequireAuth allowMustChange><ChangePasswordPage /></RequireAuth>} />
+      </Routes>
+    );
+  }
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -206,6 +245,15 @@ function AppLayout() {
                 className="app-topbar-select"
               />
             )}
+            {auth.user && (
+              <>
+                <span style={{ color: 'rgba(255,255,255,.82)', fontSize: 12 }}>
+                  {auth.user.displayName || auth.user.username}
+                </span>
+                <Button size="small" onClick={() => navigate('/change-password')}>修改密码</Button>
+                <Button size="small" aria-label="退出" onClick={() => { void auth.logout(); }}>退出</Button>
+              </>
+            )}
             <Button
               icon={<ReloadOutlined spin={refreshing} />}
               size="small"
@@ -230,22 +278,9 @@ function AppLayout() {
                 所有路由都是 React.lazy ⇒ 每次切页都会经过这里，
                 旧的「一行小黑字 + 一片空白」会被当成页面坏了。 */}
             <Suspense fallback={<PageSkeleton />}>
-              <Routes>
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/session" element={<SessionViewerPage />} />
-                <Route path="/trace" element={<TraceExplorerPage />} />
-                <Route
-                  path="/insight"
-                  element={aiInsightsEnabled ? <AIInsightsPage /> : <Navigate to="/dashboard" replace />}
-                />
-                <Route path="/catalog" element={<MetricsMonitorPage />} />
-                <Route path="/logs" element={<LogViewerPage />} />
-                <Route path="/alerts" element={<AlertRulesPage />} />
-                <Route path="/display-config" element={<DisplayConfigPage />} />
-                <Route path="/metric-dictionary" element={<MetricDictionaryPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-              </Routes>
+              <RequireAuth>
+                <ManifestRoutes auth={auth} featureFlags={featureFlags} />
+              </RequireAuth>
             </Suspense>
           </RouteErrorBoundary>
         </Content>

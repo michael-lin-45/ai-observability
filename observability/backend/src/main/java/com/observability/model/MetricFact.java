@@ -20,9 +20,11 @@ import java.time.Instant;
 /** Portable authoritative metric fact; no Prometheus-specific representation is stored. */
 @Entity
 @Table(name = "metric_fact",
-        uniqueConstraints = @UniqueConstraint(name = "uk_metric_fact_fingerprint", columnNames = "fingerprint"),
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_metric_fact_identity",
+                columnNames = {"system_key", "fingerprint"}),
         indexes = {
-                @Index(name = "idx_metric_fact_query", columnList = "metric_id,agg_window,window_end"),
+                @Index(name = "idx_metric_fact_query", columnList = "system_key,metric_id,agg_window,window_end"),
                 @Index(name = "idx_metric_fact_observed", columnList = "observed_at")
         })
 public class MetricFact {
@@ -33,6 +35,9 @@ public class MetricFact {
 
     @Column(nullable = false, length = 64)
     private String fingerprint;
+
+    @Column(name = "system_key", nullable = false, length = 64)
+    private String systemKey = "mbank-demo";
 
     @Column(name = "metric_id", nullable = false, length = 32)
     private String metricId;
@@ -99,6 +104,8 @@ public class MetricFact {
     public void setId(Long id) { this.id = id; }
     public String getFingerprint() { return fingerprint; }
     public void setFingerprint(String fingerprint) { this.fingerprint = fingerprint; }
+    public String getSystemKey() { return systemKey; }
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
     public String getMetricId() { return metricId; }
     public void setMetricId(String metricId) { this.metricId = metricId; }
     public String getCanonicalName() { return canonicalName; }

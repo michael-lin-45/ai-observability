@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED_DIR = Path(__file__).resolve().parent
+DEFAULT_EVENTS = "http://127.0.0.1:9090/api/v1/public/business-events"
 
 
 def parse_args():
@@ -22,7 +23,7 @@ def parse_args():
                         help="真实 Agent 业务用例数（默认 35）")
     parser.add_argument("--base-url", default="http://127.0.0.1:8080/api/bank/chat",
                         help="Agent 对话接口")
-    parser.add_argument("--events-url", default="http://127.0.0.1:9090/api/v1/business-events",
+    parser.add_argument("--events-url", default=DEFAULT_EVENTS,
                         help="观测业务事件接口")
     parser.add_argument("--users", type=int, default=3, help="轮换用户数")
     parser.add_argument("--user-id", default=None, help="固定 userId")

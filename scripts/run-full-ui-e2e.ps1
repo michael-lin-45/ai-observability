@@ -99,7 +99,7 @@ if (-not $SkipStack) {
 }
 
 $requiredServices = @(
-  @{ Name = 'observability-backend'; Url = 'http://127.0.0.1:9090/actuator/health' },
+  @{ Name = 'observability-backend'; Url = 'http://127.0.0.1:9092/actuator/health' },
   @{ Name = 'observability-frontend'; Url = 'http://127.0.0.1:8765/' }
 )
 if (-not $SkipSeed) {

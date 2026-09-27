@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -383,5 +384,39 @@ public final class RecordingRuleDerivedQuery {
             cursor = cursor.plus(step);
         }
         return result;
+    }
+
+    /**
+     * Bind a shared GenAI histogram name to a catalog duration id.
+     * Request-error counters and peak-TPS ids are not durations and stay unbound.
+     */
+    public static String externalHistogramCatalogId(String metricName) {
+        if (metricName == null || metricName.isBlank()) {
+            return null;
+        }
+        String folded = metricName.toLowerCase(Locale.ROOT).replace('.', '_').replace('-', '_');
+        if (folded.contains("time_to_first_chunk") || folded.contains("time_to_first_token")) {
+            return "RUN-004";
+        }
+        if (folded.contains("gen_ai_client_operation_duration")) {
+            return "RUN-005";
+        }
+        return null;
+    }
+
+    /**
+     * Seconds become milliseconds once. A value already in milliseconds is not scaled again,
+     * so 1.2s is 1200ms and never 1.2 or 1_200_000.
+     */
+    public static double toCatalogMillis(double value, String sourceUnit) {
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("histogram value must be finite");
+        }
+        String unit = sourceUnit == null ? "" : sourceUnit.trim().toLowerCase(Locale.ROOT);
+        return switch (unit) {
+            case "s", "sec", "second", "seconds" -> value * 1_000.0;
+            case "ms", "millisecond", "milliseconds" -> value;
+            default -> throw new IllegalArgumentException("histogram unit is not seconds or milliseconds");
+        };
     }
 }

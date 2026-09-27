@@ -23,7 +23,7 @@ public final class JsonAuthenticationFailureHandler implements AuthenticationFai
     @Override
     public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
                                         AuthenticationException exception) throws IOException, ServletException {
-        sessionService.recordLoginFailure(request.getParameter("username"));
+        sessionService.recordLoginFailure(request.getParameter("username"), request);
         writer.write(response, HttpServletResponse.SC_UNAUTHORIZED, 401002, "AUTHENTICATION_FAILED");
     }
 }

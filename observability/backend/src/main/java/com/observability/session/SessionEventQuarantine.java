@@ -37,6 +37,9 @@ public class SessionEventQuarantine {
     @Column(nullable = false, length = 64)
     private String producer;
 
+    @Column(name = "system_key", nullable = false, length = 64)
+    private String systemKey = "mbank-demo";
+
     @Column(name = "session_id", length = 128)
     private String sessionId;
 
@@ -61,5 +64,11 @@ public class SessionEventQuarantine {
         this.payloadDigest = payloadDigest;
         this.reasonCode = reasonCode;
         this.receivedAt = receivedAt;
+    }
+
+    public void assignSystemKey(String systemKey) {
+        if (systemKey != null && !systemKey.isBlank()) {
+            this.systemKey = systemKey;
+        }
     }
 }

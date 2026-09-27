@@ -21,7 +21,7 @@ BAK=$TARGET.bak-jar-$TS
 LOG=/opt/bank/logs/obs-backend.log
 
 is_up() {  # stdout: YES / NO
-  body=$(curl -s -m 5 http://127.0.0.1:9090/actuator/health || true)
+  body=$(curl -s -m 5 http://127.0.0.1:9092/actuator/health || true)
   case "$body" in
     *'"status":"UP"'*) echo YES ;;
     *) echo NO ;;

@@ -33,7 +33,8 @@ export function presentDashboardCard(card, evaluated, catalogEntries = []) {
   const catalogTitle = catalogDisplayName(card?.primary?.expr, catalog);
   const title = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
   const primaryLabel = primaryLabelFor(card, title);
-  const primaryFormat = formatMetricValue(evaluated?.value, card?.primary?.expr, catalog);
+  const suppressed = isMissingNumberStatus(evaluated?.status);
+  const primaryFormat = formatMetricValue(suppressed ? null : evaluated?.value, card?.primary?.expr, catalog);
   const secondary = Array.isArray(evaluated?.secondary) ? evaluated.secondary : [];
   const specs = Array.isArray(card?.secondary) ? card.secondary : [];
   const subLines = secondary.map((item, index) => {
@@ -53,8 +54,13 @@ export function presentDashboardCard(card, evaluated, catalogEntries = []) {
     value: primaryFormat.text == null ? '-' : primaryFormat.text,
     unit: primaryFormat.text == null ? '' : (primaryFormat.unit || ''),
     subLines,
-    empty: evaluated?.value == null,
+    empty: suppressed || evaluated?.value == null,
   };
+}
+
+function isMissingNumberStatus(status) {
+  const text = String(status || '');
+  return text.startsWith('WAITING_') || text === 'NOT_IMPLEMENTED';
 }
 
 function usableLabel(label, expr) {

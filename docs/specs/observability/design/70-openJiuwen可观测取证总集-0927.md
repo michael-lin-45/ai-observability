@@ -326,7 +326,7 @@
 
 **B1 三信号 provider 装配**：`ProviderBundle(owns_tracer, owns_meter, owns_logger)`(`provider.py:46`) + `coerce_provider_bundle()`（含 **Resource 冲突检测**，`:102-123`）；`build_default_providers()` 未启用时返回 `owns_* = False` 的空 bundle ⇒ **宿主已有 provider 时不自建**；三信号各有独立 exporter/endpoint/protocol/headers 环境变量（`config.py:205-256`），并自动拼 `/v1/{signal}`（`_signal_http_endpoint`，`provider.py:337`）。
 
-**B2 21 条 `METRIC_SPECS` 全表（`metrics.py:37-77`）+ 我方 profile 现状**
+**B2 21 条 `METRIC_SPECS` 全表（`metrics.py:37-77`）+ 取证初态 profile 快照（R-15/R-16 施工前）**
 
 | # | 指标名 | kind | unit | 我方映射（现行 profile） |
 |---|---|---|---|---|
@@ -352,7 +352,9 @@
 | 20 | `gen_ai.skill.token.usage` | counter | {token} | ⚠️ 现行写 `RUN-015`，**语义错 ⇒ `D-18`**（`00` R-15 已作废） |
 | 21 | `gen_ai.client.token.first_token_duration` | histogram | s | ✅ `RUN-004`（substring 命中） |
 
-> **命中率（`62:250,443-445`）**：有映射 **10 / 21 = 47.6%**（不是上一版记的 4 条）；其中**语义正确 8 条**、**有误 2 条**（`D-18`/`D-19`）；**未映射 11 条**，其中 6 条建议新登记（`session.stuck`/`stuck_age_ms`/`state`/`created.count`/`active` + `tool.*` 三件套 + `client.operation.count`），2 条受 R-10 禁止旧映射约束（`request.duration`/`agent.duration` 须先登记 ID）。**两条线同为 21 条 `METRIC_SPECS`**（`64 §8.1`:224 实测：`dev-stable` 与 `dev/enterprise_kub` 均 21 条 ⇒ 与 `49`/`59`/`00` 既有口径一致）。
+> **计数勘误（2026-09-27）**：逐行复算上表取证初态，实际是**有映射 9/21=42.9%**、其中**语义正确 7 条、错配 2 条、未映射 12 条**；旧文案的“10 条 / 正确 8 / 未映射 11”相互矛盾且与行表不符，作废。旧“6 条建议新登记”的列举也不自洽，不能作为目录立项清单。两条线仍同为 21 条 `METRIC_SPECS`（`64 §8.1`:224 实测）。
+>
+> **实施后状态（2026-09-27）**：当前 `openjiuwen-v1` 已按 `00` R-15/R-16 修正：**8/21 个源指标行映射正确、错配 0、未映射 13**；由于 `gen_ai.client.token.usage` 按 token type 分流到两个目录 ID，实际有 **9 条 profile mapping case**。逐行处置与回归断言见 `observability/backend/src/main/resources/semantic-mapping/openjiuwen-disposition-v1.json`。`gen_ai.skill.token.usage` 仍待目录/归属裁决，不能将“解除 RUN-015 错配”误读成“该信号已有新目录落点”。
 
 **B3 会话遥测与 stuck 巡检（`session.py`）**：`SessionTelemetry.session_created/task_started/task_finished/task_cancelled/active_count`；**`check_stuck_sessions(now)`** 阈值 `stuck_threshold_ms` 默认 **300,000ms（5 分钟）**、`stuck_check_interval_s` 默认 **30s**；`run_stuck_checker(stop_event)` 后台巡检；产出 `jiuwenclaw.session.stuck` + `.stuck_age_ms`，`InFlightSession.stuck_reported` **去重**；`_emit_state(session_id, state, reason)` → `JIUWENCLAW_SESSION_STATE` + **`.reason`（状态+原因双字段）**；环境变量 `OTEL_SESSION_STUCK_THRESHOLD_MS`/`_CHECK_INTERVAL_S`。**`session.state` 与 `stuck` 是我方 `USG-014/015` 的直接供源**（`62 §4.2` P5 → 本文 §6.6）。
 
@@ -762,7 +764,7 @@ log.info("BANK_DEMO_TOOL_RESULT tool={} result={}", inputs.getToolName(), inputs
 | **`D-05`** | usage 双写 | `gen_ai.usage.prompt_tokens` | 同时写 `input_tokens` + `prompt_tokens` | **同一次调用计两次 token** | profile **只认一套** |
 | **`D-04`** | `cost.total` 实为 `duration_ms` | 同名 | 同名（对齐实现） | 按名映射到成本类 ⇒ **直接错** | **显式改名表，禁按名自动解析** |
 | **`D-13`** | 正文键命名 | `gen_ai.input.messages`/`output.messages` | `gen_ai.prompt`/`gen_ai.completion` | 正文提取规则不同（`trace_profiles.yaml` 已承认） | profile 按 `service_language` 分支 |
-| **`D-06`** | 工具键 | `gen_ai.tool.result` 族（5 路双写） | `gen_ai.tool.input`/`gen_ai.tool.output` | 工具参数/结果取不到 | 逃逸清单**需再补 2 路** |
+| **`D-06`** | 工具键 | 工具内容 **6 路同义键**：`gen_ai.tool.input`/`.output`/`.call.arguments`/`.call.result`/`.arguments`/`.result` | Java 侧另见 `gen_ai.tool.input`/`gen_ai.tool.output` | 任一路未治理都会造成参数/结果逃逸或取不到 | 按 `56 §B7` 整组覆盖，缺一即启动失败 |
 | 新 | 值格式 | **Python repr** | **JSON** | 同一 attr 值双形态 | **`value_formats` 必须补（现为空）** |
 | 新 | 租户 | 审计侧 `tenantId`（非 span 属性） | `TraceContextCarrier.Entry.tenantId`（**内存态**） | 我方 32 表零租户列的差距在此 | 我方须自建 |
 | 新 | TTFT | `openjiuwen.llm.ttft_ms` | **Java 侧未见** | — | 仅 Python 有 |
@@ -896,7 +898,7 @@ log.info("BANK_DEMO_TOOL_RESULT tool={} result={}", inputs.getToolName(), inputs
 | B 请对方在 studio 侧装 OTel exporter | 上游贡献：把 `TraceAgentSpan` 直转 OTLP | 中（要改别人架构） | 排期不可控；**本期不成立** |
 | C 只做指标不做链路 | 只消费 `trace_summary`（duration/token/status） | 最低 | 放弃瀑布与会话回放，**低码价值折半** |
 
-> **主人批复：走路线 A**（`00 §6` 0926 批复第 ④ 项）⇒ 落地为 `56 §D2` 插入点④（转换器出口复用同一 `IngestMaskingPolicy` + I-7 `mode` 闸门）+ `§H` 追加 6-9 pd。**遗留**：`60` 的低码行与 `plan §3` T6 仍待改（建议与 §5 的工行版结论并批一次改完，同段不改两遍）⇒ `BK-03`。
+> **主人批复：走路线 A**（`00 §6` 0926 批复第 ④ 项）⇒ 落地为 `56 §D2` 插入点④（转换器出口复用同一 `IngestMaskingPolicy` + I-7 `mode` 闸门）+ `§H` 追加 6-9 pd。**后续闭环**：`60` v1.3 与双框架 plan v1.2 已重算低码行和期次；本批 `71/72` 把路线 A 纳入七仓总架构且继续排二期，见 `BK-03`。
 
 ---
 
@@ -1613,7 +1615,7 @@ REDIS_HOST=REDIS_HOST_OR_IP                     # ← 这一个做对了（占�
 | **D-18** | **P0** | **`gen_ai.skill.token.usage` → `RUN-015` 语义+类型双错**：`RUN-015` 是**上下文截断率**（`RATIO`/`DERIVED`/`unit=1`/**`WAITING_SOURCE`**，`missing_contract`=缺截断判定事件与推理轮次分母），对方给的是 token **counter** ⇒ 塞进去会让 RUN-015 **假装有数**，直撞 **I-4"缺数不伪装"** | **62 F-1** · 63 §3.6（行级定位） | 62:436 · 63:631 · `00` R-15 | **不得"删了映射就完事"** —— 须先有目录新落点，**与目录扩项同批**（`62` Q8 选 ②）。登记前按 `59 §10` JW-10 做法 **profile 不引用**避免启动失败。与 `gen_ai.tool.token.usage` 一起登记"上下文构成成本"族 |
 | **D-19** | P1 | **`gen_ai.skill.error.count` → `AGT-018` 方向错**：`AGT-018` 是 **Skill 执行成功率**（RATIO，分子成功/分母已开始），对方给的是**错误计数** | **62 F-2** · 63 §3.6 | 62:437 · 63:630 · `00` R-16 | 按 **R-10 同一逻辑**改写为 **`AGT-016{result=error}`**（`AGT-016.allowed_tags` 含 `result`、且 `WAITING_SOURCE` 正等这个源）⇒ **落点已存在 ⇒ 可立即施工**（`62` Q8 对 F-2 选 ①） |
 | **D-20** | **P0** | **秒→毫秒 1000× 差，且 `jiuwenclaw.*` 前缀未进"秒"判定**：`jiuwenclaw.request.duration`/`.agent.duration`/`gen_ai.*.duration` 单位全为 `s`，我方 `RUN-005.unit=ms` ⇒ **漏判即静默虚高 1000 倍** | **62 F-5** | 62:440, 361 · 56 §B7 | `jiuwenclaw.*` 纳入 ×1000 单位判定（**已批复并入 `56 §B7`**、`00 §6` DD-25）；沿用 `00 §6` T0-c"外来 GenAI 秒直方图 ×1000 一次绑 RUN-004/RUN-005"。已列对社区第 11 项建议 |
-| **D-21** | P1 | 21 条 `METRIC_SPECS` 中我方**有映射 10 条（47.6%）**、**语义正确仅 8 条**、**未映射 11 条**（6 条建议新登记、2 条受 R-10 约束须先登记 ID） | 62 B2 / §3.5 命中率修正 | 62:250, 443-445 | 见 §2.5 B2 全表 + §6.6 P5；扩目录须**同批改 96 行契约测试**（`Q-05`；`00 §6` T0-a 记录"目录契约测试锁定 96 行"） |
+| **D-21** | P1 | **取证初态计数勘误**：行表实为 9/21 有映射（42.9%）、正确 7、错配 2、未映射 12；旧 10/8/11 文案作废。R-15/R-16 施工后为 8/21 正确映射、错配 0、未映射 13，9 个 mapping cases | 62 B2 / §3.5 命中率修正 | 62:250, 443-445 | 取证初态与实施后状态分开记录；逐项 disposition 以 `openjiuwen-disposition-v1.json` + profile 对账测试为准；目录扩项仍须同批更新目录契约测试 |
 | **D-22** | P1 | **审计双轨不可混**：网关审计 = 最小字段、**明确无正文无凭证**（`AuditEvent` T-G5-3）；轨迹审计 = **含 `userQuery`/`agentAnswer`、截断 200 字符**（`AuditEventCollector.SUMMARY_LIMIT`） | **63 F-8** | 63:93, 296-305 | 按"是否含正文"**分流到不同留存策略**（`63` A-10）；两者不得合成一个"审计" |
 | **D-23** | P1 | 七族供给：`63` 判 **QLT/BUS/GOV 弱**（GOV 占 16.7% 基本不供给）；`65` 在工行版上把 **BUS/GOV 上修、REL 下调**（详见 §3.6 两张表） | 63 §4.1/§4.2 · 65 §6.4 | 63:641-660 · 65:704-718 | 施工优先级：接高码 = RUN/AGT；**接工行版 = BUS/GOV 覆盖度边际改善集中处**（⇒ §5.4 P-A/P-B） |
 | **D-24** | **P0** | **`GOV-016`（工具调用安全违规率）与官方示例 `BankToolAuditRail` 的方向冲突**：一边要算"违规率"，一边 `log.info("…arguments={}", …)` **全文明文落日志、未脱敏未截断** | 63 §4.2 末 | 63:440-446, 662 | 建议 **② 改用我方 `ObsAuditRail` + 消费侧脱敏**（①"禁用该类 Rail"会丢掉"模型原始意图 vs 改写后调用"这一银行最需要的证据）⇒ `Q-14` |
@@ -1670,7 +1672,7 @@ REDIS_HOST=REDIS_HOST_OR_IP                     # ← 这一个做对了（占�
 | # | 不自洽 | 实测/复算 | 本文处置 |
 |---|---|---|---|
 | U-1 | **`E-7` 被两个文档各用一次**：`63 §1.4` E-7 = "前台结论保持（无推翻证据）"；`65 §1.3` E-7 = "L-e 不产任何遥测" | `grep` 两文均存在同前缀同行号 | 本文拆为 **`D-44`**（前台口径）与 **`D-49`**（L-e 零遥测）；`65` 自己在 §0.3 声明"接 `63` 的 E-6 继续" ⇒ **属跨文档协商未成的编号占用** |
-| U-2 | **`F-3/F-4/F-5` 被两个文档各用一次**：`62 §3.5` = 我方自身缺陷（工具内容键 5 路逃逸 / `openjiuwen.*` 未治理 / 秒判定）；`63 §1.4` = 上游脱敏矛盾 / 会话键 / 轮次键 | `00 §6` 最后两行同时出现两种归属 | 本文重排：**`D-06`/`D-07`/`D-20`**（`62` 的 F-3/F-4/F-5）与 **`D-25`/`D-01`/`D-03`**（`63` 的 F-3/F-4/F-5）。★ `56 §B7` 的标题里仍写"`62` 自报的 F-3/F-4/F-5" ⇒ 引用 `56` 时须带"哪个文档的 F-3" |
+| U-2 | **`F-3/F-4/F-5` 被两个文档各用一次**：`62 §3.5` = 我方自身缺陷（工具内容键 **6 路**逃逸 / `openjiuwen.*` 未治理 / 秒判定）；`63 §1.4` = 上游脱敏矛盾 / 会话键 / 轮次键 | `00 §6` 最后两行同时出现两种归属 | 本文重排：**`D-06`/`D-07`/`D-20`**（`62` 的 F-3/F-4/F-5）与 **`D-25`/`D-01`/`D-03`**（`63` 的 F-3/F-4/F-5）；现行施工直接引用 D 编号与 `56 §B7` |
 | U-3 | **`G-x` 三套同名不同物**（`62 §2.4` 证据缺口 / `66 §2.6` 覆盖缺口 / `63 §3.4` 治理缺口）；**`C-x` 两套**（`62 §2.3` 缺省值冲突 vs `63 §1.4` 逃逸键）；**`A-x` 三套**（`62` A1~A13 能力项 / `63` A-1~A-10 可补缺口 / `66` A-1~A-3 行动项）；**`I-x` 两套**（`64` I-64-1~4 施工推论 vs `00` I-1~I-8 不变式） | 见本文"来源与编号映射·乙"表 | 全部按 §0.2 映射表重排；`I-64-n` 与 `00 In` 撞前缀的风险在 §4.4 已显式标注 |
 | U-4 | **`00 §6` 变更记录写"合并表见 `64 §9` M-1~M-13"，实测 `64 §9` 只有 M-1~M-12**（`grep -oE '^\| M-[0-9]+' 64-…` = 12 行） | 命令实测 | 本文按 **M-1~M-12** 引用；`00` 的"13"待主人复核后订正（⇒ `Q-29`） |
 | U-5 | **`00 §1`/任务口径"R-1~R-20 二十条"，实测 `00 §2` 为 21 行**（R-1~R-20 + 单列的 **R-17b**） | 命令实测（`grep -oE '^\| *\*{0,2}R-[0-9]+b?\*{0,2} \|'` = 21） | 计数表述改为"**R-1~R-20 共 20 号、实有 21 条（含 R-17b）**" |
@@ -1725,7 +1727,7 @@ REDIS_HOST=REDIS_HOST_OR_IP                     # ← 这一个做对了（占�
 |---|---|---|---|
 | BK-01 | 低码载体误判（`59 §6.1` 把"低码"等同代码式 SwarmFlow）→ 下 `agent-studio` 实测得到 §4 全案 | 64 ST-1 | ✅ 已闭合（`59 §6.1` 已加失效标记） |
 | BK-02 | "企业观测前端闭源"论据错误 → 已勘误为"开源但能力极窄" | 64 ST-7 / 62 C-2 | ✅ 已闭合 |
-| BK-03 | **`60` 低码可行性行 + `docs/plans/…` T6 仍待改**（批复已定走路线 A，但 `60` 是冲突裁决最高优先级文档，须连同 §12 验收词与用例数一起重算）⇒ **建议与 §5 工行版结论并批一次改完**（同段不改两遍） | 64 ST-9 | 🟡 **未闭合（最显眼的遗留施工文档债）** |
+| BK-03 | `60` 低码可行性行 + 双框架 plan T6 + 七仓整合 Spec | 64 ST-9 | ✅ **已闭合**：`60` v1.3 已按路线 A 重算，plan v1.2 已排二期；`71/72` 统一纳入四路线，专项用例 OJ-STUDIO 6 条明确二期 |
 | BK-04 | 分支盲区两次踩坑（只看默认分支 / 用浅克隆 `merge-base` 当证据）→ 纪律固化 | 64 ST-10/ST-11 | ✅ 已闭合（本文 §0.1 第 2 条、§0.2） |
 | **BK-05** | **对齐 `dev-stable` 到远端 `c5f80312`**：`git fetch --depth=1 origin dev-stable` + `git checkout dev-stable && git pull --ff-only`；对齐后**复核 `62`/`63`/`66` 中所有 `dev-stable` 行号引用**（跟踪文件数已 3861 → **4091**；`telemetry/` 7,008 → 7,045；`audit.py` 217 → 240） | 66 限-1 / A-1 | ⏳ **待执行（阻塞所有行号级引用）** |
 | BK-06 | Boot 4.0.x vs 3.5.5 版本差 + OTel 须钉 1.64.0 ⇒ 我方引入 OTel/gRPC 前先在 `56` 依赖清单做版本仲裁 | 64 ST-6 / `D-37` | ⏳ 挂账 |
@@ -1740,7 +1742,7 @@ REDIS_HOST=REDIS_HOST_OR_IP                     # ← 这一个做对了（占�
 | BK-15 | `62` 附录 A 对 `00` 的三条建议（同义键 / RUN-015 / AGT-018）+ I-5 补充 **全部入账**（撞号顺延为 R-14/R-15/R-16） | 64 ST-8 / `00 §6` | ✅ 已闭合 |
 | **BK-16** | **G-OTEL-1 闸门需再加一条判据**：`enterprise_kub` 的 Collector 配了 `filter/drop-session`（正则丢 `jiuwenclaw.session.*`）⇒ 若接该发行物，**§6.6 P5 想吸收的会话指标会被静默丢掉**，须与"管道存在/端点分叉"并列检查 | `D-33`/`D-34` + §5.7（本文新增） | ⏳ **新增挂账** |
 | BK-17 | 低码第二条 ingest 通道的路线选择 ⇒ **已批复走 A** ⇒ `56 §D2` 插入点④ + `§H` 追加 6-9 pd | 64 §3.5/ST-9 | ✅ 已闭合（余 BK-03） |
-| BK-18 | `53` 对外段落加一句 R-20 限定（"对方主干无自建观测台"） | 64 Q-26 | ⏳ 轻量待办 |
+| BK-18 | `53` 对外段落加一句 R-20 限定（"对方主干无自建观测台"） | 64 Q-26 | ✅ 已闭合：`53 §2.4/§6.1` 已明确旧 `dev/enterprise_kub` 仅作参考，现行整合指向 `71/72` |
 
 ---
 
@@ -1944,7 +1946,7 @@ REDIS_HOST=REDIS_HOST_OR_IP                     # ← 这一个做对了（占�
 | 输出正文 | `gen_ai.output.messages` | `gen_ai.completion` | — | 同上 |
 | 输入 token | `gen_ai.usage.*` | `.prompt_tokens` + `.input_tokens` | 同内核 | **A-3** 只认 `input_tokens` |
 | 输出 token | 同上 | `.completion_tokens` + `.output_tokens` | 同上 | **A-3** 只认 `output_tokens` |
-| 工具参数 | `gen_ai.tool.call.arguments` 族（5 路双写） | `gen_ai.tool.input` | 同内核 | 扩逃逸清单 |
+| 工具参数/结果 | 工具内容 6 路同义键（见 `D-06`） | `gen_ai.tool.input`/`gen_ai.tool.output` | 同内核 | 整组纳入治理与提取清单 |
 | 工具结果 | `gen_ai.tool.result` | `gen_ai.tool.output` | 同内核 | 同上 |
 | 耗时 | `openjiuwen.cost.total`（=duration_ms） | 同名 | 同名 | **A-4** 显式改名 |
 | TTFT | `openjiuwen.llm.ttft_ms` | — | — | 仅 Python 有 |
@@ -2107,4 +2109,3 @@ git worktree add D:\GitHub\_jiuwenswarm-entkub ea98feca      # 限-2 / A-2 归�
 | 日期 | 变更 | 触发 |
 |---|---|---|
 | 2026-09-27 | 建立 `70`：合并 `62`/`63`/`64`/`65`/`66` 为一份 openJiuwen 可观测取证总集。§0 立"**某仓 @ 某分支 @ 某版本 @ 是否 fetch 过**"四元组与 L0~L3 判据、把浅克隆 `merge-base` 误证写成**误证示例**；§1 七仓台账 + 24 仓下载裁决；§2~§4 按仓（Python / Java / 低码）；§5 分支维度与企业代次（**方向一律按 `00` R-18/R-19/R-20**）；§6 结合路径 P1~P6 去重只留一份；§7 把散在 5 份的 `F-x/C-x/E-x/Q-x/ST-x/G-x/A-x/I-x` 统一重排为 `D-01`~`D-56` + §7.6 不自洽 11 条（U-1~U-11）；§8 待裁决 `Q-01`~`Q-31` + 挂账 `BK-01`~`BK-18`；§9 未能安置 16 条逐注原出处。**未改动 `62`~`66` 任何一字**、未动 `README.md` 与 55~61、未动代码与测试件；`00` 仅加 `70` 的三处登记（§1 权威表 / §5 编号规则 / §6 变更记录） | 主人「5 份合成 1 份，不残留错误观点」 |
-

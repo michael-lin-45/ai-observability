@@ -38,7 +38,11 @@ public class OTLPReceiverController {
 
     @PostMapping(value = "/traces", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<Map<String, Object>> receiveTraces(@RequestBody OtlpTracePayload payload) {
-        return ApiResponse.ok(Map.of("parsed", parserService.parseTraces(payload)));
+        OtlpParserService.ParseOutcome outcome = parserService.parseTracesOutcome(payload);
+        return ApiResponse.ok(Map.of(
+                "parsed", outcome.parsed(),
+                "failed", outcome.failed(),
+                "partial", outcome.partial()));
     }
 
     @PostMapping(value = "/logs", consumes = MediaType.APPLICATION_JSON_VALUE)

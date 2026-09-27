@@ -15,35 +15,29 @@ processors:
     limit_mib: 512
     spike_limit_mib: 128
 
-  transform/redact:
+  # 档④：正文键保留。值级 PII。数字边界用 RE2 的 \b（DD-19）；Java IngestMaskingPolicy 仍用 lookaround。
+  transform/content_mask:
     error_mode: ignore
     trace_statements:
-      - delete_key(span.attributes, "gen_ai.prompt")
-      - delete_key(span.attributes, "gen_ai.completion")
-      - delete_key(span.attributes, "gen_ai.request.prompt")
-      - delete_key(span.attributes, "gen_ai.response.completion")
-      - delete_key(span.attributes, "gen_ai.input.messages")
-      - delete_key(span.attributes, "gen_ai.output.messages")
-      - delete_key(span.attributes, "gen_ai.system_instructions")
-      # v1.3 D1（0827）治理通道：ai.io.prompt / ai.io.response 仅由上游开关
-      # observability.trace.include-prompt / include-completion 显式写入（DEMO on），
-      # DEMO collector 对这两个治理键放行；gen_ai.* 框架语义键仍全量剥离。
-      - delete_key(span.attributes, "rag.query")
-      - delete_key(span.attributes, "exception.message")
-      - delete_key(span.attributes, "ai.agent.graph.state")
-      - delete_matching_keys(span.attributes, "(?i).*(password|secret|api[_-]?key|authorization).*")
+      - context: span
+        statements:
+          - replace_pattern(attributes["gen_ai.input.messages"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["gen_ai.output.messages"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["gen_ai.tool.result"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["gen_ai.system_instructions"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.prompt"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.response"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.prompt"], "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+          - replace_pattern(attributes["ai.io.response"], "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+          - replace_pattern(attributes["gen_ai.input.messages"], "\\b(\\d{3})\\d{11}(\\d{3}[\\dXx])\\b", "$$1***********$$2")
+          - replace_pattern(attributes["gen_ai.tool.result"], "\\b([3-6]\\d{3})\\d{7,10}(\\d{4})\\b", "$$1 **** **** $$2")
+          - delete_matching_keys(attributes, "(?i).*(password|authorization).*")
     log_statements:
-      - delete_key(log.attributes, "gen_ai.prompt")
-      - delete_key(log.attributes, "gen_ai.completion")
-      - delete_key(log.attributes, "gen_ai.input.messages")
-      - delete_key(log.attributes, "gen_ai.output.messages")
-      - delete_key(log.attributes, "gen_ai.system_instructions")
-      - delete_key(log.attributes, "ai.io.prompt")
-      - delete_key(log.attributes, "ai.io.response")
-      - delete_key(log.attributes, "rag.query")
-      - delete_key(log.attributes, "exception.message")
-      - delete_key(log.attributes, "ai.agent.graph.state")
-      - delete_matching_keys(log.attributes, "(?i).*(password|secret|api[_-]?key|authorization).*")
+      - context: log
+        statements:
+          - replace_pattern(body, "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.prompt"], "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+          - delete_matching_keys(attributes, "(?i).*(password|authorization).*")
     metric_statements:
       - context: datapoint
         statements:
@@ -53,7 +47,7 @@ processors:
           - delete_key(attributes, "user_id")
           - delete_key(attributes, "trace.id")
           - delete_key(attributes, "trace_id")
-          - delete_matching_keys(attributes, "(?i).*(prompt|response|graph[_.]?state|password|secret|api[_-]?key|authorization).*")
+          - delete_matching_keys(attributes, "(?i).*(password|authorization).*")
 
   filter/drop_noise:
     error_mode: ignore
@@ -66,7 +60,7 @@ processors:
     attributes:
       - key: deployment.environment.name
         value: demo
-        action: upsert
+        action: insert            # 只补不覆，不把来源环境改写成 demo
       - key: service.version
         value: "1.0.0"
         action: insert
@@ -79,6 +73,8 @@ processors:
 exporters:
   otlp_http/json_backend:
     endpoint: http://127.0.0.1:9090
+    headers:
+      Authorization: "Bearer ${env:OBS_INGEST_TOKEN}"
     encoding: json
     compression: none
     timeout: 5s
@@ -116,13 +112,13 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, transform/redact, filter/drop_noise, resource/environment, batch]
+      processors: [memory_limiter, transform/content_mask, filter/drop_noise, resource/environment, batch]
       exporters: [otlp_http/json_backend]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, transform/redact, resource/environment, batch]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch]
       exporters: [otlp_http/json_backend, prometheus]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, transform/redact, resource/environment, batch]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch]
       exporters: [otlp_http/json_backend]

@@ -148,7 +148,7 @@ export async function installMobileRoutes(page, options = {}) {
       body: sse(reply(String(body?.message || ''), body)),
     });
   });
-  await page.route('**/api/v1/business-events*', async route => {
+  await page.route('**/api/v1/public/business-events*', async route => {
     captured.events.push(route.request().postDataJSON());
     await route.fulfill({
       status: 200,
@@ -156,7 +156,7 @@ export async function installMobileRoutes(page, options = {}) {
       body: JSON.stringify({ code: 0, message: 'accepted' }),
     });
   });
-  await page.route('**/api/v1/ai/satisfaction*', async route => {
+  await page.route('**/api/v1/public/answer-feedback*', async route => {
     captured.satisfaction.push(route.request().postDataJSON());
     await route.fulfill({
       status: 200,

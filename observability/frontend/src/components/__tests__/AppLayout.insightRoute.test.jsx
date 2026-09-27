@@ -7,6 +7,11 @@ import { setObsAiInsightsEnabled } from '../../lib/obsSettings';
 import AppLayout from '../AppLayout';
 
 const mocks = vi.hoisted(() => ({ fetchSettings: vi.fn() }));
+const LAZY_ROUTE_TARGET_TIMEOUT_MS = 10000;
+
+function findRouteTarget(testId) {
+  return screen.findByTestId(testId, {}, { timeout: LAZY_ROUTE_TARGET_TIMEOUT_MS });
+}
 
 vi.mock('../../api/client', async (importOriginal) => {
   const actual = await importOriginal();
@@ -45,15 +50,18 @@ test('开启时 /insight 正常渲染 AI 洞察页', async () => {
 
   renderAt('/insight');
 
-  expect(await screen.findByTestId('ai-insights-page')).toBeInTheDocument();
+  expect(await findRouteTarget('ai-insights-page')).toBeInTheDocument();
 });
 
 test('关闭时 /insight 直链被拦回总览大屏', async () => {
   mocks.fetchSettings.mockResolvedValue({ aiInsightsEnabled: false });
+  // AppLayout is intentionally rendered without AuthProvider here, so this
+  // isolated compatibility path reads the module-level flag directly.
+  setObsAiInsightsEnabled(false);
 
   renderAt('/insight');
 
-  expect(await screen.findByTestId('dashboard-page')).toBeInTheDocument();
+  expect(await findRouteTarget('dashboard-page')).toBeInTheDocument();
   await waitFor(() => {
     expect(screen.queryByTestId('ai-insights-page')).toBeNull();
   });

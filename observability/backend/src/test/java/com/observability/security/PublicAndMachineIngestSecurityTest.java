@@ -21,6 +21,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.time.Instant;
 import java.util.LinkedHashSet;
@@ -30,6 +31,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Public browser-ingest and independent service-token boundary tests. */
@@ -257,30 +259,63 @@ class PublicAndMachineIngestSecurityTest {
     }
 
     @Test
-    void legacyPublicPathsRemainExplicitCompatibilityOnly() throws Exception {
+    void publicSentinelReconcilesThroughAuthorizedCountExactlyOnce() throws Exception {
+        businessEventRepository.deleteAllInBatch();
+        businessEventRepository.flush();
+        String eventId = "task7-sentinel-" + UUID.randomUUID();
+        String body = objectMapper.writeValueAsString(java.util.Map.of(
+                "event_id", eventId,
+                "event_type", "mbank_page_view",
+                "page", "/task7-sentinel"));
+
+        mockMvc.perform(post("/api/v1/public/business-events")
+                        .contentType("application/json")
+                        .content(body)
+                        .with(remote("198.51.100.61")))
+                .andExpect(status().isAccepted());
+
+        MvcResult count = mockMvc.perform(get("/api/v1/business-events/count")
+                        .param("event", "mbank_page_view")
+                        .with(user("task7-sentinel-reader")
+                                .authorities(new SimpleGrantedAuthority(PermissionCodes.OBS_METRICS_READ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(count.getResponse().getContentAsString())
+                .path("data").asLong()).isEqualTo(1L);
+
+        businessEventRepository.deleteAllInBatch();
+        businessEventRepository.flush();
+    }
+
+    @Test
+    void legacyWritePathsAreClosedWithoutMutatingPublicStores() throws Exception {
         String body = "{\"event_id\":\"legacy-" + UUID.randomUUID()
                 + "\",\"event_type\":\"mbank_page_view\",\"page\":\"/legacy\"}";
+        long businessBefore = businessEventRepository.count();
+        long feedbackBefore = answerFeedbackRepository.count();
         mockMvc.perform(post("/api/v1/business-events")
                         .contentType("application/json").content(body)
                         .with(remote("198.51.100.41")))
-                .andExpect(status().is2xxSuccessful());
+                .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/ai/satisfaction")
                         .contentType("application/json")
                         .content("{\"sessionId\":\"missing\",\"messageId\":\"answer\",\"rating\":\"satisfied\"}")
                         .with(remote("198.51.100.42")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/business-events")
                         .contentType("application/json")
                         .content("{\"event_id\":\"legacy-unknown-" + UUID.randomUUID()
                                 + "\",\"event_type\":\"mbank_page_view\",\"page\":\"/legacy\","
                                 + "\"unknown\":true}")
                         .with(remote("198.51.100.43")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/ai/satisfaction")
                         .contentType("application/json")
                         .content("{\"sessionId\":\"missing\",\"rating\":\"satisfied\",\"unknown\":true}")
                         .with(remote("198.51.100.44")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
+        assertThat(businessEventRepository.count()).isEqualTo(businessBefore);
+        assertThat(answerFeedbackRepository.count()).isEqualTo(feedbackBefore);
     }
 
     @Test
