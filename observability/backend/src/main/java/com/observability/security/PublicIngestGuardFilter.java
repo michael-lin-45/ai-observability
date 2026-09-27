@@ -28,11 +28,14 @@ public final class PublicIngestGuardFilter extends OncePerRequestFilter {
             "/api/v1/public/answer-feedback");
 
     private final PublicIngestRateLimiter rateLimiter;
+    private final ClientIdentityResolver clientIdentity;
     private final JsonSecurityResponseWriter responseWriter;
 
     public PublicIngestGuardFilter(PublicIngestRateLimiter rateLimiter,
+                                   ClientIdentityResolver clientIdentity,
                                    JsonSecurityResponseWriter responseWriter) {
         this.rateLimiter = rateLimiter;
+        this.clientIdentity = clientIdentity;
         this.responseWriter = responseWriter;
     }
 
@@ -73,12 +76,11 @@ public final class PublicIngestGuardFilter extends OncePerRequestFilter {
         return PUBLIC_POST_PATHS.contains(path);
     }
 
-    private static String clientKey(HttpServletRequest request) {
-        // The application trusts the socket peer only.  A deployment which
-        // wants per-end-user limits must normalize that identity at a trusted
-        // edge proxy and pass it through an authenticated gateway, never from
-        // an arbitrary public browser header.
-        return request.getRemoteAddr();
+    private String clientKey(HttpServletRequest request) {
+        // The socket peer is the default identity; a forwarded header is only honored behind a
+        // configured trusted proxy, because a public browser must never choose its own rate bucket.
+        // Per-end-user limits behind a NAT still belong to the edge proxy (Task 7 / §10).
+        return clientIdentity.resolve(request);
     }
 
     private static final class PayloadTooLargeException extends IOException {

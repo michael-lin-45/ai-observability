@@ -39,7 +39,8 @@ public final class JsonAuthenticationSuccessHandler implements AuthenticationSuc
         try {
             CurrentUserPrincipal principal = sessionService.recordLoginSuccess(authentication, request);
             writer.write(response, HttpServletResponse.SC_OK,
-                    ApiResponse.ok(AuthUserResponse.from(principal, settingsService.isAiInsightsEnabled())));
+                    ApiResponse.ok(AuthUserResponse.from(principal, settingsService.isAiInsightsEnabled(),
+                            settingsService.isRedactUserData())));
         } catch (RuntimeException failure) {
             failClosed(request);
             writer.write(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,

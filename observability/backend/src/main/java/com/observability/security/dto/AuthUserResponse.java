@@ -15,11 +15,14 @@ public record AuthUserResponse(
         List<String> permissions,
         Map<String, Boolean> featureFlags) {
 
-    public static AuthUserResponse from(CurrentUserPrincipal principal) {
-        return from(principal, false);
-    }
-
-    public static AuthUserResponse from(CurrentUserPrincipal principal, boolean aiInsightsEnabled) {
+    /**
+     * {@code redactUserData} is projected here for the same reason as {@code aiInsights}: the
+     * masking mode is a render input for monitoring pages, while {@code GET /settings} needs
+     * OBS_SETTINGS_READ, which VIEWER does not have. Without this projection a VIEWER silently
+     * renders unmasked user data even when the operator turned masking on.
+     */
+    public static AuthUserResponse from(CurrentUserPrincipal principal, boolean aiInsightsEnabled,
+                                        boolean redactUserDataEnabled) {
         return new AuthUserResponse(
                 principal.getUserId(),
                 principal.getUsername(),
@@ -27,6 +30,6 @@ public record AuthUserResponse(
                 principal.isMustChangePassword(),
                 principal.getRoleCodes().stream().sorted().toList(),
                 principal.getPermissionCodes().stream().sorted().toList(),
-                Map.of("aiInsights", aiInsightsEnabled));
+                Map.of("aiInsights", aiInsightsEnabled, "redactUserData", redactUserDataEnabled));
     }
 }

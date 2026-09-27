@@ -7,6 +7,7 @@ import com.observability.repository.SecurityAuditEventRepository;
 import com.observability.security.dto.PageResponse;
 import com.observability.security.dto.SecurityAuditResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -45,10 +46,22 @@ public class SecurityAuditService {
 
     private final SecurityAuditEventRepository repository;
     private final ObjectMapper objectMapper;
+    private final ClientIdentityResolver clientIdentity;
 
+    /**
+     * Default wiring with no trusted proxy configured: the audit {@code client_ip} is then always
+     * the socket peer, which is the secure answer for a directly reached backend.
+     */
     public SecurityAuditService(SecurityAuditEventRepository repository, ObjectMapper objectMapper) {
+        this(repository, objectMapper, ClientIdentityResolver.loopbackOnly());
+    }
+
+    @Autowired
+    public SecurityAuditService(SecurityAuditEventRepository repository, ObjectMapper objectMapper,
+                                ClientIdentityResolver clientIdentity) {
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.clientIdentity = clientIdentity;
     }
 
     @Transactional
@@ -73,7 +86,7 @@ public class SecurityAuditService {
                 .targetId(safeText(targetId, 128))
                 .outcome(safeText(outcome, 32))
                 .requestId(resolveRequestId(request))
-                .clientIp(request == null ? null : safeText(request.getRemoteAddr(), 64))
+                .clientIp(request == null ? null : safeText(clientIdentity.resolve(request), 64))
                 .detailsJson(toJson(sanitize(details)))
                 .build();
         return repository.save(event);

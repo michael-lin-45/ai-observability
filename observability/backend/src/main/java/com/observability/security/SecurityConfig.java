@@ -92,9 +92,25 @@ public class SecurityConfig {
     }
 
     @Bean
+    public ClientIdentityResolver clientIdentityResolver(
+            @Value("${app.security.trusted-proxies:127.0.0.1,::1}") String configuredTrustedProxies) {
+        return new ClientIdentityResolver(Arrays.stream(configuredTrustedProxies.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .toList());
+    }
+
+    @Bean
     public PublicIngestRateLimiter publicIngestRateLimiter(
             @Value("${OBS_INGEST_PUBLIC_RATE_LIMIT_PER_MINUTE:${app.ingest.public.rate-limit-per-minute:60}}") int limit,
             @Value("${OBS_INGEST_PUBLIC_RATE_LIMIT_MAX_KEYS:${app.ingest.public.rate-limit-max-keys:10000}}") int maxKeys) {
+        return new PublicIngestRateLimiter(limit, java.time.Clock.systemUTC(), maxKeys);
+    }
+
+    @Bean
+    public PublicIngestRateLimiter loginAttemptRateLimiter(
+            @Value("${OBS_LOGIN_RATE_LIMIT_PER_MINUTE:${app.security.login.rate-limit-per-minute:120}}") int limit,
+            @Value("${OBS_LOGIN_RATE_LIMIT_MAX_KEYS:${app.security.login.rate-limit-max-keys:10000}}") int maxKeys) {
         return new PublicIngestRateLimiter(limit, java.time.Clock.systemUTC(), maxKeys);
     }
 
@@ -171,7 +187,9 @@ public class SecurityConfig {
             JsonSecurityResponseWriter writer,
             AuthUserRepository authUserRepository,
             SecurityAuditService auditService,
+            ClientIdentityResolver clientIdentityResolver,
             PublicIngestRateLimiter publicIngestRateLimiter,
+            PublicIngestRateLimiter loginAttemptRateLimiter,
             @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
             @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) throws Exception {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
@@ -339,7 +357,10 @@ public class SecurityConfig {
 
         http.addFilterBefore(new SessionTimeoutFilter(sessionTimeout, jsonAuthenticationEntryPoint),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class);
-        http.addFilterBefore(new PublicIngestGuardFilter(publicIngestRateLimiter, writer), CsrfFilter.class);
+        http.addFilterBefore(new PublicIngestGuardFilter(publicIngestRateLimiter, clientIdentityResolver, writer),
+                CsrfFilter.class);
+        http.addFilterBefore(new LoginAttemptGuardFilter(loginAttemptRateLimiter, clientIdentityResolver, writer),
+                UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new IngestTokenFilter(ingestToken, writer), AuthorizationFilter.class);
         http.addFilterAfter(new AuthVersionFilter(authUserRepository, sessionRegistry, writer),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class);

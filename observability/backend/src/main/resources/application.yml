@@ -85,6 +85,23 @@ server:
 app:
   cors:
     allowed-origins: ${OBS_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8765,http://127.0.0.1:8765}
+  # ==================== 登录与 RBAC 运行期边界 ====================
+  security:
+    # 只有当 socket 对端在此清单内，才采纳 X-Forwarded-For 的最左非可信跳；
+    # 否则一律以 socket peer 作为限流与审计 client_ip 的身份（防自填头）。
+    # 9090 默认只监听 127.0.0.1，同机 nginx 即此处唯一的可信代理。
+    trusted-proxies: ${OBS_TRUSTED_PROXIES:127.0.0.1,::1}
+    login:
+      # 单客户端每分钟登录尝试预算。账号 5 次失败锁 15 分钟只能保护单个账号，
+      # 且可被用来把已知管理员锁在门外；这一层限制的是"一个客户端能扫多少账号"。
+      # 默认值刻意宽松（远高于任何真实交互流量），边缘 per-IP 仍由 nginx 负责。
+      rate-limit-per-minute: ${OBS_LOGIN_RATE_LIMIT_PER_MINUTE:120}
+      rate-limit-max-keys: ${OBS_LOGIN_RATE_LIMIT_MAX_KEYS:10000}
+  ingest:
+    public:
+      # 浏览器公开采集入口：每客户端每分钟上限 + 有界 key 数。
+      rate-limit-per-minute: ${OBS_INGEST_PUBLIC_RATE_LIMIT_PER_MINUTE:60}
+      rate-limit-max-keys: ${OBS_INGEST_PUBLIC_RATE_LIMIT_MAX_KEYS:10000}
 
 # ==================== Demo 脱敏（查询投影；采集 include-prompt 另计） ====================
 obs:

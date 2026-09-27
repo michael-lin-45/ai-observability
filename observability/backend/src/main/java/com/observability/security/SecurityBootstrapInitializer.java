@@ -520,8 +520,7 @@ public class SecurityBootstrapInitializer implements ApplicationRunner {
                 .targetType("AUTH_USER")
                 .targetId(credentials.username())
                 .outcome("SUCCESS")
-                .detailsJson("{\"source\":\"bootstrap\",\"username\":\""
-                        + credentials.username() + "\"}")
+                .detailsJson("{\"source\":\"bootstrap\"}")
                 .build();
         auditEventRepository.save(auditEvent);
     }
@@ -544,7 +543,9 @@ public class SecurityBootstrapInitializer implements ApplicationRunner {
                                         PermissionCodes.OBS_ALERT_WRITE,
                                         PermissionCodes.OBS_DISPLAY_CONFIG_READ))),
                 new RoleDefinition("VIEWER", "Viewer", "Read-only monitoring",
-                        monitoringRead),
+                        // 展示配置读取是监控页的渲染输入（卡片取舍与排序），不是「配置管理」能力；
+                        // 不授给 VIEWER 会让其看到与配置无关的默认布局，并产生系统性 403。
+                        union(monitoringRead, Set.of(PermissionCodes.OBS_DISPLAY_CONFIG_READ))),
                 new RoleDefinition("AUDITOR", "Auditor", "Read-only monitoring, configuration and security audit",
                         union(monitoringRead,
                                 Set.of(PermissionCodes.OBS_ALERT_READ,

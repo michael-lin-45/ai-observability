@@ -34,6 +34,7 @@ class PublicIngestGuardFilterTest {
         AtomicBoolean chainCalled = new AtomicBoolean();
         PublicIngestGuardFilter filter = new PublicIngestGuardFilter(
                 new PublicIngestRateLimiter(60),
+                ClientIdentityResolver.loopbackOnly(),
                 new JsonSecurityResponseWriter(new ObjectMapper()));
 
         filter.doFilter(unknownLength, response, (request, result) -> chainCalled.set(true));

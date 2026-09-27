@@ -35,7 +35,8 @@ class SecurityAuditServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SecurityAuditService(repository, new ObjectMapper());
+        service = new SecurityAuditService(repository, new ObjectMapper(),
+                ClientIdentityResolver.loopbackOnly());
     }
 
     @Test

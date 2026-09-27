@@ -41,7 +41,8 @@ public class AuthController {
 
     @GetMapping("/me")
     public ApiResponse<AuthUserResponse> me(@AuthenticationPrincipal CurrentUserPrincipal principal) {
-        return ApiResponse.ok(AuthUserResponse.from(principal, settingsService.isAiInsightsEnabled()));
+        return ApiResponse.ok(AuthUserResponse.from(principal,
+                settingsService.isAiInsightsEnabled(), settingsService.isRedactUserData()));
     }
 
     @PostMapping("/change-password")

@@ -97,7 +97,8 @@ class SecurityBootstrapInitializerTest {
         verify(audits).save(auditCaptor.capture());
         SecurityAuditEvent audit = auditCaptor.getValue();
         assertThat(audit.getTargetId()).isEqualTo("alice.admin");
-        assertThat(audit.getDetailsJson()).contains("alice.admin")
+        // 用户名只在 target_id 上留一份；details 只承载类型化白名单键（AUTH-D-020）。
+        assertThat(audit.getDetailsJson()).isEqualTo("{\"source\":\"bootstrap\"}")
                 .doesNotContain(bootstrapPassword)
                 .doesNotContain("{bcrypt}");
     }
@@ -240,7 +241,7 @@ class SecurityBootstrapInitializerLifecycleTest {
         assertThat(admin.getPasswordHash()).startsWith("{bcrypt}");
         SecurityAuditEvent audit = auditRepository.findAll().get(0);
         assertThat(audit.getTargetId()).isEqualTo("lifecycle.admin");
-        assertThat(audit.getDetailsJson()).contains("lifecycle.admin")
+        assertThat(audit.getDetailsJson()).isEqualTo("{\"source\":\"bootstrap\"}")
                 .doesNotContain(ADMIN_PASSWORD)
                 .doesNotContain("{bcrypt}");
     }

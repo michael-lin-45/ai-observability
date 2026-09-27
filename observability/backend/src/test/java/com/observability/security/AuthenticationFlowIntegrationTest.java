@@ -505,6 +505,82 @@ class AuthenticationFlowIntegrationTest {
         assertThat(services.values()).noneMatch(InMemoryUserDetailsManager.class::isInstance);
     }
 
+    @Test
+    @DisplayName("the lockout transition is its own audit event while the external response stays generic")
+    void lockoutTransitionIsAuditedAsItsOwnEvent() {
+        String password = randomPassword();
+        AuthUser user = createUser(false, "VIEWER", password,
+                SecuritySessionService.MAX_FAILED_ATTEMPTS - 1, null);
+        MockHttpSession session = new MockHttpSession();
+
+        List<SecurityAuditEvent> locked = attemptLoginAndFindAudit(user, password + "-wrong", session);
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getLockedUntil()).isNotNull();
+        assertThat(locked).hasSize(1);
+        assertThat(locked.get(0).getOutcome()).isEqualTo("DENIED");
+        // 41 §11 要求审计带来源 IP 与请求关联 ID；这里同时验证可信代理缺省时回落 socket peer。
+        assertThat(locked.get(0).getRequestId()).isNotBlank();
+        assertThat(locked.get(0).getClientIp()).isNotBlank();
+    }
+
+    private List<SecurityAuditEvent> attemptLoginAndFindAudit(AuthUser user, String submittedPassword,
+                                                             MockHttpSession session) {
+        try {
+            MvcResult result = login(user.getUsername(), submittedPassword, session);
+            assertThat(result.getResponse().getStatus()).isEqualTo(401);
+            assertThat(json(result).path("code").asInt()).isEqualTo(401002);
+        } catch (Exception failure) {
+            throw new AssertionError("generic authentication failure was expected", failure);
+        }
+        return auditEventRepository.findAll().stream()
+                .filter(event -> "LOGIN_LOCKED".equals(event.getAction()))
+                .filter(event -> String.valueOf(user.getId()).equals(event.getTargetId()))
+                .toList();
+    }
+
+    @Test
+    @DisplayName("logout is audited (总体方案 §11 注销)")
+    void logoutIsAudited() throws Exception {
+        String password = randomPassword();
+        AuthUser user = createUser(false, "VIEWER", password, 0, null);
+        MockHttpSession session = new MockHttpSession();
+        login(user.getUsername(), password, session);
+        CsrfContext csrf = csrf(session);
+
+        mockMvc.perform(post("/api/v1/auth/logout").session(session)
+                        .cookie(csrf.cookie()).header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk());
+
+        assertThat(auditEventRepository.findAll().stream()
+                .filter(event -> "LOGOUT".equals(event.getAction()))
+                .anyMatch(event -> user.getId().equals(event.getActorUserId()))).isTrue();
+    }
+
+    @Test
+    @DisplayName("an unauthorized write returns 403 and leaves a retrievable denial summary")
+    void deniedWriteIsAuditedWithActorAndPath() throws Exception {
+        String password = randomPassword();
+        AuthUser viewer = createUser(false, "VIEWER", password, 0, null);
+        MockHttpSession session = new MockHttpSession();
+        login(viewer.getUsername(), password, session);
+        CsrfContext csrf = csrf(session);
+
+        mockMvc.perform(patch("/api/v1/settings").session(session)
+                        .cookie(csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aiInsightsEnabled\":false}"))
+                .andExpect(status().isForbidden());
+
+        List<SecurityAuditEvent> denials = auditEventRepository.findAll().stream()
+                .filter(event -> "ACCESS_DENIED".equals(event.getAction()))
+                .filter(event -> viewer.getId().equals(event.getActorUserId()))
+                .toList();
+        assertThat(denials).hasSize(1);
+        assertThat(denials.get(0).getTargetType()).isEqualTo("REQUEST");
+        assertThat(denials.get(0).getTargetId()).isEqualTo("/api/v1/settings");
+        assertThat(denials.get(0).getOutcome()).isEqualTo("DENIED");
+    }
+
     private AuthUser createUser(boolean mustChangePassword, String roleCode, String password,
                                 int failedAttempts, Instant lockedUntil) {
         String username = "e2e-auth-user-" + SEQUENCE.incrementAndGet();
