@@ -9,8 +9,11 @@ import Typography from 'antd/es/typography';
 import { SettingOutlined } from '@ant-design/icons';
 import { fetchSettings, patchSettings } from '../api/client';
 import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSettings';
+import PermissionGate from '../components/PermissionGate';
+import { useAuth } from '../security/AuthContext';
 
 const { Title, Paragraph } = Typography;
+const SETTINGS_WRITE_PERMISSION = 'OBS_SETTINGS_WRITE';
 
 /**
  * SettingsPage — 系统设置页
@@ -22,6 +25,8 @@ const { Title, Paragraph } = Typography;
  * 调用 /api/v1/settings 获取数据
  */
 function SettingsPage() {
+  const { hasPermission } = useAuth();
+  const canWrite = hasPermission(SETTINGS_WRITE_PERMISSION);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState(null);
   const mounted = useRef(false);
@@ -113,11 +118,13 @@ function SettingsPage() {
                   打开后查询侧掩码手机号等用户数据，详情页显示「已脱敏」。关闭则原文展示。与 prompt 采集开关无关。
                 </Paragraph>
               </div>
-              <Switch
-                checked={redactUserData}
-                onChange={onRedactChange}
-                data-testid="settings-redact-switch"
-              />
+              <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
+                <Switch
+                  checked={redactUserData}
+                  onChange={onRedactChange}
+                  data-testid="settings-redact-switch"
+                />
+              </PermissionGate>
             </div>
           </Card>
           {/* AI 洞察显隐：关闭后该页面入口整体隐藏（导航 + 路由 + 大屏下钻） */}
@@ -133,11 +140,13 @@ function SettingsPage() {
                   大屏上的「查看智能诊断 →」与诊断行下钻一并隐藏。重新打开即恢复。
                 </Paragraph>
               </div>
-              <Switch
-                checked={aiInsightsEnabled}
-                onChange={onAiInsightsChange}
-                data-testid="settings-ai-insights-switch"
-              />
+              <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
+                <Switch
+                  checked={aiInsightsEnabled}
+                  onChange={onAiInsightsChange}
+                  data-testid="settings-ai-insights-switch"
+                />
+              </PermissionGate>
             </div>
           </Card>
           {/* 左: 采集配置 */}

@@ -22,9 +22,9 @@ const { Sider } = Layout;
  */
 export function getMenuItems(alertCount, subject = {}) {
   const accessible = filterAccessibleRoutes(ROUTE_MANIFEST, subject)
-    // Task 6 routes deliberately have no component yet. Keep them available
-    // to the router for 403 deep-link checks, but do not expose dead menu
-    // links until their pages are supplied by Task 6.
+    // 三个管理页（用户/角色/安全审计）已由 Task 6 交付组件，这里不再是「等页面补齐」的临时闸门；
+    // 保留这层过滤只为了挡住 manifest 里 `component: null` 的未来占位条目 ——
+    // 占位路由要对 router 可见（便于 403 深链校验），但不能变成点了没反应的死菜单。
     .filter((route) => route.component !== null);
   const byGroup = new Map();
   accessible.forEach((route) => {

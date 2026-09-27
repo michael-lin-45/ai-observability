@@ -36,17 +36,19 @@ function permissionsOf(subject) {
 export function hasPermissions(subject, required) {
   const requiredCodes = Array.isArray(required) ? required : [required];
   if (requiredCodes.filter(Boolean).length === 0) return true;
+  // 唯一允许"未知即放行"的主体，是显式标记的 legacy 主体（没有 AuthProvider 的隔离组件测试）。
+  // 真实主体一律走下面的白名单判定：拿不到权限集合就是无权，不是"默认有权"。
+  if (subject?.isLegacy === true) return true;
   const permissions = permissionsOf(subject);
-  // No provider is a deliberate legacy/test fallback. In the running app the
-  // AuthProvider always supplies a user before protected content is mounted.
-  if (permissions == null) return true;
+  if (!permissions) return false;
   return requiredCodes.filter(Boolean).every((code) => permissions.has(code));
 }
 
 export function isFeatureEnabled(route, subject = {}) {
   if (!route?.feature) return true;
   const flags = subject.featureFlags || subject.features || {};
-  return flags[route.feature] !== false;
+  // 缺 flag 视为关闭：/auth/me 的投影是唯一真值，前端不得用乐观默认值补位。
+  return flags[route.feature] === true;
 }
 
 export function isRouteAccessible(route, subject = {}) {

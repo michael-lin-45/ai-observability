@@ -1,6 +1,4 @@
-import React, { createContext, useContext, useEffect, useReducer } from 'react';
-import { fetchSettings } from '../api/client';
-import { setObsRedactUserData } from '../lib/obsSettings';
+import React, { createContext, useContext, useReducer } from 'react';
 
 const AppContext = createContext();
 
@@ -34,17 +32,13 @@ function appReducer(state, action) {
  *
  * 覆盖：时间范围 / 告警计数 / Collector 状态
  * 各页面独立管理自身数据状态（本地 useState + useCallback）
+ *
+ * 脱敏开关不在这里取：它是 /auth/me 的投影，由 AuthProvider 统一镜像到 lib/obsSettings。
+ * 原先在此处 fetchSettings() 会让没有 OBS_SETTINGS_READ 的角色（VIEWER）每次登录都吃一个 403，
+ * 并且静默回落成「不脱敏」。
  */
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
-  useEffect(() => {
-    fetchSettings()
-      .then((data) => {
-        const on = !!(data?.redactUserData ?? data?.collection?.redactUserData);
-        setObsRedactUserData(on);
-      })
-      .catch(() => {});
-  }, []);
   return (
     <AppContext.Provider value={{ state, dispatch }}>
       {children}

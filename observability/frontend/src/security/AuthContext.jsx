@@ -3,7 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import * as securityApi from '../api/security';
 import { setAuthSessionInvalidator, resetAuthInvalidation } from '../api/client';
 import { hasPermissions, currentBasename, sanitizeReturnPath } from './permissionModel';
-import { AI_INSIGHTS_CHANGED, setObsAiInsightsEnabled } from '../lib/obsSettings';
+import {
+  AI_INSIGHTS_CHANGED,
+  OBS_REDACT_CHANGED,
+  setObsAiInsightsEnabled,
+  setObsRedactUserData,
+} from '../lib/obsSettings';
 
 export const AuthContext = createContext(null);
 
@@ -15,7 +20,7 @@ const LEGACY_AUTH = {
   // like a real zero-permission user.
   permissions: null,
   isLegacy: true,
-  featureFlags: { aiInsights: true },
+  featureFlags: { aiInsights: true, redactUserData: false },
   hasPermission: () => true,
   login: async () => undefined,
   logout: async () => undefined,
@@ -29,12 +34,15 @@ function isUnauthorized(error) {
 
 function normalizeUser(user) {
   if (!user) return null;
+  const flags = user.featureFlags || {};
   return {
     ...user,
-    // `/auth/me` is authoritative. Missing flags fail closed instead of
-    // inheriting the old optimistic settings default.
+    // `/auth/me` is authoritative for every render-time flag. Missing flags fail closed instead
+    // of inheriting the old optimistic settings default, and they are never re-read from the
+    // full settings API (which VIEWER cannot call).
     featureFlags: {
-      aiInsights: user.featureFlags?.aiInsights === true,
+      aiInsights: flags.aiInsights === true,
+      redactUserData: flags.redactUserData === true,
     },
   };
 }
@@ -48,30 +56,34 @@ export function AuthProvider({ children }) {
   const authGeneration = useRef(0);
   const requestGeneration = useRef(0);
   const stateRef = useRef(state);
-  const internalAiInsightsUpdate = useRef(false);
+  const internalFlagUpdate = useRef(false);
   stateRef.current = state;
 
-  const setAuthoritativeAiInsights = useCallback((value) => {
-    // setObsAiInsightsEnabled dispatches synchronously. Mark updates made
-    // from an authoritative auth response so the listener below does not
-    // turn its own mirror write into an endless /auth/me refresh loop.
-    internalAiInsightsUpdate.current = true;
+  const setAuthoritativeFlags = useCallback((flags) => {
+    // The obsSettings mirror dispatches synchronously. Mark writes that originate from an
+    // authoritative auth response so the listeners below do not turn their own mirror write
+    // into an endless /auth/me refresh loop.
+    internalFlagUpdate.current = true;
     try {
-      setObsAiInsightsEnabled(value);
+      setObsAiInsightsEnabled(flags?.aiInsights === true);
+      setObsRedactUserData(flags?.redactUserData === true);
     } finally {
-      internalAiInsightsUpdate.current = false;
+      internalFlagUpdate.current = false;
     }
   }, []);
 
+  const clearAuthoritativeFlags = useCallback(() => setAuthoritativeFlags(null),
+    [setAuthoritativeFlags]);
+
   const adoptUser = useCallback((user) => {
     const normalized = normalizeUser(user);
-    setAuthoritativeAiInsights(normalized?.featureFlags?.aiInsights === true);
+    setAuthoritativeFlags(normalized?.featureFlags);
     setState({
       status: normalized?.mustChangePassword ? 'mustChangePassword' : 'authenticated',
       user: normalized,
     });
     return normalized;
-  }, [setAuthoritativeAiInsights]);
+  }, [setAuthoritativeFlags]);
 
   const invalidate = useCallback(() => {
     if (invalidated.current) return;
@@ -113,14 +125,18 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    // SettingsPage may change the flag after an authorized update. The
-    // module event is only a refresh hint; /auth/me remains authoritative.
-    const syncAiInsights = () => {
-      if (internalAiInsightsUpdate.current || !stateRef.current.user || invalidated.current) return;
+    // SettingsPage may change either flag after an authorized update. Both module events are only
+    // refresh hints; /auth/me remains the single authoritative source for render-time flags.
+    const syncAuthoritativeFlags = () => {
+      if (internalFlagUpdate.current || !stateRef.current.user || invalidated.current) return;
       void refreshAuthenticatedUser();
     };
-    window.addEventListener(AI_INSIGHTS_CHANGED, syncAiInsights);
-    return () => window.removeEventListener(AI_INSIGHTS_CHANGED, syncAiInsights);
+    window.addEventListener(AI_INSIGHTS_CHANGED, syncAuthoritativeFlags);
+    window.addEventListener(OBS_REDACT_CHANGED, syncAuthoritativeFlags);
+    return () => {
+      window.removeEventListener(AI_INSIGHTS_CHANGED, syncAuthoritativeFlags);
+      window.removeEventListener(OBS_REDACT_CHANGED, syncAuthoritativeFlags);
+    };
   }, [refreshAuthenticatedUser]);
 
   useEffect(() => {
@@ -159,11 +175,11 @@ export function AuthProvider({ children }) {
           || initialization.request !== requestGeneration.current
           || invalidated.current
         ) return;
-        setAuthoritativeAiInsights(false);
+        clearAuthoritativeFlags();
         setState({ status: 'anonymous', user: null });
       });
     return () => { active = false; };
-  }, [adoptUser, setAuthoritativeAiInsights]);
+  }, [adoptUser, clearAuthoritativeFlags]);
 
   const login = useCallback(async (username, password) => {
     const generation = ++authGeneration.current;
@@ -188,12 +204,12 @@ export function AuthProvider({ children }) {
       await securityApi.logout();
     } finally {
       if (generation !== authGeneration.current) return;
-      setAuthoritativeAiInsights(false);
+      clearAuthoritativeFlags();
       setState({ status: 'anonymous', user: null });
       resetAuthInvalidation();
       navigate('/login', { replace: true });
     }
-  }, [navigate, setAuthoritativeAiInsights]);
+  }, [navigate, clearAuthoritativeFlags]);
 
   const changePassword = useCallback(async (oldPassword, newPassword) => {
     const generation = ++authGeneration.current;
@@ -202,17 +218,17 @@ export function AuthProvider({ children }) {
     // The backend invalidates every session, including the current one.
     if (generation !== authGeneration.current) return result;
     invalidated.current = true;
-    setAuthoritativeAiInsights(false);
+    clearAuthoritativeFlags();
     setState({ status: 'anonymous', user: null });
     resetAuthInvalidation();
     navigate('/login', { replace: true });
     return result;
-  }, [navigate, setAuthoritativeAiInsights]);
+  }, [navigate, clearAuthoritativeFlags]);
 
   const value = useMemo(() => ({
     ...state,
     permissions: state.user?.permissions || [],
-    featureFlags: state.user?.featureFlags || { aiInsights: false },
+    featureFlags: state.user?.featureFlags || { aiInsights: false, redactUserData: false },
     isLegacy: false,
     hasPermission: (permission) => hasPermissions(state.user, permission),
     login,

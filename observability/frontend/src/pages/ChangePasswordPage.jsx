@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../security/AuthContext';
+import AuthShell from './AuthShell';
 
 export default function ChangePasswordPage() {
   const auth = useAuth();
@@ -19,31 +20,64 @@ export default function ChangePasswordPage() {
     setSubmitting(true);
     try {
       await auth.changePassword(oldPassword, newPassword);
+      // 改密后所有会话失效（含当前会话），口令不留存。
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
     } catch (changeError) {
-      setError(changeError?.response?.status === 429 ? '请求过于频繁，请稍后再试' : '密码修改失败，请检查原密码和新密码规则');
+      setError(changeError?.response?.status === 429
+        ? '请求过于频繁，请稍后再试'
+        : '密码修改失败，请检查原密码和新密码规则');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const field = (id, label, value, onChange, autoComplete) => (
+    <div className="obs-auth__field">
+      <label htmlFor={id}>{label}</label>
+      <div className="obs-auth__control">
+        <input
+          id={id}
+          aria-label={label}
+          type="password"
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={submitting}
+          required
+        />
+      </div>
+    </div>
+  );
+
   return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, background: '#f0f2f5' }}>
-      <section aria-labelledby="change-password-title" style={{ width: 'min(100%, 480px)', background: '#fff', padding: 32, borderRadius: 12 }}>
-        <h1 id="change-password-title">首次登录请修改密码</h1>
-        <p>当前账号需要修改密码后才能访问管理台。</p>
-        <form onSubmit={submit} noValidate>
-          <label htmlFor="old-password">当前密码</label>
-          <input id="old-password" aria-label="当前密码" type="password" autoComplete="current-password" value={oldPassword} onChange={(event) => setOldPassword(event.target.value)} required />
-          <label htmlFor="new-password">新密码</label>
-          <input id="new-password" aria-label="新密码" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required />
-          <label htmlFor="confirm-password">确认新密码</label>
-          <input id="confirm-password" aria-label="确认新密码" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
-          {error && <div role="alert" style={{ color: '#b42318', marginTop: 12 }}>{error}</div>}
-          <button type="submit" disabled={submitting || !oldPassword || !newPassword || !confirmPassword} style={{ marginTop: 16 }}>
+    <AuthShell>
+      <section className="obs-auth__card" aria-labelledby="change-password-title">
+        <h1 className="obs-auth__title" id="change-password-title">修改初始密码</h1>
+        <p className="obs-auth__lede">当前账号需要先设置新密码才能进入管理台。改密成功后所有会话会失效，请用新密码重新登录。</p>
+        <form className="obs-auth__form" onSubmit={submit} noValidate>
+          {field('old-password', '当前密码', oldPassword, setOldPassword, 'current-password')}
+          {field('new-password', '新密码', newPassword, setNewPassword, 'new-password')}
+          {field('confirm-password', '确认新密码', confirmPassword, setConfirmPassword, 'new-password')}
+          <p className="obs-auth__hint">新密码至少 12 个字符，且不得与用户名相同。</p>
+
+          {error && (
+            <div className="obs-auth__alert" id="change-password-error" role="alert">{error}</div>
+          )}
+
+          <button
+            className="obs-auth__submit"
+            type="submit"
+            disabled={submitting || !oldPassword || !newPassword || !confirmPassword}
+          >
             {submitting ? '提交中…' : '修改密码'}
           </button>
         </form>
+        <p className="obs-auth__meta">
+          新密码由你本人设定，管理员与你都看不到它；如遗忘请让超级管理员重置。
+        </p>
       </section>
-    </main>
+    </AuthShell>
   );
 }

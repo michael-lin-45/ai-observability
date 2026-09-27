@@ -18,12 +18,14 @@ import {
   updateRole,
   updateRolePermissions,
 } from '../../api/security';
+import { clampListPage } from '../../utils/listQuery';
 import { useAuth } from '../../security/AuthContext';
 
 const { Title, Paragraph, Text } = Typography;
 const PAGE_SIZE = 20;
 const ROLE_WRITE_PERMISSION = 'OBS_ROLE_WRITE';
 const CONFLICT_MESSAGE = '数据已被其他管理员修改，请刷新';
+const PERMISSION_SELECTION_REQUIRED_MESSAGE = '请至少选择一项权限';
 
 function isConflict(error) {
   return error?.response?.status === 409 || error?.status === 409;
@@ -163,50 +165,80 @@ function RoleManagementPage() {
   const [metadataDraft, setMetadataDraft] = useState({ code: '', name: '', description: '', version: null });
   const [permissionEditor, setPermissionEditor] = useState(null);
   const [permissionSelection, setPermissionSelection] = useState([]);
+  const [permissionValidationError, setPermissionValidationError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [saving, setSaving] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
+  const mountedRef = useRef(false);
   const rolesRequest = useRef(0);
   const permissionsRequest = useRef(0);
+  const catalogRequest = useRef(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      rolesRequest.current += 1;
+    };
+  }, []);
 
   const groupedPermissions = useMemo(() => sortPermissionCatalog(permissions), [permissions]);
   const loading = rolesLoading || permissionsLoading;
   const error = rolesError || permissionsError;
+  // 角色数变少（别的管理员删了角色）时，本地页码可能已经越过新的最后一页；
+  // 统一钳制，两边（请求与分页器）不再各拿一套页码。
+  const requestedPage = clampListPage(pageNumber, rolePage.totalElements, PAGE_SIZE);
 
   const loadRoles = useCallback(async () => {
     const request = ++rolesRequest.current;
     setRolesLoading(true);
     setRolesError('');
     try {
-      const query = { page: pageNumber, size: PAGE_SIZE };
+      const query = { page: requestedPage, size: PAGE_SIZE };
       if (codeFilter) query.code = codeFilter;
       const response = await fetchRoles(query);
-      if (request === rolesRequest.current) setRolePage(normalizePage(response));
+      if (!mountedRef.current || request !== rolesRequest.current) return;
+      setRolePage(normalizePage(response));
     } catch (requestError) {
-      if (request === rolesRequest.current) setRolesError(errorMessage(requestError, '角色列表加载失败，请重试'));
+      if (!mountedRef.current || request !== rolesRequest.current) return;
+      setRolesError(errorMessage(requestError, '角色列表加载失败，请重试'));
     } finally {
-      if (request === rolesRequest.current) setRolesLoading(false);
+      if (mountedRef.current && request === rolesRequest.current) setRolesLoading(false);
     }
-  }, [codeFilter, pageNumber]);
+  }, [codeFilter, requestedPage]);
 
   useEffect(() => {
     loadRoles();
   }, [loadRoles, roleReloadKey]);
 
   useEffect(() => {
-    const request = ++permissionsRequest.current;
-    setPermissionsLoading(true);
-    setPermissionsError('');
-    fetchPermissions()
+    let active = true;
+    // StrictMode 会双挂载：同一个 catalogReloadKey 只发一次 GET，第二次挂载复用
+    // 在途请求并把结果落到自己这次的生命周期上，否则既多打一次接口又会在卸载后 setState。
+    if (!catalogRequest.current || catalogRequest.current.key !== catalogReloadKey) {
+      catalogRequest.current = {
+        key: catalogReloadKey,
+        request: ++permissionsRequest.current,
+        promise: fetchPermissions(),
+      };
+      setPermissionsLoading(true);
+      setPermissionsError('');
+    }
+    const pending = catalogRequest.current;
+    pending.promise
       .then((response) => {
-        if (request === permissionsRequest.current) setPermissions(Array.isArray(response) ? response : []);
+        if (!active || pending.request !== permissionsRequest.current) return;
+        setPermissions(Array.isArray(response) ? response : []);
       })
       .catch((requestError) => {
-        if (request === permissionsRequest.current) setPermissionsError(errorMessage(requestError, '权限目录加载失败，请重试'));
+        if (!active || pending.request !== permissionsRequest.current) return;
+        setPermissionsError(errorMessage(requestError, '权限目录加载失败，请重试'));
       })
       .finally(() => {
-        if (request === permissionsRequest.current) setPermissionsLoading(false);
+        if (!active || pending.request !== permissionsRequest.current) return;
+        setPermissionsLoading(false);
       });
+    return () => { active = false; };
   }, [catalogReloadKey]);
 
   const reloadRoles = useCallback(() => setRoleReloadKey((value) => value + 1), []);
@@ -219,6 +251,9 @@ function RoleManagementPage() {
     event.preventDefault();
     setPageNumber(0);
     setCodeFilter(draftCode.trim());
+    // 页码与筛选值都没变时 loadRoles 的依赖不变，光靠 state 不会重新请求；
+    // 「查询」必须每次都真的重查一遍，所以显式 bump 一次 reload key。
+    setRoleReloadKey((value) => value + 1);
   };
 
   const openCreate = () => {
@@ -241,6 +276,7 @@ function RoleManagementPage() {
 
   const openPermissions = (role) => {
     setAlertMessage('');
+    setPermissionValidationError('');
     setMetadataEditor(null);
     setPermissionEditor({ role });
     setPermissionSelection(Array.isArray(role.permissions) ? [...role.permissions] : []);
@@ -276,8 +312,15 @@ function RoleManagementPage() {
 
   const savePermissions = async () => {
     const role = permissionEditor.role;
-    setSaving(true);
     setAlertMessage('');
+    // 空集合在这里不等于「刻意清空全部权限」：权限目录被截断时勾选框会整片消失，
+    // 直接提交就等于悄悄把该角色的权限全删。与用户页的角色选择器同口径——空选择先挡住。
+    if (permissionSelection.length === 0) {
+      setPermissionValidationError(PERMISSION_SELECTION_REQUIRED_MESSAGE);
+      return;
+    }
+    setPermissionValidationError('');
+    setSaving(true);
     try {
       await updateRolePermissions(role.id, {
         permissionCodes: permissionSelection,
@@ -440,12 +483,12 @@ function RoleManagementPage() {
               ),
             }}
             pagination={{
-              current: (rolePage.page ?? pageNumber) + 1,
+              current: requestedPage + 1,
               pageSize: rolePage.size || PAGE_SIZE,
               total: rolePage.totalElements,
               showSizeChanger: false,
               showTotal: (total) => `共 ${total} 个角色`,
-              onChange: (nextPage) => setPageNumber(nextPage - 1),
+              onChange: (nextPage) => setPageNumber(clampListPage(nextPage - 1, rolePage.totalElements, PAGE_SIZE)),
             }}
           />
         </div>
@@ -485,21 +528,36 @@ function RoleManagementPage() {
       <Modal
         open={Boolean(permissionEditor)}
         title={permissionEditor ? `${permissionEditor.role.systemRole ? '查看' : '编辑'}权限 · ${permissionEditor.role.code}` : ''}
-        onCancel={() => { if (!saving) setPermissionEditor(null); }}
+        onCancel={() => { if (!saving) { setPermissionValidationError(''); setPermissionEditor(null); } }}
         footer={permissionEditor?.role.systemRole || !canWrite ? (
-          <Button key="close" onClick={() => setPermissionEditor(null)}>关闭</Button>
+          <Button key="close" onClick={() => { setPermissionValidationError(''); setPermissionEditor(null); }}>关闭</Button>
         ) : [
-          <Button key="cancel" onClick={() => setPermissionEditor(null)} disabled={saving}>取消</Button>,
+          <Button key="cancel" onClick={() => { setPermissionValidationError(''); setPermissionEditor(null); }} disabled={saving}>取消</Button>,
           <Button key="submit" type="primary" onClick={savePermissions} loading={saving} aria-label="保存权限">保存权限</Button>,
         ]}
       >
         {permissionEditor && (
-          <RolePermissionChoices
-            groups={groupedPermissions}
-            selected={permissionSelection}
-            disabled={permissionEditor.role.systemRole || !canWrite}
-            onChange={(code, checked) => setPermissionSelection((current) => toggleSelection(current, code, checked))}
-          />
+          <>
+            {permissionValidationError ? (
+              <Alert
+                role="alert"
+                type="warning"
+                showIcon
+                message={permissionValidationError}
+                style={{ marginBottom: 12 }}
+              />
+            ) : null}
+            <RolePermissionChoices
+              groups={groupedPermissions}
+              selected={permissionSelection}
+              disabled={permissionEditor.role.systemRole || !canWrite}
+              onChange={(code, checked) => {
+                const next = toggleSelection(permissionSelection, code, checked);
+                setPermissionSelection(next);
+                if (next.length > 0) setPermissionValidationError('');
+              }}
+            />
+          </>
         )}
       </Modal>
 

@@ -9,7 +9,6 @@ import Select from 'antd/es/select';
 import Space from 'antd/es/space';
 import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
-import Tooltip from 'antd/es/tooltip';
 import {
   CheckCircleOutlined, CloudUploadOutlined, DeleteOutlined, DownloadOutlined,
   EditOutlined, PlusOutlined, RollbackOutlined, SendOutlined,
@@ -32,12 +31,16 @@ import {
 import MetricEditorDrawer from './MetricEditorDrawer';
 import MetricImportModal from './MetricImportModal';
 import MetricPublishModal from './MetricPublishModal';
+import PermissionGate from '../../components/PermissionGate';
 import {
   STATUS_META, buildDictionaryQuery, buildExportQuery, createNewMetricDraft,
 } from './metricDictionaryModel';
+import { useAuth } from '../../security/AuthContext';
 import './metricDictionary.css';
 
 const EMPTY_PAGE = { items: [], total: 0, page: 0, size: 20, revision: 0, versionCode: '—', contentSha256: '—' };
+const DRAFT_WRITE_PERMISSION = 'OBS_METRIC_DICT_WRITE';
+const DRAFT_PUBLISH_PERMISSION = 'OBS_METRIC_DICT_PUBLISH';
 const EMPTY_FILTERS = {
   q: '', dimension: 'all', subDimension: 'all', dataSource: 'all', implementationMethod: 'all',
   businessPriority: 'all', implementationPriority: 'all', implementationStatus: 'all',
@@ -58,6 +61,9 @@ function StatusTag({ value }) {
 }
 
 export default function MetricDictionaryPage() {
+  const { hasPermission } = useAuth();
+  const canWriteDraft = hasPermission(DRAFT_WRITE_PERMISSION);
+  const canPublishDraft = hasPermission(DRAFT_PUBLISH_PERMISSION);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [page, setPage] = useState(0);
   const [data, setData] = useState(EMPTY_PAGE);
@@ -254,8 +260,12 @@ export default function MetricDictionaryPage() {
     {
       title: '操作', key: 'actions', width: 104, fixed: 'right',
       render: (_, row) => <Space size={2}>
-        <Tooltip title="编辑"><Button type="text" icon={<EditOutlined />} aria-label={`编辑 ${row.metricId}`} onClick={(event) => openEdit(row, event)} /></Tooltip>
-        <Tooltip title="删除"><Button danger type="text" icon={<DeleteOutlined />} aria-label={`删除 ${row.metricId}`} onClick={() => remove(row)} /></Tooltip>
+        <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title="编辑">
+          <Button type="text" icon={<EditOutlined />} aria-label={`编辑 ${row.metricId}`} onClick={(event) => openEdit(row, event)} />
+        </PermissionGate>
+        <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title="删除">
+          <Button danger type="text" icon={<DeleteOutlined />} aria-label={`删除 ${row.metricId}`} onClick={() => remove(row)} />
+        </PermissionGate>
       </Space>,
     },
   ];
@@ -297,13 +307,23 @@ export default function MetricDictionaryPage() {
           <div className="metric-dictionary-toolbar-top">
             <Input.Search aria-label="搜索指标" placeholder="搜索 ID / 名称 / 定义" allowClear style={{ width: 220 }} value={filters.q} onChange={(event) => setFilter('q', event.target.value)} />
             <div className="metric-dictionary-actions">
-              <Button aria-label="新建指标" icon={<PlusOutlined />} type="primary" onClick={openNew}>新建指标</Button>
-              <Button aria-label="导入整表" icon={<CloudUploadOutlined />} onClick={() => { setImportPreview(null); setImportOpen(true); }}>导入整表</Button>
+              <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
+                <Button aria-label="新建指标" icon={<PlusOutlined />} type="primary" onClick={openNew}>新建指标</Button>
+              </PermissionGate>
+              <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
+                <Button aria-label="导入整表" icon={<CloudUploadOutlined />} onClick={() => { setImportPreview(null); setImportOpen(true); }}>导入整表</Button>
+              </PermissionGate>
               <Button aria-label="导出 ACTIVE" icon={<DownloadOutlined />} onClick={download}>导出当前筛选</Button>
               <Button aria-label="导出全量 ACTIVE" icon={<DownloadOutlined />} onClick={downloadFull}>导出全量 ACTIVE</Button>
-              <Button aria-label="校验草稿" icon={<CheckCircleOutlined />} onClick={async () => { const report = await validateMetricDictionaryDraft(); setValidation(report); message[report.errors?.length ? 'error' : 'success'](report.errors?.length ? `校验发现 ${report.errors.length} 项错误` : '草稿校验通过'); }}>校验草稿</Button>
-              <Button aria-label="发布草稿" icon={<SendOutlined />} onClick={validateAndOpenPublish}>发布草稿</Button>
-              <Button aria-label="重置草稿" icon={<RollbackOutlined />} danger onClick={reset}>重置草稿</Button>
+              <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
+                <Button aria-label="校验草稿" icon={<CheckCircleOutlined />} onClick={async () => { const report = await validateMetricDictionaryDraft(); setValidation(report); message[report.errors?.length ? 'error' : 'success'](report.errors?.length ? `校验发现 ${report.errors.length} 项错误` : '草稿校验通过'); }}>校验草稿</Button>
+              </PermissionGate>
+              <PermissionGate allowed={canPublishDraft} code={DRAFT_PUBLISH_PERMISSION}>
+                <Button aria-label="发布草稿" icon={<SendOutlined />} onClick={validateAndOpenPublish}>发布草稿</Button>
+              </PermissionGate>
+              <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
+                <Button aria-label="重置草稿" icon={<RollbackOutlined />} danger onClick={reset}>重置草稿</Button>
+              </PermissionGate>
             </div>
           </div>
           <div className="metric-dictionary-filters">

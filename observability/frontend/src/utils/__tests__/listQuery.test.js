@@ -1,4 +1,4 @@
-import { compactQuery, resolveListPage } from '../listQuery';
+import { clampListPage, compactQuery, resolveListPage } from '../listQuery';
 
 describe('resolveListPage', () => {
   test('keeps non-negative integers', () => {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
@@ -195,29 +195,18 @@ function SecurityAuditPage() {
   const [error, setError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
 
-  const loadPage = useCallback(async () => {
-    setLoading(true);
-    setError(false);
-    try {
-      const response = await fetchSecurityAuditEvents({
-        page,
-        size: PAGE_SIZE,
-        ...filters,
-      });
-      setResult(normalizePage(response));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [filters, page, retryToken]);
+  // 钳制必须发生在**发请求之前**：结果集变小（别的会话在清审计、或筛选收紧）后，
+  // 只把钳制值拿去做分页文案，请求仍在要一个越界的空页，页面就会显示「暂无记录」。
+  // 上限取服务端回传的 totalPages 与本地按 totalElements 推算的页数里较大的一个。
+  const totalPages = Math.max(result.totalPages, Math.ceil(result.totalElements / PAGE_SIZE));
+  const currentPage = Math.min(page, Math.max(totalPages - 1, 0));
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(false);
     fetchSecurityAuditEvents({
-      page,
+      page: currentPage,
       size: PAGE_SIZE,
       ...filters,
     })
@@ -231,7 +220,7 @@ function SecurityAuditPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [filters, page, retryToken]);
+  }, [filters, currentPage, retryToken]);
 
   const setDraftValue = (key, value) => {
     setDraftFilters((current) => ({ ...current, [key]: value }));
@@ -279,9 +268,6 @@ function SecurityAuditPage() {
       ),
     },
   ], []);
-
-  const totalPages = Math.max(result.totalPages, Math.ceil(result.totalElements / PAGE_SIZE));
-  const currentPage = Math.min(page, Math.max(totalPages - 1, 0));
 
   return (
     <div className="security-audit-page">

@@ -3,6 +3,8 @@ import Button from 'antd/es/button';
 import Input from 'antd/es/input';
 import { CheckOutlined, CloseOutlined, FlagOutlined } from '@ant-design/icons';
 import { fetchInsightAudit, recordInsightAudit } from '../api/client';
+import PermissionGate from './PermissionGate';
+import { useAuth } from '../security/AuthContext';
 
 /**
  * InsightFindingActions — 单条**当前异常**的人工处置与留痕（设计 39 §6 第 4 步，P3）。
@@ -34,6 +36,8 @@ export function InsightFindingActions({
   links = [],
   onNavigate,
 }) {
+  const { hasPermission } = useAuth();
+  const canAct = hasPermission(INSIGHT_ACTION_PERMISSION);
   const [timeline, setTimeline] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [note, setNote] = useState('');
@@ -167,16 +171,17 @@ export function InsightFindingActions({
     >
       <div className="ix-actions__row">
         {ACTIONS.map((item) => (
-          <Button
-            key={item.key}
-            size="small"
-            data-testid={`finding-action-${findingId}-${item.key}`}
-            icon={item.icon}
-            loading={busy === item.key}
-            onClick={() => submit(item.key)}
-          >
-            {item.label}
-          </Button>
+          <PermissionGate key={item.key} allowed={canAct} code={INSIGHT_ACTION_PERMISSION}>
+            <Button
+              size="small"
+              data-testid={`finding-action-${findingId}-${item.key}`}
+              icon={item.icon}
+              loading={busy === item.key}
+              onClick={() => submit(item.key)}
+            >
+              {item.label}
+            </Button>
+          </PermissionGate>
         ))}
         <Input
           size="small"
@@ -233,5 +238,8 @@ const ACTIONS = [
   { key: 'REJECTED', label: '驳回', icon: <CloseOutlined /> },
   { key: 'RESOLVED', label: '已处理', icon: <FlagOutlined /> },
 ];
+
+/** 三个处置动作都会 POST /ai/insights/v2/audit 落一条留痕 ⇒ 写侧动作，判 OBS_INSIGHT_ACTION。 */
+const INSIGHT_ACTION_PERMISSION = 'OBS_INSIGHT_ACTION';
 
 export default InsightFindingActions;

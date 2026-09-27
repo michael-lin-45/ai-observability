@@ -10,6 +10,8 @@ import {
 } from '../api/client';
 import { isEmpty } from '../services/insightAdapters';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import PermissionGate from './PermissionGate';
+import { useAuth } from '../security/AuthContext';
 import { DemoBadge } from './InsightKpiCard';
 import InsightGovernedFindings from './InsightGovernedFindings';
 import { formatBeijingTime } from '../utils/time';
@@ -112,8 +114,13 @@ const SUSPENDED_LEGACY_BLOCKS = [
   },
 ];
 
+/** 清缓存重算与人工处置留痕都走 `OBS_INSIGHT_ACTION`（后端两个 POST 端点同口径）。 */
+const INSIGHT_ACTION_PERMISSION = 'OBS_INSIGHT_ACTION';
+
 function DiagnosisUnified() {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canAct = hasPermission(INSIGHT_ACTION_PERMISSION);
   // ★ 受治理判定区的共享快照：本 Tab 同页有两套数据源（受治理快照 + 旧洞察引擎），
   //   刷新必须**一起**刷，否则点一次按钮就会让上下两区停在不同时点而页面不提示这一点
   const governed = useInsightSnapshot();
@@ -176,13 +183,17 @@ function DiagnosisUnified() {
   }, []);
 
   const handleRefresh = useCallback(async () => {
-    try {
-      await refreshInsights();
-    } catch (e) {
-      // 即使 refresh 失败也尝试重新拉取最新缓存
+    // 清缓存重算是写侧动作（后端要 OBS_INSIGHT_ACTION）。没有该权限时不发起 POST，
+    // 但仍按顶栏周期重取一次只读数据，读取不该被处置权限挡住。
+    if (canAct) {
+      try {
+        await refreshInsights();
+      } catch (e) {
+        // 即使 refresh 失败也尝试重新拉取最新缓存
+      }
     }
     loadAll();
-  }, [loadAll]);
+  }, [canAct, loadAll]);
 
   /**
    * 旧引擎与受治理快照的联合刷新（含全局定时刷新）。
@@ -278,16 +289,18 @@ function DiagnosisUnified() {
             <Chip tone={medCount > 0 ? 'warn' : 'plain'} v={`${medCount} MEDIUM`} />
             <Chip tone="plain" v={`${lowCount} LOW`} />
           </div>
-          <Button
-            className="diagnosis-summary-refresh"
-            size="small"
-            style={{ marginLeft: 'auto' }}
-            icon={<ThunderboltOutlined />}
-            loading={loading}
-            onClick={refreshAll}
-          >
-            刷新洞察
-          </Button>
+          <PermissionGate allowed={canAct} code={INSIGHT_ACTION_PERMISSION} style={{ marginLeft: 'auto' }}>
+            <Button
+              className="diagnosis-summary-refresh"
+              size="small"
+              style={{ marginLeft: 'auto' }}
+              icon={<ThunderboltOutlined />}
+              loading={loading}
+              onClick={refreshAll}
+            >
+              刷新洞察
+            </Button>
+          </PermissionGate>
         </div>
 
         {/* ★ 这一段的只读挂点（`data-loading` / `data-ready-sources` / `data-source-total`）

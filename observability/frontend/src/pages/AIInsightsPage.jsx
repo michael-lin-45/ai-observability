@@ -134,7 +134,7 @@ function TabLoading() {
  * 该边界包住每个 TAB 的 Suspense，使单 TAB 崩溃被隔离：
  *   - 崩溃时仅该 TAB 内显示 antd <Alert type="error"> 错误卡 + 重试按钮
  *   - 不再拖垮整页的其他 TAB
- *   - componentDidCatch 记录错误（含组件栈），便于浏览器 console 排错
+ *   - componentDidCatch 记录报错本身（不含组件栈），便于浏览器 console 排错
  *
  * key 用 `${tab.key}-${retryTick}` 隔离各 TAB 实例；点击重试通过 onReset 清
  * 错误态并自增 retryTick → 边界以新 key 重挂载，lazy chunk 重新 import。
@@ -149,9 +149,9 @@ class TabErrorBoundary extends React.Component {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error, errorInfo) {
-    // 记录错误，便于排错（含组件栈信息）
-    console.error('[TabErrorBoundary] TAB 渲染异常：', error, errorInfo);
+  componentDidCatch(error) {
+    // 只记录报错本身（组件栈不外抛，见 AppLayout 的 RouteErrorBoundary 同口径）
+    console.error('[TabErrorBoundary] TAB 渲染异常：', error?.message || error);
   }
 
   handleRetry = () => {

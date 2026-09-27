@@ -14,6 +14,8 @@ let aiInsightsEnabled = true;
 
 /** AI 洞察显隐变更事件名（AppContext 同步 / 设置页切换后广播）。 */
 export const AI_INSIGHTS_CHANGED = 'obs-ai-insights-changed';
+/** 脱敏开关变更事件名：只是"请回读 /auth/me"的提示，真值始终在服务端 me 投影里。 */
+export const OBS_REDACT_CHANGED = 'obs-redact-changed';
 
 function broadcast(name) {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {

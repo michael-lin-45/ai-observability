@@ -33,7 +33,8 @@ const STATE_CONFIG = {
   DOWN: { color: '#ff4d4f', bg: '#fff2f0', border: '#ffccc7', label: '异常' },
 };
 
-// 单源探测：成功返回 {status:'healthy'}；失败/超时返回 {status:'down', error}
+// 单源探测：成功返回 {status:'healthy'}；失败/超时返回 {status:'down', error}；
+// 无对应读取权限时返回 {status:'skipped'}，既不判健康也不拖成降级。
 async function probe(promiseFn) {
   try {
     await promiseFn();
@@ -41,6 +42,13 @@ async function probe(promiseFn) {
   } catch (err) {
     return { status: 'down', error: err?.message || 'unknown' };
   }
+}
+
+const SKIPPED = { status: 'skipped', error: null };
+
+async function probeWithPermission(granted, promiseFn) {
+  if (!granted) return SKIPPED;
+  return probe(promiseFn);
 }
 
 function HealthBadge() {

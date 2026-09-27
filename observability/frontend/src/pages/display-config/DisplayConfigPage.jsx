@@ -7,6 +7,8 @@ import { DownOutlined, UpOutlined } from '@ant-design/icons';
 import { fetchMetricCatalog } from '../../api/client';
 import { normalizeCatalogPayload } from '../metric-monitor/metricMonitorModel';
 import { useDisplayConfig } from './DisplayConfigContext';
+import PermissionGate from '../../components/PermissionGate';
+import { useAuth } from '../../security/AuthContext';
 import { collectMetricIds } from './displayFormula';
 import { primaryLabelFor } from './dashboardPresentation';
 import {
@@ -23,8 +25,12 @@ import {
   filterMonitorMetrics,
 } from './monitorVisibility';
 
+const DISPLAY_CONFIG_WRITE_PERMISSION = 'OBS_DISPLAY_CONFIG_WRITE';
+
 export default function DisplayConfigPage() {
   const { config, save } = useDisplayConfig();
+  const { hasPermission } = useAuth();
+  const canWrite = hasPermission(DISPLAY_CONFIG_WRITE_PERMISSION);
   const [messageApi, messageContextHolder] = message.useMessage();
   const [draft, setDraft] = useState(null);
   const [tab, setTab] = useState('dashboard');
@@ -255,7 +261,9 @@ export default function DisplayConfigPage() {
         </div>
         <div style={{ flex: 1 }} />
         <Button onClick={() => config && setDraft(structuredClone(config))}>还原</Button>
-        <Button type="primary" style={{ color: '#fff' }} loading={saving} onClick={onSave}>保存并生效</Button>
+        <PermissionGate allowed={canWrite} code={DISPLAY_CONFIG_WRITE_PERMISSION}>
+          <Button type="primary" style={{ color: '#fff' }} loading={saving} onClick={onSave}>保存并生效</Button>
+        </PermissionGate>
       </div>
       <Tabs
         activeKey={tab}

@@ -57,9 +57,10 @@ class RouteErrorBoundary extends React.Component {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error, errorInfo) {
-    // 记录错误（含组件栈），便于浏览器 console 排错
-    console.error('[RouteErrorBoundary] 路由渲染异常：', error, errorInfo);
+  componentDidCatch(error) {
+    // 只记录报错本身：页面已经给了「可贴出具体报错」的出口，够定位。
+    // errorInfo 里的组件栈会把内部目录结构与整棵组件树一起摊到 console，不外抛。
+    console.error('[RouteErrorBoundary] 路由渲染异常：', error?.message || error);
   }
 
   handleRetry = () => {

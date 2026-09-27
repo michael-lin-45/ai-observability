@@ -125,10 +125,11 @@ function SessionViewerPage() {
     }
   }, []);
 
+  // 满意度提交由详情弹窗直接打后端；这里只是留给外部联动的挂点。
+  // 不再往 console 打会话标识 —— sessionId 属于被观测数据，console 会把它们带进浏览器日志。
   const handleSatisfaction = useCallback((rating) => {
-    console.log('[Satisfaction]', { sessionId: selectedSession?.sessionId, rating });
     // T04 对接：submitSatisfaction(sessionId, rating)
-  }, [selectedSession]);
+  }, []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

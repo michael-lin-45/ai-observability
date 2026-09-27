@@ -19,6 +19,7 @@ import {
   updateUser,
   updateUserRoles,
 } from '../../api/security';
+import { clampListPage } from '../../utils/listQuery';
 import { useAuth } from '../../security/AuthContext';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -181,12 +182,16 @@ export default function UserManagementPage() {
     };
   }, []);
 
+  // 改页大小或结果集变小之后，原来记的页码可能已经越过新的最后一页。
+  // 请求与分页器都只认这一个钳制后的页码，避免「第 5 页 / 共 2 页」那种空页。
+  const requestedPage = clampListPage(page, userPage.totalElements, pageSize);
+
   const query = useMemo(() => {
-    const next = { page, size: pageSize };
+    const next = { page: requestedPage, size: pageSize };
     if (filters.username.trim()) next.username = filters.username.trim();
     if (filters.enabled !== 'all') next.enabled = filters.enabled === 'enabled';
     return next;
-  }, [filters, page, pageSize]);
+  }, [filters, requestedPage, pageSize]);
 
   const loadUsers = useCallback(async () => {
     const requestId = ++requestRef.current;
@@ -195,7 +200,7 @@ export default function UserManagementPage() {
     try {
       const payload = await fetchUsers(query);
       if (!mountedRef.current || requestId !== requestRef.current) return;
-      const nextPage = normalizePage(payload, { ...EMPTY_PAGE, size: pageSize, page });
+      const nextPage = normalizePage(payload, { ...EMPTY_PAGE, size: pageSize, page: requestedPage });
       setUserPage(nextPage);
       setModal((current) => {
         if (!current?.user) return current;
@@ -214,7 +219,7 @@ export default function UserManagementPage() {
     } finally {
       if (mountedRef.current && requestId === requestRef.current) setLoadingUsers(false);
     }
-  }, [page, pageSize, query]);
+  }, [requestedPage, pageSize, query]);
 
   useEffect(() => {
     loadUsers();
@@ -551,7 +556,7 @@ export default function UserManagementPage() {
               dataSource={userPage.content}
               columns={columns}
               pagination={{
-                current: page + 1,
+                current: requestedPage + 1,
                 pageSize,
                 total: userPage.totalElements,
                 showSizeChanger: true,
@@ -559,7 +564,7 @@ export default function UserManagementPage() {
                 showTotal: (total, range) => `${range[0]}-${range[1]} / 共 ${total} 项`,
                 onChange: (nextPage, nextPageSize) => {
                   setPageSize(nextPageSize);
-                  setPage(nextPage - 1);
+                  setPage(clampListPage(nextPage - 1, userPage.totalElements, nextPageSize));
                 },
               }}
             />

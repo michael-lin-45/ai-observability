@@ -2,6 +2,8 @@ import React from 'react';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import PermissionGate from './PermissionGate';
+import { useAuth } from '../security/AuthContext';
 import { Chip, ChipRow, Footnote, Stat, Verdict } from './insightPresentation';
 import '../styles/insightConsole.css';
 
@@ -53,7 +55,12 @@ export function formatObservedAge(seconds) {
   return `${(seconds / 86400).toFixed(1)} 天前`;
 }
 
+/** 这里的「重试」会先 POST /ai/insights/v2/refresh 重算快照 ⇒ 写侧动作（后端判 OBS_INSIGHT_ACTION）。 */
+const INSIGHT_ACTION_PERMISSION = 'OBS_INSIGHT_ACTION';
+
 const InsightReadinessBar = () => {
+  const { hasPermission } = useAuth();
+  const canAct = hasPermission(INSIGHT_ACTION_PERMISSION);
   const { loading, error, notices, dataReadiness, coverage, catalogVersion, ruleVersion, snapshotId, refresh } =
     useInsightSnapshot();
 
@@ -82,9 +89,11 @@ const InsightReadinessBar = () => {
           message="统一快照加载失败"
           description={<span>{error}　—　此为「没拿到数」，不代表「确实没有数」。</span>}
           action={
-            <Button size="small" onClick={() => refresh()}>
-              重试
-            </Button>
+            <PermissionGate allowed={canAct} code={INSIGHT_ACTION_PERMISSION}>
+              <Button size="small" onClick={() => refresh()}>
+                重试
+              </Button>
+            </PermissionGate>
           }
         />
       </div>

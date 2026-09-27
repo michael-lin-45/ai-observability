@@ -16,10 +16,13 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, AlertOutlined } from '@ant-
 import { fetchAlertRules, createAlertRule, updateAlertRule, deleteAlertRule, fetchAlertEvents } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import DataSourceStatusBadge from '../components/DataSourceStatusBadge';
+import PermissionGate from '../components/PermissionGate';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { useAuth } from '../security/AuthContext';
 
 const { Title, Paragraph } = Typography;
 const { Option } = Select;
+const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
 
 /**
  * AlertRulesPage — 告警规则页
@@ -29,6 +32,8 @@ const { Option } = Select;
  * - 右: 告警闭环时间线（触发时间→处理动作→恢复时间）
  */
 function AlertRulesPage() {
+  const { hasPermission } = useAuth();
+  const canWrite = hasPermission(ALERT_WRITE_PERMISSION);
   const [rules, setRules] = useState([]);
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -133,14 +138,25 @@ function AlertRulesPage() {
     { title: '通知方式', dataIndex: 'notify', key: 'notify', render: (t) => t || '未配置' },
     {
       title: '操作', key: 'actions', align: 'center', width: 120,
-      render: (_, record) => (
-        <Space>
-          <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)} />
-          <Popconfirm title="确认删除此规则?" onConfirm={() => handleDelete(record.id)}>
-            <Button type="link" size="small" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, record) => {
+        const deleteButton = <Button type="link" size="small" danger icon={<DeleteOutlined />} />;
+        return (
+          <Space>
+            <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+              <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)} />
+            </PermissionGate>
+            {canWrite ? (
+              <Popconfirm title="确认删除此规则?" onConfirm={() => handleDelete(record.id)}>
+                {deleteButton}
+              </Popconfirm>
+            ) : (
+              <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+                {deleteButton}
+              </PermissionGate>
+            )}
+          </Space>
+        );
+      },
     },
   ];
 
@@ -160,7 +176,11 @@ function AlertRulesPage() {
         {/* 左: 告警规则表 */}
         <Card
           title="告警规则"
-          extra={<Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleCreate}>新增</Button>}
+          extra={(
+            <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+              <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleCreate}>新增</Button>
+            </PermissionGate>
+          )}
           loading={loading}
         >
           <Table
