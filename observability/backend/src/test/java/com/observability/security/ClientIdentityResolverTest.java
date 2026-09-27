@@ -43,7 +43,7 @@ class ClientIdentityResolverTest {
         MockHttpServletRequest request = requestFrom("127.0.0.1");
         request.addHeader("X-Forwarded-For", "10.20.30.40, 10.20.30.41");
 
-        assertThat(new ClientIdentityResolver(List.of("127.0.0.1", "10.20.30.")).resolve(request))
+        assertThat(new ClientIdentityResolver(List.of("127.0.0.1", "10.20.30.*")).resolve(request))
                 .isEqualTo("10.20.30.40");
     }
 

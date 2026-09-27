@@ -12,7 +12,9 @@ import com.observability.repository.AuthRoleRepository;
 import com.observability.repository.AuthUserRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,10 +25,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -35,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -349,6 +355,155 @@ class RequestAuthorizationMatrixIntegrationTest {
         userRepository.flush();
         mockMvc.perform(get("/api/v1/metrics/catalog").session(deletedSession))
                 .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * AUTH-RBAC-021 逐码最小权限矩阵。
+     *
+     * <p>内置角色包只能证明"这一捆权限"的行为，证明不了单个权限码是否各自真的生效：码拼错、
+     * matcher 被邻居规则抢先、或 @PreAuthorize 与链上不一致，在捆绑测试里都看不出来。
+     * 因此每个码都要独立回答"只授它时它守卫的接口通、邻居码守卫的接口仍被 403 ACCESS_DENIED"。
+     *
+     * <p>{@code OBS_DASHBOARD_READ} 不在此列：它是前端路由/菜单投影权限，后端没有同名守卫
+     * （总览大屏的数据来自 OBS_METRICS_READ 系列接口），口径见 42 §6。
+     */
+    @Test
+    @DisplayName("every permission code is enforced on its own and does not leak into its neighbour")
+    void everyPermissionCodeHasItsOwnNegativeBoundary() throws Exception {
+        List<String> problems = new ArrayList<>();
+        for (CodeProbe probe : CODE_PROBES) {
+            AuthUser user = createUser(customRole(probe.code()));
+            MockHttpSession session = login(user, password);
+            CsrfContext csrf = csrf(session);
+
+            MvcResult granted = execute(probe.grant(), session, csrf);
+            if (isUnauthorizedOrDenied(granted)) {
+                problems.add(probe.code() + " 只授该码时自己的接口被拒 " + describe(granted));
+            }
+
+            MvcResult denied = execute(probe.neighbour(), session, csrf);
+            if (!isAccessDenied(denied)) {
+                problems.add(probe.code() + " 只授该码时邻居接口未返回 403/ACCESS_DENIED " + describe(denied));
+            }
+        }
+        assertThat(problems).isEmpty();
+        assertThat(CODE_PROBES).hasSize(PermissionCodes.ALL.size() - 1);
+    }
+
+    private record CodeProbe(String code, ProbeRequest grant, ProbeRequest neighbour) {
+    }
+
+    private record ProbeRequest(String method, String path, String body) {
+        static ProbeRequest read(String path) {
+            return new ProbeRequest("GET", path, null);
+        }
+
+        static ProbeRequest write(String method, String path) {
+            return new ProbeRequest(method, path, "{}");
+        }
+    }
+
+    private static final List<CodeProbe> CODE_PROBES = List.of(
+            new CodeProbe(PermissionCodes.OBS_METRICS_READ,
+                    ProbeRequest.read("/api/v1/metrics/catalog"), ProbeRequest.read("/api/v1/sessions")),
+            new CodeProbe(PermissionCodes.OBS_SESSION_READ,
+                    ProbeRequest.read("/api/v1/sessions"), ProbeRequest.read("/api/v1/traces")),
+            new CodeProbe(PermissionCodes.OBS_TRACE_READ,
+                    ProbeRequest.read("/api/v1/traces"), ProbeRequest.read("/api/v1/logs")),
+            new CodeProbe(PermissionCodes.OBS_LOG_READ,
+                    ProbeRequest.read("/api/v1/logs"), ProbeRequest.read("/api/v1/metrics/catalog")),
+            new CodeProbe(PermissionCodes.OBS_INSIGHT_READ,
+                    ProbeRequest.read("/api/v1/ai/insights"),
+                    ProbeRequest.write("POST", "/api/v1/ai/insights/refresh")),
+            new CodeProbe(PermissionCodes.OBS_INSIGHT_ACTION,
+                    ProbeRequest.write("POST", "/api/v1/ai/insights/refresh"),
+                    ProbeRequest.read("/api/v1/ai/insights")),
+            new CodeProbe(PermissionCodes.OBS_ALERT_READ,
+                    ProbeRequest.read("/api/v1/alerts/rules"),
+                    ProbeRequest.write("POST", "/api/v1/alerts/rules")),
+            new CodeProbe(PermissionCodes.OBS_ALERT_WRITE,
+                    ProbeRequest.write("POST", "/api/v1/alerts/rules"),
+                    ProbeRequest.read("/api/v1/alerts/rules")),
+            new CodeProbe(PermissionCodes.OBS_DISPLAY_CONFIG_READ,
+                    ProbeRequest.read("/api/v1/display-config"),
+                    ProbeRequest.write("PUT", "/api/v1/display-config")),
+            new CodeProbe(PermissionCodes.OBS_DISPLAY_CONFIG_WRITE,
+                    ProbeRequest.write("PUT", "/api/v1/display-config"),
+                    ProbeRequest.read("/api/v1/display-config")),
+            new CodeProbe(PermissionCodes.OBS_METRIC_DICT_READ,
+                    ProbeRequest.read("/api/v1/metric-dictionary/entries"),
+                    ProbeRequest.write("POST", "/api/v1/metric-dictionary/validate")),
+            new CodeProbe(PermissionCodes.OBS_METRIC_DICT_WRITE,
+                    ProbeRequest.write("POST", "/api/v1/metric-dictionary/validate"),
+                    ProbeRequest.read("/api/v1/metric-dictionary/entries")),
+            new CodeProbe(PermissionCodes.OBS_METRIC_DICT_PUBLISH,
+                    ProbeRequest.write("POST", "/api/v1/metric-dictionary/publish"),
+                    ProbeRequest.write("POST", "/api/v1/metric-dictionary/validate")),
+            new CodeProbe(PermissionCodes.OBS_SETTINGS_READ,
+                    ProbeRequest.read("/api/v1/settings"),
+                    new ProbeRequest("PATCH", "/api/v1/settings", "{\"redactUserData\":\"not-a-boolean\"}")),
+            new CodeProbe(PermissionCodes.OBS_SETTINGS_WRITE,
+                    new ProbeRequest("PATCH", "/api/v1/settings", "{\"redactUserData\":\"not-a-boolean\"}"),
+                    ProbeRequest.read("/api/v1/settings")),
+            new CodeProbe(PermissionCodes.OBS_PROMPT_READ,
+                    ProbeRequest.read("/api/v1/ai/prompt-versions"),
+                    ProbeRequest.write("POST", "/api/v1/ai/prompt-versions")),
+            new CodeProbe(PermissionCodes.OBS_PROMPT_WRITE,
+                    ProbeRequest.write("POST", "/api/v1/ai/prompt-versions"),
+                    ProbeRequest.read("/api/v1/ai/prompt-versions")),
+            new CodeProbe(PermissionCodes.OBS_USER_READ,
+                    ProbeRequest.read("/api/v1/security/users"),
+                    ProbeRequest.write("POST", "/api/v1/security/users")),
+            new CodeProbe(PermissionCodes.OBS_USER_WRITE,
+                    ProbeRequest.write("POST", "/api/v1/security/users"),
+                    ProbeRequest.read("/api/v1/security/users")),
+            new CodeProbe(PermissionCodes.OBS_ROLE_READ,
+                    ProbeRequest.read("/api/v1/security/roles"),
+                    ProbeRequest.write("POST", "/api/v1/security/roles")),
+            new CodeProbe(PermissionCodes.OBS_ROLE_WRITE,
+                    ProbeRequest.write("POST", "/api/v1/security/roles"),
+                    ProbeRequest.read("/api/v1/security/roles")),
+            new CodeProbe(PermissionCodes.OBS_SECURITY_AUDIT_READ,
+                    ProbeRequest.read("/api/v1/security/audit-events"),
+                    ProbeRequest.read("/api/v1/security/users")),
+            new CodeProbe(PermissionCodes.OBS_ADMIN_DIAGNOSTICS,
+                    ProbeRequest.read("/api/v1/admin/metric-rejections"),
+                    ProbeRequest.read("/api/v1/metrics/catalog")));
+
+    private MvcResult execute(ProbeRequest request, MockHttpSession session, CsrfContext csrf) throws Exception {
+        MockHttpServletRequestBuilder builder = switch (request.method()) {
+            case "GET" -> get(request.path());
+            case "POST" -> post(request.path());
+            case "PUT" -> put(request.path());
+            case "PATCH" -> patch(request.path());
+            case "DELETE" -> delete(request.path());
+            default -> throw new IllegalArgumentException("unsupported probe method " + request.method());
+        };
+        builder.session(session).cookie(csrf.cookie()).header(csrf.headerName(), csrf.token());
+        if (!"GET".equals(request.method())) {
+            builder.contentType(MediaType.APPLICATION_JSON).content(request.body());
+        }
+        return mockMvc.perform(builder).andReturn();
+    }
+
+    private static boolean isUnauthorizedOrDenied(MvcResult result) {
+        int status = result.getResponse().getStatus();
+        return status == 401 || status == 403;
+    }
+
+    /** 必须是权限拒绝本身，而不是 CSRF 或认证失败顶替出来的 403。 */
+    private boolean isAccessDenied(MvcResult result) throws Exception {
+        return result.getResponse().getStatus() == 403
+                && json(result).path("code").asInt() == 403001;
+    }
+
+    private String describe(MvcResult result) throws Exception {
+        return "status=" + result.getResponse().getStatus()
+                + " code=" + json(result).path("code").asText();
+    }
+
+    private JsonNode json(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString());
     }
 
     private AuthUser createUser(String roleCode) {
