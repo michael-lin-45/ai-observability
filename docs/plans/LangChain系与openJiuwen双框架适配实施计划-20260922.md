@@ -21,8 +21,8 @@
 | ②"做 LangChain 适配：找现成系统 or 自写简易系统 or 直接写信用卡积分商城" | ✅ **采纳为"自写"，且改用 LangGraph 写** | 见 §1.1。外部现成系统三不可控（版本漂移 / 无业务事件 / 不能注入脱敏 canary）；纯 LangChain 拿不到节点级视图。**载体 = 自写的 LangGraph 版信用卡积分商城 Agent + 一个纯 LangChain 最小对照** |
 | ③"根据 LangChain 的官方文档、接口描述，完成五大能力适配（AI 洞察后置）" | ⚠️ **范围要加一条硬事实** | LangChain/LangSmith **只产 traces，不产 metrics / logs**。⇒ "指标全景""日志检索"两项**没有数据源**，必须我方自建采集通道（T1），否则这两页全空。这不是适配细节，是决定工作量的结构性缺口 |
 | ④"最后做 openJiuwen 适配：基于 stable 建 stable-obs 分支改码，能力好就推回他们 GitCode" | 🔶 **改路线：不建 stable-obs** | `49`/`51` 已核到对方有 `RailManager.import_extension(folder_path)`（可从任意目录装载）+ 官方 `TelemetryProviderExtension` ⇒ **免 fork 即可接入**，改对方代码不是必要手段。建分支只保留两个正当用途：**低码工作流补埋点**（若纳入范围）与**上游贡献**（`49` 的 C1-C12，需合规签核）。另外 stable **自带 e2e 遥测对账脚本**，验证条件比预想好（§1.2） |
-| ⑤"openJiuwen 也有低码工作流能力，OTel 支持是否不同、要不要不同适配" | ✅ **问题问对了：确实不同，但方向相反** | 实测：openJiuwen 的"低码"是**代码式 SwarmFlow**（无拖拽画布），且**节点/阶段级遥测完全缺失**——`callbacks.py:389-430` 的 13 个回调只覆盖 `LLMCallEvents`/`ToolCallEvents`/`AgentEvents`，`metrics.py:37-77` 的 21 条指标**无任何 workflow 维度**，`workflow_state.py:41-79` 的 `run_id`/`phase`/`node_type` **从未进入遥测**。⇒ 低码要观测就得给上游补埋点，属范围扩张。建议**本期不做，列跟踪项 T6** |
-| ⑥"测试一定要完备，不能偷懒" | ✅ **落成 §6 的八项硬要求 + 用例规模下限** | 明确"不许砍用例换进度"，并把"缺数不得显示为 0"写进准出判据 |
+| ⑤"openJiuwen 也有低码工作流能力，OTel 支持是否不同、要不要不同适配" | 🔶 **问题问对了：确实不同。但本行结论已作废，以 §3 的 T6 新定性为准** | 实测：openJiuwen 的"低码"是**代码式 SwarmFlow**（无拖拽画布），且**节点/阶段级遥测完全缺失**——`callbacks.py:389-430` 的 13 个回调只覆盖 `LLMCallEvents`/`ToolCallEvents`/`AgentEvents`，`metrics.py:37-77` 的 21 条指标**无任何 workflow 维度**，`workflow_state.py:41-79` 的 `run_id`/`phase`/`node_type` **从未进入遥测**。⇒ 低码要观测就得给上游补埋点，属范围扩张。建议**本期不做，列跟踪项 T6**。<br>🚫 **失效标记（2026-09-27）**：本行的载体判断**作废**——低码的真载体是 `agent-studio`（有拖拽画布），它**零 OTel 但节点级 span 完整**，走自己的 `trace_summary`/`trace_detail` 两张表 ⇒ **接它是 DB 转换器、不是"给上游补埋点"，也不必等 `workflow.updated` 快照**（`00` R-13；取证正文 `70 §4`）。"SwarmFlow 无节点级遥测"这句**仅适用于 jiuwenswarm 内部编排**。T6 已按此重新定性（§3 / §10 A3 / §11 PL-10） |
+| ⑥"测试一定要完备，不能偷懒" | ✅ **落成 §6 的硬要求（Q1-Q8 + ★0927 追加 Q9）+ 用例规模下限** | 明确"不许砍用例换进度"，并把"缺数不得显示为 0"写进准出判据；★Q9 把"第二条不经 OTLP 的 ingest 通道必须单独展开 SEC 组"提成硬要求 |
 
 **顺带修正**：`53 §6.1/§6.2` 原写"LangChain 框架自带 OTel GenAI 语义约定 span""采样默认丢数需改 1.0"——两条都不成立，已按源码实测改写（见 `53 §11 T-12`）。`51 §10` 的形态 α（LangChain 挂 openJiuwen 下）工作量低估且机制误判，已记 `51 §11 MIG-010` 并从本期关键路径摘除。
 
@@ -89,7 +89,7 @@
 | **P1** | 语义映射配置化：`semantic-mapping/<platform>.yaml`，按 `service.name` 选表（现状硬编码在 `resolveMetricId:838-892` + `STANDARD_TAG_ALIASES:39-43`） | 两张映射表（langchain / openjiuwen）+ 未来 Dify，机制必须共用 | 8-12 |
 | **P5** | 脱敏到值级 + **事件级** + 入库前（现状：键名 allow-list；`span.getEvents()` 经 `:503` 折叠进 `spans.attributes` 后无脱敏也无读者） | LangChain **默认全采正文**（`LANGSMITH_HIDE_INPUTS/OUTPUTS` 默认 false）；openJiuwen 内容双写逃逸。两框架同时把 P5 顶成硬门 | 10-14 |
 
-**T0 合计 34-50 pd。** 依赖关系：P2/P3/P5 可并行；P1 是 P3 的落点（映射表外置后才谈得上"未映射计数"归位）。
+**T0 合计（基础四项 P1/P2/P3/P5）34-50 pd；★0926 追加五项后 = 47-67 pd（见 §2.2）。** 依赖关系：P2/P3/P5 可并行；P1 是 P3 的落点（映射表外置后才谈得上"未映射计数"归位）。
 
 ### 2.1 顺序改为 openJiuwen 优先后的两条防护（本期必做，成本 +0）
 
@@ -103,19 +103,31 @@
 
 ⚠️ 排期约束：P2 含"前端系统切换器 + 权限隔离"，会碰到主人**在飞的 RBAC 文件**（`frontend/src/security/*`、`routeManifest.jsx`、`permissionModel.js`）⇒ **T0 拆两段**：T0-a 后端（schema/查询/collector，无冲突）先做；T0-b 前端切换器与权限等 RBAC 闭环后再做（`54 §4.0` G-SEC）。
 
+### 2.2 ★T0 追加交付项（2026-09-26 主人批复；工作量取 `56 §H` 的"追加 0926-1~5"实测值）
+
+| # | 追加项 | 为什么进 T0（不做会怎样） | 详设落点 | pd |
+|---|---|---|---|---|
+| **A-1** | **G-OTEL-1 部署闸门**：客户侧（openJiuwen 企业版）Collector 只配 `logs` 管道 ⇒ traces/metrics **静默消失**（不报错、不重试、不告警） | 现场必然被误判成"我方平台没有链路/没有指标"。闸门三条判据：**管道存在性**（`otelcol-contrib validate` + ConfigMap grep 双查）、**三信号 effective endpoint 必须同一处**（防只配 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` 的端点分叉）、**端到端探针才算过**（只看配置文件不算）；不接管时相关能力标 `NOT_IMPLEMENTED` 不得空值（I-4）。附一份可替换完整 YAML | `56 §F1` / DD-21 | **1.5** |
+| **A-2** | **时钟自检**：负耗时 / 子 span 越出父区间的入库检测 | openJiuwen 七仓**没有任何一方负责 NTP**（审计 SDK 明写"不消费"）。不检测 ⇒ 时延聚合被负数污染且无人能解释；就地修正（取绝对值 / clamp 0）⇒ 用假时间掩盖假数据。**只记台账 `CLOCK_SKEW_NEGATIVE_DURATION` / `CLOCK_SKEW_OUT_OF_ORDER`（复用 `obs_metric_rejection`），原始时间戳不改写**（**I-8**）；负耗时不进时延聚合分子，但"被剔除条数"必须可见 | `56 §E4` / DD-22 / `00` I-8 | **2-3** |
+| **A-3** | **低码通道路线 A（表读取器）**：`LowCodeTraceIngestService` 按游标读 `agent-studio` 的 `trace_summary`/`trace_detail` 转 span + 指标投影 | 低码**零 OTel** 但节点级 span 完整，走它自己的 DB ⇒ 接它是 **DB 转换器，不是 OTel 映射**，不必等对方补 `workflow.updated` 快照（`00` R-13 已作废旧判断，见 `70 §4`）。出口**强制复用同一个 `IngestMaskingPolicy`**（该通道不经 L-c 的 ①②③ 任何一处，直接接就是明文入库）；`trace_summary.mode` ∈ {0 调试运行, 1 发布运行, 2 节点调试} ⇒ **只放 `mode==1` 进生产口径**（**I-7**）；`space_id`→`system_code` 映射 | `56 §D2` 插入点④ / DD-23 | **6-9** |
+| **A-4** | **`upstream_system_code` 列 + 判定链第 2 步** | 显式 `system_code` 排在 `service.name` **之前**；**带了不认识的编号 ⇒ 落 `UNKNOWN` + 台账 `UNREGISTERED_SYSTEM`，禁止回退猜**（I-1 的反例）。含种子改显式列清单 | `56 §A1`/`§A2` / DD-20（含在 T0-1） | **+0.5** |
+| **A-5** | **`56 §B7`：同义键展开与单位判定**（`62` 自报的我方缺陷 F-3/F-4/F-5，此前无文档接单） | 工具内容同义键必须按"键 × 规则"笛卡尔积展开、**整组覆盖否则启动失败**（只盖一条 = 其余原样入库）；`openjiuwen.*` 62 键三档归类（掩码 / **丢弃** / 保留，`subagent.sub_agent_url` 走丢弃非掩码）；`jiuwenclaw.*` 纳入 ×1000 秒→毫秒判定，**漏则该族时延静默虚高 1000 倍** | `56 §B7` / DD-25 | **+3** |
+
+**追加合计 +13~17 pd** ⇒ **T0 = 47-67 pd**（基础 34-50 + 追加 13~17；`56 §H` 逐条实测：1.5 + 2-3 + 6-9 + 0.5 + 3）。依赖关系：A-1/A-4 不依赖 profile 改造，可与 T0-1 并行；A-2 与 T0-4 的 `§D2` 插入点① 同一批遍历，不额外扫一遍；A-3 依赖 A-4（`space_id` 派生值进判定链第 2 步）与 T0-4（`IngestMaskingPolicy`）；A-5 属 T0-2 的 profile 结构扩展。**A-3 是否进一期由主人定**（见 §10 A3）：**同一份 6-9 pd 就是原 T6 的工作量，不得在 T0 与 T6 两处各算一遍**。
+
 ---
 
 ## 3. 工作分解（WBS）
 
 | 阶段 | 任务卡 | 产出 | 依赖 | pd |
 |---|---|---|---|---|
-| **T0** | 共同增强（§2）：T0-a 后端 + **T0-c 共享呈现** | `55`/`56` 落地。T0-c：`normalizeSpanKind`、`gen_ai.usage.*`、输入 JSON、时长秒→毫秒与 recording rule 绑定 | 无（起点） | **34-50**，T0-c 含在此量级内，不另加一截人天 |
+| **T0** | 共同增强（§2 + §2.2）：T0-a 后端 + **T0-c 共享呈现** + **★0926 追加 5 项（A-1~A-5）** | `55`/`56` 落地。T0-c：`normalizeSpanKind`、`gen_ai.usage.*`、输入 JSON、时长秒→毫秒与 recording rule 绑定。追加项：G-OTEL-1 闸门 / 时钟自检 / 低码路线 A / `upstream_system_code` / `§B7` 同义键与单位判定 | 无（起点） | **47-67**（基础 34-50 + 追加 13-17；T0-c 含在基础量级内，不另加一截人天） |
 | **T5** | openJiuwen 高码适配（承接 `51`/`52`/`59`） | 扩展包 `bank_obs` + collector + `openjiuwen-v1.yaml`（禁止 `60` §0 N2/N8 的三行旧映射） | **T0-a 与 T0-c** | **62-70** |
 | **T1** | LangChain 系采集适配器包 `adapters/langchain-py/` | ①**指标 recorder**（`BaseCallbackHandler`：`on_chat_model_start`/`on_llm_end`/`on_tool_start` → OTLP metrics，命名对齐 `metric-catalog`）；②**Session 事件生产者**（snake_case 15 字段 + 落盘重试 + DEAD，照 `52 §A2`）；③**拓扑采集器**（`get_graph(xray=True).to_json()` → 我方图定义；Server 模式改 `GET /assistants/{id}/graph`）；④日志通道（OTel log provider 或从 `exception` event 派生并标 `WAITING_SOURCE`） | T0（P1/P3） | **12-18** |
 | **T2** | 验证载体 Demo | `demo/credit-mall-langchain/`（LangGraph：条件边 + Send 扇出 + interrupt HITL + 子图，强制写 `path_map`）+ `variants/plain_chain/` 对照 + fake/真模型双模 + 注入用脱敏 canary | 可与 T1 并行 | **6-10** |
 | **T3** | 中台侧 LangChain 适配 | `semantic-mapping/langchain-v1.yaml`；拓扑两路合流；TTFT 显示不可得。kind / token / JSON / 单位换算**已经在 T0-c 做完，这里只加 LangGraph 五键，不重做** | T0/T1/T2 | **10-14** |
 | **T4** | LangChain 系测试 | 测试方案与 **140** 条用例已在 `docs/tests/observability/LangChain与LangGraph适配-*`。本阶段是执行与返工，不是再写一套用例 | T3 | **25-35** |
-| **T6** | openJiuwen 低码 SwarmFlow（**本期不做，跟踪**） | 若要观测：订阅 `command.workflows`/`workflow.updated` 快照补 run/node span + 补 workflow 级指标 + `run_id↔session_id` 关联 ⇒ **要改上游采集** | T5 之后，需 §10 A3 拍板 | **8-14**（暂不计入） |
+| **T6** | openJiuwen 低码（`agent-studio`）接入 —— **★2026-09-27 重新定性：从"纯跟踪项"改为可排期项** | ~~原稿："低码 = 代码式 SwarmFlow，要观测必须订阅 `command.workflows`/`workflow.updated` 快照补 span + 补 workflow 级指标 ⇒ 要改上游采集，本期不施工"~~ **该判断已作废**（`00` R-13，取证正文见 `70 §4`）：低码真载体是 `agent-studio`，**零 OTel 但节点级 span 完整**，落在它自己的 `trace_summary`/`trace_detail` 两张表里 ⇒ **我方走路线 A 表读取器即可，不改对方一行代码**。现定义 = `LowCodeTraceIngestService` 按 `trace_summary.id` 游标增量读 `trace_detail` → 我方 span + 指标投影；出口强制复用同一个 `IngestMaskingPolicy`（I-5）、`mode==1` 闸门（I-7）、`space_id`→`system_code`（判定链第 2 步） | 依赖 T0-4（掩码实现）+ §2.2 A-4（判定链）；**是否进一期由主人定 ⇒ §10 A3 未决** | **6-9**（**= §2.2 的 A-3，已含在 T0 的 +13~17 pd 内，不另加**） |
 | **T7** | openJiuwen 测试 | 已有 **99** 条用例 + 双系统回归 + 对方 21 指标对账。**不依赖 T4** | T0 + T5 | **29-41** |
 | **T8** | 遗留跟踪（Dify / AgentArts / LangChain4j） | 只登记不施工：按 `53 §6.4/§6.5` 清单，每平台一条 PoC 七判据待办 | — | 0（跟踪） |
 
@@ -123,17 +135,21 @@
 
 `52 §E` 原估 70-78 pd，其中 **`52 §B2`（准入断言 = P3）与 `52 §B3`（attributes 扩容 + events 分列 = P9 + P5 的一部分）已被 T0 吸收** ⇒ T5 增量取 **62-70 pd**，避免两框架各算一遍。
 
+**★2026-09-27 追加一条同类去重**：**T6（低码路线 A）的 6-9 pd 与 §2.2 的 A-3 是同一份工作**，只在 T0 的 +13~17 pd 里计一次；§3 表 T6 行与 §3.2 表都不得再把它加第二遍（原稿 T6 写"8-14（暂不计入）"正是因为它是范围外跟踪项，改定性后必须以"已含"方式入账）。
+
 ### 3.2 合计与分期
 
 | 口径 | pd | 人月 |
 |---|---|---|
-| T0（共同增强 P1/P2/P3/P5） | 34-50 | 1.7-2.4 |
+| T0（共同增强 P1/P2/P3/P5 **+ ★0926 追加 A-1~A-5**） | **47-67**（基础 34-50 + 追加 13-17） | 2.4-3.4 |
 | T1-T4（LangChain / LangGraph 全链，含 ≥120 条用例） | 53-77 | 2.6-3.8 |
 | T5+T7（openJiuwen 全链，去重后，含 99 条用例 + 增量） | 91-111 | 4.5-5.5 |
-| **一期 = T0 + openJiuwen**（2026-09-22 按主人决定改为 openJiuwen 优先） | **125-161** | 5.0-6.4 |
+| **一期 = T0 + openJiuwen**（2026-09-22 按主人决定改为 openJiuwen 优先） | **138-178**（若主人把 T6/§2.2 A-3 的 6-9 pd 移出一期，则为 **132-169**） | 5.5-7.1 |
 | **二期 = T1-T4**（LangChain / LangGraph） | **53-77** | 2.6-3.8 |
-| **总计（不含 T6，与分期顺序无关）** | **178-238** | **≈9-12** |
-| 加 T6 低码（暂不计入，需 A3 拍板） | 186-252 | ≈9.3-12.6 |
+| **总计（★0927 措辞修正：原写"不含 T6"，现 T6 = A-3 已并入 T0 ⇒ 本行已含低码路线 A）** | **191-255** | **≈9.6-12.8** |
+| ~~加 T6 低码（暂不计入，需 A3 拍板）186-252~~ | **作废**：T6 已改定性为我方路线 A，6-9 pd **已含在上一行的 T0 追加项里**，不另加 ⇒ 总计仍 191-255 | — |
+
+> **数字口径**：基础 34-50 与追加 13~17 都取自 `56 §H`（追加项逐行实测 1.5 / 2-3 / 6-9 / +0.5 / +3）；一期 = T0 + T5 + T7；总计 = 一期 + 二期。原"一期 125-161 / 总计 178-238"是**追加前的基数**，本轮按同一算法上修，不是另起口径。**人月列沿用原表各行自身的换算**（T0 与总计按 20 pd/月、一期行按 25 pd/月 ⇒ 三行不能互相相加，属历史遗留不一致，本轮不重算换算基准，只保证 pd 列可核）。
 
 > **顺序变更的影响评估（2026-09-22）**：DEMO 节奏改为 openJiuwen 优先。核对结论是**总量不变、一期变重 38 pd**，且 T0 四项内容不因顺序改变；启动成本反而更低（`51`/`52`+97 用例已可施工，对方自带 21 指标 e2e 清单可直接当 P3 的标准答案）。**唯一实质损失**是 P13"指标补齐通道"与 P12"拓扑/快照合流"两项通用能力从一期推到二期 ⇒ Dify / AgentArts / LangChain 的接入成本要到二期才下降。为把这项损失归零，一期追加两条防护：
 > ① **P1 映射表 schema 防绑定**——不得只为 openJiuwen 形状设计，必须预留 LangChain 的两个已知怪癖：*来源命名空间*（`langsmith.metadata.*` 需"多对一别名 + 前缀剥离"）与*非 JSON 序列化值*（`langgraph_triggers` 落成 Python repr `"('__pregel_pull__','node_a')"`，不可 `json.loads`）；
@@ -158,6 +174,8 @@
 | 首 token 时延 | ⛔ 不承诺（`new_token` 过滤沿用计划书，未在 `60` 重读 exporter） | ⛔ 同左 | 🔶 直方图单位是**秒**，规则按毫秒；span 上的首 token 标记是布尔。规则和单位改完才亮，不得写成已经可亮 | ✅ 不单独承诺 |
 | 并发节点先后 | ⛔ `dotted_order` 不出站 | ⛔ 同左 | ✅ span 树 | — |
 
+> ⚠️ **本表"openJiuwen 低码（T6）"列是 `60` 出稿时的判断，本轮未重算**：`00` R-13 / `70 §4` 已作废"低码无节点级遥测、拓扑须等 `workflow.updated` 快照"（真载体 `agent-studio` 的 `trace_detail` 有 `parent_span_id`、`input`/`output`、token、毫秒时长、`mode`、`status` 含 `interrupted`）⇒ 该列的"⛔ 无 workflow 级指标 / 🔶 无节点 span / 看不到工作流节点阶段"**偏保守，待与 `60` 的低码行并批重算**（`70 §8.2` `BK-03` 未闭合）。**效果判断以 `60` 为准，本表只作索引**。
+
 ---
 
 ## 5. 文档交付清单与顺序
@@ -169,7 +187,7 @@
 | 3 | `57-LangChain与LangGraph业务系统适配-总体设计-0922.md` | 同上 | T1/T2/T3 |
 | 4 | `58-LangChain与LangGraph业务系统适配-开发详细设计-0922.md` | 同上 | T1/T2/T3 代码级（含 callback recorder、拓扑采集器、映射表键清单） |
 | 5 | `59-openJiuwen适配增量-验证载体与低码跟踪-总体设计-0922.md` | 同上 | T5 前置事实 + T6 跟踪（主体仍引 `51`/`52`，不重做） |
-| 6 | `多系统并存与映射配置化-测试方案 / 测试用例-0922.md` | `docs/tests/observability/` | T0，用例下限 ≥60 |
+| 6 | `多系统并存与映射配置化-测试方案 / 测试用例-0922.md` | `docs/tests/observability/` | T0，用例下限 ≥60；**现 133 条 / 16 组**（2026-09-26 随 `56 §B7` 增 TC-KEY 10 条；2026-09-27 随 §2.2 追加项与 I-7/I-8 增 TC-CODE 9 · TC-MODE 8 · TC-SKEW 8 · TC-LCSEC 8 · TC-GATE 9 · KEY-11 1） |
 | 7 | `LangChain与LangGraph适配-测试方案 / 测试用例-0922.md` | 同上 | T4，用例下限 **≥120** |
 | 8 | openJiuwen 测试件**增量补丁**（P2 双系统并存回归 + e2e 对账复用） | 追加到既有两份 | T7 |
 
@@ -191,8 +209,9 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 | Q6 | **HITL 与 resume 串联** | 中断-恢复必须能用 `(thread_id, checkpoint_ns, task_id)` 回到同一次业务会话（LangGraph）；openJiuwen 侧对应 `51` 的 `graph_run_id` 双路取根 span |
 | Q7 | **拓扑正确性** | 静态骨架 ⊕ 实测节点拼合后的路径图，与 Demo 内建的四/五种路径形态**逐条对照**（条件分支真实走向、Send 扇出、子图层级按 `checkpoint_ns` 判）；并发先后不可判定处**必须显示为并行/未知，不得画成串行** |
 | Q8 | **存量回归与不可得标注** | 我方 96 条目录在双系统并存下不受损；`NOT_IMPLEMENTED`/`WAITING_*` 不得渲染为 0 或空值伪装；前端构建与既有 E2E 全绿 |
+| **Q9** | ★2026-09-27 新增：**第二条 ingest 通道不得免测** | 任何**不经 OTLP 的第二条 ingest 通道**（当前唯一实例 = 低码 `agent-studio` 表读取器 `LowCodeTraceIngestService`，`56 §D2` 插入点④）**必须单独展开一整组 SEC 用例**：4 类 PII × 该通道全部文本落点（`trace_detail.input` / `.output` / `.attributes`）**正向断言掩码形态 + 反向断言普通业务正文原样保留**，并断言出口复用**同一个** `IngestMaskingPolicy`（同一 canary 两侧结果一致，不得复制规则表）。**禁止以"OTLP 侧已过"作为免测理由** —— 该通道今天绕开 L-c 的 ①②③ 三处插入点，直接接就是明文入库（`70 §7.3` D-30 / I-64-4）。落点：T0 测试件 **TC-LCSEC** 组 + 同一批必须覆盖 **I-7 `mode` 闸门**（TC-MODE）与 **I-8 时钟**（TC-SKEW） |
 
-**规模下限**：T0 ≥**80** 条（现存，见 `多系统并存与语义映射配置化-测试用例-0922.md`），LangChain 系 ≥120 条（openJiuwen 已有 **99** 条 + 增量）。**进度与用例数冲突时砍进度不砍用例**；确需裁剪必须写进设计文档的跟踪记录并由主人签认。
+**规模下限**：T0 ≥**80** 条（基础要求不变；**现存 133 条 / 16 组**，2026-09-26 随 `56 §B7` 增 TC-KEY 10 条、2026-09-27 随 `56 §A1/§A2/§D2④/§E4/§F1` 与 I-7/I-8 增 TC-CODE 9 · TC-MODE 8 · TC-SKEW 8 · TC-LCSEC 8 · TC-GATE 9 · KEY-11 1 条），LangChain 系 ≥120 条（现有 **140**；openJiuwen 已有 **99** 条 + 增量）。**进度与用例数冲突时砍进度不砍用例**；确需裁剪必须写进设计文档的跟踪记录并由主人签认。
 
 ---
 
@@ -201,11 +220,12 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 | 门 | 出口判据 |
 |---|---|
 | G0 设计评审 | 设计与测试件已齐。**不要求 RBAC 闭环才许开工**：T0-a 与 T0-c 可以做。T0-b 系统切换器仍等 G-SEC |
-| G1 T0-a 后端 | 双系统并存互不覆盖；未映射进台账且不入库；**新增框架不得在 Java 里加指标名常量**。kind 判定、单位换算、输入 JSON 放在 T0-c，不算违反本条 |
-| G2 脱敏硬门 | Q2 矩阵全绿；LangChain 正文默认值显式设定并被 collector 覆盖 |
+| **G-OTEL-1（★2026-09-26 DD-21 新增，客户侧部署前置门）** | 任何环境把 `OTEL_ENABLED=true` 之前必须先过本门。四条判据缺一不可：① 目标 Collector 的 `service.pipelines` **同时含 `traces` 与 `metrics`**（`otelcol-contrib validate` + 对 ConfigMap grep 双查）；② 两条管道的 exporter endpoint **指向我方出口**（经我方 Collector 转发，或直连 `/v1/{traces,metrics}` 且 `encoding: json`，Java 侧不得直连）；③ **三信号 effective endpoint 必须同一处**（或显式写全 `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT` 三条且都指我方链路）——**只配 traces 端点即判不通过**；④ **端到端探针**：我方链路页看到该 trace、指标全景看到该点才算过，**只看配置文件不算**。判据不满足 ⇒ 闸门必须**判不通过**（不得静默通过）；客户坚持只用对方内置栈时，本项目五能力的"链路/指标全景"标 **`NOT_IMPLEMENTED`**，**不得以 0 或空值出现在大屏**（I-4）。落 `56 §F1` + 可替换完整 YAML；用例见 T0 测试件 **TC-GATE** 组 |
+| G1 T0-a 后端 | 双系统并存互不覆盖；未映射进台账且不入库；**新增框架不得在 Java 里加指标名常量**。kind 判定、单位换算、输入 JSON 放在 T0-c，不算违反本条。★0927 追加三条同门判据：① 报文带**已登记** `system_code` ⇒ 优先于 `service.name` 命中；带**未登记**的 `system_code` ⇒ 落 `UNKNOWN` + 台账，**不得回退 `service.name`**（I-1 反例）；② 时钟自检落台账 `CLOCK_SKEW_*`，**原始时间戳不得被就地修正**（I-8）；③ profile 的"键 × 规则"同义键组**整组覆盖，缺一个即启动失败**（`56 §B7` F-3） |
+| G2 脱敏硬门 | Q2 矩阵全绿；LangChain 正文默认值显式设定并被 collector 覆盖。★0927 补：**G2 的作用域是"全部 ingest 通道"而非"OTLP 通道"** ⇒ 低码表读取器（`56 §D2` 插入点④）等任何不经 OTLP 的第二条通道必须单独展开 SEC 组（见 Q9），"OTLP 侧已过"不构成免测理由 |
 | G3 采集可信 | Q4 双端对账数值一致（LangChain recorder / openJiuwen 21 指标清单） |
 | G4 前端 | Q7 拓扑正确；`NOT_IMPLEMENTED`/`WAITING_*` 显示口径通过 |
-| G5 交付 | Q1-Q8 全项 + 测试报告落 `docs/tests/observability/`（状态**不得预填"通过"**） |
+| G5 交付 | Q1-Q9 全项（含 G-OTEL-1 的端到端探针记录）+ 测试报告落 `docs/tests/observability/`（状态**不得预填"通过"**） |
 
 ---
 
@@ -221,7 +241,7 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 | R6 | openJiuwen dev-stable 演进（属性名/钩子签名漂移） | 锁 `f38d72ba` + `agent-core c7e844b`；映射以常量名为准不以任何行号为准（`51 §9` 既有纪律） |
 | R7 | 与在飞 RBAC 改动撞车 | T0 拆 a/b 两段（§2）；前端任务等 G-SEC |
 | R8 | 双 collector / 双后端重复上报（openJiuwen 侧 Langfuse 栈、LangGraph Server 的 `lg_api_*`） | 部署清单明确"我方 collector 为唯一业务遥测入口"；Server 指标单列命名空间，不与业务指标混算 |
-| R9 | 一期承诺 87-127 pd 若被压成一个季度 | 明确降级序：先 T0（不可降）→ T1/T3（通道与映射）→ T2 Demo 形态数（可先做 3 种不做 5 种）→ T4 用例规模**不可降** |
+| R9 | 一期承诺 **138-178 pd**（★0927 上修：原写 87-127 是 A2 改序前的旧口径，与 §3.2 的 125-161 已经不一致；本轮按 §3.2 现值统一）若被压成一个季度 | 明确降级序：先 T0（不可降，含 §2.2 的 A-1/A-4/A-5）→ T1/T3（通道与映射）→ T2 Demo 形态数（可先做 3 种不做 5 种）→ T4 用例规模**不可降**。可让步的只有 A-3（低码路线 A，6-9 pd，移出即一期 132-169）与 A-2 的告警角标部分 |
 
 ---
 
@@ -240,7 +260,7 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 |---|---|---|
 | **A1** | 载体取舍：自写 LangGraph 版积分商城 + 纯 LangChain 对照 | **采纳**（§1.1） |
 | **A2** | 承诺口径与顺序 | ✅ **已拍板（2026-09-22）：DEMO 节奏改为 openJiuwen 优先** ⇒ 一期 = T0 + openJiuwen 全链（125-161 pd），二期 = LangChain / LangGraph（53-77 pd）。配套接受 §2.1 两条防护（P1-a / P12 / P13 接口前置），把顺序变更的唯一实质损失（补齐类通用能力延后）压到零返工 |
-| **A3** | openJiuwen 低码 SwarmFlow 是否本期做 | **不做**，列 T6 跟踪。做它 = 给上游补埋点，范围从"只迁观测"扩到"改对方采集" |
+| **A3** | openJiuwen 低码是否本期做 | 🔶 **未决（★2026-09-27 重新定性，原"不做，列跟踪"的前提已作废）**。原理由"做它 = 给上游补埋点，范围从'只迁观测'扩到'改对方采集'"**不再成立**：低码真载体 `agent-studio` 的节点级 span 已经躺在它自己的 `trace_summary`/`trace_detail` 里（`00` R-13 / `70 §4`），**我方走路线 A 表读取器即可，不改对方一行代码**，且主人已批该路线（`56 §D2` 插入点④ / DD-23）。⇒ 该项从"纯跟踪"**移进可排期**：工作量 6-9 pd **已计入 §2.2 的 T0 +13~17**，**只剩"是否排进一期"待主人定**（进 ⇒ 一期 138-178 pd；不进 ⇒ 132-169 pd，A-3 推到 openJiuwen 二期）。**注意与 Q9 的联动**：只要通道开工，SEC 组必须单独展开（TC-LCSEC 已写就） |
 | **A4** | 是否还建 `stable-obs` 分支 | **不建**。免 fork 路线成立；分支只作为 A3 或上游贡献的载体 |
 | **A5** | 形态 α（LangChain 挂 openJiuwen 下） | **本期摘除**（MIG-010），LangChain 独立接入 |
 | **A6** | T0-b（前端系统切换器 + 权限）开工时点 | 等 RBAC 测试报告落地后开 |
@@ -251,7 +271,7 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 
 | # | 日期 | 发现 / 冲突 | 处置 | 状态 |
 |---|---|---|---|---|
-| PL-1 | 2026-09-22 | 主人"低码是否不同适配"之问，实测答案是"不同但反向"：openJiuwen 低码不是缺 OTel，而是**节点级遥测根本没埋**（`callbacks.py:389-430` 三类事件、`metrics.py:37-77` 21 条无 workflow 维度、`workflow_state.py:41-79` 的 run_id/phase 从不进遥测） | 列为 T6 跟踪项 + A3 待拍板；已回写 `51 §11 MIG-011` | 待拍板 |
+| PL-1 | 2026-09-22 | 主人"低码是否不同适配"之问，实测答案是"不同但反向"：openJiuwen 低码不是缺 OTel，而是**节点级遥测根本没埋**（`callbacks.py:389-430` 三类事件、`metrics.py:37-77` 21 条无 workflow 维度、`workflow_state.py:41-79` 的 run_id/phase 从不进遥测） | 列为 T6 跟踪项 + A3 待拍板；已回写 `51 §11 MIG-011` | 🚫 **已被 PL-10 取代（载体判断作废，见 `00` R-13）** |
 | PL-2 | 2026-09-22 | 原 `51 §10` 判定"LangChain 挂 openJiuwen = 再加一个 flavour，+12-20 pd"**不成立**：bridge 非透传丢原始属性（`bridge.py:928-957`）、claude flavour 无 TRACEPARENT、常驻 Python 进程走的 `ExternalTeamClient` 通道**无 trace 关联**、`CliRuntimeBase` 硬绑 subprocess | α 从关键路径摘除；已回写 `51 §11 MIG-010` + `53 §6.2` 末段 | 已更正 |
 | PL-3 | 2026-09-22 | "LangGraph 支持动态路径图"经源码核查为**半真**：PUSH（Send/Command）路径内嵌生产者路径可还原真实边；但 PULL（普通边 + 条件边）只有 `(PULL, node_name)`，`langgraph_triggers` 仅 `branch:to:<目标>`，**无源节点** | 计划改为"**拓扑骨架（`get_graph().to_json()`）⊕ trace 实测节点**"两路合流；§1.3 + §4 + Q7 用例据此定 | 已定案 |
 | PL-4 | 2026-09-22 | 主人设想的 `langgraph_graph` 键与 `get_json_schema()` 拓扑 API 均不存在（`langgraph_graph` 全 wheel 0 命中；拓扑方法为 `Pregel.get_graph`，schema 类方法是 `get_input/output/config_jsonschema`） | 按实测键名清单写设计；已在 §1.3 标注 | 已更正 |
@@ -260,6 +280,8 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 | PL-7 | 2026-09-22 | 本次核查方式受限：沙箱无法访问 github/raw，LangGraph/LangSmith 源码证据取自 **PyPI 官方 wheel 解包**（`pip download` 可复现），版本 langgraph 1.2.9 / langsmith / langchain-core 1.6.4 | 结论按该版本基线成立；设计文档中的版本锁须与此一致（R2）；Studio 遥测**未确认**，不作为任何能力前提 | 已标注 |
 | PL-8 | 2026-09-22 | **A2 顺序变更**：主人定 DEMO 节奏改为 openJiuwen 优先。本文原推荐"先 LangChain"的理由表述含混（"通用能力会被单一框架绑住"） | 逐维度复核后**接受改序**：T0 四项内容不变、总量不变（178-238 pd）、一期变重 38 pd 但启动成本更低（`51`/`52`+97 用例已可施工，对方 21 指标 e2e 清单可直接当 P3 标准答案）。**唯一实质损失**是 P12/P13 类"补齐/合流"通用能力推到二期 ⇒ 解法不是排序而是 §2.1 两条防护（映射表 schema 预留 LangChain 怪癖 + 两能力本期只出接口）。准确表述改为"只被一个框架验证过的抽象，会不自觉地写成那个框架的形状" | 已定案 |
 | PL-9 | 2026-09-22 | 对照 `60` 审核本计划：§4 仍写 8/19 与「链路现成可用」；Q2 把姓名地址算必须脱敏；G1 写成「不改 Java」；T7 依赖尚未做的 T4；文档状态仍写未编写 | v1.1：效果改引 `60`；Q2 改档④双向；G1 允许 T0-c 改共享判定；T7 只依赖 T0+T5；增加 §12 任务切片 | 已改 |
+| **PL-10** | 2026-09-27 | **计划与 0926 批复后的 `55`/`56` 脱节**（主人令"补齐：plan、开发详细设计、测试方案和测试用例"时发现四处）：① §2 的 T0 仍是 34-50 pd 四项，**没有 `56 §H` 已列的五条追加交付项**（G-OTEL-1 / 时钟自检 / 低码路线 A / `upstream_system_code` / `§B7` 同义键）⇒ 一期与总量偏低 13~17 pd；② **T6 定性错误**——仍写"等对方补 `workflow.updated` 快照、8-14 pd、本期不施工"，而 `00` R-13 已作废该判断、主人已批路线 A（`56 §D2` ④ / DD-23）；③ 门禁清单**缺 G-OTEL-1**（DD-21），G1/G2 也未带上 `system_code` 反例、时钟自检与"第二条通道"口径；④ §6 硬要求未禁止"以 OTLP 侧已过免测低码通道"，规模下限仍写 80 条 | 本文同批改：新增 §2.2（A-1~A-5，+13~17 pd ⇒ **T0 = 47-67**）、§3 T6 重新定性（**6-9 pd = A-3，不重复计入**）+ §3.1 去重条款 + §3.2 上修（**一期 138-178 / 总计 191-255**）、§7 加 **G-OTEL-1** 门并补 G1/G2 判据、§6 加 **Q9** 并更新规模下限（**133 条 / 16 组**）、§8 R9 数字与 §10 A3 重新定性、§0 行 ⑤ 与 §11 PL-1 加**失效标记**（原文不删）、§4 低码列加"待与 `60` 并批重算"注、§12 开工句与块 1/3 同步 | 已改（**唯"是否进一期"仍待主人定 ⇒ §10 A3 未决**） |
+| PL-11 | 2026-09-27 | **一处外部遗留债（本轮不吞）**：`70 §8.2` `BK-03` 要求"`60` 的低码可行性行 + 本计划 T6 **并批一次改完**（含 `60 §12` 验收词与用例数重算）"。本轮按主人指示只动 plan/设计/测试件 ⇒ **T6 已改，`60` 未改** | §4 已加失效注并标明"效果判断以 `60` 为准"；`60` 的低码行（`70 §7.1` D-45 已证其前提作废）**留下一批与 `60` 的其它修订并批**，避免同段改两遍 | **挂账**（= `70` `BK-03` 半闭合） |
 
 ---
 
@@ -269,17 +291,23 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 
 开工句，每块都带上：
 
-> 先读 `docs/specs/observability/design/00-现行口径与作废条款索引-0922.md`。与 `60` 冲突时以 `60` 为准。不要改 `jiuwenswarm` 的 `dev-stable`，不要新建 `stable-obs`。不要做 Dify、低码 SwarmFlow、AI 洞察、前端系统切换器。缺数显示 `WAITING_*` 或 `NOT_IMPLEMENTED`，禁止显示 0。
+> 先读 `docs/specs/observability/design/00-现行口径与作废条款索引-0922.md`。与 `60` 冲突时以 `60` 为准。不要改 `jiuwenswarm` 的 `dev-stable`，不要新建 `stable-obs`。不要做 Dify、AI 洞察、前端系统切换器。低码侧**不要给上游补埋点、不要等 `workflow.updated` 快照**（那条判断已被 `00` R-13 作废），要做的话只做 `56 §D2` 插入点④ 的路线 A 表读取器。缺数显示 `WAITING_*` 或 `NOT_IMPLEMENTED`，禁止显示 0。带不认识的 `system_code` 就落 `UNKNOWN`，禁止回退 `service.name` 猜（I-1）。负耗时只记台账不就地修正（I-8）。调试态（低码 `mode≠1`）不得进生产指标（I-7）。
 
 ### 块 1 · T0-a 后端（先做）
 
 ```
 按 55 和 56 实现 T0-a，只做后端和 Collector。
 范围：obs_system / system_key、semantic-mapping profile、未映射台账、档④值级脱敏、属性容量拆列、environment 从 upsert 改为 insert。
+★0926 批复追加五项同批做（56 §H 的 追加 0926-1~5）：
+  A-4：obs_system 加 upstream_system_code 列（唯一索引）+ 判定链第 2 步。system_code 排在 service.name 之前；带了未登记的编号一律落 UNKNOWN + 台账 UNREGISTERED_SYSTEM，禁止回退猜；种子改显式列清单；data_center/node 不进本语义。
+  A-5：56 §B7。同义键按"键 × 规则"整组展开，缺一个即启动失败；openjiuwen.* 62 键三档归类（掩码/丢弃/保留，subagent.sub_agent_url 走丢弃不是掩码）；jiuwenclaw.* 纳入 ×1000 秒→毫秒判定。
+  A-2：56 §E4 时钟自检。负耗时与子 span 越出父区间记台账 CLOCK_SKEW_NEGATIVE_DURATION / CLOCK_SKEW_OUT_OF_ORDER（复用 obs_metric_rejection），原始时间戳不得改写、不取绝对值、不 clamp 0；负耗时不进时延聚合分子，但被剔除条数要在卡片角标可见。
+  A-1：56 §F1 的 G-OTEL-1 部署闸门与可替换 YAML（管道存在性 + 三信号 effective endpoint 同一处 + 端到端探针才算过）。
+  A-3：只在主人确认进一期后做（§10 A3 未决）。56 §D2 插入点④ LowCodeTraceIngestService 游标读 trace_summary/trace_detail，出口强制复用同一个 IngestMaskingPolicy，mode==1 才进生产口径，space_id→system_code。
 映射 schema 必须能表达前缀剥离和 Python repr（P1-a）。P12 只建 graph_topology 表和接口，不采集。P13 只写指标补齐规范，不写 LangChain callback。
 不要改 frontend/src/security、routeManifest、permissionModel。
 不要把 jiuwenclaw.request.error.count 映射成 REL-005，不要把时长映射成 REL-001。
-做完跑 docs/tests/observability/多系统并存与语义映射配置化-测试用例-0922.md 里你改动所覆盖的用例。失败就改代码，不要改用例来放行。
+做完跑 docs/tests/observability/多系统并存与语义映射配置化-测试用例-0922.md 里你改动所覆盖的用例（本轮新增 TC-CODE / TC-SKEW / TC-GATE 三组；A-3 若做了再加 TC-MODE / TC-LCSEC 两组）。失败就改代码，不要改用例来放行。
 ```
 
 ### 块 2 · T0-c 共享呈现（T0-a 通过后）
@@ -299,7 +327,7 @@ LangChain 测试用例现为 **140** 条（原稿 137，审核补 MET-15、TRC-1
 扩展包放本仓，用 RailManager.import_extension 装载。会话事件按 51 §4.3 的 15 个字段推到 POST /api/v1/sessions/events。
 指标映射以 59 §4.1 现行 YAML 为准。禁止恢复 request.error.count→REL-005、request.duration→REL-001、agent.duration→RUN-002。
 OTEL_ENABLED 默认是关的，用例里要显式打开，采样保持 1.0，OTEL_REDACT_* 保持 false。
-不要做 SwarmFlow 节点埋点。路径图没有 graph.definition 时显示无图定义，不要用 Agent 步骤冒充动态路径图。
+不要做 SwarmFlow 节点埋点（该判断仅适用于 jiuwenswarm 内部编排；低码 `agent-studio` 的节点级 span 另有去处 = 块 1 的 A-3 路线 A 表读取器，不在本块）。路径图没有 graph.definition 时显示无图定义，不要用 Agent 步骤冒充动态路径图。
 大屏验收：REL-016 可亮；其余主卡缺数不显示 0。
 对照 docs/tests/observability 里手机银行助手迁移 openJiuwen 的用例，加上对方 scripts/e2e_telemetry_trace.py 的 21 条指标对账。
 ```
