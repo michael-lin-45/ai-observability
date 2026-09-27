@@ -311,8 +311,10 @@ test('AUTH-E2E-011/013: governed dashboard/session/trace/catalog continuity and 
 
   const seeded = await seedReplaySession(admin.request);
   if (!seeded?.accepted) {
-    test.info().annotations.push({ type: 'BLOCKED_ENV', description: 'No isolated machine ingest token/session seed was supplied; session-level browser CSAT remains unverified.' });
-    return;
+    // An annotation plus `return` still reports as passed, which would let "0 skipped" stand in for
+    // "the CSAT assertions ran". Failing loudly keeps the entry count honest.
+    throw new Error('Session-level CSAT could not be seeded (missing isolated ingest token or session row); '
+      + 'AUTH-E2E-011/013 must be recorded as BLOCKED, not passed.');
   }
 
   const observed = [];
@@ -356,7 +358,6 @@ test('AUTH-E2E-011/013: governed dashboard/session/trace/catalog continuity and 
     rating: 'satisfied',
     messageIdPresent: false,
   });
-  await expect(admin.page.getByRole('button', { name: '查看完整链路 →' })).toBeVisible().catch(() => {});
   await admin.page.keyboard.press('Escape');
   expect(await admin.page.getByRole('dialog', { name: '会话回放' }).count()).toBe(0);
   admin.page.off('request', listener);
