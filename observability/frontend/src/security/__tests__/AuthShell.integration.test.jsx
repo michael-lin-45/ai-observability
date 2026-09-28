@@ -91,7 +91,7 @@ beforeEach(() => {
 test('real entry keeps anonymous me=401 outside every business provider and API probe', async () => {
   renderRealEntryAt('/dashboard', Promise.reject({ response: { status: 401 } }));
 
-  expect(await screen.findByText('可观测管理台登录')).toBeInTheDocument();
+  expect(await screen.findByText('登录管理台')).toBeInTheDocument();
   expect(settings.fetchSettings).not.toHaveBeenCalled();
   expect(settings.fetchDisplayConfig).not.toHaveBeenCalled();
   expect(settings.fetchHealth).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ test('real entry keeps must-change users outside every business provider and API
     featureFlags: { aiInsights: false },
   }));
 
-  expect(await screen.findByText('首次登录请修改密码')).toBeInTheDocument();
+  expect(await screen.findByText('修改初始密码')).toBeInTheDocument();
   expect(settings.fetchSettings).not.toHaveBeenCalled();
   expect(settings.fetchDisplayConfig).not.toHaveBeenCalled();
   expect(settings.fetchHealth).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ test('authentication initialization never flashes shell or target page before me
 test('me 401 renders the login page only, without shell/sidebar/page flash', async () => {
   renderAt('/dashboard', Promise.reject({ response: { status: 401 } }));
 
-  expect(await screen.findByText('可观测管理台登录')).toBeInTheDocument();
+  expect(await screen.findByText('登录管理台')).toBeInTheDocument();
   expect(screen.queryByText('监控')).not.toBeInTheDocument();
   expect(screen.queryByTestId('dashboard-target')).not.toBeInTheDocument();
 });
@@ -188,13 +188,13 @@ test('must-change users are forced to change password and successful change retu
   api.changePassword.mockResolvedValue({ changed: true });
   renderAt('/dashboard', Promise.resolve({ username: 'alice', mustChangePassword: true, permissions: ['OBS_DASHBOARD_READ'] }));
 
-  expect(await screen.findByText('首次登录请修改密码')).toBeInTheDocument();
+  expect(await screen.findByText('修改初始密码')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('当前密码'), { target: { value: 'fixture-old' } });
   fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'fixture-new' } });
   fireEvent.change(screen.getByLabelText('确认新密码'), { target: { value: 'fixture-new' } });
   fireEvent.click(screen.getByRole('button', { name: '修改密码' }));
 
-  await waitFor(() => expect(screen.getByText('可观测管理台登录')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('登录管理台')).toBeInTheDocument());
   expect(api.changePassword).toHaveBeenCalledWith('fixture-old', 'fixture-new');
   expect(screen.queryByTestId('dashboard-target')).not.toBeInTheDocument();
 });
@@ -207,8 +207,8 @@ test('must-change user visiting /login is redirected to change-password', async 
     featureFlags: { aiInsights: false },
   }));
 
-  expect(await screen.findByText('首次登录请修改密码')).toBeInTheDocument();
-  expect(screen.queryByText('可观测管理台登录')).not.toBeInTheDocument();
+  expect(await screen.findByText('修改初始密码')).toBeInTheDocument();
+  expect(screen.queryByText('登录管理台')).not.toBeInTheDocument();
 });
 
 test('authenticated user visiting /login is redirected to the first accessible page', async () => {
@@ -219,7 +219,7 @@ test('authenticated user visiting /login is redirected to the first accessible p
   }));
 
   expect(await findRouteTarget('session-target')).toBeInTheDocument();
-  expect(screen.queryByText('可观测管理台登录')).not.toBeInTheDocument();
+  expect(screen.queryByText('登录管理台')).not.toBeInTheDocument();
 });
 
 test('forbidden action returns to the first accessible route and preserves authentication', async () => {
@@ -229,7 +229,7 @@ test('forbidden action returns to the first accessible route and preserves authe
   expect(forbidden).toHaveTextContent('403 无权访问');
   fireEvent.click(screen.getByRole('button', { name: '返回可访问页面' }));
   expect(await findRouteTarget('session-target')).toBeInTheDocument();
-  expect(screen.queryByText('可观测管理台登录')).not.toBeInTheDocument();
+  expect(screen.queryByText('登录管理台')).not.toBeInTheDocument();
 });
 
 test('AI insights requires both setting flag and permission', async () => {

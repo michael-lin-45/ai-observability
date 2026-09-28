@@ -57,7 +57,7 @@ function isOn(pathname, expected) {
 
 async function fillLogin(page, username, password) {
   await page.getByLabel('用户名').fill(username);
-  await page.getByLabel('密码').fill(password);
+  await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
 }
 
@@ -75,7 +75,7 @@ async function changeForcedPassword(page, oldPassword) {
 export async function loginAs(page, username, password, { bootstrap = false } = {}) {
   let authenticatedPassword = password;
   await page.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded', timeout: 90000 });
-  await expect(page.getByRole('heading', { name: '可观测管理台登录' })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('heading', { name: '登录管理台' })).toBeVisible({ timeout: 30000 });
   await fillLogin(page, username, password);
   await page.waitForURL((url) => !isOn(url.pathname, '/login'), { timeout: 30000 });
 

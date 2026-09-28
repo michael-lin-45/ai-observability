@@ -28,13 +28,13 @@ test('AUTH-E2E-001/002: anonymous deep link is gated, wrong password is generic,
   expect(unauthenticatedApi.status()).toBe(401);
   await page.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded', timeout: 90000 });
   await expect(page).toHaveURL(new RegExp(`${appPath('/login').replace('/', '\\/')}`));
-  await expect(page.getByRole('heading', { name: '可观测管理台登录' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '登录管理台' })).toBeVisible();
   const username = process.env.OBS_E2E_ADMIN_USERNAME || process.env.OBS_E2E_USERNAME || '';
   const password = process.env.OBS_E2E_ADMIN_PASSWORD || process.env.OBS_E2E_PASSWORD || '';
   expect(username && password, 'E2E credentials are process-only inputs').toBeTruthy();
 
   await page.getByLabel('用户名').fill(username);
-  await page.getByLabel('密码').fill(`${password}-wrong`);
+  await page.getByLabel('密码', { exact: true }).fill(`${password}-wrong`);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('用户名或密码错误');
   await loginAs(page, username, password, { bootstrap: true });
@@ -90,7 +90,7 @@ test('AUTH-E2E-003/004/010: viewer menu, direct route/API denial, logout and sta
   await viewerPage.getByRole('button', { name: '退出', exact: true }).click();
   await expect(viewerPage).toHaveURL(new RegExp(`${appPath('/login').replace('/', '\\/')}`));
   await viewerPage.reload();
-  await expect(viewerPage.getByRole('heading', { name: '可观测管理台登录' })).toBeVisible();
+  await expect(viewerPage.getByRole('heading', { name: '登录管理台' })).toBeVisible();
   await viewerContext.close();
   await adminContext.close();
 });
@@ -155,7 +155,7 @@ test('AUTH-E2E-006: disabling a user invalidates the already-open browser sessio
   expect((await context.request.get('/api/v1/auth/me')).status()).toBe(401);
   expect((await context.request.get('/api/v1/sessions')).status()).toBe(401);
   await page.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: '可观测管理台登录' })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('heading', { name: '登录管理台' })).toBeVisible({ timeout: 30000 });
   await context.close();
 });
 
@@ -180,7 +180,7 @@ test('AUTH-E2E-007: administrator reset requires a temporary-password change and
 
   await page.goto(absoluteAppUrl('/login'), { waitUntil: 'domcontentloaded' });
   await page.getByLabel('用户名').fill(created.username);
-  await page.getByLabel('密码').fill(firstLogin.password);
+  await page.getByLabel('密码', { exact: true }).fill(firstLogin.password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('用户名或密码错误');
 
@@ -199,7 +199,7 @@ test('AUTH-E2E-008: five failed logins lock the user until an administrator unlo
   await page.goto(absoluteAppUrl('/login'), { waitUntil: 'domcontentloaded' });
   for (let attempt = 0; attempt < 5; attempt += 1) {
     await page.getByLabel('用户名').fill(created.username);
-    await page.getByLabel('密码').fill(`${created.password}-wrong-${attempt}`);
+    await page.getByLabel('密码', { exact: true }).fill(`${created.password}-wrong-${attempt}`);
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await expect(page.getByRole('alert')).toHaveText('用户名或密码错误');
   }
@@ -243,7 +243,7 @@ test('AUTH-E2E-009: changing a role permission revokes the live session and cons
   expect(revoke.ok(), await revoke.text()).toBeTruthy();
   expect((await context.request.get('/api/v1/auth/me')).status()).toBe(401);
   await page.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: '可观测管理台登录' })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('heading', { name: '登录管理台' })).toBeVisible({ timeout: 30000 });
   await loginAs(page, created.username, userLogin.password);
   await expect(page.getByText('AI 业务可观测总览', { exact: true }).first()).toBeVisible({ timeout: 30000 });
   await page.goto(absoluteAppUrl('/alerts'), { waitUntil: 'domcontentloaded' });
@@ -417,6 +417,6 @@ test('AUTH-E2E-014: basename deep link is safe when the browser is served under 
   const page = await context.newPage();
   await page.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded', timeout: 90000 });
   await expect(page).toHaveURL(new RegExp(`${appPath('/login').replace('/', '\\/')}`));
-  await expect(page.getByRole('heading', { name: '可观测管理台登录' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '登录管理台' })).toBeVisible();
   await context.close();
 });

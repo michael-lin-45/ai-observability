@@ -17,6 +17,7 @@ export default function ForbiddenPage() {
     <AuthShell>
       <section className="obs-auth__card" role="alert" aria-labelledby="forbidden-title">
         <p className="obs-auth__code">HTTP 403</p>
+        {' '}
         <h1 className="obs-auth__title" id="forbidden-title">无权访问该页面</h1>
         <p className="obs-auth__lede">
           当前账号
