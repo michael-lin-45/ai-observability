@@ -48,6 +48,16 @@ public class SecurityConfig {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
+    /**
+     * 会话 Cookie 的 Secure 属性由部署决定，但"清除旧 Cookie"的响应头必须与下发时一致；
+     * 在启动时把该配置交给 SessionCookieSupport，运行期不再变化。
+     */
+    @Bean
+    public org.springframework.beans.factory.InitializingBean sessionCookieAttributeBinding(
+            @Value("${server.servlet.session.cookie.secure:false}") boolean sessionCookieSecure) {
+        return () -> SessionCookieSupport.configure(sessionCookieSecure);
+    }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8765,http://127.0.0.1:8765}")
