@@ -17,7 +17,10 @@ import java.io.IOException;
  * <p>The account lockout in {@link SecuritySessionService} protects one account at a time and is
  * itself abusable (five wrong passwords deny a known administrator for 15 minutes). This filter is
  * the other half: it bounds how many attempts a single client may make across all accounts. The
- * edge proxy still owns the coarse per-IP policy; see 详细设计 §10 and the release checklist.
+ * bucket key is the edge-provided client address — see
+ * {@link ClientIdentityResolver#resolveLoginIdentity(HttpServletRequest)} for why that is neither
+ * the socket peer alone nor {@code X-Forwarded-For}. nginx's {@code zone=obs_login} remains the
+ * coarse first line; see 详细设计 §10 and the release checklist.
  */
 public final class LoginAttemptGuardFilter extends OncePerRequestFilter {
 
@@ -43,7 +46,7 @@ public final class LoginAttemptGuardFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (!isLoginAttempt(request) || limiter.allow(clientIdentity.resolvePeerOnly(request))) {
+        if (!isLoginAttempt(request) || limiter.allow(clientIdentity.resolveLoginIdentity(request))) {
             filterChain.doFilter(request, response);
             return;
         }

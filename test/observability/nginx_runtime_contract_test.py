@@ -74,6 +74,7 @@ class _UpstreamHandler(http.server.BaseHTTPRequestHandler):
                 'method': self.command,
                 'path': self.path,
                 'xff': self.headers.get('X-Forwarded-For'),
+                'realIp': self.headers.get('X-Real-IP'),
                 'xfp': self.headers.get('X-Forwarded-Proto'),
                 'xRequestId': self.headers.get('X-Request-Id'),
             },
@@ -96,10 +97,13 @@ class _ThreadedServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def _request(url: str, method: str = 'GET', body: bytes | None = None,
-             content_type: str = 'application/json') -> tuple[int, dict]:
+             content_type: str = 'application/json',
+             headers: dict[str, str] | None = None) -> tuple[int, dict]:
     request = urllib.request.Request(url, data=body, method=method)
     if body is not None:
         request.add_header('Content-Type', content_type)
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return response.status, json.loads(response.read().decode('utf-8') or '{}')
@@ -255,6 +259,15 @@ class NginxRuntimeContractTest(unittest.TestCase):
         self.assertTrue(statuses.issubset({200, 429}), statuses)
 
     # ── 登录入口预算 ──
+
+    def test_client_supplied_real_ip_is_overwritten_at_the_login_entry(self) -> None:
+        # 应用层登录预算按 `X-Real-IP` 分桶（AUTH-D-065）。那个"远程攻击者伪造不了这个头"的
+        # 前提完全来自这一行 proxy_set_header，所以它必须是断言，不能是约定。
+        status, body = _request(f'{self.proxy_base}/api/v1/auth/login',
+                                headers={'X-Real-IP': '203.0.113.9'})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body['data']['realIp'], '127.0.0.1',
+                         'nginx 必须用真实对端覆盖客户端自带的 X-Real-IP')
 
     def test_login_entry_has_its_own_budget_and_size_cap(self) -> None:
         statuses = set()

@@ -28,17 +28,38 @@ public final class ClientIdentityResolver {
     }
 
     /**
-     * The socket peer, unconditionally. Used by guards whose whole point is that the identity
-     * cannot be chosen by the caller — see {@code LoginAttemptGuardFilter}. Behind the same-host
-     * proxy every real user shares this bucket, which is exactly why per-client fairness for
-     * login lives in nginx ({@code zone=obs_login}) and this layer only backstops direct access.
+     * Identity for the login attempt budget: the edge's {@code X-Real-IP} when the socket peer is
+     * a trusted proxy, otherwise the socket peer itself — and never anything derived from
+     * {@code X-Forwarded-For}.
+     *
+     * <p>Why not the socket peer alone: in this deployment nginx connects from {@code 127.0.0.1},
+     * so peer-only collapses every real user into one bucket, and roughly {@code 120 / 30 = 4}
+     * proxy-IP attackers would already saturate the whole site's login budget. Peer-only is
+     * unconditionally honest about identity but unusable as a per-client limit here.
+     *
+     * <p>Why not XFF: a caller can extend that chain at will, so it can never bound anything.
+     * {@code X-Real-IP} is set by our own edge from {@code $remote_addr} and overwrites whatever
+     * the client sent, so a remote attacker cannot choose it. That guarantee lives in the proxy
+     * config, so it is pinned by a runtime assertion in
+     * {@code test/observability/nginx_runtime_contract_test.py} rather than left to convention.
      */
-    public String resolvePeerOnly(HttpServletRequest request) {
+    public String resolveLoginIdentity(HttpServletRequest request) {
         if (request == null) {
             return "unknown";
         }
         String peer = normalize(request.getRemoteAddr());
-        return peer.isEmpty() ? "unknown" : peer;
+        if (peer.isEmpty()) {
+            return "unknown";
+        }
+        if (trustedProxies.isEmpty() || !isTrusted(peer)) {
+            return peer;
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp == null || realIp.isBlank() || realIp.contains(",")) {
+            return peer;
+        }
+        String edge = normalize(realIp);
+        return edge.isEmpty() ? peer : edge;
     }
 
     public String resolve(HttpServletRequest request) {

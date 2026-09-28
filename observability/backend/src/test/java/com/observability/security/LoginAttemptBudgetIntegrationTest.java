@@ -24,8 +24,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,6 +37,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 这里把阈值压到 1，因此在**同一个进程内**就能打满预算，不需要外部压测环境；
  * 断言的重点是"耗尽之后发生了什么"：请求必须挡在认证链之外，既不消耗口令校验，
  * 也不追加登录失败审计（否则限流本身会变成放大写入的第二攻击面）。
+ *
+ * <p>最后一条是反向性质：换一个 {@code X-Real-IP} 就是换一个真实客户端，它应当拿到自己的桶。
+ * 生产里这个头由 nginx 从 {@code $remote_addr} 覆写，覆盖动作本身在
+ * {@code test/observability/nginx_runtime_contract_test.py} 里断言，不靠约定。
  */
 @SpringBootTest(classes = ObservabilityBackendApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
@@ -105,10 +107,8 @@ class LoginAttemptBudgetIntegrationTest {
 
         for (MvcResult throttled : List.of(loginAttempt(null, null),
                 loginAttempt(null, null),
-                // 自填 XFF 换不到新桶：登录预算只认 socket 对端
-                loginAttempt("203.0.113.77", null),
-                // 自填 X-Real-IP 同样换不到新桶
-                loginAttempt(null, "198.51.100.23"))) {
+                // 自填 XFF 换不到新桶：登录预算的身份永不来自转发链
+                loginAttempt("203.0.113.77", null))) {
             assertThat(throttled.getResponse().getStatus()).isEqualTo(429);
             JsonNode body = json(throttled);
             assertThat(body.path("code").asInt()).isEqualTo(429001);
@@ -121,8 +121,18 @@ class LoginAttemptBudgetIntegrationTest {
 
         // 核心断言：被挡下的三次完全没有到达认证提供者，也没有多写一条失败审计
         assertThat(loadedUsernames()).as("限流后不得再读取用户").isEqualTo(loadedOnFirstLogin);
-        verify(userDetailsService, never()).loadUserByUsername("203.0.113.77");
         assertThat(loginFailures()).isEqualTo(failuresAfterFirst);
+
+        // 反向性质（选这条方案的理由）：预算是"每客户端"而不是"每主机"。
+        // 生产里 nginx 会把 X-Real-IP 覆盖成真实对端，所以这是另一个真实客户端各自的第一桶；
+        // 若按 socket peer 分桶，同机拓扑下全站共用一桶，约 4 个代理 IP 就能锁死登录页。
+        MvcResult otherClient = loginAttempt(null, "198.51.100.23");
+        assertThat(otherClient.getResponse().getStatus()).isEqualTo(401);
+        // 一次打到链上的登录固定花 costPerAttempt 次用户读取（当前是 2，见 42 §14 AUTH-D-066），
+        // 这里断言"换了客户端就多付一次正常登录的成本"，而不是断言绝对次数。
+        int costPerAttempt = loadedOnFirstLogin.size();
+        assertThat(loadedUsernames()).as("另一个客户端应打到认证链")
+                .hasSize(loadedOnFirstLogin.size() + costPerAttempt);
     }
 
     /** 走真实过滤链的一次登录尝试；两个头参数为 null 时不发送。 */
