@@ -43,7 +43,7 @@ public final class LoginAttemptGuardFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (!isLoginAttempt(request) || limiter.allow(clientIdentity.resolve(request))) {
+        if (!isLoginAttempt(request) || limiter.allow(clientIdentity.resolvePeerOnly(request))) {
             filterChain.doFilter(request, response);
             return;
         }

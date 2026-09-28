@@ -58,6 +58,38 @@ class ClientIdentityResolverTest {
         assertThat(ClientIdentityResolver.loopbackOnly().resolve(loopback)).isEqualTo("198.51.100.7");
     }
 
+    @Test
+    void edgeProvidedRealIpWinsOverAnExtendableForwardedChain() {
+        MockHttpServletRequest request = requestFrom("127.0.0.1");
+        request.addHeader("X-Real-IP", "198.51.100.7");
+        request.addHeader("X-Forwarded-For", "203.0.113.9, 198.51.100.7");
+
+        assertThat(ClientIdentityResolver.loopbackOnly().resolve(request))
+                .isEqualTo("198.51.100.7");
+    }
+
+    @Test
+    void anAmbiguousMultiValuedRealIpFallsBackToTheForwardedWalk() {
+        MockHttpServletRequest request = requestFrom("127.0.0.1");
+        request.addHeader("X-Real-IP", "198.51.100.7, 203.0.113.9");
+        request.addHeader("X-Forwarded-For", "203.0.113.9");
+
+        assertThat(ClientIdentityResolver.loopbackOnly().resolve(request))
+                .isEqualTo("203.0.113.9");
+    }
+
+    @Test
+    void peerOnlyIdentityIgnoresEveryClientSuppliedHeader() {
+        MockHttpServletRequest request = requestFrom("127.0.0.1");
+        request.addHeader("X-Real-IP", "198.51.100.7");
+        request.addHeader("X-Forwarded-For", "203.0.113.9");
+
+        ClientIdentityResolver resolver = ClientIdentityResolver.loopbackOnly();
+        assertThat(resolver.resolvePeerOnly(request)).isEqualTo("127.0.0.1");
+        assertThat(resolver.resolve(request)).isNotEqualTo(resolver.resolvePeerOnly(request));
+        assertThat(resolver.resolvePeerOnly(requestFrom(null))).isEqualTo("unknown");
+    }
+
     private static MockHttpServletRequest requestFrom(String peer) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr(peer);

@@ -22,6 +22,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,6 +114,25 @@ class RealManagementSecurityIntegrationTest {
                 new UsernamePasswordAuthenticationToken("user", randomPassword())))
                 .isInstanceOf(BadCredentialsException.class)
                 .withFailMessage("the dynamically configured provider must not accept arbitrary credentials");
+    }
+
+    @Test
+    @DisplayName("AUTH-CFG-003: 匿名打到业务端口的 /health 只给总体状态，不给依赖细节")
+    void anonymousHealthProbeOnTheBusinessPortStaysSummaryOnly() throws Exception {
+        HttpResponse<String> health = httpClient.send(
+                HttpRequest.newBuilder(applicationUri("/health")).timeout(Duration.ofSeconds(5))
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+        assertThat(health.statusCode()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(health.body());
+        assertThat(body.path("data").path("status").asText()).isNotBlank();
+        // 细节会告诉外部探测者"哪一层依赖挂了"，业务端口一律不给
+        String lower = health.body().toLowerCase();
+        for (String leak : List.of("datasource", "redis", "diskspace", "disk_free",
+                "version", "trace", "exception", "\"details\"")) {
+            assertThat(lower).as("业务端口 health 泄露了 " + leak).doesNotContain(leak);
+        }
     }
 
     private HttpResponse<String> getManagement(String path, String authorization, String sessionCookie)

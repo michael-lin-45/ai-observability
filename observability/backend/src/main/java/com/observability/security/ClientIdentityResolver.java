@@ -10,6 +10,10 @@ import java.util.List;
  * <p>{@code X-Forwarded-For} is only consulted when the socket peer is a configured trusted
  * proxy; otherwise a public client could pick its own audit identity. The left-most untrusted
  * entry is what the last trusted proxy appended, so we walk the list from the right.
+ *
+ * <p>When the edge sets {@code X-Real-IP} (this repo's nginx does, and it overwrites any
+ * client-supplied value) that single value wins over the forwarded chain: an {@code X-Forwarded-For}
+ * that a caller can extend at will is not an identity, it is a hint.
  */
 public final class ClientIdentityResolver {
 
@@ -23,6 +27,20 @@ public final class ClientIdentityResolver {
         return new ClientIdentityResolver(List.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1"));
     }
 
+    /**
+     * The socket peer, unconditionally. Used by guards whose whole point is that the identity
+     * cannot be chosen by the caller — see {@code LoginAttemptGuardFilter}. Behind the same-host
+     * proxy every real user shares this bucket, which is exactly why per-client fairness for
+     * login lives in nginx ({@code zone=obs_login}) and this layer only backstops direct access.
+     */
+    public String resolvePeerOnly(HttpServletRequest request) {
+        if (request == null) {
+            return "unknown";
+        }
+        String peer = normalize(request.getRemoteAddr());
+        return peer.isEmpty() ? "unknown" : peer;
+    }
+
     public String resolve(HttpServletRequest request) {
         if (request == null) {
             return "unknown";
@@ -30,6 +48,10 @@ public final class ClientIdentityResolver {
         String peer = request.getRemoteAddr();
         if (peer == null || peer.isBlank() || !isTrusted(peer) || trustedProxies.isEmpty()) {
             return normalize(peer);
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank() && !realIp.contains(",")) {
+            return normalize(realIp);
         }
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded == null || forwarded.isBlank()) {

@@ -18,6 +18,8 @@
 #   ★ 就绪**禁止**用单次 `/actuator/health == 200` 判定 —— Spring Boot 崩溃前会有约 16s
 #     的"200 假窗口"（§22.2）。本脚本轮询到 UP 后**再等 20s 二次确认**。
 #   ★ `NRestarts` 必须为 0；非 0 说明进程在重启后自己崩过（Restart=always 会掩盖）。
+#     这一条**落在退出码上**（不只打在表格里给人看），否则 `--verify` 会在崩溃循环面前返回 0。
+#     超时窗口可用 `OBS_READY_TIMEOUT_SECONDS` / `OBS_READY_CONFIRM_SECONDS` 压小，默认即云端判据。
 set -uo pipefail
 
 UNITS=(redis-server otelcol prometheus nginx obs-backend bank-app)
@@ -28,26 +30,34 @@ OBS_HEALTH=http://127.0.0.1:9092/actuator/health
 APP_HEALTH=http://127.0.0.1:8080/actuator/health
 UI_URL=http://127.0.0.1/obs/
 
+# 就绪窗口与二次确认时长可压小（本机契约测试要用桩 curl 跑完超时分支）；默认值就是云端判据。
+READY_TIMEOUT="${OBS_READY_TIMEOUT_SECONDS:-120}"
+CONFIRM_DELAY="${OBS_READY_CONFIRM_SECONDS:-20}"
+
 ts() { date '+%H:%M:%S'; }
 
 state_of() { systemctl is-active "$1" 2>/dev/null || echo inactive; }
 
-# 轮询到 UP，再等 20s 二次确认
+# 轮询到 UP，再等 CONFIRM_DELAY 秒二次确认
 wait_up() {   # $1=名称  $2=health url  $3=超时秒
-  local name="$1" url="$2" limit="${3:-90}" i=0 body
+  local name="$1" url="$2" limit="${3:-120}" i=0 body
   while [ "$i" -lt "$limit" ]; do
     body=$(curl -s -m 3 "$url" 2>/dev/null)
-    if printf '%s' "$body" | grep -q '"status":"UP"'; then
-      printf '[%s] %-14s UP after %ss，二次确认中（+20s）…\n' "$(ts)" "$name" "$i"
-      sleep 20
-      body=$(curl -s -m 3 "$url" 2>/dev/null)
-      if printf '%s' "$body" | grep -q '"status":"UP"'; then
-        printf '[%s] %-14s STILL_UP ✅\n' "$(ts)" "$name"
-        return 0
-      fi
-      printf '[%s] %-14s 二次确认失败（拿到 200 窗口后崩了）❌\n' "$(ts)" "$name"
-      return 1
-    fi
+    case "$body" in
+      *'"status":"UP"'*)
+        printf '[%s] %-14s UP after %ss，二次确认中（+%ss）…\n' "$(ts)" "$name" "$i" "$CONFIRM_DELAY"
+        sleep "$CONFIRM_DELAY"
+        body=$(curl -s -m 3 "$url" 2>/dev/null)
+        case "$body" in
+          *'"status":"UP"'*)
+            printf '[%s] %-14s STILL_UP ✅\n' "$(ts)" "$name"
+            return 0
+            ;;
+        esac
+        printf '[%s] %-14s 二次确认失败（拿到 200 窗口后崩了）❌\n' "$(ts)" "$name"
+        return 1
+        ;;
+    esac
     sleep 3; i=$((i + 3))
   done
   printf '[%s] %-14s 超时 %ss 未 UP ❌\n' "$(ts)" "$name" "$limit"
@@ -86,8 +96,19 @@ if [ "$VERIFY_ONLY" = "0" ]; then
 fi
 
 rc=0
-wait_up obs-backend "$OBS_HEALTH" 120 || rc=1
-wait_up bank-app    "$APP_HEALTH" 120 || rc=1
+wait_up obs-backend "$OBS_HEALTH" "$READY_TIMEOUT" || rc=1
+wait_up bank-app    "$APP_HEALTH" "$READY_TIMEOUT" || rc=1
+
+# ★ NRestarts 也是判据，不只是表格里给人看：Restart=always 会把"起来又崩"伪装成 active，
+#   只看 is-active 与 health 都可能读到 OK。取不到数字时不猜（下表人工确认）。
+for u in "${UNITS[@]}"; do
+  n="$(systemctl show "$u" -p NRestarts --value 2>/dev/null)"
+  case "$n" in
+    ''|*[!0-9]*) printf 'NRestarts  %-14s 取不到数值，跳过该项判定\n' "$u" ;;
+    0) ;;
+    *) printf 'NRestarts  %-14s =%s（重启后又崩过）❌\n' "$u" "$n"; rc=1 ;;
+  esac
+done
 
 report
 
