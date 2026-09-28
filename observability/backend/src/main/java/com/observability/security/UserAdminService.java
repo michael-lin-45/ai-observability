@@ -200,8 +200,10 @@ public class UserAdminService {
         user.setRoles(roles);
         user.setAuthVersion(user.getAuthVersion() + 1);
         AuthUser saved = userRepository.saveAndFlush(user);
+        // 用户名不进 details：白名单里没有 username 键，传了也只是静默丢弃。
+        // 需要回溯是谁的行时用 targetId（审计已记 user id），别再造一个假字段。
         auditService.record(actor, "USER_ROLES_REPLACED", "AUTH_USER", String.valueOf(saved.getId()), "SUCCESS",
-                details("username", saved.getUsername(), "roleCodes", roleCodes,
+                details("roleCodes", roleCodes,
                         "authVersion", saved.getAuthVersion(), "version", saved.getVersion()), httpRequest);
         sessionService.invalidateUsersAfterCommit(affected);
         return UserAdminResponse.from(saved);

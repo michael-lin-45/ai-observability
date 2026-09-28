@@ -51,15 +51,13 @@ public class SecuritySessionService {
         AuthUser user = authenticated == null
                 ? userRepository.findByUsername(authentication.getName()).orElseThrow()
                 : userRepository.findById(authenticated.getUserId()).orElseThrow();
-        Instant now = Instant.now();
-        user.setFailedAttempts(0);
-        user.setLockedUntil(null);
-        user.setLastLoginAt(now);
-        AuthUser saved = userRepository.saveAndFlush(user);
-        auditService.record(CurrentUserPrincipal.from(saved), "LOGIN_SUCCESS", "AUTH_USER",
-                String.valueOf(saved.getId()), "SUCCESS",
+        // 先投影再写：bulk update 会清空持久化上下文，投影依赖的角色集合要在读到的这一刻取。
+        CurrentUserPrincipal projection = CurrentUserPrincipal.from(user);
+        userRepository.recordSuccessfulLogin(user.getId(), Instant.now());
+        auditService.record(projection, "LOGIN_SUCCESS", "AUTH_USER",
+                String.valueOf(user.getId()), "SUCCESS",
                 Map.of("source", "form-login"), request);
-        return CurrentUserPrincipal.from(saved);
+        return projection;
     }
 
     /**
@@ -84,19 +82,16 @@ public class SecuritySessionService {
                     Map.of("source", "form-login", "status", "locked"), request);
             return;
         }
-        if (user.getLockedUntil() != null && !user.getLockedUntil().isAfter(now)) {
-            user.setLockedUntil(null);
-            user.setFailedAttempts(0);
-        }
-        user.setFailedAttempts(user.getFailedAttempts() + 1);
-        boolean justLocked = user.getFailedAttempts() >= MAX_FAILED_ATTEMPTS;
-        if (justLocked) {
-            user.setLockedUntil(now.plus(LOCK_MINUTES, ChronoUnit.MINUTES));
-        }
-        AuthUser saved = userRepository.saveAndFlush(user);
-        auditService.record(CurrentUserPrincipal.from(saved),
+        // 计数交给 SQL：并发撞在同一账号上时，实体写会抛乐观锁异常并把 401 变成 500，
+        // 而 bulk 更新既不会丢计数，也不会动管理台读到的 version（AUTH-D-067）。
+        userRepository.clearExpiredLock(user.getId(), now);
+        userRepository.recordFailedAttempt(user.getId(), MAX_FAILED_ATTEMPTS,
+                now.plus(LOCK_MINUTES, ChronoUnit.MINUTES), now);
+        AuthUser after = userRepository.findById(user.getId()).orElseThrow();
+        boolean justLocked = after.getLockedUntil() != null;
+        auditService.record(CurrentUserPrincipal.from(after),
                 justLocked ? "LOGIN_LOCKED" : "LOGIN_FAILURE", "AUTH_USER",
-                String.valueOf(saved.getId()), "DENIED",
+                String.valueOf(after.getId()), "DENIED",
                 justLocked ? Map.of("source", "form-login", "status", "locked")
                         : Map.of("source", "form-login"), request);
     }

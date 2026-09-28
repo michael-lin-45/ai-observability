@@ -3,6 +3,8 @@ package com.observability.security;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.model.SecurityAuditEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.observability.repository.SecurityAuditEventRepository;
 import com.observability.security.dto.PageResponse;
 import com.observability.security.dto.SecurityAuditResponse;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntSupplier;
 import java.util.UUID;
 import java.util.HashSet;
 import java.util.regex.Pattern;
@@ -30,6 +33,8 @@ import java.util.regex.Pattern;
 /** Writes and reads sanitized security audit records. */
 @Service
 public class SecurityAuditService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SecurityAuditService.class);
 
     /** Only a trusted in-process filter may set this attribute; request headers are never trusted. */
     public static final String SECURITY_REQUEST_ID_ATTRIBUTE = "OBS_SECURITY_REQUEST_ID";
@@ -41,7 +46,11 @@ public class SecurityAuditService {
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Pattern SAFE_ROLE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
-    private static final int MAX_COLLECTION_ITEMS = 24;
+    /**
+     * 集合长度上限跟着权限目录走。写死数字的后果是：加第 N+1 个权限码时，整键
+     * {@code permissionCodes} 会因"超限"被静默丢弃——审计里看起来像"这次没改权限"。
+     */
+    private static final IntSupplier MAX_COLLECTION_ITEMS = () -> PermissionCodes.ALL.size() + 8;
     private static final int MAX_COLLECTION_ITEM_LENGTH = 64;
 
     private final SecurityAuditEventRepository repository;
@@ -136,10 +145,16 @@ public class SecurityAuditService {
         for (Map.Entry<String, ?> entry : details.entrySet()) {
             String key = entry.getKey();
             if (key == null || !DETAIL_KEYS.contains(key)) {
+                // 丢弃必须看得见：调用方以为记下来了、实际审计里没有，是最难查的一类偏差。
+                LOGGER.warn("security audit detail key rejected by allowlist: key={}", key);
                 continue;
             }
             Object value = entry.getValue();
             Object safeValue = sanitizeValue(key, value);
+            if (safeValue == null && value != null) {
+                LOGGER.warn("security audit detail value dropped by sanitizer: key={}", key);
+                continue;
+            }
             if (safeValue != null) {
                 sanitized.put(key, safeValue);
             }
@@ -171,7 +186,8 @@ public class SecurityAuditService {
         }
         if (value instanceof Collection<?> collection
                 && Set.of("roleCodes", "permissionCodes").contains(key)) {
-            if (collection.isEmpty() || collection.size() > MAX_COLLECTION_ITEMS) {
+            // 上限跟着权限目录走：写死 24 时，加第 25 个权限码会让整个 permissionCodes 键静默消失。
+            if (collection.isEmpty() || collection.size() > MAX_COLLECTION_ITEMS.getAsInt()) {
                 return null;
             }
             List<String> safeValues = new ArrayList<>();

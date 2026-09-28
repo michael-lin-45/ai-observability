@@ -32,8 +32,14 @@ class PublicIngestRateLimiterTest {
         for (int i = 0; i < 10_000; i++) {
             assertThat(limiter.allow("client-" + i)).isTrue();
         }
-        assertThat(limiter.allow("client-over-capacity")).isFalse();
+        // 满载时新客户端不该被伪装成"滥用"（同一个 429/429001 会让运维以为是攻击）。
+        // 契约改成：淘汰最旧窗口、放行新客户端，并且表的大小仍然有界。
+        assertThat(limiter.allow("client-over-capacity")).isTrue();
         assertThat(windowCount(limiter)).isLessThanOrEqualTo(10_000);
+        // 被淘汰的是最早那个窗口，而不是新来的客户端被伪装成滥用者。
+        assertThat(hasWindow(limiter, "client-0")).isFalse();
+        assertThat(hasWindow(limiter, "client-over-capacity")).isTrue();
+        assertThat(hasWindow(limiter, "client-9999")).isTrue();
 
         clock.advanceMillis(60_000);
         assertThat(limiter.allow("client-after-expiry")).isTrue();
@@ -45,6 +51,12 @@ class PublicIngestRateLimiterTest {
         Field field = PublicIngestRateLimiter.class.getDeclaredField("windows");
         field.setAccessible(true);
         return ((Map<String, ?>) field.get(limiter)).size();
+    }
+
+    private static boolean hasWindow(PublicIngestRateLimiter limiter, String key) throws Exception {
+        Field field = PublicIngestRateLimiter.class.getDeclaredField("windows");
+        field.setAccessible(true);
+        return ((Map<String, ?>) field.get(limiter)).containsKey(key);
     }
 
     private static final class MutableClock extends Clock {

@@ -6,6 +6,7 @@ import com.observability.ObservabilityBackendApplication;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -27,6 +28,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest(classes = ObservabilityBackendApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -75,6 +79,9 @@ class RealManagementSecurityIntegrationTest {
     @Autowired
     private OperationsBasicAuthenticationProvider operationsProvider;
 
+    @SpyBean
+    private DatabaseUserDetailsService userDetailsService;
+
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
@@ -100,6 +107,22 @@ class RealManagementSecurityIntegrationTest {
 
         String browserSession = loginAndReadSessionCookie();
         assertThat(getManagement("/actuator/info", null, browserSession).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("operations Basic never falls through to the interactive user store")
+    void operationsProbeDoesNotTouchBrowserAccounts() throws Exception {
+        // 9092 上的凭据试探不能顺手消耗浏览器账号的失败计数：共享默认 manager 时，
+        // 运维 provider 抛 BadCredentials 后 ProviderManager 会继续问下一个
+        // （自动装配的 DaoAuthenticationProvider），等于把 9092 变成锁号的另一条入口。
+        HttpResponse<String> denied = getManagement("/actuator/info",
+                basic("e2e-ops-nobody", randomPassword()), null);
+        // 浏览器会话打诊断端点：同样只该被运维 provider 拒绝，不该去查交互账号
+        HttpResponse<String> browserSession = getManagement("/actuator/info", null,
+                "OBSSESSION=nonsense-session");
+        assertThat(denied.statusCode()).isEqualTo(401);
+        assertThat(browserSession.statusCode()).isEqualTo(401);
+        verify(userDetailsService, never()).loadUserByUsername(anyString());
     }
 
     @Test

@@ -46,6 +46,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -95,6 +96,9 @@ class AuthenticationFlowIntegrationTest {
 
     @SpyBean
     private SettingsService settingsService;
+
+    @SpyBean
+    private DatabaseUserDetailsService userDetailsService;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -218,6 +222,50 @@ class AuthenticationFlowIntegrationTest {
         assertThat(badPassword.getResponse().getContentAsString())
                 .doesNotContain("unknown", "locked", user.getUsername());
         assertThat(unknown.getResponse().getContentAsString()).doesNotContain("unknown", "locked");
+    }
+
+    @Test
+    @DisplayName("登录副作用不改 JPA version，因此不会让管理台读到假过期版本")
+    void loginSideEffectsLeaveTheOptimisticLockVersionAlone() throws Exception {
+        AuthUser user = createUser(false, "VIEWER", defaultPassword, 0, null);
+        long versionBefore = userRepository.findById(user.getId()).orElseThrow().getVersion();
+
+        login(user.getUsername(), defaultPassword, new MockHttpSession());
+        login(user.getUsername(), randomPassword(), new MockHttpSession());
+
+        AuthUser after = userRepository.findById(user.getId()).orElseThrow();
+        // 管理员在列表里读到的 version 是登录之前就取的那份：登录流量若刷 version，
+        // 他下一次 PATCH 就会撞上 409（AUTH-D-067）。
+        assertThat(after.getVersion()).isEqualTo(versionBefore);
+        assertThat(after.getLastLoginAt()).isNotNull();
+        assertThat(after.getFailedAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("锁过期后的下一次失败从新计数开始，而不是被残留计数立刻再锁上")
+    void anExpiredLockResetsBeforeCounting() throws Exception {
+        AuthUser user = createUser(false, "VIEWER", defaultPassword,
+                SecuritySessionService.MAX_FAILED_ATTEMPTS,
+                Instant.now().minus(Duration.ofMinutes(1)));
+
+        login(user.getUsername(), randomPassword(), new MockHttpSession());
+
+        AuthUser after = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(after.getLockedUntil()).isNull();
+        assertThat(after.getFailedAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("一次失败的登录只读一次用户表（AUTH-D-066）")
+    void failedLoginReadsTheUserStoreOnce() throws Exception {
+        AuthUser user = createUser(false, "VIEWER", defaultPassword, 0, null);
+
+        // ProviderManager 在拿到 BadCredentials 后会继续问下一个 provider。Spring Security 还会
+        // 依据 UserDetailsService bean 自动再装一个 DaoAuthenticationProvider，于是这条链上每次
+        // 失败登录都读两遍用户表、做两遍 BCrypt——恰好打在攻击者最能加压的路径上。
+        login(user.getUsername(), randomPassword(), new MockHttpSession());
+
+        verify(userDetailsService, times(1)).loadUserByUsername(user.getUsername());
     }
 
     @Test

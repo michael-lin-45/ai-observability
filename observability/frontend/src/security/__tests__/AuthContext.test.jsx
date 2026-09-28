@@ -2,7 +2,8 @@ import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { AuthProvider, useAuth } from '../AuthContext';
+import { AuthProvider, authFallback, useAuth } from '../AuthContext';
+import { hasPermissions } from '../permissionModel';
 import { setObsAiInsightsEnabled } from '../../lib/obsSettings';
 
 const api = vi.hoisted(() => ({
@@ -138,4 +139,20 @@ test('must-change state is explicit and password change clears authentication', 
   await act(async () => screen.getByText('change').click());
   await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('anonymous'));
   expect(api.changePassword).toHaveBeenCalledWith('old', 'new');
+});
+
+describe('AuthContext fallback without a provider (AUTH-D-068)', () => {
+  test('production fallback denies everything instead of inheriting the legacy allow-all', () => {
+    const fallback = authFallback('production');
+    expect(fallback.isLegacy).toBe(false);
+    expect(fallback.hasPermission('OBS_DASHBOARD_READ')).toBe(false);
+    expect(hasPermissions(fallback, ['OBS_DASHBOARD_READ'])).toBe(false);
+    expect(hasPermissions(fallback, [])).toBe(true);
+  });
+
+  test('only the isolated-test mode keeps the legacy subject that pre-auth component tests rely on', () => {
+    const legacy = authFallback('test');
+    expect(legacy.isLegacy).toBe(true);
+    expect(authFallback('development').isLegacy).toBe(false);
+  });
 });

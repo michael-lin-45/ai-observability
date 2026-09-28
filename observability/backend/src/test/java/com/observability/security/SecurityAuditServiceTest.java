@@ -171,10 +171,21 @@ class SecurityAuditServiceTest {
                 Map.of("roleCodes", List.of(item64)), null);
         assertThat(new ObjectMapper().readTree(maxItem.getDetailsJson()).path("roleCodes")).hasSize(1);
 
-        List<String> twentyFive = new ArrayList<>(twentyFour);
-        twentyFive.add("ROLE_BOUNDARY_24");
+        // 上限不再写死 24：它跟着权限目录长度派生（+8 余量）。写死的那版会在加第 25 个权限码时
+        // 把整个 permissionCodes 键静默丢掉，看起来像"这次没改权限"（AUTH-D-069）。
+        int cap = PermissionCodes.ALL.size() + 8;
+        List<String> atCap = new ArrayList<>(twentyFour);
+        for (int index = atCap.size(); index < cap; index++) {
+            atCap.add("ROLE_BOUNDARY_" + String.format(Locale.ROOT, "%03d", index));
+        }
+        SecurityAuditEvent boundary = service.record(null, "TEST_ADMIN_WRITE", "AUTH_ROLE", "91", "SUCCESS",
+                Map.of("roleCodes", atCap), null);
+        assertThat(new ObjectMapper().readTree(boundary.getDetailsJson()).path("roleCodes")).hasSize(cap);
+
+        List<String> overCap = new ArrayList<>(atCap);
+        overCap.add("ROLE_BOUNDARY_OVER");
         SecurityAuditEvent tooMany = service.record(null, "TEST_ADMIN_WRITE", "AUTH_ROLE", "91", "SUCCESS",
-                Map.of("roleCodes", twentyFive), null);
+                Map.of("roleCodes", overCap), null);
         assertThat(new ObjectMapper().readTree(tooMany.getDetailsJson()).size()).isZero();
 
         SecurityAuditEvent tooLong = service.record(null, "TEST_ADMIN_WRITE", "AUTH_ROLE", "91", "SUCCESS",

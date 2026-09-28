@@ -8,7 +8,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -86,12 +88,38 @@ public class SecurityConfig {
     }
 
     @Bean
-    public AuthenticationProvider databaseAuthenticationProvider(
+    public DaoAuthenticationProvider databaseAuthenticationProvider(
             DatabaseUserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
         provider.setUserDetailsService(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         return provider;
+    }
+
+    /**
+     * The browser chain authenticates through exactly one provider.
+     *
+     * <p>Registering the provider is not enough: Spring Security also contributes an
+     * auto-configured {@code DaoAuthenticationProvider} for the single {@code UserDetailsService}
+     * bean, and {@code ProviderManager} keeps asking providers after a {@code BadCredentials}, so
+     * every failed login read the user table twice and ran BCrypt twice — on precisely the path an
+     * attacker loads. Supplying the manager explicitly opts out of that default.
+     */
+    @Bean
+    public AuthenticationManager browserAuthenticationManager(
+            DaoAuthenticationProvider databaseAuthenticationProvider) {
+        return new ProviderManager(List.of(databaseAuthenticationProvider));
+    }
+
+    /**
+     * Operations Basic must not fall through to browser accounts. With a shared default manager a
+     * probe against the management port would also be tested against the interactive user store,
+     * burning those accounts' lockout counters from a channel no human logs in through.
+     */
+    @Bean
+    public AuthenticationManager operationsAuthenticationManager(
+            OperationsBasicAuthenticationProvider operationsBasicAuthenticationProvider) {
+        return new ProviderManager(List.of(operationsBasicAuthenticationProvider));
     }
 
     @Bean
@@ -114,14 +142,15 @@ public class SecurityConfig {
     public PublicIngestRateLimiter publicIngestRateLimiter(
             @Value("${OBS_INGEST_PUBLIC_RATE_LIMIT_PER_MINUTE:${app.ingest.public.rate-limit-per-minute:60}}") int limit,
             @Value("${OBS_INGEST_PUBLIC_RATE_LIMIT_MAX_KEYS:${app.ingest.public.rate-limit-max-keys:10000}}") int maxKeys) {
-        return new PublicIngestRateLimiter(limit, java.time.Clock.systemUTC(), maxKeys);
+        // label 会进满载 WARN：两个限流器同形，出问题时得能一眼看出是哪个桶满。
+        return new PublicIngestRateLimiter(limit, java.time.Clock.systemUTC(), maxKeys, "public-ingest");
     }
 
     @Bean
     public PublicIngestRateLimiter loginAttemptRateLimiter(
             @Value("${OBS_LOGIN_RATE_LIMIT_PER_MINUTE:${app.security.login.rate-limit-per-minute:120}}") int limit,
             @Value("${OBS_LOGIN_RATE_LIMIT_MAX_KEYS:${app.security.login.rate-limit-max-keys:10000}}") int maxKeys) {
-        return new PublicIngestRateLimiter(limit, java.time.Clock.systemUTC(), maxKeys);
+        return new PublicIngestRateLimiter(limit, java.time.Clock.systemUTC(), maxKeys, "login-attempt");
     }
 
     @Bean
@@ -164,11 +193,11 @@ public class SecurityConfig {
     @Order(1)
     public SecurityFilterChain managementSecurityFilterChain(
             HttpSecurity http,
-            OperationsBasicAuthenticationProvider operationsProvider,
+            AuthenticationManager operationsAuthenticationManager,
             JsonSecurityResponseWriter writer) throws Exception {
         http.securityMatcher(EndpointRequest.toAnyEndpoint())
                 .csrf(AbstractHttpConfigurer::disable)
-                .authenticationProvider(operationsProvider)
+                .authenticationManager(operationsAuthenticationManager)
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(EndpointRequest.to("health")).permitAll()
                         .anyRequest().hasRole("ACTUATOR_OPERATIONS"))
@@ -187,7 +216,7 @@ public class SecurityConfig {
     @Order(2)
     public SecurityFilterChain applicationSecurityFilterChain(
             HttpSecurity http,
-            AuthenticationProvider databaseAuthenticationProvider,
+            AuthenticationManager browserAuthenticationManager,
             JsonAuthenticationSuccessHandler successHandler,
                 JsonAuthenticationFailureHandler failureHandler,
                 AuthenticationEntryPoint jsonAuthenticationEntryPoint,
@@ -207,7 +236,7 @@ public class SecurityConfig {
         csrfRepository.setHeaderName("X-XSRF-TOKEN");
         csrfRepository.setParameterName("_csrf");
 
-        http.authenticationProvider(databaseAuthenticationProvider)
+        http.authenticationManager(browserAuthenticationManager)
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)

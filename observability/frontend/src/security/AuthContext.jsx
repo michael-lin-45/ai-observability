@@ -245,10 +245,33 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/**
+ * 生产入口若真的漏挂了 AuthProvider，"没有主体"绝不能等于"什么都能干"。
+ * LEGACY_AUTH 只保留给隔离组件测试（Vitest 的 MODE=test）：那些测试渲染 AppLayout/Sidebar
+ * 时不挂 Provider，历史上就默认全放行，AUTH-D-057 修了谓词却没修这个入口默认值。
+ */
+const DENY_ALL_AUTH = {
+  status: 'unauthenticated',
+  user: null,
+  permissions: [],
+  isLegacy: false,
+  featureFlags: {},
+  hasPermission: () => false,
+  login: async () => undefined,
+  logout: async () => undefined,
+  changePassword: async () => undefined,
+  invalidate: () => undefined,
+};
+
+const ISOLATED_TEST_MODE = import.meta.env?.MODE === 'test';
+
+/** 抽成纯函数是为了让"生产缺 Provider 时到底放行谁"这件事能被测试钉住。 */
+export function authFallback(mode) {
+  return mode === 'test' ? LEGACY_AUTH : DENY_ALL_AUTH;
+}
+
 export function useAuth() {
-  // Existing isolated component tests predate authentication and render
-  // AppLayout without a provider. The running entry point always supplies one.
-  return React.useContext(AuthContext) || LEGACY_AUTH;
+  return React.useContext(AuthContext) || authFallback(ISOLATED_TEST_MODE ? 'test' : 'production');
 }
 
 export function useOptionalAuth() {
