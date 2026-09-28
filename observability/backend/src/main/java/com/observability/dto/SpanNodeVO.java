@@ -13,6 +13,7 @@ public class SpanNodeVO {
     private String operationName;
     private String kind;
     private long durationMs;
+    private String clockSkewReason;
     private String statusCode;
     private Map<String, String> attributes;
     private List<SpanNodeVO> children = new ArrayList<>();
@@ -48,6 +49,8 @@ public class SpanNodeVO {
     public void setKind(String kind) { this.kind = kind; }
     public long getDurationMs() { return durationMs; }
     public void setDurationMs(long durationMs) { this.durationMs = durationMs; }
+    public String getClockSkewReason() { return clockSkewReason; }
+    public void setClockSkewReason(String clockSkewReason) { this.clockSkewReason = clockSkewReason; }
     public String getStatusCode() { return statusCode; }
     public void setStatusCode(String statusCode) { this.statusCode = statusCode; }
     public Map<String, String> getAttributes() { return attributes; }

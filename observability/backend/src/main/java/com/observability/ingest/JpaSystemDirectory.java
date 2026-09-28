@@ -35,7 +35,8 @@ public class JpaSystemDirectory implements SystemDirectory {
                         row.getMappingProfile(),
                         parseNames(row.getResourceServiceNames()),
                         row.getDeploymentEnvironment(),
-                        row.getStatus()))
+                        row.getStatus(),
+                        row.getUpstreamSystemCode()))
                 .toList();
     }
 

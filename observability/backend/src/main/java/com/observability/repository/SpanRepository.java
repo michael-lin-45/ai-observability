@@ -20,6 +20,47 @@ import java.util.List;
 public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
 
     /**
+     * Candidate spans using the same shared semantic vocabulary as TraceQueryService.
+     * Attributes are serialized as compact JSON by the OTLP parser, so exact key/value
+     * fragments keep opaque framework-owned component names out of the business list.
+     */
+    String BUSINESS_SEMANTIC_CANDIDATE_CLAUSE = "("
+            + "attributes LIKE '%\"gen_ai.span.type\":\"model\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"llm\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"chat\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"generate_content\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"text_completion\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"tool\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"execute_tool\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"agent\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"invoke_agent\"%' OR "
+            + "attributes LIKE '%\"gen_ai.span.type\":\"chain\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"model\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"llm\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"chat\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"generate_content\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"text_completion\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"tool\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"execute_tool\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"agent\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"invoke_agent\"%' OR "
+            + "attributes LIKE '%\"gen_ai.operation.name\":\"chain\"%' OR "
+            + "attributes LIKE '%\"gen_ai.tool.name\":\"_%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"GRAPH_RUN\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"GRAPH_NODE\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"AGENT\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"GEN_AI\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"RAG\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"MCP\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"SKILL\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"TOOL\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"BUSINESS_NODE\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"SPRING_AI_CALL\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"LLM_CALL\"%' OR "
+            + "attributes LIKE '%\"ai.span.kind\":\"BUSINESS_RUN\"%'"
+            + ")";
+
+    /**
      * 按 traceId 查询所有 span
      */
     List<SpanEntity> findByTraceIdOrderByStartTimeAsc(String traceId);
@@ -95,7 +136,8 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
             + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
             + "OR operation_name LIKE '%DomainRouter%' OR operation_name LIKE '%ContextRouter%' "
             + "OR operation_name LIKE '%SubGraphRouter%' OR operation_name LIKE '%ChatService%' "
-            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%') "
+            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%' "
+            + "OR " + BUSINESS_SEMANTIC_CANDIDATE_CLAUSE + ") "
             + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
             nativeQuery = true)
     List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap);
@@ -119,7 +161,8 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
             + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
             + "OR operation_name LIKE '%DomainRouter%' OR operation_name LIKE '%ContextRouter%' "
             + "OR operation_name LIKE '%SubGraphRouter%' OR operation_name LIKE '%ChatService%' "
-            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%') "
+            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%' "
+            + "OR " + BUSINESS_SEMANTIC_CANDIDATE_CLAUSE + ") "
             + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset",
             nativeQuery = true)
     List<Object[]> findBusinessTracePageSince(@Param("from") Instant from,

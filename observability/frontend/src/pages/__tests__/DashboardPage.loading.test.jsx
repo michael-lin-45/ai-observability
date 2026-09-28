@@ -8,6 +8,7 @@ const appState = vi.hoisted(() => ({ timeRange: '24h' }));
 vi.mock('../../api/client', () => ({
   fetchMetricCatalog: vi.fn(),
   fetchMetricBatch: vi.fn(),
+  fetchClockSkewRejections: vi.fn(),
 }));
 vi.mock('../display-config/DisplayConfigContext', () => ({
   useDisplayConfig: () => displayConfigState,
@@ -17,7 +18,7 @@ vi.mock('../../context/AppContext', () => ({
 }));
 
 import DashboardPage, { emptyTextForStatus } from '../DashboardPage';
-import { fetchMetricBatch, fetchMetricCatalog } from '../../api/client';
+import { fetchClockSkewRejections, fetchMetricBatch, fetchMetricCatalog } from '../../api/client';
 
 /**
  * 总览大屏首屏：加载态 vs 真空态（0915 空态误导修复的页面级验证）
@@ -59,7 +60,9 @@ beforeEach(() => {
   appState.timeRange = '24h';
   fetchMetricCatalog.mockReset();
   fetchMetricBatch.mockReset();
+  fetchClockSkewRejections.mockReset();
   fetchMetricCatalog.mockResolvedValue(CATALOG);
+  fetchClockSkewRejections.mockResolvedValue({ count: 0, sourceStatus: 'FRESH' });
 });
 
 describe('总览大屏首屏', () => {
@@ -98,6 +101,32 @@ describe('总览大屏首屏', () => {
     await waitFor(() => expect(screen.getByText('42')).toBeInTheDocument());
     expect(screen.queryAllByText('暂无数据')).toHaveLength(0);
     expect(screen.queryByTestId('metric-card-skeleton')).toBeNull();
+  });
+
+  test('延迟卡显示持久台账剔除数，count 查询失败时不伪造为 0', async () => {
+    displayConfigState.config = {
+      dashboard: { zones: [{
+        id: 'Z1', kind: 'kpi', name: 'AI 性能', color: '#1677ff',
+        cards: [{ id: 'ttft', title: '模型首 Token 延迟', primary: { expr: 'RUN-004' }, secondary: [] }],
+      }] },
+    };
+    fetchMetricCatalog.mockResolvedValue([{
+      metricId: 'RUN-004', displayName: '模型首 Token 延迟', instrument: 'HISTOGRAM',
+      semanticType: 'LATENCY', unit: 'ms', displayUnit: 'ms',
+    }]);
+    fetchMetricBatch.mockResolvedValue({
+      'RUN-004': { status: 'FRESH', points: [{ timestamp: new Date().toISOString(), value: 1250, tags: {} }] },
+    });
+    fetchClockSkewRejections.mockResolvedValueOnce({ count: 12, sourceStatus: 'FRESH' });
+    const view = render(<DashboardPage />);
+
+    expect(await screen.findByTestId('metric-clock-skew-rejections')).toHaveTextContent('因时钟偏移剔除 12 条');
+    view.unmount();
+
+    fetchClockSkewRejections.mockRejectedValueOnce(new Error('ledger unavailable'));
+    render(<DashboardPage />);
+    await waitFor(() => expect(fetchClockSkewRejections).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('metric-clock-skew-rejections')).toBeNull();
   });
 
   test('未拿到展示配置时不误报空数据，而是说明在加载配置', async () => {

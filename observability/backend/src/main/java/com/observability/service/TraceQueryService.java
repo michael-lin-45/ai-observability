@@ -1110,6 +1110,7 @@ public class TraceQueryService {
         vo.setOperationName(entity.getOperationName());
         vo.setKind(entity.getKind());
         vo.setDurationMs(entity.getDurationMs() != null ? entity.getDurationMs() : 0);
+        vo.setClockSkewReason(entity.getClockSkewReason());
         vo.setStatusCode(entity.getStatusCode());
 
         // 解析 attributes JSON → Map
@@ -1246,10 +1247,10 @@ public class TraceQueryService {
                     else if (!t.equals(v)) raw.put(key, t);
                 }
             }
-            // OTel semantic convention uses dotted baggage/attribute keys.  Normalize
-            // them to the legacy underscore/camel aliases consumed by the query layer so
-            // trace↔session joins work regardless of which producer emitted the span.
-            copyAttributeAlias(raw, "session.id", "session_id");
+            // Normalize source-specific session aliases before any trace↔session join.
+            // OpenJiuwen Java emits openjiuwen.session_id; the solution adapter may also
+            // emit session.id. Conflicting identities must not be guessed at query time.
+            normalizeSessionAliases(raw);
             copyAttributeAlias(raw, "user.id", "user_id");
             copyAttributeAlias(raw, "span.kind", "ai.span.kind");
             return raw;
@@ -1267,6 +1268,25 @@ public class TraceQueryService {
         }
     }
 
+    private void normalizeSessionAliases(Map<String, String> attrs) {
+        LinkedHashSet<String> values = new LinkedHashSet<>();
+        for (String key : List.of(
+                "session_id", "session.id", "openjiuwen.session_id", "sessionId", "conversation_id")) {
+            String value = attrs.get(key);
+            if (value != null && !value.isBlank()) {
+                values.add(value.trim());
+            }
+        }
+        if (values.size() > 1) {
+            attrs.remove("session_id");
+            attrs.put("obs.session_alias_conflict", "true");
+            return;
+        }
+        if (!values.isEmpty()) {
+            attrs.put("session_id", values.iterator().next());
+        }
+    }
+
     private TokenBreakdownVO parseTokenBreakdown(String attributesJson) {
         if (attributesJson == null || attributesJson.isBlank()) return null;
         try {
@@ -1275,8 +1295,10 @@ public class TraceQueryService {
             // Core 实际 emit 的是 ai.token.input / ai.token.output
             int sys = parseIntSafe(attrs.get("ai.token.system"));
             int ctx = parseIntSafe(attrs.get("ai.token.context"));
-            int in = firstToken(attrs, "ai.token.input", "gen_ai.usage.input_tokens");
-            int out = firstToken(attrs, "ai.token.output", "gen_ai.usage.output_tokens");
+            int in = firstToken(attrs, "ai.token.input", "gen_ai.usage.input_tokens",
+                    "gen_ai.usage.prompt_tokens");
+            int out = firstToken(attrs, "ai.token.output", "gen_ai.usage.output_tokens",
+                    "gen_ai.usage.completion_tokens");
             if (sys > 0 || ctx > 0 || in > 0 || out > 0) {
                 return new TokenBreakdownVO(sys, ctx, in, out);
             }
@@ -1293,16 +1315,20 @@ public class TraceQueryService {
         }
     }
 
-    private int firstToken(Map<String, String> attrs, String primary, String fallback) {
-        if (attrs.containsKey(primary) && attrs.get(primary) != null && !attrs.get(primary).isBlank()) {
-            return parseIntSafe(attrs.get(primary));
+    private int firstToken(Map<String, String> attrs, String... keys) {
+        for (String key : keys) {
+            String value = attrs.get(key);
+            if (value != null && !value.isBlank()) {
+                return parseIntSafe(value);
+            }
         }
-        return parseIntSafe(attrs.get(fallback));
+        return 0;
     }
 
     /**
      * 聚合一条 trace 内所有业务 span（L0:/L1-/L2:/llm:）的 token 总量。
-     * 业务 token 由 Core 在 LLM span 上以 ai.token.input / ai.token.output 注入。
+     * 业务 token 优先取我方 ai.token.* 或 GenAI 新约定；旧 prompt/completion alias 仅作回退，
+     * 避免 agent-solution 双写同一数值时重复累计。
      */
     private long aggregateTokenTotal(List<SpanEntity> spans) {
         long total = 0;
@@ -1312,8 +1338,10 @@ public class TraceQueryService {
             if (op.contains("-LLM:") || op.contains("-llm:")
                     || op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:")) {
                 Map<String, String> a = parseAttributes(s.getAttributes());
-                total += parseIntSafe(a.get("ai.token.input"));
-                total += parseIntSafe(a.get("ai.token.output"));
+                total += firstToken(a, "ai.token.input", "gen_ai.usage.input_tokens",
+                        "gen_ai.usage.prompt_tokens");
+                total += firstToken(a, "ai.token.output", "gen_ai.usage.output_tokens",
+                        "gen_ai.usage.completion_tokens");
                 total += parseIntSafe(a.get("ai.token.system"));
                 total += parseIntSafe(a.get("ai.token.context"));
             }
@@ -1323,16 +1351,22 @@ public class TraceQueryService {
 
     // ==================== 列表 VO 构建 ====================
 
-    /** 列表「有业务」判定：兼容旧 L0:/llm: 前缀与现名 L0-DomainRouter / *-LLM: / agent.graph.*。须与 SpanRepository.findBusinessTraceIdsSince 同口径。 */
+    /**
+     * 列表「有业务」判定：兼容既有 operation 名与标准 GenAI 语义；OpenJiuwen span 另以
+     * shared GenAI semantic attributes or the platform's governed ai.span.kind.
+     */
     private boolean isListBusinessSpan(SpanEntity s) {
         if (s == null) return false;
         String op = s.getOperationName();
-        if (op == null || op.isBlank()) return false;
-        if (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:")) return true;
-        if (op.contains("-LLM:") || op.contains("-llm:")) return true;
-        if (op.contains("DomainRouter") || op.contains("ContextRouter")
-                || op.contains("SubGraphRouter") || op.contains("ChatService")) return true;
-        if (op.startsWith("agent.graph.") || op.startsWith("agent.router")) return true;
+        Map<String, String> attrs = parseAttributes(s.getAttributes());
+        if (op != null && !op.isBlank()
+                && (op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:")
+                || op.startsWith("llm:"))) return true;
+        if (op != null && (op.contains("-LLM:") || op.contains("-llm:"))) return true;
+        if (op != null && (op.contains("DomainRouter") || op.contains("ContextRouter")
+                || op.contains("SubGraphRouter") || op.contains("ChatService"))) return true;
+        if (op != null && (op.startsWith("agent.graph.") || op.startsWith("agent.router"))) return true;
+        if (WATERFALL_SPAN_KINDS.contains(normalizeSpanKind(op, attrs))) return true;
         String kind = s.getKind();
         return kind != null && ("GRAPH_RUN".equalsIgnoreCase(kind) || "AGENT".equalsIgnoreCase(kind)
                 || "GEN_AI".equalsIgnoreCase(kind) || "GRAPH_NODE".equalsIgnoreCase(kind));
@@ -1346,16 +1380,22 @@ public class TraceQueryService {
         return op != null && (op.startsWith("HTTP ") || op.contains("/api/bank/chat"));
     }
 
-    /** 列表耗时 = HTTP 根 E2E（与详情 totalDurationMs 一致）；无根则 L0 信封，再退业务窗。 */
+    /** 列表耗时依次取 HTTP 根、L0 信封、通用 trace 根；均缺失时退化为业务 span 时间窗。 */
     private long resolveListE2eDurationMs(List<SpanEntity> spans) {
         SpanEntity http = null;
         SpanEntity l0 = null;
+        SpanEntity traceRoot = null;
         long startMs = Long.MAX_VALUE;
         long endMs = Long.MIN_VALUE;
         for (SpanEntity s : spans) {
             if (isHttpRootSpan(s) && (http == null
                     || (s.getDurationMs() != null && (http.getDurationMs() == null || s.getDurationMs() >= http.getDurationMs())))) {
                 http = s;
+            }
+            if ((s.getParentSpanId() == null || s.getParentSpanId().isBlank())
+                    && (traceRoot == null || (s.getStartTime() != null
+                    && (traceRoot.getStartTime() == null || s.getStartTime().isBefore(traceRoot.getStartTime()))))) {
+                traceRoot = s;
             }
             String op = s.getOperationName();
             if (op != null && (op.contains("DomainRouter") || op.startsWith("L0:"))) {
@@ -1368,6 +1408,9 @@ public class TraceQueryService {
         }
         if (http != null && http.getDurationMs() != null && http.getDurationMs() > 0) return http.getDurationMs();
         if (l0 != null && l0.getDurationMs() != null && l0.getDurationMs() > 0) return l0.getDurationMs();
+        if (traceRoot != null && traceRoot.getDurationMs() != null && traceRoot.getDurationMs() > 0) {
+            return traceRoot.getDurationMs();
+        }
         if (startMs != Long.MAX_VALUE && endMs > startMs) return endMs - startMs;
         SpanEntity first = spans.isEmpty() ? null : spans.get(0);
         return first != null && first.getDurationMs() != null ? first.getDurationMs() : 0;

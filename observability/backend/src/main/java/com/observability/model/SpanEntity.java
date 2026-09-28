@@ -50,6 +50,9 @@ public class SpanEntity {
     @Column(name = "duration_ms")
     private Long durationMs;
 
+    @Column(name = "clock_skew_reason", length = 64)
+    private String clockSkewReason;
+
     /** OK / ERROR */
     @Column(name = "status_code", length = 16)
     private String statusCode;
@@ -115,6 +118,8 @@ public class SpanEntity {
 
     public Long getDurationMs() { return durationMs; }
     public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
+    public String getClockSkewReason() { return clockSkewReason; }
+    public void setClockSkewReason(String clockSkewReason) { this.clockSkewReason = clockSkewReason; }
 
     public String getStatusCode() { return statusCode; }
     public void setStatusCode(String statusCode) { this.statusCode = statusCode; }

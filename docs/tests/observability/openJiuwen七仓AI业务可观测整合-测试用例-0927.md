@@ -2,9 +2,9 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.3 |
-| 日期 | 2026-09-27 |
-| 状态 | **首批定向与核心浏览器 E2E 切片已执行；92 条专项总体验收未完成** |
+| 版本 | v1.11 |
+| 日期 | 2026-09-28 |
+| 状态 | **Python current-JAR Trace/Replay 纵切片通过；Java develop current-JAR Trace list/detail API/browser slice 通过；Java Runtime `.16` concurrency demo 同业务 HTTP→Trace + SQLite SessionEvent outbox→Replay API/UI 纵切片通过（HTTP 200、4 spans、outbox SENT）；Java 扩展 367 tests/5 skipped + package BUILD SUCCESS；backend 无排除全量 652/652；OJ-LOG-02 repository 合同 3/3 与合成 OTLP→认证查询 API→现有 `/logs` UI E2E 1/1 通过。producer system attribution/intent unknown、Run View 无 graph definition、Agent turn 不是金融 receipt；92 条专项与共享 T0 仍未逐案验收** |
 | 规模 | **92 条 / 15 组；P0 62 / P1 30** |
 
 > 一 ID 一行，无折叠编号。Studio 组属于二期；一期报告逐条标 `未执行-二期范围`，不得计通过。
@@ -37,7 +37,7 @@
 |---|---|---|---|
 | OJ-METRIC-01 | 对 21 个 instrument 生成 disposition | 21/21 唯一归类，无遗漏、无重复 owner | P0 |
 | OJ-METRIC-02 | 检查 skill token/error 旧映射 | token 不进 RUN-015；error count 不进 AGT-018 | P0 |
-| OJ-METRIC-03 | jiuwenclaw duration=1.2s | 目标为 1200ms，转换恰好一次 | P0 |
+| OJ-METRIC-03 | `gen_ai.client.operation.duration`→RUN-005 与未映射 `jiuwenclaw.request.duration` 均给 1.2 s | RUN-005 为 1200ms 且只转换一次；Jiuwenclaw disposition 为 `WAITING_CATALOG_ID`、指标 readiness/UI 为 `WAITING_SOURCE` 且不写 metric fact；旧“Jiuwenclaw→1200ms”断言已由 `00` R-10 作废 | P0 |
 | OJ-METRIC-04 | Java usage 双键写同一逻辑量 | authoritative recorder 去重，聚合不翻倍 | P0 |
 | OJ-METRIC-05 | profile 引用未发布目录 ID | 启动失败并列出 ID，不生成 0 卡 | P1 |
 | OJ-METRIC-06 | Micrometer 运维指标与 AI 指标同批发送 | 分命名空间/目录，业务卡不混入运维量 | P1 |
@@ -46,7 +46,7 @@
 
 | ID | 前置/步骤 | 预期 | 级 |
 |---|---|---|---|
-| OJ-TRACE-01 | 发送 agent/llm/tool/team spans | trace 列表可检索，结构树全部保留 | P0 |
+| OJ-TRACE-01 | 发送 agent/llm/tool/team spans | trace 列表可检索，结构树全部保留；存在框架业务根 span 时列表/详情 E2E duration 口径一致 | P0 |
 | OJ-TRACE-02 | 工具 span 仅含 gen_ai.tool.name | semantic kind=TOOL，进入瀑布 | P0 |
 | OJ-TRACE-03 | 未知 kind span | 结构树显示“类型未识别”，不被静默删除 | P0 |
 | OJ-TRACE-04 | 负耗时与子越父区间 | 原时间不改；台账/角标可见；异常样本不进时延聚合 | P0 |
@@ -80,7 +80,7 @@
 | ID | 前置/步骤 | 预期 | 级 |
 |---|---|---|---|
 | OJ-LOG-01 | 按 systemKey 查询两系统混合日志 | 仅返回授权系统，不回退全集 | P0 |
-| OJ-LOG-02 | userId/sessionId 过滤 | repository predicate 生效，响应 applied_filters 对应 | P0 |
+| OJ-LOG-02 | 对 `attributes` 中已登记 user/session aliases 做精确双条件筛选；用同值子串近似项与 `%/_/!` 字面值做反例 | repository 以数据库谓词执行（user/session 维度 AND、别名 OR、转义 LIKE 通配符），分页总数与结果一致，`applied_filters` 回显规范化非空过滤；VO 不暴露原始 attributes | P0 |
 | OJ-LOG-03 | 审计日志携带 trace/session | 可从日志跳转正确 trace/session 且不跨系统 | P0 |
 | OJ-LOG-04 | 日志 message/attributes 含四类 PII | 入库、查询、Redis 摘要无明文 | P0 |
 | OJ-LOG-05 | Studio 日志页 | 显示 `WAITING_SOURCE/UPSTREAM_SIGNAL_ABSENT` | P1 |

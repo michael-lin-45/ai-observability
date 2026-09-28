@@ -82,6 +82,9 @@ public final class SpanDurationNormalizer {
         }
 
         for (SpanEntity s : spans) {
+            if (s.getClockSkewReason() != null && !s.getClockSkewReason().isBlank()) {
+                continue;
+            }
             long[] env = resolved.get(s.getSpanId());
             if (env == null || env[0] == Long.MIN_VALUE || env[1] == Long.MIN_VALUE) {
                 continue; // 无法解析，保持原值，避免用 0 覆盖

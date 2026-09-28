@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openjiuwen-bank-obs"
+version = "0.1.0"
+description = "Installable bank observability extension for JiuwenSwarm"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["bank_obs"]
+
+[tool.setuptools.package-data]
+bank_obs = ["extension.yaml"]

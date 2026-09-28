@@ -93,6 +93,44 @@ class TraceQueryServiceTtftTest {
     }
 
     @Test
+    void normalizesOpenJiuwenJavaSessionAttributeToCanonicalAlias() throws Exception {
+        Method parser = TraceQueryService.class.getDeclaredMethod("parseAttributes", String.class);
+        parser.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, String> parsed = (Map<String, String>) parser.invoke(traceSvc,
+                "{\"openjiuwen.session_id\":\"java-session-1\",\"session.id\":\"java-session-1\","
+                        + "\"conversation_id\":\"java-session-1\"}");
+
+        assertEquals("java-session-1", parsed.get("session_id"));
+    }
+
+    @Test
+    void normalizesJavaHttpConversationIdAttributeToCanonicalAlias() throws Exception {
+        Method parser = TraceQueryService.class.getDeclaredMethod("parseAttributes", String.class);
+        parser.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, String> parsed = (Map<String, String>) parser.invoke(traceSvc,
+                "{\"conversation_id\":\"java-http-session-1\"}");
+
+        assertEquals("java-http-session-1", parsed.get("session_id"));
+    }
+
+    @Test
+    void doesNotChooseBetweenConflictingJavaAndOtelSessionAliases() throws Exception {
+        Method parser = TraceQueryService.class.getDeclaredMethod("parseAttributes", String.class);
+        parser.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, String> parsed = (Map<String, String>) parser.invoke(traceSvc,
+                "{\"openjiuwen.session_id\":\"java-session-1\",\"session.id\":\"otel-session-2\"}");
+
+        assertEquals(null, parsed.get("session_id"));
+        assertEquals("true", parsed.get("obs.session_alias_conflict"));
+    }
+
+    @Test
     void extractsSessionIdFromHttpUrlWhenQueryAttributeIsMissing() throws Exception {
         Method extractor = TraceQueryService.class.getDeclaredMethod("extractSessionIdFromUrl", String.class);
         extractor.setAccessible(true);

@@ -10,6 +10,16 @@ public interface SystemDirectory {
 
     Optional<String> systemKeyForProducer(String producer);
 
+    default Optional<String> systemKeyForUpstreamCode(String upstreamSystemCode) {
+        if (upstreamSystemCode == null || upstreamSystemCode.isBlank()) {
+            return Optional.empty();
+        }
+        List<RegisteredSystem> matches = systems().stream()
+                .filter(system -> upstreamSystemCode.trim().equals(system.upstreamSystemCode()))
+                .toList();
+        return matches.size() == 1 ? Optional.of(matches.get(0).systemKey()) : Optional.empty();
+    }
+
     default boolean isKnownSystemKey(String systemKey) {
         if (systemKey == null || systemKey.isBlank()) {
             return false;

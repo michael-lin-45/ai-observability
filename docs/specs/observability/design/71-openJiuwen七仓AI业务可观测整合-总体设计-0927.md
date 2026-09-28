@@ -5,9 +5,9 @@
 | 项 | 值 |
 |---|---|
 | 文档类型 | 正式总体方案 Spec |
-| 版本 | v1.3 |
-| 编制日期 | 2026-09-27 |
-| 状态 | **2026-09-27 已获施工授权；首批指标治理、可安装 Python 扩展包、Lifecycle/Terminal SPI 与核心页面 E2E 切片已验证；真实业务流/七仓完整验收仍进行中** |
+| 版本 | v1.9 |
+| 编制日期 | 2026-09-28 |
+| 状态 | **已获施工授权；Python Trace/Replay、Java develop Trace list/detail 与 Java Runtime `.16` 同业务 Trace + SessionEvent Replay 均有本地证据；Runtime `.16` 服务请求返回 200，同一 session 的 Trace（4 spans）和 Replay 各 1 条，树/瀑布可见，SQLite outbox SENT。Runtime handler 通过 opt-in 精确类装饰保持同一 Agent，自定义子类不包裹。source system 尚未登记、身份 unknown；Run View 仍无 graph definition，不代表金融 receipt；可靠事件重试/重启单测及 Studio H2 reader/projector 合同有证据；92 条专项与共享 T0 133 条仍未逐案准出** |
 | 事实基线 | `70-openJiuwen可观测取证总集-0927.md` |
 | 效果裁决 | `60-四核心功能跨框架落地可行性-总体设计-0922.md` v1.3 |
 | 共享底座 | `55`（总体）+ `56`（详设）+ T0 133 条/16 组用例 |
@@ -15,7 +15,9 @@
 
 > 本文整合并上修 `51`/`52`/`59`。三份旧文档继续保留为 Python 高码路线的历史设计与证据索引；从本文件登记后，**OpenJiuwen 七仓的范围、目标架构、能力归属、分期和验收以本文为准**。具体代码落点以 `72` 为准；共享 T0 契约仍以 `55`/`56` 为准，不在本文复制第二份 schema 真值。
 
-> **施工进度注（2026-09-27）**：已完成第一批指标 profile 修正、21 项 disposition 契约及公共 Lifecycle/Terminal SPI 初版；全量后端回归与若干定向测试已有通过证据。七仓 BOM、各 adapter 生产接线、五页面真实浏览器 E2E 与最终验收仍在执行中，不得据此宣称一期完成。
+> **施工进度注（2026-09-28，v1.7）**：指标 profile/disposition、Python 可安装适配包、公共 Lifecycle/Terminal SPI 与 durable outbox、Studio Phase-2 H2 reader/projector 合同均有本地测试证据。`agent-core-java@develop` 0.1.17 Workflow 经隔离 Collector 写入当前平台 JAR，按 `session.id` 查询到 1 条 Trace；浏览器列表与详情均显示 129ms，4-span 结构树及 `component.tool` 瀑布可见。Trace 候选与 governed semantic-kind 对齐；缺 HTTP/L0 根时列表耗时回退到通用 parentless root，当前完整 backend 644/644。这个 core Workflow harness 没有发布 lifecycle `SessionEvent`，因此 Java 会话回放列表为 0；没有 graph definition，运行视图显示“无图定义”且不从 span 顺序推断动态图。该 harness 不代表 `agent-runtime-java` 锁定的 0.1.16 业务服务 E2E（后者仅 compile/test-compile），也不是真实银行交易。Finance Rail/SSE 真实终态、Studio 生产 DB/查询接线、五页面同业务往返和 92/T0 逐案验收仍未完成。
+
+> **施工进度注（2026-09-28，v1.9）**：Java Runtime `.1.3` 按其 POM 锁定的 Core `.16` 源码构建并启动 concurrency demo；同一真实业务请求经 HTTP 成功，Collector→当前平台 JAR Trace 查询与 SessionEvent Replay API/UI 均各 1 条。Trace 4 spans 的结构树与瀑布保留；SQLite outbox 事件 SENT，未保存 prompt/response。`agent-solution` 扩展依赖线对齐 Runtime `.1.3`/Core `.16` 后，扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地后端无排除全量 652/652。此前 Java develop Workflow harness 不发 SessionEvent 及无图定义的结论仍仅描述该 harness；当前 Runtime `.16` Run View 同样因没有 graph definition 显示“无图定义”，不从 span 顺序推断动态图。producer 的 system attribution/user/intent 仍 unknown，Agent turn 不等于金融 receipt。未修改 Jiuwen 上游前端；92 条专项、共享 T0 133 条、Finance Rail/SSE receipt 与 Studio 生产 DB/query/UI 仍未逐案或生产验收。
 
 ---
 
@@ -159,7 +161,7 @@ OpenJiuwen 业务应用/框架
 | 路线 | 适用形态 | 采集手段 | 后端变化 |
 |---|---|---|---|
 | OJ-PY | Python 高码 | 本仓 `bank_obs` 扩展包 + `RailManager.import_extension` + 官方 provider | profile/identity/semantic kind 共享修正 |
-| OJ-JAVA | Java `develop` | `agent-core-java` OTel 扩展 + `agent-solution` 装配 | 会话/turn/token 去重与属性归一 |
+| OJ-JAVA | Java `develop` | `agent-core-java` OTel 扩展 + `agent-solution` 装配；候选 `agent-solution` 扩展另提供默认关闭的 query/stream 终态 SessionEvent 源端 bridge | 会话/turn/token 去重与属性归一；SQLite outbox→HTTP 的本地 Replay 切片已验证；Agent turn 终态不等于业务交易 receipt，精确 Runtime .16 服务级仍待验证 |
 | OJ-LIFE | 无原生 OTel 或业务终态不在 trace 中的运行形态；首批为 `finance` + `icbc_shanghai` | `LifecycleSourceAdapter` + `TerminalOutcomeAdapter`；首批实现为 AgentRail 与 SSE/receipt Profile | 公共合同复用；应用只注册 source/outcome Profile，不把业务 DTO 引入公共模块 |
 | OJ-STUDIO | `agent-studio` | 二期 `LowCodeTraceIngestService` 按游标读两表 | 第二条 ingest；出口掩码、mode 闸门、拓扑投影 |
 
@@ -225,7 +227,7 @@ manifest 由源清单与目录生成，profile 只能引用已登记目录 ID；
 
 ### 7.1 会话身份
 
-OpenJiuwen 已出现 `openjiuwen.session.id`、`openjiuwen.session_id`、`session.id`、HTTP `conversation_id`。入口先映射为 canonical `session_id`，但持久化与查询身份必须包含 `system_key + producer`。原始键名保留为 provenance，不作为全局唯一键。
+OpenJiuwen 已出现 `openjiuwen.session.id`、`openjiuwen.session_id`、`session.id`、HTTP `conversation_id`。入口先映射为 canonical `session_id`，但持久化与查询身份必须包含 `system_key + producer`。Studio `studio-trace-v1` 只从 `trace_summary.inputs` JSON 对象的 `conversation_id` 解析；上游无独立 `trace_summary.session_id` 列，缺失/非文本值不建立会话关联。原始键名保留为 provenance，不作为全局唯一键；禁止从 `trace_id`、`business_id` 等值推断。
 
 ### 7.2 轨迹与上下文
 
@@ -272,7 +274,7 @@ OpenJiuwen 已出现 `openjiuwen.session.id`、`openjiuwen.session_id`、`sessio
 
 | # | 最小改动 | 不改的后果 |
 |---|---|---|
-| L-1 | trace 列表/瀑布按归一语义 kind，而非本地 operation 模式 | OpenJiuwen trace 入库但列表看不见 |
+| L-1 | Trace 列表候选枚举、详情语义 kind 与瀑布按同一 governed canonical classifier；候选 SQL 只预筛、不依赖旧 operation 前缀或私有 invoke ID | OpenJiuwen Trace 入库但列表看不见，或列表/详情对业务跨度与时长给出不同结果 |
 | L-2 | 会话物化/查询使用复合身份 | 不同系统同 session ID 串会话 |
 | L-3 | 日志 `userId/sessionId` 过滤真正落查询 | 页面看似可筛，实际越界或误查 |
 | L-4 | Trace 查询读取 `graph_topology` | 已采拓扑无法进入动态路径图 |

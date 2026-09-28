@@ -1380,7 +1380,7 @@ public class MetricsQueryService {
             List<Long> e2eVals = new ArrayList<>();
             for (String traceId : traceIds) {
                 List<SpanEntity> spans = spanRepository.findByTraceIdOrderByStartTimeAsc(traceId);
-                if (spans.isEmpty()) continue;
+                if (!ClockSkewMetricEligibility.isEligible(spans)) continue;
                 // 校正偶发畸大 span 时长（Core OTel 曾上报 ~1000x 值），保证 E2E/TTFT 真实
                 SpanDurationNormalizer.normalize(spans);
                 Long ttft = traceQueryService.computeTTFT(spans);

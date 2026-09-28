@@ -100,6 +100,16 @@ export default function InspectorPanel({
             <span dangerouslySetInnerHTML={ic('clock')} />
             {fmtD(isOverview && wall ? wall.durationMs : shown.d)}
           </span>
+          {shown.clockSkewReason && (
+            <span
+              className="tvd-tag tvd-clock-skew"
+              data-testid="tvd-clock-skew"
+              title={shown.clockSkewReason}
+              aria-label={`时钟疑似偏移：${shown.clockSkewReason}`}
+            >
+              时钟疑似偏移
+            </span>
+          )}
           {isOverview && wallStart && (
             <span className="tvd-tag" data-testid="tvd-wall-start">开始 {wallStart}</span>
           )}

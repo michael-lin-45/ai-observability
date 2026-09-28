@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -154,6 +155,29 @@ class TraceQueryServiceListFilterTest {
         List<TraceListVO> content = (List<TraceListVO>) page.get("content");
         assertEquals(1, content.size());
         verify(spanRepository, never()).findBusinessTracePageSince(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void listByCanonicalSessionIncludesOpenJiuwenJavaWorkflowSpans() {
+        String sessionId = "openjiuwen-java-session-1";
+        List<SpanEntity> spans = List.of(
+                span(FULL_ID, "workflow", null, "INTERNAL", "90274d044a2b437788bdab7e27c9d694", 0, 120,
+                        "{\"gen_ai.system\":\"openjiuwen\",\"openjiuwen.invoke_id\":\"workflow-1\",\"session.id\":\"" + sessionId + "\"}"),
+                span(FULL_ID, "tool", "workflow", "INTERNAL", "component.tool", 10, 80,
+                        "{\"gen_ai.system\":\"openjiuwen\",\"openjiuwen.invoke_id\":\"tool-1\",\"gen_ai.operation.name\":\"execute_tool\",\"session.id\":\"" + sessionId + "\"}"));
+        when(spanRepository.findBusinessTraceIdsSince(any(), anyInt())).thenReturn(List.of(FULL_ID));
+        when(spanRepository.findByTraceIdIn(List.of(FULL_ID))).thenReturn(spans);
+
+        Map<String, Object> page = svc.listTracesPaginated(
+                Instant.EPOCH, null, sessionId, null, null, null, null, 50, 0, 10);
+
+        @SuppressWarnings("unchecked")
+        List<TraceListVO> content = (List<TraceListVO>) page.get("content");
+        assertEquals(1, content.size());
+        assertEquals(FULL_ID, content.get(0).getTraceId());
+        assertEquals(sessionId, content.get(0).getSessionId());
+        assertNotNull(content.get(0).getStatusCode());
+        assertEquals(120L, content.get(0).getDurationMs());
     }
 
     @Test

@@ -368,6 +368,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       rawKind: String(node.spanKind || '').toUpperCase(),
       s,
       d: Math.max(0, toNum(node.durationMs)),
+      clockSkewReason: node.clockSkewReason || null,
       tok: tokenPair(attributes, node.tokenBreakdown),
       cache: attributes['ai.token.cache'] != null ? toNum(attributes['ai.token.cache']) : null,
       err: isErrSpan(node),

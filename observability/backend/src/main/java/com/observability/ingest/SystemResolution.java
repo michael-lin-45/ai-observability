@@ -7,6 +7,7 @@ public record SystemResolution(String systemKey, String reasonCode) {
     public static final String MATCHED = "MATCHED";
     public static final String UNREGISTERED = "UNREGISTERED";
     public static final String UNKNOWN_ENV = "UNKNOWN_ENV";
+    public static final String CONFLICTING_IDENTITY = "CONFLICTING_SYSTEM_IDENTITY";
 
     public SystemResolution {
         if (systemKey == null || systemKey.isBlank()) {

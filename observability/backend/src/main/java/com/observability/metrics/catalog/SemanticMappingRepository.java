@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -26,6 +27,26 @@ public class SemanticMappingRepository {
 
     public static final String LEGACY_PROFILE = "legacy-default-v1";
     static final String TRACE_SESSION_ID = "langsmith.trace.session_id";
+    private static final int OPENJIUWEN_SOURCE_KEY_COUNT = 62;
+    private static final java.util.Set<String> REQUIRED_OPENJIUWEN_MASK_KEYS = java.util.Set.of(
+            "openjiuwen.agent.inputs",
+            "openjiuwen.agent.outputs",
+            "openjiuwen.http.request_body",
+            "openjiuwen.http.response_summary",
+            "openjiuwen.subagent.query",
+            "openjiuwen.subagent.content_summary",
+            "openjiuwen.va.query_description",
+            "openjiuwen.va.query_intent",
+            "openjiuwen.va.response_summary",
+            "openjiuwen.llm.reasoning_content");
+    private static final java.util.Set<String> REQUIRED_OPENJIUWEN_DROP_KEYS = java.util.Set.of(
+            "openjiuwen.stream.text",
+            "openjiuwen.stream.tool_call.arguments_delta",
+            "openjiuwen.gen_ai.response.prompt_token_ids",
+            "openjiuwen.gen_ai.response.completion_token_ids",
+            "openjiuwen.gen_ai.response.logprobs",
+            "openjiuwen.trajectory.payload",
+            "openjiuwen.subagent.sub_agent_url");
 
     private final AtomicReference<Snapshot> snapshot;
 
@@ -43,6 +64,7 @@ public class SemanticMappingRepository {
         SemanticMappingProfile profile = compile(document, 0);
         validateSessionPolicy(profile.name(), document);
         validateForbidden(profile.name(), document);
+        validateGovernedKeyGroups(profile.name(), document, profile);
         validate(List.of(profile), catalog);
         return new SemanticMappingRepository(new Snapshot(
                 profile.semanticMappingVersion(),
@@ -96,6 +118,7 @@ public class SemanticMappingRepository {
                     SemanticMappingProfile profile = compile(document, profiles.size());
                     validateSessionPolicy(profile.name(), document);
                     validateForbidden(profile.name(), document);
+                    validateGovernedKeyGroups(profile.name(), document, profile);
                     profiles.add(profile);
                     if (LEGACY_PROFILE.equals(profile.name()) && profile.semanticMappingVersion() != null) {
                         version = profile.semanticMappingVersion();
@@ -287,6 +310,7 @@ public class SemanticMappingRepository {
             formatMap.forEach((key, value) -> formats.put(
                     String.valueOf(key), ValueFormat.parse(String.valueOf(value))));
         }
+        GovernedKeyGroups governedKeyGroups = compileGovernedKeyGroups(document.get("governed_key_groups"));
         return new SemanticMappingProfile(
                 name,
                 string(document.get("schema_version")),
@@ -294,7 +318,91 @@ public class SemanticMappingRepository {
                 prefixes,
                 aliases,
                 rules,
-                formats);
+                formats,
+                governedKeyGroups);
+    }
+
+    private static GovernedKeyGroups compileGovernedKeyGroups(Object raw) {
+        if (!(raw instanceof Map<?, ?> groups)) {
+            return null;
+        }
+        Map<String, Object> entries = castMap(groups);
+        return new GovernedKeyGroups(
+                new java.util.LinkedHashSet<>(stringList(entries.get("source_inventory"))),
+                new java.util.LinkedHashSet<>(stringList(entries.get("mask"))),
+                new java.util.LinkedHashSet<>(stringList(entries.get("drop"))),
+                new java.util.LinkedHashSet<>(stringList(entries.get("retain"))));
+    }
+
+    private static void validateGovernedKeyGroups(
+            String profileName, Map<String, Object> document, SemanticMappingProfile profile) {
+        boolean required = "openjiuwen-v1".equals(profileName);
+        GovernedKeyGroups groups = profile.governedKeyGroups();
+        if (groups == null) {
+            if (required) {
+                throw new IllegalStateException("Profile " + profileName + " is missing governed_key_groups");
+            }
+            return;
+        }
+
+        Map<String, Object> rawGroups = map(document.get("governed_key_groups"));
+        for (String name : List.of("source_inventory", "mask", "drop", "retain")) {
+            List<String> raw = stringList(rawGroups.get(name));
+            Set<String> parsed = switch (name) {
+                case "source_inventory" -> groups.inventory();
+                case "mask" -> groups.mask();
+                case "drop" -> groups.drop();
+                default -> groups.retain();
+            };
+            if (raw.size() != parsed.size()) {
+                throw new IllegalStateException("Profile " + profileName
+                        + " governed_key_groups." + name + " contains duplicate or invalid keys");
+            }
+        }
+        if (!required) {
+            return;
+        }
+        if (groups.inventory().size() != OPENJIUWEN_SOURCE_KEY_COUNT
+                || groups.inventory().stream().anyMatch(key -> !key.startsWith("openjiuwen."))) {
+            throw new IllegalStateException("Profile " + profileName
+                    + " governed_key_groups source_inventory must enumerate exactly 62 openjiuwen.* keys");
+        }
+        Set<String> allClassified = new java.util.LinkedHashSet<>();
+        allClassified.addAll(groups.mask());
+        allClassified.addAll(groups.drop());
+        allClassified.addAll(groups.retain());
+        Set<String> expected = new java.util.LinkedHashSet<>(groups.inventory());
+        expected.addAll(REQUIRED_OPENJIUWEN_MASK_KEYS);
+        expected.addAll(REQUIRED_OPENJIUWEN_DROP_KEYS);
+        if (groups.mask().size() != REQUIRED_OPENJIUWEN_MASK_KEYS.size()
+                || !groups.mask().equals(REQUIRED_OPENJIUWEN_MASK_KEYS)
+                || !groups.drop().equals(REQUIRED_OPENJIUWEN_DROP_KEYS)
+                || !allClassified.equals(expected)) {
+            Set<String> missing = new java.util.LinkedHashSet<>(expected);
+            missing.removeAll(allClassified);
+            Set<String> extra = new java.util.LinkedHashSet<>(allClassified);
+            extra.removeAll(expected);
+            throw new IllegalStateException("Profile " + profileName
+                    + " governed_key_groups must classify each source/sensitive key exactly once; missing="
+                    + missing + ", extra=" + extra);
+        }
+        Set<String> overlap = new java.util.LinkedHashSet<>(groups.mask());
+        overlap.retainAll(groups.drop());
+        Set<String> otherOverlap = new java.util.LinkedHashSet<>(groups.mask());
+        otherOverlap.retainAll(groups.retain());
+        overlap.addAll(otherOverlap);
+        otherOverlap = new java.util.LinkedHashSet<>(groups.drop());
+        otherOverlap.retainAll(groups.retain());
+        overlap.addAll(otherOverlap);
+        if (!overlap.isEmpty()) {
+            throw new IllegalStateException("Profile " + profileName
+                    + " governed_key_groups overlap: " + overlap);
+        }
+        if (java.util.stream.Stream.of(groups.mask(), groups.drop(), groups.retain())
+                .flatMap(Set::stream).anyMatch(key -> !key.startsWith("openjiuwen."))) {
+            throw new IllegalStateException("Profile " + profileName
+                    + " governed_key_groups contains a non-openjiuwen key");
+        }
     }
 
     private static MappingRule compileRule(String profile, int index, Map<String, Object> raw) {

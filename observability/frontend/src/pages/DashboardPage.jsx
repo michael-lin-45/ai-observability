@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
 import DiagnosisInsightStrip from '../components/dashboard/DiagnosisInsightStrip';
-import { fetchMetricBatch, fetchMetricCatalog } from '../api/client';
+import { fetchClockSkewRejections, fetchMetricBatch, fetchMetricCatalog } from '../api/client';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { useAppContext } from '../context/AppContext';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
@@ -35,6 +35,7 @@ function DashboardPage() {
   const { state } = useAppContext();
   const [batch, setBatch] = useState({});
   const [catalog, setCatalog] = useState([]);
+  const [clockSkewRejectionCount, setClockSkewRejectionCount] = useState(null);
   const [error, setError] = useState(null);
   // ★ 加载态初值必须是 true（0915 空态误导修复）：
   //   组件一挂载就要开始渲染，而 batch 至少要到下一帧才回来。
@@ -78,13 +79,23 @@ function DashboardPage() {
           step: range.step,
         })
         : Promise.resolve({});
-      const [batchResult] = await Promise.allSettled([batchP]);
+      const [batchResult, skewResult] = await Promise.allSettled([
+        batchP,
+        fetchClockSkewRejections(),
+      ]);
       const errors = [];
       if (batchResult.status === 'fulfilled') {
         setBatch(batchResult.value || {});
       } else {
         errors.push(batchResult.reason?.message || 'batch failed');
       }
+      const skewPayload = skewResult.status === 'fulfilled' ? skewResult.value : null;
+      const skewCount = Number(skewPayload?.count);
+      setClockSkewRejectionCount(
+        skewPayload?.sourceStatus === 'FRESH' && Number.isSafeInteger(skewCount) && skewCount >= 0
+          ? skewCount
+          : null,
+      );
       setError(errors.length ? errors.join('；') : null);
     } finally {
       // 无论成功失败都要落地 loading，否则首屏会永远停在骨架上。
@@ -149,6 +160,7 @@ function DashboardPage() {
                 // 与主数值同源：presented.empty 为真时不给 delta（否则会用 toMetricView 的
                 // 混算口径标出一个主数值根本没给出的变化率，见 dashboardSpark.presentDashboardDelta）
                 const change = presentDashboardDelta(sparkData, entry, { empty: presented.empty });
+                const isLatencySampleCard = ['RUN-004', 'RUN-005'].includes(primaryId);
                 return (
                   <MetricCard
                     key={card.id}
@@ -163,6 +175,7 @@ function DashboardPage() {
                     delta={change.text}
                     deltaUp={change.deltaUp}
                     deltaNote={change.text ? change.note : null}
+                    clockSkewRejectionCount={isLatencySampleCard ? clockSkewRejectionCount : null}
                     sourceStatus={evaluated.status || (evaluated.value == null ? 'NO_DATA' : 'FRESH')}
                     empty={presented.empty}
                     // 只有该卡自身被判 LOADING 时才进骨架态；全局刷新期间已显示的值不动

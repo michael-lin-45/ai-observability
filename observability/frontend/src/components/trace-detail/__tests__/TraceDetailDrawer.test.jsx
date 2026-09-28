@@ -134,6 +134,16 @@ describe('TC-TVD-020/021 骨架与头部', () => {
     expect(container.textContent).not.toMatch(/TTFT/);
     expect(container.textContent).toContain('E2E 首响');
   });
+
+  test('时钟偏移证据在 Inspector 明示，不重算瀑布时长', () => {
+    openDrawer({
+      spanTree: [{ ...trace.spanTree[0], clockSkewReason: 'CLOCK_SKEW_NEGATIVE_DURATION', children: [] }],
+      waterfallSpans: [{ spanId: 'graph-run', startOffsetMs: 0, durationMs: -1500 }],
+    });
+
+    expect(screen.getByTestId('tvd-clock-skew')).toHaveTextContent('时钟疑似偏移');
+    expect(screen.getByTestId('tvd-dmeta').textContent).toContain('1.50s');
+  });
 });
 
 describe('TC-REG-091/093 结构与语义徽章', () => {

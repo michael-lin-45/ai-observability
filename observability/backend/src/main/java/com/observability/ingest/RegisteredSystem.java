@@ -8,7 +8,17 @@ public record RegisteredSystem(
         String mappingProfile,
         Set<String> resourceServiceNames,
         String deploymentEnvironment,
-        String status) {
+        String status,
+        String upstreamSystemCode) {
+
+    public RegisteredSystem(
+            String systemKey,
+            String mappingProfile,
+            Set<String> resourceServiceNames,
+            String deploymentEnvironment,
+            String status) {
+        this(systemKey, mappingProfile, resourceServiceNames, deploymentEnvironment, status, null);
+    }
 
     public RegisteredSystem {
         resourceServiceNames = resourceServiceNames == null ? Set.of() : Set.copyOf(resourceServiceNames);

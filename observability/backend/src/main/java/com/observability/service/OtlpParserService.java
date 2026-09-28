@@ -12,6 +12,7 @@ import com.observability.ingest.SystemDirectory;
 import com.observability.ingest.SystemResolution;
 import com.observability.ingest.SystemResolver;
 import com.observability.metrics.catalog.ResolvedMapping;
+import com.observability.metrics.catalog.GovernedKeyGroups;
 import com.observability.metrics.catalog.SemanticMappingProfile;
 import com.observability.metrics.catalog.SemanticMappingRepository;
 import com.observability.metrics.catalog.ValueFormat;
@@ -48,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
 
 /**
  * OTLP JSON 解析�?�?解析 OTLP HTTP JSON �?分发�?Redis（热层）�?H2（温层）
@@ -78,6 +80,9 @@ public class OtlpParserService {
     private final IngestMaskingPolicy maskingPolicy;
     private final boolean partialFailureTolerant;
     private final boolean preserveLegacySystem;
+
+    @Value("${observability.ingest.clock-skew.enabled:true}")
+    private boolean clockSkewDetectionEnabled = true;
 
     public OtlpParserService(RedisMetricsService redisMetricsService,
                              MetricsAggRepository metricsAggRepository,
@@ -538,6 +543,7 @@ public class OtlpParserService {
         }
         for (var entry : byTrace.entrySet()) {
             List<SpanEntity> group = entry.getValue();
+            recordClockSkew(group);
             SpanDurationNormalizer.normalize(group);
             java.util.Set<String> systems = new java.util.LinkedHashSet<>();
             for (SpanEntity e : group) {
@@ -579,6 +585,48 @@ public class OtlpParserService {
     }
 
     public record ParseOutcome(int parsed, int failed, boolean partial) {
+    }
+
+    private void recordClockSkew(List<SpanEntity> spans) {
+        if (!clockSkewDetectionEnabled || spans == null || spans.isEmpty()) {
+            return;
+        }
+        Map<String, SpanEntity> bySpanId = new HashMap<>();
+        for (SpanEntity span : spans) {
+            if (span.getSpanId() != null) {
+                bySpanId.put(span.getSpanId(), span);
+            }
+        }
+        for (SpanEntity span : spans) {
+            if (span.getDurationMs() != null && span.getDurationMs() < 0) {
+                addClockSkewReason(span, "CLOCK_SKEW_NEGATIVE_DURATION");
+                rejectionLedger.record(
+                        span.getSystemKey(), span.getOperationName(), "CLOCK_SKEW_NEGATIVE_DURATION", null);
+            }
+            SpanEntity parent = span.getParentSpanId() == null ? null : bySpanId.get(span.getParentSpanId());
+            if (parent != null && outsideParentInterval(span, parent)) {
+                addClockSkewReason(span, "CLOCK_SKEW_OUT_OF_ORDER");
+                addClockSkewReason(parent, "CLOCK_SKEW_OUT_OF_ORDER");
+                rejectionLedger.record(
+                        span.getSystemKey(), span.getOperationName(), "CLOCK_SKEW_OUT_OF_ORDER", null);
+            }
+        }
+    }
+
+    private static boolean outsideParentInterval(SpanEntity child, SpanEntity parent) {
+        return child.getStartTime() != null && parent.getStartTime() != null
+                && child.getStartTime().isBefore(parent.getStartTime())
+                || child.getEndTime() != null && parent.getEndTime() != null
+                && child.getEndTime().isAfter(parent.getEndTime());
+    }
+
+    private static void addClockSkewReason(SpanEntity span, String reason) {
+        String current = span.getClockSkewReason();
+        if (current == null || current.isBlank()) {
+            span.setClockSkewReason(reason);
+        } else if (!List.of(current.split(",")).contains(reason)) {
+            span.setClockSkewReason(current + "," + reason);
+        }
     }
 
     /**
@@ -633,12 +681,15 @@ public class OtlpParserService {
 
             for (var scopeLog : resourceLog.getScopeLogs()) {
                 if (scopeLog.getLogRecords() == null) continue;
-                SystemResolution resolution = resolutionFor(
-                        resourceLog.getServiceName(),
-                        resourceLog.getResource() == null ? Map.of() : resourceLog.getResource().attributeMap());
+                Map<String, String> resourceAttributes = resourceLog.getResource() == null
+                        ? Map.of() : resourceLog.getResource().attributeMap();
 
                 for (var record : scopeLog.getLogRecords()) {
                     try {
+                        Map<String, String> identityAttributes = new LinkedHashMap<>(resourceAttributes);
+                        identityAttributes.putAll(attributeMap(record.getAttributes()));
+                        SystemResolution resolution = resolutionFor(
+                                resourceLog.getServiceName(), identityAttributes);
                         LogEntity entity = new LogEntity();
                         entity.setTraceId(record.getTraceId());
                         entity.setSpanId(record.getSpanId());
@@ -650,7 +701,8 @@ public class OtlpParserService {
                         entity.setTimestamp(Instant.ofEpochMilli(
                                 OtlpLogPayload.LogRecord.nanoToMillis(record.getTimeUnixNano())));
                         entity.setAttributes(maskingPolicy.maskText(
-                                boundedLogAttributes.serialize(record.getAttributes())));
+                                boundedLogAttributes.serialize(sanitizeAttributes(
+                                        record.getAttributes(), resolution.systemKey()))));
 
                         logRepository.save(entity);
                         parsed++;
@@ -731,7 +783,48 @@ public class OtlpParserService {
     private void applySpanAttributes(SpanEntity entity,
                                      List<OtlpMetricPayload.Attribute> attrs,
                                      List<OtlpTracePayload.SpanEvent> events) {
-        entity.setAttributes(buildAttributesJson(attrs, events, entity));
+        entity.setAttributes(buildAttributesJson(
+                sanitizeAttributes(attrs, entity.getSystemKey()), events, entity));
+    }
+
+    /**
+     * Applies the OpenJiuwen profile's key-level disposition before any attribute is persisted.
+     * Values are still passed through the platform-wide PII masker at serialization time.
+     */
+    private List<OtlpMetricPayload.Attribute> sanitizeAttributes(
+            List<OtlpMetricPayload.Attribute> attributes, String systemKey) {
+        if (attributes == null || attributes.isEmpty()) {
+            return List.of();
+        }
+        GovernedKeyGroups groups = null;
+        try {
+            groups = mappingRepository.require("openjiuwen-v1").governedKeyGroups();
+        } catch (IllegalArgumentException missingOpenJiuwenProfile) {
+            // A deployment without the OpenJiuwen profile still fails closed for its namespace below.
+        }
+
+        List<OtlpMetricPayload.Attribute> safe = new ArrayList<>(attributes.size());
+        for (OtlpMetricPayload.Attribute attribute : attributes) {
+            if (attribute == null || attribute.getKey() == null) {
+                continue;
+            }
+            String key = attribute.getKey();
+            if (key.startsWith("openjiuwen.")) {
+                GovernedKeyGroups.Action action = groups == null
+                        ? GovernedKeyGroups.Action.UNCLASSIFIED
+                        : groups.classify(key);
+                if (action == GovernedKeyGroups.Action.DROP) {
+                    rejectionLedger.record(systemKey, key, "DROPPED_KEY", null);
+                    continue;
+                }
+                if (action == GovernedKeyGroups.Action.UNCLASSIFIED) {
+                    rejectionLedger.record(systemKey, key, "UNCLASSIFIED_KEY", null);
+                    continue;
+                }
+            }
+            safe.add(attribute);
+        }
+        return List.copyOf(safe);
     }
 
     private String buildAttributesJson(List<OtlpMetricPayload.Attribute> attrs,

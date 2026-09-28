@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -20,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * folds counts into {@code obs_metric_rejection}. Detail never stores attribute values.
  */
 @Component
+@Slf4j
 public class MetricRejectionLedger {
 
     public static final String OVERFLOW = "__overflow__";
@@ -27,6 +29,8 @@ public class MetricRejectionLedger {
     private final ObsMetricRejectionRepository repository;
     private final int maxKeys;
     private final ConcurrentHashMap<Key, AtomicLong> pending = new ConcurrentHashMap<>();
+    private volatile int clockSkewAlertThreshold = 10;
+    private volatile ClockSkewThresholdWindow clockSkewThresholdWindow = new ClockSkewThresholdWindow(10);
 
     @Autowired
     public MetricRejectionLedger(
@@ -51,6 +55,23 @@ public class MetricRejectionLedger {
             key = new Key(key.systemKey, OVERFLOW, reason);
         }
         pending.computeIfAbsent(key, ignoredKey -> new AtomicLong()).incrementAndGet();
+        if (reason != null && reason.startsWith("CLOCK_SKEW_")) {
+            ClockSkewThresholdWindow.Decision decision = clockSkewThresholdWindow
+                    .record(key.systemKey, System.nanoTime());
+            if (decision.shouldAlert()) {
+                log.warn("[ClockSkew] threshold exceeded systemKey={} count={} threshold={} window=PT5M; ingest continues",
+                        key.systemKey, decision.count(), clockSkewAlertThreshold);
+            }
+        }
+    }
+
+    @Value("${observability.ingest.clock-skew.alert-threshold:10}")
+    void configureClockSkewAlertThreshold(int threshold) {
+        if (threshold < 1) {
+            throw new IllegalArgumentException("clock-skew alert threshold must be positive");
+        }
+        this.clockSkewAlertThreshold = threshold;
+        this.clockSkewThresholdWindow = new ClockSkewThresholdWindow(threshold);
     }
 
     public long pendingCount(String systemKey, String name, String reason) {
@@ -62,6 +83,14 @@ public class MetricRejectionLedger {
         return pending.entrySet().stream()
                 .filter(entry -> entry.getKey().systemKey.equals(systemKey))
                 .filter(entry -> "UNMAPPED".equals(entry.getKey().reason))
+                .mapToLong(entry -> entry.getValue().get())
+                .sum();
+    }
+
+    /** Pending clock-skew counts are included when persistence is unavailable. */
+    public long pendingClockSkewCount() {
+        return pending.entrySet().stream()
+                .filter(entry -> entry.getKey().reason.startsWith("CLOCK_SKEW_"))
                 .mapToLong(entry -> entry.getValue().get())
                 .sum();
     }
@@ -89,7 +118,16 @@ public class MetricRejectionLedger {
                 });
                 continue;
             }
-            persist(key, amount, now);
+            try {
+                persist(key, amount, now);
+            } catch (RuntimeException persistenceFailure) {
+                pending.merge(key, new AtomicLong(amount), (current, retry) -> {
+                    current.addAndGet(retry.get());
+                    return current;
+                });
+                log.warn("[RejectionLedger] Persist failed reason={} errorType={} retryScheduled=true",
+                        key.reason, persistenceFailure.getClass().getSimpleName());
+            }
         }
     }
 

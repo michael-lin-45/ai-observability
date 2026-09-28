@@ -75,11 +75,13 @@ CREATE TABLE IF NOT EXISTS spans (
     start_time TIMESTAMP NOT NULL,
     end_time TIMESTAMP,
     duration_ms BIGINT,
+    clock_skew_reason VARCHAR(64),
     status_code VARCHAR(16),
     attributes VARCHAR(4096),
     PRIMARY KEY (id)
 );
 CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans(trace_id);
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS clock_skew_reason VARCHAR(64);
 CREATE INDEX IF NOT EXISTS idx_spans_time ON spans(start_time);
 CREATE INDEX IF NOT EXISTS idx_spans_opname ON spans(operation_name);
 -- 0910 性能整改：业务 trace 枚举（findBusinessTracePageSince / findBusinessTraceIdsSince）
@@ -369,6 +371,25 @@ CREATE TABLE IF NOT EXISTS session_fact_events (
 );
 CREATE INDEX IF NOT EXISTS idx_session_fact_rebuild
     ON session_fact_events(session_id, sequence_no);
+
+-- Framework-neutral ReliableFact delivery outbox. Payload is an approved projection supplied
+-- by the producer; consumers must remain idempotent because delivery is at-least-once.
+CREATE TABLE IF NOT EXISTS reliable_fact_outbox (
+    id BIGINT AUTO_INCREMENT,
+    idempotency_key VARCHAR(128) NOT NULL,
+    payload_sha256 CHAR(64) NOT NULL,
+    safe_payload_json CLOB NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    attempt_count INT NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMP NOT NULL,
+    lease_until TIMESTAMP,
+    claim_token VARCHAR(64),
+    last_result VARCHAR(32) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_reliable_fact_outbox_key UNIQUE (idempotency_key)
+);
 
 CREATE TABLE IF NOT EXISTS session_event_quarantine (
     id BIGINT AUTO_INCREMENT,
@@ -671,6 +692,7 @@ CREATE TABLE IF NOT EXISTS obs_system (
     display_name         VARCHAR(128) NOT NULL,
     status               VARCHAR(16)  NOT NULL,
     mapping_profile      VARCHAR(64)  NOT NULL,
+    upstream_system_code VARCHAR(64),
     resource_service_names CLOB       NOT NULL,
     deployment_environment VARCHAR(64),
     default_catalog_version VARCHAR(32),
@@ -678,6 +700,8 @@ CREATE TABLE IF NOT EXISTS obs_system (
     updated_at           TIMESTAMP    NOT NULL,
     PRIMARY KEY (system_key)
 );
+ALTER TABLE obs_system ADD COLUMN IF NOT EXISTS upstream_system_code VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_obs_system_upstream_code ON obs_system(upstream_system_code);
 
 CREATE TABLE IF NOT EXISTS obs_system_producer (
     producer   VARCHAR(64) NOT NULL,
@@ -784,3 +808,43 @@ ALTER TABLE spans ADD COLUMN IF NOT EXISTS io_prompt_masked CLOB;
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS io_response_masked CLOB;
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS graph_node_input CLOB;
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS graph_node_output CLOB;
+
+-- Studio Phase-2 read projection. The remote Studio database remains read-only; the canonical
+-- masked projection, source cursor, mode disposition, and quarantine lifecycle live locally.
+CREATE TABLE IF NOT EXISTS studio_ingest_cursor (
+    source_instance VARCHAR(128) NOT NULL,
+    source_row_id BIGINT NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (source_instance)
+);
+CREATE TABLE IF NOT EXISTS studio_trace_projection (
+    source_instance VARCHAR(128) NOT NULL,
+    source_row_id BIGINT NOT NULL,
+    trace_id VARCHAR(128) NOT NULL,
+    projection_sha256 CHAR(64) NOT NULL,
+    projection_json CLOB NOT NULL,
+    projected_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (source_instance, source_row_id)
+);
+CREATE INDEX IF NOT EXISTS idx_studio_projection_trace
+    ON studio_trace_projection(source_instance, trace_id);
+CREATE TABLE IF NOT EXISTS studio_trace_disposition (
+    source_instance VARCHAR(128) NOT NULL,
+    source_row_id BIGINT NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    recorded_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (source_instance, source_row_id)
+);
+CREATE TABLE IF NOT EXISTS studio_trace_quarantine (
+    source_instance VARCHAR(128) NOT NULL,
+    source_row_id BIGINT NOT NULL,
+    trace_id VARCHAR(128),
+    reason VARCHAR(96) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    attempt_count INT NOT NULL,
+    first_seen_at TIMESTAMP NOT NULL,
+    last_seen_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (source_instance, source_row_id)
+);
+CREATE INDEX IF NOT EXISTS idx_studio_quarantine_open
+    ON studio_trace_quarantine(status, last_seen_at);

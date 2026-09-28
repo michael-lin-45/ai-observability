@@ -405,7 +405,7 @@ class RequestAuthorizationMatrixIntegrationTest {
 
     private static final List<CodeProbe> CODE_PROBES = List.of(
             new CodeProbe(PermissionCodes.OBS_METRICS_READ,
-                    ProbeRequest.read("/api/v1/metrics/catalog"), ProbeRequest.read("/api/v1/sessions")),
+                    ProbeRequest.read("/api/v1/metrics/clock-skew-rejections"), ProbeRequest.read("/api/v1/sessions")),
             new CodeProbe(PermissionCodes.OBS_SESSION_READ,
                     ProbeRequest.read("/api/v1/sessions"), ProbeRequest.read("/api/v1/traces")),
             new CodeProbe(PermissionCodes.OBS_TRACE_READ,

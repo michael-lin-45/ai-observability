@@ -130,6 +130,17 @@ describe('TC-TVD-002/003 起点与时长', () => {
     expect(http.s).toBe(470); // 父 n2 起点
     expect(Number.isFinite(http.d)).toBe(true);
   });
+
+  test('保留后端时钟偏移原因供详情视图标注，不改变瀑布时长', () => {
+    const input = baseTrace();
+    input.spanTree[0].children[0].clockSkewReason = 'CLOCK_SKEW_OUT_OF_ORDER';
+    const tvd = buildTvdTrace(input);
+    const child = tvd.byId.get('n1');
+
+    expect(child.clockSkewReason).toBe('CLOCK_SKEW_OUT_OF_ORDER');
+    expect(child.d).toBe(380);
+    expect(child.s).toBe(60);
+  });
 });
 
 describe('TC-TVD-004 depth 计算', () => {

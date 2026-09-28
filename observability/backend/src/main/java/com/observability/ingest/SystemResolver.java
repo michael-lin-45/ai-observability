@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Resolves {@code system_key} without guessing.
- * Order: producer map, then {@code service.name} membership, then the
+ * Order: producer map, explicit upstream system code, then {@code service.name} membership, then the
  * service-name + environment pair only when the service name is ambiguous.
  * A miss is {@code UNKNOWN}.
  */
@@ -30,7 +30,46 @@ public class SystemResolver {
                 .orElseGet(SystemResolution::unregistered);
     }
 
+    /**
+     * Resolve Studio identity by producer first and {@code space_id} (registered upstream code)
+     * second. When both sources resolve but disagree, return UNKNOWN so the caller can quarantine
+     * instead of silently attributing the trace to either system.
+     */
+    public SystemResolution resolveLowCode(String producer, String spaceId) {
+        boolean hasProducer = producer != null && !producer.isBlank();
+        boolean hasSpaceId = spaceId != null && !spaceId.isBlank();
+        SystemResolution producerResolution = hasProducer
+                ? resolveProducer(producer)
+                : SystemResolution.unregistered();
+        SystemResolution spaceResolution = hasSpaceId
+                ? directory.systemKeyForUpstreamCode(spaceId.trim())
+                        .map(SystemResolution::matched)
+                        .orElseGet(SystemResolution::unregistered)
+                : SystemResolution.unregistered();
+
+        if (producerResolution.matched()) {
+            if (spaceResolution.matched()
+                    && !producerResolution.systemKey().equals(spaceResolution.systemKey())) {
+                return new SystemResolution(SystemResolution.UNKNOWN, SystemResolution.CONFLICTING_IDENTITY);
+            }
+            return producerResolution;
+        }
+        if (hasSpaceId) {
+            return spaceResolution;
+        }
+        return producerResolution;
+    }
+
     public SystemResolution resolveResource(String serviceName, Map<String, String> resourceAttributes) {
+        String upstreamSystemCode = resourceAttributes == null
+                ? null
+                : resourceAttributes.get("system_code");
+        if (upstreamSystemCode != null && !upstreamSystemCode.isBlank()) {
+            return directory.systemKeyForUpstreamCode(upstreamSystemCode.trim())
+                    .map(SystemResolution::matched)
+                    .orElseGet(SystemResolution::unregistered);
+        }
+
         String service = serviceName == null || serviceName.isBlank() ? "" : serviceName.trim();
         String environment = resourceAttributes == null
                 ? null

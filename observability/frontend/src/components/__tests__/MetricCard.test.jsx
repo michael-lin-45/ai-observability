@@ -82,6 +82,17 @@ describe('MetricCard 变化标注', () => {
     expect(screen.queryByTestId('card-delta')).toBeNull();
   });
 
+  test('质量徽标只显示正数计数且绑定为可读状态', () => {
+    const { rerender } = render(<MetricCard {...BASE} metricId="RUN-004" clockSkewRejectionCount={12} />);
+    expect(screen.getByTestId('metric-clock-skew-rejections')).toHaveTextContent('因时钟偏移剔除 12 条');
+
+    rerender(<MetricCard {...BASE} metricId="RUN-004" clockSkewRejectionCount={0} />);
+    expect(screen.queryByTestId('metric-clock-skew-rejections')).toBeNull();
+
+    rerender(<MetricCard {...BASE} metricId="RUN-005" clockSkewRejectionCount={null} />);
+    expect(screen.queryByTestId('metric-clock-skew-rejections')).toBeNull();
+  });
+
   test('变化口径说明只进 tooltip，不在卡片正面再写一遍', () => {
     render(<MetricCard {...BASE} delta="↑ 46.2%" deltaUp deltaNote="所选时间内" />);
 

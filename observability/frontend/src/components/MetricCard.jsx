@@ -56,6 +56,7 @@ function MetricCard({
   sparkColor,
   sourceStatus,
   metricId,
+  clockSkewRejectionCount = null,
   empty = false,
   emptyText = '暂无',
   loading = false,
@@ -117,7 +118,32 @@ function MetricCard({
           justifyContent: 'space-between',
         }}
       >
-        <span>{label}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
+          <span>{label}</span>
+        {Number.isSafeInteger(clockSkewRejectionCount) && clockSkewRejectionCount > 0 && (
+          <span
+            data-testid="metric-clock-skew-rejections"
+            role="status"
+            aria-label={`因时钟偏移剔除 ${clockSkewRejectionCount} 条`}
+            title="累计拒绝台账计数，不随当前指标查询时间窗筛选"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              marginLeft: 8,
+              padding: '1px 7px',
+              borderRadius: 999,
+              color: '#ad6800',
+              background: '#fff7e6',
+              border: '1px solid #ffd591',
+              fontSize: 10,
+              lineHeight: 1.5,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            因时钟偏移剔除 {clockSkewRejectionCount} 条
+          </span>
+        )}
+        </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {/* 加载期间不渲染徽章：徽章是「数据源状态」的结论，数还没到就不该下结论 */}
           {sourceStatus && !showSkeleton && (

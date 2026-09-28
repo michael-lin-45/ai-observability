@@ -96,6 +96,43 @@ class TraceWaterfallSemanticTest {
         assertThat(tool.getTokenBreakdown().getOutputTokens()).isEqualTo(4);
     }
 
+    @Test
+    void openJiuwenJavaTokenAliasesFallbackAndDualWritesCountOnce() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String legacyUsage = mapper.writeValueAsString(Map.of(
+                "gen_ai.usage.prompt_tokens", "11",
+                "gen_ai.usage.completion_tokens", "4"));
+        String dualWrittenUsage = mapper.writeValueAsString(Map.of(
+                "gen_ai.usage.prompt_tokens", "7",
+                "gen_ai.usage.completion_tokens", "3",
+                "gen_ai.usage.input_tokens", "7",
+                "gen_ai.usage.output_tokens", "3",
+                "gen_ai.usage.total_tokens", "10"));
+        SpanRepository spans = mock(SpanRepository.class);
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE_ID)).thenReturn(List.of(
+                span("root", null, "POST /api/bank/chat", "SERVER", 0, 120, "{}"),
+                span("java-legacy", "root", "llm:java-model", "CLIENT", 10, 40, legacyUsage),
+                span("java-dual", "root", "llm:java-model", "CLIENT", 60, 40, dualWrittenUsage)));
+        TraceQueryService service = new TraceQueryService(
+                spans, mock(SessionRepository.class), mock(SessionTurnRepository.class),
+                mock(RedisMetricsService.class), mapper);
+
+        TraceDetailVO detail = service.getTraceDetail(TRACE_ID);
+        SpanNodeVO legacy = findSpan(detail.getSpanTree(), "java-legacy");
+        SpanNodeVO dual = findSpan(detail.getSpanTree(), "java-dual");
+        assertThat(legacy.getTokenBreakdown().getInputTokens()).isEqualTo(11);
+        assertThat(legacy.getTokenBreakdown().getOutputTokens()).isEqualTo(4);
+        assertThat(dual.getTokenBreakdown().getInputTokens()).isEqualTo(7);
+        assertThat(dual.getTokenBreakdown().getOutputTokens()).isEqualTo(3);
+
+        Method aggregate = TraceQueryService.class.getDeclaredMethod("aggregateTokenTotal", List.class);
+        aggregate.setAccessible(true);
+        assertThat((long) aggregate.invoke(service, List.of(
+                span("java-legacy", "root", "llm:java-model", "CLIENT", 10, 40, legacyUsage),
+                span("java-dual", "root", "llm:java-model", "CLIENT", 60, 40, dualWrittenUsage))))
+                .isEqualTo(25L);
+    }
+
     private static SpanNodeVO findSpan(List<SpanNodeVO> nodes, String spanId) {
         if (nodes == null) return null;
         for (SpanNodeVO node : nodes) {

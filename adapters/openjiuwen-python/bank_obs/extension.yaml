@@ -1,0 +1,5 @@
+name: bank_obs
+version: 0.1.0
+description: Bank observability OTLP provider extension
+enabled: true
+dependencies: {}

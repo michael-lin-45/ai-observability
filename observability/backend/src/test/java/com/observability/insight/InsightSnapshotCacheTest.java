@@ -135,8 +135,14 @@ class InsightSnapshotCacheTest {
                 }));
             }
             started.countDown();
-            // 给其余线程一点时间进入 resolve；随后放行计算
-            Thread.sleep(120);
+            // Wait for all seven callers to join the in-flight scan. A fixed sleep is
+            // nondeterministic under parallel full-suite load and can turn late callers into cache hits.
+            long waiterDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+            while (((Number) cache.stats().get("mergedCount")).longValue() < 7
+                    && System.nanoTime() < waiterDeadline) {
+                Thread.sleep(10);
+            }
+            assertThat(cache.stats().get("mergedCount")).as("7 个调用者均应先加入在途计算").isEqualTo(7L);
             release.countDown();
 
             List<InsightSnapshotCache.Outcome> outcomes = new java.util.ArrayList<>();

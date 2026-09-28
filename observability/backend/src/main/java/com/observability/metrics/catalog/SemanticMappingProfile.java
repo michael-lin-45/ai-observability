@@ -14,7 +14,8 @@ public record SemanticMappingProfile(
         List<String> stripPrefixes,
         Map<String, List<String>> aliasGroups,
         List<MappingRule> rules,
-        Map<String, ValueFormat> valueFormats) {
+        Map<String, ValueFormat> valueFormats,
+        GovernedKeyGroups governedKeyGroups) {
 
     public SemanticMappingProfile {
         stripPrefixes = stripPrefixes == null ? List.of() : List.copyOf(stripPrefixes);

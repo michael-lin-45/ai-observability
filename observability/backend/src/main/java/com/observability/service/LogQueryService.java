@@ -4,12 +4,19 @@ import com.observability.dto.LogEntryVO;
 import com.observability.model.LogEntity;
 import com.observability.repository.LogRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -18,6 +25,10 @@ import java.util.Map;
 @Slf4j
 @Service
 public class LogQueryService {
+
+    private static final List<String> USER_ID_KEYS = List.of("user.id", "user_id", "userId");
+    private static final List<String> SESSION_ID_KEYS =
+            List.of("session.id", "session_id", "openjiuwen.session_id", "sessionId", "conversation_id");
 
     private final LogRepository logRepository;
 
@@ -48,31 +59,95 @@ public class LogQueryService {
 
         PageRequest pageable = PageRequest.of(page, size);
 
-        String qParam = (q != null && !q.isBlank()) ? q : null;
-        String levelParam = (level != null && !level.isBlank()) ? level.toUpperCase() : null;
-        String traceIdParam = (traceId != null && !traceId.isBlank()) ? traceId : null;
+        String qParam = normalized(q);
+        String normalizedLevel = normalized(level);
+        final String levelParam = normalizedLevel == null
+                ? null : normalizedLevel.toUpperCase(Locale.ROOT);
+        String traceIdParam = normalized(traceId);
+        String userIdParam = normalized(userId);
+        String sessionIdParam = normalized(sessionId);
 
-        Page<LogEntity> result = logRepository.queryLogs(
-                from, to, levelParam, traceIdParam, qParam, pageable);
+        Specification<LogEntity> specification = (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (from != null) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("timestamp"), from));
+            }
+            if (to != null) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("timestamp"), to));
+            }
+            if (levelParam != null) {
+                predicates.add(criteriaBuilder.equal(root.get("level"), levelParam));
+            }
+            if (traceIdParam != null) {
+                predicates.add(criteriaBuilder.like(root.get("traceId"), containsPattern(traceIdParam), '!'));
+            }
+            if (qParam != null) {
+                predicates.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("message")),
+                        containsPattern(qParam.toLowerCase(Locale.ROOT)), '!'));
+            }
+            if (userIdParam != null) {
+                predicates.add(matchesAnyJsonAttribute(root, criteriaBuilder, USER_ID_KEYS, userIdParam));
+            }
+            if (sessionIdParam != null) {
+                predicates.add(matchesAnyJsonAttribute(root, criteriaBuilder, SESSION_ID_KEYS, sessionIdParam));
+            }
+            query.orderBy(criteriaBuilder.desc(root.get("timestamp")));
+            return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
+        };
+
+        Page<LogEntity> result = logRepository.findAll(specification, pageable);
 
         List<LogEntryVO> vos = result.getContent().stream()
                 .map(this::toVO)
                 .toList();
 
-        // userId / sessionId 内存筛选（attributes JSON 字段）
-        if ((userId != null && !userId.isBlank()) || (sessionId != null && !sessionId.isBlank())) {
-            vos = vos.stream().filter(vo -> {
-                // 从 message 或隐含字段做简单匹配（H2 attributes 列在 LogEntryVO 中未暴露）
-                // P0 简化：如果传入这些参数，通过 H2 原生 attributes LIKE 过滤
-                return true; // 实际匹配在 queryLogs 增强后可行
-            }).toList();
-        }
+        Map<String, Object> appliedFilters = new LinkedHashMap<>();
+        if (from != null) appliedFilters.put("from", from.toString());
+        if (to != null) appliedFilters.put("to", to.toString());
+        if (levelParam != null) appliedFilters.put("level", levelParam);
+        if (traceIdParam != null) appliedFilters.put("traceId", traceIdParam);
+        if (userIdParam != null) appliedFilters.put("userId", userIdParam);
+        if (sessionIdParam != null) appliedFilters.put("sessionId", sessionIdParam);
+        if (qParam != null) appliedFilters.put("q", qParam);
 
         return Map.of(
                 "content", vos,
                 "totalElements", result.getTotalElements(),
-                "totalPages", result.getTotalPages()
+                "totalPages", result.getTotalPages(),
+                "applied_filters", appliedFilters
         );
+    }
+
+    private static String normalized(String value) {
+        if (value == null || value.isBlank()) return null;
+        return value.trim();
+    }
+
+    private static Predicate matchesAnyJsonAttribute(
+            Root<LogEntity> root, CriteriaBuilder criteriaBuilder, List<String> keys, String value) {
+        Predicate[] alternatives = keys.stream()
+                .map(key -> criteriaBuilder.like(
+                        root.get("attributes"), containsPattern(jsonAttribute(key, value)), '!'))
+                .toArray(Predicate[]::new);
+        return criteriaBuilder.or(alternatives);
+    }
+
+    private static String jsonAttribute(String key, String value) {
+        String jsonEscaped = value
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\b", "\\b")
+                .replace("\f", "\\f")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
+        return "\"" + key + "\":\"" + jsonEscaped + "\"";
+    }
+
+    private static String containsPattern(String literal) {
+        String escaped = literal.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return "%" + escaped + "%";
     }
 
     private LogEntryVO toVO(LogEntity entity) {

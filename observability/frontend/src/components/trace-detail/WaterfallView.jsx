@@ -271,6 +271,15 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         {k.label}
       </span>
       <span className={`tvd-name${span.id === tvd.rootId ? ' rootname' : ''}`} title={span.name}>{span.name}</span>
+      {span.clockSkewReason && (
+        <span
+          className="tvd-subtag tvd-clock-skew"
+          title={span.clockSkewReason}
+          aria-label={`时钟疑似偏移：${span.clockSkewReason}`}
+        >
+          时钟疑似偏移
+        </span>
+      )}
       {span.loopRep && <span className="tvd-subtag">循环 ×{span.loopCount}</span>}
       {span.err && <span style={{ color: 'var(--tvd-error)', fontWeight: 700, fontSize: 11, flex: 'none' }}>失败</span>}
       {rank != null && <span className="tvd-slowb" title="耗时 ≥ 2s">慢</span>}

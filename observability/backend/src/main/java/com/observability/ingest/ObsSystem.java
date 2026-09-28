@@ -25,6 +25,9 @@ public class ObsSystem {
     @Column(name = "mapping_profile", nullable = false, length = 64)
     private String mappingProfile;
 
+    @Column(name = "upstream_system_code", unique = true, length = 64)
+    private String upstreamSystemCode;
+
     @Lob
     @Column(name = "resource_service_names", nullable = false)
     private String resourceServiceNames;
@@ -49,6 +52,8 @@ public class ObsSystem {
     public void setStatus(String status) { this.status = status; }
     public String getMappingProfile() { return mappingProfile; }
     public void setMappingProfile(String mappingProfile) { this.mappingProfile = mappingProfile; }
+    public String getUpstreamSystemCode() { return upstreamSystemCode; }
+    public void setUpstreamSystemCode(String upstreamSystemCode) { this.upstreamSystemCode = upstreamSystemCode; }
     public String getResourceServiceNames() { return resourceServiceNames; }
     public void setResourceServiceNames(String resourceServiceNames) { this.resourceServiceNames = resourceServiceNames; }
     public String getDeploymentEnvironment() { return deploymentEnvironment; }

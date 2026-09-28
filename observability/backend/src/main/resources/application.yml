@@ -155,6 +155,9 @@ observability:
   ingest:
     partial-failure-tolerant: ${OBS_INGEST_PARTIAL_FAILURE_TOLERANT:false}
     persist-span-events: ${OBS_INGEST_PERSIST_SPAN_EVENTS:false}
+    clock-skew:
+      enabled: ${OBS_CLOCK_SKEW_ENABLED:true}
+      alert-threshold: ${OBS_CLOCK_SKEW_ALERT_THRESHOLD:10}
   rejection:
     max-keys: ${OBS_REJECTION_MAX_KEYS:2048}
     flush-interval: ${OBS_REJECTION_FLUSH_INTERVAL:PT30S}

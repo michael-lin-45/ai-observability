@@ -1,6 +1,7 @@
 package com.observability.metrics;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
 import java.util.List;
@@ -15,4 +16,8 @@ public interface ObsMetricRejectionRepository extends JpaRepository<ObsMetricRej
             String systemKey, Instant since);
 
     List<ObsMetricRejection> findByLastSeenAtGreaterThanEqualOrderByCountValueDesc(Instant since);
+
+    @Query("select coalesce(sum(r.countValue), 0) from ObsMetricRejection r "
+            + "where r.reason in ('CLOCK_SKEW_NEGATIVE_DURATION', 'CLOCK_SKEW_OUT_OF_ORDER')")
+    long sumClockSkewCounts();
 }

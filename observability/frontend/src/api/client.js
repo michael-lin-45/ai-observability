@@ -136,6 +136,11 @@ export function fetchMetricBatch({ metricIds, from, to, step = '5m' }) {
   return client.post('/metrics/query/batch', { metricIds, from, to, step });
 }
 
+/** Read the persisted + pending clock-skew rejection count for latency-card quality badges. */
+export function fetchClockSkewRejections() {
+  return client.get('/metrics/clock-skew-rejections');
+}
+
 // ── Trace API ──
 
 export function fetchTraces(params = {}) {

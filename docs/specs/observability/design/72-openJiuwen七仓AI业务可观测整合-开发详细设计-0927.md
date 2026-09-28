@@ -2,9 +2,9 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.3 |
-| 日期 | 2026-09-27 |
-| 状态 | **2026-09-27 已获施工授权；Python 安装包/provider loader、profile/SPI/会话回放与合成 trace 合同验证完成，真实业务流/可靠发布器继续施工** |
+| 版本 | v1.12 |
+| 日期 | 2026-09-28 |
+| 状态 | **已获施工授权；Python Trace/Replay、Java develop Workflow Trace list/detail、Java Runtime `.16` 真实服务请求→Trace + SQLite outbox SessionEvent→Replay API/UI 均有本地证据；Runtime `.1.3` / Core `.16` 请求 HTTP 200，同 session Trace/Replay 各 1 条，Trace 4 spans、树/瀑布可见，outbox SENT。agent-solution AgentCore 扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地 backend 无排除全量 652/652、Vitest 672/672；单位换算/指标对账回归 31/31、时钟/拒收回归 16/16，前端 skew 定向 17/17。Handler 装饰只匹配精确默认类并保持同一 Agent，自定义子类不包裹。Runtime Run View 仍无 graph definition、WAITING_SOURCE 展示修复待确认；producer 尚未登记、user/system/intent 归属 unknown；Agent turn 不等于业务 receipt。日志筛选 H2 3/3 + 合成 `/logs` API/UI E2E 1/1；system-scope ACL、Finance Rail-SSE、Studio 生产 DB/query 接线及完整 92/T0 逐案验收仍未完成** |
 | 上位设计 | `71-openJiuwen七仓AI业务可观测整合-总体设计-0927.md` |
 | 共享契约 | `55`/`56`；本文不复制 T0 DDL/profile schema |
 | 测试 | `openJiuwen七仓AI业务可观测整合-测试方案/测试用例-0927.md` |
@@ -112,9 +112,9 @@ CanonicalObservationEnvelope
 | flavor | 接受的原始键 | canonical |
 |---|---|---|
 | Python | `openjiuwen.session.id`、已登记的 session attribute | `session_id` |
-| Java develop | `openjiuwen.session_id`、`session.id` | `session_id` |
+| Java develop | `session.id`（平台查询键；Java adapter 同时保留 `openjiuwen.session_id` 供旧消费者兼容） | `session_id` |
 | Java HTTP 边界 | `conversation_id` | `session_id`，保留 `source_key=conversation_id` |
-| Studio | `trace_summary.session_id`/经核定字段 | `session_id` |
+| Studio (`studio-trace-v1`) | `trace_summary.inputs` JSON 对象内文本字段 `conversation_id` | `session_id`，保留 `source_key=conversation_id`；缺失/非文本则不关联 |
 
 冲突规则：同一 envelope 同时出现两个非空且值不同的会话键，进入拒收台账 `CONFLICTING_SESSION_ALIAS`，不得任选一个。
 
@@ -135,6 +135,8 @@ ReliableFact
 ```
 
 trajectory/context 事实必须保留 `event_id/sequence/epoch/recorded_at` 与 compaction 因果引用；乱序可重排展示，但原时间与顺序字段不改写。
+
+JDBC ReliableFactPublisher 在调用时先用稳定幂等键持久化已治理 payload，再尝试投递；可重试失败留在 outbox，应用可选启用有界定时恢复。恢复调度仅在宿主显式注册真实 publisher/transport 时创建，按 batch-size 扫描 due 或过期 lease，关闭开关可停用；不在平台内置空 transport，也不把定时扫描等同于具体业务 producer 已接线。
 
 ### C4. Lifecycle 与 Terminal Outcome 合同
 
@@ -185,6 +187,9 @@ TerminalOutcome
 - usage 多键双写先规范化再去重；去重键至少含 trace/span/metric semantic/period。
 - Micrometer 运维指标进 `oj.runtime.*` 目录域，不与 AI token/agent 指标混算。
 - Spring Boot 4/OTel BOM 与我方 Boot 3 后端解耦：只经 OTLP/HTTP 契约，不把对方依赖引入我方 backend pom。
+- `OtelWorkflowHandler` 与 `OtelAgentHandler` 双写通用查询 alias `session.id`；保留 `openjiuwen.session_id` 作为兼容属性，但平台关联不得依赖该未进入 `openjiuwen-v1` governed inventory 的旧键。
+- `agent-solution` 的 `OtelJiuwenCoreAgentHandler` 在 AgentCore `query` 与 `streamQuery` 终态处可选调用 `JavaSessionEventBridge`；`session_id` 来自请求的 `conversationId`，trace 只取当前有效 OTel `trace_id`，正文不从 request/response 复制。配置 `openjiuwen.service.otel.session-events.enabled=true` 后，SQLite WAL outbox 先持久化 `TURN_COMPLETED/TURN_FAILED`、`duration_ms`、稳定 `event_id`、`turn_id` 与 per-session sequence，再由独立 delivery worker POST 到配置的 SessionEvent ingest endpoint；同一 event ID 跨重试不变，退避有上限，只有 ACCEPTED/DUPLICATE 且 ACK event ID 匹配才标记 SENT，永久 4xx 进入 DEAD。能力默认关闭，缺 endpoint/token 时 fail startup；遥测失败不得中断 Agent query/stream。
+- 该 producer 只表示 Agent turn 执行是否完成，不代表转账/交易成功；交易真值仍由业务侧 `TerminalOutcomeAdapter` 基于最终 receipt 给出。测试 producer 需登记到 `obs_system_producer` 才能获得 canonical system attribution；缺登记时平台必须保持 UNKNOWN，不得猜系统。
 
 ### D3. OJ-LIFE（公共能力；finance/icbc 为首批 Profile）
 
@@ -206,7 +211,10 @@ TerminalOutcome
 5. `input/output/attributes` 在转换器出口经过同一 `IngestMaskingPolicy`；
 6. 微秒/毫秒按字段合同转换一次；负耗时按 I-8 记账不修数；
 7. `component_type → semantic_span_kind`；source/loop 字段投影 `graph_topology`；
-8. schema fingerprint 改变时自动停采并告警，禁止错位读取。
+8. schema fingerprint 改变时停止本批读取并返回 `SOURCE_SCHEMA_DRIFT`；宿主调度/告警层必须将该状态升级为告警，禁止错位读取。
+9. `JdbcStudioTraceSource` 是只读 source adapter：只查询配置 source instance 的两张表；schema fingerprint 覆盖数据库类型、表/列名/类型/长度，变化时 fail closed。该实现只在 H2 schema fixture 验证，未连接真实 Studio DB。
+10. 会话只解析 `trace_summary.inputs.conversation_id`；上游无独立 `trace_summary.session_id` 列，不从 `trace_id`、`business_id` 或其他键猜测。
+11. `StudioProjectionStore` 的 `projectAndAdvance`/`skipAndAdvance` 是原子持久化端口；现已有 `JdbcStudioProjectionStore` 将 canonical projection、quarantine/disposition 和 source cursor 原子持久化，并以 H2 重启/幂等/冲突合同测试验证。生产启用仍需真实 Studio DB 连接与 schema profile 审批、reader 调度/漂移告警、平台查询/页面接线；该实现不写回 Studio 源库。
 
 一期不创建此服务；UI 返回 `NOT_IMPLEMENTED/CHANNEL_NOT_BUILT`。Studio 无 OTel logs 返回 `WAITING_SOURCE/UPSTREAM_SIGNAL_ABSENT`。
 
@@ -262,6 +270,8 @@ AI 洞察只能通过 `MetricQueryPort` 和 read-only evidence snapshot 读指�
 
 列表查询按归一 kind/显式 source contract，而不是仅匹配本地 operation name。结构树保存未知 kind；瀑布只过滤真正不适合的内部 span，并显示排除原因计数。
 
+列表候选 SQL 与 `TraceQueryService.normalizeSpanKind` 必须同口径：候选 SQL 只作召回预筛，覆盖已治理的 `gen_ai.span.type`、`gen_ai.operation.name`、`gen_ai.tool.name`、`ai.span.kind` 等标准语义键；不得依赖旧 operation 前缀，也不得把 `openjiuwen.invoke_id` 等私有关联键单独当作业务 Trace 信号。缺少 HTTP/L0 根时，列表 E2E 时长优先使用通用 Trace 根，保持与 Trace 详情对同一根 span 的口径一致，再退化为业务 span 时间窗。
+
 ### F2. 拓扑合流
 
 `GraphTopologyPort` 读取优先级：
@@ -276,6 +286,10 @@ AI 洞察只能通过 `MetricQueryPort` 和 read-only evidence snapshot 读指�
 ### F3. 日志查询
 
 `LogQueryController → LogQueryService → LogRepository` 的查询对象必须携带 `systemKey/userId/sessionId/traceId/timeRange`。每个非空过滤条件必须进入 repository predicate；未知 `systemKey` 不回退全集。返回 `applied_filters` 供 E2E 断言，避免 UI 有控件但后端无过滤。
+
+当前 LogEntry 的用户/会话身份保存在 `attributes` JSON 字符串中，查询合同必须在 repository 层按已登记 alias 构造数据库谓词：user aliases 为 `user.id/user_id/userId`，session aliases 为 `session.id/session_id/openjiuwen.session_id/sessionId/conversation_id`；同一维度内 OR，user 与 session 两维 AND。过滤值作为字面值处理（LIKE `%/_/!` 必须转义），并仅回显实际启用的规范化非空项。`LogEntryVO` 不增加原始 `attributes` 暴露。
+
+**安全边界**：上述 `userId/sessionId` 是查询过滤，不是对象级或系统级授权。`systemKey` 可选参数不得被当作授权；最终 predicate 必须与服务端身份所授权的系统集合取交集。当前 AuthUser/AuthRole 只有功能权限、没有用户可见系统集合，因此跨系统日志 ACL/OJ-LOG-01 仍是开放门，不以本地 user/session 筛选测试代替。
 
 ### F4. API 兼容
 
@@ -376,10 +390,10 @@ OpenJiuwen `agent-runtime/evaluation` 只作为模式参考；实现仍复用本
 | I-1 共享 T0 | `schema.sql`、semantic mapping、ingest/masking（以 `56` 为准） | 系统隔离与治理底座 |
 | I-2 query correctness | `TraceQueryService`、`SessionMaterializer`/repositories、`LogQueryService`/repository、`GraphTopologyStore` | 五页面可正确复用 |
 | I-3 OJ-PY | `adapters/openjiuwen-python`、SessionEvent/ReliableFact client | Python 高码全链 |
-| I-4 OJ-JAVA | Java adapter/config/profile | develop trace + facts |
+| I-4 OJ-JAVA | Java adapter/config/profile；`agent-solution` 的 opt-in SessionEvent bridge/outbox/HTTP transport | develop trace + safe Agent-turn terminal facts；精确 Runtime `.16` 服务级启动/业务 E2E 与生产 producer/system 注册待验证 |
 | I-5A OJ-LIFE | `observability-spi`、lifecycle source、terminal outcome、Outcome Profile | 公共生命周期/终态能力；finance/icbc 为首批验证 |
 | I-5B external trace sink（可选） | Collector exporters、sink registry/projection/ledger/deep-link | Tempo/Langfuse 镜像，不改变本地权威查询 |
-| I-6 OJ-STUDIO | `LowCodeTraceIngestService`（二期） | 低码 trace/metric/topology |
+| I-6 OJ-STUDIO | `JdbcStudioTraceSource` + `LowCodeTraceIngestService`（二期合同切片） | H2 JDBC source、mode/PII/session/topology projector contract 已通过；真实源 DB、持久 projection store、查询与页面仍未接 |
 | I-7 AI insight | 既有 insight services + evidence ports | OpenJiuwen 证据切片 |
 | I-8 UI | 现有 pages/components 的状态与过滤最小补充 | 不改信息架构 |
 
@@ -425,6 +439,7 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 3. 再写 trace kind/list/topology 与日志过滤失败测试；
 4. 每条 adapter 先用固定 fixture 验 canonical 输出；
 5. 再跑后端集成、前端契约和真实浏览器 E2E；
+5a. Java AgentCore 源端 SessionEvent 先验证本地持久/重启重试与匹配 ACK，再做隔离 HTTP ingest 和已登录 Replay 页面核验；不得把 `TURN_COMPLETED` 当银行交易成功；
 6. 再跑公共 lifecycle/terminal 的第二实现 fixture，证明公共模块未绑定 finance/icbc；
 7. 若启用 external sink，跑关闭、fan-out、脱敏、故障隔离、projection 漂移与深链测试；
 8. 最后跑双系统并存、采样与故障恢复；
@@ -435,6 +450,8 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 ---
 
 ## M. 问题处理及跟踪记录
+
+> 历史状态标记（v1.11）：OJD-24/OJD-30/OJD-39 中“Runtime `.16` 仅编译、未接通服务 Trace/Replay”的结论是该次快照的历史记录，现由 OJD-44 的同业务服务证据更新；OJD-41 的 `.15/.1.2` 候选依赖状态也已由 `.16/.1.3` 对齐验证更新。OJD-43 的 `withAddr` 阻塞描述为先前快照状态，当前工作树全量后端已 652/652 通过；保留这些历史记录以便追溯，不再作为当前判据。
 
 | ID | 问题 | 处理 | 状态 |
 |---|---|---|---|
@@ -454,3 +471,32 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 | OJD-14 | 计划原 OJ-E2E 用例未覆盖“合成 OTLP→三种 Trace 视图”与“生命周期事件→会话回放”首批垂直切片 | 新增 OJ-E2E-07/08，保留不宣称真实 Jiuwen runtime 的边界；总量更新为 92/15（P0 62/P1 30） | 两条浏览器用例通过；报告见 `docs/tests/observability/openJiuwen七仓AI业务可观测整合-测试报告-0927.md` |
 | OJD-15 | 测试状态需区分本地自动化通过与上游运行时/样本门未完成 | 汇总 backend 579/579、frontend 663/663、safe Python 28/28、Chromium 29 pass/5 skip；root pytest 中断及 REL-001/018 `NO_DATA` 不计通过 | 首批切片报告已出；全计划仍进行中 |
 | OJD-16 | `bank_obs` 仅在测试目录，不能构建 wheel；provider adapter 未实现 SDK 抽象 `initialize`，也未被 `ExtensionLoader` 注册 | 提升为 `adapters/openjiuwen-python` 安装包，提供 `extension.yaml` / `extension.py`，provider 委托标准 OTLP providers；启用时校验三信号/全采样/内容策略，并额外检查原始 `OTEL_SAMPLE_RATE`，防止上游把非法值静默回退为默认值；不修改 JiuwenSwarm 仓 | 本地 `uv` 28/28；JiuwenSwarm `.venv` 中 ExtensionLoader/provider 2/2、RailManager 文件合同 4/4、实际 `import_extension`+动态加载 1/1（临时目录）；真实业务流待接 |
+| OJD-17 | DeepAgent 的 `AgentCallbackContext.session` 可为空，真实 `conversation_id` 位于 `ctx.inputs`；旧适配只读 session/top-level ID，导致事件落为 `unknown-session` | 按 SDK invoke 输入回退解析 `conversation_id`/`session_id`；保留非空 `Session.get_session_id()` 与 top-level `session_id` 优先级 | 回归测试 RED→GREEN；真实 DeepAgent 本地业务流已验证 session ID 贯穿 start/complete |
+| OJD-18 | Jiuwen callback context 没有 top-level `turn_id`；旧 `begin_turn()` 仅返回 UUID，after hook 无法恢复，完成事件 turn ID 为空 | 将 turn ID 存入 invoke-local `ctx.extra["bank_obs.turn_id"]`；读取时优先用该键，保留 top-level 字段兼容回退；不使用跨请求全局/session map | 回归测试 RED→GREEN；真实 DeepAgent start/complete 同 turn/trace 测试 1/1；Python safe subset 32/32 |
+| OJD-19 | Java develop 的 tracerotel span 用 `openjiuwen.session_id` 与 `gen_ai.usage.prompt_tokens/completion_tokens`；solution compatibility exporter 同时保留旧键并补 `gen_ai.usage.input_tokens/output_tokens`。本地查询先前仅读 `session.id` 与新 token 键，Java session join/旧 token span 丢失 | trace 查询层新增明确 Java/session alias 归一；多个会话键相同才投影 `session_id`，冲突标记 `obs.session_alias_conflict=true` 并不猜值；token 读取顺序为 `ai.token.*`→GenAI 新键→旧键，单 span 只取一个 alias，不累加；不从 trace/span 伪造 governed metric | RED→GREEN；后端 Trace 定向 25/25；solution OTel exporter/config/pipeline 定向 24/24；Java `gen_ai.client.token.usage` 一等 metric 未在 producer 源码中发现，仍按 `OJ-JAVA-06` 保持 `WAITING_SOURCE` |
+| OJD-20 | agent-solution 默认 reactor compile 被既有 formatter validate 拦住，报 `IntentExecutionContext.java` 未格式化；不是本次 OTel 目标源码编译错误 | 不格式化或改动上游工作树；仅在编译/定向测试命令加 `-Dformatter.skip=true`，跳过该校验且不跳过编译或选定测试 | agent-core-java `core` compile 成功；agent-solution OTel adapter compile 成功；选定 OTel 测试 24/24；两上游仓保持干净 |
+ | OJD-21 | `ReliableFactPublisher` 只有调用端口，没有 durable enqueue、重启后的 dispatch、永久拒绝终态或 payload/key 冲突语义 | 在平台侧增加框架/业务无关的 JDBC outbox publisher：先持久化稳定 key + 安全序列化 payload，再投递；retryable 按指数退避重试，永久拒绝落终态；同 key 不覆盖原 payload；不声称 exactly-once，接收方仍须幂等。payload encoder 由调用方提供且必须输出已治理内容；条件式恢复 scheduler 只在宿主注册真实 publisher/transport 时启用 | `JdbcReliableFactPublisherTest` 3/3 + H2 scheduler 首次可重试失败、后续投递成功测试通过；跨 publisher 实例恢复沿用原 key/payload。Finance Rail/SSE、真实业务 producer 与终态 receipt 尚未接线 |
+ | OJD-22 | `agent-studio` 两张 trace 表含 mode/status/parent/微秒时间/正文，但没有 source-instance 游标或 schema fingerprint；当前无受控 Studio DB 连接 | 新增只读 `JdbcStudioTraceSource`、`LowCodeTraceIngestService` 和生产接口 `JdbcStudioProjectionStore`；会话 ID 仅取 `trace_summary.inputs.conversation_id`；mode、PII、summary/detail 缺项 quarantine/重试、游标、parent/loop、持久恢复与终态资格均覆盖 H2 fixture。未修改七仓前端，也未连接真实 Studio DB；生产启用仍需连接配置、schema profile 审批、reader 调度/漂移告警、平台查询/页面接线 | source/projector/store 定向 15/15 通过；Phase-2 本地合同切片完成，真实 Studio 接入未完成 |
+| OJD-23 | 全套回归暴露 4 个非 OpenJiuwen 实现问题：并发合并测试固定 120ms 估算调度、trusted proxy fixture 缺 `*` 前缀、登录/改密测试旧标题、403 文案跨块 DOM 缺空格 | 并发用例等待 `mergedCount==7`；proxy 仅修正 fixture；登录/改密用例更新标题；403 页面仅加入可读空白，不改授权逻辑 | **历史记录**：当时 backend 627/627、Vitest 672/672、current JAR Chromium 3/3；上一份完整 backend 基线为 645/645（未跟踪 Auth 测试源出现前）；当前默认全源 compile blocker 与排除单源回归见 OJD-43/测试报告 v1.10；92/T0 个案战役未完成 |
+| OJD-24 | `agent-runtime-java` reactor 声明依赖 `agent-core-java:0.1.16` / source branch `930`；当前七仓 checkout 的 core 在 `develop` / `0.1.17`，不能假设跨版本兼容 | 按 runtime POM 声明从远端临时 clone 精确 branch `930`（commit `308d7bbfc2b2f8365e4dd47d8694c8c34fb18c31`），只在 Maven 本地仓安装 `.16`；原始 Runtime checkout 不改，运行 `compile` 与 `test-compile` | 原 Runtime reactor 19/19 模块主代码与测试源码均 BUILD SUCCESS；Runtime 测试未运行，Java 业务 E2E 仍未完成；七仓 tracked worktree 未改 |
+| OJD-25 | 需要证明真实 Jiuwen 业务事件到既有产品页，而不是只测合成 OTLP | 隔离启动当前 backend JAR；本地 Jiuwen `.venv` 执行真实 `create_deep_agent` + tool，SQLite outbox 发 lifecycle 事件，OTLP spans 同 trace/session/turn 入库；随后用 Chromium 打开 Trace 与 Replay | 当前 JAR r7 Python runtime→platform pytest 1/1、Chromium 3/3；同 session `jiuwen-runtime-3264781aa3cf419f9bdc2137be5f8121`、trace `e1c76112d7978976b9123e239d09fe2e`、5 spans、两个 lifecycle event，结果 `1250 units`；Trace/Replay 截图和 evidence JSON 已留存。不是银行交易，也未覆盖总览/指标/日志/洞察五页 |
+| OJD-26 | 92 条专项与共享 T0 133 条不能由组件全量单测替代 | 报告逐组区分已执行切片、局部合同证据、未执行/阻塞；未执行项不计 PASS，不以全量 Maven/Vitest 代替 G-BOM/G-OTEL/G-LIFE/跨系统与生产环境验收 | 后端日志筛选 H2 定向 3/3 + 合成 API/UI E2E 1/1；最新其余回归 651/651，但临时排除新出现的未跟踪测试编译错误；frontend 672/672、Python safe subset 最新 50 passed/13 skipped、Python Chromium 3/3、Java develop Trace list/detail 与候选 SessionEvent Replay slice；新 92 条/15 组与 T0 133 条/16 组仍未逐案验收；见最新报告 v1.10 |
+| OJD-27 | 用当前 `agent-core-java:0.1.17` 临时替换 Runtime 锁定的 `.16` 后能否编译未知 | 仅在临时归档副本做 `.17` compatibility probe，不改七仓；因 Checkpointer/MemoryProvider/ContextEngine/AgentSessionApi 等实际 API 不兼容而失败；回到 runtime 声明的 `930/.16` source build 才通过 | 证明版本坐标需严格对齐；`.17` probe 作为负向诊断，不计 baseline compile 失败或通过 |
+| OJD-28 | BOM 生成器已能采集七仓，但源树缺少两个 root 版本且五仓为 shallow | 生成并保留 JSON/Markdown 四元组与证据边界；不得用 git commit 或邻仓版本伪造未声明的 package version；由仓库维护者补版本声明/锁定清单并按需补取历史后再关闭门禁 | 生成器 5/5；manifest 为 `INCOMPLETE`，OJ-BOM-01 未通过，shallow 历史只记 `EVIDENCE_INSUFFICIENT` |
+ | OJD-29 | JDBC outbox 有持久化与 `retryDue` API，但没有应用周期调用；进程重启后 PENDING/过期租约不会自行恢复 | 增加条件式恢复 scheduler：仅宿主注册 `JdbcReliableFactPublisher` 且未关闭配置时启用，有限 batch 扫描，publisher 继续负责租约/退避/幂等；缺 transport 不创建默认 bean | H2 集成用例验证 scheduler 首次失败、下个 due window 重试并成功；与 publisher 定向用例合计 4/4。它只证明平台宿主接线模式，不等同于 Finance source producer 已调用 `publish` |
+ | OJD-30 | Java 源端 OTel exporter 使用 OTLP protobuf，而平台直连 `/v1/traces` 当前只消费 JSON；Runtime 锁定 core `.16` 与 develop `.17` 的 session API/属性存在兼容差异 | Java 侧经 OTLP Collector 转协议，不把 console/in-memory exporter 当 E2E；`.16`/branch `930` 作为 Runtime 编译基线，`.17` 只作不兼容负向探针；平台对已存在的 Java session aliases 归一，不伪造缺失 session | Runtime 19 模块 compile + test-compile 通过；本机 Collector 4318/8887 有监听，`.16` workflow harness 曾投递并由 Collector 接受/export 10 spans；未完成当前 JAR Trace/Replay 页面 E2E，且 `.16` 流程仍缺 session join。七仓前端未改 |
+| OJD-31 | 当前 Windows E2E 组合运行时 Playwright 管理页 fixture 超时，测试 JVM 收紧过度后还遇到 native/Metaspace OOM；不能据此判成产品功能回归 | 固定执行顺序为 backend→Python 业务→Vite/Chromium；Playwright Node heap 设 256 MB，测试 JVM 用 `Xmx256m/MaxMetaspace256m/SerialGC`，只作用于当前 E2E 子进程；不改生产 JVM 配置，不终止其它进程 | r7 当前 JAR 端到端通过，Chromium 3/3；r4/r5/r6 的 OOM 分别由 Windows commit、Node 128 MB 和人为设置的 112 MB Metaspace 约束触发，归档为历史诊断，不再阻断当前 Trace/Replay UI 门 |
+| OJD-32 | 需在同一当前 JAR 进程内把真实 Jiuwen runtime 证据继续送到 Chromium Trace/Replay 页面；早期组合受资源限制 | 将 OJ runtime test 的 BLAS 线程限制为 1；backend + H2 内存库先启动，执行真实 `create_deep_agent`/`get_balance` 与 SQLite outbox；成功后才启动 Vite/Chromium，且不改产品 JVM 配置 | r7 当前 JAR ingest/query 1/1 与 Playwright 3/3 全过；evidence `tmp/test/observability-openjiuwen-progress/jiuwen-runtime-platform-evidence-r7.json`，截图 `tmp/test/openjiuwen-e2e-current-jar-r7/`。r4-r6 失败日志保留在 `tmp/test`；当前 Trace/Replay 纵切片门已通过，92/T0 仍未逐案完成 |
+| OJD-33 | Python wheel 构建合同测试在 Windows 用户临时目录安装隔离构建依赖时，UV trampoline PE 资源更新返回 Access denied | 为测试进程把 `TEMP/TMP` 指向仓库忽略的 `tmp/test`，保持原 `uv build` 与 wheel 内文件断言，不改包源文件或系统级权限 | 单测重跑 1/1、Python 安全集 50 passed/11 skipped；这是本机临时目录权限约束，执行命令与报告记录该环境变量 |
+| OJD-34 | 前端报告引用的旧 Vitest 日志记录 668 tests 且 9 项失败，与工作计划 672/672 摘要不一致 | 在当前工作树重跑目标 AuthShell/RequireAuth 17/17，再执行完整 Vitest 并保存新日志；以 fresh log 为准，保留旧日志为历史证据而不覆盖 | 当前完整运行 exit 0，79 files / 672 tests passed；`tmp/test/openjiuwen-vitest-full-rerun.log`；工作计划/测试报告继续采用 672/672，旧 668/9 结果标为已被替代 |
+| OJD-35 | Java `develop` tracerotel emits `openjiuwen.session_id`, but `openjiuwen-v1` governance drops that unclassified key before `TraceQueryService` can normalize it; a real Java workflow therefore has a valid span tree but is not discoverable by its source session | Add canonical `session.id` dual-write in `SemConv`/`OtelWorkflowHandler`/`OtelAgentHandler`, retain the legacy attribute for ecosystem compatibility, and assert both; do not change Studio/Java UI or broaden the governed inventory | Upstream `agent-core-java@develop` handler RED→GREEN and targeted tracerotel tests 62/62; real Workflow→isolated Collector→current JAR session query returned one trace, and browser Trace list/detail showed the 4-span workflow tree/tool waterfall. This used core 0.1.17 harness, not `agent-runtime-java` 0.1.16 E2E. No Jiuwen frontend files changed |
+| OJD-36 | Java workflow spans persisted and details resolved by trace ID, but list enumeration used legacy operation-name predicates and an ungoverned private `openjiuwen.invoke_id` special case; standard GenAI business semantics were not consistently used for list candidacy | Make repository candidate queries cover the governed canonical semantic keys consumed by `normalizeSpanKind`; remove private invoke-ID-only membership; keep candidate filtering aligned with the semantic classifier | Repository/service RED→GREEN 10/10; fresh full backend 644/644 and package BUILD SUCCESS. Current-JAR Java session query returned 1 trace; browser list/detail both show 129ms and detail has 1 root + 3 children, with `component.tool` classified TOOL and visible in waterfall. The text-attribute `LIKE` candidate scan has not been load/performance benchmarked |
+| OJD-37 | Real Java workflow contains no graph definition; Run View correctly avoids fabricating a dynamic path but currently renders only “无图定义” instead of the test's explicit `WAITING_SOURCE` state/reason | Platform-local bounded UI proposal: show `WAITING_SOURCE · 上游未提供图定义`, retain existing tree/waterfall, and never infer a path from span order. Proposed files: `observability/frontend/src/components/trace-detail/GraphExecutionView.jsx` and `TraceSemanticViews.test.jsx`; no OpenJiuwen frontend change | Current-JAR browser evidence: `evidence/openjiuwen-java-e2e-20260928/java-workflow-run-view-missing-graph.png`. User approval for this UI wording/change is pending. No product UI code changed |
+| OJD-38 | On the real Java trace, list duration was 9 ms while Trace detail/waterfall E2E was 174 ms; list fell through to the only recognized tool span because there was no HTTP/L0 root | Preserve existing HTTP/L0 priority; when absent, use the earliest generic root span's positive duration before falling back to the business-span envelope; add a consumer-visible regression assertion | RED expected 120 ms root but got 80 ms tool span; targeted query tests 10/10; fresh full backend 644/644 and package BUILD SUCCESS. Current JAR API/browser list and detail both show 129ms; screenshot `evidence/openjiuwen-java-e2e-20260928/java-workflow-trace-waterfall.png` |
+| OJD-39 | Java Workflow had governed `session.id` on spans, but same-session Replay query returned no conversation because the core Workflow harness emitted spans only, not lifecycle SessionEvents | Keep trace identity and durable conversation facts as separate inputs. Wire the Java business/runtime producer through the public Lifecycle/SessionEvent adapter and durable outbox; do not synthesize replay turns from sampled spans or weaken session filters | Current-JAR UI/API query for session `openjiuwen-java-e2e-260328e7-291b-40c1-b5f8-d5eace5e672d` returns one trace and zero replay sessions. Evidence `evidence/openjiuwen-java-e2e-20260928/java-workflow-session-replay-empty.png`; source-side/runtime lifecycle wiring remains open. No OpenJiuwen frontend change is indicated |
+| OJD-40 | Playwright Java E2E 首次用临时 Vite 端口 8766 打开后，登录请求被后端拒绝为 `Invalid CORS request`；首次密码输入也与本隔离 H2 用户当前有效凭据不一致 | 不改产品 CORS/auth 配置；将临时代理改回项目标准开发源端口 8765，并使用已由成功 API 查询验证的隔离测试凭据重跑；对每次交互先复查快照和网络响应 | 当前结果 Trace list/detail 浏览器切片成功；临时 Vite 配置、backend、Collector、Playwright 均已清理。属测试 harness 源端/凭据配置误差，不是产品 CORS/auth 缺陷 |
+| OJD-41 | `agent-solution` 的 Java `OtelJiuwenCoreAgentHandler` 原先没有 SessionEvent source hook；trace spans 可见但 Replay 无 lifecycle event。source event 同时不能携带原始 request/response，也不能把 Agent turn 成功冒充业务交易 receipt | 在 `agent-solution` AgentCore 扩展新增默认关闭的 query/stream terminal bridge、SQLite WAL outbox、稳定 event/turn ID、session sequence、bounded exponential retry、严格匹配 ingest ACK；只发送 status/duration/合法 trace ID 等安全摘要，异常被隔离在 telemetry 边界。公共 `TerminalOutcomeAdapter` 保持业务 receipt 真值 owner | Java 扩展 365 tests、0 failure/error、5 skipped；package BUILD SUCCESS；单独隔离平台 HTTP E2E 1/1，Replay 浏览器可见 COMPLETED/105ms/1 turn。仅候选 core 0.15/Runtime 0.1.2 依赖线，测试 producer 未登记显示 UNKNOWN；Runtime `.16` 服务级 E2E 与生产 producer 注册仍开放；无 Jiuwen 上游前端改动 |
+| OJD-42 | `LogQueryService` 接受 `userId/sessionId` 但旧实现将 `attributes` 内存筛选留作占位 `return true`；只看 UI 参数或响应过滤器名称会误以为 repository 已过滤。另：现有功能权限没有用户—可见系统授权，不能靠客户端 `systemKey` 补成 ACL | 用真实 H2 repository 写 RED 用例，证明不同 user/session 及 `alice`/`malice` 子串反例只留下双条件精确匹配；再覆盖 `%/_/!` 字面值，并覆盖全部登记的 user/session alias 均为同维 OR、跨维 AND。GREEN 实现使用 `JpaSpecificationExecutor`，JSON 属性别名同维 OR、user/session 维度 AND、LIKE 字面量转义与规范化 `applied_filters`。不把原始 attributes 加入 VO。以合成 OTLP fixture 补 source→authenticated API→现有 `/logs` UI 的端到端传播验证；明确该查询过滤仍不是授权，system ACL 是独立服务端门，不因 user/session predicate 通过而放行 | H2 `LogQueryServiceFilterTest` 3/3；全部 3 个 user alias 与 5 个 session alias 的交叉/负例覆盖在 focused target `target-20260928-100914`。Fresh isolated JAR+Vite Chromium API/UI E2E 1/1（4 条入库、唯一交集返回、totalElements/totalPages/applied_filters 及无 attributes、3 个反例不可见），截图 `evidence/openjiuwen-log-query-e2e-20260928.png`。这是合成日志，不是同一真实 Jiuwen 业务 trace/replay；OJ-LOG-01 因服务端系统授权集合缺失继续开放。其余 backend 回归 651/651（单源排除，Surefire target `target-20260928-101148`）与默认 testCompile blocker 见 OJD-43。未改 Jiuwen 前端 |
+| OJD-43 | 新增的未跟踪 `LoginAttemptBudgetIntegrationTest.java` 于上一轮 backend 645/645 之后出现，并在默认全源 test-compile 阶段使用当前 builder 不存在的 `withAddr(String)`，阻断当前默认全量命令；文件未跟踪，不能擅自覆盖 | 先核对 Spring Framework 当前 MockMvc API：builder 使用 `with(RequestPostProcessor)`，由 processor 修改 `MockHttpServletRequest`；未直接修改该文件。为诊断日志查询与其余现有套件，临时使用 Maven Compiler Plugin 的 `testExcludes` 配置排除这一文件；最新回归覆盖 651 tests 后已移除临时配置并验证 POM 无 diff；日志筛选修复后的 335 个生产源码已单独 package 成功（测试源码与测试跳过）。待文件 owner 决定是否修复夹具后，再跑无排除的全量 suite | **历史状态，已被 v1.11 当前工作树结果取代**：旧命令 `mvn -DforkCount=0 test` 曾在 testCompile 失败，错误为 `withAddr(String)`；当前文件无该调用，默认无排除 `mvn -f observability/backend/pom.xml test` 已 652/652 BUILD SUCCESS。旧的 651/651 单源排除回归只代表当时可编译测试集合；未跟踪 Auth fixture 保持原样，本轮未修改或纳入版本控制 |
+| OJD-44 | Runtime concurrency demo 显式提供普通 `JiuwenCoreAgentHandler` bean，原有 `@ConditionalOnMissingBean(AgentHandler.class)` 适配无法包裹，因此 Runtime `.16` 真服务不能同时启用 Trace 与 SessionEvent；直接替换 handler 又会破坏业务对象或自定义子类 | Runtime `.1.3` 的 `JiuwenCoreAgentHandler.getAgent()` 改为 public read-only extension hook；agent-solution 新增 opt-in `BeanPostProcessor`，只装饰精确的 `JiuwenCoreAgentHandler.class`，把同一个 Agent 实例和可选 registrar/bridge 交给 `OtelJiuwenCoreAgentHandler`，自定义子类原样通过；新增测试断言对象 identity 保持、默认 handler 被装饰、自定义 subclass 不变 | Runtime `.16` 对应源码构建成功；agent-solution Java extension full/package 367 tests、0 failures/errors、5 skipped；真实 Concurrency Demo HTTP 200，trace `a2bb6dd315e389a38521b6626a9fa187` / session `obs-java16-run-20260928-d5` 查询到 1 trace、4 spans 和 1 replay session；outbox event SENT/attempt 1、safe projection 无 prompt/response 字段；Playwright 结构树/瀑布与 Replay 1 turn 通过。Run View 无 graph definition，producer 未登记、intent/system attribution unknown，非金融 receipt；无 Jiuwen 上游前端修改 |
+| OJD-45 | `56 §B7 F-5` 与 T0 `KEY-09`/`V14`、专项 `OJ-METRIC-03` 曾要求把 `jiuwenclaw.request.duration` 的 1.2 s 映射入 RUN-005 并换算为 1200 ms；这与 `00 §2 R-10` 的目录语义禁配冲突，单位变换不能授予指标语义 | 单位转换仅在 source→catalog mapping 已获批准后执行。保留 RUN-005 的合法 `gen_ai.client.operation.duration` 1.2 s→1200 ms 测试；`jiuwenclaw.request.duration` disposition 为 `WAITING_CATALOG_ID`、指标 readiness/UI 为 `WAITING_SOURCE`、不产生 metric fact，不映射现存指标。同步修订 `56` F-5、共享 T0 测试方案/KEY-09/V14、专项 OJ-METRIC-03 与 `00` §§1/2/3/6；历史断言显式标为作废，不增删用例 ID | 实际代码/profile已有 `jiuwenclaw.request.duration` 未映射断言与 RUN-005 的秒转毫秒覆盖；后端 metric ingest/catalog/reconciliation/recording-rule 定向 31/31、governance/rejection/skew 定向 16/16、frontend full 672/672 及 skew 定向 17/17 通过。当前工作树仍须按修订判据逐 ID 签收 T0/专项；不改 OpenJiuwen 上游仓 |

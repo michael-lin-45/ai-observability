@@ -2,10 +2,10 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.3 |
-| 日期 | 2026-09-27 |
-| 状态 | **首批定向与核心浏览器 E2E 切片已执行；完整专项/真实 Jiuwen runtime 验收尚未结束；通过项以同目录测试报告为准** |
-| 被测设计 | `71` 总体 Spec + `72` 详设 |
+| 版本 | v1.11 |
+| 日期 | 2026-09-28 |
+| 状态 | **Python 当前 JAR Trace/Replay 纵切片通过；Java develop Workflow Trace list/detail 浏览器切片通过；Java Runtime `.16` concurrency demo 业务请求→Trace + SessionEvent outbox→Replay API/UI 同 session 纵切片通过（HTTP 200、4 spans、outbox SENT）；Java 扩展 367 tests/5 skipped + package BUILD SUCCESS；本地 backend 无排除全量 652/652；指标单位/映射定向 31/31、skew/governance/rejection 定向 16/16；frontend full 672/672、skew UI 定向 17/17；日志 user/session H2 精确过滤合同 3/3 + 合成 OTLP→authenticated query API→现有 `/logs` UI E2E 1/1。producer system attribution/intent unknown、无 graph definition、不代表金融 receipt；system-scope ACL、五页面与 92/133 逐案验收尚未结束；逐案状态以同目录测试报告为准** |
+| 被测设计 | `71` 总体 Spec v1.9 + `72` 详设 v1.12 |
 | 共享前置 | T0 测试方案/用例 133 条、16 组（P0 82/P1 50/P2 1） |
 | 专项用例 | 同目录 `openJiuwen七仓AI业务可观测整合-测试用例-0927.md`，**92 条/15 组** |
 
