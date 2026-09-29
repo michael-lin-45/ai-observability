@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Import;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,7 +36,8 @@ class LogQueryServiceFilterTest {
         logRepository.save(log("alice", "session-2", "session must also match"));
 
         Map<String, Object> result = logQueryService.queryLogs(
-                null, null, null, null, "alice", "session-1", null, 0, 50);
+                null, null, null, null, "alice", "session-1", null, 0, 50, new com.observability.security.SystemQueryScope(null,
+                        java.util.Set.of("mbank-demo", "openjiuwen")));
 
         assertThat(result.get("content"))
                 .asList()
@@ -57,7 +59,8 @@ class LogQueryServiceFilterTest {
         logRepository.save(logWithAttributes("{\"user.id\":\"malice\",\"session.id\":\"session-1\"}", "user dimension must still match"));
 
         Map<String, Object> result = logQueryService.queryLogs(
-                null, null, null, null, "alice", "session-1", null, 0, 50);
+                null, null, null, null, "alice", "session-1", null, 0, 50, new com.observability.security.SystemQueryScope(null,
+                        java.util.Set.of("mbank-demo", "openjiuwen")));
 
         assertThat(result.get("content"))
                 .asList()
@@ -78,7 +81,8 @@ class LogQueryServiceFilterTest {
         logRepository.save(log("user_100%", "sessionA1", "exclamation mark must not wildcard-match"));
 
         Map<String, Object> result = logQueryService.queryLogs(
-                null, null, null, null, "user_100%", "session!1", null, 0, 50);
+                null, null, null, null, "user_100%", "session!1", null, 0, 50, new com.observability.security.SystemQueryScope(null,
+                        java.util.Set.of("mbank-demo", "openjiuwen")));
 
         assertThat(result.get("content"))
                 .asList()

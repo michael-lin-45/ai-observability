@@ -654,4 +654,24 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 1. N.1 与 N.2 **必须同批**：predicate 交集与复合身份共用一次签名改造，拆开必然返工；
 2. 二者未闭环前不得签收 `OJ-IDENT-01/02/05/06`、`OJ-LOG-01`、G-T0/G-QUERY，也不得声称"多系统并存已验收"；
 3. 完成口径：逐 ID 在账本留"命令 + exit code + 报告或 target 路径 + DB/API 证据"；组件级全量绿灯（652/652、672/672 一类）**不得替代**逐案签收；
-4. 本批只补文档，未改任何生产代码；`Python L-c 会话别名`（`jiuwenclaw.session.id`、`gen_ai.conversation.id`）是否在 `openjiuwen-v1.yaml` 治理清单内，属 N.1 同批要一并核的输入（本轮实测：我方 profile 覆盖官方 semconv 62/62，但 L-c 的这两个键未登记）。
+4. 本批只补文档，未改任何生产代码（**★失效：2026-09-30 主人已授权施工，生产代码改动见下面 §N.4**）；`Python L-c 会话别名`（`jiuwenclaw.session.id`、`gen_ai.conversation.id`）是否在 `openjiuwen-v1.yaml` 治理清单内，属 N.1 同批要一并核的输入（本轮实测：我方 profile 覆盖官方 semconv 62/62，但 L-c 的这两个键未登记）。
+
+---
+
+### N.4 施工进展与未完项（★2026-09-30 授权后首批代码；每步先见红再转绿）
+
+**已完成**
+
+- **复合身份写路径**：`SessionIdentity(system_key, producer, session_id)`（未登记 systemKey 落 `UNKNOWN`，不猜系统，I-1）；DDL 换成 `uk_sessions_identity` 与 `uk_turns_session_identity`、两表补 `producer`、`reliable_fact_outbox` 补 `system_key`，`schema.sql` 连跑两次的幂等由测试守住；`SessionMaterializer.rebuild` 改收身份对象，事实读取与轮次删除都按三元组作用域。测试：`SessionIdentityTest` 5/5、`SessionIdentitySchemaTest` 3/3、`SessionIdentityIsolationTest` 2/2（红的时候确实看到"两个 producer 塌成一行"）。
+- **scope 真值与服务**：新表 `obs_user_system_scope(user_id, system_key)` + `ObsUserSystemScope` + `UserSystemScopeRepository` + `SystemScopeService.visibleSystemKeys(AuthUser 或 CurrentUserPrincipal)`，SUPER_ADMIN 取目录全集、其余取授权行∩目录、**无授权行=什么都不给**。测试 6/6。
+- **日志查询接服务端 scope**：`LogQueryService.queryLogs(..., SystemQueryScope)` 落 `system_key IN (授权集合)` 谓词，空授权短路返回（不查库、不伪装），显式越权抛 `AccessDeniedException`，控制器把该异常原样抛出以保住 403 与审计；响应新增 `applied_systems`，`LogEntryVO` 新增 `systemKey`。测试 5/5，**并做变异验证**：把 scope 谓词摘掉后"显式 key 收窄"和"部分授权不得泄漏"两条确实转红（说明用例不是摆设）。
+
+**未完项（门禁因此仍是开的，不得签收）**
+
+1. Trace / 会话 / 指标 / 拒收 / 洞察 五条读路径未接 scope：`SpanRepository` 18 个 `@Query` 仍 0 过滤 `system_key`、`MetricsQueryController:180-186` 未传即全系统、`MetricRejectionController` 仍无方法级鉴权、洞察三个控制器与 `InsightSnapshot` 连 system 字段都没有。
+2. **详情/深链的对象级授权与真实 HTTP 404 未做** ⇒ `TC-QRY-10` 与 `OJ-IDENT-05/06` 仍 `NOT_RUN`。前置是响应封装改造（`ApiResponse` 让 HTTP 恒 200），且 `TraceQueryService:259-261` 对未知 traceId 返回空 VO、无法与"无权"区分。
+3. **审计可归因未做**：`SecurityAuditService.DETAIL_KEYS` 不含 `systemKey`/`reason`，越权原因会被白名单静默丢弃 ⇒ `OJ-LOG-01` 只有在 1/2/3 闭环并补鉴权 API 级用例后才能签收。
+4. `SessionRepository` 的 6 个 `@Query` 仍按裸 `sessionId`（列表与统计读路径），`SessionController` 未加 `systemKey` 与复合身份回显 ⇒ 写路径已隔离、**读路径未隔离**。
+5. §N.1.2 的撞号 fail-fast 探测组件未建；灰度开关 `observability.session.composite-identity.enabled` 未落 `application.yml`（现行为=直接按新身份写，回滚需按 N.1.4 走）。
+6. **内置账号没有 scope 行**：`SecurityBootstrapInitializer` 尚未为 OPERATOR/VIEWER/AUDITOR 播 `obs_user_system_scope` ⇒ 升级后除 SUPER_ADMIN 外**谁都查不到数据**。这是默认拒绝的预期后果，但上线前必须补迁移，否则等于自断可观测面。
+

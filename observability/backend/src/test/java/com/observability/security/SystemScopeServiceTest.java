@@ -80,6 +80,24 @@ class SystemScopeServiceTest {
         assertThat(scopeService.visibleSystemKeys(user(4L, "OPERATOR"))).isEmpty();
     }
 
+    @Test
+    void theWebPrincipalResolvesTheSameScopeAsTheEntity() {
+        grant(7L, "openjiuwen");
+        AuthUser entity = user(7L, "VIEWER");
+
+        Set<String> viaPrincipal = scopeService.visibleSystemKeys(
+                com.observability.security.CurrentUserPrincipal.from(entity));
+
+        assertThat(viaPrincipal).isEqualTo(scopeService.visibleSystemKeys(entity));
+    }
+
+    @Test
+    void anAdministratorPrincipalSeesTheWholeDirectory() {
+        assertThat(scopeService.visibleSystemKeys(
+                com.observability.security.CurrentUserPrincipal.from(user(8L, "SUPER_ADMIN"))))
+                .containsExactlyInAnyOrder("mbank-demo", "openjiuwen");
+    }
+
     private void grant(Long userId, String systemKey) {
         scopeRepository.saveAndFlush(ObsUserSystemScope.builder()
                 .userId(userId)

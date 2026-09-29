@@ -54,8 +54,15 @@ public final class JsonAccessDeniedHandler implements AccessDeniedHandler {
             return;
         }
         try {
+            java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+            details.put("reason", csrfInvalid ? "CSRF_INVALID" : "SCOPE_OR_AUTHORITY_DENIED");
+            String requestedSystem = request.getParameter("systemKey");
+            if (requestedSystem != null && !requestedSystem.isBlank()) {
+                // Sanitized by the audit allowlist's system-key shape; free text never lands.
+                details.put("deniedSystemKey", requestedSystem.trim());
+            }
             auditService.record(principal, csrfInvalid ? "CSRF_INVALID" : "ACCESS_DENIED",
-                    "REQUEST", targetPath(request), "DENIED", Map.of(), request);
+                    "REQUEST", targetPath(request), "DENIED", details, request);
         } catch (RuntimeException ignored) {
             // A denial summary is evidence, not a gate: an audit outage must never
             // downgrade the 403 into a 500 or, worse, into an allowed request.

@@ -36,10 +36,21 @@ public class SessionTurn {
     private String sessionId;
 
     @Column(name = "system_key", length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     @Column(name = "producer", length = 64)
-    private String producer = "unknown";
+    private String producer;
+
+    /** Builder-built fixtures bypass field initializers; see {@code Session#applyIdentityDefaults()}. */
+    @jakarta.persistence.PrePersist
+    void applyIdentityDefaults() {
+        if (systemKey == null || systemKey.isBlank()) {
+            systemKey = "mbank-demo";
+        }
+        if (producer == null || producer.isBlank()) {
+            producer = "unknown";
+        }
+    }
 
     @Column(name = "turn_id", length = 128)
     private String turnId;

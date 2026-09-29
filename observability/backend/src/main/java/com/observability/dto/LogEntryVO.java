@@ -13,6 +13,11 @@ public class LogEntryVO {
     private String serviceName;
     private String message;
     private Instant timestamp;
+    private String systemKey;
+
+    public String getSystemKey() { return systemKey; }
+
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
 
     public LogEntryVO() {}
 

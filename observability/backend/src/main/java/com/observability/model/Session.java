@@ -33,11 +33,25 @@ public class Session {
 
     /** Owning system of the projected session; legacy single-system rows stay on the demo key. */
     @Column(name = "system_key", length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     /** Producer that emitted the session events; part of the composite identity (design §N.1.3). */
     @Column(name = "producer", length = 64)
-    private String producer = "unknown";
+    private String producer;
+
+    /**
+     * Lombok's builder skips field initializers, so the identity defaults are applied here instead:
+     * the demo key matches the schema default, and an unattributed producer is recorded as such.
+     */
+    @jakarta.persistence.PrePersist
+    void applyIdentityDefaults() {
+        if (systemKey == null || systemKey.isBlank()) {
+            systemKey = "mbank-demo";
+        }
+        if (producer == null || producer.isBlank()) {
+            producer = "unknown";
+        }
+    }
 
     @Column(name = "user_id", length = 64)
     private String userId;

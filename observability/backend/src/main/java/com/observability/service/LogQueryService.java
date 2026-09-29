@@ -3,10 +3,12 @@ package com.observability.service;
 import com.observability.dto.LogEntryVO;
 import com.observability.model.LogEntity;
 import com.observability.repository.LogRepository;
+import com.observability.security.SystemQueryScope;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -18,6 +20,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * 日志查询服务 — H2 过滤 + 分页
@@ -52,12 +56,28 @@ public class LogQueryService {
      */
     public Map<String, Object> queryLogs(Instant from, Instant to, String level,
                                           String traceId, String userId, String sessionId,
-                                          String q, int page, int size) {
+                                          String q, int page, int size,
+                                          com.observability.security.SystemQueryScope scope) {
         if (size <= 0) size = 50;
         if (size > 200) size = 200;
         if (page < 0) page = 0;
 
         PageRequest pageable = PageRequest.of(page, size);
+
+        List<String> readable = readableSystems(scope);
+        Map<String, Object> appliedFilters = new LinkedHashMap<>();
+        if (from != null) appliedFilters.put("from", from.toString());
+        if (to != null) appliedFilters.put("to", to.toString());
+        if (level != null && !level.isBlank()) appliedFilters.put("level", level.trim().toUpperCase(Locale.ROOT));
+        if (readable.isEmpty()) {
+            // An account with no system grant reads nothing; it never falls back to "every system".
+            return Map.of(
+                    "content", List.of(),
+                    "totalElements", 0L,
+                    "totalPages", 0,
+                    "applied_filters", appliedFilters,
+                    "applied_systems", List.of());
+        }
 
         String qParam = normalized(q);
         String normalizedLevel = normalized(level);
@@ -92,6 +112,7 @@ public class LogQueryService {
             if (sessionIdParam != null) {
                 predicates.add(matchesAnyJsonAttribute(root, criteriaBuilder, SESSION_ID_KEYS, sessionIdParam));
             }
+            predicates.add(root.get("systemKey").in(readable));
             query.orderBy(criteriaBuilder.desc(root.get("timestamp")));
             return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
         };
@@ -102,10 +123,6 @@ public class LogQueryService {
                 .map(this::toVO)
                 .toList();
 
-        Map<String, Object> appliedFilters = new LinkedHashMap<>();
-        if (from != null) appliedFilters.put("from", from.toString());
-        if (to != null) appliedFilters.put("to", to.toString());
-        if (levelParam != null) appliedFilters.put("level", levelParam);
         if (traceIdParam != null) appliedFilters.put("traceId", traceIdParam);
         if (userIdParam != null) appliedFilters.put("userId", userIdParam);
         if (sessionIdParam != null) appliedFilters.put("sessionId", sessionIdParam);
@@ -115,8 +132,26 @@ public class LogQueryService {
                 "content", vos,
                 "totalElements", result.getTotalElements(),
                 "totalPages", result.getTotalPages(),
-                "applied_filters", appliedFilters
-        );
+                "applied_filters", appliedFilters,
+                "applied_systems", readable);
+    }
+
+    /**
+     * The systems this query may read: the authorized range, optionally narrowed by an explicit
+     * request key. A key outside the grant is refused rather than widened (R-41, I-14).
+     */
+    private static List<String> readableSystems(SystemQueryScope scope) {
+        Set<String> visible = scope == null || scope.visibleSystemKeys() == null
+                ? Set.of() : scope.visibleSystemKeys();
+        String requested = scope == null ? null : scope.requestedSystemKey();
+        if (requested == null || requested.isBlank()) {
+            return List.copyOf(new TreeSet<>(visible));
+        }
+        String key = requested.trim();
+        if (!visible.contains(key)) {
+            throw new AccessDeniedException("systemKey is not granted: " + key);
+        }
+        return List.of(key);
     }
 
     private static String normalized(String value) {
@@ -151,7 +186,7 @@ public class LogQueryService {
     }
 
     private LogEntryVO toVO(LogEntity entity) {
-        return new LogEntryVO(
+        LogEntryVO vo = new LogEntryVO(
                 entity.getId(),
                 entity.getTraceId(),
                 entity.getSpanId(),
@@ -160,5 +195,7 @@ public class LogQueryService {
                 entity.getMessage(),
                 entity.getTimestamp()
         );
+        vo.setSystemKey(entity.getSystemKey());
+        return vo;
     }
 }

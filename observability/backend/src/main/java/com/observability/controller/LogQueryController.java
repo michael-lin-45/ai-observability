@@ -19,9 +19,12 @@ import java.util.Map;
 public class LogQueryController {
 
     private final LogQueryService logQueryService;
+    private final com.observability.security.SystemScopeService systemScopeService;
 
-    public LogQueryController(LogQueryService logQueryService) {
+    public LogQueryController(LogQueryService logQueryService,
+                              com.observability.security.SystemScopeService systemScopeService) {
         this.logQueryService = logQueryService;
+        this.systemScopeService = systemScopeService;
     }
 
     /**
@@ -48,11 +51,20 @@ public class LogQueryController {
             @RequestParam(required = false) String sessionId,
             @RequestParam(required = false) String q,
             @RequestParam(required = false, defaultValue = "0") int page,
-            @RequestParam(required = false, defaultValue = "50") int size) {
+            @RequestParam(required = false, defaultValue = "50") int size,
+            @RequestParam(required = false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal
+                    com.observability.security.CurrentUserPrincipal principal) {
         try {
             Map<String, Object> result = logQueryService.queryLogs(
-                    from, to, level, traceId, userId, sessionId, q, page, size);
+                    from, to, level, traceId, userId, sessionId, q, page, size,
+                    new com.observability.security.SystemQueryScope(
+                            systemKey, systemScopeService.visibleSystemKeys(principal)));
             return ApiResponse.ok(result);
+        } catch (org.springframework.security.access.AccessDeniedException denied) {
+            // Keep the 403 mapping and the ACCESS_DENIED audit trail; the generic handler below would
+            // otherwise turn an authorization failure into a 200 response body.
+            throw denied;
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to query logs: " + e.getMessage());
         }

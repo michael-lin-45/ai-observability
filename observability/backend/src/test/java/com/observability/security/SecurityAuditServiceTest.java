@@ -62,6 +62,40 @@ class SecurityAuditServiceTest {
                 .containsExactlyInAnyOrder("roleCodes");
     }
 
+    /**
+     * A denial that says only "ACCESS_DENIED" cannot be triaged: the audited system key and the
+     * machine-readable reason have to survive the allowlist (design §N.2.3, invariant I-10).
+     */
+    @Test
+    void systemScopeDenialsKeepTheAuditedSystemKeyAndReason() throws Exception {
+        when(repository.save(any(SecurityAuditEvent.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.record(null, "ACCESS_DENIED", "REQUEST", "/api/v1/logs", "DENIED",
+                Map.of("deniedSystemKey", "openjiuwen", "reason", "SYSTEM_SCOPE_NOT_GRANTED"), null);
+
+        ArgumentCaptor<SecurityAuditEvent> captor = ArgumentCaptor.forClass(SecurityAuditEvent.class);
+        verify(repository).save(captor.capture());
+        assertThat(new ObjectMapper().readTree(captor.getValue().getDetailsJson()).path("deniedSystemKey").asText())
+                .isEqualTo("openjiuwen");
+        assertThat(new ObjectMapper().readTree(captor.getValue().getDetailsJson()).path("reason").asText())
+                .isEqualTo("SYSTEM_SCOPE_NOT_GRANTED");
+    }
+
+    @Test
+    void valuesOutsideTheSystemKeyAndReasonShapesAreStillRefused() throws Exception {
+        when(repository.save(any(SecurityAuditEvent.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.record(null, "ACCESS_DENIED", "REQUEST", "/api/v1/logs", "DENIED",
+                Map.of("deniedSystemKey", "openjiuwen; token=" + UUID.randomUUID(),
+                        "reason", "customer said: let me in"), null);
+
+        ArgumentCaptor<SecurityAuditEvent> captor = ArgumentCaptor.forClass(SecurityAuditEvent.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getDetailsJson()).doesNotContain("openjiuwen", "customer said", "token=");
+    }
+
     @Test
     void allowlistedKeysRejectRuntimeSecretSentinelsAndBoundCollections() throws Exception {
         when(repository.save(any(SecurityAuditEvent.class)))

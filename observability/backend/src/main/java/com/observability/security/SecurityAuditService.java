@@ -42,10 +42,14 @@ public class SecurityAuditService {
     private static final Set<String> DETAIL_KEYS = Set.of(
             "source", "enabled", "mustChangePassword", "roleCodes", "permissionCodes",
             "version", "authVersion", "referenceCount", "roleCode", "outcome", "changed",
-            "status", "affectedUserCount");
+            "status", "affectedUserCount", "deniedSystemKey", "reason");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Pattern SAFE_ROLE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
+    /** Directory keys are lowercase identifiers; anything else (free text, secrets) fails this shape. */
+    private static final Pattern SAFE_SYSTEM_KEY = Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
+    /** Denial reasons are machine codes, never echoed request text. */
+    private static final Pattern SAFE_DENIAL_REASON = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
     /**
      * 集合长度上限跟着权限目录走。写死数字的后果是：加第 N+1 个权限码时，整键
      * {@code permissionCodes} 会因"超限"被静默丢弃——审计里看起来像"这次没改权限"。
@@ -180,6 +184,10 @@ public class SecurityAuditService {
                 case "status" -> SAFE_STATUSES.contains(stringValue) ? stringValue : null;
                 case "roleCode" -> SAFE_ROLE_CODE.matcher(stringValue).matches() ? stringValue : null;
                 case "outcome" -> Set.of("SUCCESS", "DENIED", "FAILURE").contains(stringValue)
+                        ? stringValue : null;
+                case "deniedSystemKey" -> SAFE_SYSTEM_KEY.matcher(stringValue).matches()
+                        ? stringValue : null;
+                case "reason" -> SAFE_DENIAL_REASON.matcher(stringValue).matches()
                         ? stringValue : null;
                 default -> null;
             };

@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 
 import com.observability.ingest.RegisteredSystem;
 import com.observability.ingest.SystemDirectory;
+import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
 import com.observability.model.ObsUserSystemScope;
 import com.observability.repository.UserSystemScopeRepository;
@@ -26,19 +27,33 @@ public class SystemScopeService {
         this.systemDirectory = systemDirectory;
     }
 
+    public Set<String> visibleSystemKeys(CurrentUserPrincipal principal) {
+        return principal == null
+                ? Set.of()
+                : visibleSystemKeys(principal.getUserId(), principal.getRoleCodes());
+    }
+
     public Set<String> visibleSystemKeys(AuthUser user) {
-        Set<String> registered = systemDirectory.systems().stream()
-                .map(RegisteredSystem::systemKey)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
         if (user == null || user.getId() == null) {
             return Set.of();
         }
-        boolean administrator = user.getRoles() != null && user.getRoles().stream()
-                .anyMatch(role -> ADMIN_ROLE.equals(role.getCode()));
-        if (administrator) {
+        Set<String> roleCodes = user.getRoles() == null ? Set.of() : user.getRoles().stream()
+                .map(AuthRole::getCode)
+                .collect(Collectors.toSet());
+        return visibleSystemKeys(user.getId(), roleCodes);
+    }
+
+    private Set<String> visibleSystemKeys(Long userId, Set<String> roleCodes) {
+        Set<String> registered = systemDirectory.systems().stream()
+                .map(RegisteredSystem::systemKey)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (userId == null) {
+            return Set.of();
+        }
+        if (roleCodes != null && roleCodes.contains(ADMIN_ROLE)) {
             return Set.copyOf(registered);
         }
-        return scopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+        return scopeRepository.findByUserIdOrderBySystemKeyAsc(userId).stream()
                 .map(ObsUserSystemScope::getSystemKey)
                 .filter(registered::contains)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
