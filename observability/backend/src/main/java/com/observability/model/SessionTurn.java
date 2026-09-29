@@ -20,8 +20,8 @@ import java.time.Instant;
                 @Index(name = "idx_turns_trace", columnList = "traceId")
         },
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_turns_session_turn",
-                columnNames = {"session_id", "turn_id"}))
+                name = "uk_turns_session_identity",
+                columnNames = {"system_key", "producer", "session_id", "turn_id"}))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -34,6 +34,12 @@ public class SessionTurn {
 
     @Column(name = "session_id", nullable = false, length = 128)
     private String sessionId;
+
+    @Column(name = "system_key", length = 64)
+    private String systemKey = "mbank-demo";
+
+    @Column(name = "producer", length = 64)
+    private String producer = "unknown";
 
     @Column(name = "turn_id", length = 128)
     private String turnId;

@@ -14,7 +14,8 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "sessions", indexes = {
-    @Index(name = "idx_sessions_sid", columnList = "sessionId", unique = true),
+    @Index(name = "uk_sessions_identity", columnList = "system_key, producer, session_id", unique = true),
+    @Index(name = "idx_sessions_lookup", columnList = "sessionId"),
     @Index(name = "idx_sessions_time", columnList = "startTime")
 })
 @Data
@@ -29,6 +30,14 @@ public class Session {
 
     @Column(name = "session_id", nullable = false, length = 128)
     private String sessionId;
+
+    /** Owning system of the projected session; legacy single-system rows stay on the demo key. */
+    @Column(name = "system_key", length = 64)
+    private String systemKey = "mbank-demo";
+
+    /** Producer that emitted the session events; part of the composite identity (design §N.1.3). */
+    @Column(name = "producer", length = 64)
+    private String producer = "unknown";
 
     @Column(name = "user_id", length = 64)
     private String userId;

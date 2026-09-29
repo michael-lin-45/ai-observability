@@ -586,6 +586,20 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 - `controller/MetricsQueryController.java:180-185` 只校验"是否已登记系统"，不校验"该账号能否看"，且未传即跳过过滤 = 全系统（直接违反 R-41）；`controller/MetricRejectionController.java:39-41` 同样 null 走全系统且无方法级鉴权。
 - `repository/SpanRepository.java` 的 18 个 `@Query` 中过滤 `system_key` 的为 **0** 个；`security/` 下测试对 `systemKey/system_key` **0 命中**（无一条跨系统隔离断言）。
 
+### N.0-bis 施工授权后的实况复核（★2026-09-30，纠正本节与盘上不符的 9 处）
+
+主人已授权施工。开工前对 §N.1/§N.2 逐条比对代码，**以下 9 处以本节为准**；上面 §N.0 与 §N.1/§N.2 里与之冲突的句子保留作历史，按条按此更正。
+
+1. **`session_turns.system_key` 已存在**：`schema.sql:782` 与 `:781` 同批 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo'` ⇒ N.1.1 对 `system_key` 是**半完成态**，本轮真正缺的只有 `producer` 列与唯一键换血；实体侧 `model/SessionTurn.java:31-87` 仍未映射该列（`@DataJpaTest` 走 `ddl-auto=create-drop` 按实体建表、`application.yml:33-36 sql.init.mode=never` ⇒ **实体不补字段，测试侧连列都不存在**）。
+2. **`session_turns` 还有一个本节未登记的唯一约束**：`model/SessionTurn.java:22-24` 的 `uk_turns_session_turn(session_id, turn_id)` 是**裸 sessionId 唯一键**，N.1.1 只给了索引形态、没给它的 DROP/重建 ⇒ 必须一并改为 `(system_key, producer, session_id, turn_id)`，否则跨系统同名 turn 仍被判重。
+3. **`InsightController` 不存在**（N.2.2 点名的类写错）。实际三个入口：`controller/AIInsightsController.java:35,53,82`、`controller/InsightsEngineController.java:43-111`、`insight/InsightSnapshotController.java:51-184`；"证据快照按系统分域"的载体是 `insight/InsightSnapshot.java:30-42`，其记录体**无 system 字段**、`insight/` 包内 `system_key` **0 命中** ⇒ 该域要先补落库字段再谈过滤，工作量比清单暗示的大。
+4. **404 需要动响应封装，且此前未登记为工作项**：`dto/ApiResponse.java:13,37` 的 `code` 只是响应体字段，除 `MetricsQueryController.java:81-82`（`ResponseEntity.status(GONE)`）外**所有查询控制器 HTTP 恒 200** ⇒ QRY-10 断言"HTTP 404 而非 403"必须先给详情类端点换成 `ResponseEntity` 状态映射。另 `TraceQueryService.java:259-261` 对未知 traceId **返回空 VO**（`TraceDetailVO(traceId, [], 0, "unknown")`）、`TraceQueryController.java:104-106` 把一切异常压成 500 ⇒ "无权/不存在/内部错误"三者今天不可区分，必须拆开（否则违反 I-10 的可归因）。
+5. **审计 details 有白名单，越权原因会被静默丢弃**：`security/SecurityAuditService.java:42-45 DETAIL_KEYS` 的 13 个键**不含** `systemKey`/`deniedSystemKey`/`reason`，非白名单键走 `:147-151` "warn 后丢弃"；现写入点 `security/JsonAccessDeniedHandler.java:57-58` 的 details 恒为 `Map.of()` ⇒ N.2.3 的前置动作是**先扩 DETAIL_KEYS**，否则"被拒 systemKey 可归因"写进代码也不落库。
+6. **N.1.2 的 fail-fast 目前无处安放**：建表由 `config/SchemaInitializer.java:31-48` 手工执行，`:50-57` 对异常 **catch 后只 warn（fail-open）**，`@SpringBootTest` 侧还叠加 `sql.init.mode=never` ⇒ 撞号或建索引失败在启动与测试里都不会变红。结论：**撞号探测不能挂在 SchemaInitializer 上**，改为独立的启动前置组件（缺前提即抛 `IllegalStateException` 阻断，不静默）并配条件装配测试。
+7. **收敛面漏了一个仓储**：N.1.3 点名的 `SatisfactionService.java:327`、`TraceQueryService.java:390`、`InsightsEngineService.java:174` 三处调的其实是 `repository/SessionTurnRepository.findBySessionIdOrderByTurnNumberAsc`（该仓储 `:19,24,31,37,41` 全部按裸 `sessionId`，含 `@Modifying deleteBySessionId`）⇒ 与 N.0 第 2 条合并：**`SessionTurnRepository` 与 `SessionRepository` 同批改签名**。
+8. **既有夹具会让"单系统默认授权集合"立刻变红**：`LogQueryServiceFilterTest.java:96` 与 `SpanRepositoryOpenJiuwenBusinessQueryTest.java:49` 写入的 `systemKey` 是 `openjiuwen`/`openjiuwen-java`，而存量数据的目录默认值是 `mbank-demo` ⇒ 一旦授权集合按账号生效且不含这些键，`LogQueryServiceFilterTest` 的 `:44,:71,:87` 三条计数断言全红。处理方案：**测试夹具显式声明其授权集合**（slice 测试注入 `SystemScopeService` 替身或补建 scope 行），不得为了让测试绿而放宽服务端默认拒绝。
+9. **N.3 的"同批"其实是编译期强制顺序**：`SessionRepository` 的 6 个 `@Query` 是 JPQL 引用实体属性，而 `Session` 实体无 `systemKey` ⇒ **先实体 + DDL（N.1）后谓词交集（N.2）**，不是并列关系。实施顺序固定为：身份对象 → DDL 契约测试 → 投影边界传身份 → scope 解析服务 → 列表类交集与 `applied_systems` → 详情类对象级授权与 404 → 审计可归因 → 灰度开关。
+
 ### N.1 复合会话身份
 
 **N.1.1 DDL（H2 与 MySQL 双方言，按本仓既有"ALTER + 幂等"风格，不引入 Flyway）**

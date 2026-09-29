@@ -40,14 +40,21 @@ public class SessionMaterializer {
     }
 
     @Transactional
-    public void rebuild(String sessionId) {
-        List<SessionFactEvent> facts = factRepository.findBySessionIdOrderBySequenceNoAsc(sessionId);
+    public void rebuild(SessionIdentity identity) {
+        String sessionId = identity.sessionId();
+        List<SessionFactEvent> facts = factRepository
+                .findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                        identity.systemKey(), identity.producer(), sessionId);
         if (facts.isEmpty()) {
             return;
         }
 
-        Session session = sessionRepository.findBySessionId(sessionId).orElseGet(Session::new);
+        Session session = sessionRepository
+                .findBySystemKeyAndProducerAndSessionId(identity.systemKey(), identity.producer(), sessionId)
+                .orElseGet(Session::new);
         session.setSessionId(sessionId);
+        session.setSystemKey(identity.systemKey());
+        session.setProducer(identity.producer());
 
         Instant firstOccurredAt = null;
         Instant lastOccurredAt = null;
@@ -134,11 +141,13 @@ public class SessionMaterializer {
         session.setRerouteTriggered(sessionRerouted || orderedTurns.stream().anyMatch(state -> state.rerouted));
         sessionRepository.saveAndFlush(session);
 
-        turnRepository.deleteBySessionId(sessionId);
+        turnRepository.deleteByIdentity(identity.systemKey(), identity.producer(), sessionId);
         int turnNumber = 1;
         for (TurnState state : orderedTurns) {
             SessionTurn turn = new SessionTurn();
             turn.setSessionId(sessionId);
+            turn.setSystemKey(identity.systemKey());
+            turn.setProducer(identity.producer());
             turn.setTurnId(state.turnId);
             turn.setSequenceNo(state.sequenceNo);
             turn.setTurnNumber(turnNumber++);

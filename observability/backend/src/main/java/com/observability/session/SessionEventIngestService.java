@@ -140,7 +140,7 @@ public class SessionEventIngestService {
                 receivedAt);
         fact.assignSystemKey(systemKey);
         factRepository.saveAndFlush(fact);
-        materializer.rebuild(request.sessionId());
+        materializer.rebuild(SessionIdentity.of(systemKey, request.producer(), request.sessionId()));
 
         log.debug(
                 "Session event accepted: producer={}, eventId={}, sessionId={}, sequence={}",

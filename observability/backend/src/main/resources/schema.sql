@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     satisfaction_reason VARCHAR(512),
     PRIMARY KEY (id)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_sid ON sessions(session_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_lookup ON sessions(session_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_time ON sessions(start_time);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
@@ -785,6 +785,28 @@ ALTER TABLE session_fact_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) 
 ALTER TABLE session_event_quarantine ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE agent_performance ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+
+-- 20260930 §N.1.1: a session is identified by (system_key, producer, session_id); a unique index on the
+-- bare session_id would collapse same-id sessions coming from different systems into one row.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS producer VARCHAR(64) NOT NULL DEFAULT 'unknown';
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS producer VARCHAR(64) NOT NULL DEFAULT 'unknown';
+ALTER TABLE reliable_fact_outbox ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+DROP INDEX IF EXISTS idx_sessions_sid;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sessions_identity ON sessions(system_key, producer, session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_turns_session_identity ON session_turns(system_key, producer, session_id, turn_id);
+
+-- 20260930 §N.2.1: server-side system scope. An account with no row here sees nothing at all,
+-- which is why query paths must never fall back to "all systems" when systemKey is absent.
+CREATE TABLE IF NOT EXISTS obs_user_system_scope (
+    id BIGINT AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    granted_by VARCHAR(64),
+    created_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_user_system_scope UNIQUE (user_id, system_key)
+);
+CREATE INDEX IF NOT EXISTS idx_user_system_scope_user ON obs_user_system_scope(user_id);
 ALTER TABLE token_cost ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';

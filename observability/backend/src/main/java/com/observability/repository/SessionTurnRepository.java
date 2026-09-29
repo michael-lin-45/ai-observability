@@ -39,4 +39,18 @@ public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> 
     @Modifying
     @Query("DELETE FROM SessionTurn t WHERE t.sessionId = :sessionId")
     int deleteBySessionId(@Param("sessionId") String sessionId);
+
+    /**
+     * Turn rows belong to exactly one (system, producer, session) identity: deleting by the bare
+     * session id would erase another system's projection of the same id.
+     */
+    @Modifying
+    @Query("DELETE FROM SessionTurn t WHERE t.systemKey = :systemKey AND t.producer = :producer "
+            + "AND t.sessionId = :sessionId")
+    int deleteByIdentity(@Param("systemKey") String systemKey,
+                         @Param("producer") String producer,
+                         @Param("sessionId") String sessionId);
+
+    List<SessionTurn> findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+            String systemKey, String producer, String sessionId);
 }

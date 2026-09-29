@@ -200,7 +200,7 @@ class SessionEventIngestServiceTest {
         damaged.setIntentFlow("corrupted");
         sessionRepository.saveAndFlush(damaged);
 
-        materializer.rebuild("session-ordered");
+        materializer.rebuild(SessionIdentity.of("mbank-demo", "mobile-ai-bank-agent", "session-ordered"));
 
         Session restored = sessionRepository.findBySessionId("session-ordered").orElseThrow();
         assertThat(restored.getTurnCount()).isEqualTo(1);
