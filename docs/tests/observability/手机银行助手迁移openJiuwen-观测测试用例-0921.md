@@ -113,7 +113,7 @@
 |---|---|---|---|
 | SES-01 | 跑 S1 | 会话页出现该会话与 1 个轮次；字段来自 `POST /api/v1/sessions/events`（snake_case 契约） | P0 |
 | SES-02 | 跑 S2（HITL 挂起→恢复） | 两个轮次；`resume_of_graph_run_id` 或等价字段体现恢复关系；**trace 不断链**（同一 traceId 或显式关联） | P0 |
-| SES-03 | 校验幂等 | 同一 `event_id` 重投 3 次 | 只落一条；无重复轮次 | P0 |
+| SES-03 | 校验幂等：同一 `event_id` 重投 3 次 | 只落一条；无重复轮次 | P0 |
 | SES-04 | 序号 | 同会话事件 `sequence` 单调；重启 sink 后不重号 | P0 |
 | SES-05 | 跑 S8（中台断 60s） | 本地 SQLite 队列落盘；恢复后补投成功；无 `DEAD`；业务无感 | P0 |
 | SES-06 | 毒消息（构造 400：超长 `safe_projection`） | 进 `DEAD` **不重试**、不堵塞后续；有告警计数；**整轮会话不因单事件失败而消失** | P0 |

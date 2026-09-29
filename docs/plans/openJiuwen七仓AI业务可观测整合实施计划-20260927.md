@@ -2,9 +2,9 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.11 |
+| 版本 | v1.13（2026-09-29 专项基数 92→94：新增 OJ-JAVA-07 并发父链 / OJ-JAVA-08 I-13 承接；Java 可构建线裁决见 `72 §M OJD-27-R` 与 `docs/reviews/observability/上游缺陷-runtime-1.4与core-0.1.17签名不配套-20260929.md`） |
 | 日期 | 2026-09-28 |
-| 状态 | **持续施工；Python DeepAgent→当前 JAR Trace/Replay Chromium 3/3；Java develop 0.1.17 Workflow Trace list/detail 129ms 与 TOOL waterfall 已验；Java Runtime `.16` concurrency demo 真实业务请求 HTTP 200，同 session Trace（4 spans）+ SessionEvent Replay API/UI 各 1 条，结构树/瀑布可见、outbox SENT；agent-solution Java 扩展对齐 Runtime `.1.3`/Core `.16` 后 full 367 tests（5 skipped）与 package 通过；日志 H2 filter 3/3 + 合成 OTLP→authenticated API→现有 `/logs` UI E2E 1/1；后端当前无排除全量 652/652、硬门定向 164/164、Vitest 672/672；producer system attribution/intent unknown、Run View 无 graph definition；Finance Rail/SSE receipt、Studio 生产 DB/query/UI 接线及 92/133 逐案验收仍未完成** |
+| 状态 | **持续施工；Python DeepAgent→当前 JAR Trace/Replay Chromium 3/3；Java develop 0.1.17 Workflow Trace list/detail 129ms 与 TOOL waterfall 已验；Java Runtime `.16` concurrency demo 真实业务请求 HTTP 200，同 session Trace（4 spans）+ SessionEvent Replay API/UI 各 1 条，结构树/瀑布可见、outbox SENT；agent-solution Java 扩展对齐 Runtime `.1.3`/Core `.16` 后 full 367 tests（5 skipped）与 package 通过；日志 H2 filter 3/3 + 合成 OTLP→authenticated API→现有 `/logs` UI E2E 1/1；后端当前无排除全量 652/652、硬门定向 164/164、Vitest 672/672；producer system attribution/intent unknown、Run View 无 graph definition；Finance Rail/SSE receipt、Studio 生产 DB/query/UI 接线及 94/133 逐案验收仍未完成** |
 | 总体 Spec | `docs/specs/observability/design/71-openJiuwen七仓AI业务可观测整合-总体设计-0927.md` |
 | 详细设计 | `docs/specs/observability/design/72-openJiuwen七仓AI业务可观测整合-开发详细设计-0927.md` |
 | 测试 | `docs/tests/observability/openJiuwen七仓AI业务可观测整合-测试方案-0927.md` + 同名测试用例 |
@@ -18,7 +18,7 @@
 - **先证据、再底座、后 adapter、最后页面验收**。
 - 平台前中后台尽量不动：采集/埋点/profile 承担主要适配；本地只做六项 P0 正确性修正。
 - 每个阶段采用 RED → GREEN；上阶段硬门未过，不进入下一阶段。
-- Studio 路线 A 排二期；一期只能显示 `NOT_IMPLEMENTED`，不得借空值或 0 假装完成。
+- Studio **后端/API-only、无 LLM 轨 A 探针**纳入一期（W0a）；生产路线 A reader/查询/UI 仍排二期 W7，一期平台显示 `NOT_IMPLEMENTED`，不得借空值或 0 假装完成，也不得将后端探针算原生 Studio 前端 E2E。
 - 上游 PR 与本地交付解耦：本地兼容先完成，上游标准化并行推进但不阻塞一期。
 - Rail/SSE 不作为应用专用公共方案：公共施工单元是 Lifecycle Source、Terminal Outcome、Outcome Profile，finance/icbc 只是首批验收 Profile。
 - Langfuse/Tempo 只按可选 Trace Sink 施工：先镜像、健康、脱敏和深链；本地保持权威，联邦查询不进入本计划。
@@ -38,9 +38,15 @@
 
 硬门 `G-BOM`：四元组、schema hash、21/21 disposition 全齐；浅克隆边界显式记录。
 
+### W0a · Studio 后端轨 A 探针（一期，与 W0 并行；工时待实测）
+
+用户已确认锁 1 丙、锁 2 轨 A：只起原版 Studio 后端，不构建/启动 Studio 前端（含 `vite dev`）；经认证 API 导入无 LLM 的确定性 DSL，用本地隔离只读 fixture 跑条件真/假分支、评测及源 DB trace 同 ID 对账。导入需 multipart 文件与 `space_id`；现有 JSON 草案缺 `sessionId` 且转账草案不能连真实交易。八个 `SP-*` 检查点见专项测试用例第十一节，原始请求/响应、后端日志/DB/资源与失败证据一并保存。
+
+硬门 `G-STUDIO-PROBE` 只准出后端探针 `BACKEND_PROBE_PASS/FAIL/BLOCKED`；不签 OJ-STUDIO 六条、画布 UI、生产 DB/查询/动态路径。W0a 工时不包含在下述既有 **101–149 pd** 估算中，待依赖安装和一次原生执行后校准，不默认为零。
+
 ### W1 · 共享 T0 收口（41–58 pd，一期）
 
-沿用 `55/56` 当前一期口径，**不包含**已排二期的 Studio 路线 A 6–9 pd：
+沿用 `55/56` 当前一期口径，**不包含**已排二期的 Studio 生产路线 A 6–9 pd；W0a 为另列的一期后端探针：
 
 - 多系统隔离与 `system_key` 五档判定；
 - semantic mapping/profile 与准入台账；
@@ -147,6 +153,7 @@ W0 → W1 → W2 → W3 ─┬→ W4 → W5 → W6
                     ├────────→ W5B（可选）→ W6
                     └────────→ W8
 W1 + W2 ─────────────────────→ W7 (Phase 2)
+W0 ──────────────────────────→ W0a (Phase 1 backend-only probe)
 ```
 
 - W0/W1 是所有路线前置。
@@ -162,6 +169,7 @@ W1 + W2 ─────────────────────→ W7 (P
 | 里程碑 | 包含 | 估算 |
 |---|---|---|
 | M0 可施工基线 | W0 | 3–5 pd |
+| M0a Studio 后端轨 A 证据 | W0a + G-STUDIO-PROBE | 工时待实测；不计原生 UI/生产准出 |
 | M1 共享底座可接入 | W1+W2 | 49–70 pd |
 | M2 Python 高码可演示 | W3 | 18–26 pd |
 | M3 Java + 公共生命周期/终态能力完成 | W4+W5 | 26–40 pd |
@@ -170,7 +178,7 @@ W1 + W2 ─────────────────────→ W7 (P
 | M5 低码二期 | W7 | 6–9 pd + 测试执行 |
 | M6 洞察增强 | W8 | 10–16 pd |
 
-一期核心工程估算（不含独立测试执行与环境等待）：**101–149 pd**；选择 W5B 后增加 **6–10 pd**，即 **107–159 pd**。其中 W1 是共享 T0，不能再次计入其他框架预算。估算为设计级区间，W0 BOM 刷新和 RED 用例落地后再形成承诺值。
+一期核心工程原估算（**不含新增 W0a 探针**、独立测试执行与环境等待）：**101–149 pd**；选择 W5B 后增加 **6–10 pd**，即 **107–159 pd**。W0a 待一次后端安装/执行测量后另报增量，不能不计成本也不能直接套用二期 W7 的 6–9 pd。其中 W1 是共享 T0，不能再次计入其他框架预算。估算为设计级区间，W0 BOM 刷新和 RED 用例落地后再形成承诺值。
 
 ---
 
@@ -202,7 +210,7 @@ W1 + W2 ─────────────────────→ W7 (P
 | 层 | 套件 | 要求 |
 |---|---|---|
 | 共享治理 | T0 133 条/16 组 | 当期 P0 全绿 |
-| OpenJiuwen 七仓 | 新专项 92 条/15 组 | 一期排除 Studio；未选择 W5B 时排除 OJ-SINK，均逐条记未执行 |
+| OpenJiuwen 七仓 | 新专项 94 条/15 组，另有 Studio W0a 八个前置检查点 | 一期 OJ-STUDIO 六条仍属二期生产范围，W0a 单独判 `BACKEND_PROBE_*`；未选择 W5B 时 OJ-SINK 记未执行，均不冒充正式 PASS |
 | 旧系统回归 | 既有 backend/frontend/E2E | 无退化 |
 | 真实环境 | G-OTEL、Python、Java、Finance | 记录配置、commit、trace/session、截图与报告 |
 
@@ -239,12 +247,12 @@ W1 + W2 ─────────────────────→ W7 (P
 | W0 七仓 BOM | 七仓读取与 Python/Studio compileall、Java 源码 compile/test-compile 已执行；BOM generator 5/5；四元组 JSON/Markdown 已生成 | `agent-runtime`、`agent-studio` 无 root version，5 个 shallow repo 仅有有限历史；BOM 标 `INCOMPLETE/EVIDENCE_INSUFFICIENT`，G-BOM 未过 | 部分通过 |
 | W1/W2 共享底座 | 日志 user/session repository predicate 3/3（全部登记 alias）+ 合成 OTLP→认证 query API→现有 `/logs` UI E2E 1/1；当前 backend 无排除全量 652/652 BUILD SUCCESS；补充 metric mapping/unit 套件 31/31、skew/governance/rejection 套件 16/16；前端 Vitest 79 files/672 tests 与 skew UI 定向 17/17；此前 T0 硬门合同定向 48/48；Trace candidate/duration 与 log predicate RED→GREEN | T0 133/133 逐案、TC-CODE/KEY/SKEW 的逐 ID 证据、G-OTEL-1 和跨系统权限 E2E 未齐；OJ-LOG-01 系统 ACL 无服务端用户可见集合；指标旧 KEY-09 判据已按 `00` R-10 修订 | 未准出 |
 | W3 Python 高码 | 当前 JAR r7 下 Jiuwen `create_deep_agent` + tool 真实业务切片 1/1；两个 lifecycle event、5 spans、`1250 units` 均到平台；随后 Chromium 3/3，Trace/Replay 页面可见同 session/trace | 五页面 log/metric/insight 同业务往返、完整 21 指标对账与客户 Collector G-OTEL-1 未验 | Trace/Replay 纵切片通过；整组未准出 |
-| W4 Java develop + Runtime 锁定版纵切片 | `agent-core-java` compile + OTel tests；Runtime 按 POM 精确 `.16`/branch `930` 完成 reactor compile/test-compile，并从源码构建 `.1.3` concurrency demo；`agent-solution` AgentCore 扩展对齐 `.16/.1.3`，full 367 tests/5 skipped、package BUILD SUCCESS；真实 HTTP 请求 200、同一 Runtime session→当前 JAR Trace/Replay API 及浏览器 1/1，Trace 4 spans、树/瀑布保留、outbox SENT；develop `.17` Workflow Trace list/detail 129ms、4-span/TOOL waterfall 证据继续保留 | 本地当前 backend 无排除全量 652/652。仍缺 producer system registration/身份归属、Runtime Trace 与 Replay 同一业务的正式 profile attribution、graph definition；Agent turn 不是业务 receipt；未完成 OJ-JAVA/OJ-E2E 全组准出 | `.16` 服务纵切片通过但相关专项 case 为局部证据；Finance receipt/92 条仍开放 |
+| W4 Java develop + Runtime 锁定版纵切片 | `agent-core-java` compile + OTel tests；Runtime 按 POM 精确 `.16`/branch `930` 完成 reactor compile/test-compile，并从源码构建 `.1.3` concurrency demo；`agent-solution` AgentCore 扩展对齐 `.16/.1.3`，full 367 tests/5 skipped、package BUILD SUCCESS；真实 HTTP 请求 200、同一 Runtime session→当前 JAR Trace/Replay API 及浏览器 1/1，Trace 4 spans、树/瀑布保留、outbox SENT；develop `.17` Workflow Trace list/detail 129ms、4-span/TOOL waterfall 证据继续保留 | 本地当前 backend 无排除全量 652/652。仍缺 producer system registration/身份归属、Runtime Trace 与 Replay 同一业务的正式 profile attribution、graph definition；Agent turn 不是业务 receipt；未完成 OJ-JAVA/OJ-E2E 全组准出 | `.16` 服务纵切片通过但相关专项 case 为局部证据；Finance receipt/94 条仍开放 |
 | W5 ReliableFact / Lifecycle | JDBC durable outbox 3/3 + scheduler retry 集成通过；Python SQLite outbox restart/retry 合同通过 | Finance Rail + `icbc_shanghai` SSE/receipt 业务 producer 与终态查询 transport 未接，不能宣称交易终态可靠链完成 | 部分通过 |
 | W6 页面复用 | Python 当前 JAR Chromium 3/3；Java develop core Workflow Trace list/detail 浏览器切片；agent-solution Java SessionEvent 回放对话框显示无正文的终态（105ms）；合成日志 OTLP→认证查询 API→现有 `/logs` UI 1/1 | Java develop Workflow trace 与 candidate SessionEvent 测试非同一个 Runtime `.16` 业务 run；运行视图缺 graph definition；总览/指标/日志/AI 洞察五页面同 Jiuwen 业务往返、窄屏与双系统权限隔离仍未完成；T0 UI 6 条也未逐项签核 | 局部 Trace/Replay/Logs 切片通过；整组未准出 |
 | W7 Studio 路线 A（二期） | `JdbcStudioTraceSource` + projector + `JdbcStudioProjectionStore` H2 fixtures 15/15，覆盖 cursor/mode/mask/detail retry/topology/status/restart/persistence | 当前无 Studio MySQL listener 或本地 Studio DB 文件；无真实只读连接、reader schedule/漂移告警及查询/UI 接线；Studio 前端不需改字段，本轮未修改 | 本地合同完成，生产阶段未完成 |
 | W8 AI 洞察 | 既有 governed insight 回归包含在 Maven/Vitest 全量绿灯 | OpenJiuwen trajectory/context evidence adapter、对应 finding 引用和全链 E2E 尚未施工验收 | 未准出 |
-| OpenJiuwen 92 / T0 133 | 实测专项 92/15（P0 62/P1 30）、T0 133/16（P0 82/P1 50/P2 1） | 自动化/合同切片已更新，但均未逐案签核；详见最新报告含 T0 16 组缺口表 | 未准出 |
+| OpenJiuwen 94 / T0 133 | 实测专项 94/15（P0 64/P1 30；0928 基线为 92/62，因 0929 新增 `OJ-JAVA-07/08` 上修）、T0 133/16（P0 82/P1 50/P2 1） | 自动化/合同切片已更新，但均未逐案签核；详见最新报告含 T0 16 组缺口表 | 未准出 |
 
 ---
 
@@ -253,7 +261,7 @@ W1 + W2 ─────────────────────→ W7 (P
 | ID | 事项 | 处理 | 状态 |
 |---|---|---|---|
 | OJP-1 | 旧双框架计划估算与七仓范围不完全一致 | 本计划成为 OpenJiuwen 主计划；旧计划保留跨框架顺序参考 | 已处理 |
-| OJP-2 | Studio 技术可行但期次已排后 | W7 明确二期；一期状态不得假亮 | 已处理 |
+| OJP-2 | Studio 技术可行但生产接入期次已排后；一期是否做原生探针曾待裁决 | 用户确认 W0a 后端/API-only 无 LLM 轨 A 纳一期，W7 生产仍二期；一期平台状态不得假亮 | 2026-09-29 已裁决，探针待执行 |
 | OJP-3 | AI 洞察仍在开发 | 只增加 evidence contract，不绕过当前 governed read 架构 | 已处理 |
 | OJP-4 | 生产代码存在在途修改 | 已按授权施工并保留此前用户脏改；未 `git add/commit/push`；后续变更继续按目标文件收敛 | 持续检查 |
 | OJP-5 | Rail+SSE 原写法绑定 finance/icbc | 提升为 Lifecycle Source + Terminal Outcome + Outcome Profile；两应用仅作首批验证 | 已处理 |
@@ -267,4 +275,4 @@ W1 + W2 ─────────────────────→ W7 (P
 | OJP-13 | Java Trace Run View 因无 graph definition 只显示“无图定义”，没有明确缺源状态 | 计划本地修改 `observability/frontend/src/components/trace-detail/GraphExecutionView.jsx` 与 `TraceSemanticViews.test.jsx`，显示 `WAITING_SOURCE · 上游未提供图定义`、保留瀑布/结构树且不推断路径 | 已用当前 JAR 浏览器确认；改动原因/文件已记录，等待用户对本地 UI 文案变更明确批准；当前未修改代码 |
 | OJP-14 | Java source SessionEvent 接入存在 adapter 版本与业务语义边界 | producer 默认关闭；可选 query/stream handler 仅记录 Agent turn `COMPLETED/FAILED` 与时长/trace ID，通过 SQLite 持久队列发至 SessionEvent endpoint；金融交易终态仍必须接公共 TerminalOutcomeAdapter/receipt，且 producer 必须登记 system attribution | 已对齐 Runtime `.1.3`/Core `.16` 并在实际服务完成 HTTP→Trace/Outbox→Replay UI 切片；扩展 367 tests/5 skipped。system attribution 与金融 receipt 仍开放 |
 | OJP-15 | 日志查询收到 `userId/sessionId` 却未进入 repository predicate；systemKey 过滤还缺服务端 system-scope ACL | 为用户/会话属性别名增加 H2 RED→GREEN 精确数据库谓词与 `applied_filters` 回显，且明确其不是授权；用合成 OTLP 补 authenticated query API→现有 `/logs` UI 交集 E2E；system-scope 必须后续由服务端用户可见系统集合授权，不能接受客户端参数自授 | OJ-LOG-02 H2 3/3 + API/UI E2E 1/1；当前工作树无排除 backend 652/652。真实 Jiuwen 同业务日志 E2E、OJ-LOG-01 与服务端授权集合设计仍开放；不改 Jiuwen 前端 |
-| OJP-16 | Runtime `.16` 应用显式构造默认 `JiuwenCoreAgentHandler`，扩展的缺省 bean 条件无法观测到这个 handler；直接替换又可能破坏 Agent 或用户子类 | Runtime 公开只读 `getAgent()`；agent-solution 增 opt-in 精确类 `BeanPostProcessor`，同一 Agent 实例交给 OTel decorator，custom subclass 原样通过；测试锁定对象 identity 和 subclass 不包裹 | Runtime `.16` 真服务 HTTP→Trace/SQLite outbox→Replay API/UI 通过；4-span 树/瀑布存在，outbox SENT；graph definition、producer system registration/identity、金融 receipt 与 92 条专项逐案验收仍开放；无 Jiuwen 前端改动 |
+| OJP-16 | Runtime `.16` 应用显式构造默认 `JiuwenCoreAgentHandler`，扩展的缺省 bean 条件无法观测到这个 handler；直接替换又可能破坏 Agent 或用户子类 | Runtime 公开只读 `getAgent()`；agent-solution 增 opt-in 精确类 `BeanPostProcessor`，同一 Agent 实例交给 OTel decorator，custom subclass 原样通过；测试锁定对象 identity 和 subclass 不包裹 | Runtime `.16` 真服务 HTTP→Trace/SQLite outbox→Replay API/UI 通过；4-span 树/瀑布存在，outbox SENT；graph definition、producer system registration/identity、金融 receipt 与 94 条专项逐案验收仍开放；无 Jiuwen 前端改动 |

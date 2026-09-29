@@ -2,10 +2,10 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.11 |
+| 版本 | v1.13（2026-09-29 新增 OJ-JAVA-07/08：并发父链与 I-13 装饰边界；专项基数 92→94） |
 | 日期 | 2026-09-28 |
-| 状态 | **Python current-JAR Trace/Replay 纵切片通过；Java develop current-JAR Trace list/detail API/browser slice 通过；Java Runtime `.16` concurrency demo 同业务 HTTP→Trace + SQLite SessionEvent outbox→Replay API/UI 纵切片通过（HTTP 200、4 spans、outbox SENT）；Java 扩展 367 tests/5 skipped + package BUILD SUCCESS；backend 无排除全量 652/652；OJ-LOG-02 repository 合同 3/3 与合成 OTLP→认证查询 API→现有 `/logs` UI E2E 1/1 通过。producer system attribution/intent unknown、Run View 无 graph definition、Agent turn 不是金融 receipt；92 条专项与共享 T0 仍未逐案验收** |
-| 规模 | **92 条 / 15 组；P0 62 / P1 30** |
+| 状态 | **Python current-JAR Trace/Replay 纵切片通过；Java develop current-JAR Trace list/detail API/browser slice 通过；Java Runtime `.16` concurrency demo 同业务 HTTP→Trace + SQLite SessionEvent outbox→Replay API/UI 纵切片通过（HTTP 200、4 spans、outbox SENT）；Java 扩展 367 tests/5 skipped + package BUILD SUCCESS；backend 无排除全量 652/652；OJ-LOG-02 repository 合同 3/3 与合成 OTLP→认证查询 API→现有 `/logs` UI E2E 1/1 通过。producer system attribution/intent unknown、Run View 无 graph definition、Agent turn 不是金融 receipt；94 条专项与共享 T0 仍未逐案验收** |
+| 规模 | **94 条 / 15 组；P0 64 / P1 30**（2026-09-29 新增 `OJ-JAVA-07/08`；旧值 92 条 / P0 62 为 0928 基线，历史记录不改） |
 
 > 一 ID 一行，无折叠编号。Studio 组属于二期；一期报告逐条标 `未执行-二期范围`，不得计通过。
 
@@ -107,6 +107,8 @@
 | OJ-JAVA-04 | 工作流/agent/team spans | semantic kind、父子树、瀑布均正确 | P0 |
 | OJ-JAVA-05 | Java 与 Python 等价 fixture | canonical query 关键字段等价，provenance 有差异 | P1 |
 | OJ-JAVA-06 | 只开启 Micrometer 运维指标 | AI 指标保持 WAITING_SOURCE，不以运维量点亮 | P1 |
+| OJ-JAVA-07 | 同一 handler/rail 实例并发 ≥2 个 sibling 请求（不得为规避而串行执行） | 各 trace 的 root span 父子链互不交叉；列表 E2E 耗时不被兄弟请求污染；若启用上游 agent-core-java@0.1.16 的 OtelRail 单例（OtelRail.java:65 以实例字段存 root span），须显式标记该已知并发缺陷并给出规避配置，禁止用串行执行冒充通过 | P0 |
+| OJ-JAVA-08 | 遥测/SessionEvent 开关关闭与开启 × 默认 handler 与自定义子类 | 开关关闭时不装饰；开启时仅装饰精确默认类 JiuwenCoreAgentHandler，经只读 getAgent() 取回同一 Agent 实例（对象 identity 断言）；自定义 handler 子类原样通过、不被包裹；对应 00 §3 I-13 | P0 |
 
 ## 十、公共生命周期与终态路线（OJ-LIFE）
 
@@ -119,7 +121,22 @@
 | OJ-LIFE-05 | headers/query/path/body 含秘密 | 通用 terminal adapter 治理后无明文，必要传播字段仍可用 | P1 |
 | OJ-LIFE-06 | 先失败重试后成功且存在空壳工具函数 | 失败 attempt 可见、最终会话成功；工具空壳不重复计数，指标分子分母正确 | P1 |
 
-## 十一、Studio 路线 A（OJ-STUDIO，二期）
+## 十一、Studio 路线 A（一期后端探针；OJ-STUDIO 六条仍属二期生产）
+
+> 2026-09-29 用户裁决：一期锁 1 选后端-only（不构建/启动 Studio 前端，含 `vite dev`），锁 2 选无 LLM 轨 A。下表八个 `SP-*` 是**前置探针检查点，不计入 OJ 94 条正式专项 ID**，只能产生 `BACKEND_PROBE_PASS/FAIL/BLOCKED`；即使全过，也不得签“Studio 原生前端 E2E”或二期 `OJ-STUDIO-01..06`。每项留后端版本、命令/退出码、脱敏请求响应、源 DB 只读查询/日志与相关 ID；不在证据中存密钥/PII 明文。
+
+| 检查点（非 OJ 用例 ID） | 后端轨 A 输入/步骤 | 必须断言与证据 |
+|---|---|---|
+| SP-A | 隔离 SQLite/Chroma 启动原版 Studio 后端；检查进程与端口 | 健康与版本明确；无 Studio 前端/`vite dev`/build 进程；记录资源峰值和失败日志 |
+| SP-B | 用测试身份认证，经 multipart 文件 + `space_id` 导入修正后的无 LLM DSL；另试未认证/缺 `space_id` | 正例返回 workflow/version，新 node ID 与 edges/refs 一致；负例被拒；JSON 结构自检不能代替导入成功 |
+| SP-C | 检查轨 A HTTP 节点与测试服务，仅允许本地只读 fixture；若用 `/api/bank/chat` 补 `sessionId`/鉴权/SSE 解析 | 无真实转账/客户副作用，无密钥明文；错误 session/鉴权有明确失败，不能因 HTTP 200 推断交易成功 |
+| SP-D | 后端执行条件为真的输入 | fixture 收到一次合法只读请求；执行 trace/detail 含对应实际节点/边与终态，记录 run/trace/session 关联 |
+| SP-E | 后端执行条件为假的输入 | 不触发真分支 HTTP；实际节点/边与 SP-D 区分，不能用“IF 节点存在”或 span 时间排序冒充实走路径 |
+| SP-F | 建 evaluation task、启动 run、读取 result 并与 SP-D/SP-E 源 trace 对账 | result 与源 trace、workflow 版本稳定关联；随机/覆盖 trace ID 导致无法 join 则 FAIL，不用 pattern validator 的路由存在性代签 |
+| SP-G | 只读查 `trace_summary/trace_detail` 的 mode/status、parent、正文截断标记/PII | 两次运行各有可追溯记录；mode=0 不进入生产指标；源侧截断显式记录，证据不泄露 PII |
+| SP-H | SSE 客户端断连、错误鉴权/错误节点输出各一次 | 真实终态/失败原因可辨，重复请求不伪造成功或交易 receipt；失败保留可复测日志与相关 ID |
+
+> 二期正式用例执行注（不新增/删减 OJ ID）：`OJ-STUDIO-01` 的 Agent mode=1 只验证过滤器，不能替代 workflow 发布 mode=1；`-03/-05/-06` 增查同一 row 的 `running→finish/error` 更新与重启复访；`-04` 须核 `(space_id,business_id,business_version)` 静态 DSL 与实际节点/边，禁止从 span 顺序猜；`-02` 包含源侧截断标记与二次 PII 掩码。二期仍须生产同构源 DB→共享查询/API/UI/ACL 证据。
 
 | ID | 前置/步骤 | 预期 | 级 |
 |---|---|---|---|
@@ -190,13 +207,13 @@
 | OJ-SESSION | 6 | 4 | 2 |
 | OJ-LOG | 6 | 4 | 2 |
 | OJ-PY | 6 | 4 | 2 |
-| OJ-JAVA | 6 | 4 | 2 |
+| OJ-JAVA | 8 | 6 | 2 |
 | OJ-LIFE | 6 | 4 | 2 |
 | OJ-STUDIO | 6 | 4 | 2 |
 | OJ-SEC | 6 | 4 | 2 |
 | OJ-INSIGHT | 6 | 4 | 2 |
 | OJ-E2E | 8 | 6 | 2 |
 | OJ-SINK | 6 | 4 | 2 |
-| **合计** | **92** | **62** | **30** |
+| **合计** | **94** | **64** | **30** |
 
 一期核心准出：除 OJ-STUDIO 6 条按二期范围明确未执行、未选择 W5B 时 OJ-SINK 6 条按可选能力明确未执行外，其余当期 P0 全绿；共享 T0 当期 P0 全绿；G-BOM/G-T0/G-QUERY/G-PY/G-JAVA/G-LIFE/G-UI 通过。声明支持 external sink 时，OJ-SINK 全部纳入且 G-SINK 通过；二期追加要求 OJ-STUDIO 全绿并重跑 OJ-TOPO/OJ-SEC/OJ-E2E 受影响项。

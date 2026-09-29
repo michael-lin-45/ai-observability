@@ -95,7 +95,7 @@ src/components/trace-detail/
 | `err` | `statusCode`/`outcome` ∈ {ERROR, ERR, FAILED} | 错误态最高视觉优先级 |
 | `stream` | `attributes['gen_ai.response.stream']` 或 GEN_AI 默认按属性缺失=false | 流式标记 |
 | `ttft` | `attributes['gen_ai.response.time_to_first_chunk']`（ms 数值） | 模型首 token（禁裸词 TTFT 文案） |
-| `model` | `attributes['gen_ai.request.model'] || attributes['gen_ai.response.model']` | 与老代码同键 |
+| `model` | 优先 `attributes['gen_ai.request.model']`，缺失则回退 `attributes['gen_ai.response.model']` | 与老代码同键 |
 | `name` | `getSpanPresentation(span).title`（老代码标题推导） | 中文优先展示名 |
 | `grp` | GRAPH_NODE 循环：同 `nodeId` 且时间连续的 ≥2 个节点 → `grp:<nodeId>` | 循环聚合/轮次 TAB |
 | `attrs` | `safeAttributeEntries(attributes)`（白名单 + 脱敏） | 属性页签 |

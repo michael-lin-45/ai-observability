@@ -9,7 +9,7 @@
 | 施工位置 | 新目录 `adapters/langchain-py/`、`demo/credit-mall-langchain/` + `observability/otel-collector/` + 前端 `tvdModel.js` / `InspectorPanel.jsx` / `SessionViewerPage.jsx` + `TraceQueryService.normalizeSpanKind` + `recording-rules.yml` |
 | 不动 | `src/main/java/com/mobileagent/**` 手机银行业务侧不动。平台侧只改 §D 列出的共享判定，不新增框架专有指标名常量 |
 | 证据口径 | LangChain 系结论出自官方文档 + PyPI wheel 解包（langgraph 1.2.9 / langsmith 0.9.8、0.13.0 / langchain-core 1.6.4），**行号为 wheel 内路径**，施工首日以锁定的 `requirements.lock` 复核 |
-| 状态 | 适配包与 `demo/credit-mall-langchain` 已落地离线契约。LC-Q1～Q4 未批复 |
+| 状态 | 适配包与 `demo/credit-mall-langchain` 已落地离线契约，2026-09-29 加锁定 SDK 的载体级局部运行；尚无 Collector/平台/页面 E2E。LC-Q1～Q4 未批复 |
 
 > 施工前读 `00` 与 `60`。口径冲突以 `60` §0 为准，其次 `55`/`56`/`57`。
 
@@ -80,7 +80,7 @@ def emit_turn_completed(...):    ...
 
 | 字段 | LangGraph 取值 |
 |---|---|
-| `session_id` | `config["metadata"]["session_id"]`（★ **不是** `langsmith.trace.session_id`，LC3） |
+| `session_id` | `config["metadata"]["session_id"]`（★ **不是** `langsmith.trace.session_id`，LC3）；缺失时**拒发并记告警/台账**，不生成公共 `UNKNOWN` 会话 |
 | `turn_id` / `sequence` | 每次 `invoke/astream` 一个 turn；同 session 内单调递增 |
 | `trace_id` | 当前 OTel traceId（一次 run 一个，HITL 恢复会是新值） |
 | `graph_run_id` | 根 run_id |
@@ -103,11 +103,13 @@ JOIN_KEY = ("thread_id", "checkpoint_ns", "task_id")   # 均来自 langsmith.met
 ### A4 拓扑采集器（#5，P12 的首个真实消费方）
 
 ```python
-def report_topology(app, system_key, graph_id):
-    g = app.get_graph(config=None, xray=True)        # main.py:845；xray 递归展开子图
-    doc = g.to_json(with_schemas=False)              # Edge.conditional 标记条件边（graph.py:266,288）
-    assert_all_conditional_edges_declared(doc)        # ★path_map/类型标注缺失 ⇒ 抛错（LC9）
-    return topology_port.upsert(system_key, graph_id, "static_api", json.dumps(doc), revision=next_rev())
+def report_topology(app, system_key, graph_id, conditional_routes):
+    # TopologyReporter 内部调用 app.get_graph(xray=True).to_json()。
+    # 锁定版实测 JSON 仅留 conditional=true，不带源 path_map；发布清单必须另传。
+    # 逐条条件边核对 target，缺失/过期 ⇒ 抛错（LC9）；同载荷跳过 upsert。
+    return TopologyReporter(topology_port).report_app(
+        app, system_key, graph_id, conditional_routes=conditional_routes
+    )
 ```
 
 - **revision 单调**：同一 `graph_id` 每次发布 `revision+1`，读侧取最大；
@@ -125,7 +127,7 @@ KEYS = ["langgraph_step","langgraph_node","langgraph_triggers","langgraph_path",
 |---|---|---|
 | `langgraph_step` / `node` | int / str | 直取；`node` 可重名 ⇒ 节点身份用 `(step, node, checkpoint_ns)` |
 | `langgraph_triggers` / `path` | **Python repr 元组字符串**，如 `"('__pregel_pull__', 'node_a')"` | 受限解析器（`56 §B3`）；**禁止 `json.loads`、禁止 eval**；失败回落原串 + 记 `VALUE_FORMAT_FALLBACK` |
-| `langgraph_checkpoint_ns` | `"父图|子图:task_id"`（`NS_SEP="\|"`、`NS_END=":"`） | 层级判定**首选**此键 `split('\|')`，span parent 仅辅证（LC5） |
+| `langgraph_checkpoint_ns` | 形如"父图&#124;子图:task_id"（层级分隔符为竖线 `NS_SEP`，段尾为冒号 `NS_END`） | 层级判定**首选**此键按竖线切分（`NS_SEP`），span parent 仅辅证（LC5） |
 
 ### A6 业务事件与日志通道（#4/#7）
 
@@ -222,7 +224,7 @@ service:
 | 编码规范 | 所有 `add_conditional_edges` **必须**传 `path_map`（LC9）；所有节点带 `metadata={"session_id","user_id","turn_id"}` |
 | 双模 | `FAKE_LLM=1` 用官方 fake（确定性、离线、CI）；`FAKE_LLM=0` 真模（token/时延/并发）。fake 轨**跳过** token 断言（PL-1） |
 | canary | 每个形态至少注入 1 条含手机号/卡号的正文，用于 SEC 组；订单号类 19 位数字用于"不误掩"反向断言 |
-| RAG 与业务事件 | 必接 1 条检索节点 + 8 个 `credit_*` 事件（否则 QLT/BUS 族全空，二期白测——`57 §9 LC-Q2`） |
+| RAG 与业务事件 | 目标形态需 1 条检索节点 + 8 个 `credit_*` 事件；**LC-Q2 未批复**，当前不接 RAG，相关用例标未执行。8 个事件只作未映射字典，不能算业务通道已验 |
 | 依赖 | `requirements.lock` 与 profile 的 `requires_versions` 一致；CI 校验二者不匹配即失败 |
 
 ---
@@ -270,3 +272,5 @@ service:
 | DD-L7 | 审核：内核「零改动」、`SessionReplayPage`、积分事件占用 `BUS-012`、未识别 span 全部进瀑布 | 已按 `60` 改：共享判定必改；页面是 `SessionViewerPage`；业务事件不占用手机银行漏斗 ID；未识别 kind 留在树上、不进瀑布 | 已改（v1.1） |
 | DD-L8 | `GraphTopologyStore.upsert` 每次调用 `revision+1`。TOP-07 要求图未变时不产生新行 | 幂等做在 `TopologyReporter`：载荷相同则不再调用 port。store 本身仍递增 | 已记录 |
 | DD-L9 | `AGT-020/021/022` 不在 96 条目录，写入 profile 会导致启动失败 | `langchain-v1` 不引用这三项。MET-08 标阻塞，不用别的 ID 顶替 | 未批复目录前保持 |
+| DD-L10 | 锁定 `langgraph==1.2.9` 的真实图 JSON 只有 `conditional=true`，不保留原 `path_map`；原 `StateGraph(dict)` 在 `Send` 并发与拓扑展开时报 `INVALID_CONCURRENT_GRAPH_UPDATE`，无 checkpointer 无法恢复 HITL | `graph_app.py` 改为字段级 `TypedDict` + `Annotated` reducer，子图仅输出权益字段并启用 `InMemorySaver`；`TopologyReporter.report_app` 接显式发布路由清单并逐边核对。`test_live_langgraph.py` 在锁定依赖下验证，结果只属于本地 SDK/port 层，不代表 graph_topology DB/UI 通过 | 本地修复已验；平台 E2E 待验 |
+| DD-L11 | 原 SessionSink 缺业务 `metadata.session_id` 时发字面 `UNKNOWN`，不同无身份会话可能被误合并 | 拒发并记告警；继续拒绝 `langsmith.trace.session_id`（project），不推断替代键。现有 SES-02 离线契约更新，平台拒收/台账与查询仍待真实链路验证 | 本地修复已验；平台 E2E 待验 |
