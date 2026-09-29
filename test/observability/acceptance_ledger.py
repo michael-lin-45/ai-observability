@@ -40,6 +40,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
+# 账本要当提交前检查用：GBK 控制台下打印 ✓/⊙ 会先崩在编码上，判据反而看不到
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 # ---------------------------------------------------------------------------
 # 常量：三套基数与用例文件（相对仓库根）
 # ---------------------------------------------------------------------------

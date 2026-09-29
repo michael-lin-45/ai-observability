@@ -79,7 +79,7 @@
 
 | ID | 前置/步骤 | 预期 | 级 |
 |---|---|---|---|
-| OJ-LOG-01 | 按 systemKey 查询两系统混合日志 | 仅返回授权系统，不回退全集 | P0 |
+| OJ-LOG-01 | 日志查询（属**列表/聚合类**，空值语义按 `00` R-41/I-14） | 传 `systemKey` 时只返回该系统；不传时返回**授权集合内的全部系统**且逐行带 `system_key`；显式传越权或未知 key 一律拒绝，**客户端参数不得越过服务端授权集合** | P0 |
 | OJ-LOG-02 | 对 `attributes` 中已登记 user/session aliases 做精确双条件筛选；用同值子串近似项与 `%/_/!` 字面值做反例 | repository 以数据库谓词执行（user/session 维度 AND、别名 OR、转义 LIKE 通配符），分页总数与结果一致，`applied_filters` 回显规范化非空过滤；VO 不暴露原始 attributes | P0 |
 | OJ-LOG-03 | 审计日志携带 trace/session | 可从日志跳转正确 trace/session 且不跨系统 | P0 |
 | OJ-LOG-04 | 日志 message/attributes 含四类 PII | 入库、查询、Redis 摘要无明文 | P0 |

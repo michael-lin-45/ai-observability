@@ -18,6 +18,11 @@ import glob
 import re
 import sys
 
+# 本脚本要当提交前检查用：GBK 控制台打印中文会先崩在编码上，判据反而看不到
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 SPLIT = re.compile(r"(?<!\\)\|")
 SEPARATOR = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
 

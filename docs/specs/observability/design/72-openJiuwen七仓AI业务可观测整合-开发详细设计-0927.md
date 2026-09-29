@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.15（2026-09-30 新增 §N B1 施工级详设；§L 完成口径基数订正 92→94；OJD-51） |
+| 版本 | v1.16（2026-09-30 二批：§F4 与 §N.2.2/N.2.4/N.2.5 按 `00` R-41 **二分口径**订正空 `systemKey` 语义，并更正对 `55` 的章节指针（实为 §6/§8，非 §5.3）；v1.15 = 新增 §N B1 施工级详设、§L 完成口径基数订正 92→94、OJD-51） |
 | 日期 | 2026-09-28 |
 | 状态 | **已获施工授权；Python Trace/Replay、Java develop Workflow Trace list/detail、Java Runtime `.16` 真实服务请求→Trace + SQLite outbox SessionEvent→Replay API/UI 均有本地证据；Runtime `.1.3` / Core `.16` 请求 HTTP 200，同 session Trace/Replay 各 1 条，Trace 4 spans、树/瀑布可见，outbox SENT。agent-solution AgentCore 扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地 backend 无排除全量 652/652、Vitest 672/672；单位换算/指标对账回归 31/31、时钟/拒收回归 16/16，前端 skew 定向 17/17。Handler 装饰只匹配精确默认类并保持同一 Agent，自定义子类不包裹。Runtime Run View 仍无 graph definition、WAITING_SOURCE 展示修复待确认；producer 尚未登记、user/system/intent 归属 unknown；Agent turn 不等于业务 receipt。日志筛选 H2 3/3 + 合成 `/logs` API/UI E2E 1/1；system-scope ACL、Finance Rail-SSE、Studio 生产 DB/query 接线及完整 94/T0 逐案验收仍未完成** |
 | 上位设计 | `71-openJiuwen七仓AI业务可观测整合-总体设计-0927.md` |
@@ -323,7 +323,8 @@ AI 洞察只能通过 `MetricQueryPort` 和 read-only evidence snapshot 读指�
 ### F4. API 兼容
 
 - 既有响应字段不删除；新增 `capabilityStatus/reasonCode/evidenceRef/producerFlavor` 为可选字段。
-- 旧客户端未传 `systemKey` 时按授权默认系统处理，不得返回所有系统。
+- 旧客户端未传 `systemKey` 时**按调用类型二分**（★2026-09-30 主人裁决，见 `00` R-41 与 `00 §3` I-14）：**列表/聚合类**（大屏、指标曲线、Trace 列表、会话列表、日志查询、告警列表）取**授权可见系统全集**，跨系统结果逐行带 `system_key`，响应新增 `applied_systems` 回显实际范围；**详情/深链类**（Trace 详情、会话详情与回放、对象级读取，URL 已带 `traceId`/`sessionId`/`logId`）**不存在"默认系统"**，按对象 ID 定位后做**对象级授权**，无权返回 **404 而非 403**（防枚举；审计仍记真实拒绝原因，I-10）。服务端**不得实现"默认系统"兜底**，前端的默认选中属会话偏好、必须总是显式传参。两类共用：`systemKey` 参数只能收窄、不得扩大授权集合。
+  （★原表述"未传时按授权默认系统处理，不得返回所有系统"**作废**：方向对详情类成立，但对列表/聚合类是一刀切，会把大屏与多系统总览锁死在单系统；`55 §6` 已同批按二分改写。）
 - deep link 带复合身份；旧 `sessionId` 唯一命中才 302 到新地址，多命中返回冲突选择而非任选。
 
 ### F5. 可选 Langfuse/Tempo Trace Sink
@@ -601,13 +602,13 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 
 **N.2.1 存储与解析**：新增 `obs_user_system_scope(user_id, system_key, granted_by, created_at)`，或改按角色维度 `obs_role_system_scope`——**先二选一，不许长期并存两套真值**。`SystemScopeService.visibleSystemKeys(AuthUser)` 规则：管理员角色取目录全集；其余取授权集合；**集合为空 = 什么都不给**（不是全给）；为空时 API 层返回 403 并落 `ACCESS_DENIED`，不得返回空列表伪装"这系统没数据"（I-10 可归因）。
 
-**N.2.2 交集落点**：所有查询 predicate 必须 `AND system_key IN (授权集合)`；`systemKey` 请求参数只能**收窄**范围，越权即 403（R-41）。改造清单（6 controller + 5 service + 4 repository）：`LogQueryController/LogQueryService`（补参数与谓词）、`TraceQueryController/TraceQueryService`、`SessionController/SessionService`、`MetricsQueryController`（未传时从"跳过过滤"改为"取授权默认系统"）、`MetricRejectionController`（补 `@PreAuthorize` 与交集）、`InsightController`（证据快照按系统分域）、`SpanRepository`、`LogRepository`、`MetricFactRepository`、`SessionRepository`（与 N.1 同一批签名）。
+**N.2.2 交集落点**：所有查询 predicate 必须 `AND system_key IN (授权集合)`；`systemKey` 请求参数只能**收窄**范围，**显式**越权即 403。**空值语义按 `00` R-41 / I-14 二分**：列表/聚合类空值 = 授权集合的**全集**，跨系统结果逐行带 `system_key`、响应回显 `applied_systems`；详情/深链类先按对象 ID 取行，再校验该行 `system_key` 是否落在授权集合内，**无权返回 404**（防枚举）并在审计记真实拒绝原因。改造清单（6 controller + 5 service + 4 repository）：`LogQueryController/LogQueryService`（补参数与谓词，属列表类）、`TraceQueryController/TraceQueryService`（列表走授权全集 + 回显，详情走对象级授权）、`SessionController/SessionService`（`SessionController.java:34` `listSessions` 属列表类、`:61-63` `getSessionDetail` 属详情类，正好是二分的两个面）、`MetricsQueryController`（未传时从"跳过过滤"改为"取**授权集合内的全集**"并回显 `applied_systems`，**不得实现成"默认系统"**）、`MetricRejectionController`（补 `@PreAuthorize` 与交集）、`InsightController`（证据快照按系统分域）、`SpanRepository`、`LogRepository`、`MetricFactRepository`、`SessionRepository`（与 N.1 同一批签名）。
 
 **N.2.3 审计与角色**：越权尝试落 `ACCESS_DENIED`（actor + 被拒 systemKey + 服务端 request_id + 客户端身份），与 `41 §11`、`42 §10` 同构；AUDITOR 只读；权限码真值仍以 `PermissionCodes.java` 与 `41 §6.2` 为准（`00 §1`）。
 
-**N.2.4 兼容性论证**：存量单系统 Demo 不受损——授权集合恰好只含 `mbank-demo`，逐条结果不变（`T0-2` 对账硬门）。这是 R-41 默认拒绝在单系统下的等价形态，**不是靠"回退全集"拿到的**；`55 §5.3` 已按此改写并加失效标记。
+**N.2.4 兼容性论证**：存量单系统 Demo 不受损——授权集合恰好只含 `mbank-demo`，列表类空值取该集合（即该系统）、详情类按对象自身 `system_key` 判定，逐条结果不变（`T0-2` 对账硬门）。这是 `00` R-41 二分口径在单系统下的等价形态，**既不靠"绕过授权返回库内所有系统"、也不靠服务端"默认系统"兜底**；`55 §6`（API 与前端影响）与 `55 §8`（兼容性与回滚）已按此改写并给两版旧措辞加失效标记。⚠️ 指针更正：`00` R-41 首版与本节原版把 `55` 的落点写成"§5.3 / §5"，实测 §5 是数据模型变更清单、§5.3 是 `upstream_system_code`，与空值语义无关（`55 §11` D-10 记录）。
 
-**N.2.5 验收判据**：`OJ-LOG-01`（跨系统日志）、`OJ-SEC` 组跨五 API 越权负例、`OJ-IDENT-02`、`71 §11` OJ-V2/OJ-V8、G1/G2 门禁；`TC-SYS` 全组与 `TC-QRY`。
+**N.2.5 验收判据**：`OJ-LOG-01`（跨系统日志）、`OJ-SEC` 组跨五 API 越权负例、`OJ-IDENT-02`、`71 §11` OJ-V2/OJ-V8、G1/G2 门禁；`TC-SYS` 全组与 `TC-QRY`。★0930 补：二分新增的两条判据——**列表/聚合类跨系统结果必须逐行带 `system_key` 且响应回显 `applied_systems`**、**详情/深链类越权必须 404 而非 403 且审计记真实原因**——现有 T0/OJ 用例集里**没有对应 ID**，补用例会动 T0 的 133 基数 ⇒ **挂账待主人单独批准**（`55 §11` D-10、`00 §6` 0930 二批记录），本批不把它写成既有用例的覆盖。
 
 ### N.3 顺序与门禁（防返工）
 
