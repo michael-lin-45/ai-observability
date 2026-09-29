@@ -4,10 +4,12 @@
   "source_snapshot": {
     "repository": "jiuwenswarm",
     "branch": "dev-stable",
-    "commit": "c5f8031226e29a4f10ea9e52999719d488839f5e",
+    "commit": "13178e69f4b97083c85a63a50bc00671e64329af",
     "version": "0.2.3",
     "path": "jiuwenswarm/telemetry/metrics.py",
-    "evidence": "docs/specs/observability/design/70-openJiuwen可观测取证总集-0927.md §2.5 B2"
+    "evidence": "docs/specs/observability/design/70-openJiuwen可观测取证总集-0927.md §2.5 B2",
+    "reverified_at": "2026-09-29",
+    "reverify_method": "内容树复核：原记 commit c5f8031226e29a4f10ea9e52999719d488839f5e 已被上游 force-push 移出 dev-stable 历史（git merge-base --is-ancestor origin/dev-stable c5f80312 ⇒ rc=1，属幽灵提交）。实测 `git diff c5f80312 origin/dev-stable -- jiuwenswarm/telemetry/metrics.py` 输出为空 ⇒ 该文件逐字节无变化（272 行 / 21 条指标），故 source_metric_rows=21 与全部 disposition 结论跨 force-push 稳定，仅 commit 指针更新。复算命令：git -C jiuwenswarm diff <old-sha> origin/dev-stable -- jiuwenswarm/telemetry/metrics.py"
   },
   "mapping_summary": {
     "source_metric_rows": 21,

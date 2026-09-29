@@ -3,12 +3,12 @@
 | 项 | 值 |
 |---|---|
 | 文档类型 | 测试方案（`docs/tests/observability/`） |
-| 版本 | v1.0 / 2026-09-22 |
+| 版本 | v1.1 / 2026-09-29（保留 2026-09-22 基线） |
 | 被测设计 | `57`（总体）+ `58`（详设）+ 一期交付的 T0 能力（`55`/`56`） |
 | 用例清单 | 同目录 `LangChain与LangGraph适配-测试用例-0922.md`（**140 条 / 14 组**，达 `plan §6` ≥120 下限） |
 | 对应计划 | `docs/plans/LangChain系与openJiuwen双框架适配实施计划-20260922.md` T1-T4、G-L1~G-L5 |
 | 前置 | 一期 G1/G2 已过（多系统并存、profile 机制、台账、档④ 掩码、拆列与失败降级）。`57` §9 的 LC-Q1～Q4 **仍待批复**；未批复项按方案 §10 标「未执行」，不得当成已批 |
-| 状态 | 未执行；报告未生成 |
+| 状态 | 已有 2026-09-22 离线契约报告及 2026-09-29 本地锁定 SDK 增量；**140 条未逐案准出**，Collector/平台/五页面 E2E 尚未验收 |
 
 > 不预填"通过"。未跑项在报告中写"未执行 + 阻塞原因"，不得空缺、不得以"未覆盖即通过"处理。
 
@@ -29,8 +29,8 @@
 
 | 组件 | 版本/来源 | 备注 |
 |---|---|---|
-| LangChain 系 | `requirements.lock`：langgraph 1.2.9 / langsmith 0.9.8、0.13.0 / langchain-core 1.6.4 | 与 profile `requires_versions` 一致（CFG-09 断言） |
-| 载体 | `demo/credit-mall-langchain`（主版 + `variants/plain_chain`） | 5 种路径形态 + RAG 节点 + 8 个 `credit_*` 事件 |
+| LangChain 系 | `requirements.lock`：langgraph 1.2.9 / langsmith 0.13.0 / langchain-core 1.6.4 | 当前锁只含这三个直接依赖；历史轮曾取证 langsmith 0.9.8，但它不是本轮运行版本；与 profile `requires_versions` 一致（CFG-09 断言） |
+| 载体 | `demo/credit-mall-langchain/graph_app.py`（主版）+ `chain_app.py`（真实 `RunnableSequence` 对照） | 本地 SDK 可跑条件边/`Send`/interrupt/子图；RAG 因 LC-Q2 未批复不接，8 个 `credit_*` 事件仅字典未映射，不等于业务通道通过 |
 | 双模 | `FAKE_LLM=1` 离线确定性；`=0` 真模型 | **两轨都必须跑**，各覆盖用例见 §7 |
 | 平台 | 一期已交付形态（`55`/`56`） | Collector 0.156.0 / Prometheus 3.14 / H2(MySQL 模式) / Redis db6 |
 | 注册 | `obs_system` 一行（`resource_service_names=["credit-mall-lc-agent"]`）+ `obs_system_producer` + `langchain-v1.yaml` | 缺任一 ⇒ 全落 `UNKNOWN`（CFG-03 反向用例） |
@@ -40,10 +40,10 @@
 
 | 层 | 手法 | 说明 |
 |---|---|---|
-| L1 单元（Python） | recorder 计数/token 跳过逻辑、repr 解析、HITL 关联器、拓扑 revision | `adapters/langchain-py/tests/` |
+| L1 单元（Python） | recorder 计数/token 跳过逻辑、repr 解析、HITL 关联器、拓扑 revision；**必须另跑锁定 SDK 的真实 `get_graph(xray=True)`、`Command(resume)`、并发 `Send` 与纯 LangChain Runnable**，不可用源码 AST 断言代替 | `adapters/langchain-py/tests/test_contracts.py` + `test_live_langgraph.py`；后者缺 SDK 时 skip 不构成通过 |
 | L2 单元（Java） | profile 加载校验（`reject` 键、forbidden 冲突）、`GraphTopologyPort` upsert | 复用 `56 §B4` 用例族 |
 | L3 接口 | `/api/v1/sessions/events`、业务事件入口、`/v1/*` 与 `/api/v1/*` 双 OTLP 入口 | LangSmith 是 proto-http，验证我方入口兼容 |
-| L4 E2E | Demo → Collector → 中台 → 前端四页 | Playwright + 剧本 |
+| L4 E2E | Demo → Collector → 中台 → 现有总览/指标/会话/链路/日志五页面 | Playwright + 剧本；L1 通过不替代本层 |
 | L5 对账 | recorder ↔ span 属性 ↔ 我方 `metric_fact` 三方逐指标比对 | 主证据，产出矩阵 CSV |
 | L6 回归 | 一期双系统 + 96 条目录 + 既有 E2E | 防互相打坏 |
 
@@ -52,7 +52,7 @@
 - **PL-1（必须先实测再定案）**：fake LLM 是否产 `usage_metadata`。首日实测并写入本节；若否 → token 组（MET-04~07）**只跑真模轨**，报告写"离线未覆盖"，**不得**用 fake 轨产 0 值冒充通过。
 - **5 种路径形态样本**：顺序 / 条件边（积分足与不足两条）/ `Send` 扇出（3 商品并行）/ `interrupt` 中断-恢复 / 子图嵌套。每种至少 3 次重复以覆盖并发先后不可判定情形。
 - **canary**：每条正文含 1 个手机号 + 1 个卡号 + 1 个 19 位订单号 + 1 个姓名（后者两个必须**不被掩**）。
-- **拓扑过近似样本**：故意造一条未写 `path_map` 的条件边，断言 `58 §A4` 的 `assert_all_conditional_edges_declared` **抛错**（LC9）。
+- **拓扑过近似样本**：锁定版真实 `get_graph(xray=True).to_json()` 只有 `conditional=true`，不含源 `path_map`；发布清单必须显式给 `conditional_routes` 并逐边比对。故意删一路或声明错误 target，断言 `ConditionalEdgeUndeclared`（LC9），不可从节点顺序推断已走路径。
 
 ## 5. 量化判据
 

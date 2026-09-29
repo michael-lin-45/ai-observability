@@ -112,6 +112,14 @@ SUITES["oj"] = _spec(
     id_layout="qualified",
     qualified_prefix="OJ",
 )
+SUITES["sp"] = _spec(
+    "sp",
+    "Studio 一期后端轨 A 探针（不作生产准出）",
+    "openJiuwen七仓AI业务可观测整合-测试用例-0927.md",
+    expected_cases=8,
+    expected_groups=1,
+    id_layout="probe",
+)
 SUITES["t0"] = _spec(
     "t0",
     "共享 T0（多系统并存）",
@@ -230,7 +238,16 @@ def scan_suite(spec: SuiteSpec) -> SuiteScan:
 
     text = spec.case_file.read_text(encoding="utf-8", errors="replace")
 
-    if spec.id_layout == "qualified":
+    if spec.id_layout == "probe":
+        # Studio 一期后端轨 A 探针：ID 形如 `SP-A`，无 P0/P1 分级，判定词是 BACKEND_PROBE_*
+        probe_re = re.compile(r"^SP-[A-Z]$")
+        candidates = []
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            cell = _first_table_cell(line)
+            if cell is None or not probe_re.fullmatch(cell):
+                continue
+            candidates.append((lineno, [cell], line))
+    elif spec.id_layout == "qualified":
         qualified_re = re.compile(
             rf"\b({spec.qualified_prefix}-[A-Z0-9]+-\d{{2}})\b"
         )
@@ -309,7 +326,12 @@ def scan_suite(spec: SuiteSpec) -> SuiteScan:
 # 渲染
 # ---------------------------------------------------------------------------
 
-_VERDICTS = ("PASS", "FAIL", "BLOCKED", "NOT_RUN", "SKIP")
+#: 正式用例与 Studio 探针的判定词表分开声明：探针只能产 `BACKEND_PROBE_*`
+#: （见用例 §十一 的前置声明），若只收 PASS/FAIL，守卫会把探针结论当"未填"丢掉
+_VERDICTS = (
+    "PASS", "FAIL", "BLOCKED", "NOT_RUN", "SKIP",
+    "BACKEND_PROBE_PASS", "BACKEND_PROBE_FAIL",
+)
 
 #: 账本数据行的 11 列：序号/ID/组/级/判定/证据/命令/缺陷/阻断原因/解除条件/复测时间
 _LEDGER_COLUMNS = 11
@@ -376,10 +398,17 @@ def render_suite(scan: SuiteScan) -> str:
         "> **本文件由 `test/observability/acceptance_ledger.py` 生成骨架，"
         "判定列由逐案执行时填写。**"
     )
+    if spec.id_layout == "probe":
+        verdict_vocabulary = (
+            "> **判定只允许 4 个值**：`BACKEND_PROBE_PASS` / `BACKEND_PROBE_FAIL` / "
+            "`BLOCKED` / `NOT_RUN`。"
+        )
+    else:
+        verdict_vocabulary = "> **判定只允许 5 个值**：`PASS` / `FAIL` / `BLOCKED` / `NOT_RUN` / `SKIP`。"
     out.append(">")
     out.append(
-        "> **判定只允许 5 个值**：`PASS` / `FAIL` / `BLOCKED` / `NOT_RUN` / `SKIP`。"
-        "其中 `BLOCKED` 必须填「阻断原因」与「解除条件」；"
+        verdict_vocabulary
+        + "其中 `BLOCKED` 必须填「阻断原因」与「解除条件」；"
         "**范围内必需项不得以 `SKIP`/`BLOCKED` 冲抵 `PASS` 数**"
         "（依据：补测整改计划 §2、测试报告 §5）。"
     )

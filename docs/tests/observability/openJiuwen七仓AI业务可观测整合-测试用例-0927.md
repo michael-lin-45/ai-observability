@@ -128,12 +128,12 @@
 | 检查点（非 OJ 用例 ID） | 后端轨 A 输入/步骤 | 必须断言与证据 |
 |---|---|---|
 | SP-A | 隔离 SQLite/Chroma 启动原版 Studio 后端；检查进程与端口 | 健康与版本明确；无 Studio 前端/`vite dev`/build 进程；记录资源峰值和失败日志 |
-| SP-B | 用测试身份认证，经 multipart 文件 + `space_id` 导入修正后的无 LLM DSL；另试未认证/缺 `space_id` | 正例返回 workflow/version，新 node ID 与 edges/refs 一致；负例被拒；JSON 结构自检不能代替导入成功 |
-| SP-C | 检查轨 A HTTP 节点与测试服务，仅允许本地只读 fixture；若用 `/api/bank/chat` 补 `sessionId`/鉴权/SSE 解析 | 无真实转账/客户副作用，无密钥明文；错误 session/鉴权有明确失败，不能因 HTTP 200 推断交易成功 |
+| SP-B | 用测试身份认证，经 multipart 文件 + `space_id` 导入修正后的无 LLM DSL（合同实测在 `workflows.py:607`：`file`/`space_id`/`validate_strict`，默认 false）；另试三种负例：未认证、缺 `space_id`、畸形 DSL 配 `validate_strict=true` | 正例返回 workflow/version，新 node ID 与 edges/refs 一致（导入会重生成节点 ID，故必须按导入响应回读，不得沿用导出件里的旧 ID）；三个负例各自被拒且错误可辨；严格校验不得静默放行畸形 DSL；JSON 结构自检不能代替导入成功 |
+| SP-C | 轨 A 工作流的 `http` 节点只允许指向探针自建的**本地只读 fixture 服务**（回显固定 JSON，白名单 localhost 端口）。★2026-09-30 实测更正：`/api/bank/chat` **不是 agent-studio 的端点**（`agent-studio@ba3826e` 全仓 grep 零命中，Studio 侧只有 `/api/v1/*`），故探针不得假设它存在；若确需业务对话端点，须先在本行写清归属（我方观测平台 API 或本地 fixture），并把基址、端口与方法记入 `验收账本-sp.md` | 目标地址白名单仅 localhost 且只读；无真实转账或客户副作用、无密钥明文；错误 URL、超时、非 2xx 三类失败各自在 `trace_detail` 与 Studio 后端日志可辨；不得因 HTTP 200 推断交易成功或 receipt；未记基址即判 `NOT_RUN` |
 | SP-D | 后端执行条件为真的输入 | fixture 收到一次合法只读请求；执行 trace/detail 含对应实际节点/边与终态，记录 run/trace/session 关联 |
 | SP-E | 后端执行条件为假的输入 | 不触发真分支 HTTP；实际节点/边与 SP-D 区分，不能用“IF 节点存在”或 span 时间排序冒充实走路径 |
 | SP-F | 建 evaluation task、启动 run、读取 result 并与 SP-D/SP-E 源 trace 对账 | result 与源 trace、workflow 版本稳定关联；随机/覆盖 trace ID 导致无法 join 则 FAIL，不用 pattern validator 的路由存在性代签 |
-| SP-G | 只读查 `trace_summary/trace_detail` 的 mode/status、parent、正文截断标记/PII | 两次运行各有可追溯记录；mode=0 不进入生产指标；源侧截断显式记录，证据不泄露 PII |
+| SP-G | 只读查 `trace_summary/trace_detail` 的 mode/status、parent、正文截断标记/PII；**★并记录 sqlite 方言下 `studio-trace-v1` 的 schema fingerprint 基准** | 两次运行各有可追溯记录；mode=0 不进入生产指标；源侧截断显式记录，证据不泄露 PII；**★fingerprint 必须按数据库方言分基准（`trace_summary` 仅存在于 `backend/upgrade/mysql/` 两份迁移，sqlite 零命中、靠 `main.py:114/151` 硬编码 `create_all` 建表）⇒ 须确认 sqlite 环境【不因方言而误报 `SOURCE_SCHEMA_DRIFT`】；fingerprint 须把方言纳入 key，两方言列类型不同时不得判同一基准** （闭 `72 §D4` 陷阱②） |
 | SP-H | SSE 客户端断连、错误鉴权/错误节点输出各一次 | 真实终态/失败原因可辨，重复请求不伪造成功或交易 receipt；失败保留可复测日志与相关 ID |
 
 > 二期正式用例执行注（不新增/删减 OJ ID）：`OJ-STUDIO-01` 的 Agent mode=1 只验证过滤器，不能替代 workflow 发布 mode=1；`-03/-05/-06` 增查同一 row 的 `running→finish/error` 更新与重启复访；`-04` 须核 `(space_id,business_id,business_version)` 静态 DSL 与实际节点/边，禁止从 span 顺序猜；`-02` 包含源侧截断标记与二次 PII 掩码。二期仍须生产同构源 DB→共享查询/API/UI/ACL 证据。

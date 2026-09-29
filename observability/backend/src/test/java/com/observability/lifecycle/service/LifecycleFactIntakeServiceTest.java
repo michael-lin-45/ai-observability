@@ -6,15 +6,13 @@ import com.observability.lifecycle.spi.LifecycleEvent;
 import com.observability.lifecycle.spi.LifecyclePhase;
 import com.observability.lifecycle.spi.LifecycleSourceAdapter;
 import com.observability.lifecycle.spi.LifecycleType;
-import com.observability.lifecycle.spi.OutcomeProfile;
+import com.observability.lifecycle.spi.ExplicitReceiptOutcomeProfile;
 import com.observability.lifecycle.spi.OutcomeProfileRegistry;
 import com.observability.lifecycle.spi.PublishResult;
 import com.observability.lifecycle.spi.ReliableFactPublisher;
-import com.observability.lifecycle.spi.TerminalOutcome;
 import com.observability.lifecycle.spi.TerminalOutcomeAdapter;
 import com.observability.lifecycle.spi.TerminalSignal;
 import com.observability.lifecycle.spi.TerminalSource;
-import com.observability.lifecycle.spi.TerminalState;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -64,13 +62,13 @@ class LifecycleFactIntakeServiceTest {
         Optional<PublishResult> result = service.publishTerminal(adapter,
                 Map.of("schema", "receipt-v1", "operation", "op-9", "attempt", "a-2",
                         "http_status", "200", "receipt_state", "PENDING"),
-                new OutcomeProfileRegistry(List.of(new ReceiptProfile())));
+                new OutcomeProfileRegistry(List.of(receiptProfile())));
 
         JsonNode payload = mapper.readTree(publishedJson.get());
         assertThat(result).contains(PublishResult.ACCEPTED);
-        assertThat(publishedKey.get()).isEqualTo("receipt-op-9-a-2");
-        assertThat(payload.path("state").asText()).isEqualTo("FAILED");
-        assertThat(payload.path("businessCode").asText()).isEqualTo("RECEIPT_PENDING");
+        assertThat(publishedKey.get()).isEqualTo(payload.path("eventId").asText());
+        assertThat(payload.path("state").asText()).isEqualTo("UNKNOWN_TERMINAL");
+        assertThat(payload.path("receiptRef").isNull()).isTrue();
     }
 
     @Test
@@ -80,7 +78,7 @@ class LifecycleFactIntakeServiceTest {
                 publisher(publishedKey, new AtomicReference<>()), mapper);
 
         Optional<PublishResult> result = service.publishTerminal(payload -> Optional.empty(), "still-running",
-                new OutcomeProfileRegistry(List.of(new ReceiptProfile())));
+                new OutcomeProfileRegistry(List.of(receiptProfile())));
 
         assertThat(result).isEmpty();
         assertThat(publishedKey).hasValue(null);
@@ -96,7 +94,7 @@ class LifecycleFactIntakeServiceTest {
                 Instant.parse("2026-09-28T08:02:00Z"), Map.of("receipt_state", "SETTLED")));
 
         assertThatThrownBy(() -> service.publishTerminal(adapter, "receipt",
-                new OutcomeProfileRegistry(List.of(new ReceiptProfile()))))
+                new OutcomeProfileRegistry(List.of(receiptProfile()))))
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("UNSUPPORTED_OUTCOME_PROFILE");
         assertThat(publishedKey).hasValue(null);
@@ -113,19 +111,8 @@ class LifecycleFactIntakeServiceTest {
 
     private record Callback(String operationId) { }
 
-    private static final class ReceiptProfile implements OutcomeProfile {
-        @Override public String businessDomain() { return "demo-transfer"; }
-        @Override public String sourceSchemaVersion() { return "receipt-v1"; }
-
-        @Override
-        public TerminalOutcome toOutcome(TerminalSignal signal) {
-            String state = signal.safeFields().get("receipt_state");
-            boolean settled = "SETTLED".equals(state);
-            return new TerminalOutcome("receipt-" + signal.operationId() + "-" + signal.attemptId(),
-                    signal.operationId(), signal.attemptId(),
-                    settled ? TerminalState.SUCCEEDED : TerminalState.FAILED,
-                    signal.terminalSource(), settled ? "BUSINESS_OK" : "RECEIPT_PENDING",
-                    null, 120L, "receipt-ref-safe", signal.occurredAt(), signal.sourceSchemaVersion());
-        }
+    private static ExplicitReceiptOutcomeProfile receiptProfile() {
+        return new ExplicitReceiptOutcomeProfile("demo-transfer", "receipt-v1",
+                "receipt_state", "receipt_ref", "SETTLED", "DECLINED");
     }
 }

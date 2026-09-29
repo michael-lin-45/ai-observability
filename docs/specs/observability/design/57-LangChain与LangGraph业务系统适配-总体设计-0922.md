@@ -12,7 +12,7 @@
 | 上游 | `53 §6.2`（接入清单 L-1~L-10 与五项交付物）、`45`（跨形态契约）、`plan §1.3`（LangGraph 差异实测） |
 | 配套 | `58`（详设）+ `docs/tests/observability/LangChain与LangGraph适配-测试方案/测试用例-0922.md`（**同批交付**，用例 ≥120 条） |
 | 版本基线 | langgraph 1.2.9 / langgraph-checkpoint 4.2.0 / langsmith 0.9.8 与 0.13.0 / langchain-core 1.6.4（PyPI 官方 wheel 解包实测，`pip download` 可复现） |
-| 状态 | 适配包与载体已按本文施工；`§9` LC-Q1～Q4 **仍未批复**，报告里标未执行 |
+| 状态 | 适配包与载体已有离线契约与本地 SDK 级局部施工；三通道、五页面和 140 条逐案验收未闭环。`§9` LC-Q1～Q4 **仍未批复**，报告里标未执行（2026-09-29 进度见 §10 LCD-8） |
 
 > **施工前必读 `00` 与 `60`**。本文与 `60` §0 冲突时以 `60` 为准。`55` §1.1 的「不改内核」只禁止框架专有指标名写进 Java，不禁止改 kind 判定和 recording rule。
 
@@ -94,7 +94,7 @@ credit-mall LangGraph Agent (adapters/langchain-py + demo/credit-mall-langchain)
 |---|---|---|
 | 属性契约（硬/软清单） | `45 §3` | 硬键改由 `langsmith.metadata.*` 与 `gen_ai.*` 双供；`agent.layer` 由 callback 打（LangGraph 用 `langgraph_step`+`langgraph_node` 推层级） |
 | 指标契约 | `metric-catalog-v1.yaml` + `52 §B1` 新增族 | 见 §5 映射表；**新增 1 条** `ai.agent.model.call.count`（一期已为 openJiuwen 建，二期复用） |
-| 会话事件契约 | `51 §4.3`（snake_case 15 字段） | 原样；`trace_id`=OTel traceId（一次 run），`graph_run_id`=根 run_id，`resume_of_graph_run_id`=由 join key 反查上一次 |
+| 会话事件契约 | `51 §4.3`（snake_case 15 字段） | 原样；`trace_id`=OTel traceId（一次 run），`graph_run_id`=根 run_id，`resume_of_graph_run_id`=由 join key 反查上一次。缺业务 `metadata.session_id` 时拒发并告警，不以 LangSmith project 或公共 `UNKNOWN` 会话代替 |
 | 日志契约 | `45 §3` / `04` | 无原生 OTLP logs ⇒ 显式声明来源为"派生"或 `WAITING_SOURCE` |
 | 内容策略 | **档④**（`55 §4.4`） | 正文保留；PII 值级掩码在 L-c + Collector，规则同源 |
 | 准入 | `55 §4.3` | 未映射名一律进 `obs_metric_rejection`，LangChain 侧不得出现"看起来有数但没目录身份" |
@@ -128,7 +128,7 @@ credit-mall LangGraph Agent (adapters/langchain-py + demo/credit-mall-langchain)
 | `RUN-002` 的 error 序列 | recorder（错误时打带 `result=error` 的序列） | ⚠️ 错误计数**不得**映到 `REL-005`（那是比率，由 `RUN-002{result=error} / REL-016` 算出）；时长**不得**占用 `REL-001`（峰值 TPS）——`60` §0 N2/N8 |
 | `REL-016` 接口总请求量 | recorder + `metadata` 维度 | 亮（唯一确定可亮项，`60` §0） |
 | QLT/BUS/USG 族 | Demo 可以发自己的业务事件来验通道 | **禁止**映射到手机银行的 `BUS-012`、`USG-001`、`QLT-*`。那些 ID 的口径是页面浏览和办理漏斗。积分事件用新目录项，或先进 `UNMAPPED` 台账。未建目录前大屏这些卡保持缺失 |
-| RAG 族 | 取决于 Demo 是否接检索 | Demo 必接一条 RAG 节点（否则与 openJiuwen 场景无差异，白测） |
+| RAG 族 | 取决于 Demo 是否接检索 | **目标形态**需有检索节点，才能验 RAG 族；但 LC-Q2 未批复，当前载体不接、对应验收标未执行，不能把本行目标当成已批准施工 |
 
 ---
 
@@ -196,3 +196,4 @@ credit-mall LangGraph Agent (adapters/langchain-py + demo/credit-mall-langchain)
 | LCD-5 | 2026-09-22 | 二期与一期共用目录项与 `graph_topology` 接口，存在"一期把接口写成只服务 openJiuwen"的风险 | 由 `55 §2.1` 的 P1-a/P12/P13 防绑定项兜底；本文 §3 的 #5 是 P12 的**首个真实消费方**，即验证即约束 |
 | LCD-6 | 2026-09-22 | 审核：§3 原写「不改内核」，与 `60` 的 kind/规则/JSON 三处必改冲突；积分事件示例占用 `BUS-012` | 改为「不新增框架名常量，三处共享判定必改」；业务事件不得占用手机银行漏斗 ID |
 | LCD-7 | 2026-09-22 | 施工时 `§9` LC-Q1～Q4 仍无批复。`AGT-020/021/022` 不在 96 条目录里 | 不新增目录项，不接 RAG，不接 LangGraph Server。日志通道只交付进程内记录，不把 LC-Q3 的选型写成已定。工具指标保持未映射。`RUN-004` 与 `AGT-016～018` 走 `NOT_IMPLEMENTED` | 未批复 |
+| LCD-8 | 2026-09-29 | 旧载体离线 AST 契约通过，但锁定版 SDK 上 `StateGraph(dict)` 的并发根状态使 `get_graph(xray=True)` 报 `InvalidUpdateError`；无 checkpointer 时 `Command(resume=...)` 报错；真实 `to_json()` 丢 `path_map`。原 sink 在业务 session 缺失时还会发 `UNKNOWN`，有串会话风险 | 先以现有 TOP/HIT/SES 用例补本地真实 SDK 测试，再修为字段级状态/reducer + checkpointer + 子图输出 schema；拓扑发布要附显式条件路由清单并逐边核验；会话键缺失拒发告警。仅本地 SDK/port 合同，未证明 OTLP→平台→UI | 局部闭合，整体验收开放 |

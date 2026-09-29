@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -104,6 +105,49 @@ class JdbcReliableFactPublisherTest {
         assertThat(publisher.publish("event-2", "{\"safe\":true}")).isEqualTo(PublishResult.ACCEPTED);
         assertThat(publisher.publish("event-2", "{\"safe\":true}")).isEqualTo(PublishResult.DUPLICATE);
         assertThat(sends).hasValue(1);
+    }
+
+    @Test
+    void transportCompletionCannotBecomeASettledReceiptAndDuplicateReceiptDeliversOnce() throws Exception {
+        DataSource dataSource = newDatabase();
+        MutableClock clock = new MutableClock(Instant.parse("2026-09-29T03:00:00Z"));
+        AtomicInteger sends = new AtomicInteger();
+        JdbcReliableFactPublisher<String> outbox = this.<String>publisher(dataSource, (key, payload) -> {
+            sends.incrementAndGet();
+            return PublishResult.ACCEPTED;
+        }, clock);
+        LifecycleFactIntakeService intake = new LifecycleFactIntakeService(outbox, mapper);
+        ExplicitReceiptOutcomeProfile profile = new ExplicitReceiptOutcomeProfile(
+                "demo-transfer", "receipt-v1", "receipt_status", "receipt_ref", "SETTLED", "DECLINED");
+        OutcomeProfileRegistry registry = new OutcomeProfileRegistry(List.of(profile));
+        TerminalOutcomeAdapter<TerminalSignal> adapter = java.util.Optional::of;
+        TerminalSignal conversationEnd = new TerminalSignal("demo-transfer", "receipt-v1", TerminalSource.SSE,
+                "operation-9", "attempt-1", Instant.parse("2026-09-29T03:00:01Z"),
+                Map.of("event", "conversation_end", "success", "true", "http_status", "200"));
+        TerminalSignal settledReceipt = new TerminalSignal("demo-transfer", "receipt-v1", TerminalSource.SSE,
+                "operation-9", "attempt-1", Instant.parse("2026-09-29T03:00:02Z"),
+                Map.of("receipt_status", "SETTLED", "receipt_ref", "safe-ref-9"));
+
+        assertThat(intake.publishTerminal(adapter, conversationEnd, registry)).contains(PublishResult.ACCEPTED);
+        assertThat(intake.publishTerminal(adapter, settledReceipt, registry)).contains(PublishResult.ACCEPTED);
+        assertThat(intake.publishTerminal(adapter, settledReceipt, registry)).contains(PublishResult.DUPLICATE);
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        List<String> payloads = jdbc.queryForList("SELECT safe_payload_json FROM reliable_fact_outbox", String.class);
+        assertThat(payloads).hasSize(2);
+        int unknown = 0;
+        int succeeded = 0;
+        for (String payload : payloads) {
+            JsonNode fact = mapper.readTree(payload);
+            if ("UNKNOWN_TERMINAL".equals(fact.path("state").asText())) unknown++;
+            if ("SUCCEEDED".equals(fact.path("state").asText())) {
+                succeeded++;
+                assertThat(fact.path("receiptRef").asText()).isEqualTo("safe-ref-9");
+            }
+        }
+        assertThat(unknown).isEqualTo(1);
+        assertThat(succeeded).isEqualTo(1);
+        assertThat(sends).hasValue(2);
     }
 
     @Test

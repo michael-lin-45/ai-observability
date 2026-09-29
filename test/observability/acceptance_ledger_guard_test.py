@@ -125,6 +125,14 @@ def test_render_then_parse_roundtrip_keeps_verdicts_stable():
     assert second == first, "重生成必须幂等：同内容不得漂移"
 
 
+def test_probe_verdicts_survive_the_guard():
+    """Studio 探针只产 `BACKEND_PROBE_*`；若词表缺这两个值，守卫会把探针结论当未填丢掉。"""
+    line = _data_line("SP-A", "BACKEND_PROBE_FAIL", evidence="tmp/debug/sp-a.log")
+    parsed = ledger.parse_ledger_verdicts(line)
+    assert list(parsed.filled) == ["SP-A"], "探针判定必须被读回"
+    assert parsed.filled["SP-A"]["evidence"] == "tmp/debug/sp-a.log"
+
+
 def _main() -> int:
     tests = [obj for name, obj in sorted(globals().items()) if name.startswith("test_")]
     failed = 0

@@ -66,7 +66,7 @@
 | ID | 前置 | 步骤 | 预期 | 级 |
 |---|---|---|---|---|
 | SES-01 | 两用户各 3 轮（`metadata` 带 session/user/turn） | 打开会话回放 | 恰 2 session / 6 turn | **P0** |
-| SES-02 | 故意不设 `config.metadata.session_id`，仅靠 LangSmith project | 查询 | **不得**把 project 当 session（全量并成一个即 P0 缺陷）；落 `UNKNOWN` 会话并计数 | **P0** |
+| SES-02 | 故意不设 `config.metadata.session_id`，仅靠 LangSmith project | 查源端事件/告警与平台会话 | **不得**把 project 当 session，也不得把多个无身份轮次发成同一个 `UNKNOWN` 会话；拒发并记可见告警/台账，不得伪造业务 session。🚫 历史预期“落 `UNKNOWN` 会话并计数”作废（2026-09-29，对齐 `00` I-4） | **P0** |
 | SES-03 | 同一 session 乱序到达（turn3 先于 turn2） | 回放 | 序号可重放不乱；冲突进 `SEQUENCE_CONFLICT` 隔离不覆盖 | P1 |
 | SES-04 | 同 `event_id` 重发 | 摄入 | 幂等，无重复轮次 | P0 |
 | SES-05 | 15 字段 snake_case 契约 | 抓包比对 DTO | 字段名与类型逐一对齐（不新增必传字段） | P1 |
@@ -126,6 +126,8 @@
 | TOP-10 | Server 模式（`BANK_LC_TOPOLOGY_MODE=server_api`，BL-LC5 未批） | — | 标"未执行/阻塞"，不得以 static_api 结果顶替 | P2 |
 | TOP-11 | 拓扑与实测节点矛盾（图说 A→B，实测只到 A） | 合流 | 以实测为准标"未走"，并记差异告警，不静默二选一 | P1 |
 | TOP-12 | `graph_id` 与 Demo 版本 | 核对 | 每次发布带版本，前端显示所用拓扑版本 | P2 |
+
+> **2026-09-29 执行层补充，不新增用例/不改变 140 条基数**：TOP-01/TOP-05 先在锁定 SDK 上实跑 `build_app().get_graph(xray=True).to_json()`，再核 DB 与 UI；实际 JSON 不带 `path_map`，所以 TOP-06 同时覆盖显式 `conditional_routes` 缺失/目标不符的拒绝。HIT-02 的本地 `Command(resume)` 只证明运行时可恢复，仍须验证新 traceId、`resume_of_graph_run_id` 与回放跳转。SES-02 缺业务 `metadata.session_id` 时应拒发并告警，不得生成公共 `UNKNOWN` 会话；LangSmith project 键仍不可代替。只有载体本地测试通过时，上述完整用例都只能标「部分」。
 
 ## 八、档④ 双向内容策略（TC-SEC，全组 P0 为主）
 

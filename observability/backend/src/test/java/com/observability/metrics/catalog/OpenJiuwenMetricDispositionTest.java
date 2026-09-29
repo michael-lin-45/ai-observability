@@ -27,7 +27,7 @@ class OpenJiuwenMetricDispositionTest {
         assertThat(root.path("source_snapshot").path("repository").asText()).isEqualTo("jiuwenswarm");
         assertThat(root.path("source_snapshot").path("branch").asText()).isEqualTo("dev-stable");
         assertThat(root.path("source_snapshot").path("commit").asText())
-                .isEqualTo("c5f8031226e29a4f10ea9e52999719d488839f5e");
+                .isEqualTo("13178e69f4b97083c85a63a50bc00671e64329af");
         assertThat(metrics).hasSize(21);
 
         SemanticMappingProfile profile = new SemanticMappingRepository(new BackendMetricCatalog())

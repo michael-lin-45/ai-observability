@@ -5,9 +5,9 @@
 | 项 | 值 |
 |---|---|
 | 文档类型 | 正式总体方案 Spec |
-| 版本 | v1.9 |
+| 版本 | v2.2（2026-09-29 Studio 一期范围追认 + `OJ-DD-10/11/12` 三条追认落地 + `§3.6` 数据面口径统一） |
 | 编制日期 | 2026-09-28 |
-| 状态 | **已获施工授权；Python Trace/Replay、Java develop Trace list/detail 与 Java Runtime `.16` 同业务 Trace + SessionEvent Replay 均有本地证据；Runtime `.16` 服务请求返回 200，同一 session 的 Trace（4 spans）和 Replay 各 1 条，树/瀑布可见，SQLite outbox SENT。Runtime handler 通过 opt-in 精确类装饰保持同一 Agent，自定义子类不包裹。source system 尚未登记、身份 unknown；Run View 仍无 graph definition，不代表金融 receipt；可靠事件重试/重启单测及 Studio H2 reader/projector 合同有证据；92 条专项与共享 T0 133 条仍未逐案准出** |
+| 状态 | **已获施工授权；Python Trace/Replay、Java develop Trace list/detail 与 Java Runtime `.16` 同业务 Trace + SessionEvent Replay 均有本地证据；Runtime `.16` 服务请求返回 200，同一 session 的 Trace（4 spans）和 Replay 各 1 条，树/瀑布可见，SQLite outbox SENT。Runtime handler 通过 opt-in 精确类装饰保持同一 Agent，自定义子类不包裹。source system 尚未登记、身份 unknown；Run View 仍无 graph definition，不代表金融 receipt；可靠事件重试/重启单测及 Studio H2 reader/projector 合同有证据；94 条专项与共享 T0 133 条仍未逐案准出** |
 | 事实基线 | `70-openJiuwen可观测取证总集-0927.md` |
 | 效果裁决 | `60-四核心功能跨框架落地可行性-总体设计-0922.md` v1.3 |
 | 共享底座 | `55`（总体）+ `56`（详设）+ T0 133 条/16 组用例 |
@@ -15,9 +15,31 @@
 
 > 本文整合并上修 `51`/`52`/`59`。三份旧文档继续保留为 Python 高码路线的历史设计与证据索引；从本文件登记后，**OpenJiuwen 七仓的范围、目标架构、能力归属、分期和验收以本文为准**。具体代码落点以 `72` 为准；共享 T0 契约仍以 `55`/`56` 为准，不在本文复制第二份 schema 真值。
 
-> **施工进度注（2026-09-28，v1.7）**：指标 profile/disposition、Python 可安装适配包、公共 Lifecycle/Terminal SPI 与 durable outbox、Studio Phase-2 H2 reader/projector 合同均有本地测试证据。`agent-core-java@develop` 0.1.17 Workflow 经隔离 Collector 写入当前平台 JAR，按 `session.id` 查询到 1 条 Trace；浏览器列表与详情均显示 129ms，4-span 结构树及 `component.tool` 瀑布可见。Trace 候选与 governed semantic-kind 对齐；缺 HTTP/L0 根时列表耗时回退到通用 parentless root，当前完整 backend 644/644。这个 core Workflow harness 没有发布 lifecycle `SessionEvent`，因此 Java 会话回放列表为 0；没有 graph definition，运行视图显示“无图定义”且不从 span 顺序推断动态图。该 harness 不代表 `agent-runtime-java` 锁定的 0.1.16 业务服务 E2E（后者仅 compile/test-compile），也不是真实银行交易。Finance Rail/SSE 真实终态、Studio 生产 DB/查询接线、五页面同业务往返和 92/T0 逐案验收仍未完成。
+> **施工进度注（2026-09-28，v1.7）**：指标 profile/disposition、Python 可安装适配包、公共 Lifecycle/Terminal SPI 与 durable outbox、Studio Phase-2 H2 reader/projector 合同均有本地测试证据。`agent-core-java@develop` 0.1.17 Workflow 经隔离 Collector 写入当前平台 JAR，按 `session.id` 查询到 1 条 Trace；浏览器列表与详情均显示 129ms，4-span 结构树及 `component.tool` 瀑布可见。Trace 候选与 governed semantic-kind 对齐；缺 HTTP/L0 根时列表耗时回退到通用 parentless root，当前完整 backend 644/644。这个 core Workflow harness 没有发布 lifecycle `SessionEvent`，因此 Java 会话回放列表为 0；没有 graph definition，运行视图显示“无图定义”且不从 span 顺序推断动态图。该 harness 不代表 `agent-runtime-java` 锁定的 0.1.16 业务服务 E2E（后者仅 compile/test-compile），也不是真实银行交易。Finance Rail/SSE 真实终态、Studio 生产 DB/查询接线、五页面同业务往返和 94/T0 逐案验收仍未完成。
 
-> **施工进度注（2026-09-28，v1.9）**：Java Runtime `.1.3` 按其 POM 锁定的 Core `.16` 源码构建并启动 concurrency demo；同一真实业务请求经 HTTP 成功，Collector→当前平台 JAR Trace 查询与 SessionEvent Replay API/UI 均各 1 条。Trace 4 spans 的结构树与瀑布保留；SQLite outbox 事件 SENT，未保存 prompt/response。`agent-solution` 扩展依赖线对齐 Runtime `.1.3`/Core `.16` 后，扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地后端无排除全量 652/652。此前 Java develop Workflow harness 不发 SessionEvent 及无图定义的结论仍仅描述该 harness；当前 Runtime `.16` Run View 同样因没有 graph definition 显示“无图定义”，不从 span 顺序推断动态图。producer 的 system attribution/user/intent 仍 unknown，Agent turn 不等于金融 receipt。未修改 Jiuwen 上游前端；92 条专项、共享 T0 133 条、Finance Rail/SSE receipt 与 Studio 生产 DB/query/UI 仍未逐案或生产验收。
+> **施工进度注（2026-09-28，v1.9）**：Java Runtime `.1.3` 按其 POM 锁定的 Core `.16` 源码构建并启动 concurrency demo；同一真实业务请求经 HTTP 成功，Collector→当前平台 JAR Trace 查询与 SessionEvent Replay API/UI 均各 1 条。Trace 4 spans 的结构树与瀑布保留；SQLite outbox 事件 SENT，未保存 prompt/response。`agent-solution` 扩展依赖线对齐 Runtime `.1.3`/Core `.16` 后，扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地后端无排除全量 652/652。此前 Java develop Workflow harness 不发 SessionEvent 及无图定义的结论仍仅描述该 harness；当前 Runtime `.16` Run View 同样因没有 graph definition 显示“无图定义”，不从 span 顺序推断动态图。producer 的 system attribution/user/intent 仍 unknown，Agent turn 不等于金融 receipt。未修改 Jiuwen 上游前端；94 条专项、共享 T0 133 条、Finance Rail/SSE receipt 与 Studio 生产 DB/query/UI 仍未逐案或生产验收。
+
+> **★ 上游基线变动注（2026-09-29，seven-repo tip 实测）**：本轮对七仓全部 `git fetch`，实测如下（**上游为小时级重写，`jiuwenswarm@dev-stable` 存在 force-push，任何"落后 N 提交"式判据均不可用**）：
+>
+> | 仓 | 我方工作树 HEAD | 本轮实测远端 tip | 变化 |
+> |---|---|---|---|
+> | `openjiuwen-agent-core` | `c7e844b`（dev-stable） | `9fd0a6f`（dev-stable） | 远端领先，**未合并** |
+> | `agent-runtime` | `c115498`（develop） | `79f618f`（develop） | 远端领先，**未合并** |
+> | `jiuwenswarm` | `f38d72ba1`（dev-stable） | `13178e69`（dev-stable） | **force-push**，非快进 |
+> | `agent-core-java` | `f9fc2689`（dev-jiuwen，含我方补丁） | `9f5bbb41`（develop） | **远端新增 1 提交**（6 文件 +106/-12，ReActAgent/DeepAgent 额外参数透传） |
+> | `agent-runtime-java` | `2e8be0d5`（dev-jiuwen） | `5a938ce6`（develop） | **远端新增 2 提交**：`刷新至0.1.4版本` ⇒ **`<revision>0.1.3→0.1.4`、`agent-core.version 0.1.16→0.1.17`、`agent-core.git.branch 930→develop`** |
+> | `agent-solution` | `95a290504`（dev-jiuwen） | `12735f553`（main）**= `v0.1.2` tag** | 已打 tag，代码未动（worktree 有我方 1 文件未提交） |
+> | `agent-studio` | `ba3826e`（develop） | `ba3826e`（develop） | **零漂移** |
+>
+> **★ 对本设计的三条影响**：
+> 1. **`R-35`**：`ENABLE_EXTERNAL_OTEL` 随 `deploy/enterprise/`（55 文件）在远端整体消失 ⇒ 上一轮"官方支持遥测外送"的印证**撤回**；替代载体 `deploy/observability/` → Collector → **Langfuse**，与我方 `§3.4` + `R-23` **同向**（详见 `§3.5`）。
+> 2. **`R-33`**：Python `agent-core` 有 `AgentRail(ABC)`（`rail/base.py:633`，11 钩子）⇒ **Rail 非 Java 专属**，`LifecycleSourceAdapter` 首批含 Python Rail。
+> 3. **Java 可构建线（Q-42，历史建议作废）**：上句“应合入 `.17`”已由同日兼容探针推翻。当前交付基线固定 `agent-runtime-java@2e8be0d5` 的 `0.1.3/core 0.1.16/930`；`origin/develop@5a938ce6` 配本机 `.17` artifact 离线 compile 在 adapter 模块失败。此证据只证明该组合在本机失败，不证明上游 CI 永久不可构建；`.17` 另立兼容迁移，先核对 artifact 来源，再修 API。不把 `agent-core-java@dev-jiuwen` 的 `.17` 会话键补丁误报为已进 `.16`。
+
+> **★ 上游能力补充注（2026-09-29，来自 QWEN 3.8 FLASH 分析结论的交叉核对）**：三条被实测确认、本文此前未记的上游事实：
+> - **`agent-core` 有程序化 exporter，但不能直发当前入口**：`build_span_exporter` 支持 `console|file|otlp_grpc|otlp_http`；其 HTTP exporter 发 OTLP/protobuf，当前我方 `OtlpV1Receiver` 三入口仅收 `application/json`。原“无需 Collector”作废；当前路径须经 Collector **显式 `encoding: json` 的出口**转换并实测三信号，或另行设计并测试 protobuf receiver。Exporter 代码存在也不等于无成本完成采集与业务关联。
+> - **`agent-core` 零 metrics 为零命中级事实**：`git grep -c "get_meter\|MeterProvider"` ⇒ **0 文件**。⇒ 高码路线的"指标全景"只能靠业务侧/Rail 产出，不能指望框架。
+> - **三类应用各有取证价值**：Swarm 补 metrics/logs，Studio 有持久化、版本化画布 DSL，高码也有图定义 API（Python `WorkflowSpec.edges/stream_edges`、Java `BaseWorkflow` drawable）。原“Studio 七仓唯一真图定义”作废；当前 Java Runtime `.16` 示例未向我方发布图定义，不能由 span 顺序猜边。E2E 先做高码+Studio 原生探针，再依据真实图导出与运行链路决定平台动态路径验收。
 
 ---
 
@@ -29,8 +51,8 @@
 4. **采用“双平面”**：OTLP 承载 traces/metrics/logs；可靠事实通道承载会话回放、业务结果、审计、评估、轨迹与上下文压缩事实。采样 trace 不能充当回放与审计真值。
 5. **OpenJiuwen 不是一个 producer**：七仓及分支必须按 `producer_flavor + service_language + source_schema_version` 选适配器，禁止仅凭仓名或 `service.name` 猜。
 6. **能力缺失按归属补齐**：框架通用且应标准化的 exporter/语义键/Studio 稳定 API 优先回馈 OpenJiuwen；跨系统治理、目录映射、可靠事实、掩码、查询与 UI 留在我方；银行业务指标由业务应用/Rail 产出。
-7. **一期先高码、低码排二期**：Python 高码和 Java `develop` 可先接；公共 `Lifecycle Source + Terminal Outcome` SPI 先由 `finance` Rail 与 `icbc_shanghai` SSE/receipt 两个 Profile 验证；`agent-studio` 路线 A 技术可行但一期显示 `NOT_IMPLEMENTED`，不得显示 0。
-8. **第三方仅作可选 Trace Sink**：Collector 可并行镜像到 Langfuse/Tempo；我方仍是指标、回放、业务/审计事实与产品查询的权威面。首期只做镜像、健康状态和深链，不做联邦查询，不让第三方故障阻断本地摄入。
+7. **Studio 一期后端轨 A 探针已获确认；生产接入仍排二期**：一期仅启动 Studio 原版后端，不构建或启动 Studio 前端（包括 `vite dev`）；通过认证 API 导入/运行一条无 LLM、无真实交易的确定性工作流，检查评测结果、持久 DSL 与源 DB trace 的关联。它不验证可视化画布交互，也不是我方生产入口验收。Python/Java 高码继续优先接；Java 服务以已验证 `.16/930` 为交付基线。Studio 是持久化版本图的优选来源而非七仓唯一有图定义者；实际动态路径仍须把 DSL 版本与执行 span 对齐。生产 DB、mode、游标、脱敏、ACL、共享查询/UI 保持二期 G5；一期相应 UI 仍 `NOT_IMPLEMENTED`。
+8. **第三方仅作可选 Trace Sink**：Collector 可并行镜像到 Langfuse/Tempo；我方仍是指标、回放、业务/审计事实与产品查询的权威面。首期只做镜像、健康状态和深链，不做联邦查询，不让第三方故障阻断本地摄入。**上游 `deploy/observability/` 新栈正是 Langfuse 架构，与我方此条同向**（见 `§3.5`）。
 
 ---
 
@@ -80,14 +102,26 @@
 | `agent-runtime` | OTel 审计日志、字段字典、evaluation 范式 | 不是通用业务指标源 | 审计与 AI 洞察参考实现 |
 | `agent-core-java@develop` | 完整 trace OTel 扩展、工作流语义 | 不产业务 metrics；会话键/内容键与 Python 分叉 | Java trace 源 |
 | `agent-solution` | Spring 装配、治理、Micrometer 运维指标 | 运维指标不等于 AI 业务指标 | Java `develop` 装配层 |
-| `agent-core-java@finance` + `agent-runtime-java@icbc_shanghai` | Rail 钩子、北向 SSE 含结果/错误/耗时、传播 | `finance` 无 OTel 层；runtime-java 不产遥测 | 公共 Lifecycle/Terminal SPI 的首批 source/outcome Profile，不形成应用专用公共合同 |
+| `agent-core-java@finance` + `agent-runtime-java@icbc_shanghai` | Rail 钩子、北向 SSE 含结果/错误/耗时、传播 | `finance` 无 OTel 层；runtime-java 不产遥测 | 公共 Lifecycle/Terminal SPI 的**Java 侧**首批 source/outcome Profile，不形成应用专用公共合同 |
+| **Python `agent-core`（Rail）** | **`openjiuwen/core/single_agent/rail/base.py:633 class AgentRail(ABC)`，实测 11 个 async 钩子**（`before/after_invoke`、`on_user_message`、`before/after_model_call`、`on_model_exception`、`before/after_tool_call`、`on_tool_exception`、`before/after_task_iteration`）；官方自带观测 Rail `openjiuwen/harness/observability/rail.py`（+ `run_span.py`/`subagent.py`） | 零 metrics | **`LifecycleSourceAdapter` 的 Python 侧首批实现**；**Rail 不是 Java 专属**（作废表述见 `00 §2 R-33`） |
 | `agent-studio` | DB 内节点 span、父子关系、source/loop、token、session | 零 OTel；正文仅截断未脱敏；无日志 | 二期 DB 转换路线 A |
 
 ### 2.3 不可沿用的旧数字
 
-- “21 条全部可亮”不成立。
-- 现有 profile 对 21 条供给仅 10 条有映射，其中 8 条语义正确、2 条错误、11 条未映射；实施前以生成的 disposition manifest 实测为准。
+> **★ 2026-09-29 校正（以 disposition manifest 为唯一真值源）**：本节此前的"10 条有映射 / 8 条语义正确 / 2 条错误 / 11 条未映射"**已过期**。现行权威口径取自 `observability/backend/src/main/resources/semantic-mapping/openjiuwen-disposition-v1.json` 的 `mapping_summary`（可用 `jq .mapping_summary` 复算）：
+>
+> ```json
+> { "source_metric_rows": 21, "profile_mapped_rows": 8,
+>   "profile_unmapped_rows": 13, "profile_mapping_cases": 9 }
+> ```
+>
+> **★ 数字口径说明（防再犯）**：`profile_mapped_rows = 8` 的构成是 **7 条 `disposition == "MAPPED"` + 1 条 `MAPPED_BY_TOKEN_TYPE`**（`gen_ai.client.token.usage`）。只数 `MAPPED` 会得到 **7**，是**漏计口径**——本仓曾据此得出错误的 7，此处显式记录。
+> `profile_mapping_cases = 9`（≠ 8）是因为 `gen_ai.client.token.usage` **按 token 类型展开为多条 case**。
+
+- "21 条全部可亮"不成立。
+- 现行供给：`source_metric_rows = 21`（9 `jiuwenclaw.*` + 12 `gen_ai.*`，已由上游 `tests/unit_tests/telemetry/test_metrics.py:148` 的 `assert len(METRIC_SPECS) == 21` 硬断言锁定）；`profile_mapped_rows = 8`、`profile_unmapped_rows = 13`、`profile_mapping_cases = 9`。实施前以生成的 disposition manifest 实测为准。
 - `gen_ai.skill.token.usage → RUN-015` 与 `gen_ai.skill.error.count → AGT-018` 禁止使用。
+- **上游 21 条 metrics 所在文件的 `source_snapshot` 必须写可核 tip**：原记 `c5f8031226e29a4f10ea9e52999719d488839f5e` 已被上游 force-push 移出 `dev-stable` 历史（实测 `git merge-base --is-ancestor origin/dev-stable c5f80312` ⇒ `rc=1`）。**但 `jiuwenswarm/telemetry/metrics.py` 在该 commit 与当前 tip 之间逐字节无变化**（272 行 / 21 条指标），⇒ **21 条结论跨 force-push 稳定，仅 commit 指针需更新**。
 
 ---
 
@@ -154,6 +188,49 @@ OpenJiuwen 业务应用/框架
 - 每个 sink 独立队列、重试、熔断、积压与 drop 指标；外部 sink 故障只令镜像状态 `DEGRADED`，不得回压或回滚本地权威摄入。
 - 首期 UI 只展示 Provider、最后成功时间、采样/保留提示及外部深链；需要在本平台直接查 Tempo/Langfuse 时，另立 `TraceStoreQueryPort` 联邦查询专项。
 
+### 3.5 ★ 上游遥测外送载体的最新事实（2026-09-29 实测，替代旧口径）
+
+> **本节替代并作废两条先前的非正式判断**，登记为 `00 §2 R-35`。此前的两条表述均已失效：① "上游 `deploy/enterprise/observability_handler.sh` 的 `ENABLE_EXTERNAL_OTEL` / `ENABLE_EXTERNAL_LOKI` 开关 ⇒ 官方支持遥测外送"；② "上游 `applications/observability/` 是与我方功能重叠的完整可观测应用"。
+
+**① 旧开关随目录整体消失。** `jiuwenswarm@origin/dev-stable` 上 `deploy/enterprise/` 目录**55 个文件全部删除**（工作树 `f38d72ba1` 仍有 55 个），`ENABLE_EXTERNAL_OTEL` 在远端**零命中**：
+
+```bash
+git -C jiuwenswarm grep -l "ENABLE_EXTERNAL_OTEL" origin/dev-stable   # ⇒ 零命中
+git -C jiuwenswarm grep -l "ENABLE_EXTERNAL_OTEL" HEAD                # ⇒ deploy/enterprise/check_handler.sh, deploy/enterprise/global_vars.sh
+git -C jiuwenswarm ls-tree -r --name-only origin/dev-stable | grep observability_handler   # ⇒ 零命中
+```
+
+⇒ **不得再引用该开关作为"官方支持外送"的依据。**
+
+**② 替代载体是 `deploy/observability/` → Collector → Langfuse。** 该目录（`README.md` / `docker-compose.yml` / `otel-collector-config.yaml` / `upload_traces_to_langfuse.py`）**在我方工作树基线即存在**（不是本次新增），其 README 明写架构：
+
+```
+Application --(OTLP gRPC)--> OTel Collector --(OTLP HTTP)--> Langfuse
+  localhost:4317                    localhost:3000
+```
+
+并支持 `team_observability.exporters = file` + `upload_traces_to_langfuse.py` **两阶段离线导出**。
+
+**③ 与我方 `§3.4` 的强对齐（这是比旧开关更实质的印证）。** 我方 `§3.4` 与 `00 R-23` 已把 **Langfuse 定为可选 Trace Sink 的既定落点**，并规定"首期只做镜像、健康、深链，不做联邦查询"。上游新栈恰好落在同一个 Langfuse 上 ⇒ **我方 `G4b 可选 Trace Sink` 可直接复用上游 Collector 配置作为参考实现**；同时印证我方 `R-23` 的边界划分（第三方只作 sink、不作真值）方向正确。
+
+**④ 上游自建观测应用的准确定位（修正上一轮口径）。** `agent-runtime@origin/develop` 的 `applications/observability/` **顶层仅有 `web/` 子树**（`git ls-tree` 实测两个 commit 的 tree hash 均为 `dff0c38d`），且前端 `TAB_ORDER: ['auditLog']` **只有审计日志一个 tab**、数据源是 **Loki**（`AuditLogTab.tsx` 用 `LokiApi`/`parseLokiAuditStreams`），后端 `applications/a2a_service/channels/observability.py`（127 行）是**进程内 `Counter` + `Lock`，不外发**。
+⇒ 该项目与 `00 R-17` 原文一致。其**审计日志查询功能**与我方日志页有有限交集；但 Loki 数据源、跨系统指标/Trace/Replay 治理及权限合同不同，不等于可替代我方平台。~~原“数据面不重叠”作为绝对判断作废。~~ **⇒ 该句已由 `§3.6` 统一表述取代（2026-09-29 修，闭 `第二轮审核 §2.5`）**。
+
+### 3.6 ★ 与上游自建观测应用的唯一标准表述（2026-09-29 定，替代 §3.5④ 与 `00 R-35②` 的对立措辞）
+
+> **上游自建观测应用的审计日志查询功能与我方日志查询功能有【有限交集】；两者的【数据源】（Loki vs 本地权威链）、【治理面】（跨系统目录 / PII / ACL / RBAC）与【查询合同】不同，因此【不构成功能重叠，也不构成数据面完全无交集】。**
+
+**本条为何必须存在**：`71 §3.5④` 原文结尾写"原'数据面不重叠'作为绝对判断**作废**"，而 `00 R-35②` 写"与我方关系**应写**'数据面不重叠'，**不得**写成'功能重叠需划界'"。两句字面**互相矛盾**，会被后来者按各自引用得出相反结论。
+
+**根因**：两处否定的其实是**两个不同的极端说法**，但都借用了"数据面不重叠"这一短语的不同读法 ——
+| 出处 | 真正要否定的极端说法 | 正确读法 |
+|---|---|---|
+| `71 §3.5④` 原句 | "**数据面零交集 / 两边完全无关**"（过度淡化交集） | 审计日志查询功能**确实有交集** |
+| `00 R-35②` | "**功能重叠需划界**"（过度夸大交集、把 UI 技术栈相同当成重叠） | 数据源与治理面**确实不重叠** |
+
+⇒ 结论：**两句都不作废，各自改为标准表述中的一个分句**；"绝对判断作废"与"应写数据面不重叠"两种对立措辞**同时删除**。
+**引用纪律**：此后**只准引用本 `§3.6` 的标准表述**；`71 §3.5④` 与 `00 R-35②` 保留为溯源记录，不得单独摘句。**禁止**再写"数据面不重叠"或"数据面零交集"作为**独立结论句**。
+
 ---
 
 ## 4. 四条接入路线
@@ -162,14 +239,115 @@ OpenJiuwen 业务应用/框架
 |---|---|---|---|
 | OJ-PY | Python 高码 | 本仓 `bank_obs` 扩展包 + `RailManager.import_extension` + 官方 provider | profile/identity/semantic kind 共享修正 |
 | OJ-JAVA | Java `develop` | `agent-core-java` OTel 扩展 + `agent-solution` 装配；候选 `agent-solution` 扩展另提供默认关闭的 query/stream 终态 SessionEvent 源端 bridge | 会话/turn/token 去重与属性归一；SQLite outbox→HTTP 的本地 Replay 切片已验证；Agent turn 终态不等于业务交易 receipt，精确 Runtime .16 服务级仍待验证 |
-| OJ-LIFE | 无原生 OTel 或业务终态不在 trace 中的运行形态；首批为 `finance` + `icbc_shanghai` | `LifecycleSourceAdapter` + `TerminalOutcomeAdapter`；首批实现为 AgentRail 与 SSE/receipt Profile | 公共合同复用；应用只注册 source/outcome Profile，不把业务 DTO 引入公共模块 |
+| OJ-LIFE | 无原生 OTel 或业务终态不在 trace 中的运行形态；**首批 source 为 Python `agent-core` AgentRail + Java `finance` AgentRail 两组**，首批 outcome 为 `icbc_shanghai` SSE/receipt | `LifecycleSourceAdapter` + `TerminalOutcomeAdapter`；首批实现为 AgentRail 与 SSE/receipt Profile | 公共合同复用；应用只注册 source/outcome Profile，不把业务 DTO 引入公共模块。**Rail 不是 Java 专属**（`00 R-33`），G-LIFE 门不单点压在 `finance` 分支上 |
 | OJ-STUDIO | `agent-studio` | 二期 `LowCodeTraceIngestService` 按游标读两表 | 第二条 ingest；出口掩码、mode 闸门、拓扑投影 |
+
+### 4.1 `agent-studio` 一期后端探针的资源与工作量评估（2026-09-29 Q-40 已裁决）
+
+> 主人问：「studio 提前工作量影响有多大？本地安装需要多少资源、本地够吗？切云端是否也一样少？调试是不是本地更好？」
+
+**① 官方资源要求（三形态同档，云端不比本地省）**
+
+| 形态 | 官方 CPU | 官方 RAM | 出处 |
+|---|---|---|---|
+| 本地安装（Windows） | 最低 2 核 / 推荐 4+ | 最低 4GB / 推荐 8GB+ | `agent-studio/docs/zh/2.安装指导/本地安装/Windows系统安装.md` |
+| Docker 安装（Windows） | 最低 2 核 / 推荐 4+ | 最低 4GB / 推荐 8GB+ | 同目录 `Docker方式安装/Windows系统安装.md` |
+| 分布式云（CCE 节点） | 至少 4 核 | 至少 8GB | `分布式部署安装/分布式部署文档.md:44-45` |
+
+⇒ **切云端不是"资源更少"，而是"资源更贵"**：分布式部署要多承担 RDS(MySQL) / DCS(Redis) / OBS / CCE 集群 / ELB+EIP 五类云组件，且**节点规格底线仍是 4 核 8GB**。云端省的是**本机占用**，不是**总资源需求**。
+
+**② 本机实测（`tmp/debug/host-res.txt`）**
+
+| 项 | 实测 | 对官方推荐 | 判定 |
+|---|---|---|---|
+| 逻辑核 / 物理核 | 16 / 12 | ≥4 核 | ✅ 富余 3~4 倍 |
+| 总内存 | **15.7 GB** | ≥8 GB | ✅ 达标（仅约 2 倍） |
+| **空闲内存** | **3.8 GB** | — | ⚠️ **瓶颈** |
+| D 盘可用 | 309 GB | — | ✅ |
+| C 盘可用 | 24 GB（89% 已用） | — | ⚠️ 偏紧 |
+
+**③ 前端构建脚本配置 8GB 堆上限（实际峰值待测）**
+
+`agent-studio/frontend/package.json` 的 build 脚本**写死**：
+
+```
+NODE_OPTIONS='--max-old-space-size=8192 --max-semi-space-size=256' vite build --mode production
+```
+
+⇒ `--max-old-space-size=8192` 是 V8 旧生代堆上限，不是实际常驻内存或最低空闲量。原“本机装不下/硬阻塞”作废。用户已选一期不启动 Studio 前端，因此不跑 `vite dev` 或 production build；后续前端验收时再记录峰值、退出码与产物。
+
+**④ 现状（已完成/未完成）**
+
+| 项 | 状态 |
+|---|---|
+| `frontend/node_modules` | ✅ 已装（**974 MB / 151,935 文件**） |
+| `backend/.venv` | ❌ **空壳**（仅 2 文件：`CACHEDIR.TAG` + `Scripts`，未装依赖） |
+| 仓库本体 | `.git` 90MB；3,666 文件（1,160 py / 802 png / 556 tsx / 492 ts / 230 md） |
+
+**⑤ 轻量化路径存在，可显著降门槛**
+
+`agent-studio/.env.example` 默认即轻量：
+
+| 配置 | 默认值 | 效果 |
+|---|---|---|
+| `DB_TYPE` | `sqlite` | **可不装 MySQL 8.0+**（官方推荐装） |
+| `INDEX_MANAGER_TYPE` | `chroma` | **可不装 Milvus 2.6.2+**（官方推荐装） |
+| `ENABLE_REDIS_CHECKPOINT` | `False` | **可不装 Redis** |
+| `MINIO_HOST` / `MILVUS_HOST` | 可选 | MinIO/Milvus 均非必需 |
+
+⇒ SQLite + Chroma 是本机探针候选配置，仍须实际启动并量测；构建堆上限不等于 8GB 实际需求。
+
+**⑥ 工作量影响（相对二期原计划的增量）**
+
+将**原生探针**提前到一期不要求先改平台生产代码；若把**生产接入**也提前，则平台侧有实质增量，H2 合同切片 15/15 不能替代真实源、查询/UI 与安全验收。两种范围不得混写：
+
+1. **一期探针**：只安装/启动原版 Studio 后端；不运行 `vite dev`，不做 production build。用安全的本地只读业务 fixture，经认证 API 验证 DSL 导入、执行、评测、trace 写入及关联；保存实际资源、原始响应与失败日志。画布可视化交互不在本探针结论内。
+2. **二期生产接入**：连库与方言指纹、可变行复访、`mode=1` workflow 语义、长 ID、PII、静态图版本关联、canonical 查询/UI、服务端 ACL。此非“只差接线”。
+3. **动态路径**：Studio 有优良的版本化静态图候选；Python `WorkflowSpec`、Java `BaseWorkflow` 亦可输出图。任一路都须用稳定 graph/version 与实际执行 span 对齐，未走分支不得从时间顺序猜测。
+
+**⑦ 调试形态建议（回答主人"本地是不是更好"）**
+
+**是，本地更适合调试**，依据：Studio 是 **SQLite + Chroma 单机栈**、**无 OTel**（数据在 DB 内），调试必须**直连库反复看两张 trace 表**；云端调试需**每次改配置重启 Pod + 走 schema 审批**，迭代成本远高于本地。云端只应在**需要多产品并存/生产验收**时使用。
+
+⇒ **已选：本地 Studio 后端 + SQLite/Chroma 作为一期候选探针环境，不启动 Studio 前端；实际记录后端内存、依赖安装和启动结果。** 生产同构环境及原版 Studio 前端交互属于后续独立验收门；旧“3.8GB 是唯一实质阻塞”并无运行证据，作废。
+
+### 4.2 Studio 原生画布与用例驱动：源码可行、闭环待实测（2026-09-29 复核）
+
+> 主人问：「搞这个 studio 还要考虑在画布上直接出个低码工作流 DEMO、同时通过跑用例来触发业务，你这边可以直接操作完成吗？」
+> 详细评估见 `docs/reviews/observability/Studio低码工作流Demo与用例驱动触发-可行性评估-20260929.md`。
+
+**① 画布工作流 — 原生组件存在；草案仍需修正与运行验证**
+
+- 画布 DSL = `schema{nodes[], edges[]}`，**`nodes[].meta.position` 即画布坐标**；**20 种节点**（`1=start 2=end 3=llm 4=condition 5=code … 9=http … 17=database … 20=timer`，见 `core/dsl_converter/converter/converter_native.py:28-49`）
+- **锁 2 已选轨 A**：`code(5)` / `condition(4)` / `http(9)` / `variable(8)` / `database(17)` 是候选确定性节点；无 LLM key 运行是否成立须用原版后端认证 API 验证，不由结构自检推断
+- 官方自带**银行场景模板 6 个**：`workflow.check_balance`（查余额）/ `workflow.money_transfer`（转账）/ `agent.finance` 等 ⇒ 与我方被测对象天然对齐
+- **现有 JSON 仅是结构草案**：`evidence/studio-lowcode-demo/` 的 4/6 节点自检不等于导入、编译或运行。两份 JSON 的 `/api/bank/chat` HTTP 调用缺必需 `sessionId`；转账草案不得连接真实交易。先改为安全本地只读 fixture，再走原版后端认证 API 验证；本期不声称已在画布上可视化打开。
+- **灌入通道有前置**：`POST /workflows/import` 接收带认证的 multipart 文件与 `space_id`，导入会重新生成节点 ID；`save/canvas` 不能凭相似 JSON 视作等价导入通道。
+
+**② 用例驱动触发 — 原生评测路径存在，精确判据待验证**
+
+- Studio 自带**完整评测子系统**（`evaluation/`，含 sdk/cli 与 8 篇官方文档）；官方 User Guide 逐字支持「Define test cases / **Run those test cases automatically** / Measure reliability / Read detailed reports」
+- **评测 API 21 端点**：`evaluation/create` / `task/add|update|list` / **`run/start`（后台跑批）** / **`results/{run_id}`** / `grader/create|generate` / **`benchmarks/import`**
+- **★ 现成 benchmark 用例集 10 套**（`marketplace/benchmarks/`：customer_support / rag_system / sql_agent / conversational_agent …）
+- **评测能力有边界**：API/文档支持任务和模式检查；当前 `PatternValidator._validate_routing` 仅检查 IF 组件存在，parallel 检查还有启发式兜底，不能充当“精确实走分支”验收 oracle。评测 runner 的随机 `trace_id` 与收集到的源 trace ID 的覆盖行为也要先修正或明确关联合同。
+
+**③ 执行与 trace 同链路 ⇒ 对我方 ingest 的直接影响**
+
+- **`POST /execution/workflow`** 为跑工作流入口（**SSE 流式**），另有 `/workflow/validate`、`/workflow/cancel`、`/userInput`
+- 同一 router 有 trace summary 查询端点，源码具备写 trace 的路径；**一期只验证 Studio 后端 API→源 DB 的同 ID 链路**，尚未用原版 Studio UI→真实源 DB→我方 canonical 查询/UI 做同 ID 贯通。H2 reader/projector 合同 15/15 仅为局部测试，不能宣告闭环成立。
+
+**④ 对 `Q-40` 裁决的影响**
+
+**Q-40 已由用户裁决**：一期做 Studio **后端/API-only、无 LLM 轨 A** 探针，不支持将生产接入、原生前端或动态路径准出提前宣称完成。探针须证明认证导入→后端执行→源 DB summary/detail→评测结果的稳定关联，且至少一条真实执行的条件分支；生产接入还须补 source DSL/version→实际 span、mode、可变行、治理与共享页面。
+
+> 前置：只实测 Studio 后端可启动；不运行 `vite dev`/前端构建。无 LLM 轨仍要满足 API 的 `sessionId`、鉴权、节点输出 schema 与安全业务边界。LLM key 不是轨 A 前置。若后续宣称“原版 Studio 前端可操作”或全量 E2E 完成，必须另补真实前端门，不能拿本探针替代。
 
 适配器选择键为 `(producer_flavor, service_language, source_schema_version)`；`service.name` 只参与系统识别的后级兜底，不可决定 schema 解析器。
 
-### 4.1 Lifecycle Source + Terminal Outcome 公共合同
+### 4.3 Lifecycle Source + Terminal Outcome 公共合同
 
 - `LifecycleEventPort` 接收框架生命周期事件：run/model/tool/agent handoff/retry 的 started、completed、failed、recovered、exhausted。
+- **首批 source 实现分两组，代表两种语言形态**：① **Python `agent-core`**——`openjiuwen/core/single_agent/rail/base.py:633 AgentRail(ABC)`，实测 **11 个 async 钩子**（`before/after_invoke`、`on_user_message`、`before/after_model_call`、`on_model_exception`、`before/after_tool_call`、`on_tool_exception`、`before/after_task_iteration`），且官方已有观测先例 `openjiuwen/harness/observability/rail.py`；② **Java `agent-core-java@finance`**——10 个 Rail 钩子。**`Rail` 不是 Java 专有概念**（见 `00 §2 R-33`），此后不得再把 `LifecycleSourceAdapter` 写成"金融专用 Rail adapter"。
 - `TerminalOutcomeResolver` 接收 SSE、WebSocket、MQ、轮询或 receipt 等终态载体，输出 `BUSINESS_ACCEPTED/SUCCEEDED/FAILED/CANCELLED/TIMEOUT/UNKNOWN_TERMINAL`。
 - `ContextCarrierPort` 统一传播 `trace_id/session_id/turn_id/operation_id/attempt_id/event_id`；公共幂等与关联逻辑不由业务 Profile 各写一套。
 - HTTP 200、SSE 正常关闭或卡片出现均不自动等于业务成功；由领域 Outcome Profile 基于最终业务 receipt/terminal payload 判定。
@@ -296,7 +474,8 @@ OpenJiuwen 已出现 `openjiuwen.session.id`、`openjiuwen.session_id`、`sessio
 | G3 Java develop | OJ-JAVA、键归一、usage 去重 | Python/Java 同语义查询结果一致 |
 | G4 公共生命周期/终态能力 | OJ-LIFE；finance Rail 与 icbc SSE/receipt 为首批 Profile | 公共模块零业务 DTO 依赖；生命周期、终态与 receipt 对账一致；第二种 source/outcome fixture 无需修改公共合同 |
 | G4b 可选 Trace Sink | Tempo/Langfuse 镜像、健康与深链 | 本地权威摄入不受外部故障影响；外发先脱敏；来源/采样/保留差异可见 |
-| G5 低码二期 | OJ-STUDIO 路线 A | mode 闸门、第二通道脱敏、拓扑投影、游标幂等全绿 |
+| **G1a / `G-STUDIO-PROBE`**（★双名并列：`71` 原用 `G1a`，测试方案与实施计划用 `G-STUDIO-PROBE`，**同一道门**，闭第二轮审核 §2.3） Studio 一期后端轨 A 探针（不作生产准出） | 原版后端认证 API 导入 DSL/评测/执行→源 DB 同 ID 取证，安全本地只读 fixture；不启动 Studio 前端 | 成功与失败均留 API、DB、后端日志证据；不宣称画布 UI 验证、不把 mode=0 算生产指标 |
+| G5 低码二期 | OJ-STUDIO 路线 A | workflow 生产 mode 闸门、可变行终态复访、第二通道脱敏、静态 DSL 版本与实际路径关联、查询/UI/ACL 全绿 |
 | G6 AI 洞察 | 规则/证据/LLM 解释层 | 无证据不下结论；LLM 失败可降级；全程只读 |
 
 G0~G4 为一期建议范围；G5 维持已裁决的二期；G6 可在可靠事实与指标覆盖达到门槛后并行推进。
@@ -316,7 +495,7 @@ G0~G4 为一期建议范围；G5 维持已裁决的二期；G6 可在可靠事�
 | OJ-V7 | 会话回放与业务终态来自可靠事实，不受 trace sampling 影响 |
 | OJ-V8 | 日志查询的系统、用户、会话过滤有效且受 RBAC 约束 |
 | OJ-V9 | PII 四类在所有入口与同义键无明文，普通正文不过度脱敏 |
-| OJ-V10 | Studio 一期全部为 `NOT_IMPLEMENTED`；二期施工后 mode、掩码、游标、拓扑四门全过 |
+| OJ-V10 | Studio 一期平台生产能力仍为 `NOT_IMPLEMENTED`，但后端轨 A 探针须按 API/DB/评测同 ID 取证；不计原生前端 E2E。二期施工后 workflow 发布 mode、掩码、可变行/游标、DSL 与实走路径、查询/UI/ACL 逐门通过 |
 | OJ-V11 | AI 洞察每条结论含目录 ID/窗口/样本/来源/规则版本/证据引用，缺证据则不生成业务结论 |
 | OJ-V12 | 上游、本地、业务侧缺口均有唯一 owner、期次和验收证据，不以“框架支持 OTel”替代逐信号验收 |
 | OJ-V13 | Lifecycle/Terminal 公共模块不依赖 `finance/icbc_shanghai` 类型；Rail+SSE 与第二套 source/outcome fixture 通过同一合同 |
@@ -337,6 +516,29 @@ G0~G4 为一期建议范围；G5 维持已裁决的二期；G6 可在可靠事�
 | OJ-R7 | `dev/enterprise_kub` 能力被误当当前主线 | 仅作参考；当前能力只按 BOM 中目标分支声明 |
 | OJ-R8 | Langfuse OTel 属性与 API 随版本变化 | sink projection 带版本；兼容测试覆盖会话键等已知漂移，禁止复制 v3 配置作长期合同 |
 | OJ-R9 | 外部 sink 的采样、延迟和保留与本地不同 | UI 显式来源/最后成功/采样/保留，不静默合并数量或把外部缺失判成本地缺失 |
+| OJ-R10 | Studio 原生能力被误判为平台已接入；workflow 发布 `mode=1`、评测 trace 关联、源表终态更新不明 | 一期 W4a 原版后端认证 API 安全探针（无 Studio 前端）；二期 W4b 生产门逐项 RED/GREEN。需 Studio 只读生产同构 DB、发布运行样本与写入时序；无则 BLOCKED |
+| OJ-R11 | Finance 没有权威终态/receipt，客户 Collector 未提供现场配置 | 由业务侧提供非生产真实交易 receipt/失败与重试样例；客户提供 EE 渲染 ConfigMap 与探针权限。缺外部真值不伪造 PASS |
+| OJ-R12 | `.16` 交付线与 `.17` 补丁/上游 develop 混装 | 当前 BOM 固定 `.16/930`；`.17` 单独核 artifact provenance/CI 与 API diff 再迁移。兼容补丁必须对应交付版本重测 |
+
+---
+
+## 12A. 追认与口径统一记录（2026-09-29 闭环）
+
+> 本组为**第二轮联合审核报告**（`docs/reviews/observability/71-72与测试件第二轮联合审核报告-20260929.md`）§5「待主人追认项」与 §2.5「数据面口径冲突」的**落地结论**，状态由「待追认」改为「已追认 / 已统一」。
+
+| 项 | 处置 | 依据 / 证据 | 状态 |
+|---|---|---|---|
+| **`OJ-DD-10`** | **追认**：Rail 不是 Java 专属 | `00 R-33`；工作树 `c7e844b` 的 `openjiuwen/core/single_agent/rail/base.py:633` 实测 `class AgentRail(ABC)`、**11 个 async 钩子**；官方自带 `harness/observability/rail.py`。**基线绑坐标写**（已标注更新的 `1fd577c` 为 651 行、并记"曾出现 12 钩子误计"） | ✅ 已追认 |
+| **`OJ-DD-11`** | **追认**：`jiuwenswarm` 新一代本地轨迹库**按两态写**，新增 `R-34` 且**不作废 `R-17b`** | `00 R-34`：远端 `dev-stable@13178e69` 有 `jiuwenswarm/observability/` 10 模块（`store.py` **2,235 行**、`_SCHEMA_VERSION = 3`、SQLite 为真值**不外发**）；我方工作树 `f38d72ba1` **该目录不存在**。原对象（企业线 `dev/enterprise_kub`）与新一代（`dev-stable`）**不是同一对象** ⇒ 两条线**禁互相作废** | ✅ 已追认 |
+| **`OJ-DD-12`** | **追认**：撤回「`ENABLE_EXTERNAL_OTEL` 印证外送」；`deploy/observability/` → Collector → Langfuse 仅参考样例 | `00 R-35①`：该开关随 `deploy/enterprise/`（55 文件）在远端整体消失，`ENABLE_EXTERNAL_OTEL` 远端**零命中**。**前置条件（数据面措辞冲突）已由 `§3.6` 解决** ⇒ 本条追认生效 | ✅ 已追认 |
+| **`§2.5` 数据面口径冲突** | **统一为 `§3.6` 唯一标准表述**；`71 §3.5④` 的「绝对判断作废」与 `00 R-35②` 的「应写数据面不重叠」两句**同时停止单独引用** | `71 §3.6`（本批新增）；`00 R-35②` 同行已挂指针 | ✅ 已统一 |
+
+**追认后的引用纪律**：
+
+1. 三条决策此后按**已定案**引用，不得再写「待追认」。
+2. 涉及「上游观测应用与我方关系」的**任何**表述，**只准引用 `71 §3.6`**；不得单摘 `71 §3.5④` 或 `00 R-35②`。
+3. `OJ-DD-10` 的钩子数 / 行号**必须连同基线坐标一起引用**（`c7e844b` = 633 行 / 11 钩子）。
+4. 本条与该组决策**不改变**任何探测结论；`OJ 94 条` 专项与共享 T0 133 条**仍未逐案准出**。
 
 ---
 
@@ -347,9 +549,14 @@ G0~G4 为一期建议范围；G5 维持已裁决的二期；G6 可在可靠事�
 | OJ-DD-1 | 采用契约中枢 + 遥测/可靠事实双平面 | 已定案 |
 | OJ-DD-2 | 保留现有五大页面与链路三视图，适配优先放采集侧 | 已定案 |
 | OJ-DD-3 | 新建 `71/72` 统一七仓施工口径，`51/52/59` 降为历史专项 | 已定案 |
-| OJ-DD-4 | 一期高码、二期 Studio 路线 A | 沿用既有裁决 |
+| OJ-DD-4 | 一期高码施工 + Studio 后端/API-only 轨 A 可行性探针；二期 Studio 路线 A 生产接入 | 2026-09-29 用户已确认一期纳入；生产期次未提前 |
 | OJ-DD-5 | OpenJiuwen 能力按 producer flavor/version 选择，不按仓名猜 | 已定案 |
 | OJ-DD-6 | 上游补可移植信号、本地补治理、业务侧补业务真值 | 已定案 |
 | OJ-DD-7 | AI 洞察规则先行、证据白名单、LLM 只解释且只读 | 已定案 |
 | OJ-DD-8 | Rail 与 SSE 拆为 Lifecycle Source / Terminal Outcome 两个公共 SPI；finance/icbc 仅为首批 Profile | 2026-09-27 主人确认 |
 | OJ-DD-9 | Langfuse/Tempo 采用可选 fan-out sink；首期镜像+健康+深链，本地保持权威，联邦查询另立专项 | 2026-09-27 主人确认 |
+| **OJ-DD-10** | **Rail 不是 Java 专属**：`LifecycleSourceAdapter` 首批实现含 **Python `agent-core` AgentRail** + Java `finance` Rail 两组；G-LIFE 不再单点压 `finance` | ✅ **2026-09-29 主人追认**（原「待主人追认」）；证据 `00 R-33`：工作树 `c7e844b` 实测 `rail/base.py:633`、**11 个 async 钩子**（更新的 `1fd577c` 为 651 行）；官方自带 `harness/observability/rail.py` |
+| **OJ-DD-11** | **swarm 新一代本地轨迹库按两态写**：新增 `R-34`，**不作废 `R-17b`**（对象不同：企业线 `dev/enterprise_kub` vs 新一代 `dev-stable`） | ✅ **2026-09-29 主人追认**（原「待主人追认」）；证据 `00 R-34`：远端 `dev-stable@13178e69` 有 `jiuwenswarm/observability/` 10 模块 / `store.py` 2,235 行，我方工作树 `f38d72ba1` **不存在** ⇒ 必须两态写 |
+| **OJ-DD-12** | **撤回"`ENABLE_EXTERNAL_OTEL` 印证外送"**；`deploy/observability/` → Collector → Langfuse 仅是参考样例；**上游审计日志页与我方日志查询有有限功能交集，但不构成功能重叠、也不构成数据面完全无交集 —— 唯一表述见本文 `§3.6`** | 2026-09-29 独立复核（`00 R-35/R-38`）；措辞冲突已由 **`§3.6`** 统一（原"非共享治理/数据面"删） |
+| **OJ-DD-13 / Q-40（已裁决）** | **拆分 Studio 期次**：一期只起原版后端、无 LLM 轨 A、认证 API 导入/执行/评测/源 DB 探针；不构建或启动 Studio 前端。二期生产 DB reader→canonical 查询/UI；Studio 是版本化 DSL 优选载体但非唯一图定义来源 | **2026-09-29 用户确认锁 1 丙、锁 2 轨 A、Studio 纳入一期**；原生前端与生产接入不得以一期探针代签 |
+| **OJ-DD-14** | 当前交付固定 Runtime `0.1.3/Core 0.1.16/930`；`.17/develop` 作为独立兼容迁移，先核 artifact 来源再修 API。`.17` core 会话键补丁不可算 `.16` 已实现 | 本地双线探针支持当前基线选择；上游 CI 状态未裁决 |

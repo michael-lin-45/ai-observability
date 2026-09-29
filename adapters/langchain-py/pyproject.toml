@@ -1,0 +1,9 @@
+[project]
+name = "bank-langchain-obs"
+version = "0.1.0"
+description = "Observability adapter for the credit-mall LangChain and LangGraph carrier"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["bank_obs_lc*"]
