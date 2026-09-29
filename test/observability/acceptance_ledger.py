@@ -15,7 +15,7 @@
 3. **证据状态只有 5 个合法值**（禁止用 PASS 冲抵不可执行项）：
    `PASS` / `FAIL` / `BLOCKED` / `NOT_RUN` / `SKIP`。
    其中 `BLOCKED` 必须填 `阻断原因` 与 `解除条件`（这两列由人填，脚本只留空位）。
-4. **ID 不重编号**：沿用现行三套基数（OJ 94/15、T0 133/16、LC 140/14）。
+4. **ID 不重编号**：沿用现行三套基数（OJ 94/15、T0 135/16、LC 140/14）。
 
 用法
 ----
@@ -129,7 +129,7 @@ SUITES["t0"] = _spec(
     "t0",
     "共享 T0（多系统并存）",
     "多系统并存与语义映射配置化-测试用例-0922.md",
-    expected_cases=133,
+    expected_cases=135,
     expected_groups=16,
     id_layout="grouped",
 )
@@ -544,10 +544,12 @@ def main(argv: Iterable[str] | None = None) -> int:
             target.write_text(render_suite(scan), encoding="utf-8")
             print(f"  ✎ 已写入 {target.relative_to(REPO_ROOT)}")
         elif args.check:
-            for p in check_ledger(scan):
+            problems = check_ledger(scan)
+            for p in problems:
                 print(f"  ✗ {p}")
                 exit_code = 3
-            else:
+            # for-else 会在有问题时也打印"通过"，故改成按 problems 判定
+            if not problems:
                 print("  ✓ 账本自洽性检查通过")
 
     return exit_code

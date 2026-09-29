@@ -7,17 +7,17 @@
 | 文档类型 | 正式总体方案 Spec |
 | 版本 | v2.3（2026-09-30 §13 决策记录追加 **OJ-DD-15**（空 `systemKey` 按 API 类型二分，替代首版一刀切默认拒绝）与 **OJ-DD-14 追认定案**（继续钉 `.16/930`）；权威与契约落点见 `00` R-41 / `00 §3` I-14 / `55 §6` v1.2 / `72 §F4` v1.16。v2.2 = Studio 一期范围追认 + `OJ-DD-10/11/12` 落地 + `§3.6` 数据面口径统一） |
 | 编制日期 | 2026-09-28 |
-| 状态 | **已获施工授权；Python Trace/Replay、Java develop Trace list/detail 与 Java Runtime `.16` 同业务 Trace + SessionEvent Replay 均有本地证据；Runtime `.16` 服务请求返回 200，同一 session 的 Trace（4 spans）和 Replay 各 1 条，树/瀑布可见，SQLite outbox SENT。Runtime handler 通过 opt-in 精确类装饰保持同一 Agent，自定义子类不包裹。source system 尚未登记、身份 unknown；Run View 仍无 graph definition，不代表金融 receipt；可靠事件重试/重启单测及 Studio H2 reader/projector 合同有证据；94 条专项与共享 T0 133 条仍未逐案准出** |
+| 状态 | **已获施工授权；Python Trace/Replay、Java develop Trace list/detail 与 Java Runtime `.16` 同业务 Trace + SessionEvent Replay 均有本地证据；Runtime `.16` 服务请求返回 200，同一 session 的 Trace（4 spans）和 Replay 各 1 条，树/瀑布可见，SQLite outbox SENT。Runtime handler 通过 opt-in 精确类装饰保持同一 Agent，自定义子类不包裹。source system 尚未登记、身份 unknown；Run View 仍无 graph definition，不代表金融 receipt；可靠事件重试/重启单测及 Studio H2 reader/projector 合同有证据；94 条专项与共享 T0 135 条仍未逐案准出** |
 | 事实基线 | `70-openJiuwen可观测取证总集-0927.md` |
 | 效果裁决 | `60-四核心功能跨框架落地可行性-总体设计-0922.md` v1.3 |
-| 共享底座 | `55`（总体）+ `56`（详设）+ T0 133 条/16 组用例 |
+| 共享底座 | `55`（总体）+ `56`（详设）+ T0 135 条/16 组用例 |
 | 配套详设 | `72-openJiuwen七仓AI业务可观测整合-开发详细设计-0927.md` |
 
 > 本文整合并上修 `51`/`52`/`59`。三份旧文档继续保留为 Python 高码路线的历史设计与证据索引；从本文件登记后，**OpenJiuwen 七仓的范围、目标架构、能力归属、分期和验收以本文为准**。具体代码落点以 `72` 为准；共享 T0 契约仍以 `55`/`56` 为准，不在本文复制第二份 schema 真值。
 
 > **施工进度注（2026-09-28，v1.7）**：指标 profile/disposition、Python 可安装适配包、公共 Lifecycle/Terminal SPI 与 durable outbox、Studio Phase-2 H2 reader/projector 合同均有本地测试证据。`agent-core-java@develop` 0.1.17 Workflow 经隔离 Collector 写入当前平台 JAR，按 `session.id` 查询到 1 条 Trace；浏览器列表与详情均显示 129ms，4-span 结构树及 `component.tool` 瀑布可见。Trace 候选与 governed semantic-kind 对齐；缺 HTTP/L0 根时列表耗时回退到通用 parentless root，当前完整 backend 644/644。这个 core Workflow harness 没有发布 lifecycle `SessionEvent`，因此 Java 会话回放列表为 0；没有 graph definition，运行视图显示“无图定义”且不从 span 顺序推断动态图。该 harness 不代表 `agent-runtime-java` 锁定的 0.1.16 业务服务 E2E（后者仅 compile/test-compile），也不是真实银行交易。Finance Rail/SSE 真实终态、Studio 生产 DB/查询接线、五页面同业务往返和 94/T0 逐案验收仍未完成。
 
-> **施工进度注（2026-09-28，v1.9）**：Java Runtime `.1.3` 按其 POM 锁定的 Core `.16` 源码构建并启动 concurrency demo；同一真实业务请求经 HTTP 成功，Collector→当前平台 JAR Trace 查询与 SessionEvent Replay API/UI 均各 1 条。Trace 4 spans 的结构树与瀑布保留；SQLite outbox 事件 SENT，未保存 prompt/response。`agent-solution` 扩展依赖线对齐 Runtime `.1.3`/Core `.16` 后，扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地后端无排除全量 652/652。此前 Java develop Workflow harness 不发 SessionEvent 及无图定义的结论仍仅描述该 harness；当前 Runtime `.16` Run View 同样因没有 graph definition 显示“无图定义”，不从 span 顺序推断动态图。producer 的 system attribution/user/intent 仍 unknown，Agent turn 不等于金融 receipt。未修改 Jiuwen 上游前端；94 条专项、共享 T0 133 条、Finance Rail/SSE receipt 与 Studio 生产 DB/query/UI 仍未逐案或生产验收。
+> **施工进度注（2026-09-28，v1.9）**：Java Runtime `.1.3` 按其 POM 锁定的 Core `.16` 源码构建并启动 concurrency demo；同一真实业务请求经 HTTP 成功，Collector→当前平台 JAR Trace 查询与 SessionEvent Replay API/UI 均各 1 条。Trace 4 spans 的结构树与瀑布保留；SQLite outbox 事件 SENT，未保存 prompt/response。`agent-solution` 扩展依赖线对齐 Runtime `.1.3`/Core `.16` 后，扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地后端无排除全量 652/652。此前 Java develop Workflow harness 不发 SessionEvent 及无图定义的结论仍仅描述该 harness；当前 Runtime `.16` Run View 同样因没有 graph definition 显示“无图定义”，不从 span 顺序推断动态图。producer 的 system attribution/user/intent 仍 unknown，Agent turn 不等于金融 receipt。未修改 Jiuwen 上游前端；94 条专项、共享 T0 135 条、Finance Rail/SSE receipt 与 Studio 生产 DB/query/UI 仍未逐案或生产验收。
 
 > **★ 上游基线变动注（2026-09-29，seven-repo tip 实测）**：本轮对七仓全部 `git fetch`，实测如下（**上游为小时级重写，`jiuwenswarm@dev-stable` 存在 force-push，任何"落后 N 提交"式判据均不可用**）：
 >
@@ -538,7 +538,7 @@ G0~G4 为一期建议范围；G5 维持已裁决的二期；G6 可在可靠事�
 1. 三条决策此后按**已定案**引用，不得再写「待追认」。
 2. 涉及「上游观测应用与我方关系」的**任何**表述，**只准引用 `71 §3.6`**；不得单摘 `71 §3.5④` 或 `00 R-35②`。
 3. `OJ-DD-10` 的钩子数 / 行号**必须连同基线坐标一起引用**（`c7e844b` = 633 行 / 11 钩子）。
-4. 本条与该组决策**不改变**任何探测结论；`OJ 94 条` 专项与共享 T0 133 条**仍未逐案准出**。
+4. 本条与该组决策**不改变**任何探测结论；`OJ 94 条` 专项与共享 T0 135 条**仍未逐案准出**。
 
 ---
 
@@ -560,4 +560,4 @@ G0~G4 为一期建议范围；G5 维持已裁决的二期；G6 可在可靠事�
 | **OJ-DD-12** | **撤回"`ENABLE_EXTERNAL_OTEL` 印证外送"**；`deploy/observability/` → Collector → Langfuse 仅是参考样例；**上游审计日志页与我方日志查询有有限功能交集，但不构成功能重叠、也不构成数据面完全无交集 —— 唯一表述见本文 `§3.6`** | 2026-09-29 独立复核（`00 R-35/R-38`）；措辞冲突已由 **`§3.6`** 统一（原"非共享治理/数据面"删） |
 | **OJ-DD-13 / Q-40（已裁决）** | **拆分 Studio 期次**：一期只起原版后端、无 LLM 轨 A、认证 API 导入/执行/评测/源 DB 探针；不构建或启动 Studio 前端。二期生产 DB reader→canonical 查询/UI；Studio 是版本化 DSL 优选载体但非唯一图定义来源 | **2026-09-29 用户确认锁 1 丙、锁 2 轨 A、Studio 纳入一期**；原生前端与生产接入不得以一期探针代签 |
 | **OJ-DD-14** | 当前交付固定 Runtime `0.1.3/Core 0.1.16/930`；`.17/develop` 作为独立兼容迁移，先核 artifact 来源再修 API。`.17` core 会话键补丁不可算 `.16` 已实现 | ★2026-09-30 主人**追认定案**：**继续钉 `.16/930` 为当前交付基线**；上游 `runtime-1.4 × core-0.1.17` 签名不配套（1 处主代码 + 9 处测试）主人已单独提 issue ⇒ 我方不改上游、不为本次升级引入不可构建风险。要用 `.17` 的 `OtelRail:65` 并发修复，须按"独立 `.17` 构建线 + `.16` 兼容分支"另批排期（十处适配清单见 `72 §M OJD-27-R`；留档 `docs/reviews/observability/上游缺陷-runtime-1.4与core-0.1.17签名不配套-20260929.md`）。上游 CI 状态仍未核，本条不外推 |
-| **OJ-DD-15（2026-09-30 已裁决）** | **空 `systemKey` 的语义按 API 调用类型二分，服务端不实现"默认系统"兜底**：**列表/聚合类**（大屏、指标曲线、Trace 列表、会话列表、日志查询、告警列表）空值 = 授权可见系统**全集**，跨系统结果逐行带 `system_key` 且响应回显 `applied_systems`；**详情/深链类**（Trace 详情、会话详情与回放、对象级读取）按**对象级授权**，无权返回 **404 而非 403**（防枚举）并在审计记真实拒绝原因；两类的 `systemKey` 参数**只能收窄、不得扩大**服务端解析的授权集合 | 主人「采纳二分口径」。替代同日首版"一刀切默认拒绝（空值 = 授权默认系统）"，该首版会把大屏与多系统总览锁死在单系统。**权威落 `00` R-41 与 `00 §3` I-14**，契约见 `55 §6`/`§8`（v1.2），施工落点见 `72 §F4`/`§N.2.2`（v1.16）。★附带效果：`TC-QRY-01`（指标查询空值 ⇒ 两系统合并、每行带 `system_key`）重新成立，无需改用例。**遗留挂账**：`applied_systems` 回显与详情越权 404 两条新判据在现有用例集**无对应 ID**，补用例会动 T0 的 133 基数 ⇒ 待主人单独批准 |
+| **OJ-DD-15（2026-09-30 已裁决）** | **空 `systemKey` 的语义按 API 调用类型二分，服务端不实现"默认系统"兜底**：**列表/聚合类**（大屏、指标曲线、Trace 列表、会话列表、日志查询、告警列表）空值 = 授权可见系统**全集**，跨系统结果逐行带 `system_key` 且响应回显 `applied_systems`；**详情/深链类**（Trace 详情、会话详情与回放、对象级读取）按**对象级授权**，无权返回 **404 而非 403**（防枚举）并在审计记真实拒绝原因；两类的 `systemKey` 参数**只能收窄、不得扩大**服务端解析的授权集合 | 主人「采纳二分口径」。替代同日首版"一刀切默认拒绝（空值 = 授权默认系统）"，该首版会把大屏与多系统总览锁死在单系统。**权威落 `00` R-41 与 `00 §3` I-14**，契约见 `55 §6`/`§8`（v1.2），施工落点见 `72 §F4`/`§N.2.2`（v1.16）。★附带效果：`TC-QRY-01`（指标查询空值 ⇒ 两系统合并、每行带 `system_key`）重新成立，无需改用例。**遗留挂账**：`applied_systems` 回显与详情越权 404 两条新判据在现有用例集**无对应 ID**，补用例会动 T0 的 133 → 135 基数 ⇒ 待主人单独批准 |

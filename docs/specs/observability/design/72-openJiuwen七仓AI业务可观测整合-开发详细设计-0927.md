@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.16（2026-09-30 二批：§F4 与 §N.2.2/N.2.4/N.2.5 按 `00` R-41 **二分口径**订正空 `systemKey` 语义，并更正对 `55` 的章节指针（实为 §6/§8，非 §5.3）；v1.15 = 新增 §N B1 施工级详设、§L 完成口径基数订正 92→94、OJD-51） |
+| 版本 | v1.17（2026-09-30 三批：**§D4.1 轨 A 读法更正**（工作流不写 `trace_detail`，改读 `workflow_execution` 与 `workflow_execution_details`；`mode` 恒 0 ⇒ I-7 闸门对轨 A 全量拒收；会话键结构性缺失按 `WAITING_SOURCE`）与 **§D4.2 Studio 后端环境合同**（`SP-A` 前置键、`uv` 无锁文件、`INDEX_MANAGER_TYPE` 默认 `milvus` 陷阱、sqlite 无 `trace_summary` 迁移、登录限流 10 次/60s/IP），权威见 `00` R-42；本机 `preflight` 实测判 `BLOCKED`。v1.16 = §F4 与 §N.2.2/N.2.4/N.2.5 按 `00` R-41 **二分口径**订正空 `systemKey` 语义，并更正对 `55` 的章节指针（实为 §6/§8，非 §5.3）。v1.15 = 新增 §N B1 施工级详设、§L 完成口径基数订正 92→94、OJD-51） |
 | 日期 | 2026-09-28 |
 | 状态 | **已获施工授权；Python Trace/Replay、Java develop Workflow Trace list/detail、Java Runtime `.16` 真实服务请求→Trace + SQLite outbox SessionEvent→Replay API/UI 均有本地证据；Runtime `.1.3` / Core `.16` 请求 HTTP 200，同 session Trace/Replay 各 1 条，Trace 4 spans、树/瀑布可见，outbox SENT。agent-solution AgentCore 扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地 backend 无排除全量 652/652、Vitest 672/672；单位换算/指标对账回归 31/31、时钟/拒收回归 16/16，前端 skew 定向 17/17。Handler 装饰只匹配精确默认类并保持同一 Agent，自定义子类不包裹。Runtime Run View 仍无 graph definition、WAITING_SOURCE 展示修复待确认；producer 尚未登记、user/system/intent 归属 unknown；Agent turn 不等于业务 receipt。日志筛选 H2 3/3 + 合成 `/logs` API/UI E2E 1/1；system-scope ACL、Finance Rail-SSE、Studio 生产 DB/query 接线及完整 94/T0 逐案验收仍未完成** |
 | 上位设计 | `71-openJiuwen七仓AI业务可观测整合-总体设计-0927.md` |
@@ -228,7 +228,32 @@ TerminalOutcome
 7. `component_type → semantic_span_kind`；source/loop 字段投影 `graph_topology`；
 8. schema fingerprint 改变时停止本批读取并返回 `SOURCE_SCHEMA_DRIFT`；宿主调度/告警层必须将该状态升级为告警，禁止错位读取。
 9. `JdbcStudioTraceSource` 是只读 source adapter：只查询配置 source instance 的两张表；schema fingerprint 覆盖数据库类型、表/列名/类型/长度，变化时 fail closed。该实现只在 H2 schema fixture 验证，未连接真实 Studio DB。
-10. 会话只解析 `trace_summary.inputs.conversation_id`；上游无独立 `trace_summary.session_id` 列，不从 `trace_id`、`business_id` 或其他键猜测。
+10. 会话只解析 `trace_summary.inputs.conversation_id`；上游无独立 `trace_summary.session_id` 列，不从 `trace_id`、`business_id` 或其他键猜测。（★0930 补：对**工作流轨 A** 这是结构性缺失而非偶发缺失，见下面 D4.1 第四条）
+
+#### D4.1 轨 A 读法更正（★2026-09-30 盘上实测，权威见 `00` R-42）
+
+四元组 `agent-studio @ develop @ ba3826e @ 浅克隆(grafted)`，以下每条都用 `grep`/`sed` 在盘上复核：
+
+- **两条写入路径不是同一张表**：工作流执行**不写 `trace_detail`** —— `core/executor/workflow/workflow_runner.py:335` 的 `save_trace_detail` 处于注释状态，`:367`/`:374`/`:380` 与 `component/component_runner.py:188`/`:194` 给 `handle_stream_error` 传**空列表**；`save_trace_details` 的真实调用方只有 Agent 链路（`agent/agent_trace_utils.py:157`/`:244`）。工作流 span 落 **`workflow_execution` 与 `workflow_execution_details`**（`models/workflow_execution.py:14` 与 `:123`），分流点在 `core/executor/util/utils.py:500-516`（`save_execution_traces` 按 `WorkflowId` 与 `AgentId` 二选一）。
+- ⇒ 上面第 9 条与本节步骤 5 的读表清单**按轨拆开**：结构树、瀑布、动态路径图对**工作流轨**取 `workflow_execution_details` 的 `invoke_id`、`parent_invoke_id`、`child_invokes_id`、`component_id`、`component_name`、`component_type`、`inputs`、`outputs`、`error`、`start_time`、`end_time`；**只有 Agent 轨**才取 `trace_detail`。"拓扑不必等 `workflow.updated` 快照"的结论**不变**（工作流轨 `source_ids` 实测零命中，父子边由 `child_invokes_id` 给）。
+- **时间基准不同轨**：`workflow_execution.duration` 是毫秒（`:42`）、明细的 `start_time`/`end_time` 是 `DateTime`；`trace_detail` 才是微秒时间戳 ⇒ 转换器按轨别各换算一次，不得共用一条换算分支（负耗时仍按 I-8 记账不修数）。
+- **工作流轨的 `mode` 恒 0 ⇒ 生产口径不可得**：`models/workflow_execution.py:35-36` 列默认 0，`core/executor/workflow/` 内无一处给该列赋值（该目录 `grep mode` 的 25 处命中全属 `response_mode`、`model*` 标识符与 `__pycache__`），summary 搬运处 `trace_summary_repository.py:868` 写 `mode=wf_exec.mode or 0`；`mode=1` 只存在于 Agent 链路默认值（`agent_trace_utils.py:76`、`trace_summary_repository.py:607`）；评测 run 复用同一 `WorkflowRunner`（`evaluation/evaluation_harness.py:406-452`）⇒ 评测样本同为 `mode=0`。**故 I-7 的 `mode==1` 闸门对轨 A 等于全量拒收**：探针即使全绿也只证到"通道可得"，不得写"生产可度量"，更不得拿 Agent 正例代签工作流。
+- **轨 A 会话回放按 `WAITING_SOURCE` 呈现属预期**：`trace_summary.inputs` 由 `wf_exec.inputs` 原样搬来（`:871`），而 `conversation_id` 只是 `routers/execution.py:86` 的兄弟字段、`workflow_execution` 模型内实测 `grep conversation_id` **0 命中** ⇒ 按 I-4 与 R-27 保持无会话关联，**不得改用 `trace_id` 或 `business_id` 凑**。
+
+#### D4.2 Studio 后端环境合同（`SP-A` 前置，缺任一项即 `BLOCKED`）
+
+执行载体：`test/observability/studio_backend_probe.py`（子命令 `preflight`、`plan`、`snapshot`、`probe`）与 `test/observability/studio_backend_probe_contract_test.py`；当次产物只落 `tmp/test/studio-probe/`（gitignore）。
+
+- Python `>=3.11.4`（`backend/pyproject.toml:9`）；包管理 `uv`（`[tool.uv]`）。**仓内既无 `uv.lock` 也无 `requirements.txt`** ⇒ 依赖不可复现，必须把 `uv sync` 退出码与解析到的版本记进证据，否则 `SP-A` 判 `BLOCKED`。
+- **CWD 必须是 `backend/`**：`core/config.py:104-107` 的 `env_file="../.env"` 按 CWD 相对解析，仓库根 `.env` 另由 `openjiuwen_studio/main.py:17-18` 显式 load。须预建 `logs/` 与 `logs/run/`（`conf/config.yaml:9,31-43`）。
+- 启动必需键：`DB_TYPE=sqlite` 加 `SQLITE_DB_PATH`、`OPS_SQLITE_DB`、`AGENT_SQLITE_DB` 三元组；**`INDEX_MANAGER_TYPE` 必须显式设 `chroma`** —— 代码默认是 `milvus`（`memory_engine_start.py:44`）而 `.env.example:149` 写 `chroma`，且 `MemoryEngineManager.init()`（`main.py:156`）**无 try/except** ⇒ 不设该键即去找 Milvus 并起不来。Redis、MinIO、OBS、ES、Kafka、`plugin_server`、`sandbox_server`、LLM key 均**非启动必需**（懒加载或默认关）。
+- 端口只走 `BACKEND_PORT`（默认 8000）与 `HOST`；**`main()` 不解析 argv**，Dockerfile CMD 里的 `--port 8000` 实际被忽略 ⇒ 探针命令序列里不得出现 `--port`。
+- 方言仅 mysql、sqlite、none（`core/database.py:21-36`、`ops/config.py:81`），**无 PostgreSQL**。首启靠 `create_all` 建表；官方首启只要求 `alembic -n alembic_sqlite_agent stamp head` 与 `alembic -n alembic_sqlite_ops stamp head`，**不要求 `upgrade`**。**sqlite 迁移集里没有 `trace_summary`** ⇒ `SP-G` 的 schema fingerprint 必须按轨别实测采集，且 sqlite 缺该表属方言性预期，**不得判 `SOURCE_SCHEMA_DRIFT`**。
+- 认证：`POST /api/v1/auth/login`（OAuth2 表单，字段 `username`，`password` 可空），legacy 路径**不校验密码且用户不存在即自动注册并建 space**（`routers/auth.py:34-71`）；`space_id` 由 `GET /api/v1/spaces/` 取；鉴权**没有配置开关可绕**（目标路由一律写死 `Depends(get_current_user)`）；**登录限流 10 次/60s/IP**（`security_manager.py:13-14,126-141`）⇒ 反复重跑撞墙时按 `BLOCKED` 记录并给退避条件，不得改判 `FAIL`。
+- 目标端点前缀一律 `/api/v1`（健康检查例外 `GET /api/health`）：导入 `POST /workflows/import`（multipart `file`、`space_id`、`validate_strict` 默认 false，`routers/workflows.py:607-613`；**必须回读响应里的新 `workflow_id`，不得沿用导出件旧 ID**）、执行 `POST /execution/workflow`（SSE，`ExecuteParas` 的 `space_id`、`id`、`version`、`conversation_id`、`inputs`）、评测 `POST /evaluation/create` → `/evaluation/task/add` → `POST /evaluation/run/start`（立即返回 run_id、后台执行）→ `GET /evaluation/run/{run_id}` 与 `GET /evaluation/results/{run_id}`、只读核查 `POST /execution/get_trace_summary_list` 等 6 个端点（`routers/execution.py:403-530`）。
+- 凭据红线：探针 token 只经环境变量注入（`--token-env OBS_PROBE_TOKEN`），stdout 与落盘证据一律 `[REDACTED]`；目标地址白名单仅 localhost 且只读；每次执行必须把基址、端口、方法写进证据（`SP-C` 判据"未记基址即 `NOT_RUN`"）。
+
+> **★0930 本机 `preflight` 实测结论：`BLOCKED`，未起后端。** Python 3.12.0 满足、`uv` 在位、上游四元组核对通过（`ba3826e`、shallow 与 grafted 均 true）；**卡在三件事**：仓内无锁文件（命中 0）、`.env` 不存在（`.env.example` 实测 92 个键名）、`INDEX_MANAGER_TYPE` 解析到代码默认 `milvus`。⇒ `SP-A` 判 `BACKEND_PROBE_BLOCKED`、`SP-B`~`SP-H` 全部 `NOT_RUN`，与 `验收账本-sp.md` 现状一致；解除条件就是上面 D4.2 的这三条。本机 Python 版本**不是**障碍，先前"可能要装 Python"的担心可以划掉。
 11. `StudioProjectionStore` 的 `projectAndAdvance`/`skipAndAdvance` 是原子持久化端口；现已有 `JdbcStudioProjectionStore` 将 canonical projection、quarantine/disposition 和 source cursor 原子持久化，并以 H2 重启/幂等/冲突合同测试验证。生产启用仍需真实 Studio DB 连接与 schema profile 审批、reader 调度/漂移告警、平台查询/页面接线；该实现不写回 Studio 源库。
 12. 当前 `readSummariesAfter(id>cursor)` 与 `start/running` 即推进游标的组合可能漏掉同一 summary 原行更新到 `finish/error`；先在真实 Studio DB 量测时序，再实现持久 pending/复访、终态重投影与版本化 hash，覆盖晚到 detail、重启、重复、超时告警，禁止把“插入即终态”的 H2 fixture 当作充分证据。
 13. 当前 reader 摘要只取 id/trace/space/mode/status/duration/inputs，未取 `business_id/business_version`；投影也没有读取画布 DSL。二期须建立 `(source_instance,space_id,business_id,business_version)` 对应的不可变图快照，并将实际执行节点/边与该版本关联；未执行的边保留静态候选状态，不从 span 时间顺序推断。长外部 ID 无损映射、服务端 system ACL 与五页面共享查询是同批准出条件。
@@ -475,7 +500,7 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 8. 最后跑双系统并存、采样与故障恢复；
 9. Studio 用例只在二期执行，一期逐条标 `未执行/范围外`，不得计通过。
 
-完成口径：专项 94 条/15 组用例（P0 64/P1 30，2026-09-29 起含 `OJ-JAVA-07` 并发父链与 `OJ-JAVA-08` I-13 装饰边界；旧口径 92 条/P0 62 为准出判据错误，已由 `00 §6` 记录订正）中当期纳入范围的 P0 全绿、共享 T0 P0 全绿、真实页面证据和对账产物齐全；Studio 一期 `SP-A..H` 八个后端探针按 `验收账本-sp.md` 单独留证，只产 `BACKEND_PROBE_*`，**不计入 94 条专项的通过数、也不得冲抵其 P0**；未选 external sink 时 OJ-SINK 逐条记 `未执行-可选能力未启用`，不得计通过。合成 OTLP/fixture E2E 只证明本地摄入与既有页面呈现，不替代 Jiuwen Python/Java 运行时、业务终态可靠事实、133 条共享 T0 或完整专项验收。命令无输出不算通过，必须记录 exit code 与报告路径。
+完成口径：专项 94 条/15 组用例（P0 64/P1 30，2026-09-29 起含 `OJ-JAVA-07` 并发父链与 `OJ-JAVA-08` I-13 装饰边界；旧口径 92 条/P0 62 为准出判据错误，已由 `00 §6` 记录订正）中当期纳入范围的 P0 全绿、共享 T0 P0 全绿、真实页面证据和对账产物齐全；Studio 一期 `SP-A..H` 八个后端探针按 `验收账本-sp.md` 单独留证，只产 `BACKEND_PROBE_*`，**不计入 94 条专项的通过数、也不得冲抵其 P0**；未选 external sink 时 OJ-SINK 逐条记 `未执行-可选能力未启用`，不得计通过。合成 OTLP/fixture E2E 只证明本地摄入与既有页面呈现，不替代 Jiuwen Python/Java 运行时、业务终态可靠事实、135 条共享 T0 或完整专项验收。命令无输出出不算通过，必须记录 exit code 与报告路径。
 
 ---
 
@@ -608,7 +633,7 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 
 **N.2.4 兼容性论证**：存量单系统 Demo 不受损——授权集合恰好只含 `mbank-demo`，列表类空值取该集合（即该系统）、详情类按对象自身 `system_key` 判定，逐条结果不变（`T0-2` 对账硬门）。这是 `00` R-41 二分口径在单系统下的等价形态，**既不靠"绕过授权返回库内所有系统"、也不靠服务端"默认系统"兜底**；`55 §6`（API 与前端影响）与 `55 §8`（兼容性与回滚）已按此改写并给两版旧措辞加失效标记。⚠️ 指针更正：`00` R-41 首版与本节原版把 `55` 的落点写成"§5.3 / §5"，实测 §5 是数据模型变更清单、§5.3 是 `upstream_system_code`，与空值语义无关（`55 §11` D-10 记录）。
 
-**N.2.5 验收判据**：`OJ-LOG-01`（跨系统日志）、`OJ-SEC` 组跨五 API 越权负例、`OJ-IDENT-02`、`71 §11` OJ-V2/OJ-V8、G1/G2 门禁；`TC-SYS` 全组与 `TC-QRY`。★0930 补：二分新增的两条判据——**列表/聚合类跨系统结果必须逐行带 `system_key` 且响应回显 `applied_systems`**、**详情/深链类越权必须 404 而非 403 且审计记真实原因**——现有 T0/OJ 用例集里**没有对应 ID**，补用例会动 T0 的 133 基数 ⇒ **挂账待主人单独批准**（`55 §11` D-10、`00 §6` 0930 二批记录），本批不把它写成既有用例的覆盖。
+**N.2.5 验收判据**：`OJ-LOG-01`（跨系统日志）、`OJ-SEC` 组跨五 API 越权负例、`OJ-IDENT-02`、`71 §11` OJ-V2/OJ-V8、G1/G2 门禁；`TC-SYS` 全组与 `TC-QRY`。★0930 补：二分新增的两条判据——**列表/聚合类跨系统结果必须逐行带 `system_key` 且响应回显 `applied_systems`**、**详情/深链类越权必须 404 而非 403 且审计记真实原因**——现有 T0/OJ 用例集里**没有对应 ID**，补用例会动 T0 的 133 基数 ⇒ **★0930 二批已闭合**：主人批准补用例，新增 T0 的 **QRY-09**（列表类 `applied_systems` 回显）与 **QRY-10**（详情类越权 404），T0 基数 133 → **135**（P0 82 → 84），`55 §11` D-10 与 `00 §6` 同步收口。
 
 ### N.3 顺序与门禁（防返工）
 
