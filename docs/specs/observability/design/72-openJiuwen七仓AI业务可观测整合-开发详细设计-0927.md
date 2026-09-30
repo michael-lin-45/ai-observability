@@ -673,5 +673,16 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 3. **审计可归因未做**：`SecurityAuditService.DETAIL_KEYS` 不含 `systemKey`/`reason`，越权原因会被白名单静默丢弃 ⇒ `OJ-LOG-01` 只有在 1/2/3 闭环并补鉴权 API 级用例后才能签收。
 4. `SessionRepository` 的 6 个 `@Query` 仍按裸 `sessionId`（列表与统计读路径），`SessionController` 未加 `systemKey` 与复合身份回显 ⇒ 写路径已隔离、**读路径未隔离**。
 5. §N.1.2 的撞号 fail-fast 探测组件未建；灰度开关 `observability.session.composite-identity.enabled` 未落 `application.yml`（现行为=直接按新身份写，回滚需按 N.1.4 走）。
-6. **内置账号没有 scope 行**：`SecurityBootstrapInitializer` 尚未为 OPERATOR/VIEWER/AUDITOR 播 `obs_user_system_scope` ⇒ 升级后除 SUPER_ADMIN 外**谁都查不到数据**。这是默认拒绝的预期后果，但上线前必须补迁移，否则等于自断可观测面。
+6. **内置账号没有 scope 行**（★0930 已闭合，见下面 N.4-bis）：`SecurityBootstrapInitializer` 尚未为 OPERATOR/VIEWER/AUDITOR 播 `obs_user_system_scope` ⇒ 升级后除 SUPER_ADMIN 外**谁都查不到数据**。这是默认拒绝的预期后果，但上线前必须补迁移，否则等于自断可观测面。
 
+**N.4-bis L-6 已闭合（★2026-09-30，同样先见红再转绿）**
+
+新增 `security/SystemScopeBootstrap`（`ApplicationReadyEvent` 触发，`seedExistingAccounts()` 可单独调用）：
+
+- **只给"升级前就存在"的启用账号播种**，每个已登记系统一行，`granted_by = bootstrap`；SUPER_ADMIN 跳过（走目录全集绕过）。
+- 每个被播过的账号写一条 **`system_key = '*'` 哨兵行**表示"已经过播种"。哨兵不是登记系统，`SystemScopeService` 与目录取交集时天然把它滤掉 ⇒ 服务层规则"无授权行=什么都不给"**不必开口子**，也没有第二套真值。
+- 因此**管理员刻意清空某账号的授权行后，重启不会被自动补回**（哨兵还在 ⇒ 视为"已策划过"）；要重新授权必须显式写行。
+- **默认拒绝的代价要说清**：升级后**新建**的账号一律无任何行 ⇒ 什么都看不到，直到有人显式授权。这是 R-41/I-10 想要的方向，但界面上还没有授权入口 ⇒ 遗留 **L-6b**：`UserAdminService` 建号流程与观测台需要一个"授予可见系统"的写路径（含审计），否则新账号在 UI 上是"空的"，容易被误判成数据缺失。
+- 另一个小口子 **L-6c**：`obs_user_system_scope` 未纳入 `SecurityBootstrapInitializer.SECURITY_TABLES` 的模式校验，若该表缺失，失败发生在 `ApplicationReadyEvent` 的原始 SQL 错误上，而不是既有的清晰校验消息。本批未改（改它要同步 `SecurityBootstrapInitializerTest` 与 `SecuritySchemaIntegrationTest` 的清单断言，属另一次签名收敛）。
+- 测试：`SystemScopeBootstrapTest` 4 条（播种生效、可重复不重复插行、清空后不复活、哨兵不被当系统），先见红 4 条 `UnsupportedOperationException` 再转绿；夹具第一版把未持久化的 `AuthRole` 塞进多对多，触发 `TransientObjectException`，属测试侧错误已修。
+- **L-6d（同日自查发现，尚未解决）**：播种的可读集合来自 `SystemScopeService` 与 `SystemDirectory` 的交集，而 `obs_system` **没有任何种子数据**（`grep -c "INSERT INTO obs_system" schema.sql` = 0，登记系统只能走管理端 API）。⇒ 在全新演示库里目录为空，播种给不出任何有效授权行，非管理员账号**仍然什么都看不到**，L-6 的"自断可观测"只算了一半闭合。修法二选一，需主人定：① 引导期把演示系统登记进 `obs_system`（与 §3 演示数据播种同处）；② 播种改为按"数据里真实出现过的 system_key"取集合并仍受目录约束。人工复核路径（报告 §5 第 2 步先手工登记两个系统）此刻仍是有效的临时口径。
