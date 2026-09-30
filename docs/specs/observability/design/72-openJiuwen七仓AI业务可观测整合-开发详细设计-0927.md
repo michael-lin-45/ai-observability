@@ -686,3 +686,10 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 - 另一个小口子 **L-6c**：`obs_user_system_scope` 未纳入 `SecurityBootstrapInitializer.SECURITY_TABLES` 的模式校验，若该表缺失，失败发生在 `ApplicationReadyEvent` 的原始 SQL 错误上，而不是既有的清晰校验消息。本批未改（改它要同步 `SecurityBootstrapInitializerTest` 与 `SecuritySchemaIntegrationTest` 的清单断言，属另一次签名收敛）。
 - 测试：`SystemScopeBootstrapTest` 4 条（播种生效、可重复不重复插行、清空后不复活、哨兵不被当系统），先见红 4 条 `UnsupportedOperationException` 再转绿；夹具第一版把未持久化的 `AuthRole` 塞进多对多，触发 `TransientObjectException`，属测试侧错误已修。
 - **L-6d（同日自查发现，尚未解决）**：播种的可读集合来自 `SystemScopeService` 与 `SystemDirectory` 的交集，而 `obs_system` **没有任何种子数据**（`grep -c "INSERT INTO obs_system" schema.sql` = 0，登记系统只能走管理端 API）。⇒ 在全新演示库里目录为空，播种给不出任何有效授权行，非管理员账号**仍然什么都看不到**，L-6 的"自断可观测"只算了一半闭合。修法二选一，需主人定：① 引导期把演示系统登记进 `obs_system`（与 §3 演示数据播种同处）；② 播种改为按"数据里真实出现过的 system_key"取集合并仍受目录约束。人工复核路径（报告 §5 第 2 步先手工登记两个系统）此刻仍是有效的临时口径。
+
+**L-6d 已闭合（方案①，2026-09-30 主人指定）**：新增 `ingest/DemoSystemRegistrar`，在 `ApplicationReadyEvent` 且 **`@Order(100)` 早于 scope 播种**（播种方刻意为最低优先级）登记演示系统 `mbank-demo`（`display_name=手机银行演示系统`、`status=ACTIVE`、`mapping_profile=legacy-default-v1`、`resource_service_names=[]`、`deployment_environment=demo`）。三条边界：① **只在全新库登记**——`existsById` 命中即返回 0，运维改过名或换过 profile 一律不覆盖（有专门用例守住）；② `resource_service_names` 写空 JSON 数组而不是编造服务名，因为演示侧的服务名规则尚无权威出处，宁缺不造；③ **不登记 producer 映射**（`obs_system_producer`）——producer→system 的归属要按 §3 演示数据的真实 producer 语义定，留作 L-6e，避免我这边猜一个映射把 `SystemResolver` 的判定链写歪。
+
+**副作用（必须让主人知道）**：目录一旦有 `mbank-demo`，`isKnownSystemKey` 由 false 转 true，`MetricsQueryController:180-186` 那条「已登记才 `withSystemKey`」的分支**从跳过过滤变成真的过滤**。这是方向正确的收紧，但它会让既有指标侧测试与演示查询暴露出来——因此本批改完后压的是**全量回归**而不是增量。
+
+**遗留新增**：L-6e（演示 producer 的归属映射与播种后的授权口径，需在真实演示数据上确认）；以及"注册 + 播种"的**联合** `@SpringBootTest` 级断言仍缺（目前由两侧各自的测试组成传递性覆盖，注册测试证明目录非空、播种测试证明非空目录下授权可解析）。
+
