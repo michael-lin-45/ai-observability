@@ -15,7 +15,13 @@ public interface ObsMetricRejectionRepository extends JpaRepository<ObsMetricRej
     List<ObsMetricRejection> findBySystemKeyAndLastSeenAtGreaterThanEqualOrderByCountValueDesc(
             String systemKey, Instant since);
 
-    List<ObsMetricRejection> findByLastSeenAtGreaterThanEqualOrderByCountValueDesc(Instant since);
+    /**
+     * Ledger read restricted to the server-resolved system range. Callers must pass a non-empty
+     * range; an empty range is refused upstream and must never be turned into "every system"
+     * (ruling R-41, invariant I-14).
+     */
+    List<ObsMetricRejection> findBySystemKeyInAndLastSeenAtGreaterThanEqualOrderByCountValueDesc(
+            java.util.Collection<String> systemKeys, Instant since);
 
     @Query("select coalesce(sum(r.countValue), 0) from ObsMetricRejection r "
             + "where r.reason in ('CLOCK_SKEW_NEGATIVE_DURATION', 'CLOCK_SKEW_OUT_OF_ORDER')")

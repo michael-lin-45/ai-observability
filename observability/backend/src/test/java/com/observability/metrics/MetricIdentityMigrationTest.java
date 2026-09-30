@@ -37,7 +37,7 @@ class MetricIdentityMigrationTest {
                 "GOV-001", "ai.agent.security.intercept.count", 7.0,
                 AT, "otlp", Map.of("policy_category", "prompt")));
         MetricQuery query = catalog.governQuery(
-                "GOV-001", null, AT, AT, "5m", Map.of("policy_category", "prompt"));
+                "GOV-001", null, AT, AT, "5m", Map.of("policy_category", "prompt")).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         assertThat(sql.query(query).points()).singleElement()
                 .extracting(MetricPoint::value)
@@ -58,7 +58,7 @@ class MetricIdentityMigrationTest {
         sql.ingest(gauge(
                 "BUS-003", "ai.agent.fallback_or_chitchat.rate", 0.013,
                 AT, "business-event", Map.of()));
-        MetricQuery query = catalog.governQuery("BUS-003", null, AT, AT, "5m", Map.of());
+        MetricQuery query = catalog.governQuery("BUS-003", null, AT, AT, "5m", Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         assertThat(sql.query(query).points()).singleElement()
                 .extracting(MetricPoint::value)
@@ -71,7 +71,7 @@ class MetricIdentityMigrationTest {
         sql.ingest(gauge(
                 "RUN-002", "ai.agent.turn.server.duration", 420.0,
                 AT.minus(Duration.ofMinutes(11)), "otlp", Map.of()));
-        MetricQuery query = catalog.governQuery("RUN-002", null, AT, AT, "5m", Map.of());
+        MetricQuery query = catalog.governQuery("RUN-002", null, AT, AT, "5m", Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         MetricQueryResult result = sql.query(query);
 
@@ -88,7 +88,7 @@ class MetricIdentityMigrationTest {
                     clientCalled.set(true);
                     return List.of();
                 }, CLOCK, Duration.ofMinutes(10), catalog);
-        MetricQuery query = catalog.governQuery("QLT-003", null, AT.minusSeconds(300), AT, "5m", Map.of());
+        MetricQuery query = catalog.governQuery("QLT-003", null, AT.minusSeconds(300), AT, "5m", Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         MetricQueryResult result = prometheus.query(query);
 

@@ -24,6 +24,7 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
     private static final Pattern METRIC_ID = Pattern.compile("[A-Z]{2,8}-[0-9]{3}");
     private static final Pattern WINDOW = Pattern.compile("[1-9][0-9]*[smhd]");
     private static final Pattern LABEL_NAME = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]*");
+    private static final Pattern SYSTEM_KEY = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,63}");
 
     private final PrometheusRangeClient client;
     private final Clock clock;
@@ -58,7 +59,13 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
 
     @Override
     public MetricQueryResult query(MetricQuery query) {
-        String promql = buildPromql(query);
+        // Authorization first: an unresolved grant is refused before any hot-layer call, and an empty
+        // grant reads nothing instead of asking Prometheus for every series (R-41, I-14).
+        List<String> readable = query.readableSystemKeys();
+        if (readable.isEmpty()) {
+            return MetricQueryResult.empty(query, MetricDataStatus.NO_DATA, "prometheus-scope-denied");
+        }
+        String promql = buildPromql(query, readable);
         MetricDataStatus directoryStatus = catalog.describe(query.metricId()).directoryDataStatus();
         if (directoryStatus != null) {
             return MetricQueryResult.empty(query, directoryStatus, "catalog");
@@ -70,7 +77,7 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
             log.info("[MetricQueryAdapter] metricId={} promql={} seriesCount={} firstLabels={}",
                     query.metricId(), promql, series.size(),
                     series.isEmpty() ? "none" : series.get(0).labels());
-            return merge(query, series);
+            return merge(query, readable, series);
         } catch (MetricSourceUnavailableException e) {
             log.warn("[MetricQueryAdapter] metricId={} range query unavailable errorType={}",
                     query.metricId(), e.getClass().getSimpleName());
@@ -80,11 +87,18 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
 
     private MetricQueryResult merge(
             MetricQuery query,
+            List<String> readable,
             List<PrometheusRangeClient.PrometheusSeries> series) {
         Map<SeriesPointKey, MutablePoint> byPoint = new LinkedHashMap<>();
         for (PrometheusRangeClient.PrometheusSeries oneSeries : series) {
             if (!query.metricId().equals(oneSeries.labels().get("metric_id"))
                     || !query.window().equals(oneSeries.labels().get("window"))) {
+                continue;
+            }
+            String seriesSystemKey = oneSeries.labels().get("system_key");
+            if (seriesSystemKey == null || !readable.contains(seriesSystemKey)) {
+                // A series we cannot attribute to a granted system is not evidence: the selector
+                // should already have excluded it, so this only catches a source that ignores it.
                 continue;
             }
             String statistic = oneSeries.labels().get("statistic");
@@ -93,8 +107,9 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
             }
             Map<String, String> tags = businessLabels(oneSeries.labels());
             for (PrometheusRangeClient.PrometheusSample sample : oneSeries.samples()) {
-                SeriesPointKey key = new SeriesPointKey(sample.timestamp(), tags);
-                MutablePoint point = byPoint.computeIfAbsent(key, ignored -> new MutablePoint(tags));
+                SeriesPointKey key = new SeriesPointKey(sample.timestamp(), tags, seriesSystemKey);
+                MutablePoint point = byPoint.computeIfAbsent(key,
+                        ignored -> new MutablePoint(tags, seriesSystemKey));
                 point.set(statistic, sample.value());
             }
         }
@@ -108,7 +123,9 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                 // must not leak into the governed API as phantom points.
                 .filter(MetricPoint::hasObservation)
                 .sorted(java.util.Comparator.comparing(MetricPoint::timestamp)
-                        .thenComparing(point -> new TreeMap<>(point.tags()).toString()))
+                        .thenComparing(point -> new TreeMap<>(point.tags()).toString())
+                        // Cross-system grants keep a deterministic order per attributed system.
+                        .thenComparing(point -> String.valueOf(point.systemKey())))
                 .toList();
         if (points.isEmpty()) {
             return MetricQueryResult.noData(query, "prometheus");
@@ -130,30 +147,46 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                 status, updatedAt, freshness, "prometheus");
     }
 
-    private static String buildPromql(MetricQuery query) {
+    private static String buildPromql(MetricQuery query, List<String> readable) {
         if (!METRIC_ID.matcher(query.metricId()).matches()) {
             throw new IllegalArgumentException("Invalid metric ID");
         }
         if (!WINDOW.matcher(query.window()).matches()) {
             throw new IllegalArgumentException("Invalid metric window");
         }
-        LinkedHashMap<String, String> labels = new LinkedHashMap<>();
-        labels.put("metric_id", query.metricId());
-        labels.put("window", query.window());
-        if (query.systemKey() != null && !query.systemKey().isBlank()) {
-            labels.put("system_key", query.systemKey());
-        }
+        List<String> selectors = new ArrayList<>();
+        selectors.add(exactSelector("metric_id", query.metricId()));
+        selectors.add(exactSelector("window", query.window()));
+        // The authorized range is part of the selector, so the hot layer never returns a series
+        // outside it. Single-key ranges keep the exact matcher used before this change.
+        selectors.add(readable.size() == 1
+                ? exactSelector("system_key", readable.get(0))
+                : regexSelector("system_key", readable));
         query.tags().forEach((key, value) -> {
             String normalized = key.replace('.', '_');
             if (!LABEL_NAME.matcher(normalized).matches()) {
                 throw new IllegalArgumentException("Invalid metric tag name");
             }
-            labels.put(normalized, value);
+            selectors.add(exactSelector(normalized, value));
         });
-        String selectors = labels.entrySet().stream()
-                .map(entry -> entry.getKey() + "=\"" + escapeLabelValue(entry.getValue()) + "\"")
-                .collect(java.util.stream.Collectors.joining(","));
-        return RECORDING_METRIC + "{" + selectors + "}";
+        return RECORDING_METRIC + "{" + String.join(",", selectors) + "}";
+    }
+
+    private static String exactSelector(String label, String value) {
+        return label + "=\"" + escapeLabelValue(value) + "\"";
+    }
+
+    /**
+     * {@code =~} alternation for a multi-system grant. Each key must match the registered-identifier
+     * shape, so no regex metacharacter and no label-value length limit can be reached by joining.
+     */
+    private static String regexSelector(String label, List<String> keys) {
+        for (String key : keys) {
+            if (key == null || !SYSTEM_KEY.matcher(key).matches()) {
+                throw new IllegalArgumentException("Invalid metric system key");
+            }
+        }
+        return label + "=~\"" + String.join("|", keys) + "\"";
     }
 
     private static String escapeLabelValue(String value) {
@@ -174,7 +207,8 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                 "__name__", "metric_id", "window", "statistic", "instrument",
                 "ai_metric_id", "ai_metric_kind", "job", "instance", "exported_job",
                 "service_name", "service_version", "deployment_environment_name",
-                "otel_scope_name", "otel_scope_version", "otel_scope_schema_url", "platform"));
+                "otel_scope_name", "otel_scope_version", "otel_scope_schema_url", "platform",
+                "system_key"));
         String tokenType = result.remove("gen_ai_token_type");
         if (tokenType != null) {
             result.put("gen_ai.token.type", tokenType);
@@ -184,6 +218,7 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
 
     private static final class MutablePoint {
         private final Map<String, String> tags;
+        private final String systemKey;
         private Double value;
         private Double count;
         private Double sum;
@@ -191,8 +226,9 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         private Double p95;
         private Double p99;
 
-        private MutablePoint(Map<String, String> tags) {
+        private MutablePoint(Map<String, String> tags, String systemKey) {
             this.tags = tags;
+            this.systemKey = systemKey;
         }
 
         private void set(String statistic, double sample) {
@@ -208,11 +244,15 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         }
 
         private MetricPoint freeze(Instant timestamp) {
-            return new MetricPoint(timestamp, value, count, sum, p50, p95, p99, tags);
+            return new MetricPoint(timestamp, value, count, sum, p50, p95, p99, tags, systemKey);
         }
     }
 
-    private record SeriesPointKey(Instant timestamp, Map<String, String> tags) {
+    /**
+     * A series stays per system: {@code system_key} is part of the point identity so a cross-system
+     * grant cannot average two systems into one anonymous point (R-41 requires per-row attribution).
+     */
+    private record SeriesPointKey(Instant timestamp, Map<String, String> tags, String systemKey) {
         private SeriesPointKey {
             tags = Map.copyOf(tags);
         }

@@ -44,11 +44,19 @@ class MetricsQueryControllerCacheWindowTest {
         when(service.queryGoverned(any(MetricQuery.class)))
                 .thenAnswer(invocation -> MetricQueryResult.unavailable(
                         invocation.getArgument(0), "test"));
+        // This fixture reads the demo system only; the controller now always attaches the
+        // server-resolved range, so the stub declares it explicitly instead of relying on a
+        // "no range means every system" default.
+        com.observability.security.SystemScopeService scopeService =
+                mock(com.observability.security.SystemScopeService.class);
+        when(scopeService.visibleSystemKeys(
+                (com.observability.security.CurrentUserPrincipal) any()))
+                .thenReturn(java.util.Set.of("mbank-demo"));
         MetricsQueryController controller = new MetricsQueryController(
-                service, catalog, clock, Duration.ofMinutes(1));
+                service, catalog, clock, Duration.ofMinutes(1), scopeService);
 
-        controller.queryGoverned("RUN-005", null, null, null, "5m", Map.of());
-        controller.queryGoverned("RUN-005", null, null, null, "5m", Map.of());
+        controller.queryGoverned("RUN-005", null, null, null, "5m", Map.of(), null);
+        controller.queryGoverned("RUN-005", null, null, null, "5m", Map.of(), null);
 
         ArgumentCaptor<MetricQuery> queries = ArgumentCaptor.forClass(MetricQuery.class);
         verify(service, times(2)).queryGoverned(queries.capture());

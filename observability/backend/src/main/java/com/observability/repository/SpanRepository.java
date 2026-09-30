@@ -11,10 +11,36 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /**
  * Span Repository - Trace 查询核心
+ *
+ * <p><strong>系统可见范围（R-41 / I-14）</strong>：凡是被人的列表/详情读路径消费的查询，
+ * 都必须带 {@code :systemKeys} 谓词（{@code system_key IN (:systemKeys)}），由
+ * {@code TraceQueryService} 用服务端解析出的授权集合收窄，请求参数只能进一步收窄、不能放宽。
+ * 调用方保证集合非空（空授权在服务层短路返回空页，不下发到 SQL），因此不存在 {@code IN ()} 语法风险。
+ *
+ * <p>刻意<strong>不带</strong>该谓词的查询，逐条说明理由（不得新增无谓词的用户读路径）：
+ * <ul>
+ *   <li>{@link #findDistinctSystemKeysByTraceId}、{@link #existsByTraceIdAndSpanId}：摄入侧对账
+ *       （{@code OtlpParserService} 的 CROSS_SYSTEM_TRACE 判定与幂等去重），不是用户查询；
+ *       按调用者授权收窄会让跨系统串链这一被检测对象本身看不见。</li>
+ *   <li>{@link #findRootSpansByTimeRange}、{@link #findDistinctOperationNames}：只服务
+ *       {@code /api/v1/traces/debug/span-stats}（{@code OBS_ADMIN_DIAGNOSTICS}）的存储形状探针，
+ *       输出的是计数与操作名分布，不回显任何系统的数据行。</li>
+ *   <li>{@link #findBusinessRootSpansByTimeRange}、{@link #countDistinctTracesByOpNameLike}、
+ *       {@link #findOperationNameDistribution}、{@link #countByOperationNamePrefixSince}：当前无调用方
+ *       （旧列表口径遗留，仅在注释中被提及）。</li>
+ *   <li>{@link #findAnySpanSince}：健康角标探针，{@code SELECT 1}，不返回业务数据。</li>
+ *   <li>{@link #deleteByStartTimeBefore}：保留期清理，跨系统全量删除本就是管理动作。</li>
+ *   <li>{@link #findDistinctTraceIdsSince}、{@link #findRootSpanStartTimesSince}、
+ *       {@link #countByTimeRange}、{@link #countErrorsByTimeRange}、
+ *       {@link #countDistinctTraceByOpNamePrefixSince}、{@link #findLlmCallSamplesBetween}：
+ *       指标纵切面（{@code MetricsQueryService}）的读数来源，属于另一条线（L-1 指标部分），
+ *       在本切面改动它们会与并行的指标施工冲突。</li>
+ * </ul>
  */
 @Repository
 public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
@@ -107,11 +133,15 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
 
     /**
      * 按 traceId 前缀查找（列表精确查询：UI 可能只贴了截断后的 hex）。
+     *
+     * <p>列表读路径 ⇒ 必须落在授权集合内，否则前缀命中会把越权系统的 traceId 枚举出来。
      */
     @Query(value = "SELECT trace_id FROM spans WHERE trace_id LIKE CONCAT(:prefix, '%') "
+            + "AND system_key IN (:systemKeys) "
             + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
             nativeQuery = true)
-    List<String> findTraceIdsByPrefix(@Param("prefix") String prefix, @Param("cap") int cap);
+    List<String> findTraceIdsByPrefix(@Param("prefix") String prefix, @Param("cap") int cap,
+                                      @Param("systemKeys") Collection<String> systemKeys);
 
     /**
      * 获取时间范围内所有不重复的 traceId
@@ -129,8 +159,11 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      * 背景：OTel Java Agent 会为 @Scheduled 方法（如 SessionOutboxDispatcher.dispatchOnce 每 2s 一次）
      * 以及 OTLP 导出自身创建大量无业务语义的噪声 trace。旧逻辑 findDistinctTraceIdsSince
      * 无序枚举后才在内存过滤，噪声超过 cap 时业务 trace 被挤出 → 列表为空。
+     *
+     * <p>列表读路径 ⇒ 追加 {@code system_key IN (:systemKeys)}，只枚举授权系统内的业务 trace。
      */
     @Query(value = "SELECT trace_id FROM spans WHERE start_time >= :from "
+            + "AND system_key IN (:systemKeys) "
             + "AND (operation_name LIKE 'L0%' OR operation_name LIKE 'L1%' "
             + "OR operation_name LIKE 'L2%' OR operation_name LIKE 'llm:%' "
             + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
@@ -140,7 +173,8 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
             + "OR " + BUSINESS_SEMANTIC_CANDIDATE_CLAUSE + ") "
             + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
             nativeQuery = true)
-    List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap);
+    List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap,
+                                           @Param("systemKeys") Collection<String> systemKeys);
 
     /**
      * 无筛选列表快路径：一条查询同时取「一页业务 traceId + 总数」（COUNT(*) OVER() 在
@@ -153,9 +187,15 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      * {@code idx_spans_time_trace_op(start_time, trace_id, operation_name)} 后只扫紧凑索引项，
      * 单次扫描（含页切片与总数）降到 ~0.8s。索引在 schema.sql 维护。</p>
      *
+     * <p>★ 无筛选快路径同样是列表读路径 ⇒ 必须带 {@code system_key IN (:systemKeys)}。
+     * 若漏掉，「不带任何筛选条件的默认进页」就会绕过授权交集把全表 trace 端出去（本条判据的来源）。
+     * 现有覆盖索引 {@code idx_spans_time_trace_op} 不含 system_key，但
+     * {@code idx_spans_system_time(system_key, start_time)} 可承接收窄，实测影响由主会话跑测确认。</p>
+     *
      * @return 每行 [trace_id(String), total_cnt(Long)]
      */
     @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM spans WHERE start_time >= :from "
+            + "AND system_key IN (:systemKeys) "
             + "AND (operation_name LIKE 'L0%' OR operation_name LIKE 'L1%' "
             + "OR operation_name LIKE 'L2%' OR operation_name LIKE 'llm:%' "
             + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
@@ -167,7 +207,8 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
             nativeQuery = true)
     List<Object[]> findBusinessTracePageSince(@Param("from") Instant from,
                                               @Param("limit") int limit,
-                                              @Param("offset") int offset);
+                                              @Param("offset") int offset,
+                                              @Param("systemKeys") Collection<String> systemKeys);
 
     /**
      * 轻量链路探针：只读取索引列并在命中第一条 span 后立即返回，供健康角标使用。

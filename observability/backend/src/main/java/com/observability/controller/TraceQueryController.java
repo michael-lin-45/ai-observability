@@ -6,7 +6,16 @@ import com.observability.dto.TraceListVO;
 import com.observability.service.TraceQueryService;
 import com.observability.repository.SpanRepository;
 import com.observability.model.SpanEntity;
+import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.SecurityAuditService;
+import com.observability.security.SystemQueryScope;
+import com.observability.security.SystemScopeService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import java.util.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -20,17 +29,33 @@ import java.util.List;
  *
  * GET /api/v1/traces          — Trace 列表
  * GET /api/v1/traces/{traceId} — Trace 详情（含 Span 树）
+ *
+ * <p>系统可见范围由服务端解析（{@link SystemScopeService}）后传给服务层：请求参数只能收窄、
+ * 不能放宽（R-41 / I-14），与日志纵切面 {@code LogQueryController} 同一套语义。
  */
 @RestController
 @RequestMapping("/api/v1/traces")
 public class TraceQueryController {
 
+    /** 对象级授权被拒时的审计原因（审计白名单要求大写码形状）。 */
+    static final String AUDIT_REASON_TRACE_OUT_OF_SCOPE = "TRACE_OUT_OF_SCOPE";
+
+    /** 404 的统一文案：越权与不存在必须逐字一致，不能在这里分出两种说法。 */
+    static final String TRACE_NOT_FOUND_MESSAGE = "Trace not found";
+
     private final TraceQueryService traceQueryService;
     private final SpanRepository spanRepository;
+    private final SystemScopeService systemScopeService;
+    private final SecurityAuditService securityAuditService;
 
-    public TraceQueryController(TraceQueryService traceQueryService, SpanRepository spanRepository) {
+    public TraceQueryController(TraceQueryService traceQueryService,
+                                SpanRepository spanRepository,
+                                SystemScopeService systemScopeService,
+                                SecurityAuditService securityAuditService) {
         this.traceQueryService = traceQueryService;
         this.spanRepository = spanRepository;
+        this.systemScopeService = systemScopeService;
+        this.securityAuditService = securityAuditService;
     }
 
     /**
@@ -52,6 +77,7 @@ public class TraceQueryController {
      * @param limit      候选池规模（默认 50；仅内存收集路径使用，无筛选走 SQL 快路径忽略）
      * @param size       每页条数（默认 10，上限 200）
      * @param page       页码（0 基，**默认 0**；传 1 会跳过整页 ⇒ 得空 content 但 totalElements 非 0）
+     * @param systemKey  可选收窄键；只能把服务端授权集合往窄里收，越权请求直接 403（不查库）
      */
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
@@ -65,13 +91,20 @@ public class TraceQueryController {
             @RequestParam(required = false) String agent,
             @RequestParam(required = false, defaultValue = "50") int limit,
             @RequestParam(required = false, defaultValue = "0") String page,
-            @RequestParam(required = false, defaultValue = "10") String size) {
+            @RequestParam(required = false, defaultValue = "10") String size,
+            @RequestParam(required = false) String systemKey,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
         try {
             Instant fromInstant = parseInstantOrNull(from);
             Map<String, Object> result = traceQueryService.listTracesPaginated(
                     fromInstant, intent, sessionId, userId, statusCode, traceId, agent,
-                    limit, parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10));
+                    limit, parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10),
+                    new SystemQueryScope(systemKey, systemScopeService.visibleSystemKeys(principal)));
             return ApiResponse.ok(result);
+        } catch (AccessDeniedException denied) {
+            // 必须原样上抛：下面的 catch (Exception) 会把「显式 systemKey 越权」压成 200 错误体，
+            // 既丢 403 也丢 ACCESS_DENIED 审计（日志纵切面踩过同一个坑）。
+            throw denied;
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list traces: " + e.getMessage());
         }
@@ -94,15 +127,63 @@ public class TraceQueryController {
 
     /**
      * 获取 Trace 详情（含 Span 层级树）
+     *
+     * <p>★ 状态码是真的：本方法返回 {@link ResponseEntity}，不再只把码写进
+     * {@code ApiResponse.code}（那样 HTTP 恒 200，「不存在 / 无权 / 内部错误」三者不可区分）。
+     * <ul>
+     *   <li>授权内 ⇒ 200；</li>
+     *   <li>traceId 不存在 ⇒ 404；该 trace 不在调用者授权集合内 ⇒ <strong>同样 404、同一响应体</strong>，
+     *       不给用 traceId 枚举「别人的链路是否存在」的机会（对象级授权按 404 而不是 403 呈现）；</li>
+     *   <li>内部错误 ⇒ 500，与「取不到」可区分，排障不被 404 误导。</li>
+     * </ul>
+     * 「被拒的是哪个系统」只进审计（{@code deniedSystemKey} + {@code reason}），绝不进响应体。
      */
     @GetMapping("/{traceId}")
     @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
-    public ApiResponse<TraceDetailVO> getTraceDetail(@PathVariable String traceId) {
+    public ResponseEntity<ApiResponse<TraceDetailVO>> getTraceDetail(
+            @PathVariable String traceId,
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            HttpServletRequest request) {
+        TraceQueryService.TraceDetailAccess access;
         try {
-            TraceDetailVO detail = traceQueryService.getTraceDetail(traceId);
-            return ApiResponse.ok(detail);
+            // 详情按 traceId 定位，不接受 systemKey 收窄参数；授权集合仍然必须生效。
+            access = traceQueryService.findTraceDetailForRead(traceId,
+                    new SystemQueryScope(null, systemScopeService.visibleSystemKeys(principal)));
+        } catch (AccessDeniedException denied) {
+            throw denied;
         } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to get trace detail: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error(500, "Failed to get trace detail: " + e.getMessage()));
+        }
+        if (access.isFound()) {
+            return ResponseEntity.ok(ApiResponse.ok(access.detail()));
+        }
+        auditObjectScopeDenial(principal, request, traceId, access.deniedSystemKey());
+        // 越权与不存在共用这一条出口：同 HTTP 状态、同 code、同文案 ⇒ 响应形态不可区分。
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.error(HttpStatus.NOT_FOUND.value(), TRACE_NOT_FOUND_MESSAGE));
+    }
+
+    /**
+     * 对象级拒绝的审计（总体方案 §11 拒绝摘要）。
+     *
+     * <p>只在「trace 确实存在但在授权之外」时记一条：不存在没有可归因的被拒系统，
+     * 若也写 {@code deniedSystemKey} 就等于替攻击者确认了 traceId 不存在以外的信息。
+     */
+    private void auditObjectScopeDenial(CurrentUserPrincipal principal, HttpServletRequest request,
+                                        String traceId, String deniedSystemKey) {
+        if (principal == null || deniedSystemKey == null || securityAuditService == null) {
+            return;
+        }
+        try {
+            Map<String, Object> details = new LinkedHashMap<>();
+            // 两个键都在 SecurityAuditService 白名单内；键名新增会被静默丢弃，勿改。
+            details.put("reason", AUDIT_REASON_TRACE_OUT_OF_SCOPE);
+            details.put("deniedSystemKey", deniedSystemKey);
+            securityAuditService.record(principal, "ACCESS_DENIED", "TRACE", traceId,
+                    "DENIED", details, request);
+        } catch (RuntimeException ignored) {
+            // 审计是证据不是闸门：审计故障不得把 404 变成 500，更不得因此放行详情。
         }
     }
 

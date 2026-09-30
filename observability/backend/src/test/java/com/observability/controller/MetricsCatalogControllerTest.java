@@ -16,7 +16,8 @@ class MetricsCatalogControllerTest {
 
     private final BackendMetricCatalog catalog = new BackendMetricCatalog();
     private final MetricsQueryController controller = new MetricsQueryController(
-            mock(MetricsQueryService.class), catalog, Clock.systemUTC(), Duration.ofMinutes(1));
+            mock(MetricsQueryService.class), catalog, Clock.systemUTC(), Duration.ofMinutes(1),
+            mock(com.observability.security.SystemScopeService.class));
 
     @Test
     void legacyCatalogResponseRemainsAStandardPriorityList() {

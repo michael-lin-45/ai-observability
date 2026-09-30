@@ -392,6 +392,10 @@ public class CachedMetricQueryService {
         appendFingerprintField(canonical, String.valueOf(query.to().toEpochMilli()));
         appendFingerprintField(canonical, query.window());
         appendFingerprintField(canonical, query.systemKey() == null ? "*" : query.systemKey());
+        // The authorized range belongs in the key: two accounts whose grants differ must never
+        // share one entry, or a wider read is served from a narrower account's cache (R-41, I-14).
+        appendFingerprintField(canonical, query.grantedSystemKeys() == null
+                ? "!unresolved!" : String.join(",", query.grantedSystemKeys()));
         query.tags().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey(Comparator.naturalOrder()))
                 .forEach(entry -> {

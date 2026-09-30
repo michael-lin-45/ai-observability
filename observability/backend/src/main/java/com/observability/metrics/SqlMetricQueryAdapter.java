@@ -105,19 +105,25 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     @Override
     public MetricQueryResult query(MetricQuery query) {
+        // Authorization before data: an unresolved grant is refused, and an empty grant short-circuits
+        // without touching the database. There is no "no system key means every system" read left.
+        List<String> readable = query.readableSystemKeys();
+        if (readable.isEmpty()) {
+            return MetricQueryResult.empty(query, MetricDataStatus.NO_DATA, "sql-scope-denied");
+        }
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(query.metricId());
         MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
         Duration window = parseWindow(query.window());
         if (RagHitRateProjection.DERIVED_METRIC_ID.equals(query.metricId())) {
-            return queryRagHitRate(query, directoryStatus, window);
+            return queryRagHitRate(query, readable, directoryStatus, window);
         }
         Instant fetchFrom = query.from().minus(window.multipliedBy(2));
         Set<String> governedNames = catalog.physicalCanonicalNames(query.metricId());
         List<MetricFact> facts = deduplicateFacts(repository
-                .findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
-                        query.metricId(), fetchFrom, query.to())
+                .findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                        query.metricId(), readable, fetchFrom, query.to())
                 .stream()
-                .filter(fact -> query.systemKey() == null || query.systemKey().equals(fact.getSystemKey()))
+                .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
                 .filter(fact -> governedNames.contains(fact.getCanonicalName()))
                 .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
                 .toList(), query.canonicalName());
@@ -202,13 +208,16 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
      * combined and inverted to empty-result rate.
      */
     private MetricQueryResult queryRagHitRate(
-            MetricQuery query, MetricDataStatus directoryStatus, Duration window) {
+            MetricQuery query,
+            List<String> readable,
+            MetricDataStatus directoryStatus,
+            Duration window) {
         Instant fetchFrom = query.from().minus(window.multipliedBy(2));
         List<MetricFact> facts = deduplicateFacts(repository
-                .findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
-                        RagHitRateProjection.RAW_METRIC_ID, fetchFrom, query.to())
+                .findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                        RagHitRateProjection.RAW_METRIC_ID, readable, fetchFrom, query.to())
                 .stream()
-                .filter(fact -> query.systemKey() == null || query.systemKey().equals(fact.getSystemKey()))
+                .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
                 .filter(fact -> RagHitRateProjection.RAW_CANONICAL_NAME.equals(fact.getCanonicalName()))
                 .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
                 .toList(), RagHitRateProjection.RAW_CANONICAL_NAME);

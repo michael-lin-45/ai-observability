@@ -77,7 +77,7 @@ class MetricQueryAdapterContractTest {
                 POINT_TIME.minusSeconds(600),
                 POINT_TIME.plusSeconds(60),
                 "5m",
-                Map.of("model", "bank-model-v1"));
+                Map.of("model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         MetricQueryResult sqlResult = sql.query(query);
         MetricQueryResult prometheusResult = prometheus.query(query);
@@ -98,7 +98,7 @@ class MetricQueryAdapterContractTest {
 
         MetricQuery beforeReset = new MetricQuery(
                 "RUN-011", "gen_ai.client.token.usage", POINT_TIME, POINT_TIME, "5m",
-                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1"));
+                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
         assertThat(sql.query(beforeReset).points()).singleElement()
                 .extracting(MetricPoint::value)
                 .isEqualTo(70.0);
@@ -107,7 +107,7 @@ class MetricQueryAdapterContractTest {
         ingestCounter(sql, resetTime, resetTime, 5.0);
         MetricQuery afterReset = new MetricQuery(
                 "RUN-011", "gen_ai.client.token.usage", resetTime, resetTime, "5m",
-                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1"));
+                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
         assertThat(sql.query(afterReset).points()).singleElement()
                 .extracting(MetricPoint::value)
                 .isEqualTo(75.0);
@@ -130,7 +130,7 @@ class MetricQueryAdapterContractTest {
 
         MetricQuery query = new MetricQuery(
                 "RUN-005", "gen_ai.client.operation.duration", POINT_TIME, POINT_TIME, "5m",
-                Map.of("model", "bank-model-v1"));
+                Map.of("model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         MetricPoint point = sql.query(query).points().get(0);
         assertThat(point.count()).isEqualTo(10.0);
@@ -156,7 +156,7 @@ class MetricQueryAdapterContractTest {
 
         MetricQuery query = new MetricQuery(
                 "RUN-005", "gen_ai.client.operation.duration", POINT_TIME, POINT_TIME, "5m",
-                Map.of("model", "bank-model-v1"));
+                Map.of("model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         // Recording rules keep count/sum series alive at 0 but omit the mean and
         // quantile series for an empty window, so Prometheus yields null for them.
@@ -187,7 +187,7 @@ class MetricQueryAdapterContractTest {
 
         MetricQueryResult result = prometheus.query(new MetricQuery(
                 "RUN-005", "gen_ai.client.operation.duration",
-                observedAt, heartbeatAt, "5m", Map.of("model", "bank-model-v1")));
+                observedAt, heartbeatAt, "5m", Map.of("model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
         assertThat(result.sourceUpdatedAt()).isEqualTo(observedAt);
@@ -210,7 +210,7 @@ class MetricQueryAdapterContractTest {
 
         MetricQueryResult result = sql.query(new MetricQuery(
                 "RUN-005", "gen_ai.client.operation.duration",
-                POINT_TIME, POINT_TIME, "5m", Map.of("model", "bank-model-v1")));
+                POINT_TIME, POINT_TIME, "5m", Map.of("model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
         assertThat(result.sourceUpdatedAt()).isNull();
@@ -227,7 +227,7 @@ class MetricQueryAdapterContractTest {
         MetricQueryResult result = prometheus.query(new MetricQuery(
                 "RUN-005", "gen_ai.client.operation.duration",
                 POINT_TIME.minusSeconds(300), POINT_TIME, "5m",
-                Map.of("model", "bank-model-v1")));
+                Map.of("model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.sourceUpdatedAt()).isEqualTo(POINT_TIME);
@@ -283,7 +283,7 @@ class MetricQueryAdapterContractTest {
                 POINT_TIME.minusSeconds(600),
                 POINT_TIME,
                 "5m",
-                Map.of()));
+                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.metricId()).isEqualTo("RUN-005");
         assertThat(result.status()).isEqualTo(MetricDataStatus.UNAVAILABLE);
@@ -299,7 +299,7 @@ class MetricQueryAdapterContractTest {
                 POINT_TIME.minusSeconds(300),
                 POINT_TIME,
                 "5m",
-                Map.of());
+                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
         PrometheusMetricQueryAdapter prometheus = new PrometheusMetricQueryAdapter(
                 (promql, from, to, step) -> List.of(), CLOCK, Duration.ofMinutes(10));
         SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
@@ -321,7 +321,7 @@ class MetricQueryAdapterContractTest {
         MetricQueryResult result = sql.query(new MetricQuery(
                 "QLT-011", "ai.agent.rag.retrieval.empty.result.rate",
                 POINT_TIME,
-                POINT_TIME, "5m", Map.of()));
+                POINT_TIME, "5m", Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.source()).isEqualTo("sql-rag-derived");
@@ -342,7 +342,7 @@ class MetricQueryAdapterContractTest {
         MetricQueryResult result = sql.query(new MetricQuery(
                 "QLT-011", "ai.agent.rag.retrieval.empty.result.rate",
                 POINT_TIME,
-                POINT_TIME, "5m", Map.of()));
+                POINT_TIME, "5m", Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.points()).singleElement().satisfies(point -> {
@@ -362,7 +362,7 @@ class MetricQueryAdapterContractTest {
                 POINT_TIME.minusSeconds(600),
                 POINT_TIME,
                 "5m",
-                Map.of())))
+                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid metric ID");
     }
@@ -379,7 +379,7 @@ class MetricQueryAdapterContractTest {
 
         MetricQueryResult result = adapter.query(new MetricQuery(
                 "RUN-005", "gen_ai.client.operation.duration",
-                POINT_TIME.minusSeconds(300), POINT_TIME, "5m", Map.of()));
+                POINT_TIME.minusSeconds(300), POINT_TIME, "5m", Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.points()).hasSize(2);
         assertThat(result.points()).extracting(point -> point.tags().get("model"))
@@ -407,7 +407,7 @@ class MetricQueryAdapterContractTest {
         MetricQueryResult result = adapter.query(new MetricQuery(
                 "RUN-011", "gen_ai.client.token.usage",
                 POINT_TIME.minusSeconds(300), POINT_TIME, "5m",
-                Map.of("gen_ai.token.type", "input")));
+                Map.of("gen_ai.token.type", "input")).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(result.points()).singleElement().satisfies(point ->
                 assertThat(point.tags()).containsExactlyInAnyOrderEntriesOf(Map.of(

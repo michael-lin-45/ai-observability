@@ -22,6 +22,12 @@ class SpanRepositoryOpenJiuwenBusinessQueryTest {
     @Autowired
     private SpanRepository repository;
 
+    /**
+     * 本夹具的 span 全部写在 {@code openjiuwen-java} 上，因此它自己声明这一份授权集合。
+     * 列表读路径的 {@code :systemKeys} 是必填项，服务端默认不是「全部系统」。
+     */
+    private static final List<String> GRANTED_SYSTEMS = List.of("openjiuwen-java");
+
     @Test
     void candidateQueriesIncludeOpenJiuwenInvokeSpansButNotUnmarkedComponents() {
         String jiuwenTraceId = "a8eb598e7dfd75e9b930742331acbe42";
@@ -32,14 +38,31 @@ class SpanRepositoryOpenJiuwenBusinessQueryTest {
                 span(genericTraceId, "generic-start", "component.start", "{}")));
         repository.flush();
 
-        assertThat(repository.findBusinessTraceIdsSince(Instant.EPOCH, 100))
+        assertThat(repository.findBusinessTraceIdsSince(Instant.EPOCH, 100, GRANTED_SYSTEMS))
                 .contains(jiuwenTraceId)
                 .doesNotContain(genericTraceId);
 
-        List<Object[]> page = repository.findBusinessTracePageSince(Instant.EPOCH, 20, 0);
+        List<Object[]> page = repository.findBusinessTracePageSince(Instant.EPOCH, 20, 0, GRANTED_SYSTEMS);
         assertThat(page).hasSize(1);
         assertThat(page.get(0)[0]).isEqualTo(jiuwenTraceId);
         assertThat(((Number) page.get(0)[1]).longValue()).isEqualTo(1L);
+    }
+
+    /**
+     * 同一形状的谓词收窄：授权集合里不含该系统的 span，其 traceId 不得被枚举出来（列表泄漏判据的
+     * SQL 侧证明，由 Trace 纵切面的服务级用例配套覆盖）。
+     */
+    @Test
+    void aGrantThatDoesNotCoverTheSpanSystemEnumeratesNothing() {
+        repository.saveAndFlush(span("d8eb598e7dfd75e9b930742331acbe42", "other-tool", "component.9",
+                "{\"gen_ai.operation.name\":\"execute_tool\"}"));
+
+        assertThat(repository.findBusinessTraceIdsSince(Instant.EPOCH, 100, List.of("some-other-system")))
+                .isEmpty();
+        assertThat(repository.findBusinessTracePageSince(Instant.EPOCH, 20, 0, List.of("some-other-system")))
+                .isEmpty();
+        assertThat(repository.findTraceIdsByPrefix("d8eb598e", 10, List.of("some-other-system")))
+                .isEmpty();
     }
 
     private static SpanEntity span(String traceId, String spanId, String operationName, String attributes) {

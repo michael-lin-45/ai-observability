@@ -57,14 +57,14 @@ class BusinessEventMetricQueryIntegrationTest {
                 OBSERVED_AT.minusSeconds(300),
                 OBSERVED_AT,
                 "5m",
-                Map.of()));
+                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
         MetricQueryResult run025 = adapter.query(catalog.governQuery(
                 "RUN-025",
                 null,
                 OBSERVED_AT.minusSeconds(300),
                 OBSERVED_AT,
                 "5m",
-                Map.of()));
+                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         // RUN-025 reuses the same client terminal boundary, so one event persists two facts.
         assertThat(repository.count()).isEqualTo(2L);
@@ -102,14 +102,14 @@ class BusinessEventMetricQueryIntegrationTest {
                 OBSERVED_AT.minusSeconds(300),
                 OBSERVED_AT,
                 "5m",
-                Map.of()));
+                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
         MetricQueryResult run025 = adapter.query(catalog.governQuery(
                 "RUN-025",
                 null,
                 OBSERVED_AT.minusSeconds(300),
                 OBSERVED_AT,
                 "5m",
-                Map.of()));
+                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
 
         assertThat(repository.count()).isEqualTo(4L);
         assertThat(run001.points()).singleElement().satisfies(point -> {

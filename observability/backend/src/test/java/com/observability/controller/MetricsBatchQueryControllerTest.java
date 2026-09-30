@@ -29,11 +29,26 @@ class MetricsBatchQueryControllerTest {
 
     private static final Instant TO = Instant.parse("2026-08-30T12:00:00Z");
     private final MetricsQueryService service = mock(MetricsQueryService.class);
+
+    /**
+     * Batch reads are scoped server-side now, so this fixture declares the range its account may
+     * see instead of relying on a "no range means every system" default.
+     */
+    private final com.observability.security.SystemScopeService scopeService =
+            mock(com.observability.security.SystemScopeService.class);
+
+    {
+        when(scopeService.visibleSystemKeys(
+                (com.observability.security.CurrentUserPrincipal) org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Set.of("mbank-demo"));
+    }
+
     private final MetricsQueryController controller = new MetricsQueryController(
             service,
             new BackendMetricCatalog(),
             Clock.fixed(TO, ZoneOffset.UTC),
-            Duration.ofMinutes(1));
+            Duration.ofMinutes(1),
+            scopeService);
 
     @Test
     void batchDeduplicatesIdsAndPreservesPerItemStates() {
@@ -50,7 +65,7 @@ class MetricsBatchQueryControllerTest {
         ApiResponse<Map<String, MetricQueryResult>> response = controller.queryBatch(
                 new MetricBatchQueryRequest(
                         List.of("RUN-002", "GOV-004", "RUN-002"),
-                        TO.minusSeconds(3_600), TO, "5m"));
+                        TO.minusSeconds(3_600), TO, "5m"), null);
 
         assertThat(response.getCode()).isZero();
         assertThat(response.getData()).containsOnlyKeys("RUN-002", "GOV-004");
@@ -67,7 +82,7 @@ class MetricsBatchQueryControllerTest {
         when(service.queryGovernedBatch(anyMap())).thenReturn(Map.of());
 
         ApiResponse<Map<String, MetricQueryResult>> response = controller.queryBatch(
-                new MetricBatchQueryRequest(ids, TO.minusSeconds(300), TO, "5m"));
+                new MetricBatchQueryRequest(ids, TO.minusSeconds(300), TO, "5m"), null);
 
         assertThat(ids).hasSize(96);
         assertThat(response.getCode()).isZero();
@@ -82,7 +97,7 @@ class MetricsBatchQueryControllerTest {
                 .toList();
 
         ApiResponse<Map<String, MetricQueryResult>> response = controller.queryBatch(
-                new MetricBatchQueryRequest(ids, TO.minusSeconds(300), TO, "5m"));
+                new MetricBatchQueryRequest(ids, TO.minusSeconds(300), TO, "5m"), null);
 
         assertThat(response.getCode()).isEqualTo(400);
         assertThat(response.getData()).isNull();
@@ -93,10 +108,10 @@ class MetricsBatchQueryControllerTest {
     void batchRejectsUnsupportedRangeAndStep() {
         ApiResponse<Map<String, MetricQueryResult>> tooWide = controller.queryBatch(
                 new MetricBatchQueryRequest(
-                        List.of("RUN-002"), TO.minus(Duration.ofHours(25)), TO, "5m"));
+                        List.of("RUN-002"), TO.minus(Duration.ofHours(25)), TO, "5m"), null);
         ApiResponse<Map<String, MetricQueryResult>> badStep = controller.queryBatch(
                 new MetricBatchQueryRequest(
-                        List.of("RUN-002"), TO.minusSeconds(300), TO, "1m"));
+                        List.of("RUN-002"), TO.minusSeconds(300), TO, "1m"), null);
 
         assertThat(tooWide.getCode()).isEqualTo(400);
         assertThat(badStep.getCode()).isEqualTo(400);

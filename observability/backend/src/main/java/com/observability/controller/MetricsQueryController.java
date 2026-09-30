@@ -49,23 +49,29 @@ public class MetricsQueryController {
     @Autowired(required = false)
     private com.observability.metrics.catalog.SemanticMappingRepository mappingRepository;
 
+    private final com.observability.security.SystemScopeService systemScopeService;
+
     @Autowired
     public MetricsQueryController(
             MetricsQueryService metricsQueryService,
             BackendMetricCatalog metricCatalog,
             @Value("${observability.metrics.cache.default-window-alignment:PT1M}")
-            Duration defaultWindowAlignment) {
-        this(metricsQueryService, metricCatalog, Clock.systemUTC(), defaultWindowAlignment);
+            Duration defaultWindowAlignment,
+            com.observability.security.SystemScopeService systemScopeService) {
+        this(metricsQueryService, metricCatalog, Clock.systemUTC(), defaultWindowAlignment,
+                systemScopeService);
     }
 
     MetricsQueryController(
             MetricsQueryService metricsQueryService,
             BackendMetricCatalog metricCatalog,
             Clock clock,
-            Duration defaultWindowAlignment) {
+            Duration defaultWindowAlignment,
+            com.observability.security.SystemScopeService systemScopeService) {
         this.metricsQueryService = metricsQueryService;
         this.metricCatalog = metricCatalog;
         this.clock = clock;
+        this.systemScopeService = systemScopeService;
         if (defaultWindowAlignment == null
                 || defaultWindowAlignment.isZero()
                 || defaultWindowAlignment.isNegative()) {
@@ -157,6 +163,12 @@ public class MetricsQueryController {
     /**
      * Catalog-driven query endpoint. Optional dimensions use {@code tag.<name>=<value>}.
      * PromQL is intentionally not exposed to the browser.
+     *
+     * <p>The readable system range is resolved server-side from the caller's grants. An omitted
+     * {@code systemKey} means "the whole authorized range" and never "every system"; an explicit key
+     * only narrows that range, and a key outside it is refused (ruling R-41, invariant I-14). The
+     * range that was actually applied is echoed as {@code applied_systems}, and every point carries
+     * its own {@code system_key}.</p>
      */
     @GetMapping("/query")
     public ApiResponse<MetricQueryResult> queryGoverned(
@@ -165,7 +177,9 @@ public class MetricsQueryController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(defaultValue = "5m") String step,
-            @RequestParam Map<String, String> requestParameters) {
+            @RequestParam Map<String, String> requestParameters,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal
+                    com.observability.security.CurrentUserPrincipal principal) {
         try {
             Instant effectiveTo = to == null ? alignedNow() : to;
             Instant effectiveFrom = from == null ? effectiveTo.minusSeconds(3_600) : from;
@@ -178,20 +192,26 @@ public class MetricsQueryController {
             MetricQuery query = metricCatalog.governQuery(
                     metricId, canonicalName, effectiveFrom, effectiveTo, step, tags);
             String systemKey = requestParameters.get("systemKey");
+            if (systemKey != null && !systemKey.isBlank()
+                    && systemDirectory != null && !systemDirectory.isKnownSystemKey(systemKey)) {
+                return ApiResponse.error(400, "Unknown systemKey");
+            }
+            List<String> readable = authorizedSystems(systemKey, principal);
             if (systemKey != null && !systemKey.isBlank()) {
-                if (systemDirectory != null && !systemDirectory.isKnownSystemKey(systemKey)) {
-                    return ApiResponse.error(400, "Unknown systemKey");
-                }
-                query = query.withSystemKey(systemKey);
+                query = query.withSystemKey(systemKey.trim());
             }
-            ApiResponse<MetricQueryResult> response = ApiResponse.ok(metricsQueryService.queryGoverned(query));
-            if (mappingRepository != null) {
-                Map<String, Object> meta = new LinkedHashMap<>();
-                meta.put("catalog_version", metricCatalog.catalogVersion());
-                meta.put("semantic_mapping_version", mappingRepository.semanticMappingVersion());
-                response.setMeta(meta);
+            query = query.withGrantedSystemKeys(readable);
+            if (readable.isEmpty()) {
+                // No grant, no read: an empty range is returned as empty instead of querying every
+                // system or dressing a missing grant up as a measured zero.
+                return withQueryMeta(ApiResponse.ok(MetricQueryResult.noData(query, "scope-denied")),
+                        readable);
             }
-            return response;
+            return withQueryMeta(ApiResponse.ok(metricsQueryService.queryGoverned(query)), readable);
+        } catch (org.springframework.security.access.AccessDeniedException denied) {
+            // Keep the 403 mapping: the generic handler below would turn an authorization failure
+            // into a 200 response body (same contract as the log read path).
+            throw denied;
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(400, "Invalid governed metric query");
         } catch (Exception e) {
@@ -202,10 +222,14 @@ public class MetricsQueryController {
 
     /**
      * Stable-ID batch query. Invalid envelopes fail as one request; source failures remain per item.
+     * The authorized range is attached to every item, and an account without any grant gets empty
+     * results without a single source query.
      */
     @PostMapping("/query/batch")
     public ApiResponse<Map<String, MetricQueryResult>> queryBatch(
-            @RequestBody MetricBatchQueryRequest request) {
+            @RequestBody MetricBatchQueryRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal
+                    com.observability.security.CurrentUserPrincipal principal) {
         try {
             if (request == null || request.metricIds() == null) {
                 throw new IllegalArgumentException("Metric batch request is missing");
@@ -232,12 +256,25 @@ public class MetricsQueryController {
                     || !"5m".equals(step)) {
                 throw new IllegalArgumentException("Metric batch range or step is invalid");
             }
+            // This read path has no per-item narrowing key: the batch always covers the whole
+            // authorized range, which the request parameters cannot widen (R-41, I-14).
+            List<String> readable = authorizedSystems(null, principal);
             LinkedHashMap<String, MetricQuery> queries = new LinkedHashMap<>();
             for (String metricId : metricIds) {
                 queries.put(metricId, metricCatalog.governQuery(
-                        metricId, null, effectiveFrom, effectiveTo, step, Map.of()));
+                                metricId, null, effectiveFrom, effectiveTo, step, Map.of())
+                        .withGrantedSystemKeys(readable));
             }
-            return ApiResponse.ok(metricsQueryService.queryGovernedBatch(queries));
+            if (readable.isEmpty()) {
+                LinkedHashMap<String, MetricQueryResult> denied = new LinkedHashMap<>();
+                queries.forEach((metricId, query) -> denied.put(metricId,
+                        MetricQueryResult.noData(query, "scope-denied")));
+                return withBatchMeta(ApiResponse.ok((Map<String, MetricQueryResult>) denied), readable);
+            }
+            return withBatchMeta(ApiResponse.ok(metricsQueryService.queryGovernedBatch(queries)),
+                    readable);
+        } catch (org.springframework.security.access.AccessDeniedException denied) {
+            throw denied;
         } catch (IllegalArgumentException exception) {
             return ApiResponse.error(400, "Invalid governed metric batch query");
         } catch (Exception exception) {
@@ -245,6 +282,48 @@ public class MetricsQueryController {
                     exception.getClass().getSimpleName());
             return ApiResponse.error(500, "Failed to fetch governed metric batch");
         }
+    }
+
+    /**
+     * The range this caller may read, resolved from the server-side grants: an omitted key keeps the
+     * whole range, an explicit key narrows it, a key outside it is refused, and no grant at all
+     * resolves to the empty range instead of "every system".
+     */
+    private List<String> authorizedSystems(
+            String requestedSystemKey,
+            com.observability.security.CurrentUserPrincipal principal) {
+        return new com.observability.security.SystemQueryScope(
+                requestedSystemKey, systemScopeService.visibleSystemKeys(principal))
+                .readableSystemKeys();
+    }
+
+    private ApiResponse<MetricQueryResult> withQueryMeta(
+            ApiResponse<MetricQueryResult> response,
+            List<String> appliedSystems) {
+        Map<String, Object> meta = baseMeta(appliedSystems);
+        response.setMeta(meta);
+        return response;
+    }
+
+    private ApiResponse<Map<String, MetricQueryResult>> withBatchMeta(
+            ApiResponse<Map<String, MetricQueryResult>> response,
+            List<String> appliedSystems) {
+        response.setMeta(baseMeta(appliedSystems));
+        return response;
+    }
+
+    /**
+     * {@code applied_systems} is always echoed - the caller must be able to tell which range produced
+     * a cross-system curve (R-41). The mapping versions stay where they were published.
+     */
+    private Map<String, Object> baseMeta(List<String> appliedSystems) {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("applied_systems", appliedSystems);
+        if (mappingRepository != null) {
+            meta.put("catalog_version", metricCatalog.catalogVersion());
+            meta.put("semantic_mapping_version", mappingRepository.semanticMappingVersion());
+        }
+        return meta;
     }
 
     private Instant alignedNow() {

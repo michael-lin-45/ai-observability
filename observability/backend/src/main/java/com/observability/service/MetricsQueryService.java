@@ -686,7 +686,10 @@ public class MetricsQueryService {
                     }
                 });
                 MetricQuery sourceQuery = metricCatalog.governQuery(
-                        sourceId, null, target.from(), target.to(), target.window(), sourceTags);
+                        sourceId, null, target.from(), target.to(), target.window(), sourceTags)
+                        // Operands read under the caller's own range; a derived metric must never
+                        // widen the scope of the metric it is composed from (R-41, I-14).
+                        .inheritSystemScopeFrom(target);
                 sources.add(queryGoverned(sourceQuery, derivationStack));
             }
             MetricQueryResult result = derivedMetricEvaluator.evaluate(

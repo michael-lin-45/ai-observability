@@ -1,11 +1,13 @@
 package com.observability.alert;
 
+import com.observability.ingest.SystemDirectory;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.MetricQueryResult;
+import com.observability.metrics.MetricSystemScopes;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -24,7 +26,8 @@ final class MetricRuleEvaluationSupport {
             MetricQueryPort queryPort,
             AlertRuleDefinition rule,
             Instant at,
-            String sourceName) {
+            String sourceName,
+            SystemDirectory systemDirectory) {
         Objects.requireNonNull(at, "at");
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(rule.metricId());
         Duration lookback = parseWindow(rule.window());
@@ -35,8 +38,12 @@ final class MetricRuleEvaluationSupport {
                     descriptor.canonicalMetricId(), null, 0, directoryStatus,
                     from, at, null, "catalog");
         }
+        // Scheduler-triggered evaluation has no caller, so the range is the registered estate read
+        // from the directory and attached explicitly; governed query ports refuse an unresolved range
+        // instead of defaulting to "every system" (R-41, I-14).
         MetricQuery query = catalog.governQuery(
-                rule.metricId(), null, from, at, rule.window(), rule.scope());
+                rule.metricId(), null, from, at, rule.window(), rule.scope())
+                .withGrantedSystemKeys(MetricSystemScopes.machineSystemKeys(systemDirectory));
         MetricQueryResult result = queryPort.query(query);
         if (result == null) {
             return new RuleEvaluationResult(

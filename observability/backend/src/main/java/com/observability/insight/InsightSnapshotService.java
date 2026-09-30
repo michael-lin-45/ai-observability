@@ -1,10 +1,12 @@
 package com.observability.insight;
 
+import com.observability.ingest.SystemDirectory;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryResult;
+import com.observability.metrics.MetricSystemScopes;
 import com.observability.metrics.MetricThresholdStatus;
 import com.observability.service.MetricsQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +60,14 @@ public class InsightSnapshotService {
     private final InsightRuleRegistry rules;
     private final Clock clock;
     private final InsightSnapshotCache cache;
+
+    /**
+     * Optional so the unit tests that build this service with a stubbed metric service keep
+     * working. A missing directory resolves the machine range to empty, which reads nothing rather
+     * than reading every system (R-41, I-14).
+     */
+    @Autowired(required = false)
+    private SystemDirectory systemDirectory;
 
     /**
      * ★ 生产构造器**必须显式标注 `@Autowired`**：本类有多个构造器（生产 3 参、测试 4 参带 Clock），
@@ -281,7 +291,11 @@ public class InsightSnapshotService {
             LinkedHashMap<String, MetricQuery> queries = new LinkedHashMap<>();
             for (String id : chunk) {
                 queries.put(id, catalog.governQuery(
-                        id, null, window.from(), window.to(), window.step(), Map.of()));
+                        id, null, window.from(), window.to(), window.step(), Map.of())
+                        // Snapshot evidence is a machine path: attach the directory-resolved range
+                        // explicitly instead of leaving the ports to default to every system.
+                        .withGrantedSystemKeys(
+                                MetricSystemScopes.machineSystemKeys(systemDirectory)));
             }
             try {
                 Map<String, MetricQueryResult> results = metricsQueryService.queryGovernedBatch(queries);

@@ -119,6 +119,34 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /**
+     * I-10 wants a method-level guard on top of the {@code /api/v1/admin/**} chain matcher, and R-41
+     * wants the ledger read restricted to the caller's granted systems. The ledger is the artifact that
+     * explains "why is this metric missing", so exposing another system's rejections is a leak, while
+     * a reader with no grant still gets a 200 with an explicitly empty range.
+     */
+    @Test
+    @DisplayName("metric rejection ledger is anonymous-proof, authority-specific and scope-limited")
+    void metricRejectionLedgerRefusesAnonymousAndForeignAuthoritiesAndScopesTheRows() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/metric-rejections"))
+                .andExpect(status().isUnauthorized());
+
+        AuthUser metricsUser = createUser(customRole(PermissionCodes.OBS_METRICS_READ));
+        MockHttpSession metricsSession = login(metricsUser, password);
+        mockMvc.perform(get("/api/v1/admin/metric-rejections").session(metricsSession))
+                .andExpect(status().isForbidden());
+
+        AuthUser diagnosticsUser = createUser(customRole(PermissionCodes.OBS_ADMIN_DIAGNOSTICS));
+        MockHttpSession diagnosticsSession = login(diagnosticsUser, password);
+        MvcResult granted = mockMvc.perform(
+                        get("/api/v1/admin/metric-rejections").session(diagnosticsSession))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode payload = json(granted).path("data");
+        assertThat(payload.path("applied_systems").isArray()).isTrue();
+        assertThat(payload.path("applied_systems").isEmpty()).isTrue();
+    }
+
     @Test
     void viewerCanReadMonitoringButCannotWriteOrManageSecurity() throws Exception {
         AuthUser viewer = createUser("VIEWER");

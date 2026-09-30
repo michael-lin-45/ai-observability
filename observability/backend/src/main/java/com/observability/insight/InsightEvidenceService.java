@@ -1,11 +1,14 @@
 package com.observability.insight;
 
+import com.observability.ingest.SystemDirectory;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryResult;
+import com.observability.metrics.MetricSystemScopes;
 import com.observability.service.MetricsQueryService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -18,6 +21,13 @@ public class InsightEvidenceService {
 
     private final BackendMetricCatalog catalog;
     private final MetricsQueryService metrics;
+
+    /**
+     * Optional so unit tests can drive the metric service with a stub port. A missing directory
+     * resolves the machine range to empty, which reads nothing instead of reading everything.
+     */
+    @Autowired(required = false)
+    private SystemDirectory systemDirectory;
 
     public InsightEvidenceService(BackendMetricCatalog catalog, MetricsQueryService metrics) {
         this.catalog = catalog;
@@ -37,7 +47,10 @@ public class InsightEvidenceService {
                     descriptor.canonicalMetricId(), from, to,
                     directoryStatus, "catalog");
         }
-        MetricQuery query = catalog.governQuery(metricId, null, from, to, window, Map.of());
+        MetricQuery query = catalog.governQuery(metricId, null, from, to, window, Map.of())
+                // Evidence generation is a machine path: the range comes from the system directory
+                // and is attached explicitly, never left for the port to read as "every system".
+                .withGrantedSystemKeys(MetricSystemScopes.machineSystemKeys(systemDirectory));
         MetricQueryResult result = metrics.queryGoverned(query);
         if (result == null) {
             return unavailable(

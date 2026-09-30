@@ -273,13 +273,14 @@ public final class RecordingRuleDerivedQuery {
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(metricId);
         return new MetricQuery(
                 descriptor.canonicalMetricId(), descriptor.canonicalName(),
-                from, target.to(), window, tags);
+                from, target.to(), window, tags).inheritSystemScopeFrom(target);
     }
 
     private MetricQuery rawSourceQuery(MetricQuery target, String rawMetricId) {
         return new MetricQuery(
                 rawMetricId, rawMetricId,
-                target.from(), target.to(), target.window(), target.tags());
+                target.from(), target.to(), target.window(), target.tags())
+                .inheritSystemScopeFrom(target);
     }
 
     private static boolean isUsable(MetricQueryResult result) {

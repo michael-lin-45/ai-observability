@@ -8,9 +8,11 @@ import com.observability.model.SpanEntity;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.SpanRepository;
+import com.observability.security.SystemQueryScope;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -81,19 +83,29 @@ public class TraceQueryService {
 
     /**
      * 查询 Trace 列表（按最近开始时间排序）
+     *
+     * <p>读路径必须带服务端解析出的授权集合：请求参数只能收窄、不能放宽（R-41 / I-14）。
      */
     public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
-                                         String userId, String statusCode, int limit) {
-        return listTraces(from, intent, sessionId, userId, statusCode, null, null, limit);
+                                         String userId, String statusCode, int limit,
+                                         SystemQueryScope scope) {
+        return listTraces(from, intent, sessionId, userId, statusCode, null, null, limit, scope);
     }
 
     public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
                                          String userId, String statusCode,
-                                         String traceId, String agent, int limit) {
+                                         String traceId, String agent, int limit,
+                                         SystemQueryScope scope) {
         if (from == null) from = TRACE_WINDOW_FLOOR;
         if (limit <= 0) limit = 50;
 
-        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
+        List<String> readable = readableSystems(scope);
+        if (readable.isEmpty()) {
+            // 无授权系统 ⇒ 读不到任何东西，绝不回退成「全部系统」。
+            return List.of();
+        }
+        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode,
+                traceId, agent, limit, readable);
         sortTracesByTimestampDesc(all);
         return all.size() > limit ? all.subList(0, limit) : all;
     }
@@ -104,22 +116,38 @@ public class TraceQueryService {
      * <p>★ 0915 裁决：trace 是**静态记录**（24h 周期只对指标有效）⇒ from 缺省即全表静态分页，
      * 分页必须能按固定 size 一路翻到表尾，totalElements 为全表业务 trace 数、不得被窗口或
      * 候选池 cap 截断（否则前端"下一条"会在中途判定到底而卡住/空白）。
+     *
+     * <p>★ 本切面的 totalElements / totalPages 都是**授权集合内**的业务 trace 数：收窄发生在 SQL 侧，
+     * 因此翻页口径与列表内容一致，不会出现「总数是别人的、content 是自己的」。
      */
-    public Map<String, Object> listTracesPaginated(Instant from, String intent, String sessionId,
-                                                    String userId, String statusCode, int limit,
-                                                    int page, int size) {
-        return listTracesPaginated(from, intent, sessionId, userId, statusCode, null, null, limit, page, size);
-    }
-
     public Map<String, Object> listTracesPaginated(Instant from, String intent, String sessionId,
                                                     String userId, String statusCode,
                                                     String traceId, String agent, int limit,
-                                                    int page, int size) {
+                                                    int page, int size, SystemQueryScope scope) {
+        final Instant requestedFrom = from;
         if (from == null) from = TRACE_WINDOW_FLOOR;
         if (size <= 0) size = 10;
         if (size > 200) size = 200;
         if (page < 0) page = 0;
         if (limit <= 0) limit = 500;
+
+        // 授权集合在任何一次库访问之前解析：显式 systemKey 落在授权外直接抛 AccessDeniedException，
+        // 由控制器原样上抛换 403 + 审计（不查库，也就无从「先查了再筛」）。
+        List<String> readable = readableSystems(scope);
+
+        Map<String, Object> appliedFilters = new LinkedHashMap<>();
+        if (requestedFrom != null) appliedFilters.put("from", requestedFrom.toString());
+        if (isPresent(intent)) appliedFilters.put("intent", intent.trim());
+        if (isPresent(sessionId)) appliedFilters.put("sessionId", sessionId.trim());
+        if (isPresent(userId)) appliedFilters.put("userId", userId.trim());
+        if (isPresent(statusCode)) appliedFilters.put("statusCode", statusCode.trim());
+        if (isPresent(traceId)) appliedFilters.put("traceId", traceId.trim());
+        if (isPresent(agent)) appliedFilters.put("agent", agent.trim());
+
+        if (readable.isEmpty()) {
+            // 空授权 ⇒ 空页且 applied_systems 为空数组；不查库、不伪装成「无数据所以全给你」。
+            return traceListEnvelope(List.of(), 0, 0, page, size, appliedFilters, List.of());
+        }
 
         // 0910 性能整改：无筛选（进页默认态）走 SQL 侧分页快路径。旧行为每次都把全部业务
         // trace 的 span（含大 attributes JSON，实测 411 trace / ~1.5 万 span / 3.7s）
@@ -127,16 +155,18 @@ public class TraceQueryService {
         // attributes 跨 span 匹配，保留全量收集路径。
         // 0915：快路径的 COUNT(*) OVER() 天然给全表业务 trace 总数，放开窗口后无需改动；
         // 筛选路径的 total 依赖 collectTraceListVOs 的候选池 cap，见该方法内注释。
+        // ★ 快路径也必须吃同一个授权集合：默认进页「不带任何筛选条件」正是最容易漏掉的口子。
         boolean hasAttributeFilter = (intent != null && !intent.isBlank())
                 || (sessionId != null && !sessionId.isBlank())
                 || (userId != null && !userId.isBlank())
                 || (statusCode != null && !statusCode.isBlank())
                 || (agent != null && !agent.isBlank());
         if ((traceId == null || traceId.isBlank()) && !hasAttributeFilter) {
-            return listTracesPageBySql(from, page, size);
+            return listTracesPageBySql(from, page, size, readable, appliedFilters);
         }
 
-        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode, traceId, agent, limit);
+        List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode,
+                traceId, agent, limit, readable);
         sortTracesByTimestampDesc(all);
 
         int total = all.size();
@@ -147,13 +177,46 @@ public class TraceQueryService {
                 ? all.subList(fromIdx, toIdx)
                 : new ArrayList<>();
 
+        return traceListEnvelope(pageContent, total, totalPages, page, size, appliedFilters, readable);
+    }
+
+    /** 列表分页 envelope：两条路径（SQL 快路径 / 内存收集路径）共用同一形状，含 applied_* 回执。 */
+    private static Map<String, Object> traceListEnvelope(List<TraceListVO> content, int totalElements,
+                                                          int totalPages, int page, int size,
+                                                          Map<String, Object> appliedFilters,
+                                                          List<String> appliedSystems) {
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("content", pageContent);
-        result.put("totalElements", total);
+        result.put("content", content);
+        result.put("totalElements", totalElements);
         result.put("totalPages", totalPages);
         result.put("number", page);
         result.put("size", size);
+        result.put("applied_filters", appliedFilters);
+        result.put("applied_systems", appliedSystems);
         return result;
+    }
+
+    /**
+     * The systems this query may read: the authorized range, optionally narrowed by an explicit
+     * request key. A key outside the grant is refused rather than widened (R-41, I-14) — same
+     * semantics as the log vertical slice's {@code LogQueryService#readableSystems}.
+     */
+    private static List<String> readableSystems(SystemQueryScope scope) {
+        Set<String> visible = scope == null || scope.visibleSystemKeys() == null
+                ? Set.of() : scope.visibleSystemKeys();
+        String requested = scope == null ? null : scope.requestedSystemKey();
+        if (requested == null || requested.isBlank()) {
+            return List.copyOf(new TreeSet<>(visible));
+        }
+        String key = requested.trim();
+        if (!visible.contains(key)) {
+            throw new AccessDeniedException("systemKey is not granted: " + key);
+        }
+        return List.of(key);
+    }
+
+    private static boolean isPresent(String value) {
+        return value != null && !value.isBlank();
     }
 
     /**
@@ -162,15 +225,18 @@ public class TraceQueryService {
      *
      * <p>0915：因 trace 是静态记录，from 缺省为 {@link #TRACE_WINDOW_FLOOR}（= 全表），
      * 查询走覆盖索引 {@code idx_spans_time_trace_op}，云端 22 万 span 实测 ~250-350ms。
-     * 快路径的 total 由 {@code COUNT(*) OVER()} 给出，等于全表业务 trace 数，**不受候选池 cap 影响**。
+     * 快路径的 total 由 {@code COUNT(*) OVER()} 给出，等于**授权系统内**的业务 trace 数，
+     * **不受候选池 cap 影响**；收窄谓词在 SQL 侧，页内 span 装载同样只按这些 traceId 取。
      */
-    private Map<String, Object> listTracesPageBySql(Instant from, int page, int size) {
+    private Map<String, Object> listTracesPageBySql(Instant from, int page, int size,
+                                                    List<String> readable,
+                                                    Map<String, Object> appliedFilters) {
         List<TraceListVO> pageContent = new ArrayList<>();
         long total = 0;
-        List<Object[]> pageRows = spanRepository.findBusinessTracePageSince(from, size, page * size);
+        List<Object[]> pageRows = spanRepository.findBusinessTracePageSince(from, size, page * size, readable);
         if (pageRows.isEmpty() && page > 0) {
             // 页码越界（前端翻页按钮不会到达）：回查第 0 页仅取真实 total，保持 envelope 契约
-            List<Object[]> firstRows = spanRepository.findBusinessTracePageSince(from, 1, 0);
+            List<Object[]> firstRows = spanRepository.findBusinessTracePageSince(from, 1, 0, readable);
             if (!firstRows.isEmpty()) {
                 total = ((Number) firstRows.get(0)[1]).longValue();
             }
@@ -182,7 +248,7 @@ public class TraceQueryService {
                 traceIds.add((String) row[0]);
             }
             Map<String, List<SpanEntity>> spansByTrace =
-                    groupSpansByTrace(spanRepository.findByTraceIdIn(traceIds));
+                    groupSpansByTrace(onlyReadableSpans(spanRepository.findByTraceIdIn(traceIds), readable));
             for (String tid : traceIds) {
                 List<SpanEntity> spans = spansByTrace.get(tid);
                 if (spans == null || spans.isEmpty()) continue;
@@ -196,13 +262,26 @@ public class TraceQueryService {
             sortTracesByTimestampDesc(pageContent);
         }
 
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("content", pageContent);
-        result.put("totalElements", (int) Math.min(total, Integer.MAX_VALUE));
-        result.put("totalPages", (int) Math.ceil((double) total / size));
-        result.put("number", page);
-        result.put("size", size);
-        return result;
+        return traceListEnvelope(pageContent, (int) Math.min(total, Integer.MAX_VALUE),
+                (int) Math.ceil((double) total / size), page, size, appliedFilters, readable);
+    }
+
+    /**
+     * 只保留授权系统内的 span。
+     *
+     * <p>{@code findByTraceIdIn} 是跨切面共用的批量装载方法（会话/洞察也在用），不能改它的签名，
+     * 因此在服务层过滤：一条 trace 若同时落在多个系统，越权那半段的属性（prompt/response、
+     * session/user id、意图）不得进入本页行 VO。
+     */
+    private static List<SpanEntity> onlyReadableSpans(List<SpanEntity> spans, List<String> readable) {
+        Set<String> readableSet = new HashSet<>(readable);
+        List<SpanEntity> kept = new ArrayList<>(spans.size());
+        for (SpanEntity span : spans) {
+            if (readableSet.contains(span.getSystemKey())) {
+                kept.add(span);
+            }
+        }
+        return kept;
     }
 
     private Map<String, List<SpanEntity>> groupSpansByTrace(List<SpanEntity> allSpans) {
@@ -252,10 +331,84 @@ public class TraceQueryService {
 
 
     /**
-     * Get Trace detail
+     * 详情的对象级授权（L-2）：按 traceId 取行后，校验这条 trace 的 {@code system_key}
+     * 是否<strong>整体</strong>落在调用者的授权集合内。
+     *
+     * <p>口径：
+     * <ul>
+     *   <li>授权内 ⇒ {@link TraceDetailAccess#found}；</li>
+     *   <li>不存在 ⇒ 无详情；越权 ⇒ 同样无详情，只在 {@code deniedSystemKey} 上带出被拒系统供审计。
+     *       两者对客户端呈现完全一致的形态（真实 HTTP 404 + 同一响应体），防 traceId 枚举；</li>
+     *   <li>跨系统串链（同一条 trace 同时含多个系统的 span）按「读不到」处理：详情会把整条
+     *       Span 树、IO、瀑布图一次性端出，部分投影等于泄漏另一半，故宁可 404。</li>
+     * </ul>
+     * 内部异常不在这里吞：原样上抛由控制器归 5xx，与 404 可区分。
      */
-    public TraceDetailVO getTraceDetail(String traceId) {
+    public TraceDetailAccess findTraceDetailForRead(String traceId, SystemQueryScope scope) {
         List<SpanEntity> spans = spanRepository.findByTraceIdOrderByStartTimeAsc(traceId);
+        if (spans.isEmpty()) {
+            return TraceDetailAccess.notFound();
+        }
+        List<String> readable = readableSystems(scope);
+        Set<String> systems = systemKeysOf(spans);
+        if (!readable.containsAll(systems)) {
+            String denied = systems.stream().filter(key -> !readable.contains(key)).findFirst().orElse(null);
+            return TraceDetailAccess.outOfScope(denied);
+        }
+        return TraceDetailAccess.found(assembleTraceDetail(traceId, spans));
+    }
+
+    /**
+     * 这条 trace 实际落在哪些系统（摄入侧允许一个 traceId 跨系统，见 OtlpParserService 的
+     * CROSS_SYSTEM_TRACE 对账），去重并保持出现顺序，供授权校验与审计取「第一个不可读的系统」。
+     */
+    private static Set<String> systemKeysOf(List<SpanEntity> spans) {
+        Set<String> keys = new LinkedHashSet<>();
+        for (SpanEntity span : spans) {
+            String systemKey = span.getSystemKey();
+            if (systemKey != null && !systemKey.isBlank()) {
+                keys.add(systemKey);
+            }
+        }
+        return keys;
+    }
+
+    /**
+     * 详情读授权结果。{@code detail} 为空即「取不到」；{@code deniedSystemKey} 只用于 web 层写审计
+     * （被拒的是哪个系统），<strong>不得</strong>出现在响应体里，否则越权与不存在又可被区分。
+     */
+    public record TraceDetailAccess(TraceDetailVO detail, String deniedSystemKey) {
+
+        public static TraceDetailAccess notFound() {
+            return new TraceDetailAccess(null, null);
+        }
+
+        public static TraceDetailAccess outOfScope(String deniedSystemKey) {
+            return new TraceDetailAccess(null, deniedSystemKey);
+        }
+
+        public static TraceDetailAccess found(TraceDetailVO detail) {
+            return new TraceDetailAccess(detail, null);
+        }
+
+        public boolean isFound() {
+            return detail != null;
+        }
+    }
+
+    /**
+     * Get Trace detail（投影逻辑，不含授权）。
+     *
+     * <p>★ 刻意保持<strong>包级可见</strong>：web 层拿不到它，只能通过
+     * {@link #findTraceDetailForRead} 取详情，避免「先投影再忘记鉴权」的旁路。
+     * 未知 traceId 仍返回空 {@code TraceDetailVO(traceId, [], 0, "unknown")}，
+     * 该兜底只服务于同包内的投影测试，不构成 HTTP 响应路径。
+     */
+    TraceDetailVO getTraceDetail(String traceId) {
+        return assembleTraceDetail(traceId, spanRepository.findByTraceIdOrderByStartTimeAsc(traceId));
+    }
+
+    private TraceDetailVO assembleTraceDetail(String traceId, List<SpanEntity> spans) {
         if (spans.isEmpty()) {
             return new TraceDetailVO(traceId, List.of(), 0L, "unknown");
         }
@@ -1508,13 +1661,17 @@ public class TraceQueryService {
      * 并按最近时间倒序取上限条数。此前 findDistinctTraceIdsSince 无序枚举全部 trace（含
      * SessionOutboxDispatcher 每 2s 一条的 @Scheduled 噪声 trace），噪声超过 cap 后业务 trace
      * 被截断挤出枚举窗口 → 列表"先有一条、后变空"。业务 trace 数据本身已持久化在 H2 spans 表。
+     *
+     * <p>★ 本路径的枚举与前缀解析都限定在 {@code readable}（服务端授权集合）内，
+     * 页内 span 装载后同样按该集合过滤，跨系统串链不会外泄越权那半段。
      */
     private List<TraceListVO> collectTraceListVOs(Instant from, String intent, String sessionId,
                                                   String userId, String statusCode,
-                                                  String traceId, String agent, int limit) {
+                                                  String traceId, String agent, int limit,
+                                                  List<String> readable) {
         List<String> traceIds;
         if (traceId != null && !traceId.isBlank()) {
-            traceIds = resolveTraceIds(traceId);
+            traceIds = resolveTraceIds(traceId, readable);
             if (traceIds.isEmpty()) {
                 return new ArrayList<>();
             }
@@ -1524,12 +1681,12 @@ public class TraceQueryService {
             // 列表末页会提前"到底"（点"下一条"卡住/空白）。放开窗口为全表静态分页后，候选池
             // 必须大于全表业务 trace 数，故下限提到 TRACE_COLLECT_CAP_MIN。
             int cap = Math.min(Math.max(limit * 4, TRACE_COLLECT_CAP_MIN), TRACE_COLLECT_CAP_MAX);
-            traceIds = spanRepository.findBusinessTraceIdsSince(from, cap);
+            traceIds = spanRepository.findBusinessTraceIdsSince(from, cap, readable);
             if (traceIds.isEmpty()) {
                 return new ArrayList<>();
             }
         }
-        List<SpanEntity> allSpans = spanRepository.findByTraceIdIn(traceIds);
+        List<SpanEntity> allSpans = onlyReadableSpans(spanRepository.findByTraceIdIn(traceIds), readable);
         Map<String, List<SpanEntity>> spansByTrace = groupSpansByTrace(allSpans);
 
         List<TraceListVO> result = new ArrayList<>();
@@ -1569,17 +1726,20 @@ public class TraceQueryService {
     /**
      * 列表按 traceId 查询：先精确，再前缀（兼容输入框里贴了截断 hex）。
      * 不走时间窗枚举，避免目标 trace 不在最近 cap 条业务 trace 里时查不到。
+     *
+     * <p>精确命中同样要落在授权集合内：这里只按「该 trace 是否含可读 span」判定，
+     * 越权系统的 trace 与不存在的 trace 都归为「无行」，响应形态一致，不暴露存在性。
      */
-    private List<String> resolveTraceIds(String raw) {
+    private List<String> resolveTraceIds(String raw, List<String> readable) {
         String needle = sanitizeTraceIdQuery(raw);
         if (needle.length() < 6) {
             return List.of();
         }
         List<SpanEntity> exact = spanRepository.findByTraceIdOrderByStartTimeAsc(needle);
-        if (!exact.isEmpty()) {
+        if (!exact.isEmpty() && readable.containsAll(systemKeysOf(exact))) {
             return List.of(needle);
         }
-        List<String> prefixed = spanRepository.findTraceIdsByPrefix(needle, 50);
+        List<String> prefixed = spanRepository.findTraceIdsByPrefix(needle, 50, readable);
         return prefixed == null ? List.of() : prefixed;
     }
 

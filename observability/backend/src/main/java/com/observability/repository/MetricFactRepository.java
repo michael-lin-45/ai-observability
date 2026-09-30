@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -14,6 +15,19 @@ public interface MetricFactRepository extends JpaRepository<MetricFact, Long> {
     long countByFingerprint(String fingerprint);
     boolean existsByMetricId(String metricId);
 
+    /**
+     * Governed window read. The authorized system range is part of the predicate, so an
+     * unauthorized system's facts never reach the aggregation step (R-41, I-14). Callers must pass a
+     * non-empty range; an empty range is refused upstream and must not be turned into "every system".
+     */
+    List<MetricFact> findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+            String metricId, Collection<String> systemKeys, Instant from, Instant to);
+
+    /**
+     * Unscoped storage-level read. Kept for persistence assertions only
+     * (security/RuntimeSurfaceSecurityTest); no governed query path may use it, because it carries
+     * no authorization predicate.
+     */
     List<MetricFact> findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
             String metricId, Instant from, Instant to);
 }

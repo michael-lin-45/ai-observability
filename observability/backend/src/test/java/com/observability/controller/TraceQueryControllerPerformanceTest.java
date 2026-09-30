@@ -2,6 +2,8 @@ package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
 import com.observability.repository.SpanRepository;
+import com.observability.security.SecurityAuditService;
+import com.observability.security.SystemScopeService;
 import com.observability.service.TraceQueryService;
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +19,8 @@ class TraceQueryControllerPerformanceTest {
 
     private final SpanRepository spanRepository = mock(SpanRepository.class);
     private final TraceQueryController controller = new TraceQueryController(
-            mock(TraceQueryService.class), spanRepository);
+            mock(TraceQueryService.class), spanRepository,
+            mock(SystemScopeService.class), mock(SecurityAuditService.class));
 
     @Test
     void traceHealthUsesAProjectionProbeInsteadOfThePaginatedListQuery() {
