@@ -399,7 +399,8 @@ class MetricQueryAdapterContractTest {
                                 "gen_ai_token_type", "input",
                                 "model", "bank-model-v1",
                                 "service_name", "agent-instance-a",
-                                "otel_scope_name", "io.micrometer"),
+                                "otel_scope_name", "io.micrometer",
+                                "system_key", "mbank-demo"),
                         List.of(new PrometheusRangeClient.PrometheusSample(POINT_TIME, 123.0))));
         PrometheusMetricQueryAdapter adapter = new PrometheusMetricQueryAdapter(
                 client, CLOCK, Duration.ofMinutes(10));
@@ -426,6 +427,8 @@ class MetricQueryAdapterContractTest {
         labels.put("window", "5m");
         labels.put("statistic", statistic);
         labels.put("model", "bank-model-v1");
+        // 真实抓取会带 ingest 写入的 system_key；缺它就该被授权范围挡掉，不能当"无归属可读"。
+        labels.put("system_key", "mbank-demo");
         return new PrometheusRangeClient.PrometheusSeries(Map.copyOf(labels), samples);
     }
 
@@ -440,6 +443,7 @@ class MetricQueryAdapterContractTest {
         labels.put("window", "5m");
         labels.put("statistic", statistic);
         labels.put("model", model == null ? "bank-model-v1" : model);
+        labels.put("system_key", "mbank-demo");
         return new PrometheusRangeClient.PrometheusSeries(
                 Map.copyOf(labels),
                 List.of(new PrometheusRangeClient.PrometheusSample(POINT_TIME, value)));

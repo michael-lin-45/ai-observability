@@ -1774,6 +1774,7 @@ public class TraceQueryService {
 
         SpanEntity first = spans.get(0);
         vo.setTimestamp(first.getStartTime());
+        vo.setSystemKey(first.getSystemKey());
         vo.setDurationMs(resolveListE2eDurationMs(spans));
 
         // Trace 状态代表最终请求结果；失败后被同一 LLM 父 Span 的后续成功尝试恢复，

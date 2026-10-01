@@ -50,7 +50,7 @@ class MetricQuerySystemScopeTest {
     @Test
     void aMultiSystemGrantIsReturnedSortedAndDeduplicated() {
         assertThat(query().withGrantedSystemKeys(
-                Set.of("openjiuwen", "mbank-demo", "mbank-demo")).readableSystemKeys())
+                List.of("openjiuwen", "mbank-demo", "mbank-demo")).readableSystemKeys())
                 .containsExactly("mbank-demo", "openjiuwen");
     }
 

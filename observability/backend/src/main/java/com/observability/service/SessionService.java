@@ -177,7 +177,7 @@ public class SessionService {
                 .filter(row -> row.getStartTime() != null)
                 .max(java.util.Comparator.comparing(Session::getStartTime))
                 .orElse(allowed.get(0));
-        return SessionDetailAccess.found(getSessionDetail(chosen.getSessionId()), allowed.size() > 1);
+        return SessionDetailAccess.found(getSessionDetail(chosen), allowed.size() > 1);
     }
 
     /** Detail read outcome: payload plus the system that caused a refusal, if any. */
@@ -196,15 +196,19 @@ public class SessionService {
         }
     }
 
-    /** Package-private on purpose: every web read must go through the scope-aware entry above. */
-    Map<String, Object> getSessionDetail(String sessionId) {
-        Session session = sessionRepository.findBySessionId(sessionId)
-                .orElse(null);
+    /**
+     * Detail of one already-authorized session row.  Turns are read by the **composite** identity:
+     * a bare {@code sessionId} can legitimately exist in two systems, and reading them by the bare
+     * id would either fail the unique-result query or splice another system's turns into this replay.
+     */
+    Map<String, Object> getSessionDetail(Session session) {
         if (session == null) {
             return null;
         }
 
-        List<SessionTurn> turns = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(sessionId);
+        List<SessionTurn> turns = sessionTurnRepository
+                .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                        session.getSystemKey(), session.getProducer(), session.getSessionId());
 
         Map<String, Object> detail = toSessionDetailVO(session);
 

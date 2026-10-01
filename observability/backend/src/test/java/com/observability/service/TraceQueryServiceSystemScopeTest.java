@@ -140,6 +140,19 @@ class TraceQueryServiceSystemScopeTest {
         assertThat(agentChain(page)).doesNotContain("WealthInterpret");
     }
 
+    /**
+     * 判据「合并列表逐行自带 system_key」（不变式 I-14）：跨系统合并出来的列表必须能说明每一行
+     * 属于哪个系统，否则前端逐行深链与「applied_systems 之外没有第二真相」都无从判断。
+     * HTTP 级实跑已经证明只断言 applied_systems 抓不到这个缺口（列表当时是空页，断言空转）。
+     */
+    @Test
+    void everyTraceListRowCarriesTheSystemItBelongsTo() {
+        Map<String, Object> page = list(new SystemQueryScope(null, Set.of(DEMO_SYSTEM, JIUWEN_SYSTEM)));
+
+        assertThat(rows(page)).hasSize(2);
+        assertThat(systemKeys(page)).containsExactlyInAnyOrder(DEMO_SYSTEM, JIUWEN_SYSTEM);
+    }
+
     private Map<String, Object> list(SystemQueryScope scope) {
         return service.listTracesPaginated(null, null, null, null, null, null, null, 50, 0, 10, scope);
     }
@@ -152,6 +165,10 @@ class TraceQueryServiceSystemScopeTest {
 
     private List<String> traceIds(Map<String, Object> page) {
         return rows(page).stream().map(TraceListVO::getTraceId).toList();
+    }
+
+    private List<String> systemKeys(Map<String, Object> page) {
+        return rows(page).stream().map(TraceListVO::getSystemKey).toList();
     }
 
     private List<String> agentChain(Map<String, Object> page) {

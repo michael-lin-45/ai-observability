@@ -16,6 +16,9 @@ public class TraceListVO {
     private String statusCode;
     private Instant timestamp;
 
+    /** 合并多系统列表时，每一行必须说清自己属于哪个系统（不变式 I-14）。 */
+    private String systemKey;
+
     /** TTFT 首Token时延 (ms) */
     private Long ttftMs;
 
@@ -46,6 +49,8 @@ public class TraceListVO {
 
     public String getTraceId() { return traceId; }
     public void setTraceId(String traceId) { this.traceId = traceId; }
+    public String getSystemKey() { return systemKey; }
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
     public String getSessionId() { return sessionId; }

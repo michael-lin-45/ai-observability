@@ -150,6 +150,11 @@ management:
 # Prometheus 是默认热查询层；改为 sql 即可完全绕过 Prometheus。
 # 权威 metric_fact 写入始终开启，不依赖 Prometheus remote-write。
 observability:
+  session:
+    composite-identity:
+      # 灰度：开=撞号或唯一索引缺失直接启动失败；关=只记 WARN 不改写数据（72 §N.1.4）
+      enabled: ${OBS_SESSION_COMPOSITE_IDENTITY_ENABLED:false}
+
   demo:
     seed-business-events: ${OBS_DEMO_SEED_BUSINESS_EVENTS:false}
   ingest:

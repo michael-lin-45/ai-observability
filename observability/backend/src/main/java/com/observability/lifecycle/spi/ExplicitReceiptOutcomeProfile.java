@@ -29,6 +29,10 @@ public final class ExplicitReceiptOutcomeProfile implements OutcomeProfile {
         if (this.successStatus.equals(this.failureStatus)) {
             throw new IllegalArgumentException("successStatus and failureStatus must differ");
         }
+        if (this.statusField.equals(this.receiptRefField)) {
+            // 同一字段既当状态又当回执号，会让终态身份随回执内容漂移，成功/失败无法稳定归因。
+            throw new IllegalArgumentException("statusField and receiptRefField must differ");
+        }
     }
 
     @Override

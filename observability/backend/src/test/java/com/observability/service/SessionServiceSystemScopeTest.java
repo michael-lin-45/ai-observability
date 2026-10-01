@@ -21,10 +21,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The session list and detail read the same server-resolved system range as every other query
  * surface (ruling R-41, invariant I-14, design §N.2.2).
  */
+// 独占一个测试上下文：与同签名切片的类共用缓存上下文时，本类的行在整批跑里会读不到（隔离缺陷待查）
 @DataJpaTest(showSql = false, properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
-        "logging.level.org.hibernate.SQL=OFF"
+        "logging.level.org.hibernate.SQL=OFF",
+        "spring.application.name=session-system-slice"
 })
 class SessionServiceSystemScopeTest {
 
@@ -44,6 +46,8 @@ class SessionServiceSystemScopeTest {
         sessionRepository.deleteAll();
         sessionRepository.saveAndFlush(session("mbank-demo", "producer-a", "sess-shared", "手机银行"));
         sessionRepository.saveAndFlush(session("openjiuwen", "producer-b", "sess-other", "七仓"));
+        // 前置不成立就别往下猜：让失败直接指向夹具，而不是一句"授权范围内没数据"
+        assertThat(sessionRepository.count()).isEqualTo(2L);
     }
 
     @Test
@@ -103,6 +107,26 @@ class SessionServiceSystemScopeTest {
         assertThat(found.ambiguous()).isFalse();
     }
 
+    /**
+     * 判据「两个系统撞同一个 session_id 时，详情只读得到自己那一套」（OJ-IDENT-01，P0）。
+     * 复合身份是 (system_key, producer, session_id)：详情若按裸 sessionId 再查一次，
+     * 要么被 NonUniqueResult 打断，要么把别的项目轮次并进同一份回放。
+     */
+    @Test
+    void aCollidingSessionIdNeverReadsAnotherSystemsTurns() {
+        sessionRepository.saveAndFlush(session("openjiuwen", "producer-c", "sess-shared", "撞号系统"));
+        sessionTurnRepository.saveAndFlush(turn("mbank-demo", "producer-a", "sess-shared", 1));
+        sessionTurnRepository.saveAndFlush(turn("openjiuwen", "producer-c", "sess-shared", 2));
+
+        SessionService.SessionDetailAccess found = sessionService.findSessionDetailForRead(
+                "sess-shared", new SystemQueryScope(null, Set.of("mbank-demo")));
+
+        assertThat(found.isFound()).isTrue();
+        assertThat(found.detail().get("systemKey")).isEqualTo("mbank-demo");
+        // 轮次按复合身份取：撞号时不得把 openjiuwen 的第 2 轮并进 mbank 的回放里。
+        assertThat(turnNumbers(found.detail())).containsExactly(1);
+    }
+
     private Map<String, Object> list(SystemQueryScope scope) {
         return sessionService.listSessions(null, null, null, null, null, null, null, null, 0, 20, scope);
     }
@@ -121,8 +145,29 @@ class SessionServiceSystemScopeTest {
                 .toList();
     }
 
-    private Session session(String systemKey, String producer, String sessionId, String intentFlow) {
-        Session row = new Session();
+    @SuppressWarnings("unchecked")
+    private List<Integer> turnNumbers(Map<String, Object> detail) {
+        return ((List<Map<String, Object>>) detail.get("turns")).stream()
+                .map(turn -> (Integer) turn.get("turnNumber"))
+                .toList();
+    }
+
+    private com.observability.model.SessionTurn turn(String systemKey, String producer,
+                                                     String sessionId, int turnNumber) {
+        com.observability.model.SessionTurn row = new com.observability.model.SessionTurn();
+        row.setSystemKey(systemKey);
+        row.setProducer(producer);
+        row.setSessionId(sessionId);
+        row.setTurnId("turn-" + systemKey + "-" + turnNumber);
+        row.setTurnNumber(turnNumber);
+        row.setTimestamp(java.time.Instant.now());
+        row.setUserMessage("第 " + turnNumber + " 轮输入");
+        row.setAiResponse("第 " + turnNumber + " 轮输出");
+        row.setIntent("transfer");
+        return row;
+    }
+
+    private Session session(String systemKey, String producer, String sessionId, String intentFlow) {        Session row = new Session();
         row.setSystemKey(systemKey);
         row.setProducer(producer);
         row.setSessionId(sessionId);

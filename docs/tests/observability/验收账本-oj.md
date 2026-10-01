@@ -45,12 +45,12 @@
 | 12 | `OJ-E2E-06` | `OJ-E2E` | P1 | ⬜ |  |  |  |  |  |  |
 | 13 | `OJ-E2E-07` | `OJ-E2E` | P0 | ⬜ |  |  |  |  |  |  |
 | 14 | `OJ-E2E-08` | `OJ-E2E` | P0 | ⬜ |  |  |  |  |  |  |
-| 15 | `OJ-IDENT-01` | `OJ-IDENT` | P0 | ⬜ |  |  |  |  |  |  |
+| 15 | `OJ-IDENT-01` | `OJ-IDENT` | P0 | PASS | 实跑先暴露详情按裸 sessionId 再查触发 IncorrectResultSizeDataAccessException（等价 500），已改按复合身份取轮次；HTTP 级两断言：同 id 两行并存、受限账号只读到属于自己的 1 轮 | python -X utf8 test/observability/b1_multi_tenant_verification.py --base http://127.0.0.1:8099 --username e2e-admin；组件级 mvn -o -f observability/backend/pom.xml test -Dtest=SessionServiceSystemScopeTest | L-9（已修读路径；Session Bridge 写路径仍按裸 id 取行，另记） |  |  |  |
 | 16 | `OJ-IDENT-02` | `OJ-IDENT` | P0 | ⬜ |  |  |  |  |  |  |
 | 17 | `OJ-IDENT-03` | `OJ-IDENT` | P0 | ⬜ |  |  |  |  |  |  |
 | 18 | `OJ-IDENT-04` | `OJ-IDENT` | P0 | ⬜ |  |  |  |  |  |  |
-| 19 | `OJ-IDENT-05` | `OJ-IDENT` | P1 | ⬜ |  |  |  |  |  |  |
-| 20 | `OJ-IDENT-06` | `OJ-IDENT` | P1 | ⬜ |  |  |  |  |  |  |
+| 19 | `OJ-IDENT-05` | `OJ-IDENT` | P1 | BLOCKED |  |  | L-3 | 兼容跳转（裸 sessionId → 复合身份链接）未实现，只做了授权内择新 | 详设并实现兼容跳转策略，并补 OJ-IDENT-06 的 409 口径 |  |
+| 20 | `OJ-IDENT-06` | `OJ-IDENT` | P1 | BLOCKED |  |  | L-3 | 同 id 在授权集合内多行命中时静默取最近一条（ambiguous 标志已有），未定义 409/选择策略 | 裁决 ambiguous 的对外口径（409 还是候选列表），实现并补用例 |  |
 | 21 | `OJ-INSIGHT-01` | `OJ-INSIGHT` | P0 | ⬜ |  |  |  |  |  |  |
 | 22 | `OJ-INSIGHT-02` | `OJ-INSIGHT` | P0 | ⬜ |  |  |  |  |  |  |
 | 23 | `OJ-INSIGHT-03` | `OJ-INSIGHT` | P0 | ⬜ |  |  |  |  |  |  |
@@ -71,7 +71,7 @@
 | 38 | `OJ-LIFE-04` | `OJ-LIFE` | P0 | ⬜ |  |  |  |  |  |  |
 | 39 | `OJ-LIFE-05` | `OJ-LIFE` | P1 | ⬜ |  |  |  |  |  |  |
 | 40 | `OJ-LIFE-06` | `OJ-LIFE` | P1 | ⬜ |  |  |  |  |  |  |
-| 41 | `OJ-LOG-01` | `OJ-LOG` | P0 | ⬜ |  |  |  |  |  |  |
+| 41 | `OJ-LOG-01` | `OJ-LOG` | P0 | PASS | 同库两系统均有数据：只授 credit-mall-lc 的账号 applied_systems 恰为其授权集合，0 行属于 jiuwenclaw；去掉 SQL 谓词该断言必红 | python -X utf8 test/observability/b1_multi_tenant_verification.py --base http://127.0.0.1:8099 --username e2e-admin |  |  |  |  |
 | 42 | `OJ-LOG-02` | `OJ-LOG` | — | ⬜ |  |  |  |  |  |  |
 | 43 | `OJ-LOG-03` | `OJ-LOG` | P0 | ⬜ |  |  |  |  |  |  |
 | 44 | `OJ-LOG-04` | `OJ-LOG` | P0 | ⬜ |  |  |  |  |  |  |

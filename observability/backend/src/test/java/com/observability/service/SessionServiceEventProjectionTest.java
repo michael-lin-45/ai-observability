@@ -55,11 +55,12 @@ class SessionServiceEventProjectionTest {
                 .payloadAvailable(true)
                 .timestamp(Instant.parse("2026-08-25T03:21:45Z"))
                 .build();
-        when(sessions.findBySessionId("session-contract")).thenReturn(Optional.of(session));
-        when(turns.findBySessionIdOrderByTurnNumberAsc("session-contract")).thenReturn(List.of(turn));
+        when(turns.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                session.getSystemKey(), session.getProducer(), "session-contract"))
+                .thenReturn(List.of(turn));
         when(spans.findByTraceIdOrderByStartTimeAsc(turn.getTraceId())).thenReturn(List.of());
 
-        Map<String, Object> detail = service.getSessionDetail("session-contract");
+        Map<String, Object> detail = service.getSessionDetail(session);
         Map<String, Object> projectedTurn = ((List<Map<String, Object>>) detail.get("turns")).get(0);
 
         assertThat(projectedTurn)
