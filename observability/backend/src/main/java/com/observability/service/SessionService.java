@@ -60,7 +60,14 @@ public class SessionService {
     public Map<String, Object> listSessions(Instant from, Instant to, String intent,
                                              String agentLevel, String status,
                                              String sessionId, String userId, String channel,
-                                             int page, int size) {
+                                             int page, int size,
+                                             com.observability.security.SystemQueryScope scope) {
+        // 授权集合先解析：越权的显式 systemKey 在这里就抛，不进入查询。
+        List<String> readableSystems = scope.readableSystemKeys();
+        if (readableSystems.isEmpty()) {
+            return Map.of("content", List.of(), "totalElements", 0L,
+                    "totalPages", 0, "number", page, "applied_systems", List.of());
+        }
         if (from == null) from = Instant.now().minusSeconds(7 * 86400);
         if (to == null) to = Instant.now();
         if (size <= 0) size = 20;
@@ -84,6 +91,7 @@ public class SessionService {
         // 模糊（intentFlow LIKE）条件全部下推到数据库。
         Specification<Session> spec = (root, query, cb) -> {
             List<jakarta.persistence.criteria.Predicate> preds = new ArrayList<>();
+            preds.add(root.get("systemKey").in(readableSystems));
             // 手机端默认 SID 会跨天复用：列表按最近活动（endTime，缺省 startTime），
             // 不能用首次 startTime，否则今天有 TRACE 的会话会被 7 天窗滤掉。
             jakarta.persistence.criteria.Expression<Instant> lastActivity =
@@ -138,11 +146,58 @@ public class SessionService {
                 "content", content,
                 "totalElements", totalElements,
                 "totalPages", totalPages,
-                "number", page
+                "number", page,
+                "applied_systems", readableSystems
         );
     }
 
-    public Map<String, Object> getSessionDetail(String sessionId) {
+    /**
+     * Detail read for the web layer: the row must belong to the caller's authorized range.
+     *
+     * <p>Denial and absence return the same observable shape so a traceId-like session id cannot be
+     * enumerated, while {@code deniedSystemKey} stays available for the audit trail (I-10). Multiple
+     * readable rows for one bare session id are collapsed to the newest and reported as ambiguous,
+     * which is what {@code OJ-IDENT-05/06} will turn into a 409 candidate list.
+     */
+    public SessionDetailAccess findSessionDetailForRead(String sessionId,
+                                                       com.observability.security.SystemQueryScope scope) {
+        List<String> readable = scope.readableSystemKeys();
+        List<Session> candidates = sessionId == null
+                ? List.of() : sessionRepository.findBySessionIdIn(List.of(sessionId));
+        if (candidates.isEmpty()) {
+            return SessionDetailAccess.notFound(null);
+        }
+        List<Session> allowed = candidates.stream()
+                .filter(row -> readable.contains(row.getSystemKey()))
+                .toList();
+        if (allowed.isEmpty()) {
+            return SessionDetailAccess.notFound(candidates.get(0).getSystemKey());
+        }
+        Session chosen = allowed.stream()
+                .filter(row -> row.getStartTime() != null)
+                .max(java.util.Comparator.comparing(Session::getStartTime))
+                .orElse(allowed.get(0));
+        return SessionDetailAccess.found(getSessionDetail(chosen.getSessionId()), allowed.size() > 1);
+    }
+
+    /** Detail read outcome: payload plus the system that caused a refusal, if any. */
+    public record SessionDetailAccess(Map<String, Object> detail, String deniedSystemKey, boolean ambiguous) {
+
+        public static SessionDetailAccess found(Map<String, Object> detail, boolean ambiguous) {
+            return new SessionDetailAccess(detail, null, ambiguous);
+        }
+
+        public static SessionDetailAccess notFound(String deniedSystemKey) {
+            return new SessionDetailAccess(null, deniedSystemKey, false);
+        }
+
+        public boolean isFound() {
+            return detail != null;
+        }
+    }
+
+    /** Package-private on purpose: every web read must go through the scope-aware entry above. */
+    Map<String, Object> getSessionDetail(String sessionId) {
         Session session = sessionRepository.findBySessionId(sessionId)
                 .orElse(null);
         if (session == null) {
@@ -371,6 +426,7 @@ public class SessionService {
         Long tokenVal = totalTokens != null ? totalTokens : 0L;
 
         vo.put("sessionId", s.getSessionId());
+        vo.put("systemKey", s.getSystemKey());
         vo.put("userId", s.getUserId());
         vo.put("channel", s.getChannel());
         vo.put("turnCount", s.getTurnCount());
@@ -451,6 +507,7 @@ public class SessionService {
         }
 
         vo.put("sessionId", s.getSessionId());
+        vo.put("systemKey", s.getSystemKey());
         vo.put("userId", s.getUserId());
         vo.put("channel", s.getChannel());
         vo.put("turnCount", s.getTurnCount());

@@ -54,7 +54,8 @@ class SessionServiceListWindowTest {
 
         Map<String, Object> page = service.listSessions(
                 NOW.minus(Duration.ofDays(7)), NOW, null, null, null,
-                null, null, null, 0, 10);
+                null, null, null, 0, 10, new com.observability.security.SystemQueryScope(null,
+                        java.util.Set.of("mbank-demo", "openjiuwen")));
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> content = (List<Map<String, Object>>) page.get("content");
@@ -87,7 +88,8 @@ class SessionServiceListWindowTest {
 
         Map<String, Object> page = service.listSessions(
                 NOW.minus(Duration.ofDays(7)), NOW, null, null, null,
-                "100888", null, null, 0, 10);
+                "100888", null, null, 0, 10, new com.observability.security.SystemQueryScope(null,
+                        java.util.Set.of("mbank-demo", "openjiuwen")));
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> content = (List<Map<String, Object>>) page.get("content");
