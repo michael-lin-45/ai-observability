@@ -197,6 +197,33 @@ class SystemScopeHttpContractTest {
         assertThat(waitingStates.size()).isEqualTo(2);
         assertThat(waitingStates.path("mbank-demo").asText()).isEqualTo("WAITING_EXTERNAL");
         assertThat(waitingStates.path("scope-second").asText()).isEqualTo("WAITING_EXTERNAL");
+        Instant percentAt=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(900);
+        percent("mbank-demo",1.4,percentAt,Instant.now());
+        String percentRange="&from="+percentAt.minusSeconds(600)+"&to="+percentAt+"&step=5m";
+        JsonNode invalid=mapper.readTree(send(client,"GET","/api/v1/metrics/query?metricId=AGT-002"+percentRange,null,null).body()).path("data");
+        assertThat(invalid.path("points").size()).isZero();
+        assertThat(invalid.path("status").asText()).isEqualTo("NO_DATA");
+        assertThat(invalid.path("source_states").size()).isEqualTo(2);
+        assertThat(invalid.path("source_states").path("mbank-demo").asText()).isEqualTo("NO_DATA");
+        assertThat(invalid.path("source_states").path("scope-second").asText()).isEqualTo("NO_DATA");
+        percent("scope-second",0.6,percentAt,Instant.now().minusSeconds(2000));
+        String percentBody="{\"metricIds\":[\"AGT-002\"],\"from\":\""+percentAt.minusSeconds(600)+"\",\"to\":\""+percentAt+"\",\"step\":\"5m\"}";
+        JsonNode partial=mapper.readTree(send(client,"POST","/api/v1/metrics/query/batch",percentBody,csrf).body()).path("data").path("AGT-002");
+        assertThat(partial.path("source_states").size()).isEqualTo(2);
+        assertThat(partial.path("source_states").path("mbank-demo").asText()).isEqualTo("NO_DATA");
+        assertThat(partial.path("source_states").path("scope-second").asText()).isEqualTo("STALE");
+        assertThat(partial.path("status").asText()).isEqualTo("STALE");
+        assertThat(partial.path("points").size()).isPositive();
+        partial.path("points").forEach(p -> {
+            assertThat(p.path("systemKey").asText()).isEqualTo("scope-second");
+            assertThat(p.path("value").asDouble()).isEqualTo(0.6);
+        });
+        percent("mbank-demo",0.4,percentAt.minusSeconds(300),Instant.now());
+        JsonNode older=mapper.readTree(send(client,"POST","/api/v1/metrics/query/batch",percentBody,csrf).body()).path("data").path("AGT-002");
+        assertThat(older.path("source_states").size()).isEqualTo(2);
+        assertThat(older.path("source_states").path("mbank-demo").asText()).isEqualTo("STALE");
+        assertThat(older.path("source_states").path("scope-second").asText()).isEqualTo("STALE");
+        assertThat(older.path("points").size()).isEqualTo(2);
         tool("other-system","hidden-trace",Instant.now());
         var denied=send(client,"GET","/api/v1/traces/tool-hidden-trace",null,null);
         var missing=send(client,"GET","/api/v1/traces/missing-trace",null,null);
@@ -221,6 +248,14 @@ class SystemScopeHttpContractTest {
                 at.minusSeconds(60),at,"1m",value,null,null,null,null,null,List.of(),List.of(),
                 Map.of("model","scope-model","gen_ai.token.type","RUN-011".equals(id)?"input":"output"),com.observability.metrics.MetricInstrument.COUNTER,
                 com.observability.metrics.MetricAggregationTemporality.DELTA,"fixture",com.observability.metrics.MetricDataStatus.FRESH,at).withSystemKey(system));
+    }
+    private void percent(String system,double value,Instant at,Instant observed) {
+        var catalog=new com.observability.metrics.BackendMetricCatalog();
+        var q=catalog.governQuery("AGT-002",null,at.minusSeconds(300),at,"5m",Map.of());
+        metricPort.ingest(com.observability.metrics.MetricObservation.createRaw("AGT-002",q.canonicalName(),
+                at.minusSeconds(300),at,"5m",value,null,null,null,null,null,List.of(),List.of(),q.tags(),
+                com.observability.metrics.MetricInstrument.GAUGE,com.observability.metrics.MetricAggregationTemporality.DELTA,
+                "percent-fixture",com.observability.metrics.MetricDataStatus.FRESH,observed).withSystemKey(system));
     }
     private void tool(String system,String name,Instant at) {
         com.observability.model.SpanEntity s=new com.observability.model.SpanEntity();

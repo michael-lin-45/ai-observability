@@ -720,7 +720,12 @@ public class MetricsQueryService {
         if (result.points().isEmpty()
                 && (result.status() == MetricDataStatus.FRESH
                 || result.status() == MetricDataStatus.WAITING_SOURCE)) {
-            return MetricQueryResult.noData(query, result.source());
+            Map<String, MetricDataStatus> states = retainedSystemStates(query, result);
+            states.replaceAll((system, state) -> state == MetricDataStatus.FRESH
+                    ? MetricDataStatus.NO_DATA : state);
+            return MetricQueryResult.empty(query, states.isEmpty() ? MetricDataStatus.NO_DATA
+                    : com.observability.metrics.ScopedMetricQueryResults.strongest(states.values()), result.source())
+                    .withSourceStates(states);
         }
         return result;
     }
@@ -752,10 +757,32 @@ public class MetricsQueryService {
         int invalidCount = result.points().size() - validPoints.size();
         log.warn("[MetricsQuery] metricId={} filtered invalid percent points={} source={}",
                 query.metricId(), invalidCount, result.source());
+        Map<String, MetricDataStatus> states = retainedSystemStates(query, result);
+        Instant invalidatedAt = null;
+        for (String system : states.keySet()) {
+            List<MetricPoint> original = result.points().stream()
+                    .filter(point -> system.equals(pointSystem(query, point))).toList();
+            List<MetricPoint> valid = validPoints.stream()
+                    .filter(point -> system.equals(pointSystem(query, point))).toList();
+            if (valid.isEmpty()) {
+                if (!original.isEmpty() || states.get(system) == MetricDataStatus.FRESH) {
+                    states.put(system, MetricDataStatus.NO_DATA);
+                }
+            } else {
+                Instant latestOriginal = latestPointAt(original);
+                Instant latestValid = latestPointAt(valid);
+                if (latestOriginal != null && latestValid != null && latestOriginal.isAfter(latestValid)) {
+                    states.put(system, com.observability.metrics.ScopedMetricQueryResults.strongest(
+                            List.of(states.get(system), MetricDataStatus.STALE)));
+                    if (invalidatedAt == null || latestValid.isBefore(invalidatedAt)) invalidatedAt = latestValid;
+                }
+            }
+        }
         if (validPoints.isEmpty()) {
             return MetricQueryResult.empty(
-                    query, MetricDataStatus.NO_DATA,
-                    "invalid-percent:" + String.valueOf(result.source()));
+                    query, states.isEmpty() ? MetricDataStatus.NO_DATA
+                            : com.observability.metrics.ScopedMetricQueryResults.strongest(states.values()),
+                    "invalid-percent:" + String.valueOf(result.source())).withSourceStates(states);
         }
 
         Instant latestValidAt = validPoints.stream()
@@ -775,11 +802,46 @@ public class MetricsQueryService {
         long freshnessSeconds = latestObservationWasInvalid
                 ? Math.max(0, java.time.Duration.between(latestValidAt, Instant.now()).toSeconds())
                 : result.freshnessSeconds();
+        if (!states.isEmpty()) {
+            // A newer valid B point must not wash out A's rejected latest observation.
+            status = com.observability.metrics.ScopedMetricQueryResults.strongest(states.values());
+            sourceUpdatedAt = result.sourceUpdatedAt();
+            freshnessSeconds = result.freshnessSeconds();
+            if (invalidatedAt != null) {
+                if (sourceUpdatedAt == null || invalidatedAt.isBefore(sourceUpdatedAt)) sourceUpdatedAt = invalidatedAt;
+                freshnessSeconds = Math.max(freshnessSeconds,
+                        Math.max(0, java.time.Duration.between(invalidatedAt, Instant.now()).toSeconds()));
+            }
+        }
         return new MetricQueryResult(
                 result.metricId(), result.canonicalName(), result.window(), validPoints,
                 status, sourceUpdatedAt, freshnessSeconds,
                 "invalid-percent-filtered:" + String.valueOf(result.source()),
-                result.thresholdStatus());
+                result.thresholdStatus(), states);
+    }
+
+    private static Map<String, MetricDataStatus> retainedSystemStates(MetricQuery query, MetricQueryResult result) {
+        Map<String, MetricDataStatus> states = new java.util.TreeMap<>();
+        if (query.hasResolvedSystemScope()) {
+            for (String system : query.readableSystemKeys()) {
+                states.put(system, result.sourceStates().getOrDefault(system, result.status()));
+            }
+        } else {
+            // Legacy internal callers retain their existing result shape; no scope is invented.
+            states.putAll(result.sourceStates());
+        }
+        return states;
+    }
+
+    private static String pointSystem(MetricQuery query, MetricPoint point) {
+        if (point.systemKey() != null) return point.systemKey();
+        if (point.tags().containsKey("system_key")) return point.tags().get("system_key");
+        return query.systemKey();
+    }
+
+    private static Instant latestPointAt(List<MetricPoint> points) {
+        return points.stream().map(MetricPoint::timestamp).filter(java.util.Objects::nonNull)
+                .max(Instant::compareTo).orElse(null);
     }
 
     private static boolean isValidPercentValue(Double value) {
