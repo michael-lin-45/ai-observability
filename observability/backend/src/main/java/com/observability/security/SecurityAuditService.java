@@ -42,7 +42,7 @@ public class SecurityAuditService {
     private static final Set<String> DETAIL_KEYS = Set.of(
             "source", "enabled", "mustChangePassword", "roleCodes", "permissionCodes",
             "version", "authVersion", "referenceCount", "roleCode", "outcome", "changed",
-            "status", "affectedUserCount", "deniedSystemKey", "reason");
+            "status", "affectedUserCount", "deniedSystemKey", "systemKey", "reason");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Pattern SAFE_ROLE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
@@ -185,7 +185,7 @@ public class SecurityAuditService {
                 case "roleCode" -> SAFE_ROLE_CODE.matcher(stringValue).matches() ? stringValue : null;
                 case "outcome" -> Set.of("SUCCESS", "DENIED", "FAILURE").contains(stringValue)
                         ? stringValue : null;
-                case "deniedSystemKey" -> SAFE_SYSTEM_KEY.matcher(stringValue).matches()
+                case "deniedSystemKey", "systemKey" -> SAFE_SYSTEM_KEY.matcher(stringValue).matches()
                         ? stringValue : null;
                 case "reason" -> SAFE_DENIAL_REASON.matcher(stringValue).matches()
                         ? stringValue : null;

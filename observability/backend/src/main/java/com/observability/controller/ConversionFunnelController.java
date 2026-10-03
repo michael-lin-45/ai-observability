@@ -20,6 +20,8 @@ import java.util.Map;
 public class ConversionFunnelController {
 
     private final ConversionFunnelService conversionFunnelService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.observability.security.SystemScopeService systemScopeService;
 
     public ConversionFunnelController(ConversionFunnelService conversionFunnelService) {
         this.conversionFunnelService = conversionFunnelService;
@@ -31,10 +33,13 @@ public class ConversionFunnelController {
     @GetMapping
     public ApiResponse<Map<String, Object>> getFunnel(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
         try {
-            Map<String, Object> result = conversionFunnelService.getFunnel(from, to);
-            return ApiResponse.ok(result);
+            Map<String, Object> result = conversionFunnelService.getFunnel(from, to,scope);
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch conversion funnel: " + e.getMessage());
         }

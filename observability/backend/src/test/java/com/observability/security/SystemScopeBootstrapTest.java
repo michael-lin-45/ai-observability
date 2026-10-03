@@ -32,8 +32,15 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.show-sql=false",
         "logging.level.org.hibernate.SQL=OFF"
 })
-@Import({SystemScopeBootstrap.class, SystemScopeService.class})
+@Import({SystemScopeBootstrap.class, SystemScopeService.class, ScopeMigrationCheckpoint.class})
+@org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
 class SystemScopeBootstrapTest {
+    @Autowired com.observability.repository.ObsMigrationStateRepository states;
+
+    @org.junit.jupiter.api.BeforeEach
+    void cleanCommittedFixtures() {
+        scopeRepository.deleteAll(); userRepository.deleteAll(); states.deleteAll();
+    }
 
     @Autowired
     private SystemScopeBootstrap bootstrap;
@@ -50,17 +57,55 @@ class SystemScopeBootstrapTest {
     @Autowired
     private AuthRoleRepository roleRepository;
 
+    @Test
+    void anAccountCreatedAfterTheFirstMigrationNeverGainsScopeOnRestart() {
+        userRepository.saveAndFlush(account("legacy-before-cutoff", "VIEWER"));
+        bootstrap.seedExistingAccounts();
+        AuthUser newcomer = userRepository.saveAndFlush(account("new-after-cutoff", "VIEWER"));
+
+        bootstrap.seedExistingAccounts();
+
+        assertThat(scopeService.visibleSystemKeys(require(newcomer.getId()))).isEmpty();
+    }
+
+    @Test
+    void clearingEvenTheLegacyMarkerDoesNotRestoreRevokedAuthorization() {
+        AuthUser legacy = userRepository.saveAndFlush(account("legacy-entirely-revoked", "VIEWER"));
+        bootstrap.seedExistingAccounts();
+        scopeRepository.deleteAll(scopeRepository.findByUserIdOrderBySystemKeyAsc(legacy.getId()));
+        scopeRepository.flush();
+
+        bootstrap.seedExistingAccounts();
+
+        assertThat(scopeService.visibleSystemKeys(require(legacy.getId()))).isEmpty();
+    }
+
+    @Test
+    void directoryExpansionDoesNotGrantTheNewSystemAfterCompletedMigration() {
+        AuthUser legacy=userRepository.saveAndFlush(account("catalog-legacy", "VIEWER"));
+        bootstrap.seedExistingAccounts();
+        DirectoryConfig.expanded=true;
+        try {
+            bootstrap.seedExistingAccounts();
+            assertThat(scopeService.visibleSystemKeys(require(legacy.getId())))
+                    .containsExactlyInAnyOrder("mbank-demo", "openjiuwen");
+        } finally { DirectoryConfig.expanded=false; }
+    }
+
     @TestConfiguration
     static class DirectoryConfig {
+        static boolean expanded;
 
         @Bean
         SystemDirectory systemDirectory() {
             return new SystemDirectory() {
                 @Override
                 public List<RegisteredSystem> systems() {
-                    return List.of(
+                    var systems=new java.util.ArrayList<>(List.of(
                             new RegisteredSystem("mbank-demo", "legacy-default-v1", Set.of(), "demo", "ACTIVE"),
-                            new RegisteredSystem("openjiuwen", "openjiuwen-v1", Set.of(), "demo", "ACTIVE"));
+                            new RegisteredSystem("openjiuwen", "openjiuwen-v1", Set.of(), "demo", "ACTIVE")));
+                    if(expanded) systems.add(new RegisteredSystem("new-system", "new-v1", Set.of(), "demo", "ACTIVE"));
+                    return systems;
                 }
 
                 @Override

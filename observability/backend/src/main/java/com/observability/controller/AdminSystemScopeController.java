@@ -52,6 +52,8 @@ public class AdminSystemScopeController {
         try {
             scopeAdmin.grant(body.userId(), body.systemKey(), actor(principal));
         } catch (IllegalArgumentException invalid) {
+            auditService.record(principal,"SYSTEM_SCOPE_GRANT","USER_SYSTEM_SCOPE",String.valueOf(body.userId()),
+                    "DENIED",Map.of("systemKey",body.systemKey()==null?"":body.systemKey().trim()),request);
             // 授予未登记系统是用法错误，冒成 500 会让人以为写路径坏了。
             return ResponseEntity.badRequest().body(ApiResponse.error(400, invalid.getMessage()));
         }
@@ -80,7 +82,7 @@ public class AdminSystemScopeController {
         }
         // 目标是别人的账号，授权写操作必须留痕；details 只用审计白名单允许的键。
         auditService.record(principal, action, "USER_SYSTEM_SCOPE", String.valueOf(body.userId()),
-                "SUCCESS", Map.of(), request);
+                "SUCCESS", Map.of("systemKey",body.systemKey().trim()), request);
     }
 
     private String actor(CurrentUserPrincipal principal) {

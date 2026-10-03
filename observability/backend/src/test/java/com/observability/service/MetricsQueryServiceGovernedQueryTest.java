@@ -454,12 +454,12 @@ class MetricsQueryServiceGovernedQueryTest {
         Instant from = to.minusSeconds(600);
         Instant firstCall = from.plusSeconds(60);
         Instant secondCall = from.plusSeconds(360);
-        when(spans.findLlmCallSamplesBetween(any(Instant.class), any(Instant.class)))
+        when(spans.findLlmCallSamplesBetweenScoped(any(Instant.class), any(Instant.class), eq(List.of("mbank-demo"))))
                 .thenReturn(List.<Object[]>of(
                         new Object[] { firstCall, "DomainRouter-LLM:test-model", "ERROR",
-                                "{\"error.type\":\"empty_response\",\"model.name\":\"test-model\"}" },
+                                "{\"error.type\":\"empty_response\",\"model.name\":\"test-model\"}", "mbank-demo" },
                         new Object[] { secondCall, "DomainRouter-LLM:test-model", "UNSET",
-                                "{\"model.name\":\"test-model\"}" }));
+                                "{\"model.name\":\"test-model\"}", "mbank-demo" }));
         MetricsQueryService service = new MetricsQueryService(
                 mock(RedisMetricsService.class),
                 mock(MetricsAggRepository.class),
@@ -475,7 +475,7 @@ class MetricsQueryServiceGovernedQueryTest {
                 ignored -> MetricQueryResult.noData(ignored, "prometheus"),
                 ignored -> MetricQueryResult.noData(ignored, "sql"),
                 "sql");
-        MetricQuery query = catalog.governQuery("REL-018", null, from, to, "5m", Map.of());
+        MetricQuery query = catalog.governQuery("REL-018", null, from, to, "5m", Map.of()).withGrantedSystemKeys(List.of("mbank-demo"));
 
         MetricQueryResult result = service.queryGoverned(query);
 
@@ -494,11 +494,11 @@ class MetricsQueryServiceGovernedQueryTest {
         Instant from = to.minusSeconds(600);
         Instant firstCall = from.plusSeconds(60);
         Instant secondCall = from.plusSeconds(360);
-        when(spans.findLlmCallSamplesBetween(any(Instant.class), any(Instant.class)))
+        when(spans.findLlmCallSamplesBetweenScoped(any(Instant.class), any(Instant.class), eq(List.of("mbank-demo"))))
                 .thenReturn(List.<Object[]>of(
                         new Object[] { firstCall, "DomainRouter-LLM:test-model", "ERROR",
-                                "{\"error.type\":\"empty_response\"}" },
-                        new Object[] { secondCall, "DomainRouter-LLM:test-model", "UNSET", "{}" }));
+                                "{\"error.type\":\"empty_response\"}", "mbank-demo" },
+                        new Object[] { secondCall, "DomainRouter-LLM:test-model", "UNSET", "{}", "mbank-demo" }));
         MetricsQueryService service = new MetricsQueryService(
                 mock(RedisMetricsService.class),
                 mock(MetricsAggRepository.class),
@@ -514,7 +514,7 @@ class MetricsQueryServiceGovernedQueryTest {
                 ignored -> MetricQueryResult.noData(ignored, "prometheus"),
                 ignored -> MetricQueryResult.noData(ignored, "sql"),
                 "sql");
-        MetricQuery query = catalog.governQuery("REL-018", null, from, to, "5m", Map.of());
+        MetricQuery query = catalog.governQuery("REL-018", null, from, to, "5m", Map.of()).withGrantedSystemKeys(List.of("mbank-demo"));
 
         MetricQueryResult result = service.queryGoverned(query);
 

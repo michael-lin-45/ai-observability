@@ -54,6 +54,8 @@ public class TraceQueryService {
     private final SpanRepository spanRepository;
     private final SessionRepository sessionRepository;
     private final SessionTurnRepository sessionTurnRepository;
+    @Autowired(required=false)
+    private com.observability.ingest.SystemDirectory systemDirectory;
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -302,31 +304,38 @@ public class TraceQueryService {
 
     /** 批量补全缺失 userId：按页内 sessionId 预取 Session（替代逐 trace N+1 查询）。 */
     private void fillMissingUserIds(List<TraceListVO> vos) {
-        Set<String> sessionIds = new HashSet<>();
         for (TraceListVO vo : vos) {
             if (vo.getSessionId() != null && !vo.getSessionId().isBlank()
                     && (vo.getUserId() == null || vo.getUserId().isBlank())) {
-                sessionIds.add(vo.getSessionId());
-            }
-        }
-        if (sessionIds.isEmpty()) {
-            return;
-        }
-        try {
-            List<Session> sessions = sessionRepository.findBySessionIdIn(sessionIds);
-            Map<String, Session> bySessionId = new HashMap<>();
-            for (Session session : sessions) {
-                bySessionId.put(session.getSessionId(), session);
-            }
-            for (TraceListVO vo : vos) {
-                Session session = bySessionId.get(vo.getSessionId());
-                if (session != null && (vo.getUserId() == null || vo.getUserId().isBlank())) {
-                    vo.setUserId(session.getUserId());
+                List<SpanEntity> ownSpans=spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(
+                        vo.getTraceId(),vo.getSystemKey());
+                var identity=trustedSessionIdentity(ownSpans,vo.getSessionId());
+                if(identity!=null) {
+                    sessionRepository.findBySystemKeyAndProducerAndSessionId(identity.systemKey(),
+                            identity.producer(),identity.sessionId()).ifPresent(s -> vo.setUserId(s.getUserId()));
                 }
             }
-        } catch (Exception e) {
-            log.debug("[TraceQuery] collect: Batch session lookup failed: {}", e.getMessage());
         }
+    }
+
+    private com.observability.session.SessionIdentity trustedSessionIdentity(List<SpanEntity> spans,String sessionId) {
+        if(systemDirectory==null || sessionId==null || sessionId.isBlank() || "未采集".equals(sessionId)) return null;
+        Set<String> systems=systemKeysOf(spans);
+        if(systems.size()!=1) return null;
+        String system=systems.iterator().next();
+        Set<String> producers=new LinkedHashSet<>();
+        for(SpanEntity span:spans) {
+            Map<String,String> attrs=parseAttributes(span.getAttributes());
+            String explicit=attrs.get("obs.producer");
+            if(explicit!=null && !explicit.isBlank()) {
+                if(!systemDirectory.systemKeyForProducer(explicit).filter(system::equals).isPresent()) return null;
+                if(span.getServiceName()!=null && systemDirectory.systemKeyForProducer(span.getServiceName()).isPresent()
+                        && !explicit.equals(span.getServiceName())) return null;
+                producers.add(explicit);
+            } else if(span.getServiceName()!=null && systemDirectory.systemKeyForProducer(span.getServiceName())
+                    .filter(system::equals).isPresent()) producers.add(span.getServiceName());
+        }
+        return producers.size()==1 ? com.observability.session.SessionIdentity.of(system,producers.iterator().next(),sessionId) : null;
     }
 
 
@@ -459,17 +468,6 @@ public class TraceQueryService {
         // ── 增强字段：从根 Span url.query 提取 sessionId，仅关联 Session 表取 userId ──
         String sessionId = extractSessionIdFromUrl(firstSpan.getAttributes());
         String userId = null;
-        if (sessionId != null && !sessionId.isBlank()) {
-            try {
-                var sessionOpt = sessionRepository.findBySessionId(sessionId);
-                if (sessionOpt.isPresent()) {
-                    var session = sessionOpt.get();
-                    userId = session.getUserId();
-                }
-            } catch (Exception e) {
-                log.debug("[TraceQuery] Failed to lookup session for traceId={}: {}", traceId, e.getMessage());
-            }
-        }
 
         // 兜底：从跨 Span 属性提取 userId / sessionId
         Map<String, String> attrs = extractBusinessAttributes(traceId, firstSpan.getAttributes());
@@ -478,6 +476,11 @@ public class TraceQueryService {
         }
         if (sessionId == null || sessionId.isBlank()) {
             sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", "未采集"));
+        }
+        var sessionIdentity=trustedSessionIdentity(spans,sessionId);
+        if(sessionIdentity!=null && (userId==null || userId.isBlank() || "未采集".equals(userId))) {
+            userId=sessionRepository.findBySystemKeyAndProducerAndSessionId(sessionIdentity.systemKey(),
+                    sessionIdentity.producer(),sessionIdentity.sessionId()).map(Session::getUserId).orElse(userId);
         }
 
         vo.setUserId(userId);
@@ -531,7 +534,9 @@ public class TraceQueryService {
         com.observability.model.SessionTurn matchedTurn = null;
         try {
             // Strategy 1: match by traceId (most accurate, works for new traces)
-            var turnsByTrace = sessionTurnRepository.findByTraceId(traceId);
+            var turnsByTrace = sessionIdentity==null ? List.<com.observability.model.SessionTurn>of()
+                    : sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdAndTraceId(
+                    sessionIdentity.systemKey(),sessionIdentity.producer(),sessionIdentity.sessionId(),traceId);
             if (turnsByTrace != null && !turnsByTrace.isEmpty()) {
                 // traceId 可能被多轮对话复用 → 取轮次最靠后的一条，对齐列表展示的「最后一段意图」
                 matchedTurn = turnsByTrace.stream()
@@ -539,8 +544,9 @@ public class TraceQueryService {
                         .orElse(turnsByTrace.get(0));
             }
             // Strategy 2: match by sessionId + timestamp proximity (fallback for old traces with empty traceId)
-            if (matchedTurn == null && sessionId != null && !sessionId.isBlank()) {
-                var turns = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(sessionId);
+            if (matchedTurn == null && sessionIdentity != null) {
+                var turns = sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                        sessionIdentity.systemKey(),sessionIdentity.producer(),sessionIdentity.sessionId());
                 if (turns != null && !turns.isEmpty()) {
                     long traceStartMs = firstSpan.getStartTime() != null ? firstSpan.getStartTime().toEpochMilli() : 0;
                     com.observability.model.SessionTurn best = null;
@@ -815,7 +821,8 @@ public class TraceQueryService {
         List<SpanEntity> result = new ArrayList<>();
         if (rootSpan != null) result.add(rootSpan);
         for (int i = lastL0Idx; i < spans.size(); i++) {
-            result.add(spans.get(i));
+            // A parentless L0 may itself be the fallback root already included above.
+            if (spans.get(i) != rootSpan) result.add(spans.get(i));
         }
         return result;
     }

@@ -42,9 +42,49 @@ public class ToolStatsService {
 
     private final MetricsAggRepository metricsAggRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.repository.SpanRepository spans;
 
     public ToolStatsService(MetricsAggRepository metricsAggRepository) {
         this.metricsAggRepository = metricsAggRepository;
+    }
+
+    public Map<String,Object> getToolStats(Instant from,Instant to,com.observability.security.SystemQueryScope scope) {
+        if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        if(from==null) from=Instant.now().minus(7,ChronoUnit.DAYS);if(to==null) to=Instant.now();
+        Map<String,ToolAgg> groups=new LinkedHashMap<>();
+        for(var span:spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(scope.readableSystemKeys(),from,to)) {
+            String name=span.getOperationName()==null?"":span.getOperationName();
+            String tool=null;
+            try {
+                JsonNode attrs=objectMapper.readTree(span.getAttributes()==null?"{}":span.getAttributes());
+                for(String key:List.of("gen_ai.tool.name","tool.name","mcp.tool.name"))
+                    if(attrs.hasNonNull(key) && !attrs.get(key).asText().isBlank()) {tool=attrs.get(key).asText();break;}
+            } catch(Exception ignored) { }
+            if(tool==null && (name.startsWith("tool.") || name.startsWith("MCP:"))) tool=name;
+            if(tool==null && !"TOOL".equalsIgnoreCase(span.getKind())) continue;
+            String key=span.getSystemKey()+"/"+(tool==null?name:tool);
+            ToolAgg agg=groups.computeIfAbsent(key,ToolAgg::new);agg.total++;
+            if("ERROR".equalsIgnoreCase(span.getStatusCode())) agg.failed++;
+            else if("OK".equalsIgnoreCase(span.getStatusCode())) agg.success++;
+        }
+        List<Map<String,Object>> details=new ArrayList<>();long calls=0,success=0,failed=0,unknown=0;
+        for(ToolAgg agg:groups.values()) {
+            Map<String,Object> row=new LinkedHashMap<>();row.put("tool",agg.toolName);row.put("toolName",agg.toolName);
+            long missing=(long)(agg.total-agg.success-agg.failed);
+            row.put("calls",(long)agg.total);row.put("success",missing>0?null:(long)agg.success);row.put("failed",missing>0?null:(long)agg.failed);row.put("unknown",missing);
+            row.put("errorRate",missing>0?null:round1(agg.failed*100/agg.total));row.put("avgLatency",null);row.put("p95Latency",null);row.put("typicalError",null);
+            details.add(row);calls+=(long)agg.total;success+=(long)agg.success;failed+=(long)agg.failed;
+            unknown+=missing;
+        }
+        Map<String,Object> kpis=new LinkedHashMap<>();kpis.put("totalCalls",groups.isEmpty()?null:calls);
+        kpis.put("totalSuccess",groups.isEmpty() || unknown>0?null:success);kpis.put("totalFailed",groups.isEmpty() || unknown>0?null:failed);kpis.put("totalUnknown",groups.isEmpty()?null:unknown);
+        kpis.put("errorRate",calls==0 || unknown>0?null:round1(failed*100.0/calls));kpis.put("overallErrorRate",kpis.get("errorRate"));
+        kpis.put("successRate",calls==0 || unknown>0?null:round1(success*100.0/calls));kpis.put("p95Latency",null);
+        return new LinkedHashMap<>(Map.of("chart",Map.of("categories",new ArrayList<>(groups.keySet()),"series",List.of(
+                Map.of("name","成功","data",details.stream().map(r -> r.get("success")).toList()),
+                Map.of("name","失败","data",details.stream().map(r -> r.get("failed")).toList()))),
+                "details",details,"kpis",kpis,"sourceStatus",groups.isEmpty()?"NO_DATA":"FRESH",
+                "source","scoped-tool-spans","unavailable_fields",List.of("avgLatency","p95Latency","typicalError")));
     }
 
     /**
@@ -53,7 +93,7 @@ public class ToolStatsService {
      * @param from 开始时间（null 则默认最近 7 天）
      * @param to   结束时间（null 则默认 now）
      */
-    public Map<String, Object> getToolStats(Instant from, Instant to) {
+    Map<String, Object> getToolStats(Instant from, Instant to) {
         if (from == null) from = Instant.now().minus(7, ChronoUnit.DAYS);
         if (to == null) to = Instant.now();
 

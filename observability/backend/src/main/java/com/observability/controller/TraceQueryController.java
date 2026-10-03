@@ -95,6 +95,7 @@ public class TraceQueryController {
             @RequestParam(required = false) String systemKey,
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
         try {
+            systemScopeService.requireReadableSystems(systemKey,principal);
             Instant fromInstant = parseInstantOrNull(from);
             Map<String, Object> result = traceQueryService.listTracesPaginated(
                     fromInstant, intent, sessionId, userId, statusCode, traceId, agent,

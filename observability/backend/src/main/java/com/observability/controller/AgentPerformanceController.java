@@ -22,6 +22,7 @@ import java.util.Map;
 public class AgentPerformanceController {
 
     private final AgentPerformanceService agentPerformanceService;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
 
     public AgentPerformanceController(AgentPerformanceService agentPerformanceService) {
         this.agentPerformanceService = agentPerformanceService;
@@ -34,10 +35,13 @@ public class AgentPerformanceController {
     public ApiResponse<Map<String, Object>> getPerformance(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(required = false, defaultValue = "agent") String dimension) {
+            @RequestParam(required = false, defaultValue = "agent") String dimension,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
         try {
-            Map<String, Object> result = agentPerformanceService.getPerformance(from, to, dimension);
-            return ApiResponse.ok(result);
+            Map<String, Object> result = agentPerformanceService.getPerformance(from, to, dimension,scope);
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch agent performance: " + e.getMessage());
         }
@@ -50,10 +54,13 @@ public class AgentPerformanceController {
     public ApiResponse<Map<String, Object>> getBoxplotData(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(required = false, defaultValue = "agent") String dimension) {
+            @RequestParam(required = false, defaultValue = "agent") String dimension,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
         try {
-            Map<String, Object> result = agentPerformanceService.getBoxplotData(from, to, dimension);
-            return ApiResponse.ok(result);
+            Map<String, Object> result = agentPerformanceService.getBoxplotData(from, to, dimension,scope);
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch boxplot data: " + e.getMessage());
         }
@@ -66,10 +73,13 @@ public class AgentPerformanceController {
     public ApiResponse<Map<String, Object>> getScatterData(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(required = false, defaultValue = "agent") String dimension) {
+            @RequestParam(required = false, defaultValue = "agent") String dimension,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
         try {
-            Map<String, Object> result = agentPerformanceService.getScatterData(from, to, dimension);
-            return ApiResponse.ok(result);
+            Map<String, Object> result = agentPerformanceService.getScatterData(from, to, dimension,scope);
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch scatter data: " + e.getMessage());
         }

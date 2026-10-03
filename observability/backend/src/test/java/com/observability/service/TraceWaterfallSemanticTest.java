@@ -336,16 +336,29 @@ class TraceWaterfallSemanticTest {
                         "{\"rag.doc.count\":\"5\"}")));
 
         SessionTurnRepository turnRepo = mock(SessionTurnRepository.class);
-        when(turnRepo.findByTraceId(TRACE_ID)).thenReturn(turns);
+        for (SessionTurn turn : turns) {
+            turn.setSystemKey("mbank-demo");
+            turn.setProducer("mobile-ai-bank-agent");
+            turn.setSessionId("waterfall-session");
+        }
+        when(turnRepo.findBySystemKeyAndProducerAndSessionIdAndTraceId(
+                "mbank-demo", "mobile-ai-bank-agent", "waterfall-session", TRACE_ID)).thenReturn(turns);
 
-        return new TraceQueryService(spans, mock(SessionRepository.class), turnRepo,
+        TraceQueryService service = new TraceQueryService(spans, mock(SessionRepository.class), turnRepo,
                 mock(RedisMetricsService.class), new ObjectMapper());
+        com.observability.ingest.SystemDirectory directory = mock(com.observability.ingest.SystemDirectory.class);
+        when(directory.systemKeyForProducer("mobile-ai-bank-agent"))
+                .thenReturn(java.util.Optional.of("mbank-demo"));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "systemDirectory", directory);
+        return service;
     }
 
     private static SpanEntity span(String id, String parent, String operation, String kind,
                                    long startMs, long durationMs, String attributes) {
         SpanEntity entity = new SpanEntity();
         entity.setTraceId(TRACE_ID);
+        entity.setSystemKey("mbank-demo");
+        entity.setServiceName("mobile-ai-bank-agent");
         entity.setSpanId(id);
         entity.setParentSpanId(parent);
         entity.setOperationName(operation);
@@ -354,7 +367,13 @@ class TraceWaterfallSemanticTest {
         entity.setEndTime(Instant.ofEpochMilli(startMs + durationMs));
         entity.setDurationMs(durationMs);
         entity.setStatusCode("OK");
-        entity.setAttributes(attributes);
+        try {
+            var attrs = new ObjectMapper().readTree(attributes);
+            ((com.fasterxml.jackson.databind.node.ObjectNode) attrs).put("session_id", "waterfall-session");
+            entity.setAttributes(attrs.toString());
+        } catch (Exception invalidFixture) {
+            throw new IllegalArgumentException(invalidFixture);
+        }
         return entity;
     }
 }

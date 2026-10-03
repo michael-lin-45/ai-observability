@@ -20,6 +20,7 @@ import java.util.Map;
 public class ToolStatsController {
 
     private final ToolStatsService toolStatsService;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
 
     public ToolStatsController(ToolStatsService toolStatsService) {
         this.toolStatsService = toolStatsService;
@@ -31,12 +32,10 @@ public class ToolStatsController {
     @GetMapping
     public ApiResponse<Map<String, Object>> getToolStats(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        try {
-            Map<String, Object> result = toolStatsService.getToolStats(from, to);
-            return ApiResponse.ok(result);
-        } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to fetch tool stats: " + e.getMessage());
-        }
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(toolStatsService.getToolStats(from,to,scope)),scope);
     }
 }

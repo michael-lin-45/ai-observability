@@ -73,8 +73,8 @@ def otlp_traces(producer, trace_id, session_id):
                 "spans": [{
                     "traceId": trace_id,
                     "spanId": trace_id[:16],
-                    # 列表只列"业务 trace"：operation_name 必须命中业务名单（L0* 等），
-                    # 否则详情可读但列表为空，逐行 systemKey 断言会空转。
+                    # 列表只列业务 trace：operation_name 必须命中业务名单（L0* 等），
+                    # 否则详情可读而列表为空，逐行 systemKey 断言会空转。
                     "name": "L0-DomainRouter",
                     "kind": 2,
                     "startTimeUnixNano": str(nano),
@@ -248,6 +248,20 @@ def main() -> int:
     if not tenant_id:
         return finish(results, args.out, 2)
 
+    # Zero scope is a refusal even for an authenticated VIEWER. Clear only this test account's grants.
+    scope_status, scope_body = call(admin_opener, admin_jar, "GET", args.base
+                                   + "/api/v1/admin/system-scope?userId=%s" % tenant_id)
+    for key in unwrap(scope_body).get("systemKeys") or []:
+        call(admin_opener, admin_jar, "DELETE", args.base + "/api/v1/admin/system-scope?userId=%s&systemKey=%s"
+             % (tenant_id, urllib.parse.quote(key)))
+    tenant_opener, tenant_jar = ensure_readable(args.base, args.tenant_username, tenant_pw,
+                                               tenant_rotated, results, "tenant")
+    if tenant_opener is None:
+        return finish(results, args.out, 2)
+    status, body = call(tenant_opener, tenant_jar, "GET", args.base + "/api/v1/metrics/query?metricId=RUN-005")
+    add(results, "authenticated zero scope refused", 403, status,
+        "零授权不是测量为零，必须 HTTP 403", ok=status == 403, body=body)
+
     status, body = call(admin_opener, admin_jar, "POST", args.base + "/api/v1/admin/system-scope",
                         {"userId": tenant_id, "systemKey": LC_SYSTEM})
     granted = unwrap(body).get("systemKeys")
@@ -255,10 +269,22 @@ def main() -> int:
         "授权集合回显（期望只有 %s）：实际 %s" % (LC_SYSTEM, granted),
         ok=status == 200 and list(granted or []) == [LC_SYSTEM], body=body)
 
-    tenant_opener, tenant_jar = ensure_readable(args.base, args.tenant_username, tenant_pw,
-                                                tenant_rotated, results, "tenant")
-    if tenant_opener is None:
-        return finish(results, args.out, 2)
+    status, body = call(tenant_opener, tenant_jar, "GET", args.base + "/api/v1/auth/me")
+    me = unwrap(body)
+    add(results, "me readable system projection", 200, status,
+        "me 只回当前授权目录交集与 SHA256 revision",
+        ok=status == 200 and me.get("readableSystemKeys") == [LC_SYSTEM]
+        and len(me.get("systemScopeRevision") or "") == 64, body=body)
+    status, body = call(tenant_opener, tenant_jar, "POST", args.base + "/api/v1/metrics/query/batch",
+                        {"metricIds": ["RUN-005"], "systemKey": LC_SYSTEM})
+    envelope = json.loads(body)
+    add(results, "batch explicit scope narrowing", 200, status,
+        "每项查询与 meta.applied_systems 必须收窄",
+        ok=status == 200 and envelope.get("meta", {}).get("applied_systems") == [LC_SYSTEM], body=body)
+    status, body = call(tenant_opener, tenant_jar, "POST", args.base + "/api/v1/metrics/query/batch",
+                        {"metricIds": ["RUN-005"], "systemKey": OJ_SYSTEM})
+    add(results, "batch ungranted scope refused", 403, status,
+        "body 参数只能收窄，越权必须 HTTP 403", ok=status == 403, body=body)
 
     # 4) 跨系统不可见：这是 I-14 的核心断言
     status, body = call(tenant_opener, tenant_jar, "GET", args.base + "/api/v1/logs?page=0&size=50")

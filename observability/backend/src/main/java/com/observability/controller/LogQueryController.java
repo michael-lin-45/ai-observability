@@ -56,6 +56,7 @@ public class LogQueryController {
             @org.springframework.security.core.annotation.AuthenticationPrincipal
                     com.observability.security.CurrentUserPrincipal principal) {
         try {
+            systemScopeService.requireReadableSystems(systemKey,principal);
             Map<String, Object> result = logQueryService.queryLogs(
                     from, to, level, traceId, userId, sessionId, q, page, size,
                     new com.observability.security.SystemQueryScope(

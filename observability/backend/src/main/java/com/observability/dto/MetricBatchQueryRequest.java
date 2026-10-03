@@ -8,7 +8,12 @@ public record MetricBatchQueryRequest(
         List<String> metricIds,
         Instant from,
         Instant to,
-        String step) {
+        String step,
+        String systemKey) {
+
+    public MetricBatchQueryRequest(List<String> metricIds,Instant from,Instant to,String step) {
+        this(metricIds,from,to,step,null);
+    }
 
     public MetricBatchQueryRequest {
         metricIds = metricIds == null ? List.of() : List.copyOf(metricIds);

@@ -100,27 +100,22 @@ public class MetricsQueryController {
     public ApiResponse<List<MetricsAgg>> getHistory(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(required = false, defaultValue = "5m") String step) {
-        try {
-            List<MetricsAgg> history = metricsQueryService.getHistory(from, to, step);
-            return ApiResponse.ok(history);
-        } catch (Exception e) {
-            log.warn("[MetricsQuery] History query failed, errorType={}", e.getClass().getSimpleName());
-            return ApiResponse.error(500, "Failed to fetch metrics history");
-        }
+            @RequestParam(required = false, defaultValue = "5m") String step,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(metricsQueryService.getHistory(from,to,step,scope)),scope);
     }
 
     /**
      * 请求 & Token 趋势（最近 hours 小时，按 30 分钟分桶）
      */
     @GetMapping("/trend")
-    public ApiResponse<TrendVO> getTrend(@RequestParam(defaultValue = "6") int hours) {
-        try {
-            return ApiResponse.ok(metricsQueryService.getTrend(hours));
-        } catch (Exception e) {
-            log.warn("[MetricsQuery] Trend query failed, errorType={}", e.getClass().getSimpleName());
-            return ApiResponse.error(500, "Failed to fetch trend");
-        }
+    public ApiResponse<TrendVO> getTrend(@RequestParam(defaultValue = "6") int hours,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(metricsQueryService.getTrend(hours,scope)),scope);
     }
 
     /**
@@ -181,6 +176,8 @@ public class MetricsQueryController {
             @org.springframework.security.core.annotation.AuthenticationPrincipal
                     com.observability.security.CurrentUserPrincipal principal) {
         try {
+            String systemKey=requestParameters.get("systemKey");
+            List<String> readable=authorizedSystems(systemKey,principal);
             Instant effectiveTo = to == null ? alignedNow() : to;
             Instant effectiveFrom = from == null ? effectiveTo.minusSeconds(3_600) : from;
             Map<String, String> tags = new LinkedHashMap<>();
@@ -191,22 +188,11 @@ public class MetricsQueryController {
             });
             MetricQuery query = metricCatalog.governQuery(
                     metricId, canonicalName, effectiveFrom, effectiveTo, step, tags);
-            String systemKey = requestParameters.get("systemKey");
-            if (systemKey != null && !systemKey.isBlank()
-                    && systemDirectory != null && !systemDirectory.isKnownSystemKey(systemKey)) {
-                return ApiResponse.error(400, "Unknown systemKey");
-            }
-            List<String> readable = authorizedSystems(systemKey, principal);
+
             if (systemKey != null && !systemKey.isBlank()) {
                 query = query.withSystemKey(systemKey.trim());
             }
             query = query.withGrantedSystemKeys(readable);
-            if (readable.isEmpty()) {
-                // No grant, no read: an empty range is returned as empty instead of querying every
-                // system or dressing a missing grant up as a measured zero.
-                return withQueryMeta(ApiResponse.ok(MetricQueryResult.noData(query, "scope-denied")),
-                        readable);
-            }
             return withQueryMeta(ApiResponse.ok(metricsQueryService.queryGoverned(query)), readable);
         } catch (org.springframework.security.access.AccessDeniedException denied) {
             // Keep the 403 mapping: the generic handler below would turn an authorization failure
@@ -256,20 +242,14 @@ public class MetricsQueryController {
                     || !"5m".equals(step)) {
                 throw new IllegalArgumentException("Metric batch range or step is invalid");
             }
-            // This read path has no per-item narrowing key: the batch always covers the whole
-            // authorized range, which the request parameters cannot widen (R-41, I-14).
-            List<String> readable = authorizedSystems(null, principal);
+            List<String> readable = authorizedSystems(request.systemKey(), principal);
             LinkedHashMap<String, MetricQuery> queries = new LinkedHashMap<>();
             for (String metricId : metricIds) {
-                queries.put(metricId, metricCatalog.governQuery(
+                MetricQuery query = metricCatalog.governQuery(
                                 metricId, null, effectiveFrom, effectiveTo, step, Map.of())
-                        .withGrantedSystemKeys(readable));
-            }
-            if (readable.isEmpty()) {
-                LinkedHashMap<String, MetricQueryResult> denied = new LinkedHashMap<>();
-                queries.forEach((metricId, query) -> denied.put(metricId,
-                        MetricQueryResult.noData(query, "scope-denied")));
-                return withBatchMeta(ApiResponse.ok((Map<String, MetricQueryResult>) denied), readable);
+                        .withGrantedSystemKeys(readable);
+                if(request.systemKey()!=null && !request.systemKey().isBlank()) query=query.withSystemKey(request.systemKey().trim());
+                queries.put(metricId,query);
             }
             return withBatchMeta(ApiResponse.ok(metricsQueryService.queryGovernedBatch(queries)),
                     readable);
@@ -292,9 +272,11 @@ public class MetricsQueryController {
     private List<String> authorizedSystems(
             String requestedSystemKey,
             com.observability.security.CurrentUserPrincipal principal) {
-        return new com.observability.security.SystemQueryScope(
+        List<String> readable = new com.observability.security.SystemQueryScope(
                 requestedSystemKey, systemScopeService.visibleSystemKeys(principal))
                 .readableSystemKeys();
+        if(readable.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        return readable;
     }
 
     private ApiResponse<MetricQueryResult> withQueryMeta(
@@ -319,6 +301,7 @@ public class MetricsQueryController {
     private Map<String, Object> baseMeta(List<String> appliedSystems) {
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("applied_systems", appliedSystems);
+        meta.put("scope_kind", "AUTHORIZED_SET");
         if (mappingRepository != null) {
             meta.put("catalog_version", metricCatalog.catalogVersion());
             meta.put("semantic_mapping_version", mappingRepository.semanticMappingVersion());

@@ -61,12 +61,21 @@ public class SatisfactionService {
      * @param from 开始时间
      * @param to   结束时间
      */
-    public Map<String, Object> getSatisfaction(Instant from, Instant to) {
+    Map<String, Object> getSatisfaction(Instant from, Instant to) {
+        return getSatisfactionInternal(from,to,null);
+    }
+
+    public Map<String,Object> getSatisfaction(Instant from,Instant to,com.observability.security.SystemQueryScope scope) {
+        if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        return getSatisfactionInternal(from,to,scope);
+    }
+
+    private Map<String,Object> getSatisfactionInternal(Instant from,Instant to,com.observability.security.SystemQueryScope scope) {
         if (from == null) from = Instant.now().minusSeconds(604800); // 默认7天
         if (to == null) to = Instant.now();
 
-        List<Session> sessions = sessionRepository.findByTimeRange(from, to,
-                PageRequest.of(0, Integer.MAX_VALUE)).getContent();
+        List<Session> sessions = scope==null ? sessionRepository.findByTimeRange(from,to,PageRequest.of(0,Integer.MAX_VALUE)).getContent()
+                : sessionRepository.findScopedByTimeRange(scope.readableSystemKeys(),from,to);
 
         // 满意度分布
         long satisfied = 0, neutral = 0, unsatisfied = 0, unrated = 0;
@@ -87,7 +96,7 @@ public class SatisfactionService {
         distribution.put("unsatisfied", unsatisfied);
 
         // 7天趋势
-        List<Map<String, Object>> trend = buildTrend(from, to);
+        List<Map<String, Object>> trend = buildTrend(from, to, sessions);
 
         // 不满意原因分布
         List<Map<String, Object>> reasons = buildUnsatisfiedReasons(sessions);
@@ -116,6 +125,10 @@ public class SatisfactionService {
         result.put("distribution", distribution);
         result.put("sessionSamples", sessionSamples);
         result.put("satisfiedRate", Math.round(satisfiedRate * 10.0) / 10.0);
+        if(scope!=null) {
+            if(rated==0) result.put("satisfiedRate",null);
+            result.put("sourceStatus",sessions.isEmpty()?"NO_DATA":"FRESH");
+        }
         result.put("trend", trend);
         result.put("unsatisfiedReasons", reasons);
         result.put("lowScoreSessions", lowScoreSessions);
@@ -249,7 +262,7 @@ public class SatisfactionService {
 
     // ── Builders ──
 
-    private List<Map<String, Object>> buildTrend(Instant from, Instant to) {
+    private List<Map<String, Object>> buildTrend(Instant from, Instant to,List<Session> sessions) {
         List<Map<String, Object>> trend = new ArrayList<>();
         // 按天分组计算（统一使用北京时间，使"今日满意度"边界与北京展示一致）
         ZoneId beijing = ZoneId.of("Asia/Shanghai");
@@ -260,8 +273,8 @@ public class SatisfactionService {
             Instant dayStart = date.atStartOfDay(beijing).toInstant();
             Instant dayEnd = date.plusDays(1).atStartOfDay(beijing).toInstant();
 
-            List<Session> daySessions = sessionRepository.findByTimeRange(dayStart, dayEnd,
-                    PageRequest.of(0, Integer.MAX_VALUE)).getContent();
+            List<Session> daySessions = sessions.stream().filter(s -> s.getStartTime()!=null
+                    && !s.getStartTime().isBefore(dayStart) && s.getStartTime().isBefore(dayEnd)).toList();
 
             long daySat = 0, dayTotal = 0;
             for (Session s : daySessions) {
@@ -318,13 +331,15 @@ public class SatisfactionService {
             if ("unsatisfied".equals(s.getSatisfactionRating()) && count < 20) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("sessionId", s.getSessionId());
+                item.put("systemKey",s.getSystemKey());
+                item.put("producer",s.getProducer());
                 item.put("userId", s.getUserId());
                 item.put("rating", s.getSatisfactionRating());
                 item.put("reason", s.getSatisfactionReason());
 
                 // 获取第一条用户消息作为 query
                 List<SessionTurn> turns = sessionTurnRepository
-                        .findBySessionIdOrderByTurnNumberAsc(s.getSessionId());
+                        .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(s.getSystemKey(),s.getProducer(),s.getSessionId());
                 String firstQuery = turns.isEmpty() ? "" : turns.get(0).getUserMessage();
                 item.put("query", firstQuery != null ? firstQuery : "");
 

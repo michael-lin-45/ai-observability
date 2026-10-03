@@ -66,6 +66,7 @@ public class BusinessEventController {
 
     private final BusinessEventService businessEventService;
     private final BusinessEventQueryService queryService;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
 
     public BusinessEventController(BusinessEventService businessEventService,
                                    BusinessEventQueryService queryService) {
@@ -189,14 +190,11 @@ public class BusinessEventController {
             @RequestParam String event,
             @RequestParam(required = false) String groupBy,
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
-        try {
-            Instant fromI = parseInstant(from);
-            Instant toI = parseInstant(to);
-            return ApiResponse.ok(queryService.aggregate(event, groupBy, fromI, toI));
-        } catch (Exception e) {
-            return ApiResponse.error(500, "aggregate failed");
-        }
+            @RequestParam(required = false) String to,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.unavailable(scope,"LEGACY_EVENT_ATTRIBUTION_UNVERIFIED","governed event MetricQueryPort");
     }
 
     /** 事件计数（M1④ BusinessEventQueryService.getEventCount 直接透出） */
@@ -205,14 +203,11 @@ public class BusinessEventController {
     public ApiResponse<Long> count(
             @RequestParam String event,
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
-        try {
-            Instant fromI = parseInstant(from);
-            Instant toI = parseInstant(to);
-            return ApiResponse.ok(queryService.getEventCount(event, fromI, toI));
-        } catch (Exception e) {
-            return ApiResponse.error(500, "count failed");
-        }
+            @RequestParam(required = false) String to,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.unavailable(scope,"LEGACY_EVENT_ATTRIBUTION_UNVERIFIED","governed event MetricQueryPort");
     }
 
     private Instant parseInstant(String s) {

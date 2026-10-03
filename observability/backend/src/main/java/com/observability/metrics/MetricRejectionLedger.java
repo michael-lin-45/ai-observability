@@ -95,6 +95,12 @@ public class MetricRejectionLedger {
                 .sum();
     }
 
+    public long pendingClockSkewCount(java.util.Collection<String> systems) {
+        return pending.entrySet().stream().filter(e -> systems.contains(e.getKey().systemKey))
+                .filter(e -> e.getKey().reason!=null && e.getKey().reason.startsWith("CLOCK_SKEW_"))
+                .mapToLong(e -> e.getValue().get()).sum();
+    }
+
     @Scheduled(fixedDelayString = "${observability.rejection.flush-interval:PT30S}")
     public void flush() {
         if (pending.isEmpty()) {

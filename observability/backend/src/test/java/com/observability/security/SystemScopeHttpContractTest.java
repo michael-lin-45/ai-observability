@@ -1,0 +1,235 @@
+package com.observability.security;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.ObservabilityBackendApplication;
+import com.observability.model.AuthUser;
+import com.observability.model.ObsUserSystemScope;
+import com.observability.repository.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import java.net.*;
+import java.net.http.*;
+import java.time.Instant;
+import java.util.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Real servlet session/CSRF requests; verifies 403 and audit rather than an envelope code. */
+@SpringBootTest(classes=ObservabilityBackendApplication.class,
+        webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={
+        "spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
+        "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
+        "observability.metrics.cache.enabled=false", "observability.metrics.query-source=sql", "spring.task.scheduling.enabled=false"})
+class SystemScopeHttpContractTest {
+    @DynamicPropertySource static void props(DynamicPropertyRegistry p) {
+        p.add("spring.datasource.url", () -> "jdbc:h2:mem:scope-http-"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
+        p.add("OBS_BOOTSTRAP_ADMIN_USERNAME", () -> "scope-admin");
+        p.add("OBS_BOOTSTRAP_ADMIN_PASSWORD", () -> "A-"+UUID.randomUUID()+"!9");
+        p.add("server.address", () -> "127.0.0.1");
+    }
+    @LocalServerPort int port;
+    @Autowired AuthUserRepository users;
+    @Autowired AuthRoleRepository roles;
+    @Autowired UserSystemScopeRepository scopes;
+    @Autowired SecurityAuditEventRepository audits;
+    @Autowired PasswordEncoder encoder;
+    @Autowired ObjectMapper mapper;
+    @Autowired SessionRepository sessions;
+    @Autowired com.observability.metrics.SqlMetricQueryAdapter metricPort;
+    @Autowired SpanRepository spans;
+    @Autowired SessionTurnRepository turns;
+    @Autowired com.observability.ingest.ObsSystemRepository systems;
+    private final List<Map<String,Object>> httpEvidence=new ArrayList<>();
+    @org.junit.jupiter.api.AfterEach
+    void saveSanitizedHttpEvidence(org.junit.jupiter.api.TestInfo info) throws Exception {
+        var output=java.nio.file.Path.of("../../tmp/test/jiuwen-b1-remediation-20261003/http-evidence/"+
+                System.getProperty("task1.evidenceRun","run-"+System.currentTimeMillis())+"/http-"+
+                info.getTestMethod().orElseThrow().getName()+".json").toAbsolutePath().normalize();
+        java.nio.file.Files.createDirectories(output.getParent());
+        mapper.writerWithDefaultPrettyPrinter().writeValue(output.toFile(),httpEvidence);
+    }
+
+    @Test
+    void auxiliaryReadsRefuseZeroScopeAndSessionAggregatesNeverIncludeAnotherSystem() throws Exception {
+        String password="A-"+UUID.randomUUID()+"!9";
+        AuthUser user=users.saveAndFlush(AuthUser.builder().username("aux-viewer").displayName("aux-viewer")
+                .enabled(true).mustChangePassword(false).passwordHash(encoder.encode(password))
+                .createdAt(Instant.now()).updatedAt(Instant.now())
+                .roles(Set.of(roles.findByCode("OPERATOR").orElseThrow())).build());
+        HttpClient client=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();
+        String csrf=mapper.readTree(send(client,"GET","/api/v1/auth/csrf",null,null).body()).path("data").path("token").asText();
+        assertThat(client.send(HttpRequest.newBuilder(uri("/api/v1/auth/login"))
+                .header("Content-Type","application/x-www-form-urlencoded").header("X-XSRF-TOKEN",csrf)
+                .POST(HttpRequest.BodyPublishers.ofString("username=aux-viewer&password="+URLEncoder.encode(password,java.nio.charset.StandardCharsets.UTF_8)))
+                .build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+        org.assertj.core.api.SoftAssertions checks=new org.assertj.core.api.SoftAssertions();
+        for(String path:List.of("/api/v1/logs","/api/v1/traces","/api/v1/metrics/clock-skew-rejections",
+                "/api/v1/ai/satisfaction","/api/v1/ai/conversion-funnel","/api/v1/ai/agent-performance",
+                "/api/v1/ai/tool-stats","/api/v1/ai/token-cost","/api/v1/invocations","/api/v1/metrics/history",
+                "/api/v1/metrics/trend", "/api/v1/alerts/events", "/api/v1/business-events/count?event=mbank_page_view")) {
+            checks.assertThat(send(client,"GET",path,null,null).statusCode()).as(path).isEqualTo(403);
+        }
+        scopes.saveAndFlush(ObsUserSystemScope.builder().userId(user.getId()).systemKey("mbank-demo")
+                .grantedBy("test").createdAt(Instant.now()).build());
+        sessions.saveAndFlush(com.observability.model.Session.builder().systemKey("mbank-demo").producer("p")
+                .sessionId("scope-session").userId("visible").startTime(Instant.now()).satisfactionRating("unsatisfied").build());
+        sessions.saveAndFlush(com.observability.model.Session.builder().systemKey("other-system").producer("p")
+                .sessionId("scope-session").userId("hidden").startTime(Instant.now()).satisfactionRating("unsatisfied")
+                .satisfactionReason("hidden-reason").build());
+        turns.saveAndFlush(com.observability.model.SessionTurn.builder().systemKey("other-system").producer("p")
+                .sessionId("scope-session").turnId("hidden-turn").turnNumber(1).userMessage("hidden-input").timestamp(Instant.now()).build());
+        turns.saveAndFlush(com.observability.model.SessionTurn.builder().systemKey("mbank-demo").producer("q")
+                .sessionId("scope-session").turnId("hidden-q-turn").turnNumber(0).userMessage("hidden-q-input").timestamp(Instant.now()).build());
+        turns.saveAndFlush(com.observability.model.SessionTurn.builder().systemKey("mbank-demo").producer("p")
+                .sessionId("scope-session").turnId("visible-turn").turnNumber(2).userMessage("visible-input").timestamp(Instant.now()).build());
+        JsonNode satisfaction=mapper.readTree(send(client,"GET","/api/v1/ai/satisfaction",null,null).body());
+        checks.assertThat(satisfaction.path("data").path("sessionSamples").path("total").asLong()).isEqualTo(1);
+        checks.assertThat(satisfaction.toString()).doesNotContain("hidden-reason","hidden-input","hidden-q-input").contains("visible-input");
+        checks.assertThat(satisfaction.path("meta").path("applied_systems").toString()).isEqualTo("[\"mbank-demo\"]");
+        JsonNode funnel=mapper.readTree(send(client,"GET","/api/v1/ai/conversion-funnel",null,null).body()).path("data");
+        checks.assertThat(funnel.path("stages").get(0).path("count").asLong()).isEqualTo(1);
+        Instant now=Instant.now();
+        metric("mbank-demo","RUN-011",10,now);
+        metric("other-system","RUN-011",900,now);
+        JsonNode token=mapper.readTree(send(client,"GET","/api/v1/ai/token-cost",null,null).body());
+        checks.assertThat(token.toString()).doesNotContain("\"code\":500");
+        checks.assertThat(token.path("code").asInt()).isZero();
+        checks.assertThat(token.path("data").path("totalInput").asLong()).isEqualTo(10);
+        checks.assertThat(token.path("data").hasNonNull("totalOutput")).isFalse();
+        checks.assertThat(token.path("data").hasNonNull("totalCost")).isFalse();
+        JsonNode agent=mapper.readTree(send(client,"GET","/api/v1/ai/agent-performance?dimension=llm",null,null).body());
+        checks.assertThat(agent.path("data").path("kpis").path("inputTokens").asLong()).isEqualTo(10);
+        checks.assertThat(agent.path("data").path("kpis").hasNonNull("totalTokens")).isFalse();
+        JsonNode partialTrend=mapper.readTree(send(client,"GET","/api/v1/metrics/trend",null,null).body());
+        partialTrend.path("data").path("tokens").forEach(value -> checks.assertThat(value.isNull()).isTrue());
+        metric("mbank-demo","RUN-012",5,now);
+        JsonNode completeAgent=mapper.readTree(send(client,"GET","/api/v1/ai/agent-performance?dimension=llm",null,null).body());
+        checks.assertThat(completeAgent.path("data").path("kpis").path("totalTokens").asLong()).isEqualTo(15);
+        tool("mbank-demo","visible-tool",now); tool("other-system","hidden-tool",now);
+        JsonNode tool=mapper.readTree(send(client,"GET","/api/v1/ai/tool-stats",null,null).body());
+        checks.assertThat(tool.path("code").asInt()).isZero();
+        checks.assertThat(tool.path("data").path("kpis").path("totalCalls").asLong()).isEqualTo(1);
+        checks.assertThat(tool.toString()).doesNotContain("hidden-tool");
+        for(String path:List.of("/api/v1/alerts/events","/api/v1/business-events/count?event=mbank_page_view","/api/v1/invocations")) {
+            JsonNode unavailable=mapper.readTree(send(client,"GET",path,null,null).body());
+            checks.assertThat(unavailable.path("meta").path("sourceStatus").asText()).isEqualTo("UNAVAILABLE");
+            checks.assertThat(unavailable.hasNonNull("data")).isFalse();
+        }
+        JsonNode history=mapper.readTree(send(client,"GET","/api/v1/metrics/history",null,null).body());
+        checks.assertThat(history.path("code").asInt()).isZero();
+        checks.assertThat(history.toString()).doesNotContain("900.0","other-system");
+        checks.assertAll();
+    }
+    @Test
+    void controlledGrantAndRevokeAuditTheAccountSystemActionAndOutcome() throws Exception {
+        String password="A-"+UUID.randomUUID()+"!9";
+        AuthUser actor=users.saveAndFlush(AuthUser.builder().username("scope-operator").displayName("scope-operator")
+                .enabled(true).mustChangePassword(false).passwordHash(encoder.encode(password))
+                .createdAt(Instant.now()).updatedAt(Instant.now()).roles(Set.of(roles.findByCode("SUPER_ADMIN").orElseThrow())).build());
+        HttpClient client=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();
+        String csrf=mapper.readTree(send(client,"GET","/api/v1/auth/csrf",null,null).body()).path("data").path("token").asText();
+        assertThat(client.send(HttpRequest.newBuilder(uri("/api/v1/auth/login")).header("Content-Type","application/x-www-form-urlencoded")
+                .header("X-XSRF-TOKEN",csrf).POST(HttpRequest.BodyPublishers.ofString("username=scope-operator&password="+
+                        URLEncoder.encode(password,java.nio.charset.StandardCharsets.UTF_8))).build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+        csrf=mapper.readTree(send(client,"GET","/api/v1/auth/csrf",null,null).body()).path("data").path("token").asText();
+        assertThat(send(client,"POST","/api/v1/admin/system-scope","{\"userId\":"+actor.getId()+",\"systemKey\":\"mbank-demo\"}",csrf).statusCode()).isEqualTo(200);
+        assertThat(send(client,"DELETE","/api/v1/admin/system-scope?userId="+actor.getId()+"&systemKey=mbank-demo",null,csrf).statusCode()).isEqualTo(200);
+        assertThat(send(client,"POST","/api/v1/admin/system-scope","{\"userId\":"+actor.getId()+",\"systemKey\":\"unknown-system\"}",csrf).statusCode()).isEqualTo(400);
+        for(String action:List.of("SYSTEM_SCOPE_GRANT","SYSTEM_SCOPE_REVOKE")) {
+            assertThat(audits.findAll()).anySatisfy(event -> {
+                assertThat(event.getActorUserId()).isEqualTo(actor.getId()); assertThat(event.getAction()).isEqualTo(action);
+                assertThat(event.getTargetId()).isEqualTo(actor.getId().toString()); assertThat(event.getOutcome()).isEqualTo("SUCCESS");
+                assertThat(event.getDetailsJson()).contains("mbank-demo");
+            });
+        }
+        assertThat(audits.findAll()).anySatisfy(event -> {
+            assertThat(event.getAction()).isEqualTo("SYSTEM_SCOPE_GRANT");assertThat(event.getTargetId()).isEqualTo(actor.getId().toString());
+            assertThat(event.getOutcome()).isEqualTo("DENIED");assertThat(event.getDetailsJson()).contains("unknown-system");
+        });
+    }
+
+    @Test
+    void meProjectsOnlyReadableSystemsAndZeroOrExplicitUnauthorizedRequestsAre403() throws Exception {
+        String password="A-"+UUID.randomUUID()+"!9";
+        AuthUser user=users.saveAndFlush(AuthUser.builder().username("scope-viewer")
+                .displayName("scope-viewer").enabled(true).mustChangePassword(false)
+                .passwordHash(encoder.encode(password)).createdAt(Instant.now()).updatedAt(Instant.now())
+                .roles(Set.of(roles.findByCode("VIEWER").orElseThrow())).build());
+        HttpClient client=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();
+        String csrf=mapper.readTree(send(client,"GET","/api/v1/auth/csrf",null,null).body()).path("data").path("token").asText();
+        HttpResponse<String> login=client.send(HttpRequest.newBuilder(uri("/api/v1/auth/login"))
+                .header("Content-Type","application/x-www-form-urlencoded").header("X-XSRF-TOKEN",csrf)
+                .POST(HttpRequest.BodyPublishers.ofString("username=scope-viewer&password="+URLEncoder.encode(password,java.nio.charset.StandardCharsets.UTF_8)))
+                .build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(login.statusCode()).isEqualTo(200);
+        assertThat(send(client,"GET","/api/v1/metrics/query?metricId=RUN-005",null,null).statusCode()).isEqualTo(403);
+        csrf=mapper.readTree(send(client,"GET","/api/v1/auth/csrf",null,null).body()).path("data").path("token").asText();
+        assertThat(send(client,"POST","/api/v1/metrics/query/batch","{\"metricIds\":[\"RUN-005\"]}",csrf).statusCode()).isEqualTo(403);
+        scopes.saveAndFlush(ObsUserSystemScope.builder().userId(user.getId()).systemKey("mbank-demo")
+                .grantedBy("test").createdAt(Instant.now()).build());
+        var second=new com.observability.ingest.ObsSystem();second.setSystemKey("scope-second");
+        second.setDisplayName("isolated fixture system");second.setStatus("ACTIVE");second.setMappingProfile("legacy-default-v1");
+        second.setResourceServiceNames("[]");second.setCreatedAt(Instant.now());second.setUpdatedAt(Instant.now());systems.saveAndFlush(second);
+        scopes.saveAndFlush(ObsUserSystemScope.builder().userId(user.getId()).systemKey("scope-second")
+                .grantedBy("test").createdAt(Instant.now()).build());
+        JsonNode me=mapper.readTree(send(client,"GET","/api/v1/auth/me",null,null).body()).path("data");
+        assertThat(me.path("readableSystemKeys").toString()).isEqualTo("[\"mbank-demo\",\"scope-second\"]");
+        assertThat(me.path("systemScopeRevision").asText()).isEqualTo(java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(me.path("readableSystemKeys").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        Instant metricAt=Instant.now().minusSeconds(1800);metric("mbank-demo","RUN-011",7,metricAt);metric("scope-second","RUN-011",700,metricAt);
+        JsonNode batch=mapper.readTree(send(client,"POST","/api/v1/metrics/query/batch",
+                "{\"metricIds\":[\"RUN-011\"],\"systemKey\":\"mbank-demo\",\"from\":\""+metricAt.minusSeconds(300)+"\",\"to\":\""+metricAt.plusSeconds(300)+"\"}",csrf).body());
+        assertThat(batch.path("meta").path("applied_systems").toString()).isEqualTo("[\"mbank-demo\"]");
+        JsonNode points=batch.path("data").path("RUN-011").path("points");assertThat(points.size()).isPositive();
+        points.forEach(point -> {
+            assertThat(point.path("systemKey").asText()).isEqualTo("mbank-demo");
+            assertThat(point.path("value").asDouble()).isEqualTo(7.0);
+        });
+        tool("other-system","hidden-trace",Instant.now());
+        var denied=send(client,"GET","/api/v1/traces/tool-hidden-trace",null,null);
+        var missing=send(client,"GET","/api/v1/traces/missing-trace",null,null);
+        assertThat(denied.statusCode()).isEqualTo(404);
+        assertThat(missing.statusCode()).isEqualTo(404);
+        assertThat(denied.body()).isEqualTo(missing.body());
+        assertThat(send(client,"POST","/api/v1/metrics/query/batch",
+                "{\"metricIds\":[\"RUN-005\"],\"systemKey\":\"other-system\"}",csrf).statusCode()).isEqualTo(403);
+        assertThat(audits.findAll()).anySatisfy(event -> {
+            assertThat(event.getActorUserId()).isEqualTo(user.getId());
+            assertThat(event.getAction()).isEqualTo("ACCESS_DENIED");
+        });
+        scopes.deleteAll(scopes.findByUserIdOrderBySystemKeyAsc(user.getId())); scopes.flush();
+        JsonNode revoked=mapper.readTree(send(client,"GET","/api/v1/auth/me",null,null).body()).path("data");
+        assertThat(revoked.path("readableSystemKeys").toString()).isEqualTo("[]");
+        assertThat(revoked.path("systemScopeRevision").asText()).isNotEqualTo(me.path("systemScopeRevision").asText());
+    }
+    private void metric(String system,String id,double value,Instant at) {
+        var catalog=new com.observability.metrics.BackendMetricCatalog();
+        var q=catalog.governQuery(id,null,at.minusSeconds(60),at,"5m",Map.of());
+        metricPort.ingest(com.observability.metrics.MetricObservation.createRaw(id,q.canonicalName(),
+                at.minusSeconds(60),at,"1m",value,null,null,null,null,null,List.of(),List.of(),
+                Map.of("model","scope-model","gen_ai.token.type","RUN-011".equals(id)?"input":"output"),com.observability.metrics.MetricInstrument.COUNTER,
+                com.observability.metrics.MetricAggregationTemporality.DELTA,"fixture",com.observability.metrics.MetricDataStatus.FRESH,at).withSystemKey(system));
+    }
+    private void tool(String system,String name,Instant at) {
+        com.observability.model.SpanEntity s=new com.observability.model.SpanEntity();
+        s.setSystemKey(system);s.setTraceId("tool-"+name);s.setSpanId("tool-"+name);s.setOperationName("tool."+name);
+        s.setKind("TOOL");s.setStartTime(at);s.setEndTime(at.plusMillis(12));s.setDurationMs(12L);s.setStatusCode("OK");
+        s.setAttributes("{\"tool.name\":\""+name+"\"}");spans.saveAndFlush(s);
+    }
+    private URI uri(String path) { return URI.create("http://127.0.0.1:"+port+path); }
+    private HttpResponse<String> send(HttpClient c,String method,String path,String body,String csrf) throws Exception {
+        HttpRequest.Builder r=HttpRequest.newBuilder(uri(path));
+        if(csrf!=null) r.header("X-XSRF-TOKEN",csrf);
+        if(body!=null) r.header("Content-Type","application/json");
+        r.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body));
+        var response=c.send(r.build(),HttpResponse.BodyHandlers.ofString());
+        if(!path.equals("/api/v1/auth/csrf")) httpEvidence.add(Map.of("method",method,"path",path,
+                "status",response.statusCode(),"body",mapper.readTree(response.body())));
+        return response;
+    }
+}

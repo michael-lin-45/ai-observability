@@ -52,6 +52,9 @@ public final class RecordingRuleDerivedQuery {
         if (query == null || !supports(query.metricId()) || sources == null || catalog == null) {
             return MetricQueryResult.noData(query, "sql-derived");
         }
+        if(query.hasResolvedSystemScope() && query.systemKey()==null) {
+            return ScopedMetricQueryResults.queryEachSystem(query, scoped -> evaluate(scoped,sources));
+        }
         return switch (query.metricId()) {
             case "AGT-002" -> ratioCountOverValue(
                     query, sources, "RUN-002", Map.of("result", "completed"), "AGT-001", true);

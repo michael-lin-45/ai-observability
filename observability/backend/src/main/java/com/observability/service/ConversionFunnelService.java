@@ -27,12 +27,20 @@ public class ConversionFunnelService {
      * @param from 开始时间
      * @param to   结束时间
      */
-    public Map<String, Object> getFunnel(Instant from, Instant to) {
+    Map<String, Object> getFunnel(Instant from, Instant to) {
+        return getFunnelInternal(from,to,null);
+    }
+    public Map<String,Object> getFunnel(Instant from,Instant to,com.observability.security.SystemQueryScope scope) {
+        if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        return getFunnelInternal(from,to,scope);
+    }
+    private Map<String,Object> getFunnelInternal(Instant from,Instant to,com.observability.security.SystemQueryScope scope) {
         if (from == null) from = Instant.now().minusSeconds(86400);
         if (to == null) to = Instant.now();
 
-        List<Session> sessions = sessionRepository.findByTimeRange(from, to,
-                org.springframework.data.domain.PageRequest.of(0, Integer.MAX_VALUE)).getContent();
+        List<Session> sessions = scope==null ? sessionRepository.findByTimeRange(from,to,
+                org.springframework.data.domain.PageRequest.of(0,Integer.MAX_VALUE)).getContent()
+                : sessionRepository.findScopedByTimeRange(scope.readableSystemKeys(),from,to);
 
         // 漏斗阶段: 进入会话 → 意图识别 → 业务路由 → 业务执行 → 业务完成
         // 20260828 修复: 原判定 flow.contains("L1")/("L2") 与实际数据格式(intentFlow 存
@@ -77,6 +85,11 @@ public class ConversionFunnelService {
         stages.add(Map.of("stage", "业务完成", "count", businessCompleted,
                 "rate", rateDenominator == 0 ? 0.0 : Math.round(businessCompleted * 1000.0 / rateDenominator) / 10.0));
 
+        if(scope!=null && totalSessions==0) {
+            for(int i=0;i<stages.size();i++) {
+                Map<String,Object> stage=new LinkedHashMap<>(stages.get(i));stage.put("rate",null);stages.set(i,stage);
+            }
+        }
         // 流失节点
         List<Map<String, Object>> dropOffs = new ArrayList<>();
         long l1Drop = intentRecognized - bizRouted;
@@ -152,6 +165,7 @@ public class ConversionFunnelService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("stages", stages);
+        if(scope!=null) result.put("sourceStatus",sessions.isEmpty()?"NO_DATA":"FRESH");
         result.put("dropOffs", dropOffs);
         result.put("abandonPie", abandonPie);
         result.put("details", details);

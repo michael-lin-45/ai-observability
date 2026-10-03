@@ -26,4 +26,8 @@ public interface ObsMetricRejectionRepository extends JpaRepository<ObsMetricRej
     @Query("select coalesce(sum(r.countValue), 0) from ObsMetricRejection r "
             + "where r.reason in ('CLOCK_SKEW_NEGATIVE_DURATION', 'CLOCK_SKEW_OUT_OF_ORDER')")
     long sumClockSkewCounts();
+
+    @Query("select coalesce(sum(r.countValue),0) from ObsMetricRejection r where r.systemKey in :systems "
+            + "and r.reason in ('CLOCK_SKEW_NEGATIVE_DURATION','CLOCK_SKEW_OUT_OF_ORDER')")
+    long sumClockSkewCountsScoped(@org.springframework.data.repository.query.Param("systems") java.util.Collection<String> systems);
 }

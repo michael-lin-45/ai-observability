@@ -34,13 +34,19 @@ public class SystemScopeBootstrap {
     private final AuthUserRepository userRepository;
     private final UserSystemScopeRepository scopeRepository;
     private final SystemDirectory systemDirectory;
+    private final ScopeMigrationCheckpoint checkpoint;
+    private final org.springframework.transaction.support.TransactionTemplate transaction;
 
     public SystemScopeBootstrap(AuthUserRepository userRepository,
                                UserSystemScopeRepository scopeRepository,
-                               SystemDirectory systemDirectory) {
+                               SystemDirectory systemDirectory,
+                               ScopeMigrationCheckpoint checkpoint,
+                               org.springframework.transaction.PlatformTransactionManager transactionManager) {
         this.userRepository = userRepository;
         this.scopeRepository = scopeRepository;
         this.systemDirectory = systemDirectory;
+        this.checkpoint = checkpoint;
+        this.transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -51,14 +57,43 @@ public class SystemScopeBootstrap {
         }
     }
 
-    @Transactional
-    public int seedExistingAccounts() {
+    public synchronized int seedExistingAccounts() {
+        var previous=checkpoint.current();
+        if(previous.isPresent()) {
+            if("COMPLETED".equals(previous.get().getState())) return 0;
+            if(!"PREPARED".equals(previous.get().getState()))
+                throw new IllegalStateException("System scope migration requires operator recovery: " + previous.get().getState());
+        }
+        List<AuthUser> existing = transaction.execute(status -> {
+            List<AuthUser> users=userRepository.findAll();
+            users.forEach(this::isAdmin);
+            return users;
+        });
+        long cutoff = existing.stream().map(AuthUser::getId).filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue).max().orElse(0L);
+        var migration = checkpoint.prepare(cutoff);
+        if ("COMPLETED".equals(migration.getState())) return 0;
+        if (!"PREPARED".equals(migration.getState())) {
+            throw new IllegalStateException("System scope migration requires operator recovery: " + migration.getState());
+        }
+        checkpoint.transition("RUNNING");
+        try {
+            int seeded = transaction.execute(status -> seedFrozenAccounts(existing, migration.getCutoffUserId()));
+            checkpoint.transition("COMPLETED");
+            return seeded;
+        } catch (RuntimeException failure) {
+            checkpoint.transition("FAILED");
+            throw failure;
+        }
+    }
+
+    private int seedFrozenAccounts(List<AuthUser> existing, long cutoff) {
         List<String> registered = systemDirectory.systems().stream()
                 .map(RegisteredSystem::systemKey)
                 .toList();
         int seeded = 0;
-        for (AuthUser user : userRepository.findAll()) {
-            if (user.getId() == null || !user.isEnabled() || isAdmin(user)) {
+        for (AuthUser user : existing) {
+            if (user.getId() == null || user.getId() > cutoff || !user.isEnabled() || isAdmin(user)) {
                 continue;
             }
             if (scopeRepository.countByUserId(user.getId()) > 0) {

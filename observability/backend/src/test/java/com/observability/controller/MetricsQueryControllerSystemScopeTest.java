@@ -90,12 +90,7 @@ class MetricsQueryControllerSystemScopeTest {
 
     @Test
     void anAccountWithoutAnyGrantReadsNothingInsteadOfEverySystem() {
-        ApiResponse<MetricQueryResult> response = query(Map.of());
-
-        assertThat(response.getCode()).isZero();
-        assertThat(response.getData().points()).isEmpty();
-        assertThat(response.getData().status()).isEqualTo(MetricDataStatus.NO_DATA);
-        assertThat(response.getMeta()).containsEntry("applied_systems", List.of());
+        assertThatThrownBy(() -> query(Map.of())).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(service);
     }
 
@@ -124,19 +119,31 @@ class MetricsQueryControllerSystemScopeTest {
 
     @Test
     void aBatchWithoutAnyGrantNeverReachesTheQueryService() {
-        ApiResponse<Map<String, MetricQueryResult>> response = controller().queryBatch(
-                new MetricBatchQueryRequest(List.of("RUN-005"), TO.minusSeconds(600), TO, "5m"), null);
-
-        assertThat(response.getData()).containsOnlyKeys("RUN-005");
-        assertThat(response.getData().get("RUN-005").points()).isEmpty();
-        assertThat(response.getData().get("RUN-005").status()).isEqualTo(MetricDataStatus.NO_DATA);
-        assertThat(response.getMeta()).containsEntry("applied_systems", List.of());
+        assertThatThrownBy(() -> controller().queryBatch(
+                new MetricBatchQueryRequest(List.of("RUN-005"), TO.minusSeconds(600), TO, "5m"), null))
+                .isInstanceOf(AccessDeniedException.class);
         verify(service, never()).queryGovernedBatch(anyMap());
     }
 
     private ApiResponse<MetricQueryResult> query(Map<String, String> parameters) {
         return controller().queryGoverned("RUN-005", null, TO.minusSeconds(600), TO, "5m",
                 parameters, null);
+    }
+
+    @Test
+    void anExplicitBatchSystemNarrowsEveryMetricAndItsReceipt() {
+        grant(GRANTED_A, GRANTED_B);
+        Map<String,MetricQuery> issued=new LinkedHashMap<>();
+        when(service.queryGovernedBatch(anyMap())).thenAnswer(invocation -> {
+            issued.putAll(invocation.getArgument(0)); return Map.of();
+        });
+        var response=controller().queryBatch(new MetricBatchQueryRequest(List.of("RUN-005","RUN-002"),
+                TO.minusSeconds(600),TO,"5m",GRANTED_B),null);
+        assertThat(issued.values()).hasSize(2).allSatisfy(q -> {
+            assertThat(q.systemKey()).isEqualTo(GRANTED_B);
+            assertThat(q.readableSystemKeys()).containsExactly(GRANTED_B);
+        });
+        assertThat(response.getMeta()).containsEntry("applied_systems",List.of(GRANTED_B));
     }
 
     private MetricQuery captureSingleQuery() {

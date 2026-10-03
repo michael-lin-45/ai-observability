@@ -232,6 +232,10 @@ public class MetricsQueryService {
         if (descriptor != null
                 && descriptor.instrument() == MetricInstrument.DERIVED
                 && !descriptor.derivedSourceIds().isEmpty()) {
+            if(query.hasResolvedSystemScope() && query.systemKey()==null) {
+                return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
+                        scoped -> evaluateDerived(scoped,descriptor,derivationStack));
+            }
             return evaluateDerived(query, descriptor, derivationStack);
         }
         MetricQueryResult result = queryPhysical(query, descriptor, derivationStack);
@@ -386,10 +390,12 @@ public class MetricsQueryService {
             return MetricQueryResult.noData(query, "sql-span-derived");
         }
         Duration window = parseMetricWindow(query.window());
+        List<String> readable = query.readableSystemKeys();
+        if(readable.isEmpty()) return MetricQueryResult.noData(query,"sql-span-derived");
         Instant fetchFrom = query.from().minus(window);
         List<Object[]> rows;
         try {
-            rows = spanRepository.findLlmCallSamplesBetween(fetchFrom, query.to());
+            rows = spanRepository.findLlmCallSamplesBetweenScoped(fetchFrom, query.to(),readable);
         } catch (RuntimeException exception) {
             log.debug("[MetricsQuery] LLM lifecycle span query failed errorType={}",
                     exception.getClass().getSimpleName());
@@ -401,7 +407,7 @@ public class MetricsQueryService {
 
         List<LlmCallSample> samples = new ArrayList<>();
         for (Object[] row : rows) {
-            if (row == null || row.length < 4) {
+            if (row == null || row.length < 5 || !readable.contains(String.valueOf(row[4]))) {
                 continue;
             }
             Instant startedAt = toInstant(row[0]);
@@ -1019,7 +1025,7 @@ public class MetricsQueryService {
     /**
      * 获取历史指标（H2 温层）
      */
-    public List<MetricsAgg> getHistory(Instant from, Instant to, String step) {
+    List<MetricsAgg> getHistory(Instant from, Instant to, String step) {
         if (from == null) from = Instant.now().minusSeconds(3600);
         if (to == null) to = Instant.now();
         if (step == null || step.isBlank()) step = "5m";
@@ -1027,10 +1033,45 @@ public class MetricsQueryService {
         return metricsAggRepository.findByAggWindowAndTimestampBetween(step, from, to);
     }
 
+    @Autowired private ScopedAuxiliaryMetrics scopedAuxiliaryMetrics;
+    public List<MetricsAgg> getHistory(Instant from,Instant to,String step,com.observability.security.SystemQueryScope scope) {
+        if(from==null) from=Instant.now().minusSeconds(3600);if(to==null) to=Instant.now();
+        if(step==null || step.isBlank()) step="5m";
+        List<MetricsAgg> rows=new ArrayList<>();
+        for(var entry:metricCatalog.listCatalog()) rows.addAll(scopedAuxiliaryMetrics.rows(entry.metricId(),from,to,step,scope));
+        rows.sort(java.util.Comparator.comparing(MetricsAgg::getTimestamp)); return rows;
+    }
+    public TrendVO getTrend(int hours,com.observability.security.SystemQueryScope scope) {
+        if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        if(hours<1 || hours>168) throw new IllegalArgumentException("hours must be 1..168");
+        Instant to=Instant.now(),from=to.minusSeconds(hours*3600L);int size=hours*2;
+        long[] req=new long[size];Map<Integer,Map<String,long[]>> tokenGroups=new HashMap<>();
+        var scopedSpans=spanRepository.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(scope.readableSystemKeys(),from,to);
+        for(var span:scopedSpans) if(span.getParentSpanId()==null || span.getParentSpanId().isBlank()) {
+            int i=(int)((span.getStartTime().getEpochSecond()-from.getEpochSecond())/1800);if(i>=0 && i<size) req[i]++;
+        }
+        for(String id:List.of("RUN-011","RUN-012")) for(var row:scopedAuxiliaryMetrics.rows(id,from,to,"5m",scope)) {
+            int i=(int)((row.getTimestamp().getEpochSecond()-from.getEpochSecond())/1800);
+            if(i>=0 && i<size) {
+                long[] group=tokenGroups.computeIfAbsent(i,k -> new HashMap<>()).computeIfAbsent(row.getSystemKey()+"/"+extractTagValue(row.getTags(),"model"),k -> new long[3]);
+                int direction="RUN-011".equals(id)?0:1;group[direction]+=row.getValue().longValue();group[2]|=1L<<direction;
+            }
+        }
+        List<String> times=new ArrayList<>();List<Long> requests=new ArrayList<>(),tokens=new ArrayList<>();
+        for(int i=0;i<size;i++) {
+            times.add(java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Shanghai")).format(from.plusSeconds(i*1800L)));
+            requests.add(scopedSpans.isEmpty()?null:req[i]);
+            var groups=tokenGroups.get(i);
+            tokens.add(groups==null || groups.values().stream().anyMatch(v -> v[2]!=3)?null:
+                    groups.values().stream().mapToLong(v -> v[0]+v[1]).sum());
+        }
+        return new TrendVO(times,requests,tokens);
+    }
+
     /**
      * 获取指定指标名称的历史数据
      */
-    public List<MetricsAgg> getMetricHistory(String metricName, Instant from, Instant to) {
+    List<MetricsAgg> getMetricHistory(String metricName, Instant from, Instant to) {
         if (from == null) from = Instant.now().minusSeconds(3600);
         if (to == null) to = Instant.now();
         return metricsAggRepository.findByMetricNameAndTimestampBetweenOrderByTimestampAsc(metricName, from, to);
@@ -1044,7 +1085,7 @@ public class MetricsQueryService {
      * - Token：llm.token.input / llm.token.output 为累计 Counter，
      *   按桶计算「相邻 1m 累计值之差」作为该桶实际消耗量（处理 Core 重启归零：差值为负时把当前值当作增量）。
      */
-    public TrendVO getTrend(int hours) {
+    TrendVO getTrend(int hours) {
         int buckets = Math.max(1, hours * 2);          // 30min / 桶
         long bucketSec = 1800;
         Instant to = Instant.now();

@@ -25,6 +25,9 @@ class ClockSkewRejectionQueryIntegrationTest {
         repository.saveAndFlush(row("system-a", "token", "UNMAPPED", 101));
 
         assertThat(repository.sumClockSkewCounts()).isEqualTo(5);
+        assertThat(repository.sumClockSkewCountsScoped(java.util.List.of("system-a"))).isEqualTo(2);
+        assertThat(repository.sumClockSkewCountsScoped(java.util.List.of("system-b"))).isEqualTo(3);
+        assertThat(repository.sumClockSkewCountsScoped(java.util.List.of("unknown"))).isZero();
     }
 
     private static ObsMetricRejection row(String system, String name, String reason, long count) {

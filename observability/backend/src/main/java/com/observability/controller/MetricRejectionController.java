@@ -58,11 +58,7 @@ public class MetricRejectionController {
         Instant cutoff = since == null ? Instant.EPOCH : since;
         Map<String, Object> payload = new LinkedHashMap<>();
         if (readable.isEmpty()) {
-            // No grant reads nothing: the ledger of the whole estate stays invisible, and an empty
-            // list is reported as such instead of being dressed up as "no rejections happened".
-            payload.put("rows", List.of());
-            payload.put("applied_systems", List.of());
-            return ApiResponse.ok(payload);
+            throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
         }
         ledger.flush();
         List<ObsMetricRejection> rows = repository

@@ -26,6 +26,9 @@ public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> 
      */
     List<SessionTurn> findByTraceId(String traceId);
 
+    List<SessionTurn> findBySystemKeyAndProducerAndSessionIdAndTraceId(
+            String systemKey,String producer,String sessionId,String traceId);
+
     /** Query answer facts for the governed feedback projection window. */
     @Query("SELECT t FROM SessionTurn t WHERE t.timestamp >= :from AND t.timestamp <= :to "
             + "ORDER BY t.timestamp ASC")

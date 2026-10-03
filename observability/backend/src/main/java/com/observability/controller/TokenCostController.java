@@ -20,6 +20,7 @@ import java.util.Map;
 public class TokenCostController {
 
     private final TokenCostService tokenCostService;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
 
     public TokenCostController(TokenCostService tokenCostService) {
         this.tokenCostService = tokenCostService;
@@ -38,18 +39,21 @@ public class TokenCostController {
             @RequestParam(required = false, defaultValue = "model") String groupBy,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(required = false, defaultValue = "trend") String type) {
+            @RequestParam(required = false, defaultValue = "trend") String type,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
         try {
             Map<String, Object> data;
             if ("detail".equals(type)) {
                 // getDetailTable 已返回 {content: [...]} 结构，前端读取 value.content
-                data = tokenCostService.getDetailTable(from, to);
+                data = tokenCostService.getDetailTable(from, to,scope);
             } else if ("breakdown".equals(type)) {
-                data = tokenCostService.getBreakdown(from, to);
+                data = tokenCostService.getBreakdown(from, to,scope);
             } else {
-                data = tokenCostService.getTrend(from, to, groupBy);
+                data = tokenCostService.getTrend(from, to, groupBy,scope);
             }
-            return ApiResponse.ok(data);
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(data),scope);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch token cost: " + e.getMessage());
         }

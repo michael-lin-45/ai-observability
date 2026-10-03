@@ -18,6 +18,7 @@ public class ClockSkewRejectionSummaryController {
 
     private final ObsMetricRejectionRepository repository;
     private final MetricRejectionLedger ledger;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
 
     public ClockSkewRejectionSummaryController(
             ObsMetricRejectionRepository repository,
@@ -26,16 +27,23 @@ public class ClockSkewRejectionSummaryController {
         this.ledger = ledger;
     }
 
+    public ApiResponse<Map<String,Object>> getSummary() {
+        throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+    }
     @GetMapping("/clock-skew-rejections")
-    public ApiResponse<Map<String, Object>> getSummary() {
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('OBS_METRICS_READ')")
+    public ApiResponse<Map<String, Object>> getSummary(
+            @org.springframework.web.bind.annotation.RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
         ledger.flush();
-        long persisted = repository.sumClockSkewCounts();
-        long pending = ledger.pendingClockSkewCount();
+        long persisted = repository.sumClockSkewCountsScoped(scope.readableSystemKeys());
+        long pending = ledger.pendingClockSkewCount(scope.readableSystemKeys());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("count", saturatedAdd(persisted, pending));
         result.put("sourceStatus", "FRESH");
         result.put("asOf", Instant.now());
-        return ApiResponse.ok(result);
+        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
     }
 
     private static long saturatedAdd(long left, long right) {

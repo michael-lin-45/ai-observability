@@ -1,4 +1,13 @@
 -- DEMO H2 schema only. Production must supply target-specific 信创 DB migrations and contract tests.
+CREATE TABLE IF NOT EXISTS obs_migration_state (
+    migration_key VARCHAR(128) PRIMARY KEY,
+    batch_id VARCHAR(64) NOT NULL,
+    cutoff_user_id BIGINT,
+    state VARCHAR(16) NOT NULL,
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    evidence_ref VARCHAR(256)
+);
 -- 指标聚合表（写入 Schema）
 CREATE TABLE IF NOT EXISTS metrics_agg (
     id BIGINT AUTO_INCREMENT,

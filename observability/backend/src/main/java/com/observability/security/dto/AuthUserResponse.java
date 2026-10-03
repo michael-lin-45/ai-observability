@@ -13,7 +13,21 @@ public record AuthUserResponse(
         boolean mustChangePassword,
         List<String> roles,
         List<String> permissions,
-        Map<String, Boolean> featureFlags) {
+        Map<String, Boolean> featureFlags,
+        List<String> readableSystemKeys,
+        String systemScopeRevision) {
+
+    public AuthUserResponse(Long id,String username,String displayName,boolean mustChangePassword,
+                            List<String> roles,List<String> permissions,Map<String,Boolean> featureFlags) {
+        this(id,username,displayName,mustChangePassword,roles,permissions,featureFlags,List.of(),null);
+    }
+
+    public static AuthUserResponse from(CurrentUserPrincipal principal, boolean aiInsightsEnabled,
+            boolean redactUserDataEnabled, com.observability.security.SystemScopeView scope) {
+        AuthUserResponse base=from(principal,aiInsightsEnabled,redactUserDataEnabled);
+        return new AuthUserResponse(base.id(),base.username(),base.displayName(),base.mustChangePassword(),
+                base.roles(),base.permissions(),base.featureFlags(),scope.readableSystemKeys(),scope.systemScopeRevision());
+    }
 
     /**
      * {@code redactUserData} is projected here for the same reason as {@code aiInsights}: the

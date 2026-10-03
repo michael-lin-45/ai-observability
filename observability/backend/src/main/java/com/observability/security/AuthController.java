@@ -25,10 +25,18 @@ public class AuthController {
 
     private final SecuritySessionService sessionService;
     private final SettingsService settingsService;
+    private final SystemScopeService systemScopeService;
 
     public AuthController(SecuritySessionService sessionService, SettingsService settingsService) {
+        this(sessionService,settingsService,null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AuthController(SecuritySessionService sessionService, SettingsService settingsService,
+                          SystemScopeService systemScopeService) {
         this.sessionService = sessionService;
         this.settingsService = settingsService;
+        this.systemScopeService = systemScopeService;
     }
 
     @GetMapping("/csrf")
@@ -42,7 +50,9 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResponse<AuthUserResponse> me(@AuthenticationPrincipal CurrentUserPrincipal principal) {
         return ApiResponse.ok(AuthUserResponse.from(principal,
-                settingsService.isAiInsightsEnabled(), settingsService.isRedactUserData()));
+                settingsService.isAiInsightsEnabled(), settingsService.isRedactUserData(),
+                systemScopeService == null ? new SystemScopeView(java.util.List.of(),null)
+                        : systemScopeService.snapshot(principal)));
     }
 
     @PostMapping("/change-password")

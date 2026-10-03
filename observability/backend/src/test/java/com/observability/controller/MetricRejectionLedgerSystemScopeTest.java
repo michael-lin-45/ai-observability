@@ -104,14 +104,12 @@ class MetricRejectionLedgerSystemScopeTest {
     }
 
     @Test
-    void anAccountWithoutAnyGrantSeesAnEmptyLedgerAndTriggersNoQuery() {
+    void anAccountWithoutAnyGrantIsRefusedAndTriggersNoQuery() {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        Map<String, Object> data = list(null);
-
-        assertThat(data.get("rows")).isEqualTo(List.of());
-        assertThat(data.get("applied_systems")).isEqualTo(List.of());
+        assertThatThrownBy(() -> list(null))
+                .isInstanceOf(AccessDeniedException.class).hasMessage("NO_SYSTEM_SCOPE");
         assertThat(statistics.getPrepareStatementCount()).isZero();
     }
 

@@ -33,6 +33,25 @@ public class SystemScopeService {
                 : visibleSystemKeys(principal.getUserId(), principal.getRoleCodes());
     }
 
+    public SystemScopeView snapshot(CurrentUserPrincipal principal) {
+        java.util.List<String> keys = visibleSystemKeys(principal).stream().sorted().toList();
+        try {
+            byte[] canonical = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(keys);
+            String revision = java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(canonical));
+            return new SystemScopeView(keys, revision);
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("Cannot encode system scope revision", impossible);
+        }
+    }
+
+    /** Human list/aggregate contract: a missing grant is a refusal, never a measured empty result. */
+    public java.util.List<String> requireReadableSystems(String key, CurrentUserPrincipal principal) {
+        java.util.List<String> readable=new SystemQueryScope(key,visibleSystemKeys(principal)).readableSystemKeys();
+        if(readable.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        return readable;
+    }
+
     public Set<String> visibleSystemKeys(AuthUser user) {
         if (user == null || user.getId() == null) {
             return Set.of();

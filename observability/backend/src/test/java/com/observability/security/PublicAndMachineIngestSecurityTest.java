@@ -72,6 +72,9 @@ class PublicAndMachineIngestSecurityTest {
     private BusinessEventRepository businessEventRepository;
 
     @Autowired
+    private com.observability.repository.UserSystemScopeRepository scopeRepository;
+
+    @Autowired
     private AnswerFeedbackRepository answerFeedbackRepository;
 
     @Autowired
@@ -259,7 +262,7 @@ class PublicAndMachineIngestSecurityTest {
     }
 
     @Test
-    void publicSentinelReconcilesThroughAuthorizedCountExactlyOnce() throws Exception {
+    void publicSentinelReconcilesThroughAuthoritativeStoredEventExactlyOnce() throws Exception {
         businessEventRepository.deleteAllInBatch();
         businessEventRepository.flush();
         String eventId = "task7-sentinel-" + UUID.randomUUID();
@@ -274,14 +277,41 @@ class PublicAndMachineIngestSecurityTest {
                         .with(remote("198.51.100.61")))
                 .andExpect(status().isAccepted());
 
+        assertThat(businessEventRepository.count()).isEqualTo(1);
+        assertThat(businessEventRepository.findByEventType("mbank_page_view")).singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getEventId()).isEqualTo(eventId);
+                    assertThat(event.getEventType()).isEqualTo("mbank_page_view");
+                    assertThat(event.getPage()).isEqualTo("/task7-sentinel");
+                });
+        mockMvc.perform(post("/api/v1/public/business-events").contentType("application/json")
+                        .content(body).with(remote("198.51.100.61")))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value("duplicate"));
+        assertThat(businessEventRepository.count()).isEqualTo(1);
+        assertThat(businessEventRepository.findByEventType("mbank_page_view")).singleElement()
+                .extracting(com.observability.model.BusinessEvent::getEventId).isEqualTo(eventId);
+
+        AuthRole viewer = roleRepository.findByCode("VIEWER").orElseThrow();
+        AuthUser reader = userRepository.saveAndFlush(AuthUser.builder()
+                .username("task7-sentinel-reader-" + UUID.randomUUID())
+                .displayName("Task1 sentinel reader")
+                .passwordHash(org.springframework.security.crypto.factory.PasswordEncoderFactories
+                        .createDelegatingPasswordEncoder().encode(randomPassword()))
+                .enabled(true).mustChangePassword(false).authVersion(0).failedAttempts(0)
+                .createdAt(Instant.now()).updatedAt(Instant.now()).roles(new LinkedHashSet<>(Set.of(viewer))).build());
+        scopeRepository.saveAndFlush(com.observability.model.ObsUserSystemScope.builder()
+                .userId(reader.getId()).systemKey("mbank-demo").grantedBy("test-controlled-grant")
+                .createdAt(Instant.now()).build());
         MvcResult count = mockMvc.perform(get("/api/v1/business-events/count")
-                        .param("event", "mbank_page_view")
-                        .with(user("task7-sentinel-reader")
-                                .authorities(new SimpleGrantedAuthority(PermissionCodes.OBS_METRICS_READ))))
+                        .param("event", "mbank_page_view").with(user(CurrentUserPrincipal.from(reader))))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(objectMapper.readTree(count.getResponse().getContentAsString())
-                .path("data").asLong()).isEqualTo(1L);
+        var countPayload = objectMapper.readTree(count.getResponse().getContentAsString());
+        assertThat(countPayload.path("code").asInt()).isEqualTo(503);
+        assertThat(countPayload.path("data").isMissingNode() || countPayload.path("data").isNull()).isTrue();
+        assertThat(countPayload.path("meta").path("sourceStatus").asText()).isEqualTo("UNAVAILABLE");
+        assertThat(countPayload.path("meta").path("reason").asText()).isEqualTo("LEGACY_EVENT_ATTRIBUTION_UNVERIFIED");
 
         businessEventRepository.deleteAllInBatch();
         businessEventRepository.flush();

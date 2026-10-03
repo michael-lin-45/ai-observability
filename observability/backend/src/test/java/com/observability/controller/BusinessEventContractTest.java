@@ -61,7 +61,7 @@ class BusinessEventContractTest {
     }
 
     @Test
-    void queryFailuresDoNotExposeInfrastructureDetails() {
+    void unscopedLegacyEventReadsRefuseBeforeExposingInfrastructureDetails() {
         BusinessEventQueryService queryService = mock(BusinessEventQueryService.class);
         when(queryService.aggregate("mbank_page_view", null, null, null))
                 .thenThrow(new IllegalStateException("secret jdbc endpoint"));
@@ -70,11 +70,11 @@ class BusinessEventContractTest {
         BusinessEventController controller = new BusinessEventController(
                 mock(BusinessEventService.class), queryService);
 
-        ApiResponse<?> aggregate = controller.agg("mbank_page_view", null, null, null);
-        ApiResponse<?> count = controller.count("mbank_page_view", null, null);
-
-        assertThat(aggregate.getMessage()).isEqualTo("aggregate failed");
-        assertThat(count.getMessage()).isEqualTo("count failed");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.agg("mbank_page_view", null, null, null,null,null))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class).hasMessage("NO_SYSTEM_SCOPE");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.count("mbank_page_view", null, null,null,null))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class).hasMessage("NO_SYSTEM_SCOPE");
+        org.mockito.Mockito.verifyNoInteractions(queryService);
     }
 
     @Test

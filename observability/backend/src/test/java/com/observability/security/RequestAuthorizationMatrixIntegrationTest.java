@@ -85,6 +85,9 @@ class RequestAuthorizationMatrixIntegrationTest {
     private AuthUserRepository userRepository;
 
     @Autowired
+    private com.observability.repository.UserSystemScopeRepository scopeRepository;
+
+    @Autowired
     private AlertRuleRepository alertRuleRepository;
 
     @Autowired
@@ -123,7 +126,7 @@ class RequestAuthorizationMatrixIntegrationTest {
      * I-10 wants a method-level guard on top of the {@code /api/v1/admin/**} chain matcher, and R-41
      * wants the ledger read restricted to the caller's granted systems. The ledger is the artifact that
      * explains "why is this metric missing", so exposing another system's rejections is a leak, while
-     * a reader with no grant still gets a 200 with an explicitly empty range.
+     * a reader with no grant is refused before any ledger query (Task1 zero-scope contract).
      */
     @Test
     @DisplayName("metric rejection ledger is anonymous-proof, authority-specific and scope-limited")
@@ -137,14 +140,20 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isForbidden());
 
         AuthUser diagnosticsUser = createUser(customRole(PermissionCodes.OBS_ADMIN_DIAGNOSTICS));
+        scopeRepository.deleteAll(scopeRepository.findByUserIdOrderBySystemKeyAsc(diagnosticsUser.getId()));
+        scopeRepository.flush();
         MockHttpSession diagnosticsSession = login(diagnosticsUser, password);
+        mockMvc.perform(get("/api/v1/admin/metric-rejections").session(diagnosticsSession))
+                .andExpect(status().isForbidden());
+        grantMonitoringScope(diagnosticsUser);
         MvcResult granted = mockMvc.perform(
                         get("/api/v1/admin/metric-rejections").session(diagnosticsSession))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode payload = json(granted).path("data");
         assertThat(payload.path("applied_systems").isArray()).isTrue();
-        assertThat(payload.path("applied_systems").isEmpty()).isTrue();
+        assertThat(payload.path("applied_systems")).hasSize(1);
+        assertThat(payload.path("applied_systems").get(0).asText()).isEqualTo("mbank-demo");
     }
 
     @Test
@@ -557,7 +566,7 @@ class RequestAuthorizationMatrixIntegrationTest {
 
     private AuthUser createUser(AuthRole role, String username, boolean mustChangePassword) {
         Instant now = Instant.now();
-        return userRepository.saveAndFlush(AuthUser.builder()
+        AuthUser user = userRepository.saveAndFlush(AuthUser.builder()
                 .username(username)
                 .displayName(username)
                 .passwordHash(passwordEncoder.encode(password))
@@ -570,6 +579,16 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .updatedAt(now)
                 .roles(new LinkedHashSet<>(Set.of(role)))
                 .build());
+        // Newly created accounts are outside the completed bootstrap qualification cutoff.
+        // The permission matrix's positive side needs an explicit grant; role authority alone is insufficient.
+        grantMonitoringScope(user);
+        return user;
+    }
+
+    private void grantMonitoringScope(AuthUser user) {
+        scopeRepository.saveAndFlush(com.observability.model.ObsUserSystemScope.builder()
+                .userId(user.getId()).systemKey("mbank-demo").grantedBy("test-controlled-grant")
+                .createdAt(Instant.now()).build());
     }
 
     private AuthRole customRole(String permissionCode) {

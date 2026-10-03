@@ -26,6 +26,10 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
 
     Optional<Session> findBySystemKeyAndProducerAndSessionId(String systemKey, String producer, String sessionId);
 
+    @Query("SELECT s FROM Session s WHERE s.systemKey IN :systems AND s.startTime >= :from AND s.startTime <= :to ORDER BY s.startTime DESC")
+    List<Session> findScopedByTimeRange(@Param("systems") java.util.Collection<String> systems,
+            @Param("from") Instant from,@Param("to") Instant to);
+
     /**
      * 按 sessionId 集合批量查询（0905 性能修复：trace 列表消除每 trace 一次的 session N+1 查询）
      */

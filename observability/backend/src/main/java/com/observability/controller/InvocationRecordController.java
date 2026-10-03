@@ -22,6 +22,7 @@ import java.util.List;
 public class InvocationRecordController {
 
     private final InvocationRecordService service;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
 
     public InvocationRecordController(InvocationRecordService service) {
         this.service = service;
@@ -29,11 +30,10 @@ public class InvocationRecordController {
 
     @GetMapping
     public ApiResponse<List<InvocationRecord>> list(
-            @RequestParam(required = false, defaultValue = "all") String category) {
-        try {
-            return ApiResponse.ok(service.getInvocations(category));
-        } catch (Exception e) {
-            return ApiResponse.error(500, "invocations failed: " + e.getMessage());
-        }
+            @RequestParam(required = false, defaultValue = "all") String category,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.unavailable(scope,"SEED_HAS_NO_TRUSTED_SYSTEM_ATTRIBUTION","AGT-016/017/018 governed evidence");
     }
 }

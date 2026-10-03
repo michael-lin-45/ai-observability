@@ -26,6 +26,7 @@ import java.util.Map;
 public class AlertController {
 
     private final AlertService alertService;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
 
     public AlertController(AlertService alertService) {
         this.alertService = alertService;
@@ -38,7 +39,7 @@ public class AlertController {
     @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
     public ApiResponse<List<AlertRule>> listRules() {
         try {
-            return ApiResponse.ok(alertService.listRules());
+            return configurationResponse(alertService.listRules().stream().map(this::configurationView).toList(),null);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list alert rules: " + e.getMessage());
         }
@@ -53,7 +54,7 @@ public class AlertController {
             if (rule == null) {
                 return ApiResponse.error(404, "Alert rule not found: " + id);
             }
-            return ApiResponse.ok(rule);
+            return configurationResponse(configurationView(rule),null);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to get alert rule: " + e.getMessage());
         }
@@ -65,7 +66,7 @@ public class AlertController {
     public ApiResponse<AlertRule> createRule(@RequestBody AlertRule rule) {
         try {
             AlertRule created = alertService.createRule(rule);
-            return ApiResponse.ok(created, "Alert rule created");
+            return configurationResponse(configurationView(created), "Alert rule created");
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to create alert rule: " + e.getMessage());
         }
@@ -80,7 +81,7 @@ public class AlertController {
             if (updated == null) {
                 return ApiResponse.error(404, "Alert rule not found: " + id);
             }
-            return ApiResponse.ok(updated, "Alert rule updated");
+            return configurationResponse(configurationView(updated), "Alert rule updated");
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to update alert rule: " + e.getMessage());
         }
@@ -101,6 +102,20 @@ public class AlertController {
         }
     }
 
+    /** Detached configuration only: never clear evaluation state on the managed entity. */
+    private AlertRule configurationView(AlertRule entity) {
+        AlertRule view=new AlertRule();
+        org.springframework.beans.BeanUtils.copyProperties(entity,view);
+        view.setCurrentValue(null);view.setLastEvaluatedAt(null);view.setBreachStartedAt(null);
+        view.setDataSourceStatus("UNAVAILABLE");return view;
+    }
+    private <T> ApiResponse<T> configurationResponse(T view,String message) {
+        ApiResponse<T> response=message==null?ApiResponse.ok(view):ApiResponse.ok(view,message);
+        response.setMeta(Map.of("runtime_state","UNAVAILABLE","reason","ALERT_RULE_RUNTIME_HAS_NO_SYSTEM_ATTRIBUTION",
+                "unavailable_fields",List.of("currentValue","lastEvaluatedAt","breachStartedAt","dataSourceStatus")));
+        return response;
+    }
+
     // ==================== 事件 ====================
 
     /** 告警事件列表 */
@@ -112,42 +127,30 @@ public class AlertController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false, defaultValue = "0") int page,
-            @RequestParam(required = false, defaultValue = "20") int size) {
-        try {
-            Map<String, Object> result = alertService.listEvents(ruleId, status, from, to, page, size);
-            return ApiResponse.ok(result);
-        } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to list alert events: " + e.getMessage());
-        }
+            @RequestParam(required = false, defaultValue = "20") int size,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.unavailable(scope,"ALERT_EVENT_HAS_NO_SYSTEM_ATTRIBUTION","scoped alert event projection required");
     }
 
     /** 告警事件详情 */
     @GetMapping("/events/{id}")
     @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
-    public ApiResponse<AlertEvent> getEvent(@PathVariable Long id) {
-        try {
-            AlertEvent event = alertService.getEvent(id);
-            if (event == null) {
-                return ApiResponse.error(404, "Alert event not found: " + id);
-            }
-            return ApiResponse.ok(event);
-        } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to get alert event: " + e.getMessage());
-        }
+    public ApiResponse<AlertEvent> getEvent(@PathVariable Long id,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.unavailable(scope,"ALERT_EVENT_HAS_NO_SYSTEM_ATTRIBUTION","scoped alert event projection required");
     }
 
     /** T-B 状态机：人工确认事件（FIRING/ACKED → ACKED） */
     @PostMapping("/events/{id}/ack")
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<AlertEvent> ackEvent(@PathVariable Long id) {
-        try {
-            AlertEvent event = alertService.ackEvent(id);
-            if (event == null) {
-                return ApiResponse.error(404, "Alert event not found: " + id);
-            }
-            return ApiResponse.ok(event, "Alert event acknowledged");
-        } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to ack alert event: " + e.getMessage());
-        }
+    public ApiResponse<AlertEvent> ackEvent(@PathVariable Long id,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        return com.observability.security.ScopedReadResponse.unavailable(scope,"ALERT_EVENT_HAS_NO_SYSTEM_ATTRIBUTION","scoped alert event projection required");
     }
 }

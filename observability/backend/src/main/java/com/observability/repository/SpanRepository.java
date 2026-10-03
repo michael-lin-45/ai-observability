@@ -44,6 +44,14 @@ import java.util.List;
  */
 @Repository
 public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
+    List<SpanEntity> findByTraceIdAndSystemKeyOrderByStartTimeAsc(String traceId,String systemKey);
+    List<SpanEntity> findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(Collection<String> systems,Instant from,Instant to);
+
+    @Query(value="SELECT start_time, operation_name, status_code, attributes, system_key FROM spans "
+            + "WHERE system_key IN (:systems) AND start_time >= :from AND start_time <= :to "
+            + "AND (operation_name LIKE '%-LLM:%' OR operation_name LIKE 'llm:%') ORDER BY start_time ASC", nativeQuery=true)
+    List<Object[]> findLlmCallSamplesBetweenScoped(@Param("from") Instant from,@Param("to") Instant to,
+            @Param("systems") Collection<String> systems);
 
     /**
      * Candidate spans using the same shared semantic vocabulary as TraceQueryService.
