@@ -68,6 +68,7 @@ public class AgentPerformanceService {
         result.put("categories", Map.of(dimension, new ArrayList<>(groups.keySet())));
         if(scope!=null) {
             result.put("source_states",agg.sourceStates);
+            result.put("system_source_states",agg.systemSourceStates);
             result.put("unavailable_fields",List.of("tpot","ttftBoxplot"));
             result.put("ttftWindow","5m"); result.put("boxplots",Map.of());
         }
@@ -92,7 +93,7 @@ public class AgentPerformanceService {
         result.put("ttft", buildBoxplotSeries(groups, "ttft"));
         result.put("tpot", buildBoxplotSeries(groups, "tpot"));
         result.put("duration", buildBoxplotSeries(groups, "duration"));
-        if(scope!=null) result.put("source_states",agg.sourceStates);
+        if(scope!=null) { result.put("source_states",agg.sourceStates); result.put("system_source_states",agg.systemSourceStates); }
         return result;
     }
 
@@ -127,7 +128,7 @@ public class AgentPerformanceService {
             series.add(s);
         }
         result.put("series", series);
-        if(scope!=null) result.put("source_states",agg.sourceStates);
+        if(scope!=null) { result.put("source_states",agg.sourceStates); result.put("system_source_states",agg.systemSourceStates); }
         return result;
     }
 
@@ -185,6 +186,7 @@ public class AgentPerformanceService {
         } else {
             for(String id:List.of("RUN-011","RUN-012")) {
             var sourceResult=scopedMetrics.query(id,from,to,"5m",scope);agg.sourceStates.put(id,sourceResult.status().name());
+            agg.systemSourceStates.put(id,sourceResult.sourceStates());
             for(MetricsAgg row:scopedMetrics.rows(sourceResult)) {
                 String model=extractTagValue(row.getTags(),"model"), agent=extractTagValue(row.getTags(),"agent.name");
                 Agg modelAgg=agg.byModel.computeIfAbsent(row.getSystemKey()+"/"+(model==null?"unknown":model),k -> new Agg());
@@ -193,6 +195,7 @@ public class AgentPerformanceService {
             }
             }
             var ttftResult=scopedMetrics.query("RUN-004",from,to,"5m",scope);agg.sourceStates.put("RUN-004",ttftResult.status().name());
+            agg.systemSourceStates.put("RUN-004",ttftResult.sourceStates());
             for(var point:ttftResult.points()) {
                 String model=point.tags().getOrDefault("model",point.tags().getOrDefault("gen_ai.request.model","unknown"));
                 Agg g=agg.byModel.computeIfAbsent(point.systemKey()+"/"+model,k -> new Agg());
@@ -476,6 +479,7 @@ public class AgentPerformanceService {
 
     private static class Aggregates {
         Map<String,String> sourceStates=new LinkedHashMap<>();
+        Map<String,Map<String,com.observability.metrics.MetricDataStatus>> systemSourceStates=new LinkedHashMap<>();
         Map<String, Agg> byModel = new LinkedHashMap<>();
         Map<String, Agg> byAgent = new LinkedHashMap<>();
     }

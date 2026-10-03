@@ -63,8 +63,10 @@ public class TokenCostService {
         if(from==null) from=Instant.now().minusSeconds(86400); if(to==null) to=Instant.now();
         Map<String,long[]> totals=new LinkedHashMap<>(); List<Map<String,Object>> content=new ArrayList<>();
         Map<String,String> sourceStates=new LinkedHashMap<>();
+        Map<String,Map<String,com.observability.metrics.MetricDataStatus>> systemStates=new LinkedHashMap<>();
         for(String id:List.of("RUN-011","RUN-012")) {
         var sourceResult=scopedMetrics.query(id,from,to,"5m",scope);sourceStates.put(id,sourceResult.status().name());
+        systemStates.put(id,sourceResult.sourceStates());
         for(MetricsAgg row:scopedMetrics.rows(sourceResult)) {
             String key=extractTagValue(row.getTags(),tag); if(key==null) key="unknown";
             String grouped=row.getSystemKey()+"/"+key;
@@ -75,8 +77,9 @@ public class TokenCostService {
         }
         Map<String,Object> result=buildTrendResult(totals);
         result.put("source_states",sourceStates);
-        result.put("sourceStatus",sourceStates.values().stream().filter(s -> !"FRESH".equals(s) && !"NO_DATA".equals(s))
-                .findFirst().orElse(totals.isEmpty()?"NO_DATA":"FRESH"));
+        result.put("system_source_states",systemStates);
+        result.put("sourceStatus",com.observability.metrics.ScopedMetricQueryResults.strongest(
+                sourceStates.values().stream().map(com.observability.metrics.MetricDataStatus::valueOf).toList()).name());
         result.put("costBasis","STATIC_ESTIMATE_PER_1K_TOKENS");
         if(totals.isEmpty() || totals.values().stream().anyMatch(v -> (v[2]&1)==0)) result.put("totalInput",null);
         if(totals.isEmpty() || totals.values().stream().anyMatch(v -> (v[2]&2)==0)) result.put("totalOutput",null);

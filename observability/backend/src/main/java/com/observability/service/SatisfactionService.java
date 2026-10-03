@@ -279,14 +279,18 @@ public class SatisfactionService {
             long daySat = 0, dayTotal = 0;
             for (Session s : daySessions) {
                 String r = s.getSatisfactionRating();
-                if (r != null) {
+                if (List.of("satisfied","neutral","unsatisfied").contains(r==null?"":r)) {
                     dayTotal++;
                     if ("satisfied".equals(r)) daySat++;
                 }
             }
 
-            double rate = dayTotal > 0 ? Math.round(daySat * 1000.0 / dayTotal) / 10.0 : 0.0;
-            trend.add(Map.of("date", date.toString(), "satisfiedRate", rate));
+            Map<String,Object> day=new LinkedHashMap<>();
+            day.put("date",date.toString());
+            day.put("satisfiedRate",dayTotal>0?Math.round(daySat*1000.0/dayTotal)/10.0:null);
+            day.put("rated",dayTotal);day.put("unrated",(long)daySessions.size()-dayTotal);
+            day.put("total",(long)daySessions.size());day.put("sourceStatus",dayTotal==0?"NO_DATA":"FRESH");
+            trend.add(day);
         }
 
         return trend;

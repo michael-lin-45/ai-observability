@@ -27,7 +27,8 @@ public class ScopedAuxiliaryMetrics {
                 .withGrantedSystemKeys(scope.readableSystemKeys());
         if(scope.requestedSystemKey()!=null && !scope.requestedSystemKey().isBlank()) query=query.withSystemKey(scope.requestedSystemKey().trim());
         MetricDataStatus directoryStatus=catalog.describe(id).directoryDataStatus();
-        if(directoryStatus!=null) return MetricQueryResult.empty(query,directoryStatus,"catalog");
+        if(directoryStatus!=null) return ScopedMetricQueryResults.queryEachSystem(query,
+                scoped -> MetricQueryResult.empty(scoped,directoryStatus,"catalog"));
         return port.query(query);
     }
     public List<MetricsAgg> rows(String id,Instant from,Instant to,String step,SystemQueryScope scope) {

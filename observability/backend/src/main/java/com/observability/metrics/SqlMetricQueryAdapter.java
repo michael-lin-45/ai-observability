@@ -105,6 +105,16 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     @Override
     public MetricQueryResult query(MetricQuery query) {
+        List<String> readable=query.readableSystemKeys();
+        if(readable.isEmpty()) return MetricQueryResult.empty(query,MetricDataStatus.NO_DATA,"sql-scope-denied");
+        if(readable.size()==1) {
+            MetricQueryResult result=queryScoped(query);
+            return result.withSourceStates(Map.of(readable.get(0),result.status()));
+        }
+        return ScopedMetricQueryResults.queryEachSystem(query,this::queryScoped);
+    }
+
+    private MetricQueryResult queryScoped(MetricQuery query) {
         // Authorization before data: an unresolved grant is refused, and an empty grant short-circuits
         // without touching the database. There is no "no system key means every system" read left.
         List<String> readable = query.readableSystemKeys();

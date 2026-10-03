@@ -660,12 +660,18 @@ public class MetricsQueryService {
         if (descriptor == null) {
             return null;
         }
-        return switch (descriptor.status()) {
+        MetricQueryResult state=switch (descriptor.status()) {
             case WAITING_SOURCE -> MetricQueryResult.waitingSource(query, "catalog");
             case WAITING_EVALUATION -> MetricQueryResult.waitingEvaluation(query, "catalog");
             case WAITING_EXTERNAL -> MetricQueryResult.waitingExternal(query, "catalog");
             case AVAILABLE, PROXY, ALIAS -> null;
         };
+        if(state!=null && query.hasResolvedSystemScope()) {
+            Map<String,MetricDataStatus> systems=new java.util.TreeMap<>();
+            for(String system:query.readableSystemKeys()) systems.put(system,state.status());
+            state=state.withSourceStates(systems);
+        }
+        return state;
     }
 
     private MetricQueryResult evaluateDerived(
@@ -1035,13 +1041,28 @@ public class MetricsQueryService {
 
     @Autowired private ScopedAuxiliaryMetrics scopedAuxiliaryMetrics;
     public List<MetricsAgg> getHistory(Instant from,Instant to,String step,com.observability.security.SystemQueryScope scope) {
+        return getHistoryResult(from,to,step,scope).data();
+    }
+    public record HistoryResult(List<MetricsAgg> data,Map<String,String> sourceStates,
+                                Map<String,Map<String,MetricDataStatus>> systemSourceStates) { }
+    public HistoryResult getHistoryResult(Instant from,Instant to,String step,com.observability.security.SystemQueryScope scope) {
         if(from==null) from=Instant.now().minusSeconds(3600);if(to==null) to=Instant.now();
         if(step==null || step.isBlank()) step="5m";
         List<MetricsAgg> rows=new ArrayList<>();
-        for(var entry:metricCatalog.listCatalog()) rows.addAll(scopedAuxiliaryMetrics.rows(entry.metricId(),from,to,step,scope));
-        rows.sort(java.util.Comparator.comparing(MetricsAgg::getTimestamp)); return rows;
+        Map<String,String> states=new LinkedHashMap<>();Map<String,Map<String,MetricDataStatus>> systemStates=new LinkedHashMap<>();
+        for(var entry:metricCatalog.listCatalog()) {
+            var result=scopedAuxiliaryMetrics.query(entry.metricId(),from,to,step,scope);
+            rows.addAll(scopedAuxiliaryMetrics.rows(result));states.put(entry.metricId(),result.status().name());
+            systemStates.put(entry.metricId(),result.sourceStates());
+        }
+        rows.sort(java.util.Comparator.comparing(MetricsAgg::getTimestamp)); return new HistoryResult(rows,states,systemStates);
     }
     public TrendVO getTrend(int hours,com.observability.security.SystemQueryScope scope) {
+        return getTrendResult(hours,scope).data();
+    }
+    public record TrendResult(TrendVO data,Map<String,String> sourceStates,
+                              Map<String,Map<String,MetricDataStatus>> systemSourceStates) { }
+    public TrendResult getTrendResult(int hours,com.observability.security.SystemQueryScope scope) {
         if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
         if(hours<1 || hours>168) throw new IllegalArgumentException("hours must be 1..168");
         Instant to=Instant.now(),from=to.minusSeconds(hours*3600L);int size=hours*2;
@@ -1050,12 +1071,17 @@ public class MetricsQueryService {
         for(var span:scopedSpans) if(span.getParentSpanId()==null || span.getParentSpanId().isBlank()) {
             int i=(int)((span.getStartTime().getEpochSecond()-from.getEpochSecond())/1800);if(i>=0 && i<size) req[i]++;
         }
-        for(String id:List.of("RUN-011","RUN-012")) for(var row:scopedAuxiliaryMetrics.rows(id,from,to,"5m",scope)) {
+        Map<String,String> states=new LinkedHashMap<>();Map<String,Map<String,MetricDataStatus>> systemStates=new LinkedHashMap<>();
+        for(String id:List.of("RUN-011","RUN-012")) {
+          var result=scopedAuxiliaryMetrics.query(id,from,to,"5m",scope);
+          states.put(id,result.status().name());systemStates.put(id,result.sourceStates());
+          for(var row:scopedAuxiliaryMetrics.rows(result)) {
             int i=(int)((row.getTimestamp().getEpochSecond()-from.getEpochSecond())/1800);
             if(i>=0 && i<size) {
                 long[] group=tokenGroups.computeIfAbsent(i,k -> new HashMap<>()).computeIfAbsent(row.getSystemKey()+"/"+extractTagValue(row.getTags(),"model"),k -> new long[3]);
                 int direction="RUN-011".equals(id)?0:1;group[direction]+=row.getValue().longValue();group[2]|=1L<<direction;
             }
+        }
         }
         List<String> times=new ArrayList<>();List<Long> requests=new ArrayList<>(),tokens=new ArrayList<>();
         for(int i=0;i<size;i++) {
@@ -1065,7 +1091,7 @@ public class MetricsQueryService {
             tokens.add(groups==null || groups.values().stream().anyMatch(v -> v[2]!=3)?null:
                     groups.values().stream().mapToLong(v -> v[0]+v[1]).sum());
         }
-        return new TrendVO(times,requests,tokens);
+        return new TrendResult(new TrendVO(times,requests,tokens),states,systemStates);
     }
 
     /**

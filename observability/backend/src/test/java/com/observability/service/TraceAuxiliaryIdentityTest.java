@@ -27,6 +27,38 @@ class TraceAuxiliaryIdentityTest {
     @Autowired SessionTurnRepository turns;
 
     @Test
+    void missingOrUnregisteredResourceCannotAuthorizeAnExplicitProducerJoin() {
+        session("a","p","secret-user");turn("a","p","secret-input",99,1);
+        for(String resource:new String[]{null,"unmapped-service"}) {
+            spans.deleteAllInBatch();
+            SpanEntity own=span("p");own.setServiceName(resource);
+            own.setAttributes("{\"session_id\":\"shared\",\"obs.producer\":\"p\",\"ai.token.input\":4,\"ai.token.output\":3}");
+            spans.saveAndFlush(own);
+            var scope=new SystemQueryScope(null,Set.of("a"));
+            var detail=service().findTraceDetailForRead("trace-a",scope).detail();
+            assertThat(detail.getUserId()).isNotEqualTo("secret-user");
+            assertThat(detail.getInputText()).isNotEqualTo("secret-input");
+            assertThat(service().listTraces(null,null,null,null,null,50,scope)).singleElement()
+                    .extracting(com.observability.dto.TraceListVO::getTokenTotal).isEqualTo(7L);
+        }
+    }
+
+    @Test
+    void detailUsesTheAuthorizedSnapshotRatherThanASecondGlobalAttributeRead() {
+        SpanRepository repository=mock(SpanRepository.class);
+        SpanEntity own=span(null);own.setAttributes("{}");
+        SpanEntity foreign=span(null);foreign.setSpanId("foreign");foreign.setParentSpanId("root");
+        foreign.setSystemKey("b");foreign.setAttributes("{\"user_id\":\"foreign-user\",\"ai.io.prompt\":\"foreign-input\"}");
+        org.mockito.Mockito.when(repository.findByTraceIdOrderByStartTimeAsc("trace-a"))
+                .thenReturn(java.util.List.of(own),java.util.List.of(own,foreign));
+        var service=new TraceQueryService(repository,mock(SessionRepository.class),mock(SessionTurnRepository.class),mock(RedisMetricsService.class),new ObjectMapper());
+        var detail=service.findTraceDetailForRead("trace-a",new SystemQueryScope(null,Set.of("a"))).detail();
+        assertThat(detail.getUserId()).isNotEqualTo("foreign-user");
+        assertThat(detail.getInputText()).isNotEqualTo("foreign-input");
+        org.mockito.Mockito.verify(repository,org.mockito.Mockito.times(1)).findByTraceIdOrderByStartTimeAsc("trace-a");
+    }
+
+    @Test
     void detailAndListEnrichOnlyTheExactSystemProducerSessionIdentity() {
         session("a", "p", "user-p");
         session("a", "q", "user-q");
@@ -36,7 +68,7 @@ class TraceAuxiliaryIdentityTest {
         turn("b", "p", "input-b", 33, 3);
         SpanEntity own=span("p");
         SpanEntity http=span(null);http.setSpanId("http-root");http.setKind("SERVER");http.setOperationName("POST /api/bank/chat");
-        http.setStartTime(AT.minusMillis(1));http.setAttributes("{}");spans.saveAndFlush(http);
+        http.setStartTime(AT.minusMillis(1));http.setAttributes("{}");http.setServiceName("p");spans.saveAndFlush(http);
         own.setParentSpanId("http-root");
         own.setAttributes("{\"session_id\":\"shared\",\"obs.producer\":\"p\",\"ai.token.input\":4,\"ai.token.output\":3}");
         spans.saveAndFlush(own);
@@ -122,7 +154,7 @@ class TraceAuxiliaryIdentityTest {
     private SpanEntity span(String producer) {
         SpanEntity s = new SpanEntity();
         s.setTraceId("trace-a"); s.setSpanId("root"); s.setSystemKey("a");
-        s.setOperationName("L0:Router"); s.setServiceName("unmapped-service"); s.setKind("INTERNAL");
+        s.setOperationName("L0:Router"); s.setServiceName(producer==null?"unmapped-service":producer); s.setKind("INTERNAL");
         s.setStartTime(AT); s.setEndTime(AT.plusMillis(100)); s.setStatusCode("OK");
         s.setAttributes(producer == null ? "{\"session_id\":\"shared\"}"
                 : "{\"session_id\":\"shared\",\"obs.producer\":\"" + producer + "\"}");

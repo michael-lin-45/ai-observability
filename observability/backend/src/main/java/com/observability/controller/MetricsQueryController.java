@@ -104,7 +104,10 @@ public class MetricsQueryController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
         var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
-        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(metricsQueryService.getHistory(from,to,step,scope)),scope);
+        var result=metricsQueryService.getHistoryResult(from,to,step,scope);
+        var response=com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result.data()),scope);
+        response.getMeta().put("source_states",result.sourceStates());response.getMeta().put("system_source_states",result.systemSourceStates());
+        return response;
     }
 
     /**
@@ -115,7 +118,10 @@ public class MetricsQueryController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
         var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
-        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(metricsQueryService.getTrend(hours,scope)),scope);
+        var result=metricsQueryService.getTrendResult(hours,scope);
+        var response=com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result.data()),scope);
+        response.getMeta().put("source_states",result.sourceStates());response.getMeta().put("system_source_states",result.systemSourceStates());
+        return response;
     }
 
     /**

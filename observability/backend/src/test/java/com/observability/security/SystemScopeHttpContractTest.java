@@ -190,6 +190,13 @@ class SystemScopeHttpContractTest {
             assertThat(point.path("systemKey").asText()).isEqualTo("mbank-demo");
             assertThat(point.path("value").asDouble()).isEqualTo(7.0);
         });
+        JsonNode waitingBatch=mapper.readTree(send(client,"POST","/api/v1/metrics/query/batch",
+                "{\"metricIds\":[\"GOV-016\"]}",csrf).body());
+        assertThat(waitingBatch.path("meta").path("applied_systems").toString()).isEqualTo("[\"mbank-demo\",\"scope-second\"]");
+        JsonNode waitingStates=waitingBatch.path("data").path("GOV-016").path("source_states");
+        assertThat(waitingStates.size()).isEqualTo(2);
+        assertThat(waitingStates.path("mbank-demo").asText()).isEqualTo("WAITING_EXTERNAL");
+        assertThat(waitingStates.path("scope-second").asText()).isEqualTo("WAITING_EXTERNAL");
         tool("other-system","hidden-trace",Instant.now());
         var denied=send(client,"GET","/api/v1/traces/tool-hidden-trace",null,null);
         var missing=send(client,"GET","/api/v1/traces/missing-trace",null,null);

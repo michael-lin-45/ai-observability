@@ -14,11 +14,10 @@ class ScopedAuxiliaryMetricsTest {
         var spans=org.mockito.Mockito.mock(com.observability.repository.SpanRepository.class);
         org.mockito.Mockito.when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(
                 org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
-        var adapter=org.mockito.Mockito.mock(ScopedAuxiliaryMetrics.class);
-        var row=new com.observability.model.MetricsAgg("RUN-011","{}",10.0,"5m",Instant.now().minusSeconds(600));
-        row.setSystemKey("a");
-        org.mockito.Mockito.when(adapter.rows(org.mockito.ArgumentMatchers.eq("RUN-011"),org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("5m"),org.mockito.ArgumentMatchers.any())).thenReturn(List.of(row));
+        var adapter=new ScopedAuxiliaryMetrics(q -> "RUN-011".equals(q.metricId())
+                ? new MetricQueryResult(q.metricId(),q.canonicalName(),q.window(),List.of(new MetricPoint(
+                    Instant.now().minusSeconds(600),10.0,null,null,null,null,null,Map.of(),"a")),MetricDataStatus.FRESH,
+                    Instant.now(),0,"fixture") : MetricQueryResult.noData(q,"fixture"),new BackendMetricCatalog(),new ObjectMapper());
         var service=new MetricsQueryService(null,null,null,spans,new ObjectMapper(),null,null);
         org.springframework.test.util.ReflectionTestUtils.setField(service,"scopedAuxiliaryMetrics",adapter);
         assertThat(service.getTrend(1,new SystemQueryScope(null,Set.of("a"))).getTokens()).containsOnlyNulls();

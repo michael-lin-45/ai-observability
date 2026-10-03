@@ -38,4 +38,7 @@ public final class ScopedMetricQueryResults {
             case WAITING_EVALUATION -> 4; case WAITING_EXTERNAL -> 5; case NOT_IMPLEMENTED -> 6; case UNAVAILABLE -> 7;
         };
     }
+    public static MetricDataStatus strongest(Collection<MetricDataStatus> states) {
+        return states.stream().max(Comparator.comparingInt(ScopedMetricQueryResults::severity)).orElse(MetricDataStatus.NO_DATA);
+    }
 }

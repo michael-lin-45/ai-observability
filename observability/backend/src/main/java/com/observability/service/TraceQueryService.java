@@ -326,11 +326,12 @@ public class TraceQueryService {
         Set<String> producers=new LinkedHashSet<>();
         for(SpanEntity span:spans) {
             Map<String,String> attrs=parseAttributes(span.getAttributes());
+            String resource=span.getServiceName();
+            if(resource==null || !systemDirectory.systemKeyForProducer(resource).filter(system::equals).isPresent()) return null;
             String explicit=attrs.get("obs.producer");
             if(explicit!=null && !explicit.isBlank()) {
                 if(!systemDirectory.systemKeyForProducer(explicit).filter(system::equals).isPresent()) return null;
-                if(span.getServiceName()!=null && systemDirectory.systemKeyForProducer(span.getServiceName()).isPresent()
-                        && !explicit.equals(span.getServiceName())) return null;
+                if(!explicit.equals(resource)) return null;
                 producers.add(explicit);
             } else if(span.getServiceName()!=null && systemDirectory.systemKeyForProducer(span.getServiceName())
                     .filter(system::equals).isPresent()) producers.add(span.getServiceName());
@@ -470,7 +471,7 @@ public class TraceQueryService {
         String userId = null;
 
         // 兜底：从跨 Span 属性提取 userId / sessionId
-        Map<String, String> attrs = extractBusinessAttributes(traceId, firstSpan.getAttributes());
+        Map<String, String> attrs = extractBusinessAttributes(spans, firstSpan.getAttributes());
         if (userId == null || userId.isBlank()) {
             userId = attrs.getOrDefault("user_id", attrs.getOrDefault("userId", "未采集"));
         }
@@ -2023,7 +2024,7 @@ public class TraceQueryService {
      * @param rootAttributes  根 Span 的 attributes JSON 字符串（可为 null）
      * @return 聚合后的业务属性 Map
      */
-    private Map<String, String> extractBusinessAttributes(String traceId,
+    private Map<String, String> extractBusinessAttributes(List<SpanEntity> authorizedSpans,
                                                           String rootAttributes) {
         // 第一步：解析根 Span 属性
         Map<String, String> merged = new HashMap<>();
@@ -2050,8 +2051,7 @@ public class TraceQueryService {
 
         // 第三步：从所有子 Span 中查找缺失属性
         try {
-            List<SpanEntity> allSpans = spanRepository.findByTraceIdOrderByStartTimeAsc(traceId);
-            for (SpanEntity span : allSpans) {
+            for (SpanEntity span : authorizedSpans) {
                 if (span.getAttributes() == null || span.getAttributes().isBlank()) continue;
 
                 // 跳过根 Span 自身（已解析过）
