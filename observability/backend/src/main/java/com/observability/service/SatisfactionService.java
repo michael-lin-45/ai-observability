@@ -16,9 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /**
@@ -32,6 +29,8 @@ public class SatisfactionService {
     private final SessionTurnRepository sessionTurnRepository;
     private final AnswerFeedbackRepository answerFeedbackRepository;
     private final AnswerPresentedRepository answerPresentedRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.observability.ingest.SystemDirectory systemDirectory;
 
     public SatisfactionService(SessionRepository sessionRepository,
                                SessionTurnRepository sessionTurnRepository) {
@@ -145,7 +144,9 @@ public class SatisfactionService {
     @Transactional
     public boolean submitSatisfaction(String sessionId, String rating, String reason) {
         try {
-            Session session = sessionRepository.findBySessionId(sessionId).orElse(null);
+            Session session = sessionRepository.findBySystemKeyAndProducerAndSessionId(
+                    com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY,
+                    com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER, sessionId).orElse(null);
             if (session == null) {
                 log.warn("[Satisfaction] Session not found: {}", sessionId);
                 return false;
@@ -153,11 +154,9 @@ public class SatisfactionService {
 
             session.setSatisfactionRating(rating);
             session.setSatisfactionReason(reason);
-            session.setEndTime(Instant.now());
             sessionRepository.save(session);
 
-            log.info("[Satisfaction] Feedback saved: sessionId={}, rating={}, reason={}",
-                    sessionId, rating, reason);
+            log.info("[Satisfaction] Demo feedback saved: sessionId={}, rating={}", sessionId, rating);
             return true;
         } catch (Exception e) {
             log.error("[Satisfaction] Failed to submit feedback: {}", e.getMessage());
@@ -186,7 +185,13 @@ public class SatisfactionService {
             return false;
         }
         try {
-            Session session = sessionRepository.findBySessionId(normalizedSessionId).orElse(null);
+            if (systemDirectory != null && !systemDirectory.systemKeyForProducer(
+                    com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER)
+                    .filter(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY::equals).isPresent()) return false;
+            List<Session> owners = sessionRepository.findBySessionIdIn(List.of(normalizedSessionId));
+            if (owners.size() > 1 || owners.stream().anyMatch(row ->
+                    !com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY.equals(row.getSystemKey())
+                    || !com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER.equals(row.getProducer()))) return false;
             String userIdHash;
             if (answerPresentedRepository != null) {
                 List<AnswerPresented> presented = answerPresentedRepository
@@ -197,19 +202,13 @@ public class SatisfactionService {
                             normalizedSessionId, normalizedAnswerId);
                     return false;
                 }
-                userIdHash = presented.get(0).getUserIdHash();
-                if (userIdHash == null || userIdHash.isBlank()) {
-                    userIdHash = sha256("anonymous:" + normalizedSessionId);
-                }
+                Set<String> hashes = new HashSet<>();
+                for (AnswerPresented item : presented) hashes.add(item.getUserIdHash());
+                if (hashes.size() != 1) return false;
+                userIdHash = hashes.iterator().next();
+                if (userIdHash == null || !userIdHash.matches("[a-fA-F0-9]{64}")) return false;
             } else {
-                if (session == null) {
-                    log.warn("[Satisfaction] Session not found for answer feedback: {}", normalizedSessionId);
-                    return false;
-                }
-                String userId = session.getUserId();
-                userIdHash = userId == null || userId.isBlank()
-                        ? sha256("anonymous:" + normalizedSessionId)
-                        : sha256(userId.trim());
+                return false; // absent presentation storage cannot authorize an answer write.
             }
             Instant now = Instant.now();
             AnswerFeedback feedback = answerFeedbackRepository
@@ -243,20 +242,6 @@ public class SatisfactionService {
         } catch (Exception e) {
             log.error("[Satisfaction] Failed to submit answer feedback: {}", e.getMessage());
             return false;
-        }
-    }
-
-    private static String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder result = new StringBuilder(bytes.length * 2);
-            for (byte item : bytes) {
-                result.append(String.format(Locale.ROOT, "%02x", item));
-            }
-            return result.toString();
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
     }
 

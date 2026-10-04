@@ -10,6 +10,10 @@ public record SessionIdentity(String systemKey, String producer, String sessionI
             throw new IllegalArgumentException("sessionId must not be blank");
         }
         String resolvedSystem = systemKey == null || systemKey.isBlank() ? UNKNOWN_SYSTEM_KEY : systemKey.trim();
-        return new SessionIdentity(resolvedSystem, producer, sessionId.trim());
+        // one canonical identity: producer and sessionId are trimmed here so facts, sequences,
+        // outbox rows and projections can never drift apart on raw vs trimmed values (design R10)
+        return new SessionIdentity(resolvedSystem,
+                producer == null ? null : producer.trim(),
+                sessionId.trim());
     }
 }

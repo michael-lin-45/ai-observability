@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 文档类型 | 正式总体方案 Spec |
-| 版本 | v2.3（2026-09-30 §13 决策记录追加 **OJ-DD-15**（空 `systemKey` 按 API 类型二分，替代首版一刀切默认拒绝）与 **OJ-DD-14 追认定案**（继续钉 `.16/930`）；权威与契约落点见 `00` R-41 / `00 §3` I-14 / `55 §6` v1.2 / `72 §F4` v1.16。v2.2 = Studio 一期范围追认 + `OJ-DD-10/11/12` 落地 + `§3.6` 数据面口径统一） |
+| 版本 | v2.4（2026-10-03 上游七仓变更影响评审：新增 ★1003 基线变动注、**§3.7 可抄清单**与 **§13 OJ-DD-16 五项裁决**；§0 前置"上游能力补充注"第一 bullet 补 OTLP JSON 方案 A/B 二选一。v2.3 = §13 追加 **OJ-DD-15**（空 `systemKey` 按 API 类型二分，替代首版一刀切默认拒绝）与 **OJ-DD-14 追认定案**（继续钉 `.16/930`）；权威与契约落点见 `00` R-41 / `00 §3` I-14 / `55 §6` v1.2 / `72 §F4` v1.16。v2.2 = Studio 一期范围追认 + `OJ-DD-10/11/12` 落地 + `§3.6` 数据面口径统一） |
 | 编制日期 | 2026-09-28 |
 | 状态 | **已获施工授权；Python Trace/Replay、Java develop Trace list/detail 与 Java Runtime `.16` 同业务 Trace + SessionEvent Replay 均有本地证据；Runtime `.16` 服务请求返回 200，同一 session 的 Trace（4 spans）和 Replay 各 1 条，树/瀑布可见，SQLite outbox SENT。Runtime handler 通过 opt-in 精确类装饰保持同一 Agent，自定义子类不包裹。source system 尚未登记、身份 unknown；Run View 仍无 graph definition，不代表金融 receipt；可靠事件重试/重启单测及 Studio H2 reader/projector 合同有证据；94 条专项与共享 T0 135 条仍未逐案准出** |
 | 事实基线 | `70-openJiuwen可观测取证总集-0927.md` |
@@ -37,9 +37,23 @@
 > 3. **Java 可构建线（Q-42，历史建议作废）**：上句“应合入 `.17`”已由同日兼容探针推翻。当前交付基线固定 `agent-runtime-java@2e8be0d5` 的 `0.1.3/core 0.1.16/930`；`origin/develop@5a938ce6` 配本机 `.17` artifact 离线 compile 在 adapter 模块失败。此证据只证明该组合在本机失败，不证明上游 CI 永久不可构建；`.17` 另立兼容迁移，先核对 artifact 来源，再修 API。不把 `agent-core-java@dev-jiuwen` 的 `.17` 会话键补丁误报为已进 `.16`。
 
 > **★ 上游能力补充注（2026-09-29，来自 QWEN 3.8 FLASH 分析结论的交叉核对）**：三条被实测确认、本文此前未记的上游事实：
-> - **`agent-core` 有程序化 exporter，但不能直发当前入口**：`build_span_exporter` 支持 `console|file|otlp_grpc|otlp_http`；其 HTTP exporter 发 OTLP/protobuf，当前我方 `OtlpV1Receiver` 三入口仅收 `application/json`。原“无需 Collector”作废；当前路径须经 Collector **显式 `encoding: json` 的出口**转换并实测三信号，或另行设计并测试 protobuf receiver。Exporter 代码存在也不等于无成本完成采集与业务关联。
+> - **`agent-core` 有程序化 exporter，但不能直发当前入口**：`build_span_exporter` 支持 `console|file|otlp_grpc|otlp_http`；其 HTTP exporter 发 OTLP/protobuf，当前我方 `OtlpV1Receiver` 三入口仅收 `application/json`。原“无需 Collector”作废；当前路径须经 Collector **显式 `encoding: json` 的出口**转换并实测三信号，或另行设计并测试 protobuf receiver。Exporter 代码存在也不等于无成本完成采集与业务关联。**★1003 部分翻案（`00` R-37）**：上游 dev-stable 已新增官方 OTLP/JSON 编码器 `openjiuwen/extensions/observability/otlp_codec.py`（`encode_span_to_otlp_json` 实测 :53、traceId/spanId 十六进制改写 :18-40、`:83` 快照）——“必须经 Collector”降级为**方案 A（Collector `encoding: json`，一期默认不变）与方案 B（官方 JSON 编码器直发，探针级选项）二选一**；方案 B 的远程投递接线未经端到端证实，不得直接切换默认，施工见 `72 §D1` 方案 B 段。
 > - **`agent-core` 零 metrics 为零命中级事实**：`git grep -c "get_meter\|MeterProvider"` ⇒ **0 文件**。⇒ 高码路线的"指标全景"只能靠业务侧/Rail 产出，不能指望框架。
 > - **三类应用各有取证价值**：Swarm 补 metrics/logs，Studio 有持久化、版本化画布 DSL，高码也有图定义 API（Python `WorkflowSpec.edges/stream_edges`、Java `BaseWorkflow` drawable）。原“Studio 七仓唯一真图定义”作废；当前 Java Runtime `.16` 示例未向我方发布图定义，不能由 span 顺序猜边。E2E 先做高码+Studio 原生探针，再依据真实图导出与运行链路决定平台动态路径验收。
+
+> **★ 上游基线变动注（2026-10-03，1003 影响分析独立复核）**：主人委托评审《jiuwen七仓变更影响分析 1003.md》，其四条口径变动的上游事实已由本仓逐项独立复核成立（详见 `00` R-37/R-42 补注与 R-51～R-53）。基线四元组刷新（`ls-remote` 实测）：
+>
+> | 仓 | 本轮实测远端 tip | 备注 |
+> |---|---|---|
+> | `openjiuwen-agent-core` | dev-stable `8089b291d` | `pyproject.toml` 版本 **0.1.16**，远端 tag 已到 **v0.1.19**（浅克隆本地 tag 只见 v0.1.9 ⇒ BOM 判版须双处记录，`00` R-52②） |
+> | `agent-runtime` | develop `bcc6b66` | 远端领先我方工作树，未合并 |
+> | `jiuwenswarm` | dev-stable `78e161752e` | **force-push 持续**，"落后 N 提交"判据继续禁用；`observability/` 增至 18 文件/约 6,340 行（`00` R-34 增长注） |
+> | `agent-core-java` | develop `7d06e39a` | 本身可编（4/4）；`OtelRail` 已改按请求 `ctx.getExtra()` 存根 span（无并发串链问题） |
+> | `agent-runtime-java` | develop `c42eea2b` | **仍编不过**（`JiuwenCoreAgentHandler.java:241` 主代码 1 处 + `DeepAgentTodoDefaultsTest.java` 9 处）⇒ 交付基线维持 `.1.3/.16/930` 不变（OJ-DD-14）；930 线 `OtelRail` 实例字段 rootSpan 并发串链缺陷**显式挂账**（`72 §M OJD-52`） |
+> | `agent-solution` | main `12735f553` / common `68fcb1c31` | 标识归一/传播四件套列入可抄清单（本文 §3.7） |
+> | `agent-studio` | develop `ba3826e`（零漂移）/ studio-2.0-1030 `c78f5e7b` | **2.0 线已删 `trace_summary`、目录重构、原生 OTel（tracer_otel.py）** ⇒ `00` R-42 判据仅适用 0.1.x 低码线；2.0 只立项跟踪不施工（`OJD-53`） |
+>
+> **五项裁决汇总见本文 §13 OJ-DD-16**；施工落点 `72 v1.20`（§M OJD-52～55），测试承接为"上游变更子检查"附录（不增 94/135/SP8 正式 ID）。
 
 ---
 
@@ -230,6 +244,19 @@ Application --(OTLP gRPC)--> OTel Collector --(OTLP HTTP)--> Langfuse
 
 ⇒ 结论：**两句都不作废，各自改为标准表述中的一个分句**；"绝对判断作废"与"应写数据面不重叠"两种对立措辞**同时删除**。
 **引用纪律**：此后**只准引用本 `§3.6` 的标准表述**；`71 §3.5④` 与 `00 R-35②` 保留为溯源记录，不得单独摘句。**禁止**再写"数据面不重叠"或"数据面零交集"作为**独立结论句**。
+
+### 3.7 ★ 上游可抄清单与专项对比（2026-10-03 立项，权威见 `00` R-53）
+
+上游七仓中可直接采信（白拿）或须对比后再采纳的实现清单，避免我方重复自造或盲目照抄：
+
+| 项 | 上游出处 | 处置 |
+|---|---|---|
+| semconv 权威钉版 | `jiuwenswarm` `channels/web/frontend/src/features/trajectory/semconv/constants.ts`（OTel 1.60.0 / OTLP 1.11.0 / semconv 1.44.0 / gen-ai revision a685613a…7e7b42 / DSH schema 1） | **直接采信**：BOM/文档引用一律从此处取，不再自拍版本号 |
+| 会话↔日志 join 约定 | `common/log_context.py:15` 的 `NO_SESSION_ID=""` 哨兵 + `span_context.py:480` request-id ContextVar + `observability/diagnosis/evidence.py:30` 以 `openjiuwen.session.id` 为主键 | **直接采信**：与我方 `72 §C2` canonical 主键同形，哨兵语义不再自造 |
+| OTLP/JSON 官方编码器 | `agent-core` dev-stable `openjiuwen/extensions/observability/otlp_codec.py`（`encode_span_to_otlp_json:53`） | **方案 B 立项**（探针级选项，一期默认仍走 Collector 方案 A，见 `00` R-37 与 `72 §D1`） |
+| `agent-solution` 标识归一/传播四件套 | `TraceIdentityFilter`、`TraceContextCarrier`、`SessionIdSpanProcessor`、`W3cTraceContextParser` | **0.5 pd 专项对比**（G3 Java 窗口或 B1 收口后）：产出差异清单再逐项决定采纳或登记不采纳理由；**未对比前不得照抄代码** |
+
+Python 三仓可用性备注：compileall 全绿（1554/2309/445 文件 0 SyntaxError），导入失败项仅缺第三方依赖（faiss、structlog×6、jwt），0 代码错 ⇒ G2 环境矩阵预装依赖清单按此备。
 
 ---
 
@@ -561,3 +588,4 @@ G0~G4 为一期建议范围；G5 维持已裁决的二期；G6 可在可靠事�
 | **OJ-DD-13 / Q-40（已裁决）** | **拆分 Studio 期次**：一期只起原版后端、无 LLM 轨 A、认证 API 导入/执行/评测/源 DB 探针；不构建或启动 Studio 前端。二期生产 DB reader→canonical 查询/UI；Studio 是版本化 DSL 优选载体但非唯一图定义来源 | **2026-09-29 用户确认锁 1 丙、锁 2 轨 A、Studio 纳入一期**；原生前端与生产接入不得以一期探针代签 |
 | **OJ-DD-14** | 当前交付固定 Runtime `0.1.3/Core 0.1.16/930`；`.17/develop` 作为独立兼容迁移，先核 artifact 来源再修 API。`.17` core 会话键补丁不可算 `.16` 已实现 | ★2026-09-30 主人**追认定案**：**继续钉 `.16/930` 为当前交付基线**；上游 `runtime-1.4 × core-0.1.17` 签名不配套（1 处主代码 + 9 处测试）主人已单独提 issue ⇒ 我方不改上游、不为本次升级引入不可构建风险。要用 `.17` 的 `OtelRail:65` 并发修复，须按"独立 `.17` 构建线 + `.16` 兼容分支"另批排期（十处适配清单见 `72 §M OJD-27-R`；留档 `docs/reviews/observability/上游缺陷-runtime-1.4与core-0.1.17签名不配套-20260929.md`）。上游 CI 状态仍未核，本条不外推 |
 | **OJ-DD-15（2026-09-30 已裁决）** | **空 `systemKey` 的语义按 API 调用类型二分，服务端不实现"默认系统"兜底**：**列表/聚合类**（大屏、指标曲线、Trace 列表、会话列表、日志查询、告警列表）空值 = 授权可见系统**全集**，跨系统结果逐行带 `system_key` 且响应回显 `applied_systems`；**详情/深链类**（Trace 详情、会话详情与回放、对象级读取）按**对象级授权**，无权返回 **404 而非 403**（防枚举）并在审计记真实拒绝原因；两类的 `systemKey` 参数**只能收窄、不得扩大**服务端解析的授权集合 | 主人「采纳二分口径」。替代同日首版"一刀切默认拒绝（空值 = 授权默认系统）"，该首版会把大屏与多系统总览锁死在单系统。**权威落 `00` R-41 与 `00 §3` I-14**，契约见 `55 §6`/`§8`（v1.2），施工落点见 `72 §F4`/`§N.2.2`（v1.16）。★附带效果：`TC-QRY-01`（指标查询空值 ⇒ 两系统合并、每行带 `system_key`）重新成立，无需改用例。**遗留挂账**：`applied_systems` 回显与详情越权 404 两条新判据在现有用例集**无对应 ID**，补用例会动 T0 的 133 → 135 基数 ⇒ 待主人单独批准 |
+| **OJ-DD-16（2026-10-03 已裁决）** | **上游七仓变更影响评审的五项裁决**：① 四条口径变动全部采信并同批落文（`00` R-37/R-42 补注 + R-51～R-53）；② Java 交付基线**维持 `.1.3/.16/930`**（OJ-DD-14 不动），930 线 `OtelRail` rootSpan 并发串链缺陷从隐性规避改**显式挂账**，`OJ-JAVA-07`（P0）守门、禁串行冒充通过；③ Python 一期**仍走 Collector（方案 A 默认不变）**，官方 OTLP/JSON 编码器立项为**方案 B 探针**，远程投递未经端到端证实不得切换默认；④ **批准修 BOM 工具**（补 `ls-remote` 远端 tip + `DRIFTED` 标记 + SDK 双处判版），属我方工具、随 B1 后续包实施；⑤ studio-2.0-1030 **只立项跟踪**（BOM 增记状态行 + 上游主线切换/发版即触发重估），不立项施工，一期探针仍钉 develop@ba3826e；solution 四件套列入可抄清单（§3.7）并批准 0.5 pd 专项对比 | 主人委托评审《jiuwen七仓变更影响分析 1003.md》并授权代为决策。上游事实逐项独立复核成立（核验证据见 `00` R-51～R-53）；施工落点 `72 v1.20` OJD-52～55，测试侧以"上游变更子检查"附录承接（不增 94/135/SP8 正式 ID）；本条不改变既有 OJ-DD-1～15 的裁决与 owner |

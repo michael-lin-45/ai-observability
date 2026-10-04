@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, absoluteAppUrl, appPath, assertNoHorizontalOverflow, createE2EUser, createE2ERole, loginAs, openAdminPage, patchJson, postJson, putJson, seedReplaySession } from './auth.setup.mjs';
+import { test, expect, absoluteAppUrl, appPath, assertNoHorizontalOverflow, createE2EUser, createE2ERole, grantSystemScope, loginAs, openAdminPage, patchJson, postJson, putJson, seedReplaySession } from './auth.setup.mjs';
 
-test.describe.configure({ mode: 'serial' });
+// 同一 worker 内按文件顺序跑，共享引导口令轮换；失败不跳过后续用例（不再用 serial 把 003 挡住 004/010）。
 
 test('AUTH-E2E-001/002: anonymous deep link is gated, wrong password is generic, valid admin login is usable', async ({ browser }) => {
   const anonymous = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
@@ -56,41 +56,220 @@ test('AUTH-E2E-001/002: anonymous deep link is gated, wrong password is generic,
   await anonymous.close();
 });
 
-test('AUTH-E2E-003/004/010: viewer menu, direct route/API denial, logout and stale-session denial', async ({ browser }) => {
+const VIEWER_MENU_ALLOW = ['总览大屏', '指标全景', '会话回放', '链路追踪', '日志查询', '指标展示配置'];
+const VIEWER_MENU_DENY = ['告警规则', '系统设置', '指标字典', '用户管理', '角色权限', '安全审计'];
+const VIEWER_ROUTES_ALLOW = [
+  ['/dashboard', 'AI 业务可观测总览'],
+  ['/catalog', '指标全景'],
+  ['/session', '会话回放'],
+  ['/trace', '链路追踪'],
+  ['/logs', '日志查询'],
+  ['/display-config', '指标展示配置'],
+];
+const VIEWER_ROUTES_DENY = [
+  ['/alerts', '/api/v1/alerts/rules'],
+  ['/settings', '/api/v1/settings'],
+  ['/metric-dictionary', '/api/v1/metric-dictionary'],
+  ['/admin/users', '/api/v1/security/users'],
+  ['/admin/roles', '/api/v1/security/roles'],
+  ['/admin/security-audit', '/api/v1/security/audit-events'],
+];
+
+test('AUTH-E2E-003: single-grant VIEWER menu matches the fixed allow and deny lists', async ({ browser }) => {
+  const adminContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
+  const adminPage = await adminContext.newPage();
+  await openAdminPage(adminPage);
+  const viewer = await createE2EUser(adminContext.request, { role: 'VIEWER', prefix: 'task6-viewer-menu' });
+  expect(viewer.response.ok(), await viewer.response.text()).toBeTruthy();
+  const viewerUser = (await viewer.response.json()).data;
+  const grant = await grantSystemScope(adminContext.request, viewerUser.id, 'mbank-demo');
+  expect(grant.ok(), await grant.text()).toBeTruthy();
+
+  const viewerContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
+  const viewerPage = await viewerContext.newPage();
+  const traffic = [];
+  viewerPage.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/')) {
+      traffic.push({ method: request.method(), path: url.pathname });
+    }
+  });
+  await loginAs(viewerPage, viewer.username, viewer.password);
+  await expect(viewerPage.locator('.app-topbar')).toBeVisible();
+  const meResponse = await viewerContext.request.get('/api/v1/auth/me');
+  expect(meResponse.ok(), await meResponse.text()).toBeTruthy();
+  const me = (await meResponse.json()).data;
+  expect(me.username).toBe(viewer.username);
+  expect(me.roles).toContain('VIEWER');
+  expect(me.permissions).toContain('OBS_DISPLAY_CONFIG_READ');
+  expect(me.permissions).not.toContain('OBS_SETTINGS_READ');
+  expect(me.permissions).not.toContain('OBS_USER_READ');
+  await test.info().attach('viewer-me.json', {
+    body: JSON.stringify({
+      username: me.username,
+      roles: me.roles,
+      permissions: me.permissions,
+      readableSystemKeys: me.readableSystemKeys,
+      featureFlags: me.featureFlags,
+    }),
+    contentType: 'application/json',
+  });
+
+  for (const label of VIEWER_MENU_ALLOW) {
+    await expect(menuItem(viewerPage, label)).toHaveCount(1);
+  }
+  if (me.featureFlags?.aiInsights === true) {
+    await expect(menuItem(viewerPage, 'AI 洞察')).toHaveCount(1);
+  } else {
+    await expect(menuItem(viewerPage, 'AI 洞察')).toHaveCount(0);
+  }
+  for (const label of VIEWER_MENU_DENY) {
+    await expect(menuItem(viewerPage, label)).toHaveCount(0);
+  }
+  await test.info().attach('viewer-menu.png', {
+    body: await viewerPage.screenshot(),
+    contentType: 'image/png',
+  });
+  await test.info().attach('viewer-menu-requests.json', {
+    body: JSON.stringify(traffic),
+    contentType: 'application/json',
+  });
+  await viewerContext.close();
+  await adminContext.close();
+});
+
+test('AUTH-E2E-004: VIEWER direct routes and read/write APIs stay inside the fixed oracle', async ({ browser }) => {
+  test.setTimeout(360000);
   const adminContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
   const adminPage = await adminContext.newPage();
   await openAdminPage(adminPage);
   const settingsBeforeResponse = await adminContext.request.get('/api/v1/settings');
   expect(settingsBeforeResponse.ok()).toBeTruthy();
   const settingsBefore = (await settingsBeforeResponse.json()).data;
-  const viewer = await createE2EUser(adminContext.request, { role: 'VIEWER' });
+  const displayBeforeResponse = await adminContext.request.get('/api/v1/display-config');
+  expect(displayBeforeResponse.ok()).toBeTruthy();
+  const displayBefore = (await displayBeforeResponse.json()).data;
+  const viewer = await createE2EUser(adminContext.request, { role: 'VIEWER', prefix: 'task6-viewer-api' });
   expect(viewer.response.ok(), await viewer.response.text()).toBeTruthy();
+  const viewerUser = (await viewer.response.json()).data;
+  const grant = await grantSystemScope(adminContext.request, viewerUser.id, 'mbank-demo');
+  expect(grant.ok(), await grant.text()).toBeTruthy();
+
+  const anonymous = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
+  expect((await anonymous.request.get('/api/v1/sessions')).status()).toBe(401);
+  await anonymous.close();
 
   const viewerContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
   const viewerPage = await viewerContext.newPage();
   await loginAs(viewerPage, viewer.username, viewer.password);
-  await expect(viewerPage.locator('.app-topbar')).toBeVisible();
-  await expect(viewerPage.getByText('管理', { exact: true })).toHaveCount(0);
-  for (const [path, heading] of [
-    ['/dashboard', 'AI 业务可观测总览'],
-    ['/session', '会话回放'],
-    ['/trace', '链路追踪'],
-  ]) {
+  for (const [path, heading] of VIEWER_ROUTES_ALLOW) {
     await viewerPage.goto(absoluteAppUrl(path), { waitUntil: 'domcontentloaded', timeout: 90000 });
     await expect(viewerPage.getByText(heading, { exact: true }).first()).toBeVisible({ timeout: 30000 });
+    await expect(viewerPage.getByRole('heading', { name: '无权访问该页面', exact: true })).toHaveCount(0);
   }
-  await viewerPage.goto(absoluteAppUrl('/settings'), { waitUntil: 'domcontentloaded' });
-  await expect(viewerPage.getByRole('heading', { name: '403 无权访问' })).toBeVisible({ timeout: 30000 });
-  const denied = await patchJson(viewerContext.request, '/api/v1/settings', { redactUserData: true });
-  expect(denied.status()).toBe(403);
+  await expect(viewerPage.getByRole('button', { name: '保存并生效', exact: true })).toHaveCount(0);
+  const displayRead = await viewerContext.request.get('/api/v1/display-config');
+  expect(displayRead.status()).toBe(200);
+
+  for (const [path, sensitiveApi] of VIEWER_ROUTES_DENY) {
+    const hits = [];
+    const onRequest = (request) => {
+      if (new URL(request.url()).pathname === sensitiveApi) hits.push(request.method());
+    };
+    viewerPage.on('request', onRequest);
+    await viewerPage.goto(absoluteAppUrl(path), { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await expect(viewerPage.getByRole('heading', { name: '无权访问该页面', exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(viewerPage.getByText('HTTP 403', { exact: true })).toBeVisible();
+    await viewerPage.reload({ waitUntil: 'domcontentloaded' });
+    await expect(viewerPage.getByRole('heading', { name: '无权访问该页面', exact: true })).toBeVisible({ timeout: 30000 });
+    viewerPage.off('request', onRequest);
+    expect(hits, `${path} must not call ${sensitiveApi}`).toEqual([]);
+  }
+
+  const deniedRead = await viewerContext.request.get('/api/v1/settings');
+  expect(deniedRead.status()).toBe(403);
+  const deniedUsers = await viewerContext.request.get('/api/v1/security/users');
+  expect(deniedUsers.status()).toBe(403);
+  const deniedRules = await viewerContext.request.get('/api/v1/alerts/rules');
+  expect(deniedRules.status()).toBe(403);
+  const deniedWrite = await patchJson(viewerContext.request, '/api/v1/settings', { redactUserData: true });
+  expect(deniedWrite.status()).toBe(403);
+  const deniedDisplayWrite = await putJson(viewerContext.request, '/api/v1/display-config', displayBefore);
+  expect(deniedDisplayWrite.status()).toBe(403);
+  const missingCsrf = await viewerContext.request.patch('/api/v1/settings', { data: { redactUserData: true } });
+  expect(missingCsrf.status()).toBe(403);
+
   const settingsAfterResponse = await adminContext.request.get('/api/v1/settings');
   expect(settingsAfterResponse.ok()).toBeTruthy();
   expect((await settingsAfterResponse.json()).data).toEqual(settingsBefore);
+  const displayAfterResponse = await adminContext.request.get('/api/v1/display-config');
+  expect((await displayAfterResponse.json()).data).toEqual(displayBefore);
+  const audit = await adminContext.request.get(
+    `/api/v1/security/audit-events?actorUsername=${encodeURIComponent(viewer.username)}&action=ACCESS_DENIED&size=20`,
+  );
+  expect(audit.ok(), await audit.text()).toBeTruthy();
+  const auditRows = (await audit.json()).data?.content || [];
+  expect(auditRows.some((row) => row.actorUsername === viewer.username && row.outcome === 'DENIED')).toBeTruthy();
+  await test.info().attach('viewer-api-denial.json', {
+    body: JSON.stringify({
+      settings: deniedRead.status(),
+      users: deniedUsers.status(),
+      rules: deniedRules.status(),
+      settingsWrite: deniedWrite.status(),
+      displayWrite: deniedDisplayWrite.status(),
+      csrf: missingCsrf.status(),
+      auditHits: auditRows.length,
+    }),
+    contentType: 'application/json',
+  });
+  await viewerContext.close();
+  await adminContext.close();
+});
+
+test('AUTH-E2E-010: logout, account switch, and role revocation drop the previous VIEWER session', async ({ browser }) => {
+  const adminContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
+  const adminPage = await adminContext.newPage();
+  const adminLogin = await openAdminPage(adminPage);
+  const viewer = await createE2EUser(adminContext.request, { role: 'VIEWER', prefix: 'task6-viewer-logout' });
+  expect(viewer.response.ok(), await viewer.response.text()).toBeTruthy();
+  const viewerUser = (await viewer.response.json()).data;
+
+  const viewerContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
+  const viewerPage = await viewerContext.newPage();
+  const viewerSession = await loginAs(viewerPage, viewer.username, viewer.password);
+  viewer.password = viewerSession.password;
   await expect(viewerPage.getByRole('button', { name: '退出', exact: true })).toHaveCount(1, { timeout: 5000 });
   await viewerPage.getByRole('button', { name: '退出', exact: true }).click();
   await expect(viewerPage).toHaveURL(new RegExp(`${appPath('/login').replace('/', '\\/')}`));
+  expect((await viewerContext.request.get('/api/v1/auth/me')).status()).toBe(401);
+  expect((await viewerContext.request.get('/api/v1/sessions')).status()).toBe(401);
   await viewerPage.reload();
   await expect(viewerPage.getByRole('heading', { name: '登录管理台' })).toBeVisible();
+
+  await loginAs(viewerPage, adminLogin.username, adminLogin.password);
+  const switched = await viewerContext.request.get('/api/v1/auth/me');
+  expect(switched.ok()).toBeTruthy();
+  expect((await switched.json()).data.username).toBe(adminLogin.username);
+  await viewerPage.getByRole('button', { name: '退出', exact: true }).click();
+  await expect(viewerPage.getByRole('heading', { name: '登录管理台' })).toBeVisible({ timeout: 30000 });
+
+  await loginAs(viewerPage, viewer.username, viewer.password);
+  const logOnly = await createE2ERole(adminContext.request, ['OBS_LOG_READ']);
+  expect(logOnly.response.ok(), await logOnly.response.text()).toBeTruthy();
+  const current = await findAdminUser(adminContext.request, viewer.username);
+  const replaced = await putRoleAssignment(adminContext.request, current.id, [logOnly.code], current.version);
+  expect(replaced.ok(), await replaced.text()).toBeTruthy();
+  expect((await viewerContext.request.get('/api/v1/auth/me')).status()).toBe(401);
+  await viewerPage.reload({ waitUntil: 'domcontentloaded' });
+  await loginAs(viewerPage, viewer.username, viewer.password);
+  const afterRevoke = await viewerContext.request.get('/api/v1/auth/me');
+  expect(afterRevoke.ok(), await afterRevoke.text()).toBeTruthy();
+  const permissions = (await afterRevoke.json()).data.permissions || [];
+  expect(permissions).toContain('OBS_LOG_READ');
+  expect(permissions).not.toContain('OBS_DASHBOARD_READ');
+  await viewerPage.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded' });
+  await expect(viewerPage.getByRole('heading', { name: '无权访问该页面', exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(menuItem(viewerPage, '总览大屏')).toHaveCount(0);
   await viewerContext.close();
   await adminContext.close();
 });
@@ -251,6 +430,11 @@ test('AUTH-E2E-009: changing a role permission revokes the live session and cons
   expect((await context.request.get('/api/v1/alerts/rules')).status()).toBe(403);
   await context.close();
 });
+
+function menuItem(page, label) {
+  // Ant Design 把图标的 accessible name 拼在文案前面，精确名对不上「总览大屏」。
+  return page.getByRole('menuitem', { name: new RegExp(`${label}$`) });
+}
 
 async function putRoleAssignment(request, id, roleCodes, version) {
   return request.put(`/api/v1/security/users/${encodeURIComponent(id)}/roles`, {

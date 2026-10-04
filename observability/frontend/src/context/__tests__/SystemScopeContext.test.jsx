@@ -1,0 +1,279 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { AuthProvider, useAuth } from '../../security/AuthContext';
+import { SystemScopeProvider, useSystemScope, ALL_AUTHORIZED } from '../SystemScopeContext';
+import client, { fetchSessions } from '../../api/client';
+
+/**
+ * L8 共享系统范围（§N.10.1 单元2）状态机契约测试。
+ * 走真实 AuthProvider 链（mock /auth/me），钉住：
+ * me → normalizeUser → SystemScopeProvider 的完整投影，而不是各自单测拼接。
+ */
+const api = vi.hoisted(() => ({
+  getCsrf: vi.fn(),
+  login: vi.fn(),
+  me: vi.fn(),
+  changePassword: vi.fn(),
+  logout: vi.fn(),
+}));
+vi.mock('../../api/security', () => api);
+
+const ALICE = {
+  username: 'alice',
+  permissions: ['OBS_DASHBOARD_READ'],
+  readableSystemKeys: ['mbank-demo', 'crm'],
+  systemScopeRevision: 'rev-1',
+};
+
+const BOB = {
+  username: 'bob',
+  permissions: ['OBS_DASHBOARD_READ'],
+  readableSystemKeys: ['crm'],
+  systemScopeRevision: 'rev-bob',
+};
+
+/** 探针：暴露 Context 关键字段，并提供驱动按钮 */
+function Probe() {
+  const authScope = useSystemScope();
+  const auth = useAuth();
+  const [lastSelect, setLastSelect] = React.useState('(none)');
+  const runSelect = (key) => setLastSelect(String(authScope.selectSystem(key)));
+  return (
+    <div>
+      <output data-testid="mode">{authScope.mode}</output>
+      <output data-testid="selected">{authScope.selectedSystemKey || ''}</output>
+      <output data-testid="keys">{(authScope.readableSystemKeys || []).join(',')}</output>
+      <output data-testid="generation">{authScope.generation}</output>
+      <output data-testid="last-select">{lastSelect}</output>
+      <button onClick={() => runSelect('mbank-demo')}>select-mbank</button>
+      <button onClick={() => runSelect('crm')}>select-crm</button>
+      <button onClick={() => runSelect('not-a-key')}>select-bogus</button>
+      <button onClick={() => runSelect(ALL_AUTHORIZED)}>select-all</button>
+      <button onClick={() => { void authScope.refreshScope(); }}>refresh-scope</button>
+      <button onClick={async () => {
+        const next = await authScope.refreshScope();
+        setLastSelect(`${authScope.snapshotRef.current.mode}:${next.mode}`);
+      }}>refresh-and-read</button>
+      <button onClick={() => { void auth.login('bob', 'fixture-password'); }}>auth-login</button>
+      <button onClick={() => { void auth.logout(); }}>auth-logout</button>
+      <button onClick={() => { void fetchSessions().catch(() => {}); }}>query-forbidden</button>
+    </div>
+  );
+}
+
+function renderScopeChain() {
+  return render(
+    <MemoryRouter>
+      <AuthProvider>
+        <SystemScopeProvider>
+          <Probe />
+        </SystemScopeProvider>
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+}
+
+const mode = () => screen.getByTestId('mode').textContent;
+const selected = () => screen.getByTestId('selected').textContent;
+const keys = () => screen.getByTestId('keys').textContent;
+const generation = () => Number(screen.getByTestId('generation').textContent);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.getCsrf.mockResolvedValue({ token: 'csrf-fixture', headerName: 'X-XSRF-TOKEN' });
+  api.login.mockResolvedValue({});
+  api.logout.mockResolvedValue({});
+});
+
+test('me 携带范围字段：初始化为 all（授权全集），generation 从 1 起', async () => {
+  api.me.mockResolvedValue(ALICE);
+
+  renderScopeChain();
+
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  expect(keys()).toBe('mbank-demo,crm');
+  expect(selected()).toBe('');
+  expect(generation()).toBe(1);
+});
+
+test('me 缺范围字段：进入 loading（系统范围尚未就绪），不沿用旧账户范围', async () => {
+  api.me.mockResolvedValue({ username: 'legacy-user', permissions: ['OBS_DASHBOARD_READ'] });
+
+  renderScopeChain();
+
+  expect(await screen.findByTestId('mode')).toHaveTextContent('loading');
+  expect(keys()).toBe('');
+});
+
+test('readableSystemKeys 类型异常（非数组）：fail closed 按"尚未就绪"处理', async () => {
+  api.me.mockResolvedValue({ ...ALICE, readableSystemKeys: 'mbank-demo' });
+
+  renderScopeChain();
+
+  expect(await screen.findByTestId('mode')).toHaveTextContent('loading');
+});
+
+test('零授权进入 none：不伪装成全集，selectSystem 一律拒绝且不递增 generation', async () => {
+  api.me.mockResolvedValue({ ...ALICE, readableSystemKeys: [], systemScopeRevision: 'rev-0' });
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('none');
+  expect(keys()).toBe('');
+
+  fireEvent.click(screen.getByText('select-all'));
+  expect(screen.getByTestId('last-select').textContent).toBe('false');
+  expect(mode()).toBe('none');
+  expect(generation()).toBe(1);
+});
+
+test('selectSystem 仅接受 ALL_AUTHORIZED 或可见 key；真实切换递增 generation，重复选择不递增', async () => {
+  api.me.mockResolvedValue(ALICE);
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  expect(generation()).toBe(1);
+
+  // 非法 key 被拒绝
+  fireEvent.click(screen.getByText('select-bogus'));
+  expect(screen.getByTestId('last-select').textContent).toBe('false');
+  expect(mode()).toBe('all');
+  expect(generation()).toBe(1);
+
+  // 可见 key：进入 single，generation 递增
+  fireEvent.click(screen.getByText('select-mbank'));
+  expect(screen.getByTestId('last-select').textContent).toBe('true');
+  expect(mode()).toBe('single');
+  expect(selected()).toBe('mbank-demo');
+  expect(generation()).toBe(2);
+
+  // 重复选择同一系统：幂等，不额外失效
+  fireEvent.click(screen.getByText('select-mbank'));
+  expect(screen.getByTestId('last-select').textContent).toBe('true');
+  expect(mode()).toBe('single');
+  expect(generation()).toBe(2);
+
+  // 切回全集
+  fireEvent.click(screen.getByText('select-all'));
+  expect(screen.getByTestId('last-select').textContent).toBe('true');
+  expect(mode()).toBe('all');
+  expect(selected()).toBe('');
+  expect(generation()).toBe(3);
+});
+
+test('切换账号：旧选中系统不可见进入 selection-required，不自动扩大为全集，可显式改选', async () => {
+  api.me.mockResolvedValueOnce(ALICE).mockResolvedValueOnce(BOB);
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+
+  fireEvent.click(screen.getByText('select-mbank'));
+  expect(mode()).toBe('single');
+  const generationBeforeSwitch = generation();
+
+  // bob 只剩 crm 授权：mbank-demo 不可见
+  fireEvent.click(screen.getByText('auth-login'));
+  expect(await screen.findByText('selection-required')).toBeInTheDocument();
+  expect(selected()).toBe('mbank-demo');
+  expect(generation()).toBe(generationBeforeSwitch + 1);
+
+  // 显式改选可见系统；显式选全集也允许，但不允许静默扩权
+  fireEvent.click(screen.getByText('select-crm'));
+  expect(screen.getByTestId('last-select').textContent).toBe('true');
+  expect(mode()).toBe('single');
+  expect(selected()).toBe('crm');
+  expect(generation()).toBe(generationBeforeSwitch + 2);
+});
+
+test('范围 revision 变化（授权集合变化）：选中仍可见保持 single，generation 递增', async () => {
+  const ALICE_V2 = {
+    ...ALICE,
+    readableSystemKeys: ['mbank-demo', 'crm', 'ops'],
+    systemScopeRevision: 'rev-2',
+  };
+  api.me.mockResolvedValueOnce(ALICE).mockResolvedValueOnce(ALICE_V2);
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  fireEvent.click(screen.getByText('select-mbank'));
+  expect(mode()).toBe('single');
+  const generationBeforeRefresh = generation();
+
+  fireEvent.click(screen.getByText('refresh-scope'));
+  await screen.findByText('mbank-demo,crm,ops');
+  expect(mode()).toBe('single');
+  expect(selected()).toBe('mbank-demo');
+  expect(generation()).toBe(generationBeforeRefresh + 1);
+});
+
+test('内容相同的重复 me 刷新：identity 不变则 generation 不递增（查询不被无效失效）', async () => {
+  api.me.mockResolvedValue(ALICE);
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  expect(generation()).toBe(1);
+
+  fireEvent.click(screen.getByText('refresh-scope'));
+  // 确定性等待第二次 me 完成并被消费
+  await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
+  expect(mode()).toBe('all');
+  expect(generation()).toBe(1);
+});
+
+test('退出登录：范围清空进入 none，generation 递增使旧代查询失效', async () => {
+  api.me.mockResolvedValue(ALICE);
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+
+  fireEvent.click(screen.getByText('auth-logout'));
+  expect(await screen.findByText('none')).toBeInTheDocument();
+  expect(keys()).toBe('');
+  expect(selected()).toBe('');
+  expect(generation()).toBe(2);
+});
+
+test('刷新 me 在重渲染前就把撤销后的快照交给进行中的查询', async () => {
+  api.me.mockResolvedValueOnce(ALICE).mockResolvedValueOnce({
+    ...ALICE, readableSystemKeys: ['crm'], systemScopeRevision: 'rev-revoked',
+  });
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  fireEvent.click(screen.getByText('select-mbank'));
+  fireEvent.click(screen.getByText('refresh-and-read'));
+  expect(await screen.findByTestId('last-select')).toHaveTextContent('selection-required:selection-required');
+});
+
+test('窗口重新聚焦拉取授权：撤销当前选择后停在 selection-required，不自动扩大', async () => {
+  api.me.mockResolvedValueOnce(ALICE).mockResolvedValueOnce({
+    ...ALICE, readableSystemKeys: ['crm'], systemScopeRevision: 'rev-revoked',
+  });
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  fireEvent.click(screen.getByText('select-mbank'));
+  fireEvent(window, new Event('focus'));
+  await waitFor(() => expect(mode()).toBe('selection-required'));
+  expect(keys()).toBe('crm');
+  expect(selected()).toBe('mbank-demo');
+});
+
+test('业务查询403刷新me并清空已撤销范围，但不伪装为退出登录', async () => {
+  api.me.mockResolvedValueOnce(ALICE).mockResolvedValueOnce({
+    ...ALICE, readableSystemKeys: [], systemScopeRevision: 'rev-none',
+  });
+  const oldAdapter = client.defaults.adapter;
+  client.defaults.adapter = async (config) => {
+    throw Object.assign(new Error('forbidden'), { config, response: { status: 403, data: { code: 403001 } } });
+  };
+  try {
+    renderScopeChain();
+    expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+    fireEvent.click(screen.getByText('query-forbidden'));
+    await waitFor(() => expect(mode()).toBe('none'));
+    expect(keys()).toBe('');
+    expect(generation()).toBe(2);
+  } finally {
+    client.defaults.adapter = oldAdapter;
+  }
+});

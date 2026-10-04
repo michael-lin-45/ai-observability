@@ -47,6 +47,9 @@ class MetricsQueryControllerSystemScopeTest {
     private final MetricsQueryService service = mock(MetricsQueryService.class);
     private final SystemScopeService scopeService = mock(SystemScopeService.class);
 
+    @org.junit.jupiter.api.BeforeEach
+    void defaultBoundaryRefusesZeroGrant() { grant(); }
+
     @Test
     void anOmittedSystemKeyReadsTheWholeAuthorizedRangeAndEchoesIt() {
         grant(GRANTED_A, GRANTED_B);
@@ -156,8 +159,7 @@ class MetricsQueryControllerSystemScopeTest {
         // The cast selects the CurrentUserPrincipal overload; an untyped any() would be ambiguous
         // against the AuthUser overload and would also keep matching the null principal this
         // fixture hands to the controller.
-        when(scopeService.visibleSystemKeys((CurrentUserPrincipal) any()))
-                .thenReturn(Set.of(systemKeys));
+        com.observability.security.ScopeBoundaryFixture.grant(scopeService, systemKeys);
     }
 
     private MetricsQueryController controller() {

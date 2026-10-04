@@ -278,11 +278,7 @@ public class MetricsQueryController {
     private List<String> authorizedSystems(
             String requestedSystemKey,
             com.observability.security.CurrentUserPrincipal principal) {
-        List<String> readable = new com.observability.security.SystemQueryScope(
-                requestedSystemKey, systemScopeService.visibleSystemKeys(principal))
-                .readableSystemKeys();
-        if(readable.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
-        return readable;
+        return systemScopeService.requireReadableSystems(requestedSystemKey, principal);
     }
 
     private ApiResponse<MetricQueryResult> withQueryMeta(

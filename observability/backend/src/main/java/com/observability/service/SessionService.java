@@ -13,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -33,16 +34,13 @@ public class SessionService {
     private final SessionRepository sessionRepository;
     private final SessionTurnRepository sessionTurnRepository;
     private final SpanRepository spanRepository;
-    private final RedisMetricsService redisMetricsService;
 
     public SessionService(SessionRepository sessionRepository,
                           SessionTurnRepository sessionTurnRepository,
-                          SpanRepository spanRepository,
-                          RedisMetricsService redisMetricsService) {
+                          SpanRepository spanRepository) {
         this.sessionRepository = sessionRepository;
         this.sessionTurnRepository = sessionTurnRepository;
         this.spanRepository = spanRepository;
-        this.redisMetricsService = redisMetricsService;
     }
 
     /**
@@ -124,22 +122,20 @@ public class SessionService {
         long totalElements = pageResult.getTotalElements();
         int totalPages = pageResult.getTotalPages();
 
-        // 批量加载 token（仅当前页切片）
-        Map<String, Long> sessionTokenMap = new HashMap<>();
+        // B1-R05：token 按 **复合身份**（systemKey+producer+sessionId）汇总 —— 裸 sessionId 可跨
+        // 系统/跨 producer 合法碰撞，按裸 id 汇总会把别的身份的 token 并进行这一行。
+        List<Map<String, Object>> content = new ArrayList<>();
         for (Session s : pageSlice) {
-            long totalTokens = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(s.getSessionId())
+            long totalTokens = sessionTurnRepository
+                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                            s.getSystemKey(), s.getProducer(), s.getSessionId())
                     .stream()
                     .mapToLong(t -> t.getTokens() != null ? t.getTokens() : 0)
                     .sum();
             if (totalTokens == 0) {
-                totalTokens = sumTokensFromSpans(s.getSessionId());
+                totalTokens = sumTokensFromSpans(s);
             }
-            sessionTokenMap.put(s.getSessionId(), totalTokens);
-        }
-
-        List<Map<String, Object>> content = new ArrayList<>();
-        for (Session s : pageSlice) {
-            content.add(toSessionListVO(s, sessionTokenMap.get(s.getSessionId())));
+            content.add(toSessionListVO(s, totalTokens));
         }
 
         return Map.of(
@@ -151,49 +147,138 @@ public class SessionService {
         );
     }
 
+    // ── L-3 deep link resolution (§N.7.1): precise triple read or legacy bare-id resolution ──
+
+    /** Resolution outcome for a session read by bare id or by the precise triple. */
+    public enum SessionResolutionStatus {
+        FOUND, NOT_FOUND, AMBIGUOUS
+    }
+
+    /** One authorized candidate for an ambiguous bare session id; never leaks another domain. */
+    public record SessionCandidate(String systemKey, String producer, String sessionId,
+                                    String displayName, String canonicalUrl) {
+    }
+
     /**
-     * Detail read for the web layer: the row must belong to the caller's authorized range.
-     *
-     * <p>Denial and absence return the same observable shape so a traceId-like session id cannot be
-     * enumerated, while {@code deniedSystemKey} stays available for the audit trail (I-10). Multiple
-     * readable rows for one bare session id are collapsed to the newest and reported as ambiguous,
-     * which is what {@code OJ-IDENT-05/06} will turn into a 409 candidate list.
+     * Three-state read outcome: FOUND (detail + canonicalUrl inside), NOT_FOUND (same shape for
+     * missing and unauthorized, deniedSystemKey only feeds the audit trail), AMBIGUOUS
+     * (authorized candidates only, no newest-wins pick).
      */
-    public SessionDetailAccess findSessionDetailForRead(String sessionId,
-                                                       com.observability.security.SystemQueryScope scope) {
+    public record SessionDetailResolution(SessionResolutionStatus status,
+                                          Map<String, Object> detail,
+                                          String deniedSystemKey,
+                                          java.util.List<SessionCandidate> candidates) {
+
+        public static SessionDetailResolution found(Map<String, Object> detail) {
+            return new SessionDetailResolution(SessionResolutionStatus.FOUND, detail, null, List.of());
+        }
+
+        public static SessionDetailResolution notFound(String deniedSystemKey) {
+            return new SessionDetailResolution(SessionResolutionStatus.NOT_FOUND, null, deniedSystemKey, List.of());
+        }
+
+        public static SessionDetailResolution ambiguous(java.util.List<SessionCandidate> candidates) {
+            return new SessionDetailResolution(SessionResolutionStatus.AMBIGUOUS, null, null, candidates);
+        }
+    }
+
+    /**
+     * Resolve one session for reading: both systemKey and producer given means a precise triple
+     * read; both absent means the legacy bare-id resolution (0/1/many authorized hits); exactly
+     * one of them is a real 400, no silent producer defaulting (§N.7.1).
+     */
+    public SessionDetailResolution resolveSessionForRead(String sessionId, String systemKey, String producer,
+                                                         com.observability.security.SystemQueryScope scope) {
+        String trimmedSystemKey = trimToNull(systemKey);
+        String trimmedProducer = trimToNull(producer);
+        if ((trimmedSystemKey == null) != (trimmedProducer == null)) {
+            throw new IllegalArgumentException(
+                    "systemKey and producer must be provided together for a precise session read");
+        }
         List<String> readable = scope.readableSystemKeys();
+
+        if (trimmedSystemKey != null) {
+            // 精确三元组：授权不足与不存在同形 NOT_FOUND，被拒系统只进审计通道
+            if (!readable.contains(trimmedSystemKey)) {
+                return SessionDetailResolution.notFound(trimmedSystemKey);
+            }
+            return sessionRepository
+                    .findBySystemKeyAndProducerAndSessionId(trimmedSystemKey, trimmedProducer, sessionId)
+                    .map(row -> SessionDetailResolution.found(withCanonical(getSessionDetail(row))))
+                    .orElseGet(() -> SessionDetailResolution.notFound(null));
+        }
+
+        // 旧兼容裸 id 解析：0/1/多命中
         List<Session> candidates = sessionId == null
                 ? List.of() : sessionRepository.findBySessionIdIn(List.of(sessionId));
         if (candidates.isEmpty()) {
-            return SessionDetailAccess.notFound(null);
+            return SessionDetailResolution.notFound(null);
         }
         List<Session> allowed = candidates.stream()
                 .filter(row -> readable.contains(row.getSystemKey()))
                 .toList();
         if (allowed.isEmpty()) {
-            return SessionDetailAccess.notFound(candidates.get(0).getSystemKey());
+            return SessionDetailResolution.notFound(candidates.get(0).getSystemKey());
         }
-        Session chosen = allowed.stream()
-                .filter(row -> row.getStartTime() != null)
-                .max(java.util.Comparator.comparing(Session::getStartTime))
-                .orElse(allowed.get(0));
-        return SessionDetailAccess.found(getSessionDetail(chosen), allowed.size() > 1);
+        if (allowed.size() == 1) {
+            return SessionDetailResolution.found(withCanonical(getSessionDetail(allowed.get(0))));
+        }
+        List<SessionCandidate> resolvedCandidates = allowed.stream()
+                .sorted(java.util.Comparator
+                        .comparing(Session::getSystemKey, Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(row -> orUnknown(row.getProducer())))
+                .map(row -> new SessionCandidate(
+                        row.getSystemKey(),
+                        orUnknown(row.getProducer()),
+                        row.getSessionId(),
+                        displayNameOf(row),
+                        canonicalSessionUrl(row.getSystemKey(), row.getProducer(), row.getSessionId())))
+                .toList();
+        return SessionDetailResolution.ambiguous(resolvedCandidates);
     }
 
-    /** Detail read outcome: payload plus the system that caused a refusal, if any. */
-    public record SessionDetailAccess(Map<String, Object> detail, String deniedSystemKey, boolean ambiguous) {
+    /** Same-origin canonical URL of a session deep link: /obs/session?sessionId=..&systemKey=..&producer=.. */
+    public static String canonicalSessionUrl(String systemKey, String producer, String sessionId) {
+        return "/obs/session?sessionId=" + urlEncode(sessionId)
+                + "&systemKey=" + urlEncode(systemKey)
+                + "&producer=" + urlEncode(orUnknown(producer));
+    }
 
-        public static SessionDetailAccess found(Map<String, Object> detail, boolean ambiguous) {
-            return new SessionDetailAccess(detail, null, ambiguous);
+    private static Map<String, Object> withCanonical(Map<String, Object> detail) {
+        if (detail != null) {
+            detail.put("canonicalUrl", canonicalSessionUrl(
+                    String.valueOf(detail.get("systemKey")),
+                    String.valueOf(detail.get("producer")),
+                    String.valueOf(detail.get("sessionId"))));
         }
+        return detail;
+    }
 
-        public static SessionDetailAccess notFound(String deniedSystemKey) {
-            return new SessionDetailAccess(null, deniedSystemKey, false);
+    private static String displayNameOf(Session row) {
+        if (row.getUserId() != null && !row.getUserId().isBlank()) {
+            return row.getUserId();
         }
+        return row.getSessionId();
+    }
 
-        public boolean isFound() {
-            return detail != null;
+    private static String urlEncode(String value) {
+        if (value == null) {
+            return "";
         }
+        return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    /** B1-R05：旧行 producer 可能为 NULL —— 读路径统一按 unknown 规范化，不猜归属。 */
+    static String orUnknown(String producer) {
+        return producer == null || producer.isBlank() ? "unknown" : producer;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /**
@@ -222,202 +307,9 @@ public class SessionService {
     }
 
     // ── Upsert (Session Bridge) ──
-
-    /**
-     * 接收主应用桥接的会话数据，对 sessions 表做 upsert（同 sessionId 覆盖写）
-     */
-    @SuppressWarnings("unchecked")
-    public void upsertSession(Map<String, Object> body) {
-        String sessionId = (String) body.get("sessionId");
-        if (sessionId != null) sessionId = sessionId.trim();
-        if (sessionId == null || sessionId.isBlank()) {
-            log.warn("[SessionBridge] upsertSession: sessionId is empty");
-            return;
-        }
-
-        Session session = sessionRepository.findBySessionId(sessionId).orElse(null);
-        Instant now = Instant.now();
-
-        if (session == null) {
-            session = new Session();
-            session.setSessionId(sessionId);
-            session.setStartTime(now);
-            session.setTurnCount(0);
-            session.setChannel("chat");
-        }
-
-        // Preserve the channel carried by the Session Bridge (APP, miniprogram,
-        // mobile_bank, ...).  The old implementation silently reset every new
-        // session to the generic "chat" label, making channel filters and replay
-        // dimensions inaccurate.
-        String channel = str(body.get("channel"), null);
-        if (channel != null && !channel.isBlank()) {
-            session.setChannel(channel.trim());
-        }
-
-        // 更新元信息
-        String userId = (String) body.getOrDefault("userId", extractUserId(sessionId));
-        session.setUserId(userId);
-
-        // 实时指标：DAU（按 userId 去重，幂等）+ 在线用户（5 分钟滑动窗口）
-        if (!"unknown".equals(userId)) {
-            redisMetricsService.recordDauUser(userId);
-            redisMetricsService.recordOnlineUser(userId);
-        }
-
-        // 累计轮次
-        Integer turnCount = session.getTurnCount();
-        session.setTurnCount(turnCount != null ? turnCount + 1 : 1);
-
-        // 追加意图流：优先使用显式传入的 intentFlow，否则按 intent 追加
-        String intentFlowIn = (String) body.get("intentFlow");
-        if (intentFlowIn != null && !intentFlowIn.isBlank()) {
-            session.setIntentFlow(intentFlowIn);
-        } else {
-            String intent = (String) body.getOrDefault("intent", "UNKNOWN");
-            String flow = session.getIntentFlow();
-            session.setIntentFlow(flow != null ? flow + " → " + intent : intent);
-        }
-
-        // 待定项 B：reRoute 原报文透传。reRouted / originalQuery 透传，仅落 rerouteTriggered 标记；
-        // originalQuery 按设计 §6.2 不新增列（仅透传，回填原始 query），故不持久化。
-        Boolean reRouted = toBoolean(body.get("reRouted"));
-        String originalQuery = (String) body.get("originalQuery");
-        boolean sessionReroute = Boolean.TRUE.equals(reRouted);
-        if (originalQuery != null && !originalQuery.isBlank()) {
-            log.debug("[SessionBridge] reRoute originalQuery present: sessionId={}", sessionId);
-        }
-
-        // 更新状态
-        String status = (String) body.getOrDefault("status", "active");
-        session.setStatus(status);
-
-        session.setEndTime(now);
-        if (session.getStartTime() != null) {
-            session.setDurationSeconds(now.getEpochSecond() - session.getStartTime().getEpochSecond());
-        }
-
-        // 累计 tokens
-        Object tokensObj = body.get("tokens");
-        long tokens = tokensObj instanceof Number ? ((Number) tokensObj).longValue() : 0L;
-        Long existing = session.getTotalTokens();
-        session.setTotalTokens(existing != null ? existing + tokens : tokens);
-
-        sessionRepository.save(session);
-
-        // 构建 turns：优先使用 body.turns 数组（QA 测试 / 未来桥接约定），
-        // 否则从顶层字段构造单轮（兼容 Core SessionBridge 既有调用）。
-        List<Map<String, Object>> turns = toMapList(body.get("turns"));
-        if (turns.isEmpty()) {
-            turns = List.of(singleTurnFromBody(body));
-        }
-
-        boolean anyTurnReroute = false;
-        for (Map<String, Object> t : turns) {
-            Boolean tReroute = toBoolean(t.get("rerouteTriggered"));
-            if (Boolean.TRUE.equals(tReroute)) anyTurnReroute = true;
-
-            SessionTurn turn = new SessionTurn();
-            turn.setSessionId(sessionId);
-            turn.setTurnId(str(t.get("turnId"), "turn-" + session.getTurnCount()));
-            turn.setSequenceNo(toLong(t.get("sequenceNo") != null ? t.get("sequenceNo") : t.get("sequence")));
-            turn.setTurnNumber(session.getTurnCount());
-            turn.setUserMessage(str(t.get("userMessage"), str(t.get("userInput"), "")));
-            turn.setAiResponse(str(t.get("aiResponse"), ""));
-            turn.setIntent(str(t.get("intent"), "UNKNOWN"));
-            turn.setAgentPath(str(t.get("agentPath"), ""));
-            turn.setConfidence(toDouble(t.get("confidence")));
-            turn.setDurationMs(toLong(t.get("durationMs")));
-            turn.setTokens(toLong(t.get("tokens")).intValue());
-            turn.setTraceId(str(t.get("traceId"), ""));
-            turn.setGraphRunId(str(t.get("graphRunId"), null));
-            turn.setPayloadRef(str(t.get("payloadRef"), null));
-            turn.setPayloadAvailable(Boolean.TRUE.equals(toBoolean(t.get("payloadAvailable"))));
-            turn.setStatus(str(t.get("status"), status));
-            turn.setRerouteTriggered(Boolean.TRUE.equals(tReroute));
-            turn.setTimestamp(now);
-            sessionTurnRepository.save(turn);
-        }
-
-        // 会话级 reroute 标记：任意来源为真即标记
-        session.setRerouteTriggered(sessionReroute || anyTurnReroute);
-        sessionRepository.save(session);
-
-        log.info("[SessionBridge] Upserted session: sessionId={}, turn={}, status={}, reRouted={}",
-                sessionId, session.getTurnCount(), status,
-                Boolean.TRUE.equals(session.getRerouteTriggered()));
-    }
-
-    /** 从顶层 body 字段构造单轮（兼容 Core SessionBridge 既有调用约定） */
-    private Map<String, Object> singleTurnFromBody(Map<String, Object> body) {
-        Map<String, Object> t = new LinkedHashMap<>();
-        t.put("userMessage", body.getOrDefault("userInput", ""));
-        t.put("aiResponse", body.getOrDefault("aiResponse", ""));
-        t.put("intent", body.getOrDefault("intent", "UNKNOWN"));
-        t.put("agentPath", body.getOrDefault("agentPath", ""));
-        t.put("confidence", body.get("confidence"));
-        t.put("durationMs", body.get("durationMs"));
-        t.put("tokens", body.get("tokens"));
-        t.put("traceId", body.get("traceId"));
-        t.put("status", body.getOrDefault("status", "active"));
-        t.put("rerouteTriggered", body.get("reRouted"));
-        return t;
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> toMapList(Object obj) {
-        if (obj instanceof List<?> list) {
-            List<Map<String, Object>> result = new ArrayList<>();
-            for (Object o : list) {
-                if (o instanceof Map<?, ?> m) {
-                    result.add((Map<String, Object>) m);
-                }
-            }
-            return result;
-        }
-        return List.of();
-    }
-
-    private Boolean toBoolean(Object obj) {
-        if (obj instanceof Boolean b) return b;
-        if (obj instanceof Number n) return n.intValue() != 0;
-        if (obj instanceof String s) return "true".equalsIgnoreCase(s) || "1".equals(s);
-        return null;
-    }
-
-    private String str(Object obj, String def) {
-        return obj != null ? obj.toString() : def;
-    }
-
-    private Double toDouble(Object obj) {
-        if (obj instanceof Number n) return n.doubleValue();
-        if (obj instanceof String s && !s.isBlank()) {
-            try {
-                return Double.parseDouble(s);
-            } catch (Exception e) {
-                return 0.0;
-            }
-        }
-        return 0.0;
-    }
-
-    private Long toLong(Object obj) {
-        if (obj instanceof Number n) return n.longValue();
-        if (obj instanceof String s && !s.isBlank()) {
-            try {
-                return Long.parseLong(s);
-            } catch (Exception e) {
-                return 0L;
-            }
-        }
-        return 0L;
-    }
-
-    private String extractUserId(String sessionId) {
-        if (sessionId == null) return "unknown";
-        int dash = sessionId.lastIndexOf('-');
-        return dash > 0 ? sessionId.substring(0, dash) : sessionId;
-    }
+    // 旧 flat-map upsert 第二投影写路径已按 §N.10.2 删除：POST /api/v1/sessions 现在是
+    // LegacySessionBridgeService 的受控兼容入口，唯一写入走 SessionEventIngestService →
+    // SessionMaterializer 的可靠事件投影；不再有裸 sessionId 覆盖写、turn 直写或 Redis 副指标直写。
 
     // ── VO Builders ──
 
@@ -431,6 +323,7 @@ public class SessionService {
 
         vo.put("sessionId", s.getSessionId());
         vo.put("systemKey", s.getSystemKey());
+        vo.put("producer", orUnknown(s.getProducer()));
         vo.put("userId", s.getUserId());
         vo.put("channel", s.getChannel());
         vo.put("turnCount", s.getTurnCount());
@@ -460,7 +353,7 @@ public class SessionService {
             vo.put("domainSwitches", 0);
         }
         // 执行智能体：每轮最终 L2 业务名（无 L2 则 L1），连续相同折叠交由前端 dedupAgents
-        vo.put("agents", buildExecutingAgents(s.getSessionId()));
+        vo.put("agents", buildExecutingAgents(s));
 
         return vo;
     }
@@ -472,17 +365,22 @@ public class SessionService {
      *   - 否则（CHAT/UNKNOWN 等，未到达 L2）→ 显示 "L1"（代表意图识别/路由异常）
      * - 与 Session.intentFlow（原始意图流）区分：intentFlow 用于意图统计，
      *   本列表用于展示每轮实际执行的智能体，连续相同由前端 dedupAgents 折叠。
+     * - B1-R05：turn 按 **复合身份** 取数 —— 裸 sessionId 撞 id 时不得把别的身份的
+     *   执行智能体混进这一行。
      */
-    private List<String> buildExecutingAgents(String sessionId) {
+    private List<String> buildExecutingAgents(Session session) {
         List<String> exec = new ArrayList<>();
         try {
-            List<SessionTurn> turns = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(sessionId);
+            List<SessionTurn> turns = sessionTurnRepository
+                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                            session.getSystemKey(), session.getProducer(), session.getSessionId());
             for (var t : turns) {
                 String intent = t.getIntent();
                 exec.add(isBusinessDomain(intent) ? intent : "L1");
             }
         } catch (Exception e) {
-            log.debug("[Session] Failed to build executing agents for sessionId={}: {}", sessionId, e.getMessage());
+            log.debug("[Session] Failed to build executing agents for sessionId={}: {}",
+                    session.getSessionId(), e.getMessage());
         }
         return exec;
     }
@@ -501,17 +399,20 @@ public class SessionService {
                 : (s.getDurationSeconds() != null ? s.getDurationSeconds() * 1000 : 0);
         Long tokenVal = s.getTotalTokens() != null ? s.getTotalTokens() : 0;
         if (tokenVal == 0) {
-            tokenVal = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(s.getSessionId())
+            tokenVal = sessionTurnRepository
+                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                            s.getSystemKey(), s.getProducer(), s.getSessionId())
                     .stream()
                     .mapToLong(t -> t.getTokens() != null ? t.getTokens() : 0)
                     .sum();
         }
         if (tokenVal == 0) {
-            tokenVal = sumTokensFromSpans(s.getSessionId());
+            tokenVal = sumTokensFromSpans(s);
         }
 
         vo.put("sessionId", s.getSessionId());
         vo.put("systemKey", s.getSystemKey());
+        vo.put("producer", orUnknown(s.getProducer()));
         vo.put("userId", s.getUserId());
         vo.put("channel", s.getChannel());
         vo.put("turnCount", s.getTurnCount());
@@ -674,12 +575,15 @@ public class SessionService {
 
     /**
      * Sum token consumption from span attributes for a session.
-     * Collects all traceIds from session_turns, then sums ai.token.system/context/output
-     * from all spans matching those traceIds.
+     * Collects all traceIds from the session's **own composite identity** turns, then sums
+     * ai.token.system/context/output from all spans matching those traceIds. B1-R05: never by
+     * bare sessionId — a colliding identity's traces must not contribute tokens here.
      */
-    private long sumTokensFromSpans(String sessionId) {
+    private long sumTokensFromSpans(Session session) {
         try {
-            var turns = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(sessionId);
+            var turns = sessionTurnRepository
+                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                            session.getSystemKey(), session.getProducer(), session.getSessionId());
             if (turns == null || turns.isEmpty()) return 0;
 
             List<String> traceIds = new ArrayList<>();
@@ -703,7 +607,8 @@ public class SessionService {
             }
             return total;
         } catch (Exception e) {
-            log.debug("[SessionService] Failed to sum tokens from spans for session {}: {}", sessionId, e.getMessage());
+            log.debug("[SessionService] Failed to sum tokens from spans for session {}: {}",
+                    session.getSessionId(), e.getMessage());
             return 0;
         }
     }

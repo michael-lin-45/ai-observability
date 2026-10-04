@@ -29,6 +29,10 @@ import static org.mockito.Mockito.when;
 
 class InsightProvenanceTest {
 
+    /** B1-R03：证据查询显式携带授权范围（mock 的 metrics 不区分 grantedSystemKeys）。 */
+    private static final InsightScopeContext SCOPE =
+            InsightScopeContext.of(List.of("L0-DomainRouter"), "authv-prov");
+
     @Test
     @SuppressWarnings("unchecked")
     void everyMetricInsightContainsEvidenceAndOnlyAvailableSourcesBecomeNumericFacts() {
@@ -47,7 +51,7 @@ class InsightProvenanceTest {
         InsightsEngineService engine = engine(metrics);
         engine.configureInsightEvidence(evidence);
 
-        List<Map<String, Object>> cards = engine.analyzePerformance();
+        List<Map<String, Object>> cards = engine.analyzePerformance(SCOPE);
 
         assertThat(cards).hasSize(3);
         for (Map<String, Object> card : cards) {

@@ -46,7 +46,7 @@ test('loads a deep-linked Trace detail without waiting for the list request', as
   render(<TraceExplorerPage />);
 
   await waitFor(() => expect(api.fetchTraces).toHaveBeenCalled());
-  await waitFor(() => expect(api.fetchTraceDetail).toHaveBeenCalledWith('trace-1'), { timeout: 200 });
+  await waitFor(() => expect(api.fetchTraceDetail).toHaveBeenCalledWith('trace-1', { signal: expect.any(AbortSignal) }), { timeout: 200 });
 
   resolveList({ content: [{ traceId: 'trace-1' }], totalElements: 1 });
   expect(await screen.findByTestId('trace-drawer')).toBeInTheDocument();
@@ -111,7 +111,7 @@ test('preserves a Trace filter entered manually when closing its detail', async 
   expect(window.location.search).toBe('');
 });
 
-test('does not issue duplicate list requests during a StrictMode mount replay', async () => {
+test('StrictMode mount replay cancels the rehearsal request and leaves one active list query', async () => {
   window.history.replaceState(null, '', '/trace');
   api.fetchTraces.mockResolvedValue({ content: [], totalElements: 0 });
 
@@ -122,5 +122,6 @@ test('does not issue duplicate list requests during a StrictMode mount replay', 
   );
 
   await waitFor(() => expect(api.fetchTraces).toHaveBeenCalled());
-  expect(api.fetchTraces).toHaveBeenCalledTimes(1);
+  expect(api.fetchTraces.mock.calls.filter(([params]) => !params.signal.aborted)).toHaveLength(1);
+  await waitFor(() => expect(screen.queryByText('加载中...')).toBeNull());
 });

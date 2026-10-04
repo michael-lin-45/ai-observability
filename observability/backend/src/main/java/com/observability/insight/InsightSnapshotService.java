@@ -1,12 +1,10 @@
 package com.observability.insight;
 
-import com.observability.ingest.SystemDirectory;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryResult;
-import com.observability.metrics.MetricSystemScopes;
 import com.observability.metrics.MetricThresholdStatus;
 import com.observability.service.MetricsQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,14 +60,6 @@ public class InsightSnapshotService {
     private final InsightSnapshotCache cache;
 
     /**
-     * Optional so the unit tests that build this service with a stubbed metric service keep
-     * working. A missing directory resolves the machine range to empty, which reads nothing rather
-     * than reading every system (R-41, I-14).
-     */
-    @Autowired(required = false)
-    private SystemDirectory systemDirectory;
-
-    /**
      * ★ 生产构造器**必须显式标注 `@Autowired`**：本类有多个构造器（生产 3 参、测试 4 参带 Clock），
      *   Spring 仅在「恰好一个构造器」时才自动选定。缺此注解时容器抛
      *   `NoSuchMethodException: <init>()` / `No default constructor found`，
@@ -105,40 +95,41 @@ public class InsightSnapshotService {
     }
 
     /**
-     * 生产入口：**经过共享缓存**（设计 §4.1）。
+     * 生产入口：**经过共享缓存**（设计 §4.1；B1-R03 带显式授权范围）。
      *
      * ★ 键一次算好、`now` 一次取好：若分别调用 `clock.instant()`，跨 5 分钟边界时
      *   「用来算键的窗口」与「真正算出来的窗口」会不同 ⇒ 把 B 窗口的快照挂在 A 窗口的键上，
      *   下一个请求命中后拿到一个与信封不符的快照。这类错误在页面上表现为「偶尔数值差一格」，
      *   极难复现。
      */
-    public InsightSnapshot build(String range) {
+    public InsightSnapshot build(String range, InsightScopeContext scope) {
         Instant now = clock.instant();
         InsightWindow window = InsightWindow.of(range, now);
-        return cache.resolve(cacheKey(window), () -> build(range, now)).snapshot();
+        return cache.resolve(cacheKey(window, scope), () -> build(range, now, scope)).snapshot();
     }
 
     /**
-     * `POST /v2/refresh` 用：先让缓存整体失效，再重算一份并发布。
-     * 语义是「现在就重新扫一遍目录」，不是「读上次的结果」。
+     * `POST /v2/refresh` 用：先让**当前授权范围**的缓存失效，再重算一份并发布。
+     * 语义是「现在就重新扫一遍目录」，不是「读上次的结果」；其它范围的快照不受影响。
      */
-    public InsightSnapshot buildFresh(String range) {
-        cache.invalidateAll();
-        return build(range);
+    public InsightSnapshot buildFresh(String range, InsightScopeContext scope) {
+        cache.invalidateForScope(scope.scopeFingerprint(), scope.authorizationVersion());
+        return build(range, scope);
     }
 
     /**
      * 缓存键（设计 §4.1 明文要求「包含目录版本、规则版本、对齐时间窗及权限范围」）。
      *
-     * ★ 六段缺一不可：
+     * ★ 七段缺一不可：
      *   - `range/from/to` —— 对齐时间窗。`to` 每 5 分钟前进一格 ⇒ 旧窗口**自动**不再是同一个键，
      *     这就是「过期」，不需要任何定时任务；
      *   - `catalogVersion` + `sourceSha256` —— 目录版本与来源字节；发布新目录后旧键不再被命中，
      *     ⇒「目录版本变化时旧快照失效，不混合新旧定义」是**结构性**保证；
      *   - `ruleVersion` —— 规则一改，同一份目录也必须重算；
-     *   - 权限范围 —— Demo 恒为 `scope:all`，但**必须有这一位**（见 `PERMISSION_SCOPE_ALL` 注释）。
+     *   - `scopeFingerprint` + `authorizationVersion` —— B1-R03：排序授权集合指纹与授权版本。
+     *     A/B 同窗不同授权**结构性**不共用快照；撤销/扩授改变授权版本，旧缓存即刻不可命中。
      */
-    String cacheKey(InsightWindow window) {
+    String cacheKey(InsightWindow window, InsightScopeContext scope) {
         return String.join("|",
                 window.range(),
                 window.from().toString(),
@@ -146,26 +137,28 @@ public class InsightSnapshotService {
                 catalog.catalogVersion(),
                 catalog.sourceSha256(),
                 rules.version(),
-                InsightSnapshotCache.PERMISSION_SCOPE_ALL);
+                scope.scopeFingerprint(),
+                scope.authorizationVersion());
     }
 
-    /** 缓存诊断视图，供 `GET /v2/cache` 与运行态 E2E 读取。 */
-    public java.util.Map<String, Object> cacheStats() {
-        return cache.stats();
+    /** 缓存诊断视图，供 `GET /v2/cache` 读取；只暴露当前范围的条目（B1-R03）。 */
+    public java.util.Map<String, Object> cacheStats(InsightScopeContext scope) {
+        return cache.statsForScope(scope.scopeFingerprint(), scope.authorizationVersion());
     }
 
     /**
-     * 某个 Tab 的只读切片。信封与主快照一致（同一 `snapshotId`），供 `GET /v2/tabs/{tabKey}` 使用。
+     * 某个 Tab 的只读切片（不带 `snapshotId`）。信封与主快照一致（同一 `snapshotId`）。
      *
      * ★ 诊断 Tab 是**全目录巡检**（设计 §5）⇒ 返回全部覆盖行与全部候选，
      *   不做 `tabKey` 字段过滤，否则会丢掉漏斗/满意度域的候选。
      */
-    public Map<String, Object> tab(String range, String tabKey) {
-        return tab(range, tabKey, null);
+    public Map<String, Object> tab(String range, String tabKey, InsightScopeContext scope) {
+        return tab(range, tabKey, null, scope);
     }
 
     /**
-     * 带 `snapshotId` 的切片（设计 §4.1：`GET /v2/tabs/{tabKey}?snapshotId=...` 返回**同快照**的数据）。
+     * 带 `snapshotId` 的切片（设计 §4.1：`GET /v2/tabs/{tabKey}?snapshotId=...` 返回**同快照**的数据；
+     * B1-R03：`find(snapshotId)` 授权敏感）。
      *
      * ★ 为什么要接受 `snapshotId` 而不是让调用方自己比对：页头摘要条与 Tab 切片是两次请求，
      *   两者之间可能跨过 5 分钟边界。此时**服务端**仍持有页头那份快照（缓存未过期），
@@ -173,21 +166,31 @@ public class InsightSnapshotService {
      *   调用方只能自己发现不一致并重取 —— 那是把服务端的一致性问题转嫁给每个调用方，
      *   且每个调用方都会各写一遍（前端 `useInsightTabSlice` 的 3 次收敛就是这种补偿）。
      *
+     * ★ 授权敏感：命中的快照若属于**其它授权范围**（不同集合指纹或不同授权版本），
+     *   按「不存在」同形处理并抛 {@link InsightObjectNotFoundException}（控制器回 404），
+     *   不回他域快照、也不通过错误差异泄露其存在性。撤权后授权版本变化，旧 ID 同样走这条路。
+     *
      * @param requestedSnapshotId 调用方想要的快照 ID；`null`/空表示「给我最新的」
      */
-    public Map<String, Object> tab(String range, String tabKey, String requestedSnapshotId) {
+    public Map<String, Object> tab(String range, String tabKey, String requestedSnapshotId, InsightScopeContext scope) {
         InsightTabKey tab = InsightTabKey.from(tabKey);
         InsightSnapshot snapshot = null;
         boolean matchedRequest = false;
         if (requestedSnapshotId != null && !requestedSnapshotId.isBlank()) {
             Optional<InsightSnapshot> cached = cache.find(requestedSnapshotId);
-            if (cached.isPresent() && rangeOf(cached.get()).equals(range)) {
-                snapshot = cached.get();
-                matchedRequest = true;
+            if (cached.isPresent()) {
+                if (!scope.matches(cached.get().scopeFingerprint(), cached.get().authorizationVersion())) {
+                    // 他域快照：与「不存在」同形，不区分过期/越权，不回他域任何内容
+                    throw new InsightObjectNotFoundException("snapshot not found");
+                }
+                if (rangeOf(cached.get()).equals(range)) {
+                    snapshot = cached.get();
+                    matchedRequest = true;
+                }
             }
         }
         if (snapshot == null) {
-            snapshot = build(range);
+            snapshot = build(range, scope);
         }
         Map<String, Object> slice = sliceOf(snapshot, tab);
         if (requestedSnapshotId != null && !requestedSnapshotId.isBlank()) {
@@ -238,11 +241,11 @@ public class InsightSnapshotService {
         return snapshot.window() == null ? "" : snapshot.window().range();
     }
 
-    InsightSnapshot build(String range, Instant now) {
+    InsightSnapshot build(String range, Instant now, InsightScopeContext scope) {
         InsightWindow window = InsightWindow.of(range, now);
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
 
-        Map<String, MetricQueryResult> queried = queryQueryableEntries(entries, window);
+        Map<String, MetricQueryResult> queried = queryQueryableEntries(entries, window, scope);
         List<InsightMetricCoverage> coverage = new ArrayList<>(entries.size());
         for (BackendMetricCatalog.MetricCatalogEntry entry : entries) {
             coverage.add(describeEntry(entry, queried, window, now));
@@ -252,7 +255,7 @@ public class InsightSnapshotService {
         List<Map<String, Object>> historicalReferences = buildHistoricalReferences(coverage);
         Map<String, Object> dataBacklog = buildDataBacklog(coverage);
         return new InsightSnapshot(
-                snapshotId(window),
+                snapshotId(window, scope),
                 window,
                 catalog.catalogVersion(),
                 catalog.sourceSha256(),
@@ -263,7 +266,11 @@ public class InsightSnapshotService {
                 topInsights,
                 historicalReferences,
                 dataBacklog,
-                buildTabSummaries(coverage, topInsights, historicalReferences));
+                buildTabSummaries(coverage, topInsights, historicalReferences),
+                scope.appliedSystems(),
+                scope.scopeKind(),
+                scope.scopeFingerprint(),
+                scope.authorizationVersion());
     }
 
     // ------------------------------------------------------------- 查询阶段
@@ -271,10 +278,14 @@ public class InsightSnapshotService {
     /**
      * 只对**非等待态、非未实现**的发布 ID 发查询；按规范 ID 去重后分批。
      * 某一 ID 抛异常不得中断分批（源侧已有逐项隔离，这里再兜一层封套侧异常）。
+     *
+     * <p>B1-R03：人类快照证据显式挂**授权范围**（收窄后的 applied 集合），
+     * 不再用机器全集（machineSystemKeys）—— 否则 A/B 授权不同却共用一份全库证据。</p>
      */
     private Map<String, MetricQueryResult> queryQueryableEntries(
             List<BackendMetricCatalog.MetricCatalogEntry> entries,
-            InsightWindow window) {
+            InsightWindow window,
+            InsightScopeContext scope) {
         LinkedHashSet<String> canonicalIds = new LinkedHashSet<>();
         for (BackendMetricCatalog.MetricCatalogEntry entry : entries) {
             if (entry.status() != BackendMetricCatalog.ImplementationStatus.AVAILABLE
@@ -292,10 +303,9 @@ public class InsightSnapshotService {
             for (String id : chunk) {
                 queries.put(id, catalog.governQuery(
                         id, null, window.from(), window.to(), window.step(), Map.of())
-                        // Snapshot evidence is a machine path: attach the directory-resolved range
-                        // explicitly instead of leaving the ports to default to every system.
-                        .withGrantedSystemKeys(
-                                MetricSystemScopes.machineSystemKeys(systemDirectory)));
+                        // Human snapshot evidence carries the caller's authorized range explicitly;
+                        // the range can only be the server-resolved scope, never "every system".
+                        .withGrantedSystemKeys(scope.appliedSystems()));
             }
             try {
                 Map<String, MetricQueryResult> results = metricsQueryService.queryGovernedBatch(queries);
@@ -1226,9 +1236,20 @@ public class InsightSnapshotService {
         return summaries;
     }
 
-    private String snapshotId(InsightWindow window) {
+    /**
+     * 快照 ID（B1-R03：必须包含范围段）。
+     *
+     * <p>★ 首版缺陷（由 InsightScopeIsolationTest 的 RED 运行逮住）：ID 只含
+     * 目录/规则/窗口，不含范围 ⇒ A/B 同窗不同授权生成**相同** ID，
+     * `bySnapshotId` 索引互相覆盖 —— 后构建者「偷走」先构建者的快照，
+     * A 取自己的 ID 会命中 B 的条目被误判 404，refresh/撤权场景同样错乱。
+     * 修复：追加 `指纹@授权版本`；该 ID 对前端只作不透明对账令牌使用，
+     * 测试只断言 isNotEmpty/相等性，因此长度变化无兼容性影响。</p>
+     */
+    private String snapshotId(InsightWindow window, InsightScopeContext scope) {
         return "snap-" + catalog.catalogVersion() + "-" + rules.version()
-                + "-" + window.range() + "-" + window.to().getEpochSecond();
+                + "-" + window.range() + "-" + window.to().getEpochSecond()
+                + "-" + scope.scopeSegment();
     }
 
     private static String blankToNull(String value) {

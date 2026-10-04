@@ -197,6 +197,35 @@ export function normalizeInsightPayload(payload) {
   }));
 }
 
+/**
+ * 归一化后端 scope meta（L8 共享范围，设计 72 §N.7）。
+ *
+ * 两个来源都长这个形态：body.meta（includeMeta=true 拦截器保留）以及
+ * ScopedReadResponse 端点内嵌在 data 里的 meta。字段名后端统一 snake_case，
+ * 这里同时兼容 camelCase；畸形输入一律 fail closed（空集合/null），
+ * 由调用方据此判定「响应 scope 与当前选择不符」。
+ */
+export function normalizeScopeMeta(source) {
+  const meta = source && typeof source === 'object' ? source : {};
+  const rawSystems = Array.isArray(meta.applied_systems)
+    ? meta.applied_systems
+    : meta.appliedSystems;
+  const appliedSystems = (Array.isArray(rawSystems) ? rawSystems : [])
+    .filter((key) => typeof key === 'string' && key.trim() !== '')
+    .map((key) => key.trim());
+  const scopeKind = firstDefined(meta.scope_kind, meta.scopeKind, null);
+
+  return {
+    appliedSystems,
+    scopeKind: typeof scopeKind === 'string' && scopeKind.trim() !== ''
+      ? scopeKind.trim().toUpperCase()
+      : null,
+    // firstDefined 会把 null 当「未定义」过滤掉，故用 ?? 兜底成显式 null
+    catalogVersion: firstDefined(meta.catalog_version, meta.catalogVersion) ?? null,
+    semanticMappingVersion: firstDefined(meta.semantic_mapping_version, meta.semanticMappingVersion) ?? null,
+  };
+}
+
 export function normalizeAlertEvent(event = {}) {
   return {
     ...event,

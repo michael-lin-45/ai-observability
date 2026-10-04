@@ -2,12 +2,18 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.17（2026-09-30 三批：**§D4.1 轨 A 读法更正**（工作流不写 `trace_detail`，改读 `workflow_execution` 与 `workflow_execution_details`；`mode` 恒 0 ⇒ I-7 闸门对轨 A 全量拒收；会话键结构性缺失按 `WAITING_SOURCE`）与 **§D4.2 Studio 后端环境合同**（`SP-A` 前置键、`uv` 无锁文件、`INDEX_MANAGER_TYPE` 默认 `milvus` 陷阱、sqlite 无 `trace_summary` 迁移、登录限流 10 次/60s/IP），权威见 `00` R-42；本机 `preflight` 实测判 `BLOCKED`。v1.16 = §F4 与 §N.2.2/N.2.4/N.2.5 按 `00` R-41 **二分口径**订正空 `systemKey` 语义，并更正对 `55` 的章节指针（实为 §6/§8，非 §5.3）。v1.15 = 新增 §N B1 施工级详设、§L 完成口径基数订正 92→94、OJD-51） |
-| 日期 | 2026-09-28 |
-| 状态 | **已获施工授权；Python Trace/Replay、Java develop Workflow Trace list/detail、Java Runtime `.16` 真实服务请求→Trace + SQLite outbox SessionEvent→Replay API/UI 均有本地证据；Runtime `.1.3` / Core `.16` 请求 HTTP 200，同 session Trace/Replay 各 1 条，Trace 4 spans、树/瀑布可见，outbox SENT。agent-solution AgentCore 扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地 backend 无排除全量 652/652、Vitest 672/672；单位换算/指标对账回归 31/31、时钟/拒收回归 16/16，前端 skew 定向 17/17。Handler 装饰只匹配精确默认类并保持同一 Agent，自定义子类不包裹。Runtime Run View 仍无 graph definition、WAITING_SOURCE 展示修复待确认；producer 尚未登记、user/system/intent 归属 unknown；Agent turn 不等于业务 receipt。日志筛选 H2 3/3 + 合成 `/logs` API/UI E2E 1/1；system-scope ACL、Finance Rail-SSE、Studio 生产 DB/query 接线及完整 94/T0 逐案验收仍未完成** |
+| 版本 | v1.20（2026-10-03 上游七仓变更影响评审落文：§B1 判版双处与 BOM 远端 tip 要求、§D1 方案 B、§D4.1 studio-2.0 适用边界、§M OJD-52～55；权威见 `00` R-51～R-53 与 `71 v2.4` OJ-DD-16。v1.19 = L-8～10本期落地整改；现行 §N.5–N.10） |
+| 历史版本说明 | v1.17（2026-09-30 三批：**§D4.1 轨 A 读法更正**（工作流不写 `trace_detail`，改读 `workflow_execution` 与 `workflow_execution_details`；`mode` 恒 0 ⇒ I-7 闸门对轨 A 全量拒收；会话键结构性缺失按 `WAITING_SOURCE`）与 **§D4.2 Studio 后端环境合同**（`SP-A` 前置键、`uv` 无锁文件、`INDEX_MANAGER_TYPE` 默认 `milvus` 陷阱、sqlite 无 `trace_summary` 迁移、登录限流 10 次/60s/IP），权威见 `00` R-42；本机 `preflight` 实测判 `BLOCKED`。v1.16 = §F4 与 §N.2.2/N.2.4/N.2.5 按 `00` R-41 **二分口径**订正空 `systemKey` 语义，并更正对 `55` 的章节指针（实为 §6/§8，非 §5.3）。v1.15 = 新增 §N B1 施工级详设、§L 完成口径基数订正 92→94、OJD-51） |
+| 修订范围 | §N.5–N.10：迁移、回滚、完整查询链、L-1/3/6e与进度；L-8～10落实到文件、接口、状态流、施工任务与验收断言，不直接延期；不是开工或验收通过声明 |
+| 日期 | 2026-10-03 |
+| 方案修订时状态 | B1部分完成，P1安全/身份/迁移返工及共享UI待实施；完整94/135/SP8未签收。旧“本批仅文档”属历史执行状态 |
+| 当前执行状态 | Task1–4历史证据及H2尾项已验，MySQL阻塞；前包反馈/Trace归属与899/816/平台19保留。本包N.13/OJD-62补原生注册隔离、源身份/日志、独立JDBC门，定向5/7/2绿；原始Swarm UI正常回合纵对账1/1 exit0，facts2/turn1、同trace树9/业务瀑布2/日志2。完整正文、模型语义与业务矩阵尚缺，不是Finance receipt/客户Collector。Studio backend-only预检阻塞；Task5/6完整矩阵与Task7–8/94/135/SP8未收口；现行进度以N.13及原生对账报告为准 |
+| 历史状态快照 | **已获施工授权；Python Trace/Replay、Java develop Workflow Trace list/detail、Java Runtime `.16` 真实服务请求→Trace + SQLite outbox SessionEvent→Replay API/UI 均有本地证据；Runtime `.1.3` / Core `.16` 请求 HTTP 200，同 session Trace/Replay 各 1 条，Trace 4 spans、树/瀑布可见，outbox SENT。agent-solution AgentCore 扩展全量 367 tests（0 failure/error、5 skipped）与 package 通过；本地 backend 无排除全量 652/652、Vitest 672/672；单位换算/指标对账回归 31/31、时钟/拒收回归 16/16，前端 skew 定向 17/17。Handler 装饰只匹配精确默认类并保持同一 Agent，自定义子类不包裹。Runtime Run View 仍无 graph definition、WAITING_SOURCE 展示修复待确认；producer 尚未登记、user/system/intent 归属 unknown；Agent turn 不等于业务 receipt。日志筛选 H2 3/3 + 合成 `/logs` API/UI E2E 1/1；system-scope ACL、Finance Rail-SSE、Studio 生产 DB/query 接线及完整 94/T0 逐案验收仍未完成** |
 | 上位设计 | `71-openJiuwen七仓AI业务可观测整合-总体设计-0927.md` |
 | 共享契约 | `55`/`56`；本文不复制 T0 DDL/profile schema |
 | 测试 | `openJiuwen七仓AI业务可观测整合-测试方案/测试用例-0927.md` |
+
+> **当前状态覆盖上表历史快照**：B1 已完成复合身份主体投影、日志/Trace/Session 主查询的部分 scope 接线、HTTP 404、scope 管理、迁移探针及 receipt 字段守卫。2026-10-03 质量复核重跑后端无排除全量 **764 tests / 0 failure / 0 error / 0 skipped，149 suites**，前端 AuthShell/permissionModel **29/29（2 files）**；这些不是完整 OJ/T0 或原生 Jiuwen 前端验收。仍有启动播种扩授、辅助查询与洞察泄漏、Bridge 裸键写入、旧库迁移及合法撞号重启等 P1，见 §N.6；**G-QUERY/G-T0/B1 不签收**。正式基数 OJ **94**、T0 **135**、Studio 探针 **8** 独立；本次仅更新文档，未开展新一轮业务 HTTP/浏览器测试。
 
 ---
 
@@ -74,6 +80,13 @@ compatibility:
 - 62 个 `openjiuwen.*` 键全部归档；6 个工具内容同义键整组覆盖；
 - 21 个源 metric 全部在 disposition manifest 中且无重复 owner；
 - 不支持的版本拒绝启动或进入 `QUARANTINED`，不得默用最近 profile。
+
+**★1003 BOM 工具与判版补正（`00` R-52，OJD-54）**：
+
+- 生成器 `scripts/observability/openjiuwen_compatibility_bom.py` 现只读 `rev-parse HEAD`、从不查远端 ⇒ 三个 Python 仓远端已漂到 09-30，它仍报旧 tip 且状态 `RECORDED`（结构性看不见漂移）。修复 = 每次运行补 `git ls-remote` 远端 tip 比对并输出 `DRIFTED` 标记；属我方工具、不动生产代码，随 B1 后续包实施。另须修正其把 `agent-core-java@dev-jiuwen` 报成 `0.1.17` 与交付基线 `.16/930` 的披露不一致。
+- **SDK 判版双处规则**：`openjiuwen-agent-core@dev-stable` 存在双版本真相（`pyproject.toml` = 0.1.16，远端 tag = v0.1.19；浅克隆本地 tag 只见 v0.1.9）⇒ 四元组 `version` 字段必须同时记录两处并标注来源。
+- **Java 升级硬约束**：`agent-runtime-java@2e8be0d5` pom 的 `0.1.16` 出现在 properties 与 dependencyManagement **字面量两处**，`-Dagent-core.version` 覆盖无效；升 `.17` 必须改 pom 两处并重跑双线对照（仍按 OJ-DD-14 另批）。
+- 基线四元组刷新值见 `00` R-52④（core-java develop=`7d06e39a`、runtime-java develop=`c42eea2b`、core-python dev-stable=`8089b291d`、runtime=`bcc6b66`、swarm=`78e161752e`、solution main=`12735f553`/common=`68fcb1c31`、studio develop=`ba3826e` 零漂移）。
 
 ### B2. Profile 选择
 
@@ -180,6 +193,8 @@ TerminalOutcome
 - Session/业务终态进入 ReliableFact/SessionEvent，不从 trace 猜；
 - trajectory/context 通过可靠事件 sink 输出，不塞入高基数 metric label。
 
+**★1003 方案 A/B 二选一（`00` R-37，OJD-55；清单见 `71 §3.7`）**：一期默认仍走 **方案 A**（官方 provider → 客户 Collector `encoding: json` 出口 → 我方 `OtlpV1Receiver`，本节上文口径不变）；新增 **方案 B** = 上游 dev-stable 官方 OTLP/JSON 编码器 `openjiuwen/extensions/observability/otlp_codec.py`（`encode_span_to_otlp_json:53`、hex 改写 :18-40、`:83` 快照）直发我方 `/v1/traces`。方案 B 仅作**探针级选项**：编码器存在 ≠ 远程投递接线可用，端到端（认证、部分失败、重试、三信号一致性）未经证实前**不得切换默认**；启用须在 BOM 记录四元组与探针证据，测试侧子检查见测试用例 1003 附录（1003-PY-PLANB）。
+
 ### D2. OJ-JAVA
 
 - `agent-core-java@develop` trace 经其 OTel 扩展输出；`agent-solution` 只负责装配。
@@ -239,8 +254,11 @@ TerminalOutcome
 - **时间基准不同轨**：`workflow_execution.duration` 是毫秒（`:42`）、明细的 `start_time`/`end_time` 是 `DateTime`；`trace_detail` 才是微秒时间戳 ⇒ 转换器按轨别各换算一次，不得共用一条换算分支（负耗时仍按 I-8 记账不修数）。
 - **工作流轨的 `mode` 恒 0 ⇒ 生产口径不可得**：`models/workflow_execution.py:35-36` 列默认 0，`core/executor/workflow/` 内无一处给该列赋值（该目录 `grep mode` 的 25 处命中全属 `response_mode`、`model*` 标识符与 `__pycache__`），summary 搬运处 `trace_summary_repository.py:868` 写 `mode=wf_exec.mode or 0`；`mode=1` 只存在于 Agent 链路默认值（`agent_trace_utils.py:76`、`trace_summary_repository.py:607`）；评测 run 复用同一 `WorkflowRunner`（`evaluation/evaluation_harness.py:406-452`）⇒ 评测样本同为 `mode=0`。**故 I-7 的 `mode==1` 闸门对轨 A 等于全量拒收**：探针即使全绿也只证到"通道可得"，不得写"生产可度量"，更不得拿 Agent 正例代签工作流。
 - **轨 A 会话回放按 `WAITING_SOURCE` 呈现属预期**：`trace_summary.inputs` 由 `wf_exec.inputs` 原样搬来（`:871`），而 `conversation_id` 只是 `routers/execution.py:86` 的兄弟字段、`workflow_execution` 模型内实测 `grep conversation_id` **0 命中** ⇒ 按 I-4 与 R-27 保持无会话关联，**不得改用 `trace_id` 或 `business_id` 凑**。
+- **★1003 适用边界（`00` R-42 补注，OJD-53）**：本节全部判据仅适用 **0.1.x 低码线（develop@ba3826e）**。上游另有 `studio-2.0-1030@c78f5e7b`：全仓 `ls-tree` 零 `trace_summary` 文件、目录重构、原生 OTel（`tracer_otel.py`）⇒ 若上游主线切 2.0，本节整条读表口径**作废重写**；2.0 只立项跟踪（BOM 增记状态行 + 上游主线切换/发版即触发重估），不立项施工，一期探针仍钉 develop@ba3826e。
 
 #### D4.2 Studio 后端环境合同（`SP-A` 前置，缺任一项即 `BLOCKED`）
+
+> **v1.18 解除条件补正**：无上游锁文件不等于永久不可启动。后续在隔离工作副本生成依赖锁/完整解析清单，记录上游 commit、清单 hash、`uv sync` 命令/退出码；不擅改上游工作树。有效启动配置可由进程环境或受控配置文件提供，**不得仅因无 `.env` 判阻断**；检查器须核验有效值、DB 可写绝对路径、端口和启动健康。缺复现证据/有效配置仍 BLOCKED。sqlite 无迁移文件不等于 `create_all` 后缺物理表；SP-G 按轨 profile 核对实际 DB 表集合，必需表缺失仍阻断，不提前豁免。下方 0930 preflight 是当时证据，未在本轮重跑。
 
 执行载体：`test/observability/studio_backend_probe.py`（子命令 `preflight`、`plan`、`snapshot`、`probe`）与 `test/observability/studio_backend_probe_contract_test.py`；当次产物只落 `tmp/test/studio-probe/`（gitignore）。
 
@@ -248,7 +266,7 @@ TerminalOutcome
 - **CWD 必须是 `backend/`**：`core/config.py:104-107` 的 `env_file="../.env"` 按 CWD 相对解析，仓库根 `.env` 另由 `openjiuwen_studio/main.py:17-18` 显式 load。须预建 `logs/` 与 `logs/run/`（`conf/config.yaml:9,31-43`）。
 - 启动必需键：`DB_TYPE=sqlite` 加 `SQLITE_DB_PATH`、`OPS_SQLITE_DB`、`AGENT_SQLITE_DB` 三元组；**`INDEX_MANAGER_TYPE` 必须显式设 `chroma`** —— 代码默认是 `milvus`（`memory_engine_start.py:44`）而 `.env.example:149` 写 `chroma`，且 `MemoryEngineManager.init()`（`main.py:156`）**无 try/except** ⇒ 不设该键即去找 Milvus 并起不来。Redis、MinIO、OBS、ES、Kafka、`plugin_server`、`sandbox_server`、LLM key 均**非启动必需**（懒加载或默认关）。
 - 端口只走 `BACKEND_PORT`（默认 8000）与 `HOST`；**`main()` 不解析 argv**，Dockerfile CMD 里的 `--port 8000` 实际被忽略 ⇒ 探针命令序列里不得出现 `--port`。
-- 方言仅 mysql、sqlite、none（`core/database.py:21-36`、`ops/config.py:81`），**无 PostgreSQL**。首启靠 `create_all` 建表；官方首启只要求 `alembic -n alembic_sqlite_agent stamp head` 与 `alembic -n alembic_sqlite_ops stamp head`，**不要求 `upgrade`**。**sqlite 迁移集里没有 `trace_summary`** ⇒ `SP-G` 的 schema fingerprint 必须按轨别实测采集，且 sqlite 缺该表属方言性预期，**不得判 `SOURCE_SCHEMA_DRIFT`**。
+- 方言仅 mysql、sqlite、none（`core/database.py:21-36`、`ops/config.py:81`），**无 PostgreSQL**。首启靠 `create_all` 建表；官方首启只要求 `alembic -n alembic_sqlite_agent stamp head` 与 `alembic -n alembic_sqlite_ops stamp head`，**不要求 `upgrade`**。**sqlite迁移文件里没有trace_summary**，但create_all可建物理表，SP-G按实际轨别/方言profile核查。旧“sqlite缺该表是预期、不得判漂移”作废；必需物理表缺失仍阻断，不以迁移源码缺表豁免。
 - 认证：`POST /api/v1/auth/login`（OAuth2 表单，字段 `username`，`password` 可空），legacy 路径**不校验密码且用户不存在即自动注册并建 space**（`routers/auth.py:34-71`）；`space_id` 由 `GET /api/v1/spaces/` 取；鉴权**没有配置开关可绕**（目标路由一律写死 `Depends(get_current_user)`）；**登录限流 10 次/60s/IP**（`security_manager.py:13-14,126-141`）⇒ 反复重跑撞墙时按 `BLOCKED` 记录并给退避条件，不得改判 `FAIL`。
 - 目标端点前缀一律 `/api/v1`（健康检查例外 `GET /api/health`）：导入 `POST /workflows/import`（multipart `file`、`space_id`、`validate_strict` 默认 false，`routers/workflows.py:607-613`；**必须回读响应里的新 `workflow_id`，不得沿用导出件旧 ID**）、执行 `POST /execution/workflow`（SSE，`ExecuteParas` 的 `space_id`、`id`、`version`、`conversation_id`、`inputs`）、评测 `POST /evaluation/create` → `/evaluation/task/add` → `POST /evaluation/run/start`（立即返回 run_id、后台执行）→ `GET /evaluation/run/{run_id}` 与 `GET /evaluation/results/{run_id}`、只读核查 `POST /execution/get_trace_summary_list` 等 6 个端点（`routers/execution.py:403-530`）。
 - 凭据红线：探针 token 只经环境变量注入（`--token-env OBS_PROBE_TOKEN`），stdout 与落盘证据一律 `[REDACTED]`；目标地址白名单仅 localhost 且只读；每次执行必须把基址、端口、方法写进证据（`SP-C` 判据"未记基址即 `NOT_RUN`"）。
@@ -343,7 +361,7 @@ AI 洞察只能通过 `MetricQueryPort` 和 read-only evidence snapshot 读指�
 
 当前 LogEntry 的用户/会话身份保存在 `attributes` JSON 字符串中，查询合同必须在 repository 层按已登记 alias 构造数据库谓词：user aliases 为 `user.id/user_id/userId`，session aliases 为 `session.id/session_id/openjiuwen.session_id/sessionId/conversation_id`；同一维度内 OR，user 与 session 两维 AND。过滤值作为字面值处理（LIKE `%/_/!` 必须转义），并仅回显实际启用的规范化非空项。`LogEntryVO` 不增加原始 `attributes` 暴露。
 
-**安全边界**：上述 `userId/sessionId` 是查询过滤，不是对象级或系统级授权。`systemKey` 可选参数不得被当作授权；最终 predicate 必须与服务端身份所授权的系统集合取交集。当前 AuthUser/AuthRole 只有功能权限、没有用户可见系统集合，因此跨系统日志 ACL/OJ-LOG-01 仍是开放门，不以本地 user/session 筛选测试代替。
+**安全边界**：上述 `userId/sessionId` 是查询过滤，不是授权；最终 predicate 必须与服务端授权集合取交集。原“没有用户可见系统集合”为历史：现已有 `obs_user_system_scope` 与日志查询接线，OJ-LOG-01 有协议负例切片证据；全查询域和真实源业务链仍未闭环，状态以 §N.8 为准。
 
 ### F4. API 兼容
 
@@ -416,13 +434,16 @@ TraceStoreQueryPort         # 仅为未来联邦查询预留，本期无实现�
 
 ```text
 InsightEvidenceSnapshot
-  snapshot_id, generated_at, system_key
+  snapshot_id, generated_at, applied_systems, scope_fingerprint
+  scope_kind, authorization_version
   catalog_version, mapping_manifest_hash
   window, sample_count, sampling_state
   metric_evidence[]       # metric_id/value/status/source
   fact_evidence_refs[]    # trajectory/context/audit/business
   quality_flags[]         # clock skew/rejection/missing/low sample
 ```
+
+**落点更正（v1.18）**：上述是证据合同示意，不是现有数据库表。`insight/InsightSnapshot.java` 是 Java record，`InsightSnapshotCache` 使用内存 ConcurrentHashMap 与 snapshotId 索引；本期不新建快照表。先将人类请求的 `SystemQueryScope` 贯穿 evidence/query/build/cache/tab/refresh，再为 record、缓存键及响应增加范围元数据。单系统证据带 `system_key`；授权范围汇总带 `applied_systems` 与明确 `scope_kind`，不得伪造一个 system。既有 audit 持久化单独核查并绑定服务端范围；具体接口/撤权行为见 §N.6。
 
 ### H2. 执行流
 
@@ -448,7 +469,7 @@ OpenJiuwen `agent-runtime/evaluation` 只作为模式参考；实现仍复用本
 | I-4 OJ-JAVA | Java adapter/config/profile；`agent-solution` 的 opt-in SessionEvent bridge/outbox/HTTP transport | develop trace + safe Agent-turn terminal facts；精确 Runtime `.16` 服务级启动/业务 E2E 与生产 producer/system 注册待验证 |
 | I-5A OJ-LIFE | `observability-spi`、lifecycle source、terminal outcome、Outcome Profile | 公共生命周期/终态能力；finance/icbc 为首批验证 |
 | I-5B external trace sink（可选） | Collector exporters、sink registry/projection/ledger/deep-link | Tempo/Langfuse 镜像，不改变本地权威查询 |
-| I-6 OJ-STUDIO | `JdbcStudioTraceSource` + `LowCodeTraceIngestService`（二期合同切片） | H2 JDBC source、mode/PII/session/topology projector contract 已通过；真实源 DB、持久 projection store、查询与页面仍未接 |
+| I-6 OJ-STUDIO | `JdbcStudioTraceSource` + `LowCodeTraceIngestService` + `JdbcStudioProjectionStore` | JDBC/persistent store 有 H2 合同切片；真实源 DB、按 Agent/Workflow 分轨 reader、pending 复访、查询/页面与生产启用未验收 |
 | I-7 AI insight | 既有 insight services + evidence ports | OpenJiuwen 证据切片 |
 | I-8 UI | 现有 pages/components 的状态与过滤最小补充 | 不改信息架构 |
 
@@ -483,7 +504,7 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 4. 可靠事实双写仅限迁移窗口，对账后单写，禁止长期双真值；
 5. adapter/profile 可独立回滚；表结构变化遵循 `56` 的前置检查；
 6. external sink 先关闭再回滚 projection/config；关闭后 Collector 不再外发，本地权威摄入和已入库数据不受影响；
-7. 回滚不删除已入库数据，能力状态转为 `DEGRADED` 并保留 evidence。
+7. 回滚不删除已入库数据，能力状态转为 `DEGRADED` 并保留 evidence；**任何灰度开关都不能关闭授权或恢复裸 ID 查询**。B1 数据回滚约束以 §N.1.4 为准。
 
 ---
 
@@ -498,7 +519,7 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 6. 再跑公共 lifecycle/terminal 的第二实现 fixture，证明公共模块未绑定 finance/icbc；
 7. 若启用 external sink，跑关闭、fan-out、脱敏、故障隔离、projection 漂移与深链测试；
 8. 最后跑双系统并存、采样与故障恢复；
-9. Studio 用例只在二期执行，一期逐条标 `未执行/范围外`，不得计通过。
+9. Studio 生产 OJ-STUDIO 用例二期执行，一期逐条标 `未执行/范围外`；**一期 SP-A..H 后端/API-only 轨 A 八点必须单独执行**，不得计入 OJ 通过数，也不启动 Studio 前端。
 
 完成口径：专项 94 条/15 组用例（P0 64/P1 30，2026-09-29 起含 `OJ-JAVA-07` 并发父链与 `OJ-JAVA-08` I-13 装饰边界；旧口径 92 条/P0 62 为准出判据错误，已由 `00 §6` 记录订正）中当期纳入范围的 P0 全绿、共享 T0 P0 全绿、真实页面证据和对账产物齐全；Studio 一期 `SP-A..H` 八个后端探针按 `验收账本-sp.md` 单独留证，只产 `BACKEND_PROBE_*`，**不计入 94 条专项的通过数、也不得冲抵其 P0**；未选 external sink 时 OJ-SINK 逐条记 `未执行-可选能力未启用`，不得计通过。合成 OTLP/fixture E2E 只证明本地摄入与既有页面呈现，不替代 Jiuwen Python/Java 运行时、业务终态可靠事实、135 条共享 T0 或完整专项验收。命令无输出出不算通过，必须记录 exit code 与报告路径。
 
@@ -564,8 +585,20 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 | OJD-44 | Runtime concurrency demo 显式提供普通 `JiuwenCoreAgentHandler` bean，原有 `@ConditionalOnMissingBean(AgentHandler.class)` 适配无法包裹，因此 Runtime `.16` 真服务不能同时启用 Trace 与 SessionEvent；直接替换 handler 又会破坏业务对象或自定义子类 | Runtime `.1.3` 的 `JiuwenCoreAgentHandler.getAgent()` 改为 public read-only extension hook；agent-solution 新增 opt-in `BeanPostProcessor`，只装饰精确的 `JiuwenCoreAgentHandler.class`，把同一个 Agent 实例和可选 registrar/bridge 交给 `OtelJiuwenCoreAgentHandler`，自定义子类原样通过；新增测试断言对象 identity 保持、默认 handler 被装饰、自定义 subclass 不变 | Runtime `.16` 对应源码构建成功；agent-solution Java extension full/package 367 tests、0 failures/errors、5 skipped；真实 Concurrency Demo HTTP 200，trace `a2bb6dd315e389a38521b6626a9fa187` / session `obs-java16-run-20260928-d5` 查询到 1 trace、4 spans 和 1 replay session；outbox event SENT/attempt 1、safe projection 无 prompt/response 字段；Playwright 结构树/瀑布与 Replay 1 turn 通过。Run View 无 graph definition，producer 未登记、intent/system attribution unknown，非金融 receipt；无 Jiuwen 上游前端修改 |
 | OJD-45 | `56 §B7 F-5` 与 T0 `KEY-09`/`V14`、专项 `OJ-METRIC-03` 曾要求把 `jiuwenclaw.request.duration` 的 1.2 s 映射入 RUN-005 并换算为 1200 ms；这与 `00 §2 R-10` 的目录语义禁配冲突，单位变换不能授予指标语义 | 单位转换仅在 source→catalog mapping 已获批准后执行。保留 RUN-005 的合法 `gen_ai.client.operation.duration` 1.2 s→1200 ms 测试；`jiuwenclaw.request.duration` disposition 为 `WAITING_CATALOG_ID`、指标 readiness/UI 为 `WAITING_SOURCE`、不产生 metric fact，不映射现存指标。同步修订 `56` F-5、共享 T0 测试方案/KEY-09/V14、专项 OJ-METRIC-03 与 `00` §§1/2/3/6；历史断言显式标为作废，不增删用例 ID | 实际代码/profile已有 `jiuwenclaw.request.duration` 未映射断言与 RUN-005 的秒转毫秒覆盖；后端 metric ingest/catalog/reconciliation/recording-rule 定向 31/31、governance/rejection/skew 定向 16/16、frontend full 672/672 及 skew 定向 17/17 通过。当前工作树仍须按修订判据逐 ID 签收 T0/专项；不改 OpenJiuwen 上游仓 |
 | OJD-51 | B1（复合会话身份 + 系统级授权）在 71/72 里只有"要求"（`71 §9` L-2/L-5、`72 §C2/§F3/§F4`），**没有施工级落点**：无 DDL 变更、无存量处置、无调用点清单、无灰度回滚、无 ACL 存储设计；对撞代码实测确认两处均未实现（清单见新增 §N.0） | 本批新增 `72 §N` 把改造单元定到可施工粒度并登记前置门禁；§M 此前各轮"Java/Python 纵切片通过"的结论不因本条改写 | 本批只补文档；生产代码待主人单独授权 |
+| **OJD-52** | 930 交付线的 `agent-core-java@0.1.16` `OtelRail` 以**实例字段** `private TraceAgentSpan rootSpan` 存根 span（`origin/930@308d7bbf` 实测，赋值/置 null 均在实例上）⇒ 同一 rail 实例并发请求互相覆盖根 span；此前仅靠"每请求新建 rail"隐性规避，未挂账 | 从隐性规避改**显式挂账**：`OJ-JAVA-07`（P0）守门——并发 ≥2 sibling 且禁止串行执行冒充通过；当前规避依赖 agent-solution 对默认 handler 的 per-request 装饰（`session.id` 双写来自 `conversationId`，与 R-28 一致）。升 `.17`（`develop@7d06e39a` 已改 `ctx.getExtra()`）可消除此缺陷，但仍按 OJ-DD-14/OJD-27-R 十处适配另批；`~/.m2` 的 `0.1.17` 构件已被我方 `f9fc2689` 构建覆盖，未来 `.17` 探针必须标注 artifact provenance | ★2026-10-03 裁决（`00` R-51，OJ-DD-16②）。上游 `runtime-java@develop@c42eea2b` 仍编不过（主代码 1 + 测试 9 处）⇒ 基线维持 `.16/930`；本条只挂账不改代码 |
+| **OJD-53** | 上游 `agent-studio` 存在 `studio-2.0-1030@c78f5e7b` 线：零 `trace_summary` 文件、目录重构、原生 OTel（`tracer_otel.py`）⇒ R-42/§D4.1 全部读表判据只适用 0.1.x 低码线；上游主线若切 2.0，判据整条作废 | 只立项**跟踪**不立项施工：BOM 周期检查增记 studio-2.0 状态行；触发条件 = 上游主线切换 2.0 或 2.0 发版，触发即重估读表口径；一期探针仍钉 develop@ba3826e | ★2026-10-03 裁决（`00` R-42 补注，OJ-DD-16⑤）。测试侧 SP 探针子检查见测试用例 1003 附录（1003-SP-BASE） |
+| **OJD-54** | 我方 BOM 生成器 `scripts/observability/openjiuwen_compatibility_bom.py` 只读 `rev-parse HEAD`、从不查远端 ⇒ 三个 Python 仓远端已漂到 09-30 仍报旧 tip 且状态 `RECORDED`（结构性看不见漂移）；另把 `agent-core-java@dev-jiuwen` 报成 `0.1.17` 与交付基线 `.16/930` 披露不一致 | **批准修复**（属我方工具，不动生产代码，随 B1 后续包实施）：每次运行补 `ls-remote` 远端 tip 比对并输出 `DRIFTED` 标记；SDK 判版双处规则（pyproject + tag 同时记录并标注来源，见 §B1）；披露不一致同批修正。测试侧 `OJ-BOM-01/05` 子检查见测试用例 1003 附录（1003-BOM-DRIFT） | ★2026-10-03 裁决（`00` R-52，OJ-DD-16④）。**★2026-10-03 实施验证**：已修（upstream ref 解析、`remote_tip`/`remote_status` 字段、Python `version_remote_tag` 双处判版、dev-jiuwen 披露 note、整体 `drift_status`）；运行输出实测：agent-core pyproject=0.1.16 + 远端 tag=v0.1.19、jiuwenswarm 0.2.3+v0.2.7、Java 三仓 DRIFTED（core-java 7d06e39a/runtime-java c42eea2b/solution 12735f553）、studio IN_SYNC；既有 `resolve_declared_version`/`history_relation_status` 断言全过、py_compile 通过、secret_scan 0 命中。产物 `tmp/test/observability-openjiuwen-progress/openjiuwen-compatibility-bom.{json,md}`（gitignore） |
+| **OJD-55** | 上游有可白拿/可抄实现未登记：semconv 钉版（constants.ts）、会话↔日志 join 约定（`NO_SESSION_ID` 哨兵 + `openjiuwen.session.id` 主键）、OTLP/JSON 编码器、`agent-solution` 标识归一四件套（TraceIdentityFilter/TraceContextCarrier/SessionIdSpanProcessor/W3cTraceContextParser） | 三项白拿直接采信（BOM/文档引用改从上游钉版处取、哨兵语义不再自造、编码器立方案 B 见 §D1）；四件套列入可抄清单并排 **0.5 pd 专项对比**（G3 Java 窗口或 B1 收口后），产出差异清单再逐项决定采纳或登记不采纳理由，**未对比前不得照抄代码**；Python 三仓依赖预装清单按 compileall 实测备注（faiss、structlog×6、jwt） | ★2026-10-03 裁决（`00` R-53，OJ-DD-16⑤；清单见 `71 §3.7`） |
+| **OJD-56** | B1 Task 2（R03/R11 洞察范围贯穿）施工中发现：**snapshotId 原实现不含范围段** ⇒ 两个不同授权范围（A=L0-DomainRouter / B=L1-Manager）在同一对齐窗口会生成**同一 snapshotId**，`bySnapshotId` 回读时 B 可命中 A 的快照（互相覆盖/越权回读），且撤权后旧 ID 与新 ID 相同无法失效隔离。另记录两条过程偏差：① 实现先于测试（偏离 RED→GREEN 纪律），以**行为级 RED** 补偿——修复回退后先取得 4 失败取证（`t2-red-run1.log`：differentAuthorizedScopes/buildingScopeBmustNotSteal/refreshingOneScope/anAuthorizationRevocation）再重新修复；② `InsightSnapshotCacheTest` 计划外适配（record 12 参→16 参补 4 个范围字段）；测试自伤 1 例（InsightAuditScopeTest 首版把混合行时间线误断言为空，拆为 2 用例修正） | 修复 = `InsightSnapshotService.snapshotId()` 追加 `scope.scopeSegment()`（fingerprint + "@" + authorizationVersion），ID 对前端不透明不受影响；缓存键同步为七段（`range\|from\|to\|catalogVersion\|sourceSha256\|ruleVersion\|scopeFingerprint\|authorizationVersion`）；报告缓存从单例 volatile Map 改为按 scopeSegment 键控的 `ConcurrentHashMap`（原实现是跨用户泄漏点） | ★2026-10-03 收口。定向 95/95、完整无排除回归 **824/824 BUILD SUCCESS**（基线 805→+19，`t2-full-regression.log`）；10 个生产文件变更 + 3 新测试类（ScopeIsolation 7 用例/AuditScope 9 用例/EngineScope 3 用例）+ 7 既有测试适配；收口报告 `docs/tests/observability/openJiuwen七仓AI业务可观测整合-第二包收口验证报告-1003.md`。遗留：`InsightSnapshotCache.PERMISSION_SCOPE_ALL` 常量已无生产消费方，留待 Task 5/6 清理 |
+| **OJD-57** | B1 Task 3（R05/R08 会话读写 + L9 兼容入口 + L3 深链）施工记录。**行为级 RED 实证两缺陷**：① 同 event 并发投递抛 `DataIntegrityViolationException`（UK_SESSION_INBOX_PRODUCER_EVENT）表现为 500（B1-L9-03）；② 列表/详情按裸 sessionId 汇总 token/agents，跨系统/跨 producer 撞裸 id 串扰（B1-R05：A 的 10 与 B 的 999 并单行）。**GREEN 期自纠 2 处**：① AMBIGUOUS 409 封套——`ApiResponse.code` 为 int 而 §N.7.1 契约要求字符串 code `AMBIGUOUS_SESSION_ID`，首版误用 `new ApiResponse<>(409,...)` 得 `$.code=409`，裁决改通用 Map 封套 `{code,message,data}`（其余分支维持 ApiResponse）；② 并发测试夹具撞库——`NOT_SUPPORTED` 切片类内用例共享库状态不回滚，测试 2 复用测试 1 的 (producer,session,seq) 键致双 SEQUENCE_CONFLICT，改为用例间独立 session 键 | 实现：IngestService 改 `TransactionTemplate` + 事务外 `classifyIntegrityRace`（DUPLICATE/SEQUENCE_CONFLICT/重抛，不伪装成功）；`LegacySessionBridgeService` 前置校验链（400 身份材料/400 未登记/409 归属冲突/403 越权审计零写）；`SessionEventHttpResponses` 两入口共用 202/200/400/409/422 映射；SessionService 全读路径复合身份（token/agents/详情兜底/spans 汇总）+ `resolveSessionForRead` 三态 + `canonicalSessionUrl` 全量编码；删 `upsertSession` 第二投影与 `findSessionDetailForRead`（newest-wins 静默择中随之移除） | ★2026-10-03 收口。RED 24 红取证（`t3-red-run1.log`）；定向 69/69；完整无排除回归 **857/857 BUILD SUCCESS**（基线 824→+33，surefire `target-20261003-135318`，166 XML）；8 生产文件 + 5 新测试类 33 例 + 既有适配；收口报告 `docs/tests/observability/openJiuwen七仓AI业务可观测整合-第三包收口验证报告-1003.md`。遗留 4 项：大候选分页参数（天然有界，Task 5 按前端需求补）、@DataJpaTest 共享上下文跨类串扰（已规避待查根因）、producer=NULL 历史行（Task 4 迁移）、restoreSessionId SPA 消费（Task 5） |
+| **OJD-58** | B1 Task 4（R06/R07/R09/R10 迁移·可靠重放·来源）施工记录。RED 行为级实证：probe 旧判据（索引名存在性）不校验复合唯一索引实际列集合；outbox INSERT 依赖 DB DEFAULT 而非调用方可信 systemKey（默认 Demo）；registrar 无 producer→system 登记（映射缺失即裸 id 无处归属）；ingest 原值/投影 trim 不一致（空白变体成新行）。**GREEN 期发现生产级隐患**：H2 2.3.232 的 DDL（含 `CREATE TABLE AS SELECT`）在事务连接上执行会隐式 COMMIT 当前事务——备份 DDL 走事务绑定连接会破坏 @DataJpaTest 回滚隔离（4 例连锁假红），生产中迁移在调用方事务内被调用时会悄悄提交调用方未提交数据。夹具自纠 2 处：① duplicatedCompositeIdentitiesStillFailFast 直接插重复三元组被 uk_sessions_identity 挡在夹具层，改 DROP INDEX 模拟半应用状态；② 摸底期自造 CONFLICTING_SOURCE_CONFIG 判据违背事实戳权威（§N.1.2 条 3），改写 rebuildFollowsTheFactStamp 正例；先 rebuild 后删壳致 removedLegacyShells=0，改先删壳计数再 rebuild | 实现：`SessionIdentityMigration` 完整状态机（session-identity-v1 与 scope 的 system-scope-v1 不同 key）——备份拆专用连接 DDL（建空表 WHERE 1=0）+ 空表时 DML INSERT SELECT 快照（保首照且不隐式提交）、冻结事实集+sourceConfigHash、unknown 壳按事实证据裁决（空→NO_RELIABLE_PROVENANCE 隔离/同 producer 多 system→AMBIGUOUS_IDENTITY 隔离/唯一归属→先删壳计数再按事实戳 rebuild）、隔离入 obs_migration_isolation（非空→FAILED 可重跑）、COMPLETED 短路幂等；Materializer.removeStaleUnknownShellIfAny（无自身 facts 的壳清、有 facts 的真 unknown 保留）；Probe 新判据 tripleDuplicates/unadjudicatedUnknownRows/uniqueIndexCoversIdentity（INDEX_COLUMNS 实际列集合）；Publisher SPI 携带可信 systemKey+INSERT 显式写列+validateSystemKey；Registrar 登记 mobile-ai-bank-agent→mbank-demo 缺则加/冲突拒绝/不猜 service.name；SessionIdentity.of+Ingest 入口 canonical trim 统一三表 | ★2026-10-03 收口。RED 37 run/10F/13E（`t4-red-run1.log`）；GREEN 4 轮迭代定位 DDL 隐式提交根因（单类/单方法隔离→surefire 顺序取证→H2DdlTxProbe 独立程序确证→专用连接修复）；定向 7 类 38/38（`t4-green-run4-targeted.log`）；完整无排除回归 **876/876 BUILD SUCCESS**（基线 857→+19：新增 2 类 +11、既有 5 类净增 +8，surefire `target-20261003-144834`，168 XML）；13 生产文件（3 新建）+2 新测试类+5 既有适配；收口报告 `docs/tests/observability/openJiuwen七仓AI业务可观测整合-第四包收口验证报告-1003.md`。遗留 4 项：多系统查询代码级硬门待裁决（当前仅 probe 启动阻断）、迁移/回滚运行方法与运维说明未产出（H2 与 MySQL 证据分开，MySQL 演练未做）、producer=NULL 字面行实体回填、迁移触发方式（CLI/端点）未接 |
+| **OJD-59** | Task6 开工时没有可复跑的干净库入口：Vite 代理写死 9090，AUTH-E2E-003/004/010 串在一条 serial 里并用「管理组不存在」否定已授权的展示配置。旧库迁移演练仍属于 Task4 尾项，本包不另起一套以免和正在进行的补正抢同一库 | 权限脚本拆成独立用例并改固定菜单白名单；新增 e2e-system-scope 覆盖 L8/L9 与零授权壳。Vite 仅在设置 OBS_UI_PORT / OBS_API_PROXY_TARGET 时换端口，默认仍 8765/9090。运行脚本 scripts/observability/run-b1-task6.ps1 使用绝对路径空 H2。旧库恢复与 MySQL 仍标 NOT_RUN，不代签 | 2026-10-04 用例与脚本已落地，真实浏览器结果待凭据进程跑完后回填，未签收 |
 
 ## N. B1 施工级详设：复合会话身份与系统级授权（2026-09-30 补）
+
+> OJD-60当前限定整改结果以N.12为准：本段与下一段“尚未越权复现/未签收”是发现时历史。精确开发设计及测试子检查见`docs/plans/jiuwen-resume-20261004/feedback-write-design.md`。控制台会话评价保原角色但按事务内当前授权与三元组写；不再修改业务endTime。回答级旧表只保既有Demo展示凭据兼容，拒非Demo/碰撞，不称作生产身份；失败/禁用/晚到响应已纳入HTTP/组件/实际浏览器验证。跨系统回答与外部生产门没有随之签收。
+
+> 1004新增OJD-60（本期必须整改，不是延期豁免）：回放满意度另有兼容写路径，`SessionDetailModal`以裸sid缓存评价状态、请求不带完整身份、失败仍标已提交；`SessionViewerPage`传false且Modal未消费satisfactionDisabled。受保护的`POST /api/v1/ai/satisfaction`有OBS_SESSION_READ功能权限和CSRF，但Controller未做数据scope，Service仍findBySessionId。这是源码确认的未闭写边界，尚未做真实越权写复现，不能宣称已有合并写安全证据。移动端反馈独立兼容入口不得直接改成管理端登录；下一施工包先梳理两条入口与可信来源，保留既定角色、不新增推断归属，受保护控制台按完整身份＋当前授权解析，未知/他域同形404，歧义409且零写；public/mobile入口按可信演示身份或其既有验证材料受控绑定，不能信任payload自报systemKey扩权。前端状态改三元组key、真实成功才标已提交，禁用提示须实际生效。补授权内同sid/P/Q、仅他域唯一sid、无授权、撤权、失败提示和legacy Demo正例，HTTP/DB零变更取证后再签。方案权威与测试件同步00；正式94/135/SP8不增号。
 
 > 触发原因：`71 §9` 的 L-2/L-5 与 `72 §C2/§F3/§F4` 只写了"要什么"，没写"怎么改"。本轮对撞代码实测确认**两处都未实现**，因此 `OJ-IDENT-01/02/05/06`、`OJ-LOG-01`、G-T0/G-QUERY 与 `71 §11` OJ-V2 现在都无法签收。本节把改造单元定到可施工粒度；**实施仍需主人单独授权（生产代码变更）**。
 
@@ -588,11 +621,11 @@ adapter 自身指标至少包含摄入/拒收/重试/游标延迟/manifest hash/
 
 ### N.0-bis 施工授权后的实况复核（★2026-09-30，纠正本节与盘上不符的 9 处）
 
-主人已授权施工。开工前对 §N.1/§N.2 逐条比对代码，**以下 9 处以本节为准**；上面 §N.0 与 §N.1/§N.2 里与之冲突的句子保留作历史，按条按此更正。
+主人已授权施工。本节是 **0930 开工前历史缺口**，当时的 9 处更正保留；**1003 后续进度与裁决以 §N.5–N.9 为准**，不据此重复施工或签收。
 
 1. **`session_turns.system_key` 已存在**：`schema.sql:782` 与 `:781` 同批 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo'` ⇒ N.1.1 对 `system_key` 是**半完成态**，本轮真正缺的只有 `producer` 列与唯一键换血；实体侧 `model/SessionTurn.java:31-87` 仍未映射该列（`@DataJpaTest` 走 `ddl-auto=create-drop` 按实体建表、`application.yml:33-36 sql.init.mode=never` ⇒ **实体不补字段，测试侧连列都不存在**）。
 2. **`session_turns` 还有一个本节未登记的唯一约束**：`model/SessionTurn.java:22-24` 的 `uk_turns_session_turn(session_id, turn_id)` 是**裸 sessionId 唯一键**，N.1.1 只给了索引形态、没给它的 DROP/重建 ⇒ 必须一并改为 `(system_key, producer, session_id, turn_id)`，否则跨系统同名 turn 仍被判重。
-3. **`InsightController` 不存在**（N.2.2 点名的类写错）。实际三个入口：`controller/AIInsightsController.java:35,53,82`、`controller/InsightsEngineController.java:43-111`、`insight/InsightSnapshotController.java:51-184`；"证据快照按系统分域"的载体是 `insight/InsightSnapshot.java:30-42`，其记录体**无 system 字段**、`insight/` 包内 `system_key` **0 命中** ⇒ 该域要先补落库字段再谈过滤，工作量比清单暗示的大。
+3. **`InsightController` 不存在**。实际入口为 `AIInsightsController`、`InsightsEngineController`、`InsightSnapshotController`。原“先补落库字段再谈过滤”**作废**：`InsightSnapshot` 是内存 record，不是表；先收口授权链，再补 record/cache/response 范围，审计存储另核。见 §H1、§N.6 B1-R03。
 4. **404 需要动响应封装，且此前未登记为工作项**：`dto/ApiResponse.java:13,37` 的 `code` 只是响应体字段，除 `MetricsQueryController.java:81-82`（`ResponseEntity.status(GONE)`）外**所有查询控制器 HTTP 恒 200** ⇒ QRY-10 断言"HTTP 404 而非 403"必须先给详情类端点换成 `ResponseEntity` 状态映射。另 `TraceQueryService.java:259-261` 对未知 traceId **返回空 VO**（`TraceDetailVO(traceId, [], 0, "unknown")`）、`TraceQueryController.java:104-106` 把一切异常压成 500 ⇒ "无权/不存在/内部错误"三者今天不可区分，必须拆开（否则违反 I-10 的可归因）。
 5. **审计 details 有白名单，越权原因会被静默丢弃**：`security/SecurityAuditService.java:42-45 DETAIL_KEYS` 的 13 个键**不含** `systemKey`/`deniedSystemKey`/`reason`，非白名单键走 `:147-151` "warn 后丢弃"；现写入点 `security/JsonAccessDeniedHandler.java:57-58` 的 details 恒为 `Map.of()` ⇒ N.2.3 的前置动作是**先扩 DETAIL_KEYS**，否则"被拒 systemKey 可归因"写进代码也不落库。
 6. **N.1.2 的 fail-fast 目前无处安放**：建表由 `config/SchemaInitializer.java:31-48` 手工执行，`:50-57` 对异常 **catch 后只 warn（fail-open）**，`@SpringBootTest` 侧还叠加 `sql.init.mode=never` ⇒ 撞号或建索引失败在启动与测试里都不会变红。结论：**撞号探测不能挂在 SchemaInitializer 上**，改为独立的启动前置组件（缺前提即抛 `IllegalStateException` 阻断，不静默）并配条件装配测试。
@@ -617,14 +650,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_sessions_identity ON sessions(system_key, p
 CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id);  -- 兼容旧查询热点，非唯一
 ```
 
-同一形态适用于 `session_turns`（现按裸 `session_id` 删除，`SessionMaterializer.java:137`）与 `reliable_fact_outbox`（`schema.sql:377-392` 与 `JdbcReliableFactPublisher.java:145` 的 INSERT 都没有 `system_key` 列；事件一旦跨系统重放就会归错域）。唯一键口径与 `metric_fact` 已有的 `(system_key, fingerprint)` 复合键一致（`schema.sql:794-795`），不另起第三套。
+同一身份形态适用于session_turns。上版“materializer仍裸删、outbox无system_key列”属0930前历史：当前materializer主路径已按身份重建，outbox列已加但 `JdbcReliableFactPublisher` INSERT仍省略，不能视为写入已闭合。详见N.6 R05/R09。唯一键口径与metric_fact已有的(system_key,fingerprint)一致，不另起第三套。
 
 **N.1.2 存量处置与前置检查（fail-fast，不许边跑边猜）**
 
 1. 影子备份 `sessions / session_turns / session_fact_events / reliable_fact_outbox` 的行数与 `MAX(id)`；
-2. 跑撞号探测：按 `session_id` 分组、统计 `DISTINCT COALESCE(system_key,'UNKNOWN')` 大于 1 的组。**非空即说明已发生跨系统撞号**，必须先人工定归属再建唯一键，**不得自动挑一个系统**（I-1）；
-3. 只有全部行 `system_key` 非空且无撞号，才执行 N.1.1 第 3 步；
-4. 探测 SQL、行数与结论写进证据目录，作为 `OJ-IDENT-01` 的前置证据。
+2. **原“裸 session_id 跨系统重复即阻断”为历史作废判据**。新合同允许跨系统同 ID、同系统不同 producer 同 ID；按完整三元组检查重复、空身份与未完成迁移。旧行 producer=`unknown` 必须与事实事件、outbox、可信来源配置核对，不能因默认值存在就认定迁移完成。
+3. 迁移前冻结写入并备份；记录稳定事实事件集合、行数、可用的 MAX(id)、schema/索引、来源配置 hash。唯一归属可从可靠事件重建时，在事务中重建对应投影并处理其旧 unknown 行；多个合法 producer 各自重建，不能塌成一个。无可靠出处或歧义旧行进入隔离清单，先人工裁决，不自动指定 Demo。禁止无条件 UPDATE 全表 producer，也禁止把 quarantine 行当有效业务事实。
+4. 新增一次性 `obs_migration_state`：`migration_key` 主键、`batch_id`、`cutoff_user_id`、`state`、`started_at`、`completed_at`、`evidence_ref`（受控相对路径），按 `PREPARED→RUNNING→COMPLETED` 留痕；失败记 `FAILED`。用户播种和身份迁移使用不同 migration_key；未完成只允许迁移/运维模式，不开放多系统查询。旧账号资格按首次冻结的 ID 清单/截止值确定，不能每次重启重新扫描当前零 scope 用户。
+5. 完成检查验证复合唯一约束的**实际列集合**、事实/投影守恒、无未裁归属、重复执行无新增、追加事件不保留 unknown 旧投影；合法碰撞数据必须能重启。`MigrationIntegrityProbe` 独立于 fail-open SchemaInitializer，但不能再将合法裸 ID 重复报错。H2 实跑与 MySQL 方言/升级证据分别记账，不能互相代签。
+6. 探测 SQL、备份/重建/隔离计数、迁移状态、重启与回滚演练写进证据目录，作为 OJ-IDENT 与 TC-STO/TC-SYS 前置；空库建表两遍不是旧库升级验收。
 
 **N.1.3 代码单元（一个身份对象，禁止各处再拼字符串）**
 
@@ -633,15 +668,19 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 - `SessionEventIngestService.java:143` 把 `:127` 已解析的身份传下去；
 - `SessionController.java:40,61` 增加 `systemKey`（可空，语义按 R-41）并在响应里回显复合身份；前端 deep link 带三元组；旧链接唯一命中才 302，多命中返回 409 候选（`OJ-IDENT-05/06`）。
 
-**N.1.4 灰度与回滚**：开关 `observability.session.composite-identity.enabled` 默认 false；关窗期双读（旧键兜底、冲突即记台账不猜）、单写新键；开启后旧索引保留 30 天，回滚只回退读路径，**不删列不删历史**（与 §K 一致）。
+**N.1.4 灰度与回滚（v1.18 覆盖历史双读条款）**：原“旧键兜底、旧索引保留 30 天、只回退读路径”作废。当前 `observability.session.composite-identity.enabled` 仅决定启动探针 WARN/抛错，**不是读写灰度开关**；整改后保持此键用于严格启动校验，交付多系统环境必须 true，false 只允许隔离诊断环境且不得签收。业务读写和授权不随该键放宽。
+
+- 顺序：备份/冻结→迁移资格与归属裁决→重建/约束→独立探针→小流量真实 source→对账→扩流；人类读路径始终授权交集。旧链接只进入授权内唯一解析器，不直接裸读。
+- 删的是裸 session 唯一约束；保留的是**非唯一 lookup 索引、影子备份及旧链接解析器**，不能同时声称保留裸唯一键并允许撞号。备份保留期限由运维审批，30 天仅为历史建议而非可无条件恢复的窗口。
+- 故障优先停有问题的 adapter/写入、转只读或 `DEGRADED`，仍用复合身份查询；生产配置不得回滚为无授权读。一旦接收多个复合身份共用裸 ID 的数据，旧二进制/旧唯一约束不兼容，**禁止直接回滚**；仅可在隔离副本恢复备份并核对迁移后新增事件，或发布前向修复。每步记录操作者、开关、检查点和恢复条件，不删除权威历史。
 
 **N.1.5 验收判据**：`OJ-IDENT-01`（两系统同 session 的会话/turn/回放零串扰，正例与反例都要留落库行号与 API 响应）、`OJ-IDENT-02/03/05/06`、`TC-SYS-02/03/04`、`TC-QRY` 会话侧、G-QUERY 硬门；逐 ID 写进 `验收账本-oj.md`。
 
 ### N.2 系统级授权（与功能权限是两维，缺一不可）
 
-**N.2.1 存储与解析**：新增 `obs_user_system_scope(user_id, system_key, granted_by, created_at)`，或改按角色维度 `obs_role_system_scope`——**先二选一，不许长期并存两套真值**。`SystemScopeService.visibleSystemKeys(AuthUser)` 规则：管理员角色取目录全集；其余取授权集合；**集合为空 = 什么都不给**（不是全给）；为空时 API 层返回 403 并落 `ACCESS_DENIED`，不得返回空列表伪装"这系统没数据"（I-10 可归因）。
+**N.2.1 存储与解析**：现已选 `obs_user_system_scope(user_id, system_key, granted_by, created_at)` 为唯一真值；原角色/用户“二选一”已完成选型，不新增 role scope。`SystemScopeService`：仅 SUPER_ADMIN 取登记目录全集，其余取授权行与目录交集（不是所有 ADMIN 都全给）；集合为空时列表/聚合真实 HTTP 403 + ACCESS_DENIED，详情仍同形 404。无授权、撤销、重启均不得自动扩授；一次性旧账号迁移见 N.1.2，不以哨兵行代替资格截止点。
 
-**N.2.2 交集落点**：所有查询 predicate 必须 `AND system_key IN (授权集合)`；`systemKey` 请求参数只能**收窄**范围，**显式**越权即 403。**空值语义按 `00` R-41 / I-14 二分**：列表/聚合类空值 = 授权集合的**全集**，跨系统结果逐行带 `system_key`、响应回显 `applied_systems`；详情/深链类先按对象 ID 取行，再校验该行 `system_key` 是否落在授权集合内，**无权返回 404**（防枚举）并在审计记真实拒绝原因。改造清单（6 controller + 5 service + 4 repository）：`LogQueryController/LogQueryService`（补参数与谓词，属列表类）、`TraceQueryController/TraceQueryService`（列表走授权全集 + 回显，详情走对象级授权）、`SessionController/SessionService`（`SessionController.java:34` `listSessions` 属列表类、`:61-63` `getSessionDetail` 属详情类，正好是二分的两个面）、`MetricsQueryController`（未传时从"跳过过滤"改为"取**授权集合内的全集**"并回显 `applied_systems`，**不得实现成"默认系统"**）、`MetricRejectionController`（补 `@PreAuthorize` 与交集）、`InsightController`（证据快照按系统分域）、`SpanRepository`、`LogRepository`、`MetricFactRepository`、`SessionRepository`（与 N.1 同一批签名）。
+**N.2.2 交集落点**：所有查询 predicate 必须与授权集合取交集，客户端只能收窄。列表/聚合显式越权真实 403，空参数为授权全集并回显 `applied_systems`；单系统行保留 `system_key`。详情/深链按**授权内复合身份**读取，无权/不存在同形 404，真实拒绝原因仅入审计。原“6 controller + 5 service + 4 repository”只是首批触点，不是完整闭环清单；`InsightController` 名称作废。辅助 IO/汇总、缓存、旧接口、洞察三个入口、时钟拒收、告警等完整调用链按 §N.6 逐项闭合，不能只改主 SELECT。跨系统聚合归属约束见 N.6 B1-R11。
 
 **N.2.3 审计与角色**：越权尝试落 `ACCESS_DENIED`（actor + 被拒 systemKey + 服务端 request_id + 客户端身份），与 `41 §11`、`42 §10` 同构；AUDITOR 只读；权限码真值仍以 `PermissionCodes.java` 与 `41 §6.2` 为准（`00 §1`）。
 
@@ -658,7 +697,7 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 
 ---
 
-### N.4 施工进展与未完项（★2026-09-30 授权后首批代码；每步先见红再转绿）
+### N.4 历史施工进展与未完项（★2026-09-30 首批；当前进度以 N.8 为准）
 
 **已完成**
 
@@ -693,3 +732,221 @@ CREATE INDEX        IF NOT EXISTS idx_sessions_lookup  ON sessions(session_id); 
 
 **遗留新增**：L-6e（演示 producer 的归属映射与播种后的授权口径，需在真实演示数据上确认）；以及"注册 + 播种"的**联合** `@SpringBootTest` 级断言仍缺（目前由两侧各自的测试组成传递性覆盖，注册测试证明目录非空、播种测试证明非空目录下授权可解析）。
 
+## N.5 1003 遗留裁决（现行；保留历史但禁止照旧施工）
+
+| 项 | 判断与本期方法 | 证据/完成条件 |
+|---|---|---|
+| L-3 | **409 并附授权内候选，不是 409 或候选二选一**；原 N.1.3 已定，不再标“待裁决”。旧 sessionId 唯一授权命中才兼容跳转，多命中不得择新 | N.7；OJ-IDENT-05/06；未实现，非已闭合 |
+| L-8 | **明确缺能力**：平台前端无系统维度消费。复用原页面，增加共享范围、请求传递、行归属和身份深链；不另建 Jiuwen 专用页面 | N.7；五页面与洞察浏览器证据；不能只修后端 |
+| L-9 余量 | **本期 P1 必修**：平台 `SessionService.upsertSession` 裸 id 写入，可能覆盖另一系统或多命中 500；读路径主 turn 修过不代表写路径完成 | N.6 R05；可信机器身份→复合 upsert；重复/并发/重启无串扰 |
+| L-10 | 本期必做：先改已知错误组断言及viewer主体取证，再跑平台干净库菜单/路由/API；实缺陷按N.10.3同批修，不直接延期；不据adminPage快照认定VIEWER泄漏 | N.10.3与主计划0A C10；本轮仅明确施工，未跑浏览器 |
+| L-6e | 不猜来源原则正确，已找到**真实源码来源** `mobile-ai-bank-agent`；不是要求用户提供所有信息，也不是已有实际投递证明 | 下文来源链；登记映射冲突拒绝、真实请求/outbox/ingest/查询对账后闭合 |
+| L-1 洞察 | 补范围正确，但**“先改 InsightSnapshot 表”不适用**。先贯穿人类授权，再补内存 record/缓存/回读/审计范围 | H1、N.6 R03；不能靠新增一个 system 字段宣称安全 |
+
+**L-6e 来源链（静态核实，不虚构运行证据）**：本仓 `src/main/java/com/mobileagent/app/controller/BankController.java` 的业务应答回调调用 `SessionBridge.reportSession`；`src/main/java/com/mobileagent/app/observability/SessionBridge.java` 调 `SessionEvent.create`；`src/main/java/com/mobileagent/app/observability/session/SessionEvent.java` 的 `DEFAULT_PRODUCER="mobile-ai-bank-agent"` 被 create 直接写入；`SessionOutboxConfiguration` 装配本地事务 publisher 与 HTTP dispatcher。故本 Demo 源端登记目标可定为 **mobile-ai-bank-agent → mbank-demo**。下一批只在缺映射时登记，同 producer 已属其他系统时启动拒绝并要求裁决，运维已有映射不静默覆盖。不得推导 service.name，也不得把协议夹具 producer、Java/Python/Studio producer 全映射 Demo。历史 unknown 投影只有其可靠事件/来源证据相符才回填；真实请求发出的 producer、稳定 event ID、SENT/ACK、平台事实和授权查询仍须留证。
+
+## N.6 完整调用链与 B1-Ra/Rb 施工包
+
+**统一模型**：人类入口从 CurrentUserPrincipal 解析 `SystemQueryScope`，请求参数只收窄；未传 scope 的业务读方法不保留“默认机器全集”兜底。后台任务单列 machine API/调用者与可信来源，不从网页入口调用 machine 全集。任何辅助查询/缓存使用同一 scope；会话相关缓存键、join、删除与重建传 `SessionIdentity`。使用结构化对象而非简单分隔符拼键。外层拒绝必须保留真实 HTTP 与审计，不能被通用 catch 改成 HTTP 200 错误体。
+
+| 包/优先级 | 已核实触点与施工方法 | RED→GREEN 与准出 |
+|---|---|---|
+| B1-R01 / P1 / Ra | `SystemScopeBootstrap` 每次启动给零行用户播种；改 N.1.2 一次性资格清单与 migration state。`UserAdminService` 新账号显式无授权状态，撤销审计保留目标与结果 | 升级旧账户、新建账户后重启、清空 scope 后重启、新登记系统均验证；后三者不得自动扩权 |
+| B1-R02 / P1 / Ra | `TraceQueryService` 列表用户补全、详情 user/turn/IO/token，`SessionRepository/SessionTurnRepository` 及缓存均带授权与复合身份。Trace 缺可信 producer 时标缺关联，不借最近同 sid 补全 | A/B 同 sid、同系统 P/Q 同 sid，user/正文/token 各不相同；列表与详情只能读所属值；删辅助谓词必须见红 |
+| B1-R03 / P1 / Ra | `AIInsightsController`、`InsightsEngineController`、`InsightSnapshotController` → evidence/snapshot/query → cache/tab/audit。为 `build/buildFresh/tab` 等现有方法新增显式 scope 参数；record 增 H1 元数据；`cacheKey` 使用排序去重的授权集合指纹、授权版本、版本/时间窗。`find(snapshotId)` 改 scope-aware；refresh 只失效当前 scope，cache diagnostics 不泄漏他域 keys/计数 | 零 scope 403；A/B 同窗并发不共用跨域快照；猜他域 snapshotId 404；撤权后旧 ID/缓存不得继续访问；七 Tab 共用同授权快照。HTTP 不再调用 machineSystemKeys/PERMISSION_SCOPE_ALL |
+| B1-R04 / P1 / Ra | `MetricsQueryService.queryLlmLifecycle`、`SpanRepository` fallback；`MetricsQueryController` history/trend；SQL/Prometheus/derived query 的每个分子分母与缓存键贯穿 scope。旧表缺可信归属则不启用人类跨系统 fallback，返回缺源/升级提示 | A 正常、B 失败构造 REL-018；A 不能因 fallback 得 B 比率；history/trend、缓存命中与撤权都验证；不是只看主 MetricQueryPort |
+| B1-R05 / P1 / Rb | `SessionService` stats/token/agent/详情 enrich、bare cache 与 `upsertSession` 同批收口。现行选型N.10.2：旧POST保人类诊断权限/CSRF，source登记+当前授权校验后仅转可靠事件→materializer，不保留投影upsert。机器events独立token，生产凭据绑定另门。历史“所有写入口可信机器凭据”“可保留upsert”两种泛化措辞作废，以N.10.2为准 | A 的 token 数为10、B为999，A 只能10；同系统双 producer；只有他域行时不能被覆写；两行不报500；重试/并发不重复 turn。新旧 Bridge 不并行双写投影 |
+| B1-R06/R07 / P1 / Rb | `schema.sql` unknown 旧投影、`SessionMaterializer` 追加重建、`MigrationIntegrityProbe`；按 N.1.2 迁移资格/来源、重建与运行期合法碰撞分开 | 真实旧库快照→升级→追加→二次升级→重启；unknown 与真实 P 不重复留存；合法碰撞能启动、歧义归属不得假绿 |
+| B1-R08 / P1 / Rb | `SessionController`、`findSessionDetailForRead`、列表 VO 和链接；实现 N.7，不再忽略 ambiguous 或返回最新 | 授权内0/1/多命中、A可见/B不可见、多producer、旧链接刷新与选择后返回均核验 |
+| B1-R09 / P2 / Rb | `JdbcReliableFactPublisher` INSERT 与 SPI 明确可信 `system_key`，outbox retry/replay 不重新按新配置猜归属；有列但省略 INSERT 仍是未完成 | 构造非 Demo事实，检查落库、失败重试、重启、回放身份一致；UNKNOWN 不默认 Demo |
+| B1-R10 / P2 / Rb | `SessionIdentity` trim 与事实持久化原值不一致；统一 ingest 规范化后**同一 canonical identity**写事实、sequence、outbox、projection/cache | 首尾空格/空值/alias冲突/重复事件均测试；canonical 值变化造成历史撞号须隔离，禁止直接合并两条既有不同身份 |
+| B1-R11 / P2 / Ra+Rc | 零 scope 合同；QLT-011、RecordingRuleDerivedQuery 的 sum/ratio/REL-001 保留每系统序列；显式范围聚合见下文；`AdminSystemScopeController` 审计增加受控 systemKey/动作/结果 | 空 scope 403与审计；范围内无数据200 NO_DATA；撤权即失效；比率按分子分母重算，不能平均比率/分位数 |
+| B1-R12 / P2 / Rc | 平台共享前端/API消费、L-10 正确主体重测、账本证据修订 | N.7/N.8；非空差异夹具、列表与详情同身份，菜单/路由/API 三层证据 |
+
+**调用链闭合台账不能止于上表**：下一批先枚举 `observability/frontend/src/api/client.js` 与页面/hooks 的每个真实请求，记录入口路径、功能权限、人类/机器类型、scope 解析、底层 SQL/PromQL、fallback、enrich、cache、响应及测试。已明确要核的入口：LogQuery、TraceQuery、Session（含统计）、MetricsQuery（含 history/trend）、MetricRejection、ClockSkewRejectionSummary；三个洞察入口；Satisfaction、TokenCost、AgentPerformance、ToolStats、ConversionFunnel、Alert 的列表/事件/统计，以及 InvocationRecord、BusinessEvent、PromptVersion 等对象查询。Health、纯目录/配置是否全局仅凭数据合同认定，不能用“管理接口”替代审查；机器 ingest 与人类 query 授权域保持分离。每项必须归入已 scoped、纯配置无业务数据、仅 machine 内部、已禁用旧兼容入口之一，否则 G-QUERY 未过。
+
+**聚合语义**：先保留现有逐系统查询/序列，不能丢 system 标签。若现有页面必须展示授权集合总览，汇总响应必须明确 `scope_kind=AUTHORIZED_SET`、`applied_systems`、窗口/样本/计算口径，不能伪造 `system_key=ALL` 或混入未知系统。跨系统总量/比率须具备可合并证据；分位数无原始分布/可合并直方图就不可算。是否新增“按系统 + 汇总”双输出 API/视图为**待确认产品增强**，本版不要求重建页面或新指标 ID；不影响先修泄漏和逐系统归属。
+
+**第一包施工补充判据（1003，落实I-1/I-4/I-10/I-14，不新增正式ID）**：Trace的报文producer与已登记资源来源相互冲突时，不得借任一来源的会话事实补user/turn/IO/token；可信来源一致后才按三元组补全。Satisfaction低分会话详情同样不得按裸sid取turn。Token/Agent/Tool等活跃功能保留可靠scoped数据，不以整页禁用代替正确查询；只有input证据时保留已知input，缺output/total/cost的字段明确不可用，不伪造0。Tool与Skill不混用目录ID，旧Alert/BusinessEvent若缺可靠系统归属则业务查询显式UNAVAILABLE，不把全局旧数据或0当作授权结果。治理目录为WAITING时不得因旧fact仍在而给出业务值；STALE/source_states须保留，适配window遵循目录。授予、撤销及受控失败的scope审计均须有可归因目标/动作/结果。上述实现与验证状态见N.8.1，不能代签后续洞察/UI/生产门。
+
+同批补充：单边token趋势不能命名为总token；仅token证据不能推造调用数/耗时；Tool的UNSET outcome为未知而非成功；scope迁移已COMPLETED后先短路，不再读取账号清单。保持底层原有显式过滤参数，不因新增scope丢失业务筛选。这些均挂既有子检查，不新增ID。
+
+**Alert混合实体不能当纯配置**：`AlertRule`的currentValue、lastEvaluatedAt、dataSourceStatus、breachStartedAt由求值器写入。规则list/get/create/update响应保留全局配置合同及现有权限，但用detached投影遮蔽无可信system归属的运行态，dataSourceStatus与受控reason明确UNAVAILABLE；不修改托管实体或数据库求值记录。四响应路径都须负例覆盖，不能只修规则列表。事件/统计仍按无可信归属的不可用合同；配置保留不代表业务求值可见。PromptVersion纯配置须以字段/服务依赖证据确认，不凭控制器名判断。
+
+**Trace最小兼容修补**：本包加强回归时发现`extractLastAgentChain`在无HTTP单L0场景把同一L0先作为fallback root、再从tail重复追加。允许同文件只防重复添加已加入的同一root，不改变last-L0/父级选择策略，不重构树/Graph算法。保留无HTTP单L0与SERVER→L0两种原形态，继续校验自身IO/token与跨身份不借值；不能改夹具规避已证实的重复投影。最初“IO虚拟节点”解释作废，真实代码证据及修复验证见第一包报告。
+
+**独立审核补正（T1-F1～F4，同ID子检查，不新增正式ID）**：物理SQL及目录WAITING结果必须对每个授权system建立状态条目，包括无points系统；Token/Agent保留既有按指标ID总状态，兼容新增`system_source_states`（指标ID→systemKey→状态），history/trend保留原data形状并在meta保同等逐系统状态，不能由A鲜值洗白B旧/缺数。Satisfaction日趋势使用有效评价样本分母，空日/全部未评价日比例null且附样本/状态。Trace仅在可信注册resource可建立来源且显式producer一致时借session/turn事实；缺失、未注册、冲突均不补关联，但仍保授权自身span IO/token。详情所有属性复用已经授权的spans快照，不在授权后按traceId另读全局spans。四项须分别实际SQL/原反例RED→GREEN；最终完整回归和scoped独立复核后关闭。
+
+**同F1后处理守卫（Round2）**：主governed查询的百分比全非法、部分非法及空结果归一化不得在重建结果时清除source_states。授权system身份仍完整；按各系统实际有效点/最新非法点更新NO_DATA或STALE，不把非法数据继续标FRESH、不修改合法值/阈值或其他系统状态。真实SQL和主query/batch路径分别验证，不能只测私有helper；定向与最后无排除full/HTTP及限定复审后签收。SQL逐系统读成本随授权系统数量线性增长，单域仍一次；后续性能优化不得以丢状态或扩scope换取查询减少。
+
+空结果归一化的兼容边界：已有完整source_states时，仅空FRESH系统改NO_DATA，原WAITING_*、STALE、NO_DATA保留，总状态按现有strongest规则；否则会把缺源待决错误降为正常无数据。无映射legacy结果维持原归一化合同，不能借此放宽人类scope。该小边界按I-4处理，定向断言分别核系统及总状态，不另建状态策略。
+
+**洞察审计补充（已查实）**：真正的持久实体是 `model/InsightFindingAudit.java` 对应 `insight_finding_audit`，仓储有裸eventId/findingId及全局recent查询。本期在该**已有审计表**追加服务端计算的 `scope_kind`、`applied_systems_json`、`scope_fingerprint`、`authorization_version`；system单域可增加nullable system_key供检索，不能冒充集合身份。旧行范围缺失标UNKNOWN，不从客户端或当前全集回填；普通用户不公开旧unknown审计，管理员受控留档。
+
+`InsightAuditService.record` 必须校验snapshot/finding/证据属于当前授权范围，持久元数据从可信证据产生；actor取已认证主体，不从body自授。timeline/recent及按eventId幂等回读均先做对象授权，猜他域eventId不能返回既有行；只有证据涉及的全部系统均在当前授权集合内才可返回集合审计。未来导出若存在同样scoped。后台全集扫描可用于明确受控后台用途，不把全集快照直接给人类取片。此处需要改的是审计表，不是新建Snapshot表。
+
+## N.7 L-3/L-8/L-10 接口与共享前端施工合同
+
+### N.7.1 旧链接与复合身份
+
+- 保留现有详情路径 `/api/v1/sessions/{sessionId}`，新增可选 `systemKey`、`producer`；二者同时提供为精确三元组，均缺为旧兼容解析，只提供其一返回真实 400（不静默补 producer）。URL 全量编码，sessionId 不能靠字符串拼接混入参数。
+- service 返回 FOUND、NOT_FOUND、AMBIGUOUS 三态及授权内 candidates，不用“detail存在”掩盖 ambiguous。精确身份读取先授权再 join，找不到/无权同形404；旧解析先按授权交集匹配：0条404、1条生成 canonical URL、多条**真实409**，受控 code=`AMBIGUOUS_SESSION_ID`，候选仅含授权内 `systemKey/producer/sessionId/displayName/canonicalUrl`，不泄漏他域名称、数量、正文或 user。大候选集合按授权内分页，不按更新时刻默认选中。
+- 新增显式HTTP兼容解析入口 `GET /api/v1/sessions/resolve-link?sessionId=...`，唯一授权命中返回302，Location为同源 `/obs/session?sessionId=...&systemKey=...&producer=...`；0/多命中仍404/409。SessionController的静态路由必须优先匹配，不能把resolve-link当sessionId。**原 JSON 详情 API 不302到HTML**，唯一兼容命中保留200并返回canonicalUrl，由SPA router replace。既有 `/obs/session?restoreSessionId=...` 也走同一授权解析，移除旧参数后保留三元组；多命中UI显示候选，只有选择后精确请求。保留obs basename、登录返回地址与刷新/后退，不接受客户端任意redirect URL。
+- session列表及详情均回显 producer/system；Trace↔Replay↔Log 导航传递完整已知身份。Trace ID/graph ID 若来源允许碰撞，亦按源系统命名空间治理，不从 sid 或 span 顺序推断 producer/动态路径。
+
+### N.7.2 L-8：平台共享范围，不另建页面
+
+在既有 `observability/frontend/src/api/client.js`、security auth state 和现有 pages/components 增加共享 system scope 状态（当前账号的可读系统来自服务端），默认“授权全集”，选单系统时**所有受影响请求**显式传 systemKey；消费响应 `applied_systems` 验证实际范围。单系统目录/纯配置请求不强行塞参数。切换账号/授权/系统时清理旧页数据与缓存、取消/忽略过期请求，不能晚到旧响应覆盖新范围。
+
+原总览、指标全景、会话列表/回放、Trace树/瀑布/路径图、日志、洞察继续复用；跨系统行显示归属，同系统多 producer 会话带 producer。列表详情以 N.7.1 深链打开，不能点A行却再发裸ID；当前选中项放前端偏好但永远不是服务端授权真值。空授权显示“尚未获系统授权”而非“无数据”，显式越权/撤权及时清空旧数据。用户-系统授权管理复用已有管理页与 OBS_ROLE_READ/WRITE，不为普通用户增加后台入口。
+
+### N.7.3 L-10：先定性，测试脚本不得先当结论
+
+下一批开启**我方平台前端**与绝对路径隔离空 H2 库，完成强制改密，独立 admin/viewer browser context；不调用 auth.setup 默认 adminPage 截图来证明 viewer。记录 viewerPage 的 `/auth/me`、角色/权限/系统集合、菜单逐项 DOM、截图和请求/响应；直接导航禁止路由并请求对应 API。复用 `routeManifest.jsx`、PermissionCodes 与 `SecurityBootstrapInitializer` 的角色定义校准预期，不以“整个管理组不存在”代替具体项断言。
+
+若唯一子项是已授权只读展示配置，则组名是观感/信息架构议题；如产品仍要求 VIEWER 不进入配置页，应区分监控读取展示配置与管理配置页面权限，**不得为隐藏组名撤销渲染必需读权限**。若未授权用户管理/角色/系统设置项或其路由/API可达，才定为权限缺陷，分别修菜单、路由和后端。**“待实测”只描述现状，整改流程与各分支修法已在N.10.3确定，均本期实施，不直接延期**；未批准重定义角色。Studio 仍仅后端轨 A，不启动其前端。
+
+## N.8 最新进度与证据边界（2026-10-03）
+
+取证基线：平台 `dev-jiuwen@4ea1ec4` 加当前工作树；详见 `docs/reviews/observability/openJiuwen-B1进展与质量复核-20261003.md`。0930 B1 报告各轮事实保留，后续结论冲突时本节优先；不得把此处“设计已定”写成“代码已完成”。
+
+| 面 | 当前已有证据 | 当前未完成/需撤回的推论 |
+|---|---|---|
+| 主投影、主列表、日志谓词、详情404 | B1逐轮代码/组件；此前HTTP认证11条与合成源协议22条切片 | 不等于原生Jiuwen应用业务E2E；辅助IO/token/cache、Bridge和全入口scope未闭合 |
+| 回归 | 1003后端当前基线876/876（Task4收口，surefire `tmp/test/maven-targets/observability-backend/target-20261003-144834`，168 XML；此前 Task1 805/Task2 824/Task3 857 逐包递进）；前端AuthShell/permissionModel29/29 | 没有本轮HTTP/原生前端重跑；前端672历史全量不能算当前full run |
+| 身份验收 | OJ-IDENT-01此前只测主体turn与两行并存；OJ-IDENT-05/06实现层判据已覆盖（Task3 resolve-link/409候选/三态解析，OJD-57） | R02/R05/R06发现反证，OJ-IDENT-01整体PASS须重开；OJ-IDENT-05/06账本仍BLOCKED（HTTP/浏览器层复验留Task6）、producer=NULL字面行实体回填仍缺（读路径orUnknown兜底） |
+| 列表回显 | TC-QRY-09此前三列表切片 | 尚缺大屏/指标曲线/显式收窄等完整判据，不能整案PASS；QRY-10/OJ-LOG-01已测切片保留，不外推全部ACL |
+| UI | AUTH-E2E-001/002历史通过；本轮29条组件绿 | L-8未消费系统维度；L-10主体/断言不可靠待重测；真实原应用验证待后续授权 |
+| Studio | source/store有H2合同；0930preflight阻断 | 轨A八点未验、解除检查待修；Workflow/Agent不同reader、真实DB/UI与生产门未闭；无会话键仍WAITING_SOURCE |
+| 原生业务与生产门 | Python/Java历史纵切片、Java `.16/930` 可构建基线 | Finance receipt、生产身份/ACL、客户Collector G-OTEL-1、完整94/135与生产Studio仍开放；Java无graph definition不猜路径 |
+
+账本只撤回缺乏完整证据的签收，不删除历史成功子场景。OJ-IDENT-01 标 BLOCKED（已知R02/R05/R06）；TC-QRY-09 标 NOT_RUN（完整判据未跑）；05/06解除条件改为实现与复验，不再等待口径裁决。原OJ-LOG-01/QRY-10切片暂保留，补测如发现反例须重开。报告须写数据前提、commit/worktree、命令、exit code、绝对产物路径及复测时间，不能用自洽守卫绿灯代替业务通过。
+
+### N.8.1 第一包接续收口（1003，已签收，仅Task1）
+
+用户最新授权为“先收口第一包”，覆盖本文旧“本批仅文档/待开工”的执行状态，不改变架构/验收口径。只接续执行分包Task1；Task2–8不自动开启。本包承接Ra底座/Trace辅助/非洞察指标与查询，以及C8-1 me投影/batch后端合同；不改七仓或前端，不代表L-8共享UI、L-9写链、L-10浏览器完成。
+
+历史：fc5869f完成61文件与789全绿，但独立审核发现四Important，不签收；Round1 fix144f2f2/798全绿，F2/F3/F4关闭而F1尾端后处理仍丢状态。Round2 fix7eeb703补percent/空结果守卫并经有效RED→GREEN。最后定向35/0/0/0，无排除full805/0/0/0、process exit0、158XML主代理独立累加；真实随机Tomcat/H2 HTTP三方法24/3/12响应，覆盖范围收窄真实A7而非B700、WAITING与非法percent逐系统状态、撤权403/审计及Trace同形404。最终限定复审Spec Compliance/Code Quality均Approved，四Important全部关闭，无新增重要回归，Task1已签收。三个代码提交均本地dev-jiuwen，未推送/合并。
+
+逐项审核见 `docs/reviews/observability/openJiuwen-第一包独立审核-20261003.md`；命令、历史失败/夹具纠错、兼容边界、逐入口台账、精选HTTP证据及提交见 `docs/tests/observability/openJiuwen七仓AI业务可观测整合-第一包收口验证报告-1003.md`。789/798旧快照不代签最终代码，定向轮次不相加。正式OJ94/T0135/SP8不新增ID、不提升全案PASS；Task2洞察、Task3 Bridge/深链、Task4身份升级/恢复/来源、Task5–6共享UI与浏览器、Task7原生业务/Studio探针、Task8整案验收/最终审核均未启动本轮整改，公共写生产归属、Finance receipt、Studio生产DB/UI、客户Collector及TLS/proxy仍开放。
+
+## N.9 排期、待讨论与实施授权边界
+
+1. **B1-Ra 安全**：R01一次性播种→R02辅助Trace→R03洞察全链→R04 fallback/旧API→零scope/审计及真实调用台账；先RED，逐项定向再串行同模块无排除全量。
+2. **B1-Rb 身份/迁移**：R05 Bridge/辅助统计→R06/R07旧库与合法撞号重启→R08 302/409候选→R09 outbox身份→R10 canonical写入；保留单Demo T0-2兼容对账，灰度/回滚演练按N.1.4。
+3. **B1-Rc 平台UI**：L-10干净库先校准主体/断言，L-8共享范围与完整身份链接；复跑独立API负例、浏览器多账号五页面与洞察，不让serial第一红遮蔽其余安全证据。
+4. **B2原排期**：开启原版业务前端做Python/Java真实来源→Collector→平台验证，再Finance Rail/SSE真实receipt、一期Studio后端轨A、生产Studio后续门；原版服务启动/准备/用例/证据必须形成可交付运行手册。当前不因文档更新自行启服务或改七仓代码。
+5. 仍待共同讨论：是否增加跨系统总览双输出API/视图；若只读配置导致管理组存在，是否调整分组/页面权限；客户Collector及生产StudioDB/凭据/真实金融测试环境如何提供。这些不阻塞先修本地安全与身份缺陷，未裁前保持现有信息架构、角色权限和WAITING_*口径。
+
+同步执行件：`docs/plans/openJiuwen七仓AI业务可观测整合实施计划-20260927.md` 新增B1返工段；专项测试方案/用例补同一组ID下的必测子场景，**不新增正式ID，不改变94/135/8基数**。本批是方案修订，后续实际代码、测试、E2E及最终审核/重构另等用户安排。
+
+## N.10 L-8～10本期落地整改设计（v1.19；不是直接延期的遗留）
+
+> 2026-10-04接续：Task2–4已有实现及模块回归报告，但Task4四项尾项未闭，Task5 A/B/C完成、D及生命周期/范围核验未闭；“Task5未开启”是历史状态。当前dev-jiuwen，禁止混入LangChain/Dify在途设计。最新接续前端全量exit1：763条已执行通过、returnTarget.test.js含JSX导致一套未加载，不签全量绿。
+
+本节把N.5/N.7的原则收敛为确定施工单元。**三项均纳入本期B1准出**；“尚未实施”只描述代码现状，不代表排除范围。L-8/L-9已有确定方案；L-10已有必须修改的测试点和按证据触发的产品修法，不再停在“待定性”。只调整我方平台共享能力，当前无需修改Jiuwen七仓前端。
+
+### N.10.1 L-8：授权范围→共享状态→API→原页面
+
+**补齐两个已查实的接口缺口**：`dto/MetricBatchQueryRequest.java` 当前只有metricIds/from/to/step，`MetricsQueryController.queryBatch`固定调用authorizedSystems(null)，所以即使页面传systemKey也不能收窄；`frontend/src/api/client.js`成功拦截器只返回body.data，会丢掉批量指标的body.meta.applied_systems。必须同批修，不能仅加下拉框。
+
+| 单元 | 精确文件（前缀分别backend/src/main/java/com/observability与frontend/src） | 合同与输出 |
+|---|---|---|
+| 当前账号范围投影 | `security/AuthController.java`、`security/dto/AuthUserResponse.java`、`security/SystemScopeService.java` | 在现有GET auth/me附加readableSystemKeys（排序去重，目录交集）、systemScopeRevision（授权key集合canonical JSON的SHA-256）。新增SystemScopeView record及snapshot(CurrentUserPrincipal)。不向普通用户暴露全目录、producer注册配置或凭据；不改角色权限码 |
+| 共享状态与选择器 | 新增`context/SystemScopeContext.jsx`、`components/SystemScopeSelector.jsx`；改`main.jsx`、`components/AppLayout.jsx` | AuthProvider内、AuthRoot外挂SystemScopeProvider；顶栏时间选择器旁放系统范围。useSystemScope返回mode、selectedSystemKey、readableSystemKeys、generation、selectSystem、refreshScope。mode为loading/all/single/none/selection-required；默认all只代表授权全集，不是全库 |
+| API与范围元数据 | `api/client.js`、`api/normalizers.js`及其测试 | 显式增加systemKey与signal参数，仅业务query包装函数使用；不全局给auth、配置、写入、machine API注入范围。includeMeta=true时保留{data,meta}，默认仍返回旧data以保组件兼容；新增normalizeScopeMeta从meta.applied_systems或列表data.applied_systems归一范围 |
+| 批量指标收窄 | `dto/MetricBatchQueryRequest.java`、`controller/MetricsQueryController.java` | 新增optional systemKey，旧构造器/旧body兼容。authorizedSystems(request.systemKey,principal)，同时给每个MetricQuery落范围/显式withSystemKey；不只改回显。空参数=授权全集，越权真实403，零授权真实403+审计 |
+| 五页面与洞察接线 | `pages/DashboardPage.jsx`、`pages/MetricsMonitorPage.jsx`、`pages/metric-monitor/useMetricMonitorData.js`、`pages/SessionViewerPage.jsx`、`pages/TraceExplorerPage.jsx`、`pages/LogViewerPage.jsx`、`pages/AIInsightsPage.jsx`；`hooks/useInsightCatalogRows.js`、`hooks/useInsightTabSlice.js` | 全部从同一context取范围，查询effect/缓存键包含generation与systemKey；大屏/监控批量调用includeMeta=true再消费data，不让meta被当metric ID。洞察依赖Ra范围安全收口；未接scope旧入口不得用全局结果补空 |
+| 归属与导航 | `components/SessionTable.jsx`、`components/SessionDetailModal.jsx`、`components/SessionReplay.jsx`、Trace列表/详情现有组件、`api/normalizers.js`、`utils/nav.js` | 行保留systemKey、会话保留producer；单域可用系统标记，跨域列必须可辨。fetchSessionDetail接收{systemKey,producer,sessionId}，旧string参数仅旧链接解析；Trace/Replay/log互跳及restoreSessionId按N.7.1保全身份 |
+
+**确定状态规则**：
+
+1. 登录/me成功后从服务端范围初始化；没有新范围字段不能沿用旧账户范围，显示“系统范围尚未就绪”并停业务查询。readableSystemKeys为空进入none，显示“尚未获系统授权”，不发假全集请求、不把页面填0。
+2. selectSystem仅接受ALL_AUTHORIZED或当前可见key，all请求省略systemKey，single显式传key。generation单调递增；切账户、范围revision变化、切系统、退出/401均使旧generation失效并清旧数据、选中行、详情弹窗、洞察snapshotId和相应缓存。
+3. AppLayout的业务路由子树以userId与generation组合key重挂，保留壳层/当前URL/时间偏好，但旧页面数据不能先闪一下；新请求用AbortController并在提交state前再核generation，双保险挡晚到响应。全局alertCount也清零/重新scoped查询，不留前账户badge。
+4. 授权撤销：窗口重新聚焦或业务403时调用refreshMe，拿新revision；选中系统不再可见进入selection-required，提示“系统授权已变化，请重新选择”，清旧数据且不自动扩大为全集。对象404继续按对象错误展示，不全局退出登录。正常无数据与无授权分开。
+5. 对本次请求计算expected applied systems：all为该代me授权集合，single为[key]。响应范围不符则拒绝呈现、刷新一次me，仍不符显示受控“查询范围不一致”错误并留诊断request ID；不以客户端过滤冒充后端修复。列表/单域序列保system归属，集合汇总依N.6 scope_kind呈现，禁止冒充单域。
+
+   1004实施补正：当前未建立统一服务端HTTP request_id回传，前端给受控错误增加clientQueryId并在提示中显示“客户端校验编号”，不伪造服务端request_id/traceId或声称已接入服务端关联审计。日志列表和Trace行/详情直接显示来源systemKey，缺失标“归属未提供”，不猜共享选择或默认Demo。
+6. URL恢复必须校验完整三元组与可见系统；登录前只保留N.7.1允许的sessionId/systemKey/producer或旧restoreSessionId，不接受任意redirect。RequireAuth/AuthContext与permissionModel的安全返回路径要增加受控query白名单，不能继续只取pathname丢身份，也不能放开当前拒绝外部/编码跳转的安全规则。
+
+**后端最小改动边界**：auth/me只加当前账号投影、批量指标补收窄参数、必要详情参数按N.7.1；其余后端scope泄漏由Ra/Rb原任务负责。不另建Jiuwen页面，不重做指标目录/存储，不改结构树/瀑布/路径图算法；缺graph definition仍WAITING_SOURCE。scope安全与复合深链、接口元数据先完成，后做页面接线；未完成接口前只允许组件fixture，不签UI集成。
+
+### N.10.2 L-9：旧Bridge禁止裸写，复用可靠事件单一投影
+
+**安全域澄清覆盖N.6 R05泛化措辞**：当前 `SessionController.POST /api/v1/sessions` 是 `OBS_ADMIN_DIAGNOSTICS` + 人类Session/CSRF诊断入口；机器真实采集是POST `/api/v1/sessions/events`，经IngestTokenFilter独立token。不能为了修Bridge把诊断端点放进machine/public白名单，或拿body中的systemKey当授权。
+
+**确定选型**：保留旧POST路径作为受控兼容入口，**取消直接upsert投影的第二条写路径**；只把经过校验的canonical事件交给现有 `SessionEventIngestService.ingest`，唯一由SessionMaterializer按三元组写sessions/turns。当前本Demo `BankController→SessionBridge→SessionEvent.create→Outbox` 已走事件路线，无需重新改业务前端。
+
+新增 `session/LegacySessionBridgeRequest.java`（record：String systemKey, SessionEventIngestRequest event）与 `session/LegacySessionBridgeService.java`。接口固定 `SessionEventIngestResult ingest(LegacySessionBridgeRequest request, CurrentUserPrincipal principal)`：
+
+1. 保留人类功能权限/CSRF；先SystemResolver.resolveProducer(event.producer)得到已登记system，必须与request.systemKey相同并落在SystemScopeService当前授权集合。producer未登记或身份缺失400；归属冲突409；已登记但未授权403并审计，不能先写后查。
+2. 请求event必须含schemaVersion、稳定eventId、eventType、occurredAt、producer、sessionId、sequence，turn级事件还要turnId；使用现有canonical snake_case字段与safeProjection白名单。旧flat map缺身份/幂等材料返回真实400、code=LEGACY_BRIDGE_IDENTITY_REQUIRED，指明迁移到events合同；不再默认mbank-demo/unknown、不从sid推user、不用当前轮数造eventId/sequence，不把unknown状态兜底为成功。
+3. event只能走同一ingest事务/inbox去重/事实落库/复合materializer；不由兼容service直接save Session/Turn，不再手动turnCount加一、tokens累加或写全局Redis副指标。保留原eventId与producer供ACK核验；重复事件不增加turn/tokens，sequence冲突409。
+4. 抽取 `session/SessionEventHttpResponses.java` 给两个Controller共用HTTP结果映射：ACCEPTED202、DUPLICATE200、INVALID400、SEQUENCE_CONFLICT409、UNSUPPORTED_SCHEMA422；未授权异常不被通用catch包装成HTTP200。并发同event的唯一冲突需在已回滚事务之外确认既有同事件，再回DUPLICATE，不能返回500或在失败事务内继续读写；不同event抢同sequence回409。
+5. `SessionController`改typed body、传真实principal；删除或收为拒绝旧无身份调用的 `SessionService.upsertSession(Map)`，删除仅该路径使用的turn直写/累加辅助方法。搜索所有调用者逐个迁到typed adapter，不能保留绕过校验的包外入口。
+6. 机器events路径继续独立token，不复用人类scope/浏览器cookie；source归属由登记解析，生产“凭据→允许producer”绑定仍按生产身份门执行，**单个共享ingest token不等于生产级producer归属认证**。此项边界不妨碍本期关掉旧诊断裸写。
+
+**L-9关闭条件**：A/B及同系统P/Q同sid均正确；只有B行时A写入不覆写B；每turn都有同一完整身份；稳定event重复、失败重试、进程重启与并发均不重复计数/不500；直接旧flat POST失败且DB零变更；受限诊断账号不能借producer写他域；机器token不能调用诊断POST，人类Session不能替代machine token。旧Demo事件路线的channel/reroute/安全投影/回放保留，裸SQL方法移除后重新核所有enrich读路径。
+
+### N.10.3 L-10：确定整改流程与每种结果的修法
+
+**已经确定要改的点**：`test/observability/e2e-auth-rbac.spec.mjs` 的VIEWER“管理组整体不存在”断言与现有DISPLAY_CONFIG_READ冲突，必须改为具体菜单项白名单/禁用项负例；显式截viewerPage并attach它的me与请求证据，不能用默认adminPage自动快照。这两项不是等待外部环境决策。
+
+| 检查结果 | 确定整改文件/方法 | 关闭判据 |
+|---|---|---|
+| VIEWER仅看到已授权展示配置子项 | 修`e2e-auth-rbac.spec.mjs`、`auth.setup.mjs`；保留现权限与分组，不撤销监控必需配置读权限。组标题是否改名仅可选观感增强，不算L-10未闭 | VIEWER可读展示配置API、没有写按钮/写请求；禁止项和直达路由/API全部拒绝，角色契约无回退 |
+| me权限正确但菜单出现禁止项 | 修`components/Sidebar.jsx`与`security/permissionModel.js`的真实subject传递；先过滤manifest再分组，空组移除；生产无AuthProvider/权限字段缺失默认拒绝 | 无权限、部分权限、feature关闭、切账号后禁止项都不出现；不能只隐藏组而保留路由 |
+| 菜单隐藏但直达页仍能进入 | 修`components/AppLayout.jsx`、`security/RequirePermission.jsx`、`security/routeManifest.jsx`；菜单与router共用同一权限谓词，异步me未就绪不渲染敏感页面 | 直接URL/刷新/返回均403页，无敏感请求发出；登录深链及obs basename仍可用 |
+| 直接API仍能读/写越权 | 修对应controller方法权限及`security/SecurityConfig.java`矩阵/CSRF，不改machine/public路径；范围越权另落实SystemQueryScope与审计 | 真实HTTP403、拒绝审计、DB前后零变更；匿名401、合法管理员正常；不能仅靠前端按钮隐藏 |
+| me给VIEWER错误的管理权限或旧主体残留 | 修`SecurityBootstrapInitializer`的定义漂移、`AuthController`投影或`AuthContext`状态切换；只恢复41/42已定权限，不借此次重定义角色 | 新库/已有库、退出重登/换账号、角色撤销后的me与UI/API一致；版本失效机制真实生效 |
+
+**独立固定oracle**：VIEWER允许总览/指标/会话/Trace/日志，洞察还受feature flag；保留展示配置读取。VIEWER不应有告警规则、系统设置、指标字典管理、用户管理、角色管理、安全审计菜单或对应未授权路由/API；AUDITOR只读配置/审计按现种子权限，OPERATOR告警按其READ/WRITE。测试不能仅复用生产filter函数算期望，否则同源错误会共同变绿。
+
+干净库采用绝对文件路径、独立backend/UI端口，凭据只经环境变量。分别创建零授权和单系统授权VIEWER；完成功能权限/菜单验证时不要把零system scope造成的403误当功能路由过滤成功。强制改密、auth/me主体、CSRF均先验证。现组合AUTH-E2E-003/004/010的菜单、路由/API、退出/旧Session分为独立测试块/证据，不让第一条菜单失败遮蔽其余检查；不新增正式ID。
+
+**L-10关闭不是“判了观感就结束”**：须有正确viewer主体证据、当前角色契约单测、菜单/直达路由/读写API三层正反例及退出/旧会话回归。如果仅脚本错，修脚本并真实复跑即可关闭；如果有产品缺陷，按上表修后再跑，不延期等下一期。当前未运行这些浏览器步骤，因此不声称已经关闭。
+
+### N.10.4 本期施工顺序与验收件
+
+L-10先校准脚本/主体，能独立做安全负例；L-9落可靠事件兼容适配并验证；L-8先范围投影与批量收窄/元数据，后共享状态、原页面/导航、浏览器对账。Ra全调用链安全、Rb迁移/身份为联合上线前置，不因三个子包单测绿就单独发生产。任务清单和命令见主计划§0A，测试断言见专项用例附录L8～10落地验收；正式94/135/SP8不增号，旧成功切片保留。这批仍只输出设计，不启动生产施工。
+
+### N.11 Task4尾项施工补正（2026-10-04，OJD-58承接）
+
+1004补测裁决：显式迁移模式暂停DataCleanupService启动及定时保留期清理，避免先删旧数据后拍备份；日常模式保持原行为。旧身份枚举同时覆盖sessions与turns，孤立旧turn也须可靠重建或隔离。行为RED12例3F、0E见接续日志，不新增正式ID。
+
+Task5导航补正：回放导航同时写受控URL，不依赖未挂载页面的瞬时事件；restoreSessionId携带已知完整身份时保全身份，半身份拒绝降级。成功后保留canonical URL供刷新/返回，关闭才清理。此前“消费后立即清理”是历史说明，以本段及N.10.1规则6为准。详情不得沿用列表数据掩盖404；关闭、换对象、卸载及代际变更取消请求并拒绝晚到提交，同路由新query重新消费身份。图表算法不改。
+
+本节落实已有N.1.2/N.1.4，采用公共query gate加严格启动probe，不只启动阻断。SystemScopeService.requireReadableSystems在授权交集与显式收窄之后，实际集合大于1才检查session-identity-v1状态COMPLETED、隔离清单为空与实际完整性。失败抛AccessDeniedException，真实403及现有拒绝审计；灰度开关false不关查询门。Session/Metrics/rejection列表不得绕过公共入口。对象级详情保持404合同，不因授权全集含多系统就封掉已明确归属对象；机器摄入、auth/me、配置及迁移运维不经过该门。
+
+迁移仅在停写维护窗口显式启动；新增opt-in启动参数observability.session.identity-migration.run-on-startup=true，先于严格probe。不新开管理HTTP写端点。新空库允许初始化空检查点，但有历史行不能自动迁移。第一次影子备份涵盖sessions/turns/facts/outbox；保存来源hash与稳定事实快照、备份完成标记，失败/二次不刷新首照，追加事实不改冻结证据。旧NULL/空白producer与unknown均作为未裁旧行，只按可靠事实重建；删除旧壳/turn谓词覆盖NULL，不借读兜底声称实体已回填。操作失败状态FAILED而非永久RUNNING。
+
+probe索引检查改用JDBC元数据验证唯一性、实际列及表归属，检查sessions和turns完整身份、孤立旧turn与隔离清单；H2实跑不代签MySQL。MySQL没有可控环境时明确BLOCKED，并在运维手册列解除条件。回滚只允许停写后隔离副本恢复首照并核对新增事件；不降授权、不恢复裸唯一约束、不覆盖生产库。实现后必须新增行为反例RED→GREEN、后端全量与H2运行演练证据，Task4不因本段设计就签收。
+
+1004历史取证（最新覆盖见N.12）：上述Task4四尾项代码/H2范围已补齐，定向25、物理旧schema升级/另一DB恢复1例纳入当时889/889、172 XML、exit0。Task5新行key按三元组，有效RED5条1F→5/5，当时前端96文件804/804、build46.30s exit0；真实平台浏览器第11轮15/15、exit0，包含实际回放dialog/归属、刷新及返回前进；runner安全前置4/4。历史OJD-58四尾项与OJD-59“旧库恢复NOT_RUN/真实浏览器待结果”仅指当时，不代表本轮H2及平台结果。完整矩阵、原生Task7和MySQL/生产门未签。历史方法和失败轮次见`docs/tests/observability/jiuwen-task4-tail-task5-validation-20261004.md`，不按重叠回归数签94/135/SP8。
+
+## N.12 1004反馈写安全、非空三视图/日志与原生入口补测
+
+本节覆盖N.11及OJD-60发现时“未行为复现/待补”状态；不删除历史、不新增94/135/SP8正式ID。完整开发/测试合同见`docs/plans/jiuwen-resume-20261004/feedback-write-design.md`，逐轮结果与方法见`docs/tests/observability/jiuwen-feedback-trace-native-validation-20261004.md`，00 R-55/R-56/I-14同步。
+
+- OJD-60限定整改：控制台独立严格DTO，OBS_SESSION_READ与CSRF保留，事务内读取当前目录授权，三元组精确写；legacy裸sid只授权内唯一写，歧义409候选仅授权内，未知/他域同形404零写。反馈不修改业务endTime。public/mobile原DTO不接自报身份，只保可信Demo/既有answer_presented兼容；非Demo/撞sid/多个用户hash/无展示凭据拒绝，不降级写Session。
+- UI评价三元组状态，真正disabled/缺身份禁用、真实HTTP成功才“已提交”、失败可重试、切换/关闭/卸载丢弃旧代响应。初始真实HTTP6例5F/0E及UI8F均先红，定向27/33绿、实际反馈浏览器绿。
+- OJD-61新问题及修法：TraceDetailVO漏system归属，合法非空详情在前端被拒。增systemKeys（存储span实际集合）及唯一时systemKey，不依赖可信Session才给归属；多系统不假设首行系统，服务端仍全集合授权，UI逐项核当前可见范围。后端10例2F/0E及UI3例2F→定向16/14绿。
+- 已登记A/B服务的synthetic-platform OTLP，真实入库/API/UI验证非空三层结构、瀑布3条、显式定义拓扑含未执行节点、无定义Agent明确提示不造图、日志精确筛选/近似ID排除/跨系统授权。最新平台19/19、后端899/899和173 XML、前端97文件816/816及build exit0；不是原生业务/Collector证据。
+- 原生Swarm dev-stable@f38d72ba17：实际SDK从.venv site-packages加载0.1.16（旁边core checkout不自动生效）。原始前端tsc/Vite构建成功，真实Gateway/AgentServer连通，由原UI发无工具/无交易指令，本机确定性模型回复+实际chat.final验证2/2。未mock UI/WS/runtime，但未验证Rail/outbox→平台导出，不是finance/icbc_shanghai交易receipt。上游源码未改，未切分支/升级共享环境。
+- Studio遵守backend-only轨A；本轮预检有依赖锁/运行配置/索引及DB前提未满足。生产DB/query接线、Java并发/缺图边界、客户Collector、真实业务身份、MySQL/TLS、整案矩阵与独立审核/重构仍OPEN；本轮结果不代签这些门。
+- 反馈未声明并发撤权与提交的线性化保证；匿名Demo展示凭据不等于生产用户身份，回答级旧表未泛化多系统。新风险必须按上述报告跟踪，不隐藏在“安全已完成”总句中。
+
+## N.13 1004原生可靠事件对账与全部遗留任务
+
+现行执行合同：`docs/plans/jiuwen-resume-20261004/native-reconciliation-design.md`；去重清单：`docs/reviews/observability/jiuwen-remaining-work-inventory-20261004.md`。优先补原始Swarm UI实际session→真实Rail→SQLite outbox→平台事实/投影→原Replay/Trace/log页面，不向摄入接口人工补事件。不改变D1默认Collector方案或一期Studio backend-only锁定；原生本机模型不签Finance receipt。
+
+**OJD-62（本轮新反例）**：首轮真实UI完成后source没有该session事件，只有`__prewarm___session`两行。日志显示RailManager缓存于租户，新Agent绑定后被全局“已注册”集合抑制。按用户既有上游修改授权，改`jiuwenswarm/agents/harness/common/plugins/rail_manager.py`：注册状态按Agent实例弱引用保存，异步操作捕获原目标/集合，保同实例幂等、不清空其他Agent注册。新增上游`tests/unit_tests/agentserver/test_rail_manager_instance_registration.py`，预热后新实例与await中切换目标两行为反例先2F，再与租户隔离测试5/5。既有rail实例缓存合同未泛化改造，任意有状态rail并发隔离不可据此宣称。完整复跑尚以本轮报告为准，不能拿定向5条签原生对账完成。
+
+完整判据：实际event ID集合相等；15字段与可信system戳相符（nullable如实空）；start/complete同turn，序列正确；代理仅在真实平台202后制造丢ACK，重试获duplicate200、source最终SENT，facts/turn/session不增；trace同ID、有效父子、树/瀑布非空，graph无定义不猜；日志按原session可查并在原页面可见。safe_projection为空只证明边界回放，不得称完整正文回放。测试模型/Collector均本机依赖，不签生产身份、银行receipt或客户G-OTEL-1。
+
+对账外遗留按交付包计：**19必做（一期17，Studio生产与回答级跨系统两项后续）+3条件增强**；LangChain/LangGraph、Dify另2阶段。完整ID/落点/优先级/解除条件在清单正文，不把每条未签验收当作新缺陷。实测正式OJ94：PASS1/FAIL1/BLOCKED3/未填89；T0135：PASS1/NOT_RUN1/未填133；SP8未填8，合计235未签完整通过，不等于235缺陷。899/816/平台19及原生切片按R17逐判据映射，仍不整体签收。
+
+**本轮复跑结果与补正（不整体签R00）**：源适配缺session曾造unknown-session，新增3例RED→4/4绿，改为缺/空身份在留序列/事件前拒绝；真实个人版audit为no-op，provider开启仍无业务日志。SessionSink在实际事件持久化后用官方logger发带真实span context的生命周期日志，仅身份/边界类型、不转发提示词或整个应用日志；日志失败不影响可靠事件，重试不重复日志。新增真实LoggerProvider/SQLite测试1F→7/7绿，测试含关闭/日志失败分支。native runner强校验JDBC确为本次独立库后才注册source，行为1F→2/2绿。无平台生产代码改动。
+
+第5轮原UI真实纵切片`NATIVE-RECON-01` **1/1 exit0**，run=`20261004-234418-9e993e0d`：实际两事件15字段相符、同turn、start attempt2最终SENT、平台facts2/turn1、trace树9/业务瀑布2/OTHER7、无图定义、日志2（同trace，TURN_STARTED/COMPLETED）、真实API与原页面截图。**瀑布本来过滤HTTP/DB/OTHER，因此不能要求与原树等量**；此前等量断言是测试oracle错误，不以此改平台算法。仍有源root/model缺kind、safe_projection空、UI缺数显示0、失败/取消/重启/采样0等原生矩阵待补，R00保持部分闭环。客户Collector/Finance等外部门不变，正式94/135/SP8不升级整案PASS。方法/逐轮失败/精选证据见`docs/tests/observability/jiuwen-native-event-reconciliation-20261004.md`。

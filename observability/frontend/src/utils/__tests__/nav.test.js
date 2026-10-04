@@ -13,7 +13,7 @@ describe('nav paths align with Sidebar', () => {
     itab('diagnosis');
     expect(navigate).toHaveBeenCalledWith('/insight');
     openSessionReplay('s1');
-    expect(navigate).toHaveBeenCalledWith('/session');
+    expect(navigate).toHaveBeenCalledWith('/session?restoreSessionId=s1');
   });
 
   test('Trace opened from Session Replay carries a return context', () => {

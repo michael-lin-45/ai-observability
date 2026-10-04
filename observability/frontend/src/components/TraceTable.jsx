@@ -126,6 +126,11 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 <span style={{ ...MONO_STYLE, color: '#1677ff', fontSize: 11 }}>
                   {cellText(t.traceId)}
                 </span>
+                {t.systemKey && (
+                  <div aria-label={`系统归属：${t.systemKey}`} title={t.systemKey} style={{ fontSize: 10, color: '#595959', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {t.systemKey}
+                  </div>
+                )}
               </td>
               <td
                 style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}

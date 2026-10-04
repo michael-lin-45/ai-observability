@@ -49,6 +49,14 @@ class InsightSnapshotServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-09-17T06:13:00Z");
 
+    /**
+     * B1-R03：既有合同用例统一挂单系统授权范围。
+     * mock 的 queryGovernedBatch 不区分 grantedSystemKeys，因此覆盖/阈值/待办等
+     * 合同断言语义零变化；范围隔离本身由 InsightScopeIsolationTest 单独钉住。
+     */
+    private static final InsightScopeContext SCOPE =
+            InsightScopeContext.of(List.of("L0-DomainRouter"), "authv-test");
+
     private BackendMetricCatalog catalog;
     private MetricsQueryService metrics;
     private InsightSnapshotService service;
@@ -98,7 +106,7 @@ class InsightSnapshotServiceTest {
     void snapshotCoversEveryPublishedMetricAndCarriesTheCatalogAndRuleEnvelope() {
         answerEveryRequestWithFreshSingleSlice();
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         assertThat(snapshot.coverage()).hasSize(catalog.listCatalog().size());
         assertThat(snapshot.catalogVersion()).isEqualTo(catalog.catalogVersion());
@@ -120,7 +128,7 @@ class InsightSnapshotServiceTest {
     void waitingCatalogMetricsAreShortCircuitedWithoutAnySourceQuery() {
         answerEveryRequestWithFreshSingleSlice();
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         Set<String> waiting = catalog.listCatalog().stream()
                 .filter(entry -> entry.status() == BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE
@@ -164,7 +172,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         assertThat(snapshot.coverage()).hasSize(catalog.listCatalog().size());
         InsightMetricCoverage failed = rowOf(snapshot, "RUN-001");
@@ -191,7 +199,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         InsightMetricCoverage row = rowOf(snapshot, "RUN-001");
         assertThat(row.value()).isEqualTo(54_000.0);
@@ -220,7 +228,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         InsightMetricCoverage row = rowOf(snapshot, "RUN-001");
         assertThat(row.queryStatus()).isEqualTo(MetricDataStatus.STALE.name());
@@ -257,7 +265,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         InsightMetricCoverage row = rowOf(snapshot, "REL-005");
         assertThat(row.value()).isEqualTo(0.012);
@@ -270,7 +278,7 @@ class InsightSnapshotServiceTest {
     void everyRuleMetricIsPresentInThePublishedCatalogSoNoGuessedIdEntersTheBatch() {
         answerEveryRequestWithFreshSingleSlice();
 
-        service.build(InsightWindow.RANGE_6H, NOW);
+        service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         Set<String> published = catalog.listCatalog().stream()
                 .map(BackendMetricCatalog.MetricCatalogEntry::canonicalMetricId)
@@ -307,7 +315,7 @@ class InsightSnapshotServiceTest {
         List<String> rejected = new ArrayList<>();
         for (String range : List.of("7d", "30d", "", "1H")) {
             try {
-                service.build(range, NOW);
+                service.build(range, NOW, SCOPE);
                 rejected.add(range);
             } catch (IllegalArgumentException expected) {
                 // 期望被显式拒绝
@@ -339,7 +347,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         // ① 仍然不得进入「当前告警」
         assertThat(snapshot.topInsights()).isEmpty();
@@ -379,7 +387,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         assertThat(snapshot.topInsights()).isNotEmpty();
         assertThat(snapshot.historicalReferences()).isEmpty();
@@ -404,7 +412,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         // RUN-001 的阈值是毫秒级 LTE 3000/5000 ⇒ 100ms 不可能越阈
         InsightMetricCoverage run001 = rowOf(snapshot, "RUN-001");
@@ -429,7 +437,7 @@ class InsightSnapshotServiceTest {
     void dataBacklogBucketsAccountForEveryRowInTheCatalogCoverage() {
         answerEveryRequestWithFreshSingleSlice();
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
         Map<String, Object> backlog = snapshot.dataBacklog();
 
         assertThat(backlog.get("total")).isEqualTo(snapshot.coverage().size());
@@ -484,7 +492,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> buckets = (List<Map<String, Object>>) snapshot.dataBacklog().get("buckets");
@@ -523,13 +531,13 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         @SuppressWarnings("unchecked")
         Map<String, Object> diag = (Map<String, Object>) snapshot.tabSummaries().get("diagnosis");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> sliceRefs =
-                (List<Map<String, Object>>) service.tab(InsightWindow.RANGE_24H, "diagnosis")
+                (List<Map<String, Object>>) service.tab(InsightWindow.RANGE_24H, "diagnosis", SCOPE)
                         .get("historicalReferences");
 
         assertThat(snapshot.historicalReferences()).isNotEmpty();
@@ -609,7 +617,7 @@ class InsightSnapshotServiceTest {
         answerEveryRequestWithFreshBreachingValues(
                 Map.of("agent_id", "bankAssistant", "model", "qwen3-14b"));
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         assertThat(snapshot.topInsights()).isNotEmpty();
         List<Map<String, Object>> entries = new ArrayList<>(snapshot.topInsights());
@@ -644,7 +652,7 @@ class InsightSnapshotServiceTest {
     void deepLinksMustPointAtRoutesThatActuallyExistAndCarryAReviewCondition() {
         answerEveryRequestWithFreshBreachingValues(Map.of("result", "completed"));
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
         assertThat(snapshot.topInsights()).isNotEmpty();
         List<Map<String, Object>> entries = new ArrayList<>(snapshot.topInsights());
         entries.addAll(snapshot.historicalReferences());
@@ -688,7 +696,7 @@ class InsightSnapshotServiceTest {
     void proseRendersRoundedValuesAndPercentRatiosWithoutLosingAuditPrecision() {
         answerEveryRequestWithFreshBreachingValues(Map.of("agent_id", "bankAssistant"));
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         // 时延：两位小数封顶、去掉多余的 0，且单位前有一个空格
         InsightMetricCoverage run001 = rowOf(snapshot, "RUN-001");
@@ -722,7 +730,7 @@ class InsightSnapshotServiceTest {
     void thresholdPhraseIsShortInProseWhileThresholdNoteKeepsTheFullProvenance() {
         answerEveryRequestWithFreshBreachingValues(Map.of());
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         InsightMetricCoverage run001 = rowOf(snapshot, "RUN-001");
         assertThat(run001.thresholdPhrase()).isEqualTo("预警=3000 风险=5000");
@@ -749,7 +757,7 @@ class InsightSnapshotServiceTest {
     @Test
     void scopeInProseIsHumanReadableAndNeverAJavaMapToString() {
         answerEveryRequestWithFreshBreachingValues(Map.of("agent_id", "bankAssistant", "model", "qwen3-14b"));
-        InsightSnapshot tagged = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot tagged = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         String impact = String.valueOf(insightOf(tagged, "RUN-001").get("impact"));
         assertThat(impact).contains("agent_id=bankAssistant");
@@ -760,7 +768,7 @@ class InsightSnapshotServiceTest {
 
         // 空切片：文案须写「总体」，而不是空串、`{}` 或 Java Map
         answerEveryRequestWithFreshBreachingValues(Map.of());
-        InsightSnapshot untagged = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot untagged = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
 
         assertThat(rowOf(untagged, "REL-005").scope()).isEmpty();
         String untaggedAction = String.valueOf(insightOf(untagged, "REL-005").get("recommendedAction"));
@@ -797,7 +805,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
         InsightMetricCoverage newer = rowOf(snapshot, "RUN-011");
         InsightMetricCoverage older = rowOf(snapshot, "RUN-024");
 
@@ -838,7 +846,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
         InsightMetricCoverage row = rowOf(snapshot, "RUN-011");
 
         assertThat(row.value()).isNull();
@@ -866,7 +874,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
         Map<String, Object> reference = snapshot.historicalReferences().stream()
                 .filter(row -> "RUN-001".equals(row.get("metricId")))
                 .findFirst()
@@ -911,13 +919,13 @@ class InsightSnapshotServiceTest {
         InsightSnapshotService fixedClock = new InsightSnapshotService(
                 catalog, metrics, new InsightRuleRegistry(), Clock.fixed(NOW, ZoneOffset.UTC));
 
-        InsightSnapshot overview = fixedClock.build(InsightWindow.RANGE_6H);
+        InsightSnapshot overview = fixedClock.build(InsightWindow.RANGE_6H, SCOPE);
         int batchesForOneSnapshot = batchCalls.get();
         assertThat(batchesForOneSnapshot).as("一次快照至少要发一批查询").isPositive();
 
         List<Map<String, Object>> slices = new ArrayList<>();
         for (String tabKey : InsightTabKey.orderedKeys()) {
-            slices.add(fixedClock.tab(InsightWindow.RANGE_6H, tabKey));
+            slices.add(fixedClock.tab(InsightWindow.RANGE_6H, tabKey, SCOPE));
         }
 
         assertThat(slices).hasSize(InsightTabKey.orderedKeys().size());
@@ -927,8 +935,8 @@ class InsightSnapshotServiceTest {
         assertThat(slices).allSatisfy(slice ->
                 assertThat(slice.get("snapshotId")).as("每个切片都必须与页头同一快照")
                         .isEqualTo(overview.snapshotId()));
-        assertThat((long) fixedClock.cacheStats().get("scanCount")).isEqualTo(1L);
-        assertThat((long) fixedClock.cacheStats().get("hitCount"))
+        assertThat((long) fixedClock.cacheStats(SCOPE).get("scanCount")).isEqualTo(1L);
+        assertThat((long) fixedClock.cacheStats(SCOPE).get("hitCount"))
                 .isEqualTo((long) InsightTabKey.orderedKeys().size());
     }
 
@@ -947,7 +955,7 @@ class InsightSnapshotServiceTest {
 
         Map<String, Object> answered = fixedClock.tab(
                 InsightWindow.RANGE_6H, InsightTabKey.TOKEN_COST.key(),
-                "snap-does-not-exist");
+                "snap-does-not-exist", SCOPE);
         // 未知 ID ⇒ 如实回最新的一份，并**明确告知没匹配上**，绝不假装命中
         assertThat(answered.get("snapshotIdMatched")).isEqualTo(false);
         assertThat(answered.get("requestedSnapshotId")).isEqualTo("snap-does-not-exist");
@@ -956,7 +964,7 @@ class InsightSnapshotServiceTest {
 
         String live = String.valueOf(answered.get("snapshotId"));
         Map<String, Object> matched = fixedClock.tab(
-                InsightWindow.RANGE_6H, InsightTabKey.TOKEN_COST.key(), live);
+                InsightWindow.RANGE_6H, InsightTabKey.TOKEN_COST.key(), live, SCOPE);
         assertThat(matched.get("snapshotIdMatched")).isEqualTo(true);
         assertThat(matched.get("snapshotId")).isEqualTo(live);
         assertThat(String.valueOf(matched.get("snapshotIdNote"))).contains("同一快照");
@@ -980,12 +988,12 @@ class InsightSnapshotServiceTest {
         InsightSnapshotService fixedClock = new InsightSnapshotService(
                 spied, metrics, new InsightRuleRegistry(), Clock.fixed(NOW, ZoneOffset.UTC));
 
-        InsightSnapshot before = fixedClock.build(InsightWindow.RANGE_6H);
+        InsightSnapshot before = fixedClock.build(InsightWindow.RANGE_6H, SCOPE);
         assertThat(before.catalogVersion()).isEqualTo("catalog-v-old");
-        assertThat((long) fixedClock.cacheStats().get("scanCount")).isEqualTo(1L);
+        assertThat((long) fixedClock.cacheStats(SCOPE).get("scanCount")).isEqualTo(1L);
 
         version.set("catalog-v-new");
-        InsightSnapshot after = fixedClock.build(InsightWindow.RANGE_6H);
+        InsightSnapshot after = fixedClock.build(InsightWindow.RANGE_6H, SCOPE);
 
         assertThat(after.snapshotId()).as("换版必须得到新的 snapshotId").isNotEqualTo(before.snapshotId());
         assertThat(after.catalogVersion()).isEqualTo("catalog-v-new");
@@ -993,7 +1001,7 @@ class InsightSnapshotServiceTest {
         assertThat(after.coverage()).hasSize(before.coverage().size());
         assertThat(after.dataReadiness().get("catalogVersion")).isEqualTo("catalog-v-new");
         assertThat(after.dataReadiness().get("coverageDenominator")).isEqualTo(after.coverage().size());
-        assertThat((long) fixedClock.cacheStats().get("scanCount")).as("换版必须真的重扫").isEqualTo(2L);
+        assertThat((long) fixedClock.cacheStats(SCOPE).get("scanCount")).as("换版必须真的重扫").isEqualTo(2L);
     }
 
     /**
@@ -1029,7 +1037,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
         InsightMetricCoverage row = rowOf(snapshot, unruled.get());
 
         assertThat(row.queryStatus()).isEqualTo(MetricDataStatus.FRESH.name());
@@ -1086,7 +1094,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
         InsightMetricCoverage row = rowOf(snapshot, observed.get().metricId());
 
         assertThat(row.ruleId()).as("观察项仍有规则出处（样本门禁/文案），不是无规则").isNotNull();
@@ -1148,7 +1156,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
         List<String> order = snapshot.topInsights().stream()
                 .map(insight -> String.valueOf(insight.get("metricId")))
                 .toList();
@@ -1191,7 +1199,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
 
         InsightMetricCoverage row = rowOf(snapshot, "RUN-001");
         assertThat(row.sliceCount()).as("前提：这一行确实有多个切片").isEqualTo(2);
@@ -1235,7 +1243,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_6H, NOW, SCOPE);
         assertThat(snapshot.topInsights()).as("前提：本组断言必须真的有条目可查").isNotEmpty();
 
         for (Map<String, Object> insight : snapshot.topInsights()) {
@@ -1291,7 +1299,7 @@ class InsightSnapshotServiceTest {
             return results;
         });
 
-        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW);
+        InsightSnapshot snapshot = service.build(InsightWindow.RANGE_24H, NOW, SCOPE);
         assertThat(snapshot.historicalReferences()).as("前提：本组断言必须真的有条目可查").isNotEmpty();
 
         for (Map<String, Object> reference : snapshot.historicalReferences()) {

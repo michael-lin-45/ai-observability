@@ -196,7 +196,7 @@ public class InsightSnapshotCache {
     }
 
     /**
-     * 全量失效（`POST /v2/refresh` 用）：让下一次 `resolve` 必然是 miss。
+     * 全量失效（机器/测试路径）：让下一次 `resolve` 必然是 miss。
      *
      * ★ 刻意**不做**「就地删条目」的精细失效：refresh 的语义是「现在重算」，
      *   而并发中的读者应当继续拿到它们已经开始的那一份（一致性优先于新鲜度）。
@@ -206,6 +206,29 @@ public class InsightSnapshotCache {
         invalidatedCount.addAndGet(entries.size());
         entries.clear();
         bySnapshotId.clear();
+    }
+
+    /**
+     * 仅失效某个授权范围（B1-R03：refresh 只失效当前范围，不清他域缓存）。
+     *
+     * <p>人类 refresh 不得把其它账号/其它范围仍在读的快照一并清掉；键里的范围段
+     * （`fingerprint@authorizationVersion`）使范围级失效成为结构性精确匹配。</p>
+     */
+    public void invalidateForScope(String scopeFingerprint, String authorizationVersion) {
+        String suffix = "|" + scopeFingerprint + "|" + (authorizationVersion == null ? "" : authorizationVersion);
+        List<String> doomed = new ArrayList<>();
+        entries.forEach((key, entry) -> {
+            if (key.endsWith(suffix)) {
+                doomed.add(key);
+            }
+        });
+        for (String key : doomed) {
+            Entry entry = entries.remove(key);
+            if (entry != null) {
+                drop(key, entry);
+                invalidatedCount.incrementAndGet();
+            }
+        }
     }
 
     private Outcome compute(String key, Entry entry, Supplier<InsightSnapshot> loader) {
@@ -302,6 +325,36 @@ public class InsightSnapshotCache {
                 + "同一窗口下 overview + 七个 Tab 切片应只产生 1 次扫描；"
                 + "若该数随 Tab 数量线性增长，说明有调用方绕开了共享快照。"
                 + "mergedCount 是在途合并次数、hitCount 是命中次数，两者都**不**触发扫描。");
+        return stats;
+    }
+
+    /**
+     * 人类诊断视图（B1-R03）：只暴露**当前调用方范围**内的条目与键，不泄漏他域 keys/数量。
+     *
+     * <p>进程级计数器（hit/miss/scan 等）是运维聚合量，不含任何他域键名；条目数量与键名
+     * 一律先按范围段过滤再返回。</p>
+     */
+    public Map<String, Object> statsForScope(String scopeFingerprint, String authorizationVersion) {
+        String suffix = "|" + scopeFingerprint + "|" + (authorizationVersion == null ? "" : authorizationVersion);
+        List<String> ownKeys = entries.keySet().stream()
+                .filter(key -> key.endsWith(suffix))
+                .sorted()
+                .toList();
+        LinkedHashMap<String, Object> stats = new LinkedHashMap<>();
+        stats.put("keyCount", ownKeys.size());
+        stats.put("hitCount", hitCount.get());
+        stats.put("missCount", missCount.get());
+        stats.put("mergedCount", mergedCount.get());
+        stats.put("scanCount", scanCount.get());
+        stats.put("evictedCount", evictedCount.get());
+        stats.put("invalidatedCount", invalidatedCount.get());
+        stats.put("ttlSeconds", ttl.toSeconds());
+        stats.put("maxEntries", MAX_ENTRIES);
+        stats.put("keys", ownKeys);
+        stats.put("scopeFiltered", true);
+        stats.put("note", "诊断已按当前授权范围过滤：keys/keyCount 只包含本范围的缓存条目，"
+                + "不跨范围泄漏。scanCount 是全目录扫描次数（每完成一次快照 +1）；"
+                + "同一窗口下 overview + 七个 Tab 切片应只产生 1 次扫描。");
         return stats;
     }
 }

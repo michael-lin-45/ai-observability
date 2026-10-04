@@ -10,22 +10,22 @@
 
 | 组 | 条数 | PASS | FAIL | BLOCKED | NOT_RUN | SKIP | 未填 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `OJ-BOM` | 6 | | | | | | 6 |
-| `OJ-E2E` | 8 | | | | | | 8 |
-| `OJ-IDENT` | 6 | | | | | | 6 |
-| `OJ-INSIGHT` | 6 | | | | | | 6 |
-| `OJ-JAVA` | 8 | | | | | | 8 |
-| `OJ-LIFE` | 6 | | | | | | 6 |
-| `OJ-LOG` | 6 | | | | | | 6 |
-| `OJ-METRIC` | 6 | | | | | | 6 |
-| `OJ-PY` | 6 | | | | | | 6 |
-| `OJ-SEC` | 6 | | | | | | 6 |
-| `OJ-SESSION` | 6 | | | | | | 6 |
-| `OJ-SINK` | 6 | | | | | | 6 |
-| `OJ-STUDIO` | 6 | | | | | | 6 |
-| `OJ-TOPO` | 6 | | | | | | 6 |
-| `OJ-TRACE` | 6 | | | | | | 6 |
-| **合计** | **94** | | | | | | **94** |
+| `OJ-BOM` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-E2E` | 8 | 0 | 0 | 0 | 0 | 0 | 8 |
+| `OJ-IDENT` | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
+| `OJ-INSIGHT` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-JAVA` | 8 | 0 | 1 | 0 | 0 | 0 | 7 |
+| `OJ-LIFE` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-LOG` | 6 | 1 | 0 | 0 | 0 | 0 | 5 |
+| `OJ-METRIC` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-PY` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-SEC` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-SESSION` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-SINK` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-STUDIO` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-TOPO` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `OJ-TRACE` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| **合计** | **94** | 1 | 1 | 3 | 0 | 0 | 89 |
 
 ## 1. 逐案明细
 
@@ -45,12 +45,12 @@
 | 12 | `OJ-E2E-06` | `OJ-E2E` | P1 | ⬜ |  |  |  |  |  |  |
 | 13 | `OJ-E2E-07` | `OJ-E2E` | P0 | ⬜ |  |  |  |  |  |  |
 | 14 | `OJ-E2E-08` | `OJ-E2E` | P0 | ⬜ |  |  |  |  |  |  |
-| 15 | `OJ-IDENT-01` | `OJ-IDENT` | P0 | PASS | 实跑先暴露详情按裸 sessionId 再查触发 IncorrectResultSizeDataAccessException（等价 500），已改按复合身份取轮次；HTTP 级两断言：同 id 两行并存、受限账号只读到属于自己的 1 轮 | python -X utf8 test/observability/b1_multi_tenant_verification.py --base http://127.0.0.1:8099 --username e2e-admin；组件级 mvn -o -f observability/backend/pom.xml test -Dtest=SessionServiceSystemScopeTest | L-9（已修读路径；Session Bridge 写路径仍按裸 id 取行，另记） |  |  |  |
+| 15 | `OJ-IDENT-01` | `OJ-IDENT` | P0 | BLOCKED | 历史主体turn/两行并存切片保留；1003静态复核发现辅助查询/Bridge/旧迁移反证，见72 N.6/N.8 | python -X utf8 test/observability/b1_multi_tenant_verification.py --base http://127.0.0.1:8099 --username e2e-admin；组件级 mvn -o -f observability/backend/pom.xml test -Dtest=SessionServiceSystemScopeTest | B1-R02/R05/R06；L-9余量 | 整体身份隔离未完成；本轮未执行新业务测试 | 按72 N.6完成辅助读写/迁移与差异化DB/API断言再签收 |  |
 | 16 | `OJ-IDENT-02` | `OJ-IDENT` | P0 | ⬜ |  |  |  |  |  |  |
 | 17 | `OJ-IDENT-03` | `OJ-IDENT` | P0 | ⬜ |  |  |  |  |  |  |
 | 18 | `OJ-IDENT-04` | `OJ-IDENT` | P0 | ⬜ |  |  |  |  |  |  |
-| 19 | `OJ-IDENT-05` | `OJ-IDENT` | P1 | BLOCKED |  |  | L-3 | 兼容跳转（裸 sessionId → 复合身份链接）未实现，只做了授权内择新 | 详设并实现兼容跳转策略，并补 OJ-IDENT-06 的 409 口径 |  |
-| 20 | `OJ-IDENT-06` | `OJ-IDENT` | P1 | BLOCKED |  |  | L-3 | 同 id 在授权集合内多行命中时静默取最近一条（ambiguous 标志已有），未定义 409/选择策略 | 裁决 ambiguous 的对外口径（409 还是候选列表），实现并补用例 |  |
+| 19 | `OJ-IDENT-05` | `OJ-IDENT` | P1 | BLOCKED |  |  | L-3 | 设计已定；旧HTTP深链302及JSON兼容canonicalUrl未实现/复验 | 按72 N.7.1实现唯一授权命中跳转、404及浏览器兼容验证 |  |
+| 20 | `OJ-IDENT-06` | `OJ-IDENT` | P1 | BLOCKED |  |  | L-3 | 实现仍静默择最近，不是口径待裁决 | 按72 N.7.1实现真实409并附授权内候选，复验双producer/无权信息隔离 |  |
 | 21 | `OJ-INSIGHT-01` | `OJ-INSIGHT` | P0 | ⬜ |  |  |  |  |  |  |
 | 22 | `OJ-INSIGHT-02` | `OJ-INSIGHT` | P0 | ⬜ |  |  |  |  |  |  |
 | 23 | `OJ-INSIGHT-03` | `OJ-INSIGHT` | P0 | ⬜ |  |  |  |  |  |  |
@@ -63,7 +63,7 @@
 | 30 | `OJ-JAVA-04` | `OJ-JAVA` | P0 | ⬜ |  |  |  |  |  |  |
 | 31 | `OJ-JAVA-05` | `OJ-JAVA` | P1 | ⬜ |  |  |  |  |  |  |
 | 32 | `OJ-JAVA-06` | `OJ-JAVA` | P1 | ⬜ |  |  |  |  |  |  |
-| 33 | `OJ-JAVA-07` | `OJ-JAVA` | — | ⬜ |  |  |  |  |  |  |
+| 33 | `OJ-JAVA-07` | `OJ-JAVA` | — | FAIL | origin/930@308d7bbf OtelRail.java:65 实例字段仍在；tmp/test/oj-java-07 共享字段并发读到对方 root | python test/observability/oj_java_07_rail_field_test.py；java RailInstanceFieldRace | 930 共享 rail 的 root span 会串 | 真实 930 运行时双请求 HTTP 尚未跑 | 在不改 930 基线的前提下，用每请求新建 rail 跑两条并发请求，父链互不交叉 | 2026-10-04 |
 | 34 | `OJ-JAVA-08` | `OJ-JAVA` | P0 | ⬜ |  |  |  |  |  |  |
 | 35 | `OJ-LIFE-01` | `OJ-LIFE` | P0 | ⬜ |  |  |  |  |  |  |
 | 36 | `OJ-LIFE-02` | `OJ-LIFE` | P0 | ⬜ |  |  |  |  |  |  |
@@ -125,4 +125,3 @@
 | 92 | `OJ-TRACE-04` | `OJ-TRACE` | P0 | ⬜ |  |  |  |  |  |  |
 | 93 | `OJ-TRACE-05` | `OJ-TRACE` | P1 | ⬜ |  |  |  |  |  |  |
 | 94 | `OJ-TRACE-06` | `OJ-TRACE` | P1 | ⬜ |  |  |  |  |  |  |
-

@@ -44,9 +44,14 @@ class SystemScopeHttpContractTest {
     @Autowired SpanRepository spans;
     @Autowired SessionTurnRepository turns;
     @Autowired com.observability.ingest.ObsSystemRepository systems;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final List<Map<String,Object>> httpEvidence=new ArrayList<>();
     @org.junit.jupiter.api.AfterEach
     void saveSanitizedHttpEvidence(org.junit.jupiter.api.TestInfo info) throws Exception {
+        // This auxiliary fixture intentionally includes a producer-q orphan to prove that
+        // enrichment must not read it. It must not poison later merged-query integrity tests.
+        jdbc.update("DELETE FROM session_turns WHERE session_id = 'scope-session'");
+        jdbc.update("DELETE FROM sessions WHERE session_id = 'scope-session'");
         var output=java.nio.file.Path.of("../../tmp/test/jiuwen-b1-remediation-20261003/http-evidence/"+
                 System.getProperty("task1.evidenceRun","run-"+System.currentTimeMillis())+"/http-"+
                 info.getTestMethod().orElseThrow().getName()+".json").toAbsolutePath().normalize();

@@ -2,16 +2,78 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.13（2026-09-29 专项基数 92→94：新增 OJ-JAVA-07 并发父链 / OJ-JAVA-08 I-13 承接；Java 可构建线裁决见 `72 §M OJD-27-R` 与 `docs/reviews/observability/上游缺陷-runtime-1.4与core-0.1.17签名不配套-20260929.md`） |
-| 日期 | 2026-09-28 |
-| 状态 | **持续施工；Python DeepAgent→当前 JAR Trace/Replay Chromium 3/3；Java develop 0.1.17 Workflow Trace list/detail 129ms 与 TOOL waterfall 已验；Java Runtime `.16` concurrency demo 真实业务请求 HTTP 200，同 session Trace（4 spans）+ SessionEvent Replay API/UI 各 1 条，结构树/瀑布可见、outbox SENT；agent-solution Java 扩展对齐 Runtime `.1.3`/Core `.16` 后 full 367 tests（5 skipped）与 package 通过；日志 H2 filter 3/3 + 合成 OTLP→authenticated API→现有 `/logs` UI E2E 1/1；后端当前无排除全量 652/652、硬门定向 164/164、Vitest 672/672；producer system attribution/intent unknown、Run View 无 graph definition；Finance Rail/SSE receipt、Studio 生产 DB/query/UI 接线及 94/133 逐案验收仍未完成** |
+| 版本 | v1.15（2026-10-03，按72 v1.19拆解L-8～10必做整改任务） |
+| 历史版本说明 | v1.13（2026-09-29 专项基数 92→94：新增 OJ-JAVA-07 并发父链 / OJ-JAVA-08 I-13 承接；Java 可构建线裁决见 `72 §M OJD-27-R` 与 `docs/reviews/observability/上游缺陷-runtime-1.4与core-0.1.17签名不配套-20260929.md`） |
+| 日期 | 2026-10-03 |
+| 方案修订时状态 | B1部分实施、有组件/协议切片；P1安全/身份/迁移缺陷按Ra→Rb→Rc，后恢复B2。旧“整改未启动”属历史执行状态；完整OJ94/T0135/SP8未签收 |
+| 当前执行状态 | Task1已签收；Task2–4已有回归证据，Task5–7持续施工。1004补包后端899/899、173 XML、前端816/816、平台浏览器19/19、原生Swarm本机模型2/2均exit0；完整94/135/SP8、原生业务导出与外部门未闭。见72 N.12及1004反馈/Trace/原生验证报告 |
+| 历史状态快照 | **持续施工；Python DeepAgent→当前 JAR Trace/Replay Chromium 3/3；Java develop 0.1.17 Workflow Trace list/detail 129ms 与 TOOL waterfall 已验；Java Runtime `.16` concurrency demo 真实业务请求 HTTP 200，同 session Trace（4 spans）+ SessionEvent Replay API/UI 各 1 条，结构树/瀑布可见、outbox SENT；agent-solution Java 扩展对齐 Runtime `.1.3`/Core `.16` 后 full 367 tests（5 skipped）与 package 通过；日志 H2 filter 3/3 + 合成 OTLP→authenticated API→现有 `/logs` UI E2E 1/1；后端当前无排除全量 652/652、硬门定向 164/164、Vitest 672/672；producer system attribution/intent unknown、Run View 无 graph definition；Finance Rail/SSE receipt、Studio 生产 DB/query/UI 接线及 94/133 逐案验收仍未完成** |
 | 总体 Spec | `docs/specs/observability/design/71-openJiuwen七仓AI业务可观测整合-总体设计-0927.md` |
 | 详细设计 | `docs/specs/observability/design/72-openJiuwen七仓AI业务可观测整合-开发详细设计-0927.md` |
 | 测试 | `docs/tests/observability/openJiuwen七仓AI业务可观测整合-测试方案-0927.md` + 同名测试用例 |
 
 > 本计划把现有双框架计划中 OpenJiuwen 的工作收敛为一条可施工主线。LangChain/LangGraph 仍按 `57/58` 在下一期执行；本期只落实对它们有价值的共享预留，不提前建设其 adapter。
 
+> **1003执行状态覆盖**：用户批准“先收口第一包”，原“本批仅改计划/待开工”保留为历史。本次Task1按72 N.6/N.8.1及00 R-50已签收：fc5869f初版、144f2f2第一轮、7eeb703第二轮修复，最终35定向和805无排除full、158XML、真实HTTP24/3/12及限定复审Approved，四Important关闭。旧47/789/798不是最后快照。Task2–8未自动启动，OJ94/T0135/SP8未整案签收。命令/兼容边界/后续责任见第一包收口报告及 `docs/plans/jiuwen-task1-closeout-20261003/`。
+
+> **1004执行状态覆盖**：上段为1003历史快照，“后续包未启动”不再代表当前。按用户后续授权，先补反馈写安全，再非空Trace三视图/日志、原生入口。平台fixture真实摄入及UI19/19；Swarm原始前端构建并由UI跑真实服务+本机模型回合2/2，尚非Finance receipt或原生Rail→平台闭环。Studio仍backend-only Track A且预检阻塞；下一步优先真实源业务事实/导出对账，随后Studio/Java及外部门，正式94/135/SP8和Task8整包独立审核仍待收口。报告 `docs/tests/observability/jiuwen-feedback-trace-native-validation-20261004.md` 含启动、验证方法、失败历史与精选截图。dev-jiuwen在途工作保留，未提交/推送。
+
 ---
+
+## 0. 2026-10-03 B1返工插入计划（优先于旧W任务状态）
+
+现行设计 `72 v1.19 N.5–N.10`；质量依据 `docs/reviews/observability/openJiuwen-B1进展与质量复核-20261003.md`。本批仅改计划，不自动开工；既有W任务/历史结果保留，不能以旧“完成”绕过本段门禁。
+
+| 顺序/包 | 文件责任范围与交付 | 施工/验收顺序 |
+|---|---|---|
+| Ra-0 调用链清点 | 平台 frontend/api/client.js、pages/hooks；backend/controllers/services/repositories/cache。产人类/机器入口台账及其谓词、fallback、补全、缓存、证据链 | 逐入口分为scoped/纯配置/machine-only/禁用；无归类项则G-QUERY不闭 |
+| Ra-1 播种安全 | SystemScopeBootstrap/UserAdminService/schema/独立迁移状态；N.1.2一次资格冻结，scope管理受控目标审计 | 新账号重启扩授RED→修复→清空授权/新系统/重启负例；迁移账号正例 |
+| Ra-2 Trace/指标/洞察 | TraceQueryService所有enrich、MetricsQueryService fallback/history/trend、三个洞察Controller及Evidence/Snapshot/Cache/Audit；不建Snapshot表 | A/B差异化身份值、缓存命中/撤权、snapshotId猜测先RED→scope全链→HTTP负例→无排除回归 |
+| Rb-1 会话/Bridge | SessionService/repositories/cache、机器身份解析、旧写入口→可靠事件单一路径；来源登记mobile-ai-bank-agent须冲突检查 | A=10/B=999 token、同系统双producer、他域已有行、重复/并发写RED→复合读写→DB/API守恒 |
+| Rb-2 迁移/可靠重放 | schema.sql、SessionMaterializer、MigrationIntegrityProbe、JdbcReliableFactPublisher及SPI、一次性迁移状态与隔离清单 | 旧库备份→归属裁决→事务重建→实际约束→重复升级/追加/重启→灰度回滚演练；合法碰撞允许，歧义阻断 |
+| Rb-3 深链 | SessionController、详情access三态/列表VO、原SPA路由；参数/URL合同按N.7.1 | 0/1/多授权命中与同系统双producer；HTTP深链302、JSON200canonicalUrl、409候选、404无权；无open redirect |
+| Rc-1 L-10整改 | 平台独立干净库、auth setup、e2e-auth-rbac viewerPage；不改Studio前端 | 必修错误组断言与主体取证；逐项菜单/路由/API；实际缺陷按N.10.3同批修复并重跑，不直接延期 |
+| Rc-2 L-8产品接线 | 原平台API共享scope/auth状态、原五页面及洞察、完整身份链接、已有授权管理页 | 切系统/账号/撤权清旧状态，抑制晚到响应；全集/收窄/归属/回显/刷新/后退及三视图保留的浏览器证据 |
+| B2恢复真实源 | Python/Java原应用前端、Collector、公共Rail/SSE真实receipt；一期Studio仅后端轨A；生产Studio仍二期 | 提供启动/准备/方法运行手册；源事实→DB→平台页面对账，G-OTEL-1按客户Collector留证，不以协议fixture代签 |
+
+每个生产改单元固定：先补失败用例与证据→最小修复→定向测试→同模块**串行**全量→HTTP/浏览器对应断言→更新设计/用例/报告与账本。若需改七仓先记录仓/ref/文件/原因，避免污染基线。Ra/Rb硬门未过可做隔离RED/环境探针，但不可宣称后续集成通过。最终完成后另做新代码独立审核与有测试保护的重构，当前不提前实施。
+
+OJ94、T0135、SP8分账不增正式ID；新增子场景见专项用例附录。P1安全/身份问题均本期阻断；跨系统汇总双输出、只读配置页面/菜单分组及生产外部环境仍列待确认，不能顺手扩展产品范围。
+
+## 0A. L-8～10可直接施工任务（待后续开工安排）
+
+输入为72 N.10和本计划Ra/Rb门禁。三项均本期必做；每个任务按“新增失败断言→最小实现→定向绿→模块回归→真实HTTP/浏览器证据”完成。以下新测试类/文件是**待创建交付物**，不是已运行测试。文件前缀：B=`observability/backend/src/main/java/com/observability/`，F=`observability/frontend/src/`，BT=`observability/backend/src/test/java/com/observability/`。
+
+| 任务/责任边界 | 实施文件与固定交付 | RED与GREEN完成条件 |
+|---|---|---|
+| C10-1 校准角色与主体 | `test/observability/e2e-auth-rbac.spec.mjs`、`auth.setup.mjs`；现41/42角色契约单测 | RED抓“授权展示配置却要求整个管理组消失”；改为独立固定菜单白名单/禁止项；显式viewerPage的me、DOM、截图、请求附件；拆开003/004/010检查，不因serial首红遮蔽其余证据 |
+| C10-2 三层权限修复 | F `components/Sidebar.jsx`、`components/AppLayout.jsx`、`security/permissionModel.js`、`RequirePermission.jsx`、`routeManifest.jsx`、`AuthContext.jsx`；必要时B对应Controller/SecurityConfig/Bootstrap | 按N.10.3证据分支修复。功能权限必须用单授权VIEWER验证，不拿零scope403代替。菜单过滤、直达路由、API写拒绝且DB零变更全部绿；如仅脚本错，不强改产品角色 |
+| C9-1 可靠兼容入口 | 新B `session/LegacySessionBridgeRequest.java`、`LegacySessionBridgeService.java`、`SessionEventHttpResponses.java`；改 `controller/SessionController.java`、`session/SessionEventIngestController.java` | 新BT `session/LegacySessionBridgeServiceTest.java`、`LegacySessionBridgeHttpTest.java`：未登记/缺身份400、归属冲突409、他域403且零写；保留人类诊断权限+CSRF，机器token不获得该入口 |
+| C9-2 去掉第二写路径 | B `service/SessionService.java`及其实际调用者；必要时 `session/SessionEventIngestService.java`事务冲突收口 | 同sid的A/B和P/Q投影不串；重复/并发/重启重试守恒；同event200重复、同sequence不同event409而非500。移除裸upsert及仅该方法使用的直写辅助逻辑；Demo仍Outbox→events→Materializer，不加第三条路径 |
+| C8-1 范围投影与指标参数 | B `security/AuthController.java`、`security/dto/AuthUserResponse.java`、`security/SystemScopeService.java`、新 `security/SystemScopeView.java`、`dto/MetricBatchQueryRequest.java`、`controller/MetricsQueryController.java` | 新BT `security/AuthSystemScopeProjectionTest.java`、`controller/MetricBatchSystemScopeTest.java`：me只返回授权∩目录；零授为空、SUPER_ADMIN全集；批量省略参数只授权全集，选A确实不含B；旧body/构造器兼容；越权403+审计，meta与查询谓词一致 |
+| C8-2 API元数据与共享状态 | F `api/client.js`、`api/normalizers.js`、新 `context/SystemScopeContext.jsx`、`components/SystemScopeSelector.jsx`、`main.jsx`、`components/AppLayout.jsx` | 新F `api/__tests__/client.scope.test.js`、`context/__tests__/SystemScopeContext.test.jsx`、`components/__tests__/SystemScopeSelector.test.jsx`：includeMeta保留范围且旧data消费不变；切账户/系统/撤权取消并拒绝晚到响应；无授权不查询，被撤选中项不自动扩全集 |
+| C8-3 原页面与完整导航 | F N.10.1全部pages/hooks、SessionTable/DetailModal/Replay、Trace现有组件、utils/nav；security返回路径白名单 | 每页请求和缓存都含当前generation/scope；行归属与完整三元组链接；登录、刷新、后退、restoreSessionId兼容；校验响应applied_systems。三视图保持，缺图定义仍WAITING_SOURCE；范围不符不得渲染旧数据 |
+| C8-4 / C10-3 真实平台验收 | 新 `test/observability/e2e-system-scope.spec.mjs`；复跑 `e2e-auth-rbac.spec.mjs`；B1 HTTP协议脚本 | 原平台backend+frontend，独立绝对路径干净库、admin/viewer contexts；各页非空数据、双系统差异夹具、零/单/双授权、账号/范围切换/撤权/晚到响应、三层权限、三视图/深链。按专项用例附录记录DB/API/UI证据，不能用组件绿代签 |
+
+依赖：C10-1可先校准；C9-1→C9-2；C8-1→C8-2→C8-3→C8-4。C10-2/3必须完成，但是否需改产品由真实反例决定；不需要为关闭L-10强制改组名。C8浏览器整体验收在Ra安全/Rb身份与迁移门通过之后；可先隔离RED，不能提前签集成。
+
+计划执行命令（测试文件创建后才执行，当前不运行）：
+
+```powershell
+# 仓根；backend同模块串行运行，收集实际Surefire报告与退出码
+mvn -f observability/backend/pom.xml -Dtest=AuthSystemScopeProjectionTest,MetricBatchSystemScopeTest,LegacySessionBridgeServiceTest,LegacySessionBridgeHttpTest test
+mvn -f observability/backend/pom.xml test
+
+# CWD=observability/frontend；先定向后无排除全量，再构建
+npx vitest run src/api/__tests__/client.scope.test.js src/context/__tests__/SystemScopeContext.test.jsx src/components/__tests__/SystemScopeSelector.test.jsx
+npx vitest run
+npm run build
+
+# 回仓根；按playwright.config.mjs注入隔离UI地址/凭据，不写进脚本或报告
+npx playwright test test/observability/e2e-auth-rbac.spec.mjs test/observability/e2e-system-scope.spec.mjs --project=chromium --workers=1
+```
+
+交付：各任务变更文件/原因、RED与GREEN日志、全量报告、独立VIEWER与系统范围证据包、72问题跟踪和验收账本。当次输出进`tmp/test/`，报告点名证据才提升`docs/tests/observability/evidence/`；不把新脚本运行次数计入94/135。L-8、L-9、L-10任一必要子检查未闭，对应正式用例与B1均不得整体签收。最终新代码审核/重构按后续安排另执行。本轮只改这些设计/计划/测试件。
 
 ## 1. 交付策略
 

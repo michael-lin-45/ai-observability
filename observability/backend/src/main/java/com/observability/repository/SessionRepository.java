@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -25,6 +26,17 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
     Optional<Session> findBySessionId(String sessionId);
 
     Optional<Session> findBySystemKeyAndProducerAndSessionId(String systemKey, String producer, String sessionId);
+
+    /**
+     * Sessions belong to exactly one (system, producer, session) identity: deleting by the bare
+     * session id would erase another system's projection of the same id (design §N.1.2).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM Session s WHERE s.systemKey = :systemKey AND s.producer = :producer "
+            + "AND s.sessionId = :sessionId")
+    int deleteBySystemKeyAndProducerAndSessionId(@Param("systemKey") String systemKey,
+                                                 @Param("producer") String producer,
+                                                 @Param("sessionId") String sessionId);
 
     @Query("SELECT s FROM Session s WHERE s.systemKey IN :systems AND s.startTime >= :from AND s.startTime <= :to ORDER BY s.startTime DESC")
     List<Session> findScopedByTimeRange(@Param("systems") java.util.Collection<String> systems,
@@ -118,4 +130,27 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
                                             @Param("from") Instant from,
                                             @Param("to") Instant to,
                                             Pageable pageable);
+
+    // ==================== B1-R03：洞察链路的范围读（授权系统集合内） ====================
+
+    /** 范围内会话计数（转化漏斗分母等）。 */
+    long countBySystemKeyInAndStartTimeBetween(java.util.Collection<String> systemKeys,
+                                               Instant from, Instant to);
+
+    /** 范围内按满意度评分查询（不满意聚类）。 */
+    @Query("SELECT s FROM Session s WHERE s.satisfactionRating = :rating " +
+           "AND s.systemKey IN :systems " +
+           "AND s.startTime >= :from AND s.startTime <= :to " +
+           "ORDER BY s.startTime DESC")
+    Page<Session> findScopedBySatisfactionRating(@Param("rating") String rating,
+                                                 @Param("systems") java.util.Collection<String> systems,
+                                                 @Param("from") Instant from,
+                                                 @Param("to") Instant to,
+                                                 Pageable pageable);
+
+    /** 范围内按状态 + 时间查询（转化漏斗分子）。 */
+    Page<Session> findByStatusAndSystemKeyInAndStartTimeBetween(String status,
+                                                                java.util.Collection<String> systemKeys,
+                                                                Instant from, Instant to,
+                                                                Pageable pageable);
 }

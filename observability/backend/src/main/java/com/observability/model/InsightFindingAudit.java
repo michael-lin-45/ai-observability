@@ -80,4 +80,25 @@ public class InsightFindingAudit {
 
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
+
+    /**
+     * B1-R03 范围元数据（服务端计算，客户端不可自授）。旧行缺范围 ⇒ NULL ⇒ UNKNOWN，
+     * 不从客户端或当前全集回填；普通用户不公开旧 unknown 审计，管理员受控留档。
+     */
+    @Column(name = "scope_kind", length = 32)
+    private String scopeKind;
+
+    /** 授权集合的 canonical JSON（排序数组），如 ["sys-a","sys-b"]。 */
+    @Column(name = "applied_systems_json", columnDefinition = "TEXT")
+    private String appliedSystemsJson;
+
+    @Column(name = "scope_fingerprint", length = 64)
+    private String scopeFingerprint;
+
+    @Column(name = "authorization_version", length = 64)
+    private String authorizationVersion;
+
+    /** 仅单域范围填该系统键；集合范围必须为 NULL，不得冒充单域身份。 */
+    @Column(name = "system_key", length = 64)
+    private String systemKey;
 }

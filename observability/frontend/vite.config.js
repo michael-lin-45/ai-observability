@@ -48,16 +48,17 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 8765,
+    // 默认仍是 8765/9090。Task6 干净库用 OBS_UI_PORT / OBS_API_PROXY_TARGET 换独立端口，不改默认部署。
+    port: Number(process.env.OBS_UI_PORT || 8765),
     strictPort: true,   // 端口被占用时报错，不自增到 3001/3002...
     open: false,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:9090',
+        target: process.env.OBS_API_PROXY_TARGET || 'http://127.0.0.1:9090',
         changeOrigin: true,
       },
       '/health': {
-        target: 'http://127.0.0.1:9090',
+        target: process.env.OBS_API_PROXY_TARGET || 'http://127.0.0.1:9090',
         changeOrigin: true,
       }
     }

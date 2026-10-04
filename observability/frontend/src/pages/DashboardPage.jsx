@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
 import DiagnosisInsightStrip from '../components/dashboard/DiagnosisInsightStrip';
 import { fetchClockSkewRejections, fetchMetricBatch, fetchMetricCatalog } from '../api/client';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { useAppContext } from '../context/AppContext';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import {
@@ -33,10 +34,16 @@ const DEFAULT_DASHBOARD_RANGE = '24h';
 function DashboardPage() {
   const { config } = useDisplayConfig();
   const { state } = useAppContext();
+  const {
+    ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope, isCurrent,
+  } = useScopedQuery();
   const [batch, setBatch] = useState({});
   const [catalog, setCatalog] = useState([]);
   const [clockSkewRejectionCount, setClockSkewRejectionCount] = useState(null);
   const [error, setError] = useState(null);
+  /** L8 范围门提示（与后端 fetch 错误分横幅呈现，不混同为故障） */
+  const [scopeHint, setScopeHint] = useState(null);
+  const batchAbortRef = useRef(null);
   // ★ 加载态初值必须是 true（0915 空态误导修复）：
   //   组件一挂载就要开始渲染，而 batch 至少要到下一帧才回来。
   //   没有这个标志时，首屏 ~400ms 里 24 张卡会全部渲染成灰色「暂无数据」。
@@ -68,21 +75,54 @@ function DashboardPage() {
     // backend intentionally caps batch queries at 24h; unsupported persisted
     // state falls back to DEFAULT_DASHBOARD_RANGE (24h) instead of silently
     // relabelling a 24h query as 7d.
+    // L8 §N.10.1 规则1/4：范围未就绪/零授权/选中失效时停业务查询并给受控提示。
+    if (!ready) {
+      batchAbortRef.current?.abort();
+      setScopeHint(mode === 'none'
+        ? '尚未获系统授权，无法查询本页数据；请联系管理员开通系统范围。'
+        : mode === 'selection-required'
+          ? '当前选中的系统已不在授权范围内，请在顶栏重新选择系统范围。'
+          : '系统范围尚未就绪，暂不发起业务查询。');
+      setBatch({});
+      setLoading(false);
+      return;
+    }
+    setScopeHint(null);
+    batchAbortRef.current?.abort();
+    const controller = new AbortController();
+    batchAbortRef.current = controller;
     setLoading(true);
     try {
       const range = rangeToQuery(dashboardRange);
+      // L8 §N.10.1 规则2/5：single/all 从共享范围取数；includeMeta 消费
+      // applied_systems 并与期望比对，不符刷新一次仍不符拒呈现（legacy 不校验）。
       const batchP = metricIds.length
-        ? fetchMetricBatch({
-          metricIds,
-          from: range.from,
-          to: range.to,
-          step: range.step,
-        })
+        ? fetchWithScopeValidation(
+          () => fetchMetricBatch({
+            metricIds,
+            from: range.from,
+            to: range.to,
+            step: range.step,
+            ...(systemKey ? { systemKey } : {}),
+            ...(validateScope ? { includeMeta: true } : {}),
+            signal: controller.signal,
+          }),
+          {
+            expectedSystems,
+            refreshScope: scope.refreshScope,
+            validate: validateScope,
+            isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration),
+          },
+        ).then((result) => (validateScope ? result.data : result))
         : Promise.resolve({});
       const [batchResult, skewResult] = await Promise.allSettled([
         batchP,
-        fetchClockSkewRejections(),
+        fetchClockSkewRejections({
+          ...(systemKey ? { systemKey } : {}),
+          signal: controller.signal,
+        }),
       ]);
+      if (controller.signal.aborted) return; // 旧代在途响应不落地
       const errors = [];
       if (batchResult.status === 'fulfilled') {
         setBatch(batchResult.value || {});
@@ -99,9 +139,11 @@ function DashboardPage() {
       setError(errors.length ? errors.join('；') : null);
     } finally {
       // 无论成功失败都要落地 loading，否则首屏会永远停在骨架上。
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [metricIds, dashboardRange]);
+    // scopeGeneration 进依赖：generation 变化（切系统/切账户/授权变更）强制重取。
+    // scope 只为取 refreshScope（useCallback 稳定），不整体入依赖以免引用漂移。
+  }, [metricIds, dashboardRange, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
 
   useEffect(() => {
     loadMetrics();
@@ -134,6 +176,14 @@ function DashboardPage() {
           borderRadius: 6, color: '#ff4d4f', fontSize: 12,
         }}>
           后端数据加载失败，请检查后端服务 — {error}
+        </div>
+      )}
+      {scopeHint && (
+        <div style={{
+          padding: 10, background: '#fff7e6', border: '1px solid #ffd591',
+          borderRadius: 6, color: '#fa8c16', fontSize: 12,
+        }}>
+          {scopeHint}
         </div>
       )}
       {zones.filter(isDashboardZoneVisible).map((zone) => {

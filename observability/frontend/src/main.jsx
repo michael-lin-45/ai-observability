@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './security/AuthContext';
+import { SystemScopeProvider } from './context/SystemScopeContext';
 import AuthRoot from './security/AuthRoot';
 import 'antd/dist/reset.css';
 import './responsive.css';
@@ -22,7 +23,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter basename={BASENAME}>
       <AuthProvider>
-        <AuthRoot />
+        {/* L8：共享系统范围挂在 AuthProvider 内、AuthRoot 外（§N.10.1 单元2）。 */}
+        <SystemScopeProvider>
+          <AuthRoot />
+        </SystemScopeProvider>
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>,

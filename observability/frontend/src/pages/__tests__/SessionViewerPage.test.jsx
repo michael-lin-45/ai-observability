@@ -10,7 +10,7 @@ vi.mock('../../api/client', () => ({
     content: [{ sessionId: 'session-1', traceId: 'trace-1', turns: [] }],
     totalElements: 1,
   }),
-  fetchSessionDetail: vi.fn().mockResolvedValue(null),
+  fetchSessionDetail: vi.fn().mockImplementation(async (sessionId) => ({ sessionId, traceId: 'trace-1', turns: [] })),
 }));
 
 vi.mock('../../utils/nav', () => ({ openTraceDetail }));
@@ -60,5 +60,5 @@ test('restores the Session Replay detail after returning from Trace', async () =
   render(<SessionViewerPage />);
 
   expect(await screen.findByTestId('session-modal-id')).toHaveTextContent('session-restore');
-  await waitFor(() => expect(window.location.search).toBe(''));
+  expect(new URLSearchParams(window.location.search).get('restoreSessionId')).toBe('session-restore');
 });

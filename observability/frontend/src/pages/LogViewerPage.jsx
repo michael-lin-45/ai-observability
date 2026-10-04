@@ -4,6 +4,8 @@ import { fetchLogs } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { maskSensitiveText } from '../utils/observabilityView';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
+import { normalizeScopeMeta } from '../api/normalizers';
 
 /**
  * 日志查询页 — 表格 + 级别筛选 + 全文搜索 + TraceID/UserID/SessionID 输入
@@ -22,9 +24,12 @@ const LEVEL_CONFIG = {
 
 function LogViewerPage() {
   const navigate = useNavigate();
+  // L8 §N.10.1 规则2/3：日志查询随共享范围（systemKey 收窄 + generation 代际 + abort）
+  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const logAbortRef = useRef(null);
 
   // 筛选
   const [level, setLevel] = useState('');
@@ -38,16 +43,35 @@ function LogViewerPage() {
   const [pageSize, setPageSize] = useState(50);
   const [totalElements, setTotalElements] = useState(0);
 
-  // 用 ref 获取最新状态，避免 useCallback stale closure
+  // 用 ref 获取最新状态，避免 useCallback stale closure（范围状态同此模式）
   const stateRef = useRef({ level, searchQ, searchTraceId, searchUserId, searchSessionId, page, pageSize });
   stateRef.current = { level, searchQ, searchTraceId, searchUserId, searchSessionId, page, pageSize };
+  const scopeRef = useRef(null);
+  scopeRef.current = { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, refreshScope: scope.refreshScope, isCurrent };
 
   const loadLogs = useCallback(async (overrideParams = {}) => {
     const s = { ...stateRef.current, ...overrideParams };
+    const sc = scopeRef.current;
+    // L8 §N.10.1 规则1/4：范围未就绪/零授权时停业务查询并给受控提示
+    if (!sc.ready) {
+      logAbortRef.current?.abort();
+      setError(sc.mode === 'none'
+        ? '尚未获系统授权，日志查询已停用。'
+        : sc.mode === 'selection-required'
+          ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+          : '系统范围尚未就绪，日志查询暂未开始。');
+      setLogs([]);
+      setTotalElements(0);
+      setLoading(false);
+      return;
+    }
+    logAbortRef.current?.abort();
+    const controller = new AbortController();
+    logAbortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const result = await fetchLogs({
+      const scopedResult = await fetchWithScopeValidation(() => fetchLogs({
         level: s.level || undefined,
         q: s.searchQ || undefined,
         traceId: s.searchTraceId || undefined,
@@ -55,7 +79,14 @@ function LogViewerPage() {
         sessionId: s.searchSessionId || undefined,
         page: s.page,
         size: s.pageSize,
-      });
+        ...(sc.systemKey ? { systemKey: sc.systemKey } : {}),
+        signal: controller.signal,
+        includeMeta: sc.validateScope,
+      }), { expectedSystems: sc.expectedSystems, validate: sc.validateScope, refreshScope: sc.refreshScope,
+        metaOf: (value) => value?.meta ?? normalizeScopeMeta(value),
+        isCurrent: () => !controller.signal.aborted && sc.isCurrent(sc.scopeGeneration) });
+      const result = scopedResult?.data ?? scopedResult;
+      if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration)) return;
       if (result) {
         setLogs(result.content || []);
         setTotalElements(result.totalElements || 0);
@@ -64,18 +95,29 @@ function LogViewerPage() {
         setTotalElements(0);
       }
     } catch (err) {
+      if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration)) return;
       setError(err.message);
       setLogs([]);
       setTotalElements(0);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []); // 空依赖，通过 ref 绕过 stale closure
 
-  // 页面首次挂载时自动加载
+  // L8：首次挂载与 generation 变化（切系统/切账户/授权变更）时自动加载；
+  // 筛选变化仍由用户点「查询」触发。
+  const loadedGenerationRef = useRef(null);
   useEffect(() => {
+    if (!ready) { loadLogs(); return; }
+    if (loadedGenerationRef.current === scopeGeneration) return;
+    loadedGenerationRef.current = scopeGeneration;
     loadLogs();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, scopeGeneration, loadLogs]);
+
+  useEffect(() => () => {
+    logAbortRef.current?.abort();
+    loadedGenerationRef.current = null;
+  }, [scopeGeneration]);
 
   useGlobalRefresh(loadLogs);
 
@@ -250,6 +292,13 @@ function LogViewerPage() {
               {/* 时间戳 */}
               <span style={{ color: 'rgba(0,0,0,.45)', whiteSpace: 'nowrap' }}>
                 {formatBeijingTime(log.timestamp) || '-'}
+              </span>
+
+              <span
+                aria-label={log.systemKey ? `日志所属系统 ${log.systemKey}` : '日志所属系统未提供'}
+                style={{ color: '#595959', background: '#f5f5f5', padding: '1px 6px', borderRadius: 3 }}
+              >
+                {log.systemKey || '归属未提供'}
               </span>
 
               {/* 消息内容 */}

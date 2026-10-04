@@ -6,6 +6,7 @@ import {
   summarizeDataBacklog,
 } from '../services/insightAdapters';
 import AppContext from './AppContext';
+import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 
 /**
  * InsightSnapshotContext — **一次页面访问只取一份统一证据快照**，七个 Tab 共享（设计 39 §4.1 / §6 P1-4）。
@@ -44,25 +45,51 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
   const requested = rangeProp ?? app?.state?.timeRange;
   const range = pickRange(requested);
   const rangeFellBack = requested != null && requested !== range;
+  // L8 §N.10.1 规则2/4：快照随共享范围取数（single 显式 key、generation 变化重取、
+  // 范围未就绪停查询并给受控提示）。
+  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
 
   const [state, setState] = useState({ status: 'loading', snapshot: null, notices: [], error: null });
   const requestSeq = useRef(0);
+  const fetchAbortRef = useRef(null);
 
   const load = useCallback(
     async ({ refresh = false } = {}) => {
+      if (!ready) {
+        requestSeq.current += 1; // 使在途旧响应全部过期
+        fetchAbortRef.current?.abort();
+        setState({
+          status: 'error',
+          snapshot: null,
+          notices: [],
+          error: mode === 'none'
+            ? '尚未获系统授权，洞察数据查询已停用。'
+            : mode === 'selection-required'
+              ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+              : '系统范围尚未就绪，洞察数据暂无法查询。',
+        });
+        return;
+      }
       const seq = ++requestSeq.current;
+      fetchAbortRef.current?.abort();
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
       setState((prev) => ({
         ...prev,
         status: prev.snapshot ? 'refreshing' : 'loading',
         error: null,
       }));
       try {
+        const scopeParams = { range, ...(systemKey ? { systemKey } : {}), signal: controller.signal };
         if (refresh) {
           // 设计 §4.1：refresh 只重算只读快照，不返回数据本体 ⇒ 重算后再取一次
-          await refreshInsightSnapshot({ range });
+          await refreshInsightSnapshot(scopeParams);
         }
-        const payload = await fetchInsightSnapshot({ range });
-        if (seq !== requestSeq.current) {
+        const payload = await fetchWithScopeValidation(() => fetchInsightSnapshot(scopeParams), {
+          expectedSystems, validate: validateScope, refreshScope: scope.refreshScope, metaOf: (value) => value,
+          isCurrent: () => seq === requestSeq.current && !controller.signal.aborted && isCurrent(scopeGeneration),
+        });
+        if (seq !== requestSeq.current || controller.signal.aborted || !isCurrent(scopeGeneration)) {
           return; // ★ 过期响应：丢弃，不覆盖更新的结果
         }
         const snapshot = normalizeInsightSnapshot(payload);
@@ -73,8 +100,8 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
           error: snapshot.ok ? null : snapshot.notices?.[0] || '统一快照数据不完整',
         });
       } catch (err) {
-        if (seq !== requestSeq.current) {
-          return;
+        if (seq !== requestSeq.current || controller.signal.aborted || !isCurrent(scopeGeneration)) {
+          return; // abort 产生的取消不是业务失败
         }
         setState({
           status: 'error',
@@ -84,11 +111,13 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
         });
       }
     },
-    [range]
+    [range, ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]
   );
 
   useEffect(() => {
+    setState({ status: 'loading', snapshot: null, notices: [], error: null });
     load();
+    return () => { fetchAbortRef.current?.abort(); requestSeq.current += 1; };
   }, [load]);
 
   const value = useMemo(() => {

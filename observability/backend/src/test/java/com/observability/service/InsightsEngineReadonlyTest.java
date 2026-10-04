@@ -1,5 +1,6 @@
 package com.observability.service;
 
+import com.observability.insight.InsightScopeContext;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
@@ -9,14 +10,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 
 /**
@@ -33,6 +37,10 @@ import static org.mockito.Mockito.lenient;
  */
 @ExtendWith(MockitoExtension.class)
 class InsightsEngineReadonlyTest {
+
+    /** B1-R03：报告入口显式携带授权范围（mock 仓储不区分范围，断言点在读闸门本身）。 */
+    private static final InsightScopeContext SCOPE =
+            InsightScopeContext.of(List.of("L1-Manager"), "authv-readonly");
 
     @Mock
     private MetricsAggRepository metricsAggRepository;
@@ -69,14 +77,14 @@ class InsightsEngineReadonlyTest {
     void readOnlyFalse_generateReport_throws() throws Exception {
         InsightsEngineService svc = newService();
         setReadOnly(svc, false);
-        assertThrows(UnsupportedOperationException.class, svc::generateReport);
+        assertThrows(UnsupportedOperationException.class, () -> svc.generateReport(SCOPE));
     }
 
     @Test
     void readOnlyFalse_refresh_throws() throws Exception {
         InsightsEngineService svc = newService();
         setReadOnly(svc, false);
-        assertThrows(UnsupportedOperationException.class, svc::refresh);
+        assertThrows(UnsupportedOperationException.class, () -> svc.refresh(SCOPE));
     }
 
     // ---- 反向：readOnly=true（默认）不抛，正常返回 ----
@@ -86,7 +94,7 @@ class InsightsEngineReadonlyTest {
         InsightsEngineService svc = newService();
         setReadOnly(svc, true);
         stubReadOnlyRepos();
-        Map<String, Object> report = assertDoesNotThrow(() -> svc.generateReport());
+        Map<String, Object> report = assertDoesNotThrow(() -> svc.generateReport(SCOPE));
         assertNotNull(report, "readOnly=true 时应正常返回报告，不应抛 UnsupportedOperationException");
     }
 
@@ -95,19 +103,20 @@ class InsightsEngineReadonlyTest {
         InsightsEngineService svc = newService();
         setReadOnly(svc, true);
         stubReadOnlyRepos();
-        Map<String, Object> report = assertDoesNotThrow(() -> svc.refresh());
+        Map<String, Object> report = assertDoesNotThrow(() -> svc.refresh(SCOPE));
         assertNotNull(report, "readOnly=true 时应正常刷新并返回报告，不应抛 UnsupportedOperationException");
     }
 
-    /** 为 readOnly=true 路径提供最小只读桩数据，避免 computeReport 内 NPE */
+    /** 为 readOnly=true 路径提供最小只读桩数据（B1-R03 scoped 仓储），避免 computeReport 内 NPE */
     private void stubReadOnlyRepos() {
         lenient().when(redisMetricsService.getLatencyStats(any())).thenReturn(java.util.Collections.emptyMap());
-        lenient().when(aiInsightsService.computeRuntimeIntentAgreement(any(), any())).thenReturn(0.0);
-        lenient().when(aiInsightsService.computeBusinessSuccessRate(any(), any())).thenReturn(0.0);
-        lenient().when(sessionRepository.findBySatisfactionRating(any(), any(), any(), any()))
-                .thenReturn(Page.empty());
-        lenient().when(sessionRepository.countByStartTimeBetween(any(), any())).thenReturn(0L);
-        lenient().when(sessionRepository.findByStatusAndStartTimeBetween(any(), any(), any(), any()))
-                .thenReturn(Page.empty());
+        lenient().when(sessionRepository.findScopedByTimeRange(any(), any(), any()))
+                .thenReturn(java.util.Collections.emptyList());
+        lenient().when(sessionRepository.countBySystemKeyInAndStartTimeBetween(any(), any(), any()))
+                .thenReturn(0L);
+        lenient().when(sessionRepository.findScopedBySatisfactionRating(
+                anyString(), any(), any(), any(), any(PageRequest.class))).thenReturn(Page.empty());
+        lenient().when(sessionRepository.findByStatusAndSystemKeyInAndStartTimeBetween(
+                anyString(), any(), any(), any(), any(PageRequest.class))).thenReturn(Page.empty());
     }
 }

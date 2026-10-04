@@ -1,0 +1,116 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import TraceExplorerPage from '../TraceExplorerPage';
+
+/**
+ * T5-D（设计 72 §N.7.1）：Trace 关闭后回跳会话详情必须保全三元组身份；
+ * 无身份旧链接保持旧 URL 形态（兼容）；return* query 关闭时全部清理。
+ */
+
+const api = vi.hoisted(() => ({
+  fetchTraces: vi.fn(),
+  fetchTraceDetail: vi.fn(),
+}));
+const sw = vi.hoisted(() => vi.fn());
+
+vi.mock('../../api/client', () => api);
+vi.mock('../../hooks/useGlobalRefresh', () => ({ default: () => {} }));
+vi.mock('../../utils/nav', () => ({ on: () => () => {}, sw }));
+vi.mock('../../components/TraceTable', () => ({
+  default: ({ onViewDetail }) => (
+    <div data-testid="trace-table">
+      <button type="button" onClick={() => onViewDetail({ traceId: 'manual-trace' })}>
+        打开 Trace
+      </button>
+    </div>
+  ),
+}));
+vi.mock('../../components/trace-detail/TraceDetailDrawer', () => ({
+  default: ({ visible, trace, onClose }) => visible && trace ? (
+    <div data-testid="trace-drawer">
+      <button type="button" onClick={onClose}>关闭 Trace</button>
+    </div>
+  ) : null,
+}));
+
+beforeEach(() => {
+  api.fetchTraces.mockReset().mockResolvedValue({ content: [], totalElements: 0 });
+  api.fetchTraceDetail.mockReset().mockResolvedValue({ traceId: 'trace-1', spanTree: [] });
+  sw.mockReset();
+  window.history.replaceState(null, '', '/trace');
+});
+
+test('带身份的会话来源：关闭抽屉回跳 restore URL 保全三元组', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/trace?traceId=trace-1&returnTo=session&returnSessionId=sess-1&returnSystemKey=crm&returnProducer=producer-a',
+  );
+
+  render(<TraceExplorerPage />);
+  await screen.findByTestId('trace-drawer');
+  fireEvent.click(screen.getByRole('button', { name: '关闭 Trace' }));
+
+  await waitFor(() => expect(sw).toHaveBeenCalledWith(
+    '/session?restoreSessionId=sess-1&systemKey=crm&producer=producer-a',
+    { replace: true },
+  ));
+});
+
+test('无身份旧链接回跳保持旧 URL 形态（兼容）', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/trace?traceId=trace-1&returnTo=session&returnSessionId=session-1',
+  );
+
+  render(<TraceExplorerPage />);
+  await screen.findByTestId('trace-drawer');
+  fireEvent.click(screen.getByRole('button', { name: '关闭 Trace' }));
+
+  await waitFor(() => expect(sw).toHaveBeenCalledWith(
+    '/session?restoreSessionId=session-1',
+    { replace: true },
+  ));
+});
+
+test('详情404不能继续展示列表兜底', async () => {
+  window.history.replaceState(null, '', '/trace?traceId=trace-1');
+  api.fetchTraceDetail.mockRejectedValue({ response: { status: 404 }, message: 'not found' });
+  render(<TraceExplorerPage />);
+  await waitFor(() => expect(screen.getByText(/链路不存在或无权访问/)).toBeInTheDocument());
+  expect(screen.queryByTestId('trace-drawer')).toBeNull();
+});
+
+test('关闭详情后晚到响应不得重新打开或提交，且取消网络请求', async () => {
+  let resolve;
+  api.fetchTraceDetail.mockImplementation(() => new Promise((done) => { resolve = done; }));
+  window.history.replaceState(null, '', '/trace?traceId=trace-1');
+  const { unmount } = render(<TraceExplorerPage />);
+  await waitFor(() => expect(api.fetchTraceDetail).toHaveBeenCalled());
+  const signal = api.fetchTraceDetail.mock.calls[0][1]?.signal;
+  unmount();
+  expect(signal?.aborted).toBe(true);
+  await act(async () => { resolve({ traceId: 'trace-1', spanTree: [] }); });
+});
+
+test('sessionId深链首查携带URL筛选而非旧闭包', async () => {
+  window.history.replaceState(null, '', '/trace?sessionId=s1');
+  render(<TraceExplorerPage />);
+  await waitFor(() => expect(api.fetchTraces).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1' })));
+});
+
+test('深链关闭时 returnSystemKey/returnProducer query 一并清理', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/trace?traceId=trace-1&returnSystemKey=crm&returnProducer=producer-a',
+  );
+
+  render(<TraceExplorerPage />);
+  await screen.findByTestId('trace-drawer');
+  fireEvent.click(screen.getByRole('button', { name: '关闭 Trace' }));
+
+  await waitFor(() => expect(window.location.search).toBe(''));
+});

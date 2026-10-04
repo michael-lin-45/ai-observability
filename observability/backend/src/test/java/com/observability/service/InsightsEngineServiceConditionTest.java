@@ -3,6 +3,7 @@ package com.observability.service;
 import com.observability.dto.SlowSessionBlock;
 import com.observability.dto.UnsatisfiedBlock;
 import com.observability.dto.UnsatisfiedBlock.UnsatisfiedCluster;
+import com.observability.insight.InsightScopeContext;
 import com.observability.model.Session;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.SessionRepository;
@@ -55,6 +56,10 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class InsightsEngineServiceConditionTest {
 
+    /** B1-R03：条件触发区全部走 scoped 仓储（范围内容不改变阈值判定本身）。 */
+    private static final InsightScopeContext SCOPE =
+            InsightScopeContext.of(List.of("L1-Manager"), "authv-cond");
+
     @Mock private MetricsAggRepository metricsAggRepository;
     @Mock private SpanRepository spanRepository;
     @Mock private SessionRepository sessionRepository;
@@ -73,15 +78,17 @@ class InsightsEngineServiceConditionTest {
     }
 
     private SlowSessionBlock invokeSlow() throws Exception {
-        Method m = InsightsEngineService.class.getDeclaredMethod("slowSessionSummaries");
+        Method m = InsightsEngineService.class.getDeclaredMethod(
+                "slowSessionSummaries", InsightScopeContext.class);
         m.setAccessible(true);
-        return (SlowSessionBlock) m.invoke(service);
+        return (SlowSessionBlock) m.invoke(service, SCOPE);
     }
 
     private UnsatisfiedBlock invokeUnsat() throws Exception {
-        Method m = InsightsEngineService.class.getDeclaredMethod("clusterUnsatisfied");
+        Method m = InsightsEngineService.class.getDeclaredMethod(
+                "clusterUnsatisfied", InsightScopeContext.class);
         m.setAccessible(true);
-        return (UnsatisfiedBlock) m.invoke(service);
+        return (UnsatisfiedBlock) m.invoke(service, SCOPE);
     }
 
     /**
@@ -117,8 +124,8 @@ class InsightsEngineServiceConditionTest {
                 session("s3", 6L, 3, "查询 → 成功"),
                 session("s4", 4L, 2, "查询 → 成功"),
                 session("s5", 2L, 1, "查询 → 成功"));
-        when(sessionRepository.findByTimeRange(any(), any(), any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(sessions));
+        when(sessionRepository.findScopedByTimeRange(any(), any(), any()))
+                .thenReturn(sessions);
 
         SlowSessionBlock block = invokeSlow();
         assertEquals(10.0, block.getP90Seconds(), 0.001);
@@ -134,8 +141,8 @@ class InsightsEngineServiceConditionTest {
         List<Session> sessions = List.of(
                 session("s1", 1L, 1, "A → B"),
                 session("s2", 1L, 1, "A → B"));
-        when(sessionRepository.findByTimeRange(any(), any(), any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(sessions));
+        when(sessionRepository.findScopedByTimeRange(any(), any(), any()))
+                .thenReturn(sessions);
 
         SlowSessionBlock block = invokeSlow();
         assertEquals(1.0, block.getP90Seconds(), 0.001);
@@ -145,8 +152,8 @@ class InsightsEngineServiceConditionTest {
 
     @Test
     void slowSession_empty_noTrigger() throws Exception {
-        when(sessionRepository.findByTimeRange(any(), any(), any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(List.of()));
+        when(sessionRepository.findScopedByTimeRange(any(), any(), any()))
+                .thenReturn(List.of());
         SlowSessionBlock block = invokeSlow();
         assertFalse(block.isTriggered());
         assertTrue(block.getRows().isEmpty());
@@ -157,11 +164,11 @@ class InsightsEngineServiceConditionTest {
     @Test
     void unsatisfied_rateAbove10pct_triggers() throws Exception {
         // rate = 120/1000 = 12% > 10% → 应触发
-        when(sessionRepository.countByStartTimeBetween(any(), any())).thenReturn(1000L);
+        when(sessionRepository.countBySystemKeyInAndStartTimeBetween(any(), any(), any())).thenReturn(1000L);
         Session neg = Session.builder().sessionId("u1")
                 .intentFlow("转账 → 失败").satisfactionRating("unsatisfied").build();
         doReturn(unsatPage(120L, List.of(neg))).when(sessionRepository)
-                .findBySatisfactionRating(eq("unsatisfied"), any(), any(), any(PageRequest.class));
+                .findScopedBySatisfactionRating(eq("unsatisfied"), any(), any(), any(), any(PageRequest.class));
 
         UnsatisfiedBlock block = invokeUnsat();
         assertEquals(12.0, block.getRate(), 0.001);
@@ -179,11 +186,11 @@ class InsightsEngineServiceConditionTest {
     void unsatisfied_rateBetween5and10pct_notTriggered_perSpec() throws Exception {
         // rate = 80/1000 = 8% —— 设计/PRD 要求 >10% 才触发（8% 不触发）。
         // V23 修复后源码阈值为 10%，8% 正确判定为不触发。
-        when(sessionRepository.countByStartTimeBetween(any(), any())).thenReturn(1000L);
+        when(sessionRepository.countBySystemKeyInAndStartTimeBetween(any(), any(), any())).thenReturn(1000L);
         Session neg = Session.builder().sessionId("u1")
                 .intentFlow("查询 → 失败").satisfactionRating("unsatisfied").build();
         doReturn(unsatPage(80L, List.of(neg))).when(sessionRepository)
-                .findBySatisfactionRating(eq("unsatisfied"), any(), any(), any(PageRequest.class));
+                .findScopedBySatisfactionRating(eq("unsatisfied"), any(), any(), any(), any(PageRequest.class));
 
         UnsatisfiedBlock block = invokeUnsat();
         assertEquals(8.0, block.getRate(), 0.001);
@@ -194,11 +201,11 @@ class InsightsEngineServiceConditionTest {
     @Test
     void unsatisfied_rateBelow5pct_notTriggered() throws Exception {
         // rate = 30/1000 = 3% < 10%（也 < 5%）→ 不触发，前后端口径一致
-        when(sessionRepository.countByStartTimeBetween(any(), any())).thenReturn(1000L);
+        when(sessionRepository.countBySystemKeyInAndStartTimeBetween(any(), any(), any())).thenReturn(1000L);
         Session neg = Session.builder().sessionId("u1")
                 .intentFlow("X → 失败").satisfactionRating("unsatisfied").build();
         doReturn(unsatPage(30L, List.of(neg))).when(sessionRepository)
-                .findBySatisfactionRating(eq("unsatisfied"), any(), any(), any(PageRequest.class));
+                .findScopedBySatisfactionRating(eq("unsatisfied"), any(), any(), any(), any(PageRequest.class));
 
         UnsatisfiedBlock block = invokeUnsat();
         assertEquals(3.0, block.getRate(), 0.001);
@@ -207,9 +214,9 @@ class InsightsEngineServiceConditionTest {
 
     @Test
     void unsatisfied_zeroTotal_noTrigger() throws Exception {
-        when(sessionRepository.countByStartTimeBetween(any(), any())).thenReturn(0L);
+        when(sessionRepository.countBySystemKeyInAndStartTimeBetween(any(), any(), any())).thenReturn(0L);
         doReturn(unsatPage(0L, List.of())).when(sessionRepository)
-                .findBySatisfactionRating(eq("unsatisfied"), any(), any(), any(PageRequest.class));
+                .findScopedBySatisfactionRating(eq("unsatisfied"), any(), any(), any(), any(PageRequest.class));
 
         UnsatisfiedBlock block = invokeUnsat();
         assertEquals(0.0, block.getRate(), 0.001);
@@ -230,11 +237,12 @@ class InsightsEngineServiceConditionTest {
     @Test
     void conversion_noFabricatedStages() {
         // total = 100 会话；completed = 40 ⇒ 原实现的假阶段会出现 92（=100*0.92）
-        when(sessionRepository.countByStartTimeBetween(any(), any())).thenReturn(100L);
+        when(sessionRepository.countBySystemKeyInAndStartTimeBetween(any(), any(), any())).thenReturn(100L);
         doReturn(new PageImpl<>(List.of(), PageRequest.of(0, 1), 40L)).when(sessionRepository)
-                .findByStatusAndStartTimeBetween(eq("completed"), any(), any(), any(PageRequest.class));
+                .findByStatusAndSystemKeyInAndStartTimeBetween(
+                        eq("completed"), any(), any(), any(), any(PageRequest.class));
 
-        Map<String, Object> conv = service.analyzeConversion();
+        Map<String, Object> conv = service.analyzeConversion(SCOPE);
         List<Map<String, Object>> stages = (List<Map<String, Object>>) conv.get("stages");
         assertNotNull(stages);
 

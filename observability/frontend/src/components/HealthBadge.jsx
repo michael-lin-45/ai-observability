@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import Tooltip from 'antd/es/tooltip';
 import {
   fetchHealth,
@@ -7,6 +7,8 @@ import {
   fetchTraceHealth,
 } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
+import { useAuth } from '../security/AuthContext';
+import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 
 /**
  * HealthBadge — 数据健康三态角标（T-I）
@@ -28,6 +30,7 @@ import { formatBeijingTime } from '../utils/time';
 
 // 三态展示配置
 const STATE_CONFIG = {
+  UNKNOWN: { color: '#8c8c8c', bg: '#fafafa', border: '#d9d9d9', label: '未探测' },
   HEALTHY: { color: '#52c41a', bg: '#f6ffed', border: '#b7eb8f', label: '健康' },
   PARTIAL: { color: '#faad14', bg: '#fffbe6', border: '#ffe58f', label: '降级' },
   DOWN: { color: '#ff4d4f', bg: '#fff2f0', border: '#ffccc7', label: '异常' },
@@ -52,56 +55,62 @@ async function probeWithPermission(granted, promiseFn) {
 }
 
 function HealthBadge() {
-  const [state, setState] = useState('HEALTHY');
+  const auth = useAuth();
+  const { ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
+  const granted = (code) => auth.isLegacy === true || auth.permissions?.includes(code) === true;
+  const metricsAllowed = ready && granted('OBS_METRICS_READ');
+  const storageAllowed = granted('OBS_SETTINGS_READ');
+  const traceAllowed = granted('OBS_TRACE_READ');
+  const [state, setState] = useState('UNKNOWN');
   const [sources, setSources] = useState({});
   const [lastChecked, setLastChecked] = useState(null);
   const [checking, setChecking] = useState(false);
-  // 防止并发轮询/卸载后 setState
-  const aliveRef = useRef(true);
-  // 0905 修复：5 项探测串行可超 15s 轮询间隔（后端慢时 batch 单项 4s+），
-  // 不设飞行中护栏会无限重叠堆积 → 连接池打满 → 全站请求 30s 超时
-  const inflightRef = useRef(false);
-
-  const check = useCallback(async () => {
-    if (!aliveRef.current || inflightRef.current) return;
-    inflightRef.current = true;
-    setChecking(true);
-    try {
-      await runProbes();
-    } finally {
-      inflightRef.current = false;
-      if (aliveRef.current) setChecking(false);
-    }
-  }, []);
-
-  const runProbes = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
+    let inflight = false;
+    const controller = new AbortController();
+    const current = () => active && !controller.signal.aborted;
+    setState('UNKNOWN');
+    setSources({});
+    setLastChecked(null);
+    const check = async () => {
+      if (!current() || inflight) return;
+      inflight = true;
+      setChecking(true);
+      try {
     // 1) 后端聚合 API（决定整体是否 DOWN）
     const backendProbe = await probe(async () => {
       const h = await fetchHealth();
       const status = h?.data?.status;
       if (status !== 'UP') throw new Error(`status=${status}`);
     });
+    if (!current()) return;
 
     // 2) 指标数据源（Redis 热层）
-    const metricsProbe = await probe(async () => {
+    const metricsProbe = await probeWithPermission(metricsAllowed, async () => {
       const to = new Date();
       const from = new Date(to.getTime() - 3600_000);
-      await fetchMetricBatch({
+      await fetchWithScopeValidation(() => fetchMetricBatch({
         metricIds: ['AGT-001'],
         from: from.toISOString(),
         to: to.toISOString(),
         step: '5m',
-      });
+        ...(systemKey ? { systemKey } : {}),
+        signal: controller.signal,
+        includeMeta: validateScope,
+      }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope,
+        isCurrent: () => current() && isCurrent(scopeGeneration) });
     });
+    if (!current()) return;
 
     // 3) 存储（H2 / Redis）
-    const storageProbe = await probe(async () => {
+    const storageProbe = await probeWithPermission(storageAllowed, async () => {
       const s = await fetchStorageConfig();
       if (!s || !s.redisStatus) throw new Error('redisStatus 缺失');
     });
 
     // 4) 链路（Collector 是否仍在喂数据）
-    const collectorProbe = await probe(() => fetchTraceHealth());
+    const collectorProbe = await probeWithPermission(traceAllowed, () => fetchTraceHealth());
 
     // 5) 前端本应用（自探测，恒健康）
     const frontendProbe = { status: 'healthy', error: null };
@@ -124,26 +133,30 @@ function HealthBadge() {
       collectorProbe.status === 'down'
     ) {
       nextState = 'PARTIAL';
+    } else if (!metricsAllowed) {
+      nextState = 'UNKNOWN';
     } else {
       nextState = 'HEALTHY';
     }
 
-    if (aliveRef.current) {
+    if (current()) {
       setState(nextState);
       setSources(nextSources);
       setLastChecked(new Date());
     }
-  }, []);
-
-  useEffect(() => {
-    aliveRef.current = true;
+      } finally {
+        inflight = false;
+        if (current()) setChecking(false);
+      }
+    };
     check();
     const timer = setInterval(check, 15000);
     return () => {
-      aliveRef.current = false;
+      active = false;
+      controller.abort();
       clearInterval(timer);
     };
-  }, [check]);
+  }, [metricsAllowed, storageAllowed, traceAllowed, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
 
   const cfg = STATE_CONFIG[state] || STATE_CONFIG.PARTIAL;
   const dotColor = state === 'HEALTHY' ? cfg.color : cfg.color;
@@ -151,7 +164,7 @@ function HealthBadge() {
   const tooltipText = (
     <div style={{ fontSize: 12, lineHeight: 1.8 }}>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>
-        数据健康：{cfg.label}
+        已授权探针：{cfg.label}
       </div>
       {Object.entries(sources).map(([name, s]) => (
         <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -166,7 +179,7 @@ function HealthBadge() {
           />
           <span>{name}</span>
           <span style={{ color: s.status === 'healthy' ? '#52c41a' : '#ff4d4f' }}>
-            {s.status === 'healthy' ? '正常' : '异常'}
+            {s.status === 'healthy' ? '正常' : s.status === 'skipped' ? '未授权或范围未就绪，未探测' : '异常'}
           </span>
         </div>
       ))}

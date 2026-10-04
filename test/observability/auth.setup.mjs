@@ -77,7 +77,10 @@ export async function loginAs(page, username, password, { bootstrap = false } = 
   await page.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded', timeout: 90000 });
   await expect(page.getByRole('heading', { name: '登录管理台' })).toBeVisible({ timeout: 30000 });
   await fillLogin(page, username, password);
-  await page.waitForURL((url) => !isOn(url.pathname, '/login'), { timeout: 30000 });
+  // SPA history replacement need not produce another document lifecycle event.
+  await expect.poll(() => isOn(new URL(page.url()).pathname, '/login'), {
+    timeout: 30000, message: 'successful login must leave the login route',
+  }).toBe(false);
 
   if (isOn(new URL(page.url()).pathname, '/change-password')) {
     const changed = await changeForcedPassword(page, password);
@@ -88,6 +91,9 @@ export async function loginAs(page, username, password, { bootstrap = false } = 
 
   await expect(page).not.toHaveURL(new RegExp(`${appPath('/login').replace('/', '\\/')}`), { timeout: 30000 });
   await expect(page.locator('[data-testid="auth-initializing"]')).toHaveCount(0, { timeout: 30000 });
+  const me = await page.context().request.get(`${uiBase}/api/v1/auth/me`);
+  expect(me.status(), 'login must establish a real authenticated session').toBe(200);
+  expect((await me.json()).data?.username).toBe(username);
   return { username, password: bootstrap ? activeAdminPassword : authenticatedPassword };
 }
 
@@ -96,7 +102,7 @@ export async function openAdminPage(page) {
   return loginAs(page, credentials.username, credentials.password, { bootstrap: true });
 }
 
-async function csrfHeader(request) {
+export async function csrfHeader(request) {
   const response = await request.get('/api/v1/auth/csrf');
   expect(response.ok(), 'CSRF bootstrap must be available to an authenticated browser context').toBeTruthy();
   const body = await response.json();
@@ -137,6 +143,17 @@ export async function createE2EUser(request, { role = 'VIEWER', prefix = 'task8-
     roles: [role],
   });
   return { response, username, password };
+}
+
+export async function grantSystemScope(request, userId, systemKey) {
+  return postJson(request, '/api/v1/admin/system-scope', { userId, systemKey });
+}
+
+export async function revokeSystemScope(request, userId, systemKey) {
+  return request.delete(
+    `/api/v1/admin/system-scope?userId=${encodeURIComponent(userId)}&systemKey=${encodeURIComponent(systemKey)}`,
+    { headers: { ...(await csrfHeader(request)) } },
+  );
 }
 
 export async function createE2ERole(request, permissionCodes = ['OBS_ALERT_READ', 'OBS_ALERT_WRITE']) {

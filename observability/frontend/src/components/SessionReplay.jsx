@@ -18,19 +18,27 @@ function SessionReplay() {
   const [session, setSession] = useState(null);
 
   useEffect(() => {
+    // T5-D（§N.7.1）：openSessionReplay 携带的三元组身份随事件传递，
+    // 身份成对时走精确详情请求，否则裸 ID 兼容解析。
     const off = on('session:replay', (e) => {
-      const sessionId = e.detail && e.detail.sessionId;
-      if (sessionId) openReplay(sessionId);
+      const detail = e.detail || {};
+      if (detail.sessionId) {
+        openReplay(detail.sessionId, detail.systemKey, detail.producer);
+      }
     });
     return off;
   }, []);
 
-  const openReplay = useCallback(async (sessionId) => {
+  const openReplay = useCallback(async (sessionId, systemKey, producer) => {
     setVisible(true);
     setLoading(true);
     setSession({ sessionId });
+    const hasIdentity = Boolean(systemKey && producer);
     try {
-      const detail = await fetchSessionDetail(sessionId);
+      const request = hasIdentity
+        ? { sessionId, systemKey, producer }
+        : sessionId;
+      const detail = await fetchSessionDetail(request);
       setSession(detail || { sessionId });
     } catch (err) {
       setSession({ sessionId, error: err.message });
@@ -89,6 +97,12 @@ function SessionReplay() {
             <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, color: '#1677ff', background: '#e6f4ff', padding: '2px 8px', borderRadius: 4 }}>
               {session.sessionId}
             </span>
+            {/* T5-D（§N.10.1）：回放头部保全 systemKey/producer 归属 */}
+            {session.systemKey ? (
+              <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, color: '#389e0d', background: '#f6ffed', padding: '2px 8px', borderRadius: 4, border: '1px solid #b7eb8f' }}>
+                {session.systemKey}{session.producer ? ` / ${session.producer}` : ''}
+              </span>
+            ) : null}
           </div>
           <span onClick={close} style={{ cursor: 'pointer', fontSize: 18, color: 'rgba(0,0,0,.65)', padding: '4px 8px', borderRadius: 4 }}>✕</span>
         </div>
@@ -109,7 +123,14 @@ function SessionReplay() {
                 {traceLinks.map((l, i) => (
                   <span
                     key={i}
-                    onClick={() => openTraceDetail(l.traceId)}
+                    onClick={() => openTraceDetail(l.traceId, {
+                      returnTo: 'session',
+                      sessionId: session.sessionId,
+                      // T5-D（§N.7.1）：来源会话身份成对时随 Trace 跳转保全
+                      ...(session.systemKey && session.producer
+                        ? { systemKey: session.systemKey, producer: session.producer }
+                        : {}),
+                    })}
                     style={{
                       fontFamily: '"JetBrains Mono", monospace', fontSize: 12,
                       padding: '4px 12px', borderRadius: 4, cursor: 'pointer',

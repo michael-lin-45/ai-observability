@@ -29,13 +29,13 @@ public final class LifecycleFactIntakeService {
                 .findAndRegisterModules();
     }
 
-    public <S> PublishResult publishLifecycle(LifecycleSourceAdapter<S> adapter, S sourceEvent) {
+    public <S> PublishResult publishLifecycle(String systemKey, LifecycleSourceAdapter<S> adapter, S sourceEvent) {
         Objects.requireNonNull(adapter, "adapter");
         LifecycleEvent event = Objects.requireNonNull(adapter.adapt(sourceEvent), "canonical lifecycle event");
-        return publisher.publish(event.eventId(), encode(event));
+        return publisher.publish(systemKey, event.eventId(), encode(event));
     }
 
-    public <P> Optional<PublishResult> publishTerminal(
+    public <P> Optional<PublishResult> publishTerminal(String systemKey,
             TerminalOutcomeAdapter<P> adapter, P transportPayload, OutcomeProfileRegistry profiles) {
         Objects.requireNonNull(adapter, "adapter");
         Objects.requireNonNull(profiles, "profiles");
@@ -54,7 +54,7 @@ public final class LifecycleFactIntakeService {
                 || signal.terminalSource() != outcome.terminalSource()) {
             throw new IllegalStateException("TERMINAL_OUTCOME_IDENTITY_MISMATCH");
         }
-        return Optional.of(publisher.publish(outcome.eventId(), encode(outcome)));
+        return Optional.of(publisher.publish(systemKey, outcome.eventId(), encode(outcome)));
     }
 
     private String encode(Object canonicalFact) {

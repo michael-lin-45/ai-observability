@@ -48,7 +48,7 @@ class Task1ReviewPercentStateSqlTest {
     @Test void actualSqlInvalidADoesNotEraseValidFreshBInGetResponse() {
         fact("a",at,1.4,Instant.now());fact("b",at,0.6,Instant.now());
         var scope=mock(SystemScopeService.class);
-        when(scope.visibleSystemKeys((com.observability.security.CurrentUserPrincipal)null)).thenReturn(Set.of("a","b"));
+        com.observability.security.ScopeBoundaryFixture.grant(scope, "a", "b");
         var controller=new com.observability.controller.MetricsQueryController(service(),catalog,Duration.ofMinutes(1),scope);
         var response=controller.queryGoverned("AGT-002",null,query().from(),query().to(),"5m",Map.of(),null);
         var result=response.getData();

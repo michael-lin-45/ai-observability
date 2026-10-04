@@ -24,8 +24,7 @@ class SessionServiceEventProjectionTest {
         SessionRepository sessions = mock(SessionRepository.class);
         SessionTurnRepository turns = mock(SessionTurnRepository.class);
         SpanRepository spans = mock(SpanRepository.class);
-        RedisMetricsService redisMetrics = mock(RedisMetricsService.class);
-        SessionService service = new SessionService(sessions, turns, spans, redisMetrics);
+        SessionService service = new SessionService(sessions, turns, spans);
 
         Session session = Session.builder()
                 .sessionId("session-contract")

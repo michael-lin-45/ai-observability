@@ -39,7 +39,11 @@ public record InsightSnapshot(
         List<Map<String, Object>> topInsights,
         List<Map<String, Object>> historicalReferences,
         Map<String, Object> dataBacklog,
-        Map<String, Object> tabSummaries) {
+        Map<String, Object> tabSummaries,
+        List<String> appliedSystems,
+        String scopeKind,
+        String scopeFingerprint,
+        String authorizationVersion) {
 
     public InsightSnapshot {
         coverage = List.copyOf(coverage);
@@ -48,6 +52,7 @@ public record InsightSnapshot(
         historicalReferences = List.copyOf(historicalReferences);
         dataBacklog = Map.copyOf(dataBacklog);
         tabSummaries = Map.copyOf(tabSummaries);
+        appliedSystems = List.copyOf(appliedSystems == null ? List.of() : appliedSystems);
     }
 
     public Map<String, Object> toMap() {
@@ -84,7 +89,7 @@ public record InsightSnapshot(
         return map;
     }
 
-    /** 信封六件套：目录/规则版本与快照 ID 一变，旧快照即作废（§4.1）。 */
+    /** 信封件套：目录/规则版本、快照 ID 与授权范围一变，旧快照即作废（§4.1 + B1-R03）。 */
     private LinkedHashMap<String, Object> envelope() {
         LinkedHashMap<String, Object> map = new LinkedHashMap<>();
         map.put("snapshotId", snapshotId);
@@ -93,6 +98,10 @@ public record InsightSnapshot(
         map.put("sourceSha256", sourceSha256);
         map.put("ruleVersion", ruleVersion);
         map.put("generatedAt", generatedAt.toString());
+        map.put("appliedSystems", appliedSystems);
+        map.put("scopeKind", scopeKind);
+        map.put("scopeFingerprint", scopeFingerprint);
+        map.put("authorizationVersion", authorizationVersion);
         return map;
     }
 }

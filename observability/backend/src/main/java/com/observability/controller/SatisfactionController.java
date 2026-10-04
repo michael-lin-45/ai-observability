@@ -1,7 +1,7 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
-import com.observability.ingest.AnswerFeedbackRequest;
+import com.observability.ingest.ConsoleSatisfactionRequest;
 import com.observability.service.SatisfactionService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -27,6 +27,10 @@ public class SatisfactionController {
     private final SatisfactionService satisfactionService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.observability.security.SystemScopeService systemScopeService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.observability.service.FeedbackWriteService feedbackWriteService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.observability.security.SecurityAuditService securityAuditService;
 
     public SatisfactionController(SatisfactionService satisfactionService) {
         this.satisfactionService = satisfactionService;
@@ -111,24 +115,40 @@ public class SatisfactionController {
         }
     }
 
-    /** Strict JSON adapter for the legacy anonymous compatibility path. */
+    /** Authenticated console adapter; the mobile public entry has a separate strict DTO. */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAuthority('OBS_SESSION_READ')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> submitSatisfactionStrict(
-            @RequestBody AnswerFeedbackRequest request) {
-        Map<String, String> body = new java.util.LinkedHashMap<>();
-        if (request != null) {
-            body.put("sessionId", request.getSessionId());
-            body.put("messageId", request.getMessageId());
-            body.put("rating", request.getRating());
-            body.put("reason", request.getReason());
+            @RequestBody ConsoleSatisfactionRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        if (request == null || request.getSessionId() == null || request.getSessionId().isBlank()
+                || request.getSessionId().length() > 128
+                || !List.of("satisfied", "neutral", "unsatisfied").contains(request.getRating() == null ? "" : request.getRating())
+                || (request.getReason() != null && request.getReason().length() > 512)
+                || (request.getMessageId() != null && request.getMessageId().length() > 128)
+                || (request.getSystemKey() != null && request.getSystemKey().length() > 64)
+                || (request.getProducer() != null && request.getProducer().length() > 128)
+                || (blank(request.getSystemKey()) != blank(request.getProducer()))) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "Invalid feedback or incomplete identity"));
         }
-        ApiResponse<Map<String, Object>> result = submitSatisfaction(body);
-        int code = result.getCode();
-        HttpStatus status = code == 0
-                ? HttpStatus.OK
-                : code == 404 ? HttpStatus.NOT_FOUND
-                : code >= 500 ? HttpStatus.INTERNAL_SERVER_ERROR
-                : HttpStatus.BAD_REQUEST;
-        return ResponseEntity.status(status).body(result);
+        try {
+            var result = feedbackWriteService.submit(request, principal);
+            if (result.code() == 0) return ResponseEntity.ok(ApiResponse.ok(result.data()));
+            if (result.code() == 404) {
+                if (securityAuditService != null && result.deniedSystemKey() != null) {
+                    try { securityAuditService.record(principal, "ACCESS_DENIED", "SESSION_FEEDBACK", request.getSessionId(), "DENIED",
+                            Map.of("deniedSystemKey", result.deniedSystemKey(), "reason", "SESSION_SCOPE_NOT_GRANTED"), httpRequest);
+                    } catch (RuntimeException auditFailure) { /* Audit failure must not alter the generic refusal. */ }
+                }
+                return ResponseEntity.status(404).body(ApiResponse.error(404, "Session or answer not found"));
+            }
+            var response = ApiResponse.<Map<String,Object>>error(409, "AMBIGUOUS_SESSION_ID");
+            response.setData(result.data());
+            return ResponseEntity.status(409).body(response);
+        } catch (Exception failure) {
+            return ResponseEntity.status(500).body(ApiResponse.error(500, "Failed to submit feedback"));
+        }
     }
+    private static boolean blank(String value) { return value == null || value.isBlank(); }
 }

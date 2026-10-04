@@ -57,6 +57,7 @@ class MetricRejectionLedgerSystemScopeTest {
 
     @BeforeEach
     void seedOneRejectionPerSystem() {
+        grant();
         assertThat(repository.count()).isZero();
         for (String systemKey : List.of(GRANTED_A, GRANTED_B, UNGRANTED)) {
             repository.saveAndFlush(rejection(systemKey, "openjiuwen.future.customer_payload"));
@@ -156,8 +157,7 @@ class MetricRejectionLedgerSystemScopeTest {
     }
 
     private void grant(String... systemKeys) {
-        when(scopeService.visibleSystemKeys((CurrentUserPrincipal) any()))
-                .thenReturn(Set.of(systemKeys));
+        com.observability.security.ScopeBoundaryFixture.grant(scopeService, systemKeys);
     }
 
     private static ObsMetricRejection rejection(String systemKey, String sourceMetricName) {

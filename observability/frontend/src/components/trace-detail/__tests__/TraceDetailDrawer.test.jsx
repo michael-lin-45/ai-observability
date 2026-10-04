@@ -73,6 +73,11 @@ const trace = {
   durationMs: 1500,
 };
 
+test('详情头部保留可信系统归属，与原三视图共存', async () => {
+  render(<TraceDetailDrawer trace={{ ...trace, systemKey: 'crm' }} visible onClose={() => {}} />);
+  expect(await screen.findByLabelText('系统归属：crm')).toHaveTextContent('crm');
+});
+
 const loopTrace = () => {
   const rounds = ['r1', 'r2', 'r3'].map((id, i) => ({
     spanId: id,

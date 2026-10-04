@@ -3,6 +3,7 @@ package com.observability.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.Ordered;
@@ -33,6 +34,9 @@ public class DataCleanupService implements ApplicationRunner {
     @Autowired
     private DataSource dataSource;
 
+    @Value("${observability.session.identity-migration.run-on-startup:false}")
+    private boolean identityMigrationMaintenance;
+
     /**
      * 表名与对应的时间列（用于 WHERE 条件过滤旧数据）
      */
@@ -55,6 +59,10 @@ public class DataCleanupService implements ApplicationRunner {
     }
 
     public void cleanupOnStartup() {
+        if (identityMigrationMaintenance) {
+            log.info("[DataCleanup] Retention cleanup paused for explicit identity migration maintenance");
+            return;
+        }
         log.info("[DataCleanup] Starting startup cleanup, retention={} days", RETENTION_DAYS);
         Instant start = Instant.now();
         long totalDeleted = doCleanup();
@@ -64,6 +72,7 @@ public class DataCleanupService implements ApplicationRunner {
 
     @Scheduled(cron = "0 0 3 * * ?")  // 每天凌晨 3:00
     public void scheduledCleanup() {
+        if (identityMigrationMaintenance) return;
         log.info("[DataCleanup] Starting scheduled cleanup");
         long totalDeleted = doCleanup();
         log.info("[DataCleanup] Scheduled cleanup completed: {} rows deleted", totalDeleted);

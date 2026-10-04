@@ -5,6 +5,7 @@ import com.observability.dto.UnsatisfiedBlock;
 import com.observability.insight.InsightEvidence;
 import com.observability.insight.InsightEvidenceService;
 import com.observability.insight.InsightMetricValue;
+import com.observability.insight.InsightScopeContext;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.model.Session;
 import com.observability.model.SessionTurn;
@@ -57,10 +58,26 @@ public class InsightsEngineService {
     @Value("${insights.readonly:true}")
     private boolean readOnly;
 
-    /** 洞察报告缓存（TTL 300s），refresh 时强制重算。 */
-    private volatile Map<String, Object> cache;
-    private volatile Instant cacheTime;
+    /**
+     * 洞察报告缓存（TTL 300s），refresh 时强制重算。
+     *
+     * ★ B1-R03：按**范围段**（scopeFingerprint@authorizationVersion）键控 ——
+     *   原单例缓存会把 A 范围的报告原样发给 B（跨用户泄漏），且 A 的 refresh
+     *   会清掉 B 的缓存。范围键控后两件事都结构性消失。
+     */
     private static final long CACHE_TTL_MS = 300_000;
+
+    private static final class ReportEntry {
+        final Map<String, Object> report;
+        final Instant cachedAt;
+        ReportEntry(Map<String, Object> report, Instant cachedAt) {
+            this.report = report;
+            this.cachedAt = cachedAt;
+        }
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<String, ReportEntry> reportCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     public InsightsEngineService(MetricsAggRepository metricsAggRepository,
                                  SpanRepository spanRepository,
@@ -86,58 +103,63 @@ public class InsightsEngineService {
 
     // ==================== 6 个 REST API ====================
 
-    /** GET /api/v1/ai/insights-report — 聚合报告（带缓存，TTL 300s） */
-    public Map<String, Object> generateReport() {
+    /** GET /api/v1/ai/insights-report — 聚合报告（带缓存，TTL 300s；缓存按范围段隔离）。 */
+    public Map<String, Object> generateReport(InsightScopeContext scope) {
         assertReadOnly();
-        if (cache != null && cacheTime != null
-                && Duration.between(cacheTime, Instant.now()).toMillis() < CACHE_TTL_MS) {
-            return cache;
+        String segment = scope.scopeSegment();
+        ReportEntry cached = reportCache.get(segment);
+        if (cached != null
+                && Duration.between(cached.cachedAt, Instant.now()).toMillis() < CACHE_TTL_MS) {
+            return cached.report;
         }
-        Map<String, Object> report = computeReport();
-        cache = report;
-        cacheTime = Instant.now();
+        Map<String, Object> report = computeReport(scope);
+        reportCache.put(segment, new ReportEntry(report, Instant.now()));
         return report;
     }
 
-    /** POST /api/v1/ai/insights/refresh — 清缓存重算 */
-    public Map<String, Object> refresh() {
+    /** POST /api/v1/ai/insights/refresh — 只清**当前范围**的缓存并重算，他域缓存不受影响。 */
+    public Map<String, Object> refresh(InsightScopeContext scope) {
         assertReadOnly();
-        cache = null;
-        Map<String, Object> report = computeReport();
-        cache = report;
-        cacheTime = Instant.now();
+        reportCache.remove(scope.scopeSegment());
+        Map<String, Object> report = computeReport(scope);
+        reportCache.put(scope.scopeSegment(), new ReportEntry(report, Instant.now()));
         return report;
     }
 
-    private Map<String, Object> computeReport() {
+    private Map<String, Object> computeReport(InsightScopeContext scope) {
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("generatedAt", Instant.now().toString());
         report.put("boundary", "L1");
+        // B1-R03：报告信封自带范围元数据，调用方可核对我看到的确实是自己的范围
+        report.put("appliedSystems", List.copyOf(scope.appliedSystems()));
+        report.put("scopeKind", scope.scopeKind());
+        report.put("scopeFingerprint", scope.scopeFingerprint());
+        report.put("authorizationVersion", scope.authorizationVersion());
 
-        SlowSessionBlock slowBlock = slowSessionSummaries();
-        UnsatisfiedBlock unsatBlock = clusterUnsatisfied();
+        SlowSessionBlock slowBlock = slowSessionSummaries(scope);
+        UnsatisfiedBlock unsatBlock = clusterUnsatisfied(scope);
 
-        report.put("bottlenecks", analyzePerformance());
-        report.put("qualityIssues", analyzePerformance());
-        report.put("conversionGaps", List.of(analyzeConversion()));
+        report.put("bottlenecks", analyzePerformance(scope));
+        report.put("qualityIssues", analyzePerformance(scope));
+        report.put("conversionGaps", List.of(analyzeConversion(scope)));
         report.put("slowSessions", slowBlock);
         report.put("unsatisfied", unsatBlock);
         // B4 触发标志：前端「智能诊断」TAB 据此高亮告警卡
         report.put("slowSessionsTriggered", slowBlock.isTriggered());
         report.put("unsatisfiedTriggered", unsatBlock.isTriggered());
-        report.put("actions", suggestActions());
+        report.put("actions", suggestActions(scope));
         report.put("summary", buildSummary(report));
         return report;
     }
 
-    /** GET /api/v1/ai/insights/bottlenecks — L1 确定性聚合 */
-    public List<Map<String, Object>> analyzePerformance() {
+    /** GET /api/v1/ai/insights/bottlenecks — L1 确定性聚合（授权范围内）。 */
+    public List<Map<String, Object>> analyzePerformance(InsightScopeContext scope) {
         Instant to = Instant.now();
         Instant from = to.minus(Duration.ofHours(6));
         List<Map<String, Object>> result = new ArrayList<>();
 
         InsightMetricValue latency = queryEvidence(
-                "RUN-001", from, to, InsightEvidenceService.Statistic.P95);
+                "RUN-001", from, to, InsightEvidenceService.Statistic.P95, scope);
         result.add(metricInsightCard(
                 "insight-performance-p95", "RUN-001", "PERFORMANCE",
                 "P95 端到端时延", "latency_p95_6h", "ms", latency,
@@ -145,7 +167,7 @@ public class InsightsEngineService {
                 "结合慢会话和 Graph Span 证据人工定位瓶颈"));
 
         InsightMetricValue intentAccuracy = queryEvidence(
-                "QLT-025", from, to, InsightEvidenceService.Statistic.LAST_VALUE);
+                "QLT-025", from, to, InsightEvidenceService.Statistic.LAST_VALUE, scope);
         result.add(metricInsightCard(
                 "insight-intent-accuracy-text", "QLT-025", "ACCURACY",
                 "文本场景意图识别准确率", "intent_accuracy", "%", intentAccuracy,
@@ -154,7 +176,7 @@ public class InsightsEngineService {
                 "接入 EvaluationLabelEvent 后再启用趋势与告警"));
 
         InsightMetricValue businessCompletion = queryEvidence(
-                "BUS-020", from, to, InsightEvidenceService.Statistic.LAST_VALUE);
+                "BUS-020", from, to, InsightEvidenceService.Statistic.LAST_VALUE, scope);
         result.add(metricInsightCard(
                 "insight-business-completion", "BUS-020", "CONVERSION",
                 "Agent 业务办结率", "business_success_rate", "%", businessCompletion,
@@ -165,13 +187,19 @@ public class InsightsEngineService {
         return List.copyOf(result);
     }
 
-    /** GET /api/v1/ai/insights/root-cause/{sessionId} — L2 模糊根因（Top3 独占时间） */
-    public Map<String, Object> analyzeSlowSession(String sessionId) {
+    /**
+     * GET /api/v1/ai/insights/root-cause/{sessionId} — L2 模糊根因（Top3 独占时间）。
+     *
+     * <p>B1-R03：轮次与 span 都按授权范围读；他域 sessionId 与「不存在」同形
+     * （空候选卡），不通过差异泄露他域会话是否存在。</p>
+     */
+    public Map<String, Object> analyzeSlowSession(String sessionId, InsightScopeContext scope) {
         Map<String, Object> result = boundaryCard("L2", 0.75, false);
         result.put("sessionId", sessionId);
 
         List<Map<String, Object>> candidates = new ArrayList<>();
-        List<SessionTurn> turns = sessionTurnRepository.findBySessionIdOrderByTurnNumberAsc(sessionId);
+        List<SessionTurn> turns = sessionTurnRepository
+                .findBySessionIdAndSystemKeyInOrderByTurnNumberAsc(sessionId, scope.appliedSystems());
         Set<String> traceIds = new LinkedHashSet<>();
         for (var t : turns) {
             if (t.getTraceId() != null && !t.getTraceId().isBlank()) traceIds.add(t.getTraceId());
@@ -180,7 +208,8 @@ public class InsightsEngineService {
             traceIds.add(sessionId); // 兜底：以 sessionId 作为 traceId 试探
         }
 
-        List<SpanEntity> spans = spanRepository.findByTraceIdIn(new ArrayList<>(traceIds));
+        List<SpanEntity> spans = spanRepository
+                .findByTraceIdInAndSystemKeyIn(new ArrayList<>(traceIds), scope.appliedSystems());
         Map<String, Long> exclusive = computeExclusiveTime(spans);
         exclusive.entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
@@ -204,13 +233,13 @@ public class InsightsEngineService {
         return result;
     }
 
-    /** GET /api/v1/ai/insights/unsatisfied — L2 不满意会话共性聚类（触发块） */
-    public UnsatisfiedBlock clusterUnsatisfied() {
+    /** GET /api/v1/ai/insights/unsatisfied — L2 不满意会话共性聚类（触发块；授权范围内）。 */
+    public UnsatisfiedBlock clusterUnsatisfied(InsightScopeContext scope) {
         Instant from = Instant.now().minusSeconds(7 * 86400);
         Instant to = Instant.now();
-        long total = sessionRepository.countByStartTimeBetween(from, to);
-        Page<Session> neg = sessionRepository.findBySatisfactionRating(
-                "unsatisfied", from, to, PageRequest.of(0, 50));
+        long total = sessionRepository.countBySystemKeyInAndStartTimeBetween(scope.appliedSystems(), from, to);
+        Page<Session> neg = sessionRepository.findScopedBySatisfactionRating(
+                "unsatisfied", scope.appliedSystems(), from, to, PageRequest.of(0, 50));
         long unsat = neg.getTotalElements();
         double rate = total > 0 ? round2(unsat * 100.0 / total) : 0.0;
         // 不满意率 > 10% 触发告警
@@ -254,13 +283,13 @@ public class InsightsEngineService {
      * 现只保留有真实事实的两个阶段（访问会话 → 会话完成（内部状态）），
      * 并显式声明阶段缺口与外部办结状态；缺源的部分不由后端或前端推算补数。
      */
-    public Map<String, Object> analyzeConversion() {
+    public Map<String, Object> analyzeConversion(InsightScopeContext scope) {
         Map<String, Object> result = boundaryCard("L1", null, false);
         Instant from = Instant.now().minusSeconds(7 * 86400);
         Instant to = Instant.now();
-        long total = sessionRepository.countByStartTimeBetween(from, to);
-        long completed = sessionRepository.findByStatusAndStartTimeBetween(
-                "completed", from, to, PageRequest.of(0, 1)).getTotalElements();
+        long total = sessionRepository.countBySystemKeyInAndStartTimeBetween(scope.appliedSystems(), from, to);
+        long completed = sessionRepository.findByStatusAndSystemKeyInAndStartTimeBetween(
+                "completed", scope.appliedSystems(), from, to, PageRequest.of(0, 1)).getTotalElements();
 
         List<Map<String, Object>> stages = new ArrayList<>();
         stages.add(stage("访问会话", total));
@@ -280,11 +309,11 @@ public class InsightsEngineService {
         return result;
     }
 
-    /** GET /api/v1/ai/insights/actions — L2 Top10 优先级建议 */
-    public List<Map<String, Object>> suggestActions() {
+    /** GET /api/v1/ai/insights/actions — L2 Top10 优先级建议（授权范围内） */
+    public List<Map<String, Object>> suggestActions(InsightScopeContext scope) {
         List<Map<String, Object>> actions = new ArrayList<>();
 
-        for (var b : analyzePerformance()) {
+        for (var b : analyzePerformance(scope)) {
             String cat = (String) b.get("category");
             if (!(b.get("value") instanceof Number numericValue)) {
                 continue;
@@ -305,7 +334,7 @@ public class InsightsEngineService {
             actions.add(a);
         }
 
-        for (var u : clusterUnsatisfied().getClusters()) {
+        for (var u : clusterUnsatisfied(scope).getClusters()) {
             Map<String, Object> a = boundaryCard("L2", 0.6, false);
             a.put("id", "act-unsat-" + u.getDimension());
             a.put("title", "改善「" + u.getDimension() + "」不满意会话");
@@ -348,7 +377,7 @@ public class InsightsEngineService {
 
     // ==================== 辅助 ====================
 
-    private SlowSessionBlock slowSessionSummaries() {
+    private SlowSessionBlock slowSessionSummaries(InsightScopeContext scope) {
         Instant from = Instant.now().minusSeconds(7 * 86400);
         Instant to = Instant.now();
         // 触发阈值：P90 时延 > 3s
@@ -357,8 +386,8 @@ public class InsightsEngineService {
         List<SlowSessionBlock.SlowSessionRow> rows = new ArrayList<>();
         double p90 = 0.0;
         try {
-            List<Session> sessions = sessionRepository.findByTimeRange(from, to, PageRequest.of(0, 50))
-                    .getContent().stream()
+            List<Session> sessions = sessionRepository.findScopedByTimeRange(scope.appliedSystems(), from, to)
+                    .stream()
                     .filter(s -> s.getDurationSeconds() != null)
                     .sorted((a, b) -> Long.compare(
                             b.getDurationSeconds() != null ? b.getDurationSeconds() : 0,
@@ -456,11 +485,13 @@ public class InsightsEngineService {
             String metricId,
             Instant from,
             Instant to,
-            InsightEvidenceService.Statistic statistic) {
+            InsightEvidenceService.Statistic statistic,
+            InsightScopeContext scope) {
         if (insightEvidenceService == null) {
             return new InsightMetricValue(null, unavailableEvidence(metricId, from, to));
         }
-        return insightEvidenceService.query(metricId, from, to, "5m", statistic);
+        // B1-R03：人类路径显式携带授权范围，绝不回退 machineSystemKeys 全集
+        return insightEvidenceService.query(metricId, from, to, "5m", statistic, scope.appliedSystems());
     }
 
     private Map<String, Object> metricInsightCard(

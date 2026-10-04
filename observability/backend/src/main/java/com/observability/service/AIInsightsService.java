@@ -42,27 +42,49 @@ public class AIInsightsService {
     }
 
     /**
-     * 获取完整 AI 洞察数据
+     * 获取完整 AI 洞察数据（机器/遗留路径：读全集；仅供旧签名兼容）。
      */
     public AIInsightVO getInsights(Instant from, Instant to) {
+        return getInsights(from, to, null);
+    }
+
+    /**
+     * B1-R03 人类路径：显式携带授权系统集合，只聚合授权范围内的指标行。
+     */
+    public AIInsightVO getInsights(Instant from, Instant to, java.util.Collection<String> systemKeys) {
         if (from == null) from = Instant.now().minusSeconds(86400);
         if (to == null) to = Instant.now();
 
         AIInsightVO vo = new AIInsightVO();
-        vo.setConfidenceDistribution(getConfidenceDistribution(from, to));
-        vo.setExtractionCompleteness(getExtractionCompleteness(from, to));
-        vo.setRewriteAccuracy(getRewriteAccuracy(from, to));
+        vo.setConfidenceDistribution(getConfidenceDistribution(from, to, systemKeys));
+        vo.setExtractionCompleteness(getExtractionCompleteness(from, to, systemKeys));
+        vo.setRewriteAccuracy(getRewriteAccuracy(from, to, systemKeys));
         return vo;
+    }
+
+    /**
+     * B1-R03 范围选择器：人类路径传授权集合（scoped 查询）；{@code null} 保持机器路径
+     * （realtime 诊断等遗留调用读全集）。两条路径不得互换。
+     */
+    private List<MetricsAgg> metricsInRange(
+            String metricName, Instant from, Instant to, java.util.Collection<String> systemKeys) {
+        return systemKeys == null
+                ? metricsAggRepository.findByMetricNameAndTimestampBetweenOrderByTimestampAsc(metricName, from, to)
+                : metricsAggRepository.findByMetricNameAndSystemKeyInAndTimestampBetweenOrderByTimestampAsc(
+                        metricName, systemKeys, from, to);
     }
 
     /**
      * 置信度分布 — 按意图分组
      */
     public List<AIInsightVO.IntentConfidence> getConfidenceDistribution(Instant from, Instant to) {
+        return getConfidenceDistribution(from, to, null);
+    }
+
+    public List<AIInsightVO.IntentConfidence> getConfidenceDistribution(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
         // Use agent.intent.accuracy (Counter with state tag: correct/fuzzy/error/disambiguated)
-        List<MetricsAgg> accuracyMetrics = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc(
-                        "agent.intent.accuracy", from, to);
+        List<MetricsAgg> accuracyMetrics = metricsInRange("agent.intent.accuracy", from, to, systemKeys);
 
         // Group by intent_predicted tag
         Map<String, List<Double>> byIntent = new LinkedHashMap<>();
@@ -109,9 +131,12 @@ public class AIInsightsService {
      * 参数提取完整率
      */
     public AIInsightVO.ExtractionCompleteness getExtractionCompleteness(Instant from, Instant to) {
-        List<MetricsAgg> completenessMetrics = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc(
-                        "agent.slot.askback.total", from, to);
+        return getExtractionCompleteness(from, to, null);
+    }
+
+    public AIInsightVO.ExtractionCompleteness getExtractionCompleteness(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
+        List<MetricsAgg> completenessMetrics = metricsInRange("agent.slot.askback.total", from, to, systemKeys);
 
         AIInsightVO.ExtractionCompleteness result = new AIInsightVO.ExtractionCompleteness();
         if (completenessMetrics.isEmpty()) {
@@ -151,9 +176,12 @@ public class AIInsightsService {
      * 改写准确率
      */
     public AIInsightVO.RewriteAccuracy getRewriteAccuracy(Instant from, Instant to) {
-        List<MetricsAgg> rewriteMetrics = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc(
-                        "agent.rewrite.accuracy", from, to);
+        return getRewriteAccuracy(from, to, null);
+    }
+
+    public AIInsightVO.RewriteAccuracy getRewriteAccuracy(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
+        List<MetricsAgg> rewriteMetrics = metricsInRange("agent.rewrite.accuracy", from, to, systemKeys);
 
         AIInsightVO.RewriteAccuracy result = new AIInsightVO.RewriteAccuracy();
         if (rewriteMetrics.isEmpty()) {
@@ -210,13 +238,18 @@ public class AIInsightsService {
      * 标签集在标准 6 类基础上，并入数据中实际出现的意图，避免丢数据。
      */
     public Map<String, Object> getConfusionMatrix(Instant from, Instant to) {
+        return getConfusionMatrix(from, to, null);
+    }
+
+    /** B1-R03 人类路径：混淆矩阵只聚合授权系统内的 Counter 行。 */
+    public Map<String, Object> getConfusionMatrix(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
         if (from == null) from = Instant.now().minusSeconds(86400);
         if (to == null) to = Instant.now();
 
         // (predicted, actual) -> state -> 窗口内最新累计值
         Map<String, Map<String, Map<String, Double>>> agg = new LinkedHashMap<>();
-        List<MetricsAgg> list = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc("agent.intent.accuracy", from, to);
+        List<MetricsAgg> list = metricsInRange("agent.intent.accuracy", from, to, systemKeys);
         for (MetricsAgg m : list) {
             String predicted = extractTag(m.getTags(), "intent_predicted");
             String actual = extractTag(m.getTags(), "intent_actual");
@@ -282,10 +315,15 @@ public class AIInsightsService {
      * AccuracyTab 总体统计复用。
      */
     public Double computeRuntimeIntentAgreement(Instant from, Instant to) {
+        return computeRuntimeIntentAgreement(from, to, null);
+    }
+
+    /** B1-R03 人类路径：总体意图准确率只取授权系统内的最新累计值。 */
+    public Double computeRuntimeIntentAgreement(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
         if (from == null) from = Instant.now().minusSeconds(6 * 3600);
         if (to == null) to = Instant.now();
-        List<MetricsAgg> list = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc("agent.intent.accuracy", from, to);
+        List<MetricsAgg> list = metricsInRange("agent.intent.accuracy", from, to, systemKeys);
         if (list.isEmpty()) return null;
 
         // intent_predicted -> state -> 窗口内最新累计值
@@ -438,20 +476,26 @@ public class AIInsightsService {
      * 导致趋势图/改写表/根因卡片整页渲染为空。这里统一返回前端所需结构。
      */
     public Map<String, Object> getAccuracyReport(Instant from, Instant to) {
+        return getAccuracyReport(from, to, null);
+    }
+
+    /** B1-R03 人类路径：准确率报告的每个分片（趋势/改写/混淆/总体）都落在同一授权范围。 */
+    public Map<String, Object> getAccuracyReport(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
         if (from == null) from = Instant.now().minusSeconds(86400);
         if (to == null) to = Instant.now();
 
         Map<String, Object> report = new LinkedHashMap<>();
-        report.put("trend", buildTrend(from, to));
+        report.put("trend", buildTrend(from, to, systemKeys));
 
-        Map<String, Object> rewriteSection = buildRewriteSection(from, to);
+        Map<String, Object> rewriteSection = buildRewriteSection(from, to, systemKeys);
         report.put("rewrite", rewriteSection.get("rows"));
         report.put("rewriteSummary", rewriteSection.get("summary"));
         report.put("rootCauses", rewriteSection.get("rootCauses"));
         report.put("rootCauseSummary", rewriteSection.get("rootCauseSummary"));
 
-        report.put("confusion", getConfusionMatrix(from, to));
-        report.put("overallStats", buildOverallStats(from, to));
+        report.put("confusion", getConfusionMatrix(from, to, systemKeys));
+        report.put("overallStats", buildOverallStats(from, to, systemKeys));
         return report;
     }
 
@@ -461,9 +505,8 @@ public class AIInsightsService {
      * 正确口径：对每个 (intent_predicted, state) 取窗口内最新累计值，按意图聚合
      *   dailyAccuracy = Σ(state=correct) / Σ(所有 state) × 100
      */
-    private Map<String, Object> buildTrend(Instant from, Instant to) {
-        List<MetricsAgg> accuracyMetrics = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc("agent.intent.accuracy", from, to);
+    private Map<String, Object> buildTrend(Instant from, Instant to, java.util.Collection<String> systemKeys) {
+        List<MetricsAgg> accuracyMetrics = metricsInRange("agent.intent.accuracy", from, to, systemKeys);
 
         // 空数据兜底
         if (accuracyMetrics.isEmpty()) {
@@ -523,14 +566,13 @@ public class AIInsightsService {
     }
 
     /** 改写准确率表 + 根因 TOP3：真实准确率从 pass/total Counter 派生，根因从 rule_check 计数派生 */
-    private Map<String, Object> buildRewriteSection(Instant from, Instant to) {
+    private Map<String, Object> buildRewriteSection(Instant from, Instant to, java.util.Collection<String> systemKeys) {
         Map<String, Object> result = new LinkedHashMap<>();
 
         // 改写准确率与根因均从 agent.rewrite.accuracy 的 rule_check tag 计数派生
         // （pass 数 / 总数 × 100），与 computeRewriteAccuracy 同构且鲁棒。
         // 不再依赖 agent.rewrite.total / agent.rewrite.pass（OTLP 导出累计值异常）。
-        List<MetricsAgg> rewriteMetrics = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc("agent.rewrite.accuracy", from, to);
+        List<MetricsAgg> rewriteMetrics = metricsInRange("agent.rewrite.accuracy", from, to, systemKeys);
         if (rewriteMetrics.isEmpty()) {
             result.put("rows", new ArrayList<>());
             result.put("summary", "暂无改写数据");
@@ -588,8 +630,8 @@ public class AIInsightsService {
         return result;
     }
 
-    private String buildOverallStats(Instant from, Instant to) {
-        Double acc = computeRuntimeIntentAgreement(from, to);
+    private String buildOverallStats(Instant from, Instant to, java.util.Collection<String> systemKeys) {
+        Double acc = computeRuntimeIntentAgreement(from, to, systemKeys);
         if (acc == null) return "暂无准确率样本";
         return String.format("总体意图准确率 %.1f%%", acc);
     }
@@ -620,6 +662,11 @@ public class AIInsightsService {
     }
 
     public java.util.Map<String, Object> debugMetricNames() {
+        return debugMetricNames(null);
+    }
+
+    /** B1-R03：诊断端点（OBS_ADMIN_DIAGNOSTICS）同样按授权范围过滤，不泄漏他域指标值。 */
+    public java.util.Map<String, Object> debugMetricNames(java.util.Collection<String> systemKeys) {
         java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
         try {
             // Get distinct metric names
@@ -630,14 +677,14 @@ public class AIInsightsService {
             result.put("distinctNameCount", names.size());
             result.put("totalRows", metricsAggRepository.countAllRows());
             result.put("legacyDualWrite", legacyDualWrite);
-            
+
             // For each name, count records and get latest value
             Instant from = Instant.now().minusSeconds(7 * 86400);
             Instant to = Instant.now();
             java.util.Map<String, Long> counts = new java.util.LinkedHashMap<>();
             java.util.Map<String, Double> latestValues = new java.util.LinkedHashMap<>();
             for (String name : names) {
-                var list = metricsAggRepository.findByMetricNameAndTimestampBetweenOrderByTimestampAsc(name, from, to);
+                var list = metricsInRange(name, from, to, systemKeys);
                 counts.put(name, (long) list.size());
                 if (!list.isEmpty()) {
                     latestValues.put(name, list.get(list.size() - 1).getValue());
@@ -653,11 +700,15 @@ public class AIInsightsService {
 
 
     public Map<String, Object> debugMetricSamples(String metricName, int limit) {
+        return debugMetricSamples(metricName, limit, null);
+    }
+
+    public Map<String, Object> debugMetricSamples(
+            String metricName, int limit, java.util.Collection<String> systemKeys) {
         Map<String, Object> result = new LinkedHashMap<>();
         Instant from = Instant.now().minusSeconds(7 * 86400);
         Instant to = Instant.now();
-        List<MetricsAgg> records = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc(metricName, from, to);
+        List<MetricsAgg> records = metricsInRange(metricName, from, to, systemKeys);
         result.put("totalRecords", records.size());
         List<Map<String, Object>> samples = new ArrayList<>();
         int start = Math.max(0, records.size() - limit);
@@ -677,11 +728,15 @@ public class AIInsightsService {
 
 
     public Map<String, Object> debugTagsWithField(String metricName, String field) {
+        return debugTagsWithField(metricName, field, null);
+    }
+
+    public Map<String, Object> debugTagsWithField(
+            String metricName, String field, java.util.Collection<String> systemKeys) {
         Map<String, Object> result = new LinkedHashMap<>();
         Instant from = Instant.now().minusSeconds(7 * 86400);
         Instant to = Instant.now();
-        List<MetricsAgg> records = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc(metricName, from, to);
+        List<MetricsAgg> records = metricsInRange(metricName, from, to, systemKeys);
         result.put("totalRecords", records.size());
         int withField = 0;
         Instant firstWithField = null;

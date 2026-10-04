@@ -555,6 +555,7 @@ export default function TraceDetailDrawer({
           >
             {tvd.traceId}
           </span>
+          {trace.systemKey && <span className="tvd-mono" aria-label={`系统归属：${trace.systemKey}`} title={trace.systemKey}>{trace.systemKey}</span>}
         </div>
         <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>
         <div className="tvd-stats" id="tvd-stats" aria-label="Trace 核心指标">

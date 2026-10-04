@@ -21,10 +21,20 @@ public class SystemScopeService {
 
     private final UserSystemScopeRepository scopeRepository;
     private final SystemDirectory systemDirectory;
+    private final com.observability.session.SessionMigrationQueryGate migrationGate;
 
     public SystemScopeService(UserSystemScopeRepository scopeRepository, SystemDirectory systemDirectory) {
         this.scopeRepository = scopeRepository;
         this.systemDirectory = systemDirectory;
+        this.migrationGate = null;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SystemScopeService(UserSystemScopeRepository scopeRepository, SystemDirectory systemDirectory,
+                              org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
+        this.scopeRepository = scopeRepository;
+        this.systemDirectory = systemDirectory;
+        this.migrationGate = new com.observability.session.SessionMigrationQueryGate(jdbcTemplate);
     }
 
     public Set<String> visibleSystemKeys(CurrentUserPrincipal principal) {
@@ -35,11 +45,19 @@ public class SystemScopeService {
 
     public SystemScopeView snapshot(CurrentUserPrincipal principal) {
         java.util.List<String> keys = visibleSystemKeys(principal).stream().sorted().toList();
+        return new SystemScopeView(keys, revisionOf(keys));
+    }
+
+    /**
+     * Canonical-JSON SHA-256 of a sorted key list. Single hashing rule shared by the auth/me
+     * revision and the insight scope fingerprint so both change together when grants change.
+     */
+    public static String revisionOf(java.util.List<String> sortedKeys) {
+        java.util.List<String> keys = sortedKeys == null ? java.util.List.of() : sortedKeys;
         try {
             byte[] canonical = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(keys);
-            String revision = java.util.HexFormat.of().formatHex(
+            return java.util.HexFormat.of().formatHex(
                     java.security.MessageDigest.getInstance("SHA-256").digest(canonical));
-            return new SystemScopeView(keys, revision);
         } catch (java.io.IOException | java.security.NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("Cannot encode system scope revision", impossible);
         }
@@ -49,6 +67,10 @@ public class SystemScopeService {
     public java.util.List<String> requireReadableSystems(String key, CurrentUserPrincipal principal) {
         java.util.List<String> readable=new SystemQueryScope(key,visibleSystemKeys(principal)).readableSystemKeys();
         if(readable.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        if (readable.size() > 1) {
+            if (migrationGate == null) throw new org.springframework.security.access.AccessDeniedException("SESSION_IDENTITY_MIGRATION_NOT_READY");
+            migrationGate.requireReady(readable);
+        }
         return readable;
     }
 

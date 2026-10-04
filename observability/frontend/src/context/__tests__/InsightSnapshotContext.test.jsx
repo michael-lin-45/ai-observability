@@ -90,7 +90,7 @@ test('时间窗取自顶栏：切换周期会带着新 range 重新取数', asyn
     </AppContext.Provider>
   );
 
-  await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith({ range: '6h' }));
+  await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith(expect.objectContaining({ range: '6h' })));
   expect(screen.getByTestId('p1-range').textContent).toBe('6h');
 
   // 顶栏切到 1h
@@ -103,7 +103,7 @@ test('时间窗取自顶栏：切换周期会带着新 range 重新取数', asyn
     </AppContext.Provider>
   );
 
-  await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith({ range: '1h' }));
+  await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith(expect.objectContaining({ range: '1h' })));
   expect(api.fetchInsightSnapshot).toHaveBeenCalledTimes(2);
 });
 
@@ -112,7 +112,7 @@ test('非法周期回落 24h，并显式说明回落事实（不静默）', asyn
 
   renderWithRange('7d');
 
-  await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith({ range: '24h' }));
+  await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith(expect.objectContaining({ range: '24h' })));
   expect(screen.getByTestId('p1-range').textContent).toBe('24h');
   await waitFor(() =>
     expect(screen.getByTestId('p1-notices').textContent).toContain('不在统一快照支持范围内')
@@ -198,7 +198,7 @@ test('refresh 先重算再取数，并沿用同一时间窗', async () => {
     await ctx.refresh();
   });
 
-  expect(api.refreshInsightSnapshot).toHaveBeenCalledWith({ range: '6h' });
+  expect(api.refreshInsightSnapshot).toHaveBeenCalledWith(expect.objectContaining({ range: '6h' }));
   expect(api.fetchInsightSnapshot).toHaveBeenCalledTimes(2);
 });
 

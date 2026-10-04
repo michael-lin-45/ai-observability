@@ -10,7 +10,9 @@ import { ReloadOutlined } from '@ant-design/icons';
 import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
 import PageSkeleton from './PageSkeleton';
+import SystemScopeSelector from './SystemScopeSelector';
 import { useAppContext } from '../context/AppContext';
+import { useSystemScope } from '../context/SystemScopeContext';
 import { dispatchGlobalRefresh } from '../lib/pageRefresh';
 import useRouteAutoRefresh from '../hooks/useRouteAutoRefresh';
 import useAiInsightsEnabled from '../hooks/useAiInsightsEnabled';
@@ -142,6 +144,7 @@ function ManifestRoutes({ auth, featureFlags }) {
 function AppLayout() {
   const { state, dispatch } = useAppContext();
   const auth = useAuth();
+  const scope = useSystemScope();
   const location = useLocation();
   const navigate = useNavigate();
   const screens = useBreakpoint();
@@ -161,18 +164,29 @@ function AppLayout() {
     ...auth.featureFlags,
     aiInsights: aiInsightsEnabled,
   };
+  // L8 §N.10.1 规则3：业务路由子树以 userId+generation 组合 key 重挂，
+  // 旧账户/旧代数据不闪现；壳层（侧栏/顶栏/时间偏好/当前 URL）保留。
+  const scopeKey = `${auth.user?.id ?? auth.user?.username ?? 'anon'}@${scope.generation}`;
+
+  // L8 §N.10.1 规则3：generation/账号切换时全局 alertCount 清零——
+  // badge 属于账户会话状态，新代不沿用前账户的未读数。
+  useEffect(() => {
+    dispatch({ type: 'SET_ALERT_COUNT', payload: 0 });
+  }, [dispatch, scopeKey]);
 
   useEffect(() => {
     registerNavigate(navigate);
   }, [navigate]);
 
-  useRouteAutoRefresh(location.pathname);
+  const scopeQueryable = scope.mode === 'all' || scope.mode === 'single';
+  useRouteAutoRefresh(scopeQueryable ? location.pathname : '');
 
   const handleTimeChange = (value) => {
     dispatch({ type: 'SET_TIME_RANGE', payload: value });
   };
 
   const handleRefresh = () => {
+    if (!scopeQueryable) return;
     setRefreshing(true);
     dispatchGlobalRefresh();
     window.setTimeout(() => setRefreshing(false), 600);
@@ -235,6 +249,8 @@ function AppLayout() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {!narrowHeader && <HealthBadge />}
+            {/* L8：系统范围选择器（登录主体存在时呈现；窄屏也保留核心范围控制） */}
+            {auth.user && <SystemScopeSelector />}
             {!narrowHeader && (
               <Select
                 value={state.timeRange}
@@ -280,7 +296,7 @@ function AppLayout() {
                 旧的「一行小黑字 + 一片空白」会被当成页面坏了。 */}
             <Suspense fallback={<PageSkeleton />}>
               <RequireAuth>
-                <ManifestRoutes auth={auth} featureFlags={featureFlags} />
+                <ManifestRoutes key={`${scopeKey}:${location.search}`} auth={auth} featureFlags={featureFlags} />
               </RequireAuth>
             </Suspense>
           </RouteErrorBoundary>

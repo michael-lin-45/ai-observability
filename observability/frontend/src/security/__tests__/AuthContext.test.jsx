@@ -24,6 +24,8 @@ function Probe() {
       <output data-testid="user">{auth.user?.username || ''}</output>
       <output data-testid="must-change">{String(!!auth.user?.mustChangePassword)}</output>
       <output data-testid="ai-insights-flag">{String(auth.featureFlags?.aiInsights)}</output>
+      <output data-testid="scope-keys">{(auth.user?.readableSystemKeys ?? []).join(',')}</output>
+      <output data-testid="scope-revision">{auth.user?.systemScopeRevision || ''}</output>
       <button onClick={() => auth.login('Alice', 'fixture-password')}>login</button>
       <button onClick={() => auth.logout()}>logout</button>
       <button onClick={() => auth.changePassword('old', 'new')}>change</button>
@@ -139,6 +141,37 @@ test('must-change state is explicit and password change clears authentication', 
   await act(async () => screen.getByText('change').click());
   await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('anonymous'));
   expect(api.changePassword).toHaveBeenCalledWith('old', 'new');
+});
+
+test('L8 范围投影：me 的 readableSystemKeys 归一为非空字符串集合，revision 原样保留', async () => {
+  // clearAllMocks 不清 mockResolvedValueOnce 队列：先 reset 防止吃到前序测试残留的 must-change 响应。
+  api.me.mockReset();
+  api.me.mockResolvedValue({
+    username: 'alice',
+    permissions: ['OBS_DASHBOARD_READ'],
+    readableSystemKeys: ['mbank-demo', 42, '  crm  ', ''],
+    systemScopeRevision: 'rev-1',
+  });
+  renderProbe();
+
+  expect(await screen.findByTestId('status')).toHaveTextContent('authenticated');
+  expect(screen.getByTestId('scope-keys')).toHaveTextContent('mbank-demo,crm');
+  expect(screen.getByTestId('scope-revision')).toHaveTextContent('rev-1');
+});
+
+test('L8 范围投影：畸形范围字段 fail closed 为空，不被伪装成有效范围', async () => {
+  api.me.mockReset();
+  api.me.mockResolvedValue({
+    username: 'alice',
+    permissions: ['OBS_DASHBOARD_READ'],
+    readableSystemKeys: 'mbank-demo',
+    systemScopeRevision: 123,
+  });
+  renderProbe();
+
+  expect(await screen.findByTestId('status')).toHaveTextContent('authenticated');
+  expect(screen.getByTestId('scope-keys')).toHaveTextContent('');
+  expect(screen.getByTestId('scope-revision')).toHaveTextContent('');
 });
 
 describe('AuthContext fallback without a provider (AUTH-D-068)', () => {

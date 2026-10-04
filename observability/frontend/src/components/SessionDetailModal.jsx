@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ChatBubble from './ChatBubble';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import { submitSatisfaction } from '../api/client';
@@ -30,16 +30,27 @@ function SessionDetailModal({
   satisfactionDisabled = false,
 }) {
   const [submittingRating, setSubmittingRating] = useState(false);
-  // 20260828 修复"点赞状态跨会话共享"：原实现用单一 state，Modal 常驻渲染时
-  // 切换会话不会重置，A 会话评价后 B 会话直接显示"已提交"。改为按 sessionId 记忆。
+  // OJD-60: a bare session id is not an identity in a multi-system console.
   const [submittedRatings, setSubmittedRatings] = useState({});
-  const currentRatingKey = session ? session.sessionId : '';
+  const [ratingError, setRatingError] = useState('');
+  const currentRatingKey = session ? JSON.stringify([session.systemKey ?? null, session.producer ?? null, session.sessionId]) : '';
   const submittedRating = submittedRatings[currentRatingKey] || null;
+  const feedbackDisabled = satisfactionDisabled || !session?.systemKey || !session?.producer || !session?.sessionId;
+  const requestState = useRef({ key: '', generation: 0, pending: false, mounted: true });
+  const viewKey = JSON.stringify([currentRatingKey, visible, feedbackDisabled]);
+  if (requestState.current.key !== viewKey) {
+    requestState.current = { key: viewKey, generation: requestState.current.generation + 1, pending: false, mounted: true };
+  }
+  useEffect(() => {
+    requestState.current.mounted = true;
+    return () => { requestState.current.mounted = false; requestState.current.generation += 1; };
+  }, []);
 
   // 会话切换时清掉提交中的中间态
   useEffect(() => {
     setSubmittingRating(false);
-  }, [currentRatingKey]);
+    setRatingError('');
+  }, [viewKey]);
 
   // ESC 关闭弹窗（兼容遮罩/✕ 之外的键盘关闭）
   useEffect(() => {
@@ -55,24 +66,29 @@ function SessionDetailModal({
 
   /** 真正调用后端满意度 API */
   const handleSatisfaction = async (rating) => {
-    if (submittingRating) return;
+    if (feedbackDisabled || submittedRating || requestState.current.pending || !visible) return;
 
+    const generation = requestState.current.generation;
+    const isCurrent = () => requestState.current.mounted && requestState.current.generation === generation;
+    requestState.current.pending = true;
     setSubmittingRating(true);
+    setRatingError('');
     try {
       await submitSatisfaction({
         sessionId: session.sessionId,
+        systemKey: session.systemKey,
+        producer: session.producer,
         rating: rating === 'like' ? 'satisfied' : 'unsatisfied',
         reason: rating === 'like' ? '用户满意' : '用户不满意',
       });
+      if (!isCurrent()) return;
       setSubmittedRatings((prev) => ({ ...prev, [currentRatingKey]: rating }));
       // 同时回调外部 handler
       if (onSatisfaction) onSatisfaction(rating);
     } catch (err) {
-      console.error('Failed to submit satisfaction:', err);
-      // 即使失败也标记已提交（避免重复点击加重后端压力）
-      setSubmittedRatings((prev) => ({ ...prev, [currentRatingKey]: rating }));
+      if (isCurrent()) setRatingError('评价提交失败，请确认权限后重试。');
     } finally {
-      setSubmittingRating(false);
+      if (isCurrent()) { requestState.current.pending = false; setSubmittingRating(false); }
     }
   };
 
@@ -160,6 +176,40 @@ function SessionDetailModal({
                 <ExecutionStatusBadge status={session.status} />
               </div>
 
+              {/* 归属（T5-D §N.10.1）：详情头部保全 systemKey/producer，旧行无身份不渲染 */}
+              {(session.systemKey || session.producer) ? (
+                <span
+                  data-testid="session-identity"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, marginTop: 4 }}
+                >
+                  <span
+                    style={{
+                      fontFamily: '"JetBrains Mono", monospace',
+                      padding: '2px 8px',
+                      borderRadius: 4,
+                      background: '#e6f4ff',
+                      color: '#1677ff',
+                      border: '1px solid #91caff',
+                    }}
+                  >
+                    系统 {session.systemKey}
+                  </span>
+                  {session.producer ? (
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 4,
+                        background: '#f6ffed',
+                        color: '#389e0d',
+                        border: '1px solid #b7eb8f',
+                      }}
+                    >
+                      Producer {session.producer}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
+
               {/* 元信息 */}
               <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 8 }}>
                 <MetaItem icon="👤" label={session.userId} />
@@ -170,7 +220,7 @@ function SessionDetailModal({
                 {session.domainSwitches > 0 && (
                   <MetaItem icon="🔀" label={`${session.domainSwitches}次域切换`} />
                 )}
-                <MetaItem icon="🪙" label={`${(session.tokens || 0).toLocaleString()} tokens`} />
+                <MetaItem icon="🪙" label={session.tokens == null ? 'Token 缺数' : `${Number(session.tokens).toLocaleString()} tokens`} />
               </div>
             </div>
 
@@ -178,7 +228,11 @@ function SessionDetailModal({
             <div style={{ display: 'flex', gap: 8 }}>
               {onTraceClick && session.traceId && (
                 <button
-                  onClick={() => onTraceClick(session.traceId, { sessionId: session.sessionId })}
+                  onClick={() => onTraceClick(session.traceId, {
+                    sessionId: session.sessionId,
+                    systemKey: session.systemKey,
+                    producer: session.producer,
+                  })}
                   style={{
                     padding: '6px 16px',
                     background: '#1677ff',
@@ -278,7 +332,11 @@ function SessionDetailModal({
                       {turn.traceId && onTraceClick && (
                         <button
                           type="button"
-                          onClick={() => onTraceClick(turn.traceId, { sessionId: session.sessionId })}
+                          onClick={() => onTraceClick(turn.traceId, {
+                            sessionId: session.sessionId,
+                            systemKey: session.systemKey,
+                            producer: session.producer,
+                          })}
                           style={{
                             border: '1px solid #91caff',
                             borderRadius: 6,
@@ -363,7 +421,7 @@ function SessionDetailModal({
               <SummaryItem label="意图流" value={session.summary.intentFlow} bold />
               <SummaryItem label="域切换" value={`${session.summary.domainSwitches || 0} 次`} />
               <SummaryItem label="总耗时" value={session.summary.totalDuration} bold />
-              <SummaryItem label="总 Token" value={(session.summary.totalTokens || 0).toLocaleString()} bold />
+              <SummaryItem label="总 Token" value={session.summary.totalTokens == null ? '缺数' : Number(session.summary.totalTokens).toLocaleString()} bold />
             </div>
           )}
 
@@ -388,7 +446,7 @@ function SessionDetailModal({
                 <span style={{ fontSize: 13, color: 'rgba(0,0,0,.65)' }}>本次会话有帮助吗？</span>
                 <button
                   onClick={() => handleSatisfaction('like')}
-                  disabled={submittingRating}
+                  disabled={submittingRating || feedbackDisabled}
                   style={{
                     padding: '8px 20px',
                     borderRadius: 6,
@@ -412,7 +470,7 @@ function SessionDetailModal({
                 </button>
                 <button
                   onClick={() => handleSatisfaction('dislike')}
-                  disabled={submittingRating}
+                  disabled={submittingRating || feedbackDisabled}
                   style={{
                     padding: '8px 20px',
                     borderRadius: 6,
@@ -437,6 +495,8 @@ function SessionDetailModal({
               </>
             )}
           </div>
+          {feedbackDisabled && !submittedRating && <div style={{ textAlign: 'center', color: '#666' }}>当前会话暂不可评价，请确认完整身份与权限。</div>}
+          {ratingError && <div role="alert" style={{ textAlign: 'center', color: '#cf1322' }}>{ratingError}</div>}
         </div>
       </div>
     </div>

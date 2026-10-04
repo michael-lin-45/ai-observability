@@ -40,6 +40,21 @@ public class InsightEvidenceService {
             Instant to,
             String window,
             Statistic statistic) {
+        return query(metricId, from, to, window, statistic, null);
+    }
+
+    /**
+     * B1-R03 人类路径：证据查询显式携带**授权范围**（收窄后的 applied 集合）。
+     * {@code systemKeys == null} 时保持机器路径（目录全集），两者不得互换 ——
+     * 人类调用方（洞察引擎/控制器）必须传服务端解析的范围，绝不读「每个系统」。
+     */
+    public InsightMetricValue query(
+            String metricId,
+            Instant from,
+            Instant to,
+            String window,
+            Statistic statistic,
+            java.util.Collection<String> systemKeys) {
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(metricId);
         MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
         if (directoryStatus != null) {
@@ -47,10 +62,14 @@ public class InsightEvidenceService {
                     descriptor.canonicalMetricId(), from, to,
                     directoryStatus, "catalog");
         }
-        MetricQuery query = catalog.governQuery(metricId, null, from, to, window, Map.of())
-                // Evidence generation is a machine path: the range comes from the system directory
-                // and is attached explicitly, never left for the port to read as "every system".
-                .withGrantedSystemKeys(MetricSystemScopes.machineSystemKeys(systemDirectory));
+        MetricQuery query = catalog.governQuery(metricId, null, from, to, window, Map.of());
+        if (systemKeys != null) {
+            query = query.withGrantedSystemKeys(systemKeys);
+        } else {
+            // Evidence generation is a machine path: the range comes from the system directory
+            // and is attached explicitly, never left for the port to read as "every system".
+            query = query.withGrantedSystemKeys(MetricSystemScopes.machineSystemKeys(systemDirectory));
+        }
         MetricQueryResult result = metrics.queryGoverned(query);
         if (result == null) {
             return unavailable(

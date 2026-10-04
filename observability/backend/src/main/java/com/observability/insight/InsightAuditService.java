@@ -1,7 +1,10 @@
 package com.observability.insight;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.model.InsightFindingAudit;
 import com.observability.repository.InsightFindingAuditRepository;
+import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.SystemScopeService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -11,10 +14,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * 洞察命中的人工处置审计服务（设计 39 §6 第 4 步，P3）。
+ * 洞察命中的人工处置审计服务（设计 39 §6 第 4 步，P3；B1-R03 范围收口）。
  *
  * 三条不变量：
  *   ① **只追加**：没有 update / delete 出口。留痕被改写就不再是留痕。
@@ -22,11 +26,14 @@ import java.util.UUID;
  *   ③ **不臆造命中**：`detectedAt` 缺失时 `handlingSeconds` 为 `null` 而不是 0
  *      —— 「不知道起点」和「零耗时」是两件事（同族纪律：I-43 `Number(null) === 0`）。
  *
- * ★ 时间来源：`Instant.now()`。本服务**刻意不注入 `Clock`**：
- *   `InsightSpringWiringTest` 要求多构造器的容器组件显式 `@Autowired`，
- *   而这里根本不需要「可注入的现在」—— 用例断言的是**不变量**（单调、非负、
- *   `null` 语义），不是某个具体时刻。为了让用例能断言绝对值而引入第二个构造器，
- *   正是 I-26 那个「单测绿但容器起不来」的翻版。
+ * B1-R03 追加不变量：
+ *   ④ **范围元数据全部服务端计算**：scope_kind / applied_systems_json / scope_fingerprint /
+ *      authorization_version 来自解析后的授权与可信快照证据，客户端 body 不参与；
+ *      actor 取已认证主体，不从 body 自授。
+ *   ⑤ **对象先授权后回读**：幂等 eventId / timeline / recent 都先做对象授权，
+ *      他域对象与「不存在」同形 404（eventId）或空结果（timeline/recent），零写零泄。
+ *   ⑥ **旧行 UNKNOWN**：scope_kind 为 NULL 的历史行不对普通用户公开，管理员受控留档；
+ *      不从客户端或当前全集回填。
  */
 @Service
 @Slf4j
@@ -39,6 +46,9 @@ public class InsightAuditService {
     static final String KIND_CURRENT = "CURRENT";
     static final String KIND_REFERENCE = "REFERENCE";
 
+    /** 旧行范围缺失时的归类：不对普通用户公开。 */
+    static final String SCOPE_UNKNOWN = "UNKNOWN";
+
     /**
      * 客户端时钟可领先服务端的容忍度。超过它说明两侧时钟明显不一致，
      * 若照收就会算出「处理时长 −3 小时」这种不可能值。
@@ -46,16 +56,33 @@ public class InsightAuditService {
     private static final Duration CLOCK_SKEW_TOLERANCE = Duration.ofMinutes(5);
 
     private final InsightFindingAuditRepository audits;
+    private final SystemScopeService systemScopeService;
+    private final InsightSnapshotCache snapshotCache;
+    private final ObjectMapper objectMapper;
 
-    public InsightAuditService(InsightFindingAuditRepository audits) {
+    public InsightAuditService(InsightFindingAuditRepository audits,
+                               SystemScopeService systemScopeService,
+                               InsightSnapshotCache snapshotCache,
+                               ObjectMapper objectMapper) {
         this.audits = audits;
+        this.systemScopeService = systemScopeService;
+        this.snapshotCache = snapshotCache;
+        this.objectMapper = objectMapper;
     }
 
-    /** 追加一条留痕；`eventId` 重复时返回既有行（幂等）。 */
-    public Map<String, Object> record(InsightAuditRequest request) {
+    /**
+     * 追加一条留痕；`eventId` 重复时返回既有行（幂等）。
+     *
+     * <p>零授权 → {@code AccessDeniedException}（HTTP 403 + 安全审计，零写）；
+     * 他域幂等 eventId / 他域 snapshotId → {@link InsightObjectNotFoundException}（同形 404，零写）。</p>
+     */
+    public Map<String, Object> record(InsightAuditRequest request, CurrentUserPrincipal principal) {
         if (request == null) {
             throw new IllegalArgumentException("处置留痕请求体不能为空");
         }
+        List<String> authorized = systemScopeService.requireReadableSystems(null, principal);
+        InsightScopeContext scope = scopeFromEvidence(request, principal, authorized);
+
         String findingId = trimToNull(request.findingId());
         if (findingId == null) {
             throw new IllegalArgumentException("findingId 不能为空");
@@ -85,7 +112,10 @@ public class InsightAuditService {
         eventId = eventId == null ? UUID.randomUUID().toString() : eventId;
         var existing = audits.findByEventId(eventId);
         if (existing.isPresent()) {
-            // ★ 幂等返回：不覆盖、不新增。调用方拿到的是**第一次**那条留痕。
+            // ★ 幂等返回前先做对象授权：猜他域 eventId 不得返回既有行，也不得另写一条。
+            if (!isVisible(existing.get(), principal, authorized)) {
+                throw new InsightObjectNotFoundException("event not found");
+            }
             return Map.of("recorded", false, "reason", "eventId 已存在，按幂等原样返回", "event",
                     describe(existing.get()));
         }
@@ -99,32 +129,114 @@ public class InsightAuditService {
                 .snapshotId(trimToNull(request.snapshotId()))
                 .detectedAt(detectedAt)
                 .action(action)
-                .actor(trimToNull(request.actor()))
+                .actor(principal == null ? null : principal.getUsername())
                 .note(trimToNull(request.note()))
                 .occurredAt(occurredAt)
+                .scopeKind(scope.scopeKind())
+                .appliedSystemsJson(toJson(scope.appliedSystems()))
+                .scopeFingerprint(scope.scopeFingerprint())
+                .authorizationVersion(scope.authorizationVersion())
+                .systemKey(scope.singleSystemKey())
                 .build());
-        log.info("[InsightAudit] action={} findingId={} metricId={}",
-                action, findingId, saved.getMetricId());
+        log.info("[InsightAudit] action={} findingId={} metricId={} scopeKind={} appliedSystems={}",
+                action, findingId, saved.getMetricId(), saved.getScopeKind(), scope.appliedSystems());
         return Map.of("recorded", true, "event", describe(saved));
     }
 
-    /** 单条命中的完整留痕时间线 + 处理时长。 */
-    public Map<String, Object> timeline(String findingId) {
+    /**
+     * 范围元数据的可信来源（B1-R03：持久元数据从可信证据产生）：
+     * 请求带 `snapshotId` 且快照仍在缓存时，以**那份快照**的范围为准（用户当时看的就是这个范围），
+     * 但必须整体落在当前授权集合内 —— 撤权后旧快照不可再作为审计证据；越权快照同形 404。
+     * 快照不在缓存（过期）或未带 snapshotId 时，回退到当前授权集合。
+     */
+    private InsightScopeContext scopeFromEvidence(
+            InsightAuditRequest request,
+            CurrentUserPrincipal principal,
+            List<String> authorized) {
+        String snapshotId = trimToNull(request.snapshotId());
+        if (snapshotId != null && snapshotCache != null) {
+            var cached = snapshotCache.find(snapshotId);
+            if (cached.isPresent()) {
+                InsightSnapshot snapshot = cached.get();
+                List<String> applied = snapshot.appliedSystems() == null ? List.of() : snapshot.appliedSystems();
+                if (!new TreeSet<>(authorized).containsAll(applied)) {
+                    // 快照证据越出当前授权：同形 404，零写
+                    throw new InsightObjectNotFoundException("snapshot not found");
+                }
+                return InsightScopeContext.of(applied, snapshot.authorizationVersion());
+            }
+        }
+        String revision = systemScopeService.snapshot(principal).systemScopeRevision();
+        return InsightScopeContext.of(authorized, revision);
+    }
+
+    /** 单条命中的完整留痕时间线 + 处理时长；他域行被过滤后与「不存在」同形（空时间线）。 */
+    public Map<String, Object> timeline(String findingId, CurrentUserPrincipal principal) {
         if (trimToNull(findingId) == null) {
             throw new IllegalArgumentException("findingId 不能为空");
         }
+        List<String> authorized = systemScopeService.requireReadableSystems(null, principal);
         List<InsightFindingAudit> rows = audits.findByFindingIdOrderByOccurredAtAsc(findingId);
-        return timelineOf(findingId, rows);
+        List<InsightFindingAudit> visible = rows.stream()
+                .filter(row -> isVisible(row, principal, authorized))
+                .toList();
+        return timelineOf(findingId, visible);
     }
 
-    /** 运维视图：最近若干条操作留痕（新→旧）。 */
-    public Map<String, Object> recent() {
+    /** 运维视图：最近若干条操作留痕（新→旧）；只返回当前授权可见的行。 */
+    public Map<String, Object> recent(CurrentUserPrincipal principal) {
+        List<String> authorized = systemScopeService.requireReadableSystems(null, principal);
         List<InsightFindingAudit> rows = audits.findTop50ByOrderByOccurredAtDesc();
+        List<InsightFindingAudit> visible = rows.stream()
+                .filter(row -> isVisible(row, principal, authorized))
+                .toList();
         LinkedHashMap<String, Object> body = new LinkedHashMap<>();
-        body.put("eventCount", rows.size());
-        body.put("hasAny", !rows.isEmpty());
-        body.put("events", rows.stream().map(InsightAuditService::describe).toList());
+        body.put("eventCount", visible.size());
+        body.put("hasAny", !visible.isEmpty());
+        body.put("events", visible.stream().map(InsightAuditService::describe).toList());
         return body;
+    }
+
+    /**
+     * 行可见性：带范围元数据的行须整体落在当前授权集合内（集合审计要求证据涉及的全部系统
+     * 均已授权）；旧 UNKNOWN 行（scope_kind 为 NULL）仅对 SUPER_ADMIN 受控留档。
+     */
+    private boolean isVisible(InsightFindingAudit row, CurrentUserPrincipal principal, List<String> authorized) {
+        if (row == null) {
+            return false;
+        }
+        boolean admin = principal != null && principal.getRoleCodes() != null
+                && principal.getRoleCodes().contains(SystemScopeService.ADMIN_ROLE);
+        if (trimToNull(row.getScopeKind()) == null) {
+            return admin;
+        }
+        List<String> applied = parseSystems(row.getAppliedSystemsJson());
+        if (applied == null) {
+            // 元数据损坏：fail closed，普通用户不可见
+            return admin;
+        }
+        return new TreeSet<>(authorized).containsAll(applied);
+    }
+
+    private List<String> parseSystems(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {
+            });
+        } catch (Exception failure) {
+            return null;
+        }
+    }
+
+    private String toJson(List<String> systems) {
+        try {
+            return objectMapper.writeValueAsString(
+                    systems == null ? List.of() : systems.stream().sorted().toList());
+        } catch (Exception impossible) {
+            throw new IllegalStateException("Cannot encode applied systems", impossible);
+        }
     }
 
     /**
@@ -192,6 +304,12 @@ public class InsightAuditService {
         event.put("actor", row.getActor());
         event.put("note", row.getNote());
         event.put("occurredAt", row.getOccurredAt() == null ? null : row.getOccurredAt().toString());
+        // B1-R03：回读带范围元数据；旧行为 UNKNOWN
+        event.put("scopeKind", row.getScopeKind() == null ? SCOPE_UNKNOWN : row.getScopeKind());
+        event.put("appliedSystems", row.getAppliedSystemsJson());
+        event.put("scopeFingerprint", row.getScopeFingerprint());
+        event.put("authorizationVersion", row.getAuthorizationVersion());
+        event.put("systemKey", row.getSystemKey());
         return event;
     }
 

@@ -1,15 +1,25 @@
 package com.observability.insight;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryResult;
+import com.observability.model.AuthRole;
+import com.observability.model.AuthUser;
 import com.observability.model.InsightFindingAudit;
 import com.observability.repository.InsightFindingAuditRepository;
+import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.SystemScopeService;
+import com.observability.security.SystemScopeView;
 import com.observability.service.MetricsQueryService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -46,6 +56,7 @@ class InsightSnapshotControllerTest {
     private MockMvc mockMvc;
     private BackendMetricCatalog catalog;
     private InsightRuleRegistry rules;
+    private SystemScopeService scopeService;
 
     @BeforeEach
     void setUp() {
@@ -62,24 +73,47 @@ class InsightSnapshotControllerTest {
                     MetricDataStatus.FRESH, query.to(), 30, "prometheus")));
             return results;
         });
+        // B1-R03：范围一律服务端解析 —— mock 单系统授权，standalone 层验证 HTTP 契约。
+        scopeService = mock(SystemScopeService.class);
+        CurrentUserPrincipal principal = CurrentUserPrincipal.from(AuthUser.builder()
+                .id(7L).username("ops-real")
+                .roles(java.util.Set.of(AuthRole.builder().code("OBS_ADMIN").name("OBS_ADMIN").build()))
+                .build());
+        when(scopeService.requireReadableSystems(org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.any(CurrentUserPrincipal.class)))
+                .thenReturn(List.of("L1-Manager"));
+        when(scopeService.requireReadableSystems(org.mockito.ArgumentMatchers.eq("L1-Manager"), org.mockito.ArgumentMatchers.any(CurrentUserPrincipal.class)))
+                .thenReturn(List.of("L1-Manager"));
+        when(scopeService.snapshot(org.mockito.ArgumentMatchers.any(CurrentUserPrincipal.class)))
+                .thenReturn(new SystemScopeView(List.of("L1-Manager"), "authv-ctl"));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
         InsightSnapshotService service = new InsightSnapshotService(catalog, metrics, rules);
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new InsightSnapshotController(service, rules, auditService()))
+                .standaloneSetup(new InsightSnapshotController(service, rules, auditService(scopeService), scopeService))
+                // @AuthenticationPrincipal 由 SecurityContextHolder 解析（standalone 默认不带）
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
     }
 
     /**
      * 审计服务用内存假仓储（不引 H2）：本类只验证 **HTTP 层契约**
      * —— 路由、状态码、封套与幂等重放，与设计 §4.1 的「只读接口 + 唯一写审计」边界一致。
      */
-    private static InsightAuditService auditService() {
+    private static InsightAuditService auditService(SystemScopeService scopeService) {
         InsightFindingAuditRepository repository = mock(InsightFindingAuditRepository.class);
         when(repository.findByEventId(anyString())).thenReturn(Optional.empty());
         when(repository.findByFindingIdOrderByOccurredAtAsc(anyString())).thenReturn(List.of());
         when(repository.findTop50ByOrderByOccurredAtDesc()).thenReturn(List.of());
         when(repository.save(any(InsightFindingAudit.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        return new InsightAuditService(repository);
+        InsightSnapshotCache snapshotCache = mock(InsightSnapshotCache.class);
+        when(snapshotCache.find(anyString())).thenReturn(Optional.empty());
+        return new InsightAuditService(repository, scopeService, snapshotCache, new ObjectMapper());
     }
 
     @Test

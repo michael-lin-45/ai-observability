@@ -22,6 +22,13 @@ public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> 
     List<SessionTurn> findBySessionIdOrderByTurnNumberAsc(String sessionId);
 
     /**
+     * B1-R03：范围内按 sessionId 查询轮次 —— 同一 sessionId 可被多系统投影，
+     * 人类根因分析只读授权系统内的轮次；他域会话与「不存在」同形（空轮次）。
+     */
+    List<SessionTurn> findBySessionIdAndSystemKeyInOrderByTurnNumberAsc(
+            String sessionId, java.util.Collection<String> systemKeys);
+
+    /**
      * 按 traceId 查询轮次
      */
     List<SessionTurn> findByTraceId(String traceId);

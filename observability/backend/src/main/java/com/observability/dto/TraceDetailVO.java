@@ -9,6 +9,9 @@ import java.util.List;
 public class TraceDetailVO {
     // ── 核心字段 ──
     private String traceId;
+    /** Stored span attribution; independent of optional Session/producer enrichment. */
+    private String systemKey;
+    private List<String> systemKeys;
     private List<SpanNodeVO> spanTree;
     private long totalDurationMs;
     private String rootServiceName;
@@ -77,6 +80,10 @@ public class TraceDetailVO {
 
     public String getTraceId() { return traceId; }
     public void setTraceId(String traceId) { this.traceId = traceId; }
+    public String getSystemKey() { return systemKey; }
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
+    public List<String> getSystemKeys() { return systemKeys; }
+    public void setSystemKeys(List<String> systemKeys) { this.systemKeys = systemKeys; }
     public List<SpanNodeVO> getSpanTree() { return spanTree; }
     public void setSpanTree(List<SpanNodeVO> spanTree) { this.spanTree = spanTree; }
     public long getTotalDurationMs() { return totalDurationMs; }

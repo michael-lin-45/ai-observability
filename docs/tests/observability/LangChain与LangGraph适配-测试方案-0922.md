@@ -3,7 +3,7 @@
 | 项 | 值 |
 |---|---|
 | 文档类型 | 测试方案（`docs/tests/observability/`） |
-| 版本 | v1.1 / 2026-09-29（保留 2026-09-22 基线） |
+| 版本 | v1.2 / 2026-10-03（保留 2026-09-22 基线；v1.2 同步 `57/58 v1.2` 版本复核） |
 | 被测设计 | `57`（总体）+ `58`（详设）+ 一期交付的 T0 能力（`55`/`56`） |
 | 用例清单 | 同目录 `LangChain与LangGraph适配-测试用例-0922.md`（**140 条 / 14 组**，达 `plan §6` ≥120 下限） |
 | 对应计划 | `docs/plans/LangChain系与openJiuwen双框架适配实施计划-20260922.md` T1-T4、G-L1~G-L5 |
@@ -29,7 +29,7 @@
 
 | 组件 | 版本/来源 | 备注 |
 |---|---|---|
-| LangChain 系 | `requirements.lock`：langgraph 1.2.9 / langsmith 0.13.0 / langchain-core 1.6.4 | 当前锁只含这三个直接依赖；历史轮曾取证 langsmith 0.9.8，但它不是本轮运行版本；与 profile `requires_versions` 一致（CFG-09 断言） |
+| LangChain 系 | `requirements.lock`：langgraph 1.2.9 / langsmith 0.13.0 / langchain-core 1.6.4 | 当前锁只含这三个直接依赖；历史轮曾取证 langsmith 0.9.8，但它不是本轮运行版本；与 profile `requires_versions` 一致（CFG-09 断言）。★2026-10-03 复核（`57 §9 LC-Q5`）：上游最新 1.2.12 / 0.14.4 / 1.6.5，**本轮不升**；0.14.x 因 OTel 导出连续变更（prompt/completion JSON 字符串化）须作独立升级探针，探针须加"0.14 序列化兼容"专项（`58 §H DD-L12`）并重跑 G-L2 + MAP 组 |
 | 载体 | `demo/credit-mall-langchain/graph_app.py`（主版）+ `chain_app.py`（真实 `RunnableSequence` 对照） | 本地 SDK 可跑条件边/`Send`/interrupt/子图；RAG 因 LC-Q2 未批复不接，8 个 `credit_*` 事件仅字典未映射，不等于业务通道通过 |
 | 双模 | `FAKE_LLM=1` 离线确定性；`=0` 真模型 | **两轨都必须跑**，各覆盖用例见 §7 |
 | 平台 | 一期已交付形态（`55`/`56`） | Collector 0.156.0 / Prometheus 3.14 / H2(MySQL 模式) / Redis db6 |

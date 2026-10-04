@@ -32,6 +32,9 @@ class DemoSystemRegistrarTest {
     @Autowired
     private SystemDirectory systemDirectory;
 
+    @Autowired
+    private ObsSystemProducerRepository producerRepository;
+
     @Test
     void theDemoSystemBecomesResolvableInTheDirectory() {
         registrar.registerDemoSystems();
@@ -76,6 +79,55 @@ class DemoSystemRegistrarTest {
         assertThat(systemDirectory.isKnownSystemKey(DemoSystemRegistrar.DEMO_SYSTEM_KEY)).isTrue();
         assertThat(systemDirectory.systems().stream().map(RegisteredSystem::systemKey).toList())
                 .contains(DemoSystemRegistrar.DEMO_SYSTEM_KEY);
+    }
+
+    @Test
+    void theTrustedDemoProducerMappingIsRegisteredOnlyWhenMissing() {
+        registrar.registerDemoSystems();
+
+        assertThat(producerRepository.findById("mobile-ai-bank-agent"))
+                .hasValueSatisfying(mapping -> assertThat(mapping.getSystemKey())
+                        .isEqualTo(DemoSystemRegistrar.DEMO_SYSTEM_KEY));
+    }
+
+    @Test
+    void aProducerAlreadyMappedToAnotherSystemIsRejectedInsteadOfOverwritten() {
+        // an operator (or another source line) already owns this producer: startup must demand
+        // adjudication instead of silently remapping it to the demo system (design §N.5 L-6e)
+        com.observability.ingest.ObsSystemProducer existing = new com.observability.ingest.ObsSystemProducer();
+        existing.setProducer("mobile-ai-bank-agent");
+        existing.setSystemKey("jiuwenclaw");
+        existing.setCreatedAt(Instant.now());
+        producerRepository.saveAndFlush(existing);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(registrar::registerDemoSystems)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mobile-ai-bank-agent");
+        assertThat(producerRepository.findById("mobile-ai-bank-agent"))
+                .hasValueSatisfying(mapping -> assertThat(mapping.getSystemKey()).isEqualTo("jiuwenclaw"));
+    }
+
+    @Test
+    void anOperatorMappingToTheDemoSystemIsKeptAsIs() {
+        com.observability.ingest.ObsSystemProducer operatorRow = new com.observability.ingest.ObsSystemProducer();
+        operatorRow.setProducer("mobile-ai-bank-agent");
+        operatorRow.setSystemKey(DemoSystemRegistrar.DEMO_SYSTEM_KEY);
+        operatorRow.setCreatedAt(Instant.now());
+        producerRepository.saveAndFlush(operatorRow);
+
+        registrar.registerDemoSystems();
+
+        assertThat(producerRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void producerRegistrationDoesNotInventResourceServiceNames() {
+        registrar.registerDemoSystems();
+
+        // the registrar never derives service.name entries from a producer mapping (宁缺不造)
+        assertThat(systemRepository.findById(DemoSystemRegistrar.DEMO_SYSTEM_KEY))
+                .map(ObsSystem::getResourceServiceNames)
+                .contains("[]");
     }
 
     private ObsSystem registered(String systemKey, String displayName, String profile) {

@@ -60,6 +60,10 @@ class InsightSnapshotCacheTest {
         }
     }
 
+    /** B1-R03：快照 record 带 4 个范围字段；缓存合同测试统一挂同一范围。 */
+    private static final InsightScopeContext SCOPE =
+            InsightScopeContext.of(List.of("L1-Manager"), "authv-cache");
+
     private static InsightSnapshot snapshot(String id) {
         return new InsightSnapshot(
                 id,
@@ -73,7 +77,11 @@ class InsightSnapshotCacheTest {
                 List.of(),
                 List.of(),
                 Map.of(),
-                Map.of());
+                Map.of(),
+                SCOPE.appliedSystems(),
+                SCOPE.scopeKind(),
+                SCOPE.scopeFingerprint(),
+                SCOPE.authorizationVersion());
     }
 
     /** SNP-02：同一键重复访问只扫一次；第 2 次起必须是命中。 */

@@ -101,3 +101,43 @@ export function currentBasename() {
   const base = (import.meta.env?.BASE_URL || '/').replace(/\/+$/, '');
   return base || '/';
 }
+
+/**
+ * T5-D（设计 72 §N.10.1 规则6）：登录返回地址的受控 query 白名单。
+ * 只保留 N.7.1 允许的会话身份/深链键，其余 query（含任意 redirect 企图）一律丢弃；
+ * path 部分沿用 sanitizeReturnPath 的既有安全规则（拒绝外部/编码/未知路由跳转）。
+ */
+export const RETURN_QUERY_WHITELIST = [
+  'sessionId',
+  'systemKey',
+  'producer',
+  'restoreSessionId',
+  'traceId',
+  'returnTo',
+  'returnSessionId',
+  'returnSystemKey',
+  'returnProducer',
+];
+
+export function sanitizeReturnTarget(target, basename = '/', fallback = '/dashboard') {
+  if (typeof target !== 'string' || !target.trim()) return fallback;
+  const [pathPart, queryPart = ''] = target.trim().split('?', 2);
+  const routePath = sanitizeReturnPath(pathPart, basename, fallback);
+  if (routePath === fallback) return fallback;
+
+  let params;
+  try {
+    params = new URLSearchParams(queryPart);
+  } catch {
+    return routePath;
+  }
+  const kept = [];
+  for (const key of RETURN_QUERY_WHITELIST) {
+    const value = params.get(key);
+    // 值必须是非空字符串且不含反斜杠/控制字符，空值键不输出。
+    if (typeof value === 'string' && value && !value.includes('\\') && !/[\x00-\x1f\x7f]/.test(value)) {
+      kept.push(`${key}=${encodeURIComponent(value)}`);
+    }
+  }
+  return kept.length > 0 ? `${routePath}?${kept.join('&')}` : routePath;
+}

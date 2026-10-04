@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchInsightTab } from '../api/client';
 import { normalizeInsightTabSlice } from '../services/insightAdapters';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { fetchWithScopeValidation, useScopedQuery } from './useScopedQuery';
 
 /**
  * useInsightTabSlice — 取**共享快照同窗同版本**的单 Tab 切片（设计 39 §4.1 / §6 第 3 步 P2-2）。
@@ -29,6 +30,8 @@ export default function useInsightTabSlice(tabKey) {
     error: snapshotError,
     reload: reloadSnapshot,
   } = useInsightSnapshot();
+  // L8 §N.10.1 规则2：Tab 切片与共享快照同一 systemKey（generation 变化由 Provider 重取驱动）
+  const { ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [state, setState] = useState({
     loading: true,
     slice: null,
@@ -36,6 +39,7 @@ export default function useInsightTabSlice(tabKey) {
     windowMismatch: false,
   });
   const seq = useRef(0);
+  const tabAbortRef = useRef(null);
   /**
    * 渲染期同步的「当前共享快照 ID」。
    * ★ 必须在**渲染期**赋值：自收敛循环里 `await` 之后要读到 Provider 刚更新的 ID，
@@ -51,7 +55,7 @@ export default function useInsightTabSlice(tabKey) {
 
   const load = useCallback(async () => {
     // 共享快照还没落定就先不取：否则必然与页头对不上，白白触发一轮重对齐
-    if (!snapshotId) {
+    if (!ready || !snapshotId) {
       // ★ 共享快照**失败**时不得让本 Tab 永远转圈：把失败如实上抛，页面才能显式说「没拿到数」
       if (snapshotStatus === 'error') {
         setState({
@@ -64,6 +68,9 @@ export default function useInsightTabSlice(tabKey) {
       return;
     }
     const mine = ++seq.current;
+    tabAbortRef.current?.abort();
+    const controller = new AbortController();
+    tabAbortRef.current = controller;
     setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
       // ★ 自收敛循环，而不是「推进一次共享快照就 return 等 effect 重跑」：
@@ -72,11 +79,15 @@ export default function useInsightTabSlice(tabKey) {
       for (let attempt = 0; attempt <= MAX_WINDOW_REALIGN; attempt += 1) {
         // ★ 每次都带上「我现在认定的快照 ID」：服务端仍在缓存里就回它那一份
         //   ⇒ 正常的跨窗口边界不再需要重对齐循环，这个循环退回为**异常路径**兜底
-        const slice = normalizeInsightTabSlice(await fetchInsightTab(tabKey, {
+        const slice = normalizeInsightTabSlice(await fetchWithScopeValidation(() => fetchInsightTab(tabKey, {
           range,
           snapshotId: snapshotIdRef.current,
-        }));
+          ...(systemKey ? { systemKey } : {}),
+          signal: controller.signal,
+        }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope, metaOf: (value) => value,
+          isCurrent: () => mine === seq.current && !controller.signal.aborted && isCurrent(scopeGeneration) }));
         if (mine !== seq.current) return; // ★ 过期响应：丢弃，不覆盖更新的结果
+        if (controller.signal.aborted) return; // 旧代在途响应不落地
         if (slice && slice.snapshotId === snapshotIdRef.current) {
           setState({ loading: false, slice, error: null, windowMismatch: false });
           return;
@@ -92,7 +103,7 @@ export default function useInsightTabSlice(tabKey) {
         if (mine !== seq.current) return;
       }
     } catch (err) {
-      if (mine !== seq.current) return;
+      if (mine !== seq.current || controller.signal.aborted || !isCurrent(scopeGeneration)) return; // abort 不是业务失败
       setState({
         loading: false,
         slice: null,
@@ -100,10 +111,12 @@ export default function useInsightTabSlice(tabKey) {
         windowMismatch: false,
       });
     }
-  }, [tabKey, range, snapshotId, snapshotStatus, snapshotError]);
+  }, [tabKey, range, snapshotId, snapshotStatus, snapshotError, ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
 
   useEffect(() => {
+    setState({ loading: true, slice: null, error: null, windowMismatch: false });
     load();
+    return () => { tabAbortRef.current?.abort(); seq.current += 1; };
   }, [load]);
 
   return {

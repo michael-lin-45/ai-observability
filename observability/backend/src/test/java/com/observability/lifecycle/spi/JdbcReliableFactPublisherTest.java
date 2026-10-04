@@ -37,7 +37,7 @@ class JdbcReliableFactPublisherTest {
         PublishResult first = publisher(dataSource, (key, payload) -> {
             firstPayload.set(payload);
             return PublishResult.RETRYABLE_REJECTION;
-        }, clock).publish(outcome.eventId(), outcome);
+        }, clock).publish("mbank-demo", outcome.eventId(), outcome);
 
         assertThat(first).isEqualTo(PublishResult.RETRYABLE_REJECTION);
         assertThat(new JdbcTemplate(dataSource).queryForObject(
@@ -81,9 +81,9 @@ class JdbcReliableFactPublisherTest {
             return PublishResult.PERMANENT_REJECTION;
         }, clock);
 
-        assertThat(publisher.publish("event-1", "{\"safe\":\"original\"}"))
+        assertThat(publisher.publish("mbank-demo", "event-1", "{\"safe\":\"original\"}"))
                 .isEqualTo(PublishResult.PERMANENT_REJECTION);
-        assertThat(publisher.publish("event-1", "{\"safe\":\"changed\"}"))
+        assertThat(publisher.publish("mbank-demo", "event-1", "{\"safe\":\"changed\"}"))
                 .isEqualTo(PublishResult.PERMANENT_REJECTION);
         assertThat(publisher.retryDue(20)).isZero();
         assertThat(sends).hasValue(1);
@@ -102,9 +102,54 @@ class JdbcReliableFactPublisherTest {
             return PublishResult.ACCEPTED;
         }, clock);
 
-        assertThat(publisher.publish("event-2", "{\"safe\":true}")).isEqualTo(PublishResult.ACCEPTED);
-        assertThat(publisher.publish("event-2", "{\"safe\":true}")).isEqualTo(PublishResult.DUPLICATE);
+        assertThat(publisher.publish("mbank-demo", "event-2", "{\"safe\":true}")).isEqualTo(PublishResult.ACCEPTED);
+        assertThat(publisher.publish("mbank-demo", "event-2", "{\"safe\":true}")).isEqualTo(PublishResult.DUPLICATE);
         assertThat(sends).hasValue(1);
+    }
+
+    @Test
+    void nonDemoSystemKeyIsPersistedExplicitlyAndSurvivesRestartAndRetry() throws Exception {
+        DataSource dataSource = newDatabase();
+        MutableClock clock = new MutableClock(Instant.parse("2026-10-03T06:00:00Z"));
+
+        PublishResult first = publisher(dataSource, (key, payload) -> PublishResult.RETRYABLE_REJECTION,
+                clock).publish("credit-mall-lc", "event-sys-1", "{\"safe\":true}");
+        assertThat(first).isEqualTo(PublishResult.RETRYABLE_REJECTION);
+        // trusted attribution is persisted at enqueue time, not derived from the demo default
+        assertThat(new JdbcTemplate(dataSource).queryForObject(
+                "SELECT system_key FROM reliable_fact_outbox WHERE idempotency_key = ?", String.class,
+                "event-sys-1")).isEqualTo("credit-mall-lc");
+
+        // restart: a brand-new publisher instance (fresh registration state) retries the row
+        clock.advance(Duration.ofSeconds(1));
+        int retried = publisher(dataSource, (key, payload) -> PublishResult.ACCEPTED, clock).retryDue(10);
+
+        assertThat(retried).isEqualTo(1);
+        // retry/replay never re-guesses identity from changed registration config (design R09)
+        assertThat(new JdbcTemplate(dataSource).queryForObject(
+                "SELECT system_key FROM reliable_fact_outbox WHERE idempotency_key = ?", String.class,
+                "event-sys-1")).isEqualTo("credit-mall-lc");
+        assertThat(new JdbcTemplate(dataSource).queryForObject(
+                "SELECT status FROM reliable_fact_outbox WHERE idempotency_key = ?", String.class,
+                "event-sys-1")).isEqualTo("DELIVERED");
+    }
+
+    @Test
+    void blankSystemKeyIsRejectedInsteadOfDefaultingToTheDemoSystem() {
+        DataSource dataSource = newDatabase();
+        MutableClock clock = new MutableClock(Instant.parse("2026-10-03T06:00:00Z"));
+        var publisher = publisher(dataSource, (key, payload) -> PublishResult.ACCEPTED, clock);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> publisher.publish(null, "event-sys-2", "{\"safe\":true}"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("systemKey");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> publisher.publish("   ", "event-sys-3", "{\"safe\":true}"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("systemKey");
+        assertThat(new JdbcTemplate(dataSource).queryForObject(
+                "SELECT COUNT(*) FROM reliable_fact_outbox", Long.class)).isZero();
     }
 
     @Test
@@ -128,9 +173,9 @@ class JdbcReliableFactPublisherTest {
                 "operation-9", "attempt-1", Instant.parse("2026-09-29T03:00:02Z"),
                 Map.of("receipt_status", "SETTLED", "receipt_ref", "safe-ref-9"));
 
-        assertThat(intake.publishTerminal(adapter, conversationEnd, registry)).contains(PublishResult.ACCEPTED);
-        assertThat(intake.publishTerminal(adapter, settledReceipt, registry)).contains(PublishResult.ACCEPTED);
-        assertThat(intake.publishTerminal(adapter, settledReceipt, registry)).contains(PublishResult.DUPLICATE);
+        assertThat(intake.publishTerminal("mbank-demo", adapter, conversationEnd, registry)).contains(PublishResult.ACCEPTED);
+        assertThat(intake.publishTerminal("mbank-demo", adapter, settledReceipt, registry)).contains(PublishResult.ACCEPTED);
+        assertThat(intake.publishTerminal("mbank-demo", adapter, settledReceipt, registry)).contains(PublishResult.DUPLICATE);
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         List<String> payloads = jdbc.queryForList("SELECT safe_payload_json FROM reliable_fact_outbox", String.class);
@@ -168,7 +213,7 @@ class JdbcReliableFactPublisherTest {
                         "trace-business-1", "span-business-1", "session-business-1", "turn-1",
                         Instant.parse("2026-09-28T06:00:00Z"), "callback-v1", Map.of("outcome", "safe"));
 
-        assertThat(intake.publishLifecycle(adapter, new Callback("operation-business-1")))
+        assertThat(intake.publishLifecycle("mbank-demo", adapter, new Callback("operation-business-1")))
                 .isEqualTo(PublishResult.RETRYABLE_REJECTION);
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         assertThat(jdbc.queryForObject("SELECT status FROM reliable_fact_outbox WHERE idempotency_key = ?",
@@ -217,10 +262,13 @@ class JdbcReliableFactPublisherTest {
     private DataSource newDatabase() {
         JdbcDataSource source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:outbox_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        // system_key has NO default here on purpose: the INSERT must name it explicitly, so a
+        // silent "DEFAULT 'mbank-demo'" fallback can never masquerade as trusted attribution.
         new JdbcTemplate(source).execute("""
                 CREATE TABLE reliable_fact_outbox (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     idempotency_key VARCHAR(128) NOT NULL UNIQUE,
+                    system_key VARCHAR(64) NOT NULL,
                     payload_sha256 CHAR(64) NOT NULL,
                     safe_payload_json CLOB NOT NULL,
                     status VARCHAR(24) NOT NULL,

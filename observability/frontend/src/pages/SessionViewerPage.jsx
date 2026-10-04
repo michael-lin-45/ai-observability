@@ -6,6 +6,9 @@ import { fetchSessions, fetchSessionDetail } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { resolveListPage } from '../utils/listQuery';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { isQueryableScope } from '../context/SystemScopeContext';
+import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
+import { normalizeScopeMeta } from '../api/normalizers';
 import { openTraceDetail } from '../utils/nav';
 
 /**
@@ -16,6 +19,8 @@ import { openTraceDetail } from '../utils/nav';
  * Modal：头部 + 对话轮次 + 会话总结 + 满意度入口
  */
 function SessionViewerPage() {
+  // L8 §N.10.1 规则2/3：列表查询随共享范围（systemKey 收窄 + generation 代际 + abort）
+  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [filters, setFilters] = useState({
     sessionId: '',
     userId: '',
@@ -27,6 +32,7 @@ function SessionViewerPage() {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const searchAbortRef = useRef(null);
 
   // Pagination state
   const [page, setPage] = useState(0);
@@ -37,18 +43,37 @@ function SessionViewerPage() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  // 裸 ID 多命中 409（§N.7.1）：授权内候选列表，选择后才发精确三元组请求
+  const [sessionCandidates, setSessionCandidates] = useState([]);
   const restoreHandledRef = useRef(false);
+  const detailAbortRef = useRef(null);
 
   const handleFilterChange = useCallback((name, value) => {
     setFilters(prev => ({ ...prev, [name]: value }));
   }, []);
 
   const handleSearch = useCallback(async (pageNum = 0) => {
+    const snap = scope.snapshotRef?.current;
+    if (snap ? !isQueryableScope(snap) : !ready) return;
     const nextPage = resolveListPage(pageNum);
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchSessions({ ...filters, page: nextPage, size: pageSize });
+      const result = await fetchWithScopeValidation(() => fetchSessions({
+        ...filters,
+        page: nextPage,
+        size: pageSize,
+        ...(systemKey ? { systemKey } : {}),
+        signal: controller.signal,
+        includeMeta: validateScope,
+      }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope,
+        metaOf: (value) => value?.meta ?? normalizeScopeMeta(value),
+        isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration) });
+      const data = result?.data ?? result;
+      if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
       if (data) {
         if (Array.isArray(data)) {
           setSessions(data);
@@ -63,63 +88,151 @@ function SessionViewerPage() {
       }
       setPage(nextPage);
     } catch (err) {
+      if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
       setError(err.message);
       setSessions([]);
       setTotalElements(0);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [filters, pageSize]);
+  }, [filters, pageSize, ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
 
-  // Auto-load sessions on mount
+  useEffect(() => () => {
+    searchAbortRef.current?.abort();
+    detailAbortRef.current?.abort();
+    loadedGenerationRef.current = null;
+    restoreHandledRef.current = false;
+  }, [scopeGeneration]);
+
+  // L8：首次挂载与 generation 变化（切系统/切账户/授权变更）时自动加载；
+  // 筛选条件变化仍由用户点「查询」触发，避免输入即查询。
+  const loadedGenerationRef = useRef(null);
   useEffect(() => {
+    if (!ready) {
+      setSessions([]);
+      setTotalElements(0);
+      setModalVisible(false);
+      setSelectedSession(null);
+      setSessionCandidates([]);
+      setError(mode === 'none'
+        ? '尚未获系统授权，会话查询已停用。'
+        : mode === 'selection-required'
+          ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+          : '系统范围尚未就绪，会话查询暂未开始。');
+      return;
+    }
+    if (loadedGenerationRef.current === scopeGeneration) return;
+    loadedGenerationRef.current = scopeGeneration;
     handleSearch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready, mode, scopeGeneration, handleSearch]);
 
-  useGlobalRefresh(() => handleSearch(page));
+  useGlobalRefresh(() => handleSearch(page), { enabled: ready });
 
   const handleViewSession = useCallback(async (session) => {
-    setModalVisible(true);
-    setDetailLoading(true);
-    // Immediately transform to avoid crash on missing summary/turns
-    setSelectedSession(transformSessionDetail(session));
-
-    try {
-      const detail = await fetchSessionDetail(session.sessionId);
-      if (detail) {
-        setSelectedSession(transformSessionDetail(detail));
-      }
-    } catch (err) {
-      // Keep the row-level transform as fallback; turns may be empty
-    } finally {
-      setDetailLoading(false);
-    }
-  }, []);
-
-  // Trace 详情关闭后通过临时 query 恢复原会话详情；消费后立即清理，避免刷新重复打开。
-  useEffect(() => {
-    if (restoreHandledRef.current || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const restoreSessionId = params.get('restoreSessionId');
-    if (!restoreSessionId) return;
-
-    restoreHandledRef.current = true;
-    const url = new URL(window.location.href);
-    url.searchParams.delete('restoreSessionId');
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-    handleViewSession({ sessionId: restoreSessionId });
-  }, [handleViewSession]);
-
-  const handleCloseModal = useCallback(() => {
+    if (!ready || !session?.sessionId) return;
+    detailAbortRef.current?.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
+    const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
+    const hasIdentity = Boolean(session.systemKey && session.producer);
+    setError(null);
+    setSessionCandidates([]);
     setModalVisible(false);
     setSelectedSession(null);
+    if (Boolean(session.systemKey) !== Boolean(session.producer)) {
+      setError('会话深链必须提供完整身份（systemKey 与 producer）。');
+      return;
+    }
+    if (validateScope && hasIdentity && !expectedSystems.includes(session.systemKey)) {
+      setError('会话不存在或无权访问；请确认当前系统范围。');
+      return;
+    }
+    setDetailLoading(true);
+    try {
+      const detail = await fetchSessionDetail(
+        hasIdentity
+          ? { sessionId: session.sessionId, systemKey: session.systemKey, producer: session.producer }
+          : session.sessionId,
+        { signal: controller.signal },
+      );
+      if (!current()) return;
+      if (!detail || (validateScope && !expectedSystems.includes(detail.systemKey))
+        || detail.sessionId !== session.sessionId
+        || (hasIdentity && (detail.systemKey !== session.systemKey || detail.producer !== session.producer))) {
+        throw new Error('会话不存在或无权访问');
+      }
+      setSelectedSession(transformSessionDetail(detail));
+      setModalVisible(true);
+      if (detail.systemKey && detail.producer) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('restoreSessionId');
+        url.searchParams.set('sessionId', detail.sessionId);
+        url.searchParams.set('systemKey', detail.systemKey);
+        url.searchParams.set('producer', detail.producer);
+        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    } catch (err) {
+      if (!current()) return;
+      // 裸 ID 多命中 409：显示授权内候选（仅 systemKey/producer/sessionId/displayName），
+      // 不静默择新；用户选择后才发精确三元组请求。
+      const body = err?.response?.data;
+      if (body?.code === 'AMBIGUOUS_SESSION_ID' && Array.isArray(body?.data?.candidates)) {
+        const candidates = body.data.candidates;
+        if (candidates.length > 0 && candidates.every((c) => c.sessionId === session.sessionId
+          && c.systemKey && c.producer && (!validateScope || expectedSystems.includes(c.systemKey)))) {
+          setSessionCandidates(candidates);
+        } else {
+          setError('会话候选身份与当前系统范围不一致，已停止呈现。');
+        }
+      } else {
+        setError(err?.response?.status === 404 ? '会话不存在或无权访问' : err.message || '会话详情加载失败');
+      }
+    } finally {
+      if (current()) setDetailLoading(false);
+    }
+  }, [ready, validateScope, expectedSystems, scopeGeneration, isCurrent]);
+
+  // Trace 详情关闭后通过临时 query 恢复原会话详情；消费后立即清理，避免刷新重复打开。
+  // T5-D（§N.7.1）：新 canonical URL（sessionId+systemKey+producer）与旧 restoreSessionId
+  // 走同一入口；canonical 保全三元组，旧参数/半身份退化为裸 ID 由后端做授权内解析。
+  useEffect(() => {
+    if (!ready || restoreHandledRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const canonicalSessionId = params.get('sessionId');
+    const canonicalSystemKey = params.get('systemKey');
+    const canonicalProducer = params.get('producer');
+    const restoreSessionId = params.get('restoreSessionId');
+    if (!canonicalSessionId && !restoreSessionId) return;
+
+    restoreHandledRef.current = true;
+    handleViewSession({
+        sessionId: canonicalSessionId || restoreSessionId,
+        systemKey: canonicalSystemKey || undefined,
+        producer: canonicalProducer || undefined,
+      });
+  }, [ready, handleViewSession]);
+
+  const handleCloseModal = useCallback(() => {
+    detailAbortRef.current?.abort();
+    setModalVisible(false);
+    setSelectedSession(null);
+    setSessionCandidates([]);
+    const url = new URL(window.location.href);
+    for (const key of ['restoreSessionId', 'sessionId', 'systemKey', 'producer']) url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
 
   const handleTraceClick = useCallback((traceId, context = null) => {
     if (traceId) {
       const returnContext = context?.sessionId
-        ? { returnTo: 'session', sessionId: context.sessionId }
+        ? {
+          returnTo: 'session',
+          sessionId: context.sessionId,
+          // 身份成对才保全（§N.7.1：半身份不允许，不注入假身份）
+          ...(context.systemKey && context.producer
+            ? { systemKey: context.systemKey, producer: context.producer }
+            : {}),
+        }
         : undefined;
       openTraceDetail(traceId, returnContext);
     }
@@ -222,6 +335,85 @@ function SessionViewerPage() {
         onSatisfaction={handleSatisfaction}
         satisfactionDisabled={false}
       />
+
+      {/* 裸 ID 多命中候选（§N.7.1）：只显示授权内候选，选择后才发精确三元组请求 */}
+      {sessionCandidates.length > 0 && (
+        <div
+          data-testid="session-candidates"
+          role="dialog"
+          aria-label="会话消歧"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0,0,0,.45)',
+            zIndex: 1100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 8,
+              width: '90%',
+              maxWidth: 520,
+              maxHeight: '70vh',
+              overflowY: 'auto',
+              padding: '20px 24px',
+              boxShadow: '0 6px 16px rgba(0,0,0,.08), 0 3px 6px rgba(0,0,0,.12)',
+            }}
+          >
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>
+              该 Session ID 在授权范围内命中多个会话
+            </div>
+            <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginBottom: 16 }}>
+              请选择要打开的会话；候选仅含授权内系统，不展示未授权数据。
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {sessionCandidates.map((c) => (
+                <button
+                  key={`${c.systemKey}/${c.producer}`}
+                  type="button"
+                  onClick={() => handleViewSession(c)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '10px 14px',
+                    border: '1px solid #d9d9d9',
+                    borderRadius: 6,
+                    background: '#fff',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                  }}
+                >
+                  <div style={{ fontWeight: 600 }}>{c.displayName || c.sessionId}</div>
+                  <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginTop: 2 }}>
+                    {c.systemKey} / {c.producer}
+                  </div>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              style={{
+                marginTop: 16,
+                padding: '6px 16px',
+                border: '1px solid #d9d9d9',
+                borderRadius: 6,
+                background: '#fff',
+                cursor: 'pointer',
+                fontSize: 13,
+              }}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -247,7 +439,7 @@ function transformSessionDetail(data) {
         status: t.status || null,
         userMessage: t.query || '',
         aiMessage: t.answer || '',
-        tokens: t.tokens || 0,
+        tokens: t.tokens == null ? null : t.tokens,
         model: t.model || '-',
         params: t.params || null,
         traceId: t.traceId || null,
@@ -255,12 +447,12 @@ function transformSessionDetail(data) {
       durationText: data.durationText || formatDuration(data.duration),
       timeRange: data.timeRange || '-',
       domainSwitches: data.domainSwitches || 0,
-      tokens: data.tokens || 0,
+      tokens: data.tokens == null ? null : data.tokens,
       summary: {
         intentFlow: data.intentFlow || '-',
         domainSwitches: data.domainSwitches || 0,
         totalDuration: data.durationText || formatDuration(data.duration) || '-',
-        totalTokens: data.tokens || 0,
+        totalTokens: data.tokens == null ? null : data.tokens,
       },
     };
   }
@@ -272,12 +464,12 @@ function transformSessionDetail(data) {
     durationText: data.durationText || formatDuration(data.duration) || '-',
     timeRange: data.timeRange || '-',
     domainSwitches: data.domainSwitches || 0,
-    tokens: data.tokens || 0,
+    tokens: data.tokens == null ? null : data.tokens,
     summary: {
       intentFlow: data.intentFlow || '-',
       domainSwitches: data.domainSwitches || 0,
       totalDuration: data.durationText || formatDuration(data.duration) || '-',
-      totalTokens: data.tokens || 0,
+      totalTokens: data.tokens == null ? null : data.tokens,
     },
   };
 }

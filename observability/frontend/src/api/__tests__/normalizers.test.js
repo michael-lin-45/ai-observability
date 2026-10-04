@@ -3,6 +3,7 @@ import {
   normalizeAlertEvent,
   normalizeInsightPayload,
   normalizePageEnvelope,
+  normalizeScopeMeta,
   normalizeSessionDetail,
   normalizeTraceDetail,
 } from '../normalizers';
@@ -111,6 +112,47 @@ describe('observability API normalizers', () => {
       },
     });
     expect(result.cards[0].value).toBeNull();
+  });
+
+  test('normalizes snake_case scope meta into a camelCase projection', () => {
+    expect(normalizeScopeMeta({
+      applied_systems: ['mbank-demo', ' crm ', '', 42, null],
+      scope_kind: 'single',
+      catalog_version: 'v9',
+      semantic_mapping_version: 'v3',
+    })).toEqual({
+      appliedSystems: ['mbank-demo', 'crm'],
+      scopeKind: 'SINGLE',
+      catalogVersion: 'v9',
+      semanticMappingVersion: 'v3',
+    });
+  });
+
+  test('accepts camelCase aliases and tolerates missing fields', () => {
+    expect(normalizeScopeMeta({ appliedSystems: ['crm'], scopeKind: 'all' })).toEqual({
+      appliedSystems: ['crm'],
+      scopeKind: 'ALL',
+      catalogVersion: null,
+      semanticMappingVersion: null,
+    });
+    expect(normalizeScopeMeta({})).toEqual({
+      appliedSystems: [],
+      scopeKind: null,
+      catalogVersion: null,
+      semanticMappingVersion: null,
+    });
+  });
+
+  test('fails closed on malformed scope meta', () => {
+    const empty = {
+      appliedSystems: [],
+      scopeKind: null,
+      catalogVersion: null,
+      semanticMappingVersion: null,
+    };
+    expect(normalizeScopeMeta(null)).toEqual(empty);
+    expect(normalizeScopeMeta('mbank-demo')).toEqual(empty);
+    expect(normalizeScopeMeta({ applied_systems: 'mbank-demo', appliedSystems: 42, scope_kind: 7 })).toEqual(empty);
   });
 
   test('normalizes alert evidence provenance', () => {

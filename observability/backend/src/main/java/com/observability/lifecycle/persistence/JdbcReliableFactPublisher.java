@@ -49,11 +49,12 @@ public final class JdbcReliableFactPublisher<T> implements ReliableFactPublisher
     }
 
     @Override
-    public PublishResult publish(String idempotencyKey, T fact) {
+    public PublishResult publish(String systemKey, String idempotencyKey, T fact) {
+        String system = validateSystemKey(systemKey);
         String key = validateKey(idempotencyKey);
         String payload = Objects.requireNonNull(encoder.apply(Objects.requireNonNull(fact, "fact")), "encoded payload");
         Instant now = clock.instant();
-        insertIfAbsent(key, payload, now);
+        insertIfAbsent(system, key, payload, now);
 
         OutboxRow row = find(key);
         if (!row.payloadSha256().equals(sha256(payload))) {
@@ -139,14 +140,17 @@ public final class JdbcReliableFactPublisher<T> implements ReliableFactPublisher
                 """, status, Timestamp.from(nextAttempt), result.name(), Timestamp.from(now), key, claimToken);
     }
 
-    private void insertIfAbsent(String key, String payload, Instant now) {
+    private void insertIfAbsent(String systemKey, String key, String payload, Instant now) {
         try {
+            // the trusted system key is written explicitly (design R09): a DB column default must
+            // never stand in for attribution, and retries must not re-guess from registration config
             jdbc.update("""
                     INSERT INTO reliable_fact_outbox
-                      (idempotency_key, payload_sha256, safe_payload_json, status, attempt_count,
+                      (idempotency_key, system_key, payload_sha256, safe_payload_json, status, attempt_count,
                        next_attempt_at, lease_until, claim_token, last_result, created_at, updated_at)
-                    VALUES (?, ?, ?, 'PENDING', 0, ?, NULL, NULL, 'ENQUEUED', ?, ?)
-                    """, key, sha256(payload), payload, Timestamp.from(now), Timestamp.from(now), Timestamp.from(now));
+                    VALUES (?, ?, ?, ?, 'PENDING', 0, ?, NULL, NULL, 'ENQUEUED', ?, ?)
+                    """, key, systemKey, sha256(payload), payload, Timestamp.from(now),
+                    Timestamp.from(now), Timestamp.from(now));
         } catch (DuplicateKeyException alreadyEnqueued) {
             // Existing key is compared with the incoming payload below; it is never overwritten.
         }
@@ -201,6 +205,15 @@ public final class JdbcReliableFactPublisher<T> implements ReliableFactPublisher
             throw new IllegalArgumentException("idempotencyKey must contain 1 to 128 characters");
         }
         return key;
+    }
+
+    /** Blank is rejected, never silently defaulted to the demo system (design R09). */
+    private static String validateSystemKey(String systemKey) {
+        if (systemKey == null || systemKey.isBlank()) {
+            throw new IllegalArgumentException(
+                    "systemKey must be provided by the trusted caller and must not be blank");
+        }
+        return systemKey.trim();
     }
 
     private static String sha256(String value) {

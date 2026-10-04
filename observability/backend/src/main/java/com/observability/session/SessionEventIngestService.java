@@ -13,8 +13,10 @@ import com.observability.metrics.MetricRejectionLedger;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @Service
@@ -68,6 +70,7 @@ public class SessionEventIngestService {
     private final ObjectMapper objectMapper;
     private final SystemResolver systemResolver;
     private final MetricRejectionLedger rejectionLedger;
+    private final TransactionTemplate transactionTemplate;
 
     @org.springframework.beans.factory.annotation.Autowired
     public SessionEventIngestService(
@@ -76,6 +79,7 @@ public class SessionEventIngestService {
             SessionEventQuarantineRepository quarantineRepository,
             SessionMaterializer materializer,
             ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager,
             @org.springframework.beans.factory.annotation.Autowired(required = false) SystemResolver systemResolver,
             @org.springframework.beans.factory.annotation.Autowired(required = false) MetricRejectionLedger rejectionLedger) {
         this.inboxRepository = inboxRepository;
@@ -85,10 +89,86 @@ public class SessionEventIngestService {
         this.objectMapper = objectMapper;
         this.systemResolver = systemResolver;
         this.rejectionLedger = rejectionLedger;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
-    public SessionEventIngestResult ingest(SessionEventIngestRequest request) {
+    /**
+     * B1-L9-03：并发守恒。同一事件并发重复投递、或两个不同事件抢占同一事实序号时，
+     * 唯一键约束会让其中一个事务在落库处回滚（历史上表现为 500）。
+     * 物理事务结束后在事务外核实到底是谁撞了谁，把竞态归类为 DUPLICATE / SEQUENCE_CONFLICT，
+     * 而不是让调用方看到数据库异常。无法归类的异常原样上抛，绝不伪装成功。
+     */
+    public SessionEventIngestResult ingest(SessionEventIngestRequest rawRequest) {
+        SessionEventIngestRequest request = canonicalize(rawRequest);
+        try {
+            return transactionTemplate.execute(status -> doIngest(request));
+        } catch (DataAccessException race) {
+            SessionEventIngestResult classified = classifyIntegrityRace(request);
+            if (classified != null) {
+                log.warn(
+                        "Session ingest race classified: producer={}, eventId={}, outcome={}, reason={}",
+                        request == null ? null : request.producer(),
+                        request == null ? null : request.eventId(),
+                        classified.outcome(),
+                        classified.reasonCode());
+                return classified;
+            }
+            throw race;
+        }
+    }
+
+    /**
+     * B1-R10: the same canonical {@code (system_key, producer, session_id)} must reach the inbox,
+     * the facts, the sequence checks and the projection. Trimming once up front keeps whitespace
+     * variants from becoming distinct rows in any of them.
+     */
+    private SessionEventIngestRequest canonicalize(SessionEventIngestRequest request) {
+        if (request == null
+                || (request.producer() != null && request.producer().equals(request.producer().trim())
+                        && request.sessionId() != null && request.sessionId().equals(request.sessionId().trim()))) {
+            return request;
+        }
+        if (request.producer() == null || request.sessionId() == null) {
+            return request;
+        }
+        return new SessionEventIngestRequest(
+                request.schemaVersion(),
+                request.eventId(),
+                request.eventType(),
+                request.occurredAt(),
+                request.producer().trim(),
+                request.sessionId().trim(),
+                request.turnId(),
+                request.sequence(),
+                request.traceId(),
+                request.graphRunId(),
+                request.resumeOfGraphRunId(),
+                request.graphId(),
+                request.status(),
+                request.payloadRef(),
+                request.safeProjection());
+    }
+
+    private SessionEventIngestResult classifyIntegrityRace(SessionEventIngestRequest request) {
+        if (request == null) {
+            return null;
+        }
+        if (inboxRepository.existsByProducerAndEventId(request.producer(), request.eventId())) {
+            return SessionEventIngestResult.duplicate(request.eventId());
+        }
+        var sequenceOwner = factRepository.findByProducerAndSessionIdAndSequenceNo(
+                request.producer(),
+                request.sessionId(),
+                request.sequence());
+        if (sequenceOwner.isPresent()) {
+            return sequenceOwner.get().getEventId().equals(request.eventId())
+                    ? SessionEventIngestResult.duplicate(request.eventId())
+                    : SessionEventIngestResult.conflict(request.eventId());
+        }
+        return null;
+    }
+
+    private SessionEventIngestResult doIngest(SessionEventIngestRequest request) {
         String envelopeError = validateEnvelope(request);
         if (envelopeError != null) {
             return SessionEventIngestResult.invalid(request == null ? null : request.eventId(), envelopeError);

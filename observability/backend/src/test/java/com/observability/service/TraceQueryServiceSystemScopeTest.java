@@ -153,6 +153,26 @@ class TraceQueryServiceSystemScopeTest {
         assertThat(systemKeys(page)).containsExactlyInAnyOrder(DEMO_SYSTEM, JIUWEN_SYSTEM);
     }
 
+    @Test
+    void detailAttributionComesFromStoredSpansWithoutRequiringSessionProducer() {
+        var access = service.findTraceDetailForRead(JIUWEN_TRACE, new SystemQueryScope(null, Set.of(JIUWEN_SYSTEM)));
+        assertThat(access.isFound()).isTrue();
+        var json = new ObjectMapper().valueToTree(access.detail());
+        assertThat(json.path("systemKey").asText()).isEqualTo(JIUWEN_SYSTEM);
+        assertThat(json.path("systemKeys").toString()).isEqualTo("[\"openjiuwen\"]");
+    }
+
+    @Test
+    void multiSystemDetailReportsAllActualSystemsAndStillRequiresAllGrants() {
+        spanRepository.saveAndFlush(businessSpan(DEMO_TRACE, JIUWEN_SYSTEM, "L2:WealthInterpret"));
+        assertThat(service.findTraceDetailForRead(DEMO_TRACE, new SystemQueryScope(null, Set.of(DEMO_SYSTEM))).isFound()).isFalse();
+        var access = service.findTraceDetailForRead(DEMO_TRACE, new SystemQueryScope(null, Set.of(DEMO_SYSTEM, JIUWEN_SYSTEM)));
+        assertThat(access.isFound()).isTrue();
+        var json = new ObjectMapper().valueToTree(access.detail());
+        assertThat(json.path("systemKey").isNull()).isTrue();
+        assertThat(json.path("systemKeys").toString()).isEqualTo("[\"mbank-demo\",\"openjiuwen\"]");
+    }
+
     private Map<String, Object> list(SystemQueryScope scope) {
         return service.listTracesPaginated(null, null, null, null, null, null, null, 50, 0, 10, scope);
     }

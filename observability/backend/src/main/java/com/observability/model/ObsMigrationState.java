@@ -15,4 +15,8 @@ public class ObsMigrationState {
     @Column(name="started_at") private Instant startedAt;
     @Column(name="completed_at") private Instant completedAt;
     @Column(name="evidence_ref", length=256) private String evidenceRef;
+    @Column(name="backup_captured") private Boolean backupCaptured;
+    @Column(name="frozen_fact_rows") private Long frozenFactRows;
+    @Column(name="frozen_fact_max_id") private Long frozenFactMaxId;
+    @Column(name="source_config_hash", length=64) private String sourceConfigHash;
 }

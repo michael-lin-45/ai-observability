@@ -50,7 +50,7 @@ class ReliableFactOutboxRetrySchedulerTest {
 
     @Test
     void persistedRetryIsDispatchedByScheduledRecoveryWithTheOriginalKey() throws Exception {
-        assertThat(publisher.publish("event-retry-1", "{\"event\":\"turn.completed\"}"))
+        assertThat(publisher.publish("mbank-demo", "event-retry-1", "{\"event\":\"turn.completed\"}"))
                 .isEqualTo(PublishResult.RETRYABLE_REJECTION);
 
         assertThat(applicationContext.getBeansOfType(ReliableFactOutboxRetryScheduler.class)).hasSize(1);
@@ -100,6 +100,7 @@ class ReliableFactOutboxRetrySchedulerTest {
                     CREATE TABLE reliable_fact_outbox (
                       id BIGINT AUTO_INCREMENT PRIMARY KEY,
                       idempotency_key VARCHAR(128) NOT NULL UNIQUE,
+                      system_key VARCHAR(64) NOT NULL,
                       payload_sha256 CHAR(64) NOT NULL,
                       safe_payload_json CLOB NOT NULL,
                       status VARCHAR(24) NOT NULL,

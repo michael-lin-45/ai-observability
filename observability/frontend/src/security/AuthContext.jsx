@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useEffect, useMemo, useRef, useState
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as securityApi from '../api/security';
 import { setAuthSessionInvalidator, resetAuthInvalidation } from '../api/client';
-import { hasPermissions, currentBasename, sanitizeReturnPath } from './permissionModel';
+import { hasPermissions, currentBasename, sanitizeReturnTarget } from './permissionModel';
 import {
   AI_INSIGHTS_CHANGED,
   OBS_REDACT_CHANGED,
@@ -44,6 +44,16 @@ function normalizeUser(user) {
       aiInsights: flags.aiInsights === true,
       redactUserData: flags.redactUserData === true,
     },
+    // L8（§N.10.1）：/auth/me 的授权范围投影。畸形数据 fail closed 为 undefined
+    // （SystemScopeContext 按"系统范围尚未就绪"停业务查询），绝不伪装成有效范围。
+    readableSystemKeys: Array.isArray(user.readableSystemKeys)
+      ? user.readableSystemKeys
+        .filter((key) => typeof key === 'string' && key.trim() !== '')
+        .map((key) => key.trim())
+      : undefined,
+    systemScopeRevision: typeof user.systemScopeRevision === 'string' && user.systemScopeRevision
+      ? user.systemScopeRevision
+      : undefined,
   };
 }
 
@@ -92,10 +102,15 @@ export function AuthProvider({ children }) {
     requestGeneration.current += 1;
     setState({ status: 'anonymous', user: null });
     if (location.pathname !== '/login') {
-      const returnTo = sanitizeReturnPath(location.pathname, currentBasename(), '/dashboard');
+      // T5-D（§N.10.1 规则6）：返回地址保全白名单身份 query，不能只取 pathname 丢身份
+      const returnTo = sanitizeReturnTarget(
+        `${location.pathname}${location.search}`,
+        currentBasename(),
+        '/dashboard',
+      );
       navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`, { replace: true });
     }
-  }, [location.pathname, navigate]);
+  }, [location.pathname, location.search, navigate]);
 
   const refreshAuthenticatedUser = useCallback(async () => {
     // The event only invalidates the mirror. Never copy its module-level

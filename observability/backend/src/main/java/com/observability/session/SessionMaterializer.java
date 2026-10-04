@@ -48,6 +48,7 @@ public class SessionMaterializer {
         if (facts.isEmpty()) {
             return;
         }
+        removeStaleUnknownShellIfAny(identity);
 
         Session session = sessionRepository
                 .findBySystemKeyAndProducerAndSessionId(identity.systemKey(), identity.producer(), sessionId)
@@ -170,6 +171,28 @@ public class SessionMaterializer {
         turnRepository.flush();
     }
 
+    /**
+     * B1-R06 (design §N.1.2 item 5): a legacy {@code producer='unknown'} projection without fact
+     * events of its own is a stale shell once real events arrive under the same system — it is
+     * removed so the session never shows twice. An unknown identity backed by its own facts is a
+     * genuine projection and is kept untouched.
+     */
+    private void removeStaleUnknownShellIfAny(SessionIdentity identity) {
+        if ("unknown".equals(identity.producer())) {
+            return;
+        }
+        boolean shellHasOwnFacts = !factRepository
+                .findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                        identity.systemKey(), "unknown", identity.sessionId())
+                .isEmpty();
+        if (shellHasOwnFacts) {
+            return;
+        }
+        turnRepository.deleteByIdentity(identity.systemKey(), "unknown", identity.sessionId());
+        sessionRepository.deleteBySystemKeyAndProducerAndSessionId(
+                identity.systemKey(), "unknown", identity.sessionId());
+    }
+
     private Map<String, Object> readProjection(String json) {
         try {
             return objectMapper.readValue(json, PROJECTION_TYPE);
@@ -274,8 +297,8 @@ public class SessionMaterializer {
         private String intent;
         private String agentPath;
         private Double confidence;
-        private Long durationMs = 0L;
-        private Integer tokens = 0;
+        private Long durationMs;
+        private Integer tokens;
         private String status = "active";
         private String traceId;
         private String graphRunId;

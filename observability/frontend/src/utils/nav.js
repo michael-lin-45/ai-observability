@@ -63,6 +63,8 @@ export function itab(tabKey) {
 /**
  * 打开链路详情（TVD 抽屉）：切到链路追踪页并广播 trace:open（由页面监听打开抽屉）。
  * returnContext 只描述可恢复的来源上下文，不参与 Trace 列表筛选。
+ * T5-D（§N.7.1）：来源会话身份已知时保全三元组（systemKey/producer），
+ * 无身份保持旧 URL 形态（兼容），不注入假身份。
  */
 export function openTraceDetail(traceId, returnContext = null) {
   const params = new URLSearchParams();
@@ -70,15 +72,33 @@ export function openTraceDetail(traceId, returnContext = null) {
   if (returnContext?.returnTo === 'session' && returnContext.sessionId) {
     params.set('returnTo', 'session');
     params.set('returnSessionId', returnContext.sessionId);
+    if (returnContext.systemKey && returnContext.producer) {
+      params.set('returnSystemKey', returnContext.systemKey);
+      params.set('returnProducer', returnContext.producer);
+    }
   }
   emit('trace:open', { traceId, returnContext });
   sw(`/trace?${params.toString()}`);
 }
 
-/** 打开会话回放 */
-export function openSessionReplay(sessionId) {
-  emit('session:replay', { sessionId });
-  sw('/session');
+/**
+ * 打开会话回放。T5-D（§N.7.1）：身份已知时随事件传递三元组，
+ * URL 也是身份载体，目标页面未挂载时不能只依赖瞬时事件。
+ */
+export function openSessionReplay(sessionId, identity = null) {
+  const detail = { sessionId };
+  if (identity?.systemKey && identity?.producer) {
+    detail.systemKey = identity.systemKey;
+    detail.producer = identity.producer;
+  }
+  emit('session:replay', detail);
+  const params = new URLSearchParams();
+  params.set(detail.systemKey ? 'sessionId' : 'restoreSessionId', sessionId);
+  if (detail.systemKey) {
+    params.set('systemKey', detail.systemKey);
+    params.set('producer', detail.producer);
+  }
+  sw(`/session?${params.toString()}`);
 }
 
 export default {

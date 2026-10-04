@@ -48,8 +48,8 @@ class SatisfactionServiceAnswerFeedbackTest {
 
     @Test
     void answerFeedbackIsPersistedWithoutMutatingSessionSatisfaction() {
-        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
-        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
+        Session session = Session.builder().sessionId("s-1").systemKey("mbank-demo").producer("mobile-ai-bank-agent").userId("user-1").build();
+        when(sessionRepository.findBySessionIdIn(List.of("s-1"))).thenReturn(List.of(session));
         when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-1", "a-1"))
                 .thenReturn(List.of(presented("s-1", "a-1", PRESENTED_USER_HASH)));
         when(answerFeedbackRepository.findByAnswerIdAndUserIdHash(eq("a-1"), any()))
@@ -71,7 +71,7 @@ class SatisfactionServiceAnswerFeedbackTest {
 
     @Test
     void sameAnswerAndUserIsUpdatedIdempotently() {
-        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
+        Session session = Session.builder().sessionId("s-1").systemKey("mbank-demo").producer("mobile-ai-bank-agent").userId("user-1").build();
         AnswerFeedback existing = AnswerFeedback.builder()
                 .sessionId("s-1")
                 .answerId("a-1")
@@ -79,7 +79,7 @@ class SatisfactionServiceAnswerFeedbackTest {
                 .rating("satisfied")
                 .reason("old")
                 .build();
-        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
+        when(sessionRepository.findBySessionIdIn(List.of("s-1"))).thenReturn(List.of(session));
         when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-1", "a-1"))
                 .thenReturn(List.of(presented("s-1", "a-1", existing.getUserIdHash())));
         when(answerFeedbackRepository.findByAnswerIdAndUserIdHash(eq("a-1"), any()))
@@ -108,7 +108,7 @@ class SatisfactionServiceAnswerFeedbackTest {
     @Test
     void presentedAnswerAcceptsFeedbackBeforeSessionProjectionExists() {
         AnswerPresented presented = presented("s-late", "a-1", PRESENTED_USER_HASH);
-        when(sessionRepository.findBySessionId("s-late")).thenReturn(Optional.empty());
+        when(sessionRepository.findBySessionIdIn(List.of("s-late"))).thenReturn(List.of());
         when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-late", "a-1"))
                 .thenReturn(List.of(presented));
         when(answerFeedbackRepository.findByAnswerIdAndUserIdHash("a-1", PRESENTED_USER_HASH))
@@ -125,7 +125,7 @@ class SatisfactionServiceAnswerFeedbackTest {
     @Test
     void missingMessageIdKeepsLegacySessionScope() {
         Session session = Session.builder().sessionId("s-1").userId("user-1").build();
-        when(sessionRepository.findBySessionId("s-1")).thenReturn(Optional.of(session));
+        when(sessionRepository.findBySystemKeyAndProducerAndSessionId("mbank-demo", "mobile-ai-bank-agent", "s-1")).thenReturn(Optional.of(session));
 
         assertThat(service.submitSatisfaction("s-1", null, "neutral", "session reason")).isTrue();
 

@@ -41,8 +41,7 @@ class SessionServiceSystemScopeTest {
     @BeforeEach
     void seedOneSessionPerSystem() {
         sessionService = new SessionService(sessionRepository, sessionTurnRepository,
-                org.mockito.Mockito.mock(com.observability.repository.SpanRepository.class),
-                org.mockito.Mockito.mock(com.observability.service.RedisMetricsService.class));
+                org.mockito.Mockito.mock(com.observability.repository.SpanRepository.class));
         sessionRepository.deleteAll();
         sessionRepository.saveAndFlush(session("mbank-demo", "producer-a", "sess-shared", "手机银行"));
         sessionRepository.saveAndFlush(session("openjiuwen", "producer-b", "sess-other", "七仓"));
@@ -84,13 +83,13 @@ class SessionServiceSystemScopeTest {
 
     @Test
     void aSessionOutsideTheGrantAndAMissingSessionBothReadAsNotFound() {
-        SessionService.SessionDetailAccess denied = sessionService.findSessionDetailForRead(
-                "sess-other", new SystemQueryScope(null, Set.of("mbank-demo")));
-        SessionService.SessionDetailAccess missing = sessionService.findSessionDetailForRead(
-                "no-such-session", new SystemQueryScope(null, Set.of("mbank-demo")));
+        SessionService.SessionDetailResolution denied = sessionService.resolveSessionForRead(
+                "sess-other", null, null, new SystemQueryScope(null, Set.of("mbank-demo")));
+        SessionService.SessionDetailResolution missing = sessionService.resolveSessionForRead(
+                "no-such-session", null, null, new SystemQueryScope(null, Set.of("mbank-demo")));
 
-        assertThat(denied.isFound()).isFalse();
-        assertThat(missing.isFound()).isFalse();
+        assertThat(denied.status()).isEqualTo(SessionService.SessionResolutionStatus.NOT_FOUND);
+        assertThat(missing.status()).isEqualTo(SessionService.SessionResolutionStatus.NOT_FOUND);
         // 只有真的存在但不可读时才有可归因的被拒系统；不存在没有归属可记。
         assertThat(denied.deniedSystemKey()).isEqualTo("openjiuwen");
         assertThat(missing.deniedSystemKey()).isNull();
@@ -98,13 +97,13 @@ class SessionServiceSystemScopeTest {
 
     @Test
     void aSessionInsideTheGrantIsStillReadable() {
-        SessionService.SessionDetailAccess found = sessionService.findSessionDetailForRead(
-                "sess-shared", new SystemQueryScope(null, Set.of("mbank-demo")));
+        SessionService.SessionDetailResolution found = sessionService.resolveSessionForRead(
+                "sess-shared", null, null, new SystemQueryScope(null, Set.of("mbank-demo")));
 
-        assertThat(found.isFound()).isTrue();
+        assertThat(found.status()).isEqualTo(SessionService.SessionResolutionStatus.FOUND);
         assertThat(found.detail()).isNotNull();
         assertThat(found.detail().get("sessionId")).isEqualTo("sess-shared");
-        assertThat(found.ambiguous()).isFalse();
+        assertThat(found.candidates()).isEmpty();
     }
 
     /**
@@ -118,10 +117,11 @@ class SessionServiceSystemScopeTest {
         sessionTurnRepository.saveAndFlush(turn("mbank-demo", "producer-a", "sess-shared", 1));
         sessionTurnRepository.saveAndFlush(turn("openjiuwen", "producer-c", "sess-shared", 2));
 
-        SessionService.SessionDetailAccess found = sessionService.findSessionDetailForRead(
-                "sess-shared", new SystemQueryScope(null, Set.of("mbank-demo")));
+        // 授权只有 mbank-demo：撞号行在授权内唯一命中，仍走 FOUND 详情
+        SessionService.SessionDetailResolution found = sessionService.resolveSessionForRead(
+                "sess-shared", null, null, new SystemQueryScope(null, Set.of("mbank-demo")));
 
-        assertThat(found.isFound()).isTrue();
+        assertThat(found.status()).isEqualTo(SessionService.SessionResolutionStatus.FOUND);
         assertThat(found.detail().get("systemKey")).isEqualTo("mbank-demo");
         // 轮次按复合身份取：撞号时不得把 openjiuwen 的第 2 轮并进 mbank 的回放里。
         assertThat(turnNumbers(found.detail())).containsExactly(1);

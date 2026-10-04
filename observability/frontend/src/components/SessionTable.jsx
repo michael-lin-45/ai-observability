@@ -4,11 +4,11 @@ import { formatBeijingTime } from '../utils/time';
 /**
  * SessionTable — 会话列表表格
  *
- * 列: Session ID · User ID · 渠道 · 时间 · 时长 · 轮次 · 意图 · 执行智能体(→分隔) · Token · 会话状态 · 操作
+ * 列: Session ID · User ID · 渠道 · 归属(systemKey/producer) · 时间 · 时长 · 轮次 · 执行智能体(→分隔) · Token · 会话状态 · 操作
  *
  * Props:
  * - sessions: 会话数组
- * - onViewSession: (session) => void 查看回放回调
+ * - onViewSession: (session) => void 查看回放回调（整行，含 systemKey/producer 三元组）
  * - loading: boolean
  */
 const STATUS_META = {
@@ -79,22 +79,24 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
     <div style={{ overflowX: 'hidden', width: '100%' }}>
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
         <colgroup>
-          <col style={{ width: '16%' }} />
           <col style={{ width: '14%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '8%' }} />
+          <col style={{ width: '11%' }} />
           <col style={{ width: '6%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '5%' }} />
-          <col style={{ width: '8%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '12%' }} />
           <col style={{ width: '7%' }} />
+          <col style={{ width: '5%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '5%' }} />
+          <col style={{ width: '7%' }} />
+          <col style={{ width: '8%' }} />
         </colgroup>
         <thead>
           <tr>
             <th style={TH_STYLE}>Session ID</th>
             <th style={TH_STYLE}>User ID</th>
             <th style={TH_STYLE}>渠道</th>
+            <th style={TH_STYLE}>归属</th>
             <th style={TH_STYLE}>时间</th>
             <th style={TH_STYLE}>时长</th>
             <th style={TH_STYLE}>轮次</th>
@@ -107,7 +109,7 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
         <tbody>
           {sessions.map((s) => (
             <tr
-              key={s.sessionId}
+              key={JSON.stringify([s.systemKey ?? null, s.producer ?? null, s.sessionId])}
               style={{ cursor: 'pointer' }}
               onMouseEnter={(e) => { e.currentTarget.style.background = '#fafafa'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
@@ -124,6 +126,32 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
                 <span style={MONO_STYLE}>{cellText(s.userId)}</span>
               </td>
               <td style={TD_STYLE}>{cellText(s.channel)}</td>
+              <td style={TD_STYLE} title={s.systemKey ? `${s.systemKey} / ${s.producer || ''}`.trim() : undefined}>
+                <span
+                  data-testid="session-attribution"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}
+                >
+                  {s.systemKey ? (
+                    <span style={MONO_STYLE}>{s.systemKey}</span>
+                  ) : '-'}
+                  {s.systemKey && s.producer ? (
+                    <span
+                      title={s.producer}
+                      style={{
+                        padding: '1px 6px',
+                        borderRadius: 4,
+                        fontSize: 11,
+                        whiteSpace: 'nowrap',
+                        background: '#f6ffed',
+                        color: '#389e0d',
+                        border: '1px solid #b7eb8f',
+                      }}
+                    >
+                      {s.producer}
+                    </span>
+                  ) : null}
+                </span>
+              </td>
               <td style={TD_STYLE}>{formatBeijingTime(s.time) || '-'}</td>
               <td style={TD_STYLE}>{formatDuration(s.duration)}</td>
               <td style={{ ...TD_STYLE, fontFamily: MONO_STYLE.fontFamily }}>{s.rounds ?? '-'}</td>

@@ -15,6 +15,12 @@ const trace = {
   statusCode: 'OK',
 };
 
+test('跨系统列表每行可辨真实system归属，不增加表宽', () => {
+  const { container } = render(<TraceTable traces={[{ ...trace, systemKey: 'crm' }]} onViewDetail={() => {}} />);
+  expect(screen.getByLabelText('系统归属：crm')).toHaveTextContent('crm');
+  expect(container.querySelectorAll('col')).toHaveLength(11);
+});
+
 test('column widths fit the table and preserve complete time/status/action affordances', () => {
   const { container } = render(
     <TraceTable traces={[trace]} onViewDetail={() => {}} loading={false} />,

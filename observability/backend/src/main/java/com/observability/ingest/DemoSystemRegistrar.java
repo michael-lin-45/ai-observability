@@ -1,6 +1,7 @@
 package com.observability.ingest;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,15 +23,25 @@ public class DemoSystemRegistrar {
 
     public static final String DEMO_SYSTEM_KEY = "mbank-demo";
 
+    /**
+     * The producer this application itself emits session events under. Its mapping to the demo
+     * system is trusted knowledge, not a guess — registered only when missing, never overwritten
+     * (design §N.5 L-6e).
+     */
+    public static final String TRUSTED_DEMO_PRODUCER = "mobile-ai-bank-agent";
+
     private static final String DEMO_DISPLAY_NAME = "手机银行演示系统";
 
     /** The pre-multi-system catalogue equivalence profile; not a framework profile. */
     private static final String DEMO_MAPPING_PROFILE = "legacy-default-v1";
 
     private final ObsSystemRepository systemRepository;
+    private final ObsSystemProducerRepository producerRepository;
 
-    public DemoSystemRegistrar(ObsSystemRepository systemRepository) {
+    public DemoSystemRegistrar(ObsSystemRepository systemRepository,
+                               ObsSystemProducerRepository producerRepository) {
         this.systemRepository = systemRepository;
+        this.producerRepository = producerRepository;
     }
 
     /** Runs before scope seeding, which orders itself at lowest precedence on purpose. */
@@ -45,20 +56,49 @@ public class DemoSystemRegistrar {
 
     @Transactional
     public int registerDemoSystems() {
-        if (systemRepository.existsById(DEMO_SYSTEM_KEY)) {
-            return 0;
+        int registered = 0;
+        if (!systemRepository.existsById(DEMO_SYSTEM_KEY)) {
+            Instant now = Instant.now();
+            ObsSystem system = new ObsSystem();
+            system.setSystemKey(DEMO_SYSTEM_KEY);
+            system.setDisplayName(DEMO_DISPLAY_NAME);
+            system.setStatus("ACTIVE");
+            system.setMappingProfile(DEMO_MAPPING_PROFILE);
+            system.setResourceServiceNames("[]");
+            system.setDeploymentEnvironment("demo");
+            system.setCreatedAt(now);
+            system.setUpdatedAt(now);
+            systemRepository.saveAndFlush(system);
+            registered = 1;
         }
-        Instant now = Instant.now();
-        ObsSystem system = new ObsSystem();
-        system.setSystemKey(DEMO_SYSTEM_KEY);
-        system.setDisplayName(DEMO_DISPLAY_NAME);
-        system.setStatus("ACTIVE");
-        system.setMappingProfile(DEMO_MAPPING_PROFILE);
-        system.setResourceServiceNames("[]");
-        system.setDeploymentEnvironment("demo");
-        system.setCreatedAt(now);
-        system.setUpdatedAt(now);
-        systemRepository.saveAndFlush(system);
-        return 1;
+        registerTrustedProducerMapping();
+        return registered;
+    }
+
+    /**
+     * Registers {@code mobile-ai-bank-agent → mbank-demo} only when missing. A producer already
+     * mapped to another system must be adjudicated by an operator — startup fails instead of
+     * silently remapping it (design §N.5 L-6e). An existing mapping to the demo system is kept
+     * as-is; resource service names are never invented here.
+     */
+    private void registerTrustedProducerMapping() {
+        Optional<ObsSystemProducer> existing = producerRepository.findById(TRUSTED_DEMO_PRODUCER);
+        if (existing.isPresent()) {
+            ObsSystemProducer mapping = existing.get();
+            if (!DEMO_SYSTEM_KEY.equals(mapping.getSystemKey())) {
+                throw new IllegalStateException("producer '" + TRUSTED_DEMO_PRODUCER
+                        + "' is already mapped to system '" + mapping.getSystemKey()
+                        + "': refusing to overwrite — adjudicate the producer registration"
+                        + " explicitly instead of re-guessing (design §N.5 L-6e)");
+            }
+            return;
+        }
+        ObsSystemProducer mapping = new ObsSystemProducer();
+        mapping.setProducer(TRUSTED_DEMO_PRODUCER);
+        mapping.setSystemKey(DEMO_SYSTEM_KEY);
+        mapping.setCreatedAt(Instant.now());
+        producerRepository.saveAndFlush(mapping);
+        LOGGER.info("trusted demo producer registered in obs_system_producer: producer={}",
+                TRUSTED_DEMO_PRODUCER);
     }
 }

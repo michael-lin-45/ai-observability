@@ -11,7 +11,7 @@ import { useAuth } from './AuthContext';
 import {
   currentBasename,
   getFirstAccessibleRoute,
-  sanitizeReturnPath,
+  sanitizeReturnTarget,
 } from './permissionModel';
 import { ROUTE_MANIFEST } from './routeManifest';
 
@@ -56,7 +56,12 @@ export default function AuthRoot() {
     if (location.pathname === '/login') {
       return <LoginPage />;
     }
-    const returnTo = sanitizeReturnPath(location.pathname, currentBasename(), '/dashboard');
+    // T5-D（§N.10.1 规则6）：返回地址保全白名单身份 query，不能只取 pathname 丢身份
+    const returnTo = sanitizeReturnTarget(
+      `${location.pathname}${location.search}`,
+      currentBasename(),
+      '/dashboard',
+    );
     return <Navigate to={`/login?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   }
 

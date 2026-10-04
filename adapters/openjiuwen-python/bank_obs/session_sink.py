@@ -183,11 +183,33 @@ class SessionSink:
         body = build_event(self._cfg, event_type, ctx, turn_id, span, self._next_sequence(_session_id(ctx)))
         inserted = self._enqueue(body)
         if inserted:
+            self._emit_boundary_log(body, span)
             if self._worker is None:
                 self.retry_pending(force=True, limit=1)
             else:
                 self._wake.set()
         return body
+
+    def _emit_boundary_log(self, body: dict, span: Any) -> None:
+        """Best-effort source log; the durable event, never telemetry, is truth."""
+        if not self._cfg.otel_enabled:
+            return
+        try:
+            from opentelemetry import _logs, trace
+            from opentelemetry._logs import SeverityNumber
+            context = trace.set_span_in_context(span) if span is not None else None
+            _logs.get_logger('bank_obs.lifecycle').emit(
+                context=context, body=body['event_type'],
+                severity_number=SeverityNumber.INFO, severity_text='INFO',
+                attributes={
+                    'session.id': body['session_id'], 'turn.id': body['turn_id'],
+                    'event.id': body['event_id'], 'event.type': body['event_type'],
+                    'producer': body['producer'],
+                },
+            )
+        except Exception:
+            # Export/import failures must not undo or suppress source delivery.
+            pass
 
     def _next_sequence(self, session_id: str) -> int:
         with self._lock:
@@ -409,17 +431,19 @@ def _session_id(ctx: Any) -> str:
     getter = getattr(session, "get_session_id", None)
     if callable(getter):
         session_id = getter()
-        if session_id:
-            return str(session_id)
+        if session_id is not None and str(session_id).strip():
+            return str(session_id).strip()
     session_id = getattr(ctx, "session_id", None)
-    if session_id:
-        return str(session_id)
+    if session_id is not None and str(session_id).strip():
+        return str(session_id).strip()
     inputs = getattr(ctx, "inputs", None)
     if isinstance(inputs, Mapping):
         session_id = inputs.get("conversation_id") or inputs.get("session_id")
     else:
         session_id = getattr(inputs, "conversation_id", None) or getattr(inputs, "session_id", None)
-    return str(session_id or "unknown-session")
+    if session_id is None or not str(session_id).strip():
+        raise ValueError("SESSION_ID_REQUIRED")
+    return str(session_id).strip()
 
 
 def _trace_id(span: Any) -> str | None:
@@ -464,6 +488,8 @@ def _projection(ctx: Any) -> dict:
             extra = getattr(run_context, "extra", None)
         if isinstance(extra, Mapping):
             raw = extra.get("bank_obs.safe_projection") or extra.get("safe_projection")
+    if not isinstance(raw, Mapping) or not raw:
+        raw = _projection_from_source(ctx, inputs)
     if not isinstance(raw, Mapping):
         return {}
     kept = {}
@@ -475,3 +501,26 @@ def _projection(ctx: Any) -> dict:
             text = text[:512]
         kept[key] = text
     return kept
+
+
+def _projection_from_source(ctx: Any, inputs: Any) -> dict:
+    """Copy fields the source actually carried. Missing numbers stay absent, never 0."""
+    derived = {}
+    query = _named(inputs, "query") or _named(ctx, "query")
+    if query:
+        derived["input_summary"] = query
+    result = _named(inputs, "result") or _named(ctx, "result")
+    if isinstance(result, Mapping):
+        result = result.get("content") or result.get("output")
+    if result:
+        derived["output_summary"] = result
+    channel = _named(inputs, "channel") or _named(ctx, "channel")
+    if channel:
+        derived["channel"] = channel
+    return derived
+
+
+def _named(source: Any, name: str) -> Any:
+    if isinstance(source, Mapping):
+        return source.get(name)
+    return getattr(source, name, None)

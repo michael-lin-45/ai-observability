@@ -3,11 +3,13 @@
 **配套**：设计 `57`（总体）· 计划 `docs/plans/…-20260922.md` T1-T4 · 前置 `55`/`56`（T0）
 
 > ★**2026-09-29 前向注**：本批（`71 v2.2` / `72 v1.14`）为 **Studio 一期后端轨 A 探针**裁决，**不触及本文任一接口/落点/阈值**。仅一处需知：涉及「上游观测应用与我方关系」的表述，**唯一口径见 `71 §3.6`**（有限交集 + 数据源/治理面/查询合同不同），**不得单独引用『数据面不重叠』或『数据面零交集』**。
+>
+> ★**2026-10-03 前向注（v1.2）**：社区文档/版本复核结论见 `57 v1.2`（LCD-9～11）。对本文的影响仅三处：① §A0 版本锁维持 1.2.9/0.13.0/1.6.4 不变，0.14.x 升级走独立探针（`57 §9 LC-Q5`）；② §B `alias_groups` 的新旧键双写是**长期机制**（semconv `gen_ai.*` 全 Development、独立仓演进，`57 §8 LC10`）；③ `RUN-004` TTFT 维持 `NOT_IMPLEMENTED`（semconv 虽已定义 `gen_ai.client.operation.time_to_first_chunk`，但锁定版 langsmith 未导出）。**不触及本文任一接口/落点/阈值**。
 
 | 项 | 值 |
 |---|---|
 | 文档类型 | 开发详细设计（代码级） |
-| 版本 | v1.1 / 2026-09-22 |
+| 版本 | v1.2 / 2026-09-22（v1.2 修订 2026-10-03，社区文档/版本复核） |
 | 施工位置 | 新目录 `adapters/langchain-py/`、`demo/credit-mall-langchain/` + `observability/otel-collector/` + 前端 `tvdModel.js` / `InspectorPanel.jsx` / `SessionViewerPage.jsx` + `TraceQueryService.normalizeSpanKind` + `recording-rules.yml` |
 | 不动 | `src/main/java/com/mobileagent/**` 手机银行业务侧不动。平台侧只改 §D 列出的共享判定，不新增框架专有指标名常量 |
 | 证据口径 | LangChain 系结论出自官方文档 + PyPI wheel 解包（langgraph 1.2.9 / langsmith 0.9.8、0.13.0 / langchain-core 1.6.4），**行号为 wheel 内路径**，施工首日以锁定的 `requirements.lock` 复核 |
@@ -147,8 +149,8 @@ requires_versions: {langgraph: ">=1.2,<2", langsmith: ">=0.9", langchain_core: "
 source_namespace:
   strip_prefixes: ["langsmith.metadata.", "langsmith.span.", "langsmith.trace."]
   alias_groups:
-    provider: [gen_ai.provider.name, gen_ai.system]          # LangSmith 仍写 deprecated 旧键
-    model:    [gen_ai.request.model, gen_ai.response.model]
+    provider: [gen_ai.provider.name, gen_ai.system]          # LangSmith 仍写 deprecated 旧键；双写是长期机制（57 §8 LC10：semconv gen_ai.* 全 Development 且迁独立仓 semantic-conventions-genai，operation.name 枚举 9→18、total_tokens 拟移除——新键落地时此处同步加新键，旧键不得删）
+    model:    [gen_ai.request.model, gen_ai.response.model]  # 同上：response.model 为旧键，双写保留
     session:  {from: langsmith.metadata.session_id, reject: [langsmith.trace.session_id]}   # LC3 硬拒
     user:     [langsmith.metadata.user_id]
     turn:     [langsmith.metadata.turn_id]
@@ -276,3 +278,6 @@ service:
 | DD-L9 | `AGT-020/021/022` 不在 96 条目录，写入 profile 会导致启动失败 | `langchain-v1` 不引用这三项。MET-08 标阻塞，不用别的 ID 顶替 | 未批复目录前保持 |
 | DD-L10 | 锁定 `langgraph==1.2.9` 的真实图 JSON 只有 `conditional=true`，不保留原 `path_map`；原 `StateGraph(dict)` 在 `Send` 并发与拓扑展开时报 `INVALID_CONCURRENT_GRAPH_UPDATE`，无 checkpointer 无法恢复 HITL | `graph_app.py` 改为字段级 `TypedDict` + `Annotated` reducer，子图仅输出权益字段并启用 `InMemorySaver`；`TopologyReporter.report_app` 接显式发布路由清单并逐边核对。`test_live_langgraph.py` 在锁定依赖下验证，结果只属于本地 SDK/port 层，不代表 graph_topology DB/UI 通过 | 本地修复已验；平台 E2E 待验 |
 | DD-L11 | 原 SessionSink 缺业务 `metadata.session_id` 时发字面 `UNKNOWN`，不同无身份会话可能被误合并 | 拒发并记告警；继续拒绝 `langsmith.trace.session_id`（project），不推断替代键。现有 SES-02 离线契约更新，平台拒收/台账与查询仍待真实链路验证 | 本地修复已验；平台 E2E 待验 |
+| DD-L12 | 2026-10-03 复核：langsmith 0.14.x 起 prompt/completion 序列化改为 JSON 字符串、修复 tool_call_id，锁定版 0.13.0 的正则掩码与 `value_formats` 在 0.14 下行为未验 | 版本锁不变；升级探针（LC-Q5）须新增"0.14 序列化兼容"专项用例（掩码正则对 JSON 字符串仍命中、瀑布属性解析不破）后再批 | 挂账（探针时验） |
+| DD-L13 | 2026-10-03 复核：semconv `gen_ai.operation.name` 枚举从 9 扩到 18、`gen_ai.usage.total_tokens` 拟移除，未来 profile 双写范围需同步扩 | 按 LC10 纪律：只加不改删；每次三包升级同步重跑 MAP 组全量回归（测试方案 MAP-LC-*），新枚举值只登记不映射（未入目录前走 UNMAPPED 台账） | 挂账（随升级） |
+| DD-L14 | 2026-10-03 复核：LangGraph 1.2.11+ 新增 `trace_policy` 统一采样配置，与本文 `sampling_rate`（环境变量自设）存在职责重叠 | 二期不接（锁定 1.2.9 无此配置）；若升级后接，须保证 `trace_policy` 与 `LANGSMITH_TRACING_SAMPLING_RATE` 单一来源，禁止双处设值漂移 | 已登记 |

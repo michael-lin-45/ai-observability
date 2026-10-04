@@ -41,7 +41,7 @@ class MetricRejectionControllerTest {
         // The fixture declares its own authorization range: the ledger read is scoped server-side,
         // so an account that is granted nothing would (correctly) see nothing here.
         SystemScopeService scopeService = mock(SystemScopeService.class);
-        when(scopeService.visibleSystemKeys((CurrentUserPrincipal) any())).thenReturn(Set.of("jiuwen"));
+        com.observability.security.ScopeBoundaryFixture.grant(scopeService, "jiuwen");
 
         MetricRejectionLedger ledger = new MetricRejectionLedger(repository, 2048);
         ledger.record("jiuwen", "openjiuwen.future.customer_payload", "UNCLASSIFIED_KEY", null);

@@ -1,7 +1,13 @@
 package com.observability.insight;
 
 import com.observability.dto.ApiResponse;
+import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.ScopedReadResponse;
+import com.observability.security.SystemQueryScope;
+import com.observability.security.SystemScopeService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * AI 洞察 v2 只读快照接口（设计 39 §4.1）。
+ * AI 洞察 v2 只读快照接口（设计 39 §4.1；B1-R03 范围贯穿）。
  *
  * | 方法 | 路径 | 说明 |
  * |---|---|---|
@@ -30,6 +36,12 @@ import java.util.Map;
  *   页面完成逐 Tab 对账后再停止调用（设计 §4.1 明确要求）。
  * ★ 读接口（overview/tabs）**只读**；唯一会落库的是 `audit`，且只落审计表，
  *   不改动任何被观测数据（设计 §6 第 4 步）。
+ *
+ * ★ B1-R03：查询范围一律服务端解析 —— `systemKey` 参数与登录身份只允许**收窄**
+ *   授权集合，绝不允许扩到未授权系统。范围上下文（applied 集合/指纹/授权版本）
+ *   在 try 块外解析：零 scope 抛 {@link AccessDeniedException} 穿透到
+ *   ExceptionTranslationFilter → 403 + 安全审计，绝不落入泛型 catch 被吞成 500。
+ *   猜他域 snapshotId / 越权留痕与「不存在」同形 404（{@link InsightObjectNotFoundException}）。
  */
 @RestController
 @RequestMapping("/api/v1/ai/insights/v2")
@@ -39,21 +51,32 @@ public class InsightSnapshotController {
     private final InsightSnapshotService snapshots;
     private final InsightRuleRegistry rules;
     private final InsightAuditService audit;
+    private final SystemScopeService systemScopeService;
 
     public InsightSnapshotController(InsightSnapshotService snapshots,
                                     InsightRuleRegistry rules,
-                                    InsightAuditService audit) {
+                                    InsightAuditService audit,
+                                    SystemScopeService systemScopeService) {
         this.snapshots = snapshots;
         this.rules = rules;
         this.audit = audit;
+        this.systemScopeService = systemScopeService;
+    }
+
+    /** 服务端真值范围：收窄集合 + 授权全集修订号（撤权/扩授后旧快照结构性失效）。 */
+    private InsightScopeContext scopeContext(String systemKey, CurrentUserPrincipal principal) {
+        return InsightScopeContext.resolve(systemScopeService, systemKey, principal);
     }
 
     @GetMapping("/overview")
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> overview(
-            @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range) {
+            @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range,
+            @RequestParam(name = "systemKey", required = false) String systemKey,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        InsightScopeContext scope = scopeContext(systemKey, principal);
         try {
-            return ApiResponse.ok(snapshots.build(range).toMap());
+            return ApiResponse.ok(snapshots.build(range, scope).toMap());
         } catch (IllegalArgumentException exception) {
             return ApiResponse.error(400, exception.getMessage());
         } catch (Exception exception) {
@@ -67,9 +90,15 @@ public class InsightSnapshotController {
     public ApiResponse<Map<String, Object>> tab(
             @PathVariable String tabKey,
             @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range,
-            @RequestParam(name = "snapshotId", required = false) String snapshotId) {
+            @RequestParam(name = "snapshotId", required = false) String snapshotId,
+            @RequestParam(name = "systemKey", required = false) String systemKey,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        InsightScopeContext scope = scopeContext(systemKey, principal);
         try {
-            return ApiResponse.ok(snapshots.tab(range, tabKey, snapshotId));
+            return ApiResponse.ok(snapshots.tab(range, tabKey, snapshotId, scope));
+        } catch (InsightObjectNotFoundException exception) {
+            // 他域/撤权后不可见的 snapshotId：与「不存在」同形 404
+            return ApiResponse.error(404, "Insight snapshot not found");
         } catch (IllegalArgumentException exception) {
             return ApiResponse.error(400, exception.getMessage());
         } catch (Exception exception) {
@@ -82,11 +111,15 @@ public class InsightSnapshotController {
     @PostMapping("/refresh")
     @PreAuthorize("hasAuthority('OBS_INSIGHT_ACTION')")
     public ApiResponse<Map<String, Object>> refresh(
-            @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range) {
+            @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range,
+            @RequestParam(name = "systemKey", required = false) String systemKey,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        InsightScopeContext scope = scopeContext(systemKey, principal);
         try {
             // ★ 必须走 buildFresh：refresh 的语义是「现在就重扫目录」，
             //   走普通 build 会在缓存未过期时直接回上次的结果 —— 页面上按了「刷新洞察」却什么都没变。
-            InsightSnapshot snapshot = snapshots.buildFresh(range);
+            //   失效只作用于**当前范围**的缓存条目，其它范围的快照不受影响（B1-R03）。
+            InsightSnapshot snapshot = snapshots.buildFresh(range, scope);
             LinkedHashMap<String, Object> body = new LinkedHashMap<>(snapshot.toMap());
             body.put("refreshed", true);
             return ApiResponse.ok(body);
@@ -104,12 +137,18 @@ public class InsightSnapshotController {
      * ★ 存在的理由：`scanCount` 是「overview + 七个 Tab 是否真的共用一份快照」的
      *   **运行时**可观测量。单测里的 mock 调用计数只在被测代码路径上有效；
      *   一旦有人新写一个 Tab 绕过 `build()` 直接扫目录，单测照样绿、线上扫描次数翻倍。
+     *
+     * ★ B1-R03：诊断只暴露**当前范围**的缓存条目（keys/keyCount 按范围过滤），
+     *   不得借缓存键清单窥见他域用户正在看什么。
      */
     @GetMapping("/cache")
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
-    public ApiResponse<Map<String, Object>> cache() {
+    public ApiResponse<Map<String, Object>> cache(
+            @RequestParam(name = "systemKey", required = false) String systemKey,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        InsightScopeContext scope = scopeContext(systemKey, principal);
         try {
-            return ApiResponse.ok(snapshots.cacheStats());
+            return ApiResponse.ok(snapshots.cacheStats(scope));
         } catch (Exception exception) {
             log.warn("[InsightSnapshot] cache stats failed errorType={}", exception.getClass().getSimpleName());
             return ApiResponse.error(500, "Failed to read insight snapshot cache stats");
@@ -144,12 +183,25 @@ public class InsightSnapshotController {
         return ApiResponse.ok(body);
     }
 
-    /** 追加一条人工处置留痕。★ 不执行任何动作，只写审计表（设计 §6 第 4 步）。 */
+    /**
+     * 追加一条人工处置留痕。★ 不执行任何动作，只写审计表（设计 §6 第 4 步）。
+     *
+     * ★ B1-R03 审计合同：范围由服务端从快照/授权集合解析（客户端 body 不得指定）；
+     *   actor 一律取认证主体，不信任 body 里的 actor 字段；零 scope → 403 且**零写**；
+     *   猜他域 snapshotId / 幂等 eventId 命中他域既有行 → 同形 404 零写。
+     */
     @PostMapping("/audit")
     @PreAuthorize("hasAuthority('OBS_INSIGHT_ACTION')")
-    public ApiResponse<Map<String, Object>> recordAudit(@RequestBody InsightAuditRequest request) {
+    public ApiResponse<Map<String, Object>> recordAudit(
+            @RequestBody InsightAuditRequest request,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
         try {
-            return ApiResponse.ok(audit.record(request));
+            return ApiResponse.ok(audit.record(request, principal));
+        } catch (AccessDeniedException exception) {
+            // 服务内部解析范围时拒绝：必须穿透到 filter 链 → 403 + 安全审计，不得吞成 500
+            throw exception;
+        } catch (InsightObjectNotFoundException exception) {
+            return ApiResponse.error(404, "Insight object not found");
         } catch (IllegalArgumentException exception) {
             return ApiResponse.error(400, exception.getMessage());
         } catch (Exception exception) {
@@ -158,12 +210,16 @@ public class InsightSnapshotController {
         }
     }
 
+    /** 单条命中的留痕时间线；他域 finding 与「不存在」同形（空时间线），不回他域任何行。 */
     @GetMapping("/audit")
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> auditTimeline(
-            @RequestParam(name = "findingId") String findingId) {
+            @RequestParam(name = "findingId") String findingId,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
         try {
-            return ApiResponse.ok(audit.timeline(findingId));
+            return ApiResponse.ok(audit.timeline(findingId, principal));
+        } catch (AccessDeniedException exception) {
+            throw exception;
         } catch (IllegalArgumentException exception) {
             return ApiResponse.error(400, exception.getMessage());
         } catch (Exception exception) {
@@ -172,11 +228,15 @@ public class InsightSnapshotController {
         }
     }
 
+    /** 最近操作留痕（运维视图）；只回当前授权可见的行，旧行范围未知（UNKNOWN）仅 SUPER_ADMIN 可见。 */
     @GetMapping("/audit/recent")
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
-    public ApiResponse<Map<String, Object>> recentAudits() {
+    public ApiResponse<Map<String, Object>> recentAudits(
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
         try {
-            return ApiResponse.ok(audit.recent());
+            return ApiResponse.ok(audit.recent(principal));
+        } catch (AccessDeniedException exception) {
+            throw exception;
         } catch (Exception exception) {
             log.warn("[InsightAudit] recent failed errorType={}", exception.getClass().getSimpleName());
             return ApiResponse.error(500, "Failed to read recent insight audits");

@@ -140,6 +140,13 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
     List<SpanEntity> findByTraceIdIn(List<String> traceIds);
 
     /**
+     * B1-R03：范围内按 traceId 列表批量查询 —— 人类根因分析（独占时间计算）只读
+     * 授权系统内的 span；他域 trace 与「不存在」同形（空结果）。
+     */
+    List<SpanEntity> findByTraceIdInAndSystemKeyIn(List<String> traceIds,
+                                                   java.util.Collection<String> systemKeys);
+
+    /**
      * 按 traceId 前缀查找（列表精确查询：UI 可能只贴了截断后的 hex）。
      *
      * <p>列表读路径 ⇒ 必须落在授权集合内，否则前缀命中会把越权系统的 traceId 枚举出来。

@@ -121,6 +121,7 @@ class Task7LegacyWriteSecurityIntegrationTest {
         String sessionId = "task7-csat-" + UUID.randomUUID();
         Session replay = sessionRepository.saveAndFlush(Session.builder()
                 .sessionId(sessionId)
+                .systemKey("mbank-demo").producer("mobile-ai-bank-agent")
                 .userId("replay-user")
                 .channel("web")
                 .startTime(Instant.now().minusSeconds(5))
@@ -130,6 +131,8 @@ class Task7LegacyWriteSecurityIntegrationTest {
         long answerBefore = answerFeedbackRepository.count();
 
         AuthUser viewer = createUser("VIEWER");
+        scopeRepository.saveAndFlush(com.observability.model.ObsUserSystemScope.builder()
+                .userId(viewer.getId()).systemKey("mbank-demo").grantedBy("test-controlled-grant").createdAt(Instant.now()).build());
         MockHttpSession viewerSession = login(viewer, password());
         mockMvc.perform(post("/api/v1/ai/satisfaction").session(viewerSession)
                         .contentType("application/json")
@@ -210,6 +213,8 @@ class Task7LegacyWriteSecurityIntegrationTest {
     private AuthUser createUser(String roleCode) {
         return createUser(roleRepository.findByCode(roleCode).orElseThrow());
     }
+
+    @Autowired private com.observability.repository.UserSystemScopeRepository scopeRepository;
 
     private AuthUser createUser(AuthRole role) {
         Instant now = Instant.now();

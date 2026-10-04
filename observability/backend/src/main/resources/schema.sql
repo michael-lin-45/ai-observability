@@ -8,6 +8,23 @@ CREATE TABLE IF NOT EXISTS obs_migration_state (
     completed_at TIMESTAMP,
     evidence_ref VARCHAR(256)
 );
+ALTER TABLE obs_migration_state ADD COLUMN IF NOT EXISTS backup_captured BOOLEAN;
+ALTER TABLE obs_migration_state ADD COLUMN IF NOT EXISTS frozen_fact_rows BIGINT;
+ALTER TABLE obs_migration_state ADD COLUMN IF NOT EXISTS frozen_fact_max_id BIGINT;
+ALTER TABLE obs_migration_state ADD COLUMN IF NOT EXISTS source_config_hash VARCHAR(64);
+-- B1-R06/R07 §N.1.2：一次性迁移的隔离清单——无可靠出处或歧义的旧行等待人工裁决，
+-- 迁移重跑按 migration_key 覆盖为最新快照；绝不自动指定 Demo、不无条件 UPDATE producer。
+CREATE TABLE IF NOT EXISTS obs_migration_isolation (
+    id BIGINT AUTO_INCREMENT,
+    migration_key VARCHAR(128) NOT NULL,
+    session_id VARCHAR(128) NOT NULL,
+    system_key VARCHAR(64),
+    reason_code VARCHAR(64) NOT NULL,
+    detail VARCHAR(512),
+    created_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_migration_isolation_key ON obs_migration_isolation(migration_key);
 -- 指标聚合表（写入 Schema）
 CREATE TABLE IF NOT EXISTS metrics_agg (
     id BIGINT AUTO_INCREMENT,
@@ -819,7 +836,17 @@ CREATE INDEX IF NOT EXISTS idx_user_system_scope_user ON obs_user_system_scope(u
 ALTER TABLE token_cost ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
-ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+-- B1-R03：洞察审计范围元数据（服务端计算，客户端不可自授）。
+-- system_key 仅在单域（scope_kind=SYSTEM 或 applied 集合恰为 1 个系统）时填值，
+-- 集合场景必须为 NULL，不得冒充单域身份；旧行缺范围 ⇒ scope_kind 为 NULL ⇒ UNKNOWN。
+ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS system_key VARCHAR(64);
+ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS scope_kind VARCHAR(32);
+ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS applied_systems_json CLOB;
+ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS scope_fingerprint VARCHAR(64);
+ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS authorization_version VARCHAR(64);
+-- 旧库曾把 system_key 建成 NOT NULL DEFAULT 'mbank-demo'：集合场景无法存 NULL，
+-- 会把授权集合冒充成 mbank-demo 单域 —— 这里统一放宽为可空（H2 2.x 语法）。
+ALTER TABLE insight_finding_audit ALTER COLUMN system_key SET NULL;
 ALTER TABLE display_config ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 
 ALTER TABLE metric_fact DROP CONSTRAINT IF EXISTS uk_metric_fact_fingerprint;

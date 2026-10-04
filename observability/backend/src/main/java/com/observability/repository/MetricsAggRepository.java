@@ -24,6 +24,13 @@ public interface MetricsAggRepository extends JpaRepository<MetricsAgg, Long> {
             String metricName, Instant from, Instant to);
 
     /**
+     * B1-R03：人类洞察链路的范围查询 —— 只读授权系统集合内的指标行。
+     * 机器路径（realtime 诊断等）继续用上面不带范围的变体，两者不得互换。
+     */
+    List<MetricsAgg> findByMetricNameAndSystemKeyInAndTimestampBetweenOrderByTimestampAsc(
+            String metricName, java.util.Collection<String> systemKeys, Instant from, Instant to);
+
+    /**
      * 查询时间窗口内的所有指标（用于 AI 洞察聚合）
      */
     List<MetricsAgg> findByTimestampBetweenOrderByTimestampAsc(Instant from, Instant to);

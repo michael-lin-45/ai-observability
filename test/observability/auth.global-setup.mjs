@@ -17,7 +17,9 @@ export default async function globalSetup() {
 
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext();
+    const context = await browser.newContext({
+      baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765',
+    });
     const page = await context.newPage();
     const authenticated = await loginAs(page, username, password, { bootstrap: true });
     process.env.OBS_E2E_ADMIN_PASSWORD = authenticated.password;

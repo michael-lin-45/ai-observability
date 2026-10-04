@@ -49,8 +49,7 @@ class SessionServiceListWindowTest {
         SessionService service = new SessionService(
                 sessionRepository,
                 sessionTurnRepository,
-                mock(SpanRepository.class),
-                mock(RedisMetricsService.class));
+                mock(SpanRepository.class));
 
         Map<String, Object> page = service.listSessions(
                 NOW.minus(Duration.ofDays(7)), NOW, null, null, null,
@@ -83,8 +82,7 @@ class SessionServiceListWindowTest {
         SessionService service = new SessionService(
                 sessionRepository,
                 sessionTurnRepository,
-                mock(SpanRepository.class),
-                mock(RedisMetricsService.class));
+                mock(SpanRepository.class));
 
         Map<String, Object> page = service.listSessions(
                 NOW.minus(Duration.ofDays(7)), NOW, null, null, null,

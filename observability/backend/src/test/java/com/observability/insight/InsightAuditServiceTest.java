@@ -1,7 +1,13 @@
 package com.observability.insight;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.model.AuthRole;
+import com.observability.model.AuthUser;
 import com.observability.model.InsightFindingAudit;
 import com.observability.repository.InsightFindingAuditRepository;
+import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.SystemScopeService;
+import com.observability.security.SystemScopeView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -10,27 +16,35 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 人工处置审计用例（设计 39 §6 第 4 步，P3）。
+ * 人工处置审计用例（设计 39 §6 第 4 步，P3；B1-R03 范围收口后适配）。
  *
- * 这里断言的是三条**不变量**，不是某几个具体时刻 —— 服务刻意不注入 `Clock`
- * （见 `InsightAuditService` 类注释：为可注入时间而加第二个构造器，正是 I-26
- * 「单测绿但容器起不来」的翻版）。因此用例只钉「怎么做都不会被破坏」的性质。
+ * 这里断言的是不变量，不是某几个具体时刻 —— 服务刻意不注入 `Clock`。
+ * B1-R03 之后构造器带 4 个依赖（审计仓储 + 授权解析 + 快照缓存 + JSON），
+ * 范围元数据全部由服务端从 mock 的授权集合计算，客户端 body 不参与。
+ * 范围隔离本身（他域 404 / UNKNOWN 行 / 越权快照）由 InsightAuditScopeTest 钉住。
  */
 class InsightAuditServiceTest {
 
+    private static final String AUTHORIZATION_VERSION = "authv-7";
+    private static final List<String> AUTHORIZED = List.of("L1-Manager");
+
     private InsightFindingAuditRepository repository;
+    private SystemScopeService systemScopeService;
     private InsightAuditService service;
+    private CurrentUserPrincipal principal;
 
     @BeforeEach
     void setUp() {
@@ -38,7 +52,26 @@ class InsightAuditServiceTest {
         when(repository.save(any(InsightFindingAudit.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(repository.findByEventId(anyString())).thenReturn(Optional.empty());
-        service = new InsightAuditService(repository);
+
+        systemScopeService = mock(SystemScopeService.class);
+        principal = principal("OBS_ADMIN", "ops-real");
+        when(systemScopeService.requireReadableSystems(isNull(), any(CurrentUserPrincipal.class)))
+                .thenReturn(AUTHORIZED);
+        when(systemScopeService.snapshot(any(CurrentUserPrincipal.class)))
+                .thenReturn(new SystemScopeView(AUTHORIZED, AUTHORIZATION_VERSION));
+
+        InsightSnapshotCache snapshotCache = mock(InsightSnapshotCache.class);
+        when(snapshotCache.find(anyString())).thenReturn(Optional.empty());
+
+        service = new InsightAuditService(
+                repository, systemScopeService, snapshotCache, new ObjectMapper());
+    }
+
+    private static CurrentUserPrincipal principal(String roleCode, String username) {
+        return CurrentUserPrincipal.from(AuthUser.builder()
+                .id(7L).username(username)
+                .roles(Set.of(AuthRole.builder().code(roleCode).name(roleCode).build()))
+                .build());
     }
 
     private static InsightAuditRequest request(String action, Instant detectedAt) {
@@ -49,7 +82,7 @@ class InsightAuditServiceTest {
     @Test
     void aConfirmedActionIsAppendedWithItsDetectionContextIntact() {
         Instant detectedAt = Instant.now().minusSeconds(600);
-        Map<String, Object> result = service.record(request("confirmed", detectedAt));
+        Map<String, Object> result = service.record(request("confirmed", detectedAt), principal);
 
         assertThat(result.get("recorded")).isEqualTo(true);
         @SuppressWarnings("unchecked")
@@ -61,17 +94,22 @@ class InsightAuditServiceTest {
         assertThat(event.get("snapshotId")).isEqualTo("snap-1-24h-1");
         assertThat(event.get("detectedAt")).isEqualTo(detectedAt.toString());
         assertThat(event.get("occurredAt")).isNotNull();
+        // B1-R03：actor 取认证主体，不信任 body 里的 "ops-zhang"
+        assertThat(event.get("actor")).isEqualTo("ops-real");
+        // B1-R03：范围元数据全部服务端计算并随回读返回
+        assertThat(event.get("scopeKind")).isEqualTo(InsightScopeContext.KIND_SYSTEM);
+        assertThat(event.get("appliedSystems")).isEqualTo("[\"L1-Manager\"]");
+        assertThat(event.get("authorizationVersion")).isEqualTo(AUTHORIZATION_VERSION);
+        assertThat(event.get("systemKey")).isEqualTo("L1-Manager");
+        assertThat(String.valueOf(event.get("scopeFingerprint"))).isNotBlank();
     }
 
     @Test
     void replayingTheSameEventIdMustNotWriteASecondRow() {
-        InsightFindingAudit existing = InsightFindingAudit.builder()
-                .eventId("evt-1").findingId("AIINS-RUN-001-P95").findingKind("CURRENT")
-                .metricId("RUN-001").action("CONFIRMED").occurredAt(Instant.now())
-                .build();
+        InsightFindingAudit existing = visibleRow("evt-1");
         when(repository.findByEventId("evt-1")).thenReturn(Optional.of(existing));
 
-        Map<String, Object> result = service.record(request("CONFIRMED", null));
+        Map<String, Object> result = service.record(request("CONFIRMED", null), principal);
 
         assertThat(result.get("recorded")).isEqualTo(false);
         assertThat(String.valueOf(result.get("reason"))).contains("幂等");
@@ -80,11 +118,11 @@ class InsightAuditServiceTest {
 
     @Test
     void unknownActionsAndMissingFindingIdAreRejectedInsteadOfBeingStored() {
-        assertThatThrownBy(() -> service.record(request("DELETE_EVERYTHING", null)))
+        assertThatThrownBy(() -> service.record(request("DELETE_EVERYTHING", null), principal))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("action 必须是");
         assertThatThrownBy(() -> service.record(new InsightAuditRequest(
-                "evt-2", "  ", "CURRENT", "RUN-001", null, null, null, "CONFIRMED", null, null)))
+                "evt-2", "  ", "CURRENT", "RUN-001", null, null, null, "CONFIRMED", null, null), principal))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("findingId");
         verify(repository, never()).save(any(InsightFindingAudit.class));
@@ -93,7 +131,7 @@ class InsightAuditServiceTest {
     /** 客户端时钟明显超前时，宁可不记也不写出一条「处理时长为负」的留痕。 */
     @Test
     void aDetectionTimeFarInTheFutureIsRefusedRatherThanProducingNegativeHandlingTime() {
-        assertThatThrownBy(() -> service.record(request("CONFIRMED", Instant.now().plusSeconds(3600))))
+        assertThatThrownBy(() -> service.record(request("CONFIRMED", Instant.now().plusSeconds(3600)), principal))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("detectedAt 晚于服务端时间");
     }
@@ -122,10 +160,6 @@ class InsightAuditServiceTest {
 
     /**
      * 三个聚合量都取极值，与数组顺序无关。
-     *
-     * ★ 首版把「最早处置」写在了 +900 那条上，而 +600 才是最早的 —— **是用例数据错了**，
-     *   不是实现错了（实现当时确实按「数组里第一条处置」取，被这条用例逮住后改成了 min/max）。
-     *   因此本用例保留乱序输入：它同时钉住「取极值」与「不依赖调用方排序」两件事。
      */
     @Test
     void handlingSecondsUsesTheEarliestDetectionAndTheEarliestHandlingRegardlessOfInputOrder() {
@@ -149,12 +183,26 @@ class InsightAuditServiceTest {
     void anEmptyTimelineSaysSoInsteadOfPretendingZeroSeconds() {
         when(repository.findByFindingIdOrderByOccurredAtAsc("AIINS-NOPE")).thenReturn(List.of());
 
-        Map<String, Object> timeline = service.timeline("AIINS-NOPE");
+        Map<String, Object> timeline = service.timeline("AIINS-NOPE", principal);
 
         assertThat(timeline.get("hasAny")).isEqualTo(false);
         assertThat(timeline.get("eventCount")).isEqualTo(0);
         assertThat(timeline.get("handlingSeconds")).isNull();
         assertThat((List<?>) timeline.get("events")).isEmpty();
+    }
+
+    /** 一条对当前授权可见的既有行（带 B1-R03 范围元数据）。 */
+    private static InsightFindingAudit visibleRow(String eventId) {
+        return InsightFindingAudit.builder()
+                .eventId(eventId).findingId("AIINS-RUN-001-P95").findingKind("CURRENT")
+                .metricId("RUN-001").action("CONFIRMED").occurredAt(Instant.now())
+                .actor("ops-real")
+                .scopeKind(InsightScopeContext.KIND_SYSTEM)
+                .appliedSystemsJson("[\"L1-Manager\"]")
+                .scopeFingerprint(SystemScopeService.revisionOf(AUTHORIZED))
+                .authorizationVersion(AUTHORIZATION_VERSION)
+                .systemKey("L1-Manager")
+                .build();
     }
 
     private static InsightFindingAudit row(String action, Instant detectedAt, Instant occurredAt) {

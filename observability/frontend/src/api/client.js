@@ -4,10 +4,12 @@ import {
   normalizeAlertRule,
   normalizeInsightPayload,
   normalizePageEnvelope,
+  normalizeScopeMeta,
   normalizeSessionDetail,
   normalizeTraceDetail,
 } from './normalizers';
 import { compactQuery, resolveListPage } from '../utils/listQuery';
+import { SYSTEM_SCOPE_FORBIDDEN } from '../lib/systemScopeEvents';
 
 /**
  * Axios 实例 — 统一后端 API 调用
@@ -64,6 +66,18 @@ function isSafeMethod(method) {
   return ['get', 'head', 'options'].includes(String(method || 'get').toLowerCase());
 }
 
+function isBusinessQuery(config = {}) {
+  const path = requestPath(config).replace(/^\/api\/v1/, '');
+  if (isSafeMethod(config.method)) {
+    return /^\/(sessions|traces|logs)(\/|$)/.test(path)
+      || /^\/metrics\/(query|clock-skew-rejections)(\/|$)/.test(path)
+      || /^\/ai\//.test(path)
+      || /^\/(invocations|tool-stats|conversion-funnel)(\/|$)/.test(path)
+      || /^\/(alerts\/events|business-events\/count)$/.test(path);
+  }
+  return path === '/metrics/query/batch' || path === '/ai/insights/v2/refresh';
+}
+
 async function ensureCsrfCookie() {
   if (readCookie('XSRF-TOKEN')) return;
   if (!csrfRequest) {
@@ -95,6 +109,12 @@ client.interceptors.response.use(
     const body = response.data;
     if (body && typeof body.code === 'number') {
       if (body.code === 0) {
+        // L8 共享范围（设计 72 §N.7）：includeMeta=true 时连同 body.meta 一起返回，
+        // 供调用方校验 applied_systems 与当前 scope 是否一致；
+        // 默认仍只解包 data，不影响既有调用方。
+        if (response.config?.includeMeta === true) {
+          return { data: body.data, meta: body.meta || null };
+        }
         return body.data;
       }
       const envelopeError = new Error(body.message || `API error code=${body.code}`);
@@ -105,6 +125,9 @@ client.interceptors.response.use(
   },
   (error) => {
     const status = error?.response?.status;
+    if (status === 403 && isBusinessQuery(error.config) && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SYSTEM_SCOPE_FORBIDDEN));
+    }
     if (status === 401 && !isAuthEndpoint(error.config) && authSessionInvalidator && !authInvalidationInFlight) {
       authInvalidationInFlight = true;
       // Keep the gate closed until AuthContext explicitly resets it after a
@@ -131,26 +154,45 @@ export function fetchMetricCatalog({ includeLow = false, dimension, envelope = f
   return client.get('/metrics/catalog', { params: { includeLow, dimension, envelope } });
 }
 
-/** 目录稳定 ID 批量查询 — POST /metrics/query/batch */
-export function fetchMetricBatch({ metricIds, from, to, step = '5m' }) {
-  return client.post('/metrics/query/batch', { metricIds, from, to, step });
+/**
+ * 目录稳定 ID 批量查询 — POST /metrics/query/batch
+ *
+ * L8 共享范围（设计 72 §N.7）：`systemKey` 走请求体（缺省=授权全集）；
+ * `includeMeta=true` 时返回 `{ data, meta }`，meta 经 normalizeScopeMeta 归一；
+ * `signal` 供切范围时中止在途请求。
+ */
+export function fetchMetricBatch({ metricIds, from, to, step = '5m', systemKey, signal, includeMeta = false } = {}) {
+  const body = { metricIds, from, to, step };
+  if (systemKey) body.systemKey = systemKey;
+  const config = { signal };
+  if (includeMeta) config.includeMeta = true;
+  return client.post('/metrics/query/batch', body, config).then((payload) => {
+    if (!includeMeta) return payload;
+    const { data, meta } = payload || {};
+    return { data, meta: normalizeScopeMeta(meta) };
+  });
 }
 
 /** Read the persisted + pending clock-skew rejection count for latency-card quality badges. */
-export function fetchClockSkewRejections() {
-  return client.get('/metrics/clock-skew-rejections');
+export function fetchClockSkewRejections({ systemKey, signal } = {}) {
+  return client.get('/metrics/clock-skew-rejections', { params: compactQuery({ systemKey }), signal });
 }
 
 // ── Trace API ──
 
 export function fetchTraces(params = {}) {
-  const { from, intent, limit = 500, userId, sessionId, traceId, status, agent, page, size = 10 } = params;
+  const {
+    from, intent, limit = 500, userId, sessionId, traceId, status, agent,
+    page, size = 10, systemKey, signal, includeMeta = false,
+  } = params;
   return client.get('/traces', {
     params: compactQuery({
       from, intent, limit, userId, sessionId, traceId, statusCode: status, agent,
-      page: resolveListPage(page), size,
+      page: resolveListPage(page), size, systemKey,
     }),
-  }).then(normalizePageEnvelope);
+    signal,
+    includeMeta,
+  }).then((payload) => normalizeScopedPage(payload, includeMeta));
 }
 
 /** 链路存储轻量探针 — 不触发分页、计数或 Trace VO 组装。 */
@@ -158,32 +200,55 @@ export function fetchTraceHealth() {
   return client.get('/traces/health');
 }
 
-export function fetchTraceDetail(traceId) {
-  return client.get(`/traces/${encodeURIComponent(traceId)}`).then(normalizeTraceDetail);
+export function fetchTraceDetail(traceId, { signal } = {}) {
+  return client.get(`/traces/${encodeURIComponent(traceId)}`, { signal }).then(normalizeTraceDetail);
 }
 
 // ── Session API ──
 
 export function fetchSessions(params = {}) {
-  const { userId, sessionId, channel, intent, agent, status, page, size = 10 } = params;
+  const { userId, sessionId, channel, intent, agent, status, page, size = 10, systemKey, signal, includeMeta = false } = params;
   return client.get('/sessions', {
     params: compactQuery({
       userId, sessionId, channel, intent, agentLevel: agent, status,
-      page: resolveListPage(page), size,
+      page: resolveListPage(page), size, systemKey,
     }),
-  }).then(normalizePageEnvelope);
+    signal,
+    includeMeta,
+  }).then((payload) => normalizeScopedPage(payload, includeMeta));
 }
 
-export function fetchSessionDetail(sessionId) {
-  return client.get(`/sessions/${encodeURIComponent(sessionId)}`).then(normalizeSessionDetail);
+/**
+ * 会话详情 — GET /sessions/{sessionId}?systemKey&producer（设计 72 §N.7.1）
+ *
+ * L8/L9 三元组定位：`{ sessionId, systemKey, producer }`（半身份 400、同形 404、
+ * 裸 id 多命中 409 由调用方处理）。兼容旧签名 `fetchSessionDetail(sessionId[, { signal }])`。
+ */
+export function fetchSessionDetail(sessionIdOrRef, options = {}) {
+  const ref = sessionIdOrRef && typeof sessionIdOrRef === 'object'
+    ? sessionIdOrRef
+    : { sessionId: sessionIdOrRef, ...options };
+  const { sessionId, systemKey, producer, signal } = ref;
+  return client.get(`/sessions/${encodeURIComponent(sessionId)}`, {
+    params: compactQuery({ systemKey, producer }),
+    signal,
+  }).then(normalizeSessionDetail);
 }
 
 // ── Logs API ──
 
-export function fetchLogs({ from, to, level, traceId, q, userId, sessionId, page, size } = {}) {
+export function fetchLogs({ from, to, level, traceId, q, userId, sessionId, page, size, systemKey, signal, includeMeta = false } = {}) {
   return client.get('/logs', {
-    params: { from, to, level, traceId, q, userId, sessionId, page, size },
-  }).then(normalizePageEnvelope);
+    params: { from, to, level, traceId, q, userId, sessionId, page, size, systemKey },
+    signal,
+    includeMeta,
+  }).then((payload) => normalizeScopedPage(payload, includeMeta));
+}
+
+function normalizeScopedPage(payload, includeMeta) {
+  if (!includeMeta) return normalizePageEnvelope(payload);
+  const data = normalizePageEnvelope(payload?.data);
+  return { data, meta: normalizeScopeMeta(payload?.meta ?? payload?.data) };
 }
 
 // ── AI Insights API ──
@@ -226,33 +291,41 @@ export function submitAnswerFeedback(data) {
 // ── Insights Engine API（诊断驾驶舱 / 智能洞察 T-H 数据源）──
 
 /** 聚合洞察报告（带缓存）— GET /ai/insights-report */
-export function fetchInsightsReport() {
-  return client.get('/ai/insights-report').then(normalizeInsightPayload);
+export function fetchInsightsReport({ systemKey, signal } = {}) {
+  return client.get('/ai/insights-report', { params: compactQuery({ systemKey }), signal })
+    .then(normalizeInsightPayload);
 }
 
 /** 性能 / 准确率 / 转化瓶颈（L1）— GET /ai/insights/bottlenecks */
-export function fetchBottlenecks() {
-  return client.get('/ai/insights/bottlenecks').then(normalizeInsightPayload);
+export function fetchBottlenecks({ systemKey, signal } = {}) {
+  return client.get('/ai/insights/bottlenecks', { params: compactQuery({ systemKey }), signal })
+    .then(normalizeInsightPayload);
 }
 
 /** 慢会话根因（L2）— GET /ai/insights/root-cause/{sessionId} */
-export function fetchRootCause(sessionId) {
-  return client.get(`/ai/insights/root-cause/${encodeURIComponent(sessionId)}`).then(normalizeInsightPayload);
+export function fetchRootCause(sessionId, { systemKey, signal } = {}) {
+  return client.get(`/ai/insights/root-cause/${encodeURIComponent(sessionId)}`, {
+    params: compactQuery({ systemKey }),
+    signal,
+  }).then(normalizeInsightPayload);
 }
 
 /** 不满意会话共性聚类（L2）— GET /ai/insights/unsatisfied */
-export function fetchUnsatisfied() {
-  return client.get('/ai/insights/unsatisfied').then(normalizeInsightPayload);
+export function fetchUnsatisfied({ systemKey, signal } = {}) {
+  return client.get('/ai/insights/unsatisfied', { params: compactQuery({ systemKey }), signal })
+    .then(normalizeInsightPayload);
 }
 
 /** 转化漏斗（L1）— GET /ai/insights/conversion */
-export function fetchInsightsConversion() {
-  return client.get('/ai/insights/conversion').then(normalizeInsightPayload);
+export function fetchInsightsConversion({ systemKey, signal } = {}) {
+  return client.get('/ai/insights/conversion', { params: compactQuery({ systemKey }), signal })
+    .then(normalizeInsightPayload);
 }
 
 /** 优化建议 Top10（L2）— GET /ai/insights/actions */
-export function fetchInsightsActions() {
-  return client.get('/ai/insights/actions').then(normalizeInsightPayload);
+export function fetchInsightsActions({ systemKey, signal } = {}) {
+  return client.get('/ai/insights/actions', { params: compactQuery({ systemKey }), signal })
+    .then(normalizeInsightPayload);
 }
 
 /** 清缓存重算 — POST /ai/insights/refresh */
@@ -272,8 +345,8 @@ export function refreshInsights() {
  * 返回 `snapshotId/window/catalogVersion/sourceSha256/ruleVersion/coverage/dataReadiness/topInsights/tabSummaries`。
  * `coverage` 是**发布目录逐项清点**（含 WAITING_* 与无点项），不是「查询成功数」。
  */
-export function fetchInsightSnapshot({ range = '24h' } = {}) {
-  return client.get('/ai/insights/v2/overview', { params: { range } });
+export function fetchInsightSnapshot({ range = '24h', systemKey, signal } = {}) {
+  return client.get('/ai/insights/v2/overview', { params: compactQuery({ range, systemKey }), signal });
 }
 
 /**
@@ -288,22 +361,25 @@ export function fetchInsightSnapshot({ range = '24h' } = {}) {
  * 响应额外带 `requestedSnapshotId` / `snapshotIdMatched` / `snapshotIdNote`：
  * 调用方据此判断自己拿到的是不是想要的那一份，**不必靠猜**。
  */
-export function fetchInsightTab(tabKey, { range = '24h', snapshotId = null } = {}) {
+export function fetchInsightTab(tabKey, { range = '24h', snapshotId = null, systemKey, signal } = {}) {
   const params = { range };
   if (snapshotId) {
     params.snapshotId = snapshotId;
   }
-  return client.get(`/ai/insights/v2/tabs/${encodeURIComponent(tabKey)}`, { params });
+  if (systemKey) {
+    params.systemKey = systemKey;
+  }
+  return client.get(`/ai/insights/v2/tabs/${encodeURIComponent(tabKey)}`, { params, signal });
 }
 
 /** 快照缓存诊断（只读）— GET /ai/insights/v2/cache（扫描次数/命中/合并） */
-export function fetchInsightCacheStats() {
-  return client.get('/ai/insights/v2/cache');
+export function fetchInsightCacheStats({ systemKey, signal } = {}) {
+  return client.get('/ai/insights/v2/cache', { params: compactQuery({ systemKey }), signal });
 }
 
 /** 只重算只读快照 — POST /ai/insights/v2/refresh?range=...（不写任何业务数据） */
-export function refreshInsightSnapshot({ range = '24h' } = {}) {
-  return client.post('/ai/insights/v2/refresh', null, { params: { range } });
+export function refreshInsightSnapshot({ range = '24h', systemKey, signal } = {}) {
+  return client.post('/ai/insights/v2/refresh', null, { params: compactQuery({ range, systemKey }), signal });
 }
 
 /** 规则表自述（规则版本 / 支持窗口 / Tab 键）— GET /ai/insights/v2/rules */
@@ -340,9 +416,10 @@ export function ingestBusinessEvent(data) {
 }
 
 /** 业务事件计数 — GET /business-events/count?event=&from=&to= */
-export function fetchBusinessEventCount(event, from, to) {
+export function fetchBusinessEventCount(event, from, to, { systemKey, signal } = {}) {
   return client.get('/business-events/count', {
-    params: { event, from, to },
+    params: compactQuery({ event, from, to, systemKey }),
+    signal,
   });
 }
 
@@ -357,9 +434,10 @@ export function fetchBusinessEventCount(event, from, to) {
  * 路径在 baseURL 下已等价于 '/api/v1/ai/*'，保持不变。
  * 真实 404 由各 TAB 的 mock 兜底（isEmpty → getXMock）覆盖。
  */
-export function fetchInvocations(category = 'all', provider, range) {
+export function fetchInvocations(category = 'all', provider, range, { systemKey, signal } = {}) {
   return client.get('/invocations', {
-    params: { category, provider, range },
+    params: compactQuery({ category, provider, range, systemKey }),
+    signal,
   });
 }
 

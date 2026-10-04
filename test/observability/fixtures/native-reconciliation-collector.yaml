@@ -1,0 +1,32 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:19318
+exporters:
+  otlp_http/json_backend:
+    endpoint: ${env:OBS_NATIVE_PLATFORM_URL}
+    headers:
+      Authorization: "Bearer ${env:OBS_E2E_INGEST_TOKEN}"
+    encoding: json
+    compression: none
+    timeout: 5s
+service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 19320
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http/json_backend]
+    logs:
+      receivers: [otlp]
+      exporters: [otlp_http/json_backend]
+    metrics:
+      receivers: [otlp]
+      exporters: [otlp_http/json_backend]

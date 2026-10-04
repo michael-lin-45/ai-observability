@@ -5,6 +5,8 @@ import { fetchTraces, fetchTraceDetail } from '../api/client';
 import { on, sw } from '../utils/nav';
 import { resolveListPage } from '../utils/listQuery';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
+import { normalizeScopeMeta } from '../api/normalizers';
 
 /**
  * 链路追踪页 — 列表 + 全屏 TVD 详情抽屉（v2.0 方案B 金融风）
@@ -13,6 +15,8 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
  * 抽屉：瀑布分析 / 运行视图 双轨 + Inspector 五页签（详情交互合同见 TVD 规格 §7）
  */
 function TraceExplorerPage() {
+  // L8 §N.10.1 规则2/3：列表查询随共享范围（systemKey 收窄 + generation 代际 + abort）
+  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [filters, setFilters] = useState({
     userId: '',
     sessionId: '',
@@ -23,6 +27,14 @@ function TraceExplorerPage() {
   const [traces, setTraces] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const listAbortRef = useRef(null);
+  /** L8：新代请求开始前先取消旧代在途请求 */
+  const beginScopedFetch = useCallback(() => {
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
+    return controller;
+  }, []);
 
   // Pagination state
   const [page, setPage] = useState(0);
@@ -36,16 +48,30 @@ function TraceExplorerPage() {
   const initialLoadStartedRef = useRef(false);
   const transientTraceRef = useRef(false);
   const returnContextRef = useRef(null);
+  const detailAbortRef = useRef(null);
 
   const handleSearch = useCallback(async (pageNum = 0, traceIdOverride = null) => {
+    if (!ready) return; // L8：范围未就绪时停业务查询（提示由挂载 effect 设置）
     const page = resolveListPage(pageNum);
+    const controller = beginScopedFetch();
     setLoading(true);
     setError(null);
     try {
       const effectiveFilters = typeof traceIdOverride === 'string'
         ? { ...filters, traceId: traceIdOverride }
-        : filters;
-      const data = await fetchTraces({ ...effectiveFilters, page, size: pageSize });
+        : { ...filters, ...(traceIdOverride || {}) };
+      const result = await fetchWithScopeValidation(() => fetchTraces({
+        ...effectiveFilters,
+        page,
+        size: pageSize,
+        ...(systemKey ? { systemKey } : {}),
+        signal: controller.signal,
+        includeMeta: validateScope,
+      }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope,
+        metaOf: (value) => value?.meta ?? normalizeScopeMeta(value),
+        isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration) });
+      const data = result?.data ?? result;
+      if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
       if (data) {
         if (Array.isArray(data)) {
           setTraces(data);
@@ -59,22 +85,50 @@ function TraceExplorerPage() {
         setTotalElements(0);
       }
       setPage(page);
+      return data;
     } catch (err) {
+      if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
       setError(err.message);
       setTraces([]);
       setTotalElements(0);
+      return null;
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [filters, pageSize]);
+  }, [filters, pageSize, ready, systemKey, scopeGeneration, beginScopedFetch, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
 
-  // Auto-load traces on mount；若 URL 带 ?traceId= 则预填筛选并定位该 trace（P0-5 整改）；
-  // 若带 #trace=<id> 深链（TVD §7.3），直接落地打开详情抽屉（新页签/分享场景）
+  useEffect(() => () => {
+    listAbortRef.current?.abort();
+    detailAbortRef.current?.abort();
+    loadedGenerationRef.current = null;
+    initialLoadStartedRef.current = false;
+  }, [scopeGeneration]);
+
+  // L8：首查与 generation 变化（切系统/切账户/授权变更）驱动的自动加载；
+  // 若 URL 带 ?traceId= 则预填筛选并定位该 trace（P0-5 整改）；
+  // 若带 #trace=<id> 深链（TVD §7.3），直接落地打开详情抽屉（新页签/分享场景）——深链只属于首查。
+  const loadedGenerationRef = useRef(null);
   useEffect(() => {
-    // React.StrictMode 在开发态会重放挂载 effect。列表请求是有副作用的
-    // 数据库查询，不能因 effect replay 并发发两次；真实路由重新挂载时
-    // ref 会随页面实例重置，仍会正常重新加载。
-    if (initialLoadStartedRef.current) return;
+    if (!ready) {
+      setTraces([]);
+      setTotalElements(0);
+      setSelectedTrace(null);
+      setModalVisible(false);
+      setError(mode === 'none'
+        ? '尚未获系统授权，链路查询已停用。'
+        : mode === 'selection-required'
+          ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+          : '系统范围尚未就绪，链路查询暂未开始。');
+      return;
+    }
+    if (loadedGenerationRef.current === scopeGeneration) return;
+    loadedGenerationRef.current = scopeGeneration;
+    // React.StrictMode 在开发态会重放挂载 effect。本代已记录不会并发发两次；
+    // 真实路由重新挂载时 ref 随页面实例重置，仍会正常重新加载。
+    if (initialLoadStartedRef.current) {
+      handleSearch(0);
+      return;
+    }
     initialLoadStartedRef.current = true;
 
     const hashMatch = window.location.hash.match(/#trace=([^&]+)/);
@@ -83,12 +137,20 @@ function TraceExplorerPage() {
     const qSessionId = params.get('sessionId');
     const returnTo = params.get('returnTo');
     const returnSessionId = params.get('returnSessionId');
+    // T5-D（§N.7.1）：来源会话身份成对时保全三元组，半身份不注入
+    const returnSystemKey = params.get('returnSystemKey');
+    const returnProducer = params.get('returnProducer');
     if (returnTo === 'session' && returnSessionId) {
-      returnContextRef.current = { sessionId: returnSessionId };
+      returnContextRef.current = {
+        sessionId: returnSessionId,
+        ...(returnSystemKey && returnProducer
+          ? { systemKey: returnSystemKey, producer: returnProducer }
+          : {}),
+      };
     }
     if (hashMatch) {
-      const tid = decodeURIComponent(hashMatch[1]);
-      handleViewDetail({ traceId: tid });
+      try { handleViewDetail({ traceId: decodeURIComponent(hashMatch[1]) }); }
+      catch { setError('链路深链编码无效'); }
       handleSearch(0);
     } else if (qTraceId) {
       transientTraceRef.current = true;
@@ -100,33 +162,47 @@ function TraceExplorerPage() {
       handleSearch(0, qTraceId);
     } else if (qSessionId) {
       setFilters((f) => ({ ...f, sessionId: qSessionId }));
-      handleSearch(0);
+      handleSearch(0, { sessionId: qSessionId });
     } else {
       handleSearch(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready, mode, scopeGeneration]);
 
   useGlobalRefresh(() => handleSearch(page));
 
   const handleViewDetail = useCallback(async (trace) => {
-    const gen = (handleViewDetail.gen = (handleViewDetail.gen || 0) + 1);
-    setModalVisible(true);
+    if (!ready || !trace?.traceId) return;
+    detailAbortRef.current?.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
+    const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
+    setError(null);
+    setModalVisible(false);
+    setSelectedTrace(null);
+    if (validateScope && trace.systemKey && !expectedSystems.includes(trace.systemKey)) {
+      setError('链路不存在或无权访问');
+      return;
+    }
     setDetailLoading(true);
-    setSelectedTrace(trace);
 
     try {
-      const detail = await fetchTraceDetail(trace.traceId);
-      if (gen !== handleViewDetail.gen) return;
-      if (detail) {
-        setSelectedTrace(detail);
-      }
+      const detail = await fetchTraceDetail(trace.traceId, { signal: controller.signal });
+      if (!current()) return;
+      const actualSystems = Array.isArray(detail?.systemKeys)
+        ? detail.systemKeys : detail?.systemKey ? [detail.systemKey] : [];
+      if (!detail || detail.traceId !== trace.traceId
+        || (validateScope && (!actualSystems.length
+          || actualSystems.some((key) => typeof key !== 'string' || !expectedSystems.includes(key))))) throw new Error('链路不存在或无权访问');
+      setSelectedTrace(detail);
+      setModalVisible(true);
     } catch (err) {
-      // Keep the row-level trace data as fallback
+      if (!current()) return;
+      setError(err?.response?.status === 404 ? '链路不存在或无权访问' : err.message || '链路详情加载失败');
     } finally {
-      if (gen === handleViewDetail.gen) setDetailLoading(false);
+      if (current()) setDetailLoading(false);
     }
-  }, []);
+  }, [ready, validateScope, expectedSystems, scopeGeneration, isCurrent]);
 
   const clearTraceUrl = useCallback((clearTraceQuery = false) => {
     if (typeof window === 'undefined') return;
@@ -136,18 +212,27 @@ function TraceExplorerPage() {
       url.searchParams.delete('traceId');
       url.searchParams.delete('returnTo');
       url.searchParams.delete('returnSessionId');
+      url.searchParams.delete('returnSystemKey');
+      url.searchParams.delete('returnProducer');
     }
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
   }, []);
 
   const handleCloseModal = useCallback(() => {
+    detailAbortRef.current?.abort();
     setModalVisible(false);
     setSelectedTrace(null);
 
     const returnContext = returnContextRef.current;
     returnContextRef.current = null;
     if (returnContext?.sessionId) {
-      sw(`/session?restoreSessionId=${encodeURIComponent(returnContext.sessionId)}`, { replace: true });
+      // T5-D（§N.7.1）：回跳会话详情保全三元组身份，无身份保持旧 URL 形态
+      const restoreParams = [`restoreSessionId=${encodeURIComponent(returnContext.sessionId)}`];
+      if (returnContext.systemKey && returnContext.producer) {
+        restoreParams.push(`systemKey=${encodeURIComponent(returnContext.systemKey)}`);
+        restoreParams.push(`producer=${encodeURIComponent(returnContext.producer)}`);
+      }
+      sw(`/session?${restoreParams.join('&')}`, { replace: true });
       return;
     }
 
@@ -175,22 +260,9 @@ function TraceExplorerPage() {
         return;
       }
       if (idx !== 0 || page <= 0) return;
-      const prevPage = page - 1;
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await fetchTraces({ ...filters, page: prevPage, size: pageSize });
-        const content = Array.isArray(data) ? data : (data?.content || []);
-        const total = Array.isArray(data) ? data.length : (data?.totalElements || 0);
-        setTraces(content);
-        setTotalElements(total);
-        setPage(prevPage);
-        if (content.length) handleViewDetail(content[content.length - 1]);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
+      const data = await handleSearch(page - 1);
+      const content = Array.isArray(data) ? data : (data?.content || []);
+      if (isCurrent(scopeGeneration) && content.length) handleViewDetail(content[content.length - 1]);
       return;
     }
     if (idx >= 0 && idx < traces.length - 1) {
@@ -198,29 +270,19 @@ function TraceExplorerPage() {
       return;
     }
     if (idx !== traces.length - 1 || (page + 1) * pageSize >= totalElements) return;
-    const nextPage = page + 1;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchTraces({ ...filters, page: nextPage, size: pageSize });
-      const content = Array.isArray(data) ? data : (data?.content || []);
-      const total = Array.isArray(data) ? data.length : (data?.totalElements || 0);
-      setTraces(content);
-      setTotalElements(total);
-      setPage(nextPage);
-      if (content.length) handleViewDetail(content[0]);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedTrace, traces, page, pageSize, totalElements, filters, handleViewDetail]);
+    const data = await handleSearch(page + 1);
+    const content = Array.isArray(data) ? data : (data?.content || []);
+    if (isCurrent(scopeGeneration) && content.length) handleViewDetail(content[0]);
+  }, [selectedTrace, traces, page, pageSize, totalElements, handleViewDetail, handleSearch, scopeGeneration, isCurrent]);
 
   // 接通「会话回放 → 链路详情」入口（nav.openTraceDetail 广播 trace:open，
   // 此前无监听者属既有断链；抽屉挂载于本页，事件到达时直接打开详情）
   useEffect(() => {
     const off = on('trace:open', ({ detail }) => {
-      if (detail && detail.traceId) handleViewDetail({ traceId: detail.traceId });
+      if (detail && detail.traceId) {
+        returnContextRef.current = detail.returnContext?.returnTo === 'session' ? detail.returnContext : null;
+        handleViewDetail({ traceId: detail.traceId });
+      }
     });
     return off;
   }, [handleViewDetail]);

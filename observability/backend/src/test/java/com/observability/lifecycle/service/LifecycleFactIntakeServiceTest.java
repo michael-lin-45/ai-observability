@@ -31,18 +31,21 @@ class LifecycleFactIntakeServiceTest {
     void sourceAdapterPublishesCanonicalLifecycleUsingItsStableEventId() throws Exception {
         AtomicReference<String> publishedKey = new AtomicReference<>();
         AtomicReference<String> publishedJson = new AtomicReference<>();
+        AtomicReference<String> publishedSystemKey = new AtomicReference<>();
         LifecycleFactIntakeService service = new LifecycleFactIntakeService(
-                publisher(publishedKey, publishedJson), mapper);
+                publisher(publishedSystemKey, publishedKey, publishedJson), mapper);
         LifecycleSourceAdapter<Callback> adapter = callback -> new LifecycleEvent(
                 "event-42", callback.operationId(), "attempt-3", LifecycleType.TOOL,
                 LifecyclePhase.RECOVERED, "trace-8", "span-9", "session-7", "turn-6",
                 Instant.parse("2026-09-28T08:00:00Z"), "callback-v1", Map.of("tool", "balance"));
 
-        PublishResult result = service.publishLifecycle(adapter, new Callback("operation-1"));
+        PublishResult result = service.publishLifecycle("credit-mall-lc", adapter, new Callback("operation-1"));
 
         JsonNode payload = mapper.readTree(publishedJson.get());
         assertThat(result).isEqualTo(PublishResult.ACCEPTED);
         assertThat(publishedKey.get()).isEqualTo("event-42");
+        // the trusted system key is carried through the SPI, not re-derived downstream
+        assertThat(publishedSystemKey.get()).isEqualTo("credit-mall-lc");
         assertThat(payload.path("eventType").asText()).isEqualTo("TOOL");
         assertThat(payload.path("phase").asText()).isEqualTo("RECOVERED");
         assertThat(payload.path("operationId").asText()).isEqualTo("operation-1");
@@ -53,13 +56,13 @@ class LifecycleFactIntakeServiceTest {
         AtomicReference<String> publishedKey = new AtomicReference<>();
         AtomicReference<String> publishedJson = new AtomicReference<>();
         LifecycleFactIntakeService service = new LifecycleFactIntakeService(
-                publisher(publishedKey, publishedJson), mapper);
+                publisher(new AtomicReference<>(), publishedKey, publishedJson), mapper);
         TerminalOutcomeAdapter<Map<String, String>> adapter = payload -> Optional.of(new TerminalSignal(
                 "demo-transfer", payload.get("schema"), TerminalSource.SSE,
                 payload.get("operation"), payload.get("attempt"), Instant.parse("2026-09-28T08:01:00Z"),
                 Map.of("http_status", payload.get("http_status"), "receipt_state", payload.get("receipt_state"))));
 
-        Optional<PublishResult> result = service.publishTerminal(adapter,
+        Optional<PublishResult> result = service.publishTerminal("mbank-demo", adapter,
                 Map.of("schema", "receipt-v1", "operation", "op-9", "attempt", "a-2",
                         "http_status", "200", "receipt_state", "PENDING"),
                 new OutcomeProfileRegistry(List.of(receiptProfile())));
@@ -75,10 +78,10 @@ class LifecycleFactIntakeServiceTest {
     void noTerminalSignalDoesNotEnqueueAnEvent() {
         AtomicReference<String> publishedKey = new AtomicReference<>();
         LifecycleFactIntakeService service = new LifecycleFactIntakeService(
-                publisher(publishedKey, new AtomicReference<>()), mapper);
+                publisher(new AtomicReference<>(), publishedKey, new AtomicReference<>()), mapper);
 
-        Optional<PublishResult> result = service.publishTerminal(payload -> Optional.empty(), "still-running",
-                new OutcomeProfileRegistry(List.of(receiptProfile())));
+        Optional<PublishResult> result = service.publishTerminal("mbank-demo", payload -> Optional.empty(),
+                "still-running", new OutcomeProfileRegistry(List.of(receiptProfile())));
 
         assertThat(result).isEmpty();
         assertThat(publishedKey).hasValue(null);
@@ -88,21 +91,23 @@ class LifecycleFactIntakeServiceTest {
     void unknownTerminalSchemaFailsClosedBeforeOutbox() {
         AtomicReference<String> publishedKey = new AtomicReference<>();
         LifecycleFactIntakeService service = new LifecycleFactIntakeService(
-                publisher(publishedKey, new AtomicReference<>()), mapper);
+                publisher(new AtomicReference<>(), publishedKey, new AtomicReference<>()), mapper);
         TerminalOutcomeAdapter<String> adapter = ignored -> Optional.of(new TerminalSignal(
                 "demo-transfer", "unknown-v9", TerminalSource.RECEIPT, "op-10", "a-1",
                 Instant.parse("2026-09-28T08:02:00Z"), Map.of("receipt_state", "SETTLED")));
 
-        assertThatThrownBy(() -> service.publishTerminal(adapter, "receipt",
+        assertThatThrownBy(() -> service.publishTerminal("mbank-demo", adapter, "receipt",
                 new OutcomeProfileRegistry(List.of(receiptProfile()))))
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("UNSUPPORTED_OUTCOME_PROFILE");
         assertThat(publishedKey).hasValue(null);
     }
 
-    private static ReliableFactPublisher<String> publisher(AtomicReference<String> key,
+    private static ReliableFactPublisher<String> publisher(AtomicReference<String> systemKey,
+                                                           AtomicReference<String> key,
                                                            AtomicReference<String> payload) {
-        return (idempotencyKey, serializedFact) -> {
+        return (trustedSystemKey, idempotencyKey, serializedFact) -> {
+            systemKey.set(trustedSystemKey);
             key.set(idempotencyKey);
             payload.set(serializedFact);
             return PublishResult.ACCEPTED;

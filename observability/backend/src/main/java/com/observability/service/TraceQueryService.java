@@ -465,6 +465,9 @@ public class TraceQueryService {
         String rootService = firstSpan.getServiceName() != null ? firstSpan.getServiceName() : "unknown";
 
         TraceDetailVO vo = new TraceDetailVO(traceId, spanTree, totalDurationMs, rootService);
+        List<String> actualSystems = systemKeysOf(spans).stream().sorted().toList();
+        vo.setSystemKeys(actualSystems);
+        vo.setSystemKey(actualSystems.size() == 1 ? actualSystems.get(0) : null);
 
         // ── 增强字段：从根 Span url.query 提取 sessionId，仅关联 Session 表取 userId ──
         String sessionId = extractSessionIdFromUrl(firstSpan.getAttributes());
