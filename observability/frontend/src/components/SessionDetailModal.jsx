@@ -297,7 +297,7 @@ function SessionDetailModal({
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       意图 <IntentBadge intent={turn.intent} />
                     </span>
-                    <span>· 耗时 {turn.duration}</span>
+                    <span>· 耗时 {turn.duration ?? '缺数'}</span>
                     {turn.status && (
                       <span>
                         <ExecutionStatusBadge status={turn.status} compact />
@@ -388,7 +388,7 @@ function SessionDetailModal({
                       content={maskSensitiveText(turn.aiMessage)}
                       meta={{
                         duration: turn.duration,
-                        tokens: turn.tokens ? `${turn.tokens} tokens` : null,
+                        tokens: turn.tokens == null ? 'Token 缺数' : `${turn.tokens} tokens`,
                         model: turn.model,
                         params: turn.params,
                       }}

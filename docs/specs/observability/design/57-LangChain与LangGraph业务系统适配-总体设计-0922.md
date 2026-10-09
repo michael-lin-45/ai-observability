@@ -12,7 +12,7 @@
 | 上游 | `53 §6.2`（接入清单 L-1~L-10 与五项交付物）、`45`（跨形态契约）、`plan §1.3`（LangGraph 差异实测） |
 | 配套 | `58`（详设）+ `docs/tests/observability/LangChain与LangGraph适配-测试方案/测试用例-0922.md`（**同批交付**，用例 ≥120 条） |
 | 版本基线 | langgraph 1.2.9 / langgraph-checkpoint 4.2.0 / langsmith 0.9.8 与 0.13.0 / langchain-core 1.6.4（PyPI 官方 wheel 解包实测，`pip download` 可复现）。★2026-10-03 复核：上游最新为 langgraph 1.2.12 / langchain-core 1.6.5 / langsmith 0.14.4（0.14.x 自 09-21 起连续变更 OTel 导出，见 §10 LCD-9）；**本设计锁定基线不变**，升级走独立探针（§9 LC-Q5） |
-| 状态 | 适配包与载体已有离线契约与本地 SDK 级局部施工；三通道、五页面和 140 条逐案验收未闭环。`§9` LC-Q1～Q4 **仍未批复**，报告里标未执行（2026-09-29 进度见 §10 LCD-8） |
+| 状态 | 适配包与载体已有离线契约与本地 SDK 级局部施工；三通道、五页面和 140 条逐案验收未闭环。★2026-10-05：`§9` LC-Q1～Q5 **已裁决**（按主人授权自行判断并知会，见 `§9` 与 `docs/reviews/observability/LangChain与Dify设计评审与裁决-1005.md`）；**但 `G-L1` 双轨运行仍 `BLOCKED`**——实测 `adapters/langchain-py/.venv` 是空壳（无 `Lib/site-packages`），锁定 SDK 未装，报告里标未执行（2026-09-29 进度见 §10 LCD-8，实测缺陷见评审记录 P-6） |
 
 > **施工前必读 `00` 与 `60`**。本文与 `60` §0 冲突时以 `60` 为准。`55` §1.1 的「不改内核」只禁止框架专有指标名写进 Java，不禁止改 kind 判定和 recording rule。
 
@@ -132,7 +132,9 @@ credit-mall LangGraph Agent (adapters/langchain-py + demo/credit-mall-langchain)
 | `RUN-002` 的 error 序列 | recorder（错误时打带 `result=error` 的序列） | ⚠️ 错误计数**不得**映到 `REL-005`（那是比率，由 `RUN-002{result=error} / REL-016` 算出）；时长**不得**占用 `REL-001`（峰值 TPS）——`60` §0 N2/N8 |
 | `REL-016` 接口总请求量 | recorder + `metadata` 维度 | 亮（唯一确定可亮项，`60` §0） |
 | QLT/BUS/USG 族 | Demo 可以发自己的业务事件来验通道 | **禁止**映射到手机银行的 `BUS-012`、`USG-001`、`QLT-*`。那些 ID 的口径是页面浏览和办理漏斗。积分事件用新目录项，或先进 `UNMAPPED` 台账。未建目录前大屏这些卡保持缺失 |
-| RAG 族 | 取决于 Demo 是否接检索 | **目标形态**需有检索节点，才能验 RAG 族；但 LC-Q2 未批复，当前载体不接、对应验收标未执行，不能把本行目标当成已批准施工 |
+| RAG 族 | 取决于 Demo 是否接检索 | **目标形态**需有检索节点，才能验 RAG 族；LC-Q2 已裁决「必须」（2026-10-05），但按「分两步走」当前载体先不接，对应验收标未执行，不能把本行目标当成已批准施工 |
+
+> **★2026-10-05 更正（幽灵 ID）**：上表与 `58 §B` 曾引用 `RUN-013`，但 **96 条目录中不存在该 ID**（实测 `grep -c "RUN-013" src/main/resources/observability/metric-catalog-v1.yaml` → `0`）。行内文字保留作历史，**判断以「RUN-013 不存在」为准**：不得写入任何 profile 的 `match_rules` 或 `forbidden_metrics`。同批实测：`AGT-020/021/022`、`ai.agent.model.call.count` **同样不存在**（`LC-Q1` 已裁决不新增）。
 
 ---
 
@@ -183,13 +185,15 @@ credit-mall LangGraph Agent (adapters/langchain-py + demo/credit-mall-langchain)
 
 ## 9. 待主人裁决
 
-| # | 事项 | 建议 |
-|---|---|---|
-| LC-Q1 | `ai.agent.model.call.count` 等新增目录项是否一期就随 openJiuwen 一起建（二期复用） | **是**：一次登记两次收益，避免二期再走发布门 |
-| LC-Q2 | Demo 是否必须包含 RAG 节点与业务事件（决定 QLT/BUS 族是否可验） | **必须**：否则二期只能验 traces+token，测不出多系统并存的真实价值 |
-| LC-Q3 | 日志通道选"应用侧 OTLP logs"还是"exception event 派生" | 前者（能力完整），后者作为信创环境禁装 SDK 时的降级预案 |
-| LC-Q4 | LangGraph Server 指标是否本期接 | 不接，登记为可选增强 |
-| LC-Q5 | 三包是否升级到上游最新（langgraph 1.2.12 / langchain-core 1.6.5 / langsmith 0.14.4） | **不升**：先锁 1.2.9/0.13.0/1.6.4 完成二期验收；0.14.x 因连续变更 OTel 导出（prompt/completion JSON 字符串化、`trace_policy` 新配置）须作**独立升级探针**单独走一轮 G-L2 + MAP 回归，通过后再批 |
+> **★2026-10-05 已裁决**（按主人授权自行判断并知会）。依据四条判据：①不造假；②不双计；③不击穿既有治理；④能立刻验证的先做。评审全文见 `docs/reviews/observability/LangChain与Dify设计评审与裁决-1005.md`。
+
+| # | 事项 | 原建议 | **裁决** | 理由与落地 |
+|---|---|---|---|---|
+| LC-Q1 | `ai.agent.model.call.count` 等新增目录项是否一期就随 openJiuwen 一起建（二期复用） | 是 | **驳回「新增」，改为不新增** | 实测 96 条目录中**无** `ai.agent.model.call.count`，且 `AGT-020/021/022` 也不存在。目录是工作簿生成的单一真值（`36`），新增须改工作簿并走发布闸门，而**当前发布闸门本身被堵**（`instrumentDescription` 96/96 缺 ⇒ `publish` 必抛）⇒ 新增不可执行。`gen_ai.client.operation.count` 因此**不映射**，走 `UNMAPPED` 台账；`REL-018`（模型调用错误率）在本来源标 `WAITING_SOURCE`。`DD-L1` 由「挂账（依赖一期）」改为「已裁决：不新增」 |
+| LC-Q2 | Demo 是否必须包含 RAG 节点与业务事件（决定 QLT/BUS 族是否可验） | 必须 | **接受「必须」，分两步走** | 目标形态必须含检索节点，否则 RAG 族永远不可验；但**先交不含 RAG 的可跑载体**（离线契约 + 锁定 SDK 后补检索节点），RAG 相关用例在检索节点接入前标「未执行」，不预设通过 |
+| LC-Q3 | 日志通道选「应用侧 OTLP logs」还是「exception event 派生」 | 前者 | **接受前者，本期只承诺「进程内记录 + 通道化接口」** | 信创环境可能禁装 SDK ⇒ 「派生 + `WAITING_SOURCE`」必须保留为降级预案且要**真写出来**，不能只写在文档里。不把该选型写成「已定」，因部署环境未确认 |
+| LC-Q4 | LangGraph Server 指标是否本期接 | 不接 | **同意不接** | `lg_api_*` 属基础设施类，2026-06-30 已迁 OTel Prometheus client（秒→毫秒、`_total` 后缀、9464 端口）⇒ 三期若接须按新命名重写采集口径。登记为可选增强 |
+| LC-Q5 | 三包是否升级到上游最新（langgraph 1.2.12 / langchain-core 1.6.5 / langsmith 0.14.4） | 不升 | **同意不升，且升级探针加一条验收物** | 锁 1.2.9/0.13.0/1.6.4 完成二期。0.14.x 连续变更 OTel 导出 ⇒ 探针除 `G-L2` 对账 + MAP 回归外，**必须新增「0.14 序列化兼容」用例**（掩码正则对 JSON 字符串仍命中、瀑布属性解析不破）。`DD-L12` 裁决为「确认执行」 |
 
 ## 10. 问题处理及跟踪记录
 
@@ -201,8 +205,10 @@ credit-mall LangGraph Agent (adapters/langchain-py + demo/credit-mall-langchain)
 | LCD-4 | 2026-09-22 | 核查手段限制：LangChain 系证据取自 PyPI wheel 解包与官方文档，未从 git 源码核 | 结论按 §版本基线成立；`requires_versions` 元信息入 profile 以便日后复核 |
 | LCD-5 | 2026-09-22 | 二期与一期共用目录项与 `graph_topology` 接口，存在"一期把接口写成只服务 openJiuwen"的风险 | 由 `55 §2.1` 的 P1-a/P12/P13 防绑定项兜底；本文 §3 的 #5 是 P12 的**首个真实消费方**，即验证即约束 |
 | LCD-6 | 2026-09-22 | 审核：§3 原写「不改内核」，与 `60` 的 kind/规则/JSON 三处必改冲突；积分事件示例占用 `BUS-012` | 改为「不新增框架名常量，三处共享判定必改」；业务事件不得占用手机银行漏斗 ID |
-| LCD-7 | 2026-09-22 | 施工时 `§9` LC-Q1～Q4 仍无批复。`AGT-020/021/022` 不在 96 条目录里 | 不新增目录项，不接 RAG，不接 LangGraph Server。日志通道只交付进程内记录，不把 LC-Q3 的选型写成已定。工具指标保持未映射。`RUN-004` 与 `AGT-016～018` 走 `NOT_IMPLEMENTED` | 未批复 |
+| LCD-7 | 2026-09-22 | 施工时 `§9` LC-Q1～Q4 仍无批复。`AGT-020/021/022` 不在 96 条目录里 | 不新增目录项，不接 RAG，不接 LangGraph Server。日志通道只交付进程内记录，不把 LC-Q3 的选型写成已定。工具指标保持未映射。`RUN-004` 与 `AGT-016～018` 走 `NOT_IMPLEMENTED` | 未批复（**已被 LCD-12 覆盖：2026-10-05 LC-Q1～Q5 全部裁决**） |
 | LCD-8 | 2026-09-29 | 旧载体离线 AST 契约通过，但锁定版 SDK 上 `StateGraph(dict)` 的并发根状态使 `get_graph(xray=True)` 报 `InvalidUpdateError`；无 checkpointer 时 `Command(resume=...)` 报错；真实 `to_json()` 丢 `path_map`。原 sink 在业务 session 缺失时还会发 `UNKNOWN`，有串会话风险 | 先以现有 TOP/HIT/SES 用例补本地真实 SDK 测试，再修为字段级状态/reducer + checkpointer + 子图输出 schema；拓扑发布要附显式条件路由清单并逐边核验；会话键缺失拒发告警。仅本地 SDK/port 合同，未证明 OTLP→平台→UI | 局部闭合，整体验收开放 |
 | LCD-9 | 2026-10-03 | 社区文档/版本复核（用户要求）：§1 既有 13 条结论中 11 条获官方文档/发行注记证实；`task_id` 用 xxhash、`get_graph` 结构属源码级结论无法在线复核，保留原 wheel 实测依据（LCD-4 同理）。新发现：① langsmith 0.14.x 自 09-21 起连续 minor 变更 OTel 导出（prompt/completion 改 JSON 字符串序列化、tool_call_id 修复、新增 `trace_policy` 配置）；② semconv `gen_ai.*` 全部 Development 且已迁独立仓 `semantic-conventions-genai`，`operation.name` 枚举 9→18、`total_tokens` 拟移除；③ `LANGSMITH_TRACING_MODE` 优先级为 tracing_mode > otel_enabled > env > legacy `OTEL_ENABLED`，官方文档滞后于代码；④ semconv 已定义 TTFT 指标 `gen_ai.client.operation.time_to_first_chunk`；⑤ LangSmith 官方另有 thread 级 API / Trajectories 等会话级产品动作（走 LangSmith API，非 OTel，与本文通道无冲突）| §1 事实表更新（1 行修订 + 3 行新增）；LC2/LC10 风险与 LC-Q5 裁决项新增；RUN-004 维持 `NOT_IMPLEMENTED`（semconv 有 TTFT 标准命名但 LangSmith 0.13 未导出，TTFT 仍不可得）；我方走 OTel 不直连 LangSmith API，SmithDB SDK 迁移不影响本设计 | 已处置 |
 | LCD-10 | 2026-10-03 | LangGraph Agent Server（原 Platform）2026-06-30 起将指标栈从自研 `/metrics` 迁到 OTel Prometheus client：`lg_api_http_requests_latency_seconds` 改名并秒→毫秒、`_total` 后缀、默认 9464 端口、由 `EXPOSE_INTERNAL_METRICS_PROMETHEUS` 开关 | 维持 LC-Q4 不接；若三期接，按新命名重写采集口径（见 §1 表 lg_api_* 行），不得沿用旧秒口径 | 已登记 |
 | LCD-11 | 2026-10-03 | 新机会登记（均为可选增强，不进二期范围）：① `trace_policy`（langgraph 1.2.11+）可统一采样策略；② semconv TTFT 标准命名 `gen_ai.client.operation.time_to_first_chunk` 为 RUN-004 未来点亮路径；③ traceloop/OpenLIT/OpenInference 生态同为 span-derived metrics 路线，反证 recorder 自采架构选择正确，可作对照信源 | 三项均登记不实施；RUN-004 待 langsmith 上游导出 TTFT 后由升级探针（LC-Q5）顺带验证 | 已登记 |
+| LCD-12 | 2026-10-05 | **评审 + 裁决**：`§9` LC-Q1～Q5 全部裁决（见 §9）；发现 **幽灵 ID `RUN-013`**（本文件 §5 与 `58 §B` 引用，但 96 条目录中不存在）与 **profile `redaction:` 块无后端消费者**（掩码执行点在 Collector/前端，改 YAML 不等于改行为）。另实测 **`adapters/langchain-py/.venv` 是空壳**（无 `Lib/site-packages`）⇒ 锁定 SDK 的本地运行当前不可复现 | §5 加失效标记；`58` 同批更正；`LC-Q1` 裁决为**不新增目录项**（发布闸门被堵）。`G-L1` 双轨运行标 `BLOCKED`（需先按 `requirements.lock` 装包）。评审全文见 `docs/reviews/observability/LangChain与Dify设计评审与裁决-1005.md` | 已处置 |
+| LCD-13 | 2026-10-05 | **跨框架共享判定已落地**（与 Dify 三期共用）：`TraceQueryService.genAiSemanticKind` 增加 `gen_ai.span.kind` 探测（Dify 值域 `LLM/RETRIEVER/TOOL/TASK` → `GEN_AI/RAG/TOOL/GRAPH_NODE`），与 `gen_ai.span.type`（LangSmith 值域）**按键存在性 + 值域联合判定**；两键同在以 Dify 键优先并告警。Dify 键值域刻意窄化，跨框架写入不误伤 | `TraceWaterfallSemanticTest` +4 用例（含 Dify 三值域进瀑布、OTHER=0），**14/14 PASS**；告警路径实测触发。`58 §D-0` 为同一函数，Dify 增量叠加其上（`DFY-Q6` 裁决：该判据串行） | 已落地 |

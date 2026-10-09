@@ -44,9 +44,7 @@ class OpenJiuwenMetricReconciliationTest {
                 .require("openjiuwen-v1");
 
         assertThat(profile.resolve("jiuwenclaw.request.count", Map.of()).metricId()).isEqualTo("REL-016");
-        assertThat(profile.resolve("jiuwenclaw.request.error.count", Map.of()).metricId()).isEqualTo("RUN-002");
-        assertThat(profile.resolve("jiuwenclaw.request.error.count", Map.of()).fixedTags())
-                .containsEntry("result", "error");
+        assertThat(profile.resolve("jiuwenclaw.request.error.count", Map.of()).mapped()).isFalse();
         assertThat(profile.resolve("jiuwenclaw.request.duration", Map.of()).mapped()).isFalse();
         assertThat(profile.resolve("jiuwenclaw.agent.duration", Map.of()).mapped()).isFalse();
         assertThat(profile.resolve("gen_ai.client.operation.duration", Map.of()).metricId()).isEqualTo("RUN-005");
@@ -54,8 +52,8 @@ class OpenJiuwenMetricReconciliationTest {
                 .isEqualTo("RUN-004");
         assertThat(profile.resolve("gen_ai.client.token.usage", Map.of("gen_ai.token.type", "input")).metricId())
                 .isEqualTo("RUN-011");
-        assertThat(profile.resolve("gen_ai.client.token.usage", Map.of("gen_ai.token.type", "cache_read")).metricId())
-                .isEqualTo("RUN-011");
+        assertThat(profile.resolve("gen_ai.client.token.usage", Map.of("gen_ai.token.type", "cache_read")).mapped())
+                .isFalse();
         assertThat(profile.resolve("gen_ai.skill.call.count", Map.of()).metricId()).isEqualTo("AGT-016");
         assertThat(profile.resolve("gen_ai.skill.error.count", Map.of()).metricId()).isEqualTo("AGT-016");
         assertThat(profile.resolve("gen_ai.skill.error.count", Map.of()).fixedTags())

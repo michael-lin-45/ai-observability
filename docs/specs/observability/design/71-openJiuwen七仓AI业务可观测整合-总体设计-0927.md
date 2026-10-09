@@ -501,7 +501,7 @@ OpenJiuwen 已出现 `openjiuwen.session.id`、`openjiuwen.session_id`、`sessio
 | G3 Java develop | OJ-JAVA、键归一、usage 去重 | Python/Java 同语义查询结果一致 |
 | G4 公共生命周期/终态能力 | OJ-LIFE；finance Rail 与 icbc SSE/receipt 为首批 Profile | 公共模块零业务 DTO 依赖；生命周期、终态与 receipt 对账一致；第二种 source/outcome fixture 无需修改公共合同 |
 | G4b 可选 Trace Sink | Tempo/Langfuse 镜像、健康与深链 | 本地权威摄入不受外部故障影响；外发先脱敏；来源/采样/保留差异可见 |
-| **G1a / `G-STUDIO-PROBE`**（★双名并列：`71` 原用 `G1a`，测试方案与实施计划用 `G-STUDIO-PROBE`，**同一道门**，闭第二轮审核 §2.3） Studio 一期后端轨 A 探针（不作生产准出） | 原版后端认证 API 导入 DSL/评测/执行→源 DB 同 ID 取证，安全本地只读 fixture；不启动 Studio 前端 | 成功与失败均留 API、DB、后端日志证据；不宣称画布 UI 验证、不把 mode=0 算生产指标 |
+| **`G-STUDIO-PROBE`**（★1006 统一为**单名**；旧名 `G1a` 作历史、语义上依附 `G1`，裁决见 `00 §2 R-68`） Studio 一期后端轨 A 探针（不作生产准出） | 原版后端认证 API 导入 DSL/评测/执行→源 DB 同 ID 取证，安全本地只读 fixture；不启动 Studio 前端 | 成功与失败均留 API、DB、后端日志证据；不宣称画布 UI 验证、不把 mode=0 算生产指标 |
 | G5 低码二期 | OJ-STUDIO 路线 A | workflow 生产 mode 闸门、可变行终态复访、第二通道脱敏、静态 DSL 版本与实际路径关联、查询/UI/ACL 全绿 |
 | G6 AI 洞察 | 规则/证据/LLM 解释层 | 无证据不下结论；LLM 失败可降级；全程只读 |
 

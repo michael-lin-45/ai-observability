@@ -1,0 +1,82 @@
+# Dify CE 1.17.x profile for obs_system credit-mall-dify.
+#
+# Truth source is the DB projector (messages / message_feedbacks /
+# workflow_node_executions / workflow_runs), NOT span-derived metrics
+# (73 DFY6). The OTel trace is cross-check only: OTEL_SAMPLING_RATE defaults
+# to 0.1, so span counts must never be treated as totals.
+#
+# Confirmed against the generated 96-row catalog (src/main/resources/observability/metric-catalog-v1.yaml):
+#   present : RUN-005 RUN-011 RUN-012 REL-016 QLT-021 QLT-022 QLT-023
+#   absent  : AGT-020 AGT-021 AGT-022  => tool instruments stay unmapped (DD-L9 discipline)
+#   absent  : RUN-013                  => never list it here, not even as forbidden
+#   forbidden for this source: RUN-004 (TTFT not exported by Dify 1.17.1 until probed),
+#                              AGT-016 AGT-017 AGT-018 (Dify has no Skill concept),
+#                              RUN-015 (node-level token attribution unavailable)
+#
+# NOTE (audit finding, 2026-10-05): the `redaction:` block below is advisory only —
+# no backend Java component reads it. Effective masking lives in the Collector
+# transform (OTel path) + the exporter's mask.py (DB path) + the frontend
+# (display path), which must share one constant set. Do not treat this block as
+# enforcement; see design/74 DD-D6.
+schema_version: "1.0"
+profile: dify-v1
+semantic_mapping_version: "2026-10-05.1"
+requires_versions:
+  dify: ">=1.17,<1.18"
+source_namespace:
+  # db-projector emits canonical semconv names; native Dify signals carry the
+  # `dify.` namespace and are stripped here so the match_rules chain is the same
+  # one langchain-v1 uses (74 §A1: 不重复造指标).
+  strip_prefixes: ["dify.", "node.", "gen_ai."]
+  alias_groups:
+    provider: [gen_ai.provider.name, gen_ai.system]
+    model: [gen_ai.request.model, gen_ai.response.model]
+    session:
+      from: dify.conversation.id
+      note: Dify-side cohesion key only (uuid4, server generated). The business session is
+            mapped by the gateway (channel D) and joined on the session-event side; the trace
+            page reaches the session via conversation_id. Never use this as a business key.
+    user: []
+match_rules:
+  # Projector may self-declare a catalog id. It stays subject to the catalog.
+  - when_attr: ai.metric.id
+    use_attr_value: true
+  # RUN-005 大模型调用平均耗时 — DB messages.duration projection (canonical name).
+  - source_name: client.operation.duration
+    match: exact
+    metric_id: RUN-005
+    rename_canonical_to: gen_ai.client.operation.duration
+  # RUN-011 / RUN-012 token — messages prompt/completion token columns.
+  - source_name: client.token.usage
+    match: exact
+    on_attr:
+      gen_ai.token.type:
+        input: RUN-011
+        output: RUN-012
+  # REL-016 接口总请求量 — DB messages row count (sampling independent).
+  - source_name: request.count
+    match: exact
+    metric_id: REL-016
+  # QLT 反馈族 — message_feedbacks is the only real user-feedback source in the
+  # whole project (73 DFY-Q5). Down-namespace names so they cannot collide with
+  # the mobile-bank funnel ids (BUS-* / USG-*) which must never be mapped here.
+  - source_name: feedback.rating.up.count
+    match: exact
+    metric_id: QLT-021
+  - source_name: feedback.rating.down.count
+    match: exact
+    metric_id: QLT-022
+  - source_name: feedback.rating.coverage
+    match: exact
+    metric_id: QLT-023
+forbidden_metrics: [RUN-004, AGT-016, AGT-017, AGT-018, RUN-015]
+value_formats:
+  gen_ai.tool.definitions: json
+  dify.node.execution.metadata: json
+redaction:
+  mask_value_patterns: [phone, national_id, bank_card, secret]
+  # input.value / output.value carry Dify span bodies (73 §1a).
+  governed_io_keys: [input.value, output.value, ai.io.prompt, ai.io.response]
+session_policy:
+  accept: [dify.conversation.id]
+  reject: [langsmith.trace.session_id]

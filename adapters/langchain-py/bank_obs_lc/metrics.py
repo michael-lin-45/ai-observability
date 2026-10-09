@@ -11,6 +11,25 @@ TOKEN_ATTR = {
     "input_token_details": None,
 }
 
+# 上游形状归一（F-1）：ChatOpenAI 的 `llm_output["token_usage"]` 是 OpenAI **原始** usage
+# （`prompt_tokens`/`completion_tokens`），而 LangChain 归一后的 `usage_metadata` 用
+# `input_tokens`/`output_tokens`。录音器必须两者都认 —— 否则挂上 ChatOpenAI 时 token 用量会
+# 100% 丢失，且被误记成 `usage_missing`（见
+# `docs/reviews/observability/LangChain侧0值哨兵同类核查-1005.md` §3①）。
+TOKEN_ALIASES = {
+    "input_tokens": ("input_tokens", "prompt_tokens"),
+    "output_tokens": ("output_tokens", "completion_tokens"),
+}
+
+
+def _token_value(usage: dict, canonical: str):
+    """按「归一键 → 上游原始键」顺序取第一个非 None 值；都没有则 None（缺数不产 0）。"""
+    for key in TOKEN_ALIASES[canonical]:
+        value = usage.get(key)
+        if value is not None:
+            return value
+    return None
+
 
 class Recorder:
     def __init__(self, enabled: bool = True) -> None:
@@ -48,13 +67,14 @@ class Recorder:
             self.skipped.append({"reason": "usage_missing"})
             return
         wrote = False
-        for key, token_type in (("input_tokens", "input"), ("output_tokens", "output")):
-            if key not in usage or usage[key] is None:
+        for canonical, token_type in (("input_tokens", "input"), ("output_tokens", "output")):
+            value = _token_value(usage, canonical)
+            if value is None:
                 continue
             wrote = True
             self._add(
                 "gen_ai.client.token.usage",
-                int(usage[key]),
+                int(value),
                 {"gen_ai.token.type": token_type, "model": model},
                 unit="tok",
             )

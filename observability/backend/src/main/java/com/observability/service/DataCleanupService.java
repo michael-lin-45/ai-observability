@@ -22,14 +22,19 @@ import java.time.Instant;
  * 定期清理旧数据，防止 H2 数据库文件无限膨胀导致启动缓慢。
  * 
  * 建表完成后按 ApplicationRunner 顺序在启动时执行一次，之后每天凌晨 3 点自动执行（@Scheduled）。
- * 默认保留 7 天数据。
+ * 默认不清理（observability.retention.days=0 ⇒ 永久保留）；仅当设为正整数时才按天数清理。
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class DataCleanupService implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataCleanupService.class);
-    private static final int RETENTION_DAYS = 7;
+
+    /**
+     * 保留天数。0（默认）= 永久保留、完全不清理；正整数才按该天数清理 {@link #TABLE_TIME_COLS}。
+     */
+    @Value("${observability.retention.days:0}")
+    private int retentionDays;
 
     @Autowired
     private DataSource dataSource;
@@ -38,14 +43,16 @@ public class DataCleanupService implements ApplicationRunner {
     private boolean identityMigrationMaintenance;
 
     /**
-     * 表名与对应的时间列（用于 WHERE 条件过滤旧数据）
+     * 表名与对应的时间列（用于 WHERE 条件过滤旧数据）。
+     *
+     * 注意：{@code sessions} 与 {@code session_turns} 于 2026-10-09 永久移出本清单——
+     * 会话列表读的正是 sessions，按天清理会把「会话回放」整页清空，而原始事实表
+     * （session_fact_events / business_events）本来就不在清单里，导致两者长期不一致。
      */
     private static final String[][] TABLE_TIME_COLS = {
         {"spans",              "start_time"},
         {"metric_fact",        "ingested_at"},
         {"logs",               "\"timestamp\""},
-        {"sessions",           "start_time"},
-        {"session_turns",      "\"timestamp\""},
         {"metrics_agg",        "\"timestamp\""},
         {"agent_performance",  "\"timestamp\""},
         {"token_cost",         "\"timestamp\""},
@@ -59,11 +66,16 @@ public class DataCleanupService implements ApplicationRunner {
     }
 
     public void cleanupOnStartup() {
+        if (retentionDays <= 0) {
+            log.info("[DataCleanup] Startup cleanup skipped: retention disabled "
+                    + "(observability.retention.days={}), 所有表永久保留", retentionDays);
+            return;
+        }
         if (identityMigrationMaintenance) {
             log.info("[DataCleanup] Retention cleanup paused for explicit identity migration maintenance");
             return;
         }
-        log.info("[DataCleanup] Starting startup cleanup, retention={} days", RETENTION_DAYS);
+        log.info("[DataCleanup] Starting startup cleanup, retention={} days", retentionDays);
         Instant start = Instant.now();
         long totalDeleted = doCleanup();
         Duration elapsed = Duration.between(start, Instant.now());
@@ -72,6 +84,7 @@ public class DataCleanupService implements ApplicationRunner {
 
     @Scheduled(cron = "0 0 3 * * ?")  // 每天凌晨 3:00
     public void scheduledCleanup() {
+        if (retentionDays <= 0) return;
         if (identityMigrationMaintenance) return;
         log.info("[DataCleanup] Starting scheduled cleanup");
         long totalDeleted = doCleanup();
@@ -83,7 +96,7 @@ public class DataCleanupService implements ApplicationRunner {
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
 
-            String cutoff = java.time.LocalDate.now().minusDays(RETENTION_DAYS).toString();
+            String cutoff = java.time.LocalDate.now().minusDays(retentionDays).toString();
 
             for (String[] pair : TABLE_TIME_COLS) {
                 String table = pair[0];

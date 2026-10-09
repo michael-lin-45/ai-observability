@@ -291,6 +291,78 @@ class TraceWaterfallSemanticTest {
         assertSpanKind("Graph Run: transfer-agent", "{\"ai.span.kind\":\"BUSINESS_RUN\"}", "GRAPH_RUN");
     }
 
+    // ── §5.1 span_kind 联合判定：Dify gen_ai.span.kind ⊕ LangSmith gen_ai.span.type ──
+
+    /**
+     * Dify CE 1.17.x 写 `gen_ai.span.kind`，值域 LLM/RETRIEVER/TOOL/TASK；
+     * LangSmith 写 `gen_ai.span.type`，值域 chat/execute_tool/agent。
+     * 两键必须按键存在性 + 值域联合判定，互不误伤（73 §1a / 74 §D-0）。
+     */
+    @Test
+    void difySpanKindKeyMapsFourValueDomain() throws Exception {
+        assertSpanKind("dify-node-llm", "{\"gen_ai.span.kind\":\"LLM\"}", "GEN_AI");
+        assertSpanKind("dify-node-retriever", "{\"gen_ai.span.kind\":\"RETRIEVER\"}", "RAG");
+        assertSpanKind("dify-node-tool", "{\"gen_ai.span.kind\":\"TOOL\"}", "TOOL");
+        assertSpanKind("dify-node-task", "{\"gen_ai.span.kind\":\"TASK\"}", "GRAPH_NODE");
+        // 大小写不敏感（Dify 上游写大写，但契约按值域判定）
+        assertSpanKind("dify-lower", "{\"gen_ai.span.kind\":\"retriever\"}", "RAG");
+        // 值域外的 token 不得被硬套成 Dify 语义：留在树上是 OTHER
+        assertSpanKind("dify-unknown", "{\"gen_ai.span.kind\":\"SOMETHING_ELSE\"}", "OTHER");
+    }
+
+    /** LangSmith 值域写入 Dify 的键时不得被误判（反之亦然）。 */
+    @Test
+    void spanKindKeysDoNotMisfireAcrossFrameworks() throws Exception {
+        // LangSmith 的值写进 LangSmith 的键 → 正常映射（回归）
+        assertSpanKind("ls-chat", "{\"gen_ai.span.type\":\"chat\"}", "GEN_AI");
+        assertSpanKind("ls-execute-tool", "{\"gen_ai.span.type\":\"execute_tool\"}", "TOOL");
+        assertSpanKind("ls-agent", "{\"gen_ai.span.type\":\"agent\"}", "AGENT");
+        // Dify 的值域 token 写进 LangSmith 的键 → 同样落在同一语义桶（值域并集，不冲突）
+        assertSpanKind("ls-retriever", "{\"gen_ai.span.type\":\"retriever\"}", "RAG");
+        // Dify 的键写 LangSmith 风格的值 → 不被 Dify 判定认领，回落到 type/op 推导，最终 OTHER
+        assertSpanKind("cross", "{\"gen_ai.span.kind\":\"execute_tool\"}", "OTHER");
+    }
+
+    /** 两键同时存在：gen_ai.span.kind 优先（上游不应出现，出现即告警）。 */
+    @Test
+    void difyKindWinsWhenBothKeysPresent() throws Exception {
+        assertSpanKind("both",
+                "{\"gen_ai.span.kind\":\"RETRIEVER\",\"gen_ai.span.type\":\"chat\"}", "RAG");
+    }
+
+    /** Dify span 必须进瀑布：kind 联合判定后不得落 OTHER（DFY4）。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void difySpansEnterWaterfall() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String llm = mapper.writeValueAsString(Map.of(
+                "gen_ai.span.kind", "LLM",
+                "gen_ai.request.model", "qwen-plus",
+                "input.value", "查一下我的账户余额",
+                "output.value", "您的可用余额为 12500.00 元"));
+        String retriever = mapper.writeValueAsString(Map.of(
+                "gen_ai.span.kind", "RETRIEVER",
+                "input.value", "积分兑换规则"));
+        String task = mapper.writeValueAsString(Map.of("gen_ai.span.kind", "TASK"));
+        SpanRepository spans = mock(SpanRepository.class);
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE_ID)).thenReturn(List.of(
+                span("root", null, "POST /v1/chat-messages", "SERVER", 0, 900, "{}"),
+                span("task", "root", "workflow-node", "INTERNAL", 10, 800, task),
+                span("llm", "task", "llm-node", "INTERNAL", 20, 500, llm),
+                span("retriever", "task", "knowledge-retrieval", "INTERNAL", 30, 120, retriever)));
+        TraceQueryService service = new TraceQueryService(
+                spans, mock(SessionRepository.class), mock(SessionTurnRepository.class),
+                mock(RedisMetricsService.class), mapper);
+
+        TraceDetailVO detail = service.getTraceDetail(TRACE_ID);
+        List<String> waterfallKinds = new ArrayList<>();
+        for (Object entry : detail.getWaterfallSpans()) {
+            waterfallKinds.add((String) ((Map<String, Object>) entry).get("spanKind"));
+        }
+        // DB 侧有数、页面不能空：三种 Dify 值域各有代表进瀑布，OTHER 为 0
+        assertThat(waterfallKinds).contains("GRAPH_NODE", "GEN_AI", "RAG").doesNotContain("OTHER");
+    }
+
     // ── fixtures ──
 
     private void assertSpanKind(String operationName, String attributes, String expected) throws Exception {

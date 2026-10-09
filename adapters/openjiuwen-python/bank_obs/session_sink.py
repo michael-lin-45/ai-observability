@@ -14,6 +14,7 @@ from typing import Any
 from urllib import error, request
 
 from .config import BankObsConfig
+from .masking import mask_text
 
 EVENT_FIELDS = (
     "schema_version",
@@ -89,6 +90,7 @@ class SessionSink:
         self._retry_base_seconds = max(0.0, retry_base_seconds)
         self._retry_max_seconds = max(self._retry_base_seconds, retry_max_seconds)
         self._closed = False
+        self._db_closed = False
         root = Path(outbox_path) if outbox_path else Path.home() / ".jiuwenswarm" / "bank_obs_outbox.db"
         root.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(root), check_same_thread=False, timeout=30)
@@ -180,8 +182,11 @@ class SessionSink:
         return None
 
     def emit(self, event_type: str, ctx: Any, turn_id: str | None, span: Any) -> dict:
-        body = build_event(self._cfg, event_type, ctx, turn_id, span, self._next_sequence(_session_id(ctx)))
-        inserted = self._enqueue(body)
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("SESSION_SINK_CLOSED")
+            body = build_event(self._cfg, event_type, ctx, turn_id, span, self._next_sequence(_session_id(ctx)))
+            inserted = self._enqueue(body)
         if inserted:
             self._emit_boundary_log(body, span)
             if self._worker is None:
@@ -192,7 +197,7 @@ class SessionSink:
 
     def _emit_boundary_log(self, body: dict, span: Any) -> None:
         """Best-effort source log; the durable event, never telemetry, is truth."""
-        if not self._cfg.otel_enabled:
+        if not self._cfg.otel_enabled or self._cfg.sample_rate == 0:
             return
         try:
             from opentelemetry import _logs, trace
@@ -265,6 +270,8 @@ class SessionSink:
     def retry_pending(self, *, force: bool = False, limit: int = 32) -> int:
         processed = 0
         for _ in range(max(0, limit)):
+            if self._stop.is_set():
+                break
             claimed = self._claim_next(force=force)
             if claimed is None:
                 break
@@ -313,7 +320,7 @@ class SessionSink:
         headers = {"Content-Type": "application/json"}
         if self._cfg.ingest_token:
             headers["Authorization"] = f"Bearer {self._cfg.ingest_token}"
-        headers["Idempotency-Key"] = f"{self._cfg.producer}:{event_id}"
+        headers["Idempotency-Key"] = f"{body['producer']}:{event_id}"
         req = request.Request(url, data=data, headers=headers, method="POST")
         try:
             with self._urlopen(req, timeout=3) as resp:
@@ -362,15 +369,19 @@ class SessionSink:
             self._wake.set()
 
     def _retry_loop(self) -> None:
-        while not self._stop.is_set():
-            processed = self.retry_pending(limit=32)
-            if self._stop.is_set():
-                return
-            if processed:
-                continue
-            delay = self._next_wait_seconds()
-            self._wake.wait(delay)
-            self._wake.clear()
+        try:
+            while not self._stop.is_set():
+                processed = self.retry_pending(limit=32)
+                if self._stop.is_set():
+                    return
+                if processed:
+                    continue
+                delay = self._next_wait_seconds()
+                self._wake.wait(delay)
+                self._wake.clear()
+        finally:
+            if self._closed:
+                self._close_database()
 
     def _next_wait_seconds(self) -> float:
         now = self._clock()
@@ -385,16 +396,27 @@ class SessionSink:
         return max(0.01, min(self._IDLE_POLL_SECONDS, float(row[0]) - now))
 
     def close(self) -> None:
-        if self._closed:
-            return
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
         self._stop.set()
         self._wake.set()
         if self._worker is not None:
             self._worker.join(timeout=4)
+            if self._worker.is_alive():
+                # A slow request still owns the DB until its ACK is persisted.
+                # The worker's finally closes it; shutdown remains bounded.
+                return
+        self._close_database()
+
+    def _close_database(self) -> None:
         with self._lock:
+            if self._db_closed:
+                return
             self._db.commit()
             self._db.close()
-            self._closed = True
+            self._db_closed = True
 
 
 def build_event(cfg: BankObsConfig, event_type: str, ctx: Any, turn_id: str | None, span: Any, sequence: int) -> dict:
@@ -462,6 +484,8 @@ def _attr(ctx: Any, name: str) -> str | None:
 
 
 def _status_for(event_type: str) -> str:
+    if event_type == "SESSION_CANCELLED":
+        return "CANCELLED"
     if event_type.endswith("FAILED"):
         return "FAILED"
     if event_type.endswith("STARTED"):
@@ -497,8 +521,8 @@ def _projection(ctx: Any) -> dict:
         if key not in _SAFE_KEYS or value is None:
             continue
         text = value if isinstance(value, (int, float, bool)) else str(value)
-        if isinstance(text, str) and len(text) > 512:
-            text = text[:512]
+        if isinstance(text, str):
+            text = mask_text(text)[:512]
         kept[key] = text
     return kept
 
@@ -506,18 +530,59 @@ def _projection(ctx: Any) -> dict:
 def _projection_from_source(ctx: Any, inputs: Any) -> dict:
     """Copy fields the source actually carried. Missing numbers stay absent, never 0."""
     derived = {}
-    query = _named(inputs, "query") or _named(ctx, "query")
+    query = _user_text(_named(inputs, "query") or _named(ctx, "query"))
     if query:
         derived["input_summary"] = query
-    result = _named(inputs, "result") or _named(ctx, "result")
-    if isinstance(result, Mapping):
-        result = result.get("content") or result.get("output")
-    if result:
-        derived["output_summary"] = result
+    reply = _visible_reply(_named(inputs, "result") or _named(ctx, "result"))
+    if not reply:
+        reply = _exception_reply(ctx)
+    if reply:
+        derived["output_summary"] = reply
     channel = _named(inputs, "channel") or _named(ctx, "channel")
     if channel:
         derived["channel"] = channel
     return derived
+
+
+def _visible_reply(result: Any) -> Any:
+    """The text the user was shown. Cancel tokens are status, not a reply."""
+    if isinstance(result, Mapping):
+        if set(result) == {"error"}:
+            value = result.get("error")
+            if isinstance(value, str):
+                text = value.strip()
+                if text and text not in {"aborted", "cancelled"}:
+                    return text
+            return None
+        return result.get("content") or result.get("output") or None
+    return result or None
+
+
+def _exception_reply(ctx: Any) -> str | None:
+    error = getattr(ctx, "exception", None)
+    if error is None or type(error).__name__ == "CancelledError":
+        return None
+    text = str(error).strip()
+    return text or None
+
+
+def _user_text(value: Any) -> str:
+    if value is None:
+        return ""
+    text = str(value).strip()
+    blob = text
+    marker = text.find("{")
+    if marker >= 0:
+        blob = text[marker:]
+    try:
+        parsed = json.loads(blob)
+    except json.JSONDecodeError:
+        parsed = None
+    if isinstance(parsed, Mapping):
+        content = parsed.get("content")
+        if content:
+            text = str(content).strip()
+    return text
 
 
 def _named(source: Any, name: str) -> Any:

@@ -58,7 +58,10 @@ function isOn(pathname, expected) {
 async function fillLogin(page, username, password) {
   await page.getByLabel('用户名').fill(username);
   await page.getByLabel('密码', { exact: true }).fill(password);
+  const response = page.waitForResponse((result) =>
+    new URL(result.url()).pathname.endsWith('/api/v1/auth/login') && result.request().method() === 'POST');
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  expect((await response).status(), 'login POST must finish successfully before querying auth/me').toBe(200);
 }
 
 async function changeForcedPassword(page, oldPassword) {

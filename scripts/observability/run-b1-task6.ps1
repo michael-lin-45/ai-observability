@@ -9,7 +9,9 @@
 param(
   [int]$BackendPort = 19090,
   [int]$UiPort = 18765,
-  [switch]$NativeReconciliation
+  [switch]$NativeReconciliation,
+  [ValidateSet('normal','failure','cancel','sample0','restart')][string]$NativeScenario='normal',
+  [ValidateRange(0.0,1.0)][double]$NativeSampleRate=1.0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -136,7 +138,7 @@ try {
     $env:OBS_E2E_ROTATED_ADMIN_PASSWORD = $null
     $pwOutput = Join-Path $logDir 'playwright'
     if ($NativeReconciliation) {
-      & pwsh -NoProfile -File (Join-Path $repoRoot 'scripts/observability/run-native-jiuwen-reconciliation.ps1') -LogDir $logDir
+      & pwsh -NoProfile -File (Join-Path $repoRoot 'scripts/observability/run-native-jiuwen-reconciliation.ps1') -LogDir $logDir -Scenario $NativeScenario -SampleRate $NativeSampleRate
     } else {
       & npx playwright test --config playwright.config.mjs test/observability/e2e-auth-rbac.spec.mjs test/observability/e2e-system-scope.spec.mjs test/observability/e2e-b1-nonempty-telemetry.spec.mjs --workers=1 --output $pwOutput --grep "AUTH-E2E-003|AUTH-E2E-004|AUTH-E2E-010|B1-L"
     }

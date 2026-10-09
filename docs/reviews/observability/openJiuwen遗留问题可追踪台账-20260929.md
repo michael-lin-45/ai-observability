@@ -219,11 +219,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | `BLOCKED_ENV`（数据缺失） |
-| 现状 | DB 侧 `instrumentDescription` **96/96 缺** ⇒ `validate` 报 96×`REQUIRED_FIELD`、`publish` 必抛；但 `release-check` 报 **READY**（界面误导） |
+| 状态 | **`CLOSED`**（缺陷A + 缺陷B 均已修；2026-10-08 云端关闭） |
+| 现状 | ~~DB 侧 `instrumentDescription` **96/96 缺** ⇒ `validate` 报 96×`REQUIRED_FIELD`、`publish` 必抛。~~ **★2026-10-07 缺陷A（`release-check` 漏跑 `validate` 而误报 `READY`）已修** —— `MetricDictionaryService.releaseCheck()` 现先跑 `validator.validate(draftRows)`，不通过即 `REQUIRES_DEPLOYMENT`；TDD RED→GREEN，`MetricCatalog*Test`+`MetricDictionaryServiceTest` **33/33** 绿；本机编译环境同日 21:10 解除。**★2026-10-08 缺陷B 在云端 `43.142.41.32` 修复** —— 定性为「旧库 + `initializeIfEmpty` 幂等跳过」数据陈旧（**非代码缺陷**：`fromEntry`/`toRecord`/`fromRecord`/bootstrap 探针/GREEN 逐环已排除）；本机"旧库修复"演练验通后，经主人授权对 **ACTIVE+DRAFT 各 96 行**回填描述（备份 `observability.mv.db.bak-d1-20261008-154717`），重启后 **`baselineDriftCount` 96 → 0、`baselineTechnicalStatus` → `MATCH`**，两侧 payload 差异 **0**。**2026-10-08 18:5x 管理台走通「校验 → 重置 → 发布」**，正式发布为 **ACTIVE `2026-09-13.42`**（旧 `2026-09-13.41` 转 ARCHIVED），新版本 96/96 描述非空、`content_hash_version=2`、`content_sha256` 已重算且与 health 实时值一致；历史版本未被回溯改写 |
 | 验收锚点 | `TC-MAPV`(7)、`TC-MAPE`(8) |
-| 解除条件 | 补齐 96 条描述；同时修 `release-check` 使其与 `validate` 一致 |
-| 依据 | 记忆「待办 1」；`R-6` |
+| 解除条件 | ~~同时修 `release-check` 使其与 `validate` 一致~~（✅ 2026-10-07）；~~补齐 96 条描述~~（✅ 2026-10-08 云端已补齐，96/96 非空）。**▲规约建议**：给指标契约新增"必填"技术字段时，须同时交付存量库回填方案（本次教训） |
+| 依据 | 记忆「待办 1」；`R-6`、**`R-71`**；`docs/plans/2026-10-07-D1-指标目录发布闸门-诊断与修复方案.md` |
 
 ### L-17 W5B 可选 Sink 未决
 

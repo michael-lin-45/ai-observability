@@ -99,12 +99,14 @@ public class SessionController {
     @PreAuthorize("hasAuthority('OBS_SESSION_READ')")
     public ResponseEntity<?> resolveLink(
             @RequestParam String sessionId,
+            @RequestParam(required = false) String page,
+            @RequestParam(required = false) String size,
             @org.springframework.security.core.annotation.AuthenticationPrincipal
                     com.observability.security.CurrentUserPrincipal principal,
             jakarta.servlet.http.HttpServletRequest request) {
         SessionService.SessionDetailResolution resolution;
         try {
-            resolution = resolveForRead(sessionId, null, null, principal);
+            resolution = resolveForRead(sessionId, null, null, principal, page, size);
         } catch (org.springframework.security.access.AccessDeniedException denied) {
             throw denied;
         } catch (Exception e) {
@@ -124,12 +126,14 @@ public class SessionController {
             @PathVariable String sessionId,
             @RequestParam(required = false) String systemKey,
             @RequestParam(required = false) String producer,
+            @RequestParam(required = false) String page,
+            @RequestParam(required = false) String size,
             @org.springframework.security.core.annotation.AuthenticationPrincipal
                     com.observability.security.CurrentUserPrincipal principal,
             jakarta.servlet.http.HttpServletRequest request) {
         SessionService.SessionDetailResolution resolution;
         try {
-            resolution = resolveForRead(sessionId, systemKey, producer, principal);
+            resolution = resolveForRead(sessionId, systemKey, producer, principal, page, size);
         } catch (org.springframework.security.access.AccessDeniedException denied) {
             throw denied;
         } catch (IllegalArgumentException partial) {
@@ -177,12 +181,15 @@ public class SessionController {
 
     private SessionService.SessionDetailResolution resolveForRead(
             String sessionId, String systemKey, String producer,
-            com.observability.security.CurrentUserPrincipal principal) {
+            com.observability.security.CurrentUserPrincipal principal,
+            String page, String size) {
         return sessionService.resolveSessionForRead(
                 sessionId == null ? null : sessionId.trim(),
                 trimToNull(systemKey), trimToNull(producer),
                 new com.observability.security.SystemQueryScope(
-                        null, systemScopeService.visibleSystemKeys(principal)));
+                        null, systemScopeService.visibleSystemKeys(principal)),
+                parseNonNegativeInt(page, 0),
+                parseNonNegativeInt(size, SessionService.CANDIDATE_PAGE_SIZE));
     }
 
     /** Shared response shaping for the two read endpoints; {@code redirect} only applies to resolve-link. */
@@ -210,17 +217,17 @@ public class SessionController {
                 body.put("code", AMBIGUOUS_SESSION_CODE);
                 body.put("message", "Multiple authorized sessions share this session id; "
                         + "provide systemKey and producer to disambiguate");
-                body.put("data", ambiguousPayload(sessionId, resolution.candidates()));
+                body.put("data", ambiguousPayload(sessionId, resolution));
                 yield ResponseEntity.status(HttpStatus.CONFLICT).body(body);
             }
         };
     }
 
-    /** 候选只含授权内 systemKey/producer/sessionId/displayName/canonicalUrl；总数也只数授权内。 */
+    /** 候选只含授权内字段。totalElements 用授权内总数，不用本页长度，也不回传他域行数或页上限。 */
     private static Map<String, Object> ambiguousPayload(String sessionId,
-                                                        List<SessionService.SessionCandidate> candidates) {
+                                                        SessionService.SessionDetailResolution resolution) {
         List<Map<String, Object>> payload = new ArrayList<>();
-        for (SessionService.SessionCandidate candidate : candidates) {
+        for (SessionService.SessionCandidate candidate : resolution.candidates()) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("systemKey", candidate.systemKey());
             item.put("producer", candidate.producer());
@@ -229,10 +236,16 @@ public class SessionController {
             item.put("canonicalUrl", candidate.canonicalUrl());
             payload.add(item);
         }
+        int pageSize = resolution.candidateSize();
+        long total = resolution.candidateTotal();
+        int totalPages = pageSize <= 0 ? 0 : (int) ((total + pageSize - 1) / pageSize);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("sessionId", sessionId);
         data.put("candidates", payload);
-        data.put("totalElements", payload.size());
+        data.put("totalElements", total);
+        data.put("totalPages", totalPages);
+        data.put("number", resolution.candidatePage());
+        data.put("size", pageSize);
         return data;
     }
 

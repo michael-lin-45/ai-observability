@@ -86,6 +86,7 @@ CREATE INDEX IF NOT EXISTS idx_metric_ingest_batch_claimed
 -- Production DDL is intentionally delegated to the selected bank database adapter.
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS bucket_counts_json CLOB;
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS explicit_bounds_json CLOB;
+ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS source_series_key VARCHAR(64);
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS instrument_type VARCHAR(32) DEFAULT 'GAUGE' NOT NULL;
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS temporality VARCHAR(32) DEFAULT 'GAUGE' NOT NULL;
 

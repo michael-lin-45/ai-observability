@@ -133,6 +133,25 @@ def test_probe_verdicts_survive_the_guard():
     assert parsed.filled["SP-A"]["evidence"] == "tmp/debug/sp-a.log"
 
 
+def test_summary_is_derived_from_all_five_verdicts_and_unfilled_rows():
+    scan = _scan(ledger, [_row(ledger, f"OJ-JAVA-0{index}", verdict=value)
+                          for index, value in enumerate(("PASS", "FAIL", "BLOCKED", "NOT_RUN", "SKIP", ""), 1)])
+    rendered = ledger.render_suite(scan)
+    assert "| `OJ-JAVA` | 6 | 1 | 1 | 1 | 1 | 1 | 1 |" in rendered
+    assert "| **合计** | **6** | 1 | 1 | 1 | 1 | 1 | 1 |" in rendered
+
+
+def test_probe_summary_preserves_backend_only_verdict_names():
+    scan = _scan(ledger, [_row(ledger, f"SP-{index}", group="SP", verdict=value)
+                          for index, value in enumerate(("BACKEND_PROBE_PASS", "BACKEND_PROBE_FAIL", "BLOCKED", ""), 1)])
+    scan.spec = ledger.SuiteSpec(key="sp", title="探针", case_file=Path("probe.md"),
+                                expected_cases=4, expected_groups=1, id_layout="probe")
+    rendered = ledger.render_suite(scan)
+    assert "| 组 | 条数 | BACKEND_PROBE_PASS | BACKEND_PROBE_FAIL | BLOCKED | NOT_RUN | 未填 |" in rendered
+    assert "| `SP` | 4 | 1 | 1 | 1 | 0 | 1 |" in rendered
+    assert "| **合计** | **4** | 1 | 1 | 1 | 0 | 1 |" in rendered
+
+
 def _main() -> int:
     tests = [obj for name, obj in sorted(globals().items()) if name.startswith("test_")]
     failed = 0

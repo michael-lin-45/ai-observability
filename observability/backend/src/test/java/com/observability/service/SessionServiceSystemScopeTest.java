@@ -172,7 +172,9 @@ class SessionServiceSystemScopeTest {
         row.setProducer(producer);
         row.setSessionId(sessionId);
         row.setIntentFlow(intentFlow);
-        row.setStartTime(java.time.Instant.now());
+        // This fixture tests ACL, not a nanosecond upper-bound race against
+        // timestamp(6) rounding. Keep it safely inside the unchanged window.
+        row.setStartTime(java.time.Instant.now().minusSeconds(60));
         row.setStatus("active");
         row.setTurnCount(1);
         return row;

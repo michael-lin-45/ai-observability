@@ -21,7 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest(showSql = false, properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
-        "logging.level.org.hibernate.SQL=OFF"
+        "logging.level.org.hibernate.SQL=OFF",
+        "spring.application.name=session-identity-isolation-slice"
 })
 @Import({
         JacksonAutoConfiguration.class,

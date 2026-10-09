@@ -16,6 +16,8 @@ const STATUS_META = {
   active: { label: '正常', color: '#52c41a', bg: '#f6ffed', border: '#b7eb8f' },
   error: { label: '异常', color: '#ff4d4f', bg: '#fff2f0', border: '#ffccc7' },
   slow: { label: '偏慢', color: '#faad14', bg: '#fffbe6', border: '#ffe58f' },
+  cancelled: { label: '已取消', color: '#595959', bg: '#fafafa', border: '#d9d9d9' },
+  unknown: { label: '未知', color: '#595959', bg: '#fafafa', border: '#d9d9d9' },
 };
 
 const INTENT_BADGE = {
@@ -205,7 +207,7 @@ function IntentBadge({ intent }) {
 }
 
 function StatusBadge({ status }) {
-  const meta = STATUS_META[status] || STATUS_META.completed;
+  const meta = STATUS_META[status] || STATUS_META.unknown;
   return (
     <span
       style={{

@@ -32,7 +32,8 @@ public record MetricObservation(
         String source,
         MetricDataStatus status,
         Instant observedAt,
-        String systemKey) {
+        String systemKey,
+        String sourceSeriesKey) {
 
     public MetricObservation {
         Objects.requireNonNull(fingerprint, "fingerprint");
@@ -78,7 +79,7 @@ public record MetricObservation(
                 value, count, sum, p50, p95, p99, List.of(), List.of(), safeTags,
                 count == null ? MetricInstrument.GAUGE : MetricInstrument.TIMER,
                 MetricAggregationTemporality.DELTA,
-                source, status, observedAt, "mbank-demo");
+                source, status, observedAt, "mbank-demo", null);
     }
 
     public static MetricObservation createRaw(
@@ -112,7 +113,7 @@ public record MetricObservation(
         return new MetricObservation(
                 sha256(material), metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, safeCounts, safeBounds, safeTags,
-                instrument, temporality, source, status, observedAt, "mbank-demo");
+                instrument, temporality, source, status, observedAt, "mbank-demo", null);
     }
 
     /**
@@ -127,7 +128,7 @@ public record MetricObservation(
                 sha256(fingerprint + "|" + sourceIdentity.trim()),
                 metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
-                tags, instrument, temporality, source, status, observedAt, systemKey);
+                tags, instrument, temporality, source, status, observedAt, systemKey, sourceSeriesKey);
     }
 
     /** Storage dimension only. The fingerprint material is intentionally unchanged. */
@@ -135,7 +136,17 @@ public record MetricObservation(
         return new MetricObservation(
                 fingerprint, metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
-                tags, instrument, temporality, source, status, observedAt, replacement);
+                tags, instrument, temporality, source, status, observedAt, replacement, sourceSeriesKey);
+    }
+
+    /** Private series identity survives governed label projection; never becomes a query tag. */
+    public MetricObservation withSourceSeriesKey(String key) {
+        if (key == null || !key.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Source series key must be a SHA-256 digest");
+        }
+        return new MetricObservation(sha256(fingerprint + "|series|" + key), metricId, canonicalName,
+                windowStart, windowEnd, window, value, count, sum, p50, p95, p99,
+                bucketCounts, explicitBounds, tags, instrument, temporality, source, status, observedAt, systemKey, key);
     }
 
     private static String canonicalTags(Map<String, String> tags) {

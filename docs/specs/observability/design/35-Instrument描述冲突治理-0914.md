@@ -71,3 +71,4 @@ OTLP prometheusexporter HELP
 | 2026-09-14 | RUN-011/012 description 冲突 | 确认 canonical 共用和业务 definition 差异均合理，新增独立物理 description 字段；Excel→YAML→根应用/后端/Recorder 链路已同步 | 已实施并验证 |
 | 2026-09-14 | Start-Process 曾拆分 spring-boot JVM 参数 | 启动脚本将完整 `spring-boot.run.jvmArguments` 作为一个带引号的参数传入；`jcmd` 已确认 forked JVM 实际带禁用开关 | 已修复并验证 |
 | 2026-09-14 | 证据/总体验证脚本仍假定 95 项且 glob 误选历史工作簿 | 改为读取 YAML `metric_count=96`，并显式绑定 `..._公式修复.xlsx` 与 `backup/..._0830V10.xlsx`；两个脚本均通过 | 已修复并验证 |
+| 2026-10-07 | `release-check` 报 `READY` 却 `publish` 必抛（两侧同缺 `instrumentDescription` 时闸门漏跑完备性校验） | **D-1 缺陷A 已修**：`MetricDictionaryService.releaseCheck()` 接入 `validator.validate(draftRows)`，不通过即 `REQUIRES_DEPLOYMENT`（`00 §2 R-71`）。**注：DB 侧 96/96 缺 `instrumentDescription`（缺陷B）仍开放** | 缺陷A 已修复并验证（33/33 绿）；缺陷B 开放 |

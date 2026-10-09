@@ -120,12 +120,12 @@ def test_real_query_and_result_fill_projection_without_inventing_zero_tokens() -
     event = build_event(
         _config(),
         "TURN_COMPLETED",
-        SimpleNamespace(session_id="session-proj", inputs={"query": "余额", "result": {"content": "100"}}),
+        SimpleNamespace(session_id="session-proj", inputs={"query": "你收到一条消息：\n{\"content\": \"Please reply\"}", "result": {"content": "100"}}),
         "turn-1",
         None,
         1,
     )
-    assert event["safe_projection"]["input_summary"] == "余额"
+    assert event["safe_projection"]["input_summary"] == "Please reply"
     assert event["safe_projection"]["output_summary"] == "100"
     assert "tokens" not in event["safe_projection"]
     assert "duration_ms" not in event["safe_projection"]

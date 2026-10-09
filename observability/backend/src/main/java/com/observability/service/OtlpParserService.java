@@ -212,6 +212,7 @@ public class OtlpParserService {
                     if (metric.getHistogram() != null && metric.getHistogram().getDataPoints() != null) {
                         for (var dp : metric.getHistogram().getDataPoints()) {
                             try {
+                                requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 double count = parseCount(dp.getCount());
                                 if (count == 0d) {
                                     // Micrometer emits an empty DELTA histogram every export step when
@@ -233,7 +234,7 @@ public class OtlpParserService {
                                             MetricAggregationTemporality.fromOtlp(
                                                     metric.getHistogram().getAggregationTemporality(),
                                                     MetricInstrument.DISTRIBUTION_SUMMARY),
-                                            now);
+                                            now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
                                     continue;
                                 }
                                 ingestGovernedMetric(
@@ -248,7 +249,7 @@ public class OtlpParserService {
                                         MetricAggregationTemporality.fromOtlp(
                                                 metric.getHistogram().getAggregationTemporality(),
                                                 MetricInstrument.TIMER),
-                                        now, systemKey);
+                                        now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
@@ -259,6 +260,7 @@ public class OtlpParserService {
                     if (metric.getSum() != null && metric.getSum().getDataPoints() != null) {
                         for (var dp : metric.getSum().getDataPoints()) {
                             try {
+                                requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
                                         dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
@@ -267,7 +269,7 @@ public class OtlpParserService {
                                         MetricAggregationTemporality.fromOtlp(
                                                 metric.getSum().getAggregationTemporality(),
                                                 MetricInstrument.COUNTER),
-                                        now, systemKey);
+                                        now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
@@ -278,12 +280,14 @@ public class OtlpParserService {
                     if (metric.getGauge() != null && metric.getGauge().getDataPoints() != null) {
                         for (var dp : metric.getGauge().getDataPoints()) {
                             try {
+                                requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
                                         dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
                                         dp.getValueAsDouble(), null, null, null, null, null,
                                         List.of(), List.of(), MetricInstrument.GAUGE,
-                                        MetricAggregationTemporality.GAUGE, now, systemKey);
+                                        MetricAggregationTemporality.GAUGE, now, systemKey,
+                                        sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
@@ -447,6 +451,7 @@ public class OtlpParserService {
     }
 
     private static String reasonOf(RuntimeException cause) {
+        if (cause instanceof UnsupportedSourceIdentity) return "UNSUPPORTED_SOURCE_IDENTITY";
         String message = cause.getMessage() == null ? "" : cause.getMessage();
         if (message.contains("external or evaluation")) {
             return "NON_REALTIME_STATUS";
@@ -493,6 +498,60 @@ public class OtlpParserService {
         } catch (JsonProcessingException | NoSuchAlgorithmException e) {
             throw new MetricIngestException("Metric export batch fingerprint failed", e);
         }
+    }
+
+    private String sourceSeriesKey(OtlpMetricPayload.ResourceMetric resource,
+                                   OtlpMetricPayload.ScopeMetric scope,
+                                   OtlpMetricPayload.Metric metric,
+                                   List<OtlpMetricPayload.Attribute> attributes) {
+        try {
+            var material = java.util.Arrays.asList(
+                    "otlp-source-series-v1",
+                    sortedSourceAttributes(resource.getResource() == null ? null : resource.getResource().getAttributes()),
+                    scope.getScope() == null ? null : scope.getScope().getName(),
+                    scope.getScope() == null ? null : scope.getScope().getVersion(),
+                    metric.getName(), metric.getUnit(), sortedSourceAttributes(attributes));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(objectMapper.writeValueAsBytes(material)));
+        } catch (JsonProcessingException | NoSuchAlgorithmException e) {
+            throw new MetricIngestException("Metric source series identity failed", e);
+        }
+    }
+
+    private static void requireSupportedSourceIdentity(OtlpMetricPayload.ResourceMetric resource,
+                                                       OtlpMetricPayload.ScopeMetric scope,
+                                                       List<OtlpMetricPayload.Attribute> attributes) {
+        if (resource.getResource() != null) {
+            if (resource.getResource().getDroppedAttributesCount() != 0) throw new UnsupportedSourceIdentity();
+            requireSupportedAttributes(resource.getResource().getAttributes());
+        }
+        if (scope.getScope() != null && (scope.getScope().getDroppedAttributesCount() != 0
+                || (scope.getScope().getAttributes() != null && !scope.getScope().getAttributes().isEmpty()))) {
+            throw new UnsupportedSourceIdentity();
+        }
+        requireSupportedAttributes(attributes);
+    }
+
+    private static void requireSupportedAttributes(List<OtlpMetricPayload.Attribute> attributes) {
+        if (attributes == null) return;
+        Set<String> keys = new java.util.HashSet<>();
+        for (var attribute : attributes) {
+            if (attribute == null || attribute.getKey() == null || attribute.getKey().isEmpty()
+                    || !keys.add(attribute.getKey()) || attribute.getValue() == null
+                    || attribute.getValue().hasUnsupportedIdentity()) throw new UnsupportedSourceIdentity();
+        }
+    }
+
+    private static final class UnsupportedSourceIdentity extends IllegalArgumentException {
+        private UnsupportedSourceIdentity() { super("Unsupported source identity"); }
+    }
+
+    private static Map<String, OtlpMetricPayload.Value> sortedSourceAttributes(List<OtlpMetricPayload.Attribute> attributes) {
+        var sorted = new java.util.TreeMap<String, OtlpMetricPayload.Value>();
+        if (attributes != null) for (var attribute : attributes) {
+            if (attribute != null && attribute.getKey() != null) sorted.put(attribute.getKey(), attribute.getValue());
+        }
+        return sorted;
     }
 
     // ==================== Traces 解析 ====================
@@ -935,7 +994,8 @@ public class OtlpParserService {
             MetricInstrument instrument,
             MetricAggregationTemporality temporality,
             Instant fallbackNow,
-            String systemKey) {
+            String systemKey,
+            String sourceSeriesKey) {
         Map<String, String> attributeMap = new LinkedHashMap<>(attributeMap(attributes));
         SemanticMappingProfile profile = profileFor(systemKey);
         applyValueFormats(profile, attributeMap, systemKey);
@@ -988,7 +1048,7 @@ public class OtlpParserService {
                 temporality,
                 "otlp",
                 MetricDataStatus.FRESH,
-                windowEnd).withSystemKey(systemKey);
+                windowEnd).withSystemKey(systemKey).withSourceSeriesKey(sourceSeriesKey);
         try {
             metricIngestPort.ingest(observation);
         } catch (MetricIngestException e) {
@@ -1010,7 +1070,7 @@ public class OtlpParserService {
             List<Long> bucketCounts,
             List<Double> explicitBounds,
             MetricAggregationTemporality temporality,
-            Instant fallbackNow) {
+            Instant fallbackNow, String systemKey, String sourceSeriesKey) {
         if (count == null || count <= 0 || value == null || !Double.isFinite(value)
                 || value < 0d || value > 1d || sum == null || !Double.isFinite(sum)
                 || sum < 0d || sum > count) {
@@ -1046,7 +1106,7 @@ public class OtlpParserService {
                 temporality,
                 "otlp",
                 MetricDataStatus.FRESH,
-                windowEnd);
+                windowEnd).withSystemKey(systemKey).withSourceSeriesKey(sourceSeriesKey);
         try {
             metricIngestPort.ingest(observation);
         } catch (MetricIngestException e) {

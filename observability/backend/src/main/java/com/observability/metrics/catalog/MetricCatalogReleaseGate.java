@@ -123,19 +123,43 @@ public class MetricCatalogReleaseGate {
             String message,
             String baselineContentStatus,
             String baselineTechnicalStatus,
-            List<TechnicalChange> baselineDrift) {
+            List<TechnicalChange> baselineDrift,
+            int contentDriftRawCount,
+            int contentDriftCount,
+            Map<String, Integer> contentDriftByNature,
+            List<MetricCatalogContentDiff.ContentChange> contentDriftTopN) {
+
         public ReleaseCheck(
                 String status,
                 List<String> technicalFields,
                 List<TechnicalChange> changes,
                 String message) {
-            this(status, technicalFields, changes, message, null, null, List.of());
+            this(status, technicalFields, changes, message, null, null, List.of(),
+                    0, 0, Map.of(), List.of());
+        }
+
+        /** 保留旧 7 参构造器（D-1 修复引入，前端契约与既有测试依赖）。 */
+        public ReleaseCheck(
+                String status,
+                List<String> technicalFields,
+                List<TechnicalChange> changes,
+                String message,
+                String baselineContentStatus,
+                String baselineTechnicalStatus,
+                List<TechnicalChange> baselineDrift) {
+            this(status, technicalFields, changes, message, baselineContentStatus,
+                    baselineTechnicalStatus, baselineDrift, 0, 0, Map.of(), List.of());
         }
 
         public ReleaseCheck {
             technicalFields = List.copyOf(technicalFields);
             changes = List.copyOf(changes);
             baselineDrift = baselineDrift == null ? List.of() : List.copyOf(baselineDrift);
+            contentDriftByNature = contentDriftByNature == null
+                    ? Map.of()
+                    : java.util.Collections.unmodifiableMap(
+                            new LinkedHashMap<>(contentDriftByNature));
+            contentDriftTopN = contentDriftTopN == null ? List.of() : List.copyOf(contentDriftTopN);
         }
 
         public boolean ready() {
@@ -153,7 +177,9 @@ public class MetricCatalogReleaseGate {
             return new ReleaseCheck(
                     status, technicalFields, changes, message,
                     baseline.baselineContentStatus(), baseline.baselineTechnicalStatus(),
-                    baseline.baselineDrift());
+                    baseline.baselineDrift(),
+                    baseline.contentDriftRawCount(), baseline.contentDriftCount(),
+                    baseline.contentDriftByNature(), baseline.contentDriftTopN());
         }
     }
 }

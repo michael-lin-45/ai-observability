@@ -134,6 +134,57 @@ test('B1-L-TRACE-NODEF: nonempty Agent spans do not fabricate graph definition',
   } finally { await context.close(); await admin.context.close(); }
 });
 
+test('R76-PARTIAL: missing parent is visible without invented ancestry or business outcome', async ({ browser }) => {
+  const traceId = id(); const child = id(8); const absentParent = id(8);
+  const now = BigInt(Date.now()) * 1000000n;
+  await machinePost('/api/v1/traces', { resourceSpans: [{
+    resource: { attributes: [attr('service.name', 'b1-platform-otel-a')] },
+    scopeSpans: [{ scope: { name: 'synthetic-platform' }, spans: [{
+      traceId, spanId: child, parentSpanId: absentParent, name: 'synthetic.partial.model', kind: 1,
+      startTimeUnixNano: String(now - 10000000n), endTimeUnixNano: String(now),
+      status: { code: 1 }, attributes: [attr('gen_ai.span.type', 'model')],
+    }] }],
+  }] });
+  const admin = await adminContext(browser); const { context, page } = await viewer(browser, admin, ['scope-a']);
+  try {
+    const response = await context.request.get(`/api/v1/traces/${traceId}`);
+    expect(response.status()).toBe(200);
+    const detail = (await response.json()).data;
+    expect(detail).toMatchObject({ telemetryCompleteness: 'PARTIAL', missingParentCount: 1,
+      businessStatus: 'UNKNOWN', businessStatusSource: 'WAITING_SOURCE' });
+    expect(flatten(detail.spanTree).map((row) => row.spanId)).toEqual([child]);
+    expect(detail.waterfallSpans).toHaveLength(1);
+    expect(detail.graphDefinition ?? null).toBeNull();
+    await page.goto(absoluteAppUrl(`/trace#trace=${traceId}`), { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('trace-drawer')).toBeVisible();
+    await expect(page.getByTestId('tvd-completeness')).toContainText('缺少 1 个父Span');
+    await expect(page.getByTestId('tvd-status-chip')).toContainText('终态缺源');
+    await expect(page.getByTestId('tvd-span-count')).toContainText('1 SPANS');
+    for (const width of [1280, 900]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overlaps = await page.locator('.tvd-head').evaluate(head => {
+        const nodes = [...head.querySelectorAll('.tvd-title > span, :scope > .tvd-chip, :scope > .tvd-stats, :scope > .tvd-head-actions')];
+        const boxes = nodes.map(node => ({ text: node.textContent, ...node.getBoundingClientRect().toJSON() }));
+        const errors = [];
+        for (let i = 0; i < boxes.length; i++) {
+          const a = boxes[i];
+          if (a.left < -1 || a.right > innerWidth + 1) errors.push(`outside: ${a.text}`);
+          for (let j = i + 1; j < boxes.length; j++) {
+            const b = boxes[j];
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+              && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) errors.push(`${a.text} overlaps ${b.text}`);
+          }
+        }
+        return errors;
+      });
+      expect(overlaps, `header geometry at ${width}px`).toEqual([]);
+    }
+    await page.getByTestId('tvd-tabgraph').click();
+    await expect(page.getByTestId('tvd-graph-empty')).toHaveText('无图定义');
+    await screenshot(page, 'synthetic-partial-no-invented-parent.png');
+  } finally { await context.close(); await admin.context.close(); }
+});
+
 test('B1-L-LOG: nonempty exact filters exclude near ids and another system in API/UI', async ({ browser }) => {
   const suffix = id(8); const userId = `u-${suffix}`; const sessionId = `s-${suffix}`;
   const messages = ['exact', 'wrong-user', 'wrong-session', 'near-user', 'foreign'].map((value) => `synthetic-${value}-${suffix}`);

@@ -5,7 +5,7 @@ r"""Studio 后端轨 A 探针（`studio_backend_probe.py`）的契约测试。
 1. 上游路径不存在时 `preflight` 必须 BLOCKED（退出码 2）并逐条给解除条件，不许静默跳过；
 2. 任何 stdout/stderr 与落盘证据都不含疑似凭据（复用仓内 `secret_scan.py` 的判定），
    占位变量与 `[REDACTED]` 允许，`Bearer ` 后跟真实形态的串不允许；
-3. `snapshot` 对“表不存在”与“列为空”给不同状态字段，sqlite 缺 `trace_summary` 不得被当漂移；
+3. `snapshot` 对“表不存在”与“列为空”给不同状态字段，必需物理表缺失必须 BLOCKED（72 D4.2）；
 4. `plan` 产出的命令不含被 `main()` 忽略的端口参数，且必须含启动硬前提
    `INDEX_MANAGER_TYPE=chroma` 与两条 `alembic ... stamp head`；
 5. `probe` 未给 `--base-url` 时一个请求都不发并判 `NOT_RUN`；非 localhost 基址同样拒发；
@@ -214,15 +214,37 @@ def test_snapshot_separates_absent_table_from_empty_columns():
     states = {f["detail"].split("-> ")[1].split(" ")[0] for f in body["findings"]}
     assert {"PRESENT", "TABLE_ABSENT"} <= states, f"两种缺失必须给不同状态，实得 {states}"
     assert body["status_vocabulary"][:3] == ["PRESENT", "COLUMNS_EMPTY", "TABLE_ABSENT"]
-    drift_free = [f for f in body["findings"]
+    missing = [f for f in body["findings"]
                   if "TABLE_ABSENT" in f["detail"] and f["subject"].endswith("trace_summary")]
-    assert drift_free, "sqlite 缺 trace_summary 必须按方言预期解释"
-    assert all("SOURCE_SCHEMA_DRIFT" in f["unblock"] for f in drift_free), \
-        "缺 trace_summary 的解除条件要写清不得误报漂移"
+    assert missing, "必须明确实际 trace_summary 缺表"
+    assert all(f["verdict"] == probe.BLOCKED and "create_all" in f["unblock"] for f in missing), \
+        "不能用 SQLite 迁移脚本缺表豁免实际必需表缺失"
     fingerprints = body["databases"][0]["fingerprints"]
     assert set(fingerprints) == {"workflow", "agent"}, "fingerprint 按轨分别采集，不共用一条 key"
     assert fingerprints["workflow"]["sha256"] != fingerprints["agent"]["sha256"]
     assert fingerprints["workflow"]["dialect"] == "sqlite", "方言必须进 fingerprint key"
+
+
+def test_effective_sqlite_path_prefers_process_environment():
+    from unittest.mock import patch
+    root = Path(_workspace()["root"])
+    with patch.dict(os.environ, {"SQLITE_DB_PATH": str(root), "AGENT_SQLITE_DB": "actual.db"}):
+        actual = probe.resolve_db_path("", {"SQLITE_DB_PATH": "wrong", "AGENT_SQLITE_DB": "wrong.db"}, root, "AGENT_SQLITE_DB")
+        assert Path(actual) == root / "actual.db", "snapshot 必须使用进程有效配置，不是过期 .env"
+
+
+def test_preflight_accepts_complete_process_configuration_without_env_file():
+    from unittest.mock import patch
+    from argparse import Namespace
+    root = Path(_workspace()["root"]) / "process-only"
+    (root / "backend/logs/run").mkdir(parents=True, exist_ok=True)
+    settings = {"DB_TYPE": "sqlite", "INDEX_MANAGER_TYPE": "chroma", "SQLITE_DB_PATH": str(root), "AGENT_SQLITE_DB": "a.db", "OPS_SQLITE_DB": "o.db",
+                "SECRET_KEY": CANARY_PLACEHOLDER, "SERVER_AES_MASTER_KEY_ENV": CANARY_PLACEHOLDER}
+    with patch.dict(os.environ, settings):
+        findings = probe.preflight_findings(Namespace(upstream=str(root), python_bin=sys.executable))
+    config = [f for f in findings if f.subject == "env-file"]
+    assert config and config[0].verdict == probe.PROBE_PASS, "有效进程配置不能因没有 .env 被阻断"
+    assert all(f.verdict == probe.PROBE_PASS for f in findings if f.subject.startswith("sqlite-config:"))
 
 
 def _main() -> int:

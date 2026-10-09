@@ -72,7 +72,7 @@ class SessionIdentityIsolationReadTest {
                 .filter(row -> "p-a".equals(row.get("producer")) && "sess-1".equals(row.get("sessionId")))
                 .findFirst().orElseThrow();
         // A 的 token 是 10 就只显示 10；不得把同裸 id 的 system-b 999 并进来
-        assertThat(((Number) paSess1.get("totalTokenInput")).longValue()).isEqualTo(10L);
+        assertThat(((Number) paSess1.get("tokens")).longValue()).isEqualTo(10L);
 
         // 列表行回显 producer 与 systemKey（N.7.1）
         assertThat(content).allSatisfy(row -> assertThat(row.get("producer")).isNotNull());
@@ -90,8 +90,8 @@ class SessionIdentityIsolationReadTest {
         Map<String, Object> paRow = content.stream()
                 .filter(row -> "p-a".equals(row.get("producer")) && "sess-2".equals(row.get("sessionId")))
                 .findFirst().orElseThrow();
-        assertThat(((Number) pqRow.get("totalTokenInput")).longValue()).isEqualTo(7L);
-        assertThat(((Number) paRow.get("totalTokenInput")).longValue()).isEqualTo(10L);
+        assertThat(((Number) pqRow.get("tokens")).longValue()).isEqualTo(7L);
+        assertThat(((Number) paRow.get("tokens")).longValue()).isEqualTo(10L);
     }
 
     @Test
@@ -112,9 +112,39 @@ class SessionIdentityIsolationReadTest {
                 "sess-1", null, null, new SystemQueryScope(null, Set.of("system-b")));
 
         assertThat(resolution.status()).isEqualTo(SessionService.SessionResolutionStatus.FOUND);
-        assertThat(((Number) resolution.detail().get("totalTokenInput")).longValue()).isEqualTo(999L);
+        assertThat(((Number) resolution.detail().get("tokens")).longValue()).isEqualTo(999L);
         assertThat(String.valueOf(resolution.detail().get("canonicalUrl")))
                 .isEqualTo("/obs/session?sessionId=sess-1&systemKey=system-b&producer=p-b");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aTurnWithoutTokenOrDurationIsMissingRatherThanZero() {
+        Session row = session("system-a", "p-a", "sess-gap", "u-gap");
+        row.setTotalTokens(null);
+        row.setDurationMs(null);
+        row.setDurationSeconds(null);
+        sessionRepository.saveAndFlush(row);
+        SessionTurn gap = new SessionTurn();
+        gap.setSystemKey("system-a");
+        gap.setProducer("p-a");
+        gap.setSessionId("sess-gap");
+        gap.setTurnId("turn-gap");
+        gap.setTurnNumber(1);
+        gap.setTimestamp(java.time.Instant.now());
+        gap.setUserMessage("input");
+        gap.setAiResponse("output");
+        gap.setIntent("transfer");
+        sessionTurnRepository.saveAndFlush(gap);
+
+        Map<String, Object> page = list(Set.of("system-a"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> content = (List<Map<String, Object>>) page.get("content");
+        Map<String, Object> listed = content.stream()
+                .filter(item -> "sess-gap".equals(item.get("sessionId")))
+                .findFirst().orElseThrow();
+        assertThat(listed.get("totalTokenInput")).isNull();
+        assertThat(listed.get("totalDurationMs")).isNull();
     }
 
     private Map<String, Object> list(Set<String> scope) {
@@ -129,7 +159,9 @@ class SessionIdentityIsolationReadTest {
         row.setSessionId(sessionId);
         row.setUserId(userId);
         row.setIntentFlow("transfer");
-        row.setStartTime(java.time.Instant.now());
+        // timestamp(6) can round a just-created nanosecond value past "now".
+        // Identity/token isolation belongs inside the existing query window.
+        row.setStartTime(java.time.Instant.now().minusSeconds(60));
         row.setStatus("active");
         row.setTurnCount(1);
         row.setTotalTokens(0L);

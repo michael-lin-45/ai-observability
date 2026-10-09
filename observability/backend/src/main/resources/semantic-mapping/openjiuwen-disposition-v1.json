@@ -13,9 +13,11 @@
   },
   "mapping_summary": {
     "source_metric_rows": 21,
-    "profile_mapped_rows": 8,
-    "profile_unmapped_rows": 13,
-    "profile_mapping_cases": 9
+    "profile_mapped_rows": 7,
+    "profile_unmapped_rows": 14,
+    "profile_mapping_cases": 8,
+    "realtime_eligible_rows": 4,
+    "catalog_gated_profile_rows": 3
   },
   "metrics": [
     {
@@ -32,7 +34,7 @@
       "kind": "counter",
       "unit": "{request}",
       "disposition": "MAPPED",
-      "rationale": "Request count maps to the existing REL-016 catalog definition.",
+      "rationale": "Gateway request count uses explicit canonical rename and dimensionless annotated count unit for REL-016; it counts routed interactions, not completed turns or bank transactions.",
       "evidence": ["70 §2.5 B2 row 2"],
       "profile_expectations": [{"attributes": {}, "metric_id": "REL-016", "fixed_tags": {}}]
     },
@@ -40,10 +42,10 @@
       "name": "jiuwenclaw.request.error.count",
       "kind": "counter",
       "unit": "{request}",
-      "disposition": "MAPPED",
-      "rationale": "Error count is represented as RUN-002 with result=error; it is not a success-ratio denominator.",
-      "evidence": ["70 §2.5 B2 row 3", "60 §12"],
-      "profile_expectations": [{"attributes": {}, "metric_id": "RUN-002", "fixed_tags": {"result": "error"}}]
+      "disposition": "WAITING_CATALOG_ID",
+      "rationale": "R-74: RUN-002 is a TIMER/ms turn duration, not an error counter. The old B2 mapping is retired; no new catalog ID is fabricated.",
+      "evidence": ["00 R-74", "72 N.18", "observability/metric-catalog-v1.yaml RUN-002"],
+      "profile_expectations": []
     },
     {
       "name": "jiuwenclaw.agent.duration",
@@ -77,7 +79,7 @@
       "kind": "counter",
       "unit": "{token}",
       "disposition": "MAPPED_BY_TOKEN_TYPE",
-      "rationale": "Input/output token types map separately to RUN-011/RUN-012; other types use the profile's explicit compatibility mapping.",
+      "rationale": "Only input/output token types map separately to RUN-011/RUN-012. Cache/reasoning variants lack an approved fixed-tag normalization and remain unmapped (R-74).",
       "evidence": ["70 §2.5 B2 row 7", "60 §12"],
       "profile_expectations": [
         {"attributes": {"gen_ai.token.type": "input"}, "metric_id": "RUN-011", "fixed_tags": {}},
@@ -161,7 +163,8 @@
       "kind": "counter",
       "unit": "{call}",
       "disposition": "MAPPED",
-      "rationale": "Skill call count maps to AGT-016.",
+      "rationale": "Profile candidate AGT-016 only; catalog WAITING_SOURCE rejects realtime ingestion until the governed Skill start-event and deduplication contract is approved.",
+      "catalog_gate": "WAITING_SOURCE",
       "evidence": ["70 §2.5 B2 row 16"],
       "profile_expectations": [{"attributes": {}, "metric_id": "AGT-016", "fixed_tags": {}}]
     },
@@ -170,7 +173,8 @@
       "kind": "histogram",
       "unit": "s",
       "disposition": "MAPPED",
-      "rationale": "Skill duration maps to AGT-017.",
+      "rationale": "Profile candidate AGT-017 only; catalog WAITING_SOURCE rejects realtime ingestion until the governed Skill terminal-duration contract is approved.",
+      "catalog_gate": "WAITING_SOURCE",
       "evidence": ["70 §2.5 B2 row 17"],
       "profile_expectations": [{"attributes": {}, "metric_id": "AGT-017", "fixed_tags": {}}]
     },
@@ -179,7 +183,8 @@
       "kind": "counter",
       "unit": "{call}",
       "disposition": "MAPPED",
-      "rationale": "Skill error count maps to AGT-016 with result=error and never to the ratio metric AGT-018.",
+      "rationale": "Profile candidate AGT-016 with result=error, not AGT-018. Catalog WAITING_SOURCE still rejects realtime ingestion; this is not an available source.",
+      "catalog_gate": "WAITING_SOURCE",
       "evidence": ["70 §2.5 B2 row 18", "00 §2 R-16"],
       "profile_expectations": [{"attributes": {}, "metric_id": "AGT-016", "fixed_tags": {"result": "error"}}]
     },

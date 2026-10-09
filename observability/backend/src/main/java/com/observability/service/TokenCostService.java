@@ -60,7 +60,10 @@ public class TokenCostService {
     }
     private Map<String,Object> scopedResult(Instant from,Instant to,String tag,boolean detail,com.observability.security.SystemQueryScope scope) {
         if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
-        if(from==null) from=Instant.now().minusSeconds(86400); if(to==null) to=Instant.now();
+        // The catalog allows at most 24h: two clock reads can exceed it by milliseconds.
+        // An omitted start must also follow an explicit historical end, not today's clock.
+        if(to==null) to=Instant.now();
+        if(from==null) from=to.minusSeconds(86400);
         Map<String,long[]> totals=new LinkedHashMap<>(); List<Map<String,Object>> content=new ArrayList<>();
         Map<String,String> sourceStates=new LinkedHashMap<>();
         Map<String,Map<String,com.observability.metrics.MetricDataStatus>> systemStates=new LinkedHashMap<>();

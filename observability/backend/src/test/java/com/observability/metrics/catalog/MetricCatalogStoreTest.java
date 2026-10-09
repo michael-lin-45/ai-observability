@@ -151,7 +151,15 @@ class MetricCatalogStoreTest {
         assertThat(store.find(store.activeVersion().id(), "RUN-024"))
                 .hasValueSatisfying(document ->
                         assertThat(document.displayName()).isEqualTo("数据库保留的版本名称"));
-        assertThat(store.baselineStatus().status()).isEqualTo("EMBEDDED_AHEAD");
+        // 设计 75 DIAG-STATUS-001（RED 锚点）：health headline `status` 必须由**技术状态**推导，
+        // 不再等于内容状态。本场景 embedded 2026-09-14.4 > active 2026-09-11.9，两侧仅
+        // displayName 不同（不在 TECHNICAL_FIELDS）⇒ 技术 drift = 0；旧实现的 status 取内容
+        // 状态 ⇒ EMBEDDED_AHEAD（不可行动的恒亮误报），新契约要求 MATCH。
+        assertThat(store.baselineStatus().baselineTechnicalStatus()).isEqualTo("MATCH");
+        assertThat(store.baselineStatus().baselineContentStatus()).isEqualTo("EMBEDDED_AHEAD");
+        assertThat(store.baselineStatus().status())
+                .as("headline metricCatalog.status must follow the technical status (design 75)")
+                .isEqualTo("MATCH");
     }
 
     @Test

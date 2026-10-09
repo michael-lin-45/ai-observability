@@ -111,6 +111,52 @@ class SessionDeepLinkResolutionTest {
     }
 
     @Test
+    void aLargeAuthorizedCandidateSetPagesWithoutLeakingOtherDomainsOrNewestRow() {
+        for (int i = 0; i < 25; i++) {
+            Session row = session("system-a", String.format("p-%02d", i), "sess-wide", "u-" + i);
+            // 越新的行时间越晚。分页不得按更新时间把它们排到前面。
+            row.setStartTime(java.time.Instant.EPOCH.plusSeconds(i));
+            sessionRepository.saveAndFlush(row);
+        }
+        sessionRepository.saveAndFlush(session("system-z", "p-foreign", "sess-wide", "hidden-user"));
+
+        SessionService.SessionDetailResolution first = sessionService.resolveSessionForRead(
+                "sess-wide", null, null, new SystemQueryScope(null, Set.of("system-a")), 0, 10);
+        SessionService.SessionDetailResolution second = sessionService.resolveSessionForRead(
+                "sess-wide", null, null, new SystemQueryScope(null, Set.of("system-a")), 1, 10);
+        SessionService.SessionDetailResolution last = sessionService.resolveSessionForRead(
+                "sess-wide", null, null, new SystemQueryScope(null, Set.of("system-a")), 2, 10);
+        SessionService.SessionDetailResolution beyond = sessionService.resolveSessionForRead(
+                "sess-wide", null, null, new SystemQueryScope(null, Set.of("system-a")), 9, 1000);
+
+        assertThat(first.status()).isEqualTo(SessionService.SessionResolutionStatus.AMBIGUOUS);
+        assertThat(first.candidateTotal()).isEqualTo(25);
+        assertThat(first.candidates()).hasSize(10);
+        assertThat(first.candidates()).extracting(SessionService.SessionCandidate::producer)
+                .containsExactly("p-00", "p-01", "p-02", "p-03", "p-04", "p-05", "p-06", "p-07", "p-08", "p-09");
+        assertThat(first.candidates()).extracting(SessionService.SessionCandidate::displayName)
+                .doesNotContain("hidden-user");
+        assertThat(second.candidates()).extracting(SessionService.SessionCandidate::producer)
+                .containsExactly("p-10", "p-11", "p-12", "p-13", "p-14", "p-15", "p-16", "p-17", "p-18", "p-19");
+        assertThat(last.candidates()).extracting(SessionService.SessionCandidate::producer)
+                .containsExactly("p-20", "p-21", "p-22", "p-23", "p-24");
+        assertThat(last.candidateTotal()).isEqualTo(25);
+        assertThat(beyond.candidateSize()).isEqualTo(SessionService.CANDIDATE_PAGE_MAX);
+        assertThat(beyond.candidates()).isEmpty();
+        assertThat(beyond.status()).isEqualTo(SessionService.SessionResolutionStatus.AMBIGUOUS);
+        assertThat(beyond.candidateTotal()).isEqualTo(25);
+    }
+
+    @Test
+    void aSingleAuthorizedHitStaysFoundEvenWhenTheRequestedPageIsPastTheEnd() {
+        SessionService.SessionDetailResolution resolution = sessionService.resolveSessionForRead(
+                "sess-unique", null, null, new SystemQueryScope(null, Set.of("system-a")), 5, 10);
+
+        assertThat(resolution.status()).isEqualTo(SessionService.SessionResolutionStatus.FOUND);
+        assertThat(resolution.detail().get("producer")).isEqualTo("p-a");
+    }
+
+    @Test
     void candidatesNeverContainSystemsOutsideTheGrant() {
         // 授权只有 system-a：system-b 的行不得出现在候选里，数量也不得把他域算进去
         SessionService.SessionDetailResolution resolution = resolve("sess-shared", null, null,

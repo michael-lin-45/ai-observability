@@ -13,7 +13,7 @@
 | 施工位置 | 新目录 `adapters/langchain-py/`、`demo/credit-mall-langchain/` + `observability/otel-collector/` + 前端 `tvdModel.js` / `InspectorPanel.jsx` / `SessionViewerPage.jsx` + `TraceQueryService.normalizeSpanKind` + `recording-rules.yml` |
 | 不动 | `src/main/java/com/mobileagent/**` 手机银行业务侧不动。平台侧只改 §D 列出的共享判定，不新增框架专有指标名常量 |
 | 证据口径 | LangChain 系结论出自官方文档 + PyPI wheel 解包（langgraph 1.2.9 / langsmith 0.9.8、0.13.0 / langchain-core 1.6.4），**行号为 wheel 内路径**，施工首日以锁定的 `requirements.lock` 复核 |
-| 状态 | 适配包与 `demo/credit-mall-langchain` 已落地离线契约，2026-09-29 加锁定 SDK 的载体级局部运行；尚无 Collector/平台/页面 E2E。LC-Q1～Q4 未批复 |
+| 状态 | 适配包与 `demo/credit-mall-langchain` 已落地离线契约，2026-09-29 加锁定 SDK 的载体级局部运行；尚无 Collector/平台/页面 E2E。★2026-10-05：LC-Q1～Q5 **已裁决**（见 `57 §9` 与 `docs/reviews/observability/LangChain与Dify设计评审与裁决-1005.md`）；`§D-0` 跨框架 kind 联合判定已落地并过 14/14 单测，`§B` 幽灵 ID `RUN-013` 已加更正注。⚠️ 实测 `adapters/langchain-py/.venv` 空壳 ⇒ 双轨运行标 `BLOCKED`（评审记录 P-6） |
 
 > 施工前读 `00` 与 `60`。口径冲突以 `60` §0 为准，其次 `55`/`56`/`57`。
 
@@ -169,7 +169,10 @@ match_rules:
   - {source_name: gen_ai.tool.call.count,   metric_id: AGT-021}
   - {source_name: gen_ai.tool.error.count,  metric_id: AGT-022}
   # 积分域事件用新目录项。禁止写成 BUS-012 / USG-001 / QLT-*（那些是手机银行漏斗口径，60 §0 N1）
-forbidden_metrics: [RUN-004, AGT-016, AGT-017, AGT-018, RUN-013, RUN-015]   # 本来源不可得 ⇒ 目录显示 NOT_IMPLEMENTED / WAITING_*
+forbidden_metrics: [RUN-004, AGT-016, AGT-017, AGT-018, RUN-015]   # 本来源不可得 ⇒ 目录显示 NOT_IMPLEMENTED / WAITING_*
+# ★2026-10-05 更正：原列表含 RUN-013，但 96 条目录中不存在该 ID（实测 grep -c → 0）⇒ 已移除；
+#   写幽灵 ID 不会让启动失败（forbidden 校验只查 match_rules 侧），属静默错误。
+#   AGT-020/021/022 同样不在目录 ⇒ 不得写入本 profile 的 match_rules。
 span_kind: {span_kind_source: langsmith.span.kind, operation_source: gen_ai.operation.name,
             map: {chat: model, execute_tool: tool, agent: agent}}
 content:                                                     # 档④
@@ -211,7 +214,7 @@ service:
 
 | # | 位置 | 改动 |
 |---|---|---|
-| **D-0** | `TraceQueryService.normalizeSpanKind` | 认 `gen_ai.span.type` 与 `gen_ai.operation.name`（`chat`→GEN_AI，`execute_tool`→TOOL，`agent`→AGENT），工具名补 `gen_ai.tool.name`。已识别的工具/Agent 进入瀑布。**认不出的 kind 仍不进瀑布**（避免健康检查刷屏），结构树上标「类型未识别」，不得从树上消失 |
+| **D-0** | `TraceQueryService.normalizeSpanKind` | 认 `gen_ai.span.type` 与 `gen_ai.operation.name`（`chat`→GEN_AI，`execute_tool`→TOOL，`agent`→AGENT），工具名补 `gen_ai.tool.name`。已识别的工具/Agent 进入瀑布。**认不出的 kind 仍不进瀑布**（避免健康检查刷屏），结构树上标「类型未识别」，不得从树上消失。**✅2026-10-05 已落地**（`LCD-13`）：同一函数增加 `gen_ai.span.kind` 探测（Dify 值域 `LLM/RETRIEVER/TOOL/TASK`），与 LangSmith 键按键存在性 + 值域联合判定，两键同在以 Dify 键优先告警；LangChain 侧判定回归无损（4 条新用例含跨框架不误伤） |
 | D-1 | `components/trace-detail/tvdModel.js` | 层级优先 `checkpoint_ns`；同 step 并列；PULL 边虚线。另：`parsePromptMessages` 能读 GenAI JSON；`tokenPair` 能读 `gen_ai.usage.input_tokens` / `output_tokens` |
 | D-2 | `components/trace-detail/InspectorPanel.jsx` | LangGraph 五键分组；`python_repr` 以列表展示。属性页已有 `gen_ai.*` 分组，不另做一页 |
 | D-3 | `pages/SessionViewerPage.jsx` | 没有 `SessionReplayPage.jsx`。HITL 用 `resume_of_graph_run_id` 做跨 trace 跳转 |
@@ -281,3 +284,6 @@ service:
 | DD-L12 | 2026-10-03 复核：langsmith 0.14.x 起 prompt/completion 序列化改为 JSON 字符串、修复 tool_call_id，锁定版 0.13.0 的正则掩码与 `value_formats` 在 0.14 下行为未验 | 版本锁不变；升级探针（LC-Q5）须新增"0.14 序列化兼容"专项用例（掩码正则对 JSON 字符串仍命中、瀑布属性解析不破）后再批 | 挂账（探针时验） |
 | DD-L13 | 2026-10-03 复核：semconv `gen_ai.operation.name` 枚举从 9 扩到 18、`gen_ai.usage.total_tokens` 拟移除，未来 profile 双写范围需同步扩 | 按 LC10 纪律：只加不改删；每次三包升级同步重跑 MAP 组全量回归（测试方案 MAP-LC-*），新枚举值只登记不映射（未入目录前走 UNMAPPED 台账） | 挂账（随升级） |
 | DD-L14 | 2026-10-03 复核：LangGraph 1.2.11+ 新增 `trace_policy` 统一采样配置，与本文 `sampling_rate`（环境变量自设）存在职责重叠 | 二期不接（锁定 1.2.9 无此配置）；若升级后接，须保证 `trace_policy` 与 `LANGSMITH_TRACING_SAMPLING_RATE` 单一来源，禁止双处设值漂移 | 已登记 |
+| DD-L15（2026-10-05） | **幽灵 ID `RUN-013`**：本文 §B 的 `forbidden_metrics` 曾包含 `RUN-013`，但该 ID **不在 96 条目录**（实测 `grep -c` → 0）。因 forbidden 校验只查 `match_rules` 侧，写幽灵 ID **不会**导致启动失败 ⇒ 属静默错误，此前未被任何测试拦住 | 已从 §B 移除并加注；`57 §5` 同批加失效标记。新增的 `DifySemanticMappingProfileTest` 用「目录中不存在的 ID 不得被引用」的断言形式锁住同类问题（Dify 侧适用；LangChain profile 若需同等保护，可在其 profile 测试中复用该断言） | 已处置 |
+| DD-L16（2026-10-05） | **`adapters/langchain-py/.venv` 是空壳**（只有 `Scripts/`，无 `Lib/site-packages`）⇒ 锁定三包（1.2.9/0.13.0/1.6.4）的本地运行不可复现，`G-L1`「双轨各跑通一条完整业务链路」当前不可执行。`57 §状态` 称「已有本地 SDK 级局部施工」与现状不符 | 按 `requirements.lock` 装包前，`G-L1` 与任何真实 SDK 运行标 `BLOCKED`；离线契约测试（22 条）不受影响。历史结论（`LCD-8`）可否沿用需先核实当时用的是哪个解释器（评审记录 Q-4） | 挂账（待核实/待装包） |
+| DD-L17（2026-10-05） | **`§B` 的 `redaction:` 块无后端消费者**：全仓 Java 主源码 `grep redaction` 零命中，`SemanticMappingProfile` record 亦无对应字段 ⇒ 该块是**声明而非执行点**；同 `span_kind:` 块亦然 | 保留为声明（供导出器/前端读取），但不得据它断言「掩码/kind 判定已配置生效」。真正落点：掩码在 Collector transform + 前端 `maskSensitiveText`（+ Dify 的 DB 路导出器）；kind 判定在 `TraceQueryService`。已在 `57 LCD-12` 与 `73 DFYD-6` 同步 | 已处置 |

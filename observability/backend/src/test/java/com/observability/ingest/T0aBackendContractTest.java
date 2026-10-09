@@ -251,15 +251,12 @@ class T0aBackendContractTest {
         assertThat(yaml).doesNotContain("metric_id: REL-005");
         assertThat(yaml).doesNotContain("metric_id: REL-001");
         assertThat(yaml).doesNotContain("TBD__");
-        assertThat(yaml).contains("jiuwenclaw.request.error.count");
-        assertThat(yaml).contains("RUN-002");
         SemanticMappingProfile profile = new SemanticMappingRepository(new BackendMetricCatalog())
                 .require("openjiuwen-v1");
         assertThat(profile.resolve("jiuwenclaw.request.duration", Map.of()).mapped()).isFalse();
         assertThat(profile.resolve("jiuwenclaw.agent.duration", Map.of()).mapped()).isFalse();
-        assertThat(profile.resolve("jiuwenclaw.request.error.count", Map.of()).metricId()).isEqualTo("RUN-002");
-        assertThat(profile.resolve("jiuwenclaw.request.error.count", Map.of()).fixedTags())
-                .containsEntry("result", "error");
+        // R-74: RUN-002 is a TIMER/ms, not an error counter.
+        assertThat(profile.resolve("jiuwenclaw.request.error.count", Map.of()).mapped()).isFalse();
     }
 
     @Test

@@ -228,9 +228,9 @@ export function fetchSessionDetail(sessionIdOrRef, options = {}) {
   const ref = sessionIdOrRef && typeof sessionIdOrRef === 'object'
     ? sessionIdOrRef
     : { sessionId: sessionIdOrRef, ...options };
-  const { sessionId, systemKey, producer, signal } = ref;
+  const { sessionId, systemKey, producer, signal, page, size } = ref;
   return client.get(`/sessions/${encodeURIComponent(sessionId)}`, {
-    params: compactQuery({ systemKey, producer }),
+    params: compactQuery({ systemKey, producer, page, size }),
     signal,
   }).then(normalizeSessionDetail);
 }

@@ -52,6 +52,41 @@ class MetricCatalogSemanticsTest {
                 .isEqualTo(MetricCatalogSemantics.canonicalIdentity(second));
     }
 
+    @Test
+    void diagnosticNormalizationDoesNotChangeCanonicalJsonOrHashVersion() {
+        // 设计 75 DIAG-HASH-001（证伪测试）：诊断归一**不得**改动 canonicalJson ——
+        // 它是 contentSha256 的基础；一旦改动就等于算法迁移，contentHashVersion 必须随之
+        // 变号。本用例在 c2 路径（改 canonicalizeValue）下会变红，故能真正锁住算法边界。
+        MetricCatalogDocument empty = document(List.of(), List.of(), List.of(), Map.of());
+        MetricCatalogDocument sentinel = document(List.of(), List.of(), List.of(), Map.of());
+
+        Map<String, Object> emptyPayload = new LinkedHashMap<>(empty.payload());
+        emptyPayload.put("classification", "");
+        Map<String, Object> sentinelPayload = new LinkedHashMap<>(sentinel.payload());
+        sentinelPayload.put("classification", "NONE");
+
+        assertThat(MetricCatalogSemantics.canonicalJson(List.of(withPayload(empty, emptyPayload))))
+                .as("既有语义归一必须保持：空串与哨兵仍是不同值")
+                .isNotEqualTo(MetricCatalogSemantics.canonicalJson(
+                        List.of(withPayload(sentinel, sentinelPayload))));
+
+        assertThat(MetricCatalogSemantics.canonicalizeForDiagnosis("classification", ""))
+                .as("诊断归一把空串与哨兵视为等价")
+                .isEqualTo(MetricCatalogSemantics.canonicalizeForDiagnosis("classification", "NONE"));
+        assertThat(MetricCatalogSemantics.isNullSentinel("N/A")).isTrue();
+        assertThat(MetricCatalogSemantics.isNullSentinel("WAITING_SOURCE")).isFalse();
+        assertThat(MetricCatalogSemantics.CURRENT_HASH_VERSION).isEqualTo(2);
+    }
+
+    private static MetricCatalogDocument withPayload(
+            MetricCatalogDocument source, Map<String, Object> payload) {
+        return new MetricCatalogDocument(
+                source.metricId(), source.dimension(), source.subDimension(), source.dataSource(),
+                source.implementationMethod(), source.collection(), source.businessPriority(),
+                source.implementationPriority(), source.implementationStatus(), source.displayName(),
+                payload);
+    }
+
     private static MetricCatalogDocument document(
             List<String> allowedTags,
             List<Double> buckets,

@@ -7,9 +7,12 @@ import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.SpanRepository;
 import com.observability.model.SpanEntity;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
@@ -30,10 +33,16 @@ public class SessionService {
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter BJ_FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(BEIJING);
+    /** 裸 ID 多命中候选页。默认 20，上限 50；响应不回显这个上限。 */
+    public static final int CANDIDATE_PAGE_SIZE = 20;
+    public static final int CANDIDATE_PAGE_MAX = 50;
+    private static final Sort CANDIDATE_SORT = Sort.by(
+            Sort.Order.asc("systemKey"), Sort.Order.asc("producer"));
 
     private final SessionRepository sessionRepository;
     private final SessionTurnRepository sessionTurnRepository;
     private final SpanRepository spanRepository;
+    private final ObjectMapper attributeMapper = new ObjectMapper();
 
     public SessionService(SessionRepository sessionRepository,
                           SessionTurnRepository sessionTurnRepository,
@@ -126,16 +135,7 @@ public class SessionService {
         // 系统/跨 producer 合法碰撞，按裸 id 汇总会把别的身份的 token 并进行这一行。
         List<Map<String, Object>> content = new ArrayList<>();
         for (Session s : pageSlice) {
-            long totalTokens = sessionTurnRepository
-                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                            s.getSystemKey(), s.getProducer(), s.getSessionId())
-                    .stream()
-                    .mapToLong(t -> t.getTokens() != null ? t.getTokens() : 0)
-                    .sum();
-            if (totalTokens == 0) {
-                totalTokens = sumTokensFromSpans(s);
-            }
-            content.add(toSessionListVO(s, totalTokens));
+            content.add(toSessionListVO(s, tokensForRead(s)));
         }
 
         return Map.of(
@@ -167,18 +167,31 @@ public class SessionService {
     public record SessionDetailResolution(SessionResolutionStatus status,
                                           Map<String, Object> detail,
                                           String deniedSystemKey,
-                                          java.util.List<SessionCandidate> candidates) {
+                                          java.util.List<SessionCandidate> candidates,
+                                          long candidateTotal,
+                                          int candidatePage,
+                                          int candidateSize) {
 
         public static SessionDetailResolution found(Map<String, Object> detail) {
-            return new SessionDetailResolution(SessionResolutionStatus.FOUND, detail, null, List.of());
+            return new SessionDetailResolution(SessionResolutionStatus.FOUND, detail, null, List.of(), 0, 0, 0);
         }
 
         public static SessionDetailResolution notFound(String deniedSystemKey) {
-            return new SessionDetailResolution(SessionResolutionStatus.NOT_FOUND, null, deniedSystemKey, List.of());
+            return new SessionDetailResolution(SessionResolutionStatus.NOT_FOUND, null, deniedSystemKey, List.of(),
+                    0, 0, 0);
         }
 
         public static SessionDetailResolution ambiguous(java.util.List<SessionCandidate> candidates) {
-            return new SessionDetailResolution(SessionResolutionStatus.AMBIGUOUS, null, null, candidates);
+            java.util.List<SessionCandidate> safe = candidates == null ? List.of() : List.copyOf(candidates);
+            int size = safe.isEmpty() ? CANDIDATE_PAGE_SIZE : safe.size();
+            return ambiguous(safe, safe.size(), 0, size);
+        }
+
+        public static SessionDetailResolution ambiguous(java.util.List<SessionCandidate> candidates,
+                                                        long candidateTotal, int candidatePage, int candidateSize) {
+            return new SessionDetailResolution(SessionResolutionStatus.AMBIGUOUS, null, null,
+                    candidates == null ? List.of() : List.copyOf(candidates),
+                    candidateTotal, candidatePage, candidateSize);
         }
     }
 
@@ -189,6 +202,12 @@ public class SessionService {
      */
     public SessionDetailResolution resolveSessionForRead(String sessionId, String systemKey, String producer,
                                                          com.observability.security.SystemQueryScope scope) {
+        return resolveSessionForRead(sessionId, systemKey, producer, scope, 0, CANDIDATE_PAGE_SIZE);
+    }
+
+    public SessionDetailResolution resolveSessionForRead(String sessionId, String systemKey, String producer,
+                                                         com.observability.security.SystemQueryScope scope,
+                                                         int page, int size) {
         String trimmedSystemKey = trimToNull(systemKey);
         String trimmedProducer = trimToNull(producer);
         if ((trimmedSystemKey == null) != (trimmedProducer == null)) {
@@ -208,25 +227,29 @@ public class SessionService {
                     .orElseGet(() -> SessionDetailResolution.notFound(null));
         }
 
-        // 旧兼容裸 id 解析：0/1/多命中
-        List<Session> candidates = sessionId == null
-                ? List.of() : sessionRepository.findBySessionIdIn(List.of(sessionId));
-        if (candidates.isEmpty()) {
+        // 旧兼容裸 id：只查授权系统，再在授权内分页。0/1/多语义不因页码改变。
+        if (sessionId == null) {
             return SessionDetailResolution.notFound(null);
         }
-        List<Session> allowed = candidates.stream()
-                .filter(row -> readable.contains(row.getSystemKey()))
-                .toList();
-        if (allowed.isEmpty()) {
-            return SessionDetailResolution.notFound(candidates.get(0).getSystemKey());
+        int safePage = Math.max(page, 0);
+        int safeSize = size <= 0 ? CANDIDATE_PAGE_SIZE : Math.min(size, CANDIDATE_PAGE_MAX);
+        if (readable.isEmpty()) {
+            return SessionDetailResolution.notFound(deniedSystemKey(sessionId, readable));
         }
-        if (allowed.size() == 1) {
-            return SessionDetailResolution.found(withCanonical(getSessionDetail(allowed.get(0))));
+        Page<Session> authorized = sessionRepository.findBySessionIdAndSystemKeyIn(
+                sessionId, readable, PageRequest.of(safePage, safeSize, CANDIDATE_SORT));
+        long total = authorized.getTotalElements();
+        if (total == 0) {
+            return SessionDetailResolution.notFound(deniedSystemKey(sessionId, readable));
         }
-        List<SessionCandidate> resolvedCandidates = allowed.stream()
-                .sorted(java.util.Comparator
-                        .comparing(Session::getSystemKey, Comparator.nullsFirst(Comparator.naturalOrder()))
-                        .thenComparing(row -> orUnknown(row.getProducer())))
+        if (total == 1) {
+            Session row = authorized.getContent().isEmpty()
+                    ? sessionRepository.findBySessionIdAndSystemKeyIn(
+                            sessionId, readable, PageRequest.of(0, 1, CANDIDATE_SORT)).getContent().get(0)
+                    : authorized.getContent().get(0);
+            return SessionDetailResolution.found(withCanonical(getSessionDetail(row)));
+        }
+        List<SessionCandidate> resolvedCandidates = authorized.getContent().stream()
                 .map(row -> new SessionCandidate(
                         row.getSystemKey(),
                         orUnknown(row.getProducer()),
@@ -234,7 +257,15 @@ public class SessionService {
                         displayNameOf(row),
                         canonicalSessionUrl(row.getSystemKey(), row.getProducer(), row.getSessionId())))
                 .toList();
-        return SessionDetailResolution.ambiguous(resolvedCandidates);
+        return SessionDetailResolution.ambiguous(resolvedCandidates, total, safePage, safeSize);
+    }
+
+    /** 授权内没有行时，取一条他域 systemKey 做审计归因。没有行则返回 null，响应侧不带数量。 */
+    private String deniedSystemKey(String sessionId, List<String> readable) {
+        List<String> keys = readable.isEmpty()
+                ? sessionRepository.findSystemKeysBySessionId(sessionId, PageRequest.of(0, 1))
+                : sessionRepository.findSystemKeysBySessionIdOutside(sessionId, readable, PageRequest.of(0, 1));
+        return keys.isEmpty() ? null : keys.get(0);
     }
 
     /** Same-origin canonical URL of a session deep link: /obs/session?sessionId=..&systemKey=..&producer=.. */
@@ -313,13 +344,13 @@ public class SessionService {
 
     // ── VO Builders ──
 
-    private Map<String, Object> toSessionListVO(Session s, Long totalTokens) {
+    private record TokenRead(Long value, String source) { }
+
+    private Map<String, Object> toSessionListVO(Session s, TokenRead totalTokens) {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
-        // 20260828: 毫秒精度优先（毫秒列回退秒×1000），消除单轮会话"0ms"误导
-        Long durationMs = s.getDurationMs() != null ? s.getDurationMs()
-                : (s.getDurationSeconds() != null ? s.getDurationSeconds() * 1000 : 0);
-        Long tokenVal = totalTokens != null ? totalTokens : 0L;
+        Long durationMs = measuredDuration(s);
+        Long tokenVal = totalTokens.value();
 
         vo.put("sessionId", s.getSessionId());
         vo.put("systemKey", s.getSystemKey());
@@ -329,8 +360,8 @@ public class SessionService {
         vo.put("turnCount", s.getTurnCount());
         vo.put("agentChain", intentFlow);
         vo.put("totalDurationMs", durationMs);
-        vo.put("totalTokenInput", tokenVal);
-        vo.put("totalTokenOutput", 0L);
+        vo.put("totalTokenInput", null); // Aggregate tokens do not establish an input/output split.
+        vo.put("totalTokenOutput", null);
         vo.put("status", s.getStatus());
         vo.put("statusLabel", mapStatusLabel(s.getStatus()));
         // 所有面向前端的 Instant 必须经 BJ_FMT 输出，禁止 toString()（避免 UTC 串比北京慢 8h）
@@ -341,6 +372,7 @@ public class SessionService {
         vo.put("rounds", s.getTurnCount());
         vo.put("duration", durationMs);
         vo.put("tokens", tokenVal);
+        vo.put("tokenSource", totalTokens.source());
         Instant lastActivity = s.getEndTime() != null ? s.getEndTime() : s.getStartTime();
         vo.put("time", lastActivity != null ? BJ_FMT.format(lastActivity) : null);
         // 意图（取首个，用于筛选/徽标）
@@ -394,21 +426,9 @@ public class SessionService {
     private Map<String, Object> toSessionDetailVO(Session s) {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
-        // 20260828: 毫秒精度优先（毫秒列回退秒×1000）
-        Long durationMs = s.getDurationMs() != null ? s.getDurationMs()
-                : (s.getDurationSeconds() != null ? s.getDurationSeconds() * 1000 : 0);
-        Long tokenVal = s.getTotalTokens() != null ? s.getTotalTokens() : 0;
-        if (tokenVal == 0) {
-            tokenVal = sessionTurnRepository
-                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                            s.getSystemKey(), s.getProducer(), s.getSessionId())
-                    .stream()
-                    .mapToLong(t -> t.getTokens() != null ? t.getTokens() : 0)
-                    .sum();
-        }
-        if (tokenVal == 0) {
-            tokenVal = sumTokensFromSpans(s);
-        }
+        Long durationMs = measuredDuration(s);
+        TokenRead tokenRead = tokensForRead(s);
+        Long tokenVal = tokenRead.value();
 
         vo.put("sessionId", s.getSessionId());
         vo.put("systemKey", s.getSystemKey());
@@ -418,8 +438,8 @@ public class SessionService {
         vo.put("turnCount", s.getTurnCount());
         vo.put("agentChain", intentFlow);
         vo.put("totalDurationMs", durationMs);
-        vo.put("totalTokenInput", tokenVal);
-        vo.put("totalTokenOutput", 0L);
+        vo.put("totalTokenInput", null);
+        vo.put("totalTokenOutput", null);
         vo.put("status", s.getStatus());
         vo.put("satisfactionRating", s.getSatisfactionRating());
         vo.put("satisfactionReason", s.getSatisfactionReason());
@@ -431,6 +451,7 @@ public class SessionService {
         vo.put("timeRange", formatTimeRange(s.getStartTime(), s.getEndTime()));
         vo.put("domainSwitches", countDomainSwitchesFromFlow(intentFlow));
         vo.put("tokens", tokenVal);
+        vo.put("tokenSource", tokenRead.source());
 
         // Summary object for modal footer
         Map<String, Object> summary = new LinkedHashMap<>();
@@ -446,27 +467,36 @@ public class SessionService {
     private Map<String, Object> toTurnVO(SessionTurn t) {
         Map<String, Object> vo = new LinkedHashMap<>();
         // P0-2 整改：从 trace spans 解析真实 model 与 TTFT（替换原硬编码 0L / "qwen-plus"）
-        String resolvedModel = "未知";
-        long resolvedTtft = 0L;
+        String resolvedModel = null;
+        Long resolvedTtft = null;
         try {
             if (t.getTraceId() != null) {
                 List<SpanEntity> spans = spanRepository.findByTraceIdOrderByStartTimeAsc(t.getTraceId());
                 if (spans != null && !spans.isEmpty()) {
-                    SpanEntity firstSpan = spans.get(0);
-                    SpanEntity llmSpan = null;
                     for (SpanEntity s : spans) {
-                        String op = s.getOperationName();
-                        // P0-2 增强：不限定 qwen，凡 L0: 前缀的 span 即视为真实 LLM 模型调用，
-                        // 取首个作为本轮模型名（兼容 gpt-4o / claude / deepseek 等任意供应商）。
-                        if (op != null && op.startsWith("L0:")) {
-                            resolvedModel = op.length() > 3 ? op.substring(3) : "";
-                            llmSpan = s;
-                            break;
+                        if (t.getSystemKey() != null && !t.getSystemKey().equals(s.getSystemKey())) continue;
+                        try {
+                            JsonNode attrs = attributeMapper.readTree(s.getAttributes() == null ? "{}" : s.getAttributes());
+                            for (String key : List.of("gen_ai.response.model", "gen_ai.request.model")) {
+                                JsonNode model = attrs.get(key);
+                                if (model != null && model.isTextual() && !model.asText().isBlank()) {
+                                    resolvedModel = model.asText();
+                                    break;
+                                }
+                            }
+                        } catch (Exception malformed) {
+                            log.debug("[SessionService] Unavailable model attributes: {}", s.getSpanId());
                         }
+                        if (resolvedModel != null) break;
                     }
-                    if (llmSpan == null) resolvedModel = "规则模式(确定性路由)";
-                    if (llmSpan != null && firstSpan.getStartTime() != null && llmSpan.getStartTime() != null) {
-                        resolvedTtft = java.time.Duration.between(firstSpan.getStartTime(), llmSpan.getStartTime()).toMillis();
+                    if (resolvedModel == null && "mbank-demo".equals(t.getSystemKey())) {
+                        for (SpanEntity s : spans) {
+                            String op = s.getOperationName();
+                            if ("mbank-demo".equals(s.getSystemKey()) && op != null && op.startsWith("L0:") && op.length() > 3) {
+                                resolvedModel = op.substring(3);
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -490,10 +520,10 @@ public class SessionService {
         vo.put("agentName", t.getAgentPath()); // keep backward compat
         vo.put("duration", t.getDurationMs());
         vo.put("durationMs", t.getDurationMs()); // keep backward compat
-        vo.put("tokenInput", t.getTokens() != null ? t.getTokens() : 0);
-        vo.put("tokenOutput", 0);
-        vo.put("tokens", t.getTokens() != null ? t.getTokens() : 0); // alias used by SessionDetailModal
-        vo.put("ttftMs", resolvedTtft); // P0-2 整改：真实 TTFT（首 LLM span 起始 - 首 span 起始，毫秒）
+        vo.put("tokenInput", null);
+        vo.put("tokenOutput", null);
+        vo.put("tokens", t.getTokens());
+        vo.put("ttftMs", resolvedTtft); // No first-token source in the durable turn contract yet.
         vo.put("rerouteTriggered", Boolean.TRUE.equals(t.getRerouteTriggered())); // 待定项 B：读真实字段，不再硬编码 false
         vo.put("businessOutcome", t.getStatus());
         vo.put("outcome", t.getStatus());
@@ -501,7 +531,7 @@ public class SessionService {
         // Additional fields used by SessionDetailModal
         vo.put("time", t.getTimestamp() != null ? BJ_FMT.format(t.getTimestamp()) : null);
         vo.put("confidence", t.getConfidence());
-        vo.put("model", resolvedModel); // P0-2 整改：从 L0:qwen-* span operationName 解析真实模型
+        vo.put("model", resolvedModel);
         vo.put("params", null);
         return vo;
     }
@@ -533,8 +563,10 @@ public class SessionService {
         return BJ_FMT.format(start) + " ~ " + BJ_FMT.format(end);
     }
 
-    private String formatDuration(long ms) {
-        if (ms <= 0) return "-";
+    private String formatDuration(Long ms) {
+        if (ms == null) return "缺数";
+        if (ms == 0) return "0ms";
+        if (ms < 0) return "缺数";
         if (ms < 1000) return ms + "ms";
         long s = ms / 1000;
         if (s < 60) return s + "s";
@@ -579,12 +611,12 @@ public class SessionService {
      * ai.token.system/context/output from all spans matching those traceIds. B1-R05: never by
      * bare sessionId — a colliding identity's traces must not contribute tokens here.
      */
-    private long sumTokensFromSpans(Session session) {
+    private Long sumTokensFromSpans(Session session) {
         try {
             var turns = sessionTurnRepository
                     .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
                             session.getSystemKey(), session.getProducer(), session.getSessionId());
-            if (turns == null || turns.isEmpty()) return 0;
+            if (turns == null || turns.isEmpty()) return null;
 
             List<String> traceIds = new ArrayList<>();
             for (var turn : turns) {
@@ -592,25 +624,77 @@ public class SessionService {
                     traceIds.add(turn.getTraceId());
                 }
             }
-            if (traceIds.isEmpty()) return 0;
+            if (traceIds.isEmpty()) return null;
 
             List<SpanEntity> spans = spanRepository.findByTraceIdIn(traceIds);
-            if (spans == null || spans.isEmpty()) return 0;
+            if (spans == null || spans.isEmpty()) return null;
 
+            boolean found = false;
             long total = 0;
             for (SpanEntity span : spans) {
+                if (!Objects.equals(session.getSystemKey(), span.getSystemKey())) continue;
                 String attrs = span.getAttributes();
                 if (attrs == null || attrs.isBlank()) continue;
-                total += extractTokenValue(attrs, "ai.token.system");
-                total += extractTokenValue(attrs, "ai.token.context");
-                total += extractTokenValue(attrs, "ai.token.output");
+                for (String key : List.of("ai.token.system", "ai.token.context", "ai.token.output")) {
+                    if (attrs.contains(key)) {
+                        found = true;
+                        total += extractTokenValue(attrs, key);
+                    }
+                }
             }
-            return total;
+            return found ? total : null;
         } catch (Exception e) {
             log.debug("[SessionService] Failed to sum tokens from spans for session {}: {}",
                     session.getSessionId(), e.getMessage());
-            return 0;
+            return null;
         }
+    }
+
+    /**
+     * Complete turn projections take precedence, including explicit zero. Partial data remains
+     * missing. Only mbank-demo keeps legacy sampled telemetry fallback, labelled as such;
+     * an independent session projection is used only when there are no turns.
+     */
+    private TokenRead tokensForRead(Session session) {
+        List<SessionTurn> turns = sessionTurnRepository
+                .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                        session.getSystemKey(), session.getProducer(), session.getSessionId());
+        boolean any = false;
+        long known = 0;
+        for (SessionTurn turn : turns) {
+            if (turn.getTokens() == null) {
+                if (any) {
+                    return new TokenRead(null, "WAITING_SOURCE");
+                }
+                continue;
+            }
+            any = true;
+            known += turn.getTokens();
+        }
+        if (any && turns.stream().allMatch(turn -> turn.getTokens() != null)) {
+            return new TokenRead(known, "TURN_PROJECTION");
+        }
+        if (any) {
+            return new TokenRead(null, "WAITING_SOURCE");
+        }
+        if ("mbank-demo".equals(session.getSystemKey())) {
+            Long fromSpans = sumTokensFromSpans(session);
+            if (fromSpans != null) return new TokenRead(fromSpans, "TRACE_TELEMETRY");
+        }
+        Long stored = session.getTotalTokens();
+        return turns.isEmpty() && stored != null
+                ? new TokenRead(stored, "SESSION_PROJECTION")
+                : new TokenRead(null, "WAITING_SOURCE");
+    }
+
+    private static Long measuredDuration(Session session) {
+        if (session.getDurationMs() != null) {
+            return session.getDurationMs();
+        }
+        if (session.getDurationSeconds() != null && session.getDurationSeconds() > 0) {
+            return session.getDurationSeconds() * 1000;
+        }
+        return null;
     }
 
     /**

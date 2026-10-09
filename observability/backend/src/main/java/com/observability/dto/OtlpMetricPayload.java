@@ -1,6 +1,8 @@
 package com.observability.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
@@ -53,14 +55,19 @@ public class OtlpMetricPayload {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Resource {
         private List<Attribute> attributes;
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        private long droppedAttributesCount;
+        public long getDroppedAttributesCount() { return droppedAttributesCount; }
+        public void setDroppedAttributesCount(long count) { this.droppedAttributesCount = count; }
         public List<Attribute> getAttributes() { return attributes; }
         public void setAttributes(List<Attribute> attributes) { this.attributes = attributes; }
 
         public String getServiceName() {
             if (attributes == null) return "unknown";
             return attributes.stream()
-                    .filter(a -> "service.name".equals(a.key))
+                    .filter(a -> a != null && "service.name".equals(a.key))
                     .map(a -> a.value != null ? a.value.getStringValue() : null)
+                    .filter(java.util.Objects::nonNull)
                     .findFirst().orElse("unknown");
         }
 
@@ -99,6 +106,14 @@ public class OtlpMetricPayload {
     public static class Scope {
         private String name;
         private String version;
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        private List<Attribute> attributes;
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        private long droppedAttributesCount;
+        public List<Attribute> getAttributes() { return attributes; }
+        public void setAttributes(List<Attribute> attributes) { this.attributes = attributes; }
+        public long getDroppedAttributesCount() { return droppedAttributesCount; }
+        public void setDroppedAttributesCount(long count) { this.droppedAttributesCount = count; }
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
         public String getVersion() { return version; }
@@ -300,6 +315,21 @@ public class OtlpMetricPayload {
         private Long intValue;
         private Double doubleValue;
         private Boolean boolValue;
+        // Record presence only. Never serialize or retain the unsupported attribute value.
+        @JsonIgnore
+        private boolean unsupportedIdentity;
+
+        @JsonAnySetter
+        public void unsupportedField(String name, Object ignoredValue) {
+            unsupportedIdentity = true;
+        }
+
+        @JsonIgnore
+        public boolean hasUnsupportedIdentity() {
+            int scalarMembers = (stringValue != null ? 1 : 0) + (intValue != null ? 1 : 0)
+                    + (doubleValue != null ? 1 : 0) + (boolValue != null ? 1 : 0);
+            return unsupportedIdentity || scalarMembers > 1;
+        }
 
         public String getStringValue() {
             if (stringValue != null) return stringValue;

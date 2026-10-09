@@ -76,6 +76,15 @@ public class SessionMaterializer {
             sessionRerouted = sessionRerouted || bool(projection.get("rerouted"));
 
             String eventType = fact.getEventType();
+            TurnState existingTurn = fact.getTurnId() == null ? null : turnStates.get(fact.getTurnId());
+            // Session lifecycle signals may carry a task/turn identity too. Check it before
+            // setting the session status, otherwise a late SESSION_COMPLETED revives a
+            // cancelled task while its turn remains cancelled. Facts are retained unchanged.
+            if ("SESSION_COMPLETED".equals(eventType)
+                    && ((existingTurn != null && "cancelled".equals(existingTurn.status))
+                        || (fact.getTurnId() == null && "cancelled".equals(sessionStatus)))) {
+                continue;
+            }
             if ("SESSION_COMPLETED".equals(eventType)) {
                 sessionStatus = "completed";
             } else if ("SESSION_CANCELLED".equals(eventType)) {
@@ -84,13 +93,28 @@ public class SessionMaterializer {
                 satisfactionRating = text(projection.get("feedback_rating"), satisfactionRating);
             }
 
-            if (!isTurnOrGraphEvent(eventType) || fact.getTurnId() == null) {
+            if ("SESSION_CANCELLED".equals(eventType) && fact.getTurnId() == null) {
+                for (TurnState open : turnStates.values()) {
+                    if ("active".equals(open.status)) {
+                        open.status = "cancelled";
+                        open.sequenceNo = Math.max(open.sequenceNo, fact.getSequenceNo());
+                        open.timestamp = later(open.timestamp, fact.getOccurredAt());
+                    }
+                }
+            }
+            if ((!isTurnOrGraphEvent(eventType) && !"SESSION_CANCELLED".equals(eventType))
+                    || fact.getTurnId() == null) {
                 continue;
             }
 
             TurnState state = turnStates.computeIfAbsent(
                     fact.getTurnId(),
                     ignored -> new TurnState(fact.getTurnId(), fact.getSequenceNo(), fact.getOccurredAt()));
+            // A source conflict remains in the fact log, but must not reopen a cancelled turn
+            // or replace its terminal boundary/content. Distinct turn ids remain independent.
+            if ("cancelled".equals(state.status)) {
+                continue;
+            }
             state.sequenceNo = Math.max(state.sequenceNo, fact.getSequenceNo());
             state.timestamp = later(state.timestamp, fact.getOccurredAt());
             state.traceId = text(fact.getTraceId(), state.traceId);
@@ -115,7 +139,9 @@ public class SessionMaterializer {
                 if (!"error".equals(sessionStatus)) {
                     sessionStatus = "completed";
                 }
-            } else if ("TURN_STARTED".equals(eventType)) {
+            } else if ("SESSION_CANCELLED".equals(eventType)) {
+                state.status = "cancelled";
+            } else if ("TURN_STARTED".equals(eventType) && !"cancelled".equals(state.status)) {
                 state.status = "active";
             }
         }
@@ -130,13 +156,10 @@ public class SessionMaterializer {
         session.setStartTime(firstOccurredAt);
         session.setEndTime(lastOccurredAt);
         session.setDurationSeconds(durationSeconds(firstOccurredAt, lastOccurredAt));
-        // 20260828: 毫秒精度时长。事件流每轮仅一条 TURN_COMPLETED（无 START 事件），
-        // 单轮会话的事件跨度恒 0——取 max(事件跨度, Σ轮内durationMs) 才是真实时长。
-        long turnDurationSum = orderedTurns.stream().mapToLong(state -> state.durationMs).sum();
-        session.setDurationMs(Math.max(durationMillis(firstOccurredAt, lastOccurredAt), turnDurationSum));
+        session.setDurationMs(sessionDuration(firstOccurredAt, lastOccurredAt, orderedTurns));
         session.setTurnCount(orderedTurns.size());
         session.setIntentFlow(intentFlow(orderedTurns));
-        session.setTotalTokens(orderedTurns.stream().mapToLong(state -> state.tokens).sum());
+        session.setTotalTokens(sessionTokens(orderedTurns));
         session.setStatus(sessionStatus);
         session.setSatisfactionRating(satisfactionRating);
         session.setRerouteTriggered(sessionRerouted || orderedTurns.stream().anyMatch(state -> state.rerouted));
@@ -219,19 +242,54 @@ public class SessionMaterializer {
         return candidate != null && candidate.isAfter(current) ? candidate : current;
     }
 
-    private static long durationSeconds(Instant start, Instant end) {
-        if (start == null || end == null || end.isBefore(start)) {
-            return 0;
+    /** 起止相同或缺失时没有测到时长，保持空，不写成 0。 */
+    private static Long durationSeconds(Instant start, Instant end) {
+        if (start == null || end == null || !end.isAfter(start)) {
+            return null;
         }
         return Duration.between(start, end).getSeconds();
     }
 
-    /** 20260828: 毫秒精度时长（列表/详情显示真实 ms，消除"0ms"误导） */
-    private static long durationMillis(Instant start, Instant end) {
-        if (start == null || end == null || end.isBefore(start)) {
-            return 0;
+    private static Long durationMillis(Instant start, Instant end) {
+        if (start == null || end == null || !end.isAfter(start)) {
+            return null;
         }
         return Duration.between(start, end).toMillis();
+    }
+
+    /** 每一轮都有 duration_ms 才求和；否则只用事实起止的实测跨度。两边都没有则空。 */
+    private static Long sessionDuration(Instant start, Instant end, List<TurnState> turns) {
+        boolean any = false;
+        boolean missing = false;
+        long known = 0;
+        for (TurnState state : turns) {
+            if (state.durationMs == null) {
+                missing = true;
+            } else {
+                any = true;
+                known += state.durationMs;
+            }
+        }
+        Long eventSpan = durationMillis(start, end);
+        if (any && !missing) {
+            return eventSpan == null ? known : Math.max(eventSpan, known);
+        }
+        return eventSpan;
+    }
+
+    /** 每一轮都有 tokens 才求和。缺任何一轮就是缺数，不把缺的轮当成 0。 */
+    private static Long sessionTokens(List<TurnState> turns) {
+        if (turns.isEmpty()) {
+            return null;
+        }
+        long known = 0;
+        for (TurnState state : turns) {
+            if (state.tokens == null) {
+                return null;
+            }
+            known += state.tokens;
+        }
+        return known;
     }
 
     private static String intentFlow(List<TurnState> turns) {
@@ -261,7 +319,7 @@ public class SessionMaterializer {
         if (value instanceof Number number) {
             return number.longValue();
         }
-        return fallback == null ? 0L : fallback;
+        return fallback;
     }
 
     private static Integer integer(Object value, Integer fallback) {
@@ -272,7 +330,7 @@ public class SessionMaterializer {
             }
             return candidate > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) candidate;
         }
-        return fallback == null ? 0 : fallback;
+        return fallback;
     }
 
     private static boolean bool(Object value) {

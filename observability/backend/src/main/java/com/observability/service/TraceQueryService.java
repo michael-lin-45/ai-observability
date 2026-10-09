@@ -468,6 +468,13 @@ public class TraceQueryService {
         List<String> actualSystems = systemKeysOf(spans).stream().sorted().toList();
         vo.setSystemKeys(actualSystems);
         vo.setSystemKey(actualSystems.size() == 1 ? actualSystems.get(0) : null);
+        Set<String> observedSpanIds = spans.stream().map(SpanEntity::getSpanId)
+                .collect(java.util.stream.Collectors.toSet());
+        int missingParents = (int) spans.stream().map(SpanEntity::getParentSpanId)
+                .filter(parent -> parent != null && !parent.isBlank() && !parent.chars().allMatch(c -> c == '0'))
+                .filter(parent -> !observedSpanIds.contains(parent)).count();
+        vo.setMissingParentCount(missingParents);
+        vo.setTelemetryCompleteness(missingParents > 0 ? "PARTIAL" : "NOT_PROVEN");
 
         // ── 增强字段：从根 Span url.query 提取 sessionId，仅关联 Session 表取 userId ──
         String sessionId = extractSessionIdFromUrl(firstSpan.getAttributes());
@@ -541,6 +548,18 @@ public class TraceQueryService {
             var turnsByTrace = sessionIdentity==null ? List.<com.observability.model.SessionTurn>of()
                     : sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdAndTraceId(
                     sessionIdentity.systemKey(),sessionIdentity.producer(),sessionIdentity.sessionId(),traceId);
+            // Business state is stricter than legacy IO enrichment below: no nearest-time
+            // fallback or last-of-many guess may assert a business terminal outcome.
+            if (turnsByTrace != null && turnsByTrace.size() == 1) {
+                String state = turnsByTrace.get(0).getStatus();
+                if (state != null) {
+                    state = state.toUpperCase(java.util.Locale.ROOT);
+                    if (Set.of("FAILED", "CANCELLED", "COMPLETED", "ACTIVE", "WAITING_USER").contains(state)) {
+                        vo.setBusinessStatus(state);
+                        vo.setBusinessStatusSource("EXACT_SESSION_TURN");
+                    }
+                }
+            }
             if (turnsByTrace != null && !turnsByTrace.isEmpty()) {
                 // traceId 可能被多轮对话复用 → 取轮次最靠后的一条，对齐列表展示的「最后一段意图」
                 matchedTurn = turnsByTrace.stream()
@@ -1295,7 +1314,7 @@ public class TraceQueryService {
 
         // 解析 Token 信息
         TokenBreakdownVO token = parseTokenBreakdown(entity.getAttributes());
-        if (token != null && (token.getSystemTokens() > 0 || token.getContextTokens() > 0 || token.getOutputTokens() > 0)) {
+        if (token != null) {
             vo.setTokenBreakdown(token);
         }
 
@@ -1399,7 +1418,17 @@ public class TraceQueryService {
     private Map<String, String> parseAttributes(String attributesJson) {
         if (attributesJson == null || attributesJson.isBlank()) return Map.of();
         try {
-            Map<String, String> raw = objectMapper.readValue(attributesJson, new TypeReference<Map<String, String>>() {});
+            Map<String, Object> decoded = objectMapper.readValue(
+                    attributesJson, new TypeReference<Map<String, Object>>() {});
+            Map<String, String> raw = new LinkedHashMap<>();
+            for (var entry : decoded.entrySet()) {
+                Object value = entry.getValue();
+                // OTLP events are arrays/objects. Keep the existing string DTO,
+                // without dropping unrelated scalar semantics or identity keys.
+                raw.put(entry.getKey(), value == null ? null
+                        : value instanceof String text ? text
+                        : objectMapper.writeValueAsString(value));
+            }
             // 清洗：session_id / sessionId / user_id / userId 可能携带换行或首尾空白
             // （Core 早期未在入口 trim，导致 span 属性带 \n）。读取时统一 trim，
             // 避免 trace 列表/详情显示 test3\n 以及 trace→session 关联失败。
@@ -1454,8 +1483,7 @@ public class TraceQueryService {
     private TokenBreakdownVO parseTokenBreakdown(String attributesJson) {
         if (attributesJson == null || attributesJson.isBlank()) return null;
         try {
-            Map<String, String> attrs = objectMapper.readValue(attributesJson,
-                    new TypeReference<Map<String, String>>() {});
+            Map<String, String> attrs = parseAttributes(attributesJson);
             // Core 实际 emit 的是 ai.token.input / ai.token.output
             int sys = parseIntSafe(attrs.get("ai.token.system"));
             int ctx = parseIntSafe(attrs.get("ai.token.context"));
@@ -1463,7 +1491,11 @@ public class TraceQueryService {
                     "gen_ai.usage.prompt_tokens");
             int out = firstToken(attrs, "ai.token.output", "gen_ai.usage.output_tokens",
                     "gen_ai.usage.completion_tokens");
-            if (sys > 0 || ctx > 0 || in > 0 || out > 0) {
+            boolean hasNumericToken = java.util.stream.Stream.of("ai.token.system", "ai.token.context",
+                    "ai.token.input", "ai.token.output", "gen_ai.usage.input_tokens",
+                    "gen_ai.usage.output_tokens", "gen_ai.usage.prompt_tokens", "gen_ai.usage.completion_tokens")
+                    .map(attrs::get).anyMatch(value -> value != null && value.matches("[0-9]+"));
+            if (hasNumericToken) {
                 return new TokenBreakdownVO(sys, ctx, in, out);
             }
         } catch (Exception e) {
@@ -1954,8 +1986,7 @@ public class TraceQueryService {
     private String extractSessionIdFromUrl(String attributesJson) {
         if (attributesJson == null || attributesJson.isBlank()) return null;
         try {
-            Map<String, String> attrs = objectMapper.readValue(attributesJson,
-                    new TypeReference<Map<String, String>>() {});
+            Map<String, String> attrs = parseAttributes(attributesJson);
             String query = firstNonBlank(
                     attrs.get("url.query"),
                     attrs.get("http.query"),
@@ -2324,16 +2355,38 @@ public class TraceQueryService {
     }
 
     /**
-     * Shared GenAI semantic keys. Both openJiuwen and LangChain write these;
-     * the mapping is by attribute value, not by framework name.
-     * model/chat → GEN_AI, tool/execute_tool → TOOL, agent → AGENT.
-     * An unrecognized token falls through so the span stays on the tree as OTHER.
+     * Shared GenAI semantic keys. openJiuwen / LangSmith / Dify all write these;
+     * the mapping is by attribute KEY PRESENCE + VALUE DOMAIN, never by framework name.
+     *
+     * <p>Two span-kind keys coexist and must not misfire on each other:
+     * <ul>
+     *   <li>{@code gen_ai.span.kind} — Dify. Value domain is pinned to
+     *       {@code LLM / RETRIEVER / TOOL / TASK} (57 §1 LangChain uses a different key).</li>
+     *   <li>{@code gen_ai.span.type} — LangSmith. Value domain is
+     *       {@code chat / execute_tool / agent / retriever / llm …}.</li>
+     * </ul>
+     * When both keys are present the Dify key wins and a warning is logged: that combination
+     * is not expected from any single exporter, so it means a key collision upstream.
+     * A token outside every known domain falls through so the span stays on the tree as OTHER.
      */
     private static String genAiSemanticKind(Map<String, String> attrs) {
         if (attrs == null || attrs.isEmpty()) {
             return null;
         }
+        // Dify key: only the four documented tokens are honoured, so a LangSmith value
+        // (chat/execute_tool/agent) written into this key cannot be misread.
+        String fromDifyKind = mapDifySpanKindToken(attrs.get("gen_ai.span.kind"));
         String fromType = mapGenAiToken(attrs.get("gen_ai.span.type"));
+        boolean bothKeysPresent = isNotBlank(attrs.get("gen_ai.span.kind"))
+                && isNotBlank(attrs.get("gen_ai.span.type"));
+        if (fromDifyKind != null && bothKeysPresent) {
+            log.warn("[TraceQuery] Both gen_ai.span.kind and gen_ai.span.type present (kind={}, type={}); "
+                            + "preferring gen_ai.span.kind. This combination is unexpected.",
+                    attrs.get("gen_ai.span.kind"), attrs.get("gen_ai.span.type"));
+        }
+        if (fromDifyKind != null) {
+            return fromDifyKind;
+        }
         if (fromType != null) {
             return fromType;
         }
@@ -2348,6 +2401,29 @@ public class TraceQueryService {
         return null;
     }
 
+    private static boolean isNotBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    /**
+     * Dify {@code gen_ai.span.kind} value domain (74 §B / 73 §1a).
+     * Deliberately narrow: anything else returns null so an unrelated framework cannot be
+     * coerced into a Dify mapping. {@code RETRIEVER} joins the RAG bucket and {@code TASK}
+     * joins the workflow-node bucket, matching the profile's span_kind.map.
+     */
+    private static String mapDifySpanKindToken(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return switch (raw.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "LLM" -> "GEN_AI";
+            case "RETRIEVER" -> "RAG";
+            case "TOOL" -> "TOOL";
+            case "TASK" -> "GRAPH_NODE";
+            default -> null;
+        };
+    }
+
     private static String mapGenAiToken(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -2356,6 +2432,10 @@ public class TraceQueryService {
             case "model", "llm", "chat", "generate_content", "text_completion" -> "GEN_AI";
             case "tool", "execute_tool" -> "TOOL";
             case "agent", "invoke_agent", "chain" -> "AGENT";
+            // semconv-wide tokens shared by any exporter that writes gen_ai.span.type.
+            // Kept deliberately minimal: only tokens that map onto an existing v1.2 enum value.
+            case "retriever", "retrieve" -> "RAG";
+            case "task" -> "GRAPH_NODE";
             default -> null;
         };
     }

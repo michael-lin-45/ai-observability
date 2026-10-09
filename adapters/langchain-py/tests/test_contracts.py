@@ -42,6 +42,21 @@ class _Response:
         self.llm_output = {"usage_metadata": usage}
 
 
+class _LegacyResponse:
+    """ChatOpenAI 的真实形状：`llm_output` 只有 `token_usage`（OpenAI **原始**键名）。
+
+    归一后的 `input_tokens`/`output_tokens` 落在 `message.usage_metadata`，**不在** `llm_output`，
+    所以 `callbacks._usage()` 必然回退到 `token_usage`（见核查报告 §3①）。
+    """
+
+    def __init__(self, usage):
+        self.llm_output = {
+            "token_usage": usage,
+            "model_provider": "openai",
+            "model_name": "gpt-test",
+        }
+
+
 class _Port:
     def __init__(self) -> None:
         self.rows = []
@@ -117,6 +132,29 @@ class ContractTest(unittest.TestCase):
         recorder = Recorder()
         BankCallbackHandler(recorder).on_llm_end(_Response({"input_tokens": 0, "output_tokens": 0}))
         self.assertEqual([point["value"] for point in recorder.token_points()], [0, 0])
+
+    def test_neg08_openai_legacy_token_keys_are_not_missing(self):
+        """F-1 否定面：**有** usage、但用 OpenAI 原始键名 ⇒ 必须产点，不得记 `usage_missing`。
+
+        回归 `docs/reviews/observability/LangChain侧0值哨兵同类核查-1005.md` §3①：
+        旧 `record_usage` 只认 `input_tokens`/`output_tokens`，而 ChatOpenAI 给的是
+        `prompt_tokens`/`completion_tokens` ⇒ 数据明明在，却被误报成缺 usage。
+        """
+        # ① 直接喂录音器（旧式键名）
+        recorder = Recorder()
+        recorder.record_usage({"prompt_tokens": 5, "completion_tokens": 7})
+        self.assertEqual(
+            [(point["attributes"]["gen_ai.token.type"], point["value"])
+             for point in recorder.token_points()],
+            [("input", 5), ("output", 7)],
+        )
+        self.assertEqual(recorder.skipped, [])
+        # ② 走 ChatOpenAI 的真实形状（llm_output 只有 token_usage，无 usage_metadata）
+        recorder2 = Recorder()
+        BankCallbackHandler(recorder2).on_llm_end(
+            _LegacyResponse({"prompt_tokens": 11, "completion_tokens": 13}))
+        self.assertEqual([point["value"] for point in recorder2.token_points()], [11, 13])
+        self.assertEqual(recorder2.skipped, [])
 
     def test_met12_missing_price_is_waiting_external(self):
         recorder = Recorder()

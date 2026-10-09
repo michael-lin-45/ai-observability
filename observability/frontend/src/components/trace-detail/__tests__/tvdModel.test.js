@@ -2120,3 +2120,82 @@ describe('RAG I/O 解析与串行 stub', () => {
     expect(Math.min(...ys)).toBeLessThan(laid.group.y);
   });
 });
+
+describe('Dify span 正文键（input.value / output.value）', () => {
+  const difyTrace = (attributes) => ({
+    traceId: 'trc_dify',
+    totalDurationMs: 900,
+    statusCode: 'OK',
+    spanTree: [
+      span({
+        spanId: 'task',
+        spanKind: 'GRAPH_NODE',
+        operationName: 'workflow-node',
+        attributes: { 'gen_ai.span.kind': 'TASK' },
+        children: [
+          span({
+            spanId: 'llm',
+            parentSpanId: 'task',
+            spanKind: 'GEN_AI',
+            operationName: 'llm-node',
+            attributes,
+          }),
+        ],
+      }),
+    ],
+    waterfallSpans: [
+      { spanId: 'task', startOffsetMs: 0 },
+      { spanId: 'llm', startOffsetMs: 10 },
+    ],
+  });
+
+  test('Dify 的 input.value / output.value 能进 IO 投影', () => {
+    const tvd = buildTvdTrace(difyTrace({
+      'gen_ai.span.kind': 'LLM',
+      'input.value': '查一下我的账户余额',
+      'output.value': '您的可用余额为 12500.00 元',
+    }));
+    const llm = tvd.byId.get('llm');
+    expect(llm.io.in.text).toBe('查一下我的账户余额');
+    expect(llm.io.out.text).toBe('您的可用余额为 12500.00 元');
+    // Dify 键不是 ROLE 前缀文本 → 不做消息分区，回退单卡
+    expect(llm.io.in.msgs).toBeNull();
+  });
+
+  test('受治理键优先于 Dify 键（同 span 双写时以受治理为准）', () => {
+    const tvd = buildTvdTrace(difyTrace({
+      'ai.io.prompt': '[USER] 治理后的提问',
+      'ai.io.response': '[ASSISTANT] 治理后的回答',
+      'input.value': 'Dify 原始输入',
+      'output.value': 'Dify 原始输出',
+    }));
+    const llm = tvd.byId.get('llm');
+    expect(llm.io.in.text).toBe('[USER] 治理后的提问');
+    expect(llm.io.out.text).toBe('[ASSISTANT] 治理后的回答');
+  });
+
+  test('Dify 键同样受 32768 截断与脱敏投影约束', () => {
+    const long = 'x'.repeat(IO_MAX_CHARS + 100);
+    const tvd = buildTvdTrace(difyTrace({ 'input.value': long }), { redactUserData: true });
+    const llm = tvd.byId.get('llm');
+    expect(llm.io.in.truncated).toBe(true);
+    expect(llm.io.in.total).toBe(IO_MAX_CHARS + 100);
+  });
+
+  test('后端归一后的 Dify RETRIEVER span（spanKind=RAG）落 retrieval 且正文可读', () => {
+    // 契约：kind 归一是后端职责（gen_ai.span.kind=RETRIEVER → RAG，见后端
+    // TraceWaterfallSemanticTest#difySpansEnterWaterfall）。前端只负责按已归一的
+    // spanKind 渲染；此处锁住「前端不得要求自己再认 Dify 原始键」。
+    const trace = difyTrace({
+      'gen_ai.span.kind': 'RETRIEVER',
+      'input.value': '积分兑换规则',
+      'output.value': '命中文档 3 篇',
+    });
+    trace.spanTree[0].children[0].spanKind = 'RAG';
+    const tvd = buildTvdTrace(trace);
+    const retriever = tvd.byId.get('llm');
+    expect(retriever.type).toBe('retrieval');
+    expect(retriever.io.in.text).toBe('积分兑换规则');
+    expect(retriever.io.out.text).toBe('命中文档 3 篇');
+  });
+});

@@ -18,7 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest(showSql = false, properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
-        "logging.level.org.hibernate.SQL=OFF"
+        "logging.level.org.hibernate.SQL=OFF",
+        "spring.application.name=session-ingest-service-slice"
 })
 @Import({
         JacksonAutoConfiguration.class,
@@ -209,6 +210,48 @@ class SessionEventIngestServiceTest {
                 .singleElement()
                 .extracting(SessionTurn::getTurnId)
                 .isEqualTo("turn-rebuild");
+    }
+
+    @Test
+    void missingTokensAndDurationStayNullInsteadOfMeasuredZero() {
+        ingestService.ingest(event(
+                "event-missing-measures",
+                1,
+                "TURN_COMPLETED",
+                "turn-missing-measures",
+                Map.of("intent", "balance", "input_summary", "查询余额")));
+
+        Session session = sessionRepository.findBySessionId("session-ordered").orElseThrow();
+        SessionTurn turn = turnRepository.findBySessionIdOrderByTurnNumberAsc("session-ordered").get(0);
+
+        assertThat(turn.getTokens()).isNull();
+        assertThat(turn.getDurationMs()).isNull();
+        assertThat(session.getTotalTokens()).isNull();
+        assertThat(session.getDurationMs()).isNull();
+    }
+
+    @Test
+    void sessionCancelledClosesTheSameTurn() {
+        ingestService.ingest(event(
+                "event-cancel-start",
+                1,
+                "TURN_STARTED",
+                "turn-cancel",
+                Map.of("intent", "transfer", "input_summary", "转账")));
+        ingestService.ingest(event(
+                "event-cancel-end",
+                2,
+                "SESSION_CANCELLED",
+                "turn-cancel",
+                Map.of()));
+
+        Session session = sessionRepository.findBySessionId("session-ordered").orElseThrow();
+        SessionTurn turn = turnRepository.findBySessionIdOrderByTurnNumberAsc("session-ordered").get(0);
+
+        assertThat(session.getStatus()).isEqualTo("cancelled");
+        assertThat(turn.getStatus()).isEqualTo("cancelled");
+        assertThat(turn.getTurnId()).isEqualTo("turn-cancel");
+        assertThat(turnRepository.count()).isEqualTo(1);
     }
 
     private SessionEventIngestRequest event(

@@ -484,10 +484,16 @@ export default function TraceDetailDrawer({
   const statusMeta = rootSpan ? {
     outcome: String(rootSpan.outcome || tvd.statusCode).toUpperCase(),
   } : { outcome: tvd.statusCode };
-  const headChipCls = ['ERROR', 'FAILED', 'ERR'].includes(statusMeta.outcome) ? 'tvd-chip-err'
+  let headChipCls = ['ERROR', 'FAILED', 'ERR'].includes(statusMeta.outcome) ? 'tvd-chip-err'
     : ['WAITING_USER', 'INTERRUPTED', 'REROUTE'].includes(statusMeta.outcome) ? 'warn' : 'ok';
-  const headChipLabel = headChipCls === 'tvd-chip-err' ? '失败'
+  let headChipLabel = headChipCls === 'tvd-chip-err' ? '失败'
     : headChipCls === 'warn' ? '业务中断' : '已完成';
+  if (trace.businessStatus != null) {
+    const business = String(trace.businessStatus).toUpperCase();
+    const labels = { FAILED: '业务失败', CANCELLED: '业务已取消', COMPLETED: '业务已完成', ACTIVE: '业务执行中', WAITING_USER: '业务等待用户' };
+    headChipLabel = labels[business] || '业务终态缺源';
+    headChipCls = business === 'FAILED' ? 'tvd-chip-err' : business === 'COMPLETED' ? 'ok' : 'warn';
+  }
 
   const traceList = Array.isArray(traces) ? traces : [];
   const navIdx = traceList.findIndex((row) => row && row.traceId === tvd.traceId);
@@ -558,6 +564,9 @@ export default function TraceDetailDrawer({
           {trace.systemKey && <span className="tvd-mono" aria-label={`系统归属：${trace.systemKey}`} title={trace.systemKey}>{trace.systemKey}</span>}
         </div>
         <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>
+        {trace.businessStatus != null && <span className="tvd-chip" data-testid="tvd-technical-status">技术状态 {trace.statusCode || '未提供'}</span>}
+        {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">部分链路：缺少 {trace.missingParentCount || 0} 个父Span</span>}
+        {trace.telemetryCompleteness === 'NOT_PROVEN' && <span className="tvd-chip warn" data-testid="tvd-completeness">遥测完整性未证明</span>}
         <div className="tvd-stats" id="tvd-stats" aria-label="Trace 核心指标">
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />

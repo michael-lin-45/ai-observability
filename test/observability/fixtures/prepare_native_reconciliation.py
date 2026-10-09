@@ -26,6 +26,16 @@ def main():
         return
     if root.exists():
         raise ValueError('Refuse to overwrite an initialized workspace')
+    # Version alone is not provenance: different 0.1.16 commits export different APIs.
+    # Refuse the known incompatible installed artifact before launching the app.
+    import openjiuwen
+    from importlib.metadata import version
+    from openjiuwen.harness.tools.todo import TODO_GENERATION_TOKEN_SESSION_KEY
+    (root.parent / 'native-core-provenance.json').write_text(json.dumps({
+        'version': version('openjiuwen'), 'module_file': str(Path(openjiuwen.__file__).resolve()),
+        'todo_generation_contract': TODO_GENERATION_TOKEN_SESSION_KEY == 'todo_generation_token',
+        'overlay_requested': bool(os.environ.get('JIUWEN_NATIVE_CORE_OVERLAY')),
+    }, indent=2), encoding='utf-8')
     from jiuwenswarm.common.utils import prepare_workspace, get_user_workspace_dir, get_env_file
     from jiuwenswarm.common.config import get_config, set_config
     from jiuwenswarm.agents.harness.common.plugins.rail_manager import RailManager
@@ -41,8 +51,20 @@ def main():
     manager = RailManager()
     manager.import_extension(str(project / 'adapters/openjiuwen-python/bank_obs'))
     manager.toggle_extension('bank_obs', True)
+    if os.environ.get('JIUWEN_NATIVE_DIAGNOSTICS') == 'true':
+        manager.import_extension(str(project / 'test/observability/fixtures/native_callback_diagnostic'))
+        manager.toggle_extension('native_callback_diagnostic', True)
     from jiuwenswarm.telemetry.config import load_telemetry_config
     telemetry = load_telemetry_config()
+    expected_rate = float(os.environ.get('OTEL_SAMPLE_RATE', '1'))
+    if telemetry.sample_rate != expected_rate:
+        raise ValueError('Effective native sample rate disagrees with the requested test scenario')
+    (root.parent / 'native-effective-telemetry.json').write_text(json.dumps({
+        'sample_rate': telemetry.sample_rate, 'enabled': telemetry.enabled,
+        'scenario': os.environ.get('JIUWEN_NATIVE_SCENARIO', 'normal'),
+        'traces_exporter': telemetry.traces_exporter, 'traces_protocol': telemetry.traces_protocol,
+        'logs_exporter': telemetry.logs_exporter,
+    }, indent=2), encoding='utf-8')
     for signal in ('traces', 'metrics', 'logs'):
         if getattr(telemetry, signal + '_exporter') != 'otlp' or getattr(telemetry, signal + '_protocol') != 'http':
             raise ValueError('Effective native exporter must be OTLP using upstream protocol http')

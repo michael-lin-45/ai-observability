@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -23,6 +24,46 @@ REPOSITORIES = {
     "agent-solution": "agent-solution",
     "agent-studio": "agent-studio",
 }
+
+COMPONENT_MANIFESTS = {
+    "agent-runtime": (
+        "foundation/pyproject.toml", "service/pyproject.toml", "management/pyproject.toml",
+        "applications/a2a_service/pyproject.toml", "applications/agent_runtime/pyproject.toml",
+        "applications/runtime_capabilities/pyproject.toml", "applications/versatile_adapter/pyproject.toml",
+        "applications/manager/identity_center/pyproject.toml",
+        "applications/manager/manager_server/pyproject.toml",
+    ),
+    "agent-studio": (
+        "backend/pyproject.toml", "frontend/package.json", "plugin_server/pyproject.toml",
+        "sandbox_server/gateway/pyproject.toml", "sandbox_server/sandbox/pyproject.toml",
+    ),
+}
+
+
+def collect_declared_components(name: str, repo_root: Path) -> list[dict[str, object]]:
+    """Read explicit delivery units, never recurse into examples or guess a root version."""
+    components = []
+    for relative in COMPONENT_MANIFESTS.get(name, ()):
+        manifest = repo_root / relative
+        version, digest, status = "UNDECLARED", None, "MISSING"
+        try:
+            manifest.resolve().relative_to(repo_root.resolve())
+        except ValueError:
+            status = "OUTSIDE_REPOSITORY"
+        else:
+            if manifest.is_file():
+                version, _ = resolve_declared_version(manifest.parent)
+                digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+                status = "RECORDED" if version != "UNDECLARED" else "UNDECLARED"
+        components.append({"path": relative, "version": version,
+                           "source_sha256": digest, "status": status})
+    return components
+
+
+def summarize_remote_status(statuses: Sequence[str]) -> str:
+    if "DRIFTED" in statuses:
+        return "DRIFTED"
+    return "IN_SYNC" if statuses and all(s == "IN_SYNC" for s in statuses) else "REMOTE_UNAVAILABLE"
 
 
 def resolve_declared_version(repo_root: Path) -> tuple[str, str]:
@@ -152,6 +193,8 @@ def collect_repo_entry(name: str, repo_root: Path) -> dict[str, object]:
     is_shallow = run_git(repo_root, ["rev-parse", "--is-shallow-repository"]).lower() == "true"
     visible_commits = int(run_git(repo_root, ["rev-list", "--count", "HEAD"]))
     version, version_source = resolve_declared_version(repo_root)
+    components = collect_declared_components(name, repo_root) if version == "UNDECLARED" else []
+    components_complete = bool(components) and all(c["status"] == "RECORDED" for c in components)
     version_ref = run_git(repo_root, ["describe", "--tags", "--always"], required=False)
 
     remote_tip, remote_status = get_remote_tip(repo_root, branch)
@@ -163,13 +206,16 @@ def collect_repo_entry(name: str, repo_root: Path) -> dict[str, object]:
         "commit": commit,
         "version": version,
         "version_source": version_source,
+        "version_scope": "root" if version != "UNDECLARED" else "components" if components else "none",
+        "components": components,
         "version_ref": version_ref or commit[:12],
         "fetch_depth": f"shallow; visible_commits={visible_commits}" if is_shallow else f"full; visible_commits={visible_commits}",
         "is_shallow": is_shallow,
         "history_relation_status": history_relation_status(is_shallow),
         "remote_tip": remote_tip,
         "remote_status": remote_status,
-        "manifest_status": "INCOMPLETE_VERSION_UNDECLARED" if version == "UNDECLARED" else "RECORDED",
+        "manifest_status": "RECORDED" if version != "UNDECLARED" else
+            "RECORDED_COMPONENTS" if components_complete else "INCOMPLETE_VERSION_UNDECLARED",
     }
 
     # Python SDK dual-version rule (R-52②): record both pyproject and remote tag.
@@ -189,15 +235,15 @@ def collect_bom(github_root: Path) -> dict[str, object]:
         collect_repo_entry(name, github_root / directory)
         for name, directory in REPOSITORIES.items()
     ]
-    drifted = any(entry.get("remote_status") == "DRIFTED" for entry in entries)
     return {
+        "schema_version": 2,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "github_root": str(github_root.resolve()),
         "repositories": entries,
         "manifest_status": "INCOMPLETE" if any(
-            entry["manifest_status"] != "RECORDED" for entry in entries
+            entry["manifest_status"] not in {"RECORDED", "RECORDED_COMPONENTS"} for entry in entries
         ) else "RECORDED",
-        "drift_status": "DRIFTED" if drifted else "IN_SYNC",
+        "drift_status": summarize_remote_status([entry["remote_status"] for entry in entries]),
     }
 
 
@@ -232,10 +278,16 @@ def render_markdown(bom: dict[str, object]) -> str:
             notes.append(note)
     if notes:
         lines.extend(["", "**Notes:**", *[f"- {note}" for note in notes]])
+    for entry in bom["repositories"]:
+        if entry.get("components"):
+            lines.extend(["", f"## {entry['name']} declared components (no unified root version)", "",
+                          "| Path | Declared version | Manifest SHA256 | Status |", "|---|---|---|---|"])
+            for component in entry["components"]:
+                lines.append("| `{path}` | `{version}` | `{source_sha256}` | `{status}` |".format(**component))
     lines.extend([
         "",
         "> Shallow repositories are explicitly marked `EVIDENCE_INSUFFICIENT`; this manifest does not infer ancestry or fetch missing history.",
-        "> `UNDECLARED` means no root package version was found; `version_ref` is a source revision label, not a substitute package version.",
+        "> `UNDECLARED` means no root package version was found; `RECORDED_COMPONENTS` means the explicit component versions are complete, not a unified root version or compatibility pass. `version_ref` is not a substitute package version.",
         "> `remote_status` compares local `HEAD` with `origin <ref>` via `git ls-remote`; `DRIFTED` means the remote tip differs from the local checkout. `REMOTE_UNAVAILABLE` means the remote could not be reached (network/offline) and does not fail the BOM.",
         "> For Python SDKs, `version` comes from `pyproject.toml` and `Remote tag` is the latest remote semver tag — both are recorded because the two can diverge (e.g. pyproject=0.1.16 vs tag=v0.1.19).",
         "",

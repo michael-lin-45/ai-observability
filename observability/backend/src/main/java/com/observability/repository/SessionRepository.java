@@ -153,4 +153,23 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
                                                                 java.util.Collection<String> systemKeys,
                                                                 Instant from, Instant to,
                                                                 Pageable pageable);
+
+    /**
+     * 裸 sessionId 的授权内候选页。调用方必须先把 systemKeys 收成当前授权集合，
+     * 禁止先取出同 sid 的全部行再在内存里过滤（§N.7.1）。
+     */
+    Page<Session> findBySessionIdAndSystemKeyIn(String sessionId,
+                                                java.util.Collection<String> systemKeys,
+                                                Pageable pageable);
+
+    /** 授权集合为空时，只取一条归属供审计，不把行数带回响应。 */
+    @Query("SELECT s.systemKey FROM Session s WHERE s.sessionId = :sessionId ORDER BY s.systemKey ASC")
+    List<String> findSystemKeysBySessionId(@Param("sessionId") String sessionId, Pageable pageable);
+
+    /** 授权内 0 命中时，只取一条授权外系统键供审计。 */
+    @Query("SELECT s.systemKey FROM Session s WHERE s.sessionId = :sessionId "
+            + "AND s.systemKey NOT IN :systems ORDER BY s.systemKey ASC")
+    List<String> findSystemKeysBySessionIdOutside(@Param("sessionId") String sessionId,
+                                                  @Param("systems") java.util.Collection<String> systems,
+                                                  Pageable pageable);
 }

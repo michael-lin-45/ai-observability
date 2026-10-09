@@ -141,6 +141,17 @@ class TraceQueryServiceTtftTest {
         assertEquals("mobile-session-7", sessionId);
     }
 
+    @Test
+    void structuredEventsDoNotHideTheSessionIdInTheSameAttributeBag() throws Exception {
+        Method extractor = TraceQueryService.class.getDeclaredMethod("extractSessionIdFromUrl", String.class);
+        extractor.setAccessible(true);
+
+        String sessionId = (String) extractor.invoke(traceSvc,
+                "{\"otel.events\":[{\"name\":\"context.window\"}],\"session.id\":\"mobile-session-9\"}");
+
+        assertEquals("mobile-session-9", sessionId);
+    }
+
     // ───────────────────────── A. computeTTFT 单元测试 ─────────────────────────
 
     /**

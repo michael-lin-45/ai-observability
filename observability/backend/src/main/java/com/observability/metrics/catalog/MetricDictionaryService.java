@@ -161,8 +161,42 @@ public class MetricDictionaryService {
     public MetricCatalogReleaseGate.ReleaseCheck releaseCheck() {
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        return releaseGate.check(store.listAll(active.id()), store.listAll(draft.id()))
+        List<MetricCatalogDocument> draftRows = store.listAll(draft.id());
+        MetricCatalogReleaseGate.ReleaseCheck check = releaseGate
+                .check(store.listAll(active.id()), draftRows)
                 .withBaseline(store.baselineStatus());
+        // D-1 defect A: a draft that fails completeness validation can never be published,
+        // so release-check must fold in the validator verdict instead of reporting READY
+        // purely from the ACTIVE→DRAFT technical diff (which is empty when both sides omit
+        // the same required field). Keep the record shape and the frontend contract.
+        var report = validator.validate(draftRows);
+        if (report.valid()) {
+            return check;
+        }
+        List<MetricCatalogReleaseGate.TechnicalChange> changes = new ArrayList<>(check.changes());
+        report.errors().stream().limit(8).forEach(issue -> changes.add(
+                new MetricCatalogReleaseGate.TechnicalChange(
+                        issue.metricId() == null || issue.metricId().isBlank() ? "<catalog>" : issue.metricId(),
+                        issue.field() == null || issue.field().isBlank() ? "validation" : issue.field(),
+                        "<invalid>",
+                        issue.message())));
+        var first = report.errors().get(0);
+        String identifier = (first.metricId() == null || first.metricId().isBlank() ? "<catalog>" : first.metricId())
+                + "." + (first.field() == null || first.field().isBlank() ? "validation" : first.field());
+        String message = "草稿存在 " + report.errors().size() + " 项校验错误，发布前必须先修正（首个："
+                + identifier + " — " + first.message() + "）";
+        return new MetricCatalogReleaseGate.ReleaseCheck(
+                MetricCatalogReleaseGate.REQUIRES_DEPLOYMENT,
+                check.technicalFields(),
+                changes,
+                message,
+                check.baselineContentStatus(),
+                check.baselineTechnicalStatus(),
+                check.baselineDrift(),
+                check.contentDriftRawCount(),
+                check.contentDriftCount(),
+                check.contentDriftByNature(),
+                check.contentDriftTopN());
     }
 
     @Transactional(readOnly = true)

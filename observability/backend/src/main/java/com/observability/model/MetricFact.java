@@ -39,6 +39,9 @@ public class MetricFact {
     @Column(name = "system_key", nullable = false, length = 64)
     private String systemKey = "mbank-demo";
 
+    @Column(name = "source_series_key", length = 64)
+    private String sourceSeriesKey;
+
     @Column(name = "metric_id", nullable = false, length = 32)
     private String metricId;
 
@@ -106,6 +109,8 @@ public class MetricFact {
     public void setFingerprint(String fingerprint) { this.fingerprint = fingerprint; }
     public String getSystemKey() { return systemKey; }
     public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
+    public String getSourceSeriesKey() { return sourceSeriesKey; }
+    public void setSourceSeriesKey(String sourceSeriesKey) { this.sourceSeriesKey = sourceSeriesKey; }
     public String getMetricId() { return metricId; }
     public void setMetricId(String metricId) { this.metricId = metricId; }
     public String getCanonicalName() { return canonicalName; }

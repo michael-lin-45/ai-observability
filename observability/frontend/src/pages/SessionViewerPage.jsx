@@ -45,6 +45,7 @@ function SessionViewerPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   // 裸 ID 多命中 409（§N.7.1）：授权内候选列表，选择后才发精确三元组请求
   const [sessionCandidates, setSessionCandidates] = useState([]);
+  const [candidatePageMeta, setCandidatePageMeta] = useState(null);
   const restoreHandledRef = useRef(false);
   const detailAbortRef = useRef(null);
 
@@ -114,6 +115,7 @@ function SessionViewerPage() {
       setModalVisible(false);
       setSelectedSession(null);
       setSessionCandidates([]);
+      setCandidatePageMeta(null);
       setError(mode === 'none'
         ? '尚未获系统授权，会话查询已停用。'
         : mode === 'selection-required'
@@ -135,8 +137,12 @@ function SessionViewerPage() {
     detailAbortRef.current = controller;
     const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
     const hasIdentity = Boolean(session.systemKey && session.producer);
+    const candidatePage = Number.isInteger(session.candidatePage) ? session.candidatePage : null;
     setError(null);
-    setSessionCandidates([]);
+    if (candidatePage == null) {
+      setSessionCandidates([]);
+      setCandidatePageMeta(null);
+    }
     setModalVisible(false);
     setSelectedSession(null);
     if (Boolean(session.systemKey) !== Boolean(session.producer)) {
@@ -153,7 +159,10 @@ function SessionViewerPage() {
         hasIdentity
           ? { sessionId: session.sessionId, systemKey: session.systemKey, producer: session.producer }
           : session.sessionId,
-        { signal: controller.signal },
+        {
+          signal: controller.signal,
+          ...(candidatePage == null ? {} : { page: candidatePage, size: session.candidateSize }),
+        },
       );
       if (!current()) return;
       if (!detail || (validateScope && !expectedSystems.includes(detail.systemKey))
@@ -178,9 +187,19 @@ function SessionViewerPage() {
       const body = err?.response?.data;
       if (body?.code === 'AMBIGUOUS_SESSION_ID' && Array.isArray(body?.data?.candidates)) {
         const candidates = body.data.candidates;
-        if (candidates.length > 0 && candidates.every((c) => c.sessionId === session.sessionId
-          && c.systemKey && c.producer && (!validateScope || expectedSystems.includes(c.systemKey)))) {
+        const reportedTotal = Number(body.data.totalElements);
+        const reportedSize = Number(body.data.size);
+        const pageOk = candidates.every((c) => c.sessionId === session.sessionId
+          && c.systemKey && c.producer && (!validateScope || expectedSystems.includes(c.systemKey)));
+        const total = Number.isFinite(reportedTotal) ? reportedTotal : candidates.length;
+        if (pageOk && (candidates.length > 0 || total > 1)) {
           setSessionCandidates(candidates);
+          setCandidatePageMeta({
+            sessionId: session.sessionId,
+            page: Number.isFinite(Number(body.data.number)) ? Number(body.data.number) : 0,
+            size: Number.isFinite(reportedSize) && reportedSize > 0 ? reportedSize : candidates.length,
+            total,
+          });
         } else {
           setError('会话候选身份与当前系统范围不一致，已停止呈现。');
         }
@@ -217,6 +236,7 @@ function SessionViewerPage() {
     setModalVisible(false);
     setSelectedSession(null);
     setSessionCandidates([]);
+    setCandidatePageMeta(null);
     const url = new URL(window.location.href);
     for (const key of ['restoreSessionId', 'sessionId', 'systemKey', 'producer']) url.searchParams.delete(key);
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
@@ -396,6 +416,37 @@ function SessionViewerPage() {
                 </button>
               ))}
             </div>
+            {candidatePageMeta && candidatePageMeta.total > candidatePageMeta.size && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+                <button
+                  type="button"
+                  disabled={candidatePageMeta.page <= 0}
+                  onClick={() => handleViewSession({
+                    sessionId: candidatePageMeta.sessionId,
+                    candidatePage: candidatePageMeta.page - 1,
+                    candidateSize: candidatePageMeta.size,
+                  })}
+                >
+                  候选上一页
+                </button>
+                <span>
+                  {candidatePageMeta.page + 1}
+                  {' / '}
+                  {Math.max(Math.ceil(candidatePageMeta.total / candidatePageMeta.size), 1)}
+                </span>
+                <button
+                  type="button"
+                  disabled={(candidatePageMeta.page + 1) * candidatePageMeta.size >= candidatePageMeta.total}
+                  onClick={() => handleViewSession({
+                    sessionId: candidatePageMeta.sessionId,
+                    candidatePage: candidatePageMeta.page + 1,
+                    candidateSize: candidatePageMeta.size,
+                  })}
+                >
+                  候选下一页
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={handleCloseModal}

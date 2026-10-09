@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
 import {
   test, expect, absoluteAppUrl, createE2EUser, createE2ERole, grantSystemScope,
   loginAs, openAdminPage, postJson, putJson, revokeSystemScope, csrfHeader,
@@ -6,7 +7,8 @@ import {
 
 /**
  * B1-L8/L9/L10 的真实 HTTP 与浏览器子检查。不改产品代码。
- * 前置：干净库已登记 scope-a/scope-b 与 producer-p/q/r，并设置 OBS_E2E_INGEST_TOKEN。
+ * 前置：已登记 scope-a/scope-b 与 producer-p/q/r，并设置 OBS_E2E_INGEST_TOKEN。
+ * 需要新写入/竞争的场景使用独立 ID；可在保留历史的手工库重复执行，不删除旧事实。
  * 运行入口：scripts/observability/run-b1-task6.ps1
  */
 
@@ -126,6 +128,10 @@ test('B1-L8-03: six pages send the selected system and keep row attribution', as
     expect(JSON.stringify(calls)).not.toContain(SYSTEM_B);
   }
   await scopeMenu(page, '会话回放').click();
+  // Repeated acceptance retains history: the shared fixture may legitimately
+  // move off page 1. Use the real query controls instead of deleting old rows.
+  await page.getByRole('textbox', { name: 'session.id', exact: true }).fill(SHARED_SID);
+  await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByText(SHARED_SID).first()).toBeVisible({ timeout: 30000 });
   await expect(page.getByText('999')).toHaveCount(0);
   await expect(page.getByText(PRODUCER_P).first()).toBeVisible();
@@ -286,13 +292,52 @@ test('B1-L8-06: shared session ids keep the system and producer triple', async (
   await admin.context.close();
 });
 
+test('OJ-IDENT-05: legacy HTTP 302 and JSON 200 resolve the same authorized triple under obs', async ({ browser }) => {
+  const sid = `b1-unique-link-${randomBytes(8).toString('hex')}`;
+  expect((await machineIngest(eventBody(PRODUCER_P, sid, `${sid}-turn`, 'TURN_COMPLETED', 2, 10))).status).toBe(202);
+  const admin = await openFreshAdmin(browser);
+  const own = await provisionViewer(admin.request, 'unique-link', [SYSTEM_A]);
+  const foreign = await provisionViewer(admin.request, 'unique-link-foreign', [SYSTEM_B]);
+  const ownContext = await contextFor(browser, own);
+  const foreignContext = await contextFor(browser, foreign);
+  try {
+    const redirect = await ownContext.request.get(`/api/v1/sessions/resolve-link?sessionId=${sid}`, { maxRedirects: 0 });
+    expect(redirect.status()).toBe(302);
+    const location = redirect.headers().location;
+    const canonical = new URL(location, process.env.OBS_UI_BASE_URL);
+    expect(canonical.origin).toBe(new URL(process.env.OBS_UI_BASE_URL).origin);
+    expect(canonical.pathname).toBe('/obs/session');
+    expect(Object.fromEntries(canonical.searchParams)).toEqual({ systemKey: SYSTEM_A, producer: PRODUCER_P, sessionId: sid });
+    const json = await ownContext.request.get(`/api/v1/sessions/${sid}`, { maxRedirects: 0 });
+    expect(json.status()).toBe(200);
+    expect((await json.json()).data.canonicalUrl).toBe(location);
+    for (const path of [`/api/v1/sessions/${sid}`, `/api/v1/sessions/resolve-link?sessionId=${sid}`]) {
+      const denied = await foreignContext.request.get(path, { maxRedirects: 0 });
+      expect(denied.status()).toBe(404);
+      expect((await denied.json()).message).toBe('Session not found');
+    }
+    expect((await ownContext.request.get(`/api/v1/sessions/${sid}?systemKey=${SYSTEM_A}`)).status()).toBe(400);
+    const page = await ownContext.newPage();
+    await page.goto(absoluteAppUrl(`/session?sessionId=${sid}`), { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('dialog', { name: '会话回放', exact: true })).toBeVisible();
+    await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual(
+      { systemKey: SYSTEM_A, producer: PRODUCER_P, sessionId: sid });
+    fs.writeFileSync(test.info().outputPath('legacy-unique-canonical.json'), JSON.stringify({
+      sessionId: sid, systemKey: SYSTEM_A, producer: PRODUCER_P, httpStatus: 302,
+      jsonStatus: 200, canonicalUrl: location, deniedStatus: 404, partialIdentityStatus: 400,
+      finalUrl: page.url(), replayVisible: true,
+    }, null, 2));
+    await test.info().attach('legacy-unique-canonical.png', { body: await page.screenshot(), contentType: 'image/png' });
+  } finally { await ownContext.close(); await foreignContext.close(); await admin.context.close(); }
+});
+
 test('B1-L9-01: the legacy bridge accepts a canonical event and refuses a flat or foreign write', async ({ browser }) => {
   const admin = await openFreshAdmin(browser);
   const diag = await provisionDiagnostics(admin.request, 'l9-bridge', [SYSTEM_A]);
   const context = await contextFor(browser, diag);
   const before = await countSessions(admin.request, SYSTEM_A);
-
-  const accepted = await postJson(context.request, '/api/v1/sessions', canonicalBridge(SYSTEM_A, PRODUCER_P, 'b1-bridge-ok', 10));
+  const acceptedSid = `b1-bridge-ok-${randomBytes(8).toString('hex')}`;
+  const accepted = await postJson(context.request, '/api/v1/sessions', canonicalBridge(SYSTEM_A, PRODUCER_P, acceptedSid, 10));
   expect(accepted.status(), await accepted.text()).toBe(202);
 
   const flat = await postJson(context.request, '/api/v1/sessions', { sessionId: 'flat-should-not-land', systemKey: SYSTEM_A });
@@ -338,7 +383,8 @@ test('B1-L9-02: A/P, A/Q and B/R keep their own tokens and a replay is a duplica
 test('B1-L9-03: concurrent same event is one duplicate, and a sequence clash is 409', async ({ browser }) => {
   const token = requireIngestToken();
   const context = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765' });
-  const same = eventBody(PRODUCER_P, 'b1-race-same', 'b1-race-event', 'TURN_COMPLETED', 2, 10);
+  const runId = randomBytes(8).toString('hex');
+  const same = eventBody(PRODUCER_P, `b1-race-same-${runId}`, `b1-race-event-${runId}`, 'TURN_COMPLETED', 2, 10);
   const [first, second] = await Promise.all([
     context.request.post('/api/v1/sessions/events', { data: same, headers: { Authorization: `Bearer ${token}` } }),
     context.request.post('/api/v1/sessions/events', { data: same, headers: { Authorization: `Bearer ${token}` } }),
@@ -347,8 +393,8 @@ test('B1-L9-03: concurrent same event is one duplicate, and a sequence clash is 
   expect(statuses).toEqual([200, 202]);
   expect([await first.text(), await second.text()].join('')).not.toContain('500');
 
-  const left = eventBody(PRODUCER_P, 'b1-race-seq', 'b1-race-left', 'TURN_COMPLETED', 2, 10);
-  const right = eventBody(PRODUCER_P, 'b1-race-seq', 'b1-race-right', 'TURN_COMPLETED', 2, 11);
+  const left = eventBody(PRODUCER_P, `b1-race-seq-${runId}`, `b1-race-left-${runId}`, 'TURN_COMPLETED', 2, 10);
+  const right = eventBody(PRODUCER_P, `b1-race-seq-${runId}`, `b1-race-right-${runId}`, 'TURN_COMPLETED', 2, 11);
   const [ok, clash] = await Promise.all([
     context.request.post('/api/v1/sessions/events', { data: left, headers: { Authorization: `Bearer ${token}` } }),
     context.request.post('/api/v1/sessions/events', { data: right, headers: { Authorization: `Bearer ${token}` } }),
@@ -469,6 +515,79 @@ test('B1-L-FEEDBACK: a real replay rating is precise, failure stays retryable, a
   expect((await detail(SYSTEM_A, PRODUCER_P)).satisfactionRating).toBe('satisfied');
   await context.close(); await admin.context.close();
 });
+
+for (const [label, route, endpoint] of [
+  ['总览大屏', 'dashboard', '/api/v1/metrics/query/batch'],
+  ['指标全景', 'catalog', '/api/v1/metrics/query/batch'],
+  ['会话回放', 'session', '/api/v1/sessions'],
+  ['链路追踪', 'trace', '/api/v1/traces'],
+  ['日志查询', 'logs', '/api/v1/logs'],
+  ['AI 洞察', 'insight', '/api/v1/ai/insights/v2/overview'],
+]) {
+  test(`R13-REVOKE: ${label} clears old scope, denies API, and requires explicit reselection`, async ({ browser }) => {
+    test.setTimeout(150000);
+    const admin = await openFreshAdmin(browser);
+    const account = await provisionViewer(admin.request, `matrix-${route}`, [SYSTEM_A, SYSTEM_B]);
+    const context = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL });
+    const page = await context.newPage();
+    const observations = [];
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    try {
+      await loginAs(page, account.username, account.password);
+      await chooseSystem(page, SYSTEM_A);
+      const loaded = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === endpoint && (url.searchParams.get('systemKey')
+          || response.request().postDataJSON()?.systemKey) === SYSTEM_A && response.status() === 200;
+      });
+      await scopeMenu(page, label).click();
+      const response = await loaded;
+      const payload = await response.json();
+      const applied = payload.meta?.applied_systems || payload.data?.applied_systems || payload.data?.appliedSystems;
+      expect(applied).toEqual([SYSTEM_A]);
+      if (route === 'insight') {
+        for (const tabLabel of ['智能诊断', '准确率分析', 'Agent 性能', 'Token 用量', '外部调用', '业务转化漏斗', '用户满意度']) {
+          const tab = page.getByRole('tab', { name: new RegExp(tabLabel) });
+          await tab.click({ position: { x: 10, y: 10 } });
+          await expect(tab).toHaveAttribute('aria-selected', 'true');
+        }
+      }
+      expect((await revokeSystemScope(admin.request, account.user.id, SYSTEM_A)).ok()).toBe(true);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(page.getByTestId('system-scope-warning')).toBeVisible();
+      await expect(page.getByTestId('system-scope-selector').locator('.ant-select-selection-item')).toHaveCount(0);
+      await expect(page.getByText(PRODUCER_P, { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      // Every collection route must deny explicit revoked scope, even if the
+      // current page already purged its data. UI hiding is not authorization.
+      for (const path of ['/api/v1/sessions', '/api/v1/traces', '/api/v1/logs', '/api/v1/ai/insights/v2/overview']) {
+        const denied = await context.request.get(`${path}?systemKey=${SYSTEM_A}`);
+        observations.push({ path, status: denied.status() });
+        expect(denied.status(), path).toBe(403);
+      }
+      expect((await metricBatch(context.request, SYSTEM_A)).status).toBe(403);
+      expect((await context.request.get(`/api/v1/sessions/${SHARED_SID}?systemKey=${SYSTEM_A}&producer=${PRODUCER_P}`)).status()).toBe(404);
+      if (route === 'insight') {
+        const denied = await context.request.get(`/api/v1/ai/insights/v2/tabs/diagnosis?systemKey=${SYSTEM_A}&snapshotId=${payload.data.snapshotId}`);
+        expect([403, 404]).toContain(denied.status());
+      }
+      await page.screenshot({ path: test.info().outputPath(`revoked-${route}.png`), fullPage: true });
+      // No implicit switch to all/B. The remaining grant works only after the
+      // user actively chooses B, and the actual query echoes that new scope.
+      const resumed = page.waitForResponse(response => new URL(response.url()).pathname === endpoint
+        && (new URL(response.url()).searchParams.get('systemKey') || response.request().postDataJSON()?.systemKey) === SYSTEM_B);
+      await chooseSystem(page, SYSTEM_B);
+      const after = await resumed;
+      expect(after.status()).toBe(200);
+      expect(errors).toEqual([]);
+      fs.writeFileSync(test.info().outputPath(`revocation-${route}.json`), JSON.stringify({
+        surface: label, appliedBefore: applied, explicitDenials: observations, requiresReselection: true,
+        resumedStatus: after.status(), pageErrors: errors,
+      }, null, 2));
+    } finally { await context.close(); await admin.context.close(); }
+  });
+}
 
 async function provisionViewer(request, prefix, systemKeys) {
   const created = await createE2EUser(request, { role: 'VIEWER', prefix: `task6-${prefix}` });

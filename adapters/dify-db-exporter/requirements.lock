@@ -1,0 +1,7 @@
+# Locked for the credit-mall Dify carrier (73 §8 DFY8: upgrades go through a probe).
+# The exporter imports these only when the live puller runs against a real PostgreSQL.
+# Contract tests never install them — the offline core is pure stdlib.
+psycopg==3.2.3
+opentelemetry-api==1.27.0
+opentelemetry-sdk==1.27.0
+opentelemetry-exporter-otlp-proto-http==1.27.0

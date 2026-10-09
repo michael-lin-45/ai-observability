@@ -302,12 +302,17 @@ def preflight_findings(args: argparse.Namespace) -> list[Finding]:
                             "" if locks else "SP-A 证据必须记 uv sync 退出码与解析到的包版本"))
 
     env_values, listing, env_paths = load_env(upstream)
+    process_keys = ("DB_TYPE", "INDEX_MANAGER_TYPE", "SQLITE_DB_PATH", "OPS_SQLITE_DB", "AGENT_SQLITE_DB", "SECRET_KEY", "SERVER_AES_MASTER_KEY_ENV")
+    effective_process_config = all(os.environ.get(key) for key in process_keys)
     if env_paths:
         empties = ", ".join(i["name"] for i in listing if not i["has_value"]) or "无"
         findings.append(Finding("SP-A", "env-file", PROBE_PASS,
                                 f"存在 {', '.join(p.as_posix() for p in env_paths)}；"
                                 f"键名 {len(listing)} 个：" + ", ".join(i["name"] for i in listing) +
                                 f"；空值键：{empties}（只报键名与是否为空，绝不报值）"))
+    elif effective_process_config:
+        findings.append(Finding("SP-A", "env-file", PROBE_PASS,
+                                "无 .env，但必需进程配置完整（仅报告键名，不记录值）：" + ", ".join(process_keys)))
     else:
         findings.append(Finding("SP-A", "env-file", BLOCKED,
                                 f"{(upstream / '.env').as_posix()} 与 backend/.env 均不存在"
@@ -342,11 +347,12 @@ def preflight_findings(args: argparse.Namespace) -> list[Finding]:
                             "" if logs_run.is_dir() else "mkdir -p backend/logs backend/logs/run"))
 
     for key in ("SQLITE_DB_PATH", "OPS_SQLITE_DB", "AGENT_SQLITE_DB"):
+        value, _ = resolve_key(key, env_values)
         findings.append(Finding("SP-G", f"sqlite-config:{key}",
-                                PROBE_PASS if env_values.get(key) else NOT_RUN,
-                                f"{key} {'已配置' if env_values.get(key) else '未配置'}"
+                                PROBE_PASS if value else NOT_RUN,
+                                f"{key} {'已配置' if value else '未配置'}"
                                 "（snapshot 需要它来定位只读库文件）",
-                                "" if env_values.get(key)
+                                "" if value
                                 else "跑通 SP-A 后由后端生成库，或给 snapshot 显式传 --agent-db/--ops-db"))
 
     findings.append(Finding("SP-C", "local-fixture", NOT_RUN,
@@ -525,10 +531,11 @@ def inspect_database(path: Path, dialect: str) -> dict[str, Any]:
 def resolve_db_path(raw: str, env_values: dict[str, str], upstream: Path, key: str) -> str:
     if raw:
         return raw
-    name = env_values.get(key, "")
+    name, _ = resolve_key(key, env_values)
     if not name:
         return ""
-    base = Path(env_values.get("SQLITE_DB_PATH") or "data/databases")
+    configured_base, _ = resolve_key("SQLITE_DB_PATH", env_values)
+    base = Path(configured_base or "data/databases")
     if not base.is_absolute():
         base = upstream / "backend" / base
     return (base / name).as_posix()
@@ -559,13 +566,9 @@ def snapshot_entries(args: argparse.Namespace) -> tuple[list[dict[str, Any]], li
             continue
         for name, table in sorted(entry["tables"].items()):
             unblock = ""
-            if table["status"] == "TABLE_ABSENT" and name == "trace_summary":
-                verdict = NOT_RUN
-                unblock = ("sqlite 迁移集里没有 trace_summary（只有 mysql 有，靠 main.py create_all）"
-                           "⇒ 方言性缺失属预期，不得判 SOURCE_SCHEMA_DRIFT")
-            elif table["status"] == "TABLE_ABSENT":
-                verdict = NOT_RUN
-                unblock = f"确认轨 A 至少执行过一次，使 {name} 由 create_all 建出"
+            if table["status"] == "TABLE_ABSENT":
+                verdict = BLOCKED
+                unblock = f"核对实际后端启动 create_all 与库路径，使必需物理表 {name} 建出；不因方言豁免"
             elif table["status"] == "COLUMNS_EMPTY":
                 verdict = PROBE_FAIL
                 unblock = f"{name} 存在但无列定义，需核对建表路径与迁移版本"
@@ -916,7 +919,7 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
                  "status_vocabulary": ["PRESENT", "COLUMNS_EMPTY", "TABLE_ABSENT",
                                        "FILE_ABSENT", "OPEN_FAILED", "PATH_UNSET"],
                  "note": "TABLE_ABSENT 与 COLUMNS_EMPTY 是两种状态，解除条件不同；"
-                         "sqlite 缺 trace_summary 属方言预期，不判 SOURCE_SCHEMA_DRIFT"},
+                         "以实际 create_all 后的必需物理表为准，缺表 BLOCKED，不因 SQLite 迁移脚本豁免"},
                 args.out_dir)
 
 

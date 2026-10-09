@@ -214,3 +214,55 @@ test('裸 ID 多命中 409：显示授权内候选，选择后才发精确三元
   await waitFor(() => expect(screen.queryByTestId('session-candidates')).toBeNull());
   expect(await screen.findByTestId('session-modal-id')).toHaveTextContent('sess-amb');
 });
+
+test('大候选分页只翻授权内下一页，不把本页长度当成总数', async () => {
+  api.fetchSessions.mockResolvedValue({
+    content: [{ sessionId: 'sess-wide', turns: [] }],
+    totalElements: 1,
+  });
+  api.fetchSessionDetail
+    .mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          code: 'AMBIGUOUS_SESSION_ID',
+          data: {
+            sessionId: 'sess-wide',
+            number: 0,
+            size: 10,
+            totalElements: 25,
+            candidates: [
+              { systemKey: 'crm', producer: 'p-00', sessionId: 'sess-wide', displayName: '第一页', canonicalUrl: '/obs/session?sessionId=sess-wide' },
+            ],
+          },
+        },
+      },
+    })
+    .mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          code: 'AMBIGUOUS_SESSION_ID',
+          data: {
+            sessionId: 'sess-wide',
+            number: 1,
+            size: 10,
+            totalElements: 25,
+            candidates: [
+              { systemKey: 'crm', producer: 'p-10', sessionId: 'sess-wide', displayName: '第二页', canonicalUrl: '/obs/session?sessionId=sess-wide' },
+            ],
+          },
+        },
+      },
+    });
+
+  render(<SessionViewerPage />);
+  fireEvent.click(await screen.findByTestId('view-sess-wide'));
+  expect(await screen.findByText('第一页')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '候选下一页' }));
+  expect(await screen.findByText('第二页')).toBeTruthy();
+  expect(api.fetchSessionDetail).toHaveBeenLastCalledWith('sess-wide', expect.objectContaining({
+    page: 1,
+    size: 10,
+  }));
+});

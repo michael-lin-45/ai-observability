@@ -428,13 +428,22 @@ def render_suite(scan: SuiteScan) -> str:
     # 逐组汇总（方便看进度）
     out.append("## 0. 逐组进度")
     out.append("")
-    out.append("| 组 | 条数 | PASS | FAIL | BLOCKED | NOT_RUN | SKIP | 未填 |")
-    out.append("|---|---:|---:|---:|---:|---:|---:|---:|")
+    summary_columns = ("BACKEND_PROBE_PASS", "BACKEND_PROBE_FAIL", "BLOCKED", "NOT_RUN") \
+        if spec.id_layout == "probe" else ("PASS", "FAIL", "BLOCKED", "NOT_RUN", "SKIP")
+    out.append("| 组 | 条数 | " + " | ".join(summary_columns) + " | 未填 |")
+    out.append("|---|" + "---:|" * (len(summary_columns) + 2))
+
+    def summary_counts(rows: list[CaseRow]) -> str:
+        counts = [sum(row.verdict == verdict for row in rows) for verdict in summary_columns]
+        counts.append(sum(row.verdict not in summary_columns for row in rows))
+        return " | ".join(str(count) for count in counts)
+
     for group in sorted(scan.groups):
         n = scan.groups[group]
-        out.append(f"| `{group}` | {n} | | | | | | {n} |")
+        rows = [row for row in scan.rows if row.group == group]
+        out.append(f"| `{group}` | {n} | {summary_counts(rows)} |")
     out.append(
-        f"| **合计** | **{scan.case_count}** | | | | | | **{scan.case_count}** |"
+        f"| **合计** | **{scan.case_count}** | {summary_counts(scan.rows)} |"
     )
     out.append("")
 
@@ -453,8 +462,6 @@ def render_suite(scan: SuiteScan) -> str:
             f"| {row.defect or ''} | {row.blocked_reason or ''} | {row.unblock or ''} "
             f"| {row.retest_at or ''} |"
         )
-    out.append("")
-
     return "\n".join(out) + "\n"
 
 

@@ -5,6 +5,7 @@ import { parseH2List } from './fixtures/h2_fact_reader.mjs';
 
 const producer = 'native-jiuwen-e2e';
 const systemKey = 'native-jiuwen';
+const nativeInput = 'Please reply with the local verification phrase. Do not use tools or perform transactions.';
 const flatten = (nodes) => (nodes || []).flatMap((n) => [n, ...flatten(n.children)]);
 function save(name, value) {
   fs.writeFileSync(test.info().outputPath(name), JSON.stringify(value, null, 2));
@@ -39,11 +40,14 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
   try {
     const health = await request.get(process.env.JIUWEN_LOCAL_MODEL_URL);
     expect((await health.json()).fixture).toBe('native-local-model');
+    const modelControl = new URL(process.env.JIUWEN_LOCAL_MODEL_URL);
+    modelControl.pathname = '/arm';
+    expect((await request.get(modelControl.href)).ok()).toBe(true);
     await native.goto(process.env.JIUWEN_NATIVE_UI_URL, { waitUntil: 'domcontentloaded' });
     const editor = native.getByTestId('chat-input');
     await expect(editor).toBeVisible({ timeout: 45000 });
     await expect(native.locator('.app-connection-toast')).toHaveCount(0);
-    await editor.fill('Please reply with the local verification phrase. Do not use tools or perform transactions.');
+    await editor.fill(nativeInput);
     await editor.press('Enter');
     await expect(native.getByText('NATIVE_UI_OK', { exact: true })).toBeVisible({ timeout: 45000 });
     await expect.poll(() => sessionId, { timeout: 15000 }).toBeTruthy();
@@ -60,6 +64,12 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
     save('source-events.json', events);
     expect(events.map((e) => e.body.event_type)).toEqual(['TURN_STARTED', 'TURN_COMPLETED']);
     expect(events.map((e) => e.body.sequence)).toEqual([1, 2]);
+    expect(events[0].body.safe_projection.input_summary).toBe(nativeInput);
+    expect(events[1].body.safe_projection.output_summary).toBe('NATIVE_UI_OK');
+    for (const event of events) {
+      expect(event.body.safe_projection).not.toHaveProperty('tokens');
+      expect(event.body.safe_projection).not.toHaveProperty('duration_ms');
+    }
     expect(new Set(events.map((e) => e.body.turn_id)).size).toBe(1);
     expect(events[0].attempt).toBeGreaterThanOrEqual(2);
     const acknowledgments = (await (await request.get(process.env.JIUWEN_ACK_PROXY_URL)).json()).requests;
@@ -83,6 +93,13 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
     const session = (await detailResponse.json()).data; save('session-projection.json', session);
     expect(session.systemKey).toBe(systemKey); expect(session.producer).toBe(producer);
     expect(session.turns).toHaveLength(1);
+    expect(session.turns[0].inputProjection).toBe(nativeInput);
+    expect(session.turns[0].outputProjection).toBe('NATIVE_UI_OK');
+    expect(session.tokens).toBeNull();
+    expect(session.tokenSource).toBe('WAITING_SOURCE');
+    expect(session.turns[0].tokens).toBeNull();
+    expect(session.turns[0].durationMs).toBeNull();
+    expect(session.turns[0].ttftMs).toBeNull();
     const traceId = events[0].body.trace_id;
     expect(traceId).toMatch(/^[a-f0-9]{32}$/);
     expect(events[1].body.trace_id).toBe(traceId);
@@ -91,14 +108,36 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
       const response = await request.get(`/api/v1/traces/${traceId}`);
       if (!response.ok()) return 0;
       trace = (await response.json()).data;
-      return flatten(trace.spanTree).length;
+      // Gateway and AgentServer have independent BatchSpanProcessors. Wait for
+      // both actual model semantics and a closed parent chain, not an interim
+      // gateway-only or agent-only tree. This UI fixture has no external parent.
+      const spans = flatten(trace.spanTree);
+      const ids = new Set(spans.map((s) => s.spanId));
+      if (spans.some((s) => s.parentSpanId && !ids.has(s.parentSpanId))) return 0;
+      return spans.filter((s) => s.attributes?.['gen_ai.operation.name'] === 'chat').length;
     }, { timeout: 45000 }).toBeGreaterThan(0);
     save('native-trace.json', trace);
+    // Model spans arrive in an independent batch, so query the turn again after convergence.
+    const convergedSession = (await (await request.get(`/api/v1/sessions/${sessionId}?${identity}`)).json()).data;
+    expect(convergedSession.turns[0].model).toBe('native-local-model');
+    save('session-projection.json', convergedSession);
     expect(trace.systemKey).toBe(systemKey);
     // Existing waterfall intentionally excludes HTTP/DB/OTHER; the raw tree is fuller.
-    // Unknown native llm.call spans remain a recorded source-semantic gap, never guessed.
+    // The current SDK stamps semantic attributes at the real model-call boundary.
+    // Acceptance selects by those attributes, never operation-name guesses.
     const businessKinds = new Set(['GRAPH_RUN', 'GRAPH_NODE', 'AGENT', 'GEN_AI', 'RAG', 'MCP', 'SKILL', 'TOOL']);
     const treeSpans = flatten(trace.spanTree);
+    const treeIds = new Set(treeSpans.map((s) => s.spanId));
+    expect(treeSpans.filter((s) => s.parentSpanId && !treeIds.has(s.parentSpanId))).toEqual([]);
+    const modelSpans = treeSpans.filter((s) => s.attributes?.['gen_ai.operation.name'] === 'chat');
+    expect(modelSpans.length, 'actual model-call semantic attributes must survive ingestion').toBeGreaterThan(0);
+    const observedModels = (await (await request.get(process.env.JIUWEN_LOCAL_MODEL_URL)).json()).observed_models;
+    expect(observedModels, 'independent actual model HTTP requests').toContain('native-local-model');
+    save('actual-model-names.json', { observedModels });
+    for (const span of modelSpans) {
+      expect(span.spanKind).toBe('GEN_AI');
+      expect(observedModels).toContain(span.attributes['gen_ai.request.model']);
+    }
     expect(trace.waterfallSpans.map((s) => s.spanId).sort()).toEqual(treeSpans.filter((s) => businessKinds.has(s.spanKind)).map((s) => s.spanId).sort());
     expect(trace.waterfallSpans.length).toBeGreaterThan(0);
     expect(trace.spanTree.some((root) => root.children?.length > 0), 'native trace must preserve an actual parent-child edge').toBe(true);
@@ -107,6 +146,12 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
     await expect(replay).toBeVisible();
     await expect(replay.getByText(`系统 ${systemKey}`, { exact: true })).toBeVisible();
     await expect(replay.getByText(`Producer ${producer}`, { exact: true })).toBeVisible();
+    await expect(replay.getByText(nativeInput, { exact: true })).toBeVisible();
+    await expect(replay.getByText('NATIVE_UI_OK', { exact: true })).toBeVisible();
+    await expect(replay.getByText('Token 缺数', { exact: true }).first()).toBeVisible();
+    await expect(replay.getByText(/耗时 缺数/)).toBeVisible();
+    await expect(replay.getByText(/^🧠\s*native-local-model$/)).toBeVisible();
+    await expect(replay.getByText(/规则模式/)).toHaveCount(0);
     await shot(page, 'native-platform-replay.png');
     await page.goto(absoluteAppUrl(`/trace#trace=${traceId}`), { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('tvd-trace-id')).toHaveText(traceId);
@@ -134,6 +179,6 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
     await page.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page.getByText(`共 ${logs.totalElements} 条`, { exact: true })).toBeVisible();
     await shot(page, 'native-platform-log-query.png');
-    save('reconciliation-summary.json', { sessionId, traceId, systemKey, producer, sourceEventIds: events.map((e) => e.body.event_id), platformFactCount: rows.length, retryDeduplicated: true, traceSpanCount: treeSpans.length, waterfallSpanCount: trace.waterfallSpans.length, unknownSpanCount: treeSpans.filter((s) => s.spanKind === 'OTHER').length, logCount: logs.totalElements, safeProjectionPresent: events.some((e) => Object.keys(e.body.safe_projection).length > 0), graphDefinitionPresent: Boolean(trace.graphDefinition), bankReceipt: false, model: 'local-deterministic', collector: 'local-not-customer' });
+    save('reconciliation-summary.json', { sessionId, traceId, systemKey, producer, sourceEventIds: events.map((e) => e.body.event_id), platformFactCount: rows.length, retryDeduplicated: true, traceSpanCount: treeSpans.length, waterfallSpanCount: trace.waterfallSpans.length, modelSemanticSpanCount: modelSpans.length, unknownSpanCount: treeSpans.filter((s) => s.spanKind === 'OTHER').length, logCount: logs.totalElements, safeProjectionPresent: events.some((e) => Object.keys(e.body.safe_projection).length > 0), graphDefinitionPresent: Boolean(trace.graphDefinition), bankReceipt: false, model: 'local-deterministic', collector: 'local-not-customer' });
   } finally { await nativeContext.close(); }
 });

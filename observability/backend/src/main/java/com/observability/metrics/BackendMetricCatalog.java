@@ -127,7 +127,7 @@ public class BackendMetricCatalog {
         });
         return new ResolvedMetric(
                 canonical.id(), canonical.canonicalName(), canonical.instrument(),
-                unitScale(metricName, sourceUnit, canonical.unit()), Map.copyOf(projected));
+                unitScale(instrument, sourceUnit, canonical.unit()), Map.copyOf(projected));
     }
 
     /** True when the physical metric name is governed by the generated catalog. */
@@ -518,7 +518,7 @@ public class BackendMetricCatalog {
         return Map.copyOf(normalized);
     }
 
-    private static double unitScale(String metricName, String sourceUnit, String catalogUnit) {
+    private static double unitScale(MetricInstrument instrument, String sourceUnit, String catalogUnit) {
         String source = normalizeUnit(sourceUnit);
         String target = normalizeUnit(catalogUnit);
         if (source.equals(target) || source.isBlank()) {
@@ -529,6 +529,12 @@ public class BackendMetricCatalog {
         }
         if ("s".equals(source) && "ms".equals(target)) {
             return 1_000.0;
+        }
+        // UCUM pure annotations count dimensionless entities. This is NOT a
+        // token/unit alias and never authorizes names or instruments by itself.
+        if (instrument == MetricInstrument.COUNTER && "1".equals(target)
+                && source.matches("\\{[a-z][a-z0-9_]*}")) {
+            return 1.0;
         }
         throw new IllegalArgumentException("Metric source unit cannot be normalized to catalog unit");
     }

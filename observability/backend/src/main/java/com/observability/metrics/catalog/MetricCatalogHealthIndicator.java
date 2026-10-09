@@ -25,7 +25,13 @@ public class MetricCatalogHealthIndicator implements HealthIndicator {
                     .withDetail("status", status.status())
                     .withDetail("baselineContentStatus", status.baselineContentStatus())
                     .withDetail("baselineTechnicalStatus", status.baselineTechnicalStatus())
-                    .withDetail("baselineDriftCount", status.baselineDriftCount());
+                    .withDetail("baselineDriftCount", status.baselineDriftCount())
+                    // 设计 75 §4.3：内容差异按 nature 分类输出，使「键存在性缺口」
+                    // （如 semanticMappingVersion 仅 YAML 存在）不再被内容状态吞掉。
+                    .withDetail("contentDriftRawCount", status.contentDriftRawCount())
+                    .withDetail("contentDriftCount", status.contentDriftCount())
+                    .withDetail("contentDriftByNature", status.contentDriftByNature())
+                    .withDetail("contentDriftTopN", status.contentDriftTopN());
             detail(builder, "embeddedVersion", status.embeddedVersion());
             detail(builder, "activeVersion", status.activeVersion());
             detail(builder, "embeddedSourceSha256", status.embeddedSourceSha256());

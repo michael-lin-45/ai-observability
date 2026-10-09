@@ -33,6 +33,11 @@ public class TraceDetailVO {
     private String status;
     /** 状态码："OK" / "ERROR" */
     private String statusCode;
+    /** Separate business projection, never inferred from a successful transport span. */
+    private String businessStatus = "UNKNOWN";
+    private String businessStatusSource = "WAITING_SOURCE";
+    private String telemetryCompleteness = "NOT_PROVEN";
+    private int missingParentCount;
 
     // ── 时长别名 ──
     /** 与 totalDurationMs 同值 */
@@ -115,6 +120,14 @@ public class TraceDetailVO {
     public void setStatus(String status) { this.status = status; }
     public String getStatusCode() { return statusCode; }
     public void setStatusCode(String statusCode) { this.statusCode = statusCode; }
+    public String getBusinessStatus() { return businessStatus; }
+    public void setBusinessStatus(String businessStatus) { this.businessStatus = businessStatus; }
+    public String getBusinessStatusSource() { return businessStatusSource; }
+    public void setBusinessStatusSource(String businessStatusSource) { this.businessStatusSource = businessStatusSource; }
+    public String getTelemetryCompleteness() { return telemetryCompleteness; }
+    public void setTelemetryCompleteness(String telemetryCompleteness) { this.telemetryCompleteness = telemetryCompleteness; }
+    public int getMissingParentCount() { return missingParentCount; }
+    public void setMissingParentCount(int missingParentCount) { this.missingParentCount = missingParentCount; }
 
     // ── 时长别名 ──
 

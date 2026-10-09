@@ -5,18 +5,37 @@ Only proves a native app round-trip, not real model quality or a business receip
 """
 import argparse
 import json
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class Handler(BaseHTTPRequestHandler):
+    fixture_scenario = 'normal'
+    fixture_defer_faults = False
+    model_audit_lock = threading.Lock()
     def log_message(self, *args):
         pass
 
     def do_GET(self):
+        if self.path == '/arm':
+            self.server.faults_armed = True
+            self.server.model_started = False
+            # Each controlled round blocks independently of a previously released round.
+            self.server.control_event = threading.Event()
+            with self.model_audit_lock:
+                self.server.observed_models = set()
+        if self.path == '/release':
+            control = getattr(self.server, 'control_event', None)
+            if control is not None:
+                control.set()
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
-        self.wfile.write(b'{"fixture":"native-local-model","status":"UP"}')
+        with self.model_audit_lock:
+            observed_models = sorted(getattr(self.server, 'observed_models', set()))
+        self.wfile.write(json.dumps({'fixture': 'native-local-model', 'status': 'UP',
+            'scenario': self.fixture_scenario, 'model_started': bool(getattr(self.server, 'model_started', False)),
+            'observed_models': observed_models}).encode())
 
     def do_POST(self):
         length = int(self.headers.get('Content-Length', '0'))
@@ -27,6 +46,29 @@ class Handler(BaseHTTPRequestHandler):
         if not self.path.rstrip('/').endswith('/chat/completions'):
             self.send_error(404)
             return
+        # Independent wire-level oracle, never keep prompts, headers or tokens.
+        model = request.get('model')
+        if isinstance(model, str) and len(model) <= 128 and all(c.isalnum() or c in '._-#:/+' for c in model):
+            with self.model_audit_lock:
+                if not hasattr(self.server, 'observed_models'):
+                    self.server.observed_models = set()
+                if len(self.server.observed_models) < 100:
+                    self.server.observed_models.add(model)
+        armed = getattr(self.server, 'faults_armed', not self.fixture_defer_faults)
+        if armed and self.fixture_scenario == 'failure':
+            self.send_response(500)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(b'{"error":{"message":"LOCAL_DEPENDENCY_FAILURE","type":"server_error"}}')
+            print('LOCAL_MODEL_DEPENDENCY_FAILED', flush=True)
+            return
+        if armed and self.fixture_scenario == 'cancel':
+            if not hasattr(self.server, 'control_event'):
+                self.server.control_event = threading.Event()
+            self.server.model_started = True
+            if not self.server.control_event.wait(timeout=60):
+                self.send_error(504, 'Local controlled dependency was not released')
+                return
         stream = request.get('stream', False)
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream' if stream else 'application/json')
@@ -48,5 +90,9 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, required=True)
+    parser.add_argument('--scenario', choices=('normal', 'failure', 'cancel'), default='normal')
+    parser.add_argument('--defer-faults', action='store_true')
     args = parser.parse_args()
+    Handler.fixture_scenario = args.scenario
+    Handler.fixture_defer_faults = args.defer_faults
     ThreadingHTTPServer(('127.0.0.1', args.port), Handler).serve_forever()

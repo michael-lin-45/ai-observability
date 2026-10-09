@@ -150,6 +150,10 @@ management:
 # Prometheus 是默认热查询层；改为 sql 即可完全绕过 Prometheus。
 # 权威 metric_fact 写入始终开启，不依赖 Prometheus remote-write。
 observability:
+  # 数据保留天数：0 = 永久保留，不做任何自动清理（Demo 默认）。
+  # 设为正整数才按天清理 DataCleanupService.TABLE_TIME_COLS 里的表（sessions/session_turns 已永久排除）。
+  retention:
+    days: ${OBS_RETENTION_DAYS:0}
   session:
     composite-identity:
       # 灰度：开=撞号或唯一索引缺失直接启动失败；关=只记 WARN 不改写数据（72 §N.1.4）

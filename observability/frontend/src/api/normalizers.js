@@ -19,6 +19,18 @@ function normalizeArray(value) {
   return Array.isArray(value) ? value : EMPTY_ARRAY;
 }
 
+// Explicit canonical null must not fall back to a legacy zero alias.
+function firstPresent(source, keys) {
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) return source[key];
+  }
+  return null;
+}
+
+function hasPresent(source, keys) {
+  return keys.some((key) => Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined);
+}
+
 /**
  * All list endpoints expose one stable, zero-based page contract to the UI.
  * It accepts Spring Page-like maps, legacy arrays, and common records/items aliases.
@@ -52,16 +64,10 @@ export function normalizeSessionTurn(turn = {}, index = 0) {
     1,
     toFiniteNumber(firstDefined(turn.turnNumber, turn.turnIndex, turn.sequence, turn.sequenceNo), index + 1),
   );
-  const durationMs = Math.max(
-    0,
-    toFiniteNumber(firstDefined(turn.durationMs, turn.duration_ms, turn.duration), 0),
-  );
+  const durationMs = optionalMeasure(firstPresent(turn, ['durationMs', 'duration_ms', 'duration']));
   const userMessage = firstDefined(turn.userMessage, turn.userQuery, turn.query, turn.inputProjection, '');
   const aiMessage = firstDefined(turn.aiMessage, turn.aiResponse, turn.answer, turn.outputProjection, '');
-  const tokens = Math.max(
-    0,
-    toFiniteNumber(firstDefined(turn.tokens, turn.totalTokens, turn.tokenInput), 0),
-  );
+  const tokens = optionalMeasure(firstPresent(turn, ['tokens', 'totalTokens', 'tokenInput']));
 
   return {
     ...turn,
@@ -73,7 +79,7 @@ export function normalizeSessionTurn(turn = {}, index = 0) {
     aiMessage: aiMessage == null ? '' : String(aiMessage),
     status: toUpperStatus(firstDefined(turn.status, turn.outcome, turn.businessOutcome), 'UNKNOWN'),
     durationMs,
-    duration: typeof turn.duration === 'string' ? turn.duration : `${durationMs}ms`,
+    duration: durationMs == null ? '缺数' : `${durationMs}ms`,
     tokens,
     payloadAvailable: turn.payloadAvailable === true,
   };
@@ -85,31 +91,30 @@ export function normalizeSessionDetail(payload) {
     ? payload.turns
     : normalizeArray(payload.timeline);
   const turns = rawTurns.map(normalizeSessionTurn);
-  const totalDurationMs = Math.max(
-    0,
-    toFiniteNumber(firstDefined(payload.totalDurationMs, payload.durationMs, payload.duration), 0),
-  );
-  const totalTokens = Math.max(
-    0,
-    toFiniteNumber(firstDefined(payload.tokens, payload.totalTokens, payload.totalTokenInput), 0),
-  );
+  const durationKeys = ['totalDurationMs', 'durationMs', 'duration'];
+  const tokenKeys = ['tokens', 'totalTokens', 'totalTokenInput'];
+  const totalDurationMs = optionalMeasure(firstPresent(payload, durationKeys));
+  const totalTokens = optionalMeasure(hasPresent(payload, tokenKeys)
+    ? firstPresent(payload, tokenKeys) : payload.summary?.totalTokens);
+  const durationText = totalDurationMs == null ? '缺数' : (payload.durationText || formatDuration(totalDurationMs));
 
   return {
     ...payload,
     turns,
     totalDurationMs,
     duration: totalDurationMs,
-    durationText: payload.durationText || formatDuration(totalDurationMs),
+    durationText,
     tokens: totalTokens,
     summary: {
+      ...(payload.summary || {}),
       intentFlow: payload.summary?.intentFlow || payload.intentFlow || payload.agentChain || '-',
       domainSwitches: toFiniteNumber(
         firstDefined(payload.summary?.domainSwitches, payload.domainSwitches),
         0,
       ),
-      totalDuration: payload.summary?.totalDuration || payload.durationText || formatDuration(totalDurationMs),
-      totalTokens: toFiniteNumber(firstDefined(payload.summary?.totalTokens, totalTokens), 0),
-      ...(payload.summary || {}),
+      totalDuration: hasPresent(payload, durationKeys) ? durationText
+        : (payload.summary?.totalDuration || durationText),
+      totalTokens,
     },
   };
 }
@@ -250,8 +255,15 @@ export function normalizeAlertRule(rule = {}) {
   };
 }
 
+function optionalMeasure(value) {
+  if (value == null || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) && n >= 0 && typeof value !== 'boolean' ? n : null;
+}
+
 function formatDuration(durationMs) {
   // 20260828: 会话时长统一秒、一位小数（与 SessionTable 口径一致）
+  if (durationMs == null) return '缺数';
   if (!durationMs) return '0.0s';
   return `${(durationMs / 1000).toFixed(1)}s`;
 }

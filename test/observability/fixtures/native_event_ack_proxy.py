@@ -12,12 +12,20 @@ lock = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
+    fixture_hold_start_acks = False
+
     def do_GET(self):
+        if self.path == '/release':
+            with lock:
+                self.server.holding_start_acks = False
+            self.reply(200, b'{"released":true}')
+            return
         if self.path != '/evidence':
             self.send_error(404)
             return
         with lock:
-            body = json.dumps({'kind': 'lost-ack-proxy', 'requests': list(records)}).encode()
+            body = json.dumps({'kind': 'lost-ack-proxy', 'requests': list(records),
+                'holding_start_acks': getattr(self.server, 'holding_start_acks', self.fixture_hold_start_acks)}).encode()
         self.reply(200, body)
 
     def do_POST(self):
@@ -45,10 +53,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         key = event['event_id']
         with lock:
-            lost = code == 202 and event['event_type'] == 'TURN_STARTED' and key not in dropped
+            held = getattr(self.server, 'holding_start_acks', self.fixture_hold_start_acks)
+            lost = event['event_type'] == 'TURN_STARTED' and (
+                (held and code in (200, 202)) or (code == 202 and key not in dropped))
             if lost:
                 dropped.add(key)
-            records.append({'event_id': key, 'event_type': event['event_type'], 'backend_status': code, 'source_status': 503 if lost else code})
+            records.append({'event_id': key, 'event_type': event['event_type'],
+                'producer': event.get('producer'), 'sequence': event.get('sequence'),
+                'backend_status': code, 'source_status': 503 if lost else code})
         self.reply(503 if lost else code, b'{}' if lost else ack)
 
     def reply(self, code, body):
@@ -65,5 +77,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', required=True, type=int)
+    parser.add_argument('--hold-start-acks', action='store_true')
     args = parser.parse_args()
+    Handler.fixture_hold_start_acks = args.hold_start_acks
     ThreadingHTTPServer(('127.0.0.1', args.port), Handler).serve_forever()

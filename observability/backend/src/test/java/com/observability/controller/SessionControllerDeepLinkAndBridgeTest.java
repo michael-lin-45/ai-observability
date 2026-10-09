@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -84,7 +85,7 @@ class SessionControllerDeepLinkAndBridgeTest {
 
     @Test
     void resolveLinkRedirectsToTheSameOriginCanonicalUrlOnAUniqueAuthorizedHit() throws Exception {
-        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any()))
+        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any(), anyInt(), anyInt()))
                 .thenReturn(SessionService.SessionDetailResolution.found(
                         Map.of("sessionId", "sess-1", "canonicalUrl",
                                 "/obs/session?sessionId=sess-1&systemKey=system-a&producer=p-a")));
@@ -97,7 +98,7 @@ class SessionControllerDeepLinkAndBridgeTest {
 
     @Test
     void resolveLinkKeepsTheSameNotFoundShapeForMissingAndUnauthorized() throws Exception {
-        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any()))
+        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any(), anyInt(), anyInt()))
                 .thenReturn(SessionService.SessionDetailResolution.notFound(null));
 
         mockMvc.perform(get("/api/v1/sessions/resolve-link").param("sessionId", "ghost"))
@@ -107,7 +108,7 @@ class SessionControllerDeepLinkAndBridgeTest {
 
     @Test
     void resolveLinkReturns409WithAuthorizedCandidatesOnMultipleHits() throws Exception {
-        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any()))
+        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any(), anyInt(), anyInt()))
                 .thenReturn(SessionService.SessionDetailResolution.ambiguous(List.of(
                         new SessionService.SessionCandidate("system-a", "p-a", "sess-1", "u-a",
                                 "/obs/session?sessionId=sess-1&systemKey=system-a&producer=p-a"),
@@ -127,7 +128,7 @@ class SessionControllerDeepLinkAndBridgeTest {
 
     @Test
     void theJsonDetailEndpointStays200AndCarriesTheCanonicalUrlInsteadOfRedirecting() throws Exception {
-        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any()))
+        when(sessionService.resolveSessionForRead(anyString(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), any(), anyInt(), anyInt()))
                 .thenReturn(SessionService.SessionDetailResolution.found(
                         Map.of("sessionId", "sess-1", "canonicalUrl",
                                 "/obs/session?sessionId=sess-1&systemKey=system-a&producer=p-a")));
@@ -140,7 +141,7 @@ class SessionControllerDeepLinkAndBridgeTest {
 
     @Test
     void aDetailReadWithOnlyHalfOfTheIdentityIsAReal400() throws Exception {
-        when(sessionService.resolveSessionForRead(anyString(), anyString(), ArgumentMatchers.isNull(), any()))
+        when(sessionService.resolveSessionForRead(anyString(), anyString(), ArgumentMatchers.isNull(), any(), anyInt(), anyInt()))
                 .thenThrow(new IllegalArgumentException("partial"));
 
         mockMvc.perform(get("/api/v1/sessions/sess-1").param("systemKey", "system-a"))
@@ -150,7 +151,7 @@ class SessionControllerDeepLinkAndBridgeTest {
 
     @Test
     void anUnauthorizedDetailReadAuditsTheDeniedSystemAndKeepsThe404Shape() throws Exception {
-        when(sessionService.resolveSessionForRead(anyString(), anyString(), anyString(), any()))
+        when(sessionService.resolveSessionForRead(anyString(), anyString(), anyString(), any(), anyInt(), anyInt()))
                 .thenReturn(SessionService.SessionDetailResolution.notFound("system-b"));
 
         mockMvc.perform(get("/api/v1/sessions/sess-1")

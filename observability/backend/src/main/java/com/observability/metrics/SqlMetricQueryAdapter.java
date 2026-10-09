@@ -71,6 +71,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         }
         MetricFact fact = new MetricFact();
         fact.setSystemKey(systemKey);
+        fact.setSourceSeriesKey(observation.sourceSeriesKey());
         fact.setFingerprint(observation.fingerprint());
         fact.setMetricId(observation.metricId());
         fact.setCanonicalName(observation.canonicalName());
@@ -158,6 +159,10 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
         List<MetricPoint> points = new ArrayList<>();
         List<Instant> evaluationTimes = evaluationTimes(query.from(), query.to(), window);
+        if (bySeries.values().stream().anyMatch(series -> evaluationTimes.stream()
+                .anyMatch(time -> mixedCumulativeGenerations(series, time, window)))) {
+            return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-source-series-cutover");
+        }
         for (Map.Entry<SeriesKey, List<MetricFact>> entry : bySeries.entrySet()) {
             List<MetricFact> series = entry.getValue();
             for (Instant evaluationTime : evaluationTimes) {
@@ -247,7 +252,12 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         }
 
         List<MetricPoint> points = new ArrayList<>();
-        for (Instant evaluationTime : evaluationTimes(query.from(), query.to(), window)) {
+        List<Instant> evaluationTimes = evaluationTimes(query.from(), query.to(), window);
+        if (bySeries.values().stream().anyMatch(series -> evaluationTimes.stream()
+                .anyMatch(time -> mixedCumulativeGenerations(series, time, window)))) {
+            return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-source-series-cutover");
+        }
+        for (Instant evaluationTime : evaluationTimes) {
             double totalCount = 0d;
             double hitSum = 0d;
             for (Map.Entry<SeriesKey, List<MetricFact>> entry : bySeries.entrySet()) {
@@ -304,20 +314,18 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             Duration window) {
         Instant windowStart = evaluationTime.minus(window);
         List<MetricFact> selected = new ArrayList<>();
-        MetricFact baseline = null;
+        Map<String, MetricFact> baselines = new LinkedHashMap<>();
         for (MetricFact fact : series) {
             if (fact.getWindowEnd().isAfter(evaluationTime)) {
                 break;
             }
             if (!fact.getWindowEnd().isAfter(windowStart)) {
-                baseline = fact;
+                baselines.put(sourceSeriesIdentity(fact), fact);
             } else {
                 selected.add(fact);
             }
         }
-        if (baseline != null) {
-            selected.add(0, baseline);
-        }
+        selected.addAll(0, baselines.values());
         boolean hasWindowSample = selected.stream()
                 .anyMatch(fact -> fact.getWindowEnd().isAfter(windowStart));
         if (selected.isEmpty() || !hasWindowSample) {
@@ -331,18 +339,20 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         }
 
         RollingAggregate aggregate = new RollingAggregate(key.bounds());
-        MetricFact previous = null;
+        Map<String, MetricFact> previousBySource = new LinkedHashMap<>();
         for (MetricFact current : selected) {
+            String identity = sourceSeriesIdentity(current);
+            MetricFact previous = previousBySource.get(identity);
             boolean beforeOrAtStart = !current.getWindowEnd().isAfter(windowStart);
             if (beforeOrAtStart) {
-                previous = current;
+                previousBySource.put(identity, current);
                 continue;
             }
             if (current.getTemporality() == MetricAggregationTemporality.DELTA) {
                 aggregate.addRaw(current, readLongList(current.getBucketCountsJson()));
             } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
                 if (previous == null && current.getWindowStart().isBefore(windowStart)) {
-                    previous = current;
+                    previousBySource.put(identity, current);
                     continue;
                 }
                 aggregate.addCumulativeDelta(
@@ -350,13 +360,30 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                         previous == null ? List.of() : readLongList(previous.getBucketCountsJson()),
                         readLongList(current.getBucketCountsJson()));
             }
-            previous = current;
+            previousBySource.put(identity, current);
         }
         return aggregate.freeze(evaluationTime, key.tags(), selected.get(selected.size() - 1));
     }
 
     private MetricQueryResult noData(MetricQuery query) {
         return MetricQueryResult.noData(query, "sql");
+    }
+
+    private static String sourceSeriesIdentity(MetricFact fact) {
+        return fact.getSourceSeriesKey() == null ? "legacy" : fact.getSourceSeriesKey();
+    }
+
+    private static boolean mixedCumulativeGenerations(List<MetricFact> series, Instant at, Duration window) {
+        boolean legacy = false;
+        boolean keyed = false;
+        for (MetricFact fact : series) {
+            if (fact.getTemporality() != MetricAggregationTemporality.CUMULATIVE
+                    || !fact.getWindowEnd().isAfter(at.minus(window)) || fact.getWindowEnd().isAfter(at)) continue;
+            if (fact.getSourceSeriesKey() == null) legacy = true;
+            else keyed = true;
+            if (legacy && keyed) return true;
+        }
+        return false;
     }
 
     private static List<MetricFact> deduplicateFacts(
@@ -366,6 +393,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         for (MetricFact fact : facts) {
             FactSourceIdentity identity = new FactSourceIdentity(
                     fact.getSystemKey(),
+                    fact.getSourceSeriesKey(),
                     fact.getObservedAt(), fact.getSource(), fact.getWindowStart(), fact.getWindowEnd(),
                     fact.getAggWindow(), fact.getTagsJson(), fact.getInstrument(), fact.getTemporality());
             grouped.computeIfAbsent(identity, ignored -> new ArrayList<>()).add(fact);
@@ -468,6 +496,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     private record FactSourceIdentity(
             String systemKey,
+            String sourceSeriesKey,
             Instant observedAt,
             String source,
             Instant windowStart,

@@ -1,0 +1,93 @@
+# Jiuwen Java执行边界日志：真实出口与关联验证（1009）
+
+## 结论
+
+N.28执行边界日志与必要carrier/装饰兼容性返修已限定完成：最新原入口6/6（run110155）、零采样1/1（run110356），两轮runner exit0；源码、制品、Collector源/DB/API/UI/ACL及独立复审齐备。dev-jiuwen原地施工，保留其他作者dirty，不提交/推送。通用日志默认关闭，Demo显式开启；日志是有界可丢遥测，不代替SQLite Outbox可靠终态，不是全量Logback/stderr，不构成整案/生产准出。
+
+最终截图补正进行中：原Demo文案写死“8090/固定余额模型”与验收启动配置不符，补实际页面HTTP合同RED后改为当前地址/启动配置提示。因Demo页面有增量，必须重包并重跑两轮，110155/110356保文案补正前成功证据，尚不能当最新制品终检；末次轮次待追加。
+
+## 1. 修改范围与原因
+
+| 仓/文件 | 修改原因及边界 |
+|---|---|
+| solution：otel/logs下Properties、Settings、Bridge、AutoConfiguration四类 | 独立opt-in日志SDK与有界batch出口；固定started/terminated正文，outcome结构化；不复制prompt/completion/异常/凭据；非法身份整项拒记而非变造另一身份 |
+| solution：OtelJiuwenCoreAgentHandler及OTel/SessionEvent配置工厂、装饰器、AutoConfiguration.imports | 真实执行前捕获Span/session/task turn，异步终态使用同一材料；缺可信载体不读共享session槽或外来Scope。精确默认类才装饰；原构造注册器和null保留，已start/hosted者fail-fast |
+| solution：HttpRequestSpanFilter | 真实Span记录为服务端request attribute，不接受客户端JSON/metadata/header造内部载体；旧trajectory rail并发仍独立开放 |
+| solution：.gitignore | 原全局logs目录忽略会藏掉新源码；只豁免指定Java源目录，不豁免运行日志/秘密 |
+| runtime：ServeRequest、MVC、A2A controller/context/adapter | 非JSON入出、非toString的transient opaque观察载体；server attribute→ServerCallContext.state→内部DTO守恒，不新增spec对OTel依赖 |
+| runtime：JiuwenCoreAgentHandler | 原agent/middleware/external的只读hook及同步pristine检查；不以容器另一bean替换构造自有依赖，不重建已进入生命周期的对象偷Runner所有权 |
+| runtime：Demo application-observability.yml、static/index.html与DemoBalancePageTest | 仅Demo显式开启logs；页说明不写死端口/模型，以实际启动配置为准；实际HTTP断言先红，手填/余额/跳转行为保留。缺图、未知用户、token缺源不补造 |
+| platform仓：制品守卫/runner、独立logs Collector fixture及浏览器测试 | 四模块ABI/SHA预检，独立原始文件和平台出口；源/DB/API/UI/ACL实测；取消按turn与对应trace/outcome逐条比对；无平台生产代码或前端修改 |
+
+actual baseline：runtime0.1.3、solution0.1.2、core0.1.16、A2A1.0.0.Final、effective OTel1.64.0；不升级共享SDK。配置与隐私合同见[专项实施方案](../../plans/jiuwen-resume-20261004/java-native-logs-next.md)及72 N.28/R-85。
+
+## 2. RED与返修
+
+1. 实际handler+内存SDK最初4例3F/0E；关闭出口原已通过，normal/failure/privacy无实际日志，后补最小实现。
+2. HTTP/gRPC真实loopback出口、路径/headers/非法配置、网络拒绝与队列满不改业务结果。一次错误判据1F保留：SDK forceFlush在真实403时可能仍success，只证明队列处理，不能当远端ACK。
+3. 独立P1：同session桥被B覆盖时A日志会挂到B trace，真实handler RED1F→server-only carrier。无carrier而只有共享桥保持无trace；callback外来Span不能影响捕获值。MVC/A2A反伪造和spec JSON排除进入全量。
+4. 源timeUnixNano旧为0/只有observedTime，真实SDK RED1F→显式事件timestamp。新signal timeout用String在安全解析器里解析，避免Spring Duration转换异常回显输入；不泛称旧common Duration或整个应用诊断已脱敏。
+5. 独立P1：logs-only丢构造自有registrar，真实Spring context RED1F→只读hook原引用保留，包括null。后续发现生命周期重置风险，真实start（隔离Runner）/真实hosted prepare两例2F→pristine检查显式拒绝；自定义子类不包裹。
+6. spec及base adapters制品守卫各3个负/正例先见红，四模块陈旧/缺失不得启动；extension名称不得代base模块。第一次final预检未启动Java：实际spec与spec-ext共存被宽前缀误算2个，新增1F→数值版本前缀区分，保两依赖。守卫+runner身份最终16/16。
+7. 首原入口run101222为5PASS/1FAIL，曾把“读器0、后续SQL2”误判为两出口时间差，此推断作废。retry1 run105302为4PASS/2FAIL：实际API4而SQL解析0，新增15s仍0；查实读器默认requireEventId=true丢掉无event_id日志。原SQL确有两行，日志专用解析1F→4/4，事实默认event_id守卫不变。有界等待仍保，不能降低字段一致、终态/Trace、时间断言。
+8. retry2 run105835为5PASS/1FAIL：活动取消与源/SQL逐条已通过，日志测试误用指标meta包络；依既有LogQueryService明确改data.applied_systems，不改生产接口、不OR兜底。最终retry3 run110155六例通过，sample0 run110356一例通过；失败轮保tmp历史，不能悄悄改成PASS。
+
+证据原件保在tmp/test/jiuwen-task6；编译/错误夹具失败不计功能RED。所称关闭均限定源码/行为，不证明崩溃送达或可靠日志留存。
+
+## 3. 构建事实
+
+| 模块 | tests / failures / errors / skipped | 实际通过 / XML | 结果 |
+|---|---|---|---|
+| runtime spec | 58 / 0 / 0 / 0 | 58 / 11 | reactor install exit0 |
+| runtime app | 699 / 0 / 0 / 7 | 692 / 118 | reactor install exit0 |
+| runtime base adapters | 197 / 0 / 0 / 11 | 186 / 30 | 最终install exit0 |
+| solution extension | 519 / 0 / 0 / 5 | 514 / 79 | 最终install exit0；日志contract18、transport14全部实际通过 |
+| Java Demo | 14 / 0 / 0 / 0 | 14 / 9 | forceCreation package exit0 |
+| Python制品/进程守卫 | 16 / 0 / 0 / 0 | 16 / 不适用 | pytest exit0 |
+| H2事实/日志读器 | 4 / 0 / 0 / 0 | 4 / 不适用 | node test exit0；日志无event_id可读，事实默认守卫不变 |
+
+构建为无测试排除install/package，各套XML重算与退出码均已核。最终extension519覆盖先前515/511轮；app7为JDK17虚拟线程4/Redis3，base11为hosted Redis参数化6、Redis checkpointer3、Redis命令1、外部MCP1，extension5为Redis1/另起平台专项1/SkillHub3。跳过不算通过，不签整个runtime/core全部可选集成。新全量没有旧30秒fork退出强退告警；Windows跨盘Manifest dumpstream/既有warning仍可能存在，不称全部警告为零。
+
+Demo SHA为7c7409429655505de7fea71f18d7ffddc4f2b7b1abdb44ac0f97b10ece0a2337。extension/app/spec/base adapters的target、本机安装与Demo nested字节SHA一致，两轮provenance也相同；独立审核另用ZIP/hashlib核对，不只信被审守卫。[制品证据](evidence/jiuwen-java-native-logs-20261009/normal/artifact-provenance.json)与[精简测试清单](evidence/jiuwen-java-native-logs-20261009/README.md)不含原JUnit properties。
+
+## 4. 真实链路与独立审核
+
+normal run110155六例包括真实A2A活跃取消、取消负例、日志纵切片、当前仓Java Demo UI、原HTTP和SSE。normal日志源2=SQL2=API2，固定started/terminated，逐条service/系统、session/turn、trace/span及源timeUnixNano对应API落库时间（两条差0ms）；可靠event1且turn/trace同值。不复制输入/输出；日志页可见2条，实际点击进入同Trace，canonical Replay显示真实NATIVE_UI_OK。原HTTP/SSE仍核三span父链、结构树/瀑布及无图定义降级；不从span顺序造图。
+
+取消原生回合：真实WORKING且模型已开始→CancelTask→SDK canceled→SQLite SENT/SESSION_CANCELLED→平台cancelled turn。下一task同session真实完成，旧task再取消被拒绝且新task保持WORKING；源可靠event2=事实2，两turn各对应started+唯一terminated，原始日志4=SQL4=API4，逐turn trace匹配自己的可靠事件，outcome依次CANCELLED/COMPLETED。仍是先后两任务，不是原生同时活动两个task。
+
+sample0 run110356为1/1/22.6s：原Demo UI真实请求→日志源2=SQL2=API2及可靠event1，日志flags unsampled、真实上下文ID存在，但Trace API404，Replay仍有真实正文；不造span。两条源/API时间差0ms。同样完整执行ACL和原日志页，未对sample0 Trace404专门点击UI关联跳转，不外推该界面矩阵已签。
+
+两轮ACL均：仅native授权VIEWER显式java日志403、授权合集查询过滤0；改授Java后API2/原页2；同一活跃浏览器撤销Java、focus刷新后两条旧正文清除，API403、pageErrors=[]。不能只关闭浏览器再冒充同页撤权。
+
+作者实际查看原日志页、撤权零scope页、日志跳Trace、Demo源页及sample0 Replay截图，身份/数量/缺数状态符合上述边界。截图及源/SQL/API/可靠事件见[60件精选证据说明](evidence/jiuwen-java-native-logs-20261009/README.md)；README另1件，不提升登录state/口令/token或未过滤原始dump。
+
+独立审查已重算XML/制品并独立执行编译carrier/registrar/time/lifecycle与纯解析合同，重算两轮对账及取消turn分组；无本包未关闭P0/P1/P2。结论Ready-to-merge=Yes仅N.28及必要返修，不批准整案/生产，见[独立审核](../../reviews/observability/jiuwen-java-native-logs-review-20261009.md)。normal仍READY7/7，runner自有19304/19312/19321/19323正常清理；不停止用户交接栈。
+
+## 5. 正式验收与遗留
+
+正式账本仍OJ94=26 PASS/53 NOT_RUN/15 BLOCKED、T0135=29 PASS/97 NOT_RUN/9 BLOCKED，即55 PASS/150 NOT_RUN/24 BLOCKED；SP8仅后端探针。局部日志成功不自动改OJ-LOG-03（尚缺日志页直接跳session完整判据）、OJ-E2E-02或其他整案。历史JAVA07的930 rail进程内单测PASS不等于当前runtime原生两任务并行全链准出，本包不重签。
+
+后续仍需原生同时活动任务/旧trajectory rail精确归属，非活动stream外部取消/INPUT_REQUIRED可靠等待、callback前崩溃及持续故障；原生RAG/历史污染及版本化canonical，完整目录双跑/页面业务形态/性能与逐ID验收。Finance receipt3、客户Collector10、可选外部Sink5、Studio生产6合计24外部阻断；生产ACL/TLS/可信用户及全交付审核/受保护重构另门。完整ID见[现行剩余清单](evidence/jiuwen-fourpack-20261008/formal-remaining-cases.json)。
+
+## 6. 准备与复跑
+
+本机环境无需重装。PowerShell7执行，账号/token只由脚本读ignored本地文件，勿拷贝到聊天/报告。normal栈须READY，跑验收时勿同时启停19304/19312/19321/19323；端口占用会拒绝，不杀未知进程。
+
+源码变化先spec/app reactor、base、extension install，后Demo强制重包。示例使用现有mvn/java，不改变系统安全策略：
+
+```powershell
+cd D:\GitHub\agent-runtime-java
+mvn -pl service/agent-service-app -am install
+mvn -f service/agent-service-adapters/agent-service-adapters-agentcore/pom.xml install
+cd D:\GitHub\agent-solution
+mvn -f common/agent-runtime-ext-java/agent-service-adapters/agent-service-adapters-agentcore-ext/pom.xml install
+cd D:\GitHub\agent-runtime-java
+mvn -f service/agent-service-demo/pom.xml -Dmaven.jar.forceCreation=true package
+cd D:\GitHub\mobile-ai-bank-demo
+pwsh -NoProfile -File scripts/observability/restart-jiuwen-manual-stack.ps1 -Action status
+pwsh -NoProfile -File scripts/observability/verify-jiuwen-java-demo.ps1 -ActiveCancellation -CaptureLogs
+pwsh -NoProfile -File scripts/observability/verify-jiuwen-java-demo.ps1 -CaptureLogs -SampleZero
+```
+
+正常轮自动实际打开当前仓本地新增Java Demo页发送请求；HTTP/SSE和A2A活跃取消调用原Runtime，并打开原平台Trace/Replay/日志页。模型为可控本机夹具，不是银行交易。sample0只跑日志矩阵：源/DB/API各2、可靠event1，真实unsampled traceId有值但span缺源返回404，不造Trace。runner结束按PID/startUtc/exe只清自己启动的Java/模型/独立Collector；正常18766/18767/19091栈保留，19304随后不可访问是预期。需要持久手工入口另按[四形态手册](openJiuwen四种形态手工验收-1006.md)操作。

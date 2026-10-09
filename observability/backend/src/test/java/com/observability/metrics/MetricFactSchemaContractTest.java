@@ -33,6 +33,7 @@ class MetricFactSchemaContractTest {
             assertThat(tableCount(jdbc, "METRIC_FACT")).isEqualTo(1);
             assertThat(columnCount(jdbc, "METRIC_FACT", "METRIC_ID")).isEqualTo(1);
             assertThat(columnCount(jdbc, "METRIC_FACT", "TAGS_JSON")).isEqualTo(1);
+            assertThat(columnCount(jdbc, "METRIC_FACT", "SOURCE_SERIES_KEY")).isEqualTo(1);
             assertThat(columnCount(jdbc, "METRIC_FACT", "TEMPORALITY")).isEqualTo(1);
             assertThat(columnCount(jdbc, "METRIC_FACT", "BUCKET_COUNTS_JSON")).isEqualTo(1);
             assertThat(tableCount(jdbc, "METRIC_INGEST_BATCH")).isEqualTo(1);

@@ -50,6 +50,20 @@ describe('observability API normalizers', () => {
     expect(result.turns[0].payloadAvailable).toBe(false);
   });
 
+  test('keeps missing session tokens and duration as missing instead of zero', () => {
+    const result = normalizeSessionDetail({
+      sessionId: 'session-gap',
+      turns: [{ turnNumber: 1, userMessage: '查询', aiMessage: '好的', status: 'COMPLETED' }],
+    });
+
+    expect(result.tokens).toBeNull();
+    expect(result.totalDurationMs).toBeNull();
+    expect(result.durationText).toBe('缺数');
+    expect(result.summary.totalTokens).toBeNull();
+    expect(result.turns[0].tokens).toBeNull();
+    expect(result.turns[0].durationMs).toBeNull();
+  });
+
   test('normalizes a recursive Graph Run to node to atomic span tree', () => {
     const result = normalizeTraceDetail({
       traceId: 'trace-1',

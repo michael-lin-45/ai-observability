@@ -19,6 +19,9 @@
     <properties>
         <java.version>17</java.version>
         <maven.build.timestamp.format>yyyyMMdd-HHmmss</maven.build.timestamp.format>
+        <!-- 1008 参数化：构建输出目录。默认值＝原时间戳目录（逐字不变）；
+             迭代期可 -Dobservability.build.dir=<固定目录> 复用同一目录以启用增量编译。 -->
+        <observability.build.dir>${project.basedir}/../../tmp/test/maven-targets/observability-backend/target-${maven.build.timestamp}</observability.build.dir>
     </properties>
 
     <dependencies>
@@ -80,7 +83,8 @@
     <build>
         <!-- 构建输出统一放在仓库 tmp/test 下，避免时间戳产物挤占模块目录；
              时间戳目录确保每次构建/重启都使用独立目录。 -->
-        <directory>${project.basedir}/../../tmp/test/maven-targets/observability-backend/target-${maven.build.timestamp}</directory>
+        <!-- 1008 参数化：指向可覆盖属性 observability.build.dir（默认值见 <properties>）。 -->
+        <directory>${observability.build.dir}</directory>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>

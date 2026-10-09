@@ -78,6 +78,25 @@ test('详情头部保留可信系统归属，与原三视图共存', async () =>
   expect(await screen.findByLabelText('系统归属：crm')).toHaveTextContent('crm');
 });
 
+test.each([
+  ['FAILED', '业务失败'], ['CANCELLED', '业务已取消'], ['COMPLETED', '业务已完成'],
+  ['ACTIVE', '业务执行中'], ['UNKNOWN', '业务终态缺源'],
+])('技术OK与%s业务状态分别显示', async (businessStatus, label) => {
+  render(<TraceDetailDrawer trace={{ ...trace, statusCode: 'OK', businessStatus, businessStatusSource: 'EXACT_SESSION_TURN' }} visible onClose={() => {}} />);
+  expect(await screen.findByTestId('tvd-status-chip')).toHaveTextContent(label);
+  expect(screen.getByTestId('tvd-technical-status')).toHaveTextContent('技术状态 OK');
+});
+
+test('缺父链提示不补伪节点或图', async () => {
+  render(<TraceDetailDrawer trace={{ ...trace, telemetryCompleteness: 'PARTIAL', missingParentCount: 1 }} visible onClose={() => {}} />);
+  expect(await screen.findByTestId('tvd-completeness')).toHaveTextContent('部分链路：缺少 1 个父Span');
+});
+
+test('R76-CLOSED 父链闭合也不冒称遥测完整', async () => {
+  render(<TraceDetailDrawer trace={{ ...trace, telemetryCompleteness: 'NOT_PROVEN', missingParentCount: 0 }} visible onClose={() => {}} />);
+  expect(await screen.findByTestId('tvd-completeness')).toHaveTextContent('遥测完整性未证明');
+});
+
 const loopTrace = () => {
   const rounds = ['r1', 'r2', 'r3'].map((id, i) => ({
     spanId: id,

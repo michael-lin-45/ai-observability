@@ -1,0 +1,11 @@
+[project]
+name = "bank-dify-obs-exporter"
+version = "0.1.0"
+description = "Observability DB exporter for the credit-mall Dify carrier (73/74, third track)"
+requires-python = ">=3.11"
+# The offline-testable core is pure stdlib. psycopg/opentelemetry are pinned in
+# requirements.lock and are imported only when the live puller actually runs.
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["dify_obs_exporter*"]

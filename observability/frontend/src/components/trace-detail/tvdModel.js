@@ -102,12 +102,23 @@ function withMessages(io) {
   return io;
 }
 
+/**
+ * 逐级取 span 正文。键优先级（先到先得）：
+ *   1. 后端已投影的 node.ioPrompt / ioResponse
+ *   2. 老口径 graph.node.input / graph.node.output
+ *   3. 受治理口径 ai.io.prompt / ai.io.response
+ *   4. GenAI 标准 gen_ai.input.messages / gen_ai.output.messages
+ *   5. ★Dify CE 1.17.x 的 input.value / output.value（73 §1a；不认则 Dify 正文整页空）
+ * 所有路径都只取「原始文本」，脱敏/截断仍由 projectIo 统一处理。
+ */
 function pickSpanIo(node, attributes, keyPrompt, keyAlt) {
+  const isInput = keyPrompt === 'ioPrompt';
   return firstNonBlank(
     node[keyPrompt],
     attributes[keyAlt],
-    attributes[keyPrompt === 'ioPrompt' ? 'ai.io.prompt' : 'ai.io.response'],
-    attributes[keyPrompt === 'ioPrompt' ? 'gen_ai.input.messages' : 'gen_ai.output.messages'],
+    attributes[isInput ? 'ai.io.prompt' : 'ai.io.response'],
+    attributes[isInput ? 'gen_ai.input.messages' : 'gen_ai.output.messages'],
+    attributes[isInput ? 'input.value' : 'output.value'],
   );
 }
 

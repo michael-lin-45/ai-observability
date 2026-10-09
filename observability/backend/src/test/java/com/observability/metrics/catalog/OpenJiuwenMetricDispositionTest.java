@@ -69,8 +69,10 @@ class OpenJiuwenMetricDispositionTest {
 
         assertThat(names).hasSize(21);
         assertThat(names).containsExactlyInAnyOrder(OpenJiuwenMetricReconciliationTest.E2E_METRICS);
-        assertThat(mappedRows).as("source rows mapped by the profile").isEqualTo(8);
-        assertThat(mappingCases).isEqualTo(9);
+        assertThat(mappedRows).as("profile candidates, not real-time ingestion acceptance").isEqualTo(7);
+        assertThat(mappingCases).isEqualTo(8);
+        assertThat(root.path("mapping_summary").path("realtime_eligible_rows").asInt()).isEqualTo(4);
+        assertThat(root.path("mapping_summary").path("catalog_gated_profile_rows").asInt()).isEqualTo(3);
         assertThat(root.path("mapping_summary").path("source_metric_rows").asInt()).isEqualTo(21);
         assertThat(root.path("mapping_summary").path("profile_mapped_rows").asInt()).isEqualTo(mappedRows);
         assertThat(root.path("mapping_summary").path("profile_unmapped_rows").asInt())

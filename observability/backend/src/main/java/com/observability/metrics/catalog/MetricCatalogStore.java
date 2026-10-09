@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.ArrayList;
 import java.util.regex.Matcher;
@@ -128,19 +129,26 @@ public class MetricCatalogStore {
         MetricCatalogVersionRecord active = activeOptional.get();
         List<MetricCatalogDocument> activeDocuments = listAll(active.getId());
         String activeContentSha256 = contentSha256(activeDocuments);
-        boolean contentMatches = java.util.Objects.equals(
-                embeddedBaselineContentSha256, activeContentSha256);
+        // 设计 75 §5.3：内容状态改按「归一化后**残留**差异」判定——表示差异（无序集合顺序、
+        // 空值哨兵）归一等价，键存在性与真实值变化保留。不再直接用字节级 SHA 相等性，否则
+        // 空值哨兵差异会让该状态结构性恒非 MATCH、信息量为零。contentSha256 仍照常返回，
+        // 供版本审计对照（算法与 contentHashVersion=2 保持不变，见设计 75 §5.1）。
+        MetricCatalogContentDiff.ContentDiffReport contentDiff =
+                MetricCatalogContentDiff.compare(embeddedBaselineDocuments, activeDocuments);
+        boolean contentMatches = contentDiff.residualEmpty();
         int versionComparison = compareCatalogVersions(
                 embeddedBaselineVersion, active.getVersionCode());
         String contentStatus = statusFor(contentMatches, versionComparison);
         List<MetricCatalogReleaseGate.TechnicalChange> baselineDrift =
                 MetricCatalogReleaseGate.technicalChanges(embeddedBaselineDocuments, activeDocuments);
         String technicalStatus = statusFor(baselineDrift.isEmpty(), versionComparison);
+        // 设计 75 §3：headline `status` 由**技术状态**推导（机器可读面只暴露可行动信号），
+        // 不再取内容状态——后者恒亮且不可行动，制造了设计 38 本想避免的发布恐慌。
         return new CatalogBaselineStatus(
-                contentStatus, embeddedBaselineVersion, active.getVersionCode(),
+                technicalStatus, embeddedBaselineVersion, active.getVersionCode(),
                 embeddedBaselineSourceSha256, active.getSourceSha256(),
                 embeddedBaselineContentSha256, activeContentSha256,
-                contentStatus, technicalStatus, baselineDrift);
+                contentStatus, technicalStatus, baselineDrift, contentDiff);
     }
 
     private static String statusFor(boolean matches, int versionComparison) {
@@ -364,11 +372,59 @@ public class MetricCatalogStore {
             String activeContentSha256,
             String baselineContentStatus,
             String baselineTechnicalStatus,
-            List<MetricCatalogReleaseGate.TechnicalChange> baselineDrift) {
+            List<MetricCatalogReleaseGate.TechnicalChange> baselineDrift,
+            int contentDriftRawCount,
+            int contentDriftCount,
+            Map<String, Integer> contentDriftByNature,
+            List<MetricCatalogContentDiff.ContentChange> contentDriftTopN) {
+
         public CatalogBaselineStatus {
             baselineDrift = baselineDrift == null ? List.of() : List.copyOf(baselineDrift);
+            contentDriftByNature = contentDriftByNature == null
+                    ? Map.of()
+                    : java.util.Collections.unmodifiableMap(
+                            new java.util.LinkedHashMap<>(contentDriftByNature));
+            contentDriftTopN = contentDriftTopN == null ? List.of() : List.copyOf(contentDriftTopN);
         }
 
+        /** 设计 75：由诊断报告一次性填充内容差异四项明细。 */
+        public CatalogBaselineStatus(
+                String status,
+                String embeddedVersion,
+                String activeVersion,
+                String embeddedSourceSha256,
+                String activeSourceSha256,
+                String embeddedContentSha256,
+                String activeContentSha256,
+                String baselineContentStatus,
+                String baselineTechnicalStatus,
+                List<MetricCatalogReleaseGate.TechnicalChange> baselineDrift,
+                MetricCatalogContentDiff.ContentDiffReport contentDiff) {
+            this(status, embeddedVersion, activeVersion, embeddedSourceSha256, activeSourceSha256,
+                    embeddedContentSha256, activeContentSha256, baselineContentStatus,
+                    baselineTechnicalStatus, baselineDrift,
+                    rawCountOf(contentDiff), residualCountOf(contentDiff),
+                    byNatureOf(contentDiff), topNOf(contentDiff));
+        }
+
+        /** 保留旧 10 参构造器：内容差异明细缺省为空，不改变既有调用方与测试契约。 */
+        public CatalogBaselineStatus(
+                String status,
+                String embeddedVersion,
+                String activeVersion,
+                String embeddedSourceSha256,
+                String activeSourceSha256,
+                String embeddedContentSha256,
+                String activeContentSha256,
+                String baselineContentStatus,
+                String baselineTechnicalStatus,
+                List<MetricCatalogReleaseGate.TechnicalChange> baselineDrift) {
+            this(status, embeddedVersion, activeVersion, embeddedSourceSha256, activeSourceSha256,
+                    embeddedContentSha256, activeContentSha256, baselineContentStatus,
+                    baselineTechnicalStatus, baselineDrift, null);
+        }
+
+        /** 保留旧 7 参构造器（未初始化等场景）。 */
         public CatalogBaselineStatus(
                 String status,
                 String embeddedVersion,
@@ -383,6 +439,23 @@ public class MetricCatalogStore {
 
         public int baselineDriftCount() {
             return baselineDrift.size();
+        }
+
+        private static int rawCountOf(MetricCatalogContentDiff.ContentDiffReport report) {
+            return report == null ? 0 : report.rawCount();
+        }
+
+        private static int residualCountOf(MetricCatalogContentDiff.ContentDiffReport report) {
+            return report == null ? 0 : report.residualCount();
+        }
+
+        private static Map<String, Integer> byNatureOf(MetricCatalogContentDiff.ContentDiffReport report) {
+            return report == null ? Map.of() : report.byNature();
+        }
+
+        private static List<MetricCatalogContentDiff.ContentChange> topNOf(
+                MetricCatalogContentDiff.ContentDiffReport report) {
+            return report == null ? List.of() : report.topN();
         }
     }
 

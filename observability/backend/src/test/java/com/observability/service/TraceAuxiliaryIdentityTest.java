@@ -43,6 +43,45 @@ class TraceAuxiliaryIdentityTest {
         }
     }
 
+    @Test void businessFailureAndCancellationDoNotChangeTheSuccessfulTechnicalStatus() {
+        spans.saveAndFlush(span("p"));
+        turn("a", "p", "input", 1, 1);
+        var turn = turns.findAll().get(0);
+        for (String status : new String[]{"failed", "cancelled", "completed", "active"}) {
+            turn.setStatus(status); turns.saveAndFlush(turn);
+            var detail = service().findTraceDetailForRead("trace-a", new SystemQueryScope(null, Set.of("a"))).detail();
+            var json = new ObjectMapper().valueToTree(detail);
+            assertThat(detail.getStatusCode()).isEqualTo("OK");
+            assertThat(json.path("businessStatus").asText()).isEqualTo(status.toUpperCase(java.util.Locale.ROOT));
+            assertThat(json.path("businessStatusSource").asText()).isEqualTo("EXACT_SESSION_TURN");
+        }
+    }
+
+    @Test void unmatchedTraceAndAmbiguousTurnsCannotBorrowNearestBusinessState() {
+        spans.saveAndFlush(span("p"));
+        turn("a", "p", "other trace", 1, 1);
+        var turn = turns.findAll().get(0); turn.setTraceId("trace-other"); turn.setStatus("completed"); turns.saveAndFlush(turn);
+        assertThat(new ObjectMapper().valueToTree(service().findTraceDetailForRead("trace-a", new SystemQueryScope(null, Set.of("a"))).detail())
+                .path("businessStatus").asText()).isEqualTo("UNKNOWN");
+        turn.setTraceId("trace-a"); turns.saveAndFlush(turn);
+        turn("a", "p", "ambiguous", 1, 2);
+        assertThat(new ObjectMapper().valueToTree(service().findTraceDetailForRead("trace-a", new SystemQueryScope(null, Set.of("a"))).detail())
+                .path("businessStatus").asText()).isEqualTo("UNKNOWN");
+    }
+
+    @Test void aMissingParentIsPartialButClosedParentsDoNotProveCompleteTelemetry() {
+        var span = span("p"); span.setParentSpanId("unobserved-parent"); spans.saveAndFlush(span);
+        var detail = service().findTraceDetailForRead("trace-a", new SystemQueryScope(null, Set.of("a"))).detail();
+        var json = new ObjectMapper().valueToTree(detail);
+        assertThat(json.path("telemetryCompleteness").asText()).isEqualTo("PARTIAL");
+        assertThat(json.path("missingParentCount").asInt()).isEqualTo(1);
+        assertThat(detail.getSpanTree()).hasSize(1);
+        span.setParentSpanId(null); spans.saveAndFlush(span);
+        json = new ObjectMapper().valueToTree(service().findTraceDetailForRead("trace-a", new SystemQueryScope(null, Set.of("a"))).detail());
+        assertThat(json.path("telemetryCompleteness").asText()).isEqualTo("NOT_PROVEN");
+        assertThat(json.path("missingParentCount").asInt()).isZero();
+    }
+
     @Test
     void detailUsesTheAuthorizedSnapshotRatherThanASecondGlobalAttributeRead() {
         SpanRepository repository=mock(SpanRepository.class);
