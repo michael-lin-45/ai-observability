@@ -324,6 +324,18 @@ $backendEnv = @{
   'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
   'OBS_PROMETHEUS_ENABLED'  = $env:OBS_PROMETHEUS_ENABLED
 }
+
+# ★ 2026-10-09 统一观测库（唯一库）：标准栈与手工栈共用同一个 H2 文件
+#   observability/backend/data/observability，不再各用一份（手工栈原用
+#   tmp/test/jiuwen-manual-durable/db/observability）。两个库并存会导致
+#   「同一个用户名/口令在 A 栈能登、在 B 栈报『用户名或密码错误』」的假故障。
+#   两点必须同时做对：
+#     1) URL 用**绝对路径**——AUTO_SERVER 按数据库路径散列 TCP 端口，相对路径与
+#        绝对路径算出不同端口，另一进程就找不到服务端，退化成 The file is locked；
+#     2) 显式 AUTO_SERVER=TRUE——允许后到的进程（手工栈 / H2 Shell 播种账号）附着，
+#        否则必须停掉栈才能写库。
+$sharedDbPath = ((Join-Path $obs 'backend\data\observability') -replace '\\', '/')
+$backendEnv['SPRING_DATASOURCE_URL'] = "jdbc:h2:file:${sharedDbPath};MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE"
 if (-not [string]::IsNullOrWhiteSpace($env:OBS_INGEST_TOKEN)) {
   $backendEnv['OBS_INGEST_TOKEN'] = $env:OBS_INGEST_TOKEN
 }

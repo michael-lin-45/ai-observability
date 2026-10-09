@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 param([string]$JavaRoot = 'D:/GitHub/agent-runtime-java', [int]$Port = 19304, [switch]$ActiveCancellation,
   [switch]$CaptureLogs, [switch]$SampleZero)
 $ErrorActionPreference = 'Stop'
@@ -49,7 +49,8 @@ try {
   $env:JIUWEN_JAVA_OUTBOX = Join-Path $run 'java-session-events.db'
   $env:JIUWEN_NATIVE_PYTHON = 'D:/GitHub/jiuwenswarm/.venv/Scripts/python.exe'
   $env:JIUWEN_NATIVE_H2_JAR = (Get-ChildItem (Join-Path $env:USERPROFILE '.m2/repository/com/h2database/h2') -Recurse -Filter 'h2-*.jar' | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-  $env:SPRING_DATASOURCE_URL = 'jdbc:h2:file:' + $repo.Replace('\','/') + '/tmp/test/jiuwen-manual-durable/db/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'
+  # ★ 2026-10-09 统一观测库：与标准栈共用 observability/backend/data/observability
+  $env:SPRING_DATASOURCE_URL = 'jdbc:h2:file:' + $repo.Replace('\','/') + '/observability/backend/data/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'
   $env:OPENJIUWEN_SERVICE_LLM_API_KEY = 'local-model-fixture'
   $env:OPENJIUWEN_SERVICE_LLM_PROVIDER = 'openai'
   $env:OPENJIUWEN_SERVICE_LLM_API_BASE = 'http://127.0.0.1:19310/v1'

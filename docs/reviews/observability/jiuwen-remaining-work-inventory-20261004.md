@@ -1,5 +1,13 @@
 # Jiuwen 剩余任务去重清单（2026-10-04）
 
+1009收尾最新：五页系统范围/真实查询与洞察readiness七Tab加载落定/同快照限定通过（最终matrix25.3s），不签总览全卡内容或几何。独立截图发现总览仍有“加载中”卡片、诊断左侧被侧栏遮挡，根因未定，纳R13真实全页/布局补测，不用toBeVisible代全可读。另他方修改标准/手工脚本共用主库并补账号，非本轮已验隔离库；本轮obs-backend/obs-ui退出，旧READY实际5/7。暂停进一步启停/DB操作，待用户确认施工归属与库合同，保他方修改/原证据。不能按历史READY或旧隔离库PASS宣称当前入口/共享库已验。
+
+1009交接附测新增待增强：原Swarm对账/四角色5/5，但洞察概览实测响应14088ms，初始页面矩阵5s等待FAIL；按既有API30s有界响应与内容落定补测试合同，不签冷洞察性能。运行日志REL-001多次batch NullPointerException WARN并安全降级，尚未定位，纳R11/R12真实源/查询反例包，未签缺陷关闭；不能拿等待补正掩盖该异常。
+
+**1009最新N.28/R-85限定增量：** Java执行边界真实日志完成，不再是0。文案补正后入口111652六例、sample0 111937一例，源/SQL/API各2、时间0ms、同页撤权清旧；取消按两个task turn日志各2和可靠trace/outcome对账。模块全量、四SHA、独立复审与运行方法见[日志报告](../../tests/observability/jiuwen-java-native-logs-20261009.md)。下方“Java日志待做/0”均为历史，但R03并未整体关闭：原生两个同时活动Task/旧rail精确Trace隔离、无活动stream外部取消/INPUT_REQUIRED、callback前崩溃/持续故障仍待。日志仅有界遥测，不签全量Logback/可靠日志；OJ-LOG-03尚缺日志页直接跳session，sample0 Trace404 UI点击未单独验。
+
+**下一包顺序与依赖：** 优先R12/R17按现行逐ID清单补已有环境可执行判据（含日志直接会话导航），不以JUnit数或这次6+1子检查自动改整案PASS；同时梳理原生并行/等待/崩溃合同，再按风险施工。R11原生RAG、剩余目录双跑/历史污染及版本化canonical按独立包。账本仍55 PASS/150 NOT_RUN/24 BLOCKED，24按Finance3/客户Collector10/外部Sink5/Studio生产6，无环境不解除；通用可信用户/生产ACL/TLS、整交付独立审核/受保护重构/精确提交另门。历史17待交付为登记包数，不由日志一个切片直接减1。
+
 **1009现行限定结果（优先于下方所有历史OPEN）：** R03补真实活动Task取消→SQLite可靠SESSION_CANCELLED→平台终态/Replay，同session先后两Task隔离、迟到保护及运输normal dispose不取消；execution-side入队失败补偿FAILED/持续失败显式传播。app696含7skip、extension487含5skip（恢复并补强S-21）、Demo14，均无排除构建exit0；最终双SHA原Demo5/5 run024532。JVM退出由测试loopback补正，全量正常退出；原生两个同时活动Task只在真实线程单测验，原应用并行尚待。独立整包/专项审查已做并关闭限定取消发现及raw RAG归属P1：5 RED→66定向/backend999全量。不是整包Ready；R03真实日志仍0，按java-native-logs-next继续，原生RAG/历史污染/版本化canonical另门。报告见[1009验证](../../tests/observability/jiuwen-java-reliable-cancel-20261009.md)、[独立审核](jiuwen-independent-whole-review-20261009.md)。
 
 **逐案与剩余计数：** OJ94=26 PASS/53 NOT_RUN/15 BLOCKED，T0135=29 PASS/97 NOT_RUN/9 BLOCKED，合计150待执行+24阻断=174未签，SP8仍8 BACKEND_PROBE_PASS。不能按新增单测或子包成功扣正式条数；下方17待交付是历史交付登记而非17未修代码问题。待实施优先Java真实日志→原生并行/剩余异常可靠性→R12/R17逐案缺项，R11原生RAG/剩余目录及R14原Demo回归按各自定义取证。24阻断按逐ID实测是Finance receipt3、客户Collector10、可选Tempo/Langfuse5、Studio生产接入6，具备环境再解除；通用生产ACL/TLS/用户归属另门，不能额外计入24。R19本轮独立审查发现已返修，但全交付审查/受保护重构/精确提交仍开放，不把本轮限定复审当整体准出。最终制品5/5为run024532/50.1s、S-21未release前真EOF/quota0判据已补强，旧023251仅前判据成功轮。

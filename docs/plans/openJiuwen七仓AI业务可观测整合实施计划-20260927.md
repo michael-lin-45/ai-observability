@@ -1,5 +1,7 @@
 # openJiuwen 七仓 AI 业务可观测整合实施计划
 
+1009最新执行状态（优先于下表1004快照，保历史）：N.28/R-85 Java执行边界日志、可信carrier与装饰兼容性返修限定收口，新原入口111652六例/sample0 111937一例、四模块SHA/独立复审/真实源库API及同页撤权见[最终报告](../tests/observability/jiuwen-java-native-logs-20261009.md)。平台生产代码无增量，复用日志/Trace/Replay/授权；不签全量日志、原生并行/等待/崩溃可靠性。后续优先R12/R17逐ID缺项、R03剩余可靠性合同及R11目录/RAG，再具环境解除Finance/Collector/Sink/Studio生产门，最后整交付独立审核/受保护重构。正式55 PASS/150 NOT_RUN/24 BLOCKED、SP8仅后端保持，dev-jiuwen保dirty无本轮提交推送。
+
 | 项 | 值 |
 |---|---|
 | 版本 | v1.15（2026-10-03，按72 v1.19拆解L-8～10必做整改任务） |

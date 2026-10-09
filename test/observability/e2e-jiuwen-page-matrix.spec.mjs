@@ -51,7 +51,8 @@ test('R13: native reference, governed window, five pages and seven insight tabs'
     await expect(page.getByTestId('system-scope-selector')).toContainText(reference.systemKey);
     await expect(page.locator('main')).toBeVisible();
     if (pageResponse) expect((await pageResponse).status(), `${name} actual scoped query`).toBe(200);
-    else await expect.poll(() => observations.some((row) => row.path.endsWith('/metrics/query/batch'))).toBe(true);
+    else await expect.poll(() => observations.some((row) => row.path.endsWith('/metrics/query/batch')),
+      { timeout: 30000, message: 'actual scoped dashboard batch must settle within the functional query budget' }).toBe(true);
     if (route === 'session') {
       await expect(page.getByRole('row').filter({ hasText: reference.sessionId })).toHaveCount(1);
     }
@@ -66,13 +67,27 @@ test('R13: native reference, governed window, five pages and seven insight tabs'
       scopeUi: 'PASS', businessAttribution: route === 'dashboard' || route === 'catalog'
         ? 'WINDOW_AGGREGATE_NOT_SINGLE_SESSION_VALUE' : 'REFERENCE_EXACT_DETAIL_VERIFIED_BY_NATIVE_RECON' });
   }
+  // Snapshot construction can outlive Playwright's default 5s assertion poll.
+  // Use the same bounded response budget as the other actual page queries;
+  // this is not a performance-SLO pass, and content must still settle below.
+  const overviewResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/ai/insights/v2/overview'
+      && url.searchParams.get('systemKey') === reference.systemKey;
+  }, { timeout: 30000 });
   await page.getByRole('menuitem', { name: /AI 洞察/ }).click();
-  await expect.poll(() => observations.filter((row) => row.path.endsWith('/ai/insights/v2/overview')).length).toBeGreaterThan(0);
-  const snapshot = observations.filter((row) => row.path.endsWith('/ai/insights/v2/overview')).at(-1).data;
+  const overview = await overviewResponse;
+  expect(overview.status(), 'actual scoped overview response').toBe(200);
+  const snapshot = (await overview.json()).data;
+  await expect(page.getByTestId('insight-readiness')).toBeVisible();
+  await expect(page.getByTestId('insight-readiness')).toHaveAttribute('data-loading', '0', { timeout: 30000 });
+  await expect(page.getByTestId('insight-readiness')).toHaveAttribute('data-snapshot-id', snapshot.snapshotId);
   expect(snapshot.appliedSystems).toEqual([reference.systemKey]);
   expect(snapshot.coverage.length).toBe(96);
   const tabs = [['diagnosis','智能诊断'], ['accuracy','准确率分析'], ['perf','Agent 性能'],
     ['token','Token 用量'], ['external','外部调用'], ['funnel','业务转化漏斗'], ['satisfaction','用户满意度']];
+  const tabRoots = { diagnosis: 'governed-findings', accuracy: 'accuracy-tab', perf: 'agent-perf-tab',
+    token: 'token-cost-tab', external: 'external-tab', funnel: 'funnel-tab', satisfaction: 'satisfaction-tab' };
   for (const [key, label] of tabs) {
     // The last tabs can be partially clipped by the overflow control at 1280px.
     // Use the visible leading icon/label area, not the potentially clipped center.
@@ -86,6 +101,9 @@ test('R13: native reference, governed window, five pages and seven insight tabs'
     expect(slice.snapshotId).toBe(snapshot.snapshotId);
     expect(slice.appliedSystems).toEqual([reference.systemKey]);
     expect(slice.window).toEqual(snapshot.window);
+    await expect(page.getByTestId(tabRoots[key])).toBeVisible();
+    await expect(page.getByTestId(tabRoots[key])).toHaveAttribute('data-loading', '0', { timeout: 30000 });
+    await expect(page.getByTestId(tabRoots[key])).toHaveAttribute('data-snapshot-id', snapshot.snapshotId);
     await page.screenshot({ path: test.info().outputPath(`insight-${key}.png`), fullPage: true });
     matrix.push({ surface: label, snapshotId: slice.snapshotId, window: slice.window,
       appliedSystems: slice.appliedSystems, scopeUi: 'PASS', businessAttribution: 'WINDOW_AGGREGATE_NOT_SINGLE_SESSION_VALUE' });

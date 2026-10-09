@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.29（2026-10-09：N.28/R-85 Java实际边界日志开工合同；N.26/N.27已验结果保留，日志/全案/生产门不提前签） |
+| 版本 | v1.29（2026-10-09：N.28/R-85 Java执行边界日志限定收口，最终报告/独立复审为准；N.26/N.27保留，不签全量日志/原生并行/全案/生产） |
 | 历史版本说明 | v1.17（2026-09-30 三批：**§D4.1 轨 A 读法更正**（工作流不写 `trace_detail`，改读 `workflow_execution` 与 `workflow_execution_details`；`mode` 恒 0 ⇒ I-7 闸门对轨 A 全量拒收；会话键结构性缺失按 `WAITING_SOURCE`）与 **§D4.2 Studio 后端环境合同**（`SP-A` 前置键、`uv` 无锁文件、`INDEX_MANAGER_TYPE` 默认 `milvus` 陷阱、sqlite 无 `trace_summary` 迁移、登录限流 10 次/60s/IP），权威见 `00` R-42；本机 `preflight` 实测判 `BLOCKED`。v1.16 = §F4 与 §N.2.2/N.2.4/N.2.5 按 `00` R-41 **二分口径**订正空 `systemKey` 语义，并更正对 `55` 的章节指针（实为 §6/§8，非 §5.3）。v1.15 = 新增 §N B1 施工级详设、§L 完成口径基数订正 92→94、OJD-51） |
 | 修订范围 | §N.5–N.10与§N.15：迁移、回滚、完整查询链、L-1/3/6e与进度；L-8～10落实到文件、接口、状态流、施工任务与验收断言；§N.15记录Studio Track A实测和未闭合门，不代表整案验收通过 |
 | 日期 | 2026-10-09 |
@@ -1182,7 +1182,7 @@ JVM旧两轮dump根因落Tomcat通配地址关闭枚举网卡；仅测试资源s
 
 最终限定关闭：真实JSON解析/H2/SQL 5例5F→相关6套66/66，覆盖other-system不泄漏Demo、resource/scope/原属性4来源独立digest、重投与累计baseline/reset、NULL/digest同窗UNAVAILABLE/sql-source-series-cutover及切窗恢复、DELTA系统隔离。无排除backend999/999、186 XML、0skip、package exit0；982基线新增17中本包8/其他作者9，不能全部归本包。独立实际解析器验证other-system/digest64并复审SQL/测试，原P1在此范围关闭。私有digest不作为公开标签；原生RAG、历史污染取证/重建、复合AnyValue版本化canonical与客户Collector另门。N.19早期“系列隔离已补”不能外推所有raw分支或历史窗口，旧判据作废见00 R-84。
 
-## N.28 Java执行边界日志（1009，R-85，开工合同）
+## N.28 Java执行边界日志（1009，R-85，合同及限定收口）
 
 沿[java-native-logs-next](../../../plans/jiuwen-resume-20261004/java-native-logs-next.md)施工裁决与检查单。通用默认关闭、Demo显式开启，当前OTel BOM 1.64.0原依赖不升级；独立有界SDK日志provider，不全局替换/全量Logback抓取。精确默认handler才装饰，旧构造兼容，logs-only也可运行；固定开始/终态正文不包含prompt/completion/异常原文。调用前捕获真实精确请求Span/session/可信task turn，异步不查最近会话，不安全身份整项拒记并明确受限。signal配置优先、HTTP日志路径与trace路径分离、gRPC/HTTP真实传输验证；运行失败不改业务结果，非法配置启动失败且不回显凭据。
 
@@ -1195,3 +1195,15 @@ JVM旧两轮dump根因落Tomcat通配地址关闭枚举网卡；仅测试资源s
 验证判据返修：真实fatJar同时有spec和spec-ext，守卫只算base的数值版本entry，不能删依赖绕过检查。日志H2查询不含event_id，必须用专用非事实读器，事实默认守卫保持；首轮“读器0/后续SQL2等于投递延迟”定性作废，retry1查实默认event_id过滤导致恒0。Collector双出口非原子仍要求有界收敛，但不能用它解释本次读器缺陷。日志API范围字段沿既有data.applied_systems，不误套指标meta包络；未知结构不能OR兜底吞掉。原硬数量、turn/outcome/trace/落库时间与同页撤权断言不降低。
 
 截图小问题：当前本地新增Java Demo页说明写死8090/固定余额模型，不能描述本轮19304/受控openai配置。仅改文案为当前地址/实际启动配置，不动余额业务/输入/跳转；实际HTTP页面断言先红，再Demo全量重包/四SHA/6例及sample0重新取证。旧110155/110356成功保留但不代新Demo终检，最终以专项报告末次补记为准。
+
+1009最终限定收口（替代本节历史“当前执行中/尚无日志PASS/文案待重跑”）：spec58/0skip、app699/7skip、base197/11skip、extension519/5skip、Demo14/0skip，均无排除构建0F0E；实际通过及XML详见[最终验证报告](../../../tests/observability/jiuwen-java-native-logs-20261009.md)。制品/进程守卫16/16、事实与日志读器4/4；新Demo SHA fd12e5c441ef1efaf65804743b9b3f4d0e907bbcb6313ba409e42feb197b40bc，四模块target/安装/nested一致。文案补正后normal111652为6/6/1.3m、sample0 111937为1/1/44.5s。两轮实际源2=库2=API2、事件时间为正且源/API差0ms；同页授撤权403/0/2/撤权403并清旧正文。实际活动取消原始日志4=库4=API4，按两个task turn及可靠trace逐一核CANCELLED/COMPLETED。sample0真实无采样span/Trace404但可靠Replay仍有正文，不补造。
+
+独立复审含真实编译carrier/registrar/time/lifecycle合同、ZIP重算SHA、XML及两轮对账；新证据另存final60件，旧60加README保历史。限定完成的是执行边界日志，不是全量Logback或可靠日志；旧rail原生并发、无活动stream外部取消/INPUT_REQUIRED、callback前崩溃、持续故障、直接日志→session导航、sample0 Trace404 UI点击、原生RAG/目录及150 NOT_RUN/24 BLOCKED仍开放。正式55 PASS不变，不以局部测试自动提升ID。平台无生产增量，本轮不引用前包backend999作新构建；后续平台正式验收须遵守默认时间戳目录。
+
+交接恢复附加问题处理：原normal记录READY但进程0/7，相关端口无监听，既有脚本恢复manual-20261009-150731后READY7/7，四角色登录及原Swarm对账5/5。页面矩阵洞察处首跑FAIL，默认expect.poll 5s未收响应；独立真实页面计时确认同scope概览200、覆盖96、response14088ms、含页面落定15038ms，不是未发请求或改授权失败。补测只将该处改为点击前监听真实scoped response、使用本案其他API既有30s有界等待、要求status200/范围/快照及data-loading=0；七Tab逐页落定再截图，不sleep/吞异常或改生产SLO。首失败保历史，返修复跑前不签矩阵。该计时不证明性能达标，洞察冷请求性能仍待专包。另实测日志REL-001出现batch NullPointerException安全降级WARN，原因未定位，按R11/R12记录待复现/反例整改，不能用拉长等待宣称修复。
+
+矩阵预算一致性追加：retry2完整脚本5/5+矩阵1/1后接受只测oracle增强（readiness/各Tab可见且data-snapshot-id同共享快照），单独重跑先在总览剩余默认5s poll失败。独立真实页面确认native批量200/范围仅native-jiuwen，一次计时3851ms；无证据断言API没发或权限故障。总览的已捕获scoped批量观察也按本案其他API30s功能等待预算，不凭一次时长签性能。保两处5s历史失败；最终版本冻结后重跑，不在运行中改源造成定位歧义。性能/NPE仍OPEN。
+
+交接附测最终执行：真实原Swarm/四角色末次5/5（56.1s），冻结预算与DOM oracle后的matrix-final2-1009为1/1（25.3s）exit0。只签五页面系统范围/真实查询，以及洞察readiness/七Tab可见、加载落定、DOM同snapshot与API同范围/window，pageErrors为空；总览截图仍有加载中的卡片，不签总览全卡内容。诊断截图左侧内容被侧栏遮挡，根因未定，不用toBeVisible签几何/全可读。另7件精选交接证据不混Java日志121件；原失败/错挂点/前版成功皆保历史。验收当轮normal manual150731 READY7/7、Java自有端口均清理；当前状态以报告§7最新补记为准。功能子矩阵不签性能、REL-001根因、完整逐案或生产门。
+
+收尾并发变更与暂停边界：发现非本轮修改的两个启停脚本将隔离手工库改为共享observability/backend/data主库并追加补账号；同时本轮obs-backend/obs-ui退出，旧pointer READY但实际5/7。不覆盖对方修改、不重启、不迁移/合并账号或写主库，需用户确认并发施工/启停归属及共享库是否采纳。本轮证据仍属于旧隔离H2库，不代签共享库变更，脚本的旧复跑方法须先核版本/库合同；保留历史PASS不伪称当前入口可用。R13总览内容未落定/诊断遮挡、R11/R12 NPE与冷性能继续开放。

@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
   为手工验收启动或停止隔离的 Jiuwen 栈，并在结束后保持进程运行。
@@ -253,7 +253,15 @@ if ($env:JIUWEN_NATIVE_CORE_OVERLAY) {
 $durableHome = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable'
 $accountFile = Join-Path $durableHome 'accounts.local.txt'
 New-Item -ItemType Directory -Path $durableHome -Force | Out-Null
-$dbDir = Join-Path $durableHome 'db'
+
+# ★ 2026-10-09 统一观测库（唯一库）：手工栈不再自建一份 tmp/.../db 的库，改为与标准栈
+#   共用 observability/backend/data/observability。
+#   理由：两库并存会把「同一个用户名/口令在 A 栈能登、在 B 栈报用户名或密码错误」变成
+#   长期假故障（2026-10-09 真实踩到：jiuwen-admin 只种在手工库，跑标准栈必然 401，
+#   而后端对所有失败原因统一返回同一句文案，从报错根本看不出是「库不对」）。
+#   仅明文口令文件 accounts.local.txt / ingest.local.txt 仍留在 $durableHome（不进 git）。
+#   ★ 两套栈共用一库时不要同时跑：都会跑迁移/定时任务，同时运行属未验证组合。
+$dbDir = Join-Path $repoRoot 'observability\backend\data'
 New-Item -ItemType Directory -Path $dbDir -Force | Out-Null
 $jdbcPath = ($dbDir -replace '\\', '/') + '/observability'
 $jdbc = "jdbc:h2:file:${jdbcPath};MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE"
@@ -261,11 +269,40 @@ $h2 = Get-ChildItem -Path (Join-Path $env:USERPROFILE '.m2\repository\com\h2data
   Sort-Object FullName -Descending | Select-Object -First 1
 if (-not $h2) { throw '本地 Maven 仓库里没有 H2 jar。先让观测后端成功编译一次。' }
 $dbFile = Join-Path $dbDir 'observability.mv.db'
+
+# 先读回已有明文口令（若文件还在），保证「补账号时不改掉用户已知的旧口令」
+$knownPasswords = @{}
+if (Test-Path -LiteralPath $accountFile) {
+  foreach ($line in (Get-Content -LiteralPath $accountFile)) {
+    $parts = @($line -split '\s+' | Where-Object { $_ -ne '' })
+    if ($parts.Count -ge 3 -and $parts[0] -like 'jiuwen-*') { $knownPasswords[$parts[0]] = $parts[2] }
+  }
+}
+
+# 四条必备账号。库为空 -> bootstrap 建 jiuwen-admin + SQL 补其余三角色（原路径，不动）；
+# 库非空（= 标准栈那个库）-> 缺谁补谁，jiuwen-admin 也必须走 SQL —— 因为
+# SecurityBootstrapInitializer.credentialsIfDatabaseIsEmpty 只对「库为空」生效，
+# 库非空时它根本不会创建管理员，这是统一到一个库之后必须补上的一环。
+$requiredAccounts = @(
+  [pscustomobject]@{ username = 'jiuwen-admin';    role = 'SUPER_ADMIN'; display = 'Jiuwen admin' }
+  [pscustomobject]@{ username = 'jiuwen-operator'; role = 'OPERATOR';    display = 'Jiuwen operator' }
+  [pscustomobject]@{ username = 'jiuwen-viewer';   role = 'VIEWER';      display = 'Jiuwen viewer' }
+  [pscustomobject]@{ username = 'jiuwen-auditor';  role = 'AUDITOR';     display = 'Jiuwen auditor' }
+)
 $existingUsers = 0
+$missingAccounts = @()
 if (Test-Path -LiteralPath $dbFile) {
   $existingUsers = [int](Get-H2Scalar $h2.FullName $jdbc 'SELECT COUNT(*) FROM auth_user')
+  if ($existingUsers -gt 0) {
+    # 逐条探测：Get-H2Scalar 是单值取值，解析多行输出不稳。
+    foreach ($cand in $requiredAccounts) {
+      $hit = [int](Get-H2Scalar $h2.FullName $jdbc "SELECT COUNT(*) FROM auth_user WHERE username='$($cand.username)'")
+      if ($hit -eq 0) { $missingAccounts += $cand }
+    }
+  }
 }
 $seedAccounts = $null
+$skipAdminInSql = $false
 if ($existingUsers -eq 0) {
   $seedAccounts = @(
     [pscustomobject]@{ username = 'jiuwen-admin'; role = 'SUPER_ADMIN'; display = 'Jiuwen admin'; password = (New-ManualPassword) }
@@ -275,12 +312,32 @@ if ($existingUsers -eq 0) {
   )
   $env:OBS_BOOTSTRAP_ADMIN_USERNAME = 'jiuwen-admin'
   $env:OBS_BOOTSTRAP_ADMIN_PASSWORD = $seedAccounts[0].password
-  $early = @('这些账号只存在于本机固定观测库。口令已哈希入库，此文件不进入 git。', '')
-  foreach ($account in $seedAccounts) { $early += "$($account.username)  $($account.role)  $($account.password)" }
+  $skipAdminInSql = $true
+  foreach ($account in $seedAccounts) { $knownPasswords[$account.username] = $account.password }
+  $early = @('这些账号只存在于本机统一观测库。口令已哈希入库，此文件不进入 git。')
+  foreach ($acct in $requiredAccounts) {
+    if ($knownPasswords.ContainsKey($acct.username)) { $early += "$($acct.username)  $($acct.role)  $($knownPasswords[$acct.username])" }
+  }
   $early | Set-Content -LiteralPath $accountFile -Encoding utf8
 } else {
   Remove-Item Env:OBS_BOOTSTRAP_ADMIN_USERNAME -ErrorAction SilentlyContinue
   Remove-Item Env:OBS_BOOTSTRAP_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+  if ($missingAccounts.Count -gt 0) {
+    Write-Host ("[INFO] 统一观测库里缺 {0} 个账号，按 SQL 补齐：{1}" -f $missingAccounts.Count, (($missingAccounts | ForEach-Object { $_.username }) -join ', ')) -ForegroundColor DarkCyan
+    $seedAccounts = @()
+    foreach ($m in $missingAccounts) {
+      $pwd = $null
+      if ($knownPasswords.ContainsKey($m.username)) { $pwd = $knownPasswords[$m.username] }
+      if (-not $pwd) { $pwd = New-ManualPassword }
+      $knownPasswords[$m.username] = $pwd
+      $seedAccounts += [pscustomobject]@{ username = $m.username; role = $m.role; display = $m.display; password = $pwd }
+    }
+    $early = @('这些账号只存在于本机统一观测库。口令已哈希入库，此文件不进入 git。')
+    foreach ($acct in $requiredAccounts) {
+      if ($knownPasswords.ContainsKey($acct.username)) { $early += "$($acct.username)  $($acct.role)  $($knownPasswords[$acct.username])" }
+    }
+    $early | Set-Content -LiteralPath $accountFile -Encoding utf8
+  }
 }
 
 $python = Join-Path $SwarmRoot '.venv/Scripts/python.exe'
@@ -382,7 +439,8 @@ try {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('-- local manual accounts; hashes only') | Out-Null
     foreach ($account in $seedAccounts) {
-      if ($account.username -eq 'jiuwen-admin') { continue }
+      # 仅当「库为空、jiuwen-admin 交给 bootstrap 创建」时跳过；库非空时它必须走 SQL
+      if ($skipAdminInSql -and $account.username -eq 'jiuwen-admin') { continue }
       $hash = (Get-BcryptHash $account.password $crypto $durableHome).Replace("'", "''")
       $lines.Add("INSERT INTO auth_user (username, display_name, password_hash, enabled, must_change_password, failed_attempts, password_changed_at, auth_version, created_at, updated_at, version) SELECT '$($account.username)', '$($account.display)', '$hash', TRUE, FALSE, 0, CURRENT_TIMESTAMP, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0 WHERE NOT EXISTS (SELECT 1 FROM auth_user WHERE username='$($account.username)');") | Out-Null
       $lines.Add("INSERT INTO auth_user_role (user_id, role_id) SELECT u.id, r.id FROM auth_user u JOIN auth_role r ON r.code='$($account.role)' WHERE u.username='$($account.username)' AND NOT EXISTS (SELECT 1 FROM auth_user_role ur WHERE ur.user_id=u.id AND ur.role_id=r.id);") | Out-Null
@@ -390,11 +448,16 @@ try {
     $lines.Add("UPDATE auth_user SET must_change_password=FALSE WHERE username='jiuwen-admin';") | Out-Null
     $lines.Add("INSERT INTO obs_user_system_scope (user_id, system_key, granted_by, created_at) SELECT u.id, s.system_key, 'manual-seed', CURRENT_TIMESTAMP FROM auth_user u JOIN obs_system s ON 1=1 WHERE u.username IN ('jiuwen-operator','jiuwen-viewer','jiuwen-auditor') AND NOT EXISTS (SELECT 1 FROM obs_user_system_scope g WHERE g.user_id=u.id AND g.system_key=s.system_key);") | Out-Null
     $seedSql = Join-Path $durableHome 'seed-accounts.sql'
-    $lines | Set-Content -LiteralPath $seedSql -Encoding utf8
+    # ★ 必须写「无 BOM」UTF-8：H2 RunScript 会把 BOM 当 SQL 首字符并报
+    #   Syntax error in SQL statement "[*]\feff-- ..."（2026-10-09 实际踩到）。
+    #   PS 5.1 的 Set-Content -Encoding utf8 是带 BOM 的，不能用。
+    [System.IO.File]::WriteAllText($seedSql, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
     & java -cp $h2.FullName org.h2.tools.RunScript '-url' $jdbc '-user' 'sa' '-script' $seedSql
     if ($LASTEXITCODE -ne 0) { throw '账号入库失败。' }
-    $publicLines = @('这些账号只存在于本机固定观测库。口令已哈希入库，此文件不进入 git。', '')
-    foreach ($account in $seedAccounts) { $publicLines += "$($account.username)  $($account.role)  $($account.password)" }
+    $publicLines = @('这些账号只存在于本机统一观测库。口令已哈希入库，此文件不进入 git。')
+    foreach ($acct in $requiredAccounts) {
+      if ($knownPasswords.ContainsKey($acct.username)) { $publicLines += "$($acct.username)  $($acct.role)  $($knownPasswords[$acct.username])" }
+    }
     $publicLines | Set-Content -LiteralPath $accountFile -Encoding utf8
   }
 

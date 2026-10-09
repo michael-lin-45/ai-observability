@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 param([switch]$LoginOnly,
   [ValidateSet('normal', 'failure', 'cancel', 'sample0')][string]$Scenario = 'normal')
 $ErrorActionPreference = 'Stop'
@@ -25,7 +25,8 @@ try {
   $env:JIUWENSWARM_DATA_DIR = Join-Path $state.logDir 'native-workspace'
   $env:JIUWENSWARM_ROOT = $env:JIUWENSWARM_DATA_DIR
   $env:BANK_OBS_OUTBOX_PATH = Join-Path $env:JIUWENSWARM_DATA_DIR 'native-outbox.sqlite3'
-  $env:SPRING_DATASOURCE_URL = 'jdbc:h2:file:' + ($repoRoot.Replace('\','/')) + '/tmp/test/jiuwen-manual-durable/db/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'
+  # ★ 2026-10-09 统一观测库：与标准栈共用 observability/backend/data/observability
+  $env:SPRING_DATASOURCE_URL = 'jdbc:h2:file:' + ($repoRoot.Replace('\','/')) + '/observability/backend/data/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'
   $env:JIUWEN_NATIVE_H2_JAR = (Get-ChildItem (Join-Path $env:USERPROFILE '.m2/repository/com/h2database/h2') -Recurse -Filter 'h2-*.jar' | Sort-Object FullName -Descending | Select-Object -First 1).FullName
   $env:JIUWEN_NATIVE_EVIDENCE_DIR = Join-Path $state.logDir ('browser-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
   New-Item -ItemType Directory -Path $env:JIUWEN_NATIVE_EVIDENCE_DIR -Force | Out-Null

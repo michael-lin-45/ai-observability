@@ -1,5 +1,13 @@
 # openJiuwen 七仓 AI 业务可观测整合测试用例
 
+1009交接子判据末次限定通过：原Swarm/四角色5/5（56.1s）、matrix-final2-1009为1/1（25.3s）exit0，readiness与各Tab可见、data-loading=0、DOM snapshotId及API范围/window同值。依报告§7和另7件交接证据，不由本子矩阵提升正式ID，性能/REL-001异常仍未签。
+
+R13总览scoped batch观察采用本案30s有界功能等待（不sleep），最后仍要求真实UI查询200/授权范围同值；readiness及七Tab均可见且DOM data-snapshot-id等于共享snapshotId。前版5s首FAIL/不实诊断挂点失败均保留，最终新增oracle必须重跑后才可签，不由等待预算放大性能准出。
+
+1009交接矩阵同ID补测：点击洞察前建立systemKey=native-jiuwen的真实overview监听（30s有界，沿本案其他API预算），响应必须200/96项且scope匹配；共享快照与七Tab各自data-loading归0才截图，同snapshot/window仍严格一致，不让标题/Tab选中或API200冒充内容落定。5s首FAIL保历史，计时14088ms仅证明迟到实际200，不是性能PASS或REL-001 NPE修复。
+
+1009最新N.28子检查已限定完成，以[最终日志报告](jiuwen-java-native-logs-20261009.md)及72 v1.29/R-85为准：默认关、固定正文/拒记不安全身份、真实传输、可信内部carrier、保构造registrar/null及pristine生命周期、四模块缺/旧制品拒绝、spec-ext共存、无event_id日志读器与事实原守卫、既有data.applied_systems均补反例。页面文案真实HTTP RED1F→Demo14重包；新入口111652六例/sample0 111937一例均通过，两轮源/库/API各2、源时间正且差0ms、同页撤权清旧；取消两turn各2且CANCELLED/COMPLETED对应原可靠trace。下方“执行中/待复验”保历史。OJ-LOG-03直接日志→session导航、sample0 Trace404 UI点击及原生同时活动Task仍未签；不增正式ID或由这些子检查扣150 NOT_RUN/24 BLOCKED。
+
 N.28独立返修补测：同sid桥A被B覆盖/退休不改变A的可信载体；没有载体而只有共享桥则无trace。服务端MVC/A2A引用守恒，客户端JSON/metadata不能指定载体且JSON输出/toString不暴露。取消源/fact/log各按turn和对应trace、CANCELLED/COMPLETED逐一核，不只总数。Collector/DB双出口最终有界收敛后逐字段对账、源event time必须为正且API落库时间同毫秒；flush不当ACK。原registrar引用与null不替换；真实start/hosted prepare后装饰启动拒绝，不偷Runner所有权。四模块SHA缺失/旧版本均拒绝，extension不能冒充base。撤权后同一页面清旧日志若未实测保持未验。
 
 1009 Java日志包子断言（72 N.28/R-85，执行中）：默认关闭无provider/出口；开启实际query/SSE均开始+唯一终态，raw取消字样不转CANCELLED；失败/取消不泄漏异常/PII。精确Span捕获、同session不同task及异步外来Span不串；无精确Span保缺源。真实HTTP/gRPC路径/headers/flush关闭、错误端点/网络故障不改业务，非法配置无凭据回显。Demo→Collector→平台logs的session/turn/trace/resource一致，日志页及关联导航/非授权过滤分验证；不以构造日志或合成平台摄入代签。
@@ -44,7 +52,7 @@ R-81沿OJ-METRIC/TC-FP/KEY原ID：资源/点的arrayValue、kvlistValue、bytesV
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.24（2026-10-09，72 v1.28 N.26/N.27、R-83/R-84限定结果及终检指针；日志/全案/生产门不代签，不新增正式ID） |
+| 版本 | v1.25（2026-10-09，72 v1.29 N.28/R-85执行边界日志限定完成；保N.26/N.27，不签全量日志/并行/全案/生产，不新增正式ID） |
 | 历史版本说明 | v1.14（2026-09-30 按 `00` **R-42** 返工第十一节 `SP-D`、`SP-E`、`SP-F`、`SP-G` 判据：低码**工作流轨**数据源由 `trace_detail` 改指 `workflow_execution` 加 `workflow_execution_details`、轨 A `mode` 恒 0（I-7 全量拒收）与会话键缺失（会话回放 `WAITING_SOURCE`）写入判据、sqlite schema fingerprint 表集合按轨别分别采集；**未增删用例 ID、未改任何 ID 编号**，`SP-*` 仍是检查点、不计入专项基数，基数实测仍 **94 条 / 15 组**） |
 | 日期 | 2026-10-09 |
 | 状态 | N.25协议/app制品及原Demo3/3限定通过，可靠取消/Task粒度/日志与退出超时仍待；N.24拒收和原生指标保持，通用类型/独立审核不关。OJ94/T0135共55 PASS、150 NOT_RUN、24 BLOCKED，SP8仅8 BACKEND_PROBE_PASS；生产门仍OPEN，不改变正式ID基数。 |

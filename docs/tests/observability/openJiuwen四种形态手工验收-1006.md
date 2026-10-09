@@ -1,6 +1,14 @@
 # OpenJiuwen 四种形态：手工验收步骤（2026-10-06）
 
-## 1009 当前入口与验证增量（覆盖下方旧状态）
+## 1009 Java日志包最新增量
+
+**当前先不要重跑启停：** 他方将标准/手工脚本改共用主库与补账号，未经本轮验证；验收后平台前后端退出，旧pointer READY实际5/7。先确认启停归属/库合同再操作，不把以下历史READY/旧隔离库账号验证代签主库，勿按旧命令直接改主库。本轮保所有源码修改/证据，不覆盖他方工作。五页只验范围/查询、洞察七Tab加载与同快照；总览全卡内容/诊断遮挡仍须补验。
+
+中断后的当前交接栈为manual-20261009-150731（READY7/7），始终以manual-current.json实时身份为准。原Swarm及四角色末次5/5，五页面/七Tab最终1/1；报告§7记首次5s等待失败和真实计时、最后可见/DOM同快照复验。洞察首次14s与REL-001降级WARN是性能/查询待整改，不能从功能通过推为性能或指标质量正常。
+
+N.28/R-85执行边界日志已限定验：新原入口111652六例、sample0 111937一例；下方“logs仍0”是前包历史。准备、完整install/repack与运行命令见[日志验证报告§6](jiuwen-java-native-logs-20261009.md)。复跑用verify-jiuwen-java-demo.ps1的ActiveCancellation/CaptureLogs及另一轮CaptureLogs/SampleZero，自动真实打开当前本地Demo页，不称官方上游Java前端；四模块SHA先拒旧包。runner自有19304/19312/19321/19323结束清理，正常18766/18767/19091不停止；勿同时操作这些验收端口。通用日志仍默认关，仅Demo显式开，sample0真实Trace404/可靠Replay有正文不造span；不代签直接日志跳session、原生并行/崩溃或生产门。账号/token仍只读ignored本机文件，不贴聊天。
+
+## 1009 原取消包入口增量（历史；当前交接以最新增量及指针为准）
 
 本机无需重装。normal当前为manual-20261009-021116，始终以tmp/test/jiuwen-task6/manual-current.json指针为准；18766/obs/平台与18767原Swarm界面保持运行。新backend原Swarm正常+四角色5/5、五页七Tab1/1。账号只从本机ignored文件读取，不发聊天或入库。
 

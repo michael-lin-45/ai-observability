@@ -1,5 +1,13 @@
 # openJiuwen 七仓 AI 业务可观测整合测试方案
 
+1009交接附测限定结果：末次原Swarm/四角色5/5（56.1s），冻结预算与可见/DOM同快照oracle的matrix-final2-1009为1/1（25.3s）exit0，只签五页系统范围/真实查询、洞察readiness与七Tab落定/同snapshot/window；总览全卡加载与诊断遮挡保持R13待验。旧失败保留；报告§7及另7件交接证据为准。不是性能、REL-001 NPE根因或完整逐案通过，55/150/24不动。收尾他方切共享库/停平台进程，当前实际5/7，不使用新脚本写主库或把历史PASS签共享库；待用户确认启停归属/库合同。
+
+R13同案预算统一：总览已捕获的native scoped batch观察也限定30s，真实诊断一次200/3851ms、范围正确；不能以default5s未收包直接说后端没有请求。readiness及七Tab必须可见，DOM data-snapshot-id同共享快照，不由API成功代可见内容；冻结末次源码复跑，功能通过不签性能/NPE。
+
+1009交接附测合同：原Swarm/四角色5/5后五页七Tab矩阵首FAIL，洞察默认5s未收响应；真实页面计时概览200/14088ms、96项且随后落定。按72 N.28补测，监听scoped真实响应30s有界等待并强制页面data-loading=0，七Tab落定/同快照/范围/窗口再截图，不放宽语义、状态或性能SLO。首失败保留、修后完整矩阵复跑前不签；REL-001 NPE WARN与冷快照性能按R11/R12另追。
+
+1009最新N.28限定收口：按72 v1.29/R-85完成行为RED、真实传输/隐私/carrier/装饰兼容性返修及模块无排除构建。spec58、app699、base197、extension519、Demo14均0F0E，skip分别0/7/11/5/0；四模块SHA/守卫16及读器4通过。文案补正后的真实入口111652六例、sample0 111937一例通过，源/SQL/API各2、时间0ms、同页撤权清旧；活动取消按两turn原始日志各2核trace/outcome。最终报告及方法见[Java日志报告](jiuwen-java-native-logs-20261009.md)。下方“执行中/日志另验”是历史状态；范围仍非全量日志、原生并行、崩溃可靠送达、客户/生产或整案。正式94/135/SP8基数和55/150/24判定不动，平台无生产增量不冒领旧backend999为本轮默认新目录验收。
+
 1009 Java日志包子检查（72 N.28/R-85，执行中）：真实默认handler内存SDK RED覆盖开关、normal/failure/cancel、custom及捕获上下文；HTTP/gRPC真实loopback验证signal/common优先级、端点/headers、失败与有界退出；隐私正文固定/不安全身份拒记。保原构造registrar及null、拒绝already-started/hosted默认handler；runtime载体反伪造/JSON排除。完整模块回归/四模块重包SHA后，Demo真实入口→Collector→持久logs→认证API/日志页/Trace/Replay/ACL，缺Trace不补造。沿原OJ-LOG/JAVA/E2E ID，不增号、不由局部通过改变150 NOT_RUN/24 BLOCKED。
 
 1009限定执行更新（优先于下方历史未验状态）：以72 v1.28 N.26/N.27、00 R-83/R-84及[可靠取消报告](jiuwen-java-reliable-cancel-20261009.md)为准。实际活动取消→SQLite SENT→平台SESSION_CANCELLED/可信task turn、迟到保护及同session先后两个task隔离已验；原Demo5例最终制品轮次只取报告§5。app696/7skip、extension487/5skip（恢复S-21）、backend999/0skip、Demo14/0skip，无排除全量exit0；跳过不计通过。原Swarm/四角色5/5与五页七Tab1/1为新backend限定复验。独立整包/专项审查返修已覆盖取消与raw RAG已验缺陷，未签生产。正式55 PASS/150 NOT_RUN/24 BLOCKED及SP8后端不改。
@@ -42,7 +50,7 @@ R19-OTLP接续按72 N.24/00 R-81：实际JSON复合AnyValue/非空scope属性/�
 
 | 项 | 值 |
 |---|---|
-| 版本 | v1.24（2026-10-09，72 v1.28 N.26/N.27、R-83/R-84限定结果及终检指针；日志/全案/生产门不代签，不新增正式ID） |
+| 版本 | v1.25（2026-10-09，72 v1.29 N.28/R-85执行边界日志限定完成；保N.26/N.27，不签全量日志/并行/全案/生产，不新增正式ID） |
 | 历史版本说明 | v1.14（2026-09-30 按 `00` **R-42** 返工 Studio 一期后端轨 A 探针口径：源表按轨别分列（工作流轨读 `workflow_execution` 加 `workflow_execution_details`，**不读 `trace_detail`**）、轨 A `mode` 恒 0 被 I-7 全量拒收、工作流轨会话回放为 `WAITING_SOURCE`、sqlite schema fingerprint 表集合按轨别采集；**未增删用例 ID 与检查点**，专项基数仍 94 条、探针仍 8 个检查点） |
 | 日期 | 2026-10-09 |
 | 状态 | N.25 Java协议/app制品及原Demo3/3限定通过，可靠取消/Task精确边界/日志及退出超时仍OPEN；N.24拒收子包及原生指标保持，R19通用类型与独立审核不关。OJ94/T0135共55 PASS、150 NOT_RUN、24 BLOCKED；SP8仅8 BACKEND_PROBE_PASS，生产DB/身份ACL/query/UI不签，旧状态保历史。 |
