@@ -14,6 +14,8 @@ public interface SessionFactEventRepository extends JpaRepository<SessionFactEve
 
     List<SessionFactEvent> findBySessionIdOrderBySequenceNoAsc(String sessionId);
 
+    List<SessionFactEvent> findByTraceIdAndSystemKey(String traceId, String systemKey);
+
     List<SessionFactEvent> findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
             String systemKey,
             String producer,

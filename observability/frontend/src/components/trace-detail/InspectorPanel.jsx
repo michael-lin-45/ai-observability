@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
-import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo } from './tvdModel';
+import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo, displayDuration } from './tvdModel';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { maskSensitiveText } from '../../utils/observabilityView';
 import { formatCalendarDateTime } from '../../utils/time';
@@ -92,13 +92,14 @@ export default function InspectorPanel({
           {shown.name}
         </div>
         <div className="tvd-dmeta" data-testid="tvd-dmeta">
+          <span className="tvd-tag" data-testid="tvd-span-id">{shown.id}</span>
           <span className={`tvd-chip ${chip.cls}`}>
             <span dangerouslySetInnerHTML={ic('check')} />
             {chip.label}
           </span>
           <span className="tvd-tag">
             <span dangerouslySetInnerHTML={ic('clock')} />
-            {fmtD(isOverview && wall ? wall.durationMs : shown.d)}
+            {fmtD(isOverview && wall ? wall.durationMs : displayDuration(shown, tvd))}
           </span>
           {shown.clockSkewReason && (
             <span
@@ -163,7 +164,7 @@ export default function InspectorPanel({
           ))}
           {curRound > 0 && roundMembers[curRound - 1] && (
             <span className="tvd-rsum">
-              #{curRound} · {fmtD(roundMembers[curRound - 1].d)} · 起点 +{fmtD(roundMembers[curRound - 1].s || 0)}
+              #{curRound} · {fmtD(displayDuration(roundMembers[curRound - 1], tvd))} · 起点 +{fmtD(roundMembers[curRound - 1].s || 0)}
             </span>
           )}
         </div>
@@ -298,7 +299,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
             </div>
             <div className="tvd-stat">
               <div className="k">生成时长</div>
-              <div className="v">{fmtD(span.d)}</div>
+              <div className="v">{fmtD(displayDuration(span, tvd))}</div>
             </div>
           </div>
         </div>
@@ -482,6 +483,7 @@ function CopyButton({ text, label = '复制' }) {
 
 /** 用量·时延页签：时间分解条 + Token 用量表。墙钟已在概览对象头，这里不再重复。 */
 function MetricsTab({ tvd, span, isOverview, childrenList }) {
+  const negative = displayDuration(span, tvd) < 0;
   const selfMs = selfDuration(span, childrenList);
   const childSum = Math.max(0, span.d - selfMs);
   const total = Math.max(1, span.d);
@@ -494,13 +496,15 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
   return (
     <div className="tvd-sec" data-testid="tvd-tab-mt">
       <div className="tvd-sect">时间分解</div>
-      <div className="tvd-tbreak" data-testid="tvd-tbreak">
+      {!negative && <div className="tvd-tbreak" data-testid="tvd-tbreak">
         <i style={{ width: `${(selfMs / total) * 100}%`, background: k.c }} title={`自身执行 ${fmtD(selfMs)}`} />
         <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={`子级调用 ${fmtD(childSum)}`} />
-      </div>
+      </div>}
       <span style={{ fontFamily: 'var(--tvd-font-mono)', fontSize: 11.5, color: 'rgba(0,0,0,.55)' }} data-testid="tvd-tbreak-text">
-        {isOverview ? '' : `起点偏移 +${fmtD(span.s || 0)}（相对 Trace 起点，不计入本段时长）｜ `}
-        自身 <b style={{ color: k.c }}>{fmtD(selfMs)}</b> ｜ 子级 {fmtD(childSum)}
+        {negative ? `时钟偏移：原始时长 ${fmtD(displayDuration(span, tvd))}，时间分解不可用` : <>
+          {isOverview ? '' : `起点偏移 +${fmtD(span.s || 0)}（相对 Trace 起点，不计入本段时长）｜ `}
+          自身 <b style={{ color: k.c }}>{fmtD(selfMs)}</b> ｜ 子级 {fmtD(childSum)}
+        </>}
       </span>
 
       <div style={{ marginTop: 14 }}>
@@ -640,7 +644,7 @@ function EventsTab({ span, tvd }) {
     events.push({ t: (span.s || 0) + span.ttft, kind: 'FIRST_CHUNK', text: `模型首 token · ${fmtD(span.ttft)}` });
   }
   if (span.err) events.push({ t: (span.s || 0) + span.d, kind: 'ERROR', text: 'Span 异常结束' });
-  events.push({ t: (span.s || 0) + span.d, kind: 'END', text: `Span 结束 · 时长 ${fmtD(span.d)}` });
+  events.push({ t: (span.s || 0) + (span.rawDurationMs ?? span.d), kind: 'END', text: `Span 结束 · 时长 ${fmtD(span.rawDurationMs ?? span.d)}` });
   events.sort((a, b) => a.t - b.t);
 
   return (

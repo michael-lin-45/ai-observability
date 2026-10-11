@@ -36,6 +36,55 @@ class MetricQueryAdapterContractTest {
     private MetricFactRepository repository;
 
     @Test
+    void firstLongLivedCumulativeSampleWithoutBaselineIsNoDataNotAnException() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        // Worker-thread writes in the existing concurrency case commit outside
+        // this test's rollback transaction. Use a dedicated identity, rather
+        // than allowing that case's counter to become this case's baseline.
+        String system = "contract-sparse-baseline";
+        MetricObservation first = counterObservation(POINT_TIME.minusSeconds(3600), POINT_TIME, 100.0)
+                .withSystemKey(system);
+        assertThat(sql.ingest(first)).isEqualTo(MetricIngestResult.INSERTED);
+        MetricQuery target = new MetricQuery("RUN-011", "gen_ai.client.token.usage",
+                POINT_TIME, POINT_TIME, "1m",
+                Map.of("gen_ai.token.type", "input", "model", "bank-model-v1"))
+                .withGrantedSystemKeys(List.of(system));
+
+        MetricQueryResult result = sql.query(target);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
+    void rel001SparseCumulativeBaselineDoesNotInventPeakOrLoseNextDelta() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        String name = catalog.describe("REL-016").canonicalName();
+        Instant epoch = POINT_TIME.minusSeconds(3600);
+        for (int i = 0; i < 2; i++) {
+            Instant at = POINT_TIME.plusSeconds(i * 60);
+            sql.ingest(MetricObservation.createRaw("REL-016", name, epoch, at, "raw",
+                    100.0 + 30.0 * i, null, null, null, null, null, List.of(), List.of(), Map.of(),
+                    MetricInstrument.COUNTER, MetricAggregationTemporality.CUMULATIVE,
+                    "otlp", MetricDataStatus.FRESH, at).withSystemKey("native-jiuwen"));
+        }
+        RecordingRuleDerivedQuery derived = new RecordingRuleDerivedQuery(catalog, new DerivedMetricEvaluator());
+        MetricQuery target = catalog.governQuery("REL-001", null, POINT_TIME,
+                POINT_TIME.plusSeconds(300), "5m", Map.of())
+                .withGrantedSystemKeys(List.of("native-jiuwen"));
+
+        MetricQueryResult result = derived.evaluate(target, sql::query);
+
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.timestamp()).isEqualTo(POINT_TIME.plusSeconds(300));
+            assertThat(point.value()).isEqualTo(0.5);
+        });
+    }
+
+    @Test
     void prometheusAndSqlExposeTheSameGovernedMetricContract() {
         SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
                 repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));

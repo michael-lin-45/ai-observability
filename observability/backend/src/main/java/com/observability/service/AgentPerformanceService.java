@@ -52,8 +52,8 @@ public class AgentPerformanceService {
         requireScope(scope); return getPerformanceInternal(from,to,dimension,scope);
     }
     private Map<String,Object> getPerformanceInternal(Instant from,Instant to,String dimension,com.observability.security.SystemQueryScope scope) {
-        if (from == null) from = Instant.now().minusSeconds(86400);
         if (to == null) to = Instant.now();
+        if (from == null) from = to.minusSeconds(86400);
         if (dimension == null || dimension.isBlank()) dimension = "agent";
 
         Aggregates agg = computeAggregates(from, to,scope);
@@ -81,8 +81,8 @@ public class AgentPerformanceService {
         result.put("ttft",Map.of()); result.put("tpot",Map.of()); result.put("unavailable_fields",List.of("ttft","tpot")); return result;
     }
     private Map<String,Object> getBoxplotInternal(Instant from,Instant to,String dimension,com.observability.security.SystemQueryScope scope) {
-        if (from == null) from = Instant.now().minusSeconds(86400);
         if (to == null) to = Instant.now();
+        if (from == null) from = to.minusSeconds(86400);
         if (dimension == null || dimension.isBlank()) dimension = "agent";
 
         Aggregates agg = computeAggregates(from, to,scope);
@@ -102,8 +102,8 @@ public class AgentPerformanceService {
         requireScope(scope); return getScatterInternal(from,to,dimension,scope);
     }
     private Map<String,Object> getScatterInternal(Instant from,Instant to,String dimension,com.observability.security.SystemQueryScope scope) {
-        if (from == null) from = Instant.now().minusSeconds(86400);
         if (to == null) to = Instant.now();
+        if (from == null) from = to.minusSeconds(86400);
         if (dimension == null || dimension.isBlank()) dimension = "agent";
 
         Aggregates agg = computeAggregates(from, to,scope);

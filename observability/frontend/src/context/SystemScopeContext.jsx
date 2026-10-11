@@ -74,6 +74,12 @@ export function advanceScope(prev, user) {
 export function SystemScopeProvider({ children }) {
   const auth = useOptionalAuth();
   const user = auth?.user ?? null;
+  // Callback identity must survive a content-identical me refresh, but the
+  // callback must still consume the current account/auth implementation.
+  const authRef = useRef(auth);
+  const userRef = useRef(user);
+  authRef.current = auth;
+  userRef.current = user;
 
   const [state, setState] = useState(() => advanceScope(EMPTY_SCOPE, user));
   // Do not render old scope for one commit while waiting for a passive effect to consume new me.
@@ -122,9 +128,10 @@ export function SystemScopeProvider({ children }) {
 
   /** 授权撤销/窗口聚焦时对账：拉新 me，由 effect 重新推导范围与 generation。 */
   const refreshScope = useCallback(async () => {
-    if (typeof auth?.refreshMe === 'function') {
+    const currentAuth = authRef.current;
+    if (typeof currentAuth?.refreshMe === 'function') {
       if (!refreshInFlight.current) {
-        refreshInFlight.current = Promise.resolve(auth.refreshMe()).then((nextUser) => {
+        refreshInFlight.current = Promise.resolve(currentAuth.refreshMe()).then((nextUser) => {
           if (!nextUser) return snapshotRef.current;
           const next = advanceScope(snapshotRef.current, nextUser);
           snapshotRef.current = next;
@@ -138,12 +145,12 @@ export function SystemScopeProvider({ children }) {
       return refreshInFlight.current;
     }
     // 隔离组件测试的 legacy 主体没有 refreshMe：直接按当前主体重算一次。
-    const next = advanceScope(snapshotRef.current, user);
+    const next = advanceScope(snapshotRef.current, userRef.current);
     snapshotRef.current = next;
     stateRef.current = next;
     setState(next);
     return next;
-  }, [auth, user]);
+  }, []);
 
   useEffect(() => {
     if (!user || typeof window === 'undefined') return undefined;

@@ -41,6 +41,12 @@ public class GraphTopology {
     @Column(name = "captured_at", nullable = false)
     private Instant capturedAt;
 
+    @Column(name = "content_hash", length = 64)
+    private String contentHash;
+
+    @Column(name = "dify_workflow_version", length = 64)
+    private String difyWorkflowVersion;
+
     public Long getId() { return id; }
     public String getSystemKey() { return systemKey; }
     public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
@@ -54,4 +60,8 @@ public class GraphTopology {
     public void setRevision(long revision) { this.revision = revision; }
     public Instant getCapturedAt() { return capturedAt; }
     public void setCapturedAt(Instant capturedAt) { this.capturedAt = capturedAt; }
+    public String getContentHash() { return contentHash; }
+    public void setContentHash(String contentHash) { this.contentHash = contentHash; }
+    public String getDifyWorkflowVersion() { return difyWorkflowVersion; }
+    public void setDifyWorkflowVersion(String difyWorkflowVersion) { this.difyWorkflowVersion = difyWorkflowVersion; }
 }

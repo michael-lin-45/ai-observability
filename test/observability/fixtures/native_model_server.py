@@ -24,6 +24,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.control_event = threading.Event()
             with self.model_audit_lock:
                 self.server.observed_models = set()
+                self.server.model_request_count = 0
         if self.path == '/release':
             control = getattr(self.server, 'control_event', None)
             if control is not None:
@@ -33,9 +34,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         with self.model_audit_lock:
             observed_models = sorted(getattr(self.server, 'observed_models', set()))
+            model_request_count = getattr(self.server, 'model_request_count', 0)
         self.wfile.write(json.dumps({'fixture': 'native-local-model', 'status': 'UP',
             'scenario': self.fixture_scenario, 'model_started': bool(getattr(self.server, 'model_started', False)),
-            'observed_models': observed_models}).encode())
+            'observed_models': observed_models, 'model_request_count': model_request_count}).encode())
 
     def do_POST(self):
         length = int(self.headers.get('Content-Length', '0'))
@@ -66,6 +68,8 @@ class Handler(BaseHTTPRequestHandler):
             if not hasattr(self.server, 'control_event'):
                 self.server.control_event = threading.Event()
             self.server.model_started = True
+            with self.model_audit_lock:
+                self.server.model_request_count = getattr(self.server, 'model_request_count', 0) + 1
             if not self.server.control_event.wait(timeout=60):
                 self.send_error(504, 'Local controlled dependency was not released')
                 return

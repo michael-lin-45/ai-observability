@@ -1,6 +1,7 @@
 package com.observability.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.*;
 import com.observability.model.Session;
@@ -56,6 +57,14 @@ public class TraceQueryService {
     private final SessionTurnRepository sessionTurnRepository;
     @Autowired(required=false)
     private com.observability.ingest.SystemDirectory systemDirectory;
+    @Autowired(required = false)
+    private com.observability.ingest.GraphRunBindingRepository graphRunBindings;
+    @Autowired(required = false)
+    private com.observability.ingest.GraphRunExecutionRepository graphRunExecutions;
+    @Autowired(required = false)
+    private com.observability.ingest.GraphTopologyRepository graphTopologies;
+    @Autowired(required = false)
+    private com.observability.session.SessionFactEventRepository sessionFactEvents;
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -411,16 +420,28 @@ public class TraceQueryService {
      *
      * <p>★ 刻意保持<strong>包级可见</strong>：web 层拿不到它，只能通过
      * {@link #findTraceDetailForRead} 取详情，避免「先投影再忘记鉴权」的旁路。
-     * 未知 traceId 仍返回空 {@code TraceDetailVO(traceId, [], 0, "unknown")}，
+     * 未知 traceId 仍返回空详情及不可用耗时，
      * 该兜底只服务于同包内的投影测试，不构成 HTTP 响应路径。
      */
     TraceDetailVO getTraceDetail(String traceId) {
         return assembleTraceDetail(traceId, spanRepository.findByTraceIdOrderByStartTimeAsc(traceId));
     }
 
+    private static boolean hasValidDuration(SpanEntity span) {
+        return (span.getClockSkewReason() == null || span.getClockSkewReason().isBlank())
+                && span.getDurationMs() != null && span.getDurationMs() >= 0
+                && (span.getStartTime() == null || span.getEndTime() == null
+                    || !span.getEndTime().isBefore(span.getStartTime()));
+    }
+
+    private static boolean hasNoParent(SpanEntity span) {
+        String parent = span.getParentSpanId();
+        return parent == null || parent.isBlank() || parent.chars().allMatch(c -> c == '0');
+    }
+
     private TraceDetailVO assembleTraceDetail(String traceId, List<SpanEntity> spans) {
         if (spans.isEmpty()) {
-            return new TraceDetailVO(traceId, List.of(), 0L, "unknown");
+            return new TraceDetailVO(traceId, List.of(), null, "unknown");
         }
 
         // 归一化「畸大」span 时长（上游 Core OTel 偶发上报 ~1000x 畸大值），
@@ -440,31 +461,41 @@ public class TraceQueryService {
         SpanEntity lastSpan = chainSpans.get(chainSpans.size() - 1);
         // Compute duration from the first to last business span in the chain
         // (not the HTTP root span, which may have stale timestamps)
-        long chainStartMs = 0;
-        long chainEndMs = 0;
+        Long chainStartMs = null;
+        Long chainEndMs = null;
         for (var s : chainSpans) {
+            if (!hasValidDuration(s) || s.getStartTime() == null || s.getEndTime() == null) continue;
             String opName = s.getOperationName();
             if (opName == null) continue;
             // Only consider business spans for duration calculation
             if (opName.startsWith("L0:") || opName.startsWith("L1") || opName.startsWith("L2:") || opName.startsWith("llm:")) {
                 if (s.getStartTime() != null) {
                     long start = s.getStartTime().toEpochMilli();
-                    if (chainStartMs == 0 || start < chainStartMs) chainStartMs = start;
+                    if (chainStartMs == null || start < chainStartMs) chainStartMs = start;
                 }
                 if (s.getEndTime() != null) {
                     long end = s.getEndTime().toEpochMilli();
-                    if (end > chainEndMs) chainEndMs = end;
+                    if (chainEndMs == null || end > chainEndMs) chainEndMs = end;
                 }
             }
         }
         // E2E 总耗时 = HTTP 根 span 时长（与列表 durationMs 一致），业务链时长作为兜底
-        long totalDurationMs = (firstSpan.getDurationMs() != null && firstSpan.getDurationMs() > 0)
-                ? firstSpan.getDurationMs()
-                : ((chainStartMs > 0 && chainEndMs > chainStartMs) ? chainEndMs - chainStartMs : 0);
+        SpanEntity measuredRoot = chainSpans.stream().filter(TraceQueryService::hasNoParent).findFirst().orElse(null);
+        boolean rootDurationAvailable = measuredRoot != null && hasValidDuration(measuredRoot);
+        Long totalDurationMs = rootDurationAvailable
+                ? measuredRoot.getDurationMs()
+                : ((chainStartMs != null && chainEndMs != null && chainEndMs >= chainStartMs)
+                    ? chainEndMs - chainStartMs : null);
 
         String rootService = firstSpan.getServiceName() != null ? firstSpan.getServiceName() : "unknown";
 
         TraceDetailVO vo = new TraceDetailVO(traceId, spanTree, totalDurationMs, rootService);
+        vo.setDurationStatus(totalDurationMs == null ? "UNAVAILABLE" : "AVAILABLE");
+        vo.setDurationReason(totalDurationMs != null
+                ? (rootDurationAvailable ? "ROOT_DURATION" : "BUSINESS_ENVELOPE")
+                : (chainSpans.stream().anyMatch(s -> s.getClockSkewReason() != null && !s.getClockSkewReason().isBlank()
+                        || s.getDurationMs() != null && s.getDurationMs() < 0) ? "CLOCK_SKEW" : "WAITING_SOURCE"));
+        vo.setCollectedSpans(buildCollectedSpans(spans));
         List<String> actualSystems = systemKeysOf(spans).stream().sorted().toList();
         vo.setSystemKeys(actualSystems);
         vo.setSystemKey(actualSystems.size() == 1 ? actualSystems.get(0) : null);
@@ -659,15 +690,8 @@ public class TraceQueryService {
         vo.setTraceStartEpochMs(traceStartMs);
         vo.setE2eFirstMs(computeE2eFirstMs(spans, traceStartMs));
 
-        // ── 图定义快照（0906 P1-2）：取 GRAPH_RUN span 的 graph.definition 属性透传给前端 ──
-        for (var s : spans) {
-            Map<String, String> spanAttrs = parseAttributes(s.getAttributes());
-            String def = spanAttrs.get("graph.definition");
-            if (def != null && !def.isBlank()) {
-                vo.setGraphDefinition(def);
-                break;
-            }
-        }
+        // 内联快照：跳过非法 JSON、重复节点 id 和身份不一致的定义，取第一份匹配的。
+        vo.setGraphDefinition(selectInlineGraphDefinition(spans));
 
         // ── 重路由 (reRoute) 检测 ──
         // 新流量：routing.reroute_count > 0（整轮共用一个 L0-DomainRouter）。
@@ -699,7 +723,53 @@ public class TraceQueryService {
             vo.setReRoutePath(buildFullAgentChain(spans));
         }
 
+        attachBusinessRuns(vo, spans);
         return vo;
+    }
+
+    private void attachBusinessRuns(TraceDetailVO vo, List<SpanEntity> spans) {
+        if (graphRunBindings == null || graphRunExecutions == null || vo.getSystemKey() == null) {
+            return;
+        }
+        java.util.LinkedHashSet<String> runIds = new java.util.LinkedHashSet<>();
+        for (SpanEntity span : spans) {
+            if (!vo.getSystemKey().equals(span.getSystemKey())) {
+                continue;
+            }
+            String runId = parseAttributes(span.getAttributes()).get("graph.run.id");
+            if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) {
+                runIds.add(runId);
+            }
+        }
+        if (sessionFactEvents != null) {
+            for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), vo.getSystemKey())) {
+                String runId = event.getGraphRunId();
+                if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) {
+                    runIds.add(runId);
+                }
+            }
+        }
+        java.util.List<BusinessRunVO> runs = new java.util.ArrayList<>();
+        for (String runId : runIds) {
+            var binding = graphRunBindings.findBySystemKeyAndRunId(vo.getSystemKey(), runId);
+            if (binding.isEmpty()) {
+                continue;
+            }
+            String definitionJson = null;
+            if (graphTopologies != null) {
+                definitionJson = graphTopologies
+                        .findBySystemKeyAndGraphIdAndContentHash(
+                                binding.get().getSystemKey(), binding.get().getGraphId(), binding.get().getContentHash())
+                        .map(com.observability.ingest.GraphTopology::getDefinitionJson)
+                        .orElse(null);
+            }
+            runs.add(com.observability.ingest.BusinessRunAssembler.external(
+                    binding.get(),
+                    definitionJson,
+                    graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(vo.getSystemKey(), runId),
+                    objectMapper));
+        }
+        vo.setBusinessRuns(runs);
     }
 
     private Long computeE2eFirstMs(List<SpanEntity> spans, long traceStartMs) {
@@ -1268,21 +1338,108 @@ public class TraceQueryService {
 
         List<SpanNodeVO> tree = new ArrayList<>();
         for (var root : roots) {
-            tree.add(buildSpanNode(root, childrenMap));
+            SpanNodeVO node = buildSpanNode(root, childrenMap, new HashSet<>());
+            if (node != null) tree.add(node);
         }
         return tree;
     }
 
-    private SpanNodeVO buildSpanNode(SpanEntity span, Map<String, List<SpanEntity>> childrenMap) {
+    private List<SpanNodeVO> buildCollectedSpans(List<SpanEntity> spans) {
+        List<SpanNodeVO> collected = new ArrayList<>();
+        for (SpanEntity span : spans) {
+            if (span.getSpanId() != null && span.getSpanId().startsWith("virt:")) continue;
+            SpanNodeVO node = entityToVO(span);
+            String original = node.getAttributes().get("graph.definition");
+            String resolved = resolveArchivedDefinition(original, span);
+            if (resolved != null && !resolved.equals(original)) {
+                Map<String, String> attributes = new LinkedHashMap<>(node.getAttributes());
+                attributes.put("graph.definition.ref", original);
+                attributes.put("graph.definition", resolved);
+                node.setAttributes(attributes);
+            }
+            node.setChildren(List.of());
+            collected.add(node);
+        }
+        return collected;
+    }
+
+    private String selectInlineGraphDefinition(List<SpanEntity> spans) {
+        for (SpanEntity span : spans) {
+            String def = parseAttributes(span.getAttributes()).get("graph.definition");
+            if (def == null || def.isBlank()) continue;
+            def = resolveArchivedDefinition(def, span);
+            if (def == null) continue;
+            if (acceptableInlineDefinition(def, span)) return def;
+        }
+        return null;
+    }
+
+    private String resolveArchivedDefinition(String definition, SpanEntity span) {
+        String prefix = com.observability.ingest.GraphDefinitionArchive.PREFIX;
+        if (definition == null || !definition.startsWith(prefix)) return definition;
+        if (graphTopologies == null || span.getSystemKey() == null || span.getSystemKey().isBlank()) return null;
+        String graphId = parseAttributes(span.getAttributes()).get("graph.id");
+        String hash = definition.substring(prefix.length());
+        if (graphId == null || graphId.isBlank() || !hash.matches("[a-f0-9]{64}")) return null;
+        return graphTopologies.findBySystemKeyAndGraphIdAndContentHash(span.getSystemKey(), graphId, hash)
+                .map(com.observability.ingest.GraphTopology::getDefinitionJson)
+                .filter(body -> com.observability.ingest.CanonicalJson.sha256Hex(body).equals(hash))
+                .filter(body -> acceptableInlineDefinition(body, span))
+                .orElse(null);
+    }
+
+    private boolean acceptableInlineDefinition(String def, SpanEntity span) {
+        try {
+            JsonNode root = objectMapper.readTree(def);
+            JsonNode nodes = root.get("nodes");
+            if (nodes == null || !nodes.isArray() || nodes.isEmpty()) return false;
+            Set<String> ids = new HashSet<>();
+            for (JsonNode node : nodes) {
+                String id = node.path("id").asText("");
+                if (id.isBlank() || !ids.add(id)) return false;
+            }
+            String system = root.path("system").asText("");
+            if (!system.isBlank() && span.getSystemKey() != null && !span.getSystemKey().isBlank()
+                    && !system.equals(span.getSystemKey())) {
+                return false;
+            }
+            String graphId = root.path("graphId").asText("");
+            String spanGraph = parseAttributes(span.getAttributes()).get("graph.id");
+            if (!graphId.isBlank() && spanGraph != null && !spanGraph.isBlank() && !graphId.equals(spanGraph)) {
+                return false;
+            }
+            Set<String> condSeen = new HashSet<>();
+            JsonNode edges = root.get("edges");
+            if (edges != null && edges.isArray()) {
+                for (JsonNode edge : edges) {
+                    JsonNode cond = edge.get("cond");
+                    if (cond == null || !cond.isObject()) continue;
+                    Iterator<String> names = cond.fieldNames();
+                    while (names.hasNext()) {
+                        String handle = edge.path("from").asText("") + "\n" + names.next();
+                        if (!condSeen.add(handle)) return false;
+                    }
+                }
+            }
+            return true;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private SpanNodeVO buildSpanNode(SpanEntity span, Map<String, List<SpanEntity>> childrenMap, Set<String> visiting) {
+        String spanId = span.getSpanId();
+        if (spanId != null && !visiting.add(spanId)) return null;
         SpanNodeVO node = entityToVO(span);
 
-        List<SpanEntity> children = childrenMap.getOrDefault(span.getSpanId(), List.of());
+        List<SpanEntity> children = childrenMap.getOrDefault(spanId, List.of());
         List<SpanNodeVO> childNodes = new ArrayList<>();
         for (var child : children) {
-            childNodes.add(buildSpanNode(child, childrenMap));
+            SpanNodeVO childNode = buildSpanNode(child, childrenMap, visiting);
+            if (childNode != null) childNodes.add(childNode);
         }
         node.setChildren(childNodes);
-
+        if (spanId != null) visiting.remove(spanId);
         return node;
     }
 

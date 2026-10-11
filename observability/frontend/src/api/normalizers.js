@@ -121,10 +121,9 @@ export function normalizeSessionDetail(payload) {
 
 export function normalizeSpanNode(span = {}) {
   const attributes = span.attributes && typeof span.attributes === 'object' ? span.attributes : {};
-  const durationMs = Math.max(
-    0,
-    toFiniteNumber(firstDefined(span.durationMs, span.duration_ms, span.duration), 0),
-  );
+  // Preserve the collected sample, including clock-skew negatives. Only drawing
+  // geometry may clamp it; normalizing transport data must not repair evidence.
+  const durationMs = toFiniteNumber(firstDefined(span.durationMs, span.duration_ms, span.duration), 0);
   const spanKind = toUpperStatus(firstDefined(
     span.spanKind,
     span.span_kind,
@@ -155,10 +154,8 @@ export function normalizeSpanNode(span = {}) {
 
 export function normalizeTraceDetail(payload) {
   if (!payload) return null;
-  const durationMs = Math.max(
-    0,
-    toFiniteNumber(firstDefined(payload.durationMs, payload.totalDurationMs, payload.duration), 0),
-  );
+  const durationMs = payload.durationStatus === 'UNAVAILABLE' ? null
+    : optionalMeasure(firstPresent(payload, ['durationMs', 'totalDurationMs', 'duration']));
   const ttftMs = Math.max(0, toFiniteNumber(firstDefined(payload.ttftMs, payload.ttft), 0));
 
   return {

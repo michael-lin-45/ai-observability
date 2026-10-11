@@ -13,7 +13,7 @@ const accounts = fs.readFileSync(accountPath, 'utf8').split(/\r?\n/)
 if (accounts.length !== 4) throw new Error('Expected four manual role accounts; credentials were not logged.');
 
 for (const account of accounts) {
-  test(`manual persisted ${account.role} can log in through /obs and log out`, async ({ page }) => {
+  test(`manual persisted ${account.role} can log in through configured UI base and log out`, async ({ page }) => {
     await page.goto(absoluteAppUrl('/dashboard'), { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: '登录管理台' })).toBeVisible();
     await page.getByLabel('用户名').fill(account.username);
@@ -30,7 +30,15 @@ for (const account of accounts) {
     expect(me.username).toBe(account.username);
     expect(me.roles).toContain(account.role);
     expect(me.mustChangePassword).toBe(false);
-    expect(me.readableSystemKeys).toContain('native-jiuwen');
+    // Shared accounts may intentionally have no system grants. Login must not
+    // silently grant access, nor may this test require restoring revoked scopes.
+    expect(Array.isArray(me.readableSystemKeys)).toBe(true);
+    if (account.role === 'SUPER_ADMIN') expect(me.readableSystemKeys).toContain('native-jiuwen');
+    if (me.readableSystemKeys.length === 0) {
+      await expect(page.getByTestId('system-scope-selector')).toContainText('尚未获系统授权');
+      await expect(page.getByTestId('system-scope-select').locator('input')).toBeDisabled();
+      await expect(page.locator('main')).toContainText('尚未获系统授权');
+    }
     await expect(page.getByTestId('auth-initializing')).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath(`${account.role}-logged-in.png`), fullPage: true });
     const csrf = await page.context().request.get(new URL('/api/v1/auth/csrf', page.url()).href);

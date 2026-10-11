@@ -37,7 +37,9 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Explicit application and management security chains for Task 2. */
 @Configuration
@@ -230,6 +232,7 @@ public class SecurityConfig {
             PublicIngestRateLimiter publicIngestRateLimiter,
             PublicIngestRateLimiter loginAttemptRateLimiter,
             @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
+            @Value("${OBS_INGEST_SYSTEMS:}") String ingestSystems,
             @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) throws Exception {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookiePath("/");
@@ -250,7 +253,9 @@ public class SecurityConfig {
                                 new AntPathRequestMatcher("/api/v1/metrics", "POST"),
                                 new AntPathRequestMatcher("/api/v1/traces", "POST"),
                                 new AntPathRequestMatcher("/api/v1/logs", "POST"),
-                                new AntPathRequestMatcher("/api/v1/sessions/events", "POST"))
+                                new AntPathRequestMatcher("/api/v1/sessions/events", "POST"),
+                                new AntPathRequestMatcher("/api/v1/graph-topologies", "POST"),
+                                new AntPathRequestMatcher("/api/v1/graph-runs", "POST"))
                         .withObjectPostProcessor(new org.springframework.security.config.annotation.ObjectPostProcessor<CsrfFilter>() {
                             @Override
                             public <O extends CsrfFilter> O postProcess(O filter) {
@@ -266,7 +271,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/metrics", "/v1/traces", "/v1/logs",
                                 "/api/v1/metrics", "/api/v1/traces", "/api/v1/logs",
-                                "/api/v1/sessions/events").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
+                                "/api/v1/sessions/events",
+                                "/api/v1/graph-topologies",
+                                "/api/v1/graph-runs").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/metrics/query/batch")
                         .hasAuthority(PermissionCodes.OBS_METRICS_READ)
@@ -400,12 +407,27 @@ public class SecurityConfig {
                 CsrfFilter.class);
         http.addFilterBefore(new LoginAttemptGuardFilter(loginAttemptRateLimiter, clientIdentityResolver, writer),
                 UsernamePasswordAuthenticationFilter.class);
-        http.addFilterBefore(new IngestTokenFilter(ingestToken, writer), AuthorizationFilter.class);
+        http.addFilterBefore(new IngestTokenFilter(ingestToken, writer, parseIngestSystems(ingestSystems)),
+                AuthorizationFilter.class);
         http.addFilterAfter(new AuthVersionFilter(authUserRepository, sessionRegistry, writer),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class);
         http.addFilterAfter(new MustChangePasswordFilter(jsonAccessDeniedHandler),
                 org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         http.addFilterAfter(new NoStoreAuthenticationResponseFilter(), MustChangePasswordFilter.class);
         return http.build();
+    }
+
+    static Set<String> parseIngestSystems(String raw) {
+        Set<String> systems = new LinkedHashSet<>();
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        for (String part : raw.split(",")) {
+            String system = part.trim();
+            if (!system.isEmpty()) {
+                systems.add(system);
+            }
+        }
+        return Set.copyOf(systems);
     }
 }

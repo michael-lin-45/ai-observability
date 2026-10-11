@@ -468,9 +468,23 @@ class TopologyTest(unittest.TestCase):
         self.assertFalse(first["skipped"])
         self.assertTrue(second["skipped"])
         self.assertEqual(len(port.rows), 1)
+        self.assertEqual(port.rows[0][2], "workflow_snapshot")
         stored = json.loads(port.rows[0][3])
         self.assertIn("nodes", stored)
         self.assertEqual(stored["edges"][1]["cond"]["true"], "end")
+
+    def test_failed_upsert_is_retried(self):
+        class Boom(_Port):
+            def upsert(self, system_key, graph_id, source, payload) -> None:
+                raise RuntimeError("down")
+
+        reporter = TopologyReporter(Boom())
+        with self.assertRaises(RuntimeError):
+            reporter.report(self._dsl(), "credit-mall-dify", "chatflow-1")
+        port = _Port()
+        reporter._port = port
+        reporter.report(self._dsl(), "credit-mall-dify", "chatflow-1")
+        self.assertEqual(len(port.rows), 1)
 
     def test_graph_definition_keeps_topology_and_drops_node_config(self):
         converted = to_graph_definition(self._dsl(), "chatflow-1")

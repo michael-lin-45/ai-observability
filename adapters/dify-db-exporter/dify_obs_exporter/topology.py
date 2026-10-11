@@ -175,7 +175,7 @@ class TopologyReporter:
         self._port = port
         self._last: dict[tuple[str, str], str] = {}
 
-    def report(self, dsl: dict, system_key: str, graph_id: str, source: str = "dsl_api") -> dict:
+    def report(self, dsl: dict, system_key: str, graph_id: str, source: str = "workflow_snapshot") -> dict:
         document = dsl_to_document(dsl)
         assert_conditional_edges_declared(document)
         converted = to_graph_definition(dsl, graph_id)
@@ -183,8 +183,8 @@ class TopologyReporter:
         key = (system_key, graph_id)
         if self._last.get(key) == payload:
             return {"skipped": True, "system_key": system_key, "graph_id": graph_id}
-        self._last[key] = payload
         self._port.upsert(system_key, graph_id, source, payload)
+        self._last[key] = payload
         return {
             "skipped": False,
             "system_key": system_key,

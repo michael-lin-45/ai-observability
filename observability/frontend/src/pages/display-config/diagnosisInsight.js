@@ -6,6 +6,7 @@ import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-m
 const WAITING = new Set(['WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERNAL']);
 
 const REASON_ORDER = [
+  'STALE_REFERENCE_ONLY',
   'NO_VALUE',
   'NO_TARGET',
   'WAITING_DATA',
@@ -17,6 +18,7 @@ const REASON_ORDER = [
 ];
 
 const REASON_LABEL = {
+  STALE_REFERENCE_ONLY: '仅历史参考，不参与当前判定',
   NO_VALUE: '待补阈值',
   NO_TARGET: '目标基线待定',
   WAITING_DATA: '数据源待接入',
@@ -73,8 +75,9 @@ export function buildDiagnosisInsight({
       state: 'ok',
       severity: 'OK',
       windowLabel,
-      headline: okHeadline(scanned),
-      detail: '',
+      headline: known.length === scanned.length ? okHeadline(known)
+        : `未发现超阈值指标（仅 ${known.length} 项可判定：${uniqueZoneNames(known).join('、')}）`,
+      detail: unjudgableDetail(reasons),
       reasons,
       rows: [],
       overflow: 0,
@@ -88,7 +91,7 @@ export function buildDiagnosisInsight({
     severity: worst.status === 'RISK' ? 'RISK' : 'WARN',
     windowLabel,
     headline: `${breaches.length} 项超阈值，最紧急在 ${worst.zoneName}`,
-    detail: '',
+    detail: unjudgableDetail(reasons),
     reasons,
     rows,
     overflow,
@@ -117,7 +120,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
           expr: spec.expr,
           label: diagnosisItemLabel(card, spec.label, spec.expr, catalog),
           value: evaluated?.secondary?.[index]?.value,
-          statusHint: evaluated?.status,
+          statusHint: evaluated?.secondary?.[index]?.status,
           catalog,
         });
       });
@@ -146,7 +149,9 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
     });
     return;
   }
-  if (waiting || value == null || !Number.isFinite(Number(value))) {
+  const stale = statusHint === 'STALE';
+  const unavailable = statusHint === 'UNAVAILABLE' || statusHint === 'NO_DATA' || statusHint === 'EMPTY';
+  if (waiting || stale || unavailable || value == null || !Number.isFinite(Number(value))) {
     items.push({
       metricId,
       expr,
@@ -156,7 +161,7 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
       cardId: card.id,
       judgeable: true,
       status: 'UNKNOWN',
-      unjudgedReason: waiting ? 'WAITING_DATA' : 'NO_SAMPLE',
+      unjudgedReason: waiting ? 'WAITING_DATA' : stale ? 'STALE_REFERENCE_ONLY' : 'NO_SAMPLE',
     });
     return;
   }

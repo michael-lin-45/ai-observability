@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { test, expect, postJson } from './auth.setup.mjs';
 import { parseH2List } from './fixtures/h2_fact_reader.mjs';
+import { assertNativeQuery } from './fixtures/native_metric_query_oracle.mjs';
 
 const systemKey = 'native-jiuwen';
 // Independent acceptance oracle from the approved source→catalog contract, not
@@ -38,25 +39,38 @@ function rawPoints() {
 }
 
 test('R11: original native OTLP source → governed facts, units, samples, buckets and query window', async ({ request }) => {
-  test.setTimeout(120000);
+  // Collection is an actual five-minute window, not a page/query SLO budget.
+  test.setTimeout(480000);
   await expect.poll(() => {
     try { return rawPoints().filter((r) => r.name === 'gen_ai.client.operation.duration').length; }
     catch { return 0; }
   }, { timeout: 75000 }).toBeGreaterThan(0);
-  const raw = rawPoints();
   const disposition = JSON.parse(fs.readFileSync('observability/backend/src/main/resources/semantic-mapping/openjiuwen-disposition-v1.json', 'utf8'));
   const known = new Set(disposition.metrics.map((r) => r.name));
-  const knownRaw = raw.filter((r) => known.has(r.name));
-  const firstStart = Math.min(...knownRaw.map((a) => Number(a.point.startTimeUnixNano || a.point.timeUnixNano) / 1e6));
+  const firstKnown = rawPoints().filter(r => known.has(r.name));
+  const firstStart = Math.min(...firstKnown.map((a) => Number(a.point.startTimeUnixNano || a.point.timeUnixNano) / 1e6));
   const from = new Date(firstStart - 1000).toISOString();
   const to = new Date(Date.parse(from) + 300000).toISOString();
+  // Observe an actual subsequent export crossing the boundary before freezing
+  // the immutable window. A future query endpoint is not five minutes of source.
+  await expect.poll(() => Math.max(...rawPoints().filter(r => known.has(r.name))
+    .map(r => Number(r.point.timeUnixNano) / 1e6)),
+  { timeout: 345000, intervals: [1000, 5000], message: 'source export must cross the full five-minute capture boundary' })
+    .toBeGreaterThan(Date.parse(to));
+  const knownRaw = rawPoints().filter(r => known.has(r.name));
   const actual = knownRaw.filter(a => Number(a.point.timeUnixNano) / 1e6 <= Date.parse(to));
   expect(actual.length).toBeGreaterThan(0);
   expect(new Set(actual.filter(a => a.name === 'gen_ai.client.operation.duration')
     .map(a => a.point.timeUnixNano)).size, 'cumulative acceptance must cover repeated exports').toBeGreaterThanOrEqual(3);
   let facts;
+  // The restored shared DB retains all prior runs. Read every fact in this exact
+  // capture window, not the system's lifetime history and not a truncated LIMIT.
+  // Both timestamps come from validated Date.toISOString(), never user SQL.
+  const factSql = "SELECT metric_id,metric_value,sample_count,sample_sum,bucket_counts_json,explicit_bounds_json,window_start,window_end,instrument_type,temporality,tags_json FROM metric_fact WHERE system_key='native-jiuwen' AND agg_window='raw' AND source='otlp'"
+    + " AND window_end >= TIMESTAMP WITH TIME ZONE '" + from + "'"
+    + " AND window_end <= TIMESTAMP WITH TIME ZONE '" + to + "'";
   await expect.poll(() => {
-    facts = sqlRows("SELECT metric_id,metric_value,sample_count,sample_sum,bucket_counts_json,explicit_bounds_json,window_start,window_end,instrument_type,temporality,tags_json FROM metric_fact WHERE system_key='native-jiuwen' AND agg_window='raw' AND source='otlp'");
+    facts = sqlRows(factSql);
     return facts.filter((r) => r.metric_id === 'RUN-005' && actual.some((a) => Math.abs(instant(r.window_end) - Number(a.point.timeUnixNano) / 1e6) <= 1)).length;
   }, { timeout: 30000 }).toBeGreaterThan(0);
   const verified = []; const failures = [];
@@ -98,14 +112,46 @@ test('R11: original native OTLP source → governed facts, units, samples, bucke
   const ids = [...new Set(verified.map((a) => a.metricId))];
   const response = await postJson(request, '/api/v1/metrics/query/batch', { metricIds: ids, from, to, step: '5m', systemKey });
   expect(response.status()).toBe(200);
-  const query = await response.json();
+  const systemWindowQuery = await response.json();
+  expect(systemWindowQuery.code).toBe(0);
+  expect(systemWindowQuery.meta?.applied_systems).toEqual([systemKey]);
+  // A shared system can legitimately contain synthetic/other-model series in
+  // the same window. Narrow by models observed in the independent raw source;
+  // preserve the unfiltered batch as evidence instead of discarding its rows.
+  const modelQueries = [];
+  const query = { ...systemWindowQuery, data: {} };
+  for (const id of ids) {
+    const models = [...new Set(verified.filter(a => a.metricId === id)
+      .map(a => a.sourceTags['gen_ai.request.model'] ?? a.sourceTags.model).filter(v => v != null))];
+    if (!models.length) { query.data[id] = systemWindowQuery.data[id]; continue; }
+    const slices = [];
+    for (const model of models) {
+      const result = await request.get('/api/v1/metrics/query', { params: {
+        metricId: id, from, to, step: '5m', systemKey, 'tag.model': model,
+      } });
+      expect(result.status()).toBe(200);
+      const payload = await result.json();
+      modelQueries.push({ metricId: id, model, payload });
+      expect(payload.code).toBe(0);
+      expect(payload.meta?.applied_systems).toEqual([systemKey]);
+      expect(['FRESH', 'STALE']).toContain(payload.data.status);
+      expect(payload.data.points.length, `actual native model series ${id}/${model}`).toBeGreaterThan(0);
+      slices.push(payload.data);
+    }
+    query.data[id] = { ...slices[0], points: slices.flatMap(s => s.points) };
+  }
   fs.writeFileSync(test.info().outputPath('native-metric-dual-run.json'), JSON.stringify({
     independentSource: process.env.JIUWEN_RAW_METRICS_PATH, from, to, sourceMatrix, verified, failures, query,
-    sourcePointCount: actual.length, customerCollector: false, missingInstrumentsAreNotZero: true,
+    systemWindowQuery, modelQueries,
+    sourcePointCount: actual.length, sourceWindowClosedBeforeQuery: true,
+    customerCollector: false, missingInstrumentsAreNotZero: true,
   }, null, 2));
   expect(failures, 'source and governed raw facts must reconcile').toEqual([]);
   expect(ids).toContain('REL-016'); expect(ids).toContain('RUN-005');
   expect(query.meta?.applied_systems).toEqual([systemKey]);
+  // Both endpoints must reconcile: a correct GET must not mask a broken batch.
+  assertNativeQuery(systemWindowQuery.data, verified, to, { systemKey, allowOtherModels: true });
+  assertNativeQuery(query.data, verified, to, { systemKey });
   for (const id of ids) {
     const result = query.data[id];
     expect(result.points.length, `window query ${id}`).toBeGreaterThan(0);

@@ -17,8 +17,12 @@ import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Ensures all tables in schema.sql exist at startup.
@@ -50,6 +54,7 @@ public class SchemaInitializer implements ApplicationRunner {
     public void initializeSchema() {
         try (Connection conn = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("schema.sql"));
+            upgradeLegacyAttributeColumns(conn);
             log.info("[SchemaInitializer] Schema initialization completed successfully");
         } catch (Exception e) {
             log.warn("[SchemaInitializer] Schema initialization failed: errorType={}",
@@ -60,6 +65,41 @@ public class SchemaInitializer implements ApplicationRunner {
         // Demo fixtures are opt-in and must never be confused with observed facts.
         if (seedBusinessEventsEnabled) {
             seedBusinessEvents();
+        }
+    }
+
+    /**
+     * Demo H2 upgrades, based on actual metadata rather than repeating type-changing DDL.
+     * A restored CLOB must never be narrowed to TEXT and rebuilt back to CLOB on every start.
+     * Keep the streaming span contract; preserve already adequate log strings/LOBs.
+     */
+    private void upgradeLegacyAttributeColumns(Connection connection) throws SQLException {
+        record Column(int type, long size) { }
+        Map<String,Column> columns = new HashMap<>();
+        try (var rows = connection.getMetaData().getColumns(connection.getCatalog(), connection.getSchema(), null, null)) {
+            while (rows.next()) {
+                String table = rows.getString("TABLE_NAME").toLowerCase(java.util.Locale.ROOT);
+                if ((table.equals("spans") || table.equals("logs"))
+                        && rows.getString("COLUMN_NAME").equalsIgnoreCase("attributes")) {
+                    columns.put(table, new Column(rows.getInt("DATA_TYPE"), rows.getLong("COLUMN_SIZE")));
+                }
+            }
+        }
+        for (String table : List.of("spans", "logs")) {
+            Column column = columns.get(table);
+            if (column == null) throw new SQLException("Missing attributes column: " + table);
+            if (column.type() == Types.CLOB || column.type() == Types.NCLOB) continue;
+            boolean string = switch (column.type()) {
+                case Types.CHAR, Types.NCHAR, Types.VARCHAR, Types.NVARCHAR,
+                        Types.LONGVARCHAR, Types.LONGNVARCHAR -> true;
+                default -> false;
+            };
+            if (!string) throw new SQLException("Unsupported attributes column type: " + table);
+            if (table.equals("logs") && column.size() >= 1_000_000_000L) continue;
+            try (var statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE " + table + " ALTER COLUMN attributes "
+                        + (table.equals("spans") ? "CLOB" : "TEXT"));
+            }
         }
     }
 

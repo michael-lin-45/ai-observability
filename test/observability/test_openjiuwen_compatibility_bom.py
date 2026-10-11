@@ -122,3 +122,53 @@ def test_missing_declared_version_is_not_guessed(tmp_path: Path) -> None:
 def test_shallow_history_is_explicitly_insufficient() -> None:
     assert history_relation_status(True) == "EVIDENCE_INSUFFICIENT"
     assert history_relation_status(False) == "CHECKABLE"
+
+
+def test_real_depth_one_repository_cannot_claim_disjoint_history(tmp_path: Path) -> None:
+    """OJ-BOM-02: real Git history, not a mocked shallow boolean."""
+    import json
+    import os
+    import subprocess
+    from openjiuwen_compatibility_bom import collect_repo_entry
+
+    source = tmp_path / 'source'
+    source.mkdir()
+
+    def git(root: Path, *args: str, check: bool = True):
+        return subprocess.run(['git', '-C', str(root), *args], check=check,
+                              capture_output=True, text=True, encoding='utf-8', timeout=30)
+
+    git(source, 'init', '-b', 'main')
+    (source / 'pyproject.toml').write_text('[project]\nname="bom-fixture"\nversion="1.0.0"\n', encoding='utf-8')
+    git(source, 'add', 'pyproject.toml')
+    git(source, '-c', 'user.name=BOM fixture', '-c', 'user.email=bom@example.invalid',
+        'commit', '-m', 'root fixture')
+    ancestor = git(source, 'rev-parse', 'HEAD').stdout.strip()
+    (source / 'note.txt').write_text('second commit\n', encoding='utf-8')
+    git(source, 'add', 'note.txt')
+    git(source, '-c', 'user.name=BOM fixture', '-c', 'user.email=bom@example.invalid',
+        'commit', '-m', 'descendant fixture')
+    tip = git(source, 'rev-parse', 'HEAD').stdout.strip()
+    # file:// is required: Git ignores --depth for a plain local path clone.
+    clone = tmp_path / 'depth-one'
+    git(tmp_path, 'clone', '--depth=1', source.as_uri(), str(clone))
+    assert git(clone, 'rev-parse', '--is-shallow-repository').stdout.strip() == 'true'
+    missing = git(clone, 'merge-base', tip, ancestor, check=False)
+    assert missing.returncode != 0
+    assert missing.stdout.strip() == ''
+    entry = collect_repo_entry('bom-fixture', clone)
+    assert entry['commit'] == tip
+    assert entry['is_shallow'] is True
+    assert entry['fetch_depth'] == 'shallow; visible_commits=1'
+    assert entry['history_relation_status'] == 'EVIDENCE_INSUFFICIENT'
+    # The full source proves these are ancestor/descendant, not disjoint.
+    assert git(source, 'merge-base', tip, ancestor).stdout.strip() == ancestor
+    evidence_dir = os.environ.get('OBS_ACCEPTANCE_EVIDENCE_DIR')
+    if evidence_dir:
+        target = Path(evidence_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / 'OJ-BOM-02.json').write_text(json.dumps({
+            'caseId': 'OJ-BOM-02', 'entry': entry, 'ancestor': ancestor,
+            'fullMergeBase': ancestor, 'shallowMergeBaseExit': missing.returncode,
+            'shallowMergeBaseStdout': missing.stdout.strip(), 'localFixtureOnly': True,
+        }, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

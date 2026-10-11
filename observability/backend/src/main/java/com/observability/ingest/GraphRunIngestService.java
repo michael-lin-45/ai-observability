@@ -1,0 +1,139 @@
+package com.observability.ingest;
+
+import com.observability.security.IngestServicePrincipal;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@Service
+@org.springframework.context.annotation.Import(IngestMutationCoordinator.class)
+public class GraphRunIngestService {
+
+    private final GraphTopologyRepository topologies;
+    private final GraphRunBindingRepository bindings;
+    private final GraphRunExecutionRepository executions;
+    private final SystemDirectory directory;
+    private final IngestMutationCoordinator coordinator;
+
+    public GraphRunIngestService(GraphTopologyRepository topologies,
+                                 GraphRunBindingRepository bindings,
+                                 GraphRunExecutionRepository executions,
+                                 SystemDirectory directory) {
+        this(topologies, bindings, executions, directory, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public GraphRunIngestService(GraphTopologyRepository topologies, GraphRunBindingRepository bindings,
+                                 GraphRunExecutionRepository executions, SystemDirectory directory,
+                                 IngestMutationCoordinator coordinator) {
+        this.topologies = topologies;
+        this.bindings = bindings;
+        this.executions = executions;
+        this.directory = directory;
+        this.coordinator = coordinator;
+    }
+
+    public record ExecutionInput(String executionId, String nodeId, String predecessorNodeId, Integer index) {
+    }
+
+    public void submit(IngestServicePrincipal principal,
+                       String systemKey,
+                       String graphId,
+                       String runId,
+                       String contentHash,
+                       String difyWorkflowVersion,
+                       Instant finishedAt,
+                       Integer totalSteps,
+                       List<ExecutionInput> incoming) {
+        IngestSystemGuard.requireAllowed(principal, systemKey, directory);
+        if (graphId == null || graphId.isBlank() || runId == null || runId.isBlank()
+                || contentHash == null || contentHash.isBlank()) {
+            throw new GraphIngestRejected(400, "GRAPH_RUN_INVALID");
+        }
+        if (coordinator != null) {
+            coordinator.execute("run", systemKey, runId, () -> {
+                submitLocked(systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt, totalSteps, incoming);
+                return null;
+            });
+        } else {
+            submitLocked(systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt, totalSteps, incoming);
+        }
+    }
+
+    private void submitLocked(String systemKey, String graphId, String runId, String contentHash,
+                              String difyWorkflowVersion, Instant finishedAt, Integer totalSteps,
+                              List<ExecutionInput> incoming) {
+        GraphTopology topology = topologies.findBySystemKeyAndGraphIdAndContentHash(systemKey, graphId, contentHash)
+                .orElseThrow(() -> new GraphIngestRejected(400, "CONTENT_HASH_UNKNOWN"));
+        List<GraphRunMerge.ExecutionRow> stored = new ArrayList<>();
+        Map<String, GraphRunExecution> existingEntities = new LinkedHashMap<>();
+        GraphRunBinding binding = bindings.findBySystemKeyAndRunId(systemKey, runId).orElse(null);
+        if (binding != null) {
+            for (GraphRunExecution row : executions.findBySystemKeyAndRunIdOrderByStepIndexAsc(systemKey, runId)) {
+                existingEntities.put(row.getExecutionId(), row);
+                stored.add(new GraphRunMerge.ExecutionRow(
+                        row.getExecutionId(), row.getNodeId(), row.getPredecessorNodeId(), row.getStepIndex()));
+            }
+        }
+        List<GraphRunMerge.ExecutionRow> next;
+        try {
+            next = GraphRunMerge.merge(
+                    binding == null ? null : binding.getContentHash(),
+                    stored,
+                    contentHash,
+                    toRows(incoming));
+        } catch (GraphRunMerge.Conflict ex) {
+            throw new GraphIngestRejected(409, "GRAPH_RUN_CONFLICT");
+        }
+        if (binding == null) {
+            binding = new GraphRunBinding();
+            binding.setSystemKey(systemKey);
+            binding.setGraphId(graphId);
+            binding.setRunId(runId);
+            binding.setContentHash(contentHash);
+            binding.setRevision(topology.getRevision());
+        }
+        if (binding.getDifyWorkflowVersion() == null) {
+            binding.setDifyWorkflowVersion(difyWorkflowVersion);
+        }
+        if (binding.getFinishedAt() == null) {
+            binding.setFinishedAt(finishedAt);
+        }
+        if (binding.getTotalSteps() == null) {
+            binding.setTotalSteps(totalSteps);
+        }
+        bindings.save(binding);
+        List<GraphRunExecution> rows = new ArrayList<>();
+        for (GraphRunMerge.ExecutionRow row : next) {
+            GraphRunExecution entity = existingEntities.getOrDefault(row.executionId(), new GraphRunExecution());
+            entity.setSystemKey(systemKey);
+            entity.setRunId(runId);
+            entity.setExecutionId(row.executionId());
+            entity.setNodeId(row.nodeId());
+            entity.setPredecessorNodeId(row.predecessorNodeId());
+            entity.setStepIndex(row.index());
+            rows.add(entity);
+        }
+        executions.saveAll(rows);
+    }
+
+    private static List<GraphRunMerge.ExecutionRow> toRows(List<ExecutionInput> incoming) {
+        List<GraphRunMerge.ExecutionRow> rows = new ArrayList<>();
+        if (incoming == null) {
+            return rows;
+        }
+        for (ExecutionInput row : incoming) {
+            if (row == null || row.executionId() == null || row.executionId().isBlank()
+                    || row.nodeId() == null || row.nodeId().isBlank()) {
+                throw new GraphIngestRejected(400, "GRAPH_RUN_INVALID");
+            }
+            rows.add(new GraphRunMerge.ExecutionRow(
+                    row.executionId(), row.nodeId(), row.predecessorNodeId(), row.index()));
+        }
+        return rows;
+    }
+}

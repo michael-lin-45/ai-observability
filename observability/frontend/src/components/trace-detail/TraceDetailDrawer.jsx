@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
-import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree } from './tvdModel';
+import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree, collectedSpanRecord } from './tvdModel';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
@@ -57,6 +57,7 @@ export default function TraceDetailDrawer({
 
   const [view, setView] = useState('wf');
   const [selectedId, setSelectedId] = useState(null);
+  const [locateNote, setLocateNote] = useState('');
   const [activeTab, setActiveTab] = useState('in');
   const [curRound, setCurRound] = useState(0);
   const [expanded, setExpanded] = useState(null); // Set，初始化于 tvd 就绪后
@@ -149,7 +150,9 @@ export default function TraceDetailDrawer({
     const st = parseTvdHash(window.location.hash);
     const nextView = st.view === 'graph' ? 'graph' : 'wf';
     // sel 缺省/非法 → ROOT 概览（demo buildHash 语义：Inspector 常驻，打开即概览）
-    const nextSel = st.sel && tvd.byId.has(st.sel) ? st.sel : tvd.rootId;
+    const collectedIds = new Set((tvd.collectedSpans || []).map((s) => s.spanId));
+    const nextSel = st.sel && (tvd.byId.has(st.sel) || collectedIds.has(st.sel)) ? st.sel : tvd.rootId;
+    setLocateNote('');
     setView(nextView);
     setSelectedId(nextSel);
     setActiveTab('in');
@@ -179,7 +182,15 @@ export default function TraceDetailDrawer({
     }
   }, [visible, tvd]);
 
-  const selectedSpan = tvd && selectedId ? tvd.byId.get(selectedId) : null;
+  const collectedIndex = useMemo(() => {
+    const map = new Map();
+    for (const raw of tvd?.collectedSpans || []) {
+      const rec = collectedSpanRecord(raw);
+      if (rec) map.set(rec.id, rec);
+    }
+    return map;
+  }, [tvd]);
+  const selectedSpan = tvd && selectedId ? (tvd.byId.get(selectedId) || collectedIndex.get(selectedId) || null) : null;
   const rootSpan = tvd && tvd.rootId ? tvd.byId.get(tvd.rootId) : null;
   const inspectorSpan = selectedSpan || null;
 
@@ -311,7 +322,7 @@ export default function TraceDetailDrawer({
 
   /* ── 选中（§7.1 单一入口） ── */
   const select = useCallback((id) => {
-    if (!tvd || !id || !tvd.byId.has(id)) return;
+    if (!tvd || !id || (!tvd.byId.has(id) && !collectedIndex.has(id))) return;
     setSelectedId(id);
     setCurRound(0);
     setHover(null);
@@ -319,10 +330,15 @@ export default function TraceDetailDrawer({
     if (picked && (picked.type === 'llm' || picked.type === 'embedding')) {
       setActiveTab('in');
     }
-  }, [tvd]);
+  }, [tvd, collectedIndex]);
 
   const locateInWaterfall = useCallback(() => {
     if (!selectedId) return;
+    if (!tvd?.byId.has(selectedId)) {
+      setLocateNote('瀑布中无此节点');
+      return;
+    }
+    setLocateNote('');
     setView('wf');
     // 展开祖先链
     setExpanded((prev) => {
@@ -571,7 +587,7 @@ export default function TraceDetailDrawer({
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
             <span className="tvd-pf-label">E2E 总耗时</span>
-            <b>{fmtD(tvd.totalMs)}</b>
+            <b title={trace.durationReason || undefined}>{tvd.totalDurationMs == null ? '不可用' : fmtD(tvd.totalDurationMs)}</b>
           </span>
           <span className="tvd-primary-fact emphasis" title="Agent 入口收到请求至首次返回用户" data-testid="tvd-stat-e2e">
             <span dangerouslySetInnerHTML={ic('zap')} />
@@ -784,6 +800,7 @@ export default function TraceDetailDrawer({
           onPointerUp={onResizerUp}
           data-testid="tvd-resizer"
         />
+        {locateNote && <div data-testid="tvd-locate-note">{locateNote}</div>}
         <InspectorPanel
           tvd={tvd}
           span={inspectorSpan}

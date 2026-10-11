@@ -128,6 +128,41 @@ class NativeModelScenarioTest(unittest.TestCase):
             server.server_close()
             worker.join(timeout=3)
 
+    def test_two_requests_reach_dependency_before_either_is_released(self):
+        class Handler(fixture.Handler):
+            fixture_scenario = 'cancel'
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{server.server_port}'
+        try:
+            urllib.request.urlopen(base + '/arm', timeout=2).close()
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                def send():
+                    req = urllib.request.Request(base + '/v1/chat/completions', data=b'{"stream":false}')
+                    return urllib.request.urlopen(req, timeout=10).read()
+                results = [pool.submit(send) for _ in range(2)]
+                try:
+                    deadline = time.monotonic() + 3
+                    count = 0
+                    while time.monotonic() < deadline:
+                        with urllib.request.urlopen(base + '/health', timeout=2) as response:
+                            count = json.load(response).get('model_request_count', 0)
+                        if count == 2:
+                            break
+                        time.sleep(.01)
+                    self.assertEqual(count, 2)
+                    self.assertTrue(all(not item.done() for item in results))
+                finally:
+                    urllib.request.urlopen(base + '/release', timeout=2).close()
+                self.assertTrue(all(b'NATIVE_UI_OK' in item.result(timeout=3) for item in results))
+            with urllib.request.urlopen(base + '/arm', timeout=2) as response:
+                self.assertEqual(json.load(response)['model_request_count'], 0)
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=3)
+
 
 if __name__ == '__main__':
     unittest.main()

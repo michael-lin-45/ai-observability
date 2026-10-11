@@ -801,6 +801,74 @@ public class OtlpParserService {
     /** 与 Agent 治理通道对齐：ai.io.* 不能再用 4096 从头截，否则会裁掉末条 USER / 历史。 */
     private static final int MAX_GOVERNED_IO_CHARS = 32768;
 
+    static String storedSpanAttribute(String key, String value) {
+        return storedSpanAttribute(key, value, null);
+    }
+
+    static String storedSpanAttribute(String key, String value, SpanEntity entity) {
+        return storedSpanAttribute(key, value, entity, null);
+    }
+
+    static String storedSpanAttribute(String key, String value, SpanEntity entity, String spanGraphId) {
+        if (value == null) {
+            return "";
+        }
+        int max = spanAttributeCharLimit(key);
+        if (value.length() <= max) {
+            return value;
+        }
+        if ("graph.definition".equals(key)) {
+            String reference = com.observability.ingest.GraphDefinitionArchive.remember(value);
+            if (entity != null) {
+                com.observability.ingest.GraphDefinitionArchive.persist(
+                        entity.getSystemKey(), graphIdForArchive(value, spanGraphId), value);
+            }
+            return reference;
+        }
+        return value.substring(0, max) + "…[truncated]";
+    }
+
+    /** Reader looks up by the span's graph.id. A conflicting id inside the body is not stored. */
+    private static String graphIdForArchive(String definition, String spanGraphId) {
+        String fromBody = graphIdOf(definition);
+        boolean spanPresent = spanGraphId != null && !spanGraphId.isBlank();
+        if (spanPresent && fromBody != null && !fromBody.equals(spanGraphId)) {
+            return null;
+        }
+        return spanPresent ? spanGraphId : fromBody;
+    }
+
+    private static String spanGraphIdOf(List<OtlpMetricPayload.Attribute> attrs) {
+        if (attrs == null) {
+            return null;
+        }
+        for (var attribute : attrs) {
+            if (attribute == null || !"graph.id".equals(attribute.getKey()) || attribute.getValue() == null) {
+                continue;
+            }
+            String graphId = attribute.getValue().getStringValue();
+            if (graphId != null && !graphId.isBlank()) {
+                return graphId.trim();
+            }
+        }
+        return null;
+    }
+
+    private static String graphIdOf(String definition) {
+        int marker = definition.indexOf("\"graphId\"");
+        if (marker < 0) {
+            return null;
+        }
+        int colon = definition.indexOf(':', marker);
+        int quote = colon < 0 ? -1 : definition.indexOf('"', colon + 1);
+        int end = quote < 0 ? -1 : definition.indexOf('"', quote + 1);
+        if (quote < 0 || end <= quote) {
+            return null;
+        }
+        String graphId = definition.substring(quote + 1, end).trim();
+        return graphId.isEmpty() ? null : graphId;
+    }
+
     static int spanAttributeCharLimit(String key) {
         if ("graph.definition".equals(key)) {
             return MAX_GRAPH_DEFINITION_CHARS;
@@ -890,6 +958,7 @@ public class OtlpParserService {
                                        List<OtlpTracePayload.SpanEvent> events,
                                        SpanEntity governedTarget) {
         Map<String, Object> map = new LinkedHashMap<>();
+        String spanGraphId = spanGraphIdOf(attrs);
         if (attrs != null) {
             for (var a : attrs) {
                 if (a.getKey() == null) continue;
@@ -902,11 +971,11 @@ public class OtlpParserService {
                     assignGovernedColumn(governedTarget, a.getKey(), v);
                     continue;
                 }
-                int max = spanAttributeCharLimit(a.getKey());
-                if (v.length() > max) {
-                    v = v.substring(0, max) + "…[truncated]";
+                String stored = storedSpanAttribute(a.getKey(), v, governedTarget, spanGraphId);
+                if (stored == null) {
+                    continue;
                 }
-                map.put(a.getKey(), v);
+                map.put(a.getKey(), stored);
             }
         }
         if (events != null && !events.isEmpty()) {

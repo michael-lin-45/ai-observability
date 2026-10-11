@@ -163,8 +163,16 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
     await shot(page, 'native-platform-waterfall.png');
     await page.getByTestId('tvd-tabgraph').click();
     if (!trace.graphDefinition) {
-      await expect(page.getByTestId('tvd-graph-empty')).toHaveText('无图定义');
-      await expect(page.getByTestId('tvd-gsvg')).toHaveCount(0);
+      if (trace.collectedSpans?.length) {
+        // 77/78: raw parent-call evidence is not an inferred business path.
+        await expect(page.getByTestId('tvd-collected-title')).toHaveText('已采集调用');
+        await expect(page.getByTestId('tvd-gsvg')).toHaveCount(1);
+        await expect(page.getByTestId('tvd-replay')).toHaveCount(0);
+        await expect(page.getByTestId('tvd-gstep')).toHaveCount(0);
+      } else {
+        await expect(page.getByTestId('tvd-graph-empty')).toHaveText('无图定义');
+        await expect(page.getByTestId('tvd-gsvg')).toHaveCount(0);
+      }
     }
     await shot(page, 'native-platform-run-view.png');
     let logs;

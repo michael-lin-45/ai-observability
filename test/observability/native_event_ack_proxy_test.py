@@ -51,8 +51,8 @@ class AckProxyControlTest(unittest.TestCase):
         for thread in self.threads: thread.join(2)
         self.env.stop()
 
-    def post(self):
-        payload = {'event_id': 'owned-event', 'event_type': 'TURN_STARTED', 'producer': 'owned', 'sequence': 1}
+    def post(self, event_type='TURN_STARTED'):
+        payload = {'event_id': 'owned-event', 'event_type': event_type, 'producer': 'owned', 'sequence': 1}
         req = request.Request(f'http://127.0.0.1:{self.proxy.server_port}/api/v1/sessions/events',
             data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json'}, method='POST')
         try:
@@ -70,6 +70,18 @@ class AckProxyControlTest(unittest.TestCase):
         with request.urlopen(f'http://127.0.0.1:{self.proxy.server_port}/release', timeout=3) as response:
             self.assertEqual(response.status, 200)
         self.assertEqual(self.post(), 200)
+        self.assertEqual(self.ids, {'owned-event'})
+
+    def test_terminal_ack_hold_is_explicit_and_preserves_duplicate_status_until_release(self):
+        base = f'http://127.0.0.1:{self.proxy.server_port}'
+        with request.urlopen(base + '/hold-terminal', timeout=3) as response:
+            self.assertTrue(json.load(response)['holding_terminal_acks'])
+        self.assertEqual(self.post('TURN_COMPLETED'), 503)
+        self.assertEqual(self.post('TURN_COMPLETED'), 503)
+        self.assertEqual([(x['backend_status'], x['source_status']) for x in fixture.records], [(202, 503), (200, 503)])
+        with request.urlopen(base + '/release-terminal', timeout=3) as response:
+            self.assertFalse(json.load(response)['holding_terminal_acks'])
+        self.assertEqual(self.post('TURN_COMPLETED'), 200)
         self.assertEqual(self.ids, {'owned-event'})
 
 

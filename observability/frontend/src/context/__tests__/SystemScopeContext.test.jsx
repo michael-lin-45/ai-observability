@@ -34,9 +34,12 @@ const BOB = {
   systemScopeRevision: 'rev-bob',
 };
 
+let lastScope;
+
 /** 探针：暴露 Context 关键字段，并提供驱动按钮 */
 function Probe() {
   const authScope = useSystemScope();
+  lastScope = authScope;
   const auth = useAuth();
   const [lastSelect, setLastSelect] = React.useState('(none)');
   const runSelect = (key) => setLastSelect(String(authScope.selectSystem(key)));
@@ -82,6 +85,7 @@ const generation = () => Number(screen.getByTestId('generation').textContent);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.me.mockReset(); // a failed assertion must not leak queued refresh responses into the next test
   api.getCsrf.mockResolvedValue({ token: 'csrf-fixture', headerName: 'X-XSRF-TOKEN' });
   api.login.mockResolvedValue({});
   api.logout.mockResolvedValue({});
@@ -219,6 +223,23 @@ test('内容相同的重复 me 刷新：identity 不变则 generation 不递增�
   await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
   expect(mode()).toBe('all');
   expect(generation()).toBe(1);
+});
+
+test('重复同内容me后刷新回调引用稳定，仍读取下一次真实撤权', async () => {
+  api.me.mockResolvedValueOnce(ALICE)
+    .mockResolvedValueOnce({ ...ALICE, readableSystemKeys: [...ALICE.readableSystemKeys] })
+    .mockResolvedValueOnce({ ...ALICE, readableSystemKeys: [], systemScopeRevision: 'rev-none' });
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  const first = lastScope;
+  fireEvent.click(screen.getByText('refresh-scope'));
+  await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
+  expect(generation()).toBe(1);
+  expect(lastScope.refreshScope).toBe(first.refreshScope);
+  fireEvent.click(screen.getByText('refresh-scope'));
+  await waitFor(() => expect(mode()).toBe('none'));
+  expect(first.snapshotRef.current.mode).toBe('none');
+  expect(generation()).toBe(2);
 });
 
 test('退出登录：范围清空进入 none，generation 递增使旧代查询失效', async () => {

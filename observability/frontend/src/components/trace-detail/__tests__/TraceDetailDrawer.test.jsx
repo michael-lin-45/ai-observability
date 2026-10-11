@@ -159,7 +159,7 @@ describe('TC-TVD-020/021 骨架与头部', () => {
     expect(container.textContent).toContain('E2E 首响');
   });
 
-  test('时钟偏移证据在 Inspector 明示，不重算瀑布时长', () => {
+  test('时钟徽章不覆盖spanTree正耗时；waterfall只提供偏移，不覆盖原值', () => {
     openDrawer({
       spanTree: [{ ...trace.spanTree[0], clockSkewReason: 'CLOCK_SKEW_NEGATIVE_DURATION', children: [] }],
       waterfallSpans: [{ spanId: 'graph-run', startOffsetMs: 0, durationMs: -1500 }],
@@ -506,9 +506,10 @@ describe('TC-TVD-050~052 运行视图', () => {
     render(<TraceDetailDrawer visible trace={withDef} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     const svg = screen.getByTestId('tvd-gsvg');
-    // 未执行节点标记 #fafafa；不再画已触发/未触发
+    // 清单未证明完整时，缺记录节点标未知；不再画已触发/未触发
     expect(svg.querySelector('[data-nodeid="humanReview"]')).toBeTruthy();
-    expect(svg.querySelector('[data-unexecuted]')).toBeTruthy();
+    expect(svg.querySelector('[data-unknown]')).toBeTruthy();
+    expect(svg.textContent).toContain('未知');
     expect(svg.textContent).not.toContain('已触发');
     expect(svg.textContent).not.toContain('未触发');
     // 点击未执行节点不选中（dtitle 保持 ROOT）

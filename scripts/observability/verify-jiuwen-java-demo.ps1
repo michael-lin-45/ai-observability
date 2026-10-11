@@ -1,12 +1,13 @@
 ﻿#Requires -Version 7.0
 param([string]$JavaRoot = 'D:/GitHub/agent-runtime-java', [int]$Port = 19304, [switch]$ActiveCancellation,
-  [switch]$CaptureLogs, [switch]$SampleZero)
+  [switch]$CaptureLogs, [switch]$SampleZero, [switch]$ReliableCrash)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 Push-Location $repo
 $ownedJava = $null
 $ownedModel = $null
 $ownedLogCollector = $null
+$ownedAckProxy = $null
 function Get-VerifiedIdentity([int]$ProcessId, [string]$ExpectedPath) {
   for ($attempt = 0; $attempt -lt 20; $attempt++) {
     $live = Get-Process -Id $ProcessId -ErrorAction Stop
@@ -28,9 +29,24 @@ function Stop-VerifiedOwned($Entry) {
   if ($identity.startUtc -ne $Entry.startUtc) { throw 'Owned process start time changed; cleanup refused.' }
   Stop-Process -Id $Entry.pid
 }
+function Start-OwnedJava([string]$LogName) {
+  $process = Start-Process $java -ArgumentList @('-jar', $jar, '--server.port=19304', '--server.address=127.0.0.1', '--openjiuwen.service.otel.enabled=true') -WorkingDirectory $JavaRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $run ($LogName + '.log')) -RedirectStandardError (Join-Path $run ($LogName + '-error.log'))
+  $script:ownedJava = Get-VerifiedIdentity $process.Id $java
+  $script:ownedJava | ConvertTo-Json | Set-Content (Join-Path $run ($LogName + '-process.json')) -Encoding utf8
+  for ($attempt = 0; $attempt -lt 60; $attempt++) {
+    if ($process.HasExited) { throw 'Owned Java Demo exited before ready; inspect local evidence.' }
+    try {
+      $health = Invoke-RestMethod 'http://127.0.0.1:19304/health' -TimeoutSec 2
+      if ($health.agent_loaded) { return }
+    } catch { }
+    Start-Sleep -Seconds 1
+  }
+  throw 'Owned Java Demo health did not converge.'
+}
 try {
   if ($Port -ne 19304) { throw 'This local acceptance runner owns only loopback 19304.' }
   if ($SampleZero -and (-not $CaptureLogs -or $ActiveCancellation)) { throw 'SampleZero requires CaptureLogs and its separate logs matrix.' }
+  if ($ReliableCrash -and $SampleZero) { throw 'ReliableCrash must run separately from SampleZero.' }
   if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw 'Java acceptance port occupied; no process was stopped.' }
   & pwsh -NoProfile -File scripts/observability/restart-jiuwen-manual-stack.ps1 -Action status
   if ($LASTEXITCODE -ne 0) { throw 'Manual stack identity check failed.' }
@@ -65,7 +81,18 @@ try {
   }
   $env:OPENJIUWEN_SERVICE_LLM_MODEL_NAME = 'native-local-model'
   $env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN = (Get-Content tmp/test/jiuwen-manual-durable/ingest.local.txt -Tail 1).Trim()
-  $env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_ENDPOINT = 'http://127.0.0.1:19091/api/v1/sessions/events'
+  # 端口不硬编码：与 OBS_NATIVE_PLATFORM_URL 同源，统一从 manual-current.json 的 backendUrl 推导
+  $env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_ENDPOINT = $state.backendUrl + '/api/v1/sessions/events'
+  if ($ReliableCrash) {
+    if (Get-NetTCPConnection -LocalPort 19324 -State Listen -ErrorAction SilentlyContinue) { throw 'ACK proxy port occupied; no process stopped.' }
+    $env:OBS_NATIVE_PLATFORM_URL = $state.backendUrl
+    $proxy = Start-Process $env:JIUWEN_NATIVE_PYTHON -ArgumentList @((Join-Path $repo 'test/observability/fixtures/native_event_ack_proxy.py'), '--port', '19324') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $run 'ack-proxy.log') -RedirectStandardError (Join-Path $run 'ack-proxy-error.log')
+    $ownedAckProxy = Get-VerifiedIdentity $proxy.Id $env:JIUWEN_NATIVE_PYTHON.Replace('/', '\')
+    $ownedAckProxy | ConvertTo-Json | Set-Content (Join-Path $run 'ack-proxy-process.json') -Encoding utf8
+    $env:JIUWEN_JAVA_ACK_PROXY = 'http://127.0.0.1:19324'
+    $env:JIUWEN_JAVA_CRASH_STATE = Join-Path $run 'crash-state.json'
+    $env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_ENDPOINT = $env:JIUWEN_JAVA_ACK_PROXY + '/api/v1/sessions/events'
+  }
   $env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_OUTBOX = $env:JIUWEN_JAVA_OUTBOX
   $env:OTEL_SERVICE_NAME = 'java-jiuwen-e2e'
   $env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:19318'
@@ -103,19 +130,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Java artifact preflight failed; no Java process was started.' }
   $provenance | Set-Content (Join-Path $run 'artifact-provenance.json') -Encoding utf8
   $java = (Get-Command java.exe).Source
-  $process = Start-Process $java -ArgumentList @('-jar', $jar, '--server.port=19304', '--server.address=127.0.0.1', '--openjiuwen.service.otel.enabled=true') -WorkingDirectory $JavaRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $run 'java.log') -RedirectStandardError (Join-Path $run 'java-error.log')
-  $ownedJava = Get-VerifiedIdentity $process.Id $java
-  $ownedJava | ConvertTo-Json | Set-Content (Join-Path $run 'java-process.json') -Encoding utf8
-  $ready = $false
-  for ($attempt = 0; $attempt -lt 60; $attempt++) {
-    if ($process.HasExited) { throw "Original Java Demo exited; see $run" }
-    try {
-      $health = Invoke-RestMethod 'http://127.0.0.1:19304/health' -TimeoutSec 2
-      if ($health.agent_loaded) { $ready = $true; break }
-    } catch { }
-    Start-Sleep -Seconds 1
-  }
-  if (-not $ready) { throw "Java health did not converge; see $run" }
+  Start-OwnedJava 'java'
   $specs = @('test/observability/e2e-java-jiuwen-original.spec.mjs', 'test/observability/e2e-java-jiuwen-cancel-route.spec.mjs')
   if ($ActiveCancellation) { $specs += 'test/observability/e2e-java-jiuwen-active-cancel.spec.mjs' }
   if ($CaptureLogs) { $specs += 'test/observability/e2e-java-jiuwen-logs.spec.mjs' }
@@ -124,12 +139,28 @@ try {
   $code = $LASTEXITCODE
   Write-Host "Java original evidence: $run"
   if ($code -ne 0) { throw 'Original Java end-to-end verification failed.' }
+  if ($ReliableCrash) {
+    $env:JIUWEN_JAVA_CRASH_PHASE = 'before'
+    & npx.cmd playwright test test/observability/e2e-java-jiuwen-crash.spec.mjs --workers=1 --reporter=line --output (Join-Path $run 'crash-before')
+    if ($LASTEXITCODE -ne 0) { throw 'Pre-crash durable/held-ACK evidence failed; no crash performed.' }
+    $crashedIdentity = $ownedJava
+    $crashedProcess = Get-Process -Id $ownedJava.pid -ErrorAction Stop
+    Stop-VerifiedOwned $ownedJava
+    if (-not $crashedProcess.WaitForExit(10000)) { throw 'Owned Java did not terminate; no restart performed.' }
+    $ownedJava = $null
+    $crashedIdentity | ConvertTo-Json | Set-Content (Join-Path $run 'crashed-java-process.json') -Encoding utf8
+    Start-OwnedJava 'java-restarted'
+    $env:JIUWEN_JAVA_CRASH_PHASE = 'after'
+    & npx.cmd playwright test test/observability/e2e-java-jiuwen-crash.spec.mjs --workers=1 --reporter=line --output (Join-Path $run 'crash-after')
+    if ($LASTEXITCODE -ne 0) { throw 'Post-crash recovery failed; do not sign reliability.' }
+  }
 } finally {
   $cleanupErrors = @()
-  foreach ($entry in @($ownedJava, $ownedModel, $ownedLogCollector)) {
+  foreach ($entry in @($ownedJava, $ownedModel, $ownedLogCollector, $ownedAckProxy)) {
     try { Stop-VerifiedOwned $entry } catch { $cleanupErrors += $_.Exception.Message }
   }
   Remove-Item Env:JIUWEN_JAVA_CONTROL_URL -ErrorAction SilentlyContinue
+  Remove-Item Env:JIUWEN_JAVA_ACK_PROXY, Env:JIUWEN_JAVA_CRASH_STATE, Env:JIUWEN_JAVA_CRASH_PHASE -ErrorAction SilentlyContinue
   Remove-Item Env:OBS_E2E_ADMIN_PASSWORD, Env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN -ErrorAction SilentlyContinue
   Remove-Item Env:OBS_E2E_INGEST_TOKEN, Env:OTEL_EXPORTER_OTLP_LOGS_ENDPOINT, Env:JIUWEN_JAVA_RAW_LOGS, Env:JIUWEN_JAVA_SAMPLE_ZERO, Env:OPENJIUWEN_SERVICE_OTEL_LOGS_ENABLED, Env:OPENJIUWEN_SERVICE_OTEL_SAMPLE_RATE -ErrorAction SilentlyContinue
   Pop-Location

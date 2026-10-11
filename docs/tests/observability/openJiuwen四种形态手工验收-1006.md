@@ -10,7 +10,7 @@ N.28/R-85执行边界日志已限定验：新原入口111652六例、sample0 111
 
 ## 1009 原取消包入口增量（历史；当前交接以最新增量及指针为准）
 
-本机无需重装。normal当前为manual-20261009-021116，始终以tmp/test/jiuwen-task6/manual-current.json指针为准；18766/obs/平台与18767原Swarm界面保持运行。新backend原Swarm正常+四角色5/5、五页七Tab1/1。账号只从本机ignored文件读取，不发聊天或入库。
+本机无需重装。normal当前为manual-20261009-021116，始终以tmp/test/jiuwen-task6/manual-current.json指针为准；8765平台与18767原Swarm界面保持运行。新backend原Swarm正常+四角色5/5、五页七Tab1/1。账号只从本机ignored文件读取，不发聊天或入库。
 
 Java活动Task取消、可靠事件/平台终态、同session先后两Task隔离及正常HTTP/SSE/页面最终5/5；最新构建/安装与双SHA、完整复跑命令见[1009报告](jiuwen-java-reliable-cancel-20261009.md)§5/§6。测试JVM退出问题已按测试loopback限定修复；Java logs仍0，无上游图定义，不伪造日志/动态图。历史“无产品界面”指原上游：当前本地仓已有新增余额Demo页，本轮真实打开、发送并点击canonical平台回放，不称官方原Java前端。Studio后端轨A锁定不变。
 
@@ -65,7 +65,7 @@ $env:JIUWEN_NATIVE_DIAGNOSTICS='false'
 
 目录不存在时停住，按《openJiuwen本地复跑手册-1005》§2.1用新目录构建/解包；不要靠删除旧环境或放宽Windows安全策略解决。
 
-4. 启动并留下手工栈。它不停止 8080、5173、9090、8765 上的 Spring AI。Swarm 工作区每轮换新目录，账号库不换。
+4. 启动并留下手工栈。它不停止 8080、5173 上的 Spring AI；观测平台与标准栈同端口（9090/9092/8765），两栈互斥。Swarm 工作区每轮换新目录，账号库不换。
 
    先查记录（不会启动服务/重置口令）：
 
@@ -108,7 +108,7 @@ Please reply with the local verification phrase. Do not use tools or perform tra
 
 ### 1.2 到观测平台核对同一笔
 
-1. 另开一个浏览器页，打开 `http://127.0.0.1:18766/obs/`
+1. 另开一个浏览器页，打开 `http://127.0.0.1:8765/`
 2. 用 `accounts.local.txt` 里的 `jiuwen-admin` 登录。另外三个账号是 `jiuwen-operator`、`jiuwen-viewer`、`jiuwen-auditor`，分别对应运维、只读和审计。后三个只能看已经授权的系统。超级管理员可以看全部。
 3. 顶栏找到名为「系统范围」的下拉框，选 `native-jiuwen`。当前选择框显示系统键，不是展示名称 `Native Jiuwen local acceptance`。手机银行那个 `mbank-demo` 只在复核 Spring AI 时使用。
 4. 左侧点「会话回放」。在列表里找刚才的会话 ID。行上的系统应是 `native-jiuwen`，生产者应是 `native-jiuwen-e2e`。

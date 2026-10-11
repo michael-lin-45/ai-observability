@@ -68,9 +68,11 @@ export function evaluateCard(card, samples, windowSeconds, options = {}) {
     const value = evaluateFormula(card.primary?.expr || '', samples, windowSeconds);
     const secondary = (card.secondary || []).map((item) => {
       try {
-        return { label: item.label || item.expr, value: evaluateFormula(item.expr, samples, windowSeconds) };
+        const value = evaluateFormula(item.expr, samples, windowSeconds);
+        return { label: item.label || item.expr, value,
+          status: dashboardCardSourceStatus({ primary: item }, samples, value, null, options) };
       } catch {
-        return { label: item.label || item.expr, value: null };
+        return { label: item.label || item.expr, value: null, status: 'NO_DATA' };
       }
     });
     return {
@@ -120,8 +122,9 @@ export function dashboardCardSourceStatus(card, samples, value, error, options =
   // A finite value can still be an old cache value. Preserve that source
   // status so the dashboard badge does not claim the card is realtime.
   if (statuses.includes('STALE')) return 'STALE';
-  if (value != null && Number.isFinite(Number(value))) return null;
   if (statuses.includes('UNAVAILABLE')) return 'UNAVAILABLE';
+  if (statuses.includes('NO_DATA') || statuses.includes('EMPTY')) return 'NO_DATA';
+  if (value != null && Number.isFinite(Number(value))) return null;
   if (error || value == null) return 'NO_DATA';
   return null;
 }

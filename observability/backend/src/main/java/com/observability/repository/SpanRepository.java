@@ -55,44 +55,27 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
 
     /**
      * Candidate spans using the same shared semantic vocabulary as TraceQueryService.
-     * Attributes are serialized as compact JSON by the OTLP parser, so exact key/value
-     * fragments keep opaque framework-owned component names out of the business list.
+     * Attributes are serialized as compact JSON by the OTLP parser. Every supported
+     * key contains literal "ai."; CASE excludes transport noise before H2 recompiles
+     * the regex per row. Noise reads the CLOB once, not 33 times. The exact matcher
+     * pattern preserves the previous LIKE vocabulary, case sensitivity and '_' single
+     * UTF-16 unit wildcard in H2 (not regex '.', which also consumes surrogate pairs).
+     * Literal key dots use [.] instead. Tool's trailing '_%' only requires nonempty
+     * content, so that final wildcard may accept a complete supplementary code point.
+     * This is a read-only optimization, not a new JSON classifier or data migration.
      */
-    String BUSINESS_SEMANTIC_CANDIDATE_CLAUSE = "("
-            + "attributes LIKE '%\"gen_ai.span.type\":\"model\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"llm\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"chat\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"generate_content\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"text_completion\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"tool\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"execute_tool\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"agent\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"invoke_agent\"%' OR "
-            + "attributes LIKE '%\"gen_ai.span.type\":\"chain\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"model\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"llm\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"chat\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"generate_content\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"text_completion\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"tool\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"execute_tool\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"agent\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"invoke_agent\"%' OR "
-            + "attributes LIKE '%\"gen_ai.operation.name\":\"chain\"%' OR "
-            + "attributes LIKE '%\"gen_ai.tool.name\":\"_%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"GRAPH_RUN\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"GRAPH_NODE\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"AGENT\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"GEN_AI\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"RAG\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"MCP\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"SKILL\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"TOOL\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"BUSINESS_NODE\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"SPRING_AI_CALL\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"LLM_CALL\"%' OR "
-            + "attributes LIKE '%\"ai.span.kind\":\"BUSINESS_RUN\"%'"
-            + ")";
+    String LIKE_ONE_UTF16_UNIT = "[\\x{0}-\\x{FFFF}]";
+    String BUSINESS_SEMANTIC_CANDIDATE_CLAUSE = "CASE WHEN attributes LIKE '%ai.%' THEN REGEXP_LIKE(attributes, '"
+            + "\"gen" + LIKE_ONE_UTF16_UNIT + "ai[.](span[.]type|operation[.]name)\":\""
+            + "(model|llm|chat|generate" + LIKE_ONE_UTF16_UNIT + "content|text" + LIKE_ONE_UTF16_UNIT
+            + "completion|tool|execute" + LIKE_ONE_UTF16_UNIT + "tool|agent|invoke" + LIKE_ONE_UTF16_UNIT + "agent|chain)\""
+            + "|\"gen" + LIKE_ONE_UTF16_UNIT + "ai[.]tool[.]name\":\"."
+            + "|\"ai[.]span[.]kind\":\""
+            + "(GRAPH" + LIKE_ONE_UTF16_UNIT + "RUN|GRAPH" + LIKE_ONE_UTF16_UNIT + "NODE|AGENT|GEN"
+            + LIKE_ONE_UTF16_UNIT + "AI|RAG|MCP|SKILL|TOOL|BUSINESS" + LIKE_ONE_UTF16_UNIT + "NODE|SPRING"
+            + LIKE_ONE_UTF16_UNIT + "AI" + LIKE_ONE_UTF16_UNIT + "CALL|LLM" + LIKE_ONE_UTF16_UNIT
+            + "CALL|BUSINESS" + LIKE_ONE_UTF16_UNIT + "RUN)\""
+            + "', 'n') ELSE FALSE END";
 
     /**
      * 按 traceId 查询所有 span

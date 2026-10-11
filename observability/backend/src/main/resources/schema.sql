@@ -1,4 +1,7 @@
 -- DEMO H2 schema only. Production must supply target-specific 信创 DB migrations and contract tests.
+CREATE TABLE IF NOT EXISTS obs_ingest_mutation_lock (
+    slot INTEGER PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS obs_migration_state (
     migration_key VARCHAR(128) PRIMARY KEY,
     batch_id VARCHAR(64) NOT NULL,
@@ -104,7 +107,7 @@ CREATE TABLE IF NOT EXISTS spans (
     duration_ms BIGINT,
     clock_skew_reason VARCHAR(64),
     status_code VARCHAR(16),
-    attributes VARCHAR(4096),
+    attributes CLOB,
     PRIMARY KEY (id)
 );
 CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans(trace_id);
@@ -115,9 +118,8 @@ CREATE INDEX IF NOT EXISTS idx_spans_opname ON spans(operation_name);
 -- 的覆盖索引——start_time 打头支持时间窗 seek，且含 trace_id+operation_name，使枚举扫描
 -- 不回表读大 attributes TEXT 列（584MB 表实测业务 trace COUNT 3.4s → 0.8s）
 CREATE INDEX IF NOT EXISTS idx_spans_time_trace_op ON spans(start_time, trace_id, operation_name);
--- 20260828 已有库迁移：attributes 原为 VARCHAR(4096)，治理通道 ai.io.prompt（含 [SYSTEM]
--- 系统提示词，6KB+）超限被 22001 拒写/截断，导致 trace 详情看不到系统提示词
-ALTER TABLE spans ALTER COLUMN attributes TEXT;
+-- 已有窄列/非LOB字符串由 SchemaInitializer 按元数据一次升级为 CLOB。
+-- 不在本脚本先转 TEXT 再在末段转 CLOB，避免恢复大库每次两次重建。
 
 -- 日志表
 CREATE TABLE IF NOT EXISTS logs (
@@ -131,8 +133,7 @@ CREATE TABLE IF NOT EXISTS logs (
     attributes TEXT,
     PRIMARY KEY (id)
 );
--- 已有库迁移：attributes 原为 VARCHAR(1024)，异常日志 attributes JSON（含堆栈）常超限被 22001 拒写
-ALTER TABLE logs ALTER COLUMN attributes TEXT;
+-- 已有 VARCHAR(1024) 等窄列由 SchemaInitializer 按元数据一次扩容。
 CREATE INDEX IF NOT EXISTS idx_logs_time ON logs("timestamp");
 CREATE INDEX IF NOT EXISTS idx_logs_trace ON logs(trace_id);
 CREATE INDEX IF NOT EXISTS idx_logs_level ON logs("level");
@@ -764,6 +765,36 @@ CREATE TABLE IF NOT EXISTS graph_topology (
     PRIMARY KEY (id),
     CONSTRAINT uk_graph_topology_revision UNIQUE (system_key, graph_id, revision)
 );
+ALTER TABLE graph_topology ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);
+ALTER TABLE graph_topology ADD COLUMN IF NOT EXISTS dify_workflow_version VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_graph_topology_content
+    ON graph_topology(system_key, graph_id, content_hash);
+
+CREATE TABLE IF NOT EXISTS graph_run_binding (
+    id                     BIGINT AUTO_INCREMENT,
+    system_key             VARCHAR(64)  NOT NULL,
+    graph_id               VARCHAR(128) NOT NULL,
+    run_id                 VARCHAR(128) NOT NULL,
+    content_hash           VARCHAR(64)  NOT NULL,
+    revision               BIGINT       NOT NULL,
+    dify_workflow_version  VARCHAR(64),
+    finished_at            TIMESTAMP,
+    total_steps            INT,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_graph_run_binding UNIQUE (system_key, run_id)
+);
+
+CREATE TABLE IF NOT EXISTS graph_run_execution (
+    id                    BIGINT AUTO_INCREMENT,
+    system_key            VARCHAR(64)  NOT NULL,
+    run_id                VARCHAR(128) NOT NULL,
+    execution_id          VARCHAR(128) NOT NULL,
+    node_id               VARCHAR(128) NOT NULL,
+    predecessor_node_id   VARCHAR(128),
+    step_index            INT,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_graph_run_execution UNIQUE (system_key, run_id, execution_id)
+);
 
 MERGE INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,
@@ -862,7 +893,7 @@ CREATE INDEX IF NOT EXISTS idx_metrics_name_ts
 CREATE INDEX IF NOT EXISTS idx_spans_system_trace ON spans(system_key, trace_id);
 CREATE INDEX IF NOT EXISTS idx_spans_system_time ON spans(system_key, start_time);
 
-ALTER TABLE spans ALTER COLUMN attributes CLOB;
+-- spans.attributes 新库直接 CLOB；旧库升级由 SchemaInitializer 检查类型后执行一次。
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS io_prompt_masked CLOB;
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS io_response_masked CLOB;
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS graph_node_input CLOB;

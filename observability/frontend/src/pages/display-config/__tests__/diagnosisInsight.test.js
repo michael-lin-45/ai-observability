@@ -75,6 +75,48 @@ function singleZoneConfig(cards) {
   };
 }
 
+test.each([0.001, 0.5])('STALE value %s remains historical and never becomes current OK or risk', value => {
+  const insight = buildDiagnosisInsight({ config: singleZoneConfig([
+    { id: 'old', primary: { expr: 'REL-005' }, secondary: [] },
+  ]), samples: { 'REL-005': { value, status: 'STALE' } }, catalogEntries: CATALOG });
+  expect(insight.state).toBe('unjudgable');
+  expect(insight.rows).toEqual([]);
+  expect(insight.reasons).toEqual({ STALE_REFERENCE_ONLY: 1 });
+  expect(insight.detail).toContain('仅历史参考');
+});
+
+test.each(['STALE', 'UNAVAILABLE', 'NO_DATA', 'WAITING_SOURCE'])('primary %s cannot taint a FRESH secondary judgement', status => {
+  const scanned = collectCockpitScanItems(singleZoneConfig([
+    { id: 'mixed', primary: { expr: 'REL-005' }, secondary: [{ expr: 'QLT-011' }] },
+  ]), { 'REL-005': { value: 0.5, status }, 'QLT-011': { value: 0.5, status: 'FRESH' } },
+  new Map(CATALOG.map(entry => [entry.metricId, entry])));
+  expect(scanned.find(row => row.metricId === 'REL-005').status).toBe('UNKNOWN');
+  expect(scanned.find(row => row.metricId === 'QLT-011').status).toBe('RISK');
+});
+
+test('fresh primary cannot make stale secondary a current alert', () => {
+  const insight = buildDiagnosisInsight({ config: singleZoneConfig([
+    { id: 'mixed', primary: { expr: 'REL-005' }, secondary: [{ expr: 'QLT-011' }] },
+  ]), samples: { 'REL-005': { value: 0.001, status: 'FRESH' },
+    'QLT-011': { value: 0.5, status: 'STALE' } }, catalogEntries: CATALOG });
+  expect(insight.state).toBe('ok');
+  expect(insight.rows).toEqual([]);
+  expect(insight.headline).not.toContain('运行正常');
+  expect(insight.detail).toContain('仅历史参考');
+});
+
+test('mixed freshness does not declare an unobserved zone healthy', () => {
+  const insight = buildDiagnosisInsight({ config: CONFIG, samples: {
+    'REL-005': { value: 0.001, status: 'FRESH' },
+    'RUN-003': { value: 1800, p95: 1800, status: 'STALE' },
+    'QLT-011': { value: 0.5, status: 'STALE' },
+  }, catalogEntries: CATALOG });
+  expect(insight.state).toBe('ok');
+  expect(insight.headline).toContain('可判定');
+  expect(insight.headline).not.toContain('运行正常');
+  expect(insight.detail).toContain('2 项仅历史参考');
+});
+
 test('gray bar when cockpit metrics have no active SLO pair', () => {
   const insight = buildDiagnosisInsight({
     config: singleZoneConfig([

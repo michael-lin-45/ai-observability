@@ -3,7 +3,8 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const scopeState = vi.hoisted(() => ({ value: null }));
-vi.mock('../../context/SystemScopeContext', () => ({
+vi.mock('../../context/SystemScopeContext', async (importOriginal) => ({
+  ...await importOriginal(),
   useSystemScope: () => scopeState.value,
 }));
 
@@ -49,6 +50,33 @@ describe('scopeMatchesExpected', () => {
 });
 
 describe('useScopedQuery', () => {
+  test('同范围的新Context对象不重建查询依赖，避免取消未完成的卡片查询', () => {
+    const snapshotRef = { current: { mode: 'all', generation: 3 } };
+    scopeState.value = scopeFor({ snapshotRef });
+    const { result, rerender } = renderHook(() => useScopedQuery());
+    const previous = result.current;
+    scopeState.value = { ...scopeState.value, readableSystemKeys: [...scopeState.value.readableSystemKeys] };
+    rerender();
+    expect(result.current.expectedSystems).toBe(previous.expectedSystems);
+    expect(result.current.isCurrent).toBe(previous.isCurrent);
+    expect(previous.isCurrent(3)).toBe(true);
+    snapshotRef.current = { mode: 'none', generation: 4 };
+    expect(previous.isCurrent(3)).toBe(false);
+  });
+
+  test('真实授权集合变化更新期望集合，旧代校验立即失效', () => {
+    const snapshotRef = { current: { mode: 'all', generation: 3 } };
+    scopeState.value = scopeFor({ snapshotRef });
+    const { result, rerender } = renderHook(() => useScopedQuery());
+    const previous = result.current;
+    snapshotRef.current = { mode: 'all', generation: 4 };
+    scopeState.value = { ...scopeState.value, readableSystemKeys: ['crm'], generation: 4 };
+    rerender();
+    expect(result.current.expectedSystems).toEqual(['crm']);
+    expect(previous.isCurrent(3)).toBe(false);
+    expect(result.current.isCurrent(4)).toBe(true);
+  });
+
   test('single：显式 key，期望集合为 [key]', () => {
     scopeState.value = scopeFor({ mode: 'single', selectedSystemKey: 'crm' });
     const { result } = renderHook(() => useScopedQuery());

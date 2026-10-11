@@ -11,7 +11,8 @@ import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.doAnswer;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 
 class MetricsQueryServiceWarmupTest {
@@ -27,14 +28,19 @@ class MetricsQueryServiceWarmupTest {
     }
 
     @Test
-    void legacyRealtimeWarmupCanBeExplicitlyEnabled() {
+    void legacyRealtimeWarmupCanBeExplicitlyEnabled() throws InterruptedException {
         MetricsQueryService service = spy(service());
-        doReturn(mock(RealtimeMetricsVO.class)).when(service).getRealtime();
+        var completed = new java.util.concurrent.CountDownLatch(1);
+        doAnswer(invocation -> {
+            completed.countDown();
+            return mock(RealtimeMetricsVO.class);
+        }).when(service).getRealtime();
         service.configureLegacyRealtimeWarmup(true);
 
         service.warmupRealtimeOnStartup();
 
-        verify(service, timeout(1_000)).getRealtime();
+        // Synchronize with the daemon; this is a functional test, not a 1s SLO.
+        assertTrue(completed.await(10, java.util.concurrent.TimeUnit.SECONDS), "enabled warmup must execute");
     }
 
     private MetricsQueryService service() {

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import {
-  test, expect, absoluteAppUrl, createE2EUser, createE2ERole, grantSystemScope,
+  test, expect, absoluteAppUrl, appPath, createE2EUser, createE2ERole, grantSystemScope,
   loginAs, openAdminPage, postJson, putJson, revokeSystemScope, csrfHeader,
 } from './auth.setup.mjs';
 
@@ -306,7 +306,7 @@ test('OJ-IDENT-05: legacy HTTP 302 and JSON 200 resolve the same authorized trip
     const location = redirect.headers().location;
     const canonical = new URL(location, process.env.OBS_UI_BASE_URL);
     expect(canonical.origin).toBe(new URL(process.env.OBS_UI_BASE_URL).origin);
-    expect(canonical.pathname).toBe('/obs/session');
+    expect(canonical.pathname).toBe(appPath('/session'));
     expect(Object.fromEntries(canonical.searchParams)).toEqual({ systemKey: SYSTEM_A, producer: PRODUCER_P, sessionId: sid });
     const json = await ownContext.request.get(`/api/v1/sessions/${sid}`, { maxRedirects: 0 });
     expect(json.status()).toBe(200);

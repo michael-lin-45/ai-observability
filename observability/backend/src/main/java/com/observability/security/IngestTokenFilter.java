@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Authenticates only the exact machine-ingest POST roots with a dedicated
@@ -30,10 +31,17 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
 
     private final String configuredToken;
     private final JsonSecurityResponseWriter responseWriter;
+    private final Set<String> allowedSystems;
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter) {
+        this(configuredToken, responseWriter, Set.of());
+    }
+
+    public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
+                              Set<String> allowedSystems) {
         this.configuredToken = configuredToken == null ? "" : configuredToken;
         this.responseWriter = responseWriter;
+        this.allowedSystems = allowedSystems == null ? Set.of() : Set.copyOf(allowedSystems);
     }
 
     @Override
@@ -51,7 +59,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         }
 
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
-                new IngestServicePrincipal("telemetry-ingest"),
+                new IngestServicePrincipal("telemetry-ingest", allowedSystems),
                 null,
                 List.of(new SimpleGrantedAuthority(INGEST_AUTHORITY)));
         ((UsernamePasswordAuthenticationToken) authentication)
@@ -84,7 +92,9 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
                 || "/api/v1/metrics".equals(path)
                 || "/api/v1/traces".equals(path)
                 || "/api/v1/logs".equals(path)
-                || "/api/v1/sessions/events".equals(path);
+                || "/api/v1/sessions/events".equals(path)
+                || "/api/v1/graph-topologies".equals(path)
+                || "/api/v1/graph-runs".equals(path);
     }
 
     static String bearerToken(String authorization) {

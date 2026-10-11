@@ -519,6 +519,7 @@
 #traceDrawerV2 .g-edge.back:not(.unused){stroke:#0e8f8c}
 #traceDrawerV2 .g-edge.unused{stroke:#d5cfc2}
 #traceDrawerV2 .g-edge.skip{stroke:#c47b16}
+#traceDrawerV2 .g-edge.observed{stroke:var(--tvd-primary);stroke-width:2;stroke-dasharray:none;opacity:1}
 #traceDrawerV2 .g-edge.runedge{stroke:var(--tvd-primary);filter:drop-shadow(0 0 2px rgba(28,61,110,.4));marker-end:url(#tvdarr-run)}
 #traceDrawerV2 .g-edge.g-edge-llm.runedge{stroke-width:1.5;filter:none;marker-end:url(#tvdarr-llm-run)}
 #traceDrawerV2 .g-elabel{fill:var(--tvd-text-3)}

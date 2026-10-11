@@ -1,5 +1,17 @@
 # openJiuwen 七仓 AI 业务可观测整合测试方案
 
+1011窄复核追加：技术孤儿不能当根、合法零/缺数不能借技术子包络造值、残缺业务窗不交叉拼接，先5反例RED后定向43/43；增加全零父及epoch零边界。首默认full1072条1异步预热超时保留，修后默认full/部署另跑；节点DTO缺数兼容0不属于本包nullable E2E已完成范围。
+
+1011下一包末次策略与结果：按72头部和nextpack计划先RED再默认fresh1079/197 XML、前端892/build及保库部署。实际Java原仓本地Demo5/5、T0末次11/11、同窗指标/SQL/撤权恢复9通过；首指标主机暂停失败和T0 30305ms失败保留，细粒度单JVM只读探针4/4后17409ms，首次发送30秒/生产PT30S不改。仅STO03/04/06和SKEW04完整原案新增至71/134/24，LC/SP独立；真实HTTP两档双入口不代Collector重试。SQL预算5397不代冷端6659/10910/14728性能收口，无暂停稳定性/最终独立审核另门。报告jiuwen-nextpack-clock-storage-performance-20261011为准，下方67/138/24等均为此前阶段历史。
+
+末次截图补测边界：原负span/起止正确不签全偏移Trace头部包络的缺数语义（当前服务端包络0）；与剩余SKEW样本剔除/指标角标/混合批继续分案验证。STO03/04/06的999/1失败降级用独立配置及故障域，不在共享历史库切全局开关或损坏历史行；未补齐全判据仍NOT_RUN。完整剩余原判据与阻断/解除条件见总报告reviewed/acceptance-remaining.json，当前67/138/24。
+
+1011末次现行（下方同日待状态保历史）：默认backend1064/194 XML、新后端原Swarm含冷端17及Java8+1+1、图新进程无重发带OBSERVED节点/证据边1/1、末次五页七Tab/STALE2/2均通过。公共归一层负耗时另抓真实RED并补完整normalizeTraceDetail→Inspector反例，最终全前端104文件890/890、build35.30s；隔离Python160/36skip、XML196、exit0，skip不算通过。T0整文件10/10后仅STO01/02/07、SKEW02/03/05六原ID改签，正式67/138/24（OJ26/53/15、T041/85/9），STO06仅入口切片未签。四Important真实DB/默认full/部署整改闭环，原独立快照不倒签；报告及reviewed精选为准，生产DB/任意执行中崩溃/冷性能分布/24外门另验。
+
+1011独立审查补测：真实H2不同序号、首次会话、同hash/不同hash并发、run重放/省略旧行/并发增量、超长持久化详情与缺身份/他系统/损坏负例，先RED再修。正常入口256槽数据库锁与READ_COMMITTED，维护恢复独立SERIALIZABLE守恒。51定向为迭代证据，新增负例后默认full及HTTP并发/重启/页面仍待；新脚本verify-jiuwen-graph-contract仅合成平台契约，不当原生应用或Dify真库证明。正式61/144/24不动，整包不可合并。
+
+1011现行增量（下方1009状态均历史）：正式61 PASS/144 NOT_RUN/24 BLOCKED，仅TC-ADM-05..08由新6/6证据追加。STALE、Java并行/非流式/强终止恢复及完整应用冷端合同见72 N.29和`docs/plans/jiuwen-resume-20261004/`的java-native-reliability-1011、cold-and-stale-verification-1011；24门解除步骤见jiuwen-external-gates-readiness-20261011。前端最新无排除102文件873/873exit0、构建31.95s；实际STALE双scope1/1；Javarun020432正常7/7、崩溃前后各1/1仅签已持久化终态，不外推执行中任意崩溃或外部门。后续追加并行非流式/跨session及列表E2E核对尚待；性能采用全新栈/空浏览器第一业务请求，不拿快照refresh当完整冷端。最终独立整包审核仍开放。
+
 1009交接附测限定结果：末次原Swarm/四角色5/5（56.1s），冻结预算与可见/DOM同快照oracle的matrix-final2-1009为1/1（25.3s）exit0，只签五页系统范围/真实查询、洞察readiness与七Tab落定/同snapshot/window；总览全卡加载与诊断遮挡保持R13待验。旧失败保留；报告§7及另7件交接证据为准。不是性能、REL-001 NPE根因或完整逐案通过，55/150/24不动。收尾他方切共享库/停平台进程，当前实际5/7，不使用新脚本写主库或把历史PASS签共享库；待用户确认启停归属/库合同。
 
 R13同案预算统一：总览已捕获的native scoped batch观察也限定30s，真实诊断一次200/3851ms、范围正确；不能以default5s未收包直接说后端没有请求。readiness及七Tab必须可见，DOM data-snapshot-id同共享快照，不由API成功代可见内容；冻结末次源码复跑，功能通过不签性能/NPE。

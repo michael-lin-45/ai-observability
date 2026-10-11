@@ -15,6 +15,12 @@ class Handler(BaseHTTPRequestHandler):
     fixture_hold_start_acks = False
 
     def do_GET(self):
+        if self.path in ('/hold-terminal', '/release-terminal'):
+            with lock:
+                self.server.holding_terminal_acks = self.path == '/hold-terminal'
+                body = json.dumps({'holding_terminal_acks': self.server.holding_terminal_acks}).encode()
+            self.reply(200, body)
+            return
         if self.path == '/release':
             with lock:
                 self.server.holding_start_acks = False
@@ -25,6 +31,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         with lock:
             body = json.dumps({'kind': 'lost-ack-proxy', 'requests': list(records),
+                'holding_terminal_acks': getattr(self.server, 'holding_terminal_acks', False),
                 'holding_start_acks': getattr(self.server, 'holding_start_acks', self.fixture_hold_start_acks)}).encode()
         self.reply(200, body)
 
@@ -56,6 +63,8 @@ class Handler(BaseHTTPRequestHandler):
             held = getattr(self.server, 'holding_start_acks', self.fixture_hold_start_acks)
             lost = event['event_type'] == 'TURN_STARTED' and (
                 (held and code in (200, 202)) or (code == 202 and key not in dropped))
+            if getattr(self.server, 'holding_terminal_acks', False) and code in (200, 202):
+                lost = lost or event['event_type'] in ('TURN_COMPLETED', 'TURN_FAILED', 'SESSION_CANCELLED')
             if lost:
                 dropped.add(key)
             records.append({'event_id': key, 'event_type': event['event_type'],

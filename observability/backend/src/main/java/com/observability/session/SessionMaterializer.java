@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@org.springframework.context.annotation.Import(com.observability.ingest.IngestMutationCoordinator.class)
 public class SessionMaterializer {
 
     private static final TypeReference<Map<String, Object>> PROJECTION_TYPE = new TypeReference<>() { };
@@ -27,20 +28,37 @@ public class SessionMaterializer {
     private final SessionRepository sessionRepository;
     private final SessionTurnRepository turnRepository;
     private final ObjectMapper objectMapper;
+    private final com.observability.ingest.IngestMutationCoordinator coordinator;
 
     public SessionMaterializer(
             SessionFactEventRepository factRepository,
             SessionRepository sessionRepository,
             SessionTurnRepository turnRepository,
             ObjectMapper objectMapper) {
+        this(factRepository, sessionRepository, turnRepository, objectMapper, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SessionMaterializer(SessionFactEventRepository factRepository, SessionRepository sessionRepository,
+                               SessionTurnRepository turnRepository, ObjectMapper objectMapper,
+                               com.observability.ingest.IngestMutationCoordinator coordinator) {
         this.factRepository = factRepository;
         this.sessionRepository = sessionRepository;
         this.turnRepository = turnRepository;
         this.objectMapper = objectMapper;
+        this.coordinator = coordinator;
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void rebuild(SessionIdentity identity) {
+        if (coordinator == null) rebuild(identity, true);
+        else coordinator.execute("session", identity.producer(), identity.sessionId(), () -> {
+            rebuild(identity, true);
+            return null;
+        });
+    }
+
+    private void rebuild(SessionIdentity identity, boolean replaceTurns) {
         String sessionId = identity.sessionId();
         List<SessionFactEvent> facts = factRepository
                 .findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
@@ -48,7 +66,7 @@ public class SessionMaterializer {
         if (facts.isEmpty()) {
             return;
         }
-        removeStaleUnknownShellIfAny(identity);
+        if (replaceTurns) removeStaleUnknownShellIfAny(identity);
 
         Session session = sessionRepository
                 .findBySystemKeyAndProducerAndSessionId(identity.systemKey(), identity.producer(), sessionId)
@@ -165,6 +183,10 @@ public class SessionMaterializer {
         session.setRerouteTriggered(sessionRerouted || orderedTurns.stream().anyMatch(state -> state.rerouted));
         sessionRepository.saveAndFlush(session);
 
+        // Restored turns may contain richer original content than the reliable summary.
+        // Recovery can create a missing parent, but must never recreate those child rows.
+        if (!replaceTurns) return;
+
         turnRepository.deleteByIdentity(identity.systemKey(), identity.producer(), sessionId);
         int turnNumber = 1;
         for (TurnState state : orderedTurns) {
@@ -192,6 +214,26 @@ public class SessionMaterializer {
             turnRepository.save(turn);
         }
         turnRepository.flush();
+    }
+
+    @Transactional
+    public void rebuildMissingSession(SessionIdentity identity) {
+        // Explicit stopped-writer recovery owns a SERIALIZABLE transaction and its content
+        // fingerprint. Do not open a new lock-row initializer inside that frozen snapshot.
+        // This maintenance-only method is not called by live ingest or exposed over HTTP.
+        rebuildMissingLocked(identity);
+    }
+
+    private void rebuildMissingLocked(SessionIdentity identity) {
+        if (sessionRepository.findBySystemKeyAndProducerAndSessionId(
+                identity.systemKey(), identity.producer(), identity.sessionId()).isPresent()) {
+            throw new IllegalStateException("PARENT_ALREADY_EXISTS");
+        }
+        if (factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                identity.systemKey(), identity.producer(), identity.sessionId()).isEmpty()) {
+            throw new IllegalStateException("NO_RELIABLE_IDENTITY");
+        }
+        rebuild(identity, false);
     }
 
     /**

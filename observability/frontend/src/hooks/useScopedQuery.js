@@ -45,16 +45,18 @@ export function useScopedQuery() {
   latest.current = { generation, ready };
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const snapshotRef = scope.snapshotRef;
   const isCurrent = useCallback((captured) => {
-    const snap = scope.snapshotRef?.current;
+    const snap = snapshotRef?.current;
     const readyNow = snap ? isQueryableScope(snap) : latest.current.ready;
     const generationNow = snap ? snap.generation : latest.current.generation;
     return mounted.current && readyNow && captured === generationNow;
-  }, [scope]);
+  }, [snapshotRef]);
   /** 内容键：期望集合不变 ⇒ expectedSystems 引用不变（否则消费方 effect 会被无谓重触发） */
   const expectedKey = isSingle
     ? selectedSystemKey
     : (mode === 'all' && Array.isArray(readableSystemKeys) ? readableSystemKeys.join('\u0000') : '');
+  const expectedSystems = useMemo(() => expectedKey === '' ? [] : expectedKey.split('\u0000'), [expectedKey]);
 
   return useMemo(() => ({
     scope,
@@ -65,9 +67,9 @@ export function useScopedQuery() {
     scopeGeneration: generation,
     /** legacy（隔离测试）不参与 applied_systems 校验 */
     validateScope: isLegacy !== true,
-    expectedSystems: expectedKey === '' ? [] : expectedKey.split('\u0000'),
+    expectedSystems,
     isCurrent,
-  }), [scope, mode, selectedSystemKey, expectedKey, isSingle, ready, generation, isLegacy]);
+  }), [scope, mode, selectedSystemKey, expectedSystems, isSingle, ready, generation, isLegacy, isCurrent]);
 }
 
 /**

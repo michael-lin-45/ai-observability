@@ -5,10 +5,11 @@
 .DESCRIPTION
   拉起：观测后端、观测界面、本机 Collector、确定性本地模型、事件代理、
   Swarm 后端（jiuwenswarm.app）、Swarm 原界面。
-  不启动、不停止 Spring AI（8080）、手机银行 UI（5173）和原观测全栈（9090/8765）。
+  不启动、不停止 Spring AI（8080）与手机银行 UI（5173）。观测平台使用与标准栈相同的默认端口
+  （9090/9092/8765），两栈因此互斥，不能同时运行。
   端口被占用时直接退出，不杀占用者。停止时只结束本脚本记下的进程，并且核对进程路径与启动时间。
   观测账号库固定保留。Swarm 工作区每轮使用 tmp/test/jiuwen-task6 下的新目录，旧目录保留。
-  观测库固定在 tmp/test/jiuwen-manual-durable，账号写入该库后可反复登录。
+  观测库与标准栈共用 observability/backend/data/observability（2026-10-09 统一），账号写入该库后可反复登录。
   只有空库第一次启动才生成口令，并写到同目录的 accounts.local.txt（该目录已被 git 忽略）。
   库里已有账号时，不再读取环境变量，也不重置口令。
   Swarm 工作区仍每轮换新目录。明文口令不写入仓库，也不写入 manual-current.json。
@@ -23,10 +24,11 @@ param(
   [ValidateSet('start', 'stop', 'restart', 'status')][string]$Action = 'restart',
   [ValidateSet('normal', 'failure', 'cancel', 'sample0')][string]$Scenario = 'normal',
   [ValidateRange(0.0, 1.0)][double]$SampleRate = 1.0,
-  [int]$BackendPort = 19091,
-  [int]$UiPort = 18766,
+  [int]$BackendPort = 9090,
+  [int]$UiPort = 8765,
   [string]$SwarmRoot = 'D:/GitHub/jiuwenswarm',
   [switch]$CaptureMetrics,
+  [switch]$IncrementalBuild,
   [string]$StatePath = ''
 )
 
@@ -54,7 +56,9 @@ while ($stateAncestor -and $stateAncestor.Length -ge $ownedTask6.Length) {
   }
   $stateAncestor = [IO.Path]::GetDirectoryName($stateAncestor)
 }
-$protectedPorts = @(8080, 5173, 8765, 9090, 9091, 9092, 4317, 4318, 13133)
+# 9090/9092/8765 是与标准栈共用的观测平台默认端口，不再列入保护名单；
+# 两栈互斥改由 Assert-PortFree 的"已被占用"检查保证（报错信息更准确）。
+$protectedPorts = @(8080, 5173, 9091, 4317, 4318, 13133)
 $nativePorts = @(19301, 19302, 19303, 19305, 19310, 19311, 19318, 19320, 18767)
 
 function Read-Pointer {
@@ -206,6 +210,7 @@ if ($Action -eq 'status') {
   Write-Host "Logs: $($state.logDir)"
   Write-Host "Observability: $($state.observabilityUi)"
   Write-Host "Swarm: $($state.swarmUi)"
+  if ($state.phase -ne 'READY' -or @($state.processes).Count -ne 7 -or $alive -ne @($state.processes).Count) { exit 2 }
   exit 0
 }
 if ($Action -eq 'stop') {
@@ -362,9 +367,22 @@ $ingestFile = Join-Path $durableHome 'ingest.local.txt'
 $env:SPRING_DATASOURCE_URL = $jdbc
 $env:SERVER_PORT = "$BackendPort"
 $env:SERVER_ADDRESS = '127.0.0.1'
-$env:MANAGEMENT_SERVER_PORT = '0'
+$env:MANAGEMENT_SERVER_PORT = '9092'
+$env:MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED = 'true'
 $env:MANAGEMENT_SERVER_ADDRESS = '127.0.0.1'
 $env:OBS_TASK6_FRESH_DATABASE = 'jiuwen-manual-durable'
+
+# ★ 防误设防线（2026-10-10）：observability.retention.days 设正值会真的删除历史数据
+#   （2026-10-09 曾以 retention=7 清掉 spans/metric_fact/logs 共 107,246 行，不可逆）。
+#   本脚本自身从不设置该值，但 Start-Process 会继承调用方 shell 的环境变量——其它
+#   会话/AI 若 export 过 OBS_RETENTION_DAYS，后端进程会原样吃进去。这里一律强制归 0：
+#   既有正值先告警再覆盖，未设置则显式写入，保证后端拿到的永远是 0（永久保留）。
+$requestedRetention = $env:OBS_RETENTION_DAYS
+if (-not [string]::IsNullOrWhiteSpace($requestedRetention) -and
+    $requestedRetention -match '^\d+$' -and [int]$requestedRetention -gt 0) {
+  Write-Host "  [GUARD] 检测到外部 OBS_RETENTION_DAYS=$requestedRetention（正值会永久删除历史数据），已强制归 0" -ForegroundColor Red
+}
+$env:OBS_RETENTION_DAYS = '0'
 $env:OBS_INGEST_TOKEN = $ingestToken
 $env:OBS_E2E_INGEST_TOKEN = $ingestToken
 $env:OBS_E2E_PREBOOTSTRAP_ADMIN = 'true'
@@ -372,9 +390,13 @@ $env:OBS_AI_INSIGHTS_ENABLED = 'true'
 $env:OBS_SESSION_COMPOSITE_IDENTITY_ENABLED = 'true'
 $env:OBS_ALERT_SCHEDULER_ENABLED = 'false'
 $env:OBS_METRIC_CACHE_ENABLED = 'false'
+# This seven-process local stack does not start Prometheus. Match the standard
+# sql profile explicitly instead of inheriting an unavailable hot query source.
+$env:OBS_METRIC_QUERY_SOURCE = 'sql'
+$env:OBS_PROMETHEUS_ENABLED = 'false'
 $env:OBS_REDIS_NAMESPACE = 'manual:' + $runId
 $env:OBS_UI_PORT = "$UiPort"
-$env:VITE_BASE = '/obs/'
+$env:VITE_BASE = '/'
 $env:OBS_API_PROXY_TARGET = "http://127.0.0.1:$BackendPort"
 $env:OBS_UI_BASE_URL = "http://127.0.0.1:$UiPort"
 $env:OBS_CORS_ALLOWED_ORIGINS = "http://127.0.0.1:$UiPort,http://localhost:$UiPort"
@@ -386,8 +408,9 @@ $currentState = [ordered]@{
   logDir = $logDir
   scenario = $Scenario
   sampleRate = $SampleRate
+  captureMetrics = [bool]$CaptureMetrics
   backendUrl = "http://127.0.0.1:$BackendPort"
-  observabilityUi = "http://127.0.0.1:$UiPort/obs/"
+  observabilityUi = "http://127.0.0.1:$UiPort/"
   swarmUi = 'http://127.0.0.1:18767/'
   systemKey = 'native-jiuwen'
   producer = 'native-jiuwen-e2e'
@@ -396,20 +419,35 @@ $currentState = [ordered]@{
 Save-CurrentState
 try {
   $corsOrigin = "http://127.0.0.1:${UiPort},http://localhost:${UiPort}"
-  Start-OwnedProcess $processes $mvnCmd @(
-    '-q', 'spring-boot:run', '-DskipTests',
-    '-Dspring-boot.run.arguments=--management.server.port=0',
-    "-Dspring-boot.run.jvmArguments=-Dh2.bindAddress=127.0.0.1 -Dapp.cors.allowed-origins=$corsOrigin"
-  ) (Join-Path $repoRoot 'observability\backend') 'obs-backend' $logDir | Out-Null
-
-  $deadline = (Get-Date).AddMinutes(8)
-  $ready = $false
-  while ((Get-Date) -lt $deadline) {
-    & curl.exe -s -o NUL --max-time 3 "http://127.0.0.1:$BackendPort/health"
-    if ($LASTEXITCODE -eq 0) { $ready = $true; break }
-    Start-Sleep -Seconds 2
+  # 76 接线：迭代期用 -IncrementalBuild 复用固定构建目录（实测 130s -> 21s）。
+  # 默认不传 => 落到新的时间戳目录 => 全量，与 AGENTS.md §5 签收口径一致。
+  # 注意：命令行 --management.server.port 已删除（命令行优先级高于环境变量，
+  # 留着会让 $env:MANAGEMENT_SERVER_PORT 失效）；
+  # 该固定目录与 mvnw test 的固定目录分离，避免 classes/test-classes 混用。
+  $backendMvnArgs = @('-q', 'spring-boot:run', '-DskipTests')
+  if ($IncrementalBuild) {
+    $stackBuildDir = (Join-Path $repoRoot 'tmp/test/maven-targets/stack-incremental/observability-backend') -replace '\\', '/'
+    $backendMvnArgs += "-Dobservability.build.dir=$stackBuildDir"
+    Write-Host "  [BUILD] 复用构建目录（增量编译）：$stackBuildDir" -ForegroundColor Cyan
   }
-  if (-not $ready) { throw "观测后端未就绪。查看 $logDir\obs-backend.err.log" }
+  # ★ 共用观测库（2026-10-09 统一）是"老库"，session-identity-v1 迁移检查点不会自行产生：
+  #   SessionIdentityMigrationStartup 只在"库全空"或显式开启时才跑。而手工栈的多系统
+  #   合并读依赖该检查点 COMPLETED，故这里显式开启一次性迁移；COMPLETED 之后幂等短路，
+  #   不影响后续启动。影响面：仅新建 4 张备份表并写状态行，不改动 sessions/turns/facts/outbox。
+  #   属性名与 @Value("${observability.session.identity-migration.run-on-startup:false}") 同源。
+  # ★ 值的多段 -D 之间是空格，必须用「内嵌双引号」把整串包成单个 argv：Start-Process
+  #   -ArgumentList 不会自动加引号，不加引号时只有第一个 -D 会成为插件参数，其余退化成
+  #   Maven 用户属性、永远到不了 fork 出来的应用 JVM（2026-10-09 实测：argv 被拆成两项，
+  #   迁移开关因此静默失效）。Spring 官方文档同样要求 jvmArguments 多值用引号包住。
+  $backendJvmArgs = "-Dh2.bindAddress=127.0.0.1 -Dapp.cors.allowed-origins=$corsOrigin -Dobservability.session.identity-migration.run-on-startup=true"
+  $backendMvnArgs += '-Dspring-boot.run.jvmArguments="' + $backendJvmArgs + '"'
+  Start-OwnedProcess $processes $mvnCmd $backendMvnArgs (Join-Path $repoRoot 'observability\backend') 'obs-backend' $logDir | Out-Null
+
+  # HTTP listening and an old COMPLETED row precede ApplicationReadyEvent
+  # listeners. Only readiness after schema/migration checks may release the stack.
+  $backendEntry = @($processes | Where-Object { $_.name -eq 'obs-backend' })[0]
+  & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'wait-jiuwen-backend-ready.ps1') -BackendProcessId $backendEntry.pid
+  if ($LASTEXITCODE -ne 0) { throw "观测后端未通过迁移后readiness。查看 $logDir\obs-backend.log" }
 
   $h2 = Get-ChildItem -Path (Join-Path $env:USERPROFILE '.m2\repository\com\h2database\h2') -Recurse -Filter 'h2-*.jar' |
     Sort-Object FullName -Descending | Select-Object -First 1
@@ -539,7 +577,8 @@ Write-Host "Swarm 原界面   $($state.swarmUi)"
 Write-Host "系统 $($state.systemKey)    生产者 $($state.producer)"
 Write-Host "场景 $Scenario    采样率 $SampleRate"
 Write-Host "日志目录 $logDir"
-Write-Host "观测库 $durableHome"
+Write-Host ('共享观测库 ' + (Join-Path $repoRoot 'observability/backend/data/observability.mv.db'))
+Write-Host "本机账号说明目录 $durableHome"
 if (Test-Path -LiteralPath $accountFile) {
   Write-Host "登录账号见 $accountFile 。已入库，之后重启不用再设环境变量，也不用改初始密码。"
 } else {

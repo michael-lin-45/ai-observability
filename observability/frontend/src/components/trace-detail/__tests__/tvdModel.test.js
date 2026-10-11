@@ -1737,7 +1737,7 @@ describe('0907 多意图 composite 运行路径', () => {
 
   test('编排嵌套 L2：agent → 子图 → conditionCheck，summarizeNode 不接到 L2', () => {
     const tvd = buildTvdTrace(orchNestedTransferTrace());
-    expect(isCompositeRunPath(tvd)).toBe(true);
+    expect(isCompositeRunPath(tvd)).toBe(false);
     expect(buildCompositeSlots(tvd).filter((s) => s.kind === 'graph').map((s) => s.span.graphId))
       .toEqual(['orchestration']);
     const laid = layoutCompositeRunPath(tvd);

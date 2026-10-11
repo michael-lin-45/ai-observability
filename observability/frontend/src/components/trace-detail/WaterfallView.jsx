@@ -125,7 +125,7 @@ export default function WaterfallView({
         </div>
         <div className="tvd-column-head time" role="columnheader">
           <span>时长分布</span>
-          <span className="tvd-column-count">E2E {fmtD(tvd.totalMs)}</span>
+          <span className="tvd-column-count">E2E {tvd.totalDurationMs == null ? '不可用' : fmtD(tvd.totalDurationMs)}</span>
         </div>
       </div>
       <div className="tvd-axiswrap">
@@ -298,19 +298,20 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
 export function hoverCardModel(span, tvd) {
   const total = tvd.totalMs || 1;
   const children = tvd.childrenOf.get(span.id) || [];
-  const e2ePct = tvd.e2eFirstMs ? Math.round((span.d / tvd.e2eFirstMs) * 100) : null;
+  const negative = displayDuration(span, tvd) < 0;
+  const e2ePct = !negative && tvd.e2eFirstMs ? Math.round((span.d / tvd.e2eFirstMs) * 100) : null;
   return {
     kind: TVD_KIND[span.type],
     name: span.name,
     start: fmtD(span.s || 0),
-    dur: fmtD(span.d),
+    dur: fmtD(displayDuration(span, tvd)),
     e2ePct: e2ePct != null ? `${e2ePct}%` : null,
     tokens: span.tok ? `${(span.tok[0] || 0) + (span.tok[1] || 0)}` : null,
     cache: span.cache,
     model: span.model,
     stream: span.stream,
     ttft: span.ttft,
-    selfT: fmtD(selfDuration(span, children)),
-    subT: fmtD(span.d),
+    selfT: negative ? '—' : fmtD(selfDuration(span, children)),
+    subT: fmtD(displayDuration(span, tvd)),
   };
 }

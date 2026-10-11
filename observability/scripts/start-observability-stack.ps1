@@ -30,7 +30,8 @@ param(
   [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component = 'all',
   [switch]$StartAgent = $true,
   [string]$AgentApiKey = $env:SENSENOVA_API_KEY,
-  [switch]$Force
+  [switch]$Force,
+  [switch]$IncrementalBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -346,11 +347,34 @@ if (-not [string]::IsNullOrWhiteSpace($env:OBS_BOOTSTRAP_ADMIN_PASSWORD)) {
   $backendEnv['OBS_BOOTSTRAP_ADMIN_PASSWORD'] = $env:OBS_BOOTSTRAP_ADMIN_PASSWORD
 }
 if ($env:OBS_PROMETHEUS_URL) { $backendEnv['OBS_PROMETHEUS_URL'] = $env:OBS_PROMETHEUS_URL }
+
+# ★ 防误设防线（2026-10-10）：observability.retention.days 设正值会真的删除历史数据
+#   （2026-10-09 曾以 retention=7 清掉 spans/metric_fact/logs 共 107,246 行，不可逆）。
+#   本脚本自身从不设置该值，但 Start-Process 会继承调用方 shell 的环境变量——其它
+#   会话/AI 若 export 过 OBS_RETENTION_DAYS，后端进程会原样吃进去。这里一律强制归 0：
+#   既有正值先告警再覆盖，未设置则显式写入，保证后端拿到的永远是 0（永久保留）。
+$requestedRetention = $env:OBS_RETENTION_DAYS
+if (-not [string]::IsNullOrWhiteSpace($requestedRetention) -and
+    $requestedRetention -match '^\d+$' -and [int]$requestedRetention -gt 0) {
+  Write-Host "  [GUARD] 检测到外部 OBS_RETENTION_DAYS=$requestedRetention（正值会永久删除历史数据），已强制归 0" -ForegroundColor Red
+}
+$env:OBS_RETENTION_DAYS = '0'
+$backendEnv['OBS_RETENTION_DAYS'] = '0'
 # 就绪窗口 240s：实测冷启动约 150s（5s 启动清理 + 10s Web 容器初始化 + 95 项目录装载/SLO 校验），
 # 原先的 120s 会把"已就绪但要等 150s"误判成 [TIMEOUT] 并计入失败汇总。见设计 28 §6 Q11。
+#
+# 76 接线：迭代期用 -IncrementalBuild 复用固定构建目录（实测 130s -> 21s）。
+# 默认不传 => 落到新的时间戳目录 => 全量，与 AGENTS.md §5 签收口径一致；
+# 该固定目录与 mvnw test 的固定目录分离，避免 classes/test-classes 混用。
+$backendBuildArgs = @()
+if ($IncrementalBuild) {
+  $stackBuildDir = (Join-Path $root 'tmp/test/maven-targets/stack-incremental/observability-backend') -replace '\\', '/'
+  $backendBuildArgs = @("-Dobservability.build.dir=$stackBuildDir")
+  Write-Host "  [BUILD] 复用构建目录（增量编译）：$stackBuildDir" -ForegroundColor Cyan
+}
 Start-Component -Key 'backend' -Name 'obs-backend' -Probe $probes.backend -TimeoutSec 240 -Action {
   Start-Bg -Name 'obs-backend' -FilePath $backendMvnw `
-    -Arguments @('-q', 'spring-boot:run', '-Dspring-boot.run.arguments=--server.port=9090') `
+    -Arguments (@('-q', 'spring-boot:run', '-Dspring-boot.run.arguments=--server.port=9090') + $backendBuildArgs) `
     -WorkingDirectory $backendDir -EnvVars $backendEnv
 }
 
@@ -434,6 +458,9 @@ $frontendDir = Join-Path $obs 'frontend'
 Start-Component -Key 'frontend' -Name 'frontend' -Probe $probes.frontend -TimeoutSec 30 -Action {
   $nodeExe = 'node'
   $npxCmd = 'node_modules/vite/bin/vite.js'
+  # 本机是"独立端口"形态（非 nginx 路径前缀）：UI base 显式声明为根路径，与手工栈脚本写法一致。
+  # 云端 /obs/ 由 vite build --base=/obs/ 注入，与本开发服务器无关。
+  $env:VITE_BASE = '/'
   Start-Bg -Name 'frontend' -FilePath $nodeExe -Arguments @($npxCmd, '--host', '127.0.0.1', '--port', '8765') `
     -WorkingDirectory $frontendDir
 }
@@ -450,7 +477,7 @@ Write-Host "  Collector    : http://127.0.0.1:13133/health"
 if ($Profile -eq 'prom') { Write-Host "  Prometheus   : http://127.0.0.1:9091/-/ready" }
 Write-Host "  backend      : http://127.0.0.1:9092/actuator/health"
 Write-Host "  Agent        : http://127.0.0.1:8080/actuator/health (POST /api/bank/chat?sessionId=xxx)"
-Write-Host "  frontend     : http://127.0.0.1:8765/"
+Write-Host "  frontend     : http://127.0.0.1:8765/  (VITE_BASE=/ 根路径)"
 Write-Host "  日志目录      : $logDir"
 
 try {

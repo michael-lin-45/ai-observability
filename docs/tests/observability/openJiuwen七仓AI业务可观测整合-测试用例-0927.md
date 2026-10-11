@@ -1,5 +1,17 @@
 # openJiuwen 七仓 AI 业务可观测整合测试用例
 
+1011 E2E-D2反例补全：孤儿CLIENT100ms→不可用；合法0根加100ms技术子→仍0；缺数根加100ms技术子→E2E null且原实体不造值；两个各缺一端L1→不可拼包络。边界：较早孤儿加全零父真根→选真根；epoch0完整零业务窗→AVAILABLE/0。STO-P1双入口正文排除timestamp/path后逐字段相等，失败/重放/非法JSON/空批均覆盖；不代Collector重试签收。
+
+1011增强施工用例见nextpack计划的E2E-D1/D2、SQL-P1/P2、PERF-P1、STO-P1：全偏移/缺源JSON与页头缺数、合法零/可信根/逐条完整业务包络、24h窗口读取预算与真实DB合同、保库新JVM完整冷端、隔离999/1及双入口。增补ADM02单JVM只读SQL观察器四反例：已提交精确计数/错计数不满足/首次发送过期不通过/拒绝注入，仍30秒不触发管理flush。默认fresh与原平台T0末次11/11后仅四原案STO03/04/06和SKEW04新增，现71/134/24，不新增94/135 ID；首暂停及30305ms失败保留，性能/连续采集/独立整包审核未签，下方执行前67/138/24为历史。
+
+剩余SKEW同ID补充：全偏移Trace页头包络0不等于原负样本，需另核仅被剔除样本时的不可用语义、指标角标/样本剔除/混合批，当前尚未代签。STO03/04/06仍需独立配置/故障域的999/1失败降级正反例；不得切共享库全局配置或破坏历史，合法/非法JSON同合同切片不提升STO06。当前正式67/138/24，完整逐案导出与原判据在总报告reviewed证据。
+
+1011同ID补判据已实跑：业务节点必须按当前system/run绑定（显式run优先于spanRef），无span OBSERVED显示执行证据但不造时长/成功/点击元数据；前驱业务边只有该run的OBSERVED+非空evidenceIds才点亮，空证据/他域/他run/仅两端执行均未知，未绑定complete不可借。负耗时覆盖公共API归一→TVD→Inspector/hover/墙钟/事件终点，原值负1000ms且不可造0自身时延；几何独立非负。新增归一链先2F，末次104文件890/890及build、真实图1/1、五页/STALE2/2、T0整文件10/10均exit0。完整原案六ID改签后67/138/24，STO06仍未签降级全案；不增94/135/SP8编号、不由子检查提升其他案。最新backend1064/194 XML、新后端原生17/Java8+1+1/隔离Python160与36skip边界见总报告。
+
+1011数据库同ID补充：两个不同序号必须均ACK且全部facts/turns存在；新会话同样守恒。并发同hash发布均HTTP200且只一created，其余原revision；不同内容revision不同。run首次/原样重放/省略旧行增量/并发追加不丢旧行且原PK不变，前驱冲突409零改。超8192定义引用按当次system/graph/hash读正文，四负例缺system、缺graph、外域body、损坏hash必须不解析，不使用全局hash兜底；新进程再读原trace和页面仍有定义/未知节点，无完整清单不标未执行。停止写入的恢复仍精确内容守恒并回滚意外改写。新增专项子检查不增94/135正式ID。
+
+1011同ID子判据（不增94/135/SP8正式ID）：Java真实两Task必须release前同时working、wire模型请求2，不用串行冒充；另补同时非流式跨session，各trace原始父边闭合、HTTP根/详情/列表E2E同值，输入/终态fact不串。强终止仅自有进程，先真实终态SQLite落盘且平台202/source503，保同文件重启后event_id/sequence/payload SHA不变、重复ACK最终200、source SENT、事实和回放恰1，任意执行中崩溃另门。collected画布无全局START/END或回放，边逐条来自parentSpanId；有定义图保原功能。STALE有值仍仅历史参考，主副独立时效/混合分区不可泛称全健康；真实mbank/native两scope须至少一有值STALE，不许空跑。完整应用冷端先API登录不打开Dashboard、cache扫描0、第一洞察96项/全集/24h且无redis-cache、7Tab同snapshot落定，记录首HTTP/DOM/资源/热读/重建，手工指标cache禁用及OS页缓存未控须明确。正式61/144/24不因以上子检查自动变更。
+
 1009交接子判据末次限定通过：原Swarm/四角色5/5（56.1s）、matrix-final2-1009为1/1（25.3s）exit0，readiness与各Tab可见、data-loading=0、DOM snapshotId及API范围/window同值。依报告§7和另7件交接证据，不由本子矩阵提升正式ID，性能/REL-001异常仍未签。
 
 R13总览scoped batch观察采用本案30s有界功能等待（不sleep），最后仍要求真实UI查询200/授权范围同值；readiness及七Tab均可见且DOM data-snapshot-id等于共享snapshotId。前版5s首FAIL/不实诊断挂点失败均保留，最终新增oracle必须重跑后才可签，不由等待预算放大性能准出。

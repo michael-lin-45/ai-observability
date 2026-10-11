@@ -379,6 +379,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       rawKind: String(node.spanKind || '').toUpperCase(),
       s,
       d: Math.max(0, toNum(node.durationMs)),
+      rawDurationMs: toNum(node.durationMs),
       clockSkewReason: node.clockSkewReason || null,
       tok: tokenPair(attributes, node.tokenBreakdown),
       cache: attributes['ai.token.cache'] != null ? toNum(attributes['ai.token.cache']) : null,
@@ -388,6 +389,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       model: attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || null,
       nodeId: node.nodeId || null,
       graphId: node.graphId || attributes['graph.id'] || null,
+      graphRunId: node.graphRunId || attributes['graph.run.id'] || null,
       grp: null,
       statusCode: String(node.statusCode || node.outcome || 'UNSET').toUpperCase(),
       outcome: String(node.outcome || node.statusCode || 'UNSET').toUpperCase(),
@@ -414,7 +416,11 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
 export function buildTvdTrace(trace, opts = {}) {
   if (!trace) return null;
   const ioOpts = { redactUserData: opts.redactUserData === true };
-  const totalMs = Math.max(0, toNum(trace.totalDurationMs ?? trace.durationMs));
+  const rawTotal = trace.totalDurationMs ?? trace.durationMs;
+  const totalDurationMs = trace.durationStatus !== 'UNAVAILABLE'
+    && rawTotal != null && rawTotal !== '' && Number.isFinite(Number(rawTotal)) && Number(rawTotal) >= 0
+    ? Number(rawTotal) : null;
+  const totalMs = totalDurationMs ?? 0; // geometry only; never render this fallback as a measurement
   // E2E 首响（RUN-003）：只用后端 e2eFirstMs；旧数据无该字段则 null（头部 —），禁止用 LLM TTFT 冒充
   const e2eFirstMs = trace.e2eFirstMs != null ? toNum(trace.e2eFirstMs) : null;
   const traceStartEpochMs = trace.traceStartEpochMs != null ? toNum(trace.traceStartEpochMs) : null;
@@ -503,7 +509,9 @@ export function buildTvdTrace(trace, opts = {}) {
 
   return {
     traceId: trace.traceId,
+    systemKey: trace.systemKey || null,
     totalMs,
+    totalDurationMs,
     e2eFirstMs,
     traceStartEpochMs,
     statusCode: String(trace.statusCode || trace.status || 'UNSET').toUpperCase(),
@@ -518,6 +526,9 @@ export function buildTvdTrace(trace, opts = {}) {
     traceMeta,
     rootIo,
     graphDef,
+    collectedSpans: Array.isArray(trace.collectedSpans) ? trace.collectedSpans : [],
+    businessRuns: Array.isArray(trace.businessRuns) ? trace.businessRuns : [],
+    runCanvas: selectRunCanvas(trace),
     occ: executedNodeSequence({ spans }),
     visits: executedNodeVisits({ spans }),
   };
@@ -611,7 +622,7 @@ export function parseGraphDefinition(raw) {
     const nodes = def.nodes
       .filter((n) => n && typeof n.id === 'string' && n.id.trim() !== '')
       .map((n) => ({ id: n.id, label: typeof n.label === 'string' ? n.label : n.id }));
-    if (nodes.length === 0) return null;
+    if (nodes.length === 0 || new Set(nodes.map((n) => n.id)).size !== nodes.length) return null;
     const nodeIds = new Set(nodes.map((n) => n.id));
     const edges = [];
     for (const e of def.edges || []) {
@@ -621,6 +632,7 @@ export function parseGraphDefinition(raw) {
       } else if (e.cond && typeof e.cond === 'object') {
         const cond = {};
         for (const [value, target] of Object.entries(e.cond)) {
+          if (Object.prototype.hasOwnProperty.call(cond, value)) return null;
           if (typeof target === 'string' && nodeIds.has(target)) cond[value] = target;
         }
         if (Object.keys(cond).length > 0) edges.push({ from: e.from, to: null, cond });
@@ -630,6 +642,143 @@ export function parseGraphDefinition(raw) {
   } catch (e) {
     return null;
   }
+}
+
+function isCollectedGraphRun(span) {
+  const kind = String(span?.spanKind || span?.attributes?.['ai.span.kind'] || span?.attributes?.['span.kind'] || span?.type || '').toUpperCase();
+  return kind === 'GRAPH_RUN' || kind === 'GRAPH';
+}
+
+function inlineDefinitionMatches(raw, graphRun) {
+  const parsed = parseGraphDefinition(typeof raw === 'string' ? raw : JSON.stringify(raw));
+  if (!parsed) return false;
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try { obj = JSON.parse(raw); } catch (e) { return false; }
+  }
+  if (!graphRun) return true;
+  const spanSystem = graphRun.systemKey;
+  if (obj.system && spanSystem && obj.system !== spanSystem) return false;
+  const spanGraph = graphRun.graphId || graphRun.attributes?.['graph.id'];
+  if (obj.graphId && spanGraph && obj.graphId !== spanGraph) return false;
+  return true;
+}
+
+/** 运行视图分流：composite / definition / collected。没有 collectedSpans 时返回 null，沿用旧画布。 */
+export function selectRunCanvas(trace) {
+  if (!trace || !Array.isArray(trace.collectedSpans)) return null;
+  const spans = trace.collectedSpans.filter((s) => s && s.spanId && !String(s.spanId).startsWith('virt:'));
+  const byId = new Map(spans.map((s) => [s.spanId, s]));
+  const top = spans.filter(isCollectedGraphRun).filter((s) => {
+    const parent = s.parentSpanId ? byId.get(s.parentSpanId) : null;
+    return !parent || !isCollectedGraphRun(parent);
+  });
+  if (top.length >= 2) return 'composite';
+  const intent = String(trace.intent || '').toUpperCase();
+  if (top.length === 0 && intent === 'ORCHESTRATION') return 'collected';
+  const candidates = [];
+  if (trace.graphDefinition) candidates.push(trace.graphDefinition);
+  for (const span of spans) {
+    const raw = span.attributes?.['graph.definition'];
+    if (raw) candidates.push(raw);
+  }
+  const run = top[0] || null;
+  if (candidates.some((raw) => inlineDefinitionMatches(raw, run))) {
+    return 'definition';
+  }
+  return 'collected';
+}
+
+/** 已采集调用：只连原始 parentSpanId，孤儿并排，不补时间边。 */
+function collectedKind(span) {
+  const kind = String(span?.spanKind || span?.attributes?.['ai.span.kind'] || '').toUpperCase();
+  if (kind.includes('LLM') || kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') return 'llm';
+  if (kind === 'SERVER' || kind === 'CLIENT' || kind === 'HTTP') return 'http';
+  if (kind === 'TOOL') return 'tool';
+  if (kind === 'AGENT') return 'agent';
+  return 'node';
+}
+
+export function layoutCollectedForest(spans) {
+  const incoming = (spans || []).filter((s) => s && s.spanId && !String(s.spanId).startsWith('virt:'));
+  const nodes = [];
+  const conflicts = [];
+  const seenIds = new Set();
+  for (const span of incoming) {
+    if (seenIds.has(span.spanId)) {
+      conflicts.push({ spanId: span.spanId, reason: 'duplicate-span-id' });
+      continue;
+    }
+    seenIds.add(span.spanId);
+    nodes.push(span);
+  }
+  const ids = new Set(nodes.map((s) => s.spanId));
+  const children = new Map();
+  const roots = [];
+  for (const span of nodes) {
+    const parent = span.parentSpanId;
+    if (parent && parent !== span.spanId && ids.has(parent)) {
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(span);
+    } else {
+      roots.push(span);
+    }
+  }
+  const placed = [];
+  const edges = [];
+  const seen = new Set();
+  let row = 0;
+  const place = (span, depth) => {
+    if (seen.has(span.spanId)) return false;
+    seen.add(span.spanId);
+    placed.push({
+      defNode: { id: span.spanId, label: span.operationName || span.spanId },
+      span: {
+        id: span.spanId,
+        name: span.operationName || span.spanId,
+        type: collectedKind(span),
+        nodeId: span.nodeId || null,
+      },
+      executed: true,
+      isRouter: false,
+      folded: [],
+      loopCount: 1,
+      llmBranches: [],
+      nested: [],
+      unresolvedParent: Boolean(span.parentSpanId) && span.parentSpanId !== span.spanId && !ids.has(span.parentSpanId),
+      x: 80 + depth * 220,
+      y: 40 + row * 90,
+      row,
+      idx: placed.length,
+    });
+    row += 1;
+    for (const child of children.get(span.spanId) || []) {
+      if (place(child, depth + 1)) edges.push({ from: span.spanId, to: child.spanId });
+    }
+    return true;
+  };
+  for (const root of roots) place(root, 0);
+  for (const span of nodes) {
+    if (!seen.has(span.spanId)) place(span, 0);
+  }
+  return { nodes: placed, edges, conflicts };
+}
+
+export function collectedSpanRecord(raw) {
+  if (!raw || !raw.spanId) return null;
+  return {
+    id: raw.spanId,
+    parentId: raw.parentSpanId || null,
+    name: raw.operationName || raw.spanId,
+    type: collectedKind(raw),
+    status: raw.statusCode || 'UNSET',
+    d: raw.durationMs || 0,
+    s: 0,
+    io: { in: null, out: null },
+    attributes: raw.attributes || {},
+    nodeId: raw.nodeId || null,
+    children: [],
+  };
 }
 
 /**
@@ -988,8 +1137,9 @@ export function wallClockWindow(tvd, span) {
   const origin = tvd && tvd.traceStartEpochMs != null ? Number(tvd.traceStartEpochMs) : NaN;
   if (!Number.isFinite(origin)) return null;
   const overview = isTraceOverviewSpan(span, tvd);
-  const startMs = overview ? origin : origin + ((span && span.s) || 0);
-  const durationMs = overview
+  const negative = span && Number.isFinite(span.rawDurationMs) && span.rawDurationMs < 0;
+  const startMs = overview && !negative ? origin : origin + ((span && span.s) || 0);
+  const durationMs = negative ? span.rawDurationMs : overview
     ? Math.max(0, tvd.totalMs || (span && span.d) || 0)
     : Math.max(0, (span && span.d) || 0);
   return { startMs, endMs: startMs + durationMs, durationMs, overview };
@@ -1017,7 +1167,9 @@ export function l0ProcessingMs(span, tvd) {
 
 export function displayDuration(span, tvd) {
   if (!span) return 0;
-  return isL0Entry(span) ? l0ProcessingMs(span, tvd) : (span.d || 0);
+  // Geometry d may be clamped, but a clock-skew sample must remain visibly raw.
+  if (Number.isFinite(span.rawDurationMs) && span.rawDurationMs < 0) return span.rawDurationMs;
+  return isL0Entry(span) ? l0ProcessingMs(span, tvd) : (span.rawDurationMs ?? span.d ?? 0);
 }
 
 /** 定义拓扑左侧前置的层入口，按时间序。09-A 链不要调用。 */
@@ -1052,10 +1204,7 @@ export function graphRunSpans(tvd) {
 export function isCompositeRunPath(tvd) {
   if (!tvd) return false;
   const runs = topLevelGraphRuns(tvd);
-  if (runs.length > 1) return true;
-  const ids = new Set(runs.map(graphIdOf).filter(Boolean));
-  if (ids.size > 1) return true;
-  return String(tvd.traceMeta?.intent || '').toUpperCase() === 'ORCHESTRATION';
+  return runs.length > 1;
 }
 
 /** 挂在另一张 GRAPH_RUN 下面的子图（如 transfer_agent 里的 TransferGraph）。 */

@@ -96,7 +96,7 @@ test('token cost shows RUN-024 per-turn average with RUN-014 period total', () =
     secondary: [{ expr: 'RUN-014', label: '周期总量' }],
   }, samples, 300);
   expect(evaluated.value).toBe(12);
-  expect(evaluated.secondary).toEqual([{ label: '周期总量', value: 120 }]);
+  expect(evaluated.secondary).toEqual([{ label: '周期总量', value: 120, status: null }]);
 });
 
 test('dashboard samples use the same selected-range semantics as metric panorama', () => {

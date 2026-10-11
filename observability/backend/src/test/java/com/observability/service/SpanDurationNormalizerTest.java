@@ -32,6 +32,20 @@ class SpanDurationNormalizerTest {
     }
 
     @Test
+    void missingMeasurementAndLegalZeroAreNotReplacedByChildEnvelope() {
+        SpanEntity zero = span("zero", null, "SERVER", T0, 0);
+        SpanEntity missing = span("missing", null, "SERVER", T0, 1);
+        missing.setDurationMs(null); missing.setEndTime(null);
+        SpanEntity childZero = span("cz", "zero", "CLIENT", T0 + 10, 100);
+        SpanEntity childMissing = span("cm", "missing", "CLIENT", T0 + 10, 100);
+        SpanDurationNormalizer.normalize(List.of(zero, missing, childZero, childMissing));
+        assertEquals(0L, zero.getDurationMs());
+        assertEquals(Instant.ofEpochMilli(T0), zero.getEndTime());
+        org.junit.jupiter.api.Assertions.assertNull(missing.getDurationMs());
+        org.junit.jupiter.api.Assertions.assertNull(missing.getEndTime());
+    }
+
+    @Test
     void degenerateServerAndInternalSpansAreRecomputedFromClientEnvelope() {
         // 根 SERVER（畸大 2373098ms）+ L0 INTERNAL（畸大 1185064ms），二者均被正常 CLIENT 子 span 包裹
         SpanEntity root = span("root", null, "SERVER", T0, 2_373_098L);

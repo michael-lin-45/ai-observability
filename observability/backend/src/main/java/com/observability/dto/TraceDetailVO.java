@@ -13,7 +13,12 @@ public class TraceDetailVO {
     private String systemKey;
     private List<String> systemKeys;
     private List<SpanNodeVO> spanTree;
-    private long totalDurationMs;
+    /** Flat raw spans for the collected-call canvas. Not a flatten of spanTree. */
+    private List<SpanNodeVO> collectedSpans;
+    private List<BusinessRunVO> businessRuns;
+    private Long totalDurationMs;
+    private String durationStatus = "UNAVAILABLE";
+    private String durationReason = "WAITING_SOURCE";
     private String rootServiceName;
 
     // ── 业务属性（跨 Span 提取） ──
@@ -41,7 +46,7 @@ public class TraceDetailVO {
 
     // ── 时长别名 ──
     /** 与 totalDurationMs 同值 */
-    private long durationMs;
+    private Long durationMs;
 
     // ── IO 卡片数据 ──
     /** 输入卡片对象 {type, content} */
@@ -74,7 +79,7 @@ public class TraceDetailVO {
     public TraceDetailVO() {}
 
     public TraceDetailVO(String traceId, List<SpanNodeVO> spanTree,
-                         long totalDurationMs, String rootServiceName) {
+                         Long totalDurationMs, String rootServiceName) {
         this.traceId = traceId;
         this.spanTree = spanTree;
         this.totalDurationMs = totalDurationMs;
@@ -91,8 +96,12 @@ public class TraceDetailVO {
     public void setSystemKeys(List<String> systemKeys) { this.systemKeys = systemKeys; }
     public List<SpanNodeVO> getSpanTree() { return spanTree; }
     public void setSpanTree(List<SpanNodeVO> spanTree) { this.spanTree = spanTree; }
-    public long getTotalDurationMs() { return totalDurationMs; }
-    public void setTotalDurationMs(long totalDurationMs) { this.totalDurationMs = totalDurationMs; }
+    public Long getTotalDurationMs() { return totalDurationMs; }
+    public void setTotalDurationMs(Long totalDurationMs) { this.totalDurationMs = totalDurationMs; }
+    public String getDurationStatus() { return durationStatus; }
+    public void setDurationStatus(String value) { this.durationStatus = value; }
+    public String getDurationReason() { return durationReason; }
+    public void setDurationReason(String value) { this.durationReason = value; }
     public String getRootServiceName() { return rootServiceName; }
     public void setRootServiceName(String rootServiceName) { this.rootServiceName = rootServiceName; }
 
@@ -131,8 +140,8 @@ public class TraceDetailVO {
 
     // ── 时长别名 ──
 
-    public long getDurationMs() { return durationMs; }
-    public void setDurationMs(long durationMs) { this.durationMs = durationMs; }
+    public Long getDurationMs() { return durationMs; }
+    public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
 
     // ── IO 卡片 Getters/Setters ──
 
@@ -156,6 +165,10 @@ public class TraceDetailVO {
     public void setTraceStartEpochMs(Long traceStartEpochMs) { this.traceStartEpochMs = traceStartEpochMs; }
     public Long getE2eFirstMs() { return e2eFirstMs; }
     public void setE2eFirstMs(Long e2eFirstMs) { this.e2eFirstMs = e2eFirstMs; }
+    public List<SpanNodeVO> getCollectedSpans() { return collectedSpans; }
+    public void setCollectedSpans(List<SpanNodeVO> collectedSpans) { this.collectedSpans = collectedSpans; }
+    public List<BusinessRunVO> getBusinessRuns() { return businessRuns; }
+    public void setBusinessRuns(List<BusinessRunVO> businessRuns) { this.businessRuns = businessRuns; }
     public String getGraphDefinition() { return graphDefinition; }
     public void setGraphDefinition(String graphDefinition) { this.graphDefinition = graphDefinition; }
 

@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @Service
+@org.springframework.context.annotation.Import(com.observability.ingest.IngestMutationCoordinator.class)
 public class SessionEventIngestService {
 
     static final String CURRENT_SCHEMA_VERSION = "1.0";
@@ -71,8 +72,8 @@ public class SessionEventIngestService {
     private final SystemResolver systemResolver;
     private final MetricRejectionLedger rejectionLedger;
     private final TransactionTemplate transactionTemplate;
+    private final com.observability.ingest.IngestMutationCoordinator coordinator;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public SessionEventIngestService(
             SessionInboxEventRepository inboxRepository,
             SessionFactEventRepository factRepository,
@@ -82,6 +83,18 @@ public class SessionEventIngestService {
             PlatformTransactionManager transactionManager,
             @org.springframework.beans.factory.annotation.Autowired(required = false) SystemResolver systemResolver,
             @org.springframework.beans.factory.annotation.Autowired(required = false) MetricRejectionLedger rejectionLedger) {
+        this(inboxRepository, factRepository, quarantineRepository, materializer, objectMapper,
+                transactionManager, systemResolver, rejectionLedger, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SessionEventIngestService(
+            SessionInboxEventRepository inboxRepository, SessionFactEventRepository factRepository,
+            SessionEventQuarantineRepository quarantineRepository, SessionMaterializer materializer,
+            ObjectMapper objectMapper, PlatformTransactionManager transactionManager,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) SystemResolver systemResolver,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) MetricRejectionLedger rejectionLedger,
+            com.observability.ingest.IngestMutationCoordinator coordinator) {
         this.inboxRepository = inboxRepository;
         this.factRepository = factRepository;
         this.quarantineRepository = quarantineRepository;
@@ -90,6 +103,8 @@ public class SessionEventIngestService {
         this.systemResolver = systemResolver;
         this.rejectionLedger = rejectionLedger;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.coordinator = coordinator;
     }
 
     /**
@@ -101,7 +116,13 @@ public class SessionEventIngestService {
     public SessionEventIngestResult ingest(SessionEventIngestRequest rawRequest) {
         SessionEventIngestRequest request = canonicalize(rawRequest);
         try {
-            return transactionTemplate.execute(status -> doIngest(request));
+            if (coordinator == null || request == null || validateEnvelope(request) != null) {
+                return transactionTemplate.execute(status -> doIngest(request));
+            }
+            // Producer registration is unique; serialize the producer/session identity before
+            // duplicate checks, fact writes and projection reads, including first-ever sessions.
+            return coordinator.execute("session", request.producer(), request.sessionId(),
+                    () -> transactionTemplate.execute(status -> doIngest(request)));
         } catch (DataAccessException race) {
             SessionEventIngestResult classified = classifyIntegrityRace(request);
             if (classified != null) {

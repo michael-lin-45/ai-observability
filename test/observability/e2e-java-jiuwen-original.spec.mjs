@@ -115,7 +115,16 @@ for (const stream of [false, true]) {
     await page.screenshot({ path: test.info().outputPath('java-waterfall.png') });
     await page.getByTestId('tvd-tabgraph').click();
     expect(Boolean(trace.graphDefinition)).toBe(false);
-    await expect(page.getByTestId('tvd-graph-empty')).toHaveText('无图定义');
+    await expect(page.getByTestId('tvd-collected-title')).toHaveText('已采集调用');
+    await expect(page.getByTestId('tvd-replay')).toHaveCount(0);
+    await expect(page.getByTestId('tvd-gstep')).toHaveCount(0);
+    await expect(page.getByTestId('tvd-g-start-arrow')).toHaveCount(0);
+    await expect(page.getByTestId('tvd-g-end-arrow')).toHaveCount(0);
+    const collected = trace.collectedSpans;
+    expect(collected.length).toBeGreaterThan(0);
+    const collectedIds = new Set(collected.map(span => span.spanId));
+    const realParentEdges = collected.filter(span => span.parentSpanId && collectedIds.has(span.parentSpanId));
+    await expect(page.locator('#tvd-graphview path.g-edge')).toHaveCount(realParentEdges.length);
     await page.screenshot({ path: test.info().outputPath('java-run-view.png') });
     const logResponse = await request.get('/api/v1/logs', { params: { systemKey, sessionId: sid, size: 100 } });
     expect(logResponse.status()).toBe(200);

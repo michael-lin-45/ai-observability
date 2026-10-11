@@ -82,9 +82,7 @@ public final class SpanDurationNormalizer {
         }
 
         for (SpanEntity s : spans) {
-            if (s.getClockSkewReason() != null && !s.getClockSkewReason().isBlank()) {
-                continue;
-            }
+            if (!needsOversizeCorrection(s)) continue;
             long[] env = resolved.get(s.getSpanId());
             if (env == null || env[0] == Long.MIN_VALUE || env[1] == Long.MIN_VALUE) {
                 continue; // 无法解析，保持原值，避免用 0 覆盖
@@ -105,13 +103,24 @@ public final class SpanDurationNormalizer {
 
     /** 该 span 时长是否处于合理区间（用于判定是否需要兜底重算）。 */
     private static boolean isSane(SpanEntity s) {
-        if (s.getDurationMs() == null || s.getDurationMs() <= 0) {
+        if (s.getDurationMs() == null || s.getDurationMs() < 0
+                || s.getClockSkewReason() != null && !s.getClockSkewReason().isBlank()) {
             return false;
         }
         if (s.getStartTime() == null || s.getEndTime() == null) {
             return false;
         }
-        return s.getDurationMs() <= SANE_SPAN_CEILING_MS;
+        return !s.getEndTime().isBefore(s.getStartTime())
+                && s.getDurationMs() <= SANE_SPAN_CEILING_MS;
+    }
+
+    // This legacy correction is only for oversized measurements. Missing,
+    // negative and legal-zero measurements must not be synthesized from children.
+    private static boolean needsOversizeCorrection(SpanEntity s) {
+        return (s.getClockSkewReason() == null || s.getClockSkewReason().isBlank())
+                && s.getDurationMs() != null && s.getDurationMs() > SANE_SPAN_CEILING_MS
+                && s.getStartTime() != null && s.getEndTime() != null
+                && !s.getEndTime().isBefore(s.getStartTime());
     }
 
     /**
@@ -143,6 +152,7 @@ public final class SpanDurationNormalizer {
             resolved.put(spanId, r);
             return r;
         }
+        if (!needsOversizeCorrection(s)) return null;
 
         // 畸大：尝试用子节点包络（自底向上，子节点先被归一化为真实窗）
         visiting.add(spanId);
