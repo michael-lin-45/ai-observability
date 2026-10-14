@@ -27,6 +27,7 @@ import argparse
 import http.cookiejar
 import json
 import pathlib
+import time
 import re
 import sys
 import urllib.error
@@ -166,7 +167,8 @@ def pick_carrier_spans(stats, service_names):
     return out
 
 
-def collect(opener, jar, base, session_id, service_names=(), expect_system=False):
+def collect(opener, jar, base, session_id, service_names=(), expect_system=False,
+          args_window_hours=24):
     """读平台侧四类证据：trace 列表、trace 详情、会话列表、日志。"""
     out = {"transport_errors": []}
 
@@ -179,12 +181,21 @@ def collect(opener, jar, base, session_id, service_names=(), expect_system=False
     # 主判据：**服务端按 sessionId 收窄**。此前是"取最新 100 行再本地筛"，
     # 实测会在事后复核时查不到（swarm 每 60s 就产出新 trace，载体的行被挤出前 100 页，
     # 12:37 那轮一小时前 4/4 PASS、一小时后就变 0 命中）——那是翻页假象不是缺数。
-    status, raw = call(opener, jar, "GET",
-                       base + "/api/v1/traces?page=0&size=20&sessionKeyword="
-                       + urllib.parse.quote(session_id or ""))
+    # ★ 必须带 `from`：15:xx 实测同一查询不带 from 要 150s 不过，带上近 24h 窗口 19.7s 返回。
+    #   原因见 P-33：43.5 万行的 spans 上 LIKE-OR + GROUP BY + COUNT(*) OVER() 走不到
+    #   idx_spans_time_trace_op 的紧凑范围扫；from 一给，扫描区间立刻收窄。
+    # ★ 参数名是 `sessionId`。`sessionKeyword` 在 traces 控制器上不是声明过的参数，
+    #   传了不报错但等于不收窄（我第一版就踩了这个，见 P-31）。
+    frm = time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                        time.gmtime(time.time() - (args_window_hours or 24) * 3600))
+    narrow = (base + "/api/v1/traces?page=0&size=20&sessionId="
+              + urllib.parse.quote(session_id or "")
+              + "&from=" + urllib.parse.quote(frm))
+    out["trace_by_session_url_has_from"] = "&from=" in narrow
+    status, raw = call(opener, jar, "GET", narrow)
     out["trace_by_session_status"] = status
     if status == 0:
-        out["transport_errors"].append("traces?sessionKeyword=" + str(session_id))
+        out["transport_errors"].append("traces?sessionId&from=" + str(session_id))
     rows = unwrap(raw).get("content") or []
     out["trace_rows_for_session"] = [project(r) for r in rows
                                      if session_id and session_id in (r.get("sessionId") or "")]
@@ -245,6 +256,9 @@ def main() -> int:
     parser.add_argument("--base", default="http://127.0.0.1:9090")
     parser.add_argument("--session", required=True, help="载体运行摘要里的 sessionId")
     parser.add_argument("--producer", default="mobile-bank-jiuwen-java-e2e")
+    parser.add_argument("--window-hours", type=int, default=24,
+                        help="traces 收窄查询的 from 窗口；不带 from 实测要 150s 不过、"
+                             "带近 24h 只要 19.7s（详设 79 §13-P-33）")
     parser.add_argument("--spans-rows", type=int, default=-1,
                         help="**trace 存储侧**的地面真相行数：先用只读 SQL 数出来——"
                              "SELECT service_name, COUNT(*) FROM spans WHERE service_name IN (<实测 service.name>) "
@@ -274,7 +288,8 @@ def main() -> int:
 
     evidence = collect(opener, jar, args.base, args.session,
                        [s.strip() for s in (args.services or '').split(',') if s.strip()],
-                       expect_system=bool(args.expect_system))
+                       expect_system=bool(args.expect_system),
+                       args_window_hours=args.window_hours)
     checks = []
 
     def check(name, ok, detail):
