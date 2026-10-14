@@ -469,6 +469,10 @@ try {
   }
   & java -cp $h2.FullName org.h2.tools.RunScript '-url' $jdbc '-user' 'sa' '-script' (Join-Path $repoRoot 'test/observability/fixtures/java-demo-systems.sql')
   if ($LASTEXITCODE -ne 0) { throw 'Java 演示系统注册失败。' }
+  # 高码 Java 银行业务验收载体（详设 79）。两条都要：OTLP 归属看 resource_service_names，
+  # 会话事件归属看 obs_system_producer —— 少一条就有一半证据落 UNKNOWN（2026-10-14 实测）。
+  & java -cp $h2.FullName org.h2.tools.RunScript '-url' $jdbc '-user' 'sa' '-script' (Join-Path $repoRoot 'test/observability/fixtures/mobile-bank-jiuwen-java-systems.sql')
+  if ($LASTEXITCODE -ne 0) { throw '高码 Java 银行业务载体系统注册失败。' }
   & java -cp $h2.FullName org.h2.tools.RunScript '-url' $jdbc '-user' 'sa' '-script' (Join-Path $repoRoot 'test/observability/fixtures/swarm-desktop-systems.sql')
   if ($LASTEXITCODE -ne 0) { throw '桌面 Swarm 系统注册失败。' }
   if ($seedAccounts) {
