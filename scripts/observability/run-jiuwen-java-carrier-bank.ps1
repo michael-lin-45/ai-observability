@@ -72,6 +72,8 @@ param(
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
   [int]$FlushWaitSec = 45,
+  [ValidateSet('', 'intent-bank-router', 'balance-agent', 'transfer-agent')][string]$Only = '',
+  [string]$UserText = '查我的余额',
   [switch]$BalanceOnly,
   [switch]$NoSessionEvents,
   [switch]$Keep
@@ -95,7 +97,8 @@ $allServices = @(
   @{ name = 'balance-agent-runtime';          agentId = 'balance-agent';             port = 18201; jar = 'bank-balance-agent-runtime' },
   @{ name = 'transfer-agent-runtime';        agentId = 'transfer-agent';            port = 18202; jar = 'bank-transfer-agent-runtime' }
 )
-$wanted = if ($BalanceOnly) { @('balance-agent-runtime') }
+$wanted = if ($Only) { @(($allServices | Where-Object { $_.agentId -eq $Only }).name) }
+          elseif ($BalanceOnly) { @('balance-agent-runtime') }
           elseif ($Scenario -eq 'transfer' -or $Scenario -eq 'both') { @('intent-agent-runtime', 'balance-agent-runtime', 'transfer-agent-runtime') }
           else { @('intent-agent-runtime', 'balance-agent-runtime') }
 $services = @($allServices | Where-Object { $_.name -in $wanted })
@@ -338,10 +341,13 @@ foreach ($s in $services) {
 #    -BalanceOnly 时不经入口路由，直接打 balance-agent 自己的端口，把"单服务遥测能否到平台"
 #    与"多服务 handoff 能否到平台"两个变量拆开，避免一次失败说不清是哪一层。
 $sid = "bank-$stamp"
-$entryAgent = if ($BalanceOnly) { 'balance-agent' } else { 'intent-bank-router' }
-$entryPort  = if ($BalanceOnly) { ($allServices | Where-Object { $_.agentId -eq 'balance-agent' }).port } else { 18200 }
+if ($Only) { $entryAgent = $Only; $entryPort = ($allServices | Where-Object { $_.agentId -eq $Only }).port }
+elseif ($BalanceOnly) { $entryAgent = 'balance-agent'; $entryPort = ($allServices | Where-Object { $_.agentId -eq 'balance-agent' }).port }
+else { $entryAgent = 'intent-bank-router'; $entryPort = 18200 }
+$turns = @($UserText)
+if ($UserText.Contains('转账')) { $turns = @($UserText, '确认执行') }
 $body = @{ agent_id = $entryAgent; conversation_id = $sid;
-           messages = @(@{ role = 'user'; content = '查我的余额' }) } | ConvertTo-Json -Depth 6
+           messages = @(@{ role = 'user'; content = $turns[0] }) } | ConvertTo-Json -Depth 6
 $turn = $null
 try {
   $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$entryPort/query" -Method Post -ContentType 'application/json' `
