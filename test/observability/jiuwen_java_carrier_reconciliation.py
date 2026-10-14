@@ -215,9 +215,14 @@ def collect(opener, jar, base, session_id, service_names=(), expect_system=False
         details[trace_id] = view
     out["trace_details"] = details
 
-    status, raw = call(opener, jar, "GET", base + "/api/v1/sessions?page=0&size=100")
+    # 会话列表同样**服务端收窄且带 from**：与 traces 同一个坑（取最新 100 行本地筛
+    # 会被 swarm 的心跳会话挤出页 ⇒ 假 0 命中）。控制器声明了 sessionId 与 from（SessionController:64,69）
+    status, raw = call(opener, jar, "GET",
+                       base + "/api/v1/sessions?page=0&size=20&sessionId="
+                       + urllib.parse.quote(session_id or "")
+                       + "&from=" + urllib.parse.quote(frm))
     if status == 0:
-        out["transport_errors"].append("sessions?size=100")
+        out["transport_errors"].append("sessions?sessionId&from")
     sessions = unwrap(raw).get("content") or []
     out["session_list_status"] = status
     out["session_total"] = len(sessions)

@@ -123,6 +123,9 @@
 - 入口走 `JiuwenCoreAgentExtHandler` 自绑 trajectory，与叶子的装饰器路径不同 ⇒ balance 的 4/4 不可外推，入口留一次"起了但 0 导出"的排查预算。
 - 对账前置判据：按 `sessionId` 收窄**且带 `from`**的 traces 查询在 90s 内返回（实测 19.7s；不带 from 150s 不过）。不带 from 若也要达标，属平台"入库不得等待 Redis"小补丁，单独计工，不并进这批。
 
+| **BL-8**（2026-10-14 阶段① 第 3 行实跑新增） | **双服务同 sessionId 时会话事件腿没产出 sessions 行**：trace 腿达标（入口 `chain.IntentBankRouter` / `tool.intent_match` / `llm.qwen3.8-27b` 可归属、按 `sessionId` 收窄且带 `from` 命中本会话 1 行），但 `sessions` 表里只有 12:37 单服务那轮的一行；两个 outbox 都建了、入口也打出 `Succeed to save agent checkpoint`，平台侧却没有会话行（详设 §13-P-35） | SCT 中依赖会话行的行、矩阵第 3 行的会话侧签收 | **未解除**。第 3 行只按 trace 腿记部分达标、不签会话侧；第 4/5/6/10 行维持 `NOT_RUN`。排查三步见详设 P-35 末列（outbox 是否积压 → ingest 返回码 → 单起入口拆变量） |
+| 状态（同批） | 读路径判据已按 **`sessionId` 收窄且带 `from`** 达标（实测 19.7s）；不带 `from` 的 150s 超时保持为**平台欠账**，不并进阶段① 的 1 人日 | 部分 | 完成 |
+
 ## 9. 详设缺判据（本方案发现，回吐详设；2026-10-14 逐条复核处置）
 
 - **G-1**：`NOT_IMPLEMENTED` 的呈现形态只有口径没有判据。**已补**：详设 §10.1 统一呈现规则（不得渲染成 0 或空串、不参与排序、计入缺数卡片统计）。
