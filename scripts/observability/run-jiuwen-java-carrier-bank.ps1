@@ -258,6 +258,24 @@ foreach ($s in $services) {
   for ($i = 0; $i -lt $extJarNames.Count; $i++) {
     if (-not $present.ContainsKey($extJarNames[$i])) { $append += $extJars[$i] }
   }
+  # 已内嵌的那份要用本地 m2 的**当前制品**顶掉（不是往类路径上再塞一份）：
+  # BL-8 的修复落在我方 ext（会话事件桥接到 ExtHandler 路径），而入口的 fat jar 是把
+  # 构建当时的 ext 字节打进去的 —— 不替换就会一直跑旧那份，症状与 BL-8 一模一样。
+  # 替换只发生在 tmp/ 下炸开的副本里，upstream/ 的源与 fat jar 本体都不动。
+  $swapped = @()
+  foreach ($a in $extJarNames) {
+    if ($present.ContainsKey($a)) {
+      $inJar = Get-ChildItem -LiteralPath (Join-Path $explode 'BOOT-INF\lib') -Filter "$a-*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
+      $mine = $extJars | Where-Object { $_ -like "*\$a\*\$a-*.jar" -or $_ -like "*/$a/*/$a-*.jar" } | Select-Object -First 1
+      if ($inJar -and $mine) {
+        $src = (Resolve-Path -LiteralPath $mine).Path
+        if ((Get-Item -LiteralPath $src).Length -ne $inJar.Length) {
+          Copy-Item -LiteralPath $src -Destination $inJar.FullName -Force
+          $swapped += ("{0} {1}->{2}B" -f $a, $inJar.Length, (Get-Item -LiteralPath $src).Length)
+        }
+      }
+    }
+  }
   $cp = "$explode\BOOT-INF\classes;$explode\BOOT-INF\lib\*"
   if ($append.Count -gt 0) { $cp = $cp + ';' + ($append -join ';') }
   Set-Content -LiteralPath (Join-Path $work 'classpath.txt') -Value $cp -Encoding utf8
@@ -283,7 +301,8 @@ foreach ($s in $services) {
   }
   $p = Start-Logged 'java' (@('-cp', $cp, $startClass) + $appArgs) $work "java-$($s.agentId)"
   $procs += @{ proc = $p; label = $s.agentId }
-  Write-Host "   启动 $($s.agentId) 端口 $($s.port) pid=$($p.Id) 主类 $startClass；补追加 ext 件 $($append.Count) 个（该服务 jar 内已有 $($extJarNames.Count - $append.Count) 个）"
+  $swapTxt = if ($swapped.Count) { "；已用 m2 当前制品顶掉内嵌旧副本 $($swapped -join ', ')" } else { '' }
+  Write-Host "   启动 $($s.agentId) 端口 $($s.port) pid=$($p.Id) 主类 $startClass；补追加 ext 件 $($append.Count) 个（该服务 jar 内已有 $($extJarNames.Count - $append.Count) 个）$swapTxt"
 }
 
 # 3) 就绪：日志出现 Started + 端口在听（缺一不算起来）
