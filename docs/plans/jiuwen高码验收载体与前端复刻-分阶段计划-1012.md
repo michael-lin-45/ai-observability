@@ -1,0 +1,127 @@
+# Jiuwen 高码验收载体与前端复刻 · 分阶段计划（2026-10-12）
+
+依据：主人拍板 A（先跑现成 demo → 再建薄适配模块 → 暂缓整仓移植）、B（上游代码以**快照 vendor** 方式引入）、C（**做** protobuf 接收器）。
+调研支撑：两路子代理实测（上游七仓 demo 盘点、我方 `mobile-ai-bank-ui` 与 Spring AI 耦合点盘点），关键 file:line 见各节。
+本文是计划，不是设计：进入施工前需先出详设与测试方案（按 `AGENTS.md` §1 顺序）。
+
+## 0. 目录与命名（已定稿）
+
+沿用仓内既有约定，**不新建 `demos/`**：
+
+- 现状：`demo/credit-mall-dify/`、`demo/credit-mall-langchain/` 已是业务验收载体的家，且已被观测平台真实消费（E2E 里 `credit-mall-lc` 系统即来自后者）。
+- 新增：`demo/mobile-bank-jiuwen-java/`（命名法与 `<域>-<框架>` 一致；后续若加 Python 高码载体则 `demo/bank-jiuwen-python/`）。
+- 内部结构（"别人的代码"与"我们的代码"物理分开）：
+  - `upstream/` —— 上游快照，**只读**，不得就地改；改动一律进 `adapter/`。
+  - `adapter/` —— 我方写的适配层（事件契约、图定义导出、cards 直发）。
+  - `README.md`（定位/边界/启动/契约/版本配对）、`.env.example`（凭据只走环境变量）、`VENDOR.md`（见 §4）。
+- 在 `AGENTS.md` 目录约定表加一行，把 `demo/` 定性为"业务参照实现与验收载体，非临时样例"，消除误读。
+
+## 1. 阶段① 跑通上游现成 demo（1-3 人日，不写业务代码）
+
+目标：用上游银行业务 demo 产生真实形态链路，一次点亮场景矩阵多行缺口。
+
+- 首选 `agent-solution@common 68fcb1c31` → `common/example/fast-intent-versatile-routing-demo`（36 文件、单 jar :8088）：余额选卡中断 → 转账账号 → 金额三段续接、todo 规划、无效输入失败分支，自带 3 个 Mock L2 工作流，**测试态注入确定性模型、不需密钥**。
+- 次选同仓 `bank-intent-acceptance-demo`（73 文件、6 服务、18200-18204）：意图路由(reranker 0.45) + 多轮指代 + HITL 确认/取消/模糊 + 意图变更重匹配 + A2A 委托 + 下游失败传播 + 8 个工具（转账回执 `TR-DEMO-0001`）。**已实测 `mvn -DskipTests package` 产出 8 个 fat jar**；但需支持 tool-call 的 LLM 与 reranker（可换 `mock_reranker.py:18099`）。
+- 任务：
+  1. 登记系统：`obs_system` 新增 `mobile-bank-jiuwen-java`，producer 映射按真实服务名登记（不猜；宁缺不造）。
+  2. 打开上游 otel 开关：`openjiuwen.service.otel.enabled=true` + OTLP 端点指向本机 Collector。
+  3. 出口对接：阶段① 先走 **Collector 显式 `encoding: json` 出口**（既有口径，不阻塞）；protobuf 原生接收留到阶段③。
+  4. 会话事件：接 `/api/v1/sessions/events`，producer 用 `java-jiuwen-e2e` 之外的新值，避免与现有夹具证据混淆。
+  5. 录一份《阶段① 实跑记录》：每场景的 span 树形状、会话回放、日志 `session.id` 查询结果。
+- 判据：矩阵 §6 中 2/3/5/6/12/13 至少六行从"缺口/部分"转为"已覆盖"，且**并发多会话（第 9 行）单独记录是否踩到 OJD-52**。
+
+## 2. 阶段② 薄适配模块（25-50 人日）
+
+不做：移植 Spring AI 的 13 意图 / 15 个 GraphConfig（60-120 人日，暂缓，见 §5）。
+
+- **事件契约适配层（关键，15-30 人日）**：上游 `agent-runtime-java` 的 `/v1/query` 只给 `QueryChunk(conversation_id/message/stream)`，承载不了前端 7 类终结态（CHUNK/COMPLETE/INTERRUPTED/DISAMBIGUATION/ERROR/THINK + outcome/businessType/businessResultCode/cards）。必须新增一层 `QueryChunk → StreamChunk` 适配器，否则前端消歧、人工确认、思考流、拒办回执全部退化为纯文本。
+- **图定义导出**：`GraphDefinitionRegistry` 现在反射 SAA 内部结构（`observability/trace/GraphDefinitionRegistry.java:12-35`）。不重写，Java 高码图视图永远"无图定义"，而我方验收判据是"不凭 span 顺序推断业务路径"——会直接卡住。
+- **前端复用（10-20 人日）**：`mobile-ai-bank-ui` 单份复用，**不复制第二份**。
+  - 后端去向由**启动期**决定（`VITE_BACKEND_HOST/PORT` 或 vite 代理，UI 已把 `/api`→业务后端、`/obs-api`→观测平台 9090）。
+  - UI 顶部加**只读徽标**显示当前 `system_key`，不做切换控件（避免手工切换串台，历史文档已出现"不要拿 native-jiuwen 范围查 Java 会话"的提醒）。
+  - 卡片走 `types/chat.ts:41` 的 `cards` 直发通道，**不要复刻 `richParse.ts` 那 1177 行按措辞正则猜卡**的逻辑到第二个后端。
+  - 前端字典（`data/accounts.ts`、`intent.ts` 12 意图）与业务侧夹具数字/意图名需同步，纳入契约测试。
+- 可直接复用（不依赖框架）：`mock/MockBankingService.java`(541)、`mock/ProductCatalog.java`(401)、会话 Outbox、`security/`+`payload/`、`AgentSpanContext/Scope`、`MetricsRegistry`。
+
+## 3. 阶段③ protobuf 原生接收器（主人已批"做"）
+
+- 现状：`OtlpV1Receiver` 与 `OTLPReceiverController` 三入口 `consumes = application/json`；Java tracerotel 发 protobuf ⇒ 目前必须经 Collector 转 json。
+- 范围：`/v1/traces|logs|metrics` 增加 `application/x-protobuf` 支持，复用同一套归一/治理/落库路径（**不得新增第二真相源**）。
+- 必做项：请求体大小上限与超时、未知字段的 fail-closed 语义、与 json 入口**共用同一份解析后模型**（两套解析=口径漂移）、契约测试双编码（同一逻辑 payload 分别以 json 与 protobuf 投，断言落库结果等价）、拒收台账覆盖解码失败。
+- 附带收益：上游 Python SDK 已自带 OTLP/JSON 编码器（`extensions/observability/otlp_codec.py:49/:83`，id 已转小写 hex），json 直投路径继续保留，两条出口都可用。
+
+## 4. vendor 快照治理（B 的执行纪律）
+
+- `VENDOR.md` 必记四元组：**仓 @ 分支 @ commit @ 克隆深度**，加快照日期与获取方式（`git archive`，不重新 clone）。
+- **凭据清洗是硬门禁**：上游含真实明文 API Key 与内网/公网 IP（`agent-runtime-java@icbc_shanghai` 实测 4 个文件），快照进仓前必须扫描并掩码/剔除；未过扫描不得提交。
+- 许可与声明：上游为华为版权头文件，保留原声明，不得删改。
+- 升级策略：`upstream/` 整目录替换式升级（不做逐文件手工合并），每次升级重跑阶段① 实跑记录并 diff 链路形状。
+- 版本配对显式记录：`agent-core.version` + `agent-core.git.branch` 两字段（runtime 的 dependencyManagement 里 core 版本是**字面量 0.1.16**，`-D` 覆盖无效）；当前 m2 具备 core 0.1.16 / runtime 0.1.3 / ext 0.1.2 / intent-suite 0.1.2，与上游 demo 依赖一致。
+
+## 5. 暂缓项与解除条件
+
+- **暂缓**：Spring AI → openJiuwen 的业务链路整体移植（SAA `StateGraph`/`ReactAgent`/Hook/`VectorStore` 语义非一对一，60-120 人日）。
+- 解除条件：出现"同一场景必须两框架同形对比"的对外承诺（客户验收或评测要求），或阶段② 完成后矩阵仍缺 ≥4 行且上游 demo 无法补齐。
+
+## 6. 场景矩阵（14 行）与阶段归属
+
+> **唯一权威表在 `79 §10`**（本计划原 §1 与 §6 的行集与详设不一致，2026-10-14 已统一，见 `79 §13` P-08）。下表只作阶段导读，判据与归属以 `79 §10` 为准。
+
+| # | 场景 | 现状 | 由哪阶段点亮 |
+|---|---|---|---|
+| 1 | 单轮查询 | ✅ | 保持（smoke，矩阵第 1 行，非验收标准） |
+| 2 | 多轮澄清 | ❌ |  |
+| 3 | 工具调用成功 | ❌ | ① |
+| 4 | 工具调用失败 | ⚠️ 仅 Python | ① |
+| 5 | 拒办 / 风控中断 | ⚠️ 仅文本拒办 | ① |
+| 6 | HITL 人工确认 | ❌ |  |
+| 7 | RAG 检索 | ❌ | （需 core `retrieval`） |
+| 8 | 流式 + THINK | ⚠️ 无 TTFT/THINK | ②（事件适配层） |
+| 9 | 并发多会话 | ❌ | ① 记录 + ③/升级解 OJD-52 |
+| 10 | 跨系统同名 session_id | ⚠️ 归一层有、载体未测 | ① |
+| 11 | 采样=0 | ✅ | 保持 |
+| 12 | 崩溃重启续投 | ✅ | 保持 |
+| 13 | 多意图编排 + 图定义 | ❌ | （图定义导出） |
+| 14 | 业务漏斗埋点 | ❌ | ②（复用前端埋点） |
+
+## 7. 风险登记
+
+1. 上游 demo 在 `agent-solution@common` 分支，**不在我方 dev-jiuwen 线**（merge-base=main `12735f553`）⇒ 靠 vendor 快照解决，代价是要跟上游节奏。
+2. 版本墙：切 core 0.1.17 / runtime 0.1.4 会撞上游未修的 1+9 处编译错误（`DeepAgentTodoDefaultsTest`），2026-10-12 复核仍未修。
+3. `OJD-52`：0.1.16/930 线 `OtelRail` 仍以实例字段存 root span ⇒ 并发串链；我方扩展靠"每请求新建 rail"规避，客户直接启用上游 OtelRail 会中招。
+4. 双 owner 指标冲突：tracerotel 的 `gen_ai.*` 会挤掉我方直方图（`ObservabilityMetrics.java:252-258`）⇒ 阶段② 必须定"一个边界一个 owner"的落地判据。
+5. LLM 依赖：`bank-intent-acceptance-demo` 需支持 tool-call 的模型端点；无端点时先用 `fast-` demo（测试注入）。
+6. 前端 `richParse.ts` 措辞耦合：不复刻、改走 `cards` 直发。
+
+## 8. 下一步（需主人放行后才动）
+
+1. 出 `demo/mobile-bank-jiuwen-java/` 的**开发详设**（含事件适配层接口、图定义导出方案、vendor 目录与清洗清单）。
+2. 出**测试方案与用例**（矩阵 14 行逐行判据 + 双编码契约测试 + 凭据清洗检查）。
+3. 阶段① 实跑并出报告；若影响任何"以谁为准"的口径，同批更新 `00` 索引。
+
+## 9. 进度台账（本文件是唯一进度真相；**00 只记口径，不记进度**）
+
+| 日期 | 事件 | 状态 |
+|---|---|---|
+| 2026-10-12 | 主人拍板 A 顺序、B 快照 vendor、C 做 protobuf 接收器 | 已定 |
+| 2026-10-13 | 模型端点 `qwen3.6-27b` 三次调用 403 `insufficient_quota` | 曾判阻塞 |
+| 2026-10-14 | 改模型名 `qwen3.8-27b` 后实测：tool-call ✓（`finish_reason=tool_calls`）、流式 ✓（35 块 / TTFT 12.65s）、流式带工具 ✓ ⇒ **两枚上游 demo 前置全部解除**；TTFT 10-13s ⇒ 脚本超时预算 ≥90s | 已解 |
+| 2026-10-14 | 详设 `79` v1.2 定稿；Q1-Q4 全批复；`system_key` 与载体目录统一命名 `mobile-bank-jiuwen-java`；`AGENTS.md §2.1` 目录约定落定；`00 §1` 加指针 | 完成 |
+| 2026-10-14 | 测试方案与用例（1014）出稿：86 条 / 7 组，五条 BL 挂起 | 完成（已被 v1.1 覆盖） |
+| 2026-10-14 | **P-09 闭合**：`secret_scan.py` 补 2 条 IPv4 形态规则 + `--waive-list` 四列台账，合同测试 7 → 13 项全绿；真实上游对照 icbc `4261937d` 由 5 处（0 IP）→ 10 处（5 IP） | 完成 |
+| 2026-10-14 | **阶段① 快照落地**：新脚本 `snapshot-jiuwen-java-carrier.ps1` 六道闸门全过 —— 七仓前后状态逐仓不变、`git archive` 子树导出 109 文件与二次导出逐字节一致、版权/SPDX 头 72 对 72、扫描退出码 0（19 处命中逐条落台账，0 处真凭据 0 处 IP）；`VENDOR.md`、`README.md`、`.env.example`、`adapter/`、`scenarios/` 骨架齐 | 完成 |
+| 2026-10-14 | 测试件施工回写：五条 BL 全部解除并给实测出处；用例 86 → **90 条**（新增 SEC-13 至 SEC-16 四条工具判据）；CAR 组与 SEC 组静态/工具类 **16 条判 PASS**，其余 73 条 `NOT_RUN`、1 条 SKIP；CAR-04 与 SEC-09 两条判据按实测校正（T-09、T-10） | 完成 |
+| 2026-10-14 | 三条环境陷阱入档：全局 `*.ps1` 吞掉新闸门脚本（P-11）、全局 `*.txt`/`*.log`/`*.gz` 使按扩展名点名的扫描天然漏文件（P-12，判据改为自报数等于实际数）、demo pom 无 `agent-core.git.branch` 字段（P-14）；bank demo 端口实测 **18200-18205 六枚**（P-13） | 完成 |
+| 2026-10-14 | **fast-intent demo 构建打通**：`mvn -B -DskipTests package` BUILD SUCCESS（**离线不可构建**，缺 `build-helper` 的 `bsh:2.0b6` 与 `commons-io:2.19.0`；且必须一并快照 `versatile-controller-handoff-demo`，否则 add-source 引用的 mock 包不存在）⇒ 快照由 109 增至 **120 文件**，逐字节比对与扫描闸门重跑通过（CAR-10 判 PASS，详设 P-19） | 完成 |
+| 2026-10-14 | **BL-6 业务腿解除（真因不是慢也不是端点）**：Otel 开关走环境变量 ⇒ 三个 L2 子上下文继承并在启动期 `APPLICATION FAILED TO START`（ext 的 `otelAgentHandler` 要一个被 L2 显式排除的自动配置才提供的 bean），而 `HttpServer.create()` 已先绑端口 ⇒ 表现成"连得上、永不应答"。开关改**程序参数**（`main()` 只把 args 给父上下文）后实测两轮真实续接：选卡中断 → "尾号为5678的卡余额为200元（模拟）"，11.4s/19.1s，同 conversation_id。补位件 `ExternalSvcAdapterRegistrar.noop()` 试过又删——L2 起来了但 A2A 执行报 `agent not exist`（D2），属更坏 | 完成 |
+| 2026-10-14 | 顺带修正两条被实测证伪的先验：① "fast- demo 不需密钥"只对其**自动化测试**成立，独立起 jar 会抛 `fast.intent.demo.llm.api-key is required`；② "端口在听"不等于链路跑通（已写进 CAR-13 反向断言） | 完成 |
+| 2026-10-14 | **新挂 BL-7：Java 载体 0 条遥测到达平台**（`test/observability/jiuwen_java_carrier_reconciliation.py` 实测本会话 trace 行 0、session 行 0，列表最新时间戳停在运行之前）。三条解除方向待主人定：① 上游提案把该参数改 `ObjectProvider`（0.5 pd，根治 D1/D2）② 每 runtime 独立 JVM（2-4 pd）③ 降级阶段① 签收口径。`obs_system` 与 producer 登记按"宁缺不造"暂停（ext 默认 `service.name` 是 `edp-agent`） | **待裁决** |
+| 2026-10-14 | 判据加固：新增 CAR-14（就绪三件齐：日志 `Started` + 端口在听 + 首轮真实应答，**正反两腿都实测**——反向腿故意用环境变量传法，退出码 1 并打印根因）与 CAR-15（遥测到达对账，0 命中记 `NOT_RECEIVED` 不得记 0）；三条静默坑入档（`session-events.enabled` 必需、outbox 键必须是 `outbox-path`、`service.name` 默认 `edp-agent`）⇒ 用例 **90 → 92 条**，PASS 18、NOT_RUN 73、SKIP 1 | 完成 |
+| 2026-10-14 | BL-7 探针实跑：bank demo 多进程形态 **8 个 jar 离线构建通过**、两服务带 Otel 正常启动（不比 fast-intent 的 D1 脆弱）、显式传 otel 协议为 http 后入口一轮 HTTP 200 / 53KB；但本机 OTLP/HTTP 收件探针**零收件** ⇒ 应用侧根本没发出，Collector 与协议两因排除；并查实所用 ext 0.1.2 制品含我方类（`JavaSessionEventBridge`、`OtelAgentHandlerDecorationAutoConfiguration`）⇒ 缺口在我方 agent-solution@dev-jiuwen 线上（详设 §13-P-24）。**待主人批准动那个仓** | 完成（真因见下一行，最终未动那个仓一行代码） |
+| 2026-10-14 | **BL-7 真因定位并解除（外部评审批准的"改 ext"没动用）**：只起 `balance-agent` 读三件事——原 fat jar 堆里 `io.opentelemetry` 命中 **0 行**、运行时 handler 是裸 `JiuwenCoreAgentHandler`、探针 **0** 命中；对照 `fast-intent` 的 `BOOT-INF/lib` 有 `agent-service-adapters-agentcore-ext` 而 bank 的五个叶子服务（balance/transfer/wealth-advisor/wealth-purchase/general-assistant）都没有，入口 intent-agent-runtime 是例外（pom 第 16 行本来就声明了该 ext，实测 fat jar 内已有） ⇒ **载体缺依赖，不是装饰器匹配问题**（评审假设的方向被实测否证）。两条 `-Dloader.path` 捷径实测无效（`PropertiesLauncher` 在 Spring Boot 4.0.7 未采纳：系统属性设上了但条件评估报告零 Otel 候选），改**炸开 fat jar + 显式类路径**按服务只补缺失的 ext 件（入口 jar 内已有就不再追加，避免同一份类出现两份） 后：`SdkTracerProvider`/`BatchSpanProcessor`/`OtlpHttpSpanExporter` 各 1、handler 变 `OtelJiuwenCoreAgentHandler`、`/query` 200 且 14s / 68KB、批窗口内探针收到 **2 次** `POST /v1/traces`（protobuf 4587 与 4645 字节）。评审五条建议接纳、一条（HTTP filter 不覆盖 `/query`）按代码与实例数回绝；"正常退出触发 forceFlush"在本机不可执行（Windows 不允许非强杀结束控制台 java），判据改为"应答后再活 35s 批窗口"。附带发现：会话事件 token 缺失会让应用启动期直接炸（详设 §13-P-26），runner 改为缺 token 即退出不静默关腿 | 完成（`upstream/` 未改、我方 ext 未改；平台侧对账 trace ≥1 仍待栈起后验） |
+| 2026-10-14 | **评审二次回写：三条接纳、我方一条原判收回、两条新缺陷自曝**。① "六个服务都没 ext"措辞错——入口 `intent-agent-runtime` 的 pom 第 16 行本来就声明了该 ext，实测其 fat jar 内已有；真因收窄为"五个叶子服务 pom 未依赖 ext"，runner 随之改为**按服务只补缺失的件**（一律追加会让同一份类在 `-cp` 上出现两份）。② HTTP 过滤器那条我方原判**收回**：servlet 注册只有 `/a2a`、`/a2a/*`、`/v1/*`（`OtelAutoConfiguration:188`），类内 `HOSTED_PATHS` 含 `/query` 是进过滤器之后判 deferred 的第二张表，`POST /query` 不经过它；本轮可归属 span 全部来自装饰后的 handler。③ 两级到达判据接纳并加第三条硬约束：`span-stats` 只取近 7 天根 span 前 100 条样本，本机 15103 条在刷 ⇒ **样本未命中不得否定到达**，否定结论走拒收台账 SQL（实测 12:11 未登记那轮记着 `UNKNOWN / UNREGISTERED_SYSTEM` 1 行）。④ 自曝两条工具/环境缺陷：对账此前"取最新 100 行本地筛" ⇒ 一小时后复核同一 sessionId 变 0 命中（翻页假象），已改服务端 sessionId 收窄并把传输超时从 0 命中里拆出来（`BLOCKED` 退出码 2）；14:33 起平台 `traces` 列表连 `size=5` 都 120s 不过、后端刷 Redis `QueryTimeout` ⇒ **矩阵第 3-6 行的对账腿挂起 `NOT_RUN`**，另登记一条待治项：载体指标键全部落 `UNCLASSIFIED_KEY`（12 行 / 86 次），SCT/GRF 签收前必须先收进 `openjiuwen-v1` 映射档。**未提交推送** | 完成 |
+| — | 阶段① 剩余：起共用观测栈跑平台侧对账（trace ≥1 才允许登记 `obs_system` 与 producer）→ 起其余服务与入口路由 → SCT/EVT/GRF 组实跑与签收 | **进行中（BL-7 应用侧已解，待平台对账）** |
+| — | 阶段② 事件适配层与图定义导出 | 待启动 |
+| — | 阶段③ protobuf 原生接收器（阈值已定值：8 MiB / 2000 span / 10s 与 30s） | 待启动 |
+
+**记录分工**：阶段状态与本台账进本文件；逐条用例判定进 `docs/tests/observability/验收账本-*.md`；只有"改变了以谁为准"的事件才进 `00 §6`，`00 §1` 只放指针。理由：`00` 的职责是防口径漂移的索引，塞进度会让它膨胀且与 plans/账本三处重复，反而更容易互相打脸。

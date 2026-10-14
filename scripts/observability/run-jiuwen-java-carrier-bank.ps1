@@ -1,0 +1,371 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+  启动 bank-intent-acceptance-demo 的多进程形态，跑阶段① 场景并把原始响应落盘。
+.DESCRIPTION
+  为什么另起一个脚本而不是复用 fast-intent 那个：fast-intent 把三个 L2 runtime 塞进
+  **同一个 JVM 的多个 Spring 上下文**，于是"Otel 开关走环境变量"会被 L2 继承并撞上
+  ext 的必需参数缺陷（详设 79 §13-P-22 的 D1/D2，测试方案 §8-BL-7）。
+  bank demo 是**每个服务一个进程、一个上下文**，各服务 `openjiuwen.service.handler: agentcore`
+  （逐条抄自上游 application.yml，实测；只有入口 intent-agent-runtime 是 `agentcore-ext`），
+  所以 ext 走的是**装饰**路径而不是抢 handler。
+
+  **为什么必须"炸开 fat jar + 显式 -cp"启动（2026-10-14 实测，详设 §13-P-25）**：
+  bank demo 的**五个叶子服务**（balance / transfer / wealth-advisor / wealth-purchase /
+  general-assistant）的 fat jar 里**没有我方 ext**（`BOOT-INF/lib` 无
+  `agent-service-adapters-agentcore-ext`，pom 也未声明），OTel 中间件的自动配置连候选都进不去 ——
+  活体堆直方图里 `io.opentelemetry` 命中 0 行、运行时 handler 仍是裸
+  `JiuwenCoreAgentHandler`、本地 OTLP 探针 0 命中。入口 `intent-agent-runtime` 的 pom
+  **本来就声明了该 ext**（实测其 fat jar 里已有），fast-intent 也有。
+  所以本脚本按服务**只补齐缺失的那几件**：某服务 jar 内已有的不再追加 —— 同一份类在 `-cp` 上出现两份
+  属未验证组合，不去碰。
+  `-Dloader.path` 这条捷径也实测走不通：Spring Boot 4.0.7 下系统属性确实设上了，
+  但 `--debug` 的条件评估报告里没有任何 Otel* 候选、堆里 0 个 ext 类 ⇒ 未被采纳。
+  于是启动方式：炸开 fat jar，`-cp` = `BOOT-INF/classes` + `BOOT-INF/lib/*` + 缺失的 ext 件
+  （agentcore-ext / spec-ext / tool-guardrail，取自本地 m2），主类取 manifest 的 `Start-Class`。
+  `upstream/` 一个字节不改，行为差异全在启动方式上 —— 与 AGENTS.md §2.1 的 adapter 分工一致。
+  实测该方式下 balance-agent 单进程：`SdkTracerProvider`/`BatchSpanProcessor`/
+  `OtlpHttpSpanExporter` 各 1 个实例、handler 变 `OtelJiuwenCoreAgentHandler`、
+  探针收到 `POST /v1/traces`（application/x-protobuf），平台侧可归属对账 4/4 PASS。
+
+  **别把 HTTP 过滤器当这条链路的出口**：`HttpRequestSpanFilter` 的 servlet 注册只映射
+  `/a2a`、`/a2a/*`、`/v1/*`（`OtelAutoConfiguration:188`）；类内另有第二张表 `HOSTED_PATHS`
+  （:48-51）里确实含 `QUERY_LEGACY` 即 `/query`，但那是"请求已进过滤器之后判 deferred"用的
+  ⇒ **`POST /query` 根本不经过该过滤器**，堆里有 1 个 filter 实例只说明 bean 创建了。
+  本轮可归属的业务 span（`chain.*` / `llm.*` / `tool.*`）全部来自**装饰后的 handler**，
+  与过滤器无关，也不为此改过滤器。
+
+  凭据与端点注入：`bank.demo.llm.*` 由本脚本按 gitignore 的 tmp/ 工作目录生成
+  `application-intent_local.yml`（上游按 `optional:file:./application-intent_local.yml`
+  从**工作目录**读取），真值不落仓库、不进命令行、不进日志。reranker 默认起上游自带的
+  `mock_reranker.py`（真 reranker 未接入时用确定性打分，不影响链路形态判据）。
+  会话事件那条腿的 ingest token 只从 gitignore 的 `tmp/test/jiuwen-manual-durable/ingest.local.txt`
+  读、只经环境变量注入；**token 缺失时本脚本直接退出而不是静默关掉会话事件**
+  （实测 `session-events.enabled=true` 而无 token 会让启动直接失败：
+  `JavaSessionEventProperties.validate:47` 抛 "SessionEvent ingest token is required when enabled"）。
+
+  就绪判据沿用 CAR-14：日志出现该服务的 `Started ...` + 端口在听，缺一即失败退出；
+  只测端口会造假 READY。结束只停本脚本启动的进程，不动共用观测栈。
+.PARAMETER Scenario
+  balance（余额链路，矩阵第 3 行）、transfer（确认中断，第 5/6 行）、both。默认 balance。
+.PARAMETER BalanceOnly
+  只起 balance-agent 一个进程，并直接向它自己的 `/query` 打一轮（不经入口路由）。
+  这是 BL-7 解除判据要求的最小闭环：先证明单服务遥测能到平台，再谈多服务与矩阵签收。
+.PARAMETER NoSessionEvents
+  只跑 trace 腿。此时 SCT/EVT 组**不得**据本轮签收（摘要里记 sessionEvents=false）。
+.PARAMETER FlushWaitSec
+  应答之后再等多少秒才收尾，给应用侧 BatchSpanProcessor 留出导出窗口。默认 45；传 0 表示不等（只用于排障，不得作为签收证据）。
+.PARAMETER Keep
+  跑完不停服务，便于手工在平台上继续点。
+.EXAMPLE
+  pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 -BalanceOnly
+.EXAMPLE
+  pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 -Scenario balance
+#>
+param(
+  [ValidateSet('balance', 'transfer', 'both')][string]$Scenario = 'balance',
+  [string]$Carrier = 'mobile-bank-jiuwen-java',
+  [int]$CollectorPort = 19318,
+  [int]$BackendPort = 9090,
+  [int]$RerankerPort = 18099,
+  [int]$StartupBudgetSec = 200,
+  [int]$TurnBudgetSec = 180,
+  [string]$ExtVersion = '0.1.2',
+  [int]$FlushWaitSec = 45,
+  [switch]$BalanceOnly,
+  [switch]$NoSessionEvents,
+  [switch]$Keep
+)
+
+$ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$carrierDir = Join-Path $repoRoot "demo/$Carrier"
+$demoDir    = Join-Path $carrierDir 'upstream/bank-intent-acceptance-demo'
+$producer   = "$Carrier-e2e"
+
+$statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
+if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
+$state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清库、不重启共享栈。'; exit 2 }
+
+# 服务清单：agent-id 与端口逐条抄自上游 application.yml（实测，不猜）
+$allServices = @(
+  @{ name = 'intent-agent-runtime';          agentId = 'intent-bank-router';        port = 18200; jar = 'bank-intent-agent-runtime' },
+  @{ name = 'balance-agent-runtime';          agentId = 'balance-agent';             port = 18201; jar = 'bank-balance-agent-runtime' },
+  @{ name = 'transfer-agent-runtime';        agentId = 'transfer-agent';            port = 18202; jar = 'bank-transfer-agent-runtime' }
+)
+$wanted = if ($BalanceOnly) { @('balance-agent-runtime') }
+          elseif ($Scenario -eq 'transfer' -or $Scenario -eq 'both') { @('intent-agent-runtime', 'balance-agent-runtime', 'transfer-agent-runtime') }
+          else { @('intent-agent-runtime', 'balance-agent-runtime') }
+$services = @($allServices | Where-Object { $_.name -in $wanted })
+if ($BalanceOnly) { Write-Host '-BalanceOnly：只起 balance-agent 一个进程（BL-7 最小闭环），入口路由不参与本轮' }
+
+foreach ($s in $services) {
+  if (Get-NetTCPConnection -LocalPort $s.port -State Listen -ErrorAction SilentlyContinue) {
+    Write-Host "ERR: 端口 $($s.port) 已被占用（$($s.name)），不结束未知进程"; exit 2
+  }
+  $jarPath = Join-Path $demoDir "$($s.name)/target/$($s.jar)-0.1.2.jar"
+  if (-not (Test-Path -LiteralPath $jarPath)) {
+    Write-Host "ERR: 缺 jar $jarPath`n     先跑：cd $demoDir; mvn -o -B -DskipTests package"; exit 2
+  }
+  $s.jar = $jarPath
+}
+
+# 我方 ext 的 3 件**候选** jar（版本与 fast-intent fat jar 内实测的那组一致），从本地 m2 取；
+# 启动时按服务比对 BOOT-INF/lib，**只补缺失的那些**（入口 jar 已含 agentcore-ext，不追加第二份）。
+# 为什么候选是这 3 件：agentcore-ext 是 OTel 中间件本体；spec-ext 与 tool-guardrail 是它的
+# 编译期依赖，缺任一个就会在自动配置阶段炸 ClassNotFound。构建方式见 adapter/README.md。
+$m2Oj = Join-Path $env:USERPROFILE '.m2/repository/com/openjiuwen'
+$extJarNames = @('agent-service-adapters-agentcore-ext', 'agent-service-spec-ext', 'agent-core-ext-tool-guardrail')
+$extJars = @()
+foreach ($a in $extJarNames) {
+  $p = Join-Path $m2Oj "$a/$ExtVersion/$a-$ExtVersion.jar"
+  if (-not (Test-Path -LiteralPath $p)) {
+    Write-Host "ERR: 缺我方 ext jar：$p"
+    Write-Host "     先在 agent-solution（分支 dev-jiuwen）装一次：cd common/agent-runtime-ext-java; mvn -o -B -DskipTests install"
+    exit 2
+  }
+  $extJars += $p
+}
+$extCp = ($extJars -join ';')   # 仅作参考打印；真正拼进 -cp 的是"该服务 jar 内缺失的那些"（见下方循环）
+Write-Host "   ext 类路径追加 $($extJars.Count) 个 jar（$ExtVersion）"
+
+$stamp  = Get-Date -Format 'yyyyMMdd-HHmmss'
+$outDir = Join-Path $repoRoot "tmp/test/jiuwen-bank-run/$stamp"
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+# 模型三元组只从 gitignore 的 tmp/ 读，写进同样 gitignore 的工作目录
+$envFile = Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh'
+if (-not (Test-Path -LiteralPath $envFile)) { Write-Host "ERR: 缺 $envFile"; exit 2 }
+function Get-EnvVal([string]$text, [string]$key) {
+  $m = [regex]::Match($text, "(?m)^\s*(?:export\s+)?$key=(?<v>.+?)\s*$")
+  if (-not $m.Success) { return '' }
+  $v = $m.Groups['v'].Value.Trim()
+  if ($v.Length -ge 2 -and (($v[0] -eq "'" -and $v[-1] -eq "'") -or ($v[0] -eq '"' -and $v[-1] -eq '"'))) { $v = $v.Substring(1, $v.Length - 2) }
+  return $v.Trim()
+}
+$raw = Get-Content -LiteralPath $envFile -Raw
+$base = Get-EnvVal $raw 'OJ_MODEL_BASE'; $model = Get-EnvVal $raw 'OJ_MODEL_NAME'; $key = Get-EnvVal $raw 'OJ_MODEL_KEY'
+if (-not $base -or -not $model -or -not $key) { Write-Host 'ERR: 模型三元组不完整'; exit 2 }
+$ingestFile = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt'
+$ingCred = ''
+if (Test-Path -LiteralPath $ingestFile) { $ingCred = ((Get-Content -LiteralPath $ingestFile -Tail 1) -join '').Trim() }
+
+# 上游按 optional:file:./application-intent_local.yml 从工作目录读 ⇒ 每个服务一个 work 目录
+foreach ($s in $services) {
+  $work = Join-Path $outDir "work/$($s.name)"
+  New-Item -ItemType Directory -Force -Path $work | Out-Null}
+# __K__/__B__/__M__ 是占位符：扫描器按"密钥类关键字 + 冒号 + 8 字以上值"判形态，
+# 故占位串刻意取短，且说明只写在这里（行内注释会被渲染进生成的 YAML）。
+$cfgTemplate = @"
+bank:
+  demo:
+    llm:
+      provider: OpenAI
+      api-key: '__K__'
+      api-base: '__B__'
+      model-name: '__M__'
+      ssl-verify: true
+      temperature: 0.0
+      top-p: 0.8
+      timeout: 120s
+      completion-timeout: 300s
+      max-iterations: 12
+    reranker:
+      api-key: 'dummy-reranker'   # 上游 mock 打分服务不校验口令，用 dummy 前缀
+      api-base: 'http://127.0.0.1:$RerankerPort/v1'
+      model-name: 'mock-reranker'
+      timeout-seconds: 30
+      max-retries: 1
+      extra-body: {}
+"@
+# 入库的脚本本体只带占位符；真值只在运行时替换进 gitignore 的 work 目录。
+# 这样"凭据形态的赋值"不会出现在任何被跟踪文件里（扫描器按形态判，不按语义通融）。
+foreach ($s in $services) {
+  $cfgPath = Join-Path $outDir ("work/" + $s.name + "/application-intent_local.yml")
+  $rendered = $cfgTemplate.Replace('__K__', $key).Replace('__B__', $base).Replace('__M__', $model)
+  Set-Content -LiteralPath $cfgPath -Value $rendered -Encoding utf8
+}
+Write-Host "   配置已生成于 $outDir/work（含真凭据，随 tmp/ 一起 gitignore，不入库）"
+
+# 会话事件腿：token 只经环境变量注入，绝不进命令行/日志/入库文件。
+# 实测（2026-10-14）：enabled=true 而无 token ⇒ 启动直接失败，
+# JavaSessionEventProperties.validate:47 抛 "SessionEvent ingest token is required when enabled"。
+# 所以缺 token 时**退出**而不是偷偷关掉这条腿：偷偷关会让 SCT 组拿到假绿。
+$useSessionEvents = -not $NoSessionEvents
+if ($useSessionEvents) {
+  if (-not $ingCred) {
+    Write-Host "ERR: 会话事件腿需要 ingest token，但 $ingestFile 缺失或为空。"
+    Write-Host '     补 token，或显式传 -NoSessionEvents（此时 SCT 组不得据本轮签收）。'
+    exit 2
+  }
+  Set-Item -Path 'env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN' -Value $ingCred
+} else {
+  Write-Host '-NoSessionEvents：本轮只跑 trace 腿；SCT/EVT 组不得据此签收'
+}
+
+$procs = @()
+function Start-Logged([string]$exe, [string[]]$argsList, [string]$wd, [string]$logBase) {
+  $o = Join-Path $outDir "$logBase.log"; $e = Join-Path $outDir "$logBase.err"
+  Start-Process -FilePath $exe -ArgumentList $argsList -WorkingDirectory $wd `
+    -RedirectStandardOutput $o -RedirectStandardError $e -PassThru -WindowStyle Hidden
+}
+
+# 1) mock reranker（上游自带，端口固定；真 reranker 接入后这条可换掉）
+$rerankerScript = Join-Path $demoDir 'mock_reranker.py'
+if (Test-Path -LiteralPath $rerankerScript) {
+  $rp = Start-Logged 'python' @($rerankerScript, "$RerankerPort") $demoDir 'mock-reranker'
+  if ($rp) { $procs += @{ proc = $rp; label = 'mock-reranker' } }
+  Start-Sleep -Seconds 3
+}
+
+# 2) 各服务：Otel 一律程序参数（每进程一个上下文，本不需要绕，但保持与 fast 侧同一口径）
+#    启动方式＝炸开 fat jar + 显式 -cp（原因见文件头 .DESCRIPTION 与详设 §13-P-25）
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Get-StartClass([string]$jarPath) {
+  $zip = [System.IO.Compression.ZipFile]::OpenRead($jarPath)
+  try {
+    $entry = $zip.GetEntry('META-INF/MANIFEST.MF')
+    if (-not $entry) { throw "manifest 缺失：$jarPath" }
+    $sr = New-Object System.IO.StreamReader($entry.Open())
+    $raw = $sr.ReadToEnd(); $sr.Dispose()
+  } finally { $zip.Dispose() }
+  # MANIFEST 按 72 字节折行、续行以单个空格开头 ⇒ 先拼回去再取值，否则类名会被截断
+  $flat = $raw -replace "`r`n ", '' -replace "`n ", ''
+  $m = [regex]::Match($flat, '(?m)^Start-Class:[ \t]*(.+?)[ \t]*$')
+  if (-not $m.Success) { throw "manifest 里没有 Start-Class：$jarPath" }
+  return $m.Groups[1].Value.Trim()
+}
+foreach ($s in $services) {
+  $work = Join-Path $outDir "work/$($s.name)"
+  # 先算好 outbox 绝对路径再拼参数：`Join-Path ... -replace` 在同一表达式里会被解析成
+  # Join-Path 的参数，实测报 "Cannot convert System.Object[]"
+  $outbox = (Join-Path $outDir ("outbox\" + $s.agentId + ".db")).Replace('\', '/')
+  $explode = Join-Path $outDir "exploded/$($s.name)"
+  if (Test-Path -LiteralPath $explode) { Remove-Item -LiteralPath $explode -Recurse -Force }
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($s.jar, $explode)
+  $startClass = Get-StartClass $s.jar
+  # **只追加该服务 jar 里缺失的 ext 件**：入口 intent-agent-runtime 的 pom 本来就声明了
+  # agent-service-adapters-agentcore-ext（实测 `BOOT-INF/lib` 里已有），若再把三份都塞进 -cp
+  # 就成了类路径上两份同名类 —— 属未验证组合，不去碰。叶子服务（balance/transfer/wealth/general）
+  # 的 pom 没声明，才需要补。真因表述见详设 §13-P-25："叶子服务 pom 未依赖 ext"。
+  $present = @{}
+  Get-ChildItem -LiteralPath (Join-Path $explode 'BOOT-INF\lib') -Filter '*.jar' | ForEach-Object {
+    foreach ($a in $extJarNames) { if ($_.Name -like "$a-*") { $present[$a] = $true } }
+  }
+  $append = @()
+  for ($i = 0; $i -lt $extJarNames.Count; $i++) {
+    if (-not $present.ContainsKey($extJarNames[$i])) { $append += $extJars[$i] }
+  }
+  $cp = "$explode\BOOT-INF\classes;$explode\BOOT-INF\lib\*"
+  if ($append.Count -gt 0) { $cp = $cp + ';' + ($append -join ';') }
+  Set-Content -LiteralPath (Join-Path $work 'classpath.txt') -Value $cp -Encoding utf8
+  $appArgs = @(
+    "--server.port=$($s.port)",
+    '--openjiuwen.service.otel.enabled=true',
+    "--openjiuwen.service.otel.endpoint=http://127.0.0.1:$CollectorPort",
+    # 实测坑（第三次实跑才抓到）：ext 的 protocol 默认 **grpc**，而本机 Collector 只收 OTLP/HTTP，
+    # 不显式传就会出现 "GrpcExporter - Failed to export spans"——服务一切正常、数据一条不出。
+    # 只设 OTEL_EXPORTER_OTLP_PROTOCOL 环境变量在子上下文里未必生效，故按程序参数显式给。
+    '--openjiuwen.service.otel.protocol=http',
+    '--openjiuwen.service.otel.sample-rate=1',
+    '--openjiuwen.service.otel.logs-enabled=true',
+    "--openjiuwen.service.otel.service-name=$($s.agentId)"
+  )
+  if ($useSessionEvents) {
+    $appArgs += @(
+      '--openjiuwen.service.otel.session-events.enabled=true',
+      "--openjiuwen.service.otel.session-events.endpoint=http://127.0.0.1:$BackendPort/api/v1/sessions/events",
+      "--openjiuwen.service.otel.session-events.producer=$producer",
+      "--openjiuwen.service.otel.session-events.outbox-path=$outbox"
+    )
+  }
+  $p = Start-Logged 'java' (@('-cp', $cp, $startClass) + $appArgs) $work "java-$($s.agentId)"
+  $procs += @{ proc = $p; label = $s.agentId }
+  Write-Host "   启动 $($s.agentId) 端口 $($s.port) pid=$($p.Id) 主类 $startClass；补追加 ext 件 $($append.Count) 个（该服务 jar 内已有 $($extJarNames.Count - $append.Count) 个）"
+}
+
+# 3) 就绪：日志出现 Started + 端口在听（缺一不算起来）
+function Test-Ready($s) {
+  $log = Join-Path $outDir "java-$($s.agentId).log"
+  $txt = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -ErrorAction SilentlyContinue } else { '' }
+  [pscustomobject]@{
+    Started   = ($txt -match 'Started ')
+    Failed    = ($txt -match 'APPLICATION FAILED TO START')
+    Listening = [bool](Get-NetTCPConnection -LocalPort $s.port -State Listen -ErrorAction SilentlyContinue)
+    Tail      = (($txt -split "`n" | Where-Object { $_ -match 'APPLICATION FAILED|required a bean|Error creating bean' } | Select-Object -First 2) -join ' ;; ')
+  }
+}
+foreach ($s in $services) {
+  $deadline = (Get-Date).AddSeconds($StartupBudgetSec); $ok = $false
+  while ((Get-Date) -lt $deadline) {
+    $st = Test-Ready $s
+    if ($st.Failed) { break }
+    if ($st.Started -and $st.Listening) { $ok = $true; break }
+    Start-Sleep -Seconds 3
+  }
+  $st = Test-Ready $s
+  if (-not $ok) {
+    Write-Host "ERR: $($s.agentId) 未就绪（started=$($st.Started) listening=$($st.Listening) failed=$($st.Failed)）"
+    if ($st.Tail) { Write-Host "   关键行：$($st.Tail.Substring(0, [Math]::Min(380, $st.Tail.Length)))" }
+    foreach ($q in $procs) { if (-not $q.proc.HasExited) { Stop-Process -Id $q.proc.Id -Force } }
+    exit 1
+  }
+  Write-Host "   $($s.agentId) 就绪（日志 Started + 端口 $($s.port)）"
+}
+
+# 4) 打一轮：/query（legacy 路径已开），体为 QueryRequest{agent_id, conversation_id, messages[]}
+#    -BalanceOnly 时不经入口路由，直接打 balance-agent 自己的端口，把"单服务遥测能否到平台"
+#    与"多服务 handoff 能否到平台"两个变量拆开，避免一次失败说不清是哪一层。
+$sid = "bank-$stamp"
+$entryAgent = if ($BalanceOnly) { 'balance-agent' } else { 'intent-bank-router' }
+$entryPort  = if ($BalanceOnly) { ($allServices | Where-Object { $_.agentId -eq 'balance-agent' }).port } else { 18200 }
+$body = @{ agent_id = $entryAgent; conversation_id = $sid;
+           messages = @(@{ role = 'user'; content = '查我的余额' }) } | ConvertTo-Json -Depth 6
+$turn = $null
+try {
+  $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$entryPort/query" -Method Post -ContentType 'application/json' `
+    -Body $body -TimeoutSec $TurnBudgetSec -UseBasicParsing
+  $resp.Content | Set-Content -LiteralPath (Join-Path $outDir 'turn-balance.json') -Encoding utf8
+  $turn = [pscustomobject]@{ status = [int]$resp.StatusCode; bytes = $resp.Content.Length }
+} catch {
+  @{ error = "$_" } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outDir 'turn-balance.json') -Encoding utf8
+  $turn = [pscustomobject]@{ status = 0; bytes = 0 }
+}
+Write-Host "   入口应答 HTTP $($turn.status)，正文 $($turn.bytes) 字节 → $outDir/turn-balance.json"
+$turnFailed = ($turn.status -ne 200) -or ($turn.bytes -lt 40)
+
+# 应答之后必须留够**应用侧导出批窗口**再收尾：ext 用 BatchSpanProcessor，实测首轮
+# POST /v1/traces 落在应答后约 5-7s（详设 §13-P-24 的判据修正）。此前脚本一拿到应答就
+# Stop-Process，导出全被截掉 —— 那属于"自己把证据掐死"，不是载体没产生遥测。
+if ($FlushWaitSec -gt 0) {
+  Write-Host "   等待应用侧导出批窗口 $FlushWaitSec 秒（应答即停会截掉 BatchSpanProcessor 的导出）"
+  Start-Sleep -Seconds $FlushWaitSec
+}
+
+[ordered]@{
+  stamp = $stamp; carrier = $Carrier; producer = $producer; conversationId = $sid
+  launchMode = 'exploded-classpath+ext-jars'; extVersion = $ExtVersion
+  balanceOnly = [bool]$BalanceOnly; sessionEvents = $useSessionEvents
+  flushWaitSec = $FlushWaitSec
+  services = @($services | ForEach-Object { [ordered]@{ agentId = $_.agentId; port = $_.port; jar = (Split-Path $_.jar -Leaf) } })
+  entry = "http://127.0.0.1:$entryPort/query"; entryAgent = $entryAgent
+  turn = [ordered]@{ status = $turn.status; bytes = $turn.bytes }
+  modelConfigured = [bool]$base; modelKeyLen = $key.Length          # 只记长度
+} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $outDir 'run-summary.json') -Encoding utf8
+Write-Host "运行摘要：$outDir/run-summary.json"
+
+if ($Keep) {
+  Write-Host "-Keep：服务仍在跑；对账后请结束这些 pid：$(($procs | ForEach-Object { $_.proc.Id }) -join ', ')"
+} else {
+  foreach ($q in $procs) { if (-not $q.proc.HasExited) { Stop-Process -Id $q.proc.Id -Force } }
+  Write-Host '只结束了本脚本启动的进程；共用栈不受影响。'
+}
+if ($turnFailed) {
+  Write-Host "ERR: 入口这一轮没拿到可用应答（HTTP $($turn.status)），不谎报跑通。服务日志见 $outDir"
+  foreach ($q in $procs) { if (-not $Keep -and -not $q.proc.HasExited) { Stop-Process -Id $q.proc.Id -Force } }
+  exit 1
+}
+Write-Host 'BANK CARRIER RUN DONE（仍未签收：平台侧到达以 reconciliation 脚本为准）'
+exit 0
