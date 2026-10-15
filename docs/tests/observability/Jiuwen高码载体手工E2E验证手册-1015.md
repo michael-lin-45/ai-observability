@@ -1,8 +1,8 @@
 # Jiuwen 高码 Java 载体 · 手工 E2E 验证手册（1015）
 
 配套新增：**《Jiuwen高码载体阶段①实跑记录-1015.md》** —— 逐行实跑判定、FAIL 的三条、复跑命令与证据路径都在那一份里，本手册只管"怎么点"。
-另有 **《Jiuwen高码载体阶段②实跑记录-1016.md》**：事件契约网关与 cards 直发的分层验证现状（纯函数 / 真录制回放 / HTTP 腿各到哪一层、哪些仍未做），
-§4 给了"真载体在线的 cards E2E"与"浏览器渲染"两条手工步骤的具体命令。
+另有 **《Jiuwen高码载体阶段②实跑记录-1016.md》**：事件契约网关与 cards 直发的分层验证现状（纯函数 / 真录制回放 / HTTP 腿 / 真载体在线各到哪一层），
+其中 §4.1 是 10-16 已实跑通过的"真载体在线 cards E2E"，§4 步骤② 的浏览器渲染仍要你来点。
 
 配套：详设 `docs/specs/observability/design/79-…-1014.md`、测试方案与用例 `…-测试方案-1014.md` / `…-测试用例-1014.md`。
 本手册给**人**在浏览器里亲手验一遍用；机器判据仍以对账脚本为准。
@@ -14,6 +14,7 @@
 | 静态/工具/构建（快照、扫描、就绪判据、启动方式） | 做过，14 条 PASS | 用例 CAR 组（含 `-Dloader.path` 反向腿、`-FlushWaitSec`） |
 | 载体 → Collector → 平台（接口级 E2E） | **做过并通过** | `balance-agent` 单进程与入口+叶子两轮对账 **4/4 PASS**；会话事件 `trace_id` 与入口 span 逐字符相同（`tmp/test/otel-sink/recon-*.json`、`tmp/test/jiuwen-bank-run/20261015-*/`） |
 | 事件契约网关 → 真载体（接口级 E2E） | **做过** | 只起 `balance-agent`，过网关 3.40s 拿到 `CHUNK`（真实余额 12,800.50 元）→ `COMPLETE` → `[DONE]`（`tmp/debug/gw-e2e.txt`）。**更正**：那一条 CHUNK 是**整段一次给出**，不是逐字 —— 上一版只认 `answer.payload.output`，把上游的逐字增量 `llm_output.payload.content` 当噪音丢了（详设 `79 §13-P-40`） |
+| **入口委托轮的 cards 直发（真载体在线，10-16 新增）** | **做过并 PASS** | 入口 18200 + 叶子 18201 都起着，网关指 18200（用 18310，18300 那只不是本次起的），会话 `live-cards-1016`：**52 条事件**（THINK 45 → CHUNK 7 → COMPLETE）、首帧 0.83s、正文"余额"只出现一次、`COMPLETE` 带 `source=server` 的 `account` 卡（`12,800.50`）、以 `[DONE]` 收尾；平台对账 **4/4 PASS**。这一轮翻案了"入口没结构源"的旧说法（详设 `79 §13-P-87`）：卡来自入口转发件里的叶子 `tool_output`。**归属限定**：该轮跑在并行会话的 m2 制品上（360271→370376B、132994→133853B），数字不签到我方提交闭包。细节见《阶段② 实跑记录-1016》§4.1 |
 | **过 vite dev 代理的同构请求（与浏览器同 URL、同报文形状）** | **做过并实测（本轮新增）** | 余额 `vite-balance-1`：THINK×25 → CHUNK×5 → COMPLETE → DONE，2.98s 逐字到齐；转账 `vite-hitl-1`：THINK×14 → **INTERRUPTED**（"请确认是否向张三转账100元。"）→ DONE，2.60s；同 sessionId 回"确认执行"：CHUNK×5 → COMPLETE。平台侧同一轮对账 **4/4 PASS**（`ui-hitl-1`，会话 `turnCount=2`，`tmp/debug/recon-ui-hitl.json`） |
 | **业务前端浏览器 E2E（`mobile-ai-bank-ui` 打 Java 载体，真人点击与渲染）** | **没做过 —— 下面就是给你补这一层** | 见 §2 起。进程已经全部起好：`http://127.0.0.1:5173/`（余额）、`http://127.0.0.1:5174/`（转账） |
 | 观测平台前端（Trace 树/会话回放/徽标） | 没做过浏览器验证 | 阶段② 的只读 `system_key` 徽标未做；本轮你可用 URL 直接看数据（§5） |
@@ -86,6 +87,9 @@ python demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py `
 python -X utf8 test/observability/jiuwen_java_bank_chat_gateway_test.py    # 翻译规则合同（15 组）
 python -X utf8 test/observability/jiuwen_gateway_upstream_replay_test.py    # 真上游 SSE 录制回放（6 组）
 python -X utf8 test/observability/jiuwen_gateway_http_e2e_test.py           # HTTP 腿 + 真流式（5 组）
+# 在线八条：载体与网关在跑时打真流；载体停了就用 --from-file 复核当时落盘的 SSE
+python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py --gateway-url http://127.0.0.1:18310/api/bank/chat --session live-cards-1016
+python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py --from-file tmp/test/jiuwen-bank-run/live-gateway-sse.txt
 ```
 
 **③ 业务前端**（`mobile-ai-bank-ui`，另一个仓）

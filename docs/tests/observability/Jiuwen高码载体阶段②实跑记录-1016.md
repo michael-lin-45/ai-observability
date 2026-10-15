@@ -5,24 +5,28 @@
 `…-测试方案-1014.md` / `…-测试用例-1014.md`、手工验证手册 `Jiuwen高码载体手工E2E验证手册-1015.md`、
 阶段① 的对应件 `Jiuwen高码载体阶段①实跑记录-1015.md`。
 
-复跑工具（都只依赖标准库、都不需要载体在跑）：
+复跑工具（前四条只依赖标准库、不需要载体在跑；第五条要载体与网关在线，也可用 `--from-file` 读已落盘的原始 SSE 复核）：
 
 ```
 python -X utf8 test/observability/jiuwen_java_bank_chat_gateway_test.py   # 翻译规则合同
 python -X utf8 test/observability/jiuwen_gateway_upstream_replay_test.py  # 真上游 SSE 录制回放
 python -X utf8 test/observability/jiuwen_gateway_http_e2e_test.py         # HTTP 腿 + 真流式
+python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py \
+    --gateway-url http://127.0.0.1:18310/api/bank/chat --session live-cards-1016   # 在线八条
+python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py \
+    --from-file tmp/test/jiuwen-bank-run/live-gateway-sse.txt                      # 载体停了也复核得了
 ```
 
 ## 0. 结论先说
 
-**阶段② 的"事件契约 + 卡片直发"这两刀已做完并分三层验到，但浏览器那一层仍然没做。**
+**阶段② 的"事件契约 + 卡片直发"已做完并验到**真载体在线**那一层，只剩浏览器渲染没做。**
 
 | 验证层次 | 输入 | 本轮状态 | 说明 |
 |---|---|---|---|
 | 纯函数翻译规则（合成 dict） | 手写 `QueryChunk` | **PASS**（15 组，退出码 0） | 六类终结态、入站空正文守卫、增量不翻倍、真流式时序 |
 | 纯函数翻译规则（**真上游录制件**） | 载体两轮的原始 SSE 块 | **PASS**（6 组，退出码 0） | 本轮新增。含反控制：删掉结构源必须不出卡 |
 | HTTP 腿（真 socket） | 同一份录制件 | **PASS**（5 组，退出码 0） | 本轮新增。含真流式判据 + 缓冲版变异检查 |
-| **真载体 + 网关在线**（curl 一把 SSE） | 跑着的 18200/18201 | **未做** | 见 §4 手工步骤（本轮载体与网关的在线进程都不在跑，不拿离线件冒充） |
+| **真载体 + 网关在线**（真 SSE 一把） | 跑着的 18200（入口）+ 18201（叶子） | **PASS**（当场七条全过；固化成 `jiuwen_gateway_live_cards_check.py` 八条后对同一份捕获件复核 **8/8 PASS**、反向自证 FAIL 2 条，见 §4.1） | 会话 `live-cards-1016`：52 条事件（THINK 45 + CHUNK 7）、首帧 0.83s、`COMPLETE` 带 `source=server` 的 `account` 卡（`12,800.50`）、正文只一遍、`[DONE]` 收尾；平台对账 **4/4 PASS**。**归属限定**：runner 报"已用 m2 当前制品顶掉内嵌旧副本 `agent-service-adapters-agentcore-ext` 360271→**370376B**、`agent-core-ext-intent-suite` 132994→**133853B**" ⇒ 这轮真机跑在并行会话的 m2 制品上（同 `P-73`/`P-85`），数字不签到我方提交闭包上 |
 | **业务前端浏览器渲染** | `mobile-ai-bank-ui` | **未做** | `FE-06` 页面渲染腿、`FE-04` 徽标、第 14 行都压在这上面，要主人点一次 |
 
 本轮最大的一条不是"多做完了什么"，而是**一条被写错的边界翻了案**（详设 §13-P-87）：
@@ -95,9 +99,9 @@ N 不是写死的：`first_visible_frame_index()` 用翻译层自己算"第几�
    手册 §0 第 1 条与 §6 表格同步更正（"入口委托轮没卡"今后按缺陷看，不再是边界），
    并补了"网关三条可离线复跑的判据"命令；`FE-06` 单元里记上接口级升级与 HTTP 腿。
 
-## 4. 未验证清单与手工步骤
+## 4. 手工步骤、已实跑的在线腿，与仍未验证清单
 
-**① 真载体在线的 cards E2E（本轮没做，别拿录制回放抵）**
+**① 真载体在线的 cards E2E —— 已做，结果见 §4.1；下面的命令留着复跑用**
 
 ```powershell
 # 1) 起载体（入口 + 叶子），模型走 gitignore 的 env；目录闸等意图目录长齐
@@ -115,6 +119,30 @@ curl -N -X POST "http://127.0.0.1:18300/api/bank/chat?sessionId=live-cards-1" `
 最后一条 `COMPLETE` 带 `cards[0].kind=account`、`source=server`、`account.total=12,800.50`。
 预期风险：**BL-9/目录收敛** —— 若入口回"无法完成意图匹配"，先确认闸门确实等到了 `matchableIntents=4`，
 再按阶段① 记录 §3.1 的口径归因，不要直接判网关。
+
+### 4.1 步骤① 已实跑（10-16 06:32，结论 PASS）
+
+跑法与上面一致，两处刻意的差别：网关用 **18310**（18300 上有一只不是我起的进程，不去动它），
+mock reranker 用 **18199**（18099 也已被占；`-RerankerPort 18199` 让 runner 自己起一份，
+并按 git blob 落盘的那份跑 —— runner 明确报"工作区副本与快照 blob 不一致（并行会话改过），本轮按 blob 跑"）。
+
+| 环节 | 实测 |
+|---|---|
+| 载体运行 | stamp `20261016-063216`，入口应答 **659,678 字节**，`catalogSeen=catalogVersion=2 candidates=4`，模型 `qwen3.7-flash`（`-ModelName` 覆盖），`-Keep` 留进程 |
+| 网关出口 | 会话 `live-cards-1016`：**52 条事件**（`THINK` 45 → `CHUNK` 7 → `COMPLETE`），墙钟 **8.2s**，首帧 **0.83s**，以 `[DONE]` 收尾 |
+| 正文 | `您的当前账户余额为 12800.5 CNY。`，"余额"出现 **1 次**（转发件里的同句没有被再铺一遍） |
+| 卡片 | 1 张：`kind=account`、`source=server`、`account.total=12,800.50`、`totalLabel=当前账户（CNY）`；逐字增量帧不带卡 |
+| 平台对账 | **4/4 PASS**：trace 3 行、session 1 行、逐行 `systemKey=mobile-bank-jiuwen-java`、业务 span 含 `chain.IntentBankRouter`/`chain.BalanceAgent`/`tool.a2a_delegate`/`tool.query_balance`/`llm.qwen3.7-flash` |
+| 日志腿 | `sessionId` 查 0 行、`sessionKeyword` 得 1295 = 基线（空转）、`appliedFilters` null ⇒ 与 `P-86` 一致，"本载体不产 OTLP 日志"在 live 轮同样成立 |
+
+在线判据的**自纠两处**（都是新工具 `test/observability/jiuwen_gateway_live_cards_check.py` 自己的错，不是载体的）：① 第一版把"正文里余额是真取的"做成字符串等值 —— 上游话术是 `12800.5`（一位小数），卡上的量按千分位两位写成 `12,800.50`，于是把一条**真过**的轮子判成红；改成按数值比（`_as_float`），比的是量不是写法。② 首帧/墙钟那两格在 `--from-file` 模式下没有意义（一次读完），必须显式打"时序不适用"，不能印 0.00s 冒充在线测得的流式证据。工具自带反向自证：`--expect-total 99,999.00` 复跑同一份捕获件，退出码 1、FAIL 2 条（"余额是真取的"与"卡上的量"），咬得住。
+
+证据：`tmp/test/jiuwen-bank-run/live-gateway-sse.txt`（原始 SSE 帧）、`recon-live-cards.json`、
+`live-keep-run.log`、`gateway-live-18310.log`、`20261016-063216/run-summary.json`（均 gitignore 当次产物）。
+**归属限定同 `P-73`/`P-85`**：runner 报"已用 m2 当前制品顶掉内嵌旧副本 `agent-service-adapters-agentcore-ext`
+360271→**370376B**、`agent-core-ext-intent-suite` 132994→**133853B**" ⇒ 这轮真机跑在并行会话的 m2 制品上，
+这些数字**不签到我方三笔本地提交闭包**上（Q10 定了我再重算制品复跑一遍）。
+收尾只结束我自己起的三个 pid（入口 63748、叶子 35472、mock 18199 的 31716），18300 与 18099 上的进程未动。
 
 **② 浏览器渲染（`FE-06` 的最后一腿，要主人点一次）**
 按手册 §2 起前端两实例（`VITE_BACKEND_PORT=18300`），问一句"查我的余额"，
