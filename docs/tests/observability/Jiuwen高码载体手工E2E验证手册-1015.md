@@ -152,6 +152,13 @@ javac -encoding UTF-8 -cp "$CP" -d tmp/debug/jsonprobe test/observability/JsonFo
 java -cp "$CP;tmp/debug/jsonprobe" JsonFormatBytesProbe test/observability/fixtures/otlp-dual/traces.otlp.pb
 ```
 
+半开慢发（PRO-09 基线，只会打本机栈，默认并发上限 12）：
+
+```
+python -X utf8 test/observability/otlp_slow_body_probe.py --connections 3 \n    --chunk-interval-sec 0 --hold-sec 45 --json-out tmp/debug/slow-silent.json
+# --chunk-interval-sec 0 表示"只挂不滴"，用来分辨服务端到底是到点回话还是收到字节才回话
+```
+
 ## 5. 想直接看数据、不挑 system
 
 ```
