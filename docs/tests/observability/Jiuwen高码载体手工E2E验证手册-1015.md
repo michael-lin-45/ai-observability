@@ -135,6 +135,7 @@ trace 1 行、session 1 行、systemKey 逐行 `mobile-bank-jiuwen-java`、业�
 两条必须守住的读数规矩（都是我这轮踩过的）：
 * 查 trace 必须**带 `sessionId` 且带 `from`**（不带 `from` 实测 150s 不过，带近 24h 19.7s）；
 * 应答完**再等 ≥35s** 再收尾（`BatchSpanProcessor` 约 5–7s 才导出；提前停会自己把证据掐死）。
+* 读退出码不许接管道：`cmd > file` 之后再 `echo $?`。我自己在 10-15 就把 `secret_scan.py … | tail; echo $?` 的 0 当成了扫描的结论（其实是 `tail` 的），而且漏带 `--exclude "*/target/*"` 让它去走炸开的 jar —— 详设 79 §13-P-58。凭据/快照扫描的标准调用形状看 `scripts/observability/snapshot-jiuwen-java-carrier.ps1:215-221`。
 
 ## 5. 想直接看数据、不挑 system
 
