@@ -174,6 +174,8 @@ python -X utf8 scripts/observability/table_pipe_audit.py
 
 实测：2026-10-15 第二次回填（方案 §11 三条命令全部重跑）—— 唯一 ID **93** 个、每条 **8 列**、行数 93；按组 = CAR 16、SEC 16、EVT 14、GRF 10、SCT 14、PRO 12、FE 11；P0 61、P1 30、P2 2；状态 **PASS 24、FAIL 3、BLOCKED 0、NOT_RUN 65、SKIP 1**。本轮新出三行 FAIL：SCT-04（下游运行期宕机被吞成一句道歉文本，span 全 OK、会话 completed）、SCT-05 与 SCT-06（取消/拒办被渲染成 completed），都是真机跑出来的判据不满足，不是脚本失败；详见《Jiuwen高码载体阶段①实跑记录-1015.md》与详设 79 §13-P-51..P-55。上一次回填（同日，PASS 24 / NOT_RUN 68 / FAIL 0）已被本次取代。
 
+实测：2026-10-16 第三次回填（同样三条命令 + `table_pipe_audit.py` 退出码 0 重跑）—— 唯一 ID **94** 个、每条 **8 列**、行数 94；按组 = CAR 16、SEC 16、SCT 15、EVT 14、PRO 12、FE 11、GRF 10；P0 61、P1 31、P2 2；状态 **PASS 26、FAIL 3、BLOCKED 0、NOT_RUN 64、SKIP 1**。相对上一版的两处变化：① 上一批把"日志按 `session.id` 命中/隔离"那一腿从 SCT-01/04/09/10 拆成独立一行 **SCT-15（NOT_RUN）**，基数 93 → 94、P1 30 → 31（详设 79 §13-P-57）；② **SCT-10 整行 PASS**（矩阵第 10 行的 Trace 腿补齐：会话 `row10-20261016-a`，载体半边真跑 3 条 trace，对照半边按已登记 producer `mobile-ai-bank-agent` 灌 1 条 trace + 1 条会话事件，读回 4 行逐行带 systemKey、两系统 traceId 不相交、turnCount 1 与 1 不相加、裸 id 409 `AMBIGUOUS_SESSION_ID`；对照半边属**探针数据不是该系统业务真跑**，详设 79 §13-P-65）。FAIL 仍是三条（SCT-04/05/06），本轮没有减少：SCT-04 的第一刀已落地但真机看不到 span 错误，根因改判到内核 `ObservabilityRail`（79 §13-P-63）。上一行的 93/PASS 24 为历史快照，被本行取代。
+
 ## 12. 执行纪律与产物
 
 1. 每轮跑测前恢复 H2 基线与登记快照；脚本入 `scripts/` 与 `test/observability/`，当次日志、原始响应、失败截图入 `tmp/test/`（gitignore），报告点名的证据拷入 `docs/tests/observability/Jiuwen高码银行业务验收载体-*-1014/evidence/`。

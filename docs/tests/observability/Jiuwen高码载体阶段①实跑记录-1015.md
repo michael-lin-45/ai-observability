@@ -5,16 +5,21 @@
 复跑工具：`test/observability/jiuwen_java_carrier_matrix_scenarios.py`（本记录第 2/4/5/9 行由它产出）、
 `test/observability/jiuwen_java_carrier_reconciliation.py`（平台侧四判据）。
 
-**结论先说：阶段① 没有闭环。** 第二版复测后的分布：
-**1 行可签**（第 9 行并发父链独立 —— 它原来夹着的"日志"一腿按主人要求拆成 SCT-15，状态 `NOT_RUN`）、
-**3 行判 FAIL**（第 4、5、6 行 —— 都踩在用例自己写的反向断言上）、
-**5 行有真机证据但被具体缺陷挡住**（第 1、2、3、8、10 行）、
+**结论先说：阶段① 没有闭环。** 第三版（10-16）复测后的分布：
+**2 行可签**（第 9 行并发父链独立 —— 它原来夹着的"日志"一腿按主人要求拆成 SCT-15，状态 `NOT_RUN`；
+第 10 行跨系统同名 session_id —— 10-16 补齐 Trace 腿后整行签，见 §3.2，对照半边是灌入的探针数据）、
+**3 行判 FAIL**（第 4、5、6 行 —— 都踩在用例自己写的反向断言上；第 4 行 10-16 按授权落了第一刀，真机仍 FAIL，根因改判到内核，见 §3.1）、
+**4 行有真机证据但被具体缺陷挡住**（第 1、2、3、8 行）、
 **5 行本轮没跑**（第 7、11、12、13、14 行，其中第 7 行是 `SKIP`）。
 **轮次身份已在入口这一侧改对并被单测证明**（79 §13-P-56：该类 13/13、整模块 532 跑 0 失败、m2 制品 364333 字节 / 21:06），但真机数字没变 —— 吃掉轮次的是叶子侧仍按 `runtime.parentTaskId` 记的那条身份，改它要动并行会话未提交的文件，本轮按"只动这一处、别覆盖对方在制品"的要求没有动。
 
 挡签的新缺陷四条：**P-51 轮次去重去了真轮、P-52 turn 指向哪条 trace 不确定、
 P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 completed**；
-另记 **P-55**：本载体不产 OTLP 日志，凡判据含"日志按 session.id 命中"的行都缺这一半证据。
+另记 **P-55**：本载体不产 OTLP 日志，凡判据含"日志按 session.id 命中"的行都缺这一半证据（已拆成 SCT-15）。
+10-16 又记三条：**P-63** = P-53 的第一刀（轨内写 span 状态）已落地且单测绿、制品确认进了进程，但真机仍看不到 ——
+根因是内核 `ObservabilityRail` 独占工具 span 且无条件置 OK，**这一腿不在载体侧一行代码里能补**，三条路待批复；
+**P-64** = 两处开工前置（ext 依赖版本要跟 classpath 已解析的一致；故障注入必须"叶子先起→入口注册→再停叶子"）；
+**P-65** = 第 10 行 Trace 腿的补法与边界（对照半边是按已登记 producer 灌入的探针数据，只证归属隔离）。
 
 ## 1. 环境（跑这些行用的同一套）
 
@@ -41,7 +46,7 @@ P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 co
 | 7 | RAG 检索 | — | 未跑（需 core `retrieval` 能力，载体没有） | **SKIP** 维持 |
 | 8 | 流式 + THINK | `mx1015a-turncount`、`ui-cards-1` | THINK 全部由 `llm_reasoning.payload.content` 驱动、与 CHUNK 分段不混排；无 THINK 信号的轮次一条都不发（合同测试第 4/15 组）；首块 1.2s 级、终答 5.4s 都有实测来源 | **部分**：① 满足；②"回放区分思考流与正文"未证（会话事实里没有思考流的落点）；③ 未被违反。**不签**（属阶段② 事件层，判据还缺回放那一腿） |
 | 9 | 并发多会话 | `mx1015h-c01..c20`（26.7s）与新制品复跑 `mx1015m-c01..c20`（**60 轮 / 23.3s**） | 60/60 都是 COMPLETE，0 异常 0 空终结态；平台 20/20 会话都有 trace，**每会话恰好 3 行**；**跨会话共用同一 traceId 的条数 = 0**，串链样本空 | **可签（日志腿已拆出）**：60/60 COMPLETE、每会话恰 3 行 trace、**跨会话共用同一 traceId 条数 = 0** ⇒ SCT-09 转 PASS。**限定**：只说明本样本未踩中 OJD-52，交付线那个实例字段存 root span 的缺陷仍在上游在档；日志腿拆成 SCT-15（`NOT_RUN`）—— 近 24h 平台日志 34 行全部来自 `native-jiuwen`，本载体 producer 0 行（缺在载体侧，不是平台读不到） |
-| 10 | 跨系统同名 session_id | `bank-20261015-133756`（载体真会话）+ 已登记 producer `mobile-ai-bank-agent` 灌的 1 条 | 会话列表同时两行、按复合身份区分：`mbank-demo`/`mobile-ai-bank-agent` `turnCount=1`，`mobile-bank-jiuwen-java`/`…-e2e` `turnCount=2`，轮次没跨系统相加；精确三元组详情各 200；**裸 sessionId 详情 409 `AMBIGUOUS_SESSION_ID`**（候选两条），不是 500 也不是并成一行 | **NOT_RUN**：Trace 与日志两腿没给 `mbank-demo` 灌 ⇒ 三处只证一处。对照系统按详设 §10 原文是 `mbank-demo`，用例旧文写 `java-jiuwen` 已改回；`java-jiuwen` 只在 `mbank-demo` 投不进时当替身（本轮投得进，未用替身） |
+| 10 | 跨系统同名 session_id | `bank-20261015-133756`（会话腿）→ **`row10-20261016-a`**（补齐 Trace 腿，见 §3.2） | 会话列表同时两行、按复合身份区分：`mbank-demo`/`mobile-ai-bank-agent` `turnCount=1`，`mobile-bank-jiuwen-java`/`…-e2e` `turnCount=2`，轮次没跨系统相加；精确三元组详情各 200；**裸 sessionId 详情 409 `AMBIGUOUS_SESSION_ID`**（候选两条），不是 500 也不是并成一行。10-16 补：同一裸 id 的 trace 列表 4 行（载体真跑 3 + 对照灌入 1）、逐行 systemKey、traceId 不相交、turn 不跨系统指 trace | **PASS**（10-16，判据①②③满足；判据②的"日志"一腿已拆到 SCT-15 单独挂 `NOT_RUN`，不由本行抵掉）。对照半边是按已登记 producer 灌入的**探针数据**、不是 `mbank-demo` 业务真跑，本行只证归属隔离。对照系统按详设 §10 原文是 `mbank-demo`，用例旧文写 `java-jiuwen` 已改回；`java-jiuwen` 只在 `mbank-demo` 投不进时当替身（本轮投得进，未用替身） |
 | 11 | 采样=0 | — | 本轮未跑 | **未跑**，不得写成阶段①已收口 |
 | 12 | 崩溃重启续投 | — | 本轮未跑 | **未跑**，同上 |
 | 13 | 多意图编排 + 图定义 | — | 未跑（载体不产 `graph.definition`） | **未跑** |
@@ -77,8 +82,30 @@ P-53 与 P-54 是同一类问题的两面：**失败与非完成态必须落成�
 一句话结论：**信号在属性里已经齐了（`ok=false` + 真 code），缺的"span 状态"这一腿不在我方一行代码里能补上**。
 判据不放宽、SCT-04 继续 FAIL；三条路（授权改对方的 rail 绑定 / 平台按结构化字段派生 / 认下上游内核缺陷拆判据）待主人定。
 
-## 4. 复跑
+## 3.2 10-16 补第 10 行的 Trace 腿（SCT-10 整行签掉）
 
+会话 `row10-20261016-a`。工具：新增 `test/observability/jiuwen_java_row10_cross_system_probe.py`（可重跑，
+`--skip-ingest --skip-carrier-turn` 只读回）。
+
+| 半边 | 怎么来的 | 实测 |
+|---|---|---|
+| 载体 `mobile-bank-jiuwen-java` | **真跑**：过入口网关 18302 打「查我的余额」 | 27.85s、COMPLETE；3 条 trace，其中一条含 `chain.BalanceAgent` + `sub_agent.dispatch`（委托确实发生）；会话 `turnCount=1` |
+| 对照 `mbank-demo` | 按主人 10-15 的口径**不拉起 8080**，用登记表里的 producer `mobile-ai-bank-agent` 灌：`POST /v1/traces` 一条最小 OTLP/JSON（200、parsed=1）+ 一条 `TURN_COMPLETED`（202 ACCEPTED） | 1 条 trace（根名 `L0-DomainRouter`，实测在业务名单里，否则列表按噪声过滤会空转）；会话 `turnCount=1` |
+
+读回七项全过：同一裸 sessionId 的 trace 列表 **4 行**（3 + 1）、逐行带 systemKey、0 行 `UNKNOWN`；
+两系统 traceId 集合**不相交**；两系统各一条会话行、`turnCount` 1 与 1（**不相加**）；
+每系统详情里 turn 的 traceId 只指向本系统的 trace；裸 id 详情 **409 `AMBIGUOUS_SESSION_ID`**、候选两条（不是 500、没并成一行）。
+
+如实写清边界：**对照那半边是探针数据，不是 `mbank-demo` 的业务真跑** —— 本行证的只有"同名 sessionId 在两个
+已登记系统之间不折叠、归属不互相污染"，不证那个系统的业务链路。日志一腿已拆到 SCT-15（`NOT_RUN`），
+不得拿这两腿抵掉。登记形状实测：`obs_system.resource_service_names` 里 `mbank-demo` 含
+`mobile-ai-bank-agent` 与 `mobile-bank-demo`，`obs_system_producer` 把 `mobile-ai-bank-agent` 登到 `mbank-demo`。
+
+顺带记一个**读数工具的坑**（不是平台缺陷）：`R.unwrap` 遇到带 `data` 的信封会直接返回 `data`，
+而 409 的 `code` 在**顶层**（`data` 是候选列表）⇒ 用 `unwrap(...).get('code')` 读会得空串，
+把"确实是 409"误判成不符。新脚本按顶层读，第一条跑出来就是这个错，改了才对上。
+
+## 4. 复跑
 
 ```powershell
 # 1) 三服务 + 快照 mock（runner 自己取 git blob，不用工作区那份被改过的）
@@ -90,9 +117,14 @@ python test/observability/jiuwen_java_carrier_matrix_scenarios.py --scenario cla
 python test/observability/jiuwen_java_carrier_matrix_scenarios.py --scenario concurrency --sessions 20 --turns 3 --prefix mx-<日期>
 # 4) 平台侧四判据
 python test/observability/jiuwen_java_carrier_reconciliation.py --base http://127.0.0.1:9090 --session <sessionId> --expect-system mobile-bank-jiuwen-java
+# 5) 第 10 行跨系统同名会话（载体半边真跑一轮，对照半边按已登记 producer 灌探针；token 只从 gitignore 文件读）
+python -X utf8 test/observability/jiuwen_java_row10_cross_system_probe.py --session row10-<日期> --json-out tmp/test/jiuwen-matrix/row10.json
+python -X utf8 test/observability/jiuwen_java_row10_cross_system_probe.py --session row10-<日期> --skip-ingest --skip-carrier-turn   # 只读回
 ```
 
-两条读数规矩（都踩过）：查 trace 必须同时带 `sessionId` 与 `from`；应答后等 ≥35s 再收尾（批导出窗口）。
+三条读数规矩（都踩过）：查 trace 必须同时带 `sessionId` 与 `from`；应答后等 ≥35s 再收尾（批导出窗口）；
+**第 4 行的停叶子顺序是判据前置** —— 叶子先起、入口起来注册到 card、再运行期停叶子，
+且该轮 trace 里必须出现 `tool.a2a_delegate`，否则那轮根本没委托、不作数（79 §13-P-64）。
 场景脚本已把 `--settle-sec`（默认 12s）接进平台侧查询 —— 太早查会得到"trace 0 行"的假空，那是自伤不是缺数。
 
 ## 5. 下一步（顺序照主人定的来）
