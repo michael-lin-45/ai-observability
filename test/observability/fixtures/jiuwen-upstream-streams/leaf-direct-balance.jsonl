@@ -1,0 +1,145 @@
+# {"kind": "jiuwen-upstream-sse-chunk-replay", "case": "leaf-direct-balance", "provenance": {"system_key": "mobile-bank-jiuwen-java", "carrier_run_stamp": "20261016-052027", "recorded_by": "scripts/observability/run-jiuwen-java-carrier-bank.ps1", "model_name": "qwen3.7-flash", "source_file": "tmp/test/jiuwen-bank-run/<stamp>/turn-balance.json（gitignore，当次产物）", "upstream": "agent-runtime-java /query SSE（载体上游快照 agent-solution@common）"}, "reduction": "唯一改动=丢掉 payload 里 llm_usage 块（网关 _Translator 从不消费它）；其余块按原顺序原样保留，含 metadata.agentEvent 转发块。", "counts": {"kept": 144, "dropped_llm_usage": 137, "unparsed": 0}}
+{"type":"task_output","index":0,"payload":{"task_id":"deep_agent_task_bank-20261016-052027_1","task_type":"deep_agent_task","description":"查我的余额"}}
+{"type":"llm_reasoning","index":0,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_reasoning","index":1,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"Here"}}
+{"type":"llm_reasoning","index":2,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"'s"}}
+{"type":"llm_reasoning","index":3,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" a thinking"}}
+{"type":"llm_reasoning","index":4,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" process:\n\n"}}
+{"type":"llm_reasoning","index":5,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"1.  **"}}
+{"type":"llm_reasoning","index":6,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"Analyze User Input"}}
+{"type":"llm_reasoning","index":7,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":":**\n   -"}}
+{"type":"llm_reasoning","index":8,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" User says"}}
+{"type":"llm_reasoning","index":9,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":": \"查我的"}}
+{"type":"llm_reasoning","index":10,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"余额\" (Check"}}
+{"type":"llm_reasoning","index":11,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" my balance)\n"}}
+{"type":"llm_reasoning","index":12,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"   - This is"}}
+{"type":"llm_reasoning","index":13,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" a"}}
+{"type":"llm_reasoning","index":14,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" direct request to query"}}
+{"type":"llm_reasoning","index":15,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" the account balance."}}
+{"type":"llm_reasoning","index":16,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"\n\n"}}
+{"type":"llm_reasoning","index":17,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"2.  **"}}
+{"type":"llm_reasoning","index":18,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"Identify Required Tool"}}
+{"type":"llm_reasoning","index":19,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"/"}}
+{"type":"llm_reasoning","index":20,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"Function:**\n  "}}
+{"type":"llm_reasoning","index":21,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" - The available tool"}}
+{"type":"llm_reasoning","index":22,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" is"}}
+{"type":"llm_reasoning","index":23,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" `query_balance`."}}
+{"type":"llm_reasoning","index":24,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"\n   - Parameters"}}
+{"type":"llm_reasoning","index":25,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" for `query_balance"}}
+{"type":"llm_reasoning","index":26,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"`:"}}
+{"type":"llm_reasoning","index":27,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" `account` ("}}
+{"type":"llm_reasoning","index":28,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"optional"}}
+{"type":"llm_reasoning","index":29,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":", string, description"}}
+{"type":"llm_reasoning","index":30,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":": \"账户名称"}}
+{"type":"llm_reasoning","index":31,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"或"}}
+{"type":"llm_reasoning","index":32,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"账号；为空时使用"}}
+{"type":"llm_reasoning","index":33,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"当前账户\").\n"}}
+{"type":"llm_reasoning","index":34,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"  "}}
+{"type":"llm_reasoning","index":35,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" - Since the user"}}
+{"type":"llm_reasoning","index":36,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" said"}}
+{"type":"llm_reasoning","index":37,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" \"我的余额\""}}
+{"type":"llm_reasoning","index":38,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" (my"}}
+{"type":"llm_reasoning","index":39,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" balance), I should"}}
+{"type":"llm_reasoning","index":40,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" leave the `account"}}
+{"type":"llm_reasoning","index":41,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"` parameter empty"}}
+{"type":"llm_reasoning","index":42,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" or omit it to"}}
+{"type":"llm_reasoning","index":43,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" use the"}}
+{"type":"llm_reasoning","index":44,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" current account as specified"}}
+{"type":"llm_reasoning","index":45,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" in the description."}}
+{"type":"llm_reasoning","index":46,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"\n\n3."}}
+{"type":"llm_reasoning","index":47,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"  **Construct Tool"}}
+{"type":"llm_reasoning","index":48,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" Call:**\n  "}}
+{"type":"llm_reasoning","index":49,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" - Function: `"}}
+{"type":"llm_reasoning","index":50,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"query"}}
+{"type":"llm_reasoning","index":51,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"_balance`\n  "}}
+{"type":"llm_reasoning","index":52,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" - Arguments: `{"}}
+{"type":"llm_reasoning","index":53,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"}` (empty,"}}
+{"type":"llm_reasoning","index":54,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" since `account`"}}
+{"type":"llm_reasoning","index":55,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" is optional and defaults"}}
+{"type":"llm_reasoning","index":56,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" to current"}}
+{"type":"llm_reasoning","index":57,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" account)\n\n4"}}
+{"type":"llm_reasoning","index":58,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":".  **Execute"}}
+{"type":"llm_reasoning","index":59,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" Tool"}}
+{"type":"llm_reasoning","index":60,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" Call (Mental"}}
+{"type":"llm_reasoning","index":61,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" Simulation/Expected Output"}}
+{"type":"llm_reasoning","index":62,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"):**\n   -"}}
+{"type":"llm_reasoning","index":63,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" I will call"}}
+{"type":"llm_reasoning","index":64,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" the function. The"}}
+{"type":"llm_reasoning","index":65,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" system will return a"}}
+{"type":"llm_reasoning","index":66,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" response with balance,"}}
+{"type":"llm_reasoning","index":67,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" currency, and account"}}
+{"type":"llm_reasoning","index":68,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" information"}}
+{"type":"llm_reasoning","index":69,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":".\n   -"}}
+{"type":"llm_reasoning","index":70,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" *Self-Cor"}}
+{"type":"llm_reasoning","index":71,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"rection/Refinement"}}
+{"type":"llm_reasoning","index":72,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" during thought:* I"}}
+{"type":"llm_reasoning","index":73,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" need to actually generate"}}
+{"type":"llm_reasoning","index":74,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" the tool"}}
+{"type":"llm_reasoning","index":75,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" call now.\n\n"}}
+{"type":"llm_reasoning","index":76,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"5.  **"}}
+{"type":"llm_reasoning","index":77,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"Generate Response"}}
+{"type":"llm_reasoning","index":78,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":":**\n   -"}}
+{"type":"llm_reasoning","index":79,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" Call `query"}}
+{"type":"llm_reasoning","index":80,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"_balance` with no"}}
+{"type":"llm_reasoning","index":81,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" parameters.\n  "}}
+{"type":"llm_reasoning","index":82,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" - Wait for the"}}
+{"type":"llm_reasoning","index":83,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" result"}}
+{"type":"llm_reasoning","index":84,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":", then format it"}}
+{"type":"llm_reasoning","index":85,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" concisely in"}}
+{"type":"llm_reasoning","index":86,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" Chinese as instructed"}}
+{"type":"llm_reasoning","index":87,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":": \"用简洁"}}
+{"type":"llm_reasoning","index":88,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"中文返回余额"}}
+{"type":"llm_reasoning","index":89,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"、币种和账户"}}
+{"type":"llm_reasoning","index":90,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"。\"\n\n  "}}
+{"type":"llm_reasoning","index":91,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" Let"}}
+{"type":"llm_reasoning","index":92,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"'s make the tool"}}
+{"type":"llm_reasoning","index":93,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" call."}}
+{"type":"llm_reasoning","index":94,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" \n   *(Note"}}
+{"type":"llm_reasoning","index":95,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":": As"}}
+{"type":"llm_reasoning","index":96,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" an AI, I"}}
+{"type":"llm_reasoning","index":97,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" will"}}
+{"type":"llm_reasoning","index":98,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" output the tool call"}}
+{"type":"llm_reasoning","index":99,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" block"}}
+{"type":"llm_reasoning","index":100,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" first.)*\n"}}
+{"type":"llm_reasoning","index":101,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_output","index":101,"payload":{"task_id":"deep_agent_task_bank-20261016-052027_1","tool_calls":[{"id":"call_9b144a2868324ab08e3ad587","type":"function","name":"query_balance","arguments":"","index":0}]}}
+{"type":"llm_reasoning","index":102,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_output","index":102,"payload":{"task_id":"deep_agent_task_bank-20261016-052027_1","tool_calls":[{"type":"function","name":"","arguments":"{}","index":0}]}}
+{"type":"llm_output","index":103,"payload":{"task_id":"deep_agent_task_bank-20261016-052027_1","tool_calls":[{"type":"function","name":"","arguments":"","index":0}]}}
+{"type":"tool_output","index":0,"payload":{"task_id":"deep_agent_task_bank-20261016-052027_1","tool_name":"query_balance","tool_call_id":"call_9b144a2868324ab08e3ad587","content":{"handledBy":"balance-agent","balance":12800.5,"account":"当前账户","currency":"CNY","status":"COMPLETED"}}}
+{"type":"llm_reasoning","index":0,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_reasoning","index":1,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"用户"}}
+{"type":"llm_reasoning","index":2,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"要求"}}
+{"type":"llm_reasoning","index":3,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"查询余额，工具"}}
+{"type":"llm_reasoning","index":4,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"返回"}}
+{"type":"llm_reasoning","index":5,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"了当前账户的"}}
+{"type":"llm_reasoning","index":6,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"余额"}}
+{"type":"llm_reasoning","index":7,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"信息。\n根据"}}
+{"type":"llm_reasoning","index":8,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"工具返回结果："}}
+{"type":"llm_reasoning","index":9,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"\n- 余额"}}
+{"type":"llm_reasoning","index":10,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" (balance): "}}
+{"type":"llm_reasoning","index":11,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"12"}}
+{"type":"llm_reasoning","index":12,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"800."}}
+{"type":"llm_reasoning","index":13,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"5\n- "}}
+{"type":"llm_reasoning","index":14,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"币种 (currency):"}}
+{"type":"llm_reasoning","index":15,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" C"}}
+{"type":"llm_reasoning","index":16,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"NY\n- "}}
+{"type":"llm_reasoning","index":17,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"账户"}}
+{"type":"llm_reasoning","index":18,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" (account): "}}
+{"type":"llm_reasoning","index":19,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"当前"}}
+{"type":"llm_reasoning","index":20,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"账户\n\n需要将这些"}}
+{"type":"llm_reasoning","index":21,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"信息整理成简洁"}}
+{"type":"llm_reasoning","index":22,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"的"}}
+{"type":"llm_reasoning","index":23,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"中文回复。\n"}}
+{"type":"llm_reasoning","index":24,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_output","index":24,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"您的当前账户"}}
+{"type":"llm_reasoning","index":25,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_output","index":25,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"余额为"}}
+{"type":"llm_reasoning","index":26,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_output","index":26,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" 128"}}
+{"type":"llm_reasoning","index":27,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_output","index":27,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":"00.5"}}
+{"type":"llm_reasoning","index":28,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"llm_output","index":28,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":" CNY。"}}
+{"type":"llm_reasoning","index":29,"payload":{"result_type":"answer","task_id":"deep_agent_task_bank-20261016-052027_1","content":""}}
+{"type":"answer","index":0,"payload":{"output":"您的当前账户余额为 12800.5 CNY。","result_type":"answer"}}
