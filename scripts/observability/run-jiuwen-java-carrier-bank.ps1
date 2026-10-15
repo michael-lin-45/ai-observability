@@ -68,6 +68,10 @@ param(
   [int]$CollectorPort = 19318,
   [int]$BackendPort = 9090,
   [int]$RerankerPort = 18099,
+  # 上游快照那份 mock 只接 `POST /rerank`（实测 `POST /v1/rerank` = 404），而客户端是
+  # "api-base 再拼 /rerank"，所以默认**不带** `/v1`。BL-9 的第一条判据就在这条路径上。
+  [string]$RerankerBaseSuffix = '',
+  [switch]$UseDiskRerankerScript,
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
@@ -177,7 +181,7 @@ bank:
       max-iterations: 12
     reranker:
       api-key: 'dummy-reranker'   # 上游 mock 打分服务不校验口令，用 dummy 前缀
-      api-base: 'http://127.0.0.1:$RerankerPort/v1'
+      api-base: 'http://127.0.0.1:$RerankerPort$RerankerBaseSuffix'
       model-name: 'mock-reranker'
       timeout-seconds: 30
       max-retries: 1
@@ -215,8 +219,31 @@ function Start-Logged([string]$exe, [string[]]$argsList, [string]$wd, [string]$l
     -RedirectStandardOutput $o -RedirectStandardError $e -PassThru -WindowStyle Hidden
 }
 
-# 1) mock reranker（上游自带，端口固定；真 reranker 接入后这条可换掉）
+# 1) mock reranker。默认跑 **git 快照里那份原始脚本**，不跑工作区副本：
+#    并行会话会在 `upstream/` 里就地改 mock（本仓规矩是 upstream 只读），用被改过的副本
+#    打出来的结论不属于这棵树。取不到 blob 时直接退出（不回退到磁盘副本），要回退就显式加 -UseDiskRerankerScript。
 $rerankerScript = Join-Path $demoDir 'mock_reranker.py'
+if (-not $UseDiskRerankerScript) {
+  $pristineMock = Join-Path $outDir 'work/mock_reranker.snapshot.py'
+  New-Item -ItemType Directory -Force -Path (Split-Path $pristineMock) | Out-Null
+  $blob = "HEAD:demo/$Carrier/upstream/bank-intent-acceptance-demo/mock_reranker.py"
+  # 用 cmd 重定向取字节：PS 管道会按控制台码页重编码，mock 里的中文关键词规则会被弄坏
+  & cmd.exe /c "git -C `"$repoRoot`" show $blob > `"$pristineMock`"" 2>$null
+  $blobBytes = & cmd.exe /c "git -C `"$repoRoot`" cat-file -s $blob"
+  if ($LASTEXITCODE -eq 0 -and (Get-Item -LiteralPath $pristineMock).Length -eq [int]$blobBytes) {
+    if ((Get-FileHash $rerankerScript).Hash -ne (Get-FileHash $pristineMock).Hash) {
+      Write-Host '   mock reranker：工作区副本与快照 blob 不一致（并行会话改过），本轮按 blob 跑'
+    }
+    $rerankerScript = $pristineMock
+  } elseif ($UseDiskRerankerScript) {
+    Write-Host "   ERR: 取不到快照 blob，且显式要求用磁盘副本 —— 结论不得当本树证据"
+  } else {
+    Write-Host "ERR: 取不到 $blob（不是 git 仓库或路径变了）。要故意用磁盘副本就加 -UseDiskRerankerScript。"
+    exit 2
+  }
+} else {
+  Write-Host '   mock reranker：-UseDiskRerankerScript ⇒ 用工作区副本，其结论不属这棵树，不得据此签收'
+}
 if (Test-Path -LiteralPath $rerankerScript) {
   $rp = Start-Logged 'python' @($rerankerScript, "$RerankerPort") $demoDir 'mock-reranker'
   if ($rp) { $procs += @{ proc = $rp; label = 'mock-reranker' } }
