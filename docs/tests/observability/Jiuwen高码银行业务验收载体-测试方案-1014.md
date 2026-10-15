@@ -172,7 +172,7 @@ python -X utf8 -c "import re,collections;f='docs/tests/observability/Jiuwen高�
 python -X utf8 scripts/observability/table_pipe_audit.py
 ```
 
-实测：2026-10-15 末次回填（上面三条命令本轮都重跑过）——用例文件里唯一 ID **93** 个、每条 **8 列**、行数 93；按组 = CAR 16、SEC 16、EVT 14、GRF 10、SCT 14、PRO 12、FE 11；P0 61、P1 30、P2 2；状态 **PASS 24、FAIL 0、BLOCKED 0、NOT_RUN 68、SKIP 1**。本轮新增真机证据的是 EVT-01/03/04/08（过网关、再过 vite dev 代理，与浏览器同 URL 同报文），EVT-02 只补接口侧判据与形状更正、EVT-07 只挂前提失效标记，两条状态仍 `NOT_RUN`；上一版写的 2026-10-14 数字（唯一 ID 90 / PASS 17）与其后一次回填（PASS 20 / NOT_RUN 72）都被本轮取代。旧版组合跑测时点 86 / P0 55 / NOT_RUN 71 / BLOCKED 14 保留在 git 历史，不作当前值引用。
+实测：2026-10-15 第二次回填（方案 §11 三条命令全部重跑）—— 唯一 ID **93** 个、每条 **8 列**、行数 93；按组 = CAR 16、SEC 16、EVT 14、GRF 10、SCT 14、PRO 12、FE 11；P0 61、P1 30、P2 2；状态 **PASS 24、FAIL 3、BLOCKED 0、NOT_RUN 65、SKIP 1**。本轮新出三行 FAIL：SCT-04（下游运行期宕机被吞成一句道歉文本，span 全 OK、会话 completed）、SCT-05 与 SCT-06（取消/拒办被渲染成 completed），都是真机跑出来的判据不满足，不是脚本失败；详见《Jiuwen高码载体阶段①实跑记录-1015.md》与详设 79 §13-P-51..P-55。上一次回填（同日，PASS 24 / NOT_RUN 68 / FAIL 0）已被本次取代。
 
 ## 12. 执行纪律与产物
 
