@@ -136,6 +136,8 @@ trace 1 行、session 1 行、systemKey 逐行 `mobile-bank-jiuwen-java`、业�
 * 查 trace 必须**带 `sessionId` 且带 `from`**（不带 `from` 实测 150s 不过，带近 24h 19.7s）；
 * 应答完**再等 ≥35s** 再收尾（`BatchSpanProcessor` 约 5–7s 才导出；提前停会自己把证据掐死）。
 * 读退出码不许接管道：`cmd > file` 之后再 `echo $?`。我自己在 10-15 就把 `secret_scan.py … | tail; echo $?` 的 0 当成了扫描的结论（其实是 `tail` 的），而且漏带 `--exclude "*/target/*"` 让它去走炸开的 jar —— 详设 79 §13-P-58。凭据/快照扫描的标准调用形状看 `scripts/observability/snapshot-jiuwen-java-carrier.ps1:215-221`。
+* **停叶子做故障注入（第 4 行 / SCT-04）必须按顺序**：叶子先起 → 入口起来注册到 agent card → **再**运行期停叶子 → 打。反过来做（叶子停着时才发现入口没起来，先停叶子再起入口）会得到一个"看起来像失败没落信号"的假现场：入口意图目录只剩 4 个候选、reranker 全给 0.01，两轮里**根本没有 `tool.a2a_delegate`**，应答是「未匹配到可执行的银行业务或本地能力」而不是「服务暂时不可用」。判该轮作不作数，先看 span 名里有没有 `tool.a2a_delegate`（79 §13-P-64）。
+* 给 ext 模块加依赖时**版本以该模块 classpath 上已解析到的为准**，别照抄 Spring Boot 管理的那枚：`agent-core-ext-intent-suite` 的父 pom 不 import OpenTelemetry BOM，而 `agent-core-java` 已经把 OTel 1.64.0 传进来了；我先按 Spring Boot 4.0.7 管理的 1.55.0 声明，测试直接 `NoClassDefFoundError: RandomSupplier`（那是装不上测试的错，不是判据的错）。开工前先 `mvn -o dependency:tree -Dincludes=io.opentelemetry` 看一眼。另：离线 m2 里 `opentelemetry-sdk-testing` 只有 1.49.0 与 1.64.0，别指望它，收 span 自写一个 `SpanExporter` 就行（79 §13-P-64）。
 
 ## 5. 想直接看数据、不挑 system
 

@@ -119,12 +119,15 @@ foreach ($s in $services) {
   $s.jar = $jarPath
 }
 
-# 我方 ext 的 3 件**候选** jar（版本与 fast-intent fat jar 内实测的那组一致），从本地 m2 取；
+# 我方 ext 的 4 件**候选** jar（版本与 fast-intent fat jar 内实测的那组一致），从本地 m2 取；
 # 启动时按服务比对 BOOT-INF/lib，**只补缺失的那些**（入口 jar 已含 agentcore-ext，不追加第二份）。
-# 为什么候选是这 3 件：agentcore-ext 是 OTel 中间件本体；spec-ext 与 tool-guardrail 是它的
-# 编译期依赖，缺任一个就会在自动配置阶段炸 ClassNotFound。构建方式见 adapter/README.md。
+# 为什么候选是这 4 件：agentcore-ext 是 OTel 中间件本体；spec-ext 与 tool-guardrail 是它的
+# 编译期依赖，缺任一个就会在自动配置阶段炸 ClassNotFound；intent-suite 是委托 rails 的所在
+# （详设 §13-P-53：下游宕机要在 span 上可见，改在 IntentRoutingRail），它同样是 fat jar 内嵌副本
+# —— 不顶掉就永远跑上游打包时那份，新代码进不了正在跑的进程。构建方式见 adapter/README.md。
 $m2Oj = Join-Path $env:USERPROFILE '.m2/repository/com/openjiuwen'
-$extJarNames = @('agent-service-adapters-agentcore-ext', 'agent-service-spec-ext', 'agent-core-ext-tool-guardrail')
+$extJarNames = @('agent-service-adapters-agentcore-ext', 'agent-service-spec-ext', 'agent-core-ext-tool-guardrail',
+  'agent-core-ext-intent-suite')
 $extJars = @()
 foreach ($a in $extJarNames) {
   $p = Join-Path $m2Oj "$a/$ExtVersion/$a-$ExtVersion.jar"
@@ -227,9 +230,14 @@ if (-not $UseDiskRerankerScript) {
   $pristineMock = Join-Path $outDir 'work/mock_reranker.snapshot.py'
   New-Item -ItemType Directory -Force -Path (Split-Path $pristineMock) | Out-Null
   $blob = "HEAD:demo/$Carrier/upstream/bank-intent-acceptance-demo/mock_reranker.py"
-  # 用 cmd 重定向取字节：PS 管道会按控制台码页重编码，mock 里的中文关键词规则会被弄坏
-  & cmd.exe /c "git -C `"$repoRoot`" show $blob > `"$pristineMock`"" 2>$null
-  $blobBytes = & cmd.exe /c "git -C `"$repoRoot`" cat-file -s $blob"
+  # Start-Process 的标准输出重定向按进程原字节落盘。cmd 的 > 会按控制台码页重编码，
+  # mock 里的中文关键词会被写坏，reranker 对余额查询全给 0.01。
+  $git = (Get-Command git).Source
+  $show = Start-Process -FilePath $git -ArgumentList @('-C', $repoRoot, 'cat-file', 'blob', $blob) `
+    -RedirectStandardOutput $pristineMock -RedirectStandardError (Join-Path $outDir 'work/mock-blob.err') `
+    -NoNewWindow -Wait -PassThru
+  $blobBytes = (& git -C $repoRoot cat-file -s $blob | Out-String).Trim()
+  if ($show.ExitCode -ne 0) { $blobBytes = '' }
   if ($LASTEXITCODE -eq 0 -and (Get-Item -LiteralPath $pristineMock).Length -eq [int]$blobBytes) {
     if ((Get-FileHash $rerankerScript).Hash -ne (Get-FileHash $pristineMock).Hash) {
       Write-Host '   mock reranker：工作区副本与快照 blob 不一致（并行会话改过），本轮按 blob 跑'
@@ -372,7 +380,8 @@ if ($Only) { $entryAgent = $Only; $entryPort = ($allServices | Where-Object { $_
 elseif ($BalanceOnly) { $entryAgent = 'balance-agent'; $entryPort = ($allServices | Where-Object { $_.agentId -eq 'balance-agent' }).port }
 else { $entryAgent = 'intent-bank-router'; $entryPort = 18200 }
 $turns = @($UserText)
-if ($UserText.Contains('转账')) { $turns = @($UserText, '确认执行') }
+# 护栏只认字面「确认」或「取消」。回「确认执行」会再要一次明确答复（79 §13-P-48）。
+if ($UserText.Contains('转账')) { $turns = @($UserText, '确认') }
 $body = @{ agent_id = $entryAgent; conversation_id = $sid;
            messages = @(@{ role = 'user'; content = $turns[0] }) } | ConvertTo-Json -Depth 6
 $turn = $null

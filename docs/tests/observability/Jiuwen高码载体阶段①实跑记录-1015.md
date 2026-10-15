@@ -61,7 +61,24 @@ P-53 与 P-54 是同一类问题的两面：**失败与非完成态必须落成�
 补法只有两条正路：要么在适配层把委托异常与取消语义落到 span 状态 / 终态字段（有真来源），
 要么把这两行判据改成"能证的部分"并明示缺 code —— **不许**从展示文案反推状态，那是本仓反复禁的。
 
+## 3.1 10-16 复跑第 4 行（主人授权的 P-53 第一刀落地后）
+
+改了两处、都确认进了正在跑的进程：① `IntentRoutingRail.afterToolCall` 在 `requestForceFinish` **之前**用结构化
+`ok=false` + `code` 写 span（`setStatus(ERROR, code)` + 属性 `openjiuwen.delegate.result_code`，不读文案），
+模块加 `opentelemetry-api`；② runner 的顶替清单从 3 件加到 4 件，日志确认
+`agent-core-ext-intent-suite 132994->133853B`，炸开副本里的 class 反查得到新方法名与属性名。
+单测先红（`expected: ERROR but was: UNSET`）后绿（模块 **87 跑 / 0 失败 / 0 错误**）。
+
+| 会话 | 注入顺序 | 结果 | 判定 |
+|---|---|---|---|
+| `mx-1016tf-toolfailure` | **错**：先停叶子再起入口 | 3 条 span、全 OK、`span_status_mix=OK:3`、2.12s 应答「未匹配到可执行的银行业务或本地能力，请补充说明。」，trace 里**没有** `tool.a2a_delegate` | **本轮不作数**：委托这一步就没发生，测不到 P-53（P-64）。入口意图目录只剩 4 个候选（余额 card 没登记），reranker 全给 0.01 |
+| `mx-1016tf2-toolfailure` | **对**：叶子先起 → 入口起来注册 card → 运行期停叶子 → 再打 | 应答「当前服务暂时不可用，请稍后重试。」4.59s；2 条 trace / 8 条 span、`span_status_mix=OK:8`；`tool.a2a_delegate` 属性里有完整结构化失败 `{"ok":false,"code":"REMOTE_UNAVAILABLE","message":"ConnectException","remoteAgentId":"balance-agent"}`；trace 级 `businessStatus=UNKNOWN / businessStatusSource=WAITING_SOURCE`；会话 `status=completed` | **仍 FAIL**：我写的那个属性**一条 span 上都没有**、状态全 OK。根因不在我方 rail —— 内核 `agent-core-java 0.1.16` 的 `ObservabilityRail`（`javap` 反查）把工具 span 放在 `OtelSpanContext` 的 ThreadLocal 里、**从不在 rail 回调期间 `makeCurrent()`**（`beforeToolCall` 只有 `startSpan` + `pushToolSpan`），并在 `afterToolCall` 把它 pop 出来**无条件 `setStatus(OK)` + `end()`**，`afterInvoke` 在无 Java 异常时同样无条件 OK ⇒ 对等 rail 先跑被覆盖、后跑那个 span 已 end。详见 79 §13-P-63 |
+
+一句话结论：**信号在属性里已经齐了（`ok=false` + 真 code），缺的"span 状态"这一腿不在我方一行代码里能补上**。
+判据不放宽、SCT-04 继续 FAIL；三条路（授权改对方的 rail 绑定 / 平台按结构化字段派生 / 认下上游内核缺陷拆判据）待主人定。
+
 ## 4. 复跑
+
 
 ```powershell
 # 1) 三服务 + 快照 mock（runner 自己取 git blob，不用工作区那份被改过的）
