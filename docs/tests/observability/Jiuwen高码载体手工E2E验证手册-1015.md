@@ -78,6 +78,14 @@ python demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py `
   --upstream http://127.0.0.1:18202/query --port 18300
 ```
 
+网关这三条**不依赖载体在跑**，点击前可以先离线复跑（都用真录制夹具，退出码 0 才算过）：
+
+```powershell
+python -X utf8 test/observability/jiuwen_java_bank_chat_gateway_test.py    # 翻译规则合同（15 组）
+python -X utf8 test/observability/jiuwen_gateway_upstream_replay_test.py    # 真上游 SSE 录制回放（6 组）
+python -X utf8 test/observability/jiuwen_gateway_http_e2e_test.py           # HTTP 腿 + 真流式（5 组）
+```
+
 **③ 业务前端**（`mobile-ai-bank-ui`，另一个仓）
 
 一个 vite 实例只能把 `/api` 代理到**一个**后端目标（`vite.config.ts` 里是单 target），而两个叶子各答各的场景，
