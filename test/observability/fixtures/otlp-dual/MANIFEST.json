@@ -5,7 +5,7 @@
     "proto_jar_sha256": "03bab813f054fd931f9ccc9bf63e199b8ba33c91f661787f99a916a50a26eb32",
     "collector_binary": "observability/otelcol-contrib.exe（版本实测 0.156.0）",
     "collector_sha256": "51f01a0354ea27872166b99836ec13c939f57da8ea3c9bd93b7460e5903709a2",
-    "generated_utc": "2026-10-15T20:19:47Z"
+    "generated_utc": "2026-10-15T20:24:58Z"
   },
   "sha256_of_files": {
     "input/logs.otlp.json": "7bd2ac6daca1e90ebdf71872730bd1182f70a41481c767d0d4007ddbb7552c59",
@@ -164,6 +164,29 @@
       "期望": "被单独记为未知格（供 fail-closed 拒收）",
       "实测": "记到 1 格：[{\"number\": 99, \"wire\": 0, \"hex\": null}]",
       "咬住了": true
+    }
+  ],
+  "size_fixtures": [
+    {
+      "夹具": "over-span-limit.otlp.pb",
+      "span 数": 2100,
+      "填充字节每 span": 0,
+      "ingress_http": 200,
+      "入库": "是",
+      "protobuf_bytes": 170161,
+      "protobuf_sha256": "e68dded4c685d9fa",
+      "MiB": 0.162
+    },
+    {
+      "夹具": "over-byte-limit.otlp.pb",
+      "span 数": 1500,
+      "填充字节每 span": 6000,
+      "ingress_http": 200,
+      "入库": "否（超 2 MiB 只留 tmp，复跑 --size-fixtures 即得）",
+      "tmp 路径": "debug\\otlp-dual-15\\size-over-byte-limit.otlp.pb",
+      "protobuf_bytes": 9157563,
+      "protobuf_sha256": "f57e9f0a4b25dfd6",
+      "MiB": 8.733
     }
   ],
   "how_to_regenerate": "python -X utf8 test/observability/otlp_dual_encoding_probe.py --keep-dir tmp/debug/otlp-dual-regen --emit-fixtures test/observability/fixtures/otlp-dual"

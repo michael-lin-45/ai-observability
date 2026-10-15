@@ -519,6 +519,79 @@ def representation_rows(results: list[dict]) -> list[dict]:
     return [{"类别": cat, "格数": v["count"], "例子": v["例子"]} for cat, v in merged.items()]
 
 
+def build_sized_trace(span_count: int, filler_len: int) -> dict:
+    """按数量与体积造合法 payload（PRO-08「上限加 1」与 PRO-10「超拆分上限」的输入）。
+    只造形状，不造业务含义：span 名与 id 都按序号确定性生成，重复跑字节可复现。
+    """
+    filler = "x" * max(0, filler_len)
+    spans = []
+    for i in range(span_count):
+        spans.append({
+            "trace_id": "d68f61c0a1b2c3d4e5f60718293a4b5c",
+            "span_id": "%016x" % (i + 1),
+            "parent_span_id": "0af5fc9f11aa22bb" if i else "",
+            "name": "bench.span.%06d" % i,
+            "kind": "SPAN_KIND_INTERNAL",
+            "start_time_unix_nano": str(T0 + i),
+            "end_time_unix_nano": str(T0 + i + 1),
+            "attributes": [_kv("bench.filler", {"string_value": filler})] if filler else [],
+        })
+    return {"resource_spans": [{
+        "resource": {"attributes": [_kv("service.name", {"string_value": "bench-fixture"})]},
+        "scope_spans": [{"scope": {"name": "otlp-dual-size-fixture"}, "spans": spans}],
+    }]}
+
+
+def emit_size_fixtures(keep: Path, dest: Path, port: int, tap_out: Path,
+                       specs: list[tuple[str, int, int]], seen: set[str],
+                       max_track_bytes: int = 2 * 1024 * 1024) -> list[dict]:
+    """把两份"超限"合法报文也变成夹具：先投 Collector 拿它编出的 protobuf，再落盘。
+    超过 `max_track_bytes` 的样本**只留 tmp**（复跑即可再生），9 MB 级二进制入库会让仓库
+    永久背着它，而判据要的只是"有一份真超限报文可投"——留生成命令比留字节更划算。"""
+    rows = []
+    for label, span_count, filler_len in specs:
+        payload = build_sized_trace(span_count, filler_len)
+        code, body = post_json("http://127.0.0.1:%d/v1/traces" % port, payload, timeout=60.0)
+        entry = {"夹具": label + ".otlp.pb", "span 数": span_count,
+                 "填充字节每 span": filler_len, "ingress_http": code}
+        if code != 200:
+            entry["入库失败原因"] = body[:160]
+            rows.append(entry)
+            continue
+        new_file = None
+        deadline = time.time() + 30.0
+        while time.time() < deadline and new_file is None:
+            for line in (tap_out / "requests.jsonl").read_text(encoding="utf-8").splitlines():
+                rec = json.loads(line)
+                ctype = (rec.get("headers") or {}).get("content-type") or ""
+                if rec["signal"] == "traces" and "x-protobuf" in ctype and rec["file"] not in seen:
+                    new_file = rec
+                    break
+            if new_file is None:
+                time.sleep(1.0)
+        if new_file is None:
+            entry["错误"] = "tap 30s 内没收到这份报文的 protobuf 出口"
+            rows.append(entry)
+            continue
+        seen.add(new_file["file"])
+        src = tap_out / new_file["file"]
+        dest_bytes = src.read_bytes()
+        if len(dest_bytes) > max_track_bytes:
+            retained = keep / ("size-" + entry["夹具"])
+            retained.write_bytes(dest_bytes)
+            entry.update({"入库": "否（超 %d MiB 只留 tmp，复跑 --size-fixtures 即得）"
+                                   % (max_track_bytes // 1048576),
+                          "tmp 路径": str(retained.relative_to(keep.parent.parent))})
+        else:
+            (dest / entry["夹具"]).write_bytes(dest_bytes)
+            entry["入库"] = "是"
+        entry.update({"protobuf_bytes": len(dest_bytes),
+                      "protobuf_sha256": hashlib.sha256(dest_bytes).hexdigest()[:16],
+                      "MiB": round(len(dest_bytes) / 1048576.0, 3)})
+        rows.append(entry)
+    return rows
+
+
 def negative_controls(schema, type_full: str, raw: bytes, keep: Path) -> list[dict]:
     """反控制：探针必须能"咬"住坏数据，否则"三方等价"这个绿灯不值钱
     （方案 §5：断言要能咬；实跑红先怀疑脚本）。三份坏报文同时作为 PRO-06 / PRO-07 的夹具落盘。
@@ -571,7 +644,8 @@ def negative_controls(schema, type_full: str, raw: bytes, keep: Path) -> list[di
 
 
 def emit_fixtures(keep: Path, results: list[dict], controls: list[dict],
-                  provenance: dict, report: dict, dest: Path) -> None:
+                  provenance: dict, report: dict, dest: Path,
+                  size_rows: list[dict] | None = None) -> None:
     """把"同一逻辑 payload 的两份序列化"提升为可入库夹具（方案 §5 的"双编码逻辑 payload 夹具"）：
     json 一份、protobuf 一份，再加 PRO-06 / PRO-07 要用的三份坏报文与一份 manifest。
     同一输入在多次实跑里 protobuf 字节完全一致（sha 见 signals），所以这些夹具是可复现的。
@@ -609,6 +683,7 @@ def emit_fixtures(keep: Path, results: list[dict], controls: list[dict],
         "required_normalizations": report["required_normalizations"],
         "measured_bytes_rows": report["measured_bytes_rows"],
         "negative_controls": controls,
+        "size_fixtures": size_rows or [],
         "how_to_regenerate": "python -X utf8 test/observability/otlp_dual_encoding_probe.py "
                              "--keep-dir tmp/debug/otlp-dual-regen "
                              "--emit-fixtures test/observability/fixtures/otlp-dual",
@@ -626,6 +701,8 @@ def main() -> int:
                     help="otelcol-contrib 的 zap 级别参数（0.156 无 --log-level，实测 unknown flag 直接退出）")
     ap.add_argument("--emit-fixtures", default="",
                     help="把双编码夹具与坏报文提升到该目录（PRO-02/03/04/06/07 的输入）")
+    ap.add_argument("--size-fixtures", action="store_true",
+                    help="配合 --emit-fixtures：再产两份超限合法报文（PRO-08 体积、PRO-10 条数）")
     args = ap.parse_args()
 
     keep = Path(args.keep_dir)
@@ -742,7 +819,21 @@ def main() -> int:
                 dest = Path(args.emit_fixtures)
                 if not dest.is_absolute():
                     dest = REPO / dest
-                emit_fixtures(keep, results, controls, provenance, report, dest)
+                size_rows: list = []
+                if args.size_fixtures:
+                    # 两条"超限"合法报文：一条只破 span 数（守卫 2000），一条只破体积（守卫 8 MiB），
+                    # 这样 PRO-08 与 PRO-10 的判据能被分开验证，而不是一个报文同时超两项。
+                    seen = {json.loads(line)["file"] for line in
+                            (keep / "tap" / "requests.jsonl").read_text(
+                                encoding="utf-8").splitlines()}
+                    size_rows = emit_size_fixtures(
+                        keep, dest, ingress_port, keep / "tap",
+                        [("over-span-limit", 2100, 0), ("over-byte-limit", 1500, 6000)], seen)
+                    for row in size_rows:
+                        print("尺寸夹具：%s" % json.dumps(row, ensure_ascii=False))
+                # MANIFEST 只写一次：10-16 实测连着第二次 open 同一路径写会撞
+                # OSError [Errno 22]（刚落地 9 MB 报文的目录），一次写完就别追加。
+                emit_fixtures(keep, results, controls, provenance, report, dest, size_rows)
                 print("夹具已出：%s（%d 份）" % (dest, len(list(dest.rglob("*")))))
 
             bad = 0
