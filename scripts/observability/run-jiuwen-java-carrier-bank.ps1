@@ -75,6 +75,10 @@ param(
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
+  # SCT-11 / EVT-14 要"采样置 0 跑 3 轮"：Trace 侧为空而会话事实仍在。默认 1，既有轮次形状不变。
+  [ValidateRange(0, 1)][double]$SampleRate = 1,
+  # SCT-12 要"崩溃后用同一份 outbox 库重启续投"：默认每次运行新建，传了才复用。
+  [string]$OutboxDir = '',
   [int]$FlushWaitSec = 45,
   [ValidateSet('', 'intent-bank-router', 'balance-agent', 'transfer-agent')][string]$Only = '',
   [string]$UserText = '查我的余额',
@@ -279,7 +283,11 @@ foreach ($s in $services) {
   $work = Join-Path $outDir "work/$($s.name)"
   # 先算好 outbox 绝对路径再拼参数：`Join-Path ... -replace` 在同一表达式里会被解析成
   # Join-Path 的参数，实测报 "Cannot convert System.Object[]"
-  $outbox = (Join-Path $outDir ("outbox\" + $s.agentId + ".db")).Replace('\', '/')
+  # -OutboxDir 是给 SCT-12（崩溃重启续投）用的：续投的前提是**换进程但用同一份库**，
+  # 默认每次运行新建（$outDir/outbox），传了才复用，免得把日常轮次的台账串起来。
+  $outboxBase = if ($OutboxDir) { $OutboxDir } else { Join-Path $outDir 'outbox' }
+  New-Item -ItemType Directory -Force -Path $outboxBase | Out-Null
+  $outbox = (Join-Path $outboxBase ($s.agentId + '.db')).Replace('\', '/')
   $explode = Join-Path $outDir "exploded/$($s.name)"
   if (Test-Path -LiteralPath $explode) { Remove-Item -LiteralPath $explode -Recurse -Force }
   [System.IO.Compression.ZipFile]::ExtractToDirectory($s.jar, $explode)
@@ -325,7 +333,7 @@ foreach ($s in $services) {
     # 不显式传就会出现 "GrpcExporter - Failed to export spans"——服务一切正常、数据一条不出。
     # 只设 OTEL_EXPORTER_OTLP_PROTOCOL 环境变量在子上下文里未必生效，故按程序参数显式给。
     '--openjiuwen.service.otel.protocol=http',
-    '--openjiuwen.service.otel.sample-rate=1',
+    "--openjiuwen.service.otel.sample-rate=$SampleRate",
     '--openjiuwen.service.otel.logs-enabled=true',
     "--openjiuwen.service.otel.service-name=$($s.agentId)"
   )

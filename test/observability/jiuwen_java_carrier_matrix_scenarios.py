@@ -201,6 +201,53 @@ def sc_toolfailure(args, out):
     out['toolfailure'] = verdict
 
 
+def sc_sampling(args, out):
+    """矩阵第 11 行（SCT-11 / EVT-14）：采样率置 0 跑 N 轮 —— Trace 侧必须空，会话回放必须还在。
+
+    前置：入口要用 `runner -Only intent-bank-router -Keep -SampleRate 0` 起（这会把 span 全丢掉，
+    会话事件那条腿不受采样影响，正是本行要差分的东西）。跑完记得把采样改回 1。
+    反向断言按 I-4：Trace 空**不得**被渲染成"0 会话"或"0 延迟"—— 延迟类字段缺数就得出缺数标记，
+    不能出一个看起来像实测的 0。
+    """
+    sid = '%s-sampling' % args.prefix
+    rounds = []
+    for i in range(args.turns):
+        events, at = post_turn(args.entry_gateway, sid, '查我的余额（采样探针第%d轮）' % (i + 1))
+        term = [e.get('type') for e in events if e.get('type') in TERMINAL]
+        rounds.append({'轮': i + 1, '终结事件': term, '秒': at,
+                       '正文头': text_of(events)[:80]})
+    verdict = {'session': sid, 'rounds': rounds, '用户输入次数': args.turns}
+    verdict['平台'] = platform_view(args.base, sid, settle=args.settle_sec)
+
+    # 会话详情整份留着：延迟/首字类字段在"没有 trace"时到底是 null、缺键，还是出 0，只有原文能说清
+    import urllib.parse as _up
+    opener, jar = R.build_opener()
+    R.call(opener, jar, 'GET', args.base + '/api/v1/auth/csrf')
+    R.call(opener, jar, 'POST', args.base + '/api/v1/auth/login',
+           {'username': 'jiuwen-admin', 'password': R.read_admin_password(
+               pathlib.Path(__file__).resolve().parents[2])}, form=True)
+    q = '?systemKey=%s&producer=%s' % (_up.quote(args.expect_system), _up.quote(args.expect_producer))
+    st, raw = R.call(opener, jar, 'GET',
+                     args.base + '/api/v1/sessions/' + _up.quote(sid) + q)
+    detail = R.unwrap(raw)
+    verdict['会话详情HTTP'] = st
+    verdict['会话详情除turns'] = {k: v for k, v in detail.items()
+                                if k not in ('turns', 'timeline', 'events')}
+    lat = {k: v for k, v in verdict['会话详情除turns'].items()
+           if 'uration' in k or 'ttft' in k.lower() or 'latency' in k.lower()}
+    verdict['延迟类字段'] = lat
+    verdict['字段里出了假 0'] = sorted(k for k, v in lat.items() if v == 0)
+
+    turn_count = (verdict['平台'].get('session') or {}).get('turnCount')
+    verdict['Trace 侧为空'] = not verdict['平台'].get('traces')
+    verdict['会话仍有 %d 轮' % args.turns] = (turn_count == args.turns)
+    verdict['每轮恰一条终态'] = all(len(r['终结事件']) == 1 for r in rounds)
+    # 反向：Trace 空的时候，会话不能一起被判成"没有会话"，延迟也不能出 0
+    verdict['未把空 Trace 渲染成 0 会话'] = bool(turn_count) if not verdict['平台'].get('traces') else False
+    verdict['未把空 Trace 渲染成 0 延迟'] = not verdict['字段里出了假 0']
+    out['sampling'] = verdict
+
+
 def sc_concurrency(args, out):
     def one(sess_no):
         sid = '%s-c%02d' % (args.prefix, sess_no)
@@ -257,7 +304,7 @@ def sc_concurrency(args, out):
 
 SCENARIOS = {
     'turncount': sc_turncount, 'clarify': sc_clarify, 'refuse': sc_refuse,
-    'toolfailure': sc_toolfailure, 'concurrency': sc_concurrency,
+    'toolfailure': sc_toolfailure, 'concurrency': sc_concurrency, 'sampling': sc_sampling,
 }
 
 
@@ -268,6 +315,9 @@ def main() -> int:
     ap.add_argument('--leaf-gateway', default='http://127.0.0.1:18300/api/bank/chat')
     ap.add_argument('--prefix', default='mx-1015')
     ap.add_argument('--scenario', default='all', choices=list(SCENARIOS) + ['all'])
+    ap.add_argument('--expect-system', default='mobile-bank-jiuwen-java',
+                    help='采样那行要用复合身份直读会话详情（裸 id 会 409）')
+    ap.add_argument('--expect-producer', default='mobile-bank-jiuwen-java-e2e')
     ap.add_argument('--sessions', type=int, default=20)
     ap.add_argument('--turns', type=int, default=3)
     ap.add_argument('--settle-sec', type=int, default=12)

@@ -8,9 +8,9 @@
 **结论先说：阶段① 没有闭环。** 第三版（10-16）复测后的分布：
 **2 行可签**（第 9 行并发父链独立 —— 它原来夹着的"日志"一腿按主人要求拆成 SCT-15，状态 `NOT_RUN`；
 第 10 行跨系统同名 session_id —— 10-16 补齐 Trace 腿后整行签，见 §3.2，对照半边是灌入的探针数据）、
-**3 行判 FAIL**（第 4、5、6 行 —— 都踩在用例自己写的反向断言上；第 4 行 10-16 按授权落了第一刀，真机仍 FAIL，根因改判到内核，见 §3.1）、
+**5 行判 FAIL**（第 4、5、6 行 —— 都踩在用例自己写的反向断言上；第 4 行 10-16 按授权落了第一刀，真机仍 FAIL，根因改判到内核，见 §3.1；第 11、12 行是 10-16 新跑的，各撞上一条载体级缺陷，见 §3.3）、
 **4 行有真机证据但被具体缺陷挡住**（第 1、2、3、8 行）、
-**5 行本轮没跑**（第 7、11、12、13、14 行，其中第 7 行是 `SKIP`）。
+**3 行本轮没跑**（第 13、14 行未跑，第 7 行是 `SKIP`）。
 **轮次身份已在入口这一侧改对并被单测证明**（79 §13-P-56：该类 13/13、整模块 532 跑 0 失败、m2 制品 364333 字节 / 21:06），但真机数字没变 —— 吃掉轮次的是叶子侧仍按 `runtime.parentTaskId` 记的那条身份，改它要动并行会话未提交的文件，本轮按"只动这一处、别覆盖对方在制品"的要求没有动。
 
 挡签的新缺陷四条：**P-51 轮次去重去了真轮、P-52 turn 指向哪条 trace 不确定、
@@ -47,8 +47,8 @@ P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 co
 | 8 | 流式 + THINK | `mx1015a-turncount`、`ui-cards-1` | THINK 全部由 `llm_reasoning.payload.content` 驱动、与 CHUNK 分段不混排；无 THINK 信号的轮次一条都不发（合同测试第 4/15 组）；首块 1.2s 级、终答 5.4s 都有实测来源 | **部分**：① 满足；②"回放区分思考流与正文"未证（会话事实里没有思考流的落点）；③ 未被违反。**不签**（属阶段② 事件层，判据还缺回放那一腿） |
 | 9 | 并发多会话 | `mx1015h-c01..c20`（26.7s）与新制品复跑 `mx1015m-c01..c20`（**60 轮 / 23.3s**） | 60/60 都是 COMPLETE，0 异常 0 空终结态；平台 20/20 会话都有 trace，**每会话恰好 3 行**；**跨会话共用同一 traceId 的条数 = 0**，串链样本空 | **可签（日志腿已拆出）**：60/60 COMPLETE、每会话恰 3 行 trace、**跨会话共用同一 traceId 条数 = 0** ⇒ SCT-09 转 PASS。**限定**：只说明本样本未踩中 OJD-52，交付线那个实例字段存 root span 的缺陷仍在上游在档；日志腿拆成 SCT-15（`NOT_RUN`）—— 近 24h 平台日志 34 行全部来自 `native-jiuwen`，本载体 producer 0 行（缺在载体侧，不是平台读不到） |
 | 10 | 跨系统同名 session_id | `bank-20261015-133756`（会话腿）→ **`row10-20261016-a`**（补齐 Trace 腿，见 §3.2） | 会话列表同时两行、按复合身份区分：`mbank-demo`/`mobile-ai-bank-agent` `turnCount=1`，`mobile-bank-jiuwen-java`/`…-e2e` `turnCount=2`，轮次没跨系统相加；精确三元组详情各 200；**裸 sessionId 详情 409 `AMBIGUOUS_SESSION_ID`**（候选两条），不是 500 也不是并成一行。10-16 补：同一裸 id 的 trace 列表 4 行（载体真跑 3 + 对照灌入 1）、逐行 systemKey、traceId 不相交、turn 不跨系统指 trace | **PASS**（10-16，判据①②③满足；判据②的"日志"一腿已拆到 SCT-15 单独挂 `NOT_RUN`，不由本行抵掉）。对照半边是按已登记 producer 灌入的**探针数据**、不是 `mbank-demo` 业务真跑，本行只证归属隔离。对照系统按详设 §10 原文是 `mbank-demo`，用例旧文写 `java-jiuwen` 已改回；`java-jiuwen` 只在 `mbank-demo` 投不进时当替身（本轮投得进，未用替身） |
-| 11 | 采样=0 | — | 本轮未跑 | **未跑**，不得写成阶段①已收口 |
-| 12 | 崩溃重启续投 | — | 本轮未跑 | **未跑**，同上 |
+| 11 | 采样=0 | `row11-20261016-sampling`（采样 0）与对照 `row11b-20261016-sampling`（采样 1） | 入口侧确实归零（对照轮入口有 4 条 trace，span 数 3/2/9/2），**叶子侧仍 3 条 trace × 5 span**（`chain.BalanceAgent` / `http.request` / `llm.qwen3.8-27b` / `tool.query_balance`，OK 12 + UNSET 3）；会话 `turnCount=3`、每轮恰一条终态、`totalDurationMs=24020` 是真值、`tokenSource=WAITING_SOURCE`、假 0 字段清单为空 | **FAIL**：判据①"无 span 入库"不成立 —— `openjiuwen.service.otel.sample-rate` 不是载体进程里的唯一采样器（79 §13-P-66；命令行核实入口与叶子都拿到了 0）。反向那半（不得渲染成 0 会话/0 延迟）**未被违反**，但前置"Trace 侧为空"在整载体上造不出来 ⇒ EVT-14 只能记"无法评估"，不算验过 |
+| 12 | 崩溃重启续投 | `row12-20261016-a`：入口带死端点 `-BackendPort 18999` + 固定 `-OutboxDir` 打 2 轮 ⇒ `Stop-Process` 模拟崩溃 ⇒ 用**同一份库** + 真端口 9090 起回 | 崩溃前 outbox 4 行 `PENDING`（`attempt` 6-7、`last_error=INVALID_INGEST_ACK`）；重启后 4 行全部离开 PENDING、`attempt` 涨到 9，**2 条 SENT、2 条 `DEAD`（`HTTP_409`）**；`seq 连续无洞`、`event_id 无重复`、平台没有重复轮 | **FAIL**：续投机制本身成立（换进程用同一份库确实接着投），但"seq 守恒、事实不丢"不成立 —— 入口的 seq 1/2 与**叶子**写同一个 (producer, session_id) 的唯一键相撞，重试到上限被判 DEAD 永久丢弃（79 §13-P-67）。同一晚对照轮里叶子侧 seq 1/2/3 也全 DEAD ⇒ **正常轮次也在丢终态事件**，不只是崩溃场景。三条出路（每服务一个 producer / 入口单点记终态 / 平台改幂等合并键）待批复 |
 | 13 | 多意图编排 + 图定义 | — | 未跑（载体不产 `graph.definition`） | **未跑** |
 | 14 | 业务漏斗埋点 | — | 未跑（要改 `mobile-ai-bank-ui`，本批按主人要求不动那个仓） | **未跑** |
 
@@ -105,6 +105,23 @@ P-53 与 P-54 是同一类问题的两面：**失败与非完成态必须落成�
 而 409 的 `code` 在**顶层**（`data` 是候选列表）⇒ 用 `unwrap(...).get('code')` 读会得空串，
 把"确实是 409"误判成不符。新脚本按顶层读，第一条跑出来就是这个错，改了才对上。
 
+## 3.3 10-16 跑第 11、12 行：撞出三条载体级缺陷
+
+两行原来都记"本轮没跑"。跑完各判 **FAIL**，而且不是判据写宽窄的问题，是载体确有缺口（详设 79 §13-P-66 / P-67 / P-68）：
+
+| 编号 | 一句话 | 实测锚点 |
+|---|---|---|
+| **P-66** | `openjiuwen.service.otel.sample-rate` 只管得住入口那条链路。同一轮里入口与叶子的命令行**都是 0**：入口 0 条 trace（对照轮采样 1 时有 4 条，span 3/2/9/2），叶子照常 3 条 trace × 5 span ⇒ 采样置 0 造不出"Trace 侧为空"，SCT-11 判据①不成立、EVT-14 无法评估。ext 侧的接线是好的（`OtelTrajectoryProperties` 的 `openjiuwen.service.otel` + `Double sampleRate` → `OtelAutoConfiguration:81` → `OtelSdkFactory:77` 建 `parentBased(traceIdRatioBased(rate))`），没定死的是内核另建那个 provider 的开关名 —— 要定它得动并行会话那三个文件或在叶子上做一次性实验，按 P-60 停手条件不做 | `tmp/test/jiuwen-matrix/1016-sampling.json`、`1016-sampling-rate1.json` |
+| **P-67** | 三个服务共用一个 producer，而 `sequence_no` 是**每进程每会话本地计数**（`SessionEventOutbox` 的 `session_event_sequence` 表 + `UNIQUE(session_id, sequence_no)`），平台唯一键是 (producer, session_id, sequence_no) ⇒ 入口与叶子在同一批序号上必然相撞，后到的判 `HTTP_409`、退避重试到上限转 `DEAD`，**终态事件永久丢**。崩溃续投那轮 4 行里 2 行 DEAD；对照轮里叶子侧 3 行全 DEAD —— 正常轮次也在丢，只是会话行按 turn 身份归并看不出缺行 | `tmp/test/jiuwen-matrix/1016-sct12-phase1.json`、`1016-sct12-phase2.json`、outbox `tmp/test/jiuwen-outbox-sct12/intent-bank-router.db` |
+| **P-68** | 入口**每个用户输入落 2 条 `TURN_COMPLETED`**（同 `turn_id`、两条不同 `trace_id`）：采样那轮 3 个输入 → 平台 6 条事实。轮次没虚高，但事件层翻倍 ⇒ "终态事件数 = 用户输入数"这类统计会变假数（与 `EVT-11` 直接冲突），也正是 P-52"turn 指向哪条 trace 不确定"的来源。机制核到调用点：`JiuwenCoreAgentExtHandler.recordTerminal` 会 consult `claimTerminal`，装饰器 `OtelJiuwenCoreAgentHandler.recordTerminal` 全文件 0 处 ⇒ 同侧能挡、跨侧挡不住。落点在对方未提交的装饰器，本轮不动只记录 | 平台 `session_fact_events`（只读 SQL，按 `session_id` 收窄）|
+
+**没被违反的部分也写清楚**（免得下一轮误以为 I-4 踩了）：采样 0 那轮会话仍 `turnCount=3`、每轮恰一条终态、
+`totalDurationMs=24020` 是真值、`tokenSource=WAITING_SOURCE`（缺数就是缺数）、假 0 字段清单为空。
+
+配套工具与参数（默认值都不改既有行为）：runner 加 `-SampleRate`、`-OutboxDir`；矩阵脚本加 `sampling` 场景
+（`--turns` 控制输入次数，并把延迟类字段的"假 0"列出来）；新增
+`test/observability/jiuwen_java_carrier_outbox_resume.py`（只读 outbox 的 SQLite 库，与平台会话事实对账）。
+
 ## 4. 复跑
 
 ```powershell
@@ -117,6 +134,11 @@ python test/observability/jiuwen_java_carrier_matrix_scenarios.py --scenario cla
 python test/observability/jiuwen_java_carrier_matrix_scenarios.py --scenario concurrency --sessions 20 --turns 3 --prefix mx-<日期>
 # 4) 平台侧四判据
 python test/observability/jiuwen_java_carrier_reconciliation.py --base http://127.0.0.1:9090 --session <sessionId> --expect-system mobile-bank-jiuwen-java
+# 3b) 第 11 行采样=0：入口与叶子都要带 -SampleRate 0（跑完改回默认 1，否则浏览器那侧看不到 span）
+python -X utf8 test/observability/jiuwen_java_carrier_matrix_scenarios.py --scenario sampling --prefix row11-<日期> --turns 3 --settle-sec 40
+# 3c) 第 12 行崩溃重启续投：死端口 + 固定库打一轮 → Stop-Process → 同一份库 + 真端口起回 → 对账
+pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 -Only intent-bank-router -Keep -BackendPort 18999 -OutboxDir <固定目录>
+python -X utf8 test/observability/jiuwen_java_carrier_outbox_resume.py --session <sid> --expect-turns 2 --db <固定目录>/intent-bank-router.db
 # 5) 第 10 行跨系统同名会话（载体半边真跑一轮，对照半边按已登记 producer 灌探针；token 只从 gitignore 文件读）
 python -X utf8 test/observability/jiuwen_java_row10_cross_system_probe.py --session row10-<日期> --json-out tmp/test/jiuwen-matrix/row10.json
 python -X utf8 test/observability/jiuwen_java_row10_cross_system_probe.py --session row10-<日期> --skip-ingest --skip-carrier-turn   # 只读回
