@@ -5,11 +5,13 @@
 复跑工具：`test/observability/jiuwen_java_carrier_matrix_scenarios.py`（本记录第 2/4/5/9 行由它产出）、
 `test/observability/jiuwen_java_carrier_reconciliation.py`（平台侧四判据）。
 
-**结论先说：阶段① 没有闭环，而且本轮没有一行能整行签掉。** 14 行的分布是：
+**结论先说：阶段① 没有闭环。** 第二版复测后的分布：
+**1 行可签**（第 9 行并发父链独立 —— 它原来夹着的"日志"一腿按主人要求拆成 SCT-15，状态 `NOT_RUN`）、
 **3 行判 FAIL**（第 4、5、6 行 —— 都踩在用例自己写的反向断言上）、
-**5 行有真机证据但被具体缺陷挡住**（第 1、2、3、9、10 行）、
-**1 行的判据部分满足、部分缺腿**（第 8 行）、
+**5 行有真机证据但被具体缺陷挡住**（第 1、2、3、8、10 行）、
 **5 行本轮没跑**（第 7、11、12、13、14 行，其中第 7 行是 `SKIP`）。
+**轮次身份已在入口这一侧改对并被单测证明**（79 §13-P-56：该类 13/13、整模块 532 跑 0 失败、m2 制品 364333 字节 / 21:06），但真机数字没变 —— 吃掉轮次的是叶子侧仍按 `runtime.parentTaskId` 记的那条身份，改它要动并行会话未提交的文件，本轮按"只动这一处、别覆盖对方在制品"的要求没有动。
+
 挡签的新缺陷四条：**P-51 轮次去重去了真轮、P-52 turn 指向哪条 trace 不确定、
 P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 completed**；
 另记 **P-55**：本载体不产 OTLP 日志，凡判据含"日志按 session.id 命中"的行都缺这一半证据。
@@ -18,7 +20,7 @@ P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 co
 
 | 件 | 端口 / 身份 | 备注 |
 |---|---|---|
-| `intent-bank-router`（入口） | 18200 | 用 m2 当前 ext 制品（364409 字节 / 10-15 16:15，含轮次去重那一改） |
+| `intent-bank-router`（入口） | 18200 | 第一版用 364409 字节 / 16:15 那枚（含会话级去重）；第二版用 **364333 字节 / 21:06**（入口轮次身份改成按请求盖） |
 | `balance-agent` | 18201 | 第 4 行故障注入时被我停过又起回（`-RerankerPort 18097` 避免撞已占用的 18099） |
 | `transfer-agent` | 18202 | |
 | mock reranker | 18099 / 18097 | **跑的是 `git show HEAD:` 取出的快照 blob**，不是工作区那份被并行会话改过的 |
@@ -30,15 +32,15 @@ P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 co
 
 | 行 | 场景 | 实跑会话 | 实测到什么 | 判定与依据 |
 |---|---|---|---|---|
-| 1 | 单轮查询（smoke） | `mx1015a-turncount` | THINK×21 → CHUNK×6 → COMPLETE，5.43s，正文 12,800.50 元（CNY）；一次输入 ⇒ **恰一条终态**、平台 `turnCount=1`；1 个 `chain.IntentBankRouter` 根下有 `tool.a2a_delegate` + `llm.qwen3.8-27b` | **不签整行**：SCT-01 的 ② 要"日志按 `session.id` 命中"，本载体不产日志（P-55）。smoke 性质本就"不作为验收标准" |
-| 2 | 多轮澄清 | `mx1015d-clarify` | 三轮输入：`我要转账` ⇒ INTERRUPTED「请提供收款人姓名和转账金额（金额需大于零）。」；`给张三转100元` ⇒ INTERRUPTED「请确认是否向张三转账100元。」；`确认` ⇒ COMPLETE 带回执。每轮恰一条终结态 ✓、同会话 ✓ | **不签**：平台会话只有 2 行、`sequence` 是 **1 与 3** —— 第 2 轮那次**真中断**被去重掉了（P-51）。判据 ①"不少于 3 轮"在会话事实层面不成立 |
+| 1 | 单轮查询（smoke） | `mx1015a-turncount`、新制品复跑 `mx1015i-turncount`（`turnCount=1`、恰一条 COMPLETE、9 条 span OK） | THINK×21 → CHUNK×6 → COMPLETE，5.43s，正文 12,800.50 元（CNY）；一次输入 ⇒ **恰一条终态**、平台 `turnCount=1`；1 个 `chain.IntentBankRouter` 根下有 `tool.a2a_delegate` + `llm.qwen3.8-27b` | **不签整行**：SCT-01 的 ② 要"日志按 `session.id` 命中"，本载体不产日志（P-55）。smoke 性质本就"不作为验收标准" |
+| 2 | 多轮澄清 | `mx1015d-clarify`（旧制品）→ **`mx1015j-clarify`**（入口身份改成按请求盖之后复跑） | 三轮输入：`我要转账` ⇒ INTERRUPTED「请提供收款人姓名和转账金额（金额需大于零）。」；`给张三转100元` ⇒ INTERRUPTED「请确认是否向张三转账100元。」；`确认` ⇒ COMPLETE 带回执。每轮恰一条终结态 ✓、同会话 ✓ | **不签**：换新制品仍是 2 行、`sequence` 仍缺 2；两行里带 `turn_` 前缀的是入口身份、裸 uuid 那条是**叶子按 `parentTaskId` 记的** ⇒ 入口这侧已改对、合并来自叶子侧（P-51 真机未解）。判据 ①"不少于 3 轮"在会话事实层面仍不成立 |
 | 3 | 工具调用成功（入口委托叶子） | `bank-20261015-133756`、`mx1015a-turncount` | 同一会话 3 条 trace，业务 span 同时含 `chain.IntentBankRouter` / `tool.a2a_delegate` / `chain.BalanceAgent` / `tool.query_balance`，逐行 systemKey 正确 | **不签**：这轮 turn 的 `traceId` 只指到入口那条 trace（`chain.IntentBankRouter` + `tool.a2a_delegate` + `llm`），**叶子那条 trace 没有任何 turn 引用** ⇒ 回放看不到委托内部（P-52）。另：判据 ①"结果回写业务码"未满足（无业务码可回写） |
 | 4 | 工具调用失败 | `mx1015f-toolfailure`（**运行期停掉 18201**，再从入口打「查我的余额」） | 网关事件 THINK×18 → CHUNK → **COMPLETE**，正文「当前服务暂时不可用，请稍后重试。」；平台侧该轮 span **全部 status=OK**（含 `tool.a2a_delegate`），会话 `status=completed`、`turnCount=1` | **FAIL**：SCT-04 三条期望（TOOL 子 span 为错误 / 失败原因在详情与日志可见 / 回放终态为 ERROR）全部不满足。委托异常被 A2A 客户端吞成一句文本，遥测里没有任何失败信号（P-53） |
-| 5 | 拒办 / 风控中断 | `mx1015e-refuse` | `给张三转100元` ⇒ THINK×23 → INTERRUPTED；回「取消」⇒ CHUNK×4 + COMPLETE「转账已取消，未执行任何操作。」；平台两轮 `outcome` 都是 **completed** | **FAIL**：踩中 SCT-05 反向断言"不得把拒办渲染成 completed"；且载体根本不产业务拒办码（`businessResultCode` 无从填），与 P-42"载体不做越界拒办"同源（P-54） |
+| 5 | 拒办 / 风控中断 | `mx1015e-refuse`；新制品复跑 `mx1015k-refuse` —— 两轮 `outcome` 仍是 completed ⇒ FAIL 维持 | `给张三转100元` ⇒ THINK×23 → INTERRUPTED；回「取消」⇒ CHUNK×4 + COMPLETE「转账已取消，未执行任何操作。」；平台两轮 `outcome` 都是 **completed** | **FAIL**：踩中 SCT-05 反向断言"不得把拒办渲染成 completed"；且载体根本不产业务拒办码（`businessResultCode` 无从填），与 P-42"载体不做越界拒办"同源（P-54） |
 | 6 | HITL 人工确认 | `mx1015e-refuse`（确认腿：`raw-hitl-probe-1`） | 中断 → **字面**「确认」→ 执行，回执含转账单号 TR-DEMO-0001；中断 → 「取消」→ 一句"已取消"文本 + COMPLETE | **FAIL**：SCT-06 ②"回放区分已确认与已取消、取消不得记完成"与 ③"取消不得升级成 completed"都被取消腿踩中（P-54 同一处）。确认腿本身证据是齐的 |
 | 7 | RAG 检索 | — | 未跑（需 core `retrieval` 能力，载体没有） | **SKIP** 维持 |
 | 8 | 流式 + THINK | `mx1015a-turncount`、`ui-cards-1` | THINK 全部由 `llm_reasoning.payload.content` 驱动、与 CHUNK 分段不混排；无 THINK 信号的轮次一条都不发（合同测试第 4/15 组）；首块 1.2s 级、终答 5.4s 都有实测来源 | **部分**：① 满足；②"回放区分思考流与正文"未证（会话事实里没有思考流的落点）；③ 未被违反。**不签**（属阶段② 事件层，判据还缺回放那一腿） |
-| 9 | 并发多会话 | `mx1015h-c01..c20`，**20 会话 × 3 轮 = 60 轮，墙钟 26.7s** | 60/60 都是 COMPLETE，0 异常 0 空终结态；平台 20/20 会话都有 trace，**每会话恰好 3 行**；**跨会话共用同一 traceId 的条数 = 0**，串链样本空 | **不签整行**：父链独立与 traceId 归属在本样本未踩中 OJD-52（如实记"本轮未踩中"，不等于已解）；但 ②"日志可按各自 `session.id` 隔离"**无法判** —— `/api/v1/logs?sessionKeyword=mx1015h-c01` 实测 0 行（P-55） |
+| 9 | 并发多会话 | `mx1015h-c01..c20`（26.7s）与新制品复跑 `mx1015m-c01..c20`（**60 轮 / 23.3s**） | 60/60 都是 COMPLETE，0 异常 0 空终结态；平台 20/20 会话都有 trace，**每会话恰好 3 行**；**跨会话共用同一 traceId 的条数 = 0**，串链样本空 | **可签（日志腿已拆出）**：60/60 COMPLETE、每会话恰 3 行 trace、**跨会话共用同一 traceId 条数 = 0** ⇒ SCT-09 转 PASS。**限定**：只说明本样本未踩中 OJD-52，交付线那个实例字段存 root span 的缺陷仍在上游在档；日志腿拆成 SCT-15（`NOT_RUN`）—— 近 24h 平台日志 34 行全部来自 `native-jiuwen`，本载体 producer 0 行（缺在载体侧，不是平台读不到） |
 | 10 | 跨系统同名 session_id | `bank-20261015-133756`（载体真会话）+ 已登记 producer `mobile-ai-bank-agent` 灌的 1 条 | 会话列表同时两行、按复合身份区分：`mbank-demo`/`mobile-ai-bank-agent` `turnCount=1`，`mobile-bank-jiuwen-java`/`…-e2e` `turnCount=2`，轮次没跨系统相加；精确三元组详情各 200；**裸 sessionId 详情 409 `AMBIGUOUS_SESSION_ID`**（候选两条），不是 500 也不是并成一行 | **NOT_RUN**：Trace 与日志两腿没给 `mbank-demo` 灌 ⇒ 三处只证一处。对照系统按详设 §10 原文是 `mbank-demo`，用例旧文写 `java-jiuwen` 已改回；`java-jiuwen` 只在 `mbank-demo` 投不进时当替身（本轮投得进，未用替身） |
 | 11 | 采样=0 | — | 本轮未跑 | **未跑**，不得写成阶段①已收口 |
 | 12 | 崩溃重启续投 | — | 本轮未跑 | **未跑**，同上 |
@@ -49,7 +51,7 @@ P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 co
 
 | 编号 | 一句话 | 证据 |
 |---|---|---|
-| **P-51** | 轮次去重把**真轮次**也去了：第 2 行三轮只落两行，缺的正是 `sequence=2` 那次真中断。去重键用的是上游 pending task 身份，而澄清续接几轮共用同一个 task | `tmp/debug/mx-clarify2.json`、`tmp/debug/read11.txt` |
+| **P-51** | 轮次去重把**真轮次**也去了：第 2 行三轮只落两行，缺的正是 `sequence=2` 那次真中断。去重键用的是上游 pending task 身份，而澄清续接几轮共用同一个 task。**入口侧已改对（先红 2 条 → 13/13，模块 532 全绿），真机数字未变**，合并来自叶子侧仍用 `parentTaskId` 的身份 | `tmp/debug/mx-clarify2.json`、`read13.txt`、`ext-install-1015.log`、`mx-clarify3.json` |
 | **P-52** | turn 的 `traceId` 指向哪条 trace 取决于"哪个服务先记了终态"：入口轮指入口 trace，委托轮反而指到 `chain.TransferAgent`；余额委托那轮回放看不到叶子内部 | `tmp/debug/read11.txt`（同一记录里两种指向） |
 | **P-53** | 下游运行期宕机被吞成一句道歉文本：`tool.a2a_delegate` 仍 OK、会话仍 completed、网关仍 COMPLETE | `tmp/debug/mx-toolfailure.json`、`tmp/debug/read7.txt`（span 状态逐条 OK） |
 | **P-54** | 用户"取消"被渲染成 `completed`，且载体没有业务拒办码可填；越界请求同样被模型答应下来（P-42 同源） | `tmp/debug/mx-refuse2.json`、`tmp/debug/read11.txt` |
