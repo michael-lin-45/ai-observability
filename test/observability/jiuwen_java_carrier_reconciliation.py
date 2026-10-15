@@ -231,12 +231,36 @@ def collect(opener, jar, base, session_id, service_names=(), expect_system=False
          "producer": s.get("producer"), "turnCount": s.get("turnCount")}
         for s in sessions if session_id and session_id in (s.get("sessionId") or "")]
 
+    # ★ 参数名的实测更正（10-16，写在详设 §13-P-86）：在跑的那台实例上
+    # **`sessionKeyword` 被静默忽略**（带它和不带它 total 都是 1295），而 **`sessionId=` 才真进谓词**
+    # （真在库里的会话数到 3 行、载体会话 0 行）。以前这里用 sessionKeyword，
+    # 拿到的是"全库第一页"，日志腿无论有没有数据都看不出来 —— 属于工具自己造的假象。
+    # 所以：以 `sessionId` 为准，同时把 keyword 形态与**无过滤基线**一起查，
+    # 三个 total 都进证据；applied_filters 不回显也要留痕。
     status, raw = call(opener, jar, "GET",
-                       base + "/api/v1/logs?page=0&size=50&sessionKeyword="
+                       base + "/api/v1/logs?page=0&size=50&sessionId="
                        + urllib.parse.quote(session_id or ""))
     logs = unwrap(raw)
     out["log_list_status"] = status
     out["log_rows"] = (logs.get("content") or [])[:5] if isinstance(logs, dict) else []
+    out["log_total_by_session_id"] = logs.get("totalElements") if isinstance(logs, dict) else None
+    out["log_applied_filters"] = logs.get("appliedFilters") if isinstance(logs, dict) else None
+    status2, raw2 = call(opener, jar, "GET",
+                         base + "/api/v1/logs?page=0&size=50&sessionKeyword="
+                         + urllib.parse.quote(session_id or ""))
+    logs2 = unwrap(raw2)
+    out["log_total_by_session_keyword"] = (logs2.get('totalElements')
+                                           if isinstance(logs2, dict) else None)
+    # 判据要能咬人：`is_noop` 必须和**不带任何会话参数的基线**比，不能拿两个都可能是 0 的值互比
+    # （载体会话两种参数都返 0 行，若只比这两个会把"没数据"记成"参数空转"）。
+    status3, raw3 = call(opener, jar, "GET", base + "/api/v1/logs?page=0&size=50")
+    logs3 = unwrap(raw3)
+    out["log_total_unfiltered"] = logs3.get("totalElements") if isinstance(logs3, dict) else None
+    out["log_keyword_is_noop"] = (
+        out["log_total_by_session_keyword"] == out["log_total_unfiltered"])
+    out["log_session_id_filters"] = (
+        (out["log_total_by_session_id"] or 0) < (out["log_total_unfiltered"] or 0)
+        if out["log_total_unfiltered"] is not None else None)
 
     # 预登记一级的辅助到达证据。★ 实测**不可当唯一判据**（详设 §13-P-30）：
     # span-stats 的根 span 样本只取"近 7 天前 100 条"，本机 7 天内有 15103 条根 span 在刷，

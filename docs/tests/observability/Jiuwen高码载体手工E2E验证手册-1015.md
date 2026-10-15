@@ -178,6 +178,8 @@ python -X utf8 test/observability/otlp_slow_body_probe.py --connections 3 \n    
 # --chunk-interval-sec 0 表示"只挂不滴"，用来分辨服务端到底是到点回话还是收到字节才回话
 ```
 
+* 查日志别只信一个参数名，判"参数空转"必须拿**不带任何会话参数的基线**去比。10-16 实测：`/api/v1/logs` 的 `sessionKeyword` 在跑的那台实例上是**静默空转**（基线 1295、带 keyword 还是 1295），真进谓词的是 `sessionId=`（同一条载体会话数到 0，而库里真有的会话数到 3）；且这几种查法 `appliedFilters` 全回 null。注意**两种参数都返 0 行只说明"没数据"，不能据此说参数空转**——载体会话就是这个形状。所以：要证"有没有日志"走 H2 只读 SQL 按 `service_name` 分组数；要证"筛没筛"就三个 total（基线、keyword、sessionId）一起比（对账工具已把 `log_total_unfiltered`、`log_keyword_is_noop`、`log_session_id_filters` 记进输出）。出处见详设 §13-P-86。
+
 ## 5. 想直接看数据、不挑 system
 
 ```
