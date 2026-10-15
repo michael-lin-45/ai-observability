@@ -600,12 +600,19 @@ def negative_controls(schema, type_full: str, raw: bytes, keep: Path) -> list[di
     # 1) 截断：切掉尾部 40%
     truncated = raw[:int(len(raw) * 0.6)]
     (keep / "fixture-truncated.bin").write_bytes(truncated)
+    baseline = to_canonical(schema, type_full, decode_message(schema, type_full, raw))
     try:
-        decode_message(schema, type_full, truncated)
-        rows.append({"夹具": "截断", "期望": "解码失败或结果与原文不等",
-                     "实测": "解出来了且与原文相等", "咬住了": False})
+        decoded_trunc = to_canonical(schema, type_full, decode_message(schema, type_full, truncated))
+        same = not diff(baseline, decoded_trunc)
+        # 10-16 的自我更正：这一格的"实测"以前是我手写的一句"解出来了且与原文相等"，
+        # 而真实比较从没做过 —— 变异检查跑下来才发现：不抛错是真的，"与原文相等"是我编的。
+        # 现在两个事实分开算、分开报。
+        rows.append({"夹具": "截断", "期望": "解码失败，或结果与原文不同（不得半写）",
+                     "实测": "没抛错，解成了一段可解析的前缀；与原文%s"
+                             % ("完全相等（更危险）" if same else "不同（但接收端仍会当合法报文收下）"),
+                     "咬住了": not same})
     except Exception as exc:
-        rows.append({"夹具": "截断", "期望": "解码失败或结果与原文不等",
+        rows.append({"夹具": "截断", "期望": "解码失败，或结果与原文不同（不得半写）",
                      "实测": "解码抛错 %s: %s" % (type(exc).__name__, str(exc)[:80]),
                      "咬住了": True})
     # 2) 改一个字节（落在中间的名字区）

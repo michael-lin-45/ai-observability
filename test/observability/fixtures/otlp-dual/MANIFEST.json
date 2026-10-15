@@ -5,7 +5,7 @@
     "proto_jar_sha256": "03bab813f054fd931f9ccc9bf63e199b8ba33c91f661787f99a916a50a26eb32",
     "collector_binary": "observability/otelcol-contrib.exe（版本实测 0.156.0）",
     "collector_sha256": "51f01a0354ea27872166b99836ec13c939f57da8ea3c9bd93b7460e5903709a2",
-    "generated_utc": "2026-10-15T20:24:58Z"
+    "generated_utc": "2026-10-15T20:56:23Z"
   },
   "sha256_of_files": {
     "input/logs.otlp.json": "7bd2ac6daca1e90ebdf71872730bd1182f70a41481c767d0d4007ddbb7552c59",
@@ -149,7 +149,7 @@
   "negative_controls": [
     {
       "夹具": "截断",
-      "期望": "解码失败或结果与原文不等",
+      "期望": "解码失败，或结果与原文不同（不得半写）",
       "实测": "解码抛错 ValueError: 报文截断：声明长度 849，剩余只有 508 字节",
       "咬住了": true
     },
@@ -183,7 +183,7 @@
       "填充字节每 span": 6000,
       "ingress_http": 200,
       "入库": "否（超 2 MiB 只留 tmp，复跑 --size-fixtures 即得）",
-      "tmp 路径": "debug\\otlp-dual-15\\size-over-byte-limit.otlp.pb",
+      "tmp 路径": "debug\\otlp-dual-16\\size-over-byte-limit.otlp.pb",
       "protobuf_bytes": 9157563,
       "protobuf_sha256": "f57e9f0a4b25dfd6",
       "MiB": 8.733

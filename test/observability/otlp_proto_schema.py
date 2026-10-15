@@ -405,7 +405,8 @@ def _canon_msg(value, type_full: str, schema: Schema, label: str):
 
 
 def camel_to_snake(name: str) -> str:
-    return re.sub(r"([A-Z])", r"_\1", name).lower()
+    # 大写首字母也要能归（"Key" 不能变成 "_key"）：10-16 的回归测试抓到过这个形状
+    return re.sub(r"([A-Z])", r"_\1", name).lower().lstrip("_")
 
 
 def json_to_canonical(schema: Schema, type_full: str, node, notes: list | None = None,
