@@ -10,7 +10,8 @@
 第 10 行跨系统同名 session_id —— 10-16 补齐 Trace 腿后整行签，见 §3.2，对照半边是灌入的探针数据）、
 **5 行判 FAIL**（第 4、5、6 行 —— 都踩在用例自己写的反向断言上；第 4 行 10-16 按授权落了第一刀，真机仍 FAIL，根因改判到内核，见 §3.1；第 11、12 行是 10-16 新跑的，各撞上一条载体级缺陷，见 §3.3）、
 **4 行有真机证据但被具体缺陷挡住**（第 1、2、3、8 行）、
-**3 行本轮没跑**（第 13、14 行未跑，第 7 行是 `SKIP`）。
+**1 行实测前提缺失**（第 13 行：本载体 0 条 span 带图运行身份，对照 `mbank-demo` 4238 / `native-jiuwen` 117 ⇒ GRF 组在载体侧无法开工，见 §3.5 与 79 §13-P-70）、
+**1 行本轮没跑**（第 14 行，要改 `mobile-ai-bank-ui`，本批不动那个仓；第 7 行是 `SKIP`）。
 **轮次身份已在入口这一侧改对并被单测证明**（79 §13-P-56：该类 13/13、整模块 532 跑 0 失败、m2 制品 364333 字节 / 21:06），但真机数字没变 —— 吃掉轮次的是叶子侧仍按 `runtime.parentTaskId` 记的那条身份，改它要动并行会话未提交的文件，本轮按"只动这一处、别覆盖对方在制品"的要求没有动。
 
 挡签的新缺陷四条：**P-51 轮次去重去了真轮、P-52 turn 指向哪条 trace 不确定、
@@ -49,7 +50,7 @@ P-53 下游宕机被吞成一句道歉文本、P-54 取消/拒办被渲染成 co
 | 10 | 跨系统同名 session_id | `bank-20261015-133756`（会话腿）→ **`row10-20261016-a`**（补齐 Trace 腿，见 §3.2） | 会话列表同时两行、按复合身份区分：`mbank-demo`/`mobile-ai-bank-agent` `turnCount=1`，`mobile-bank-jiuwen-java`/`…-e2e` `turnCount=2`，轮次没跨系统相加；精确三元组详情各 200；**裸 sessionId 详情 409 `AMBIGUOUS_SESSION_ID`**（候选两条），不是 500 也不是并成一行。10-16 补：同一裸 id 的 trace 列表 4 行（载体真跑 3 + 对照灌入 1）、逐行 systemKey、traceId 不相交、turn 不跨系统指 trace | **PASS**（10-16，判据①②③满足；判据②的"日志"一腿已拆到 SCT-15 单独挂 `NOT_RUN`，不由本行抵掉）。对照半边是按已登记 producer 灌入的**探针数据**、不是 `mbank-demo` 业务真跑，本行只证归属隔离。对照系统按详设 §10 原文是 `mbank-demo`，用例旧文写 `java-jiuwen` 已改回；`java-jiuwen` 只在 `mbank-demo` 投不进时当替身（本轮投得进，未用替身） |
 | 11 | 采样=0 | `row11-20261016-sampling`（采样 0）与对照 `row11b-20261016-sampling`（采样 1） | 入口侧确实归零（对照轮入口有 4 条 trace，span 数 3/2/9/2），**叶子侧仍 3 条 trace × 5 span**（`chain.BalanceAgent` / `http.request` / `llm.qwen3.8-27b` / `tool.query_balance`，OK 12 + UNSET 3）；会话 `turnCount=3`、每轮恰一条终态、`totalDurationMs=24020` 是真值、`tokenSource=WAITING_SOURCE`、假 0 字段清单为空 | **FAIL**：判据①"无 span 入库"不成立 —— `openjiuwen.service.otel.sample-rate` 不是载体进程里的唯一采样器（79 §13-P-66；命令行核实入口与叶子都拿到了 0）。反向那半（不得渲染成 0 会话/0 延迟）**未被违反**，但前置"Trace 侧为空"在整载体上造不出来 ⇒ EVT-14 只能记"无法评估"，不算验过 |
 | 12 | 崩溃重启续投 | `row12-20261016-a`：入口带死端点 `-BackendPort 18999` + 固定 `-OutboxDir` 打 2 轮 ⇒ `Stop-Process` 模拟崩溃 ⇒ 用**同一份库** + 真端口 9090 起回 | 崩溃前 outbox 4 行 `PENDING`（`attempt` 6-7、`last_error=INVALID_INGEST_ACK`）；重启后 4 行全部离开 PENDING、`attempt` 涨到 9，**2 条 SENT、2 条 `DEAD`（`HTTP_409`）**；`seq 连续无洞`、`event_id 无重复`、平台没有重复轮 | **FAIL**：续投机制本身成立（换进程用同一份库确实接着投），但"seq 守恒、事实不丢"不成立 —— 入口的 seq 1/2 与**叶子**写同一个 (producer, session_id) 的唯一键相撞，重试到上限被判 DEAD 永久丢弃（79 §13-P-67）。同一晚对照轮里叶子侧 seq 1/2/3 也全 DEAD ⇒ **正常轮次也在丢终态事件**，不只是崩溃场景。三条出路（每服务一个 producer / 入口单点记终态 / 平台改幂等合并键）待批复 |
-| 13 | 多意图编排 + 图定义 | — | 未跑（载体不产 `graph.definition`） | **未跑** |
+| 13 | 多意图编排 + 图定义 | 只读 SQL + 8 条 trace 详情复核（`evt11-20261016` 那批） | 本载体**没有任何 span 带图运行身份**：按系统数 `graph.run.id` —— `mbank-demo` 4238、`native-jiuwen` 117、`scope-a`/`scope-b` 各 10，`mobile-bank-jiuwen-java` **0**；抽样的 8 条本载体 trace 里 `graphDefinition` 为空、`graphId`/`graphRunId`/`nodeId` 全 null | **前提缺失，不能签**（79 §13-P-70）：不是"还没跑"，也不是平台没说明原因 —— 无图运行身份时平台按代码就是不设 `graphDefinitionUnavailableReason`（`TraceQueryService:742` 直接 return）。缺口在载体侧（上游入口是 DeepAgent/意图路由，本来不导出图定义）。GRF-01/03/05/10 因此无法开工；只剩 GRF-02 的反向那半可证，且它要浏览器截图 |
 | 14 | 业务漏斗埋点 | — | 未跑（要改 `mobile-ai-bank-ui`，本批按主人要求不动那个仓） | **未跑** |
 
 ## 3. 本记录挡下来的五个新缺陷
@@ -143,6 +144,31 @@ P-53 与 P-54 是同一类问题的两面：**失败与非完成态必须落成�
 配套工具入库：`test/observability/jiuwen_java_carrier_evt11_turn_reconciliation.py`
 （三通道对账；`--skip-turns` 只重读；事实行数走 `org.h2.tools.Shell` 只读 SQL，平台没有事件级读路径）。
 证据 `tmp/test/jiuwen-matrix/1016-evt11.json`。
+
+## 3.5 10-16 复核第 13 行：是前提缺失，不是"还没跑"
+
+只读 SQL 按系统数带 `graph.run.id` 的 span：
+
+| 系统 | 带图运行身份的 span 数 |
+|---|---|
+| `mbank-demo` | 4238 |
+| `native-jiuwen` | 117 |
+| `scope-a` / `scope-b` | 各 10 |
+| **`mobile-bank-jiuwen-java`（本载体）** | **0** |
+
+抽 8 条本载体 trace 的详情复核一致：`graphDefinition` 为空、每条 span 的 `graphId`/`graphRunId`/`nodeId` 全 null。
+两点要说清（免得下一轮误记成缺陷）：
+
+* 平台在这种链路上**不设** `graphDefinitionUnavailableReason` 是代码路径决定的
+  （`TraceQueryService:742`：拿不到 binding/execution 仓库或系统键时直接 return）⇒ "reason 为 null"**不是缺陷**，
+  别写成"平台没说明原因"。
+* 缺口在载体侧：上游 bank demo 的入口是 DeepAgent/意图路由链路，本来就不导出图定义。
+  所以 GRF-01/03/05/10 在本载体上**无法开工**（判据要真定义、要不少于 2 个顶层 GRAPH_RUN）；
+  唯一还能证的是 **GRF-02 的反向那半**（无定义时不得由 span 瀑布顺序反推业务路径、不得画回退链），
+  而它要浏览器截图 —— 等主人在 8765 点一下运行视图，或授权我用浏览器登录（需要口令）。
+
+顺带把 P-69 钉牢：`cascade.turn_index` 在**整个库里 0 命中**（所有系统都没有）⇒
+"由 span 派生的轮数"这一路当前在平台上根本没有数据源，不是本载体特例。要么补数据源，要么改判据换源并明示，两条都不由本层自定。
 
 ## 4. 复跑
 

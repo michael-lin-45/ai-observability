@@ -99,7 +99,7 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 | GRF-07 | P1 | 定义正文超过 8192 字符（阈值取 `GraphDefinitionRegistry.java:30` 的 `MAX_DEFINITION_CHARS`，实测该常量为 8192） | 导出、入库、回读 | 不写带截断标记的半截 JSON，不把截断文本当可解析定义；全文按内容哈希可取回 | 反向 | 自动化 | NOT_RUN |
 | GRF-08 | P0 | **先灌数**：`mobile-bank-jiuwen-java` 与 `java-jiuwen` 各登记一份**同名** graph id、内容不同的定义 | 在甲系统详情请求路径 | 只使用当前系统那份定义；**反向**：不得跨系统取同名定义、不得按 latest 猜版本 | 反向 | 自动化 | NOT_RUN |
 | GRF-09 | P1 | 定义含 6 个节点，执行记录只覆盖其中 4 个 | 打开动态路径 | 缺记录的 2 个节点标"未知"；**反向**：不得标"未执行"，不得由定义推定执行完整性 | 缺数不伪装 | 自动化 | NOT_RUN |
-| GRF-10 | P1 | 真实多意图编排链路（需支持 tool-call 的模型） | 载体真实跑一次多意图，产生不少于 2 个顶层 GRAPH_RUN | 页面复合布局成立且判定与 GRF-03 夹具同源；**反向**：不得用夹具绿灯代签载体真实链路 | 正向 | 手工 | NOT_RUN |
+| GRF-10 | P1 | 真实多意图编排链路（需支持 tool-call 的模型）（2026-10-16 实测前置不满足：本载体 0 条 span 带 `graph.run.id`，对照 `mbank-demo` 4238、`native-jiuwen` 117 ⇒ 顶层 GRAPH_RUN 一个都产不出，79 §13-P-70）| 载体真实跑一次多意图，产生不少于 2 个顶层 GRAPH_RUN | 页面复合布局成立且判定与 GRF-03 夹具同源；**反向**：不得用夹具绿灯代签载体真实链路 | 正向 | 手工 | NOT_RUN |
 
 ## 五、场景矩阵 14 行 + 拆出的日志腿 1 行（SCT，15 条；前 14 条与计划 §6 逐行对齐，SCT-15 是从 SCT-01/04/09/10 拆出来的独立判据，不对应矩阵行）
 
