@@ -20,6 +20,7 @@ python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py \
 ## 0. 结论先说
 
 **阶段② 的"事件契约 + 卡片直发"已做完并验到**真载体在线**那一层，只剩浏览器渲染没做。**
+本轮另两件事：给上游 FEAT-020 的**多候选消歧**补了适配层合同（`EVT-05` 真机腿仍等 demo 子树升级，见 §5.1），并把自己写过的一条**假绿流式判据**纠掉（见 §5.2）。
 
 | 验证层次 | 输入 | 本轮状态 | 说明 |
 |---|---|---|---|
@@ -98,6 +99,43 @@ N 不是写死的：`first_visible_frame_index()` 用翻译层自己算"第几�
 3. 文档：详设 §13 新增 **P-87**（含边界如实说明）、§14 的 Q7/Q9/Q10 修正 + 新挂 **Q11**；
    手册 §0 第 1 条与 §6 表格同步更正（"入口委托轮没卡"今后按缺陷看，不再是边界），
    并补了"网关三条可离线复跑的判据"命令；`FE-06` 单元里记上接口级升级与 HTTP 腿。
+
+## 5. 消歧（EVT-05）：适配层已就绪，真机腿仍等升级 —— 外加一条流式判据的假绿自纠
+
+### 5.1 本轮新做的合同（`jiuwen_java_bank_chat_gateway_test.py` 第 16 组，先红后绿）
+
+上游 `origin/common@ae30d76b4` 把"多候选消歧"的候选放在 **dict 形态的 `questions`** 里
+（`IntentConfirmationHandler.java:225-243`：`[{question, confirmationId, candidates:[{intentId, description}]}]`）。
+我方网关原先只认字符串项，实测喂这块得到的是 `INTERRUPTED` + 无卡 + 无 `candidateIntents`
+⇒ 真消歧到前端只会剩文案。现在按**结构**分流（不看 `_interrupt_kind`，因为 FEAT-020 与护栏追问同为 `ask_user`）：
+发 `DISAMBIGUATION` + `terminal=true` + `candidateIntents=`**上游 intentId**、
+option 卡 `label=description`、`value=intentId`（上游只认编号 / 完整 intentId / 中文编号，
+把描述文案点回去会被判"无效自然语言"再追问一次）。反向钉住三条：单候选不发消歧、
+`candidates` 缺失或为空不得造卡、字符串形态仍走老规则。
+**改代码前该组红 7 条，改完绿；回放 6 组与 HTTP 腿 5 组仍绿。**
+
+`EVT-05` 仍 `NOT_RUN`：本组只是适配层合同，**真机那一轮要等 demo 子树升级**（详设 `79 §13-P-88`、Q12）。
+另记前端一处实测：`mobile-ai-bank-ui/src/components/QuestionCard.tsx:28` 调 `buildQuestionCards(question)`
+**没传第二参 `serverOptions`**，而 `richParse.ts:825-836` 的"后端候选优先"分支就靠那个参数
+⇒ 我方就算发了 `candidateIntents`，追问卡这条路上它仍不生效（走 `event.cards` 才直接被采用，见 `useChat.ts:473-482`）。
+属前端域，本批不动那个仓。
+
+### 5.2 一条流式判据差点做成假绿（方法教训，同 `P-83`）
+
+HTTP 腿第 3 组要证"网关边读边发"。第一版的写法是：用 `translate_stream(chunks[:i])` **非空**来算
+"上游第几帧才该有第一个可发事件"，然后把假上游的睡眠插在那一帧之后。
+实测它算出 `n=1` —— 因为 `translate_stream` 在流末尾还会跑 `finish()`，
+只喂一帧 `task_output`（网关对它什么都不发）也会因"整轮没正文"拿到一条 **ERROR** ⇒ 非空。
+睡眠于是插在"根本没有可发内容"的那帧后面，客户端首帧**稳定等于睡眠结束**（`t=3.00s`），
+这条判据看着绿其实什么都没测。
+改成用 `_Translator.feed()`（"这一帧本身能不能发出东西"）算 `n` ⇒ 夹具上得 `n=2`，
+再配一条 `n > 1` 的守卫防它退回假象。
+另外窗口从 1.2s 提到 3.0s、断言改成"首帧不晚于窗口起点 + 1/3 时长"：
+1.2s 时实测过首帧落在 `sleep_ended` 之后 15ms 的边界翻红（同一份件重跑就绿），
+余量是按"缓冲版会把首帧推到窗口末端之后"这个秒级差距定的，不是把判据放宽到永远绿。
+**变异检查仍保留**：运行时把 `stream_events` 换成整段缓冲版，第 3 组必须破 —— 实测破。
+连跑三次退出码全 0。
+
 
 ## 4. 手工步骤、已实跑的在线腿，与仍未验证清单
 
