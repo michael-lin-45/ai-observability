@@ -1,0 +1,126 @@
+# 阶段② 实跑记录（1016）
+
+配套：详设 `docs/specs/observability/design/79-Jiuwen高码银行业务验收载体-开发详细设计-1014.md`
+（§7 事件契约与 protobuf 线、§13 台账 P-37/P-38/P-41/P-47/P-48/P-86/P-87）、测试方案与用例
+`…-测试方案-1014.md` / `…-测试用例-1014.md`、手工验证手册 `Jiuwen高码载体手工E2E验证手册-1015.md`、
+阶段① 的对应件 `Jiuwen高码载体阶段①实跑记录-1015.md`。
+
+复跑工具（都只依赖标准库、都不需要载体在跑）：
+
+```
+python -X utf8 test/observability/jiuwen_java_bank_chat_gateway_test.py   # 翻译规则合同
+python -X utf8 test/observability/jiuwen_gateway_upstream_replay_test.py  # 真上游 SSE 录制回放
+python -X utf8 test/observability/jiuwen_gateway_http_e2e_test.py         # HTTP 腿 + 真流式
+```
+
+## 0. 结论先说
+
+**阶段② 的"事件契约 + 卡片直发"这两刀已做完并分三层验到，但浏览器那一层仍然没做。**
+
+| 验证层次 | 输入 | 本轮状态 | 说明 |
+|---|---|---|---|
+| 纯函数翻译规则（合成 dict） | 手写 `QueryChunk` | **PASS**（15 组，退出码 0） | 六类终结态、入站空正文守卫、增量不翻倍、真流式时序 |
+| 纯函数翻译规则（**真上游录制件**） | 载体两轮的原始 SSE 块 | **PASS**（6 组，退出码 0） | 本轮新增。含反控制：删掉结构源必须不出卡 |
+| HTTP 腿（真 socket） | 同一份录制件 | **PASS**（5 组，退出码 0） | 本轮新增。含真流式判据 + 缓冲版变异检查 |
+| **真载体 + 网关在线**（curl 一把 SSE） | 跑着的 18200/18201 | **未做** | 见 §4 手工步骤（本轮载体与网关的在线进程都不在跑，不拿离线件冒充） |
+| **业务前端浏览器渲染** | `mobile-ai-bank-ui` | **未做** | `FE-06` 页面渲染腿、`FE-04` 徽标、第 14 行都压在这上面，要主人点一次 |
+
+本轮最大的一条不是"多做完了什么"，而是**一条被写错的边界翻了案**（详设 §13-P-87）：
+此前认定"入口 `intent-bank-router` 那条路没有结构化卡片源，所以入口轮不出卡是上游边界"，
+实测**错** —— 入口一直在转发叶子的结构化 `tool_output`，只是形状是
+`{'content': <叶子 QueryChunk>, 'metadata': {'agentEvent': {'type': 'output'}}}`（**顶层没有 `type`**），
+网关按顶层键分派的读取层整批看不见。 ⇒ "上游没给"其实是"我方没认"。
+
+## 1. 夹具与环境（判据输入的真值来源）
+
+| 夹具 | 载体运行 stamp | 场景 | 数据块数（文件行数） | 关键字节 |
+|---|---|---|---|---|
+| `test/observability/fixtures/jiuwen-upstream-streams/leaf-direct-balance.jsonl` | `20261016-052027` | 叶子直连（runner `-Only balance-agent`） | 144 块（文件 146 行） | 顶层 `tool_output.payload.content` = dict（`balance` 12800.5）；顶层块分布：`task_output` 1、`llm_reasoning` 133、`llm_output` 8、`tool_output` 1、`answer` 1；**无转发件** |
+| `…/entry-delegated-balance.jsonl` | `20261016-053910` | 入口 → a2a 委托叶子（模型 `qwen3.7-flash`） | 408 块（文件 410 行） | 顶层 `type` 为空的**入口转发块 303 个**（其中 `agentEvent.type=output` 的 299 个），转发件里 `tool_output` 1、`llm_reasoning` 142、`llm_usage` 146、`llm_output` 8、`task_output` 1；顶层自有块：`task_output` 2、`llm_reasoning` 90、`llm_output` 10、`tool_output` 1（委托回执）、`controller_output` 1、`answer` 1 |
+
+- 抽取规则（写在两份夹具首行注释里）：**唯一改动 = 丢掉顶层 `llm_usage`**（翻译层从不消费它），其余按原顺序原样保留。
+- `.gitattributes` 已加 `…/jiuwen-upstream-streams/*.jsonl text eol=lf`：本仓 `core.autocrlf=true`，
+  缺这条时 checkout 会把夹具写成 CRLF，"这份夹具就是当时那批字节"的口径会失配。
+- 凭据/IP 扫描：新夹具与新工具 `secret_scan.py` 命中 **0** 处。
+
+## 2. 逐组实跑判定
+
+### 2.1 录制回放（`jiuwen_gateway_upstream_replay_test.py`，6 组，退出码 0）
+
+| 组 | 判据 | 结果 |
+|---|---|---|
+| 1 | 叶子直连：`COMPLETE` 带 `account` 卡、`source` 恒 `server`、`total=12,800.50`（取自结构量）、正文与上游全文一致 | **PASS** |
+| 2 | 入口委托：必须出**同一张**卡（结构源在转发件里） | **PASS**（改代码前这里是红的） |
+| 3 | 正文不得因认转发件而被发两遍；`THINK` 条数必须等于顶层 `llm_reasoning` 条数 | **PASS** |
+| 4 | 反控制：删掉转发件里的 `tool_output` ⇒ 必须不出卡，且正文一字不变 | **PASS** |
+| 5 | 反控制：转发件 `content` 换成自然语言 ⇒ 必须不出卡（I-4 不从文案反推结构） | **PASS** |
+| 6 | 确定性：同一份录制件两次翻译逐字相同 | **PASS** |
+
+**先红后绿记录**：实现前跑该测试，红 2 条（第 2 组"入口不出卡"、卡上余额为 `None`）；
+加 `_forwarded_tool_output()` 后转绿。**变异检查**：运行时把该函数摘掉，卡立刻变 `None` 而正文不变
+⇒ 第 2 组断言真的依赖这半代码，不是夹具自证。
+
+### 2.2 HTTP 腿（`jiuwen_gateway_http_e2e_test.py`，5 组，退出码 0）
+
+| 组 | 判据 | 结果 |
+|---|---|---|
+| 1 | 真 socket：帧帧合法 JSON（嵌套转发件最容易在此断帧）；`Content-Type` 是 SSE；一个终结态 `COMPLETE` 且带 `source=server` 的 `account` 卡（`12,800.50`）；逐字增量帧不得带卡；以 `[DONE]` 收尾 | **PASS** |
+| 2 | 差分：删结构源后走 HTTP 也必须不出卡，正文不得变 | **PASS** |
+| 3 | **真流式**：上游发到第 N 帧后睡 1.2s，客户端首帧必须落在睡眠窗口内 | **PASS** |
+| 3′ | 同一判据的**变异检查**：把 `stream_events` 换成"整段缓冲版"（P-38 那个旧缺陷形状），断言必须破 | **按预期破**（缓冲版首帧晚于睡眠结束）⇒ 第 3 组不是空转断言 |
+| 4 | 上游不可达：只发 1 条 `ERROR`、`outcomeReason=UPSTREAM_ERROR`、仍以 `[DONE]` 收尾，绝不补 `COMPLETE` | **PASS** |
+| 5 | 入站空正文：就地 `ERROR`，且**上游收到 0 帧**（不拿坏请求去打上游） | **PASS** |
+
+N 不是写死的：`first_visible_frame_index()` 用翻译层自己算"第几帧才有可发事件"。
+**这里有一次自纠**：第一版我把睡眠插在"上游第 1 帧之后"，而夹具第 1 帧是 `task_output`、
+网关对它什么都不发 ⇒ 客户端首帧必然晚于睡眠结束，判据会**假红**。
+
+### 2.3 回归面
+
+`jiuwen_java_bank_chat_gateway_test.py` 15 组仍绿；`otlp_proto_schema_test.py` 35 项仍绿；
+`scripts/observability/table_pipe_audit.py` 退出码 0（真缺陷 0）；
+`test/observability/secret_scan.py` 对新增文件命中 0。
+**用例基数与判定未变**（实测 94 条：PASS 26 / FAIL 6 / NOT_RUN 61 / SKIP 1，按状态列首词逐行数出）——
+阶段② 这三层是接口级证据，`FE-06` 要浏览器腿才能转 PASS，故保持 `NOT_RUN`。
+
+## 3. 本轮改动清单（全在 `adapter/`，`upstream/` 一个字节没改）
+
+1. `demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py`：
+   新增 `_forwarded_tool_output()`，`_Translator.feed` 认入口转发件里的 `tool_output`，**只用来出卡**；
+   转发件里的 `llm_output` / `llm_reasoning` 一律不吃（实测与顶层同句重复）。
+   顺带把 `Handler.cards_fn` 上那句过期注释改对：`cards_fn` 保持 `None` 是刻意的
+   （它是"从正文猜卡"的钩子，本层禁止按措辞反推结构）。
+2. 两份录制夹具 + 两个新测试 + 夹具行尾规则（`.gitattributes`）。
+3. 文档：详设 §13 新增 **P-87**（含边界如实说明）、§14 的 Q7/Q9/Q10 修正 + 新挂 **Q11**；
+   手册 §0 第 1 条与 §6 表格同步更正（"入口委托轮没卡"今后按缺陷看，不再是边界），
+   并补了"网关三条可离线复跑的判据"命令；`FE-06` 单元里记上接口级升级与 HTTP 腿。
+
+## 4. 未验证清单与手工步骤
+
+**① 真载体在线的 cards E2E（本轮没做，别拿录制回放抵）**
+
+```powershell
+# 1) 起载体（入口 + 叶子），模型走 gitignore 的 env；目录闸等意图目录长齐
+scripts/observability/run-jiuwen-java-carrier-bank.ps1 -Scenario balance `
+  -ModelName qwen3.7-flash -WaitCatalogSec 90 -ExpectMatchable 4
+# 2) 另开窗口：网关指向入口
+python demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py `
+  --upstream http://127.0.0.1:18200/query --port 18300
+# 3) 客户端按前端那套调用，看最后一条 COMPLETE 是否带 cards
+curl -N -X POST "http://127.0.0.1:18300/api/bank/chat?sessionId=live-cards-1" `
+  -H "Content-Type: application/json" -d '{"message":"查我的余额","userId":"e2e-user"}'
+```
+
+判据：应答流里 `CHUNK` 文本只出现一遍（等于上游 `answer.output`），
+最后一条 `COMPLETE` 带 `cards[0].kind=account`、`source=server`、`account.total=12,800.50`。
+预期风险：**BL-9/目录收敛** —— 若入口回"无法完成意图匹配"，先确认闸门确实等到了 `matchableIntents=4`，
+再按阶段① 记录 §3.1 的口径归因，不要直接判网关。
+
+**② 浏览器渲染（`FE-06` 的最后一腿，要主人点一次）**
+按手册 §2 起前端两实例（`VITE_BACKEND_PORT=18300`），问一句"查我的余额"，
+看渲染的是**卡片**还是纯文本：若仍是纯文本，先按手册 §4 的三条命令确认不是网关侧丢卡，
+再看 `richParse.ts` 是否因为 `source` 判定没让位 —— 那属前端域，不是链路坏。
+
+**③ 仍被具体阻塞项挡住的阶段②/③ 相关行**：`SCT-04`（Q5 三条路未选）、`SCT-05/06`（P-79 取消语义未裁）、
+`EVT-11` 与第 2/3 行（P-67/P-68 与叶子侧轮次身份，等并行会话提交；Q11 是它的出路选择）、
+`PRO` 全组（Q8 阶段③ 归属未定）、真模相关行（Q9 换不换基线）。这些都不是本件能自解的。
