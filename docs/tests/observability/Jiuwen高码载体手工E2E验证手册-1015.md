@@ -112,6 +112,13 @@ node node_modules/vite/bin/vite.js --mode transfer --port 5174 --strictPort
 前端如果只出纯文本、没出卡片，属 §0 第 1 条已知限制。思考流（`THINK`）是否折叠展示由前端渲染层决定，
 本轮只保证"上游真有推理信号才发 THINK"，没有信号时一条都不发。
 
+上游权威剧本的出处（就在我这棵树的快照里，行号实测自
+`demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/acceptance-tests/src/test/java/com/openjiuwen/example/bankintent/acceptance/BankIntentAcceptanceTest.java`）：
+D1 追问 :408、D2 续接补金额 :417、D3 确认后只执行一次 :427、D6 取消 :468（**上游断言 completed**）、
+D7 模糊输入再追问 :481（文案「请明确回复确认或取消」）、E1 中断期切意图 :498、F1 跨轮指代 :545、
+G1 多目标先建计划 :579、H1 单次执行守卫 :648。手工点单想对齐上游语义就照这些输入与预期发；
+其中 D6 与我方 SCT-05 / SCT-06 判据正面冲突，已挂 79 §13-P-79 等主人裁，**不要顺手把判据改了**。
+
 ## 4. 观测平台侧对账（这才是签收判据）
 
 平台界面：`http://127.0.0.1:8765/`（登录账号在 `tmp/test/jiuwen-manual-durable/accounts.local.txt`，**口令别外传**）。
