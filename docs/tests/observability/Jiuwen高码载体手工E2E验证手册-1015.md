@@ -139,6 +139,19 @@ trace 1 行、session 1 行、systemKey 逐行 `mobile-bank-jiuwen-java`、业�
 * **停叶子做故障注入（第 4 行 / SCT-04）必须按顺序**：叶子先起 → 入口起来注册到 agent card → **再**运行期停叶子 → 打。反过来做（叶子停着时才发现入口没起来，先停叶子再起入口）会得到一个"看起来像失败没落信号"的假现场：入口意图目录只剩 4 个候选、reranker 全给 0.01，两轮里**根本没有 `tool.a2a_delegate`**，应答是「未匹配到可执行的银行业务或本地能力」而不是「服务暂时不可用」。判该轮作不作数，先看 span 名里有没有 `tool.a2a_delegate`（79 §13-P-64）。
 * 给 ext 模块加依赖时**版本以该模块 classpath 上已解析到的为准**，别照抄 Spring Boot 管理的那枚：`agent-core-ext-intent-suite` 的父 pom 不 import OpenTelemetry BOM，而 `agent-core-java` 已经把 OTel 1.64.0 传进来了；我先按 Spring Boot 4.0.7 管理的 1.55.0 声明，测试直接 `NoClassDefFoundError: RandomSupplier`（那是装不上测试的错，不是判据的错）。开工前先 `mvn -o dependency:tree -Dincludes=io.opentelemetry` 看一眼。另：离线 m2 里 `opentelemetry-sdk-testing` 只有 1.49.0 与 1.64.0，别指望它，收 span 自写一个 `SpanExporter` 就行（79 §13-P-64）。
 
+* 别拿语言层的“静默截断”当校验：读长度前缀区必须自己比边界。我第一版 OTLP 解码器用 `buf[pos:pos+ln]`，511B 截断样本“解出来且与原文相等”，是反控制把它抓成假绿的 —— 加边界检查后报 `报文截断：声明长度 849，剩余只有 508 字节`（79 §7 第 9 条）。同类坑：`javac` 在本机必须带 `-encoding UTF-8`，否则中文注释直接编译失败；PowerShell 里 `$_` 经 Git Bash 会被吃掉，取进程命令行要写成脚本或用 `ConvertTo-Csv`。
+
+双编码等价取证（阶段③，不动平台代码也能跑）：
+
+```
+python -X utf8 test/observability/otlp_dual_encoding_probe.py --keep-dir tmp/debug/otlp-dual-regen
+# 需要把夹具重新生成入库时加： --emit-fixtures test/observability/fixtures/otlp-dual
+M2="$USERPROFILE/.m2/repository"
+CP="$M2/io/opentelemetry/proto/opentelemetry-proto/1.5.0-alpha/opentelemetry-proto-1.5.0-alpha.jar;$M2/com/google/protobuf/protobuf-java/4.33.2/protobuf-java-4.33.2.jar;$M2/com/google/protobuf/protobuf-java-util/4.33.2/protobuf-java-util-4.33.2.jar;$M2/com/google/code/gson/gson/2.14.0/gson-2.14.0.jar;$M2/com/google/guava/guava/33.2.1-jre/guava-33.2.1-jre.jar"
+javac -encoding UTF-8 -cp "$CP" -d tmp/debug/jsonprobe test/observability/JsonFormatBytesProbe.java
+java -cp "$CP;tmp/debug/jsonprobe" JsonFormatBytesProbe test/observability/fixtures/otlp-dual/traces.otlp.pb
+```
+
 ## 5. 想直接看数据、不挑 system
 
 ```

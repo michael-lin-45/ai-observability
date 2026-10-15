@@ -1,0 +1,31 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:${OBS_DUAL_INGRESS_PORT}
+
+exporters:
+  # 同一份内存数据分别按 protobuf 与 json 出到本地 tap，
+  # 让"两种编码"由**规范实现（otelcol-contrib）**产出，我方只做读取与比对。
+  otlp_http/proto_tap:
+    endpoint: http://127.0.0.1:${OBS_DUAL_TAP_PORT}
+    encoding: proto
+    compression: none
+    timeout: 10s
+  otlp_http/json_tap:
+    endpoint: http://127.0.0.1:${OBS_DUAL_TAP_PORT}
+    encoding: json
+    compression: none
+    timeout: 10s
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http/proto_tap, otlp_http/json_tap]
+    metrics:
+      receivers: [otlp]
+      exporters: [otlp_http/proto_tap, otlp_http/json_tap]
+    logs:
+      receivers: [otlp]
+      exporters: [otlp_http/proto_tap, otlp_http/json_tap]

@@ -188,6 +188,31 @@ SPA 挂在根路径（`/obs/...` 会自己跳成 `/dashboard`）、列表页有�
 ⇒ "有节点又零定义"这个组合现网凑不出来，缺的是一份夹具（或改前置），两条都要主人定（79 §13-P-71）。
 截图与 JSON 在 `docs/tests/observability/evidence/jiuwen-grf02-20261016/`。
 
+### 3.7 10-16 把阶段③ 的“先写等价测试”做到能测的地方（未动平台一行代码）
+
+主人定的顺序是“阶段③ 开工先写『同一 payload 双投递、落库等价』的测试，再动解码”。真开工前先撞到两件事，都如实记下：
+
+1. **落点被占**：本树 `OtlpV1Receiver.java` 已被并行会话未提交改动改成吃 `JsonNode` 并汇入未跟踪的新类 `NormalizedOtlpIngest`，`OtlpParserService.java` 另有 120 行未提交治理改动 ⇒ 现在在这里加 `application/x-protobuf` 就属于“和对方改动缠在同一个拆不开的块里”，按主人先前那条规矩**先不动**（79 §13-P-76，Q8 待批）。另一条会话还在**它自己的检出**里提交了“摄入层收口为单一入口与强类型解码”（`299dccb`，实测不在本树：`git cat-file -t 299dccb` 报 Not a valid object）。
+2. **等价测试需要两份真实序列化，而载体此刻发不出 protobuf**：模型额度账号级耗尽（79 §13-P-72），且 m2 里那枚 ext 制品是对方 00:09 的未提交构建（367447B，我方闭包那枚是 364333B —— 79 §13-P-73）。所以我按“编解码来自不同实现”这条纪律换了一条**能实测**的路：用 otelcol-contrib 0.156 当 protobuf 编码器，本地原始 tap 收未经翻译的字节，`test/observability/otlp_proto_schema.py` 从 m2 里 `opentelemetry-proto-1.5.0-alpha.jar` **自带的官方 `.proto`** 取字段号，三方比对。
+
+实测结果（退出码 0；两次独立跑的 protobuf 字节 sha256 逐字节相同）：
+
+| 信号 | protobuf 字节 | A 我写的 json vs B Collector 出的 json | A vs C（protobuf 解码） | 归一材料 |
+|---|---|---|---|---|
+| traces | 852B `531daa5d…` | 0 项差异 | 0 项差异 | 字段名归一 36 格 |
+| logs | 239B `826e91ac…` | 0 项差异 | 0 项差异 | 字段名归一 14 格，含 `severity_number` 名↔号 |
+| metrics | 449B `e3a8d5e5…` | 0 项差异 | 0 项差异 | 字段名归一 22 格，含 packed 的 `bucket_counts` |
+
+四类必须显式做的归一（实测计数）：枚举名↔编号 14、64 位整数字符串↔数字 23、proto3 默认值一侧省略 31、bytes 的 hex 与 base64 两套写法并存（链路 id 用 hex，`AnyValue.bytes_value` 用 base64）。
+
+三条硬结论直接改写判据材料：
+
+* **“直接套 `JsonFormat`”当场证伪**：`test/observability/JsonFormatBytesProbe.java` 对真夹具跑出 `traceId` 等于 `1o9hwKGyw9Tl9gcYKTpLXA==`（base64），而规范与我方入站校验要 32 位小写 hex ⇒ 照抄就是“能解析、归属全错、表面绿灯”（79 §13-P-39 的坑一由此从推断变实测）。
+* **`Status` 的字段号是 `message=2`、`code=3`**，不是凭印象的 `1/2` ⇒ 字段号必须取 `.proto`，否则“两边错得一样”也会被算成等价（方案 §5 差分断言要防的就是这个）。
+* **反控制咬住过一次假绿**：我第一版解码器用切片读长度前缀，511B 的截断样本“解出来且与原文完全相等”；加边界检查后抛 `报文截断：声明长度 849，剩余只有 508 字节`。三份坏报文夹具（`bad-truncated.bin`、`bad-corrupted.bin`、`bad-unknown-field.bin`）连同这条一起入库，PRO-06、PRO-07 从此有可直接投递的输入。
+
+顺带把 PRO-01 的“改造前基线”也实测了：HEAD 的六个入口 `consumes` 全是 json、源码里 `x-protobuf` 零命中，真 protobuf 夹具投在跑的平台得 **415**（同一份字节换 json 头得 400）。**PRO 组一条都不签**：接收器还没实现，全部保持 `NOT_RUN`，只是前置与判据材料从此有了出处（79 §13-P-74、P-75）。
+
 ## 4. 复跑
 
 ```powershell
@@ -222,3 +247,11 @@ python -X utf8 test/observability/jiuwen_java_row10_cross_system_probe.py --sess
 3. P-55：补载体的日志腿，或把"日志"那一腿从这四行的判据里拆成明示的独立行。
 4. 第 4 行还欠 harness 的另一条形态（认证失败不回退匿名，`Feat043OutboundAuthAcceptanceTest:108`）。
 5. 阶段③ 的等价性契约测试（同一 payload 双投递落库等价）在本记录之后再开，先写测试再动解码。
+
+### 5.1 10-16 把这条队列重排了一遍（新增两条硬阻塞）
+
+* **阻塞 A（钱）**：模型额度**账号级**耗尽，`qwen3.8-27b`、`qwen3.6-27b`、`qwen-plus` 全 403、`qwen3-14b` 404 ⇒ 上面第 1、2、4 条凡是要真模应答的，现在复跑不了（79 §13-P-72）。要主人充值或关掉控制台的 "use free tier only"，我不代做。
+* **阻塞 B（制品归属）**：m2 里 `agent-service-adapters-agentcore-ext-0.1.2.jar` 现为 367447 字节 @ 10-16 00:09（对方未提交构建），我方提交闭包那枚是 364333 字节 @ 10-15 21:06 ⇒ 今天 02:0x/02:1x/02:2x 三轮载体真机的**载体侧数字**在四元组复核前不作我方制品证据（79 §13-P-73、Q10）。
+* **第 5 条已做到能做的部分**：等价测试需要"同一逻辑 payload 的两份真实序列化"，接收器落点又被并行会话占着 ⇒ 我改用 otelcol-contrib 当 protobuf 编码器 + 本地原始 tap + 官方 `.proto` 取字段号，把 A≡B≡C 与四类必须归一实测出来并入库（本记录 §3.7、79 §7 第 6 至 9 条）。`PRO-02/03/04/06/07/11` 的前置与判据材料从此有出处，**接收器仍未实现，PRO 组一条都不签**。
+* 第 3 条（P-55 日志腿）已按主人认可拆成独立行 SCT-15，仍 `NOT_RUN`，等对方那套 logs 子系统提交。
+* 环境实况（别让下一个人找半天）：共用观测栈 8765 与 9090、Collector 19318 都在跑且未被动过；三枚网关 18300/18301/18302 在跑；载体入口 18200 与转账叶子 18202 仍在跑（10-16 02:03 那批），**余额叶子 18201 我为 protobuf 采集停掉了、没重启**——重启它只能得到 403 的失败轮次，等额度恢复后按手册 §2 用 runner 重新起即可。
