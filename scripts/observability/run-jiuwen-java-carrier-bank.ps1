@@ -82,6 +82,15 @@ param(
   [int]$FlushWaitSec = 45,
   [ValidateSet('', 'intent-bank-router', 'balance-agent', 'transfer-agent')][string]$Only = '',
   [string]$UserText = '查我的余额',
+  # 换模型名做候选验证时用（默认空 = 用 gitignore 的 env 文件里那行 OJ_MODEL_NAME）。
+  # 为什么要能覆盖又要记进摘要：模型名是 §9 那组前置（tool-call、流式、TTFT 量级）的一部分，
+  # 一轮真机数据是哪个模型产出来的必须写在运行摘要里，否则不同模型的证据会混着签。
+  [string]$ModelName = '',
+  # 入口意图目录异步替换的闸门（秒）。0 = 沿用旧行为；复跑第 2/3 行必须给（详设 §13-P-64/P-85）。
+  [ValidateRange(0, 180)][int]$WaitCatalogSec = 0,
+  # 与 -WaitCatalogSec 一起用：入口意图目录至少要长到几条可匹配意图才打轮次
+  # （3 = 只有本地三条，4 = a2a 委托那条也进来了；矩阵第 3 行必须有 a2a 那条）
+  [ValidateRange(1, 12)][int]$ExpectMatchable = 4,
   [switch]$BalanceOnly,
   [switch]$NoSessionEvents,
   [switch]$Keep
@@ -162,6 +171,8 @@ function Get-EnvVal([string]$text, [string]$key) {
 $raw = Get-Content -LiteralPath $envFile -Raw
 $base = Get-EnvVal $raw 'OJ_MODEL_BASE'; $model = Get-EnvVal $raw 'OJ_MODEL_NAME'; $key = Get-EnvVal $raw 'OJ_MODEL_KEY'
 if (-not $base -or -not $model -or -not $key) { Write-Host 'ERR: 模型三元组不完整'; exit 2 }
+$modelEnv = $model          # 换名前的来源要能自证：摘要里区分"文件里那行"与"命令行覆盖"
+if ($ModelName) { $model = $ModelName }
 $ingestFile = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt'
 $ingCred = ''
 if (Test-Path -LiteralPath $ingestFile) { $ingCred = ((Get-Content -LiteralPath $ingestFile -Tail 1) -join '').Trim() }
@@ -380,9 +391,40 @@ foreach ($s in $services) {
   Write-Host "   $($s.agentId) 就绪（日志 Started + 端口 $($s.port)）"
 }
 
+# 3.5) 入口的意图目录是**异步替换**的（实测日志有 `Intent catalog initialized` 与
+# `Intent catalog replaced version=2/3`），而上面那条"就绪"只看到 Started + 端口在听。
+# 于是**每一轮的第一次请求都可能打在 catalogVersion=1 的半成品目录上**：
+# 10-16 两笔同配置真跑就是活证 —— 02:03 那笔应答前 +14.2s 拿到 candidates=4，
+# 05:18 那笔 +8.0s 只拿到 candidates=3、reranker 全 0.01、status=FALLBACK，正文变"未匹配到…"。
+# -WaitCatalog 给"目录稳定"加一道闸：等日志出现 `Intent catalog replaced`（或超时），
+# 并把这一轮实际命中的 catalogVersion 与 candidates 记进摘要，别让证据自己是哑的。
+# 默认关（0 秒），保持既有各轮次的启动时序不变；要复跑第 2/3 行时必须开。
+$catalogNote = ''
+$matchableSeen = -1
+if ($WaitCatalogSec -gt 0 -and -not $Only) {
+  $entryLog = Join-Path $outDir 'java-intent-bank-router.log'
+  $deadline = (Get-Date).AddSeconds($WaitCatalogSec)
+  $replaced = $false
+  while ((Get-Date) -lt $deadline) {
+    $txt = if (Test-Path -LiteralPath $entryLog) { Get-Content -LiteralPath $entryLog -Raw -ErrorAction SilentlyContinue } else { '' }
+    # 光等"有过一次替换"不够：10-16 实测 version=1 只有 3 条可匹配意图，带 a2a 委托的
+    # version=2（matchableIntents=4）是 a2a 发现线程在 16 秒后才补上的。所以要等**候选数到位**。
+    $mm = [regex]::Matches($txt, 'Intent catalog replaced version=\d+ matchableIntents=(\d+)')
+    if ($mm.Count) {
+      $last = [int]$mm[$mm.Count - 1].Groups[1].Value
+      if ($last -ge $ExpectMatchable) { $replaced = $true; $matchableSeen = $last; break }
+      $matchableSeen = $last
+    }
+    Start-Sleep -Seconds 2
+  }
+  $catalogNote = if ($replaced) { "目录已长到 matchableIntents=$matchableSeen（门槛 $ExpectMatchable）" } else { "超时 $WaitCatalogSec 秒只到 matchableIntents=$matchableSeen（门槛 $ExpectMatchable）⇒ 照旧打轮次，但摘要里记着" }
+  Write-Host "   目录闸：$catalogNote"
+}
+
 # 4) 打一轮：/query（legacy 路径已开），体为 QueryRequest{agent_id, conversation_id, messages[]}
 #    -BalanceOnly 时不经入口路由，直接打 balance-agent 自己的端口，把"单服务遥测能否到平台"
 #    与"多服务 handoff 能否到平台"两个变量拆开，避免一次失败说不清是哪一层。
+$catalogSeen = ''
 $sid = "bank-$stamp"
 if ($Only) { $entryAgent = $Only; $entryPort = ($allServices | Where-Object { $_.agentId -eq $Only }).port }
 elseif ($BalanceOnly) { $entryAgent = 'balance-agent'; $entryPort = ($allServices | Where-Object { $_.agentId -eq 'balance-agent' }).port }
@@ -413,6 +455,13 @@ if ($FlushWaitSec -gt 0) {
   Start-Sleep -Seconds $FlushWaitSec
 }
 
+# 抓"这一轮实际命中的目录版本与候选数"必须放在应答之后：轮次之前日志里还没有 Intent resolution 行
+$_entryLog = Join-Path $outDir 'java-intent-bank-router.log'
+if (Test-Path -LiteralPath $_entryLog) {
+  $txtAll = Get-Content -LiteralPath $_entryLog -Raw -ErrorAction SilentlyContinue
+  $m = [regex]::Matches($txtAll, 'Intent resolution started .*?catalogVersion=(\d+) candidates=(\d+)')
+  if ($m.Count) { $catalogSeen = 'catalogVersion=' + $m[$m.Count - 1].Groups[1].Value + ' candidates=' + $m[$m.Count - 1].Groups[2].Value }
+}
 [ordered]@{
   stamp = $stamp; carrier = $Carrier; producer = $producer; conversationId = $sid
   launchMode = 'exploded-classpath+ext-jars'; extVersion = $ExtVersion
@@ -422,6 +471,8 @@ if ($FlushWaitSec -gt 0) {
   entry = "http://127.0.0.1:$entryPort/query"; entryAgent = $entryAgent
   turn = [ordered]@{ status = $turn.status; bytes = $turn.bytes }
   modelConfigured = [bool]$base; modelKeyLen = $key.Length          # 只记长度
+  modelName = $model; modelNameSource = $(if ($ModelName) { '-ModelName 覆盖' } else { 'env 文件 OJ_MODEL_NAME' })
+  catalogGate = $catalogNote; catalogSeen = $catalogSeen
 } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $outDir 'run-summary.json') -Encoding utf8
 Write-Host "运行摘要：$outDir/run-summary.json"
 

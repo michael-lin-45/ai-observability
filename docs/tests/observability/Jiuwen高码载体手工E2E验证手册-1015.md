@@ -97,6 +97,17 @@ node node_modules/vite/bin/vite.js --mode transfer --port 5174 --strictPort
 它把 `/api/**` 代理到上面那个 host:port，另把 `/obs-api/**` 代理到观测平台 `127.0.0.1:9090`（埋点用，阶段② 第 14 行）。
 `/api/bank/chat` 这个路径名是前端写死的合同（`src/config.ts:3`），网关也只认以它结尾的 POST，其余路径 404。
 
+入口那条路要先等意图目录长齐再打轮次，否则正文会退化成「未匹配到可执行的银行业务或本地能力」
+（这不是缺陷，是异步收敛的竞态；机制与实测见详设 §13-P-64 的 10-16 更正与 P-85）：
+
+```
+pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 \
+    -Scenario balance -WaitCatalogSec 90 -UserText '查我的余额'
+# 看到「目录闸：目录已长到 matchableIntents=4（门槛 4）」才算前置到位；
+# 运行摘要里的 catalogSeen 会记这一轮实际命中的 catalogVersion 与 candidates（自证）。
+# 换模型验证用 -ModelName <名字>，摘要里的 modelName/modelNameSource 会自标是哪个模型产的。
+```
+
 ## 3. 手工点单路径（每步都给"应当看到什么"）
 
 浏览器打开 `http://127.0.0.1:5173/`（余额实例）与 `http://127.0.0.1:5174/`（转账实例），F12 开 Network 勾 EventStream。

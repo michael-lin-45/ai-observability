@@ -240,6 +240,30 @@ SPA 挂在根路径（`/obs/...` 会自己跳成 `/dashboard`）、列表页有�
 span 名前缀 `probe.naming.`、`system_key=UNKNOWN`，业务读路径看不见、按 trace_id 查会多出它）；
 夹具原本借用载体真跑 trace id 作合成值这件事也换掉了（`5eed0000…`），因为同名 id 混进库里会让"按 trace_id 读数"分不清真假。
 
+### 3.9 10-16 把"额度耗尽"这个死锁撬开了一半，同时纠正了我自己的一个归因
+
+只读探测（不花钱、没碰控制台）：该端点列到 176 个模型名，其中 `qwen3.7-flash`、`qwen3.8-flash`、`qwen3.8-max`
+**有额度且支持 tool-call**；`qwen3.8-27b` 等一批仍 403 ⇒ P-72 的"换名无效"收窄成"常见那批无效"。
+
+载体端到端验到第 3 行的形状（候选模型，**非签收证据**）：
+
+| 步骤 | 结果 |
+|---|---|
+| 只起叶子绕开路由 | 200 / 70,579B / 正文「您的当前账户余额为 12800.5 CNY。」 |
+| 入口 + 叶子，第一次试 | 200 / 27,676B，但正文「未匹配到…」；`catalogVersion=1 candidates=3`、`matched=false` |
+| 加"等目录出现过一次替换"的闸门 | **仍是 3 候选** ⇒ 我先前"叶子先起就行"的归因被自己的实测否证 |
+| 闸门改成等 `matchableIntents` 达门槛 4 | 200 / **295,135B**、真余额、`catalogSeen=catalogVersion=2 candidates=4` |
+| 平台侧对账这一轮 | **4/4 PASS**（trace 3 行、session 1 行、systemKey 正确、业务 span 含 `chain.IntentBankRouter`/`chain.BalanceAgent`/`llm.qwen3.7-flash`） |
+
+真正的机制与修法写进详设（P-64 的 10-16 更正 + P-85）：入口意图目录是异步收敛的，
+`version=1 matchableIntents=3` 先出现、带 a2a 的 `version=2 matchableIntents=4` 晚 16 秒才补上，
+所以**每一轮的第一次请求**都可能打在缺候选的目录上；runner 已加 `-WaitCatalogSec` / `-ExpectMatchable`，
+并把 `catalogSeen` 与 `modelName` 写进运行摘要，让证据自标状态与模型。
+
+**我没有换基线**：换名会连带改 token 口径（候选这档 `usage` 无 `reasoning_tokens`）、
+写死 `llm.qwen3.8-27b` 的判据、以及既有全部真机证据的模型标签 ⇒ 归主人定（§14-Q9 收窄成"换不换基线"）。
+另记一条习惯教训：**写完回别默认它落盘了** —— 这次回写脚本我写完没跑，靠 `grep -c P-85` 得 0 才发现。
+
 ## 4. 复跑
 
 ```powershell
