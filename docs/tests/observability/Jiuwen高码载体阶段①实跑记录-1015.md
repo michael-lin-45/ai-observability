@@ -215,6 +215,31 @@ SPA 挂在根路径（`/obs/...` 会自己跳成 `/dashboard`）、列表页有�
 
 顺带把 PRO-01 的“改造前基线”也实测了：HEAD 的六个入口 `consumes` 全是 json、源码里 `x-protobuf` 零命中，真 protobuf 夹具投在跑的平台得 **415**（同一份字节换 json 头得 400）。**PRO 组一条都不签**：接收器还没实现，全部保持 `NOT_RUN`，只是前置与判据材料从此有了出处（79 §13-P-74、P-75）。
 
+### 3.8 10-16 顺手量出一件比预想更硬的事：平台 json 入口**不认 OTLP 规范的 snake_case 写法**
+
+`test/observability/otlp_json_naming_probe.py` 把同一份逻辑 payload 按三种写法各投一次（行数用 H2 只读 SQL 核）：
+
+| 写法 | HTTP | 响应 | 入库行数 |
+|---|---|---|---|
+| snake_case + 枚举名（规范里的 proto 原名） | **200** | `parsed:0 / failed:0 / quarantined:0` | **0** |
+| camelCase + 枚举名（只换键名） | **400** | Bad Request | 0 |
+| camelCase + 枚举编号（Collector 出口与上游编码器的实际方言） | 200 | `parsed:2` | **2** |
+
+第一行才是重点：**规范允许的写法在这里不是"报错"，是"成功但全空"** —— I-4 最坏的那种。
+根因读码即得（HEAD 的 `OtlpTracePayload` 全是 `@JsonProperty("resourceSpans")` 这类 camel 名、
+`@JsonIgnoreProperties(ignoreUnknown=true)`、也没有全局命名策略），实测只是把推论钉成数字。
+
+两条直接影响：① 阶段③ 的"共用同一份归一模型"要以**这套方言**为目标结构，不能按规范字面；
+② 上游 `otlp_codec.py` 恰好发这套方言（`use_integers_for_enums=True` + 手工把 base64 id 改成 hex），
+这等于第二个独立实现印证了我今天量到的两个坑（枚举要编号、bytes 的 base64↔hex）。
+
+归属限定同 P-73：在跑的 9090 响应里有 `quarantined` 这一格，而 HEAD 的接收器只回 `parsed/failed/partial`
+⇒ 那个实例是并行会话的构建，**表里的数字描述的是它**；但另一半结论来自 `git show HEAD` 的 DTO，两边同向。
+
+另外两件事也在这一步处理掉了：探针落库的 2 行合成数据登记在案（`service_name=probe-unregistered-json-naming`、
+span 名前缀 `probe.naming.`、`system_key=UNKNOWN`，业务读路径看不见、按 trace_id 查会多出它）；
+夹具原本借用载体真跑 trace id 作合成值这件事也换掉了（`5eed0000…`），因为同名 id 混进库里会让"按 trace_id 读数"分不清真假。
+
 ## 4. 复跑
 
 ```powershell

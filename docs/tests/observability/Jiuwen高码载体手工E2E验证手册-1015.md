@@ -147,6 +147,7 @@ trace 1 行、session 1 行、systemKey 逐行 `mobile-bank-jiuwen-java`、业�
 * 给 ext 模块加依赖时**版本以该模块 classpath 上已解析到的为准**，别照抄 Spring Boot 管理的那枚：`agent-core-ext-intent-suite` 的父 pom 不 import OpenTelemetry BOM，而 `agent-core-java` 已经把 OTel 1.64.0 传进来了；我先按 Spring Boot 4.0.7 管理的 1.55.0 声明，测试直接 `NoClassDefFoundError: RandomSupplier`（那是装不上测试的错，不是判据的错）。开工前先 `mvn -o dependency:tree -Dincludes=io.opentelemetry` 看一眼。另：离线 m2 里 `opentelemetry-sdk-testing` 只有 1.49.0 与 1.64.0，别指望它，收 span 自写一个 `SpanExporter` 就行（79 §13-P-64）。
 
 * 别拿语言层的“静默截断”当校验：读长度前缀区必须自己比边界。我第一版 OTLP 解码器用 `buf[pos:pos+ln]`，511B 截断样本**不抛错**、被静默当成可解析前缀收下（反控制抓的就是"不抛错"这一点）。另更正：我先前写的"与原文相等"是没算过的句子 —— **反控制的"实测"必须是算出来的值，不能是我写的描述**（79 §13-P-83）。加边界检查后报 `报文截断：声明长度 849，剩余只有 508 字节`（79 §7 第 9 条）。同类坑：`javac` 在本机必须带 `-encoding UTF-8`，否则中文注释直接编译失败；PowerShell 里 `$_` 经 Git Bash 会被吃掉，取进程命令行要写成脚本或用 `ConvertTo-Csv`。
+* 给平台投 OTLP/JSON 必须用 **lowerCamelCase 键名 + 枚举编号**：发规范里的 snake_case（`resource_spans`、`string_value`、`SPAN_KIND_SERVER`）会得到 **HTTP 200 但零入库**，只换键名不换枚举则直接 400。10-16 实测三形态差分见《阶段① 实跑记录》§3.8 与详设 §13-P-84；要复现用 `python -X utf8 test/observability/otlp_json_naming_probe.py --allow-write`（它会在库里留 2 行 `system_key=UNKNOWN` 的合成行，service 名前缀 `probe-unregistered-json-naming`）。
 
 双编码等价取证（阶段③，不动平台代码也能跑）：
 

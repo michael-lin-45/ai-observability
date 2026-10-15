@@ -5,24 +5,24 @@
     "proto_jar_sha256": "03bab813f054fd931f9ccc9bf63e199b8ba33c91f661787f99a916a50a26eb32",
     "collector_binary": "observability/otelcol-contrib.exe（版本实测 0.156.0）",
     "collector_sha256": "51f01a0354ea27872166b99836ec13c939f57da8ea3c9bd93b7460e5903709a2",
-    "generated_utc": "2026-10-15T20:56:23Z"
+    "generated_utc": "2026-10-15T21:07:38Z"
   },
   "sha256_of_files": {
-    "input/logs.otlp.json": "7bd2ac6daca1e90ebdf71872730bd1182f70a41481c767d0d4007ddbb7552c59",
+    "input/logs.otlp.json": "eec5e4fdb4a2c212048a3ab7f4717fcfec8513aa3ed135496cec69d096933dd5",
     "input/metrics.otlp.json": "5a77fcb5c1c8f66b73a50959867dfd8adef284c930425c88fd42f63f54b4fb08",
-    "input/traces.otlp.json": "004bcedb2e51cc6fbc92f53bdda5ec3f0e976b047d0a9d60602902deb95db47b",
-    "traces.otlp.pb": "531daa5ddf0bfe9bae559bc4e7b1ad0fddce4c868e8791ffd1e86f7b08c3ffb6",
-    "logs.otlp.pb": "826e91ac95033f03cf740bd21860419c7b3f113c5b96d02ee3fa534de6766d12",
+    "input/traces.otlp.json": "7b473ab93e97fa4e8be1cb029eba0c18d5956a60c75f0246cef393690edecdf5",
+    "traces.otlp.pb": "d4e7a6274c2598acf99772e3d194bdb8d5d23d65bbec8a508e34960c33d0f848",
+    "logs.otlp.pb": "6e2b9c8615cf0d9cde0e1685fca60cd81c8a49390a603d9261b089254a12e832",
     "metrics.otlp.pb": "e3a8d5e5e0ffd202dcf410ff61af3e42b2ad2ce7470389d568ee0707ddbb277e",
-    "bad-corrupted.bin": "4acdb638d6c86188db74eb60fd4278e5358bde71ee3c1b1cb8be713ee447ee84",
-    "bad-truncated.bin": "c579eef21049ecc017a97cc760eda2cb6dbe90e34c17876c2eb0a0d92149816f",
-    "bad-unknown-field.bin": "318ad1b9b4282d2d7b3bebf293763ddd36e7eb1753c3f32c27c5d5b667742c8f"
+    "bad-corrupted.bin": "8e97e3eab9943ed69423619b59d8b3eba127b3af47385c5c99dd1c2f69ef204f",
+    "bad-truncated.bin": "f5288d4f5f2002ce504e0953b321e81ff0319a40d3fbbe3d8868ad5cd87ee28b",
+    "bad-unknown-field.bin": "ebae7268b5399c33e5e3796c74c0bbf5895847016095d721c00477448553a127"
   },
   "signals": [
     {
       "signal": "traces",
       "protobuf_bytes": 852,
-      "protobuf_sha256": "531daa5ddf0bfe9b",
+      "protobuf_sha256": "d4e7a6274c2598ac",
       "normalized_diff_counts": {
         "输入json_vs_Collector出json": 0,
         "输入json_vs_protobuf解码": 0,
@@ -37,7 +37,7 @@
     {
       "signal": "logs",
       "protobuf_bytes": 239,
-      "protobuf_sha256": "826e91ac95033f03",
+      "protobuf_sha256": "6e2b9c8615cf0d9c",
       "normalized_diff_counts": {
         "输入json_vs_Collector出json": 0,
         "输入json_vs_protobuf解码": 0,
@@ -130,9 +130,9 @@
     {
       "字段": "Span.trace_id",
       "protobuf 上的形状": "16 字节裸二进制（字段号 1、wire 2）",
-      "我写的 json": "d68f61c0a1b2c3d4e5f60718293a4b5c",
-      "Collector 出的 json": "d68f61c0a1b2c3d4e5f60718293a4b5c",
-      "同一串字节的 base64": "1o9hwKGyw9Tl9gcYKTpLXA=="
+      "我写的 json": "5eed000000000000000000000000abcd",
+      "Collector 出的 json": "5eed000000000000000000000000abcd",
+      "同一串字节的 base64": "Xu0AAAAAAAAAAAAAAACrzQ=="
     },
     {
       "字段": "AnyValue.bytes_value（属性 opaque）",
@@ -174,7 +174,7 @@
       "ingress_http": 200,
       "入库": "是",
       "protobuf_bytes": 170161,
-      "protobuf_sha256": "e68dded4c685d9fa",
+      "protobuf_sha256": "03eb9ff62b22cfeb",
       "MiB": 0.162
     },
     {
@@ -183,9 +183,9 @@
       "填充字节每 span": 6000,
       "ingress_http": 200,
       "入库": "否（超 2 MiB 只留 tmp，复跑 --size-fixtures 即得）",
-      "tmp 路径": "debug\\otlp-dual-16\\size-over-byte-limit.otlp.pb",
+      "tmp 路径": "debug\\otlp-dual-17\\size-over-byte-limit.otlp.pb",
       "protobuf_bytes": 9157563,
-      "protobuf_sha256": "f57e9f0a4b25dfd6",
+      "protobuf_sha256": "610b6ec49fa4d3ec",
       "MiB": 8.733
     }
   ],

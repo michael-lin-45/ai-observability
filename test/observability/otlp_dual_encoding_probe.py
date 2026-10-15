@@ -82,7 +82,7 @@ def build_traces() -> dict:
                           "dropped_attributes_count": 0},
                 "spans": [
                     {
-                        "trace_id": "d68f61c0a1b2c3d4e5f60718293a4b5c",
+                        "trace_id": "5eed000000000000000000000000abcd",
                         "span_id": "0af5fc9f11aa22bb",
                         "trace_state": "congo=t61rcWkgMzE",
                         "parent_span_id": "",
@@ -113,7 +113,7 @@ def build_traces() -> dict:
                         }],
                         "dropped_events_count": 0,
                         "links": [{
-                            "trace_id": "827cbba10d0e0f1a2b3c4d5e6f70819a",
+                            "trace_id": "5eed0000000000000000000000001234",
                             "span_id": "11aa22bb33cc44dd",
                             "trace_state": "",
                             "attributes": [_kv("link.kind", {"string_value": "a2a"})],
@@ -126,7 +126,7 @@ def build_traces() -> dict:
                         "flags": 256,
                     },
                     {
-                        "trace_id": "d68f61c0a1b2c3d4e5f60718293a4b5c",
+                        "trace_id": "5eed000000000000000000000000abcd",
                         "span_id": "33cc44dd55ee66f7",
                         "parent_span_id": "0af5fc9f11aa22bb",
                         "name": "tool.query_balance",
@@ -160,7 +160,7 @@ def build_logs() -> dict:
                     ],
                     "dropped_attributes_count": 0,
                     "flags": 0,
-                    "trace_id": "d68f61c0a1b2c3d4e5f60718293a4b5c",
+                    "trace_id": "5eed000000000000000000000000abcd",
                     "span_id": "0af5fc9f11aa22bb",
                     "event_name": "tool.result",
                 }],
@@ -527,7 +527,7 @@ def build_sized_trace(span_count: int, filler_len: int) -> dict:
     spans = []
     for i in range(span_count):
         spans.append({
-            "trace_id": "d68f61c0a1b2c3d4e5f60718293a4b5c",
+            "trace_id": "5eed000000000000000000000000abcd",
             "span_id": "%016x" % (i + 1),
             "parent_span_id": "0af5fc9f11aa22bb" if i else "",
             "name": "bench.span.%06d" % i,

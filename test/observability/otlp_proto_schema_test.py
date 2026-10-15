@@ -187,9 +187,9 @@ def test_json_normalization(schema: Schema) -> None:
           repr(json_to_canonical(schema, av, {"bytes_value": "CP6j"})))
     span_hex = json_to_canonical(
         schema, "opentelemetry.proto.trace.v1.Span",
-        {"traceId": "d68f61c0a1b2c3d4e5f60718293a4b5c"})
+        {"traceId": "5eed000000000000000000000000abcd"})
     check("链路 id 按小写 hex 收，不当 base64",
-          span_hex == {"trace_id": "d68f61c0a1b2c3d4e5f60718293a4b5c"}, repr(span_hex))
+          span_hex == {"trace_id": "5eed000000000000000000000000abcd"}, repr(span_hex))
     check("显式默认值与缺失同形（drop_defaults 两侧一致）",
           json_to_canonical(schema, "opentelemetry.proto.trace.v1.Span",
                             {"name": "chain.BalanceAgent", "trace_state": "",
