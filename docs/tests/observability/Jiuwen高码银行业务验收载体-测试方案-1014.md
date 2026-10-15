@@ -172,7 +172,7 @@ python -X utf8 -c "import re,collections;f='docs/tests/observability/Jiuwen高�
 python -X utf8 scripts/observability/table_pipe_audit.py
 ```
 
-实测结果（2026-10-14 末次回填，同一条命令的输出）：唯一 ID **90** 个、每行 **8 列**、分组 7 个 = CAR 13、SEC 16、EVT 14、GRF 10、SCT 14、PRO 12、FE 11；P0 58、P1 30、P2 2；状态 PASS 17、NOT_RUN 72、SKIP 1、BLOCKED 0。首版出稿时的 86 / P0 55 / NOT_RUN 71 / BLOCKED 14 保留在 git 历史，不作当前值引用。
+实测：2026-10-15 末次回填（上面三条命令本轮都重跑过）——用例文件里唯一 ID **93** 个、每条 **8 列**、行数 93；按组 = CAR 16、SEC 16、EVT 14、GRF 10、SCT 14、PRO 12、FE 11；P0 61、P1 30、P2 2；状态 **PASS 24、FAIL 0、BLOCKED 0、NOT_RUN 68、SKIP 1**。本轮新增真机证据的是 EVT-01/03/04/08（过网关、再过 vite dev 代理，与浏览器同 URL 同报文），EVT-02 只补接口侧判据与形状更正、EVT-07 只挂前提失效标记，两条状态仍 `NOT_RUN`；上一版写的 2026-10-14 数字（唯一 ID 90 / PASS 17）与其后一次回填（PASS 20 / NOT_RUN 72）都被本轮取代。旧版组合跑测时点 86 / P0 55 / NOT_RUN 71 / BLOCKED 14 保留在 git 历史，不作当前值引用。
 
 ## 12. 执行纪律与产物
 

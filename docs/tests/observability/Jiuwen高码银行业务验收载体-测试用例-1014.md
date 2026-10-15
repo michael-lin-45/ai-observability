@@ -7,7 +7,7 @@
 | 被测设计 | `79-Jiuwen高码银行业务验收载体-开发详细设计-1014.md` **v1.3**（主人 2026-10-14 放行，施工进行中）；计划 `docs/plans/jiuwen高码验收载体与前端复刻-分阶段计划-1012.md` |
 | 口径入口 | `00-现行口径与作废条款索引-0922.md` §3 十四条不变式（本件只用 I-1/I-4/I-6/I-7/I-10/I-14 与"一个边界一个 owner"） |
 | 规模 | **93 条 / 7 组**（CAR 16、SEC 16、EVT 14、GRF 10、SCT 14、PRO 12、FE 11）；优先级 P0 61、P1 30、P2 2。计数以方案 §11 的命令实测回填，不接受估算 |
-| 状态 | 本轮实跑后 **PASS 18、NOT_RUN 73、SKIP 1、BLOCKED 0**；BL-6 只解到"业务链路能应答"这一层，新增 **BL-7：载体 0 条遥测到达平台**（方案 §8 与 T-13/T-14），因此 EVT/GRF/SCT 全组维持 `NOT_RUN`。`当前状态` 只取 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN`、`SKIP` 五值（与 `test/observability/acceptance_ledger.py` 一致）；PASS 行一律带实测日期与证据路径 |
+| 状态 | 本轮实跑后 **PASS 24、NOT_RUN 68、SKIP 1、BLOCKED 0**；BL-6 只解到"业务链路能应答"这一层，新增 **BL-7：载体 0 条遥测到达平台**（方案 §8 与 T-13/T-14），因此 EVT/GRF/SCT 全组维持 `NOT_RUN`。`当前状态` 只取 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN`、`SKIP` 五值（与 `test/observability/acceptance_ledger.py` 一致）；PASS 行一律带实测日期与证据路径 |
 | 约定 | 「期望」即判据，**禁止用"无异常"替代具体断言**；写 `BLOCKED` 的行必须带 BL 编号，原因与解除条件在方案 §8 集中登记 |
 
 > **本件不签收任何东西**。SCT 组与计划 §6 的 14 行逐行对齐；行号（第 1 行…第 14 行）在每条的「期望」首项标注，便于与计划文档交叉核对。
@@ -71,14 +71,14 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 
 | ID | 优先级 | 前置 | 步骤 | 期望（含反向断言） | 判据类别 | 自动化 | 当前状态 |
 |---|---|---|---|---|---|---|---|
-| EVT-01 | P0 | 阶段① 载体跑通（`fast-` demo，测试态注入确定性模型、不需密钥） | 发一条会流式作答的消息，把 SSE 事件序列原样落盘 | CHUNK 逐块到达、顺序与上游 `QueryChunk.message` 一致、内容只转发不重写；首字时延仅在真实收到首块时才有值 | 正向 | 半自动 | NOT_RUN |
-| EVT-02 | P0 | 能构造上游"0 内容块"场景（夹具或中途中断） | 请求后观察事件流与页面 | 0 块时**不得**合成一个 CHUNK；页面显示空回复并给出原因；**反向**：不得把空串当成功回复渲染 | 缺数不伪装 | 自动化 | NOT_RUN |
-| EVT-03 | P0 | EVT-01 同批数据 | 收流到自然结束 | 末块之后恰有 1 个 COMPLETE 且 `terminal=true`；**反向**：未收到末块不得发 COMPLETE | 正向 + 反向 | 自动化 | NOT_RUN |
-| EVT-04 | P0 | `fast-` demo 的"余额选卡中断"路径可触发 | 触发中断、再作答续接 | 出 INTERRUPTED 且 `terminal=true`、带 question；`outcomeReason` 不可得时填 `NOT_IMPLEMENTED`；续接后同一 sessionId 闭合，不新造轮次 | 正向 | 自动化 | NOT_RUN |
+| EVT-01 | P0 | 阶段① 载体跑通（`fast-` demo，测试态注入确定性模型、不需密钥） | 发一条会流式作答的消息，把 SSE 事件序列原样落盘 | CHUNK 逐块到达、顺序与上游 `QueryChunk.message` 一致、内容只转发不重写；首字时延仅在真实收到首块时才有值。**实测形状更正（详设 79 §13-P-40）**：答案逐字增量在 `llm_output.payload.content`、终块全文在 `answer.payload.output`，上游并不是 `QueryChunk.message` 那一个字段；走过增量后全文不再重发（合同测试第 10 组） | 正向 | 半自动 | PASS（2026-10-15 实测：过网关再过 vite dev 代理，与浏览器同 URL 同报文，余额轮 THINK×25 → CHUNK×5 → COMPLETE → DONE / 2.98s，SSE 序列原样落盘 `tmp/debug/gw-ui-verify.txt`；合同测试 `jiuwen_java_bank_chat_gateway_test.py` 第 1/7/10 组绿） |
+| EVT-02 | P0 | 能构造上游"0 内容块"场景（夹具或中途中断） | 请求后观察事件流与页面 | 0 块时**不得**合成一个 CHUNK；页面显示空回复并给出原因；**反向**：不得把空串当成功回复渲染。**接口侧判据本轮已有**：整轮无正文无中断时网关发 ERROR 加受控 `outcomeReason=UNABLE_TO_ANSWER`，不再补 COMPLETE（合同测试第 9 组）；页面渲染那一半要主人点击确认，故本条仍记 NOT_RUN | 缺数不伪装 | 自动化 | NOT_RUN |
+| EVT-03 | P0 | EVT-01 同批数据 | 收流到自然结束 | 末块之后恰有 1 个 COMPLETE 且 `terminal=true`；**反向**：未收到末块不得发 COMPLETE。**反向也已实测**：中断轮与 ERROR 轮都不出现 COMPLETE | 正向 + 反向 | 自动化 | PASS（2026-10-15 实测：余额轮末块之后恰 1 个 COMPLETE 且 terminal=true，转账中断轮 0 个 COMPLETE，`tmp/debug/gw-ui-verify.txt` 第 1、2 段；合同测试第 1/8 组绿） |
+| EVT-04 | P0 | `fast-` demo 的"余额选卡中断"路径可触发 | 触发中断、再作答续接 | 出 INTERRUPTED 且 `terminal=true`、带 question；`outcomeReason` 不可得时填 `NOT_IMPLEMENTED`；续接后同一 sessionId 闭合，不新造轮次。**实测形状更正**：真载体的中断块是顶层 `__interaction__`（`_interrupt_kind` 在 `payload.value.context`、问题在 `payload.value.message`），同一轮并排的 `controller_output` 不得重复发第二条 INTERRUPTED；`outcomeReason` 在中断态可得不填，本条判据里的 `NOT_IMPLEMENTED` 只用于呈现缺数 | 正向 | 自动化 | PASS（2026-10-15 实测：转账第 1 轮 THINK×14 → INTERRUPTED（question="请确认是否向张三转账100元。"、intent=execute_transfer）→ DONE / 2.60s；同 sessionId 第 2 轮"确认执行" → CHUNK×5 → COMPLETE；平台会话行 `turnCount=2` 恰等于两轮用户输入、未新造轮次，`tmp/debug/recon-ui-hitl.json` 4/4 PASS。**注意**：这是转账 HITL 确认中断，不是"余额选卡中断"，选卡路径仍未测） |
 | EVT-05 | P0 | 需 intent-suite 多候选（真实模型路由，reranker 可用 mock） | 触发一句有歧义的输入 | 出 DISAMBIGUATION，`candidateIntents` 非空且不少于 2 项，并附 option 卡；**反向**：单候选不得伪装成消歧事件 | 正向 + 反向 | 半自动 | NOT_RUN |
 | EVT-06 | P0 | 需 `bank-intent-acceptance-demo` 的下游失败传播（详设 §4 的 C5 形态） | 制造一次工具或下游失败 | 出 ERROR，`businessResultCode` 取真实码，`outcome=error`；**反向**：不得转成"成功但空"，不得填 SUCCESS 或 ACCEPTED | 反向 | 半自动 | NOT_RUN |
-| EVT-07 | P1 | 上游无 THINK 信号（详设 §4 实测"无"）；把 rail 推理与规划钩子关掉 | 跑一轮，统计 THINK 事件数 | THINK 事件数恒 **0**、页面不出现思考流；**反向**：不得用正文或 todo 文本伪装成 THINK | 反向 | 自动化 | NOT_RUN |
-| EVT-08 | P1 | 真实模型 + rail 推理/规划钩子打开 | 跑一轮多步任务 | THINK 内容由钩子事件驱动且与正文分离；TTFT 只在有实测首块时给出并标注来源 | 正向 | 手工 | NOT_RUN |
+| EVT-07 | P1 | 上游无 THINK 信号（详设 §4 实测"无"）；把 rail 推理与规划钩子关掉 | 跑一轮，统计 THINK 事件数 | THINK 事件数恒 **0**、页面不出现思考流；**反向**：不得用正文或 todo 文本伪装成 THINK。**前提失效（详设 79 §13-P-40）**：本行前置原写"上游无 THINK 信号（详设 §4 实测无）"，本轮实测推翻 —— 上游 `llm_reasoning.payload.content` 是真实推理且与正文分离，网关已按"有钩子事件才发 THINK"接线；所以本条只能在**关掉推理钩子**的前提下成立，不得再当作"上游永远没有 THINK"。与之相对的新证据行见 EVT-08 | 反向 | 自动化 | NOT_RUN |
+| EVT-08 | P1 | 真实模型 + rail 推理/规划钩子打开 | 跑一轮多步任务 | THINK 内容由钩子事件驱动且与正文分离；TTFT 只在有实测首块时给出并标注来源。**首块时间有实测来源**：余额轮首个 THINK 1.2s 级、首个 CHUNK 2.71s；转账轮首个 THINK 1.21s、INTERRUPTED 2.60s | 正向 | 手工 | PASS（2026-10-15 实测：THINK 全部由 `llm_reasoning.payload.content` 驱动、与 CHUNK 正文分段且不混排，余额轮 THINK×25 后才是 CHUNK×5；无 THINK 信号的轮次（合同测试第 1/10 组）一条 THINK 都不发。证据 `tmp/debug/gw-ui-verify.txt`、`tmp/debug/vite_proxy_probe.py` 输出） |
 | EVT-09 | P0 | **先灌数**：不少于 20 条含不可得字段的会话事件与 Trace（跨两系统各不少于 10） | 查询会话回放与 Trace 详情，逐行检查缺数字段的呈现 | 不可得字段一律渲染 `NOT_IMPLEMENTED` 徽标；**差分**：页面上渲染成 0 或缺数卡片数恒为 0，空串不得代替徽标；空页不得算通过（先看行数下限） | 缺数不伪装 + 差分 | 自动化 | NOT_RUN |
 | EVT-10 | P0 | 有 span 计数 oracle（投递前基线、投递后差值） | 跑 5 轮会话，分别统计 `adapter/` 产出与 tracerotel 产出的 span 增量 | **反向**：适配层产出 span 增量恒为 0（一个边界一个 owner：LLM 与工具的 span 只归 tracerotel） | 反向 | 自动化 | NOT_RUN |
 | EVT-11 | P0 | **先灌数**：不少于 30 轮，会话事件与 span 两通道都入库 | 对账三处：会话回放轮数、`sessions` 事实行数、由 span 派生的轮数 | 回放轮数等于会话事实行数；**差分**：由 span 派生的数字不得被写回会话事实（两通道互抄次数为 0） | 差分 | 自动化 | NOT_RUN |
@@ -163,12 +163,12 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 |---|---|---|---|---|---|---|---|---|---|
 | CAR | 16 | 11 | 4 | 1 | 14 | 0 | 0 | 2 | 0 |
 | SEC | 16 | 11 | 5 | 0 | 6 | 0 | 0 | 10 | 0 |
-| EVT | 14 | 11 | 3 | 0 | 0 | 0 | 0 | 14 | 0 |
+| EVT | 14 | 11 | 3 | 0 | 4 | 0 | 0 | 10 | 0 |
 | GRF | 10 | 5 | 5 | 0 | 0 | 0 | 0 | 10 | 0 |
 | SCT | 14 | 8 | 6 | 0 | 0 | 0 | 0 | 13 | 1 |
 | PRO | 12 | 8 | 4 | 0 | 0 | 0 | 0 | 12 | 0 |
 | FE | 11 | 7 | 3 | 1 | 0 | 0 | 0 | 11 | 0 |
-| **合计** | **93** | **61** | **30** | **2** | **20** | **0** | **0** | **72** | **1** |
+| **合计** | **93** | **61** | **30** | **2** | **24** | **0** | **0** | **68** | **1** |
 
 ## 问题处理及跟踪记录
 

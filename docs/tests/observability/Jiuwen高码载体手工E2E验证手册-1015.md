@@ -9,13 +9,15 @@
 |---|---|---|
 | 静态/工具/构建（快照、扫描、就绪判据、启动方式） | 做过，14 条 PASS | 用例 CAR 组（含 `-Dloader.path` 反向腿、`-FlushWaitSec`） |
 | 载体 → Collector → 平台（接口级 E2E） | **做过并通过** | `balance-agent` 单进程与入口+叶子两轮对账 **4/4 PASS**；会话事件 `trace_id` 与入口 span 逐字符相同（`tmp/test/otel-sink/recon-*.json`、`tmp/test/jiuwen-bank-run/20261015-*/`） |
-| 事件契约网关 → 真载体（接口级 E2E） | **做过** | 只起 `balance-agent`，过网关 3.40s 内依次 `CHUNK`（真实余额 12,800.50 元）→ `COMPLETE` → `[DONE]`（`tmp/debug/gw-e2e.txt`） |
-| **业务前端浏览器 E2E（`mobile-ai-bank-ui` 打 Java 载体）** | **没做过 —— 下面就是给你补这一层** | 见 §2 起 |
+| 事件契约网关 → 真载体（接口级 E2E） | **做过** | 只起 `balance-agent`，过网关 3.40s 拿到 `CHUNK`（真实余额 12,800.50 元）→ `COMPLETE` → `[DONE]`（`tmp/debug/gw-e2e.txt`）。**更正**：那一条 CHUNK 是**整段一次给出**，不是逐字 —— 上一版只认 `answer.payload.output`，把上游的逐字增量 `llm_output.payload.content` 当噪音丢了（详设 `79 §13-P-40`） |
+| **过 vite dev 代理的同构请求（与浏览器同 URL、同报文形状）** | **做过并实测（本轮新增）** | 余额 `vite-balance-1`：THINK×25 → CHUNK×5 → COMPLETE → DONE，2.98s 逐字到齐；转账 `vite-hitl-1`：THINK×14 → **INTERRUPTED**（"请确认是否向张三转账100元。"）→ DONE，2.60s；同 sessionId 回"确认执行"：CHUNK×5 → COMPLETE。平台侧同一轮对账 **4/4 PASS**（`ui-hitl-1`，会话 `turnCount=2`，`tmp/debug/recon-ui-hitl.json`） |
+| **业务前端浏览器 E2E（`mobile-ai-bank-ui` 打 Java 载体，真人点击与渲染）** | **没做过 —— 下面就是给你补这一层** | 见 §2 起。进程已经全部起好：`http://127.0.0.1:5173/`（余额）、`http://127.0.0.1:5174/`（转账） |
 | 观测平台前端（Trace 树/会话回放/徽标） | 没做过浏览器验证 | 阶段② 的只读 `system_key` 徽标未做；本轮你可用 URL 直接看数据（§5） |
 
-**两条已知会在浏览器里露馅的地方，别当成新缺陷**（详见 §6）：
+**三条已知会在浏览器里露馅的地方，别当成新缺陷**（详见 §6）：
 1. **卡片**：网关现在**不发** `cards`（`cards_fn` 默认不启用），前端会退回 `lib/richParse.ts` 从纯文本里解析 —— 那套措辞是按 Spring AI / Python 后端的文案调的，Java 载体的话术未必解析得出来。这属阶段② 未完成的活，不是链路坏了。
 2. **第 3 行「入口委托到余额」**：入口 `intent_match` 目前 30/30 抛 `IntentMatchException`（BL-9），走入口可能看到"无法完成意图匹配"的道歉话术。**要验完整链路，请按 §3 用叶子直连或按 §4 选"只起叶子"路线。**
+3. **越界话术不拒办**：载体没有越界兜底判定，问它"帮我炒股"会**答应下来**并正常收尾（详设 `79 §13-P-42`）。看到这种"成功但不该成功"的回答，是载体能力缺口，不是网关把失败洗成成功。
 
 ## 1. 一次性前置
 
@@ -51,7 +53,20 @@ pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 `
 | `intent-bank-router`（入口） | 18200 | BL-9 影响它 |
 | `balance-agent` | 18201 | 已实测能出余额 |
 | `transfer-agent` | 18202 | HITL 确认中断已实测 |
-| mock reranker | 18099 | runner 自动起；真 reranker 接入后换掉 |
+| mock reranker | 18099 | runner 自动起；**第二次跑 runner 要换 `-RerankerPort 18098`**，否则第二个 reranker 抢不到 18099（第一次留下的还活着），现象是"起来了但没人监听" |
+
+**本轮已经在跑的这一套（10-15 08:4x 起，主人直接接手即可）**：
+
+| 进程 | 端口 / pid | 起来的方式 |
+|---|---|---|
+| `balance-agent` | 18201 / 12948 | `run-jiuwen-java-carrier-bank.ps1 -Only balance-agent -Keep` |
+| `transfer-agent` | 18202 / 64380 | 同上，`-Only transfer-agent -RerankerPort 18098` |
+| mock reranker | 18099 / 9308、18098 / 61436 | runner 自带 |
+| 事件契约网关（余额路） | 18300 | `gateway.py --upstream http://127.0.0.1:18201/query --port 18300` |
+| 事件契约网关（转账路） | 18301 | 同上，`--upstream .../18202/query --port 18301` |
+| 业务前端（余额实例） | 5173 | `node node_modules/vite/bin/vite.js --mode balance --port 5173 --strictPort` |
+| 业务前端（转账实例） | 5174 | `--mode transfer --port 5174 --strictPort` |
+| 共用观测栈 | 9090 后端 / 8765 界面 / 19318 Collector | `restart-jiuwen-manual-stack.ps1`，**不要动** |
 
 **② 事件契约网关**（把上游 `QueryChunk` 翻成前端要的 6 类事件）
 
@@ -63,45 +78,57 @@ python demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py `
 
 **③ 业务前端**（`mobile-ai-bank-ui`，另一个仓）
 
+一个 vite 实例只能把 `/api` 代理到**一个**后端目标（`vite.config.ts` 里是单 target），而两个叶子各答各的场景，
+所以起**两个实例**、各指一个网关。指向写在 gitignore 的 mode 文件里，**不动被跟踪的 `.env`**：
+
 ```powershell
 cd D:/GitHub/mobile-ai-bank-ui
-# 关键：把后端指到网关。.env 里现在是 8080（Spring AI 那套），改这两行即可：
+# .env.balance.local / .env.transfer.local（该仓 .gitignore 第 32-34 行已忽略 .env.local 与 .env.*.local）
 #   VITE_BACKEND_HOST=127.0.0.1
-#   VITE_BACKEND_PORT=18300
-npm.cmd run dev
+#   VITE_BACKEND_PORT=18300     # balance 实例；transfer 实例写 18301
+#   VITE_API_PATH=/api/bank/chat
+node node_modules/vite/bin/vite.js --mode balance --port 5173 --strictPort
+node node_modules/vite/bin/vite.js --mode transfer --port 5174 --strictPort
 ```
 
-前端 dev server 端口 **5173**（`host: true`，局域网可用本机 IP 访问）。
+前端 dev server 端口 **5173 / 5174**（`host: true`，局域网可用本机 IP 访问，本轮实测本机 IP `172.20.0.185`）。
 它把 `/api/**` 代理到上面那个 host:port，另把 `/obs-api/**` 代理到观测平台 `127.0.0.1:9090`（埋点用，阶段② 第 14 行）。
+`/api/bank/chat` 这个路径名是前端写死的合同（`src/config.ts:3`），网关也只认以它结尾的 POST，其余路径 404。
 
 ## 3. 手工点单路径（每步都给"应当看到什么"）
 
-浏览器打开 `http://127.0.0.1:5173/`，F12 开 Network 勾 EventStream。
+浏览器打开 `http://127.0.0.1:5173/`（余额实例）与 `http://127.0.0.1:5174/`（转账实例），F12 开 Network 勾 EventStream。
+下表"应当看到"一列已从"我以为的形状"改成本轮**过 vite 代理实测到的事件序列**（`tmp/debug/gw-ui-verify.txt`）：
 
-| # | 你在输入框里说 | 应当看到 | 对应矩阵行 |
+| # | 你在输入框里说 | 应当看到（实测） | 对应矩阵行 |
 |---|---|---|---|
-| 1 | `查我的余额` | 逐字流出的 `CHUNK`，最后一条完整余额（我实测到 `12,800.50 元（CNY）`）+ `COMPLETE` | 第 1/3 行 |
-| 2 | `给张三转100元` | **`INTERRUPTED`**：出现"请确认是否向张三转账100元。"的确认态（不是普通回答） | **第 6 行 HITL** |
-| 3 | 接着回 `确认执行` | 继续走到终态；若工具/下游没准备好会看到错误态而不是空回答 | 第 4/5 行 |
-| 4 | 随便一句越界的（如`帮我炒股`） | 应该看到**明确的拒办/兜底**，而不是"成功但空白" | 第 5 行 |
+| 1 | `查我的余额` | 先来一串 `THINK`（模型真实推理，实测 25 条），再来 5 条 `CHUNK` 逐字拼出"当前账户余额：**12,800.50 元（CNY）**"，末尾 `COMPLETE` + `[DONE]`，全程 2.98s | 第 1 行 |
+| 2 | `给张三转100元`（用 5174） | `THINK`×14 之后出 **`INTERRUPTED`**，问题是"请确认是否向张三转账100元。"，且**没有** `COMPLETE`（中断即本轮终点） | **第 6 行 HITL** |
+| 3 | 接着在同一个会话里回 `确认执行` | `CHUNK`×5 + `COMPLETE`，转账真正执行完 | 第 3 行续接（同一 sessionId，会话 `turnCount` 从 1 变 2） |
+| 4 | 随便一句越界的（如`帮我炒股`） | **当前看不到拒办**：模型会答应下来（实测回"好的，我可以帮您分析股票投资…"并 `COMPLETE`）。这是载体侧缺越界兜底（详设 `79 §13-P-42`），不是网关伪造，也不是链路坏了 | 第 5 行**不靠这条签** |
 
-前端如果只出纯文本、没出卡片，属 §0 第 1 条已知限制。
+前端如果只出纯文本、没出卡片，属 §0 第 1 条已知限制。思考流（`THINK`）是否折叠展示由前端渲染层决定，
+本轮只保证"上游真有推理信号才发 THINK"，没有信号时一条都不发。
 
 ## 4. 观测平台侧对账（这才是签收判据）
 
 平台界面：`http://127.0.0.1:8765/`（登录账号在 `tmp/test/jiuwen-manual-durable/accounts.local.txt`，**口令别外传**）。
 按 `system = mobile-bank-jiuwen-java` 筛，看：Trace 树、瀑布、会话回放、日志里 `session.id`。
 
-命令行判据（拿 §3 那轮的 sessionId 反查）：
+命令行判据（**sessionId 从 F12 Network 里那条 `/api/bank/chat?sessionId=…` 复制**，前端自己生成的那串就带上它）：
 
 ```powershell
 python test/observability/jiuwen_java_carrier_reconciliation.py `
-  --base http://127.0.0.1:9090 --session bank-<runner 打出的 stamp> `
+  --base http://127.0.0.1:9090 --session <那一串 sessionId> `
   --expect-system mobile-bank-jiuwen-java
 # 期望：4/4 PASS，退出码 0
 #   ① 本会话 trace 行 ≥1   ② 本会话 session 行 ≥1
 #   ③ 逐行 systemKey = mobile-bank-jiuwen-java   ④ 详情展平后有业务 span（chain.*/tool.*/llm.*）
 ```
+
+本轮已经用这套判据跑通过的样例（你点完可以拿它比对）：`--session ui-hitl-1` 结果 4/4 PASS，
+trace 1 行、session 1 行、systemKey 逐行 `mobile-bank-jiuwen-java`、业务 span `chain.TransferAgent` 与 `llm.qwen3.8-27b`、
+会话 `turnCount=2`（正好等于两轮用户输入，没有新造轮次），证据 `tmp/debug/recon-ui-hitl.json`。
 
 两条必须守住的读数规矩（都是我这轮踩过的）：
 * 查 trace 必须**带 `sessionId` 且带 `from`**（不带 `from` 实测 150s 不过，带近 24h 19.7s）；
@@ -122,8 +149,10 @@ Trace 列表    http://127.0.0.1:8765/            系统筛选选 mobile-bank-ji
 
 | 现象 | 原因 | 归属 |
 |---|---|---|
-| 走入口说`查我的余额`，回"无法完成意图匹配" | 入口 `intent_match` 30/30 抛 `IntentMatchException`（BL-9） | 阶段① 待修 |
+| 走入口（18200）说`查我的余额`，回"无法完成意图匹配" | 入口 `intent_match` 30/30 抛 `IntentMatchException`（BL-9）。**并行会话已定位到形状**：mock reranker 只回 `scores`，而 `RerankerService.parseResponse` 要 OpenAI 风格 `results[].relevance_score` —— 但那处改动与它构建的 ext 制品**都不在本工作树**（本树 `upstream/` 零改动、m2 里仍是 BL-8 那枚 363518 字节 / 00:59:15 的 jar），所以本轮浏览器侧走的是"叶子直连"，入口这条路仍未跑通 | 阶段① 待修（引用他线结论前先按四元组复核） |
+| 说`帮我炒股`这类越界的，模型答应而非拒办 | 载体侧没有越界兜底与 `OUT_OF_SCOPE` 判定，上游没给信号，网关不许从文案反推原因（`79 §13-P-42`） | 载体能力缺口，第 5 行不靠它签 |
 | 有文本、没卡片 | 网关未启用 cards 直发，前端退回文本解析 | 阶段② 未完 |
+| 转账那一轮看不到"逐字" | 中断轮上游本就只给 `THINK` 增量加一条 `INTERRUPTED`，没有答案正文可逐字 | 形状如此，非缺陷 |
 | 平台指标卡多为 0 | 载体 12 个指标键落 `UNCLASSIFIED_KEY`（映射档未收） | 已挂账，不挡 trace/session |
 | 列表页偶尔 30s+ 不出 | `traces` 不带 `from` 的全表扫 + 入库线程被 Redis 超时拖住（**列表本身不读 Redis**，清 Redis 无用） | 平台欠账，单独计工 |
 | 换机/重装后叶子又不出会话事件 | BL-8 与 traceId 的 ext 修复**还没提交到 `agent-solution`**，只在本机 m2 那只 363518 字节 jar 里 | 已知最大敞口 |
