@@ -122,6 +122,28 @@ P-53 与 P-54 是同一类问题的两面：**失败与非完成态必须落成�
 （`--turns` 控制输入次数，并把延迟类字段的"假 0"列出来）；新增
 `test/observability/jiuwen_java_carrier_outbox_resume.py`（只读 outbox 的 SQLite 库，与平台会话事实对账）。
 
+## 3.4 10-16 打满 EVT-11（P0）：轮数对得上、事件行数翻倍
+
+矩阵第 11、12 行跑完之后，顺手把一直空着的 **P0 事件层对账 EVT-11** 也打满了 30 轮（会话 `evt11-20261016`），
+结论是 **FAIL**，而且失败点很干净：
+
+| 通道 | 实测数字 | 该是多少 |
+|---|---|---|
+| 网关侧终结事件 | 30 条，每轮恰一条 | 30 |
+| 平台会话回放 | `turnCount=30`、`turns` 行数 30、outcome 全 completed | 30 |
+| 会话事实行数（只读 SQL，按复合身份） | **60 行 / 30 个不同 `turn_id`** | 30 |
+| span 通道 | 63 条 trace、`chain` 根 span 60 条、`cascade.turn_index` 不同取值 **0** | 轮数应能由 span 侧独立算出 |
+
+读法：**轮次这一侧没虚高**（按 turn 身份归并是对的，入口身份那一改在 30 轮规模下也稳），
+错的是**事件层每输入落 2 条事实**（79 §13-P-68）⇒ 判据"回放轮数 = 会话事实行数"直接不成立。
+顺带钉住一条新缺陷：**`cascade.turn_index` 根本没到平台**（同批 span 的 `session.id`、`obs.identity.session_sources` 都在），
+所以"由 span 派生的轮数"这一路目前无源可算 —— 工具把两个数都输出，前者为 0 按缺陷记，
+**不拿 chain 根条数冒充它**（79 §13-P-69）。
+
+配套工具入库：`test/observability/jiuwen_java_carrier_evt11_turn_reconciliation.py`
+（三通道对账；`--skip-turns` 只重读；事实行数走 `org.h2.tools.Shell` 只读 SQL，平台没有事件级读路径）。
+证据 `tmp/test/jiuwen-matrix/1016-evt11.json`。
+
 ## 4. 复跑
 
 ```powershell
