@@ -239,6 +239,8 @@ Q10 要重算（**当时不要 install**）、Q11 走会话所有者单点记账
 直接回 `ERROR` + `UNABLE_TO_ANSWER`（不打上游）—— 这是 I-4 的正确兜底，不是链路缺陷；
 要发真报文用 `--data-binary @文件`。
 
+**浏览器这一腿打到了（10-16 15:55，我自己用浏览器工具跑的，不等主人点击）**：前端 5173 → 网关 18300 → 叶子 18201，会话 `sdd8e31d07980`，输入「查我的余额」，页面先出正文「当前账户余额为 12800.5 CNY。」再渲染出 **server 卡**「当前账户（CNY）／12,800.50／数据来源：账户综合查询」，调试面板 `CHUNK×5 · COMPLETE×1 · 1466 字 · 已完成`；同一只网关对同一句的回包（会话 `fe06-probe-1`，301 帧、16.1s）里 `COMPLETE` 带 `cards=[{kind:account, source:server, account.total=12,800.50}]` ⇒ 卡来自结构量，不是 `richParse.ts` 从措辞猜的。截图 `evidence/jiuwen-fe06-server-card-20261016/fe06-balance-card.png`。`FE-06` 判据的第二腿（同文本、**无** cards ⇒ 必须走文本解析、两路互斥）仍未跑，要一次上游不给结构的轮次（转账回执那类）⇒ 本条**保持 NOT_RUN**，不自行签收。
+
 **Q10 的 install 闸门仍没开**：`agent-solution@dev-jiuwen` 还有 27 个未提交修改 + 10 个未跟踪文件，
 其中 `OtelRailBinding`（+61/−2）、装饰器 `OtelJiuwenCoreAgentHandler`（+112/−19）、`SessionFilteredAgentRail`（+67/−7）
 正是被禁止改动的三个文件；现在 install 会把对方 WIP 烤进 m2，"靶子换成我方已提交闭包的字节数"就不成立了。
