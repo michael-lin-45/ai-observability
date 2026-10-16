@@ -226,6 +226,7 @@ Q10 要重算（**当时不要 install**）、Q11 走会话所有者单点记账
 | 在线八条（`jiuwen_gateway_live_cards_check.py --gateway-url …:18310/api/bank/chat`） | **8/8 PASS**：53 帧、首帧 0.92s、墙钟 23.9s、正文 22 字符且"余额"1 次、`COMPLETE` 带 `source=server` 的 `account` 卡 `12,800.50`、逐字帧不带卡、`[DONE]` 收尾 |
 | 平台对账（`--model-name qwen3.7-flash`） | **5/5 PASS**，新增那条"LLM span 名 = `llm.` + 当次 modelName"实到 `llm.qwen3.7-flash` |
 | 日志腿（新构建上复测） | 基线 1300 = 带 `sessionKeyword` 1300（仍空转）、`sessionId` 0 行、`appliedFilters` null ⇒ `P-86` 的结论没被并行会话的提交改掉 |
+| 一次输入的终态事件数（换基线后复检 `P-68`） | 走 `matrix_scenarios --scenario turncount`（会话 `mx1016flash-turncount`）：网关侧**只一条 `COMPLETE`**、平台 `turnCount=1`、两条 trace（入口 3 span + 叶子若干）；但存储层只读 SQL 数到 **2 行 `TURN_COMPLETED`、`sequence_no` 1 与 2、`turn_id` 同一个（`turn_a500ff5d-…`）、producer 只有一个** ⇒ 入口每输入落两条终态事件这件事在 `qwen3.7-flash` 基线上**依旧成立**，`EVT-11` 与 `P-68` 的判定不变（不签）。命令：`java -cp …/h2-2.3.232.jar org.h2.tools.Shell -url "jdbc:h2:file:<绝对路径>/observability/backend/data/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE" -user sa -sql "SELECT producer, sequence_no, event_type, status, turn_id FROM session_fact_events WHERE session_id='mx1016flash-turncount'"`（URL 必须给绝对路径，相对路径 H2 直接拒绝） |
 | token / 耗时通道 | 201 个 `usage_metadata` 块里**没有 `reasoning_tokens`**；`input/output/total/cache_tokens` 有值（最大一条 2337/34/2371/0），`model_name=qwen3.7-flash`；`total_latency`/`first_token_time`/`request_start_time` 在这些块里是 0 或空串 ⇒ 耗时仍是缺数通道，本轮的首帧与墙钟只由客户端测 |
 
 两条必须记住的自纠（都在我自己的工具里，只有在线模式才暴露）：
