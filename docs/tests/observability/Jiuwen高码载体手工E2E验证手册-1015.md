@@ -60,15 +60,18 @@ pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 `
 | `transfer-agent` | 18202 | HITL 确认中断已实测 |
 | mock reranker | 18099 | runner 自动起；**第二次跑 runner 要换 `-RerankerPort 18098`**，否则第二个 reranker 抢不到 18099（第一次留下的还活着），现象是"起来了但没人监听" |
 
-**本轮已经在跑的这一套（10-15 08:4x 起，主人直接接手即可）**：
+**本轮已经在跑的这一套（10-16 19:16 清过四只陈旧网关之后，主人直接接手即可）**（★ 权威快照与取数方法在《阶段② 实跑记录-1016》§7，本表只是接法；两边冲突以那边为准）：
 
 | 进程 | 端口 / pid | 起来的方式 |
 |---|---|---|
-| `balance-agent` | 18201 / 12948 | `run-jiuwen-java-carrier-bank.ps1 -Only balance-agent -Keep` |
+| `intent-bank-router`（入口） | 18200 / 66104 | `run-jiuwen-java-carrier-bank.ps1 -Scenario both -Keep`（10-16 16:04 那批） |
 | `transfer-agent` | 18202 / 64380 | 同上，`-Only transfer-agent -RerankerPort 18098` |
 | mock reranker | 18099 / 9308、18098 / 61436 | runner 自带 |
-| 事件契约网关（余额路） | 18300 | `gateway.py --upstream http://127.0.0.1:18201/query --port 18300` |
-| 事件契约网关（转账路） | 18301 | 同上，`--upstream .../18202/query --port 18301` |
+| `balance-agent` | 18201 / 63084 | 同上（16:04 那批） |
+| `transfer-agent` | 18202 / 73700 | 同上（16:04 那批） |
+| mock reranker | 18199 / 65748 | runner 用 `-RerankerPort 18199` 自带 |
+| 事件契约网关（余额路，5173 指它） | 18300 / 20580 | `gateway.py --upstream http://127.0.0.1:18201/query --port 18300`（10-16 19:16 重起，跑当前字节 24,516B） |
+| 事件契约网关（转账路） | 18301 / 33216 | 同上，`--upstream .../18202/query --port 18301`；**19:16 之前这只端口上挂着两只进程（另一只是 10-15 21:09 的陈旧副本），现只剩一只** |
 | 业务前端（余额实例） | 5173 | `node node_modules/vite/bin/vite.js --mode balance --port 5173 --strictPort` |
 | 业务前端（转账实例） | 5174 | `--mode transfer --port 5174 --strictPort` |
 | 共用观测栈 | 9090 后端 / 8765 界面 / 19318 Collector | `restart-jiuwen-manual-stack.ps1`，**不要动** |
