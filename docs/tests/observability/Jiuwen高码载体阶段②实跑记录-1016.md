@@ -214,4 +214,33 @@ Q10 要重算（**当时不要 install**）、Q11 走会话所有者单点记账
 另记一条当时现状：`127.0.0.1:9090` 已不在听（`GET /api/v1/auth/csrf` 得 `http=000`），
 `18300` 上那只网关进程不是我起的、未动它。
 
+## 6. 10-16 15:23 起重启服务的在线复验（换基线后第一手数字）
+
+栈是我这一轮重新起的（`restart-jiuwen-manual-stack.ps1 -Action start -Scenario normal`，
+日志目录 `tmp/test/jiuwen-task6/manual-20261016-152345`，后端 readiness `HTTP 200 / UP`），
+载体用 `-ModelName qwen3.7-flash -WaitCatalogSec 90 -ExpectMatchable 4 -Keep -RerankerPort 18199`
+（`20261016-153210`：入口应答 147,977B、目录闸 `matchableIntents=4`）。
+
+| 判据 | 实测 |
+|---|---|
+| 在线八条（`jiuwen_gateway_live_cards_check.py --gateway-url …:18310/api/bank/chat`） | **8/8 PASS**：53 帧、首帧 0.92s、墙钟 23.9s、正文 22 字符且"余额"1 次、`COMPLETE` 带 `source=server` 的 `account` 卡 `12,800.50`、逐字帧不带卡、`[DONE]` 收尾 |
+| 平台对账（`--model-name qwen3.7-flash`） | **5/5 PASS**，新增那条"LLM span 名 = `llm.` + 当次 modelName"实到 `llm.qwen3.7-flash` |
+| 日志腿（新构建上复测） | 基线 1300 = 带 `sessionKeyword` 1300（仍空转）、`sessionId` 0 行、`appliedFilters` null ⇒ `P-86` 的结论没被并行会话的提交改掉 |
+| token / 耗时通道 | 201 个 `usage_metadata` 块里**没有 `reasoning_tokens`**；`input/output/total/cache_tokens` 有值（最大一条 2337/34/2371/0），`model_name=qwen3.7-flash`；`total_latency`/`first_token_time`/`request_start_time` 在这些块里是 0 或空串 ⇒ 耗时仍是缺数通道，本轮的首帧与墙钟只由客户端测 |
+
+两条必须记住的自纠（都在我自己的工具里，只有在线模式才暴露）：
+① `fetch_live` 把响应交成生成器就 `return`，`with` 一结束响应就关闭 ⇒ 在线模式读到 **0 帧**，
+而同一 URL 用 curl 能拿到完整两帧 —— 我差点把它读成"网关没发卡"。改成 `@contextlib.contextmanager open_live()` 在块内读完。
+② 同一件里 `print` 引用了改名后不存在的 `first_off` ⇒ 在线分支 `NameError`（`--from-file` 不走那行，
+所以"离线 8/8"完全没覆盖在线分支）。**教训：双模式工具必须两种模式都跑一次，离线绿不等于在线分支能跑。**
+
+一条探针用法坑：Git Bash 下 `curl -d '{...中文...}'` 发的是非 UTF-8 字节，网关 `json.loads` 失败后按入站守卫
+直接回 `ERROR` + `UNABLE_TO_ANSWER`（不打上游）—— 这是 I-4 的正确兜底，不是链路缺陷；
+要发真报文用 `--data-binary @文件`。
+
+**Q10 的 install 闸门仍没开**：`agent-solution@dev-jiuwen` 还有 27 个未提交修改 + 10 个未跟踪文件，
+其中 `OtelRailBinding`（+61/−2）、装饰器 `OtelJiuwenCoreAgentHandler`（+112/−19）、`SessionFilteredAgentRail`（+67/−7）
+正是被禁止改动的三个文件；现在 install 会把对方 WIP 烤进 m2，"靶子换成我方已提交闭包的字节数"就不成立了。
+Q11 的代码改动落在这三个文件的邻域，同样按"缠在一起就先别改"挂着。本轮所有在线数字都按**当次制品**
+（370376B / 133853B）标注，不签到我方三笔提交上。
 

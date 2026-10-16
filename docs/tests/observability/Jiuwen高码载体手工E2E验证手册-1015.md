@@ -90,6 +90,8 @@ python -X utf8 test/observability/jiuwen_gateway_http_e2e_test.py           # HT
 # 在线八条：载体与网关在跑时打真流；载体停了就用 --from-file 复核当时落盘的 SSE
 python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py --gateway-url http://127.0.0.1:18310/api/bank/chat --session live-cards-1016
 python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py --from-file tmp/test/jiuwen-bank-run/live-gateway-sse.txt
+# 手工抓一份原始 SSE 时务必用 --data-binary @文件（Git Bash 的 `-d '{...中文...}'` 发的是非 UTF-8 字节，
+# 网关会按"入站没有正文"直接回 ERROR + UNABLE_TO_ANSWER，那是正确兜底，不是链路坏）
 ```
 
 **③ 业务前端**（`mobile-ai-bank-ui`，另一个仓）
