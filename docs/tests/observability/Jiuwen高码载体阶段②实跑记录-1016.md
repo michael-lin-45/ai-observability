@@ -471,3 +471,16 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 
 **GRF-07 整行仍记 `NOT_RUN`，不转 PASS**：判据要的是"**真实导出**入口"，这一轮投的是我合成的 OTLP 报文，不是银行业务载体自己产出的图定义；而用例引用的导出侧常量（`GraphDefinitionRegistry.java:30`）在本仓与 ext 仓仍 0 命中（§5⑫）。所以本行的结论改写成两截：**平台侧截断/归档/回读已单独证到**（可作正向证据引用），**缺的那一腿是"载体原生图定义"这个来源本身**——与 GRF-01/05/10 挂在同一个前置上（不补造银行业务图，§14.1 A3 已定）。留库的三条合成数据（`obs_system.grf07-fixture-src`、那 1 行夹具 span、1 行 `graph_topology`）都在本节点名，不与银行业务混算。
 
+## 17. GRF 夹具线撞到的两个真阻塞，与一条行为发现（10-17 03:05-03:12）
+
+A3 的 GRF-03/06/09 要投合成图夹具，这轮先把投递面摸到底，结果是没有一条能以"夹具"身份进去：
+
+| 探到的事 | 实测 |
+|---|---|
+| 小定义**不产生归档行** | 同一入口投两份 OTLP（合法 85 字符 / 非法 55 字符），两条 span 都 `parsed:1` 落库，但 `graph_topology` 按 `graph_id` 查都是 **0 行**。原因在 `OtlpParserService.storedSpanAttribute`：只有**超限**的 `graph.definition` 才走 `GraphDefinitionArchive.persist` 写归档，小定义原样内联进 attributes。⇒ §16 那次能证到全文回读，是因为正文刻意做到 12,004 字符。**给夹具设计的教训**：想验"归档+按哈希回读"就必须造超限正文，投一份小 JSON 是测不到的（这正是"工具假装绿灯"的形状） |
+| 非法定义在 OTLP 层根本没有"跳过"可言 | 非法 JSON 只是 attributes 里的一段文本，不解析就不留痕；"该份跳过、无相符定义时走已采集调用"这条判据的落点是**结构化入口** `/api/v1/graph-topologies`（`GraphIngestController:37-49`，`definition` 是 `JsonNode` + `GraphTopologyIngestService.publish`）与图视图的定义解析 |
+| 结构化入口对合成系统直接拒 | 用 ingest token 投 `systemKey=grf07-fixture-src` 的合法与非法两份，**都返回 HTTP 403 `INGEST_SYSTEM_DENIED`** ⇒ 这个 token 的可用系统范围受 producer 绑定约束（`OBS_INGEST_SYSTEMS` / `obs_system_producer`），我那个合成登记没有绑定关系。差别（合法 vs 非法）根本还没轮到判 |
+| 页面那一半需要人 | 8765 控制台当前是登录页（`/login?returnTo=%2F`，`input[type=password]` 命中）。我不会把 admin 口令打进工具调用或上下文里，所以 GRF-03/06/09 的 DOM 证据本轮**拿不到**；`take_screenshot` 那条限制也还在（§5②） |
+
+**结论**：GRF-03/06/09 与 GRF-06 的"跳过"判定，前置不是我少写了脚本，而是两件要主人点头的事——① 给一个合成系统绑定 ingest producer（还是干脆用已登记的载体系统投、由 `source` 字段标明合成）；② 一次真前台的控制台登录窗口（或允许我用 API 证据替代 DOM）。这两条已写进合成计划 §5⑯⑰。本轮不给这些行改状态，一律维持 `NOT_RUN`。
+
