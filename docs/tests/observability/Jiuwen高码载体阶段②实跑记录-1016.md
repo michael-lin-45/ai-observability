@@ -337,3 +337,21 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 ```
 
 **现场进程换了**：16:04 那批载体（66104/63084/73700 + reranker 65748，命令行都含 `20261016-160402` 工作目录）先五项对身份再停，然后由 20:03 那批接管同端口；网关 18320 是这一轮新起的单归属那只。旧网关 18300/18310/18311/18312/18301 仍活着，但它们的上游进程已经换成新载体的同端口，**要复点请用 18310（入口）或 18320（直连），别再拿 18301/18312 的旧印象当现状**。
+
+## 9. Q11 只走启动开关：四条判据级实测（10-16 21:27-21:50，制品仍是闭包 349,001B）
+
+**边界先说清**：本轮**没碰** `OtelRailBinding` / 装饰器 / `SessionFilteredAgentRail`，也**没做**任何代码改动；全部用 runner 的两个新开关（`-SessionEventAgents`、`-PortOffset`）在闭包制品上组合出"入口当唯一所有者"与"叶子自己当所有者"两种形状。载体一律起在偏移端口（18500/18501），**18200/18201 与 pid 27196/18536 全程没动**。
+
+| 轮次 | 配置 | 实测 |
+|---|---|---|
+| A 入口当所有者 | `-Scenario balance -SessionEventAgents intent-bank-router -PortOffset 300`（会话 `bank-20261016-212729`） | 叶子 outbox **未创建**；入口 seq 1、2 `SENT`；**全轮 0 DEAD**；平台该会话 `TURN_COMPLETED` **仍是 2 条** ⇒ `P-68` 的双写出自入口 JVM 本身，不是入口+叶子各一条 |
+| B2 制造未 ACK | 同 A，加 `-OutboxDir <共享库> -BackendPort 18987`（该端口先 curl 确认 `http=000`），会话 `bank-20261016-213806` | 两行 `PENDING`（attempt 6-7、`INVALID_INGEST_ACK`）；**但平台 inbox 里已有一条该会话的 seq 1，其 `event_id` 不在 outbox 中** ⇒ 入口有一条**绕过 outbox 的直投**，且不受 `-BackendPort` 约束（写成详设 `§13-P-94`） |
+| C2 崩溃后续投 | 停掉 B2 的三个 pid（先对身份：命令行含 `213806`/`outbox2`），同一份 outbox、`-BackendPort 9090` 重起 | seq 2 → **`SENT`**（attempt 8、序号守恒）；seq 1 → **`DEAD / HTTP_409`**（被直投那条占了号）⇒ **判据①不成立** |
+| D 叶子自己当所有者 | `-Only balance-agent -SessionEventAgents balance-agent -PortOffset 300`（会话 `bank-20261016-214707`） | 1 行 `SENT`、**0 DEAD** ⇒ 单写手时没有序号碰撞，这条形状就是"直连场景叶子即所有者" |
+| E 转账叶子按闭包起 | `-Only transfer-agent -NoSessionEvents -M2Repo <闭包仓库>`，18202 先确认无人监听再起（pid 73084）；网关**新端口 18330 单归属**（pid 74048），不叠到 18301 | 探测「我想转账」：70 条事件、终结 `INTERRUPTED`、**cards 0 张** ⇒ `FE-06` 第二腿可以在干净端口上复点 |
+
+**`SCT-12` 的判定**：②（对照轮叶子侧序号不再整批 DEAD）**成立**；①（崩溃续投不再出现 `HTTP_409 DEAD`）**不成立** ⇒ 本条**维持 FAIL**，但归因从"P-67 跨进程共用 producer"精确到"**入口进程内两条写手抢同一序号，其中一条不经 outbox**"（`P-94`）。
+
+**工具侧两处自纠（都是我自己这轮写的）**：① `-SessionEventAgents` 第一版**被静默忽略** —— PowerShell 变量名大小写不敏感，我写的局部集合 `$sessionEventAgents` 把同名参数 `$SessionEventAgents` 清空了，守卫于是永远不进；现象正是我自己在注释里警告的"以为叶子关了其实还在写"。修法：局部改名 `$ownerAgents`；同时加**未知 agentId 直接 exit 2** 的守卫（实测：传 `not-an-agent` 时报错退出、不起 JVM），并加一行"参数核对"把 `NoSessionEvents / useSessionEvents / SessionEventAgents` 原样打进日志。② `-PortOffset` 需要连带改 `$entryPort = 18200` 那个硬编码，否则偏移后 runner 自己打不到入口（已改为按表取端口）。
+
+**现场（21:50）**：闭包载体两批并存 —— 原 `-Scenario balance` 那批（18200/18201，pid 27196/18536，未动）+ 转账叶子 18202（pid 73084，事件关）+ 偏移端口那批 18501（pid 57908，D 轮，`-Keep` 还活着，用完可停）；网关 18310→18200、18320→18201、**18330→18202（新，单归属）**。复点转账腿走 18330。

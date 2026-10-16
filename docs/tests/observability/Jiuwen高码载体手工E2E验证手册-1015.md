@@ -71,6 +71,8 @@ pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 `
 | `transfer-agent` | 18202 / 73700 | 同上（16:04 那批） |
 | mock reranker | 18199 / 65748 | runner 用 `-RerankerPort 18199` 自带 |
 | 事件契约网关（余额路，5173 指它） | 18300 / 20580 | `gateway.py --upstream http://127.0.0.1:18201/query --port 18300`（10-16 19:16 重起，跑当前字节 24,516B） |
+★ Q11 的"会话所有者单点记账"**可以先不改代码验**：runner 有 `-SessionEventAgents <agentId,...>`（只有名单里的服务写 `session_fact`，其余显式 `enabled=false`）与 `-PortOffset <n>`（整套服务端口平移，不动已在听的载体）。名单写错会**直接 exit 2**，日志里有一行"参数核对"可查。注意：`-BackendPort` 只改 session-events 的端点，**入口进程还有一条不经 outbox 的直投不受它约束**（79 §13-P-94），所以"制造未 ACK"要同时核对平台 inbox 里有没有多出来的事件。
+
 ★ 想让我方**已提交闭包**的 ext 制品上场（Q10 那条路）：worktree 干净检出 + `robocopy` 预置独立仓库 + `mvn -o install -Dmaven.repo.local=<独立仓库>` + runner 加 `-M2Repo <独立仓库>`，完整抄写版命令在《阶段② 实跑记录-1016》§8；空仓库直接配 `-o` 会连父 pom 都解析不到。
 
 | 事件契约网关（转账路） | 18301 / 33216 | 同上，`--upstream .../18202/query --port 18301`；**19:16 之前这只端口上挂着两只进程（另一只是 10-15 21:09 的陈旧副本），现只剩一只** |

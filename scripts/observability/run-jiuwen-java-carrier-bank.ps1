@@ -97,6 +97,15 @@ param(
   [ValidateRange(1, 12)][int]$ExpectMatchable = 4,
   [switch]$BalanceOnly,
   [switch]$NoSessionEvents,
+  # Q11（会话所有者单点记账）用：**按 agentId 分配会话事件**，逗号分隔。
+  # 语义是"谁是这条会话的所有者谁才写 `session_fact`"：入口在前 → `-SessionEventAgents intent-bank-router`，
+  # 叶子自己就是所有者（`-Only <叶子>`、前面没入口）→ 把那只叶子写进来。
+  # 不传 = 保持原行为（`$NoSessionEvents` 未给时全部开），所以日常轮次不受影响。
+  # 为什么不走代码：叶子侧关事件是**启动参数**就能做到的，改装饰器/rail 会分出第三套 ext 制品（79 §13-P-93 边界）。
+  [string]$SessionEventAgents = '',
+  # 服务端口整体偏移（默认 0 = 18200/18201/18202 原样）。用来在同机并跑第二轮而不重启已在听的那批载体：
+  # 例如 `-PortOffset 300` ⇒ 18500/18501/18502。网关与判据脚本都要跟着指这些端口。
+  [int]$PortOffset = 0,
   [switch]$Keep
 )
 
@@ -118,8 +127,14 @@ $allServices = @(
   @{ name = 'balance-agent-runtime';          agentId = 'balance-agent';             port = 18201; jar = 'bank-balance-agent-runtime' },
   @{ name = 'transfer-agent-runtime';        agentId = 'transfer-agent';            port = 18202; jar = 'bank-transfer-agent-runtime' }
 )
-$wanted = if ($Only) { @(($allServices | Where-Object { $_.agentId -eq $Only }).name) }
-          elseif ($BalanceOnly) { @('balance-agent-runtime') }
+# 端口整体偏移（Q11 对照轮要并跑第二轮，而已在听的载体不重启）。0 = 原样 18200/18201/18202。
+if ($PortOffset) {
+  foreach ($s in $allServices) { $s.port = [int]$s.port + $PortOffset }
+  Write-Host ("   端口偏移 +{0} ⇒ {1}" -f $PortOffset,
+    (($allServices | ForEach-Object { "$($_.agentId)=$($_.port)" }) -join ', '))
+}
+
+$wanted = if ($Only) { @(($allServices | Where-Object { $_.agentId -eq $Only }).name) }          elseif ($BalanceOnly) { @('balance-agent-runtime') }
           elseif ($Scenario -eq 'transfer' -or $Scenario -eq 'both') { @('intent-agent-runtime', 'balance-agent-runtime', 'transfer-agent-runtime') }
           else { @('intent-agent-runtime', 'balance-agent-runtime') }
 $services = @($allServices | Where-Object { $_.name -in $wanted })
@@ -234,6 +249,23 @@ Write-Host "   配置已生成于 $outDir/work（含真凭据，随 tmp/ 一起 
 # JavaSessionEventProperties.validate:47 抛 "SessionEvent ingest token is required when enabled"。
 # 所以缺 token 时**退出**而不是偷偷关掉这条腿：偷偷关会让 SCT 组拿到假绿。
 $useSessionEvents = -not $NoSessionEvents
+# 参数核对行：`-SessionEventAgents` 拼错/没传上时，现象是"以为叶子已经关了，其实还在写"，
+# 所以这里把两个布尔与名单原样打出来（不含任何凭据），下一轮日志里就能直接看见。
+Write-Host "   参数核对 NoSessionEvents=$NoSessionEvents useSessionEvents=$useSessionEvents SessionEventAgents=[$SessionEventAgents]"
+# Q11：谁是这条会话的所有者，谁才写 session_fact。-SessionEventAgents 给了就按名单分配，
+# 不给就是原行为（$NoSessionEvents 未开关时全部写）。名单里的 agentId 必须真实存在，否则视为拼错直接退出——
+# 静默忽略会让人以为"叶子已经关了"，而实际上还在写。
+$ownerAgents = @()
+if ($useSessionEvents -and $SessionEventAgents) {
+  $ownerAgents = @($SessionEventAgents.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  $known = @($allServices | ForEach-Object { $_.agentId })
+  $unknown = @($ownerAgents | Where-Object { $_ -notin $known })
+  if ($unknown.Count) {
+    Write-Host "ERR: -SessionEventAgents 里有不认识的 agentId：$($unknown -join ', ')（可选：$($known -join ', ')）"
+    exit 2
+  }
+  Write-Host "   会话事件只由所有者写：$($ownerAgents -join ', ')；其余服务带 session-events.enabled=false 起"
+}
 if ($useSessionEvents) {
   if (-not $ingCred) {
     Write-Host "ERR: 会话事件腿需要 ingest token，但 $ingestFile 缺失或为空。"
@@ -363,13 +395,18 @@ foreach ($s in $services) {
     '--openjiuwen.service.otel.logs-enabled=true',
     "--openjiuwen.service.otel.service-name=$($s.agentId)"
   )
-  if ($useSessionEvents) {
+  $isOwner = $useSessionEvents -and (-not $ownerAgents.Count -or $s.agentId -in $ownerAgents)
+  if ($isOwner) {
     $appArgs += @(
       '--openjiuwen.service.otel.session-events.enabled=true',
       "--openjiuwen.service.otel.session-events.endpoint=http://127.0.0.1:$BackendPort/api/v1/sessions/events",
       "--openjiuwen.service.otel.session-events.producer=$producer",
       "--openjiuwen.service.otel.session-events.outbox-path=$outbox"
     )
+  } else {
+    # 非所有者要**显式关**（传 enabled=false），不能靠"没传参数=默认关"：默认值属上游自动配置，
+    # 不写就等于把判据押在别人的默认上，而且日志里看不出这只叶子到底关没关。
+    $appArgs += @('--openjiuwen.service.otel.session-events.enabled=false')
   }
   $p = Start-Logged 'java' (@('-cp', $cp, $startClass) + $appArgs) $work "java-$($s.agentId)"
   $procs += @{ proc = $p; label = $s.agentId }
@@ -443,7 +480,7 @@ $catalogSeen = ''
 $sid = "bank-$stamp"
 if ($Only) { $entryAgent = $Only; $entryPort = ($allServices | Where-Object { $_.agentId -eq $Only }).port }
 elseif ($BalanceOnly) { $entryAgent = 'balance-agent'; $entryPort = ($allServices | Where-Object { $_.agentId -eq 'balance-agent' }).port }
-else { $entryAgent = 'intent-bank-router'; $entryPort = 18200 }
+else { $entryAgent = 'intent-bank-router'; $entryPort = ($allServices | Where-Object { $_.agentId -eq 'intent-bank-router' }).port }
 $turns = @($UserText)
 # 护栏只认字面「确认」或「取消」。回「确认执行」会再要一次明确答复（79 §13-P-48）。
 if ($UserText.Contains('转账')) { $turns = @($UserText, '确认') }
@@ -481,8 +518,12 @@ if (Test-Path -LiteralPath $_entryLog) {
   stamp = $stamp; carrier = $Carrier; producer = $producer; conversationId = $sid
   launchMode = 'exploded-classpath+ext-jars'; extVersion = $ExtVersion
   balanceOnly = [bool]$BalanceOnly; sessionEvents = $useSessionEvents
+  sessionEventAgents = ($ownerAgents -join ','); portOffset = $PortOffset; m2Repo = $m2Root
   flushWaitSec = $FlushWaitSec
-  services = @($services | ForEach-Object { [ordered]@{ agentId = $_.agentId; port = $_.port; jar = (Split-Path $_.jar -Leaf) } })
+  services = @($services | ForEach-Object { [ordered]@{
+    agentId = $_.agentId; port = $_.port; jar = (Split-Path $_.jar -Leaf)
+    sessionEvents = ($useSessionEvents -and (-not $ownerAgents.Count -or $_.agentId -in $ownerAgents))
+  } })
   entry = "http://127.0.0.1:$entryPort/query"; entryAgent = $entryAgent
   turn = [ordered]@{ status = $turn.status; bytes = $turn.bytes }
   modelConfigured = [bool]$base; modelKeyLen = $key.Length          # 只记长度
