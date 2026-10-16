@@ -71,7 +71,7 @@ pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 `
 | `transfer-agent` | 18202 / 73700 | 同上（16:04 那批） |
 | mock reranker | 18199 / 65748 | runner 用 `-RerankerPort 18199` 自带 |
 | 事件契约网关（余额路，5173 指它） | 18300 / 20580 | `gateway.py --upstream http://127.0.0.1:18201/query --port 18300`（10-16 19:16 重起，跑当前字节 24,516B） |
-★ Q11 的"会话所有者单点记账"**可以先不改代码验**：runner 有 `-SessionEventAgents <agentId,...>`（只有名单里的服务写 `session_fact`，其余显式 `enabled=false`）与 `-PortOffset <n>`（整套服务端口平移，不动已在听的载体）。名单写错会**直接 exit 2**，日志里有一行"参数核对"可查。注意：`-BackendPort` 只改 session-events 的端点，**入口进程还有一条不经 outbox 的直投不受它约束**（79 §13-P-94），所以"制造未 ACK"要同时核对平台 inbox 里有没有多出来的事件。
+★ Q11 的"会话所有者单点记账"**可以先不改代码验**：runner 有 `-SessionEventAgents <agentId,...>`（只有名单里的服务写 `session_fact`，其余显式 `enabled=false`）与 `-PortOffset <n>`（整套服务端口平移，不动已在听的载体）。名单写错会**直接 exit 2**，日志里有一行"参数核对"可查。★ **但 `-PortOffset` 不构成隔离**：入口的 a2a 委托目标端口来自上游 fat jar 自带配置，不随偏移变，实测会串到旧一轮仍在 18201 上听的叶子（79 §13-P-94）。所以要拿干净读数，要么先停掉旧批次载体，要么把委托目标端口一起偏移；跑完必须**逐份 outbox 对 event_id**，不能只数自己那一份库的 DEAD。判据前我还为此撤了一条误写（"不经 outbox 的直投"——事实是它在旧叶子的库里）。
 
 ★ 想让我方**已提交闭包**的 ext 制品上场（Q10 那条路）：worktree 干净检出 + `robocopy` 预置独立仓库 + `mvn -o install -Dmaven.repo.local=<独立仓库>` + runner 加 `-M2Repo <独立仓库>`，完整抄写版命令在《阶段② 实跑记录-1016》§8；空仓库直接配 `-o` 会连父 pom 都解析不到。
 

@@ -344,13 +344,13 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 
 | 轮次 | 配置 | 实测 |
 |---|---|---|
-| A 入口当所有者 | `-Scenario balance -SessionEventAgents intent-bank-router -PortOffset 300`（会话 `bank-20261016-212729`） | 叶子 outbox **未创建**；入口 seq 1、2 `SENT`；**全轮 0 DEAD**；平台该会话 `TURN_COMPLETED` **仍是 2 条** ⇒ `P-68` 的双写出自入口 JVM 本身，不是入口+叶子各一条 |
-| B2 制造未 ACK | 同 A，加 `-OutboxDir <共享库> -BackendPort 18987`（该端口先 curl 确认 `http=000`），会话 `bank-20261016-213806` | 两行 `PENDING`（attempt 6-7、`INVALID_INGEST_ACK`）；**但平台 inbox 里已有一条该会话的 seq 1，其 `event_id` 不在 outbox 中** ⇒ 入口有一条**绕过 outbox 的直投**，且不受 `-BackendPort` 约束（写成详设 `§13-P-94`） |
+| A 入口当所有者 | `-Scenario balance -SessionEventAgents intent-bank-router -PortOffset 300`（会话 `bank-20261016-212729`） | 叶子 outbox **未创建**；入口 seq 1、2 `SENT`；**"全轮 0 DEAD"作废**（只数了新入口那份库，旧叶子库里本会话 seq 1 是 `DEAD`）；平台该会话 `TURN_COMPLETED` **仍是 2 条** ⇒ `P-68` 的双写出自入口 JVM 本身，不是入口+叶子各一条 |
+| B2 制造未 ACK | 同 A，加 `-OutboxDir <共享库> -BackendPort 18987`（该端口先 curl 确认 `http=000`），会话 `bank-20261016-213806` | 两行 `PENDING`（attempt 6-7、`INVALID_INGEST_ACK`）；**但平台 inbox 里已有一条该会话的 seq 1，其 `event_id` 不在 outbox 中** ⇒ 我当场据此写了一条"不经 outbox 的直投"（原记为 `§13-P-94`）**现已撤回**：那条事件在旧批次叶子（pid 18536）自己的 outbox 里，状态 `SENT` |
 | C2 崩溃后续投 | 停掉 B2 的三个 pid（先对身份：命令行含 `213806`/`outbox2`），同一份 outbox、`-BackendPort 9090` 重起 | seq 2 → **`SENT`**（attempt 8、序号守恒）；seq 1 → **`DEAD / HTTP_409`**（被直投那条占了号）⇒ **判据①不成立** |
 | D 叶子自己当所有者 | `-Only balance-agent -SessionEventAgents balance-agent -PortOffset 300`（会话 `bank-20261016-214707`） | 1 行 `SENT`、**0 DEAD** ⇒ 单写手时没有序号碰撞，这条形状就是"直连场景叶子即所有者" |
 | E 转账叶子按闭包起 | `-Only transfer-agent -NoSessionEvents -M2Repo <闭包仓库>`，18202 先确认无人监听再起（pid 73084）；网关**新端口 18330 单归属**（pid 74048），不叠到 18301 | 探测「我想转账」：70 条事件、终结 `INTERRUPTED`、**cards 0 张** ⇒ `FE-06` 第二腿可以在干净端口上复点 |
 
-**`SCT-12` 的判定**：②（对照轮叶子侧序号不再整批 DEAD）**成立**；①（崩溃续投不再出现 `HTTP_409 DEAD`）**不成立** ⇒ 本条**维持 FAIL**，但归因从"P-67 跨进程共用 producer"精确到"**入口进程内两条写手抢同一序号，其中一条不经 outbox**"（`P-94`）。
+**`SCT-12` 的判定（本节作废声明，10-16 22:0x 复核）**：上表 A/B2/C2 三组**都不能用作判据读数**——`-PortOffset` 没有平移 a2a 委托的目标端口（那一项在入口 fat jar 自带配置里，生成的工作目录里没有可改项，grep 0 命中），所以第二轮入口的委托**串到了旧一轮还活着的叶子**（pid 18536 / 18201）。逐条撤回：A 行的"全轮 0 DEAD"只数了新入口那份库，旧叶子的库里 `bank-20261016-212729` seq 1 是 `DEAD`；B2 行我写"入口有一条不经 outbox 的直投"是误判——那条 `evt_8db740bd…` 就在**旧叶子自己的 outbox** 里（`SENT`），"不在这份库"只能证明写手不是这份库，证不了不经 outbox；C2 的 `HTTP_409` 同理是串轮产物。⇒ **②不成立也不成立、①不成立也不成立**，`SCT-12` 维持 FAIL，状态是"两条判据均未验成（装置未隔离）"。③仍然是"直连轮 span 数不得为 0"，那一半在 §8 的闭包复跑里已经 PASS，本轮不改动它。**站得住的只有一条**：A 轮入口那两条 `TURN_COMPLETED` 的 `event_id`（`evt_1b340db3…`、`evt_97f248a0…`）**都在入口自己那份 outbox 里** ⇒ `P-68` 是同一座桥记了两次，与"绕过 outbox"无关。重测的前置要么停掉旧批次载体（27196/18536，需主人点头），要么把委托目标端口也偏移（先从 exploded 的 `application.yml` 读性质名）。本轮**不改代码、不分第三套 ext、不立案**。
 
 **工具侧两处自纠（都是我自己这轮写的）**：① `-SessionEventAgents` 第一版**被静默忽略** —— PowerShell 变量名大小写不敏感，我写的局部集合 `$sessionEventAgents` 把同名参数 `$SessionEventAgents` 清空了，守卫于是永远不进；现象正是我自己在注释里警告的"以为叶子关了其实还在写"。修法：局部改名 `$ownerAgents`；同时加**未知 agentId 直接 exit 2** 的守卫（实测：传 `not-an-agent` 时报错退出、不起 JVM），并加一行"参数核对"把 `NoSessionEvents / useSessionEvents / SessionEventAgents` 原样打进日志。② `-PortOffset` 需要连带改 `$entryPort = 18200` 那个硬编码，否则偏移后 runner 自己打不到入口（已改为按表取端口）。
 
