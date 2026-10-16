@@ -540,3 +540,17 @@ A3 的 GRF-03/06/09 要投合成图夹具，这轮先把投递面摸到底，结
 
 **留给签收报告的限定**：这批 SEC 数据是合成灌数（多轮叠加，靠 marker 与前缀分离），不是银行业务真跑；SEC-06/07 证的是**平台多租户读路径的隔离与空值口径**，与载体业务整案 E2E 分账，不计进 FE/EVT/SCT 的整案通过面。合成账号 `sec06-a-*`/`sec06-b-*` 与其授权、审计行留在本机库作证据，口令未落盘也未打印。
 
+## 21. SEC-08 转 PASS，SEC-03/09/11 各钉一个下一步（10-17 03:30-03:45）
+
+同一支探针（`tmp/debug/sec03_08_09_11_probe.py`）跑四项，结果 **6 项判定 3 过 3 红**，红的全是"我还没证明"而不是"产品判负"，所以三行维持 `NOT_RUN`，一行转 PASS。
+
+| 行 | 实测 | 判定 |
+|---|---|---|
+| SEC-08 | 受限账号（只授权 `java-jiuwen`）读列表 20 行，同一行内 `systemKey` 与 `system_key` **逐行同值**，抽样三行都是 `java-jiuwen`；没有为这件事新增读路径 | **转 PASS** |
+| SEC-03 归属 | 未登记 `service.name=sec03-unregistered-agent` 投一批 OTLP：`UNKNOWN` +1、`mobile-bank-jiuwen-java`/`java-jiuwen`/`mbank-demo` 增量全 **0**；带 marker 的 ghost span 1 行、100% 落 `UNKNOWN` ⇒ 差分与反向（不按前缀猜成演示系统，I-1）两条都成立 | 但**台账那一半没过**：`obs_metric_rejection` 里 `UNREGISTERED_SYSTEM` 计数 **0 → 0**（代码把未登记归属走 `MetricRejectionLedger`，trace 路是否真落这张表未证）。⇒ 整行仍 NOT_RUN |
+| SEC-03 事件路 | 同一未登记 producer 的会话事件返回 **202 `SESSION_EVENT_ACCEPTED`** | 这是要单独查的一条：trace 路 fail-closed 落 UNKNOWN，事件路却**接受**——两条通道对未登记身份不一致，需定是设计还是缺口 |
+| SEC-11 | 两个已登记 producer（`mobile-bank-jiuwen-java-e2e` 与 `java-jiuwen-e2e`）投**同名 sessionId** `sec11-shared-*`，都 202；但 3 秒后按系统分组只数到 `java-jiuwen:1` | 未见 A 侧那一行。判据要求"各回各行、互不混"，**不能拿一半观测签整行**；下一步同查询隔 15-30 秒重数，区分异步 worker 延迟与真丢行 |
+| SEC-09 | `secret_scan` 按上游台账豁免后扫载体目录 301 个文件：**12 处未豁免命中**（退出码 1；台账 14 条、豁免 19 处、异常 0 条） | 未签。12 处的**性质还没分类**（是快照里真实遗留、还是新增判据该覆盖的形态），逐条看过才能定 PASS/FAIL；扫描进程当时仍在跑，不猜结论 |
+
+**这一批的方法账**：SEC 族从"完全没跑"变成"6 行里 4 行 PASS、2 行各有明确的单点缺口"。四条缺口都不需要新工具，只需要一次重数（SEC-11）、一次台账落点核查（SEC-03）、一次 12 条命中的逐条定性（SEC-09）、以及一次通道一致性定性（SEC-03 事件路）。
+

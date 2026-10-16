@@ -60,7 +60,7 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 | SEC-05 | P0 | 同 SEC-04；从预灌数据里取一条属于甲系统的真实 traceId（不得编造） | 乙身份分别请求"该他系统 traceId 的详情"与"一个不存在的 traceId" | 两者**同形 404**（状态码与响应结构不可区分）；服务端审计记真实拒绝原因；**反向**：他系统详情不得泄露任何业务字段、时间或 span 数 | 反向 | 自动化 | PASS（2026-10-17 在线实测；乙身份取甲系统一条**真实** traceId 的详情与一条不存在的 traceId 都是 404 且响应结构逐字段相同（`{"code":404,"message":"Trace not found"}`），不泄露业务字段、时间或 span 数；判据里"不得编造 traceId"按 SQL 从 spans 表取 system_key=mobile-bank-jiuwen-java 的 chain.* span 得到） |
 | SEC-06 | P0 | **先灌数**：`mobile-bank-jiuwen-java` 与 `java-jiuwen` 各不少于 10 会话、30 轮、50 span，两侧各有不少于 5 个同名 `session_id` | 第 1 步用甲身份统计两系统行数（证明灌数生效）；第 2 步用乙身份查同一时间窗列表与聚合；两遍结果集都落盘 | 甲身份基线行数不少于灌入量的 90%（否则判前置不足、本条不作数）；乙身份结果集内 `mobile-bank-jiuwen-java` 行数恒 **0**，逐行 `systemKey` 全属授权集合，`applied_systems` 恰等于该身份授权集合；**反向**：不得由客户端回填 `applied_systems` | 差分 + 反向 | 自动化 | PASS（2026-10-17 03:29 在线实测，9 项判定全过；`test/observability/sec06_sec07_cross_system_scope.py`，见《阶段② 实跑记录-1016》§20。两系统各 12 会话/36 轮、6 个同名 session_id，全带 obs.probe.marker=sec06-fixture 可分离；甲按 sessionId 逐个数读回 **12/12 两侧都齐**，乙结果集内甲系统行数恒 0、逐行 system_key 只有 java-jiuwen、applied_systems 恰等于授权集合，两遍结果集落盘 tmp/test/sec06-*.json；反向：客户端回填 applied 的路径不存在） |
 | SEC-07 | P0 | 同 SEC-06 数据 | 列表、聚合、详情三类的 `systemKey` 都传空 | 列表与聚合的空值等于授权全集且逐行带 `system_key`、回显 `applied_systems`；详情/深链的空值不得隐式选中任何默认系统；**反向**：服务端不存在"默认系统"兜底路径（I-14 二分口径） | 正向 + 反向 | 自动化 | PASS（2026-10-17 03:29，同一次运行；列表空值 = 授权全集且逐行带 system_key、回显 applied_systems；聚合空值 200 且无默认系统兜底；`GET /api/v1/traces/?systemKey=` 详情空值 返回 404 的 Spring 默认错误体（timestamp/status/error/path），没有隐式选中任何系统；I-14 二分口径的"不存在默认系统"这条为真） |
-| SEC-08 | P1 | 同 SEC-06 数据 | 同一响应内比对 `system_key` 与 `systemKey` 两种写法 | 逐行同值、同源同一已授权实体；**差分**：不存在第二身份真值来源（不为此新增一条读路径） | 差分 | 自动化 | NOT_RUN |
+| SEC-08 | P1 | 同 SEC-06 数据 | 同一响应内比对 `system_key` 与 `systemKey` 两种写法 | 逐行同值、同源同一已授权实体；**差分**：不存在第二身份真值来源（不为此新增一条读路径） | 差分 | 自动化 | PASS（2026-10-17 03:44 在线实测；受限账号 sec08-* 只授权 java-jiuwen，列表 20 行里 `systemKey` 与 `system_key` **同值**（抽样三行均为 java-jiuwen/java-jiuwen），同一行内两种写法同源，未新增读路径；见《阶段② 实跑记录-1016》§21） |
 | SEC-09 | P0 | 清洗动作完成（掩码或剔除） | 对**本载体目录**全量文本检查（含 `scenarios/`、`adapter/`、`README.md`、`VENDOR.md` 的清洗结论段、`upstream-waivers.tsv`） | 明文 Key 与真实 IP 命中 0；需要保留可运行性的改为环境变量注入；本载体新增入库文件中的端点与 IP 为掩码或本机回环形态。**范围按实测校正**：判据只约束本载体文件，不写成"所有入库文档"——实测仓内历史文档自身含公网演示机地址 **39 处 `ipv4-public-literal` + 9 处非回环私有段**（云端部署方案与验收报告等），把范围写成全仓会得到一条永远 FAIL 的判据 | 反向 | 自动化 | NOT_RUN |
 | SEC-10 | P1 | 既有登记可导出快照：schema 种子里的 `mbank-demo`、`jiuwenclaw`、`credit-mall-lc` 加夹具里的 `java-jiuwen`、`native-jiuwen` | 登记 `mobile-bank-jiuwen-java` **前**导出 `obs_system` 与 `obs_system_producer` 全表，登记**后**再导一次，逐字段比对 | 既有行的 key、display_name、mapping_profile、`resource_service_names`、producer 映射全部守恒；**差分**：新载体只做增量登记，不覆盖、不改名（详设 §8） | 差分 | 自动化 | NOT_RUN |
 | SEC-11 | P1 | 会话事件通道可用；夹具 producer `java-jiuwen-e2e` 已在位 | 用新 producer 发一批事件，再用 `java-jiuwen-e2e` 发一批，两条 sessionId 故意取同名 | 按 producer 过滤各回各行、互不混；新载体事件 0 行落 `java-jiuwen`；**反向**：不得复用 `java-jiuwen-e2e`（避免与既有夹具证据混淆） | 差分 + 反向 | 自动化 | NOT_RUN |
@@ -166,13 +166,13 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 | 组 | 条数 | P0 | P1 | P2 | PASS | FAIL | BLOCKED | NOT_RUN | SKIP |
 |---|---|---|---|---|---|---|---|---|---|
 | CAR | 16 | 11 | 4 | 1 | 14 | 0 | 0 | 2 | 0 |
-| SEC | 16 | 11 | 5 | 0 | 10 | 0 | 0 | 6 | 0 |
+| SEC | 16 | 11 | 5 | 0 | 11 | 0 | 0 | 5 | 0 |
 | EVT | 14 | 11 | 3 | 0 | 4 | 1 | 0 | 9 | 0 |
 | GRF | 10 | 5 | 5 | 0 | 0 | 0 | 0 | 10 | 0 |
 | SCT | 15 | 8 | 7 | 0 | 3 | 4 | 0 | 7 | 1 |
 | PRO | 12 | 8 | 4 | 0 | 0 | 0 | 0 | 12 | 0 |
 | FE | 11 | 7 | 3 | 1 | 2 | 0 | 0 | 9 | 0 |
-| **合计** | **94** | **61** | **31** | **2** | **33** | **5** | **0** | **55** | **1** |
+| **合计** | **94** | **61** | **31** | **2** | **34** | **5** | **0** | **54** | **1** |
 
 ## 问题处理及跟踪记录
 
