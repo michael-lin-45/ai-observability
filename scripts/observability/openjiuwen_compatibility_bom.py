@@ -66,6 +66,38 @@ def summarize_remote_status(statuses: Sequence[str]) -> str:
     return "IN_SYNC" if statuses and all(s == "IN_SYNC" for s in statuses) else "REMOTE_UNAVAILABLE"
 
 
+def compare_schema_provenance(previous: dict, current: dict, previous_schema_hash: str, current_schema_hash: str) -> dict:
+    """Wire-schema compatibility is separate from source provenance and binary compatibility.
+
+    Hashes must come from retained actual schema artifacts; missing proof is never compatible.
+    Both evidence quadruples are retained even when only the upstream commit changed.
+    """
+    import re
+    fields = ('repository', 'ref', 'commit', 'version', 'version_source', 'fetch_depth', 'is_shallow')
+    before = {field: previous.get(field) for field in fields}
+    after = {field: current.get(field) for field in fields}
+    hashes_present = all(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{64}', value)
+                         for value in (previous_schema_hash, current_schema_hash))
+    provenance_complete = all(entry.get('commit') and entry.get('ref') and entry.get('repository')
+                              for entry in (before, after))
+    changed = before != after
+    compatible = bool(hashes_present and provenance_complete
+                      and before['repository'] == after['repository']
+                      and previous_schema_hash == current_schema_hash)
+    if not hashes_present or not provenance_complete:
+        status = 'SCHEMA_EVIDENCE_MISSING'
+    elif not compatible:
+        status = 'SCHEMA_REVALIDATION_REQUIRED'
+    elif changed:
+        status = 'SCHEMA_COMPATIBLE_PROVENANCE_CHANGED'
+    else:
+        status = 'SCHEMA_AND_PROVENANCE_UNCHANGED'
+    return {'status': status, 'schema_compatible': compatible, 'provenance_changed': changed,
+            'previous_provenance': before, 'current_provenance': after,
+            'previous_schema_sha256': previous_schema_hash, 'current_schema_sha256': current_schema_hash,
+            'boundary': 'Wire schema evidence only; not an SDK binary/runtime upgrade approval.'}
+
+
 def resolve_declared_version(repo_root: Path) -> tuple[str, str]:
     """Return a declared root project version without executing project code."""
     pyproject = repo_root / "pyproject.toml"
@@ -304,7 +336,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=Path("tmp/test/observability-openjiuwen-progress/openjiuwen-compatibility-bom.json"),
     )
     parser.add_argument("--markdown", type=Path)
+    parser.add_argument("--previous-entry", type=Path)
+    parser.add_argument("--current-entry", type=Path)
+    parser.add_argument("--previous-schema", type=Path)
+    parser.add_argument("--current-schema", type=Path)
+    parser.add_argument("--comparison-output", type=Path)
     args = parser.parse_args(argv)
+
+    comparison = (args.previous_entry, args.current_entry, args.previous_schema, args.current_schema, args.comparison_output)
+    if any(comparison):
+        if not all(comparison):
+            parser.error("Schema comparison requires both entries, both retained schema files, and an explicit comparison output")
+        try:
+            if args.comparison_output.resolve() in {path.resolve() for path in comparison[:-1]}:
+                raise ValueError("Comparison output cannot overwrite evidence inputs")
+            previous = json.loads(args.previous_entry.read_text(encoding='utf-8'))
+            current = json.loads(args.current_entry.read_text(encoding='utf-8'))
+            if not isinstance(previous, dict) or not isinstance(current, dict):
+                raise ValueError("Evidence entries must be objects")
+            result = compare_schema_provenance(previous, current,
+                    hashlib.sha256(args.previous_schema.read_bytes()).hexdigest(),
+                    hashlib.sha256(args.current_schema.read_bytes()).hexdigest())
+            args.comparison_output.parent.mkdir(parents=True, exist_ok=True)
+            args.comparison_output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            print('SCHEMA_COMPARISON_STATUS=' + result['status'])
+            return 0 if result['schema_compatible'] else 1
+        except (OSError, ValueError, TypeError) as error:
+            print('Schema comparison failed: ' + type(error).__name__, file=sys.stderr)
+            return 2
 
     try:
         bom = collect_bom(args.github_root)

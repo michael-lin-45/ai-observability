@@ -10,6 +10,15 @@ param(
   [int]$BackendPort = 19090,
   [int]$UiPort = 18765,
   [switch]$NativeReconciliation,
+  [switch]$JavaReliability,
+  [string]$JavaRoot = 'D:/GitHub/agent-runtime-java',
+  [string]$HostedJavaJar,
+  [switch]$HostedJavaOnly,
+  [switch]$DeepAgentPlatform,
+  [string]$DeepAgentPlatformRunRoot,
+  [string]$MavenRepositoryPath,
+  [string]$AgentSolutionRoot = 'D:/GitHub/agent-solution',
+  [int]$RedisPort = 0,
   [ValidateSet('normal','failure','cancel','sample0','restart')][string]$NativeScenario='normal',
   [ValidateRange(0.0,1.0)][double]$NativeSampleRate=1.0
 )
@@ -20,6 +29,15 @@ if (-not $env:OBS_E2E_ADMIN_USERNAME -or -not $env:OBS_E2E_ADMIN_PASSWORD) {
   [Console]::Error.WriteLine('Set OBS_E2E_ADMIN_USERNAME and OBS_E2E_ADMIN_PASSWORD in this process. This script does not invent or store a password.')
   exit 2
 }
+if ($NativeReconciliation -and $JavaReliability) {
+  throw 'Java reliability and Python native reconciliation are separate run modes.'
+}
+if ($DeepAgentPlatform -and ($NativeReconciliation -or $JavaReliability -or $HostedJavaOnly)) {
+  throw 'DeepAgent platform Trace/Replay is an independent Task6 mode.'
+}
+if ($DeepAgentPlatform -and (-not $DeepAgentPlatformRunRoot -or -not $MavenRepositoryPath -or $RedisPort -lt 1 -or $RedisPort -gt 65535)) {
+  throw 'DeepAgentPlatform requires an owned run root, isolated Maven repository, and explicit Redis port.'
+}
 
 # 每轮保留独立库与证据；从不删除旧库/旧证据。
 if ($BackendPort -eq $UiPort) { throw 'Backend/UI ports must be different.' }
@@ -29,7 +47,22 @@ foreach ($port in @($BackendPort, $UiPort)) {
   }
 }
 $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-$logDir = Join-Path $repoRoot "tmp\test\jiuwen-task6\$runId"
+if ($DeepAgentPlatform) {
+  $deepAgentRoot = [System.IO.Path]::GetFullPath($DeepAgentPlatformRunRoot)
+  $allowedDeepAgentRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'tmp\test\java-deepagent-platform'))
+  $allowedPrefix = $allowedDeepAgentRoot.TrimEnd('\') + '\'
+  $deepAgentRootOwned = $deepAgentRoot.StartsWith($allowedPrefix, [StringComparison]::OrdinalIgnoreCase)
+  $deepAgentRootExists = Test-Path -LiteralPath $deepAgentRoot -PathType Container
+  if (-not $deepAgentRootOwned -or -not $deepAgentRootExists) {
+    throw 'DeepAgentPlatformRunRoot must be an existing unique directory under tmp/test/java-deepagent-platform.'
+  }
+  $runId = Split-Path -Leaf $deepAgentRoot
+  if ($runId -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$') { throw 'DeepAgent platform run id is invalid.' }
+  $logDir = Join-Path $deepAgentRoot 'platform-stack'
+  if (Test-Path -LiteralPath $logDir) { throw "DeepAgent platform stack directory already exists: $logDir" }
+} else {
+  $logDir = Join-Path $repoRoot "tmp\test\jiuwen-task6\$runId"
+}
 $dbDir = Join-Path $logDir 'db'
 New-Item -ItemType Directory -Path $dbDir -Force | Out-Null
 Write-Host "Task6 isolated run: $logDir"
@@ -55,6 +88,7 @@ $env:OBS_SESSION_COMPOSITE_IDENTITY_ENABLED = 'true'
 $env:OBS_ALERT_SCHEDULER_ENABLED = 'false'
 $env:OBS_METRIC_CACHE_ENABLED = 'false'
 $env:OBS_REDIS_NAMESPACE = 'task6:' + $runId
+$env:OBS_REDIS_PORT = if ($DeepAgentPlatform) { "$RedisPort" } else { $env:OBS_REDIS_PORT }
 $env:OBS_UI_PORT = "$UiPort"
 $env:OBS_API_PROXY_TARGET = "http://127.0.0.1:$BackendPort"
 $env:OBS_UI_BASE_URL = "http://127.0.0.1:$UiPort"
@@ -67,22 +101,106 @@ $mvnCmd = (Get-Command mvn.cmd -ErrorAction SilentlyContinue).Source
 if (-not $mvnCmd) { $mvnCmd = (Get-Command mvn -ErrorAction Stop).Source }
 $npmCmd = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
 if (-not $npmCmd) { $npmCmd = (Get-Command npm -ErrorAction Stop).Source }
+$ownedTask6Processes = [System.Collections.Generic.List[object]]::new()
+$redis = $null
+$redisLog = Join-Path $logDir 'redis.log'
+if ($DeepAgentPlatform) {
+  $redisExe = (Get-Command redis-server.exe -ErrorAction Stop).Source
+  if (Get-NetTCPConnection -State Listen -LocalPort $RedisPort -ErrorAction SilentlyContinue) {
+    throw "Redis port $RedisPort is already in use; no existing process will be stopped."
+  }
+  $redisDir = Join-Path $logDir 'redis-data'
+  New-Item -ItemType Directory -Path $redisDir -Force | Out-Null
+  $redisConfig = Join-Path $logDir 'redis.conf'
+  $redisConfigLines = @(
+    'bind 127.0.0.1',
+    "port $RedisPort",
+    'protected-mode yes',
+    "dir $($redisDir.Replace('\', '/'))",
+    'dbfilename deepagent-e2e.rdb',
+    'appendonly no',
+    'save ""',
+    'daemonize no',
+    'logfile ""'
+  )
+  [System.IO.File]::WriteAllLines($redisConfig, $redisConfigLines, [System.Text.UTF8Encoding]::new($false))
+  $redis = Start-Process -FilePath $redisExe -ArgumentList @($redisConfig) -WorkingDirectory $logDir `
+    -RedirectStandardOutput $redisLog -RedirectStandardError (Join-Path $logDir 'redis.err.log') `
+    -PassThru -WindowStyle Hidden
+  $redisCli = Join-Path (Split-Path -Parent $redisExe) 'redis-cli.exe'
+  $redisReady = $false
+  $redisDeadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $redisDeadline) {
+    if ($redis.HasExited) { throw "Owned Redis exited before readiness. See $redisLog" }
+    $ping = & $redisCli -h 127.0.0.1 -p $RedisPort ping 2>$null
+    if ($LASTEXITCODE -eq 0 -and ($ping -join '').Trim() -eq 'PONG') { $redisReady = $true; break }
+    Start-Sleep -Milliseconds 250
+  }
+  if (-not $redisReady) { throw "Owned Redis did not become ready on loopback port $RedisPort." }
+}
 $corsOrigin = "http://127.0.0.1:$UiPort"
-$backend = Start-Process -FilePath $mvnCmd -ArgumentList @(
+$mavenArgs = @(
   '-q', 'spring-boot:run', '-DskipTests',
   '-Dspring-boot.run.arguments=--management.server.port=0',
   "-Dspring-boot.run.jvmArguments=-Dapp.cors.allowed-origins=$corsOrigin"
-) `
+)
+if ($MavenRepositoryPath) {
+  $mavenRepo = [System.IO.Path]::GetFullPath($MavenRepositoryPath)
+  if (-not (Test-Path -LiteralPath $mavenRepo -PathType Container)) { throw 'Isolated Maven repository is missing.' }
+  $mavenArgs = @("-Dmaven.repo.local=$mavenRepo") + $mavenArgs
+}
+$backend = Start-Process -FilePath $mvnCmd -ArgumentList $mavenArgs `
   -WorkingDirectory (Join-Path $repoRoot 'observability\backend') `
   -RedirectStandardOutput $backendLog -RedirectStandardError (Join-Path $logDir 'backend.err.log') `
   -PassThru -WindowStyle Hidden
 $ui = $null
 
 function Stop-Task6Processes {
-  foreach ($proc in @($ui, $backend)) {
-    if ($proc -and -not $proc.HasExited) {
-      & taskkill.exe /T /F /PID $proc.Id | Out-Null
+  foreach ($entry in @(@{ name = 'task6-ui'; process = $ui }, @{ name = 'task6-backend'; process = $backend })) {
+    $proc = $entry.process
+    if ($proc) {
+      $processPath = $null
+      $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)" -ErrorAction SilentlyContinue
+      if ($processInfo) { $processPath = $processInfo.ExecutablePath }
+      if (-not $proc.HasExited) {
+        & taskkill.exe /T /F /PID $proc.Id | Out-Null
+        try { $proc.WaitForExit(10000) | Out-Null } catch { }
+      }
+      $startedAt = $null
+      try { $startedAt = $proc.StartTime.ToUniversalTime().ToString('o') } catch { }
+      $ownedTask6Processes.Add([ordered]@{
+        name = $entry.name
+        pid = $proc.Id
+        path = $processPath
+        started_at = $startedAt
+        stopped_at = (Get-Date).ToUniversalTime().ToString('o')
+      })
     }
+  }
+  if ($redis -and -not $redis.HasExited) {
+    $redisExePath = [System.IO.Path]::GetFullPath((Get-Command redis-server.exe -ErrorAction Stop).Source)
+    $redisInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$($redis.Id)" -ErrorAction SilentlyContinue
+    if ($redisInfo -and [string]::Equals([System.IO.Path]::GetFullPath($redisInfo.ExecutablePath), $redisExePath,
+            [StringComparison]::OrdinalIgnoreCase)) {
+      Stop-Process -Id $redis.Id -Force -ErrorAction SilentlyContinue
+    } else {
+      Write-Warning 'Owned Redis PID/path identity changed; it was not force-stopped.'
+    }
+  }
+  if ($DeepAgentPlatform) {
+    if ($redis) {
+      $redisStartedAt = $null
+      try { $redisStartedAt = $redis.StartTime.ToUniversalTime().ToString('o') } catch { }
+      $ownedTask6Processes.Add([ordered]@{
+        name = 'task6-redis'
+        pid = $redis.Id
+        path = $redisExe
+        started_at = $redisStartedAt
+        stopped_at = (Get-Date).ToUniversalTime().ToString('o')
+      })
+    }
+    $ownedTask6Processes | ConvertTo-Json -Depth 8 |
+      Set-Content -LiteralPath (Join-Path $logDir 'task6-owned-processes.json') -Encoding utf8
   }
 }
 
@@ -97,7 +215,8 @@ try {
   }
   if (-not $ready) { throw "Backend health timed out. See $backendLog" }
 
-  $h2 = Get-ChildItem -Path (Join-Path $env:USERPROFILE '.m2\repository\com\h2database\h2') -Recurse -Filter 'h2-*.jar' -ErrorAction SilentlyContinue |
+  $h2Repository = if ($MavenRepositoryPath) { [System.IO.Path]::GetFullPath($MavenRepositoryPath) } else { Join-Path $env:USERPROFILE '.m2\repository' }
+  $h2 = Get-ChildItem -Path (Join-Path $h2Repository 'com\h2database\h2') -Recurse -Filter 'h2-*.jar' -ErrorAction SilentlyContinue |
     Sort-Object FullName -Descending | Select-Object -First 1
   if (-not $h2) { throw 'H2 jar was not found under the local Maven repository. Run the backend build once so the dependency is cached.' }
   # /health 可早于 ApplicationReady 监听器成功；不在迁移检查点前插业务夹具。
@@ -113,6 +232,19 @@ try {
   $fixtureSql = Join-Path $repoRoot 'test\observability\fixtures\b1-scope-systems.sql'
   & java -cp $h2.FullName org.h2.tools.RunScript "-url" $jdbc "-user" "sa" "-script" $fixtureSql
   if ($LASTEXITCODE -ne 0) { throw 'H2 scope fixture script failed.' }
+  if ($DeepAgentPlatform) {
+    $deepAgentFixture = Join-Path $repoRoot 'test\observability\fixtures\deepagent-platform-systems.sql'
+    & java -cp $h2.FullName org.h2.tools.RunScript "-url" $jdbc "-user" "sa" "-script" $deepAgentFixture
+    if ($LASTEXITCODE -ne 0) { throw 'DeepAgent temporary system/producer registration failed.' }
+    $mapping = & java -cp $h2.FullName org.h2.tools.Shell '-url' $jdbc '-user' 'sa' '-sql' `
+      "SELECT system_key, resource_service_names FROM obs_system WHERE system_key='deepagent-e2e'; SELECT producer, system_key FROM obs_system_producer WHERE producer='deepagent-e2e-producer'" 2>&1
+    $mappingText = $mapping -join "`n"
+    $mappingHasProducer = $mappingText.Contains('deepagent-e2e-producer')
+    $mappingHasService = $mappingText.Contains('deepagent-egress-e2e')
+    if ($LASTEXITCODE -ne 0 -or -not $mappingHasProducer -or -not $mappingHasService) {
+      throw 'DeepAgent temporary system/producer mapping verification failed.'
+    }
+  }
 
   $ui = Start-Process -FilePath $npmCmd -ArgumentList @('run', 'dev', '--', '--host', '127.0.0.1') `
     -WorkingDirectory (Join-Path $repoRoot 'observability\frontend') `
@@ -137,7 +269,13 @@ try {
     $env:OBS_E2E_ADMIN_PASSWORD = $env:OBS_E2E_ROTATED_ADMIN_PASSWORD
     $env:OBS_E2E_ROTATED_ADMIN_PASSWORD = $null
     $pwOutput = Join-Path $logDir 'playwright'
-    if ($NativeReconciliation) {
+    if ($DeepAgentPlatform) {
+      & pwsh -NoProfile -File (Join-Path $repoRoot 'test/observability/run-deepagent-platform-live.ps1') `
+        -RunRoot $DeepAgentPlatformRunRoot -PlatformStackRoot $logDir `
+        -MavenRepositoryPath $MavenRepositoryPath -AgentSolutionRoot $AgentSolutionRoot
+    } elseif ($JavaReliability) {
+      & pwsh -NoProfile -File (Join-Path $repoRoot 'scripts/observability/run-jiuwen-java-reliability-task6.ps1') -LogDir $logDir -JavaRoot $JavaRoot -HostedJar $HostedJavaJar -HostedOnly:$HostedJavaOnly
+    } elseif ($NativeReconciliation) {
       & pwsh -NoProfile -File (Join-Path $repoRoot 'scripts/observability/run-native-jiuwen-reconciliation.ps1') -LogDir $logDir -Scenario $NativeScenario -SampleRate $NativeSampleRate
     } else {
       & npx playwright test --config playwright.config.mjs test/observability/e2e-auth-rbac.spec.mjs test/observability/e2e-system-scope.spec.mjs test/observability/e2e-b1-nonempty-telemetry.spec.mjs --workers=1 --output $pwOutput --grep "AUTH-E2E-003|AUTH-E2E-004|AUTH-E2E-010|B1-L"

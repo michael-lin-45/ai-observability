@@ -28,6 +28,7 @@ param(
   [int]$UiPort = 8765,
   [string]$SwarmRoot = 'D:/GitHub/jiuwenswarm',
   [switch]$CaptureMetrics,
+  [switch]$CaptureContext,
   [switch]$IncrementalBuild,
   [string]$StatePath = ''
 )
@@ -409,6 +410,7 @@ $currentState = [ordered]@{
   scenario = $Scenario
   sampleRate = $SampleRate
   captureMetrics = [bool]$CaptureMetrics
+  captureContext = [bool]$CaptureContext
   backendUrl = "http://127.0.0.1:$BackendPort"
   observabilityUi = "http://127.0.0.1:$UiPort/"
   swarmUi = 'http://127.0.0.1:18767/'
@@ -516,6 +518,7 @@ try {
   $env:FRONTEND_PORT = '18767'
   $env:BANK_OBS_OUTBOX_PATH = Join-Path $env:JIUWENSWARM_DATA_DIR 'native-outbox.sqlite3'
   $env:BANK_OBS_PRODUCER = 'native-jiuwen-e2e'
+  $env:BANK_OBS_CAPTURE_CONTEXT = if ($CaptureContext) { 'true' } else { 'false' }
   $env:BANK_OBS_INGEST_TOKEN = $ingestToken
   $env:BANK_OBS_INGEST_URL = 'http://127.0.0.1:19311'
   $env:OTEL_ENABLED = 'true'

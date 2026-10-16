@@ -40,6 +40,7 @@ try {
   New-Item -ItemType Directory -Path $env:JIUWEN_NATIVE_EVIDENCE_DIR -Force | Out-Null
   $browserOutputDir = $env:JIUWEN_NATIVE_EVIDENCE_DIR
   $env:JIUWEN_NATIVE_SCENARIO = $Scenario
+  $env:JIUWEN_CAPTURE_CONTEXT = if ($state.captureContext -eq $true) { 'true' } else { 'false' }
   if ($MeasureColdInsight) {
     $coldBackendStarted = ($state.processes | Where-Object { $_.name -eq 'obs-backend' } | Select-Object -First 1).startUtc
     if (-not $coldBackendStarted) { throw 'Cold verification requires a recorded new stack start time.' }

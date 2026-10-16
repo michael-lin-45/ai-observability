@@ -133,7 +133,12 @@ try {
   Start-OwnedJava 'java'
   $specs = @('test/observability/e2e-java-jiuwen-original.spec.mjs', 'test/observability/e2e-java-jiuwen-cancel-route.spec.mjs')
   if ($ActiveCancellation) { $specs += 'test/observability/e2e-java-jiuwen-active-cancel.spec.mjs' }
-  if ($CaptureLogs) { $specs += 'test/observability/e2e-java-jiuwen-logs.spec.mjs' }
+  if ($CaptureLogs) {
+    $specs += 'test/observability/e2e-java-jiuwen-logs.spec.mjs'
+    # Separate, explicitly synthetic platform contracts complement the native
+    # Java source; they do not stand in for native business/Collector evidence.
+    $specs += 'test/observability/e2e-jiuwen-log-contract.spec.mjs'
+  }
   if ($SampleZero) { $specs = @('test/observability/e2e-java-jiuwen-logs.spec.mjs') }
   & npx.cmd playwright test @specs --workers=1 --reporter=line --output (Join-Path $run 'browser')
   $code = $LASTEXITCODE
