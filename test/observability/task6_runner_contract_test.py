@@ -68,6 +68,13 @@ class Task6RunnerContractTest(unittest.TestCase):
     def test_occupied_ui_listener_is_not_terminated(self):
         self.check_listener_preserved('ui')
 
+    def test_java_and_python_native_modes_are_rejected_before_start(self):
+        result = self.run_failure([
+            '-BackendPort', '19999', '-UiPort', '19999',
+            '-NativeReconciliation', '-JavaReliability',
+        ])
+        self.assertIn('Java reliability and Python native reconciliation are separate run modes', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

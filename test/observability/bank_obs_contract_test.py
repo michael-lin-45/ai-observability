@@ -9,6 +9,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,6 +21,7 @@ ADAPTER_ROOT = REPO_ROOT / "adapters" / "openjiuwen-python"
 sys.path.insert(0, str(ADAPTER_ROOT))
 
 from bank_obs.config import load_config  # noqa: E402
+from bank_obs.preflight import assess  # noqa: E402
 from bank_obs.session_sink import EVENT_FIELDS, SessionSink, build_event  # noqa: E402
 
 
@@ -35,6 +37,47 @@ class _Ctx:
 
 
 class BankObsContractTest(unittest.TestCase):
+    def test_source_projection_masks_chinese_adjacent_secret_without_copying_transport_credentials(self) -> None:
+        ctx = SimpleNamespace(session=_Session(), inputs={
+            "headers": {"Authorization": "Bearer fixture-transport-secret"},
+            "path": "/fixture?key=sk-transportNOTREAL", "query_params": {"api_key": "sk-queryNOTREAL"},
+            "safe_projection": {"input_summary": "密钥REDACTED_WP104 手机13800138000",
+                                "output_summary": "保留普通正文", "channel": "local46"}})
+        body = build_event(load_config(), "TURN_COMPLETED", ctx, "safe-turn", None, 1)
+        self.assertEqual(body['safe_projection']['input_summary'], "密钥[REDACTED_KEY] 手机138****8000")
+        self.assertEqual(body['safe_projection']['output_summary'], "保留普通正文")
+        self.assertEqual(body['turn_id'], 'safe-turn')
+        self.assertNotIn('fixture-transport-secret', json.dumps(body))
+        self.assertNotIn('sk-transportNOTREAL', json.dumps(body))
+        self.assertNotIn('sk-queryNOTREAL', json.dumps(body))
+
+    def test_default_off_preflight_names_the_switch_and_does_not_blame_the_platform(self) -> None:
+        os.environ.pop("OTEL_ENABLED", None)
+        report = assess()
+        self.assertTrue(report["blocked"])
+        self.assertEqual(report["switch"], "OTEL_ENABLED")
+        self.assertEqual(report["reason"], "TELEMETRY_SWITCH_OFF")
+        self.assertIn("OTEL_ENABLED", report["message"])
+        self.assertFalse(report["platform_has_no_data"])
+        self.assertNotEqual(report["reason"], "PLATFORM_NO_DATA")
+
+    def test_context_events_keep_version_and_causal_reference(self) -> None:
+        ctx = SimpleNamespace(
+            session=_Session(),
+            safe_projection={
+                "context_version": "v2",
+                "caused_by_event_id": "evt-commit",
+                "epoch": 2,
+                "openjiuwen.trajectory.payload": "must-not-enter-the-fact",
+            },
+        )
+        body = build_event(load_config(), "CONTEXT_COMPACTED", ctx, "turn-2", None, 3)
+        self.assertEqual(body["event_type"], "CONTEXT_COMPACTED")
+        self.assertEqual(body["safe_projection"]["context_version"], "v2")
+        self.assertEqual(body["safe_projection"]["caused_by_event_id"], "evt-commit")
+        self.assertEqual(body["safe_projection"]["epoch"], 2)
+        self.assertNotIn("openjiuwen.trajectory.payload", body["safe_projection"])
+
     def test_otel_stays_off_until_the_case_enables_it(self) -> None:
         os.environ.pop("OTEL_ENABLED", None)
         os.environ.pop("OTEL_REDACT_PROMPTS", None)
@@ -249,6 +292,31 @@ class BankObsContractTest(unittest.TestCase):
                 self.assertIn("outbox_path=self._cfg.outbox_path", rail_text)
             finally:
                 os.environ.pop("BANK_OBS_OUTBOX_PATH", None)
+
+    def test_import_extension_records_version_outside_the_swarm_tree(self) -> None:
+        jiuwen = Path(r"D:\GitHub\jiuwenswarm")
+        if not (jiuwen / "jiuwenswarm").is_dir():
+            self.fail("jiuwenswarm checkout is required for OJ-PY-03")
+        sys.path.insert(0, str(jiuwen))
+        from jiuwenswarm.agents.harness.common.plugins.rail_manager import RailManager
+        manifest = {}
+        for line in (ADAPTER_ROOT / "bank_obs" / "extension.yaml").read_text(encoding="utf-8").splitlines():
+            if ":" in line and not line.startswith(" "):
+                key, value = line.split(":", 1)
+                manifest[key.strip()] = value.strip()
+        self.assertEqual(manifest["version"], "0.1.0")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch(
+                "jiuwenswarm.agents.harness.common.plugins.rail_manager.get_agent_workspace_dir",
+                return_value=Path(temp_dir),
+            ):
+                loaded = RailManager().import_extension(str(ADAPTER_ROOT / "bank_obs"))
+            self.assertEqual(loaded["name"], "bank_obs")
+            self.assertEqual(loaded["class_name"], "BankGovernedRail")
+            copied = Path(temp_dir) / "extensions" / "bank_obs" / "rail.py"
+            self.assertTrue(copied.is_file())
+            self.assertFalse(str(copied).startswith(str(jiuwen)))
+            self.assertEqual(manifest["name"], "bank_obs")
 
 
 if __name__ == "__main__":

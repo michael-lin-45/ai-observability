@@ -15,10 +15,10 @@
  *   node node_modules/@playwright/test/cli.js test test/observability/e2e-trace-paging-full-table.spec.mjs \
  *        --output=tmp/test/pw-tracepaging --workers=1
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
-const CLOUD = 'http://43.142.41.32';
-const UI = process.env.OBS_UI_BASE_URL || CLOUD + '/obs';
+// Cloud default retired: the regression must explicitly target its local copy.
+const UI = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 /**
  * ★ 0915 修：API base 必须与 UI 同源联动。
  * 从前第 2 条用例里**硬编码了 `${CLOUD}/api/v1/traces`** 直取后端，于是只要用
@@ -28,7 +28,7 @@ const UI = process.env.OBS_UI_BASE_URL || CLOUD + '/obs';
  *   ⇒ 误报「末页为空」。（上轮全程打云端，两边同源，所以没暴露。）
  * 口径与仓内多数 spec 一致：OBS_API_BASE_URL **含 /api/v1**。
  */
-const API = process.env.OBS_API_BASE_URL || CLOUD + '/api/v1';
+const API = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';
 
 /** 分页器区间文案形如 "1-10 / 1199" */
 const RANGE_RE = /^(\d+)-(\d+)\s*\/\s*(\d+)$/;
@@ -110,9 +110,9 @@ test.describe.serial('Trace 全表静态分页与跨页导航', () => {
     expect(back.lo).toBe(1);
     expect(back.hi).toBe(10);
 
-    const backIds = await rows.evaluateAll((els) =>
-      els.map((e) => e.getAttribute('data-trace-id') || e.closest('tr').querySelector('td').textContent.trim()));
-    expect(backIds).toEqual(page0Ids);
+    await expect.poll(() => rows.evaluateAll((els) =>
+      els.map((e) => e.getAttribute('data-trace-id') || e.closest('tr').querySelector('td').textContent.trim())),
+      { timeout: 60000 }).toEqual(page0Ids);
     // 跨回后抽屉选中的应是第 0 页的**末行**（即点下一条前的那一条的相邻上一条）
     await expect(page.getByTestId('tvd-trace-id')).toHaveText(page0Ids[9], { timeout: 30000 });
 

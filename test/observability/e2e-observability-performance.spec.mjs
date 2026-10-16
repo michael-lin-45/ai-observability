@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 /**
  * 性能回归门槛：只验证用户可感知的首个结果，不把开发模式的全量
@@ -17,18 +17,28 @@ test('指标全景首卡在交互预算内出现', async ({ page }) => {
   expect(await page.getByTestId('metric-tile').count()).toBeGreaterThan(0);
 });
 
-test('Trace 列表首屏在交互预算内出现且不重复请求', async ({ page }) => {
+test('Trace 列表首屏在交互预算内出现且不重复请求', async ({ page }, testInfo) => {
   const startedAt = Date.now();
   const listRequests = [];
+  const requestStarts = new Map();
+  const timings = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
+    requestStarts.set(request, Date.now());
     if (url.pathname === '/api/v1/traces') listRequests.push(request);
+  });
+  page.on('requestfinished', (request) => {
+    const start = requestStarts.get(request);
+    timings.push({ path: new URL(request.url()).pathname, startedMs: start - startedAt, durationMs: Date.now() - start });
   });
 
   await page.goto(`${base}/trace`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('trace-open-detail').first()).toBeVisible({ timeout: 30000 });
 
   const firstRowMs = Date.now() - startedAt;
+  await testInfo.attach('trace-first-result-timings', {
+    body: JSON.stringify({ firstRowMs, budgetMs: INTERACTIVE_BUDGET_MS, timings }), contentType: 'application/json',
+  });
   expect(firstRowMs).toBeLessThan(INTERACTIVE_BUDGET_MS);
   expect(listRequests).toHaveLength(1);
   expect(await page.locator('tbody tr').count()).toBeGreaterThan(0);

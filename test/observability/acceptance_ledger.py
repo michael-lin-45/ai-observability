@@ -62,7 +62,7 @@ class SuiteSpec:
 
     两套用例文件的 ID 组织方式不同，必须显式声明，不能靠猜：
 
-    - ``qualified``（如 OJ 专项）：行内直接写全限定 ID ``OJ-IDENT-01``。
+    - ``qualified``（如 OJ 专项）：表格首列写全限定 ID ``OJ-IDENT-01``。
     - ``grouped``（如 T0 / LC）：行内只写短 ID ``SYS-01``，
       全限定 ID 由**所在 Markdown 标题**声明的组名决定，
       标题形如 ``## 一、系统身份与租户（TC-SYS）`` ⇒ 全限定 ``TC-SYS-01``。
@@ -231,7 +231,7 @@ def scan_suite(spec: SuiteSpec) -> SuiteScan:
     """扫一套用例文件，返回逐 ID 行。
 
     两种布局分别处理：
-    - ``qualified``：行内即全限定 ID，直接收集。
+    - ``qualified``：仅表格首列完整全限定 ID 或折叠定义，不收正文/引用。
     - ``grouped``：标题声明当前组（``（TC-XXX）``），行内只有短 ID ``XXX-01``，
       拼成 ``TC-XXX-01``。
     """
@@ -256,10 +256,18 @@ def scan_suite(spec: SuiteSpec) -> SuiteScan:
         qualified_re = re.compile(
             rf"\b({spec.qualified_prefix}-[A-Z0-9]+-\d{{2}})\b"
         )
-        candidates = [
-            (lineno, qualified_re.findall(line), line)
-            for lineno, line in enumerate(text.splitlines(), start=1)
-        ]
+        candidates = []
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            cell = _first_table_cell(line)
+            if cell is None:
+                continue
+            if qualified_re.fullmatch(cell):
+                ids = [cell]
+            elif _FOLDED_RANGE.fullmatch(cell):
+                ids = [cid for cid in _expand_folded(cell) if qualified_re.fullmatch(cid)]
+            else:
+                continue
+            candidates.append((lineno, ids, line))
     else:
         candidates = []
         current_group = ""
@@ -493,6 +501,45 @@ def check_ledger(scan: SuiteScan) -> list[str]:
             cells = [c.strip() for c in line.split("|")]
             if len(cells) >= 12 and (not cells[-4] or not cells[-3]):
                 problems.append(f"{scan.spec.key}: BLOCKED 行缺原因/解除条件 → {line[:100]}")
+
+    # A valid ID list does not prove that the displayed progress reflects the
+    # detail verdicts. Derive counts from a read-only parse, not from scan rows
+    # (which have no verdicts when --check scans the case definition file).
+    parsed = parse_ledger_verdicts(text)
+    columns = ("BACKEND_PROBE_PASS", "BACKEND_PROBE_FAIL", "BLOCKED", "NOT_RUN") \
+        if scan.spec.id_layout == "probe" else ("PASS", "FAIL", "BLOCKED", "NOT_RUN", "SKIP")
+    expected: dict[str, list[int]] = {}
+    for group in [*sorted(scan.groups), "合计"]:
+        members = scan.rows if group == "合计" else [row for row in scan.rows if row.group == group]
+        verdicts = [parsed.filled.get(row.case_id, {}).get("verdict", "").strip("`").strip()
+                    for row in members]
+        expected[group] = [len(members), *[verdicts.count(value) for value in columns],
+                           sum(value not in columns for value in verdicts)]
+    actual: dict[str, list[int]] = {}
+    in_summary = False
+    for line in text.splitlines():
+        if line.startswith("## 0."):
+            in_summary = True
+            continue
+        if in_summary and line.startswith("## "):
+            break
+        if not in_summary or not line.lstrip().startswith("|"):
+            continue
+        cells = [cell.strip().strip("`*").strip()
+                 for cell in _CELL_SPLIT.split(line.strip().strip("|"))]
+        if not cells or cells[0] not in expected:
+            continue
+        label = cells[0]
+        if label in actual:
+            problems.append(f"{scan.spec.key}: 账本汇总 {label} 重复")
+        try:
+            actual[label] = [int(value) for value in cells[1:]]
+        except ValueError:
+            problems.append(f"{scan.spec.key}: 账本汇总 {label} 不是有效数字")
+    for label, counts in expected.items():
+        if actual.get(label) != counts:
+            problems.append(f"{scan.spec.key}: 账本汇总 {label} 与明细不符："
+                            f"汇总={actual.get(label)}，明细={counts}")
 
     return problems
 

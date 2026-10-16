@@ -40,8 +40,7 @@ for (const [label, route, endpoint] of surfaces) {
       const url = new URL(query.url());
       if (url.pathname === `/api/v1${endpoint}`) queryEvents.push({ phase: 'request',
         at: Date.now(), path: url.pathname, systemKey: url.searchParams.get('systemKey') || query.postDataJSON()?.systemKey });
-      if (observingBlockedScope && ['/metrics/query', '/sessions', '/traces', '/logs', '/ai/insights/v2/overview', '/ai/insights/v2/tabs/']
-        .some(resource => url.pathname.startsWith(`/api/v1${resource}`))) blockedUiQueries.push(url.pathname);
+      if (observingBlockedScope && isBusinessScopeRead(url.pathname)) blockedUiQueries.push(url.pathname);
     });
     page.on('response', result => {
       if (new URL(result.url()).pathname === `/api/v1${endpoint}`) queryEvents.push({
@@ -138,3 +137,4 @@ for (const [label, route, endpoint] of surfaces) {
     }
   });
 }
+import { isBusinessScopeRead } from './fixtures/business_scope_read.mjs';

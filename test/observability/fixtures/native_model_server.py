@@ -1,11 +1,13 @@
 """Loopback-only deterministic model dependency, not a UI/runtime/telemetry mock.
 
-Returns no tools and never calls a bank/provider. Payloads/credentials are not logged.
-Only proves a native app round-trip, not real model quality or a business receipt.
+Normal scenarios return no tools; the explicit LOCAL46 marker requests one fixed read-only fixture tool.
+Never calls a bank/provider or accepts an arbitrary file path. No prompts/credentials are logged.
+Proves native plumbing, not real model quality or a business receipt.
 """
 import argparse
 import json
 import threading
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -74,19 +76,45 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(504, 'Local controlled dependency was not released')
                 return
         stream = request.get('stream', False)
+        # Test-only, bounded read-only tool round. Never accept a user-supplied path or choose a write tool.
+        messages = request.get('messages') or []
+        marker = any(isinstance(item, dict) and item.get('role') == 'user'
+                     and 'LOCAL46_READ_ONLY_TOOL' in str(item.get('content', '')) for item in messages)
+        tool_result = any(isinstance(item, dict) and item.get('role') == 'tool'
+                          and 'LOCAL46_READ_ONLY_OK' in str(item.get('content', '')) for item in messages)
+        tool_available = any(isinstance(item, dict) and item.get('function', {}).get('name') == 'read_file'
+                             for item in (request.get('tools') or []))
+        tool_calls = None
+        finish_reason = 'stop'
+        content = 'NATIVE_UI_OK'
+        if marker and tool_result:
+            content = 'LOCAL46_TOOL_OK'
+        elif marker and tool_available:
+            tool_calls = [{'id': 'local46-read-1', 'type': 'function', 'function': {
+                'name': 'read_file', 'arguments': json.dumps({'file_path': str(Path(__file__).with_name('local46-read-only.txt').resolve())})}}]
+            content = None
+            finish_reason = 'tool_calls'
+        elif marker:
+            content = 'LOCAL46_TOOL_NOT_AVAILABLE'
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream' if stream else 'application/json')
         self.end_headers()
         common = {'id': 'native-local-fixture', 'model': 'native-local-model', 'created': 1791120000}
         if stream:
-            for choices in ([{'index': 0, 'delta': {'role': 'assistant', 'content': 'NATIVE_UI_OK'}, 'finish_reason': None}],
-                            [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]):
+            delta = {'role': 'assistant', 'content': content}
+            if tool_calls:
+                delta = {'role': 'assistant', 'tool_calls': [{**call, 'index': i} for i, call in enumerate(tool_calls)]}
+            for choices in ([{'index': 0, 'delta': delta, 'finish_reason': None}],
+                            [{'index': 0, 'delta': {}, 'finish_reason': finish_reason}]):
                 chunk = {**common, 'object': 'chat.completion.chunk', 'choices': choices}
                 self.wfile.write(('data: ' + json.dumps(chunk) + '\n\n').encode())
                 self.wfile.flush()
             self.wfile.write(b'data: [DONE]\n\n')
         else:
-            result = {**common, 'object': 'chat.completion', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': 'NATIVE_UI_OK'}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2}}
+            message = {'role': 'assistant', 'content': content}
+            if tool_calls:
+                message['tool_calls'] = tool_calls
+            result = {**common, 'object': 'chat.completion', 'choices': [{'index': 0, 'message': message, 'finish_reason': finish_reason}], 'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2}}
             self.wfile.write(json.dumps(result).encode())
         print('LOCAL_MODEL_REQUEST_ACCEPTED stream=' + str(stream), flush=True)
 

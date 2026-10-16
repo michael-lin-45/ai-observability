@@ -42,7 +42,7 @@ test('R13: native reference, governed window, five pages and seven insight tabs'
   await page.setViewportSize({ width: 1280, height: 900 });
   const reference = JSON.parse(fs.readFileSync(path.join(process.env.JIUWEN_NATIVE_REFERENCE_DIR,
     'reconciliation-summary.json'), 'utf8'));
-  expect(reference.systemKey).toBe('native-jiuwen');
+  expect(reference.systemKey).toBe(process.env.JIUWEN_PAGE_REFERENCE_SYSTEM || 'native-jiuwen');
   expect(reference.bankReceipt).toBe(false);
   const identity = new URLSearchParams({ systemKey: reference.systemKey, producer: reference.producer });
   const sessionResponse = await request.get(`/api/v1/sessions/${reference.sessionId}?${identity}`);

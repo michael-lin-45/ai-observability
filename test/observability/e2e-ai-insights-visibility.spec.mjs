@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 /**
  * 「AI 洞察」显隐开关 E2E（系统设置可配置显隐）
@@ -56,7 +56,7 @@ test.afterEach(async ({ request }) => {
 });
 
 // afterAll：文件级兜底
-test.afterAll(async ({ request }) => {
+test.afterAll(async ({ legacyAdminRequest: request }) => {
   await setSwitch(request, false);
 });
 

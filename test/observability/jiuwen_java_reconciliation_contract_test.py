@@ -96,9 +96,40 @@ expect([s['traceId'] for s in mine] == ['t1'], f'span-stats 未按载体服务�
 expect(rec.pick_carrier_spans({'rootSpanSamples': []}, ['balance-agent']) == [],
        '空 span-stats 必须返回空：预登记腿没有样本时不得判"到达已证"')
 
+# 7) Q9 换基线之后，判据**不许写死模型名**：LLM span 名要由当次 `modelName` 推出来
+#    （形态实测两档都对：`llm.qwen3.8-27b`、`llm.qwen3.7-flash` ⇒ `llm.` + 模型名）
+llm_name = getattr(rec, 'llm_span_name', None)
+expect(callable(llm_name),
+       'rec.llm_span_name 不存在 —— Q9 批复要求 span 名跟着当次 modelName 走，不能写死某一个模型')
+if callable(llm_name):
+    expect(llm_name('qwen3.7-flash') == 'llm.qwen3.7-flash',
+           'llm_span_name 不是 "llm." + modelName 形态，实得 %r' % llm_name('qwen3.7-flash'))
+    expect(llm_name('  qwen3.8-27b  ') == 'llm.qwen3.8-27b',
+           'llm_span_name 没剥空白，实得 %r' % llm_name('  qwen3.8-27b  '))
+    expect(llm_name('') == '', '没给 modelName 时 llm_span_name 必须给空串（不造一个名字出来）')
+
+matches = getattr(rec, 'llm_span_matches', None)
+expect(callable(matches), 'rec.llm_span_matches 不存在 —— 对账判据需要它，且必须能返回"不判"')
+if callable(matches):
+    names = ['chain.BalanceAgent', 'llm.qwen3.7-flash', 'tool.query_balance']
+    expect(matches(names, 'qwen3.7-flash') is True,
+           '当次模型名对上时必须 True，实得 %r' % matches(names, 'qwen3.7-flash'))
+    # 反向控制：换个模型名还判 True ⇒ 这条断言就是空转
+    expect(matches(names, 'qwen3.8-27b') is False,
+           '模型名不对还判 True ⇒ 断言没咬人，实得 %r' % matches(names, 'qwen3.8-27b'))
+    expect(matches(names, '') is None,
+           '没给 modelName 必须返回 None（不判），不得当成通过 —— 静默放宽是 Q9 明令禁止的')
+
+# 8) 反写死：对账脚本源码里不许出现写死的 LLM span 字面量
+src = (HERE / 'jiuwen_java_carrier_reconciliation.py').read_text(encoding='utf-8')
+literals = sorted(set(re.findall(r"['\"]llm\.[A-Za-z0-9.\-]+['\"]", src)))
+expect(not literals,
+       '对账脚本里出现写死的 LLM span 字面量 %s —— Q9 之后必须按当次 modelName 推' % literals)
+
+
 if failures:
     for f in failures:
         print('FAIL  ' + f)
     print('合同测试失败 %d 条' % len(failures))
     sys.exit(1)
-print('OK  jiuwen_java_carrier_reconciliation 读键合同成立（%d 项）' % 5)
+print('OK  jiuwen_java_carrier_reconciliation 读键与 span 命名合同成立（8 组）')

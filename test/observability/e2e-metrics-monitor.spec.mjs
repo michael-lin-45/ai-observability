@@ -1,4 +1,4 @@
-import { test, expect, postJson } from './auth.setup.mjs';
+import { test, expect, postJson } from './legacy.auth.setup.mjs';
 
 /**
  * E2E-004 指标全景（/catalog）
@@ -130,7 +130,7 @@ test.describe('E2E-004 指标全景', () => {
       ['最近24小时', '近 24h'],
     ];
     for (const [option, label] of cases) {
-      await page.locator('.app-topbar-select').first().click();
+      await page.locator('.app-topbar-select:not([data-testid="system-scope-select"])').first().click();
       await page.getByRole('option', { name: option }).click();
       await expect(page.getByText(`批量取数 · ${label}`)).toBeVisible();
     }

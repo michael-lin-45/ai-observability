@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 const base = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 

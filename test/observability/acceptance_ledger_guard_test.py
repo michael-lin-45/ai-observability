@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 from pathlib import Path
 
 _MODULE_PATH = Path(__file__).with_name("acceptance_ledger.py")
@@ -150,6 +151,99 @@ def test_probe_summary_preserves_backend_only_verdict_names():
     assert "| 组 | 条数 | BACKEND_PROBE_PASS | BACKEND_PROBE_FAIL | BLOCKED | NOT_RUN | 未填 |" in rendered
     assert "| `SP` | 4 | 1 | 1 | 1 | 0 | 1 |" in rendered
     assert "| **合计** | **4** | 1 | 1 | 1 | 0 | 1 |" in rendered
+
+
+def test_qualified_scanner_ignores_prose_and_other_cases_expectation_cells():
+    text = (
+        '> 决策注：OJ-STUDIO-01 只在生产阶段验收。\n'
+        '| OJ-IDENT-01 | 参考 OJ-STUDIO-02，不是本行定义 | P1 |\n'
+        '| `OJ-STUDIO-01` | mode=1 生产过滤 | P0 |\n'
+        '| OJ-STUDIO-02 | PII 掩码 | P0 |\n'
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / 'cases.md'
+        path.write_text(text, encoding='utf-8')
+        spec = ledger.SuiteSpec(key='oj', title='fixture', case_file=path,
+                                expected_cases=3, expected_groups=2,
+                                id_layout='qualified', qualified_prefix='OJ')
+        scan = ledger.scan_suite(spec)
+    assert scan.problems == []
+    rows = {row.case_id: row for row in scan.rows}
+    assert rows['OJ-STUDIO-01'].source_line == 3, '正文引用不能抢占真实定义'
+    assert rows['OJ-STUDIO-01'].priority == 'P0'
+    assert rows['OJ-STUDIO-02'].source_line == 4, '别行预期引用不是定义'
+
+
+def test_qualified_scanner_expands_only_first_cell_folded_definitions():
+    text = (
+        '> 说明 OJ-STUDIO-01..03\n'
+        '| **OJ-STUDIO-01..03** | 逐案验证，另见 OJ-IDENT-09 | P0 |\n'
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / 'folded.md'
+        path.write_text(text, encoding='utf-8')
+        spec = ledger.SuiteSpec(key='oj', title='fixture', case_file=path,
+                                expected_cases=3, expected_groups=1,
+                                id_layout='qualified', qualified_prefix='OJ')
+        scan = ledger.scan_suite(spec)
+    assert scan.problems == [], scan.problems
+    assert [row.case_id for row in scan.rows] == ['OJ-STUDIO-01', 'OJ-STUDIO-02', 'OJ-STUDIO-03']
+    assert all(row.source_line == 2 and row.priority == 'P0' for row in scan.rows)
+
+
+def _check_text(scan, text):
+    with tempfile.TemporaryDirectory() as directory:
+        original = ledger.DOCS_TESTS
+        ledger.DOCS_TESTS = Path(directory)
+        try:
+            (ledger.DOCS_TESTS / f"验收账本-{scan.spec.key}.md").write_text(text, encoding="utf-8")
+            return ledger.check_ledger(scan)
+        finally:
+            ledger.DOCS_TESTS = original
+
+
+def test_check_accepts_summary_derived_from_detail_without_changing_scan():
+    scan = _scan(ledger, [_row(ledger, "OJ-JAVA-01", verdict="PASS"),
+                          _row(ledger, "OJ-JAVA-02", verdict="NOT_RUN"),
+                          _row(ledger, "OJ-JAVA-03")])
+    text = ledger.render_suite(scan)
+    for row in scan.rows:
+        row.verdict = ""
+    assert _check_text(scan, text) == []
+    assert all(row.verdict == "" for row in scan.rows), "只读检查不得修改扫描结果或判定"
+
+
+def test_check_rejects_stale_group_even_when_total_is_correct():
+    scan = _scan(ledger, [_row(ledger, "OJ-JAVA-01", verdict="PASS"),
+                          _row(ledger, "OJ-JAVA-02", verdict="NOT_RUN")])
+    text = ledger.render_suite(scan).replace(
+        "| `OJ-JAVA` | 2 | 1 | 0 | 0 | 1 | 0 | 0 |",
+        "| `OJ-JAVA` | 2 | 0 | 0 | 0 | 2 | 0 | 0 |")
+    problems = _check_text(scan, text)
+    assert any("汇总" in p and "OJ-JAVA" in p for p in problems), problems
+
+
+def test_check_rejects_stale_total_even_when_groups_are_correct():
+    scan = _scan(ledger, [_row(ledger, "OJ-JAVA-01", verdict="PASS"),
+                          _row(ledger, "OJ-JAVA-02", verdict="NOT_RUN")])
+    text = ledger.render_suite(scan).replace(
+        "| **合计** | **2** | 1 | 0 | 0 | 1 | 0 | 0 |",
+        "| **合计** | **2** | 0 | 0 | 0 | 2 | 0 | 0 |")
+    problems = _check_text(scan, text)
+    assert any("汇总" in p and "合计" in p for p in problems), problems
+
+
+def test_check_keeps_probe_vocabulary_and_rejects_stale_probe_total():
+    scan = _scan(ledger, [_row(ledger, "SP-A", group="SP", verdict="BACKEND_PROBE_PASS"),
+                          _row(ledger, "SP-B", group="SP", verdict="NOT_RUN")])
+    scan.spec = ledger.SuiteSpec(key="sp", title="探针", case_file=Path("probe.md"),
+                                expected_cases=2, expected_groups=1, id_layout="probe")
+    text = ledger.render_suite(scan)
+    assert _check_text(scan, text) == []
+    stale = text.replace("| **合计** | **2** | 1 | 0 | 0 | 1 | 0 |",
+                         "| **合计** | **2** | 0 | 0 | 0 | 2 | 0 |")
+    problems = _check_text(scan, stale)
+    assert any("汇总" in p and "合计" in p for p in problems), problems
 
 
 def _main() -> int:

@@ -1,0 +1,9 @@
+# TC-MAPE-01 独立历史解析器
+
+原文：92afed9b6daaec0125d6feb202be998b8a51e0fd 的 observability/backend/src/main/java/com/observability/service/OtlpParserService.java。
+
+999行，UTF-8 LF，SHA-256 d2b0435f5b177a967be845b86009ff1503022110ef53c8748d20cadc14ae1eb9。原文不修改；测试核原文指纹和机械转换逐字相等。
+
+test Java类只做三项隔离：package变为com.observability.legacyfixture并补RedisMetricsService和SpanDurationNormalizer两个原同包import；类及构造器改名LegacyPreProfileOtlpParserService；移除Service注解防止注册到生产Spring上下文。解析方法完整保留，运行同当前catalog/MetricIngestPort以隔离映射变化，不声称运行历史全部依赖版本。
+
+历史正文只用合成固定样本，不对共享历史库或真实敏感数据执行；只在test-classes编译，不打进生产artifact。

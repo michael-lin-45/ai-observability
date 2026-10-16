@@ -1,0 +1,38 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:${env:JIUWEN_JAVA_OTLP_PORT}
+exporters:
+  file/java_logs:
+    path: ${env:JIUWEN_JAVA_RAW_LOGS}
+  otlp_http/json_backend:
+    endpoint: ${env:OBS_NATIVE_PLATFORM_URL}
+    headers:
+      Authorization: "Bearer ${env:OBS_E2E_INGEST_TOKEN}"
+    encoding: json
+    compression: none
+    timeout: 5s
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:${env:JIUWEN_JAVA_COLLECTOR_HEALTH_PORT}
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: ${env:JIUWEN_JAVA_COLLECTOR_METRICS_PORT}
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http/json_backend]
+    logs:
+      receivers: [otlp]
+      exporters: [otlp_http/json_backend, file/java_logs]
+    metrics:
+      receivers: [otlp]
+      exporters: [otlp_http/json_backend]

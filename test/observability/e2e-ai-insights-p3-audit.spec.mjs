@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 /**
  * AI 洞察 P3 —— 运维闭环（人工处置留痕）的浏览器与 HTTP 合同核对（设计 39 §6 第 4 步）。
@@ -29,7 +29,7 @@ test.describe.configure({ mode: 'serial' });
 
 let previousSwitch = false;
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ legacyAdminRequest: request }) => {
   const res = await request.get(`${API}/settings`);
   expect(res.ok(), 'GET /api/v1/settings 失败').toBeTruthy();
   previousSwitch = (await res.json()).data?.aiInsightsEnabled === true;
@@ -38,7 +38,7 @@ test.beforeAll(async ({ request }) => {
   expect((await patch.json()).data.aiInsightsEnabled, '开关未落定').toBe(true);
 });
 
-test.afterAll(async ({ request }) => {
+test.afterAll(async ({ legacyAdminRequest: request }) => {
   await request.patch(`${API}/settings`, { data: { aiInsightsEnabled: previousSwitch ?? false } });
 });
 
@@ -405,7 +405,9 @@ test('P3 ★ 只有当前异常行可处置：点确认后页面读到留痕与�
   expect(timeline.handlingSeconds).toBeGreaterThanOrEqual(890);
   expect(timeline.handlingSeconds).toBeLessThanOrEqual(1000);
   expect(timeline.events[0].note).toBe('E2E：已确认（注入命中）');
-  expect(timeline.events[0].actor).toBe('ops-ui');
+  const principal = (await (await request.get(`${API}/auth/me`)).json()).data.username;
+  expect(timeline.events[0].actor).toBe(principal);
+  expect(timeline.events[0].actor).not.toBe('ops-ui');
   await expect(actions).toHaveAttribute('data-handling-seconds', String(timeline.handlingSeconds));
 
   await page.screenshot({ path: 'tmp/test/aiins-p3/finding-actions.png', fullPage: true });

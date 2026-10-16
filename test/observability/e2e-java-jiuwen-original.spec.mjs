@@ -22,6 +22,15 @@ function facts(sid) {
 
 test('JAVA-DEMO-UI: current repository frontend sends through real Demo and opens canonical platform replay', async ({ page }) => {
   test.setTimeout(120000);
+  // Production Demo links use the shared observability UI port (8765). The isolated
+  // Task6 UI deliberately uses a private port so this browser-only route maps the
+  // canonical link to the run-owned UI without touching the shared service.
+  const isolatedUiPort = new URL(absoluteAppUrl('/')).port;
+  await page.context().route('http://127.0.0.1:8765/**', async (route) => {
+    const target = new URL(route.request().url());
+    target.port = isolatedUiPort;
+    await route.continue({ url: target.toString() });
+  });
   await page.goto(process.env.JIUWEN_JAVA_URL, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: '余额查询演示' })).toBeVisible();
   await expect(page.locator('main')).toContainText('端口与模型以服务启动配置为准');
@@ -36,7 +45,7 @@ test('JAVA-DEMO-UI: current repository frontend sends through real Demo and open
   const rows = facts(sid); expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ event_id: event.event_id, system_key: systemKey, producer });
   const link = page.locator('#platform a');
-  expect(await link.getAttribute('href')).toBe(absoluteAppUrl(`/session?sessionId=${sid}&systemKey=${systemKey}&producer=${producer}`));
+  expect(await link.getAttribute('href')).toBe(`http://127.0.0.1:8765/session?sessionId=${sid}&systemKey=${systemKey}&producer=${producer}`);
   await page.screenshot({ path: test.info().outputPath('java-current-demo-ui.png') });
   const popupPromise = page.waitForEvent('popup'); await link.click();
   const popup = await popupPromise;

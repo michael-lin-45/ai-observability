@@ -11,12 +11,24 @@ function save(name, value) { fs.writeFileSync(test.info().outputPath(name), JSON
 async function ownRootDuration(request, trace) {
   const roots = trace.spanTree.filter(span => !span.parentSpanId && span.spanKind === 'HTTP');
   expect(roots).toHaveLength(1);
-  expect(trace.durationMs).toBe(roots[0].durationMs);
+  // Cancellation can finish HTTP before an already-started model tail exits.
+  // Keep raw time/parent evidence; existing conservative clock eligibility is
+  // authoritative, not a claim that every positive raw root is a valid E2E.
+  if (roots[0].clockSkewReason || roots[0].durationMs < 0) {
+    expect(trace.durationMs).toBeNull();
+    expect(trace.durationStatus).toBe('UNAVAILABLE');
+    expect(trace.durationReason).toBe('CLOCK_SKEW');
+  } else {
+    expect(trace.durationMs).toBe(roots[0].durationMs);
+    expect(trace.durationStatus).toBe('AVAILABLE');
+    expect(trace.durationReason).toBe('ROOT_DURATION');
+  }
   const response = await request.get('/api/v1/traces', { params: { systemKey, traceId: trace.traceId } });
   expect(response.status()).toBe(200);
   const data = (await response.json()).data;
   expect(data.content).toHaveLength(1);
-  expect(data.content[0]).toMatchObject({ traceId: trace.traceId, systemKey, durationMs: roots[0].durationMs });
+  expect(data.content[0]).toMatchObject({ traceId: trace.traceId, systemKey, durationMs: trace.durationMs,
+    durationStatus: trace.durationStatus, durationReason: trace.durationReason });
   return { traceId: trace.traceId, rootSpanId: roots[0].spanId,
     rootDurationMs: roots[0].durationMs, detailDurationMs: trace.durationMs, listDurationMs: data.content[0].durationMs };
 }
@@ -235,6 +247,7 @@ test('JAVA-PARALLEL: two native tasks in the same session are both active; cance
     const events = rows.map(row => JSON.parse(row.event_json));
     expect(new Set(events.map(event => event.trace_id)).size).toBe(2);
     const stored = facts(sid); expect(stored).toHaveLength(2);
+    save('java-parallel-source.json', rows); save('java-parallel-facts.json', stored);
     const traces = [];
     evidence.durations = [];
     const flatten = (nodes = []) => nodes.flatMap(node => [node, ...flatten(node.children)]);
@@ -251,12 +264,14 @@ test('JAVA-PARALLEL: two native tasks in the same session are both active; cance
         const response = await request.get(`/api/v1/traces/${event.trace_id}`);
         if (response.status() !== 200) return false;
         trace = (await response.json()).data;
+        save(`java-parallel-last-trace-${index}.json`, trace);
         const nodes = flatten(trace.spanTree);
         const ids = new Set(nodes.map(node => node.spanId));
         return nodes.some(node => node.spanKind === 'GEN_AI') &&
           nodes.every(node => !node.parentSpanId || ids.has(node.parentSpanId));
       }, { timeout: 45000 }).toBe(true);
       expect(trace.systemKey).toBe(systemKey);
+      expect(flatten(trace.spanTree).filter(node => node.spanKind === 'GEN_AI')).toHaveLength(1);
       evidence.durations.push(await ownRootDuration(request, trace));
       traces.push(trace);
     }
@@ -265,6 +280,23 @@ test('JAVA-PARALLEL: two native tasks in the same session are both active; cance
     const session = (await detail.json()).data;
     expect(session.turns).toHaveLength(2);
     expect(session.turns.map(turn => turn.status).sort()).toEqual(['cancelled', 'completed']);
+    let logs;
+    await expect.poll(async () => {
+      const response = await request.get('/api/v1/logs', { params: { systemKey, sessionId: sid, size: 100 } });
+      expect(response.status()).toBe(200);
+      logs = (await response.json()).data;
+      return logs.totalElements;
+    }, { timeout: 15000 }).toBe(4);
+    const storedLogs = executionLogs(sid); expect(storedLogs).toHaveLength(4);
+    for (const event of events) {
+      const own = storedLogs.filter(row => JSON.parse(row.attributes)['turn.id'] === event.turn_id);
+      expect(own).toHaveLength(2);
+      expect(own.map(row => row.message)).toEqual(['agent.execution.started', 'agent.execution.terminated']);
+      expect(own.every(row => row.trace_id === event.trace_id && row.system_key === systemKey && row.service_name === producer)).toBe(true);
+      expect(JSON.parse(own[1].attributes)['obs.execution.outcome']).toBe(event.status);
+      expect(logs.content.filter(log => log.traceId === event.trace_id)).toHaveLength(2);
+    }
+    save('java-parallel-logs.json', logs); save('java-parallel-stored-logs.json', storedLogs);
     await page.goto(absoluteAppUrl(`/session?sessionId=${sid}&systemKey=${systemKey}&producer=${producer}`),
       { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('dialog', { name: '会话回放', exact: true })).toBeVisible();

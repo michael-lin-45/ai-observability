@@ -16,6 +16,24 @@ spec.loader.exec_module(fixture)
 
 
 class NativeModelScenarioTest(unittest.TestCase):
+    def test_read_only_tool_round_requires_actual_tool_result_before_success(self):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), fixture.Handler)
+        worker = threading.Thread(target=server.serve_forever, daemon=True); worker.start()
+        def send(messages):
+            payload = {'messages': messages, 'tools': [{'type':'function', 'function': {'name':'read_file'}}], 'stream':False}
+            req = urllib.request.Request(f'http://127.0.0.1:{server.server_port}/v1/chat/completions',
+                    data=json.dumps(payload).encode(), headers={'Content-Type':'application/json'})
+            with urllib.request.urlopen(req, timeout=5) as response: return json.load(response)
+        try:
+            first=send([{'role':'user','content':'LOCAL46_READ_ONLY_TOOL'}])
+            message=first['choices'][0]['message']
+            self.assertEqual(message['tool_calls'][0]['function']['name'], 'read_file')
+            self.assertNotIn('LOCAL46_TOOL_OK', json.dumps(first))
+            final=send([{'role':'user','content':'LOCAL46_READ_ONLY_TOOL'},
+                        {'role':'tool','tool_call_id':'local46-read-1','content':'LOCAL46_READ_ONLY_OK'}])
+            self.assertEqual(final['choices'][0]['message']['content'], 'LOCAL46_TOOL_OK')
+        finally: server.shutdown(); server.server_close(); worker.join(timeout=3)
+
     def post(self, scenario, stream=False, defer=False, arm=False):
         class Handler(fixture.Handler):
             fixture_scenario = scenario

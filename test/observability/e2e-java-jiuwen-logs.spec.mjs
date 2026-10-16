@@ -82,7 +82,8 @@ test(`JAVA-LOGS-${sampleZero ? 'SAMPLE0' : 'NORMAL'}: current Demo UI → actual
   expect(api.status()).toBe(200); const payload = await api.json();
   save('java-logs-api.json', payload);
   expect(payload.data.applied_systems).toEqual([systemKey]); expect(payload.data.totalElements).toBe(2);
-  expect(payload.data.content.every((row) => row.systemKey === systemKey && row.traceId === event.trace_id)).toBe(true);
+  expect(payload.data.content.every((row) => row.systemKey === systemKey && row.system_key === systemKey
+    && row.traceId === event.trace_id && row.sessionId === sid && row.producer === producer)).toBe(true);
   for (const [index, log] of raw.entries()) {
     const persisted = payload.data.content.find((item) => String(item.id) === String(rows[index].id));
     expect(persisted).toBeTruthy();
@@ -96,13 +97,24 @@ test(`JAVA-LOGS-${sampleZero ? 'SAMPLE0' : 'NORMAL'}: current Demo UI → actual
     expect(trace.status()).toBe(404);
     // Real unsampled context can correlate an ID without making sampled spans exist.
     expect(raw.every((record) => (Number(record.flags ?? 0) & 1) === 0)).toBe(true);
+    await page.getByRole('button', { name: `查看Trace ${event.trace_id}`, exact: true }).first().click();
+    await expect(page.locator('main')).toContainText('链路不存在或无权访问');
+    await expect(page.getByTestId('tvd-trace-id')).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get('systemKey')).toBe(systemKey);
+    await page.screenshot({ path: test.info().outputPath('java-log-sample0-trace-404.png') });
   } else {
     await expect.poll(async () => (await request.get(`/api/v1/traces/${event.trace_id}`)).status(), { timeout: 15000 }).toBe(200);
-    await page.locator('main').getByText(/^trace /).first().click();
+    await page.getByRole('button', { name: `查看Trace ${event.trace_id}`, exact: true }).first().click();
+    expect(new URL(page.url()).searchParams.get('systemKey')).toBe(systemKey);
     await expect(page.getByTestId('tvd-trace-id')).toHaveText(event.trace_id);
     await page.screenshot({ path: test.info().outputPath('java-log-to-trace.png') });
   }
-  await page.goto(absoluteAppUrl(`/session?systemKey=${systemKey}&producer=${producer}&sessionId=${sid}`), { waitUntil: 'domcontentloaded' });
+  await logPage(page, sid);
+  await page.getByRole('button', { name: `查看会话 ${sid}`, exact: true }).first().click();
+  const replayUrl = new URL(page.url());
+  expect(replayUrl.searchParams.get('systemKey')).toBe(systemKey);
+  expect(replayUrl.searchParams.get('producer')).toBe(producer);
+  expect(replayUrl.searchParams.get('sessionId')).toBe(sid);
   await expect(page.getByRole('dialog', { name: '会话回放', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog').getByText('NATIVE_UI_OK', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('java-log-replay.png') });
@@ -140,6 +152,7 @@ test(`JAVA-LOGS-${sampleZero ? 'SAMPLE0' : 'NORMAL'}: current Demo UI → actual
   save('java-logs-summary.json', { sessionId: sid, traceId: event.trace_id, taskTurn: event.turn_id,
     collectorSource: 2, databaseLogs: 2, apiLogs: 2, reliableEvent: 1, sampleZero,
     traceAvailable: !sampleZero, aclExplicit: 403, aclFiltered: 0, aclAuthorized: 2, pageErrors,
-    contentFree: true, revokedExplicit: 403, revokedSamePageCleared: true, logsDurableSource: false, localCollectorNotCustomer: true,
+    contentFree: true, directLogReplayClick: true, sourceScopedTraceClick: true, sampleZero404Page: sampleZero,
+    revokedExplicit: 403, revokedSamePageCleared: true, logsDurableSource: false, localCollectorNotCustomer: true,
     repositoryFrontend: true, frontendLocallyAdded: true, officialJavaFrontend: false, bankReceipt: false });
 });

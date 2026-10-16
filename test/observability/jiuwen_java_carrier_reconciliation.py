@@ -151,6 +151,28 @@ def summarize_detail(payload):
     }
 
 
+def llm_span_name(model_name):
+    """当次模型的 LLM span 名 = `llm.` + modelName；没给 modelName 就给空串（**不造名字**）。
+
+    为什么要这个函数（10-16 主人批复 Q9 换基线到 `qwen3.7-flash`）：判据原先把 span 名写死成
+    某一个模型的 `llm.<xxx>`，换基线后那条断言就会稳定红 —— 而红的原因是判据跟着旧模型名，
+    不是载体没数据。span 名的**形态**是实测事实（两档都验过），模型名是当次配置，所以只钉形态。
+    """
+    name = (model_name or '').strip()
+    return 'llm.' + name if name else ''
+
+
+def llm_span_matches(span_names, model_name):
+    """`True` 对上 / `False` 没对上 / `None` **不判**（未给 modelName）。
+
+    `None` 这一档是必需的：把"没给模型名"当成通过，就是静默放宽判据（Q9 明令不许）。
+    """
+    want = llm_span_name(model_name)
+    if not want:
+        return None
+    return want in set(span_names or [])
+
+
 def pick_carrier_spans(stats, service_names):
     """从 span-stats 的根 span 样本里挑出属于本载体的行（按 `serviceName` 精确匹配）。
 

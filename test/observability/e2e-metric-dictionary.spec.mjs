@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect, postJson } from './auth.setup.mjs';
+import { test, expect, postJson } from './legacy.auth.setup.mjs';
 
 const ui = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 const api = process.env.OBS_API_BASE_URL || 'http://127.0.0.1:9090/api/v1';

@@ -59,11 +59,19 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
       await native.locator('.icon-rail-nav-item').filter({ hasText: /^(工作|Work)$/ }).click();
     }
     await shot(native, 'native-source-turn.png');
-    await expect.poll(() => source(sessionId).filter((e) => e.status === 'SENT').length, { timeout: 45000 }).toBe(2);
-    const events = source(sessionId);
-    save('source-events.json', events);
+    await expect.poll(() => {
+      const rows = source(sessionId);
+      return rows.every(e => e.status === 'SENT')
+        && rows.filter(e => ['TURN_STARTED', 'TURN_COMPLETED'].includes(e.body.event_type)).length === 2;
+    }, { timeout: 45000 }).toBe(true);
+    const allEvents = source(sessionId);
+    const events = allEvents.filter(e => ['TURN_STARTED', 'TURN_COMPLETED'].includes(e.body.event_type));
+    save('source-events.json', allEvents);
     expect(events.map((e) => e.body.event_type)).toEqual(['TURN_STARTED', 'TURN_COMPLETED']);
-    expect(events.map((e) => e.body.sequence)).toEqual([1, 2]);
+    expect(allEvents.map((e) => e.body.sequence)).toEqual(allEvents.map((_, i) => i + 1));
+    if (process.env.JIUWEN_CAPTURE_CONTEXT === 'true') {
+      expect(allEvents.filter(e => e.body.event_type === 'CONTEXT_COMMITTED').length).toBeGreaterThan(0);
+    } else expect(allEvents).toHaveLength(2);
     expect(events[0].body.safe_projection.input_summary).toBe(nativeInput);
     expect(events[1].body.safe_projection.output_summary).toBe('NATIVE_UI_OK');
     for (const event of events) {
@@ -77,9 +85,9 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
     const firstAttempts = acknowledgments.filter((e) => e.event_id === events[0].body.event_id);
     expect(firstAttempts.map((e) => [e.backend_status, e.source_status])).toEqual([[202, 503], [200, 200]]);
     const rows = facts(sessionId); save('platform-facts.json', rows);
-    expect(rows).toHaveLength(2);
-    for (let i = 0; i < 2; i++) {
-      const body = events[i].body; const row = rows[i];
+    expect(rows).toHaveLength(allEvents.length);
+    for (let i = 0; i < allEvents.length; i++) {
+      const body = allEvents[i].body; const row = rows[i];
       for (const key of ['schema_version', 'event_id', 'event_type', 'producer', 'session_id', 'turn_id', 'trace_id', 'graph_run_id', 'resume_of_graph_run_id', 'graph_id', 'status', 'payload_ref']) expect(row[key], key).toBe(body[key] ?? 'null');
       const storedInstant = row.occurred_at.replace(' ', 'T').replace(/\s*([+-]\d{2})$/, '$1:00');
       expect(Math.abs(Date.parse(storedInstant) - Date.parse(body.occurred_at))).toBeLessThanOrEqual(1);
@@ -160,15 +168,27 @@ test('NATIVE-RECON-01: original UI → durable source → lost ACK/retry → exa
       await expect(page.locator(`.tvd-row[data-id="${span.spanId}"] .tvd-structure-cell`)).toBeVisible();
       await expect(page.locator(`.tvd-bar[data-id="${span.spanId}"]`)).toBeVisible();
     }
+    for (const span of treeSpans.filter(s => s.spanKind === 'OTHER')) {
+      await expect(page.locator(`.tvd-row[data-id="${span.spanId}"] .tvd-structure-cell`)).toContainText('类型未识别');
+    }
     await shot(page, 'native-platform-waterfall.png');
     await page.getByTestId('tvd-tabgraph').click();
     if (!trace.graphDefinition) {
       if (trace.collectedSpans?.length) {
         // 77/78: raw parent-call evidence is not an inferred business path.
         await expect(page.getByTestId('tvd-collected-title')).toHaveText('已采集调用');
+        await expect(page.getByTestId('tvd-business-graph-status')).toContainText('WAITING_SOURCE');
         await expect(page.getByTestId('tvd-gsvg')).toHaveCount(1);
         await expect(page.getByTestId('tvd-replay')).toHaveCount(0);
         await expect(page.getByTestId('tvd-gstep')).toHaveCount(0);
+        const collectedIds = new Set(trace.collectedSpans.map(s => s.spanId));
+        const originalEdges = trace.collectedSpans.filter(s => s.parentSpanId && collectedIds.has(s.parentSpanId));
+        await expect(page.locator('path.g-edge')).toHaveCount(originalEdges.length);
+        for (const child of originalEdges) {
+          await expect(page.locator(`path.g-edge[data-from="${child.parentSpanId}"][data-to="${child.spanId}"]`)).toHaveAttribute('data-edge-state', 'COLLECTED_PARENT');
+        }
+        await expect(page.getByTestId('tvd-g-start-arrow')).toHaveCount(0);
+        await expect(page.getByTestId('tvd-g-end-arrow')).toHaveCount(0);
       } else {
         await expect(page.getByTestId('tvd-graph-empty')).toHaveText('无图定义');
         await expect(page.getByTestId('tvd-gsvg')).toHaveCount(0);

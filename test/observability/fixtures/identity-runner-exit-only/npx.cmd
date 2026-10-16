@@ -1,0 +1,1 @@
+@exit /b %OBS_RUNNER_FAKE_EXIT%

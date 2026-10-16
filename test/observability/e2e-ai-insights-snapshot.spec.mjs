@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 /**
  * AI 洞察 P1-4 — 统一证据快照接入的浏览器核对（设计 39 §4.1 / §6 第 2 步）。
@@ -29,7 +29,7 @@ test.describe.configure({ mode: 'serial' });
 
 let previousSwitch = false;
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ legacyAdminRequest: request }) => {
   const res = await request.get(`${API}/settings`);
   expect(res.ok(), 'GET /api/v1/settings 失败').toBeTruthy();
   previousSwitch = (await res.json()).data?.aiInsightsEnabled === true;
@@ -38,7 +38,7 @@ test.beforeAll(async ({ request }) => {
   expect((await patch.json()).data.aiInsightsEnabled, '开关未落定').toBe(true);
 });
 
-test.afterAll(async ({ request }) => {
+test.afterAll(async ({ legacyAdminRequest: request }) => {
   await request.patch(`${API}/settings`, { data: { aiInsightsEnabled: previousSwitch ?? false } });
 });
 
@@ -110,30 +110,20 @@ function escapeRegExp(text) {
  */
 async function reconcileWithSameWindow(page, request, range, refetch) {
   const descriptor = await snapshotOf(request, range);
-  // ★ 不要在这里硬编码任何字面量（如 `aiins-rules-`）：`ruleVersion` 自身已含该前缀，
-  //   再拼一次就会得到 `…-aiins-rules-aiins-rules-…` ⇒ 正则永不匹配、整条用例超时（本轮真踩）。
-  const prefix = `snap-${descriptor.catalogVersion}-${descriptor.ruleVersion}-${range}-`;
-  const expected = new RegExp(`^${escapeRegExp(prefix)}\\d+$`);
-  // 自校验：拼出来的前缀必须先能匹配 API 自己的 ID，否则报「格式假设错了」而不是「页面没落定」
-  expect(
-    descriptor.snapshotId.startsWith(prefix),
-    `快照 ID 格式与预期不符（前缀拼装有误？）：${descriptor.snapshotId} 不以 ${prefix} 开头`
-  ).toBeTruthy();
+  expect(descriptor.window.range).toBe(range);
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     await refetch(attempt);
 
     const shell = page.getByTestId('insight-readiness');
-    // 真判据：窗口段确实落到了目标周期（沿用旧窗时 ID 会停在别的周期上）
-    await expect(shell, `第 ${attempt} 次：摘要条未落到 ${range} 窗（或两侧版本漂移）`).toHaveAttribute(
-      'data-snapshot-id',
-      expected,
-      { timeout: 90000 }
-    );
+    // Compare scoped opaque snapshot identity, not the retired numeric suffix.
     await waitSettled(page, 'insight-readiness');
 
     const pageId = await shell.getAttribute('data-snapshot-id');
     const snap = await snapshotOf(request, range);
+    expect(snap.window.range).toBe(range);
+    expect(snap.catalogVersion).toBe(descriptor.catalogVersion);
+    expect(snap.ruleVersion).toBe(descriptor.ruleVersion);
     if (snap.snapshotId === pageId) return { pageId, snap };
     console.log(
       `[同窗对账] 第 ${attempt} 次读数跨过窗口边界：页面 ${pageId} / API ${snap.snapshotId} —— 重新取数`
@@ -197,16 +187,17 @@ test('切换顶栏周期后重新取数，且数值与同窗 API 一致', async 
   await openInsights(page);
   await waitSettled(page, 'insight-readiness');
   const beforeId = await page.getByTestId('insight-readiness').getAttribute('data-snapshot-id');
-  expect(beforeId, '诊断页的缺省窗应为 24h').toMatch(/-24h-\d+$/);
+  expect(beforeId).toBe((await snapshotOf(request, '24h')).snapshotId);
 
   // ★ 不拿切窗前抓的完整快照 ID 当期望（尾部含 window.to()，跨边界必不等，见 I-36）
   const { pageId, snap } = await reconcileWithSameWindow(page, request, '1h', async (attempt) => {
     // reload 会回落到缺省窗（AppContext.timeRange 是内存态）⇒ 重试轮次先重新打开页面
     if (attempt > 1) await openInsights(page);
-    await page.locator('.app-topbar-select').click();
+    await page.locator('.app-topbar-select:not([data-testid="system-scope-select"])').click();
     await page.locator('.ant-select-item-option', { hasText: RANGE_LABEL['1h'] }).click();
   });
-  expect(pageId, `切窗后的快照应属于 1h 窗：${pageId}`).toMatch(/-1h-\d+$/);
+  expect(snap.window.range).toBe('1h');
+  expect(pageId).toBe(snap.snapshotId);
 
   // ★ 数值本身即「确实重新取数」的证明：24h 窗有值、1h 窄窗恒空，
   //   若页面沿用旧窗，withValue 会停在 24h 的数字上而与同窗 API 对不上。
@@ -231,7 +222,7 @@ test('顶栏周期选项与 v2 supportedRanges 一致（防两侧再次漂移，
   );
 
   await openInsights(page);
-  await page.locator('.app-topbar-select').click();
+  await page.locator('.app-topbar-select:not([data-testid="system-scope-select"])').click();
   const labels = (await page.locator('.ant-select-item-option').allInnerTexts()).map((t) => t.trim());
 
   expect(labels.slice().sort()).toEqual(supported.map((r) => RANGE_LABEL[r]).sort());

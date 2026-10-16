@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 import { installMobileRoutes, messages, SCENE_CASES } from './mobile-ui-fixtures.mjs';
 
 const MOBILE_URL = process.env.MOBILE_URL || 'http://127.0.0.1:5173/';

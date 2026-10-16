@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 /**
  * AI 洞察 P0 可信度止血 — 浏览器核对（AIINS-P0-01 / 03 / 04 / 06 / 07）。
@@ -96,7 +96,7 @@ test.afterEach(async ({ request }) => {
   await setSwitch(request, false);
 });
 
-test.afterAll(async ({ request }) => {
+test.afterAll(async ({ legacyAdminRequest: request }) => {
   await setSwitch(request, false);
 });
 

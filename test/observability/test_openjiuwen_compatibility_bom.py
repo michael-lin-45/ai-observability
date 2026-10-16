@@ -8,6 +8,61 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from openjiuwen_compatibility_bom import history_relation_status, resolve_declared_version
 
 
+def test_bom05_real_commit_change_same_schema_records_new_provenance_not_unchanged(tmp_path):
+    import hashlib
+    import json
+    import os
+    import subprocess
+    from openjiuwen_compatibility_bom import collect_repo_entry, compare_schema_provenance
+    root = tmp_path / 'actual-git'
+    root.mkdir()
+    def git(*args):
+        return subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True, timeout=20).stdout.strip()
+    git('init', '-b', 'main')
+    (root / 'pyproject.toml').write_text('[project]\nname="schema-fixture"\nversion="1.0.0"\n', encoding='utf-8')
+    schema = root/'wire-schema.json'
+    schema.write_text('{"schema_version":"1.0","fields":["producer","session_id"]}', encoding='utf-8')
+    git('add', '.')
+    git('-c', 'user.name=BOM fixture', '-c', 'user.email=bom@example.invalid', 'commit', '-m', 'schema baseline')
+    before = collect_repo_entry('schema-fixture', root)
+    before_hash = hashlib.sha256(schema.read_bytes()).hexdigest()
+    (root/'implementation-note.txt').write_text('non-schema implementation note\n', encoding='utf-8')
+    git('add', '.')
+    git('-c', 'user.name=BOM fixture', '-c', 'user.email=bom@example.invalid', 'commit', '-m', 'commit-only change')
+    after = collect_repo_entry('schema-fixture', root)
+    after_hash = hashlib.sha256(schema.read_bytes()).hexdigest()
+    result = compare_schema_provenance(before, after, before_hash, after_hash)
+    assert before['commit'] != after['commit']
+    assert result['schema_compatible'] is True
+    assert result['provenance_changed'] is True
+    assert result['status'] == 'SCHEMA_COMPATIBLE_PROVENANCE_CHANGED'
+    assert result['previous_provenance']['commit'] == before['commit']
+    assert result['current_provenance']['commit'] == after['commit']
+    assert compare_schema_provenance(before, after, before_hash, '0'*64)['schema_compatible'] is False
+    assert compare_schema_provenance(before, after, '', after_hash)['status'] == 'SCHEMA_EVIDENCE_MISSING'
+    previous_entry, current_entry = tmp_path/'previous.json', tmp_path/'current.json'
+    previous_entry.write_text(json.dumps(before), encoding='utf-8')
+    current_entry.write_text(json.dumps(after), encoding='utf-8')
+    retained_schema = tmp_path/'retained-schema.json'
+    retained_schema.write_bytes(schema.read_bytes())
+    comparison = tmp_path/'comparison.json'
+    command = [sys.executable, str(SCRIPT_DIR/'openjiuwen_compatibility_bom.py'),
+               '--previous-entry', str(previous_entry), '--current-entry', str(current_entry),
+               '--previous-schema', str(retained_schema), '--current-schema', str(schema),
+               '--comparison-output', str(comparison)]
+    actual = subprocess.run(command, capture_output=True, text=True, timeout=20)
+    assert actual.returncode == 0, actual.stderr
+    assert json.loads(comparison.read_text()) == result
+    schema.write_text('{"schema_version":"2.0"}', encoding='utf-8')
+    rejected = subprocess.run(command, capture_output=True, text=True, timeout=20)
+    assert rejected.returncode == 1
+    assert json.loads(comparison.read_text())['status'] == 'SCHEMA_REVALIDATION_REQUIRED'
+    evidence = os.environ.get('OBS_ACCEPTANCE_EVIDENCE_DIR')
+    if evidence:
+        output=Path(evidence); output.mkdir(parents=True, exist_ok=True)
+        (output/'OJ-BOM-05.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
+
+
 def studio_components(tmp_path: Path) -> None:
     for path, text in (
         ('backend/pyproject.toml', '[project]\nversion="0.1.5"\n'),

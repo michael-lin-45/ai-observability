@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 /**
  * AI 洞察 P2-2 — Agent 性能 TAB 迁移到统一受治理快照的浏览器核对（设计 39 §5 / §6 第 3 步 P2-2）。
@@ -27,7 +27,7 @@ test.describe.configure({ mode: 'serial' });
 
 let previousSwitch = false;
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ legacyAdminRequest: request }) => {
   const res = await request.get(`${API}/settings`);
   expect(res.ok(), 'GET /api/v1/settings 失败').toBeTruthy();
   previousSwitch = (await res.json()).data?.aiInsightsEnabled === true;
@@ -36,7 +36,7 @@ test.beforeAll(async ({ request }) => {
   expect((await patch.json()).data.aiInsightsEnabled, '开关未落定').toBe(true);
 });
 
-test.afterAll(async ({ request }) => {
+test.afterAll(async ({ legacyAdminRequest: request }) => {
   await request.patch(`${API}/settings`, { data: { aiInsightsEnabled: previousSwitch ?? false } });
 });
 
@@ -86,11 +86,10 @@ async function reconcilePerfSlice(page, request, range, refetch) {
     await refetch(attempt);
     const shell = page.getByTestId('agent-perf-tab');
     const pageId = await shell.getAttribute('data-snapshot-id');
-    expect(pageId, `第 ${attempt} 次：Agent 性能 TAB 未落到 ${range} 窗`).toMatch(
-      new RegExp(`-${range}-\\d+$`)
-    );
+    expect(pageId, '快照身份必须存在；含授权范围的不透明令牌不按旧尾部格式解析').toBeTruthy();
 
     const slice = await perfSliceOf(request, range);
+    expect(slice.window.range).toBe(range);
     if (slice.snapshotId === pageId) return { pageId, slice };
     console.log(
       `[同窗对账] 第 ${attempt} 次读数跨过窗口边界：页面 ${pageId} / API ${slice.snapshotId} —— 重新取数`
@@ -294,7 +293,9 @@ test('P2-2 单 TAB 取数失败说「没拿到数」并可重试，其他区域�
   // ★ 单个 TAB 失败不得打垮整页：摘要条仍落定且带同一份快照身份
   await waitSettled(page, 'insight-readiness');
   const headerId = await page.getByTestId('insight-readiness').getAttribute('data-snapshot-id');
-  expect(headerId, '摘要条应在单 TAB 失败时仍然可用').toMatch(/-24h-\d+$/);
+  const overview = (await (await request.get(`${API}/ai/insights/v2/overview?range=24h`)).json()).data;
+  expect(overview.window.range).toBe('24h');
+  expect(headerId).toBe(overview.snapshotId);
   const rulesRes = await request.get(`${API}/ai/insights/v2/rules`);
   const ruleVersion = (await rulesRes.json()).data.ruleVersion;
   await expect(page.getByTestId('insight-readiness')).toContainText(ruleVersion);

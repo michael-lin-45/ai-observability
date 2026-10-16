@@ -1,12 +1,12 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './legacy.auth.setup.mjs';
 
 // Observability Vite is :8765. :5173 is bank-ui and will fail these markers.
 //
 // ★★ 0915：本 spec 从前用 `page.goto('/session')` 这类**以 `/` 开头的路径**。
 //    在 baseURL 不带路径时（本地 8765）没问题；但一放到**子路径部署**下
-//    （云端 OBS_UI_BASE_URL=http://43.142.41.32/obs），Playwright 按 URL 规则解析
+//    （云端 OBS_UI_BASE_URL=https://<cloud-demo-host>/obs），Playwright 按 URL 规则解析
 //    `new URL('/session', '.../obs')` ⇒ **`/obs` 被吃掉**，实际请求的是
-//    http://43.142.41.32/session，页面根本渲染不出来。
+//    https://<cloud-demo-host>/session，页面根本渲染不出来。
 //    而当时的断言 `toHaveURL(/\/session/)` 只查 pathname 含 `/session` ⇒ **假通过**；
 //    E2E-004 更是「页面没渲染 ⇒ 自然没请求」的**真空通过**（恒真断言）。
 //    ⇒ 一律**显式拼 UI 前缀**，并把 URL 断言加强为「必须带着部署前缀」。

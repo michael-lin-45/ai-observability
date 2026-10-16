@@ -1,4 +1,4 @@
-import { test, expect, postJson } from './auth.setup.mjs';
+import { test, expect, postJson } from './legacy.auth.setup.mjs';
 import { mkdirSync, copyFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +42,19 @@ test.describe('dashboard UI 0912', () => {
     const expectedLabels = [...new Set(visibleCards.map((card) => cardLabel(card, catalog)).filter(Boolean))];
     expect(expectedLabels.length).toBeGreaterThan(0);
 
+    const regressionMetricIds = ['QLT-011', 'AGT-002', 'RUN-024'];
+    const configuredRegressionIds = regressionMetricIds.filter((metricId) => visibleCards.some((card) => {
+      const expression = String(card?.primary?.expr || '');
+      return expression === metricId || expression.includes(`(${metricId})`);
+    }));
+    expect(configuredRegressionIds.length).toBeGreaterThan(0);
+    const batchResponsePromise = page.waitForResponse((response) => {
+      if (new URL(response.url()).pathname !== '/api/v1/metrics/query/batch'
+          || response.request().method() !== 'POST') return false;
+      const ids = response.request().postDataJSON()?.metricIds || [];
+      // The header also queries AGT-001; it is not the dashboard card batch.
+      return configuredRegressionIds.every((id) => ids.includes(id));
+    }, { timeout: 60000 });
     await page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await expect(page.getByText('总览大屏').first()).toBeVisible({ timeout: 20000 });
     // 展示配置允许用户将 AI 性能卡改为 RUN-024、知识库检索耗时或其它指标；
@@ -51,12 +64,15 @@ test.describe('dashboard UI 0912', () => {
     }
     // 这三张卡是当前回归重点。等批量查询真正收敛后再截图，否则页面标题虽已出现，
     // 指标请求仍可能在异步加载，旧用例会把一张全是“暂无数据”的截图误判为通过。
-    const regressionMetricIds = ['QLT-011', 'AGT-002', 'RUN-024'];
+    const pageBatchResponse = await batchResponsePromise;
+    expect(pageBatchResponse.ok()).toBeTruthy();
+    const pageQuery = pageBatchResponse.request().postDataJSON();
+    expect(Number.isFinite(Date.parse(pageQuery.from))).toBeTruthy();
+    expect(Number.isFinite(Date.parse(pageQuery.to))).toBeTruthy();
+    // Requery the exact page window and scope, not an unrelated rolling 6h.
     const regressionQuery = await postJson(page.request, `${api}/metrics/query/batch`, {
+        ...pageQuery,
         metricIds: regressionMetricIds,
-        from: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
-        to: new Date().toISOString(),
-        step: '5m',
     });
     expect(regressionQuery.ok()).toBeTruthy();
     const regressionBody = await regressionQuery.json();
@@ -66,6 +82,7 @@ test.describe('dashboard UI 0912', () => {
         return expression === metricId || expression.includes(`(${metricId})`);
       });
       if (!configuredCard) continue;
+      expect(pageQuery.metricIds).toContain(metricId);
       const label = cardLabel(configuredCard, catalog);
       // The same label may also appear in the diagnosis strip. MetricCard's
       // root carries the catalog hint in a title attribute, so scope to that

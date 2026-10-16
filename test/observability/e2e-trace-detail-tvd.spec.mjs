@@ -1,4 +1,5 @@
-import { test, expect } from './auth.setup.mjs';
+import { test, expect } from './legacy.auth.setup.mjs';
+import { findTraceAcrossPages } from './fixtures/trace-page-search.mjs';
 
 /**
  * E2E — Trace 详情 TVD v2.0 抽屉（方案B 金融风）
@@ -112,23 +113,8 @@ async function pickChatTraceWithSystemInput(request) {
  * 详情接口对不存在的 ID 兼容返回 200 + 空 spanTree，因此空树必须视为
  * “不存在”，否则 UI 会打开一个看似成功但没有任何结构的空抽屉。
  */
-async function findTrace(request, predicate) {
-  const list = await (await request.get(`${api}/traces?size=50`)).json();
-  const items = list?.data?.content || [];
-  const walk = (nodes, out) => (nodes || []).forEach((node) => {
-    out.push(node);
-    walk(node.children, out);
-  });
-  for (const item of items) {
-    const response = await request.get(`${api}/traces/${item.traceId}`);
-    if (!response.ok()) continue;
-    const detail = (await response.json())?.data;
-    if (!detail || !Array.isArray(detail.spanTree) || detail.spanTree.length === 0) continue;
-    const spans = [];
-    walk(detail.spanTree, spans);
-    if (predicate(detail, spans)) return { detail, spans };
-  }
-  return null;
+async function findTrace(request, predicate, systemKey = null, size = 50, scanAllPages = false, traceId = null) {
+  return findTraceAcrossPages({ request, api, predicate, systemKey, size, scanAllPages, traceId });
 }
 
 function hasOperation(spans, pattern) {
@@ -165,12 +151,14 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     // 参数取值：E2E 首响 = 接口 ttftMs；E2E 总耗时 = 接口 totalDurationMs
     const rowDetail = await (await request.get(`${api}/traces/${clickedId}`)).json();
     const d = rowDetail?.data || {};
-    // E2E 首响 = RUN-003 口径（后端 e2eFirstMs）；旧后端回退 ttftMs
-    const ttft = d.e2eFirstMs ?? d.ttftMs ?? d.ttft;
+    // E2E 首响与模型 TTFT 不可互相代填；缺证据必须保持未知。
+    const ttft = d.e2eFirstMs;
     const dur = d.totalDurationMs ?? d.durationMs;
     if (ttft != null) {
       const expected = ttft >= 1000 ? `${(ttft / 1000).toFixed(2)}s` : `${Math.round(ttft)}ms`;
       await expect(page.getByTestId('tvd-stat-e2e')).toContainText(expected, { timeout: 10000 });
+    } else {
+      await expect(page.getByTestId('tvd-stat-e2e')).toContainText('—');
     }
     if (dur != null) {
       const expectedTotal = dur >= 1000 ? `${(dur / 1000).toFixed(2)}s` : `${Math.round(dur)}ms`;
@@ -193,10 +181,10 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     // 视图 Tab 互斥
     await page.getByTestId('tvd-tabgraph').click();
     await expect(page.getByTestId('tvd-tabgraph')).toHaveAttribute('aria-selected', 'true');
-    if (picked.graphRunSpanId) {
+    if (picked.graphDefinition) {
       await expect(page.getByTestId('tvd-gsvg')).toBeVisible();
     } else {
-      await expect(page.getByTestId('tvd-graph-empty')).toBeVisible();
+      await expect(page.getByTestId('tvd-collected-title')).toHaveText('已采集调用');
     }
     await page.getByTestId('tvd-tabwf').click();
     await expect(page.getByTestId('tvd-tabwf')).toHaveAttribute('aria-selected', 'true');
@@ -262,6 +250,7 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
   test('086 壳层海军蓝换肤：侧栏渐变 + 顶栏渐变金线', async ({ page }) => {
     test.setTimeout(120000);
     await page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('aside, [role="complementary"]').first()).toBeVisible();
     // 侧栏海军蓝渐变（#16305a → #122449）
     const siderBg = await page.evaluate(() => {
       // AppLayout exposes the fixed sidebar as the complementary landmark;
@@ -372,7 +361,8 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
   test('E2E-092 transfer 运行视图仅一个菱形', async ({ page, request }) => {
     test.setTimeout(120000);
     const pickedTransfer = await findTrace(request, (_detail, spans) =>
-      hasOperation(spans, /TransferGraph/i) && hasOperation(spans, /L0-DomainRouter/i));
+      hasOperation(spans, /TransferGraph/i) && hasOperation(spans, /L0-DomainRouter/i),
+    process.env.OBS_E2E_GRAPH_SYSTEM_KEY);
     if (!pickedTransfer) test.skip(true, '近期无带 TransferGraph 的 transfer trace');
     const id = pickedTransfer.detail.traceId;
     await page.goto(`${base}/trace#trace=${id}&view=graph`, { waitUntil: 'domcontentloaded' });
@@ -407,19 +397,31 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
 
   test('E2E-094 旧 keep-open 转账 flatten 后 L0/L1/Graph 并列且默认无慢徽标', async ({ page, request }) => {
     test.setTimeout(120000);
+    // Small histories scan all authorized pages. Restored high-volume copies use
+    // an exact candidate selected by owned read-only SQL; the API still verifies
+    // that trace under the same granted systemKey. No recent-window false negative.
+    const selectedTraceId = process.env.OBS_E2E_LEGACY_TRACE_ID || null;
+    const selectedSystemKey = process.env.OBS_E2E_GRAPH_SYSTEM_KEY || null;
+    if (selectedTraceId && !selectedSystemKey) {
+      throw new Error('A preselected legacy trace requires OBS_E2E_GRAPH_SYSTEM_KEY');
+    }
     const pickedLegacy = await findTrace(request, (_detail, spans) => {
       const l0 = spans.find((span) => /L0-DomainRouter/i.test(String(span.operationName || '')));
+      const l1 = spans.find((span) => /L1-SubGraphRouter/i.test(String(span.operationName || '')));
       const graph = spans.find((span) => /TransferGraph/i.test(String(span.operationName || '')));
       const parentById = new Map(spans.map((span) => [span.spanId, span.parentSpanId]));
-      if (!l0 || !graph) return false;
+      if (!l0 || !l1 || !graph || !spans.every((span) => Number(span.durationMs ?? 0) < 2000)) return false;
       let parent = graph.parentSpanId;
       while (parent) {
         if (parent === l0.spanId) return true;
         parent = parentById.get(parent);
       }
       return false;
-    });
-    if (!pickedLegacy) test.skip(true, '近期无旧 keep-open transfer trace 可验证 flatten');
+    }, selectedSystemKey, 100, true, selectedTraceId);
+    if (!pickedLegacy && selectedTraceId) {
+      throw new Error('The preselected real legacy trace is not readable or no longer satisfies the E2E-094 predicate');
+    }
+    if (!pickedLegacy) test.skip(true, '授权系统全历史无符合L0/L1/TransferGraph且无慢徽标条件的真实Trace');
     const id = pickedLegacy.detail.traceId;
     await page.goto(`${base}/trace#trace=${id}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('trace-drawer')).toBeVisible({ timeout: 20000 });
@@ -475,7 +477,8 @@ test.describe('E2E Trace 详情 TVD 抽屉', () => {
     const pickedTransfer = await findTrace(request, (detail, spans) =>
       Boolean(detail.graphDefinition)
       && hasOperation(spans, /TransferGraph/i)
-      && hasOperation(spans, /L0-DomainRouter/i));
+      && hasOperation(spans, /L0-DomainRouter/i),
+    process.env.OBS_E2E_GRAPH_SYSTEM_KEY);
     if (!pickedTransfer) test.skip(true, '近期无带图定义的 TransferGraph trace');
     const id = pickedTransfer.detail.traceId;
     await page.goto(`${base}/trace#trace=${id}&view=graph`, { waitUntil: 'domcontentloaded' });

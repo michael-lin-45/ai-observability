@@ -1,0 +1,10 @@
+{
+  "local46-traces-only": {
+    "traces": { "status": "AVAILABLE", "reason": "SOURCE_DECLARED" },
+    "metrics": { "status": "WAITING_SOURCE", "reason": "UPSTREAM_SIGNAL_ABSENT" },
+    "logs": { "status": "WAITING_SOURCE", "reason": "UPSTREAM_SIGNAL_ABSENT" },
+    "sessions": { "status": "WAITING_SOURCE", "reason": "UPSTREAM_SIGNAL_ABSENT" },
+    "topology": { "status": "NOT_IMPLEMENTED", "reason": "CHANNEL_NOT_BUILT" },
+    "insights": { "status": "NOT_IMPLEMENTED", "reason": "QUERY_NOT_CONNECTED" }
+  }
+}
