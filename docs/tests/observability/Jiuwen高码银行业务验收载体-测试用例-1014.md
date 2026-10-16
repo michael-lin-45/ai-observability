@@ -56,8 +56,8 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 | SEC-01 | P0 | CAR-03 完成、快照已落 `upstream/` | 对 `demo/mobile-bank-jiuwen-java/` 全目录跑上述扫描 | 退出码 **0** 才允许进入提交动作；**反向**：命中数非 0 时禁止提交，不得以"上游既有风险、已知放行"作为通过理由 | 反向 | 自动化 | PASS（2026-10-14，退出码 0；19 处命中逐条落台账（tmp/test/jiuwen-carrier-snapshot/20261014-012340/secret-scan.txt 已掩码）） |
 | SEC-02 | P0 | 详设 §3.2-1 要求同时扫明文凭据与内网/公网 IP；真实上游对照件在 `agent-runtime-java@icbc_shanghai 4261937d`（10 个含四段点分数字的文件） | ① 对 `upstream/` 跑扫描；② **对照组**：对同一批上游 icbc 文件分别用改动前的 10 条规则与现在的 12 条规则各跑一次 | ① 本次实测 `upstream/` 109 文件 IPv4 命中 **0**、真凭据命中 **0**（19 处命中全部逐条判定并登记台账）；② **差分**：icbc 文件由旧规则 **5 处命中（0 处 IP）** 变为新规则 **10 处（含 5 处 IP）**，少一档即说明 IP 维度没真正接线；**反向**：不得用"只扫凭据"代替 IP 维度 | 差分 + 反向 | 自动化 | PASS（2026-10-14，upstream IPv4 命中 0；差分对照 icbc 4261937d 由 5 处（0 IP）→ 10 处（5 IP）） |
 | SEC-03 | P0 | 平台启动；**先灌数**（方案 §5 基线：每系统会话不少于 10、轮不少于 30）；准备一个未登记的 `service.name` | 用未登记 producer 分别发一批 OTLP traces 与一批会话事件 | 全部落 `system_key='UNKNOWN'`；台账 `UNREGISTERED_SYSTEM` 增量恰等于投递批次数；**差分**：`mobile-bank-jiuwen-java`、`mbank-demo`、`java-jiuwen` 三系统的行数增量全为 0；**反向**：不得回退按前缀猜成演示系统（I-1） | 差分 + 反向 | 自动化 | NOT_RUN |
-| SEC-04 | P0 | 两个账号：甲授权 `mobile-bank-jiuwen-java` 与 `java-jiuwen`；乙只授权 `java-jiuwen`。库内已有跨两系统真实数据 | 乙身份在列表与聚合接口显式传 `mobile-bank-jiuwen-java` | 真实 HTTP **403**（不是 200 空集）；审计留 actor、被拒路径、服务端生成的 request_id；**反向**：不得回退成授权全集、不得静默丢弃请求 | 反向 | 自动化 | NOT_RUN |
-| SEC-05 | P0 | 同 SEC-04；从预灌数据里取一条属于甲系统的真实 traceId（不得编造） | 乙身份分别请求"该他系统 traceId 的详情"与"一个不存在的 traceId" | 两者**同形 404**（状态码与响应结构不可区分）；服务端审计记真实拒绝原因；**反向**：他系统详情不得泄露任何业务字段、时间或 span 数 | 反向 | 自动化 | NOT_RUN |
+| SEC-04 | P0 | 两个账号：甲授权 `mobile-bank-jiuwen-java` 与 `java-jiuwen`；乙只授权 `java-jiuwen`。库内已有跨两系统真实数据 | 乙身份在列表与聚合接口显式传 `mobile-bank-jiuwen-java` | 真实 HTTP **403**（不是 200 空集）；审计留 actor、被拒路径、服务端生成的 request_id；**反向**：不得回退成授权全集、不得静默丢弃请求 | 反向 | 自动化 | PASS（2026-10-17 在线实测，17 项判定全过；见《阶段② 实跑记录-1016》§18 与 `test/observability/sec04_sec05_scope_enforcement.py`。受限账号正控制 200 且逐行带 system_key，越权显式 systemKey 在列表与聚合两个面都拿真实 403 `403001 ACCESS_DENIED`，审计 `security_audit_event` 留下 actor、目标与 outcome、服务端 request_id；反向：不带参数的读只回落自己的授权集，不回退成全集） |
+| SEC-05 | P0 | 同 SEC-04；从预灌数据里取一条属于甲系统的真实 traceId（不得编造） | 乙身份分别请求"该他系统 traceId 的详情"与"一个不存在的 traceId" | 两者**同形 404**（状态码与响应结构不可区分）；服务端审计记真实拒绝原因；**反向**：他系统详情不得泄露任何业务字段、时间或 span 数 | 反向 | 自动化 | PASS（2026-10-17 在线实测；乙身份取甲系统一条**真实** traceId 的详情与一条不存在的 traceId 都是 404 且响应结构逐字段相同（`{"code":404,"message":"Trace not found"}`），不泄露业务字段、时间或 span 数；判据里"不得编造 traceId"按 SQL 从 spans 表取 system_key=mobile-bank-jiuwen-java 的 chain.* span 得到） |
 | SEC-06 | P0 | **先灌数**：`mobile-bank-jiuwen-java` 与 `java-jiuwen` 各不少于 10 会话、30 轮、50 span，两侧各有不少于 5 个同名 `session_id` | 第 1 步用甲身份统计两系统行数（证明灌数生效）；第 2 步用乙身份查同一时间窗列表与聚合；两遍结果集都落盘 | 甲身份基线行数不少于灌入量的 90%（否则判前置不足、本条不作数）；乙身份结果集内 `mobile-bank-jiuwen-java` 行数恒 **0**，逐行 `systemKey` 全属授权集合，`applied_systems` 恰等于该身份授权集合；**反向**：不得由客户端回填 `applied_systems` | 差分 + 反向 | 自动化 | NOT_RUN |
 | SEC-07 | P0 | 同 SEC-06 数据 | 列表、聚合、详情三类的 `systemKey` 都传空 | 列表与聚合的空值等于授权全集且逐行带 `system_key`、回显 `applied_systems`；详情/深链的空值不得隐式选中任何默认系统；**反向**：服务端不存在"默认系统"兜底路径（I-14 二分口径） | 正向 + 反向 | 自动化 | NOT_RUN |
 | SEC-08 | P1 | 同 SEC-06 数据 | 同一响应内比对 `system_key` 与 `systemKey` 两种写法 | 逐行同值、同源同一已授权实体；**差分**：不存在第二身份真值来源（不为此新增一条读路径） | 差分 | 自动化 | NOT_RUN |
@@ -166,13 +166,13 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 | 组 | 条数 | P0 | P1 | P2 | PASS | FAIL | BLOCKED | NOT_RUN | SKIP |
 |---|---|---|---|---|---|---|---|---|---|
 | CAR | 16 | 11 | 4 | 1 | 14 | 0 | 0 | 2 | 0 |
-| SEC | 16 | 11 | 5 | 0 | 6 | 0 | 0 | 10 | 0 |
+| SEC | 16 | 11 | 5 | 0 | 8 | 0 | 0 | 8 | 0 |
 | EVT | 14 | 11 | 3 | 0 | 4 | 1 | 0 | 9 | 0 |
 | GRF | 10 | 5 | 5 | 0 | 0 | 0 | 0 | 10 | 0 |
 | SCT | 15 | 8 | 7 | 0 | 3 | 4 | 0 | 7 | 1 |
 | PRO | 12 | 8 | 4 | 0 | 0 | 0 | 0 | 12 | 0 |
-| FE | 11 | 7 | 3 | 1 | 0 | 0 | 0 | 11 | 0 |
-| **合计** | **94** | **61** | **31** | **2** | **27** | **5** | **0** | **61** | **1** |
+| FE | 11 | 7 | 3 | 1 | 2 | 0 | 0 | 9 | 0 |
+| **合计** | **94** | **61** | **31** | **2** | **31** | **5** | **0** | **57** | **1** |
 
 ## 问题处理及跟踪记录
 

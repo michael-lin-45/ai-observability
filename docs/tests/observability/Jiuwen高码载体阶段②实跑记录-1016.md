@@ -484,3 +484,21 @@ A3 的 GRF-03/06/09 要投合成图夹具，这轮先把投递面摸到底，结
 
 **结论**：GRF-03/06/09 与 GRF-06 的"跳过"判定，前置不是我少写了脚本，而是两件要主人点头的事——① 给一个合成系统绑定 ingest producer（还是干脆用已登记的载体系统投、由 `source` 字段标明合成）；② 一次真前台的控制台登录窗口（或允许我用 API 证据替代 DOM）。这两条已写进合成计划 §5⑯⑰。本轮不给这些行改状态，一律维持 `NOT_RUN`。
 
+## 18. SEC-04 / SEC-05 在线跑通：跨系统越权真实 403、他系统详情同形 404（10-17 03:10-03:20）
+
+`test/observability/sec04_sec05_scope_enforcement.py`（由本轮 tmp 探针提升入库）。前置是**库里已有的真实两系统数据**：`mobile-bank-jiuwen-java` 1,923 行 span（载体今天真跑出来的）与 `java-jiuwen` 708 行，SEC-05 要的那条 traceId 是 SQL 从 spans 表按 `system_key` 取 `chain.*` 得到的，**没有编造**。
+
+| 判据 | 实测 |
+|---|---|
+| 正控制（先立它） | 建两个 VIEWER 受限账号：甲授权两系统、乙只授权 `java-jiuwen`。甲显式 `systemKey=mobile-bank-jiuwen-java` 拿 **200 / 5 行**，且逐行带 `system_key`、响应回显 `applied_systems` |
+| SEC-04 列表越权 | 乙显式传甲系统 ⇒ **403 `403001 ACCESS_DENIED`**（不是 200 空集） |
+| SEC-04 聚合越权 | 走真经 scope 的 GET 面 `/api/v1/metrics/trend` ⇒ 同样 **403** |
+| 反向（不回退全集） | 乙不带 `systemKey` 读列表 ⇒ 200 且行内 system_key 只有 `['java-jiuwen']`，没有甲系统 |
+| SEC-05 同形 | 乙取甲系统真实 traceId 详情 = **404**；取不存在的 traceId = **404**；两者响应结构逐字段一致 `{"code":404,"message":"Trace not found"}` |
+| 反向（不泄露） | 他系统详情体里不出现 span 数、时间、业务名（`leak=False`） |
+| 审计 | `security_audit_event` 落下乙账号身份的拒绝行：actor 为 `sec04-b-*`、action `ACCESS_DENIED`、目标 `TRACE`、结果 `DENIED`，并带服务端生成的 UUID `request_id`；另有同账号的 `REQUEST` 级拒绝行 |
+
+**三个把自己判红的脚本坑（都在本轮真踩过，写进脚本文档头）**：① 新建账号带 `mustChangePassword`，没过强制改密这一关时**所有**读路径都回 403 —— 上一版就是把这个当成"越权被拒"，于是正控制 403、越权也 403，16 项里 4 项红；正控制必须最先立。② 聚合面选错：`GET /api/v1/metrics` 是 405、`/realtime` 已 410 弃用、`/query` 缺参 400，三种都长得像失败但不是拒绝。③ 回显字段是 snake_case 的 `applied_systems`，按 camelCase 找读成 None。
+
+**本轮判定变化**：SEC-04、SEC-05 由 `NOT_RUN` 转 **PASS**；规模表按同一命令规则重算后回写（顺带修出 FE 族此前没回填的两行差异）。两个探针账号（`sec04-a-*`/`sec04-b-*`）与它们的授权、审计行留在本机库作证据，账号口令未落盘也未打印。
+

@@ -86,7 +86,7 @@ A、B 中实际跑过且完整满足原判据的行逐条改状态。GRF-07、GR
 ③ **"两栈"类判据在"不拉 8080"的前提下无法签**：FE-02、FE-03、FE-10、FE-11 都含"两栈下映射/数字一致"。要么主人放开一次 Spring AI 后端的临时启动，要么把这几行的判据改成"单栈 + 另一栈明示未证"。当前一律 NOT_RUN。
 ④ **FE-09 的前置不成立**：`scenarios/` 只有 `README.md`，没有任何场景定义文件可"两栈共读"。先要回答"场景清单到底是什么、放哪、谁消费"，否则这一行永远是空判据。
 ⑤ **FE-04 的前置未证**：详设 §6-2 的"后端返回 `system_key` 通道"没验过，页面侧徽标与 `system_key` 文本命中都是 0。不记 FAIL 是因为前置本身没成立；前置一通就要按判据重判。
-⑥ **A3 未开工**：GRF-03/06/09 夹具投递、GRF-07 的完整导出与哈希回读核查、SEC-04/05 负例（SEC-10 依裁定保持 NOT_RUN）都还没做；本轮预算用在预检与 FE 静态行上。顺序不变：A3 → A2 剩余浏览器腿 → B（Q12）。
+⑥ **A3 进展（10-17 03:20）**：SEC-04/05 已在线跑通并转 PASS（`sec04_sec05_scope_enforcement.py`，17 项判定全过，见实跑记录 §18）；GRF-07 平台侧回读已证但整行仍 NOT_RUN（⑫⑮）；GRF-03/06/09 卡在 ⑯⑰ 两条前置（ingest producer 授权与 8765 真登录），SEC-06/07 仍要先灌足两侧数据，SEC-10 依裁定保持 NOT_RUN。顺序不变：先解 ⑯⑰ → 剩余 GRF/SEC → A2 其余浏览器腿 → B（Q12）。
 ⑦ **回写脚本的幂等纪律**：本轮起所有回写脚本开头必须先判"目标标记是否已存在"，存在即退出（本次已照做）。
 ⑧ **埋点入库 403 已闭合（10-17 02:20 实测）**：根因不是 CSRF、不是授权、不是 rewrite，是**来源校验清单**——平台进程 `-Dapp.cors.allowed-origins` 由 `restart-jiuwen-manual-stack.ps1:423` 按 `$UiPort`（观测控制台 8765）拼，手机银行 UI 的 5173 从来不在其中；Vite 的 `changeOrigin` 只重写 Host 不重写 Origin，页面自身来源被原样转发，守卫在 permitAll 之前回 403。修法限定在 UI 代理去 origin 头，**不放宽平台 allow-list**（外来 Origin 直连 9090 仍 403，是这条改动的反证）。探针 `test/observability/fe_ingest_origin_probe.py` + 15 项合同测试（先红后绿、含变异检查）与库内回读见《阶段② 实跑记录-1016》§13。**不需要**"给前端发 ingest 身份"或"埋点改由载体侧上报"这两个方案。
 ⑨ **埋点行与 trace 没有字段级关联**：浏览器轮的 `business_events.trace_id` 实测全 NULL——`gateway.py`（492 行）trace 关键字命中 0、载体响应无 trace 字段、`track.ts` 只透传。候选两条：①适配器每轮铸 traceparent 并在 `COMPLETE` 帧回带（前置是先证明 ext 认这个入站上下文，否则回带的是假关联）；②读侧按 sessionId 对齐（但浏览器轮现在连 `session_turns` 行都没有，与 P-73 的 missing conversationId 同源）。**要主人定方向**，本批不动响应合同，也不得用时间窗对齐冒充字段级关联。
