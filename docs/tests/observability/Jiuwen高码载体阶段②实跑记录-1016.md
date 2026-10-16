@@ -381,3 +381,27 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 真机三条路径（载体 `20261016-235058`，入口 pid 64700 / 余额叶子 pid 31168）：委托模式 exit **0**（五条全过，四枚字节 349001/11791/48408/133853 与哈希相符）；假批次 exit **1** 并点名"端口 18200 的进程属于旧批次 ⇒ 委托会串到旧叶子"；直连形状（`--mode direct --leaf-chain chain.BalanceAgent`）exit **0** ⇒ 直连轮不会被误判成"没委托"。
 
 **§14.1 的制品基准从一枚扩到四枚**（`sha256sum` 实测）。**仍未做**：A2 的 11 条 FE 浏览器腿（含 FE-06 页面消费）、A3 的 GRF-03/06/09 夹具与 SEC-04/05 负例；`FE-06` 整行保持 `NOT_RUN`。
+
+## 12. FE 族静态行实测与第一条浏览器腿（10-17 02:10-02:30）
+
+**预检先行**（`jiuwen_carrier_preflight.py`，批次 `20261016-235058`）：五条全过、exit 0 ⇒ 本轮浏览器证据可入。
+
+**静态行实测**（脚本 `tmp/debug/fe_static_scan.py`，只报数出来的东西）：
+| 行 | 实测 | 处置 |
+|---|---|---|
+| FE-01 | `D:/GitHub` 下匹配 `mobile-ai-bank-ui*` 的目录 **1** 个；副本/备份目录命中 **0** | **PASS** |
+| FE-07 | `richParse.ts` **1177** 行（与登记值一致）；UI 内新增"按措辞猜卡"分支 **0**；载体与适配层 `re.compile` **0** 处 | **PASS** |
+| FE-02 | UI `src` 里"按框架/载体名分支"命中 **0**；`vite.config.ts` 用 `VITE_BACKEND_HOST/PORT` 决定去向，仓内 5 份 env（`.env`、`.env.balance.local`、`.env.entry.local`、`.env.transfer.local`、`.env.example`）实测把端口指到 8080 与 18300 两档 ⇒ 本栈满足，但判据含"两栈下映射不变"，另一栈不拉 ⇒ 维持 `NOT_RUN` |
+| FE-03 | `/obs-api` → `http://127.0.0.1:9090` 且 `rewrite` 去前缀为真；`/api` → `http://${backendHost}:${backendPort}`；观测请求未指向 8080 ⇒ 本栈映射成立，同样卡在"两栈"这半 | 维持 `NOT_RUN`（映射证据已入库） |
+| FE-08 | `track.ts` 内 `traceId` **3** 处（类型声明 + `traceId: fields.traceId \|\| null` 等），全仓 `track*(` 调用处传 `traceId` 的命中 **0** ⇒ 埋点体 `traceId` 恒 null 这一半成立；业务 body 三项尚未定位到构造点 | 维持 `NOT_RUN` |
+| FE-09 | `scenarios/` 目录 **1** 份，但里面只有 `README.md`，场景定义文件 **0** 个 | 维持 `NOT_RUN`，并记遗留问题：前置不成立（没有可共读的场景清单） |
+| FE-10 | `intent.ts` 映射键 **11** 个（与登记一致），兜底写法是 `MAP[intent] ?? {...FALLBACK, label: intent}`（显示原文、不静默归"闲聊"）| 维持 `NOT_RUN`（两栈对齐那半未证） |
+| FE-11 | `data/accounts.ts` **187** 行、`data/productMeta.ts` **267** 行（与登记一致）| 维持 `NOT_RUN` |
+
+**第一条浏览器腿（5173，`--mode balance`）**，输入用页面自带场景按钮「查一下我的账户余额」，会话 `s62bcfac31345`：
+- 业务请求 `POST /api/bank/chat?sessionId=s62bcfac31345` → **200**，`mimeType=text/event-stream`；调试面板计数 **CHUNK×5、COMPLETE×1**；页面文本渲染出 **12,800.50**，账户卡字样命中 5 处 ⇒ 与 `FE-06` 的"带结构卡"这一路对上了。
+- **埋点请求全部被拒**：`POST /obs-api/api/v1/public/business-events` 连着 **24 次都是 403**（一个事件一次），说明 `/obs-api` 的代理与 rewrite 是通的（否则是 404/连接失败而不是 403），但**平台写路径不认这个前端** ⇒ 平台侧看不到前端事件流。这是签收整条 E2E 的实质阻塞，记进遗留问题（下面第 5 节①）。
+- **FE-04 页面徽标不存在**：整页文本里 `mobile-bank-*` 命中 **0**，`select`/徽标类元素 **0** ⇒ 判据主项不满足；但它的前置"后端返回 `system_key` 的通道就位（详设 §6-2）"本身未证，所以**不擅自记 FAIL，维持 `NOT_RUN`** 并点名前置缺口。
+- **视觉证据这一半没拿到**：`take_screenshot` 报 `NATIVE_BROWSER_VIEWPORT_UNAVAILABLE`（内嵌视图 `visible=false`，visibilityState=hidden）⇒ 只有 DOM 与网络两半证据。**因此 `FE-06` 页面腿未完成、整行仍 `NOT_RUN`**——不能拿 DOM+网络冒充"看过一眼"。
+
+**本批判定变化**：只有 FE-01、FE-07 两行转 PASS（静态判据当场满足且不涉两栈）；FE-02/03/08/09/10/11 保持 `NOT_RUN` 且各自缺什么已写明；`FE-04`/`FE-06` 保持 `NOT_RUN`。
