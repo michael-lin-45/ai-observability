@@ -322,6 +322,10 @@ def main() -> int:
     parser.add_argument("--expect-system", default="",
                         help="登记后期望的 system_key；留空表示按"
                              "\"未登记必须落 UNKNOWN\"判")
+    parser.add_argument("--model-name", default="",
+                        help="当次运行摘要里的 modelName（10-16 批复 Q9：判据不许写死模型名）。"
+                             "给了就多判一条『LLM span 名等于 llm.<modelName>』；"
+                             "不给则该条记**未判**（不许当成通过，也不许静默放宽）")
     parser.add_argument("--repo-root", default=str(pathlib.Path(__file__).resolve().parents[2]))
     parser.add_argument("--json-out", default="")
     args = parser.parse_args()
@@ -393,6 +397,17 @@ def main() -> int:
     check("trace 详情里能看到业务 span（不是只有 HTTP span）", business,
           f"业务 span 名 {business[:6]} / 展平后共 {len(span_names)} 个 / spanKind {span_kinds[:6]}")
 
+    # Q9（10-16 批复）：换基线不许改判据 —— LLM span 名由**当次 modelName** 推出来，形态 `llm.` + 模型名。
+    # 没给 --model-name 就记"未判"（`None`），既不算通过也不算失败：静默放宽判据是明令禁止的。
+    aligned = llm_span_matches(span_names, args.model_name)
+    seen_llm = sorted(n for n in span_names if n.startswith("llm."))
+    if args.model_name:
+        check("LLM span 名与当次 modelName 对齐（形态 llm.<modelName>）", aligned,
+              f"期望 {llm_span_name(args.model_name)!r} / 实到 {seen_llm}")
+    else:
+        checks.append(("LLM span 名与当次 modelName 对齐（形态 llm.<modelName>）", None,
+                       f"未给 --model-name ⇒ 不判；当次 llm span 名 {seen_llm}"))
+
     print(json.dumps({"session": args.session, "producer": args.producer,
                       "evidence": evidence}, ensure_ascii=False, indent=2))
     if args.json_out:
@@ -402,10 +417,15 @@ def main() -> int:
                                    for n, ok, d in checks]}, ensure_ascii=False, indent=2),
             encoding="utf-8")
 
-    failed = [n for n, ok, _ in checks if not ok]
-    print(f"\n对账结论：{len(checks) - len(failed)}/{len(checks)} 条成立", file=sys.stderr)
+    failed = [n for n, ok, _ in checks if ok is False]
+    skipped = [n for n, ok, _ in checks if ok is None]
+    judged = len(checks) - len(skipped)
+    print(f"\n对账结论：{judged - len(failed)}/{judged} 条成立"
+          + (f"，另有 {len(skipped)} 条未判（{'; '.join(skipped)}）" if skipped else ""),
+          file=sys.stderr)
     for name, ok, detail in checks:
-        print(f"  {'PASS' if ok else 'FAIL'}  {name}  —— {detail}", file=sys.stderr)
+        tag = 'PASS' if ok is True else ('未判' if ok is None else 'FAIL')
+        print(f"  {tag}  {name}  —— {detail}", file=sys.stderr)
     return 1 if failed else 0
 
 

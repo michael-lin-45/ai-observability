@@ -100,43 +100,6 @@ N 不是写死的：`first_visible_frame_index()` 用翻译层自己算"第几�
    手册 §0 第 1 条与 §6 表格同步更正（"入口委托轮没卡"今后按缺陷看，不再是边界），
    并补了"网关三条可离线复跑的判据"命令；`FE-06` 单元里记上接口级升级与 HTTP 腿。
 
-## 5. 消歧（EVT-05）：适配层已就绪，真机腿仍等升级 —— 外加一条流式判据的假绿自纠
-
-### 5.1 本轮新做的合同（`jiuwen_java_bank_chat_gateway_test.py` 第 16 组，先红后绿）
-
-上游 `origin/common@ae30d76b4` 把"多候选消歧"的候选放在 **dict 形态的 `questions`** 里
-（`IntentConfirmationHandler.java:225-243`：`[{question, confirmationId, candidates:[{intentId, description}]}]`）。
-我方网关原先只认字符串项，实测喂这块得到的是 `INTERRUPTED` + 无卡 + 无 `candidateIntents`
-⇒ 真消歧到前端只会剩文案。现在按**结构**分流（不看 `_interrupt_kind`，因为 FEAT-020 与护栏追问同为 `ask_user`）：
-发 `DISAMBIGUATION` + `terminal=true` + `candidateIntents=`**上游 intentId**、
-option 卡 `label=description`、`value=intentId`（上游只认编号 / 完整 intentId / 中文编号，
-把描述文案点回去会被判"无效自然语言"再追问一次）。反向钉住三条：单候选不发消歧、
-`candidates` 缺失或为空不得造卡、字符串形态仍走老规则。
-**改代码前该组红 7 条，改完绿；回放 6 组与 HTTP 腿 5 组仍绿。**
-
-`EVT-05` 仍 `NOT_RUN`：本组只是适配层合同，**真机那一轮要等 demo 子树升级**（详设 `79 §13-P-88`、Q12）。
-另记前端一处实测：`mobile-ai-bank-ui/src/components/QuestionCard.tsx:28` 调 `buildQuestionCards(question)`
-**没传第二参 `serverOptions`**，而 `richParse.ts:825-836` 的"后端候选优先"分支就靠那个参数
-⇒ 我方就算发了 `candidateIntents`，追问卡这条路上它仍不生效（走 `event.cards` 才直接被采用，见 `useChat.ts:473-482`）。
-属前端域，本批不动那个仓。
-
-### 5.2 一条流式判据差点做成假绿（方法教训，同 `P-83`）
-
-HTTP 腿第 3 组要证"网关边读边发"。第一版的写法是：用 `translate_stream(chunks[:i])` **非空**来算
-"上游第几帧才该有第一个可发事件"，然后把假上游的睡眠插在那一帧之后。
-实测它算出 `n=1` —— 因为 `translate_stream` 在流末尾还会跑 `finish()`，
-只喂一帧 `task_output`（网关对它什么都不发）也会因"整轮没正文"拿到一条 **ERROR** ⇒ 非空。
-睡眠于是插在"根本没有可发内容"的那帧后面，客户端首帧**稳定等于睡眠结束**（`t=3.00s`），
-这条判据看着绿其实什么都没测。
-改成用 `_Translator.feed()`（"这一帧本身能不能发出东西"）算 `n` ⇒ 夹具上得 `n=2`，
-再配一条 `n > 1` 的守卫防它退回假象。
-另外窗口从 1.2s 提到 3.0s、断言改成"首帧不晚于窗口起点 + 1/3 时长"：
-1.2s 时实测过首帧落在 `sleep_ended` 之后 15ms 的边界翻红（同一份件重跑就绿），
-余量是按"缓冲版会把首帧推到窗口末端之后"这个秒级差距定的，不是把判据放宽到永远绿。
-**变异检查仍保留**：运行时把 `stream_events` 换成整段缓冲版，第 3 组必须破 —— 实测破。
-连跑三次退出码全 0。
-
-
 ## 4. 手工步骤、已实跑的在线腿，与仍未验证清单
 
 **① 真载体在线的 cards E2E —— 已做，结果见 §4.1；下面的命令留着复跑用**
@@ -190,3 +153,65 @@ mock reranker 用 **18199**（18099 也已被占；`-RerankerPort 18199` 让 run
 **③ 仍被具体阻塞项挡住的阶段②/③ 相关行**：`SCT-04`（Q5 三条路未选）、`SCT-05/06`（P-79 取消语义未裁）、
 `EVT-11` 与第 2/3 行（P-67/P-68 与叶子侧轮次身份，等并行会话提交；Q11 是它的出路选择）、
 `PRO` 全组（Q8 阶段③ 归属未定）、真模相关行（Q9 换不换基线）。这些都不是本件能自解的。
+
+## 5. 消歧（EVT-05）：适配层已就绪，真机腿仍等升级 —— 外加一条流式判据的假绿自纠
+
+### 5.1 本轮新做的合同（`jiuwen_java_bank_chat_gateway_test.py` 第 16 组，先红后绿）
+
+上游 `origin/common@ae30d76b4` 把"多候选消歧"的候选放在 **dict 形态的 `questions`** 里
+（`IntentConfirmationHandler.java:225-243`：`[{question, confirmationId, candidates:[{intentId, description}]}]`）。
+我方网关原先只认字符串项，实测喂这块得到的是 `INTERRUPTED` + 无卡 + 无 `candidateIntents`
+⇒ 真消歧到前端只会剩文案。现在按**结构**分流（不看 `_interrupt_kind`，因为 FEAT-020 与护栏追问同为 `ask_user`）：
+发 `DISAMBIGUATION` + `terminal=true` + `candidateIntents=`**上游 intentId**、
+option 卡 `label=description`、`value=intentId`（上游只认编号 / 完整 intentId / 中文编号，
+把描述文案点回去会被判"无效自然语言"再追问一次）。反向钉住三条：单候选不发消歧、
+`candidates` 缺失或为空不得造卡、字符串形态仍走老规则。
+**改代码前该组红 7 条，改完绿；回放 6 组与 HTTP 腿 5 组仍绿。**
+
+`EVT-05` 仍 `NOT_RUN`：本组只是适配层合同，**真机那一轮要等 demo 子树升级**（详设 `79 §13-P-88`、Q12）。
+另记前端一处实测：`mobile-ai-bank-ui/src/components/QuestionCard.tsx:28` 调 `buildQuestionCards(question)`
+**没传第二参 `serverOptions`**，而 `richParse.ts:825-836` 的"后端候选优先"分支就靠那个参数
+⇒ 我方就算发了 `candidateIntents`，追问卡这条路上它仍不生效（走 `event.cards` 才直接被采用，见 `useChat.ts:473-482`）。
+属前端域，本批不动那个仓。
+
+### 5.2 一条流式判据差点做成假绿（方法教训，同 `P-83`）
+
+HTTP 腿第 3 组要证"网关边读边发"。第一版的写法是：用 `translate_stream(chunks[:i])` **非空**来算
+"上游第几帧才该有第一个可发事件"，然后把假上游的睡眠插在那一帧之后。
+实测它算出 `n=1` —— 因为 `translate_stream` 在流末尾还会跑 `finish()`，
+只喂一帧 `task_output`（网关对它什么都不发）也会因"整轮没正文"拿到一条 **ERROR** ⇒ 非空。
+睡眠于是插在"根本没有可发内容"的那帧后面，客户端首帧**稳定等于睡眠结束**（`t=3.00s`），
+这条判据看着绿其实什么都没测。
+改成用 `_Translator.feed()`（"这一帧本身能不能发出东西"）算 `n` ⇒ 夹具上得 `n=2`，
+再配一条 `n > 1` 的守卫防它退回假象。
+另外窗口从 1.2s 提到 3.0s、断言改成"首帧不晚于窗口起点 + 1/3 时长"：
+1.2s 时实测过首帧落在 `sleep_ended` 之后 15ms 的边界翻红（同一份件重跑就绿），
+余量是按"缓冲版会把首帧推到窗口末端之后"这个秒级差距定的，不是把判据放宽到永远绿。
+**变异检查仍保留**：运行时把 `stream_events` 换成整段缓冲版，第 3 组必须破 —— 实测破。
+连跑三次退出码全 0。
+
+### 5.3 10-16 拍板落地（本轮做完的与待复跑的）
+
+主人这轮批复：Q5 走③（内核缺陷、判据拆开、不改 PASS）、Q8 等并入、Q9 换基线 `qwen3.7-flash`、
+Q10 要重算（**当时不要 install**）、Q11 走会话所有者单点记账、P-79 跟上上游合同、P-80 不补行、
+`FE-06` 那一眼没打成（上游不在 ⇒ 网关安全文案）。
+
+本轮做完的（都不依赖真机）：
+
+| 件 | 做了什么 | 验证 |
+|---|---|---|
+| 对账工具 | 加 `llm_span_name()` / `llm_span_matches()` 与 `--model-name`：判据按 `llm.` + 当次 modelName 推，**没给 modelName 记"未判"而不是通过** | 合同测试第 7/8 组**先红 2 条**（函数不存在），实现后 **8 组退出码 0**；反向控制"换个模型名还判 True ⇒ 空转"钉住 |
+| 详设 79 | §1 非目标写入 P-80 四族；§9 新增现行基线行（含三条约束）；§13 新增 **P-89**；§14 把 Q5/Q8/Q9/Q10/Q11 标"已批复"、Q12 仍待批 | 表体检退出码 0；`P` 行数实测 89 |
+| 测试用例 | `SCT-04` 拆两句、`SCT-05`/`SCT-06` 按 D6 合同改判、`SCT-12` 写 Q11 的复跑判据、`CAR-13`/`CAR-15`/`T-06` 去写死模型名 | 逐行数状态列首词：基数仍 94 条（PASS 26 / FAIL 6 / NOT_RUN 61 / SKIP 1），`SCT-04/05/06/12` 全部保持 FAIL |
+| 手册 | 加两条读数规矩：**点击前先确认 18200-18203 在听、并确认所连网关的 `--upstream` 指向谁**；对账命令带 `--model-name` | 表体检退出码 0 |
+| 载体 `.env.example` / `README` | 基线示例改 `qwen3.7-flash`，并注明 27b 轮次证据保持原标签 | 凭据扫描命中 0 |
+
+待复跑的（需要服务与制品，`FE`/`SCT-12` 那一类不在本轮签）：
+① Q10 —— 用我方已提交闭包 `mvn -o install` 打一次，记下字节数与时间戳，再按 flash 复跑今天那几轮，
+把数字从"对方那枚 370376B 活靶子"迁到"我方闭包"上；
+② Q11 —— 改完叶子不再写 `session_fact` 后复跑两条判据（崩溃续投无 `HTTP_409` DEAD、对照轮叶子序号不整批 DEAD）；
+③ `FE-06` —— 叶子在听时同一句再看一次；④ `EVT-05` —— 仍等 Q12（demo 子树升级）。
+另记一条当时现状：`127.0.0.1:9090` 已不在听（`GET /api/v1/auth/csrf` 得 `http=000`），
+`18300` 上那只网关进程不是我起的、未动它。
+
+
