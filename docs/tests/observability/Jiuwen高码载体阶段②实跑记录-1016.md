@@ -354,4 +354,4 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 
 **工具侧两处自纠（都是我自己这轮写的）**：① `-SessionEventAgents` 第一版**被静默忽略** —— PowerShell 变量名大小写不敏感，我写的局部集合 `$sessionEventAgents` 把同名参数 `$SessionEventAgents` 清空了，守卫于是永远不进；现象正是我自己在注释里警告的"以为叶子关了其实还在写"。修法：局部改名 `$ownerAgents`；同时加**未知 agentId 直接 exit 2** 的守卫（实测：传 `not-an-agent` 时报错退出、不起 JVM），并加一行"参数核对"把 `NoSessionEvents / useSessionEvents / SessionEventAgents` 原样打进日志。② `-PortOffset` 需要连带改 `$entryPort = 18200` 那个硬编码，否则偏移后 runner 自己打不到入口（已改为按表取端口）。
 
-**现场（21:50）**：闭包载体两批并存 —— 原 `-Scenario balance` 那批（18200/18201，pid 27196/18536，未动）+ 转账叶子 18202（pid 73084，事件关）+ 偏移端口那批 18501（pid 57908，D 轮，`-Keep` 还活着，用完可停）；网关 18310→18200、18320→18201、**18330→18202（新，单归属）**。复点转账腿走 18330。
+**现场（21:50）**：闭包载体两批并存 —— 原 `-Scenario balance` 那批（18200/18201，pid 27196/18536，未动）+ 转账叶子 18202（pid 73084，事件关）+ D 轮那批（18501 的 pid 57908 与它自带的 reranker 20240）已用完，**按命令行含 `214707` 对上身份后停掉**，不留悬空端口；网关 18310→18200、18320→18201、**18330→18202（新，单归属）**。复点转账腿走 18330。
