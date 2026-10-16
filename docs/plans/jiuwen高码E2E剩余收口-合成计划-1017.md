@@ -95,3 +95,9 @@ A、B 中实际跑过且完整满足原判据的行逐条改状态。GRF-07、GR
 ⑫ **GRF-07 的导出侧引用指不到文件**：用例写"阈值取 `GraphDefinitionRegistry.java:30` 的 `MAX_DEFINITION_CHARS`，实测 8192"，但该文件与本常量在本仓、ext 仓 grep/find **均 0 命中**（10-17 实测）。读侧已核到：`graph.definition` 超限走哈希归档、可按 `sha256` 全文回读、跨重启可用。⇒ 07 仍 NOT_RUN，先把引用改到能指到的仓/行，或证明导出侧根本不截断；夹具直投不算签。
 ⑬ **日志列表关键字过滤空转**：10-17 对账实测 `log_total_by_session_keyword=1310` 与 `log_total_unfiltered=1310` 同数 ⇒ 参数不生效（按 sessionId 精确过滤返 0 行属本轮未开日志导出，不算缺陷）。归属本仓平台读路径，登记为 79 P-104；本轮不改，改的时候要连"空转=与无过滤基线同数"这条判定一起进用例。
 ⑭ **单一 run tag 已达成（10-17 02:44）**：⑩ 那条混批按 `-Scenario both` 整批重起消掉，批次 `20261017-024505`，全集预检五条全过、委托轮 8/8、对账 5/5；载体侧证据自此全部落在同一批次与锁定字节上。剩余 FE 页面腿仍缺视觉那一半（②），转账"无 cards 走文本解析"的页面腿仍未跑。
+⑮ **A3 下一手已铺平但未执行（10-17 03:10，本会话上下文见底，主动停线）**：GRF-07 的在线实测差一次投递+回读就能定案，步骤已经核到底，下次照抄即可——
+(a) 取 ingest token：`tmp/test/jiuwen-manual-durable/ingest.local.txt`（runner 同源，只经环境变量注入，别打进命令行与日志）；
+(b) 造一份 `graph.definition` 正文 **> 8192 字符**的合成 OTLP/JSON（合成来源要在属性里自证，例如 `graph.id=grf07-probe-<stamp>`、正文含可校验的水印串），发 `POST http://127.0.0.1:9090/v1/traces`（`Authorization: Bearer <token>`；`Content-Type: application/json`），可直接复用 `test/observability/otlp_dual_encoding_probe.py` 的 `post_json` 与 payload 形状（:244、:554 那两处）；
+(c) 平台读回：`spans.attributes` 里该键必须变成 `ref:graph-definition:<sha256>`（不是 `…[truncated]`），再按 `GraphTopologyRepository` 对应的拓扑表用 `content_hash` 取全文，与本地正文**逐字节比长度与 sha256**；只读访问走 H2 `AUTO_SERVER=TRUE`（`ACCESS_MODE_DATA=r` 与 `AUTO_SERVER` 互斥，加了会直接报 50100）；
+(d) **反向控制必须同批跑**：同一个 span 再挂一个超限的普通键（如 `gen_ai.prompt`），它应当被截断成 `…[truncated]`——两条一起才证明"`graph.definition` 不截断"是特例分支（`OtlpParserService.storedSpanAttribute:823-838`），不是全场都不截断；
+(e) 判据落点：(c) 全等 ⇒ 平台侧"完整导出+按哈希全文回读"可证，GRF-07 里那句"参照导出器 substring 截断"要改写成**导出侧未定位**（用例引用的 `GraphDefinitionRegistry.java:30` 在本仓与 ext 仓均 0 命中，见 ⑫）；若 (c) 取不到全文或长度不等 ⇒ 按原判据记 **FAIL**，不许补造实现，也不许拿夹具直投当签过。
