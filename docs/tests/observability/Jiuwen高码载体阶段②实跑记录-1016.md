@@ -523,3 +523,20 @@ A3 的 GRF-03/06/09 要投合成图夹具，这轮先把投递面摸到底，结
 
 **状态处置**：SEC-06、SEC-07 **都维持 `NOT_RUN`**。SEC-07 那四条判据本轮实测全过，但它的前置写着"同 SEC-06 数据"，而 SEC-06 的基线读回在第二个系统还差 6 个会话没解释清楚；拿它签 SEC-07 等于把未闭环的基线当已证。缺的那一步很小：把 `java-jiuwen` 的注册 `resource_service_names` 读出来（它是靠 producer 名注册的），按同样的键口径重投一次，看 6/12 变不变 12/12。
 
+## 20. SEC-06/07 基线跑齐：6/12 的真因是我自己的 trace_id 不唯一（10-17 03:29）
+
+§19 停在"甲基线在 `java-jiuwen` 只有 6/12"。真因不在平台读路径，而在灌数探针：`trace_id` 只按 `(序号, session_id)` 生成，6 个同名会话在两个系统里算出**同一串**，后投的一半被按 trace 幂等丢掉——灌数日志直接对上：那一轮 `java-jiuwen` 108 个 span 只 `parsed:54`。把唯一键改成 `hash((session_id, system))` 后，两侧都是 **12/12 命中、每会话 3 行**，9 项判定全过。
+
+| 判据 | 实测（同一轮） |
+|---|---|
+| 灌数 | 两系统各 12 会话 / 36 轮 / **108 span**，6 个同名 session_id；marker `sec06-fixture`，会话前缀 `sec06-` |
+| 甲基线 | 按 sessionId 逐个数：`mobile-bank-jiuwen-java` 12/12、`java-jiuwen` 12/12（判据是不少于灌入量 90%） |
+| 乙（只授权 java-jiuwen）列表 | 200；本轮灌入的甲系统行数恒 **0**；逐行 `system_key` 只有 `['java-jiuwen']`；`applied_systems` 恰等于授权集合，非客户端回填 |
+| 乙聚合 | `/api/v1/metrics/trend?hours=6` ⇒ 200，不含甲系统数据 |
+| SEC-07 三类空值 | 列表空值 = 授权全集且逐行带 `system_key`、回显 `applied_systems`；聚合空值 200 无默认兜底；`GET /api/v1/traces/?systemKey=` ⇒ **404** 的 Spring 默认错误体（`timestamp/status/error/path`），未隐式选中任何系统 |
+| 结果集落盘 | `tmp/test/sec06-乙列表.json`、`tmp/test/sec06-乙聚合.json` |
+
+**状态变化**：SEC-06、SEC-07 由 `NOT_RUN` 转 **PASS**（用例基数 94 = **PASS 33 / FAIL 5 / NOT_RUN 55 / SKIP 1**，规模表按同一命令规则重算回写）。探针提升为 `test/observability/sec06_sec07_cross_system_scope.py`，头部把这一族连踩的五个坑写死：强制改密关没过时所有读都 403、`event_id` 跨会话共用被 inbox 去重、span 会话键必须是 `session.id`、系统归属按 `resource_service_names` 而非 producer 名、`trace_id` 必须按系统唯一。
+
+**留给签收报告的限定**：这批 SEC 数据是合成灌数（多轮叠加，靠 marker 与前缀分离），不是银行业务真跑；SEC-06/07 证的是**平台多租户读路径的隔离与空值口径**，与载体业务整案 E2E 分账，不计进 FE/EVT/SCT 的整案通过面。合成账号 `sec06-a-*`/`sec06-b-*` 与其授权、审计行留在本机库作证据，口令未落盘也未打印。
+
