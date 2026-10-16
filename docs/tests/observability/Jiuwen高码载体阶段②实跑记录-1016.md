@@ -502,3 +502,24 @@ A3 的 GRF-03/06/09 要投合成图夹具，这轮先把投递面摸到底，结
 
 **本轮判定变化**：SEC-04、SEC-05 由 `NOT_RUN` 转 **PASS**；规模表按同一命令规则重算后回写（顺带修出 FE 族此前没回填的两行差异）。两个探针账号（`sec04-a-*`/`sec04-b-*`）与它们的授权、审计行留在本机库作证据，账号口令未落盘也未打印。
 
+## 19. SEC-06/07：把两系统数据灌到判据要求的量，然后被四个归属口径教育（10-17 03:22-03:27）
+
+探针 `tmp/debug/sec06_seed_draft.py`（尚未提升为 `test/`，因为基线读回这一半没跑齐，提上去就是一条会假绿的判据）。灌数按判据口径：`mobile-bank-jiuwen-java` 与 `java-jiuwen` 各 **12 会话 / 36 轮 / 54 与 108 span**，其中 **6 个 session_id 两侧同名**（要不少于 5）。全部带 `obs.probe.marker=sec06-fixture` 与 `sec06-` 前缀，与载体真跑数据可分离。
+
+| 读回与判据 | 实测 |
+|---|---|
+| 甲身份按 sessionId 过滤读回 | 载体系统 **12/12 命中**（每会话 3 行），`java-jiuwen` **6/12** ⇒ 判据"基线行数不少于灌入量的 90%"在第二个系统不成立，**SEC-06 不作数**（不是产品判负，是基线自证不足） |
+| 乙（只授权 `java-jiuwen`）列表 | 200；本轮灌入的甲系统行数恒 **0**；逐行 `system_key` 只有 `['java-jiuwen']` |
+| 乙 `applied_systems` | 恰等于授权集合 `['java-jiuwen']`，不是客户端回填 |
+| 乙聚合 | `/api/v1/metrics/trend?hours=6` ⇒ 200 且不含甲系统数据 |
+| SEC-07 三类空值 | 列表空值 = 授权全集且逐行带 `system_key`、回显 `applied_systems`；聚合空值 200（无默认系统兜底）；详情 `/api/v1/traces/?systemKey=` ⇒ **404**，响应是 Spring 默认错误体（`timestamp/status/error/path`），没有隐式选中任何系统 |
+| 两个结果集落盘 | `tmp/test/sec06-乙列表.json`、`tmp/test/sec06-乙聚合.json` |
+
+**四个把探针自己判红的归属坑（都不是产品缺陷，都记下来免得再踩）**：
+1. **强制改密关**：新建成账号带 `mustChangePassword`，没过这一关时**所有**读路径都回 403。上一轮 SEC-04 的 4 项红就是这个——"越权 403"其实是"谁都 403"。正控制必须先立。
+2. **event_id 幂等键**：会话事件按 `event_id` 去重，我第一版用 `(producer 前缀, 轮次)` 生成，12 个会话共用同一串，72 条只落了 6 条（`session_turns` 只剩 1 会话/系统），列表按 sessionId 过滤自然全 0。改成含 session_id 的唯一键后变成 36/12。
+3. **span 的会话属性键是 `session.id`**：我按 `obs.session.id` 投，spans 与 session_turns 都在库里，但列表按 sessionId 过滤恒 0；从载体真跑 span 的属性片段里读到真实键名后才对上。
+4. **系统归属按 `obs_system.resource_service_names` 匹配，不按 producer 名**：拿 producer 名当 `service.name` 投，载体系统那批 span 落成 `system_key=UNKNOWN`（实测 540 行/180 trace 在 UNKNOWN 名下），受限读按 fail-closed 把它们排除，于是甲读回 0/12。改用注册名 `balance-agent` 后 12/12。这也解释了一件正事：**UNKNOWN 归属的数据不会被授权读放行**，fail-closed 是真的。
+
+**状态处置**：SEC-06、SEC-07 **都维持 `NOT_RUN`**。SEC-07 那四条判据本轮实测全过，但它的前置写着"同 SEC-06 数据"，而 SEC-06 的基线读回在第二个系统还差 6 个会话没解释清楚；拿它签 SEC-07 等于把未闭环的基线当已证。缺的那一步很小：把 `java-jiuwen` 的注册 `resource_service_names` 读出来（它是靠 producer 名注册的），按同样的键口径重投一次，看 6/12 变不变 12/12。
+
