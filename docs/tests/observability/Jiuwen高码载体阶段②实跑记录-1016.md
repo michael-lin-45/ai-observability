@@ -428,3 +428,15 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 1. 这一轮 5 条 `business_events` 的 `trace_id` **全是 NULL**。合同里就没有这个字段：`adapter/chat-gateway/gateway.py` 全文 `traceparent`/`traceId` 命中 **0**（492 行），载体 Java 侧响应对象也没有 trace 字段，`track.ts` 只在拿到 `fields.traceId` 时才写。⇒「页面动作 ↔ 这条 trace」现在只能靠时间窗和正文对齐，不能靠字段。
 2. 浏览器驱动的这一轮**没有 `session_turns` 行**：按 run tag 分组的最新行仍是 10-16 23:54 的 `q11c-entry-deleg-1`（`blank_trace=0`），02:22 这一轮一行没有。与 P-73 标过的 missing conversationId 同源。
 
+## 14. A3 第一件：GRF-07 前置核查（10-17 02:40-02:50，只读，未投夹具）
+
+判据要求"先核真实导出及按内容哈希全文回读路径已存在，不能只预灌一份完整 JSON"。本轮只核路径，不投递夹具。
+
+| 核查项 | 实测 | 结论 |
+|---|---|---|
+| 读侧全文回读 | `OtlpParserService.storedSpanAttribute:823-838`：`graph.definition` 这个键**超限时不截断**——走 `GraphDefinitionArchive.remember/persist`，返回 `ref:graph-definition:<sha256>`；其它键才是 `substring + "…[truncated]"` | 存在，且挂在**真实 OTLP 入口**上，不是另一条测试专用路径 |
+| 按哈希取回 | `GraphDefinitionArchive.lookup` 先查内存再 `Sink.findByHash`；`GraphTopologyDefinitionSink:28` 在启动时 `bind(this)`，注释写明"让重启后的进程也能读回全文" | 存在，且跨进程重启可用 |
+| 导出侧截断常量 | 用例引用的 `GraphDefinitionRegistry.java:30` / `MAX_DEFINITION_CHARS = 8192`：本仓 `grep -rn MAX_DEFINITION_CHARS --include=*.java` **0 命中**，`find` 全仓 `GraphDefinitionRegistry.java` **0 命中**；ext 仓 `agent-solution/common/agent-runtime-ext-java` 同样 **0 命中** | **出处存疑**：这条"实测常量 8192"现在指不到具体文件，不能当已证前提 |
+
+**GRF-07 仍 `NOT_RUN`**，但原因换了：不再是"读侧实现可能缺失"，而是**导出侧那个 8192 截断点在这两个仓里找不到**，"完整导出"这一半没有可核来源。按裁定"缺失不补造、不临时补生产实现"，本行不计入 A 段完成分子；下一步要么在真正承载导出的那个仓（openjiuwen core 或参照 demo）里定位到这个常量并复核，要么把用例里的引用改成能指到的文件行号。**读侧两条已核到，可作正向证据使用。**
+
