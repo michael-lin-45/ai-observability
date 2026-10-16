@@ -292,3 +292,47 @@ Q11 的代码改动落在这三个文件的邻域，同样按"缠在一起就先
 
 **端口 18302、18303 现已无人监听**（那两只陈旧网关被停掉）。
 
+
+## 8. Q10 闸门打开：已提交闭包装进独立 m2 并复跑直连（10-16 19:50–20:30）
+
+**一句话**：主人让 Q10 现在就开、走独立目录；跑完的事实是**直连不出 span 这条在干净闭包上不再复现**，按裁定 `P-91` 记成对方 WIP 上的现象、issue 不提。残留的是"轮次行没有 trace 关联"那一半，属 `Q11`，本批不碰代码。
+
+| 环节 | 实测 |
+|---|---|
+| 检出 | worktree `D:/GitHub/agent-solution-worktrees/b74d4254d`，detached @ `ef72956c6`，`git status --porcelain` 输出行数 = **0**（脏工作区里不 install） |
+| 独立仓库预置 | robocopy 拷默认 `~/.m2/repository` → `D:/GitHub/jiuwen-m2-closure/b74d4254d/repository`，**8,268 文件 / 2.068GB / FAILED 0**（空仓库 + `-o` 连父 pom 都解析不到，这步不能省） |
+| 构建 | `mvn -o -B -pl :4 件 -am -Dmaven.repo.local=<独立仓库> install` ⇒ **BUILD SUCCESS**，Tests run **476** / Failures **0** / Errors **0** / Skipped 6（带测试） |
+| 第一次红 | `formatter:2.24.1:validate` 报 `IntentRoutingRailTest.java` 未格式化（Processed 74 / Formatted 1）⇒ **是我 `b74d4254d` 那笔没过仓库自己的闸门**；用 `formatter:format` 重排（numstat 4/4，纯换行）提交成 `ef72956c6`，不用 `-Dformatter.skip` 绕 |
+| 闭包字节 | `agentcore-ext 349,001B@20:00:03`、`spec-ext 11,791B`、`tool-guardrail 48,408B`、`intent-suite 133,853B`；后三枚与默认 m2 逐字节相同，只有 `agentcore-ext` 差 **21,375B**（默认那枚 370,376B = 对方 WIP） |
+| 载体复跑 | runner 新增 `-M2Repo`，`-Scenario balance -ModelName qwen3.7-flash -WaitCatalogSec 90 -ExpectMatchable 4 -Keep -RerankerPort 18199 -M2Repo <独立仓库>`；工作目录 `20261016-200323`，日志头两行打出"ext 制品来源"与四枚字节；目录闸 4/4、入口轮 HTTP 200 / 96,425B |
+| **直连腿** | 网关 18320（pid 72424，单归属）→ 叶子 18201，会话 `closure-direct-1`：卡片**八条全 PASS**（119 条事件、`COMPLETE` 带 `source=server` 的 `account` 卡 `12,800.50`）；spans 按 sessionId 命中 **4 行**（根 `chain.BalanceAgent` + `tool.query_balance` + `llm.qwen3.7-flash`×2，全 OK）；叶子日志 `otel trajectory disabled` **0 次**（`streamQuery START` 2 次）；对账 **5/5 PASS** |
+| 入口对照 | 会话 `bank-20261016-200323`：spans 10 行、trace 命中 3 行、对账 **5/5 PASS**、`TURN_COMPLETED` **2 条**（`P-68` 在闭包字节上照旧）、轮次 `trace_id` 有值 |
+| 残留 | 直连轮 `session_turns.trace_id` 仍 **BLANK**、事件也只带 `duration_ms` ⇒ 轨迹已生成、平台按 sessionId 查得到，缺的是**轮次行上的关联字段**，那是 `Q11` 的活（本批不改那三个文件、不做代码改动） |
+
+**复跑命令（下次照抄）**：
+
+```powershell
+# 1) 干净检出 + 独立仓库（一次就够）
+git -C D:/GitHub/agent-solution worktree add --detach `
+     D:/GitHub/agent-solution-worktrees/b74d4254d ef72956c6
+robocopy "$env:USERPROFILE\.m2\repository" D:\GitHub\jiuwen-m2-closure\b74d4254d\repository /E /MT:16 /NFL /NDL
+# 2) 装闭包进独立仓库（默认 m2 不动）
+cd D:/GitHub/agent-solution-worktrees/b74d4254d
+mvn -o -B -pl :agent-service-adapters-agentcore-ext,:agent-service-spec-ext,`
+     :agent-core-ext-tool-guardrail,:agent-core-ext-intent-suite -am `
+     -Dmaven.repo.local=D:/GitHub/jiuwen-m2-closure/b74d4254d/repository install
+# 3) 载体指独立仓库起来
+pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 -Scenario balance `
+  -ModelName qwen3.7-flash -WaitCatalogSec 90 -ExpectMatchable 4 -Keep -RerankerPort 18199 `
+  -M2Repo D:/GitHub/jiuwen-m2-closure/b74d4254d/repository
+# 4) 直连腿：另起一只端口唯一归属的网关，再跑判据
+python demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py `
+  --upstream http://127.0.0.1:18201/query --port 18320
+python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py `
+  --gateway-url http://127.0.0.1:18320/api/bank/chat --session closure-direct-2
+python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --session closure-direct-2 `
+  --spans-rows <只读 SQL 数出来的行数> --services balance-agent `
+  --expect-system mobile-bank-jiuwen-java --model-name qwen3.7-flash
+```
+
+**现场进程换了**：16:04 那批载体（66104/63084/73700 + reranker 65748，命令行都含 `20261016-160402` 工作目录）先五项对身份再停，然后由 20:03 那批接管同端口；网关 18320 是这一轮新起的单归属那只。旧网关 18300/18310/18311/18312/18301 仍活着，但它们的上游进程已经换成新载体的同端口，**要复点请用 18310（入口）或 18320（直连），别再拿 18301/18312 的旧印象当现状**。

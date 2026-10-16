@@ -75,6 +75,10 @@ param(
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
+  # Q10：ext 制品的来源。默认空 = 用 `~/.m2/repository`（本机日常那套）；
+  # 传目录时用独立仓库，让载体跑**指定闭包**打出来的 jar，而不碰默认 m2、也不热换正在跑的进程。
+  # 例：`-M2Repo D:\GitHub\jiuwen-m2-closure\<sha>\repository`（配合 `mvn -o install -Dmaven.repo.local=…`）。
+  [string]$M2Repo = '',
   # SCT-11 / EVT-14 要"采样置 0 跑 3 轮"：Trace 侧为空而会话事实仍在。默认 1，既有轮次形状不变。
   [ValidateRange(0, 1)][double]$SampleRate = 1,
   # SCT-12 要"崩溃后用同一份 outbox 库重启续投"：默认每次运行新建，传了才复用。
@@ -138,7 +142,12 @@ foreach ($s in $services) {
 # 编译期依赖，缺任一个就会在自动配置阶段炸 ClassNotFound；intent-suite 是委托 rails 的所在
 # （详设 §13-P-53：下游宕机要在 span 上可见，改在 IntentRoutingRail），它同样是 fat jar 内嵌副本
 # —— 不顶掉就永远跑上游打包时那份，新代码进不了正在跑的进程。构建方式见 adapter/README.md。
-$m2Oj = Join-Path $env:USERPROFILE '.m2/repository/com/openjiuwen'
+$m2Root = if ($M2Repo) { $M2Repo } else { Join-Path $env:USERPROFILE '.m2/repository' }
+if (-not (Test-Path -LiteralPath $m2Root)) {
+  Write-Host "ERR: -M2Repo 指过去的仓库不存在：$m2Root（先在那里 mvn -o install 一次）"
+  exit 2
+}
+$m2Oj = Join-Path $m2Root 'com/openjiuwen'
 $extJarNames = @('agent-service-adapters-agentcore-ext', 'agent-service-spec-ext', 'agent-core-ext-tool-guardrail',
   'agent-core-ext-intent-suite')
 $extJars = @()
@@ -152,6 +161,12 @@ foreach ($a in $extJarNames) {
   $extJars += $p
 }
 $extCp = ($extJars -join ';')   # 仅作参考打印；真正拼进 -cp 的是"该服务 jar 内缺失的那些"（见下方循环）
+$extStamp = ($extJars | ForEach-Object {
+  $i = Get-Item -LiteralPath $_
+  "{0}={1}B@{2:yyyy-MM-dd HH:mm:ss}" -f $i.BaseName, $i.Length, $i.LastWriteTime
+}) -join ', '
+Write-Host "   ext 制品来源 $m2Root"
+Write-Host "   ext 字节清单 $extStamp"
 Write-Host "   ext 类路径追加 $($extJars.Count) 个 jar（$ExtVersion）"
 
 $stamp  = Get-Date -Format 'yyyyMMdd-HHmmss'
