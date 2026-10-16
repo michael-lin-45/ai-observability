@@ -50,6 +50,7 @@ public class DataCleanupService implements ApplicationRunner {
      * （session_fact_events / business_events）本来就不在清单里，导致两者长期不一致。
      */
     private static final String[][] TABLE_TIME_COLS = {
+        {"observation_identity_quarantine", "received_at"},
         {"spans",              "start_time"},
         {"metric_fact",        "ingested_at"},
         {"logs",               "\"timestamp\""},

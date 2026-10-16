@@ -114,3 +114,25 @@ test('深链关闭时 returnSystemKey/returnProducer query 一并清理', async 
 
   await waitFor(() => expect(window.location.search).toBe(''));
 });
+
+test.each([
+  ['另一系统', { systemKey: 'a', systemKeys: ['a'] }],
+  ['多系统聚合', { systemKey: 'b', systemKeys: ['a', 'b'] }],
+  ['无归属', {}],
+])('日志来源深链拒绝%s的Trace，不能只信URL身份', async (_name, identity) => {
+  window.history.replaceState(null, '', '/trace?traceId=trace-1&systemKey=b');
+  api.fetchTraceDetail.mockResolvedValue({ traceId: 'trace-1', spanTree: [], ...identity });
+  render(<TraceExplorerPage />);
+  await waitFor(() => expect(api.fetchTraceDetail).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByText(/链路不存在或无权访问/)).toBeInTheDocument());
+  expect(screen.queryByTestId('trace-drawer')).toBeNull();
+});
+
+test.each(['/trace?traceId=trace-1&systemKey=b', '/trace?systemKey=b#trace=trace-1'])('日志来源单系统匹配才能打开，关闭后来源systemKey一并清理：%s', async (url) => {
+  window.history.replaceState(null, '', url);
+  api.fetchTraceDetail.mockResolvedValue({ traceId: 'trace-1', systemKey: 'b', systemKeys: ['b'], spanTree: [] });
+  render(<TraceExplorerPage />);
+  await screen.findByTestId('trace-drawer');
+  fireEvent.click(screen.getByRole('button', { name: '关闭 Trace' }));
+  await waitFor(() => expect(window.location.search).toBe(''));
+});

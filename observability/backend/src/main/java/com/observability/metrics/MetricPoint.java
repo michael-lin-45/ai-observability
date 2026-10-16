@@ -33,6 +33,11 @@ public record MetricPoint(
         tags = tags == null ? Map.of() : Map.copyOf(tags);
     }
 
+    /** Wire-contract alias; preserve the existing camel-case field for older consumers. */
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "system_key", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getSystemKeyWire() { return systemKey; }
+
     /**
      * True when this window contains a real observation rather than an idle timer
      * heartbeat ({@code count=0}, {@code value=null}). A finite {@code value} of 0

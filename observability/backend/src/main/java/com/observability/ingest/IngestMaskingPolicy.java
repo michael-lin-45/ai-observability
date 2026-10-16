@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /**
  * Tier-4 value masking. Only phone, national id, bank card and API key material
  * is rewritten. Names, addresses, emails and long order numbers stay intact.
- * Patterns are the same constants the Collector {@code replace_pattern} rules copy.
+ * Java boundaries are explicit; Collector RE2 rules require separate engine verification.
  */
 @Component
 public class IngestMaskingPolicy {
@@ -24,7 +24,9 @@ public class IngestMaskingPolicy {
      * 13-digit epoch millis and 19-digit order numbers are excluded (SEC-12).
      */
     public static final Pattern BANK_CARD = Pattern.compile("(?<!\\d)([3-6]\\d{3})\\d{7,10}(\\d{4})(?!\\d)");
-    public static final Pattern SECRET = Pattern.compile("(?i)\\b(?:sk|ak)-[A-Za-z0-9_\\-]{8,}\\b");
+    // Java word boundaries treat adjacent Chinese as word characters and can miss secrets.
+    // Do not match inside an ASCII identifier; Chinese/punctuation are valid boundaries.
+    public static final Pattern SECRET = Pattern.compile("(?i)(?<![A-Za-z0-9_])(?:sk|ak)-[A-Za-z0-9_\\-]{8,}");
 
     private static final List<Pattern> ORDER = List.of(SECRET, NATIONAL_ID, PHONE, BANK_CARD);
 
@@ -40,8 +42,32 @@ public class IngestMaskingPolicy {
         return current;
     }
 
+    /** Read-only guard that exactly follows the value-rewrite patterns above. */
+    public static boolean wouldMaskText(String raw) {
+        return raw != null && !raw.isEmpty() && ORDER.stream().anyMatch(pattern -> pattern.matcher(raw).find());
+    }
+
     public String maskValue(String key, String rawValue) {
+        if ("user.id".equals(key) || "user_id".equals(key) || "userId".equals(key)) {
+            return stableUserToken(rawValue);
+        }
         return maskText(rawValue);
+    }
+
+    /** Same pseudonymous namespace/16-byte SHA-256 contract as the existing producer stableToken.
+     * Existing tokens survive collector retries. This is pseudonymization, not anonymization.
+     */
+    public static String stableUserToken(String source) {
+        if (source == null || source.isBlank()) return source;
+        String normalized = source.trim();
+        if (normalized.matches("[a-f0-9]{32}")) return normalized;
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(("user:" + normalized).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest, 0, 16);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
     }
 
     public static List<Pattern> patterns() {

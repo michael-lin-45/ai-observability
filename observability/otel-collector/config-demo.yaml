@@ -36,7 +36,8 @@ processors:
       - context: log
         statements:
           - replace_pattern(body, "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
-          - replace_pattern(attributes["ai.io.prompt"], "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+          - delete_key(attributes, "ai.io.prompt")
+          - delete_key(attributes, "ai.io.response")
           - delete_matching_keys(attributes, "(?i).*(password|authorization).*")
     metric_statements:
       - context: datapoint

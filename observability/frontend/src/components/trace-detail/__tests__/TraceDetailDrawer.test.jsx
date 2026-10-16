@@ -78,6 +78,15 @@ test('详情头部保留可信系统归属，与原三视图共存', async () =>
   expect(await screen.findByLabelText('系统归属：crm')).toHaveTextContent('crm');
 });
 
+test('OJ-TRACE-03 未知类型在真实结构树保留并明确未识别', async () => {
+  const unknown = { spanId: 'unknown-sibling', parentSpanId: null, operationName: 'vendor opaque operation',
+    spanKind: 'OTHER', durationMs: 50, statusCode: 'UNSET', attributes: {}, children: [] };
+  render(<TraceDetailDrawer trace={{ ...trace, spanTree: [...trace.spanTree, unknown] }} visible onClose={() => {}} />);
+  const rows = await screen.findByTestId('tvd-rows');
+  expect(rows).toHaveTextContent('vendor opaque operation');
+  expect(rows).toHaveTextContent('类型未识别');
+});
+
 test.each([
   ['FAILED', '业务失败'], ['CANCELLED', '业务已取消'], ['COMPLETED', '业务已完成'],
   ['ACTIVE', '业务执行中'], ['UNKNOWN', '业务终态缺源'],

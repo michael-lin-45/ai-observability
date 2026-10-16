@@ -93,6 +93,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
                 || "/api/v1/traces".equals(path)
                 || "/api/v1/logs".equals(path)
                 || "/api/v1/sessions/events".equals(path)
+                || "/api/v1/sessions/events/batch".equals(path)
                 || "/api/v1/graph-topologies".equals(path)
                 || "/api/v1/graph-runs".equals(path);
     }

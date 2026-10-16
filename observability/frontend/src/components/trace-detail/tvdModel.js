@@ -12,6 +12,7 @@
  */
 import { maskSensitiveText, getSpanPresentation } from '../../utils/observabilityView';
 import { TVD_KIND } from './tvdTokens';
+import { projectJiuwenMessage } from './jiuwenMessageValue';
 
 export const IO_MAX_CHARS = 32768;
 /** Demo 默认明文；redactUserData=true 时前端再掩码（规格 v2.1，与采集 include-prompt 解耦） */
@@ -120,6 +121,28 @@ function pickSpanIo(node, attributes, keyPrompt, keyAlt) {
     attributes[isInput ? 'gen_ai.input.messages' : 'gen_ai.output.messages'],
     attributes[isInput ? 'input.value' : 'output.value'],
   );
+}
+
+function projectSpanIo(node, attributes, isInput, ioOpts) {
+  const canonical = firstNonBlank(node[isInput ? 'ioPrompt' : 'ioResponse'],
+    attributes[isInput ? 'graph.node.input' : 'graph.node.output'],
+    attributes[isInput ? 'ai.io.prompt' : 'ai.io.response']);
+  if (canonical) return withMessages(projectIo(canonical, ioOpts));
+  const standardMessage = firstNonBlank(attributes[isInput ? 'gen_ai.input.messages' : 'gen_ai.output.messages']);
+  const message = firstNonBlank(standardMessage, attributes[isInput ? 'gen_ai.prompt' : 'gen_ai.completion']);
+  if (message) {
+    const projected = projectJiuwenMessage(message, attributes, !isInput);
+    const io = projectIo(projected.text, ioOpts);
+    io.valueStatus = projected.valueStatus;
+    io.valueFormat = projected.valueFormat;
+    // Undeclared non-Jiuwen JSON retains the existing generic display; invalid Jiuwen never upgrades.
+    const stamped = attributes['obs.identity.mapping_profile'] === 'openjiuwen-v1';
+    if (projected.valueStatus === 'PARSED' || (projected.valueStatus === 'UNDECLARED' && !stamped && standardMessage)) return withMessages(io);
+    io.msgs = null;
+    return io;
+  }
+  return withMessages(projectIo(pickSpanIo(node, attributes, isInput ? 'ioPrompt' : 'ioResponse',
+    isInput ? 'graph.node.input' : 'graph.node.output'), ioOpts));
 }
 
 function firstNonBlank(...values) {
@@ -311,7 +334,8 @@ function markLoopGroups(spans, childrenOf) {
       const count = j - i;
       if (count >= 2) {
         const members = siblings.slice(i, j);
-        const grpKey = `grp:${span.nodeId}`;
+        // Separate parents and separated visits of the same node are not one loop group.
+        const grpKey = `grp:${JSON.stringify([span.parentId || null, span.nodeId, span.id])}`;
         members.forEach((m, k) => {
           m.grp = grpKey;
           m.roundIndex = k + 1;
@@ -395,8 +419,8 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       outcome: String(node.outcome || node.statusCode || 'UNSET').toUpperCase(),
       attributes,
       io: {
-        in: withMessages(projectIo(pickSpanIo(node, attributes, 'ioPrompt', 'graph.node.input'), ioOpts)),
-        out: withMessages(projectIo(pickSpanIo(node, attributes, 'ioResponse', 'graph.node.output'), ioOpts)),
+        in: projectSpanIo(node, attributes, true, ioOpts),
+        out: projectSpanIo(node, attributes, false, ioOpts),
       },
       statusLabel: node.outcome || node.statusCode || null,
       children: [],
@@ -526,6 +550,7 @@ export function buildTvdTrace(trace, opts = {}) {
     traceMeta,
     rootIo,
     graphDef,
+    graphDefinitionUnavailableReason: trace.graphDefinitionUnavailableReason || null,
     collectedSpans: Array.isArray(trace.collectedSpans) ? trace.collectedSpans : [],
     businessRuns: Array.isArray(trace.businessRuns) ? trace.businessRuns : [],
     runCanvas: selectRunCanvas(trace),
@@ -733,12 +758,7 @@ export function layoutCollectedForest(spans) {
     seen.add(span.spanId);
     placed.push({
       defNode: { id: span.spanId, label: span.operationName || span.spanId },
-      span: {
-        id: span.spanId,
-        name: span.operationName || span.spanId,
-        type: collectedKind(span),
-        nodeId: span.nodeId || null,
-      },
+      span: collectedSpanRecord(span),
       executed: true,
       isRouter: false,
       folded: [],
@@ -772,7 +792,9 @@ export function collectedSpanRecord(raw) {
     name: raw.operationName || raw.spanId,
     type: collectedKind(raw),
     status: raw.statusCode || 'UNSET',
-    d: raw.durationMs || 0,
+    d: Math.max(0, raw.durationMs ?? 0),
+    rawDurationMs: raw.durationMs ?? null,
+    durationMissing: raw.durationMs == null,
     s: 0,
     io: { in: null, out: null },
     attributes: raw.attributes || {},
@@ -2076,7 +2098,16 @@ export function layoutDefinitionGraph(def, opts = {}) {
   for (const e of pathSrc) {
     const a = positions[e.from];
     const b = positions[e.to];
-    if (!a || !b || e.from === e.to) continue;
+    if (!a || !b) continue;
+    if (e.from === e.to) {
+      // Keep an explicit definition self-edge. Repetition counts alone never create one.
+      // Left-side ports avoid atomic satellites below/right and the graph title above.
+      const y1 = a.y + a.h * 0.25, y2 = a.y + a.h * 0.75;
+      laidEdges.push({ from: e.from, to: e.to, label: e.label, cond: e.cond,
+        d: `M ${a.x},${y1} L ${a.x - 24},${y1} L ${a.x - 24},${y2} L ${a.x - 2},${y2}`,
+        backedge: true, horizontal: false, skip: false });
+      continue;
+    }
     const backedge = b.layer <= a.layer;
     const horizontal = !backedge && Math.abs(a.y - b.y) < 1;
     const toRouter = (condCountByFrom[e.to] || 0) >= 3;

@@ -64,18 +64,8 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      * content, so that final wildcard may accept a complete supplementary code point.
      * This is a read-only optimization, not a new JSON classifier or data migration.
      */
-    String LIKE_ONE_UTF16_UNIT = "[\\x{0}-\\x{FFFF}]";
-    String BUSINESS_SEMANTIC_CANDIDATE_CLAUSE = "CASE WHEN attributes LIKE '%ai.%' THEN REGEXP_LIKE(attributes, '"
-            + "\"gen" + LIKE_ONE_UTF16_UNIT + "ai[.](span[.]type|operation[.]name)\":\""
-            + "(model|llm|chat|generate" + LIKE_ONE_UTF16_UNIT + "content|text" + LIKE_ONE_UTF16_UNIT
-            + "completion|tool|execute" + LIKE_ONE_UTF16_UNIT + "tool|agent|invoke" + LIKE_ONE_UTF16_UNIT + "agent|chain)\""
-            + "|\"gen" + LIKE_ONE_UTF16_UNIT + "ai[.]tool[.]name\":\"."
-            + "|\"ai[.]span[.]kind\":\""
-            + "(GRAPH" + LIKE_ONE_UTF16_UNIT + "RUN|GRAPH" + LIKE_ONE_UTF16_UNIT + "NODE|AGENT|GEN"
-            + LIKE_ONE_UTF16_UNIT + "AI|RAG|MCP|SKILL|TOOL|BUSINESS" + LIKE_ONE_UTF16_UNIT + "NODE|SPRING"
-            + LIKE_ONE_UTF16_UNIT + "AI" + LIKE_ONE_UTF16_UNIT + "CALL|LLM" + LIKE_ONE_UTF16_UNIT
-            + "CALL|BUSINESS" + LIKE_ONE_UTF16_UNIT + "RUN)\""
-            + "', 'n') ELSE FALSE END";
+    String LIKE_ONE_UTF16_UNIT = SpanBusinessCandidate.ONE;
+    String BUSINESS_SEMANTIC_CANDIDATE_CLAUSE = SpanBusinessCandidate.SEMANTIC_SQL;
 
     /**
      * 按 traceId 查询所有 span
@@ -160,15 +150,7 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      *
      * <p>列表读路径 ⇒ 追加 {@code system_key IN (:systemKeys)}，只枚举授权系统内的业务 trace。
      */
-    @Query(value = "SELECT trace_id FROM spans WHERE start_time >= :from "
-            + "AND system_key IN (:systemKeys) "
-            + "AND (operation_name LIKE 'L0%' OR operation_name LIKE 'L1%' "
-            + "OR operation_name LIKE 'L2%' OR operation_name LIKE 'llm:%' "
-            + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
-            + "OR operation_name LIKE '%DomainRouter%' OR operation_name LIKE '%ContextRouter%' "
-            + "OR operation_name LIKE '%SubGraphRouter%' OR operation_name LIKE '%ChatService%' "
-            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%' "
-            + "OR " + BUSINESS_SEMANTIC_CANDIDATE_CLAUSE + ") "
+    @Query(value = "SELECT trace_id FROM (" + SpanBusinessCandidate.PROJECTED_ROWS + ") candidates "
             + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
             nativeQuery = true)
     List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap,
@@ -192,21 +174,24 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      *
      * @return 每行 [trace_id(String), total_cnt(Long)]
      */
-    @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM spans WHERE start_time >= :from "
-            + "AND system_key IN (:systemKeys) "
-            + "AND (operation_name LIKE 'L0%' OR operation_name LIKE 'L1%' "
-            + "OR operation_name LIKE 'L2%' OR operation_name LIKE 'llm:%' "
-            + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
-            + "OR operation_name LIKE '%DomainRouter%' OR operation_name LIKE '%ContextRouter%' "
-            + "OR operation_name LIKE '%SubGraphRouter%' OR operation_name LIKE '%ChatService%' "
-            + "OR operation_name LIKE 'agent.graph.%' OR operation_name LIKE 'agent.router%' "
-            + "OR " + BUSINESS_SEMANTIC_CANDIDATE_CLAUSE + ") "
+    @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM (" + SpanBusinessCandidate.PROJECTED_ROWS + ") candidates "
             + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset",
             nativeQuery = true)
     List<Object[]> findBusinessTracePageSince(@Param("from") Instant from,
                                               @Param("limit") int limit,
                                               @Param("offset") int offset,
                                               @Param("systemKeys") Collection<String> systemKeys);
+
+    /** Explicit rollback ignores the projection, while retaining the same ACL and source facts. */
+    @Query(value = "SELECT trace_id FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + ") candidates "
+            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap", nativeQuery = true)
+    List<String> findBusinessTraceIdsSinceLegacy(@Param("from") Instant from, @Param("cap") int cap,
+                                                @Param("systemKeys") Collection<String> systemKeys);
+
+    @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + ") candidates "
+            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset", nativeQuery = true)
+    List<Object[]> findBusinessTracePageSinceLegacy(@Param("from") Instant from, @Param("limit") int limit,
+                                                   @Param("offset") int offset, @Param("systemKeys") Collection<String> systemKeys);
 
     /**
      * 轻量链路探针：只读取索引列并在命中第一条 span 后立即返回，供健康角标使用。

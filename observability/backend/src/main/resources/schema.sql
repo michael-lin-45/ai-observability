@@ -892,6 +892,14 @@ CREATE INDEX IF NOT EXISTS idx_metrics_name_ts
     ON metrics_agg(system_key, metric_name, "timestamp");
 CREATE INDEX IF NOT EXISTS idx_spans_system_trace ON spans(system_key, trace_id);
 CREATE INDEX IF NOT EXISTS idx_spans_system_time ON spans(system_key, start_time);
+-- Query-only projection. NULL historical rows retain the legacy classifier until bounded backfill.
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS business_candidate_v1 BOOLEAN;
+CREATE INDEX IF NOT EXISTS idx_spans_system_candidate_time_trace
+    ON spans(system_key, business_candidate_v1, start_time, trace_id);
+-- With a multi-system IN range, a system-leading index still visits false candidates
+-- between system bounds. Equality on the leading candidate column avoids that scan.
+CREATE INDEX IF NOT EXISTS idx_spans_candidate_system_time_trace
+    ON spans(business_candidate_v1, system_key, start_time, trace_id);
 
 -- spans.attributes 新库直接 CLOB；旧库升级由 SchemaInitializer 检查类型后执行一次。
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS io_prompt_masked CLOB;
@@ -938,3 +946,21 @@ CREATE TABLE IF NOT EXISTS studio_trace_quarantine (
 );
 CREATE INDEX IF NOT EXISTS idx_studio_quarantine_open
     ON studio_trace_quarantine(status, last_seen_at);
+
+-- Raw identity failures stay outside ordinary observations; payload is governed before INSERT.
+CREATE TABLE IF NOT EXISTS observation_identity_quarantine (
+    identity_key CHAR(64) PRIMARY KEY,
+    system_key VARCHAR(64) NOT NULL,
+    producer VARCHAR(64) NOT NULL,
+    signal VARCHAR(16) NOT NULL,
+    source_schema VARCHAR(64),
+    producer_flavor VARCHAR(64),
+    service_language VARCHAR(32),
+    reason_code VARCHAR(64) NOT NULL,
+    payload_digest CHAR(64) NOT NULL,
+    payload_json CLOB NOT NULL,
+    masking_policy_version VARCHAR(64) NOT NULL,
+    received_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_identity_quarantine_system_time
+    ON observation_identity_quarantine(system_key, received_at);

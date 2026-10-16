@@ -88,6 +88,8 @@ public class MetricsQueryService {
     private CachedMetricQueryService governedMetricCache;
     private String governedQuerySource = "prometheus";
     private boolean legacyRealtimeWarmupEnabled;
+    @Autowired(required = false)
+    private com.observability.ingest.SourceCapabilityRegistry sourceCapabilities;
 
     /** H2 回退节流：距上次回退至少 60s 才再次执行 */
     private volatile long lastFallbackMs = 0L;
@@ -240,6 +242,7 @@ public class MetricsQueryService {
         }
         MetricQueryResult result = queryPhysical(query, descriptor, derivationStack);
         result = normalizeNoData(query, result);
+        if (sourceCapabilities != null) result = sourceCapabilities.applyMetricAbsence(query, result);
         result = failClosedInvalidPercent(query, descriptor, result);
         return applyThreshold(descriptor, result);
     }
@@ -379,206 +382,23 @@ public class MetricsQueryService {
                 && !result.points().isEmpty();
     }
 
-    /**
-     * SQL fallback source for the two raw LLM lifecycle signals used by REL-018.
-     * Prometheus remains the preferred source when selected; this path makes the
-     * same metric available in the H2-authoritative demo profile without inventing
-     * a value when no LLM call span exists.
-     */
+    /** SQL-only source for REL-018's persisted private counter operands. */
     private MetricQueryResult queryLlmLifecycle(String rawMetricId, MetricQuery query) {
-        if (query == null || !RecordingRuleDerivedQuery.isRawSource(rawMetricId)) {
-            return MetricQueryResult.noData(query, "sql-span-derived");
+        if (query == null || !RecordingRuleDerivedQuery.isRawSource(rawMetricId) || sqlMetricQueryPort == null) {
+            return MetricQueryResult.noData(query, "sql-private-raw");
         }
-        Duration window = parseMetricWindow(query.window());
         List<String> readable = query.readableSystemKeys();
-        if(readable.isEmpty()) return MetricQueryResult.noData(query,"sql-span-derived");
-        Instant fetchFrom = query.from().minus(window);
-        List<Object[]> rows;
+        if (readable.isEmpty()) {
+            return MetricQueryResult.noData(query, "sql-private-raw");
+        }
         try {
-            rows = spanRepository.findLlmCallSamplesBetweenScoped(fetchFrom, query.to(),readable);
+            return sqlMetricQueryPort.query(query);
         } catch (RuntimeException exception) {
-            log.debug("[MetricsQuery] LLM lifecycle span query failed errorType={}",
+            log.debug("[MetricsQuery] LLM lifecycle raw-fact query failed errorType={}",
                     exception.getClass().getSimpleName());
-            return MetricQueryResult.noData(query, "sql-span-derived");
-        }
-        if (rows == null || rows.isEmpty()) {
-            return MetricQueryResult.noData(query, "sql-span-derived");
-        }
-
-        List<LlmCallSample> samples = new ArrayList<>();
-        for (Object[] row : rows) {
-            if (row == null || row.length < 5 || !readable.contains(String.valueOf(row[4]))) {
-                continue;
-            }
-            Instant startedAt = toInstant(row[0]);
-            if (startedAt == null) {
-                continue;
-            }
-            String operation = row[1] == null ? "" : String.valueOf(row[1]);
-            String statusCode = row[2] == null ? "" : String.valueOf(row[2]);
-            String attributes = row[3] == null ? "" : String.valueOf(row[3]);
-            Map<String, String> labels = llmSpanLabels(attributes);
-            if (!matchesLlmTags(query.tags(), operation, labels)) {
-                continue;
-            }
-            samples.add(new LlmCallSample(
-                    startedAt, isLlmFailure(statusCode, labels)));
-        }
-        if (samples.isEmpty()) {
-            return MetricQueryResult.noData(query, "sql-span-derived");
-        }
-
-        boolean failedSignal = RecordingRuleDerivedQuery.RAW_LLM_CALL_FAILED.equals(rawMetricId);
-        List<MetricPoint> points = new ArrayList<>();
-        for (Instant evaluationTime : evaluationTimes(query.from(), query.to(), window)) {
-            Instant windowStart = evaluationTime.minus(window);
-            long started = 0L;
-            long failed = 0L;
-            for (LlmCallSample sample : samples) {
-                if (sample.startedAt().isAfter(evaluationTime)
-                        || sample.startedAt().isBefore(windowStart)) {
-                    continue;
-                }
-                started++;
-                if (sample.failed()) {
-                    failed++;
-                }
-            }
-            if (started <= 0L) {
-                continue;
-            }
-            double value = failedSignal ? failed : started;
-            points.add(new MetricPoint(
-                    evaluationTime, value, value, value,
-                    null, null, null, Map.of()));
-        }
-        if (points.isEmpty()) {
-            return MetricQueryResult.noData(query, "sql-span-derived");
-        }
-
-        Instant latestObservedAt = samples.stream()
-                .map(LlmCallSample::startedAt)
-                .max(Instant::compareTo)
-                .orElse(null);
-        long freshness = latestObservedAt == null
-                ? -1L
-                : Math.max(0L, Duration.between(latestObservedAt, Instant.now()).toSeconds());
-        Duration allowedFreshness = metricCatalog.freshnessThreshold(
-                "REL-018", Duration.ofMinutes(10));
-        MetricDataStatus status = freshness > allowedFreshness.toSeconds()
-                ? MetricDataStatus.STALE : MetricDataStatus.FRESH;
-        return new MetricQueryResult(
-                rawMetricId, query.canonicalName(), query.window(), points,
-                status, latestObservedAt, freshness, "sql-span-derived");
-    }
-
-    private Map<String, String> llmSpanLabels(String attributesJson) {
-        if (attributesJson == null || attributesJson.isBlank()) {
-            return Map.of();
-        }
-        try {
-            Map<String, Object> raw = objectMapper.readValue(
-                    attributesJson, new TypeReference<Map<String, Object>>() { });
-            LinkedHashMap<String, String> labels = new LinkedHashMap<>();
-            copyFirstLabel(raw, labels, "model",
-                    "model.name", "gen_ai.request.model", "gen_ai.response.model", "model");
-            copyFirstLabel(raw, labels, "provider",
-                    "gen_ai.provider.name", "gen_ai.system", "provider");
-            copyFirstLabel(raw, labels, "error_type", "error.type", "error_type");
-            copyFirstLabel(raw, labels, "region", "cloud.region", "region");
-            return Map.copyOf(labels);
-        } catch (Exception exception) {
-            log.debug("[MetricsQuery] LLM span attributes parse failed errorType={}",
-                    exception.getClass().getSimpleName());
-            return Map.of();
+            return MetricQueryResult.noData(query, "sql-private-raw");
         }
     }
-
-    private static void copyFirstLabel(
-            Map<String, Object> source,
-            Map<String, String> target,
-            String label,
-            String... candidates) {
-        for (String candidate : candidates) {
-            Object value = source.get(candidate);
-            if (value != null && !String.valueOf(value).isBlank()) {
-                target.put(label, String.valueOf(value));
-                return;
-            }
-        }
-    }
-
-    private static boolean matchesLlmTags(
-            Map<String, String> requested,
-            String operation,
-            Map<String, String> labels) {
-        if (requested == null || requested.isEmpty()) {
-            return true;
-        }
-        for (Map.Entry<String, String> entry : requested.entrySet()) {
-            String actual = "operation".equals(entry.getKey())
-                    ? operation : labels.get(entry.getKey());
-            if (!entry.getValue().equals(actual)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean isLlmFailure(String statusCode, Map<String, String> labels) {
-        return "ERROR".equalsIgnoreCase(statusCode)
-                || (labels != null && labels.get("error_type") != null
-                && !labels.get("error_type").isBlank());
-    }
-
-    private static Instant toInstant(Object value) {
-        if (value instanceof Instant instant) {
-            return instant;
-        }
-        if (value instanceof java.time.OffsetDateTime offsetDateTime) {
-            return offsetDateTime.toInstant();
-        }
-        if (value instanceof java.time.LocalDateTime localDateTime) {
-            return localDateTime.toInstant(java.time.ZoneOffset.UTC);
-        }
-        if (value instanceof java.util.Date date) {
-            return date.toInstant();
-        }
-        if (value == null) {
-            return null;
-        }
-        try {
-            return Instant.parse(String.valueOf(value));
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    private static Duration parseMetricWindow(String window) {
-        if (window == null || !window.matches("[1-9][0-9]*[smhd]")) {
-            throw new IllegalArgumentException("Invalid metric window");
-        }
-        long magnitude = Long.parseLong(window.substring(0, window.length() - 1));
-        return switch (window.charAt(window.length() - 1)) {
-            case 's' -> Duration.ofSeconds(magnitude);
-            case 'm' -> Duration.ofMinutes(magnitude);
-            case 'h' -> Duration.ofHours(magnitude);
-            case 'd' -> Duration.ofDays(magnitude);
-            default -> throw new IllegalArgumentException("Invalid metric window");
-        };
-    }
-
-    private static List<Instant> evaluationTimes(Instant from, Instant to, Duration step) {
-        List<Instant> result = new ArrayList<>();
-        Instant cursor = from;
-        while (!cursor.isAfter(to)) {
-            result.add(cursor);
-            cursor = cursor.plus(step);
-        }
-        return result;
-    }
-
-    private record LlmCallSample(Instant startedAt, boolean failed) { }
 
     private MetricQueryResult queryProjectionPorts(MetricQuery query) {
         if (query != null && AnswerFeedbackFunnelQuery.supports(query.metricId())

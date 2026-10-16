@@ -51,6 +51,31 @@ function withLlmBranches(items, pickSatellites) {
   }));
 }
 
+/** 同一父节点的多个子调用共用一条横线，再各自接入，避免每条子边各画一根错开的横档。 */
+function routeCollectedFan(items, edges) {
+  const byFrom = new Map();
+  edges.forEach((edge) => {
+    if (!byFrom.has(edge.from)) byFrom.set(edge.from, []);
+    byFrom.get(edge.from).push(edge);
+  });
+  return edges.map((edge) => {
+    const group = byFrom.get(edge.from) || [];
+    if (group.length < 2) return edge;
+    const parent = items[edge.from];
+    const child = items[edge.to];
+    if (!parent || !child || !(child.x > parent.x)) return edge;
+    const siblings = group.map((item) => items[item.to]).filter(Boolean);
+    if (!siblings.every((item) => Math.abs(item.x - child.x) < 1)) return edge;
+    const busX = parent.x + NODE_W + 28;
+    const y0 = parent.y + NODE_H / 2;
+    const y1 = child.y + NODE_H / 2;
+    return {
+      ...edge,
+      d: `M ${parent.x + NODE_W},${y0} L ${busX},${y0} L ${busX},${y1} L ${child.x - 6},${y1}`,
+    };
+  });
+}
+
 function clampFitZoom(z) {
   const snapped = Math.round(Number(z) * 20) / 20;
   return Math.min(GRAPH_ZOOM_FIT_MAX, Math.max(GRAPH_ZOOM_MIN, snapped));
@@ -124,14 +149,14 @@ export default function GraphRunView({
       const laid = layoutCollectedForest(tvd.collectedSpans || []);
       const items = laid.nodes;
       const idToIdx = new Map(items.map((it, i) => [it.defNode.id, i]));
-      const edges = laid.edges
+      const edges = routeCollectedFan(items, laid.edges
         .map((e) => {
           const from = idToIdx.get(e.from);
           const to = idToIdx.get(e.to);
           if (from == null || to == null) return null;
           return { from, to, cond: null };
         })
-        .filter(Boolean);
+        .filter(Boolean));
       return { items, edges, endAnchor: null, clusters: [], missingDefinition: false };
     }
     if (composite) {
@@ -172,6 +197,7 @@ export default function GraphRunView({
             backedge: e.backedge,
             horizontal: e.horizontal,
             skip: e.skip,
+            inferred: true,
           };
         })
         .filter(Boolean);
@@ -280,7 +306,7 @@ export default function GraphRunView({
     const satRow = maxSat > 0 ? NODE_H + satelliteStackH(maxSat) + 24 : ROW_STEP;
     const chainItems = layoutItems(rawChain, satRow);
     const chainEdges = [];
-    for (let i = 0; i + 1 < chainItems.length; i += 1) chainEdges.push({ from: i, to: i + 1, cond: null });
+    for (let i = 0; i + 1 < chainItems.length; i += 1) chainEdges.push({ from: i, to: i + 1, cond: null, inferred: true });
     return {
       items: chainItems,
       edges: chainEdges,
@@ -329,7 +355,12 @@ export default function GraphRunView({
   };
 
   /* ── 回放序列：逐节点 + 进入该节点的边 + Agent↔LLM 往返 ── */
-  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : [], { sequential: composite });
+  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : [], { sequential: composite })
+    .filter(step => {
+      if (step.type !== 'edge') return true;
+      const edge = edges[step.idx];
+      return edge && businessEdgeProofIds(tvd, items[edge.from], items[edge.to]).length > 0;
+    });
 
   const applyLit = (step) => {
     document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
@@ -430,12 +461,18 @@ export default function GraphRunView({
     <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview" style={{ display: 'flex' }}>
       <div className="tvd-gtools">
         {collectedMode && <span data-testid="tvd-collected-title">已采集调用</span>}
+        {collectedMode && <span data-testid="tvd-business-graph-status" title="原始父调用关系不是业务执行路径">
+          {tvd.graphDefinitionUnavailableReason === 'SENSITIVE_ID_REDACTED'
+            ? '图标识已按隐私规则脱敏，无法精确关联定义；当前仅展示已采集调用'
+            : '业务动态图 WAITING_SOURCE：未提供图定义'}
+        </span>}
         {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">无图定义</span>}
+        {composite && <span data-testid="tvd-inference-note">虚线为推断展示关系，不计事实路径</span>}
         {!collectedMode && <button className="tvd-tgl primary" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
           <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
-          执行路径回放
+          观测回放
         </button>}
-        {!collectedMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title="按执行顺序逐个高亮节点/边" onClick={playStep} data-testid="tvd-gstep">
+        {!collectedMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title="按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果" onClick={playStep} data-testid="tvd-gstep">
           单步回放
         </button>}
         {(isDefinition || composite) && (
@@ -547,6 +584,29 @@ function matchedBusinessRuns(tvd, owner) {
   return (Array.isArray(tvd?.businessRuns) ? tvd.businessRuns : []).filter(run =>
     run && tvd.systemKey && run.systemKey === tvd.systemKey && graph
       && (runId ? run.runId === runId : run.definitionRef?.spanId === graph.id));
+}
+
+function businessEdgeProofIds(tvd, a, b) {
+  if (!a || !b || tvd.runCanvas === 'collected') return [];
+  if (a.evidenceGraphSpan && b.evidenceGraphSpan && a.evidenceGraphSpan.id !== b.evidenceGraphSpan.id) return [];
+  const from = canvasEndpointId(a), to = canvasEndpointId(b);
+  return [...new Set(matchedBusinessRuns(tvd, a.evidenceGraphSpan || b.evidenceGraphSpan)
+    .flatMap(run => run.edges || [])
+    .filter(edge => edge.from === from && edge.to === to && edge.state === 'OBSERVED')
+    .flatMap(edge => edge.evidenceIds || [])
+    .filter(id => typeof id === 'string' && id.trim()))];
+}
+
+function observedNodeExecutions(tvd, item) {
+  if (tvd.runCanvas === 'collected') return null;
+  const runs = matchedBusinessRuns(tvd, item.evidenceGraphSpan);
+  if (runs.length !== 1) return null;
+  const nodeId = canvasEndpointId(item);
+  const ids = [...new Set((runs[0].executions || [])
+    .filter(row => row.nodeId === nodeId && typeof row.executionId === 'string' && row.executionId.trim())
+    .map(row => row.executionId))];
+  if (!ids.length) return null;
+  return { ids, complete: runs[0].executionListComplete === true };
 }
 
 function absentNodeLabel(tvd, nodeId, owner) {
@@ -744,11 +804,9 @@ function GraphCanvas({
             const condHit = e.cond ? edgeCondHit(e) : null;
             const fromId = canvasEndpointId(a);
             const toId = canvasEndpointId(b);
-            const sameOwner = !a.evidenceGraphSpan || !b.evidenceGraphSpan || a.evidenceGraphSpan.id === b.evidenceGraphSpan.id;
-            const proofIds = !collectedMode && sameOwner ? [...new Set(matchedBusinessRuns(tvd, a.evidenceGraphSpan || b.evidenceGraphSpan)
-              .flatMap(run => run.edges || []).filter(edge => edge.from === fromId && edge.to === toId && edge.state === 'OBSERVED')
-              .flatMap(edge => edge.evidenceIds || []).filter(id => typeof id === 'string' && id.trim()))] : [];
+            const proofIds = businessEdgeProofIds(tvd, a, b);
             const observed = proofIds.length > 0;
+            const inferred = !collectedMode && !observed && e.inferred === true;
             const unused = observed ? false : e.cond
               ? condHit === false
               : (a.executed === false || b.executed === false);
@@ -778,14 +836,15 @@ function GraphCanvas({
                   data-edge={i}
                   data-from={fromId || undefined}
                   data-to={toId || undefined}
-                  data-edge-state={collectedMode ? 'COLLECTED_PARENT' : observed ? 'OBSERVED' : 'UNKNOWN'}
+                  data-edge-state={collectedMode ? 'COLLECTED_PARENT' : observed ? 'OBSERVED' : inferred ? 'INFERRED' : 'UNKNOWN'}
+                  strokeDasharray={inferred ? '5 4' : undefined}
                   data-evidence-count={proofIds.length || undefined}
                   data-skip={e.skip || undefined}
                   data-backedge={e.backedge || undefined}
                   className={`g-edge${observed ? ' observed' : ''}${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}${itemHidden(a) || itemHidden(b) ? ' legend-hide' : ''}`}
                   d={d}
                   markerEnd={e.backedge && !unused ? 'url(#tvdarr-back)' : 'url(#tvdarr)'}
-                ><title>{collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : '定义关系；尚无业务转移证据'}</title></path>
+                ><title>{collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
               </g>
             );
           })}
@@ -861,9 +920,18 @@ function GraphCanvas({
             const cy = it.y + NODE_H / 2;
             const displayName = canvasNodeLabel(it);
             const nodeIdAttr = canvasNodeId(it);
-            const dur = displayDuration(it.span, tvd);
-            let subLabel = unexecuted ? `${k.label} · ${absent.text}` : `${k.label} · ${fmtD(dur)}`;
-            if (!unexecuted && it.loopCount > 1) subLabel += ` · 循环×${it.loopCount}`;
+            const dur = collectedMode ? sp?.rawDurationMs : displayDuration(it.span, tvd);
+            const durationLabel = collectedMode && sp?.durationMissing ? '耗时未提供' : fmtD(dur);
+            let subLabel = unexecuted ? `${k.label} · ${absent.text}` : `${k.label} · ${durationLabel}`;
+            const executions = observedNodeExecutions(tvd, it);
+            if (executions) {
+              subLabel += unexecuted && absent.attr === 'observed'
+                ? `×${executions.ids.length}` : ` · 已观测执行×${executions.ids.length}`;
+            } else if (!unexecuted && (it.loopCount > 1 || sp?.loopCount > 1)) {
+              subLabel += ` · 本组已采集调用×${Math.max(it.loopCount || 1, sp?.loopCount || 1)}`;
+            }
+            const executionTitle = executions
+              ? `；执行ID：${executions.ids.join('、')}；${executions.complete ? '执行列表完整' : '完整性未知，不代表总循环次数'}` : '';
             const subTitle = subLabel;
             return (
               <g
@@ -885,7 +953,7 @@ function GraphCanvas({
                 onMouseLeave={() => onHoverSpan(null)}
                 style={{ cursor: unexecuted ? 'default' : 'pointer' }}
               >
-                <title>{unexecuted ? absent.title : `${k.label} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`}</title>
+                <title>{(unexecuted ? absent.title : `${k.label} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`) + executionTitle}</title>
                 {isRouter ? (
                   <path
                     className="g-box"

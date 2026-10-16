@@ -64,6 +64,8 @@ class SchemaInitializerBusinessEventTest {
         ReflectionTestUtils.setField(initializer, "alertRuleRepository", alertRules);
         ReflectionTestUtils.setField(initializer, "businessEventRepository", repository);
         ReflectionTestUtils.setField(initializer, "seedBusinessEventsEnabled", seedEnabled);
+        // This fixture tests explicit demo seeding, not a usable projection schema.
+        ReflectionTestUtils.setField(initializer, "traceCandidateProjectionEnabled", false);
         return initializer;
     }
 }

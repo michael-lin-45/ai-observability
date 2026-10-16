@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ChatBubble from './ChatBubble';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
+import SessionContextChain from './SessionContextChain';
 import { submitSatisfaction } from '../api/client';
 import { maskSensitiveText } from '../utils/observabilityView';
 
@@ -220,15 +221,16 @@ function SessionDetailModal({
                 {session.domainSwitches > 0 && (
                   <MetaItem icon="🔀" label={`${session.domainSwitches}次域切换`} />
                 )}
-                <MetaItem icon="🪙" label={session.tokens == null ? 'Token 缺数' : `${Number(session.tokens).toLocaleString()} tokens`} />
+                <MetaItem icon="🪙" label={session.tokens == null ? 'Token 缺数' : `${Number(session.tokens).toLocaleString()} tokens${session.tokensSource === 'span' ? '（链路合计）' : ''}`} />
               </div>
             </div>
 
             {/* 操作按钮 */}
             <div style={{ display: 'flex', gap: 8 }}>
-              {onTraceClick && session.traceId && (
+              {onTraceClick && headerTraceIds(session).map((traceId) => (
                 <button
-                  onClick={() => onTraceClick(session.traceId, {
+                  key={traceId}
+                  onClick={() => onTraceClick(traceId, {
                     sessionId: session.sessionId,
                     systemKey: session.systemKey,
                     producer: session.producer,
@@ -243,12 +245,13 @@ function SessionDetailModal({
                     cursor: 'pointer',
                   }}
                 >
-                  查看完整链路 →
+                  查看链路 {traceId.slice(0, 8)} →
                 </button>
-              )}
+              ))}
             </div>
           </div>
 
+          <SessionContextChain chain={session.contextChain} />
           {/* ── 对话轮次 ── */}
           {turns.map((turn, idx) => {
             return (
@@ -504,6 +507,18 @@ function SessionDetailModal({
 }
 
 /* ── 辅助组件 ── */
+
+function headerTraceIds(session) {
+  const ids = [];
+  if (session?.traceId) ids.push(session.traceId);
+  for (const id of session?.linkedTraceIds || []) {
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  for (const turn of session?.turns || []) {
+    if (turn?.traceId && !ids.includes(turn.traceId)) ids.push(turn.traceId);
+  }
+  return ids;
+}
 
 function IntentBadge({ intent }) {
   const map = {

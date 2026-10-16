@@ -2,6 +2,7 @@ package com.observability.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.TraceListVO;
+import com.observability.dto.TraceDetailVO;
 import com.observability.model.SpanEntity;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
@@ -14,6 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -22,6 +24,52 @@ import static org.mockito.Mockito.mock;
  * 六轮：Trace 列表 E2E 耗时 = HTTP 根时长；Agents = 最终 L2（多意图 Transfer+Chat）。
  */
 class TraceQueryServiceListProjectionTest {
+
+    private void assertDurationPair(List<SpanEntity> spans, Long expected, String reason) throws Exception {
+        TraceListVO list = listVo(spans);
+        Method assembler = TraceQueryService.class.getDeclaredMethod("assembleTraceDetail", String.class, List.class);
+        assembler.setAccessible(true);
+        TraceDetailVO detail = (TraceDetailVO) assembler.invoke(svc, "t-list", spans);
+        assertEquals(expected, list.getDurationMs(), "list has hand-derived duration");
+        assertEquals(expected, detail.getTotalDurationMs(), "detail has hand-derived duration");
+        assertEquals(reason, list.getDurationReason());
+        assertEquals(reason, detail.getDurationReason());
+        assertEquals(expected == null ? "UNAVAILABLE" : "AVAILABLE", list.getDurationStatus());
+        assertEquals(list.getDurationStatus(), detail.getDurationStatus());
+    }
+
+    @Test
+    void multipleRootsKeepFirstRootPolicyInBothProjections() throws Exception {
+        assertDurationPair(List.of(span("first", null, "SERVER", "http.first", 1000, 100),
+                span("model", "first", "GEN_AI", "llm.model", 1010, 20),
+                span("second", null, "SERVER", "http.second", 1200, 500)), 100L, "ROOT_DURATION");
+    }
+
+    @Test
+    void zeroParentIsAnExplicitRootInBothProjections() throws Exception {
+        assertDurationPair(List.of(span("http", "0000000000000000", "SERVER", "http.request", 1000, 700),
+                span("model", "http", "GEN_AI", "llm.model", 1100, 100)), 700L, "ROOT_DURATION");
+    }
+
+    @Test
+    void markedRootMayOnlyFallBackToCompleteBusinessEnvelopeInBothProjections() throws Exception {
+        SpanEntity root = span("http", null, "SERVER", "http.request", 1000, -10);
+        root.setClockSkewReason("CLOCK_SKEW_NEGATIVE_DURATION");
+        assertDurationPair(List.of(root,
+                span("l1", "http", "INTERNAL", "L1:business", 1010, 100),
+                span("l2", "l1", "INTERNAL", "L2:business", 1120, 40)), 150L, "BUSINESS_ENVELOPE");
+        assertEquals(-10L, root.getDurationMs(), "raw marked root is not repaired");
+    }
+
+    @Test
+    void reroutedL0ChainsRetainTheirActualHttpParentInBothProjections() throws Exception {
+        assertDurationPair(List.of(span("http", null, "SERVER", "http.request", 1000, 1000),
+                span("old-l0", "http", "INTERNAL", "L0:router", 1010, 100),
+                span("old-l1", "old-l0", "INTERNAL", "L1:old", 1020, 80),
+                span("new-http", null, "SERVER", "http.next", 1400, 400),
+                span("new-l0", "new-http", "INTERNAL", "L0:router", 1500, 200),
+                span("new-l1", "new-l0", "INTERNAL", "L1:new", 1510, 100)), 400L, "ROOT_DURATION");
+    }
 
     private final TraceQueryService svc = new TraceQueryService(
             mock(SpanRepository.class), mock(SessionRepository.class), mock(SessionTurnRepository.class),
@@ -64,6 +112,41 @@ class TraceQueryServiceListProjectionTest {
         } catch (ReflectiveOperationException | ClassCastException ignored) {
             return false;
         }
+    }
+
+    @Test
+    void clockMarkedPositiveRootIsUnavailableInListJustLikeDetail() throws Exception {
+        long at = 1_000_000L;
+        SpanEntity root = span("http", null, "SERVER", "http.request", at, 517);
+        root.setClockSkewReason("CLOCK_SKEW_OUT_OF_ORDER");
+        SpanEntity chain = span("chain", "http", "AGENT", "chain.demo-react-agent", at + 83, 458);
+        chain.setClockSkewReason("CLOCK_SKEW_OUT_OF_ORDER");
+        TraceListVO vo = listVo(List.of(root, chain,
+                span("model", "chain", "GEN_AI", "llm.native-local-model", at + 86, 452)));
+        assertNull(vo.getDurationMs());
+        assertEquals("UNAVAILABLE", vo.getDurationStatus());
+        assertEquals("CLOCK_SKEW", vo.getDurationReason());
+        assertEquals(517L, root.getDurationMs());
+    }
+
+    @Test
+    void genuineZeroRootCannotBeReplacedByBusinessEnvelope() throws Exception {
+        long at = 1_000_000L;
+        TraceListVO vo = listVo(List.of(span("http", null, "SERVER", "http.request", at, 0),
+                span("model", "http", "GEN_AI", "llm.native-local-model", at, 50)));
+        assertEquals(0L, vo.getDurationMs());
+        assertEquals("ROOT_DURATION", vo.getDurationReason());
+    }
+
+    @Test
+    void negativeRootAndTechnicalChildDoNotProduceListE2e() throws Exception {
+        long at = 1_000_000L;
+        SpanEntity root = span("http", null, "SERVER", "http.request", at, -100);
+        root.setClockSkewReason("CLOCK_SKEW_NEGATIVE_DURATION");
+        TraceListVO vo = listVo(List.of(root,
+                span("model", "http", "GEN_AI", "llm.native-local-model", at, 50)));
+        assertNull(vo.getDurationMs());
+        assertEquals("CLOCK_SKEW", vo.getDurationReason());
     }
 
     @Test

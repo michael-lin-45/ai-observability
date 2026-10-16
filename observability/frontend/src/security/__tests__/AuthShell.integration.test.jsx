@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AppProvider } from '../../context/AppContext';
@@ -53,25 +53,29 @@ vi.mock('../../pages/security/RoleManagementPage', () => ({ default: () => <div 
 vi.mock('../../pages/security/SecurityAuditPage', () => ({ default: () => <div data-testid="security-audit-target" /> }));
 vi.mock('../../components/HealthBadge', () => ({ default: () => <span>health</span> }));
 
-function renderAt(path, userOrPromise) {
+function renderAt(path, userOrPromise, onCommit = () => {}) {
   api.me.mockImplementation(() => userOrPromise);
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
         <AppProvider>
-          <AppLayout />
+          <React.Profiler id="compat-entry" onRender={onCommit}>
+            <AppLayout />
+          </React.Profiler>
         </AppProvider>
       </AuthProvider>
     </MemoryRouter>,
   );
 }
 
-function renderRealEntryAt(path, userOrPromise) {
+function renderRealEntryAt(path, userOrPromise, onCommit = () => {}) {
   api.me.mockImplementation(() => userOrPromise);
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
-        <AuthRoot />
+        <React.Profiler id="real-entry" onRender={onCommit}>
+          <AuthRoot />
+        </React.Profiler>
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -86,6 +90,33 @@ beforeEach(() => {
   settings.fetchMetricBatch.mockResolvedValue([]);
   settings.fetchStorageConfig.mockResolvedValue({ redisStatus: 'connected' });
   settings.fetchTraceHealth.mockResolvedValue({ status: 'UP' });
+});
+
+test.each([
+  ['real entry', renderRealEntryAt, 'anonymous', '登录管理台'],
+  ['compatibility entry', renderAt, 'anonymous', '登录管理台'],
+  ['real entry', renderRealEntryAt, 'must-change', '修改初始密码'],
+  ['compatibility entry', renderAt, 'must-change', '修改初始密码'],
+])('%s never commits business chrome during redirect (case %#)', async (_entry, renderEntry, outcome, title) => {
+  let resolveMe;
+  let rejectMe;
+  const pendingMe = new Promise((resolve, reject) => { resolveMe = resolve; rejectMe = reject; });
+  const businessChromeCommits = [];
+  renderEntry('/dashboard', pendingMe, () => {
+    // Observe every committed DOM, not only the final page after Navigate settles.
+    if (document.querySelector('.ant-layout')) businessChromeCommits.push(outcome);
+  });
+  expect(screen.getByTestId('auth-initializing')).toBeInTheDocument();
+  expect(screen.queryByText(title)).not.toBeInTheDocument();
+
+  await act(async () => {
+    if (outcome === 'anonymous') rejectMe({ response: { status: 401 } });
+    else resolveMe({ username: 'alice', mustChangePassword: true, permissions: ['OBS_DASHBOARD_READ'] });
+  });
+
+  expect(screen.getByText(title)).toBeInTheDocument();
+  expect(businessChromeCommits).toEqual([]);
+  expect(screen.queryByTestId('dashboard-target')).not.toBeInTheDocument();
 });
 
 test('real entry keeps anonymous me=401 outside every business provider and API probe', async () => {

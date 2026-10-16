@@ -21,8 +21,11 @@ public final class BusinessRunAssembler {
         List<String> defined = nodeIds(definitionJson, objectMapper);
         Set<String> observed = new LinkedHashSet<>();
         List<BusinessRunVO.EdgeState> edges = new ArrayList<>();
+        List<BusinessRunVO.ExecutionState> executionStates = new ArrayList<>();
         if (executions != null) {
             for (GraphRunExecution row : executions) {
+                executionStates.add(new BusinessRunVO.ExecutionState(
+                        row.getExecutionId(), row.getNodeId(), row.getPredecessorNodeId(), row.getStepIndex()));
                 if (row.getNodeId() != null && !row.getNodeId().isBlank()) {
                     observed.add(row.getNodeId());
                 }
@@ -52,7 +55,8 @@ public final class BusinessRunAssembler {
                 new BusinessRunVO.DefinitionRef(null, binding.getRevision(), binding.getContentHash()),
                 false,
                 List.copyOf(nodes),
-                List.copyOf(edges));
+                List.copyOf(edges),
+                List.copyOf(executionStates));
     }
 
     private static List<String> nodeIds(String definitionJson, ObjectMapper objectMapper) {

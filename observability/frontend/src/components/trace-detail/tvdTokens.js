@@ -20,7 +20,7 @@ export const TVD_KIND = {
   agent: { label: 'Agent', en: 'AGENT', c: '#2f54eb', rgb: '47,84,235', bar: '#5f7bb5', ink: '#2643bc' },
   http: { label: 'HTTP', en: 'HTTP', c: '#389e0d', rgb: '56,158,13', bar: '#729c50', ink: '#2d7e0a' },
   db: { label: 'DB', en: 'DB', c: '#595959', rgb: '89,89,89', bar: '#75808c', ink: '#474747' },
-  other: { label: 'OTHER', en: 'OTHER', c: '#8c8c8c', rgb: '140,140,140', bar: '#9a9fab', ink: '#707070' },
+  other: { label: '类型未识别', en: 'OTHER', c: '#8c8c8c', rgb: '140,140,140', bar: '#9a9fab', ink: '#707070' },
 };
 
 /* 对象筛选菜单分组（demo renderObjectMenu 分组标题同源） */

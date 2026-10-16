@@ -10,6 +10,7 @@ vi.mock('../../context/InsightSnapshotContext', async (importOriginal) => {
 });
 
 import InsightGovernedFindings from '../InsightGovernedFindings';
+import { normalizeInsightSnapshot } from '../../services/insightAdapters';
 
 /** 现场形态：44 项有值、可判定 0 项、4 项越阈但已过期（RISK 全落在 STALE 上） */
 const reference = (over = {}) => ({
@@ -79,6 +80,52 @@ const governed = (over = {}) => ({
 
 beforeEach(() => {
   hook.value = governed();
+});
+
+test('v2归一化保留事实引用和缺源原因，不把缺合同洗成已确认空集合', () => {
+  const result = normalizeInsightSnapshot({ fact_evidence_refs: [{ refId: 'fact-v1:' + 'a'.repeat(64) }], factEvidenceStatus: 'TRUNCATED' });
+  expect(result.factEvidenceRefs).toHaveLength(1);
+  expect(result.factEvidenceStatus).toBe('TRUNCATED');
+  expect(normalizeInsightSnapshot({}).factEvidenceStatus).toBe('NOT_CONFIGURED');
+});
+
+test('同会话不同producer的窗口上下文分别展示，并以完整身份生成只读回放深链', () => {
+  hook.value = governed({ factEvidenceStatus: 'AVAILABLE', factEvidenceRefs: ['producer-a', 'producer-b'].map((producer, i) => ({
+    refId: 'fact-v1:' + String(i + 1).repeat(64), relation: 'WINDOW_CONTEXT', eventType: 'CONTEXT_COMMITTED',
+    occurredAt: '2026-10-13T10:00:00Z', systemKey: 'system-a', producer, sessionId: 'same-session',
+  })) });
+  render(<InsightGovernedFindings />);
+  expect(screen.getByText(/窗口上下文，不代表指标异常的因果证据/)).toBeInTheDocument();
+  const links = screen.getAllByRole('link', { name: '查看事实会话' });
+  expect(links).toHaveLength(2);
+  expect(links[0]).toHaveAttribute('href', '/session?sessionId=same-session&systemKey=system-a&producer=producer-a');
+  expect(links[1]).toHaveAttribute('href', '/session?sessionId=same-session&systemKey=system-a&producer=producer-b');
+});
+
+test('事实链接复制或右键新标签时保留/obs部署前缀及完整身份', () => {
+  vi.stubEnv('BASE_URL', '/obs/');
+  try {
+    hook.value = governed({ factEvidenceStatus: 'AVAILABLE', factEvidenceRefs: [{
+      refId: 'fact-v1:' + 'b'.repeat(64), relation: 'WINDOW_CONTEXT', eventType: 'CONTEXT_COMMITTED',
+      systemKey: 'system-a', producer: 'producer-a', sessionId: 'safe-session', occurredAt: '2026-10-13T10:00:00Z',
+    }] });
+    render(<InsightGovernedFindings />);
+    expect(screen.getByRole('link', { name: '查看事实会话' })).toHaveAttribute('href', '/obs/session?sessionId=safe-session&systemKey=system-a&producer=producer-a');
+  } finally { vi.unstubAllEnvs(); }
+});
+
+test('事实缺源展示等待而不是健康零；模型解释不覆盖规则结论', () => {
+  hook.value = governed({ factEvidenceStatus: 'WAITING_SOURCE', factEvidenceRefs: [], topInsights: [{
+    metricId: 'RUN-004', insightId: 'AIINS-RUN-004-P95', severity: 'HIGH', conclusion: '原始规则结论',
+    fact_evidence_refs: ['fact-v1:' + '1'.repeat(64)], factEvidenceRelation: 'WINDOW_CONTEXT',
+    explanation: { status: 'MODEL_SUPPLEMENT', reason: 'VALIDATED', conclusion: '受治理模型补充', impact: '模型影响', recommendedAction: '只读检查', advisoryOnly: true },
+  }] });
+  render(<InsightGovernedFindings />);
+  expect(screen.getByText(/暂无上下文或轨迹来源/)).toBeInTheDocument();
+  expect(screen.getByText('原始规则结论')).toBeInTheDocument();
+  expect(screen.getByText(/受治理模型补充/)).toBeInTheDocument();
+  expect(screen.getByText(/仅供复核，不自动执行/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /关联窗口事实1条/ })).toBeInTheDocument();
 });
 
 test('LOADING 期间不显示任何「已完成」结论或计数（I-16）', () => {

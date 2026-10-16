@@ -11,7 +11,8 @@ import java.time.Instant;
 @Table(name = "spans", indexes = {
     @Index(name = "idx_spans_trace", columnList = "traceId"),
     @Index(name = "idx_spans_time", columnList = "startTime"),
-    @Index(name = "idx_spans_opname", columnList = "operationName")
+    @Index(name = "idx_spans_opname", columnList = "operationName"),
+    @Index(name = "idx_spans_candidate_system_time_trace", columnList = "business_candidate_v1,system_key,start_time,trace_id")
 })
 public class SpanEntity {
 
@@ -65,6 +66,17 @@ public class SpanEntity {
      */
     @Column(columnDefinition = "CLOB")
     private String attributes;
+
+    @Column(name = "business_candidate_v1")
+    private Boolean businessCandidateV1;
+
+    @PrePersist
+    @PreUpdate
+    void refreshBusinessCandidateProjection() {
+        businessCandidateV1 = com.observability.repository.SpanBusinessCandidate.matches(operationName, attributes);
+    }
+
+    public Boolean getBusinessCandidateV1() { return businessCandidateV1; }
 
     @Lob
     @Column(name = "io_prompt_masked")

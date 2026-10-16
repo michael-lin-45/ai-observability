@@ -33,6 +33,30 @@ const session = {
   ],
 };
 
+test('a session without a stored trace id still links traces that share its session id', () => {
+  const onTraceClick = vi.fn();
+  render(
+    <SessionDetailModal
+      visible
+      session={{
+        ...session,
+        traceId: '',
+        tokens: 1240,
+        tokensSource: 'span',
+        linkedTraceIds: ['f7e51f086f824e3e5a497c6234e214f4'],
+        turns: [{ ...session.turns[0], traceId: '' }],
+      }}
+      onClose={() => {}}
+      onTraceClick={onTraceClick}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /查看链路 f7e51f08/i }));
+  expect(onTraceClick).toHaveBeenCalledWith('f7e51f086f824e3e5a497c6234e214f4', {
+    sessionId: 'session-91',
+  });
+  expect(screen.getByText(/1,240 tokens（链路合计）/)).toBeInTheDocument();
+});
+
 test('a session turn exposes one universal TraceID entry and opens its own trace', () => {
   const onTraceClick = vi.fn();
   render(

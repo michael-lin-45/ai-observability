@@ -121,11 +121,11 @@ function LogViewerPage() {
 
   useGlobalRefresh(loadLogs);
 
-  const handleTraceClick = (traceId) => {
-    if (traceId) {
+  const handleTraceClick = (log) => {
+    if (log.traceId && log.systemKey) {
       // 必须走 SPA 路由：window.location.href 是绝对路径，在 /obs/ 前缀部署下
       // 会把 /obs 吃掉并整页跳转，直接被 nginx 兜底到手机银行站点（0915 同类问题）。
-      navigate(`/trace?traceId=${encodeURIComponent(traceId)}`);
+      navigate(`/trace?${new URLSearchParams({ traceId: log.traceId, systemKey: log.systemKey })}`);
     }
   };
 
@@ -304,10 +304,18 @@ function LogViewerPage() {
               {/* 消息内容 */}
               <span style={{ flex: '1 1 320px', minWidth: 0, wordBreak: 'break-word' }}>
                 [{maskSensitiveText(log.module || log.serviceName || '-')}] {maskSensitiveText(log.message || '')}
-                {log.traceId && (
-                  <span
-                    onClick={() => handleTraceClick(log.traceId)}
+                {log.responseCodeStatus && log.responseCodeStatus !== 'NOT_PROVIDED' && (
+                  <span aria-label={`响应码状态 ${log.responseCodeStatus}`} style={{ marginLeft: 8, color: '#595959' }}>
+                    响应码 {maskSensitiveText(log.responseCode ?? '—')} · {log.responseCodeStatus === 'CONFLICT' ? '冲突' : '未知'}
+                  </span>
+                )}
+                {log.traceId && log.systemKey && (
+                  <button
+                    type="button"
+                    aria-label={`查看Trace ${log.traceId}`}
+                    onClick={() => handleTraceClick(log)}
                     style={{
+                      border: 0, padding: 0, background: 'transparent', font: 'inherit',
                       color: 'rgba(0,0,0,.45)',
                       cursor: 'pointer',
                       marginLeft: 8,
@@ -316,7 +324,14 @@ function LogViewerPage() {
                     onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(0,0,0,.45)'; e.currentTarget.style.textDecoration = 'none'; }}
                   >
                     trace {(log.traceId.length > 8 ? log.traceId.substring(0, 8) + '…' : log.traceId)} ↗
-                  </span>
+                  </button>
+                )}
+                {log.sessionId && log.systemKey && log.producer && (
+                  <button type="button" aria-label={`查看会话 ${log.sessionId}`}
+                    onClick={() => navigate(`/session?${new URLSearchParams({ sessionId: log.sessionId, systemKey: log.systemKey, producer: log.producer })}`)}
+                    style={{ border: 0, padding: 0, marginLeft: 8, background: 'transparent', color: '#1677ff', cursor: 'pointer', font: 'inherit' }}>
+                    session {log.sessionId} ↗
+                  </button>
                 )}
               </span>
             </div>

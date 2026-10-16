@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,7 +43,7 @@ public class InsightSnapshotService {
      * 2026-09-19.1：观察项规则不再计入 `DEFINED`/`ruleDefined`（I-71）。
      * 2026-09-19.2：Top 排序同级内按 sampleSize 降序（I-72，主人裁决方案①）。
      */
-    public static final String GENERATOR_VERSION = "aiins-snapshot-2026-09-19.2";
+    public static final String GENERATOR_VERSION = "aiins-snapshot-2026-10-13.1";
 
     /** 「仅历史参考」分区的候选上限：它只用来向运维交代「曾经越阈」，不是待办清单本体。 */
     private static final int HISTORICAL_REFERENCE_LIMIT = 20;
@@ -58,6 +59,8 @@ public class InsightSnapshotService {
     private final InsightRuleRegistry rules;
     private final Clock clock;
     private final InsightSnapshotCache cache;
+    private InsightExplanationService explanations = InsightExplanationService.unconfigured();
+    private InsightFactEvidenceService factEvidence;
 
     /**
      * ★ 生产构造器**必须显式标注 `@Autowired`**：本类有多个构造器（生产 3 参、测试 4 参带 Clock），
@@ -65,12 +68,20 @@ public class InsightSnapshotService {
      *   `NoSuchMethodException: <init>()` / `No default constructor found`，
      *   应用整体起不来 —— 而单测用 `new` 构造、standalone MockMvc 不走容器装配，**16 项全绿也照样起不来**（I-26）。
      */
-    @Autowired
     public InsightSnapshotService(
             BackendMetricCatalog catalog,
             MetricsQueryService metricsQueryService,
             InsightRuleRegistry rules) {
         this(catalog, metricsQueryService, rules, Clock.systemUTC(), new InsightSnapshotCache());
+    }
+
+    @Autowired
+    public InsightSnapshotService(BackendMetricCatalog catalog, MetricsQueryService metricsQueryService,
+                                  InsightRuleRegistry rules, InsightExplanationService explanations,
+                                  InsightFactEvidenceService factEvidence) {
+        this(catalog,metricsQueryService,rules);
+        this.explanations=explanations;
+        this.factEvidence=factEvidence;
     }
 
     InsightSnapshotService(
@@ -251,7 +262,16 @@ public class InsightSnapshotService {
             coverage.add(describeEntry(entry, queried, window, now));
         }
 
-        List<Map<String, Object>> topInsights = buildTopInsights(coverage);
+        List<Map<String, Object>> topInsights = explanations.supplement(buildTopInsights(coverage),coverage,window,
+                coverage.size()==entries.size());
+        var facts=factEvidence==null ? InsightFactEvidenceService.Result.unconfigured() : factEvidence.read(scope,window);
+        List<String> factRefs=facts.refs().stream().map(ref->String.valueOf(ref.get("refId"))).toList();
+        topInsights=topInsights.stream().map(finding->{
+            Map<String,Object> supplemented=new LinkedHashMap<>(finding);
+            supplemented.put("fact_evidence_refs",factRefs);
+            supplemented.put("factEvidenceRelation","WINDOW_CONTEXT");
+            return Collections.unmodifiableMap(supplemented);
+        }).toList();
         List<Map<String, Object>> historicalReferences = buildHistoricalReferences(coverage);
         Map<String, Object> dataBacklog = buildDataBacklog(coverage);
         return new InsightSnapshot(
@@ -270,7 +290,9 @@ public class InsightSnapshotService {
                 scope.appliedSystems(),
                 scope.scopeKind(),
                 scope.scopeFingerprint(),
-                scope.authorizationVersion());
+                scope.authorizationVersion(),
+                facts.refs(),
+                facts.status());
     }
 
     // ------------------------------------------------------------- 查询阶段

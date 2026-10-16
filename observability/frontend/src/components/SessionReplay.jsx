@@ -3,6 +3,7 @@ import { fetchSessionDetail } from '../api/client';
 import { on, openTraceDetail } from '../utils/nav';
 import { formatBeijingTime } from '../utils/time';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
+import SessionContextChain from './SessionContextChain';
 import { maskSensitiveText } from '../utils/observabilityView';
 
 /**
@@ -63,6 +64,7 @@ function SessionReplay() {
   if (!visible) return null;
 
   const turns = session?.turns || [];
+  const contextChain = session?.contextChain || [];
   // 最多 6 处 trace 超链
   const traceLinks = [];
   if (session?.traceId) traceLinks.push({ label: '完整链路', traceId: session.traceId });
@@ -143,6 +145,8 @@ function SessionReplay() {
               </div>
             </div>
           )}
+
+          <SessionContextChain chain={contextChain} />
 
           {/* 对话轮次 */}
           {turns.map((t, idx) => (

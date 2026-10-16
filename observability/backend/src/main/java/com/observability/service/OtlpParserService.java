@@ -7,6 +7,7 @@ import com.observability.dto.OtlpLogPayload;
 import com.observability.dto.OtlpMetricPayload;
 import com.observability.dto.OtlpTracePayload;
 import com.observability.ingest.IngestMaskingPolicy;
+import com.observability.ingest.GraphIdentitySafety;
 import com.observability.ingest.PythonReprParser;
 import com.observability.ingest.SystemDirectory;
 import com.observability.ingest.SystemResolution;
@@ -25,6 +26,7 @@ import com.observability.metrics.MetricCompatibilityGuard;
 import com.observability.metrics.MetricIngestPort;
 import com.observability.metrics.MetricIngestException;
 import com.observability.metrics.MetricInstrument;
+import com.observability.metrics.LlmLifecycleProjection;
 import com.observability.metrics.MetricObservation;
 import com.observability.metrics.RagHitRateProjection;
 import com.observability.model.LogEntity;
@@ -249,6 +251,7 @@ public class OtlpParserService {
                                         MetricAggregationTemporality.fromOtlp(
                                                 metric.getHistogram().getAggregationTemporality(),
                                                 MetricInstrument.TIMER),
+                                        false,
                                         now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
                             } catch (MetricIngestException e) {
                                 throw e;
@@ -269,6 +272,7 @@ public class OtlpParserService {
                                         MetricAggregationTemporality.fromOtlp(
                                                 metric.getSum().getAggregationTemporality(),
                                                 MetricInstrument.COUNTER),
+                                        metric.getSum().isMonotonic(),
                                         now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
                             } catch (MetricIngestException e) {
                                 throw e;
@@ -286,7 +290,7 @@ public class OtlpParserService {
                                         dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
                                         dp.getValueAsDouble(), null, null, null, null, null,
                                         List.of(), List.of(), MetricInstrument.GAUGE,
-                                        MetricAggregationTemporality.GAUGE, now, systemKey,
+                                        MetricAggregationTemporality.GAUGE, false, now, systemKey,
                                         sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
                             } catch (MetricIngestException e) {
                                 throw e;
@@ -451,8 +455,14 @@ public class OtlpParserService {
     }
 
     private static String reasonOf(RuntimeException cause) {
+        if (cause instanceof NegativeLatencyObservation) return "CLOCK_SKEW_NEGATIVE_DURATION";
         if (cause instanceof UnsupportedSourceIdentity) return "UNSUPPORTED_SOURCE_IDENTITY";
         String message = cause.getMessage() == null ? "" : cause.getMessage();
+        // A governed name alone is not a unique identity (e.g. tokens without input/output).
+        // Keep catalog fallback for unique names, but account unresolved identities as UNMAPPED.
+        if (message.contains("Metric identity is absent or ambiguous in catalog")) {
+            return "UNMAPPED";
+        }
         if (message.contains("external or evaluation")) {
             return "NON_REALTIME_STATUS";
         }
@@ -949,7 +959,18 @@ public class OtlpParserService {
                     continue;
                 }
             }
-            safe.add(attribute);
+            if (List.of("user.id", "user_id", "userId").contains(key)
+                    && attribute.getValue() != null && attribute.getValue().getStringValue() != null) {
+                // Copy, never mutate the transport DTO; the same request may be retried.
+                var governed = new OtlpMetricPayload.Attribute();
+                governed.setKey(key);
+                var value = new OtlpMetricPayload.Value();
+                value.setStringValue(maskingPolicy.maskValue(key, attribute.getValue().getStringValue()));
+                governed.setValue(value);
+                safe.add(governed);
+            } else {
+                safe.add(attribute);
+            }
         }
         return List.copyOf(safe);
     }
@@ -959,24 +980,34 @@ public class OtlpParserService {
                                        SpanEntity governedTarget) {
         Map<String, Object> map = new LinkedHashMap<>();
         String spanGraphId = spanGraphIdOf(attrs);
+        boolean unsafeGraphIdentity = attrs != null && attrs.stream()
+                .filter(attribute -> attribute != null && attribute.getKey() != null
+                        && attribute.getValue() != null)
+                .anyMatch(attribute -> GraphIdentitySafety.isUnsafeIdentityAttribute(
+                        attribute.getKey(), attribute.getValue().getStringValue(), objectMapper));
         if (attrs != null) {
             for (var a : attrs) {
-                if (a.getKey() == null) continue;
+                if (a.getKey() == null || GraphIdentitySafety.MARKER_KEY.equals(a.getKey())) continue;
                 String v = a.getValue() != null ? a.getValue().getStringValue() : "";
                 if (v == null) {
                     v = "";
                 }
-                v = maskingPolicy.maskText(v);
+                v = maskingPolicy.maskValue(a.getKey(), v);
                 if (governedTarget != null && isGovernedIoKey(a.getKey())) {
                     assignGovernedColumn(governedTarget, a.getKey(), v);
                     continue;
                 }
-                String stored = storedSpanAttribute(a.getKey(), v, governedTarget, spanGraphId);
+                String stored = storedSpanAttribute(a.getKey(), v,
+                        unsafeGraphIdentity ? null : governedTarget,
+                        unsafeGraphIdentity ? null : spanGraphId);
                 if (stored == null) {
                     continue;
                 }
                 map.put(a.getKey(), stored);
             }
+        }
+        if (unsafeGraphIdentity) {
+            map.put(GraphIdentitySafety.MARKER_KEY, GraphIdentitySafety.SENSITIVE_ID_REDACTED);
         }
         if (events != null && !events.isEmpty()) {
             List<Map<String, String>> serialized = new ArrayList<>();
@@ -1062,6 +1093,7 @@ public class OtlpParserService {
             List<Double> explicitBounds,
             MetricInstrument instrument,
             MetricAggregationTemporality temporality,
+            boolean monotonic,
             Instant fallbackNow,
             String systemKey,
             String sourceSeriesKey) {
@@ -1070,6 +1102,12 @@ public class OtlpParserService {
         applyValueFormats(profile, attributeMap, systemKey);
         ResolvedMapping mapped = profile.resolve(metricName, attributeMap);
         String metricId = mapped.metricId();
+        if (LlmLifecycleProjection.isInternalMetricId(metricId)) {
+            ingestRawLlmLifecycleCounter(metricId, metricName, sourceUnit, attributeMap,
+                    value, instrument, temporality, monotonic, startTimeUnixNano, timeUnixNano,
+                    fallbackNow, systemKey, sourceSeriesKey, profile);
+            return;
+        }
         if (mapped.renameCanonicalTo() != null && !mapped.renameCanonicalTo().isBlank()) {
             metricName = mapped.renameCanonicalTo();
         }
@@ -1086,6 +1124,12 @@ public class OtlpParserService {
                 : instrument;
         BackendMetricCatalog.ResolvedMetric resolved = metricCatalog.resolveForIngest(
                 metricName, metricId, effectiveInstrument, sourceUnit, attributeMap);
+        // Reject only catalog-confirmed durations, before either fact or legacy projection.
+        // The outer point-level rejection path preserves healthy siblings and records once.
+        if (resolved.instrument() == MetricInstrument.TIMER
+                && ((value != null && value < 0d) || (sum != null && sum < 0d))) {
+            throw new NegativeLatencyObservation();
+        }
         double unitScale = resolved.unitScale();
         Instant windowEnd = fromUnixNano(timeUnixNano, fallbackNow);
         Instant windowStart = fromUnixNano(startTimeUnixNano, windowEnd.minusSeconds(60));
@@ -1127,6 +1171,72 @@ public class OtlpParserService {
             rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
             throw new MetricIngestException("Authoritative metric fact write failed", e);
         }
+    }
+
+    private void ingestRawLlmLifecycleCounter(
+            String metricId,
+            String metricName,
+            String sourceUnit,
+            Map<String, String> attributes,
+            Double value,
+            MetricInstrument instrument,
+            MetricAggregationTemporality temporality,
+            boolean monotonic,
+            String startTimeUnixNano,
+            String timeUnixNano,
+            Instant fallbackNow,
+            String systemKey,
+            String sourceSeriesKey,
+            SemanticMappingProfile profile) {
+        if (!SemanticMappingRepository.LEGACY_PROFILE.equals(profile.name())
+                || !metricId.equals(LlmLifecycleProjection.metricIdFor(metricName))) {
+            throw new IllegalArgumentException("LLM lifecycle projection requires an exact legacy-profile source mapping");
+        }
+        if (instrument != MetricInstrument.COUNTER || !monotonic
+                || (temporality != MetricAggregationTemporality.DELTA
+                    && temporality != MetricAggregationTemporality.CUMULATIVE)) {
+            throw new IllegalArgumentException("LLM lifecycle source must be a monotonic OTLP Sum counter");
+        }
+        if (sourceUnit != null && !sourceUnit.isBlank() && !"1".equals(sourceUnit.trim())) {
+            throw new IllegalArgumentException("LLM lifecycle counter unit must be dimensionless");
+        }
+        if (value == null || !Double.isFinite(value) || value < 0d) {
+            throw new IllegalArgumentException("LLM lifecycle counter value must be finite and non-negative");
+        }
+        Map<String, String> tags = LlmLifecycleProjection.projectTags(metricName, attributes);
+        if (!tags.containsKey(LlmLifecycleProjection.MODEL_TAG)
+                || (LlmLifecycleProjection.RAW_CALL_FAILED_NAME.equals(metricName)
+                    && !tags.containsKey(LlmLifecycleProjection.ERROR_TYPE_TAG))) {
+            throw new IllegalArgumentException("LLM lifecycle counter is missing a required bounded dimension");
+        }
+        String provenance = "otlp-map-" + profile.semanticMappingVersion();
+        if (provenance.length() > 32) {
+            throw new IllegalArgumentException("LLM lifecycle mapping provenance exceeds storage limit");
+        }
+        Instant windowEnd = fromUnixNano(timeUnixNano, fallbackNow);
+        Instant windowStart = fromUnixNano(startTimeUnixNano, windowEnd.minusSeconds(60));
+        if (windowStart.isAfter(windowEnd)) {
+            windowStart = windowEnd.minusSeconds(60);
+        }
+        MetricObservation observation = MetricObservation.createRaw(
+                metricId, metricName, windowStart, windowEnd, "raw", value,
+                null, null, null, null, null, List.of(), List.of(), tags,
+                MetricInstrument.COUNTER, temporality, "otlp", MetricDataStatus.FRESH,
+                windowEnd).withSystemKey(systemKey).withSourceSeriesKey(sourceSeriesKey)
+                .withSourceProvenance(provenance);
+        try {
+            metricIngestPort.ingest(observation);
+        } catch (MetricIngestException e) {
+            rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
+            throw e;
+        } catch (RuntimeException e) {
+            rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
+            throw new MetricIngestException("Authoritative metric fact write failed", e);
+        }
+    }
+
+    private static final class NegativeLatencyObservation extends IllegalArgumentException {
+        private NegativeLatencyObservation() { super("Timer observation cannot have negative latency"); }
     }
 
     private void ingestRawRagHitRate(

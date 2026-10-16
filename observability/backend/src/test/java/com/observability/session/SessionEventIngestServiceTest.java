@@ -75,6 +75,33 @@ class SessionEventIngestServiceTest {
     }
 
     @Test
+    void graphEventWithSensitiveIdentityIsRejectedBeforeInboxOrFactPersistence() {
+        SessionEventIngestResult result = ingestService.ingest(new SessionEventIngestRequest(
+                "1.0", "sensitive-graph-event", "GRAPH_RUN_COMPLETED",
+                Instant.parse("2026-08-25T03:21:45Z"), "mobile-ai-bank-agent", "session-sensitive",
+                "turn-sensitive", 1, "4bf92f3577b34da6a3ce929d0e0e4736", "13800138000", null,
+                "bank.transfer", "COMPLETED", null, Map.of()));
+        SessionEventIngestResult sensitiveResume = ingestService.ingest(new SessionEventIngestRequest(
+                "1.0", "sensitive-resume-event", "GRAPH_RUN_COMPLETED",
+                Instant.parse("2026-08-25T03:21:46Z"), "mobile-ai-bank-agent", "session-sensitive",
+                "turn-sensitive", 2, "4bf92f3577b34da6a3ce929d0e0e4736", "run-safe", "110101199001011234",
+                "bank.transfer", "COMPLETED", null, Map.of()));
+        SessionEventIngestResult sensitiveGraph = ingestService.ingest(new SessionEventIngestRequest(
+                "1.0", "sensitive-graph-id-event", "GRAPH_RUN_COMPLETED",
+                Instant.parse("2026-08-25T03:21:47Z"), "mobile-ai-bank-agent", "session-sensitive",
+                "turn-sensitive", 3, "4bf92f3577b34da6a3ce929d0e0e4736", "run-safe", null,
+                "138****8000", "COMPLETED", null, Map.of()));
+
+        assertThat(result.outcome()).isEqualTo(SessionEventIngestOutcome.INVALID);
+        assertThat(result.reasonCode()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE");
+        assertThat(sensitiveResume.reasonCode()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE");
+        assertThat(sensitiveGraph.reasonCode()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE");
+        assertThat(inboxRepository.count()).isZero();
+        assertThat(factRepository.count()).isZero();
+        assertThat(sessionRepository.count()).isZero();
+    }
+
+    @Test
     void missingConfidenceRemainsNullInsteadOfBecomingFabricatedZero() {
         ingestService.ingest(event(
                 "event-without-confidence",
@@ -252,6 +279,28 @@ class SessionEventIngestServiceTest {
         assertThat(turn.getStatus()).isEqualTo("cancelled");
         assertThat(turn.getTurnId()).isEqualTo("turn-cancel");
         assertThat(turnRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void contextCommitCompactionAndNextTurnKeepCausalVersions() {
+        ingestService.ingest(event("ctx-start", 1, "TURN_STARTED", "turn-1",
+                Map.of("input_summary", "查询余额")));
+        ingestService.ingest(event("ctx-commit", 2, "CONTEXT_COMMITTED", "turn-1",
+                Map.of("context_version", "v1", "epoch", 1)));
+        ingestService.ingest(event("ctx-compact", 3, "CONTEXT_COMPACTED", "turn-1",
+                Map.of("context_version", "v2", "caused_by_event_id", "ctx-commit", "epoch", 2)));
+        ingestService.ingest(event("ctx-next", 4, "TURN_STARTED", "turn-2",
+                Map.of("input_summary", "下一轮", "context_version", "v2", "caused_by_event_id", "ctx-compact", "epoch", 2)));
+
+        var facts = factRepository.findAll();
+        assertThat(facts).hasSize(4);
+        assertThat(facts).extracting(SessionFactEvent::getEventType)
+                .containsExactlyInAnyOrder("TURN_STARTED", "CONTEXT_COMMITTED", "CONTEXT_COMPACTED", "TURN_STARTED");
+        SessionFactEvent compact = facts.stream().filter(fact -> "ctx-compact".equals(fact.getEventId())).findFirst().orElseThrow();
+        assertThat(compact.getSafeProjectionJson()).contains("\"context_version\":\"v2\"").contains("ctx-commit");
+        SessionFactEvent next = facts.stream().filter(fact -> "ctx-next".equals(fact.getEventId())).findFirst().orElseThrow();
+        assertThat(next.getSafeProjectionJson()).contains("ctx-compact").contains("\"context_version\":\"v2\"");
+        assertThat(turnRepository.findBySessionIdOrderByTurnNumberAsc("session-ordered")).hasSize(2);
     }
 
     private SessionEventIngestRequest event(

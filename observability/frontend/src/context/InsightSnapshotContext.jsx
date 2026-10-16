@@ -145,6 +145,8 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
       coverage: snapshot?.coverage ?? [],
       dataReadiness: snapshot?.dataReadiness ?? null,
       topInsights: snapshot?.topInsights ?? [],
+      factEvidenceRefs: snapshot?.factEvidenceRefs ?? [],
+      factEvidenceStatus: snapshot?.factEvidenceStatus ?? 'NOT_CONFIGURED',
       /**
        * P2-1：越阈但已过新鲜度 SLA 的项。**不是当前告警** ——
        * 行内的 `referenceOnly` 恒为 true，且没有 `severity` 字段（只有 `referenceSeverity`）。

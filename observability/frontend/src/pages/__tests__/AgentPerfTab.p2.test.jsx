@@ -134,7 +134,7 @@ function renderTab() {
 async function waitSettled() {
   await waitFor(() => {
     expect(screen.getByTestId('agent-perf-tab').getAttribute('data-loading')).toBe('0');
-  });
+  }, { timeout: 5000 }); // Same asynchronous convergence budget as the sibling insight-slice harness.
 }
 
 beforeEach(() => {

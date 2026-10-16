@@ -48,6 +48,9 @@ public class GraphTopologyIngestService {
         if (graphId == null || graphId.isBlank() || source == null || !SOURCES.contains(source)) {
             throw new GraphIngestRejected(400, "GRAPH_TOPOLOGY_INVALID");
         }
+        if (GraphIdentitySafety.isUnsafeIdentifier(graphId) || GraphIdentitySafety.hasUnsafeDefinition(definition)) {
+            throw new GraphIngestRejected(422, "GRAPH_IDENTIFIER_SENSITIVE");
+        }
         requireDefinition(definition);
         String canonical = CanonicalJson.canonicalize(definition);
         String hash = CanonicalJson.sha256Hex(canonical);

@@ -61,6 +61,75 @@ class GraphIngestRulesTest {
     }
 
     @Test
+    void topologyRejectsSensitiveGraphAndNodeIdentitiesBeforeRepositoryAccess() throws Exception {
+        GraphTopologyRepository repository = mock(GraphTopologyRepository.class);
+        GraphTopologyIngestService service = new GraphTopologyIngestService(
+                repository, directoryOf("dify"), objectMapper);
+        var principal = new IngestServicePrincipal("telemetry-ingest", Set.of("dify"));
+
+        assertThatThrownBy(() -> service.publish(principal, "dify", "13800138000", "static_api", null,
+                objectMapper.readTree("{\"nodes\":[{\"id\":\"node-a\"}],\"edges\":[]}")))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex -> {
+                    assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE");
+                    assertThat(ex.status()).isEqualTo(422);
+                });
+        assertThatThrownBy(() -> service.publish(principal, "dify", "graph-safe", "static_api", null,
+                objectMapper.readTree("{\"nodes\":[{\"id\":\"13800138000\"}],\"edges\":[]}")))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+        assertThatThrownBy(() -> service.publish(principal, "dify", "138****8000", "static_api", null,
+                objectMapper.readTree("{\"graphId\":\"138****8000\",\"nodes\":[{\"id\":\"node-safe\"}],\"edges\":[]}")))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+        assertThatThrownBy(() -> service.publish(principal, "dify", "graph-safe", "static_api", null,
+                objectMapper.readTree("{\"graphId\":\"graph-safe\",\"nodes\":[{\"id\":\"node-safe\"}],"
+                        + "\"edges\":[{\"from\":\"safe\",\"to\":\"REDACTED_WP104\"}]}")))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+
+        verify(repository, never()).findBySystemKeyAndGraphIdAndContentHash(any(), any(), any());
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void graphRunRejectsSensitiveRunExecutionNodeAndPredecessorBeforeRepositoryAccess() {
+        GraphTopologyRepository topologies = mock(GraphTopologyRepository.class);
+        GraphRunBindingRepository bindings = mock(GraphRunBindingRepository.class);
+        GraphRunExecutionRepository executions = mock(GraphRunExecutionRepository.class);
+        GraphRunIngestService service = new GraphRunIngestService(
+                topologies, bindings, executions, directoryOf("dify"));
+        var principal = new IngestServicePrincipal("telemetry-ingest", Set.of("dify"));
+
+        assertThatThrownBy(() -> service.submit(principal, "dify", "graph-safe", "13800138000", "hash",
+                null, null, null, List.of()))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+        assertThatThrownBy(() -> service.submit(principal, "dify", "138****8000", "run-safe", "hash",
+                null, null, null, List.of()))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+        assertThatThrownBy(() -> service.submit(principal, "dify", "graph-safe", "run-safe", "hash",
+                null, null, null,
+                List.of(new GraphRunIngestService.ExecutionInput("exec-safe", "node-safe", "13800138000", 0))))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+        assertThatThrownBy(() -> service.submit(principal, "dify", "graph-safe", "run-safe", "hash",
+                null, null, null,
+                List.of(new GraphRunIngestService.ExecutionInput("REDACTED_WP104", "node-safe", null, 0))))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+        assertThatThrownBy(() -> service.submit(principal, "dify", "graph-safe", "run-safe", "hash",
+                null, null, null,
+                List.of(new GraphRunIngestService.ExecutionInput("exec-safe", "13800138000", null, 0))))
+                .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
+                        assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
+
+        verify(topologies, never()).findBySystemKeyAndGraphIdAndContentHash(any(), any(), any());
+        verify(bindings, never()).save(any());
+        verify(executions, never()).saveAll(any());
+    }
+
+    @Test
     void unexpectedUniqueViolationIsNotSwallowedInsideFailedPersistenceContext() throws Exception {
         GraphTopologyRepository repository = mock(GraphTopologyRepository.class);
         String hash = hashOf("{\"edges\":[],\"nodes\":[{\"id\":\"a\"}]}");

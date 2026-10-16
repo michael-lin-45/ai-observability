@@ -12,7 +12,9 @@ public class TraceListVO {
     private String intent;
     private String agentChain;
     private int llmCalls;
-    private long durationMs;
+    private Long durationMs;
+    private String durationStatus;
+    private String durationReason;
     private String statusCode;
     private Instant timestamp;
 
@@ -50,6 +52,9 @@ public class TraceListVO {
     public String getTraceId() { return traceId; }
     public void setTraceId(String traceId) { this.traceId = traceId; }
     public String getSystemKey() { return systemKey; }
+    /** Same authorized identity, additive wire alias only. */
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "system_key", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getSystemKeyWire() { return systemKey; }
     public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
@@ -61,8 +66,12 @@ public class TraceListVO {
     public void setAgentChain(String agentChain) { this.agentChain = agentChain; }
     public int getLlmCalls() { return llmCalls; }
     public void setLlmCalls(int llmCalls) { this.llmCalls = llmCalls; }
-    public long getDurationMs() { return durationMs; }
-    public void setDurationMs(long durationMs) { this.durationMs = durationMs; }
+    public Long getDurationMs() { return durationMs; }
+    public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
+    public String getDurationStatus() { return durationStatus; }
+    public void setDurationStatus(String durationStatus) { this.durationStatus = durationStatus; }
+    public String getDurationReason() { return durationReason; }
+    public void setDurationReason(String durationReason) { this.durationReason = durationReason; }
     public String getStatusCode() { return statusCode; }
     public void setStatusCode(String statusCode) { this.statusCode = statusCode; }
     public Instant getTimestamp() { return timestamp; }

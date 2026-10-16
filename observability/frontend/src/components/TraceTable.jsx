@@ -151,7 +151,9 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 <span style={{ ...MONO_STYLE, fontSize: 11 }}>{formatAgentChain(t.agentChain)}</span>
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
-                {formatMs(t.durationMs)}
+                {t.durationStatus === 'UNAVAILABLE'
+                  ? <span title={t.durationReason || 'WAITING_SOURCE'}>不可用</span>
+                  : formatMs(t.durationMs)}
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11, color: '#722ed1' }}>
                 {formatMs(t.ttftMs)}
@@ -163,14 +165,14 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 <StatusBadge status={t.statusCode} retryRecovered={t.retryRecovered === true} />
               </td>
               <td style={TD_STYLE}>
-                <span
+                <button type="button"
                   data-testid="trace-open-detail"
                   data-trace-id={t.traceId}
                   onClick={(e) => { e.stopPropagation(); onViewDetail(t); }}
-                  style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13 }}
+                  style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13, border: 0, background: 'none', padding: 0, fontFamily: 'inherit' }}
                 >
                   查看
-                </span>
+                </button>
               </td>
             </tr>
           ))}

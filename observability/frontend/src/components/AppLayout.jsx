@@ -11,6 +11,7 @@ import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
 import PageSkeleton from './PageSkeleton';
 import SystemScopeSelector from './SystemScopeSelector';
+import SourceGovernancePanel from './SourceGovernancePanel';
 import { useAppContext } from '../context/AppContext';
 import { useSystemScope } from '../context/SystemScopeContext';
 import { dispatchGlobalRefresh } from '../lib/pageRefresh';
@@ -205,6 +206,12 @@ function AppLayout() {
     );
   }
 
+  // The compatibility entry can mount AppLayout without AuthRoot. Resolve its
+  // redirect before committing business chrome, just as the real entry does.
+  if (auth.status !== 'authenticated') {
+    return <RequireAuth />;
+  }
+
   return (
     <Layout style={{ minHeight: '100vh' }}>
       {/* 暗色侧边栏 */}
@@ -290,6 +297,7 @@ function AppLayout() {
             overflowX: 'hidden',
           }}
         >
+          <SourceGovernancePanel key={scopeKey} />
           <RouteErrorBoundary key={location.pathname} onRetry={() => { /* key 由 location 变化驱动重挂载 */ }}>
             {/* 懒加载兜底：必须是骨架而不是裸文本（0915）。
                 所有路由都是 React.lazy ⇒ 每次切页都会经过这里，

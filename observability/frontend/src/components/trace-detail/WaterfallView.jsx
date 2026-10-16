@@ -83,17 +83,19 @@ export default function WaterfallView({
   onToggleBusinessFilter,
 }) {
   const total = tvd.totalMs || 1;
-  const e2eFrac = tvd.e2eFirstMs != null && total > 0 ? tvd.e2eFirstMs / total : null;
+  const timeScaleAvailable = tvd.totalDurationMs != null;
+  const e2eFrac = timeScaleAvailable && tvd.e2eFirstMs != null && total > 0 ? tvd.e2eFirstMs / total : null;
   const rowsRef = useRef(null);
 
   const ticks = useMemo(() => {
+    if (tvd.totalDurationMs == null) return [];
     const list = [];
     for (let i = 0; i <= 5; i += 1) {
       const frac = i / 5;
-      list.push({ left: `${frac * 100}%`, label: fmtD(total * frac), end: i === 5 });
+      list.push({ left: `${frac * 100}%`, label: fmtD(tvd.totalDurationMs * frac), end: i === 5 });
     }
     return list;
-  }, [total]);
+  }, [tvd.totalDurationMs]);
 
   // 行渲染集合：祖先展开 ∪ 循环组展开；对象筛选/灰显按行叠加（demo 语义）
   const visibleSpans = tvd.spans.filter((sp) => {
@@ -130,6 +132,7 @@ export default function WaterfallView({
       </div>
       <div className="tvd-axiswrap">
         <div className="tvd-axis" id="tvd-axis">
+          {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">无可信时间尺度</span>}
           {ticks.map((t) => (
             <span key={`tick-${t.left}`} className={`tick${t.end ? ' end' : ''}`} style={{ left: t.left }}>{t.label}</span>
           ))}
@@ -160,6 +163,7 @@ export default function WaterfallView({
               span={sp}
               tvd={tvd}
               total={total}
+              timeScaleAvailable={timeScaleAvailable}
               expanded={expanded.has(sp.id)}
               hasChildren={sp.children.length > 0}
               selected={sp.id === selectedId}
@@ -193,7 +197,7 @@ function ancestorsOpen(sp, byId, expanded) {
   return true;
 }
 
-function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kindHidden, dim, half, loopExpanded, onToggle, onSelect, onHoverSpan, onToggleLoop }) {
+function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, selected, rank, agg, kindHidden, dim, half, loopExpanded, onToggle, onSelect, onHoverSpan, onToggleLoop }) {
   const k = TVD_KIND[span.type];
   const dShow = displayDuration(span, tvd);
   const geom = barGeom({ ...span, d: dShow }, total);
@@ -229,7 +233,7 @@ function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kin
         onToggle={onToggle}
       />
       <div className="tvd-cr tvd-time-cell">
-        <div
+        {timeScaleAvailable && <div
           className={`tvd-bar${span.grp ? ' grp' : ''}${span.err ? ' errbar errtick' : ''}${sel ? ' selpill' : ''}`}
           data-id={span.id}
           data-start={span.s || 0}
@@ -238,7 +242,7 @@ function Row({ span, tvd, total, expanded, hasChildren, selected, rank, agg, kin
           title={span.name}
         >
           {rank != null && <span className="tvd-topn">{rank}</span>}
-        </div>
+        </div>}
       </div>
     </div>
   );

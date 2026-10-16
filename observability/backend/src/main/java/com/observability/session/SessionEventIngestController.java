@@ -18,9 +18,48 @@ import org.springframework.web.bind.annotation.RestController;
 public class SessionEventIngestController {
 
     private final SessionEventIngestService ingestService;
+    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
 
-    public SessionEventIngestController(SessionEventIngestService ingestService) {
+    public SessionEventIngestController(SessionEventIngestService ingestService, com.fasterxml.jackson.databind.ObjectMapper mapper) {
         this.ingestService = ingestService;
+        this.mapper = mapper;
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<SessionEventIngestResponse> ingestBatch(@RequestBody com.fasterxml.jackson.databind.JsonNode payload) {
+        if (payload == null || !payload.isArray() || payload.isEmpty() || payload.size() > 100
+                || payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 1_048_576) {
+            return SessionEventHttpResponses.of(HttpStatus.BAD_REQUEST, "SESSION_EVENT_BATCH_INVALID", null, "REJECTED", "BATCH_LIMIT_OR_SHAPE");
+        }
+        java.util.List<java.util.Map<String, Object>> results = new java.util.ArrayList<>();
+        for (var item : payload) {
+            ResponseEntity<SessionEventIngestResponse> response;
+            SessionEventIngestRequest request;
+            try {
+                request = mapper.treeToValue(item, SessionEventIngestRequest.class);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException | IllegalArgumentException malformed) {
+                String id = ingestService.quarantineMalformedPayload(item, "MALFORMED_PAYLOAD");
+                response = SessionEventHttpResponses.of(HttpStatus.UNPROCESSABLE_ENTITY, "SESSION_EVENT_MALFORMED",
+                        id, "QUARANTINED", "MALFORMED_PAYLOAD");
+                results.add(batchResult(response));
+                continue;
+            }
+            var outcome = ingestService.ingest(request);
+            if (outcome.outcome() == SessionEventIngestOutcome.INVALID) {
+                String id = ingestService.quarantineMalformedPayload(item, "INVALID_PAYLOAD");
+                response = SessionEventHttpResponses.of(HttpStatus.UNPROCESSABLE_ENTITY, "SESSION_EVENT_INVALID",
+                        id, "QUARANTINED", "INVALID_PAYLOAD");
+            } else {
+                response = SessionEventHttpResponses.forOutcome(outcome);
+            }
+            results.add(batchResult(response));
+        }
+        return ResponseEntity.status(HttpStatus.MULTI_STATUS).body(new SessionEventIngestResponse(
+                "SESSION_EVENT_BATCH_PROCESSED", java.util.Map.of("results", results)));
+    }
+
+    private static java.util.Map<String, Object> batchResult(ResponseEntity<SessionEventIngestResponse> response) {
+        return java.util.Map.of("http_status", response.getStatusCode().value(), "result", response.getBody());
     }
 
     @PostMapping

@@ -6,6 +6,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import lombok.extern.slf4j.Slf4j;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,6 +33,15 @@ public class MetricRejectionLedger {
     private final ConcurrentHashMap<Key, AtomicLong> pending = new ConcurrentHashMap<>();
     private volatile int clockSkewAlertThreshold = 10;
     private volatile ClockSkewThresholdWindow clockSkewThresholdWindow = new ClockSkewThresholdWindow(10);
+    private Counter unmappedCounter;
+
+    @Autowired(required = false)
+    void registerGovernanceCounter(MeterRegistry registry) {
+        // JVM-local rejection attempts, not durable truth. No untrusted/high-cardinality tags.
+        unmappedCounter = Counter.builder("obs.metric.unmapped.count")
+                .description("Unmapped metric ingestion attempts; excludes system identity failures")
+                .register(registry);
+    }
 
     @Autowired
     public MetricRejectionLedger(
@@ -46,6 +57,9 @@ public class MetricRejectionLedger {
     }
 
     public void record(String systemKey, String name, String reason, Throwable cause) {
+        if ("UNMAPPED".equals(reason) && unmappedCounter != null) {
+            unmappedCounter.increment();
+        }
         String safeName = name == null || name.isBlank() ? "(blank)" : name;
         if (safeName.length() > 192) {
             safeName = safeName.substring(0, 192);

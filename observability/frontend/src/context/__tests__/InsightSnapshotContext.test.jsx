@@ -47,6 +47,7 @@ const Probe = ({ id = 'p1' }) => {
       <span data-testid={`${id}-error`}>{s.error || 'none'}</span>
       <span data-testid={`${id}-notices`}>{s.notices.join('|')}</span>
       <span data-testid={`${id}-snapshot`}>{s.snapshotId || 'none'}</span>
+      <span data-testid={`${id}-facts`}>{JSON.stringify({ refs: s.factEvidenceRefs, status: s.factEvidenceStatus })}</span>
     </div>
   );
 };
@@ -63,6 +64,15 @@ const renderWithRange = (range, ids = ['p1']) =>
 beforeEach(() => {
   api.fetchInsightSnapshot.mockReset();
   api.refreshInsightSnapshot.mockReset();
+});
+
+test('真实Context将同一信封的事实引用和缺源状态传给所有消费点', async () => {
+  const refs = [{ refId: 'fact-v1:' + 'a'.repeat(64), relation: 'WINDOW_CONTEXT' }];
+  api.fetchInsightSnapshot.mockResolvedValue(snapshotData({ fact_evidence_refs: refs, factEvidenceStatus: 'TRUNCATED' }));
+  renderWithRange('24h', ['tab1', 'tab2']);
+  for (const id of ['tab1', 'tab2']) {
+    await waitFor(() => expect(JSON.parse(screen.getByTestId(`${id}-facts`).textContent)).toEqual({ refs, status: 'TRUNCATED' }));
+  }
 });
 
 test('七个 Tab 共享同一份快照：多个消费点只触发一次请求', async () => {

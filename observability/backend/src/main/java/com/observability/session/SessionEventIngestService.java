@@ -9,6 +9,7 @@ import java.util.Set;
 
 import com.observability.ingest.SystemResolution;
 import com.observability.ingest.SystemResolver;
+import com.observability.ingest.GraphIdentitySafety;
 import com.observability.metrics.MetricRejectionLedger;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,7 +37,10 @@ public class SessionEventIngestService {
             "TURN_FAILED",
             "USER_FEEDBACK_RECORDED",
             "SESSION_COMPLETED",
-            "SESSION_CANCELLED");
+            "SESSION_CANCELLED",
+            "CONTEXT_COMMITTED",
+            "CONTEXT_COMPACTED",
+            "TRAJECTORY_RECORDED");
 
     private static final Set<String> SESSION_LEVEL_EVENTS = Set.of(
             "SESSION_STARTED",
@@ -62,7 +66,10 @@ public class SessionEventIngestService {
             "user_id_token",
             "business_result_code",
             "feedback_rating",
-            "feedback_reason_code");
+            "feedback_reason_code",
+            "context_version",
+            "caused_by_event_id",
+            "epoch");
 
     private final SessionInboxEventRepository inboxRepository;
     private final SessionFactEventRepository factRepository;
@@ -279,6 +286,11 @@ public class SessionEventIngestService {
 
     private String validateCurrentContract(SessionEventIngestRequest request) {
         String eventType = normalize(request.eventType());
+        if (GraphIdentitySafety.isUnsafeIdentifier(request.graphRunId())
+                || GraphIdentitySafety.isUnsafeIdentifier(request.resumeOfGraphRunId())
+                || GraphIdentitySafety.isUnsafeIdentifier(request.graphId())) {
+            return "GRAPH_IDENTIFIER_SENSITIVE";
+        }
         if (!EVENT_TYPES.contains(eventType)) {
             return "EVENT_TYPE_INVALID";
         }
@@ -326,6 +338,42 @@ public class SessionEventIngestService {
                 Instant.now());
         quarantine.assignSystemKey(stampSystem(request.producer()));
         quarantineRepository.save(quarantine);
+    }
+
+    /** A malformed batch sibling must not poison healthy siblings or store raw body/exception text. */
+    public String quarantineMalformedPayload(com.fasterxml.jackson.databind.JsonNode payload, String reason) {
+        final String digest;
+        try {
+            digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(objectMapper.writeValueAsBytes(payload)));
+        } catch (Exception impossible) {
+            throw new IllegalStateException("Payload digest unavailable", impossible);
+        }
+        String producer = safeMetadata(payload, "producer", 64, "unattributed");
+        String eventId = safeMetadata(payload, "event_id", 64, "malformed-" + digest.substring(0, 48));
+        String session = safeMetadata(payload, "session_id", 128, null);
+        String schema = safeMetadata(payload, "schema_version", 16, null);
+        SessionEventIngestRequest envelope = new SessionEventIngestRequest(schema, eventId, null, null,
+                producer, session, null, 0, null, null, null, null, null, null, java.util.Map.of());
+        // Same local coordinator as normal facts; database uniqueness is still the final guard.
+        java.util.function.Supplier<String> action = () -> transactionTemplate.execute(status -> {
+            if (!quarantineRepository.existsByProducerAndEventId(producer, eventId)) {
+                SessionEventQuarantine row = new SessionEventQuarantine(envelope, digest, reason, Instant.now());
+                row.assignSystemKey(stampSystem(producer));
+                quarantineRepository.saveAndFlush(row);
+            }
+            return eventId;
+        });
+        return coordinator == null ? action.get() : coordinator.execute("session", producer,
+                session == null ? eventId : session, action);
+    }
+
+    private static String safeMetadata(com.fasterxml.jackson.databind.JsonNode payload, String key, int max, String fallback) {
+        if (payload == null || !payload.path(key).isTextual()) return fallback;
+        String value = payload.path(key).asText().trim();
+        if (value.isBlank() || value.length() > max || !value.matches("[A-Za-z0-9_.:-]+")
+                || com.observability.ingest.IngestMaskingPolicy.wouldMaskText(value)) return fallback;
+        return value;
     }
 
     private String serializeProjection(SessionEventIngestRequest request) {

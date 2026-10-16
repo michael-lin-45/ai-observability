@@ -1,10 +1,9 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
-import com.observability.dto.OtlpLogPayload;
-import com.observability.dto.OtlpMetricPayload;
-import com.observability.dto.OtlpTracePayload;
-import com.observability.service.OtlpParserService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.observability.openjiuwen.NormalizedOtlpIngest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,28 +24,24 @@ import java.util.Map;
 @RequestMapping("/api/v1")
 public class OTLPReceiverController {
 
-    private final OtlpParserService parserService;
+    private final NormalizedOtlpIngest ingest;
 
-    public OTLPReceiverController(OtlpParserService parserService) {
-        this.parserService = parserService;
+    public OTLPReceiverController(NormalizedOtlpIngest ingest) {
+        this.ingest = ingest;
     }
 
     @PostMapping(value = "/metrics", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponse<Map<String, Object>> receiveMetrics(@RequestBody OtlpMetricPayload payload) {
-        return ApiResponse.ok(Map.of("parsed", parserService.parseMetrics(payload)));
+    public ApiResponse<Map<String, Object>> receiveMetrics(@RequestBody JsonNode payload) throws JsonProcessingException {
+        return ApiResponse.ok(ingest.ingest("metrics", payload));
     }
 
     @PostMapping(value = "/traces", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponse<Map<String, Object>> receiveTraces(@RequestBody OtlpTracePayload payload) {
-        OtlpParserService.ParseOutcome outcome = parserService.parseTracesOutcome(payload);
-        return ApiResponse.ok(Map.of(
-                "parsed", outcome.parsed(),
-                "failed", outcome.failed(),
-                "partial", outcome.partial()));
+    public ApiResponse<Map<String, Object>> receiveTraces(@RequestBody JsonNode payload) throws JsonProcessingException {
+        return ApiResponse.ok(ingest.ingest("traces", payload));
     }
 
     @PostMapping(value = "/logs", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponse<Map<String, Object>> receiveLogs(@RequestBody OtlpLogPayload payload) {
-        return ApiResponse.ok(Map.of("parsed", parserService.parseLogs(payload)));
+    public ApiResponse<Map<String, Object>> receiveLogs(@RequestBody JsonNode payload) throws JsonProcessingException {
+        return ApiResponse.ok(ingest.ingest("logs", payload));
     }
 }

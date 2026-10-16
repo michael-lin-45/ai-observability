@@ -149,6 +149,17 @@ public record MetricObservation(
                 bucketCounts, explicitBounds, tags, instrument, temporality, source, status, observedAt, systemKey, key);
     }
 
+    /** Provenance-only update; keep the idempotency identity stable across profile revisions. */
+    public MetricObservation withSourceProvenance(String replacement) {
+        if (replacement == null || replacement.isBlank()) {
+            throw new IllegalArgumentException("Metric source provenance must not be blank");
+        }
+        return new MetricObservation(
+                fingerprint, metricId, canonicalName, windowStart, windowEnd, window,
+                value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
+                tags, instrument, temporality, replacement, status, observedAt, systemKey, sourceSeriesKey);
+    }
+
     private static String canonicalTags(Map<String, String> tags) {
         TreeMap<String, String> sorted = new TreeMap<>(Comparator.naturalOrder());
         sorted.putAll(tags);

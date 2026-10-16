@@ -15,6 +15,24 @@ const trace = {
   statusCode: 'OK',
 };
 
+test('detail opener can receive keyboard focus for accessible close restoration', () => {
+  render(<TraceTable traces={[trace]} onViewDetail={() => {}} />);
+  const opener = screen.getByTestId('trace-open-detail');
+  opener.focus();
+  expect(opener).toHaveFocus();
+});
+
+test('unavailable E2E cannot display a legacy positive duration as a measurement', () => {
+  render(<TraceTable traces={[{ ...trace, durationMs: 517, durationStatus: 'UNAVAILABLE', durationReason: 'CLOCK_SKEW' }]} onViewDetail={() => {}} />);
+  expect(screen.getByText('不可用')).toHaveAttribute('title', 'CLOCK_SKEW');
+  expect(screen.queryByText('517ms')).not.toBeInTheDocument();
+});
+
+test('a genuine measured zero is still 0ms', () => {
+  render(<TraceTable traces={[{ ...trace, durationMs: 0, durationStatus: 'AVAILABLE' }]} onViewDetail={() => {}} />);
+  expect(screen.getByText('0ms')).toBeInTheDocument();
+});
+
 test('跨系统列表每行可辨真实system归属，不增加表宽', () => {
   const { container } = render(<TraceTable traces={[{ ...trace, systemKey: 'crm' }]} onViewDetail={() => {}} />);
   expect(screen.getByLabelText('系统归属：crm')).toHaveTextContent('crm');

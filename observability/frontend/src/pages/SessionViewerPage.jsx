@@ -2,7 +2,8 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import SessionFilter from '../components/SessionFilter';
 import SessionTable from '../components/SessionTable';
 import SessionDetailModal from '../components/SessionDetailModal';
-import { fetchSessions, fetchSessionDetail } from '../api/client';
+import { fetchSessions, fetchSessionDetail, fetchTraces, fetchTraceDetail } from '../api/client';
+import { linkedTraceIds, tokensFromCollectedSpans } from './sessionTraceFacts';
 import { formatBeijingTime } from '../utils/time';
 import { resolveListPage } from '../utils/listQuery';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
@@ -170,7 +171,7 @@ function SessionViewerPage() {
         || (hasIdentity && (detail.systemKey !== session.systemKey || detail.producer !== session.producer))) {
         throw new Error('会话不存在或无权访问');
       }
-      setSelectedSession(transformSessionDetail(detail));
+      setSelectedSession(await enrichSessionFromTraces(transformSessionDetail(detail), controller.signal));
       setModalVisible(true);
       if (detail.systemKey && detail.producer) {
         const url = new URL(window.location.href);
@@ -467,6 +468,44 @@ function SessionViewerPage() {
       )}
     </div>
   );
+}
+
+/** 会话事件没写 traceId / tokens 时，用同一 sessionId 已经落库的链路补上。补不上就保持缺数。 */
+async function enrichSessionFromTraces(view, signal) {
+  if (!view?.sessionId) return view;
+  const missingTrace = !(view.traceId || (view.turns || []).some((turn) => turn.traceId));
+  const missingTokens = view.tokens == null;
+  if (!missingTrace && !missingTokens) return view;
+  try {
+    const from = new Date(Date.now() - 7 * 86400000).toISOString();
+    const page = await fetchTraces({
+      sessionId: view.sessionId,
+      systemKey: view.systemKey,
+      from,
+      size: 10,
+      signal,
+    });
+    const ids = linkedTraceIds(view, page?.content || []);
+    let tokens = view.tokens;
+    let tokensSource = view.tokensSource;
+    if (missingTokens && ids.length > 0) {
+      const details = await Promise.all(ids.map((id) => fetchTraceDetail(id, { signal })));
+      const sum = tokensFromCollectedSpans(details.flatMap((item) => item?.collectedSpans || []));
+      if (sum != null) {
+        tokens = sum;
+        tokensSource = 'span';
+      }
+    }
+    return {
+      ...view,
+      linkedTraceIds: missingTrace ? ids : view.linkedTraceIds,
+      tokens,
+      tokensSource,
+    };
+  } catch (err) {
+    if (err?.name === 'CanceledError' || err?.name === 'AbortError' || signal?.aborted) throw err;
+    return view;
+  }
 }
 
 /** 转换后端数据为前端格式 — 只做数据映射，不做假数据填充 */

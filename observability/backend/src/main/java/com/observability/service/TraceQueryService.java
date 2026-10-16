@@ -68,6 +68,8 @@ public class TraceQueryService {
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
+    @org.springframework.beans.factory.annotation.Value("${observability.trace.candidate-projection-enabled:true}")
+    private boolean candidateProjectionEnabled = true;
 
     public TraceQueryService(SpanRepository spanRepository,
                               SessionRepository sessionRepository,
@@ -244,10 +246,14 @@ public class TraceQueryService {
                                                     Map<String, Object> appliedFilters) {
         List<TraceListVO> pageContent = new ArrayList<>();
         long total = 0;
-        List<Object[]> pageRows = spanRepository.findBusinessTracePageSince(from, size, page * size, readable);
+        List<Object[]> pageRows = candidateProjectionEnabled
+                ? spanRepository.findBusinessTracePageSince(from, size, page * size, readable)
+                : spanRepository.findBusinessTracePageSinceLegacy(from, size, page * size, readable);
         if (pageRows.isEmpty() && page > 0) {
             // 页码越界（前端翻页按钮不会到达）：回查第 0 页仅取真实 total，保持 envelope 契约
-            List<Object[]> firstRows = spanRepository.findBusinessTracePageSince(from, 1, 0, readable);
+            List<Object[]> firstRows = candidateProjectionEnabled
+                    ? spanRepository.findBusinessTracePageSince(from, 1, 0, readable)
+                    : spanRepository.findBusinessTracePageSinceLegacy(from, 1, 0, readable);
             if (!firstRows.isEmpty()) {
                 total = ((Number) firstRows.get(0)[1]).longValue();
             }
@@ -439,6 +445,32 @@ public class TraceQueryService {
         return parent == null || parent.isBlank() || parent.chars().allMatch(c -> c == '0');
     }
 
+    private record TraceDuration(Long milliseconds, String reason) {
+        String status() { return milliseconds == null ? "UNAVAILABLE" : "AVAILABLE"; }
+    }
+
+    /** Raw span duration is not necessarily eligible E2E evidence. Shared by list/detail. */
+    private static TraceDuration resolveTraceDuration(List<SpanEntity> chainSpans) {
+        SpanEntity root = chainSpans.stream().filter(TraceQueryService::hasNoParent).findFirst().orElse(null);
+        if (root != null && hasValidDuration(root)) {
+            return new TraceDuration(root.getDurationMs(), "ROOT_DURATION");
+        }
+        Long start = null;
+        Long end = null;
+        for (SpanEntity span : chainSpans) {
+            if (!hasValidDuration(span) || span.getStartTime() == null || span.getEndTime() == null) continue;
+            String operation = span.getOperationName();
+            if (operation == null || !(operation.startsWith("L0:") || operation.startsWith("L1")
+                    || operation.startsWith("L2:") || operation.startsWith("llm:"))) continue;
+            start = start == null ? span.getStartTime().toEpochMilli() : Math.min(start, span.getStartTime().toEpochMilli());
+            end = end == null ? span.getEndTime().toEpochMilli() : Math.max(end, span.getEndTime().toEpochMilli());
+        }
+        if (start != null && end != null && end >= start) return new TraceDuration(end - start, "BUSINESS_ENVELOPE");
+        boolean skew = chainSpans.stream().anyMatch(span -> span.getClockSkewReason() != null && !span.getClockSkewReason().isBlank()
+                || span.getDurationMs() != null && span.getDurationMs() < 0);
+        return new TraceDuration(null, skew ? "CLOCK_SKEW" : "WAITING_SOURCE");
+    }
+
     private TraceDetailVO assembleTraceDetail(String traceId, List<SpanEntity> spans) {
         if (spans.isEmpty()) {
             return new TraceDetailVO(traceId, List.of(), null, "unknown");
@@ -459,42 +491,14 @@ public class TraceQueryService {
 
         SpanEntity firstSpan = chainSpans.get(0);
         SpanEntity lastSpan = chainSpans.get(chainSpans.size() - 1);
-        // Compute duration from the first to last business span in the chain
-        // (not the HTTP root span, which may have stale timestamps)
-        Long chainStartMs = null;
-        Long chainEndMs = null;
-        for (var s : chainSpans) {
-            if (!hasValidDuration(s) || s.getStartTime() == null || s.getEndTime() == null) continue;
-            String opName = s.getOperationName();
-            if (opName == null) continue;
-            // Only consider business spans for duration calculation
-            if (opName.startsWith("L0:") || opName.startsWith("L1") || opName.startsWith("L2:") || opName.startsWith("llm:")) {
-                if (s.getStartTime() != null) {
-                    long start = s.getStartTime().toEpochMilli();
-                    if (chainStartMs == null || start < chainStartMs) chainStartMs = start;
-                }
-                if (s.getEndTime() != null) {
-                    long end = s.getEndTime().toEpochMilli();
-                    if (chainEndMs == null || end > chainEndMs) chainEndMs = end;
-                }
-            }
-        }
-        // E2E 总耗时 = HTTP 根 span 时长（与列表 durationMs 一致），业务链时长作为兜底
-        SpanEntity measuredRoot = chainSpans.stream().filter(TraceQueryService::hasNoParent).findFirst().orElse(null);
-        boolean rootDurationAvailable = measuredRoot != null && hasValidDuration(measuredRoot);
-        Long totalDurationMs = rootDurationAvailable
-                ? measuredRoot.getDurationMs()
-                : ((chainStartMs != null && chainEndMs != null && chainEndMs >= chainStartMs)
-                    ? chainEndMs - chainStartMs : null);
+        TraceDuration duration = resolveTraceDuration(chainSpans);
+        Long totalDurationMs = duration.milliseconds();
 
         String rootService = firstSpan.getServiceName() != null ? firstSpan.getServiceName() : "unknown";
 
         TraceDetailVO vo = new TraceDetailVO(traceId, spanTree, totalDurationMs, rootService);
-        vo.setDurationStatus(totalDurationMs == null ? "UNAVAILABLE" : "AVAILABLE");
-        vo.setDurationReason(totalDurationMs != null
-                ? (rootDurationAvailable ? "ROOT_DURATION" : "BUSINESS_ENVELOPE")
-                : (chainSpans.stream().anyMatch(s -> s.getClockSkewReason() != null && !s.getClockSkewReason().isBlank()
-                        || s.getDurationMs() != null && s.getDurationMs() < 0) ? "CLOCK_SKEW" : "WAITING_SOURCE"));
+        vo.setDurationStatus(duration.status());
+        vo.setDurationReason(duration.reason());
         vo.setCollectedSpans(buildCollectedSpans(spans));
         List<String> actualSystems = systemKeysOf(spans).stream().sorted().toList();
         vo.setSystemKeys(actualSystems);
@@ -691,7 +695,7 @@ public class TraceQueryService {
         vo.setE2eFirstMs(computeE2eFirstMs(spans, traceStartMs));
 
         // 内联快照：跳过非法 JSON、重复节点 id 和身份不一致的定义，取第一份匹配的。
-        vo.setGraphDefinition(selectInlineGraphDefinition(spans));
+        vo.setGraphDefinition(selectInlineGraphDefinition(spans, vo));
 
         // ── 重路由 (reRoute) 检测 ──
         // 新流量：routing.reroute_count > 0（整轮共用一个 L0-DomainRouter）。
@@ -728,6 +732,13 @@ public class TraceQueryService {
     }
 
     private void attachBusinessRuns(TraceDetailVO vo, List<SpanEntity> spans) {
+        if (hasUnsafeSpanIdentity(spans)) {
+            vo.setGraphDefinition(null);
+            vo.setBusinessRuns(List.of());
+            vo.setGraphDefinitionUnavailableReason(
+                    com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+            return;
+        }
         if (graphRunBindings == null || graphRunExecutions == null || vo.getSystemKey() == null) {
             return;
         }
@@ -744,32 +755,92 @@ public class TraceQueryService {
         if (sessionFactEvents != null) {
             for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), vo.getSystemKey())) {
                 String runId = event.getGraphRunId();
+                if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(runId)
+                        || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(event.getGraphId())) {
+                    vo.setGraphDefinitionUnavailableReason(
+                            com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                    continue;
+                }
                 if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) {
                     runIds.add(runId);
                 }
             }
         }
         java.util.List<BusinessRunVO> runs = new java.util.ArrayList<>();
+        String boundDefinition = null;
         for (String runId : runIds) {
             var binding = graphRunBindings.findBySystemKeyAndRunId(vo.getSystemKey(), runId);
             if (binding.isEmpty()) {
                 continue;
             }
+            if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getGraphId())
+                    || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getRunId())) {
+                vo.setGraphDefinitionUnavailableReason(
+                        com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                continue;
+            }
             String definitionJson = null;
             if (graphTopologies != null) {
-                definitionJson = graphTopologies
+                var topology = graphTopologies
                         .findBySystemKeyAndGraphIdAndContentHash(
-                                binding.get().getSystemKey(), binding.get().getGraphId(), binding.get().getContentHash())
-                        .map(com.observability.ingest.GraphTopology::getDefinitionJson)
-                        .orElse(null);
+                                binding.get().getSystemKey(), binding.get().getGraphId(), binding.get().getContentHash());
+                definitionJson = topology.map(com.observability.ingest.GraphTopology::getDefinitionJson).orElse(null);
+                if (com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(definitionJson, objectMapper)) {
+                    vo.setGraphDefinitionUnavailableReason(
+                            com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                    continue;
+                }
+                // A stored definition is not necessarily THIS trace's definition. Never pick latest,
+                // an arbitrary run, or a global content hash. Keep original span attributes intact.
+                if (runIds.size() == 1 && systemKeysOf(spans).size() == 1 && topology.isPresent()
+                        && topology.get().getRevision() == binding.get().getRevision()
+                        && matchesBoundDefinition(binding.get(), definitionJson, spans)) {
+                    boundDefinition = definitionJson;
+                }
+            }
+            var executionRows = graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(vo.getSystemKey(), runId);
+            if (executionRows.stream().anyMatch(row ->
+                    com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getExecutionId())
+                            || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getNodeId())
+                            || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getPredecessorNodeId()))) {
+                vo.setGraphDefinitionUnavailableReason(
+                        com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                continue;
             }
             runs.add(com.observability.ingest.BusinessRunAssembler.external(
                     binding.get(),
                     definitionJson,
-                    graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(vo.getSystemKey(), runId),
+                    executionRows,
                     objectMapper));
         }
         vo.setBusinessRuns(runs);
+        if (vo.getGraphDefinition() == null && boundDefinition != null) {
+            vo.setGraphDefinition(boundDefinition);
+        }
+    }
+
+    private boolean matchesBoundDefinition(com.observability.ingest.GraphRunBinding binding,
+                                           String definition, List<SpanEntity> spans) {
+        if (definition == null || binding.getContentHash() == null
+                || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.getGraphId())
+                || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.getRunId())
+                || com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(definition, objectMapper)) return false;
+        try {
+            String canonical = com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(definition));
+            if (!binding.getContentHash().equals(com.observability.ingest.CanonicalJson.sha256Hex(canonical))) return false;
+            boolean hasOwner = false;
+            for (SpanEntity span : spans) {
+                Map<String, String> attrs = parseAttributes(span.getAttributes());
+                if (!binding.getRunId().equals(attrs.get("graph.run.id"))) continue;
+                hasOwner = true;
+                if (!binding.getSystemKey().equals(span.getSystemKey())
+                        || !binding.getGraphId().equals(attrs.get("graph.id"))
+                        || !acceptableInlineDefinition(definition, span)) return false;
+            }
+            return hasOwner;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private Long computeE2eFirstMs(List<SpanEntity> spans, long traceStartMs) {
@@ -1321,24 +1392,30 @@ public class TraceQueryService {
         // 按 parentSpanId 分组
         Map<String, List<SpanEntity>> childrenMap = new HashMap<>();
         List<SpanEntity> roots = new ArrayList<>();
+        Set<String> observedIds = spans.stream().map(SpanEntity::getSpanId)
+                .collect(java.util.stream.Collectors.toSet());
 
         for (var span : spans) {
             String parentId = span.getParentSpanId();
-            if (parentId == null || parentId.isEmpty()) {
+            if (parentId == null || parentId.isBlank() || parentId.chars().allMatch(c -> c == '0')
+                    || !observedIds.contains(parentId)) {
                 roots.add(span);
             } else {
                 childrenMap.computeIfAbsent(parentId, k -> new ArrayList<>()).add(span);
             }
         }
 
-        // 如果没有明确的 root（parentSpanId 都有值），用第一个 span
-        if (roots.isEmpty() && !spans.isEmpty()) {
-            roots.add(spans.get(0));
-        }
-
         List<SpanNodeVO> tree = new ArrayList<>();
+        Set<String> visited = new HashSet<>();
         for (var root : roots) {
-            SpanNodeVO node = buildSpanNode(root, childrenMap, new HashSet<>());
+            SpanNodeVO node = buildSpanNode(root, childrenMap, visited);
+            if (node != null) tree.add(node);
+        }
+        // A disconnected cyclic component has no root. Preserve each observed
+        // span once without inventing a parent or changing its raw parent ID.
+        for (var span : spans) {
+            if (visited.contains(span.getSpanId())) continue;
+            SpanNodeVO node = buildSpanNode(span, childrenMap, visited);
             if (node != null) tree.add(node);
         }
         return tree;
@@ -1363,15 +1440,31 @@ public class TraceQueryService {
         return collected;
     }
 
-    private String selectInlineGraphDefinition(List<SpanEntity> spans) {
+    private String selectInlineGraphDefinition(List<SpanEntity> spans, TraceDetailVO vo) {
+        if (hasUnsafeSpanIdentity(spans)) {
+            vo.setGraphDefinitionUnavailableReason(
+                    com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+            return null;
+        }
         for (SpanEntity span : spans) {
             String def = parseAttributes(span.getAttributes()).get("graph.definition");
             if (def == null || def.isBlank()) continue;
             def = resolveArchivedDefinition(def, span);
             if (def == null) continue;
+            if (com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(def, objectMapper)) {
+                vo.setGraphDefinitionUnavailableReason(
+                        com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                return null;
+            }
             if (acceptableInlineDefinition(def, span)) return def;
         }
         return null;
+    }
+
+    private boolean hasUnsafeSpanIdentity(List<SpanEntity> spans) {
+        if (spans == null || spans.isEmpty()) return false;
+        return spans.stream().anyMatch(span -> com.observability.ingest.GraphIdentitySafety
+                .hasUnsafeSpanIdentity(parseAttributes(span.getAttributes()), objectMapper));
     }
 
     private String resolveArchivedDefinition(String definition, SpanEntity span) {
@@ -1391,6 +1484,7 @@ public class TraceQueryService {
     private boolean acceptableInlineDefinition(String def, SpanEntity span) {
         try {
             JsonNode root = objectMapper.readTree(def);
+            if (com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(root)) return false;
             JsonNode nodes = root.get("nodes");
             if (nodes == null || !nodes.isArray() || nodes.isEmpty()) return false;
             Set<String> ids = new HashSet<>();
@@ -1439,7 +1533,6 @@ public class TraceQueryService {
             if (childNode != null) childNodes.add(childNode);
         }
         node.setChildren(childNodes);
-        if (spanId != null) visiting.remove(spanId);
         return node;
     }
 
@@ -1454,8 +1547,10 @@ public class TraceQueryService {
         vo.setStatusCode(entity.getStatusCode());
 
         // 解析 attributes JSON → Map
-        Map<String, String> attrs = overlayGovernedColumns(entity,
-                maybeMaskAttributes(parseAttributes(entity.getAttributes())));
+        Map<String, String> rawAttrs = parseAttributes(entity.getAttributes());
+        Map<String, String> safeAttrs = com.observability.ingest.GraphIdentitySafety
+                .safeAttributeProjection(rawAttrs, objectMapper);
+        Map<String, String> attrs = overlayGovernedColumns(entity, maybeMaskAttributes(safeAttrs));
         vo.setAttributes(attrs);
         vo.setIoPrompt(maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
@@ -1602,6 +1697,7 @@ public class TraceQueryService {
             // emit session.id. Conflicting identities must not be guessed at query time.
             normalizeSessionAliases(raw);
             copyAttributeAlias(raw, "user.id", "user_id");
+            copyAttributeAlias(raw, "user.id.token", "user_id");
             copyAttributeAlias(raw, "span.kind", "ai.span.kind");
             return raw;
         } catch (Exception e) {
@@ -1733,42 +1829,6 @@ public class TraceQueryService {
         return op != null && (op.startsWith("HTTP ") || op.contains("/api/bank/chat"));
     }
 
-    /** 列表耗时依次取 HTTP 根、L0 信封、通用 trace 根；均缺失时退化为业务 span 时间窗。 */
-    private long resolveListE2eDurationMs(List<SpanEntity> spans) {
-        SpanEntity http = null;
-        SpanEntity l0 = null;
-        SpanEntity traceRoot = null;
-        long startMs = Long.MAX_VALUE;
-        long endMs = Long.MIN_VALUE;
-        for (SpanEntity s : spans) {
-            if (isHttpRootSpan(s) && (http == null
-                    || (s.getDurationMs() != null && (http.getDurationMs() == null || s.getDurationMs() >= http.getDurationMs())))) {
-                http = s;
-            }
-            if ((s.getParentSpanId() == null || s.getParentSpanId().isBlank())
-                    && (traceRoot == null || (s.getStartTime() != null
-                    && (traceRoot.getStartTime() == null || s.getStartTime().isBefore(traceRoot.getStartTime()))))) {
-                traceRoot = s;
-            }
-            String op = s.getOperationName();
-            if (op != null && (op.contains("DomainRouter") || op.startsWith("L0:"))) {
-                if (l0 == null) l0 = s;
-            }
-            if (isListBusinessSpan(s)) {
-                if (s.getStartTime() != null) startMs = Math.min(startMs, s.getStartTime().toEpochMilli());
-                if (s.getEndTime() != null) endMs = Math.max(endMs, s.getEndTime().toEpochMilli());
-            }
-        }
-        if (http != null && http.getDurationMs() != null && http.getDurationMs() > 0) return http.getDurationMs();
-        if (l0 != null && l0.getDurationMs() != null && l0.getDurationMs() > 0) return l0.getDurationMs();
-        if (traceRoot != null && traceRoot.getDurationMs() != null && traceRoot.getDurationMs() > 0) {
-            return traceRoot.getDurationMs();
-        }
-        if (startMs != Long.MAX_VALUE && endMs > startMs) return endMs - startMs;
-        SpanEntity first = spans.isEmpty() ? null : spans.get(0);
-        return first != null && first.getDurationMs() != null ? first.getDurationMs() : 0;
-    }
-
     /**
      * 列表 Agents 列：本轮最终 L2 名称。单意图一个；多意图按执行序用 {@code +} 拼接，
      * 如 {@code Transfer+Chat}。不展示 L0/L1/编排图。
@@ -1881,7 +1941,8 @@ public class TraceQueryService {
             // 列表末页会提前"到底"（点"下一条"卡住/空白）。放开窗口为全表静态分页后，候选池
             // 必须大于全表业务 trace 数，故下限提到 TRACE_COLLECT_CAP_MIN。
             int cap = Math.min(Math.max(limit * 4, TRACE_COLLECT_CAP_MIN), TRACE_COLLECT_CAP_MAX);
-            traceIds = spanRepository.findBusinessTraceIdsSince(from, cap, readable);
+            traceIds = candidateProjectionEnabled ? spanRepository.findBusinessTraceIdsSince(from, cap, readable)
+                    : spanRepository.findBusinessTraceIdsSinceLegacy(from, cap, readable);
             if (traceIds.isEmpty()) {
                 return new ArrayList<>();
             }
@@ -1975,7 +2036,10 @@ public class TraceQueryService {
         SpanEntity first = spans.get(0);
         vo.setTimestamp(first.getStartTime());
         vo.setSystemKey(first.getSystemKey());
-        vo.setDurationMs(resolveListE2eDurationMs(spans));
+        TraceDuration duration = resolveTraceDuration(containsGraphStructure(spans) ? spans : extractLastAgentChain(spans));
+        vo.setDurationMs(duration.milliseconds());
+        vo.setDurationStatus(duration.status());
+        vo.setDurationReason(duration.reason());
 
         // Trace 状态代表最终请求结果；失败后被同一 LLM 父 Span 的后续成功尝试恢复，
         // 只记录 retryRecovered，不把整条最终成功的 Trace 误报为 ERROR。

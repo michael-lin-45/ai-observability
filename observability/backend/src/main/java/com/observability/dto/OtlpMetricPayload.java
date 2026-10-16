@@ -221,14 +221,17 @@ public class OtlpMetricPayload {
         @JsonProperty("dataPoints")
         private List<SumDataPoint> dataPoints;
         private String aggregationTemporality;
-        private boolean isMonotonic;
+        @JsonProperty("isMonotonic")
+        private boolean monotonic;
 
         public List<SumDataPoint> getDataPoints() { return dataPoints; }
         public void setDataPoints(List<SumDataPoint> dataPoints) { this.dataPoints = dataPoints; }
         public String getAggregationTemporality() { return aggregationTemporality; }
         public void setAggregationTemporality(String aggregationTemporality) { this.aggregationTemporality = aggregationTemporality; }
-        public boolean isMonotonic() { return isMonotonic; }
-        public void setMonotonic(boolean monotonic) { isMonotonic = monotonic; }
+        @JsonProperty("isMonotonic")
+        public boolean isMonotonic() { return monotonic; }
+        @JsonProperty("isMonotonic")
+        public void setMonotonic(boolean monotonic) { this.monotonic = monotonic; }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

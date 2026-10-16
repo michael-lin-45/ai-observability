@@ -43,13 +43,26 @@ public class SessionService {
     private final SessionTurnRepository sessionTurnRepository;
     private final SpanRepository spanRepository;
     private final ObjectMapper attributeMapper = new ObjectMapper();
+    private final com.observability.ingest.IngestMaskingPolicy contextDisplayMasking =
+            new com.observability.ingest.IngestMaskingPolicy();
+
+    private final com.observability.session.SessionFactEventRepository factRepository;
 
     public SessionService(SessionRepository sessionRepository,
                           SessionTurnRepository sessionTurnRepository,
                           SpanRepository spanRepository) {
+        this(sessionRepository, sessionTurnRepository, spanRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SessionService(SessionRepository sessionRepository,
+                          SessionTurnRepository sessionTurnRepository,
+                          SpanRepository spanRepository,
+                          com.observability.session.SessionFactEventRepository factRepository) {
         this.sessionRepository = sessionRepository;
         this.sessionTurnRepository = sessionTurnRepository;
         this.spanRepository = spanRepository;
+        this.factRepository = factRepository;
     }
 
     /**
@@ -333,8 +346,71 @@ public class SessionService {
             turnVOs.add(toTurnVO(turn));
         }
         detail.put("turns", turnVOs);
+        detail.put("contextChain", contextChain(session));
 
         return detail;
+    }
+
+    private List<Map<String, Object>> contextChain(Session session) {
+        if (factRepository == null || session.getSystemKey() == null || session.getProducer() == null) {
+            return List.of();
+        }
+        List<Map<String, Object>> chain = new ArrayList<>();
+        for (com.observability.session.SessionFactEvent fact : factRepository
+                .findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                        session.getSystemKey(), session.getProducer(), session.getSessionId())) {
+            String eventType = fact.getEventType();
+            if (!"CONTEXT_COMMITTED".equals(eventType)
+                    && !"CONTEXT_COMPACTED".equals(eventType)
+                    && !"TRAJECTORY_RECORDED".equals(eventType)
+                    && !hasContextReference(fact.getSafeProjectionJson())) {
+                continue;
+            }
+            Map<String, Object> projection = readProjection(fact.getSafeProjectionJson());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("eventId", contextDisplayValue(fact.getEventId()));
+            row.put("eventType", eventType);
+            row.put("sequence", fact.getSequenceNo());
+            row.put("turnId", contextDisplayValue(fact.getTurnId()));
+            row.put("occurredAt", fact.getOccurredAt() == null ? null : fact.getOccurredAt().toString());
+            row.put("contextVersion", contextDisplayValue(projection.get("context_version")));
+            row.put("causedByEventId", contextDisplayValue(projection.get("caused_by_event_id")));
+            row.put("epoch", contextDisplayValue(projection.get("epoch")));
+            chain.add(row);
+        }
+        return chain;
+    }
+
+    /** Display-only governance. Never mutate source facts or use masked references as join keys. */
+    private Object contextDisplayValue(Object value) {
+        if (value instanceof String text) return contextDisplayMasking.maskText(text);
+        if (value instanceof Number number) {
+            String raw;
+            try {
+                raw = new java.math.BigDecimal(number.toString()).stripTrailingZeros().toPlainString();
+            } catch (NumberFormatException invalidNumber) {
+                return null;
+            }
+            String masked = contextDisplayMasking.maskText(raw);
+            return masked.equals(raw) ? number : masked;
+        }
+        return value instanceof Boolean ? value : null;
+    }
+
+    private boolean hasContextReference(String json) {
+        Map<String, Object> projection = readProjection(json);
+        return projection.get("context_version") != null || projection.get("caused_by_event_id") != null;
+    }
+
+    private Map<String, Object> readProjection(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return attributeMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() { });
+        } catch (Exception exception) {
+            return Map.of();
+        }
     }
 
     // ── Upsert (Session Bridge) ──
@@ -354,6 +430,7 @@ public class SessionService {
 
         vo.put("sessionId", s.getSessionId());
         vo.put("systemKey", s.getSystemKey());
+        vo.put("system_key", s.getSystemKey()); // Additive alias of the same authorized row.
         vo.put("producer", orUnknown(s.getProducer()));
         vo.put("userId", s.getUserId());
         vo.put("channel", s.getChannel());
@@ -432,6 +509,7 @@ public class SessionService {
 
         vo.put("sessionId", s.getSessionId());
         vo.put("systemKey", s.getSystemKey());
+        vo.put("system_key", s.getSystemKey()); // Keep list/detail identity aliases consistent.
         vo.put("producer", orUnknown(s.getProducer()));
         vo.put("userId", s.getUserId());
         vo.put("channel", s.getChannel());

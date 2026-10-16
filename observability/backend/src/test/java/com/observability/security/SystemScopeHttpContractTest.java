@@ -237,6 +237,20 @@ class SystemScopeHttpContractTest {
         assertThat(denied.body()).isEqualTo(missing.body());
         assertThat(send(client,"POST","/api/v1/metrics/query/batch",
                 "{\"metricIds\":[\"RUN-005\"],\"systemKey\":\"other-system\"}",csrf).statusCode()).isEqualTo(403);
+        // TC-QRY-06: existing readable values must not leak via unknown-key fallback.
+        for (String path : List.of("/api/v1/metrics/query?metricId=RUN-011&systemKey=not-exist",
+                "/api/v1/traces?systemKey=not-exist", "/api/v1/sessions?systemKey=not-exist",
+                "/api/v1/logs?systemKey=not-exist")) {
+            var unknown = send(client, "GET", path, null, null);
+            assertThat(unknown.statusCode()).as(path).isEqualTo(403);
+            JsonNode refusal = mapper.readTree(unknown.body());
+            assertThat(refusal.path("message").asText()).isNotBlank();
+            assertThat(refusal.hasNonNull("data")).as("no authorized-data fallback").isFalse();
+        }
+        var unknownBatch = send(client, "POST", "/api/v1/metrics/query/batch",
+                "{\"metricIds\":[\"RUN-011\"],\"systemKey\":\"not-exist\"}", csrf);
+        assertThat(unknownBatch.statusCode()).isEqualTo(403);
+        assertThat(mapper.readTree(unknownBatch.body()).hasNonNull("data")).isFalse();
         assertThat(audits.findAll()).anySatisfy(event -> {
             assertThat(event.getActorUserId()).isEqualTo(user.getId());
             assertThat(event.getAction()).isEqualTo("ACCESS_DENIED");

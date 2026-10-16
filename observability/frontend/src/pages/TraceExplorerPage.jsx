@@ -1,12 +1,15 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
 import TraceTable from '../components/TraceTable';
-import TraceDetailDrawer from '../components/trace-detail/TraceDetailDrawer';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
 import { on, sw } from '../utils/nav';
 import { resolveListPage } from '../utils/listQuery';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { normalizeScopeMeta } from '../api/normalizers';
+import TraceDrawerLoadBoundary, { TraceDrawerFallback } from '../components/trace-detail/TraceDrawerLoadBoundary';
+
+// A closed drawer must not delay the list query behind the three heavy detail views.
+const TraceDetailDrawer = lazy(() => import('../components/trace-detail/TraceDetailDrawer'));
 
 /**
  * 链路追踪页 — 列表 + 全屏 TVD 详情抽屉（v2.0 方案B 金融风）
@@ -43,6 +46,10 @@ function TraceExplorerPage() {
 
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
+  const [drawerRequested, setDrawerRequested] = useState(false);
+  const modalVisibleRef = useRef(false);
+  modalVisibleRef.current = modalVisible;
+  const detailOpenerRef = useRef(null);
   const [selectedTrace, setSelectedTrace] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const initialLoadStartedRef = useRef(false);
@@ -134,6 +141,13 @@ function TraceExplorerPage() {
     const hashMatch = window.location.hash.match(/#trace=([^&]+)/);
     const params = new URLSearchParams(window.location.search);
     const qTraceId = params.get('traceId');
+    const sourceSystemKey = params.get('systemKey');
+    // Do not start the list request for an unauthorized source link: its
+    // initial setError(null) would erase the detail's controlled denial.
+    if ((qTraceId || hashMatch) && validateScope && sourceSystemKey && !expectedSystems.includes(sourceSystemKey)) {
+      setError('链路不存在或无权访问');
+      return;
+    }
     const qSessionId = params.get('sessionId');
     const returnTo = params.get('returnTo');
     const returnSessionId = params.get('returnSessionId');
@@ -149,7 +163,7 @@ function TraceExplorerPage() {
       };
     }
     if (hashMatch) {
-      try { handleViewDetail({ traceId: decodeURIComponent(hashMatch[1]) }); }
+      try { handleViewDetail({ traceId: decodeURIComponent(hashMatch[1]), sourceSystemKey }); }
       catch { setError('链路深链编码无效'); }
       handleSearch(0);
     } else if (qTraceId) {
@@ -158,7 +172,7 @@ function TraceExplorerPage() {
       // Deep-link navigation must not serialize the list request ahead of the
       // detail request.  The drawer can render as soon as the trace detail is
       // available while the filtered list fills in behind it.
-      handleViewDetail({ traceId: qTraceId });
+      handleViewDetail({ traceId: qTraceId, sourceSystemKey });
       handleSearch(0, qTraceId);
     } else if (qSessionId) {
       setFilters((f) => ({ ...f, sessionId: qSessionId }));
@@ -173,6 +187,7 @@ function TraceExplorerPage() {
 
   const handleViewDetail = useCallback(async (trace) => {
     if (!ready || !trace?.traceId) return;
+    if (!modalVisibleRef.current) detailOpenerRef.current = document.activeElement;
     detailAbortRef.current?.abort();
     const controller = new AbortController();
     detailAbortRef.current = controller;
@@ -180,7 +195,8 @@ function TraceExplorerPage() {
     setError(null);
     setModalVisible(false);
     setSelectedTrace(null);
-    if (validateScope && trace.systemKey && !expectedSystems.includes(trace.systemKey)) {
+    if (validateScope && ((trace.systemKey && !expectedSystems.includes(trace.systemKey))
+      || (trace.sourceSystemKey && !expectedSystems.includes(trace.sourceSystemKey)))) {
       setError('链路不存在或无权访问');
       return;
     }
@@ -192,9 +208,14 @@ function TraceExplorerPage() {
       const actualSystems = Array.isArray(detail?.systemKeys)
         ? detail.systemKeys : detail?.systemKey ? [detail.systemKey] : [];
       if (!detail || detail.traceId !== trace.traceId
+        // A source-scoped log link must resolve to that single system. This is
+        // not a narrowing of the server's whole-trace object ACL: ordinary
+        // list/detail navigation still permits fully authorized multi-system traces.
+        || (trace.sourceSystemKey && (actualSystems.length !== 1 || actualSystems[0] !== trace.sourceSystemKey))
         || (validateScope && (!actualSystems.length
           || actualSystems.some((key) => typeof key !== 'string' || !expectedSystems.includes(key))))) throw new Error('链路不存在或无权访问');
       setSelectedTrace(detail);
+      setDrawerRequested(true);
       setModalVisible(true);
     } catch (err) {
       if (!current()) return;
@@ -207,6 +228,7 @@ function TraceExplorerPage() {
   const clearTraceUrl = useCallback((clearTraceQuery = false) => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
+    if (clearTraceQuery || url.hash.startsWith('#trace=')) url.searchParams.delete('systemKey');
     url.hash = '';
     if (clearTraceQuery) {
       url.searchParams.delete('traceId');
@@ -222,6 +244,10 @@ function TraceExplorerPage() {
     detailAbortRef.current?.abort();
     setModalVisible(false);
     setSelectedTrace(null);
+    const opener = detailOpenerRef.current;
+    setTimeout(() => {
+      if (!modalVisibleRef.current && opener?.isConnected) opener.focus();
+    }, 0);
 
     const returnContext = returnContextRef.current;
     returnContextRef.current = null;
@@ -414,7 +440,8 @@ function TraceExplorerPage() {
       </div>
 
       {/* Trace 详情 TVD 抽屉（v2.0） */}
-      <TraceDetailDrawer
+      {drawerRequested && <TraceDrawerLoadBoundary visible={modalVisible} onClose={handleCloseModal}>
+      <Suspense fallback={<TraceDrawerFallback visible={modalVisible} onClose={handleCloseModal} />}><TraceDetailDrawer
         trace={selectedTrace}
         traces={traces}
         visible={modalVisible}
@@ -423,7 +450,7 @@ function TraceExplorerPage() {
         navCanPrev={navCanPrev}
         navCanNext={navCanNext}
         onNavigateAdjacent={handleNavigateAdjacent}
-      />
+      /></Suspense></TraceDrawerLoadBoundary>}
     </div>
   );
 }

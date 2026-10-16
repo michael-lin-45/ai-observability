@@ -447,19 +447,11 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     @Test
-    void sqlModeDerivesRel018FromLlmCallSpans() {
+    void sqlModeDoesNotDeriveRel018FromLlmCallSpansWhenRawFactsAreAbsent() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         SpanRepository spans = mock(SpanRepository.class);
         Instant to = Instant.now();
         Instant from = to.minusSeconds(600);
-        Instant firstCall = from.plusSeconds(60);
-        Instant secondCall = from.plusSeconds(360);
-        when(spans.findLlmCallSamplesBetweenScoped(any(Instant.class), any(Instant.class), eq(List.of("mbank-demo"))))
-                .thenReturn(List.<Object[]>of(
-                        new Object[] { firstCall, "DomainRouter-LLM:test-model", "ERROR",
-                                "{\"error.type\":\"empty_response\",\"model.name\":\"test-model\"}", "mbank-demo" },
-                        new Object[] { secondCall, "DomainRouter-LLM:test-model", "UNSET",
-                                "{\"model.name\":\"test-model\"}", "mbank-demo" }));
         MetricsQueryService service = new MetricsQueryService(
                 mock(RedisMetricsService.class),
                 mock(MetricsAggRepository.class),
@@ -479,26 +471,17 @@ class MetricsQueryServiceGovernedQueryTest {
 
         MetricQueryResult result = service.queryGoverned(query);
 
-        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
-        assertThat(result.source()).startsWith("sql-derived:");
-        assertThat(result.points()).hasSize(2);
-        assertThat(result.points()).extracting(MetricPoint::value)
-                .containsExactly(1.0, 0.0);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+        verifyNoInteractions(spans);
     }
 
     @Test
-    void sqlModeKeepsRel018CurveWhenTheLatestLlmSampleIsStale() {
+    void sqlModeDoesNotPresentSpanDerivedRel018AsStaleRawData() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         SpanRepository spans = mock(SpanRepository.class);
         Instant to = Instant.now().minusSeconds(1_800);
         Instant from = to.minusSeconds(600);
-        Instant firstCall = from.plusSeconds(60);
-        Instant secondCall = from.plusSeconds(360);
-        when(spans.findLlmCallSamplesBetweenScoped(any(Instant.class), any(Instant.class), eq(List.of("mbank-demo"))))
-                .thenReturn(List.<Object[]>of(
-                        new Object[] { firstCall, "DomainRouter-LLM:test-model", "ERROR",
-                                "{\"error.type\":\"empty_response\"}", "mbank-demo" },
-                        new Object[] { secondCall, "DomainRouter-LLM:test-model", "UNSET", "{}", "mbank-demo" }));
         MetricsQueryService service = new MetricsQueryService(
                 mock(RedisMetricsService.class),
                 mock(MetricsAggRepository.class),
@@ -518,11 +501,9 @@ class MetricsQueryServiceGovernedQueryTest {
 
         MetricQueryResult result = service.queryGoverned(query);
 
-        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
-        assertThat(result.source()).startsWith("sql-derived:");
-        assertThat(result.points()).hasSize(2);
-        assertThat(result.points()).extracting(MetricPoint::value)
-                .containsExactly(1.0, 0.0);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+        verifyNoInteractions(spans);
     }
 
     @Test

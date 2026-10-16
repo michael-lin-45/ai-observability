@@ -17,7 +17,7 @@ import static org.mockito.Mockito.mock;
 class LlmLifecycleScopeTest {
     @Autowired SpanRepository spans;
     @Test
-    void sqlFallbackNeverUsesAnotherSystemsFailedCallsInEitherOperand() {
+    void sqlFallbackRequiresRawFactsAndNeverUsesSpansAsTheirSubstitute() {
         Instant at = Instant.now().minusSeconds(60);
         spans.saveAndFlush(span("a", "OK", at));
         spans.saveAndFlush(span("b", "ERROR", at));
@@ -31,8 +31,9 @@ class LlmLifecycleScopeTest {
         MetricQuery query = catalog.governQuery("REL-018", null, at.minusSeconds(240),
                 at.plusSeconds(60), "5m", Map.of()).withGrantedSystemKeys(List.of("a"));
 
-        assertThat(service.queryGoverned(query).points()).isNotEmpty()
-                .extracting(MetricPoint::value).containsOnly(0.0);
+        MetricQueryResult result = service.queryGoverned(query);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.queryGoverned(query.withSystemKey("b")))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }

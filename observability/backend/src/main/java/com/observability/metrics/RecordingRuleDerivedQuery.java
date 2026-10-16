@@ -19,9 +19,9 @@ import java.util.function.Function;
  */
 public final class RecordingRuleDerivedQuery {
 
-    /** Internal source keys used only by the SQL/span fallback; never exposed in the catalog API. */
-    public static final String RAW_LLM_CALL_STARTED = "__raw_llm_call_started";
-    public static final String RAW_LLM_CALL_FAILED = "__raw_llm_call_failed";
+    /** Internal source keys used only by the SQL raw-fact projection; never exposed in the catalog API. */
+    public static final String RAW_LLM_CALL_STARTED = LlmLifecycleProjection.RAW_CALL_STARTED_METRIC_ID;
+    public static final String RAW_LLM_CALL_FAILED = LlmLifecycleProjection.RAW_CALL_FAILED_METRIC_ID;
 
     static final Set<String> METRIC_IDS = Set.of(
             "AGT-002", "REL-001", "REL-005", "REL-018", "RUN-014", "RUN-024");
@@ -131,6 +131,7 @@ public final class RecordingRuleDerivedQuery {
     private MetricQueryResult rel018(
             MetricQuery target,
             Function<MetricQuery, MetricQueryResult> sources) {
+        // Span lifecycle is not a counter operand. Both signals must come from persisted source facts.
         MetricQueryResult started = sources.apply(rawSourceQuery(target, RAW_LLM_CALL_STARTED));
         MetricQueryResult failed = sources.apply(rawSourceQuery(target, RAW_LLM_CALL_FAILED));
         return ratioSeries(target, failed, started, false, true);
@@ -281,7 +282,7 @@ public final class RecordingRuleDerivedQuery {
 
     private MetricQuery rawSourceQuery(MetricQuery target, String rawMetricId) {
         return new MetricQuery(
-                rawMetricId, rawMetricId,
+                rawMetricId, LlmLifecycleProjection.canonicalNameFor(rawMetricId),
                 target.from(), target.to(), target.window(), target.tags())
                 .inheritSystemScopeFrom(target);
     }
@@ -361,6 +362,10 @@ public final class RecordingRuleDerivedQuery {
     }
 
     private static String sourceName(MetricQueryResult left, MetricQueryResult right) {
+        if ((left != null && isRawSource(left.metricId()))
+                || (right != null && isRawSource(right.metricId()))) {
+            return "sql-derived:private-raw";
+        }
         String leftId = left == null ? "?" : left.metricId();
         String rightId = right == null ? "?" : right.metricId();
         return "sql-derived:" + leftId + "," + rightId;

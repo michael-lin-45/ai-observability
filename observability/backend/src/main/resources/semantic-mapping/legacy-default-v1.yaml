@@ -1,12 +1,18 @@
 schema_version: "1.0"
 profile: legacy-default-v1
-semantic_mapping_version: "2026-09-22.1"
+semantic_mapping_version: "2026-10-15.1"
 source_namespace:
   strip_prefixes: []
   alias_groups:
     provider: [gen_ai.provider.name, gen_ai.system]
     model: [gen_ai.request.model, gen_ai.response.model]
 match_rules:
+  - source_name: llm.call.started
+    match: exact
+    metric_id: __raw_llm_call_started
+  - source_name: llm.call.failed
+    match: exact
+    metric_id: __raw_llm_call_failed
   - when_attr: ai.metric.id
     use_attr_value: true
   - source_name: llm.operation.duration

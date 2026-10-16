@@ -212,6 +212,8 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   let io;
   if (isRoot || isOverview) {
     io = tone === 'in' ? (tvd.rootIo && tvd.rootIo.in) : (tvd.rootIo && tvd.rootIo.out);
+    // A parentless native LLM may itself be the root. Do not hide its own IO when no business IO exists.
+    if (!io && span.type === 'llm') io = tone === 'in' ? span.io.in : span.io.out;
   } else {
     io = tone === 'in' ? span.io.in : span.io.out;
   }
@@ -244,6 +246,15 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
 
   return (
     <div className="tvd-sec" data-testid={`tvd-io-${tone}`}>
+      {io.valueStatus && (
+        <div className="tvd-io-note" data-testid={`tvd-io-format-${tone}`} role="status">
+          {io.valueStatus === 'PARSED'
+            ? `消息格式：${io.valueFormat} · 已解析（受治理投影）`
+            : io.valueStatus === 'UNDECLARED'
+              ? '消息格式：UNDECLARED · 来源格式未声明，沿用通用展示'
+              : `消息格式：${io.valueStatus} · 未解析，保留受治理原文`}
+        </div>
+      )}
       { (isRoot || isOverview) && (
         <div className="tvd-sect">
           {tone === 'in' ? '业务原始输入' : '业务最终输出'}

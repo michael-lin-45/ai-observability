@@ -29,6 +29,21 @@ class SpanRepositoryOpenJiuwenBusinessQueryTest {
     private static final List<String> GRANTED_SYSTEMS = List.of("openjiuwen-java");
 
     @Test
+    void persistenceDerivesCandidateFromStoredValuesAndRecomputesWhenSemanticsChange() {
+        SpanEntity business=repository.saveAndFlush(span("projection-business", "s1", "opaque", "{\"ai.span.kind\":\"RAG\"}"));
+        SpanEntity noise=repository.saveAndFlush(span("projection-noise", "s2", "scheduler", "{}"));
+        assertThat(business.getBusinessCandidateV1()).isTrue();
+        assertThat(noise.getBusinessCandidateV1()).isFalse();
+        business.setAttributes("{}"); repository.saveAndFlush(business);
+        assertThat(business.getBusinessCandidateV1()).isFalse();
+        assertThat(repository.findBusinessTraceIdsSince(Instant.EPOCH,100,GRANTED_SYSTEMS)).isEmpty();
+        noise.setOperationName("L0:now-business"); repository.saveAndFlush(noise);
+        assertThat(noise.getBusinessCandidateV1()).isTrue();
+        assertThat(repository.findBusinessTraceIdsSinceLegacy(Instant.EPOCH,100,GRANTED_SYSTEMS))
+                .containsExactly("projection-noise");
+    }
+
+    @Test
     void candidateQueriesIncludeOpenJiuwenInvokeSpansButNotUnmarkedComponents() {
         String jiuwenTraceId = "a8eb598e7dfd75e9b930742331acbe42";
         String genericTraceId = "c8eb598e7dfd75e9b930742331acbe42";

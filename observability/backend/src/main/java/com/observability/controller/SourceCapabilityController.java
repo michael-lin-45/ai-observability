@@ -1,0 +1,36 @@
+package com.observability.controller;
+
+import com.observability.dto.ApiResponse;
+import com.observability.ingest.SourceCapabilityRegistry;
+import com.observability.security.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import java.util.Map;
+import java.util.LinkedHashMap;
+
+@RestController
+@RequestMapping("/api/v1/source-capabilities")
+public class SourceCapabilityController {
+    private final SourceCapabilityRegistry registry;
+    private final SystemScopeService scopes;
+    private final com.observability.ingest.SystemDirectory directory;
+    private final com.observability.ingest.ProfileMetricDispositionView dispositions;
+    public SourceCapabilityController(SourceCapabilityRegistry registry, SystemScopeService scopes,
+            com.observability.ingest.SystemDirectory directory, com.observability.ingest.ProfileMetricDispositionView dispositions) {
+        this.registry = registry; this.scopes = scopes; this.directory = directory; this.dispositions = dispositions;
+    }
+    @GetMapping
+    @PreAuthorize("hasAnyAuthority('OBS_DASHBOARD_READ','OBS_METRICS_READ','OBS_SESSION_READ','OBS_TRACE_READ','OBS_LOG_READ','OBS_INSIGHT_READ')")
+    public ApiResponse<Map<String, Object>> list(@RequestParam(required = false) String systemKey,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        var readable = scopes.requireReadableSystems(systemKey, principal);
+        if (readable.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        Map<String,Object> body = new LinkedHashMap<>(registry.snapshot(readable));
+        java.util.Set<String> profiles = directory.systems().stream().filter(system -> readable.contains(system.systemKey()))
+                .map(com.observability.ingest.RegisteredSystem::mappingProfile).filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        body.put("metric_dispositions", dispositions.forProfiles(profiles));
+        return ApiResponse.ok(body);
+    }
+}

@@ -54,6 +54,7 @@ public class GraphRunIngestService {
                 || contentHash == null || contentHash.isBlank()) {
             throw new GraphIngestRejected(400, "GRAPH_RUN_INVALID");
         }
+        requireSafeIdentities(graphId, runId, incoming);
         if (coordinator != null) {
             coordinator.execute("run", systemKey, runId, () -> {
                 submitLocked(systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt, totalSteps, incoming);
@@ -131,9 +132,28 @@ public class GraphRunIngestService {
                     || row.nodeId() == null || row.nodeId().isBlank()) {
                 throw new GraphIngestRejected(400, "GRAPH_RUN_INVALID");
             }
+            if (GraphIdentitySafety.isUnsafeIdentifier(row.executionId())
+                    || GraphIdentitySafety.isUnsafeIdentifier(row.nodeId())
+                    || GraphIdentitySafety.isUnsafeIdentifier(row.predecessorNodeId())) {
+                throw new GraphIngestRejected(422, "GRAPH_IDENTIFIER_SENSITIVE");
+            }
             rows.add(new GraphRunMerge.ExecutionRow(
                     row.executionId(), row.nodeId(), row.predecessorNodeId(), row.index()));
         }
         return rows;
+    }
+
+    private static void requireSafeIdentities(String graphId, String runId, List<ExecutionInput> incoming) {
+        if (GraphIdentitySafety.isUnsafeIdentifier(graphId) || GraphIdentitySafety.isUnsafeIdentifier(runId)) {
+            throw new GraphIngestRejected(422, "GRAPH_IDENTIFIER_SENSITIVE");
+        }
+        if (incoming == null) return;
+        for (ExecutionInput row : incoming) {
+            if (row != null && (GraphIdentitySafety.isUnsafeIdentifier(row.executionId())
+                    || GraphIdentitySafety.isUnsafeIdentifier(row.nodeId())
+                    || GraphIdentitySafety.isUnsafeIdentifier(row.predecessorNodeId()))) {
+                throw new GraphIngestRejected(422, "GRAPH_IDENTIFIER_SENSITIVE");
+            }
+        }
     }
 }

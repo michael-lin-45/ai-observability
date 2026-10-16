@@ -9,7 +9,14 @@ public record BusinessRunVO(
         DefinitionRef definitionRef,
         boolean executionListComplete,
         List<NodeState> nodes,
-        List<EdgeState> edges) {
+        List<EdgeState> edges,
+        List<ExecutionState> executions) {
+
+    /** Compatibility for callers that only have node/edge evidence, not an execution list. */
+    public BusinessRunVO(String runId, String systemKey, DefinitionRef definitionRef,
+                         boolean executionListComplete, List<NodeState> nodes, List<EdgeState> edges) {
+        this(runId, systemKey, definitionRef, executionListComplete, nodes, edges, List.of());
+    }
 
     public record DefinitionRef(String spanId, Long revision, String contentHash) {
     }
@@ -18,5 +25,9 @@ public record BusinessRunVO(
     }
 
     public record EdgeState(String from, String to, List<String> evidenceIds, String state) {
+    }
+
+    /** Received execution identities; index is source metadata, never a sibling causal edge. */
+    public record ExecutionState(String executionId, String nodeId, String predecessorNodeId, Integer stepIndex) {
     }
 }

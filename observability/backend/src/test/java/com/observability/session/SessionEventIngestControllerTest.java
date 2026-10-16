@@ -27,7 +27,7 @@ class SessionEventIngestControllerTest {
     void setUp() {
         ingestService = mock(SessionEventIngestService.class);
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new SessionEventIngestController(ingestService))
+                .standaloneSetup(new SessionEventIngestController(ingestService, new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()))
                 .build();
     }
 

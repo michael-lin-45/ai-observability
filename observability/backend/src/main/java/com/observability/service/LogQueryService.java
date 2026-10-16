@@ -1,6 +1,10 @@
 package com.observability.service;
 
 import com.observability.dto.LogEntryVO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.ingest.IngestMaskingPolicy;
+import com.observability.ingest.ObsSystemProducerRepository;
 import com.observability.model.LogEntity;
 import com.observability.repository.LogRepository;
 import com.observability.security.SystemQueryScope;
@@ -16,6 +20,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,14 +35,18 @@ import java.util.TreeSet;
 @Service
 public class LogQueryService {
 
-    private static final List<String> USER_ID_KEYS = List.of("user.id", "user_id", "userId");
+    private static final List<String> USER_ID_KEYS = List.of("user.id", "user_id", "userId", "user.id.token");
     private static final List<String> SESSION_ID_KEYS =
             List.of("session.id", "session_id", "openjiuwen.session_id", "sessionId", "conversation_id");
 
     private final LogRepository logRepository;
+    private final ObsSystemProducerRepository producers;
+    private final ObjectMapper metadataMapper = new ObjectMapper();
+    private final IngestMaskingPolicy masking = new IngestMaskingPolicy();
 
-    public LogQueryService(LogRepository logRepository) {
+    public LogQueryService(LogRepository logRepository, ObsSystemProducerRepository producers) {
         this.logRepository = logRepository;
+        this.producers = producers;
     }
 
     /**
@@ -119,8 +128,25 @@ public class LogQueryService {
 
         Page<LogEntity> result = logRepository.findAll(specification, pageable);
 
+        // Read only safe scalar metadata. Resolve exact registered producers in one page-local
+        // batch; never use the selected system or a same-named session as an attribution oracle.
+        Map<LogEntity, JsonNode> metadata = new IdentityHashMap<>();
+        Map<LogEntity, String> candidates = new IdentityHashMap<>();
+        Set<String> candidateIds = new TreeSet<>();
+        for (LogEntity row : result.getContent()) {
+            JsonNode attrs = parseMetadata(row.getAttributes());
+            metadata.put(row, attrs);
+            Scalar explicit = scalar(attrs, List.of("producer", "obs.producer"), true);
+            String candidate = attrs == null ? null : explicit.present()
+                    ? explicit.value() : normalized(row.getServiceName());
+            candidates.put(row, candidate);
+            if (candidate != null) candidateIds.add(candidate);
+        }
+        Map<String, String> registered = new LinkedHashMap<>();
+        if (!candidateIds.isEmpty()) producers.findAllById(candidateIds)
+                .forEach(row -> registered.put(row.getProducer(), row.getSystemKey()));
         List<LogEntryVO> vos = result.getContent().stream()
-                .map(this::toVO)
+                .map(row -> toVO(row, metadata.get(row), candidates.get(row), registered))
                 .toList();
 
         if (traceIdParam != null) appliedFilters.put("traceId", traceIdParam);
@@ -185,7 +211,35 @@ public class LogQueryService {
         return "%" + escaped + "%";
     }
 
-    private LogEntryVO toVO(LogEntity entity) {
+    private JsonNode parseMetadata(String raw) {
+        if (raw == null || raw.isBlank()) return metadataMapper.createObjectNode();
+        try {
+            JsonNode value = metadataMapper.readTree(raw);
+            return value != null && value.isObject() ? value : null;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            return null; // Historical malformed JSON must not turn into a guessed identity.
+        }
+    }
+
+    private record Scalar(String value, boolean present, boolean conflict) { }
+
+    private static Scalar scalar(JsonNode attrs, List<String> keys, boolean trim) {
+        String found = null;
+        if (attrs == null) return new Scalar(null, false, false);
+        for (String key : keys) {
+            JsonNode node = attrs.get(key);
+            if (node == null || node.isNull()) continue;
+            if (!node.isValueNode()) return new Scalar(null, true, true);
+            String value = node.asText();
+            if (value.isBlank()) continue;
+            if (trim) value = value.trim();
+            if (found != null && !found.equals(value)) return new Scalar(null, true, true);
+            found = value;
+        }
+        return new Scalar(found, found != null, false);
+    }
+
+    private LogEntryVO toVO(LogEntity entity, JsonNode attrs, String candidate, Map<String, String> registered) {
         LogEntryVO vo = new LogEntryVO(
                 entity.getId(),
                 entity.getTraceId(),
@@ -196,6 +250,14 @@ public class LogQueryService {
                 entity.getTimestamp()
         );
         vo.setSystemKey(entity.getSystemKey());
+        vo.setSessionId(masking.maskText(scalar(attrs, SESSION_ID_KEYS, true).value()));
+        if (candidate != null && entity.getSystemKey() != null
+                && entity.getSystemKey().equals(registered.get(candidate))) vo.setProducer(candidate);
+        Scalar code = scalar(attrs, List.of("response.code", "response_code", "responseCode"), false);
+        vo.setResponseCode(masking.maskText(code.value()));
+        // A transport/INFO code is not a business receipt. Without an outcome profile no
+        // success/failure classification is justified, including the familiar strings 0/200.
+        vo.setResponseCodeStatus(code.conflict() ? "CONFLICT" : code.present() ? "UNKNOWN" : "NOT_PROVIDED");
         return vo;
     }
 }

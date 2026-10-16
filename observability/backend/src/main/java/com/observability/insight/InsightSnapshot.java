@@ -43,7 +43,20 @@ public record InsightSnapshot(
         List<String> appliedSystems,
         String scopeKind,
         String scopeFingerprint,
-        String authorizationVersion) {
+        String authorizationVersion,
+        List<Map<String,Object>> factEvidenceRefs,
+        String factEvidenceStatus) {
+
+    public InsightSnapshot(String snapshotId, InsightWindow window, String catalogVersion, String sourceSha256,
+                           String ruleVersion, Instant generatedAt, List<InsightMetricCoverage> coverage,
+                           Map<String,Object> dataReadiness, List<Map<String,Object>> topInsights,
+                           List<Map<String,Object>> historicalReferences, Map<String,Object> dataBacklog,
+                           Map<String,Object> tabSummaries, List<String> appliedSystems, String scopeKind,
+                           String scopeFingerprint, String authorizationVersion) {
+        this(snapshotId,window,catalogVersion,sourceSha256,ruleVersion,generatedAt,coverage,dataReadiness,
+                topInsights,historicalReferences,dataBacklog,tabSummaries,appliedSystems,scopeKind,scopeFingerprint,
+                authorizationVersion,List.of(),"NOT_CONFIGURED");
+    }
 
     public InsightSnapshot {
         coverage = List.copyOf(coverage);
@@ -53,6 +66,7 @@ public record InsightSnapshot(
         dataBacklog = Map.copyOf(dataBacklog);
         tabSummaries = Map.copyOf(tabSummaries);
         appliedSystems = List.copyOf(appliedSystems == null ? List.of() : appliedSystems);
+        factEvidenceRefs = factEvidenceRefs == null ? List.of() : factEvidenceRefs.stream().map(Map::copyOf).toList();
     }
 
     public Map<String, Object> toMap() {
@@ -102,6 +116,8 @@ public record InsightSnapshot(
         map.put("scopeKind", scopeKind);
         map.put("scopeFingerprint", scopeFingerprint);
         map.put("authorizationVersion", authorizationVersion);
+        map.put("fact_evidence_refs", factEvidenceRefs);
+        map.put("factEvidenceStatus", factEvidenceStatus);
         return map;
     }
 }

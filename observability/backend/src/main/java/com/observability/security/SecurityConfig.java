@@ -254,6 +254,7 @@ public class SecurityConfig {
                                 new AntPathRequestMatcher("/api/v1/traces", "POST"),
                                 new AntPathRequestMatcher("/api/v1/logs", "POST"),
                                 new AntPathRequestMatcher("/api/v1/sessions/events", "POST"),
+                                new AntPathRequestMatcher("/api/v1/sessions/events/batch", "POST"),
                                 new AntPathRequestMatcher("/api/v1/graph-topologies", "POST"),
                                 new AntPathRequestMatcher("/api/v1/graph-runs", "POST"))
                         .withObjectPostProcessor(new org.springframework.security.config.annotation.ObjectPostProcessor<CsrfFilter>() {
@@ -272,6 +273,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/v1/metrics", "/v1/traces", "/v1/logs",
                                 "/api/v1/metrics", "/api/v1/traces", "/api/v1/logs",
                                 "/api/v1/sessions/events",
+                                "/api/v1/sessions/events/batch",
                                 "/api/v1/graph-topologies",
                                 "/api/v1/graph-runs").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
                         .requestMatchers("/api/v1/auth/**").authenticated()
@@ -285,6 +287,10 @@ public class SecurityConfig {
                         .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
                         .requestMatchers(HttpMethod.GET, "/api/v1/traces/debug/**")
                         .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/source-capabilities")
+                            .hasAnyAuthority(PermissionCodes.OBS_DASHBOARD_READ, PermissionCodes.OBS_METRICS_READ,
+                                    PermissionCodes.OBS_SESSION_READ, PermissionCodes.OBS_TRACE_READ,
+                                    PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_INSIGHT_READ)
                         .requestMatchers(HttpMethod.GET, "/api/v1/traces", "/api/v1/traces/**")
                         .hasAuthority(PermissionCodes.OBS_TRACE_READ)
                         .requestMatchers(HttpMethod.GET, "/api/v1/logs", "/api/v1/logs/**")

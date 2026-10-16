@@ -69,6 +69,8 @@ public class TraceDetailVO {
     private Long e2eFirstMs;
     /** 图定义快照（0906 P1：Agent 随 GRAPH_RUN span 上报的 graph.definition JSON），无则前端降级执行链 */
     private String graphDefinition;
+    /** 图定义不可用的固定原因码；不含原始图身份。 */
+    private String graphDefinitionUnavailableReason;
 
     // ── 重路由 (reRoute) ──
     /** 是否发生重路由：一条 trace 内出现 >1 个 L0（领域路由）span */
@@ -171,6 +173,8 @@ public class TraceDetailVO {
     public void setBusinessRuns(List<BusinessRunVO> businessRuns) { this.businessRuns = businessRuns; }
     public String getGraphDefinition() { return graphDefinition; }
     public void setGraphDefinition(String graphDefinition) { this.graphDefinition = graphDefinition; }
+    public String getGraphDefinitionUnavailableReason() { return graphDefinitionUnavailableReason; }
+    public void setGraphDefinitionUnavailableReason(String value) { this.graphDefinitionUnavailableReason = value; }
 
     // ── 重路由 Getters/Setters ──
 

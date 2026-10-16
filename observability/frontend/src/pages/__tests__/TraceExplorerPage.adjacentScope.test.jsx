@@ -51,3 +51,12 @@ test('多系统详情中任一系统越权，即使单字段伪称crm也不得�
   await screen.findByText(/链路不存在或无权访问/);
   expect(screen.queryByText('跨页下一条')).not.toBeInTheDocument();
 });
+
+test('日志来源系统不在授权内时保留拒绝提示，不让首查列表覆盖，也不请求详情', async () => {
+  window.history.replaceState(null, '', '/trace?traceId=t0&systemKey=foreign');
+  render(<TraceExplorerPage />);
+  await waitFor(() => expect(screen.getByText(/链路不存在或无权访问/)).toBeInTheDocument());
+  expect(api.fetchTraceDetail).not.toHaveBeenCalled();
+  expect(api.fetchTraces).not.toHaveBeenCalled();
+  expect(screen.queryByText('跨页下一条')).not.toBeInTheDocument();
+});

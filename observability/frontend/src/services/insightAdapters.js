@@ -234,6 +234,8 @@ export function normalizeInsightSnapshot(payload) {
     coverage,
     dataReadiness: readiness,
     topInsights: normalizeCurrentFindings(body.topInsights),
+    factEvidenceRefs: Array.isArray(body.fact_evidence_refs) ? body.fact_evidence_refs : [],
+    factEvidenceStatus: typeof body.factEvidenceStatus === 'string' ? body.factEvidenceStatus : 'NOT_CONFIGURED',
     historicalReferences,
     dataBacklog: backlog,
     tabSummaries: body.tabSummaries && typeof body.tabSummaries === 'object' ? body.tabSummaries : {},

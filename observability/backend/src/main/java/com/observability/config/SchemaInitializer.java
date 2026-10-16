@@ -46,6 +46,9 @@ public class SchemaInitializer implements ApplicationRunner {
     @Value("${observability.demo.seed-business-events:false}")
     private boolean seedBusinessEventsEnabled;
 
+    @Value("${observability.trace.candidate-projection-enabled:true}")
+    private boolean traceCandidateProjectionEnabled = true;
+
     @Override
     public void run(ApplicationArguments args) {
         initializeSchema();
@@ -60,11 +63,39 @@ public class SchemaInitializer implements ApplicationRunner {
             log.warn("[SchemaInitializer] Schema initialization failed: errorType={}",
                     e.getClass().getSimpleName());
         }
+        if (traceCandidateProjectionEnabled) verifyTraceCandidateIndex();
         // T-B：幂等种子 5 条默认告警规则（schema 已建表，确保 table 存在后再写入）
         seedDefaultAlertRules();
         // Demo fixtures are opt-in and must never be confused with observed facts.
         if (seedBusinessEventsEnabled) {
             seedBusinessEvents();
+        }
+    }
+
+    /** Read-only startup prerequisite for the hinted query; never repair or silently fall back here. */
+    private void verifyTraceCandidateIndex() {
+        try (Connection connection = dataSource.getConnection()) {
+            String table = null;
+            try (var rows = connection.getMetaData().getTables(connection.getCatalog(), connection.getSchema(), null, null)) {
+                while (rows.next()) {
+                    if ("spans".equalsIgnoreCase(rows.getString("TABLE_NAME"))) table = rows.getString("TABLE_NAME");
+                }
+            }
+            if (table == null) throw new IllegalStateException("TRACE_CANDIDATE_INDEX_NOT_READY");
+            Map<Integer,String> columns = new java.util.TreeMap<>();
+            try (var rows = connection.getMetaData().getIndexInfo(connection.getCatalog(), connection.getSchema(), table, false, false)) {
+                while (rows.next()) {
+                    if ("idx_spans_candidate_system_time_trace".equalsIgnoreCase(rows.getString("INDEX_NAME"))) {
+                        String column = rows.getString("COLUMN_NAME");
+                        if (column != null) columns.put(rows.getInt("ORDINAL_POSITION"), column.toLowerCase(java.util.Locale.ROOT));
+                    }
+                }
+            }
+            if (!List.copyOf(columns.values()).equals(List.of("business_candidate_v1", "system_key", "start_time", "trace_id"))) {
+                throw new IllegalStateException("TRACE_CANDIDATE_INDEX_NOT_READY");
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("TRACE_CANDIDATE_INDEX_NOT_READY");
         }
     }
 

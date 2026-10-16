@@ -8,7 +8,8 @@ import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { formatMetricValue, normalizeFindingLinks } from '../services/insightAdapters';
 import { formatObservedAge } from './InsightReadinessBar';
 import { InsightFindingActions } from './InsightFindingActions';
-import { sw } from '../utils/nav';
+import { sw, openSessionReplay } from '../utils/nav';
+import { currentBasename } from '../security/permissionModel';
 
 /**
  * InsightGovernedFindings — 受治理判定区（设计 39 §4.2 / §5「智能诊断」首期显示，P2-1）。
@@ -44,6 +45,8 @@ export function InsightGovernedFindings() {
     notices,
     dataReadiness,
     topInsights,
+    factEvidenceRefs,
+    factEvidenceStatus,
     historicalReferences,
     dataBacklog,
     catalogVersion,
@@ -161,6 +164,8 @@ export function InsightGovernedFindings() {
             />
           )}
         </section>
+
+        <FactEvidence refs={factEvidenceRefs} status={factEvidenceStatus} />
 
         {/* ② 仅历史参考（I-29 ①） */}
         <section data-testid="governed-references">
@@ -287,6 +292,24 @@ function CurrentRow({ insight }) {
       {/* 结论：本行唯一的正文，给最实的字色 */}
       <div className="ix-finding__conclusion">{insight.conclusion}</div>
 
+      {insight.factEvidenceRelation === 'WINDOW_CONTEXT' && Array.isArray(insight.fact_evidence_refs) && insight.fact_evidence_refs.length > 0 && (
+        <a className="ix-finding__foot" href="#governed-fact-context" onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('governed-fact-context')?.scrollIntoView?.({ block: 'nearest' });
+        }}>关联窗口事实{insight.fact_evidence_refs.length}条（非因果，查看引用）</a>
+      )}
+
+      {insight.explanation?.status === 'MODEL_SUPPLEMENT' && (
+        <div className="ix-finding__foot" data-testid="governed-model-supplement">
+          <div>模型补充（仅供复核，不自动执行）：{insight.explanation.conclusion}</div>
+          <div>影响：{insight.explanation.impact}</div>
+          <div>建议：{insight.explanation.recommendedAction}</div>
+        </div>
+      )}
+      {insight.explanation?.status === 'RULE_ONLY' && (
+        <div className="ix-finding__foot">仅规则判定 · 模型补充未采用：{insight.explanation.reason}</div>
+      )}
+
       {insight.impact && <div className="ix-finding__line">影响：{insight.impact}</div>}
       {insight.recommendedAction && (
         <div className="ix-finding__line">建议：{insight.recommendedAction}</div>
@@ -315,6 +338,42 @@ function CurrentRow({ insight }) {
         onNavigate={sw}
       />
     </div>
+  );
+}
+
+const FACT_STATUS_TEXT = {
+  AVAILABLE: '已取得授权范围内事实元数据',
+  WAITING_SOURCE: '暂无上下文或轨迹来源，等待来源接入；不代表业务健康或事实数量为零',
+  NOT_CONFIGURED: '事实引用通道未配置',
+  NO_AUTHORIZED_SCOPE: '没有可查询的授权系统',
+  UNAVAILABLE: '事实来源查询失败，请重试；不是零事实',
+  TRUNCATED: '仅展示最近50条，引用清单已截断',
+  IDENTITY_UNAVAILABLE: '部分事实身份不可安全绑定，未生成对应下钻链接',
+};
+
+function FactEvidence({ refs, status }) {
+  const rows = Array.isArray(refs) ? refs.slice(0, 50) : [];
+  const base = currentBasename();
+  const sessionPath = `${base === '/' ? '' : base}/session`;
+  return (
+    <section id="governed-fact-context" data-testid="governed-fact-evidence" data-status={status || 'NOT_CONFIGURED'}>
+      <SectionTitle color="#1677ff" text="上下文／轨迹事实引用" />
+      <div className="ix-note">窗口上下文，不代表指标异常的因果证据；仅展示元数据，不读取会话正文。</div>
+      <div className="ix-note">{FACT_STATUS_TEXT[status] || '事实引用状态未知，不能据此作业务结论'}</div>
+      {rows.filter(ref => ref && ref.relation === 'WINDOW_CONTEXT').map((ref) => {
+        const bound = ['systemKey', 'producer', 'sessionId'].every(key => typeof ref[key] === 'string' && ref[key].trim() === ref[key] && ref[key]);
+        const params = bound ? new URLSearchParams({ sessionId: ref.sessionId, systemKey: ref.systemKey, producer: ref.producer }) : null;
+        return (
+          <div key={ref.refId} className="ix-finding__foot" data-fact-ref={ref.refId}>
+            {ref.eventType} · {ref.systemKey} / {ref.producer} · {ref.occurredAt}{' '}
+            {bound && <a href={`${sessionPath}?${params.toString()}`} onClick={(event) => {
+              event.preventDefault();
+              openSessionReplay(ref.sessionId, { systemKey: ref.systemKey, producer: ref.producer });
+            }}>查看事实会话</a>}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

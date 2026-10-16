@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -108,14 +109,106 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     public MetricQueryResult query(MetricQuery query) {
         List<String> readable=query.readableSystemKeys();
         if(readable.isEmpty()) return MetricQueryResult.empty(query,MetricDataStatus.NO_DATA,"sql-scope-denied");
+        // Preserve the former error order: reject unknown catalog IDs before any storage access.
+        boolean privateLlmOperand = LlmLifecycleProjection.isInternalMetricId(query.metricId());
+        if (privateLlmOperand) {
+            if (!LlmLifecycleProjection.canonicalNameFor(query.metricId()).equals(query.canonicalName())
+                    || query.tags().keySet().stream().anyMatch(key -> !Set.of(
+                            LlmLifecycleProjection.MODEL_TAG, LlmLifecycleProjection.ERROR_TYPE_TAG).contains(key))) {
+                return MetricQueryResult.noData(query, "sql-private-raw");
+            }
+        } else {
+            catalog.describe(query.metricId());
+        }
+        // One authorized physical read per request. Partition before aggregation so independent
+        // cumulative baselines, ratios, freshness and coverage keep their per-system semantics.
+        Duration window = parseWindow(query.window());
+        String physicalMetric = RagHitRateProjection.DERIVED_METRIC_ID.equals(query.metricId())
+                ? RagHitRateProjection.RAW_METRIC_ID : query.metricId();
+        Map<String, List<MetricFact>> bySystem = new LinkedHashMap<>();
+        for (MetricFact fact : repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                physicalMetric, readable, query.from().minus(window.multipliedBy(2)), query.to())) {
+            if (fact.getSystemKey() != null && readable.contains(fact.getSystemKey())) {
+                bySystem.computeIfAbsent(fact.getSystemKey(), ignored -> new ArrayList<>()).add(fact);
+            }
+        }
+        DecodedFacts decoded = new DecodedFacts();
+        java.util.function.Function<MetricQuery, MetricQueryResult> scopedRead = scoped -> privateLlmOperand
+                ? queryPrivateLlmLifecycle(scoped,
+                        bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of()), decoded)
+                : queryScoped(scoped,
+                        bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of()), decoded);
         if(readable.size()==1) {
-            MetricQueryResult result=queryScoped(query);
+            MetricQueryResult result=scopedRead.apply(query);
             return result.withSourceStates(Map.of(readable.get(0),result.status()));
         }
-        return ScopedMetricQueryResults.queryEachSystem(query,this::queryScoped);
+        return ScopedMetricQueryResults.queryEachSystem(query,scopedRead);
     }
 
-    private MetricQueryResult queryScoped(MetricQuery query) {
+    /** SQL-only private operand read. It is intentionally unreachable through catalog-backed public APIs. */
+    private MetricQueryResult queryPrivateLlmLifecycle(
+            MetricQuery query, List<MetricFact> prefetched, DecodedFacts decoded) {
+        String canonicalName = LlmLifecycleProjection.canonicalNameFor(query.metricId());
+        List<String> readable = query.readableSystemKeys();
+        if (canonicalName == null || readable.isEmpty()) {
+            return MetricQueryResult.noData(query, "sql-private-raw");
+        }
+        Duration window = parseWindow(query.window());
+        List<MetricFact> facts = deduplicateFacts(prefetched.stream()
+                .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
+                .filter(fact -> canonicalName.equals(fact.getCanonicalName()))
+                .filter(fact -> fact.getInstrument() == MetricInstrument.COUNTER)
+                .filter(fact -> fact.getTemporality() == MetricAggregationTemporality.DELTA
+                        || fact.getTemporality() == MetricAggregationTemporality.CUMULATIVE)
+                .filter(fact -> fact.getSource() != null && fact.getSource().startsWith("otlp-map-"))
+                .filter(fact -> LlmLifecycleProjection.projectTags(canonicalName, decoded.tags(fact))
+                        .equals(decoded.tags(fact)))
+                .filter(fact -> matches(decoded.tags(fact), query.tags()))
+                .toList(), canonicalName);
+        if (facts.isEmpty()) return MetricQueryResult.noData(query, "sql-private-raw");
+
+        Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
+        for (MetricFact fact : facts) {
+            SeriesKey key = new SeriesKey(fact.getSystemKey(), decoded.tags(fact), fact.getInstrument(),
+                    decoded.bounds(fact));
+            bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
+        }
+        List<Instant> evaluationTimes = evaluationTimes(query.from(), query.to(), window);
+        Map<SeriesKey, SeriesIndex> indexed = indexSeries(bySeries);
+        if (indexed.values().stream().anyMatch(series -> evaluationTimes.stream()
+                .anyMatch(time -> mixedCumulativeGenerations(series, time, window)))) {
+            return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-private-raw-source-cutover");
+        }
+        List<MetricPoint> points = new ArrayList<>();
+        for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
+            for (Instant evaluationTime : evaluationTimes) {
+                MetricPoint point = aggregateAt(entry.getKey(), entry.getValue(), evaluationTime, window, decoded);
+                if (point != null && point.hasObservation()) points.add(point);
+            }
+        }
+        if (points.isEmpty()) return MetricQueryResult.noData(query, "sql-private-raw");
+        points.sort(Comparator.comparing(MetricPoint::timestamp)
+                .thenComparing(point -> canonicalTags(point.tags())));
+        Instant latestObservedAt = facts.stream()
+                .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
+                .filter(fact -> hasObservingWindow(points.stream().map(MetricPoint::timestamp).toList(),
+                        fact.getWindowEnd(), window))
+                .map(MetricFact::getObservedAt)
+                .max(Comparator.naturalOrder())
+                .orElseGet(() -> points.stream().map(MetricPoint::timestamp)
+                        .max(Comparator.naturalOrder()).orElseThrow());
+        MetricFact latestFact = facts.stream().filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
+                .max(Comparator.comparing(MetricFact::getObservedAt)).orElse(null);
+        long freshness = freshnessSeconds(latestObservedAt);
+        MetricDataStatus status = latestFact != null && latestFact.getStatus() != MetricDataStatus.FRESH
+                ? latestFact.getStatus()
+                : freshness > catalog.freshnessThreshold("REL-018", freshnessThreshold).toSeconds()
+                    ? MetricDataStatus.STALE : MetricDataStatus.FRESH;
+        return new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(), points,
+                status, latestObservedAt, freshness, "sql-private-raw");
+    }
+
+    private MetricQueryResult queryScoped(MetricQuery query, List<MetricFact> prefetched, DecodedFacts decoded) {
         // Authorization before data: an unresolved grant is refused, and an empty grant short-circuits
         // without touching the database. There is no "no system key means every system" read left.
         List<String> readable = query.readableSystemKeys();
@@ -126,17 +219,14 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         MetricDataStatus directoryStatus = descriptor.directoryDataStatus();
         Duration window = parseWindow(query.window());
         if (RagHitRateProjection.DERIVED_METRIC_ID.equals(query.metricId())) {
-            return queryRagHitRate(query, readable, directoryStatus, window);
+            return queryRagHitRate(query, readable, directoryStatus, window, prefetched, decoded);
         }
-        Instant fetchFrom = query.from().minus(window.multipliedBy(2));
         Set<String> governedNames = catalog.physicalCanonicalNames(query.metricId());
-        List<MetricFact> facts = deduplicateFacts(repository
-                .findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
-                        query.metricId(), readable, fetchFrom, query.to())
+        List<MetricFact> facts = deduplicateFacts(prefetched
                 .stream()
                 .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
                 .filter(fact -> governedNames.contains(fact.getCanonicalName()))
-                .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
+                .filter(fact -> matches(decoded.tags(fact), query.tags()))
                 .toList(), query.canonicalName());
         if (facts.isEmpty()) {
             // Data-first: persisted facts stay readable after a directory downgrade so
@@ -152,8 +242,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         for (MetricFact fact : facts) {
             SeriesKey key = new SeriesKey(
                     fact.getSystemKey(),
-                    readTags(fact.getTagsJson()), fact.getInstrument(),
-                    readDoubleList(fact.getExplicitBoundsJson()));
+                    decoded.tags(fact), fact.getInstrument(),
+                    decoded.bounds(fact));
             bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
         }
 
@@ -167,7 +257,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
             SeriesIndex series = entry.getValue();
             for (Instant evaluationTime : evaluationTimes) {
-                MetricPoint point = aggregateAt(entry.getKey(), series, evaluationTime, window);
+                MetricPoint point = aggregateAt(entry.getKey(), series, evaluationTime, window, decoded);
                 if (point != null) {
                     points.add(point);
                 }
@@ -225,15 +315,14 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             MetricQuery query,
             List<String> readable,
             MetricDataStatus directoryStatus,
-            Duration window) {
-        Instant fetchFrom = query.from().minus(window.multipliedBy(2));
-        List<MetricFact> facts = deduplicateFacts(repository
-                .findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
-                        RagHitRateProjection.RAW_METRIC_ID, readable, fetchFrom, query.to())
+            Duration window,
+            List<MetricFact> prefetched,
+            DecodedFacts decoded) {
+        List<MetricFact> facts = deduplicateFacts(prefetched
                 .stream()
                 .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
                 .filter(fact -> RagHitRateProjection.RAW_CANONICAL_NAME.equals(fact.getCanonicalName()))
-                .filter(fact -> matches(readTags(fact.getTagsJson()), query.tags()))
+                .filter(fact -> matches(decoded.tags(fact), query.tags()))
                 .toList(), RagHitRateProjection.RAW_CANONICAL_NAME);
         if (facts.isEmpty()) {
             return directoryStatus == null
@@ -245,8 +334,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         for (MetricFact fact : facts) {
             SeriesKey key = new SeriesKey(
                     fact.getSystemKey(),
-                    readTags(fact.getTagsJson()), fact.getInstrument(),
-                    readDoubleList(fact.getExplicitBoundsJson()));
+                    decoded.tags(fact), fact.getInstrument(),
+                    decoded.bounds(fact));
             bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
         }
 
@@ -261,7 +350,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             double totalCount = 0d;
             double hitSum = 0d;
             for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
-                MetricPoint raw = aggregateAt(entry.getKey(), entry.getValue(), evaluationTime, window);
+                MetricPoint raw = aggregateAt(entry.getKey(), entry.getValue(), evaluationTime, window, decoded);
                 if (raw == null || raw.count() == null || raw.sum() == null
                         || !Double.isFinite(raw.count()) || !Double.isFinite(raw.sum())
                         || raw.count() <= 0d || raw.sum() < 0d || raw.sum() > raw.count()) {
@@ -311,7 +400,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             SeriesKey key,
             SeriesIndex series,
             Instant evaluationTime,
-            Duration window) {
+            Duration window,
+            DecodedFacts decoded) {
         Instant windowStart = evaluationTime.minus(window);
         List<MetricFact> selected = new ArrayList<>();
         int lower = upperBound(series.ends, windowStart);
@@ -343,7 +433,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 continue;
             }
             if (current.getTemporality() == MetricAggregationTemporality.DELTA) {
-                aggregate.addRaw(current, readLongList(current.getBucketCountsJson()));
+                aggregate.addRaw(current, decoded.buckets(current));
             } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
                 if (previous == null && current.getWindowStart().isBefore(windowStart)) {
                     previousBySource.put(identity, current);
@@ -351,8 +441,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 }
                 aggregate.addCumulativeDelta(
                         previous, current,
-                        previous == null ? List.of() : readLongList(previous.getBucketCountsJson()),
-                        readLongList(current.getBucketCountsJson()));
+                        previous == null ? List.of() : decoded.buckets(previous),
+                        decoded.buckets(current));
             }
             previousBySource.put(identity, current);
         }
@@ -361,6 +451,22 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     private MetricQueryResult noData(MetricQuery query) {
         return MetricQueryResult.noData(query, "sql");
+    }
+
+    /** Owned only by a single query; neither entities nor decoded values survive into another request. */
+    private final class DecodedFacts {
+        private final Map<MetricFact, Map<String, String>> tags = new IdentityHashMap<>();
+        private final Map<MetricFact, List<Double>> bounds = new IdentityHashMap<>();
+        private final Map<MetricFact, List<Long>> buckets = new IdentityHashMap<>();
+        Map<String, String> tags(MetricFact fact) {
+            return tags.computeIfAbsent(fact, row -> readTags(row.getTagsJson()));
+        }
+        List<Double> bounds(MetricFact fact) {
+            return bounds.computeIfAbsent(fact, row -> readDoubleList(row.getExplicitBoundsJson()));
+        }
+        List<Long> buckets(MetricFact fact) {
+            return buckets.computeIfAbsent(fact, row -> readLongList(row.getBucketCountsJson()));
+        }
     }
 
     private static String sourceSeriesIdentity(MetricFact fact) {

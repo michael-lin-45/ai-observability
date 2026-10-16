@@ -14,8 +14,24 @@ public class LogEntryVO {
     private String message;
     private Instant timestamp;
     private String systemKey;
+    private String sessionId;
+    private String producer;
+    private String responseCode;
+    private String responseCodeStatus;
+
+    public String getSessionId() { return sessionId; }
+    public void setSessionId(String value) { sessionId = value; }
+    public String getProducer() { return producer; }
+    public void setProducer(String value) { producer = value; }
+    public String getResponseCode() { return responseCode; }
+    public void setResponseCode(String value) { responseCode = value; }
+    public String getResponseCodeStatus() { return responseCodeStatus; }
+    public void setResponseCodeStatus(String value) { responseCodeStatus = value; }
 
     public String getSystemKey() { return systemKey; }
+    /** Same authorized identity, additive wire alias only. */
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "system_key", access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getSystemKeyWire() { return systemKey; }
 
     public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
 

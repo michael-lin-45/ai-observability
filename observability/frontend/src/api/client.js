@@ -73,7 +73,7 @@ function isBusinessQuery(config = {}) {
       || /^\/metrics\/(query|clock-skew-rejections)(\/|$)/.test(path)
       || /^\/ai\//.test(path)
       || /^\/(invocations|tool-stats|conversion-funnel)(\/|$)/.test(path)
-      || /^\/(alerts\/events|business-events\/count)$/.test(path);
+      || /^\/(alerts\/events|business-events\/count|source-capabilities|admin\/metric-rejections)$/.test(path);
   }
   return path === '/metrics/query/batch' || path === '/ai/insights/v2/refresh';
 }
@@ -198,6 +198,19 @@ export function fetchTraces(params = {}) {
 /** 链路存储轻量探针 — 不触发分页、计数或 Trace VO 组装。 */
 export function fetchTraceHealth() {
   return client.get('/traces/health');
+}
+
+export function fetchSourceCapabilities({ systemKey, signal } = {}) {
+  return client.get('/source-capabilities', { params: compactQuery({ systemKey }), signal });
+}
+
+export function fetchMetricRejections({ systemKey, signal } = {}) {
+  return client.get('/admin/metric-rejections', { params: compactQuery({ systemKey }), signal });
+}
+
+/** Admin-only unattributed aggregates: deliberately not a business scope query. */
+export function fetchUnknownObservations({ signal } = {}) {
+  return client.get('/admin/unknown-observations', { signal });
 }
 
 export function fetchTraceDetail(traceId, { signal } = {}) {
