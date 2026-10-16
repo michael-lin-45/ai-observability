@@ -63,9 +63,20 @@ class BankGovernedRail(DeepAgentRail):
     def __init__(self) -> None:
         self._cfg = load_config()
         self._sink = SessionSink(self._cfg, outbox_path=self._cfg.outbox_path)
+        self._context_bridge = None
+        if self._cfg.capture_context:
+            from .context_bridge import ContextFactBridge
+            self._context_bridge = ContextFactBridge(self._sink)
 
     async def before_invoke(self, ctx: Any) -> None:
         self._on_boundary(ctx, "TURN_STARTED", "L0")
+        if self._context_bridge is not None:
+            try:
+                turn = self._sink.current_turn(ctx)
+                if turn:
+                    self._context_bridge.enter(ctx, turn, self._root_span(ctx))
+            except Exception:
+                self._sink.count_skip("context_bridge_owner_error")
 
     async def after_invoke(self, ctx: Any) -> None:
         if _is_cancelled(ctx):
@@ -75,16 +86,41 @@ class BankGovernedRail(DeepAgentRail):
         else:
             event_type = "TURN_COMPLETED"
         self._on_boundary(ctx, event_type, "L0")
+        if self._context_bridge is not None:
+            try:
+                self._context_bridge.leave(ctx)
+            except Exception:
+                self._sink.count_skip("context_bridge_owner_error")
 
     async def on_model_exception(self, ctx: Any) -> None:
         # A model attempt can recover. Only the outer invoke owns a durable
         # terminal event, and the inner context need not carry its turn id.
         self._sink.count_skip("model_attempt_not_terminal")
+        if self._context_bridge is not None:
+            self._context_bridge.clear_model()
+
+    async def before_model_call(self, ctx: Any) -> None:
+        if self._context_bridge is not None:
+            try:
+                self._context_bridge.bind_model(ctx)
+            except Exception:
+                self._sink.count_skip("context_model_owner_error")
+
+    async def after_model_call(self, ctx: Any) -> None:
+        if self._context_bridge is not None:
+            self._context_bridge.clear_model()
 
     async def before_task_iteration(self, ctx: Any) -> None:
         span = self._root_span(ctx)
         if span is not None:
             self._safe_set(span, {"agent.layer": "L0"})
+
+    async def after_tool_call(self, ctx: Any) -> None:
+        if self._context_bridge is not None:
+            try:
+                self._context_bridge.record_tool(ctx)
+            except Exception:
+                self._sink.count_skip("trajectory_hook_error")
 
     def _on_boundary(self, ctx: Any, event_type: str, layer: str) -> None:
         try:

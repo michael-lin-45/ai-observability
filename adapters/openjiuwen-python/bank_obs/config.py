@@ -28,6 +28,7 @@ class BankObsConfig:
     ingest_token: str
     producer: str
     outbox_path: str
+    capture_context: bool = False
 
     @property
     def telemetry_ready(self) -> bool:
@@ -52,6 +53,7 @@ def load_config() -> BankObsConfig:
         ingest_url=os.environ.get("BANK_OBS_INGEST_URL", "http://127.0.0.1:9090").rstrip("/"),
         ingest_token=os.environ.get("BANK_OBS_INGEST_TOKEN", ""),
         producer=os.environ.get("BANK_OBS_PRODUCER", "jiuwenswarm-mobile-bank-agent"),
+        capture_context=_flag("BANK_OBS_CAPTURE_CONTEXT", "false"),
         outbox_path=str(
             Path(
                 os.environ.get(

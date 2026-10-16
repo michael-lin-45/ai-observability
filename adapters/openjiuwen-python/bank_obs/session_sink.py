@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -42,6 +43,9 @@ _EVENT_TYPE_MAP = {
     "SESSION_STARTED": "SESSION_STARTED",
     "SESSION_COMPLETED": "SESSION_COMPLETED",
     "SESSION_CANCELLED": "SESSION_CANCELLED",
+    "CONTEXT_COMMITTED": "CONTEXT_COMMITTED",
+    "CONTEXT_COMPACTED": "CONTEXT_COMPACTED",
+    "TRAJECTORY_RECORDED": "TRAJECTORY_RECORDED",
 }
 
 _SAFE_KEYS = {
@@ -58,6 +62,9 @@ _SAFE_KEYS = {
     "business_result_code",
     "feedback_rating",
     "feedback_reason_code",
+    "context_version",
+    "caused_by_event_id",
+    "epoch",
 }
 
 _TURN_ID_CONTEXT_KEY = "bank_obs.turn_id"
@@ -439,13 +446,22 @@ def build_event(cfg: BankObsConfig, event_type: str, ctx: Any, turn_id: str | No
         "resume_of_graph_run_id": _attr(ctx, "resume_of_graph_run_id"),
         "graph_id": _attr(ctx, "graph_id"),
         "status": _status_for(mapped),
-        "payload_ref": None,
+        "payload_ref": _safe_payload_ref(ctx),
         "safe_projection": projection,
     }
     missing = [name for name in EVENT_FIELDS if name not in body]
     if missing:
         raise RuntimeError(f"session event missing fields: {missing}")
     return body
+
+
+def _safe_payload_ref(ctx: Any) -> str | None:
+    value = getattr(ctx, "payload_ref", None)
+    if not isinstance(value, str) or not value or len(value) > 128:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]+", value) or mask_text(value) != value:
+        return None
+    return value
 
 
 def _session_id(ctx: Any) -> str:

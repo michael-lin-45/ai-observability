@@ -34,10 +34,9 @@ from datetime import datetime, timezone
 from .cursor import IncrementalCursor, Window, iso
 from .feedback import project_feedback
 from .mask import BodyMasker
-from .projector import project_message
+from .projector import is_tool_node, project_message, tool_points
 from .schema_check import SCHEMA, assert_schema
 from .session_sink import DifySessionSink
-
 # Columns the messages SELECT always asks for, keyed by semantic name. Physical
 # names come from the frozen expectation table, never from a guess.
 MESSAGES_SEMANTICS = (
@@ -59,7 +58,27 @@ SESSION_STATUS = {"normal": "COMPLETED", "error": "FAILED", "stopped": "STOPPED"
 # Optional columns: used when present, never required. They deliberately live
 # *outside* SCHEMA — anything listed there becomes mandatory and would make
 # assert_schema fail on an instance that lacks it.
-MESSAGES_OPTIONAL = {"graph_run_id": ("workflow_run_id",)}
+#
+# `workflow_node_executions` 的三列同理：设计 `74 §A1.1` 只把 run_id / node_id /
+# node_type / predecessor_node_id / created_at 列为**必须**；工具族投影要用到的
+# elapsed_time / error 不在其中，所以按可选处理（D1 实测它们在 1.17.1 上确实存在）。
+OPTIONAL_COLUMNS = {
+    "graph_run_id": ("workflow_run_id",),
+    "tool_elapsed": ("elapsed_time",),
+    "tool_error": ("error",),
+}
+MESSAGES_OPTIONAL = OPTIONAL_COLUMNS  # 旧名保留，避免外部引用断裂
+
+NODE_EXECUTIONS_TABLE = "workflow_node_executions"
+
+# `workflow_node_executions` 的必须列（设计 `74 §A1.1` 冻结的 5 个语义列）。
+MESSAGES_NODE_SEMANTICS = (
+    "run_id",
+    "node_id",
+    "node_type",
+    "predecessor_node_id",
+    "created_at",
+)
 
 FEEDBACK_TABLE = "message_feedbacks"
 
@@ -175,6 +194,8 @@ class PullResult:
     limit_hit: bool = False
     cursor_state: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    # 74 §A1 的循环末段：本批次经 OTLP 推出去的台账（未接线时为空 dict）。
+    push: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -197,6 +218,7 @@ class PullResult:
             "limit_hit": self.limit_hit,
             "cursor_state": dict(self.cursor_state),
             "warnings": list(self.warnings),
+            "push": dict(self.push),
         }
 
 
@@ -238,6 +260,7 @@ class MessagePuller:
         cursor: IncrementalCursor | None = None,
         masker: BodyMasker | None = None,
         sink: DifySessionSink | None = None,
+        pusher=None,
         now_fn=None,
     ) -> None:
         self.cfg = cfg
@@ -247,6 +270,8 @@ class MessagePuller:
         )
         self.masker = masker or BodyMasker(enabled=cfg.mask_enabled)
         self.sink = sink
+        # 74 §A1 循环末段：投影完的点经 OTLP 推给 Collector。未提供则跳过（离线契约保持原状）。
+        self.pusher = pusher
         self._now = now_fn or (lambda: datetime.now(timezone.utc))
         self._schema = SchemaGate(gateway, SCHEMA.keys())
         self._seen: set[str] = set()
@@ -279,6 +304,7 @@ class MessagePuller:
             self._handle_message_row(row, resolved["messages"], result)
 
         self._pull_feedback(resolved, window, result, answer_count=len(message_rows))
+        self._pull_node_executions(resolved, window, result)
 
         if max_created is not None:
             result.advanced = self.cursor.advance(max_created)
@@ -297,6 +323,11 @@ class MessagePuller:
         result.warnings.extend(self.masker.warnings)
         if self.sink is not None:
             result.warnings.extend(self.sink.warnings)
+        # 74 §A1 循环末段：投影 → OTLP push。未接线时留空，不伪造一个"推了 0 条"。
+        if self.pusher is not None:
+            push_report = self.pusher.push(result)
+            result.push = push_report.to_dict()
+            result.warnings.extend(push_report.warnings)
         result.cursor_state = self.cursor.to_state()
         return result
 
@@ -399,3 +430,60 @@ class MessagePuller:
         result.feedback_points = list(projection.points)
         result.feedback_coverage_status = projection.coverage_status
         result.feedback_anomalies = list(projection.anomalies)
+
+    def _pull_node_executions(self, resolved, window: Window, result: PullResult) -> None:
+        """工具族投影（`73 §130` / `74 §A1.1`）：`workflow_node_executions` 的 `node_type=tool` 行。
+
+        ★ 产出的 canonical 名（`gen_ai.tool.*`）**映射不到目录 ID** —— `AGT-020/021/022`
+        实测不在 96 条目录 ⇒ 走 `UNMAPPED` 台账（LC-Q1 的预期后果，不是缺陷）。
+        拓扑侧的「实测路径」由 `topology.py` 负责，本方法只做指标投影。
+        """
+        mapping = resolved.get(NODE_EXECUTIONS_TABLE)
+        if not mapping:
+            # 该表不在冻结清单里 => schema 闸门已经拒启过了，这里只是防御。
+            return
+        columns = [mapping[semantic] for semantic in MESSAGES_NODE_SEMANTICS if semantic in mapping]
+        elapsed_key = self._schema.optional_column(NODE_EXECUTIONS_TABLE, "tool_elapsed")
+        error_key = self._schema.optional_column(NODE_EXECUTIONS_TABLE, "tool_error")
+        for optional in (elapsed_key, error_key):
+            if optional and optional not in columns:
+                columns.append(optional)
+
+        rows = self.gateway.select_rows(
+            NODE_EXECUTIONS_TABLE,
+            columns,
+            mapping["created_at"],
+            db_instant(window.start),
+            db_instant(window.end),
+            self.cfg.batch_limit,
+        )
+        node_type_key = mapping.get("node_type")
+        for row in rows:
+            if not is_tool_node(row, node_type_key):
+                continue
+            created = row.get(mapping["created_at"])
+            fp = fingerprint(NODE_EXECUTIONS_TABLE, row.get(mapping.get("node_id")), created)
+            if fp in self._seen:
+                result.duplicates.append(fp)
+                continue
+            self._seen.add(fp)
+            try:
+                projection = tool_points(
+                    row,
+                    mapping,
+                    name_key=mapping.get("node_id"),
+                    elapsed_key=elapsed_key,
+                    error_key=error_key,
+                )
+            except Exception as exc:  # noqa: BLE001 — 记录不吞（I-2）
+                result.errors.append(
+                    {
+                        "fingerprint": fp,
+                        "message_id": row.get(mapping.get("node_id")),
+                        "error": repr(exc),
+                    }
+                )
+                continue
+            result.metrics.extend(point.as_dict() for point in projection.points)
+            result.skipped.extend(projection.skipped)
+            result.facts.append(projection.facts)

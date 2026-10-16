@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -169,6 +170,85 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(point["unit"], "s")
         self.assertEqual(point["value"], 1.2)
         self.assertEqual(point["value"] * 1000, 1200)
+
+    # ── 耗时产出通道（设计 58 §A1；核查报告 §5-C）────────────────────────
+    # 上游 langchain-core 1.6.4 **不传** `duration_seconds`（全包命中 0 次），
+    # 因此 `record_duration_seconds` 此前只有测试在调，真机上 RUN-005/AGT-020
+    # 永远没有产出点。以下四条把「通道真的接上了」钉死。
+
+    def test_met16_chat_model_start_to_end_yields_duration(self):
+        """`on_chat_model_start` → `on_llm_end` 必须自算出 RUN-005 的产出点。"""
+        recorder = Recorder()
+        handler = BankCallbackHandler(recorder)
+        handler.on_chat_model_start({"kwargs": {"model_name": "gpt-test"}}, [], run_id="r1")
+        time.sleep(0.02)
+        handler.on_llm_end(_Response(None), run_id="r1")
+        durations = [p for p in recorder.points
+                     if p["name"] == "gen_ai.client.operation.duration"]
+        self.assertEqual(len(durations), 1)
+        self.assertEqual(durations[0]["unit"], "s")
+        self.assertGreater(durations[0]["value"], 0)
+        self.assertEqual(durations[0]["attributes"]["model"], "gpt-test")
+
+    def test_met17_error_path_yields_duration_without_explicit_kwarg(self):
+        """异常收口同样要出耗时（此前只有显式关键字这一条死路）。"""
+        recorder = Recorder()
+        handler = BankCallbackHandler(recorder)
+        handler.on_llm_start({"kwargs": {"model": "gpt-plain"}}, ["hi"], run_id="r2")
+        time.sleep(0.02)
+        handler.on_llm_error(TimeoutError("slow"), run_id="r2")
+        durations = [p for p in recorder.points
+                     if p["name"] == "gen_ai.client.operation.duration"]
+        self.assertEqual(len(durations), 1)
+        self.assertGreater(durations[0]["value"], 0)
+        self.assertEqual(durations[0]["attributes"]["model"], "gpt-plain")
+        operation = next(p for p in recorder.points
+                         if p["name"] == "gen_ai.client.operation.count")
+        self.assertEqual(operation["attributes"]["error.type"], "TimeoutError")
+
+    def test_met19_explicit_duration_kwarg_still_wins(self):
+        """向后兼容：显式 `duration_seconds=` 优先于自算值（test_met03 的同族保护）。"""
+        recorder = Recorder()
+        handler = BankCallbackHandler(recorder)
+        handler.on_chat_model_start({"kwargs": {"model_name": "gpt-test"}}, [], run_id="r3")
+        handler.on_llm_end(_Response(None), run_id="r3", duration_seconds=0.5)
+        durations = [p for p in recorder.points
+                     if p["name"] == "gen_ai.client.operation.duration"]
+        self.assertEqual(len(durations), 1)
+        self.assertEqual(durations[0]["value"], 0.5)
+
+    def test_met20_tool_start_to_end_records_named_duration(self):
+        """设计 58 §A1：工具族走 `on_tool_start`/`on_tool_end`，名字取自 serialized。"""
+        recorder = Recorder()
+        handler = BankCallbackHandler(recorder)
+        handler.on_tool_start({"name": "points_lookup"}, "query", run_id="t1")
+        time.sleep(0.02)
+        handler.on_tool_end("ok", run_id="t1")
+        aggregate = next(p for p in recorder.points if p["name"] == "gen_ai.tool.call.count")
+        duration = next(p for p in recorder.points if p["name"] == "gen_ai.tool.duration")
+        self.assertEqual(aggregate["attributes"]["gen_ai.tool.name"], "points_lookup")
+        self.assertEqual(duration["attributes"]["gen_ai.tool.name"], "points_lookup")
+        self.assertGreater(duration["value"], 0)
+
+    def test_neg09_no_start_means_no_duration_point(self):
+        """否定面：没有配对的 start，就**不得**产出耗时（不编造、不用 0 顶替）。"""
+        recorder = Recorder()
+        handler = BankCallbackHandler(recorder)
+        handler.on_llm_end(_Response({"input_tokens": 1, "output_tokens": 2}))
+        handler.on_llm_end(_Response(None), run_id="never-started")
+        self.assertFalse([p for p in recorder.points
+                          if p["name"] == "gen_ai.client.operation.duration"])
+        handler.on_tool_end("ok", run_id="never-started-tool")
+        self.assertFalse([p for p in recorder.points if p["name"] == "gen_ai.tool.duration"])
+
+    def test_neg10_disabled_handler_tracks_nothing(self):
+        """关闭态不得留下任何关联状态（与 test_cfg01 的 no-op 纪律同款）。"""
+        recorder = Recorder()
+        handler = BankCallbackHandler(recorder, enabled=False)
+        handler.on_chat_model_start({"kwargs": {"model_name": "gpt-test"}}, [], run_id="r9")
+        handler.on_llm_end(_Response(None), run_id="r9")
+        self.assertEqual(recorder.points, [])
+        self.assertEqual(handler._llm_starts, {})
 
     def test_met09_points_events_are_unmapped(self):
         self.assertEqual(len(EVENTS), 8)

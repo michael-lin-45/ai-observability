@@ -9,7 +9,7 @@ import re
 PHONE = re.compile(r"(?<!\d)(1[3-9]\d)\d{4}(\d{4})(?!\d)")
 NATIONAL_ID = re.compile(r"(?<![0-9Xx])(\d{3})\d{11}(\d{3}[\dXx])(?![0-9Xx])")
 BANK_CARD = re.compile(r"(?<!\d)([3-6]\d{3})\d{7,10}(\d{4})(?!\d)")
-SECRET = re.compile(r"(?i)\b(?:sk|ak)-[A-Za-z0-9_\-]{8,}\b")
+SECRET = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:sk|ak)-[A-Za-z0-9_\-]{8,}")
 
 
 def mask_text(raw: str) -> str:

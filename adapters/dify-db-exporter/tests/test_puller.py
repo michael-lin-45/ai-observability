@@ -92,7 +92,7 @@ def _cfg(**over):
     return load_config(env)
 
 
-def _puller(gateway, *, cfg=None, cursor=None, sink=None, masker=None):
+def _puller(gateway, *, cfg=None, cursor=None, sink=None, masker=None, pusher=None):
     mapping = SessionMapping()
     mapping.bind("c1", "S-biz-1")
     if sink is None:
@@ -103,6 +103,7 @@ def _puller(gateway, *, cfg=None, cursor=None, sink=None, masker=None):
         cursor=cursor or IncrementalCursor(watermark="2026-10-05T11:00:00Z", lookback_seconds=1800),
         masker=masker,
         sink=sink,
+        pusher=pusher,
         now_fn=lambda: T0,
     )
 
@@ -367,6 +368,133 @@ class FeedbackTest(unittest.TestCase):
         gateway = FakeGateway(rows={"messages": [], "message_feedbacks": rows})
         result = _puller(gateway).pull_once()
         self.assertEqual(len(result.feedback_anomalies), 1)
+
+
+class PushWiringTest(unittest.TestCase):
+    """74 §A1 循环末段：投影出来的点要经 pusher 推出去（未接线时留空，不伪造计数）。"""
+
+    def _gateway(self):
+        return FakeGateway(rows={"messages": [_message()], "message_feedbacks": []})
+
+    def test_without_a_pusher_the_report_stays_empty(self):
+        result = _puller(self._gateway()).pull_once()
+        self.assertEqual(result.push, {})
+        self.assertEqual(result.to_dict()["push"], {})
+        self.assertFalse(any("push" in w for w in result.warnings))
+
+    def test_with_a_pusher_the_projected_points_leave_with_the_source_label(self):
+        from dify_obs_exporter.otlp_push import (
+            SOURCE_LABEL,
+            SOURCE_VALUE,
+            MetricPusher,
+            RecordingPushGateway,
+        )
+
+        push_gw = RecordingPushGateway()
+        result = _puller(
+            self._gateway(), pusher=MetricPusher(_cfg(), push_gw)
+        ).pull_once()
+
+        self.assertEqual(len(push_gw.batches), 1)
+        batch = push_gw.batches[0]
+        self.assertEqual(batch["resource"][SOURCE_LABEL], SOURCE_VALUE)
+        self.assertEqual(result.push["pushed"], len(batch["points"]))
+        # 计时点按毫秒推出去，与本模块"不做单位换算"的声明一致。
+        durations = [p for p in batch["points"] if p["name"] == CANONICAL_DURATION]
+        self.assertEqual(len(durations), 1)
+        self.assertEqual(durations[0]["unit"], "ms")
+        self.assertEqual(durations[0]["attributes"][SOURCE_LABEL], SOURCE_VALUE)
+        # 缺数不伪造：非 normal 轮次根本不产 token 点，这里也不该凭空多出来。
+        self.assertTrue(all(p["value"] is not None for p in batch["points"]))
+
+    def test_a_non_normal_turn_still_pushes_request_volume_only(self):
+        from dify_obs_exporter.otlp_push import MetricPusher, RecordingPushGateway
+
+        rows = [_message(status="error")]
+        push_gw = RecordingPushGateway()
+        result = _puller(
+            FakeGateway(rows={"messages": rows, "message_feedbacks": []}),
+            pusher=MetricPusher(_cfg(), push_gw),
+        ).pull_once()
+
+        names = [p["name"] for p in push_gw.batches[0]["points"]]
+        self.assertIn("dify.request.count", names)
+        self.assertNotIn(CANONICAL_DURATION, names)
+        self.assertNotIn(CANONICAL_TOKEN_USAGE, names)
+        # 请求量 + 反馈族的 up/down/coverage（本轮 0 赞 0 踩是**真实测量值**，照推）。
+        self.assertEqual(result.push["pushed"], 4)
+        self.assertEqual(
+            sorted(n for n in names if n.startswith("dify.")),
+            [
+                "dify.feedback.rating.coverage",
+                "dify.feedback.rating.down.count",
+                "dify.feedback.rating.up.count",
+                "dify.request.count",
+            ],
+        )
+
+
+class ToolNodePullTest(unittest.TestCase):
+    """73 §130：`workflow_node_executions` 的 `node_type=tool` 行要进指标流。"""
+
+    def _node_row(self, **over):
+        row = {
+            "workflow_run_id": "run-1",
+            "node_id": "tool_node_1",
+            "node_type": "tool",
+            "predecessor_node_id": "llm_node_1",
+            "created_at": T0 - timedelta(minutes=2),
+            "elapsed_time": 0.4,
+            "error": None,
+        }
+        row.update(over)
+        return row
+
+    def _gateway(self, node_rows, *, with_optional=True):
+        tables = _full_actual_with_optional()
+        if with_optional:
+            tables["workflow_node_executions"] |= {"elapsed_time", "error"}
+        return FakeGateway(
+            tables=tables,
+            rows={
+                "messages": [],
+                "message_feedbacks": [],
+                "workflow_node_executions": node_rows,
+            },
+        )
+
+    def test_tool_rows_become_tool_points(self):
+        result = _puller(self._gateway([self._node_row()])).pull_once()
+        names = [m["name"] for m in result.metrics]
+        self.assertIn("gen_ai.tool.call.count", names)
+        self.assertIn("gen_ai.tool.duration", names)
+        duration = next(m for m in result.metrics if m["name"] == "gen_ai.tool.duration")
+        self.assertEqual(duration["value"], 0.4)
+        self.assertEqual(duration["unit"], "s")
+
+    def test_non_tool_rows_are_not_tool_metrics(self):
+        result = _puller(self._gateway([self._node_row(node_type="llm")])).pull_once()
+        self.assertFalse([m for m in result.metrics if m["name"].startswith("gen_ai.tool")])
+
+    def test_without_the_optional_columns_only_the_count_survives(self):
+        """elapsed_time / error 不在实例上时不拒启，只是没有耗时与错误点位。"""
+        result = _puller(
+            self._gateway([self._node_row()], with_optional=False)
+        ).pull_once()
+        names = [m["name"] for m in result.metrics]
+        self.assertIn("gen_ai.tool.call.count", names)
+        self.assertNotIn("gen_ai.tool.duration", names)
+        self.assertNotIn("gen_ai.tool.error.count", names)
+
+    def test_tool_points_go_out_through_the_pusher_too(self):
+        from dify_obs_exporter.otlp_push import MetricPusher, RecordingPushGateway
+
+        push_gw = RecordingPushGateway()
+        _puller(
+            self._gateway([self._node_row()]), pusher=MetricPusher(_cfg(), push_gw)
+        ).pull_once()
+        names = [p["name"] for p in push_gw.batches[0]["points"]]
+        self.assertIn("gen_ai.tool.call.count", names)
 
 
 if __name__ == "__main__":
