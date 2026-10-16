@@ -405,3 +405,26 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 - **视觉证据这一半没拿到**：`take_screenshot` 报 `NATIVE_BROWSER_VIEWPORT_UNAVAILABLE`（内嵌视图 `visible=false`，visibilityState=hidden）⇒ 只有 DOM 与网络两半证据。**因此 `FE-06` 页面腿未完成、整行仍 `NOT_RUN`**——不能拿 DOM+网络冒充"看过一眼"。
 
 **本批判定变化**：只有 FE-01、FE-07 两行转 PASS（静态判据当场满足且不涉两栈）；FE-02/03/08/09/10/11 保持 `NOT_RUN` 且各自缺什么已写明；`FE-04`/`FE-06` 保持 `NOT_RUN`。
+
+## 13. 埋点 403 根因闭合与浏览器轮三层证据（10-17 02:14-02:40，制品仍是闭包 349,001B）
+
+**一句话**：§12 那条「24 次 403」不是 CSRF、不是授权、不是 rewrite，是 **CORS 的来源校验**——平台进程只登记了观测控制台 8765 这个来源，而 Vite 的 `changeOrigin` 只重写 Host 不重写 Origin，页面自身来源被原样转发，守卫在 `permitAll` 之前就回了 403。修法只动 UI 仓的代理（去掉 origin 头），平台守卫不放宽。修完这一轮浏览器动作在平台侧三层都留下了字节：UI 埋点行、载体 span、页面 DOM。
+
+| 环节 | 实测 |
+|---|---|
+| 判据工具 | 新增 `test/observability/fe_ingest_origin_probe.py`（三条腿）+ `fe_ingest_origin_probe_contract_test.py`（**15 项**，先红后绿：模块不存在时红，实现后 15/15 绿；把「外来 Origin 也放行」这一处变异摘进守卫，合同测试立刻 **FAIL 1 条**，还原再绿） |
+| 红（02:17:51） | 腿①带页面 Origin 走 5173 代理 → **403**，响应体 `Invalid CORS request`；腿②同 URL 同身体、**不带** Origin 直连 9090 → **202 accepted**；腿③外来 Origin 直连 9090 → **403** ⇒ 写路径本身是好的，坏的只有「浏览器来源」这一层 |
+| 根因定位 | 平台进程 pid 68336 命令行实测 `-Dapp.cors.allowed-origins=http://127.0.0.1:8765,http://localhost:8765`；拼这个值的是 `scripts/observability/restart-jiuwen-manual-stack.ps1:423`，取 `$UiPort`（默认 8765，即观测控制台），手机银行 UI 的 5173 **从来不在这个清单里**。`SecurityConfig.java:248` 与 `:271` 对 `/api/v1/public/business-events` 是 csrf-ignore + permitAll，`PublicIngestGuardFilter` 只出 413/429，`.cors(withDefaults())` 用的就是那份 allow-list ⇒ 403 只可能来自来源校验 |
+| UI 侧错标 | `mobile-ai-bank-ui/vite.config.ts:24` 原注释写「同源代理规避 CORS」，**这条是错的**：`changeOrigin` 改 `Host` 不改 `Origin`。注释已改，并在 `/obs-api` 代理的 `configure` 里 `proxyReq.removeHeader('origin')` |
+| 绿（02:18:21） | 改完 Vite 自重启，探针三腿 **全 PASS、RESULT PASS**；库内回读 `business_events`：`evt-probe-cors-1017grn-a`（代理腿）、`-grn-b`（基线腿）**在库**，红那一轮代理腿的 `evt-probe-cors-1017red-a` **不在库** ⇒ 同一份身体，只差一个 Origin 头 |
+| 真实页面轮 | 会话 `scff7787a5b23`（5173 `--mode balance` → 网关 18300 → 叶子 18201）。页面按钮两次点击没发出请求（自动化落点问题），改用 DOM 层 `click()` 才发出：`POST /api/bank/chat?sessionId=scff7787a5b23` → **200 text/event-stream**，调试记录 **162 条事件**（THINK/CHUNK/COMPLETE），`status=complete`、正文 3068 字 |
+| 结构卡这一路 | `COMPLETE` 帧带 `cards=[{kind:account, source:server, title:当前账户, account.total=12,800.50, totalLabel=当前账户（CNY）}]`；DOM 里 `12,800.50` 只出现 **1 次**（`DIV.num`），而正文气泡原句「您的账户余额为 12800.5 CNY，账户名称为当前账户。」**仍在**、没被解析器吞掉 ⇒ 卡来自结构量、不是 `richParse.ts` 猜的，也不是双路重复渲染 |
+| 同轮平台侧 | span：trace `97920d818cd2ac8d32e9d161edcdd9ca`、`system_key=mobile-bank-jiuwen-java`、**4 行**：`chain.BalanceAgent` 7057ms → `tool.query_balance` 4ms、`llm.qwen3.7-flash` 6428ms、`llm.qwen3.7-flash` 594ms，状态全 OK。埋点行：`mbank_question_submit` 02:22:42.48、`mbank_answer_presented` 02:22:50.472、`mbank_turn_outcome` result=completed、`mbank_turn_client_timing` duration_ms=7991、`mbank_session_complete`，`turn_id` 全是 `t-1792174962480-gwewmw` |
+| 预检 | 全端口集（18200,18201,18202,18300,18310,18320,18330,9090）**②不通过**：18202 上 pid 73084 命令行两轮 run 目录标记都是 `20261016-214431`（10-16 21:44 起的旧批次），本轮是 `20261016-235058` ⇒ 预检抓到的是**真污染**，不是我读错端口。本轮 FE 页面腿路径 18300→18201 不经 18202，按该路径作用域重跑（18201,18300,18320,9090）**五条全过** |
+
+**这一轮仍然不签 FE-06**：§12 已经定过口径——页面腿缺的是**视觉那一半**。`take_screenshot` 这次仍是 `NATIVE_BROWSER_VIEWPORT_UNAVAILABLE`（内嵌视图 `visible=false`、visibilityState=hidden），只有 DOM 与网络不能冒充「看过一眼」。FE-06 保持 `NOT_RUN`，A1 离线对照 + 本节的结构卡 DOM/网络/平台三半都是组件与接口证据。
+
+**新暴露的两条关联缺口（不是这次修的，见合成计划 §5⑧⑨）**：
+1. 这一轮 5 条 `business_events` 的 `trace_id` **全是 NULL**。合同里就没有这个字段：`adapter/chat-gateway/gateway.py` 全文 `traceparent`/`traceId` 命中 **0**（492 行），载体 Java 侧响应对象也没有 trace 字段，`track.ts` 只在拿到 `fields.traceId` 时才写。⇒「页面动作 ↔ 这条 trace」现在只能靠时间窗和正文对齐，不能靠字段。
+2. 浏览器驱动的这一轮**没有 `session_turns` 行**：按 run tag 分组的最新行仍是 10-16 23:54 的 `q11c-entry-deleg-1`（`blank_trace=0`），02:22 这一轮一行没有。与 P-73 标过的 missing conversationId 同源。
+
