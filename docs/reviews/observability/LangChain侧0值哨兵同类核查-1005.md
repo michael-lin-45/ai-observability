@@ -174,11 +174,11 @@ duration_seconds 在整个 1.6.4 wheel 命中: 0
 
 | # | 事项 | 说明 |
 |---|---|---|
-| **A** | **裁决两侧口径**：`gen_ai.client.token.usage` 收到 0 时，过滤还是保留？ | 两侧现在相反且汇入同一链。**新增论据**：结论 2 说明 LC 侧现在**根本拿不到 token**（键名不匹配），所以"0 该不该过滤"在能拿到数据之前都是纸上问题 —— **建议先修 B，拿到真实数据再裁 A** |
+| **A** | **裁决两侧口径**：`gen_ai.client.token.usage` 收到 0 时，过滤还是保留？ | 两侧现在相反且汇入同一链。**新增论据**：结论 2 说明 LC 侧现在**根本拿不到 token**（键名不匹配），所以"0 该不该过滤"在能拿到数据之前都是纸上问题 —— **建议先修 B，拿到真实数据再裁 A**。<br>**★2026-10-11 推翻（R-91）**：主人质疑后做**四线拉通取证**，本条的前提有两处不成立 —— ①「两侧相反」是**把来源的存储表示法误当成了分析口径**（Dify 的 0 是它自己 DB 的 `server_default=0` 约定，导出器把它**翻译回「未观测」**是适配器职责）；②「汇入同一链」只对**名字→ID 的映射**成立，**值**按 `sourceSeriesKey` 各自独立序列、独立累积基线（`SqlMetricQueryAdapter:384`），且 counter 的 `increment(0) ≡ 什么都不做`。**结论：伪冲突，无需裁决**。详见 `docs/reviews/observability/四框架缺数语义拉通分析-1011.md` |
 | **B** | **修附带发现①**（键名归一）：在 `_usage()` 或 `record_usage()` 里同时接受 `prompt_tokens`/`completion_tokens`，并**按上游实际形状判**（`llm_output["token_usage"]` = 旧式；`message.usage_metadata` = 新式） | 这是**明确的缺陷修复**（恢复本来就要采的数据），不涉及语义裁决 ⇒ 可与 A 解耦、先做 |
-| **C** | **修附带发现②**：为耗时补一条真实产出通道（如 `on_llm_start`/`on_llm_end` 打点自算，或改从 span 取） | 需先定"耗时从哪来"，属设计决策。**注意**：补通道前先定 0 语义（A），否则会把新的 0 灌进同一条链 |
+| **C** | **修附带发现②**：为耗时补一条真实产出通道（如 `on_llm_start`/`on_llm_end` 打点自算，或改从 span 取） | 需先定"耗时从哪来"，属设计决策。**注意**：补通道前先定 0 语义（A），否则会把新的 0 灌进同一条链。**★2026-10-11 更新**：「耗时从哪来」**在设计里已有答案** —— `58 §A1` 第 65 行早已指定 `on_chat_model_start`→`on_llm_end` 计时（工具族同理走 `on_tool_start`→`on_tool_end`），故本条不构成新决策，**已按设计施工并真机验证**（见 §8）。0 语义担忧不成立：单调时钟不会产出 0，且 `record_duration_seconds` 本就跳过 `None` |
 | **D** | 给 §3① 补一条**否定面**测试：`usage = {"prompt_tokens": 5, "completion_tokens": 7}` ⇒ 必须**产点**，不得记 `usage_missing` | 把"有数据却被记成缺数"钉死，防止回归 |
-| **E** | **本轮不改代码**（除 D 外） | A/C 未裁决前改码，等于用一条未验证假设覆盖另一条。而 B/D 是可独立成立的缺陷修复 —— 建议**只做 B+D** |
+| **E** | **本轮不改代码**（除 D 外） | A/C 未裁决前改码，等于用一条未验证假设覆盖另一条。而 B/D 是可独立成立的缺陷修复 —— 建议**只做 B+D**。**★2026-10-11 限定**：该纪律的适用前提是「C 属未裁决」；经复核 **C 的通道在 `58 §A1` 已指定**，故 C 已按设计施工（§8）。**A（两侧 0 口径）仍未裁决，维持不改** —— 待 §8 的真机数据出来后再裁 |
 
 ---
 
@@ -249,3 +249,53 @@ NEW rule -> points=[('input', 5), ('output', 7)] | skipped=[]
 
 **边界（未变）**：本修复**不改变** `G-L1` 的 `BLOCKED`（`adapters/langchain-py/.venv` 仍空壳），
 也不产出真机证据 —— 结论 2 仍是**潜伏缺陷**的修复，其在真机生效需先解封 `G-L1`。
+
+---
+
+## 8. 落地记录（2026-10-11，实施 §5 的 C）
+
+`G-L1` 解封后（`.venv` 重建 + 按 `requirements.lock` 装齐三包），本轮实施 **C**，并顺带修掉**同一族的工具钩子缺陷**。
+
+### 8.1 改了什么
+
+| 通道 | 打点钩子（`58 §A1` 第 65 / 67 行指定） | 产出 |
+|---|---|---|
+| `RUN-005` | `on_chat_model_start` → `on_llm_end` / `on_llm_error` | `gen_ai.client.operation.duration`（秒） |
+| `AGT-020` | `on_tool_start` → `on_tool_end` / `on_tool_error` | `gen_ai.tool.duration` |
+
+实现要点（`adapters/langchain-py/bank_obs_lc/callbacks.py`）：
+
+1. **自算**：用 `time.monotonic()` 按 `run_id` 配对 start/end，结束时取差值。上游不传 `duration_seconds`，所以这是唯一通道。
+2. **显式关键字优先**：`duration_seconds=` 存在时不覆盖，保持既有调用方兼容（`test_met03` 不回归）。
+3. **不配对的 start 不产点**：拿不到 start 就**不产出**（不编造、不用 0 顶替，I-4）。
+4. **工具名**：`on_tool_start` 取 `serialized["name"]`；`on_tool_end` 则会自带 `name` 关键字。
+5. **模型名取不到就丢弃标签**：由 `Recorder._add` 丢弃该标签 —— 不编造模型名。
+6. **配对表有界**：`_PENDING_LIMIT = 1024`，回调丢失时不会无界增长。
+
+### 8.2 真机证据（不是契约测试的自证）
+
+```
+langchain_core 1.6.4 全包 'duration_seconds' 命中数 → 0
+on_chat_model_start.run_id == on_llm_end.run_id      → 是（同一 01a12a3f…）
+GenericFakeChatModel.serialized keys                 → ['id','lc','name','repr','type']（无 kwargs）
+@tool 的 on_tool_start.serialized                    → {'name': 'points_lookup', 'description': 'Look up points.'}
+on_tool_end kwargs                                   → 含 run_id 与 name='points_lookup'
+```
+
+`duration_seconds` 的 0 命中已固化为**前提守卫用例**（`test_upstream_still_never_passes_duration_seconds`）：
+上游一旦开始传该关键字，用例会红，提醒重新评审优先级，而不是静默出现两套数。
+
+### 8.3 测试
+
+| 层 | 用例 |
+|---|---|
+| 契约（`test_contracts.py`，+6） | `met16` start→end 产耗时；`met17` 异常路径产耗时；`met19` 显式关键字优先；`met20` 工具族命名耗时；`neg09` 无 start 不产点；`neg10` 关闭态不留状态 |
+| 实机（`test_live_langgraph.py`，+4） | 前提守卫；真 chat 模型驱动耗时通道；真 `@tool` 驱动工具族；真 `LLMResult` 的 usage 形状可读 |
+
+**实测**：`adapters/langchain-py/tests/` → **37 passed in 3.08s**（29 契约 + 8 实机）。
+
+### 8.4 边界
+
+- **A（两侧 0 口径）仍未裁决，本轮未改**。现在 LC 侧能拿到真实 token 了，A 可以基于真数据裁，而不是纸上推演。
+- **工具族 `AGT-020/021/022` 仍是幽灵 ID**（目录 0 命中）⇒ 即使产点也落 `UNMAPPED` 台账。Dify 侧 `workflow_node_executions` 的工具族投影**因映射目标不存在而仍不实装**。
+- 本轮标签均按 `58 §A1` 取向填写；**未新增任何目录项**（LC-Q1 不变）。

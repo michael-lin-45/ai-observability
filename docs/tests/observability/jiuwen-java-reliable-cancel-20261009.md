@@ -110,3 +110,9 @@ pwsh -NoProfile -File scripts/observability/verify-jiuwen-manual-stack.ps1 -Scen
 ```
 
 Java runner只占用自有19304/19312并结束后核身份停止；正常18766/18767/19091和19310不停止。脚本在测试中真实打开当前Java Demo页面发请求并点击平台链接，不只探活。若需手工保持Java服务另用手册，不把验收runner结束后的19304视作还在运行。
+
+## 8. 2026-10-15 Java可靠性E2E离线预检
+
+仅补测可靠性测试底座，不签原生E2E：ACK丢失代理、Java runner身份/制品守卫、事件对账合同及native reconciliation runner的5个pytest文件合计25/25通过；runtime取消/协议/查询7类测试53/53通过，extension事件/投影/限额并发6类测试45/45通过。活动取消/并行、崩溃前后和原Java UI 3个Playwright spec通过`node --check`，`verify-jiuwen-java-demo.ps1` PowerShell AST为0错误。选中三组共123/123通过，无失败/错误/跳过；精选摘要在`tmp/test/java-reliability-preflight-20261015.log`。
+
+真实E2E未运行：当前共享观测端口9090/8765由共用平台栈占用，脚本通过`manual-current.json`取得backend URL并把服务事件与OTLP送入该栈；可靠崩溃测试会实际写入Outbox/Inbox/Fact并读取Replay。为避免在未隔离的平台上制造新记录，本轮只运行本地/临时测试fixture，没有启动Java Demo、独立ACK proxy、Collector或模型，也未连接共享平台。solution完整`-am` reactor曾先被不相关的`agent-core-ext-intent-suite`格式门挡住；不改动该文件，直接对目标extension模块离线运行，45/45通过。JaCoCo有class/execution-data mismatch警告，不据此报覆盖率。原生同时并行、非流式跨会话隔离、硬进程终止后可靠事件恢复仍待隔离平台实际执行；本预检不改变此前正式账本与Java子包判定。

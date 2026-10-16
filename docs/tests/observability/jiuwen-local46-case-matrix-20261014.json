@@ -1,0 +1,431 @@
+{
+  "at": "2026-10-14T04:18:18.016Z",
+  "totals": {
+    "PASS": 164,
+    "NOT_RUN": 41,
+    "BLOCKED": 24
+  },
+  "executionReadiness": {
+    "PHASE2": 22,
+    "EXTERNAL": 18,
+    "LOCAL": 12,
+    "LOCAL_DEPENDENCY": 13
+  },
+  "scope": "LOCAL46 campaign, not all OJ/T0",
+  "rows": [
+    {
+      "caseId": "OJ-BOM-04",
+      "originalCriterionAtCampaignStart": "| OJ-BOM-04 | 校验 flavor/language/profile 组合 | Python/Java/finance/Studio 四组合唯一；错配启动失败 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "backend-final.json",
+        "native-reconciliation.json",
+        "java-reconciliation.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries",
+      "approvedScope": "User approved Python/Java real combinations plus Finance/Studio CHANNEL_NOT_BUILT rejection"
+    },
+    {
+      "caseId": "OJ-BOM-05",
+      "originalCriterionAtCampaignStart": "| OJ-BOM-05 | 上游 commit 改变但 schema hash 不变 | 兼容检查通过并记录新四元组，不伪造“完全未变” | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "bom-commit-only.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-E2E-01",
+      "originalCriterionAtCampaignStart": "| OJ-E2E-01 | Python 高码完成一条业务流 | 五页面可从 session→trace→log→metric 往返关联 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "native-reconciliation.json",
+        "native-five-pages.json",
+        "native-metric-dual-run.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-E2E-02",
+      "originalCriterionAtCampaignStart": "| OJ-E2E-02 | Java develop 完成等价业务流 | 同上，页面无需 Java 专用分支 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "java-reconciliation.json",
+        "java-five-pages.json",
+        "java-actual-logs-summary.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-E2E-04",
+      "originalCriterionAtCampaignStart": "| OJ-E2E-04 | 同时运行旧手机银行与 OpenJiuwen | 旧大屏/回放/链路/日志无退化且零串数 | P0 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "对照 Python/Java 等价输入，显式比较 canonical 字段及 provenance；旧手机银行仅按原案需求回归，不重演全部历史。"
+    },
+    {
+      "caseId": "OJ-E2E-05",
+      "originalCriterionAtCampaignStart": "| OJ-E2E-05 | 访问一期 Studio 能力 | 全部按合同显示 NOT_IMPLEMENTED/WAITING_SOURCE，原因准确 | P1 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "补对应非空页/窄屏/深链/返回/缺信号 fixture；从服务端 meta 到页面逐项验证，不只等页面加载。"
+    },
+    {
+      "caseId": "OJ-E2E-06",
+      "originalCriterionAtCampaignStart": "| OJ-E2E-06 | 浏览器窄屏/深链/返回路径 | 无横向溢出，筛选与返回来源保持，URL 含 system 身份 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "native-narrow-navigation.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-JAVA-02",
+      "originalCriterionAtCampaignStart": "| OJ-JAVA-02 | prompt/completion 含 PII | 未被源端不可逆 hash 妨碍回放；我方档④正确掩码 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "cross-language-bodies.json",
+        "java-body-900.png"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-JAVA-03",
+      "originalCriterionAtCampaignStart": "| OJ-JAVA-03 | 三套会话键 fixture | 均归一到 canonical；冲突按 IDENT-03 拒收 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "java-three-aliases.json",
+        "java-artifact-provenance.json",
+        "backend-final.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-JAVA-04",
+      "originalCriterionAtCampaignStart": "| OJ-JAVA-04 | 工作流/agent/team spans | semantic kind、父子树、瀑布均正确 | P0 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "保 .16/930 制品，按原案补三键/PII/语义/运维量负例；Java 本地 Demo 不冒称官方前端。"
+    },
+    {
+      "caseId": "OJ-JAVA-05",
+      "originalCriterionAtCampaignStart": "| OJ-JAVA-05 | Java 与 Python 等价 fixture | canonical query 关键字段等价，provenance 有差异 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "cross-language-bodies.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-JAVA-06",
+      "originalCriterionAtCampaignStart": "| OJ-JAVA-06 | 只开启 Micrometer 运维指标 | AI 指标保持 WAITING_SOURCE，不以运维量点亮 | P1 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "保 .16/930 制品，按原案补三键/PII/语义/运维量负例；Java 本地 Demo 不冒称官方前端。"
+    },
+    {
+      "caseId": "OJ-LIFE-05",
+      "originalCriterionAtCampaignStart": "| OJ-LIFE-05 | headers/query/path/body 含秘密 | 通用 terminal adapter 治理后无明文，必要传播字段仍可用 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "backend-final.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-LIFE-06",
+      "originalCriterionAtCampaignStart": "| OJ-LIFE-06 | 先失败重试后成功且存在空壳工具函数 | 失败 attempt 可见、最终会话成功；工具空壳不重复计数，指标分子分母正确 | P1 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "在隔离 H2 与自有后端补原案三信号/身份/冲突/台账/回放完整断言，真实 HTTP、库和查询联验。"
+    },
+    {
+      "caseId": "OJ-LOG-04",
+      "originalCriterionAtCampaignStart": "| OJ-LOG-04 | 日志 message/attributes 含四类 PII | 入库、查询、Redis 摘要无明文 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "log04RealRedisDatabaseAndAuthenticatedQueryContainOnlyFourTierMasks.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-LOG-05",
+      "originalCriterionAtCampaignStart": "| OJ-LOG-05 | Studio 日志页 | 显示 `WAITING_SOURCE/UPSTREAM_SIGNAL_ABSENT` | P1 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "补对应非空页/窄屏/深链/返回/缺信号 fixture；从服务端 meta 到页面逐项验证，不只等页面加载。"
+    },
+    {
+      "caseId": "OJ-METRIC-03",
+      "originalCriterionAtCampaignStart": "| OJ-METRIC-03 | `gen_ai.client.operation.duration`→RUN-005 与未映射 `jiuwenclaw.request.duration` 均给 1.2 s | RUN-005 为 1200ms 且只转换一次；Jiuwenclaw disposition 为 `WAITING_CATALOG_ID`、指标 readiness/UI 为 `WAITING_SOURCE` 且不写 metric fact；旧“Jiuwenclaw→1200ms”断言已由 `00` R-10 作废 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "metric03Key09And10SecondsConvertOnceAndUnpublishedRequestDurationStaysRejected.json",
+        "source-dispositions.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-METRIC-05",
+      "originalCriterionAtCampaignStart": "| OJ-METRIC-05 | profile 引用未发布目录 ID | 启动失败并列出 ID，不生成 0 卡 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "backend-final.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-METRIC-06",
+      "originalCriterionAtCampaignStart": "| OJ-METRIC-06 | Micrometer 运维指标与 AI 指标同批发送 | 分命名空间/目录，业务卡不混入运维量 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "metric06Java06AndAdm01OperationalMeasurementsNeverLightAiOrCreateNullCatalogIds.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-PY-01",
+      "originalCriterionAtCampaignStart": "| OJ-PY-01 | OTEL_ENABLED 缺省关闭运行探针 | 预检阻断并指出开关，不误报平台无数据 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "py01-runtime.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-PY-03",
+      "originalCriterionAtCampaignStart": "| OJ-PY-03 | 通过 import_extension 装 bank_obs | 不 fork jiuwenswarm，extension 装载与版本可审计 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "native-extension-provenance.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-PY-04",
+      "originalCriterionAtCampaignStart": "| OJ-PY-04 | 一次 agent→tool→llm→terminal 业务流 | trace/session/metric/log/fact 可按 ID 关联 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "native-tool-summary.json",
+        "native-reconciliation.json",
+        "native-metric-dual-run.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-PY-05",
+      "originalCriterionAtCampaignStart": "| OJ-PY-05 | 对方 21 指标 e2e 清单对账 | 每条对应 disposition 与入库/拒收证据 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "py05AllTwentyOneActualUpstreamInventoryNamesHaveStoredOrRejectedEvidence.json",
+        "source-dispositions.json",
+        "native-metric-dual-run.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-PY-06",
+      "originalCriterionAtCampaignStart": "| OJ-PY-06 | trajectory/context 事件启用 | 进入可靠事实，不进入高基数 metric label | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "native-tool-summary.json",
+        "native-compaction-source.json",
+        "context-metric-label-audit.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-SEC-04",
+      "originalCriterionAtCampaignStart": "| OJ-SEC-04 | 扫描配置/日志/证据产物 | 无真实 key/凭据/内网地址明文 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "../jiuwen-local46-security-20261014/manifest.json"
+      ],
+      "next": "Closed for explicit 762-file frozen delivery scope, reviewed false positives and mandatory templates; not entire historical branch"
+    },
+    {
+      "caseId": "OJ-SESSION-03",
+      "originalCriterionAtCampaignStart": "| OJ-SESSION-03 | 业务失败后 sibling retry 成功、root 成功 | 标记恢复成功，不误判终态超时 | P0 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "在隔离 H2 与自有后端补原案三信号/身份/冲突/台账/回放完整断言，真实 HTTP、库和查询联验。"
+    },
+    {
+      "caseId": "OJ-SESSION-05",
+      "originalCriterionAtCampaignStart": "| OJ-SESSION-05 | context commit→compaction→next turn | 回放可追溯因果引用与实际上下文版本 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "native-compaction-source.json",
+        "native-compaction-platform.json",
+        "platform-context-chain.png"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-SESSION-06",
+      "originalCriterionAtCampaignStart": "| OJ-SESSION-06 | 坏 payload 与正常事件同批 | 坏项隔离，正常项继续，quarantine 可查 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "session06MalformedSiblingIsQuarantinedWhileGoodItemsAndRetryContinue.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "OJ-SINK-01",
+      "originalCriterionAtCampaignStart": "| OJ-SINK-01 | external sink 全部 disabled，运行完整 trace | 零外部网络调用；本地 trace/metric/log/fact 与五页面均正常 | P0 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "保持全部external sink disabled，记录外发目标/调用为0，同时跑原生完整链及五页；不能只看配置disabled。"
+    },
+    {
+      "caseId": "OJ-TOPO-06",
+      "originalCriterionAtCampaignStart": "| OJ-TOPO-06 | 一期访问 Studio 动态路径 | 返回 `NOT_IMPLEMENTED/CHANNEL_NOT_BUILT`，非空图/非 0 | P1 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "补对应非空页/窄屏/深链/返回/缺信号 fixture；从服务端 meta 到页面逐项验证，不只等页面加载。"
+    },
+    {
+      "caseId": "TC-ADM-01",
+      "originalCriterionAtCampaignStart": "| ADM-01 | 双系统各跑一轮全场景 | 查询 `metric_fact WHERE metric_id IS NULL` | **0 行** | **P0** |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "在隔离 H2 与自有后端补原案三信号/身份/冲突/台账/回放完整断言，真实 HTTP、库和查询联验。"
+    },
+    {
+      "caseId": "TC-KEY-09",
+      "originalCriterionAtCampaignStart": "| KEY-09 | `gen_ai.client.operation.duration`（已批准映射 RUN-005）与 `jiuwenclaw.request.duration`（无批准目录 ID）各给 1.2 s 直方图 | RUN-005 样本为 **1200ms** 且只转换一次；Jiuwenclaw 样本不写入 metric fact，disposition 为 `WAITING_CATALOG_ID`、指标 readiness/UI 为 `WAITING_SOURCE`，不得借 RUN-005/REL-001 映射，也不得在大屏/详情伪造数值 | **P0** |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "metric03Key09And10SecondsConvertOnceAndUnpublishedRequestDurationStaysRejected.json",
+        "source-dispositions.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-KEY-10",
+      "originalCriterionAtCampaignStart": "| KEY-10 | 未登记落点的 `jiuwenclaw.*` 时长 | 指标 readiness/UI 保持 `WAITING_SOURCE`（其 disposition 按逐项清单，例如 `jiuwenclaw.request.duration` 为 `WAITING_CATALOG_ID`），**不得**渲染为 0 或空值（I-4） | **P0** |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "source-dispositions.json",
+        "trace-only-metrics.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-REG-01",
+      "originalCriterionAtCampaignStart": "| REG-01 | 手机银行 Demo 全流程跑通（单系统、不配任何 profile） | 与改造前表现一致；V3 对账 0 差异 | **P0** |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": [],
+      "next": "新建可控手机银行轮次或复跑现行 UI 全套，对原案作新旧比较；不清恢复历史，不默认授权真实交易。"
+    },
+    {
+      "caseId": "TC-REG-03",
+      "originalCriterionAtCampaignStart": "| REG-03 | 既有 Playwright E2E | 全绿；重点回归 Trace 详情视觉（`tvdModel.js`）与大屏 | P0 |",
+      "verdict": "NOT_RUN",
+      "selectedEvidence": ["../jiuwen-legacy-regression-20261014/regression-summary.json"],
+      "next": "18文件102范围已实跑；两子批按身份末次诊断83通过/4失败/15跳过，不是单条全绿。补真实旧Spring RAG/REL-018/Graph/可信receipt，定位Trace首屏5秒超时；保留金融终态浏览器403及隔离代理遗漏，不重置共享库。"
+    },
+    {
+      "caseId": "TC-SEC-09",
+      "originalCriterionAtCampaignStart": "| SEC-09 | 掩码可逆性/下钻能力 | 同一用户两次掩码结果稳定；身份类走哈希而非掩码，**按用户仍可筛选下钻** | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "sec09TwoDistinctUsersStayDistinctWhileRepeatedIdentityCanBeFiltered.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-SEC-10",
+      "originalCriterionAtCampaignStart": "| SEC-10 | B-1 绑定规则 | 打开 `persist-span-events=true` 时，L-c 掩码必须同时在线；否则健康检查显式告警，不得静默收事件属性 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "sec10EventsOnReportsLcMaskingRequirementAndSec11PreservesOrdinaryBodies.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-SEC-11",
+      "originalCriterionAtCampaignStart": "| **SEC-11** | **反向：删键已撤销** | 注入一条正常业务对话（不含 PII）：`gen_ai.input.messages`、`gen_ai.output.messages`、`gen_ai.tool.result`、`gen_ai.system_instructions` **均完整入库**；`config-demo.yaml` 生效配置中**不存在**正文类 `delete_key`；会话回放页可见原文 | **P0** |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "sec10EventsOnReportsLcMaskingRequirementAndSec11PreservesOrdinaryBodies.json",
+        "cross-language-bodies.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-STO-08",
+      "originalCriterionAtCampaignStart": "| STO-08 | 性能 | 1000 span/请求，掩码开启 vs 关闭 | 耗时增幅 **≤20%**；键名白名单不命中时短路生效 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "sto08-all-samples.json",
+        "backend-final.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-SYS-11",
+      "originalCriterionAtCampaignStart": "| SYS-11 | 原单系统 Spring AI 迁移前隔离备份，来源证据确认该批仅属 mbank-demo；不是多系统混合恢复共享库 | 跑 §I 迁移顺序并核身份、正文及主键守恒；另用已含多个明确系统的副本验证不覆写 | 原单系统批次全部归 mbank-demo 且无误变UNKNOWN；已有明确system/producer保持，未能可靠归属的行隔离/阻断，不猜系统 | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "migration-no-diagnostics.json",
+        "migration-with-diagnostics.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-SYS-12",
+      "originalCriterionAtCampaignStart": "| SYS-12 | 迁移脚本 | 连跑两次 | 幂等：第二次 0 报错、0 重复列/索引/约束 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "migration-no-diagnostics.json",
+        "migration-with-diagnostics.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-UI-01",
+      "originalCriterionAtCampaignStart": "| UI-01 | 新注册系统只接了 traces | 打开指标全景 | 相关卡片显示 `WAITING_SOURCE`/`NOT_IMPLEMENTED`，**不显示 0**（I-4） | **P0** |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "trace-only-metrics.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-UI-02",
+      "originalCriterionAtCampaignStart": "| UI-02 | 存在 `UNKNOWN` 数据 | 打开健康/来源状态区 | `UNKNOWN` 系统**显式列出**（不隐藏）并展示未映射 top-N | P0 |",
+      "verdict": "PASS",
+      "selectedEvidence": ["evidence/jiuwen-unknown-trace-20261014/unknown-admin.json", "evidence/jiuwen-unknown-trace-20261014/unknown-viewer.json", "evidence/jiuwen-unknown-trace-20261014/backend-final.json", "evidence/jiuwen-unknown-trace-20261014/browser-final.json"],
+      "approvedScope": "1014 user approved independent OBS_ADMIN_DIAGNOSTICS persisted summary and Top-N; UNKNOWN is not a business grant",
+      "next": "Closed for approved independent diagnostics: actual admin SQL/UI and viewer DOM/no-request/API403, fresh full1257/frontend981/browser9; not shared deployment or REG03/cold OS signoff."
+    },
+    {
+      "caseId": "TC-UI-03",
+      "originalCriterionAtCampaignStart": "| UI-03 | ADM-02 之后 | 查看未映射 top-N 卡 | 名称与计数与 `obs_metric_rejection` 一致 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "unmapped-topn.json"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-UI-04",
+      "originalCriterionAtCampaignStart": "| UI-04 | Trace 详情 | 打开治理内容长文本 | 完整展示（拆列后），换行/JSON 渲染不破版；掩码形态可见 | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": [
+        "cross-language-bodies.json",
+        "java-body-900.png"
+      ],
+      "next": "Closed under original full criterion; see report boundaries"
+    },
+    {
+      "caseId": "TC-UI-06",
+      "originalCriterionAtCampaignStart": "| UI-06 | 大屏 19 个既有 dashboard ID | 缺省系统查询 | 全局配置回落生效，19 卡表现与改造前一致（DD-13） | P1 |",
+      "verdict": "PASS",
+      "selectedEvidence": ["../jiuwen-dashboard21-final-20261014/ui06-21-id-matrix.json", "../jiuwen-dashboard21-final-20261014/run-summary.json"],
+      "approvedScope": "1014 user approved actual complete 21 unique catalog IDs; 19 was historical prose error, not a card count",
+      "next": "Closed: real validated factory configuration on owned copy, all 21 per-ID consumers in global/Python/Java scopes, prior config restored; earlier encoding false-pass invalidated."
+    }
+  ]
+}
