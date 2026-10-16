@@ -457,3 +457,17 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 
 **新一条读路径观察**：对账脚本里 `log_total_by_session_keyword=1310` 与 `log_total_unfiltered=1310` **同数**（而按 sessionId 精确过滤返回 0 行、本轮未开日志导出所以 0 行不奇怪）⇒ 日志列表的**关键字参数空转**，加了等于没加。按"参数是否空转要与无过滤基线比"的旧规矩，这条要登记（见 79 §13-P-104、计划 §5⑬），本轮不改平台读路径。
 
+## 16. GRF-07 在线实测：平台侧"超限不截断 + 按哈希全文回读"逐字节证到（10-17 03:00-03:05）
+
+`test/observability/grf07_definition_hash_readback.py`（由 `tmp/debug/grf07_live_readback.py` 提升入库）。判据是"投一份 >8192 的定义、按内容哈希取回全文并逐字节比对"，同批带一条反向控制。
+
+| 环节 | 实测 |
+|---|---|
+| 前置（归属登记） | 平台侧解析器对未注册系统直接判 `UNREGISTERED_SYSTEM`（`SystemResolver.resolveResource:63-95`），而 `GraphDefinitionArchive.persist` 在 `systemKey` 为空时**直接 return** ⇒ 不登记就根本没有归档行。为此往本仓自有库 `obs_system` 合并入一条**显式合成来源**登记 `grf07-fixture-src`（service name `grf07-fixture-service`，display_name 写明"GRF-07 合成夹具来源（非银行业务）"）。`JpaSystemDirectory.systems()` 每次 `findAll()`，**登记即时生效、不用重启平台**（这点核过代码才敢这么投） |
+| 投递 | 合成定义 **12,004 字符**（>8192），水印尾部 `GRF07TAIL<stamp>`；`POST /v1/traces`（Bearer）→ HTTP 200，响应体 `parsed:1`。**第一次是红的**：payload 写成 snake_case（`resource_spans`/`string_value`）时同样 HTTP 200 但 **`parsed:0`**——平台 DTO 是 lowerCamelCase 绑定 + `ignoreUnknown`，字段名不对就整份静默丢光（照抄 `jiwen_java_row10_cross_system_probe.py:otlp_trace` 的形状才进得去） |
+| 判据① 不截断 | `spans.attributes` 里 `ref:graph-definition:` 命中位 **102**，从 ref 里切出的 64 位 sha = `7c5f9e9b494e0965…`，与本地对整份正文算的 sha256 **完全相等** ⇒ 超限的定义正文不是被截进属性，而是换成引用 |
+| 判据② 反向控制 | 同一个 span 上另一个超限普通键（`gen_ai.prompt`，12,000 字符）在 attributes 里带 `[truncated]`，位置 **4303** ⇒ "不截断"确实是 `graph.definition` 的**特例分支**（`OtlpParserService.storedSpanAttribute:823-838`），不是全场都不截断。这条少了，判据①就是假绿 |
+| 判据③ 全文回读 | `graph_topology` 按 `graph_id` 命中 1 行：`content_hash` = 那个 sha、`length(definition_json)` = **12004**（与投进去的字符数逐字符等长）、尾部水印 `GRF07TAIL<stamp>` 在 11985 位置命中 ⇒ 全文可取回、末尾没被削 |
+
+**GRF-07 整行仍记 `NOT_RUN`，不转 PASS**：判据要的是"**真实导出**入口"，这一轮投的是我合成的 OTLP 报文，不是银行业务载体自己产出的图定义；而用例引用的导出侧常量（`GraphDefinitionRegistry.java:30`）在本仓与 ext 仓仍 0 命中（§5⑫）。所以本行的结论改写成两截：**平台侧截断/归档/回读已单独证到**（可作正向证据引用），**缺的那一腿是"载体原生图定义"这个来源本身**——与 GRF-01/05/10 挂在同一个前置上（不补造银行业务图，§14.1 A3 已定）。留库的三条合成数据（`obs_system.grf07-fixture-src`、那 1 行夹具 span、1 行 `graph_topology`）都在本节点名，不与银行业务混算。
+
