@@ -372,3 +372,12 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 **限定必须同屏写**：落地的是启动开关 `-SessionEventAgents`（入口当会话所有者、叶子显式 `enabled=false`），**代码层的单点记账没做**；直连轮 `session_turns.trace_id` 仍是 BLANK（装饰器只读 `Span.current()`，没读它已握着的 `binding.traceId()`），属禁改面，作为 `Q11` 的剩余半边继续挂。
 
 **现场（23:40）**：18200/18201 无人监听（C2 那轮不带 `-Keep`，自清理）；转账叶子 18202（pid 73084，事件关）与它的网关 18330（pid 74048）按主人要求留着；载体入口/叶子要复点 FE-06 需再跑一次 runner（`-Scenario balance -M2Repo <闭包仓库> -Keep`，记得带 `-SessionEventAgents intent-bank-router`，否则双写手又会把序号撞掉）。
+
+## 11. A1 与 A2 前置落地（10-17 01:40-02:00）
+
+**A1**：新增 `mobile-ai-bank-ui/src/lib/fe06-server-vs-parsed.test.ts`（只加测试不改组件），`npx vitest run` → **5 passed**。两腿用不同金额（结构 `12,800.50` / 正文 `328,650.00`），所以"来源取错"一定红；两条反向控制：`serverCards: []` 必须落回 parser、结构腿不得多出同 kind 卡。变异检查：临时把 `richParse.ts` 的 `if (opts.serverCards?.length)` 摘掉 → 红 2 条，`git checkout --` 还原后该文件 `dirty=0`。
+
+**A2 预检**：`test/observability/jiuwen_carrier_preflight.py`（先写红合同测试再实现，18 项全绿；变异检查抓出"⑤ 空清单守卫无覆盖"这条空档并补上，四个采集坑记进 §13-P-98）。
+真机三条路径（载体 `20261016-235058`，入口 pid 64700 / 余额叶子 pid 31168）：委托模式 exit **0**（五条全过，四枚字节 349001/11791/48408/133853 与哈希相符）；假批次 exit **1** 并点名"端口 18200 的进程属于旧批次 ⇒ 委托会串到旧叶子"；直连形状（`--mode direct --leaf-chain chain.BalanceAgent`）exit **0** ⇒ 直连轮不会被误判成"没委托"。
+
+**§14.1 的制品基准从一枚扩到四枚**（`sha256sum` 实测）。**仍未做**：A2 的 11 条 FE 浏览器腿（含 FE-06 页面消费）、A3 的 GRF-03/06/09 夹具与 SEC-04/05 负例；`FE-06` 整行保持 `NOT_RUN`。
