@@ -241,6 +241,12 @@ Q10 要重算（**当时不要 install**）、Q11 走会话所有者单点记账
 
 **浏览器这一腿打到了（10-16 15:55，我自己用浏览器工具跑的，不等主人点击）**：前端 5173 → 网关 18300 → 叶子 18201，会话 `sdd8e31d07980`，输入「查我的余额」，页面先出正文「当前账户余额为 12800.5 CNY。」再渲染出 **server 卡**「当前账户（CNY）／12,800.50／数据来源：账户综合查询」，调试面板 `CHUNK×5 · COMPLETE×1 · 1466 字 · 已完成`；同一只网关对同一句的回包（会话 `fe06-probe-1`，301 帧、16.1s）里 `COMPLETE` 带 `cards=[{kind:account, source:server, account.total=12,800.50}]` ⇒ 卡来自结构量，不是 `richParse.ts` 从措辞猜的。截图 `evidence/jiuwen-fe06-server-card-20261016/fe06-balance-card.png`。`FE-06` 判据的第二腿（同文本、**无** cards ⇒ 必须走文本解析、两路互斥）仍未跑，要一次上游不给结构的轮次（转账回执那类）⇒ 本条**保持 NOT_RUN**，不自行签收。
 
+**FE-06 的第二腿也打到了（10-16 16:11-16:16，转账场景：前端 5174 → 网关 18301 → 叶子 18202，会话 `s5098cfcd5dad`）**：三轮都是浏览器里真人报文 —— ①「我想转账」得 `INTERRUPTED`（`ask_user`），**网关这一轮没发 cards**，页面却渲染出表单卡「填写转账金额／¥500 ¥1,000 ¥5,000 ¥10,000／确认转账」⇒ 没有 server 卡时走文本解析这条路成立；②「转给张三100元」得 `INTERRUPTED`（`execute_transfer` 的确认「请确认是否向张三转账100元。」），选项解析不出来时前端**没有假装有选项**，改出「直接在下方输入框回复即可」的追问卡；③「取消」得 `CHUNK×5 → COMPLETE×1`，正文「好的，您的转账操作已取消。…」。⇒ `FE-06` 的两腿（有 cards 用结构 / 无 cards 走解析）现在都有浏览器实测证据；但**同一句文本两路对比的自动化对照腿还没做** ⇒ 本行仍不自签，保持 `NOT_RUN`。
+
+**`P-79` 要的"取消真信号"量完了，结论写进详设新行 `§13-P-92`**：本载体事件词表实测三种（`TURN_COMPLETED` 377 / `SESSION_CANCELLED` 4 / `TURN_FAILED` 4），那 4 条 `SESSION_CANCELLED` 全是我方探针断流造成的；「取消」那一轮落 `COMPLETED`，取消含义只在 `output_summary` 话术里 ⇒ **业务级取消真信号仍不存在**，`SCT-05`/`SCT-06` 维持 FAIL（换基线后的新证据）。另记一条：`ask_user`/确认两轮在事件层没有 `output_summary`、也没有等待态事件，回放看不出"这轮在等人回答"。
+
+**叶子直连这一路一条 span 都没出（详设新增 `§13-P-91`）**：同一会话三轮的 `trace_id` 在轮次表和事件表里都是空的，`attributes` 含该 sessionId 的 span 数到 0 行（两次全表扫 15.6s / 28.9s），16:11:30–16:16:30 窗口内三个载体服务 0 span。日志逐行对上根因：叶子每次 `Orchestrator streamQuery START conversationId=...` 后紧跟一行 `WARN OtelRailBinding - otel trajectory disabled for request: missing conversationId`（转账叶子 3/3 命中；余额叶子 15:32 那轮 7 次 streamQuery 命中 2 次，命中的正是被我网关直连的那两会话，入口委托的 5 次 0 命中）。今天入口委托的那四轮（`live-cards-1016f`、`curl-probe-3`、`probe-direct-1`、`bank-20261016-160402`）`trace_id` 全有值（根 `chain.IntentBankRouter` + 子 `tool.a2a_delegate` + 子 `llm.qwen3.7-flash`）。历史对照：父为空的 `chain.BalanceAgent` 历史 178 条、最后一条 2026-10-15 21:18:09，10-16 全天 0 条 ⇒ 叶子自己出根 span 这件事在两个日期之间停了，按回归处理。`OtelRailBinding` 在本批禁改清单里且对方工作区仍有未提交改动，所以只记不动；它同时抽掉 `Q11` 的一半前提（"叶子轨迹按 sessionId 另挂"要先能挂上轨迹）。
+
 **Q10 的 install 闸门仍没开**：`agent-solution@dev-jiuwen` 还有 27 个未提交修改 + 10 个未跟踪文件，
 其中 `OtelRailBinding`（+61/−2）、装饰器 `OtelJiuwenCoreAgentHandler`（+112/−19）、`SessionFilteredAgentRail`（+67/−7）
 正是被禁止改动的三个文件；现在 install 会把对方 WIP 烤进 m2，"靶子换成我方已提交闭包的字节数"就不成立了。
