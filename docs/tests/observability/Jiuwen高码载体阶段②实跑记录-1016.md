@@ -418,7 +418,7 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 | UI 侧错标 | `mobile-ai-bank-ui/vite.config.ts:24` 原注释写「同源代理规避 CORS」，**这条是错的**：`changeOrigin` 改 `Host` 不改 `Origin`。注释已改，并在 `/obs-api` 代理的 `configure` 里 `proxyReq.removeHeader('origin')` |
 | 绿（02:18:21） | 改完 Vite 自重启，探针三腿 **全 PASS、RESULT PASS**；库内回读 `business_events`：`evt-probe-cors-1017grn-a`（代理腿）、`-grn-b`（基线腿）**在库**，红那一轮代理腿的 `evt-probe-cors-1017red-a` **不在库** ⇒ 同一份身体，只差一个 Origin 头 |
 | 真实页面轮 | 会话 `scff7787a5b23`（5173 `--mode balance` → 网关 18300 → 叶子 18201）。页面按钮两次点击没发出请求（自动化落点问题），改用 DOM 层 `click()` 才发出：`POST /api/bank/chat?sessionId=scff7787a5b23` → **200 text/event-stream**，调试记录 **162 条事件**（THINK/CHUNK/COMPLETE），`status=complete`、正文 3068 字 |
-| 结构卡这一路 | `COMPLETE` 帧带 `cards=[{kind:account, source:server, title:当前账户, account.total=12,800.50, totalLabel=当前账户（CNY）}]`；DOM 里 `12,800.50` 只出现 **1 次**（`DIV.num`），而正文气泡原句「您的账户余额为 12800.5 CNY，账户名称为当前账户。」**仍在**、没被解析器吞掉 ⇒ 卡来自结构量、不是 `richParse.ts` 猜的，也不是双路重复渲染 |
+| 结构卡这一路 | `COMPLETE` 帧带 `cards=[{kind:account, source:server, title:当前账户, account.total=12,800.50, totalLabel=当前账户（CNY）}]`；DOM 里 `div.num` 金额节点**只有 1 个**（`12,800.50`）⇒ 不是双路重复渲染；`COMPLETE` 帧的 `cards[].source` 就是 `server`、字段值即卡面值 ⇒ 卡来自结构量，不是 `richParse.ts` 猜的。（10-17 03:05 更正：原先据此写的"正文原句仍在"不作判据，第二轮正文形态不同，见 §15） |
 | 同轮平台侧 | span：trace `97920d818cd2ac8d32e9d161edcdd9ca`、`system_key=mobile-bank-jiuwen-java`、**4 行**：`chain.BalanceAgent` 7057ms → `tool.query_balance` 4ms、`llm.qwen3.7-flash` 6428ms、`llm.qwen3.7-flash` 594ms，状态全 OK。埋点行：`mbank_question_submit` 02:22:42.48、`mbank_answer_presented` 02:22:50.472、`mbank_turn_outcome` result=completed、`mbank_turn_client_timing` duration_ms=7991、`mbank_session_complete`，`turn_id` 全是 `t-1792174962480-gwewmw` |
 | 预检 | 全端口集（18200,18201,18202,18300,18310,18320,18330,9090）**②不通过**：18202 上 pid 73084 命令行两轮 run 目录标记都是 `20261016-214431`（10-16 21:44 起的旧批次），本轮是 `20261016-235058` ⇒ 预检抓到的是**真污染**，不是我读错端口。本轮 FE 页面腿路径 18300→18201 不经 18202，按该路径作用域重跑（18201,18300,18320,9090）**五条全过** |
 
@@ -439,4 +439,21 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 | 导出侧截断常量 | 用例引用的 `GraphDefinitionRegistry.java:30` / `MAX_DEFINITION_CHARS = 8192`：本仓 `grep -rn MAX_DEFINITION_CHARS --include=*.java` **0 命中**，`find` 全仓 `GraphDefinitionRegistry.java` **0 命中**；ext 仓 `agent-solution/common/agent-runtime-ext-java` 同样 **0 命中** | **出处存疑**：这条"实测常量 8192"现在指不到具体文件，不能当已证前提 |
 
 **GRF-07 仍 `NOT_RUN`**，但原因换了：不再是"读侧实现可能缺失"，而是**导出侧那个 8192 截断点在这两个仓里找不到**，"完整导出"这一半没有可核来源。按裁定"缺失不补造、不临时补生产实现"，本行不计入 A 段完成分子；下一步要么在真正承载导出的那个仓（openjiuwen core 或参照 demo）里定位到这个常量并复核，要么把用例里的引用改成能指到的文件行号。**读侧两条已核到，可作正向证据使用。**
+
+## 15. 单一 run tag 整批重启后的复跑，以及对 §13 一处措辞的更正（10-17 02:44-03:05）
+
+主人授权对所有服务启停。为消掉 §13 预检抓到的混批，把三只载体全停、按 `-Scenario both` 重起一批。
+
+| 环节 | 实测 |
+|---|---|
+| 停前对命令行 | pid 64700=`intent-agent-runtime`、31168=`balance-agent-runtime` 都是 `20261016-235058`；73084=`transfer-agent-runtime` 是旧批次 `20261016-214431` ⇒ 与预检②一致，不是脚本误报。三个 svc 名逐个对上才 `Stop-Process`，停后 18200/18201/18202 全 `free=True` |
+| 新批次 | `20261017-024505`，入口 pid 32688/18200、余额 38240/18201、转账 16296/18202；`-ModelName qwen3.7-flash -WaitCatalogSec 90 -ExpectMatchable 4 -Keep -RerankerPort 18198 -M2Repo 闭包仓库 -SessionEventAgents intent-bank-router`；日志头打出「已用 m2 当前制品顶掉内嵌旧副本 agent-service-adapters-agentcore-ext **360271→349001B**、intent-suite **132994→133853B**」，目录闸 matchableIntents=5，入口轮 HTTP 200 / 170,203B |
+| 预检（全集） | 端口 18200,18201,18202,18300,18310,18320,18330,9090 **五条全过**，②独占本轮 run 目录 ⇒ §13 那条混批条件已消掉 |
+| 委托轮在线判据 | 网关 18310→入口，会话 `single-batch-deleg-1`：33 条事件（THINK×27→CHUNK×6→COMPLETE）、墙钟 10.0s、首帧 0.69s、不可解析 0 条；`COMPLETE` 带 `source=server` 的 account 卡 `12,800.50`；**8 条全 PASS**（含"逐字增量帧不带卡"与"正文关键词只出现一次"两条反向） |
+| 平台对账 | 同一会话 `jiwen_java_carrier_reconciliation.py --model-name qwen3.7-flash` **5/5 PASS**：trace 行 3、session 行 **1**（入口单点记账生效）、systemKey 全是 `mobile-bank-jiuwen-java`、业务 span 名 `chain.IntentBankRouter`/`tool.a2a_delegate`/`chain.BalanceAgent`/`tool.query_balance`/`llm.qwen3.7-flash`、LLM span 名与 modelName 对齐 |
+| 浏览器第二轮 | 会话 `s4f96f74cf2da`（5173 `--mode balance` → 18300 → 18201）：`div.num` 里金额节点 **恰好 1 个** `12,800.50`；`COMPLETE` 帧 `cards=[{kind:account, source:server, total:12,800.50}]`；平台侧该会话 **4 行 span / 1 条 trace**（02:51:00.526 起）+ **10 行 `business_events`**（含 question_submit、answer_presented、turn_outcome、turn_client_timing、session_complete，turn_id `t-1792176660321-dwl8rg`），**trace_id 仍全 NULL（第 2 个样本，§5⑨ 成立）** |
+
+**对 §13 一处措辞的更正**：§13 写「正文气泡原句『您的账户余额为 12800.5 CNY…』仍在、没被解析器吞掉 ⇒ 卡来自结构量」。第二轮正文实测是「您的当前账户余额为 **12,800.50** CNY。」（带千分位），与第一轮形态不同，**所以"正文是否保留原句"不能当页面侧的结构卡判据**（模型话术本身两次不同，无法据此区分来源）。页面侧站得住的判据换成两条：`div.num` 金额节点数为 1（无双卡），以及 `COMPLETE` 帧里 `cards[].source='server'` 的字段值就是卡面显示值。两路互斥与优先级由 A1 的 vitest 在生产入口 `splitContentAndCards` 上证，不在页面上猜。
+
+**新一条读路径观察**：对账脚本里 `log_total_by_session_keyword=1310` 与 `log_total_unfiltered=1310` **同数**（而按 sessionId 精确过滤返回 0 行、本轮未开日志导出所以 0 行不奇怪）⇒ 日志列表的**关键字参数空转**，加了等于没加。按"参数是否空转要与无过滤基线比"的旧规矩，这条要登记（见 79 §13-P-104、计划 §5⑬），本轮不改平台读路径。
 
