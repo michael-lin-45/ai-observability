@@ -19,7 +19,7 @@ python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py \
 
 ## 0. 结论先说
 
-**阶段② 的"事件契约 + 卡片直发"已做完并验到**真载体在线**那一层，只剩浏览器渲染没做。**
+**阶段② 的"事件契约 + 卡片直发"已做完并验到**真载体在线**那一层；浏览器那两条腿（有 cards 用结构、无 cards 走解析）也都在 10-16 下午真点过了 —— `FE-06` 还挂 `NOT_RUN`，缺的是"同一句两路对比"的自动化对照腿，不是没人看。**
 本轮另两件事：给上游 FEAT-020 的**多候选消歧**补了适配层合同（`EVT-05` 真机腿仍等 demo 子树升级，见 §5.1），并把自己写过的一条**假绿流式判据**纠掉（见 §5.2）。
 
 | 验证层次 | 输入 | 本轮状态 | 说明 |
@@ -28,7 +28,8 @@ python -X utf8 test/observability/jiuwen_gateway_live_cards_check.py \
 | 纯函数翻译规则（**真上游录制件**） | 载体两轮的原始 SSE 块 | **PASS**（6 组，退出码 0） | 本轮新增。含反控制：删掉结构源必须不出卡 |
 | HTTP 腿（真 socket） | 同一份录制件 | **PASS**（5 组，退出码 0） | 本轮新增。含真流式判据 + 缓冲版变异检查 |
 | **真载体 + 网关在线**（真 SSE 一把） | 跑着的 18200（入口）+ 18201（叶子） | **PASS**（当场七条全过；固化成 `jiuwen_gateway_live_cards_check.py` 八条后对同一份捕获件复核 **8/8 PASS**、反向自证 FAIL 2 条，见 §4.1） | 会话 `live-cards-1016`：52 条事件（THINK 45 + CHUNK 7）、首帧 0.83s、`COMPLETE` 带 `source=server` 的 `account` 卡（`12,800.50`）、正文只一遍、`[DONE]` 收尾；平台对账 **4/4 PASS**。**归属限定**：runner 报"已用 m2 当前制品顶掉内嵌旧副本 `agent-service-adapters-agentcore-ext` 360271→**370376B**、`agent-core-ext-intent-suite` 132994→**133853B**" ⇒ 这轮真机跑在并行会话的 m2 制品上（同 `P-73`/`P-85`），数字不签到我方提交闭包上 |
-| **业务前端浏览器渲染** | `mobile-ai-bank-ui` | **未做** | `FE-06` 页面渲染腿、`FE-04` 徽标、第 14 行都压在这上面，要主人点一次 |
+| **业务前端浏览器渲染** | `mobile-ai-bank-ui` 5173 / 5174 | **两条腿都真点过（§6），`FE-06` 仍 `NOT_RUN`** | 15:55 余额轮：`COMPLETE` 的 server 卡在页面上渲染成账户卡（`12,800.50`，截图入库 `evidence/jiuwen-fe06-server-card-20261016/`）；16:11 转账轮：网关本轮没发 cards，页面靠文本解析渲染出金额档位表单卡，解析不出选项时不假装有选项。差的只是"同一句文本两路互斥且可分别断言"的自动化对照腿。`FE-04` 徽标、第 14 行仍未点 |
+| **叶子直连（网关 → 叶子，绕开入口）** | 跑着的 18201 / 18202 | **卡片八条全过、trace 一条没有（§7）** | 会话 `leafdirect-1016a`：58 条事件、`COMPLETE` 带 `source=server` 的 `account` 卡 `12,800.50`，但轮次 `trace_id` BLANK、该 sessionId 命中 0 条 span；根因是叶子那行 `OtelRailBinding - otel trajectory disabled for request: missing conversationId`（详设 `§13-P-91`）。**出卡与轨迹是两件独立的事**；`OtelRailBinding` 在禁改清单内，本批只记不动 |
 
 本轮最大的一条不是"多做完了什么"，而是**一条被写错的边界翻了案**（详设 §13-P-87）：
 此前认定"入口 `intent-bank-router` 那条路没有结构化卡片源，所以入口轮不出卡是上游边界"，
@@ -252,4 +253,16 @@ Q10 要重算（**当时不要 install**）、Q11 走会话所有者单点记账
 正是被禁止改动的三个文件；现在 install 会把对方 WIP 烤进 m2，"靶子换成我方已提交闭包的字节数"就不成立了。
 Q11 的代码改动落在这三个文件的邻域，同样按"缠在一起就先别改"挂着。本轮所有在线数字都按**当次制品**
 （370376B / 133853B）标注，不签到我方三笔提交上。
+
+## 7. 10-16 17:21–17:30 收尾复验（主人说对方收工，允许我重启服务并验收）
+
+**入口路在线复跑（网关 18310 → 入口 18200，会话 `live-cards-1016g`）**：一次输入在 `session_fact_events` 里落成 **2 条 `TURN_COMPLETED`**（`leafdirect-1016a` 同表只有 1 条）⇒ `P-68`/`EVT-11` 那条"每输入两条终态事件"在 flash 基线 + 今天的制品上依旧成立，判定不变（双终态只在入口路上）。`jiuwen_gateway_live_cards_check.py` **八条全 PASS**（52 条事件、`THINK 46 → CHUNK 5 → COMPLETE 1`、墙钟 30.8s、首帧 3.98s、正文 22 字符且"余额"只出现一次、`COMPLETE` 带 `source=server` 的 `account` 卡 `12,800.50`、`[DONE]` 收尾）；平台对账 `jiuwen_java_carrier_reconciliation.py` **5/5 PASS**（trace 命中 3 行、session 1 行、逐行 `systemKey` 相等、业务 span 含 `chain.IntentBankRouter`/`chain.BalanceAgent`/`tool.a2a_delegate`/`tool.query_balance`/`llm.qwen3.7-flash`，最后一条就是 Q9 新加的"LLM span 名 = `llm.` + 当次 modelName"判据，传 `--model-name qwen3.7-flash` 命中）。存储层只读 SQL 对上：该轮 `session_turns.trace_id` = 那三条 trace 之一、`spans` 按 trace_id 数到 3 行（`chain.IntentBankRouter`、`tool.a2a_delegate`、`llm.qwen3.7-flash`，`status_code` 全 OK）。日志腿仍是 `P-86`/`P-90` 那个形状（无过滤基线 1302 = 带 `sessionKeyword` 1302 ⇒ 该参数空转；`sessionId=` 0 行；`appliedFilters` null）——对方这一批的提交没改这条读路径语义。该 trace 在平台列表里 `llmCalls=0`、`intent=未识别`、`agentChain=null`，而详情里 span 明明有 `llm.qwen3.7-flash` ⇒ 列表页的这三个汇总字段不是从 span 数出来的，属平台读路径的老敞口，本轮不判定、只记。
+
+**叶子直连路受控复现（另起网关 18311 → 余额叶子 18201，会话 `leafdirect-1016a`）**：卡片侧同样**八条全 PASS**（58 条事件、`THINK 50 → CHUNK 7 → COMPLETE 1`、墙钟 6.4s、首帧 6.16s、卡 `12,800.50`），但 `session_turns.trace_id` **BLANK**、`attributes` 含该 sessionId 的 span **0 行**（只读全表扫 49.4s），叶子日志 17:24:21.939 `streamQuery START` 之后 1ms 就是 `WARN OtelRailBinding - otel trajectory disabled for request: missing conversationId` ⇒ `P-91` 不是浏览器或前端造成，直连路本身如此；**出卡好、轨迹断，两件事独立**。
+
+**离线四套件复跑（本轮唯一"改文档没改代码"的自证）**：网关合同 16 组、录制回放 6 组、HTTP 腿 5 组、对账工具读键与 span 命名合同 8 组 —— 退出码全 0。
+
+**Q10 闸门复测（17:30，对方确实收工了但没碰 ext）**：`agent-solution@dev-jiuwen` 仍 27 个未提交修改 + 10 个未跟踪文件，三个禁改文件的 numstat 与 15:23 那一次**逐字节相同**（`OtelJiuwenCoreAgentHandler` +112/−19、`OtelRailBinding` +61/−2、`SessionFilteredAgentRail` +67/−7），mtime 最后一条仍是 10-16 01:29:52 ⇒ 对方这一批的工作在平台侧（`docs/specs/.../80-*`、`docs/tests/observability/java-deepagent-*`、`run-b1-task6.ps1`、`e2e-java-deepagent-platform.spec.mjs`），ext 的 WIP 原样留着 ⇒ **install 闸门仍不能开**，`Q10` 重算与 `Q11` 代码改动继续挂账。
+
+**仍在场的进程**（只停我自己的）：载体 `20261016-160402`（`-Keep`，18200/18201/18202）、我起的网关 18310（→18200）与 18311（→18201）；18300、18099、18302、18303 不是我方起的，未动。
 
