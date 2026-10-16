@@ -355,3 +355,20 @@ python -X utf8 test/observability/jiuwen_java_carrier_reconciliation.py --sessio
 **工具侧两处自纠（都是我自己这轮写的）**：① `-SessionEventAgents` 第一版**被静默忽略** —— PowerShell 变量名大小写不敏感，我写的局部集合 `$sessionEventAgents` 把同名参数 `$SessionEventAgents` 清空了，守卫于是永远不进；现象正是我自己在注释里警告的"以为叶子关了其实还在写"。修法：局部改名 `$ownerAgents`；同时加**未知 agentId 直接 exit 2** 的守卫（实测：传 `not-an-agent` 时报错退出、不起 JVM），并加一行"参数核对"把 `NoSessionEvents / useSessionEvents / SessionEventAgents` 原样打进日志。② `-PortOffset` 需要连带改 `$entryPort = 18200` 那个硬编码，否则偏移后 runner 自己打不到入口（已改为按表取端口）。
 
 **现场（21:50）**：闭包载体两批并存 —— 原 `-Scenario balance` 那批（18200/18201，pid 27196/18536，未动）+ 转账叶子 18202（pid 73084，事件关）+ D 轮那批（18501 的 pid 57908 与它自带的 reranker 20240）已用完，**按命令行含 `214707` 对上身份后停掉**，不留悬空端口；网关 18310→18200、18320→18201、**18330→18202（新，单归属）**。复点转账腿走 18330。
+
+## 10. 停掉旧批次载体后原地重跑：Q11 两条判据都过了（10-16 23:25-23:40）
+
+**装置先修对再谈判据**：主人选①，旧批次 `200323` 的两个载体进程（pid 27196 入口 / 18536 余额叶子）按"命令行含 `20261016-200323`"对上身份后停掉；此后同机只剩一套入口、一只余额叶子，a2a 委托不可能再串到旧进程。制品仍是闭包那枚 `agentcore-ext 349,001B`。
+
+| 轮次 | 会话 | 实测 |
+|---|---|---|
+| 冷启动第一轮（未委托） | `bank-20261016-232723` | 正文含「未匹配」、spans 只有 `chain.IntentBankRouter` + `tool.intent_match` + `llm.qwen3.7-flash`（**没有 `tool.a2a_delegate`**）、叶子 `streamQuery` 0 次 ⇒ **这轮不能当 P-68 的对照**，只作过程记录 |
+| 热身后的真委托轮 | 经网关 18310→18200，会话 `q11b-entry-deleg-1` | `COMPLETE` 带 `source=server` 的 `account` 卡 `12,800.50`；**入口自己那份 outbox 里 2 行（seq 1、2 都 `SENT`）**，平台 2 条 `TURN_COMPLETED`；场上没有第二个写手 ⇒ `P-68` = 入口进程内同一座桥记两次 |
+| 崩溃前 | `-OutboxDir <共享库> -BackendPort 18986`（该端口 curl 当场 `http=000`），会话 `bank-20261016-233206` | outbox 1 行 `PENDING`（attempt 6、`INVALID_INGEST_ACK`）；**平台 inbox 该会话 0 行** ⇒ 会话事件确实只有那一条通路 |
+| 崩溃与续投 | 三个 pid 按"命令行含 `233206`/`outbox3`"对身份后停，再用同一份 outbox、`-BackendPort 9090` 重起 | 那行 `PENDING` → **`SENT`（attempt 8）**；**整库 `DEAD` = 0**；平台 `inbox 1 / fact 1 / turn 1 / distinct event_id 1`（无重复） |
+| 续投轮的委托形状 | `bank-20261016-233427` | 2 条事件、2 个不同 `sequence_no`（序号唯一，不是同序号重复） |
+
+**判定**：`SCT-12` 的 ①（崩溃续投不再出现 `HTTP_409 DEAD`）与 ②（对照轮叶子侧序号不再整批 DEAD）**都成立**，加上 §8 已 PASS 的 ③（直连轮 span 数不为 0）⇒ 本行按 **PASS（配置层落地）** 记。
+**限定必须同屏写**：落地的是启动开关 `-SessionEventAgents`（入口当会话所有者、叶子显式 `enabled=false`），**代码层的单点记账没做**；直连轮 `session_turns.trace_id` 仍是 BLANK（装饰器只读 `Span.current()`，没读它已握着的 `binding.traceId()`），属禁改面，作为 `Q11` 的剩余半边继续挂。
+
+**现场（23:40）**：18200/18201 无人监听（C2 那轮不带 `-Keep`，自清理）；转账叶子 18202（pid 73084，事件关）与它的网关 18330（pid 74048）按主人要求留着；载体入口/叶子要复点 FE-06 需再跑一次 runner（`-Scenario balance -M2Repo <闭包仓库> -Keep`，记得带 `-SessionEventAgents intent-bank-router`，否则双写手又会把序号撞掉）。
