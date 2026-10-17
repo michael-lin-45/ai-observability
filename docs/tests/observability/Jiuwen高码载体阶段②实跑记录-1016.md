@@ -704,7 +704,7 @@ FE 页面腿还指着这一批，所以顺序是**先跑 FE，再为 GRF-09 重�
 `tasklist //FI "IMAGENAME eq java.exe"` 报 `No tasks are running` ⇒ 平台后端、载体三个 JVM、四个网关全不在。
 `node.exe` 还有进程，但那是本机 Qoder 运行时，不是 vite。
 
-这与批复的前提有冲突需要说清：主人说"载体批次 `20261017-024505` 先不动""GRF-09 先跑完这一批 FE 再重启平台后端"，
+（**本节下面那句"不是我停的"与"重起即可"都已被 §28 更正，以 §28 为准**）这与批复的前提有冲突需要说清：主人说"载体批次 `20261017-024505` 先不动""GRF-09 先跑完这一批 FE 再重启平台后端"，
 而这一批**已经不存在了**——不是我停的，也不是测出来的产品缺陷，是本轮之间环境被停掉。
 所以 FE-03 的网络去向腿与 FE-06 的页面腿这轮没跑成，两行都保持 NOT_RUN，我没有用离线证据替它们抵数。
 要接着跑必须先重起一整套，代价是**换 run tag**（新批次号），已签收行里"同一 run tag"的连续性表述会指向旧批次，
@@ -721,4 +721,46 @@ FE 页面腿还指着这一批，所以顺序是**先跑 FE，再为 GRF-09 重�
 3. 前端：UI 仓按 `.env.entry.local` 那类 profile 起 vite；注意仓内 `.env.balance.local` 指的是 **18300**，
    而 18300 上曾挂别人起的进程——跑 FE 腿前要用预检确认业务请求确实落在我方载体批次，别把别人的进程当自己的证据。
 4. 8765 的登录仍由主人前台做，口令不进配方、命令行与会话；FE-04/05 与 GRF-03/06 的 DOM 腿在那之前不动。
+
+## 28. 更正 §27 并结案：平台起不来不是"别人停了"，是启动期完整性探针把 SEC-03 的合成行当成未裁决数据（10-17 18:15-18:3x）
+
+§27 写的是"栈在本轮之间被停掉，不是我停的，也不是产品缺陷"。前半句只对了一半，后半句**错了**，按实测更正如下。
+
+时间线（每条都有落盘证据）：
+
+| 时刻（后端日志时区 +08:00） | 事实 |
+|---|---|
+| 18:01:05 | 旧后端 pid 68336 还在收 OTLP（`tmp/test/jiuwen-task6/manual-20261016-152345/obs-backend.log` 最后一行是 18:01:05 的 metrics） |
+| 18:0x-18:1x | 我的探针：`netstat` 里 9090/5173 无 LISTENING、`curl` 回 000、`tasklist` 报无 java.exe ⇒ 旧实例确实在这之间退场了，**但谁停它我无法证明**（不是我的命令，也不是测出来的产品行为） |
+| 18:17 / 18:19 | 第一次重起：`pwsh`（脚本 `#requires -version 7.0`，用 Windows PowerShell 5.1 跑会直接拒绝，这是我先前那次 rc=1 的原因）起了新实例 pid 1320，Tomcat 9090 与 9092 都起来了、`Started ObservabilityBackendApplication in 12.26 seconds`，`/health` 回 200——**我那次"开关生效"的判据就是这台活着的实例给出的**：`graph-topologies` 对 `mobile-bank-jiuwen-java` 回 400 `DEFINITION_INVALID`（过了守卫）、对 `grf07-fixture-src` 回 403 `INGEST_SYSTEM_DENIED`（拒绝仍成立） |
+| 18:19:43 | 同一台实例在 `ApplicationReadyEvent` 阶段**自杀**：`IllegalStateException: migration integrity check failed: duplicated composite identities=0, unadjudicated unknown rows=8, unique index uk_sessions_identity present=true…`（`MigrationIntegrityProbe.verifyOrRecord:131` ← `verifyOnStartup:52`），maven 侧转成 `Process terminated with exit…` ⇒ 脚本判 readiness 不过，把状态文件改名 `.stopped-*` |
+| 18:23 | 第二次重起（`-Action start`）同样失败，readiness 一度回 `OUT_OF_SERVICE`，随后进程消失，rc=1 |
+
+**根因不是端口、不是口令、不是数据库损坏，是我自己造的合成行**：`unadjudicated unknown rows=8`。
+SEC-03 的判据要的就是"未登记 producer 的行落 `UNKNOWN`"，我按裁定跑了三次成功批次、每次 2 条会话事件被 202 受理，
+`session_*` 里因此留下 8 行 `system_key='UNKNOWN'` 的未裁决数据。而 `MigrationIntegrityProbe.verifyOnStartup` 把
+"存在未裁决 UNKNOWN 行"当成**启动期致命错误**，直接拒绝让后端进入 ready。
+
+这条要作为缺陷登记，因为它有两个后果都不是测试者能预期的：
+
+1. **SEC-03 每跑一次，就把"下一次平台重启"变成失败**——判据本身没错（行确实该落 `UNKNOWN`），
+   但执行判据的副作用是让库进入不可启动状态，等于这条用例不可重复。
+2. **fail-fast 与"允许 UNKNOWN 存在"在产品口径上是冲突的**：`SystemResolver` 明确"未命中就是 `UNKNOWN`"、
+   `SessionEventIngestService.stampSystem` 明确接受并落 `UNKNOWN`，启动探针却禁止这种行存在。
+   两边不可能同时对，需要定一个方向。
+
+三条出路（都不在我能自行决定的范围：①②都要动数据或动守卫，③要动测试口径）：
+
+| 选项 | 动作 | 代价 |
+|---|---|---|
+| ① 裁决掉那 8 行 | 只动我这轮造的 `UNKNOWN` 合成行（`session_event_inbox`/`session_fact_events`/`sessions` 里带 `sec03-fixture` 的行），删或标裁决 | 要主人点头才能对 durable 库做删除；10-09 那次误删 10.7 万行的教训在前，我不会自己动 |
+| ② 探针降级 | `verifyOnStartup` 对"未裁决 UNKNOWN 行"从 fail-fast 改 WARN，仍保留重复复合身份等硬项失败 | 改生产守卫语义，属方案选型，需批复 |
+| ③ 判据换执行面 | SEC-03 以后在一次性隔离库上跑（durable 库不受污染），durable 库这条行保持已签收结果 | 要改测试件与手册，且"durable 库上不可重跑"这条事实要写进用例 |
+
+本轮 FE 腿与 GRF-09 因此仍未跑成：FE-06、FE-03 保持 NOT_RUN，GRF-09 的结构化入口虽然已被证明"开关一设就通"，
+但平台现在起不来。**开关本身已验证有效**（那次 400/403 的对照），所以 GRF-09 不再有任何未知前置，只差平台能 ready。
+
+顺带记两条施工级事实，省下一个人的下午：`restart-jiuwen-manual-stack.ps1` 需要 **PowerShell 7**
+（`#requires -version 7.0`，5.1 下直接 ScriptRequiresUnmatchedPSVersion 退出）；后端起来不等于栈 READY，
+判据要看 `/actuator/health/readiness` 而非 `/health`，前者会因启动期探针在 20 秒后翻成 `OUT_OF_SERVICE`。
 
