@@ -569,3 +569,100 @@ A3 的 GRF-03/06/09 要投合成图夹具，这轮先把投递面摸到底，结
 
 顺带把 SEC-03 的台账落点收窄了：`UNREGISTERED_SYSTEM` 在代码里有两处写入点（`OtlpParserService:1322` 与 `SessionEventIngestService:409`），都走 `rejectionLedger.record`，所以"事件路 202 接受"与"是否同表留痕"是**两个问题**：前者是通道策略差异（要主人定合意性），后者只是我的列名/表名选错或聚合口径不同（`obs_metric_rejection` 计数 0→0 未解释）。SEC-03 仍 NOT_RUN，但下一步只剩"按这两处调用点找到真正落表的列，重数一次"。
 
+## 23. 主人六条裁定落地第一件：SEC-03 签收（10-17 04:39-04:41）
+
+裁定第 (3)(4) 条把 SEC-03 的判据从"我发现的东西"改成了"平台本来做的事"：**202 不是失败条件**，
+台账落点就是 `obs_metric_rejection.reason`，**刷盘之后**再数 `count_value` 的合计增量。
+按这个口径重做，一条腿也没少：
+
+| 判据 | 实到 |
+|---|---|
+| 批次定义与代码对齐 | traces 每 `resourceSpans` 记一次（`OtlpParserService.resolutionFor:1315-1325`，循环在 :588-593）；会话事件每个**被受理**的事件记一次（`SessionEventIngestService.stampSystem:403-412`，调用点 :235）。所以 5 个 HTTP 批次（每批 1 个 resourceSpans、每批 1 个事件）⇒ 期望台账 +5，"批次数"这个单位不是我挑出来的 |
+| 刷盘节奏 | `MetricRejectionLedger:118` 用 `observability.rejection.flush-interval` 默认 PT30S；脚本先空等 35s 清掉上一轮遗留的 pending 再取基线，否则把存量算进增量会造出假 FAIL |
+| 合计增量 | 基线 2154（**全部 20 行**求和）→ 刷盘后 2159，增量 5 = 批次数 5 |
+| 落库身份 | 探针 span 5 条、会话事实 2 条**全部** `system_key='UNKNOWN'` |
+| 差分 | `mobile-bank-jiuwen-java` / `mbank-demo` / `java-jiuwen` 三系统 spans 与会话事件行数增量全为 0 |
+| 反向（I-1） | 故意取前缀形态名 `mobile-bank-demo-unreg-svc-*`（`mbank-demo` 注册的正是 `mobile-bank-demo`）与 `mobile-ai-bank-agent-unreg-prod-*`（已绑 `mbank-demo` 的 producer 加后缀），均未被猜成演示系统；带探针标记的 span 归到别的系统的行数 = 0 |
+| 记账粒度 | 中性名两批共 4 个 span 只记 2 次 ⇒ 粒度是批次/资源而不是 span，正是"增量等于批次数"成立的前提 |
+| HTTP 码 | 200/200/200/202/202（202 按裁定记为合意，不写进失败条件，也没改接口） |
+
+脚本 `test/observability/sec03_unregistered_producer_ledger.py`（9/9），证据 `tmp/test/sec03_signed.log`。
+**SEC-03 转 PASS**。
+
+两条踩坑记在这儿，别下次再踩：
+1. **第一跑红在脚本自己身上**——`SESSION_IDS` 只开了两个槽却取到索引 2，`IndexError` 在投完 5 批之后炸。
+   按"实跑红先怀疑脚本"的规矩查，不动判据。
+2. **会话事件的幂等键**：两批事件我都用 `turn=1`，`event_id` 若只按 turn 生成就会第二条撞第一条，
+   `DUPLICATE` 直接返回、走不到 `stampSystem`，台账会少记一次变成假 FAIL。改成键里带批次序号。
+   这是 §21 记的"灌数幂等键吞样本"的同一个形状第四次出现。
+
+## 24. GRF-03/06 夹具按裁定投出去，判定交给前端现行函数（10-17 04:45-04:52）
+
+裁定第 (1) 条选了"投递身份用现在的载体系统"这条路：不给合成系统另绑 ingest producer，
+夹具以 `mobile-bank-jiuwen-java` 已登记的 service.name `intent-bank-router` 投 OTLP，
+每条带 `obs.probe.marker=grf-probe-1017`、`graph.id` 一律 `grf-probe-` 前缀；
+**签银行业务行时把带这个标记的行排除**，没标记的投递不算夹具证据。
+
+四份夹具（`test/observability/grf03_grf06_probe_fixtures.py`，14/14 PASS）：
+单顶层 GRAPH_RUN、双顶层 GRAPH_RUN、合法定义正控制、非法半截 JSON 定义负例。
+入库逐条核对：归属 `mobile-bank-jiuwen-java`、行数与投递数一致、标记行等于期望 ⇒ 全部成立；
+详情接口 `GET /api/v1/traces/{id}` 用**只授权载体系统的 VIEWER 账号**真登录读到，
+顶层 GRAPH_RUN 数分别 1 / 2 / 1 / 1，合法定义能回读（nodes=3/2/4），
+非法那份 `graphDefinition` 为空且采集到的 2 条 span 仍在。
+
+"1 个走内联定义、2 个才保持复合布局"这句**不由 Python 自证**：抓回来的真实报文喂给前端现行函数
+`selectRunCanvas`（`observability/frontend/src/components/trace-detail/tvdModel.js:693-712`），
+测试件 `__tests__/grfProbeCanvasFixtures.test.js` 6/6，里面还带一条变异控制——
+把双顶层夹具里一个 GRAPH_RUN 降级成 `AGENT`，判定必须退出 `composite`；不退出就说明阈值不在那里。
+夹具报文入库 `test/observability/fixtures/grf_probe_1017/`，四件都在。
+
+三个口径教训：
+1. **顶层 GRAPH_RUN 靠 `ai.span.kind` 认**（`normalizeSpanKind:2537` 优先取上游显式声明），
+   不是靠 OTLP 的 `kind` 字段（那是 2=INTERNAL）。夹具第一版按 `kind` 写会一个顶层都数不出来。
+2. **新建账号必须先过 `mustChangePassword`** 才能读：没过这关时所有读路径回 403，
+   我这次差点又把它读成"越权被拒"。§18 已经记过一次，这次是我在新脚本里重犯——
+   把 `readable()` 的改密流程抽成 `as_reader()` 复用，别再抄漏。
+3. **只有超限的 `graph.definition` 才归档**（阈值是本仓 `OtlpParserService.MAX_GRAPH_DEFINITION_CHARS=8192`，
+   :810），GRF-03/06 的夹具刻意保持小正文，走的是内联解析分支；别拿 GRF-07 的大正文形状套过来。
+
+裁定第 (2) 条把页面那半卡住了：**8765 图视图 DOM 与截图仍等主人前台登录窗口**，
+所以 GRF-03 / GRF-06 整行保持 NOT_RUN，本节只算"不依赖登录的那半已证"。
+
+GRF-09 不是"还没写脚本"，是**入口层进不去**，这条要单独说清楚：节点态"未知/已观测执行/未执行"
+由 `businessRuns` 驱动（`GraphRunView.jsx:584-620`），而 `businessRuns` 需要
+`graph_run_binding` + `graph_run_execution` 两张表，这两张表只由 `POST /api/v1/graph-runs` 写，
+第一步就是 `IngestSystemGuard.requireAllowed`（`GraphRunIngestService.submit:52`）。
+10-17 04:3x 实测：当前手工栈的后端启动时没设 `OBS_INGEST_SYSTEMS`，`IngestTokenFilter`
+拿到的 allowedSystems 是空集，守卫按"空集 fail closed"对**四个候选系统全部 403
+`INGEST_SYSTEM_DENIED`**——包括 `mobile-bank-jiuwen-java` 自己。也就是说裁定 (1) 选的这条路
+在结构化入口这里还差**一个启动期开关**（`OBS_INGEST_SYSTEMS=mobile-bank-jiuwen-java`，
+仓内先例见 `docs/tests/observability/jiuwen-static-topology-20261013.md`，机器授权只覆盖验证来源、
+不动人类读权）。这个开关要重启栈才生效，而重启会换掉当前载体批次的 run tag——
+FE 页面腿还指着这一批，所以顺序是**先跑 FE，再为 GRF-09 重启**，本轮不擅自重启。
+
+## 25. SEC-09 的 12 处未豁免：两类都不是，是扫描口径把未入库的构建产物算进来了（10-17 05:10-05:20）
+
+主人 10-17 04:05 裁定 (6)：`SEC-09 按配方做——12 处先分成「快照里还要清洗」与「豁免台账的 glob 没盖住」，
+分类之前不签；读集合时数全部行，不取首行`。分类跑完，**结果是这两类都是 0 处**，多出来第三类：
+
+| 分类 | 处数 | 依据 |
+|---|---|
+| A 快照里还要清洗（命中在会被提交的文件里） | 0 | 逐条与 `git ls-files demo/mobile-bank-jiuwen-java` 对，未豁免的 12 条没有一条在跟踪集合里 |
+| B 豁免台账 glob 没盖住 | 0 | 台账 14 条规则的 glob 与预期命中数逐条相符，`--exclude target` 后**异常 0 条** |
+| C 命中在未入库的构建产物里 | 12 | 全部落在 `upstream/*/**/target/classes/` 与 `target/test-classes/`：`git check-ignore` 命中上游快照自带的 `**/target/`，`git ls-files` 里 0 条跟踪、0 个 jar；正文是已判定源文件的构建副本（同一份 `application-feat043.yml`、同一个 `Feat043A2aSecurityAcceptanceTest`） |
+
+数字（都是命令实测，分类件 `tmp/debug/sec09_classify.py`）：
+- 原样全量扫 `demo/mobile-bank-jiuwen-java`：**扫 301 文件、命中 31 处、退出码 1**；
+- 台账 14 条声明预期合计 19 处 ⇒ 未豁免 12 处，与上面 C 类 12 处一一对应；
+- 加 `--exclude target`（`iter_files` 的匹配是 `"/" + pattern in path`，见 `secret_scan.py:231`）后扫入库闭包：
+  **扫 130 文件、命中 19 处、已豁免 19 处、异常 0 条、退出码 0**。
+
+顺带一条**成本事实**，以后别再当"扫描很慢"去调优：`upstream/` 里有 **1021MB**，其中 7 个 `target/*.jar`
+每个约 150MB——全量扫一次要 7 到 10 分钟，两个扫描并行就是十几分钟。这 1GB 构建产物没进 git，
+但它决定了 SEC-09 这条判据跑起来的手感，值得在判据里写明口径而不是让每个人自己踩。
+
+结论与处置：**SEC-09 不签**（裁定说分类之前不签；分类之后得到的不是"要清洗"也不是"没盖住"，
+而是"扫描范围算进了不会入库的东西"——把"全量文本检查"改成"排除构建产物"属于判据执行口径变更，
+要主人点头）。两条路摆在 §5㉕：(a) 判据加 `--exclude target`，按 19/19/异常 0 签收；
+(b) 给 12 处 target 副本各补一条豁免 glob——我不推荐：`target/` 随本地重编译增减，
+台账的"预期命中数"防抖列会变成随机红，等于把一次性噪声永久写进合规台账。
