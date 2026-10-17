@@ -802,3 +802,9 @@ GRF-09 那一件把"缺数不伪装"钉到了接口与库侧（详设 §13-P-120
 基数复算（命令口径同 §14.1）：**94 条 = PASS 39 / FAIL 5 / NOT_RUN 49 / SKIP 1**，P0 61、P1 31、P2 2 与分组（CAR 16、EVT 14、FE 11、GRF 10、PRO 12、SCT 15、SEC 16）未变。
 
 下一轮还开着的两件事：① 主人前台登录 8765 后，一次性收 GRF-03/06/09 的 DOM 与截图腿，加 FE-04/FE-05；② SEC-03 若要复跑，按新口径先在隔离库跑，别再往 durable 库落 `UNKNOWN`。
+
+两条现场与取证限定（免得下一轮误读）：**① 落盘的 SSE 原件中文是花屏的**——`tmp/test/fe06-balance-sse-1017c.network-response` 与
+`fe06-transfer-sse-1017c.network-response` 是浏览器工具按 cp1252 解码后再写 UTF-8 的产物，中文不可读但 **JSON 结构与 ASCII 字段完好**，
+本行的三条关键读数（`cards` 有无、`source=server`、`account.total=12,800.50`）全部取自 ASCII 部分，不依赖那些乱码；要干净正文就用网关侧日志或
+`jiuwen_gateway_live_cards_check.py --from-file` 那条路重取。**② 本轮结束时 vite 停在 `--mode transfer`**（5173 指 18301 到 18202），
+载体三端口、两只网关与平台（readiness `UP`）都还活着，下一轮要跑余额类页面腿得先把 vite 换回 `--mode balance` 重启一次。
