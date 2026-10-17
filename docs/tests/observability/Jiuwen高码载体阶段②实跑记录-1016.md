@@ -808,3 +808,38 @@ GRF-09 那一件把"缺数不伪装"钉到了接口与库侧（详设 §13-P-120
 本行的三条关键读数（`cards` 有无、`source=server`、`account.total=12,800.50`）全部取自 ASCII 部分，不依赖那些乱码；要干净正文就用网关侧日志或
 `jiuwen_gateway_live_cards_check.py --from-file` 那条路重取。**② 本轮结束时 vite 停在 `--mode transfer`**（5173 指 18301 到 18202），
 载体三端口、两只网关与平台（readiness `UP`）都还活着，下一轮要跑余额类页面腿得先把 vite 换回 `--mode balance` 重启一次。
+
+## 31. 21:5x-22:1x 主人登录 8765 后一次收掉三条 GRF 页面腿，并新挂一条 P0 FAIL（10-17）
+
+判据落到具体属性上（读渲染分支，不猜类名）：复合布局看 `data-testid="tvd-inference-note"`（`GraphRunView.jsx:470`）、
+已采集调用看 `tvd-collected-title`、节点状态看 `g.g-node` 上的 `data-unknown` / `data-observed` / `data-unexecuted`（:943-945），
+而"未执行"这一支要求 `executionListComplete === true`（`absentNodeLabel:612-620`）。工具是新写的
+`test/observability/grf_dom_probe_1017.mjs`（Playwright；口令只从 gitignore 的 `accounts.local.txt` 读进进程，不打印不落盘；
+深链要先点 `tvd-tabgraph` 才渲染运行视图，直接等 `tvd-graphview` 会白等超时——这条坑沿用 §GRF-02 那次的实测）。
+
+| 夹具（trace） | 页面实测 | 判据 |
+|---|---|---|
+| GRF-09 `5cf9…de88ab`（新投的 4/6 份） | 节点总数 6；`data-unknown` 恰为 `n5`、`n6`；`data-unexecuted` 0；页面文本"未执行"0 次；`n1..n4` 显示"已观测执行×1"；inference-note 0 | 主判据与反向判据同时成立 ⇒ **转 PASS** |
+| GRF-03 单顶层 `5bf0…4dcd` | 3 个节点、inference-note **0**（走内联定义） | 与下一行期望**相反** ⇒ 差分成立 |
+| GRF-03 双顶层 `5bf0…4dce` | 2 个节点、inference-note **1**（"虚线为推断展示关系，不计事实路径"） | ⇒ GRF-03 **转 PASS** |
+| GRF-06 合法定义 `5bf0…4dcf` | 4 个节点、空态 0、页面不出现"无图定义"（4 个节点全 `data-unknown` 属预期：这份没投执行记录） | 正控制 |
+| GRF-06 非法定义 `5bf0…4dd0` | 渲染成**已采集调用**并标 `WAITING_SOURCE：未提供图定义`；被截断定义里的 label"一半"出现 **0 次** | 不画半截图 ⇒ GRF-06 **转 PASS** |
+
+16 条断言全 PASS、退出码 0；DOM 读数与五张截图入库 `docs/tests/observability/evidence/jiuwen-grf-dom-20261017/`。
+配套改动：`grf09_partial_execution_probe.py` 加 `GRF09_SKIP_MERGE_CONTROL=1`，用来重投一份停在 4/6 态的页面样本
+（跳过 ⑧ 差分控制、保留 ⑥⑦ 主判据），否则上一条 §30 的 ⑧ 会把那份 run 变成 5/1，页面腿就读不到"2 个未知"那一态了。
+
+**新挂一条 P0 FAIL：FE-04**。只读 `system_key` 徽标（§6-2）这条设计要求**整条通道都没建**：UI 仓 `src/` 里
+`system_key` 与 `systemKey` 各 0 命中、我方 `adapter/` 里 0 命中、5173 会话页顶部只有 sessionId 芯片与调试面板。
+反向那半（没有切换控件）成立。按"缺的是本载体交付项而不是环境前提"定性 FAIL，不当 NOT_RUN 混过去；
+两条修法（网关回 `system_key` 由 UI 渲染，或 UI 启动期配置显示——后者要改判据）等主人定归属，见 79 §13-P-123。
+
+**FE-05 本轮不跑，但发现判据自相矛盾**：它写"列表逐行显示 systemKey、聚合区回显 `applied_systems`"，
+这两个字段只存在于**观测平台**的读路径与前端（`applied_systems` 是 `SystemQueryScope` 的响应字段），
+而同一行的注又写"本条只签业务 UI 这一腿"——业务 UI 没有跨系统列表。顺带一条现状更新值得记：
+观测平台前端**已经不是零消费**（`observability/frontend/src` 里 `systemKey` 命中 388 处，含 `api/client.js`、
+`SessionTable.jsx`、`HealthBadge.jsx`、`SessionReplay.jsx`），10-01 挂的 L-8 在观测页这一侧已被并行会话实现。
+我不自行择一签收，矛盾已挂 79 §13-P-124 等主人定。
+
+基数复算（`test/observability/jiuwen_bank_case_ledger_count.py`）：**94 = PASS 42 / FAIL 6 / NOT_RUN 45 / SKIP 1**，
+FAIL 明细 `EVT-11、SCT-04、SCT-05、SCT-06、SCT-11、FE-04`，SKIP 仍是 `SCT-07`。

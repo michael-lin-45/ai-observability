@@ -31,6 +31,7 @@
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import re
 import secrets
@@ -267,6 +268,13 @@ def main():
         len((run or {}).get('executions') or []) == 4)
 
     # ⑧ 差分控制：追加第 5 条执行记录后必须变 5/1
+    if os.environ.get('GRF09_SKIP_MERGE_CONTROL'):
+        print('跳过 ⑧ 差分控制（GRF09_SKIP_MERGE_CONTROL）⇒ 本轮 run 保持 4/6 状态，'
+              '给页面腿当"6 节点、4 有证据、2 未知"的现场样本；trace=%s' % trace_id)
+        print('TRACE_ID=%s' % trace_id)
+        print('RESULT %s（PASS %d / FAIL %d）' % ('PASS' if all(results) else 'FAIL',
+                                                  sum(results), len(results) - sum(results)))
+        return 0 if all(results) else 1
     five = executions + [{'executionId': 'grf09-e5', 'nodeId': 'n5',
                           'predecessorNodeId': 'n4', 'index': 4}]
     s5, b5 = post_run(content_hash, five)
