@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 用户已指示继续本包；Task 1 runner 合同 8/8，真实源码/制品闭包已按 R-51 的 Core 0.1.16/930 基线通过；完整 E2E 仍被共享端口服务预检阻断 |
+| 状态 | 2026-10-16 Run 07 已完成隔离式 hosted DeepAgent 到平台 Trace / Replay 整链；DEE-PLAT-01..10 专项10/10 PASS。正式164/41/24与其他独立门不变 |
 | 依据 | 00 现行口径；72 §N.26.5；79 §7、§8、§10、§13；DEE-09 现有专项报告与测试方案 |
 | 目标 | 把真实 hosted DeepAgent A2A 请求、平台持久 Trace、可靠 Session Replay 和停机后身份对账连成一条可复跑证据链 |
 | 版本 | v0.2，2026-10-16 |
@@ -153,8 +153,8 @@
 - 证据：已区分 Collector 接收计数与平台持久查询，区分真实 Outbox 与人为构造事件。已核实 SQLite outbox 的 trace_id / turn_id 不在独立列中，故使用真实 HTTP 出站代理做内存 allowlist 投影，不读 event_json。
 - 身份：明确 session_id 与 trace_id 是不同身份，只有 Event 中真实 trace_id 可建立关联；防重复、跨系统和 unknown 归属都有失败门。
 - 安全：禁止共享库、共享端口、真实模型凭据和完整 payload 进入测试输出。
-- 遗留：源码/制品版本闭包已按 00 R-51/OJ-DD-14 通过；共享服务 PreflightOnly 当前仍被 9090/9092/8765 监听阻断。隔离 Redis 启动、handler 恰一终态事件及平台/UI整链仍是后续硬验收门，未写成已通过事实。
-- 授权状态：2026-10-16 用户回复“继续下一包”，本次按既有方案开始 Task 1；此授权不允许绕过源码制品闭包、共享端口与隔离门。Task 1 当前状态及证据见 §11。
+- 初始阻塞状态：源码/制品版本闭包已按 00 R-51/OJ-DD-14 通过；共享服务 PreflightOnly 曾因 9090/9092/8765 监听阻断。该历史状态已由 §12 的 Run 07 结果取代。
+- 授权状态：2026-10-16 用户明确允许释放共享端口并尽快验证；Run 07 启动前只读检查时共享端口已空闲，因此无需终止任何共享监听。随后仅使用独立随机端口、run-owned H2/Redis/Maven 仓与临时身份执行。未触碰恢复历史库；没有扩大正式账本或其他用例范围。
 
 ## 11. 实施状态与问题跟踪（2026-10-16）
 
@@ -163,5 +163,36 @@
 - `source-closure-20261016-09` 的真实 BuildSourceClosure 为 exit 0：Core、Runtime、Ext、DeepAgent egress 依赖 reactor 与 dependency:tree 均 BUILD SUCCESS；隔离 Maven 仓内选中 Core 0.1.16、`agent-service-app` 0.1.3、agentcore Ext 0.1.2，并与源码版本闭合。dependency tree SHA 为 `fc32295558c31024b615f8a28e3476484b06287e9b19e726204fe4c77e5e2e60`；三个 selected source artifact SHA 为 Core `24902113f4229a125461e7869806063e0297babdf303b432e4a02c3dbeb7de96`、Runtime `ed69d22c906aff836b4100e34160530dc20c1c61c99126942b41b624c6199175`、Ext `755325ca7b42b47ed53b78ee0aa72fb7abdbfdbd07d0f9e739808120bbab5bdd`。完整清单、依赖树和日志在该唯一 run root。
 - egress 测试模块此前因 Agent A/B 可执行 Boot JAR 将应用类放在 `BOOT-INF/classes` 而无法 testCompile。合同测试先 RED 证明旧流程失败，再要求 dependency reactor 执行 `clean install` 并在该 reactor 上设 `spring-boot.repackage.skip=true`；最终真实 Agent A、Agent B、egress 测试 reactor 全部 BUILD SUCCESS，实际 Agent A/B 制品为普通 classpath JAR，应用 `.class` 位于根包路径。此项只证明源与测试依赖可构建，不代表运行 hosted E2E 或平台。
 - 服务预检最新运行 `service-preflight-20261016-11` exit 1，因共享 9090 已监听 fail-closed。9090/9092 为 PID 60920，8765 为 PID 46420；无连接、停机、数据访问或服务启动，manifest 为 `serviceStart=NOT_STARTED`。旧 `.17` mismatch 记录与 `source-closure-01/05` 是较早诊断快照，已由按权威锁定 `.16/930` 后的真实闭包结果取代，不再作为当前源码闭包判据。
-- 当前状态：Task 1 的源码/制品闭包 PASS，服务预检 BLOCKED；DEE-PLAT-01 整体 `BLOCKED`，DEE-PLAT-02 至 DEE-PLAT-10 为 `NOT_RUN`。没有启动 backend、UI、Redis、Collector、Agent 或浏览器；未进入 Task 2–5；正式 164/41/24 与 TC-REG-03 不变。
-- 下一门槛：共享监听由所有者正常停止后，重新运行 `PreflightOnly` 并核对 PID/端口无占用。只有通过后才开始 Task 2–5 的隔离服务、真实 hosted 请求、平台页面及停机后对账。不得终止不属于本轮的 PID，也不得复用历史 H2/Redis。
+- 历史状态（共享端口释放前）：Task 1 的源码/制品闭包 PASS，服务预检 BLOCKED；DEE-PLAT-01 整体 `BLOCKED`，DEE-PLAT-02 至 DEE-PLAT-10 为 `NOT_RUN`。此段由 §12 后续实跑取代，不代表最终结果。
+- 历史门槛：共享监听由所有者正常停止后再做隔离整链；该门槛已于 Run 07 前满足并在运行前后双重核实。不得终止不属于本轮的 PID，也不得复用历史 H2/Redis。
+
+## 12. Task 2–5 实施与验收结果（2026-10-16）
+
+### 12.1 本轮执行范围与隔离
+
+- 唯一完整运行：`deepagent-platform-full-20261016-07`。运行证据根目录为 `tmp/test/java-deepagent-platform/deepagent-platform-full-20261016-07/`；源码闭包仍引用 `source-closure-20261016-09`，版本为 Core 0.1.16、Runtime 0.1.3、Ext 0.1.2，使用 run-owned Maven 仓，未退回默认 m2。
+- 用户授权后释放了共享监听；Runner 汇总记录 `shared_ports_stopped_before=true` 与 `shared_ports_stopped_after=true`。另在结束后只读检查确认 9090、9092、8765 均无监听。恢复后的历史数据库没有作为本次运行库或查询目标。
+- Task6、Collector、Maven hosted egress、Playwright、H2 snapshot 与 post-stop reconciliation 退出码均为 0；`full-e2e-status.json` 总状态 `PASS`。本轮所有自有进程 `stop_verified=true`、`remaining_count=0`；Collector 日志密钥扫描 `PASS`。
+
+### 12.2 DEE-PLAT 逐案结果
+
+| 用例 | 状态 | 实际证据 |
+|---|---|---|
+| DEE-PLAT-01 | PASS | Core/Runtime/Ext 版本与源制品 SHA 闭合；隔离 H2、Redis、Outbox、Collector 与随机 loopback 端口；共享端口运行前后为空；停机后无本轮进程残留 |
+| DEE-PLAT-02 | PASS | 两个真实 hosted Agent 经 loopback 确定性模型和 A2A 记录代理完成两个不同 conversation 请求；真实 traceparent 和下游请求对应；无公网模型调用 |
+| DEE-PLAT-03 | PASS | 平台 Trace 查询有2条真实 Trace、合计6个持久 Span；Collector accepted 不是唯一证据 |
+| DEE-PLAT-04 | PASS | Agent A 真实 Outbox 产生两个终态事件；event/session/turn/sequence/trace/type/status 经内存 allowlist 与平台同 Trace 关联 |
+| DEE-PLAT-05 | PASS | 两个源终态事实分别对应唯一 Inbox 与 Fact；其中一条执行 lost-ACK 重试，重复请求被幂等处理 |
+| DEE-PLAT-06 | PASS | 临时授权 viewer 能查本 system；无 scope viewer、匿名用户与 machine token 均不能读取人类 Trace/Replay 查询对象 |
+| DEE-PLAT-07 | PASS | Playwright 实际登录观测台并打开 Trace、Session Replay；保存本轮截图及脱敏 evidence JSON |
+| DEE-PLAT-08 | PASS | 真实详情视图在缺 graph.definition 时显示已采集 spans 与 `WAITING_SOURCE`；未把 span 顺序或 parent chain 推断为业务路径 |
+| DEE-PLAT-09 | PASS | 平台首次 ACK 被代理转换为一次503，随后相同 event_id 重试；Outbox 最终 SENT，平台无重复 Inbox/Fact |
+| DEE-PLAT-10 | PASS | 停机后只读 SQLite 独立列与白名单 manifest，并对 H2 Inbox/Fact/Trace；2 Outbox = 2 Inbox = 2 Fact，2 Trace、6 Span、1 retry；`event_json_read=false` |
+
+逐案摘要和入口、源码哈希、浏览器证据、对账摘要见[执行报告](../../../tests/observability/jiuwen-java-deepagent-platform-e2e-20261016.md)及[测试方案](../../../tests/observability/java-deepagent-platform-trace-replay-20261016.md)。失败的早期 run 01–06 均原样保留在 `tmp/test`，不以最终 Run 07 覆盖或删除。
+
+### 12.3 本包外遗留与签收边界
+
+- DEE-09 原案要求的 same-session 判据仍独立；本包只证明不同 conversation 的 hosted egress，不更改 Core 对同 sid task-loop 的既有语义。
+- Agent 失败、真实用户取消/崩溃可靠性，金融业务 receipt 与真实交易后端，Studio 生产 DB/查询链，原生 OTLP/protobuf 平台接收，以及正式整包 164/41/24 和最终独立审核不在本专项签收范围。
+- 不新增正式验收 PASS，不改变 TC-REG-03 状态。本专项只关闭 80 定义的 DEE-PLAT-01..10 隔离技术验收。

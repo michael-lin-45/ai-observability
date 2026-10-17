@@ -2,9 +2,9 @@
 
 ## 1. 结论
 
-Task 1 的真实源码/制品闭包现已按 00 R-51/OJ-DD-14 通过：采用干净 Core v0.1.16/930，Core、Runtime 0.1.3、Ext 0.1.2 与 DeepAgent egress 测试依赖在隔离 Maven 仓均 BUILD SUCCESS，dependency tree 和关键制品 SHA 已核验。但共享服务预检仍因 9090/9092/8765 有既存监听而失败关闭。DEE-PLAT-01 整体 `BLOCKED`；DEE-PLAT-02 至 DEE-PLAT-10 为 `NOT_RUN`。没有启动 backend、UI、Redis、Collector、Agent 或浏览器，没有触碰共享观测栈。正式验收仍为 164/41/24，不增加 PASS。
+Run 07 已完成隔离式 Java DeepAgent hosted egress 到平台 Trace / Replay 整链。Task 1–5 完成，DEE-PLAT-01..10 专项10/10 PASS：真实 Agent A/B hosted 请求、Collector持久Trace、SessionEvent Outbox、ACL负例、观测台真实 UI、无图定义反例、lost-ACK重试与停机后只读对账均实际通过。共享9090/9092/8765在运行前后均无监听；本轮没有连接恢复后的历史库。正式验收仍为164/41/24，不增加正式PASS。
 
-用户于 2026-10-16 指示“继续下一包”，本报告按该指示施工前置门；不将该授权解释为允许绕过版本闭包、默认 m2 隔离或共享服务保护。
+用户于2026-10-16明确授权释放共享端口并尽快完成验证。本报告记录该授权范围内的隔离测试；所有服务和数据仍限定在唯一run root，不将授权扩展到共享历史库或正式账本。
 
 ## 2. 实现与测试证据
 
@@ -13,7 +13,7 @@ Task 1 的真实源码/制品闭包现已按 00 R-51/OJ-DD-14 通过：采用干
 - 八个行为合同覆盖重复 run id 不覆盖已有证据、附加端口被占用时拒绝且不停止 listener、Core 版本 pin 不一致时不启动服务、manifest 和命令输出不包含进程密码/token，以及依赖树选中版本一致、冲突版本拒绝、JSON CLI 和合成仓/fake Maven 闭包构建与源 JAR 哈希。
 - 依赖树解析、BuildSourceClosure 合成 Git/fake Maven 合同继续保留；本轮又以真实源码和 run-owned Maven 仓构建 Core、Runtime、Ext 及 DeepAgent egress 测试依赖。真实 dependency tree SHA 与三个 selected source artifact SHA 已生成并与源码版本闭合，不再把真实闭包描述成未运行。
 - egress A/B 的可执行 Spring Boot JAR 在 testCompile 中不能作为普通类路径依赖。新增合同先 RED，再要求依赖 reactor 执行 `clean install` 并设置 `spring-boot.repackage.skip=true`；真实 egress reactor BUILD SUCCESS，实际隔离 JAR 的应用类位于普通包路径而非 `BOOT-INF/classes`。该构建用 `-DskipTests`，只证明源码/测试编译依赖闭合，不代表运行 E2E 用例。
-- BuildSourceClosure 只写本 run 的 Maven 仓且不启动服务，不要求共享端口空闲；实际服务阶段仍必须先通过 PreflightOnly。最新共享服务预检仍未通过。
+- BuildSourceClosure 只写本 run 的 Maven 仓且不启动服务，不要求共享端口空闲；实际服务阶段必须通过隔离与端口前置门。最初共享服务预检失败为历史状态，已由用户授权释放后的 Run 07 前后端口空闲检查取代。
 - RED→GREEN 的端口用例仅对测试临时监听器做连接确认，未连接共享端口。
 
 ## 3. 真实来源与前置门结果
@@ -42,25 +42,34 @@ pwsh -NoLogo -NoProfile -NonInteractive -File test/observability/run-deepagent-p
 pwsh -NoLogo -NoProfile -NonInteractive -File test/observability/run-deepagent-platform-e2e.ps1 -AgentCoreJavaRoot D:/GitHub/agent-core-java-deepagent-e2e-core-016-20261016 -RunId service-preflight-20261016-11 -PreflightOnly
 ~~~
 
-结果 exit 1：9090 已有 listener，fail-closed。只读快照为 9090/9092 属 PID 60920、8765 属 PID 46420；没有连接或停止这些进程，manifest 记 `serviceStart=NOT_STARTED`。source closure 可独立成功，不代表服务隔离门已经通过。
+该早期预检 exit 1：9090 已有 listener，fail-closed。只读快照为 9090/9092 属 PID 60920、8765 属 PID 46420；当时没有连接或停止这些进程，manifest 记 `serviceStart=NOT_STARTED`。此阻塞记录保留为历史；用户随后授权释放共享端口，Run 07 另用新run id完成全链，并在运行前后确认共享端口为空。
 
 ## 4. 专项逐案状态
 
 | 用例 | 状态 | 证据/原因 |
 |---|---|---|
-| DEE-PLAT-01 | BLOCKED | 真实源码和制品闭包 PASS；共享服务 PreflightOnly 因9090/9092/8765 listener 未通过，未进入隔离平台启动 |
-| DEE-PLAT-02 | NOT_RUN | Agent hosted 实跑未启动 |
-| DEE-PLAT-03 | NOT_RUN | Collector 与平台 Trace 未启动 |
-| DEE-PLAT-04 | NOT_RUN | 未生成真实 SessionEvent 出站 |
-| DEE-PLAT-05 | NOT_RUN | 未对 Outbox/Inbox/Fact 计数 |
-| DEE-PLAT-06 | NOT_RUN | 未运行用户 ACL/API 对照 |
-| DEE-PLAT-07 | NOT_RUN | 未启动浏览器 UI |
-| DEE-PLAT-08 | NOT_RUN | 无本次真实 Trace 可验证图定义缺失表现 |
-| DEE-PLAT-09 | NOT_RUN | 未制造真实 503 或重试 |
-| DEE-PLAT-10 | NOT_RUN | 未停机对账；没有读取 `event_json` |
+| DEE-PLAT-01 | PASS | 源闭包、隔离H2/Redis/Outbox/Collector、随机端口、进程归属与前后共享端口检查均通过；owned进程停机确认 |
+| DEE-PLAT-02 | PASS | 两个真实 hosted Agent 完成不同conversation请求；loopback模型wire和A2A代理实证请求及traceparent对应 |
+| DEE-PLAT-03 | PASS | 平台API读取到2条持久Trace与6个Span |
+| DEE-PLAT-04 | PASS | 2条真实Agent A终态事件的session/turn/sequence/trace/type/status与平台Trace及临时system/producer归属相符 |
+| DEE-PLAT-05 | PASS | 2条Outbox对应2条Inbox和2条Fact，lost-ACK重试无重复事实 |
+| DEE-PLAT-06 | PASS | 授权viewer可查询；无scope、匿名和machine token的人类查询均拒绝且不泄漏对象 |
+| DEE-PLAT-07 | PASS | Playwright真实登录观测台，Trace/Session页面与本轮数据一致，截图及脱敏证据已留存 |
+| DEE-PLAT-08 | PASS | 缺graph.definition时页面显示collected spans与`WAITING_SOURCE`，未推断动态业务路径 |
+| DEE-PLAT-09 | PASS | 一次真实出站事件经代理经历503后以相同event_id重试，Outbox最终SENT |
+| DEE-PLAT-10 | PASS | 停机后H2与SQLite只读对账通过；2 Outbox=2 Inbox=2 Fact，2 Trace/6 Span，重试1次；`event_json_read=false` |
 
 ## 5. 继续条件
 
-1. 当前源码组合及真实 dependency tree/SHA 闭包已通过；若源 revision 或依赖选择有变化，须用新的 run id 重新构建，不得使用默认 m2。
-2. 等共享 9090/9092/8765 的所有者正常停止服务后，再只读核验端口/PID并运行 PreflightOnly；本包不替用户关闭共享服务。
-3. 只有服务 PreflightOnly 通过后才继续 Task 2–5 的真实 HTTP、平台 Trace/Replay、权限、浏览器 UI 与停机后对账。在此之前 DEE-PLAT-01 保持 BLOCKED，其余为 NOT_RUN。
+1. 本专项 Task 1–5 与 DEE-PLAT-01..10 已完成；如源码revision或依赖选择改变，必须使用新run id重建，不得使用默认m2。
+2. 不再有本专项共享端口阻塞；后续复跑仍须只读核验共享端口并使用全新run id，不复用Run 07数据目录。
+3. 本报告不签DEE-09 same-session、Agent失败/取消/崩溃可靠性、Finance真实receipt、Studio生产查询链、原生protobuf接收、正式164/41/24或TC-REG-03。
+
+## 6. Run 07 最终执行摘要
+
+- Run root：`tmp/test/java-deepagent-platform/deepagent-platform-full-20261016-07/`。完整命令见实施计划和测试方案。
+- `full-e2e-status.json` 为 `PASS`；source closure、platform/collector/java/ui 和 outbox/inbox/fact/trace reconciliation 均 PASS。Java hosted Maven、Playwright、Task6、H2 safe snapshot、post-stop reconciliation exit code 均为0。
+- 平台侧事实：2条Trace、6个Span、2条Inbox、2条Fact；Outbox有2行，其中1条经历lost-ACK retry，retry event最终SENT。Reconciliation记录 `event_json_read=false`。
+- 真实页面证据在run root的`playwright/`，包括Trace detail、Session Replay、无图定义视图截图与脱敏evidence JSON。不得从截图或日志复制敏感event body。
+- `task6-owned-processes.json`中本轮owned进程均`stop_verified=true`、`remaining_count=0`；Collector `live-process-evidence.json`记录日志密钥扫描PASS及共享端口运行前后空闲。结束后的只读监听检查也未发现9090/9092/8765 listener。
+- 早期Run 01–06的失败诊断保持在各自tmp/test目录，既未删改也未被最终Run 07覆盖。

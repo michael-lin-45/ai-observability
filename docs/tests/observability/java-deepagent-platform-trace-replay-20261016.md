@@ -6,7 +6,7 @@
 
 本测试件是新增专项，不改变正式验收总数 164 / 41 / 24，不增加正式 PASS，不替代 DEE-09 原有 same-session 判据，也不签手机银行 UI、金融 receipt、失败/取消、Studio 或 OTLP/protobuf 原生接收。
 
-状态：runner 合同 8/8 通过；按 00 R-51/OJ-DD-14 选用干净 Core v0.1.16/930 后，真实 Core 0.1.16、Runtime 0.1.3、Ext 0.1.2 及 DeepAgent egress 测试依赖闭包已在 run-owned Maven 仓 BUILD SUCCESS，dependency tree 与关键 selected artifact SHA 已核验。源码闭包 PASS。服务预检因共享 9090/9092/8765 仍有既存监听而 BLOCKED。DEE-PLAT-01 整体 `BLOCKED`，DEE-PLAT-02 至 DEE-PLAT-10 为 `NOT_RUN`。没有启动服务、运行浏览器或写业务数据。
+状态：2026-10-16 Run 07 完成，DEE-PLAT-01..10 专项10/10 PASS。完整 hosted egress、隔离平台和 Collector、真实观测台 UI、权限负例、lost-ACK重试与停机后只读对账均实际执行。源码闭包沿用 00 R-51/OJ-DD-14 锁定的 Core 0.1.16/930、Runtime 0.1.3、Ext 0.1.2，dependency tree 与关键制品 SHA 已核验。共享9090/9092/8765运行前后均无监听，本轮恢复后的历史数据库未连接。正式验收仍为164/41/24，不增加正式 PASS。
 
 ## 2. 核心取证合同
 
@@ -30,10 +30,17 @@
 
 ## 4. 批量运行方式
 
-实施后统一从仓库根执行一次完整运行：
+实际完整运行命令：
 
 ~~~powershell
-pwsh -NoProfile -File test/observability/run-deepagent-platform-e2e.ps1 -AgentCoreJavaRoot D:/GitHub/agent-core-java-deepagent-e2e-core-016-20261016 -AgentSolutionRoot D:/GitHub/agent-solution
+pwsh -NoProfile -File test/observability/run-deepagent-platform-e2e.ps1 `
+  -AgentCoreJavaRoot D:/GitHub/agent-core-java-deepagent-e2e-core-016-20261016 `
+  -AgentRuntimeJavaRoot D:/GitHub/agent-runtime-java `
+  -AgentSolutionRoot D:/GitHub/agent-solution `
+  -RunId deepagent-platform-full-20261016-07 `
+  -ExpectedCoreVersion 0.1.16 `
+  -SourceClosureRepository D:/GitHub/mobile-ai-bank-demo/tmp/test/java-deepagent-platform/task2-hosted-final-20261016-01/maven-repository `
+  -RunFullE2E
 ~~~
 
 运行入口内部负责平台、Redis、Collector、run 专属 Maven 本地仓、Java hosted E2E、单 worker Playwright 与停机后的只读对账。正式验收只执行入口命令一次，不再人工重复运行 Java 和 Playwright 子命令。只有定位失败时才使用专项报告记录的子命令复测；不得用默认 m2 替代 run Maven 仓。入口保留每个子命令的原始 exit code、完整 Maven summary、Playwright summary 和 post-stop reconciliation 结果。系统休眠、暂停或明显卡顿样本保留失败，不用于性能判断。
@@ -42,16 +49,16 @@ pwsh -NoProfile -File test/observability/run-deepagent-platform-e2e.ps1 -AgentCo
 
 | ID | 场景 | 操作与关键断言 | 通过标准 | 状态 |
 |---|---|---|---|---|
-| DEE-PLAT-01 | 一次性隔离与制品闭包 | 检查 run id、所有服务 PID/工作目录、loopback ports、独立 H2/Redis/Outbox、source revisions、依赖版本与 artifact hashes；探测共享端口及共享栈前后状态 | 仅本次拥有的路径与进程变化；无共享库和共享端口写入；版本闭包确证，不合格则 FAIL-CLOSED | BLOCKED：真实源码/制品闭包已通过；服务门因9090/9092/8765仍有既存监听而未通过 |
-| DEE-PLAT-02 | Hosted 真实出口 | 通过真实 Agent A 请求两条不同 conversationId；本地模型 wire 同步栅栏与 A2A 代理记录实际请求及下游 traceparent | 两个模型 wire 实际重叠，两条真实 A2A 请求到达 Agent B，traceparent 的 traceId 逐请求匹配且 spanId 是非零子级；无公网模型调用 | NOT_RUN |
-| DEE-PLAT-03 | Trace 持久化 | Agent A OTLP 发至本轮 Collector，等待 Collector 排空后按 Trace ID 查询隔离平台 | 平台 Trace API 返回源请求生成的非空 Span；service/system 归属正确、父链闭合；Collector accepted 不单独算通过 | NOT_RUN |
-| DEE-PLAT-04 | SessionEvent 来源及同 Trace 关联 | 从真实 Agent A 生成并发送 terminal SessionEvent；记录代理只保留字段白名单并透明转发 | 每条事件的 session_id 等于真实 conversationId；trace_id 与平台 Trace 一致；producer/system 为临时登记值；任何关联字段不得由 fixture 补造 | NOT_RUN |
-| DEE-PLAT-05 | 唯一终态与幂等 | 对每条真实会话统计 Outbox 行、代理观察到的 event_id、Inbox 与 Fact；使用重复请求/ACK 反例验证平台去重 | 每回合恰有一个源终态事件与一个 Fact；相同 event_id 的重试不产生第二个 Inbox 或 Fact | NOT_RUN |
-| DEE-PLAT-06 | 系统 ACL 和查询边界 | 临时授权 viewer 查询临时 system；另建无该 system scope 的 viewer，并从匿名上下文及 machine token 尝试调用人类 Trace/Replay 查询 | 有授权 viewer 可见；无授权或匿名请求依现有拒绝语义且对象字段不泄漏；machine token 不获得人类查询权限 | NOT_RUN |
-| DEE-PLAT-07 | 真实平台页面 | 使用 Playwright 登录隔离 UI，打开 Trace detail、waterfall 与 canonical Session Replay 深链 | 页面显示同一 system、session、producer、trace、terminal event；关键 DOM 与截图证据都来自本次运行 | NOT_RUN |
-| DEE-PLAT-08 | 无 graph.definition 反例 | 在真实 Trace Run View 查看没有 graph.definition 的采集数据 | 页面显示已采集调用与 WAITING_SOURCE；不存在推断业务 step、虚构回放节点、业务 start/end arrow 或时间序列拼接路径 | NOT_RUN |
-| DEE-PLAT-09 | Outbox 可靠重试 | 记录代理对一条真实事件第一次返回 503，随后恢复原样转发平台；继续监测 run 内 SQLite 状态与 ACK | event_id 重试保持稳定；attempt 增长且最终 Outbox 为 SENT；平台仅有一个 Inbox 与一个 Fact | NOT_RUN |
-| DEE-PLAT-10 | 所有进程停机后对账 | 停 Agent、Collector、backend/UI 与 Redis；SQLite 只读独立列，读取代理白名单 manifest，并只读查询本轮 H2 Inbox/Fact | event_id 集合一一对应，session、sequence、turn、trace、event type、terminal status、producer、system 全部一致；SQL 未读取 event_json，证据没有完整请求体 | NOT_RUN |
+| DEE-PLAT-01 | 一次性隔离与制品闭包 | 检查 run id、所有服务 PID/工作目录、loopback ports、独立 H2/Redis/Outbox、source revisions、依赖版本与 artifact hashes；探测共享端口及共享栈前后状态 | 仅本次拥有的路径与进程变化；无共享库和共享端口写入；版本闭包确证，不合格则 FAIL-CLOSED | PASS：Run 07 前后共享端口均空，隔离资源和源码闭包有效，自有进程全部停止 |
+| DEE-PLAT-02 | Hosted 真实出口 | 通过真实 Agent A 请求两条不同 conversationId；本地模型 wire 同步栅栏与 A2A 代理记录实际请求及下游 traceparent | 两个模型 wire 实际重叠，两条真实 A2A 请求到达 Agent B，traceparent 的 traceId 逐请求匹配且 spanId 是非零子级；无公网模型调用 | PASS：两个真实请求通过 loopback 模型与 A2A 代理 |
+| DEE-PLAT-03 | Trace 持久化 | Agent A OTLP 发至本轮 Collector，等待 Collector 排空后按 Trace ID 查询隔离平台 | 平台 Trace API 返回源请求生成的非空 Span；service/system 归属正确、父链闭合；Collector accepted 不单独算通过 | PASS：平台持久化2条 Trace、6个 Span |
+| DEE-PLAT-04 | SessionEvent 来源及同 Trace 关联 | 从真实 Agent A 生成并发送 terminal SessionEvent；记录代理只保留字段白名单并透明转发 | 每条事件的 session_id 等于真实 conversationId；trace_id 与平台 Trace 一致；producer/system 为临时登记值；任何关联字段不得由 fixture 补造 | PASS：2条真实 Agent A 终态事件与 session/trace/producer/system 身份闭合 |
+| DEE-PLAT-05 | 唯一终态与幂等 | 对每条真实会话统计 Outbox 行、代理观察到的 event_id、Inbox 与 Fact；使用重复请求/ACK 反例验证平台去重 | 每回合恰有一个源终态事件与一个 Fact；相同 event_id 的重试不产生第二个 Inbox 或 Fact | PASS：2 Outbox、2 Inbox、2 Fact；lost-ACK 重试未产生重复事实 |
+| DEE-PLAT-06 | 系统 ACL 和查询边界 | 临时授权 viewer 查询临时 system；另建无该 system scope 的 viewer，并从匿名上下文及 machine token 尝试调用人类 Trace/Replay 查询 | 有授权 viewer 可见；无授权或匿名请求依现有拒绝语义且对象字段不泄漏；machine token 不获得人类查询权限 | PASS：授权 viewer 可查；无 scope、匿名及 machine token 查询均拒绝且无对象泄漏 |
+| DEE-PLAT-07 | 真实平台页面 | 使用 Playwright 登录隔离 UI，打开 Trace detail、waterfall 与 canonical Session Replay 深链 | 页面显示同一 system、session、producer、trace、terminal event；关键 DOM 与截图证据都来自本次运行 | PASS：Playwright 实际页面1/1，保存本轮 Trace/Replay 截图与脱敏证据 |
+| DEE-PLAT-08 | 无 graph.definition 反例 | 在真实 Trace Run View 查看没有 graph.definition 的采集数据 | 页面显示已采集调用与 WAITING_SOURCE；不存在推断业务 step、虚构回放节点、业务 start/end arrow 或时间序列拼接路径 | PASS：页面显示 `WAITING_SOURCE` 与 collected spans，无合成路径 |
+| DEE-PLAT-09 | Outbox 可靠重试 | 记录代理对一条真实事件第一次返回 503，随后恢复原样转发平台；继续监测 run 内 SQLite 状态与 ACK | event_id 重试保持稳定；attempt 增长且最终 Outbox 为 SENT；平台仅有一个 Inbox 与一个 Fact | PASS：1条 lost-ACK 重试，同一 event_id 后续 SENT，平台仍单条 Inbox/Fact |
+| DEE-PLAT-10 | 所有进程停机后对账 | 停 Agent、Collector、backend/UI 与 Redis；SQLite 只读独立列，读取代理白名单 manifest，并只读查询本轮 H2 Inbox/Fact | event_id 集合一一对应，session、sequence、turn、trace、event type、terminal status、producer、system 全部一致；SQL 未读取 event_json，证据没有完整请求体 | PASS：停机后2 Outbox=2 Inbox=2 Fact，2 Trace/6 Span；`event_json_read=false` |
 
 ## 6. 证据文件与拒签条件
 
@@ -59,4 +66,4 @@ pwsh -NoProfile -File test/observability/run-deepagent-platform-e2e.ps1 -AgentCo
 
 以下任一情况均不得签 PASS：Core/Runtime/Ext 来源无法闭合；任何进程连共享 9090/9092/8765；Trace 只有 Collector 成功计数而平台未落库；事件由 fixture 构造而非 Agent A handler 产生；Outbox terminal event 重复或没有 ACK；UI 未真实打开；scope 负例能读到对象；读取了 event_json；动态路径由父链或时间补画；结果只有 HTTP 200、单测或 API 结果而无浏览器证据。
 
-最终报告必须分别标记 PASS、FAIL、BLOCKED、NOT_RUN；任何没有实际运行的项仍为 NOT_RUN 或有证据的 BLOCKED，不把计划或单测写成真实验收通过。正式账本分母不变。
+最终报告必须分别标记 PASS、FAIL、BLOCKED、NOT_RUN；任何没有实际运行的项仍为 NOT_RUN 或有证据的 BLOCKED，不把计划或单测写成真实验收通过。Run 07 原始摘要在 `tmp/test/java-deepagent-platform/deepagent-platform-full-20261016-07/full-e2e-status.json`，逐案报告见 `docs/tests/observability/jiuwen-java-deepagent-platform-e2e-20261016.md`。早期 Run 01–06 的失败证据保留且未删除。正式账本分母不变。

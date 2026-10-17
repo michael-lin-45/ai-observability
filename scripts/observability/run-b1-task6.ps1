@@ -115,7 +115,8 @@ if ($DeepAgentPlatform) {
   $redisConfigLines = @(
     'bind 127.0.0.1',
     "port $RedisPort",
-    'protected-mode yes',
+    # The installed Redis 3.0 Windows build does not recognize protected-mode.
+    # Its only listener is explicitly bound to loopback and the run is isolated.
     "dir $($redisDir.Replace('\', '/'))",
     'dbfilename deepagent-e2e.rdb',
     'appendonly no',
@@ -162,9 +163,39 @@ function Stop-Task6Processes {
       $processPath = $null
       $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)" -ErrorAction SilentlyContinue
       if ($processInfo) { $processPath = $processInfo.ExecutablePath }
+      $processSnapshot = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+      $ownedPids = [System.Collections.Generic.HashSet[int]]::new()
+      [void]$ownedPids.Add([int]$proc.Id)
+      $expanded = $true
+      while ($expanded) {
+        $expanded = $false
+        foreach ($candidate in $processSnapshot) {
+          $candidatePid = [int]$candidate.ProcessId
+          $parentPid = [int]$candidate.ParentProcessId
+          if ($ownedPids.Contains($parentPid) -and $ownedPids.Add($candidatePid)) { $expanded = $true }
+        }
+      }
+      $processTree = @($processSnapshot | Where-Object { $ownedPids.Contains([int]$_.ProcessId) } | ForEach-Object {
+        [ordered]@{
+          pid = [int]$_.ProcessId
+          parent_pid = [int]$_.ParentProcessId
+          name = $_.Name
+          path = $_.ExecutablePath
+          creation_date = [string]$_.CreationDate
+        }
+      })
       if (-not $proc.HasExited) {
         & taskkill.exe /T /F /PID $proc.Id | Out-Null
         try { $proc.WaitForExit(10000) | Out-Null } catch { }
+      }
+      $remainingProcesses = @()
+      foreach ($owned in $processTree) {
+        $live = Get-CimInstance Win32_Process -Filter "ProcessId=$($owned.pid)" -ErrorAction SilentlyContinue
+        $sameProcess = $live -and $live.Name -eq $owned.name -and [string]$live.CreationDate -eq [string]$owned.creation_date -and
+          [string]::Equals([string]$live.ExecutablePath, [string]$owned.path, [StringComparison]::OrdinalIgnoreCase)
+        if ($sameProcess) {
+          $remainingProcesses += [int]$owned.pid
+        }
       }
       $startedAt = $null
       try { $startedAt = $proc.StartTime.ToUniversalTime().ToString('o') } catch { }
@@ -174,31 +205,48 @@ function Stop-Task6Processes {
         path = $processPath
         started_at = $startedAt
         stopped_at = (Get-Date).ToUniversalTime().ToString('o')
+        process_tree = $processTree
+        remaining_processes = $remainingProcesses
+        remaining_count = $remainingProcesses.Count
+        stop_verified = ($remainingProcesses.Count -eq 0)
       })
     }
   }
-  if ($redis -and -not $redis.HasExited) {
-    $redisExePath = [System.IO.Path]::GetFullPath((Get-Command redis-server.exe -ErrorAction Stop).Source)
+  if ($redis) {
+    $redisExePath = [System.IO.Path]::GetFullPath($redisExe)
     $redisInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$($redis.Id)" -ErrorAction SilentlyContinue
-    if ($redisInfo -and [string]::Equals([System.IO.Path]::GetFullPath($redisInfo.ExecutablePath), $redisExePath,
-            [StringComparison]::OrdinalIgnoreCase)) {
+    $redisOwned = $false
+    if ($redisInfo) {
+      $redisOwned = [string]::Equals([System.IO.Path]::GetFullPath($redisInfo.ExecutablePath), $redisExePath, [StringComparison]::OrdinalIgnoreCase)
+    }
+    if ($redisOwned -and -not $redis.HasExited) {
       Stop-Process -Id $redis.Id -Force -ErrorAction SilentlyContinue
-    } else {
+      try { $redis.WaitForExit(10000) | Out-Null } catch { }
+    } elseif (-not $redisOwned -and -not $redis.HasExited) {
       Write-Warning 'Owned Redis PID/path identity changed; it was not force-stopped.'
     }
+    $redisRemaining = $false
+    $redisAfter = Get-CimInstance Win32_Process -Filter "ProcessId=$($redis.Id)" -ErrorAction SilentlyContinue
+    $redisStillSameProcess = $redisAfter -and $redisOwned -and
+      [string]::Equals([string]$redisAfter.ExecutablePath, $redisExePath, [StringComparison]::OrdinalIgnoreCase)
+    if ($redisStillSameProcess) {
+      $redisRemaining = $true
+    }
+    $redisStartedAt = $null
+    try { $redisStartedAt = $redis.StartTime.ToUniversalTime().ToString('o') } catch { }
+    $ownedTask6Processes.Add([ordered]@{
+      name = 'task6-redis'
+      pid = $redis.Id
+      path = $redisExe
+      started_at = $redisStartedAt
+      stopped_at = (Get-Date).ToUniversalTime().ToString('o')
+      process_tree = @([ordered]@{ pid = $redis.Id; parent_pid = $null; name = 'redis-server.exe'; path = $redisExe })
+      remaining_processes = if ($redisRemaining) { @([int]$redis.Id) } else { @() }
+      remaining_count = if ($redisRemaining) { 1 } else { 0 }
+      stop_verified = -not $redisRemaining
+    })
   }
   if ($DeepAgentPlatform) {
-    if ($redis) {
-      $redisStartedAt = $null
-      try { $redisStartedAt = $redis.StartTime.ToUniversalTime().ToString('o') } catch { }
-      $ownedTask6Processes.Add([ordered]@{
-        name = 'task6-redis'
-        pid = $redis.Id
-        path = $redisExe
-        started_at = $redisStartedAt
-        stopped_at = (Get-Date).ToUniversalTime().ToString('o')
-      })
-    }
     $ownedTask6Processes | ConvertTo-Json -Depth 8 |
       Set-Content -LiteralPath (Join-Path $logDir 'task6-owned-processes.json') -Encoding utf8
   }

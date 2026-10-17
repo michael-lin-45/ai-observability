@@ -30,6 +30,8 @@ async function detailForEvent(request, event) {
   const trace = (await traceResponse.json()).data;
   expect(trace.systemKey).toBe(SYSTEM_KEY);
   expect(flatten(trace.spanTree).length).toBeGreaterThan(0);
+  expect(trace.graphDefinition).toBeFalsy();
+  expect(trace.collectedSpans.length).toBeGreaterThan(0);
 
   const sessionResponse = await request.get(`/api/v1/sessions/${encodeURIComponent(event.session_id)}`, {
     params: { systemKey: SYSTEM_KEY, producer: PRODUCER },
@@ -41,7 +43,7 @@ async function detailForEvent(request, event) {
   expect(replay.sessionId).toBe(event.session_id);
   expect(replay.turns.some(turn => turn.turnId === event.turn_id
     && turn.traceId === event.trace_id
-    && turn.status === event.status)).toBeTruthy();
+    && turn.status === event.status.toLowerCase())).toBeTruthy();
   return { trace, replay };
 }
 
@@ -61,9 +63,9 @@ test('DEE-PLAT-03..08: persisted Trace/Replay, real UI, source-waiting graph, an
 
   const first = events[0];
   await page.goto(absoluteAppUrl(`/trace#trace=${first.trace_id}&view=graph`), { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('tvd-graph-no-definition')).toBeVisible({ timeout: 30000 });
-  await expect(page.getByText('业务动态图 WAITING_SOURCE：未提供图定义')).toBeVisible();
-  await expect(page.getByText(first.trace_id, { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('tvd-trace-id')).toHaveText(first.trace_id, { timeout: 30000 });
+  await expect(page.getByTestId('tvd-business-graph-status')).toContainText('WAITING_SOURCE');
+  await expect(page.getByTestId('tvd-collected-title')).toHaveText('已采集调用');
   await page.screenshot({ path: test.info().outputPath('deepagent-trace-no-definition.png') });
 
   await page.goto(absoluteAppUrl(`/session?sessionId=${encodeURIComponent(first.session_id)}&systemKey=${SYSTEM_KEY}&producer=${PRODUCER}`), {
@@ -77,10 +79,12 @@ test('DEE-PLAT-03..08: persisted Trace/Replay, real UI, source-waiting graph, an
   const created = await createE2EUser(request, { role: 'VIEWER', prefix: 'deeplat-acl' });
   expect(created.response.ok(), await created.response.text()).toBeTruthy();
   const user = (await created.response.json()).data;
+  let viewerPassword = created.password;
   const viewerContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL });
   try {
     const viewerPage = await viewerContext.newPage();
-    await loginAs(viewerPage, created.username, created.password);
+    const viewerLogin = await loginAs(viewerPage, created.username, viewerPassword);
+    viewerPassword = viewerLogin.password;
     const hiddenTrace = await viewerContext.request.get(`/api/v1/traces/${encodeURIComponent(first.trace_id)}`);
     const hiddenSession = await viewerContext.request.get(`/api/v1/sessions/${encodeURIComponent(first.session_id)}`, {
       params: { systemKey: SYSTEM_KEY, producer: PRODUCER },
@@ -95,7 +99,7 @@ test('DEE-PLAT-03..08: persisted Trace/Replay, real UI, source-waiting graph, an
     const scopedContext = await browser.newContext({ baseURL: process.env.OBS_UI_BASE_URL });
     try {
       const scopedPage = await scopedContext.newPage();
-      await loginAs(scopedPage, created.username, created.password);
+      await loginAs(scopedPage, created.username, viewerPassword);
       expect((await scopedContext.request.get(`/api/v1/traces/${encodeURIComponent(first.trace_id)}`)).status()).toBe(200);
       expect((await scopedContext.request.get(`/api/v1/sessions/${encodeURIComponent(first.session_id)}`, {
         params: { systemKey: SYSTEM_KEY, producer: PRODUCER },

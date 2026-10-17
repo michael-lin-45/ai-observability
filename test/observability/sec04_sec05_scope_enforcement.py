@@ -23,7 +23,6 @@
   SEC-05 乙身份请求甲系统一条真实 traceId 的详情，与一条不存在的 traceId ⇒
          两者同形 404（状态码与响应结构都不可区分）；反向：他系统详情不泄露业务字段/时间/span 数。
 """
-from __future__ import annotations
 
 import json
 import os
