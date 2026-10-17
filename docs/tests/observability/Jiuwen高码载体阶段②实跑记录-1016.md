@@ -666,3 +666,59 @@ FE 页面腿还指着这一批，所以顺序是**先跑 FE，再为 GRF-09 重�
 要主人点头）。两条路摆在 §5㉕：(a) 判据加 `--exclude target`，按 19/19/异常 0 签收；
 (b) 给 12 处 target 副本各补一条豁免 glob——我不推荐：`target/` 随本地重编译增减，
 台账的"预期命中数"防抖列会变成随机红，等于把一次性噪声永久写进合规台账。
+
+## 26. SEC-09 按 (a) 签收、FE-08 按静态判据收口（10-17 05:40-05:55）
+
+主人 10-17 05:4x 四条批复的前两条落在这里。
+
+**SEC-09 取 (a)**：扫描范围按判据里已写的"本载体新增**入库**文件"执行，排除构建产物目录，
+不给 `target/` 补豁免 glob、也不删本地 `target/`（后者会与载体批次冲突——载体正是从那些炸开的 fat jar 启动的）。
+签收命令与数字（`tmp/test/sec09_signed.log`）：
+
+| 命令 | 扫到 | 台账外命中 | 已豁免 | 异常 | 退出码 |
+|---|---|---|---|---|---|
+| `secret_scan.py --exclude target --waive-list upstream-waivers.tsv demo/mobile-bank-jiuwen-java` | 130 个入库文件 | 0 | 19 处（14 条规则逐条预期数相符） | 0 条 | 0 |
+| 对照：同一命令去掉 `--exclude target` | 301 个文件 | 12 | 19 | 0 | 1 |
+
+那 12 处的身份上一节已用 `git ls-files` 与 `git check-ignore` 钉死：全在 `upstream/*/**/target/**`，
+是快照自带忽略规则、git 里 0 条跟踪的构建副本。**SEC-09 转 PASS**。
+
+**FE-08 按静态判据收口**（UI 仓 HEAD `3ffd3ab` 实测，逐条对应判据）：
+
+| 判据 | 实到 |
+|---|---|
+| 前置：`traceId` 在 `src/lib/track.ts` 命中 2 处且无赋值调用点 | :21 类型声明、:100 请求体构造；全仓 `traceId` 出现数也是 2 ⇒ 赋值点 0 |
+| 业务请求 body 恰为 message、userId、turnId（turnId 可缺省） | `src/lib/api.ts:60-63`：三个键，turnId 用展开语法按需出现 |
+| 埋点体 `traceId` 恒 null | 由 :100 的"缺省即写 null"与"无调用点传值"两条共同成立 |
+| 关联一律走 sessionId | `useSession.ts:8-9` 生成 12 位 sessionId 并作为埋点与请求的关联键 |
+| 反向：不得新增前端 traceId 字段或自造关联 ID | `traceparent`、`x-trace`、`trace_id` 各 0 命中；`crypto.randomUUID` 4 行分布在 3 个文件，产出的是 sessionId / eventId / 卡内标识，不是 trace 关联 |
+
+两点如实写明：**执行方式列的"自动化"这半没有对应断言**（HEAD 与工作树的 `*.test.ts` 里 `traceId` 命中都是 0），
+本行只按主人指示的静态判据签收，不声称自动化已过；UI 仓 `src/lib/track.ts`（+6/-2）与 `src/lib/track.test.ts`（+30）
+是他人未提交改动，与本行判据无涉——上述两处在 HEAD 与工作树里逐字符相同，签收不依赖那份未提交件。
+
+## 27. 现场事实：整栈在本轮之间停了，FE 页面腿与 GRF-09 因此没跑（10-17 05:55 记录）
+
+准备按批复跑 5173 的 FE 腿时，实测发现**栈已经不在线**，三条独立证据：
+`netstat` 里 5173 与 9090 都没有 LISTENING 行；`curl http://127.0.0.1:9090/health` 与 `:5173/` 都是 000（拒连）；
+`tasklist //FI "IMAGENAME eq java.exe"` 报 `No tasks are running` ⇒ 平台后端、载体三个 JVM、四个网关全不在。
+`node.exe` 还有进程，但那是本机 Qoder 运行时，不是 vite。
+
+这与批复的前提有冲突需要说清：主人说"载体批次 `20261017-024505` 先不动""GRF-09 先跑完这一批 FE 再重启平台后端"，
+而这一批**已经不存在了**——不是我停的，也不是测出来的产品缺陷，是本轮之间环境被停掉。
+所以 FE-03 的网络去向腿与 FE-06 的页面腿这轮没跑成，两行都保持 NOT_RUN，我没有用离线证据替它们抵数。
+要接着跑必须先重起一整套，代价是**换 run tag**（新批次号），已签收行里"同一 run tag"的连续性表述会指向旧批次，
+这点要在记录里点名，别让后面的人以为当前在线的就是 `20261017-024505`。
+
+重起配方（照抄即可，按批复只加那一个开关）：
+
+1. 平台后端：`scripts/observability/restart-jiuwen-manual-stack.ps1 -Action restart`，
+   在启动后端前显式设 `OBS_INGEST_SYSTEMS=mobile-bank-jiuwen-java`（**只加载体系统一个键**，
+   按批复不把 `grf07-fixture-src` 进允许列表）。
+2. 载体：`scripts/observability/run-jiuwen-java-carrier-bank.ps1 -Scenario both -ModelName qwen3.7-flash `
+   `-SessionEventAgents intent-bank-router -M2Repo D:/GitHub/jiuwen-m2-closure/b74d4254d/repository`，
+   起来后先跑 `test/observability/jiuwen_carrier_preflight.py --batch-tag <新批次> ...` 核全集预检 5/5。
+3. 前端：UI 仓按 `.env.entry.local` 那类 profile 起 vite；注意仓内 `.env.balance.local` 指的是 **18300**，
+   而 18300 上曾挂别人起的进程——跑 FE 腿前要用预检确认业务请求确实落在我方载体批次，别把别人的进程当自己的证据。
+4. 8765 的登录仍由主人前台做，口令不进配方、命令行与会话；FE-04/05 与 GRF-03/06 的 DOM 腿在那之前不动。
+
