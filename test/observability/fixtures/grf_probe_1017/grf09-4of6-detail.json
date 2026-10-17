@@ -1,0 +1,519 @@
+{
+ "traceId": "5cf9000000000000000017bd47d1d967",
+ "systemKey": "mobile-bank-jiuwen-java",
+ "systemKeys": [
+  "mobile-bank-jiuwen-java"
+ ],
+ "spanTree": [
+  {
+   "spanId": "5cf9000000000000",
+   "parentSpanId": "",
+   "operationName": "graph.run.grf09_probe",
+   "kind": "SERVER",
+   "durationMs": 80,
+   "clockSkewReason": null,
+   "statusCode": "OK",
+   "attributes": {
+    "obs.probe.marker": "grf09-probe-1017",
+    "ai.span.kind": "GRAPH_RUN",
+    "gen_ai.agent.name": "intent-bank-router",
+    "graph.id": "grf-probe-09-261017211928",
+    "graph.run.id": "grf-probe-run-09-261017211928",
+    "session.id": "grf09-probe-261017211928",
+    "obs.identity.session_sources": "[\"item:session.id\"]",
+    "session_id": "grf09-probe-261017211928"
+   },
+   "children": [
+    {
+     "spanId": "0000003cc5d694e0",
+     "parentSpanId": "5cf9000000000000",
+     "operationName": "tool.grf09_node_n1",
+     "kind": "SERVER",
+     "durationMs": 19,
+     "clockSkewReason": null,
+     "statusCode": "OK",
+     "attributes": {
+      "obs.probe.marker": "grf09-probe-1017",
+      "ai.span.kind": "GRAPH_NODE",
+      "gen_ai.agent.name": "intent-bank-router",
+      "graph.id": "grf-probe-09-261017211928",
+      "graph.run.id": "grf-probe-run-09-261017211928",
+      "graph.node.id": "n1",
+      "session.id": "grf09-probe-261017211928",
+      "obs.identity.session_sources": "[\"item:session.id\"]",
+      "session_id": "grf09-probe-261017211928"
+     },
+     "children": [],
+     "ioPrompt": null,
+     "ioResponse": null,
+     "tokenBreakdown": null,
+     "spanKind": "GRAPH_NODE",
+     "graphId": "grf-probe-09-261017211928",
+     "graphRunId": "grf-probe-run-09-261017211928",
+     "nodeId": "n1",
+     "outcome": null,
+     "agentName": "tool.grf09_node_n1",
+     "agentDesc": "SERVER span",
+     "agentType": "L0",
+     "llmCalls": []
+    },
+    {
+     "spanId": "0000003cc5d694e1",
+     "parentSpanId": "5cf9000000000000",
+     "operationName": "tool.grf09_node_n2",
+     "kind": "SERVER",
+     "durationMs": 38,
+     "clockSkewReason": null,
+     "statusCode": "OK",
+     "attributes": {
+      "obs.probe.marker": "grf09-probe-1017",
+      "ai.span.kind": "GRAPH_NODE",
+      "gen_ai.agent.name": "intent-bank-router",
+      "graph.id": "grf-probe-09-261017211928",
+      "graph.run.id": "grf-probe-run-09-261017211928",
+      "graph.node.id": "n2",
+      "session.id": "grf09-probe-261017211928",
+      "obs.identity.session_sources": "[\"item:session.id\"]",
+      "session_id": "grf09-probe-261017211928"
+     },
+     "children": [],
+     "ioPrompt": null,
+     "ioResponse": null,
+     "tokenBreakdown": null,
+     "spanKind": "GRAPH_NODE",
+     "graphId": "grf-probe-09-261017211928",
+     "graphRunId": "grf-probe-run-09-261017211928",
+     "nodeId": "n2",
+     "outcome": null,
+     "agentName": "tool.grf09_node_n2",
+     "agentDesc": "SERVER span",
+     "agentType": "L0",
+     "llmCalls": []
+    },
+    {
+     "spanId": "0000003cc5d694e2",
+     "parentSpanId": "5cf9000000000000",
+     "operationName": "tool.grf09_node_n3",
+     "kind": "SERVER",
+     "durationMs": 57,
+     "clockSkewReason": null,
+     "statusCode": "OK",
+     "attributes": {
+      "obs.probe.marker": "grf09-probe-1017",
+      "ai.span.kind": "GRAPH_NODE",
+      "gen_ai.agent.name": "intent-bank-router",
+      "graph.id": "grf-probe-09-261017211928",
+      "graph.run.id": "grf-probe-run-09-261017211928",
+      "graph.node.id": "n3",
+      "session.id": "grf09-probe-261017211928",
+      "obs.identity.session_sources": "[\"item:session.id\"]",
+      "session_id": "grf09-probe-261017211928"
+     },
+     "children": [],
+     "ioPrompt": null,
+     "ioResponse": null,
+     "tokenBreakdown": null,
+     "spanKind": "GRAPH_NODE",
+     "graphId": "grf-probe-09-261017211928",
+     "graphRunId": "grf-probe-run-09-261017211928",
+     "nodeId": "n3",
+     "outcome": null,
+     "agentName": "tool.grf09_node_n3",
+     "agentDesc": "SERVER span",
+     "agentType": "L0",
+     "llmCalls": []
+    },
+    {
+     "spanId": "0000003cc5d694e3",
+     "parentSpanId": "5cf9000000000000",
+     "operationName": "tool.grf09_node_n4",
+     "kind": "SERVER",
+     "durationMs": 76,
+     "clockSkewReason": null,
+     "statusCode": "OK",
+     "attributes": {
+      "obs.probe.marker": "grf09-probe-1017",
+      "ai.span.kind": "GRAPH_NODE",
+      "gen_ai.agent.name": "intent-bank-router",
+      "graph.id": "grf-probe-09-261017211928",
+      "graph.run.id": "grf-probe-run-09-261017211928",
+      "graph.node.id": "n4",
+      "session.id": "grf09-probe-261017211928",
+      "obs.identity.session_sources": "[\"item:session.id\"]",
+      "session_id": "grf09-probe-261017211928"
+     },
+     "children": [],
+     "ioPrompt": null,
+     "ioResponse": null,
+     "tokenBreakdown": null,
+     "spanKind": "GRAPH_NODE",
+     "graphId": "grf-probe-09-261017211928",
+     "graphRunId": "grf-probe-run-09-261017211928",
+     "nodeId": "n4",
+     "outcome": null,
+     "agentName": "tool.grf09_node_n4",
+     "agentDesc": "SERVER span",
+     "agentType": "L0",
+     "llmCalls": []
+    }
+   ],
+   "ioPrompt": null,
+   "ioResponse": null,
+   "tokenBreakdown": null,
+   "spanKind": "GRAPH_RUN",
+   "graphId": "grf-probe-09-261017211928",
+   "graphRunId": "grf-probe-run-09-261017211928",
+   "nodeId": null,
+   "outcome": null,
+   "agentName": "graph.run.grf09_probe",
+   "agentDesc": "SERVER span",
+   "agentType": "L0",
+   "llmCalls": []
+  }
+ ],
+ "collectedSpans": [
+  {
+   "spanId": "5cf9000000000000",
+   "parentSpanId": "",
+   "operationName": "graph.run.grf09_probe",
+   "kind": "SERVER",
+   "durationMs": 80,
+   "clockSkewReason": null,
+   "statusCode": "OK",
+   "attributes": {
+    "obs.probe.marker": "grf09-probe-1017",
+    "ai.span.kind": "GRAPH_RUN",
+    "gen_ai.agent.name": "intent-bank-router",
+    "graph.id": "grf-probe-09-261017211928",
+    "graph.run.id": "grf-probe-run-09-261017211928",
+    "session.id": "grf09-probe-261017211928",
+    "obs.identity.session_sources": "[\"item:session.id\"]",
+    "session_id": "grf09-probe-261017211928"
+   },
+   "children": [],
+   "ioPrompt": null,
+   "ioResponse": null,
+   "tokenBreakdown": null,
+   "spanKind": "GRAPH_RUN",
+   "graphId": "grf-probe-09-261017211928",
+   "graphRunId": "grf-probe-run-09-261017211928",
+   "nodeId": null,
+   "outcome": null,
+   "agentName": "graph.run.grf09_probe",
+   "agentDesc": "SERVER span",
+   "agentType": "L0",
+   "llmCalls": []
+  },
+  {
+   "spanId": "0000003cc5d694e0",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n1",
+   "kind": "SERVER",
+   "durationMs": 19,
+   "clockSkewReason": null,
+   "statusCode": "OK",
+   "attributes": {
+    "obs.probe.marker": "grf09-probe-1017",
+    "ai.span.kind": "GRAPH_NODE",
+    "gen_ai.agent.name": "intent-bank-router",
+    "graph.id": "grf-probe-09-261017211928",
+    "graph.run.id": "grf-probe-run-09-261017211928",
+    "graph.node.id": "n1",
+    "session.id": "grf09-probe-261017211928",
+    "obs.identity.session_sources": "[\"item:session.id\"]",
+    "session_id": "grf09-probe-261017211928"
+   },
+   "children": [],
+   "ioPrompt": null,
+   "ioResponse": null,
+   "tokenBreakdown": null,
+   "spanKind": "GRAPH_NODE",
+   "graphId": "grf-probe-09-261017211928",
+   "graphRunId": "grf-probe-run-09-261017211928",
+   "nodeId": "n1",
+   "outcome": null,
+   "agentName": "tool.grf09_node_n1",
+   "agentDesc": "SERVER span",
+   "agentType": "L0",
+   "llmCalls": []
+  },
+  {
+   "spanId": "0000003cc5d694e1",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n2",
+   "kind": "SERVER",
+   "durationMs": 38,
+   "clockSkewReason": null,
+   "statusCode": "OK",
+   "attributes": {
+    "obs.probe.marker": "grf09-probe-1017",
+    "ai.span.kind": "GRAPH_NODE",
+    "gen_ai.agent.name": "intent-bank-router",
+    "graph.id": "grf-probe-09-261017211928",
+    "graph.run.id": "grf-probe-run-09-261017211928",
+    "graph.node.id": "n2",
+    "session.id": "grf09-probe-261017211928",
+    "obs.identity.session_sources": "[\"item:session.id\"]",
+    "session_id": "grf09-probe-261017211928"
+   },
+   "children": [],
+   "ioPrompt": null,
+   "ioResponse": null,
+   "tokenBreakdown": null,
+   "spanKind": "GRAPH_NODE",
+   "graphId": "grf-probe-09-261017211928",
+   "graphRunId": "grf-probe-run-09-261017211928",
+   "nodeId": "n2",
+   "outcome": null,
+   "agentName": "tool.grf09_node_n2",
+   "agentDesc": "SERVER span",
+   "agentType": "L0",
+   "llmCalls": []
+  },
+  {
+   "spanId": "0000003cc5d694e2",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n3",
+   "kind": "SERVER",
+   "durationMs": 57,
+   "clockSkewReason": null,
+   "statusCode": "OK",
+   "attributes": {
+    "obs.probe.marker": "grf09-probe-1017",
+    "ai.span.kind": "GRAPH_NODE",
+    "gen_ai.agent.name": "intent-bank-router",
+    "graph.id": "grf-probe-09-261017211928",
+    "graph.run.id": "grf-probe-run-09-261017211928",
+    "graph.node.id": "n3",
+    "session.id": "grf09-probe-261017211928",
+    "obs.identity.session_sources": "[\"item:session.id\"]",
+    "session_id": "grf09-probe-261017211928"
+   },
+   "children": [],
+   "ioPrompt": null,
+   "ioResponse": null,
+   "tokenBreakdown": null,
+   "spanKind": "GRAPH_NODE",
+   "graphId": "grf-probe-09-261017211928",
+   "graphRunId": "grf-probe-run-09-261017211928",
+   "nodeId": "n3",
+   "outcome": null,
+   "agentName": "tool.grf09_node_n3",
+   "agentDesc": "SERVER span",
+   "agentType": "L0",
+   "llmCalls": []
+  },
+  {
+   "spanId": "0000003cc5d694e3",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n4",
+   "kind": "SERVER",
+   "durationMs": 76,
+   "clockSkewReason": null,
+   "statusCode": "OK",
+   "attributes": {
+    "obs.probe.marker": "grf09-probe-1017",
+    "ai.span.kind": "GRAPH_NODE",
+    "gen_ai.agent.name": "intent-bank-router",
+    "graph.id": "grf-probe-09-261017211928",
+    "graph.run.id": "grf-probe-run-09-261017211928",
+    "graph.node.id": "n4",
+    "session.id": "grf09-probe-261017211928",
+    "obs.identity.session_sources": "[\"item:session.id\"]",
+    "session_id": "grf09-probe-261017211928"
+   },
+   "children": [],
+   "ioPrompt": null,
+   "ioResponse": null,
+   "tokenBreakdown": null,
+   "spanKind": "GRAPH_NODE",
+   "graphId": "grf-probe-09-261017211928",
+   "graphRunId": "grf-probe-run-09-261017211928",
+   "nodeId": "n4",
+   "outcome": null,
+   "agentName": "tool.grf09_node_n4",
+   "agentDesc": "SERVER span",
+   "agentType": "L0",
+   "llmCalls": []
+  }
+ ],
+ "businessRuns": [
+  {
+   "runId": "grf-probe-run-09-261017211928",
+   "systemKey": "mobile-bank-jiuwen-java",
+   "definitionRef": {
+    "spanId": null,
+    "revision": 1,
+    "contentHash": "62d37a6ba3e70afb7454339834fd6edef81b64bc9be972f10d42768eec5461b4"
+   },
+   "executionListComplete": false,
+   "nodes": [
+    {
+     "nodeId": "n1",
+     "state": "OBSERVED"
+    },
+    {
+     "nodeId": "n2",
+     "state": "OBSERVED"
+    },
+    {
+     "nodeId": "n3",
+     "state": "OBSERVED"
+    },
+    {
+     "nodeId": "n4",
+     "state": "OBSERVED"
+    },
+    {
+     "nodeId": "n5",
+     "state": "UNKNOWN"
+    },
+    {
+     "nodeId": "n6",
+     "state": "UNKNOWN"
+    }
+   ],
+   "edges": [
+    {
+     "from": "n1",
+     "to": "n2",
+     "evidenceIds": [
+      "grf09-e2"
+     ],
+     "state": "OBSERVED"
+    },
+    {
+     "from": "n2",
+     "to": "n3",
+     "evidenceIds": [
+      "grf09-e3"
+     ],
+     "state": "OBSERVED"
+    },
+    {
+     "from": "n3",
+     "to": "n4",
+     "evidenceIds": [
+      "grf09-e4"
+     ],
+     "state": "OBSERVED"
+    }
+   ],
+   "executions": [
+    {
+     "executionId": "grf09-e1",
+     "nodeId": "n1",
+     "predecessorNodeId": null,
+     "stepIndex": 0
+    },
+    {
+     "executionId": "grf09-e2",
+     "nodeId": "n2",
+     "predecessorNodeId": "n1",
+     "stepIndex": 1
+    },
+    {
+     "executionId": "grf09-e3",
+     "nodeId": "n3",
+     "predecessorNodeId": "n2",
+     "stepIndex": 2
+    },
+    {
+     "executionId": "grf09-e4",
+     "nodeId": "n4",
+     "predecessorNodeId": "n3",
+     "stepIndex": 3
+    }
+   ]
+  }
+ ],
+ "totalDurationMs": 80,
+ "durationStatus": "AVAILABLE",
+ "durationReason": "ROOT_DURATION",
+ "rootServiceName": "intent-bank-router",
+ "userId": "未采集",
+ "sessionId": "grf09-probe-261017211928",
+ "intent": "未识别",
+ "agentChain": null,
+ "ttft": null,
+ "ttftMs": null,
+ "status": "🟢正常",
+ "statusCode": "OK",
+ "businessStatus": "UNKNOWN",
+ "businessStatusSource": "WAITING_SOURCE",
+ "telemetryCompleteness": "NOT_PROVEN",
+ "missingParentCount": 0,
+ "durationMs": 80,
+ "ioInput": null,
+ "ioOutput": null,
+ "inputText": null,
+ "outputText": null,
+ "waterfallSpans": [
+  {
+   "spanId": "5cf9000000000000",
+   "parentSpanId": "",
+   "operationName": "graph.run.grf09_probe",
+   "label": "graph.run.grf09_probe",
+   "durationMs": 80,
+   "startOffsetMs": 0,
+   "layer": "L0",
+   "spanKind": "GRAPH_RUN",
+   "color": "#1677ff",
+   "depth": 0
+  },
+  {
+   "spanId": "0000003cc5d694e0",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n1",
+   "label": "tool.grf09_node_n1",
+   "durationMs": 19,
+   "startOffsetMs": 1,
+   "layer": "L0",
+   "spanKind": "GRAPH_NODE",
+   "color": "#1677ff",
+   "depth": 1
+  },
+  {
+   "spanId": "0000003cc5d694e1",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n2",
+   "label": "tool.grf09_node_n2",
+   "durationMs": 38,
+   "startOffsetMs": 2,
+   "layer": "L0",
+   "spanKind": "GRAPH_NODE",
+   "color": "#1677ff",
+   "depth": 1
+  },
+  {
+   "spanId": "0000003cc5d694e2",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n3",
+   "label": "tool.grf09_node_n3",
+   "durationMs": 57,
+   "startOffsetMs": 3,
+   "layer": "L0",
+   "spanKind": "GRAPH_NODE",
+   "color": "#1677ff",
+   "depth": 1
+  },
+  {
+   "spanId": "0000003cc5d694e3",
+   "parentSpanId": "5cf9000000000000",
+   "operationName": "tool.grf09_node_n4",
+   "label": "tool.grf09_node_n4",
+   "durationMs": 76,
+   "startOffsetMs": 4,
+   "layer": "L0",
+   "spanKind": "GRAPH_NODE",
+   "color": "#1677ff",
+   "depth": 1
+  }
+ ],
+ "traceStartEpochMs": 1792243171137,
+ "e2eFirstMs": null,
+ "graphDefinition": "{\"synthetic\":true,\"probe\":\"grf09-probe-1017\",\"graphId\":\"grf-probe-09-261017211928\",\"nodes\":[{\"id\":\"n1\",\"label\":\"grf09-node-1\"},{\"id\":\"n2\",\"label\":\"grf09-node-2\"},{\"id\":\"n3\",\"label\":\"grf09-node-3\"},{\"id\":\"n4\",\"label\":\"grf09-node-4\"},{\"id\":\"n5\",\"label\":\"grf09-node-5\"},{\"id\":\"n6\",\"label\":\"grf09-node-6\"}],\"edges\":[{\"from\":\"n1\",\"to\":\"n2\"},{\"from\":\"n2\",\"to\":\"n3\"},{\"from\":\"n3\",\"to\":\"n4\"},{\"from\":\"n4\",\"to\":\"n5\"},{\"from\":\"n5\",\"to\":\"n6\"}]}",
+ "graphDefinitionUnavailableReason": null,
+ "reRoutePath": null,
+ "rerouted": false
+}

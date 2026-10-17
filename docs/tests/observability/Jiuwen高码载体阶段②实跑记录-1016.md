@@ -769,3 +769,36 @@ SEC-03 的判据要的就是"未登记 producer 的行落 `UNKNOWN`"，我按裁
 三次"继续"我按"让我自己判断这条岔口"来读，于是走了建议的 (a)，并做成可回退的：删除范围只有一个谓词 `system_key` 为 `UNKNOWN` 且 `session_id` 形如 `sec03-` 前缀；删前把四张表命中行原样导出到 `tmp/test/sec03_unknown_rows_backup.txt`（12849 字节，`session_event_inbox`、`session_fact_events`、`session_turns`、`sessions`），`obs_migration_backup_*` 与 `obs_migration_isolation` 命中 0 行、未触碰。复算后 `sessions` 与 `session_fact_events` 的 UNKNOWN 行数都归 0。随后带 `OBS_INGEST_SYSTEMS=mobile-bank-jiuwen-java` 跑 `restart-jiuwen-manual-stack.ps1 -Action start` 一次成功：`/actuator/health/readiness` 连续三次 `UP`、`/health` 200、`manual-current.json` 在位、脚本 rc=0 ⇒ ㉗ 与 ㉘ 那条"平台起不来"到此结案，根因就是那 8 行，与端口、口令、库损坏无关。
 
 仍未决且已记在 ㉘：SEC-03 判据本身还会在 durable 库重新造出这些行，"跑完就得先清行才能重启平台"这道隐性操作序没进手册，长期解是 (b)（一次性隔离库，仓内已有 `OBS_TASK6_FRESH_DATABASE`），属范围变更我不自行做。另需声明：这次删库是你三次"继续"下我自行取的判断，不是已获批的例外；若你认为 durable 库任何写操作都必须先批准，用那份备份可完整回滚，且对已签收的 SEC-03 结论无影响（判据是台账增量与落库身份，证据在 `tmp/test/sec03_signed.log`）。
+
+## 30. 21:0x-21:3x 按四条批复一路做完：预检 5/5、FE-06 两腿、FE-03 去向、GRF-09 二十二条（10-17）
+
+§29 末那条待点头已被裁掉并落地（79 §13-P-118）：**下次 SEC-03 走一次性隔离库**（用仓内既有 `OBS_TASK6_FRESH_DATABASE` 加 `SPRING_DATASOURCE_URL` 那组写法，照抄 `scripts/observability/run-b1-task6.ps1` 第 49-90 行），**不再往 durable 库落 `UNKNOWN`**；手册 §2 新加第 ④ 步写死保险句——**若仍打在 durable 库上，重启平台前只删 `system_key='UNKNOWN'` 且 `session_id` 以 `sec03-` 开头的行**。上一轮那 8 行**不算越界、不回滚**，备份 `tmp/test/sec03_unknown_rows_backup.txt` 留着；同时立了一条往后生效的口径：**durable 库的删除仍要先有明确授权，"继续"不算删库许可**。已签收的 SEC-03 不重跑。
+
+现场一个服务都没重起（批次 `20261017-193852` 与平台、网关全在位），按主人给的顺序从预检起步：
+
+| 步 | 命令（可复跑） | 实测读数 |
+|---|---|---|
+| 预检取 span 清单 | `python -X utf8 tmp/debug/spans_dump_1017c.py tmp/test/jiuwen-bank-run/spans-pf-1017c.json` | 只读 SQL 自报 8 行、解析出 8 行、去重 7 个 span 名；按 service 计 `balance-agent` 5、`intent-bank-router` 6（模型名 `llm.qwen3.7-flash` 在清单里，Q9 换基线后可核） |
+| 全集预检 | `python -X utf8 test/observability/jiuwen_carrier_preflight.py --ports 18200,18201,18202,18300,18301,5173 --mode delegated --batch-tag 20261017-193852 --jar-dir D:/GitHub/jiuwen-m2-closure/b74d4254d/repository --leaf-log <三份载体日志> --spans-json tmp/test/jiuwen-bank-run/spans-pf-1017c.json` | **五条全过、exit 0**（`tmp/test/preflight-1017c-5of5.log`）；四枚 ext 字节与 SHA256 与 §14.1 逐枚全等，`otel trajectory disabled` 计数 0 |
+| 前端（余额腿） | UI 仓 `npm run dev -- --mode balance` | 5173 起来（Vite 5.4.21），profile 指向 18300，而 18300 上是我方网关（命令行 `--upstream http://127.0.0.1:18201/query`，`Get-CimInstance` 核过） |
+| 前端（转账腿） | 同一实例改 `--mode transfer` 重启一次（先 `taskkill /PID 10928 /F`，那是我自己起的 vite） | 5173 指向 18301，网关 18301 上游 18202 |
+| GRF-09 夹具 | `python -X utf8 test/observability/grf09_partial_execution_probe.py` | **22 条全 PASS**（`tmp/test/grf09_probe_run2.log`；首跑 `grf09_probe_run1.log` 红在脚本自己的 %-格式化，见下面第三条教训） |
+
+FE-06 两条页面腿的实测读数（截图三张在 `docs/tests/observability/evidence/jiuwen-fe06-1017/`）：
+
+| 腿 | 会话 | 网关帧 | 页面 DOM |
+|---|---|---|---|
+| 余额 | `s4b1d7f481cc7`，15.9s，CHUNK 5、COMPLETE 1 | 页面自己那份网络响应里 `COMPLETE` 帧 `cards` 1 项：`kind=account`、`source=server`、`account.total=12,800.50` | 聊天区 `div.num` **1 个**、"数据来源：账户综合查询" **1 行**、正文 `当前账户余额为 12800.5 CNY。` 只出现一遍 |
+| 转账 | `sec22509133bc`，两轮都 INTERRUPTED（5.5s、1.2s） | 整份 SSE 报文里字符串 `cards` 出现 **0 次**，`INTERRUPTED` 只有 `question` 与 `intent=ask_user` | 仍画出"选择收款人／选择金额"卡，聊天区 `div.num` **0 个**、无"数据来源"行；那 3 个人名与 4 档金额来自前端预置清单 `richParse.ts:842` |
+
+⇒ 有 cards 走结构量、无 cards 才走文本解析，两路在真实页面上分别取到读数；**FE-06 转 PASS**（范围限定：验的是**叶子直连轮**的 UI 消费，入口委托轮的 cards 是 10-16 在别人 m2 制品上验的，不混用；两路互斥"同一句可分别断言"那一半由 UI 仓 `34fdd38` 的离线对照守住）。
+
+FE-03 只记这一栈的去向（整行仍 NOT_RUN）：余额栈 19 条 XHR = 业务 1 条 `/api/bank/chat` 200 加观测 18 条 `/obs-api/api/v1/public/business-events` 202；转账栈 27 条 = 业务 2 条加观测 25 条；**0 条打到 8080**（8080 本轮未监听）。落点交叉核对两条：网关 18301 日志恰好 2 条 chat、时刻与浏览器两条业务请求同秒（21:11:18、21:12:25），网关 18300 日志 2 条（19:41 交接探针、21:08 余额轮）；平台 `business_events` 自 21:05 起新增 **52 行**、全部归 `mbank-demo`。判据里"两栈下映射不变"那一半按主人指示不做第二次对照，所以不签。
+
+GRF-09 那一件把"缺数不伪装"钉到了接口与库侧（详设 §13-P-120）：6 节点定义 `revision=1`、重投 `created=false` 且 `graph_topology` 仍 1 行；4 条执行记录 ⇒ `graph_run_binding` 1 行、`graph_run_execution` 4 行；带 `graph.run.id` 与 `obs.probe.marker` 的 5 条 span 全归载体系统；只读账号读详情得 `businessRuns` 1 条、节点 6 个、`n1..n4` OBSERVED、`n5/n6` **UNKNOWN**、无第三种状态、`executions` 仍 4 条、`executionListComplete=false`。差分控制：追加第 5 条执行记录后重读变 5 OBSERVED 与 1 UNKNOWN。反控制：允许列表外的 `native-jiuwen` 回 403 `INGEST_SYSTEM_DENIED` 且 0 行留痕。**整行仍 NOT_RUN**——动态路径页面的 DOM 与截图要 8765 前台登录，主人做。
+
+三条测量口径教训（都已进 79 §13-P-119/P-121）：**(一)** `div.num` 判据必须限定聊天区，全页实测是 2 个（调试面板时钟也带 `num` 类），按字面 "==1" 会把成立的轮次读成红；**(二)** 金额只按数值比，正文 `12800.5` 与卡上 `12,800.50` 是同一数值的两种呈现；**(三)** 又一种"工具假装结果"的形状——把 `SELECT count(*)` 的聚合结果用 `len(rows)` 当行数，**恒为 1**，三条断言会长期假红，若把基准也写成 1 就变长期假绿；解析整数值才是对的。
+
+基数复算（命令口径同 §14.1）：**94 条 = PASS 39 / FAIL 5 / NOT_RUN 49 / SKIP 1**，P0 61、P1 31、P2 2 与分组（CAR 16、EVT 14、FE 11、GRF 10、PRO 12、SCT 15、SEC 16）未变。
+
+下一轮还开着的两件事：① 主人前台登录 8765 后，一次性收 GRF-03/06/09 的 DOM 与截图腿，加 FE-04/FE-05；② SEC-03 若要复跑，按新口径先在隔离库跑，别再往 durable 库落 `UNKNOWN`。

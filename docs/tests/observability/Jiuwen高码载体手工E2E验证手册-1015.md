@@ -132,6 +132,21 @@ pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 \
 # 换模型验证用 -ModelName <名字>，摘要里的 modelName/modelNameSource 会自标是哪个模型产的。
 ```
 
+**④ 重启观测平台之前的一道保险（10-17 主人裁定，别省）**
+
+`SEC-03` 这类"**故意用未登记身份**灌数"的夹具会把行写成 `system_key='UNKNOWN'`，而启动期探针
+`MigrationIntegrityProbe` 在 `OBS_SESSION_COMPOSITE_IDENTITY_ENABLED='true'`（手工栈脚本就是这么设的）时，
+把"未裁决的 UNKNOWN 行数大于 0"当**致命错误**：平台在 `ApplicationReadyEvent` 直接退出，
+看起来像"环境没人管"，实际是自己的夹具把启动守卫打死了（79 §13-P-117）。
+
+- **正道：复跑 `SEC-03` 一律走一次性隔离库**。仓内机制已在位，照抄 `scripts/observability/run-b1-task6.ps1`
+  那几行即可——`$env:OBS_TASK6_FRESH_DATABASE=<本轮 run id>` + `SPRING_DATASOURCE_URL` 指到该 run 目录下的
+  H2 文件，跑完整目录留档或删掉，**不要再往 durable 库里落 `UNKNOWN`**。
+- **保险句（若仍打在 durable 库 `observability/backend/data/observability.mv.db` 上）**：重启平台前
+  **只删 `system_key='UNKNOWN'` 且 `session_id` 以 `sec03-` 开头的行**，其余一行都不许动；删之前先备份
+  （本轮备份在 `tmp/test/sec03_unknown_rows_backup.txt`）。durable 库的任何删除都要主人**明确授权**，
+  一句"继续"不构成删库许可。
+
 ## 3. 手工点单路径（每步都给"应当看到什么"）
 
 浏览器打开 `http://127.0.0.1:5173/`（余额实例）与 `http://127.0.0.1:5174/`（转账实例），F12 开 Network 勾 EventStream。
