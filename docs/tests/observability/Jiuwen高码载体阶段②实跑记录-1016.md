@@ -763,4 +763,4 @@ SEC-03 的判据要的就是"未登记 producer 的行落 `UNKNOWN`"，我按裁
 顺带记两条施工级事实，省下一个人的下午：`restart-jiuwen-manual-stack.ps1` 需要 **PowerShell 7**
 （`#requires -version 7.0`，5.1 下直接 ScriptRequiresUnmatchedPSVersion 退出）；后端起来不等于栈 READY，
 判据要看 `/actuator/health/readiness` 而非 `/health`，前者会因启动期探针在 20 秒后翻成 `OUT_OF_SERVICE`。
-
+**18:5x 补一条只读实测，让 (a) 这条出路变成可核对的范围**：durable 库里 `sessions` 的 `system_key='UNKNOWN'` 行 **8 条**，其中 `session_id LIKE 'sec03-%'` 的 **8 条**；`session_fact_events` 同样 **8 条 / 8 条**。⇒ 挡住平台重启的 UNKNOWN 行 **100% 是我这轮 SEC-03 造的合成行**，没有一行真实业务数据；删除范围可精确到一个谓词 `system_key='UNKNOWN' AND session_id LIKE 'sec03-%'`。我仍不自己动手（durable 库写操作要主人点头，10-09 误删 10.7 万行在前）。另记一条：SEC-03 的签收证据不依赖这些行留在库里——判据是台账增量与落库身份，证据已在 `tmp/test/sec03_signed.log`，所以走 (a) 不削弱已签收结论。
