@@ -30,6 +30,11 @@ try {
  Reject {Assert-JiuwenInputTurnBankJar $jar $proof} 'Old or different embedded Runtime must reject before service startup'
  $artifacts.Remove('agent-service-app')
  Reject {Get-JiuwenInputTurnArguments $true $true $proof} 'Partial runtime closure must reject'
+ $token=Join-Path $temp 'private dummy token.txt';[IO.File]::WriteAllText($token,'dummy-test-value')
+ Check ((Get-JiuwenSessionEventTokenFile $temp $token) -eq $token) 'Explicit owned token file path must survive spaces'
+ Check ((Get-JiuwenSessionEventTokenFile $temp '') -eq (Join-Path $temp 'tmp/test/jiuwen-manual-durable/ingest.local.txt')) 'Legacy default remains unchanged'
+ Reject {Get-JiuwenSessionEventTokenFile $temp (Join-Path $temp 'missing.txt')} 'Explicit missing token file must not fall back to shared credentials'
+ Reject {Get-JiuwenSessionEventTokenFile $temp $temp} 'Token directory is not a credential file'
  'PASS '+$passed+' input-turn artifact contracts'
 } finally {
  if($temp.StartsWith([IO.Path]::GetTempPath(),[StringComparison]::OrdinalIgnoreCase) -and (Split-Path $temp -Leaf).StartsWith('p161-closure-')) {
