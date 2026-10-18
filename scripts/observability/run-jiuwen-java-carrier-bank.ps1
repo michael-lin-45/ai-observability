@@ -78,6 +78,8 @@ param(
   [string]$RerankerSnapshotReport = '',
   # Optional attested owned build; leaves upstream read-only and rejects drifted jars/extension closure.
   [string]$BankBuildProof = '',
+  # P161: new Runtime must already be embedded and attested; never mix old fat jars with new classes.
+  [switch]$InputTurns,
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
@@ -157,6 +159,9 @@ $wanted = if ($Only) { @(($allServices | Where-Object { $_.agentId -eq $Only }).
           else { @('intent-agent-runtime', 'balance-agent-runtime') }
 $services = @($allServices | Where-Object { $_.name -in $wanted })
 $buildProof = $null
+if($InputTurns -and ($NoSessionEvents -or !$SessionEventAgents -or !$BankBuildProof)) {
+  throw 'Input-turn mode requires reliable events, explicit owner agents and a fresh attested bank build'
+}
 if ($BankBuildProof) {
   if (-not $RerankerSnapshotReport) { throw 'Owned bank build requires an explicit matching snapshot report' }
   $buildProof = Get-Content -LiteralPath $BankBuildProof -Raw | ConvertFrom-Json
@@ -177,6 +182,7 @@ foreach ($s in $services) {
   if (-not (Test-Path -LiteralPath $jarPath)) {
     Write-Host "ERR: 缺 jar $jarPath`n     先跑：cd $demoDir; mvn -o -B -DskipTests package"; exit 2
   }
+  if($InputTurns){Assert-JiuwenInputTurnBankJar $jarPath $buildProof}
   $s.jar = $jarPath
 }
 
@@ -460,6 +466,7 @@ foreach ($s in $services) {
     "--openjiuwen.service.otel.service-name=$($s.agentId)"
   )
   $isOwner = $useSessionEvents -and (-not $ownerAgents.Count -or $s.agentId -in $ownerAgents)
+  $appArgs += @(Get-JiuwenInputTurnArguments ([bool]$InputTurns) ([bool]$isOwner) $buildProof)
   if ($isOwner) {
     $appArgs += @(
       '--openjiuwen.service.otel.session-events.enabled=true',
