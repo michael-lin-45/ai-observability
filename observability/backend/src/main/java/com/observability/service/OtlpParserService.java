@@ -1003,22 +1003,34 @@ public class OtlpParserService {
                 if (stored == null) {
                     continue;
                 }
-                map.put(a.getKey(), stored);
+                var composite = a.getValue() == null ? null : a.getValue().getStructuredValue();
+                if (composite != null && !a.getKey().startsWith("graph."))
+                    map.put(a.getKey(), maskStructuredValue(composite));
+                else map.put(a.getKey(), stored);
             }
         }
         if (unsafeGraphIdentity) {
             map.put(GraphIdentitySafety.MARKER_KEY, GraphIdentitySafety.SENSITIVE_ID_REDACTED);
         }
         if (events != null && !events.isEmpty()) {
-            List<Map<String, String>> serialized = new ArrayList<>();
+            List<Map<String, Object>> serialized = new ArrayList<>();
             for (OtlpTracePayload.SpanEvent event : events) {
                 if (event == null || event.getName() == null || event.getName().isBlank()) {
                     continue;
                 }
-                Map<String, String> one = new LinkedHashMap<>();
-                one.put("name", event.getName());
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("name", maskingPolicy.maskText(event.getName()));
                 if (event.getTimeUnixNano() != null) {
                     one.put("timeUnixNano", event.getTimeUnixNano());
+                }
+                if (event.getAttributes() != null && !event.getAttributes().isEmpty()) {
+                    try {
+                        one.put("attributes", objectMapper.readTree(buildAttributesJson(
+                                sanitizeAttributes(event.getAttributes(), governedTarget == null ? null : governedTarget.getSystemKey()),
+                                null, null)));
+                    } catch (com.fasterxml.jackson.core.JsonProcessingException invalidInternalJson) {
+                        throw new IllegalArgumentException("INVALID_OTLP_EVENT_ATTRIBUTES");
+                    }
                 }
                 serialized.add(one);
             }
@@ -1036,6 +1048,27 @@ public class OtlpParserService {
                     e.getClass().getSimpleName());
             return "{}";
         }
+    }
+
+    /** Govern nested values without turning a numeric canary into invalid unquoted JSON. */
+    private com.fasterxml.jackson.databind.JsonNode maskStructuredValue(com.fasterxml.jackson.databind.JsonNode value) {
+        if (value.isTextual()) return objectMapper.getNodeFactory().textNode(maskingPolicy.maskText(value.asText()));
+        if (value.isNumber()) {
+            Object safe = new com.observability.ingest.SafeProjectionMasking()
+                    .mask(Map.of("value", value.numberValue())).get("value");
+            return objectMapper.valueToTree(safe);
+        }
+        if (value.isArray()) {
+            var safe = objectMapper.createArrayNode();
+            for (var item : value) safe.add(maskStructuredValue(item));
+            return safe;
+        }
+        if (value.isObject()) {
+            var safe = objectMapper.createObjectNode();
+            value.fields().forEachRemaining(item -> safe.set(item.getKey(), maskStructuredValue(item.getValue())));
+            return safe;
+        }
+        return value.deepCopy();
     }
 
     private void saveMetric(String name, String tags, double value, String window, Instant ts) {

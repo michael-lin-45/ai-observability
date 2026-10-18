@@ -80,6 +80,8 @@ public class SessionEventIngestService {
     private final MetricRejectionLedger rejectionLedger;
     private final TransactionTemplate transactionTemplate;
     private final com.observability.ingest.IngestMutationCoordinator coordinator;
+    private final com.observability.ingest.SafeProjectionMasking projectionMasking =
+            new com.observability.ingest.SafeProjectionMasking();
 
     public SessionEventIngestService(
             SessionInboxEventRepository inboxRepository,
@@ -324,6 +326,8 @@ public class SessionEventIngestService {
                 return "SAFE_PROJECTION_VALUE_TOO_LONG";
             }
         }
+        try { projectionMasking.mask(request.safeProjection()); }
+        catch (IllegalArgumentException unsafe) { return unsafe.getMessage(); }
         return null;
     }
 
@@ -378,7 +382,7 @@ public class SessionEventIngestService {
 
     private String serializeProjection(SessionEventIngestRequest request) {
         try {
-            return objectMapper.writeValueAsString(request.safeProjection());
+            return objectMapper.writeValueAsString(projectionMasking.mask(request.safeProjection()));
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Safe projection cannot be serialized", exception);
         }

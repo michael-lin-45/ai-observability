@@ -50,6 +50,17 @@ test('同系统多 producer 会话各自显示 producer 徽标', () => {
   expect(screen.getByText('producer-c')).toBeInTheDocument();
 });
 
+test('长系统和producer在窄归属列内分行换行，不能把来源挤到裁剪区外', () => {
+  const systemKey = 'mobile-bank-jiuwen-java';
+  const producer = 'mobile-bank-jiuwen-java-e2e';
+  render(<SessionTable sessions={[{ ...baseRow, sessionId: 'long-attribution', systemKey, producer }]} onViewSession={() => {}} />);
+  const attribution = screen.getByTestId('session-attribution');
+  expect(attribution).toHaveStyle({ flexDirection: 'column', maxWidth: '100%' });
+  for (const text of [systemKey, producer]) {
+    expect(screen.getByText(text)).toHaveStyle({ whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' });
+  }
+});
+
 test('旧行无身份显示占位符，不渲染假身份', () => {
   render(
     <SessionTable

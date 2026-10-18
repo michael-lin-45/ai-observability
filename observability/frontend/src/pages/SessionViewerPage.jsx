@@ -39,6 +39,7 @@ function SessionViewerPage() {
   const [page, setPage] = useState(0);
   const [pageSize] = useState(10);
   const [totalElements, setTotalElements] = useState(0);
+  const [appliedSystems, setAppliedSystems] = useState([]);
 
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
@@ -63,6 +64,7 @@ function SessionViewerPage() {
     searchAbortRef.current = controller;
     setLoading(true);
     setError(null);
+    setAppliedSystems([]);
     try {
       const result = await fetchWithScopeValidation(() => fetchSessions({
         ...filters,
@@ -76,6 +78,8 @@ function SessionViewerPage() {
         isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration) });
       const data = result?.data ?? result;
       if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
+      const actualMeta = normalizeScopeMeta(result?.meta ?? result);
+      setAppliedSystems(actualMeta.appliedSystems);
       if (data) {
         if (Array.isArray(data)) {
           setSessions(data);
@@ -94,6 +98,7 @@ function SessionViewerPage() {
       setError(err.message);
       setSessions([]);
       setTotalElements(0);
+      setAppliedSystems([]);
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -105,6 +110,8 @@ function SessionViewerPage() {
     loadedGenerationRef.current = null;
     restoreHandledRef.current = false;
   }, [scopeGeneration]);
+
+  useEffect(() => { setAppliedSystems([]); }, [scopeGeneration]);
 
   // L8：首次挂载与 generation 变化（切系统/切账户/授权变更）时自动加载；
   // 筛选条件变化仍由用户点「查询」触发，避免输入即查询。
@@ -304,6 +311,11 @@ function SessionViewerPage() {
           justifyContent: 'space-between',
         }}>
           <span>会话列表</span>
+          {appliedSystems.length > 0 && (
+            <span data-testid="applied-systems" role="status" style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', maxWidth: '70%', overflowWrap: 'anywhere' }}>
+              实际查询范围：{appliedSystems.join('、')}
+            </span>
+          )}
           <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>
             {sessions.length} 条
           </span>

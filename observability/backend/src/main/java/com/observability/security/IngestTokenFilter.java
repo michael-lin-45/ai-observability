@@ -11,6 +11,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
+import com.observability.ingest.OtlpProtocolError;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +46,9 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     }
 
     @Override
+    protected boolean shouldNotFilterAsyncDispatch() { return false; }
+
+    @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         if (!isMachinePost(request)) {
@@ -54,7 +58,12 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
 
         String presented = bearerToken(request.getHeader("Authorization"));
         if (configuredToken.isBlank() || presented == null || !constantTimeEquals(configuredToken, presented)) {
-            responseWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED, 401001, "AUTH_REQUIRED");
+            String path = applicationPath(request);
+            boolean otlp = Set.of("/v1/traces", "/v1/logs", "/v1/metrics",
+                    "/api/v1/traces", "/api/v1/logs", "/api/v1/metrics").contains(path);
+            if (otlp && OtlpProtocolError.isBinary(request))
+                OtlpProtocolError.write(request, response, HttpServletResponse.SC_UNAUTHORIZED, "AUTH_REQUIRED");
+            else responseWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED, 401001, "AUTH_REQUIRED");
             return;
         }
 
@@ -81,11 +90,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         if (!HttpMethod.POST.matches(request.getMethod())) {
             return false;
         }
-        String path = request.getRequestURI();
-        String contextPath = request.getContextPath();
-        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
-            path = path.substring(contextPath.length());
-        }
+        String path = applicationPath(request);
         return "/v1/metrics".equals(path)
                 || "/v1/traces".equals(path)
                 || "/v1/logs".equals(path)
@@ -96,6 +101,15 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
                 || "/api/v1/sessions/events/batch".equals(path)
                 || "/api/v1/graph-topologies".equals(path)
                 || "/api/v1/graph-runs".equals(path);
+    }
+
+    private static String applicationPath(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
+        }
+        return path;
     }
 
     static String bearerToken(String authorization) {

@@ -131,10 +131,10 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
               <td style={TD_STYLE} title={s.systemKey ? `${s.systemKey} / ${s.producer || ''}`.trim() : undefined}>
                 <span
                   data-testid="session-attribution"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}
+                  style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minWidth: 0, maxWidth: '100%' }}
                 >
                   {s.systemKey ? (
-                    <span style={MONO_STYLE}>{s.systemKey}</span>
+                    <span style={{ ...MONO_STYLE, whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' }}>{s.systemKey}</span>
                   ) : '-'}
                   {s.systemKey && s.producer ? (
                     <span
@@ -143,7 +143,10 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
                         padding: '1px 6px',
                         borderRadius: 4,
                         fontSize: 11,
-                        whiteSpace: 'nowrap',
+                        whiteSpace: 'normal',
+                        overflowWrap: 'anywhere',
+                        maxWidth: '100%',
+                        boxSizing: 'border-box',
                         background: '#f6ffed',
                         color: '#389e0d',
                         border: '1px solid #b7eb8f',

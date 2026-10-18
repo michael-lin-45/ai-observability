@@ -18,12 +18,22 @@ public class NormalizedOtlpIngest {
     private final OpenJiuwenEnvelopeNormalizer normalizer;
     private final ObjectMapper mapper;
     private final OtlpParserService parser;
+    private final com.observability.metrics.MetricRejectionLedger ledger;
     public NormalizedOtlpIngest(OpenJiuwenEnvelopeNormalizer normalizer, ObjectMapper mapper, OtlpParserService parser) {
-        this.normalizer = normalizer; this.mapper = mapper; this.parser = parser;
+        this(normalizer, mapper, parser, com.observability.metrics.MetricRejectionLedger.memoryOnly());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public NormalizedOtlpIngest(OpenJiuwenEnvelopeNormalizer normalizer, ObjectMapper mapper, OtlpParserService parser,
+                                com.observability.metrics.MetricRejectionLedger ledger) {
+        this.normalizer = normalizer; this.mapper = mapper; this.parser = parser; this.ledger = ledger;
     }
     public Map<String, Object> ingest(String signal, JsonNode payload) {
         if (payload == null || !payload.isObject()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OTLP_PAYLOAD");
+        }
+        if ("traces".equals(signal) && OtlpProtobufDecoder.recordCount(signal, payload) > OtlpProtobufDecoder.MAX_SPANS) {
+            ledger.record(null, "otlp.traces", "OTLP_SPAN_LIMIT", null);
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "OTLP_SPAN_LIMIT");
         }
         Class<?> type = switch (signal) {
             case "metrics" -> OtlpMetricPayload.class;

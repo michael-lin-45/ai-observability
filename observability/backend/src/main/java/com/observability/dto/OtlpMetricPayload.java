@@ -318,7 +318,10 @@ public class OtlpMetricPayload {
         private Long intValue;
         private Double doubleValue;
         private Boolean boolValue;
-        // Record presence only. Never serialize or retain the unsupported attribute value.
+        private String bytesValue;
+        @JsonIgnore
+        private com.fasterxml.jackson.databind.JsonNode structuredValue;
+        // Unknown future members retain presence only. Known composites are values, never identities.
         @JsonIgnore
         private boolean unsupportedIdentity;
 
@@ -331,7 +334,7 @@ public class OtlpMetricPayload {
         public boolean hasUnsupportedIdentity() {
             int scalarMembers = (stringValue != null ? 1 : 0) + (intValue != null ? 1 : 0)
                     + (doubleValue != null ? 1 : 0) + (boolValue != null ? 1 : 0);
-            return unsupportedIdentity || scalarMembers > 1;
+            return unsupportedIdentity || structuredValue != null || bytesValue != null || scalarMembers > 1;
         }
 
         public String getStringValue() {
@@ -339,7 +342,57 @@ public class OtlpMetricPayload {
             if (intValue != null) return String.valueOf(intValue);
             if (doubleValue != null) return String.valueOf(doubleValue);
             if (boolValue != null) return String.valueOf(boolValue);
+            if (structuredValue != null) return structuredValue.toString();
+            if (bytesValue != null) return bytesValue;
             return null;
+        }
+
+        @JsonIgnore
+        public com.fasterxml.jackson.databind.JsonNode getStructuredValue() { return structuredValue; }
+
+        @JsonProperty("arrayValue")
+        public void setArrayValue(com.fasterxml.jackson.databind.JsonNode value) {
+            structuredValue = projectComposite("arrayValue", value, 0);
+        }
+        @JsonProperty("kvlistValue")
+        public void setKvlistValue(com.fasterxml.jackson.databind.JsonNode value) {
+            structuredValue = projectComposite("kvlistValue", value, 0);
+        }
+        @JsonProperty("bytesValue")
+        public void setBytesValue(String value) { bytesValue = value; }
+
+        private static com.fasterxml.jackson.databind.JsonNode projectComposite(String kind,
+                com.fasterxml.jackson.databind.JsonNode value, int depth) {
+            if (depth > 64 || value == null || !value.isObject()
+                    || (value.has("values") && !value.path("values").isArray()))
+                throw new IllegalArgumentException("INVALID_OTLP_ANY_VALUE");
+            var factory = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance;
+            if ("arrayValue".equals(kind)) {
+                var array = factory.arrayNode();
+                for (var item : value.path("values")) array.add(projectValue(item, depth+1));
+                return array;
+            }
+            var object = factory.objectNode();
+            for (var item : value.path("values")) {
+                if (!item.isObject() || !item.path("key").isTextual())
+                    throw new IllegalArgumentException("INVALID_OTLP_ANY_VALUE");
+                object.set(item.path("key").asText(), projectValue(item.path("value"), depth+1));
+            }
+            return object;
+        }
+
+        private static com.fasterxml.jackson.databind.JsonNode projectValue(
+                com.fasterxml.jackson.databind.JsonNode value, int depth) {
+            if (depth > 64 || !value.isObject()) throw new IllegalArgumentException("INVALID_OTLP_ANY_VALUE");
+            if (value.has("arrayValue")) return projectComposite("arrayValue", value.get("arrayValue"), depth);
+            if (value.has("kvlistValue")) return projectComposite("kvlistValue", value.get("kvlistValue"), depth);
+            var factory = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance;
+            if (value.has("stringValue")) return value.get("stringValue").deepCopy();
+            if (value.has("intValue")) return factory.textNode(value.get("intValue").asText());
+            if (value.has("doubleValue")) return value.get("doubleValue").deepCopy();
+            if (value.has("boolValue")) return value.get("boolValue").deepCopy();
+            if (value.has("bytesValue")) return value.get("bytesValue").deepCopy();
+            return factory.nullNode();
         }
 
         public void setStringValue(String stringValue) { this.stringValue = stringValue; }

@@ -227,7 +227,7 @@ class Local46HttpAcceptanceTest {
         jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,?)", producer, systemA, Instant.now());
         ObjectNode event = sessionEvent(producer,"context-sensitive-reference",1).put("event_type","CONTEXT_COMMITTED");
         event.putObject("safe_projection").put("context_version",RAW).put("caused_by_event_id",RAW).put("epoch",RAW);
-        send(machine,"POST","/api/v1/sessions/events",event,"Bearer " + TOKEN,202);
+        seedHistoricalContextReference(event);
         String stored = jdbc.queryForObject("SELECT safe_projection_json FROM session_fact_events WHERE producer=?",String.class,producer);
         JsonNode detail = get("/api/v1/sessions/local46-batch?systemKey=" + systemA + "&producer=" + producer);
         assertThat(detail.at("/data/contextChain/0/contextVersion").asText()).isEqualTo(MASKED);
@@ -237,7 +237,7 @@ class Local46HttpAcceptanceTest {
         assertThat(jdbc.queryForObject("SELECT safe_projection_json FROM session_fact_events WHERE producer=?",String.class,producer)).isEqualTo(stored);
         ObjectNode numeric = sessionEvent(producer,"context-numeric-reference",2).put("event_type","CONTEXT_COMMITTED");
         numeric.putObject("safe_projection").put("context_version",13800138000L).put("caused_by_event_id",13800138000L).put("epoch",13800138000L);
-        send(machine,"POST","/api/v1/sessions/events",numeric,"Bearer " + TOKEN,202);
+        seedHistoricalContextReference(numeric);
         JsonNode numericRead = get("/api/v1/sessions/local46-batch?systemKey=" + systemA + "&producer=" + producer);
         for (String field : List.of("contextVersion","causedByEventId","epoch"))
             assertThat(numericRead.at("/data/contextChain/1/"+field).asText()).isEqualTo("138****8000");
@@ -256,7 +256,7 @@ class Local46HttpAcceptanceTest {
             ObjectNode projection = floating.putObject("safe_projection");
             for (String field : List.of("context_version","caused_by_event_id","epoch"))
                 projection.set(field, mapper.readTree(representation));
-            send(machine,"POST","/api/v1/sessions/events",floating,"Bearer " + TOKEN,202);
+            seedHistoricalContextReference(floating);
             JsonNode result = get("/api/v1/sessions/local46-batch?systemKey=" + systemA + "&producer=" + producer);
             for (String field : List.of("contextVersion","causedByEventId","epoch"))
                 assertThat(result.at("/data/contextChain/" + (sequence-1) + "/"+field).asText())
@@ -271,6 +271,20 @@ class Local46HttpAcceptanceTest {
                 .put("status", "COMPLETED");
         event.putObject("safe_projection").put("output_summary", ORDINARY);
         return event;
+    }
+
+    /** Seed only this disposable DB's legacy row; production no longer accepts new unsafe references. */
+    private void seedHistoricalContextReference(ObjectNode historical) throws Exception {
+        JsonNode denied=mapper.readTree(send(machine,"POST","/api/v1/sessions/events",historical,"Bearer "+TOKEN,400));
+        assertThat(denied.at("/data/reason_code").asText()).isEqualTo("UNSAFE_PROJECTION_REFERENCE");
+        String producer=historical.path("producer").asText(), eventId=historical.path("event_id").asText();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM session_fact_events WHERE producer=? AND event_id=?",
+                Long.class,producer,eventId)).isZero();
+        ObjectNode safe=historical.deepCopy();
+        safe.putObject("safe_projection").put("context_version","legacy-safe-"+eventId).put("epoch",1);
+        send(machine,"POST","/api/v1/sessions/events",safe,"Bearer "+TOKEN,202);
+        jdbc.update("UPDATE session_fact_events SET safe_projection_json=? WHERE producer=? AND event_id=?",
+                mapper.writeValueAsString(historical.path("safe_projection")),producer,eventId);
     }
 
     @Test void quarantineMetadataReadMasksHistoricalIdentifiersAndDoesNotCrossSystemScope() throws Exception {

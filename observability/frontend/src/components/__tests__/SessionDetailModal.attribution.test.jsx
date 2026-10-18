@@ -51,7 +51,7 @@ test('旧详情无身份不渲染归属占位', () => {
   expect(screen.queryByTestId('session-identity')).toBeNull();
 });
 
-test('头部"查看完整链路"传递三元组身份', () => {
+test('头部带Trace ID的查看链路按钮传递三元组身份', () => {
   const onTraceClick = vi.fn();
   render(
     <SessionDetailModal
@@ -67,7 +67,7 @@ test('头部"查看完整链路"传递三元组身份', () => {
     />,
   );
 
-  fireEvent.click(screen.getByRole('button', { name: /查看完整链路/ }));
+  fireEvent.click(screen.getByRole('button', { name: '查看链路 trace-1 →', exact: true }));
 
   expect(onTraceClick).toHaveBeenCalledWith('trace-1', {
     sessionId: 'sess-1',

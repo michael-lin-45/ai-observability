@@ -49,7 +49,7 @@ class RawLlmLifecycleMetricFactTest {
         });
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         sql = new SqlMetricQueryAdapter(facts, mapper,
-                java.time.Clock.systemUTC(), java.time.Duration.ofMinutes(10));
+                java.time.Clock.fixed(END, java.time.ZoneOffset.UTC), java.time.Duration.ofMinutes(10));
         MetricRejectionLedger ledger = new MetricRejectionLedger(null, 2048) {
             @Override
             public void record(String systemKey, String name, String reason, Throwable cause) {
@@ -145,7 +145,7 @@ class RawLlmLifecycleMetricFactTest {
         // H2 TIMESTAMP WITH TIME ZONE persists at microsecond precision. Keep the
         // query bounds at that same precision so a rounded-up latest point cannot
         // fall just outside the inclusive upper boundary.
-        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant now = END;
         Instant epoch = now.minusSeconds(900);
         Instant firstEnd = now.minusSeconds(120);
         Instant secondEnd = now.minusSeconds(60);
@@ -171,6 +171,19 @@ class RawLlmLifecycleMetricFactTest {
     }
 
     @Test
+    void persistedPrivateOperandsBecomeStaleAfterTheUnchangedFreshnessBudget() {
+        parser.parseMetrics(payload(SYSTEM));
+        var later = new SqlMetricQueryAdapter(facts, mapper,
+                java.time.Clock.fixed(END.plusSeconds(661), java.time.ZoneOffset.UTC), java.time.Duration.ofMinutes(10));
+        MetricQuery query = new MetricQuery(LlmLifecycleProjection.RAW_CALL_STARTED_METRIC_ID,
+                LlmLifecycleProjection.RAW_CALL_STARTED_NAME, START, END, "1m", Map.of())
+                .withGrantedSystemKeys(List.of(SYSTEM));
+        MetricQueryResult result = later.query(query);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+        assertThat(result.points()).isNotEmpty();
+    }
+
+    @Test
     void nonMonotonicOtlpSumCountersAreRejectedWithoutFacts() {
         OtlpMetricPayload payload = payload();
         payload.getResourceMetrics().get(0).getScopeMetrics().get(0).getMetrics()
@@ -185,8 +198,7 @@ class RawLlmLifecycleMetricFactTest {
 
     @Test
     void persistedCounterFactsRemainVisibleAsStaleInsteadOfBeingReplacedBySpans() {
-        Instant staleEnd = Instant.now().minusSeconds(3600)
-                .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant staleEnd = END.minusSeconds(3600);
         Instant staleStart = staleEnd.minusSeconds(60);
         parser.parseMetrics(payload(SYSTEM, staleStart, staleEnd));
         assertThat(rejections).isEmpty();

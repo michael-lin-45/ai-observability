@@ -65,6 +65,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 "spring.task.scheduling.enabled=false"
         })
 @AutoConfigureMockMvc
+@org.springframework.context.annotation.Import(com.observability.support.MockMvcWithoutNonBlockingTransport.class)
 class RequestAuthorizationMatrixIntegrationTest {
 
     private static final String BOOTSTRAP_USERNAME = "task3-bootstrap-" + UUID.randomUUID();

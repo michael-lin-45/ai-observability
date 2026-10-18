@@ -74,6 +74,25 @@ beforeEach(() => {
 });
 
 describe('列表三页共享范围接线', () => {
+  test('FE-05会话聚合回显服务端实际范围，不用顶栏授权集合猜', async () => {
+    fetchSessions.mockResolvedValue({ data: { content: [], totalElements: 0 },
+      meta: { appliedSystems: ['crm', 'mbank-demo'], scopeKind: 'all' } });
+    renderPage(<SessionViewerPage />);
+    const applied = await screen.findByTestId('applied-systems');
+    expect(applied).toHaveTextContent('crm');
+    expect(applied).toHaveTextContent('mbank-demo');
+    expect(applied).toHaveTextContent('实际查询范围');
+  });
+
+  test('FE-05响应范围校验失败不得回显未授权范围或保留旧汇总', async () => {
+    fetchSessions.mockResolvedValue({ data: { content: [], totalElements: 0 },
+      meta: { appliedSystems: ['crm', 'foreign-secret'], scopeKind: 'all' } });
+    renderPage(<SessionViewerPage />);
+    await waitFor(() => expect(screen.getByText(/查询范围不一致/)).toBeInTheDocument());
+    expect(screen.queryByTestId('applied-systems')).not.toBeInTheDocument();
+    expect(screen.queryByText('foreign-secret')).not.toBeInTheDocument();
+  });
+
   test('日志合并列表显示每行的系统归属，缺失身份不猜当前系统', async () => {
     fetchLogs.mockResolvedValue({
       content: [

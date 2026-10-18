@@ -50,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 "app.ingest.public.rate-limit-per-minute=2"
         })
 @AutoConfigureMockMvc
+@org.springframework.context.annotation.Import(com.observability.support.MockMvcWithoutNonBlockingTransport.class)
 class PublicAndMachineIngestSecurityTest {
 
     private static final String BOOTSTRAP_USERNAME = "task3-public-bootstrap-" + UUID.randomUUID();
