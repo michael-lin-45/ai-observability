@@ -44,6 +44,9 @@ try {
  Reject {Assert-JiuwenOwnedPlatformLaunch $temp $owned 9090 $launch.jdbc 'owned-run'} 'Shared backend must never be accepted as an owned launch'
  Reject {Assert-JiuwenOwnedPlatformLaunch $temp $owned 19096 'jdbc:h2:file:elsewhere' 'owned-run'} 'Foreign database must reject'
  Reject {Assert-JiuwenOwnedPlatformLaunch $temp $owned 19096 $launch.jdbc 'other-run'} 'Foreign run identity must reject'
+ Check (Test-JiuwenOwnedProcessLineage 30 10 @{30=20;20=10;10=1}) 'Vite node child must belong to its attested launcher'
+ Check (!(Test-JiuwenOwnedProcessLineage 30 99 @{30=20;20=10;10=1})) 'Unrelated listener must never be accepted'
+ Check (!(Test-JiuwenOwnedProcessLineage 30 99 @{30=20;20=30})) 'Malformed cyclic lineage must reject'
  'PASS '+$passed+' input-turn artifact contracts'
 } finally {
  if($temp.StartsWith([IO.Path]::GetTempPath(),[StringComparison]::OrdinalIgnoreCase) -and (Split-Path $temp -Leaf).StartsWith('p161-closure-')) {

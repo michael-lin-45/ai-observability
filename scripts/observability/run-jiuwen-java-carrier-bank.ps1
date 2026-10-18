@@ -134,8 +134,12 @@ $producer   = "$Carrier-e2e"
 
 if($OwnedPlatformRunRoot) {
   $ownedLaunch=Assert-JiuwenOwnedPlatformLaunch $repoRoot $OwnedPlatformRunRoot $BackendPort $env:SPRING_DATASOURCE_URL $env:OBS_TASK6_FRESH_DATABASE
+  $parents=@{}
+  foreach($process in (Get-CimInstance Win32_Process)){$parents[[int]$process.ProcessId]=[int]$process.ParentProcessId}
   foreach($binding in @(@{port=$BackendPort;pid=$ownedLaunch.backendPid},@{port=([uri]$ownedLaunch.uiUrl).Port;pid=$ownedLaunch.uiPid})) {
-    if(!(Get-NetTCPConnection -LocalPort $binding.port -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -eq $binding.pid)){throw 'Owned platform PID is not listening on its attested port'}
+    $listeners=@(Get-NetTCPConnection -LocalPort $binding.port -State Listen -ErrorAction SilentlyContinue)
+    if(!(Get-Process -Id $binding.pid -ErrorAction SilentlyContinue) -or !$listeners.Count){throw 'Owned platform process/port is not alive'}
+    foreach($listener in $listeners){if(!(Test-JiuwenOwnedProcessLineage $listener.OwningProcess $binding.pid $parents)){throw 'Listener is not an attested process or its child'}}
   }
 } else {
   $statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
