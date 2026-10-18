@@ -20,6 +20,20 @@ import static org.mockito.Mockito.*;
 class SessionServiceInputReasonTest {
     @Test
     @SuppressWarnings("unchecked")
+    void waitingListHasTheSameExplicitLabelAsDetailAndUi() {
+        var sessions = mock(SessionRepository.class);
+        var service = new SessionService(sessions, mock(SessionTurnRepository.class), mock(SpanRepository.class), mock(SessionFactEventRepository.class));
+        var session = Session.builder().systemKey("p161-bank").producer("p161-owner")
+                .sessionId("same-session").status("waiting_user").build();
+        when(sessions.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(session)));
+        var result = service.listSessions(null, null, null, null, null, null, null, null, 0, 20,
+                new com.observability.security.SystemQueryScope(null, java.util.Set.of("p161-bank")));
+        var content = (List<Map<String,Object>>) result.get("content");
+        assertThat(content.get(0)).containsEntry("status", "waiting_user").containsEntry("statusLabel", "等待用户补充");
+    }
+    @Test
+    @SuppressWarnings("unchecked")
     void explicitWaitingReasonComesFromOneCompositeScopedFactReadForAllTurnsAndContextChain() {
         var turns = mock(SessionTurnRepository.class);
         var facts = mock(SessionFactEventRepository.class);
