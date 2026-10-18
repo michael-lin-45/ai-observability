@@ -5,7 +5,7 @@ $root=[IO.Path]::GetFullPath($data.bankRunRoot).Replace('\','/')
 $allowed=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../tmp/test/jiuwen-bank-run')).Replace('\','/')+'/'
 if(!$root.StartsWith($allowed,[StringComparison]::OrdinalIgnoreCase)){throw 'Not a run-owned bank path'}
 $targets=@()
-$started=([datetimeoffset]::Parse([string]$data.startedUtc)).UtcDateTime
+$started=if($data.startedUtc -is [datetime]){$data.startedUtc.ToUniversalTime()}elseif($data.startedUtc -is [datetimeoffset]){$data.startedUtc.UtcDateTime}else{([datetimeoffset]::Parse([string]$data.startedUtc)).UtcDateTime}
 foreach($entry in $data.pids) {
  $live=Get-CimInstance Win32_Process -Filter ('ProcessId='+[int]$entry)
  if(!$live){continue}
