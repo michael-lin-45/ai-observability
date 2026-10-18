@@ -11,6 +11,7 @@ param(
   [int]$UiPort = 18765,
   [switch]$NativeReconciliation,
   [switch]$JavaReliability,
+  [switch]$BankClosure,
   [string]$JavaRoot = 'D:/GitHub/agent-runtime-java',
   [string]$HostedJavaJar,
   [switch]$HostedJavaOnly,
@@ -31,6 +32,9 @@ if (-not $env:OBS_E2E_ADMIN_USERNAME -or -not $env:OBS_E2E_ADMIN_PASSWORD) {
 }
 if ($NativeReconciliation -and $JavaReliability) {
   throw 'Java reliability and Python native reconciliation are separate run modes.'
+}
+if ($BankClosure -and ($NativeReconciliation -or $JavaReliability -or $DeepAgentPlatform)) {
+  throw 'BankClosure is a separate owned platform-fixture mode.'
 }
 if ($DeepAgentPlatform -and ($NativeReconciliation -or $JavaReliability -or $HostedJavaOnly)) {
   throw 'DeepAgent platform Trace/Replay is an independent Task6 mode.'
@@ -267,6 +271,8 @@ try {
   $h2 = Get-ChildItem -Path (Join-Path $h2Repository 'com\h2database\h2') -Recurse -Filter 'h2-*.jar' -ErrorAction SilentlyContinue |
     Sort-Object FullName -Descending | Select-Object -First 1
   if (-not $h2) { throw 'H2 jar was not found under the local Maven repository. Run the backend build once so the dependency is cached.' }
+  $env:OBS_E2E_H2_JAR = $h2.FullName
+  $env:OBS_E2E_OWNED_RUN_ROOT = $logDir
   # /health 可早于 ApplicationReady 监听器成功；不在迁移检查点前插业务夹具。
   $checkpointReady = $false
   $deadline = (Get-Date).AddMinutes(2)
@@ -317,7 +323,17 @@ try {
     $env:OBS_E2E_ADMIN_PASSWORD = $env:OBS_E2E_ROTATED_ADMIN_PASSWORD
     $env:OBS_E2E_ROTATED_ADMIN_PASSWORD = $null
     $pwOutput = Join-Path $logDir 'playwright'
-    if ($DeepAgentPlatform) {
+    if ($BankClosure) {
+      # Bind the mutation-capable fixture spec to this freshly launched stack.
+      [ordered]@{
+        runId=$runId; runRoot=$logDir; jdbc=$jdbc
+        uiUrl=$env:OBS_UI_BASE_URL; backendUrl=$env:OBS_API_PROXY_TARGET
+        backendPid=[int]$backend.Id; uiPid=[int]$ui.Id
+      } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $logDir 'owned-launch-proof.json') -Encoding utf8
+      & node test/observability/prepare-bank-closure-owned.mjs
+      if ($LASTEXITCODE -ne 0) { throw 'Owned bank closure registration preparation failed.' }
+      & npx playwright test --config playwright.config.mjs test/observability/e2e-jiuwen-bank-owned-closure.spec.mjs --workers=1 --output $pwOutput
+    } elseif ($DeepAgentPlatform) {
       & pwsh -NoProfile -File (Join-Path $repoRoot 'test/observability/run-deepagent-platform-live.ps1') `
         -RunRoot $DeepAgentPlatformRunRoot -PlatformStackRoot $logDir `
         -MavenRepositoryPath $MavenRepositoryPath -AgentSolutionRoot $AgentSolutionRoot

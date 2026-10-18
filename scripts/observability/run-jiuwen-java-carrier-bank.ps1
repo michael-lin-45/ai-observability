@@ -28,12 +28,13 @@
   `OtlpHttpSpanExporter` 各 1 个实例、handler 变 `OtelJiuwenCoreAgentHandler`、
   探针收到 `POST /v1/traces`（application/x-protobuf），平台侧可归属对账 4/4 PASS。
 
-  **别把 HTTP 过滤器当这条链路的出口**：`HttpRequestSpanFilter` 的 servlet 注册只映射
+  **旧闭包历史（现由 79 P-157 补正）**：`HttpRequestSpanFilter` 的 servlet 注册原只映射
   `/a2a`、`/a2a/*`、`/v1/*`（`OtelAutoConfiguration:188`）；类内另有第二张表 `HOSTED_PATHS`
   （:48-51）里确实含 `QUERY_LEGACY` 即 `/query`，但那是"请求已进过滤器之后判 deferred"用的
   ⇒ **`POST /query` 根本不经过该过滤器**，堆里有 1 个 filter 实例只说明 bean 创建了。
   本轮可归属的业务 span（`chain.*` / `llm.*` / `tool.*`）全部来自**装饰后的 handler**，
-  与过滤器无关，也不为此改过滤器。
+  当时与过滤器无关。1018完整OTel WIP已改为依赖可信请求observationContext，源已将观察与身份
+  两个filter都注册到 `/query`，原生正负整链通过；当前必须保留该兼容映射，不能照搬旧结论。
 
   凭据与端点注入：`bank.demo.llm.*` 由本脚本按 gitignore 的 tmp/ 工作目录生成
   `application-intent_local.yml`（上游按 `optional:file:./application-intent_local.yml`
@@ -72,6 +73,11 @@ param(
   # "api-base 再拼 /rerank"，所以默认**不带** `/v1`。BL-9 的第一条判据就在这条路径上。
   [string]$RerankerBaseSuffix = '',
   [switch]$UseDiskRerankerScript,
+  # Q12: explicit successful snapshot report + its full source SHA manifest.
+  # Never silently source an upgraded run's mock from the older main-repository HEAD.
+  [string]$RerankerSnapshotReport = '',
+  # Optional attested owned build; leaves upstream read-only and rejects drifted jars/extension closure.
+  [string]$BankBuildProof = '',
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
@@ -84,18 +90,22 @@ param(
   # SCT-12 要"崩溃后用同一份 outbox 库重启续投"：默认每次运行新建，传了才复用。
   [string]$OutboxDir = '',
   [int]$FlushWaitSec = 45,
-  [ValidateSet('', 'intent-bank-router', 'balance-agent', 'transfer-agent')][string]$Only = '',
+  [ValidateSet('', 'intent-bank-router', 'balance-agent', 'transfer-agent', 'wealth-advisor-agent', 'wealth-purchase-agent', 'general-assistant-agent', 'debit-agent', 'credit-agent')][string]$Only = '',
   [string]$UserText = '查我的余额',
   # 换模型名做候选验证时用（默认空 = 用 gitignore 的 env 文件里那行 OJ_MODEL_NAME）。
   # 为什么要能覆盖又要记进摘要：模型名是 §9 那组前置（tool-call、流式、TTFT 量级）的一部分，
   # 一轮真机数据是哪个模型产出来的必须写在运行摘要里，否则不同模型的证据会混着签。
   [string]$ModelName = '',
+  # CAR-13: A is explicitly injected, no real model credentials are read; B stays default.
+  [ValidateSet('A','B')][string]$ModelMode = 'B',
+  [ValidateRange(1,65535)][int]$FixtureModelPort = 19299,
   # 入口意图目录异步替换的闸门（秒）。0 = 沿用旧行为；复跑第 2/3 行必须给（详设 §13-P-64/P-85）。
   [ValidateRange(0, 180)][int]$WaitCatalogSec = 0,
   # 与 -WaitCatalogSec 一起用：入口意图目录至少要长到几条可匹配意图才打轮次
   # （3 = 只有本地三条，4 = a2a 委托那条也进来了；矩阵第 3 行必须有 a2a 那条）
   [ValidateRange(1, 12)][int]$ExpectMatchable = 4,
   [switch]$BalanceOnly,
+  [switch]$AllAgents,
   [switch]$NoSessionEvents,
   # Q11（会话所有者单点记账）用：**按 agentId 分配会话事件**，逗号分隔。
   # 语义是"谁是这条会话的所有者谁才写 `session_fact`"：入口在前 → `-SessionEventAgents intent-bank-router`，
@@ -110,6 +120,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'jiuwen-bank-artifacts.ps1')
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $carrierDir = Join-Path $repoRoot "demo/$Carrier"
@@ -125,7 +136,12 @@ if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清�
 $allServices = @(
   @{ name = 'intent-agent-runtime';          agentId = 'intent-bank-router';        port = 18200; jar = 'bank-intent-agent-runtime' },
   @{ name = 'balance-agent-runtime';          agentId = 'balance-agent';             port = 18201; jar = 'bank-balance-agent-runtime' },
-  @{ name = 'transfer-agent-runtime';        agentId = 'transfer-agent';            port = 18202; jar = 'bank-transfer-agent-runtime' }
+  @{ name = 'transfer-agent-runtime';        agentId = 'transfer-agent';            port = 18202; jar = 'bank-transfer-agent-runtime' },
+  @{ name = 'wealth-advisor-agent-runtime';  agentId = 'wealth-advisor-agent';      port = 18203; jar = 'bank-wealth-advisor-agent-runtime' },
+  @{ name = 'wealth-purchase-agent-runtime'; agentId = 'wealth-purchase-agent';     port = 18204; jar = 'bank-wealth-purchase-agent-runtime' },
+  @{ name = 'general-assistant-agent-runtime'; agentId = 'general-assistant-agent'; port = 18205; jar = 'bank-general-assistant-agent-runtime' },
+  @{ name = 'debit-agent-runtime';           agentId = 'debit-agent';              port = 18206; jar = 'bank-debit-agent-runtime' },
+  @{ name = 'credit-agent-runtime';          agentId = 'credit-agent';             port = 18207; jar = 'bank-credit-agent-runtime' }
 )
 # 端口整体偏移（Q11 对照轮要并跑第二轮，而已在听的载体不重启）。0 = 原样 18200/18201/18202。
 if ($PortOffset) {
@@ -134,10 +150,22 @@ if ($PortOffset) {
     (($allServices | ForEach-Object { "$($_.agentId)=$($_.port)" }) -join ', '))
 }
 
-$wanted = if ($Only) { @(($allServices | Where-Object { $_.agentId -eq $Only }).name) }          elseif ($BalanceOnly) { @('balance-agent-runtime') }
+$wanted = if ($Only) { @(($allServices | Where-Object { $_.agentId -eq $Only }).name) }
+          elseif ($AllAgents) { @($allServices.name) }
+          elseif ($BalanceOnly) { @('balance-agent-runtime') }
           elseif ($Scenario -eq 'transfer' -or $Scenario -eq 'both') { @('intent-agent-runtime', 'balance-agent-runtime', 'transfer-agent-runtime') }
           else { @('intent-agent-runtime', 'balance-agent-runtime') }
 $services = @($allServices | Where-Object { $_.name -in $wanted })
+$buildProof = $null
+if ($BankBuildProof) {
+  if (-not $RerankerSnapshotReport) { throw 'Owned bank build requires an explicit matching snapshot report' }
+  $buildProof = Get-Content -LiteralPath $BankBuildProof -Raw | ConvertFrom-Json
+  $snapshotProof = Get-Content -LiteralPath $RerankerSnapshotReport -Raw | ConvertFrom-Json
+  $extensionProof = Get-Content -LiteralPath (Join-Path (Split-Path $BankBuildProof) 'expected-ext-manifest.json') -Raw | ConvertFrom-Json
+  if ($buildProof.upstreamCommit -ne $snapshotProof.commit -or $extensionProof.upstreamCommit -ne $snapshotProof.commit) {
+    throw 'Bank jar, extension fingerprint and vendor report revisions differ'
+  }
+}
 if ($BalanceOnly) { Write-Host '-BalanceOnly：只起 balance-agent 一个进程（BL-7 最小闭环），入口路由不参与本轮' }
 
 foreach ($s in $services) {
@@ -145,6 +173,7 @@ foreach ($s in $services) {
     Write-Host "ERR: 端口 $($s.port) 已被占用（$($s.name)），不结束未知进程"; exit 2
   }
   $jarPath = Join-Path $demoDir "$($s.name)/target/$($s.jar)-0.1.2.jar"
+  if ($buildProof) { $jarPath = Get-JiuwenBankBuiltJar $repoRoot $buildProof $s.name ($s.jar + '-0.1.2.jar') }
   if (-not (Test-Path -LiteralPath $jarPath)) {
     Write-Host "ERR: 缺 jar $jarPath`n     先跑：cd $demoDir; mvn -o -B -DskipTests package"; exit 2
   }
@@ -162,6 +191,7 @@ if (-not (Test-Path -LiteralPath $m2Root)) {
   Write-Host "ERR: -M2Repo 指过去的仓库不存在：$m2Root（先在那里 mvn -o install 一次）"
   exit 2
 }
+$m2Root = Resolve-JiuwenMavenRepository $m2Root
 $m2Oj = Join-Path $m2Root 'com/openjiuwen'
 $extJarNames = @('agent-service-adapters-agentcore-ext', 'agent-service-spec-ext', 'agent-core-ext-tool-guardrail',
   'agent-core-ext-intent-suite')
@@ -174,6 +204,12 @@ foreach ($a in $extJarNames) {
     exit 2
   }
   $extJars += $p
+  if ($buildProof) {
+    $fingerprint = $extensionProof.artifacts.$a
+    if (-not $fingerprint -or (Get-Item -LiteralPath $p).Length -ne $fingerprint.bytes -or (Get-FileHash -LiteralPath $p).Hash -ne $fingerprint.sha256) {
+      throw 'Extension artifact differs from explicit compatible closure fingerprint'
+    }
+  }
 }
 $extCp = ($extJars -join ';')   # 仅作参考打印；真正拼进 -cp 的是"该服务 jar 内缺失的那些"（见下方循环）
 $extStamp = ($extJars | ForEach-Object {
@@ -190,19 +226,12 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 # 模型三元组只从 gitignore 的 tmp/ 读，写进同样 gitignore 的工作目录
 $envFile = Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh'
-if (-not (Test-Path -LiteralPath $envFile)) { Write-Host "ERR: 缺 $envFile"; exit 2 }
-function Get-EnvVal([string]$text, [string]$key) {
-  $m = [regex]::Match($text, "(?m)^\s*(?:export\s+)?$key=(?<v>.+?)\s*$")
-  if (-not $m.Success) { return '' }
-  $v = $m.Groups['v'].Value.Trim()
-  if ($v.Length -ge 2 -and (($v[0] -eq "'" -and $v[-1] -eq "'") -or ($v[0] -eq '"' -and $v[-1] -eq '"'))) { $v = $v.Substring(1, $v.Length - 2) }
-  return $v.Trim()
+$modelSettings = Get-JiuwenBankModelSettings $ModelMode $envFile $ModelName $FixtureModelPort
+$base=$modelSettings.base; $model=$modelSettings.model; $key=$modelSettings.key
+$fixtureSource = Join-Path $carrierDir 'adapter/testing/deterministic_model.py'
+if($ModelMode -eq 'A' -and ($AllAgents -or $Scenario -ne 'balance' -or ($Only -and $Only -ne 'balance-agent'))) {
+  throw 'Mode A currently supports only the read-only balance entry/leaf scenario'
 }
-$raw = Get-Content -LiteralPath $envFile -Raw
-$base = Get-EnvVal $raw 'OJ_MODEL_BASE'; $model = Get-EnvVal $raw 'OJ_MODEL_NAME'; $key = Get-EnvVal $raw 'OJ_MODEL_KEY'
-if (-not $base -or -not $model -or -not $key) { Write-Host 'ERR: 模型三元组不完整'; exit 2 }
-$modelEnv = $model          # 换名前的来源要能自证：摘要里区分"文件里那行"与"命令行覆盖"
-if ($ModelName) { $model = $ModelName }
 $ingestFile = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt'
 $ingCred = ''
 if (Test-Path -LiteralPath $ingestFile) { $ingCred = ((Get-Content -LiteralPath $ingestFile -Tail 1) -join '').Trim() }
@@ -278,17 +307,52 @@ if ($useSessionEvents) {
 }
 
 $procs = @()
-function Start-Logged([string]$exe, [string[]]$argsList, [string]$wd, [string]$logBase) {
+function Start-Logged([string]$exe, [string[]]$argsList, [string]$wd, [string]$logBase, [hashtable]$childEnvironment = @{}) {
   $o = Join-Path $outDir "$logBase.log"; $e = Join-Path $outDir "$logBase.err"
-  Start-Process -FilePath $exe -ArgumentList $argsList -WorkingDirectory $wd `
-    -RedirectStandardOutput $o -RedirectStandardError $e -PassThru -WindowStyle Hidden
+  $previous = @{}
+  try {
+    foreach ($key in $childEnvironment.Keys) {
+      $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
+      [Environment]::SetEnvironmentVariable($key, [string]$childEnvironment[$key], 'Process')
+    }
+    Start-Process -FilePath $exe -ArgumentList $argsList -WorkingDirectory $wd `
+      -RedirectStandardOutput $o -RedirectStandardError $e -PassThru -WindowStyle Hidden
+  } finally {
+    foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process') }
+  }
+}
+
+$runCompleted=$false
+try {
+if ($ModelMode -eq 'A') {
+  # Never reuse an unrelated process as the injection dependency.
+  $client=[Net.Sockets.TcpClient]::new()
+  try {if($client.ConnectAsync('127.0.0.1',$FixtureModelPort).Wait(300) -and $client.Connected) {throw 'Fixture model port is already owned'}}
+  catch [AggregateException] { } finally {$client.Dispose()}
+  $fixture=Start-JiuwenIsolatedFixture (Get-Command python).Source @($fixtureSource,'--port',"$FixtureModelPort") $outDir
+  $procs+=@{proc=$fixture;label='fixture-model-a'}
+  $ready=$false
+  for($attempt=0;$attempt -lt 40;$attempt++) {
+    if($fixture.HasExited){throw 'Injected model exited before readiness'}
+    try {$health=Invoke-RestMethod ('http://127.0.0.1:'+$FixtureModelPort+'/health') -TimeoutSec 1;if($health.modelMode -eq 'A'){$ready=$true;break}}catch{}
+    Start-Sleep -Milliseconds 100
+  }
+  if(!$ready){Stop-Process -Id $fixture.Id -Force;throw 'Injected model is not ready'}
+  Write-Host ('ISOLATED_MODEL_STARTED pid=' + $fixture.Id)
 }
 
 # 1) mock reranker。默认跑 **git 快照里那份原始脚本**，不跑工作区副本：
 #    并行会话会在 `upstream/` 里就地改 mock（本仓规矩是 upstream 只读），用被改过的副本
 #    打出来的结论不属于这棵树。取不到 blob 时直接退出（不回退到磁盘副本），要回退就显式加 -UseDiskRerankerScript。
 $rerankerScript = Join-Path $demoDir 'mock_reranker.py'
-if (-not $UseDiskRerankerScript) {
+if ($RerankerSnapshotReport) {
+  if ($UseDiskRerankerScript) { throw 'Choose verified snapshot report or unverified disk mock, not both' }
+  $pristineMock = Join-Path $outDir 'work/mock_reranker.snapshot.py'
+  New-Item -ItemType Directory -Force -Path (Split-Path $pristineMock) | Out-Null
+  $mockProof = Copy-JiuwenVendorMock $RerankerSnapshotReport $carrierDir $pristineMock
+  Write-Host ("   verified vendor mock commit={0} SHA256={1} files={2}" -f $mockProof.commit, $mockProof.sha256, $mockProof.files)
+  $rerankerScript = $pristineMock
+} elseif (-not $UseDiskRerankerScript) {
   $pristineMock = Join-Path $outDir 'work/mock_reranker.snapshot.py'
   New-Item -ItemType Directory -Force -Path (Split-Path $pristineMock) | Out-Null
   $blob = "HEAD:demo/$Carrier/upstream/bank-intent-acceptance-demo/mock_reranker.py"
@@ -315,7 +379,7 @@ if (-not $UseDiskRerankerScript) {
   Write-Host '   mock reranker：-UseDiskRerankerScript ⇒ 用工作区副本，其结论不属这棵树，不得据此签收'
 }
 if (Test-Path -LiteralPath $rerankerScript) {
-  $rp = Start-Logged 'python' @($rerankerScript, "$RerankerPort") $demoDir 'mock-reranker'
+  $rp = Start-Logged 'python' @($rerankerScript, "$RerankerPort") $outDir 'mock-reranker'
   if ($rp) { $procs += @{ proc = $rp; label = 'mock-reranker' } }
   Start-Sleep -Seconds 3
 }
@@ -373,9 +437,9 @@ foreach ($s in $services) {
       $mine = $extJars | Where-Object { $_ -like "*\$a\*\$a-*.jar" -or $_ -like "*/$a/*/$a-*.jar" } | Select-Object -First 1
       if ($inJar -and $mine) {
         $src = (Resolve-Path -LiteralPath $mine).Path
-        if ((Get-Item -LiteralPath $src).Length -ne $inJar.Length) {
-          Copy-Item -LiteralPath $src -Destination $inJar.FullName -Force
-          $swapped += ("{0} {1}->{2}B" -f $a, $inJar.Length, (Get-Item -LiteralPath $src).Length)
+        $oldBytes = $inJar.Length
+        if (Sync-JiuwenEmbeddedArtifact $src $inJar.FullName) {
+          $swapped += ("{0} {1}->{2}B SHA256 verified" -f $a, $oldBytes, (Get-Item -LiteralPath $src).Length)
         }
       }
     }
@@ -392,7 +456,7 @@ foreach ($s in $services) {
     # 只设 OTEL_EXPORTER_OTLP_PROTOCOL 环境变量在子上下文里未必生效，故按程序参数显式给。
     '--openjiuwen.service.otel.protocol=http',
     "--openjiuwen.service.otel.sample-rate=$SampleRate",
-    '--openjiuwen.service.otel.logs-enabled=true',
+    '--openjiuwen.service.otel.logs.enabled=true',
     "--openjiuwen.service.otel.service-name=$($s.agentId)"
   )
   $isOwner = $useSessionEvents -and (-not $ownerAgents.Count -or $s.agentId -in $ownerAgents)
@@ -408,7 +472,7 @@ foreach ($s in $services) {
     # 不写就等于把判据押在别人的默认上，而且日志里看不出这只叶子到底关没关。
     $appArgs += @('--openjiuwen.service.otel.session-events.enabled=false')
   }
-  $p = Start-Logged 'java' (@('-cp', $cp, $startClass) + $appArgs) $work "java-$($s.agentId)"
+  $p = Start-Logged 'java' (@('-cp', $cp, $startClass) + $appArgs) $work "java-$($s.agentId)" (Get-JiuwenBankRemoteEnvironment $PortOffset)
   $procs += @{ proc = $p; label = $s.agentId }
   $swapTxt = if ($swapped.Count) { "；已用 m2 当前制品顶掉内嵌旧副本 $($swapped -join ', ')" } else { '' }
   Write-Host "   启动 $($s.agentId) 端口 $($s.port) pid=$($p.Id) 主类 $startClass；补追加 ext 件 $($append.Count) 个（该服务 jar 内已有 $($extJarNames.Count - $append.Count) 个）$swapTxt"
@@ -527,7 +591,10 @@ if (Test-Path -LiteralPath $_entryLog) {
   entry = "http://127.0.0.1:$entryPort/query"; entryAgent = $entryAgent
   turn = [ordered]@{ status = $turn.status; bytes = $turn.bytes }
   modelConfigured = [bool]$base; modelKeyLen = $key.Length          # 只记长度
-  modelName = $model; modelNameSource = $(if ($ModelName) { '-ModelName 覆盖' } else { 'env 文件 OJ_MODEL_NAME' })
+  modelName = $model; modelNameSource = $modelSettings.modelNameSource
+  modelMode = $ModelMode; modelInjected = ($ModelMode -eq 'A')
+  realModelQualityEligible = ($ModelMode -eq 'B')
+  injectedModelSha256 = $(if($ModelMode -eq 'A'){(Get-FileHash -LiteralPath $fixtureSource).Hash.ToLowerInvariant()}else{$null})
   catalogGate = $catalogNote; catalogSeen = $catalogSeen
 } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $outDir 'run-summary.json') -Encoding utf8
 Write-Host "运行摘要：$outDir/run-summary.json"
@@ -544,4 +611,14 @@ if ($turnFailed) {
   exit 1
 }
 Write-Host 'BANK CARRIER RUN DONE（仍未签收：平台侧到达以 reconciliation 脚本为准）'
+$runCompleted=$true
 exit 0
+} finally {
+  # Includes vendor preparation, extraction/start failures, explicit exit and Keep
+  # failures. Never terminate a process not created in this invocation.
+  if(!$Keep -or !$runCompleted) {
+    foreach($ownedProcess in $procs) {
+      if(!$ownedProcess.proc.HasExited){Stop-Process -Id $ownedProcess.proc.Id -Force -ErrorAction SilentlyContinue}
+    }
+  }
+}
