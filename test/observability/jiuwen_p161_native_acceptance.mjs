@@ -10,7 +10,7 @@ import { loginAs, absoluteAppUrl } from './auth.setup.mjs';
 import { assertOwnedPlatformFixtureEnvironment } from './fixtures/owned_platform_guard.mjs';
 
 assertOwnedPlatformFixtureEnvironment(process.env, process.cwd());
-for (const name of ['OBS_P161_BANK_BUILD_PROOF','OBS_P161_SNAPSHOT_REPORT','OBS_P161_REPOSITORY','OBS_P161_MODEL_ENV','OBS_P161_COLLECTOR'])
+for (const name of ['OBS_P161_BANK_BUILD_PROOF','OBS_P161_SNAPSHOT_REPORT','OBS_P161_VENDOR_ARCHIVE','OBS_P161_REPOSITORY','OBS_P161_MODEL_ENV','OBS_P161_COLLECTOR'])
   assert.ok(process.env[name], `Missing ${name}`);
 const owned = resolve(process.env.OBS_E2E_OWNED_RUN_ROOT), out = join(owned, 'p161-native');
 mkdirSync(out,{recursive:true});
@@ -69,6 +69,7 @@ try {
     '-ModelEnvironmentFile',process.env.OBS_P161_MODEL_ENV,'-SessionEventAgents','intent-bank-router','-InputTurns',
     '-SessionEventTokenFile',tokenFile,'-OwnedPlatformRunRoot',owned,'-WaitCatalogSec','90','-ExpectMatchable','10',
     '-M2Repo',process.env.OBS_P161_REPOSITORY,'-RerankerSnapshotReport',process.env.OBS_P161_SNAPSHOT_REPORT,
+    '-RerankerCarrierDirectory',process.env.OBS_P161_VENDOR_ARCHIVE,
     '-BankBuildProof',process.env.OBS_P161_BANK_BUILD_PROOF,'-OutboxDir',join(out,'outbox'),'-FlushWaitSec','5','-Keep'],process.cwd(),{INTENT_DISAMBIGUATION_STRATEGY:'USER'});
   bank.stdout.on('data',chunk=>{bankLog+=chunk.toString('utf8')});bank.stderr.on('data',chunk=>{bankLog+=chunk.toString('utf8')});
   const exit=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(new Error('Native startup budget exceeded')),360000);bank.on('close',code=>{clearTimeout(timer);done(code)});bank.on('error',reject)});

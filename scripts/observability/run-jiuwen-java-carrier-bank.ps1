@@ -76,6 +76,8 @@ param(
   # Q12: explicit successful snapshot report + its full source SHA manifest.
   # Never silently source an upgraded run's mock from the older main-repository HEAD.
   [string]$RerankerSnapshotReport = '',
+  # Optional pristine git archive, still checked against every original vendor SHA.
+  [string]$RerankerCarrierDirectory = '',
   # Optional attested owned build; leaves upstream read-only and rejects drifted jars/extension closure.
   [string]$BankBuildProof = '',
   # P161: new Runtime must already be embedded and attested; never mix old fat jars with new classes.
@@ -369,7 +371,13 @@ if ($RerankerSnapshotReport) {
   if ($UseDiskRerankerScript) { throw 'Choose verified snapshot report or unverified disk mock, not both' }
   $pristineMock = Join-Path $outDir 'work/mock_reranker.snapshot.py'
   New-Item -ItemType Directory -Force -Path (Split-Path $pristineMock) | Out-Null
-  $mockProof = Copy-JiuwenVendorMock $RerankerSnapshotReport $carrierDir $pristineMock
+  $mockCarrier=$carrierDir
+  if($RerankerCarrierDirectory) {
+    $mockCarrier=[IO.Path]::GetFullPath($RerankerCarrierDirectory)
+    $ownedPrefix=[IO.Path]::GetFullPath((Join-Path $repoRoot 'tmp/test')).TrimEnd('\')+'\'
+    if(!$mockCarrier.StartsWith($ownedPrefix,[StringComparison]::OrdinalIgnoreCase)){throw 'Pristine vendor archive must be run-owned'}
+  }
+  $mockProof = Copy-JiuwenVendorMock $RerankerSnapshotReport $mockCarrier $pristineMock
   Write-Host ("   verified vendor mock commit={0} SHA256={1} files={2}" -f $mockProof.commit, $mockProof.sha256, $mockProof.files)
   $rerankerScript = $pristineMock
 } elseif (-not $UseDiskRerankerScript) {
