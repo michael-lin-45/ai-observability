@@ -152,6 +152,7 @@ public class SessionMaterializer {
 
             if ("1.1".equals(fact.getSchemaVersion())) {
                 state.inputSettled = true;
+                state.terminalInput = true;
                 state.status = switch (eventType) {
                     case "TURN_WAITING_USER" -> "waiting_user";
                     case "TURN_FAILED" -> "failed";
@@ -162,14 +163,17 @@ public class SessionMaterializer {
                 state.status = "waiting_user";
             } else if ("GRAPH_RUN_FAILED".equals(eventType) || "TURN_FAILED".equals(eventType)) {
                 state.status = "failed";
+                state.terminalInput = "TURN_FAILED".equals(eventType);
                 sessionStatus = "error";
             } else if ("TURN_COMPLETED".equals(eventType)) {
                 state.status = normalizedStatus(fact.getStatus(), "completed");
+                state.terminalInput = true;
                 if (!"error".equals(sessionStatus)) {
                     sessionStatus = "completed";
                 }
             } else if ("SESSION_CANCELLED".equals(eventType)) {
                 state.status = "cancelled";
+                state.terminalInput = true;
             } else if ("TURN_STARTED".equals(eventType) && !"cancelled".equals(state.status)) {
                 state.status = "active";
             }
@@ -190,7 +194,7 @@ public class SessionMaterializer {
             } else {
                 TurnState latest = null;
                 for (TurnState state : orderedTurns) {
-                    if (state.inputSettled || "cancelled".equals(state.status)) latest = state;
+                    if (state.terminalInput) latest = state;
                 }
                 if (latest != null) sessionStatus = "failed".equals(latest.status) ? "error" : latest.status;
             }
@@ -432,6 +436,7 @@ public class SessionMaterializer {
         private String payloadRef;
         private boolean rerouted;
         private boolean inputSettled;
+        private boolean terminalInput;
 
         private TurnState(String turnId, long firstSequence, Instant timestamp) {
             this.turnId = turnId;
