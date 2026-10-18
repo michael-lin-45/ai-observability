@@ -340,25 +340,35 @@ public class SessionService {
                         session.getSystemKey(), session.getProducer(), session.getSessionId());
 
         Map<String, Object> detail = toSessionDetailVO(session);
+        List<com.observability.session.SessionFactEvent> sessionFacts =
+                factRepository == null || session.getSystemKey() == null || session.getProducer() == null
+                        ? List.of() : factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                                session.getSystemKey(), session.getProducer(), session.getSessionId());
+        Map<String, String> reasons = new HashMap<>();
+        for (com.observability.session.SessionFactEvent fact : sessionFacts) {
+            if ("1.1".equals(fact.getSchemaVersion())
+                    && "TURN_WAITING_USER".equals(fact.getEventType())
+                    && "WAITING_USER".equals(fact.getStatus())
+                    && "WAITING_USER".equals(readProjection(fact.getSafeProjectionJson()).get("outcome_reason"))) {
+                reasons.put(fact.getTurnId(), "WAITING_USER");
+            }
+        }
 
         List<Map<String, Object>> turnVOs = new ArrayList<>();
         for (SessionTurn turn : turns) {
-            turnVOs.add(toTurnVO(turn));
+            Map<String, Object> view = toTurnVO(turn);
+            if (reasons.containsKey(turn.getTurnId())) view.put("outcomeReason", reasons.get(turn.getTurnId()));
+            turnVOs.add(view);
         }
         detail.put("turns", turnVOs);
-        detail.put("contextChain", contextChain(session));
+        detail.put("contextChain", contextChain(sessionFacts));
 
         return detail;
     }
 
-    private List<Map<String, Object>> contextChain(Session session) {
-        if (factRepository == null || session.getSystemKey() == null || session.getProducer() == null) {
-            return List.of();
-        }
+    private List<Map<String, Object>> contextChain(List<com.observability.session.SessionFactEvent> sessionFacts) {
         List<Map<String, Object>> chain = new ArrayList<>();
-        for (com.observability.session.SessionFactEvent fact : factRepository
-                .findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
-                        session.getSystemKey(), session.getProducer(), session.getSessionId())) {
+        for (com.observability.session.SessionFactEvent fact : sessionFacts) {
             String eventType = fact.getEventType();
             if (!"CONTEXT_COMMITTED".equals(eventType)
                     && !"CONTEXT_COMPACTED".equals(eventType)
