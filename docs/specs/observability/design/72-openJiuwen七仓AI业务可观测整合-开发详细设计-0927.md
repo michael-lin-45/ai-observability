@@ -1,5 +1,19 @@
 # openJiuwen 七仓 AI 业务可观测整合开发详细设计
 
+1018 P-161用户原则批准后详细设计入口：79-P161子件及专项测试方案/26子用例。拟新增Runtime server-only输入上下文和中立边界SPI，明确MVC/WebFlux/A2A及内部continuation复制；solution在根结束唯一结算，两handler不双记，Outbox持久幂等；平台1.0兼容/1.1等待及冲突规则、版本限定投影、列表徽标和receiver-first回滚。不能只改Observer枚举，更不能混旧Runtime/new class临时运行。当前为待审合同，无生产改动，73/3/17/1不变；旧“待原则批准”由本段取代。
+
+**1018末次现行（覆盖下方阶段快照）**：银行94=73 PASS/3 FAIL/17 NOT_RUN/1 SKIP，本批累计关闭11案；CAR-13最终最小环境档A原Java/原手机UI/平台11项对账通过，与真实qwen3.7-flash档B分别冻结，不互代模型效果。P-165/166尾注去重、fixture环境与失败回收三项局部意见已独立复核关闭；UI最终135/18文件、build2.21s，源561/82 XML及五跳过范围保持。39精选零命中。CAR-11完整升级、EVT-05、P-161及整包独立审核仍未完成；下方72/134/133及“末次A待验”等只对应此前节点，保库和79/80/229分账不变。详本批修复报告。
+
+**1018末次现行**：银行94=72 PASS/3 FAIL/18 NOT_RUN/1 SKIP，本批新增10案。79 P-163保留sampled/random、清保留位：RED10例8F后GREEN10，最终clean package561/82 XML/0F0E5skip、实际退出0；closure-l2 ext371094B独立冻结。真实sample0三输入Trace0/Replay3/26632ms及页面、sample1原UI余额及平台11/11通过。原UI最终133/build，非吸收question说明保留、真实两候选原ID点选同sid COMPLETE；不代P-161多轮回放或CAR-11/EVT-05完整升级签收。EVT-13 owned6/6、52 WAITING和RUN-004正控制/恢复GET闭环。31精选零命中，局部复核不代整包；下方旧数字及待验阶段由本段覆盖，保库/分账/图事实边界不变。
+
+1018银行续包当前：79 P-155至P-160和本批修复报告为本批落点。94=70 PASS/3 FAIL/20 NOT_RUN/1 SKIP，已补8案。旧query可信观察/身份双filter、结构化错误终态、runner绝对仓路径/委托映射/日志开关及出站采样位已修；完整源fresh559/82 XML/0F0E5skip、实际退出0。零采样三真实轮Trace0/Replay3/31763ms与页面31s/Token缺数通过。P-160追问源卡优先修复已4例及完整132/build，原生点击和平台对账未签前仍保留EVT-05。共用历史库不清，79/80/229不混签，真实图/取消/金融receipt仍须源事实。
+
+**1018兼容线现行（报告§9、79 P-149至P-153）**：用户已选兼容提交优先；正式源整体换c2b801fac、130源/82版权/二次SHA与七仓守恒。源边界修复owned全新构建91/17 XML；原bank42/1F保留，测试判据补正后44/11 XML、11模块构建绿，原生黑盒profile仍未跑。新3旧+1指纹与成品守门、预检24/15及实际运行5门通过。原手机UI抓到结构化错误冒COMPLETE，17组先红后绿并真实错误腿通过；模型两路直连均403 insufficient_quota，成功业务未过，Replay completed与Trace ERROR反例仍需F源修。累计94=62 PASS/5 FAIL/26 NOT_RUN/1 SKIP，不是c2b62案全部复验；共享历史保留、只新增真实失败观测，229/80及独立审核不变。下方版本待定/6cdf现行/源边界未修均为较早节点。
+
+1018银行专项施工收口：JSON/protobuf六别名共用NormalizedOtlpIngest/原DTO治理，官方native ACK/Status、none/gzip、wire与展开8MiB、2000整体边界、AsyncContext/ReadListener的8活动/8队列、idle默认9s先于容器10s/总30s；新SessionEvent投影写前治理不改历史/因果身份，结构值保留但不赋身份。默认fresh1333/235 XML、协议67/原生16，661输入未在构建开始后变更；平台995/build、FE-04原手机页及最终owned4/4/几何/停机SQL通过。79银行账61/5/27/1，19行新PASS；SEC-12姓名三通道仍NOT_RUN，5原FAIL未闭。共享旧进程未部署、Collector仍默认，229与80不增签，详79 P-130～P-143及1018报告§7。下方原生接收器待/最终fresh待等为较早施工快照。
+
+1018共同摄入施工补注：79 P-133至P-137及银行测试方案§13为本轮落点。新增protobuf六别名与官方Export响应/Status，none/gzip，仍复用NormalizedOtlpIngest及原有身份、脱敏、指纹治理；旧“入口仅收JSON”为改造前历史，Collector JSON默认路径不移除。Future跨线程读取ServletInputStream被真实线程栈证伪，改AsyncContext/ReadListener（8活动/8排队、idle至多10s、总30s含排队、wire/expanded各8MiB、2000 span，async dispatch重新机器鉴权）。普通结构值与事件属性补齐不放宽身份/指标来源能力门；原标量序列化须逐字节兼容。新事件safe_projection写前治理不回写历史Fact、幂等号、因果引用与状态；不安全因果引用拒收而不换键。默认fresh与全部原生尚未完成，不借此关闭R19-OTLP全域缺口、94 PRO行、229或80原案。
+
 1015可靠事件对账自动化与停机后复核：SQLite/H2身份合同RED后JS 4/4、Python 3/3通过；新增停机后runner及安全边界行为测试RED/GREEN 11/11，完整观测Node套件68/68。runner复读既有真实原手机UI样本：服务停机身份核验后，源Outbox、平台Inbox、Fact各1条，event/复合身份/Trace一致。H2 URL限制为AUTO_SERVER=TRUE、IFEXISTS=TRUE及可选MODE=MYSQL、DATABASE_TO_LOWER=TRUE；phase与输入/输出路径按真实路径约束owned tmp/test，拒绝H2 INIT等未允许选项。没有重跑业务UI或Provider；只闭合一条既有run的停机后对账子条件，完整TC-REG-03仍OPEN，正式164/41/24不变。详N.33.7。
 
 1015 REL-018当前状态：用户已选择保留raw-counter/metric_fact原判据并批准隐藏内部操作数方案，不接受Span替代。后端实现已完成，默认fresh全量1265/1265通过；原生手机UI已产生真实raw started事实，但本轮未产生provider失败事实，REL-018 API/UI断言未到达。复核确认本次手工启动调用没有传可选`-ModelOverride`；本地启动参数合同8/8通过，但不代真实provider E2E。该负样本仍需在本地provider凭据轮换后重跑；TC-REG-03仍OPEN，正式164/41/24不变。详见N.33.6执行记录。
