@@ -86,7 +86,9 @@ def check_no_stale_batch(procs, port_pid_map, batch_tag):
             continue
         tags = set(re.findall(r'jiuwen-bank-run[/\\](\d{8}-\d{6})', cmd))
         stale = sorted(t for t in tags if t != batch_tag)
-        if stale:
+        if not tags:
+            bad.append('端口 %s 的进程没有可识别的本轮 run 标签，不能证明归属' % port)
+        elif stale:
             bad.append('端口 %s 的进程属于旧批次 %s（本轮批次 %s）⇒ 委托会串到旧叶子，本轮作废'
                        % (port, ', '.join(stale), batch_tag))
         elif tags and batch_tag not in tags:
@@ -226,6 +228,25 @@ def io_open(path):
     return open(path, encoding='utf-8')
 
 
+def load_expected_manifest(path):
+    """Load an explicitly frozen build identity; never infer expected values from live jars."""
+    with io_open(path) as stream:
+        data = json.load(stream)
+    if (not isinstance(data, dict) or type(data.get('schemaVersion')) is not int
+            or data.get('schemaVersion') != 1
+            or not isinstance(data.get('upstreamCommit'), str)
+            or not re.fullmatch(r'[a-f0-9]{40}', data['upstreamCommit'])):
+        raise ValueError('Invalid closure manifest header')
+    artifacts = data.get('artifacts')
+    if not isinstance(artifacts, dict) or set(artifacts) != set(EXPECTED_EXT):
+        raise ValueError('Closure manifest must contain exactly the four bank extension artifacts')
+    for row in artifacts.values():
+        if (not isinstance(row, dict) or type(row.get('bytes')) is not int or row['bytes'] <= 0
+                or not isinstance(row.get('sha256'), str) or not re.fullmatch(r'[a-f0-9]{64}', row['sha256'])):
+            raise ValueError('Invalid closure artifact size or SHA256')
+    return artifacts
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--ports', default='18200,18201')
@@ -233,9 +254,15 @@ def main(argv=None):
     ap.add_argument('--leaf-chain', default='chain.BalanceAgent')
     ap.add_argument('--batch-tag', required=True, help='本轮 run 目录名，如 20261016-235058')
     ap.add_argument('--jar-dir', default='', help='闭包 m2 根 repository 目录')
+    ap.add_argument('--expected-manifest', default='', help='构建时冻结的显式四件指纹；不传保留旧银行基线')
     ap.add_argument('--leaf-log', action='append', default=[], help='可重复；叶子日志路径')
     ap.add_argument('--spans-json', default='', help='本轮 span 名清单（reconciliation 的 --json-out 或 SQL 导出）')
     args = ap.parse_args(argv)
+    try:
+        expected = load_expected_manifest(args.expected_manifest) if args.expected_manifest else EXPECTED_EXT
+    except (OSError, ValueError) as exc:
+        print('显式闭包指纹不可用：%s' % type(exc).__name__, file=sys.stderr)
+        return 2
 
     ports = [p.strip() for p in args.ports.split(',') if p.strip()]
     try:
@@ -251,12 +278,12 @@ def main(argv=None):
         return 2
 
     found, sha_map = {}, {}
-    for art in EXPECTED_EXT:
+    for art in expected:
         p = os.path.join(args.jar_dir, 'com/openjiuwen', art, '0.1.2', '%s-0.1.2.jar' % art) \
             if args.jar_dir else ''
         if p and os.path.exists(p):
             found[art] = {'path': p, 'sha256': sha256_of(p)}
-            sha_map[art] = EXPECTED_EXT[art]['sha256']
+            sha_map[art] = expected[art]['sha256']
 
     logs = [open(p, encoding='utf-8', errors='replace').read() if p and os.path.exists(p) else None
             for p in args.leaf_log]
@@ -273,8 +300,8 @@ def main(argv=None):
     if not port_pid:
         # 没有任何监听数据时，"没有旧批次"这句没有依据，不许算通过
         b2 = (b2 or []) + ['②无监听数据可依（①已红），不能按"独占"算通过']
-    b3 = check_ext_jars(found, {k: v['bytes'] for k, v in EXPECTED_EXT.items()},
-                        {k: v['sha256'] for k, v in EXPECTED_EXT.items() if v['sha256']})
+    b3 = check_ext_jars(found, {k: v['bytes'] for k, v in expected.items()},
+                        {k: v['sha256'] for k, v in expected.items() if v['sha256']})
     b4 = check_no_trajectory_disabled(logs)
     b5 = check_trace_shape(load_span_names(args.spans_json), args.mode, args.leaf_chain)
     results = [('①端口唯一归属', b1, '端口 %s 各一只进程' % ','.join(ports)),

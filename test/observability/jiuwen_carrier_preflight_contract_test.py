@@ -8,10 +8,14 @@
 """
 
 import io
+import json
+import hashlib
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
+from contextlib import redirect_stdout, redirect_stderr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -150,6 +154,89 @@ class SummaryShape(unittest.TestCase):
     def test_all_green(self):
         ok, _ = pf.summarize([('a', True, ''), ('b', True, '')])
         self.assertTrue(ok)
+
+
+class ExplicitClosureManifest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='bank-closure-manifest-')
+        self.addCleanup(self.temp.cleanup)
+        self.path = os.path.join(self.temp.name, 'expected.json')
+        self.data = {'schemaVersion': 1, 'upstreamCommit': 'c2b801fac2eb4f52c4b3b4e46e117cf8e390dd6a',
+                     'artifacts': {name: {'bytes': 10, 'sha256': hashlib.sha256(b'closure-v2').hexdigest()}
+                                   for name in pf.EXPECTED_EXT}}
+
+    def write(self):
+        with open(self.path, 'w', encoding='utf-8') as stream:
+            json.dump(self.data, stream)
+
+    def test_valid_explicit_manifest_preserves_the_new_expected_identity(self):
+        self.write()
+        self.assertEqual(self.data['artifacts'], pf.load_expected_manifest(self.path))
+
+    def test_missing_or_extra_artifact_is_rejected(self):
+        for kind in ('missing', 'extra'):
+            with self.subTest(kind=kind):
+                previous = dict(self.data['artifacts'])
+                if kind == 'missing':
+                    self.data['artifacts'].pop('agent-core-ext-intent-suite')
+                else:
+                    self.data['artifacts']['unexpected'] = {'bytes': 10, 'sha256': 'a' * 64}
+                self.write()
+                with self.assertRaises(ValueError):
+                    pf.load_expected_manifest(self.path)
+                self.data['artifacts'] = previous
+
+    def test_invalid_size_hash_version_and_commit_are_rejected(self):
+        for key, value in [('bytes', 0), ('bytes', True), ('bytes', '10'), ('sha256', ''), ('sha256', 'z' * 64)]:
+            with self.subTest(key=key, value=value):
+                row = self.data['artifacts']['agent-core-ext-intent-suite']
+                previous = row[key]
+                row[key] = value
+                self.write()
+                with self.assertRaises(ValueError):
+                    pf.load_expected_manifest(self.path)
+                row[key] = previous
+        for key, value in [('schemaVersion', 2), ('upstreamCommit', '')]:
+            previous = self.data[key]
+            self.data[key] = value
+            self.write()
+            with self.assertRaises(ValueError):
+                pf.load_expected_manifest(self.path)
+            self.data[key] = previous
+
+    def test_explicit_missing_file_never_falls_back_to_old_baseline(self):
+        with self.assertRaises(OSError):
+            pf.load_expected_manifest(self.path)
+
+    def test_main_uses_frozen_manifest_and_detects_actual_jar_change(self):
+        self.write()
+        for name in pf.EXPECTED_EXT:
+            folder = os.path.join(self.temp.name, 'com', 'openjiuwen', name, '0.1.2')
+            os.makedirs(folder)
+            with open(os.path.join(folder, name + '-0.1.2.jar'), 'wb') as stream:
+                stream.write(b'closure-v2')
+        log = os.path.join(self.temp.name, 'leaf.log')
+        with open(log, 'w', encoding='utf8') as stream:
+            stream.write('Started synthetic leaf')
+        spans = os.path.join(self.temp.name, 'spans.json')
+        with open(spans, 'w', encoding='utf8') as stream:
+            json.dump(['chain.BalanceAgent'], stream)
+        args = ['--expected-manifest', self.path, '--jar-dir', self.temp.name, '--ports', '18500',
+                '--batch-tag', '20261018-090000', '--mode', 'direct', '--leaf-log', log, '--spans-json', spans]
+        with mock.patch.object(pf, 'collect_listeners', return_value={'18500': {'11'}}), \
+                mock.patch.object(pf, 'collect_processes', return_value={
+                    '11': {'cmd': 'java -cp D:/tmp/jiuwen-bank-run/20261018-090000/exploded'}}), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(0, pf.main(args))
+            jar = os.path.join(self.temp.name, 'com', 'openjiuwen', 'agent-core-ext-intent-suite', '0.1.2',
+                               'agent-core-ext-intent-suite-0.1.2.jar')
+            with open(jar, 'wb') as stream:
+                stream.write(b'changed-v2')
+            self.assertEqual(1, pf.main(args))
+
+    def test_process_without_a_recognizable_batch_tag_is_not_owned(self):
+        self.assertTrue(pf.check_no_stale_batch({'11': {'cmd': 'java -cp D:/unrelated'}},
+                                              {'18500': '11'}, '20261018-090000'))
 
 
 if __name__ == '__main__':

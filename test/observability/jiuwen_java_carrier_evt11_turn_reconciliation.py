@@ -119,7 +119,7 @@ def main():
     detail = R.unwrap(raw)
     turns = detail.get('turns') or []
     out['回放'] = {'http': st, 'turnCount': detail.get('turnCount'), 'turns行数': len(turns),
-                  'outcome分布': dict(collections.Counter(t.get('outcome') for t in turns))}
+                  'outcome分布': dict(collections.Counter(t.get('outcome') or t.get('status') for t in turns))}
 
     # 3) span 通道：本会话 trace 的 span 里 cascade.turn_index 的不同取值
     frm = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 6 * 3600))
