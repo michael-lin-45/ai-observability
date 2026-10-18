@@ -80,6 +80,7 @@ param(
   [string]$BankBuildProof = '',
   # P161: new Runtime must already be embedded and attested; never mix old fat jars with new classes.
   [switch]$InputTurns,
+  [string]$SessionEventTokenFile = '',
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
@@ -238,7 +239,7 @@ $fixtureSource = Join-Path $carrierDir 'adapter/testing/deterministic_model.py'
 if($ModelMode -eq 'A' -and ($AllAgents -or $Scenario -ne 'balance' -or ($Only -and $Only -ne 'balance-agent'))) {
   throw 'Mode A currently supports only the read-only balance entry/leaf scenario'
 }
-$ingestFile = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt'
+$ingestFile = Get-JiuwenSessionEventTokenFile $repoRoot $SessionEventTokenFile
 $ingCred = ''
 if (Test-Path -LiteralPath $ingestFile) { $ingCred = ((Get-Content -LiteralPath $ingestFile -Tail 1) -join '').Trim() }
 
