@@ -637,6 +637,7 @@ public class SessionService {
             case "completed" -> "正常";
             case "error" -> "异常";
             case "active" -> "进行中";
+            case "waiting_user" -> "等待用户补充";
             case "abandoned" -> "已放弃";
             default -> status;
         };
