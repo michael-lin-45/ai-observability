@@ -81,6 +81,7 @@ param(
   # P161: new Runtime must already be embedded and attested; never mix old fat jars with new classes.
   [switch]$InputTurns,
   [string]$SessionEventTokenFile = '',
+  [string]$ModelEnvironmentFile = '',
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
@@ -232,7 +233,7 @@ $outDir = Join-Path $repoRoot "tmp/test/jiuwen-bank-run/$stamp"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 # 模型三元组只从 gitignore 的 tmp/ 读，写进同样 gitignore 的工作目录
-$envFile = Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh'
+$envFile = if($ModelEnvironmentFile){[IO.Path]::GetFullPath($ModelEnvironmentFile)}else{Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh'}
 $modelSettings = Get-JiuwenBankModelSettings $ModelMode $envFile $ModelName $FixtureModelPort
 $base=$modelSettings.base; $model=$modelSettings.model; $key=$modelSettings.key
 $fixtureSource = Join-Path $carrierDir 'adapter/testing/deterministic_model.py'
