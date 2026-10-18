@@ -24,6 +24,10 @@ public record SessionEventIngestResult(
                 "SEQUENCE_CONFLICT");
     }
 
+    static SessionEventIngestResult eventConflict(String eventId, String reason) {
+        return new SessionEventIngestResult(SessionEventIngestOutcome.EVENT_CONFLICT, eventId, reason);
+    }
+
     static SessionEventIngestResult unsupportedSchema(String eventId) {
         return new SessionEventIngestResult(
                 SessionEventIngestOutcome.UNSUPPORTED_SCHEMA,
