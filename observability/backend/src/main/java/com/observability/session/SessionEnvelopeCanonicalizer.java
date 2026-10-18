@@ -18,7 +18,7 @@ final class SessionEnvelopeCanonicalizer {
     SessionEnvelopeCanonicalizer(ObjectMapper mapper) { this.mapper = mapper; }
 
     Envelope incoming(SessionEventIngestRequest request) {
-        return new Envelope(request.schemaVersion(), request.eventId(), request.eventType(), request.occurredAt(),
+        return new Envelope(request.schemaVersion(), request.eventId(), request.eventType(), timestamp(request.occurredAt()),
                 request.producer(), request.sessionId(), request.turnId(), request.sequence(), request.traceId(),
                 request.graphRunId(), request.resumeOfGraphRunId(), request.graphId(), request.status(),
                 request.payloadRef(), projection(masking.mask(request.safeProjection())));
@@ -26,7 +26,7 @@ final class SessionEnvelopeCanonicalizer {
 
     Envelope stored(SessionFactEvent fact) {
         try {
-            return new Envelope(fact.getSchemaVersion(), fact.getEventId(), fact.getEventType(), fact.getOccurredAt(),
+            return new Envelope(fact.getSchemaVersion(), fact.getEventId(), fact.getEventType(), timestamp(fact.getOccurredAt()),
                     fact.getProducer(), fact.getSessionId(), fact.getTurnId(), fact.getSequenceNo(), fact.getTraceId(),
                     fact.getGraphRunId(), fact.getResumeOfGraphRunId(), fact.getGraphId(), fact.getStatus(),
                     fact.getPayloadRef(), projection(mapper.readValue(fact.getSafeProjectionJson(), MAP)));
@@ -40,6 +40,12 @@ final class SessionEnvelopeCanonicalizer {
         source.forEach((key, value) -> normalized.put(key,
                 value instanceof Number number ? new BigDecimal(number.toString()).stripTrailingZeros() : value));
         return normalized;
+    }
+
+    private static Instant timestamp(Instant value) {
+        // The current durable TIMESTAMP(6) contract rounds half up. Apply the same
+        // normalization on both sides, including before the first persistence-context clear.
+        return value.plusNanos(500).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
     record Envelope(String schema, String eventId, String type, Instant time, String producer, String session,
