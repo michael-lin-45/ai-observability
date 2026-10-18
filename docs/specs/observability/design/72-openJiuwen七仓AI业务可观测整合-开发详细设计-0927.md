@@ -1,6 +1,6 @@
 # openJiuwen 七仓 AI 业务可观测整合开发详细设计
 
-1018 P-161用户原则批准后详细设计入口：79-P161子件及专项测试方案/26子用例。拟新增Runtime server-only输入上下文和中立边界SPI，明确MVC/WebFlux/A2A及内部continuation复制；solution在根结束唯一结算，两handler不双记，Outbox持久幂等；平台1.0兼容/1.1等待及冲突规则、版本限定投影、列表徽标和receiver-first回滚。不能只改Observer枚举，更不能混旧Runtime/new class临时运行。当前为待审合同，无生产改动，73/3/17/1不变；旧“待原则批准”由本段取代。
+1018 P-161补正及接口入口：79-P161合同/接口签名草案及专项方案/原26子用例；方向已确认，**现在不开工**。实际JiuwenCoreAgentExtHandler及hosted/动态目标同一接纳边界open一次；入口owner时叶子session-events关且不建Outbox；平台1.1拒收/隔离/等待不得新增UNKNOWN sessions，C17/18守卫开启同库重启。event_id精确64hex，现有exists即重复须改为规范化envelope相异409；显式WAITING_USER原因，SCT-02不代FE-06/SCT-08。取消根owner复用原1.0 SESSION_CANCELLED/原TYPE_CANCEL，不新增1.1取消。未来从干净已提交树、新独立m2及制品目录构建，原脏WIP和运行闭包不动。26专项全NOT_RUN，94仍73/3/17/1，SCT-04/05/06仍FAIL。
 
 **1018末次现行（覆盖下方阶段快照）**：银行94=73 PASS/3 FAIL/17 NOT_RUN/1 SKIP，本批累计关闭11案；CAR-13最终最小环境档A原Java/原手机UI/平台11项对账通过，与真实qwen3.7-flash档B分别冻结，不互代模型效果。P-165/166尾注去重、fixture环境与失败回收三项局部意见已独立复核关闭；UI最终135/18文件、build2.21s，源561/82 XML及五跳过范围保持。39精选零命中。CAR-11完整升级、EVT-05、P-161及整包独立审核仍未完成；下方72/134/133及“末次A待验”等只对应此前节点，保库和79/80/229分账不变。详本批修复报告。
 
