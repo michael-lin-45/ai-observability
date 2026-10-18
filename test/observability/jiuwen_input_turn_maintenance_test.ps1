@@ -2,6 +2,7 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot)
 $scriptFile=Join-Path $root 'scripts/observability/requeue-jiuwen-input-event.ps1'
+if(!(Test-Path -LiteralPath $scriptFile -PathType Leaf)){throw 'Maintenance command is not implemented'}
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('p161-maint-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp | Out-Null
 try {
