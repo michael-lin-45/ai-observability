@@ -192,6 +192,47 @@ class SessionInputTurnContractTest {
     }
 
     @Test
+    void sourceRollbackLegacyNextInputCanCompleteMixedVersionSession() {
+        assertThat(ingest.ingest(waiting(1, "turn-first")).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingest.ingest(event("1.0", 2, "turn-after-rollback", "TURN_COMPLETED", "COMPLETED", Map.of())).outcome())
+                .isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(sessions.findAll()).singleElement().extracting(session -> session.getStatus()).isEqualTo("completed");
+        assertThat(turns.findBySessionIdOrderByTurnNumberAsc("p161-session"))
+                .extracting(turn -> turn.getStatus()).containsExactly("waiting_user", "completed");
+    }
+
+    @Test
+    void cancelledInputDoesNotBlockDifferentNewInputButGlobalCancelRemainsProtected() {
+        ingest.ingest(event("1.0", 1, "turn-cancelled", "SESSION_CANCELLED", "CANCELLED", Map.of()));
+        assertThat(ingest.ingest(waiting(2, "turn-new")).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(sessions.findAll()).singleElement().extracting(session -> session.getStatus()).isEqualTo("waiting_user");
+        var globalCancel = event("1.0", 3, null, "SESSION_CANCELLED", "CANCELLED", Map.of());
+        assertThat(ingest.ingest(globalCancel).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        ingest.ingest(event("1.1", 4, "turn-later", "TURN_COMPLETED", "COMPLETED", Map.of()));
+        assertThat(sessions.findAll()).singleElement().extracting(session -> session.getStatus()).isEqualTo("cancelled");
+    }
+
+    @Test
+    void sameIdChangedTraceAssociationIsAConflict() {
+        var first = waiting(1, "turn-first");
+        assertThat(ingest.ingest(first).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        var trace = new SessionEventIngestRequest("1.1", first.eventId(), first.eventType(), first.occurredAt(),
+                first.producer(), first.sessionId(), first.turnId(), 1, "a".repeat(32), null, null, null,
+                first.status(), null, first.safeProjection());
+        assertConflict(ingest.ingest(trace));
+    }
+
+    @Test
+    void contentConflictDoesNotCollapseExplicitNullProjectionIntoAnAbsentKey() {
+        var first = waiting(1, "turn-first");
+        assertThat(ingest.ingest(first).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        var withNull = new LinkedHashMap<>(first.safeProjection());
+        withNull.put("confidence", null);
+        assertConflict(ingest.ingest(copy(first, "1.1", first.eventId(), first.eventType(), first.status(), 1,
+                first.turnId(), withNull)));
+    }
+
+    @Test
     void outOfOrderInputSettlementsRebuildBySequenceNotTimestamp() {
         ingest.ingest(event("1.1", 3, "turn-three", "TURN_COMPLETED", "COMPLETED", Map.of()));
         ingest.ingest(waiting(1, "turn-one"));
