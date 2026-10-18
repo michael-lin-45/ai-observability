@@ -11,6 +11,7 @@ test.each([
   ['completed', '正常'],
   ['active', '正常'],
   ['error', '异常'],
+  ['waiting_user', '等待用户补充'],
   ['slow', '偏慢'],
 ])('session status %s is rendered as %s without inventing completion', (status, label) => {
   render(<SessionTable sessions={[{
