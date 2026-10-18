@@ -39,6 +39,7 @@ class SessionInputTurnContractTest {
     @Autowired SessionEventQuarantineRepository quarantine;
     @Autowired SessionRepository sessions;
     @Autowired SessionTurnRepository turns;
+    @Autowired jakarta.persistence.EntityManager entityManager;
 
     @TestConfiguration
     static class Directory {
@@ -230,6 +231,19 @@ class SessionInputTurnContractTest {
         withNull.put("confidence", null);
         assertConflict(ingest.ingest(copy(first, "1.1", first.eventId(), first.eventType(), first.status(), 1,
                 first.turnId(), withNull)));
+    }
+
+    @Test
+    void acceptedEnvelopeRemainsDuplicateAfterDatabaseRoundTripAtSubMicrosecondInputPrecision() {
+        var original = waiting(1, "turn-precision");
+        var precise = new SessionEventIngestRequest("1.1", original.eventId(), original.eventType(),
+                Instant.parse("2026-10-18T01:00:00.123456789Z"), original.producer(), original.sessionId(),
+                original.turnId(), 1, null, null, null, null, original.status(), null, original.safeProjection());
+        assertThat(ingest.ingest(precise).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(ingest.ingest(precise).outcome()).isEqualTo(SessionEventIngestOutcome.DUPLICATE);
+        assertThat(facts.count()).isEqualTo(1);
     }
 
     @Test
