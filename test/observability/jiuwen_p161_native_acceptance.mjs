@@ -67,11 +67,12 @@ try {
   const bank=start('bank','pwsh',['-NoProfile','-File',script,'-AllAgents','-PortOffset','1000','-RerankerPort','19199',
     '-CollectorPort','19328','-BackendPort',new URL(process.env.OBS_API_PROXY_TARGET).port,'-ModelName',proof.model,
     '-ModelEnvironmentFile',process.env.OBS_P161_MODEL_ENV,'-SessionEventAgents','intent-bank-router','-InputTurns',
-    '-SessionEventTokenFile',tokenFile,'-WaitCatalogSec','90','-ExpectMatchable','10',
+    '-SessionEventTokenFile',tokenFile,'-OwnedPlatformRunRoot',owned,'-WaitCatalogSec','90','-ExpectMatchable','10',
     '-M2Repo',process.env.OBS_P161_REPOSITORY,'-RerankerSnapshotReport',process.env.OBS_P161_SNAPSHOT_REPORT,
     '-BankBuildProof',process.env.OBS_P161_BANK_BUILD_PROOF,'-OutboxDir',join(out,'outbox'),'-FlushWaitSec','5','-Keep'],process.cwd(),{INTENT_DISAMBIGUATION_STRATEGY:'USER'});
   bank.stdout.on('data',chunk=>{bankLog+=chunk.toString('utf8')});bank.stderr.on('data',chunk=>{bankLog+=chunk.toString('utf8')});
   const exit=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(new Error('Native startup budget exceeded')),360000);bank.on('close',code=>{clearTimeout(timer);done(code)});bank.on('error',reject)});
+  assert.equal(exit,0,'Native startup failed; inspect owned bank.log');
   const summaryMatch=bankLog.match(/(?:[A-Za-z]:[^\r\n]*[\\/])run-summary\.json/);
   assert.ok(summaryMatch,'Missing native launch summary');bankRunRoot=resolve(summaryMatch[0],'..');
   const keep=bankLog.match(/-Keep[^\r\n]*pid[：:]([\d, ]+)/);assert.ok(keep,'Missing owned process identities');

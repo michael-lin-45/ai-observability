@@ -35,6 +35,15 @@ try {
  Check ((Get-JiuwenSessionEventTokenFile $temp '') -eq (Join-Path $temp 'tmp/test/jiuwen-manual-durable/ingest.local.txt')) 'Legacy default remains unchanged'
  Reject {Get-JiuwenSessionEventTokenFile $temp (Join-Path $temp 'missing.txt')} 'Explicit missing token file must not fall back to shared credentials'
  Reject {Get-JiuwenSessionEventTokenFile $temp $temp} 'Token directory is not a credential file'
+ $owned=Join-Path $temp 'tmp/test/jiuwen-task6/owned-run'
+ New-Item -ItemType Directory -Path (Join-Path $owned 'db') -Force | Out-Null
+ $launch=@{runId='owned-run';runRoot=$owned;jdbc=('jdbc:h2:file:'+$owned.Replace('\','/')+'/db/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE');backendUrl='http://127.0.0.1:19096';uiUrl='http://127.0.0.1:18771';backendPid=123;uiPid=456}
+ $launch | ConvertTo-Json | Set-Content (Join-Path $owned 'owned-launch-proof.json')
+ $result=Assert-JiuwenOwnedPlatformLaunch $temp $owned 19096 $launch.jdbc 'owned-run'
+ Check ($result.backendPid -eq 123) 'Explicit owned launch identity must be preserved'
+ Reject {Assert-JiuwenOwnedPlatformLaunch $temp $owned 9090 $launch.jdbc 'owned-run'} 'Shared backend must never be accepted as an owned launch'
+ Reject {Assert-JiuwenOwnedPlatformLaunch $temp $owned 19096 'jdbc:h2:file:elsewhere' 'owned-run'} 'Foreign database must reject'
+ Reject {Assert-JiuwenOwnedPlatformLaunch $temp $owned 19096 $launch.jdbc 'other-run'} 'Foreign run identity must reject'
  'PASS '+$passed+' input-turn artifact contracts'
 } finally {
  if($temp.StartsWith([IO.Path]::GetTempPath(),[StringComparison]::OrdinalIgnoreCase) -and (Split-Path $temp -Leaf).StartsWith('p161-closure-')) {

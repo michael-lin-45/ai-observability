@@ -82,6 +82,7 @@ param(
   [switch]$InputTurns,
   [string]$SessionEventTokenFile = '',
   [string]$ModelEnvironmentFile = '',
+  [string]$OwnedPlatformRunRoot = '',
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
@@ -131,10 +132,17 @@ $carrierDir = Join-Path $repoRoot "demo/$Carrier"
 $demoDir    = Join-Path $carrierDir 'upstream/bank-intent-acceptance-demo'
 $producer   = "$Carrier-e2e"
 
-$statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
-if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
-$state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清库、不重启共享栈。'; exit 2 }
+if($OwnedPlatformRunRoot) {
+  $ownedLaunch=Assert-JiuwenOwnedPlatformLaunch $repoRoot $OwnedPlatformRunRoot $BackendPort $env:SPRING_DATASOURCE_URL $env:OBS_TASK6_FRESH_DATABASE
+  foreach($binding in @(@{port=$BackendPort;pid=$ownedLaunch.backendPid},@{port=([uri]$ownedLaunch.uiUrl).Port;pid=$ownedLaunch.uiPid})) {
+    if(!(Get-NetTCPConnection -LocalPort $binding.port -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -eq $binding.pid)){throw 'Owned platform PID is not listening on its attested port'}
+  }
+} else {
+  $statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
+  if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
+  $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+  if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清库、不重启共享栈。'; exit 2 }
+}
 
 # 服务清单：agent-id 与端口逐条抄自上游 application.yml（实测，不猜）
 $allServices = @(
