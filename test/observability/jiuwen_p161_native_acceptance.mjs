@@ -113,12 +113,17 @@ try {
   manifest.sessions.push({sessionId:choice.sid,terminals:['DISAMBIGUATION','COMPLETE']});
   await candidate.screenshot({path:join(out,'original-ui-candidate-resume.png'),fullPage:true});
   const clearRanking=await fetch('http://127.0.0.1:19199/clear_scores',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)});assert.equal(clearRanking.status,200);await clearRanking.text();
-  const batchSid='p161-thirty-'+randomUUID();
+  // Contract requires 30 additional inputs, not one 30-input context-window stress session.
+  // Ten real three-input sessions also exercise per-session sequence restart and identity isolation.
+  let batchSid;
   for(let index=0;index<30;index++) {
+    if(index%3===0){batchSid='p161-thirty-'+randomUUID();manifest.sessions.push({sessionId:batchSid,terminals:[]});}
     const response=await fetch('http://127.0.0.1:18312/api/bank/chat?sessionId='+batchSid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...first.body,message:'查我的余额'}),signal:AbortSignal.timeout(180000)});
-    assert.equal(response.status,200);const raw=await response.text();assert.equal(parse(raw).type,'COMPLETE');writeFileSync(join(out,'batch-'+index+'.sse'),raw);
+    assert.equal(response.status,200);const raw=await response.text();writeFileSync(join(out,'batch-'+index+'.sse'),raw);
+    const terminal=parse(raw).type;observedInputs.push({label:'batch-'+index,sessionId:batchSid,terminal});writeFileSync(join(out,'observed-inputs.json'),JSON.stringify(observedInputs,null,2));
+    assert.equal(terminal,'COMPLETE');manifest.sessions.at(-1).terminals.push(terminal);
   }
-  manifest.sessions.push({sessionId:batchSid,terminals:Array(30).fill('COMPLETE')});writeFileSync(join(out,'inputs.json'),JSON.stringify(manifest,null,2));
+  writeFileSync(join(out,'inputs.json'),JSON.stringify(manifest,null,2));
   await delay(15000);
   const probe={schema_version:'1.1',event_id:'f'.repeat(64),event_type:'TURN_WAITING_USER',occurred_at:new Date().toISOString(),producer:manifest.producer,session_id:'owned-contract-not-native-'+randomUUID(),turn_id:randomUUID(),sequence:1,status:'WAITING_USER',safe_projection:{outcome_reason:'WAITING_USER'}};
   const machine=(body,extra={})=>fetch(process.env.OBS_API_PROXY_TARGET+'/api/v1/sessions/events',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OBS_E2E_INGEST_TOKEN,...extra},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
