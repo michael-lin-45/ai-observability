@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { StringDecoder } from 'node:string_decoder';
 import { chromium, expect } from '@playwright/test';
 import { loginAs, absoluteAppUrl } from './auth.setup.mjs';
 import { assertOwnedPlatformFixtureEnvironment } from './fixtures/owned_platform_guard.mjs';
@@ -74,7 +75,8 @@ try {
     '-M2Repo',process.env.OBS_P161_REPOSITORY,'-RerankerSnapshotReport',process.env.OBS_P161_SNAPSHOT_REPORT,
     '-RerankerCarrierDirectory',process.env.OBS_P161_VENDOR_ARCHIVE,
     '-BankBuildProof',process.env.OBS_P161_BANK_BUILD_PROOF,'-OutboxDir',join(out,'outbox'),'-FlushWaitSec','5','-Keep'],process.cwd(),{INTENT_DISAMBIGUATION_STRATEGY:'USER'});
-  bank.stdout.on('data',chunk=>{bankLog+=chunk.toString('utf8')});bank.stderr.on('data',chunk=>{bankLog+=chunk.toString('utf8')});
+  const stdoutDecoder=new StringDecoder('utf8'),stderrDecoder=new StringDecoder('utf8');
+  bank.stdout.on('data',chunk=>{bankLog+=stdoutDecoder.write(chunk)});bank.stderr.on('data',chunk=>{bankLog+=stderrDecoder.write(chunk)});
   const exit=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(new Error('Native startup budget exceeded')),720000);bank.on('close',code=>{clearTimeout(timer);done(code)});bank.on('error',reject)});
   assert.equal(exit,0,'Native startup failed; inspect owned bank.log');
   const summaryMatch=bankLog.match(/(?:[A-Za-z]:[^\r\n]*[\\/])run-summary\.json/);
@@ -122,18 +124,8 @@ try {
   const unsignedCancel=await machine({...rootCancel,event_id:'a'.repeat(64)},{'X-OpenJiuwen-Root-Cancel':'1',Authorization:'Bearer invalid-placeholder'});assert.equal(unsignedCancel.status,401);await unsignedCancel.text();
   const unknownAfter=scalar(unknownQuery,'unknown-after');assert.equal(unknownAfter,unknownBefore,'Rejections/quarantine/native waiting cannot create UNKNOWN sessions');
   assert.deepEqual(readdirSync(join(out,'outbox')).filter(name=>name.endsWith('.db')),['intent-bank-router.db'],'Non-owner leaves must not create Outbox databases');
-  assert.ok(process.env.OBS_P161_TEST_CLASSPATH_MANIFEST,'Mixed-mode control needs an explicit tested dependency manifest');
-  const compatibility=join(out,'source-mode-rollback');
-  const rollback=spawnSync('pwsh',['-NoProfile','-File','test/observability/jiuwen_p161_mixed_mode.ps1','-ClasspathManifest',process.env.OBS_P161_TEST_CLASSPATH_MANIFEST,'-OutputDirectory',compatibility],{encoding:'utf8',timeout:90000,windowsHide:true});
-  writeFileSync(join(out,'mixed-mode.log'),rollback.stdout+rollback.stderr);assert.equal(rollback.status,0,'Source feature-switch compatibility control failed');
-  const rollbackProof=JSON.parse(readFileSync(join(compatibility,'source-proof.json'),'utf8').replace(/^\uFEFF/,''));
   const consoleContext=await browser.newContext({baseURL:process.env.OBS_UI_BASE_URL,viewport:{width:1400,height:1000}});
   const consolePage=await consoleContext.newPage();await loginAs(consolePage,process.env.OBS_E2E_ADMIN_USERNAME,process.env.OBS_E2E_ADMIN_PASSWORD);
-  const rollbackQuery=new URLSearchParams({systemKey:manifest.systemKey,producer:manifest.producer});
-  const rollbackRead=await consoleContext.request.get('/api/v1/sessions/'+rollbackProof.sessionId+'?'+rollbackQuery);assert.equal(rollbackRead.status(),200);
-  const rollbackDetail=(await rollbackRead.json()).data;assert.equal(rollbackDetail.turnCount,2);assert.equal(rollbackDetail.status,'completed');
-  assert.deepEqual(rollbackDetail.turns.map(turn=>turn.status),['waiting_user','completed']);assert.equal(rollbackDetail.turns[0].outcomeReason,'WAITING_USER');
-  writeFileSync(join(compatibility,'platform-readback.json'),JSON.stringify({pass:true,componentControl:true,sessionId:rollbackProof.sessionId,turnCount:2,status:rollbackDetail.status},null,2));
   const details={};for(const scenario of manifest.sessions){const query=new URLSearchParams({systemKey:manifest.systemKey,producer:manifest.producer});const response=await consoleContext.request.get('/api/v1/sessions/'+scenario.sessionId+'?'+query);assert.equal(response.status(),200);details[scenario.sessionId]=(await response.json()).data;}
   writeFileSync(join(out,'api.json'),JSON.stringify(details,null,2));
   const ids=manifest.sessions.map(s=>"'"+s.sessionId.replaceAll("'","''")+"'").join(',');
@@ -149,7 +141,20 @@ try {
     await expect(consolePage.getByText('等待用户补充',{exact:true}).first()).toBeVisible();
     await consolePage.screenshot({path:join(out,'replay-'+scenario.sessionId+'.png'),fullPage:true});
   }
-  Object.assign(proof,{pass:true,inputCount:35,originalUiLegs:2,sourceToPlatformReconciled:true,unknownBefore,unknownAfter,ownedProtocolControls:6,onlyRootOutbox:true});
+  Object.assign(proof,{mainNativeLegsPassed:true,inputCount:35,originalUiLegs:2,sourceToPlatformReconciled:true,unknownBefore,unknownAfter,ownedProtocolControls:6,onlyRootOutbox:true});
+  writeFileSync(join(out,'main-native-proof.json'),JSON.stringify(proof,null,2));
+  assert.ok(process.env.OBS_P161_TEST_CLASSPATH_MANIFEST,'Mixed-mode control needs an explicit tested dependency manifest');
+  const compatibility=join(out,'source-mode-rollback');
+  const rollback=spawnSync('pwsh',['-NoProfile','-File','test/observability/jiuwen_p161_mixed_mode.ps1','-ClasspathManifest',process.env.OBS_P161_TEST_CLASSPATH_MANIFEST,'-OutputDirectory',compatibility],{encoding:'utf8',timeout:90000,windowsHide:true});
+  writeFileSync(join(out,'mixed-mode.log'),rollback.stdout+rollback.stderr);assert.equal(rollback.status,0,'Source feature-switch compatibility control failed');
+  const rollbackProof=JSON.parse(readFileSync(join(compatibility,'source-proof.json'),'utf8').replace(/^\uFEFF/,''));
+  const rollbackQuery=new URLSearchParams({systemKey:manifest.systemKey,producer:manifest.producer});
+  const rollbackRead=await consoleContext.request.get('/api/v1/sessions/'+rollbackProof.sessionId+'?'+rollbackQuery);assert.equal(rollbackRead.status(),200);
+  const rollbackDetail=(await rollbackRead.json()).data;assert.equal(rollbackDetail.turnCount,2);assert.equal(rollbackDetail.status,'completed');
+  assert.deepEqual(rollbackDetail.turns.map(turn=>turn.status),['waiting_user','completed']);assert.equal(rollbackDetail.turns[0].outcomeReason,'WAITING_USER');
+  writeFileSync(join(compatibility,'platform-readback.json'),JSON.stringify({pass:true,componentControl:true,sessionId:rollbackProof.sessionId,turnCount:2,status:rollbackDetail.status},null,2));
+  assert.equal(scalar(unknownQuery,'unknown-after-compatibility'),unknownBefore);
+  Object.assign(proof,{pass:true,sourceFeatureSwitchReadback:true});
 } finally {
   if(browser)await browser.close();
   for(const child of children.reverse()){if(child.exitCode===null)child.kill();}
