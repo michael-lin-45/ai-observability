@@ -33,7 +33,7 @@ class InputReconciliationTest(unittest.TestCase):
                           "event_id": eid, "sequence_no": str(n), "schema_version": "1.1", "event_type": event["event_type"],
                           "status": status, "inbox_status": "PROCESSED", "safe_projection_json": json.dumps(projection)})
             turns.append({"turnId": turn, "turnNumber": n, "status": status.lower(),
-                          **({"outcomeReason": "WAITING_USER", "aiResponse": "请选择"} if status == "WAITING_USER" else {})})
+                          **({"outcomeReason": "WAITING_USER", "aiMessage": "请选择"} if status == "WAITING_USER" else {})})
         api = {"native-sid": {"systemKey": manifest["systemKey"], "producer": producer, "turnCount": 3, "turns": turns}}
         return manifest, source, facts, api
 

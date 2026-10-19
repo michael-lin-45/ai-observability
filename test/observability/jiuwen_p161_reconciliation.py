@@ -56,7 +56,7 @@ def reconcile(manifest, source_rows, platform_rows, api_details):
                 projected = json.loads(fact["safe_projection_json"])
                 assert event["safe_projection"]["outcome_reason"] == projected["outcome_reason"] == turn.get("outcomeReason") == "WAITING_USER"
                 assert event["safe_projection"].get("output_summary"), "Missing actual visible waiting summary"
-                assert turn.get("aiResponse") == projected["output_summary"], "Replay waiting summary differs from stored fact"
+                assert turn.get("aiMessage") == projected["output_summary"], "Replay waiting summary differs from stored fact"
             checked.append({"sessionId": sid, "turnId": event["turn_id"], "eventId": eid,
                             "sequence": index + 1, "status": state})
     return {"pass": True, "inputCount": len(checked), "sessions": len(manifest["sessions"]), "settlements": checked}
