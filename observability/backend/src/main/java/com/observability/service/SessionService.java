@@ -47,6 +47,8 @@ public class SessionService {
             new com.observability.ingest.IngestMaskingPolicy();
 
     private final com.observability.session.SessionFactEventRepository factRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.observability.ingest.SourceCapabilityRegistry sourceCapabilities;
 
     public SessionService(SessionRepository sessionRepository,
                           SessionTurnRepository sessionTurnRepository,
@@ -548,12 +550,22 @@ public class SessionService {
         summary.put("totalDuration", formatDuration(durationMs));
         summary.put("totalTokens", tokenVal);
         vo.put("summary", summary);
+        vo.put("fieldEvidence", fieldEvidence(s.getSystemKey()));
 
         return vo;
     }
 
+    private Map<String, Object> fieldEvidence(String systemKey) {
+        Map<String, String> absence = sourceCapabilities == null
+                ? Map.of("status", "NOT_RECEIVED", "reason", "SAMPLE_NOT_RECEIVED")
+                : sourceCapabilities.fieldAbsence(systemKey, "sessions");
+        return Map.of("tokens", absence, "duration", absence, "ttft", absence,
+                "traceId", Map.of("status", "WAITING_SOURCE", "reason", "TRACE_LINK_NOT_PROVIDED"));
+    }
+
     private Map<String, Object> toTurnVO(SessionTurn t) {
         Map<String, Object> vo = new LinkedHashMap<>();
+        vo.put("fieldEvidence", fieldEvidence(t.getSystemKey()));
         // P0-2 整改：从 trace spans 解析真实 model 与 TTFT（替换原硬编码 0L / "qwen-plus"）
         String resolvedModel = null;
         Long resolvedTtft = null;

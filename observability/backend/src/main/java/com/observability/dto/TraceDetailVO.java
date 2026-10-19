@@ -7,6 +7,9 @@ import java.util.List;
  * 对应 GET /api/v1/traces/{traceId} 响应
  */
 public class TraceDetailVO {
+    private java.util.Map<String, Object> fieldEvidence = java.util.Map.of();
+    public java.util.Map<String, Object> getFieldEvidence() { return fieldEvidence; }
+    public void setFieldEvidence(java.util.Map<String, Object> value) { fieldEvidence = value; }
     // ── 核心字段 ──
     private String traceId;
     /** Stored span attribution; independent of optional Session/producer enrichment. */

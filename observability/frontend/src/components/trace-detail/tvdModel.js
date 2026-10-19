@@ -63,21 +63,27 @@ function isErrSpan(span) {
 function tokenPair(attributes, tokenBreakdown) {
   let tin = readToken(attributes, 'ai.token.input', 'gen_ai.usage.input_tokens');
   let tout = readToken(attributes, 'ai.token.output', 'gen_ai.usage.output_tokens');
-  if (!tin && !tout && tokenBreakdown && typeof tokenBreakdown === 'object') {
-    tin = toNum(tokenBreakdown.input ?? tokenBreakdown.prompt);
-    tout = toNum(tokenBreakdown.output ?? tokenBreakdown.completion);
+  if (tokenBreakdown && typeof tokenBreakdown === 'object') {
+    if (tin == null) tin = optionalToken(tokenBreakdown.inputTokens ?? tokenBreakdown.input ?? tokenBreakdown.prompt);
+    if (tout == null) tout = optionalToken(tokenBreakdown.outputTokens ?? tokenBreakdown.output ?? tokenBreakdown.completion);
   }
-  return tin || tout ? [tin, tout] : null;
+  return tin != null || tout != null ? [tin, tout] : null;
+}
+
+function optionalToken(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? numeric : null;
 }
 
 function readToken(attributes, primary, fallback) {
   if (attributes && attributes[primary] != null && String(attributes[primary]).trim() !== '') {
-    return toNum(attributes[primary]);
+    return optionalToken(attributes[primary]);
   }
   if (attributes && attributes[fallback] != null && String(attributes[fallback]).trim() !== '') {
-    return toNum(attributes[fallback]);
+    return optionalToken(attributes[fallback]);
   }
-  return 0;
+  return null;
 }
 
 /** IO 三层投影：可选 L1 脱敏 → L2 32768 截断（标注截断前总长）。带 [ROLE] 的 prompt 从尾部截，保住历史和末条 USER。 */
@@ -534,6 +540,7 @@ export function buildTvdTrace(trace, opts = {}) {
   return {
     traceId: trace.traceId,
     systemKey: trace.systemKey || null,
+    fieldEvidence: trace.fieldEvidence || {},
     totalMs,
     totalDurationMs,
     e2eFirstMs,

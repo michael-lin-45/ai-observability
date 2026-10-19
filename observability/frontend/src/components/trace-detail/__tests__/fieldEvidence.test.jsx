@@ -26,6 +26,6 @@ test('overview with no token evidence cannot display an aggregate zero',()=>{
 test.each(['NOT_IMPLEMENTED','NOT_RECEIVED','WAITING_SOURCE'])('replay exposes explicit %s without a fake zero',status=>{
   render(<SessionDetailModal visible session={{sessionId:'same',systemKey:'system-a',producer:'fixture-owner',
     status:'completed',tokens:null,durationText:'缺数',fieldEvidence:{tokens:{status,reason:'UPSTREAM_SIGNAL_ABSENT'}},turns:[]}} onClose={vi.fn()} />);
-  expect(screen.getByText(status)).toBeVisible();
+  expect(screen.getByTestId('evidence-session.tokens')).toHaveAttribute('data-evidence-state', status);
   expect(screen.queryByText('0 tokens')).toBeNull();
 });

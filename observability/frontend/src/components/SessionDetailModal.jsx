@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import ChatBubble from './ChatBubble';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
+import EvidenceValue from './EvidenceValue';
 import { submitSatisfaction } from '../api/client';
 import { maskSensitiveText } from '../utils/observabilityView';
 
@@ -216,12 +217,15 @@ function SessionDetailModal({
                 <MetaItem icon="👤" label={session.userId} />
                 <MetaItem icon="📱" label={session.channel} />
                 <MetaItem icon="🕐" label={session.timeRange} />
-                <MetaItem icon="⏱" label={session.durationText} bold />
+                <MetaItem icon="⏱" label={<EvidenceValue field="session.duration" value={session.totalDurationMs}
+                  evidence={session.fieldEvidence?.duration} missingLabel="时长缺数" format={v => session.durationText || `${v}ms`} />} bold />
                 <MetaItem icon="🔄" label={`${turns.length} 轮`} />
                 {session.domainSwitches > 0 && (
                   <MetaItem icon="🔀" label={`${session.domainSwitches}次域切换`} />
                 )}
-                <MetaItem icon="🪙" label={session.tokens == null ? 'Token 缺数' : `${Number(session.tokens).toLocaleString()} tokens${session.tokensSource === 'span' ? '（链路合计）' : ''}`} />
+                <MetaItem icon="🪙" label={<EvidenceValue field="session.tokens" value={session.tokens}
+                  evidence={session.fieldEvidence?.tokens} missingLabel="Token 缺数"
+                  format={v => `${Number(v).toLocaleString()} tokens${session.tokensSource === 'span' ? '（链路合计）' : ''}`} />} />
               </div>
             </div>
 
@@ -300,7 +304,8 @@ function SessionDetailModal({
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       意图 <IntentBadge intent={turn.intent} />
                     </span>
-                    <span>· 耗时 {turn.duration ?? '缺数'}</span>
+                    <span>· <EvidenceValue field={'turn.duration.' + idx} value={turn.durationMs}
+                      evidence={turn.fieldEvidence?.duration} missingLabel="耗时 缺数" format={v => '耗时 ' + (turn.duration || `${v}ms`)} /></span>
                     {turn.status && (
                       <span>
                         <ExecutionStatusBadge status={turn.status} compact />
@@ -391,7 +396,8 @@ function SessionDetailModal({
                       content={maskSensitiveText(turn.aiMessage)}
                       meta={{
                         duration: turn.duration,
-                        tokens: turn.tokens == null ? 'Token 缺数' : `${turn.tokens} tokens`,
+                        tokens: <EvidenceValue field={'turn.tokens.' + idx} value={turn.tokens}
+                          evidence={turn.fieldEvidence?.tokens} format={v => `${v} tokens`} />,
                         model: turn.model,
                         params: turn.params,
                       }}

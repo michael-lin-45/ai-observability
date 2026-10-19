@@ -4,6 +4,7 @@ import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceO
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { maskSensitiveText } from '../../utils/observabilityView';
 import { formatCalendarDateTime } from '../../utils/time';
+import EvidenceValue from '../EvidenceValue';
 
 /**
  * InspectorPanel — Inspector 右栏（规格 §6）：全页唯一详情载体。
@@ -121,7 +122,8 @@ export default function InspectorPanel({
           {!isOverview && shown.model && <span className="tvd-tag">{shown.model}</span>}
           {!isOverview && shown.tok && (
             <span className="tvd-tag">
-              Tokens {fmtTok((shown.tok[0] || 0) + (shown.tok[1] || 0))}
+              Tokens <EvidenceValue field="trace.headerTokens" evidence={tvd.fieldEvidence?.tokens}
+                value={shown.tok.every(v => v != null) ? shown.tok[0] + shown.tok[1] : null} format={fmtInt} />
             </span>
           )}
           {!isOverview && shown.stream && shown.ttft != null && <span className="tvd-tag">首 token {fmtD(shown.ttft)}</span>}
@@ -199,8 +201,11 @@ export default function InspectorPanel({
 }
 
 function overviewTokenTotals(tvd) {
-  const totalIn = tvd.spans.reduce((a, s) => a + (s.tok ? s.tok[0] : 0), 0);
-  const totalOut = tvd.spans.reduce((a, s) => a + (s.tok ? s.tok[1] : 0), 0);
+  const models = tvd.spans.filter(s => s.tok != null || ['llm', 'embedding'].includes(s.type));
+  const totalFor = side => models.length > 0 && models.every(s => s.tok?.[side] != null)
+    ? models.reduce((sum, s) => sum + s.tok[side], 0) : null;
+  const totalIn = totalFor(0);
+  const totalOut = totalFor(1);
   const totalCache = tvd.spans.reduce((a, s) => a + (s.cache || 0), 0);
   return { totalIn, totalOut, totalCache };
 }
@@ -500,8 +505,8 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
   const total = Math.max(1, span.d);
   const k = TVD_KIND[span.type];
   const agg = isOverview ? overviewTokenTotals(tvd) : null;
-  const tokIn = agg ? agg.totalIn : (span.tok ? span.tok[0] || 0 : null);
-  const tokOut = agg ? agg.totalOut : (span.tok ? span.tok[1] || 0 : null);
+  const tokIn = agg ? agg.totalIn : (span.tok?.[0] ?? null);
+  const tokOut = agg ? agg.totalOut : (span.tok?.[1] ?? null);
   const tokCache = agg ? agg.totalCache : (span.cache || 0);
 
   return (
@@ -525,7 +530,7 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
             <tr>
               <td>输入 tokens</td>
               <td style={{ fontFamily: 'var(--tvd-font-mono)' }} data-testid={isOverview ? 'tvd-root-tokens' : undefined}>
-                {tokIn != null ? fmtInt(tokIn) : '—'}
+                <EvidenceValue field="trace.tokenInput" value={tokIn} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} />
                 {tokCache > 0 && (
                   <span style={{ color: '#d48806' }}>{` (缓存命中 ${fmtInt(tokCache)})`}</span>
                 )}
@@ -533,21 +538,22 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
             </tr>
             <tr>
               <td>输出 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{tokOut != null ? fmtInt(tokOut) : '—'}</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenOutput" value={tokOut} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
             </tr>
             <tr>
               <td>总 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>{tokIn != null || tokOut != null ? fmtInt((tokIn || 0) + (tokOut || 0)) : '—'}</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenTotal" value={tokIn != null && tokOut != null ? tokIn + tokOut : null} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
             </tr>
             <tr>
               <td>成本</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}>—</td>
+              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.cost" value={null} missingState="NOT_IMPLEMENTED" reason="PRICING_NOT_IMPLEMENTED" /></td>
             </tr>
           </tbody>
         </table>
-        {span.stream && span.ttft != null && (
+        {(span.type === 'llm' || span.stream) && (
           <p style={{ fontSize: 11, color: 'var(--tvd-text-3)', marginTop: 5 }} data-testid="tvd-mt-ttft">
-            模型首 token（RUN-004 口径）：<span style={{ fontFamily: 'var(--tvd-font-mono)' }}>{fmtD(span.ttft)}</span>
+            模型首 token（RUN-004 口径）：<span style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue
+              field="trace.ttft" value={span.ttft} evidence={tvd.fieldEvidence?.ttft} format={fmtD} /></span>
           </p>
         )}
         {span.type === 'retrieval' && (
