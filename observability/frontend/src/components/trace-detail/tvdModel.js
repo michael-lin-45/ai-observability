@@ -71,6 +71,7 @@ function tokenPair(attributes, tokenBreakdown) {
 }
 
 function optionalToken(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
   if (value == null || String(value).trim() === '') return null;
   const numeric = Number(value);
   return Number.isFinite(numeric) && numeric >= 0 ? numeric : null;

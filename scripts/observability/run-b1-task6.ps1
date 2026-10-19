@@ -12,6 +12,7 @@ param(
   [switch]$NativeReconciliation,
   [switch]$JavaReliability,
   [switch]$BankClosure,
+  [switch]$FieldEvidenceMatrix,
   [switch]$InputTurnsNative,
   [string]$BackendJar = '',
   [string]$JavaRoot = 'D:/GitHub/agent-runtime-java',
@@ -28,6 +29,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+if ($FieldEvidenceMatrix -and (!$BankClosure -or !$BackendJar -or $InputTurnsNative)) {
+  throw 'FieldEvidenceMatrix requires BankClosure and a frozen backend jar, without native model mode.'
+}
 if($InputTurnsNative -and (!$BankClosure -or !$BackendJar -or !$MavenRepositoryPath -or !$env:OBS_P161_BANK_BUILD_PROOF)) {
   throw 'P161 native requires BankClosure, a frozen backend jar, isolated repository and explicit bank build proof.'
 }
@@ -347,7 +351,9 @@ try {
       } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $logDir 'owned-launch-proof.json') -Encoding utf8
       & node test/observability/prepare-bank-closure-owned.mjs
       if ($LASTEXITCODE -ne 0) { throw 'Owned bank closure registration preparation failed.' }
-      if($InputTurnsNative) {
+      if($FieldEvidenceMatrix) {
+        & npx playwright test --config playwright.config.mjs test/observability/e2e-jiuwen-field-evidence.spec.mjs --workers=1 --output $pwOutput
+      } elseif($InputTurnsNative) {
         & node test/observability/jiuwen_p161_native_acceptance.mjs
       } else {
         & npx playwright test --config playwright.config.mjs test/observability/e2e-jiuwen-bank-owned-closure.spec.mjs --workers=1 --output $pwOutput

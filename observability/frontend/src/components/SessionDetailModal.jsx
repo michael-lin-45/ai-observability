@@ -429,8 +429,10 @@ function SessionDetailModal({
             >
               <SummaryItem label="意图流" value={session.summary.intentFlow} bold />
               <SummaryItem label="域切换" value={`${session.summary.domainSwitches || 0} 次`} />
-              <SummaryItem label="总耗时" value={session.summary.totalDuration} bold />
-              <SummaryItem label="总 Token" value={session.summary.totalTokens == null ? '缺数' : Number(session.summary.totalTokens).toLocaleString()} bold />
+              <SummaryItem label="总耗时" value={<EvidenceValue field="session.summary.duration"
+                value={session.summary.totalDuration} evidence={session.fieldEvidence?.duration} />} bold />
+              <SummaryItem label="总 Token" value={<EvidenceValue field="session.summary.tokens"
+                value={session.summary.totalTokens} evidence={session.fieldEvidence?.tokens} format={v => Number(v).toLocaleString()} />} bold />
             </div>
           )}
 

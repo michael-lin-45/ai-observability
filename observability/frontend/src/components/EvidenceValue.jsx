@@ -12,7 +12,7 @@ const STATES = new Set(['NOT_IMPLEMENTED', 'NOT_RECEIVED', 'WAITING_SOURCE']);
 export default function EvidenceValue({ value, evidence, field, format = String, missingLabel,
   missingState = 'NOT_RECEIVED', reason = 'SAMPLE_NOT_RECEIVED' }) {
   const observed = typeof value === 'number' ? Number.isFinite(value)
-    : typeof value === 'string' && value.trim() !== '';
+    : typeof value === 'string' && !['', '缺数', '—', '-'].includes(value.trim());
   if (observed) return <span data-testid={'evidence-' + field}>{format(value)}</span>;
   const state = STATES.has(evidence?.status) ? evidence.status : missingState;
   const why = Object.hasOwn(REASONS, evidence?.reason) ? evidence.reason
