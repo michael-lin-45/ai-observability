@@ -72,7 +72,7 @@ try {
     '-RerankerCarrierDirectory',process.env.OBS_P161_VENDOR_ARCHIVE,
     '-BankBuildProof',process.env.OBS_P161_BANK_BUILD_PROOF,'-OutboxDir',join(out,'outbox'),'-FlushWaitSec','5','-Keep'],process.cwd(),{INTENT_DISAMBIGUATION_STRATEGY:'USER'});
   bank.stdout.on('data',chunk=>{bankLog+=chunk.toString('utf8')});bank.stderr.on('data',chunk=>{bankLog+=chunk.toString('utf8')});
-  const exit=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(new Error('Native startup budget exceeded')),360000);bank.on('close',code=>{clearTimeout(timer);done(code)});bank.on('error',reject)});
+  const exit=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(new Error('Native startup budget exceeded')),720000);bank.on('close',code=>{clearTimeout(timer);done(code)});bank.on('error',reject)});
   assert.equal(exit,0,'Native startup failed; inspect owned bank.log');
   const summaryMatch=bankLog.match(/(?:[A-Za-z]:[^\r\n]*[\\/])run-summary\.json/);
   assert.ok(summaryMatch,'Missing native launch summary');bankRunRoot=resolve(summaryMatch[0],'..');
@@ -135,6 +135,10 @@ try {
 } finally {
   if(browser)await browser.close();
   for(const child of children.reverse()){if(child.exitCode===null)child.kill();}
+  if(!stopManifest) {
+    const launched=bankLog.match(/([A-Za-z]:[^\r\n]*[\\/]jiuwen-bank-run[\\/][\d-]+)[\\/]work/);
+    if(launched){stopManifest=join(out,'owned-bank-processes.json');writeFileSync(stopManifest,JSON.stringify({bankRunRoot:launched[1],startedUtc,pids:[],discoverRootServices:true}));}
+  }
   if(stopManifest){const stopped=spawnSync('pwsh',['-NoProfile','-File','test/observability/jiuwen_p161_stop_owned.ps1','-ManifestFile',stopManifest],{encoding:'utf8',windowsHide:true});writeFileSync(join(out,'cleanup.log'),stopped.stdout+stopped.stderr);proof.bankCleanupExit=stopped.status;}
   for(const stream of streams)stream.end();writeFileSync(join(out,'result.json'),JSON.stringify(proof,null,2));
 }

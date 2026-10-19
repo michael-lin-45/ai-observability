@@ -139,6 +139,21 @@ class PublicAndMachineIngestSecurityTest {
     }
 
     @Test
+    void rootCancelCapabilityDoesNotAuthenticateAMachineOrHuman() throws Exception {
+        long before=sessionEventInboxRepository.count();
+        for(String endpoint:java.util.List.of("/api/v1/sessions/events","/api/v1/sessions/events/batch")) {
+            mockMvc.perform(post(endpoint).header("X-OpenJiuwen-Root-Cancel","1")
+                    .contentType("application/json").content("{}"))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(post(endpoint).header("X-OpenJiuwen-Root-Cancel","1")
+                    .header("Authorization","Bearer invalid-placeholder")
+                    .contentType("application/json").content("{}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertThat(sessionEventInboxRepository.count()).isEqualTo(before);
+    }
+
+    @Test
     void publicEndpointRejectsNonPostUnknownAndOversizedOrOverlongPayloads() throws Exception {
         long businessEventsBefore = businessEventRepository.count();
         mockMvc.perform(get("/api/v1/public/business-events"))

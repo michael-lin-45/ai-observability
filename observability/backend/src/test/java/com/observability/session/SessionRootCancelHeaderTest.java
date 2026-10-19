@@ -49,6 +49,15 @@ class SessionRootCancelHeaderTest {
         mvc().perform(post("/api/v1/sessions/events").header(HEADER,"2").contentType("application/json").content(mapper.writeValueAsBytes(event("p161-owner")))).andExpect(status().isBadRequest());
         assertThat(facts.count()).isZero();
     }
+    @Test void markedBatchRejectsUnknownOwnerWithoutBlockingRegisteredSibling() throws Exception {
+        var good=event("p161-owner");good.put("event_id","b".repeat(64));
+        var response=mvc().perform(post("/api/v1/sessions/events/batch").header(HEADER,"1").contentType("application/json")
+                .content(mapper.writeValueAsBytes(List.of(event("unknown-owner"),good)))).andExpect(status().isMultiStatus()).andReturn().getResponse();
+        var results=mapper.readTree(response.getContentAsString()).path("data").path("results");
+        assertThat(results.get(0).path("http_status").asInt()).isEqualTo(422);assertThat(results.get(1).path("http_status").asInt()).isEqualTo(202);
+        assertThat(facts.count()).isEqualTo(1);assertThat(inbox.count()).isEqualTo(1);
+        assertThat(sessions.findAll()).singleElement().satisfies(s->assertThat(s.getSystemKey()).isEqualTo("p161-bank"));
+    }
     @Test void capabilityCannotMarkCompletionAsCancellation() throws Exception {
         var body=event("p161-owner");body.put("event_type","TURN_COMPLETED");body.put("status","COMPLETED");
         mvc().perform(post("/api/v1/sessions/events").header(HEADER,"1").contentType("application/json").content(mapper.writeValueAsBytes(body))).andExpect(status().isBadRequest());

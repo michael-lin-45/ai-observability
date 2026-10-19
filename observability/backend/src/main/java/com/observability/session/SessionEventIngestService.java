@@ -126,15 +126,20 @@ public class SessionEventIngestService {
      * 而不是让调用方看到数据库异常。无法归类的异常原样上抛，绝不伪装成功。
      */
     public SessionEventIngestResult ingest(SessionEventIngestRequest rawRequest) {
+        return ingest(rawRequest, false);
+    }
+
+    /** Transport capability is not an identity or authorization source. */
+    public SessionEventIngestResult ingest(SessionEventIngestRequest rawRequest, boolean rootCancelBoundary) {
         SessionEventIngestRequest request = canonicalize(rawRequest);
         try {
             if (coordinator == null || request == null || validateEnvelope(request) != null) {
-                return transactionTemplate.execute(status -> doIngest(request));
+                return transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary));
             }
             // Producer registration is unique; serialize the producer/session identity before
             // duplicate checks, fact writes and projection reads, including first-ever sessions.
             return coordinator.execute("session", request.producer(), request.sessionId(),
-                    () -> transactionTemplate.execute(status -> doIngest(request)));
+                    () -> transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary)));
         } catch (DataAccessException race) {
             SessionEventIngestResult classified = classifyIntegrityRace(request);
             if (classified != null) {
@@ -201,10 +206,25 @@ public class SessionEventIngestService {
         return null;
     }
 
-    private SessionEventIngestResult doIngest(SessionEventIngestRequest request) {
+    private SessionEventIngestResult doIngest(SessionEventIngestRequest request, boolean rootCancelBoundary) {
         String envelopeError = validateEnvelope(request);
         if (envelopeError != null) {
             return SessionEventIngestResult.invalid(request == null ? null : request.eventId(), envelopeError);
+        }
+
+        // Only an explicit new-root capability opts the old cancellation into this check.
+        // Pure legacy 1.0, including SEC-03 UNKNOWN behavior, is unchanged.
+        String registeredRootSystem = null;
+        if (rootCancelBoundary) {
+            if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion())
+                    || !"SESSION_CANCELLED".equals(request.eventType()) || !"CANCELLED".equals(request.status())) {
+                return SessionEventIngestResult.invalid(request.eventId(), "ROOT_CANCEL_CAPABILITY_MISMATCH");
+            }
+            registeredRootSystem = stampSystem(request.producer());
+            if (systemResolver == null || registeredRootSystem == null || registeredRootSystem.isBlank()
+                    || SystemResolution.UNKNOWN.equalsIgnoreCase(registeredRootSystem)) {
+                return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
+            }
         }
 
         if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion()) && !isInputSchema(request)) {
@@ -237,7 +257,7 @@ public class SessionEventIngestService {
         }
 
         Instant receivedAt = Instant.now();
-        String systemKey = stampSystem(request.producer());
+        String systemKey = rootCancelBoundary ? registeredRootSystem : stampSystem(request.producer());
         if (isInputSchema(request) && (systemResolver == null || systemKey == null || systemKey.isBlank()
                 || SystemResolution.UNKNOWN.equalsIgnoreCase(systemKey))) {
             return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
@@ -306,7 +326,7 @@ public class SessionEventIngestService {
         String eventType = normalize(request.eventType());
         if (isInputSchema(request)) {
             if (!request.eventId().matches("[0-9a-f]{64}")) return "EVENT_ID_INVALID";
-            if (!INPUT_SETTLEMENTS.containsKey(request.eventType())) return "EVENT_TYPE_INVALID";
+            if (blank(request.eventType()) || !INPUT_SETTLEMENTS.containsKey(request.eventType())) return "EVENT_TYPE_INVALID";
             if (!INPUT_SETTLEMENTS.get(request.eventType()).equals(request.status())) return "STATUS_INVALID";
             if ("TURN_WAITING_USER".equals(eventType)) {
                 if (!"WAITING_USER".equals(request.safeProjection().get("outcome_reason"))) {

@@ -26,7 +26,9 @@ public class SessionEventIngestController {
     }
 
     @PostMapping("/batch")
-    public ResponseEntity<SessionEventIngestResponse> ingestBatch(@RequestBody com.fasterxml.jackson.databind.JsonNode payload) {
+    public ResponseEntity<SessionEventIngestResponse> ingestBatch(@RequestBody com.fasterxml.jackson.databind.JsonNode payload,
+            @RequestHeader(name="X-OpenJiuwen-Root-Cancel",required=false) String rootCancelBoundary) {
+        if (rootCancelBoundary != null && !"1".equals(rootCancelBoundary)) return invalidCapability(null);
         if (payload == null || !payload.isArray() || payload.isEmpty() || payload.size() > 100
                 || payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 1_048_576) {
             return SessionEventHttpResponses.of(HttpStatus.BAD_REQUEST, "SESSION_EVENT_BATCH_INVALID", null, "REJECTED", "BATCH_LIMIT_OR_SHAPE");
@@ -44,7 +46,7 @@ public class SessionEventIngestController {
                 results.add(batchResult(response));
                 continue;
             }
-            var outcome = ingestService.ingest(request);
+            var outcome = rootCancelBoundary == null ? ingestService.ingest(request) : ingestService.ingest(request, true);
             if (outcome.outcome() == SessionEventIngestOutcome.INVALID) {
                 String id = ingestService.quarantineMalformedPayload(item, "INVALID_PAYLOAD");
                 response = SessionEventHttpResponses.of(HttpStatus.UNPROCESSABLE_ENTITY, "SESSION_EVENT_INVALID",
@@ -58,6 +60,10 @@ public class SessionEventIngestController {
                 "SESSION_EVENT_BATCH_PROCESSED", java.util.Map.of("results", results)));
     }
 
+    public ResponseEntity<SessionEventIngestResponse> ingestBatch(com.fasterxml.jackson.databind.JsonNode payload) {
+        return ingestBatch(payload, null);
+    }
+
     private static java.util.Map<String, Object> batchResult(ResponseEntity<SessionEventIngestResponse> response) {
         return java.util.Map.of("http_status", response.getStatusCode().value(), "result", response.getBody());
     }
@@ -65,7 +71,9 @@ public class SessionEventIngestController {
     @PostMapping
     public ResponseEntity<SessionEventIngestResponse> ingest(
             @RequestBody SessionEventIngestRequest request,
-            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestHeader(name="X-OpenJiuwen-Root-Cancel",required=false) String rootCancelBoundary) {
+        if (rootCancelBoundary != null && !"1".equals(rootCancelBoundary)) return invalidCapability(request);
         if (idempotencyKey != null && !idempotencyKey.equals(expectedIdempotencyKey(request))) {
             return SessionEventHttpResponses.of(
                     HttpStatus.BAD_REQUEST,
@@ -74,7 +82,17 @@ public class SessionEventIngestController {
                     "REJECTED",
                     "IDEMPOTENCY_KEY_MISMATCH");
         }
-        return SessionEventHttpResponses.forOutcome(ingestService.ingest(request));
+        return SessionEventHttpResponses.forOutcome(rootCancelBoundary == null
+                ? ingestService.ingest(request) : ingestService.ingest(request, true));
+    }
+
+    public ResponseEntity<SessionEventIngestResponse> ingest(SessionEventIngestRequest request, String idempotencyKey) {
+        return ingest(request, idempotencyKey, null);
+    }
+
+    private static ResponseEntity<SessionEventIngestResponse> invalidCapability(SessionEventIngestRequest request) {
+        return SessionEventHttpResponses.forOutcome(SessionEventIngestResult.invalid(
+                request == null ? null : request.eventId(), "ROOT_CANCEL_CAPABILITY_INVALID"));
     }
 
     private static String expectedIdempotencyKey(SessionEventIngestRequest request) {
