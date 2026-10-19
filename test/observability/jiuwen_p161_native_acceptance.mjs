@@ -101,12 +101,18 @@ try {
   await page.screenshot({path:join(out,'original-ui-three-inputs.png'),fullPage:true});
   const candidateContext=await browser.newContext({viewport:{width:1280,height:900}});await candidateContext.route('**/obs-api/**',route=>route.abort());
   const candidate=await candidateContext.newPage();await candidate.goto('http://127.0.0.1:18475',{waitUntil:'domcontentloaded'});
+  // Same deterministic ranking precondition as upstream MC-C1; agent execution still uses the real model.
+  const rankingScores={'借记卡':0.90,'信用卡':0.88};
+  const ranking=await fetch('http://127.0.0.1:19199/set_scores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scores:rankingScores}),signal:AbortSignal.timeout(5000)});
+  assert.equal(ranking.status,200);const rankingProof=await ranking.json();assert.deepEqual(rankingProof.scores,rankingScores);
+  writeFileSync(join(out,'candidate-ranking-precondition.json'),JSON.stringify({controlledReranker:true,realModel:true,...rankingProof},null,2));
   const choice=await send(candidate,'我想换卡','candidate-1','DISAMBIGUATION');
   const expectedIds=['a2a:debit-agent:replace_debit_card','a2a:credit-agent:replace_credit_card'];assert.deepEqual(choice.event.candidateIntents,expectedIds);
   const resumed=await send(candidate,null,'candidate-2','COMPLETE',candidate.getByRole('button').filter({hasText:'debit-agent'}).first());
   assert.equal(resumed.sid,choice.sid);assert.equal(resumed.body.message,expectedIds[0]);
   manifest.sessions.push({sessionId:choice.sid,terminals:['DISAMBIGUATION','COMPLETE']});
   await candidate.screenshot({path:join(out,'original-ui-candidate-resume.png'),fullPage:true});
+  const clearRanking=await fetch('http://127.0.0.1:19199/clear_scores',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)});assert.equal(clearRanking.status,200);await clearRanking.text();
   const batchSid='p161-thirty-'+randomUUID();
   for(let index=0;index<30;index++) {
     const response=await fetch('http://127.0.0.1:18312/api/bank/chat?sessionId='+batchSid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...first.body,message:'查我的余额'}),signal:AbortSignal.timeout(180000)});
