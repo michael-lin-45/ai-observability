@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createWriteStream, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, expect } from '@playwright/test';
@@ -17,6 +17,7 @@ mkdirSync(out,{recursive:true});
 const originalUi = resolve(process.env.OBS_P161_MOBILE_UI || '../mobile-ai-bank-ui');
 const children=[], streams=[];let browser, bankLog='', bankRunRoot='', stopManifest;
 const startedUtc=new Date().toISOString();
+const observedInputs=[];
 const manifest={systemKey:'mobile-bank-jiuwen-java',producer:'mobile-bank-jiuwen-java-e2e',sessions:[]};
 const proof={pass:false,originalUi:true,realModel:true,fixtureUsed:false,model:process.env.OBS_P161_MODEL || 'qwen3.7-flash'};
 function start(name,executable,args,cwd,environment={}) {
@@ -39,7 +40,9 @@ async function send(page,message,label,expected,selector) {
   if(selector)await selector.click();else{await page.locator('textarea').fill(message);await page.locator('textarea').press('Enter');}
   const response=await incoming;assert.equal(response.status(),200);
   const raw=await response.text();writeFileSync(join(out,label+'.sse'),raw);
-  const event=parse(raw);assert.equal(event.type,expected,label+' must have the planned native terminal');
+  const event=parse(raw);observedInputs.push({label,sessionId:new URL(response.url()).searchParams.get('sessionId'),terminal:event.type});
+  writeFileSync(join(out,'observed-inputs.json'),JSON.stringify(observedInputs,null,2));
+  assert.equal(event.type,expected,label+' must have the planned native terminal');
   return {sid:new URL(response.url()).searchParams.get('sessionId'),event,body:response.request().postDataJSON()};
 }
 function sql(query) {
@@ -109,11 +112,16 @@ try {
   manifest.sessions.push({sessionId:batchSid,terminals:Array(30).fill('COMPLETE')});writeFileSync(join(out,'inputs.json'),JSON.stringify(manifest,null,2));
   await delay(15000);
   const probe={schema_version:'1.1',event_id:'f'.repeat(64),event_type:'TURN_WAITING_USER',occurred_at:new Date().toISOString(),producer:manifest.producer,session_id:'owned-contract-not-native-'+randomUUID(),turn_id:randomUUID(),sequence:1,status:'WAITING_USER',safe_projection:{outcome_reason:'WAITING_USER'}};
-  const machine=body=>fetch(process.env.OBS_API_PROXY_TARGET+'/api/v1/sessions/events',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OBS_E2E_INGEST_TOKEN},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+  const machine=(body,extra={})=>fetch(process.env.OBS_API_PROXY_TARGET+'/api/v1/sessions/events',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OBS_E2E_INGEST_TOKEN,...extra},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   const future=await machine({...probe,schema_version:'1.2'});assert.equal(future.status,422);await future.text();
   const missingReason=await machine({...probe,event_id:'e'.repeat(64),safe_projection:{}});assert.equal(missingReason.status,400);await missingReason.text();
   const unknownOwner=await machine({...probe,event_id:'d'.repeat(64),producer:'p161-owned-unregistered'});assert.ok(unknownOwner.status>=400&&unknownOwner.status<500);await unknownOwner.text();
+  const rootCancel={...probe,schema_version:'1.0',event_id:'c'.repeat(64),event_type:'SESSION_CANCELLED',status:'CANCELLED',safe_projection:{}};
+  const registeredCancel=await machine(rootCancel,{'X-OpenJiuwen-Root-Cancel':'1'});assert.equal(registeredCancel.status,202);await registeredCancel.text();
+  const unregisteredCancel=await machine({...rootCancel,event_id:'b'.repeat(64),producer:'p161-owned-unregistered'},{'X-OpenJiuwen-Root-Cancel':'1'});assert.equal(unregisteredCancel.status,400);await unregisteredCancel.text();
+  const unsignedCancel=await machine({...rootCancel,event_id:'a'.repeat(64)},{'X-OpenJiuwen-Root-Cancel':'1',Authorization:'Bearer invalid-placeholder'});assert.equal(unsignedCancel.status,401);await unsignedCancel.text();
   const unknownAfter=scalar(unknownQuery,'unknown-after');assert.equal(unknownAfter,unknownBefore,'Rejections/quarantine/native waiting cannot create UNKNOWN sessions');
+  assert.deepEqual(readdirSync(join(out,'outbox')).filter(name=>name.endsWith('.db')),['intent-bank-router.db'],'Non-owner leaves must not create Outbox databases');
   const consoleContext=await browser.newContext({baseURL:process.env.OBS_UI_BASE_URL,viewport:{width:1400,height:1000}});
   const consolePage=await consoleContext.newPage();await loginAs(consolePage,process.env.OBS_E2E_ADMIN_USERNAME,process.env.OBS_E2E_ADMIN_PASSWORD);
   const details={};for(const scenario of manifest.sessions){const query=new URLSearchParams({systemKey:manifest.systemKey,producer:manifest.producer});const response=await consoleContext.request.get('/api/v1/sessions/'+scenario.sessionId+'?'+query);assert.equal(response.status(),200);details[scenario.sessionId]=(await response.json()).data;}
@@ -131,7 +139,7 @@ try {
     await expect(consolePage.getByText('等待用户补充',{exact:true}).first()).toBeVisible();
     await consolePage.screenshot({path:join(out,'replay-'+scenario.sessionId+'.png'),fullPage:true});
   }
-  Object.assign(proof,{pass:true,inputCount:35,originalUiLegs:2,sourceToPlatformReconciled:true,unknownBefore,unknownAfter,ownedProtocolNegativeControls:3});
+  Object.assign(proof,{pass:true,inputCount:35,originalUiLegs:2,sourceToPlatformReconciled:true,unknownBefore,unknownAfter,ownedProtocolControls:6,onlyRootOutbox:true});
 } finally {
   if(browser)await browser.close();
   for(const child of children.reverse()){if(child.exitCode===null)child.kill();}
