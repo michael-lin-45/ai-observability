@@ -15,6 +15,9 @@ test.setTimeout(240000);
 
 test('EVT-09: two systems each have ten nonempty replays and traces with consistent absence reasons',async({browser})=>{
   assertOwnedPlatformFixtureEnvironment(process.env,process.cwd());
+  const expectedState=process.env.OBS_EVT09_EXPECTED_STATE || 'NOT_RECEIVED';
+  const expectedReason=process.env.OBS_EVT09_EXPECTED_REASON || 'SAMPLE_NOT_RECEIVED';
+  expect(['NOT_IMPLEMENTED','NOT_RECEIVED','WAITING_SOURCE']).toContain(expectedState);
   const machine=await request.newContext({baseURL:process.env.OBS_UI_BASE_URL,
     extraHTTPHeaders:{Authorization:'Bearer '+process.env.OBS_E2E_INGEST_TOKEN}});
   const context=await browser.newContext({baseURL:process.env.OBS_UI_BASE_URL,viewport:{width:1560,height:1050}});
@@ -48,30 +51,36 @@ test('EVT-09: two systems each have ten nonempty replays and traces with consist
         if(response.status()!==200)return 0;detail=(await response.json()).data;return detail?.turnCount;
       }).toBe(1);
       expect(detail.systemKey).toBe(row.systemKey);expect(detail.turns).toHaveLength(1);
+      expect(detail.fieldEvidence.tokens).toMatchObject({status:expectedState,reason:expectedReason});
       if(row.index===1)expect(detail.turns[0].tokens).toBe(0);else expect(detail.turns[0].tokens).toBeNull();
       await page.goto(absoluteAppUrl('/session?'+query+'&sessionId='+row.sessionId),{waitUntil:'domcontentloaded'});
       const replay=page.getByRole('dialog',{name:'会话回放',exact:true});await expect(replay).toBeVisible();
+      await expect(replay.getByText('EVT09 synthetic output',{exact:true})).toBeVisible();
       const token=replay.getByTestId('evidence-session.tokens');
       if(row.index===1){await expect(token).toHaveText('0 tokens');await expect(token).not.toHaveAttribute('data-evidence-state');}
-      else await expect(token).toHaveAttribute('data-evidence-state','NOT_RECEIVED');
-      if(row.index!==1)await expect(replay.getByTestId('evidence-turn.duration.0')).toHaveAttribute('data-evidence-state','NOT_RECEIVED');
-      const replayStatus=await token.getAttribute('data-evidence-state');
+      else {await expect(token).toHaveAttribute('data-evidence-state',expectedState);await expect(token).toHaveAttribute('data-evidence-reason',expectedReason);}
+      if(row.index!==1)await expect(replay.getByTestId('evidence-turn.duration.0')).toHaveAttribute('data-evidence-state',expectedState);
+      const observed=async locator=>({status:await locator.getAttribute('data-evidence-state'),reason:await locator.getAttribute('data-evidence-reason'),text:await locator.innerText()});
+      const replayTokens=await observed(token),turnDuration=await observed(replay.getByTestId('evidence-turn.duration.0'));
       await page.goto(absoluteAppUrl('/trace?traceId='+row.traceId+'&systemKey='+row.systemKey),{waitUntil:'domcontentloaded'});
       await expect(page.getByTestId('tvd-dtab-mt')).toBeVisible();await page.getByTestId('tvd-dtab-mt').click();
       const input=page.getByTestId('evidence-trace.tokenInput'),output=page.getByTestId('evidence-trace.tokenOutput'),total=page.getByTestId('evidence-trace.tokenTotal');
       if(row.index===1){for(const field of [input,output,total])await expect(field).toHaveText('0');}
-      else if(row.index===2){await expect(input).toHaveText('7');await expect(output).toHaveAttribute('data-evidence-state','NOT_RECEIVED');await expect(total).toHaveAttribute('data-evidence-state','NOT_RECEIVED');}
-      else for(const field of [input,output,total])await expect(field).toHaveAttribute('data-evidence-state','NOT_RECEIVED');
+      else if(row.index===2){await expect(input).toHaveText('7');await expect(output).toHaveAttribute('data-evidence-state',expectedState);await expect(total).toHaveAttribute('data-evidence-state',expectedState);}
+      else for(const field of [input,output,total]){await expect(field).toHaveAttribute('data-evidence-state',expectedState);await expect(field).toHaveAttribute('data-evidence-reason',expectedReason);}
       await expect(page.getByTestId('evidence-trace.cost')).toHaveAttribute('data-evidence-state','NOT_IMPLEMENTED');
-      await expect(page.getByTestId('evidence-trace.ttft')).toHaveAttribute('data-evidence-state','NOT_RECEIVED');
+      await expect(page.getByTestId('evidence-trace.ttft')).toHaveAttribute('data-evidence-state',expectedState);
+      await expect(page.getByTestId('evidence-trace.ttft')).toHaveAttribute('data-evidence-reason',expectedReason);
+      const metrics={tokenInput:await observed(input),tokenOutput:await observed(output),tokenTotal:await observed(total),
+        cost:await observed(page.getByTestId('evidence-trace.cost')),ttft:await observed(page.getByTestId('evidence-trace.ttft'))};
       await page.getByTestId('tvd-tabgraph').click();
       await expect(page.getByTestId('tvd-business-graph-status')).toContainText('WAITING_SOURCE');
-      matrix.push({systemKey:row.systemKey,index:row.index,replayTokens:replayStatus,traceCost:'NOT_IMPLEMENTED',graph:'WAITING_SOURCE',ttft:'NOT_RECEIVED'});
+      matrix.push({systemKey:row.systemKey,index:row.index,replayTokens,turnDuration,metrics,graph:'WAITING_SOURCE'});
       if(row.index<3)await page.screenshot({path:test.info().outputPath('source-'+row.source+'-sample-'+row.index+'.png'),fullPage:true});
     }
     for(let index=0;index<10;index++){
       const [a,b]=matrix.filter(row=>row.index===index).map(({systemKey,...rest})=>rest);expect(a).toEqual(b);
     }
-    writeFileSync(join(process.env.OBS_E2E_OWNED_RUN_ROOT,'evt09-matrix.json'),JSON.stringify({pass:true,fixture:true,systems:2,sessions:20,traces:20,matrix},null,2));
+    writeFileSync(join(process.env.OBS_E2E_OWNED_RUN_ROOT,'evt09-matrix.json'),JSON.stringify({pass:true,fixture:true,expectedState,expectedReason,systems:2,sessions:20,traces:20,matrix},null,2));
   }finally{await machine.dispose();await context.close();}
 });
