@@ -1,0 +1,31 @@
+import React from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { render, cleanup, screen } from '@testing-library/react';
+import { buildTvdTrace } from '../tvdModel';
+import InspectorPanel from '../InspectorPanel';
+import SessionDetailModal from '../../SessionDetailModal';
+
+afterEach(cleanup);
+function trace(attributes={}) {
+  return buildTvdTrace({traceId:'fixture',systemKey:'system-a',totalDurationMs:4,
+    spanTree:[{spanId:'llm',operationName:'llm.model',spanKind:'GEN_AI',durationMs:4,attributes,children:[]}]});
+}
+test('an explicitly measured token zero survives rendering-model normalization',()=>{
+  const tvd=trace({'gen_ai.usage.input_tokens':0,'gen_ai.usage.output_tokens':0});
+  expect(tvd.spans[0].tok).toEqual([0,0]);
+});
+test('one missing token side remains missing rather than measured zero',()=>{
+  const tvd=trace({'gen_ai.usage.input_tokens':7});
+  expect(tvd.spans[0].tok).toEqual([7,null]);
+});
+test('overview with no token evidence cannot display an aggregate zero',()=>{
+  const tvd=trace();render(<InspectorPanel tvd={tvd} span={tvd.spans[0]} isOverview activeTab="mt" onTabChange={vi.fn()} />);
+  expect(screen.getByTestId('tvd-root-tokens')).toHaveTextContent('NOT_RECEIVED');
+  expect(screen.getByTestId('tvd-token-table')).toHaveTextContent('NOT_IMPLEMENTED');
+});
+test.each(['NOT_IMPLEMENTED','NOT_RECEIVED','WAITING_SOURCE'])('replay exposes explicit %s without a fake zero',status=>{
+  render(<SessionDetailModal visible session={{sessionId:'same',systemKey:'system-a',producer:'fixture-owner',
+    status:'completed',tokens:null,durationText:'缺数',fieldEvidence:{tokens:{status,reason:'UPSTREAM_SIGNAL_ABSENT'}},turns:[]}} onClose={vi.fn()} />);
+  expect(screen.getByText(status)).toBeVisible();
+  expect(screen.queryByText('0 tokens')).toBeNull();
+});
