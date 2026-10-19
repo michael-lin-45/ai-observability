@@ -52,7 +52,7 @@ function sql(query) {
 }
 function scalar(query,label) {
   const file=join(out,label+'.csv').replaceAll('\\','/').replaceAll("'","''");
-  sql(`CALL CSVWRITE('${file}','${query.replaceAll("'","''")}')`);
+  sql(`CALL CSVWRITE('${file}','${query.replaceAll("'","''")}','charset=UTF-8')`);
   const rows=readFileSync(file,'utf8').trim().split(/\r?\n/);assert.equal(rows.length,2);
   const value=Number(rows[1].replaceAll('"',''));assert.ok(Number.isFinite(value));return value;
 }
