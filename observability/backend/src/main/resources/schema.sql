@@ -796,41 +796,42 @@ CREATE TABLE IF NOT EXISTS graph_run_execution (
     CONSTRAINT uk_graph_run_execution UNIQUE (system_key, run_id, execution_id)
 );
 
-MERGE INTO obs_system
+-- Bootstrap only missing registrations. Existing rows are operator-owned, including timestamps.
+INSERT INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,
      deployment_environment, default_catalog_version, created_at, updated_at)
-KEY (system_key)
-VALUES ('mbank-demo', '手机银行助手 Demo', 'ACTIVE', 'legacy-default-v1',
+SELECT 'mbank-demo', '手机银行助手 Demo', 'ACTIVE', 'legacy-default-v1',
         '["mobile-ai-bank-agent","mobile-bank-demo"]', 'demo', NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'mbank-demo');
 
-MERGE INTO obs_system
+INSERT INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,
      deployment_environment, default_catalog_version, created_at, updated_at)
-KEY (system_key)
-VALUES ('jiuwenclaw', 'openJiuwen 高码', 'ACTIVE', 'openjiuwen-v1',
+SELECT 'jiuwenclaw', 'openJiuwen 高码', 'ACTIVE', 'openjiuwen-v1',
         '["jiuwenclaw"]', NULL, NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'jiuwenclaw');
 
-MERGE INTO obs_system_producer (producer, system_key, created_at)
-KEY (producer)
-VALUES ('jiuwenclaw', 'jiuwenclaw', CURRENT_TIMESTAMP);
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'jiuwenclaw', 'jiuwenclaw', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'jiuwenclaw');
 
-MERGE INTO obs_system_producer (producer, system_key, created_at)
-KEY (producer)
-VALUES ('jiuwenswarm-mobile-bank-agent', 'jiuwenclaw', CURRENT_TIMESTAMP);
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'jiuwenswarm-mobile-bank-agent', 'jiuwenclaw', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'jiuwenswarm-mobile-bank-agent');
 
-MERGE INTO obs_system
+INSERT INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,
      deployment_environment, default_catalog_version, created_at, updated_at)
-KEY (system_key)
-VALUES ('credit-mall-lc', '积分商城 LangGraph', 'ACTIVE', 'langchain-v1',
+SELECT 'credit-mall-lc', '积分商城 LangGraph', 'ACTIVE', 'langchain-v1',
         '["credit-mall-lc-agent"]', 'credit-mall', NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'credit-mall-lc');
 
-MERGE INTO obs_system_producer (producer, system_key, created_at)
-KEY (producer)
-VALUES ('credit-mall-lc-agent', 'credit-mall-lc', CURRENT_TIMESTAMP);
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'credit-mall-lc-agent', 'credit-mall-lc', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'credit-mall-lc-agent');
 
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE metrics_agg ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
