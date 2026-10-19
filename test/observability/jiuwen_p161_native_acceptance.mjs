@@ -22,7 +22,7 @@ const observedInputs=[];
 const manifest={systemKey:'mobile-bank-jiuwen-java',producer:'mobile-bank-jiuwen-java-e2e',sessions:[]};
 const proof={pass:false,originalUi:true,realModel:true,fixtureUsed:false,model:process.env.OBS_P161_MODEL || 'qwen3.7-flash'};
 function start(name,executable,args,cwd,environment={}) {
-  const child=spawn(executable,args,{cwd,env:{...process.env,...environment},windowsHide:true});
+  const child=spawn(executable,args,{cwd,env:{...process.env,...environment},windowsHide:true,stdio:['ignore','pipe','pipe']});
   const stream=createWriteStream(join(out,name+'.log'));child.stdout.pipe(stream);child.stderr.pipe(stream);
   child.on('error',error=>stream.write(error.name));children.push(child);streams.push(stream);return child;
 }
@@ -77,7 +77,8 @@ try {
     '-BankBuildProof',process.env.OBS_P161_BANK_BUILD_PROOF,'-OutboxDir',join(out,'outbox'),'-FlushWaitSec','5','-Keep'],process.cwd(),{INTENT_DISAMBIGUATION_STRATEGY:'USER'});
   const stdoutDecoder=new StringDecoder('utf8'),stderrDecoder=new StringDecoder('utf8');
   bank.stdout.on('data',chunk=>{bankLog+=stdoutDecoder.write(chunk)});bank.stderr.on('data',chunk=>{bankLog+=stderrDecoder.write(chunk)});
-  const exit=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(new Error('Native startup budget exceeded')),720000);bank.on('close',code=>{clearTimeout(timer);done(code)});bank.on('error',reject)});
+  const exit=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(new Error('Native startup budget exceeded')),720000);bank.on('exit',code=>{clearTimeout(timer);done(code)});bank.on('error',reject)});
+  await delay(300); // Allow the parent's final log chunk to drain; kept services need not close inherited handles.
   assert.equal(exit,0,'Native startup failed; inspect owned bank.log');
   const summaryMatch=bankLog.match(/(?:[A-Za-z]:[^\r\n]*[\\/])run-summary\.json/);
   assert.ok(summaryMatch,'Missing native launch summary');bankRunRoot=resolve(summaryMatch[0],'..');
