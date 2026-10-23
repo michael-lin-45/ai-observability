@@ -32,7 +32,7 @@ public final class BusinessResultProjectionValidator {
 
     private static final Set<String> TOP = Set.of("schema_version", "scope", "summary", "operations");
     private static final Set<String> OP = Set.of("operation_id", "tool_call_id", "attempt", "tool_name",
-            "outcome", "result_code", "code_source", "receipt_kind", "receipt", "confirmation_wait_ms");
+            "outcome", "result_code", "code_source", "receipt_kind", "receipt", "confirmation_wait_ms", "confirmation_decision");
     private static final Set<String> OUTCOMES = Set.of("COMPLETED", "FAILED", "CANCELLED");
     private static final Set<String> SUMMARY = Set.of("COMPLETED", "FAILED", "CANCELLED", "MIXED");
     private static final Set<String> CODE_SOURCES = Set.of("TOOL_STATUS", "TOOL_CODE",
@@ -72,6 +72,12 @@ public final class BusinessResultProjectionValidator {
             String resultCode = text(operation.get("result_code"), MAX_CODE, true);
             String codeSource = text(operation.get("code_source"), MAX_CODE, true);
             if (!CODE_SOURCES.contains(codeSource)) throw invalid();
+            if ("TOOL_STATUS".equals(codeSource)
+                    && (!"COMPLETED".equals(outcome) || !"COMPLETED".equals(resultCode))) throw invalid();
+            if (("TOOL_CODE".equals(codeSource) || "REMOTE_ERROR_CODE".equals(codeSource))
+                    && (!"FAILED".equals(outcome) || "0".equals(resultCode))) throw invalid();
+            if ("CONFIRMATION_STATUS".equals(codeSource)
+                    && (!"CANCELLED".equals(outcome) || !"CANCELLED".equals(resultCode))) throw invalid();
             int attempt = positiveInt(operation.get("attempt"));
             if (!identities.add(operationId + "\u0000" + attempt)) throw invalid();
 
@@ -84,11 +90,18 @@ public final class BusinessResultProjectionValidator {
             canonical.put("result_code", resultCode);
             canonical.put("code_source", codeSource);
 
+            if (operation.containsKey("confirmation_decision")) {
+                String decision = text(operation.get("confirmation_decision"), 32, true);
+                if (!Set.of("CONFIRMED", "CANCELLED").contains(decision)) throw invalid();
+                canonical.put("confirmation_decision", decision);
+            }
+
             if (operation.containsKey("confirmation_wait_ms")) {
                 long wait = nonNegativeLong(operation.get("confirmation_wait_ms"));
                 canonical.put("confirmation_wait_ms", wait);
             }
             String receiptKind = optionalText(operation.get("receipt_kind"), MAX_CODE);
+            if ("TOOL_STATUS".equals(codeSource) && receiptKind == null) throw invalid();
             if (receiptKind != null) {
                 if (!RECEIPT_KINDS.contains(receiptKind)) throw invalid();
                 if (!"COMPLETED".equals(outcome)) throw invalid();
@@ -143,6 +156,13 @@ public final class BusinessResultProjectionValidator {
         if (!(raw instanceof Map<?, ?> map)) throw invalid();
         Set<String> allowed = "DEMO_QUERY_RESULT".equals(kind) ? QUERY_RECEIPT : SIMULATION_RECEIPT;
         requireAllowed(map, allowed);
+        if (!map.containsKey("currency")) throw invalid();
+        if ("DEMO_QUERY_RESULT".equals(kind)) {
+            if (!map.containsKey("balance")) throw invalid();
+        } else if (!map.containsKey("amount")
+                || (!map.containsKey("transferId") && !map.containsKey("purchaseId"))) {
+            throw invalid();
+        }
         Map<String, Object> canonical = new LinkedHashMap<>();
         for (var entry : map.entrySet()) {
             String key = (String) entry.getKey();

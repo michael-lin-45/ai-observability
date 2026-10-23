@@ -4,6 +4,7 @@ import { on, openTraceDetail } from '../utils/nav';
 import { formatBeijingTime } from '../utils/time';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
+import SessionBusinessResult from './SessionBusinessResult';
 import { maskSensitiveText } from '../utils/observabilityView';
 
 /**
@@ -170,6 +171,7 @@ function SessionReplay() {
               {t.aiMessage && (
                 <div style={{ fontSize: 13 }}><b>AI：</b>{maskSensitiveText(t.aiMessage)}</div>
               )}
+              <SessionBusinessResult turn={t} />
             </div>
           ))}
 

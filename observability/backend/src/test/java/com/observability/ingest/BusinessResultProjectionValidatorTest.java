@@ -51,7 +51,8 @@ class BusinessResultProjectionValidatorTest {
         envelope.put("business_result_reason", "SIGNATURE_INVALID");
         envelope.put("business_result", Map.of(
             "schema_version", "1", "scope", "DEMO", "summary", "MIXED",
-            "operations", List.of(operation("op-1", "call-1", 1, "query_balance", null, null))));
+            "operations", List.of(operation("op-1", "call-1", 1, "query_balance",
+                "DEMO_QUERY_RESULT", Map.of("balance",0,"currency","CNY")))));
 
         BusinessResultProjectionValidator.validateEnvelope(envelope);
     }
@@ -132,7 +133,7 @@ class BusinessResultProjectionValidatorTest {
             op.put("attempt", 1);
             op.put("tool_name", "\u67e5\u8be2\u4f59\u989d".repeat(16));
             op.put("outcome", "COMPLETED");
-            op.put("result_code", "\u5b8c\u6210".repeat(32));
+            op.put("result_code", "COMPLETED");
             op.put("code_source", "TOOL_STATUS");
             op.put("receipt_kind", "DEMO_SIMULATION_RESULT");
             op.put("receipt", Map.of("amount", 1, "currency", "CNY", "transferId", longId));
@@ -148,11 +149,18 @@ class BusinessResultProjectionValidatorTest {
         for (String source : List.of("TOOL_STATUS", "TOOL_CODE", "REMOTE_ERROR_CODE", "CONFIRMATION_STATUS")) {
             Map<String, Object> operation = operation("op-" + source, "call-" + source, 1,
                 "query_balance", null, null);
-            operation.put("outcome", "FAILED");
+            String outcome = "TOOL_STATUS".equals(source) ? "COMPLETED"
+                : "CONFIRMATION_STATUS".equals(source) ? "CANCELLED" : "FAILED";
+            operation.put("outcome", outcome);
             operation.put("code_source", source);
-            operation.put("result_code", source + "_CODE");
+            operation.put("result_code", "TOOL_STATUS".equals(source) ? "COMPLETED"
+                : "CONFIRMATION_STATUS".equals(source) ? "CANCELLED" : source + "_CODE");
+            if ("TOOL_STATUS".equals(source)) {
+                operation.put("receipt_kind", "DEMO_QUERY_RESULT");
+                operation.put("receipt", Map.of("balance",0,"currency","CNY"));
+            }
             BusinessResultProjectionValidator.validate(Map.of(
-                "schema_version", "1", "scope", "DEMO", "summary", "FAILED",
+                "schema_version", "1", "scope", "DEMO", "summary", outcome,
                 "operations", List.of(operation)));
         }
     }
