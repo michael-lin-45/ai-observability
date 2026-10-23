@@ -122,6 +122,28 @@ class BusinessResultProjectionValidatorTest {
     }
 
     @Test
+    void refusesObjectAbove24KiB() {
+        String longId = "\u4f59\u989d".repeat(62);
+        List<Map<String, Object>> operations = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            Map<String, Object> op = new LinkedHashMap<>();
+            op.put("operation_id", longId + i);
+            op.put("tool_call_id", longId + i);
+            op.put("attempt", 1);
+            op.put("tool_name", "\u67e5\u8be2\u4f59\u989d".repeat(16));
+            op.put("outcome", "COMPLETED");
+            op.put("result_code", "\u5b8c\u6210".repeat(32));
+            op.put("code_source", "TOOL_STATUS");
+            op.put("receipt_kind", "DEMO_SIMULATION_RESULT");
+            op.put("receipt", Map.of("amount", 1, "currency", "CNY", "transferId", longId));
+            operations.add(op);
+        }
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED", "operations", operations)))
+            .hasMessage("BUSINESS_RESULT_TOO_LARGE");
+    }
+
+    @Test
     void acceptsAllApprovedBusinessCodeSources() {
         for (String source : List.of("TOOL_STATUS", "TOOL_CODE", "REMOTE_ERROR_CODE", "CONFIRMATION_STATUS")) {
             Map<String, Object> operation = operation("op-" + source, "call-" + source, 1,

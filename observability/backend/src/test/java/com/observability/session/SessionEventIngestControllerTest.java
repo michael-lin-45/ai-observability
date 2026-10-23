@@ -63,6 +63,19 @@ class SessionEventIngestControllerTest {
     }
 
     @Test
+    void conflictingEventReturnsHttp409() throws Exception {
+        when(ingestService.ingest(any())).thenReturn(new SessionEventIngestResult(
+                SessionEventIngestOutcome.EVENT_CONFLICT, "event-http", "EVENT_CONFLICT"));
+
+        mockMvc.perform(post("/api/v1/sessions/events")
+                        .header("Idempotency-Key", "mobile-ai-bank-agent:event-http")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(event())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SESSION_EVENT_CONFLICT"));
+    }
+
+    @Test
     void mismatchedIdempotencyKeyIsRejectedBeforeIngest() throws Exception {
         mockMvc.perform(post("/api/v1/sessions/events")
                         .header("Idempotency-Key", "wrong:event")
