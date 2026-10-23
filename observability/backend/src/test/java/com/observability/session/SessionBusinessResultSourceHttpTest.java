@@ -43,15 +43,15 @@ class SessionBusinessResultSourceHttpTest {
             createViewer(app,"vertical-viewer",true); createViewer(app,"vertical-denied",false);
             runSource(app);
             expected=new ArrayList<>(); json.readTree(Files.readString(evidence.resolve("source-events.json"))).forEach(expected::add);
-            assertThat(expected).hasSize(6);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(6L);
+            assertThat(expected).hasSize(7);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(7L);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sessions WHERE system_key='UNKNOWN'",Long.class)).isZero();
             assertApi(app,expected);
         }
         try(var app=start(url)) {
             assertApi(app,expected);
             var jdbc=app.getBean(JdbcTemplate.class);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(6L);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(7L);
             var client=HttpClient.newHttpClient();
             for(var event:expected) {
                 var response=client.send(HttpRequest.newBuilder(uri(app,"/api/v1/sessions/events"))
@@ -59,10 +59,10 @@ class SessionBusinessResultSourceHttpTest {
                     .POST(HttpRequest.BodyPublishers.ofString(event.toString())).build(),HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).isEqualTo(200);
             }
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(6L);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(7L);
         }
         Files.writeString(evidence.resolve("http-api-reconcile.json"),json.writeValueAsString(Map.of(
-            "nativeLlm",false,"sourceEvents",6,"factsAfterRestart",6,"authorizedApi",true,"deniedApi",true,"unknownIncrement",0)));
+            "nativeLlm",false,"sourceEvents",7,"factsAfterRestart",7,"authorizedApi",true,"deniedApi",true,"unknownIncrement",0)));
     }
     private ServletWebServerApplicationContext start(String url) {
         return (ServletWebServerApplicationContext)new SpringApplicationBuilder(ObservabilityBackendApplication.class)
