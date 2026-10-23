@@ -277,6 +277,10 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10 包C·CAR-11 升级案例核验（1024，零增量裁决）
+
+独立验收 worktree 对 agent-solution@origin/common tip `089822db3`（release_base `c2b801fac` 的 fast-forward 后代，间隔 947 提交）整目录重跑快照七闸门：130 文件、字节级双导出一致、版权 82/82、凭据/IP 扫描 0 命中，全过。**载体三 demo 子树源文件零增零删零改、pom 版本配对不变**——漂移无载体增量。裁决：release_base 维持不换版；阶段①编译回归由字节恒等蕴含。VENDOR.md §0 与 `tmp/test/jiuwen-car11-20261024/parity-report.json` 在案。CAR-11 原生腿（真模型档B回归）无可验证增量，随包E窗口终验即可。
+
 **EVT-10**（platform `007541c`）：`Evt10SpanOwnershipFiveRoundTest` 五轮真实公开 handler oracle——`tool.query_balance` Span 数=真实执行数（5）、`llm.LLM`=模型调用数（10），适配器 business-result/meter 双 rail 挂与不挂导出 Span 多重集全等（不重复产、不跨轮累积）；adapter 全量 92/0F/0E/1 门控。**剩余**：平台侧五轮投前/投后 scope/span delta 对账（需 owned 栈，包E 原生窗口）。
 
 ### 11.4 包B剩余边界
