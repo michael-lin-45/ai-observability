@@ -28,14 +28,15 @@ public final class BusinessResultProjectionValidator {
     public static final int MAX_CODE = 64;
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern NUMBER = Pattern.compile("-?[0-9]+(\\.[0-9]+)?");
+    private static final Pattern NUMBER = Pattern.compile("-?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
 
     private static final Set<String> TOP = Set.of("schema_version", "scope", "summary", "operations");
     private static final Set<String> OP = Set.of("operation_id", "tool_call_id", "attempt", "tool_name",
             "outcome", "result_code", "code_source", "receipt_kind", "receipt", "confirmation_wait_ms");
     private static final Set<String> OUTCOMES = Set.of("COMPLETED", "FAILED", "CANCELLED");
     private static final Set<String> SUMMARY = Set.of("COMPLETED", "FAILED", "CANCELLED", "MIXED");
-    private static final Set<String> CODE_SOURCES = Set.of("TOOL_STATUS", "DEMO");
+    private static final Set<String> CODE_SOURCES = Set.of("TOOL_STATUS", "TOOL_CODE",
+            "REMOTE_ERROR_CODE", "CONFIRMATION_STATUS");
     private static final Set<String> RECEIPT_KINDS = Set.of("DEMO_QUERY_RESULT", "DEMO_SIMULATION_RESULT");
     private static final Set<String> QUERY_RECEIPT = Set.of("balance", "currency");
     private static final Set<String> SIMULATION_RECEIPT = Set.of("amount", "currency", "transferId", "purchaseId");
@@ -165,6 +166,11 @@ public final class BusinessResultProjectionValidator {
         if (number instanceof Float f && !Float.isFinite(f)) throw invalid();
         String text = number.toString();
         if (!NUMBER.matcher(text).matches()) throw invalid();
+        try {
+            new java.math.BigDecimal(text);
+        } catch (NumberFormatException invalid) {
+            throw invalid();
+        }
         return number;
     }
 

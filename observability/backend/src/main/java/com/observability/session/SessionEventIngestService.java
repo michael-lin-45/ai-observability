@@ -374,7 +374,7 @@ public class SessionEventIngestService {
                 try {
                     com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(
                             request.safeProjection());
-                    if (objectMapper.writeValueAsBytes(request.safeProjection()).length
+                    if (objectMapper.writeValueAsBytes(request).length
                             > com.observability.ingest.BusinessResultProjectionValidator.MAX_EVENT_BYTES) {
                         return "EVENT_TOO_LARGE";
                     }

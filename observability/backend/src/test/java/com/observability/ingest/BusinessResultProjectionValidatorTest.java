@@ -122,6 +122,31 @@ class BusinessResultProjectionValidatorTest {
     }
 
     @Test
+    void acceptsAllApprovedBusinessCodeSources() {
+        for (String source : List.of("TOOL_STATUS", "TOOL_CODE", "REMOTE_ERROR_CODE", "CONFIRMATION_STATUS")) {
+            Map<String, Object> operation = operation("op-" + source, "call-" + source, 1,
+                "query_balance", null, null);
+            operation.put("outcome", "FAILED");
+            operation.put("code_source", source);
+            operation.put("result_code", source + "_CODE");
+            BusinessResultProjectionValidator.validate(Map.of(
+                "schema_version", "1", "scope", "DEMO", "summary", "FAILED",
+                "operations", List.of(operation)));
+        }
+    }
+
+    @Test
+    void acceptsFiniteScientificNotation() {
+        Map<String, Object> receipt = new LinkedHashMap<>();
+        receipt.put("balance", 1.0e3);
+        receipt.put("currency", "CNY");
+        BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(operation("op", "call", 1, "query_balance",
+                "DEMO_QUERY_RESULT", receipt))));
+    }
+
+    @Test
     void outerStateControlsObjectPresenceAndReason() {
         assertThatThrownBy(() -> BusinessResultProjectionValidator.validateEnvelope(Map.of(
             "business_result_state", "AVAILABLE")))

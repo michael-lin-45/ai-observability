@@ -40,8 +40,8 @@ final class SessionEnvelopeCanonicalizer {
         var normalized = new TreeMap<String, Object>();
         source.forEach((key, value) -> {
             if ("business_result".equals(key)) {
-                normalized.put(key,
-                        com.observability.ingest.BusinessResultProjectionValidator.validate(value));
+                normalized.put(key, normalize(
+                        com.observability.ingest.BusinessResultProjectionValidator.validate(value)));
             } else {
                 normalized.put(key, normalize(value));
             }

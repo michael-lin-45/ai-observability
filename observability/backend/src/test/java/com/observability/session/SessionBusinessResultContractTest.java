@@ -72,6 +72,43 @@ class SessionBusinessResultContractTest {
     }
 
     @Test
+    void toolFailurePersistsWithToolCodeAndNoSuccessReceipt() {
+        Map<String, Object> op = operation("op-fail", "call-fail", 1, "FAILED", 0);
+        op.put("code_source", "TOOL_CODE");
+        op.put("result_code", "TOOL_ERROR");
+        var result = ingest.ingest(completed("turn-tool-fail", "AVAILABLE", null,
+            object("FAILED", op)));
+        assertThat(result.outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(facts.findAll()).singleElement().satisfies(fact ->
+            assertThat(fact.getSafeProjectionJson()).contains("\"code_source\":\"TOOL_CODE\"")
+                .doesNotContain("receipt_kind"));
+    }
+
+    @Test
+    void remoteFailurePersistsWithRemoteErrorCode() {
+        Map<String, Object> op = operation("op-remote", "call-remote", 1, "FAILED", 0);
+        op.put("code_source", "REMOTE_ERROR_CODE");
+        op.put("result_code", "REMOTE_TIMEOUT");
+        var result = ingest.ingest(completed("turn-remote-fail", "AVAILABLE", null,
+            object("FAILED", op)));
+        assertThat(result.outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(facts.findAll()).singleElement().satisfies(fact ->
+            assertThat(fact.getSafeProjectionJson()).contains("REMOTE_ERROR_CODE"));
+    }
+
+    @Test
+    void confirmationCancellationPersistsWithConfirmationStatus() {
+        Map<String, Object> op = operation("op-cancel", "call-cancel", 1, "CANCELLED", 0);
+        op.put("code_source", "CONFIRMATION_STATUS");
+        op.put("result_code", "CANCELLED");
+        var result = ingest.ingest(completed("turn-cancel", "AVAILABLE", null,
+            object("CANCELLED", op)));
+        assertThat(result.outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(facts.findAll()).singleElement().satisfies(fact ->
+            assertThat(fact.getSafeProjectionJson()).contains("CONFIRMATION_STATUS"));
+    }
+
+    @Test
     void sameEventIdWithDifferentObjectIsConflictAndDoesNotRewriteTheFact() {
         var first = completed("turn-conflict", "AVAILABLE", null,
             object("COMPLETED", operation("op-1", "call-1", 1, "COMPLETED", 100)));
@@ -98,6 +135,17 @@ class SessionBusinessResultContractTest {
         assertThat(inbox.count()).isZero();
         assertThat(sessions.count()).isZero();
         assertThat(unknownSessions()).isZero();
+    }
+
+    @Test
+    void integerAndDecimalReceiptsNormalizeToTheSameCanonicalObject() {
+        var canonicalizer = new SessionEnvelopeCanonicalizer(new com.fasterxml.jackson.databind.ObjectMapper());
+        var integer = canonicalizer.incoming(completed("turn-norm", "AVAILABLE", null,
+            object("COMPLETED", operation("op-1", "call-1", 1, "COMPLETED", 100))));
+        var decimal = canonicalizer.incoming(completed("turn-norm", "AVAILABLE", null,
+            object("COMPLETED", operation("op-1", "call-1", 1, "COMPLETED", 100.0))));
+
+        assertThat(integer.projection()).isEqualTo(decimal.projection());
     }
 
     @Test
