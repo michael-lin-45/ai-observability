@@ -1,0 +1,67 @@
+{
+  "schema_version": "1",
+  "scenario_version": "2026-10-24.1",
+  "case": "FE-11",
+  "authority": {
+    "stack": "spring-8080",
+    "source": "scripts/wealth/db/init_db.py",
+    "persona": "沈砚",
+    "note": "Spring 种子库是账户/产品事实唯一来源；UI accounts.ts 是其只读展示镜像"
+  },
+  "accounts": [
+    {
+      "accountId": "ACC_SHEN_01",
+      "type": "DEBIT_CARD",
+      "label": "尾号****1234 储蓄卡",
+      "last4": "1234",
+      "balance": "85300.50",
+      "currency": "CNY",
+      "isDefault": true
+    },
+    {
+      "accountId": "ACC_SHEN_02",
+      "type": "WEALTH_ACCOUNT",
+      "label": "尾号****5678 理财户",
+      "last4": "5678",
+      "balance": "200000.00",
+      "currency": "CNY",
+      "isDefault": false
+    }
+  ],
+  "products_focus": [
+    {
+      "code": "JJ-HS300",
+      "name": "沪深300指数基金",
+      "risk": "R3",
+      "minAmount": 10
+    },
+    {
+      "code": "GZ-NHG",
+      "name": "国债逆回购",
+      "risk": "R1",
+      "minAmount": 1000
+    }
+  ],
+  "jiuwen_leg": {
+    "source": "closures/bank-result-consumer-1019/platform/demo/mobile-bank-jiuwen-java/upstream bank-demo-common BankTools.java（只读 upstream）",
+    "balance": {
+      "value": "12800.50",
+      "currency": "CNY",
+      "account_label": "当前账户"
+    },
+    "wealth_recommendations": [
+      {
+        "product": "稳盈90天",
+        "risk": "R2",
+        "annualRate": "2.8%"
+      },
+      {
+        "product": "进取180天",
+        "risk": "R3",
+        "annualRate": "3.6%"
+      }
+    ],
+    "divergence_policy": "FE-11 判据：无同值样本时报告差异，不改单边金额/产品迁就；对齐需 upstream 换版或独立场景裁决，不在本件伪造"
+  },
+  "canonical_sha256": "a812f0c3f759df0b09efdd7f755fa355ecf6ba74f8bd1075abdeed692bdf94f5"
+}
