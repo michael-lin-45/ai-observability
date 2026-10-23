@@ -277,6 +277,10 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10c 包D·Task 2/3 单一计划同构与两图真实工具落地（1024）
+
+platform 闭包线 `28387b4`+`a73855b`：不可变 WorkflowPlan（仅业务结构）+ 规范导出（键排序/数组保序/SHA-256 无 run 身份/canary 负控）+ 编译器（每 run 新 Core 实例；重复ID/未知边目标/环/并行join/陈旧快照五类拒绝）。余额图真实调用 BankTools.balance（12800.5 CNY）；理财图真实调用 recommend_wealth 且子图 bank.wealth.catalog.v1 真实执行（稳盈90天/R2/2.8%）；PLAN_NOT_SUPPORTED 显式拒绝。模块 12/12。Core 语义钉子已记 manifest（start 根字段发布/子图嵌套命名空间 ${inputs.x}/前缀取数）。Task 4（节点交接证据+运行身份）为下一入口；五案仍 NOT_RUN。
+
 ### 11.10b 包D·Task 1 workflow-bank 模块/网关合同落地（1024）
 
 platform 闭包线提交 `1795d23`（workflow-bank 模块，Boot 4 独立 18411 + stdlib 网关 18410）：固定服务端身份（mode=WORKFLOW_BANK_READ_ONLY、producer=mobile-bank-jiuwen-java-workflow、system_key 徽标与原 UI fetchRuntimeSystemKey 逐字对齐、闭包指纹配置化）；伪 mode/system/producer/runId 一律忽略；未登记 owner → 拒绝就绪且 chat 503（不发事件/图）；无原 DeepAgent 入口、干净关闭；网关纯透传不判身份、503 原样、不收命令行凭据。模块 `WorkflowBankRuntimeInfoTest` 4/4、网关合同 PASS（RED 抓两真实缺陷：绑定端口打印、测试上游接线）。Task 2（单一不可变计划同构编译执行/导出）为下一入口；五案仍 NOT_RUN。
