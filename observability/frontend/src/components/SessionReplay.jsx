@@ -5,6 +5,7 @@ import { formatBeijingTime } from '../utils/time';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
 import SessionBusinessResult from './SessionBusinessResult';
+import SessionPresentation from './SessionPresentation';
 import { maskSensitiveText } from '../utils/observabilityView';
 
 /**
@@ -172,6 +173,7 @@ function SessionReplay() {
                 <div style={{ fontSize: 13 }}><b>AI：</b>{maskSensitiveText(t.aiMessage)}</div>
               )}
               <SessionBusinessResult turn={t} />
+              <SessionPresentation turn={t} />
             </div>
           ))}
 

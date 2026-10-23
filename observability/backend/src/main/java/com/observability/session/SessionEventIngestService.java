@@ -71,6 +71,7 @@ public class SessionEventIngestService {
             "business_result",
             "business_result_state",
             "business_result_reason",
+            "presentation",
             "feedback_rating",
             "feedback_reason_code",
             "context_version",
@@ -366,6 +367,15 @@ public class SessionEventIngestService {
             if (!SAFE_PROJECTION_FIELDS.contains(entry.getKey())
                     && !(isInputSchema(request) && "outcome_reason".equals(entry.getKey()))) {
                 return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+            }
+            if ("presentation".equals(entry.getKey())) {
+                if (!isInputSchema(request)) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+                try {
+                    TurnPresentationValidator.validate(entry.getValue());
+                } catch (IllegalArgumentException invalid) {
+                    return invalid.getMessage();
+                }
+                continue;
             }
             if ("business_result".equals(entry.getKey())
                     || "business_result_state".equals(entry.getKey())

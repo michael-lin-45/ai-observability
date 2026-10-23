@@ -3,6 +3,7 @@ import ChatBubble from './ChatBubble';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
 import SessionBusinessResult from './SessionBusinessResult';
+import SessionPresentation from './SessionPresentation';
 import EvidenceValue from './EvidenceValue';
 import { submitSatisfaction } from '../api/client';
 import { maskSensitiveText } from '../utils/observabilityView';
@@ -318,6 +319,7 @@ function SessionDetailModal({
                 {/* Turn Body */}
                 <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <SessionBusinessResult turn={turn} />
+                  <SessionPresentation turn={turn} />
                   {turn.traceId && (
                     <div
                       style={{

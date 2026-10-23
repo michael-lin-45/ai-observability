@@ -42,6 +42,8 @@ final class SessionEnvelopeCanonicalizer {
             if ("business_result".equals(key)) {
                 normalized.put(key, normalize(
                         com.observability.ingest.BusinessResultProjectionValidator.validate(value)));
+            } else if ("presentation".equals(key)) {
+                normalized.put(key, normalize(TurnPresentationValidator.validate(value)));
             } else {
                 normalized.put(key, normalize(value));
             }

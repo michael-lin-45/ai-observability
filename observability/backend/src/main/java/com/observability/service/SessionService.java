@@ -364,6 +364,7 @@ public class SessionService {
             Map<String, Object> view = toTurnVO(turn);
             if (reasons.containsKey(turn.getTurnId())) view.put("outcomeReason", reasons.get(turn.getTurnId()));
             view.putAll(businessResultView(businessFacts.get(turn.getTurnId()), session.getSystemKey()));
+            view.put("presentation", presentationView(businessFacts.get(turn.getTurnId())));
             turnVOs.add(view);
         }
         detail.put("turns", turnVOs);
@@ -423,6 +424,17 @@ public class SessionService {
             view.put("businessResult", null);
         }
         return view;
+    }
+
+    /** Governed presentation passthrough; invalid persisted objects degrade to null, never throw. */
+    private Object presentationView(com.observability.session.SessionFactEvent fact) {
+        if (fact == null || !"1.1".equals(fact.getSchemaVersion())) return null;
+        try {
+            Object raw = readProjection(fact.getSafeProjectionJson()).get("presentation");
+            return raw == null ? null : com.observability.session.TurnPresentationValidator.validate(raw);
+        } catch (IllegalArgumentException invalidPersistedObject) {
+            return null;
+        }
     }
 
     private List<Map<String, Object>> contextChain(List<com.observability.session.SessionFactEvent> sessionFacts) {

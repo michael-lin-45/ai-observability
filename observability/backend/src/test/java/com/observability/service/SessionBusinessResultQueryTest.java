@@ -79,6 +79,22 @@ class SessionBusinessResultQueryTest {
         assertThat(result.toString()).doesNotContain("private-raw-answer");
     }
 
+    @Test void governedPresentationPassesThroughAndInvalidPersistedObjectsDegradeToNull() throws Exception {
+        setup("1.1", Map.of("business_result_state", "AVAILABLE",
+                "presentation", Map.of("schema_version", "1", "capture_state", "CAPTURED",
+                        "segments", List.of(Map.of("kind", "THINK", "offset_ms", 40, "summary", "已收到独立思考事件"),
+                                Map.of("kind", "BODY", "offset_ms", 150)),
+                        "truncated", false)));
+        var turn = firstTurn();
+        assertThat(turn.get("presentation")).isInstanceOf(Map.class);
+        assertThat(turn.get("presentation").toString()).contains("THINK").doesNotContain("reasoning");
+
+        setup("1.1", Map.of("business_result_state", "AVAILABLE",
+                "presentation", Map.of("schema_version", "1", "capture_state", "CAPTURED",
+                        "segments", List.of(Map.of("kind", "BODY", "offset_ms", 0, "leak", "x")), "truncated", false)));
+        assertThat(firstTurn().get("presentation")).isNull();
+    }
+
     @Test void unauthorizedCompositeIdentityDoesNotReturnAnotherProducersBusinessResults() {
         var resolution = service.resolveSessionForRead("shared-sid", "bank-a", "owner-a",
                 new com.observability.security.SystemQueryScope(null, Set.of("bank-b")));

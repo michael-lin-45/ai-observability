@@ -157,6 +157,37 @@ export function normalizeBusinessResult(turn = {}) {
   return { ...empty, businessResult: { schemaVersion: '1', scope: raw.scope, summary: raw.summary, operations } };
 }
 
+/** Governed presentation projection; anything off-contract degrades to null, never THINK-from-body. */
+export function normalizePresentation(turn = {}) {
+  const raw = turn?.presentation;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.schema_version !== '1' || raw.capture_state !== 'CAPTURED') return null;
+  if (!Array.isArray(raw.segments) || raw.segments.length < 1 || raw.segments.length > 32) return null;
+  if (typeof raw.truncated !== 'boolean') return null;
+  const segments = [];
+  for (const row of raw.segments) {
+    if (!row || typeof row !== 'object') return null;
+    if (!['THINK', 'BODY'].includes(row.kind)) return null;
+    if (!Number.isInteger(row.offset_ms) || row.offset_ms < 0) return null;
+    const segment = { kind: row.kind, offsetMs: row.offset_ms };
+    if (row.summary != null) {
+      if (row.kind !== 'THINK' || row.summary !== '已收到独立思考事件') return null;
+      segment.summary = row.summary;
+    }
+    segments.push(segment);
+  }
+  const value = { captureState: 'CAPTURED', segments, truncated: raw.truncated };
+  if (raw.first_body_ms != null) {
+    if (!Number.isInteger(raw.first_body_ms) || raw.first_body_ms < 0) return null;
+    value.firstBodyMs = raw.first_body_ms;
+  }
+  if (raw.think_events != null) {
+    if (!raw.truncated || !Number.isInteger(raw.think_events) || raw.think_events < 0) return null;
+    value.thinkEvents = raw.think_events;
+  }
+  return value;
+}
+
 export function normalizeSessionDetail(payload) {
   if (!payload) return null;
   const rawTurns = Array.isArray(payload.turns) && payload.turns.length > 0
