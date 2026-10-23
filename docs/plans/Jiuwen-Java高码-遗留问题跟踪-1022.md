@@ -273,6 +273,12 @@ solution `1e576606a` + platform `aac09cd`：`TurnPresentationCapture`（server-o
 
 platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1.` 固定前缀 + base64url 载荷段 HMAC-SHA256、有界 TTL、逐次 nonce，仅在服务端真实产卡时签发）与平台 `BoundInteractionService`/`BoundBusinessEventController` 闭环：严格重复键 JSON/闭合字段/整数时间±30s/仅 shown/clicked 映射既有卡片事件类型；稳定 eventId=SHA-256(nonce+action)，重放同回执、同 ID 异内容 409（真 H2 唯一约束）；`business_events` 增可空 `system_key`/`producer` + 复合索引（旧行不自动认领）；端点默认关（`observability.bound-interaction.enabled`，密钥 base64 来自配置/密码库），启用期间 permitAll+CSRF 豁免。`BoundInteractionContractTest` 5/5、`TrustedInteractionIssuerTest` 2/2、受影响面 49/49、adapter 91/0F/0E/1 门控。**未完成**：手机 UI 真实点击/gateway 转发接线、漏斗查询按授权 system/producer 过滤腿（§5.3）、迁移回退演练、SCT-14 原生腿——均留后续/包E。
 
+### 11.9 包C·FE-11 与 EVT-10 确定性腿落地（1024）
+
+**FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
+
+**EVT-10**（platform `007541c`）：`Evt10SpanOwnershipFiveRoundTest` 五轮真实公开 handler oracle——`tool.query_balance` Span 数=真实执行数（5）、`llm.LLM`=模型调用数（10），适配器 business-result/meter 双 rail 挂与不挂导出 Span 多重集全等（不重复产、不跨轮累积）；adapter 全量 92/0F/0E/1 门控。**剩余**：平台侧五轮投前/投后 scope/span delta 对账（需 owned 栈，包E 原生窗口）。
+
 ### 11.4 包B剩余边界
 
 原生手机 UI 五态、真实模型、传输停用失败（SCT-04 原生腿）、跨输入确认恢复、hosted OTel-off 组合、`SEC-03` 旧路径正控回归、8080 双栈（FE-11 属包C）均未在本批覆盖；六 SUT 仍需按最终源码重建后才可冻结（1023 审计 6/6 DIFF 依旧）。
