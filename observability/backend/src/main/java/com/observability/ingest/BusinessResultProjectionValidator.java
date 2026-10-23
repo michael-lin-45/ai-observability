@@ -1,30 +1,44 @@
 package com.observability.ingest;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * Canonical receiver-side validator for the nested business_result projection.
+ * Receiver-side validator for the approved 79 §7.1 wire contract.
  *
- * <p>It mirrors the runtime projection contract: AVAILABLE requires a scope and at
- * least one operation with a codeSource; WAITING_SOURCE requires a controlled reason
- * and no operations. Unknown fields, oversize values and excessive depth are refused
- * instead of being dropped or turned into WAITING_SOURCE.</p>
+ * <p>Wire shape: schema_version=1, snake_case operation fields, outer
+ * business_result_state/business_result_reason scalars. Limits: 16 attempts,
+ * 24KiB object, 64KiB event, ids <=128, code/tool_name <=64. Receipts are a
+ * closed whitelist per receipt_kind and every number is finite.</p>
  */
 public final class BusinessResultProjectionValidator {
 
-    public static final int MAX_OPERATIONS = 20;
-    public static final int MAX_DEPTH = 4;
-    public static final int MAX_STRING = 512;
-    public static final int MAX_RECEIPT_NODES = 256;
+    public static final int MAX_OPERATIONS = 16;
+    public static final int MAX_OBJECT_BYTES = 24 * 1024;
+    public static final int MAX_EVENT_BYTES = 64 * 1024;
+    public static final int MAX_ID = 128;
+    public static final int MAX_CODE = 64;
 
-    private static final Set<String> TOP = Set.of("scope", "summary", "state", "reason", "operations");
-    private static final Set<String> OPERATION = Set.of("operationId", "toolCallId", "toolName",
-            "attempt", "outcome", "resultCode", "codeSource", "confirmationDecision",
-            "confirmationWaitMs", "receiptKind", "receipt");
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Pattern NUMBER = Pattern.compile("-?[0-9]+(\\.[0-9]+)?");
+
+    private static final Set<String> TOP = Set.of("schema_version", "scope", "summary", "operations");
+    private static final Set<String> OP = Set.of("operation_id", "tool_call_id", "attempt", "tool_name",
+            "outcome", "result_code", "code_source", "receipt_kind", "receipt", "confirmation_wait_ms");
+    private static final Set<String> OUTCOMES = Set.of("COMPLETED", "FAILED", "CANCELLED");
+    private static final Set<String> SUMMARY = Set.of("COMPLETED", "FAILED", "CANCELLED", "MIXED");
+    private static final Set<String> CODE_SOURCES = Set.of("TOOL_STATUS", "DEMO");
+    private static final Set<String> RECEIPT_KINDS = Set.of("DEMO_QUERY_RESULT", "DEMO_SIMULATION_RESULT");
+    private static final Set<String> QUERY_RECEIPT = Set.of("balance", "currency");
+    private static final Set<String> SIMULATION_RECEIPT = Set.of("amount", "currency", "transferId", "purchaseId");
     private static final Set<String> STATES = Set.of("AVAILABLE", "WAITING_SOURCE");
     private static final Set<String> REASONS = Set.of("NO_EXTENSION", "SIGNATURE_INVALID",
             "BINDING_INVALID", "UNSUPPORTED_VERSION", "INVALID_EXTENSION");
@@ -32,81 +46,152 @@ public final class BusinessResultProjectionValidator {
     private BusinessResultProjectionValidator() {
     }
 
-    /** @return a canonical copy; throws IllegalArgumentException with a controlled code */
+    /** @return canonical object; throws IllegalArgumentException with a controlled code */
     public static Map<String, Object> validate(Object raw) {
         if (!(raw instanceof Map<?, ?> map)) throw invalid();
+        if (!"1".equals(map.get("schema_version"))) throw invalid();
         requireAllowed(map, TOP);
-        String state = text(map.get("state"), true);
-        if (!STATES.contains(state)) throw invalid();
-        String scope = optionalText(map.get("scope"));
-        String summary = optionalText(map.get("summary"));
-        String reason = optionalText(map.get("reason"));
-        List<Map<String, Object>> operations = operations(map.get("operations"));
-        if ("WAITING_SOURCE".equals(state)) {
-            if (reason == null || !REASONS.contains(reason)) throw invalid();
-            if (!operations.isEmpty()) throw invalid();
-        } else {
-            if (reason != null || scope == null || operations.isEmpty()) throw invalid();
-            for (Map<String, Object> operation : operations) {
-                if (optionalText(operation.get("codeSource")) == null) throw invalid();
+        String scope = text(map.get("scope"), MAX_CODE, true);
+        if (!"DEMO".equals(scope) && !"LIVE".equals(scope)) throw invalid();
+        String summary = text(map.get("summary"), MAX_CODE, true);
+        if (!SUMMARY.contains(summary)) throw invalid();
+        if (!(map.get("operations") instanceof List<?> list)) throw invalid();
+        if (list.isEmpty() || list.size() > MAX_OPERATIONS) throw tooLarge();
+
+        Set<String> identities = new HashSet<>();
+        List<Map<String, Object>> operations = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> operation)) throw invalid();
+            requireAllowed(operation, OP);
+            String operationId = text(operation.get("operation_id"), MAX_ID, true);
+            String toolCallId = text(operation.get("tool_call_id"), MAX_ID, true);
+            String toolName = text(operation.get("tool_name"), MAX_CODE, true);
+            String outcome = text(operation.get("outcome"), MAX_CODE, true);
+            if (!OUTCOMES.contains(outcome)) throw invalid();
+            String resultCode = text(operation.get("result_code"), MAX_CODE, true);
+            String codeSource = text(operation.get("code_source"), MAX_CODE, true);
+            if (!CODE_SOURCES.contains(codeSource)) throw invalid();
+            int attempt = positiveInt(operation.get("attempt"));
+            if (!identities.add(operationId + "\u0000" + attempt)) throw invalid();
+
+            Map<String, Object> canonical = new LinkedHashMap<>();
+            canonical.put("operation_id", operationId);
+            canonical.put("tool_call_id", toolCallId);
+            canonical.put("attempt", attempt);
+            canonical.put("tool_name", toolName);
+            canonical.put("outcome", outcome);
+            canonical.put("result_code", resultCode);
+            canonical.put("code_source", codeSource);
+
+            if (operation.containsKey("confirmation_wait_ms")) {
+                long wait = nonNegativeLong(operation.get("confirmation_wait_ms"));
+                canonical.put("confirmation_wait_ms", wait);
             }
+            String receiptKind = optionalText(operation.get("receipt_kind"), MAX_CODE);
+            if (receiptKind != null) {
+                if (!RECEIPT_KINDS.contains(receiptKind)) throw invalid();
+                if (!"COMPLETED".equals(outcome)) throw invalid();
+                canonical.put("receipt_kind", receiptKind);
+                canonical.put("receipt", receipt(receiptKind, operation.get("receipt")));
+            } else if (operation.containsKey("receipt")) {
+                throw invalid();
+            }
+            operations.add(canonical);
         }
+
         Map<String, Object> canonical = new LinkedHashMap<>();
-        canonical.put("state", state);
-        if (scope != null) canonical.put("scope", scope);
-        if (summary != null) canonical.put("summary", summary);
-        if (reason != null) canonical.put("reason", reason);
+        canonical.put("schema_version", "1");
+        canonical.put("scope", scope);
+        canonical.put("summary", summary);
         canonical.put("operations", operations);
+        try {
+            if (JSON.writeValueAsString(canonical).getBytes(StandardCharsets.UTF_8).length > MAX_OBJECT_BYTES) {
+                throw tooLarge();
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw invalid();
+        }
         return canonical;
     }
 
-    private static List<Map<String, Object>> operations(Object raw) {
-        if (!(raw instanceof List<?> list)) throw invalid();
-        if (list.size() > MAX_OPERATIONS) throw new IllegalArgumentException("BUSINESS_RESULT_TOO_LARGE");
-        List<Map<String, Object>> operations = new ArrayList<>();
-        for (Object item : list) {
-            if (!(item instanceof Map<?, ?> map)) throw invalid();
-            requireAllowed(map, OPERATION);
-            Map<String, Object> operation = new LinkedHashMap<>();
-            for (String key : OPERATION) {
-                if (!map.containsKey(key)) continue;
-                Object value = map.get(key);
-                if ("receipt".equals(key)) {
-                    operation.put(key, receipt(value, 1, new int[] {0}));
-                } else if ("attempt".equals(key) || "confirmationWaitMs".equals(key)) {
-                    if (!(value instanceof Number number)) throw invalid();
-                    operation.put(key, number);
-                } else {
-                    operation.put(key, text(value, false));
-                }
-            }
-            operations.add(operation);
+    /** Validate the outer scalars; returns the object canonical copy or null for WAITING_SOURCE. */
+    public static Map<String, Object> validateEnvelope(Map<String, Object> projection) {
+        Object stateRaw = projection.get("business_result_state");
+        Object reasonRaw = projection.get("business_result_reason");
+        Object object = projection.get("business_result");
+        if (stateRaw == null) {
+            if (reasonRaw != null || object != null) throw invalid();
+            return null;
         }
-        return operations;
+        String state = text(stateRaw, MAX_CODE, true);
+        if (!STATES.contains(state)) throw invalid();
+        if ("AVAILABLE".equals(state)) {
+            if (object == null) throw invalid();
+            if (reasonRaw != null) throw invalid();
+            return validate(object);
+        }
+        String reason = text(reasonRaw, MAX_CODE, true);
+        if (!REASONS.contains(reason)) throw invalid();
+        if (object == null) return null;
+        // Partial verified results are allowed; they must still satisfy the object contract.
+        validate(object);
+        return null;
     }
 
-    private static Object receipt(Object raw, int depth, int[] nodes) {
-        if (depth > MAX_DEPTH) throw new IllegalArgumentException("BUSINESS_RESULT_TOO_LARGE");
-        if (++nodes[0] > MAX_RECEIPT_NODES) throw new IllegalArgumentException("BUSINESS_RESULT_TOO_LARGE");
-        if (raw instanceof String string) {
-            if (string.length() > MAX_STRING) throw new IllegalArgumentException("BUSINESS_RESULT_TOO_LARGE");
-            return string;
-        }
-        if (raw instanceof Number || raw instanceof Boolean) return raw;
-        if (raw instanceof List<?> list) {
-            List<Object> values = new ArrayList<>();
-            for (Object item : list) values.add(receipt(item, depth + 1, nodes));
-            return values;
-        }
-        if (raw instanceof Map<?, ?> map) {
-            Map<String, Object> values = new LinkedHashMap<>();
-            for (var entry : map.entrySet()) {
-                String key = text(entry.getKey(), true);
-                values.put(key, receipt(entry.getValue(), depth + 1, nodes));
+    private static Map<String, Object> receipt(String kind, Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) throw invalid();
+        Set<String> allowed = "DEMO_QUERY_RESULT".equals(kind) ? QUERY_RECEIPT : SIMULATION_RECEIPT;
+        requireAllowed(map, allowed);
+        Map<String, Object> canonical = new LinkedHashMap<>();
+        for (var entry : map.entrySet()) {
+            String key = (String) entry.getKey();
+            Object value = entry.getValue();
+            if ("currency".equals(key)) {
+                String currency = text(value, 8, true);
+                if (!"CNY".equals(currency)) throw invalid();
+                canonical.put(key, currency);
+            } else if ("transferId".equals(key) || "purchaseId".equals(key)) {
+                canonical.put(key, text(value, MAX_ID, true));
+            } else {
+                canonical.put(key, finite(value));
             }
-            return values;
         }
-        throw invalid();
+        return canonical;
+    }
+
+    private static Object finite(Object value) {
+        if (!(value instanceof Number number)) throw invalid();
+        if (number instanceof Double d && !Double.isFinite(d)) throw invalid();
+        if (number instanceof Float f && !Float.isFinite(f)) throw invalid();
+        String text = number.toString();
+        if (!NUMBER.matcher(text).matches()) throw invalid();
+        return number;
+    }
+
+    private static int positiveInt(Object value) {
+        if (!(value instanceof Number number)) throw invalid();
+        if (number instanceof Double d && (!Double.isFinite(d) || d != Math.rint(d))) throw invalid();
+        if (number instanceof Float f && (!Float.isFinite(f) || f != Math.rint(f))) throw invalid();
+        long parsed;
+        try {
+            parsed = Long.parseLong(number.toString());
+        } catch (NumberFormatException failure) {
+            throw invalid();
+        }
+        if (parsed < 1 || parsed > Integer.MAX_VALUE) throw invalid();
+        return (int) parsed;
+    }
+
+    private static long nonNegativeLong(Object value) {
+        if (!(value instanceof Number number)) throw invalid();
+        long parsed;
+        try {
+            parsed = Long.parseLong(number.toString());
+        } catch (NumberFormatException failure) {
+            throw invalid();
+        }
+        if (parsed < 0) throw invalid();
+        return parsed;
     }
 
     private static void requireAllowed(Map<?, ?> map, Set<String> allowed) {
@@ -115,22 +200,25 @@ public final class BusinessResultProjectionValidator {
         }
     }
 
-    private static String text(Object value, boolean required) {
+    private static String text(Object value, int max, boolean required) {
         if (value == null) {
             if (required) throw invalid();
             return null;
         }
-        if (!(value instanceof String text) || text.isBlank() || text.length() > MAX_STRING) throw invalid();
+        if (!(value instanceof String text) || text.isBlank() || text.length() > max) throw invalid();
         return text;
     }
 
-    private static String optionalText(Object value) {
+    private static String optionalText(Object value, int max) {
         if (value == null) return null;
-        if (!(value instanceof String text) || text.length() > MAX_STRING) throw invalid();
-        return text;
+        return text(value, max, true);
     }
 
     private static IllegalArgumentException invalid() {
         return new IllegalArgumentException("BUSINESS_RESULT_INVALID");
+    }
+
+    private static IllegalArgumentException tooLarge() {
+        return new IllegalArgumentException("BUSINESS_RESULT_TOO_LARGE");
     }
 }

@@ -2,6 +2,7 @@ package com.observability.session;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -37,9 +38,32 @@ final class SessionEnvelopeCanonicalizer {
 
     private static Map<String, Object> projection(Map<String, Object> source) {
         var normalized = new TreeMap<String, Object>();
-        source.forEach((key, value) -> normalized.put(key,
-                value instanceof Number number ? new BigDecimal(number.toString()).stripTrailingZeros() : value));
+        source.forEach((key, value) -> {
+            if ("business_result".equals(key)) {
+                normalized.put(key,
+                        com.observability.ingest.BusinessResultProjectionValidator.validate(value));
+            } else {
+                normalized.put(key, normalize(value));
+            }
+        });
         return normalized;
+    }
+
+    private static Object normalize(Object value) {
+        if (value instanceof Number number) {
+            return new BigDecimal(number.toString()).stripTrailingZeros();
+        }
+        if (value instanceof Map<?, ?> map) {
+            var normalized = new TreeMap<String, Object>();
+            map.forEach((key, nested) -> normalized.put(String.valueOf(key), normalize(nested)));
+            return normalized;
+        }
+        if (value instanceof List<?> list) {
+            var normalized = new java.util.ArrayList<Object>();
+            for (Object item : list) normalized.add(normalize(item));
+            return normalized;
+        }
+        return value;
     }
 
     private static Instant timestamp(Instant value) {

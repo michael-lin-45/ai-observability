@@ -69,6 +69,8 @@ public class SessionEventIngestService {
             "user_id_token",
             "business_result_code",
             "business_result",
+            "business_result_state",
+            "business_result_reason",
             "feedback_rating",
             "feedback_reason_code",
             "context_version",
@@ -365,12 +367,21 @@ public class SessionEventIngestService {
                     && !(isInputSchema(request) && "outcome_reason".equals(entry.getKey()))) {
                 return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
             }
-            if ("business_result".equals(entry.getKey())) {
+            if ("business_result".equals(entry.getKey())
+                    || "business_result_state".equals(entry.getKey())
+                    || "business_result_reason".equals(entry.getKey())) {
                 if (!isInputSchema(request)) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
                 try {
-                    com.observability.ingest.BusinessResultProjectionValidator.validate(entry.getValue());
+                    com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(
+                            request.safeProjection());
+                    if (objectMapper.writeValueAsBytes(request.safeProjection()).length
+                            > com.observability.ingest.BusinessResultProjectionValidator.MAX_EVENT_BYTES) {
+                        return "EVENT_TOO_LARGE";
+                    }
                 } catch (IllegalArgumentException invalid) {
                     return invalid.getMessage();
+                } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                    return "SAFE_PROJECTION_VALUE_INVALID";
                 }
                 continue;
             }

@@ -13,72 +13,141 @@ import org.junit.jupiter.api.Test;
 class BusinessResultProjectionValidatorTest {
 
     @Test
-    void acceptsAvailableWithCodeSourceAndKeepsNestedReceipt() {
-        Map<String, Object> projection = BusinessResultProjectionValidator.validate(Map.of(
-            "scope", "DEMO", "summary", "balance",
-            "state", "AVAILABLE",
-            "operations", List.of(Map.of(
-                "operationId", "op-1", "toolCallId", "call-1", "toolName", "query_balance",
-                "attempt", 1, "outcome", "COMPLETED", "codeSource", "TOOL_STATUS",
-                "receiptKind", "DEMO_QUERY_RESULT",
-                "receipt", Map.of("balance", 100, "currency", "CNY")))));
+    void acceptsTheApprovedWireSample() {
+        Map<String, Object> projection = BusinessResultProjectionValidator.validateEnvelope(Map.of(
+            "business_result_state", "AVAILABLE",
+            "business_result", Map.of(
+                "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+                "operations", List.of(operation("op-1", "call-1", 1, "query_balance",
+                    "DEMO_QUERY_RESULT", Map.of("balance", 12800.5, "currency", "CNY"))))));
 
-        assertThat(projection).containsEntry("state", "AVAILABLE").containsEntry("scope", "DEMO");
+        assertThat(projection).containsEntry("schema_version", "1").containsEntry("scope", "DEMO");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> operations = (List<Map<String, Object>>) projection.get("operations");
         assertThat(operations).hasSize(1);
-        assertThat(operations.get(0)).containsEntry("codeSource", "TOOL_STATUS");
-        assertThat(operations.get(0).get("receipt")).isInstanceOf(Map.class);
+        assertThat(operations.get(0)).containsEntry("operation_id", "op-1")
+            .containsEntry("tool_call_id", "call-1").containsEntry("attempt", 1)
+            .containsEntry("code_source", "TOOL_STATUS");
     }
 
     @Test
-    void acceptsWaitingSourceOnlyWithControlledReasonAndNoOperations() {
-        assertThat(BusinessResultProjectionValidator.validate(Map.of(
-            "state", "WAITING_SOURCE", "reason", "SIGNATURE_INVALID", "operations", List.of())))
-            .containsEntry("reason", "SIGNATURE_INVALID");
+    void rejectsCamelCaseAndObjectLevelState() {
         assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
-            "state", "WAITING_SOURCE", "reason", "whatever", "operations", List.of())))
+            "schema_version", "1", "scope", "DEMO", "state", "AVAILABLE", "summary", "COMPLETED",
+            "operations", List.of(Map.of("operationId", "op-1", "codeSource", "TOOL_STATUS")))))
             .hasMessage("BUSINESS_RESULT_INVALID");
         assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
-            "state", "WAITING_SOURCE", "reason", "NO_EXTENSION",
-            "operations", List.of(Map.of("operationId", "op", "codeSource", "TOOL_STATUS")))))
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(Map.of("operation_id", "op-1", "tool_call_id", "c",
+                "attempt", 1, "tool_name", "query_balance", "outcome", "COMPLETED",
+                "result_code", "COMPLETED", "code_source", "TOOL_STATUS", "receiptKind", "x")))))
             .hasMessage("BUSINESS_RESULT_INVALID");
     }
 
     @Test
-    void refusesUnknownFieldsMissingSourceAndOversize() {
+    void acceptsVerifiedPartialResultsUnderWaitingSource() {
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("business_result_state", "WAITING_SOURCE");
+        envelope.put("business_result_reason", "SIGNATURE_INVALID");
+        envelope.put("business_result", Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "MIXED",
+            "operations", List.of(operation("op-1", "call-1", 1, "query_balance", null, null))));
+
+        BusinessResultProjectionValidator.validateEnvelope(envelope);
+    }
+
+    @Test
+    void refusesIncompleteIdentityNegativeOrFractionalAttemptAndDuplicatePair() {
         assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
-            "state", "AVAILABLE", "scope", "DEMO", "rawBody", "secret",
-            "operations", List.of(Map.of("operationId", "op", "codeSource", "TOOL_STATUS")))))
-            .hasMessage("BUSINESS_RESULT_INVALID");
-        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
-            "state", "AVAILABLE", "scope", "DEMO",
-            "operations", List.of(Map.of("operationId", "op")))))
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(Map.of("operation_id", "op", "code_source", "TOOL_STATUS")))))
             .hasMessage("BUSINESS_RESULT_INVALID");
 
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(operation("op", "call", -1, "query_balance", null, null)))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(operation("op", "call", 1.5, "query_balance", null, null)))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(
+                operation("op", "call", 1, "query_balance", null, null),
+                operation("op", "call", 1, "query_balance", null, null)))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+    }
+
+    @Test
+    void refusesUnapprovedReceiptFieldsAndNonFiniteNumbers() {
+        Map<String, Object> receipt = new LinkedHashMap<>();
+        receipt.put("balance", 1);
+        receipt.put("currency", "CNY");
+        receipt.put("account", "13800138000");
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(operation("op", "call", 1, "query_balance",
+                "DEMO_QUERY_RESULT", receipt)))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+
+        Map<String, Object> nan = new LinkedHashMap<>();
+        nan.put("balance", Double.NaN);
+        nan.put("currency", "CNY");
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(operation("op", "call", 1, "query_balance",
+                "DEMO_QUERY_RESULT", nan)))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+    }
+
+    @Test
+    void refusesSeventeenOperationsAndOversizeObjectOrEvent() {
         List<Map<String, Object>> many = new ArrayList<>();
-        for (int i = 0; i < 21; i++) {
-            many.add(Map.of("operationId", "op-" + i, "codeSource", "TOOL_STATUS"));
-        }
+        for (int i = 0; i < 17; i++) many.add(operation("op-" + i, "call-" + i, 1, "query_balance", null, null));
         assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
-            "state", "AVAILABLE", "scope", "DEMO", "operations", many)))
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED", "operations", many)))
             .hasMessage("BUSINESS_RESULT_TOO_LARGE");
+
+        Map<String, Object> hugeReceipt = new LinkedHashMap<>();
+        hugeReceipt.put("balance", 1);
+        hugeReceipt.put("currency", "CNY");
+        hugeReceipt.put("transferId", "x".repeat(22 * 1024));
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(operation("op", "call", 1, "query_balance",
+                "DEMO_QUERY_RESULT", hugeReceipt)))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
     }
 
     @Test
-    void refusesDeepOrOversizeReceipt() {
-        Map<String, Object> deep = Map.of("level", Map.of("level", Map.of("level",
-            Map.of("level", Map.of("level", "x")))));
-        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
-            "state", "AVAILABLE", "scope", "DEMO",
-            "operations", List.of(Map.of("operationId", "op", "codeSource", "TOOL_STATUS", "receipt", deep)))))
-            .hasMessage("BUSINESS_RESULT_TOO_LARGE");
+    void outerStateControlsObjectPresenceAndReason() {
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validateEnvelope(Map.of(
+            "business_result_state", "AVAILABLE")))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validateEnvelope(Map.of(
+            "business_result_state", "WAITING_SOURCE", "business_result_reason", "whatever")))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validateEnvelope(Map.of(
+            "business_result", Map.of("schema_version", "1"))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
+    }
 
-        String huge = "x".repeat(513);
-        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
-            "state", "AVAILABLE", "scope", "DEMO",
-            "operations", List.of(Map.of("operationId", "op", "codeSource", "TOOL_STATUS",
-                "receipt", Map.of("text", huge))))))
-            .hasMessage("BUSINESS_RESULT_TOO_LARGE");
+    private static Map<String, Object> operation(String operationId, String toolCallId, Object attempt,
+            String toolName, String receiptKind, Map<String, Object> receipt) {
+        Map<String, Object> operation = new LinkedHashMap<>();
+        operation.put("operation_id", operationId);
+        operation.put("tool_call_id", toolCallId);
+        operation.put("attempt", attempt);
+        operation.put("tool_name", toolName);
+        operation.put("outcome", "COMPLETED");
+        operation.put("result_code", "COMPLETED");
+        operation.put("code_source", "TOOL_STATUS");
+        if (receiptKind != null) {
+            operation.put("receipt_kind", receiptKind);
+            operation.put("receipt", receipt);
+        }
+        return operation;
     }
 }
