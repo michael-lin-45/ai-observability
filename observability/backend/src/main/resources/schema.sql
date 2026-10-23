@@ -519,6 +519,12 @@ ALTER TABLE business_events ADD COLUMN IF NOT EXISTS result VARCHAR(16);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS app_version VARCHAR(32);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS endpoint VARCHAR(128);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS turn_id VARCHAR(128);
+-- Bound card interactions (79 supplement §5.3): trusted composite attribution only;
+-- legacy rows keep NULL and are never auto-claimed into a system.
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS producer VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_business_events_system_producer
+    ON business_events(system_key, producer, event_type);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS suggestion_id VARCHAR(128);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS exposure_id VARCHAR(128);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS position_index INT;

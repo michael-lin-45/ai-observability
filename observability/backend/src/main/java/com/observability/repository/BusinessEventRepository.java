@@ -15,6 +15,8 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
 
     boolean existsByEventId(String eventId);
 
+    java.util.Optional<BusinessEvent> findByEventId(String eventId);
+
     /** 按 event_type 查询全部（聚合时由 Service 内存按时间/维度过滤） */
     List<BusinessEvent> findByEventType(String eventType);
 
