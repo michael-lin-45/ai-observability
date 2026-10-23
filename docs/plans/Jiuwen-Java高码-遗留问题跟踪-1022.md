@@ -277,6 +277,10 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10a 包D·Workflow 闭包 Task 0/0.5 完成（1024）
+
+`closures/bank-workflow-1019/` 已建：四树干净 pinned 检出（core 308d7bb 原版 0.1.16 / runtime 5839b98 / solution 7de1c14+POM属性化 98cb45619 / platform=主仓 71247e2）+ 独立私有仓 + manifest。依赖闭包六腿全部构建通过（Core 4088 测试[环境类失败已档]、runtime 723、adapters-agentcore 197、core-ext 三模块、runtime-ext 588、bank-demo-common 34，全 0F）；教训：单模块 -f 脱离 reactor 会解析远端旧制品，adapters-agentcore 须显式 -pl 安装。Task 1（workflow-bank 模块/网关/runtime-info 合同）为下一入口。五案仍 NOT_RUN。
+
 ### 11.10 包C·CAR-11 升级案例核验（1024，零增量裁决）
 
 独立验收 worktree 对 agent-solution@origin/common tip `089822db3`（release_base `c2b801fac` 的 fast-forward 后代，间隔 947 提交）整目录重跑快照七闸门：130 文件、字节级双导出一致、版权 82/82、凭据/IP 扫描 0 命中，全过。**载体三 demo 子树源文件零增零删零改、pom 版本配对不变**——漂移无载体增量。裁决：release_base 维持不换版；阶段①编译回归由字节恒等蕴含。VENDOR.md §0 与 `tmp/test/jiuwen-car11-20261024/parity-report.json` 在案。CAR-11 原生腿（真模型档B回归）无可验证增量，随包E窗口终验即可。
