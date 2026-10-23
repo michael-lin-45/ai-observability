@@ -68,6 +68,7 @@ public class SessionEventIngestService {
             "channel",
             "user_id_token",
             "business_result_code",
+            "business_result",
             "feedback_rating",
             "feedback_reason_code",
             "context_version",
@@ -363,6 +364,15 @@ public class SessionEventIngestService {
             if (!SAFE_PROJECTION_FIELDS.contains(entry.getKey())
                     && !(isInputSchema(request) && "outcome_reason".equals(entry.getKey()))) {
                 return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+            }
+            if ("business_result".equals(entry.getKey())) {
+                if (!isInputSchema(request)) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+                try {
+                    com.observability.ingest.BusinessResultProjectionValidator.validate(entry.getValue());
+                } catch (IllegalArgumentException invalid) {
+                    return invalid.getMessage();
+                }
+                continue;
             }
             Object value = entry.getValue();
             if (isInputSchema(request) && value instanceof Number number) {
