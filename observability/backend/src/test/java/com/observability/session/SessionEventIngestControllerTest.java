@@ -11,7 +11,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -60,6 +62,21 @@ class SessionEventIngestControllerTest {
                         .content(objectMapper.writeValueAsBytes(event())))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("SESSION_EVENT_UNSUPPORTED_SCHEMA"));
+    }
+
+    @Test
+    void rootCancelHeaderUsesTheCancelAwareIngestPath() throws Exception {
+        when(ingestService.ingest(any(), eq(true))).thenReturn(new SessionEventIngestResult(
+                SessionEventIngestOutcome.ACCEPTED, "event-http", null));
+
+        mockMvc.perform(post("/api/v1/sessions/events")
+                        .header("Idempotency-Key", "mobile-ai-bank-agent:event-http")
+                        .header("X-OpenJiuwen-Root-Cancel", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(event())))
+                .andExpect(status().isAccepted());
+
+        verify(ingestService).ingest(any(), eq(true));
     }
 
     @Test

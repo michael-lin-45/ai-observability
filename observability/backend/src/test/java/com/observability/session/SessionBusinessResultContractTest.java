@@ -149,6 +149,22 @@ class SessionBusinessResultContractTest {
     }
 
     @Test
+    void unregisteredProducerWithNewObjectIsRejectedBeforeAnyFact() {
+        var registered = completed("turn-owner", "AVAILABLE", null,
+            object("COMPLETED", operation("op-1", "call-1", 1, "COMPLETED", 100)));
+        var unknown = new SessionEventIngestRequest(registered.schemaVersion(), registered.eventId(),
+            registered.eventType(), registered.occurredAt(), "unregistered-owner", registered.sessionId(),
+            registered.turnId(), registered.sequence(), registered.traceId(), registered.graphRunId(),
+            registered.resumeOfGraphRunId(), registered.graphId(), registered.status(), registered.payloadRef(),
+            registered.safeProjection());
+
+        assertThat(ingest.ingest(unknown).outcome()).isEqualTo(SessionEventIngestOutcome.INVALID);
+        assertThat(facts.count()).isZero();
+        assertThat(inbox.count()).isZero();
+        assertThat(unknownSessions()).isZero();
+    }
+
+    @Test
     void camelCaseObjectIsRejected() {
         Map<String, Object> projection = projection("AVAILABLE", null, Map.of(
             "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
