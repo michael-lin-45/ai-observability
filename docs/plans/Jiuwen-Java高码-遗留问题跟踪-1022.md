@@ -277,6 +277,10 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10d 包D·Task 4 节点交接证据落地（1024）
+
+platform 闭包线 `2b6ffe7`（模块 17/17）：`WorkflowRunScope` 全服务端身份（run/parent/system/producer/session/turn/trace，child 保 parentage 不成第二顶层）；`EdgeTransferRegistry` 每出边一枚一次性 token，仅精确 (run,from,to,token) 四元组可领、恰一次——伪造/重放/跨run/错边/缺失全部记 unknown 不造边；`ObservedWorkflowNode` 包真实组件 executable：领取真实经 Core 数据映射到达的 token、对入参深剥离保留键（模板引用会带整上游输出）、成功后向副本输出附出边 token、成败均记证据；end 映射丢键 ⇒ token 不达导出结果/SSE/日志。`WorkflowExecutionEvidenceTest` 5/5（含 8 线程单胜者）。Core 语义补充钉子：ComponentComposable 无 invoke，须经 toExecutable()→ComponentExecutable.invoke。Task 5（发布台账+GRF-07）为下一入口；五案仍 NOT_RUN。
+
 ### 11.10c 包D·Task 2/3 单一计划同构与两图真实工具落地（1024）
 
 platform 闭包线 `28387b4`+`a73855b`：不可变 WorkflowPlan（仅业务结构）+ 规范导出（键排序/数组保序/SHA-256 无 run 身份/canary 负控）+ 编译器（每 run 新 Core 实例；重复ID/未知边目标/环/并行join/陈旧快照五类拒绝）。余额图真实调用 BankTools.balance（12800.5 CNY）；理财图真实调用 recommend_wealth 且子图 bank.wealth.catalog.v1 真实执行（稳盈90天/R2/2.8%）；PLAN_NOT_SUPPORTED 显式拒绝。模块 12/12。Core 语义钉子已记 manifest（start 根字段发布/子图嵌套命名空间 ${inputs.x}/前缀取数）。Task 4（节点交接证据+运行身份）为下一入口；五案仍 NOT_RUN。
