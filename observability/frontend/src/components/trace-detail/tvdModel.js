@@ -654,7 +654,15 @@ export function parseGraphDefinition(raw) {
     if (!def || !Array.isArray(def.nodes) || !Array.isArray(def.edges)) return null;
     const nodes = def.nodes
       .filter((n) => n && typeof n.id === 'string' && n.id.trim() !== '')
-      .map((n) => ({ id: n.id, label: typeof n.label === 'string' ? n.label : n.id }));
+      .map((n) => ({
+        id: n.id,
+        label: typeof n.label === 'string' ? n.label : n.id,
+        // WF-14: optional sub-graph reference on the definition node; it only ever
+        // RESOLVES an already-nested child run to its spawning node - it never
+        // creates an edge or promotes the child to a top-level run.
+        childGraphId: typeof n.childGraphId === 'string' && n.childGraphId.trim() !== ''
+          ? n.childGraphId : undefined,
+      }));
     if (nodes.length === 0 || new Set(nodes.map((n) => n.id)).size !== nodes.length) return null;
     const nodeIds = new Set(nodes.map((n) => n.id));
     const edges = [];
@@ -1248,16 +1256,51 @@ export function topLevelGraphRuns(tvd) {
 }
 
 export function spawningGraphNode(runSpan, tvd) {
-  return spanAncestors(runSpan, tvd && tvd.byId).find((a) => a.type === 'node') || null;
+  return resolveGraphRunAttachment(tvd).attach.get(runSpan.id) || null;
 }
 
 export function nestedGraphRunsOf(nodeSpan, tvd) {
   if (!nodeSpan) return [];
-  return graphRunSpans(tvd).filter((run) => {
-    if (!isNestedGraphRun(run, tvd)) return false;
-    const spawn = spawningGraphNode(run, tvd);
-    return spawn && spawn.id === nodeSpan.id;
-  });
+  return resolveGraphRunAttachment(tvd).nested
+    .filter((run) => resolveGraphRunAttachment(tvd).attach.get(run.id)?.id === nodeSpan.id);
+}
+
+/**
+ * WF-14 shared ancestor classification: every GRAPH_RUN is either top-level (no graph
+ * ancestor) or nested. The spawning node is the first node ancestor on the real span
+ * chain; when the kernel inlines the child under the parent GRAPH span (no node in
+ * between), the parent's own definition resolves the node whose childGraphId names the
+ * child - definition metadata only, never an edge, never a promotion to top-level.
+ * Unresolved nested runs stay nested-unattached: 缺父链不猜.
+ */
+export function resolveGraphRunAttachment(tvd) {
+  const byId = tvd && tvd.byId;
+  const attach = new Map();
+  const topLevel = [];
+  const nested = [];
+  for (const run of graphRunSpans(tvd)) {
+    const anc = spanAncestors(run, byId);
+    if (!anc.some((a) => a.type === 'graph')) {
+      topLevel.push(run);
+      attach.set(run.id, null);
+      continue;
+    }
+    nested.push(run);
+    let node = anc.find((a) => a.type === 'node') || null;
+    if (!node) {
+      const parentGraph = anc.find((a) => a.type === 'graph') || null;
+      const childGraphId = run.graphId || run.attributes?.['graph.id'] || null;
+      const parentDef = parentGraph ? parseGraphDefinition(parentGraph.attributes?.['graph.definition']) : null;
+      if (parentDef && childGraphId) {
+        const wanted = parentDef.nodes
+          .filter((dn) => dn.childGraphId === childGraphId)
+          .map((dn) => dn.id);
+        node = graphNodesOfRun(parentGraph).find((ns) => wanted.includes(ns.nodeId)) || null;
+      }
+    }
+    attach.set(run.id, node);
+  }
+  return { topLevel, nested, attach };
 }
 
 function spanAncestors(span, byId) {
