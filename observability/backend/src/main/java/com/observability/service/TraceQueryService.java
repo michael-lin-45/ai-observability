@@ -736,6 +736,16 @@ public class TraceQueryService {
         }
 
         attachBusinessRuns(vo, spans);
+        // Only mark fields that this authorized projection actually resolved. In
+        // particular, a per-span token sample is not a complete trace token total.
+        var evidence = new LinkedHashMap<>(vo.getFieldEvidence());
+        if (vo.getGraphDefinition() != null && !vo.getGraphDefinition().isBlank()) {
+            evidence.put("graphDefinition", Map.of("status", "AVAILABLE"));
+        }
+        if (vo.getTtftMs() != null && vo.getTtftMs() >= 0) {
+            evidence.put("ttft", Map.of("status", "AVAILABLE"));
+        }
+        vo.setFieldEvidence(evidence);
         return vo;
     }
 

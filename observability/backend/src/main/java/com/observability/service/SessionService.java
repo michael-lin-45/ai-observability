@@ -619,7 +619,7 @@ public class SessionService {
         summary.put("totalDuration", formatDuration(durationMs));
         summary.put("totalTokens", tokenVal);
         vo.put("summary", summary);
-        vo.put("fieldEvidence", fieldEvidence(s.getSystemKey()));
+        vo.put("fieldEvidence", fieldEvidence(s.getSystemKey(), vo));
 
         return vo;
     }
@@ -632,9 +632,24 @@ public class SessionService {
                 "traceId", Map.of("status", "WAITING_SOURCE", "reason", "TRACE_LINK_NOT_PROVIDED"));
     }
 
+    /** Availability describes this authorized projection, not just deployment capabilities. */
+    private Map<String, Object> fieldEvidence(String systemKey, Map<String, Object> projection) {
+        var evidence = new LinkedHashMap<>(fieldEvidence(systemKey));
+        for (String field : List.of("tokens", "duration", "ttft")) {
+            Object value = projection.get(field.equals("ttft") ? "ttftMs" : field);
+            if (value instanceof Number number && Double.isFinite(number.doubleValue()) && number.doubleValue() >= 0) {
+                evidence.put(field, Map.of("status", "AVAILABLE"));
+            }
+        }
+        Object trace = projection.get("traceId");
+        if (trace instanceof String id && !id.isBlank() && !"UNKNOWN".equalsIgnoreCase(id)) {
+            evidence.put("traceId", Map.of("status", "AVAILABLE"));
+        }
+        return evidence;
+    }
+
     private Map<String, Object> toTurnVO(SessionTurn t) {
         Map<String, Object> vo = new LinkedHashMap<>();
-        vo.put("fieldEvidence", fieldEvidence(t.getSystemKey()));
         // P0-2 整改：从 trace spans 解析真实 model 与 TTFT（替换原硬编码 0L / "qwen-plus"）
         String resolvedModel = null;
         Long resolvedTtft = null;
@@ -702,6 +717,7 @@ public class SessionService {
         vo.put("confidence", t.getConfidence());
         vo.put("model", resolvedModel);
         vo.put("params", null);
+        vo.put("fieldEvidence", fieldEvidence(t.getSystemKey(), vo));
         return vo;
     }
 
