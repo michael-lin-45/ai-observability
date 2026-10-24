@@ -277,6 +277,10 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10i 包E·平台集成实连打通（1024）
+
+owned 观测平台栈就绪（9090 backend/8765 frontend/4317 Collector；backend 重启带 `OBS_INGEST_SYSTEMS=mobile-bank-jiuwen-java`——库登记本已 ACTIVE）。**P1-1 接线完成**（platform `64f6232`）：chat 请求走 observed 编译→真实节点证据+一次性 token→journal 冻结（真实 finishedAt+实际条目数）→topology+run 发布到平台图 API；成功/异常双路径 release 全部 run 桶；失败 run 不落账（无真实证据不伪造）。**实连验证**（platform `e3009e8` 修 source 白名单后）：真实 chat（12800.5 CNY）→ 平台 H2 `graph_topology`（revision=2）+ `graph_run_binding`（wfrun-3f52211c…, total_steps=3, finished_at 冻结）+ `graph_run_execution`（start→query-balance→end 前驱链完整）→ 本地 journal **PUBLISHED**。**遗留**：①探针行 probe-verify 留在共享 H2（与历史 GRF-probe 行同级）；②GRF-07 OTLP 归档腿（workflow-bank 挂 OTel SDK→4317）与授权回读、WF-04 真模腿仍待后续/包E 尾；③publisher revision 回填与退避循环（P1-6）在实连中 revision 已由 API 分配（topology 响应可见），代码回填留包E尾。
+
 ### 11.10h 包D·Task 8 独立审核与返修收口（1024）
 
 模块最终回归 23/23、前端 1000/1000+build、网关合同 PASS（task8-*.log）。**独立只读审核**（非实现者子代理，9 提交全量）结论"需修后交付"：P0×1、P1×6、P2×8。**当场返修**（platform `a99fa63`）：P0-1 平台 409 恒为真实内容冲突（同内容重放走 200）→ 撤 PUBLISHED_EXISTING，落 **CONFLICT 待人工**状态、保 runId、绝不计交付；P1-2 台账幂等键加 runId（同图版本第二 run 独立落账）；P1-3 子图 runId 掺 UUID（并行 run 不再共桶）；P1-5 publish 入口断言 plan/entry 一致（PLAN_ENTRY_MISMATCH）。**挂账包E**：P1-1 chat→observed→journal→publish 集成接线；P1-4 排他汇合（条件边模型）；P1-6 revision 取 API 响应+退避重试循环；P2-1..8（会话ID缓存/网关流式/线程池/sink非空校验/UTF-8字节断言/死代码清理/连通性校验/owned预检脚本）。**五案状态**：GRF-01/05/10、SCT-13、GRF-07 保持 NOT_RUN——确定性腿+真机 UI 链路证据已齐，正式回写待包E 平台集成腿（OTLP 归档、Publisher→9090 实连、GRF-07 授权回读）与 WF-04 真模腿。
