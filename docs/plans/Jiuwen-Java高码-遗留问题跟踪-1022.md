@@ -277,6 +277,10 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10k 包E 收口状态与 WF-04 精确挂账（1024）
+
+**五案证据索引**（`tmp/test/jiuwen-workflow-native-1024/five-case-evidence-index.json`）：GRF-01/05/07 的全部子门证据已齐（真机 UI+平台 H2 三表+OTLP 归档+重启回读），GRF-10/SCT-13 各差一条精确腿。**WF-04 精确挂账**：不是"缺凭据"——真实 endpoint/key 已在主仓 `config/application-local.yml`（注入方式=环境变量，绝不写入报告/evidence）——而是**缺实现**：需要 ReActAgent(0.1.16) 承载两个 Workflow 工具（内部 invoke 两 plan）+真实模型（qwen3.7-flash-2026-07-15 优先），一句多意图→两个顶层 invoke。这是下一批第一项。**P1-6 处置**：revision 由 API 分配已在实连中验证正确（topology 响应可见），代码回填需 transport 返回 body 的契约变更，挂包E尾不阻塞。五案正式回写继续等待六 SUT 冻结+窗口签收批次（纪律不变）。
+
 ### 11.10j 包E·GRF-07 OTLP 归档腿与重启回读通过（1024）
 
 platform `92d6c6a`：`ObservedGraphTracer`（真实 SdkTracerProvider→Collector 4317；chat 每轮包 GRAPH_RUN span，graph.definition 属性全文不截断）+ `Grf07OtlpArchiveIT`（`grf07.otlp.enabled` 门控：边界样本同构建器真实编译+真实执行+真实导出）。**实连验证**：9547 字符定义经平台自身 `GraphDefinitionArchive` 路径落 `graph_topology` 全文；owned backend 重启后经 linyanqing 授权登录 trace-detail API 回读**全文一致**——CJK 字面存活、emoji 完整转义代理对（无半码点/无替换符/无孤立代理）、EXECUTABLE_BOUNDARY_FIXTURE 标记在位（`grf07-archive-evidence.json`）。**环境处置（授权）**：`obs_system_producer`+`resource_service_names` 登记 workflow 服务名（此前 span system_key=UNKNOWN）；backend 重启 3 次中 1 次 INDEX 竞争失败已恢复。**遗留**：WF-04 真模腿、publisher revision 回填+退避（P1-6）、六 SUT 冻结。GRF-07 的"先 OTLP、无 API 预灌、持久行、重启授权回读"判据已闭环（探针行记录照旧）。
