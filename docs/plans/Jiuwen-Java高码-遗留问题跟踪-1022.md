@@ -277,6 +277,16 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10g 包D·Task 7 原生手机 UI 实链验证通过（1024，用户指令①执行）
+
+platform 闭包线 `c30078f`+`77604f9`：Java 服务 chat 端点接真实两图（服务端固定路由：余额→BALANCE、理财→WEALTH、其余显式 OUT_OF_SCOPE，绝不回落 DeepAgent），SSE 严格按原 UI 解析格式（data:{json}+[DONE]）；**真机验证**（mobile-ai-bank-ui@3ffd3ab 只读运行、vite 18477→网关 18410→Java 18411，用户在浏览器实际操作）：
+- 余额：徽标 mobile-bank-jiuwen-java，回复 bank.balance.readonly.v1 **12800.5 CNY**（真实 BankTools），CHUNK×1/COMPLETE×1；
+- 理财：bank.wealth.recommend.v1 **稳盈90天（R2，2.8%）/进取180天（R3，3.6%）**（真实子图执行）；
+- 越界："该能力不在只读 Workflow 模式范围内"+OUT_OF_SCOPE 显式拒绝（RED 先抓到文案进错 SSE 字段）；
+- 截图存证 tmp/test/jiuwen-workflow-native-1024/。
+
+**遗留问题（挂账）**：①理财输出同一推荐重复三次——render 深度遍历收集了 recommend-wealth/catalog-recommend（子图真实第二次执行）/catalog-end 三处真实输出，显示冗余待 dedup，业务行为本身正确；②UI 首次加载徽标"归属未确认"——首因是 Git Bash MSYS 路径转换改写 VITE_API_PATH 环境值（环境问题非产品缺陷，MSYS_NO_PATHCONV=1 已解）；③vite dev 会向 /obs-api 代理业务埋点，观测平台 9090 未起时报 proxy error，不影响本次聊天链路（包E 起全栈后消除）。
+
 ### 11.10f 包D·Task 6 Trace UI 祖先分类修正落地（1024）
 
 platform 闭包线 `eb151e1`：`parseGraphDefinition` 保留节点可选 `childGraphId`；新增共享分类器 `resolveGraphRunAttachment`（每 GRAPH_RUN 恰分类一次：无图祖先=顶层，否则嵌套；spawning node 先取真实链上首个 node 祖先，内核把子图内联在父 GRAPH span 下时用父图自身定义的 childGraphId 解析——仅定义元数据，不成边、不升顶层，缺父链不猜）；`spawningGraphNode`/`nestedGraphRunsOf` 统一重路由。RED 先抓到"内联子图丢 spawning node"。`tvdModel.childGraph.test` 5/5（含两独立 root 分流），前端全量 1000/1000 + build exit 0。Task 7（原手机 UI 原生实链）为下一入口——按用户指令用 mobile-ai-bank-ui 真机验证（账号 linyanqing 已备，网关 18410/Java 18411/UI 18477，冲突时最高优先级处置）。
