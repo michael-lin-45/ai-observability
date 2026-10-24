@@ -277,6 +277,10 @@ platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1
 
 **FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
 
+### 11.10f 包D·Task 6 Trace UI 祖先分类修正落地（1024）
+
+platform 闭包线 `eb151e1`：`parseGraphDefinition` 保留节点可选 `childGraphId`；新增共享分类器 `resolveGraphRunAttachment`（每 GRAPH_RUN 恰分类一次：无图祖先=顶层，否则嵌套；spawning node 先取真实链上首个 node 祖先，内核把子图内联在父 GRAPH span 下时用父图自身定义的 childGraphId 解析——仅定义元数据，不成边、不升顶层，缺父链不猜）；`spawningGraphNode`/`nestedGraphRunsOf` 统一重路由。RED 先抓到"内联子图丢 spawning node"。`tvdModel.childGraph.test` 5/5（含两独立 root 分流），前端全量 1000/1000 + build exit 0。Task 7（原手机 UI 原生实链）为下一入口——按用户指令用 mobile-ai-bank-ui 真机验证（账号 linyanqing 已备，网关 18410/Java 18411/UI 18477，冲突时最高优先级处置）。
+
 ### 11.10e 包D·Task 5 发布台账与 GRF-07 边界样本落地（1024）
 
 platform 闭包线 `94d698f`（模块 23/23）：`GraphEvidenceJournal`（自有 SQLite 台账，独立于 P161 Outbox；freeze 先于任何发布冻结真实 finishedAt 与实际条目数且永不改写；(graphId,hash) 幂等）；`GraphPublisher`（topology→run 两跳；证据不完整绝不发 final；200/201 ACK；409 保原 runId= PUBLISHED_EXISTING；401/403/400/422 隔离不重试；网络/5xx 计 attempts 保持 PENDING；重启后从台账续投）。GRF-07 确定性腿：同一 plan 构建器生成 50 节点审计链、真实编译执行、`sample_origin=EXECUTABLE_BOUNDARY_FIXTURE`、规范定义 >8192 字符、CJK 字面存活、emoji 为完整代理对（无半码点/无 U+FFFD）、不与业务图共 id、业务图全部 ≤8192 且无标记。**待包E**：边界样本先走真实 OTLP+owned 平台重启授权回读（WF-12 平台腿）、Trace UI（Task 6）、原生 UI（Task 7）。五案仍 NOT_RUN。
