@@ -635,8 +635,8 @@ public class SessionService {
     /** Availability describes this authorized projection, not just deployment capabilities. */
     private Map<String, Object> fieldEvidence(String systemKey, Map<String, Object> projection) {
         var evidence = new LinkedHashMap<>(fieldEvidence(systemKey));
-        for (String field : List.of("tokens", "duration", "ttft")) {
-            Object value = projection.get(field.equals("ttft") ? "ttftMs" : field);
+        for (String field : List.of("tokens", "duration")) {
+            Object value = projection.get(field);
             if (value instanceof Number number && Double.isFinite(number.doubleValue()) && number.doubleValue() >= 0) {
                 evidence.put(field, Map.of("status", "AVAILABLE"));
             }

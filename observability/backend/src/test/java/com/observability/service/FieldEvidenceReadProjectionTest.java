@@ -48,6 +48,26 @@ class FieldEvidenceReadProjectionTest {
         assertThat(detail.at("/fieldEvidence/duration/status").asText()).isEqualTo("AVAILABLE");
         assertThat(detail.at("/fieldEvidence/tokens/status").asText()).isEqualTo("NOT_IMPLEMENTED");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"", "bad", "99999999"})
+    void fallbackTtftWithoutValidFirstTokenSourceIsNotUpgraded(String firstToken) throws Exception {
+        var spans=mock(SpanRepository.class);
+        var root=new com.observability.model.SpanEntity();
+        root.setTraceId("evidence-trace");root.setSystemKey("system-a");root.setSpanId("root");
+        root.setOperationName("HTTP POST");root.setKind("SERVER");
+        root.setStartTime(java.time.Instant.EPOCH);root.setEndTime(java.time.Instant.EPOCH.plusMillis(1000));root.setDurationMs(1000L);root.setAttributes("{}");
+        var llm=new com.observability.model.SpanEntity();
+        llm.setTraceId("evidence-trace");llm.setSystemKey("system-a");llm.setSpanId("llm");llm.setParentSpanId("root");
+        llm.setOperationName("llm:x");llm.setKind("INTERNAL");
+        llm.setStartTime(java.time.Instant.EPOCH.plusMillis(100));llm.setEndTime(java.time.Instant.EPOCH.plusMillis(300));llm.setDurationMs(200L);
+        llm.setAttributes(new ObjectMapper().writeValueAsString(firstToken.isEmpty()?Map.of():Map.of("llm.first_token_time",firstToken)));
+        when(spans.findByTraceIdOrderByStartTimeAsc("evidence-trace")).thenReturn(java.util.List.of(root,llm));
+        var service=new TraceQueryService(spans,mock(SessionRepository.class),mock(SessionTurnRepository.class),mock(RedisMetricsService.class),new ObjectMapper());
+        var detail=service.getTraceDetail("evidence-trace");
+        assertThat(detail.getTtftMs()).as("existing lower-bound formula is preserved").isEqualTo(100L);
+        assertThat(new ObjectMapper().valueToTree(detail).at("/fieldEvidence/ttft/status").asText()).isNotEqualTo("AVAILABLE");
+    }
     @Test void missingSupportedSamplesHaveExplicitNotReceivedEvidence() {
         var service = service();
         Session row = row("system-a");

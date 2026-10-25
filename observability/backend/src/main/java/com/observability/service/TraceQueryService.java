@@ -742,9 +742,8 @@ public class TraceQueryService {
         if (vo.getGraphDefinition() != null && !vo.getGraphDefinition().isBlank()) {
             evidence.put("graphDefinition", Map.of("status", "AVAILABLE"));
         }
-        if (vo.getTtftMs() != null && vo.getTtftMs() >= 0) {
-            evidence.put("ttft", Map.of("status", "AVAILABLE"));
-        }
+        // computeTTFT also exposes historical start-offset lower bounds. A number
+        // alone is not first-token provenance; preserve its old evidence here.
         vo.setFieldEvidence(evidence);
         return vo;
     }
