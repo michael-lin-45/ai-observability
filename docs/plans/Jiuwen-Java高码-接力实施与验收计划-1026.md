@@ -1,0 +1,122 @@
+# Jiuwen Java高码接力实施与验收计划（1026）
+
+## 1. 当前结论与唯一入口
+
+承接1024总方案§5.6。本次按用户要求停止新增施工并交接；先读00索引，再读本计划、1026生产装配实跑报告和剩余十一案补测用例。历史1022、1023记录保留，不作为当前源码或服务状态。
+
+原16案已关闭5案：GRF-01、GRF-05、GRF-07、GRF-10、SCT-13。正式94命令复算：82 PASS、4 FAIL、7 NOT_RUN、1 SKIP。本轮EVT-06由NOT_RUN改FAIL；剩余11案中没有新增PASS；余额整链已真跑，但不能替代SCT-03的指标子门或其他失败/恢复判据。26专项、80/229不变。
+
+这不是从零重做：Workflow同构执行/因果/持久发布/真模/三视图已签；P161/T12、签名与恢复、平台接收和结果查询已有基础。最新问题主要是生产装配、部署profile与原生验收仍不一致，组件绿色曾掩盖这一差异。
+
+## 2. 源码与制品锁
+
+| 对象 | 当前位置/版本 | 注意 |
+|---|---|---|
+| 本轮主施工树 | C:/Users/Administrator/.codex/worktrees/jiuwen-integrated-1025/mobile-ai-bank-demo；分支codex/jiuwen-integrated-1025 | 继续在此施工；主仓dev-jiuwen既有WIP不清理、不整体覆盖 |
+| 本轮最新源码修补 | 200fd14 | A1 required委托失败profile、修正HTTP夹具、启动器补projection-enabled；只有7项定向GREEN，尚未全量/安装/打包/原生复验 |
+| 消费Core | D:/GitHub/closures/bank-result-consumer-1019/core；ac367478 | 坐标0.1.17-obs-bank-consumer-1；sourceVersion=0.1.16；本轮未改 |
+| 消费Runtime | 同闭包runtime；872a192d | 生产签名装配及两项审核P1已修；844 tests/0F0E/22 skipped/135新XML/exit0 |
+| 消费Solution | 同闭包solution；69031335f | 五叶子显式纳入既有ext；已clean构建六SUT |
+| 旧closure/platform | bank-result-consumer-1019/platform | 不是当前统一平台源，禁止回到旧树继续改平台 |
+| 当前运行后台 | fa20815；SHA f8482227de15aa419c3d36558e7e7fd33166909cc6146bcf9023b7480884302b | 9090，使用本轮自有历史H2副本；源码后续A1变化不等于后台要重打 |
+| 当前已冻消费六包 | 战役consumer-deployment-freeze/sut-manifest-experiment.json | Runtime872a、Solution6903、A1输入平台60ac870；不含200fd14修补，不能用来签修后失败链 |
+| Workflow | bank-workflow-1019/platform生产3ccfce0、测试8f7c233；Core308d7bb | 原版0.1.16，独立repository；不混消费Core，五案不重做 |
+
+消费Core内嵌SHA必须为8b3028f01c1141ee33445df460b136d35eabe20587c2eb113e210ccf3577f390；Workflow原Core为106fd86ea6d73161248658b445aab6e01650755e54b7d3345c4df750ec07d16b。两者不是同一角色。所有构建继续私有repository，不写默认M2，不从旧target或热替换lib冒充新冻结。
+
+## 3. 尚未完成的七个收口包
+
+六个功能收口包对应11正式案；第七包F属于整项目准出，不在94分母内。
+
+| 包 | 正式案 | 当前缺口 | 准出 |
+|---|---|---|---|
+| M1失败传播 | SCT-04、EVT-06 | 原生已登记余额叶子停机，业务对象FAILED/REMOTE_UNAVAILABLE，但根TURN_COMPLETED、UI COMPLETE；200fd14已定向修正，尚未新包真跑 | 根/Task/Outbox/Fact/API/Replay/UI错误同码；无假完成、无重复结算 |
+| M2确认与恢复 | SCT-05、SCT-06 | 确认、取消、等待跨输入与真实重启；SCT05真实拒办来源仍缺 | 真实取消结构量、同操作身份、真实确认等待；拒办独立取证，不以D6取消代签 |
+| M3计数与owner | SCT-03、EVT-10、EVT-12 | 余额真值已到Replay；工具目录/单owner Meter、五轮Span oracle及真实模型指标未完成 | 目录ID/单位/来源/消费者清楚，工具与模型计数/耗时区分，唯一owner逐轮对账 |
+| M4思考回放 | SCT-08 | 原UI有真实THINK，可靠事件presentation目前null；生产自动配置仍四参factory，五参presentation能力未接 | 默认关的受信开关和真实时序/安全投影、Replay；TTFT缺源诚实，不保存完整内部推理 |
+| M5交互与双栈 | SCT-14、FE-11 | 旧匿名事件已202隔离，不能算可信点击；签名产卡/点击/funnel与8080同数据双栈未真跑 | 真实可点击卡与binding、受权漏斗完整/缺步负控；同数据API和DOM对比 |
+| M6升级 | CAR-11 | 有比选/快照/差分工具，完整升级、原生回归、回滚未签 | 已批准兼容整目录升级，扫描、完整差异、复跑与回滚；不抽文件，不只证明脚本能发现差异 |
+| M7终局F | 无新增正式编号 | 最终fresh、真实依赖/有效冷端性能、整包独立审核、启停/登录/验证/回退手册 | 源码/制品/进程/数据/DOM锁一致；逐案报告与条件门明确 |
+
+SCT-07继续SKIP。SCT-05拒办源、SCT-03目录是局部条件门，不阻塞M1/M4/M5等。无预先承诺全部11本地可清零；确认源缺失和目录选择应给证据后再裁决。
+
+## 4. 接力第一包：立即执行，避免再拆成getter级任务
+
+### 4.1 先保全与核对
+
+读取战役 progress.md、native-profile-green.log、deployment-final-fresh-xml/summary.json和本计划。核git状态与实际进程；本次定向Maven已实际exit0，没有待接续的构建。所有代码改动已提交200fd14；文档由本交接批另提交。用户允许服务协调，仍须核PID/端口/启动时间/制品，勿杀Codex工具进程。
+
+### 4.2 收完200fd14，不重写已绿基础
+
+真实业务故障根因：Runtime对真实委托产出tool_name=a2a_delegate，原A1部署profile仅登记query_balance等三个本地工具。旧HTTP纵切片把委托名写成query_balance，误盖缺口。现只增加a2a_delegate的required失败策略且只接受REMOTE_ERROR_CODE，不将其加入本地工具成功/receipt白名单；未知工具、坏签名和业务取消仍不升级根失败。
+
+已证：原生失败保留；6项policy+1项真HTTP纵切片，RED两失败→GREEN7/7。仍需：
+
+1. 在原HTTP纵切片新增source-transport-down-stream，实际使用a2a_delegate，保留query腿。现测试循环八场景，停机腿仍只有query；加stream后更新所有总数断言/源事件清单，不能只改循环。断根FAILED、真实码、单Outbox/回执、无COMPLETE/无假成功。
+2. 以生产BankBusinessResultCaptureFactory为profile，覆盖optional失败不杀根、同操作重试成功恢复、其他操作成功不掩失败、UNKNOWN/坏MAC无失败候选、取消非根失败、a2a_delegate的本地TOOL_CODE不采信。
+3. 开启vertical条件执行A1全量clean install并读实际退出/XML；本次仅7定向，不冒称全量。若改Runtime才补其对应fresh；不重复已绿844或前端1024而不解决新问题。
+4. 源提交后clean重打六SUT，冻结到新目录（如consumer-profile-freeze-1026），不得覆盖当前两套旧冻结。六包要内嵌新A1；逐包核Core、Runtime/ext/A1私有库SHA、精确六模块、角色、源提交及凭据。
+5. 新窗口跑原UI余额成功+注册后真实停叶子失败，Outbox→Inbox/Fact SQL→授权API→原Replay/三视图/日志逐行核；再按原判据决定EVT06/SCT04。对停机有失败对象但根完成必须继续判失败。
+
+已有可复跑入口：
+
+~~~powershell
+powershell -NoProfile -File D:/GitHub/mobile-ai-bank-demo/tmp/test/jiuwen-workflow-repair-20261025/test-native-profile.ps1 -Label handoff-full -Full
+powershell -NoProfile -File D:/GitHub/mobile-ai-bank-demo/tmp/test/jiuwen-workflow-repair-20261025/build-deployment-suts.ps1 -Phase package
+~~~
+
+第一条clean install含vertical开关，第二条-DskipTests只证明构建。这些是本轮临时执行器，最终可重复测试/运维入口应按仓约定提升到test或scripts。正式冻结用solution/scripts/baseline-acceptance现有生成器/校验器；战役deployment_freeze_consumer_suts.py硬编码输出为旧目录，必须先改成新目录副本，不能直接覆盖。
+
+生产启动器为主施工树 scripts/observability/start-jiuwen-consumer-native.py；传新manifest、独立data-dir、closure-root及vault-root。它核精确六包/当前源/内外SHA，再直接java -jar；默认模型qwen3.7-flash-2026-07-15，mock仅reranker。开source时根必须同时启用business-result、projection-enabled、input-turn和唯一session-events；叶子明确session-events=false。密钥仅受控环境/私有文件，不经命令行；token/账号沿用权威库。新轮次新sid，原数据和失败证据保留。
+
+### 4.3 同一稳定窗口集中收M2–M5
+
+先核每个待办的真实生产装配，尤其presentation五参factory、Meter exporter、可信产卡binding。缺口先补设计/负控/代码，再同窗口合跑余额、停机、确认/取消/等待/重启、五轮owner与指标、THINK、点击漏斗及8080对照。不要继续只复跑旧validator/mapper基线，不用合成ToolSpan或夹具receipt签原生案。Redis门在新Runtime默认fresh中有条件跳过，需有界自有真实Redis窗口启用原测试，不能称844全绿已覆盖。
+
+## 5. 测试与方案完整性要求
+
+详细补测见《Jiuwen-Java高码-剩余十一案补测用例-1026》。测试要标来源（组件/真实HTTP/真实存储重启/模型/原UI/正式案），记录期望与实际、退出码、新XML、角色锁与source SHA。失败、SKIP、休眠污染样本都保留；有值证据与真实TTFT来源分开。
+
+尚须核对但不先当已证缺陷：wealth-advisor/purchase/general资源名是否已在本轮系统注册并可解析；不能给UNKNOWN授业务权限。银行日志仍有上游演示认证/完整请求观察文本，不能原样提升仓库，真实秘密扫描通过也不等于日志治理签收。异步子run时序提示不得靠拉长父耗时消除。
+
+## 6. 服务与数据库：交接时刻
+
+| 服务 | 状态 | 说明 |
+|---|---|---|
+| 平台9090/8765、Collector4317/4318 | 运行且核自有六角色身份通过 | backend PID31464/fa20815；管理9092同进程 |
+| Workflow18411/18410/原UI18477 | 运行 | 已签五图；本批未重跑既有两轮模型 |
+| 新银行六Java18200–18205及reranker18099 | 已停 | 本轮故障/修补为释放资源主动停自有进程；不能说高码银行当前可直接验 |
+| 银行gateway18310、原UI18478 | 运行但Java上游已停 | 先新包恢复Java后再操作；不要据前端端口可达称业务就绪 |
+
+实际PID以战役native/owned-processes.json、consumer-native/owned-processes.json及stopped-before-profile-fix.json核对，不盲用文档PID。主共享库 D:/GitHub/mobile-ai-bank-demo/observability/backend/data/observability.mv.db 未改；当前9090用战役native/db/observability副本，已有备份，不重置密码/ACL/业务事实。新银行的outbox、5对HMAC、坏例和成功例均保留在consumer-native。不要删除或把私有key文件放入提交。
+
+## 7. 证据与复用
+
+战役根：D:/GitHub/mobile-ai-bank-demo/tmp/test/jiuwen-workflow-repair-20261025。
+
+- 五图：1025实连报告§12、workflow-case-oracles、GRF07精确三元组读回/SQL及原UI截图，正式已签不重做。
+- 生产装配：deployment-review-red/green、deployment-runtime-final-fresh.log及135新XML、consumer-deployment-freeze，Runtime及Solution源码已提交。
+- 原余额成功：consumer-native/balance-mobile-input.json、balance-native-wire、balance-root-outbox与root-outbox-after-projection、balance-session-api、balance-trace-api、balance-replay-dom/截图。
+- 停叶子失败：consumer-native/stopped-leaf-*；event 22e0e6538fa7faf019dc3a1adea1270728429f6d51ab1898d6e748692195dc3e。旧包真实误完成证据不能改写。
+- 最新修补：native-profile-red-unit.log、native-profile-red-http.log、native-profile-green.log。后者真实7/7，无skip；本批未安装新A1，未新包原生复验。
+- 首次漏projection开关保留balance-without-projection-flag；浏览器初次helper误把生产/obs前缀用于本地Vite导致首页回落，已按实际/session路由修正并只读复验，没有为此改前端或重跑模型。
+
+## 8. 可直接下发的短提示词
+
+### 总体接力
+
+~~~text
+按00和《Jiuwen-Java高码-接力实施与验收计划-1026》接手，在jiuwen-integrated-1025施工，先核200fd14及两闭包/实际服务状态。先收M1：补停机流式负控→A1全量→新六包冻结→原UI停叶子整链；再同窗口合跑M2–M5，之后M6/F。五图已签不重做，P161/T12不重写。逐案按1026补测表取证回写94，保留真实拒办/目录局部门。可自主协调服务，保共享库/凭据/旧证据，不按模块绿预签。
+~~~
+
+### 业务接力
+
+~~~text
+按1026计划§4.2和补测BR-01..08收200fd14，重点真实a2a_delegate停机根FAILED/UI ERROR/同原码、确认取消恢复。当前六Java已停，旧manifest不含新A1。补stream停机后全量、clean冻新包再原UI取证；只在重大合同选择时问，不停在组件绿。
+~~~
+
+### 公共能力与交付接力
+
+~~~text
+按1026计划M3–M7和对应补测表，先核生产Meter/presentation/可信点击装配，再复用稳定原生窗口合验五轮Span与指标、THINK回放、签名卡片漏斗和8080同数据。升级整目录单列回归/回滚；最后fresh、有效冷端性能、独立整包审核及手册。保留缺源与条件门，不用匿名202或旧基线签通过。
+~~~

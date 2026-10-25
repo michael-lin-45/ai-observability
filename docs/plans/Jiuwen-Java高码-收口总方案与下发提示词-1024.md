@@ -156,3 +156,12 @@ W1/W2源码已修，W3真实模型/原UI第一批实连已取证；报告《Jiuw
 ~~~text
 按1024总方案§5.6和1025实连报告§12继续剩余11案。先核冻结六SUT、当前平台fa20815和现有UI track，保留Workflow原Core/消费实验Core角色。先打通消费生产配置→原UI五态→唯一根可靠事实/API/Replay，再同窗口合验六公共案；已有五图不重做、P161/T12已绿基础不重写。真实拒办与目录子门缺源如实挂账；只在重大合同选择时询问，其他问题直接RED/GREEN修。服务资源可自主协调，只用已核本轮副本、不清共享历史库。最后一次full fresh/有效性能窗口/整包独立审核与手册；94/26/80/229分账，禁止按模块测试或“脚本可发现差异”签原生PASS。
 ~~~
+
+
+### 5.7 1026限额交接：当前权威与首包
+
+§5.6是五图签收时的断点。当前按《Jiuwen-Java高码-接力实施与验收计划-1026》及两份1026测试件继续：原16项关闭5、剩11；EVT06原生停机失败正式NOT_RUN→FAIL，94=82/4/7/1。六功能收口包加F终局，不宣称主体已全部原生完成。
+
+已新增真实生产签名装配（Runtime872a192d，844例/22skip/135XML，实际exit0）及六SUT显式ext（Solution69031335f）。原UI余额已到DEMO/TOOL_STATUS可靠投影/API/Replay。真实停叶子却根完成，A1 profile漏a2a_delegate；源码200fd14已7项定向GREEN。下一步补stream停机→A1全量→新六包冻结→原生复验，再集中M2–M5，之后M6/F。旧consumer-deployment-freeze不含该修补；不热换lib、不重写已绿T12。
+
+三份接力权威：docs/plans/Jiuwen-Java高码-接力实施与验收计划-1026.md；docs/tests/observability/Jiuwen-Java高码-剩余十一案补测用例-1026.md；docs/tests/observability/Jiuwen-Java高码-生产装配与原生复验-1026.md。短提示词在接力计划§8，可直接下发。

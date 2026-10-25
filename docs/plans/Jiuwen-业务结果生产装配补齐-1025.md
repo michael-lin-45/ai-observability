@@ -32,3 +32,4 @@ DEP-01..06先RED/GREEN及已有签名/四承载回归；DEP-07才是原生准出
 
 - 1025：生产部署缺口已确认；方案/测试先落盘，本包开始DEP-01..06。未更改94状态。
 - 首轮59项绿色后独立审核发现两项P1：同类型Primary组件混配，以及sender布尔yes/on/1解释分歧。新增真实Context负控，均先RED；修为自有qualified组件加启动唯一性核验、严格小写true/false。61项定向GREEN，源码runtime872a192d；旧2d7704a9的全量842例（22 skip）只作前阶段证据，最终fresh另记，不偷换。
+- 1026原生实连：最终Runtime844例/22 skip/135新XML/exit0；六包重冻，真实原UI余额已到SENT/平台AVAILABLE/API/Replay同显DEMO和TOOL_STATUS。首次启动配方漏了独立projection-enabled开关，保留失败，补开关后真实复验通过。停已登记余额叶子时，可信对象已含a2a_delegate/REMOTE_UNAVAILABLE/REMOTE_ERROR_CODE，根却TURN_COMPLETED且UI COMPLETE。根因是默认部署profile只登记三个本地工具，旧纵切片夹具把真实委托工具名写成query_balance而掩盖缺口。本包按已审required远端失败合同补部署profile中a2a_delegate的失败要求，不把它加入工具成功/receipt白名单；修正原HTTP夹具并先RED。该原生故障仍FAIL，不预签EVT06/SCT04。
