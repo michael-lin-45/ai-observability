@@ -1,7 +1,6 @@
 package com.observability.ingest;
 
 import com.observability.dto.ApiResponse;
-import com.observability.service.BusinessEventService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -15,10 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/public/business-events")
 public class PublicBusinessEventController {
 
-    private final BusinessEventService businessEventService;
+    private final PublicBusinessEventQuarantine quarantine;
 
-    public PublicBusinessEventController(BusinessEventService businessEventService) {
-        this.businessEventService = businessEventService;
+    public PublicBusinessEventController(PublicBusinessEventQuarantine quarantine) {
+        this.quarantine = quarantine;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -28,12 +27,12 @@ public class PublicBusinessEventController {
             return ResponseEntity.badRequest().body(ApiResponse.error(40001, error));
         }
         try {
-            boolean inserted = businessEventService.ingest(request);
-            return ResponseEntity.status(inserted ? HttpStatus.ACCEPTED : HttpStatus.OK)
-                    .body(ApiResponse.ok(null, inserted ? "accepted" : "duplicate"));
+            quarantine.record(request.getEventType());
+            return ResponseEntity.status(HttpStatus.ACCEPTED)
+                    .body(ApiResponse.ok(null, "quarantined"));
         } catch (Exception ignored) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error(500, "ingest failed"));
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ApiResponse.error(50301, "quarantine unavailable"));
         }
     }
 }

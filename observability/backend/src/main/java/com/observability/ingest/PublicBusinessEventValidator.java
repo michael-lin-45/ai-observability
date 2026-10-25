@@ -23,6 +23,10 @@ public final class PublicBusinessEventValidator {
     private PublicBusinessEventValidator() {
     }
 
+    public static boolean isKnownEventType(String eventType) {
+        return eventType != null && EVENT_TYPES.contains(eventType);
+    }
+
     public static String validate(BusinessEventIngestRequest req) {
         if (req == null) return "request is required";
         if (blank(req.getEventId()) || req.getEventId().length() > 128) {

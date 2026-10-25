@@ -971,3 +971,13 @@ CREATE TABLE IF NOT EXISTS observation_identity_quarantine (
 );
 CREATE INDEX IF NOT EXISTS idx_identity_quarantine_system_time
     ON observation_identity_quarantine(system_key, received_at);
+
+-- Only validated finite event types are stored; no client identity or raw payload.
+-- This table is diagnostics, never business facts, grants, Replay or funnel input.
+CREATE TABLE IF NOT EXISTS public_business_event_quarantine (
+    event_type VARCHAR(64) PRIMARY KEY,
+    reason VARCHAR(32) NOT NULL,
+    count_value BIGINT NOT NULL,
+    first_seen_at TIMESTAMP NOT NULL,
+    last_seen_at TIMESTAMP NOT NULL
+);

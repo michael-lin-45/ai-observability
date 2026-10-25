@@ -123,6 +123,21 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void publicQuarantineRequiresDiagnosticAuthorityEvenWithoutBusinessSystemScope() throws Exception {
+        String path="/api/v1/admin/public-business-event-quarantine";
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+        AuthUser viewer=createUser("VIEWER");
+        mockMvc.perform(get(path).session(login(viewer,password))).andExpect(status().isForbidden());
+        AuthUser diagnostics=createUser(customRole(PermissionCodes.OBS_ADMIN_DIAGNOSTICS));
+        scopeRepository.deleteAll(scopeRepository.findByUserIdOrderBySystemKeyAsc(diagnostics.getId()));
+        scopeRepository.flush();
+        MvcResult response=mockMvc.perform(get(path).session(login(diagnostics,password)))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json(response).path("data").isArray()).isTrue();
+        assertThat(json(response).path("data").size()).isLessThanOrEqualTo(16);
+    }
+
     /**
      * I-10 wants a method-level guard on top of the {@code /api/v1/admin/**} chain matcher, and R-41
      * wants the ledger read restricted to the caller's granted systems. The ledger is the artifact that
@@ -303,7 +318,8 @@ class RequestAuthorizationMatrixIntegrationTest {
                         .with(remote("198.51.100.91"))
                         .contentType("application/json").content(body))
                 .andExpect(status().isAccepted());
-        assertThat(businessEventRepository.count()).isEqualTo(before + 1);
+        // Approved 1025 boundary: login cookies cannot turn unbound public input into facts.
+        assertThat(businessEventRepository.count()).isEqualTo(before);
         mockMvc.perform(get("/api/v1/metrics/catalog").session(session))
                 .andExpect(status().isUnauthorized());
     }
@@ -326,7 +342,7 @@ class RequestAuthorizationMatrixIntegrationTest {
                         .with(remote("198.51.100.93"))
                         .contentType("application/json").content(legacyBody))
                 .andExpect(status().isForbidden());
-        assertThat(businessEventRepository.count()).isEqualTo(before + 1);
+        assertThat(businessEventRepository.count()).isEqualTo(before);
 
         mockMvc.perform(get("/api/v1/metrics/catalog").session(session))
                 .andExpect(status().isForbidden());
