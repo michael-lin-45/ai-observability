@@ -5,3 +5,7 @@
 实际真实仓库/登录RED为expected404、actual200，日志graph-definition-escaped-red，1F、Maven exit1。修正为生成canonical后再次调用现有IngestMaskingPolicy检查，不通过即统一404，不返回掩码后伪报同hash。负控覆盖转义手机号与动态生成的模拟API key。独立复查修正后未发现其他已证实的具体问题；定向35/0F/0E/0skip，实际exit0（graph-definition-api-green2）。本报告不把固定目录定向绿当fresh或原生接口签收。
 
 五图独立证据核对：GRF-01/05/10及SCT-13原生证据满足原判据；GRF07的真实OTLP、空命名空间、源构建/真实执行、workflow_snapshot持久行、超门槛全文及重启授权Trace回读成立，但必须等专门接口修正版fresh部署后，再补原样本三元组授权逐字节/hash回读。整项目F审核仍OPEN。
+
+原生补测发现字节保持问题：9517b6f的fresh117及组件正控通过，但大图专门接口返回404。Java探针确认原字节15315/hash707d08da，解码后共用canonical14915/hash6a9ade25；不能把另一种JSON转义重算成源身份。改为优先返回hash匹配的原归档字节，兼容发布路径也须确实匹配原hash且可解析；原文/解码后双重敏感检查保持。补真实仓库emoji字节正控及手机号/API key在两种hash下的负控，组件36/0F/0E/0skip实际exit0。
+
+独立复查新候选分支和测试未发现已证实的具体回归，不会重签或修改数据库。仍待最终fresh、原样本专门API和正式逐案回写；不能拿9517的117例或新36例预签。

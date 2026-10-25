@@ -56,8 +56,15 @@ public class GraphDefinitionQueryController {
             // JSON escapes can conceal sensitive non-identity text from the raw
             // check. Never return decoded text that would require masking: doing
             // so would either leak it or falsify the content-hash contract.
-            if(IngestMaskingPolicy.wouldMaskText(canonical)||!CanonicalJson.sha256Hex(canonical).equals(contentHash))return missing();
-            return ResponseEntity.ok(ApiResponse.ok(new Definition(systemKey,graphId,contentHash,row.getRevision(),row.getTopologySource(),canonical)));
+            if(IngestMaskingPolicy.wouldMaskText(canonical))return missing();
+            // OTLP archives hash the exact producer bytes (including Unicode
+            // escape spelling); published topologies may instead use the shared
+            // canonical hash. Only return a representation matching the stored
+            // identity. Never rewrite/re-hash an archived definition on read.
+            String matched=CanonicalJson.sha256Hex(raw).equals(contentHash)?raw:canonical;
+            if(!CanonicalJson.sha256Hex(matched).equals(contentHash))return missing();
+            mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(matched);
+            return ResponseEntity.ok(ApiResponse.ok(new Definition(systemKey,graphId,contentHash,row.getRevision(),row.getTopologySource(),matched)));
         }catch(Exception invalidDefinition){return missing();}
     }
     private static ResponseEntity<ApiResponse<Definition>> missing(){

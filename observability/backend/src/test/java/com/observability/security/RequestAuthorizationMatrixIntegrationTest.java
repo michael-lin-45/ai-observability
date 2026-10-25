@@ -193,9 +193,32 @@ class RequestAuthorizationMatrixIntegrationTest {
         row.setContentHash(hash);row.setDefinitionJson(raw);row.setTopologySource("workflow_snapshot");
         row.setRevision(1);row.setCapturedAt(Instant.now());graphTopologies.saveAndFlush(row);
         AuthUser trace=createUser(customRole(PermissionCodes.OBS_TRACE_READ));
-        mockMvc.perform(get("/api/v1/graph-definitions").session(login(trace,password)).param("systemKey","mbank-demo")
-                .param("graphId",graph).param("contentHash",hash)).andExpect(status().isNotFound());
+        MockHttpSession session=login(trace,password);
+        for(String representationHash:List.of(hash,com.observability.ingest.CanonicalJson.sha256Hex(raw))) {
+            row.setContentHash(representationHash);graphTopologies.saveAndFlush(row);
+            mockMvc.perform(get("/api/v1/graph-definitions").session(session).param("systemKey","mbank-demo")
+                    .param("graphId",graph).param("contentHash",representationHash)).andExpect(status().isNotFound());
         }
+        }
+    }
+
+    @Test
+    void graphDefinitionReadPreservesArchivedBytesWithEscapedSupplementaryCharacters() throws Exception {
+        String graph="g-utf8-"+UUID.randomUUID();
+        String escaped=String.valueOf((char)92)+"uD83D"+String.valueOf((char)92)+"uDE00";
+        String raw="{\"edges\":[],\"graph_id\":\""+graph+"\",\"nodes\":[{\"description\":\"中文"+escaped+"\",\"id\":\"a\"}]}";
+        String hash=com.observability.ingest.CanonicalJson.sha256Hex(raw);
+        assertThat(hash).isNotEqualTo(com.observability.ingest.CanonicalJson.sha256Hex(
+                com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(raw))));
+        var row=new com.observability.ingest.GraphTopology();row.setSystemKey("mbank-demo");row.setGraphId(graph);
+        row.setContentHash(hash);row.setDefinitionJson(raw);row.setTopologySource("workflow_snapshot");
+        row.setRevision(1);row.setCapturedAt(Instant.now());graphTopologies.saveAndFlush(row);
+        AuthUser trace=createUser(customRole(PermissionCodes.OBS_TRACE_READ));
+        MvcResult response=mockMvc.perform(get("/api/v1/graph-definitions").session(login(trace,password))
+                .param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json(response).path("data").path("definitionJson").asText().getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .isEqualTo(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**
