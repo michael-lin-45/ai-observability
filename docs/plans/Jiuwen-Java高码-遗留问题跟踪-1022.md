@@ -1,0 +1,344 @@
+# Jiuwen Java 高码 — 遗留问题跟踪（1022）
+
+**1025末次五图收口**：GRF-01/05/07/10、SCT-13已正式PASS，94实测82/3/8/1。当前平台fa20815、公共隔离和三元组全文接口完成、六消费SUT已冻结；后续11案与F按1024总方案§5.6，旧§10/§11状态保留历史，不重开已证基础。报告：Jiuwen-Workflow执行发布修复与原生实连-1025 §12。
+
+> **1025现行断点**：继续1024总方案§5.5及《Jiuwen-Workflow执行发布修复与原生实连-1025》。W1/W2/W3源码修复、原手机UI同模型多意图/单余额、平台API/三视图/Replay与GRF-07空命名空间及真实重启回读已有本批证据。消费与Workflow统一平台集成，1024前端测试全绿。匿名公共埋点空归属500的兼容策略待裁决，字段证据值/徽标一致性正在C1定向返修；正式94仍77/3/13/1。下方1022早期树号/OPEN判断保留为过程，不代表当前全部未施工。
+
+> 按最新审核§16、总控§11.12及本页§八接续。**保留状态、解决提交及证据，关闭不删除；旧判断加历史标记。** §七“执行器阻断/代码待验证”为历史，本批已由用户授权接管；不重做Core/槽/字段/恢复键，也不将修补当作Task4/5全通。
+> 当前四树ac367478/1113ee1c/e52853a10/2d3c72d。本批Runtime app 727含7条件跳过、A1 70实际退出0；签名/来源正控、真实Task持久化及resume继续OPEN，D1不预签。
+
+## 一、D1 未完成项
+
+### L-01 P6：已有S2请求绑定，新增业务终结策略及实际生效待验（OPEN）
+
+- **现状**：S2 `common/agent-runtime-ext-java/.../middleware/otel/OtelRailBinding.java:111/117`明确注册new OtelRail；ExtHandler和普通handler的自动装饰均有请求bind/close链。Core原生AgentSession构造创建Tracer，OtelRail会拆AgentSessionApi.getInner().tracer；无需先改Runtime构造合同。
+- **部分进展**：solution f66fe4eca补boolean重载、配置和deactivate清零，四个静态开关测试只覆盖getter，不等生产装配通过。
+- **缺口**：普通装饰handler仍调旧bind固定false；ExtHandler的hosted分支反从全局静态开关取策略。必须核实例/受信请求profile，不能总开关代profile；实际classpath/Bean/身份/注册exporter另验。Core仍读末端可变Map，抗友好/伪失败改写门未过。
+- **实施**：复用OtelAgentHandlerDecorationAutoConfiguration或实际ExtHandler→OtelRailBinding→SessionFilteredAgentRail→OtelRail→OtelJsonAgentHandler，受信实例/请求profile绑定策略；普通及hosted同验，不在叶子常驻加第二rail/provider。默认旧行为不变。
+- **判据**：实际AgentSessionApi/原生Tracer及注册处理器经stream/non-stream导出精确Tool Span；停用也非空，开启失败ERROR/成功不误报，父链/次数/释放正确。
+- **历史作废**：初版“Core/文档之外完全无OtelRail、需在叶子新建生产装配”来自只查Runtime/examples及忽略文件造成的范围遗漏，以审核§12.2为准。
+
+### L-02 P6：流式 / force-finish / 精确 Tool Span / 并发隔离未覆盖
+
+- 现有 3 条生产链用例只覆盖非流式的成功/失败/停用。
+- 待补：stream 路径、force-finish 不降级、已有 ERROR 不被覆写、重复 end 只一次、
+  精确断言本次 Tool Span 的 identity/parent/次数/status、跨请求隔离。
+
+### L-03 P6：S2 结果应用腿
+
+- dispatch 腿已修（Future 正常完成但 `remoteFailure` 非空时标错）。
+- **结果应用腿**未改：应核真实RemoteInvocationBatchMapper/内部resume的应用阶段Tool Span，在end前消费真实受信失败；不能补改已end规划Span。根状态由D2 Task5原仲裁处理，不在P6绕过它直接改根。
+- 且 dispatch 改动**只有编译证据**，无单测。
+
+## 二、D2 未开始项
+
+### L-04 受信 capture 通道（ServeRequest → env → rail）
+
+- **部分进展**：bc045ac1新增ServeRequest槽及env put，0b5ce95/d2d5459补env读取和手工BaseSession的isSameAs；尚不是入口端到端。
+- **P1**：槽只有transient无JSON/日志排除，现编译类组件探针可序列化/反序列化/进入toString；setter在受查Java源码只有定义，无生产创建。base/Ext/普通装饰handler显式session条件均未因capture开启，SDK关可靠采集不能保证。
+- **待办**：中立server-only SPI由受信入口建/恢复，registry/accumulator/profile同源；补JSON/metadata及日志负控；有效capture加入受控session条件并保留super env/registrar。单参生产rail缺绑定不new，内部invoke/等待Task恢复及并发隔离完整验证。
+- **注意**：不全局改 `JiuwenCoreAgentHandler.useRequestScopedSession` 的默认false；不是修改BaseSession。该项是D1/D2共同地基，不等待L-01至L-03全部签完才做。
+
+### L-05 三叶子其余 D2 项
+
+A2A 签名 + 统一 codec、Runtime 四条接纳路径、平台 receiver（准入/1.1 能力/幂等 409）、
+旧日志脱敏、原 API/Replay 显示 — 全部未开始。
+
+### L-06 P5：before新号已修，但保持器仍记首轮号（OPEN）
+
+- 历史41c2ee1a为before旧号/body新号；743fcf6c已补attempt-start，before/body/after变成0/0/0、1/1/1，成果保留。
+- **新实证**：Core采集仍用闭包常量executionOrdinal=ordinal，CURRENT_ORDINAL=1而CAPTURED_ORDINAL=0。补同一次RetryRequest的保持器/复制身份及stream断言，不仅before不重复；原retry计数由执行器负责，不在consume清pending额外推进。
+
+### L-07 确认三元组已改，attempt/回执及恢复仍未准出（OPEN）
+
+- de09c0a的自造ID/三元组已经6bddb7f/d9af451修补；但注册未执行时attemptOf返回0，receiptKind仍CONFIRMATION，现测试没有断言这两字段。
+- 复用server registry的operation/confirmation及合法业务attempt，不为取消冒一次工具执行；取消无成功receipt，不扩白名单。CONFIRMED/等待耗时冻结到后续实际成功/失败操作，不能只诊断日志；原确认两次输入/重放/恢复都验。
+- d850947字段位置修补保留，但正控制值改为FAILED/原码/TOOL_CODE及COMPLETED/COMPLETED/TOOL_STATUS，不用OK/错误source凑绿。与L-04同包。
+- A1真实ok=false目前empty，真实失败投影另补，不能以成功纵切片代全结果消费。
+
+## 三、原案条件门（不阻断其他工作）
+
+### D-01 正式94内的 SCT-05 / SCT-03 条件门
+
+缺真实拒办/分类源的SCT-05保持FAIL；缺工具治理计数等完整子门的SCT-03保持NOT_RUN，不编造规则/ID。两条不是P161专项；P16126独立补签，不相加或误改状态。
+
+## 四、全局余项不能遗漏
+
+| 总控门 | 状态及入口 |
+|---|---|
+| D3 共用能力 | M/P/I、EVT10/12、THINK/可信交互、8080双栈FE11及CAR11升级仍按总控§11.4/对应合同，不因本表只列D1/D2而消失 |
+| D4 Workflow | 独立闭包与五图案仍按已审Workflow计划；未真跑保持NOT_RUN，不借DeepAgent Span推图 |
+| D5 交付 | 新制品来源冻结、原生整案、P161独立补签、fresh/性能/回退/独立审核及手册，全部保留原门 |
+
+原正式账本本轮实测94=77 PASS/3 FAIL/13 NOT_RUN/1 SKIP；P161未在本轮重签，旧1/25节点只作其原账本记录。这里只列工作，不额外增加用例分母。
+
+## 变更记录
+
+| 日期 | 变更 |
+|---|---|
+| 2026-10-22 | 建立；登记 L-01..L-05、D-01 |
+| 2026-10-22复核 | L01无生产装配作废，补准确S2/Tracer路径；P5未完整准出补L06，新确认合同偏差补L07；纠正94/P161归属并补D3–D5全局引用，关闭项保留证据不删除 |
+| 2026-10-22八轮复核 | 按743/bc045/f66/d2d保留进展；L06仍证据旧号，L04增加server-only及真入口缺口，L07补attempt0/非法receipt，L01补普通叶子漏接/hosted全局策略；三层验证及同批接续见总控11.10，不预签原案 |
+
+## 五、1022 本批（§13.2–§13.6）执行结果
+
+本节保留AI-3本批报告快照；下列CLOSED是其当时判断，**独立复核以§六为准**。测试8条随后补为9条，最终合批18；不是仅凭修改本表就把旧8改作新9通过。
+
+> 四树新提交：core `76b10914`、runtime `a8937fca`、solution `0b6ade25e`、platform `3c9086a`，均 0 dirty。
+> 证据日志在闭包 `evidence/`：`p5-core-test.log`、`p5-core-regression.log`、`r1-capture-test.log`、`a1-test2.log`、`s2-real-test2.log`、`s2-profile-test.log`、`s2-assembly-test2.log`、`s2-final-batch.log`。
+
+| 项 | 本批结论 | 关键证据 |
+|---|---|---|
+| L-06 P5 身份 | **CLOSED**：body/采集/复制读本轮已发布序号；清 pending 不自增 attempt；钩子限工具生命周期且不进序列化 | 新类 3 条（stream/non-stream/序列化）；证据序号=1 且 before/after=0,1；Core 证据回归 26/26 绿 |
+| L-04 受信 capture | **CLOSED（D1 范围）**：中立 SPI + 受信工厂；槽补 JSON/toString/equals 排除；入口创建/恢复并强制请求级 session（不看 OTel）；rail 单参回读，缺绑定不 new | runtime 4/4；A1 真实 handler→session→单参 rail→请求回读 3/3（stream/non-stream/无工厂） |
+| L-07 确认与失败 | **CLOSED**：登记即第 1 次尝试（不冒执行计数）；取消无 CONFIRMATION 回执；CONFIRMED/等待随真实结果带出；真实 ok=false 投影 FAILED/TOOL_CODE | A1 63/63 绿（原 55 + 8） |
+| L-01 双入口策略 | **CLOSED**：普通装饰 handler 改用实例 profile（不再走旧四参 false）；hosted 按实例 profile，不读全局静态；宿主总门仅作 AND；装饰继承 capture 工厂 | 实例策略 6/6；配置上下文 3/3（默认/开/关）；真实 handler→exporter 8/8 |
+| L-02 Span 覆盖 | **CLOSED**：stream/non-stream、开关、友好改写、伪失败、force-finish、重试、两实例相反配置并发，均断言精确 Tool Span 身份/父链/次数/状态；关闭态非空 | 真实链路 8/8；M2 起全程未手工 bind |
+| L-03 结果应用腿 | **仍 OPEN（D1 唯一剩余）**：dispatch 腿沿用旧修；应用腿现由“保留证据”规则自然覆盖真实工具出口，但**尚无 Task5 resume 链上的真实验证**，不预签 | 需 Task5 恢复链样本后再签 |
+
+**D1 判定：未准出。** 五项地基与合同已按 §13.2–§13.6 完成并有真实链路证据；仅 L-03 的结果应用腿缺 resume 链验证，按“正式用例只凭完整证据改状态”保留未签。下一步按总控 §11.10 接 Task4→5（L-03 随 Task5 补签）。
+
+## 六、1022 本批独立复核后的当前状态
+
+| 项 | 当前结论 | 下一步/保留成果 |
+|---|---|---|
+| L-06 | Core修补完成 | probe实际CURRENT=CAPTURED=1，首/重试before/body/after与retry计数一致，26回归日志保留；A1恢复键问题归L04，不倒回Core重修 |
+| L-04 | PARTIAL，恢复及公开入口仍OPEN | 中立SPI/槽安全/请求session/单参rail已有；同capture恢复两次公开query真实执行仅保留一条，须完整invocationId+ordinal。现3条测试只runnerSession后直接Agent调用；补公开入口及三观测关态独立装配 |
+| L-07 | 字段/失败投影组件完成，恢复门在D2 | attempt/空回执/CONFIRMED/FAILED分支认可；原确认跨输入等待与执行/恢复仍需真实轨，不用测试DecisionRail代银行原轨 |
+| L-01 | PARTIAL，Ext/hosted实链仍OPEN | 普通装饰handler漏传已修、实例策略存在；9条导出只普通handler，6条实例测试主要getter；补Ext/hosted公开入口和实际装配。宿主AND总门不等完全不读静态 |
+| L-02 | OPEN，已有流式等部分成果保留 | retry任一ERROR会被首轮异常满足；before跳过body不代失败后force-finish；并发需barrier/异常汇总/退出及释放控制；按审核14.4一次补强 |
+| L-03 | OPEN，随Task5验证合理 | 不假定“保留证据自然覆盖”；真实RemoteCallOutcome→mapper→resume先RED，dispatch旧修也补相应导出证据；根仲裁不另造 |
+
+下一批按总控11.11合并以上补门及原Task4→5，不逐方法停问，也不因编号先后互等。之后receiver-first及Task6/7、D3–D5继续；正式94不因这些模块计数变化。详审核§14；本次组件探针非原生整案或完整fresh。
+
+## 七、1022 第二批（Task4→5 接续，审核§14/总控§11.11）
+
+> 四树新提交：core `ac367478`、runtime `bb2de6ca`+`54442e02`、solution `e52853a10`、platform `f15d83a`，均 0 dirty。
+> 证据：`a1-test3.log`(68)、`s2-batch3.log`(23=12+6+5)、`l03-red.log`(1 FAIL)、`l03-green2.log`(29)、`p5-core-regression2.log`。
+
+| 项 | 结论 | 证据/边界 |
+|---|---|---|
+| L-04 恢复身份 | **部分完成**：registry/frozen 改为 `invocationId\|ordinal`，业务合同仍 operationId+attempt；同 capture 跨两次 invoke（各自 ordinal 从 0）两条都保留 | 公开 query/streamQuery 回读 2 条；无工厂不造 capture；registry 4 条 |
+| L-04 装配 | **部分完成**：单开 `bank.business-result`、三观测开关全关时，handler 不被装饰但仍拿到受信工厂；应用自建 handler 同 BPP 接线 | 配置上下文 2 条（开/关）；hosted OTel-off 的真实装配路径未验，保留 OPEN |
+| L-01 双入口导出 | **部分完成**：普通装饰 handler 之外，真实 `JiuwenCoreAgentExtHandler` 与 hosted ExtHandler 公开 query 均导出精确 ERROR Tool Span | 真实链路 12 条；hosted OTel-off 组合仍未签 |
+| L-02 Span 断言 | **基本完成**：retry 用 outputs 中的 REMOTE_UNAVAILABLE 精确锁定第二次结构化失败 Span；真实失败后 after force-finish 仍 ERROR 且单 Span；barrier+Future 并发、异常传播、线程退出、每请求 1 Span 与父链 | 重复 end 未新增断言，沿用既有判据，故不整项 CLOSED |
+| L-03 结果应用 | **部分完成（mapper 腿已 RED→GREEN）**：`COMPLETED` 终态携带受信 failure descriptor 原被当成功；RED 实测 `expected FAILED but was COMPLETED`，修后 mapper 29/29 | 真实 `RemoteCallOutcome→mapper` 已证；`snapshot→restore→resume` 结果仍为 ok=false/原码/remoteError（30/30）；Agent 侧 resume 的 Tool Span 仍须 Task5 链补签，不假定自然覆盖 |
+| L-06 P5 | **完成**（沿用 76b10914） | Core 回归 26/26 |
+| L-07 确认 | **字段/组件完成**；原确认跨输入恢复门归 D2 | 不随本批关闭 |
+
+**判定：五项不全部关闭，D1 仍未准出。** 剩余：L-03 的 resume 阶段 Tool Span、L-04 的 Task 恢复完整身份、L-01 的 hosted OTel-off 真实装配；L-07 跨输入恢复属 D2。下一步按 §11.11 进 Task4 统一 codec/签名、Task5 Task 持久化与唯一根结算，receiver-first 后接 Task6/7。
+
+### 本批复核补充（审核§15，当前）
+
+- 恢复probe实际两次公开handler执行/两条保留，原A1漏结果已修；68/23/30/26日志及L03预期RED已核，保留进展。
+- **L03来源/兼容门OPEN**：callbackOutcome/client仍可把旧error metadata解码成remoteFailure；无新扩展的COMPLETED Task实测被新mapper改FAILED。旧decode不等新业务验签，补能力/来源/旧模式负控，不默认改变纯旧语义；真实传输/原失败独立保留。
+- “mapper持久化腿已证”改称“内存snapshot/restore/resolution映射通过”；真实TaskStore写入/进程重启、四承载同字节和Agent resume仍待。终态前冻结/持久化是原Task4门，不待四承载先签后再补。
+- 当前开放为L01/L03/L04/L07四项，而非三项；L02重复end等原未证子门仍留原测试件。按原Task4→5→receiver-first/Task6/7继续，不扩大分母或重做地基；缺invocation生产不回落空桶。
+
+### 本批处置（§15.2–§15.3，代码已改、待验证）
+
+| 处置 | 内容 | 状态 |
+|---|---|---|
+| 回退过宽规则 | `RemoteInvocationBatchMapper.applyOutcome` 的 `COMPLETED + 任意 remoteFailure → FAILED` 已回退；纯旧 COMPLETED 保持原语义，旧 `openjiuwen.error` 描述符不被消费成新业务失败 | 已改，待编译 |
+| 负控 | 原 `completedStateWithTrustedFailureDescriptorIsStillFailure` 改为 `legacyCompletedErrorMetadataKeepsCompletedSemantics`：COMPLETED、`member.remoteFailure=null`、结果仍为原字符串 | 已改，待跑 |
+| 原失败独立 | `restoredBatchKeepsRealFailureForResume` 改用真实 `TASK_STATE_FAILED` 终态，只证明快照/恢复映射不丢失败 | 已改，待跑 |
+| 完整身份收紧 | A1 生产路径缺 `invocationId` 时受控跳过，不再用空串 legacy 桶；`BankConfirmationContractTest` 改显式 sink 走组件重载 | 已改，待跑 |
+| 口径 | snapshot/restore 只称“映射通过”，不签磁盘 Task 持久化/重启/Agent resume | 已改文档 |
+
+**阻塞：本批未能编译、跑测、提交。** 会话内 Bash / PowerShell / Grep 全部返回 `SandboxError 0xFFFFF826`（center 规则快照不可用，fail-closed），命令执行与 git 均不可用。上述改动仅经静态核对，恢复执行器后必须先跑：`RemoteInvocationBatchMapperTest`（30 条应全部转绿，负控为 COMPLETED）、A1 全量（68），再提交四树。
+
+**下一步（执行器恢复后）**：统一 codec/MAC 与来源 profile → 终态前 Task 冻结持久化、真实存储重启、四承载 → 原根结算 + Agent resume → receiver-first 及 Task6/7 事实/API/Replay。新来源正控（签名/绑定/版本）在 codec 落地后才可写，不能拿旧 metadata 代签。
+
+## 八、1022 中断批接管收尾（当前）
+
+§七最后“代码已改、待验证/未提交/执行器阻断”为历史：本批保留其WIP完成修补与测试，本地提交Runtime `1113ee1c`、platform `2d3c72d`；Core/solution未改。
+
+| 项目 | 结论 | 证据及后续 |
+|---|---|---|
+| 纯旧COMPLETED误判 | 本批CLOSED | 真实callback旧metadata负控及原FAILED/等待/异常控制；RED2F→Runtime app727含7跳过，exit0 |
+| 缺invocation生产兜底 | 本批CLOSED | RED1F→A1全量70，exit0；拒绝不消费attempt；补齐后首条1、重复不增 |
+| 确认测试空sink | 本批CLOSED | 保持生产单参rail，调用内核分配器后同capture回读；不以测试重载放宽生产 |
+| 新来源/MAC/profile正控 | OPEN，Task4 | 本批未实现；旧decoder不等验签，未验真metadata负控不代密码学验证 |
+| Task持久/四承载/唯一根/Agent resume | OPEN，Task4/5 | 内存映射仍不代真实存储重启，结果应用Tool Span按原链补证 |
+| L01/L03/L04/L07及L02原子门 | 保留原OPEN范围 | hosted OTel-off、结果应用Span、Task完整身份、原确认跨输入、重复end等按原测试件，不随本批关闭 |
+
+原始日志/XML/退出位于 `tmp/test/jiuwen-consumer-takeover-1022/`；正式报告为《Jiuwen-Task4前置兼容与身份修补-验证报告-1022》。没有重新跑33模型、启停服务或改共享库，94仍77/3/13/1。后续按Task4→5→receiver-first/Task6/7交回AI-3，不重复修本批。
+
+## 九、1022 Task4/5继续实施（进行中）
+
+§八“交回AI-3”为当时交接建议；用户后续已授权本会话继续实际施工。原地基不重做，正式94仍77/3/13/1，不据以下组件或集成数关闭原生案。
+
+| 子门 | 当前状态 | 证据边界/后续 |
+|---|---|---|
+| JCS/MAC/服务对及冻结 | 定向已绿，完整fresh待做 | 独立黄金HMAC、轮换/吊销、重复/冲突、可选null、SDK包装及不可变快照；保留失败日志 |
+| 源端原Task四承载与Redis重启 | 定向真实集成已绿 | 原HTTP/SSE/查询、官方SDK流/非流、真实push接收时Redis已有同快照；Redis进程及应用上下文重建不重跑工具，不冒完整JVM崩溃恢复 |
+| 父shadow当前绑定及恢复 | 部分实施，真实Redis定向通过；Runtime app fresh full7通过 | binding先持久再dispatch，失败零dispatch；callback同TaskStore条件更新，冲突签名不能覆盖已冻结结果；complete用精确快照compare-and-delete阻止旧owner删除新claim；fresh full7为126新XML/778 tests/0F/0E/4 skipped/exit0，但不签根崩溃恢复 |
+| 原根恢复claim | 部分实施，crash recovery仍OPEN | READY_TO_RESUME claim持久在父shadow并CAS互斥；Redis重启后新协调器不重复claim，owner abort才释放，complete以精确Task快照条件删除。claim落盘到continuation提交之间若进程退出仍可能卡住，未实现outbox/租约恢复 |
+| 原根四接纳/Agent resume/确认恢复 | OPEN，Task5 | Source Task回读和root claim互斥不能代原根实际恢复；capture/profile/confirmation snapshot-restore、Tool Span、可靠freeze/appendOnce及hosted OTel-off仍逐项验 |
+| receiver/API/Replay及原生案 | OPEN，后续Task6–9 | 先receiver后source灰度；共享历史库与正式分母不变 |
+
+当前日志、JSON退出、精选新XML及断点统一在`tmp/test/jiuwen-task45-1022/`；最终报告后回填精确提交和整包结论，不用临时WIP SHA冻结六包。
+
+### 1022 TaskStore callback/root-claim增量
+
+- RED：`root-claim-shared-store-red-1022`，41 tests、1 failure；两协调器共享TaskStore时都成功claim同一READY_TO_RESUME根任务。
+- GREEN：`root-claim-redis-final-1022`，54 tests、0 failure/error/skip、exit 0；包括真实Redis进程重启后阻止第二协调器重复claim、无token abort无效、owner abort后允许重试。
+- stale-owner delete RED：`resume-delete-race-red-1022`，43 tests中1F，复现旧owner延迟complete删除replacement claim；GREEN `resume-delete-race-green-1022`协调器43/43，真实Redis `resume-delete-redis-green2-1022` 9/9，覆盖精确快照删除、旧快照不能删replacement及重启后的存留。
+- `runtime-app-fresh-full7-1022`为包含compare-and-delete修复的干净全量，exit 0、126新XML、778 tests/0F/0E/4 skipped；full6 776 tests及full5 774 tests均只作前序基线。
+- 崩溃后续跑未闭合：持久claim和continuation调用不是事务，暂无outbox/lease/fencing或根执行幂等恢复。capture/profile/confirmation恢复及Agent resume Tool Span、freeze/appendOnce同为OPEN；正式94仍77/3/13/1。
+
+## 十、1022 Task4/5交接续跑（进行中）
+
+- **WIP保全**：交接四树 core `ac367478` / runtime `1113ee1c` / solution `e52853a10` / platform `2d3c72d`；runtime 32项（7个新主类+测试）、solution 2项均原样保留，先备份 `evidence/wip-1022/`（tracked patch + untracked tar）再审核，未清理、未重检出。
+- **复核并提交**：runtime `8cc81064`（JCS/HMAC/服务对、源Task四承载、父shadow绑定、claim CAS+精确删除、early callback合并+配套测试）、solution `0361dd3fb`（装饰器转发 binding）；core/platform 未改。定向 `wip-verify-6`：91 tests / 0F / 0E / 12 skipped / exit0；solution 12/12 / 0F0E。12 skipped 为 Redis/外部依赖门，**不替代 full7 真实 Redis 证据**，也不据此新增原案 PASS。
+- **① 根续跑恢复设计（先行）**：新增 `docs/plans/Jiuwen-Task5根续跑可恢复投递与幂等设计-1022.md` §1–§13。要点：记录与 claim 一次 CAS 写入父 shadow；`continuationId=parentTaskId:batchId`；租约+attempt/owner 围栏；四崩溃窗口；T5-R1..R12 故障用例；WORKING 不自动重跑、ABANDONED 保留 claim、仅超时清 claim 不构成恢复。
+- **① 增量 1（已提交 runtime `50954ec5`）**：`ResumeContinuation` 记录/状态机、claim+记录原子写入、`beginContinuationDelivery` 在 stream/non-stream 入口前强制 PENDING→IN_FLIGHT、orphan claim 只告警不清理；abort 删记录、完成保留 COMPLETED 到 shadow 删除。测试 `ResumeContinuationTest` 4/4、协调器 45/45、orchestrator 恢复链 35/35。
+- **① 增量 2（已提交 runtime `db86b490`）**：有界扫描+单条恢复；PENDING 首次投递沿用原 token，过期 IN_FLIGHT 以 attempt+1 接管；终态父 Task 只收尾、WORKING 不重投且超时 ABANDONED 保留 claim、COMPLETED 记录只删 shadow；完成前先冻结记录；可选 30s 扫描。恢复链 88/88（clean test）。
+- **② capture 持久化（已提交 runtime `25201d47`、platform `1010848`）**：ServeRequest server-only 快照槽、SPI 默认 snapshot/restore、handler 经受信工厂恢复、batch 快照携带 capture；registry 不持久化 nanoTime、profile 只从部署注入。快照 2/2、A1 72/72、batch/mapper/resume 114/114。
+- **RV-F01~F05 整改（runtime `ca157d20`/`86b455a7`/`de7967c4`，platform `e6462a7`）**：恢复请求走 server-only admission 不再二次 claim；陈旧 owner 先校验后写；恢复只认本 agent shadow+父 Task+context+batch；resume builder 与 batch 快照保留 capture/快照，restore 失败不新建空 capture；快照/admission 排除 JSON/toString/equals；快照加 version/白名单/重复拒绝/long 等待。测试：119（协调器/恢复/mapper）、spec 5、A1 73。
+- **RV-F01 二轮真修（runtime `1da0d2fb`）**：恢复器自产 `remoteToolResults`，builder 转交 admission；生产恢复器贯穿公开 query/stream，Agent 恰好一次。**RV-T03** 入口前重校验，陈旧 admission Agent 0 次。
+- **RV-T11 根子项（runtime `34531ffc`）**：真实 Redis 停启后重建根恢复器，shadow/capture 回读并经公开入口执行一次；Redis CAS 改短锁+语义比较。源 Task 3/3 + 根重启 1/1。
+- **RV-F08（P1，已修 runtime `355937fe`/`efc1bd8e`）**：短锁替代原子 CAS 会让旧快照覆盖并发 save。现改为缓存 get 返回的**原始字节**，CAS/删除由原 Lua 脚本比较这些字节；双 store 真实 Redis 测试覆盖 CAS对save、CAS对CAS、删除对save。6/6 Redis 测试通过。跨 store 兜底已改为单次 GET：同一份 raw 解析校验并交 Lua。
+- **RV-T03（已补 runtime `355937fe`/`efc1bd8e`）**：continuation 新增 EXECUTING，Agent 前原子认领；一旦 EXECUTING，租约过期不接管不重投，超时 ABANDONED 保留 claim；测试证明过期租约无法接管执行中记录；EXECUTING 不再直接放行，CAS 写入一次性 executionId，第二协调器同身份取不到许可。
+- **RV-T11 根子项（`464f5d09`）**：真实 Redis 重启携带非空 operation/confirmation/frozen/accumulator，经公开入口执行一次。原确认跨输入、真实 Agent Tool Span、hosted OTel-off 仍 OPEN。
+- **RV-T12 PARTIAL（回执链路已通，收尾门未接）**：runtime `69710560` + solution `ea3518a56` 已实现 `finishDurably` 返回 `appendOnce` 的 eventId/sequence，`RootInputInvocation` 写入 server-only 回执；1/1 + 13/13。**仍缺**：coordinator 以回执为 COMPLETED/删 shadow 前提、completeResume 移到 finish 之后、冻结/append/ACK/COMPLETED/删 shadow 五故障位。不签 PASS。
+- **本轮实测**：Runtime app fresh `runtime-fresh-full-rv9` exit0、801 tests、0F/0E、4 skipped；源 Task 真实 Redis 重启 3/3；四树干净 core `ac367478`/runtime `efc1bd8e`/solution `ea3518a56`/platform `e6462a7`。
+- **同步**：00 索引 §1/§6、79 §13.10、看板 §十；正式 94 仍 77/3/13/1。
+- **下一步**：按 T5-R1/R9 结构 RED → 记录 codec/shadow CAS → 投递状态机 → 恢复器与负控；② capture/profile/confirmation 恢复；③ 原根四接纳/Agent resume/freeze/appendOnce；④ receiver-first 与 Task6/7。
+
+
+- **包B receiver-first 基线（2026-10-23）**：platform backend `SessionInputTurnContractTest`/`SessionReplaySemanticsTest`/`SessionEventIngestServiceTest` **59/59 绿**（在线补依赖后 `b-receiver-baseline-online.log`），覆盖 schema 版本隔离、eventId 幂等、同 ID 冲突、Replay 语义。**纵切片未接**：真实余额→签名A2A→唯一根 freeze/appendOnce→Outbox→平台事实→API→原 Replay 仍 NOT_RUN；其唯一根结算依赖包A T12（回执/原 turn/清理门未完成），标 **BLOCKED（依赖A-T12）**。源 Task 签名 A2A 四承载 3/3 已在前轮通过。
+
+- **包C 基线核验（2026-10-23，已按审核 C-R01~R04 纠正）**：三批执行共 **98 次**，`LegacyMetricDualRunAcceptanceTest` 5 条重复，去重 **93 条**；均为旧组件回归，不构成本轮新能力。**CAR-11 仍 NOT_RUN**：`MetricCatalogContentDiff/ReleaseGate/Semantics` 是指标目录治理，不是 Jiuwen 业务载体整目录升级，不能作 CAR-11 依据。**EVT-10/12 仍缺源端验证**：平台 Span 投影只证读侧，LegacyDualRun 是旧/新 parser 差分，不是 Jiuwen tracerotel 与原生 Meter 两路源产出。**SCT-03/漏斗**：ToolStats mock 统计与 emptyWindow 不能代真实工具边界/卡片漏斗。M/P/I 实际缺口见《Jiuwen-包C基线与实施缺口审核-1023》§4。
+
+- **包E 冻结前审计（2026-10-23，未启服务、未重建SUT）**：现有 `baseline/sut-manifest.json` 结构校验 PASS（6/6、6 distinct paths；`validate_sut_manifest.py --role baseline`），但 manifest 记录 Core `0a57fff1…`（0.1.16 基线），当前本线 Core 为 `0319839790…`（0.1.17-obs-tool-result-1）；六个既有 fat jar 的内嵌 Core 全部 `0a57fff1…`，与当前 Core **6/6 DIFF**（`evidence/sut-manifest-current-audit.json`，退出1）。因此**不能冻结、不能当作实际运行制品**。E 标 **BLOCKED（源码未稳定：A-T12/B/C 未闭环 + 六 SUT 需重建）**；原手机UI、观测台、8080 双栈、十一案、五图均未启动。
+
+- **包B 新接收能力（platform `e2b7500`）**：新增 `BusinessResultProjectionValidator`，嵌套 `business_result` 仅在 input schema 1.1 接纳；AVAILABLE 要求 scope+至少一条带 codeSource 的操作，WAITING_SOURCE 要求受控 reason 且零操作；未知字段/>20 操作/receipt 深度>4/节点>256/字符串>512 拒绝。validator 4/4 + P161 契约 59/59。**未接**：API/UI/原 Replay 消费、source 开启、真实纵切片；T12 仍 PARTIAL。
+
+- **BR-R01~04 修正（platform `6320db0`）**：wire 改为 `schema_version=1`+snake_case+外层 `business_result_state/reason`；16 条、24KiB 对象、64KiB 事件、id128/code64；操作完整性与 `(operation_id,attempt)` 唯一；WAITING_SOURCE 允许已验证部分结果；receipt 白名单+有限数；嵌套递归脱敏与十进制规范化。validator 7/7、旧兼容 66/66。**未做**：真实 HTTP 摄入/Fact 重读/幂等409/UNKNOWN零新增/ACL；T12、API、Replay、source 均未接。
+
+### 2026-10-23 本会话接手包：T12 结算与 HTTP 文件 H2
+
+| 门 | 当前结果 | 仍未签的边界 |
+|---|---|---|
+| A-T12 根结算 | **实现并通过隔离集成回归**：Runtime `ef1b3565`；冻结 envelope/原 turn 与 owner 绑定在原 shadow；appendOnce 回执后才 COMPLETED/精确删除；恢复只重试相同事件 | 未冻结前不承诺零丢失；不声称 TaskStore 与 Outbox 原子提交，也不证明突然断电/磁盘 fsync |
+| Deferred / 多 batch / WAITING | 冷恢复仲裁、同输入多批 CAS 交接、WAITING 保存/ACK 丢失恢复、callback 沿用旧 turn、新输入新 turn均进入生产公开入口测试 | 正式银行 UI 与真实模型交互仍待原生整链 |
+| T12 故障注入 | 自有 Redis 与 SQLite Outbox 重建对象，五个窗口逐一恢复；Solution `c1559c5c3`，clean full 621 tests/0F/0E/4 skipped | 这是组件/集成证据，不修改正式 94 状态 |
+| HTTP + 文件 H2 | Platform `ec41034`，真实 HTTP 两个应用上下文关闭/重开同一独立文件，85/85；Fact、200幂等、409冲突、401、未登记拒绝、UNKNOWN 0 | 不代表所有 API/ACL/旧协议矩阵、平台 UI/Replay 或源端发布 |
+| Runtime 回归 | `ef1b3565` clean serial full：app 811 tests/0F/0E/4 skipped；spec 80；common 84/2 skipped；Maven exit 0 | skipped 不计通过；各套件范围见验收报告 |
+| 正式 94 | **仍为 77/3/13/1** | SCT-04/05/06 仍 FAIL；13 NOT_RUN 仍在原生整案逐条通过前保持原状态 |
+
+证据与具体测试时间戳见《Jiuwen-T12与HTTP文件库重开-实施与验收报告-1023》，原始日志位于 `tmp/test/jiuwen-t12-h2-20261023/`。下一步是把此闭包接到余额业务签名 A2A→唯一根结算→平台事实/API/Replay 纵切片，再按各案补 Tool Span、hosted OTel-off、跨输入确认及手机 UI；六 SUT 制品要按当前提交重建后才能冻结。
+
+## 十一、2026-10-24 包B业务结果纵切片：主体已通，剩审核返修与收口（当前）
+
+> **1024独立复核最新指针：** 本节后续“包C/D全部建成、只剩WF-04、GRF-01/05判据齐”按新复核收窄。已登记RV24-01..08，详《Jiuwen-1024收口总方案与Workflow实现复核-1024》：Workflow OTLP开启绕过图发布、journal无执行正文不能恢复、相邻列表造前驱及父子混run、条件/风险分支缺失、输入session/turn/trace与可靠Replay未接；这些仍OPEN。W1/W2优先、W3随后，C1未完生产接线/原生门继续；按1024总方案§5和原测试§6准出。已有成功路径、T12、纵切片及GRF-07归档证据保留；正式94复算77/3/13/1。
+
+> 覆盖上方 §十"包B receiver-first 基线"中"纵切片未接、BLOCKED 依赖A-T12"的旧状态；T12 已于 1023 收口，纵切片主体已于本批贯通。**上一节末句"下一步是接到纵切片"自本节起视为已完成入口。**
+
+### 11.1 已完成（含未提交部分）
+
+- **Runtime 4 提交**：`3161c4a2`（中立失败候选 SPI/隔离护栏）、`3cdab5f8`（受信批量结果携带+handler 完成护栏：阻塞/流式 A2A 不再把真实失败签成 COMPLETED）、`7731ffe9`（验真结果聚合进唯一根结算与 A2A verdict，含多批次保留与恢复去重）、`fb233d78`（业务码来源 provenance 与 required 回执语义校验）。
+- **Solution 1 提交**：`6a7fde983`（治理业务投影编码进原 durable input settlement；pom 增 `business-result:0.1.2` 依赖在途未提交）。
+- **Platform 21 文件在途未提交**：receiver validator 扩展、`SessionService` businessResult 查询 API、前端 `normalizers/SessionReplay/SessionDetailModal` 消费与新增 `SessionBusinessResult.jsx`、新测试（语义契约/查询/HTTP 源）；adapter `business-result` 增 `BankBusinessSettlementPolicy` 及配套。
+- **本批修复的缺陷**：成功余额缺数值、确认取消码可混成成功码、配置开关未接工厂（A1 校验/接线 40/40）；四条根结算路径（阻塞 A2A、流式 A2A、普通、延迟）真实失败被签 COMPLETED；A1 summary"实际成功重试返回空"；部分结果夹具缺成功回执。
+- **跨 JVM 真实对账（VSL-07 确定性腿）**：5 输入（流/非流成功、流/非流真实工具失败、旧叶子缺扩展）经真实 ReActAgent 公开 handler、真实 SDK loopback HTTP/SSE、签名服务对、原 `A2AEnabledServeOrchestrator` 根、真实 SQLite Outbox+ACK、独立后端 JVM 真实 HTTP 摄入文件 H2、cookie/CSRF 授权与拒权 viewer、复合 API；关闭重开事实守恒、幂等重投、UNKNOWN 零新增。**模型路由为确定性桩**，不签任何 94 原案。
+- **回归**：Runtime 完整 fresh 828 tests/0F/0E/4 skipped（首跑 1 例线程容量超时失败记录保留，重跑全绿）；前端全量 116 files/1014 tests+build exit0；A1 全模块 82/82；S2 全模块 632/0F/0E/7 skipped（**条件重启测试仍需显式补跑**，skip 不计通过）。
+- 证据：`tmp/test/jiuwen-business-result-20261023/`（progress/findings/source-vertical/`vertical-http-full.log` 等）。
+
+### 11.2 审核返修（四条，已全部闭合；终态见《Jiuwen业务结果纵切片-实施与验收报告-1024》）
+
+| 项 | 现象 | 终态 |
+|---|---|---|
+| 坏 MAC 真实传输对账（第六条跨进程） | 旧证据中代理 404、叶子零执行——真根因是 SDK 剥尾斜杠 POST `/a2a` 而代理只注册 `/a2a/`（此前"漏转认证头"定性不成立，头转发一并修复保真） | **CLOSED**：`dc29e7e` 双上下文+全头转发；6/6 场景闭合，叶子 6 次真实执行、MAC 真实篡改、`SIGNATURE_INVALID` 落账 |
+| 快照恢复后等待原因退化 | 恢复后丢失 `SIGNATURE_INVALID` 退化为通用原因 | **CLOSED**：`abf94966` verdict 持久化+服务端工厂重建 |
+| 独立受信本地失败被丢弃 | 缺 remote member 时失败候选被丢 | **CLOSED 并经审核 P1-1 推广**：`c29dac87`——远端拒绝/隔离/合并冲突均不压制本地受信失败候选，合并冲突退 local-only |
+| 授权查询数值保型 | 已治理大数值余额被二次遮罩成字符串 | **CLOSED**：`dc29e7e` 查询透传已治理事实，Number 保型 |
+
+### 11.3 收口结果（2026-10-24 完成）
+
+1. 四条返修 GREEN + 定向回归 ✓；S2 条件重启带 Redis 3/3 ✓。
+2. 提交完成：runtime `abf94966`+`c29dac87`、solution `e18e4fe90`、platform `dc29e7e`（21 文件）；四树 0 dirty。
+3. 独立整包审核已收口：P0=0，P1-1 已修，P2-3 已对齐，余 6 项挂账 79 §13.13。
+4. 报告已出：《Jiuwen业务结果纵切片-实施与验收报告-1024》。
+5. 终态回归：spec 87/87、app 全量（Redis）829/0F/0E/4、adapter 83/0F/0E/1 门控跳过、backend 选组+跨进程 87/87、前端 1015/1015+build。正式 94 复算 77/3/13/1 不变。
+
+### 11.5 增量：P2-1（REMOTE_ERROR_CODE 生产者）已消（1024 同日）
+
+runtime `3a76e138` + platform `c82644f`：`BusinessResultCapture` 可选 `scope()`（老 capture 不变）；传输失败成员（FAILED+REMOTE_*+已登记操作）合成 `REMOTE_ERROR_CODE` 操作，required 远端失败不再友好 COMPLETED；无 scope 部署保持 NO_EXTENSION（负控）。纵切片第七场景 `source-transport-down`（死端口=运行期停用）：事件 FAILED、合成操作经根结算/Outbox/HTTP/H2 重开/授权 API，叶子零执行、UNKNOWN 零增、7 事实守恒。app 全量（Redis）831/0F/0E/4、adapter 84/0F/0E、backend 选组 87/87。79 §13.13 挂账第 1 条已划销；SCT-04 原生腿（真实停服窗口+真模）仍留包E。
+
+### 11.6 包C·M线确定性核心落地（1024）
+
+platform `acd1da8`+`379efac`：`NativeExecutionMeter` SPI（beginLlm/toolExecuted/exporting）、无状态 rail 绑内核真实钩子（invocationId+ordinal 幂等、取消未执行不计数、LLM 恰好一次/异常 FAILED、不伪造 firstOutput）、`OtelNativeExecutionMeter`（`bank.jiuwen.llm.execution.duration` RUN-005 桶 + `bank.jiuwen.tool.execution.count` 无属性待目录治理；采样 0 不关闭；SDK 关经 exporting() 如实上报）、默认关装配 `bank.native-execution-meter.enabled`。`NativeExecutionMeterTest` 5/5、adapter 全量 89/0F/0E/1 门控跳过。**未完成**：~~语义映射登记~~（已登记 RUN-005，platform `caa60d2`，含唯一 owner 口径与工具计数不登记负控）、工具计数目录门（SC-06）、EVT-12 双跑差分腿、原生窗口采证；SCT-03 指标子门不签。
+
+### 11.7 包C·P线（SCT-08 THINK 安全摘要）确定性纵切落地（1024）
+
+solution `1e576606a` + platform `aac09cd`：`TurnPresentationCapture`（server-only、仅认真实 reasoning 分块、固定事实摘要不落原文、单调时钟 THINK/BODY 次序、恢复轮不重造）+ `TurnPresentationFreeze`（第二个嵌套治理例外，快照重建逐字段校验）；平台 `TurnPresentationValidator`（闭合字段/摘要白名单/32 段/整数偏移/8KiB）接入摄入白名单（仅 1.1）与 canonicalizer；复合 API 透出 `presentation`（非法持久化降级 null）；前端 `normalizePresentation`+`SessionPresentation`（标注"安全摘要，非完整推理原文"，BODY 不冒 THINK）。**纵切片第 8 场景 `source-think-local-stream`**：真实 reasoning 分块→根边界→Outbox→HTTP→文件 H2→授权 API 全链，原文零持久化、8 事实重开守恒、UNKNOWN 0。S2 全量 637/0F/0E/7 门控、backend 选组 103/103、前端 1019/1019+build、adapter 89/0F。**边界**：非流式无分块 reasoning 钩子→无 presentation（负控在案）；TTFT 流式腿已可观测、真模/原 UI 腿留包E；SCT-08 原生腿不因本批签收。
+
+### 11.8 包C·I线（SCT-14 受信交互绑定）确定性腿落地（1024）
+
+platform `8e60d15`：A1 `TrustedInteractionIssuer`（`OBS_INTERACTION_BINDING_V1.` 固定前缀 + base64url 载荷段 HMAC-SHA256、有界 TTL、逐次 nonce，仅在服务端真实产卡时签发）与平台 `BoundInteractionService`/`BoundBusinessEventController` 闭环：严格重复键 JSON/闭合字段/整数时间±30s/仅 shown/clicked 映射既有卡片事件类型；稳定 eventId=SHA-256(nonce+action)，重放同回执、同 ID 异内容 409（真 H2 唯一约束）；`business_events` 增可空 `system_key`/`producer` + 复合索引（旧行不自动认领）；端点默认关（`observability.bound-interaction.enabled`，密钥 base64 来自配置/密码库），启用期间 permitAll+CSRF 豁免。`BoundInteractionContractTest` 5/5、`TrustedInteractionIssuerTest` 2/2、受影响面 49/49、adapter 91/0F/0E/1 门控。**未完成**：手机 UI 真实点击/gateway 转发接线、漏斗查询按授权 system/producer 过滤腿（§5.3）、迁移回退演练、SCT-14 原生腿——均留后续/包E。
+
+### 11.9 包C·FE-11 与 EVT-10 确定性腿落地（1024）
+
+**FE-11**（主仓 `618a961`）：版本化双栈场景 `test/observability/jiuwen_dual_stack_scenario.json`（canonical sha256，权威=Spring 种子沈砚账/产品子集；jiuwen_leg 记录 upstream 现值）+ 三腿差分 `test/observability/jiuwen_dual_stack_diff.py`：UI 字典↔Spring 种子↔场景 20 项逐字段一致、Jiuwen 分歧记录与 upstream 现值一致（分歧如实报告不改单边：余额 85300.50 vs 12800.50、理财产品名无交集），正路径 exit 0/缺失腿 exit 1。**剩余**：UI 仓组件测试（仓内有他方 WIP，需隔离检出）、8080+Jiuwen 真实 DOM 双栈窗口（包E）。
+
+### 11.10k 包E 收口状态与 WF-04 精确挂账（1024）
+
+**五案证据索引**（`tmp/test/jiuwen-workflow-native-1024/five-case-evidence-index.json`）：GRF-01/05/07 的全部子门证据已齐（真机 UI+平台 H2 三表+OTLP 归档+重启回读），GRF-10/SCT-13 各差一条精确腿。**WF-04 精确挂账**：不是"缺凭据"——真实 endpoint/key 已在主仓 `config/application-local.yml`（注入方式=环境变量，绝不写入报告/evidence）——而是**缺实现**：需要 ReActAgent(0.1.16) 承载两个 Workflow 工具（内部 invoke 两 plan）+真实模型（qwen3.7-flash-2026-07-15 优先），一句多意图→两个顶层 invoke。这是下一批第一项。**P1-6 处置**：revision 由 API 分配已在实连中验证正确（topology 响应可见），代码回填需 transport 返回 body 的契约变更，挂包E尾不阻塞。五案正式回写继续等待六 SUT 冻结+窗口签收批次（纪律不变）。
+
+### 11.10j 包E·GRF-07 OTLP 归档腿与重启回读通过（1024）
+
+platform `92d6c6a`：`ObservedGraphTracer`（真实 SdkTracerProvider→Collector 4317；chat 每轮包 GRAPH_RUN span，graph.definition 属性全文不截断）+ `Grf07OtlpArchiveIT`（`grf07.otlp.enabled` 门控：边界样本同构建器真实编译+真实执行+真实导出）。**实连验证**：9547 字符定义经平台自身 `GraphDefinitionArchive` 路径落 `graph_topology` 全文；owned backend 重启后经 linyanqing 授权登录 trace-detail API 回读**全文一致**——CJK 字面存活、emoji 完整转义代理对（无半码点/无替换符/无孤立代理）、EXECUTABLE_BOUNDARY_FIXTURE 标记在位（`grf07-archive-evidence.json`）。**环境处置（授权）**：`obs_system_producer`+`resource_service_names` 登记 workflow 服务名（此前 span system_key=UNKNOWN）；backend 重启 3 次中 1 次 INDEX 竞争失败已恢复。**遗留**：WF-04 真模腿、publisher revision 回填+退避（P1-6）、六 SUT 冻结。GRF-07 的"先 OTLP、无 API 预灌、持久行、重启授权回读"判据已闭环（探针行记录照旧）。
+
+### 11.10i 包E·平台集成实连打通（1024）
+
+owned 观测平台栈就绪（9090 backend/8765 frontend/4317 Collector；backend 重启带 `OBS_INGEST_SYSTEMS=mobile-bank-jiuwen-java`——库登记本已 ACTIVE）。**P1-1 接线完成**（platform `64f6232`）：chat 请求走 observed 编译→真实节点证据+一次性 token→journal 冻结（真实 finishedAt+实际条目数）→topology+run 发布到平台图 API；成功/异常双路径 release 全部 run 桶；失败 run 不落账（无真实证据不伪造）。**实连验证**（platform `e3009e8` 修 source 白名单后）：真实 chat（12800.5 CNY）→ 平台 H2 `graph_topology`（revision=2）+ `graph_run_binding`（wfrun-3f52211c…, total_steps=3, finished_at 冻结）+ `graph_run_execution`（start→query-balance→end 前驱链完整）→ 本地 journal **PUBLISHED**。**遗留**：①探针行 probe-verify 留在共享 H2（与历史 GRF-probe 行同级）；②GRF-07 OTLP 归档腿（workflow-bank 挂 OTel SDK→4317）与授权回读、WF-04 真模腿仍待后续/包E 尾；③publisher revision 回填与退避循环（P1-6）在实连中 revision 已由 API 分配（topology 响应可见），代码回填留包E尾。
+
+### 11.10h 包D·Task 8 独立审核与返修收口（1024）
+
+模块最终回归 23/23、前端 1000/1000+build、网关合同 PASS（task8-*.log）。**独立只读审核**（非实现者子代理，9 提交全量）结论"需修后交付"：P0×1、P1×6、P2×8。**当场返修**（platform `a99fa63`）：P0-1 平台 409 恒为真实内容冲突（同内容重放走 200）→ 撤 PUBLISHED_EXISTING，落 **CONFLICT 待人工**状态、保 runId、绝不计交付；P1-2 台账幂等键加 runId（同图版本第二 run 独立落账）；P1-3 子图 runId 掺 UUID（并行 run 不再共桶）；P1-5 publish 入口断言 plan/entry 一致（PLAN_ENTRY_MISMATCH）。**挂账包E**：P1-1 chat→observed→journal→publish 集成接线；P1-4 排他汇合（条件边模型）；P1-6 revision 取 API 响应+退避重试循环；P2-1..8（会话ID缓存/网关流式/线程池/sink非空校验/UTF-8字节断言/死代码清理/连通性校验/owned预检脚本）。**五案状态**：GRF-01/05/10、SCT-13、GRF-07 保持 NOT_RUN——确定性腿+真机 UI 链路证据已齐，正式回写待包E 平台集成腿（OTLP 归档、Publisher→9090 实连、GRF-07 授权回读）与 WF-04 真模腿。
+
+### 11.10g 包D·Task 7 原生手机 UI 实链验证通过（1024，用户指令①执行）
+
+platform 闭包线 `c30078f`+`77604f9`：Java 服务 chat 端点接真实两图（服务端固定路由：余额→BALANCE、理财→WEALTH、其余显式 OUT_OF_SCOPE，绝不回落 DeepAgent），SSE 严格按原 UI 解析格式（data:{json}+[DONE]）；**真机验证**（mobile-ai-bank-ui@3ffd3ab 只读运行、vite 18477→网关 18410→Java 18411，用户在浏览器实际操作）：
+- 余额：徽标 mobile-bank-jiuwen-java，回复 bank.balance.readonly.v1 **12800.5 CNY**（真实 BankTools），CHUNK×1/COMPLETE×1；
+- 理财：bank.wealth.recommend.v1 **稳盈90天（R2，2.8%）/进取180天（R3，3.6%）**（真实子图执行）；
+- 越界："该能力不在只读 Workflow 模式范围内"+OUT_OF_SCOPE 显式拒绝（RED 先抓到文案进错 SSE 字段）；
+- 截图存证 tmp/test/jiuwen-workflow-native-1024/。
+
+**遗留问题（挂账）**：①理财输出同一推荐重复三次——render 深度遍历收集了 recommend-wealth/catalog-recommend（子图真实第二次执行）/catalog-end 三处真实输出，显示冗余待 dedup，业务行为本身正确；②UI 首次加载徽标"归属未确认"——首因是 Git Bash MSYS 路径转换改写 VITE_API_PATH 环境值（环境问题非产品缺陷，MSYS_NO_PATHCONV=1 已解）；③vite dev 会向 /obs-api 代理业务埋点，观测平台 9090 未起时报 proxy error，不影响本次聊天链路（包E 起全栈后消除）。
+
+### 11.10f 包D·Task 6 Trace UI 祖先分类修正落地（1024）
+
+platform 闭包线 `eb151e1`：`parseGraphDefinition` 保留节点可选 `childGraphId`；新增共享分类器 `resolveGraphRunAttachment`（每 GRAPH_RUN 恰分类一次：无图祖先=顶层，否则嵌套；spawning node 先取真实链上首个 node 祖先，内核把子图内联在父 GRAPH span 下时用父图自身定义的 childGraphId 解析——仅定义元数据，不成边、不升顶层，缺父链不猜）；`spawningGraphNode`/`nestedGraphRunsOf` 统一重路由。RED 先抓到"内联子图丢 spawning node"。`tvdModel.childGraph.test` 5/5（含两独立 root 分流），前端全量 1000/1000 + build exit 0。Task 7（原手机 UI 原生实链）为下一入口——按用户指令用 mobile-ai-bank-ui 真机验证（账号 linyanqing 已备，网关 18410/Java 18411/UI 18477，冲突时最高优先级处置）。
+
+### 11.10e 包D·Task 5 发布台账与 GRF-07 边界样本落地（1024）
+
+platform 闭包线 `94d698f`（模块 23/23）：`GraphEvidenceJournal`（自有 SQLite 台账，独立于 P161 Outbox；freeze 先于任何发布冻结真实 finishedAt 与实际条目数且永不改写；(graphId,hash) 幂等）；`GraphPublisher`（topology→run 两跳；证据不完整绝不发 final；200/201 ACK；409 保原 runId= PUBLISHED_EXISTING；401/403/400/422 隔离不重试；网络/5xx 计 attempts 保持 PENDING；重启后从台账续投）。GRF-07 确定性腿：同一 plan 构建器生成 50 节点审计链、真实编译执行、`sample_origin=EXECUTABLE_BOUNDARY_FIXTURE`、规范定义 >8192 字符、CJK 字面存活、emoji 为完整代理对（无半码点/无 U+FFFD）、不与业务图共 id、业务图全部 ≤8192 且无标记。**待包E**：边界样本先走真实 OTLP+owned 平台重启授权回读（WF-12 平台腿）、Trace UI（Task 6）、原生 UI（Task 7）。五案仍 NOT_RUN。
+
+### 11.10d 包D·Task 4 节点交接证据落地（1024）
+
+platform 闭包线 `2b6ffe7`（模块 17/17）：`WorkflowRunScope` 全服务端身份（run/parent/system/producer/session/turn/trace，child 保 parentage 不成第二顶层）；`EdgeTransferRegistry` 每出边一枚一次性 token，仅精确 (run,from,to,token) 四元组可领、恰一次——伪造/重放/跨run/错边/缺失全部记 unknown 不造边；`ObservedWorkflowNode` 包真实组件 executable：领取真实经 Core 数据映射到达的 token、对入参深剥离保留键（模板引用会带整上游输出）、成功后向副本输出附出边 token、成败均记证据；end 映射丢键 ⇒ token 不达导出结果/SSE/日志。`WorkflowExecutionEvidenceTest` 5/5（含 8 线程单胜者）。Core 语义补充钉子：ComponentComposable 无 invoke，须经 toExecutable()→ComponentExecutable.invoke。Task 5（发布台账+GRF-07）为下一入口；五案仍 NOT_RUN。
+
+### 11.10c 包D·Task 2/3 单一计划同构与两图真实工具落地（1024）
+
+platform 闭包线 `28387b4`+`a73855b`：不可变 WorkflowPlan（仅业务结构）+ 规范导出（键排序/数组保序/SHA-256 无 run 身份/canary 负控）+ 编译器（每 run 新 Core 实例；重复ID/未知边目标/环/并行join/陈旧快照五类拒绝）。余额图真实调用 BankTools.balance（12800.5 CNY）；理财图真实调用 recommend_wealth 且子图 bank.wealth.catalog.v1 真实执行（稳盈90天/R2/2.8%）；PLAN_NOT_SUPPORTED 显式拒绝。模块 12/12。Core 语义钉子已记 manifest（start 根字段发布/子图嵌套命名空间 ${inputs.x}/前缀取数）。Task 4（节点交接证据+运行身份）为下一入口；五案仍 NOT_RUN。
+
+### 11.10b 包D·Task 1 workflow-bank 模块/网关合同落地（1024）
+
+platform 闭包线提交 `1795d23`（workflow-bank 模块，Boot 4 独立 18411 + stdlib 网关 18410）：固定服务端身份（mode=WORKFLOW_BANK_READ_ONLY、producer=mobile-bank-jiuwen-java-workflow、system_key 徽标与原 UI fetchRuntimeSystemKey 逐字对齐、闭包指纹配置化）；伪 mode/system/producer/runId 一律忽略；未登记 owner → 拒绝就绪且 chat 503（不发事件/图）；无原 DeepAgent 入口、干净关闭；网关纯透传不判身份、503 原样、不收命令行凭据。模块 `WorkflowBankRuntimeInfoTest` 4/4、网关合同 PASS（RED 抓两真实缺陷：绑定端口打印、测试上游接线）。Task 2（单一不可变计划同构编译执行/导出）为下一入口；五案仍 NOT_RUN。
+
+### 11.10a 包D·Workflow 闭包 Task 0/0.5 完成（1024）
+
+`closures/bank-workflow-1019/` 已建：四树干净 pinned 检出（core 308d7bb 原版 0.1.16 / runtime 5839b98 / solution 7de1c14+POM属性化 98cb45619 / platform=主仓 71247e2）+ 独立私有仓 + manifest。依赖闭包六腿全部构建通过（Core 4088 测试[环境类失败已档]、runtime 723、adapters-agentcore 197、core-ext 三模块、runtime-ext 588、bank-demo-common 34，全 0F）；教训：单模块 -f 脱离 reactor 会解析远端旧制品，adapters-agentcore 须显式 -pl 安装。Task 1（workflow-bank 模块/网关/runtime-info 合同）为下一入口。五案仍 NOT_RUN。
+
+### 11.10 包C·CAR-11 升级案例核验（1024，零增量裁决）
+
+独立验收 worktree 对 agent-solution@origin/common tip `089822db3`（release_base `c2b801fac` 的 fast-forward 后代，间隔 947 提交）整目录重跑快照七闸门：130 文件、字节级双导出一致、版权 82/82、凭据/IP 扫描 0 命中，全过。**载体三 demo 子树源文件零增零删零改、pom 版本配对不变**——漂移无载体增量。裁决：release_base 维持不换版；阶段①编译回归由字节恒等蕴含。VENDOR.md §0 与 `tmp/test/jiuwen-car11-20261024/parity-report.json` 在案。CAR-11 原生腿（真模型档B回归）无可验证增量，随包E窗口终验即可。
+
+**EVT-10**（platform `007541c`）：`Evt10SpanOwnershipFiveRoundTest` 五轮真实公开 handler oracle——`tool.query_balance` Span 数=真实执行数（5）、`llm.LLM`=模型调用数（10），适配器 business-result/meter 双 rail 挂与不挂导出 Span 多重集全等（不重复产、不跨轮累积）；adapter 全量 92/0F/0E/1 门控。**剩余**：平台侧五轮投前/投后 scope/span delta 对账（需 owned 栈，包E 原生窗口）。
+
+### 11.4 包B剩余边界
+
+原生手机 UI 五态、真实模型、传输停用失败（SCT-04 原生腿）、跨输入确认恢复、hosted OTel-off 组合、`SEC-03` 旧路径正控回归、8080 双栈（FE-11 属包C）均未在本批覆盖；六 SUT 仍需按最终源码重建后才可冻结（1023 审计 6/6 DIFF 依旧）。
