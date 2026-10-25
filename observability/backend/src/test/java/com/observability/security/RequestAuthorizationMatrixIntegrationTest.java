@@ -94,6 +94,8 @@ class RequestAuthorizationMatrixIntegrationTest {
     @Autowired
     private BusinessEventRepository businessEventRepository;
 
+    @Autowired private com.observability.ingest.GraphTopologyRepository graphTopologies;
+
     @Autowired
     private AuthPermissionRepository permissionRepository;
 
@@ -136,6 +138,64 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isOk()).andReturn();
         assertThat(json(response).path("data").isArray()).isTrue();
         assertThat(json(response).path("data").size()).isLessThanOrEqualTo(16);
+    }
+
+    @Test
+    void graphDefinitionReadRequiresExactSystemGraphHashAndCurrentReadScope() throws Exception {
+        String graph="g-read-"+UUID.randomUUID();
+        String definition=com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(
+                "{\"graphId\":\""+graph+"\",\"nodes\":[{\"id\":\"a\",\"label\":\"节点\"}],\"edges\":[]}"));
+        String hash=com.observability.ingest.CanonicalJson.sha256Hex(definition);
+        var row=new com.observability.ingest.GraphTopology();
+        row.setSystemKey("mbank-demo");row.setGraphId(graph);row.setContentHash(hash);
+        row.setDefinitionJson(definition);row.setTopologySource("workflow_snapshot");row.setRevision(1);row.setCapturedAt(Instant.now());
+        graphTopologies.saveAndFlush(row);
+        String path="/api/v1/graph-definitions";
+        mockMvc.perform(get(path).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isUnauthorized());
+        AuthUser metrics=createUser(customRole(PermissionCodes.OBS_METRICS_READ));
+        mockMvc.perform(get(path).session(login(metrics,password)).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isForbidden());
+        AuthUser trace=createUser(customRole(PermissionCodes.OBS_TRACE_READ));
+        scopeRepository.deleteAll(scopeRepository.findByUserIdOrderBySystemKeyAsc(trace.getId()));scopeRepository.flush();
+        MockHttpSession session=login(trace,password);
+        mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isNotFound());
+        grantMonitoringScope(trace);
+        MvcResult found=mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json(found).path("data").path("definitionJson").asText()).isEqualTo(definition);
+        for(String[] tuple:List.of(new String[]{"foreign-system",graph,hash},new String[]{"mbank-demo",graph+"-missing",hash},new String[]{"mbank-demo",graph,"0".repeat(64)}))
+            mockMvc.perform(get(path).session(session).param("systemKey",tuple[0]).param("graphId",tuple[1]).param("contentHash",tuple[2]))
+                    .andExpect(status().isNotFound());
+        mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash","bad"))
+                .andExpect(status().isBadRequest());
+        for(String invalid:List.of("{\"nodes\":[",definition.replace("节点","篡改"),definition.replace("\"a\"","\"13912345678\""))) {
+            String requestedHash=invalid.contains("篡改")?hash:com.observability.ingest.CanonicalJson.sha256Hex(invalid);
+            row.setDefinitionJson(invalid);row.setContentHash(requestedHash);graphTopologies.saveAndFlush(row);
+            mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",requestedHash))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void graphDefinitionReadRejectsSensitiveNonIdentityTextAfterJsonEscapeDecoding() throws Exception {
+        for(String sensitive:List.of("13912345678","sk-"+"A".repeat(32))) {
+        String graph="g-escape-"+UUID.randomUUID();
+        String escaped=sensitive.chars().mapToObj(c->String.valueOf((char)92)+"u"+String.format("%04x",c))
+                .collect(java.util.stream.Collectors.joining());
+        String raw="{\"graphId\":\""+graph+"\",\"nodes\":[{\"id\":\"a\",\"label\":\""+escaped+"\"}],\"edges\":[]}";
+        assertThat(com.observability.ingest.IngestMaskingPolicy.wouldMaskText(raw)).isFalse();
+        String canonical=com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(raw));
+        assertThat(com.observability.ingest.IngestMaskingPolicy.wouldMaskText(canonical)).isTrue();
+        String hash=com.observability.ingest.CanonicalJson.sha256Hex(canonical);
+        var row=new com.observability.ingest.GraphTopology();row.setSystemKey("mbank-demo");row.setGraphId(graph);
+        row.setContentHash(hash);row.setDefinitionJson(raw);row.setTopologySource("workflow_snapshot");
+        row.setRevision(1);row.setCapturedAt(Instant.now());graphTopologies.saveAndFlush(row);
+        AuthUser trace=createUser(customRole(PermissionCodes.OBS_TRACE_READ));
+        mockMvc.perform(get("/api/v1/graph-definitions").session(login(trace,password)).param("systemKey","mbank-demo")
+                .param("graphId",graph).param("contentHash",hash)).andExpect(status().isNotFound());
+        }
     }
 
     /**

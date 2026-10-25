@@ -365,6 +365,8 @@ public class SecurityConfig {
                         .hasAuthority(PermissionCodes.OBS_ROLE_WRITE)
                         .requestMatchers(HttpMethod.GET, "/api/v1/security/audit-events")
                         .hasAuthority(PermissionCodes.OBS_SECURITY_AUDIT_READ)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/graph-definitions")
+                        .hasAuthority(PermissionCodes.OBS_TRACE_READ)
                         .requestMatchers("/api/v1/admin/**")
                         .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
                         .requestMatchers("/actuator/**").denyAll()
