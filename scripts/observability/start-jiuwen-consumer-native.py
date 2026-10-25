@@ -123,7 +123,8 @@ def main():
             child_env=dict(env)
             child_env.update({"JIUWEN_BR_PAIR_"+str(IDS.index(agent)):secrets[agent] for agent in relevant})
             options=["--server.address=127.0.0.1","--server.port="+str(18200+i),
-                "--bank.business-result.enabled=true","--bank.business-terminal.enabled=true",
+                "--bank.business-result.enabled=true","--bank.business-result.projection-enabled=true",
+                "--bank.business-terminal.enabled=true",
                 "--openjiuwen.service.a2a.business-result.enabled=true",
                 "--openjiuwen.service.a2a.business-result.sender-enabled="+str(i==0).lower(),
                 "--openjiuwen.service.a2a.business-result.deployment-file="+str(deploy),
