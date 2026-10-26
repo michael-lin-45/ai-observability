@@ -1,5 +1,13 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**十二轮复审现行见§十二：取消/活动恢复不得预签，M2-R1修复二落点未成立；M4主链有效，正式82/4/7/1不变。**
+
+**1026交接当前：原16项闭5、余11；94=82/4/7/1，EVT06由未跑转原生FAIL。七个收口包、最新源码/制品差异和银行停态，以1026接力计划/测试件为准；原§11阶段记录不覆盖该断点。**
+
+**1025末次五图收口**：GRF-01/05/07/10、SCT-13已正式PASS，94实测82/3/8/1。当前平台fa20815、公共隔离和三元组全文接口完成、六消费SUT已冻结；后续11案与F按1024总方案§5.6，旧§10/§11状态保留历史，不重开已证基础。报告：Jiuwen-Workflow执行发布修复与原生实连-1025 §12。
+
+> **1025现行断点**：继续1024总方案§5.5及《Jiuwen-Workflow执行发布修复与原生实连-1025》。W1/W2/W3源码修复、原手机UI同模型多意图/单余额、平台API/三视图/Replay与GRF-07空命名空间及真实重启回读已有本批证据。消费与Workflow统一平台集成，1024前端测试全绿。匿名公共埋点空归属500的兼容策略待裁决，字段证据值/徽标一致性正在C1定向返修；正式94仍77/3/13/1。下方1022早期树号/OPEN判断保留为过程，不代表当前全部未施工。
+
 > 按最新审核§16、总控§11.12及本页§八接续。**保留状态、解决提交及证据，关闭不删除；旧判断加历史标记。** §七“执行器阻断/代码待验证”为历史，本批已由用户授权接管；不重做Core/槽/字段/恢复键，也不将修补当作Task4/5全通。
 > 当前四树ac367478/1113ee1c/e52853a10/2d3c72d。本批Runtime app 727含7条件跳过、A1 70实际退出0；签名/来源正控、真实Task持久化及resume继续OPEN，D1不预签。
 
@@ -228,6 +236,8 @@ A2A 签名 + 统一 codec、Runtime 四条接纳路径、平台 receiver（准�
 
 ## 十一、2026-10-24 包B业务结果纵切片：主体已通，剩审核返修与收口（当前）
 
+> **1024独立复核最新指针：** 本节后续“包C/D全部建成、只剩WF-04、GRF-01/05判据齐”按新复核收窄。已登记RV24-01..08，详《Jiuwen-1024收口总方案与Workflow实现复核-1024》：Workflow OTLP开启绕过图发布、journal无执行正文不能恢复、相邻列表造前驱及父子混run、条件/风险分支缺失、输入session/turn/trace与可靠Replay未接；这些仍OPEN。W1/W2优先、W3随后，C1未完生产接线/原生门继续；按1024总方案§5和原测试§6准出。已有成功路径、T12、纵切片及GRF-07归档证据保留；正式94复算77/3/13/1。
+
 > 覆盖上方 §十"包B receiver-first 基线"中"纵切片未接、BLOCKED 依赖A-T12"的旧状态；T12 已于 1023 收口，纵切片主体已于本批贯通。**上一节末句"下一步是接到纵切片"自本节起视为已完成入口。**
 
 ### 11.1 已完成（含未提交部分）
@@ -336,3 +346,140 @@ platform 闭包线提交 `1795d23`（workflow-bank 模块，Boot 4 独立 18411 
 ### 11.4 包B剩余边界
 
 原生手机 UI 五态、真实模型、传输停用失败（SCT-04 原生腿）、跨输入确认恢复、hosted OTel-off 组合、`SEC-03` 旧路径正控回归、8080 双栈（FE-11 属包C）均未在本批覆盖；六 SUT 仍需按最终源码重建后才可冻结（1023 审计 6/6 DIFF 依旧）。
+
+- **1026 接力首包进度（施工树 jiuwen-integrated-1025，7dfd53d→2bd12bf）**：停机 stream 负控入正式 HTTP 纵切片（9 场景，含流式停机）；A1 全量 93/0F0E 装私有仓；六 SUT clean 重打并冻结 `consumer-profile-freeze-1026`（Core `8b3028…` 6/6 MATCH，内嵌 A1 `6a665c…`）；新 backend（含 BR receiver）替换 9090 后 Outbox 全 SENT；gateway 修补上游 error→UI ERROR 同码（`2bd12bf`）；原 UI 停叶失败链 ERROR=REMOTE_UNAVAILABLE/COMPLETE=0、Fact/API status=error；balance 叶子真实重启后原 UI 成功链恢复（COMPLETE）。EVT-10 平台读侧五轮 oracle：每轮恒 2 trace（root+leaf），adapter 零增量/owner 负控未签。发现并修复：9090 旧 jar、Git Bash 路径转换破坏 VITE_API_PATH、launcher 子进程需本会话 supervisor 常驻。
+
+- **1026 M4 源→Fact（solution acab8e65e/46ca7ea2）**：`InputTurns.presentationCapture` 受信开关（默认关）接入五参 factory；`TurnPresentationCapture` 识别真实 `llm_reasoning.payload.content`（单测 6/6，不落原文）；launcher 根开启 presentation-capture；六 SUT 重打并更新 `consumer-profile-freeze-1026`（manifest 指向冻结目录，solutionCommit `46ca7ea2`，校验 PASS）。原生 UI 轮 `s61c36483bcec`：Outbox SENT，presentation={THINK@1998ms+BODY@11800ms, truncated=true, think_events=71}，THINK 先于 BODY，原文未落。**更正：API/原观测台回放本就消费 presentation** —— turn VO `presentation` 走 `TurnPresentationValidator` 治理透传；前端 `SessionReplay→SessionPresentation`+`normalizePresentation` 已在位。原生取证 `s61c36483bcec`：回放页 THINK 段（已收到独立思考事件）与「正文首字」可见，`internal reasoning` 原文零泄漏（`m4-think-replay-dom.txt/.png`，`replay_think_probe.mjs`）。
+
+- **SCT-08 原生正/负控（1026 凌晨窗口）**：正控 `s61c36483bcec`（有 THINK）回放页 THINK 段+正文首字可见、原文零泄漏；负控 `sd193edb9c579`（presentation 缺失的旧轮）回放页**无任何 THINK 文案**、不因无 THINK 而伪装，turn 正常显示。探针：`replay_think_probe.mjs` / `replay_no_think_probe.mjs`。仍缺：跨 turn 迟到 THINK 注入负控与真实时序复验窗口；不预签整案。
+
+- **M2 确认跨输入/等待轮（1026 凌晨窗口，原生 GUI 链）**：`sxfer92956331` 三输入会话——①"我想转账"→INTERRUPTED 追问；②补"转给张三 500 元"→INTERRUPTED 确认（「请确认是否向张三转账500元。」）；③"确认"→真实 execute_transfer，UI COMPLETE「转账已成功执行…张三…500元」。Outbox 3 事件全 SENT：2×WAITING_USER + 1×COMPLETED，业务对象 summary=COMPLETED、operations=[execute_transfer, CONFIRMED, DEMO_SIMULATION_RESULT, amount=500/CNY/transferId=TR-DEMO-0001]；Fact/API turn3 businessResultState=AVAILABLE + 完整 operations/receipt。**确认未被当交易成功预写、等待轮独立事件、receipt 演示单号非唯一凭据**。wire/API 证据：`m2-transfer-{ask,detail,confirm}-wire.txt`、`m2-transfer-session-api.json`。
+
+- **M2 业务取消轮（同会话第4输入）**：已成功转账后再发"取消转账"→UI COMPLETE「已成功完成，无法取消…」，Outbox TURN_COMPLETED 但 `business_result` 省略、API `businessResultState=WAITING_SOURCE/NO_EXTENSION`——**未把取消伪装成交易成功、也未伪造 CANCELLED 操作**。按 79 §7.1，业务取消轮应是**确认前**取消（confirmationDecision=CANCELLED）；"对已完成交易请求取消"被拒办属正确语义。**确认前取消轮已取证**（`sxfer292956623` 三步：追问→确认中断→字面"取消"）：UI「转账已取消」、Outbox TURN_COMPLETED、`business_result` 省略（WAITING_SOURCE/NO_EXTENSION），**无伪造 CANCELLED 操作、无执行**。按 79 §7.1，取消决策属确认交互语义，当前 source 未把 CANCELLED 记为 business 操作——这是 source 侧行为，不是平台缺陷；若需要 CANCELLED 结构化条目，属 source profile 增强（待裁决，不阻塞 M2 平台侧判据）。
+
+- **⚠ 新发现 M2-R1（1026 凌晨，需修补）**：**确认后**执行前 transfer 叶子停机（`sxfer392956818` 第3输入"确认"）→ UI 只得安全 CHUNK「当前服务暂时不可用」+ **COMPLETE（假完成）**；Outbox `TURN_COMPLETED` 且 **无 business_result**（无 REMOTE_UNAVAILABLE）。对比：非确认路径叶子停机（balance stop-leaf）是 UI ERROR/Outbox FAILED+REMOTE_UNAVAILABLE。根因已定位（源码级）：非确认路径 a2a_delegate 工具**抛异常**→`VerifiedBusinessResultAggregation.remoteFailureProjection` 在 batch 完成时向 root capture 合成 FAILED/REMOTE_UNAVAILABLE/REMOTE_ERROR_CODE 操作→boundary settle 抛 `AgentExecutionException`→root FAILED→上游 error 事件→UI ERROR。**确认路径**：rail `IntentRoutingRail.afterToolCall` 把 `{ok:false}` envelope 转成 forceFinish 友好回答并**先于** batch 聚合 settle——root 先 COMPLETED，聚合落库时轮已冻结，业务对象与 error 事件都来不及。200fd14 策略本身两条路径都覆盖，缺的是**时序**。**未签**；两个修复选项（待裁决）：**A**（改动小、语义变）intent-suite rail 对 required 远端失败不再 forceFinish 回答，改为抛执行异常——复用既有 batch聚合/settle/ERROR 链，UI 从友好文案变为 ERROR 同码（正是 EVT-06 要求）；需同步调整 intent-suite 既有断言。**B**（保持文案）rail 保持回答但延迟 settle 等聚合落地——要动冻结时序，违反"先冻结后 appendOnce"简单性，不建议。证据：`m2-restart-{ask,confirmask,leafdown-confirm}-wire.txt`。
+
+- **⚠ M2-R1 修复尝试一未生效（runtime `77e78a86`，如实记录）**：在 `finishBatchIfSettled` 的 settlement-failure catch 中补 `VerifiedBusinessResultAggregation.apply(batch)`（协调器+mapper 87/87 绿，已提交并重打六包冻结）——原生复跑「确认后停叶」仍 `TURN_COMPLETED/NO_EXTENSION`（`sxferR92958427`）。**修正根因**：resume 路径的 transport 失败**不进 batch member FAILED/settlement-exception 链**——委托调用方直接把 `{ok:false,code:REMOTE_UNAVAILABLE}` envelope 作为工具结果返回给 rail（成员状态未落到 FAILED），所以 resolution()/settlement-failure 两处聚合都看不到它。**正确落点**：bankdemo `ObservedConfirmationRail.afterToolCall` 增加「a2a_delegate 结果为 {ok:false} 且 code=REMOTE_* → 记 FAILED/REMOTE_ERROR_CODE 操作」分支（与既有 CANCELLED 分支同构，复用 registry.operationIdOf/attemptOf，不自造身份）；intent-suite 不动（无 bankdemo 依赖）。下一批实施。
+
+
+## 十二、1026十二轮复审现行（纠正上方过程结论）
+
+以《Jiuwen-Java高码-十二轮实施复审-1026》RV26-01..09和接力计划§9为准。本节覆盖11.10后续“取消可选/PASS、M2只剩重启、ObservedConfirmationRail.afterToolCall为已锁定正确落点、77e无害、A/B待用户二选一”等表述，原文保留为历史判断。
+
+- M1普通停机已原生通过子门，确认续接停机仍假完成，SCT04/EVT06保持FAIL。77e catch聚合未修实际故障；当前mapper正常resolution本已先apply，须追真实桥及请求身份，不能继续凭Map推时序。
+- M2确认与两等待事实有效；确认等待ms实际null、确认前取消无结构量、活动Task恢复未跑。CANCELLED是既定要求不是可选增强，原确认rail已有精确post-state；不新增词表、不从回答推取消。对已完成操作请求取消不等于真实风控拒办。
+- 不准在叶子ObservedConfirmationRail按ok=false/REMOTE前缀直接写REMOTE_ERROR_CODE；其只有before确认路径且不拥有根dispatch身份。先真实路径RED，再在既有受信Runtime/solution桥携带Outcome/本机dispatch失败，进入已有Context与根仲裁。
+- gateway新增分支畸形failure/code会抛异常，outcomeReason越过原受控枚举，UI businessResultCode类型也未对齐；需代码与负控，不以17组旧测试绿代新契约。
+- M4源→Fact/API/Replay正样本保留，补capture-on plain-body及双turn迟到/freeze不变式后独立审SCT08，不无限等M2。
+- EVT10 JSON有五成功sid，还混入--out等两零行；保成功子样本，修oracle，源span/owner/Meter仍未签。93项15XML存在，但所引日志MAVEN_EXIT为空，退出证据不全。
+- 当前manifest六包hash一致，但缺当前A1 platformCommit，用旧007541ce harness代锁不合格。后台实际b0944c0f/PID12692来自target，非旧fa20815；当前源/不可变制品/数据源关系待锁，不能凭旧清单称完整冻结。
+- 当前只读端口：transfer18202未监听，其他五Java/平台/Collector/gateway/UI监听；Workflow三口未监听。supervisor仅保持父进程，不具备已验证的自动重启/崩溃恢复。复审不改生产代码、不停服务，保留launcher WIP。
+
+正式94仍82 PASS/4 FAIL/7 NOT_RUN/1 SKIP；原16闭5余11。M3/M5/M6/F继续，真实拒办与目录仅阻塞各自子门。新增12项复审用例记录在1026补测件§9，不增加正式分母。
+
+- **RV26-04 已修（worktree `d7f18ca`）**：gateway `{type:error}` 分支按类型校验放行真实码（`[A-Z][A-Z0-9_]{0,63}`→`businessResultCode`）；畸形/缺失降级受控 `UPSTREAM_ERROR` 不携带码、不外泄原文；`outcomeReason` 回归前端受控枚举（不再外泄 raw code）；done 后重复终态继续抑制。合同测试新增 12b-12e 五组负控（真实码透传/五种畸形/重复终态/空文案）全绿；UI `chat.ts` `businessResultCode` 联合类型同步放宽。**运行中 18310 gateway 仍是旧进程**，集中原生窗口前需重启加载。下一项：§9.1-2 确认续接失败确定性 RED（真实 ExtHandler/原 rail/SDK+模型桩，边界记录后定桥接修法）。
+
+- **RV26-02/03 确定性 RED 已落（runtime test `confirmResumeTransportFailureSynthesizesRemoteFailureOp`）**：真实 coordinator + 模型桩 + `BusinessResultCapture` mock（scope=DEMO, a2a_delegate required），首次 dispatch→INPUT_REQUIRED→resume→`ConnectException`→`resolution()` 完成。断言 `context.projection().isAvailable()` **false**（期望 true）：聚合 context 存在但 `remoteFailureProjection` 返回了 WAITING_SOURCE——说明 `transportFailure` 三条件（member.state==FAILED / resultCategory 非空 / dispatchOperationId 非空）至少一个在 resume 路径上未满足。**这就是边界证据**：需要进一步看 `state.finishInvocation` 的 callback 时序是否导致 `applyOutcome` 在 `finishBatchIfSettled`→`resolution`→`aggregation` 之后才执行，或者 `ConnectException` 走了不同于预期 的 `member.fail` 路径。RED 日志 `m2r1-red-test4.log`；测试已提交（worktree 未推送）。下一批：按此证据定位精确时序/条件，修正后 GREEN→A1 全量→冻结→原生复验。
+
+- **M2-R1 根因第一层已修（runtime `553ab387`）**：`registerBatch` 重新注册 batch 用于 resume 时未重置 `batch.isResolved=false`——首次 dispatch 结束后 isResolved=true → `finishInvocation` 中 `shouldApplyOutcome=!isResolved=false` → `applyOutcome` 被跳过 → member 不到 FAILED → 聚合返回 WAITING_SOURCE。**必要但不充分**：加入修复后 RED 仍失败（`projection.isAvailable()` 仍 false），说明 resume 路径还有第二个条件阻止 op 落入 context——需用边界日志（member.state/resultCategory/dispatchOperationId 在聚合时的值）定位。RED 测试与 isResolved 修复均已提交（`475b5c92`/`553ab387`）。
+
+- **M4 跨 turn 迟到 THINK 负控已落（solution `0931b53c9`）**：`TurnPresentationCaptureTest.lateThinkAfterFreezeIsIgnoredAndDoesNotMutateTheFrozenPresentation`——freeze 后 `observeChunk` 返回 false、`bodyObserved` 无操作、`freeze` 幂等返回 null、原 frozen presentation 不可变。7/7 绿。M4 capture 级负控全部闭合（plain-body 已有 + late-THINK 新增）。
+
+- **M2-R1 RED 精确化（runtime `b864f3eb`）**：RED 测试断言目标从 `original` 改为 `resume.getBusinessResultContext()`——resume 路径 `batchMapper.restore(rawBatch, resume, ...)` 创建新 batch 且 `batch.request = resume`。**仍 RED**，但根因进一步收窄：`coordinator.resume()` 入口的 metadata guard（`runtime.remoteToolResults` + `runtime.remoteBatchId` 同时存在→`Optional.empty()`）使 confirm 路径**不走 coordinator.resume()**——实际确认续接走 orchestrator 的 `tryResumePending` → `buildBatchResumeRequest` → `agentHandler.query` 链，在 handler 内部触发 coordinator。**下一批需要**：①用 orchestrator 级测试（`A2AEnabledServeOrchestratorTest` 模式）替代 coordinator 级 RED，或 ②找到 confirm 路径绕过 metadata guard 的正确入口。isResolved 修复（`553ab387`）保留：它修复了 batch 重复注册场景下的独立缺陷。
+
+- **orchestrator 级 RED 前置分析（1026 下午）**：`BankBusinessResultHttpVerticalTest` 现有 `source-transport-down` 是非确认路径（首次 dispatch 即失败）；confirm 路径需要叶子桩新增 INPUT_REQUIRED 响应模式（当前只有 COMPLETED），且 resume 时切换到已死 leaf 卡。这是独立施工块（叶子桩改造 + 新场景 + 边界记录），作为下一批首项。当前 coordinator 级 RED（`b864f3eb`）+ gateway 加固（`d7f18ca`）+ isResolved 修复（`553ab387`）+ M4 负控（`0931b53c9`）均已提交，树干净。
+
+- **§9.1-5 `77e78a86` catch 评估**：该 catch 在 `resolveSettledBatch` 抛非聚合异常时（如 `persistShadow` 存储失败）作为聚合的最后机会。当前无已证实的触发场景（confirm 路径不走 coordinator.resume，非确认路径走 resolution 不走 catch）。**决定保留作为防御性措施**（聚合幂等：`acceptVerified` 按 batchId 替换，二次调用不腐蚀），待 M2-R1 orchestrator RED 修复后如有证明则补测试，如确认不需要则分提交撤去。不阻塞其他包。
+
+- **M2-R1 RED 三项修正后仍 RED（runtime 未提交新 head，测试文件待提交）**：修正 ①shadow task ID（加 `shadow:test-agent:` 前缀）②resume metadata 去掉 `remoteToolResults`/`remoteBatchId`（绕过 metadata guard）③加 `messages` 使 `lastUserQuery()` 返回确认文本。仍 RED：`context.projection().isAvailable()` false。**说明 metadata guard 不是唯一障碍**——即使绕过 guard 进入 `resumeWaitingBatch`，聚合仍返回 WAITING_SOURCE。剩余候选：①`resumeWaitingBatch` 内 `state.registerBatch` 可能返回 false（batch 已在 activeByParent 中）→ `REMOTE_BATCH_ALREADY_ACTIVE` 异常 → future failed → `.join()` 抛异常而非正常返回 → 但测试失败在 isAvailable 断言而非 join 异常，说明 resume 正常返回了 resolution → ②aggregation 确实运行了但 `remoteFailureProjection` 的 transportFailure 门未满足 → 需在测试中打印 member.state/resultCategory 确认。**BLOCKED**：需 IDE 断点或在测试内注入 mock Member 来捕获中间状态，纯静态分析已到极限。
+
+- **M2-R1 标记 BLOCKED（需 orchestrator 级测试，runtime `26f4d427`）**：coordinator 级 RED 经三轮修正（shadow ID/metadata guard/store.save 覆写）仍 RED——根因是 **confirm 路径不走 `coordinator.resume()`**（metadata guard + 调用链不同），而 orchestrator 级测试需要叶子桩新增 INPUT_REQUIRED 响应模式 + 动态切换 leaf 存活状态。**BLOCKED 解除条件**：叶子桩改造完成 + vertical test 新增 `source-confirm-transport-down` 场景。当前已有成果保留：gateway 加固（`d7f18ca`）、isResolved 修复（`553ab387`，独立缺陷）、coordinator RED 测试框架（`26f4d427`）。
+
+- **§9.1-4 取消定位结论（源码级）**：intent-suite 无取消词表/关键字短路机制。确认走根 LLM→a2a_delegate 工具调用（intentId+confirmationId），取消预期走同一工具的 `{status:CANCELLED}` post-state→`ObservedConfirmationRail.observe()` REJECTED→CANCELLED。**测试中"取消"被根 LLM 当普通对话回答**（未调用工具）→ 无 `{status:CANCELLED}` post-state → 无 CANCELLED 条目。这是**模型行为 vs 代码设计**问题：rail 机制正确，模型未走它。修法选项：①在确认中断后、根 LLM 前加关键字检测（新代码）②调整 prompt 使模型对"取消"调用工具的取消动作。**待主人裁决**，不阻塞其他包。
+
+
+## 十三、十三轮接续复审现行（覆盖上方新过程推断）
+
+以《十三轮接续复审》R27-01..08、1026计划§10/补测§10为准。当前实树runtime26f4d427、solution0931b53c9、施工树1731421；报告a56/23c/553等均为历史引用。
+
+- M2-R1仍OPEN/实施中，不是需要IDE/新批复的外部BLOCKED。本轮重跑失败在1108行claimCoreResume，1124行projection尚未执行；先INPUT_REQUIRED/WAITING_INPUT应先投外部确认，再申请根续跑。不得放宽生产guard。
+- tryResumePending和syncResumePending都直接调用coordinator.resume；已有remoteToolResults的内部根请求跳过不等于确认路径从不调resume。
+- restore产生new batch，isResolved不持久化默认false；reset不能先签独立缺陷已修。77e catch仍无独立故障测试，均须证明或分提交撤去。
+- 原BankInterruptRails含NEGATIVE和精确CANCELLED，不改词表/不新增根关键字审批；恢复原pending路由/capture才是排查重点。取消结构量仍必需，不能称已PASS或可选增强。
+- gateway契约修补有效、本轮exit0，但UI类型仍WIP且码集合/null约定未全闭。M4本轮7/7只算单capture，双turn公开观察器隔离仍OPEN；主链原生正样本保留。
+- M3/M5/M6/F待办不变；服务端口只算监听。正式94复算82/4/7/1，原16闭5余11，本批不改案状态。
+
+
+## 2026-10-26 RV26 第十四轮：M2 两输入收口 + M4 双 turn 隔离 + 业务码契约
+
+### 1) M2-R1：撤销上一轮的“确定性 RED”
+
+上一轮在 `RemoteInvocationBatchCoordinatorTest` 里构造的 RED 有两处硬伤，**结论作废**：
+
+- 该 fixture 让测试先去 `claimCoreResume()` 再投确认，**两阶段顺序倒置**（真实顺序是先
+  把确认交给 INPUT_REQUIRED 成员，成员产出结果后根才 READY_TO_RESUME）；
+- 它断言的 `context` 来自 `resume.getBusinessResultContext()`，而真实链路里聚合写的是
+  协调器持有的批次请求，不是测试手搓的那个 request。
+
+改为按 §10.1-2 在 `A2AEnabledServeOrchestratorTest` 造**两次真实外部输入**：
+`confirmResumeTransportFailureResumesRootWithFailureResult`。第一轮 `a2a_delegate`
+返回 INPUT_REQUIRED，第二轮“确认”由 `resumeWaitingBatch` 投给同一成员、Caller 抛
+`ConnectException`。断言与实测（`evidence/m2r1-orch-red4.log`）：
+
+| 边界 | 实测 |
+| --- | --- |
+| Caller 次数 | 2 |
+| 第二次 call 的 taskId / agentName | `remote-transfer` / `transfer-agent`（是续跑不是新派发） |
+| 第二次 call 的 message | `确认` |
+| 成员状态流转 | `RUNNING` → `FAILED`（`resultCategory=REMOTE_UNAVAILABLE`） |
+| 根续跑拿到的结果 | `{ok=false, code=REMOTE_UNAVAILABLE, remoteAgentId=transfer-agent}` |
+| shadow 首轮 | `WAITING_INPUT`，成员 `INPUT_REQUIRED` |
+
+**结论：runtime 层“确认续跑传输失败被静默吞成 COMPLETED”不成立**，该缺陷只在
+`resolution()` 不执行时才会出现，而正常结算路径 `resolution()` 必然执行
+（`RemoteInvocationBatchMapper.resolution()` 第一行就是
+`VerifiedBusinessResultAggregation.apply(batch)`）。原“M2-R1 根因”判断不成立。
+
+### 2) 两处“保险性修复”按 §10.1-6 分别回退（各自带对照）
+
+| 提交 | 内容 | 对照实验 | 结论 |
+| --- | --- | --- | --- |
+| `553ab387` | `registerBatch` 里重置 `batch.isResolved=false` | 回退后同一用例照样绿，成员照样 FAILED | 无路径二次注册同一对象（`restore()` 每次新建，默认 false）⇒ **回退**（`8f0effb8`） |
+| `77e78a86` | 结算抛异常时补一次聚合 | 正常路径 `resolution()` 已聚合并把失败结果交给根 | 仅“shadow 持久化本身失败”才可达，此时批次状态不可信、不应用内存数据伪造 FAILED ⇒ **回退**（`4449cd93`） |
+
+回退后回归：`A2AEnabledServeOrchestratorTest` + `RemoteInvocationBatchCoordinatorTest`
+**88 通过 / 0 失败 / 1 跳过**（`evidence/m2r1-regress-both.log`）。被跳过的
+协调器级 fixture 已**删除**（不是留 `@Disabled`），避免用永久跳过冒充覆盖。
+
+### 3) M4：双 turn 隔离（真边界 + 真 Outbox）
+
+新增 `SessionInputBoundaryTest.dualTurnPresentationStaysIsolatedOnTheSameSession`：
+同一 session 两个真 turn，A 只观测 1 个 `llm_reasoning` delta，B 观测 9 个；A 冻结后
+再补发迟到 delta 与 body。断言：A 保持 `truncated=false` 且无 `think_events`，B 为
+`truncated=true / think_events=9`（共享累加器会让 A 变成 10），A 的冻结快照逐字节不变，
+两条事件都 COMPLETED 且都不含推理原文。
+
+同批 `plainBodyTurnCapturesBodyOnlyAndOffStateCapturesNothing`：纯正文轮只有 BODY 段、
+无 THINK；capture 关闭时投影里**没有** `presentation` 字段。
+
+`SessionInputBoundaryTest` 17 + `TurnPresentationCaptureTest` 7 = **24 通过 / 0 失败**
+（`evidence/m4-dual-turn2.log`）。这补齐了上一轮“7/7 只证明单 capture 冻结后忽略迟到事件”
+的缺口。
+
+### 4) 业务码契约（gateway 是唯一校验点）
+
+前端把 `businessResultCode` 写成 8 值闭合枚举，与真实契约冲突：gateway 只放行
+`^[A-Z][A-Z0-9_]{0,63}$` 并**透传**上游真实码，运行时能产出 `REMOTE_PROTOCOL_ERROR`、
+上游能产出 `BANK_UNAVAILABLE`，且未通过校验时下发的是 `null`（字段仍存在）。
+
+改为 `string | null` 并在注释里列出已知码，`TerminalEvent` 同步接受 `null`。
+UI 仓库提交 `01a380f`，`tsc -p tsconfig.json --noEmit` 干净，
+`businessFlowTracking.test.ts` 2/2 绿。**前端不再维护第二份白名单。**
+
+### 5) 本轮新增的 NOT_RUN（阻塞条件写明）
+
+| 项 | 状态 | 解除条件 |
+| --- | --- | --- |
+| M2 真实 Handler / 原 `ObservedConfirmationRail` 整链（确认后叶端掉线） | NOT_RUN | 需原生窗口：根服务真实 ReActAgent + 真 rail，先确认再杀叶端；单元层已由 §1 覆盖到 resume 请求边界 |
+| 取消公开入口负控（原 `BankInterruptRails`） | NOT_RUN | 同上；`BankConfirmationContractTest` / `BankConfirmationDecisionTest` 已在 rail 层证明 CANCELLED 条目不冒记执行 |
+| M4 公开链路（真观测 + API turn + 原 Replay） | NOT_RUN | 同上；`InputTurnBoundaryFactory` 层已双 turn 隔离 |
