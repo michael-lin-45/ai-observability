@@ -783,3 +783,52 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
    `remoteFailureProjection` 的 `state==FAILED` 前提不成立，也会得到 `NO_EXTENSION`）。
 
 两点都可用一行受控日志在下一轮定量，不需要再猜。
+
+
+## 十五、prepareTask三轮复核现行
+
+第一轮efc只改基类，真实Ext覆盖prepareTask且不super，singleton直接返回；本轮只读源码+独立JVM已复现base capture=true、Ext=false/预期断言exit1。新编排测试预set capture并手动归约，不能证明生命周期准备和根Outbox。第二轮“同步rail无批次/唯一修点是rail失败分支”作废；第三轮中断/协调器证据有效但须同轮身份相关。
+
+按接力计划/补测§12：真实Ext prepare RED→复用幂等准备并保token/忙拒/异常释放→真实工厂/原rail query+stream→生产聚合/候选/冻结/单Outbox→必要fresh/新冻结/18210原UI与Span/Replay。M4、原pending取消继续；82/4/7/1不变。18210与18200共享叶子，停叶不可称原窗口完全不受影响。
+
+
+## 2026-10-26 RV26 第十九轮：Ext 入口修复后**原生整链 GREEN**
+
+### 1) 定位纠正（采纳复核）
+
+`efc8a6b7` 只改了父类 `JiuwenCoreAgentHandler.prepareTask`，而真实入口
+`JiuwenCoreAgentExtHandler` **自己覆盖了 prepareTask 且从不调父类**（单例直接 return）。所以父类修复
+在生产路径上不生效——这解释了“父类测试绿、包内有新方法、原生仍 COMPLETE”。
+
+同时记录两处口径纠正：
+
+- 编排测试手工设 capture 并直接调 `BusinessResultFailures.apply`，只证“已有 capture 时可用”，
+  不证生产生命周期与根 Outbox；
+- `A2ADelegateRail` 的 `reject(resumeInput)` 是把远端结果交回工具链，**不是业务拒办**，
+  不应在那里按 raw Map 新造受信失败操作。
+
+### 2) 修复（`17d1bc8b0`）
+
+`JiuwenCoreAgentExtHandler.prepareTask` 在**所有分支**先 `resolveTaskCapture(request)`（幂等：
+已有 capture / 已有快照恢复依旧优先；快照被拒时只记 warn，不阻断入口），
+并**保留 busy 拒绝、token 所有权、异常资源释放**。
+
+证据（`JiuwenCoreAgentExtHandlerPrepareTaskCaptureTest`，覆盖 singleton / managed / restored-snapshot）：
+无修复 **RED 3/3**（`ext-prepare-red.log`），有修复 **GREEN 3/3**（`ext-prepare-green3.log`）。
+
+### 3) 原生重跑（新 jar，18210 + 18311，不动 18200）
+
+| 轮 | 输入 | UI SSE | 平台记录 |
+| --- | --- | --- | --- |
+| 1 | 我想转账 | `INTERRUPTED 请问您想转账给谁？…` | `waiting_user` |
+| 2 | 转给赵六 100 元 | `INTERRUPTED 请确认是否向赵六转账100元。` | `waiting_user` |
+| 3 | 确认（转账叶 18202 已停） | `CHUNK` + **`ERROR`**，`businessResultCode=REMOTE_UNAVAILABLE`，`outcome=error`，**无 `COMPLETE`** | **`failed`**，`AVAILABLE`，操作 `FAILED / REMOTE_UNAVAILABLE / REMOTE_ERROR_CODE` |
+
+满足本事例判据：根 FAILED、真实码、UI 不再假 COMPLETE、**每个输入只结算一次**（三轮三条），
+前两轮 `WAITING_USER` 完整保留。
+
+### 4) 待办
+
+- 本轮未做：批次快照在 prepareTask 后回灌的负控、真实链的**query 腿**、M4 活动双 turn、原 pending 取消。
+- 窗口：18200–18205 全开（18202 已恢复）；18210/18311 为本轮临时实例。
+- 账本仍 82/4/7/1；本事例按 EVT-06/SCT-04（仍需精确 Tool Span ERROR 与 Trace/Replay）。
