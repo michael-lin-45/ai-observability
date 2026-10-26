@@ -911,3 +911,16 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
   否则固定 `waitingSource("NO_EXTENSION")`。因此取消轮得到 `WAITING_SOURCE` 说明：
   **叶端确认轨写入 CANCELLED 的那个 capture，与这个 request 上的 capture 不是同一个**（或轮次
   未建 capture）。下一步只需在叶端打一行身份日志（`capture@hash`）对齐两边即可定案。
+
+
+## 十六、Ext后七轮取消出口复审现行
+
+17d Ext修补原生query/stream失败正证据保留，已只读核rv26b1/rv26q1各3条SENT、2等待+1失败同码。M4 f1ed活动交错有效；正式仍82/4/7/1。
+
+本轮实测新P1：真实ObservedConfirmationRail构造取消entry的confirmationDecision=REJECTED，codec只收CONFIRMED/CANCELLED，真实encode拒绝；仅映射CANCELLED同投影成功。组件原断言REJECTED掩盖跨模块不一致。先修适配输出/registry恢复口径，走签名Task及根验签，不扩wire白名单、不根侧猜取消。
+
+第七轮“A2A直调Handler无prepare/确认轨在runnerSession前拦截”与源码冲突；暂停该入口补capture提案。冻结是每Execution，不跨输入复用，禁止重冻。096恢复11项只证手工capture+verifiedContext，不代真实captureSnapshot延后回灌恢复。按计划/补测§13一体收出口/恢复、M4公开链与SCT04 Span/Replay，再一次必要fresh冻结原生验收，新sid保旧失败。
+
+- 操作纪律：临时根 18210 / 临时网关 18311 靠本会话后台任务托管，**任务结束或空闲即被回收**（实测退码 127/15）。
+  因此下一次不再单独预热：把「启根 → 跑三轮 → 断言 → 停根」写成**一个**后台任务，
+  避免空闲被收。主窗口 18200–18205（supervisor 常驻）不受影响，已复核 6/6 OPEN。
