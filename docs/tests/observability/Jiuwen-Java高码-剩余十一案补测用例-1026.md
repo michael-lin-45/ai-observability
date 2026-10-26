@@ -1,6 +1,6 @@
 # Jiuwen Java高码剩余十一案补测用例（1026）
 
-**现行接续：以本件§10及《十三轮接续复审》为准；§9方案保留，测试前置/状态结论以§10补正。**
+**现行接续：以本件§11及《两阶段测试与根装配复核》为准；§10安全与原判据保持，根装配/签收对象以§11补正。**
 
 **十二轮复审新增R26-T01..12见§9。旧取消“未伪造”不是整腿PASS，旧无presentation样本不是capture-on plain-body负控，正式94状态未改。**
 
@@ -121,3 +121,15 @@
 | R27-T14 | 完整发布准出 | 失败先证且所有目标修复GREEN后，实际exit+新XML+相关fresh、完整角色源锁及新目录制品、实际进程一致；不能从端口OPEN或干净树预签 |
 
 本轮实跑：T01现有用例错误地期望claim=true，实际拒绝，故仅证明夹具前置错误；不计T02/T04通过。M4仅单capture 7/7，不计T11/T12公开链已闭。运行证据见十三轮接续复审及精选audit.json。
+
+
+## 11. 两阶段GREEN后的精确补测（不增94分母）
+
+| 子项 | 操作 | 断言 |
+|---|---|---|
+| C28-T01 | 核当前root装配及关/开态 | 实际开关、A1依赖/imports、factory Bean及真实Handler绑定可追；true参数不代factory非空 |
+| C28-T02 | 两外部输入真实Handler query | 同一pending远端续接transport失败；capture/scope/required/context/failureCandidate在冻结前可证，根FAILED同码单Outbox |
+| C28-T03 | 同T02走stream | 唯一error终态，无COMPLETE；精确Tool Span ERROR，原始Map不升受信来源 |
+| C28-T04 | 同sid A冻/B活动未冻时A迟到 | A canonical/Outbox不变、B只含自己9次、turnId/seq不同；再验公开Handler路由，不以两turn都冻后注入代证 |
+| C28-T05 | 原pending确认/取消/等待恢复 | 真CANCELLED/CONFIRMATION_STATUS、零资金执行、等待准确缺源或真值；完成后取消不伪造，无盲重放副作用 |
+| C28-T06 | 最终角色与逐案签收 | 845/641含skip分列；必要fresh有新class/exit/XML；A1/ext/runtime/UI/gateway/backend分别锁，不以legacy源替代；EVT06/SCT04失败传播不代SCT05拒办/SCT06整案 |

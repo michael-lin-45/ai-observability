@@ -408,3 +408,10 @@ platform 闭包线提交 `1795d23`（workflow-bank 模块，Boot 4 独立 18411 
 - 原BankInterruptRails含NEGATIVE和精确CANCELLED，不改词表/不新增根关键字审批；恢复原pending路由/capture才是排查重点。取消结构量仍必需，不能称已PASS或可选增强。
 - gateway契约修补有效、本轮exit0，但UI类型仍WIP且码集合/null约定未全闭。M4本轮7/7只算单capture，双turn公开观察器隔离仍OPEN；主链原生正样本保留。
 - M3/M5/M6/F待办不变；服务端口只算监听。正式94复算82/4/7/1，原16闭5余11，本批不改案状态。
+
+
+## 十四、两阶段测试与根装配复核现行
+
+流式编排两输入966a有效，8f0/4449撤销reset/catch合理；结论只到同pending transport失败结果到达mock根Handler，真实业务根失败尚未闭。当前root18200已带enabled/projection-enabled=true且jar内有A1/imports，不锁定“缺开关”。沿factory/实际Handler/续接capture/context/冻结前候选查第一丢失边界，详1026计划§11。
+
+M4 b3fee增强为边界/Outbox双turn；实际A迟到在B也冻结后，活动B及公开Handler双turn仍补测。UI01a类型修补有效；845/641完整运行保留但不是clean fresh。源锁需区分legacy007541ce与integration A1/backend。停叶复验先映射EVT06/SCT04，不代签SCT05拒办或SCT06取消等待恢复；正式82/4/7/1不变。

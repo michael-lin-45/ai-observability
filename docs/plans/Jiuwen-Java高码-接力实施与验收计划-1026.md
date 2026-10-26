@@ -1,6 +1,6 @@
 # Jiuwen Java高码接力实施与验收计划（1026）
 
-**现行接续：以本件§10及《十三轮接续复审》为准；§9方案保留，测试前置/状态结论以§10补正。**
+**现行接续：以本件§11及《两阶段测试与根装配复核》为准；§10安全与原判据保持，根装配/签收对象以§11补正。**
 
 **十二轮复审现行：执行顺序与状态以§9和专门复审报告为准；本计划此前“93可准出、只剩重启、取消可选”等引用不得据过程报告直接成立。正式94仍82/4/7/1。**
 
@@ -182,3 +182,16 @@ M3、M5、M6继续各自既定方案，无模型/拒办/目录局部门以外不
 ### 10.4 短下发提示词
 
 按00、1026接力计划§10及《十三轮接续复审》执行。当前RED红在1108行claim前置，先按WAITING_INPUT→外部确认投叶子→结果齐备→根续跑顺序重建orchestrator两输入query/stream测试，再接真实ExtHandler/原rail/SDK，按首个证实的丢失边界修受信桥。不要放宽claim、删metadata guard、注入FAILED Member；isResolved reset和77e catch各补独立证据或分提交撤去。原取消沿已有ConfirmationRail补结构量；M4补同sid双turn真实观察器隔离并独立签收。确定性绿后一次fresh/完整源锁新冻结/原UI集中验，再推M3/M5/M6/F。82/4/7/1只按原案证据回写，保T12、词表、取消率、共享库。
+
+
+## 11. 两阶段测试后接续：核实际根装配，禁止错翻案
+
+以《两阶段测试与根装配复核》C28-01..05为准。966a两输入流式编排结果传递已证、reset/catch回退合理；不能扩成Runtime整体无缺陷。当前18200 PID31116已带business-result.enabled/projection-enabled=true，root jar有A1及两层自动配置imports，“只差加开关”尚未成立。
+
+下一包：实际factory/Handler绑定→外部与内部请求capture/context/scope/profile→聚合后/冻结前失败候选，记录第一丢失边界；用真实ExtHandler/原rail+模型桩补query/stream确定性链，修已证点。M4补B活动未冻结时A迟到及公开Handler双turn；原pending取消仍按既定合同。生产变更后才一次必要fresh/完整角色源锁/不可变包/原UI集中验。
+
+全量845/641（含4/7 skip）是有效运行，不是clean重新编译；源锁007541ce是legacy角色，当前A1/backend来自integration，须分角色和内嵌hash。Runtime主源等价只免对应代码重打，不自动免其他角色锁。UI两文件hash只锁契约补丁，不代表整棵dirty UI。
+
+停叶失败首先审EVT06/SCT04，SCT04仍需Tool Span/Trace/Replay；不代SCT05拒办，不代SCT06取消/等待/恢复。82/4/7/1不变。
+
+短提示词：按1026计划§11核根实际capture装配，别重复添加已有true开关。先真实Handler/原rail的query+stream确定性失败链定位factory/request/context/freeze第一丢失点，修后单根FAILED同码；补原取消及M4活动双turn。一次必要fresh和完整角色源锁后集中原UI验，按EVT06/SCT04、SCT06各自判据回写，SCT05缺源单挂。保T12、词表、取消率、共享库。
