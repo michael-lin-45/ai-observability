@@ -431,3 +431,10 @@ M4 b3fee增强为边界/Outbox双turn；实际A迟到在B也冻结后，活动B�
 本轮实测新P1：真实ObservedConfirmationRail构造取消entry的confirmationDecision=REJECTED，codec只收CONFIRMED/CANCELLED，真实encode拒绝；仅映射CANCELLED同投影成功。组件原断言REJECTED掩盖跨模块不一致。先修适配输出/registry恢复口径，走签名Task及根验签，不扩wire白名单、不根侧猜取消。
 
 第七轮“A2A直调Handler无prepare/确认轨在runnerSession前拦截”与源码冲突；暂停该入口补capture提案。冻结是每Execution，不跨输入复用，禁止重冻。096恢复11项只证手工capture+verifiedContext，不代真实captureSnapshot延后回灌恢复。按计划/补测§13一体收出口/恢复、M4公开链与SCT04 Span/Replay，再一次必要fresh冻结原生验收，新sid保旧失败。
+
+
+## 1027本批收口与现行断点
+
+以《Jiuwen-Java高码-取消出口与恢复顺序实施报告-1027》为准：取消映射8f66819、真实恢复/竞争用例5b6da27、Runtime115acd02、Solution50dd5aa37/cc96b1548。EVT-06普通/确认停叶原手机UI同码ERROR无COMPLETE；SCT-08公开Handler活动双turn/plain-body/off及新冻结原Replay整合签收。94命令复算84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16闭7余9。上方82/4/7/1为历史阶段，保留旧证据。
+
+取消第三轮已AVAILABLE/CANCELLED/CONFIRMATION_STATUS且无成功回执，SCT-06仍保留完整等待/活动Task恢复门。当前失败trace只证sub_agent.dispatch=ERROR，不是精确TOOL，SCT-04不签。SCT-05真实拒办/分类源单挂。下一批先核原DeepAgent结果应用的Tool Span，再推进SCT06、M3/M5/M6和F，不重做五图/Outbox。候选根18210+五叶18201–18205来自新冻结；原18200停止，18310/18311均指18210，原UI18478与平台/collector等共14口已核。backend同字节/原H2，UI dirty来源边界见源锁，不能冒称整包源码已冻结。

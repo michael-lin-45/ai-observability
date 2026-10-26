@@ -223,3 +223,10 @@ A2AAgentExecutor实际调orchestrator，后者prepareTask；runnerSession在Agen
 验证包括真实非空registry/attempt/confirmation/claimed/frozen/accumulator恢复；无父Task、跨context、跨agent、错误parent、错误state不得提供快照；既有capture/快照不覆盖。query与stream共用prepare前置，分别由公开链与Runtime回归取证。取消出口已按REJECTED内部观察、CANCELLED业务协议修正，原生新sid三输入已见AVAILABLE/CANCELLED/CONFIRMATION_STATUS，不据此预签恢复整案。
 
 独立复核补正：预取与resume实际读取之间必须绑定本次局部canonical shadow指纹，指纹不进协议/SPI/全局变量。仅父Task=INPUT_REQUIRED可预取；变化或删除、父Task失效时拒绝BUSINESS_RESULT_CAPTURE_STALE，Agent不得进入。四个真实Ext query/stream变更/删除负控先RED 4F后GREEN 4/4；正常两腿恢复2/2。M4公开链3/3为真实Ext+生产boundary+Outbox，迟到块在旧observer边界由测试tap注入，不扩称真实ReAct异步源故障。
+
+
+## 1027本批收口与现行断点
+
+以《Jiuwen-Java高码-取消出口与恢复顺序实施报告-1027》为准：取消映射8f66819、真实恢复/竞争用例5b6da27、Runtime115acd02、Solution50dd5aa37/cc96b1548。EVT-06普通/确认停叶原手机UI同码ERROR无COMPLETE；SCT-08公开Handler活动双turn/plain-body/off及新冻结原Replay整合签收。94命令复算84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16闭7余9。上方82/4/7/1为历史阶段，保留旧证据。
+
+取消第三轮已AVAILABLE/CANCELLED/CONFIRMATION_STATUS且无成功回执，SCT-06仍保留完整等待/活动Task恢复门。当前失败trace只证sub_agent.dispatch=ERROR，不是精确TOOL，SCT-04不签。SCT-05真实拒办/分类源单挂。下一批先核原DeepAgent结果应用的Tool Span，再推进SCT06、M3/M5/M6和F，不重做五图/Outbox。候选根18210+五叶18201–18205来自新冻结；原18200停止，18310/18311均指18210，原UI18478与平台/collector等共14口已核。backend同字节/原H2，UI dirty来源边界见源锁，不能冒称整包源码已冻结。
