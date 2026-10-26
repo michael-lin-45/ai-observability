@@ -864,3 +864,34 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
 - SCT-04 仍需精确 Tool Span ERROR 与 Trace/Replay；账本仍 82/4/7/1。
 
 窗口：18200–18205 全开（18202 已恢复）。
+
+
+## 2026-10-26 RV26 第二十一轮：M4 活动期 barrier 绿；原取消原生实测暴露新缺口
+
+### 1) M4“A 已冻结、B 未冻结”（提交 `f1ed1ec0f`）
+
+`lateEventOnAFrozenTurnDuringAnActiveTurnStaysOutOfBoth`：A 冻结并 append 后，B 仍在流（**未冻结**），
+此时向 A 旧 observer 发迟到 delta 与 body；断言 A 快照逐字节不变、B 仍计 9 次
+（不变 10）、A `truncated=false`、两条事件无推理原文。`SessionInputBoundaryTest` **18/18 绿**。
+
+### 2) 原 pending 取消原生（sid `rv26c1`，叶端在线）
+
+| 轮 | 输入 | UI SSE | 平台记录 |
+| --- | --- | --- | --- |
+| 1 | 我想转账 | `INTERRUPTED` 问收款人 | `waiting_user` |
+| 2 | 转给赵六 100 元 | `INTERRUPTED` 请确认 | `waiting_user` |
+| 3 | 取消 | `CHUNK×3` + `COMPLETE`，文案“您的转账操作已取消…” | `completed`，`WAITING_SOURCE`，**无任何操作** |
+
+已满足：
+- **零资金执行**：叶端日志确认收到该轮（taskId … conversationId=rv26c1），但无任何转账工具执行记录；
+- 根以 `COMPLETED` 收尾，未发运行时取消（无 `CANCELLED` 事件）。
+
+**未满足（SCT-06 不能签）**：平台投影里**没有** `CANCELLED` 操作、也没有
+`CONFIRMATION_STATUS` 码源。取消确实到了叶端的确认轨（rail 层单元测试已证 CANCELLED 条目），
+但该条目**没有传到根的投影**。下一步只查一件事：叶端取消是否因“无成功回执”
+而不发签名扩展，以及根在无扩展时是否应从 rail 本地补一条 CANCELLED。
+
+### 3) 待办
+
+- 修上述取消链并在 18210 重跑 rv26c1；之后一次 fresh + 角色源锁 + 原 UI 验收；
+- SCT-04 仍缺 Tool Span ERROR 与 Trace/Replay；账本仍 82/4/7/1。
