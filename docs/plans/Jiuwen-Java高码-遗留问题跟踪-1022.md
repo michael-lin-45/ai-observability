@@ -579,3 +579,60 @@ if (!enabled) return;
 
 注意：这一步**不需要**重建六包（runtime 主源相对冻结基线
 `872a192d` 为空 diff，已核），也不需要改任何业务代码。
+
+
+## 十四、两阶段测试与根装配复核现行
+
+流式编排两输入966a有效，8f0/4449撤销reset/catch合理；结论只到同pending transport失败结果到达mock根Handler，真实业务根失败尚未闭。当前root18200已带enabled/projection-enabled=true且jar内有A1/imports，不锁定“缺开关”。沿factory/实际Handler/续接capture/context/冻结前候选查第一丢失边界，详1026计划§11。
+
+M4 b3fee增强为边界/Outbox双turn；实际A迟到在B也冻结后，活动B及公开Handler双turn仍补测。UI01a类型修补有效；845/641完整运行保留但不是clean fresh。源锁需区分legacy007541ce与integration A1/backend。停叶复验先映射EVT06/SCT04，不代签SCT05拒办或SCT06取消等待恢复；正式82/4/7/1不变。
+
+
+## 2026-10-26 RV26 第十五轮：接受 C28-01..05，撤回“只差根开关”结论
+
+### 1) 撤回（自我纠正）
+
+上一节§8 的推断——“根服务未开 `bank.business-result.enabled`”——**被运行事实否定**：
+18200/PID 31116 已带 `bank.business-result.enabled=true`、
+`projection-enabled=true`、`bank.business-terminal.enabled=true`、A2A 侧 `enabled/sender-enabled=true`。
+该推断作废，不得作为修点。
+
+同时上一节§1 的措辞收窄：两输入编排用例只证明“确认投给原远端 Task、
+失败结果到达根续跑请求”，**不能推广为 Runtime 整体无缺陷**——Handler 与 Caller 均为 mock，
+无真实 capture、无根终态、无 Outbox、无同步 query 腿。
+
+### 2) 当前下一步（按§11，不重复加开关）
+
+核**实际装配**而不是配置：factory Bean 数/类型 → 实际根 Handler 类型与
+`getBusinessResultCaptureFactory()` 是否为空 → 入口请求与续接请求的
+capture/context/scope/required profile → 聚合后与冻结前的投影/失败候选。
+只记录存在性/身份/受控码。
+
+已排除的假设（本轮静态核实）：
+
+| 假设 | 结论 |
+| --- | --- |
+| 运行 jar 不含合成失败操作的代码 | 否：`3a76e138` 是冻结基线 `872a192d` 的祖先 |
+| 批次持有的是请求副本（导致 capture 丢失） | 否：`RemoteInvocationBatchMapper.parse` 直接持有传入的 `request` 对象 |
+| 合成操作被扩展编解码隔离 | 否：本轮补 `isQuarantined()==false` 断言，10/10 绿（`f8baaf7d`） |
+
+剩下唯一待证点：根 Handler 实例上 `businessResultCaptureFactory` 是否为空
+（为空则 `resolveBusinessResultCapture` 永远返回 null，`apply` 的 `enabled` 始终为 false）。
+需在不含业务数据的可控测试里把它读出来，而不是重启根服务。
+
+### 3) 记账对象纠正
+
+停叶失败链首先对应 **EVT-06 / SCT-04**；SCT-04 还需精确 Tool Span ERROR 与
+Trace/Replay 原判据。**SCT-05** 仍需真实拒办/分类源；**SCT-06** 仍需结构化 CANCELLED、
+确认等待及对应恢复证据。两项均**不能由一次停叶测试代签**。
+82/4/7/1 未变。
+
+### 4) 其余受控项
+
+- M4 待补：**A 已冻结、B 仍活动未冻结**时向 A 旧 observer 发迟到事件；
+  另需公开 Handler 双 turn 路由。现有用例的迟到事件发生在 B 也冻结之后。
+- `fresh` 层级：845/641 是**原 target 上的单模块运行**（ext 日志明确 main/test Nothing to compile），
+  不等于 clean 重编译，也不覆盖 4/7 跳过项。
+- 角色源锁：`007541ce` 是 legacy closure/platform，**A1 与实际 backend 来自 integration 角色**，
+  两者不可互代；需分角色并记录内嵌 hash。UI 两个文件 hash 只锁契约补丁，
+  不代表整棵 dirty UI 的实际运行产物。
