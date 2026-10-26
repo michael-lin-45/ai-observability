@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余十一案补测用例（1026）
 
+**十二轮复审新增R26-T01..12见§9。旧取消“未伪造”不是整腿PASS，旧无presentation样本不是capture-on plain-body负控，正式94状态未改。**
+
 本表是正式94行的补测清单，不新增正式分母。现行状态82 PASS/4 FAIL/7 NOT_RUN/1 SKIP。入口为1026接力计划，原判据以00和1014正式用例现行补正为准。子项绿色不能自动签整行。
 
 ## 1. 通用准备与证据
@@ -75,3 +77,23 @@
 ## 8. 交接时已执行与未执行
 
 正式五图已签，不重复列入待办。BR08组件已证；BR01旧包原生成功子链已证，尚不关闭SCT03。BR02旧包原生FAIL；BR03的query HTTP及BR06定向在200fd14已7/7，stream与新包原生未跑。其他表项继承旧基础但本轮不增签。具体日志和服务停态见1026实跑报告。
+
+
+## 9. 十二轮复审专项补测（不新增94分母）
+
+| 子项 | 针对问题 | 输入/步骤 | 可验证断言 |
+|---|---|---|---|
+| R26-T01 | gateway字段合同 | 正常结构化error含真实REMOTE_UNAVAILABLE | 恰一ERROR、无COMPLETE；业务码同源，outcomeReason在批准枚举；UI类型与运行消费相符 |
+| R26-T02 | 畸形来源 | failure为字符串/数组、code为对象/null/超限、error任意文本 | 安全ERROR退化，不抛异常、不透raw detail/任意原因码、不伪造业务成功 |
+| R26-T03 | 确认续接真实路径 | 两外部输入进入原pending确认，再从实际Runtime dispatch产生ConnectException；query与stream两腿 | 先RED证明失败丢失边界；修后根Task/Outbox/Fact/API/UI FAILED同码，可信操作齐，不仅Span ERROR |
+| R26-T04 | 来源负控 | 普通工具Map/metadata伪造ok=false和REMOTE前缀、坏MAC、签名缺失 | 不升级为Runtime可信REMOTE_ERROR_CODE；保已有缺源/隔离语义，UNKNOWN零新增 |
+| R26-T05 | capture/context传递 | 实际父请求→batch→resume→原handler→根冻结，含optional/重复/迟到 | 同受信对象/正确原轮，不用leaf业务operation替根dispatch；已冻结内容不被后到结果改写 |
+| R26-T06 | 原确认取消 | 原NEGATIVE及真实RejectResult、原待确认上下文；另跑已完成后要求取消 | 前者操作CANCELLED/CONFIRMATION_STATUS且零资金工具执行；后者不造取消；不改词表/运行时取消率 |
+| R26-T07 | 确认等待 | 同进程真实等待、跨输入恢复、缺起点、时钟倒退、跨进程 | 可得时真实确认耗时；其他准确缺源，null不是已测通过；不保存跨进程nanoTime或拿总耗时代替 |
+| R26-T08 | 真实活动恢复 | 分别在dispatch前、已开始、已执行未ACK、已结算未删shadow停进程后恢复 | 执行次数与原Task/turn/冻结内容可证；EXECUTING/ABANDONED不自动重跑；不以新sid成功或演示单号唯一性代证 |
+| R26-T09 | M4源负控 | capture开启但只发真实plain-body；关态另跑；旧turn冻结后故意晚到THINK且新turn活动 | plain-body/关态不造THINK；旧冻结不变，新轮不被污染；使用公开handler/真实观察器，勿只手工塞presentation |
+| R26-T10 | M4时序与安全 | 复用原生正样本并读Outbox/Fact/API/Replay；无有效模型TTFT | 固定摘要不含原始推理，THINK/BODY单调offset来源可追；正文首字与TTFT不同源不互抄 |
+| R26-T11 | EVT10 oracle | 严格解析参数、五有效sid及无效--out、源span导出与平台入库 | 无效参数必须拒绝/显式排除；逐span owner/父链/传播一致；traceCount不是spanCount，不据恒2签owner |
+| R26-T12 | 冻结与准出 | 角色源锁独立，六包、A1、Runtime、ext、gateway/launcher及实际后台 | 当前源提交齐，内外SHA/实际进程一致；target改写/旧harness代源锁/缺退出码均不准签 |
+
+本次纯函数只读探针已实际复现R26-T02异常与T01枚举不匹配，不是生产修复。R26-T03需真实确认续接框架通路，旧无确认HTTP夹具不代替。R26-T08新sid重启仅算启动正控。M4已有原生正样本保留，剩余负控可用确定性源/公开链路，不必再消耗多轮真模或等M2全部完成。

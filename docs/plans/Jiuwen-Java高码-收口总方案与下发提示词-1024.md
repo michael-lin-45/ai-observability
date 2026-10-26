@@ -165,3 +165,8 @@ W1/W2源码已修，W3真实模型/原UI第一批实连已取证；报告《Jiuw
 已新增真实生产签名装配（Runtime872a192d，844例/22skip/135XML，实际exit0）及六SUT显式ext（Solution69031335f）。原UI余额已到DEMO/TOOL_STATUS可靠投影/API/Replay。真实停叶子却根完成，A1 profile漏a2a_delegate；源码200fd14已7项定向GREEN。下一步补stream停机→A1全量→新六包冻结→原生复验，再集中M2–M5，之后M6/F。旧consumer-deployment-freeze不含该修补；不热换lib、不重写已绿T12。
 
 三份接力权威：docs/plans/Jiuwen-Java高码-接力实施与验收计划-1026.md；docs/tests/observability/Jiuwen-Java高码-剩余十一案补测用例-1026.md；docs/tests/observability/Jiuwen-Java高码-生产装配与原生复验-1026.md。短提示词在接力计划§8，可直接下发。
+
+
+### 5.8 1026十二轮复审后接续
+
+以《Jiuwen-Java高码-十二轮实施复审-1026》与1026计划§9/补测§9为当前执行口径。M1普通停机、M2确认通过及M4摘要回放为有效子链，但确认后停机仍FAIL、取消结构量/确认计时/活动恢复未闭；不再按“ObservedConfirmationRail.afterToolCall已锁定”或A/B待批准推进。先真实续接路径RED及gateway契约，再可信桥接/原取消链；M4独立补负控，源稳定后一次完整源锁冻结和原UI集中复验。当前后台/manifest已变化，要核实际源、角色、数据库，不借旧包测试签收。正式82/4/7/1不变。

@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**十二轮复审现行见§十二：取消/活动恢复不得预签，M2-R1修复二落点未成立；M4主链有效，正式82/4/7/1不变。**
+
 **1026交接当前：原16项闭5、余11；94=82/4/7/1，EVT06由未跑转原生FAIL。七个收口包、最新源码/制品差异和银行停态，以1026接力计划/测试件为准；原§11阶段记录不覆盖该断点。**
 
 **1025末次五图收口**：GRF-01/05/07/10、SCT-13已正式PASS，94实测82/3/8/1。当前平台fa20815、公共隔离和三元组全文接口完成、六消费SUT已冻结；后续11案与F按1024总方案§5.6，旧§10/§11状态保留历史，不重开已证基础。报告：Jiuwen-Workflow执行发布修复与原生实连-1025 §12。
@@ -344,3 +346,33 @@ platform 闭包线提交 `1795d23`（workflow-bank 模块，Boot 4 独立 18411 
 ### 11.4 包B剩余边界
 
 原生手机 UI 五态、真实模型、传输停用失败（SCT-04 原生腿）、跨输入确认恢复、hosted OTel-off 组合、`SEC-03` 旧路径正控回归、8080 双栈（FE-11 属包C）均未在本批覆盖；六 SUT 仍需按最终源码重建后才可冻结（1023 审计 6/6 DIFF 依旧）。
+
+- **1026 接力首包进度（施工树 jiuwen-integrated-1025，7dfd53d→2bd12bf）**：停机 stream 负控入正式 HTTP 纵切片（9 场景，含流式停机）；A1 全量 93/0F0E 装私有仓；六 SUT clean 重打并冻结 `consumer-profile-freeze-1026`（Core `8b3028…` 6/6 MATCH，内嵌 A1 `6a665c…`）；新 backend（含 BR receiver）替换 9090 后 Outbox 全 SENT；gateway 修补上游 error→UI ERROR 同码（`2bd12bf`）；原 UI 停叶失败链 ERROR=REMOTE_UNAVAILABLE/COMPLETE=0、Fact/API status=error；balance 叶子真实重启后原 UI 成功链恢复（COMPLETE）。EVT-10 平台读侧五轮 oracle：每轮恒 2 trace（root+leaf），adapter 零增量/owner 负控未签。发现并修复：9090 旧 jar、Git Bash 路径转换破坏 VITE_API_PATH、launcher 子进程需本会话 supervisor 常驻。
+
+- **1026 M4 源→Fact（solution acab8e65e/46ca7ea2）**：`InputTurns.presentationCapture` 受信开关（默认关）接入五参 factory；`TurnPresentationCapture` 识别真实 `llm_reasoning.payload.content`（单测 6/6，不落原文）；launcher 根开启 presentation-capture；六 SUT 重打并更新 `consumer-profile-freeze-1026`（manifest 指向冻结目录，solutionCommit `46ca7ea2`，校验 PASS）。原生 UI 轮 `s61c36483bcec`：Outbox SENT，presentation={THINK@1998ms+BODY@11800ms, truncated=true, think_events=71}，THINK 先于 BODY，原文未落。**更正：API/原观测台回放本就消费 presentation** —— turn VO `presentation` 走 `TurnPresentationValidator` 治理透传；前端 `SessionReplay→SessionPresentation`+`normalizePresentation` 已在位。原生取证 `s61c36483bcec`：回放页 THINK 段（已收到独立思考事件）与「正文首字」可见，`internal reasoning` 原文零泄漏（`m4-think-replay-dom.txt/.png`，`replay_think_probe.mjs`）。
+
+- **SCT-08 原生正/负控（1026 凌晨窗口）**：正控 `s61c36483bcec`（有 THINK）回放页 THINK 段+正文首字可见、原文零泄漏；负控 `sd193edb9c579`（presentation 缺失的旧轮）回放页**无任何 THINK 文案**、不因无 THINK 而伪装，turn 正常显示。探针：`replay_think_probe.mjs` / `replay_no_think_probe.mjs`。仍缺：跨 turn 迟到 THINK 注入负控与真实时序复验窗口；不预签整案。
+
+- **M2 确认跨输入/等待轮（1026 凌晨窗口，原生 GUI 链）**：`sxfer92956331` 三输入会话——①"我想转账"→INTERRUPTED 追问；②补"转给张三 500 元"→INTERRUPTED 确认（「请确认是否向张三转账500元。」）；③"确认"→真实 execute_transfer，UI COMPLETE「转账已成功执行…张三…500元」。Outbox 3 事件全 SENT：2×WAITING_USER + 1×COMPLETED，业务对象 summary=COMPLETED、operations=[execute_transfer, CONFIRMED, DEMO_SIMULATION_RESULT, amount=500/CNY/transferId=TR-DEMO-0001]；Fact/API turn3 businessResultState=AVAILABLE + 完整 operations/receipt。**确认未被当交易成功预写、等待轮独立事件、receipt 演示单号非唯一凭据**。wire/API 证据：`m2-transfer-{ask,detail,confirm}-wire.txt`、`m2-transfer-session-api.json`。
+
+- **M2 业务取消轮（同会话第4输入）**：已成功转账后再发"取消转账"→UI COMPLETE「已成功完成，无法取消…」，Outbox TURN_COMPLETED 但 `business_result` 省略、API `businessResultState=WAITING_SOURCE/NO_EXTENSION`——**未把取消伪装成交易成功、也未伪造 CANCELLED 操作**。按 79 §7.1，业务取消轮应是**确认前**取消（confirmationDecision=CANCELLED）；"对已完成交易请求取消"被拒办属正确语义。**确认前取消轮已取证**（`sxfer292956623` 三步：追问→确认中断→字面"取消"）：UI「转账已取消」、Outbox TURN_COMPLETED、`business_result` 省略（WAITING_SOURCE/NO_EXTENSION），**无伪造 CANCELLED 操作、无执行**。按 79 §7.1，取消决策属确认交互语义，当前 source 未把 CANCELLED 记为 business 操作——这是 source 侧行为，不是平台缺陷；若需要 CANCELLED 结构化条目，属 source profile 增强（待裁决，不阻塞 M2 平台侧判据）。
+
+- **⚠ 新发现 M2-R1（1026 凌晨，需修补）**：**确认后**执行前 transfer 叶子停机（`sxfer392956818` 第3输入"确认"）→ UI 只得安全 CHUNK「当前服务暂时不可用」+ **COMPLETE（假完成）**；Outbox `TURN_COMPLETED` 且 **无 business_result**（无 REMOTE_UNAVAILABLE）。对比：非确认路径叶子停机（balance stop-leaf）是 UI ERROR/Outbox FAILED+REMOTE_UNAVAILABLE。根因已定位（源码级）：非确认路径 a2a_delegate 工具**抛异常**→`VerifiedBusinessResultAggregation.remoteFailureProjection` 在 batch 完成时向 root capture 合成 FAILED/REMOTE_UNAVAILABLE/REMOTE_ERROR_CODE 操作→boundary settle 抛 `AgentExecutionException`→root FAILED→上游 error 事件→UI ERROR。**确认路径**：rail `IntentRoutingRail.afterToolCall` 把 `{ok:false}` envelope 转成 forceFinish 友好回答并**先于** batch 聚合 settle——root 先 COMPLETED，聚合落库时轮已冻结，业务对象与 error 事件都来不及。200fd14 策略本身两条路径都覆盖，缺的是**时序**。**未签**；两个修复选项（待裁决）：**A**（改动小、语义变）intent-suite rail 对 required 远端失败不再 forceFinish 回答，改为抛执行异常——复用既有 batch聚合/settle/ERROR 链，UI 从友好文案变为 ERROR 同码（正是 EVT-06 要求）；需同步调整 intent-suite 既有断言。**B**（保持文案）rail 保持回答但延迟 settle 等聚合落地——要动冻结时序，违反"先冻结后 appendOnce"简单性，不建议。证据：`m2-restart-{ask,confirmask,leafdown-confirm}-wire.txt`。
+
+- **⚠ M2-R1 修复尝试一未生效（runtime `77e78a86`，如实记录）**：在 `finishBatchIfSettled` 的 settlement-failure catch 中补 `VerifiedBusinessResultAggregation.apply(batch)`（协调器+mapper 87/87 绿，已提交并重打六包冻结）——原生复跑「确认后停叶」仍 `TURN_COMPLETED/NO_EXTENSION`（`sxferR92958427`）。**修正根因**：resume 路径的 transport 失败**不进 batch member FAILED/settlement-exception 链**——委托调用方直接把 `{ok:false,code:REMOTE_UNAVAILABLE}` envelope 作为工具结果返回给 rail（成员状态未落到 FAILED），所以 resolution()/settlement-failure 两处聚合都看不到它。**正确落点**：bankdemo `ObservedConfirmationRail.afterToolCall` 增加「a2a_delegate 结果为 {ok:false} 且 code=REMOTE_* → 记 FAILED/REMOTE_ERROR_CODE 操作」分支（与既有 CANCELLED 分支同构，复用 registry.operationIdOf/attemptOf，不自造身份）；intent-suite 不动（无 bankdemo 依赖）。下一批实施。
+
+
+## 十二、1026十二轮复审现行（纠正上方过程结论）
+
+以《Jiuwen-Java高码-十二轮实施复审-1026》RV26-01..09和接力计划§9为准。本节覆盖11.10后续“取消可选/PASS、M2只剩重启、ObservedConfirmationRail.afterToolCall为已锁定正确落点、77e无害、A/B待用户二选一”等表述，原文保留为历史判断。
+
+- M1普通停机已原生通过子门，确认续接停机仍假完成，SCT04/EVT06保持FAIL。77e catch聚合未修实际故障；当前mapper正常resolution本已先apply，须追真实桥及请求身份，不能继续凭Map推时序。
+- M2确认与两等待事实有效；确认等待ms实际null、确认前取消无结构量、活动Task恢复未跑。CANCELLED是既定要求不是可选增强，原确认rail已有精确post-state；不新增词表、不从回答推取消。对已完成操作请求取消不等于真实风控拒办。
+- 不准在叶子ObservedConfirmationRail按ok=false/REMOTE前缀直接写REMOTE_ERROR_CODE；其只有before确认路径且不拥有根dispatch身份。先真实路径RED，再在既有受信Runtime/solution桥携带Outcome/本机dispatch失败，进入已有Context与根仲裁。
+- gateway新增分支畸形failure/code会抛异常，outcomeReason越过原受控枚举，UI businessResultCode类型也未对齐；需代码与负控，不以17组旧测试绿代新契约。
+- M4源→Fact/API/Replay正样本保留，补capture-on plain-body及双turn迟到/freeze不变式后独立审SCT08，不无限等M2。
+- EVT10 JSON有五成功sid，还混入--out等两零行；保成功子样本，修oracle，源span/owner/Meter仍未签。93项15XML存在，但所引日志MAVEN_EXIT为空，退出证据不全。
+- 当前manifest六包hash一致，但缺当前A1 platformCommit，用旧007541ce harness代锁不合格。后台实际b0944c0f/PID12692来自target，非旧fa20815；当前源/不可变制品/数据源关系待锁，不能凭旧清单称完整冻结。
+- 当前只读端口：transfer18202未监听，其他五Java/平台/Collector/gateway/UI监听；Workflow三口未监听。supervisor仅保持父进程，不具备已验证的自动重启/崩溃恢复。复审不改生产代码、不停服务，保留launcher WIP。
+
+正式94仍82 PASS/4 FAIL/7 NOT_RUN/1 SKIP；原16闭5余11。M3/M5/M6/F继续，真实拒办与目录仅阻塞各自子门。新增12项复审用例记录在1026补测件§9，不增加正式分母。
