@@ -832,3 +832,35 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
 - 本轮未做：批次快照在 prepareTask 后回灌的负控、真实链的**query 腿**、M4 活动双 turn、原 pending 取消。
 - 窗口：18200–18205 全开（18202 已恢复）；18210/18311 为本轮临时实例。
 - 账本仍 82/4/7/1；本事例按 EVT-06/SCT-04（仍需精确 Tool Span ERROR 与 Trace/Replay）。
+
+
+## 2026-10-26 RV26 第二十轮：恢复顺序负控 + **查询腿原生 GREEN**
+
+### 1) 恢复顺序负控（提交 `09612068`）
+
+`VerifiedBusinessResultAggregationTest.earlyCaptureDoesNotMaskTheRestoredBatchContext`：
+轮次开始已准备 capture（携带 `CANCELLED` 确认操作），之后才回灌批次快照
+（带 `verifiedBusinessContext`）。断言：合并后**两边操作都在**（`CANCELLED` + `REMOTE_ERROR_CODE`），
+且 `BusinessResultFailures.candidate` 仍非空——即提前创建 capture 不会遮住原确认/恢复状态。
+`VerifiedBusinessResultAggregationTest` **11/11 绿**。
+
+（具体数据说明：首次写的假策略恒返 null，断言自身失效；修正为按 `REMOTE_ERROR_CODE` 识别后才真正校验“是否被遮住”。）
+
+### 2) 查询腿原生（同一个新 jar，18210，直接 POST `/query`，不经网关）
+
+| 轮 | 输入 | HTTP | 平台事件 |
+| --- | --- | --- | --- |
+| 1 | 我想转账 | 200，`_interrupt` 询问收款人 | `waiting_user` |
+| 2 | 转给赵六 100 元 | 200，同一 `toolCallId` 的确认 `_interrupt` | `waiting_user` |
+| 3 | 确认（叶端已停） | **500**（非流式失败面） | **`failed`**，`AVAILABLE`，`FAILED / REMOTE_UNAVAILABLE / REMOTE_ERROR_CODE` |
+
+与流式腿一致：根 FAILED、真实码、每输入一条事件，前两轮 `WAITING_USER` 保留。
+非流式路径下失败轮以 HTTP 500 表达（而非 SSE `ERROR`）；应用展现走网关流式腿，不影响 UI 契约。
+
+### 3) 待办
+
+- M4“A 已冻结、B 未冻结”barrier 与公开 Handler 双 turn；原 pending 取消；
+- 一次必要 fresh + 角色源锁（A1/backend/ext/runtime/UI/gateway/launcher）+ 原 UI 集中验；
+- SCT-04 仍需精确 Tool Span ERROR 与 Trace/Replay；账本仍 82/4/7/1。
+
+窗口：18200–18205 全开（18202 已恢复）。
