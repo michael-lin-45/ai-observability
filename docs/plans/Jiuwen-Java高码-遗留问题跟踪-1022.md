@@ -721,3 +721,41 @@ Trace/Replay 原判据。**SCT-05** 仍需真实拒办/分类源；**SCT-06** �
 已重打 `bank-intent-agent-runtime-0.1.2.jar`（16:44，153,664,959 字节）。下一轮：用 18210 端口
 另起一个根（独立 outbox/workspace）+ 18311 网关，对着同一批叶子跑“先确认、再停转账叶”，
 断第三轮 `FAILED` + 同码 + 单次结算（保留前轮 WAITING_USER）；不影响当前 18200 窗口。
+
+
+## 2026-10-26 RV26 第十八轮：原生重跑证实——prepareTask 修复不覆盖这条路
+
+### 1) 隔离窗口（不动 18200）
+
+- 新根：重建的 `bank-intent-agent-runtime-0.1.2.jar`，端口 18210，独立
+  `root-outbox-rv26.db` 与工作目录；内嵌 adapter 类已核含 `prepareTask`。
+- 新网关：18311 → 18210。
+
+### 2) 实测（叶端停机）
+
+| 轮 | 输入 | 结果 |
+| --- | --- | --- |
+| 1 | 我想转账 | THINK 流 + `INTERRUPTED 请问您想转账给谁？…` |
+| 2 | 转给赵六 100 元 | `INTERRUPTED 请确认是否向赵六转账100元。` |
+| 3 | 确认（转账叶 18202 已停） | `CHUNK 当前服务暂时不可用…` + **`COMPLETE`** |
+
+**与修复前完全一致**。故 `prepareTask` 修复对这条原生链**无效**。
+
+### 3) 原因（结构性）
+
+根侧 `intent_match` 返回 `InvokeToolAction("a2a_delegate")`，由 **`A2ADelegateRail`**
+（`agent-service-adapters-agentcore-ext`）在 Agent 内部**同步**执行远程调用；失败时它自己
+组织友好文案返回给模型，模型正常结束。**这条路不产生 a2a_delegate 中断**，
+因此：无批次 ⇒ 无 `VerifiedBusinessResultAggregation` ⇒ 无 FAILED 操作 ⇒ 无失败候选 ⇒ 根 `COMPLETED`。
+
+之前的 `source-transport-down` 之所以能 FAILED，是因为那个垂直测试用的是**提供中断的
+router 桩**，走的是编排器分支，不是真实 rail 分支。
+
+### 4) 下一步（唯一）
+
+在 `A2ADelegateRail` 失败分支上，把远程失败记为受信操作（`FAILED` +
+`REMOTE_*` 真实码 + `REMOTE_ERROR_CODE`）写入 request 的 capture，使
+`BusinessResultFailures.candidate` 非空 ⇒ 根 FAILED。同步补单元测试，重建后在 18210 重跑同一场景。
+`prepareTask` 修复保留（它对批次中断路径仍有效且有 RED/GREEN），但不再当作本事例的修点。
+
+窗口复原：18202 已重启（需 `C://Python312//python.exe` + jdk PATH）；18210/18311 为本轮临时实例。
