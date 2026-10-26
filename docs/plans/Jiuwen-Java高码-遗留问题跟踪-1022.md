@@ -445,3 +445,8 @@ M4 b3fee增强为边界/Outbox双turn；实际A迟到在B也冻结后，活动B�
 正式94复算84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16已闭7余9。后续权威：79《Jiuwen剩余九案收口-开发详细设计-1027》、配套65项N9测试与《剩余九案分包实施计划-1027》。当前九案SCT04/05/06、CAR11、EVT10/12、SCT03/14、FE11全部保持原状态。
 
 本批先落详设/测试后施工：A精确Tool Span，B真实持久checkpoint/Task确认恢复，C唯一owner计量，D可信卡片漏斗，E同数据双栈，F完整升级与回滚，G拒办来源及最终准出。G-M01工具目录、G-R01拒办来源是两个局部门；候选089822db已源锁，扫描/构建/原生/回滚未跑不签CAR11。N9初始均NOT_RUN。
+
+
+### 1027九案A包首个修补
+
+Runtime b6d37145：内部batch续接转交本输入server-only observationContext；两项目标RED及原Bank工厂真实编排RED均已转绿，未改Core。clean Runtime859含22skip、A1 128含1skip、Ext定向14无skip。尚未新冻结/原UI/Trace/Replay，SCT04仍FAIL。下一步按九案分包计划Task2剩余原生门，再Task3真实持久恢复；其余八案未冒报完成。
