@@ -1,6 +1,6 @@
 # Jiuwen Java高码剩余十一案补测用例（1026）
 
-**现行接续：以本件§12及《prepareTask与Ext覆盖链复核》为准；§10/11安全与原判据保持，本轮先补真实Ext prepare覆盖。**
+**现行接续：以本件§13及《七轮取消出口与恢复复审》为准；Ext失败传播原生正证据保留，取消先核真实wire输出，禁止无证A2A入口初始化/重冻结。**
 
 **十二轮复审新增R26-T01..12见§9。旧取消“未伪造”不是整腿PASS，旧无presentation样本不是capture-on plain-body负控，正式94状态未改。**
 
@@ -145,3 +145,18 @@
 | C29-T04 | 既有capture及有效快照恢复 | 不覆盖正确实例、不重复建；覆盖prepare先执行、batchMapper.restore后回灌快照的真实顺序，提前新capture不得遮住应恢复的confirmation/operation/frozen状态；实际归属由恢复合同核验 |
 | C29-T05 | 生产query/stream两输入+真实Ext/工厂/原rail | 不预set capture，原pending投叶、真实transport失败进Context/candidate；生产边界根FAILED同码，当前turn单Outbox且前WAITING_USER保留 |
 | C29-T06 | 新包原UI与完整关联 | 同turn/parent/batch/dispatch逐层证，错误Tool Span/Trace/Replay齐；18210及共享叶停启有源锁/时段，不以日志计数代整链 |
+
+
+## 13. 取消出口/实际恢复专项（不增加94）
+
+| 子项 | 执行 | 必须断言 |
+|---|---|---|
+| C30-T01 | 真实ObservedConfirmationRail精确拒绝post-state→真实codec | 修前REJECTED字段被拒RED；内部REJECTED映射业务CANCELLED后encode/decode一致，不扩白名单；空成功回执合法 |
+| C30-T02 | 真实TaskTransport bind、受信请求、取消条目、四承载 | 叶正确签名→存储/query/SSE/push保留→根验签CANCELLED/CONFIRMATION_STATUS；坏binding/编码拒绝按原合同扣留，不改根授权 |
+| C30-T03 | 两输入绑定/同Execution重放/异终态 | INPUT_REQUIRED与下次取消各独立Execution；同次重复返回同MAC/内容，异终态冲突拒绝，不允许重冻 |
+| C30-T04 | 原pending取消完整handler链与新sid原UI | 原确认轨post-state可证、零资金执行有计数、真实wire/Task/根Context/Outbox/Fact/API/Replay同身份；root可COMPLETED、业务CANCELLED，不改运行取消率 |
+| C30-T05 | 当前A2AExecutor→orchestrator→prepare→runnerSession→rail | 实际handler/capture/scope/操作及发布快照可追，不以日志缺失推null，不新增无证入口初始化 |
+| C30-T06 | 真实非空BankBusinessResultCapture.snapshot，prepare先于batch恢复 | factory.restore与registry operation/attempt/confirmation/claimed/frozen/accumulator全部守恒；本地预set CANCELLED不代该门 |
+| C30-T07 | factory.create异常、坏restore、重复prepare、同sid busy | 准入行为与原合同一致、无误释放/重复capture或静默伪造，错误类型如实；3个happy-path不代异常回归 |
+| C30-T08 | M4公开Handler同sid双turn活动交错 | 边界18项保留；真实Handler将A/B绑定各自observer/capture，A迟到不进B，单事件不含推理原文 |
+| C30-T09 | SCT04原生错误与最终角色源锁 | 精确Tool Span ERROR/父链/次数、Trace详情与Replay失败；当前源/内嵌SHA/实际进程一致，正式行逐判 |

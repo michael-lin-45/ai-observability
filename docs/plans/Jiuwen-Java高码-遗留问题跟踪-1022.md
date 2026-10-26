@@ -422,3 +422,12 @@ M4 b3fee增强为边界/Outbox双turn；实际A迟到在B也冻结后，活动B�
 第一轮efc只改基类，真实Ext覆盖prepareTask且不super，singleton直接返回；本轮只读源码+独立JVM已复现base capture=true、Ext=false/预期断言exit1。新编排测试预set capture并手动归约，不能证明生命周期准备和根Outbox。第二轮“同步rail无批次/唯一修点是rail失败分支”作废；第三轮中断/协调器证据有效但须同轮身份相关。
 
 按接力计划/补测§12：真实Ext prepare RED→复用幂等准备并保token/忙拒/异常释放→真实工厂/原rail query+stream→生产聚合/候选/冻结/单Outbox→必要fresh/新冻结/18210原UI与Span/Replay。M4、原pending取消继续；82/4/7/1不变。18210与18200共享叶子，停叶不可称原窗口完全不受影响。
+
+
+## 十六、Ext后七轮取消出口复审现行
+
+17d Ext修补原生query/stream失败正证据保留，已只读核rv26b1/rv26q1各3条SENT、2等待+1失败同码。M4 f1ed活动交错有效；正式仍82/4/7/1。
+
+本轮实测新P1：真实ObservedConfirmationRail构造取消entry的confirmationDecision=REJECTED，codec只收CONFIRMED/CANCELLED，真实encode拒绝；仅映射CANCELLED同投影成功。组件原断言REJECTED掩盖跨模块不一致。先修适配输出/registry恢复口径，走签名Task及根验签，不扩wire白名单、不根侧猜取消。
+
+第七轮“A2A直调Handler无prepare/确认轨在runnerSession前拦截”与源码冲突；暂停该入口补capture提案。冻结是每Execution，不跨输入复用，禁止重冻。096恢复11项只证手工capture+verifiedContext，不代真实captureSnapshot延后回灌恢复。按计划/补测§13一体收出口/恢复、M4公开链与SCT04 Span/Replay，再一次必要fresh冻结原生验收，新sid保旧失败。

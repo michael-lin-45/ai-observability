@@ -1,6 +1,6 @@
 # Jiuwen Java高码接力实施与验收计划（1026）
 
-**现行接续：以本件§12及《prepareTask与Ext覆盖链复核》为准；§10/11安全与原判据保持，本轮先补真实Ext prepare覆盖。**
+**现行接续：以本件§13及《七轮取消出口与恢复复审》为准；Ext失败传播原生正证据保留，取消先核真实wire输出，禁止无证A2A入口初始化/重冻结。**
 
 **十二轮复审现行：执行顺序与状态以§9和专门复审报告为准；本计划此前“93可准出、只剩重启、取消可选”等引用不得据过程报告直接成立。正式94仍82/4/7/1。**
 
@@ -204,3 +204,14 @@ M3、M5、M6继续各自既定方案，无模型/拒办/目录局部门以外不
 先真实Ext单例及managed/hosted prepare RED→复用父类/幂等helper准备（请求准入后、聚合前）→生产query/stream两输入真实工厂/原rail→候选/冻结/单Outbox；测试不得预set capture或直接Failures.apply代替生产仲裁。保同sid忙拒、token所有权、准备失败释放本次资源、既有/恢复capture优先/恢复失败不造空。
 
 最终定向绿后一次必要fresh、新不可变角色冻结、18210原UI及精确Tool Span/Trace/Replay；与18200共享transfer的停叶会影响两入口，记录时段。M4活动B及原取消继续，SCT05缺源不代签。正式82/4/7/1不变。短下发提示词见本轮复核§4。
+
+
+## 13. Ext修复后取消出口收口（现行）
+
+以《七轮取消出口与恢复复审》C30-01..06为准。原生rv26b1/rv26q1各两WAITING_USER+一FAILED/AVAILABLE/REMOTE_ERROR_CODE，SENT证据保留；rv26c1仍无结构量。新独立JVM已复现真实rail的confirmationDecision=REJECTED被codec拒绝，改合同CANCELLED同投影可编码。先修业务投影映射和跨模块测试，不能扩wire白名单。
+
+A2AAgentExecutor实际调orchestrator，后者prepareTask；runnerSession在Agent/确认轨前执行。第七轮“没有prepare、取消轨先于runnerSession”的根因作废，暂停改A2A入口。Execution每bind新建，不允许为取消重写同Execution已冻签名；根缺签名不可凭话术/本地rail补叶取消。
+
+下一包一体完成：真实rail取消→codec→Task签名→根验签/聚合RED/GREEN；非空真实captureSnapshot在prepare之后回灌的恢复检查（09612068只证手工capture+verifiedContext合并）；M4公开Handler双turn、SCT04精确Tool Span/Trace/Replay。取证比较完整身份/投影摘要，不只capture hash。新原生用新sid，旧rv26c1保留。
+
+完成这些生产变化后一次必要fresh/角色源锁/不可变新包/原UI集中验，逐案签EVT06/SCT04、SCT06、SCT08；SCT05拒办单挂，M3/M5/M6/F继续。82/4/7/1不变。短提示词见本轮复审§8。
