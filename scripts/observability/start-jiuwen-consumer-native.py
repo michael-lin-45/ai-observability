@@ -135,6 +135,7 @@ def main():
                 "--openjiuwen.service.otel.session-events.enabled="+str(i==0).lower()]
             if i==0:
                 options+=["--openjiuwen.service.otel.session-events.input-turns.enabled=true",
+                    "--openjiuwen.service.otel.session-events.input-turns.presentation-capture=true",
                     "--openjiuwen.service.otel.session-events.endpoint=http://127.0.0.1:9090/api/v1/sessions/events",
                     "--openjiuwen.service.otel.session-events.producer=mobile-bank-jiuwen-java-e2e",
                     "--openjiuwen.service.otel.session-events.outbox-path="+str(data/"root-outbox.db")]
