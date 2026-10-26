@@ -376,3 +376,35 @@ platform 闭包线提交 `1795d23`（workflow-bank 模块，Boot 4 独立 18411 
 - 当前只读端口：transfer18202未监听，其他五Java/平台/Collector/gateway/UI监听；Workflow三口未监听。supervisor仅保持父进程，不具备已验证的自动重启/崩溃恢复。复审不改生产代码、不停服务，保留launcher WIP。
 
 正式94仍82 PASS/4 FAIL/7 NOT_RUN/1 SKIP；原16闭5余11。M3/M5/M6/F继续，真实拒办与目录仅阻塞各自子门。新增12项复审用例记录在1026补测件§9，不增加正式分母。
+
+- **RV26-04 已修（worktree `d7f18ca`）**：gateway `{type:error}` 分支按类型校验放行真实码（`[A-Z][A-Z0-9_]{0,63}`→`businessResultCode`）；畸形/缺失降级受控 `UPSTREAM_ERROR` 不携带码、不外泄原文；`outcomeReason` 回归前端受控枚举（不再外泄 raw code）；done 后重复终态继续抑制。合同测试新增 12b-12e 五组负控（真实码透传/五种畸形/重复终态/空文案）全绿；UI `chat.ts` `businessResultCode` 联合类型同步放宽。**运行中 18310 gateway 仍是旧进程**，集中原生窗口前需重启加载。下一项：§9.1-2 确认续接失败确定性 RED（真实 ExtHandler/原 rail/SDK+模型桩，边界记录后定桥接修法）。
+
+- **RV26-02/03 确定性 RED 已落（runtime test `confirmResumeTransportFailureSynthesizesRemoteFailureOp`）**：真实 coordinator + 模型桩 + `BusinessResultCapture` mock（scope=DEMO, a2a_delegate required），首次 dispatch→INPUT_REQUIRED→resume→`ConnectException`→`resolution()` 完成。断言 `context.projection().isAvailable()` **false**（期望 true）：聚合 context 存在但 `remoteFailureProjection` 返回了 WAITING_SOURCE——说明 `transportFailure` 三条件（member.state==FAILED / resultCategory 非空 / dispatchOperationId 非空）至少一个在 resume 路径上未满足。**这就是边界证据**：需要进一步看 `state.finishInvocation` 的 callback 时序是否导致 `applyOutcome` 在 `finishBatchIfSettled`→`resolution`→`aggregation` 之后才执行，或者 `ConnectException` 走了不同于预期 的 `member.fail` 路径。RED 日志 `m2r1-red-test4.log`；测试已提交（worktree 未推送）。下一批：按此证据定位精确时序/条件，修正后 GREEN→A1 全量→冻结→原生复验。
+
+- **M2-R1 根因第一层已修（runtime `553ab387`）**：`registerBatch` 重新注册 batch 用于 resume 时未重置 `batch.isResolved=false`——首次 dispatch 结束后 isResolved=true → `finishInvocation` 中 `shouldApplyOutcome=!isResolved=false` → `applyOutcome` 被跳过 → member 不到 FAILED → 聚合返回 WAITING_SOURCE。**必要但不充分**：加入修复后 RED 仍失败（`projection.isAvailable()` 仍 false），说明 resume 路径还有第二个条件阻止 op 落入 context——需用边界日志（member.state/resultCategory/dispatchOperationId 在聚合时的值）定位。RED 测试与 isResolved 修复均已提交（`475b5c92`/`553ab387`）。
+
+- **M4 跨 turn 迟到 THINK 负控已落（solution `0931b53c9`）**：`TurnPresentationCaptureTest.lateThinkAfterFreezeIsIgnoredAndDoesNotMutateTheFrozenPresentation`——freeze 后 `observeChunk` 返回 false、`bodyObserved` 无操作、`freeze` 幂等返回 null、原 frozen presentation 不可变。7/7 绿。M4 capture 级负控全部闭合（plain-body 已有 + late-THINK 新增）。
+
+- **M2-R1 RED 精确化（runtime `b864f3eb`）**：RED 测试断言目标从 `original` 改为 `resume.getBusinessResultContext()`——resume 路径 `batchMapper.restore(rawBatch, resume, ...)` 创建新 batch 且 `batch.request = resume`。**仍 RED**，但根因进一步收窄：`coordinator.resume()` 入口的 metadata guard（`runtime.remoteToolResults` + `runtime.remoteBatchId` 同时存在→`Optional.empty()`）使 confirm 路径**不走 coordinator.resume()**——实际确认续接走 orchestrator 的 `tryResumePending` → `buildBatchResumeRequest` → `agentHandler.query` 链，在 handler 内部触发 coordinator。**下一批需要**：①用 orchestrator 级测试（`A2AEnabledServeOrchestratorTest` 模式）替代 coordinator 级 RED，或 ②找到 confirm 路径绕过 metadata guard 的正确入口。isResolved 修复（`553ab387`）保留：它修复了 batch 重复注册场景下的独立缺陷。
+
+- **orchestrator 级 RED 前置分析（1026 下午）**：`BankBusinessResultHttpVerticalTest` 现有 `source-transport-down` 是非确认路径（首次 dispatch 即失败）；confirm 路径需要叶子桩新增 INPUT_REQUIRED 响应模式（当前只有 COMPLETED），且 resume 时切换到已死 leaf 卡。这是独立施工块（叶子桩改造 + 新场景 + 边界记录），作为下一批首项。当前 coordinator 级 RED（`b864f3eb`）+ gateway 加固（`d7f18ca`）+ isResolved 修复（`553ab387`）+ M4 负控（`0931b53c9`）均已提交，树干净。
+
+- **§9.1-5 `77e78a86` catch 评估**：该 catch 在 `resolveSettledBatch` 抛非聚合异常时（如 `persistShadow` 存储失败）作为聚合的最后机会。当前无已证实的触发场景（confirm 路径不走 coordinator.resume，非确认路径走 resolution 不走 catch）。**决定保留作为防御性措施**（聚合幂等：`acceptVerified` 按 batchId 替换，二次调用不腐蚀），待 M2-R1 orchestrator RED 修复后如有证明则补测试，如确认不需要则分提交撤去。不阻塞其他包。
+
+- **M2-R1 RED 三项修正后仍 RED（runtime 未提交新 head，测试文件待提交）**：修正 ①shadow task ID（加 `shadow:test-agent:` 前缀）②resume metadata 去掉 `remoteToolResults`/`remoteBatchId`（绕过 metadata guard）③加 `messages` 使 `lastUserQuery()` 返回确认文本。仍 RED：`context.projection().isAvailable()` false。**说明 metadata guard 不是唯一障碍**——即使绕过 guard 进入 `resumeWaitingBatch`，聚合仍返回 WAITING_SOURCE。剩余候选：①`resumeWaitingBatch` 内 `state.registerBatch` 可能返回 false（batch 已在 activeByParent 中）→ `REMOTE_BATCH_ALREADY_ACTIVE` 异常 → future failed → `.join()` 抛异常而非正常返回 → 但测试失败在 isAvailable 断言而非 join 异常，说明 resume 正常返回了 resolution → ②aggregation 确实运行了但 `remoteFailureProjection` 的 transportFailure 门未满足 → 需在测试中打印 member.state/resultCategory 确认。**BLOCKED**：需 IDE 断点或在测试内注入 mock Member 来捕获中间状态，纯静态分析已到极限。
+
+- **M2-R1 标记 BLOCKED（需 orchestrator 级测试，runtime `26f4d427`）**：coordinator 级 RED 经三轮修正（shadow ID/metadata guard/store.save 覆写）仍 RED——根因是 **confirm 路径不走 `coordinator.resume()`**（metadata guard + 调用链不同），而 orchestrator 级测试需要叶子桩新增 INPUT_REQUIRED 响应模式 + 动态切换 leaf 存活状态。**BLOCKED 解除条件**：叶子桩改造完成 + vertical test 新增 `source-confirm-transport-down` 场景。当前已有成果保留：gateway 加固（`d7f18ca`）、isResolved 修复（`553ab387`，独立缺陷）、coordinator RED 测试框架（`26f4d427`）。
+
+- **§9.1-4 取消定位结论（源码级）**：intent-suite 无取消词表/关键字短路机制。确认走根 LLM→a2a_delegate 工具调用（intentId+confirmationId），取消预期走同一工具的 `{status:CANCELLED}` post-state→`ObservedConfirmationRail.observe()` REJECTED→CANCELLED。**测试中"取消"被根 LLM 当普通对话回答**（未调用工具）→ 无 `{status:CANCELLED}` post-state → 无 CANCELLED 条目。这是**模型行为 vs 代码设计**问题：rail 机制正确，模型未走它。修法选项：①在确认中断后、根 LLM 前加关键字检测（新代码）②调整 prompt 使模型对"取消"调用工具的取消动作。**待主人裁决**，不阻塞其他包。
+
+
+## 十三、十三轮接续复审现行（覆盖上方新过程推断）
+
+以《十三轮接续复审》R27-01..08、1026计划§10/补测§10为准。当前实树runtime26f4d427、solution0931b53c9、施工树1731421；报告a56/23c/553等均为历史引用。
+
+- M2-R1仍OPEN/实施中，不是需要IDE/新批复的外部BLOCKED。本轮重跑失败在1108行claimCoreResume，1124行projection尚未执行；先INPUT_REQUIRED/WAITING_INPUT应先投外部确认，再申请根续跑。不得放宽生产guard。
+- tryResumePending和syncResumePending都直接调用coordinator.resume；已有remoteToolResults的内部根请求跳过不等于确认路径从不调resume。
+- restore产生new batch，isResolved不持久化默认false；reset不能先签独立缺陷已修。77e catch仍无独立故障测试，均须证明或分提交撤去。
+- 原BankInterruptRails含NEGATIVE和精确CANCELLED，不改词表/不新增根关键字审批；恢复原pending路由/capture才是排查重点。取消结构量仍必需，不能称已PASS或可选增强。
+- gateway契约修补有效、本轮exit0，但UI类型仍WIP且码集合/null约定未全闭。M4本轮7/7只算单capture，双turn公开观察器隔离仍OPEN；主链原生正样本保留。
+- M3/M5/M6/F待办不变；服务端口只算监听。正式94复算82/4/7/1，原16闭5余11，本批不改案状态。

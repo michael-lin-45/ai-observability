@@ -1,5 +1,7 @@
 # Jiuwen Java高码接力实施与验收计划（1026）
 
+**现行接续：以本件§10及《十三轮接续复审》为准；§9方案保留，测试前置/状态结论以§10补正。**
+
 **十二轮复审现行：执行顺序与状态以§9和专门复审报告为准；本计划此前“93可准出、只剩重启、取消可选”等引用不得据过程报告直接成立。正式94仍82/4/7/1。**
 
 ## 1. 当前结论与唯一入口
@@ -150,3 +152,33 @@ M3保留五成功sid但重做参数/排除项记录；源导出span粒度与平�
 ### 9.4 可下发短提示词
 
 按00、1026接力计划§9及《十二轮实施复审》修RV26-01..09。先做真实确认续接失败的确定性RED，按受信dispatch/验签结果补现有Context桥接；不要在leaf确认rail按REMOTE前缀造失败。同步修gateway枚举/畸形输入，取消按原合同补结构量。M4独立补plain-body/双turn迟到负控；确定性绿后一次fresh/完整源锁新冻结/原UI集中验收，再推M3/M5/M6/F。82/4/7/1逐案原判据回写；不改T12、词表、取消率或共享库。
+
+
+## 10. 十三轮接续复审后现行施工（覆盖§9的错误进度解释）
+
+以《十三轮接续复审》R27-01..08为准；82/4/7/1不变，原16闭5余11。当前测试红在claim前置，不是已复现业务失败；isResolved reset未被证明必要；取消原词表已在原ConfirmationRail，不能再设关键字/prompt审批二选一。
+
+### 10.1 正确的故障复现与修法选择
+
+1. 保存26f4d427及现有失败/XML，不按旧行号讲述新失败。把当前coordinator用例标夹具未完成；修工具名与profile一致，不手工申请根resume许可来替代用户确认投递。
+2. 优先在现有A2AEnabledServeOrchestrator测试设施造两次外部输入。第一次通过真实协调器/Caller返回INPUT_REQUIRED；第二次用户确认进入query或streamQuery，确认消息交给同一pending成员时Caller的第二次调用failedFuture(ConnectException)。在测试末断Caller次数=2、第二次请求带原remoteTaskId/正确toolCallId，不需要IDE、真模型或先造HTTP服务器。
+3. 严格区分外部确认与内部根续跑：WAITING_INPUT先恢复远端成员；产出结果后才READY_TO_RESUME→admitContinuation→内部Handler。metadata guard保持，不能删以绕路。各边界断言shadow状态、member状态/category、dispatchOperationId、capture/context存在性、冻结前后摘要；不输出真实业务内容。
+4. 轻量链可定位边界，但其mock Handler不能签原bank rail。随后用真实ExtHandler/原IntentRoutingRail/SDK+模型桩接同一故障输入，再复用HTTP纵切片叶子桩INPUT_REQUIRED模式及确定性停机。query/stream均应见失败先证；按首个真实丢失边界修受信Runtime/solution桥，禁止Map前缀赋予来源、禁止mock Member盖住目标行为。若轻量链已绿，向真实Handler层上移，不能硬造一个红。
+5. 修后断根FAILED、真实码、单根Outbox/Fact、UI ERROR且无COMPLETE；非required/关闭profile/原成功/坏签名保持各自合同，不泛改intent-suite所有友好文案。两协调器、重复/迟到callback、原T12/fencing语义不回退。
+6. reset和77e catch另各给独立失败场景/对照，不能靠M2红间接证明。restore新batch默认false；若没有同对象安全复用需求则分提交撤去reset。catch储存异常注入检查事实和shadow守恒；无必要则独立撤去。保留历史尝试，不能称无害。
+
+### 10.2 原取消与M4独立收口
+
+- 取消：原NEGATIVE集合不改。真实pending上下文经公开入口送“取消”，记录身份与原ConfirmationRail REJECTED post-state；断零资金执行、同一业务operation真实CANCELLED/CONFIRMATION_STATUS，根可以COMPLETED、不发运行取消。若未到叶子则修已有路由/恢复；若已到则修capture桥；不先新增关键词或改prompt。已完成后再取消只作反向，不代拒办。
+- M4：保留0931b53c9的7项组件绿与原生正样本；补公开handler/真实boundary observer同sid A/B，A冻结/B活动时A迟到事件不得进B，A规范投影与Outbox不变，B自己的真事件可落。启用capture的plain-body经同条公开链只BODY无THINK，关态另证。按已有SCT08判据合并证据独立回写，不等M2全部通过、不新加真模性能门。
+- gateway有效加固保留；补真实失败码集合与TS/nullable合同一致，原UI仓提交或精确补丁指纹必须进入最终源锁，不谎称d7f提交包含UI。
+
+### 10.3 一次准出与后续包
+
+定向正确失败→必要修复GREEN→相关层fresh与实际exit/XML→提交完整源→新不可变目录冻结六包/A1/runtime/ext/UI/gateway/launcher及实际backend→集中原生验普通/确认停机、原取消/等待/恢复/M4。现运行六包不自动包含新源提交。重启窗口采用可控故障点区分执行前/执行中/已执行未ACK；执行不明沿EXECUTING/ABANDONED处理，禁止盲重做资金工具。
+
+M3、M5、M6继续各自既定方案，无模型/拒办/目录局部门以外不得虚构全局阻塞。每工作包交付端到端行为证据或明确外部缺项，不反复重复累计旧成果。F最后统一独立审核/94复算/回退手册，不无理由重复已签五图模型。
+
+### 10.4 短下发提示词
+
+按00、1026接力计划§10及《十三轮接续复审》执行。当前RED红在1108行claim前置，先按WAITING_INPUT→外部确认投叶子→结果齐备→根续跑顺序重建orchestrator两输入query/stream测试，再接真实ExtHandler/原rail/SDK，按首个证实的丢失边界修受信桥。不要放宽claim、删metadata guard、注入FAILED Member；isResolved reset和77e catch各补独立证据或分提交撤去。原取消沿已有ConfirmationRail补结构量；M4补同sid双turn真实观察器隔离并独立签收。确定性绿后一次fresh/完整源锁新冻结/原UI集中验，再推M3/M5/M6/F。82/4/7/1只按原案证据回写，保T12、词表、取消率、共享库。

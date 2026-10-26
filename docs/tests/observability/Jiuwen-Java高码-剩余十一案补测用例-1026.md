@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余十一案补测用例（1026）
 
+**现行接续：以本件§10及《十三轮接续复审》为准；§9方案保留，测试前置/状态结论以§10补正。**
+
 **十二轮复审新增R26-T01..12见§9。旧取消“未伪造”不是整腿PASS，旧无presentation样本不是capture-on plain-body负控，正式94状态未改。**
 
 本表是正式94行的补测清单，不新增正式分母。现行状态82 PASS/4 FAIL/7 NOT_RUN/1 SKIP。入口为1026接力计划，原判据以00和1014正式用例现行补正为准。子项绿色不能自动签整行。
@@ -97,3 +99,25 @@
 | R26-T12 | 冻结与准出 | 角色源锁独立，六包、A1、Runtime、ext、gateway/launcher及实际后台 | 当前源提交齐，内外SHA/实际进程一致；target改写/旧harness代源锁/缺退出码均不准签 |
 
 本次纯函数只读探针已实际复现R26-T02异常与T01枚举不匹配，不是生产修复。R26-T03需真实确认续接框架通路，旧无确认HTTP夹具不代替。R26-T08新sid重启仅算启动正控。M4已有原生正样本保留，剩余负控可用确定性源/公开链路，不必再消耗多轮真模或等M2全部完成。
+
+
+## 10. 十三轮接续复审测试补正（细化R26，不新增94分母）
+
+| 编号 | 层级/目标 | 操作与预期 |
+|---|---|---|
+| R27-T01 | 夹具阶段校验 | 首次INPUT_REQUIRED断shadow=WAITING_INPUT；此时claimCoreResume应拒绝。后续走外部确认恢复，不以改shadow/删guard准入。工具名/profile一致 |
+| R27-T02 | orchestrator query | 两次公开query，第一次中断，第二次确认触发同成员第二次真实Caller调用ConnectException；断调用次数2及身份、FAILED/category/受信Context，不手工预造结果 |
+| R27-T03 | orchestrator stream | 同T02走streamQuery，保持原观察器生命周期；首次INTERRUPTED，失败轮仅一个error终态，无完成 |
+| R27-T04 | 真实Handler整链 | 用真实ExtHandler/原IntentRoutingRail/SDK+模型桩重放T02/03；断失败在根冻结前进入受信Context，单根结算；mock Handler绿不代该项 |
+| R27-T05 | HTTP与原生故障腿 | 叶子INPUT_REQUIRED→原pending确认投递时确定性断传输；最终新冻结原手机UI ERROR/真实码、无COMPLETE，Outbox/Fact/API逐身份对账 |
+| R27-T06 | 安全与回归 | 无capture/关profile/optional required差异、假Map/缺扩展/坏MAC、重复与迟到；不扩大验真权限、不重复操作，不改变旧合同 |
+| R27-T07 | reset独立必要性 | 断restore新batch.isResolved=false且completion未完成；若主张同对象重注册，先复现真实调用及旧callback隔离。无证则不把reset列已修，单提交撤除 |
+| R27-T08 | catch独立必要性 | 可控store在结算/持久点失败，逐步比原/改后可信投影、shadow、单Outbox，保T12；没有必需场景则单独撤去防御补丁 |
+| R27-T09 | 原确认取消 | 原pending经公开输入精确取消，原rail REJECTED，零资金执行，真实业务CANCELLED/CONFIRMATION_STATUS；完成后取消不产新取消，不冒风险拒办 |
+| R27-T10 | 等待与恢复 | 确认等待有起点才计、跨进程不比nanoTime；缺起点保持缺源。执行前/执行中/已执行未ACK故障分别取计数与Task/轮身份；不重放不明副作用 |
+| R27-T11 | 双turn真实观察链 | A冻结/B活动，保留A observer注入迟到THINK/BODY；A规范JSON/Outbox逐字不变，B无A事件；B真THINK正常。不能只断segment个数 |
+| R27-T12 | plain-body与安全 | capture-on经公开handler只body，无THINK；关态不造presentation。合并已存真实正样本与Replay正/缺源负控，reasoning原文零落盘，不互抄TTFT |
+| R27-T13 | gateway/UI闭合 | REMOTE_PROTOCOL_ERROR、原工具真实失败码、无合法code、畸形、多终态；受控原因、安全文案，wire省略或nullable与UI类型一致；真实UI源码提交可追溯 |
+| R27-T14 | 完整发布准出 | 失败先证且所有目标修复GREEN后，实际exit+新XML+相关fresh、完整角色源锁及新目录制品、实际进程一致；不能从端口OPEN或干净树预签 |
+
+本轮实跑：T01现有用例错误地期望claim=true，实际拒绝，故仅证明夹具前置错误；不计T02/T04通过。M4仅单capture 7/7，不计T11/T12公开链已闭。运行证据见十三轮接续复审及精选audit.json。
