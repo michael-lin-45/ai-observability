@@ -450,3 +450,15 @@ M4 b3fee增强为边界/Outbox双turn；实际A迟到在B也冻结后，活动B�
 ### 1027九案A包首个修补
 
 Runtime b6d37145：内部batch续接转交本输入server-only observationContext；两项目标RED及原Bank工厂真实编排RED均已转绿，未改Core。clean Runtime859含22skip、A1 128含1skip、Ext定向14无skip。尚未新冻结/原UI/Trace/Replay，SCT04仍FAIL。下一步按九案分包计划Task2剩余原生门，再Task3真实持久恢复；其余八案未冒报完成。
+
+
+## 2026-10-27 九案第二包：候选冻结完成，SCT-04 仍未签
+
+- 候选：`consumer-profile-freeze-1027` 六包，baseline runtime=`b6d37145` / solution=`86471487` / core=`ac367478` / harness=`007541ce`；
+  内嵌 app 逐字节核对为 `14ef5dbe8b93`，`A2AEnabledServeOrchestrator.class` 与新编译一致（`ae4a00ee…`）。
+- 候选行为（真窗口）：`rv27sct04b` 三输入 → 前两轮 `INTERRUPTED`，第三轮停叶后
+  `ERROR` + `REMOTE_UNAVAILABLE`，**无 `COMPLETE`**。
+- **未完成**：平台侧 turn/trace/Tool Span/Replay。原因：首次跑时 9090 不在线（事件留出箱）；
+  按 native/db + ingest token 重启后补投 3 条，**1 条 202、2 条 HTTP 500**，因此无法关联该会话的 span。
+- 结论：SCT-04 维持 **FAIL/未签**；账本仍 84/3/6/1。详见
+  `docs/tests/observability/Jiuwen-Java高码-九案第二包-候选冻结与SCT04原生复验报告-1027.md`。
