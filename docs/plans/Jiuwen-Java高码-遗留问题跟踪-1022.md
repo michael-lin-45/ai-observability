@@ -759,3 +759,27 @@ router 桩**，走的是编排器分支，不是真实 rail 分支。
 `prepareTask` 修复保留（它对批次中断路径仍有效且有 RED/GREEN），但不再当作本事例的修点。
 
 窗口复原：18202 已重启（需 `C://Python312//python.exe` + jdk PATH）；18210/18311 为本轮临时实例。
+
+
+### 5) 第十八轮补：根日志把丢失点再收窄一层
+
+`rv26-root/root.log` 实测（不是推断）：
+
+```
+Orchestrator streamQuery START            × 5        # 编排器确实在链路上
+Remote invocation state                   × 8        # 协调器确实跑了批次
+A2ADelegateRail - created interrupt toolCallId=call_… agentName=transfer-agent
+A2ADelegateRail - rejected resumed invocation        # 恢复不经 rail，符合设计
+BANK_DEMO_TOOL_RESULT tool=a2a_delegate
+  result={ok=false, code=REMOTE_UNAVAILABLE, message=ConnectException, remoteAgentId=transfer-agent}
+```
+
+结论修正：**运行时确实把 `{ok=false, code=REMOTE_UNAVAILABLE}` 交回给了根 Agent**（与单元结果一致），
+但根侧的投影仍为 `WAITING_SOURCE/NO_EXTENSION`。因此丢失发生在**协调器结果与根冻结之间**，
+不在传输、不在 rail 拒绝、也不在页面展示。下一层待证两点：
+
+1. 这个应用里 `prepareTask` 是否真被调到（该应用的 handler bean 是 `JiuwenCoreAgentExtHandler`，但仍需确认编排器拿到的是同一个实例）；
+2. 聚合时\u6210员状态是否真为 `FAILED`（若被记为 `COMPLETED` + 带 `{ok=false}` 结果，
+   `remoteFailureProjection` 的 `state==FAILED` 前提不成立，也会得到 `NO_EXTENSION`）。
+
+两点都可用一行受控日志在下一轮定量，不需要再猜。
