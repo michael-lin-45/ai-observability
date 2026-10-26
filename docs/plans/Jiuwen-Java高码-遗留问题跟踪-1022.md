@@ -906,3 +906,8 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
 所以缺口**不在契约层**，而在叶端是否发出该扩展：取消条目无成功回执（合同允许空回执），需查
 `BusinessResultRail` / `BusinessResultTaskTransport` 在“只有 CANCELLED 条目”时是否仍把扩展挂到返回的 Task 上。
 若不挂，根就只能得到 `WAITING_SOURCE`——这就是本次原生 `rv26c1` 的观测。
+
+- 叶端扩展挂载点已定位：`BusinessResultTaskTransport` 第 104 行——有 capture 就用它的 `projection()`，
+  否则固定 `waitingSource("NO_EXTENSION")`。因此取消轮得到 `WAITING_SOURCE` 说明：
+  **叶端确认轨写入 CANCELLED 的那个 capture，与这个 request 上的 capture 不是同一个**（或轮次
+  未建 capture）。下一步只需在叶端打一行身份日志（`capture@hash`）对齐两边即可定案。
