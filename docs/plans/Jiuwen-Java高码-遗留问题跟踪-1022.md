@@ -483,3 +483,54 @@ UI 仓库提交 `01a380f`，`tsc -p tsconfig.json --noEmit` 干净，
 | M2 真实 Handler / 原 `ObservedConfirmationRail` 整链（确认后叶端掉线） | NOT_RUN | 需原生窗口：根服务真实 ReActAgent + 真 rail，先确认再杀叶端；单元层已由 §1 覆盖到 resume 请求边界 |
 | 取消公开入口负控（原 `BankInterruptRails`） | NOT_RUN | 同上；`BankConfirmationContractTest` / `BankConfirmationDecisionTest` 已在 rail 层证明 CANCELLED 条目不冒记执行 |
 | M4 公开链路（真观测 + API turn + 原 Replay） | NOT_RUN | 同上；`InputTurnBoundaryFactory` 层已双 turn 隔离 |
+
+
+### 6) M2-R1 原生复现已存在：缺陷在 **Demo 适配层**，不在 runtime
+
+本轮回头检索窗口产物，发现前几轮已经跑过这个场景，
+证据在 `consumer-native-1026/`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `m2r1-sid.txt` | `sxferR92958427` |
+| `m2r1-ask-wire.txt` | 轮1 「我想转账」→ THINK 流 |
+| `m2r1-confirmask-wire.txt` | 轮2 → `INTERRUPTED 请确认是否向赵六转账100元。` |
+| `m2r1-leafdown-confirm-wire.txt` | 轮3（叶端已停）→ `CHUNK 当前服务暂时不可用，请稍后重试。` + **`COMPLETE`** |
+
+平台 API 侧同一会话三轮的投影（`m2r1-session-api.json`，本轮重新拉取）：
+
+```
+1  我想转账      waiting_user  WAITING_SOURCE / NO_EXTENSION  businessResult=null
+2  转给赵六 100 元  waiting_user  WAITING_SOURCE / NO_EXTENSION  businessResult=null
+3  确认            completed     WAITING_SOURCE / NO_EXTENSION  businessResult=null
+   aiMessage = “当前服务暂时不可用，请稍后重试。”
+```
+
+**这就是 M2-R1 的确定性原生复现**：用户确认后叶端不可用，根就该失败，
+实际却以友好文案 + `COMPLETED` 收尾，且投影连一条 `REMOTE_ERROR_CODE` 操作都没有。
+
+与上一节并不矛盾，两层结论各自成立：
+
+- **runtime 层 PASS**：确认续跑传输失败时，根续跑请求确实拿到
+  `{ok=false, code=REMOTE_UNAVAILABLE}`（§1 的两输入用例）；
+- **Demo 适配层 FAIL**：同一事实在真实根服务上没有变成 `FAILED`。
+
+### 7) 下一步的精确切入点（已排除的假设已写死）
+
+`VerifiedBusinessResultAggregation.remoteFailureProjection` 的四个前置条件里，
+`dispatchOperationId` 已排除（`RemoteInvocationBatch.Member` 构造时就是随机 UUID，
+快照也会持久化），`resultCategory` 已由用户可见文案反证非空。
+剩下两个待证：
+
+1. `batch.request.getBusinessResultCapture()` 是否在**确认轮**与结算轮为同一对象（`scope` 为空则
+   `apply` 直接退化为 `NO_EXTENSION`，正好就是观测到的值）；
+2. `apply` 写入的 `BusinessResultContext` 是否就是 `Boundary.freeze` 读的那个 request。
+
+最小验证用例（下一步先做这个，不要直接改业务代码）：在 `RemoteInvocationBatchCoordinatorTest`
+造**首次派发即传输失败**的已注册批次（携带报 `scope()` 的真实 capture），
+断言 `coordinator.resume(...)`/首次 `execute(...)` 结束后该 request 的 `getBusinessResultContext()`
+含 `FAILED / REMOTE_UNAVAILABLE / REMOTE_ERROR_CODE` 操作。若该用例绿，错在 Demo 连线；
+若红，错在 runtime 写入对象，就地修。
+
+记账：本轮**不改** 82/4/7/1，M2 相关项仍按原案证据回写；
+`SCT-05/SCT-06` 的状态不因本节而变化，直到修复并在真实根服务上重跑确认停机场景。
