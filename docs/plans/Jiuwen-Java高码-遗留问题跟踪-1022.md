@@ -895,3 +895,14 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
 
 - 修上述取消链并在 18210 重跑 rv26c1；之后一次 fresh + 角色源锁 + 原 UI 验收；
 - SCT-04 仍缺 Tool Span ERROR 与 Trace/Replay；账本仍 82/4/7/1。
+
+
+### 取消缺口的进一步定位（静态）
+
+编解码**支持**取消：`BusinessResultExtensionCodec.OUTCOMES` 含 `CANCELLED`；
+且 `CODE_SOURCES` 含 `CONFIRMATION_STATUS`，并要求 `outcome==CANCELLED && code==CANCELLED`；
+`BusinessResultProjectionEncoder` 同样支持（含 `confirmation_decision` 的 `CONFIRMED/CANCELLED`）。
+
+所以缺口**不在契约层**，而在叶端是否发出该扩展：取消条目无成功回执（合同允许空回执），需查
+`BusinessResultRail` / `BusinessResultTaskTransport` 在“只有 CANCELLED 条目”时是否仍把扩展挂到返回的 Task 上。
+若不挂，根就只能得到 `WAITING_SOURCE`——这就是本次原生 `rv26c1` 的观测。
