@@ -636,3 +636,47 @@ Trace/Replay 原判据。**SCT-05** 仍需真实拒办/分类源；**SCT-06** �
 - 角色源锁：`007541ce` 是 legacy closure/platform，**A1 与实际 backend 来自 integration 角色**，
   两者不可互代；需分角色并记录内嵌 hash。UI 两个文件 hash 只锁契约补丁，
   不代表整棵 dirty UI 的实际运行产物。
+
+
+## 2026-10-26 RV26 第十六轮：装配取证结果（两层同载 + 真实 ExtHandler）
+
+### 1) 修正取证夹具
+
+新增 `BankRootAssemblyForensicsTest`（提交 `3a58bd6`）：
+
+- 同时加载 **A1 提供层** `BusinessResultAutoConfiguration` 与
+  **ext 绑定层** `BankBusinessResultCaptureAutoConfiguration`；
+- 使用真实根入口 `JiuwenCoreAgentExtHandler`；
+- **不预设 factory**，缺绑定会直接暂露。
+
+结果（集成测试 1/1 绿，`evidence/assembly-forensics-1.log`）：
+
+| 断言 | 实测 |
+| --- | --- |
+| `getBeansOfType(BusinessResultCaptureFactory)` | 1 个，类型 `BankBusinessResultCaptureFactory` |
+| `handler.getBusinessResultCaptureFactory()` | 与上面同一实例（`isSameAs`） |
+| 真实 `query()` 后 `request.getBusinessResultCapture()` | 非空，`scope() == "DEMO"` |
+| `request.getBusinessResultContext()` | `null`（handler 不自造已验证上下文） |
+
+**结论：factory 提供、绑定、请求级 capture 三段均成立**，不是本次确认失败丢失点。
+上一轮§2 “只差根开关”与本轮推测的“factory 为空”均已排除。
+
+### 2) 撤回“只剩唯一未证点”
+
+仍需逐边界验证（不能从已排除项反推“剩下都好”）：
+
+1. **内部续接请求**（`buildBatchResumeRequest` 产物）是否带 capture/context；
+2. **聚合写入对象**是否就是冻结时读的那个 request；
+3. **成员实际状态**（FAILED？类目？验签结果？绑定？），而非靠友好文案反推；
+4. **冻结前失败候选**：`BusinessResultFailures.candidate` 在真实 capture + 真实投影下是否非空；
+5. **委派形态**：根侧 `intent_match` 经 `BankIntentFunctions` 返回
+   `InvokeToolAction("a2a_delegate")`，而根侧**未注册 `BusinessResultRail`**（仅叶端注册）；
+   这条差异需在真实链上确认它是否就是缺失操作的原因。
+
+### 3) 下一步（按§11 不变）
+
+真实链用模型桩 + 真实 `JiuwenCoreAgentExtHandler` + 原根 rail（`BankToolAuditRail`/
+`IntentOnlyToolVisibilityRail`/`TaskPlanningRail`/`BankPlanProgressRail`）+ 原叶端确认轨，
+**query 与 stream 两腿**各跑一次确认后停叶；断根 FAILED、同码、
+**本次输入只结算一次**（不吞此前的 WAITING_USER 事件）。
+定位到第一丢失边界后只修那一处。
