@@ -1,0 +1,121 @@
+# Jiuwen剩余九案分包实施计划
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans inline；每包按TDD执行，最后一次独立整包审核。用户已授权先落详设/用例再实施，一般修补不逐步询问。
+
+**Goal:** 逐案关闭当前9项并完成独立于94的总体F准出，保留真实局部门。
+
+**Architecture:** 复用原Core原生Span、Runtime Task/capture、唯一根结算、受信签名A2A及现有平台/原UI。新适配只放adapter或本消费闭包；不新建第二套Outbox或指标真值。
+
+**Tech Stack:** Java17、既有固定Core/Runtime/Solution、OTel、测试专有Redis/SQLite、平台H2、Python gateway及原React UI；本批不升级框架版本。
+
+**Spec:** `docs/specs/observability/design/79-Jiuwen剩余九案收口-开发详细设计-1027.md`
+
+**Tests:** `docs/tests/observability/Jiuwen-Java高码-剩余九案收口-测试方案与用例-1027.md`
+
+## Global Constraints
+
+- 正式基线84/3/6/1，分母94及SCT07 SKIP不变；EVT06/SCT08和五图不无理由重做。
+- W/C/R/S/U路径与源提交见Spec§1；旧closure/platform不是A1/backend来源；共享主仓WIP不清理。
+- 不写默认M2，不在upstream内就地改、不改原确认词表/取消率、不新造拒办码/工具目录ID。
+- 服务先核实际PID、制品、数据源；保凭据、账号、ACL、旧Outbox/H2和失败证据。
+- 每包有可独立验证的行为结果，不拆成getter/单条断言报告；变更原公开合同或业务规则才升范围裁决。
+
+## Review Focus
+
+- 结果应用跳过真实before或丢请求marker：N9-SP01/02/08/12。
+- 仅Task恢复但Core checkpoint实际是in_memory：N9-CF01/05/06。
+- 并行/重试counter多计与无导出假0：N9-MT02/04/05。
+- 可信token被客户端重新签发或跨系统使用：N9-UI01/02/05/06。
+- 升级先删旧树后扫描、候选零差异冒充已运行：N9-UP02/04/06/07。
+
+## Task 1: 冻结施工件与基线
+
+**Files:** 本计划、Spec、配套测试件、00索引、1026接力计划/旧补测头部。
+
+**Interfaces:** 消费上一批源码/制品锁；产出N9用例清单及分包准入，新增子件不占81主编号。
+
+- [ ] 核四树/原UI WIP和65个N9唯一ID，实际复算94=84/3/6/1。
+- [ ] 读00后登记79子件，更新§1/§2/§3/§5/§6；旧82等段落标历史并给新入口，保留旧证据。
+- [ ] 跑表格列数/机密/链接检查，预期exit0；本任务不改生产源码。
+- [ ] 提交设计与测试基线；只有此后才开始生产变更。
+
+## Task 2: SCT-04确定性诊断到原生签收
+
+**Files:** S新增`common/agent-runtime-ext-java/agent-service-adapters/agent-service-adapters-agentcore-ext/src/test/java/com/openjiuwen/service/adapters/agentcore/ext/middleware/otel/OtelConfirmationResumeRealPathTest.java`；W新增A1 `BusinessResultDeepAgentResumeSpanTest`。可能修改C的OtelRail/collector、S的SessionFilteredAgentRail/绑定，须由RED选择，不一次全改。
+
+**Interfaces:** 消费原BaseInterruptRail、保留ToolResultEvidence及真实handler；产出精确Tool Span和原case关联，不产新业务失败源。
+
+- [ ] 先写N9-SP01/02：真实公开query/stream两输入，保留真实中断轨，模型仅出确定性消息。断新结果应用Tool Span ERROR/父链/次数；不手动塞Span状态。
+- [ ] 私有仓执行新测试并存exit/XML；Expected为目标断言RED或已有真实GREEN。若红在fixture，先纠正，不预改生产。
+- [ ] 按Spec§3.3逐边界定位；只修证实分支。新增负控N9-SP03..09覆盖关态/成功/假Map/force-finish/retry/并发。
+- [ ] 加原A2A登记/Caller与真实BankDemoAgentFactory/HarnessFactory腿N9-SP10/12，防止普通ReAct夹具漏生产rail。
+- [ ] 定向绿后只对变更模块fresh/install；commit→不可变六包→原UI及精确Span/Trace/Replay N9-SP11，证据齐才回写SCT04。
+
+迭代命令示例（S的ext根目录）：
+
+```powershell
+& 'D:/Program Files/apache-maven-3.9.16/bin/mvn.cmd' -o '-Dmaven.repo.local=D:/GitHub/closures/bank-result-consumer-1019/repository' -pl agent-service-adapters/agent-service-adapters-agentcore-ext -am '-Dtest=OtelConfirmationResumeRealPathTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+```
+
+Expected：测试发现时不先承诺RED具体行号；修后所有目标0F0E、实际exit0。临时固定target结果不用于正式平台签收。
+
+## Task 3: SCT-06真实持久确认与恢复
+
+**Files:** W A1新增`BankConfirmationRecoveryProcessTest`及测试worker；C现有PersistenceCheckpointerProvider/配置只在证明需要时修；R现有恢复/coordinator/结算，S原确认/Ext。
+
+**Interfaces:** 消费本地真实中断checkpoint、Task/capture快照和原operation身份；产出不重复执行的确认/取消/等待及恢复事实。
+
+- [ ] 先写N9-CF01，两个独立JVM重开SQLite真实Core中断；若fallback则判失败而非继续签恢复。
+- [ ] N9-CF02..04接原确认轨，真实计数和可控clock，不改词表。
+- [ ] N9-CF05..09使用自有Redis+SQLite+Outbox及四故障位；先故障失败证据，再有界修复，不重放不明资金副作用。
+- [ ] N9-CF10同一稳定窗口原UI收确认/取消/恢复；按原案逐项核，不拿新sid启动代恢复。
+- [ ] 本包commit、相关fresh及原生证据齐后单独签SCT06，SCT05仍单挂。
+
+## Task 4: M3三个案一次共用计量设施
+
+**Files:** W A1 meter目录及NativeExecutionMeterTest；S六应用rails列表；W semantic-mapping、既有ToolStats/MetricQueryPort测试；新增`test/observability/jiuwen_owner_oracle.py`及其契约测试。
+
+**Interfaces:** 输入真实调用/ordinal、导出原始样本及目录；输出可对账增量/明确排除，不新造metric ID。
+
+- [ ] N9-MT01形成工具ID比选表，未批准只挂G-M01。
+- [ ] N9-MT02..05证明实际生产装配/导出、并行/重试/取消/重复语义，修已证接线和计数缺陷。
+- [ ] N9-MT06五有效轮证明Span owner，N9-MT07/08证明Meter双路及现行RUN005唯一真值；修profile时限定系统，不改全局公式。
+- [ ] N9-MT09/10补工具/页面及域隔离；EVT10/12可独立签，SCT03目录子门未解则保留，不让它阻塞另两案。
+
+## Task 5: M5可信卡片与双栈
+
+**Files:** W新增`interaction/BankBoundCardBoundaryFactory.java`与契约/真实HTTP测试；S bank根`.../intent/runtime/IntentAgentApplication.java`组合唯一factory；W gateway、BoundInteractionService/Configuration/Controller及funnel测试；U typed cards/track/卡片组件。新增FE夹具和e2e脚本见Spec§7。
+
+**Interfaces:** 输入真实server卡片、受信turn及独立issuer；输出现有binding/action端点与去重事实；原settlement API原样委托。
+
+- [ ] 按N9-UI01先证唯一factory/真实产卡，红在未装配就只补装配，不改上游工具/结果协议。
+- [ ] N9-UI02..07冻结opaque透传、真实HTTP/H2重开、MAC/登记/ACL/过期/重投/旧匿名隔离；生产开关前先receiver-first。
+- [ ] N9-UI08..10原UI完整/缺步漏斗；只有实际clicked和原业务成功可推进各步。
+- [ ] N9-FE01/02先冻结同源夹具及差分负控，再N9-FE03..06真实两栈API/DOM。保原输入和备注，不用静态页面代真实栈。
+- [ ] 两案分别签收，U本批patch和实际运行源单独锁，不能代签整棵dirty UI。
+
+## Task 6: CAR-11完整升级演练
+
+**Files:** 新增W `scripts/observability/rehearse-jiuwen-carrier-upgrade.py`及`test/observability/jiuwen_carrier_upgrade_test.py`；候选验证通过才整目录替换upstream并更新VENDOR，不逐文件改。
+
+**Interfaces:** baseline c2b801f、候选完整089822d及三子树→stage/verify/activate/rollback清单。上游共享仓只读archive，不checkout/fetch/清理其WIP。
+
+- [ ] N9-UP01/02先验证source锁、私有stage/scan及失败保原目录；测试stub中的内容差异与真实候选分开。
+- [ ] 实现事务化切换/回滚并跑N9-UP03/04/06；不直接沿用先删旧副本再扫描的脚本行为。
+- [ ] N9-UP05基线/候选同条件原生跑；实际三demo零差异如实列清单。
+- [ ] N9-UP07真回退后复跑；全部齐才签CAR11。
+
+## Task 7: 局部来源门与最终交付
+
+**Files:** SCT05来源提案及其测试、最终报告/手册、00/94；backend/UI最终源锁。
+
+- [ ] N9-RF01/02/04可先核来源/负控；没有真实规则与原码不填RF03通过。新增风险引擎属于范围选择，不作为普通修补偷加。
+- [ ] G-M01目录仍未决时明确SCT03子门；其他包继续。
+- [ ] 相关最终fresh、适用外部门和整包审核N9-FG01..04；保已签图，不无理由重跑大模型矩阵。
+- [ ] N9-FG05停态按手册启/验/回退，再FG06复算94；只有九案及F各门齐备才宣布总体关闭。
+
+## 每包交付模板
+
+交付必须包括“新行为/修点、真实RED与GREEN、测试层级与skip、源码提交及制品、原生case判定、未闭局部门”。不重复累计旧测试数量掩盖本轮没有推进；真实负结果也应决定后续代码分支。
+
+后续短指令：按本计划与79剩余九案详设执行；先A包原确认轨/真实Ext/导出器的query+stream目标测试，首个真实丢失边界证实后再修。B包真实checkpoint+Task/capture恢复与C/D/E/F按独立门推进；SCT05和工具目录局部缺项不阻全局。不重造Outbox、不改词表/指标公式、不用组件绿签原生案。

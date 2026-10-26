@@ -1,0 +1,132 @@
+# Jiuwen Java高码剩余九案：测试方案与用例
+
+设计依据：`79-Jiuwen剩余九案收口-开发详细设计-1027.md`。正式基线84/3/6/1；以下N9编号均为子检查，初始NOT_RUN，不增加94分母。原已签五图、EVT-06、SCT-08不重做；仅按本批影响面回归。
+
+## 1. 执行规则
+
+层级：U为纯组件；I为真实公开Handler/原rail/SDK/导出器或真实HTTP/库集成；P为跨进程真实持久恢复；N为真实模型+原手机UI/平台DOM。mock只替模型或可控网络对端，不替被验证的Agent/rail/结算/签名/数据库。U/I/P通过不能冒充N，条件门不支持不能标PASS。
+
+每项保存source commit、构建/角色/内嵌SHA、命令、实际exit、新XML或断言JSON、sid/turn/Task/batch/operation/attempt及允许的Span身份。完整响应/业务正文留tmp/test，精选证据只留受控摘要。错误记录必须指明红在目标断言还是夹具准备。
+
+统一反向守恒：失败/取消无成功回执、坏来源不升AVAILABLE、UNKNOWN零新增、重复不多次执行/结算；已有共享事实/账号/ACL不重置。涉及源counter的0必须有真实导出与窗口基线，缺数不填0。
+
+## 2. A包：SCT-04精确Tool Span
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-SP01 | I | 真实Ext+原BaseInterruptRail；第一次工具中断、第二输入以保留REMOTE_UNAVAILABLE结果续跑query | 精确结果应用Tool Span存在且ERROR；同toolCallId/本轮ordinal/正确父链，不手填state或failure |
+| N9-SP02 | I | SP01走公开streamQuery | 同SP01；ERROR唯一，无假COMPLETE，根与Span分开断言 |
+| N9-SP03 | I | 同pending续跑真实成功 | 新结果应用Tool Span正常结束；不得沿用上轮失败槽 |
+| N9-SP04 | I | 普通工具/模型桩伪造成功后after rail改成REMOTE失败Map | 无真实保留失败时不得因合成Map标业务ERROR |
+| N9-SP05 | I | 真实失败后原友好改写/force-finish | 保留失败不被覆盖，结束一次，不改已结束前轮Span |
+| N9-SP06 | I | 同sid不同请求marker、两实例相反profile重叠 | Span不串请求，旧wrapper不消费新请求；开关关态仍有非空旧合同Span |
+| N9-SP07 | I | 内核retry后第二次结果失败，迟到/重复after | 当前ordinal与保留证据一致；该次一Span，第一attempt不冒第二次失败 |
+| N9-SP08 | I | before/after/collector/export/ingest边界探针 | 只输出身份/受控码；明确第一丢失点，不能拿其他turn的OK Span推本轮写错 |
+| N9-SP09 | I | 零采样与OTel-off | 可靠根事实照常；无Span准确缺源，不造一个Span签收 |
+| N9-SP10 | I | A2ADelegateRail原登记及INPUT_REQUIRED→真实ConnectException | 同原remoteTask继续、保留原码；普通工具fixture不替该分支 |
+| N9-SP11 | N | 新包原UI确认停叶及普通停叶，核原Trace/Replay/日志 | Tool类型/名称/次数/父链/ERROR、原码/错误原因与失败Replay同身份；dispatch OTHER不代Tool |
+| N9-SP12 | I | BankDemoAgentFactory/HarnessFactory真实DeepAgent、模型桩走SP01/02 | 生产rails组合可复现并修复；不只测试裸ReAct或预置capture |
+
+首个实现载体：S新增`OtelConfirmationResumeRealPathTest`，只依赖Ext已有模块。真实Bank工厂腿放W的A1测试`BusinessResultDeepAgentResumeSpanTest`，复用其已有bank-common测试依赖，禁止给Ext生产模块反向依赖bank-demo-common造成环。
+
+## 3. B包：SCT-06确认、等待、恢复
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-CF01 | P | 两个独立JVM打开相同专有SQLite checkpoint；第二JVM读真实中断 | 实际provider为persistence、有文件且待确认工具恢复；in_memory/fallback不得PASS |
+| N9-CF02 | I | 原确认轨中断、同进程受控clock推进后确认 | 同operation、真实等待值、不为0，实际资金body一次；不直接塞confirmation结果 |
+| N9-CF03 | I | 原pending取消及完成后再次取消 | 前者真CANCELLED/CONFIRMATION_STATUS、资金body0；后者不新造取消，不写成功回执 |
+| N9-CF04 | I | 起点缺失、时钟倒退、重复确认/恢复 | 等待准确缺源，首次有效元信息不覆盖，不拿总时长补等待 |
+| N9-CF05 | P | 等待后停应用+Redis，重启，真实工厂恢复后确认 | Task/批次/capture/checkpoint/profile均正确；原等待事实保留，确认执行一次 |
+| N9-CF06 | P | 同CF05但恢复后取消 | 原operation CANCELLED、零资金执行；新外部turn独立，旧turn冻结不重写 |
+| N9-CF07 | P | 进入body、提交前故障及lease到期 | EXECUTING不被自动takeover重跑，ABANDONED保claim、受控待裁决 |
+| N9-CF08 | P | 已提交副作用、ACK前故障 | durable计数/marker证明一次，恢复不再执行；无可判证据时不自动重试 |
+| N9-CF09 | P | 根append后删shadow前故障、双owner/重复callback | 同eventId/sequence/冻结内容；旧owner拒绝，无重复结算或错删 |
+| N9-CF10 | N | 原UI真实确认、取消、等待及恢复，回读原Replay | 区分已确认/已取消；业务取消不变运行取消率，实际时延或明确缺源；非新sid启动正控代恢复 |
+
+实现位置：W的A1新增`BankConfirmationRecoveryProcessTest`和测试进程main；R/S保留既有Task恢复和结算夹具。新测试fixture使用自己的Redis端口、SQLite及DEMO工具计数，不接真实资金接口。
+
+## 4. C包：三案计数与owner
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-MT01 | U | 现行catalog/disposition、查询消费者比选 | 输出ID/单位/维度/owner/源清单；无获批tool ID则G-M01，不虚构映射 |
+| N9-MT02 | I | 真Agent注册meter rail，调用LLM/工具 | reader/exporter真实收到样本；Bean存在或exporting布尔不是证据 |
+| N9-MT03 | I | 同Agent重复注册、新关闭属性、无SDK/noop | 单owner或受控启动拒绝；关闭不记录新样本，无导出缺源不伪装0 |
+| N9-MT04 | I | 失败、成功重试、取消/中断、重复/迟到after | 按真实body/ordinal计；取消与等待0执行，真实retry新增一次 |
+| N9-MT05 | I | 并行工具及跨invocation相同ordinal | claim线程安全、无丢计/串会话，缺身份拒绝而不猜 |
+| N9-MT06 | N | 五原生有效轮，每轮投前/投后OTLP与平台对账 | adapter同边界Span增量恒0；tracerotel唯一生产者，traceCount不代spanCount |
+| N9-MT07 | I | 两Meter路同逻辑调用，RUN-005单位及桶比对 | 秒→毫秒只一次；现行owner唯一入库，观察路明确排除；直方图与bucket不直接相加 |
+| N9-MT08 | N | 真模型gen_ai双路、窗口/累计/重试区分 | metric_fact/query/UI同真值，缺数有原因，不静默0或双计 |
+| N9-MT09 | N | 原余额工具成功/失败，Trace+业务码/回执+工具指标 | 工具耗时独立，模型耗时不包含工具；目录门解除后计数与执行body一致 |
+| N9-MT10 | I | 零采样、不同system/producer同sid及未登记资源 | 可靠事实不受采样影响、不串域；未登记不生成业务UNKNOWN |
+
+MT06映射EVT-10，MT07/08映射EVT-12，MT01/02/04/05/09映射SCT-03；不能一次绿替三案所有判据。
+
+## 5. D包：SCT-14可信卡片漏斗
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-UI01 | I | bank根唯一组合boundary、真实结构产卡、issuer | system/producer/session/turn由受信snapshot；一个card/flow绑定一次，不从正文猜卡 |
+| N9-UI02 | I | gateway透传cards到typed UI；重放卡 | binding逐字不变，不由gateway/client重签，nonce不因重投变化 |
+| N9-UI03 | I | 真实HTTP ingest shown/clicked后文件H2重开 | 可信事实身份一致，每动作一eventId，不用mock service签HTTP腿 |
+| N9-UI04 | I | 同token/action重复与并发重投，同ID异内容 | 合法重试可达同回执，异内容409，原事实不变 |
+| N9-UI05 | I | 坏MAC、unknown/revoked key、过期、未来时间、畸形字段/动作 | 各受控拒绝；business/inbox/funnel/UNKNOWN零新增，无token原文泄漏 |
+| N9-UI06 | I | 有效签名但未登记producer/错误system、撤权查询 | 注册/对象域核验；签名不越系统，撤权后不可见 |
+| N9-UI07 | I | 旧匿名track与伪造客户端system | 202仅诊断，不入可信漏斗，不为业务猜归属 |
+| N9-UI08 | N | 原UI真实产卡→shown→clicked→办理→确认成功 | 卡/flow/turn/业务结果可关联，漏斗与事实/API逐步差分对账 |
+| N9-UI09 | N | 完整流程缺clicked/取消/失败三负控 | 缺步缺源，不补成功，不显示伪0转化 |
+| N9-UI10 | I | 开关off、缺key、弱key、双issuer/factory、密钥轮换 | off旧行为；启用非法配置拒绝启动；唯一factory，不重造结算或读取权限 |
+
+对应U测试修改只提交本包patch，既有dirty工作保全。绑定仅shown/clicked，不授查询和资金权限；办理成功必须来自原业务事实。
+
+## 6. E包：FE-11双栈
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-FE01 | U | 同版本SHA夹具驱动两adapter | 金额/币种/产品/风险/收益规范值一致；不是各维护一份数字 |
+| N9-FE02 | U | 差一分、百分比错单位、空值、顺序、舍入 | 差异精确报告字段及两侧来源；不把差异被检测视为一致PASS |
+| N9-FE03 | I | 两栈真实API消费同夹具 | API规范值一致，未mock fetch/注入页面 |
+| N9-FE04 | N | 原8080与Jiuwen原UI账户/产品DOM | 逐字段真实值一致、DOM与各自API一致 |
+| N9-FE05 | I | 空数据、切系统、同sid不同系统、撤权 | 不借其他系统补值，无旧结果残留，取消旧请求有效 |
+| N9-FE06 | I | 无8080或fixture/source/hash不符 | 受控NOT_RUN/失败，不以两页都空或localhost可达签通过 |
+
+## 7. F包：CAR-11升级
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-UP01 | U | baseline c2b801f、candidate089822d及三完整子树 | 本地对象/祖先/日期/完整SHA可核；旧分支或我方测试commit不能冒上游升级 |
+| N9-UP02 | U | 导出私有stage、扫描、版权/逐文件SHA清单 | 扫描前不切换；失败不触碰原upstream/VENDOR，敏感材料不入库 |
+| N9-UP03 | I | 候选整目录激活与adapter编译 | 只整目录替换；无逐文件手合；依赖/Core角色锁正确 |
+| N9-UP04 | U | candidate三demo子树实际零差异 | 如实报告0；diff自身正控用独立小fixture，不改真实候选造差异 |
+| N9-UP05 | N | 同模型/同输入/同采样顺序跑baseline/candidate | 业务结果、图形节点/父链/框架来源差分可读；随机ID/时长不作为内容差异 |
+| N9-UP06 | P | 激活中断/编译失败/服务失败，执行rollback | 原目录、VENDOR、manifest和启动参数完整恢复；不误删其他树，数据保留 |
+| N9-UP07 | N | 回退后复跑原生基线 | 可重现旧路径，候选通过不代回退通过；adapter/其他七仓WIP未被篡改 |
+
+## 8. G包：SCT-05拒办来源
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-RF01 | I | 来源登记清单核真实规则、触发、原码、码源、分类 | 缺任一必需来源时G-R01，不把计划或mock风险码当真源 |
+| N9-RF02 | I | 话术拒办、普通参数错、取消、REMOTE错误冒充拒办 | 不升级风险拒办/分类，不造业务码 |
+| N9-RF03 | N | 真实拒办服务的拒绝与成功对照 | 原UI中断/错误、真实拒办回执、分类指标及Replay一致 |
+| N9-RF04 | I | 坏签名/撤权/同码不同来源/重投 | 不越权、不重复计，不把D6取消并成Q5风险拒办 |
+
+RF03必须真实来源到位才运行。若需新增风控规则，先单列规则设计及范围确认；其余用例不阻塞。
+
+## 9. H包：总体准出
+
+| ID | 层级 | 准备/操作 | 可验证预期 |
+|---|---|---|---|
+| N9-FG01 | I | 最后源码变更后相关fresh及适用外部门 | 实际exit、新XML、0F0E；skip逐条归因，不能称全已跑 |
+| N9-FG02 | I | 六SUT/Core/runtime/ext/A1、backend、UI/gateway/launcher源锁 | 真实源码/内嵌SHA/运行路径/数据源一一对应；legacy提交不代实际来源 |
+| N9-FG03 | N | 无休眠污染的冷端/首屏窗口 | 条件/缓存/样本/预算可追；不以拉TTL或预取掩盖 |
+| N9-FG04 | I | 独立整包审核、生产接线与安全复核 | P0/P1全部修复有失败先证/回归；条件门及不适用项明确 |
+| N9-FG05 | N | 从停态按手册启动、登录、验证、回退 | 新人可复跑；不重置账号/ACL/库，停止只操作核实的自有PID |
+| N9-FG06 | U | 正式94复算、9案逐行证据关联 | 分母94、SCT07 SKIP不变；只有对应原判据齐才翻账 |
+
+## 10. 判定与报告
+
+本件初始所有N9项为NOT_RUN。现有101/857/648和Redis18仅为上一批基线，不把它们移作本件新执行次数。测试清单行数以脚本提取ID复算，不能用章节标题估算。报告每个ID必须填实际层级/状态/证据及未闭原因；65个子检查不等于65条新增正式案。
+
+预先建立的局部门仅G-M01（工具目录）、G-R01（真实拒办来源）；环境/额度/源码缺失属于实测条件，不自动升为全局等待。CAR候选已锁定，扫描/编译/原生/回滚未跑前仍不签；SCT04修点由N9-SP证据选择，未复现不得预补。
