@@ -680,3 +680,44 @@ Trace/Replay 原判据。**SCT-05** 仍需真实拒办/分类源；**SCT-06** �
 **query 与 stream 两腿**各跑一次确认后停叶；断根 FAILED、同码、
 **本次输入只结算一次**（不吞此前的 WAITING_USER 事件）。
 定位到第一丢失边界后只修那一处。
+
+
+## 2026-10-26 RV26 第十七轮：首个丢失边界已证并修复（轮次信号）
+
+### 1) 丢失边界（代码级已证）
+
+`streamQuery`/`query` 的顺序是：`prepareTask(request)` → `tryResumePending`（协调器结算批次并聚合）
+→ 才轮到 `agentHandler.streamQuery`。而受信 capture 原来只在 `runnerSession()`（Handler 运行时）
+创建，`VerifiedBusinessResultAggregation.apply` 的首行 `enabled` 又要求请求已带 capture。
+
+于是**纯续接轮**（确认后叶端已挂）的顺序是：聚合先跑、capture 还没有 ⇒
+`enabled=false` ⇒ 零操作 ⇒ 投影停在 `WAITING_SOURCE/NO_EXTENSION` ⇒ 候选为空 ⇒ 根 `COMPLETED`。
+这与原生 `sxferR92958427` 第三轮完全一致。首次派发失败（`source-transport-down`）不犯这个错，
+因为那轮 Handler 已经跑过、capture 已存在。
+
+### 2) 修复（只改这一处）
+
+`JiuwenCoreAgentHandler` 重写 `prepareTask`：轮次开始就 `resolveBusinessResultCapture(request)`（幂等：
+已有或恢复的 capture 优先），然后调基类默认实现。query 与 stream 两腿都经 `prepareTask`（
+编排器 263/334 行），所以两腿同时覆盖。未改归约、未改 rail、未给根补新记录。
+
+### 3) 证据
+
+| 用例 | 结果 |
+| --- | --- |
+| `JiuwenCoreAgentHandlerCapturePrepareTest`（新） | 修复前 **RED**（`capture-prepare-red.log`），修复后 **GREEN**（`capture-prepare-green.log`） |
+| `confirmResumeTransportFailureResumesRootWithFailureResult`（扩展） | 新增断言全绿：聚合 context 落在**入口请求**上、操作为 `FAILED/REMOTE_UNAVAILABLE/REMOTE_ERROR_CODE`、冻结前候选非空、`apply(COMPLETED)` ⇒ **FAILED**（`m2-chain-green.log`） |
+| 回归 | Handler 三类 40/0；编排+协调+聚合 **97/0** |
+
+### 4) 边界声明（不超报）
+
+本轮 GREEN 覆盖：真实 `JiuwenCoreAgentExtHandler`与两层自动配置（装配取证）、
+真实协调器的两次外部输入与真实进程容器（聚合→context→候选→根 FAILED）。
+**尚未覆盖**：`BankDemoAgentFactory`/`HarnessFactory` 真实 DeepAgent 动态委派整链（需模型桩注入）、
+原生窗口重跑、Outbox 单次结算断言。
+
+### 5) 下一步（不动当前窗口）
+
+已重打 `bank-intent-agent-runtime-0.1.2.jar`（16:44，153,664,959 字节）。下一轮：用 18210 端口
+另起一个根（独立 outbox/workspace）+ 18311 网关，对着同一批叶子跑“先确认、再停转账叶”，
+断第三轮 `FAILED` + 同码 + 单次结算（保留前轮 WAITING_USER）；不影响当前 18200 窗口。
