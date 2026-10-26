@@ -160,3 +160,14 @@
 | C30-T07 | factory.create异常、坏restore、重复prepare、同sid busy | 准入行为与原合同一致、无误释放/重复capture或静默伪造，错误类型如实；3个happy-path不代异常回归 |
 | C30-T08 | M4公开Handler同sid双turn活动交错 | 边界18项保留；真实Handler将A/B绑定各自observer/capture，A迟到不进B，单事件不含推理原文 |
 | C30-T09 | SCT04原生错误与最终角色源锁 | 精确Tool Span ERROR/父链/次数、Trace详情与Replay失败；当前源/内嵌SHA/实际进程一致，正式行逐判 |
+
+### 13.1 施工补充用例与证据层级（1027）
+
+- C30-T06a：真实Ext、部署Bank工厂、两次公开query和stream输入，首次真实capture快照进shadow；第二次操作身份、下一attempt、confirmation/等待、claimed/frozen及accumulator全保留。原红在operationId实际null，修后两腿均绿。
+- C30-T06b：prepare后另一协调器更新或删除shadow，query/stream共四组合；必须抛BUSINESS_RESULT_CAPTURE_STALE，Agent只保留首次进入、Caller不续投。四组合先红后绿。
+- C30-T06c：父Task缺失/WORKING/终态、跨context/agent、错误parent/state、缺batchId/快照均不能预取；既有capture或快照不覆盖，不恢复原输入boundary。11个Runtime守卫检查通过。
+- C30-T07补：重复prepare只创建一次；restore不支持或抛错不得create空替代；create抛错按现行合同缺源降级，managed token仍仅owner可释放，busy/空/旧token不误释放。创建实际在acquire之前，不伪称acquire后创建失败场景。
+- C30-T08补：公开orchestrator/真实Ext真实流块归一化、真实boundary/Outbox，同sid A冻/B流式barrier未冻，旧observer迟到delta/body不改A、B保持自己的9次，序列/turn分别唯一；plain-body仅BODY、关态无presentation。3项通过，tap是观察边界故障注入，不是远端真实ReAct异步源。
+- C30-T04原生cx1026cancel1：三次真实模型输入，新叶包签名结果经原编排链到根Outbox三条全SENT；第三条AVAILABLE/CANCELLED/CONFIRMATION_STATUS，平台公开API HTTP200重读同操作。此项不代资金副作用计数、活动Task重启或Replay DOM的剩余判据。
+
+正式94暂维持82/4/7/1；本批不以101条A1、Runtime857或Solution648计数预签任何案。详细运行、skip和冻结以本批实施报告为准。

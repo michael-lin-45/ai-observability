@@ -215,3 +215,11 @@ A2AAgentExecutor实际调orchestrator，后者prepareTask；runnerSession在Agen
 下一包一体完成：真实rail取消→codec→Task签名→根验签/聚合RED/GREEN；非空真实captureSnapshot在prepare之后回灌的恢复检查（09612068只证手工capture+verifiedContext合并）；M4公开Handler双turn、SCT04精确Tool Span/Trace/Replay。取证比较完整身份/投影摘要，不只capture hash。新原生用新sid，旧rv26c1保留。
 
 完成这些生产变化后一次必要fresh/角色源锁/不可变新包/原UI集中验，逐案签EVT06/SCT04、SCT06、SCT08；SCT05拒办单挂，M3/M5/M6/F继续。82/4/7/1不变。短提示词见本轮复审§8。
+
+### 13.1 本批恢复顺序修正（施工记录）
+
+真实Ext公开query两输入用例已在第二轮证实：prepareTask先新建空capture，resume后才回灌非空captureSnapshot，既有实例优先导致操作身份丢失。修法限定Runtime中立层：prepareTask前从本agent持久WAITING_INPUT shadow暂存server-only快照；校验shadow键、parentTaskId、batchId、父Task及conversation/context一致。已有活跃capture或快照优先，部署受信factory负责校验及恢复；不解析银行registry结构、不新建旁路工厂、不改原turn结算和执行许可。
+
+验证包括真实非空registry/attempt/confirmation/claimed/frozen/accumulator恢复；无父Task、跨context、跨agent、错误parent、错误state不得提供快照；既有capture/快照不覆盖。query与stream共用prepare前置，分别由公开链与Runtime回归取证。取消出口已按REJECTED内部观察、CANCELLED业务协议修正，原生新sid三输入已见AVAILABLE/CANCELLED/CONFIRMATION_STATUS，不据此预签恢复整案。
+
+独立复核补正：预取与resume实际读取之间必须绑定本次局部canonical shadow指纹，指纹不进协议/SPI/全局变量。仅父Task=INPUT_REQUIRED可预取；变化或删除、父Task失效时拒绝BUSINESS_RESULT_CAPTURE_STALE，Agent不得进入。四个真实Ext query/stream变更/删除负控先RED 4F后GREEN 4/4；正常两腿恢复2/2。M4公开链3/3为真实Ext+生产boundary+Outbox，迟到块在旧observer边界由测试tap注入，不扩称真实ReAct异步源故障。
