@@ -534,3 +534,48 @@ UI 仓库提交 `01a380f`，`tsc -p tsconfig.json --noEmit` 干净，
 
 记账：本轮**不改** 82/4/7/1，M2 相关项仍按原案证据回写；
 `SCT-05/SCT-06` 的状态不因本节而变化，直到修复并在真实根服务上重跑确认停机场景。
+
+
+### 8) 丢失边界已定位：根服务的请求**没挂业务捕获**，`apply` 直接空转
+
+两个假设逐一排除：
+
+1. `dispatchOperationId` / `resultCategory` 非空 —— 前者在 `Member` 构造时就是随机 UUID，
+   后者由用户可见文案反证；
+2. 合成操作被扩展编解码隔离（quarantine）—— 本轮给
+   `VerifiedBusinessResultAggregationTest` 补了 `isQuarantined()==false` 断言，10/10 绿（`f8baaf7d`）。
+
+剩下一条，且能解释全部观测：`VerifiedBusinessResultAggregation.apply` 的首行开关
+
+```java
+boolean enabled = request.getBusinessResultCapture() != null || request.getBusinessResultContext() != null
+        || batch.members.stream().anyMatch(m -> m.businessResult != null || !m.businessResultBinding.isEmpty());
+if (!enabled) return;
+```
+
+叶端在确认轮已经挂掉，因此批次成员**既无验签结果、也无绑定**；若请求上也没有 capture，
+`apply` 就不会写入任何东西 ⇒ 投影保持 `WAITING_SOURCE / NO_EXTENSION`，`BusinessResultFailures.candidate`
+因 `capture == null` 直接返回 null ⇒ 根保持 `COMPLETED` ⇒ 前端只剩友好文案。与原生证据逐字对得上。
+
+而 capture 的装配只有一个入口：
+
+```java
+// BankBusinessResultCaptureAutoConfiguration
+@ConditionalOnProperty(name = "bank.business-result.enabled", havingValue = "true")
+… handler.setBusinessResultCaptureFactory(captureFactory.getIfAvailable());
+```
+
+即：**根服务未开 `bank.business-result.enabled=true` 时，请求永远没有本地捕获**。成功轮之所以能出
+`execute_transfer CONFIRMED`，是因为那条投影来自**叶端签名扩展**，不是本地捕获；
+而传输失败天生没有扩展，两个通道同时为空。
+
+### 9) 下一步（锁死，不再重新定位）
+
+1. 根服务启动参数加 `--bank.business-result.enabled=true`（与 `bank.business-result.scope`）；
+2. 用真实根服务重跑 `sxferR92958427` 同形场景（先确认、再停转账叶），
+   断言：第三轮 `status=FAILED`、`business_result_state=AVAILABLE`、含
+   `REMOTE_UNAVAILABLE` + `REMOTE_ERROR_CODE`、UI `ERROR` **且无 `COMPLETE`**、无资金执行；
+3. 通过后再按原案证据回写 `SCT-05/SCT-06`，不提前动 82/4/7/1。
+
+注意：这一步**不需要**重建六包（runtime 主源相对冻结基线
+`872a192d` 为空 diff，已核），也不需要改任何业务代码。
