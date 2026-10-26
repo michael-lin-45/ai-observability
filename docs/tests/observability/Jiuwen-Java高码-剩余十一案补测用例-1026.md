@@ -1,6 +1,6 @@
 # Jiuwen Java高码剩余十一案补测用例（1026）
 
-**现行接续：以本件§11及《两阶段测试与根装配复核》为准；§10安全与原判据保持，根装配/签收对象以§11补正。**
+**现行接续：以本件§12及《prepareTask与Ext覆盖链复核》为准；§10/11安全与原判据保持，本轮先补真实Ext prepare覆盖。**
 
 **十二轮复审新增R26-T01..12见§9。旧取消“未伪造”不是整腿PASS，旧无presentation样本不是capture-on plain-body负控，正式94状态未改。**
 
@@ -133,3 +133,15 @@
 | C28-T04 | 同sid A冻/B活动未冻时A迟到 | A canonical/Outbox不变、B只含自己9次、turnId/seq不同；再验公开Handler路由，不以两turn都冻后注入代证 |
 | C28-T05 | 原pending确认/取消/等待恢复 | 真CANCELLED/CONFIRMATION_STATUS、零资金执行、等待准确缺源或真值；完成后取消不伪造，无盲重放副作用 |
 | C28-T06 | 最终角色与逐案签收 | 845/641含skip分列；必要fresh有新class/exit/XML；A1/ext/runtime/UI/gateway/backend分别锁，不以legacy源替代；EVT06/SCT04失败传播不代SCT05拒办/SCT06整案 |
+
+
+## 12. Ext prepare覆盖遗漏补测（不增正式94）
+
+| 子项 | 执行 | 必须断言 |
+|---|---|---|
+| C29-T01 | 真实Ext单例prepare，仅部署factory、无预置capture | Agent调用前同一受信capture已到请求；当前独立探针base真/ext假，修前RED |
+| C29-T02 | managed/hosted prepare与同sid竞争 | 正常prepare有capture且token正确；忙请求不得替换或释放原owner；complete原token恰好释放 |
+| C29-T03 | acquire后capture创建抛错/无factory/恢复失败 | 本次获资源必须回收；不误释放别人；无factory/坏恢复不造假或空历史capture |
+| C29-T04 | 既有capture及有效快照恢复 | 不覆盖正确实例、不重复建；覆盖prepare先执行、batchMapper.restore后回灌快照的真实顺序，提前新capture不得遮住应恢复的confirmation/operation/frozen状态；实际归属由恢复合同核验 |
+| C29-T05 | 生产query/stream两输入+真实Ext/工厂/原rail | 不预set capture，原pending投叶、真实transport失败进Context/candidate；生产边界根FAILED同码，当前turn单Outbox且前WAITING_USER保留 |
+| C29-T06 | 新包原UI与完整关联 | 同turn/parent/batch/dispatch逐层证，错误Tool Span/Trace/Replay齐；18210及共享叶停启有源锁/时段，不以日志计数代整链 |

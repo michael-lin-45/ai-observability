@@ -415,3 +415,10 @@ platform 闭包线提交 `1795d23`（workflow-bank 模块，Boot 4 独立 18411 
 流式编排两输入966a有效，8f0/4449撤销reset/catch合理；结论只到同pending transport失败结果到达mock根Handler，真实业务根失败尚未闭。当前root18200已带enabled/projection-enabled=true且jar内有A1/imports，不锁定“缺开关”。沿factory/实际Handler/续接capture/context/冻结前候选查第一丢失边界，详1026计划§11。
 
 M4 b3fee增强为边界/Outbox双turn；实际A迟到在B也冻结后，活动B及公开Handler双turn仍补测。UI01a类型修补有效；845/641完整运行保留但不是clean fresh。源锁需区分legacy007541ce与integration A1/backend。停叶复验先映射EVT06/SCT04，不代签SCT05拒办或SCT06取消等待恢复；正式82/4/7/1不变。
+
+
+## 十五、prepareTask三轮复核现行
+
+第一轮efc只改基类，真实Ext覆盖prepareTask且不super，singleton直接返回；本轮只读源码+独立JVM已复现base capture=true、Ext=false/预期断言exit1。新编排测试预set capture并手动归约，不能证明生命周期准备和根Outbox。第二轮“同步rail无批次/唯一修点是rail失败分支”作废；第三轮中断/协调器证据有效但须同轮身份相关。
+
+按接力计划/补测§12：真实Ext prepare RED→复用幂等准备并保token/忙拒/异常释放→真实工厂/原rail query+stream→生产聚合/候选/冻结/单Outbox→必要fresh/新冻结/18210原UI与Span/Replay。M4、原pending取消继续；82/4/7/1不变。18210与18200共享叶子，停叶不可称原窗口完全不受影响。

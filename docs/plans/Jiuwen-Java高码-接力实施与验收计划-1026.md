@@ -1,6 +1,6 @@
 # Jiuwen Java高码接力实施与验收计划（1026）
 
-**现行接续：以本件§11及《两阶段测试与根装配复核》为准；§10安全与原判据保持，根装配/签收对象以§11补正。**
+**现行接续：以本件§12及《prepareTask与Ext覆盖链复核》为准；§10/11安全与原判据保持，本轮先补真实Ext prepare覆盖。**
 
 **十二轮复审现行：执行顺序与状态以§9和专门复审报告为准；本计划此前“93可准出、只剩重启、取消可选”等引用不得据过程报告直接成立。正式94仍82/4/7/1。**
 
@@ -195,3 +195,12 @@ M3、M5、M6继续各自既定方案，无模型/拒办/目录局部门以外不
 停叶失败首先审EVT06/SCT04，SCT04仍需Tool Span/Trace/Replay；不代SCT05拒办，不代SCT06取消/等待/恢复。82/4/7/1不变。
 
 短提示词：按1026计划§11核根实际capture装配，别重复添加已有true开关。先真实Handler/原rail的query+stream确定性失败链定位factory/request/context/freeze第一丢失点，修后单根FAILED同码；补原取消及M4活动双turn。一次必要fresh和完整角色源锁后集中原UI验，按EVT06/SCT04、SCT06各自判据回写，SCT05缺源单挂。保T12、词表、取消率、共享库。
+
+
+## 12. prepareTask与Ext覆盖链接续（覆盖第一/二轮根因推断）
+
+以《prepareTask与Ext覆盖链复核》C29-01..05为准。efc父类提前准备capture的局部修复有效，但真实JiuwenCoreAgentExtHandler.prepareTask自己覆盖且不super，singleton直接空返回；本轮独立JVM证明base capture=true、Ext=false。不是锁定rail同步调用，更不能给A2ADelegateRail按raw Map增加来源。
+
+先真实Ext单例及managed/hosted prepare RED→复用父类/幂等helper准备（请求准入后、聚合前）→生产query/stream两输入真实工厂/原rail→候选/冻结/单Outbox；测试不得预set capture或直接Failures.apply代替生产仲裁。保同sid忙拒、token所有权、准备失败释放本次资源、既有/恢复capture优先/恢复失败不造空。
+
+最终定向绿后一次必要fresh、新不可变角色冻结、18210原UI及精确Tool Span/Trace/Replay；与18200共享transfer的停叶会影响两入口，记录时段。M4活动B及原取消继续，SCT05缺源不代签。正式82/4/7/1不变。短下发提示词见本轮复核§4。
