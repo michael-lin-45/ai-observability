@@ -47,3 +47,15 @@ JUnit 正式运行：`Tests run: 4, Failures: 0, Errors: 0, Skipped: 0`（`BankC
 - 证据目录：`tmp/test/jiuwen-task3-1027/`（evidence/ 七件 + confirm/、cancel/ 场景原始文件；ignored，跨机需另行转移）。
 - 源码：W `9e8e530`（新增两文件）；Runtime/Core/Solution 未动（本批零生产代码变更）。
 - 本批未启动六角色窗口（P 层测试自足）；18200 等端口保持 CLOSED，后续 N 层/UI 验收再按 R32 起法恢复。
+
+
+## 6. 第二轮增量（同批，提交 `10aeab8`）
+
+新增 `--post-turn` 第三输入与两用例，正式运行 **6/0/0/0**（39.5s）：
+
+| 子门 | 结果 |
+|---|---|
+| N9-CF03 后半（完成后再次取消） | PASS：零执行、零新取消观察、第三输入独立结算（出箱 3 行，均 TURN_WAITING_USER/TURN_COMPLETED） |
+| N9-CF04 重复确认子门 | PASS：完成后再次"确认"零执行、零副作用提交 |
+
+剩余未跑：CF04 的起点缺失/时钟倒退、CF05/06 的 RedisTaskStore shadow 恢复腿、CF07/08/09 故障矩阵、CF10 原 UI。SCT-06 仍未签；账本 94=85/2/6/1 不变。单列项（历史 ACK/500 同 ID 复投、首次 shadow 创建原子性）不在本批范围，沿 R32 收官 §4 继续挂账。

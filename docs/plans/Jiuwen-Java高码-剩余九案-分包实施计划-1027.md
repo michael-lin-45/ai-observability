@@ -165,6 +165,6 @@ Task2尚未全部完成：不可变候选重建/内嵌SHA、原手机UI确认停
 
 ## 2026-10-27 Task-3 首批断点
 
-- 已完成：真实 Core checkpoint 跨 JVM（专有 SQLite、PersistenceCheckpointer 门禁、负控 exit 3）+ 同一等待任务跨 JVM 确认/取消（资金工具 1 次/0 次、结构化 CANCELLED、身份守恒、Outbox WAITING_USER 保留、中断清除）。W 提交 `9e8e530`，报告《Task3首批-CoreCheckpoint跨JVM恢复-1027》。
-- SCT-06 未签：余 CF03 后半、CF04、RedisTaskStore shadow 恢复腿、CF07/08/09 故障矩阵、CF10 原 UI。
+- 已完成：真实 Core checkpoint 跨 JVM（专有 SQLite、PersistenceCheckpointer 门禁、负控 exit 3）+ 同一等待任务跨 JVM 确认/取消（资金工具 1 次/0 次、结构化 CANCELLED、身份守恒、Outbox WAITING_USER 保留、中断清除）。W 提交 `9e8e530`+`10aeab8`（post-turn 六用例 6/0/0/0），报告《Task3首批-CoreCheckpoint跨JVM恢复-1027》。
+- SCT-06 未签：余 CF04 起点缺失/时钟倒退、RedisTaskStore shadow 恢复腿、CF07/08/09 故障矩阵、CF10 原 UI。
 - 账本不变：94=85/2/6/1；P1 不计94。
