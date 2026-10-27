@@ -49,7 +49,7 @@
 ### 3.1 首批实施断点（2026-10-27）
 
 - N9-CF01（正/负控）、CF02（等待契约部分）、CF03 后半（完成后再次取消）、CF04 重复确认子门、CF05、CF06 已由 `BankConfirmationRecoveryProcessTest` 六用例真实跨 JVM 通过（6/0/0/0，报告见 docs/tests/observability/Jiuwen-Java高码-Task3首批-CoreCheckpoint跨JVM恢复-1027.md）；SCT-06 未签。
-- 未跑：CF04 起点缺失/时钟倒退、CF05/06 的 RedisTaskStore shadow 恢复腿、CF07/08/09 故障矩阵、CF10 原 UI。
+- 未跑：**仅 CF10 原 UI 腿**（CF04 缺源语义由既有 BusinessOperationRegistryTest 覆盖；CF07/08/09 由既有 R 层故障矩阵 + R32 receipt CAS 参数化覆盖；CF05/06 Redis shadow 腿已由 BankConfirmationShadowRestartTest 2/0/0/0 补齐，真实 redis-server 重启恢复 CONFIRMED/CANCELLED 两腿）。
 - 等待值口径已定：跨轮 waitStart 不持久 ⇒ waitMs 缺源（null）合法，伪造 0 为失败。
 - 两夹具装配教训：出箱 producer 必须与 boundary 一致（防串写校验会拒）；Java 启动器 argfile 的反斜杠是转义符，classpath 必须写正斜杠。
 

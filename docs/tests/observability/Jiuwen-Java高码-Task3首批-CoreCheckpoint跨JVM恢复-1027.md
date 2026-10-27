@@ -59,3 +59,30 @@ JUnit 正式运行：`Tests run: 4, Failures: 0, Errors: 0, Skipped: 0`（`BankC
 | N9-CF04 重复确认子门 | PASS：完成后再次"确认"零执行、零副作用提交 |
 
 剩余未跑：CF04 的起点缺失/时钟倒退、CF05/06 的 RedisTaskStore shadow 恢复腿、CF07/08/09 故障矩阵、CF10 原 UI。SCT-06 仍未签；账本 94=85/2/6/1 不变。单列项（历史 ACK/500 同 ID 复投、首次 shadow 创建原子性）不在本批范围，沿 R32 收官 §4 继续挂账。
+
+## 7. 第二批增量（同日，提交 `695c34c`）：Redis shadow 恢复腿 + 既有证据矩阵映射
+
+### 7.1 新增：`BankConfirmationShadowRestartTest`（W A1，P 层，真实 redis-server 2/0/0/0，8.8s）
+
+根 shadow 携带已结算确认事实的 capture 快照，经 **真实 Redis 重启**（save→shutdown→重启→恢复）后由真实协调器 `recoverResumeContinuation` 恢复：
+
+| 腿 | 断言（全过） |
+|---|---|
+| N9-CF05 CONFIRMED | operationId/toolCallId/attempt=1/waitMs=1200/decision=CONFIRMED/OUTCOME=COMPLETED/TOOL_STATUS/DEMO 回执全部守恒；恰好 1 次 resume 派发；frozen 行不重写 |
+| N9-CF06 CANCELLED | 同上，OUTCOME=CANCELLED/CONFIRMATION_STATUS/**空回执**（取消无成功回执的合同形状）；恰好 1 次派发 |
+
+### 7.2 既有证据矩阵映射（不重做，按 R32 纪律引用既有夹具）
+
+| 子门 | 既有证据 | 状态 |
+|---|---|---|
+| N9-CF04 起点缺失/时钟倒退 | `BusinessOperationRegistryTest.missingOrBackwardsStartYieldsNull`（缺起点→null、倒退→null 不造 0）+ `waitStartIsNotOverwritten`（首次写入不被覆盖、真实值 1500ms>0）+ `unregisteredCallHasNoWaitStart` | 已覆盖（I 层） |
+| N9-CF07 claim 不被接管 | `BusinessResultTaskRecoveryTest.coreResumeClaimSurvivesRedisRestartAndBlocksAnotherCoordinator` + `firstRecoveredCallbackDoesNotResumeWhileAnotherPersistedMemberIsInFlight` | 已覆盖（R 层） |
+| N9-CF08 已提交未 ACK | `BusinessResultTaskRecoveryTest.pendingBindingAndAcceptedEnvelopeSurviveRestartWithoutRedispatch` + `earlyVerifiedCallbackIsDurableAndNotOverwrittenByLateInitialPendingOutcome` + R32 receipt CAS 逐故障位参数化（S `8866746a1`） | 已覆盖（R 层） |
+| N9-CF09 双 owner/CAS | `RedisTaskStoreCasTest`（stale CAS 丢失、CAS 仅胜一次、变更后拒绝删除）+ `concurrentConflictingCallbacksCannotOverwriteTheFirstDurableEnvelope` + `independentCoordinatorsCannotOverwriteConflictingDurableEnvelope` + `conditionalTaskDeleteCannotRemoveAReplacementAfterRedisCas` | 已覆盖（R 层） |
+| N9-CF10 原 UI | **未跑**——需完整原生窗口（六角色+网关+后端+采集器+双 UI），起法沿 R32 收官 §3（supervisor/launcher/owned-processes 均在）；UI 确认腿的失败面已有 R32 原生验收先例（s15d73cf354b0 停叶），SCT-06 新增的恢复后确认/取消 UI 腿待做 | NOT_RUN |
+
+R32 全量 clean（Runtime 866/0F/0E、Solution Ext 676/0F/0E、Redis/SQLite 持久恢复定向 25/0/0/0）继续作为上述 R 层用例的有效性背书。
+
+### 7.3 SCT-06 签收判定更新
+
+P 层六门 + Redis 腿 + 既有 R 层故障矩阵已齐；**唯一缺口 = N9-CF10 原 UI 腿**。SCT-06 仍未签；账本 94=85/2/6/1 不变。
