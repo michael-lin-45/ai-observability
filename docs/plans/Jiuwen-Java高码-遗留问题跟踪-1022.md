@@ -924,3 +924,59 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
 - 操作纪律：临时根 18210 / 临时网关 18311 靠本会话后台任务托管，**任务结束或空闲即被回收**（实测退码 127/15）。
   因此下一次不再单独预热：把「启根 → 跑三轮 → 断言 → 停根」写成**一个**后台任务，
   避免空闲被收。主窗口 18200–18205（supervisor 常驻）不受影响，已复核 6/6 OPEN。
+
+
+## 十六·补（2026-10-27 23:50，接手复核）：取消出口 P1 已由 8f66819 修复并在冻结窗口与正式主窗口双绿
+
+接手时十六节停在「先修适配输出」；复核提交脉络与产物后确认该 P1 **已修复并双窗口原生验收通过**，本节补记现状：
+
+### 1) 修复本体（此前已提交，未及回写本节）
+
+- `mobile-ai-bank-demo`（codex worktree，branch `codex/jiuwen-integrated-1025`）提交 `8f66819`
+  「fix(jiuwen): project rejected confirmations as signed CANCELLED business results」（10-26 20:56）：
+  `ObservedConfirmationRail` 在落 registry 与取消 entry 前把观测词 REJECTED 归一为 wire 词 CANCELLED
+  （`businessDecision = REJECTED ? CANCEL_STATUS : CONFIRMED ? CONFIRMED.name() : null`，INTENT_CHANGED 不落），
+  与 `BusinessResultExtensionCodec` 确认决定白名单 `CONFIRMED/CANCELLED` 对齐；不扩 wire 白名单、不根侧猜取消。
+- 组件测试同步改断言（`BankConfirmationDecisionTest`：entry.confirmationDecision==CANCELLED、
+  registry==CANCELLED、恢复口径==CANCELLED；sink Observation 保留观测词 REJECTED）。
+  接手后在旧线（closures/platform）做 RED→修复→GREEN 的独立复核：139/139 绿（codex worktree 新线）；
+  旧线证据已还原，不保留分叉修改。
+- runtime 侧钉死契约（本轮新增，`closures/.../runtime` = `closures/r32/runtime`）：
+  `BusinessResultExtensionSemanticTest` 新增 2 用例——
+  ① 精确取消 entry（CANCELLED/CANCELLED/CONFIRMATION_STATUS + decision=CANCELLED）encode/decode round-trip 通过；
+  ② `REJECTED`/`INTENT_CHANGED` 观测词上 wire 必须 encode 拒绝（防白名单反向扩大）。该测试类 6/6 绿；
+  同批回归 `BusinessResultTaskTransportTest` 9/9、`BusinessResultA2aContractTest` 13/13
+  （签名 Task + 根验签链 + quarantine 路径）。
+
+### 2) 冻结窗口原生验收（此前已跑，未及回写；产物在 tmp/test/jiuwen-cancel-closure-1026/）
+
+- 冻结 `freeze/sut-manifest-experiment.json`（00:18，platform=d945b88 已含 8f66819）；
+  `frozen-native-summary.json`（00:34）sid=`cx1027cancel2`：轮1/2 `WAITING_USER/SENT/WAITING_SOURCE` 零操作，
+  轮3 `COMPLETED/SENT/AVAILABLE` + `CANCELLED/CANCELLED/CONFIRMATION_STATUS/confirmation_decision=CANCELLED`
+  （execute_transfer，服务端 op 身份）；`frozen-cancel-final.sse`（00:23）第三轮「您的转账操作已取消」+ COMPLETE。
+- **十六节「本轮实测 REJECTED」定性更正**：该现象来自 20:53 构建的 transfer 叶 jar 内嵌的**旧 business-result
+  class**（修复文件先落盘后提交，jar 构建 20:53 早于提交 20:56 的判断不成立——经反编译核对，
+  现行 repo 内 0.1.2 jar 与旧 transfer jar 内嵌 class 字节一致且**均含** 8f66819 归一逻辑
+  （javap 可见三元归一 + ifnull 保护）。即实测对象应为更早构建的组件基线；以冻结窗口与主窗口双绿为准。
+
+### 3) 正式主窗口（cf10 release，账本 82/4/7/1 载体）原生复验（本轮新增，sid=`cx1027main3`）
+
+主窗口 18200（intent 根，release-cf10 jar）+ transfer 叶 18202 常驻；`main_window_cancel_verify.py` 三轮
+POST `/v1/query`（流式，零 error）。四面证据：
+
+| 面 | 轮1 我想转账 | 轮2 转给赵六100元 | 轮3 取消 |
+| --- | --- | --- | --- |
+| SSE（main-r*.sse） | 无 error，询问收款人 | 无 error，请确认 | 无 error，「转账操作已取消」 |
+| UI 回放（main-replay-dom.txt） | 等待用户补充 | 等待用户补充 | 已完成 |
+| API 呈现（main-session-api.json） | waiting_user | waiting_user | completed |
+| **Outbox 投影（root-outbox.db ro）** | WAITING_SOURCE 零操作 | WAITING_SOURCE 零操作 | **AVAILABLE + CANCELLED/CANCELLED/CONFIRMATION_STATUS/dec=CANCELLED** |
+
+产物：`main-native-summary.json`（verdict=MAIN_WINDOW_NATIVE_GREEN）、`main-r1/r2/r3.sse`、
+`main-session-api.json`、`main-replay-dom.txt`。UI 登录用 `native/admin.local.json` 的 r32review
+（accounts.local.txt 的 jiuwen-admin 在 r32 库中无效）。
+
+### 4) 由此更新的挂账
+
+- ~~取消出口 wire 词汇~~ **已闭**；正式账本口径待下一轮批量验收刷新（本轮未重跑全账本）。
+- 二十轮/二十一节其余待办不变：SCT-04 精确 Tool Span ERROR 与 Trace/Replay、M4 公开 Handler 双 turn、
+  一次必要 fresh + 角色源锁 + 原 UI 集中验收。
