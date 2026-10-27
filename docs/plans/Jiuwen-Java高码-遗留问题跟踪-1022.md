@@ -1039,3 +1039,31 @@ oracle 断言：恰一个 `tool.a2a_delegate` 且终态正确、父为 chain.*�
 
 - W01-W06 确定性回归 ✅（§十七）；W08 原生影响回归 ✅（本节）；候选源锁 ✅（§十七）。
 - 剩余：CF05-08 真实统一恢复夹具（第 2 步）、持久化部署同 sid 原 UI 重启恢复（第 3 步）。齐备后逐案签 SCT-06 并复算 94。
+
+
+## 十九、R33 第二批：CF02/07/08 真实故障门（2026-10-28 早晨，platform `86553d5`）
+
+对照审核第 2 步，P 层资金故障门在 `BankConfirmationRecoveryProcess`（双 JVM + SQLite 真实 checkpoint + 计数装饰器）上补齐：
+
+### 1) N9-CF02 受控 clock（组件级 + 进程级）
+
+- 组件级（BankConfirmationDecisionTest 新增 2 例）：**预置 500ms 前的等待起点** → rail 实测 `waitMs ≥ 400`（真实时钟推进，非 0 非 seed）；**负控：等待起点倒退 1h** → `waitMs=null`（绝不伪造 0 或负值）。
+- 进程级（sameProcess）：interrupt 与 resolution 是两个请求，等待起点不跨请求存活——`waitMs=null-or->0` 为合法跨请求形状（0 仍被禁止）。
+
+### 2) N9-CF07 body 进入后硬崩（歧义保 claim，不自动重跑）
+
+新注入 `--crash-after-body`（BODY_ENTER 落盘后 `halt(9)`）：第二 JVM 确认轮硬崩（exit 9，CRASH_INJECT body_entered）；第三 JVM `--phase=recover` 只开 checkpoint 不发输入——断言 **`CLAIM_HELD_PENDING_VERDICT`**：interruption 仍 pending、`bodyEntersTotal=1`（恰好一次）、`sideEffectCommitsTotal=0`。歧义执行保持 EXECUTING 待裁决，不自动重跑。
+
+### 3) N9-CF08 副作用提交后硬崩（DEMO marker 重放，零重入）
+
+新注入 `--crash-after-commit`（SIDE_EFFECT_COMMIT 落盘后 halt(9)）：下一 JVM 重试确认轮——**计数器装饰读取独立持久 marker**（BODY_ENTER/SIDE_EFFECT_COMMIT 行数配对）→ **`BODY_REPLAY` 重放**（依已提交标记返回，不重进资金 body）：断言 `bodyEnters=0`、`sideEffectCommits=0`、`bodyReplays=1`、interruption 清除、outbox 两行（原 WAITING 事实 + TURN_COMPLETED）。确认 gate 接受 `once` 或 `replay` 两条受控完成路径。**该用例先红后绿：原先的恢复重试会第二次进入资金 body（重入风险），marker 幂等重放是本轮补上的语义。**
+
+### 4) 回归与提交
+
+business-result 全模块 **143/143 绿**（含 8 条双 JVM 进程用例 + 13 条确认决策组件用例）。platform 仓提交 `86553d5`。
+
+### 5) 剩余（第 2、3 步收尾）
+
+- CF05/06 的 **Redis Task + 真实 capture 工厂协同腿**（当前 Redis 测试仍为快照传递子证据）；
+- 持久化部署同 sid 原 UI 重启恢复（第 3 步）；
+- 齐备后逐案签 SCT-06、复算 94。
