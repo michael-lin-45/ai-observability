@@ -1012,3 +1012,30 @@ batch 与围栏锚点自此**同源**（同一 shadow 的一次有效读取同�
 
 - W07（真实 query/stream 连发）的**等待语义已由 W01+W06 覆盖**（receipt 完成所需执行器不被 waiter 阻塞：W01 的 ACK 在等待窗口内完成）；集成层编排测试（A2AEnabledServeOrchestrator 三轮 + finishDurably 窗口注入）因与 runtime 内部 claim/删影时序深度耦合、夹具脆弱，**不作为判定证据保留**；原生连发回归并入 W08 的原生批次（主窗口 cx1027main3 三轮已证该链路）。
 - W08（新 Runtime 精确 Tool/Trace/Replay 影响回归）：**六包重建进行中**（runtime 三提交 622e205d/e673bf4f/13369085），完成后按一次源锁生成新 release 清单，再跑原生四 trace 与原 Replay，齐备后才逐案签 SCT-06（账本维持 85/2/6/1 不动）。
+
+
+## 十八、R33-W08 原生影响回归（2026-10-28 凌晨，R33 候选窗口）
+
+**候选窗口**：六包 `release-r33`（runtime 13369085 / solution 4188af648 / core ac367478 / platform 007541c，四源 clean，SHA 清单 `r33-freeze/sut-manifest-r33.json` + `release-r33/sut-manifest-r33.json`）经 launcher 全部校验（role/module/SHA/内嵌 core-ext-app）后原生起栈，六 agent 18200-18205 + gateway 18310 + backend 9090（schema-1.1 jar，库仍 r32 native db，账号 r32review）+ collector 4318 + UI 8765/18478。
+
+### 精确 Tool Span 三腿（复用 R32 `NativeToolSpanOracle`，不重做旧定位）
+
+| case | 轮次 | oracle | 投影 |
+| --- | --- | --- | --- |
+| r33tool-ok1（普通查询成功） | 1 轮 | **PASS** tool OK spans=12 | — |
+| r33tool-ok2（确认成功、叶在线） | 3 轮 | **PASS** tool OK spans=9 | WAITING×2 零操作 → AVAILABLE + `COMPLETED/COMPLETED/TOOL_STATUS/CONFIRMED` |
+| r33tool-err2（确认后停叶） | 3 轮 | **PASS** tool ERROR spans=8 | WAITING×2 零操作 → FAILED / REMOTE_UNAVAILABLE |
+
+oracle 断言：恰一个 `tool.a2a_delegate` 且终态正确、父为 chain.*、chain 父为 SERVER、恰一次 `sub_agent.dispatch` 且状态一致、其余 chain/LLM 无 ERROR 污染。
+教训：oracle 必须在 span 全部落库后执行（批次内立刻跑会因 span 未齐假红）。
+
+### Trace/Replay
+
+- r33tool-ok3（新 backend 下重跑普通腿）：oracle PASS、outbox delivery=**SENT**、UI 会话 API 200 `completed`（8765/r32review）。
+- 部署插曲：supervisor 首次拉起的主仓旧 backend 把 schemaVersion=1.1 事件全部隔离（delivery=DEAD）——与 R32「误用主仓旧源码构建 backend」同因；换 R32 实测 jar（maven-targets target-20261027-091201）后 SENT。r32/solution 为独立旧克隆（非 junction），launcher 的 closure-root 必须指向 `closures/bank-result-consumer-1019`。
+- 传输小坑：本会话 bash 后台任务的子进程随任务结束被回收 → launcher 必须与 `while true; do sleep 30` 合并为一个常驻后台任务。
+
+### SCT-06 重签前置清点
+
+- W01-W06 确定性回归 ✅（§十七）；W08 原生影响回归 ✅（本节）；候选源锁 ✅（§十七）。
+- 剩余：CF05-08 真实统一恢复夹具（第 2 步）、持久化部署同 sid 原 UI 重启恢复（第 3 步）。齐备后逐案签 SCT-06 并复算 94。
