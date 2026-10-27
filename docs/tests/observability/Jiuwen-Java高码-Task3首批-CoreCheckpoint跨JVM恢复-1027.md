@@ -1,5 +1,7 @@
 # Jiuwen Java高码：Task-3 首批——真实 Core checkpoint 跨 JVM 恢复（SCT-06 P 层）
 
+**R33复核补正：下文§7.3“唯一缺口”和§8“SCT06已PASS”推断撤回，仅保历史。实际正式原行仍85/2/6/1；P层六测试及结构化取消有效，但原生重启、真实工厂协同恢复、部分资金故障门及原Replay未齐，622新增等待须补围栏测试。以末尾§9和专项复核为准。**
+
 日期：2026-10-27，Asia/Singapore。实施依据：R32收官交接、00索引、79详设§4、测试方案§3（N9-CF01~CF10）、分包计划Task-3。SCT-04已签不重做；账本接续为94=85/2/6/1。
 
 ## 1. 判定（本批不签 SCT-06）
@@ -119,3 +121,9 @@ CF10 首跑（R32 release 原样窗口）第二轮即 `INPUT_SETTLEMENT_PENDING`
 **SCT-06 → PASS。账本复算：94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP。**（原 3 FAIL = SCT-04（R32 已签）+ SCT-05 + SCT-06；SCT-06 出列后余 SCT-05。）
 
 挂账（不阻签收）：部署形态 checkpointer 仍为 in_memory，生产部署接入持久 checkpoint 属部署配置工单（R32 收官 §4.2 列明）；观测台 UI 浏览器截图未做（凭据 401，以 Replay 数据源直查代替）；历史 ACK/500 同 ID 复投、首次 shadow 创建原子性沿 R32 §4 继续单列。
+
+## 9. R33审核更正（替代§7.3/§8准出结论）
+
+详《Task3三批与SCT04影响复核》。原定CF10包含原UI真实等待/确认/取消/恢复及原Replay，未授权以in_memory窗口和H2话术代偿，SCT06暂不签。实查原生Outbox的取消末轮已有CANCELLED/CONFIRMATION_STATUS，这是有效新增证据，应补自动断言并用原Replay展示；不能再说只有话术，也不能据此推断已经跨进程恢复。
+
+Redis新测试预置已决capture快照、mock Handler，仅证传递；P层测试真实Core但无A2A Task/Redis协同，因此CF05/06完整链仍有缺口。CF07/08现有claim/binding及根结算故障用例须逐条补资金body/副作用marker，CF02补受控clock。Runtime622等待后rawBatch和shadowVersion版本不一致、助手可接受无settlement替换，需R33-W01..08回归；本轮审核未实施生产修补或重跑测试。正式原行复算85/2/6/1，00同步；SCT04旧基线PASS保留，新候选仅追加影响回归。

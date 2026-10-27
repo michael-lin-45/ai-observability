@@ -1,6 +1,6 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
-设计依据：`79-Jiuwen剩余九案收口-开发详细设计-1027.md`。正式基线84/3/6/1；以下N9编号均为子检查，初始NOT_RUN，不增加94分母。原已签五图、EVT-06、SCT-08不重做；仅按本批影响面回归。
+设计依据：`79-Jiuwen剩余九案收口-开发详细设计-1027.md`。初始基线84/3/6/1；当前以00及末尾R33复核为准，实际85/2/6/1。以下N9编号均为子检查，不增加94分母。原已签五图、EVT-06、SCT-08不重做；仅按本批影响面回归。
 
 ## 1. 执行规则
 
@@ -192,3 +192,9 @@ RF03必须真实来源到位才运行。若需新增风控规则，先单列规�
 T08真实Redis/SQLite七例通过（冻结前、append前、提交后丢ACK、receipt CAS失败、COMPLETED前、删除前及WAITING新输入恢复）；该Redis进程停启与对象重建不代Task3 Core真实跨JVM。T09七个协调器负控通过，含receipt前/后、删除、claim、跨输入及“读取前已推进输入”；最后一例来自独立审核，先RED后补shadowVersion。首次创建原子性仍未覆盖。T10旧真实解析器控制保留；T11当前8输入标准ACK均一次成功，但旧INVALID_ACK与原500同ID复投仍OPEN。T12自有窗口四组、原Trace/Replay及成功对照均通过，SCT04按原行签收。
 
 实际clean计数：Runtime866含4skip，Ext676含4skip；脚本8/8；原生API/Outbox四组oracle与四trace工具oracle均通过。跳过详精选JSON，P1不增加正式分母。
+
+## 14. R33复核：Task3提前签收撤回及补测
+
+本节补正§3中的“CF01–10全部闭合/SCT06 PASS/86”，该句只保历史，不再作为执行状态。有效部分为真实Core双JVM六测试、Redis快照到request及原生出箱结构化取消；CF02真实等待、CF05/06真实工厂协同恢复、CF07/08资金副作用窗口与CF10原UI重启/原Replay仍须补证。现行正式85/2/6/1。
+
+追加R33-W01..08（均NOT_RUN，不增加94分母）：同代次延迟有效receipt放行；缺失/错误receipt拒绝；等待中换批次/输入/owner/context；删影/无settlement替换；中断/存储失败/时间上界；双coordinator一次执行；公开query/stream连发；新候选普通/确认停叶及成功反向的精确Tool/Trace/Replay。每项可复跑安排和判定详审核报告§5；先确定性barrier控制再改生产，不以一次原生连发成功代闭竞态。

@@ -483,3 +483,7 @@ Core原skip应用已有ordinal和Evidence，旧Ext原轨query/stream可导出ERR
 ## 1027 R32实施最新
 
 SCT04正式PASS，94=85/2/6/1，原16闭8余8。依据新release原UI普通/确认停叶、query及成功对照、8输入8事件一次SENT、精确Tool ERROR与原Trace/Replay。P1已确定性修复回执覆盖与旧写认领新代次，相关故障/负控及原生通过；首次shadow创建原子性、Task3 checkpoint与历史ACK/500仍OPEN，不把附加P1计入94。R bceb4185、S8866746a1；详R32修复与SCT04原生验收报告。
+
+## 1027 R33 Task3复核最新
+
+SCT04保留R32签收，新Runtime622尚须影响回归；Task3六条跨JVM及原生结构化确认/取消有效。SCT06提前PASS撤回：CF02受控等待、CF05/06真实工厂/Task/checkpoint协同、CF07/08资金故障门与CF10原UI重启/原Replay不足；实际正式原行85/2/6/1。622等待后旧rawBatch加新shadowVersion及无settlement替换是新静态缺口，R33-W01..08先补确定性测试，不凭2ms相邻日志或一次连发关闭竞态。详Task3三批与SCT04影响复核、79§11.6和测试§14；历史ACK/500及首次创建原子性保持单列。
