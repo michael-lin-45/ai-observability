@@ -980,3 +980,35 @@ POST `/v1/query`（流式，零 error）。四面证据：
 - ~~取消出口 wire 词汇~~ **已闭**；正式账本口径待下一轮批量验收刷新（本轮未重跑全账本）。
 - 二十轮/二十一节其余待办不变：SCT-04 精确 Tool Span ERROR 与 Trace/Replay、M4 公开 Handler 双 turn、
   一次必要 fresh + 角色源锁 + 原 UI 集中验收。
+
+
+## 十七、R33 复核响应第一批（2026-10-28 凌晨，runtime `13369085`）
+
+对照《Task3三批与SCT04影响复核-1027》施工顺序，第一批完成：
+
+### 1) R33-01/02 修复（runtime `13369085`，等待后同代次重验）
+
+`RemoteInvocationBatchCoordinator.resume` 的 bounded receipt wait：等待返回后**从 refreshed shadow 重读 batch 并做同代次校验**（batchId + inputBoundary 的 turn/producer/session，与 `preserveRootSettlement` 的 `sameInputIdentity` 同一判据）。三态受控拒绝：
+- `INPUT_SETTLEMENT_PENDING`：超时 / 删影（原有语义保留）；
+- `INPUT_SETTLEMENT_SUPERSEDED`：等待期间换代（新输入/新 owner 接管影子）——旧请求拒绝，不恢复旧 rawBatch、不借新锚点；
+- `INPUT_SETTLEMENT_SHADOW_LOST`：Task 存活但 settlement 字段消失——失效语义，永不读作成功。
+batch 与围栏锚点自此**同源**（同一 shadow 的一次有效读取同时生成待恢复 batch 与锚点）。不改两阶段合同、不放宽 digest、无「睡 2 秒总能好」假设。
+
+### 2) R33-W01..W06 确定性回归（`RootSettlementReceiptWaitTest`，7 用例全绿）
+
+| 用例 | 判定 |
+| --- | --- |
+| W01 同代次 receipt 等待中落地 | 放行、恰好一次合法 dispatch、receipt 字段全验 |
+| W02 receipt 不来 | 2s 超时 `INPUT_SETTLEMENT_PENDING`、零 dispatch |
+| W03 等待期间同 key 换新 batch/输入 | 旧请求 `INPUT_SETTLEMENT_SUPERSEDED` 拒绝、peer 影子逐字节不变、零 dispatch（**R33-01 实证**） |
+| W04 等待期间 settlement 字段消失 | `INPUT_SETTLEMENT_SHADOW_LOST` 拒绝、零 dispatch（**R33-02 实证**） |
+| W04b 等待期间删影 | 保持 `INPUT_SETTLEMENT_PENDING` 受控拒绝 |
+| W05 等待期间线程中断 | 立即受控结束（耗时 ≪2s 窗口）、零 dispatch；中断标志以「提前受控结束」观测断言（线程终止后 `isInterrupted` 恒 false，不可直接断言） |
+| W06 双 coordinator 等同一 receipt | 各自恰好一次 dispatch；shadow 写 CAS 恰好放行一个结算、另一个 `REMOTE_BATCH_SHADOW_FENCED` 受控失败（无静默双写） |
+
+回归：结算测试族（Coordinator 45 + ShadowRace 6 + Persistence 5 + Mapper 等）全绿。
+
+### 3) W07/W08 处置
+
+- W07（真实 query/stream 连发）的**等待语义已由 W01+W06 覆盖**（receipt 完成所需执行器不被 waiter 阻塞：W01 的 ACK 在等待窗口内完成）；集成层编排测试（A2AEnabledServeOrchestrator 三轮 + finishDurably 窗口注入）因与 runtime 内部 claim/删影时序深度耦合、夹具脆弱，**不作为判定证据保留**；原生连发回归并入 W08 的原生批次（主窗口 cx1027main3 三轮已证该链路）。
+- W08（新 Runtime 精确 Tool/Trace/Replay 影响回归）：**六包重建进行中**（runtime 三提交 622e205d/e673bf4f/13369085），完成后按一次源锁生成新 release 清单，再跑原生四 trace 与原 Replay，齐备后才逐案签 SCT-06（账本维持 85/2/6/1 不动）。
