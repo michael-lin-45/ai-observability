@@ -46,6 +46,13 @@
 
 实现位置：W的A1新增`BankConfirmationRecoveryProcessTest`和测试进程main；R/S保留既有Task恢复和结算夹具。新测试fixture使用自己的Redis端口、SQLite及DEMO工具计数，不接真实资金接口。
 
+### 3.1 首批实施断点（2026-10-27）
+
+- N9-CF01（正/负控）、CF02（等待契约部分）、CF05、CF06 已由 `BankConfirmationRecoveryProcessTest` 四用例真实跨 JVM 通过（4/0/0/0，报告见 docs/tests/observability/Jiuwen-Java高码-Task3首批-CoreCheckpoint跨JVM恢复-1027.md）；SCT-06 未签。
+- 未跑：CF03 后半（完成后再次取消）、CF04（时钟倒退/重复确认）、CF05/06 的 RedisTaskStore shadow 恢复腿、CF07/08/09 故障矩阵、CF10 原 UI。
+- 等待值口径已定：跨轮 waitStart 不持久 ⇒ waitMs 缺源（null）合法，伪造 0 为失败。
+- 两夹具装配教训：出箱 producer 必须与 boundary 一致（防串写校验会拒）；Java 启动器 argfile 的反斜杠是转义符，classpath 必须写正斜杠。
+
 ## 4. C包：三案计数与owner
 
 | ID | 层级 | 准备/操作 | 可验证预期 |

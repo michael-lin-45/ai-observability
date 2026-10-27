@@ -161,3 +161,10 @@ Task2尚未全部完成：不可变候选重建/内嵌SHA、原手机UI确认停
 下一工作从Task3真实Core checkpoint/同一等待任务恢复开始，保留SQLite/Redis/原Outbox与真实身份，不用换新sid代恢复。M3、M5与CAR按各门独立准备；G-M01/G-R01局部。旧500/INVALID_ACK同event复投、首次shadow创建原子性仍单列，不因新窗口成功关账；最终F仍未签。新发布与备份脚本及原生窗口配方见本批报告。
 
 用户要求本独立条目收官后停工；Task3尚未开始。下一AGENT使用[本批收官与接力提示词](Jiuwen-Java高码-R32收官与接力提示词-1027.md)，其中列明源码角色、现场路径、WIP保全及未闭技术门。
+
+
+## 2026-10-27 Task-3 首批断点
+
+- 已完成：真实 Core checkpoint 跨 JVM（专有 SQLite、PersistenceCheckpointer 门禁、负控 exit 3）+ 同一等待任务跨 JVM 确认/取消（资金工具 1 次/0 次、结构化 CANCELLED、身份守恒、Outbox WAITING_USER 保留、中断清除）。W 提交 `9e8e530`，报告《Task3首批-CoreCheckpoint跨JVM恢复-1027》。
+- SCT-06 未签：余 CF03 后半、CF04、RedisTaskStore shadow 恢复腿、CF07/08/09 故障矩阵、CF10 原 UI。
+- 账本不变：94=85/2/6/1；P1 不计94。
