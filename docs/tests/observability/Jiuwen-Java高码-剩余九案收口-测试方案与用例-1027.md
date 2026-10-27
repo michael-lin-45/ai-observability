@@ -130,3 +130,25 @@ RF03必须真实来源到位才运行。若需新增风控规则，先单列规�
 本件初始所有N9项为NOT_RUN。现有101/857/648和Redis18仅为上一批基线，不把它们移作本件新执行次数。测试清单行数以脚本提取ID复算，不能用章节标题估算。报告每个ID必须填实际层级/状态/证据及未闭原因；65个子检查不等于65条新增正式案。
 
 预先建立的局部门仅G-M01（工具目录）、G-R01（真实拒办来源）；环境/额度/源码缺失属于实测条件，不自动升为全局等待。CAR候选已锁定，扫描/编译/原生/回滚未跑前仍不签；SCT04修点由N9-SP证据选择，未复现不得预补。
+
+## 11. R31追加诊断与回归门（十九轮复审）
+
+以下13项不替代原65项N9，不增加94分母。PASS必须标明层级；“重现错误行为的探针退出0”不是修复通过。本轮未执行整包fresh，已有编译classpath仅供隔离诊断。
+
+| ID | 层级及准备 | 预期与当前证据 |
+|---|---|---|
+| R31-T01 | 发布集成：新目录create-only，冷启动记录PID及hash，故意尝试覆盖 | 覆盖应拒绝，检测文件变化使窗口失效；当前六包先启动后被覆盖，发布门FAIL，自动保护NOT_RUN |
+| R31-T02 | 实际fat jar冷JVM加载SQLite目标类，插表并getLong | 本轮隔离PASS；六包磁盘ZIP/目标类存在；不代替旧PID loaded字节证明 |
+| R31-T03 | 真实本地SQLite边界，远端transport分别返回401/400 | 本地append提交即有有效receipt，不取决于远端接受；本轮本地探针2种PASS，网络重投另测 |
+| R31-T04 | 冻结持久后append前注入LinkageError，再恢复同一冻结 | PREPARED保留，无假receipt，恢复只append一次；本轮同JVM请求快照恢复PASS，TaskStore持久化与真实协调器恢复待跑 |
+| R31-T05 | append实际提交后丢ACK，再恢复相同冻结event | receipt同sequence、Outbox仅一行；本轮同JVM请求快照恢复PASS，跨JVM与真实协调器CAS待跑 |
+| R31-T06 | 两真实协调器barrier，receipt CAS失败、旧owner与COMPLETED/删除故障 | 只有有效owner可确认；prepared可恢复、不重跑Agent；NOT_RUN，不以5/5模型冒烟代证 |
+| R31-T07 | 实际银行应用组合根，自建Ext，默认/开/关/hosted及显式profile优先级 | 不手工setter，配置控制实际有效策略；最小真实自动配置已重现Ext=false而普通true，功能未修，真实应用全组合待跑 |
+| R31-T08 | 原Ext+A2A轨query/stream，当前ordinal、Evidence、Tool/HTTP精确身份 | 本轮当前与无c4旧Ext两版本隔离PASS；这是机制对照，不是原生签收 |
+| R31-T09 | 原callback优先级，A2A之前检查工具槽，c4有/无对照 | before早期槽为空已证；无c4原轨已有ERROR；生产补丁撤回回归待跑 |
+| R31-T10 | 开关关闭、成功、未知Map、真实取消及并发隔离 | 不直接raw Map强置ERROR，不绕过profile/AND/ordinal，原成功状态不污染；正式回归NOT_RUN |
+| R31-T11 | 真实银行组合根+公开query/stream+真实capture/Outbox/SDK exporter | 不手设profile；确认停叶根FAILED，同码，Tool ERROR且只结束一次、HTTP直系父链；完整新增回归NOT_RUN |
+| R31-T12 | 新不可变候选原UI集中窗口，普通/确认停叶/成功对照与原Trace/Replay | 前waiting不丢，每输入一次结算，精确Tool ERROR，其他Span不被改坏；新窗口NOT_RUN，不复用已覆盖包作因果实验 |
+| R31-T13 | 原两条500固定eventId/内容/DB，同内容补投、异内容和非法合同负控 | 同内容幂等，异内容409，非法受控4xx，失败零新增；NOT_RUN，换H2/新sid不代证 |
+
+回归记录必须区分无receipt合法PREPARED、durable失败、receipt CAS失败、远端投递失败；禁止把它们混成一个INPUT_SETTLEMENT_PENDING原因。配套脚本test/observability/jiuwen_n9_review_probes.py可复跑T02–05、T07最小诊断与T08/09；输出目录必须全新，默认预期Ext=false仅用于重现，修复后用true作RED→GREEN。

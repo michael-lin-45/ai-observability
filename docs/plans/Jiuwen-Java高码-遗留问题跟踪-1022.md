@@ -462,3 +462,11 @@ Runtime b6d37145：内部batch续接转交本输入server-only observationContex
   按 native/db + ingest token 重启后补投 3 条，**1 条 202、2 条 HTTP 500**，因此无法关联该会话的 span。
 - 结论：SCT-04 维持 **FAIL/未签**；账本仍 84/3/6/1。详见
   `docs/tests/observability/Jiuwen-Java高码-九案第二包-候选冻结与SCT04原生复验报告-1027.md`。
+
+## 1027十九轮复审：P1与SCT04未关闭，修正下一施工门
+
+现行入口为十九轮复审、79剩余九案详设§11.2、R31十三项与分包计划R31。六个运行jar在PID启动后被覆盖；原生append链有SQLite类加载Error。ACK日志为0不能证明committed未执行，3次模型会话混合结果不证明竞争；1702未证必要/充分，不再记P1已关。
+
+Core原skip应用已有ordinal和Evidence，旧Ext原轨query/stream可导出ERROR；c4在OTel工具槽创建前读槽，且绕过profile设计，须对照撤无必要补丁。真实最小配置已重现普通Handler策略true、自建Ext false；此前测试手设profile遗漏生产装配，真实银行组合根RED待补。禁止frozen发回执或删除durable冻结；保PREPARED供原retrySettlement恢复，只在本地appendOnce提交后确认receipt。
+
+原两条receiver500仍OPEN；换库/新sid不关闭。正式94仍84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16闭7余9；SCT05/06维持FAIL，除SCT04外还有8案，P1不另计94。先不可变release与实际fat jar健康门、目标RED和最小改动，再一次相关fresh/六包新冻结/原UI精确Tool+Trace+Replay；其他包按独立门推进。本次未改生产、未重启服务。

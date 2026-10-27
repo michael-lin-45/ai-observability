@@ -126,3 +126,16 @@ Expected：测试发现时不先承诺RED具体行号；修后所有目标0F0E�
 Task1设计/65用例/索引冻结完成，提交5ef96a8。Task2已证第一丢失点在R buildBatchResumeRequest的server-only observationContext遗漏，不在预想Core判错；最小修补b6d37145。新增真实BankFactory/原rails/Ext/编排/SQLite Outbox/SDK导出八组合已绿，Runtime clean859含22skip、A1 clean128含1skip、Ext定向14无skip；独立复核无生产P0/P1，身份/HTTP直系父链意见已补测。详九案首包1027报告。
 
 Task2尚未全部完成：不可变候选重建/内嵌SHA、原手机UI确认停叶精确Tool ERROR及原Trace/Replay未跑，SCT04保持FAIL，94仍84/3/6/1。现服务仍旧冻结，不能拿旧窗口证新Runtime。之后再按Task3真实checkpoint恢复及其他包顺序执行；条件来源门不阻全局。
+
+## R31 十九轮复审后执行断点（替代前轮“唯一修点”指令）
+
+当前94=84/3/6/1，原16闭7余9。P1另记OPEN；SCT04 FAIL之外8案及F按独立门继续。详见十九轮复审、79详设§11.2与13项R31测试。本次仅审核/隔离诊断/更新施工件，未改生产代码或服务。
+
+- [ ] S0封存旧PID/日志/清单。当前运行六jar均在启动后被覆盖，不用ACK=0或旧窗口5/5判补丁有效。创建新releaseId，只建不覆盖；实际fat jar冷JVM类加载与SQLite取号门先通过。
+- [ ] S1一次补目标RED：实际银行应用Ext自动配置+默认/开/关/hosted优先级，不手设profile；原A2A query/stream保留当前ordinal/Evidence/Span身份。真实协调器+边界注入冻结、append、ACK、receipt CAS、COMPLETED/删除五阶段；恢复同一冻结、Agent零重入。
+- [ ] S2按RED只修证实点。配置差异优先修可信部署组合根；1702与c4各独立A/B，无必要单独回退。禁止frozen提前回执、取消持久冻结、放宽digest/claim或平台反写Span。不可变冷进程仍类加载失败时另查真实依赖来源，不能吞异常盖过去。
+- [ ] S3相关fresh新输出目录+一次六包重冻结，记录跳过。生成器直接出契约清单，拒绝手改与重复覆盖。锁R/S/C/实际A1/backend/UI/gateway/launcher及库；启动时执行Outbox本地取号、token一致性/登记、collector实收与reranker就绪门，不能只验端口。
+- [ ] S4新原UI普通/确认停叶、query/stream、成功对照：一输入一结算、前waiting保留、Tool ERROR且唯一正确父链、dispatch仍ERROR、其余span不污染、原Trace/Replay齐，才回写SCT04。
+- [ ] S5原500事件同ID回放独立关闭；Task3真实checkpoint活动恢复，M3唯一owner、M5可信卡片/双栈、CAR私有stage与升级回滚可各自推进。G-M01/G-R01局部等源，不全局等待；最后F。
+
+后续短指令：按R31先恢复可信实验基线，补实际组合根策略及真实协调器持久故障矩阵，再按RED修一处；不改两阶段合同，不重复Core采集，不以零日志或5/5替代因果证据。之后一次fresh/新冻结集中验SCT04；其他八案和F保持原门。
