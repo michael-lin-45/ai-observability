@@ -478,3 +478,8 @@ Core原skip应用已有ordinal和Evidence，旧Ext原轨query/stream可导出ERR
 封存Outbox无事件表、原库经WAL有37行，必须一致性备份后核表/行数/摘要。P1继续OPEN，WRITE是单次成功不是恢复准出；preserve已带receipt，覆盖竞争待真实barrier，不加重复一行。ACK源码合同一致、解析控制PASS，实际INVALID_ACK与旧500未闭；会话与OTLP分查。当前相关12端口只读快照全关，不保证历史窗口仍在。
 
 下一步是先可编译基线、Ext同实例默认策略与显式/hosted优先级、真实协调器故障矩阵，再一次必要fresh/新六包release及原UI精确Tool+Trace+Replay。P1不计94，正式仍84/3/6/1，SCT05/06维持FAIL；其余独立包不全局等待。
+
+
+## 1027 R32实施最新
+
+SCT04正式PASS，94=85/2/6/1，原16闭8余8。依据新release原UI普通/确认停叶、query及成功对照、8输入8事件一次SENT、精确Tool ERROR与原Trace/Replay。P1已确定性修复回执覆盖与旧写认领新代次，相关故障/负控及原生通过；首次shadow创建原子性、Task3 checkpoint与历史ACK/500仍OPEN，不把附加P1计入94。R bceb4185、S8866746a1；详R32修复与SCT04原生验收报告。

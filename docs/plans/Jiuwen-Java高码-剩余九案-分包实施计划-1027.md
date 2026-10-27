@@ -152,3 +152,12 @@ Task2尚未全部完成：不可变候选重建/内嵌SHA、原手机UI确认停
 - [ ] Task2-R4：新原生集中SCT04准出，含原Trace/Replay及成功反向，不以一条ERROR即翻账；Task3恢复、M3/M5/CAR独立准备，G-M01/G-R01局部，最后F。
 
 下发短指令：按RV32先修可构建与类型身份门，Ext原地补默认ObservationProfile而非重包装，禁止修改upstream。P1先补真实故障/写入交错回归，不凭WRITE关闭；ACK与OTLP分别定性。目标回归后只做一次新冻结和原生Tool/Trace/Replay，94保持逐案签收。
+
+
+## R32实施后的接续断点
+
+本批不是再交接定位：R0已撤bf0并保全WIP，R1已原地配置Ext并撤c4，R2已修精确CAS与读取前代次两处竞态；独立审核Important已RED/GREEN修复。Runtime bceb4185、Solution8866746a1相关clean均通过（866含4skip、676含4skip）。R3新只读六包、契约清单与实际内嵌hash/冷SQLite通过。R4已完成原UI普通/确认停叶、query、成功对照、精确Tool/Trace/Replay，SCT04正式转PASS，94=85/2/6/1，原16闭8余8。
+
+下一工作从Task3真实Core checkpoint/同一等待任务恢复开始，保留SQLite/Redis/原Outbox与真实身份，不用换新sid代恢复。M3、M5与CAR按各门独立准备；G-M01/G-R01局部。旧500/INVALID_ACK同event复投、首次shadow创建原子性仍单列，不因新窗口成功关账；最终F仍未签。新发布与备份脚本及原生窗口配方见本批报告。
+
+用户要求本独立条目收官后停工；Task3尚未开始。下一AGENT使用[本批收官与接力提示词](Jiuwen-Java高码-R32收官与接力提示词-1027.md)，其中列明源码角色、现场路径、WIP保全及未闭技术门。

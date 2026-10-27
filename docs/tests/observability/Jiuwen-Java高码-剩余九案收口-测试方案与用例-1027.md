@@ -173,3 +173,12 @@ RF03必须真实来源到位才运行。若需新增风控规则，先单列规�
 | R32-T12 | 启动器逐角色退出码/环境存在性及ready；新原UI三轮+成功对照+精确Tool/Trace/Replay | 稳定窗口、唯一结算、正确Tool ERROR与父链、原功能正常；NOT_RUN，P1不改94分母 |
 
 新增AckWireReviewProbe只验证真实客户端解析器对声明响应的控制，不伪造平台Fact或发业务事件；其余隔离证据见RV32精选JSON。跨进程、并发、真模、UI和正式fresh层级均保留未跑。
+
+
+## 13. R32本批实际执行补记
+
+以R32修复与SCT04原生验收报告及精选JSON为准。T01/02撤bf0后实际根源编译通过、WIP保全；T03新release六包/内嵌SHA核验通过；T04/05真实BPP同实例、意图工具、显式关闭与hosted隔离通过，原A2A轨query/stream实例门AND宿主门八组合通过。T06实际fat jar冷SQLite通过，六运行副本只读且hash未变、原地改写打开拒绝。T07重封存37旧事件与8新事件并核摘要通过。
+
+T08真实Redis/SQLite七例通过（冻结前、append前、提交后丢ACK、receipt CAS失败、COMPLETED前、删除前及WAITING新输入恢复）；该Redis进程停启与对象重建不代Task3 Core真实跨JVM。T09七个协调器负控通过，含receipt前/后、删除、claim、跨输入及“读取前已推进输入”；最后一例来自独立审核，先RED后补shadowVersion。首次创建原子性仍未覆盖。T10旧真实解析器控制保留；T11当前8输入标准ACK均一次成功，但旧INVALID_ACK与原500同ID复投仍OPEN。T12自有窗口四组、原Trace/Replay及成功对照均通过，SCT04按原行签收。
+
+实际clean计数：Runtime866含4skip，Ext676含4skip；脚本8/8；原生API/Outbox四组oracle与四trace工具oracle均通过。跳过详精选JSON，P1不增加正式分母。
