@@ -1067,3 +1067,31 @@ business-result 全模块 **143/143 绿**（含 8 条双 JVM 进程用例 + 13 �
 - CF05/06 的 **Redis Task + 真实 capture 工厂协同腿**（当前 Redis 测试仍为快照传递子证据）；
 - 持久化部署同 sid 原 UI 重启恢复（第 3 步）；
 - 齐备后逐案签 SCT-06、复算 94。
+
+
+## 二十、R33 第三批：CF05/06 Redis 协同腿（2026-10-28 早晨，platform `a824c29`）
+
+对照审核 R33-04 的补证要求，`BankConfirmationShadowRestartTest` 新增**未决协同腿**：
+
+### 用例：未决 Task 经真实工厂跨重启恢复，恢复后才决策并恰好执行一次
+
+1. **Runtime-A**：真实 `BankBusinessResultCaptureFactory.create` 产出**未决 capture**（registry 已登记 operation、**无决策、无 frozen、无 accumulator 条目**），快照以真实 encode 形状进 shadow metadata；batch=`WAITING_INPUT`、member=`INPUT_REQUIRED`（未决语义）。
+2. **真实 redis-server 重启**（save + shutdown + 复起，数据经 RDB 存活）。
+3. **Runtime-B**：确认输入经真实 `coordinator.resume` 恢复 → dispatch 到叶端 → **叶端从持久 Redis shadow 读取快照 → 真实 `factory.restore` → 此刻才 `recordConfirmation("CONFIRMED")`** → 执行计数恰好一次。
+4. **第二次确认输入不再到达叶端**（幂等：恢复后的批次不再派发）。
+
+断言：restore 后 operationId 守恒、决策为恢复后记录（seed 中不存在）、`attempt=1`、leafCalls=1→1。
+
+### 判定口径
+
+- 原 CF05/06 两例（已决快照传递）保留为 **Redis 传输子证据**；
+- 本协同腿补上**真实工厂 restore + 恢复后才决策 + 执行计数**三要素，**CF05/06 的「两段局部成功」缺口闭合**；
+- 加上 §十九 的 CF02/07/08，**审核第 2 步的 P 层真实恢复夹具全部落地**。
+
+### 回归与提交
+
+business-result **144/144 绿**。platform 仓提交 `a824c29`。
+
+### 剩余
+
+仅第 3 步：**持久化部署**（checkpointer=sqlite 持久化接入真实窗口）同 sid 原 UI 重启恢复 + 原 Replay，齐备后逐案签 SCT-06、复算 94。
