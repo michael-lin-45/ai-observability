@@ -152,3 +152,24 @@ RF03必须真实来源到位才运行。若需新增风控规则，先单列规�
 | R31-T13 | 原两条500固定eventId/内容/DB，同内容补投、异内容和非法合同负控 | 同内容幂等，异内容409，非法受控4xx，失败零新增；NOT_RUN，换H2/新sid不代证 |
 
 回归记录必须区分无receipt合法PREPARED、durable失败、receipt CAS失败、远端投递失败；禁止把它们混成一个INPUT_SETTLEMENT_PENDING原因。配套脚本test/observability/jiuwen_n9_review_probes.py可复跑T02–05、T07最小诊断与T08/09；输出目录必须全新，默认预期Ext=false仅用于重现，修复后用true作RED→GREEN。
+
+## 12. R32接续补门（12项，不增加正式94）
+
+保留65项N9与13项R31，本节12项是接续问题的可验证补门。反证探针的预期exit1不是功能通过；修复后须在正式相关模块重新实现回归，不用临时classpath宣称fresh。
+
+| ID | 操作与故障位 | 可验证预期及本次状态 |
+|---|---|---|
+| R32-T01 | 编译实际根应用源，不用旧class；核属性方法和配置前缀 | bf0源码隔离编译因getter不存在exit1，功能FAIL；修复后新输出编译通过 |
+| R32-T02 | 核upstream本批diff、S未提交WIP与VENDOR | bf0只读快照改动待定向撤回；S同名WIP保全，不用reset清理 |
+| R32-T03 | 当前候选提取Ext并javap、核应用class与manifest | 1027仍含535、无bf0；1028亦无bf0，候选门FAIL；新release与最终源码一致才可过 |
+| R32-T04 | 真实BPP装配Ext、断isSameAs及具体类型、managed/意图初始化 | 候选隔离上下文类型替换已FAIL；修复后不包装、不丢intent_match，真实初始化回归待跑 |
+| R32-T05 | 默认/开/关、显式false/LEGACY/null、hosted、重复装配与宿主总门 | 默认只补未配置，显式关闭保留、hosted独立、不重复rail/provider；NOT_RUN |
+| R32-T06 | 实际fat jar冷JVM SQLite取号与新PID指纹、故意覆盖运行文件 | 冷健康、启动来源及不可变保护一起通过；旧RV31冷探针有效但不代新发布，NOT_RUN |
+| R32-T07 | 对封存DB核表、计数、摘要，并重开一致性备份 | 当前封存无表，原库37行，备份门FAIL；quick_check不能单独签收 |
+| R32-T08 | 真协调器+本地Outbox：freeze、append前/后、ACK丢失、receipt CAS及完成删除故障 | 同冻结同event/sequence、只append一次、恢复不重跑Agent、陈旧owner拒；NOT_RUN，WRITE冒烟不代证 |
+| R32-T09 | 持久写在读旧shadow后暂停，另一协调器ack成功，再放行旧写；逆序及跨turn负控 | receipt保留或旧写拒绝，新turn不粘旧receipt；NOT_RUN，不预设缺复制字段 |
+| R32-T10 | 真实客户端ACK解析器接受声明ACCEPTED/DUPLICATE，拒eventId不符 | 本轮隔离3控制PASS；实际HTTP后端响应仍NOT_RUN，不放宽任意2xx |
+| R32-T11 | 原INVALID_ACK和旧500按同eventId取响应/DB；OTLP独立通道对照 | 不把已入库未确认当丢事实、不混HTTP500；不从Outbox故障推Span零新增；NOT_RUN |
+| R32-T12 | 启动器逐角色退出码/环境存在性及ready；新原UI三轮+成功对照+精确Tool/Trace/Replay | 稳定窗口、唯一结算、正确Tool ERROR与父链、原功能正常；NOT_RUN，P1不改94分母 |
+
+新增AckWireReviewProbe只验证真实客户端解析器对声明响应的控制，不伪造平台Fact或发业务事件；其余隔离证据见RV32精选JSON。跨进程、并发、真模、UI和正式fresh层级均保留未跑。

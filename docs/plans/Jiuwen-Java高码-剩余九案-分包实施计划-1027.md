@@ -139,3 +139,16 @@ Task2尚未全部完成：不可变候选重建/内嵌SHA、原手机UI确认停
 - [ ] S5原500事件同ID回放独立关闭；Task3真实checkpoint活动恢复，M3唯一owner、M5可信卡片/双栈、CAR私有stage与升级回滚可各自推进。G-M01/G-R01局部等源，不全局等待；最后F。
 
 后续短指令：按R31先恢复可信实验基线，补实际组合根策略及真实协调器持久故障矩阵，再按RED修一处；不改两阶段合同，不重复Core采集，不以零日志或5/5替代因果证据。之后一次fresh/新冻结集中验SCT04；其他八案和F保持原门。
+
+## R32 接续十二轮后的修订顺序
+
+本节补正R31的实际施工断点，不撤销其13个门。现行源码W bf0a16f不能编译且改了只读upstream，S已回退535但候选仍带该包装；当前不是“已修只差窗口”。P1 OPEN、SCT04 FAIL，正式94仍84/3/6/1。
+
+- [ ] Task2-R0：保全W bf0及S同名未提交WIP，定向撤回错误upstream接线，不清其他树。先通过源编译/配置API门R32-T01/02。旧1027/1028只作历史，不覆盖或激活。
+- [ ] Task2-R1：在Solution adapter同实例设置Ext默认策略，不重包装；保显式关闭/hosted/AND门。先R32-T04/05 RED→GREEN，真实intent_match和query/stream回归，分别对照c4与1702必要性。禁止给上游属性类补getter凑编译。
+- [ ] Task2-R2：R32-T08/09真实协调器故障及barrier；有receipt但下一轮pending须关联同一turn/event及Task版本再判，不以全局WRITE数量下结论。保两阶段顺序，不伪造receipt。
+- [ ] 可独立同批：R32-T07一致性备份与表/计数/摘要；R32-T10/11实际ACK/原500/OTLP分通道诊断；启动器记录退出码、环境存在性与readiness，解决transfer首个启动错误，禁止只反复整体重启。
+- [ ] Task2-R3：全部目标回归后一次相关fresh、新release六包与生成式manifest，核不含535且含最终正确接线。长驻调试也不得边跑target边重打；磁盘空间以实际测量和保留策略治理，不删活库/WAL/唯一证据。
+- [ ] Task2-R4：新原生集中SCT04准出，含原Trace/Replay及成功反向，不以一条ERROR即翻账；Task3恢复、M3/M5/CAR独立准备，G-M01/G-R01局部，最后F。
+
+下发短指令：按RV32先修可构建与类型身份门，Ext原地补默认ObservationProfile而非重包装，禁止修改upstream。P1先补真实故障/写入交错回归，不凭WRITE关闭；ACK与OTLP分别定性。目标回归后只做一次新冻结和原生Tool/Trace/Replay，94保持逐案签收。

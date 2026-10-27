@@ -470,3 +470,11 @@ Runtime b6d37145：内部batch续接转交本输入server-only observationContex
 Core原skip应用已有ordinal和Evidence，旧Ext原轨query/stream可导出ERROR；c4在OTel工具槽创建前读槽，且绕过profile设计，须对照撤无必要补丁。真实最小配置已重现普通Handler策略true、自建Ext false；此前测试手设profile遗漏生产装配，真实银行组合根RED待补。禁止frozen发回执或删除durable冻结；保PREPARED供原retrySettlement恢复，只在本地appendOnce提交后确认receipt。
 
 原两条receiver500仍OPEN；换库/新sid不关闭。正式94仍84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16闭7余9；SCT05/06维持FAIL，除SCT04外还有8案，P1不另计94。先不可变release与实际fat jar健康门、目标RED和最小改动，再一次相关fresh/六包新冻结/原UI精确Tool+Trace+Replay；其他包按独立门推进。本次未改生产、未重启服务。
+
+## 1027 RV32接续审核断点
+
+最新权威：十九轮复审后十二轮接续审核、79详设§11.3、R32十二项与分包计划R32。bf0a16f改只读upstream且调用不存在getter，隔离编译FAIL；S535已回退但1027候选仍含通用包装，类型探针FAIL；1028亦不含最终接线。S/common/example同名未提交WIP保留，不能宣称全树已提交。
+
+封存Outbox无事件表、原库经WAL有37行，必须一致性备份后核表/行数/摘要。P1继续OPEN，WRITE是单次成功不是恢复准出；preserve已带receipt，覆盖竞争待真实barrier，不加重复一行。ACK源码合同一致、解析控制PASS，实际INVALID_ACK与旧500未闭；会话与OTLP分查。当前相关12端口只读快照全关，不保证历史窗口仍在。
+
+下一步是先可编译基线、Ext同实例默认策略与显式/hosted优先级、真实协调器故障矩阵，再一次必要fresh/新六包release及原UI精确Tool+Trace+Replay。P1不计94，正式仍84/3/6/1，SCT05/06维持FAIL；其余独立包不全局等待。
