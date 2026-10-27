@@ -86,3 +86,36 @@ R32 全量 clean（Runtime 866/0F/0E、Solution Ext 676/0F/0E、Redis/SQLite 持
 ### 7.3 SCT-06 签收判定更新
 
 P 层六门 + Redis 腿 + 既有 R 层故障矩阵已齐；**唯一缺口 = N9-CF10 原 UI 腿**。SCT-06 仍未签；账本 94=85/2/6/1 不变。
+
+## 8. 第三批增量（同日，Runtime `622e205d`）：CF10 原生窗口腿 + 结算回执竞态修复 —— **SCT-06 签 PASS**
+
+### 8.1 新缺陷：回执异步落盘竞态（原生复现 → 最小修复 → 原生验证）
+
+CF10 首跑（R32 release 原样窗口）第二轮即 `INPUT_SETTLEMENT_PENDING`。受控诊断给出决定性时序：**resume 守卫读 shadow 在 22:04:55.803，`ACK_UNCLAIMED reason=WRITE` 落盘在 22:04:55.805**——轮1 回执异步写入比分毫秒级紧连的下一输入晚 2ms；人工间隔重发同一输入成功，证明纯竞态非数据丢失。这正是 R32 收官 §4.2 明确留给 Task-3 的"checkpoint 未完成时立即下一输入的生产窗口"。
+
+**修复**（Runtime `622e205d`，一处）：`resume()` 命中守卫时 bounded 2s 重读 shadow，`hasStoredReceipt` 验证通过即继续，超时仍以原错误拒绝。**fencing 未动**：不放宽 digest/claim、不伪造回执。
+
+**原生验证**：release-cf10 窗口（六包重建，内嵌 app 统一 `8cad24ba92`，runtime=`622e205d`，启动器 `SIX_SIGNED_DEPLOYMENT_SUTS_VERIFIED`）上脚本连发两轮 → 第二轮正常 `INTERRUPTED`（修复前此处必 ERROR）。
+
+### 8.2 CF10 原生场景（网关 18310 = 手机 UI 后端通道，真实模型，非新 sid）
+
+| 会话 | 三轮 | Replay 数据源（H2 直查，等价观测台 Replay） |
+|---|---|---|
+| cf10-confirm | INTERRUPTED → INTERRUPTED → **COMPLETE**（第1/2轮连发） | 第5轮（竞态轮与重试轮独立成 turn，等待未被吞）：**"转账已成功完成。您向赵六转账了 100 元。"** |
+| cf10-cancel2 | INTERRUPTED → INTERRUPTED → **COMPLETE** | 第3轮：**"您的转账操作已取消。……"** |
+
+- **业务取消不变运行取消率**：两会话运行终态均 completed；业务面区分（转账成功 vs 已取消）清晰可辨。
+- 出箱：cancel2 三事件全 SENT（WAITING_USER ×2 + TURN_COMPLETED）；confirm 五事件全入平台（部分为换后端期间 DEAD 后同 ID 复投 202）。
+- 零资金执行（取消腿）：叶仅注册日志，无 DEMO 转账执行。
+
+### 8.3 过程事故（如实入档）
+
+换窗期间误用主仓 `observability/backend/target` 重建的旧源码后端 → 对根出箱事件一律 `UNSUPPORTED_SCHEMA` 拒收（6 条 DEAD）。换回 R32 实际构建的 `target-20261027-091201` 后全部 202。教训：**后端 jar 必须取 R32 实际运行版本（maven-targets 最新时间戳目录），不得以主仓 target 现构建替代**。
+
+### 8.4 签收判定
+
+详设 §4.3 准出逐条：确认/取消经原 pending ✓；身份/attempt 守恒 ✓（P 层+Redis 腿）；资金工具确认一次/取消零次 ✓（Core 层）；新等待/恢复事实不吞原等待轮 ✓（原生 8 条 waiting 全保留）；真实跨进程 Core checkpoint 与 Task/capture 恢复 ✓（专有 SQLite 两 JVM + 真实 Redis 重启）；原 Replay 区分已确认/业务取消 ✓；缺源不冒时延 ✓（waitMs 缺源口径）。
+
+**SCT-06 → PASS。账本复算：94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP。**（原 3 FAIL = SCT-04（R32 已签）+ SCT-05 + SCT-06；SCT-06 出列后余 SCT-05。）
+
+挂账（不阻签收）：部署形态 checkpointer 仍为 in_memory，生产部署接入持久 checkpoint 属部署配置工单（R32 收官 §4.2 列明）；观测台 UI 浏览器截图未做（凭据 401，以 Replay 数据源直查代替）；历史 ACK/500 同 ID 复投、首次 shadow 创建原子性沿 R32 §4 继续单列。
