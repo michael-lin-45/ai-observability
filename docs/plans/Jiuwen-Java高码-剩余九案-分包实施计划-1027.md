@@ -776,3 +776,7 @@ R36独立复核后补记：端口抢占清理、优化模式校验及超时退�
 设计3c45e4d对应MF七门已跑绿；最终A1 clean147/0/0/0，矩阵7/7，oracle11及旧oracle3各exit0。独立复核两Important已目标RED→GREEN；生产无新增补丁，实际运行六包未换。详本批银行body并发与存储故障报告。
 
 下一步T09先量清真实部署资金body前的许可归属，保持原capture工厂/原确认轨/同pending，确认/取消联合Core/Task/capture并停应用及Redis后继续。发现原生保护缺口则先设计生产owner及模糊执行裁决，禁止test counter代准入。随后T10候选角色锁/fresh、T11一次原UI/query/stream/精确Tool/Trace/Replay。此处仅P层T07/T08已验证，不把原生映射写CLOSED；正式85/2/6/1及R35独立队列不变。
+
+### R36 T09本批计划（1028）
+
+先按79§11.16量清两类许可，再以JR01..04目标测试实施：自有Redis与两个HTTP子JVM，真实Factory/rails/model桩，不改共享窗口。首次Task/等待/持久来源取证后，停根/叶及Redis再同pending确认/取消；若夹具不覆盖生产入口则如实收窄，不签T09。发现未保护的资金路径先设计与目标RED，不添加保险性补丁。最后相关clean、源码/依赖锁、一次独立复核及文档回写；T11新候选和正式签收继续另门。

@@ -316,3 +316,14 @@ MF01/03..06通过不代原生A2A整链或真实银行提交，DEMO body返回字
 MF01..07均P层PASS，逐支原始case和断言见《R36银行body并发与存储故障验证报告》§2；不是正式94或SCT06准出。A1 clean147/0/0/0、21 suites、源码前后SHA同，最终矩阵7/7及11个oracle负控、旧oracle3例各exit0，结果不跨模块合并。实际子JVM退出/Redis重启/依赖字节锁在精选summary。
 
 新增判据：claim/continuation均须存在，owner/token/batchId/continuationId非空、attempt为正整数且内部一致；EXECUTING/ABANDONED须executionId。ACK丢失必须比较写前与写后身份，不能以已换身份的after当全部恢复基准。两项独立复核问题的反例先RED（exit1），返工后11/11；无生产变更。原生许可映射、同pending确认/取消联合恢复及固定候选原UI仍NOT_RUN，不用七个子门绿替代。
+
+## 26. R36 T09联合恢复目标用例（1028，施工前冻结）
+
+| 用例 | 场景 | 目标判据 |
+|---|---|---|
+| R36-JR01 | 真实根→叶HTTP委派到原银行body | 从首次真实Task取身份；body入口读根member写前保留与叶shadow，区分两种执行许可，不据Bean存在判覆盖 |
+| R36-JR02 | 原轨等待后停根/叶与Redis，同pending确认 | Core pending、SDK Task/root shadow和capture恢复来源实际存在；重起同context/Task，operation/toolCall守恒、body累计1，签名投影AVAILABLE/COMPLETED及原WAITING事实保留 |
+| R36-JR03 | 相同重启过程，同pending取消 | 原轨CANCELLED四元组及空成功回执，body累计0；业务取消不改运行取消率，输入结算独立 |
+| R36-JR04 | 失败能力与隔离 | 无持久checkpoint/丢失原Task/错误响应不得PASS；不同独立场景不可共享已决种子或counter准入；超时与解析错误显式失败 |
+
+以上初始NOT_RUN，不增加正式94分母。真实HTTP/生产工厂与原rails属于机械联合层；模型/matcher可控、独立候选与原UI仍T11。若实际映射暴露保护缺口则先补生产设计再修，不能将未证路径直接写PASS。
