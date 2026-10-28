@@ -63,6 +63,37 @@ def outbox(path,sid):
     return [json.loads(row[0]) for row in rows]
 
 
+def checkpoint_rows(path):
+    check(path.is_file(),'Core checkpoint evidence missing')
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as db:
+        rows=db.execute('SELECT k,v,value_kind,expires_at FROM checkpointer_kv_store ORDER BY k').fetchall()
+    check(bool(rows),'Core checkpoint evidence empty')
+    return [{'key_sha256':hashlib.sha256(key.encode()).hexdigest(),
+             'value_sha256':hashlib.sha256(value).hexdigest(),'value_kind':kind,'expires_at':expires}
+            for key,value,kind,expires in rows]
+
+
+def missing_task_error(wire):
+    error=wire.get('error') if isinstance(wire,dict) else None
+    check(isinstance(error,dict) and type(error.get('code')) is int and error['code']==-32001
+          and 'result' not in wire,'expected exact TASK_NOT_FOUND without success result')
+
+
+def missing_task_effects(before,leaf_before,after,leaf_after,events,rows,body):
+    check(isinstance(before.get('task'),dict) and bool(before['task'].get('id'))
+          and isinstance(before.get('shadow'),dict) and bool(before['shadow']), 'original root evidence missing')
+    check(isinstance(leaf_before.get('task'),dict) and bool(leaf_before['task'].get('id'))
+          and leaf_before.get('corePending') is True,'original leaf pending evidence missing')
+    check('task' in after and after['task'] is None and after.get('shadow')==before['shadow'],
+          'missing root Task was recreated or its original shadow changed')
+    check(leaf_after==leaf_before,'rejected input changed the original leaf pending')
+    check(len(events)==1 and events[0].get('event_type')=='TURN_WAITING_USER'
+          and rows==events,'original waiting fact changed or an extra settlement appeared')
+    check(bool(body) and all(isinstance(item,dict) and item.get('event')=='CAPTURE_SNAPSHOT'
+          and item.get('restoredProcess') is False for item in body),
+          'rejected input entered body, made a decision, restored capture, or lacks original evidence')
+
+
 def business_operation(projection,decision):
     check(projection.get('business_result_state')=='AVAILABLE','verified business projection missing')
     body=projection.get('business_result')
@@ -185,12 +216,44 @@ def scenario(case,decision,argfile,module,java):
         save()
         stop_nodes(nodes)
         nodes.clear()
+        if case.missing_root_task:
+            core_before={role:checkpoint_rows(case.root/role/'core.db') for role in ('root','leaf')}
+            summary['core_before']=core_before
+            task_key='a2a:task:'+root_task
+            deleted=redis_command(case.port,'DEL',task_key)
+            absent=redis_command(case.port,'EXISTS',task_key)
+            summary['task_payload_fault']={'task':root_task,'deleted':deleted.decode(),'exists':absent.decode()}
+            save()
+            check(deleted==b':1\r\n' and absent==b':0\r\n','owned original Task deletion did not take effect')
         check(redis_command(case.port,'SAVE').startswith(b'+OK'),"Redis save failed")
         case.stop_redis()
         case.start()
         start(2)
         restored=request(f"http://127.0.0.1:{root_port}/owned/state?task={root_task}")
         restored_leaf=request(f"http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}")
+        if case.missing_root_task:
+            check(restored.get('task') is None and restored.get('shadow')==before['shadow']
+                  and restored_leaf==leaf_before,'Task-loss injection altered other pending evidence')
+            wires=[]
+            for attempt in (1,2):
+                wire_path=case.root/f'missing-task-wire-{attempt}.json'
+                try:turn(root_port,sid,'确认',root_task,wire_path)
+                except AssertionError:pass  # Exact persisted wire is checked below; arbitrary failures never pass.
+                wire=json.loads(wire_path.read_text(encoding='utf-8'))
+                missing_task_error(wire)
+                wires.append(wire)
+            after=request(f"http://127.0.0.1:{root_port}/owned/state?task={root_task}")
+            leaf_after=request(f"http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}")
+            rows=outbox(case.root/'root/outbox.db',sid)
+            body=[json.loads(x) for x in (case.root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
+            core_after={role:checkpoint_rows(case.root/role/'core.db') for role in ('root','leaf')}
+            summary.update(rejections=wires,root_after=after,leaf_after=leaf_after,events=rows,body=body,core_after=core_after)
+            save()
+            missing_task_effects(before,leaf_before,after,leaf_after,events,rows,body)
+            check(core_before==core_after,'rejected input changed the original Core checkpoint rows')
+            summary['complete']=True
+            save()
+            return summary
         check(restored==before and restored_leaf==leaf_before,"pending identity/checkpoint changed before resumed input")
         second=turn(root_port,sid,"确认" if decision=='confirm' else "取消",root_task,case.root/'second-wire.json')
         summary['second_task']=second
@@ -244,7 +307,10 @@ def main():
     parser.add_argument('--redis',type=Path,required=True)
     parser.add_argument('--case',choices=['confirm','cancel','all'],default='all')
     parser.add_argument('--force-in-memory',action='store_true',help='negative control; readiness must fail')
+    parser.add_argument('--missing-root-task',action='store_true',help='delete only the owned root SDK Task payload before restart')
     args=parser.parse_args()
+    if args.missing_root_task and (args.case!='confirm' or args.force_in_memory):
+        parser.error('--missing-root-task requires --case confirm and a persistent checkpoint')
     root,module=args.evidence.resolve(),args.module.resolve()
     root.mkdir(parents=True,exist_ok=False)
     report=ET.parse(module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
@@ -267,6 +333,7 @@ def main():
     for decision in (['confirm','cancel'] if args.case=='all' else [args.case]):
         case=Case(root/decision,module,args.java,args.redis,argfile)
         case.force_in_memory=args.force_in_memory
+        case.missing_root_task=args.missing_root_task
         try: summary['cases'][decision]=scenario(case,decision,argfile,module,args.java)
         finally: case.close()
         print('PASS '+decision,flush=True)

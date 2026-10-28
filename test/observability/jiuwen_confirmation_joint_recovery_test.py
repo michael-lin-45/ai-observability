@@ -14,6 +14,47 @@ from unittest.mock import Mock
 
 
 class JointOracleTest(unittest.TestCase):
+    def test_checkpoint_evidence_cannot_be_missing_or_empty(self):
+        from jiuwen_confirmation_joint_recovery import checkpoint_rows
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'core.db'
+            with self.assertRaises(AssertionError):checkpoint_rows(path)
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('CREATE TABLE checkpointer_kv_store(k TEXT,v BLOB,value_kind INTEGER,expires_at INTEGER)')
+                db.commit()
+                with self.assertRaises(AssertionError):checkpoint_rows(path)
+                db.execute("INSERT INTO checkpointer_kv_store VALUES ('original',X'01',1,NULL)");db.commit()
+                before=checkpoint_rows(path)
+                db.execute("UPDATE checkpointer_kv_store SET v=X'02'");db.commit()
+                self.assertNotEqual(before,checkpoint_rows(path))
+    def missing_task_fixture(self):
+        before={'task':{'id':'original-root'},'shadow':{'id':'shadow-root','metadata':{'original':True}}}
+        leaf={'task':{'id':'original-leaf'},'corePending':True}
+        after={'task':None,'shadow':before['shadow']}
+        events=[{'event_id':'original-wait','event_type':'TURN_WAITING_USER','sequence':1}]
+        body=[{'event':'CAPTURE_SNAPSHOT','restoredProcess':False}]
+        return before,leaf,after,leaf.copy(),events,events.copy(),body
+
+    def test_missing_task_error_requires_the_exact_protocol_code(self):
+        from jiuwen_confirmation_joint_recovery import missing_task_error
+        missing_task_error({'jsonrpc':'2.0','error':{'code':-32001,'message':'Task not found'}})
+        for wire in ({}, {'result':{'task':{'id':'replacement'}}},
+                     {'error':{'code':-32603}}, {'error':{'code':'-32001'}},
+                     {'error':{'code':True}}, {'error':{'code':-32001},'result':None}):
+            with self.subTest(wire=wire), self.assertRaises(AssertionError):missing_task_error(wire)
+
+    def test_missing_task_must_preserve_nonempty_wait_and_leaf_evidence(self):
+        from jiuwen_confirmation_joint_recovery import missing_task_effects
+        missing_task_effects(*self.missing_task_fixture())
+        for index,value in ((0,{}),(1,{}),(2,{'task':{'id':'replacement'},'shadow':{}}),
+                            (2,{'task':None,'shadow':None}),(3,{}),(4,[]),(5,[]),
+                            (5,[{'event_type':'TURN_COMPLETED'}]),
+                            (6,[]),(6,[{'event':'BODY_ENTER'}]),(6,[{'event':'BODY_RETURN'}]),
+                            (6,[{'event':'CONFIRMATION'}]),
+                            (6,[{'event':'CAPTURE_SNAPSHOT','restoredProcess':True}])):
+            args=list(self.missing_task_fixture());args[index]=value
+            with self.subTest(index=index,value=value), self.assertRaises(AssertionError):missing_task_effects(*args)
+
     def test_one_cleanup_failure_does_not_skip_another_owned_jvm(self):
         with tempfile.TemporaryDirectory() as temp:
             case=Mock();case.root=Path(temp);case.port=1
