@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+**1028 R36现行：本件§20/21/22为接续三轮历史记录，原§17/18/19保持原编号；新补门见§23与79§11.13。A04撤回有效但真实组合根补证OPEN，CF07/08的test-only HOLD不能关闭生产门；145总数含4skip，仅141执行。正式85/2/6/1不变。**
+
 设计依据：`79-Jiuwen剩余九案收口-开发详细设计-1027.md`。初始基线84/3/6/1；当前以00及末尾R33复核为准，实际85/2/6/1。以下N9编号均为子检查，不增加94分母。原已签五图、EVT-06、SCT-08不重做；仅按本批影响面回归。
 
 ## 1. 执行规则
@@ -250,20 +252,32 @@ Runtime9c14da03在57eccdcb基线上按§17/R34报告的A组施工：A01的Sender
 A04、B/C真实副作用/同pending联合恢复/固定候选原UI准出保留NOT_RUN或OPEN，SCT06不签；正式94原行85/2/6/1。R35-E/M/C/A共18门沿§18独立维护，本批没有R35生产实施或正式翻账。
 
 
-## 17. R34-A04：撤回 4188 显式接线 + 组合根对照（2026-10-28）
+## 20. R34-A04：撤回 4188 显式接线 + 组合根对照（2026-10-28）
+
+> 历史实施自述；扩大结论由R36审核及本件§23补正，不作为生产门已关闭证据。
 
 A04 完成：revert 4188af648（solution `c7d6c16b2`）+ 私仓 bank-demo-common 刷新 + 组合根对照测试 `IntentAgentCompositionRootProfileTest` 3/3 绿（LEGACY 默认 / 工具初始化不变 / properties 无开关字段）；Ext 装饰路径语义由既有 `ExtObservationAssemblyTest` 10/10 + `ObservationProfileBindingTest` 6/6 复证。详 79 §11.12。
 
 
-## 18. R34-B 第一腿：CF08 保 claim 待裁决语义（2026-10-28，W `68310fc`）
+## 21. R34-B 第一腿：CF08 保 claim 待裁决语义（2026-10-28，W `68310fc`）
+
+> 历史实施自述；扩大结论由R36审核及本件§23补正，不作为生产门已关闭证据。
 
 按 §11.8「无证据时保claim待裁决」改造 CF08：崩溃后副作用已提交无 receipt 的歧义场景，resume 流程在续接前检测持久 committed 副作用行 → **不调 query、输出 CRASH_AMBIGUITY_HOLD（exit 5）**——零 body 重入、零伪造重放、interruption 保持 pending、outbox 仅原 WAITING 事实行（轮未完成）。src/test 的 BODY_REPLAY 重放分支整体移除（它伪造了生产不存在的成功回执）。Process 8/8、business-result 144/144。CF07 的执行许可恢复扫描与同 pending 联合恢复（Core/Redis/Task/capture 原轨）沿移交顺序后续批推进。
 
 
-## 19. R34-B 第二腿：CF07 双花窗口探针实证 + HOLD 语义统一（2026-10-28，W `f1f3446`）
+## 22. R34-B 第二腿：CF07 双花窗口探针实证 + HOLD 语义统一（2026-10-28，W `f1f3446`）
+
+> 历史实施自述；扩大结论由R36审核及本件§23补正，不作为生产门已关闭证据。
 
 **探针实证**：crash-after-body（资金 body 进入、硬崩、零提交）后，普通 resume 确认轮**重入资金 body（bodyEnters=1）且 pending claim 被清除（pending=false）**——确定性双花窗口，非竞态。
 
 **修复**：无业务幂等/提交查询时 entered-but-not-committed 与 committed-but-unacked 从恢复侧不可区分、都禁止盲重试 → HOLD 判据统一到**持久 BODY_ENTER 行**（真实执行写下的歧义证据）：resume 确认轮在续接前检测即受控拒绝（exit 5 CRASH_AMBIGUITY_HOLD）——零重入、claim 保持 pending。旧 recover-phase 自定义 CLAIM_HELD 标签旁路读取退役（R34 批评项闭合）。Process 9/9、business-result 145/145。
 
 语义边界（诚实记录）：HOLD 的判据载体（持久计数行）仍是测试件写下的真实执行记录——生产组件级的执行许可归属（Core/adapter 层）须独立设计审批；本腿关闭的是「恢复语义正确性」门（不再重入/不再伪造），生产许可机制保留 OPEN。
+
+## 23. R36接续三轮审核补门（1028）
+
+详《R34接续三轮审核与补门-R36》§2/§3，R36-T01..T11共11门初始NOT_RUN：T01/02真实银行组合根与意图工具；T03无测试预检旁路的真实普通续接；T04/05真实许可/实际body两个崩溃窗及过lease恢复；T06独立持久oracle；T07隔离与双owner；T08故障；T09同pending联合确认/取消；T10依赖字节/fresh/实际执行；T11固定候选原UI/精确Tool/Trace/Replay。它们为补门，不增加94分母，不覆盖R35§18的18门。
+
+现存Process9/0/0/0可保留为测试预检与跨JVM证据；全模块XML是145/0/0/4，141执行。Redis三例和HTTP纵切片一例跳过，私仓app仍不含9c14关键方法；本审核未重跑Maven，不新增fresh或exit0声明。旧recover标签分支未退役；checkpoint interruption不等于执行claim；包装器halt在原工具invoke之前，不写“双花实锤”。去掉伪造成功重放保留，生产门CF07/08及SCT06仍OPEN/FAIL。
