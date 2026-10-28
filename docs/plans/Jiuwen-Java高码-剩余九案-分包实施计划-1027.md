@@ -786,3 +786,7 @@ R36独立复核后补记：端口抢占清理、优化模式校验及超时退�
 Runtime3ff852bc、W81f56b1修复Core私有pending capture恢复；最终真实HTTP确认/取消联合两腿PASS，原operation守恒，body1/0，WAITING保留。A1顺序clean150/0/0/0，Runtime adapter clean210含11skip=199实际执行，oracle11/11；一次复核三项已目标RED/GREEN。报告、设计79§11.16.2、测试§26.2及精选summary为本层依据。未切六SUT，不签SCT06，正式85/2/6/1。
 
 接手先补JR04原Task删除的真实HTTP负控；原生资金body许可覆盖继续独立，不能拿根member预约或总结continuation代偿。之后T10固定新Runtime/A1实际依赖与六SUT角色源锁，必要fresh显式记skip，T11一次原UI/query/stream/精确Tool成功反向及失败、原Trace/Replay。构建/install与运行子JVM须顺序，禁止依赖JAR在测试期间替换。R35十八门及其目录/拒办/卡片/升级/F原队列保持。
+
+### JR04-RT01下一独立条目（1029）
+
+先按79§11.16.3/测试§26.3冻结根Task载荷丢失HTTP负控：仅扩展Python runner/oracle，先负控判据RED/GREEN，再真实等待与持久重启，精确TASK_NOT_FOUND、body0、原等待/叶/影子保持、不补建Task。原Java及依赖不动，不为已正确行为加保险补丁。通过后回写本子门与遗留状态，再继续T10/T11；不是正式94增签。

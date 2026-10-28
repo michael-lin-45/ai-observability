@@ -345,3 +345,9 @@ MF01..07均P层PASS，逐支原始case和断言见《R36银行body并发与存�
 最终Runtime adapter clean210/0/0/11skip，实际199执行；A1 clean22 suites、150/0/0/0；Python优化模式oracle11/11；完整HTTP双腿exit0、强制fallback负控exit1，后者按精确错误而非任意非零判通过。原始文件、各服务计划停止的actual exit1及SHA详精选summary；不写成全部child自然exit0。重跑时先顺序完成Runtime install和A1 clean，之后禁止更改classes/依赖；每个evidence目录create-only。并发安装造成类截断的失败轮保留为无效诊断。
 
 正式94不变，T10候选级与T11仍待。一次独立复核后作者返工有RED/GREEN，不称二次独立批准；无延期Minor。
+
+### 26.3 JR04原根Task载荷丢失（1029，实施前冻结）
+
+JR04-RT01：真实等待→停根/叶→精确DEL原根Task载荷1且不存在→SAVE/重启Redis和JVM→同sid/TaskId确认，精确JSON-RPC -32001且无result；二次同请求同样拒绝。原shadow/叶Task/Core状态保持，原根WAITING事件不被覆盖、不追加完成，实际资金body0且无恢复capture/决策。错误码严格整数（bool/字符串拒绝）、缺原证据、额外事件、假完成、发生body、错误响应以及故障未真正命中都失败；runner及各child实际exit单列。只证明根Task载荷丢失的机制门，不代leaf丢失/部署UI。
+
+先跑新增oracle反例RED再实现判据，之后create-only目录真实HTTP执行；源码/classes/依赖前后SHA一致。此处不改Java/生产代码，已clean的固定classes可用于开发机制测试，必须明确不是一次新的clean或正式候选签收。T10/T11继续另门，正式94不变。
