@@ -802,3 +802,9 @@ Runtime3ff852bc、W81f56b1修复Core私有pending capture恢复；最终真实HT
 按79§11.17/测试§27先扩五依赖冻结负控，再顺序Runtime adapter/app→Solution ext→bank-common→W A1→六角色reactor相关clean，锁源/实际exit/skip和关键class；最后create-only真实复制新release、原launcher verify-only及角色锁。日志和Java临时文件用D盘自有目录，不清旧证据、不改共享窗口。backend/UI等未重建角色如实记录承接来源及dirty范围，不套legacy platform提交。T11原UI/精确Tool/Trace/Replay、资金许可和正式85/2/6/1另门。
 
 T10五类依赖须按POM角色矩阵：Core/app/ext/agentcore为六角色，A1仅四消费者；另两角色记录未声明。该补正仅改冻结验证，不扩业务装配。角色锁承接原R32 backend同hash实物，UI保留实际完整工作输入和dirty标记，不把旧backend重建或UI局部提交当新全量。
+
+### T10收官后下一断点：T11（1029）
+
+T10相关fresh与固定Java候选已完成，release=r36-t10-1029（D盘闭包releases），主manifest+role-lock及支持实物已固定；R3ff852bc、S604557807、Coreac367478、W源926c4ee。各最终模块完整结果及skip在专项报告，五类依赖按角色矩阵、关键class/target、原launcher verify-only通过，一次独立收官复核无新增问题。不把新候选称已运行，原UI工作输入11dirty如实锁定、未做新UI bundle。
+
+下一步直接用本release ID/manifest进入T11：先复核源及私仓/候选关系，保护原keys/库/历史证据，再安排受控窗口加载；做query/stream连发、原手机UI同sid恢复、精确Tool失败与成功反向、原Trace/Replay。若源或UI输入漂移则重新判范围，不拿旧窗口代新包。原生资金许可覆盖与R35十八门及其它正式案仍独立，正式85/2/6/1不变；不从T10生成即重签SCT06。

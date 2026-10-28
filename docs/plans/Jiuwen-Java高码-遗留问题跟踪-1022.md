@@ -593,3 +593,18 @@ R36独立复核后补记：端口抢占清理、优化模式校验及超时退�
 | T10/T11及原生资金许可 | OPEN | 固定候选角色锁/必要fresh和原UI/Tool/Trace/Replay仍独立，不从root预约推资金许可 |
 
 本批只有测试/文档改动，无生产缺陷或补丁；不把缺oracle实现的RED叫产品RED，不把上批clean叫本批新全量。正式85/2/6/1，SCT06 FAIL、SCT04原R32 PASS保持，R35十八门及其它正式未决项不变。
+
+## T10 fixed candidate与相关fresh最新（1029）
+
+本层现行以《R36T10固定候选与角色源锁报告》、79§11.17.2、测试§27.1为准。T10 SL01..06构建/候选范围完成，正式94仍85/2/6/1，SCT06 FAIL、SCT04原R32 PASS保持。
+
+| 项 | 当前状态 | 证据/下一动作 |
+|---|---|---|
+| 相关fresh | 本层PASS | Runtime adapter210含5skip、app900含4skip、Ext677含4skip、common35/A1 150/reactor40零skip，全实际exit0，最终XML归档核数；不加总全仓 |
+| 六角色固定候选 | 已生成并静态核验 | D盘releases/r36-t10-1029；四库六角色、A1四消费者且两null，源码/私仓/内嵌/target关键class一致，独立只读；verify-only通过但未加载 |
+| 夹具日志关闭缺陷 | 已修并fresh复证 | S604557807测试改动，立即移动日志8/1E RED→8/0，再全677通过，不改生产结算 |
+| 早期失败证据 | 有明确历史缺口 | 原Ext失败Maven日志/exit/统计在，原XML未先独立存，不能称补回；最终XML已独立归档 |
+| 辅助角色来源 | 已锁并明确层级 | R32 backend同hash与原源子树；6辅助独立副本；UI68/264输入、手机11dirty且未build，不代FE11 |
+| T11实际加载及资金许可 | OPEN | 本候选原UI/query/stream/精确Tool/Trace/Replay另验；原生资金许可不从静态候选推断 |
+
+一次T10独立收官复核0 Critical/Important/Minor；不代外部skip、全仓或正式签收。R35十八门、真实拒办/目录、可信卡片、双栈、升级和F保持分账。后续先读本候选源锁再加载，不再重猜本轮已核的内嵌字节。

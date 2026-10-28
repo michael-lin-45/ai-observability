@@ -376,3 +376,11 @@ JR04取证加强：根/叶Core SQLite committed KV行须在注入前与两次拒
 六子门初始NOT_RUN；与R35的E/M/C/A十八门独立。新冻结器测试先RED再修，不把小zip单测当真实六包，最终相关clean和候选完整读回才可判T10本层。正式94不因候选生成而改。
 
 T10资源补门：Ext完整676中的3E为RootSettlementOutboxRestartTest redis.log句柄关闭失败；新增连续真实Redis停启→日志立即可移动用例，不关TempDir、不删该测试。目标回归后必须完整clean重跑；首次失败保留原始exit/完整Maven日志；原XML未先单独归档的遗漏如实单列，不以新XML充旧原件，生产断言与正式分母不变。
+
+### 27.1 T10六门本层实测（1029）
+
+SL01..06在本轮构建/候选范围PASS，详《R36T10固定候选与角色源锁报告》及精选summary。最终模块fresh分别210/0/0/5、900/0/0/4、677/0/0/4、35/0/0/0、150/0/0/0、40/0/0/0，全actual exit0；skip为明确外部门/JDK17能力，不能合并为全仓总数或平台E2E已跑。显式真实Redis和A1 HTTP纵切片，六阶段XML已独立归档、计数/SHA匹配。
+
+冻结8用例通过，旧三库门6个失败反例及角色块2例1F/1E受控RED均保留；首次角色RED实际exit0不纳入红证。六SUT按实际四A1消费者核五类库，另外两角色null且拒绝意外A1，六包外SHA/ZIP CRC/关键class对target/独立只读/原launcher verify-only均已核。发布副本未启动、不以静态验包替代T11。UI只是68/264工作输入源锁，手机11dirty和未构建状态如实；辅助6副本独立。
+
+Ext首次全量3E和新增日志立即移动8/1E真实RED保留；测试helper修复后8/0再完整677/0/0/4。原失败XML未提前归档的缺口沿报告披露，不以新XML填充原件。一次独立复核无新增Critical/Important/Minor，未给T11/资金/外部skip或正式94签收。正式85/2/6/1不变。
