@@ -253,3 +253,8 @@ A04、B/C真实副作用/同pending联合恢复/固定候选原UI准出保留NOT
 ## 17. R34-A04：撤回 4188 显式接线 + 组合根对照（2026-10-28）
 
 A04 完成：revert 4188af648（solution `c7d6c16b2`）+ 私仓 bank-demo-common 刷新 + 组合根对照测试 `IntentAgentCompositionRootProfileTest` 3/3 绿（LEGACY 默认 / 工具初始化不变 / properties 无开关字段）；Ext 装饰路径语义由既有 `ExtObservationAssemblyTest` 10/10 + `ObservationProfileBindingTest` 6/6 复证。详 79 §11.12。
+
+
+## 18. R34-B 第一腿：CF08 保 claim 待裁决语义（2026-10-28，W `68310fc`）
+
+按 §11.8「无证据时保claim待裁决」改造 CF08：崩溃后副作用已提交无 receipt 的歧义场景，resume 流程在续接前检测持久 committed 副作用行 → **不调 query、输出 CRASH_AMBIGUITY_HOLD（exit 5）**——零 body 重入、零伪造重放、interruption 保持 pending、outbox 仅原 WAITING 事实行（轮未完成）。src/test 的 BODY_REPLAY 重放分支整体移除（它伪造了生产不存在的成功回执）。Process 8/8、business-result 144/144。CF07 的执行许可恢复扫描与同 pending 联合恢复（Core/Redis/Task/capture 原轨）沿移交顺序后续批推进。
