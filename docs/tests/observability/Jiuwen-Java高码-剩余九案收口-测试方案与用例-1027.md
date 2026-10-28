@@ -375,4 +375,4 @@ JR04取证加强：根/叶Core SQLite committed KV行须在注入前与两次拒
 
 六子门初始NOT_RUN；与R35的E/M/C/A十八门独立。新冻结器测试先RED再修，不把小zip单测当真实六包，最终相关clean和候选完整读回才可判T10本层。正式94不因候选生成而改。
 
-T10资源补门：Ext完整676中的3E为RootSettlementOutboxRestartTest redis.log句柄关闭失败；新增连续真实Redis停启→日志立即可移动用例，不关TempDir、不删该测试。目标回归后必须完整clean重跑；首次失败原始exit/XML保留，生产断言与正式分母不变。
+T10资源补门：Ext完整676中的3E为RootSettlementOutboxRestartTest redis.log句柄关闭失败；新增连续真实Redis停启→日志立即可移动用例，不关TempDir、不删该测试。目标回归后必须完整clean重跑；首次失败保留原始exit/完整Maven日志；原XML未先单独归档的遗漏如实单列，不以新XML充旧原件，生产断言与正式分母不变。
