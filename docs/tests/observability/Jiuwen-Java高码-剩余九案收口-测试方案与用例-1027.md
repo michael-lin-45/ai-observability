@@ -361,3 +361,16 @@ JR04取证加强：根/叶Core SQLite committed KV行须在注入前与两次拒
 最终Python优化模式oracle14/14，正常确认及取消两腿runner exit0，增强Task-loss runner exit0；各服务真实ready/exit与182项SHA已核。两轮oracle设施缺实现RED保留（13/2E及14/1E），不作生产RED；第一次HTTP探针不含Core行摘要，保留但不替代最终151.652秒增强腿。没有新Maven clean或生产变更，不用上批150/210冒充本批新全量；上批独立复核也不代本扩展独立批准。
 
 该NOT_RUN仅就原root载荷丢失子门关闭，leaf Task/全Redis丢失未测；固定候选原生门、资金许可与正式94不变。复跑用原runner增加--case confirm及--missing-root-task；证据目录create-only，Java/依赖运行期间不变。
+
+## 27. R36-T10 fresh与固定候选目标用例（1029，先冻结）
+
+| 用例 | 必须验证 |
+|---|---|
+| R36-SL01 | W/R/S/Core真实源根及clean状态、源/POM SHA与工具链；六角色来自当前profile，不拿legacy platform当backend源 |
+| R36-SL02 | 相关模块顺序clean install/package、实际exit与全XML统计，Redis/HTTP门显式启用；skip逐项列，不拼接成全仓全量 |
+| R36-SL03 | 六包各含唯一Core/app/ext/agentcore/A1且SHA对私仓一致，关键class对target；新增两依赖陈旧/缺失/重复负控必须先击穿旧检查 |
+| R36-SL04 | create-only真实复制、只读拒绝原地改写、既有目录不覆盖；原launcher verify-only通过，不激活窗口 |
+| R36-SL05 | 分角色锁backend真实artifact/原源子树、gateway/launcher/collector、UI实际src/config及dirty范围；无构建或未运行部分明确标注 |
+| R36-SL06 | 最终候选重新读回hash/ZIP/内嵌字节，前后源码守恒，旧release/keys/数据库不改；实际服务加载仍T11 |
+
+六子门初始NOT_RUN；与R35的E/M/C/A十八门独立。新冻结器测试先RED再修，不把小zip单测当真实六包，最终相关clean和候选完整读回才可判T10本层。正式94不因候选生成而改。
