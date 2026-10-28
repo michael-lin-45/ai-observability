@@ -800,3 +800,5 @@ Runtime3ff852bc、W81f56b1修复Core私有pending capture恢复；最终真实HT
 ### T10本轮施工次序（1029）
 
 按79§11.17/测试§27先扩五依赖冻结负控，再顺序Runtime adapter/app→Solution ext→bank-common→W A1→六角色reactor相关clean，锁源/实际exit/skip和关键class；最后create-only真实复制新release、原launcher verify-only及角色锁。日志和Java临时文件用D盘自有目录，不清旧证据、不改共享窗口。backend/UI等未重建角色如实记录承接来源及dirty范围，不套legacy platform提交。T11原UI/精确Tool/Trace/Replay、资金许可和正式85/2/6/1另门。
+
+T10五类依赖须按POM角色矩阵：Core/app/ext/agentcore为六角色，A1仅四消费者；另两角色记录未声明。该补正仅改冻结验证，不扩业务装配。角色锁承接原R32 backend同hash实物，UI保留实际完整工作输入和dirty标记，不把旧backend重建或UI局部提交当新全量。
