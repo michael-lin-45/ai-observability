@@ -202,4 +202,4 @@ T08真实Redis/SQLite七例通过（冻结前、append前、提交后丢ACK、re
 
 ## 15. R33 第四批：SCT-06 重签（2026-10-28）
 
-§14 所列 W01..08 补证全部完成，§3 的 N9-CF01..CF10 逐案判定 PASS（对照表见 79 详设 §11.7）。**SCT-06 签 PASS，正式账本 94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP**；SCT-05 仍 FAIL 单挂（真实拒办来源缺）。N9-CF01..10 本批证据映射：CF01=W08 ok2+持久化确认腿、CF02=受控 clock（组件+进程）、CF03 前半=W02/受控 clock、CF03 后半+CF04=Task3 六用例、CF05/06=Redis 协同腿、CF07/08=真实故障门（86553d5）、CF09=W03/W04/W04b+13369085、CF10=持久化部署原 UI 双腿+原 Replay（§二十一）+Redis 重启腿。新增挂账：恢复轮应答 chunk 未达手机 UI（观测面，单列）。
+§14 所列 W01..08 补证全部完成，§3 的 N9-CF01..CF10 逐案判定 PASS（对照表见 79 详设 §11.7）。**SCT-06 签 PASS，正式账本 94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP**；SCT-05 仍 FAIL 单挂（真实拒办来源缺）。N9-CF01..10 本批证据映射：CF01=W08 ok2+持久化确认腿、CF02=受控 clock（组件+进程）、CF03 前半=W02/受控 clock、CF03 后半+CF04=Task3 六用例、CF05/06=Redis 协同腿、CF07/08=真实故障门（86553d5）、CF09=W03/W04/W04b+13369085、CF10=持久化部署原 UI 双腿+原 Replay（§二十一）+Redis 重启腿。挂账定性修正：取消恢复轮 UI 显示「未匹配到可执行」经复现定性为**模型应答波动**（同链路 API 复现腿全绿：应答「您的转账已取消。」+ outbox CANCELLED SENT；该轮 UI 实收 CHUNK×1/674字，非转发缺口），不作 runtime 缺陷单列。
