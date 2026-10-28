@@ -202,6 +202,8 @@ T08真实Redis/SQLite七例通过（冻结前、append前、提交后丢ACK、re
 
 ## 15. R33 第四批：SCT-06 重签（2026-10-28）
 
+**R34复核：本节“CF01–10全PASS/正式86”不再现行，仅保历史，见§17和79§11.8。正式原行实数仍85/2/6/1；测试装饰器幂等、mock确认与后置CAS不能代真实生产执行门。**
+
 §14 所列 W01..08 补证全部完成，§3 的 N9-CF01..CF10 逐案判定 PASS（对照表见 79 详设 §11.7）。**SCT-06 签 PASS，正式账本 94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP**；SCT-05 仍 FAIL 单挂（真实拒办来源缺）。N9-CF01..10 本批证据映射：CF01=W08 ok2+持久化确认腿、CF02=受控 clock（组件+进程）、CF03 前半=W02/受控 clock、CF03 后半+CF04=Task3 六用例、CF05/06=Redis 协同腿、CF07/08=真实故障门（86553d5）、CF09=W03/W04/W04b+13369085、CF10=持久化部署原 UI 双腿+原 Replay（§二十一）+Redis 重启腿。挂账定性修正：取消恢复轮 UI 显示「未匹配到可执行」经复现定性为**模型应答波动**（同链路 API 复现腿全绿：应答「您的转账已取消。」+ outbox CANCELLED SENT；该轮 UI 实收 CHUNK×1/674字，非转发缺口），不作 runtime 缺陷单列。
 
 
@@ -224,3 +226,10 @@ R33 持久化窗口（release-r33 六包 + redis checkpointer）上五次有效�
 ### EVT-12（N9-ME-03）：BLOCKED——meter OTLP 导出链路未实现
 
 实测 `metric_fact`/`metrics_agg` 全空（本窗口库）；全闭包源码（core+solution+runtime）**无 SdkMeterProvider/PeriodicMetricReader**——六 agent 只建 TracerProvider，meter rail（`OtelNativeExecutionMeter`，RUN-005 桶）无 Meter 可注入，`exporting()` 如实报关。**解除条件**：适配层新增 MeterProvider + PeriodicMetricReader + OTLP metrics exporter 装配（六包重建 + W08/持久化影响回归），然后才能做「同调用仅一 owner 入 metric_fact」对账。诚实缺数语义当前成立（缺数不静默 0），对账批在解除后执行。SCT-03 的 TOOL 子 span 唯一性与耗时独立已由 EVT-10 oracle 覆盖，其计数目录子门仍挂 G-M01。
+
+
+## 17. R34十轮复核补门（1028）
+
+§15的提前PASS判定由本节和R34审核报告补正，原65项N9保留。新增R34-A01..04、B01..04、C01..04共12个审核子门，安排及oracle详审核报告§7，初始均NOT_RUN，不增加94分母。A核同逻辑输入双coordinator真实body一次、换owner/context完整代次、中断/超时以及撤回4188对照；B核同pending应用与Redis联合恢复、执行许可租约、提交未ACK的生产幂等或待裁决、原结果与operation键；C核原UI连发/恢复、原Trace/Replay和DEAD原event复投、相关fresh/skip及源锁、逐案正式回写。
+
+现库四Tool oracle本轮只读重跑PASS，但前三case7条Outbox DEAD且无Fact，ok3一条SENT，不能算完整影响回归。A1现有target XML144总数含4skip（Redis三条在其中），不说144条执行全过；新目标验证不拿旧R32 clean背书。Meter双scope全量求和及exporting=false接线负控补齐；G-M01编号须重提。SCT14可信卡片与已签SCT08 THINK分开，FE11/CAR11留队列。第十一轮新提交9bebb51不在本次十轮审计范围，不覆盖其原始证据。

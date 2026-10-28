@@ -1,5 +1,7 @@
 # Jiuwen剩余九案分包实施计划
 
+**1028 R34现行：SCT04保留R32 PASS，SCT06本次重签仍不准出，正式原行85/2/6/1；先R34-A执行/完整代次/接线，再B真实副作用及联合恢复，再C固定候选原UI/Replay与正式回写。G-M01的AGT018/019已被Skill占用，当前编号提案返工。详《R33十轮实施复核与R34补门》及79§11.8、测试§17；第十一轮另审。下方历史86不作为执行起点。**
+
 **R33收口现行（2026-10-28）：审核四步补证齐备后 SCT-06 重签 PASS，94=86/1/6/1（同历史数字但证据不同——本轮含 13369085 围栏修复、W01..06 确定性回归、CF02/05/06/07/08 真实夹具、持久化部署原 UI 双腿+原 Replay+W08 影响回归）；SCT-05 FAIL 单挂。详 79 详设 §11.7 与测试方案 §15。**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans inline；每包按TDD执行，最后一次独立整包审核。用户已授权先落详设/用例再实施，一般修补不逐步询问。
@@ -711,3 +713,8 @@ Task3三批的历史PASS结论由本节补正，不删原过程。正式85/2/6/1
 - N9-MT02/MT03 真实 Agent 级已闭（`NativeExecutionMeterAgentTest` 3/0/0/0，W `62e800f`）：唯一 rail 真实样本可读（tool count + RUN-005 ms 桶）、重复注册经共享 claim 去重保持单 owner、关闭零样本不造假。组件级 `NativeExecutionMeterTest` 5 例继续有效。
 - N9-MT01：G-M01 比选提案已成文（`docs/specs/observability/design/80-G-M01工具执行指标目录比选提案-1027.md`）——挪用 skill/LLM 时长 ID 均否，建议新增工具粒度 AGT-018（计数）/AGT-019（时长 ms），**待目录批准**；批准前 metric_fact 与页面保持准确缺源。
 - 余：N9-MT04/05 组件级已有（NativeExecutionMeterTest）；MT06（EVT-10 五原生轮 Span 增量 0）、MT07/08（EVT-12 双路对账）、MT09/10、SCT-03 页面对账子门待做；SCT-03 整案仍受 G-M01 局部门约束。SCT-14（可信卡片）、CAR-11、F 未动。
+
+
+## 1028 R34十轮审核后的执行断点
+
+以R34专项报告§7为完整可执行安排：先A01..04（完整代次/真实执行一次/中断及接线），后B01..04（真实生产副作用与同pending联合恢复），再C01..04（固定候选原UI/Replay、原DEAD事件、一次fresh/源锁、正式回写）。优先目标测试，不反复重打六包替代定位；SCT06仍不提前签。AGT018/019已占用，G-M01先纠正编号/owner测试再交目录批准，不让用户批准冲突ID。SCT05是真实拒办来源门而非指标ID门；EVT10/12、SCT14可信卡片、FE11双栈和CAR11可在独立资源准备，THINK属于SCT08不重开，最后F。审计基线至99b9a38，第十一轮9bebb51新增原生指标记录另审；不改其过程或清共享WIP。正式原行仍85/2/6/1。
