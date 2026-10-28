@@ -294,3 +294,19 @@ Process最终11用例（含端口抢占清理回归）：去test HOLD后生产�
 
 
 R36独立复核后补记：端口抢占清理、优化模式校验及超时退出码均已RED→GREEN；清理只用owned进程句柄并核PID，证据脚本在-O下通过第二次扫描。最终A1 clean147/0/0/0、Python3例全绿，十个子JVM退出均保留。源码35ba7a3，详修复报告§5；不增加正式PASS或改变其余门。
+
+## 25. R36银行body并发/存储故障用例（1028，先落盘）
+
+依据79§11.15，使用独立Redis、Core SQLite、真实Ext/原确认轨/银行函数及Runtime许可。模型/传输可控，准入由生产代码决定。每支保存原始事件、实际exit与独立持久计数；全部初始NOT_RUN。
+
+| 用例 | 场景 | 必须验证 |
+|---|---|---|
+| R36-MF01 | 首owner在执行CAS前暂停，第二JVM同pending确认 | peer受控拒绝且首claim身份不变；暂停时body0，放行后原函数累计1 |
+| R36-MF02 | 旧操作有body标记，再由新会话取得合法许可 | 新operation可执行1次；不能按全counter全局阻断，不借旧owner |
+| R36-MF03 | IN_FLIGHT→EXECUTING CAS false | 真实目标分支到达，生产拒绝、body0、无执行许可/假成功 |
+| R36-MF04 | 执行许可写前异常 | 目标存储异常可辨，body0、未伪造成功、状态按原身份保留 |
+| R36-MF05 | CAS成功后丢ACK | Redis有原EXECUTING/executionId，body0；重启扫描保原claim转ABANDONED，再次query仍不执行 |
+| R36-MF06 | CAS前屏障后真实Redis下线 | 实际连接失败、body0、无法inspect不伪造空；同RDB重启独立读未获得执行许可 |
+| R36-MF07 | 存储故障前后的负控与重复扫描 | 未注入合法支可达body；拒绝不是fixture parse/超时；已保留状态二次扫描不变 |
+
+MF01/03..06通过不代原生A2A整链或真实银行提交，DEMO body返回字段不作外部交易事实。相应默认完整A1 clean须显式开Redis/HTTP，退出码/skip单列；源hash前后相同。
