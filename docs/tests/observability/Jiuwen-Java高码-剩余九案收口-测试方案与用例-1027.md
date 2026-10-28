@@ -198,3 +198,8 @@ T08真实Redis/SQLite七例通过（冻结前、append前、提交后丢ACK、re
 本节补正§3中的“CF01–10全部闭合/SCT06 PASS/86”，该句只保历史，不再作为执行状态。有效部分为真实Core双JVM六测试、Redis快照到request及原生出箱结构化取消；CF02真实等待、CF05/06真实工厂协同恢复、CF07/08资金副作用窗口与CF10原UI重启/原Replay仍须补证。现行正式85/2/6/1。
 
 追加R33-W01..08（均NOT_RUN，不增加94分母）：同代次延迟有效receipt放行；缺失/错误receipt拒绝；等待中换批次/输入/owner/context；删影/无settlement替换；中断/存储失败/时间上界；双coordinator一次执行；公开query/stream连发；新候选普通/确认停叶及成功反向的精确Tool/Trace/Replay。每项可复跑安排和判定详审核报告§5；先确定性barrier控制再改生产，不以一次原生连发成功代闭竞态。
+
+
+## 15. R33 第四批：SCT-06 重签（2026-10-28）
+
+§14 所列 W01..08 补证全部完成，§3 的 N9-CF01..CF10 逐案判定 PASS（对照表见 79 详设 §11.7）。**SCT-06 签 PASS，正式账本 94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP**；SCT-05 仍 FAIL 单挂（真实拒办来源缺）。N9-CF01..10 本批证据映射：CF01=W08 ok2+持久化确认腿、CF02=受控 clock（组件+进程）、CF03 前半=W02/受控 clock、CF03 后半+CF04=Task3 六用例、CF05/06=Redis 协同腿、CF07/08=真实故障门（86553d5）、CF09=W03/W04/W04b+13369085、CF10=持久化部署原 UI 双腿+原 Replay（§二十一）+Redis 重启腿。新增挂账：恢复轮应答 chunk 未达手机 UI（观测面，单列）。

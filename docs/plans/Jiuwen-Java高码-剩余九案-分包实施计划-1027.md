@@ -1,6 +1,6 @@
 # Jiuwen剩余九案分包实施计划
 
-**R33现行断点：SCT04的R32 PASS保留，Task3报告提前签SCT06撤回；实际94原行仍85/2/6/1。先补622同代次等待围栏回归和真实Core/Task/capture协同恢复、原UI/Replay，不按文末历史“86/1/6/1”直接转SCT05。详本文件末尾R33及专项复核。**
+**R33收口现行（2026-10-28）：审核四步补证齐备后 SCT-06 重签 PASS，94=86/1/6/1（同历史数字但证据不同——本轮含 13369085 围栏修复、W01..06 确定性回归、CF02/05/06/07/08 真实夹具、持久化部署原 UI 双腿+原 Replay+W08 影响回归）；SCT-05 FAIL 单挂。详 79 详设 §11.7 与测试方案 §15。**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans inline；每包按TDD执行，最后一次独立整包审核。用户已授权先落详设/用例再实施，一般修补不逐步询问。
 
@@ -353,7 +353,7 @@ Task2尚未全部完成：不可变候选重建/内嵌SHA、原手机UI确认停
 Task3三批的历史PASS结论由本节补正，不删原过程。正式85/2/6/1，SCT04的R32签收保留，SCT06不提前翻账。先Runtime622的R33-W01..07确定性RED/围栏回归，再补同sid真实Core/Redis/Task/capture协同恢复及资金marker故障门，最后CF10原UI重启后确认/取消与原Replay。新候选相关fresh、源锁和R33-W08精确Tool/Trace/Replay齐后逐案签收，00与正式原行同批更新。M3/M5/CAR按各自依赖继续，SCT05局部等源不阻全局。详专项Task3三批与SCT04影响复核§5；不从历史“CF10可代偿”指令施工。
 # Jiuwen剩余九案分包实施计划
 
-**R33现行断点：SCT04的R32 PASS保留，Task3报告提前签SCT06撤回；实际94原行仍85/2/6/1。先补622同代次等待围栏回归和真实Core/Task/capture协同恢复、原UI/Replay，不按文末历史“86/1/6/1”直接转SCT05。详本文件末尾R33及专项复核。**
+**R33收口现行（2026-10-28）：审核四步补证齐备后 SCT-06 重签 PASS，94=86/1/6/1（同历史数字但证据不同——本轮含 13369085 围栏修复、W01..06 确定性回归、CF02/05/06/07/08 真实夹具、持久化部署原 UI 双腿+原 Replay+W08 影响回归）；SCT-05 FAIL 单挂。详 79 详设 §11.7 与测试方案 §15。**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans inline；每包按TDD执行，最后一次独立整包审核。用户已授权先落详设/用例再实施，一般修补不逐步询问。
 
