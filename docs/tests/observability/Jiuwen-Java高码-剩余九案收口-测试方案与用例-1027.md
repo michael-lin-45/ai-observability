@@ -233,3 +233,10 @@ R33 持久化窗口（release-r33 六包 + redis checkpointer）上五次有效�
 §15的提前PASS判定由本节和R34审核报告补正，原65项N9保留。新增R34-A01..04、B01..04、C01..04共12个审核子门，安排及oracle详审核报告§7，初始均NOT_RUN，不增加94分母。A核同逻辑输入双coordinator真实body一次、换owner/context完整代次、中断/超时以及撤回4188对照；B核同pending应用与Redis联合恢复、执行许可租约、提交未ACK的生产幂等或待裁决、原结果与operation键；C核原UI连发/恢复、原Trace/Replay和DEAD原event复投、相关fresh/skip及源锁、逐案正式回写。
 
 现库四Tool oracle本轮只读重跑PASS，但前三case7条Outbox DEAD且无Fact，ok3一条SENT，不能算完整影响回归。A1现有target XML144总数含4skip（Redis三条在其中），不说144条执行全过；新目标验证不拿旧R32 clean背书。Meter双scope全量求和及exporting=false接线负控补齐；G-M01编号须重提。SCT14可信卡片与已签SCT08 THINK分开，FE11/CAR11留队列。第十一轮新提交9bebb51不在本次十轮审计范围，不覆盖其原始证据。
+
+
+## 18. R35新增三批独立测试计划（先落盘，1028）
+
+本节只对应用户补齐的三批，不与R34主线混号。详《新增三批专项审核与修复计划-R35》§2–5：R35-E01..05核时间/非空/完整性/源owner及五轮；R35-M01..05核Meter默认关闭/真实导出/单位桶/owner/平台查询；R35-C01..04核强制双空读、真实Redis/CAS-new/TTL/索引/兼容/候选；R35-A01..04核14清单与原两500分账、精确客户端ACK、受控DEAD requeue、逐条重启回读。共18子门，初始均NOT_RUN，不增加94分母，按原文的输入/负控/判定执行。
+
+原EVT10证据44条_start全0，原重复检查被跳过；14条当前DEAD全UNSUPPORTED_SCHEMA，6+1不等于14，手工HTTP接受不等于Outbox SENT。原始文件保留，先负控击穿再修测试/代码，不能改断言拼绿。生产Meter管道在目标测试与设计核实后另批开发，目录门局部。正式原行仍85/2/6/1。
