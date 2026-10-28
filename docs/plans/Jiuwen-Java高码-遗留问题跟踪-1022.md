@@ -1157,3 +1157,23 @@ launcher 的 `IDS` 必须用 **A2A agent 名**（`intent-bank-router`/`transfer-
 - 复现腿（API 驱动、同链路：一步确认 ask → kill root+transfer → 持久化重启 → 「取消」）：根应答 **「您的转账已取消。」**、outbox `COMPLETED/AVAILABLE + CANCELLED/CANCELLED/CANCELLED` **SENT**——链路全绿；
 - 原取消腿 UI 实际收到 **CHUNK×1 / COMPLETE×1 / 674字**——不存在 SSE 转发缺口，只是该 674 字内容是「未匹配到可执行的银行业务或本地能力，请补充说明。」；
 - **定性**：qwen3.7-flash 对该次恢复上下文的**一次应答波动**（thinking 把「取消」误解为待路由新请求、忽略工具结果「好的，已为您取消转账」按 fallback 措辞拒答）。同链路在确认腿（Leg A「转账已成功执行…100元」）与复现取消腿均正确总结，非确定性缺陷，不作 runtime 缺陷单列；观测记录保留（sid `s98289fe1039f` vs 复现 `r33p-cancel-repro`）。
+
+
+## 二十三、EVT-10 五轮 oracle 全绿；EVT-12 记录 BLOCKED（2026-10-28 上午，worktree `9bebb51`）
+
+### EVT-10（N9-ME-02 span 侧）：五轮原生 oracle PASS
+
+R33 持久化窗口上五次有效原生请求（普通对话/查余额/转账 ask/理财/再查余额），投前基线 spans=426，逐轮增量 +12/+4/+12/+12，**每 trace 结构 oracle 全过**：
+
+- **无时间重叠的同边界同名 span**（adapter 同边界新增=0）——根路由 chain 的「派发前路由/派发后总结」两段为时间串行的合法阶段，oracle 以 start_time 区间重叠判定真重复（首版按同父同名直接判重曾误报，已修正）；
+- llm span 全部挂 chain 父（ReAct 每迭代一个为原生形状）；
+- SERVER 入口每服务恰一、`sub_agent.dispatch`/`tool.a2a_delegate` 恰一；
+- LLM/Tool 唯一原生 owner（tracerotel）成立。
+
+证据：`tmp/test/jiuwen-cancel-closure-1026/evt10-five-rounds/evt10-five-rounds.json`（五轮全量 span 导出+判定）。
+
+### EVT-12（N9-ME-03）：BLOCKED——meter OTLP 导出链路未实现
+
+实测 `metric_fact`/`metrics_agg` 全空；全闭包源码无 `SdkMeterProvider/PeriodicMetricReader`——六 agent 只建 TracerProvider，meter rail（`OtelNativeExecutionMeter`，RUN-005 桶）无 Meter 可注入，`exporting()` 如实报关。**解除条件**：适配层新增 MeterProvider + PeriodicMetricReader + OTLP metrics exporter（六包重建 + W08/持久化影响回归），再做「同调用仅一 owner 入 metric_fact」对账。诚实缺数语义当前成立。
+
+SCT-03 的 TOOL 子 span 唯一性与耗时独立已由 EVT-10 oracle 覆盖；计数目录子门仍挂 G-M01（待批准）。NOT_RUN 六案剩 EVT-12（BLOCKED 如上）、SCT-03（G-M01）、SCT-14（M4 批）、FE-11、CAR-11。
