@@ -1095,3 +1095,38 @@ business-result **144/144 绿**。platform 仓提交 `a824c29`。
 ### 剩余
 
 仅第 3 步：**持久化部署**（checkpointer=sqlite 持久化接入真实窗口）同 sid 原 UI 重启恢复 + 原 Replay，齐备后逐案签 SCT-06、复算 94。
+
+
+## 二十一、R33 第四批：持久化部署同 sid 原 UI 重启恢复（2026-10-28 上午）
+
+对照审核第 3 步，redis 持久化部署 + 同 sid 原 UI 重启恢复完成：
+
+### 1) 持久化部署（单一开关）
+
+`--openjiuwen.service.middleware.checkpointer.type=redis` + redis 端点属性（16380 专用实例）同时持久化 **Core checkpointer（RunnerConfig）与 A2A TaskStore（影子/回执/claim）**（`A2AAutoConfiguration:160` + `MiddlewareAdaptersAutoConfiguration` 自动装配链）。六 agent 以 R33 候选冻结包（release-r33，SHA 校验链 launcher）+ 持久化选项起栈；变体脚本 `start-consumer-r33p.py`、`restart-root-transfer-r33p.py`（根+叶单重启）。
+
+### 2) 同 sid 原 UI 重启恢复（确认腿 = 全绿）
+
+原手机 UI（18478 vite → gateway 18310 → root /query）驱动：轮1「我想转账」→ 轮2「转给赵六100元」（等待确认，outbox WAITING_USER/WAITING_SOURCE）→ **kill root+transfer → 同参重启** → UI 会话对话框切回同 sid（`sf53bbaf702f4`）→ 轮3「确认」→ **「转账已成功执行，收款人为赵六，金额为100元」**，outbox 投影 COMPLETED。
+
+### 3) 取消腿（业务/结算/投影全绿 + 一个观测面发现）
+
+同流程（sid `s98289fe1039f`，一步式「帮我转100元给赵六」→ 等待确认 → 重启 → 「取消」）：
+
+- **叶端恢复并真实取消**（batch COMPLETED，tool result「好的，已为您取消转账」）；
+- **结算完成**：outbox seq2 = `COMPLETED/AVAILABLE + CANCELLED/CANCELLED/CONFIRMATION_STATUS/dec=CANCELLED` **SENT**，seq3 事件 SENT——持久化恢复后取消的落账与 ACK 全通；
+- **原 Replay**：obs UI API 双会话 200——确认腿 3 轮（waiting×2→completed）、取消腿 3 轮（waiting→completed→completed）；
+- ⚠️ **观测面发现（待办）**：取消恢复轮的根 ReAct 最终应答 chunk（08:30:35 LLM 完成）未达手机 UI（界面停在「已深度思考」）；业务/投影/Replay 均正确，属恢复轮应答 chunk 的 SSE 转发缺口，下一批修。另：恢复轮叶端冷恢复（redis 会话重建+LLM）约 9.5s，根 LLM 约 6.8s，测试脚本稳定窗需 ≥25s，否则提前断 SSE 会让 finish 以「无已确认根结果」跳过结算（既有语义：客户端中断不落账）。
+
+### 4) 部署脚本坑位（复现必读）
+
+launcher 的 `IDS` 必须用 **A2A agent 名**（`intent-bank-router`/`transfer-agent`/…），不是 manifest 模块键——`outgoing_peers` 以 agent 名为键，错名 → `BUSINESS_RESULT_PEER_NOT_REGISTERED` → 每轮 `REMOTE_UNAVAILABLE`；secrets 文件键名随 IDS，换 IDS 必须重生成；SESSION_EVENT 环境变量名 `OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN`；后台任务内子进程必须与 `while true; do sleep 30` 合并常驻，且内嵌 `&` 会被外层退出回收。
+
+### 5) 审核四步进度
+
+1. ✅ R33-W01~W06 确定性测试 + R33-01/02 修复（13369085）
+2. ✅ CF02/05/06/07/08 真实恢复夹具（platform 86553d5、a824c29）
+3. ✅ **持久化部署同 sid 原 UI 重启恢复 + 确认/取消 + 原 Replay**（本节）
+4. ✅ W08 精确 Tool/Trace/Replay 影响回归（§十八）
+
+**四步齐备，SCT-06 可逐案重签、账本 94 待复算。** 新挂账：恢复轮应答 chunk 的 UI 转发缺口（本节 3）。
