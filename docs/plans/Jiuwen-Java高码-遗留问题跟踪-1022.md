@@ -564,3 +564,18 @@ SCT04保留R32签收，新Runtime622尚须影响回归；Task3六条跨JVM及原
 
 
 R36独立复核后补记：端口抢占清理、优化模式校验及超时退出码均已RED→GREEN；清理只用owned进程句柄并核PID，证据脚本在-O下通过第二次扫描。最终A1 clean147/0/0/0、Python3例全绿，十个子JVM退出均保留。源码35ba7a3，详修复报告§5；不增加正式PASS或改变其余门。
+
+## R36 T09联合恢复与身份修复最新（1029）
+
+本节覆盖本文件更早T09 NOT_RUN/operation换号RED的本层状态，以《R36同pending联合恢复与capture身份修复报告》为准；正式94仍85/2/6/1，SCT06 FAIL，SCT04原R32 PASS不撤。
+
+| 项 | 当前状态 | 修复/下一动作 |
+|---|---|---|
+| T09 pending operation换号 | 本修复闭合 | R3ff852bc、W81f56b1：原确认轨将受信capture保存在Core私有checkpoint，真实typed pending与agent/session/server Task/tool全绑定校验；已决null-delete防旧Map粘连 |
+| T09 JR02/03 | HTTP联合PASS | 根/叶独立JVM及Redis停启，原Task同pending确认/取消；operation守恒、body1/0，签名投影和根WAITING事实完整 |
+| JR04 | 分层PARTIAL | 强制InMemory精确负控、错误绑定和parser/清理负控通过；删除原Task后的真实HTTP故障仍NOT_RUN |
+| 原生资金许可覆盖 | OPEN | 实测body前只有根member远端预约，叶无batch且根总结许可未出现；不能称完整资金执行许可 |
+| T10 | 模块fresh/字节核验已补，候选级未做 | Runtime adapter210含11skip，A1顺序clean150零skip，182项运行锁不变；六SUT/后端/gateway/UI角色锁另补 |
+| T11/SCT06 | 未签/FAIL | 固定不可变候选原UI/query/stream/精确Tool/Trace/Replay后逐案判 |
+
+一次独立复核三项已先RED后GREEN，作者返工不冒称二审；曾并发Runtime install与A1测试触发类截断，失败轮保留、最终改顺序clean后再HTTP两腿。共享服务未换、自有进程均按句柄回收。R35十八门不借本层结论清零；目录/拒办源/卡片/升级/F保持原分账。

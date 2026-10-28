@@ -780,3 +780,9 @@ R36独立复核后补记：端口抢占清理、优化模式校验及超时退�
 ### R36 T09本批计划（1028）
 
 先按79§11.16量清两类许可，再以JR01..04目标测试实施：自有Redis与两个HTTP子JVM，真实Factory/rails/model桩，不改共享窗口。首次Task/等待/持久来源取证后，停根/叶及Redis再同pending确认/取消；若夹具不覆盖生产入口则如实收窄，不签T09。发现未保护的资金路径先设计与目标RED，不添加保险性补丁。最后相关clean、源码/依赖锁、一次独立复核及文档回写；T11新候选和正式签收继续另门。
+
+### R36 T09身份修复收官及下一断点（1029）
+
+Runtime3ff852bc、W81f56b1修复Core私有pending capture恢复；最终真实HTTP确认/取消联合两腿PASS，原operation守恒，body1/0，WAITING保留。A1顺序clean150/0/0/0，Runtime adapter clean210含11skip=199实际执行，oracle11/11；一次复核三项已目标RED/GREEN。报告、设计79§11.16.2、测试§26.2及精选summary为本层依据。未切六SUT，不签SCT06，正式85/2/6/1。
+
+接手先补JR04原Task删除的真实HTTP负控；原生资金body许可覆盖继续独立，不能拿根member预约或总结continuation代偿。之后T10固定新Runtime/A1实际依赖与六SUT角色源锁，必要fresh显式记skip，T11一次原UI/query/stream/精确Tool成功反向及失败、原Trace/Replay。构建/install与运行子JVM须顺序，禁止依赖JAR在测试期间替换。R35十八门及其目录/拒办/卡片/升级/F原队列保持。

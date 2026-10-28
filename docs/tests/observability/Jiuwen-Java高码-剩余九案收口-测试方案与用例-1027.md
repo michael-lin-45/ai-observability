@@ -331,3 +331,17 @@ MF01..07均P层PASS，逐支原始case和断言见《R36银行body并发与存�
 ### 26.1 JR02 RED后的capture修复目标（1028）
 
 真实target7：body1、AVAILABLE但operationId换号，JR02为RED，未签。新增Runtime入口定向门：同agent/session/Task且pending tool匹配时部署factory.restore；错agent/session/Task/tool与无pending分别核，客户端伪snapshot不得用，已有capture优先，工厂拒绝不create替代。新增A1门：原确认轨真实中断才写私有carrier，快照无profile/nanos/已决伪成功；已决后清理/失效，不制造运行取消。两模块目标先RED，随后完整联合HTTP确认/取消与相关fresh，实际body和身份均核；组件通过不能替代JR02/03。
+
+### 26.2 T09实测与分层回写（1029）
+
+详《R36同pending联合恢复与capture身份修复报告》。JR02 target7真实operation换号RED后，Runtime3ff852bc与A1 81f56b1保存/校验Core私有capture；真实typed pending及null-delete生命周期返工完成。最终joint-final两个case均complete=true、actual exit0：确认原函数进入/返回各1，取消0；operation/attempt/toolCall守恒，根WAITING原事实保留且下一输入独立结算，签名AVAILABLE四元组及取消空回执逐字段核。
+
+| 子门 | 本批效力 | 未被代签的部分 |
+|---|---|---|
+| JR01 | 真实HTTP调用图及原body前根member预约已记录 | 根总结EXECUTING不是叶body许可，原生资金保护仍OPEN |
+| JR02/03 | 同pending根/叶JVM与Redis停启、Core/SDK Task/capture联合恢复PASS | 非不可变六SUT、真实模型效果或原UI验收 |
+| JR04 | 强制实际InMemory负控精确拒绝；Runtime错绑定/协议parser/Outbox失败/owned cleanup负控通过 | 删除原Task后真实HTTP故障腿NOT_RUN |
+
+最终Runtime adapter clean210/0/0/11skip，实际199执行；A1 clean22 suites、150/0/0/0；Python优化模式oracle11/11；完整HTTP双腿exit0、强制fallback负控exit1，后者按精确错误而非任意非零判通过。原始文件、各服务计划停止的actual exit1及SHA详精选summary；不写成全部child自然exit0。重跑时先顺序完成Runtime install和A1 clean，之后禁止更改classes/依赖；每个evidence目录create-only。并发安装造成类截断的失败轮保留为无效诊断。
+
+正式94不变，T10候选级与T11仍待。一次独立复核后作者返工有RED/GREEN，不称二次独立批准；无延期Minor。
