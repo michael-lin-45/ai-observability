@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+**1028 R36实施补记：A04真实Spring银行Bean与公开意图执行已补，S d432a2632；CF07/08测试HOLD/标签旁路已移除，改以真实Runtime持久许可、原银行函数及Redis/JVM重启验证。A1 clean147/0/0/0；不代原生根—叶同pending、银行body并发/存储故障或SCT06签收。正式85/2/6/1，详R36修复报告、79§11.14、测试§24。**
+
 **1028 R36现行：本件§20/21/22为接续三轮历史记录，原§17/18/19保持原编号；新补门见§23与79§11.13。A04撤回有效但真实组合根补证OPEN，CF07/08的test-only HOLD不能关闭生产门；145总数含4skip，仅141执行。正式85/2/6/1不变。**
 
 设计依据：`79-Jiuwen剩余九案收口-开发详细设计-1027.md`。初始基线84/3/6/1；当前以00及末尾R33复核为准，实际85/2/6/1。以下N9编号均为子检查，不增加94分母。原已签五图、EVT-06、SCT-08不重做；仅按本批影响面回归。
@@ -281,3 +283,14 @@ A04 完成：revert 4188af648（solution `c7d6c16b2`）+ 私仓 bank-demo-common
 详《R34接续三轮审核与补门-R36》§2/§3，R36-T01..T11共11门初始NOT_RUN：T01/02真实银行组合根与意图工具；T03无测试预检旁路的真实普通续接；T04/05真实许可/实际body两个崩溃窗及过lease恢复；T06独立持久oracle；T07隔离与双owner；T08故障；T09同pending联合确认/取消；T10依赖字节/fresh/实际执行；T11固定候选原UI/精确Tool/Trace/Replay。它们为补门，不增加94分母，不覆盖R35§18的18门。
 
 现存Process9/0/0/0可保留为测试预检与跨JVM证据；全模块XML是145/0/0/4，141执行。Redis三例和HTTP纵切片一例跳过，私仓app仍不含9c14关键方法；本审核未重跑Maven，不新增fresh或exit0声明。旧recover标签分支未退役；checkpoint interruption不等于执行claim；包装器halt在原工具invoke之前，不写“双花实锤”。去掉伪造成功重放保留，生产门CF07/08及SCT06仍OPEN/FAIL。
+
+## 24. R36实施证据与剩余门（1028）
+
+测试依据79§11.14及《R36装配与恢复夹具修复报告》。S d432a2632五个新行为用例实际Spring后处理原银行Bean，并公开query执行intent_match→原calculator结果4；bank-common+intent clean40/0/0/0，Ext三组定向clean20/0/0/0。
+
+Process最终11用例（含端口抢占清理回归）：去test HOLD后生产入口许可拒绝、真实扫描过保留窗、两个原BankTools函数故障点及无许可真实重入负控。bankbody/真实许可腿的Redis只是自有随机实例；既有三Redis快照例仍按其局部效力使用。A1显式开启Redis及HTTP纵切片完整clean147/0/0/0，源码SHA前后相同，实际exit0。额外两条create-only证据腿逐JVMexit0/9/0/0/4，Redis SAVE/停/重启后许可EXECUTING→ABANDONED且原claim身份不变，累计body1/函数返回0或1，非手写0、非marker控制决策。
+
+这些修复测试失真、证明声明范围内既有生产许可行为，不引入新资金幂等或代签原生A2A整链。T01/T02本层PASS；T03..06按报告分层记录；T07/08银行body并发/存储故障、T09/11仍NOT_RUN；T10候选级源锁未完成。SCT06不签、正式85/2/6/1，R35十八门仍独立。实际脚本为test/observability/jiuwen_confirmation_permit_recovery.py，失败历史和真退出码见tmp/test/jiuwen-r36-repair-1028。
+
+
+R36独立复核后补记：端口抢占清理、优化模式校验及超时退出码均已RED→GREEN；清理只用owned进程句柄并核PID，证据脚本在-O下通过第二次扫描。最终A1 clean147/0/0/0、Python3例全绿，十个子JVM退出均保留。源码35ba7a3，详修复报告§5；不增加正式PASS或改变其余门。
