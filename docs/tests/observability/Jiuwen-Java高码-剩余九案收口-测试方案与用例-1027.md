@@ -368,7 +368,7 @@ JR04取证加强：根/叶Core SQLite committed KV行须在注入前与两次拒
 |---|---|
 | R36-SL01 | W/R/S/Core真实源根及clean状态、源/POM SHA与工具链；六角色来自当前profile，不拿legacy platform当backend源 |
 | R36-SL02 | 相关模块顺序clean install/package、实际exit与全XML统计，Redis/HTTP门显式启用；skip逐项列，不拼接成全仓全量 |
-| R36-SL03 | 六包各含唯一Core/app/ext/agentcore/A1且SHA对私仓一致，关键class对target；新增两依赖陈旧/缺失/重复负控必须先击穿旧检查 |
+| R36-SL03 | 六包含唯一Core/app/ext/agentcore，A1只在POM声明的四消费者中唯一且对私仓SHA一致，另两角色必须记录未声明，关键class对target；新增两依赖陈旧/缺失/重复负控必须先击穿旧检查 |
 | R36-SL04 | create-only真实复制、只读拒绝原地改写、既有目录不覆盖；原launcher verify-only通过，不激活窗口 |
 | R36-SL05 | 分角色锁backend真实artifact/原源子树、gateway/launcher/collector、UI实际src/config及dirty范围；无构建或未运行部分明确标注 |
 | R36-SL06 | 最终候选重新读回hash/ZIP/内嵌字节，前后源码守恒，旧release/keys/数据库不改；实际服务加载仍T11 |

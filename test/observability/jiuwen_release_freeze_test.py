@@ -13,6 +13,55 @@ spec.loader.exec_module(module)
 
 
 class ReleaseTest(unittest.TestCase):
+    A1_REFERENCE_ROLES = {'intent','balance','transfer','wealth-purchase'}
+    CHANGED_LIBRARIES = {'agentcore': ('agent-service-adapters-agentcore','0.1.3'),
+                         'business_result': ('business-result','0.1.2')}
+
+    def changed_library_fixture(self, kind):
+        artifact,version=self.CHANGED_LIBRARIES[kind]
+        if kind not in self.libs:
+            library=self.root/(kind+'.jar')
+            library.write_bytes((kind+'-controlled-library').encode())
+            self.libs[kind]=library
+            for role in module.ROLES:
+                if kind=='business_result' and role not in self.A1_REFERENCE_ROLES:continue
+                path=self.demo/(role+'-agent-runtime/target')/('bank-'+role+'-agent-runtime-0.1.2.jar')
+                with zipfile.ZipFile(path,'a') as jar:
+                    jar.writestr('BOOT-INF/lib/'+artifact+'-'+version+'.jar',library.read_bytes())
+        return artifact,version
+
+    def test_each_changed_dependency_is_compared_to_its_current_artifact(self):
+        for kind in self.CHANGED_LIBRARIES:
+            with self.subTest(kind=kind):
+                self.changed_library_fixture(kind)
+                original=self.libs[kind].read_bytes()
+                try:
+                    self.libs[kind].write_bytes(b'new source output missing from the SUT')
+                    with self.assertRaisesRegex(ValueError,'STALE_EMBEDDED_LIBRARY_'+kind):
+                        module.freeze(self.demo,self.root/('release-stale-'+kind),self.libs,{})
+                    self.assertFalse((self.root/('release-stale-'+kind)).exists())
+                finally:self.libs[kind].write_bytes(original)
+
+    def test_each_changed_dependency_requires_exactly_one_embedded_copy(self):
+        for kind in self.CHANGED_LIBRARIES:
+            artifact,version=self.changed_library_fixture(kind)
+            path=self.demo/'intent-agent-runtime/target/bank-intent-agent-runtime-0.1.2.jar'
+            original=path.read_bytes()
+            try:
+                for shape in ('missing','duplicate'):
+                    with self.subTest(kind=kind,shape=shape):
+                        import io
+                        with zipfile.ZipFile(io.BytesIO(original)) as src,zipfile.ZipFile(path,'w') as dest:
+                            for name in src.namelist():
+                                if name!='BOOT-INF/lib/'+artifact+'-'+version+'.jar':dest.writestr(name,src.read(name))
+                            if shape=='duplicate':
+                                for suffix in ('first','second'):
+                                    dest.writestr('BOOT-INF/lib/'+artifact+'-'+suffix+'.jar',self.libs[kind].read_bytes())
+                        with self.assertRaisesRegex(ValueError,'EMBEDDED_LIBRARY_CARDINALITY_'+kind):
+                            module.freeze(self.demo,self.root/('release-'+kind+'-'+shape),self.libs,{})
+                        self.assertFalse((self.root/('release-'+kind+'-'+shape)).exists())
+            finally:path.write_bytes(original)
+
     def setUp(self):
         self.owned = tempfile.TemporaryDirectory()
         self.addCleanup(self.owned.cleanup)
@@ -29,7 +78,25 @@ class ReleaseTest(unittest.TestCase):
             with zipfile.ZipFile(p / ("bank-" + role + "-agent-runtime-0.1.2.jar"), "w") as jar:
                 jar.writestr("role", role)
                 for kind, (artifact, version) in module.LIBRARIES.items():
+                    if kind=='business_result' and role not in self.A1_REFERENCE_ROLES:continue
                     jar.writestr("BOOT-INF/lib/" + artifact + "-" + version + ".jar", self.libs[kind].read_bytes())
+
+    def test_a1_is_required_only_by_the_four_declared_consumer_roles(self):
+        self.changed_library_fixture('business_result')
+        result=module.freeze(self.demo,self.root/'release-profile',self.libs,{})
+        for role in module.ROLES:
+            value=result['modules']['bank-'+role+'-agent-runtime']['embedded']['business_result']
+            if role in self.A1_REFERENCE_ROLES:self.assertEqual(module.digest(self.libs['business_result']),value)
+            else:self.assertIsNone(value)
+
+    def test_an_undeclared_a1_consumer_is_not_silently_accepted(self):
+        self.changed_library_fixture('business_result')
+        path=self.demo/'wealth-advisor-agent-runtime/target/bank-wealth-advisor-agent-runtime-0.1.2.jar'
+        with zipfile.ZipFile(path,'a') as jar:
+            jar.writestr('BOOT-INF/lib/business-result-0.1.2.jar',self.libs['business_result'].read_bytes())
+        with self.assertRaisesRegex(ValueError,'UNEXPECTED_BUSINESS_RESULT_ROLE'):
+            module.freeze(self.demo,self.root/'undeclared',self.libs,{})
+        self.assertFalse((self.root/'undeclared').exists())
 
     def test_six_independent_copies_and_a_launcher_compatible_manifest(self):
         result = module.freeze(self.demo, self.root / "release", self.libs, {"sourceVersion": "0.1.16"})
