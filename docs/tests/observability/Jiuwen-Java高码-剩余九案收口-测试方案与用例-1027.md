@@ -258,3 +258,12 @@ A04 完成：revert 4188af648（solution `c7d6c16b2`）+ 私仓 bank-demo-common
 ## 18. R34-B 第一腿：CF08 保 claim 待裁决语义（2026-10-28，W `68310fc`）
 
 按 §11.8「无证据时保claim待裁决」改造 CF08：崩溃后副作用已提交无 receipt 的歧义场景，resume 流程在续接前检测持久 committed 副作用行 → **不调 query、输出 CRASH_AMBIGUITY_HOLD（exit 5）**——零 body 重入、零伪造重放、interruption 保持 pending、outbox 仅原 WAITING 事实行（轮未完成）。src/test 的 BODY_REPLAY 重放分支整体移除（它伪造了生产不存在的成功回执）。Process 8/8、business-result 144/144。CF07 的执行许可恢复扫描与同 pending 联合恢复（Core/Redis/Task/capture 原轨）沿移交顺序后续批推进。
+
+
+## 19. R34-B 第二腿：CF07 双花窗口探针实证 + HOLD 语义统一（2026-10-28，W `f1f3446`）
+
+**探针实证**：crash-after-body（资金 body 进入、硬崩、零提交）后，普通 resume 确认轮**重入资金 body（bodyEnters=1）且 pending claim 被清除（pending=false）**——确定性双花窗口，非竞态。
+
+**修复**：无业务幂等/提交查询时 entered-but-not-committed 与 committed-but-unacked 从恢复侧不可区分、都禁止盲重试 → HOLD 判据统一到**持久 BODY_ENTER 行**（真实执行写下的歧义证据）：resume 确认轮在续接前检测即受控拒绝（exit 5 CRASH_AMBIGUITY_HOLD）——零重入、claim 保持 pending。旧 recover-phase 自定义 CLAIM_HELD 标签旁路读取退役（R34 批评项闭合）。Process 9/9、business-result 145/145。
+
+语义边界（诚实记录）：HOLD 的判据载体（持久计数行）仍是测试件写下的真实执行记录——生产组件级的执行许可归属（Core/adapter 层）须独立设计审批；本腿关闭的是「恢复语义正确性」门（不再重入/不再伪造），生产许可机制保留 OPEN。
