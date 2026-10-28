@@ -1148,3 +1148,12 @@ launcher 的 `IDS` 必须用 **A2A agent 名**（`intent-bank-router`/`transfer-
 更新位置（worktree `dd2bd9f`）：79 详设 §11.7（重签对照表）、测试方案 §15（N9-CF01..10 证据映射）、分包计划断点行、00 索引现行段。主仓 §二十一/§二十二为过程证据与重签记录。
 
 **新单列挂账**：恢复轮根 ReAct 最终应答 chunk 未达手机 UI（业务/结算/Replay 全对，观测面 SSE 转发缺口）。
+
+
+### §二十二补一：恢复轮应答挂账定性修正（2026-10-28 上午，worktree `99b9a38`）
+
+「恢复轮应答 chunk 未达手机 UI」经复现**重新定性**：
+
+- 复现腿（API 驱动、同链路：一步确认 ask → kill root+transfer → 持久化重启 → 「取消」）：根应答 **「您的转账已取消。」**、outbox `COMPLETED/AVAILABLE + CANCELLED/CANCELLED/CANCELLED` **SENT**——链路全绿；
+- 原取消腿 UI 实际收到 **CHUNK×1 / COMPLETE×1 / 674字**——不存在 SSE 转发缺口，只是该 674 字内容是「未匹配到可执行的银行业务或本地能力，请补充说明。」；
+- **定性**：qwen3.7-flash 对该次恢复上下文的**一次应答波动**（thinking 把「取消」误解为待路由新请求、忽略工具结果「好的，已为您取消转账」按 fallback 措辞拒答）。同链路在确认腿（Leg A「转账已成功执行…100元」）与复现取消腿均正确总结，非确定性缺陷，不作 runtime 缺陷单列；观测记录保留（sid `s98289fe1039f` vs 复现 `r33p-cancel-repro`）。
