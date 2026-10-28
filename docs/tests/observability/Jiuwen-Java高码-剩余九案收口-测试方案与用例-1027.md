@@ -248,3 +248,8 @@ Runtime9c14da03在57eccdcb基线上按§17/R34报告的A组施工：A01的Sender
 最终clean共900项，896实际执行、0F/0E、4skip、exit0；RootSettlementReceiptWaitTest31/0/0/0，四skip均为JDK虚拟线程能力假设。包含真实Redis签名恢复/既有CAS回归；没有把历史失败898/4F或中间target116成功代最终全量。细节和源锁见《R34续接准入与回调围栏修复报告》及其精选JSON。
 
 A04、B/C真实副作用/同pending联合恢复/固定候选原UI准出保留NOT_RUN或OPEN，SCT06不签；正式94原行85/2/6/1。R35-E/M/C/A共18门沿§18独立维护，本批没有R35生产实施或正式翻账。
+
+
+## 17. R34-A04：撤回 4188 显式接线 + 组合根对照（2026-10-28）
+
+A04 完成：revert 4188af648（solution `c7d6c16b2`）+ 私仓 bank-demo-common 刷新 + 组合根对照测试 `IntentAgentCompositionRootProfileTest` 3/3 绿（LEGACY 默认 / 工具初始化不变 / properties 无开关字段）；Ext 装饰路径语义由既有 `ExtObservationAssemblyTest` 10/10 + `ObservationProfileBindingTest` 6/6 复证。详 79 §11.12。
