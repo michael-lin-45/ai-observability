@@ -203,3 +203,24 @@ T08真实Redis/SQLite七例通过（冻结前、append前、提交后丢ACK、re
 ## 15. R33 第四批：SCT-06 重签（2026-10-28）
 
 §14 所列 W01..08 补证全部完成，§3 的 N9-CF01..CF10 逐案判定 PASS（对照表见 79 详设 §11.7）。**SCT-06 签 PASS，正式账本 94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP**；SCT-05 仍 FAIL 单挂（真实拒办来源缺）。N9-CF01..10 本批证据映射：CF01=W08 ok2+持久化确认腿、CF02=受控 clock（组件+进程）、CF03 前半=W02/受控 clock、CF03 后半+CF04=Task3 六用例、CF05/06=Redis 协同腿、CF07/08=真实故障门（86553d5）、CF09=W03/W04/W04b+13369085、CF10=持久化部署原 UI 双腿+原 Replay（§二十一）+Redis 重启腿。挂账定性修正：取消恢复轮 UI 显示「未匹配到可执行」经复现定性为**模型应答波动**（同链路 API 复现腿全绿：应答「您的转账已取消。」+ outbox CANCELLED SENT；该轮 UI 实收 CHUNK×1/674字，非转发缺口），不作 runtime 缺陷单列。
+
+
+## 16. R33 第五批：EVT-10 五轮 span oracle 全绿；EVT-12 记录 BLOCKED（2026-10-28）
+
+### EVT-10（N9-ME-02 的 span 侧）：五轮原生 oracle PASS
+
+R33 持久化窗口（release-r33 六包 + redis checkpointer）上五次有效原生请求，投前基线 spans=426，逐轮增量与结构 oracle 全过（证据 `tmp/test/jiuwen-cancel-closure-1026/evt10-five-rounds/evt10-five-rounds.json`）：
+
+| 轮 | 输入 | 增量 | 结构 |
+| --- | --- | --- | --- |
+| R1 普通对话 | 你好 | +4 | 单阶段路由 chain，无派发 |
+| R2 查余额 | 查余额 | +12 | 根两阶段（路由 chain + 总结 chain）+ dispatch + 叶 chain（llm/tool/llm） |
+| R3 转账 ask | 转100元给赵六 | +4 | 派发后 INPUT_REQUIRED 中止（无总结阶段） |
+| R4 理财 | 稳健理财 | +12 | 同 R2 两阶段 |
+| R5 再查余额 | 再看余额 | +12 | 幂等结构 |
+
+逐轮断言（每 trace）：**无时间重叠的同边界同名 span**（adapter 同边界新增=0——根路由 chain 的「派发前路由/派发后总结」两段为时间串行的合法阶段，oracle 以 start_time 区间重叠判定真重复）；llm span 全部挂 chain 父（ReAct 每迭代一个为原生形状）；SERVER 入口每服务恰一；`sub_agent.dispatch`/`tool.a2a_delegate` 恰一。LLM/Tool 由唯一原生 owner（tracerotel）产出成立。
+
+### EVT-12（N9-ME-03）：BLOCKED——meter OTLP 导出链路未实现
+
+实测 `metric_fact`/`metrics_agg` 全空（本窗口库）；全闭包源码（core+solution+runtime）**无 SdkMeterProvider/PeriodicMetricReader**——六 agent 只建 TracerProvider，meter rail（`OtelNativeExecutionMeter`，RUN-005 桶）无 Meter 可注入，`exporting()` 如实报关。**解除条件**：适配层新增 MeterProvider + PeriodicMetricReader + OTLP metrics exporter 装配（六包重建 + W08/持久化影响回归），然后才能做「同调用仅一 owner 入 metric_fact」对账。诚实缺数语义当前成立（缺数不静默 0），对账批在解除后执行。SCT-03 的 TOOL 子 span 唯一性与耗时独立已由 EVT-10 oracle 覆盖，其计数目录子门仍挂 G-M01。
