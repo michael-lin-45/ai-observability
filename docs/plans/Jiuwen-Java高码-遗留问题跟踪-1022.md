@@ -1177,3 +1177,28 @@ R33 持久化窗口上五次有效原生请求（普通对话/查余额/转账 a
 实测 `metric_fact`/`metrics_agg` 全空；全闭包源码无 `SdkMeterProvider/PeriodicMetricReader`——六 agent 只建 TracerProvider，meter rail（`OtelNativeExecutionMeter`，RUN-005 桶）无 Meter 可注入，`exporting()` 如实报关。**解除条件**：适配层新增 MeterProvider + PeriodicMetricReader + OTLP metrics exporter（六包重建 + W08/持久化影响回归），再做「同调用仅一 owner 入 metric_fact」对账。诚实缺数语义当前成立。
 
 SCT-03 的 TOOL 子 span 唯一性与耗时独立已由 EVT-10 oracle 覆盖；计数目录子门仍挂 G-M01（待批准）。NOT_RUN 六案剩 EVT-12（BLOCKED 如上）、SCT-03（G-M01）、SCT-14（M4 批）、FE-11、CAR-11。
+
+
+## 二十四、两个单列挂账闭环（2026-10-28 上午，runtime `57eccdcb`）
+
+R32 遗留的两个 OPEN 单列项本轮闭合：
+
+### 1) 首次 shadow 创建原子性（CLOSED）
+
+缺口实证：`persistShadow` 首次创建走 get→save（TOCTOU），双实例并发首次创建同一 parentTaskId 的 shadow 时后写覆盖先写（compareAndSet 需要 expected 快照，覆盖不了 absent 场景）。修复：
+
+- `ConditionalTaskStore` 新增 `compareAndSetNew(replacement)`（不存在才原子创建）；
+- `RedisTaskStore`：单条 Lua `EXISTS→SETEX`（带 TTL）实现；`WriteThrottlingTaskStore` 委托实现；
+- coordinator 首次创建分支走 CAS-new，败者 `REMOTE_BATCH_SHADOW_FENCED` 受控拒绝，不采纳/不覆盖胜者基线；非 Conditional store 走 synchronized get+save 兜底。
+
+确定性回归 `RootSettlementFirstCreateTest`：双 coordinator 经共享 conditional store 并发首建——恰一胜出、败者 FENCED、store 内 shadow 携带胜者 batchId、胜者 shadowVersion 与存储一致。结算族回归（Coordinator/ShadownRace/Persistence/ReceiptWait/WriteThrottling）零失败。
+
+### 2) 历史 ACK/500 同 ID 复投（CLOSED，backend 幂等实测）
+
+root-outbox 现存 14 条 DEAD（历史 HTTP500 / INVALID_INGEST_ACK）。同 ID 逐条重 POST `/api/v1/sessions/events`：
+
+- 6 条返回 `SESSION_EVENT_DUPLICATE`（backend 早已收下——INVALID_INGEST_ACK 场景的镜像：backend 已入、outbox 未见 ACK）；
+- 1 条（r33tool-ok1 seq1——R32 时代 schema-1.1 被旧 backend 拒绝的那轮）**首投 `SESSION_EVENT_ACCEPTED`**（HTTP500 事件复投成功）；同 ID 再投 → `SESSION_EVENT_DUPLICATE`；
+- 同 (producer, eventId) 复投回执稳定一致、inbox/fact 不双计（`existsByProducerAndEventId` → `duplicate()`，同序列异内容 CONFLICT）。
+
+幂等语义由 backend `SessionEventIngestService` 既有实现保证，本轮以历史 DEAD 事件实测闭环。outbox 侧 14 条 DEAD 的自动重投属部署运维动作（重投 API 可用），不构成本挂账的剩余缺口。
