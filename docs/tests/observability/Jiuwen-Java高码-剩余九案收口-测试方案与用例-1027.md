@@ -327,3 +327,7 @@ MF01..07均P层PASS，逐支原始case和断言见《R36银行body并发与存�
 | R36-JR04 | 失败能力与隔离 | 无持久checkpoint/丢失原Task/错误响应不得PASS；不同独立场景不可共享已决种子或counter准入；超时与解析错误显式失败 |
 
 以上初始NOT_RUN，不增加正式94分母。真实HTTP/生产工厂与原rails属于机械联合层；模型/matcher可控、独立候选与原UI仍T11。若实际映射暴露保护缺口则先补生产设计再修，不能将未证路径直接写PASS。
+
+### 26.1 JR02 RED后的capture修复目标（1028）
+
+真实target7：body1、AVAILABLE但operationId换号，JR02为RED，未签。新增Runtime入口定向门：同agent/session/Task且pending tool匹配时部署factory.restore；错agent/session/Task/tool与无pending分别核，客户端伪snapshot不得用，已有capture优先，工厂拒绝不create替代。新增A1门：原确认轨真实中断才写私有carrier，快照无profile/nanos/已决伪成功；已决后清理/失效，不制造运行取消。两模块目标先RED，随后完整联合HTTP确认/取消与相关fresh，实际body和身份均核；组件通过不能替代JR02/03。
