@@ -1130,3 +1130,21 @@ launcher 的 `IDS` 必须用 **A2A agent 名**（`intent-bank-router`/`transfer-
 4. ✅ W08 精确 Tool/Trace/Replay 影响回归（§十八）
 
 **四步齐备，SCT-06 可逐案重签、账本 94 待复算。** 新挂账：恢复轮应答 chunk 的 UI 转发缺口（本节 3）。
+
+
+## 二十二、SCT-06 重签与账本复算（2026-10-28 上午，worktree `dd2bd9f`）
+
+审核四步补证齐备，79 详设 §11.6 准出逐项闭合（对照表见 worktree 79 详设新增 §11.7），**SCT-06 逐案重签 PASS**：
+
+| 审核四步 | 证据 | 状态 |
+| --- | --- | --- |
+| 1. 622 围栏修复 + 确定性回归 | runtime `13369085`（同源重读+同代次校验，三态受控拒绝）+ `RootSettlementReceiptWaitTest` 7 用例 | ✅ |
+| 2. 真实恢复夹具 | CF02 受控 clock、CF07 歧义保 claim、CF08 marker 幂等重放（`86553d5`）、CF05/06 Redis 协同腿（`a824c29`） | ✅ |
+| 3. 持久化部署原 UI 重启恢复 | §二十一：redis checkpointer 单开关、确认腿全绿、取消腿 CANCELLED 投影 SENT、原 Replay 双会话 200 + **Redis 重启腿**（BGSAVE→kill→RDB 重启→60 键恢复+agent blobs 存活+窗口健康） | ✅ |
+| 4. 新 Runtime 影响回归 | §十八 W08：三腿 oracle PASS + delivery=SENT + Replay | ✅ |
+
+**正式账本复算：94 = 86 PASS / 1 FAIL / 6 NOT_RUN / 1 SKIP**（SCT-06 出列转 PASS；余 SCT-05 FAIL 单挂——真实拒办来源缺，独立门不以本批代签；NOT_RUN = EVT-10/12、SCT-03/14、FE-11、CAR-11；SKIP = SCT-07）。本次 86 与历史 Task3 撤签的 86 数字相同但证据集不同——本轮含 13369085 围栏修复、全部真实故障门、持久化部署原 UI 双腿与影响回归，00 索引已注明区别。
+
+更新位置（worktree `dd2bd9f`）：79 详设 §11.7（重签对照表）、测试方案 §15（N9-CF01..10 证据映射）、分包计划断点行、00 索引现行段。主仓 §二十一/§二十二为过程证据与重签记录。
+
+**新单列挂账**：恢复轮根 ReAct 最终应答 chunk 未达手机 UI（业务/结算/Replay 全对，观测面 SSE 转发缺口）。
