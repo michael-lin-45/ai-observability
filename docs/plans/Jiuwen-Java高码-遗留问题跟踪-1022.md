@@ -1,5 +1,37 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+## 2026-10-28 现行遗留总表与额度停工断点
+
+本节覆盖下方旧阶段“当前”字样，仅更新Java专项，不改其他项目。权威为00索引、79§11.8–11.11、R34/R35专项与本批报告；原过程保留。**正式94逐行复算85 PASS/2 FAIL/6 NOT_RUN/1 SKIP**，SCT04旧R32 PASS维持，SCT06不重签。
+
+Runtime独立子条目已收官：**9c14da03**，receipt-only完整准入、等待后父Task、capture预取回执竞争、写前CAS及旧/未验证等待回调防重开均有RED/GREEN。最终app clean900总数、896执行、0F/0E、4skip、exit0；核心31/0/0/0。4skip是JDK虚拟线程能力项。未install/重打六包/换运行jar/写业务库；源码通过不等于新候选原生签收。
+
+| 标识 | 当前状态 | 剩余与解除条件 |
+|---|---|---|
+| R34-A01/A02/A03 Runtime子门 | 本子条目源码与组件PASS | 真实银行body/副作用一次仍要A1/原轨联合验证；父Task两键原子性未新增，不能由组件结果推全部恢复通过 |
+| R34-A04 | OPEN，下一优先项 | 活跃Solution4188的upstream getter/显式默认true接线独立对照；沿adapter、Ext同实例与原意图初始化、显式关闭/hosted/AND门验证，不再补上游getter凑构建 |
+| SCT06与R34-B/C | FAIL/OPEN | 生产执行许可、body进入未提交/已提交未ACK、同pending停应用与Redis、真实capture及原身份、原UI确认/取消与原Trace/Replay；缺幂等查询时保claim待裁决，不造成功回执 |
+| SCT05/G-R01 | FAIL，来源局部门 | 真实拒办/分类来源与正式方案裁决；不自造规则或码，不挡独立开发 |
+| EVT10/R35-E | NOT_RUN | 旧44条时间起点全0，先严格oracle、可信trace、源owner/重复负控再五轮，原局部PASS作废 |
+| EVT12/R35-M | NOT_RUN，生产实现OPEN | 默认关/诚实缺源、唯一Meter/provider/rail、真实OTLP/Fact/Query/UI、单位桶与生命周期；不是等外部批准才可做的全局BLOCKED |
+| SCT03/G-M01 | NOT_RUN，目录局部门 | AGT018/019已占，候选编号与80重号先返工；双scope不能findFirst冒充合计唯一owner，批准前缺源真实呈现 |
+| SCT14、FE11 | NOT_RUN | 可信卡片binding/点击漏斗、同数据双栈各按原门；THINK为已签SCT08，不混号 |
+| CAR11 | NOT_RUN | 私有stage完整升级目录、扫描、差分及回退；不人为造差分、不中途修改只读upstream |
+| R57首次创建CAS/R35-C | 实现已入库，准出OPEN | 保留57eccdcb；强制双空读、真实Redis独立客户端/TTL/索引/故障、旧实现兼容与新候选证据 |
+| 旧两500/INVALID_ACK与R35-A | OPEN | 原ID/内容/库尚未闭；R35快照14DEAD全UNSUPPORTED_SCHEMA，不能代原两500；受控requeue、真实worker精确ACK/SENT与receiver幂等分别验，禁止手改SENT |
+| 恢复回复/模型波动定性 | OPEN | 先对齐同request/turn/trace/DOM；取消seq2与fallback seq3不同turn，一次新sid绿不能关原问题 |
+| SCT07 | SKIP | 保留原条件，不转PASS |
+| F终局 | NOT_RUN | 固定候选、分角色源锁/真实PID/backend库/UI来源、最终独立审核及启停回退齐后再签 |
+
+新增三批R35已先审核并提交W28f63d3，E5/M5/C4/A4共18门仍NOT_RUN；上表不增加94分母。详《新增三批专项审核与修复计划-R35》；本次只收R34 Runtime条目，不再写“附加挂账全部清零”。
+
+**用户明确要求本条目后停工。** 已更新进度/设计/测试/计划并给[接力提示词](Jiuwen-Java高码-R34收官与AGENT移交提示词-1028.md)。下一AGENT先A04，再真实A1/B/C；R35按独立队列推进。旧运行release不含已安装9c14；不要用旧原生窗口签本次源码。交接TCP快照为14/14监听，只是TCP，不是readiness/制品身份；按提示词先重核PID/来源，不为额度停工清原服务或数据。
+
+---
+
+下方为历史阶段记录，旧“当前/已闭”由本节及00索引补正。
+
+
 **十二轮复审现行见§十二：取消/活动恢复不得预签，M2-R1修复二落点未成立；M4主链有效，正式82/4/7/1不变。**
 
 **1026交接当前：原16项闭5、余11；94=82/4/7/1，EVT06由未跑转原生FAIL。七个收口包、最新源码/制品差异和银行停态，以1026接力计划/测试件为准；原§11阶段记录不覆盖该断点。**
