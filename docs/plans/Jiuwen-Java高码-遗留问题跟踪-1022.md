@@ -579,3 +579,17 @@ R36独立复核后补记：端口抢占清理、优化模式校验及超时退�
 | T11/SCT06 | 未签/FAIL | 固定不可变候选原UI/query/stream/精确Tool/Trace/Replay后逐案判 |
 
 一次独立复核三项已先RED后GREEN，作者返工不冒称二审；曾并发Runtime install与A1测试触发类截断，失败轮保留、最终改顺序clean后再HTTP两腿。共享服务未换、自有进程均按句柄回收。R35十八门不借本层结论清零；目录/拒办源/卡片/升级/F保持原分账。
+
+## JR04原根Task载荷丢失HTTP补证收官（1029）
+
+本节取代上一T09表的“删除原Task后HTTP故障NOT_RUN”这一项，仅针对原root SDK Task载荷丢失。设计c8a6752、测试5f6963d；《JR04根Task丢失HTTP负控报告》及精选summary为本子门现行证据。生产Runtime3ff852bc/Solution d432a2632未改，实际六SUT/共享服务未换。
+
+| 项 | 实际状态 | 边界/下一动作 |
+|---|---|---|
+| JR04-RT01 root载荷丢失 | 本机制PASS | DEL1/EXISTS0、同pending持久重启、两次原TaskId精确-32001；不重建Task、body0、WAITING/影子/叶pending保持 |
+| Core保留证据 | 已补 | 根/叶各2行已提交KV非空、前后摘要一致，不只验文件存在 |
+| 新脚本回归 | PASS | 优化模式oracle14/14；正常确认/取消及Task-loss三HTTP腿全绿；182项SHA不变 |
+| leaf Task或全Redis丢失 | 本批未覆盖 | 不借root载荷丢失测试扩大判定 |
+| T10/T11及原生资金许可 | OPEN | 固定候选角色锁/必要fresh和原UI/Tool/Trace/Replay仍独立，不从root预约推资金许可 |
+
+本批只有测试/文档改动，无生产缺陷或补丁；不把缺oracle实现的RED叫产品RED，不把上批clean叫本批新全量。正式85/2/6/1，SCT06 FAIL、SCT04原R32 PASS保持，R35十八门及其它正式未决项不变。

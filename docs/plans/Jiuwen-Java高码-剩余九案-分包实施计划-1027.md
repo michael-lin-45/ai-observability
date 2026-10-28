@@ -790,3 +790,9 @@ Runtime3ff852bc、W81f56b1修复Core私有pending capture恢复；最终真实HT
 ### JR04-RT01下一独立条目（1029）
 
 先按79§11.16.3/测试§26.3冻结根Task载荷丢失HTTP负控：仅扩展Python runner/oracle，先负控判据RED/GREEN，再真实等待与持久重启，精确TASK_NOT_FOUND、body0、原等待/叶/影子保持、不补建Task。原Java及依赖不动，不为已正确行为加保险补丁。通过后回写本子门与遗留状态，再继续T10/T11；不是正式94增签。
+
+### JR04-RT01收官后的实施断点（1029）
+
+原根Task载荷丢失HTTP门已由5f6963d测试补齐，现本机制PASS；两次精确-32001、body0、Core已提交行及原影子/等待/叶pending不变。同脚本正常确认/取消回归通过，oracle14/14；没有生产修改或新clean。详79§11.16.4、测试§26.4及专项报告。不能继续把原root故障写NOT_RUN，也不能据此称leaf/整库丢失已测。
+
+接手进入T10：核实际源根/私仓/候选内嵌依赖和运行角色，固定新候选后必要fresh及明列skip；生产资金许可覆盖仍单列，T11原手机UI/query/stream/精确Tool成功反向与失败、原Trace/Replay后逐案判。R35十八门及目录/拒办源/卡片/升级/F独立队列不变，正式85/2/6/1与SCT06 FAIL保持。

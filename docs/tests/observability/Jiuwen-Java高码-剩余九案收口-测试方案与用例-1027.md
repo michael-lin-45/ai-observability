@@ -351,3 +351,13 @@ MF01..07均P层PASS，逐支原始case和断言见《R36银行body并发与存�
 JR04-RT01：真实等待→停根/叶→精确DEL原根Task载荷1且不存在→SAVE/重启Redis和JVM→同sid/TaskId确认，精确JSON-RPC -32001且无result；二次同请求同样拒绝。原shadow/叶Task/Core状态保持，原根WAITING事件不被覆盖、不追加完成，实际资金body0且无恢复capture/决策。错误码严格整数（bool/字符串拒绝）、缺原证据、额外事件、假完成、发生body、错误响应以及故障未真正命中都失败；runner及各child实际exit单列。只证明根Task载荷丢失的机制门，不代leaf丢失/部署UI。
 
 先跑新增oracle反例RED再实现判据，之后create-only目录真实HTTP执行；源码/classes/依赖前后SHA一致。此处不改Java/生产代码，已clean的固定classes可用于开发机制测试，必须明确不是一次新的clean或正式候选签收。T10/T11继续另门，正式94不变。
+
+JR04取证加强：根/叶Core SQLite committed KV行须在注入前与两次拒绝后摘要一致，缺库/空行不能通过；新增判据反例从缺实现RED到14/14。最终同一脚本另跑正常确认/取消两腿及root Task-loss腿，均锁源码/classes/依赖，避免只证新增分支而回归旧分支。
+
+### 26.4 JR04-RT01实测回写（1029）
+
+原根Task丢失HTTP子门本机制PASS，详专项报告与精选summary。真实等待→停根/叶→DEL原根载荷1/EXISTS0→SAVE/同RDB重启→原sid/TaskId两次确认，均精确-32001且无成功result；原Task仍不存在，shadow/叶pending/原WAITING未变，根/叶Core各2行非空已提交KV摘要不变，body/返回/恢复capture/决策均0。
+
+最终Python优化模式oracle14/14，正常确认及取消两腿runner exit0，增强Task-loss runner exit0；各服务真实ready/exit与182项SHA已核。两轮oracle设施缺实现RED保留（13/2E及14/1E），不作生产RED；第一次HTTP探针不含Core行摘要，保留但不替代最终151.652秒增强腿。没有新Maven clean或生产变更，不用上批150/210冒充本批新全量；上批独立复核也不代本扩展独立批准。
+
+该NOT_RUN仅就原root载荷丢失子门关闭，leaf Task/全Redis丢失未测；固定候选原生门、资金许可与正式94不变。复跑用原runner增加--case confirm及--missing-root-task；证据目录create-only，Java/依赖运行期间不变。
