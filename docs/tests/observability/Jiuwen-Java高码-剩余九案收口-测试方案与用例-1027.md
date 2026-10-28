@@ -310,3 +310,9 @@ R36独立复核后补记：端口抢占清理、优化模式校验及超时退�
 | R36-MF07 | 存储故障前后的负控与重复扫描 | 未注入合法支可达body；拒绝不是fixture parse/超时；已保留状态二次扫描不变 |
 
 MF01/03..06通过不代原生A2A整链或真实银行提交，DEMO body返回字段不作外部交易事实。相应默认完整A1 clean须显式开Redis/HTTP，退出码/skip单列；源hash前后相同。
+
+### 25.1 实测回写（1028）
+
+MF01..07均P层PASS，逐支原始case和断言见《R36银行body并发与存储故障验证报告》§2；不是正式94或SCT06准出。A1 clean147/0/0/0、21 suites、源码前后SHA同，最终矩阵7/7及11个oracle负控、旧oracle3例各exit0，结果不跨模块合并。实际子JVM退出/Redis重启/依赖字节锁在精选summary。
+
+新增判据：claim/continuation均须存在，owner/token/batchId/continuationId非空、attempt为正整数且内部一致；EXECUTING/ABANDONED须executionId。ACK丢失必须比较写前与写后身份，不能以已换身份的after当全部恢复基准。两项独立复核问题的反例先RED（exit1），返工后11/11；无生产变更。原生许可映射、同pending确认/取消联合恢复及固定候选原UI仍NOT_RUN，不用七个子门绿替代。

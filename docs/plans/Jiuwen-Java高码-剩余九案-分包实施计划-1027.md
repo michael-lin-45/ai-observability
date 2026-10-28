@@ -770,3 +770,9 @@ R36独立复核后补记：端口抢占清理、优化模式校验及超时退�
 先按79§11.15和测试§25冻结7个MF用例，再改夹具并执行。复用R36真实许可/原工具函数，将屏障和CAS故障放在test RedisTaskStore边界；两个独立JVM共享同pending，状态读写为真实Redis。真实下线只能停自己持有的Process，禁止按端口SHUTDOWN未知进程。
 
 执行顺序：MF01双owner → MF03/04写前失败 → MF05写后ACK丢失 → MF06真实断连 → MF02/MF07隔离及负控 → 默认clean全量/证据/一次独立复核。已有行为GREEN就不写生产补丁；若证实生产缺口才目标RED→修复。原生T09/T11、候选六包和正式回写仍后续独立。
+
+### R36 T07/T08本P层施工收官后的断点（1028）
+
+设计3c45e4d对应MF七门已跑绿；最终A1 clean147/0/0/0，矩阵7/7，oracle11及旧oracle3各exit0。独立复核两Important已目标RED→GREEN；生产无新增补丁，实际运行六包未换。详本批银行body并发与存储故障报告。
+
+下一步T09先量清真实部署资金body前的许可归属，保持原capture工厂/原确认轨/同pending，确认/取消联合Core/Task/capture并停应用及Redis后继续。发现原生保护缺口则先设计生产owner及模糊执行裁决，禁止test counter代准入。随后T10候选角色锁/fresh、T11一次原UI/query/stream/精确Tool/Trace/Replay。此处仅P层T07/T08已验证，不把原生映射写CLOSED；正式85/2/6/1及R35独立队列不变。
