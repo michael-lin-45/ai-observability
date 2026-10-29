@@ -630,3 +630,5 @@ profile9/控制32/后补原生oracle3全exit0，两个严格性目标9例2F→9/
 ### 38.1 HO1030-RB实跑收官（1030）
 
 HO1030-RB完成：新→旧→新全程真实exit与新owner控制回执；旧/新窗各就绪（端口+六A2A agent card+intent根transfer发现行，发现证据取框架run.log与stdout双通道）；guard参数（transfer enabled=true+system-key、其余五角色显式false）、Redis 16382 AOF always、原pending/许可/两WAITING字节级守恒；旧窗负控（旧Redis无新pending键、旧outbox 0行、无money旗标、SUT jar均在旧release）。旧冻结launcher源锁偏差（SOURCE_COMMIT_MISMATCH_runtime与STALE_RUNTIME_SUT）按满足不绕过原则于演练期内临时切换、P6b还原并有finally兜底；attempt1-3失败原件保留，attempt4全绿。资金输入0，D1整体转CLOSED；D2/SCT06仍OPEN/FAIL，94不变。证据=evidence/r36-money-deploy-1029/rollback-first-4/summary.json；详《Jiuwen-Java高码-HO1030-RB受控回退演练报告-1030》。
+
+HO1030-BODY用例同步（1030）：接入点选型已按79§11.28.2冻结（组合根LocalFunction装饰+观察Map+StackWalker体内断言+独立原子计数；执行器ctx身份/同线程两项待证）。HO1030-BODY的目标测试须先RED：真实组合根构造（真rails+真工厂+装饰后工具）、五条负控（_skip_tool与settled重放不计数、caller侧计数不冒body、体外StackWalker断言抛出、记录源故障业务不变、观察不改原身份）；生产改动在目标测试通过且新fresh/新候选就绪前禁止实施。
