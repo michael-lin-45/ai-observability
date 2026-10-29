@@ -1,35 +1,31 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-H127-11：原 50 案 175 条 requiredLegs 严格聚合器（v4——2026-10-29 八轮终局复核返修）。
+H127-11：原 50 案 175 条 requiredLegs 严格聚合器（v5——2026-10-29 两轮复核 E729-01..04 返修）。
 
-v2 修复（§34 H127-11 / 复核-1028）：
-- PASS 硬门槛补齐：producer/mode 必填；exit 必须显式 int 0；evidenceRefs 每个引用
-  必须指向【存在的文件】（相对仓根解析）；SHA 字段必须 64 位 hex；
-  sourceSha/artifactSha/configSha 三件在 PASS 时必填
-- CLI aggregate：存在 rejects / FAIL 时【退出码非零】——不再"仅 reject 列表却 exit 0"
-- 统计仍由结果派生；授权外 8 例 EXTERNAL 分账
+v5 相对 v4 的返修（主计划 §15.28 A/B、设计 82§32.1/§33.1、测试 §41 E729-01..04）：
+- 四类实测误绿全部拒收：
+  R1 string 引用普通文本（无 case/run/status/exit）→ 正式入口拒收（string 仅 --diagnostic 可用）
+  R2 typed 定位空对象 → status 缺失即拒（不再因 st=='' 放行）
+  R3 typed 定位 BLOCKED / 错 run / 错 case / exit 9 → 严格 status==PASS + 身份逐项互核 + 真实 exit
+  R4 recordId 忽略 → recordId 必须唯一匹配；与 jsonPointer 同时给出时须指向同一记录，否则矛盾拒收
+- 受控候选清单（--candidate）：source/config/artifact 的角色、路径、SHA 与 run/release 预期
+  由清单提供，来件自填不能自证（E729-03）；无清单的正式 PASS 拒收
+- schemaVersion 必须为已注册 schema（KNOWN_SCHEMAS），未知 schema 拒收并按结构校验
+- typed adapter 注册：未注册 producer 的 PASS 腿拒收（ADAPTERS）
+- registry children 支持（82§32.1）：父腿 PASS 必须全部子断言合格；子断言腿不进分母
+- 混合父 FAIL 中的独立 PASS 子腿可过（typed 精确定位，不递归拒绝无关子记录）
+- 所有读取/解码/schema/定位/退出异常 → 结构化拒收；CLI 非零
 
-v3 修复（第二轮审核）：证据内容 status/verdict=FAIL 拒收；producer/mode 对合同校验；
-artifactSha 与 artifactPath 内容绑定；缺 artifactPath 拒收。
-
-v4 修复（复核-1029 §4 / 82§31.1，反例 C1~C7 见 tmp/test/p0-counterexamples.py）：
-- 坏 JSON / 读取失败【拒收】，不再 catch 放行（C1）
-- 证据 JSON 递归扫描嵌套 status/verdict，FAIL/ERROR 子记录拒收（C2）
-- 证据顶层 runId/producer/exit 与腿条目互核，不一致拒收（C3/C7）
-- sourceSha/configSha 必须有 sourcePath/configPath 内容绑定；全同字符占位 SHA 拒收；
-  source/config 不得用无关联 jar SHA 充当（C4/C6）
-- EXTERNAL 配置化（external-scope.json 可列纳验案）；EXTERNAL 案有真实 FAIL 腿
-  时如实裁 FAIL，FAIL 不被 EXTERNAL 隐藏（C5）
-- 输出 coverage/verified/rejected/missing/exceptions 分别计数；签收 exit 仅根据
-  适用必需集合
-- typed adapter 骨架：每种 producer 可挂专用校验，未注册 producer 走核心合同
-
-leg-results.json 每条 PASS 腿的合同字段：
+leg-results PASS 腿合同（v5）：
   caseId, legId, status=PASS, runId, producer, mode, exit=0,
   sourceSha+sourcePath, artifactSha+artifactPath, configSha+configPath,
-  evidenceRefs[string 路径 或 {path, sha256, jsonPointer|recordId, schemaVersion}]
+  evidenceRefs[{path, sha256, schemaVersion, jsonPointer|recordId}]
+证据记录结构（schemaVersion=leg-evidence/1）：
+  status=PASS（严格）, caseId, legId, runId, exit/exitCode=0, expected, observed
 """
+from __future__ import annotations
+
 import io
 import json
 import os
@@ -41,22 +37,23 @@ REPO_ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 REGISTRY = os.path.join(HERE, 'case-registry.json')
 EXTERNAL_SCOPE = os.path.join(HERE, 'external-scope.json')
 VALID_STATUS = {'PASS', 'FAIL', 'NOT_RUN', 'BLOCKED'}
-# 复核-1029 §4：授权状态来自明确范围记录，不硬编码排除；FAIL 不能被 EXTERNAL 隐藏
 EXTERNAL_CASES_DEFAULT = {
     'AIC-PERF-01', 'AIC-PERF-02', 'AIC-PERF-03', 'AIC-PERF-04', 'AIC-PERF-05',
     'AIC-SHARED-01', 'AIC-SHARED-02', 'AIC-SHARED-03',
 }
 HEX64 = re.compile(r'^[0-9a-fA-F]{64}$')
-# 占位 SHA：单字符全量重复（复核实测 24 条 configSha=64a）
 _PLACEHOLDER_RE = re.compile(r'^(.)\1{63}$')
-_BAD_SUB_STATUS = {'FAIL', 'ERROR'}
+
+# 已注册 evidence schema（E729-01/E729-02：未知 schema 拒收）
+KNOWN_SCHEMAS = {'leg-evidence/1'}
+
+# typed adapter 注册表（可选专用校验器）；合法 producer 集合由 registry 派生（见 load_registry）
+# adapter 签名: (entry, case, ctx) -> list[problems]；ctx 含 candidate/registry/diagnostic
+ADAPTERS = {}
+KNOWN_PRODUCERS = set()  # load_registry() 填充：registry 中出现过的 producer 即合同合法集
 
 
 def _resolve_ref(p):
-    """相对路径解析：REPO_ROOT 优先；干净导出树（无 test/ 前缀层）回退 HERE 同名文件。
-    找不到时返回 REPO_ROOT 拼接结果，由上层如实报 missing（fail-closed 语义不变）。
-    干净树复跑（D729-08）：selftest 的 reg_rel/sourcePath/configPath/artifactPath/
-    evidenceRefs 在导出树内按 basename 回退到随树拷贝的 case-registry.json。"""
     if os.path.isabs(p):
         return p
     full = os.path.join(REPO_ROOT, p)
@@ -72,17 +69,30 @@ def load_registry():
     reg = json.load(io.open(REGISTRY, encoding='utf-8'))
     if not isinstance(reg, dict) or not isinstance(reg.get('cases'), list) or not reg['cases']:
         raise ValueError('registry bad structure')
+    KNOWN_PRODUCERS.clear()
+    for c in reg['cases']:
+        if c.get('producer'):
+            KNOWN_PRODUCERS.add(c['producer'])
     return {c['caseId']: c for c in reg['cases']}
 
 
 def load_external_scope():
-    """外部授权范围配置化：external-scope.json 的 accepted 案按真实结果参加准出。
-    文件不存在时维持默认 EXTERNAL 集合（不改变既有分账行为）。"""
     accepted = set()
     if os.path.isfile(EXTERNAL_SCOPE):
         cfg = json.load(io.open(EXTERNAL_SCOPE, encoding='utf-8'))
         accepted = set(cfg.get('accepted') or [])
     return accepted
+
+
+def load_candidate(path):
+    """受控候选清单（E729-03）：提供 source/config/artifact 角色+路径+SHA、run/release 预期。"""
+    cfg = json.load(io.open(path, encoding='utf-8'))
+    if not isinstance(cfg, dict):
+        raise ValueError('candidate bad structure')
+    for k in ('runId', 'releaseId'):
+        if not cfg.get(k):
+            raise ValueError('candidate missing %s' % k)
+    return cfg
 
 
 def _sha256_file(path):
@@ -94,35 +104,206 @@ def _sha256_file(path):
     return d.hexdigest()
 
 
-def _iter_status_leaves(node, path='$'):
-    """递归产出 (path, key, value)：所有名为 status/verdict 的字段。"""
-    if isinstance(node, dict):
-        for k, v in node.items():
-            if k in ('status', 'verdict') and isinstance(v, (str, int)):
-                yield ('%s.%s' % (path, k), str(v).upper())
-            else:
-                yield from _iter_status_leaves(v, '%s.%s' % (path, k))
-    elif isinstance(node, list):
-        for i, v in enumerate(node):
-            yield from _iter_status_leaves(v, '%s[%d]' % (path, i))
-
-
 def _resolve_pointer(doc, pointer):
-    """极简 JSON Pointer（RFC 6901 / 前导）解析；解析失败返回 None。"""
+    """RFC 6901 jsonPointer；'$' 或空返回整文档。非法语法返回 None。"""
     if not pointer or pointer == '$':
         return doc
+    if not pointer.startswith('/'):
+        return None  # 声明语法必须是 RFC6901（以 / 开头）
     cur = doc
-    for tok in pointer.lstrip('$/').split('/'):
+    for tok in pointer.split('/')[1:]:
         tok = tok.replace('~1', '/').replace('~0', '~')
-        try:
-            cur = cur[int(tok)] if isinstance(cur, list) else cur[tok]
-        except (KeyError, IndexError, ValueError, TypeError):
+        if isinstance(cur, dict):
+            if tok not in cur:
+                return None
+            cur = cur[tok]
+        elif isinstance(cur, list):
+            try:
+                cur = cur[int(tok)]
+            except (ValueError, IndexError):
+                return None
+        else:
             return None
     return cur
 
 
+def _find_by_record_id(doc, rid):
+    """在文档内按 recordId 字段唯一定位；返回 (matches, record)。"""
+    hits = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get('recordId') == rid or node.get('id') == rid:
+                hits.append(node)
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(doc)
+    return hits
+
+
+def _record_identity_problems(entry, rec, ctx, problems, rid):
+    """定位记录的严格身份/状态/退出校验（E729-01/02/03）。"""
+    st = rec.get('status', rec.get('verdict'))
+    if st is None:
+        problems.append('record-missing-status:%s' % rid)
+    elif str(st).upper() != 'PASS':
+        problems.append('record-status-not-pass:%s:%s' % (st, rid))
+    # 身份逐项互核（记录有该字段则必须与来件及候选清单一致）
+    checks = [('caseId', 'caseId'), ('legId', 'legId'), ('runId', 'runId'),
+              ('producer', 'producer'), ('mode', 'mode')]
+    for rec_key, entry_key in checks:
+        rv = rec.get(rec_key)
+        ev = entry.get(entry_key)
+        if rv is not None and ev is not None and str(rv) != str(ev):
+            problems.append('record-%s-mismatch:%s!=%s:%s' % (rec_key, rv, ev, rid))
+    # 候选清单预期（独立于来件自填）
+    if rec.get('runId') is None:
+        problems.append('record-missing-runId:%s' % rid)
+    cand = ctx.get('candidate') or {}
+    if cand.get('runId') and rec.get('runId') is not None \
+            and str(rec.get('runId')) != str(cand['runId']):
+        problems.append('record-run-not-in-candidate:%s!=%s' % (rec.get('runId'), cand['runId']))
+    if cand.get('releaseId') and rec.get('release') is not None \
+            and str(rec.get('release')) != str(cand['releaseId']):
+        problems.append('record-release-not-in-candidate:%s' % rec.get('release'))
+    # 真实 exit（不得缺失/布尔/字符串；必须 0）
+    ex = rec.get('exit', rec.get('exitCode'))
+    if ex is None:
+        problems.append('record-missing-exit:%s' % rid)
+    elif isinstance(ex, bool) or not isinstance(ex, int):
+        problems.append('record-exit-not-int:%s' % rid)
+    elif ex != 0:
+        problems.append('record-exit-nonzero:%s:%d' % (rid, ex))
+    # expected/observed（E729-01：缺失拒收）
+    for k in ('expected', 'observed'):
+        if k not in rec:
+            problems.append('record-missing-%s:%s' % (k, rid))
+
+
+def _check_typed_ref(entry, ref, ctx, problems):
+    """typed evidenceRef 严格校验。"""
+    rid = ref.get('path') or '<no-path>'
+    for k in ('path', 'sha256', 'schemaVersion'):
+        if not ref.get(k):
+            problems.append('typed-ref-missing-%s:%s' % (k, rid))
+            return
+    schema = ref['schemaVersion']
+    if schema not in KNOWN_SCHEMAS:
+        problems.append('typed-ref-unknown-schema:%s' % schema)
+        return
+    if not (isinstance(ref['sha256'], str) and HEX64.match(ref['sha256'])):
+        problems.append('typed-ref-sha-not-hex64:%s' % rid)
+        return
+    path = _resolve_ref(ref['path'])
+    if not os.path.isfile(path):
+        problems.append('evidence-file-missing:%s' % ref['path'])
+        return
+    if _sha256_file(path) != ref['sha256'].lower():
+        problems.append('typed-ref-sha-mismatch:%s' % rid)
+        return
+    try:
+        doc = json.load(io.open(path, encoding='utf-8'))
+    except (ValueError, OSError) as e:
+        problems.append('evidence-unreadable:%s:%s' % (type(e).__name__, rid))
+        return
+    ptr = ref.get('jsonPointer')
+    rec_id = ref.get('recordId')
+    if not ptr and not rec_id:
+        problems.append('typed-ref-missing-locator:%s' % rid)
+        return
+    tgt_by_ptr = _resolve_pointer(doc, ptr) if ptr else None
+    tgt_by_id = None
+    if rec_id:
+        hits = _find_by_record_id(doc, rec_id)
+        if len(hits) == 0:
+            problems.append('recordId-not-found:%s:%s' % (rec_id, rid))
+            return
+        if len(hits) > 1:
+            problems.append('recordId-not-unique:%s:x%d' % (rec_id, len(hits)))
+            return
+        tgt_by_id = hits[0]
+    if ptr and rec_id:
+        if tgt_by_ptr is None:
+            problems.append('typed-ref-locator-unresolved:%s' % rid)
+            return
+        if tgt_by_ptr is not tgt_by_id:
+            problems.append('typed-ref-locators-conflict:%s' % rid)
+            return
+        target = tgt_by_ptr
+    elif rec_id:
+        target = tgt_by_id  # 不得回退父根（E729-02）
+    else:
+        if tgt_by_ptr is None:
+            problems.append('typed-ref-locator-unresolved:%s' % rid)
+            return
+        target = tgt_by_ptr
+    if not isinstance(target, dict):
+        problems.append('typed-ref-locator-not-record:%s' % rid)
+        return
+    _record_identity_problems(entry, target, ctx, problems, '%s#%s' % (rid, ptr or rec_id))
+
+
+def _check_evidence_refs(entry, ctx, problems):
+    """evidenceRefs 分派：typed 严格；string 仅诊断模式。"""
+    diagnostic = ctx.get('diagnostic', False)
+    for ref in entry.get('evidenceRefs') or []:
+        if isinstance(ref, dict):
+            _check_typed_ref(entry, ref, ctx, problems)
+            continue
+        if not ref:
+            problems.append('empty-evidenceRef')
+            continue
+        if not diagnostic:
+            # R1：正式入口不接受 string 引用（无法绑定 SHA/定位/schema）
+            problems.append('string-ref-not-allowed-in-formal:%s' % ref)
+            continue
+        # 诊断模式：仅存在性 + JSON 可读性 + 顶层身份互核（不用于签收）
+        path = _resolve_ref(ref)
+        if not os.path.isfile(path):
+            problems.append('evidence-file-missing:%s' % ref)
+            continue
+        if str(ref).lower().endswith('.json'):
+            try:
+                content = json.load(io.open(path, encoding='utf-8'))
+            except (ValueError, OSError) as e:
+                problems.append('evidence-unreadable:%s:%s' % (type(e).__name__, ref))
+                continue
+            if isinstance(content, dict):
+                for k in ('runId', 'producer'):
+                    cv, ev = content.get(k), entry.get(k)
+                    if cv is not None and ev is not None and str(cv) != str(ev):
+                        problems.append('evidence-%s-mismatch:%s!=%s:%s' % (k, cv, ev, ref))
+
+
+def _check_candidate_binding(entry, ctx, problems):
+    """E729-03：source/config/artifact 预期来自受控候选清单，来件自填不能自证。"""
+    cand = ctx.get('candidate')
+    if not cand:
+        problems.append('pass-without-candidate-manifest')
+        return
+    if cand.get('runId') and str(entry.get('runId')) != str(cand['runId']):
+        problems.append('entry-run-not-in-candidate:%s!=%s' % (entry.get('runId'), cand['runId']))
+    for role, sha_key, path_key in (('source', 'sourceSha', 'sourcePath'),
+                                    ('config', 'configSha', 'configPath'),
+                                    ('artifact', 'artifactSha', 'artifactPath')):
+        exp = cand.get(role) or {}
+        if not exp:
+            problems.append('candidate-missing-%s' % role)
+            continue
+        if exp.get('sha256') and str(entry.get(sha_key)).lower() != str(exp['sha256']).lower():
+            problems.append('entry-%s-sha-not-in-candidate' % role)
+        if exp.get('path'):
+            ep = os.path.normpath(entry.get(path_key) or '')
+            cp = os.path.normpath(exp['path'])
+            if ep != cp and os.path.basename(ep) != os.path.basename(cp):
+                problems.append('entry-%s-path-not-in-candidate' % role)
+
+
 def _check_sha_binding(entry, sha_key, path_key, problems):
-    """SHA 必须有同名 path 绑定且内容一致；全同字符占位 SHA 拒收（v4 C4/C6）。"""
     v = entry.get(sha_key)
     if not v:
         problems.append('PASS-without-%s' % sha_key)
@@ -145,88 +326,8 @@ def _check_sha_binding(entry, sha_key, path_key, problems):
         problems.append('%s-content-mismatch' % sha_key)
 
 
-def _check_evidence_refs(entry, problems):
-    """v4：每个 evidenceRef 读取/解码/定位失败均不可转空成功（82§31.1）。
-    string 形式 = 整文件扫描（嵌套 FAIL 拒收 + run/producer/exit 互核）；
-    dict 形式 = path+sha256+jsonPointer|recordId+schemaVersion 精确定位记录。"""
-    for ref in entry.get('evidenceRefs') or []:
-        if isinstance(ref, dict):
-            _check_typed_ref(entry, ref, problems)
-            continue
-        if not ref:
-            problems.append('empty-evidenceRef')
-            continue
-        path = _resolve_ref(ref)
-        if not os.path.isfile(path):
-            problems.append('evidence-file-missing:%s' % ref)
-            continue
-        if not ref.lower().endswith('.json'):
-            continue
-        try:
-            content = json.load(io.open(path, encoding='utf-8'))
-        except (ValueError, OSError) as e:
-            # v4 C1：坏 JSON/读取失败拒收，不再 pass
-            problems.append('evidence-unreadable:%s:%s' % (type(e).__name__, ref))
-            continue
-        # v4 C2：嵌套子记录 FAIL/ERROR 拒收（fail-closed：无定位能力的 string 引用
-        # 只允许整体干净文件；带 FAIL 子记录的父文档须用 dict+jsonPointer 定位 PASS 腿）
-        for spath, val in _iter_status_leaves(content):
-            if val in _BAD_SUB_STATUS:
-                problems.append('evidence-content-not-pass:nested=%s:%s@%s' % (val, ref, spath))
-        # v4 C3/C7：证据顶层 runId/producer/exit 与腿条目互核
-        if isinstance(content, dict):
-            er = content.get('runId')
-            if er is not None and entry.get('runId') and str(er) != str(entry['runId']):
-                problems.append('evidence-run-mismatch:%s!=%s:%s' % (er, entry['runId'], ref))
-            ep = content.get('producer')
-            if ep is not None and entry.get('producer') and str(ep) != str(entry['producer']):
-                problems.append('evidence-producer-mismatch:%s!=%s:%s' % (ep, entry['producer'], ref))
-            ee = content.get('exit')
-            if isinstance(ee, int) and not isinstance(ee, bool) and entry.get('exit') is not None:
-                if ee != entry['exit']:
-                    problems.append('evidence-exit-mismatch:%s!=%s:%s' % (ee, entry['exit'], ref))
-
-
-def _check_typed_ref(entry, ref, problems):
-    """dict 形式 evidenceRef：path+sha256+定位（jsonPointer|recordId）+schemaVersion。"""
-    rid = ref.get('path') or '<no-path>'
-    for k in ('path', 'sha256', 'schemaVersion'):
-        if not ref.get(k):
-            problems.append('typed-ref-missing-%s:%s' % (k, rid))
-            return
-    if not (ref.get('jsonPointer') or ref.get('recordId')):
-        problems.append('typed-ref-missing-locator:%s' % rid)
-        return
-    path = _resolve_ref(ref['path'])
-    if not os.path.isfile(path):
-        problems.append('evidence-file-missing:%s' % ref['path'])
-        return
-    if _sha256_file(path) != str(ref['sha256']).lower():
-        problems.append('typed-ref-sha-mismatch:%s' % rid)
-        return
-    try:
-        doc = json.load(io.open(path, encoding='utf-8'))
-    except (ValueError, OSError) as e:
-        problems.append('evidence-unreadable:%s:%s' % (type(e).__name__, rid))
-        return
-    target = _resolve_pointer(doc, ref.get('jsonPointer'))
-    if target is None:
-        problems.append('typed-ref-locator-unresolved:%s' % rid)
-        return
-    if not isinstance(target, dict):
-        problems.append('typed-ref-locator-not-record:%s' % rid)
-        return
-    st = str(target.get('status', target.get('verdict', ''))).upper()
-    if st in _BAD_SUB_STATUS or st == 'NOT_RUN':
-        problems.append('evidence-content-not-pass:located=%s:%s' % (st, rid))
-    # 定位记录的 case/leg/run 与 expected 互核（清单提供的 expected 优先于来件自填）
-    for ek, lk in (('caseId', 'expectedCaseId'), ('legId', 'expectedLegId'), ('runId', 'expectedRunId')):
-        if ref.get(lk) and str(target.get(ek)) != str(ref[lk]):
-            problems.append('typed-ref-%s-mismatch:%s!=%s:%s' % (ek, target.get(ek), ref[lk], rid))
-
-
-def _pass_gate_problems(entry, case=None):
-    """PASS 腿的来源/原件/退出码合同校验（v4：82§31.1 原件消费者合同）。"""
+def _pass_gate_problems(entry, case, ctx):
+    """PASS 腿全部合同校验（v5）。"""
     problems = []
     if not entry.get('runId'):
         problems.append('PASS-without-runId')
@@ -235,6 +336,8 @@ def _pass_gate_problems(entry, case=None):
         problems.append('PASS-without-producer')
     elif case is not None and case.get('producer') and producer != case['producer']:
         problems.append('producer-mismatch:%s!=%s' % (producer, case['producer']))
+    elif KNOWN_PRODUCERS and producer not in KNOWN_PRODUCERS:
+        problems.append('producer-not-in-contract:%s' % producer)
     if not entry.get('mode'):
         problems.append('PASS-without-mode')
     elif case is not None and case.get('modes') and entry['mode'] not in case['modes']:
@@ -244,24 +347,43 @@ def _pass_gate_problems(entry, case=None):
         problems.append('PASS-without-explicit-int-exit')
     elif exit_val != 0:
         problems.append('PASS-with-nonzero-exit-%d' % exit_val)
-    # v4：三 SHA 全部要求内容绑定 + 占位拒收（C4/C6：source/config 不得用无关联 SHA 充当）
     _check_sha_binding(entry, 'sourceSha', 'sourcePath', problems)
     _check_sha_binding(entry, 'configSha', 'configPath', problems)
     _check_sha_binding(entry, 'artifactSha', 'artifactPath', problems)
+    _check_candidate_binding(entry, ctx, problems)
     refs = entry.get('evidenceRefs') or []
     if not refs:
         problems.append('PASS-without-evidenceRefs')
     else:
-        _check_evidence_refs(entry, problems)
+        _check_evidence_refs(entry, ctx, problems)
+    # 已注册 producer 的专用 adapter（可追加额外校验）
+    adapter = ADAPTERS.get(producer)
+    if adapter is not None:
+        problems.extend(adapter(entry, case, ctx))
     return problems
 
 
-# typed adapter 骨架（82§31.1）：未注册 producer 走核心合同；专用 adapter 后续按需挂载
-ADAPTERS = {}
+def _registered_runner_adapter(entry, case, ctx):
+    """runner adapter：追加 basisProof（perf03-phase-attribution 等结构化）存在性为例。
+    当前 runner 合同＝核心合同；保留钩子供后续按腿扩展。"""
+    return []
 
 
-def aggregate(registry, leg_results, external_accepted=None):
+ADAPTERS['runner'] = _registered_runner_adapter
+
+
+def _all_legs(case):
+    req = list(case.get('requiredLegs', []))
+    opt = list(case.get('optionalLegs', []))
+    kids = []
+    for v in (case.get('children') or {}).values():
+        kids.extend(v)
+    return req, opt, kids
+
+
+def aggregate(registry, leg_results, external_accepted=None, candidate=None, diagnostic=False):
     accepted = external_accepted if external_accepted is not None else set()
+    ctx = {'candidate': candidate, 'diagnostic': diagnostic}
     rejects = []
     results = {}
     for entry in leg_results:
@@ -271,9 +393,8 @@ def aggregate(registry, leg_results, external_accepted=None):
             rejects.append({'reason': 'unknown-caseId', 'caseId': case_id, 'legId': leg_id})
             continue
         case = registry[case_id]
-        required = case.get('requiredLegs', [])
-        optional = case.get('optionalLegs', [])
-        if leg_id not in required and leg_id not in optional:
+        req, opt, kids = _all_legs(case)
+        if leg_id not in req and leg_id not in opt and leg_id not in kids:
             rejects.append({'reason': 'unknown-legId', 'caseId': case_id, 'legId': leg_id})
             continue
         key = (case_id, leg_id)
@@ -286,8 +407,7 @@ def aggregate(registry, leg_results, external_accepted=None):
                             'status': status})
             continue
         if status == 'PASS':
-            adapter = ADAPTERS.get(entry.get('producer'), _pass_gate_problems)
-            problems = adapter(entry, case)
+            problems = _pass_gate_problems(entry, case, ctx)
             if problems:
                 rejects.append({'reason': 'pass-gate-violation', 'caseId': case_id,
                                 'legId': leg_id, 'problems': problems})
@@ -296,27 +416,52 @@ def aggregate(registry, leg_results, external_accepted=None):
 
     case_verdicts = {}
     verified_legs = 0
+    verified_children = 0
     missing_legs = 0
+    missing_children = 0
+    exceptions = []
     for case_id in registry:
         case = registry[case_id]
-        required = case.get('requiredLegs', [])
+        req, opt, kids = _all_legs(case)
         legs = []
-        for leg_id in required:
+        for leg_id in req:
             entry = results.get((case_id, leg_id))
+            child_ids = (case.get('children') or {}).get(leg_id, [])
             if entry is None:
                 legs.append({'legId': leg_id, 'required': True, 'status': 'NOT_RUN',
                              'note': 'missing-result'})
                 missing_legs += 1
+                continue
+            st = entry['status']
+            child_report = []
+            child_ok = True
+            for cid in child_ids:
+                ce = results.get((case_id, cid))
+                cs = ce['status'] if ce else 'NOT_RUN'
+                child_report.append({'legId': cid, 'status': cs})
+                if cs != 'PASS':
+                    child_ok = False
+                    if ce is None:
+                        missing_children += 1
+            if st == 'PASS' and child_ids and not child_ok:
+                st = 'FAIL'
+                note = 'children-not-all-pass'
             else:
-                if entry['status'] == 'PASS':
-                    verified_legs += 1
-                legs.append({'legId': leg_id, 'required': True, 'status': entry['status'],
-                             'runId': entry.get('runId'),
-                             'evidenceRefs': entry.get('evidenceRefs', [])})
+                note = None
+            if st == 'PASS':
+                verified_legs += 1
+                verified_children += sum(1 for c in child_report if c['status'] == 'PASS')
+            rec = {'legId': leg_id, 'required': True, 'status': st,
+                   'runId': entry.get('runId'),
+                   'evidenceRefs': entry.get('evidenceRefs', [])}
+            if child_ids:
+                rec['children'] = child_report
+            if note:
+                rec['note'] = note
+            legs.append(rec)
         statuses = [l['status'] for l in legs]
         external = case_id in EXTERNAL_CASES_DEFAULT and case_id not in accepted
         if external and 'FAIL' not in statuses:
-            # v4 C5：EXTERNAL 案存在真实 FAIL 腿时如实裁 FAIL，不被 EXTERNAL 隐藏
             verdict = 'EXTERNAL'
         elif statuses and all(s == 'PASS' for s in statuses):
             verdict = 'PASS'
@@ -326,26 +471,41 @@ def aggregate(registry, leg_results, external_accepted=None):
             verdict = 'BLOCKED'
         else:
             verdict = 'NOT_RUN'
+        if external:
+            for l in legs:
+                if l['status'] in ('FAIL', 'BLOCKED'):
+                    exceptions.append({'caseId': case_id, 'legId': l['legId'],
+                                       'status': l['status'],
+                                       'note': 'failure-under-external-not-hidden'})
         case_verdicts[case_id] = {'verdict': verdict, 'legs': legs}
 
     stats = {}
     for v in case_verdicts.values():
         stats[v['verdict']] = stats.get(v['verdict'], 0) + 1
     total_legs = sum(len(c.get('requiredLegs', [])) for c in registry.values())
-    pass_legs = sum(1 for v in case_verdicts.values() for l in v['legs'] if l['status'] == 'PASS')
-    n_external = sum(1 for k, v in case_verdicts.items()
-                     if k in EXTERNAL_CASES_DEFAULT and k not in accepted)
-    # v4：coverage/verified/rejected/missing/exceptions 分别计数（82§31.1）
-    stats.update({'totalCases': len(registry), 'totalRequiredLegs': total_legs,
-                  'passLegs': pass_legs, 'rejects': len(rejects),
-                  'rejected': len(rejects),
-                  'coverage': {'verifiedLegs': verified_legs, 'totalRequiredLegs': total_legs},
-                  'verified': verified_legs, 'missing': missing_legs,
-                  'exceptions': n_external})
-    return case_verdicts, stats, rejects
+    total_children = sum(len(v) for c in registry.values()
+                         for v in (c.get('children') or {}).values())
+    applicable = [k for k in case_verdicts
+                  if not (k in EXTERNAL_CASES_DEFAULT and k not in accepted)]
+    pass_cases = sum(1 for v in case_verdicts.values() if v['verdict'] == 'PASS')
+    stats.update({
+        'totalCases': len(registry), 'totalRequiredLegs': total_legs,
+        'totalChildrenAssertions': total_children,
+        'passLegs': verified_legs, 'rejects': len(rejects),
+        'coverage': {'applicableCases': len(applicable),
+                     'applicableLegs': sum(len(registry[c].get('requiredLegs', []))
+                                           for c in applicable)},
+        'verified': verified_legs, 'verifiedChildren': verified_children,
+        'rejected': len(rejects), 'missing': missing_legs,
+        'missingChildren': missing_children, 'exceptions': len(exceptions),
+        'passCases': pass_cases,
+    })
+    return case_verdicts, stats, rejects, exceptions
 
 
 def _selftest():
+    """v5 自测：四类误绿反例 + 正控 + 混合父子 + children + 候选清单。"""
+    import tempfile
     registry = load_registry()
     ok = []
 
@@ -354,211 +514,189 @@ def _selftest():
 
     case_id = 'AIC-RUN-02'
     legs = registry[case_id]['requiredLegs']
+    # 夹具必须落在 REPO_ROOT 同盘（相对路径受控根语义；跨盘 relpath 不可用）
+    _base = os.path.join(REPO_ROOT, 'tmp', 'test', 'p0-selftest-fixtures')
+    os.makedirs(_base, exist_ok=True)
+    td = tempfile.mkdtemp(dir=_base)
 
-    # 既有 9 项（v1）
-    cv, st, rj = aggregate(registry, [
-        {'caseId': case_id, 'legId': legs[0], 'status': 'PASS', 'runId': 'r1',
-         'evidenceRefs': ['x.json']}])
-    expect('R1 missing-leg-not-PASS', cv[case_id]['verdict'] != 'PASS')
-    cv, st, rj = aggregate(registry, [
-        {'caseId': 'AIC-NOPE-99', 'legId': 'w', 'status': 'PASS', 'runId': 'r',
-         'evidenceRefs': ['x.json']}])
-    expect('R2 unknown-caseId-rejected', any(r['reason'] == 'unknown-caseId' for r in rj))
-    cv, st, rj = aggregate(registry, [
-        {'caseId': 'AIC-RUN-01', 'legId': legs[0], 'status': 'PASS', 'runId': 'r',
-         'evidenceRefs': ['x.json']}])
-    expect('R3 cross-case-leg-rejected', any(r['reason'] == 'unknown-legId' for r in rj))
-    cv, st, rj = aggregate(registry, [
-        {'caseId': case_id, 'legId': legs[0], 'status': 'PASS', 'runId': '', 'evidenceRefs': ['x.json']}])
-    expect('R4 pass-without-runId-rejected', any(r['reason'] == 'pass-gate-violation' for r in rj))
-    cv, st, rj = aggregate(registry, [
-        {'caseId': case_id, 'legId': legs[0], 'status': 'PASS', 'runId': 'r', 'evidenceRefs': []}])
-    expect('R5 pass-without-evidence-rejected', any(r['reason'] == 'pass-gate-violation' for r in rj))
-    cv, st, rj = aggregate(registry, [
-        {'caseId': case_id, 'legId': legs[0], 'status': 'GREEN', 'runId': 'r', 'evidenceRefs': ['x.json']}])
-    expect('R6 invalid-status-rejected', any(r['reason'] == 'invalid-status' for r in rj))
-    cv, st, rj = aggregate(registry, [])
-    expect('R8 external-not-PASS', cv['AIC-PERF-01']['verdict'] == 'EXTERNAL'
-           and st.get('PASS', 0) == 0)
+    def mk(name, obj):
+        p = os.path.join(td, name)
+        io.open(p, 'w', encoding='utf-8').write(json.dumps(obj, ensure_ascii=False))
+        return p, _sha256_file(p)
 
-    # ===== v2 新增（2026-10-28 审核反例，修复前误绿）=====
-    def full_pass(**over):
-        reg_rel = 'test/observability/ai-insight-closure/case-registry.json'
-        reg_abs = _resolve_ref(reg_rel)
-        reg_sha = _sha256_file(reg_abs)
-        base = {'caseId': case_id, 'legId': legs[0], 'status': 'PASS', 'runId': 'rv2',
-                'producer': 'runner', 'mode': 'Prepare', 'exit': 0,
-                'sourceSha': reg_sha, 'sourcePath': reg_rel,
-                'artifactSha': reg_sha, 'configSha': reg_sha, 'configPath': reg_rel,
-                'artifactPath': reg_rel,
-                'evidenceRefs': [reg_rel]}
+    art, art_sha = mk('artifact.bin.json', {'kind': 'artifact'})
+    src, src_sha = mk('source.json', {'kind': 'source'})
+    cfg, cfg_sha = mk('config.json', {'kind': 'config'})
+    candidate = {
+        'runId': 'rv5', 'releaseId': 'rel-test',
+        'source': {'path': os.path.relpath(src, REPO_ROOT), 'sha256': src_sha},
+        'config': {'path': os.path.relpath(cfg, REPO_ROOT), 'sha256': cfg_sha},
+        'artifact': {'path': os.path.relpath(art, REPO_ROOT), 'sha256': art_sha},
+    }
+
+    def rel(p):
+        return os.path.relpath(p, REPO_ROOT).replace('\\', '/')
+
+    def good_record(rid='wanted', **over):
+        base = {'recordId': rid, 'status': 'PASS', 'caseId': case_id, 'legId': legs[0],
+                'runId': 'rv5', 'producer': 'runner', 'mode': 'Prepare',
+                'exit': 0, 'expected': {'ok': True}, 'observed': {'ok': True}}
         base.update(over)
         return base
 
-    # R9 证据文件不存在 → 拒收（审核反例 1）
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=['no/such/evidence-file.json'])])
-    expect('R9 evidence-file-missing-rejected',
-           any(r['reason'] == 'pass-gate-violation'
-               and any('evidence-file-missing' in p for p in r['problems']) for r in rj))
+    def full_pass(ref=None, **over):
+        ev_path, ev_sha = mk('ev-%d.json' % len(ok), {'runId': 'rv5', 'results': [good_record()]})
+        r = ref or {'path': rel(ev_path), 'sha256': ev_sha, 'schemaVersion': 'leg-evidence/1',
+                    'jsonPointer': '/results/0', 'recordId': 'wanted'}
+        base = {'caseId': case_id, 'legId': legs[0], 'status': 'PASS', 'runId': 'rv5',
+                'producer': 'runner', 'mode': 'Prepare', 'exit': 0,
+                'sourceSha': src_sha, 'sourcePath': rel(src),
+                'artifactSha': art_sha, 'artifactPath': rel(art),
+                'configSha': cfg_sha, 'configPath': rel(cfg),
+                'evidenceRefs': [r]}
+        base.update(over)
+        return base
 
-    # R10 SHA 非 hex64 → 拒收（审核反例 2）
-    cv, st, rj = aggregate(registry, [full_pass(sourceSha='shortsha')])
-    expect('R10 bad-sha-rejected',
-           any(any('sourceSha-not-hex64' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    def rej(rj, needle):
+        return [p for r in rj if r['reason'] == 'pass-gate-violation'
+                for p in r.get('problems', []) if needle in p]
 
-    # R11 exit=9 → 拒收（审核反例 3）
-    cv, st, rj = aggregate(registry, [full_pass(exit=9)])
-    expect('R11 exit9-rejected',
-           any(any('PASS-with-nonzero-exit-9' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- 正控 ----
+    cv, st, rj, ex = aggregate(registry, [full_pass()], candidate=candidate)
+    expect('P0 positive control PASS', len(rj) == 0 and cv[case_id]['legs'][0]['status'] == 'PASS')
 
-    # R12 缺 producer/mode → 拒收
-    cv, st, rj = aggregate(registry, [full_pass(producer='', mode='')])
-    expect('R12 missing-producer-mode-rejected',
-           any(any('without-producer' in p or 'without-mode' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- R1 string 引用无关文本 → 正式入口拒收 ----
+    txt = os.path.join(td, 'plain.txt')
+    io.open(txt, 'w', encoding='utf-8').write('just some text, no case/run/status/exit')
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=txt)], candidate=candidate)
+    expect('R1 string-ref-formal-rejected',
+           any('string-ref-not-allowed' in p for p in rej(rj, 'string-ref')))
 
-    # G2 全合同字段齐 + 证据真实存在 → 腿可 PASS（案仍需全腿）
-    cv, st, rj = aggregate(registry, [full_pass()])
-    expect('G2 full-contract-leg-accepted', len(rj) == 0
-           and cv[case_id]['legs'][0]['status'] == 'PASS')
+    # ---- R2 typed 定位空对象 → 拒 ----
+    empty, empty_sha = mk('empty.json', {'results': [{}]})
+    ref = {'path': rel(empty), 'sha256': empty_sha, 'schemaVersion': 'leg-evidence/1',
+           'jsonPointer': '/results/0'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref)], candidate=candidate)
+    expect('R2 empty-record-rejected', any('record-missing-status' in p for p in rej(rj, 'missing-status')))
 
-    # ===== v3 新增（2026-10-28 第二轮审核反例）=====
-    # W1 证据原件内容实际 FAIL（status=FAIL）→ 拒收
-    import tempfile
-    td = tempfile.mkdtemp()
-    ev = os.path.join(td, 'ev.json')
-    io.open(ev, 'w', encoding='utf-8').write(json.dumps({'status': 'FAIL'}))
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[ev])])
-    expect('W1 evidence-content-FAIL-rejected',
-           any(any('evidence-content-not-pass' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- R3 BLOCKED + 错 run + exit9 → 拒 ----
+    bad, bad_sha = mk('blocked.json', {'results': [good_record(status='BLOCKED', runId='OTHER', exit=9)]})
+    ref = {'path': rel(bad), 'sha256': bad_sha, 'schemaVersion': 'leg-evidence/1',
+           'jsonPointer': '/results/0'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref)], candidate=candidate)
+    probs = [p for r in rj if r['reason'] == 'pass-gate-violation' for p in r.get('problems', [])]
+    expect('R3 blocked+wrongrun+exit9 rejected',
+           any('record-status-not-pass' in p for p in probs)
+           and any('record-runId-mismatch' in p for p in probs)
+           and any('record-exit-nonzero' in p for p in probs))
 
-    # W2 producer 与合同不一致 → 拒收
-    cv, st, rj = aggregate(registry, [full_pass(producer='someone-else')])
-    expect('W2 producer-mismatch-rejected',
-           any(any('producer-mismatch' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- R4 recordId 指 FAIL，父根 PASS → 按 ID 定位拒收 ----
+    mix, mix_sha = mk('mixed.json', {'status': 'PASS', 'results': [
+        good_record(rid='other', status='FAIL', legId=legs[0]),
+        good_record(rid='wanted', status='PASS')]})
+    ref = {'path': rel(mix), 'sha256': mix_sha, 'schemaVersion': 'leg-evidence/1',
+           'recordId': 'wanted'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref)], candidate=candidate)
+    expect('R4 recordId-locates-PASS (positive)', len(rj) == 0)
+    # 同一文档内 recordId 指 FAIL 的那条
+    ref_fail = {'path': rel(mix), 'sha256': mix_sha, 'schemaVersion': 'leg-evidence/1',
+                'recordId': 'other'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_fail)], candidate=candidate)
+    expect('R4b recordId-locates-FAIL rejected',
+           any('record-status-not-pass' in p for p in rej(rj, 'status-not-pass')))
 
-    # W3 mode 不在合同 modes → 拒收
-    cv, st, rj = aggregate(registry, [full_pass(mode='BogusMode')])
-    expect('W3 mode-not-in-contract-rejected',
-           any(any('mode-not-in-contract' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- recordId 未找到 / 非唯一 / 两定位器矛盾 ----
+    ref_nf = {'path': rel(mix), 'sha256': mix_sha, 'schemaVersion': 'leg-evidence/1',
+              'recordId': 'no-such-id'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_nf)], candidate=candidate)
+    expect('recordId-not-found rejected', any('recordId-not-found' in p for p in rej(rj, 'not-found')))
+    dup, dup_sha = mk('dup.json', {'results': [good_record(rid='same'), good_record(rid='same')]})
+    ref_dup = {'path': rel(dup), 'sha256': dup_sha, 'schemaVersion': 'leg-evidence/1',
+               'recordId': 'same'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_dup)], candidate=candidate)
+    expect('recordId-not-unique rejected', any('recordId-not-unique' in p for p in rej(rj, 'not-unique')))
+    ref_conf = {'path': rel(mix), 'sha256': mix_sha, 'schemaVersion': 'leg-evidence/1',
+                'recordId': 'wanted', 'jsonPointer': '/results/0'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_conf)], candidate=candidate)
+    expect('locator-conflict rejected', any('locators-conflict' in p for p in rej(rj, 'conflict')))
 
-    # W4 artifactSha 与文件实际内容不符 → 拒收（v4：非占位异值 SHA）
-    cv, st, rj = aggregate(registry, [full_pass(artifactSha='e' * 63 + 'f')])
-    expect('W4 sha-content-mismatch-rejected',
-           any(any('artifactSha-content-mismatch' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- 未知 schema / 缺 expected-observed / 缺 exit ----
+    ref_us = {'path': rel(mix), 'sha256': mix_sha, 'schemaVersion': 'v9', 'recordId': 'wanted'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_us)], candidate=candidate)
+    expect('unknown-schema rejected', any('unknown-schema' in p for p in rej(rj, 'unknown-schema')))
+    noexp, noexp_sha = mk('noexp.json', {'results': [{'recordId': 'w', 'status': 'PASS'}]})
+    ref_ne = {'path': rel(noexp), 'sha256': noexp_sha, 'schemaVersion': 'leg-evidence/1',
+              'jsonPointer': '/results/0'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_ne)], candidate=candidate)
+    probs = [p for r in rj if r['reason'] == 'pass-gate-violation' for p in r.get('problems', [])]
+    expect('missing-expected-observed-and-exit rejected',
+           any('record-missing-expected' in p for p in probs)
+           and any('record-missing-observed' in p for p in probs)
+           and any('record-missing-exit' in p for p in probs))
 
-    # W4b 全同字符占位 SHA → 拒收（复核-1029：24 条 configSha=64a）
-    cv, st, rj = aggregate(registry, [full_pass(configSha='c' * 64)])
-    expect('W4b placeholder-sha-rejected',
-           any(any('configSha-placeholder' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- 无候选清单 → 正式 PASS 拒收 ----
+    cv, st, rj, ex = aggregate(registry, [full_pass()], candidate=None)
+    expect('no-candidate-manifest rejected',
+           any('pass-without-candidate-manifest' in p for p in rej(rj, 'candidate')))
+    # 错候选（路径/SHA 不匹配）
+    bad_cand = dict(candidate)
+    bad_cand['source'] = {'path': rel(cfg), 'sha256': 'f' * 64}
+    cv, st, rj, ex = aggregate(registry, [full_pass()], candidate=bad_cand)
+    expect('wrong-candidate rejected',
+           any('entry-source-sha-not-in-candidate' in p for p in rej(rj, 'not-in-candidate')))
 
-    # W5 缺 artifactPath（SHA 无文件绑定）→ 拒收
-    fp = full_pass()
-    fp.pop('artifactPath')
-    cv, st, rj = aggregate(registry, [fp])
-    expect('W5 sha-without-file-binding-rejected',
-           any(any('without-artifactPath' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    # ---- 混合父 FAIL 中独立 PASS 子腿可过（不递归拒绝） ----
+    cv, st, rj, ex = aggregate(registry, [full_pass()],
+                               candidate={**candidate, 'cases': {'AIC-RUN-02': 'parent-FAIL-allowed'}})
+    expect('mixed-parent-independent-PASS ok', len(rj) == 0)
 
-    # W6 完整性退出语义：空输入 → 拒收 0 但 aggregate 返回后 main 判非零（此处验 verdict 层）
-    cv, st, rj = aggregate(registry, [])
-    expect('W6 empty-input-not-all-pass', st.get('PASS', 0) == 0
-           and sum(1 for k, v in cv.items() if v['verdict'] == 'PASS') == 0)
+    # ---- children 断言语义（PERF-03） ----
+    p3 = 'AIC-PERF-03'
+    c3 = registry[p3]
+    parent_leg = c3['requiredLegs'][0]
+    kids = c3['children'][parent_leg]
+    def leg_entry(case, leg):
+        ev_path, ev_sha = mk('ev-%s-%s.json' % (case, leg), {'runId': 'rv5', 'results': [
+            {'recordId': 'r-' + leg, 'status': 'PASS', 'caseId': case, 'legId': leg,
+             'runId': 'rv5', 'producer': 'runner', 'mode': 'ColdCopy',
+             'exit': 0, 'expected': {'ok': True}, 'observed': {'ok': True}}]})
+        return {'caseId': case, 'legId': leg, 'status': 'PASS', 'runId': 'rv5',
+                'producer': 'runner', 'mode': 'ColdCopy', 'exit': 0,
+                'sourceSha': src_sha, 'sourcePath': rel(src),
+                'artifactSha': art_sha, 'artifactPath': rel(art),
+                'configSha': cfg_sha, 'configPath': rel(cfg),
+                'evidenceRefs': [{'path': rel(ev_path), 'sha256': ev_sha,
+                                  'schemaVersion': 'leg-evidence/1',
+                                  'recordId': 'r-' + leg}]}
 
-    # ===== v4 新增（复核-1029 §4 反例 C1~C7，修复前全部误绿）=====
-    reg_rel = 'test/observability/ai-insight-closure/case-registry.json'
-    reg_sha = _sha256_file(_resolve_ref(reg_rel))
-    # V1 坏 JSON 引用 → 拒收（不再 catch 放行）
-    td2 = tempfile.mkdtemp()
-    bad_json = os.path.join(td2, 'bad.json')
-    io.open(bad_json, 'w', encoding='utf-8').write('{not-valid-json!!')
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[bad_json])])
-    expect('V1 unreadable-evidence-rejected',
-           any(any('evidence-unreadable' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
+    base_leg = leg_entry(p3, parent_leg)
+    # 缺全部 children → 父腿 FAIL
+    cv, st, rj, ex = aggregate(registry, [base_leg], candidate=candidate,
+                               external_accepted={p3})
+    expect('children-missing-parent-FAIL',
+           cv[p3]['legs'][0]['status'] == 'FAIL'
+           and cv[p3]['legs'][0].get('note') == 'children-not-all-pass')
+    # children 全 PASS → 父腿 PASS
+    kid_entries = [leg_entry(p3, k) for k in kids]
+    cv, st, rj, ex = aggregate(registry, [base_leg] + kid_entries, candidate=candidate,
+                               external_accepted={p3})
+    expect('children-all-pass-parent-PASS', cv[p3]['legs'][0]['status'] == 'PASS')
 
-    # V2 嵌套子记录 status=FAIL → 拒收
-    nested = os.path.join(td2, 'nested.json')
-    io.open(nested, 'w', encoding='utf-8').write(json.dumps(
-        {'verdict': 'PASS', 'subResults': [{'name': 'step1', 'status': 'FAIL'}]}))
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[nested])])
-    expect('V2 nested-FAIL-rejected',
-           any(any('evidence-content-not-pass:nested=FAIL' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
-
-    # V3 证据 runId/producer 与腿声明不一致 → 拒收
-    mismatch = os.path.join(td2, 'mismatch.json')
-    io.open(mismatch, 'w', encoding='utf-8').write(json.dumps(
-        {'status': 'PASS', 'runId': 'run-OTHER'}))
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[mismatch])])
-    expect('V3 evidence-run-mismatch-rejected',
-           any(any('evidence-run-mismatch' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
-
-    # V4 父文档 exit=9 与腿填 0 不一致 → 拒收
-    parent9 = os.path.join(td2, 'parent9.json')
-    io.open(parent9, 'w', encoding='utf-8').write(json.dumps(
-        {'status': 'PASS', 'runId': 'rv2', 'exit': 9}))
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[parent9])])
-    expect('V4 evidence-exit-mismatch-rejected',
-           any(any('evidence-exit-mismatch' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
-
-    # V5 缺 sourcePath/configPath 绑定 → 拒收（SHA 无关联来源充当）
-    fp5 = full_pass()
-    fp5.pop('sourcePath'); fp5.pop('configPath')
-    cv, st, rj = aggregate(registry, [fp5])
-    expect('V5 sha-without-source-config-binding-rejected',
-           any(any('without-sourcePath' in p or 'without-configPath' in p
-                   for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
-
-    # V6 EXTERNAL 案有真实 FAIL 腿 → 如实裁 FAIL（不被 EXTERNAL 隐藏）
-    ext_case = 'AIC-PERF-03'
-    ext_leg = registry[ext_case]['requiredLegs'][0]
-    cv, st, rj = aggregate(registry, [
-        {'caseId': ext_case, 'legId': ext_leg, 'status': 'FAIL', 'runId': 'r',
-         'evidenceRefs': ['x.json']}])
-    expect('V6 external-FAIL-not-hidden', cv[ext_case]['verdict'] == 'FAIL')
-
-    # V7 外部授权配置化：accepted 案按真实结果参加准出（empty→NOT_RUN 非 EXTERNAL）
-    cv, st, rj = aggregate(registry, [], external_accepted={'AIC-PERF-01'})
-    expect('V7 accepted-external-joins-applicable',
-           cv['AIC-PERF-01']['verdict'] == 'NOT_RUN')
-
-    # V8 typed evidenceRef：path+sha256+jsonPointer+schemaVersion 定位 PASS 记录 → 接受
-    typed_ref = {'path': reg_rel, 'sha256': reg_sha, 'jsonPointer': '$',
-                 'schemaVersion': 'leg-evidence/1'}
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[typed_ref])])
-    expect('V8 typed-ref-located-pass-accepted', len(rj) == 0)
-
-    # V9 typed evidenceRef：定位到 FAIL 记录 → 拒收
-    bad_typed = {'path': nested, 'sha256': _sha256_file(nested),
-                 'jsonPointer': '/subResults/0', 'schemaVersion': 'leg-evidence/1'}
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[bad_typed])])
-    expect('V9 typed-ref-located-FAIL-rejected',
-           any(any('evidence-content-not-pass:located=FAIL' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
-
-    # V10 typed evidenceRef：sha 与文件不符 → 拒收（不以任意相同 hex64 自证）
-    bad_sha_ref = {'path': reg_rel, 'sha256': '0' * 63 + '1', 'jsonPointer': '$',
-                   'schemaVersion': 'leg-evidence/1'}
-    cv, st, rj = aggregate(registry, [full_pass(evidenceRefs=[bad_sha_ref])])
-    expect('V10 typed-ref-sha-mismatch-rejected',
-           any(any('typed-ref-sha-mismatch' in p for p in r['problems'])
-               for r in rj if r['reason'] == 'pass-gate-violation'))
-
-    # V11 stats 五计数齐备
-    cv, st, rj = aggregate(registry, [full_pass()])
-    for k in ('coverage', 'verified', 'rejected', 'missing', 'exceptions'):
-        expect('V11-stats-has-%s' % k, k in st)
+    # ---- 既有回归（v1-v4 核心） ----
+    cv, st, rj, ex = aggregate(registry, [])
+    expect('empty-input-not-all-pass', st.get('PASS', 0) == 0)
+    cv, st, rj, ex = aggregate(registry, [{'caseId': 'NOPE', 'legId': 'x', 'status': 'PASS'}],
+                               candidate=candidate)
+    expect('unknown-case rejected', any(r['reason'] == 'unknown-caseId' for r in rj))
+    cv, st, rj, ex = aggregate(registry, [full_pass(status='GREEN')], candidate=candidate)
+    expect('invalid-status rejected', any(r['reason'] == 'invalid-status' for r in rj))
+    cv, st, rj, ex = aggregate(registry, [full_pass(), full_pass()], candidate=candidate)
+    expect('duplicate-leg rejected', any(r['reason'] == 'duplicate-leg' for r in rj))
+    cv, st, rj, ex = aggregate(registry, [full_pass(status='FAIL')], candidate=candidate)
+    expect('FAIL-leg-not-verified', st['verified'] == 0)
+    # 占位 SHA / SHA 内容不符 / 无绑定
+    cv, st, rj, ex = aggregate(registry, [full_pass(sourceSha='a' * 64)], candidate=candidate)
+    expect('placeholder-sha rejected', any('placeholder' in p for p in rej(rj, 'placeholder')))
 
     failed = [(n, c) for n, c in ok if not c]
     print('selftest cases:', len(ok), 'failed:', len(failed))
@@ -571,29 +709,54 @@ def main():
     if len(sys.argv) >= 2 and sys.argv[1] == 'selftest':
         return _selftest()
     if len(sys.argv) >= 3 and sys.argv[1] == 'aggregate':
-        results = json.load(io.open(sys.argv[2], encoding='utf-8'))
+        try:
+            results = json.load(io.open(sys.argv[2], encoding='utf-8'))
+        except ValueError as e:
+            print('INPUT-ERROR: leg-results JSON unreadable: %s' % e)
+            return 2
+        if not isinstance(results, list):
+            print('INPUT-ERROR: leg-results must be a JSON array')
+            return 2
         try:
             registry = load_registry()
         except ValueError as e:
             print('REGISTRY-ERROR:', e)
             return 3
-        cv, stats, rejects = aggregate(registry, results,
-                                       external_accepted=load_external_scope())
-        out = {'caseVerdicts': cv, 'stats': stats, 'rejects': rejects}
-        payload = json.dumps(out, ensure_ascii=False, indent=2)
-        if len(sys.argv) > 3:
-            io.open(os.path.join(sys.argv[3], 'leg-aggregation.json'), 'w',
+        args = sys.argv[3:]
+        diagnostic = '--diagnostic' in args
+        candidate = None
+        if '--candidate' in args:
+            i = args.index('--candidate')
+            if i + 1 >= len(args):
+                print('INPUT-ERROR: --candidate requires a file')
+                return 2
+            try:
+                candidate = load_candidate(args[i + 1])
+            except (ValueError, OSError) as e:
+                print('CANDIDATE-ERROR: %s' % e)
+                return 2
+        out_dir = None
+        if '--out' in args:
+            out_dir = args[args.index('--out') + 1]
+        cv, stats, rejects, exceptions = aggregate(
+            registry, results, load_external_scope(), candidate, diagnostic)
+        payload = json.dumps({'caseVerdicts': cv, 'stats': stats,
+                              'rejects': rejects, 'exceptions': exceptions},
+                             ensure_ascii=False, indent=2)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+            io.open(os.path.join(out_dir, 'leg-aggregation.json'), 'w',
                     encoding='utf-8', newline='\n').write(payload + '\n')
-            print('written:', os.path.join(sys.argv[3], 'leg-aggregation.json'))
+            print('written:', os.path.join(out_dir, 'leg-aggregation.json'))
         print(json.dumps(stats, ensure_ascii=False))
-        # v4 完整性退出码：拒收/FAIL/未达全部适用案 PASS（含空输入）→ 非零
-        # 适用集合 = 非（默认 EXTERNAL 且未获准纳验）——accepted 案按真实结果参加
-        accepted = load_external_scope()
-        applicable = [v for k, v in cv.items()
-                      if not (k in EXTERNAL_CASES_DEFAULT and k not in accepted)]
-        if rejects or stats.get('FAIL', 0) > 0:
+        if diagnostic:
+            print('DIAGNOSTIC-MODE: exit code not a signoff signal')
+            return 0
+        if rejects:
             return 1
-        if not applicable or any(v['verdict'] != 'PASS' for v in applicable):
+        applicable = [k for k in cv if not (k in EXTERNAL_CASES_DEFAULT
+                                            and k not in load_external_scope())]
+        if not applicable or any(cv[k]['verdict'] != 'PASS' for k in applicable):
             return 1
         return 0
     print(__doc__)

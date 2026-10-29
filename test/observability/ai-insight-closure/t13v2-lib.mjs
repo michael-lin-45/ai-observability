@@ -1254,3 +1254,67 @@ export function evaluateGroupedPlan(groupedPlan, sessions, multiTurnResults = {}
   }
   return { ok: failures.length === 0, groups, failures };
 }
+
+/**
+ * 完整 CP 分层合取（D729-04 / 82§31.2 / §32.3）：L1-L5 现有层 + L6-SDK flush、L7 源 Outbox、
+ * L8 collector pipeline（accept/process/filter/queue/in-flight/retry/ACK）、L9 metric 目标持久化。
+ * 合取语义：全层 PASS 才 ok；任一层 FAIL ⇒ 总 FAIL；无 FAIL 但有 BLOCKED/NOT_RUN ⇒ 总 BLOCKED。
+ * 缺观测不得默认 true——返回 BLOCKED + missingEvidence（required 非零）。
+ * 只做纯计算，不读服务、不写文件；由编排在 S2 窗口接线提供真实观测对象。
+ */
+export function evaluateCpLayers(input = {}) {
+  const layers = [];
+  const missing = [];
+  const layer = (name, ok, detail, evidenceMissing = []) => {
+    const status = ok === true ? 'PASS' : (ok === false ? 'FAIL' : 'BLOCKED');
+    if (ok == null) missing.push(...(evidenceMissing.length ? evidenceMissing : [name]));
+    layers.push({ layer: name, status, detail });
+    return status;
+  };
+  // L1-L5（既有门；传入布尔或 {ok}）
+  const asBool = (v) => (typeof v === 'boolean' ? v : (v && typeof v === 'object' && 'ok' in v ? v.ok === true : null));
+  layer('L1_businessTerminal', asBool(input.l1BusinessTerminal));
+  layer('L2_fileFinal', asBool(input.l2FileFinal));
+  layer('L3_collectorNormalStop', asBool(input.l3CollectorNormalStop));
+  layer('L4_lastBatchPersisted', asBool(input.l4LastBatchPersisted));
+  layer('L5_backendNormalStop', asBool(input.l5BackendNormalStop));
+  // L6 SDK 正常关闭 / flush 与尾批
+  const sdk = input.sdkFlush;
+  if (sdk == null) layer('L6_sdkFlushAndTailBatch', null, 'no sdk-flush observation', ['sdk-flush']);
+  else layer('L6_sdkFlushAndTailBatch', sdk.ok === true && sdk.flushed === true,
+    `flushed=${sdk.flushed} tailBatch=${sdk.tailBatch ?? 'n/a'}`);
+  // L7 源 session_outbox 精确集合（DEAD/PENDING/SENDING 任一非零即 FAIL）
+  const ob = input.sourceOutbox;
+  if (ob == null) layer('L7_sourceOutboxExact', null, 'no source outbox observation', ['source-outbox']);
+  else {
+    const bad = { dead: ob.dead ?? 0, pending: ob.pending ?? 0, sending: ob.sending ?? 0 };
+    const anyBad = bad.dead > 0 || bad.pending > 0 || bad.sending > 0;
+    layer('L7_sourceOutboxExact', ob.ok === true && !anyBad,
+      `ok=${ob.ok} dead=${bad.dead} pending=${bad.pending} sending=${bad.sending}`);
+  }
+  // L8 collector pipeline：queue/in-flight 必须排空，任何 pipeline 未 ACK 即 FAIL
+  const cp = input.collectorPipeline;
+  if (cp == null) layer('L8_collectorPipelineAck', null, 'no collector pipeline telemetry', ['collector-pipeline']);
+  else {
+    const pipes = Array.isArray(cp.pipelines) ? cp.pipelines : [];
+    const notDrained = pipes.filter((x) => (x.queueSize ?? 0) > 0 || (x.inFlight ?? 0) > 0);
+    const notAcked = pipes.filter((x) => (x.retry ?? 0) > 0 || x.ackOk === false);
+    layer('L8_collectorPipelineAck',
+      cp.ok === true && pipes.length > 0 && notDrained.length === 0 && notAcked.length === 0,
+      `pipes=${pipes.length} notDrained=${notDrained.map((x) => x.name).join(',') || '-'} notAcked=${notAcked.map((x) => x.name).join(',') || '-'}`);
+  }
+  // L9 metric 目标持久化（按目录/temporality/桶/来源映射；不与 span/log 强求同条数）
+  const mt = input.metricTargets;
+  if (mt == null) layer('L9_metricTargetsPersisted', null, 'no metric target observation', ['metric-targets']);
+  else {
+    const required = Array.isArray(mt.required) ? mt.required : [];
+    const persisted = new Set(Array.isArray(mt.persisted) ? mt.persisted : []);
+    const missingTargets = required.filter((r) => !persisted.has(r));
+    layer('L9_metricTargetsPersisted', mt.ok === true && required.length > 0 && missingTargets.length === 0,
+      `required=${required.length} missing=${missingTargets.join(',') || '-'}`);
+  }
+  const statuses = layers.map((l) => l.status);
+  const ok = statuses.every((s) => s === 'PASS');
+  const cpStatus = statuses.includes('FAIL') ? 'FAIL' : (ok ? 'PASS' : 'BLOCKED');
+  return { ok, cpStatus, layers, missingEvidence: [...new Set(missing)] };
+}
