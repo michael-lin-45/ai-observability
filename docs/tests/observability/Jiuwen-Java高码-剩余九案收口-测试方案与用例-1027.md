@@ -660,3 +660,5 @@ R35-C02收官（1030）：RedisTaskStoreFirstCreateRealRedisTest 2/2绿（并发
 R35-C03收官（1030）：ConditionalTaskStoreFailureMatrixTest 4/4绿（eval故障受控+零任务键写入+索引窗口声明；索引先行零部分成功；wrapper精确转发；plain回退进程内单胜）。C04随下一候选重建。94不变。
 
 R35-E05真跑收官（1030）：五原生轮（confirm/cancel/fallback/pgd-cancel/balance）oracle全PASS（9/9/4/9/12 spans；span_id唯一零双导出；同名同父串行；owner集合恰配）；证据=evidence/r36-money-deploy-1030-body/d2-e05/（span-rows.json+oracle-verdicts.json+rounds.json）。EVT10转签差源/平台差分一证，不拼绿。94不变。
+
+EVT-10正式转PASS（1030）：源/平台差分零（exporter_sent 116=平台自转岭116行）+R35-E01..05全门+五轮真跑。正式94=86/2/5/1（复算器PASS），账本EVT-10行带证据注记。94变化为按门转签非口径放宽。
