@@ -600,3 +600,29 @@ Python目标RED→GREEN及控制测试全族后才运行；若触发生产装配
 
 
 §37代码门：profile/角色/环境别名/重复键/重启参数9例、原控制族32例全exit0。初始缺API RED与两严格性目标2F RED保留；本阶段不代实际13进程/Redis CONFIG/原pending PREPARED。
+
+
+### 37.1 D1-ACT实跑与未签范围（1030）
+
+profile9/控制32/后补原生oracle3全exit0，两个严格性目标9例2F→9/0保留，原生activation-first exit0。D1-01..04组件/配置、D1-05实际退出/新owner/冷复制、D1-06原Task/operation/许可PREPARED均有本层证据；新13已运行，只有transfer真、Redis16382 always。D1-07完整回退路径未触发/未演练，保持NOT_RUN，因此D1整体PARTIAL，只关闭D1-ACT子门。bodyCount NOT_PROVEN、D2与94不代签。原pending继续留存，不发第三输入。
+
+## 38 1030完整遗留接力测试与交付矩阵
+
+实施输入/步骤/negative/通过标准/失败动作已逐项列在《PGD1收官与完整任务移交-1030》§4–6，79§11.28同步；以下编号只组织遗留，不扩94。
+
+- HO1030-RB：新停→旧启/就绪→旧停→新启/就绪；每role真exit和新创建时间，guard参数/CONFIG及当前原pending无损；不靠端口，不发资金消息。
+- HO1030-BODY：真原函数内部进入/返回、身份关联与独立总数；caller前计数必须失败，记录源失效必须UNKNOWN且不阻业务；接入API未证不做生产改动。
+- HO1030-CF：原UI确认body1、取消body0、原operation/call/attempt、CANCELLED码源、无成功receipt、旧WAITING保留与被受理输入单结算；不同sid不代恢复。
+- HO1030-RS：同pending根/叶/Redis持久重启，SDK Task/Core/capture/许可字段同源；缺失/错绑/被消费不能重授，真实scope与词表不变。
+- HO1030-MF：双owner、存储不可达、consume后body前及真实body返回未ACK；实际硬退出、body不重入、永久许可/待裁决诚实语义，不用test marker放行或造成功。
+- HO1030-JR：删leaf Task及整Redis丢失真实HTTP负控；原root Task删失已有证据不重做，不能代本两腿；无新body/假成功/许可修复。
+- HO1030-SP：本新候选query/stream叶根typed同码、单ERROR无COMPLETE、恰一结果应用Tool及正确父链、dispatch ERROR、成功OK与其它Span无污染、原Trace/Replay/API/浏览器同turn关联。
+- HO1030-RESP：原取消seq2/fallback seq3各自request/turn/trace/DOM核对；按确定性模型桩区分结果传递/总结/转发/渲染，不能用一次新sid好转关旧问题。
+- HO1030-M02：numericCode/isRetryable等完整descriptor query/stream矩阵，含关态/成功/安全文案负控；code断言不冒充全部字段。
+- R35-E01..05、R35-M01..05、R35-C01..04、R35-A01..04：逐行沿R35专项，18子门各保原输入/退出/证据，不能合成一条总PASS。
+- N9-RF01..04：真实拒办源/码正负控，无源保SCT05 FAIL；G-M01先消ID/编号冲突再审批。
+- N9-UI01..10及N9-FE01..06：可信产卡/opaque/MAC/ACL/过期/重投/跨系统/真实click漏斗与同数据双栈；组件不代原UI。
+- N9-UP01..07：私有完整stage/扫描/事务切换/失败保原/真实差分与实际回退复跑；不就地改upstream。
+- N9-FG01..06：适用外部门、角色源/进程/DB/UI、独审、按手册启停回退和展开94复算；skip不计执行。
+
+上述遗留除D1-ACT外本批未新增运行结果；新用例只记录待验，不写PASS。待后续Java变更后新的必要fresh/候选；现PG-C源与类字节可复用核对，不无故反复重打。

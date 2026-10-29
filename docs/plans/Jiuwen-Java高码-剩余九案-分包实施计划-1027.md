@@ -1,5 +1,8 @@
 # Jiuwen剩余九案分包实施计划
 
+**1030额度收官现行：D1-ACT启用/原pending生产PREPARED子门已证，新PG-C六包＋a48506a受信overlay运行；D1完整回退、D2、SCT06仍未签。正式85/2/6/1。用户要求此条目后停止，后续完整清单/详设/用例/现场/提示词见《PGD1收官与完整任务移交-1030》、79§11.28及测试§38；下方旧“现行/86/未install/未切窗”只作相应历史阶段，不覆盖本段和00。**
+
+
 **1028 R36实施补记：A04真实Spring银行Bean与公开意图执行已补，S d432a2632；CF07/08测试HOLD/标签旁路已移除，改以真实Runtime持久许可、原银行函数及Redis/JVM重启验证。A1 clean147/0/0/0；不代原生根—叶同pending、银行body并发/存储故障或SCT06签收。正式85/2/6/1，详R36修复报告、79§11.14、测试§24。**
 
 **1028 R36接续审核：按79§11.13、测试§23及《R34接续三轮审核与补门-R36》执行。A04撤回代码保留但需真实银行Spring组合根；CF07/08移除伪成功有效，test main预检尚未进入生产，不能继续以“只剩联合恢复”施工。正式85/2/6/1；下方旧断点按本段补正。**
@@ -888,3 +891,8 @@ PG-C候选制品门收官：新release r36-money-candidate-1029已固定，五�
 
 
 PG-D1开工：79§11.27/测试§37，基于PG-C不可变六包新增SHA绑定的部署overlay，不改Java。先profile/角色/污染环境/Redis always负控与控制回归，再原所有者受控退旧、独占新DB副本及pair-key安全复制、新Redis目录+端点、新栈实际policy PREPARED门；旧controller空闲保留回退，旧数据不删，新Redis不声称迁入旧pending。D2完整跨叶/原UI/Tool/Replay与正式85/2/6/1另门。
+
+
+### 1030额度停点与下一AGENT
+
+本AGENT只完成D1-ACT收官、最后只读身份复核/测试与文档提交，不再开工HO1030-RB或D2。新native=evidence/r36-money-deploy-1029/native，Redis16382；旧r36-sse控制器空闲保留回退。原sid pgd1030prepare1保PREPARED、两WAITING SENT，未发第三输入。接手从只读现场重核→HO1030-RB→body接入详设验证及D2开始；R35十八门及8个正式未闭案/SCT07/F清单全见新移交，局部门不全局等待。

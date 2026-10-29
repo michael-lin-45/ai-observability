@@ -1,5 +1,17 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+## 1030现行完整总表及额度移交
+
+以《PGD1收官与完整任务移交-1030》§3总表、§4详设、§5用例及79§11.28/测试§38为现行入口，覆盖下方旧阶段“当前/已闭/未install”字样。正式85/2/6/1：SCT05/06 FAIL；EVT10/12、SCT03/14、FE11、CAR11 NOT_RUN；SCT07 SKIP，F在94外。
+
+D1-ACT子门已完成，真实transfer-only/Redis AOF always/原pending PREPARED有证；D1整体PARTIAL（完整回退未跑）、D2/原生独立body/完整跨叶和UI/Tool/Replay仍OPEN。R35 E5/M5/C4/A4十八门未专项签，JR04叶/整库丢失、旧回复跨turn、M02-R1全descriptor另挂；G-M01冲突提案与真实拒办来源局部门未假解。
+
+按用户要求本条目后停止；新13角色在r36-money-deploy-1029/native，旧13已退出、原controller空闲保回退。原sid=pgd1030prepare1、leafTask=1a80d106-c9b9-47fe-81da-d21f4d2cbb37、operationId=op-20czpoolxo-1、attempt=1仍PREPARED，未发第三输入。不要盲重跑switch.py或复发资金消息。
+
+---
+
+以下保留各批历史，不反向覆盖本节/00。
+
 ## 1028 R36银行body并发故障门最新断点
 
 本段为本专项最新增量，旧停工/未install等描述保留历史。MF01..07在P层全部通过，A1 clean147/0/0/0、矩阵7/7、oracle11与旧oracle3各exit0。无生产补丁、未切共享六SUT。一次独立复核两个oracle Important已RED/GREEN返工，详《R36银行body并发与存储故障验证报告》、79§11.15、测试§25.1。
