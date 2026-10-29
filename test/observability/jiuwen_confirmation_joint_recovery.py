@@ -14,6 +14,7 @@ import uuid
 import xml.etree.ElementTree as ET
 
 from jiuwen_confirmation_permit_fault_matrix import Case
+from shutil import rmtree as shutil_rmtree
 from jiuwen_confirmation_permit_recovery import check, redis_command
 
 
@@ -92,6 +93,19 @@ def missing_task_effects(before,leaf_before,after,leaf_after,events,rows,body):
     check(bool(body) and all(isinstance(item,dict) and item.get('event')=='CAPTURE_SNAPSHOT'
           and item.get('restoredProcess') is False for item in body),
           'rejected input entered body, made a decision, restored capture, or lacks original evidence')
+
+
+def missing_whole_redis_effects(before,leaf_before,after,leaf_after,events,rows,body,core_after):
+ """Whole-Redis loss: every Redis-side identity is gone and a rejected resume
+ must not mint events, re-enter the body or touch the surviving checkpoints."""
+ check(before.get('task') is not None and before.get('shadow') is not None,'fixture lacks the original root identity')
+ check(after.get('task') is None and after.get('shadow') is None,'root Redis identity survived the wipe')
+ check(leaf_after.get('task') is None,'leaf Task survived the wipe')
+ check(rows==list(events),'rejected attempts minted outbox settlements')
+ check(rows and all(row['event_type']=='TURN_WAITING_USER' for row in rows),'original waiting evidence changed')
+ check(not [x for x in body if x.get('event') in ('BODY_ENTER','BODY_RETURN','CONFIRMATION')],
+       'rejected attempts touched the bank body')
+ check(bool(core_after) and core_after,'core checkpoint evidence missing after rejections')
 
 
 def business_operation(projection,decision):
@@ -216,7 +230,7 @@ def scenario(case,decision,argfile,module,java):
         save()
         stop_nodes(nodes)
         nodes.clear()
-        if case.missing_root_task:
+        if case.missing_root_task or case.missing_whole_redis:
             core_before={role:checkpoint_rows(case.root/role/'core.db') for role in ('root','leaf')}
             summary['core_before']=core_before
             task_key='a2a:task:'+root_task
@@ -227,10 +241,39 @@ def scenario(case,decision,argfile,module,java):
             check(deleted==b':1\r\n' and absent==b':0\r\n','owned original Task deletion did not take effect')
         check(redis_command(case.port,'SAVE').startswith(b'+OK'),"Redis save failed")
         case.stop_redis()
+        if case.missing_whole_redis:
+            for entry in case.redis_dir.iterdir():
+                (entry.unlink() if entry.is_file() else shutil_rmtree(entry))
+            summary['whole_redis_wipe']={'dir':str(case.redis_dir),'entriesLeft':[q.name for q in case.redis_dir.iterdir()]}
+            save()
+            check(not any(case.redis_dir.iterdir()),'owned Redis directory wipe did not take effect')
         case.start()
         start(2)
         restored=request(f"http://127.0.0.1:{root_port}/owned/state?task={root_task}")
         restored_leaf=request(f"http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}")
+        if case.missing_whole_redis:
+            check(restored.get('task') is None and restored.get('shadow') is None
+                  and restored_leaf.get('task') is None,'whole-Redis wipe left recoverable identity')
+            wires=[]
+            for attempt in (1,2):
+                wire_path=case.root/f'missing-redis-wire-{attempt}.json'
+                try:turn(root_port,sid,'确认',root_task,wire_path)
+                except AssertionError:pass  # Exact persisted wire is checked below; arbitrary failures never pass.
+                wire=json.loads(wire_path.read_text(encoding='utf-8'))
+                missing_task_error(wire)
+                wires.append(wire)
+            after=request(f"http://127.0.0.1:{root_port}/owned/state?task={root_task}")
+            leaf_after=request(f"http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}")
+            rows=outbox(case.root/'root/outbox.db',sid)
+            body=[json.loads(x) for x in (case.root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
+            core_after={role:checkpoint_rows(case.root/role/'core.db') for role in ('root','leaf')}
+            summary.update(rejections=wires,root_after=after,leaf_after=leaf_after,events=rows,body=body,core_after=core_after)
+            save()
+            missing_whole_redis_effects(before,leaf_before,after,leaf_after,events,rows,body,core_after)
+            check(core_before==core_after,'rejected input changed the original Core checkpoint rows')
+            summary['complete']=True
+            save()
+            return summary
         if case.missing_root_task:
             check(restored.get('task') is None and restored.get('shadow')==before['shadow']
                   and restored_leaf==leaf_before,'Task-loss injection altered other pending evidence')
@@ -308,9 +351,12 @@ def main():
     parser.add_argument('--case',choices=['confirm','cancel','all'],default='all')
     parser.add_argument('--force-in-memory',action='store_true',help='negative control; readiness must fail')
     parser.add_argument('--missing-root-task',action='store_true',help='delete only the owned root SDK Task payload before restart')
+    parser.add_argument('--missing-whole-redis',action='store_true',help='wipe the owned Redis directory entirely before restart')
     args=parser.parse_args()
-    if args.missing_root_task and (args.case!='confirm' or args.force_in_memory):
-        parser.error('--missing-root-task requires --case confirm and a persistent checkpoint')
+    if (args.missing_root_task or args.missing_whole_redis) and (args.case!='confirm' or args.force_in_memory):
+        parser.error('loss scenarios require --case confirm and a persistent checkpoint')
+    if args.missing_root_task and args.missing_whole_redis:
+        parser.error('loss scenarios are mutually exclusive')
     root,module=args.evidence.resolve(),args.module.resolve()
     root.mkdir(parents=True,exist_ok=False)
     report=ET.parse(module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
@@ -334,6 +380,7 @@ def main():
         case=Case(root/decision,module,args.java,args.redis,argfile)
         case.force_in_memory=args.force_in_memory
         case.missing_root_task=args.missing_root_task
+        case.missing_whole_redis=args.missing_whole_redis
         try: summary['cases'][decision]=scenario(case,decision,argfile,module,args.java)
         finally: case.close()
         print('PASS '+decision,flush=True)

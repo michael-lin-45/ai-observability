@@ -55,6 +55,27 @@ class JointOracleTest(unittest.TestCase):
             args=list(self.missing_task_fixture());args[index]=value
             with self.subTest(index=index,value=value), self.assertRaises(AssertionError):missing_task_effects(*args)
 
+    def whole_redis_fixture(self):
+        before={'task':{'id':'original-root'},'shadow':{'id':'shadow-root','metadata':{'original':True}}}
+        leaf={'task':{'id':'original-leaf'},'corePending':True}
+        after={'task':None,'shadow':None}
+        leaf_after={'task':None,'corePending':True}
+        events=[{'event_id':'original-wait','event_type':'TURN_WAITING_USER','sequence':1}]
+        body=[{'event':'CAPTURE_SNAPSHOT','restoredProcess':False}]
+        core={'root':[('k','v')],'leaf':[('k','v')]}
+        return before,leaf,after,leaf_after,events,events.copy(),body,core
+
+    def test_missing_whole_redis_effects_accepts_full_identity_loss_and_rejects_minted_business(self):
+        from jiuwen_confirmation_joint_recovery import missing_whole_redis_effects
+        missing_whole_redis_effects(*self.whole_redis_fixture())
+        fixture=self.whole_redis_fixture()
+        for index,value in ((0,{}),(2,{'task':{'id':'x'},'shadow':{}}),
+                            (3,{'task':{'id':'leaf'},'corePending':True}),(4,[]),(5,fixture[5]+[{'event_type':'TURN_COMPLETED'}]),
+                            (6,[{'event':'BODY_ENTER'}]),(6,[{'event':'CONFIRMATION'}]),(7,{})):
+            args=list(fixture);args[index]=value
+            with self.subTest(index=index,value=value), self.assertRaises(AssertionError):
+                missing_whole_redis_effects(*args)
+
     def test_one_cleanup_failure_does_not_skip_another_owned_jvm(self):
         with tempfile.TemporaryDirectory() as temp:
             case=Mock();case.root=Path(temp);case.port=1
