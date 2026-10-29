@@ -650,3 +650,5 @@ JR两腿+MF映射实跑收官（1030）：叶Task腿（活窗）删键→叶-320
 HO1030-RESP实跑收官（1030）：seq2取消（158.3s退化循环vs基线8.1s，前3分钟零应答chunk后正确回复送达）+seq3 fallback（3.0s本地fallback）——对齐PASS（各回合各回复无混串、trace各异）、分层归因=模型总结层随机退化（OPEN保留，传输/渲染/结果传递排除）。证据=evidence/r36-money-deploy-1030-body/d2-resp/。94不变。
 
 M02-R1收官（1030）：SSE边界全字段矩阵钉死（12b.6不泄露负控+12b-full全descriptor变体，网关单测OK）+failure_descriptor驱动helper（13/13绿）；三层矩阵=SSE只走码（设计）、owned-state全字段、A2A metadata全形状；活窗断言受SP清理后果阻塞（归SP OPEN）。无生产缺陷不改生产。94不变。
+
+R35-E01..04 oracle核心落地（1030）：jiuwen_evt10_span_oracle.py+单测10/10绿（E01严格时间/E02完整性负控/E03声明identity串行/E04重复与owner负控）；E05五原生轮待活窗rows管道。94不变。
