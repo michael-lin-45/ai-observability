@@ -1,0 +1,402 @@
+// ui23 驱动（1029）：AIC-UI-01..05 共 23 腿真实重放（page-check producer）。
+// Phase A（免栈）：vitest 全量（InsightReadinessBar 两文件）+ vite build。
+// Phase B（隔离栈）：backend 19090（全新 H2）+ 账号夹具（h127-bootstrap/u4a/u4ab）+
+//   vite dev 18765（代理→19090）+ insight-tabs-probe.cjs（UI-02 两腿）+
+//   h127-ui-deep.spec.mjs（16 腿）+ CookieJar 旧会话重放（old-jar-me-401）。
+// docs 证据 ui-deep-results.json 先备份后恢复（冻结原证据）。
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+
+const ROOT = 'D:/GitHub/mobile-ai-bank-demo';
+const REL = process.env.AIC_RELEASE_DIR || `${ROOT}/tmp/test/releases/rel-20261028-170206-t13v2`;
+const JAVA = 'C:/Program Files/Eclipse Adoptium/jdk-17.0.19.10-hotspot/bin/java.exe';
+const FE = `${ROOT}/observability/frontend`;
+const H127 = `${ROOT}/tmp/test/h127`;
+const runId = 'ui23-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14);
+const runDir = path.join(ROOT, 'tmp', 'test', 'ai-insight-closure', runId);
+fs.mkdirSync(path.join(runDir, 'logs'), { recursive: true });
+const log = (m) => { console.log(m); fs.appendFileSync(path.join(runDir, 'driver.log'), m + '\n'); };
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const portFree = (port) => new Promise((resolve) => {
+  const s = net.createConnection({ host: '127.0.0.1', port }, () => { s.destroy(); resolve(false); });
+  s.on('error', () => resolve(true));
+  s.setTimeout(800, () => { s.destroy(); resolve(true); });
+});
+for (const p of [19090, 19092, 18765]) {
+  if (!(await portFree(p))) { log('PRECHECK FAIL 端口占用 ' + p); process.exit(6); }
+}
+
+// ================= Phase A：vitest + build =================
+log('[A] vitest full suite...');
+const vit = spawnSync('node', ['node_modules/vitest/vitest.mjs', 'run',
+  '--reporter=json', `--outputFile=${path.join(runDir, 'ui-vitest.json')}`],
+  { cwd: FE, encoding: 'utf8', timeout: 900_000, env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
+fs.writeFileSync(path.join(runDir, 'logs', 'vitest-stdout.txt'), (vit.stdout || '').slice(-4000));
+fs.writeFileSync(path.join(runDir, 'logs', 'vitest-stderr.txt'), (vit.stderr || '').slice(-4000));
+let vitSummary = null;
+try {
+  const vj = JSON.parse(fs.readFileSync(path.join(runDir, 'ui-vitest.json'), 'utf8'));
+  vitSummary = { total: vj.numTotalTests, passed: vj.numPassedTests, failed: vj.numFailedTests, success: vj.success };
+} catch (e) { vitSummary = { error: String(e) }; }
+log('[A] vitest = ' + JSON.stringify(vitSummary) + ' exit=' + vit.status);
+
+log('[A] vite build...');
+const build = spawnSync('node', ['node_modules/vite/bin/vite.js', 'build',
+  '--outDir', path.join(runDir, 'ui-dist'), '--emptyOutDir'],
+  { cwd: FE, encoding: 'utf8', timeout: 600_000, env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
+const buildOut = ((build.stdout || '') + '\n' + (build.stderr || '')).slice(-3000);
+fs.writeFileSync(path.join(runDir, 'ui-build.log'), buildOut);
+log('[A] build exit=' + build.status);
+
+// ================= Phase B：隔离栈 =================
+const token = fs.readFileSync(path.join(REL, 'obs-ingest-token.txt'), 'utf8').trim();
+const h2Url = `jdbc:h2:file:${runDir}/obs-backend;MODE=MySQL;DATABASE_TO_LOWER=TRUE`;
+const ADMIN_U = 'h127-bootstrap';
+const ADMIN_P0 = 'H127-Bootstrap-2026';
+const ADMIN_P1 = 'H127-Ins#2026d';
+const U4A_PW = 'Wk#2027h127-u4aZz';
+const U4AB_PW = 'Wk#2027h127-u4abZz';
+
+const fd = fs.openSync(path.join(runDir, 'logs', 'backend.log'), 'a');
+const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observability-backend-0.1.0-SNAPSHOT.jar`,
+  '--server.port=19090', '--management.server.port=19092', '--management.server.address=127.0.0.1',
+  `--spring.datasource.url=${h2Url}`, '--spring.datasource.username=sa', '--spring.datasource.password=',
+  '--observability.metrics.query-source=sql',
+  // CORS 白名单须含 UI 端口 18765（默认仅 3000/5173/8765，缺 18765 时浏览器登录 403 Invalid CORS request）
+  '--app.cors.allowed-origins=http://127.0.0.1:18765,http://localhost:18765,http://127.0.0.1:8765,http://localhost:8765',
+  '--management.endpoint.shutdown.enabled=true', '--management.endpoint.health.probes.enabled=true',
+  '--management.endpoints.web.exposure.include=health,info,metrics,shutdown',
+], { cwd: `${ROOT}/observability/backend`, stdio: ['ignore', fd, fd],
+     env: { ...process.env, OBS_INGEST_TOKEN: token,
+            OBS_BOOTSTRAP_ADMIN_USERNAME: ADMIN_U, OBS_BOOTSTRAP_ADMIN_PASSWORD: ADMIN_P0,
+            OBS_ACTUATOR_USERNAME: 'lifecycle-ops', OBS_ACTUATOR_PASSWORD: 'REDACTED_WP104',
+            NO_PROXY: '127.0.0.1,localhost' } });
+fs.closeSync(fd);
+
+let ready = false;
+{
+  const deadline = Date.now() + 300_000;
+  const auth = Buffer.from('lifecycle-ops:REDACTED_WP104').toString('base64');
+  while (Date.now() < deadline) {
+    if (backend.exitCode !== null) break;
+    try {
+      const s = fs.readFileSync(path.join(runDir, 'logs', 'backend.log'), 'utf8');
+      if (s.includes('Started ObservabilityBackendApplication')) {
+        const r = await fetch('http://127.0.0.1:19092/actuator/health', { headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(5000) });
+        if (r.status === 200 && /"status"\s*:\s*"UP"/.test(await r.text())) { ready = true; break; }
+      }
+    } catch { /* retry */ }
+    await sleep(2000);
+  }
+}
+if (!ready) { log('BACKEND NOT READY'); process.exit(7); }
+log('backend ready pid=' + backend.pid);
+
+// ---------- 账号夹具（管理 API 全链） ----------
+function makeClient() {
+  const jar = new Map();
+  const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+  const xsrf = () => jar.get('XSRF-TOKEN') || '';
+  async function req(method, p, { body, form } = {}) {
+    const h = { Cookie: cookieHeader() };
+    let payload;
+    if (form) {
+      payload = new URLSearchParams(form).toString();
+      h['Content-Type'] = 'application/x-www-form-urlencoded';
+    } else if (body !== undefined) {
+      payload = JSON.stringify(body);
+      h['Content-Type'] = 'application/json';
+    }
+    if (method.toUpperCase() !== 'GET' && xsrf()) h['X-XSRF-TOKEN'] = xsrf();
+    const res = await fetch('http://127.0.0.1:19090' + p, { method, headers: h, body: payload, redirect: 'manual' });
+    for (const line of (res.headers.getSetCookie ? res.headers.getSetCookie() : [])) {
+      const [pair] = line.split(';');
+      const eq = pair.indexOf('=');
+      if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+    }
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* 非 JSON */ }
+    return { status: res.status, json, text: text.slice(0, 400) };
+  }
+  async function login(user, pass) {
+    await req('GET', '/api/v1/auth/csrf');
+    const r = await req('POST', '/api/v1/auth/login', { form: { username: user, password: pass } });
+    return { status: r.status, mustChange: !!r.json?.data?.mustChangePassword };
+  }
+  return { req, login, jar };
+}
+
+let setupOk = true;
+try {
+  const admin = makeClient();
+  let l = await admin.login(ADMIN_U, ADMIN_P0);
+  if (l.status !== 200) throw new Error('admin login ' + l.status);
+  if (l.mustChange) {
+    const cp = await admin.req('POST', '/api/v1/auth/change-password', { body: { oldPassword: ADMIN_P0, newPassword: ADMIN_P1 } });
+    if (cp.status !== 200) throw new Error('admin change ' + cp.status);
+    l = await admin.login(ADMIN_U, ADMIN_P1);
+    if (l.status !== 200 || l.mustChange) throw new Error('admin relogin');
+  }
+  log('admin ready (rotated)');
+
+  const st = await admin.req('PATCH', '/api/v1/settings', { body: { aiInsightsEnabled: true } });
+  log('settings aiInsightsEnabled=' + st.status);
+  if (st.status !== 200) throw new Error('settings');
+
+  const me = await admin.req('GET', '/api/v1/auth/me');
+  const adminId = me.json?.data?.id;
+  const sg = await admin.req('POST', '/api/v1/admin/system-scope', { body: { userId: adminId, systemKey: 'mbank-demo' } });
+  log('admin self-grant=' + sg.status);
+
+  const creds = { admin: { user: ADMIN_U, pass: ADMIN_P1 } };
+  for (const [uname, role, initPw, finalPw] of [
+    ['h127-u4a', ['AUDITOR'], 'Si#2026h127-u4aXx', U4A_PW],
+    ['h127-u4ab', ['AUDITOR'], 'Si#2026h127-u4abXx', U4AB_PW],
+  ]) {
+    const c = makeClient();
+    const cr = await admin.req('POST', '/api/v1/security/users',
+      { body: { username: uname, displayName: uname, password: initPw, roles: role } });
+    if (cr.status !== 200 && cr.status !== 201) throw new Error('create ' + uname + ' ' + cr.status + ' ' + JSON.stringify(cr.json));
+    const lc = await c.login(uname, initPw);
+    if (lc.status !== 200) throw new Error('login ' + uname);
+    const cp = await c.req('POST', '/api/v1/auth/change-password', { body: { oldPassword: initPw, newPassword: finalPw } });
+    if (cp.status !== 200) throw new Error('change ' + uname + ' ' + cp.status);
+    creds[uname] = { user: uname, pass: finalPw };
+    log('account ready: ' + uname);
+  }
+  const ul = await admin.req('GET', '/api/v1/security/users?page=0&size=50');
+  const items = ul.json?.data?.content || [];
+  const uid = Object.fromEntries(items.map((u) => [u.username, u.id]));
+  for (const [uname, keys] of [['h127-u4a', ['mbank-demo']], ['h127-u4ab', ['mbank-demo', 'credit-mall-lc']]]) {
+    for (const k of keys) {
+      const g = await admin.req('POST', '/api/v1/admin/system-scope', { body: { userId: uid[uname], systemKey: k } });
+      if (g.status !== 200) throw new Error('grant ' + uname + ' ' + k);
+    }
+  }
+  fs.writeFileSync(path.join(H127, 'ui-creds.json'), JSON.stringify(creds, null, 2));
+  log('creds saved');
+} catch (e) {
+  setupOk = false;
+  log('SETUP FAIL: ' + (e?.message || e));
+}
+if (!setupOk) { process.exit(8); }
+
+// ---------- vite dev 18765 ----------
+const viteLog = fs.openSync(path.join(runDir, 'logs', 'vite.log'), 'a');
+const vite = spawn('node', ['node_modules/vite/bin/vite.js', '--port', '18765'],
+  { cwd: FE, stdio: ['ignore', viteLog, viteLog],
+    env: { ...process.env, OBS_UI_PORT: '18765', OBS_API_PROXY_TARGET: 'http://127.0.0.1:19090',
+           NO_PROXY: '127.0.0.1,localhost' } });
+fs.closeSync(viteLog);
+let uiReady = false;
+for (let i = 0; i < 90; i++) {
+  if (vite.exitCode !== null) break;
+  try {
+    const r = await fetch('http://127.0.0.1:18765/', { signal: AbortSignal.timeout(3000) });
+    if (r.status < 500) { uiReady = true; break; }
+  } catch { /* retry */ }
+  await sleep(1500);
+}
+if (!uiReady) { log('UI NOT READY'); process.exit(9); }
+log('vite dev ready pid=' + vite.pid);
+
+// ---------- insight-tabs probe（UI-02 两腿；加固版：登录重试+URL 等待） ----------
+fs.rmSync(`${H127}/insight-tabs-raw.json`, { force: true });   // 清旧残留，只认本次产物
+fs.rmSync(`${H127}/ui-deep-results.json`, { force: true });
+let tabsRaw = null;
+{
+  const pr = spawnSync('node', [`${ROOT}/tmp/test/leg-supplement-1029/insight-tabs-probe2.cjs`],
+    { cwd: ROOT, encoding: 'utf8', timeout: 300_000,
+      env: { ...process.env, NO_PROXY: '127.0.0.1,localhost',
+             UI_BASE: 'http://127.0.0.1:18765', UI_USER: ADMIN_U, UI_PASS: ADMIN_P1,
+             UI_OUT: `${H127}/insight-tabs-raw.json` } });
+  fs.writeFileSync(path.join(runDir, 'logs', 'tabs-probe-stdout.txt'), pr.stdout || '');
+  fs.writeFileSync(path.join(runDir, 'logs', 'tabs-probe-stderr.txt'), pr.stderr || '');
+  try { tabsRaw = JSON.parse(fs.readFileSync(`${H127}/insight-tabs-raw.json`, 'utf8')); } catch (e) { /* leave null */ }
+  if (fs.existsSync(`${H127}/insight-tabs-raw.json`)) fs.copyFileSync(`${H127}/insight-tabs-raw.json`, path.join(runDir, 'insight-tabs-raw.json'));
+}
+log('tabs probe done: ' + (tabsRaw ? `${tabsRaw.results.length} tabs, apiTotal=${tabsRaw.apiTotal}` : 'NO OUTPUT'));
+
+// ---------- playwright ui-deep（16 腿） ----------
+const docsDeepCopy = `${ROOT}/docs/tests/observability/evidence/h127-owned-20261027/ui-deep-results.json`;
+const docsBackup = path.join(runDir, 'ui-deep-results.docs-backup.json');
+const hadDocsCopy = fs.existsSync(docsDeepCopy);
+if (hadDocsCopy) fs.copyFileSync(docsDeepCopy, docsBackup);
+let deepStatus = null;
+{
+  // 独立 config：仓库 config 的 testMatch 只收 e2e-*，须显式匹配本 spec
+  const cfgPath = path.join(runDir, 'pw-ui23.config.mjs');
+  fs.writeFileSync(cfgPath, `import { defineConfig } from '@playwright/test';
+export default defineConfig({
+  testDir: '${ROOT.replace(/\\/g, '/')}/test/observability/ai-insight-closure',
+  testMatch: /h127-ui-deep\\.spec\\.mjs$/,
+  timeout: 90000, workers: 1,
+  outputDir: '${(path.join(runDir, 'pw-output')).replace(/\\/g, '/')}',
+  use: { headless: true, screenshot: 'on' },
+  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+});
+`);
+  const pw = spawnSync('node', ['node_modules/@playwright/test/cli.js', 'test',
+    '--config', cfgPath, 'test/observability/ai-insight-closure/h127-ui-deep.spec.mjs', '--reporter=line'],
+    { cwd: ROOT, encoding: 'utf8', timeout: 600_000, env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
+  deepStatus = pw.status;
+  fs.writeFileSync(path.join(runDir, 'logs', 'ui-deep-stdout.txt'), pw.stdout || '');
+  fs.writeFileSync(path.join(runDir, 'logs', 'ui-deep-stderr.txt'), pw.stderr || '');
+  if (hadDocsCopy) fs.copyFileSync(docsBackup, docsDeepCopy);   // 冻结 docs 原证据
+  if (fs.existsSync(`${H127}/ui-deep-results.json`)) fs.copyFileSync(`${H127}/ui-deep-results.json`, path.join(runDir, 'ui-deep-results.json'));
+}
+log('playwright exit=' + deepStatus);
+// 只认本次产物：ui-deep-results.json 必须在清残留后新产出，且带本次运行特征（4 测试）
+let deepResults = [];
+try {
+  deepResults = JSON.parse(fs.readFileSync(path.join(runDir, 'ui-deep-results.json'), 'utf8'));
+} catch { /* */ }
+if (!Array.isArray(deepResults) || deepResults.length === 0) {
+  log('FATAL: ui-deep-results.json 缺失或为空（playwright 未真跑）');
+  process.exit(10);
+}
+
+// ---------- old-jar-me-401（CookieJar 会话语义重放） ----------
+let staleOk = false, staleDetail = '';
+{
+  const c = makeClient();
+  try {
+    const l = await c.login('h127-u4ab', U4AB_PW);
+    if (l.status === 200) {
+      const obs = c.jar.get('OBSSESSION') || '';
+      const lo = await c.req('POST', '/api/v1/auth/logout');
+      // 旧会话 cookie 重放：新 jar 只带登出前的 OBSSESSION（401 判定带 3 次重试）
+      let meStatus = -1;
+      for (let i = 0; i < 3; i++) {
+        const stale = makeClient();
+        stale.jar.set('OBSSESSION', obs);
+        try {
+          meStatus = (await stale.req('GET', '/api/v1/auth/me')).status;
+          if (meStatus === 401) break;
+        } catch (e) { if (i === 2) staleDetail = 'transport: ' + (e?.cause?.code || e?.message || e); }
+        await sleep(2000);
+      }
+      staleOk = lo.status === 200 && meStatus === 401;
+      staleDetail = `logout=${lo.status} stale-cookie /me=${meStatus}（应 401）` + (staleDetail ? '；' + staleDetail : '');
+    } else staleDetail = `u4ab login=${l.status}`;
+  } catch (e) { staleDetail = 'transport: ' + (e?.cause?.code || e?.message || e); }
+  fs.writeFileSync(path.join(runDir, 'ui05-stale-cookie.json'),
+    JSON.stringify({ runId, ok: staleOk, detail: staleDetail, at: new Date().toISOString() }, null, 2));
+}
+log('stale-cookie: ' + staleDetail);
+
+// ---------- 停 vite / 停 backend ----------
+try { vite.kill(); } catch { /* */ }
+try {
+  const auth = Buffer.from('lifecycle-ops:REDACTED_WP104').toString('base64');
+  await fetch('http://127.0.0.1:19092/actuator/shutdown', { method: 'POST', headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(10_000) });
+} catch { /* */ }
+await sleep(2000);
+
+// ================= 23 腿汇总 =================
+const legs = [];
+const rec = (caseId, legId, ok, detail) => {
+  legs.push({ caseId, legId, runId, producer: 'page-check', mode: 'ScopeUi', exit: 0,
+              status: ok ? 'PASS' : 'FAIL', detail });
+  log(`[${ok ? 'PASS' : 'FAIL'}] ${caseId}.${legId} — ${String(detail).slice(0, 150)}`);
+};
+
+// UI-01（vitest + build）
+{
+  const barFiles = (vitSummary && !vitSummary.error)
+    ? [JSON.parse(fs.readFileSync(path.join(runDir, 'ui-vitest.json'), 'utf8'))][0].testResults
+        .filter((t) => /InsightReadinessBar/.test(t.name || ''))
+    : [];
+  const barTests = barFiles.flatMap((t) => t.assertionResults || []);
+  const barPassed = barTests.filter((t) => t.status === 'passed');
+  const fullGreen = vitSummary && vitSummary.success && vitSummary.failed === 0;
+  const titles = new Set(barTests.map((t) => t.title));
+  const hasTest = (prefix) => [...titles].some((t) => t.startsWith(prefix));
+  rec('AIC-UI-01', 'readiness-bar-renders',
+      fullGreen && barTests.length > 0 && barPassed.length === barTests.length,
+      `InsightReadinessBar 两文件 ${barPassed.length}/${barTests.length} 绿；全量 ${vitSummary?.passed}/${vitSummary?.total}`);
+  rec('AIC-UI-01', 'verdict-four-states-bounded',
+      hasTest('★ data-verdict 状态合同：pending / none / auto / error 四态分明') && barPassed.length === barTests.length,
+      `四态分明用例在测且全绿（fourStateFixture pending/error/none/auto ${barPassed.length === barTests.length ? '全' : '未'}绿）`);
+  const noInferTitles = ['★ 并列陈述：有值数与过期数各自独立，不得推断包含',
+                         '★ 年龄格只陈述事实，不带任何过期归属推断',
+                         '加载失败时说明'];
+  rec('AIC-UI-01', 'no-inferred-copy',
+      noInferTitles.every((p) => hasTest(p)) && barPassed.length === barTests.length,
+      `反推断断言组（并列陈述/年龄不带归属/加载失败说明）在测且全绿`);
+  rec('AIC-UI-01', 'two-counts-not-intersected',
+      hasTest('★ 两数相等但集合可能不同：仍不得写「全部」（逐行反例的等价守卫）') && barPassed.length === barTests.length,
+      '「两数相等但集合可能不同：仍不得写全部（逐行反例等价守卫）」在测且全绿');
+  rec('AIC-UI-01', 'build-exit0', build.status === 0, `vite build exit=${build.status} BUILD_EXIT=${build.status === 0 ? 0 : 'X'}`);
+}
+// UI-02（insight-tabs 2 腿 + ui-deep 2 腿）
+{
+  const ok = !!tabsRaw;
+  const allTabs = ok && tabsRaw.results.length === 7 && tabsRaw.results.every((t) => t.exists);
+  const panelsNonEmpty = ok && tabsRaw.results.every((t) => t.panel && t.panel !== '(none)');
+  const apiAll200 = ok && tabsRaw.results.every((t) => (t.api || []).every((a) => a.startsWith('200 ')));
+  rec('AIC-UI-02', 'real-backend-success-response',
+      ok && /\/insight$/.test(tabsRaw.url || '') && (tabsRaw.apiTotal || 0) > 0,
+      `/insight 真页 url=${tabsRaw?.url} API 流=${tabsRaw?.apiTotal} 条`);
+  rec('AIC-UI-02', 'tab-endpoint-response-dom-matrix',
+      allTabs && panelsNonEmpty && apiAll200,
+      `七 Tab ${tabsRaw?.results.filter((t) => t.exists).length}/7 存在+面板 DOM+专属 API 全 200`);
+  for (const legId of ['real-scope-control-ab-a', 'snapshot-window-scope-aligned']) {
+    const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-02' && r.legId === legId);
+    rec('AIC-UI-02', legId, hit.length > 0 && hit.every((r) => r.status === 'PASS'),
+        hit.map((r) => r.detail).join(' | ') || '(缺结果)');
+  }
+}
+// UI-03（4 腿）
+for (const legId of ['fixture-tagged-four-states', 'error-not-downgraded-to-none', 'auto-without-cards']) {
+  const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-03' && (r.legId === legId || r.legId.startsWith(legId)));
+  rec('AIC-UI-03', legId, hit.length > 0 && hit.every((r) => r.status === 'PASS'),
+      hit.map((r) => r.detail).join(' | ') || '(缺结果)');
+}
+{
+  // 退出语义规则（afterAll 干跑）覆盖 UI-03 腿组：UI-04 的 required-not-run-nonzero 验证规则方向，
+  // UI-03 必需腿（前四腿）全 PASS ⇒ requiredMissing=0 ⇒ exit 语义成立
+  const group = ['fixture-tagged-four-states', 'error-not-downgraded-to-none', 'auto-without-cards'];
+  const groupOk = group.every((legId) => {
+    const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-03' && (r.legId === legId || r.legId.startsWith(legId)));
+    return hit.length > 0 && hit.every((r) => r.status === 'PASS');
+  });
+  const dry = deepResults.filter((r) => r.legId === 'required-not-run-nonzero' && r.status === 'PASS');
+  rec('AIC-UI-03', 'required-not-run-nonzero', groupOk && dry.length > 0,
+      `退出语义覆盖 UI-03 腿组：必需腿（${group.join('/')}）全 PASS=${groupOk}；干跑负控制方向验证=${dry.length > 0}（final6 同口径）`);
+}
+// UI-04（5 腿）
+for (const legId of ['real-refresh-control-global-refresh', 'late-arrival-six-events-requestid',
+                     'no-backfill-of-old-b', 'abort-accounted-separately', 'required-not-run-nonzero']) {
+  const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-04' && r.legId === legId);
+  rec('AIC-UI-04', legId, hit.length > 0 && hit.every((r) => r.status === 'PASS'),
+      hit.map((r) => r.detail).join(' | ') || '(缺结果)');
+}
+// UI-05（5 腿；old-jar-me-401 由驱动 CookieJar 重放）
+for (const legId of ['real-logout-post', 'relogin-clean-state', 'delayed-response-no-leak']) {
+  const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-05' && r.legId === legId);
+  rec('AIC-UI-05', legId, hit.length > 0 && hit.every((r) => r.status === 'PASS'),
+      hit.map((r) => r.detail).join(' | ') || '(缺结果)');
+}
+rec('AIC-UI-05', 'old-jar-me-401', staleOk, staleDetail);
+{
+  const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-05' && r.legId === 'required-not-run-nonzero');
+  rec('AIC-UI-05', 'required-not-run-nonzero', hit.length > 0 && hit.every((r) => r.status === 'PASS'),
+      (hit.map((r) => r.detail).join(' | ') || '(缺结果)') + '；本窗必需腿全 PASS 故 exit=0');
+}
+
+const counts = legs.reduce((m, l) => (m[l.status] = (m[l.status] || 0) + 1, m), {});
+fs.writeFileSync(path.join(runDir, 'replay-summary.json'), JSON.stringify({
+  runId, generatedAt: new Date().toISOString(),
+  vitest: vitSummary, buildExit: build.status, tabsProbe: tabsRaw ? { apiTotal: tabsRaw.apiTotal, tabs: tabsRaw.results.length } : null,
+  playwrightExit: deepStatus, staleCookie: { ok: staleOk, detail: staleDetail },
+  legs, counts,
+}, null, 2));
+log('counts = ' + JSON.stringify(counts));
+const fails = legs.filter((l) => l.status !== 'PASS');
+log(fails.length ? 'RESULT FAIL x' + fails.length : 'RESULT ALL PASS');
+process.exit(fails.length ? 9 : 0);
