@@ -585,3 +585,8 @@ PC01..08于同一次two-windows-final两窗通过：原Task/operation守恒、ha
 
 
 §36 PC-SL01阶段数补正：实际五阶段，Runtime阶段含spec/common/agentcore/app四模块；原“六阶段”误记作废，模块范围不变，最终结果逐模块列明。
+
+
+### 36.1 PG-C实际准出
+
+PC-SL01..06在候选制品范围完成：五阶段全exit0、342即时XML、各源码/资源/POM守恒；freezer8用例和断言关闭负控、六包/角色五库及新SPI/关键class/私仓/target/CRC/只读副本/原launcher、九支持物、UI工作输入及13旧角色守恒。首spec前缀夹具误判读回exit1保留，纠正后完整读回exit0；独立一次复核0C/0I/0M。精确分模块测试/skip见专项报告与summary，不写全仓/运行资金PASS。Guard启用和跨叶/原UI/独立body/Tool/Replay仍NOT_RUN，正式85/2/6/1不变。

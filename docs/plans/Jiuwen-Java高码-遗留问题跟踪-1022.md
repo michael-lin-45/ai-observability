@@ -678,3 +678,6 @@ PGB-CRASH准入子门CLOSED（transfer服务入口范围）：完整两实际hal
 
 
 PG-C候选交付OPEN（1029）：已有PG-A/B/HTTP/两崩溃窗组件证据，按79§11.26统一fresh、六包角色源锁及新release，避免API/A1错配。当前旧release无资金guard，正式85/2/6/1不动；新候选运行启用/跨叶同码/原UI/Tool/Trace/Replay另门，transfer-only开启配置须单独核实。
+
+
+PG-C候选交付CLOSED（制品范围）：五阶段fresh全exit0，342 XML、五库及新SPI/关键class/角色源锁/六包真实只读复制、九支持物、原launcher verify-only通过，独立复核0C/0I/0M。新release r36-money-candidate-1029固定；旧13角色原窗口未动。专用私仓已install新A1，不能再沿“未install”历史状态读当前；运行money guard仍默认关。下一transfer-only受信启用、跨叶同码、原UI/独立body/Tool/Replay OPEN，正式85/2/6/1与SCT06 FAIL不变。
