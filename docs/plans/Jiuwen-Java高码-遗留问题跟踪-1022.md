@@ -651,3 +651,11 @@ PG-A进入施工：A1生产资金许可状态原语（79§11.22/测试§32）先
 
 
 PG-A组件CLOSED（不扩为资金门）：A1 BankMoneyExecutionStore，单key无TTL及不可重授、独立JVM0/3、真实Redis hard restart/ACK丢失与三域隔离通过。首轮5资源ERROR保留并已修测试清理；最终完整A1 clean166/0/0/0、24 XML、actual exit0，复核0C/0I/1M小缺口已补，无二次独立批准。尚无生产调用者，不install/不换运行六包；PG-B原轨/实际body计数/原生许可与SCT06仍OPEN/FAIL，正式85/2/6/1保持。
+
+
+PG-B进入施工（组件接线仍OPEN）：默认关闭的当前部署policy，只从factory create/restore注入，真实原确认轨决定与原body前PG-A consume连接；异常走可信failureCandidate，不新增假业务操作/原文码。组件与真实Core/原生/两崩溃窗分账，验证完成前正式85/2/6/1不动。
+
+
+PG-B原轨接线返工（1029）：一次独立复核1 Important：无效pending/snapshot可使Handler返回null，旧legacy分支会绕过基于capture的guard；真实Redis已CONSUMED仍能进原body的RED已保存。改部署policy直接绑定原ObservedConfirmationRail，缺失/不符capture在delegate前拒绝，源实现与目标24项已绿，完整clean在专项报告归档。原180/0F/1E为自有Redis AOF LOADING就绪缺口，未隐藏。当前运行A1仍f2742ad9…，无install/package，原生资金门与SCT06继续OPEN/FAIL。下一项是真Handler/query/stream根失败面及同pending两崩溃窗，不能用组件候选归约测试代签。
+
+PG-B本层最终证据：完整clean182/0F/0E/0skip、25 XML、actual exit0，源码守恒；按专项报告关闭源码/组件子项，HTTP与实际候选/资金门仍OPEN。无install，不能把旧运行制品当修复版。

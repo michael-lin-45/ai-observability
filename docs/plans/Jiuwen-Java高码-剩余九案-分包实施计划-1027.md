@@ -854,3 +854,9 @@ T11-M01本层实现完成并隔离28/0/0/0 exit0，实际exit回执与driver校�
 
 
 PG-A完成：原子状态组件生产类已新增，独立JVM0/3、真实Redis/ACK歧义/无TTL/硬重启及system/session/Task隔离通过；一次复核1 Minor已补并重新A1 clean166/0/0/0 actual exit0。当前未install/未六包重建，PG-B仍OPEN。下一步先PG-B可信factory绑定/恢复、原确认轨等待时PREPARED与确认body前consume、实际取消竞争/失败candidate，不把新操作号当重授许可；随后真实body观察与故障矩阵、新候选及原UI影响回归。正式85/2/6/1不动。
+
+
+PG-A已提交056546e；继续PG-B按79§11.23/测试§33先补目标RED，再可信factory/handler校验、原rail准入及当前轮failureCandidate。PG-B先完成组件接线与相关A1 clean，仍不把callback组件冒成原生整链；后续独立HTTP/原body故障与新候选激活需逐门验证。
+
+
+PG-B返工断点（1029）：原rail已接可信资金policy，目标24/0；一次独立复核发现空capture恢复降级旁路，经确切原body RED后补部署原rail一次性绑定。启用仅具体transfer DeepAgent，其他/缺原轨形态启动拒绝；这是安全收窄，不是handler换型。最终完整clean182/0F/0E/0skip、actual exit0；下一步PGB-HTTP，先写真Handler/query/stream损坏恢复负控与两故障窗方案，再形成新候选，严禁把旧窗口当已装guard。正式94仍85/2/6/1。

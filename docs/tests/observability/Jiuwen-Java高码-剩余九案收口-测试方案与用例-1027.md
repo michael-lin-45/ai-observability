@@ -506,3 +506,28 @@ MA01..03已通过真实13角色窗口验证，M01控制回执门CLOSED；driver�
 PGS01..09在组件范围通过：unit8+真实Redis8（其中双owner为独立子JVM，真实exit0/3）；无资金body执行，计数不代body次数。首次16/0F/5E真实失败保留；Windows文件回收修复后16/0。一次复核session隔离缺口补齐，最终完整A1 clean166/0/0/0、24 XML、实际exit0，无skip，源SHA守恒。初始RED是新增接口不存在导致编译exit1，不冒称旧银行执行路径RED。
 
 PG-B原确认轨/capture/失败candidate/真实body绑定、原生窗口新候选和正式资金门仍OPEN。相关新原语没有install或装入运行SUT，不能把本组件PASS写成原生生产已保护。
+
+
+## 33 PG-B 可信准入接线用例（施工前）
+
+| 门 | 场景 | 必须判据 |
+|---|---|---|
+| PGB01 | 默认关闭/显式启用两层装配 | 关闭零policy/store且原handler不换型；启用同factory及同policy进入create/restore |
+| PGB02 | 真实原确认轨等待→确认→再确认 | 等待prepare不执行；确认consume在原body前；重复确认原body不重入 |
+| PGB03 | 原取消 | 0次原body、cancel不consume、原operation CANCELLED投影且无成功receipt |
+| PGB04 | 写/ACK异常或已消费 | 拒绝原body并保留原pending；可信failureCandidate使COMPLETED归约为FAILED，不造业务操作 |
+| PGB05 | restore后再次等/缺记录 | 当前factory注policy，verifyPrepared不创建；旧profile许可缺失拒绝 |
+| PGB06 | 错agent/Task/call/op/attempt与snapshot伪policy | 缺身份拒绝且body0；快照不能扩大policy或伪造failure |
+| PGB07 | 启用但无Redis/不符scope/工厂绕过 | 启动失败，不能无guard继续或替换handler类型 |
+| PGB08 | 原非资金工具与关闭态 | 不新增消费、不改原词表/投影/legacy行为 |
+
+先目标RED再接线；原轨+原函数的组件验证不代真实Core/query/stream/原UI/持久两崩溃窗，所述整链仍NOT_RUN。
+
+
+### 33.1 PG-B独立复核返工与断点（1029）
+
+一次独立复核0 Critical/1 Important/0 Minor。Important为Runtime拒绝无效恢复后可能返回null capture，旧ObservedConfirmationRail的legacy分支不消费许可。新增真实原轨负控：先登记并消费许可，再损坏快照，按Runtime返回空capture的结果驱动原轨；去检查时原BankTools函数实际进入，目标1/1F，修复后body0。Spring用实际DeepAgent/原wrapper对象证明启动后即使请求无capture也会拒绝。首版负控曾用Config.setEnvs试图移除capture，实际它合并配置，得到UNCERTAIN而非CAPTURE_REQUIRED；该失败保留，已改为明确无capture的新session并断言不存在。
+
+当前同policy绑定原rail，缺capture/错误policy在delegate前拒绝。未知Agent和无原确认轨启用时启动失败；默认关闭原实例行为保留。返工后定向24/0F/0E/0skip，包含原PG-A八项；不按混合旧报告累计。最终完整clean182/0F/0E/0skip、25 XML、actual exit0，源码SHA守恒，结果在PG-B专项报告中单列；原180/0F/1E/0skip失败不得覆盖。新接口缺失编译RED与原body被错误放行的行为RED分别标层级。
+
+PGB-HTTP待验：真实Handler遭损坏pending/capture恢复时的query/stream根FAILED、同码与Outbox单结算；当前空capture的body拒绝只证组件边界，不冒充HTTP终态已证。两崩溃窗、实际资金body独立计数、新制品/原UI/Replay仍NOT_RUN，SCT06不翻账。
