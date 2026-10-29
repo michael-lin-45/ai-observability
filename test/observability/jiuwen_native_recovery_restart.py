@@ -8,14 +8,14 @@ args=parser.parse_args();D=args.evidence;N=D/'native'
 guard_path=Path(__file__).resolve().parents[2]/'scripts/observability/run-jiuwen-native-window.py'
 spec=importlib.util.spec_from_file_location('native_guard',guard_path);guard=importlib.util.module_from_spec(spec);spec.loader.exec_module(guard)
 def control(action,roles):
- ident=action+str(time.time_ns());req=N/'control'/(ident+'.request.json');result=req.with_name(ident+'.result.json');req.write_text(json.dumps({'id':ident,'action':action,'roles':roles}));end=time.monotonic()+70
+ ident=action+str(time.time_ns());req=N/'control'/(ident+'.request.json');result=req.with_name(ident+'.result.json');guard.publish_json(req,{'id':ident,'action':action,'roles':roles});end=time.monotonic()+70
  while not result.exists():
   if time.monotonic()>end:raise TimeoutError('CONTROL_TIMEOUT')
   time.sleep(.1)
- data=json.loads(result.read_text());assert data['state']=='DONE',data
+ data=guard.read_control_result(result,ident);assert data['state']=='DONE',data
  print('CONTROL',action,roles,'DONE',flush=True)
-def redis(*args):
- s=socket.create_connection(('127.0.0.1',args.redis_port));f=s.makefile('rb');s.sendall(('*'+str(len(args))+'\r\n'+''.join('$'+str(len(a.encode()))+'\r\n'+a+'\r\n' for a in args)).encode())
+def redis(*parts):
+ s=socket.create_connection(('127.0.0.1',args.redis_port));f=s.makefile('rb');s.sendall(('*'+str(len(parts))+'\r\n'+''.join('$'+str(len(a.encode()))+'\r\n'+a+'\r\n' for a in parts)).encode())
  def read():
   tag=f.read(1);line=f.readline().rstrip(b'\r\n')
   if tag==b'*':return [read() for _ in range(int(line))]

@@ -820,3 +820,5 @@ T10相关fresh与固定Java候选已完成，release=r36-t10-1029（D盘闭包re
 固定T10候选已实际启动核源；query/stream停叶、精确Tool成功反向与失败、原UI同sid根/叶/Redis确认/取消及原Replay/Trace的呈现层复验已完成，详T11报告。首跑目录就绪缺失失败保留；已修外层恢复脚本的就绪门，当前supervisor保持运行，非Java修复。T11整体PARTIAL，不能因UI恢复成功重签SCT06。
 
 下一独立条目：量清实际冻结execute_transfer body与许可归属，补原生operation前置取证、独立body1/0、生产持久执行许可/双owner/存储故障/进入后歧义保留门；先详设与目标RED，再最小adapter修复。任何Java变更新建候选，不改本release；R35十八门及目录/拒办源/卡片/升级/F并列，正式85/2/6/1不变。现有自有运行目录为D盘闭包evidence/r36-t11-1029/native，Redis16381；旧Redis16380和历史keys/库保留。
+
+T11脚本一次复核的3 Important已返工并实际激活，最终13/0、永久driver真实冷重启冒烟exit0/30键一致。当前同一D盘运行目录可用新controller控制；控制DONE仍非实际子进程exit（T11-M01），SSE二次JSON转换错误待独立小修（T11-M02）。下一步先以实际stream错误出口补单终态/无JSON二次写测试；资金body许可大门继续按上述独立详设/目标RED执行，不改本候选凑签收。

@@ -13,7 +13,9 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+import uuid
 
 import psutil
 
@@ -36,6 +38,19 @@ def stop_owned(item, identity=created):
         raise RuntimeError('PROCESS_IDENTITY_CHANGED')
     child.terminate()
     child.wait(timeout=30)
+
+
+def validate_resume(state, manifest_sha, identity=created):
+    if state.get('manifest_sha256') != manifest_sha:
+        raise RuntimeError('RESUME_MANIFEST_MISMATCH')
+    owners = [(state['supervisor_pid'], state['supervisor_created'])]
+    owners += [(item['pid'], item['created']) for item in state['processes'].values()]
+    for pid, timestamp in owners:
+        try:
+            if identity(pid) == timestamp:
+                raise RuntimeError('PRIOR_OWNER_RUNNING')
+        except (ProcessLookupError, psutil.NoSuchProcess):
+            pass
 
 
 def validate_control(data, owned):
@@ -68,6 +83,77 @@ def registry_ready(log_text, offset, agents):
     return all("Discovered remote agent '" + agent + "'" in fresh for agent in agents)
 
 
+def publish_json(path, payload):
+    """Close a complete same-directory temporary file before publishing on Windows."""
+    path = Path(path)
+    if path.exists():
+        raise FileExistsError(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                         prefix='.' + path.name + '.', suffix='.tmp', delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, allow_nan=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # Windows rename is atomic and refuses an existing destination.
+        os.rename(temporary, path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()
+
+
+def read_control_result(path, expected_id):
+    result = json.loads(Path(path).read_text(encoding='utf-8'))
+    if not isinstance(result, dict) or result.get('id') != expected_id:
+        raise RuntimeError('CONTROL_RESPONSE_ID_MISMATCH')
+    return result
+
+
+def archive_request(path):
+    path.rename(path.with_name(path.name + '.' + uuid.uuid4().hex + '.handled'))
+
+
+def handle_control(path, owned, perform, completed):
+    """A malformed/repeated/file-failed control must never tear down the window.
+
+    Completed actions are cached before publishing their receipt. A failed receipt
+    write can be retried without restarting the role a second time. This cache is
+    process-local; it does not claim crash-safe exactly-once across supervisors.
+    """
+    try:
+        request = json.loads(path.read_text(encoding='utf-8'))
+        validate_control(request, owned)
+        ident = request['id']
+        if path.name != ident + '.request.json':
+            raise ValueError('CONTROL_FILENAME_ID_MISMATCH')
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(',', ':'),
+                                                allow_nan=False).encode('utf-8')).hexdigest()
+        result_path = path.with_name(ident + '.result.json')
+        response = read_control_result(result_path, ident) if result_path.exists() else completed.get(ident)
+        if response is not None and response.get('request_sha256') != request_hash:
+            conflict = {'id': ident, 'state': 'FAILED', 'reason': 'CONTROL_ID_REUSE_CONFLICT'}
+            try: archive_request(path)
+            except OSError as error: conflict['archive_error'] = type(error).__name__
+            return conflict
+        if response is None:
+            response = {'id': ident, 'request_file': path.name, 'request_sha256': request_hash}
+            try:
+                perform(request)
+                response['state'] = 'DONE'
+            except Exception as error:
+                response.update(state='FAILED', reason=type(error).__name__ + ':' + str(error))
+            completed[ident] = dict(response)
+        if not result_path.exists():
+            publish_json(result_path, response)
+        response = dict(response)
+        try: archive_request(path)
+        except OSError as error: response['archive_error'] = type(error).__name__
+        return response
+    except Exception as error:
+        return {'state': 'FAILED', 'reason': 'CONTROL_FILE_ERROR', 'error_type': type(error).__name__}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--release', type=Path, required=True)
@@ -77,16 +163,20 @@ def main():
     parser.add_argument('--vault', type=Path, required=True)
     parser.add_argument('--database', type=Path, required=True)
     parser.add_argument('--redis-port', type=int, default=16381)
+    parser.add_argument('--resume-data', action='store_true', help='reuse this owned data only after all prior owners stopped')
     args = parser.parse_args()
     if not args.database.with_suffix('.mv.db').is_file():
         raise RuntimeError('OWNED_DATABASE_COPY_REQUIRED')
     args.data.mkdir(parents=True, exist_ok=True)
     control = args.data / 'control'
     control.mkdir(exist_ok=True)
-    if (args.data / 'supervisor-state.json').exists():
+    previous_state = args.data / 'supervisor-state.json'
+    if previous_state.exists() and not args.resume_data:
         raise RuntimeError('SUPERVISOR_DATA_ALREADY_USED')
     lock = json.loads((args.release / 'role-lock.json').read_text(encoding='utf-8'))
     manifest = args.release / 'sut-manifest-experiment.json'
+    if args.resume_data:
+        validate_resume(json.loads(previous_state.read_text(encoding='utf-8')), digest(manifest))
     for item in lock['frozen_artifacts'].values():
         if digest(item['path']) != item['sha256']:
             raise RuntimeError('SUPPORTING_ARTIFACT_DRIFT')
@@ -115,9 +205,12 @@ def main():
     verification = subprocess.run([sys.executable, *launcher_args, '--verify-only'], env=env)
     if verification.returncode:
         raise RuntimeError('LAUNCHER_VERIFY_FAILED')
+    if args.resume_data:
+        previous_state.rename(args.data / ('supervisor-state.previous.' + uuid.uuid4().hex + '.json'))
     owned = {}
     state = {'release': str(args.release), 'manifest_sha256': digest(manifest),
-             'supervisor_pid': os.getpid(), 'supervisor_created': created(os.getpid()), 'processes': {}}
+             'supervisor_pid': os.getpid(), 'supervisor_created': created(os.getpid()),
+             'supervisor_source_sha256': digest(__file__), 'processes': {}}
 
     def publish():
         for role, item in owned.items():
@@ -160,7 +253,7 @@ def main():
     launcher.subprocess = CapturedLauncherProcesses()
     java = env['JAVA_HOME'] + '/bin/java.exe'
     redis_dir = args.data / 'redis'
-    redis_dir.mkdir()
+    redis_dir.mkdir(exist_ok=args.resume_data)
     redis = 'C:/Program Files/Redis/redis-server.exe'
     ingest_value = (args.vault / 'observability/backend/data/obs-ingest-token.txt').read_text(encoding='utf-8-sig').strip()
     try:
@@ -205,27 +298,24 @@ def main():
             time.sleep(.5)
         publish()
         print('T11_OWNED_WINDOW_READY', flush=True)
+        completed = {}
+        def perform(request):
+            for role in request['roles']:
+                item = require_owned(owned, role)
+                if request['action'] in ('stop', 'restart'): stop_owned(item)
+                if request['action'] in ('start', 'restart'):
+                    if item['process'].poll() is None: raise RuntimeError('ROLE_STILL_RUNNING')
+                    if digest(item['artifact']) != item['sha256']: raise RuntimeError('ARTIFACT_CHANGED')
+                    spawn(role, item['command'], item['cwd'], item['env'], item['artifact'])
         while True:
             for path in sorted(control.glob('*.request.json')):
-                response = {'request_file': path.name}
                 try:
-                    request = json.loads(path.read_text(encoding='utf-8'))
-                    roles = validate_control(request, owned)
-                    response['id'] = request['id']
-                    for role in roles:
-                        item = require_owned(owned, role)
-                        if request['action'] in ('stop', 'restart'): stop_owned(item)
-                        if request['action'] in ('start', 'restart'):
-                            if item['process'].poll() is None: raise RuntimeError('ROLE_STILL_RUNNING')
-                            if digest(item['artifact']) != item['sha256']: raise RuntimeError('ARTIFACT_CHANGED')
-                            spawn(role, item['command'], item['cwd'], item['env'], item['artifact'])
-                    response['state'] = 'DONE'
+                    state['last_control'] = handle_control(path, owned, perform, completed)
+                    publish()
                 except Exception as error:
-                    response.update(state='FAILED', reason=type(error).__name__ + ':' + str(error))
-                publish()
-                result = path.with_name(path.name.replace('.request.json', '.result.json'))
-                with result.open('x', encoding='utf-8') as stream: json.dump(response, stream)
-                path.rename(path.with_suffix('.handled'))
+                    # A control/state file failure is local to the request, not a
+                    # reason to execute the whole-window finally cleanup below.
+                    print('CONTROL_FILE_FAILURE ' + type(error).__name__, flush=True)
             time.sleep(.2)
     finally:
         for item in reversed(list(owned.values())):

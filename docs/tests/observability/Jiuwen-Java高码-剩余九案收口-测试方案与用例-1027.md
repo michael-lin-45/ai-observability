@@ -408,3 +408,14 @@ P02先反例RED再实现所有权守卫；N01..05初始NOT_RUN。不以本批签
 ### 28.1 T11本批逐门结果与剩余
 
 P01/P02/P03本层通过，6个脚本守卫测试exit0。N01 query、N02 stream失败链通过，各三事件SENT/前两WAITING保留；N03精确Tool两失败ERROR和成功反向OK的oracle均exit0，原浏览器Replay/Trace已读。N04原手机UI根/叶/Redis同sid确认/取消语义子门通过，业务取消无成功回执、运行COMPLETED；其body独立计数、原operation前置取证及资金许可子门未验，因此N04不全签、T11 PARTIAL。首跑目录未就绪FAIL原sid留存，不以新sid冲销。N05 postcheck13角色/六SHA/完整UI输入一致，但不代许可门。正式94维持85/2/6/1。
+
+
+### 28.2 T11一次独立复核返工用例
+
+- R11-F01：永久driver对自有随机TCP Redis返回空KEYS，确实连接所传入的端点；以PERSISTENT_STATE_ABSENT受控拒绝，不出现Namespace AttributeError且不写停机命令。
+- R11-F02：原子JSON发布前观察最终路径不存在，临时文件已经完整可解码；已存在结果不覆盖；客户端核精确响应ID。
+- R11-F03：同ID同请求再次到达只复用原结果、动作计数不增加；同ID异请求受控拒绝；归档失败/响应发布失败不逃逸，内存保留结果令重试不重复动作。
+
+先RED再脚本最小修复；6个原守卫与新增用例整组通过后回写。控制exit字段和既存SSE二次异常作为两项Minor分列，不伪称已修。
+
+28.2结果：F01..03及resume所有权门最终整组13/0F/0E，实际exit0；原目标RED12含1F/5E、resume RED13含1E保留。固定controller更新后永久driver实际冒烟exit0、30键一致和本次根发现信号成立；原生业务输入零新增，非新的SCT06签收。T11-M01/02两Minor延期，详专项报告§6。
