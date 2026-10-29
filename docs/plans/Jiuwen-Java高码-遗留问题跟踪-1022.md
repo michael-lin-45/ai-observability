@@ -681,3 +681,6 @@ PG-C候选交付OPEN（1029）：已有PG-A/B/HTTP/两崩溃窗组件证据，�
 
 
 PG-C候选交付CLOSED（制品范围）：五阶段fresh全exit0，342 XML、五库及新SPI/关键class/角色源锁/六包真实只读复制、九支持物、原launcher verify-only通过，独立复核0C/0I/0M。新release r36-money-candidate-1029固定；旧13角色原窗口未动。专用私仓已install新A1，不能再沿“未install”历史状态读当前；运行money guard仍默认关。下一transfer-only受信启用、跨叶同码、原UI/独立body/Tool/Replay OPEN，正式85/2/6/1与SCT06 FAIL不变。
+
+
+PG-D1启用门OPEN：以79§11.27/测试§37先做controller受信profile+transfer-only显式参数和Redis AOF always。固定PG-C六包保持不动；D1须新原pending实际PREPARED证明policy接线，不凭flag或端口签。旧角色用真实控制回执停启，旧key/DB/Redis目录保留，新Redis不迁旧待办。完整D2验收及SCT06/正式85/2/6/1保持OPEN。

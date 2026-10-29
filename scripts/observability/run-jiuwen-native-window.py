@@ -21,6 +21,86 @@ import uuid
 import psutil
 
 
+MONEY_ROLES = ('intent', 'balance', 'transfer', 'wealth-advisor', 'wealth-purchase', 'general-assistant')
+MONEY_SYSTEM = 'mobile-bank-jiuwen-java'
+
+
+def validate_money_shape(profile):
+    expected = {'schema', 'profileId', 'system_key', 'enabled_roles',
+                'manifest_sha256', 'role_lock_sha256', 'controller_sha256'}
+    if (not isinstance(profile, dict) or set(profile) != expected
+            or type(profile.get('schema')) is not int or profile['schema'] != 1
+            or profile['profileId'] != 'consumer-transfer-money-v1'
+            or profile['system_key'] != MONEY_SYSTEM or profile['enabled_roles'] != ['transfer']):
+        raise RuntimeError('MONEY_PROFILE_INVALID')
+    for key in ('manifest_sha256', 'role_lock_sha256', 'controller_sha256'):
+        value = profile[key]
+        if not isinstance(value, str) or len(value) != 64 or set(value) - set('0123456789abcdef'):
+            raise RuntimeError('MONEY_PROFILE_INVALID')
+
+
+def load_money_profile(path, release, controller):
+    if path is None:
+        return None
+    try:
+        def unique_keys(pairs):
+            value = {}
+            for key, item in pairs:
+                if key in value:
+                    raise ValueError('DUPLICATE_PROFILE_KEY')
+                value[key] = item
+            return value
+        profile = json.loads(Path(path).read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
+    except (OSError, ValueError):
+        raise RuntimeError('MONEY_PROFILE_INVALID') from None
+    validate_money_shape(profile)
+    if (profile['manifest_sha256'] != digest(Path(release) / 'sut-manifest-experiment.json')
+            or profile['role_lock_sha256'] != digest(Path(release) / 'role-lock.json')
+            or profile['controller_sha256'] != digest(controller)):
+        raise RuntimeError('MONEY_PROFILE_BINDING_MISMATCH')
+    return profile
+
+
+def clean_money_environment(environment):
+    blocked = {'springapplicationjson', 'javatooloptions', 'javaoptions', 'jdkjavaoptions'}
+    return {key: value for key, value in environment.items()
+            if normalized_property(key) not in blocked
+            and not normalized_property(key).startswith('bankmoneyexecution')}
+
+
+def normalized_property(name):
+    return ''.join(char.lower() for char in name if char.isalnum())
+
+
+def prepare_agent_launch(role, command, environment, profile):
+    if profile is not None:
+        validate_money_shape(profile)
+    if (role not in MONEY_ROLES or command.count('-jar') != 1
+            or command.index('-jar') + 1 >= len(command)
+            or Path(command[command.index('-jar') + 1]).name != 'bank-' + role + '-agent-runtime-0.1.2.jar'):
+        raise RuntimeError('MONEY_AGENT_ROLE_MISMATCH')
+    for arg in command:
+        name = arg[2:] if arg.startswith('--') or arg.lower().startswith('-d') else ''
+        canonical = normalized_property(name.split('=', 1)[0])
+        if canonical.startswith('bankmoneyexecution') or canonical == 'springapplicationjson':
+            raise RuntimeError('MONEY_AGENT_OPTIONS_CONFLICT')
+    enabled = profile is not None and role == 'transfer'
+    result = list(command) + ['--bank.money-execution.enabled=' + str(enabled).lower()]
+    if enabled:
+        result += ['--bank.money-execution.system-key=' + MONEY_SYSTEM]
+    return result, clean_money_environment(environment)
+
+
+def redis_launch_command(binary, directory, port, profile):
+    if profile is not None:
+        validate_money_shape(profile)
+    command = [str(binary), '--bind', '127.0.0.1', '--port', str(port),
+               '--dir', str(directory), '--dbfilename', 'dump.rdb', '--appendonly', 'yes']
+    if profile is not None:
+        command += ['--appendfsync', 'always']
+    return command
+
+
 def created(pid):
     return psutil.Process(pid).create_time()
 
@@ -247,8 +327,10 @@ def main():
     parser.add_argument('--vault', type=Path, required=True)
     parser.add_argument('--database', type=Path, required=True)
     parser.add_argument('--redis-port', type=int, default=16381)
+    parser.add_argument('--money-profile', type=Path, help='owned SHA-bound transfer-only deployment profile')
     parser.add_argument('--resume-data', action='store_true', help='reuse this owned data only after all prior owners stopped')
     args = parser.parse_args()
+    money_profile = load_money_profile(args.money_profile, args.release, __file__)
     if not args.database.with_suffix('.mv.db').is_file():
         raise RuntimeError('OWNED_DATABASE_COPY_REQUIRED')
     args.data.mkdir(parents=True, exist_ok=True)
@@ -258,6 +340,8 @@ def main():
     if previous_state.exists() and not args.resume_data:
         raise RuntimeError('SUPERVISOR_DATA_ALREADY_USED')
     lock = json.loads((args.release / 'role-lock.json').read_text(encoding='utf-8'))
+    if money_profile is not None and 'redis/redis-server.exe' not in lock['frozen_artifacts']:
+        raise RuntimeError('MONEY_PROFILE_REDIS_REQUIRED')
     manifest = args.release / 'sut-manifest-experiment.json'
     if args.resume_data:
         validate_resume(json.loads(previous_state.read_text(encoding='utf-8')), digest(manifest))
@@ -276,7 +360,7 @@ def main():
     spec = importlib.util.spec_from_file_location('frozen_native_launcher', launcher_path)
     launcher = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(launcher)
-    env = dict(os.environ)
+    env = clean_money_environment(os.environ)
     env['JAVA_HOME'] = 'C:/Program Files/Java/jdk-17'
     env['PATH'] = env['JAVA_HOME'] + '/bin;' + env['PATH']
     for key in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'SPRING_PROFILES_ACTIVE', 'SERVER__PORT'):
@@ -295,6 +379,9 @@ def main():
     state = {'release': str(args.release), 'manifest_sha256': digest(manifest),
              'supervisor_pid': os.getpid(), 'supervisor_created': created(os.getpid()),
              'supervisor_source_sha256': digest(__file__), 'processes': {}}
+    if money_profile is not None:
+        state['money_profile'] = {'id': money_profile['profileId'], 'sha256': digest(args.money_profile),
+                                  'enabled_roles': ['transfer'], 'system_key': MONEY_SYSTEM}
 
     def publish():
         for role, item in owned.items():
@@ -325,6 +412,8 @@ def main():
             if '-jar' in command:
                 artifact = command[command.index('-jar') + 1]
                 role = next(r for r in launcher.ROLES if Path(artifact).name == 'bank-' + r + '-agent-runtime-0.1.2.jar')
+                command, child_env = prepare_agent_launch(role, command, kwargs['env'], money_profile)
+                kwargs = dict(kwargs, env=child_env)
             else:
                 artifact, role = command[1], 'reranker'
             proc = real_subprocess.Popen(command, **kwargs)
@@ -338,11 +427,10 @@ def main():
     java = env['JAVA_HOME'] + '/bin/java.exe'
     redis_dir = args.data / 'redis'
     redis_dir.mkdir(exist_ok=args.resume_data)
-    redis = 'C:/Program Files/Redis/redis-server.exe'
+    redis = frozen.get('redis/redis-server.exe', {}).get('path', 'C:/Program Files/Redis/redis-server.exe')
     ingest_value = (args.vault / 'observability/backend/data/obs-ingest-token.txt').read_text(encoding='utf-8-sig').strip()
     try:
-        spawn('redis', [redis, '--bind', '127.0.0.1', '--port', str(args.redis_port),
-                        '--dir', str(redis_dir), '--dbfilename', 'dump.rdb', '--appendonly', 'yes'], args.data, env, redis)
+        spawn('redis', redis_launch_command(redis, redis_dir, args.redis_port, money_profile), args.data, env, redis)
         back = dict(env)
         # Existing credentials stay in the copied DB. No bootstrap/reset values are supplied.
         back['OBS_INGEST_TOKEN'] = ingest_value

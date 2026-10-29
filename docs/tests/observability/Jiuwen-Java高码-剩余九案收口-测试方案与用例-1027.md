@@ -590,3 +590,13 @@ PC01..08于同一次two-windows-final两窗通过：原Task/operation守恒、ha
 ### 36.1 PG-C实际准出
 
 PC-SL01..06在候选制品范围完成：五阶段全exit0、342即时XML、各源码/资源/POM守恒；freezer8用例和断言关闭负控、六包/角色五库及新SPI/关键class/私仓/target/CRC/只读副本/原launcher、九支持物、UI工作输入及13旧角色守恒。首spec前缀夹具误判读回exit1保留，纠正后完整读回exit0；独立一次复核0C/0I/0M。精确分模块测试/skip见专项报告与summary，不写全仓/运行资金PASS。Guard启用和跨叶/原UI/独立body/Tool/Replay仍NOT_RUN，正式85/2/6/1不变。
+
+
+## 37 PG-D1 transfer-only受信启用
+
+以79§11.27为准。D1-01 profile严格schema/字段/system/角色以及manifest/role-lock/controller三SHA；错值/未知字段/损坏JSON拒绝，未启动子进程。D1-02 默认关、transfer-only真、五角色显式false，冲突money/JSON参数及错Jar/角色拒绝。D1-03 全局money/JDK/JSON环境污染不能开启或改变namespace。D1-04 profile模式Redis AOF always，已锁binary；已有控制重启保持完整参数与实际退出回执。D1-05 原13角色实际stop证据/旧data保留，新副本DB/pair keys安全哈希取证，新13实际制品和安全flag子集、持久化CONFIG/PID核对。D1-06 新sid原UI或原网关真实确认等待→同原leaf Task/operation/call/attempt PREPARED，不能手工seed；无此证据不称policy启用。D1-07失败回退只操作已核所有者，不改旧release/keys/DB，无凭据输出。
+
+Python目标RED→GREEN及控制测试全族后才运行；若触发生产装配缺陷，保存第一边界并回详设补目标测试，不放宽validator或任意启用其它角色。新Redis不迁旧pending；新候选后续D2跨叶/query/stream/原UI/独立body/Tool/Trace/Replay及正式94各守原门。
+
+
+§37代码门：profile/角色/环境别名/重复键/重启参数9例、原控制族32例全exit0。初始缺API RED与两严格性目标2F RED保留；本阶段不代实际13进程/Redis CONFIG/原pending PREPARED。

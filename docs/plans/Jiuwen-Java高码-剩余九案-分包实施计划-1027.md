@@ -885,3 +885,6 @@ PG-C阶段数更正：驱动将Runtime四模块合并为一阶段，故实际五
 PG-C候选制品门收官：新release r36-money-candidate-1029已固定，五阶段fresh/342XML、六包+五库角色矩阵及新SPI、九支持物、原launcher verify-only和一次独立复核0C/0I/0M通过。实际UI75/265锁，旧13角色未动；此后报告提交仅文档，不改冻结baseline编译输入。
 
 下一断点PG-D运行启用：先设计/测试受信transfer-only配置（bank.money-execution.enabled默认关、显式system key、真实持久Redis/原轨policy），保证别的角色不误启；再用本候选受控换窗、沿原keys和独占运行数据原则做跨叶query/stream同码、原手机UI/独立body计数/精确Tool/Trace/Replay。不得用verify-only或组件两崩溃窗代签原生资金门，不覆盖旧release。正式85/2/6/1、SCT06 FAIL、R35队列保持。
+
+
+PG-D1开工：79§11.27/测试§37，基于PG-C不可变六包新增SHA绑定的部署overlay，不改Java。先profile/角色/污染环境/Redis always负控与控制回归，再原所有者受控退旧、独占新DB副本及pair-key安全复制、新Redis目录+端点、新栈实际policy PREPARED门；旧controller空闲保留回退，旧数据不删，新Redis不声称迁入旧pending。D2完整跨叶/原UI/Tool/Replay与正式85/2/6/1另门。
