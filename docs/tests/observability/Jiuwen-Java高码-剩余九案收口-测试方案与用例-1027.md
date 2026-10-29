@@ -433,3 +433,8 @@ P01/P02/P03本层通过，6个脚本守卫测试exit0。N01 query、N02 stream�
 | SSE06 | 真Tomcat HTTP同形错误 | 上述原error/裸错误两分支均可读完整SSE，无HttpMessageNotWritableException或Synchronous query failed二次日志 |
 
 所有门初始NOT_RUN。先目标RED，之后完整app clean独立统计；固定候选原生验收另列，不以stub HTTP代真实银行资金许可。
+
+
+### 29.1 T11-M02结果
+
+SSE01..05在MockMvc/组件层已证，SSE06真实Tomcat6例全绿；断连为受控send IOException组件证据，不冒充浏览器断网实测。最终app clean912/0F/0E/4skip、140XML，实际908执行；六SUT clean40/0。新r36-sse候选原生query与stream停叶两腿、原UI余额成功反向及精确Tool/原Replay/Trace通过，7事件SENT且API turnId/traceId守恒，二次转换异常0。M02关闭范围见79§11.19.1及报告，不签WebFlux/资金/SCT06。M02-R1完整numericCode/isRetryable断言增强延期。

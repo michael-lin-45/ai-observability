@@ -627,3 +627,6 @@ T11脚本返工收官：3 Important一次作者修复，13测试全绿，修正c
 
 
 T11-M02进入修复：按79§11.19/测试§29冻结单终态合同，先MockMvc+advice真实asyncDispatch/断连负控，再嵌入Tomcat和app完整clean。没有新结果前保持OPEN；旧固定候选不动、正式85/2/6/1不变。
+
+
+T11-M02 CLOSED（仅MVC应用错误出口）：Runtime6e61039d，app fresh912含4skip、SUT40，r36-sse新候选实际原生两失败腿+UI余额成功反向、Tool/Replay/Trace通过，二次转换异常0，7事件全SENT/API IDs一致。源码/制品/PID/角色UI输入已后核，旧release与数据保留。WebFlux、prefixed-error脱敏、本新候选UI持久重启未代签。T11-M01仍OPEN，M02-R1完整descriptor字段断言为延期Minor；资金许可/body/原operation继续OPEN，正式85/2/6/1不变。
