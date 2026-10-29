@@ -1,0 +1,70 @@
+# AI 洞察遗留整改 · DIAG-06 故障轮 Collector 配置（M125-T12 / 1022 §14.5）
+#
+# 目的：用**合法 YAML**（validate 必须通过）+ **运行时才触发的转换异常**，证明：
+#   1) 运行时错误被如实记录（collector 日志 + OTLP 响应非 2xx）且 collector 不崩（contained）；
+#   2) 诊断副本不落未脱敏输入——diag 支路 keep_keys 白名单真删键，fault 载荷值不残留；
+#   3) 正常对照输入照常走主链（主链影响可核）。
+#
+# 与隔离配置的关系：独立自包含最小配置，端口与隔离轮相同（14317/14318/19565），
+# 仅在本轮自有进程内使用；运行：otelcol-contrib --config <this>（AIC_EVIDENCE_DIR 提供证据目录）。
+#
+# 故障机制：transform/fault_injection 的 Int() 转换对非数字字符串在**运行时**抛错
+# （error_mode: propagate ⇒ 错误上抛、请求失败），且只对携带 diag.fault=int-fail 标记的
+# span 生效——正常对照不受影响。YAML 层面完全合法，validate 不能拦截。
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:14317
+      http:
+        endpoint: 127.0.0.1:14318
+
+processors:
+  transform/fault_injection:
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements:
+          - set(attributes["fault.int"], attributes["diag.fault.payload"] + 1)
+            where attributes["diag.fault"] == "int-fail"
+  transform/diag_keepkeys:
+    error_mode: propagate
+    trace_statements:
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name"])
+      - context: span
+        statements:
+          - keep_keys(attributes, ["ai.metric.id"])
+  batch:
+    send_batch_size: 512
+    timeout: 1s
+
+exporters:
+  file/main:
+    path: ${env:AIC_EVIDENCE_DIR}/diag06-main.json
+    format: json
+    flush_interval: 1s
+  file/diag:
+    path: ${env:AIC_EVIDENCE_DIR}/diag06-diag.json
+    format: json
+    flush_interval: 1s
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:19565
+
+# R126-07：故障注入只在**诊断支路**（transform/fault_injection 位于 diag pipeline）；
+# 主链 processors 保持干净（fault span 在主链照常处理）——证明"诊断转换失败不落不安全副本、主链不受影响"。
+service:
+  extensions: [health_check]
+  pipelines:
+    traces/main:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [file/main]
+    traces/diag:
+      receivers: [otlp]
+      processors: [transform/fault_injection, transform/diag_keepkeys]
+      exporters: [file/diag]

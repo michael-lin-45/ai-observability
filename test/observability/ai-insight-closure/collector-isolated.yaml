@@ -1,0 +1,254 @@
+# AI 洞察遗留整改 · 隔离 Collector 配置（1022 §4.1）
+#
+# 结构：同一个 OTLP receiver 供多条 pipeline 使用，不使用 routing connector。
+#   otlp ── 主链：memory_limiter → content_mask → drop_noise → resource/environment → batch → backend
+#        ├─ entry：receiver 直连 → 身份投影 → file/entry_<signal>（入口侧 Resource）
+#        └─ proc ：走完主链 processors → 身份投影 → file/proc_<signal>（处理后 Resource）
+#
+# 与 06:00 版本的差别（都是"真正的收敛"，不是换个写法）：
+#   1) 诊断白名单从 truncate_all 改成 keep_keys 真删键：truncate_all 只截字符串、保留 int/bool/array/map，
+#      不能充当删键白名单（1022 §4.2）。
+#   2) 诊断 transform 使用 error_mode: propagate：删键失败不得静默 ignore 后把未治理样本写进文件。
+#   3) 方案允许集之外的 scope / metric / event 属性一律清空；log body 固定 [BODY_ELIDED]。
+#   4) 主链保留既有 processor 顺序与语义，诊断删除动作只出现在副本支路。
+#
+# 运行：otelcol-contrib --config <this> ；证据目录来自 AIC_EVIDENCE_DIR（绝对路径）。
+# 端口：gRPC 14317 / HTTP 14318 / prometheus 19564 / health 19565 / self-telemetry 18887。
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:14317
+      http:
+        endpoint: 127.0.0.1:14318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  # 主链内容治理（与 06:00 已运行配置一致）：值级 PII 掩码 + 删除凭据类键
+  transform/content_mask:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - replace_pattern(attributes["gen_ai.input.messages"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["gen_ai.output.messages"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["gen_ai.tool.result"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.prompt"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.response"], "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - replace_pattern(attributes["ai.io.prompt"], "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+          - replace_pattern(attributes["ai.io.response"], "(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]")
+          - delete_matching_keys(attributes, "(?i).*(password|authorization).*")
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$$1****$$2")
+          - delete_key(attributes, "ai.io.prompt")
+          - delete_key(attributes, "ai.io.response")
+          - delete_matching_keys(attributes, "(?i).*(password|authorization).*")
+    metric_statements:
+      - context: datapoint
+        statements:
+          - delete_key(attributes, "session.id")
+          - delete_key(attributes, "session_id")
+          - delete_key(attributes, "user.id")
+          - delete_key(attributes, "user_id")
+          - delete_key(attributes, "trace.id")
+          - delete_key(attributes, "trace_id")
+          - delete_matching_keys(attributes, "(?i).*(password|authorization).*")
+
+  filter/drop_noise:
+    error_mode: ignore
+    traces:
+      span:
+        - 'IsMatch(name, ".*[Hh]ealth.*")'
+        - 'IsMatch(name, ".*actuator.*")'
+
+  # 只补不覆：入口没有环境名时补 demo；入口已有 staging 时保持 staging（1022 §4.3）
+  resource/environment:
+    attributes:
+      - key: deployment.environment.name
+        value: demo
+        action: insert
+      - key: service.version
+        value: "1.0.0"
+        action: insert
+
+  batch:
+    timeout: 5s
+    send_batch_size: 1024
+    send_batch_max_size: 2048
+
+  # ★ 诊断支路「抑制带 links 的 span 副本」（AR-03，0.156 能力边界）
+  #   0.156 的 OTTL 没有 span.links 属性裁剪上下文（只有 span/spanevent/spanlink 的计数与筛选条件），
+  #   无法对 link 上的 attributes 逐键删。做法：整条 span 不进诊断副本 ⇒ 副本里不存在 links，
+  #   也就不会泄漏 link 属性；主链**不挂**本处理器，业务链路不受影响。
+  #   条件求值失败必须 propagate：不得因为表达式异常而把未治理样本静默放行。
+  #   抑制证据：self-telemetry 的 otelcol_processor_filter_spans_filtered 计数（探针核对）。
+  filter/diagnostics_no_links:
+    error_mode: propagate
+    traces:
+      span:
+        - 'Len(span.links) > 0'
+
+  # ★ 诊断白名单（只挂 entry / proc 副本支路，主链不挂）
+  #   允许集 = 身份投影字段 + 经批准的 OTLP 治理映射键（ai.metric.id，导入后展示名 ai_metric_id 由后端派生）。
+  #   其余位置一律 keep_keys(..., []) ⇒ 真正删键，且对 int/bool/array/map 同样生效。
+  #   AR-03 补齐：span.status.message 与 metric.description 置空、exemplar.filteredAttributes 清空。
+  transform/diagnostics_identity:
+    error_mode: propagate
+    trace_statements:
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name", "system_code", "deployment.environment.name",
+                                   "telemetry.sdk.name", "telemetry.sdk.language", "telemetry.sdk.version"])
+      - context: scope
+        statements:
+          - keep_keys(attributes, [])
+      - context: span
+        statements:
+          - keep_keys(attributes, ["ai.metric.id"])
+          - set(status.message, "")
+      - context: spanevent
+        statements:
+          - keep_keys(attributes, [])
+    log_statements:
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name", "system_code", "deployment.environment.name",
+                                   "telemetry.sdk.name", "telemetry.sdk.language", "telemetry.sdk.version"])
+      - context: scope
+        statements:
+          - keep_keys(attributes, [])
+      - context: log
+        statements:
+          - keep_keys(attributes, ["ai.metric.id"])
+          - set(body, "[BODY_ELIDED]")
+    metric_statements:
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name", "system_code", "deployment.environment.name",
+                                   "telemetry.sdk.name", "telemetry.sdk.language", "telemetry.sdk.version"])
+      - context: scope
+        statements:
+          - keep_keys(attributes, [])
+      - context: metric
+        statements:
+          - set(description, "")
+      - context: datapoint
+        statements:
+          - keep_keys(attributes, ["ai.metric.id"])
+      - context: exemplar
+        statements:
+          - keep_keys(exemplar.filtered_attributes, [])
+
+exporters:
+  file/entry_traces:
+    path: ${env:AIC_EVIDENCE_DIR}/otel-entry-traces.json
+    format: json
+    flush_interval: 1s
+  file/proc_traces:
+    path: ${env:AIC_EVIDENCE_DIR}/otel-proc-traces.json
+    format: json
+    flush_interval: 1s
+  file/entry_logs:
+    path: ${env:AIC_EVIDENCE_DIR}/otel-entry-logs.json
+    format: json
+    flush_interval: 1s
+  file/proc_logs:
+    path: ${env:AIC_EVIDENCE_DIR}/otel-proc-logs.json
+    format: json
+    flush_interval: 1s
+  file/entry_metrics:
+    path: ${env:AIC_EVIDENCE_DIR}/otel-entry-metrics.json
+    format: json
+    flush_interval: 1s
+  file/proc_metrics:
+    path: ${env:AIC_EVIDENCE_DIR}/otel-proc-metrics.json
+    format: json
+    flush_interval: 1s
+
+  otlp_http/json_backend:
+    endpoint: ${env:AIC_BACKEND_ENDPOINT}
+    headers:
+      Authorization: "Bearer ${env:OBS_INGEST_TOKEN}"
+    encoding: json
+    compression: none
+    timeout: 5s
+    sending_queue:
+      enabled: true
+      num_consumers: 2
+      queue_size: 2048
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 5s
+      max_elapsed_time: 30s
+
+  prometheus:
+    endpoint: 127.0.0.1:19564
+    namespace: workbuddy
+    resource_to_telemetry_conversion:
+      enabled: true
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:19565
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 18887
+  pipelines:
+    # ---------- 主链 ----------
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, filter/drop_noise, resource/environment, batch]
+      exporters: [otlp_http/json_backend]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch]
+      exporters: [otlp_http/json_backend, prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch]
+      exporters: [otlp_http/json_backend]
+    # ---------- 诊断链 A：入口侧（receiver 直连，未过主链 processors） ----------
+    traces/entry:
+      receivers: [otlp]
+      processors: [filter/diagnostics_no_links, transform/diagnostics_identity]
+      exporters: [file/entry_traces]
+    logs/entry:
+      receivers: [otlp]
+      processors: [transform/diagnostics_identity]
+      exporters: [file/entry_logs]
+    metrics/entry:
+      receivers: [otlp]
+      processors: [transform/diagnostics_identity]
+      exporters: [file/entry_metrics]
+    # ---------- 诊断链 B：处理后（走完主链 processors 再投影） ----------
+    traces/proc:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, filter/drop_noise, resource/environment,
+                   batch, filter/diagnostics_no_links, transform/diagnostics_identity]
+      exporters: [file/proc_traces]
+    logs/proc:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch,
+                   transform/diagnostics_identity]
+      exporters: [file/proc_logs]
+    metrics/proc:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, resource/environment, batch,
+                   transform/diagnostics_identity]
+      exporters: [file/proc_metrics]

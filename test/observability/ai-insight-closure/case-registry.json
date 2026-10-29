@@ -1,0 +1,860 @@
+{
+  "schemaVersion": 2,
+  "registryId": "ai-insight-closure-50",
+  "note": "固定 50 例（RUN 01-06 / DIAG 01-07 / INIT 01-09 / ING 01-06 / AUTH 01-09 / UI 01-05 / PERF 01-05 / SHARED 01-03）。未知 caseId 一律失败；不得新增 RUN-07 / DIAG-08。producer 决定谁能签该例：runner / probe-diag / probe-auth / probe-scope / page-check。requiredLegs 由本文件定义，探针不得临时改可选。 1029 八轮复核：AIC-PERF-03/04 requiredLegs 已按原测试§9恢复（startup-timing/query-latency 为错配腿名，证据保留为限定观测但不签本合同）。",
+  "legacyMapping": [
+    {
+      "old": "AIC-RUN-07",
+      "new": [
+        {
+          "caseId": "AIC-RUN-01",
+          "leg": "collector-config-validate"
+        }
+      ],
+      "autoSign": false
+    },
+    {
+      "old": "AIC-DIAG-07@links",
+      "new": [
+        {
+          "caseId": "AIC-DIAG-05",
+          "leg": "link-whitelist"
+        },
+        {
+          "caseId": "AIC-DIAG-07",
+          "leg": "links-suppressed-entry"
+        },
+        {
+          "caseId": "AIC-DIAG-07",
+          "leg": "links-suppressed-proc"
+        }
+      ],
+      "autoSign": false
+    },
+    {
+      "old": "AIC-DIAG-08",
+      "new": [
+        {
+          "caseId": "AIC-DIAG-05",
+          "leg": "resource-whitelist"
+        }
+      ],
+      "autoSign": false,
+      "note": "严格对账改为公共检查 reconcile.py exit，不单独占 case id"
+    }
+  ],
+  "cases": [
+    {
+      "caseId": "AIC-RUN-01",
+      "title": "Prepare 采集可核对 manifest（含 Collector 配置校验前置）",
+      "section": "§3 自有运行与隔离",
+      "producer": "runner",
+      "modes": [
+        "Prepare",
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "manifest-non-empty",
+        "git-head-present",
+        "artifact-sha-present",
+        "credential-source-only",
+        "collector-config-validate"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-RUN-02",
+      "title": "端口占用/源路径误指时拒绝启动且不杀占用者",
+      "section": "§3 自有运行与隔离",
+      "producer": "runner",
+      "modes": [
+        "Prepare",
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "ports-free",
+        "no-kill-on-conflict",
+        "isolation-targets-listed"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-RUN-03",
+      "title": "只停创建时间匹配的自有 PID 树，保护进程守恒",
+      "section": "§3 自有运行与隔离",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "root-identity-required",
+        "descendant-identity-required",
+        "foreign-pid-refused",
+        "depth-order-stop",
+        "protection-baseline-unchanged"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-RUN-04",
+      "title": "探针矩阵：正常被识别、失败不被吞、405/进程存在不算就绪",
+      "section": "§3 自有运行与隔离",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "health-200",
+        "ingest-port-listening",
+        "created-pid-alive",
+        "probe-http-recorded",
+        "probe-exit-recorded"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-RUN-05",
+      "title": "SDK 导出周期与排空守恒，禁止先杀再等",
+      "section": "§3 自有运行与隔离",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "sdk-flush-waited",
+        "collector-drained",
+        "no-kill-then-wait",
+        "final-baseline-delta"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-RUN-06",
+      "title": "exit0 不覆盖子失败；旧文件不混入；秘密不入精选",
+      "section": "§3 自有运行与隔离",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "subcommand-exit-propagation",
+        "runid-fresh",
+        "no-secret-in-evidence",
+        "interrupt-path-recorded"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-DIAG-01",
+      "title": "三信号 entry/proc 样本齐全（主链持久化在 R2 补）",
+      "section": "§4 Collector 身份与白名单",
+      "producer": "probe-diag",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "files-readable",
+        "entry-traces",
+        "proc-traces",
+        "entry-logs",
+        "proc-logs",
+        "entry-metrics",
+        "proc-metrics"
+      ],
+      "optionalLegs": [
+        "main-chain-persisted"
+      ]
+    },
+    {
+      "caseId": "AIC-DIAG-02",
+      "title": "无环境名：entry 缺失、proc 为 demo",
+      "section": "§4 Collector 身份与白名单",
+      "producer": "probe-diag",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "entry-no-environment",
+        "proc-demo-environment"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-DIAG-03",
+      "title": "显式 staging：entry/proc 均 staging",
+      "section": "§4 Collector 身份与白名单",
+      "producer": "probe-diag",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "entry-staging",
+        "proc-staging"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-DIAG-04",
+      "title": "缺 system_code 仍缺；显式未登记值原样保留",
+      "section": "§4 Collector 身份与白名单",
+      "producer": "probe-diag",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "absent-code-stays-absent",
+        "explicit-code-preserved"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-DIAG-05",
+      "title": "递归白名单：除逐项允许字段外键均不存在（含 link/exemplar）",
+      "section": "§4 Collector 身份与白名单",
+      "producer": "probe-diag",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "resource-whitelist",
+        "scope-whitelist",
+        "span-whitelist",
+        "event-whitelist",
+        "link-whitelist",
+        "log-whitelist",
+        "datapoint-whitelist",
+        "exemplar-whitelist",
+        "log-body-elided-proc",
+        "log-body-elided-entry",
+        "span-status-message-blank",
+        "metric-description-blank",
+        "exemplar-filtered-attributes-empty",
+        "secret-marker-absent"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-DIAG-06",
+      "title": "诊断转换运行时失败不静默 PASS；health 过滤差异可解释",
+      "section": "§4 Collector 身份与白名单",
+      "producer": "probe-diag",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "health-span-visible-entry",
+        "health-span-dropped-proc",
+        "runtime-transform-failure-contained"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-DIAG-07",
+      "title": "真实 Agent/Micrometer 双 exporter 分账 + links 抑制差单列",
+      "section": "§4 Collector 身份与白名单",
+      "producer": "probe-diag",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "agent-metrics-identity",
+        "micrometer-sdk-identity",
+        "links-suppressed-entry",
+        "links-suppressed-proc",
+        "no-links-span-survives",
+        "suppression-delta-no-links"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-01",
+      "title": "RED 复现配置覆盖与未登记",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "red-reproduced",
+        "resolver-mismatch-recorded"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-02",
+      "title": "schema/registrar 两条创建路径三项服务名一致",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "schema-path-three-names",
+        "registrar-path-three-names",
+        "producer-unchanged"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-03",
+      "title": "旧库升级只追加别名，保留顺序与自定义别名",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "alias-appended",
+        "original-order-kept",
+        "no-other-column-change"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-04",
+      "title": "不重复追加、COMPLETED 后不补回已移除别名",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "idempotent-second-start",
+        "completed-not-reapplied",
+        "manual-removal-not-restored"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-05",
+      "title": "别名冲突/非法 JSON/目标缺失时明确失败",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "alias-conflict-rejected",
+        "illegal-json-rejected",
+        "no-partial-write",
+        "not-completed"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-06",
+      "title": "写后故障注入：更新与检查点一起回滚；争用 CAS 单胜",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "update-and-checkpoint-rollback",
+        "concurrent-cas-single-winner"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-07",
+      "title": "迁移关闭时不暗中加别名，目标外守恒",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "switch-off-no-alias",
+        "other-system-unchanged",
+        "seed-scope-known"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-08",
+      "title": "resolver 编码规则：无编码按服务名、未登记不回落",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "no-code-uses-service-name",
+        "registered-code-kept",
+        "unregistered-code-no-fallback"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-INIT-09",
+      "title": "局部回退不覆盖并发管理改动；失败迁移不被健康端点签可用",
+      "section": "§5 初始化与一次性迁移",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "partial-rollback",
+        "restart-no-destructive-seed",
+        "failed-migration-not-ready"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-ING-01",
+      "title": "三信号均有可归属新样本（不凭 HTTP200）",
+      "section": "§6 真实采集与指标对账",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "traces-new-sample",
+        "logs-new-sample",
+        "metrics-new-sample",
+        "identity-attributable"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-ING-02",
+      "title": "SERVER 路由 traceId 与日志关联矩阵",
+      "section": "§6 真实采集与指标对账",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "server-route-trace-matched",
+        "log-per-trace-listed",
+        "client-post-excluded",
+        "interrupted-not-success"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-ING-03",
+      "title": "类型/暂态性/单位与分桶去向可解释",
+      "section": "§6 真实采集与指标对账",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "type-temporality-unit",
+        "governed-sample-mbank",
+        "unexplained-bucket-fails"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-ING-04",
+      "title": "MetricQueryPort 同系统同窗口查询符合目录合同",
+      "section": "§6 真实采集与指标对账",
+      "producer": "probe-auth",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "query-http-200",
+        "business-code-0",
+        "metric-id-canonical",
+        "status-available",
+        "points-non-empty",
+        "value-unit-window"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-ING-05",
+      "title": "UNKNOWN 原行不改；未登记编码不回落；负向按合同拒绝",
+      "section": "§6 真实采集与指标对账",
+      "producer": "runner",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "unknown-row-preserved",
+        "unregistered-code-no-fallback",
+        "negative-rejected"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-ING-06",
+      "title": "9 格 token 矩阵：正向可查、负向无新增",
+      "section": "§6 真实采集与指标对账",
+      "producer": "probe-auth",
+      "modes": [
+        "IsolatedIngest"
+      ],
+      "requiredLegs": [
+        "traces-positive",
+        "traces-no-token-401",
+        "traces-wrong-token-401",
+        "logs-positive",
+        "logs-no-token-401",
+        "logs-wrong-token-401",
+        "metrics-positive",
+        "metrics-no-token-401",
+        "metrics-wrong-token-401",
+        "traces-row-queryable",
+        "logs-row-queryable"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-01",
+      "title": "bootstrap 改密链：me/csrf/overview 与 mustChangePassword 标志",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-auth",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "must-change-flag-true",
+        "csrf-issued",
+        "me-identity",
+        "overview-blocked-403"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-02",
+      "title": "正常改密后旧会话回收、新会话与已授权 overview",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-auth",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "change-password-accepted",
+        "old-session-401",
+        "relogin-with-new-password",
+        "must-change-flag-cleared",
+        "overview-usable-200"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-03",
+      "title": "无会话/缺 CSRF/JSON 误发的三分支矩阵",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-auth",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "unauthenticated-get-401",
+        "missing-csrf-403002",
+        "wrong-password-401002",
+        "json-body-401002",
+        "form-same-password-200",
+        "negative-jar-still-401"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-04",
+      "title": "范围夹具 U-A/U-AB/U-0/U-N + 有 ACTION 但仅授权 A",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-scope",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "account-U-A",
+        "account-U-AB",
+        "account-U-0",
+        "account-U-N",
+        "action-with-only-A"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-05",
+      "title": "属主只见自己的系统",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-scope",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "owner-sees-own-only"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-06",
+      "title": "无授权被拒",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-scope",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "no-grant-denied"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-07",
+      "title": "伪造 systemKey 被拒",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-scope",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "forged-system-key-denied"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-08",
+      "title": "管理员端点普通账号被拒",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-scope",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "admin-only-endpoint-denied"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-AUTH-09",
+      "title": "会话过期后跳转/401",
+      "section": "§7 认证与 V2 授权",
+      "producer": "probe-scope",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "session-expiry-redirect"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-UI-01",
+      "title": "InsightReadinessBar 真实文案/年龄/tooltip 与四态边界",
+      "section": "§8 包一与真实页面",
+      "producer": "page-check",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "readiness-bar-renders",
+        "verdict-four-states-bounded",
+        "build-exit0",
+        "no-inferred-copy",
+        "two-counts-not-intersected"
+      ],
+      "optionalLegs": [],
+      "paramLegRefs": [
+        "RV24-13",
+        "AR24-25"
+      ],
+      "registryNote": "2026-10-25 Q1 返工：按测试§8现行五案迁移（RV-07），producer 不变；paramLegRefs 为测试§21/§22参数腿映射，不新增正式分母"
+    },
+    {
+      "caseId": "AIC-UI-02",
+      "title": "真实观测页 /insight：真后端响应终态与逐 Tab 端点核对",
+      "section": "§8 包一与真实页面",
+      "producer": "page-check",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "real-backend-success-response",
+        "real-scope-control-ab-a",
+        "tab-endpoint-response-dom-matrix",
+        "snapshot-window-scope-aligned"
+      ],
+      "optionalLegs": [],
+      "paramLegRefs": [
+        "RV24-10",
+        "RV24-23",
+        "AR24-23"
+      ],
+      "registryNote": "2026-10-25 Q1 返工：按测试§8现行五案迁移（RV-07），producer 不变；paramLegRefs 为测试§21/§22参数腿映射，不新增正式分母"
+    },
+    {
+      "caseId": "AIC-UI-03",
+      "title": "受控四态夹具 pending/error/none/auto（fixture 标签独立）",
+      "section": "§8 包一与真实页面",
+      "producer": "page-check",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "fixture-tagged-four-states",
+        "error-not-downgraded-to-none",
+        "auto-without-cards",
+        "required-not-run-nonzero"
+      ],
+      "optionalLegs": [],
+      "paramLegRefs": [
+        "RV24-13"
+      ],
+      "registryNote": "2026-10-25 Q1 返工：按测试§8现行五案迁移（RV-07），producer 不变；paramLegRefs 为测试§21/§22参数腿映射，不新增正式分母"
+    },
+    {
+      "caseId": "AIC-UI-04",
+      "title": "真实顶栏刷新与可控运输：晚到不回填、abort 单列",
+      "section": "§8 包一与真实页面",
+      "producer": "page-check",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "real-refresh-control-global-refresh",
+        "late-arrival-six-events-requestid",
+        "no-backfill-of-old-b",
+        "abort-accounted-separately",
+        "required-not-run-nonzero"
+      ],
+      "optionalLegs": [],
+      "paramLegRefs": [
+        "RV24-11",
+        "RV24-12",
+        "RV24-14"
+      ],
+      "registryNote": "2026-10-25 Q1 返工：按测试§8现行五案迁移（RV-07），producer 不变；paramLegRefs 为测试§21/§22参数腿映射，不新增正式分母"
+    },
+    {
+      "caseId": "AIC-UI-05",
+      "title": "真实退出/改密旧会话失效与撤权旧对象不泄漏",
+      "section": "§8 包一与真实页面",
+      "producer": "page-check",
+      "modes": [
+        "ScopeUi"
+      ],
+      "requiredLegs": [
+        "real-logout-post",
+        "old-jar-me-401",
+        "relogin-clean-state",
+        "delayed-response-no-leak",
+        "required-not-run-nonzero"
+      ],
+      "optionalLegs": [],
+      "paramLegRefs": [
+        "RV24-15",
+        "RV24-22"
+      ],
+      "registryNote": "2026-10-25 Q1 返工：按测试§8现行五案迁移（RV-07），producer 不变；paramLegRefs 为测试§21/§22参数腿映射，不新增正式分母"
+    },
+    {
+      "caseId": "AIC-PERF-01",
+      "title": "冷构建分段耗时（一致性副本）",
+      "section": "§9 冷构建诊断",
+      "producer": "runner",
+      "modes": [
+        "ColdCopy"
+      ],
+      "requiredLegs": [
+        "cold-build-segmented"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-PERF-02",
+      "title": "索引耗时分段",
+      "section": "§9 冷构建诊断",
+      "producer": "runner",
+      "modes": [
+        "ColdCopy"
+      ],
+      "requiredLegs": [
+        "index-timing"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-PERF-03",
+      "title": "冷请求的关联诊断",
+      "section": "§9 冷构建诊断",
+      "producer": "runner",
+      "modes": [
+        "ColdCopy"
+      ],
+      "requiredLegs": [
+        "phase-timings",
+        "sql-plans",
+        "unexplained-time"
+      ],
+      "optionalLegs": [],
+      "contractRef": "遗留整改-测试方案与用例-1022.md §9:170（分 metric 量排队/SQL/读取/映射/规则/序列化，采集 JDBC 绑定及执行计划；证据=phase-timings、SQLplans、关联ID；重叠区间不直接相加，CPU/JFR 占比不冒墙钟占比）",
+      "correctionNote": "1029 八轮复核：startup-timing（71.8s）不满足本合同——启动总耗时不能代冷请求分段诊断；旧腿保留为限定观测，见 leg-semantic-correction-20261029.json"
+    },
+    {
+      "caseId": "AIC-PERF-04",
+      "title": "PERF-03 局部候选的单因素语义对照",
+      "section": "§9 冷构建诊断",
+      "producer": "runner",
+      "modes": [
+        "ColdCopy"
+      ],
+      "requiredLegs": [
+        "candidate-semantic-diff",
+        "boundary-history-samples"
+      ],
+      "optionalLegs": [],
+      "contractRef": "遗留整改-测试方案与用例-1022.md §9:171/§9:174（副本单因素变更，保留 Instant，核时区/边界/历史数据；ID/数值/单位/样本/状态及窗口语义不变；任何差异先失败；无候选时本例/候选测量腿保持 NOT_RUN，不实施未授权优化）",
+      "correctionNote": "1029 八轮复核：query-latency（8×批查 200）不满足本合同——HTTP 延迟不是单因素语义对照；无候选如实 NOT_RUN，见 leg-semantic-correction-20261029.json"
+    },
+    {
+      "caseId": "AIC-PERF-05",
+      "title": "与基线对比",
+      "section": "§9 冷构建诊断",
+      "producer": "runner",
+      "modes": [
+        "ColdCopy"
+      ],
+      "requiredLegs": [
+        "baseline-comparison"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-SHARED-01",
+      "title": "独立授权文件范围可核",
+      "section": "§10 共享环境",
+      "producer": "runner",
+      "modes": [
+        "SharedVerify"
+      ],
+      "requiredLegs": [
+        "authorization-file-scope"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-SHARED-02",
+      "title": "只读现状清单",
+      "section": "§10 共享环境",
+      "producer": "runner",
+      "modes": [
+        "SharedVerify"
+      ],
+      "requiredLegs": [
+        "readonly-inventory"
+      ],
+      "optionalLegs": []
+    },
+    {
+      "caseId": "AIC-SHARED-03",
+      "title": "不写共享环境",
+      "section": "§10 共享环境",
+      "producer": "runner",
+      "modes": [
+        "SharedVerify"
+      ],
+      "requiredLegs": [
+        "no-write-to-shared"
+      ],
+      "optionalLegs": []
+    }
+  ]
+}
