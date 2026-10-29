@@ -8,6 +8,7 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import socket
@@ -30,14 +31,70 @@ def require_owned(owned, role):
     return owned[role]
 
 
+def process_evidence(item):
+    code = item['process'].poll()
+    return {'pid': item['process'].pid, 'created': item['created'],
+            'state': 'RUNNING_AT_CHECK' if code is None else 'EXITED', 'exit_code': code}
+
+
+def control_failure(error):
+    # TimeoutExpired can include the entire command; never serialize arbitrary
+    # exception text into a control receipt.
+    codes = {'PROCESS_IDENTITY_CHANGED', 'ROLE_NOT_OWNED', 'ROLE_STILL_RUNNING',
+             'ARTIFACT_CHANGED', 'OWNED_CHILD_EXITED'}
+    if isinstance(error, RuntimeError) and str(error) in codes:
+        return type(error).__name__ + ':' + str(error)
+    return type(error).__name__
+
+
 def stop_owned(item, identity=created):
     child = item['process']
     if child.poll() is not None:
-        return
+        return dict(process_evidence(item), method='ALREADY_EXITED')
     if identity(child.pid) != item['created']:
         raise RuntimeError('PROCESS_IDENTITY_CHANGED')
     child.terminate()
-    child.wait(timeout=30)
+    code = child.wait(timeout=30)
+    return {'pid': child.pid, 'created': item['created'], 'state': 'EXITED',
+            'exit_code': code, 'method': 'TERMINATED'}
+
+
+def perform_control(request, owned, spawn, identity=created):
+    """Report observations from held handles, including work before a partial failure.
+
+    RUNNING_AT_CHECK is only an immediate poll, never application readiness. An
+    action failure is cached by handle_control just like success; a retry must use
+    a new ID rather than repeat already-completed work.
+    """
+    outcomes = []
+    for role in request['roles']:
+        item = require_owned(owned, role)
+        row = {'role': role, 'action': request['action'], 'previous': process_evidence(item)}
+        outcomes.append(row)
+        try:
+            if request['action'] in ('stop', 'restart'):
+                row['previous'] = stop_owned(item, identity)
+            if request['action'] in ('start', 'restart'):
+                if item['process'].poll() is None:
+                    raise RuntimeError('ROLE_STILL_RUNNING')
+                if digest(item['artifact']) != item['sha256']:
+                    raise RuntimeError('ARTIFACT_CHANGED')
+                spawn(role, item['command'], item['cwd'], item['env'], item['artifact'])
+                row['current'] = process_evidence(owned[role])
+                if row['current']['exit_code'] is not None:
+                    raise RuntimeError('OWNED_CHILD_EXITED')
+            row['state'] = 'DONE'
+        except Exception as error:
+            if 'method' not in row['previous']:
+                row['previous'] = process_evidence(item)
+            # spawn registers the held Popen before publishing state. A publish
+            # failure must still report the new instance and must not retry it.
+            replacement = owned.get(role)
+            if replacement is not None and replacement is not item:
+                row['current'] = process_evidence(replacement)
+            row.update(state='FAILED', reason=control_failure(error))
+            return {'state': 'FAILED', 'outcomes': outcomes, 'reason': row['reason']}
+    return {'state': 'DONE', 'outcomes': outcomes}
 
 
 def validate_resume(state, manifest_sha, identity=created):
@@ -110,6 +167,31 @@ def read_control_result(path, expected_id):
     return result
 
 
+def validate_action_evidence(response, action, roles):
+    """A client must not use a legacy bare DONE as actual exit evidence."""
+    def valid_identity(record):
+        return (isinstance(record, dict) and type(record.get('pid')) is int and record['pid'] > 0
+                and type(record.get('created')) in (float, int) and math.isfinite(record['created'])
+                and record['created'] > 0)
+    rows = response.get('outcomes')
+    if response.get('state') != 'DONE' or not isinstance(rows, list) or len(rows) != len(roles):
+        raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+    for role, row in zip(roles, rows):
+        if not isinstance(row, dict) or (row.get('role'), row.get('action'), row.get('state')) != (role, action, 'DONE'):
+            raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+        previous = row.get('previous')
+        if (not valid_identity(previous) or previous.get('state') != 'EXITED'
+                or type(previous.get('exit_code')) is not int):
+            raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+        if action in ('start', 'restart'):
+            current = row.get('current')
+            if (not valid_identity(current) or current.get('state') != 'RUNNING_AT_CHECK'
+                    or 'exit_code' not in current or current['exit_code'] is not None
+                    or (current['pid'], current['created']) == (previous['pid'], previous['created'])):
+                raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+    return rows
+
+
 def archive_request(path):
     path.rename(path.with_name(path.name + '.' + uuid.uuid4().hex + '.handled'))
 
@@ -139,10 +221,12 @@ def handle_control(path, owned, perform, completed):
         if response is None:
             response = {'id': ident, 'request_file': path.name, 'request_sha256': request_hash}
             try:
-                perform(request)
-                response['state'] = 'DONE'
+                outcome = perform(request)
+                # None remains supported for existing in-process action callbacks;
+                # the production callback always supplies per-process evidence.
+                response.update(outcome or {'state': 'DONE'})
             except Exception as error:
-                response.update(state='FAILED', reason=type(error).__name__ + ':' + str(error))
+                response.update(state='FAILED', reason=control_failure(error))
             completed[ident] = dict(response)
         if not result_path.exists():
             publish_json(result_path, response)
@@ -215,9 +299,9 @@ def main():
     def publish():
         for role, item in owned.items():
             state['processes'][role] = {
-                'pid': item['process'].pid, 'created': item['created'],
-                'alive': item['process'].poll() is None, 'artifact': item['artifact'],
+                **process_evidence(item), 'artifact': item['artifact'],
                 'artifact_sha256': item['sha256'], 'started_at': item['started_at']}
+            state['processes'][role]['alive'] = state['processes'][role]['exit_code'] is None
         temporary = args.data / 'state.next.json'
         temporary.write_text(json.dumps(state, indent=2), encoding='utf-8')
         temporary.replace(args.data / 'supervisor-state.json')
@@ -300,13 +384,7 @@ def main():
         print('T11_OWNED_WINDOW_READY', flush=True)
         completed = {}
         def perform(request):
-            for role in request['roles']:
-                item = require_owned(owned, role)
-                if request['action'] in ('stop', 'restart'): stop_owned(item)
-                if request['action'] in ('start', 'restart'):
-                    if item['process'].poll() is None: raise RuntimeError('ROLE_STILL_RUNNING')
-                    if digest(item['artifact']) != item['sha256']: raise RuntimeError('ARTIFACT_CHANGED')
-                    spawn(role, item['command'], item['cwd'], item['env'], item['artifact'])
+            return perform_control(request, owned, spawn)
         while True:
             for path in sorted(control.glob('*.request.json')):
                 try:

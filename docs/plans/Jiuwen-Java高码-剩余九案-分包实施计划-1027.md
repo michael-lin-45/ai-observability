@@ -829,3 +829,11 @@ T11脚本一次复核的3 Important已返工并实际激活，最终13/0、永�
 MVC SSE二次异常已由Runtime6e61039d修复并在新release r36-sse-1029原生复验：app fresh912含4skip、SUT40零skip；query/stream失败、UI余额成功反向、Tool两ERROR/成功OK、原Replay/Trace均符合本修复判据。旧release/数据保留，当前新候选13角色常驻，未跑新候选UI持久重启，正式85/2/6/1与T11 PARTIAL不变。
 
 下一步回到实际银行资金body许可映射、原operation前置和独立body1/0/故障门，先详设+目标RED，再adapter最小修复并新候选；T11-M01实际控制exit字段仍延期，M02-R1为新增Minor测试增强。R35十八门和目录/拒办/卡片/升级/F继续分账。
+
+
+### T11-M01并发资源避让与独立施工（1029）
+
+AI洞察-token归一仍按运行中处理。主仓共享后端/token/启动脚本WIP不动，原生窗口激活与Java构建延后；当前只做W自有supervisor逐角色实际exit证据，按79§11.20/测试§30先RED后GREEN。保留既有release/keys/DB/Redis，检测端口空闲不等于对方任务结束。结束前再次核资源，记录验证延后理由。银行资金body持久许可/原operation前置仍为后续主线，正式85/2/6/1不动。
+
+
+T11-M01本层实现完成并隔离28/0/0/0 exit0，实际exit回执与driver校验均已补；M01源码及隔离验证完成，业务窗口激活仍OPEN。原生激活暂DEFERRED_RESOURCE：待AI洞察-token归一资源归属/完成可核后，以新controller及新control ID验实际角色回执，不补写历史DONE、不重建Java。此前主线银行资金body许可/原operation前置及独立1/0故障门继续OPEN；M02-R1描述符字段测试亦未代签。

@@ -630,3 +630,9 @@ T11-M02进入修复：按79§11.19/测试§29冻结单终态合同，先MockMvc+
 
 
 T11-M02 CLOSED（仅MVC应用错误出口）：Runtime6e61039d，app fresh912含4skip、SUT40，r36-sse新候选实际原生两失败腿+UI余额成功反向、Tool/Replay/Trace通过，二次转换异常0，7事件全SENT/API IDs一致。源码/制品/PID/角色UI输入已后核，旧release与数据保留。WebFlux、prefixed-error脱敏、本新候选UI持久重启未代签。T11-M01仍OPEN，M02-R1完整descriptor字段断言为延期Minor；资金许可/body/原operation继续OPEN，正式85/2/6/1不变。
+
+
+T11-M01进入独立修复（1029）：DONE缺每个Popen实际exit，按79§11.20和测试§30补逐角色身份/exit/部分失败及重投缓存。AI洞察-token归一并行，主仓WIP不碰，业务窗口/共用后端/token验证DEFERRED_RESOURCE。实现和隔离测试未完成前保持OPEN；M02-R1及资金许可/body/原operation仍OPEN，正式85/2/6/1不变。
+
+
+T11-M01新增结果：源码逐角色真实exit/部分失败及客户端拒旧DONE已实现，隔离28/0/0/0 actual exit0；真实非零exit回执另核。一次复核1 Important已目标返工，脚本源码层已修，窗口实际激活DEFERRED_RESOURCE（并行任务结束未确认）。状态字段活进程null，只表示当时观察；不称服务就绪。资金许可/body/原operation和M02-R1仍OPEN，正式85/2/6/1不改。

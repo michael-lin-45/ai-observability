@@ -438,3 +438,24 @@ P01/P02/P03本层通过，6个脚本守卫测试exit0。N01 query、N02 stream�
 ### 29.1 T11-M02结果
 
 SSE01..05在MockMvc/组件层已证，SSE06真实Tomcat6例全绿；断连为受控send IOException组件证据，不冒充浏览器断网实测。最终app clean912/0F/0E/4skip、140XML，实际908执行；六SUT clean40/0。新r36-sse候选原生query与stream停叶两腿、原UI余额成功反向及精确Tool/原Replay/Trace通过，7事件SENT且API turnId/traceId守恒，二次转换异常0。M02关闭范围见79§11.19.1及报告，不签WebFlux/资金/SCT06。M02-R1完整numericCode/isRetryable断言增强延期。
+
+
+## 30 T11-M01 控制实际exit证据用例（1029，施工前）
+
+| 门 | 输入 | 必须断言 |
+|---|---|---|
+| CE01 | 自有子进程先退出7后stop | 原PID/创建时间与实际exit7保留，不重发terminate |
+| CE02 | 自有活进程stop及restart | wait得到实际退出码；restart保留旧实例退出和新实例身份；活实例码null，不代就绪 |
+| CE03 | start后即退出、或随后退出 | 当时poll如实；状态快照最终非零码，不造成功0 |
+| CE04 | timeout、PID换代、artifact漂移 | 受控失败；未知进程不停止，未观察到退出时码null |
+| CE05 | 多角色先成功后失败 | 完成角色证据不丢、失败角色状态在、后续角色不动作 |
+| CE06 | 同ID重投/发布失败/归档失败 | 完整逐角色回执重用，动作不重做；旧协议13例回归 |
+
+只验自有隔离Python进程，不启动共用银行/后端/Collector/Redis。初始NOT_RUN，必须先失败且原因是exit证据缺失，再实现。共享原生窗口激活本轮DEFERRED_RESOURCE；不以本层签SCT06或资金门。
+
+
+### 30.1 T11-M01本层结果与未验范围
+
+CE01..06在隔离真实Python子进程及受控失败边界通过：原13+新增15共28，0F/0E/0skip/actual exit0，源码SHA守恒。真实exit7、terminate1及活进程null回执另存本轮tmp证据，不用DONE代exit0。新增客户端旧回执拒绝、错误文本canary、部分失败结果重投、进程迟到退出状态观察，以及新进程登记后状态发布失败仍保留current。初始RED和两次合同增强RED均保留，不把缺接口ERROR称银行业务缺陷。
+
+共享原生controller激活与银行重启业务验证DEFERRED_RESOURCE，不能把28项拼成原UI/SCT06签收。旧候选与数据库不变；无Java构建，本层无六包fresh。一次复核0C/1I/0M，Important经目标RED→作者修复→28全绿；未做二次独立批准。

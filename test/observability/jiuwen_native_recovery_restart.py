@@ -12,8 +12,9 @@ def control(action,roles):
  while not result.exists():
   if time.monotonic()>end:raise TimeoutError('CONTROL_TIMEOUT')
   time.sleep(.1)
- data=guard.read_control_result(result,ident);assert data['state']=='DONE',data
- print('CONTROL',action,roles,'DONE',flush=True)
+ data=guard.read_control_result(result,ident)
+ outcomes=guard.validate_action_evidence(data,action,roles)
+ print('CONTROL',action,roles,json.dumps(outcomes,sort_keys=True),flush=True)
 def redis(*parts):
  s=socket.create_connection(('127.0.0.1',args.redis_port));f=s.makefile('rb');s.sendall(('*'+str(len(parts))+'\r\n'+''.join('$'+str(len(a.encode()))+'\r\n'+a+'\r\n' for a in parts)).encode())
  def read():
