@@ -662,3 +662,5 @@ R35-C03收官（1030）：ConditionalTaskStoreFailureMatrixTest 4/4绿（eval故
 R35-E05真跑收官（1030）：五原生轮（confirm/cancel/fallback/pgd-cancel/balance）oracle全PASS（9/9/4/9/12 spans；span_id唯一零双导出；同名同父串行；owner集合恰配）；证据=evidence/r36-money-deploy-1030-body/d2-e05/（span-rows.json+oracle-verdicts.json+rounds.json）。EVT10转签差源/平台差分一证，不拼绿。94不变。
 
 EVT-10正式转PASS（1030）：源/平台差分零（exporter_sent 116=平台自转岭116行）+R35-E01..05全门+五轮真跑。正式94=86/2/5/1（复算器PASS），账本EVT-10行带证据注记。94变化为按门转签非口径放宽。
+
+R35-A01收官（1030）：14条DEAD定位=R32窗出箱（14/64）并只读冻结（全UNSUPPORTED_SCHEMA/单producer/六会话/逐条摘要）；r33tool-ok1=R33案例非原500；**原两500/INVALID_ACK保持OPEN**（不可定位）。A02/A03下一批。94不变。
