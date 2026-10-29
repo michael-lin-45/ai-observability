@@ -664,3 +664,5 @@ R35-E05真跑收官（1030）：五原生轮（confirm/cancel/fallback/pgd-cance
 EVT-10正式转PASS（1030）：源/平台差分零（exporter_sent 116=平台自转岭116行）+R35-E01..05全门+五轮真跑。正式94=86/2/5/1（复算器PASS），账本EVT-10行带证据注记。94变化为按门转签非口径放宽。
 
 R35-A01收官（1030）：14条DEAD定位=R32窗出箱（14/64）并只读冻结（全UNSUPPORTED_SCHEMA/单producer/六会话/逐条摘要）；r33tool-ok1=R33案例非原500；**原两500/INVALID_ACK保持OPEN**（不可定位）。A02/A03下一批。94不变。
+
+A02/A03设计钉盘（1030）：requeue工具契约（副本库+eventId+payloadSha256+DEAD精确条件、不碰payload/sequence、原件只读）+R32原jar worker自然拾取重发（不手工POST）+A02验收矩阵（同ID同内容单Fact/错ack非SENT/409保事实）+A03验收（代表子集、并发/崩溃不双投）。前置=R32窗jar可用性核验，不可用则OPEN升级。下批施工。94不变。
