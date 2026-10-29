@@ -16,7 +16,7 @@ def span(span_id, phase, identity, start, end, owner='sdk', trace='trace-1'):
 def good_round():
     return {'trace_id': 'trace-1', 'unit': 'epoch_ms',
             'phases': [('route', 1), ('summarise', 1), ('dispatch', 1)],
-            'owner_field': 'owner', 'expected_owner': 'sdk'}
+            'owner_field': 'owner', 'expected_owners': {'sdk'}}
 
 
 def rows():
@@ -58,7 +58,7 @@ class SerialPhaseTest(unittest.TestCase):
         # summarise (3000-4000) runs after route; dispatch nests inside the gap.
         result = oracle(good_round(), rows())
         self.assertEqual(result['phases'], {'route': 1, 'summarise': 1, 'dispatch': 1})
-        self.assertEqual(result['owner'], 'sdk')
+        self.assertEqual(result['owners'], ['sdk'])
 
     def test_end_before_start_fails(self):
         bad = [span('s1', 'route', 'exec-1', 2000, 1000)]
@@ -79,16 +79,24 @@ class DuplicateTest(unittest.TestCase):
         with self.assertRaises(OracleFailure):
             oracle(good_round(), repeat)
 
-    def test_second_owner_fails(self):
-        mixed = rows() + [span('s4', 'summarise', 'exec-2b', 5000, 6000, owner='adapter')]
+    def test_double_exported_span_id_fails(self):
+        mixed = rows() + [span('s2', 'summarise', 'exec-2b', 5000, 6000, owner='adapter')]
         with self.assertRaises(OracleFailure):
             oracle(good_round(), mixed)
 
-    def test_expected_owner_mismatch_fails(self):
+    def test_expected_owner_set_mismatch_fails(self):
         spec = good_round()
-        spec['expected_owner'] = 'adapter'
+        spec['expected_owners'] = {'adapter'}
         with self.assertRaises(OracleFailure):
             oracle(spec, rows())
+
+    def test_multiple_producing_owners_are_legal_within_expected_set(self):
+        spec = good_round()
+        spec['phases'] = [('route', 1), ('summarise', 2), ('dispatch', 1)]
+        spec['expected_owners'] = {'sdk', 'adapter'}
+        mixed = rows() + [span('s4', 'summarise', 'exec-2b', 5000, 6000, owner='adapter')]
+        result = oracle(spec, mixed)
+        self.assertEqual(result['owners'], ['adapter', 'sdk'])
 
 
 if __name__ == '__main__':

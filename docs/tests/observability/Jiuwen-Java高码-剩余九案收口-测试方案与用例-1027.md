@@ -658,3 +658,5 @@ R35-C01收官（1030）：RootSettlementFirstCreateBarrierTest 2/2绿（legacy�
 R35-C02收官（1030）：RedisTaskStoreFirstCreateRealRedisTest 2/2绿（并发首建恰一胜/往返完整/双键TTL/索引过滤/精确CAS删除+重启存活显式SAVE）；执行坑三枚已修（base64无填充索引键/同秒mtime陈旧类/3.0.504 shutdown不落盘）。C03/C04后续。94不变。
 
 R35-C03收官（1030）：ConditionalTaskStoreFailureMatrixTest 4/4绿（eval故障受控+零任务键写入+索引窗口声明；索引先行零部分成功；wrapper精确转发；plain回退进程内单胜）。C04随下一候选重建。94不变。
+
+R35-E05真跑收官（1030）：五原生轮（confirm/cancel/fallback/pgd-cancel/balance）oracle全PASS（9/9/4/9/12 spans；span_id唯一零双导出；同名同父串行；owner集合恰配）；证据=evidence/r36-money-deploy-1030-body/d2-e05/（span-rows.json+oracle-verdicts.json+rounds.json）。EVT10转签差源/平台差分一证，不拼绿。94不变。

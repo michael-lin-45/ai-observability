@@ -70,23 +70,27 @@ def oracle(round_spec, spans):
         row['end_ns'] = parse_epoch(row.get('end_time'), unit, f"span {row.get('span_id')} end_time")
         if row['end_ns'] < row['start_ns']:
             raise OracleFailure(f"span {row.get('span_id')}: end before start")
+    exported = [row.get('span_id') for row in rows]
+    if len(set(exported)) != len(exported):
+        raise OracleFailure("duplicate: the same span_id appears twice - a double export")
     for phase, expected_count in round_spec['phases']:
         phase_rows = [row for row in rows if row.get('phase') == phase]
         if len(phase_rows) != expected_count:
             raise OracleFailure(f"completeness: phase {phase} has {len(phase_rows)} spans, expected {expected_count}")
-        identities = [row.get('identity') for row in phase_rows]
-        if len(set(identities)) != len(identities):
-            raise OracleFailure(f"duplicate: phase {phase} repeats an execution identity")
-        ordered = sorted(phase_rows, key=lambda row: row['start_ns'])
-        for first, second in zip(ordered, ordered[1:]):
-            if second['start_ns'] < first['end_ns']:
-                raise OracleFailure(f"duplicate: phase {phase} identities {first.get('identity')} and "
-                                    f"{second.get('identity')} overlap")
+        # Same-name same-parent spans must be serial (route/summarise legal; an
+        # overlapping pair is a duplicate export of one execution).
+        groups = {}
+        for row in phase_rows:
+            groups.setdefault((phase, row.get('identity')), []).append(row)
+        for group, members in groups.items():
+            ordered = sorted(members, key=lambda row: row['start_ns'])
+            for first, second in zip(ordered, ordered[1:]):
+                if second['start_ns'] < first['end_ns']:
+                    raise OracleFailure(f"duplicate: {group} spans {first.get('span_id')} and "
+                                        f"{second.get('span_id')} overlap")
     owner_field = round_spec['owner_field']
     owners = {row.get(owner_field) for row in rows}
-    if len(owners) != 1:
-        raise OracleFailure(f"owner: {len(owners)} distinct owners {sorted(map(str, owners))} in one round")
-    if round_spec.get('expected_owner') is not None and owners != {round_spec['expected_owner']}:
-        raise OracleFailure(f"owner: expected {round_spec['expected_owner']!r}, saw {owners}")
-    return {'spans': len(rows), 'owner': owners.pop(), 'phases': {p: len([r for r in rows if r.get('phase') == p])
-                                                                 for p, _ in round_spec['phases']}}
+    if round_spec.get('expected_owners') is not None and owners != set(round_spec['expected_owners']):
+        raise OracleFailure(f"owner: expected {sorted(round_spec['expected_owners'])}, saw {sorted(map(str, owners))}")
+    return {'spans': len(rows), 'owners': sorted(map(str, owners)),
+            'phases': {p: len([r for r in rows if r.get('phase') == p]) for p, _ in round_spec['phases']}}
