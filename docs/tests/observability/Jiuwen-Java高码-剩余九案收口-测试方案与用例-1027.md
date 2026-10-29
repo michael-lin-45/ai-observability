@@ -459,3 +459,26 @@ SSE01..05在MockMvc/组件层已证，SSE06真实Tomcat6例全绿；断连为受
 CE01..06在隔离真实Python子进程及受控失败边界通过：原13+新增15共28，0F/0E/0skip/actual exit0，源码SHA守恒。真实exit7、terminate1及活进程null回执另存本轮tmp证据，不用DONE代exit0。新增客户端旧回执拒绝、错误文本canary、部分失败结果重投、进程迟到退出状态观察，以及新进程登记后状态发布失败仍保留current。初始RED和两次合同增强RED均保留，不把缺接口ERROR称银行业务缺陷。
 
 共享原生controller激活与银行重启业务验证DEFERRED_RESOURCE，不能把28项拼成原UI/SCT06签收。旧候选与数据库不变；无Java构建，本层无六包fresh。一次复核0C/1I/0M，Important经目标RED→作者修复→28全绿；未做二次独立批准。
+
+
+## 31 T11运行激活与原生operation前置观察（1029）
+
+| 门 | 动作 | 必须断言 |
+|---|---|---|
+| MA01 | 同manifest旧owner全停后恢复窗口 | 控制器sourceSHA与当前源码同、13角色活且候选不漂移、历史Redis16380未动 |
+| MA02 | 真实stop根叶/restart Redis/start根叶 | 原实例真实exit、新实例身份及活进程null；持久键摘要相等；driver实际exit0且等本次根发现 |
+| MA03 | 同ID同请求原样重投 | 不再次重启，PID/创建时间及原result字节不变 |
+| OP01 | 原生同sid在用户决策前读取自有持久等待状态 | 真实原Task/agent/session/toolCall/operation/attempt存在，未决及空快照明确（不等于body0直证），不拿最终值倒推 |
+| OP02 | 原词表取消后对齐投影 | operation/toolCall/attempt精确相同，CANCELLED/CONFIRMATION_STATUS，无成功回执；前两WAITING保留 |
+| OP03 | 错sid、无源或解析异常 | 拒绝断言，不用空值/0当PASS，不扫别的任务数据 |
+
+MA01..03可单独关闭M01；OP01..03初始NOT_RUN，资金body独立次数/持久许可继续OPEN，不签SCT06或整个N04。
+
+
+### 31.1 最终结果与未签范围
+
+MA01..03已通过真实13角色窗口验证，M01控制回执门CLOSED；driver实际exit0、18键一致、同ID零重复动作。OP01..03在最终sid r36op-before-1029d取消腿通过（完整新输入，不拼其他sid）：决策前白名单Task状态/id/context/SHA与原capture身份，决策后同operation/toolCall/attempt、AVAILABLE/DEMO、3条SENT和WAITING保留。确认/崩溃腿与独立body次数/持久许可仍OPEN。
+
+读取器目标RED→11例GREEN；永久driver首跑b FAIL保存，global/agent分区修正后原b受控续查，最终d使用返工后的固定源码。独立复核2 Important已四个离线oracle用例RED（3F/5E，含WindowsSQLite清理错误）→全部修复→4/0；同批Python原28+oracle4=32/0F/0E/0skip，reader11/0、最终native -O exit0。模拟I/O四例只验oracle，不是原生业务证据。源码前后SHA一致、无生产Java修改，不重建六包、不代SCT06。
+
+完整重跑命令及Java argfile构建输入见本轮运行激活与原生操作身份报告；raw blob仅经stdin解码、不落盘。旧b/c临时原型结果不替代最终d，旧失败不删除。

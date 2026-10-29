@@ -636,3 +636,12 @@ T11-M01进入独立修复（1029）：DONE缺每个Popen实际exit，按79§11.2
 
 
 T11-M01新增结果：源码逐角色真实exit/部分失败及客户端拒旧DONE已实现，隔离28/0/0/0 actual exit0；真实非零exit回执另核。一次复核1 Important已目标返工，脚本源码层已修，窗口实际激活DEFERRED_RESOURCE（并行任务结束未确认）。状态字段活进程null，只表示当时观察；不称服务就绪。资金许可/body/原operation和M02-R1仍OPEN，正式85/2/6/1不改。
+
+
+### 1029 M01运行激活与原生operation身份补证
+
+M01控制回执范围CLOSED：用户已确认AI洞察停止；当前原r36-sse私有窗口13角色活，新控制器真实回执exit1/null语义、same-ID重投和18键重启守恒均过，驱动实际exit0。旧Redis16380与历史keys/DB/Outbox保留，不再以并行资源延期。
+
+OP取消身份子门PASS：最终d在发取消前读真实Core global pending和叶SDK Task，原operation/toolCall/attempt与取消后AVAILABLE/DEMO投影精确一致，WAITING保留、3事件SENT；原b oracle分区错误FAIL保留并同sid续查。一次复核0C/2I/2M已目标返工，最终脚本32/0、reader11/0及完整native exit0。
+
+仍OPEN：银行真实body独立1/0计数、叶端生产持久执行许可及双owner/存储故障/两崩溃窗、确认腿/崩溃腿决策前身份、M02-R1全descriptor字段断言。原根预约/总结continuation不得代资金许可；正式85/2/6/1、SCT06 FAIL与T11 PARTIAL保持。详79§11.21及专项报告。

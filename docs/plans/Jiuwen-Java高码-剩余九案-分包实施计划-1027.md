@@ -837,3 +837,12 @@ AI洞察-token归一仍按运行中处理。主仓共享后端/token/启动脚�
 
 
 T11-M01本层实现完成并隔离28/0/0/0 exit0，实际exit回执与driver校验均已补；M01源码及隔离验证完成，业务窗口激活仍OPEN。原生激活暂DEFERRED_RESOURCE：待AI洞察-token归一资源归属/完成可核后，以新controller及新control ID验实际角色回执，不补写历史DONE、不重建Java。此前主线银行资金body许可/原operation前置及独立1/0故障门继续OPEN；M02-R1描述符字段测试亦未代签。
+
+
+### 1029 M01运行层收官与原生身份取消腿补证
+
+用户释放AI洞察资源后，原r36-sse窗口以c6a47a9控制器恢复，真实stop/restart/start、18键同摘要、same-ID重投零动作、13角色及源/制品/UI输入已核；M01控制回执范围CLOSED，不再DEFERRED_RESOURCE。源代码生产Java无改，未重打六包。
+
+新增最终原生sid r36op-before-1029d，取消前原pending operation/Task/id/context/state/SHA已留证，取消后原身份及3事件SENT/WAITING保留；此为N04取消身份子门，不代body0或资金许可。Python32/0、reader11/0、native -O exit0；一次复核2I/2M作者返工后验证，不称二次独立批准。初版b失败与同sid续查保留。
+
+下一独立施工按79§11.21.2：叶端持久资金准入的可信装配/原Task+toolCall+operation绑定及原函数内部独立计数，目标RED覆盖双owner/存储失败/两崩溃窗/过lease。不能用根许可或旧test marker替代。新生产Java变更后才相关fresh与新候选，原UI及精确Tool回归不跨候选拼签。M02-R1和R35队列另账；正式85/2/6/1、SCT06 FAIL及T11 PARTIAL保持。
