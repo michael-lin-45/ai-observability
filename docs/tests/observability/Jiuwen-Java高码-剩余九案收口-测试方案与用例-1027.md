@@ -531,3 +531,35 @@ PG-B原确认轨/capture/失败candidate/真实body绑定、原生窗口新候�
 当前同policy绑定原rail，缺capture/错误policy在delegate前拒绝。未知Agent和无原确认轨启用时启动失败；默认关闭原实例行为保留。返工后定向24/0F/0E/0skip，包含原PG-A八项；不按混合旧报告累计。最终完整clean182/0F/0E/0skip、25 XML、actual exit0，源码SHA守恒，结果在PG-B专项报告中单列；原180/0F/1E/0skip失败不得覆盖。新接口缺失编译RED与原body被错误放行的行为RED分别标层级。
 
 PGB-HTTP待验：真实Handler遭损坏pending/capture恢复时的query/stream根FAILED、同码与Outbox单结算；当前空capture的body拒绝只证组件边界，不冒充HTTP终态已证。两崩溃窗、实际资金body独立计数、新制品/原UI/Replay仍NOT_RUN，SCT06不翻账。
+
+
+## 34 PGB-HTTP用例（施工前）
+
+| 门 | 场景 | 判据 |
+|---|---|---|
+| PH01 | query原确认正向 | 同Task同op，PREPARED→CONSUMED，原body1，WAITING→COMPLETED两行 |
+| PH02 | stream原取消正向 | 原body0，CANCELLED原四元组，无成功receipt，WAITING保留 |
+| PH03 | query/stream已有CONSUMED | 原body0，Task FAILED及BANK_MONEY_EXECUTION_UNCERTAIN，本输入只结算一次 |
+| PH04 | query/stream原carrier绑定损坏 | 原body0，Task FAILED及BANK_MONEY_CAPTURE_REQUIRED，不假完成 |
+| PH05 | query/stream原capture快照损坏 | 同上，损坏确经当前factory拒绝，不偷造新capture |
+| PH06 | 明确关闭正向 | 保原确认行为且零资金许可记录，不变更词表 |
+
+初始NOT_RUN，先真实入口目标RED。观察计数/故障端点只在测试进程，不进入生产；不得用HTTP200或任意错误当PASS。单case源码/依赖锁、所有自有进程实际exit与失败日志保存，完整A1 clean单独重跑。
+
+
+### 34.1 补充检查与保留失败
+
+- Runtime目标：binding/snapshot/unsupported三种恢复拒绝query+stream在Agent前类型化失败，legacy null保持；16例目标通过。API缺失编译RED和4个行为失败分别保留。
+- HTTP首个产品RED：原binding损坏、body0但Task/Outbox假完成；修后同入口精确FAILED，不能仅凭component候选代签。
+- Oracle原始6例中safe_projection和输入身份漏核，2F RED→修复；独立复核后新增真实子进程初始化/写盘失败、状态/许可不变、HTTP状态/真实code路径反例；首轮2F/1E（Windows未关日志的清理错误）保留。SDK statusUpdate解析的目标RED后，当前离线12/0；模拟仅证明oracle/清理，不作银行业务证据。
+- 真实HTTP加入明确关闭off-query控制，完整9case需一次同源全过，原中途解析失败批次不拼签。PH04/05要求故障后基线中的Core typed pending/carrier与PREPARED记录不变；PH03要求CONSUMED与carrier保留。每个输入恰一事件、原WAITING不变，拒绝不造成功/取消业务条目。
+- 原Task入口ServeOrchestrator层与intent-root跨叶传播、两个崩溃窗、运行候选/原UI、正式94分别判定。最终相关fresh统计含skip，不能写成全部执行。
+
+34.2 stream丢码补测：consume-stream要求wire及持久Task的openjiuwen.error.code精确BANK_MONEY_EXECUTION_UNCERTAIN，不能仅原文含码或通用AGENT_EXECUTION_FAILED算过。实测RED已保存；Handler错误块优先消费当前可信candidate后，新增Runtime目标RED→17/0。原第二批4个成功case不拼最终集，按新依赖完整重跑九case，相关clean亦重跑。
+
+
+### 34.3 PGB-HTTP本层结果
+
+PH01..06在final-nine-http3完整9case机械通过，actual exit0、源码/依赖一致，含独立关闭正向；HTTP帧、存储Task、Outbox及许可按专项报告逐项。Runtime最终spec87/0/0/0、common84/0/0/2skip、adapter215/0/0/5skip、app912/0/0/4skip，A1 183/0/0/0，均clean且actual exit0，不把skip写成执行、不累加重复run。Python oracle12及旧joint14分别exit0。原失败批次和驱动错误分列保留，未做第二次独立批准。
+
+consume拒绝的Core typed pending为false、carrier/CONSUMED不变；损坏恢复则typed pending/carrier/PREPARED全不变。前者不代CF07/08实际崩溃保claim；本层不含intent-root跨叶、原UI、新六包与正式94重签。下一门按实际崩溃窗口另立用例，不借这9case翻SCT06。

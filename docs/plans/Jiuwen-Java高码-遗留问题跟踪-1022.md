@@ -659,3 +659,11 @@ PG-B进入施工（组件接线仍OPEN）：默认关闭的当前部署policy，
 PG-B原轨接线返工（1029）：一次独立复核1 Important：无效pending/snapshot可使Handler返回null，旧legacy分支会绕过基于capture的guard；真实Redis已CONSUMED仍能进原body的RED已保存。改部署policy直接绑定原ObservedConfirmationRail，缺失/不符capture在delegate前拒绝，源实现与目标24项已绿，完整clean在专项报告归档。原180/0F/1E为自有Redis AOF LOADING就绪缺口，未隐藏。当前运行A1仍f2742ad9…，无install/package，原生资金门与SCT06继续OPEN/FAIL。下一项是真Handler/query/stream根失败面及同pending两崩溃窗，不能用组件候选归约测试代签。
 
 PG-B本层最终证据：完整clean182/0F/0E/0skip、25 XML、actual exit0，源码守恒；按专项报告关闭源码/组件子项，HTTP与实际候选/资金门仍OPEN。无install，不能把旧运行制品当修复版。
+
+PGB-HTTP启动：原guard组件已闭，但Core可能把rail异常化为工具结果再正常总结；尤其null capture没有failureCandidate，HTTP终态仍未证。按79 §11.24先目标用例，不据静态推测改生产。
+
+PGB-HTTP真实缺陷：private绑定损坏→Handler返回null→轨拒绝虽body0，但模型总结导致Task/Outbox COMPLETED。Runtime新增中性默认null的恢复拒绝视图/Agent前失败接口，A1仅money启用时提供不可持久化拒绝，原Core不动。产品目标已转绿；HTTP全矩阵仍待最终同源运行。复核发现的state/cleanup/响应码oracle三项同一返工批解决，失败原件保留；不据此签原生/崩溃窗/SCT06。
+
+PGB-HTTP stream真实丢码：Core错误块提前返回使当前可信BANK_MONEY_EXECUTION_UNCERTAIN降级通用码，body0/FAILED不能掩盖丢码。新增目标RED→出口消费可信candidate→17/0，正在重新完整fresh及九case，不按旧成功子集翻账。
+
+PGB-HTTP本层CLOSED：真实query/stream拒绝终态与精确code，完整9case同批exit0，Runtime和A1相关clean全无失败（skip分列）；详79 §11.24.4/专项报告。Core typed pending在CONSUMED拒绝后为false但carrier和永久CONSUMED保留，不能扩大为崩溃HOLD；两实际资金崩溃窗/intent-root跨叶/新候选/原UI/Tool/Trace/Replay继续OPEN/NOT_RUN，SCT06 FAIL和85/2/6/1不动。原生13 owner未变；私仓Runtime改了不等于运行jar改了。

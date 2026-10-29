@@ -860,3 +860,11 @@ PG-A已提交056546e；继续PG-B按79§11.23/测试§33先补目标RED，再可
 
 
 PG-B返工断点（1029）：原rail已接可信资金policy，目标24/0；一次独立复核发现空capture恢复降级旁路，经确切原body RED后补部署原rail一次性绑定。启用仅具体transfer DeepAgent，其他/缺原轨形态启动拒绝；这是安全收窄，不是handler换型。最终完整clean182/0F/0E/0skip、actual exit0；下一步PGB-HTTP，先写真Handler/query/stream损坏恢复负控与两故障窗方案，再形成新候选，严禁把旧窗口当已装guard。正式94仍85/2/6/1。
+
+PGB-HTTP（1029）按79 §11.24/测试§34执行：先原真实A2A入口query/stream拒绝及Outbox门，查损坏恢复是否仍假COMPLETED；原生/跨叶/两崩溃窗独立，不动现运行候选或正式85/2/6/1。
+
+PGB-HTTP返工断点：原binding真实假COMPLETED已证，Runtime中性拒绝视图+Agent前typed失败已目标转绿；A1 clean183/0/0/0。离线oracle12/0，独立复核2I及HTTP帧Minor按重要门同批修。原HTTP批次stream解析SDK包裹失败保留，正重跑完整9case和带真实Redis执行开关的Runtime相关clean；不在本状态提前写最终HTTP PASS。
+
+PGB-HTTP第二产品RED：consume-stream虽FAILED但descriptor降为AGENT_EXECUTION_FAILED。Runtime首个Core错误块提前返回前补当前可信candidate消费，target17/0；已串行刷新私仓Runtime用于测试，运行release未换。后续以本版本相关clean与完整九case同源为准，不拼旧四case。
+
+PGB-HTTP独立条目收官：final-nine-http3完整9case/actual exit0，损坏恢复假完成和stream丢码两个产品RED均修，相关最终clean与skip见79 §11.24.4/专项报告。专用Runtime私仓已刷新供测试，A1未install/六包未重建/原窗口未换；后续不能用旧冻结包当修复版。下一步先两真实崩溃窗详设/用例及同pending body/许可证据，之后统一候选/原生验收；intent-root跨叶码传播及R35各包另门，正式85/2/6/1保持。
