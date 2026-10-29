@@ -646,3 +646,5 @@ D2-CF两腿实跑收官（1030）：腿一原pending取消（原UI发送；body0
 HO1030-SP实跑收官（1030）：失败腿（停叶为合法故障位）单ERROR无COMPLETE、typed REMOTE_UNAVAILABLE、叶pending未吞、单结算、span oracle PASS（恰一delegate ERROR+父链+单dispatch+无污染）；成功反向d2cf1030b oracle PASS（恰一OK）；retry腿实证根延续缺口（零Tool span/无dispatch/无body/叶pending孤儿PREPARED/用户文案诚实）记OPEN待设计裁决。证据=evidence/r36-money-deploy-1030-body/d2-sp/（generate/failure-leg/failure-post/success-leg/spans-traces/span-oracle）。SCT06保持FAIL、94不变。
 
 JR两腿+MF映射实跑收官（1030）：叶Task腿（活窗）删键→叶-32001→根REMOTE_UNAVAILABLE、body0、permit未修、无假成功；整Redis腿（harness新增--missing-whole-redis）清空自管Redis→双确认持久-32001→零结算零body、checkpoint未动、oracle+单测15/15绿、场景exit0；MF门=fresh恢复套件11/11 PASS映射四输入（映射表见79§11.29.2），活窗crash注入按不扩签原生不跑。证据=evidence/r36-money-deploy-1030-body/d2-jr/与evidence/r36-money-candidate-1030/jr-whole-redis/。94不变。
+
+HO1030-RESP实跑收官（1030）：seq2取消（158.3s退化循环vs基线8.1s，前3分钟零应答chunk后正确回复送达）+seq3 fallback（3.0s本地fallback）——对齐PASS（各回合各回复无混串、trace各异）、分层归因=模型总结层随机退化（OPEN保留，传输/渲染/结果传递排除）。证据=evidence/r36-money-deploy-1030-body/d2-resp/。94不变。
