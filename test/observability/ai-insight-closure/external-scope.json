@@ -1,11 +1,22 @@
 {
-  "scope": "外部授权范围记录（复核-1029 §4：授权状态来自明确范围记录；accepted 案按真实结果参加准出，FAIL 不被隐藏）",
+  "scope": "外部授权范围记录（复核-1029 §4：授权状态来自明确范围记录；accepted 案按真实结果参加准出，FAIL 不被隐藏）。修订记录见 revisionHistory，历史版本不覆写。",
   "generatedAt": "2026-10-29T19:05:00+08:00",
-  "accepted": [
-    "AIC-PERF-03"
+  "revisionHistory": [
+    {
+      "at": "2026-10-29T19:05:00+08:00",
+      "change": "初版：AIC-PERF-03 以观测窗口三腿 PASS 纳入真实准出",
+      "accepted": ["AIC-PERF-03"]
+    },
+    {
+      "at": "2026-10-29T20:40:00+08:00",
+      "change": "按《四批补证据与168腿收口复核-1029》§7/§9 撤回 AIC-PERF-03 纳验：PERF-03 状态应为 PARTIAL/缺证据——377×10ms JFR 样本不等于请求 CPU 时间、16s 进程切片不等于 5.309s 冷请求、墙钟扣减未解释时间不成立；分 metric 阶段诊断（请求/线程/metric 关联）须重做。重新纳验只能由新观测窗口真实分段证据触发。",
+      "accepted": [],
+      "revoked": ["AIC-PERF-03"]
+    }
   ],
+  "accepted": [],
   "notes": {
-    "AIC-PERF-03": "1029 八轮复核语义纠偏（leg-semantic-correction-20261029.json）：startup-timing 不满足合同、需另约观测窗口不纸面豁免；1029 观测窗口已实做（perf03-phase-attribution-final.json：JFR 分段 + H2 trace/EXPLAIN ANALYZE 三腿 PASS），纳入真实准出。PERF-04 候选变更未获批准 ⇒ 不纳入，按 EXTERNAL 分账保持其 NOT_RUN 语义",
-    "AIC-PERF-04": "维持 EXTERNAL：候选（时区换算 19.9% CPU）仅记账，未获批准实施优化（§9:174）；candidate-semantic-diff/boundary-history-samples 无腿如实 NOT_RUN"
+    "AIC-PERF-03": "四批复核 §7：观测窗口采集（冷 5.309s/热 0.031-0.091s、JFR/SQL）为真，可保留为热点线索；但缺请求/线程/metric 关联分段，未解释时间归因无独立时序支持 ⇒ 回退为适用案（不再 EXTERNAL），当前无合格腿如实 NOT_RUN/BLOCKED，正式 CLI 因此非零直至真实分段完成",
+    "AIC-PERF-04": "维持 EXTERNAL：候选（时区换算热点）仅记账，未获批准实施优化（§9:174）；candidate-semantic-diff/boundary-history-samples 无腿如实 NOT_RUN。复核 §7 明确 PERF-04 继续 NR 而非 PASS"
   }
 }
