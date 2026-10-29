@@ -624,3 +624,6 @@ T11本批收官口径：query/stream停叶链、Tool两失败ERROR/成功OK、�
 T11独立复核：3个脚本Important（Redis参数遮蔽/半JSON发布竞争/重投和归档异常退出整窗）进入同一RED→GREEN返工，不推翻已披露的临时前身原生结果。2个Minor延期：控制DONE缺实际exit字段；原stream错误后异常处理器再尝试JSON转换而报HttpMessageNotWritableException，网关ERROR已到但生产异常路径仍待独立故障修复。详79§11.18.3/测试§28.2。
 
 T11脚本返工收官：3 Important一次作者修复，13测试全绿，修正controller实际接管本轮私有目录、永久driver真实冷重启冒烟exit0/30键一致；旧key/Outbox/H2/Java候选保留。T11-M01控制DONE缺实际子进程exit、T11-M02既存SSE二次JSON转换日志均未修，按Minor单列。15条旧业务事件仍精确可对账；许可/body/原operation原生门仍OPEN，T11 PARTIAL与正式85/2/6/1不变。
+
+
+T11-M02进入修复：按79§11.19/测试§29冻结单终态合同，先MockMvc+advice真实asyncDispatch/断连负控，再嵌入Tomcat和app完整clean。没有新结果前保持OPEN；旧固定候选不动、正式85/2/6/1不变。

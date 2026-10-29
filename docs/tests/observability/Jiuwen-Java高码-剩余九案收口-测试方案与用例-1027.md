@@ -419,3 +419,17 @@ P01/P02/P03本层通过，6个脚本守卫测试exit0。N01 query、N02 stream�
 先RED再脚本最小修复；6个原守卫与新增用例整组通过后回写。控制exit字段和既存SSE二次异常作为两项Minor分列，不伪称已修。
 
 28.2结果：F01..03及resume所有权门最终整组13/0F/0E，实际exit0；原目标RED12含1F/5E、resume RED13含1E保留。固定controller更新后永久driver实际冒烟exit0、30键一致和本次根发现信号成立；原生业务输入零新增，非新的SCT06签收。T11-M01/02两Minor延期，详专项报告§6。
+
+
+## 29 T11-M02 MVC SSE错误出口用例（1029）
+
+| 门 | 输入 | 必须断言 |
+|---|---|---|
+| SSE01 | 结构化error→onError→迟到chunk/done/complete | 一条原error、真实REMOTE_UNAVAILABLE不变、无后续块，异步正常结束，不进同步JSONadvice |
+| SSE02 | 裸onError，重复回调 | 一条安全error，无Throwable原文、单终态；类型化failure码保留 |
+| SSE03 | streamQuery直接抛出 | 不挂起，一条安全error，正常结束SSE |
+| SSE04 | 正常stream/同步失败 | 正常流不多error，同步仍500 application/json原code |
+| SSE05 | send IOException断连 | observer取消，不主动completeWithError/complete，不再发送后续块 |
+| SSE06 | 真Tomcat HTTP同形错误 | 上述原error/裸错误两分支均可读完整SSE，无HttpMessageNotWritableException或Synchronous query failed二次日志 |
+
+所有门初始NOT_RUN。先目标RED，之后完整app clean独立统计；固定候选原生验收另列，不以stub HTTP代真实银行资金许可。
