@@ -874,3 +874,6 @@ PGB-HTTP已提交Runtime be6f5188/W871e232。接续PGB-CRASH按79§11.25/测试�
 
 
 PGB-CRASH本条收官：完整两窗同源exit0，真实halt79/80+AOF硬重启+同原Task生产拒绝，body0/1不增、CONSUMED不重授；A1 clean183及HTTP9影响回归通过。恢复拒绝Core typed pending会清除，carrier/许可保留，不冒签pending永存或外部提交。下一独立条目按既定T10角色矩阵统一新候选fresh/install/六包create-only冻结及角色锁，再intent-root跨叶query/stream同码、原UI及Tool/Trace/Replay；旧release不覆盖，正式85/2/6/1不动。
+
+
+PG-C启动：按79§11.26/测试§36执行统一新候选六阶段fresh及角色锁，release新名r36-money-candidate-1029，旧窗口不动。先commit本批设计，构建日志即时XML封存；正式85/2/6/1不变。资金guard默认关闭，后续激活必须仅transfer启用并核实际policy/Redis，不把verify-only误作保护已生效。

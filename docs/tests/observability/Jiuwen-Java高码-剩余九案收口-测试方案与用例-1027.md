@@ -575,3 +575,10 @@ C2只证明原DEMO函数返回，不冒称外部资金事务提交。崩溃输�
 ### 35.1 最终执行与口径补正
 
 PC01..08于同一次two-windows-final两窗通过：原Task/operation守恒、halt79/80、Redis同AOF硬重启、恢复前Core pending/carrier同源、恢复后同码FAILED、body0/1不增、许可值不变。PC06精确SDK-32004终态拒绝且Outbox不新增；不是第三条已受理输入。恢复拒绝后Core typed pending=false，不签持续pending/HOLD。C2仅原DEMO函数真实返回。完整HTTP9、A1 clean183零skip、crash oracle6、旧12+14均exit0，全部scope详专项报告。两失败整批不拼绿，正式94不变，候选及原UI资金覆盖仍独立。
+
+
+## 36 PG-C统一新候选
+
+以79§11.26为准。PC-SL01：相关六阶段顺序clean、源/资源/POM与真实exit/skip/XML即时归档；PC-SL02：既有freezer八例负控全过，按consumer六角色及A1四消费者严格校验五库唯一坐标/私仓同字节；PC-SL03：新中性SPI/Handler及money store/policy/config/factory/ObservedConfirmationRail关键class与fresh target逐字节一致；PC-SL04：新release真实复制/只读/ZIP CRC/main/common与原launcher verify-only；PC-SL05：真实backend/artifact/source tree、支持物及完整UI工作输入/dirty/toolchain分角色源锁，非legacy平台冒领；PC-SL06：13原生角色PID/创建时间不变，旧release/key/DB不动。
+
+全部只签候选制品，不签运行启用或SCT06。下一激活需单独受信transfer-only money配置和跨叶/原UI/精确Tool/Trace/Replay，同候选不得拼旧证据。构建或校验失败保存原轮，缺数/解析失败不是0样本。

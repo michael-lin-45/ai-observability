@@ -675,3 +675,6 @@ PGB-HTTP两产品修复已提交R be6f5188/W871e232，完整9HTTP同源通过。
 
 
 PGB-CRASH准入子门CLOSED（transfer服务入口范围）：完整两实际halt窗通过，A1 clean183零skip、HTTP9与Python6+12+14全exit0；一复核1I的SDK错码按实际-32004返工，旧失败保留。本条无生产修改，13旧原生角色不动。限制：恢复拒绝后Core pending清除，原carrier与永久CONSUMED保留；不是外部银行exactly-once。剩余统一新候选/intent-root跨叶/原UI/精确Tool/Trace/Replay仍OPEN，SCT06 FAIL、正式85/2/6/1不变，详新专项报告。
+
+
+PG-C候选交付OPEN（1029）：已有PG-A/B/HTTP/两崩溃窗组件证据，按79§11.26统一fresh、六包角色源锁及新release，避免API/A1错配。当前旧release无资金guard，正式85/2/6/1不动；新候选运行启用/跨叶同码/原UI/Tool/Trace/Replay另门，transfer-only开启配置须单独核实。
