@@ -563,3 +563,15 @@ PGB-HTTP待验：真实Handler遭损坏pending/capture恢复时的query/stream�
 PH01..06在final-nine-http3完整9case机械通过，actual exit0、源码/依赖一致，含独立关闭正向；HTTP帧、存储Task、Outbox及许可按专项报告逐项。Runtime最终spec87/0/0/0、common84/0/0/2skip、adapter215/0/0/5skip、app912/0/0/4skip，A1 183/0/0/0，均clean且actual exit0，不把skip写成执行、不累加重复run。Python oracle12及旧joint14分别exit0。原失败批次和驱动错误分列保留，未做第二次独立批准。
 
 consume拒绝的Core typed pending为false、carrier/CONSUMED不变；损坏恢复则typed pending/carrier/PREPARED全不变。前者不代CF07/08实际崩溃保claim；本层不含intent-root跨叶、原UI、新六包与正式94重签。下一门按实际崩溃窗口另立用例，不借这9case翻SCT06。
+
+
+## 35 PGB-CRASH 两真实崩溃窗
+
+以79§11.25为准。PC01原等待/PREPARED/真实身份；PC02许可已消费body未进halt79；PC03原body真实返回未ACK halt80；PC04停自有Redis并同AOF重启，原许可CONSUMED无TTL且SDK Task/Core/carrier存活；PC05新JVM同sid/Task恢复，HTTP/Task同码UNCERTAIN、body不增、原WAITING不变、无成功业务操作；PC06重复恢复不能换身份重授（若原Task已FAILED按SDK合同受控处理，不补seed）；PC07 oracle负控分别拒绝错退出、body重入、许可漂移、Task换ID、伪完成；PC08全部自有进程实际退出及源码/依赖SHA守恒。
+
+C2只证明原DEMO函数返回，不冒称外部资金事务提交。崩溃输入HTTP断连不算根FAILED；按真实Outbox行记录未ACK输入与恢复输入，不捏造结算数。先oracle RED，再测试钩子/整链；原HTTP九case与A1clean按最终同版本回归，skip分列；正式94不翻账。
+
+
+### 35.1 最终执行与口径补正
+
+PC01..08于同一次two-windows-final两窗通过：原Task/operation守恒、halt79/80、Redis同AOF硬重启、恢复前Core pending/carrier同源、恢复后同码FAILED、body0/1不增、许可值不变。PC06精确SDK-32004终态拒绝且Outbox不新增；不是第三条已受理输入。恢复拒绝后Core typed pending=false，不签持续pending/HOLD。C2仅原DEMO函数真实返回。完整HTTP9、A1 clean183零skip、crash oracle6、旧12+14均exit0，全部scope详专项报告。两失败整批不拼绿，正式94不变，候选及原UI资金覆盖仍独立。

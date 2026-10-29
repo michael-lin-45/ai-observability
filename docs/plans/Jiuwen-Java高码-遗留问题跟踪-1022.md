@@ -667,3 +667,11 @@ PGB-HTTP真实缺陷：private绑定损坏→Handler返回null→轨拒绝虽bod
 PGB-HTTP stream真实丢码：Core错误块提前返回使当前可信BANK_MONEY_EXECUTION_UNCERTAIN降级通用码，body0/FAILED不能掩盖丢码。新增目标RED→出口消费可信candidate→17/0，正在重新完整fresh及九case，不按旧成功子集翻账。
 
 PGB-HTTP本层CLOSED：真实query/stream拒绝终态与精确code，完整9case同批exit0，Runtime和A1相关clean全无失败（skip分列）；详79 §11.24.4/专项报告。Core typed pending在CONSUMED拒绝后为false但carrier和永久CONSUMED保留，不能扩大为崩溃HOLD；两实际资金崩溃窗/intent-root跨叶/新候选/原UI/Tool/Trace/Replay继续OPEN/NOT_RUN，SCT06 FAIL和85/2/6/1不动。原生13 owner未变；私仓Runtime改了不等于运行jar改了。
+
+
+### PGB-CRASH 接续跟踪（1029）
+
+PGB-HTTP两产品修复已提交R be6f5188/W871e232，完整9HTTP同源通过。两实际崩溃窗仍OPEN，按79§11.25/测试§35先测：消费后body前、原DEMO body返回未ACK，跨JVM及Redis AOF硬重启同pending。不得沿用历史test marker HOLD/重放逻辑；测试文件只计数。正式85/2/6/1、SCT06 FAIL与原生候选资金门不变。
+
+
+PGB-CRASH准入子门CLOSED（transfer服务入口范围）：完整两实际halt窗通过，A1 clean183零skip、HTTP9与Python6+12+14全exit0；一复核1I的SDK错码按实际-32004返工，旧失败保留。本条无生产修改，13旧原生角色不动。限制：恢复拒绝后Core pending清除，原carrier与永久CONSUMED保留；不是外部银行exactly-once。剩余统一新候选/intent-root跨叶/原UI/精确Tool/Trace/Replay仍OPEN，SCT06 FAIL、正式85/2/6/1不变，详新专项报告。

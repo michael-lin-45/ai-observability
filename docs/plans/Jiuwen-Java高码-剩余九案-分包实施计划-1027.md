@@ -868,3 +868,9 @@ PGB-HTTP返工断点：原binding真实假COMPLETED已证，Runtime中性拒绝�
 PGB-HTTP第二产品RED：consume-stream虽FAILED但descriptor降为AGENT_EXECUTION_FAILED。Runtime首个Core错误块提前返回前补当前可信candidate消费，target17/0；已串行刷新私仓Runtime用于测试，运行release未换。后续以本版本相关clean与完整九case同源为准，不拼旧四case。
 
 PGB-HTTP独立条目收官：final-nine-http3完整9case/actual exit0，损坏恢复假完成和stream丢码两个产品RED均修，相关最终clean与skip见79 §11.24.4/专项报告。专用Runtime私仓已刷新供测试，A1未install/六包未重建/原窗口未换；后续不能用旧冻结包当修复版。下一步先两真实崩溃窗详设/用例及同pending body/许可证据，之后统一候选/原生验收；intent-root跨叶码传播及R35各包另门，正式85/2/6/1保持。
+
+
+PGB-HTTP已提交Runtime be6f5188/W871e232。接续PGB-CRASH按79§11.25/测试§35：先oracle负控，再原确认sink消费后halt79与原body返回后halt80；独立JVM+Redis AOF硬重启，同原Task恢复生产拒绝。无计数文件准入或新造成功回执；任何新缺陷以第一丢失边界为准。旧原生窗口/85/2/6/1不动；本门通过也不代intent-root原UI与候选影响回归。
+
+
+PGB-CRASH本条收官：完整两窗同源exit0，真实halt79/80+AOF硬重启+同原Task生产拒绝，body0/1不增、CONSUMED不重授；A1 clean183及HTTP9影响回归通过。恢复拒绝Core typed pending会清除，carrier/许可保留，不冒签pending永存或外部提交。下一独立条目按既定T10角色矩阵统一新候选fresh/install/六包create-only冻结及角色锁，再intent-root跨叶query/stream同码、原UI及Tool/Trace/Replay；旧release不覆盖，正式85/2/6/1不动。
