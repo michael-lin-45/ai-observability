@@ -1,0 +1,11 @@
+{
+  "scope": "外部授权范围记录（复核-1029 §4：授权状态来自明确范围记录；accepted 案按真实结果参加准出，FAIL 不被隐藏）",
+  "generatedAt": "2026-10-29T19:05:00+08:00",
+  "accepted": [
+    "AIC-PERF-03"
+  ],
+  "notes": {
+    "AIC-PERF-03": "1029 八轮复核语义纠偏（leg-semantic-correction-20261029.json）：startup-timing 不满足合同、需另约观测窗口不纸面豁免；1029 观测窗口已实做（perf03-phase-attribution-final.json：JFR 分段 + H2 trace/EXPLAIN ANALYZE 三腿 PASS），纳入真实准出。PERF-04 候选变更未获批准 ⇒ 不纳入，按 EXTERNAL 分账保持其 NOT_RUN 语义",
+    "AIC-PERF-04": "维持 EXTERNAL：候选（时区换算 19.9% CPU）仅记账，未获批准实施优化（§9:174）；candidate-semantic-diff/boundary-history-samples 无腿如实 NOT_RUN"
+  }
+}
