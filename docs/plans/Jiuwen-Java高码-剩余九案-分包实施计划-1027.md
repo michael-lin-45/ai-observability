@@ -877,3 +877,6 @@ PGB-CRASH本条收官：完整两窗同源exit0，真实halt79/80+AOF硬重启+�
 
 
 PG-C启动：按79§11.26/测试§36执行统一新候选六阶段fresh及角色锁，release新名r36-money-candidate-1029，旧窗口不动。先commit本批设计，构建日志即时XML封存；正式85/2/6/1不变。资金guard默认关闭，后续激活必须仅transfer启用并核实际policy/Redis，不把verify-only误作保护已生效。
+
+
+PG-C阶段数更正：驱动将Runtime四模块合并为一阶段，故实际五阶段；原计划六阶段误记作废，准出模块及fresh范围未删减。

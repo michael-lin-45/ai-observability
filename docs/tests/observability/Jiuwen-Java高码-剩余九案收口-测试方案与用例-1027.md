@@ -582,3 +582,6 @@ PC01..08于同一次two-windows-final两窗通过：原Task/operation守恒、ha
 以79§11.26为准。PC-SL01：相关六阶段顺序clean、源/资源/POM与真实exit/skip/XML即时归档；PC-SL02：既有freezer八例负控全过，按consumer六角色及A1四消费者严格校验五库唯一坐标/私仓同字节；PC-SL03：新中性SPI/Handler及money store/policy/config/factory/ObservedConfirmationRail关键class与fresh target逐字节一致；PC-SL04：新release真实复制/只读/ZIP CRC/main/common与原launcher verify-only；PC-SL05：真实backend/artifact/source tree、支持物及完整UI工作输入/dirty/toolchain分角色源锁，非legacy平台冒领；PC-SL06：13原生角色PID/创建时间不变，旧release/key/DB不动。
 
 全部只签候选制品，不签运行启用或SCT06。下一激活需单独受信transfer-only money配置和跨叶/原UI/精确Tool/Trace/Replay，同候选不得拼旧证据。构建或校验失败保存原轮，缺数/解析失败不是0样本。
+
+
+§36 PC-SL01阶段数补正：实际五阶段，Runtime阶段含spec/common/agentcore/app四模块；原“六阶段”误记作废，模块范围不变，最终结果逐模块列明。
