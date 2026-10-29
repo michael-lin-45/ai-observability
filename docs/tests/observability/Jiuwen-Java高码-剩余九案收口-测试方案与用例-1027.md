@@ -656,3 +656,5 @@ R35-E01..04 oracle核心落地（1030）：jiuwen_evt10_span_oracle.py+单测10/
 R35-C01收官（1030）：RootSettlementFirstCreateBarrierTest 2/2绿（legacy双读同空基线确定性覆盖RED+atomic 50轮竞态恰一胜）；runtime HEAD前移5ba8266b（旧候选冷重启校验按设计转受控错误，现窗运行不受影响）。94不变。
 
 R35-C02收官（1030）：RedisTaskStoreFirstCreateRealRedisTest 2/2绿（并发首建恰一胜/往返完整/双键TTL/索引过滤/精确CAS删除+重启存活显式SAVE）；执行坑三枚已修（base64无填充索引键/同秒mtime陈旧类/3.0.504 shutdown不落盘）。C03/C04后续。94不变。
+
+R35-C03收官（1030）：ConditionalTaskStoreFailureMatrixTest 4/4绿（eval故障受控+零任务键写入+索引窗口声明；索引先行零部分成功；wrapper精确转发；plain回退进程内单胜）。C04随下一候选重建。94不变。
