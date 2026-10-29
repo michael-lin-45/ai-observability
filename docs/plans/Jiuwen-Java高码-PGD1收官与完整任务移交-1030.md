@@ -8,7 +8,7 @@
 
 **正式94：85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。**两个FAIL为SCT05/SCT06；六个NOT_RUN为EVT10/EVT12/SCT03/SCT14/FE11/CAR11；SKIP为SCT07。8个未关闭正式案，另1个保留SKIP；R35十八门及F不增加94分母。
 
-最近独立条目 **D1-ACT已完成：transfer-only受信启用＋真实原pending生成生产PREPARED**。D1整体PARTIAL（完整回退演练未跑），D2及SCT06未签。新窗口保持运行，用户额度停工不是技术BLOCKED。
+最近独立条目 **D1-ACT已完成：transfer-only受信启用＋真实原pending生成生产PREPARED**。D1整体PARTIAL（完整回退演练未跑；1030接力已完成该演练，D1转CLOSED，见79§11.28.1），D2及SCT06未签。新窗口保持运行，用户额度停工不是技术BLOCKED。
 
 ### 已交付，接手不要重做
 
@@ -77,7 +77,7 @@ permit       PREPARED，TTL=-1
 
 | 队列/案 | 状态 | 未关闭内容及权威 |
 |---|---|---|
-| D1-RB | NOT_RUN | 受控完整回退旧窗再返回新窗演练；旧controller已保留，失败清理路径未触发，不写PASS |
+| D1-RB | 已完成（1030接力，见《HO1030-RB受控回退演练报告-1030》与79§11.28.1） | 原文"NOT_RUN/旧controller已保留"为历史：现场26进程已被宿主回收，回退通道按git a48506a^源重建并完整演练（新→旧→新、守恒、守卫、负控全过）；D1整体转CLOSED |
 | SCT06 / D2 | FAIL / OPEN | 新候选跨叶query/stream、原UI确认/取消/持久重启、实际body与故障许可、精确Tool/Trace/Replay；79§11.28/测试§38 |
 | JR04 leaf/全Redis丢失 | NOT_RUN | 原root Task删除HTTP已证；leaf/整库丢失不可被它代签，不能自动重建许可或新造成功 |
 | 回复/模型波动旧问题 | OPEN | 原seq2取消与seq3 fallback不同turn；须同request/turn/trace/DOM对齐，单次新sid好转不关闭原缺口 |

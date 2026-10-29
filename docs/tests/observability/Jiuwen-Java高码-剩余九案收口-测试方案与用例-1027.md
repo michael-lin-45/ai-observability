@@ -626,3 +626,7 @@ profile9/控制32/后补原生oracle3全exit0，两个严格性目标9例2F→9/
 - N9-FG01..06：适用外部门、角色源/进程/DB/UI、独审、按手册启停回退和展开94复算；skip不计执行。
 
 上述遗留除D1-ACT外本批未新增运行结果；新用例只记录待验，不写PASS。待后续Java变更后新的必要fresh/候选；现PG-C源与类字节可复用核对，不无故反复重打。
+
+### 38.1 HO1030-RB实跑收官（1030）
+
+HO1030-RB完成：新→旧→新全程真实exit与新owner控制回执；旧/新窗各就绪（端口+六A2A agent card+intent根transfer发现行，发现证据取框架run.log与stdout双通道）；guard参数（transfer enabled=true+system-key、其余五角色显式false）、Redis 16382 AOF always、原pending/许可/两WAITING字节级守恒；旧窗负控（旧Redis无新pending键、旧outbox 0行、无money旗标、SUT jar均在旧release）。旧冻结launcher源锁偏差（SOURCE_COMMIT_MISMATCH_runtime与STALE_RUNTIME_SUT）按满足不绕过原则于演练期内临时切换、P6b还原并有finally兜底；attempt1-3失败原件保留，attempt4全绿。资金输入0，D1整体转CLOSED；D2/SCT06仍OPEN/FAIL，94不变。证据=evidence/r36-money-deploy-1029/rollback-first-4/summary.json；详《Jiuwen-Java高码-HO1030-RB受控回退演练报告-1030》。
