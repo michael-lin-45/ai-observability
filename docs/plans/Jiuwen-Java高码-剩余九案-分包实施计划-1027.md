@@ -808,3 +808,15 @@ T10五类依赖须按POM角色矩阵：Core/app/ext/agentcore为六角色，A1�
 T10相关fresh与固定Java候选已完成，release=r36-t10-1029（D盘闭包releases），主manifest+role-lock及支持实物已固定；R3ff852bc、S604557807、Coreac367478、W源926c4ee。各最终模块完整结果及skip在专项报告，五类依赖按角色矩阵、关键class/target、原launcher verify-only通过，一次独立收官复核无新增问题。不把新候选称已运行，原UI工作输入11dirty如实锁定、未做新UI bundle。
 
 下一步直接用本release ID/manifest进入T11：先复核源及私仓/候选关系，保护原keys/库/历史证据，再安排受控窗口加载；做query/stream连发、原手机UI同sid恢复、精确Tool失败与成功反向、原Trace/Replay。若源或UI输入漂移则重新判范围，不拿旧窗口代新包。原生资金许可覆盖与R35十八门及其它正式案仍独立，正式85/2/6/1不变；不从T10生成即重签SCT06。
+
+
+### T11受控启动断点（1029）
+
+按79§11.18/测试§28执行。现有R33六包、网关/手机UI仍监听，backend/Collector/观测台关闭；先记录精确所有者再退旧，旧Redis16380保留。新自有Redis16381和D盘运行目录，后端R32实物及独占冷库副本，固定T10六包沿原launcher启动；不重构服务对key逻辑，不改发布制品。原模型小探针200、UI全输入hash无漂移。所有权反例通过后起受控supervisor，再按N01..05逐门验收。资金许可与94保持独立。
+
+
+### T11本批收官后断点（1029）
+
+固定T10候选已实际启动核源；query/stream停叶、精确Tool成功反向与失败、原UI同sid根/叶/Redis确认/取消及原Replay/Trace的呈现层复验已完成，详T11报告。首跑目录就绪缺失失败保留；已修外层恢复脚本的就绪门，当前supervisor保持运行，非Java修复。T11整体PARTIAL，不能因UI恢复成功重签SCT06。
+
+下一独立条目：量清实际冻结execute_transfer body与许可归属，补原生operation前置取证、独立body1/0、生产持久执行许可/双owner/存储故障/进入后歧义保留门；先详设与目标RED，再最小adapter修复。任何Java变更新建候选，不改本release；R35十八门及目录/拒办源/卡片/升级/F并列，正式85/2/6/1不变。现有自有运行目录为D盘闭包evidence/r36-t11-1029/native，Redis16381；旧Redis16380和历史keys/库保留。

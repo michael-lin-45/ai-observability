@@ -384,3 +384,27 @@ SL01..06在本轮构建/候选范围PASS，详《R36T10固定候选与角色源�
 冻结8用例通过，旧三库门6个失败反例及角色块2例1F/1E受控RED均保留；首次角色RED实际exit0不纳入红证。六SUT按实际四A1消费者核五类库，另外两角色null且拒绝意外A1，六包外SHA/ZIP CRC/关键class对target/独立只读/原launcher verify-only均已核。发布副本未启动、不以静态验包替代T11。UI只是68/264工作输入源锁，手机11dirty和未构建状态如实；辅助6副本独立。
 
 Ext首次全量3E和新增日志立即移动8/1E真实RED保留；测试helper修复后8/0再完整677/0/0/4。原失败XML未提前归档的缺口沿报告披露，不以新XML填充原件。一次独立复核无新增Critical/Important/Minor，未给T11/资金/外部skip或正式94签收。正式85/2/6/1不变。
+
+
+## 28 R36-T11原生验收用例（1029，启动前）
+
+| 门 | 输入与观察 | 判定 |
+|---|---|---|
+| T11-P01 | 源、六包、支持实物与UI全输入核SHA；旧PID来源 | 一致才启动，未知所有者拒绝；不误用R33旧窗口 |
+| T11-P02 | 所有权反例：同PID换创建时间、非持有Popen、错误artifact | 禁止停止或重启，不能按端口杀 |
+| T11-P03 | 真实模型小请求、backend/collector/token同源 | 状态与响应有效；不暴露key、不把探活当业务验收 |
+| T11-N01 | query三输入连发，停原确认叶后确认 | 原等待保留、同Task续接、根FAILED/真实码，每输入单事件；HTTP失败面精确记实 |
+| T11-N02 | stream三输入连发，同上 | ERROR/REMOTE_UNAVAILABLE无COMPLETE，AVAILABLE/FAILED/REMOTE_ERROR_CODE |
+| T11-N03 | 原成功反向及失败trace | 精确Tool/dispatch各一、Tool OK或ERROR符合本次应用结果，直系父链，LLM/chain无污染 |
+| T11-N04 | 原手机UI同sid，根叶与Redis停启，确认/取消 | 真UI收尾和原Replay均通过；原operation保持、body1/0、结构化确认/取消与WAITING保留 |
+| T11-N05 | 退出前同源SHA/PID/Outbox/投递核验 | 固定候选一致，失败证据和未验门如实，正式94不变 |
+
+P02先反例RED再实现所有权守卫；N01..05初始NOT_RUN。不以本批签原生资金许可或SCT06。
+
+
+28阶段事实：P02所有权4例RED(exit1)→GREEN；补旧发现/叶card200不能代根新实例发现的两例，最终6/6 GREEN。N01 query失败链PASS于本子腿，精确trace aceba2e581d1057b92c949ed6cf1d9a8，Tool fcd3658f8d76eaae ERROR、oracle exit0。N04首跑FAIL保留：s17369bc55db9在根发现transfer前三秒发送，Unknown remote agent；Redis14键一致不代业务成功。N02/N03成功反向/N04合格恢复及原UI Replay仍未验，正式94不变。
+
+
+### 28.1 T11本批逐门结果与剩余
+
+P01/P02/P03本层通过，6个脚本守卫测试exit0。N01 query、N02 stream失败链通过，各三事件SENT/前两WAITING保留；N03精确Tool两失败ERROR和成功反向OK的oracle均exit0，原浏览器Replay/Trace已读。N04原手机UI根/叶/Redis同sid确认/取消语义子门通过，业务取消无成功回执、运行COMPLETED；其body独立计数、原operation前置取证及资金许可子门未验，因此N04不全签、T11 PARTIAL。首跑目录未就绪FAIL原sid留存，不以新sid冲销。N05 postcheck13角色/六SHA/完整UI输入一致，但不代许可门。正式94维持85/2/6/1。
