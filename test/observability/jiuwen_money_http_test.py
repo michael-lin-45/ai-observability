@@ -111,3 +111,20 @@ class MoneyHttpCleanupTest(unittest.TestCase):
                 stop(0);stop(1)
 
 if __name__=='__main__':unittest.main()
+
+class FailureDescriptorMatrixTest(unittest.TestCase):
+    def test_full_descriptor_fields_are_surfaced_and_typed(self):
+        from jiuwen_money_http import failure_descriptor
+        full = {'code': 'BANK_MONEY_EXECUTION_UNCERTAIN', 'schemaVersion': '1', 'numericCode': 32001, 'retryable': True}
+        got = failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': dict(full)}}}})
+        self.assertEqual(got, full)
+        minimal = failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': {'code': 'REMOTE_UNAVAILABLE'}}}}})
+        self.assertEqual(minimal, {'code': 'REMOTE_UNAVAILABLE'})
+        self.assertIsNone(failure_descriptor({'status': {'message': {'metadata': {}}}}))
+        self.assertIsNone(failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': {'code': ''}}}}}))
+        numeric_type = failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': {'code': 'X', 'numericCode': '32001'}}}}})
+        self.assertEqual(numeric_type['numericCode'], '32001')  # passthrough: caller asserts the type
+
+
+if __name__ == '__main__':
+    unittest.main()

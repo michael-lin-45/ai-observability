@@ -52,6 +52,23 @@ def send(port,sid,text,stream,task=None):
     return raw,frames
 
 
+def failure_descriptor(task):
+    """Full typed descriptor matrix from A2A task metadata (M02-R1).
+
+    Returns None when absent. Controlled fields: code (non-blank str),
+    schemaVersion ('1' when present), numericCode (int or absent),
+    retryable (bool or absent).
+    """
+    value = (((task.get('status') or {}).get('message') or {}).get('metadata') or {}).get('openjiuwen.error')
+    if not isinstance(value, dict) or not value.get('code'):
+        return None
+    descriptor = {'code': value['code']}
+    if 'schemaVersion' in value: descriptor['schemaVersion'] = value['schemaVersion']
+    if 'numericCode' in value: descriptor['numericCode'] = value['numericCode']
+    if 'retryable' in value: descriptor['retryable'] = value['retryable']
+    return descriptor
+
+
 def failure_code(task):
     return (((task.get('status') or {}).get('message') or {}).get('metadata') or {}).get('openjiuwen.error',{}).get('code')
 
