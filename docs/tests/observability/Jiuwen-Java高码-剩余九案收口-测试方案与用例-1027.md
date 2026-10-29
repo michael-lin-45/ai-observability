@@ -482,3 +482,27 @@ MA01..03已通过真实13角色窗口验证，M01控制回执门CLOSED；driver�
 读取器目标RED→11例GREEN；永久driver首跑b FAIL保存，global/agent分区修正后原b受控续查，最终d使用返工后的固定源码。独立复核2 Important已四个离线oracle用例RED（3F/5E，含WindowsSQLite清理错误）→全部修复→4/0；同批Python原28+oracle4=32/0F/0E/0skip，reader11/0、最终native -O exit0。模拟I/O四例只验oracle，不是原生业务证据。源码前后SHA一致、无生产Java修改，不重建六包、不代SCT06。
 
 完整重跑命令及Java argfile构建输入见本轮运行激活与原生操作身份报告；raw blob仅经stdin解码、不落盘。旧b/c临时原型结果不替代最终d，旧失败不删除。
+
+
+## 32 PG-A 资金准入持久状态组件用例（施工前）
+
+| 门 | 场景 | 必须判据 |
+|---|---|---|
+| PGS01 | prepare/consume正常流 | PREPARED不代表执行；仅一次consume成功，后续均拒绝且原record不改 |
+| PGS02 | 同Task换operation/attempt/toolCall | 不能换键绕过原binding；不覆盖旧值 |
+| PGS03 | 缺记录/空身份/错工具/异常返回 | 受控拒绝，不能当许可成功 |
+| PGS04 | 真实Redis双owner同时consume | 恰一成功，其余拒绝；无模拟CAS代真实原子性 |
+| PGS05 | 真实确认与取消竞争 | 恰一终态；若CANCELLED则consume拒绝；CONSUMED不能假报取消 |
+| PGS06 | EVAL已写但ACK丢失 | 本次报存储不可用，状态真实保留，下一owner不能再次consume |
+| PGS07 | 真实无TTL、意外TTL与损坏值 | 自有许可TTL=-1；异常TTL/损坏数据拒绝且不改写 |
+| PGS08 | 自有Redis AOF always停启 | 原PREPARED可由新owner消费一次；原CONSUMED/CANCELLED不重放或重授 |
+| PGS09 | system/session/Task隔离 | 只有合法不同任务互不干扰，不含业务参数或原文 |
+
+初始NOT_RUN。新接口缺失RED仅为新增能力的目标，不说成旧银行代码已故障；真实Redis环境必须显式传入且逐进程记录退出。组件不执行资金body，不签PG-B/原生许可/SCT06或修改94。
+
+
+### 32.1 PG-A结果
+
+PGS01..09在组件范围通过：unit8+真实Redis8（其中双owner为独立子JVM，真实exit0/3）；无资金body执行，计数不代body次数。首次16/0F/5E真实失败保留；Windows文件回收修复后16/0。一次复核session隔离缺口补齐，最终完整A1 clean166/0/0/0、24 XML、实际exit0，无skip，源SHA守恒。初始RED是新增接口不存在导致编译exit1，不冒称旧银行执行路径RED。
+
+PG-B原确认轨/capture/失败candidate/真实body绑定、原生窗口新候选和正式资金门仍OPEN。相关新原语没有install或装入运行SUT，不能把本组件PASS写成原生生产已保护。

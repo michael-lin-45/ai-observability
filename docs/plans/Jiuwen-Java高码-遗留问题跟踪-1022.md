@@ -645,3 +645,9 @@ M01控制回执范围CLOSED：用户已确认AI洞察停止；当前原r36-sse�
 OP取消身份子门PASS：最终d在发取消前读真实Core global pending和叶SDK Task，原operation/toolCall/attempt与取消后AVAILABLE/DEMO投影精确一致，WAITING保留、3事件SENT；原b oracle分区错误FAIL保留并同sid续查。一次复核0C/2I/2M已目标返工，最终脚本32/0、reader11/0及完整native exit0。
 
 仍OPEN：银行真实body独立1/0计数、叶端生产持久执行许可及双owner/存储故障/两崩溃窗、确认腿/崩溃腿决策前身份、M02-R1全descriptor字段断言。原根预约/总结continuation不得代资金许可；正式85/2/6/1、SCT06 FAIL与T11 PARTIAL保持。详79§11.21及专项报告。
+
+
+PG-A进入施工：A1生产资金许可状态原语（79§11.22/测试§32）先补，原生guard及body计数仍OPEN。独立命名空间、不复用有TTL Task键、同Task新toolCall不能绕过、消费后不自动重授；确认/取消竞争与写成功ACK丢失分别测试。不把组件布尔成功或test marker签成银行资金保护，正式85/2/6/1保持。
+
+
+PG-A组件CLOSED（不扩为资金门）：A1 BankMoneyExecutionStore，单key无TTL及不可重授、独立JVM0/3、真实Redis hard restart/ACK丢失与三域隔离通过。首轮5资源ERROR保留并已修测试清理；最终完整A1 clean166/0/0/0、24 XML、actual exit0，复核0C/0I/1M小缺口已补，无二次独立批准。尚无生产调用者，不install/不换运行六包；PG-B原轨/实际body计数/原生许可与SCT06仍OPEN/FAIL，正式85/2/6/1保持。

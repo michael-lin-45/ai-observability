@@ -846,3 +846,11 @@ T11-M01本层实现完成并隔离28/0/0/0 exit0，实际exit回执与driver校�
 新增最终原生sid r36op-before-1029d，取消前原pending operation/Task/id/context/state/SHA已留证，取消后原身份及3事件SENT/WAITING保留；此为N04取消身份子门，不代body0或资金许可。Python32/0、reader11/0、native -O exit0；一次复核2I/2M作者返工后验证，不称二次独立批准。初版b失败与同sid续查保留。
 
 下一独立施工按79§11.21.2：叶端持久资金准入的可信装配/原Task+toolCall+operation绑定及原函数内部独立计数，目标RED覆盖双owner/存储失败/两崩溃窗/过lease。不能用根许可或旧test marker替代。新生产Java变更后才相关fresh与新候选，原UI及精确Tool回归不跨候选拼签。M02-R1和R35队列另账；正式85/2/6/1、SCT06 FAIL及T11 PARTIAL保持。
+
+
+### PG-A 接续施工断点
+
+按79§11.22/测试§32先落A1生产准入状态组件：规范绑定、独立无TTL单key原子机、确认/取消竞争及ACK歧义；目标RED→实现→真实自有Redis→A1 clean。此阶段不install/不替换现有运行候选，也不以测试HOLD挡body。后续PG-B接capture/原确认轨并证明真实body1/0及两崩溃窗，再新候选/原UI/Tool影响回归。资金门整体仍OPEN，正式85/2/6/1不动。
+
+
+PG-A完成：原子状态组件生产类已新增，独立JVM0/3、真实Redis/ACK歧义/无TTL/硬重启及system/session/Task隔离通过；一次复核1 Minor已补并重新A1 clean166/0/0/0 actual exit0。当前未install/未六包重建，PG-B仍OPEN。下一步先PG-B可信factory绑定/恢复、原确认轨等待时PREPARED与确认body前consume、实际取消竞争/失败candidate，不把新操作号当重授许可；随后真实body观察与故障矩阵、新候选及原UI影响回归。正式85/2/6/1不动。
