@@ -721,3 +721,17 @@ C01复核目标补充：classpath目录内替换/新增/删除类均破坏source
 ### 39.6 R37-C01最终验证回写（1030）
 
 C1-01行为RED实际exit3，原完整类双OK/B覆盖；C1-02/03两当前案actualexit0，一OK一精确FENCED、锚点不采纳且全身份/原文守恒；三案主driver0。当前生产四class源码/JAR同字节，317目录/文件输入、fresh输出、参数守恒，九子进程退出记录齐。Python13负控direct/discover各13不叠加；最终相关A1 clean199/0/0/0、27XML/exit0。一次复核2I已目标RED→GREEN，旧自写算法仅历史示意。只关闭C01，不代C02/03/04、正式94或公共资金链。原始/精选与复跑入口见专项报告，Runtime/私仓/原生未改。
+
+
+### 39.7 R37-C02目标矩阵（1030）
+
+C2-01双独立pool不同payload并发首建一胜一拒、原文与get/list完整内容守恒；真实空查询先建ready，防索引懒回填冒充创建正确。C2-02 Task/index/ready三键存在、Task/index pTTL上下限及差值，owner恰一/foreign空、查询不改数据或延长TTL。C2-03 SAVE/RDB实体与PID退出后同目录重启，新JVM先验原文/完整索引/TTL绝对衰减再查list；禁止补失后签收。C2-04重复create false、真实CAS一次成功/旧CAS与旧delete false、最新delete双键删除。C2-05删除后再次SAVE/Redis重启、新JVM确认Task/index缺失且列表均空。
+
+C2-N负控先证明弱TTL>0会放过过大值，再对完整oracle逐字段变异（超额/永不过期/差值错/恢复TTL重置、缺键/错ready、错嵌套payload/赢家、错owner/重复/foreign、旧条件写入成功、残留索引、错误RDB/进程退出/来源）受控失败；同源完整三JVM批次与两次Redis硬重启才准出，不把已有C01或旧C02局部绿拼入。本批不改94或C03/C04状态。
+
+
+### 39.8 R37-C02最终验证回写（1030）
+
+C2-01..05完整final-cases整批实际exit0：writer/reader/deleted三JVM各0、两javac0、三自有Redis受控exit1，八退出齐；SAVE/RDB两次重启、查询前完整三键/TTL、完整内容/过滤、旧条件写拒绝与删除重启均通过。当前Store source freshclass与JAR字节相等，322输入/16输出/7参数守恒。A1 final-clean-2实际0、199/0F/0E/0skip、27XML；Python17直接/discover同集合、C01复用13。详79§11.30.8和专项报告。
+
+C2-N扩为整阶段负控：双胜/双拒、payload/context/时间错、ready或index缺失、owner重复/foreign、旧CAS/delete误成功、残留索引、重启TTL差值/上限、ready查询后重授、错PID/source/exit、SAVE/RDB摘要失败均拒绝。一次复核2I的真实目标RED9例3失败后作者单pass修，17全绿再跑完整三阶段；保留ttl弱谓词RED与准备失败原件，无二审。只关C02，不升C03/C04、SCT06或正式94。

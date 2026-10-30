@@ -1,6 +1,8 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
-**1030 R37-C01现行：真实生产首建准入门已补齐；旧完整类同断言exit3，当前JAR两顺序各exit0，一OK一精确FENCED且败者不借身份。当前源码四class与JAR逐字节相等；最终A1 clean199零skip、Python13、完整目录/参数/输出守恒及9子进程退出有证。仅测试/工具变更，Runtime/Solution/Core与私仓/原生窗口未改；C02/03/04仍独立，正式85/2/6/1不变。详79§11.30.6、测试§39.6与《R37C01真实生产首建并发补门报告》。**
+**1030 R37-C02现行：完整Redis持久化门已补齐；三新JVM/两次RDB重启整批exit0，完整raw/get/list、TTL上限/双键差/绝对衰减、旧CAS/delete拒绝及删除不复活全过。Store源码/JAR同字节；A1 clean199零skip、Python17及复用安全13、八子进程退出有证。只关C02，C03仍PARTIAL/C04 NOT_RUN；无生产/安装/原生改动，正式85/2/6/1保持。详79§11.30.8、测试§39.8与《R37C02完整Redis持久化补门报告》。**
+
+**历史R37-C01快照（C02后续以顶栏为准）：真实生产首建准入门已补齐；旧完整类同断言exit3，当前JAR两顺序各exit0，一OK一精确FENCED且败者不借身份。当前源码四class与JAR逐字节相等；最终A1 clean199零skip、Python13、完整目录/参数/输出守恒及9子进程退出有证。仅测试/工具变更，Runtime/Solution/Core与私仓/原生窗口未改；C02/03/04仍独立，正式85/2/6/1不变。详79§11.30.6、测试§39.6与《R37C01真实生产首建并发补门报告》。**
 
 **1030 R37-MODEL-01现行：A1源码修复/自有机制验证完成，原生激活NOT_RUN。最终clean199/0F/0E/0skip；模型HTTP13与原回归14均整批actual exit0、fresh javac0，源/class/依赖守恒。一次复核3 Important均RED→GREEN；不从Map/文案判错，不改Core或handler/profile。未install/未换候选，正式85/2/6/1与SCT06 FAIL、EVT10 NOT_RUN保持。以79§11.30.4、测试§39.4及《R37模型故障终态与重试隔离修复报告》为准。**
 
@@ -716,7 +718,7 @@ PG-D1启用门OPEN：以79§11.27/测试§37先做controller受信profile+transf
 | BODY / MF / D2-SCT06 | PARTIAL / FAIL | 健康前后计数、异常全身份；真实资金许可故障；确认/取消恢复及query/stream逐腿，不以11例错层映射代签 |
 | SP一致性 | OPEN，受限B建议待裁决 | 完整同绑定PREPARED显式续接；CONSUMED/未知拒绝；失败旧事实保留 |
 | RESP / M02 | OPEN / PARTIAL | 同turn分层时间线；descriptor真实两腿类型矩阵及统一测试入口 |
-| R35-C01..04 | C01生产路径已补；C02/03仍PARTIAL，C04未跑 | 继续双键TTL/索引/重启、旧class兼容与新候选影响，不扩签 |
+| R35-C01..04 | C01/C02已补；C03仍PARTIAL，C04未跑 | 继续双键TTL/索引/重启、旧class兼容与新候选影响，不扩签 |
 | R35-A01..04 | 清单子门完成，设计返工，原两500 OPEN | backup副本+事务摘要条件+原worker精确ACK+14行逐条重启读回 |
 | EVT12 / R35-M | NOT_RUN，生产导出管道待建 | 真实provider/reader/exporter/rail/OTLP/Fact/Query/UI，先批准口径，不全局等目录 |
 | SCT03 / G-M01 | NOT_RUN，编号提案冲突待返工 | 重提未占编号及口径再裁决 |
@@ -741,8 +743,15 @@ PG-D1启用门OPEN：以79§11.27/测试§37先做controller受信profile+transf
 下一独立条目先R37-T08/C：真实coordinator读屏障保证一胜一FENCED、独立Redis客户端/winner/TTL/index、旧class能力兼容，再按C04纳入候选影响回归。A02/A03先事务backup副本dry-run、真实worker/ACK；BODY健康/异常身份、MF真资金故障、RESP同turn分层时间线、EVT10独立SDK源/五轮、Meter、目录/拒办/卡片/双栈/升级/F保持完整挂账。SP受限B仍待明确语义裁决，不能由通用继续推定批准。稳定生产改动统一必要fresh/new release及角色锁再原生验收，原release不覆盖。正式85/2/6/1不动。
 
 
-### 1030 R37-C01完成与下一断点
+### 1030 R37-C01完成与下一断点（历史，C02以新增节为准）
 
 本次已补真实生产首建C01：原完整类3、当前两顺序0/0；当前源码四class与JAR同字节，完整CP/参数/fresh输出守恒，Python13及A1 clean199零skip。只新增测试与工具；Runtime909e3620/Solution9da0cbf5b/Coreac367478保持clean，未install/切候选或改运行源钉。设计79§11.30.5/6、测试§39.5/6、专项报告及00同批更新。
 
 下一独立C02：补不同payload的双独立pool、winner完整原文、双键TTL上限/差值、context过滤与Redis重启后的完整索引；本次已有首建证据可引用，不重做算法演示。C03旧二进制/真实Lua提交前后与ACK丢失仍PARTIAL；C04随统一新候选影响。R37其余A/BODY/MF/RESP/EVT10源/Meter/局部目录与拒办/卡片/双栈/升级/F完整挂账继续，SP受限B仍待明确语义裁决。正式85/2/6/1不动。
+
+
+### 1030 R37-C02完成与下一断点
+
+C02完整持久化门CLOSED：不同冻结payload双pool单胜、查询前raw/index/ready、完整get/list/过滤、TTL上下限/双键差/重启绝对衰减、旧CAS/delete拒绝、删除后第二次RDB重启不复活。真实Store源/JAR同字节，主driver0/三JVM0/八子进程退出，最终clean199零skip、Python17和复用C01工具13；一次复核2I已RED后作者单pass修。详79§11.30.8、测试§39.8及专项报告。此前下一C02段为历史。
+
+下一独立C03：先冻结旧完整binary实现兼容、wrapper能力不支持、实际Lua提交前后/ACK丢失及索引先写窗口的目标矩阵，受控失败不得变无条件save；Runtime固定检出/私仓仍只读，补测落现W。C04统一新fresh候选后另验；不凭C02测试绿切换运行源钉。R37 A/BODY/MF/RESP/EVT10独立SDK源/Meter/目录/真实拒办/卡片/双栈/升级/F完整挂账继续，原两500另OPEN，SP受限B仍待明确语义裁决。正式85/2/6/1不变。
