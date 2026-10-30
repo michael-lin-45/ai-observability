@@ -1,6 +1,12 @@
 import copy
 from pathlib import Path
 import tempfile
+import subprocess
+import os
+import json
+import sys
+import time
+import psutil
 import unittest
 from unittest import mock
 
@@ -15,6 +21,71 @@ def stage():
 
 
 class CandidateGateTest(unittest.TestCase):
+    def test_required_module_must_have_executed_success_not_only_skips(self):
+        bad=stage();bad['requiredSuites']=[];bad['suites'][0].update(tests=2,skipped=2,skipCases=['one','two'])
+        with self.assertRaises(Rejected):subject.validate_stage(bad)
+
+    def test_missing_unreadable_or_linked_source_trees_cannot_be_empty_success(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name)
+            with self.assertRaises(Rejected):subject.source_manifest(root/'missing')
+            (root/'pom.xml').write_text('owned')
+            def unreadable(*a,**kw):
+                if kw.get('onerror'):kw['onerror'](PermissionError('owned traversal failure'))
+                return iter([])
+            with mock.patch.object(subject.os,'walk',side_effect=unreadable):
+                with self.assertRaises(Rejected):subject.source_manifest(root)
+            outside=root/'outside';outside.mkdir();(outside/'secret-source.txt').write_text('synthetic')
+            source=root/'source';source.mkdir();(source/'pom.xml').write_text('owned')
+            (source/'linked').symlink_to(outside,target_is_directory=True)
+            with self.assertRaises(Rejected):subject.source_manifest(source)
+
+    def test_inherited_build_selection_and_spring_injection_are_not_passed_on(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);(root/'evidence').mkdir();source=root/'source';source.mkdir();(source/'pom.xml').write_text('owned')
+            captured={};failure=OSError('owned startup stops before executing anything')
+            def launch(*a,**kw):captured.update(kw['env']);raise failure
+            injection={'MAVEN_ARGS':'-Dtest=OnlyOne','MAVEN_OPTS':'-DskipTests=true','SPRING_APPLICATION_JSON':'{"owned":"synthetic"}',
+                       'SPRING_CONFIG_LOCATION':'synthetic','OPENJIUWEN_SERVICE_MIDDLEWARE_CHECKPOINTER_TYPE':'redis'}
+            with mock.patch.dict(os.environ,injection),mock.patch.object(subject.subprocess,'Popen',side_effect=launch):
+                with self.assertRaises(OSError):subject.run_stage('owned',source,['clean','test'],{'root':str(root),'java':sys.executable,'maven':'not-started'}, {'app':'.'},[])
+            self.assertTrue(all(key not in captured for key in injection))
+
+    def test_wait_failure_reaps_real_owned_grandchild_and_preserves_primary(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);(root/'evidence').mkdir();source=root/'source';source.mkdir();(source/'pom.xml').write_text('owned')
+            marker=root/'grandchild.pid';parents=[];children=[];real_popen=subprocess.Popen;primary=KeyboardInterrupt()
+            code='import subprocess,sys,time,pathlib; p=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"]);pathlib.Path(sys.argv[1]).write_text(str(p.pid));time.sleep(30)'
+            def launch(*a,**kw):
+                parent=real_popen([sys.executable,'-c',code,str(marker)],**{k:v for k,v in kw.items() if k!='cwd'},cwd=source)
+                parents.append(parent);deadline=time.monotonic()+5
+                while not marker.exists() and time.monotonic()<deadline:time.sleep(.01)
+                self.assertTrue(marker.exists());child=psutil.Process(int(marker.read_text()));children.append((child,child.create_time()))
+                real_wait=parent.wait;count=0
+                def wait(*a,**kw):
+                    nonlocal count
+                    count+=1
+                    if count==1:raise primary
+                    return real_wait(*a,**kw)
+                parent.wait=wait;return parent
+            try:
+                with mock.patch.object(subject.subprocess,'Popen',side_effect=launch):
+                    with self.assertRaises(KeyboardInterrupt) as caught:subject.run_stage('owned',source,['clean','test'],{'root':str(root),'java':sys.executable,'maven':'not-started'},{'app':'.'},[])
+                self.assertIs(primary,caught.exception)
+                self.assertFalse(children[0][0].is_running(),'MAVEN_PARENT_EXIT_MUST_NOT_LEAVE_ITS_JVM_SUBTREE_RUNNING')
+            finally:
+                for child,created in children:
+                    if child.is_running() and child.create_time()==created:child.kill();child.wait(timeout=5)
+                for parent in parents:
+                    if parent.poll() is None:parent.kill()
+                    parent.wait(timeout=5)
+
+    def test_xml_counter_cannot_claim_nonexistent_testcases(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);reports=root/'reports';reports.mkdir()
+            (reports/'TEST-owned.xml').write_text('<testsuite name="owned" tests="2" failures="0" errors="0" skipped="0"/>')
+            with self.assertRaises(Rejected):subject.read_reports({'app':reports},root/'archive')
+
     def test_weak_exit_zero_does_not_prove_any_tests_executed(self):
         bad=stage();bad['suites']=[]
         self.assertTrue(bad['actual_exit']==0 and bad['sourceStable'])
@@ -63,6 +134,20 @@ class CandidateGateTest(unittest.TestCase):
             with mock.patch.object(subject,'pin') as pin:
                 with self.assertRaises(Rejected):subject.prepare(args)
                 pin.assert_not_called()
+
+    def test_export_uses_git_blob_bytes_despite_checkout_eol_rules(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);repo=root/'repo';repo.mkdir()
+            subprocess.run(['git','init','-q',str(repo)],check=True)
+            (repo/'module').mkdir();(repo/'.gitattributes').write_text('* text eol=crlf\n')
+            (repo/'module/pom.xml').write_bytes(b'first\r\nsecond\r\n')
+            subprocess.run(['git','-C',str(repo),'add','.'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            subprocess.run(['git','-C',str(repo),'-c','user.name=owned','-c','user.email=owned@example.invalid','commit','-qm','owned fixture'],check=True)
+            revision=subject.git(repo,'rev-parse','HEAD');export=root/'export'
+            origin=subject.export_git_blobs(repo,revision,'module',export)
+            self.assertEqual(b'first\nsecond\n',(export/'pom.xml').read_bytes())
+            self.assertEqual(subject.sha(export/'pom.xml'),origin['pom.xml']['sha256'])
+            with self.assertRaises(Rejected):subject.export_git_blobs(repo,revision,'module',export)
 
 
 if __name__=='__main__':unittest.main()

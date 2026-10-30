@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**1030 用户已明确批准SP受限B：仅权威PREPARED且原绑定完整、用户再次确认才续接；CONSUMED/未知保UNCERTAIN，不自动重派、不重授。SP状态=方案已选/实现OPEN，旧A/B待裁决段为历史。C04工具4项复核缺口已目标RED后修；准备导出换行失败原件保留，尚未Maven/激活。先补SP原等待点/只读权威许可机制，再统一候选；正式85/2/6/1不动。详79§11.30.12、测试§39.12。**
+
 **1030 R37-C03现行：旧完整binary三路径AME已实证并由Runtime e65a1a1a default受控不支持修复；真实Redis四网络故障+正常反向全过。最终七案主exit0、18子进程退出；Runtime app clean922/0F/0E/4虚拟线程skip，A1 clean199零skip。修复在独立Runtime分支，未install/未激活原生；C01/C02/C03私有边界已闭，C04 NOT_RUN，正式85/2/6/1不动。详79§11.30.10、测试§39.10及《R37C03旧二进制与Redis真实故障补门报告》。**
 
 **历史R37-C02快照（后续以顶栏为准）：完整Redis持久化门已补齐；三新JVM/两次RDB重启整批exit0，完整raw/get/list、TTL上限/双键差/绝对衰减、旧CAS/delete拒绝及删除不复活全过。Store源码/JAR同字节；A1 clean199零skip、Python17及复用安全13、八子进程退出有证。只关C02，C03仍PARTIAL/C04 NOT_RUN；无生产/安装/原生改动，正式85/2/6/1保持。详79§11.30.8、测试§39.8与《R37C02完整Redis持久化补门报告》。**
@@ -764,3 +766,8 @@ C02完整持久化门CLOSED：不同冻结payload双pool单胜、查询前raw/in
 C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/closures/r37-c03-runtime-1030）修default受控不支持，完整旧binary三路径AME→受控拒绝；无非原子fallback。四真实网络故障+healthy、最终七案主0/18退出；Runtime app完整clean922零失败4虚拟线程skip，A1 clean199零skip；一次复核2I均RED后作者单pass修。79§11.30.10、测试§39.10、报告/summary及Runtime补丁同批。未install/换运行候选，固定Runtime909及私仓不变。
 
 下一C04按统一new fresh候选/角色源锁实施，须同时纳入已有A1模型修复及本Runtime源码修复，不能只拷接口class或覆盖旧release。先核四树依赖与现窗归属/回退，再构建和原生query/stream/Tool/Trace/Replay分门验证；C04未过不称已原生修复。R37 A事务副本和原worker/ACK（原两500仍独挂）、BODY健康全身份、MF真资金、RESP同turn、EVT10独立SDK源/Meter/目录/真实拒办/卡片/双栈/升级/F保持完整队列；SP受限B仍待明确语义裁决，不从通用继续推定。正式85/2/6/1不变。
+
+
+### 1030 SP显式选择受限B与下一断点
+
+用户明确选择受限B，旧SP待裁决为历史；按79§11.30.12/测试§39.12先证失败输入精确Tool ERROR与Core等待点保留、可信只读许可port，再RED修复，不改资金consume围栏。C04工具已修4I，未开始Maven；将稳定SP与此前模型/接口修复统一新候选，减少重复六包批次。C04仍PARTIAL/原生NOT_RUN，正式85/2/6/1保持，R37其余完整遗留不丢。

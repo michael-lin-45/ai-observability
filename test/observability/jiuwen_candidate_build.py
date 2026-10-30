@@ -13,12 +13,12 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
-import tarfile
 import time
 import xml.etree.ElementTree as ET
 import zipfile
+import psutil
 
-from jiuwen_shadow_first_create import require, sha
+from jiuwen_shadow_first_create import require, sha, Rejected
 
 W = Path(__file__).resolve().parents[2]
 A1 = 'demo/mobile-bank-jiuwen-java/adapter/business-result'
@@ -31,16 +31,21 @@ def write(path,value):
 
 
 def source_manifest(root):
+    require(root.exists() and root.is_dir(),'SOURCE_ROOT_MISSING')
+    def linked(path):return path.is_symlink() or (hasattr(path,'is_junction') and path.is_junction())
+    require(not linked(root),'LINKED_SOURCE_ROOT')
+    def unreadable(error):raise Rejected('SOURCE_SCAN_FAILED') from error
     result={}
-    for base,dirs,files in os.walk(root):
+    for base,dirs,files in os.walk(root,onerror=unreadable):
         rel=Path(base).relative_to(root)
         if 'src' not in rel.parts:dirs[:]=[d for d in dirs if d not in OUTPUT_DIRS]
+        for name in dirs:require(not linked(Path(base)/name),'LINKED_SOURCE_DIRECTORY')
         for name in files:
             if name=='.git' or ('src' not in rel.parts and name=='.flattened-pom.xml'):continue
             path=Path(base)/name
             require(not path.is_symlink(),'LINKED_SOURCE_INPUT')
             result[path.relative_to(root).as_posix()]=sha(path)
-    return result
+    require(bool(result),'SOURCE_INPUTS_EMPTY');return result
 
 
 def cache_manifest(root):
@@ -58,6 +63,30 @@ def pin(root,revision=None):
     return current
 
 
+def tools_manifest():
+    paths=[Path(__file__),Path(__file__).with_name('jiuwen_candidate_build_test.py'),
+           *[Path(__file__).with_name(name+'.py') for name in ('jiuwen_shadow_first_create','jiuwen_money_http',
+              'jiuwen_confirmation_joint_recovery','jiuwen_confirmation_permit_recovery')],
+           W/'scripts/observability/freeze-jiuwen-consumer-release.py',W/'scripts/observability/start-jiuwen-consumer-native.py']
+    return {str(path.resolve()):sha(path) for path in paths}
+
+
+def export_git_blobs(source,revision,subtree,destination):
+    require(not destination.exists(),'EXPORT_ALREADY_EXISTS');destination.mkdir()
+    rows=subprocess.check_output(['git','-C',str(source),'ls-tree','-rz',revision+':'+subtree]);origin={}
+    for entry in rows.split(b'\0'):
+        if not entry:continue
+        meta,raw_name=entry.split(b'\t',1);mode,kind,oid=meta.split();name=raw_name.decode('utf-8');relative=Path(name)
+        require(kind==b'blob' and mode in (b'100644',b'100755'),'A1_EXPORT_LINK_OR_SUBMODULE')
+        require(not relative.is_absolute() and '..' not in relative.parts and ':' not in name and '\\' not in name,'UNSAFE_EXPORT_PATH')
+        target=destination/relative;target.parent.mkdir(parents=True,exist_ok=True)
+        blob=subprocess.check_output(['git','-C',str(source),'cat-file','blob',oid.decode()])
+        with target.open('xb') as output:output.write(blob)
+        require(target.read_bytes()==blob,'A1_EXPORT_NOT_GIT_EXACT')
+        origin[name]={'gitBlob':oid.decode(),'sha256':sha(target)}
+    require(bool(origin),'A1_EXPORT_EMPTY');return origin
+
+
 def validate_stage(result):
     require(type(result.get('actual_exit')) is int and result['actual_exit']==0
             and result.get('sourceStable') is True,'BUILD_STAGE_FAILED')
@@ -71,7 +100,7 @@ def validate_stage(result):
         require(row['failures']==row['errors']==0 and row['skipped']<=row['tests'],'BUILD_TEST_FAILURE')
         require(type(row.get('skipCases')) is list and len(row['skipCases'])==row['skipped'],'BUILD_SKIP_ACCOUNTING')
     for module in result['mustReport']:
-        require(any(row['module']==module and row['tests']>0 for row in suites),'MODULE_REPORT_MISSING')
+        require(any(row['module']==module and row['tests']>row['skipped'] for row in suites),'MODULE_EXECUTION_MISSING')
     for name in result['requiredSuites']:
         rows=[row for row in suites if row['suite']==name]
         require(len(rows)==1 and rows[0]['tests']>0 and rows[0]['skipped']==0,'REQUIRED_GATE_NOT_EXECUTED')
@@ -83,6 +112,10 @@ def read_reports(roots,archive):
         dest=archive/label;dest.mkdir()
         for path in sorted(root.glob('TEST-*.xml')):
             document=ET.parse(path).getroot()
+            cases=document.findall('testcase')
+            counts={'tests':len(cases),'failures':sum(c.find('failure') is not None for c in cases),
+                    'errors':sum(c.find('error') is not None for c in cases),'skipped':sum(c.find('skipped') is not None for c in cases)}
+            require(document.tag=='testsuite' and all(document.get(key)==str(value) for key,value in counts.items()),'XML_CASE_COUNTER_MISMATCH')
             row={'module':label,'suite':document.get('name'),
                  **{key:int(document.get(key)) for key in ('tests','failures','errors','skipped')},'skipCases':[]}
             for case in document.findall('testcase'):
@@ -92,33 +125,90 @@ def read_reports(roots,archive):
     return suites
 
 
+def build_environment(source,java,temp):
+    blocked={'serverport','javatooloptions','javaoptions','jdkjavaoptions','mavenargs','mavenopts'}
+    prefixes=('spring','openjiuwen','bankdemo','bankmoneyexecution','obs')
+    def allowed(key):
+        normalized=''.join(c.lower() for c in key if c.isalnum())
+        return normalized not in blocked and not normalized.startswith(prefixes)
+    env={key:value for key,value in source.items() if allowed(key)}
+    env['JAVA_HOME']=str(java.parent.parent);env['PATH']=str(java.parent)+os.pathsep+env['PATH']
+    env['TEMP']=env['TMP']=str(temp)
+    return env
+
+
+def owned_command(command,root,environment,log):
+    """Observe descendants of this actual created handle; never kill by image or port."""
+    process=None;primary=None;cleanup=[];registered={};forced=False;started=time.monotonic()
+    def observe():
+        if process is None or process.poll() is not None:return
+        try:
+            owner=psutil.Process(process.pid)
+            root_key=(owner.pid,owner.create_time())
+            if registered and root_key not in registered:return
+            for item in [owner,*owner.children(recursive=True)]:
+                try:registered[(item.pid,item.create_time())]=item
+                except psutil.NoSuchProcess:pass
+        except psutil.NoSuchProcess:pass
+    def alive(item,key):
+        try:return item.is_running() and item.create_time()==key[1]
+        except psutil.NoSuchProcess:return False
+    with log.open('xb') as output:
+        try:
+            process=subprocess.Popen(command,cwd=root,env=environment,stdout=output,stderr=subprocess.STDOUT)
+            observe()
+            while True:
+                try:process.wait(timeout=.25);break
+                except subprocess.TimeoutExpired:observe()
+            deadline=time.monotonic()+3
+            while any(alive(item,key) for key,item in registered.items() if key[0]!=process.pid) and time.monotonic()<deadline:
+                time.sleep(.05)
+        except BaseException as error:primary=error
+        finally:
+            observe()
+            active=[(key,item) for key,item in registered.items() if alive(item,key)]
+            if active and primary is None and process is not None and process.poll()==0:
+                forced=True;cleanup.append('DESCENDANTS_LEFT_AFTER_SUCCESS')
+            # children() is parent-first; reverse insertion order removes leaves before owner.
+            for key,item in reversed(list(registered.items())):
+                if not alive(item,key):continue
+                try:item.terminate();item.wait(timeout=3)
+                except psutil.NoSuchProcess:pass
+                except BaseException as error:
+                    cleanup.append(type(error).__name__)
+                    try:
+                        if alive(item,key):item.kill()
+                        item.wait(timeout=3)
+                    except psutil.NoSuchProcess:pass
+                    except BaseException as secondary:cleanup.append(type(secondary).__name__)
+            if process is not None:
+                try:
+                    if process.poll() is None:process.terminate()
+                    process.wait(timeout=5)
+                except BaseException as error:cleanup.append(type(error).__name__)
+            live=[{'pid':key[0],'created':key[1]} for key,item in registered.items() if alive(item,key)]
+            actual={'pid':process.pid if process else None,'actual_exit':process.poll() if process else None,
+                    'primaryError':type(primary).__name__ if primary else None,'cleanupErrors':cleanup,
+                    'ownedIdentities':[{'pid':key[0],'created':key[1]} for key in registered],
+                    'ownedStillRunning':live,'seconds':time.monotonic()-started,'command':command}
+            try:write(log.parent/'actual-exit.json',actual)
+            except BaseException as error:
+                if primary is None:raise
+                primary.add_note('BUILD_EXIT_RECORD_FAILED: '+type(error).__name__)
+    if primary is not None:
+        if live or cleanup:primary.add_note('BUILD_CLEANUP_STATUS: '+json.dumps({'live':live,'errors':cleanup}))
+        raise primary
+    require(not live and not cleanup and not forced,'BUILD_CLEANUP_FAILED')
+    return actual
+
+
 def run_stage(name,root,goals,config,required_modules,required_suites):
     directory=Path(config['root'])/'evidence'/name;directory.mkdir()
     before=source_manifest(root);write(directory/'source-before.json',before)
-    env={k:v for k,v in os.environ.items() if k not in ('SERVER__PORT','SPRING_PROFILES_ACTIVE','JAVA_TOOL_OPTIONS','_JAVA_OPTIONS','JDK_JAVA_OPTIONS')}
-    env['JAVA_HOME']=str(Path(config['java']).parent.parent);env['PATH']=str(Path(config['java']).parent)+os.pathsep+env['PATH']
-    env['TEMP']=env['TMP']=str(Path(config['root'])/'temp')
+    env=build_environment(os.environ,Path(config['java']),Path(config['root'])/'temp')
     command=[config['maven'],'-o','-B','-ntp','-Dmaven.repo.local='+str(Path(config['root'])/'repository'),
              '-Djava.io.tmpdir='+env['TEMP'],*goals]
-    process=None;primary=None;cleanup=[];started=time.monotonic()
-    with (directory/'maven.log').open('xb') as output:
-        try:
-            process=subprocess.Popen(command,cwd=root,env=env,stdout=output,stderr=subprocess.STDOUT)
-            process.wait()
-        except BaseException as error:primary=error
-        finally:
-            if process is not None and process.poll() is None:
-                try:process.terminate();process.wait(timeout=10)
-                except BaseException as error:
-                    cleanup.append(type(error).__name__)
-                    try:process.kill();process.wait(timeout=10)
-                    except BaseException as secondary:cleanup.append(type(secondary).__name__)
-            actual={'pid':process.pid if process else None,'actual_exit':process.poll() if process else None,
-                    'primaryError':type(primary).__name__ if primary else None,'cleanupErrors':cleanup,
-                    'seconds':time.monotonic()-started,'command':command}
-            write(directory/'actual-exit.json',actual)
-    if primary is not None:raise primary
-    require(not cleanup,'BUILD_CLEANUP_FAILED')
+    actual=owned_command(command,root,env,directory/'maven.log')
     after=source_manifest(root);write(directory/'source-after.json',after)
     reports={key:root/path/'target/surefire-reports' for key,path in required_modules.items()}
     suites=read_reports(reports,directory/'xml')
@@ -132,6 +222,7 @@ def run_stage(name,root,goals,config,required_modules,required_suites):
 def prepare(args):
     root=args.root.resolve();require(not root.exists(),'CLOSURE_ALREADY_EXISTS')
     revisions={name:pin(path) for name,path in [('runtime',args.runtime_source),('solution',args.solution_source),('core',args.core_source),('worktree',W)]}
+    tool_inputs=tools_manifest()
     root.mkdir();(root/'evidence').mkdir();(root/'temp').mkdir()
     write(root/'evidence/shared-cache-before.json',cache_manifest(args.cache_source))
     for name,source in [('runtime',args.runtime_source),('solution',args.solution_source)]:
@@ -143,22 +234,12 @@ def prepare(args):
     original=args.cache_source/'com/openjiuwen/agent-service-app/0.1.3/agent-service-app-0.1.3.jar'
     copied=root/'repository/com/openjiuwen/agent-service-app/0.1.3/agent-service-app-0.1.3.jar'
     require(not original.samefile(copied),'CACHE_HARDLINK_FORBIDDEN')
-    source=subprocess.check_output(['git','-C',str(W),'archive',revisions['worktree']+':'+A1])
-    export=root/'a1';export.mkdir()
-    with tarfile.open(fileobj=io.BytesIO(source)) as archive:
-        archive.extractall(export,filter='data')
-    tree=subprocess.check_output(['git','-C',str(W),'ls-tree','-rz',revisions['worktree']+':'+A1])
-    origin={}
-    for entry in tree.split(b'\0'):
-        if not entry:continue
-        meta,name=entry.split(b'\t',1);mode,kind,oid=meta.split()
-        require(kind==b'blob' and mode!=b'120000','A1_EXPORT_LINK_OR_SUBMODULE')
-        file=export/name.decode();expected=subprocess.check_output(['git','-C',str(W),'cat-file','blob',oid.decode()])
-        require(file.read_bytes()==expected,'A1_EXPORT_NOT_GIT_EXACT');origin[name.decode()]={'gitBlob':oid.decode(),'sha256':sha(file)}
+    origin=export_git_blobs(W,revisions['worktree'],A1,root/'a1')
     write(root/'evidence/a1-origin.json',origin)
     for name in revisions:
         pin({'runtime':args.runtime_source,'solution':args.solution_source,'core':args.core_source,'worktree':W}[name],revisions[name])
-    config={'root':str(root),'revisions':revisions,'coreSource':str(args.core_source.resolve()),
+    require(tools_manifest()==tool_inputs,'PREPARATION_TOOL_DRIFT')
+    config={'root':str(root),'revisions':revisions,'toolInputs':tool_inputs,'coreSource':str(args.core_source.resolve()),
             'runtimeOrigin':str(args.runtime_source.resolve()),'solutionOrigin':str(args.solution_source.resolve()),
             'sharedCache':str(args.cache_source.resolve()),'templateLock':str(args.template_lock.resolve()),
             'java':str(args.java.resolve()),'maven':str(args.maven.resolve()),'redis':str(args.redis.resolve()),
@@ -202,6 +283,11 @@ def verify_release(root,manifest,freezer):
 
 def build(args):
     root=args.root.resolve();config=json.loads((root/'preflight.json').read_text())
+    require(Path(config['root']).resolve()==root,'PREFLIGHT_ROOT_MISMATCH')
+    require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_VERSION_MISMATCH')
+    require(sha(root/'evidence/a1-origin.json')==config['a1ExportSha256'],'A1_ORIGIN_MANIFEST_DRIFT')
+    for name,item in json.loads((root/'evidence/a1-origin.json').read_text()).items():
+        require(sha(root/'a1'/name)==item['sha256'],'A1_ORIGIN_FILE_DRIFT')
     evidence=root/'evidence';require(not (evidence/'build-summary.json').exists(),'BUILD_REENTRY_FORBIDDEN')
     summary={'complete':False,'scope':'C04 artifact gate only; native NOT_RUN','stages':{}}
     def save():(evidence/'build-summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
@@ -223,6 +309,7 @@ def build(args):
         for name,path,goals,reports,required in stages:
             print('START '+name,flush=True)
             summary['stages'][name]=run_stage(name,path,goals,config,reports,required);save();print('END '+name,flush=True)
+            require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_DRIFT')
         after={key:source_manifest(root/key) for key in before};write(evidence/'all-source-after.json',after)
         require(before==after,'WHOLE_SOURCE_DRIFT')
         require(cache_manifest(Path(config['sharedCache']))==json.loads((evidence/'shared-cache-before.json').read_text()),'SHARED_REPOSITORY_CHANGED')
@@ -258,6 +345,7 @@ def build(args):
         require(actual.returncode==0 and not (root/'native-not-created').exists(),'ORIGINAL_LAUNCHER_VERIFY_FAILED')
         for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
         summary['manifestSha256']=sha(root/'release/sut-manifest-experiment.json');summary['roleLockSha256']=sha(root/'release/role-lock.json')
+        require(tools_manifest()==config['toolInputs'],'FINAL_TOOL_DRIFT')
         summary['complete']=True;print('ARTIFACT_GATE_COMPLETE_NATIVE_NOT_RUN',flush=True)
     finally:save()
 

@@ -756,3 +756,10 @@ C3-B01..03旧完整binary三路径AME为RED（JVM3，初probe1），新接口def
 C4-P01隔离源/仓：错ref/dirty/已存在目的目录/复制硬链接/源资源变更或新增删除均拒绝，原共享HEAD与repo文件摘要不变。P02五阶段fresh：真实exit0与源码全输入守恒、必需XML非空/合法，fail/error非0或测试门跳过均拒绝；skip逐例分列不计PASS，前阶段XML立即复制。P03六包冻结：五类库角色矩阵、完整target class读回、新接口与模型rail必有、common/SUT资源、CRC、独立只读copy、源锁及原launcher verify-only。P04支撑角色/全UI输入新锁、正确backend实物、无旧moneyActivation继承，当前native归属不变。
 
 工具负控：弱exit0/sourceJava-only不能误过缺XML、跳过资金门或resources变更；畸形报告/旧class或库/错角色/重复库/输出覆盖/源与新cache混淆不得绿。工具组件绿不代五阶段或原生。制品门通过后C04仍PARTIAL；C4-N01..对应同一候选query/stream/模型失败/精确Tool/Trace/Replay及显式transfer-only新overlay再判C04。旧数据与正式94保持，不把待机墙钟当功能或性能缺陷。
+
+
+### 39.12 SP受限B裁决后的必须补门（1030）
+
+用户已明确选择受限B，待实现不再待A/B裁决。SP-B01先生成真实等待→远端派发失败→该输入FAILED+精确Tool ERROR、原Core/pending/许可/身份保留；B02权威PREPARED/同绑定/用户再确认→原轨恰一次body、consume和receipt真实；B03 CONSUMED/未知/断连/错绑定/参数/陈旧快照→body0、不重授；B04取消可信ACK/取消竞争/重复确认；B05根/叶/Redis重启后相同约束、旧WAITING未吞、单输入单结算。只读许可port及Core等待点扩展点须先真实证实，metadata伪造不得触发恢复；新候选query/stream/原UI/Tool/Trace/Replay齐备才讨论关闭。
+
+C04工具返工目标12例修前5失败→同作者pass后12绿：无执行全skip/环境注入/缺树或不可读/目录链接/真实自有孙进程遗漏及畸形XML计数均拒绝，原异常保留；直接blob导出绕开checkout换行转换，原失败prepare原件保留。未跑Maven或原生，不据此扩大C04状态。
