@@ -770,3 +770,10 @@ C04工具返工目标12例修前5失败→同作者pass后12绿：无执行全sk
 B0-01公共只读视图存在且仅有inspect；B0-02真实PREPARED/CONSUMED/CANCELLED/缺失逐态读取，不缓存旧PREPARED、不返回授权或receipt；B0-03 binding中call/op/attempt或其他原身份不符→UNKNOWN/MISMATCH；B0-04回复结构、TTL正值/负二/布尔/浮点、JSONversion布尔/小数、多字段、owner坏值、绑定坏类型/未知状态均UNKNOWN；B0-05驱动断连→UNKNOWN且不泄漏原异常；B0-06真实Redis读前后键/原文/永久TTL守恒，缺失读不创建，同真实consume/cancel交错反映实时终态。只组件/实际Redis门，不代真实bank body或Root接线；相关A1 clean必须零skip，再进Core等待点机制与完整SP。
 
 SP-B0收官：最终clean207/0F/0E/0skip exit0，源码前后摘要一致，真实Redis自有进程已退出。报告《R37SP资金许可只读入口验证报告-1030》；不代Root完整绑定/等待点/精确Tool/原生门。
+
+
+## 39.14 SP-B1公共再中断机制目标用例
+
+B1-01 query/stream在原入口失败结果应用后，原checkpoint等待必须仍含原toolCallId/name/args（无探针时先证RED）。B1-02 同原生tool span ERROR且父chain→SERVER不污染；无模型再次调用。B1-03 测试侧公共再中断探针保留上述点后，明确下一正确结果沿原call一次完成、清pending、成功span不继承ERROR。独立InMemory reader仅读当前进程Core快照，不冒跨JVM持久化或真实远程协议。B1-04 无探针反向保留当前缺陷事实：失败完成会清pending。整门不得计作受限B完整实现或SCT06签收。
+
+B1收官：query/stream × legacy/early/observed六矩阵同批通过，最终A1 clean213零skip。early明确零Tool负控、observed恰一Tool ERROR和原call/args守恒、下一成功不污染，forceFlush成功后采样。不代FAILED结算/真实Root影子重臂/资金或原生。
