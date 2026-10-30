@@ -749,3 +749,10 @@ C3-F01索引提交前拒绝，F02索引提交后ACK丢失，F03真实EVAL前拒�
 C3-B01..03旧完整binary三路径AME为RED（JVM3，初probe1），新接口default受控不支持后0/零写零锚点，旧class字节不变；B04由当前Store/wrapper/coordinator正常反向覆盖。C3-F01..05真实网络四故障和healthy全部过，索引先写窗口/提交后ACK丢失的未知后果据实核，不冒资金重试保证。最终完整七案主exit0，4javac0/案3+六0/七Redis1，共18退出，五代理停妥；332输入/49输出/18参数守恒，7当前class源/JAR相等，新接口class与Runtime clean输出相等。
 
 目标12例修前10失败，独立复核2I同作者pass后12通过，直接/discover同集合；嵌套bool/int和SETEX异命令ACK负控已补，C02安全17/C01安全13回归绿。Runtime app clean922/0F/0E/4skip、144XML（4为JDK17虚拟线程条件，新增2兼容例执行），A1 clean199零skip/27XML，均实际exit0/sourceStable。Runtime修复e65a1a1a未install/未换原生；C04、SCT06、EVT10及94不扩签。详79§11.30.10与R37C03报告。
+
+
+### 39.11 R37-C04统一候选目标矩阵（1030）
+
+C4-P01隔离源/仓：错ref/dirty/已存在目的目录/复制硬链接/源资源变更或新增删除均拒绝，原共享HEAD与repo文件摘要不变。P02五阶段fresh：真实exit0与源码全输入守恒、必需XML非空/合法，fail/error非0或测试门跳过均拒绝；skip逐例分列不计PASS，前阶段XML立即复制。P03六包冻结：五类库角色矩阵、完整target class读回、新接口与模型rail必有、common/SUT资源、CRC、独立只读copy、源锁及原launcher verify-only。P04支撑角色/全UI输入新锁、正确backend实物、无旧moneyActivation继承，当前native归属不变。
+
+工具负控：弱exit0/sourceJava-only不能误过缺XML、跳过资金门或resources变更；畸形报告/旧class或库/错角色/重复库/输出覆盖/源与新cache混淆不得绿。工具组件绿不代五阶段或原生。制品门通过后C04仍PARTIAL；C4-N01..对应同一候选query/stream/模型失败/精确Tool/Trace/Replay及显式transfer-only新overlay再判C04。旧数据与正式94保持，不把待机墙钟当功能或性能缺陷。
