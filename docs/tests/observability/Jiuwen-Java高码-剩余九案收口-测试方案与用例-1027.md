@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+**1030 R37审核现行：十八轮有真实局部进展，但EVT10 oracle仍假绿，4be6325转签撤回；正式94按原行复算为85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。SCT04原R32 PASS保留，SCT06 FAIL；BODY缺源零计数、MF错层映射、RESP根因、M02运行断言、C生产路径及A重排设计均有补门。详《1030十八轮实施复核与后续修复方案-R37》、79§11.30、测试§39。下方冲突的“全收官/仅剩SP/86已签/前置全解”均为历史，不作实施依据。**
+
 **1028 R36实施补记：A04真实Spring银行Bean与公开意图执行已补，S d432a2632；CF07/08测试HOLD/标签旁路已移除，改以真实Runtime持久许可、原银行函数及Redis/JVM重启验证。A1 clean147/0/0/0；不代原生根—叶同pending、银行body并发/存储故障或SCT06签收。正式85/2/6/1，详R36修复报告、79§11.14、测试§24。**
 
 **1028 R36现行：本件§20/21/22为接续三轮历史记录，原§17/18/19保持原编号；新补门见§23与79§11.13。A04撤回有效但真实组合根补证OPEN，CF07/08的test-only HOLD不能关闭生产门；145总数含4skip，仅141执行。正式85/2/6/1不变。**
@@ -666,3 +668,10 @@ EVT-10正式转PASS（1030）：源/平台差分零（exporter_sent 116=平台�
 R35-A01收官（1030）：14条DEAD定位=R32窗出箱（14/64）并只读冻结（全UNSUPPORTED_SCHEMA/单producer/六会话/逐条摘要）；r33tool-ok1=R33案例非原500；**原两500/INVALID_ACK保持OPEN**（不可定位）。A02/A03下一批。94不变。
 
 A02/A03设计钉盘（1030）：requeue工具契约（副本库+eventId+payloadSha256+DEAD精确条件、不碰payload/sequence、原件只读）+R32原jar worker自然拾取重发（不手工POST）+A02验收矩阵（同ID同内容单Fact/错ack非SENT/409保事实）+A03验收（代表子集、并发/崩溃不双投）。前置=R32窗jar可用性核验，不可用则OPEN升级。下批施工。94不变。
+
+
+## 39. R37十八轮复核后的测试返工门（1030）
+
+以[R37专项§6](../../reviews/observability/Jiuwen-Java高码-1030十八轮实施复核与后续修复方案-R37.md)的T01..11为当前可施工矩阵，不增加94分母。T01/02=严格oracle与精度/身份；T03=BODY健康与全绑定/异常；T04=真实资金store故障；T05=SP受限B待裁决；T06=RESP分层确定性时间线；T07=M02真实query/stream全字段；T08=生产coordinator/真实Redis/旧二进制；T09/10=副本requeue与真实worker ACK；T11=隔离回退。
+
+当前观测结果不回填新门PASS。原11个oracle单测exit0但四反例仍被接受，epoch_ns丢1；原DDL在内存副本重放旧设计SQL报NOT NULL；HTTP测试直接12/discover13均exit0。精选结果见本件evidence/jiuwen-r37-review-1030。新门初始NOT_RUN，原局部证据按R37逐项保留。EVT10恢复NOT_RUN、正式85/2/6/1；MF映射/无日志body0/collector累计相等均不作为总门通过判据。

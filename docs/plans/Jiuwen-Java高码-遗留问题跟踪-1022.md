@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**1030 R37审核现行：十八轮有真实局部进展，但EVT10 oracle仍假绿，4be6325转签撤回；正式94按原行复算为85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。SCT04原R32 PASS保留，SCT06 FAIL；BODY缺源零计数、MF错层映射、RESP根因、M02运行断言、C生产路径及A重排设计均有补门。详《1030十八轮实施复核与后续修复方案-R37》、79§11.30、测试§39。下方冲突的“全收官/仅剩SP/86已签/前置全解”均为历史，不作实施依据。**
+
 ## 1030现行完整总表及额度移交
 
 以《PGD1收官与完整任务移交-1030》§3总表、§4详设、§5用例及79§11.28/测试§38为现行入口，覆盖下方旧阶段“当前/已闭/未install”字样。正式85/2/6/1：SCT05/06 FAIL；EVT10/12、SCT03/14、FE11、CAR11 NOT_RUN；SCT07 SKIP，F在94外。
@@ -696,3 +698,24 @@ PG-C候选交付CLOSED（制品范围）：五阶段fresh全exit0，342 XML、�
 
 
 PG-D1启用门OPEN：以79§11.27/测试§37先做controller受信profile+transfer-only显式参数和Redis AOF always。固定PG-C六包保持不动；D1须新原pending实际PREPARED证明policy接线，不凭flag或端口签。旧角色用真实控制回执停启，旧key/DB/Redis目录保留，新Redis不迁旧待办。完整D2验收及SCT06/正式85/2/6/1保持OPEN。
+
+
+## 1030 R37当前完整遗留与实施断点
+
+以[R37审核方案](../reviews/observability/Jiuwen-Java高码-1030十八轮实施复核与后续修复方案-R37.md)§5完整队列及§6测试为准。下一步先补oracle/C/M02的生产有效负控、A设计与副本dry-run；不直接开原worker重投。BODY健康/身份、MF真实资金store、RESP时间线、query/stream与Tool/Trace/Replay各自补门；SP受限B等待裁决但不阻独立队列。稳定生产修改合并后一次必要fresh、新候选、角色锁和原生影响，旧候选不覆。
+
+| 队列 | 当前状态 | 下一准出 |
+|---|---|---|
+| EVT10 / R35-E | NOT_RUN；撤4be6325转签 | 源execution/attempt/阶段与instrumenter身份、完整分页、串行重复负控、逐集合差分五轮 |
+| BODY / MF / D2-SCT06 | PARTIAL / FAIL | 健康前后计数、异常全身份；真实资金许可故障；确认/取消恢复及query/stream逐腿，不以11例错层映射代签 |
+| SP一致性 | OPEN，受限B建议待裁决 | 完整同绑定PREPARED显式续接；CONSUMED/未知拒绝；失败旧事实保留 |
+| RESP / M02 | OPEN / PARTIAL | 同turn分层时间线；descriptor真实两腿类型矩阵及统一测试入口 |
+| R35-C01..04 | 补生产路径/独立客户端/兼容；C04未跑 | 实际coordinator一胜一FENCED、真Redis winner及索引、旧class、新候选影响 |
+| R35-A01..04 | 清单子门完成，设计返工，原两500 OPEN | backup副本+事务摘要条件+原worker精确ACK+14行逐条重启读回 |
+| EVT12 / R35-M | NOT_RUN，生产导出管道待建 | 真实provider/reader/exporter/rail/OTLP/Fact/Query/UI，先批准口径，不全局等目录 |
+| SCT03 / G-M01 | NOT_RUN，编号提案冲突待返工 | 重提未占编号及口径再裁决 |
+| SCT05 | FAIL，真实拒办来源待方案裁决 | 不以传输失败/新造规则代签 |
+| SCT14 / FE11 / CAR11 | NOT_RUN | 可信卡片漏斗/同数据双栈/整目录升级回退各自验收 |
+| F / 回退配方 | F未跑；一次RB证据保留 | 隔离可复跑启停回退、源-产物-PID-DB-UI及独立整包审核 |
+
+本轮不消费pending、不启停、不安装、不重投；原pgd1030prepare1在历史CF腿已经取消，不能再当PREPARED交接。其余现场状态下轮只读重核，不按旧PID直接操作。正式85/2/6/1，SCT07 SKIP，F不入94。
