@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 import uuid
 import xml.etree.ElementTree as ET
 from jiuwen_confirmation_joint_recovery import Node, free_port, request, turn, outbox, task_state
@@ -62,7 +63,7 @@ def legacy_send(port,sid,text,stream):
     return status,raw,frames
 
 
-def legacy_failure(status,frames,sid,stream):
+def legacy_failure(status,frames,sid,stream,expected_code="REMOTE_UNAVAILABLE"):
     if not stream:
         require(status==500 and type(frames) is dict and frames.get('type')=='error'
                 and frames.get('code')=='AGENT_EXECUTION_FAILED' and frames.get('conversation_id')==sid,
@@ -74,7 +75,7 @@ def legacy_failure(status,frames,sid,stream):
     require(len(errors)==1 and not any(frame.get('type') in ('complete','COMPLETE') for frame in frames),
             'LEGACY_STREAM_TERMINAL')
     failure=errors[0].get('failure')
-    require(type(failure) is dict and failure.get('code')=='REMOTE_UNAVAILABLE'
+    require(type(failure) is dict and failure.get('code')==expected_code
             and failure.get('isRetryable') is False and set(failure)<={'code','numericCode','isRetryable'}
             and (failure.get('numericCode') is None or type(failure['numericCode']) is int),
             'LEGACY_STREAM_FAILURE_DESCRIPTOR')
@@ -108,6 +109,40 @@ def retained_wait_contract(value):
             and member.get('toolCallId')==original.get('toolCallId') and bool(member.get('toolCallId'))
             and member.get('state')=='INPUT_REQUIRED','ORIGINAL_MEMBER_NOT_REARMED')
     return True
+
+def refused_input_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,permit,waiting,before,leaf_before,stream,legacy,summary):
+    require(redis(server.port,'DEL','a2a:task:'+leaf_task)==1,'FIXTURE_LEAF_TASK_DELETE_FAILED')
+    require(redis(server.port,'GET','a2a:task:'+leaf_task) is None,'FIXTURE_LEAF_TASK_STILL_EXISTS')
+    if legacy:
+        status,raw,frames=legacy_send(root_port,sid,'确认',stream)
+    else:
+        raw,frames=send(root_port,sid,'确认',stream,root_task);status=200
+    (root/'refusal-wire.txt').write_text(raw,encoding='utf-8')
+    summary.update(wire_http_status=status,refusal_wire=frames,scenario='missing-leaf-task-before-dispatch')
+    end=time.monotonic()+8
+    events=outbox(root/'root/outbox.db',sid)
+    while len(events)<2 and time.monotonic()<end:
+        time.sleep(.05);events=outbox(root/'root/outbox.db',sid)
+    summary['events']=events
+    require(len(events)==2 and events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','REFUSED_INPUT_FACT_MISSING')
+    if legacy:legacy_failure(status,frames,sid,stream,'REMOTE_RECOVERY_UNCERTAIN')
+    else:
+        try:http_failure(frames,root_task,'REMOTE_RECOVERY_UNCERTAIN')
+        except AssertionError as bad:raise ContractFailure('REFUSED_INPUT_TYPED_VERDICT:'+str(bad)) from bad
+    after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+    after.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+    leaf=request(f'http://127.0.0.1:{leaf_port}/owned/session?sid={sid}')
+    summary.update(after=after,leaf_after=leaf)
+    require(after.get('corePending') is True and after.get('corePendingData')==before.get('corePendingData'),'REFUSED_INPUT_CHANGED_ROOT_WAIT')
+    require(after.get('rootOriginalWait')==before.get('rootOriginalWait') and after.get('shadow')==before.get('shadow'),'REFUSED_INPUT_CHANGED_ORIGINAL_SHADOW')
+    require(leaf.get('corePending') is True and leaf.get('corePendingData')==leaf_before.get('corePendingData'),'REFUSED_INPUT_CHANGED_LEAF_CORE')
+    require(redis(server.port,'GET',keys[0].decode())==permit and redis(server.port,'TTL',keys[0].decode())==-1,'REFUSED_INPUT_CHANGED_PERMIT')
+    require(redis(server.port,'GET','a2a:task:'+leaf_task) is None,'REFUSED_INPUT_REPAIRED_LEAF_TASK')
+    body=[json.loads(line) for line in (root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
+    require(any(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf' and row.get('pid')==summary['leaf_ready']['pid'] for row in body),'REFUSED_INPUT_COUNTER_MISSING')
+    require(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in body),'REFUSED_INPUT_ENTERED_BODY')
+    summary['wire_terminal']='FAILED/REMOTE_RECOVERY_UNCERTAIN'
+
 
 def run_case(args,stream,java_args,legacy=False):
     label=('legacy-' if legacy else '')+('stream' if stream else 'query');root=args.evidence/label;root.mkdir()
@@ -208,64 +243,67 @@ def run_case(args,stream,java_args,legacy=False):
 
 
         summary.update(before=before,member=member,leaf_before=leaf_before,permit_sha256=hashlib.sha256(permit).hexdigest())
-        leaf.stop();nodes.remove(leaf)
-        require(leaf.process.poll() is not None,'OWNED_LEAF_NOT_STOPPED')
-        if legacy:
-            wire_status,raw,frames=legacy_send(root_port,sid,'确认',stream)
-            summary['wire_http_status']=wire_status;summary['legacy_wire']=frames
-            legacy_failure(wire_status,frames,sid,stream)
+        if args.refuse_missing_leaf_task:
+            refused_input_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,permit,waiting,before,leaf_before,stream,legacy,summary)
         else:
-            raw,frames=send(root_port,sid,'确认',stream,root_task)
-            summary['wire_descriptors']=[failure_descriptor(task) for task in task_updates(frames)]
-            try:http_failure(frames,root_task,'REMOTE_UNAVAILABLE')
-            except AssertionError as invalid:
-                raise ContractFailure('ROOT_WIRE_VERDICT:'+str(invalid)) from invalid
-        (root/'failure-wire.txt').write_text(raw,encoding='utf-8')
-        events=await_events(root/'root/outbox.db',sid,2)
-        require(events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','FAILURE_SETTLEMENT_WRONG')
-        if legacy:
-            ops=events[1].get('safe_projection',{}).get('business_result',{}).get('operations')
-            require(type(ops) is list and len(ops)==1 and ops[0].get('result_code')=='REMOTE_UNAVAILABLE','LEGACY_FACT_FAILURE_CODE')
-        after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
-        if legacy or args.observe_origin:after.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
-        if args.observe_origin:require(after.get('rootOriginalWait')==before.get('rootOriginalWait'),'ROOT_OWNER_OVERWRITTEN_ON_RESUME')
-        if args.observe_origin:
-            source_lost=request(f'http://127.0.0.1:{root_port}/owned/root-owner?'+urlencode(query))
-            if after.get('corePending') is False:
-                require(source_lost.get('owner') is None and bool(source_lost.get('issueCode')),
-                        'STALE_OWNER_WITHOUT_WAIT_AUTHORIZED')
-            summary['ownerAfterFailure']=source_lost
+            leaf.stop();nodes.remove(leaf)
+            require(leaf.process.poll() is not None,'OWNED_LEAF_NOT_STOPPED')
+            if legacy:
+                wire_status,raw,frames=legacy_send(root_port,sid,'确认',stream)
+                summary['wire_http_status']=wire_status;summary['legacy_wire']=frames
+                legacy_failure(wire_status,frames,sid,stream)
+            else:
+                raw,frames=send(root_port,sid,'确认',stream,root_task)
+                summary['wire_descriptors']=[failure_descriptor(task) for task in task_updates(frames)]
+                try:http_failure(frames,root_task,'REMOTE_UNAVAILABLE')
+                except AssertionError as invalid:
+                    raise ContractFailure('ROOT_WIRE_VERDICT:'+str(invalid)) from invalid
+            (root/'failure-wire.txt').write_text(raw,encoding='utf-8')
+            events=await_events(root/'root/outbox.db',sid,2)
+            require(events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','FAILURE_SETTLEMENT_WRONG')
+            if legacy:
+                ops=events[1].get('safe_projection',{}).get('business_result',{}).get('operations')
+                require(type(ops) is list and len(ops)==1 and ops[0].get('result_code')=='REMOTE_UNAVAILABLE','LEGACY_FACT_FAILURE_CODE')
+            after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+            if legacy or args.observe_origin:after.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+            if args.observe_origin:require(after.get('rootOriginalWait')==before.get('rootOriginalWait'),'ROOT_OWNER_OVERWRITTEN_ON_RESUME')
+            if args.observe_origin:
+                source_lost=request(f'http://127.0.0.1:{root_port}/owned/root-owner?'+urlencode(query))
+                if after.get('corePending') is False:
+                    require(source_lost.get('owner') is None and bool(source_lost.get('issueCode')),
+                            'STALE_OWNER_WITHOUT_WAIT_AUTHORIZED')
+                summary['ownerAfterFailure']=source_lost
 
-        # Rejected terminal-Task input is an SDK protocol negative control, not a bank retry.
-        if args.probe_terminal_task and not legacy:
-            probes=[]
-            for protocol_stream in (False,True):
-                raw_probe,probe=terminal_task_probe(root_port,sid,root_task,protocol_stream)
-                (root/('terminal-task-'+('stream' if protocol_stream else 'query')+'.txt')).write_text(raw_probe,encoding='utf-8')
-                probes.append({'stream':protocol_stream,'frames':probe})
-                require(outbox(root/'root/outbox.db',sid)==events,'SDK_REJECT_CREATED_SETTLEMENT')
-                require(request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')==after,'SDK_REJECT_CHANGED_ROOT')
-            summary['terminal_task_refusals']=probes
-        # Read the durable original SDK leaf Task directly; no restart/extra bank input is sent.
-        from jiuwen_money_http import redis as redis_read
-        leaf_raw=redis_read(server.port,'GET','a2a:task:'+leaf_task)
-        require(leaf_raw is not None,'ORIGINAL_LEAF_TASK_LOST')
-        require(redis(server.port,'GET',keys[0].decode())==permit,'PERMIT_CHANGED_ON_TRANSPORT_FAILURE')
-        require(redis(server.port,'TTL',keys[0].decode())==-1,'PERMIT_TTL_CHANGED')
-        summary.update(after=after,events=events,wire_terminal='FAILED/REMOTE_UNAVAILABLE',
-                       leaf_task_sha256=hashlib.sha256(leaf_raw).hexdigest())
-        # The leaf process is stopped; its saved state is read from the persisted Task and
-        # checkpoint by the controlled restart below, never inferred from a port being open.
-        restarted=Node(root,'leaf',2,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
-        nodes.append(restarted);summary['leaf_restored_ready']=restarted.await_ready()
-        summary['leaf_after']=request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}')
-        body=[json.loads(line) for line in (root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
-        require(any(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf'
-                    and row.get('pid')==summary['leaf_ready']['pid'] for row in body),'ORIGINAL_COUNTER_SOURCE_MISSING')
-        require(any(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf'
-                    and row.get('pid')==summary['leaf_restored_ready']['pid'] for row in body),'RESTORED_COUNTER_SOURCE_MISSING')
-        require(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in body),'BODY_ENTERED_ON_FAILURE')
-        retained_wait_contract(summary)
+            # Rejected terminal-Task input is an SDK protocol negative control, not a bank retry.
+            if args.probe_terminal_task and not legacy:
+                probes=[]
+                for protocol_stream in (False,True):
+                    raw_probe,probe=terminal_task_probe(root_port,sid,root_task,protocol_stream)
+                    (root/('terminal-task-'+('stream' if protocol_stream else 'query')+'.txt')).write_text(raw_probe,encoding='utf-8')
+                    probes.append({'stream':protocol_stream,'frames':probe})
+                    require(outbox(root/'root/outbox.db',sid)==events,'SDK_REJECT_CREATED_SETTLEMENT')
+                    require(request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')==after,'SDK_REJECT_CHANGED_ROOT')
+                summary['terminal_task_refusals']=probes
+            # Read the durable original SDK leaf Task directly; no restart/extra bank input is sent.
+            from jiuwen_money_http import redis as redis_read
+            leaf_raw=redis_read(server.port,'GET','a2a:task:'+leaf_task)
+            require(leaf_raw is not None,'ORIGINAL_LEAF_TASK_LOST')
+            require(redis(server.port,'GET',keys[0].decode())==permit,'PERMIT_CHANGED_ON_TRANSPORT_FAILURE')
+            require(redis(server.port,'TTL',keys[0].decode())==-1,'PERMIT_TTL_CHANGED')
+            summary.update(after=after,events=events,wire_terminal='FAILED/REMOTE_UNAVAILABLE',
+                           leaf_task_sha256=hashlib.sha256(leaf_raw).hexdigest())
+            # The leaf process is stopped; its saved state is read from the persisted Task and
+            # checkpoint by the controlled restart below, never inferred from a port being open.
+            restarted=Node(root,'leaf',2,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
+            nodes.append(restarted);summary['leaf_restored_ready']=restarted.await_ready()
+            summary['leaf_after']=request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}')
+            body=[json.loads(line) for line in (root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
+            require(any(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf'
+                        and row.get('pid')==summary['leaf_ready']['pid'] for row in body),'ORIGINAL_COUNTER_SOURCE_MISSING')
+            require(any(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf'
+                        and row.get('pid')==summary['leaf_restored_ready']['pid'] for row in body),'RESTORED_COUNTER_SOURCE_MISSING')
+            require(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in body),'BODY_ENTERED_ON_FAILURE')
+            retained_wait_contract(summary)
         summary['complete']=True
     except BaseException as failure:
         primary=failure;summary['failure_type']=type(failure).__name__
@@ -368,10 +406,12 @@ def main():
     parser.add_argument('--probe-terminal-task',action='store_true')
     parser.add_argument('--observe-origin',action='store_true',help='Enable production original-wait deployment profile in the owned Root; no recovery policy')
     parser.add_argument('--inspect-recovery',action='store_true',help='Bind real fixed-domain bank read-only policy in the owned Root')
+    parser.add_argument('--refuse-missing-leaf-task',action='store_true',help='Owned predispatch refusal after deleting only this case SDK Task')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
     require(not args.inspect_recovery or args.observe_origin,'RECOVERY_REQUIRES_ORIGINAL_WAIT_PROFILE')
+    require(not args.refuse_missing_leaf_task or args.inspect_recovery,'REFUSAL_REQUIRES_REAL_POLICY')
     args.evidence.mkdir(parents=True,exist_ok=False)
     suite=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props={item.get('name'):item.get('value') for item in suite.find('properties')}
@@ -392,6 +432,7 @@ def main():
     java_args=args.evidence/'java.args';argfile(java_args,['-cp',os.pathsep.join(map(str,[compiled,*cp]))])
     baseline=dependency_snapshot([*inputs,compiled,compile_args,java_args])
     report={'runtimeOverlay':bool(overlay),'complete':False,'scope':'Owned HTTP Root transport failure; no native/release sign-off','cases':{}}
+    if args.refuse_missing_leaf_task:report['scope']='Owned public HTTP predispatch refusal; not full SP recovery or native acceptance'
     exit_code=1
     try:
         for entry in (['a2a','legacy'] if args.entry=='all' else [args.entry]):

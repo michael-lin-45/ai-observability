@@ -910,3 +910,14 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 
 
 1031 SEED/TASK终验：种子原API缺失RED后，协调器10测3F→绿；raw整数约束5测1F→绿，最终组合19/0/0/0。缺SDK Task stable-red为1/1F，源码及依赖守恒；修后真实Redis目标31/0/0/0。统一最终Runtime95/84/962（skip0/2/4）、A1262/0/0/0、四HTTP原Origin+失败码正确但ROOT_WAIT_LOST、实际3，清理无异常，SP不签。原件和精确源码摘要见《R37SP原等待种子与叶Task实时检查报告》。
+
+
+### 39.25 已受理派发前拒绝（1031，先RED）
+
+- REFUSE01：A2A query/stream、legacy query/stream删除原叶SDK Task，要求恰一当前FAILED事实、原WAITING事实字节不变、typed REMOTE_RECOVERY_UNCERTAIN，不造叶协议码。
+- REFUSE02：原Root ToolCall/args、首归属、原shadow及叶Core等待均不变，许可raw/TTL不变、健康计数源存在且body0；不得重建原SDK Task。
+- REFUSE03：unclaimed结算只识别当前producer/session/turn，旧turn/错producer/错sid/缺snapshot都不能当作当前owner；当前正常WAITING及已认领continuation结算围栏保持。
+- REFUSE04：拒绝四入口与运输失败四入口分账；后者仍ROOT_WAIT_LOST时不可记SP通过。
+
+
+1031 REFUSE01..04验证：公开query RED实际3/sourceStable，只有旧WAITING一条；确定性owner测试1F→绿，既有结算与Origin族57/0/0/0。最终Runtime95/84/963、A1262，零失败；拒绝四HTTPactual0/sourceStable，恰两事实（旧WAITING+本轮FAILED）、typed不可重试、原Core/影/许可不动且body0；运输四HTTPactual3/sourceStable，均ROOT_WAIT_LOST，另挂。原始和精选见拒绝结算专项报告，不签SP/SCT06。

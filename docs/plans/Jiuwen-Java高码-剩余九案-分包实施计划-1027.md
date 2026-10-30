@@ -1036,3 +1036,10 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 1031 SP原等待种子和叶SDK实时只读门已证：Runtime fe3511fe派发前保存有界、非递归、不可串改的原签名/capture快照，实时检查未知零派发；原浮点归一漏洞已RED修复。Bank policy补固定域原SDK Task检查，缺失/工作中/终态均UNCERTAIN且money零读，旧三参数构造fail-closed。最终Runtime95/84/962（skip0/2/4）、A1 clean262零skip均零失败；四真实入口正确FAILED/REMOTE_UNAVAILABLE且Origin冻结，但ROOT_WAIT_LOST/actual3仍在。共享私仓5202文件SHA相同，未切候选，正式85/2/6/1不变。下一typed hold、FAILED receipt后单CAS重臂和新输入桥接。
 
 全量后续队列不减项：Root typed hold及UNCERTAIN保现场、FAILED receipt-CAS、三崩溃窗/双owner/旧callback、SDK新输入桥接与legacy；C04统一fresh候选、原UI/Tool/Trace/Replay；A备份/requeue/原worker及原两500独立OPEN；BODY健康与身份/THREW/清理；MF真实资金故障；RESP同turn分层时间线；EVT10 SDK源集合差分、EVT12 Meter；G-M01新目录与SCT05拒办源具体提案/审批；SCT14、FE11、CAR11、F。
+
+
+### 1031 SP派发前拒绝结算收官
+
+1031 SP派发前拒绝结算已修（Runtime 1fa10d5c）：真实HTTP删除原叶Task的RED仅剩旧WAITING一条，修为unclaimed shadow须匹配本轮producer/session/turn；拒绝typed REMOTE_RECOVERY_UNCERTAIN且不可自动重试。目标57、完整Runtime95/84/963（skip0/2/4）、A1 clean262零skip均零失败。拒绝四入口actual0，原shadow/Root/叶等待及许可不变、body0、本轮恰一FAILED；停叶运输四入口仍ROOT_WAIT_LOST/actual3，未混签。共享私仓5202文件SHA不变，正式85/2/6/1不动，未切候选。下一Root typed hold/FAILED receipt-CAS/新输入桥接。
+
+后续完整清单继续：Root非金融原等待保留/UNCERTAIN现场，FAILED耐久receipt单CAS重臂、三崩溃窗/双owner/旧callback、SDK新输入与legacy；C04统一fresh/角色/原UI/Tool/Trace/Replay；A备份及原worker重排/原两500；BODY健康/身份/THREW/清理；MF资金存储和崩溃真实门；RESP同turn分层对账；EVT10 SDK源集合/EVT12 Meter；G-M01新目录、SCT05真实拒办源具体提案及审批；SCT14、FE11、CAR11、F。
