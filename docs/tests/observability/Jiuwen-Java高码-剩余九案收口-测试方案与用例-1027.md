@@ -943,3 +943,14 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 1031 SP失败保原Root主腿已证：Runtime db4da3c1 / Solution ec32d2308。最终clean Runtime96/84/970（skip0/2/4）、Ext685（4外部门skip）、A1265零skip，全部零失败且源/依赖守恒。运输四HTTP及删叶Task拒绝四HTTP均actual0/sourceStable，保同Root call/args、当前单FAILED、原签名/Origin、同execution持久hold与FAILED receipt审计一致；旧FAILED Task四协议负控精确拒绝。此前ROOT_WAIT_LOST在本四路径消除，但新输入桥接、三崩溃窗/双owner/旧callback及C04仍OPEN，正式85/2/6/1不变，未切原生候选。详79§11.30.26、测试39.26及原Root失败保等待报告。
 
 下一断点保持完整：默认关闭/请求槽清理隔离目标 → SDK新输入与legacy桥接 → 三崩溃窗/双owner/迟到callback → C04统一fresh/角色/原UI/精确Tool/Trace/Replay。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F均继续独立挂账。
+
+
+#### 39.26-1 关闭和清理目标
+
+- OFF01：未配置recoveryPolicy，finalize返回null且TaskStore零交互；不存在额外读失败使普通完成变错。
+- OFF02：有policy但没有当前executionId，同样零读取。
+- CLEAN01：未配置original-wait profile，query/stream正常与异常共四路径，finally清当前Root及派生请求的RemoteFailureHold；不改原Scope默认策略。
+- 原保等待与receipt/CAS目标、普通query/stream及回调恢复测试族作为影响回归。该补门不代新输入桥接或C04。
+
+
+1031默认关闭/请求寿命源加固：Runtime 9e2ba7b6，关闭门1F及清理2F复现后最小修，fresh目标族91/0/0/0、actual0/sourceStable。没有Host policy或当前executionId则不新增TaskStore读取；不论original-wait profile是否启用，finally均清hold，原Scope策略不变。未install/未重跑全量或原生，八HTTP证据继续只绑定db4da3c1，不拼成新HEAD完整绿。后续统一候选时须纳入本提交。
