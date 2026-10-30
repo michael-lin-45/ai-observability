@@ -693,3 +693,17 @@ M02工具目标RED→GREEN；修后同源HTTP14/exit0（off/confirm/cancel/consu
 oracle v2缺源/旧spec/坏时间/坏JSON/串行重复/第二采集scope/缺执行槽/父链/同计数异ID负控均保留；CLI必须提供独立source，原始JSON小数通过Decimal保ns，相同小数正例和1ns差异反例均真CLI验证。原生源采集门仍NOT_RUN，不翻EVT10。
 
 R37-MODEL-01新门初始FAIL-OPEN：现有严格`--case model-error-query`与`model-error-stream`实际各exit1、Task COMPLETED、源依赖稳定。后续修复需两腿单FAILED、MODEL_CALL_FAILED/181001/false、单事实、零body；重试成功/普通error Map/正文反向必须成功不误标。Core源typed直抛的两腿正例只能证Handler/SDK，不能代此门。失败原件与14绿分别保留，详本批报告与evidence/jiuwen-r37-fix-1030/summary.json。
+
+
+### 39.3 R37-MODEL-01目标用例（1030，先RED）
+
+设计79§11.30.3。CM01/02以保留的model-error-query/stream驱动为目标RED，期待FAILED及完整MODEL_CALL_FAILED/181001/false；补资金guard启用和关闭两组、零body/零许可/单FAILED结算。CM03真实rail retry一次后成功，不能泄漏中间错误；CM04同capture并发ctx/跨agent/跨session隔离，不靠sid全局表；CM05返回普通error Map或正文含error保持成功；CM06capture.snapshot/restore不携旧异常；CM07money/business failure优先；CM08真实Spring具体DeepAgent的注册/关态/自定义factory/同agent别名；CM09最终同源原14腿完整重跑。未知Throwable、missing capture/ctx、畸形/客户端伪造env负控均不自造descriptor。原生候选未换，不翻正式账。
+
+CM10：失败轮已结束→同agent/session串行下一invoke只开始、尚无应答，原typed failure必须保留；未知异常/无response也不得清除。只有真实成功response可恢复。并发开始的邻槽成功不能清除他槽；独立fresh javac目标探针先exit1，纳入JUnit后再GREEN。
+
+CM11：真实RailExecutor中partial→BaseError→重试空response或before forceFinish不得清错；真实fresh response才清。CM12：非BaseError真实模型异常query/stream必须FAILED，AGENT_EXECUTION_FAILED、numeric缺省、retryable=false；因果链自环受控结束，不从文字猜181001。CM13：真实stream partial后抛错再空重试或跳过重试，以HTTP/owned-state/单输入事实联合断言仍是原typed FAILED。
+
+
+### 39.4 R37-MODEL-01最终验证回写（1030）
+
+CM01..13相关目标JUnit14/0；最终clean199/0/0/0（27XML）actualexit0。最终模型HTTP13（typed关/开4、未知2、真实retry2、error正文2、partial三控制3）与原回归14均完整actualexit0；HTTP/owned-state同原Task与精确descriptor、单结算、零伪操作/夹具body；54自有JVM/Redis退出记录齐（Windows terminate实际exit1，不冒正常0）。源码/class/依赖SHA守恒，Python53、直接/discover各18子集。非BaseError generic不造numeric；snapshot不携临时错。源/机制门收官，不给旧候选、SCT06或EVT10翻账。报告及原始证据路径见79§11.30.4；历史RED/准备失败/合法fallback导致的错误预期完整保留。

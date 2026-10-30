@@ -185,24 +185,49 @@ def run_case(args,name,argfile):
     def save():(root/'summary.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
     try:
         server=OwnedRedis(root,args.redis);port=free_port();sid='money-http-'+uuid.uuid4().hex[:12]
-        node=Node(root,'leaf',1,port,port,server.port,argfile,args.module,args.java,money_enabled=mode not in ('off','model-error','core-error'),money_http=True,model_failure=mode=='model-error',core_failure=mode=='core-error')
+        node=Node(root,'leaf',1,port,port,server.port,argfile,args.module,args.java,
+                  money_enabled=mode not in ('off','model-error','core-error','model-retry','model-raw','model-untyped','model-partial-empty','model-partial-skipped','model-partial-recovered'),
+                  money_http=True,model_failure=mode in ('model-error','model-money-error'),core_failure=mode=='core-error',
+                  model_scenario=mode.removeprefix('model-') if mode in
+                  ('model-retry','model-raw','model-untyped','model-partial-empty','model-partial-skipped','model-partial-recovered') else None)
         result['ready']=node.await_ready()
         raw,frames=send(port,sid,'向张三转账100元',stream);(root/'turn1.txt').write_text(raw,encoding='utf-8')
         # Query Task result or final streaming status identifies the real original Task.
         candidates=task_updates(frames)
         check(bool(candidates),'NO_ORIGINAL_TASK');task=candidates[-1];task_id=task['id']
-        if mode in ('model-error','core-error'):
+        if mode in ('model-error','model-money-error','core-error','model-retry','model-raw','model-untyped','model-partial-empty','model-partial-skipped','model-partial-recovered'):
             expected={'schemaVersion':'1','code':'MODEL_CALL_FAILED','numericCode':181001,'retryable':False}
-            result['httpDescriptor']=http_failure(frames,task_id,expected['code'],expected)
+            if mode=='model-untyped':expected={'schemaVersion':'1','code':'AGENT_EXECUTION_FAILED','retryable':False}
             after=request(f'http://127.0.0.1:{port}/owned/state?task={task_id}')
-            assert_owned_task(after['task'],task_id,'failed')
-            result['ownedDescriptor']=assert_descriptor(after['task'],expected)
+            successful=mode in ('model-retry','model-raw','model-partial-recovered')
+            assert_owned_task(after['task'],task_id,'completed' if successful else 'failed')
+            if successful:
+                terminal=[value for value in candidates if task_state(value) in ('failed','completed','canceled')]
+                check(len(terminal)==1 and task_state(terminal[0])=='completed','MODEL_RECOVERY_NOT_SINGLE_SUCCESS')
+                for value in [*candidates,after['task']]:assert_no_descriptor(value)
+            else:
+                result['httpDescriptor']=http_failure(frames,task_id,expected['code'],expected)
+                result['ownedDescriptor']=assert_descriptor(after['task'],expected)
             events=await_events(root/'leaf/outbox.db',sid,1)
-            check(events[0]['event_type']=='TURN_FAILED','MODEL_FAILURE_NOT_SETTLED')
+            check(events[0]['event_type']==('TURN_COMPLETED' if successful else 'TURN_FAILED'),'MODEL_TERMINAL_NOT_SETTLED')
+            check(not (events[0]['safe_projection'].get('business_result') or {}).get('operations'),
+                  'MODEL_FAULT_FORGED_BUSINESS_OPERATION')
             check(redis(server.port,'KEYS','bank:money-execution:v1:*')==[],'MODEL_FAULT_CREATED_PERMIT')
             body=root/'body.jsonl'
             records=[json.loads(line) for line in body.read_text(encoding='utf-8').splitlines()] if body.exists() else []
             check(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in records),'MODEL_FAULT_ENTERED_BODY')
+            if mode in ('model-retry','model-raw'):
+                check([row.get('attempt') for row in records if row.get('event')=='MODEL_ATTEMPT']==
+                      ([1,2] if mode=='model-retry' else [1]),'REAL_MODEL_ATTEMPTS_NOT_PROVEN')
+            if mode in ('model-partial-empty','model-partial-skipped','model-partial-recovered'):
+                check(sum(row.get('event')=='MODEL_PARTIAL' for row in records)==1,'PARTIAL_RESPONSE_NOT_PROVEN')
+                check([(row.get('attempt'),row.get('method')) for row in records if row.get('event')=='MODEL_ATTEMPT']==
+                      ([(1,'stream')] if mode=='model-partial-skipped' else [(1,'stream'),(2,'stream'),(3,'invoke')]),
+                      'PARTIAL_RETRY_ATTEMPTS_NOT_PROVEN')
+                check(sum(row.get('event')=='MODEL_SKIPPED' for row in records)==
+                      (1 if mode=='model-partial-skipped' else 0),'SKIPPED_RETRY_NOT_PROVEN')
+                check(sum(row.get('event')=='MODEL_FALLBACK_EMPTY' for row in records)==
+                      (1 if mode=='model-partial-empty' else 0),'EMPTY_FALLBACK_NOT_PROVEN')
             result.update(sid=sid,task=task_id,task_after=after['task'],events=events,body=records,complete=True)
             return result
         for update in candidates:assert_no_descriptor(update)
@@ -259,7 +284,7 @@ def run_case(args,name,argfile):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ['module','evidence','java','redis']:parser.add_argument('--'+name,type=Path,required=True)
-    parser.add_argument('--case',default='all',choices=['all','off-query','off-stream','confirm-query','confirm-stream','cancel-query','cancel-stream','consume-query','consume-stream','binding-query','binding-stream','snapshot-query','snapshot-stream','core-error-query','core-error-stream','model-error-query','model-error-stream'])
+    parser.add_argument('--case',default='all',choices=['all','model-all','off-query','off-stream','confirm-query','confirm-stream','cancel-query','cancel-stream','consume-query','consume-stream','binding-query','binding-stream','snapshot-query','snapshot-stream','core-error-query','core-error-stream','model-error-query','model-error-stream','model-money-error-query','model-money-error-stream','model-retry-query','model-retry-stream','model-raw-query','model-raw-stream','model-untyped-query','model-untyped-stream','model-partial-empty-stream','model-partial-skipped-stream','model-partial-recovered-stream'])
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve();args.evidence.mkdir(parents=True,exist_ok=False)
     report=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props={p.get('name'):p.get('value') for p in report.find('properties')};cp=props.get('surefire.test.class.path') or props.get('java.class.path')
@@ -281,6 +306,9 @@ def main():
     before=fingerprint();summary={'complete':False,'before':before,'cases':{}}
     try:
         names=['off-query','off-stream','confirm-query','confirm-stream','cancel-query','cancel-stream','consume-query','consume-stream','binding-query','binding-stream','snapshot-query','snapshot-stream','core-error-query','core-error-stream'] if args.case=='all' else [args.case]
+        if args.case=='model-all':
+            names=[mode+'-'+leg for mode in ('model-error','model-money-error','model-retry','model-raw','model-untyped') for leg in ('query','stream')]
+            names+=['model-partial-empty-stream','model-partial-skipped-stream','model-partial-recovered-stream']
         for name in names:
             summary['active_case']=name;summary['cases'][name]=run_case(args,name,argfile);print('PASS '+name,flush=True)
         check(fingerprint()==before,'SOURCE_OR_DEPENDENCY_DRIFT');summary['complete']=True
