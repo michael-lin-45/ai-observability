@@ -763,3 +763,10 @@ C4-P01隔离源/仓：错ref/dirty/已存在目的目录/复制硬链接/源资�
 用户已明确选择受限B，待实现不再待A/B裁决。SP-B01先生成真实等待→远端派发失败→该输入FAILED+精确Tool ERROR、原Core/pending/许可/身份保留；B02权威PREPARED/同绑定/用户再确认→原轨恰一次body、consume和receipt真实；B03 CONSUMED/未知/断连/错绑定/参数/陈旧快照→body0、不重授；B04取消可信ACK/取消竞争/重复确认；B05根/叶/Redis重启后相同约束、旧WAITING未吞、单输入单结算。只读许可port及Core等待点扩展点须先真实证实，metadata伪造不得触发恢复；新候选query/stream/原UI/Tool/Trace/Replay齐备才讨论关闭。
 
 C04工具返工目标12例修前5失败→同作者pass后12绿：无执行全skip/环境注入/缺树或不可读/目录链接/真实自有孙进程遗漏及畸形XML计数均拒绝，原异常保留；直接blob导出绕开checkout换行转换，原失败prepare原件保留。未跑Maven或原生，不据此扩大C04状态。
+
+
+### 39.13 SP-B0只读port目标用例（1030）
+
+B0-01公共只读视图存在且仅有inspect；B0-02真实PREPARED/CONSUMED/CANCELLED/缺失逐态读取，不缓存旧PREPARED、不返回授权或receipt；B0-03 binding中call/op/attempt或其他原身份不符→UNKNOWN/MISMATCH；B0-04回复结构、TTL正值/负二/布尔/浮点、JSONversion布尔/小数、多字段、owner坏值、绑定坏类型/未知状态均UNKNOWN；B0-05驱动断连→UNKNOWN且不泄漏原异常；B0-06真实Redis读前后键/原文/永久TTL守恒，缺失读不创建，同真实consume/cancel交错反映实时终态。只组件/实际Redis门，不代真实bank body或Root接线；相关A1 clean必须零skip，再进Core等待点机制与完整SP。
+
+SP-B0收官：最终clean207/0F/0E/0skip exit0，源码前后摘要一致，真实Redis自有进程已退出。报告《R37SP资金许可只读入口验证报告-1030》；不代Root完整绑定/等待点/精确Tool/原生门。
