@@ -117,4 +117,24 @@ class LegacyFailureTest(unittest.TestCase):
                 (200,[{'type':'error','failure':{'code':'REMOTE_UNAVAILABLE','isRetryable':0}}],True)]:
             with self.assertRaises(ContractFailure):legacy_failure(status,value,'sid',stream)
 
+
+class ActualRuntimeClassStampTest(unittest.TestCase):
+    def test_six_current_runtime_classes_and_both_spec_sources_are_verified(self):
+        import tempfile,hashlib
+        from pathlib import Path
+        from jiuwen_restricted_recovery import verify_runtime_classes,RUNTIME_CLASS_MODULES
+        with tempfile.TemporaryDirectory() as root:
+            runtime=Path(root);loaded={}
+            for name,module in RUNTIME_CLASS_MODULES.items():
+                classes=runtime/module/'target/classes';p=classes/Path(*name.split('.')).with_suffix('.class');p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(name.encode())
+                loaded[name]={'source':classes.as_uri()+'/', 'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+            self.assertIsNone(verify_runtime_classes(runtime,{'loadedClasses':loaded}))
+            java_urls={name:{**stamp,'source':stamp['source'].replace('file:///','file:/')} for name,stamp in loaded.items()}
+            self.assertIsNone(verify_runtime_classes(runtime,{'loadedClasses':java_urls}))
+            first=next(iter(loaded)); original=loaded[first]
+            for changed in ({**original,'sha256':'f'*64},{**original,'source':(runtime/'foreign').as_uri()+'/'}, {**original,'extra':True}):
+                altered={**loaded,first:changed}
+                with self.assertRaises(ContractFailure):verify_runtime_classes(runtime,{'loadedClasses':altered})
+            with self.assertRaises(ContractFailure):verify_runtime_classes(runtime,{'loadedClasses':dict(list(loaded.items())[:3])})
+
 if __name__=='__main__':unittest.main()

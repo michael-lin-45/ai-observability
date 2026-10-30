@@ -116,20 +116,20 @@ def run_case(args,stream,java_args,legacy=False):
         server=OwnedRedis(root,args.redis);root_port,leaf_port=free_port(),free_port()
         leaf=Node(root,'leaf',1,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
         nodes.append(leaf);summary['leaf_ready']=leaf.await_ready()
-        node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java,origin_observation=args.observe_origin)
+        node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java,origin_observation=args.observe_origin,recovery_inspection=args.inspect_recovery)
         nodes.append(node);summary['root_ready']=node.await_ready()
         if args.observe_origin:
             require(summary['root_ready'].get('originalWaitProfileCount')==1
                     and summary['leaf_ready'].get('originalWaitProfileCount')==0,'PRODUCTION_ORIGIN_PROFILE_NOT_BOUND')
 
+        if args.inspect_recovery:
+            require(summary['root_ready'].get('recoveryPolicyCount')==1 and summary['leaf_ready'].get('recoveryPolicyCount')==0
+                    and summary['root_ready'].get('moneyStoreBeanCount')==0
+                    and summary['root_ready'].get('recoveryPolicyClass')=='com.bankdemo.jiuwen.result.BankRestrictedRecoveryPolicy',
+                    'REAL_ROOT_READONLY_POLICY_NOT_BOUND')
         if args.runtime_worktree:
             for ready in (summary['root_ready'],summary['leaf_ready']):
-                for name,stamp in ready.get('loadedClasses',{}).items():
-                    module='service/agent-service-spec' if name.endswith('.ServeRequest') else 'service/agent-service-app'
-                    actual=args.runtime_worktree/module/'target/classes'/Path(*name.split('.')).with_suffix('.class')
-                    require(actual.is_file() and stamp.get('sha256')==hashlib.sha256(actual.read_bytes()).hexdigest(),
-                            'ACTUAL_RUNTIME_CLASS_MISMATCH')
-                require(len(ready.get('loadedClasses',{}))==3,'ACTUAL_RUNTIME_CLASSES_MISSING')
+                verify_runtime_classes(args.runtime_worktree,ready)
         sid='sp-restricted-'+label+'-'+uuid.uuid4().hex[:10];summary['sid']=sid
         if legacy:
             initial_status,initial_raw,initial=legacy_send(root_port,sid,'向张三转账100元',False)
@@ -152,9 +152,34 @@ def run_case(args,stream,java_args,legacy=False):
         identities={'rootTask':root_task,'leafTask':leaf_task,'batchId':before['shadow']['metadata']['_remote_batch']['batchId'],
                     'toolCallId':member['toolCallId'],'parentKind':'LEGACY_SESSION' if legacy else 'SDK_TASK'}
         (root/'identities.json').write_text(json.dumps(identities),encoding='utf-8')
+        if args.inspect_recovery:
+            original=before['shadow']['metadata']['_remote_batch']
+            anchor=original.get('recoveryAnchor'); frozen=original.get('recoveryOrigin')
+            require(type(anchor) is dict and type(frozen) is dict,'SIGNED_ORIGIN_NOT_FROZEN')
+            require(anchor.get('version')=='1' and frozen.get('version')=='1' and frozen.get('anchor')==anchor,'SIGNED_ORIGIN_VERSION_OR_ANCHOR')
+            require(anchor.get('batchId')==original['batchId'] and anchor.get('toolCallId')==member['toolCallId'],'SIGNED_ORIGIN_ROOT_BINDING')
+            scope=anchor.get('scope');owner=before.get('rootOriginalWait')
+            require(type(scope) is dict and type(owner) is dict and scope=={key:owner[key] for key in
+                    ('systemKey','agentId','conversationId','parentTaskId','producer','turnId')},'SIGNED_ORIGIN_FIRST_OWNER')
+            require(frozen.get('rootArgumentDigest')==owner['argumentDigest'],'SIGNED_ORIGIN_ROOT_ARGUMENTS')
+            money=frozen.get('leaf');core=leaf_before['corePendingData']['interruptedTools'][0]['toolCall']
+            require(type(money) is dict and set(money)=={'systemKey','agentId','conversationId','parentTaskId','toolCallId','operationId','attempt','toolName'}
+                    and money['systemKey']=='mobile-bank-jiuwen-java' and money['agentId']=='transfer-agent'
+                    and money['conversationId']==sid and money['parentTaskId']==leaf_task and money['toolCallId']==core['id']
+                    and money['toolName']==core['name'] and type(money['attempt']) is int and money['attempt']>=1,'SIGNED_ORIGIN_LEAF_BINDING')
+            require(frozen.get('leafArgumentDigest')==hashlib.sha256(core['arguments'].encode()).hexdigest(),'SIGNED_ORIGIN_LEAF_ARGUMENTS')
+            carrier=leaf_before.get('pendingCapture');require(type(carrier) is dict,'ORIGINAL_LEAF_CAPTURE_MISSING')
+            operations=carrier.get('capture',{}).get('registry',{}).get('operations',[])
+            matching=[row for row in operations if type(row) is dict and row.get('toolCallId')==core['id']]
+            require(len(matching)==1 and matching[0].get('operationId')==money['operationId']
+                    and matching[0].get('attempt')==money['attempt'],'SIGNED_ORIGIN_OPERATION_ATTEMPT')
+            summary['frozenRecoveryOrigin']=frozen
         keys=redis(server.port,'KEYS','bank:money-execution:v1:*');require(len(keys)==1,'ORIGINAL_PERMIT_MISSING')
         permit=redis(server.port,'GET',keys[0].decode());require(json.loads(permit)['state']=='PREPARED','ORIGINAL_PERMIT_NOT_PREPARED')
         require(redis(server.port,'TTL',keys[0].decode())==-1,'ORIGINAL_PERMIT_TTL')
+        if args.inspect_recovery:
+            expected=[money[key] for key in ('systemKey','agentId','conversationId','parentTaskId','toolCallId','operationId','attempt','toolName')]
+            require(json.loads(json.loads(permit)['binding'])==expected,'SIGNED_ORIGIN_PERMIT_BINDING')
         waiting=await_events(root/'root/outbox.db',sid,1)
         require(waiting[0]['event_type']=='TURN_WAITING_USER','ORIGINAL_WAITING_EVENT_MISSING')
         if args.observe_origin:
@@ -259,6 +284,31 @@ def run_case(args,stream,java_args,legacy=False):
     if primary and not isinstance(primary,ContractFailure):raise primary
     return summary
 
+RUNTIME_CLASS_MODULES={
+    'com.openjiuwen.service.spec.dto.ServeRequest':'service/agent-service-spec',
+    'com.openjiuwen.service.spec.spi.RemoteRecoveryOriginProfile':'service/agent-service-spec',
+    'com.openjiuwen.service.app.controller.a2a.A2AAgentExecutor':'service/agent-service-app',
+    'com.openjiuwen.service.app.orchestrator.RemoteInvocationBatchCoordinator':'service/agent-service-app',
+    'com.openjiuwen.service.app.orchestrator.A2AEnabledServeOrchestrator':'service/agent-service-app',
+    'com.openjiuwen.service.app.autoconfigure.RemoteRecoveryOriginAutoConfiguration':'service/agent-service-app',
+}
+
+def verify_runtime_classes(runtime,ready):
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+    loaded=ready.get('loadedClasses')
+    require(type(loaded) is dict and set(loaded)==set(RUNTIME_CLASS_MODULES),'ACTUAL_RUNTIME_CLASSES_MISSING')
+    for name,module in RUNTIME_CLASS_MODULES.items():
+        stamp=loaded[name]
+        require(type(stamp) is dict and set(stamp)=={'source','sha256'} and type(stamp['source']) is str,'ACTUAL_RUNTIME_CLASS_STAMP_INVALID')
+        classes=(runtime/module/'target/classes').resolve()
+        actual=classes/Path(*name.split('.')).with_suffix('.class')
+        source=urlparse(stamp['source'])
+        require(source.scheme=='file' and not source.netloc and not source.query and not source.fragment
+                and Path(url2pathname(source.path)).resolve()==classes,'ACTUAL_RUNTIME_CLASS_SOURCE_MISMATCH')
+        require(actual.is_file() and stamp['sha256']==hashlib.sha256(actual.read_bytes()).hexdigest(),'ACTUAL_RUNTIME_CLASS_MISMATCH')
+
+
 def runtime_overlay(runtime,summary_path):
     runtime=runtime.resolve();evidence=json.loads(summary_path.read_text(encoding='utf-8'))
     require(type(evidence.get('exit')) is int and evidence['exit']==0 and evidence.get('sourceStable') is True,
@@ -317,9 +367,11 @@ def main():
     parser.add_argument('--entry',choices=('a2a','legacy','all'),default='a2a')
     parser.add_argument('--probe-terminal-task',action='store_true')
     parser.add_argument('--observe-origin',action='store_true',help='Enable production original-wait deployment profile in the owned Root; no recovery policy')
+    parser.add_argument('--inspect-recovery',action='store_true',help='Bind real fixed-domain bank read-only policy in the owned Root')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
+    require(not args.inspect_recovery or args.observe_origin,'RECOVERY_REQUIRES_ORIGINAL_WAIT_PROFILE')
     args.evidence.mkdir(parents=True,exist_ok=False)
     suite=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props={item.get('name'):item.get('value') for item in suite.find('properties')}

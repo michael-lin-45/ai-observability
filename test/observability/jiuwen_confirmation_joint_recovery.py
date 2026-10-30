@@ -128,12 +128,12 @@ def business_operation(projection,decision):
 
 
 class Node:
-    def __init__(self,root,role,stage,port,leaf_port,redis_port,argfile,module,java,force_in_memory=False,money_enabled=False,money_http=False,money_crash=None,model_failure=False,core_failure=False,model_scenario=None,origin_observation=False):
+    def __init__(self,root,role,stage,port,leaf_port,redis_port,argfile,module,java,force_in_memory=False,money_enabled=False,money_http=False,money_crash=None,model_failure=False,core_failure=False,model_scenario=None,origin_observation=False,recovery_inspection=False):
         self.root,self.role,self.stage=root,role,stage
         self.ready=root/f"{role}-{stage}-ready.json"
         workspace=root/role
         workspace.mkdir(exist_ok=True)
-        settings=dict(originObservation=origin_observation,modelScenario=model_scenario,coreFailure=core_failure,modelFailure=model_failure,moneyCrash=money_crash,moneyHttp=money_http,moneyEnabled=money_enabled,role=role,port=port,leafPort=leaf_port,redisPort=redis_port,restored=stage==2,forceInMemory=force_in_memory,
+        settings=dict(recoveryInspection=recovery_inspection,leafCheckpoint=str(root/'leaf/core.db'),originObservation=origin_observation,modelScenario=model_scenario,coreFailure=core_failure,modelFailure=model_failure,moneyCrash=money_crash,moneyHttp=money_http,moneyEnabled=money_enabled,role=role,port=port,leafPort=leaf_port,redisPort=redis_port,restored=stage==2,forceInMemory=force_in_memory,
             workspace=str(workspace),checkpoint=str(workspace/'core.db'),outbox=str(workspace/'outbox.db'),
             ready=str(self.ready),identities=str(root/'identities.json'),counter=str(root/'body.jsonl'))
         config=root/f"{role}-{stage}-config.json"

@@ -1022,3 +1022,10 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 ### 1031 SP手机实际/query合同目标
 
 **1031 SP原/query入口已补真实RED：无Root SDK Task（父标识sid），sync/stream停叶确认均正确单FAILED/REMOTE_UNAVAILABLE，但原Root Core等待和shadow仍丢，两个ROOT_WAIT_LOST、整批actual3/sourceStable、真实叶重启仍pending且body健康0。驱动支持--entry legacy/all，Python13通过；只读夹具变更无生产改动，未签。下一继续Root受信origin/FAILED receipt后CAS重臂，正式85/2/6/1保持。详79§11.30.20/测试§39.20和专项RED报告。**
+
+
+### 1031 SP O05原shadow冻结收官
+
+1031 SP原shadow签名绑定冻结已证（Runtime 809059e2）：真实签名waiting重验、首Anchor和完整Origin持久化，SDK数值读回误围栏已RED修复。最终Runtime95/84/954（skip0/2/4）、A1 clean258零skip均零失败；四真实入口均冻结Origin、FAILED/REMOTE_UNAVAILABLE正确，完整恢复仍ROOT_WAIT_LOST/actual3。共享私仓5202文件SHA未变，未切候选，正式85/2/6/1不动。下一O06原等待种子、typed hold及FAILED receipt后单CAS重臂；详79§11.30.23-1/2、测试39.23及原shadow冻结报告。
+
+完整遗留仍包含：O06种子/失败保等待/receipt-CAS/SDK新输入与legacy桥接/三崩溃窗/UNCERTAIN和双owner；C04统一fresh候选及原UI/Tool/Trace/Replay；A受控备份与worker重排14条、原两500独立OPEN；BODY健康/完整身份/THREW/清理；MF真实资金故障；RESP分层同turn时间线；EVT10 SDK源集合对账；EVT12 Meter；G-M01新目录和SCT05真实拒办源提案待具体审批；SCT14、FE11、CAR11与F。不得把完成O05改写成只剩一项。

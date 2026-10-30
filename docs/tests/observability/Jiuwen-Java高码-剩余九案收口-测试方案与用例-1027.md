@@ -875,3 +875,27 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 
 
 1031本节O01-O04组件收官，O05/O06仍待做：**1031 SP三方只读组件已证（R d39300f9/A1生产实现）：Root原等待+叶八元身份/参数+资金实时PREPARED联合，冻结后不重绑，消费/取消/未知返回UNCERTAIN。目标6测4F1E→全绿；Spec单模块fresh95、A1完整fresh258零失败零skip、src/整私仓守恒。尚未装Root签名origin/CAS，完整SP仍OPEN，正式85/2/6/1不变。下一真实签名waiting与原shadow冻结、FAILED receipt后重臂。详79§11.30.23/测试§39.23及组件报告。**
+
+
+§39.23 O05目标已扩展：严格codec四测（精确版本/字段、整型溢出、无可变Map别名）；协调器七测（原签名重验、首Anchor跨输入不改、真实坏MAC、无typed scope/错system或tool、缺extension/defaultoff、错policy origin、并发Origin更新使旧writer FENCED）。8测2失败的有效RED后实现，11目标通过；测试初版AssertJ通配泛型编译错误单列保留，不作语义RED。单位层policy为明确stub，只证Runtime签名/状态管道；后续真实HTTP必须使用BankRestrictedRecoveryPolicy和固定两Core域+实际Redis许可，独立核原capture的op/attempt及permit八元值，再证明不可变Origin落原shadow，不代FAILED重臂。
+
+工具READY模块映射：15测1失败的语义RED后15绿，包含真实六类集合、两个Spec类映射和来源目录/类SHA负控；旧3类或错目录不放行。
+
+
+1031 O05真实HTTP首批必须记失败：recovery-origin-real-http四腿均已形成正确frozenRecoveryOrigin，但query/stream失败码丢失、legacy事实/descriptor不符，实际exit3，不能记成ROOT_WAIT_LOST基线或O05闭合。Root堆栈指向第二输入DISPATCHING后的REMOTE_BATCH_SHADOW_FENCED。内存fixture未覆盖SDK Gson读回的数值表示，新增使用实际JsonUtil.OBJECT_MAPPER往返Task的确定性目标，明确检查持久attempt实际类型后再修；禁止删除恢复generation围栏或按摘要相同就采纳他人新origin。原失败全保留，修后须新名完整回归和四HTTP。
+
+
+1031 O05首轮回归已定因：实际SDK JsonUtil Gson读回Task将Origin的attempt Integer转为Long；新增WireReadStore经同一Gson往返Task，Long类型断言通过后第二输入确定性REMOTE_BATCH_SHADOW_FENCED，1测1E有效RED。修为sameRecoveryGeneration先严格codec解码再比较typed Anchor/Origin，Integer与有界Long代表同一个整数；浮点/布尔/字符串/溢出依旧拒绝，真实Origin增删改仍FENCED。11目标全绿，含并发Origin改变的旧writer拒绝；没有移除围栏，也不以canonical摘要掩盖非法形状。之后以新名完整clean/install和四HTTP重跑，首批954绿但真实HTTP失败的组合不作准出。
+
+
+#### 39.23-2 O06原等待种子目标（1031，待执行）
+
+- SEED01：真实签名WAITING转为下一次DISPATCHING后，新member签名绑定更新，但单层原种子保留原Task/call、原签名envelope、首Anchor/Origin与原capture。
+- SEED02：实际SDK Gson往返和canonical副本均可恢复；原Map/嵌套list的随后修改不影响已保存种子。合法新输入替换原种子但不嵌套旧种子。
+- SEED03：digest/版本/外来字段/状态/单成员/原Task/Origin任一变异必须失败；无profile或完整Origin缺失不伪造种子。
+- SEED04：TaskStore中种子被另一writer替换后，旧writer不得借新代次写入；失败前的CAS admission未胜出时禁止callOutcome。
+
+以上只验现场种子；SP完整B3-01至16、FAILED receipt-CAS、三崩溃窗、SDK新输入桥接、legacy入口、UNCERTAIN保现场和C04仍按39.16逐门，不被这四项代签。
+
+
+1031 O05终验：11目标通过，真实Gson语义RED1E→绿；最终Runtime95/84/954零失败、skip0/2/4；A1258/0/0/0；Python15/0。四HTTP冻Origin及原失败码准确、但ROOT_WAIT_LOST且actual3，不签完整SP。原件recovery-origin-real-http的四失败码回归保留；修后新件recovery-origin-wire-final-real-http不覆盖它。详原shadow冻结报告。
