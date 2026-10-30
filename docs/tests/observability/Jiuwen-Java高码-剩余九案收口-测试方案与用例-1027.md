@@ -835,3 +835,10 @@ I01 服务端能力槽API；I02 JSON伪造/序列化/toString/equals排除；I03
 §39.19补测：held→unheld及unheld→held两向同agent/sid/call/args确定性负控；真实register后抛异常并保留安装时marker，再触发真实BEFORE_TOOL_CALL，孤儿轨不得生效。六测两失败→六测全绿；原先mock注册前抛不足，现补真实spy。包含错ToolCall.name语义RED后拒绝，close/异常/重复绑定/metadata伪造均分账。
 
 1031§39.18/19执行：四次SDK终态-32004负控通过；生产矩阵16、Ext scope6全绿，最终Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确门232零skip，actual/gate0且src/私仓SHA守恒。旧错误开关带1skip记录作废不计完整门；Root策略/FAILED重臂及原生仍OPEN。详生产轨专项报告。
+
+
+### 39.20 SP-B3 legacy入口RED（1031执行前）
+
+分别stream=false/true经真实/query（不是A2A方法名）生成原等待、停原叶、再确认。固定sid父标识、原Core call/name/args、原shadow batch/member、原叶Task/permit/raw/无TTL逐项冻结；当前失败单结算、旧WAITING不改、健康body0、Root等待不得丢。原SDK Task可为不存在，缺源不得伪装0或新造Task。错误协议类型/空结果/缺Core/多结算与body健康缺失均拒绝；清理与真实exit记录独立。
+
+1031§39.20目标已实跑：两个ROOT_WAIT_LOST、actual3/sourceStable，typed failure/单结算/旧WAITING/原叶永久许可和健康body0均已核；原Root Task不存在如实记录。Python13 direct/discover同集合。B3整链仍RED，后续不能以本条代修复。

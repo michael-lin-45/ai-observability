@@ -47,6 +47,40 @@ def terminal_task_probe(port,sid,task,stream):
     return raw,frames
 
 
+def legacy_send(port,sid,text,stream):
+    import urllib.request,urllib.error
+    body={'conversation_id':sid,'messages':[{'role':'user','content':text}],'stream':stream}
+    req=urllib.request.Request(f'http://127.0.0.1:{port}/query',data=json.dumps(body).encode(),
+                               headers={'Content-Type':'application/json'})
+    try:
+        with urllib.request.urlopen(req,timeout=100) as response:
+            status=response.status;raw=response.read().decode('utf-8')
+    except urllib.error.HTTPError as failed:
+        status=failed.code;raw=failed.read().decode('utf-8')
+    frames=[json.loads(line[5:].strip()) for line in raw.splitlines()
+            if line.startswith('data:') and line[5:].strip()!='[DONE]'] if stream else json.loads(raw)
+    return status,raw,frames
+
+
+def legacy_failure(status,frames,sid,stream):
+    if not stream:
+        require(status==500 and type(frames) is dict and frames.get('type')=='error'
+                and frames.get('code')=='AGENT_EXECUTION_FAILED' and frames.get('conversation_id')==sid,
+                'LEGACY_SYNC_FAILURE')
+        return True
+    require(status==200 and type(frames) is list and bool(frames)
+            and all(type(frame) is dict for frame in frames),'LEGACY_STREAM_SHAPE')
+    errors=[frame for frame in frames if frame.get('type')=='error']
+    require(len(errors)==1 and not any(frame.get('type') in ('complete','COMPLETE') for frame in frames),
+            'LEGACY_STREAM_TERMINAL')
+    failure=errors[0].get('failure')
+    require(type(failure) is dict and failure.get('code')=='REMOTE_UNAVAILABLE'
+            and failure.get('isRetryable') is False and set(failure)<={'code','numericCode','isRetryable'}
+            and (failure.get('numericCode') is None or type(failure['numericCode']) is int),
+            'LEGACY_STREAM_FAILURE_DESCRIPTOR')
+    return True
+
+
 def retained_wait_contract(value):
     """Validate a pre-declared same-Task expectation; absent evidence is never a pass."""
     require(isinstance(value,dict),'REPORT_INVALID')
@@ -75,9 +109,9 @@ def retained_wait_contract(value):
             and member.get('state')=='INPUT_REQUIRED','ORIGINAL_MEMBER_NOT_REARMED')
     return True
 
-def run_case(args,stream,java_args):
-    label='stream' if stream else 'query';root=args.evidence/label;root.mkdir()
-    nodes=[];server=None;summary={'complete':False,'leg':label,'cleanup_errors':[]};primary=None
+def run_case(args,stream,java_args,legacy=False):
+    label=('legacy-' if legacy else '')+('stream' if stream else 'query');root=args.evidence/label;root.mkdir()
+    nodes=[];server=None;summary={'complete':False,'leg':label,'entry':'legacy' if legacy else 'a2a','cleanup_errors':[]};primary=None
     try:
         server=OwnedRedis(root,args.redis);root_port,leaf_port=free_port(),free_port()
         leaf=Node(root,'leaf',1,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
@@ -93,15 +127,25 @@ def run_case(args,stream,java_args):
                             'ACTUAL_RUNTIME_CLASS_MISMATCH')
                 require(len(ready.get('loadedClasses',{}))==3,'ACTUAL_RUNTIME_CLASSES_MISSING')
         sid='sp-restricted-'+label+'-'+uuid.uuid4().hex[:10];summary['sid']=sid
-        first=turn(root_port,sid,'向张三转账100元',evidence=root/'first-wire.json')
-        require(task_state(first)=='input-required','ORIGINAL_INPUT_NOT_WAITING');root_task=first['id']
+        if legacy:
+            initial_status,initial_raw,initial=legacy_send(root_port,sid,'向张三转账100元',False)
+            (root/'first-wire.json').write_text(initial_raw,encoding='utf-8')
+            require(initial_status==200 and type(initial) is dict and type(initial.get('result')) is dict
+                    and bool(initial['result'].get('_interrupt')),'ORIGINAL_LEGACY_INPUT_NOT_WAITING')
+            root_task=sid
+        else:
+            first=turn(root_port,sid,'向张三转账100元',evidence=root/'first-wire.json')
+            require(task_state(first)=='input-required','ORIGINAL_INPUT_NOT_WAITING');root_task=first['id']
         before=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+        if legacy:
+            require(before.get('task') is None,'LEGACY_UNEXPECTED_ROOT_SDK_TASK')
+            before.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
         require(before.get('corePending') is True,'ROOT_INITIAL_PENDING_MISSING')
         members=before['shadow']['metadata']['_remote_batch']['members'];require(len(members)==1,'ORIGINAL_MEMBER_COUNT')
         member=members[0];leaf_task=member['remoteTaskId'];leaf_before=await_pending(leaf_port,leaf_task)
         require(task_state(leaf_before['task'])=='input-required','LEAF_NOT_WAITING')
         identities={'rootTask':root_task,'leafTask':leaf_task,'batchId':before['shadow']['metadata']['_remote_batch']['batchId'],
-                    'toolCallId':member['toolCallId']}
+                    'toolCallId':member['toolCallId'],'parentKind':'LEGACY_SESSION' if legacy else 'SDK_TASK'}
         (root/'identities.json').write_text(json.dumps(identities),encoding='utf-8')
         keys=redis(server.port,'KEYS','bank:money-execution:v1:*');require(len(keys)==1,'ORIGINAL_PERMIT_MISSING')
         permit=redis(server.port,'GET',keys[0].decode());require(json.loads(permit)['state']=='PREPARED','ORIGINAL_PERMIT_NOT_PREPARED')
@@ -111,17 +155,26 @@ def run_case(args,stream,java_args):
         summary.update(before=before,member=member,leaf_before=leaf_before,permit_sha256=hashlib.sha256(permit).hexdigest())
         leaf.stop();nodes.remove(leaf)
         require(leaf.process.poll() is not None,'OWNED_LEAF_NOT_STOPPED')
-        raw,frames=send(root_port,sid,'确认',stream,root_task)
+        if legacy:
+            wire_status,raw,frames=legacy_send(root_port,sid,'确认',stream)
+            summary['wire_http_status']=wire_status;summary['legacy_wire']=frames
+            legacy_failure(wire_status,frames,sid,stream)
+        else:
+            raw,frames=send(root_port,sid,'确认',stream,root_task)
+            summary['wire_descriptors']=[failure_descriptor(task) for task in task_updates(frames)]
+            try:http_failure(frames,root_task,'REMOTE_UNAVAILABLE')
+            except AssertionError as invalid:
+                raise ContractFailure('ROOT_WIRE_VERDICT:'+str(invalid)) from invalid
         (root/'failure-wire.txt').write_text(raw,encoding='utf-8')
-        summary['wire_descriptors']=[failure_descriptor(task) for task in task_updates(frames)]
-        try:http_failure(frames,root_task,'REMOTE_UNAVAILABLE')
-        except AssertionError as invalid:
-            raise ContractFailure('ROOT_WIRE_VERDICT:'+str(invalid)) from invalid
         events=await_events(root/'root/outbox.db',sid,2)
         require(events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','FAILURE_SETTLEMENT_WRONG')
+        if legacy:
+            ops=events[1].get('safe_projection',{}).get('business_result',{}).get('operations')
+            require(type(ops) is list and len(ops)==1 and ops[0].get('result_code')=='REMOTE_UNAVAILABLE','LEGACY_FACT_FAILURE_CODE')
         after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+        if legacy:after.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
         # Rejected terminal-Task input is an SDK protocol negative control, not a bank retry.
-        if args.probe_terminal_task:
+        if args.probe_terminal_task and not legacy:
             probes=[]
             for protocol_stream in (False,True):
                 raw_probe,probe=terminal_task_probe(root_port,sid,root_task,protocol_stream)
@@ -218,6 +271,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for field in ('module','evidence','java','redis'):parser.add_argument('--'+field,type=Path,required=True)
     parser.add_argument('--leg',choices=('all','query','stream'),default='all')
+    parser.add_argument('--entry',choices=('a2a','legacy','all'),default='a2a')
     parser.add_argument('--probe-terminal-task',action='store_true')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
@@ -244,8 +298,10 @@ def main():
     report={'runtimeOverlay':bool(overlay),'complete':False,'scope':'Owned HTTP Root transport failure; no native/release sign-off','cases':{}}
     exit_code=1
     try:
-        for leg in (['query','stream'] if args.leg=='all' else [args.leg]):
-            report['cases'][leg]=run_case(args,leg=='stream',java_args)
+        for entry in (['a2a','legacy'] if args.entry=='all' else [args.entry]):
+            for leg in (['query','stream'] if args.leg=='all' else [args.leg]):
+                key=('legacy-' if entry=='legacy' else '')+leg
+                report['cases'][key]=run_case(args,leg=='stream',java_args,entry=='legacy')
         require(dependency_snapshot(inputs)==before,'SOURCE_OR_DEPENDENCY_DRIFT')
         require(dependency_snapshot([*inputs,compiled,compile_args,java_args])==baseline,'INPUT_OR_FRESH_OUTPUT_DRIFT')
         report['sourceStable']=True

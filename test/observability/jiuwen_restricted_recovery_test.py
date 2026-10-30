@@ -81,4 +81,16 @@ class TerminalTaskRefusalTest(unittest.TestCase):
                        [{'error':{'code':-32001}}],[{'error':{'code':-32004}},{'result':{'id':'new-task'}}]):
             with self.assertRaises(ContractFailure):terminal_task_refusal(frames)
 
+class LegacyFailureTest(unittest.TestCase):
+    def test_real_sync_and_stream_contracts(self):
+        from jiuwen_restricted_recovery import legacy_failure
+        self.assertTrue(legacy_failure(500,{'type':'error','code':'AGENT_EXECUTION_FAILED','conversation_id':'sid'},'sid',False))
+        self.assertTrue(legacy_failure(200,[{'type':'error','failure':{'code':'REMOTE_UNAVAILABLE','numericCode':None,'isRetryable':False}}],'sid',True))
+    def test_false_complete_empty_bad_identity_and_untyped_failures_refused(self):
+        from jiuwen_restricted_recovery import legacy_failure
+        for status,value,stream in [(200,{},False),(500,{'type':'error','code':'AGENT_EXECUTION_FAILED','conversation_id':'other'},False),
+                (200,[],True),(200,[{'type':'error'}],True),(200,[{'type':'error','failure':{'code':'REMOTE_UNAVAILABLE','isRetryable':False}}, {'type':'complete'}],True),
+                (200,[{'type':'error','failure':{'code':'REMOTE_UNAVAILABLE','isRetryable':0}}],True)]:
+            with self.assertRaises(ContractFailure):legacy_failure(status,value,'sid',stream)
+
 if __name__=='__main__':unittest.main()

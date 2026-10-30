@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**1031 SP原/query入口已补真实RED：无Root SDK Task（父标识sid），sync/stream停叶确认均正确单FAILED/REMOTE_UNAVAILABLE，但原Root Core等待和shadow仍丢，两个ROOT_WAIT_LOST、整批actual3/sourceStable、真实叶重启仍pending且body健康0。驱动支持--entry legacy/all，Python13通过；只读夹具变更无生产改动，未签。下一继续Root受信origin/FAILED receipt后CAS重臂，正式85/2/6/1保持。详79§11.30.20/测试§39.20和专项RED报告。**
+
 **1031 SP-B3机械保留组件已证：R20e0d7dc/S174b3c594 typed指令+请求marker隔离+原生Tool后再中断，生产query/stream正负矩阵16通过；一次复核2I已六测2失败→全绿。最终私仓Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确纵向开关232零skip，全部零失败且A1依赖守恒。Root策略/FAILED后CAS重臂仍未接线、SP整体OPEN，正式85/2/6/1不变。旧“222零skip”作废实含1skip，详专项报告与79§11.30.18/19。**
 
 **1031 SP-INGRESS-01私有源码/JAR已修：Runtime b398c799同请求外部准入能力识别本次WORKING，完整clean/install Spec89/Common84/App931零失败（skip0/2/4）；A1 clean222实含1skip（纵向开关误名，完整门无效待正确重跑）。真实query/stream均越过误拒到FAILED/REMOTE_UNAVAILABLE，但完整SP仍ROOT_WAIT_LOST、actual3，未签。共享私仓5202文件SHA不变，未切候选；正式85/2/6/1不动。下一B3保原等待/FAILED receipt后CAS重臂。详79§11.30.17、测试§39.17及专项报告。**
@@ -809,3 +811,8 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 
 **1031 SP-B3机械保留组件已证：R20e0d7dc/S174b3c594 typed指令+请求marker隔离+原生Tool后再中断，生产query/stream正负矩阵16通过；一次复核2I已六测2失败→全绿。最终私仓Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确纵向开关232零skip，全部零失败且A1依赖守恒。Root策略/FAILED后CAS重臂仍未接线、SP整体OPEN，正式85/2/6/1不变。旧“222零skip”作废实含1skip，详专项报告与79§11.30.18/19。**
 下一仍B3完整Root权威策略/原origin与当前输入双身份/FAILED本地receipt后CAS重臂；受限B已批准不再问A/B。其它R37完整遗留（C04/A/资金故障/RESP/EVT10源集合/Meter/目录及其余正式案/F）均继续有效，不缩为只剩SP。
+
+
+### 1031 SP手机实际/query合同目标
+
+**1031 SP原/query入口已补真实RED：无Root SDK Task（父标识sid），sync/stream停叶确认均正确单FAILED/REMOTE_UNAVAILABLE，但原Root Core等待和shadow仍丢，两个ROOT_WAIT_LOST、整批actual3/sourceStable、真实叶重启仍pending且body健康0。驱动支持--entry legacy/all，Python13通过；只读夹具变更无生产改动，未签。下一继续Root受信origin/FAILED receipt后CAS重臂，正式85/2/6/1保持。详79§11.30.20/测试§39.20和专项RED报告。**
