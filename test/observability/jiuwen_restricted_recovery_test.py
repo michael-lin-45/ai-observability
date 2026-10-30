@@ -138,3 +138,43 @@ class ActualRuntimeClassStampTest(unittest.TestCase):
             with self.assertRaises(ContractFailure):verify_runtime_classes(runtime,{'loadedClasses':dict(list(loaded.items())[:3])})
 
 if __name__=='__main__':unittest.main()
+
+class HeldRearmContractTest(unittest.TestCase):
+    sample=RetainedWaitContractTest.sample
+    def held_sample(self):
+        import hashlib
+        s=self.sample();s['before']['corePendingData']['interruptedTools'][0]['toolCall']['name']='a2a_delegate'
+        s['after']['corePendingData']['interruptedTools'][0]['toolCall']['name']='a2a_delegate'
+        state=dict(version='1',phase='REARMED',originDigest='a'*64,waitDigest='b'*64,batchId='batch',continuationId='continuation',attempt=1,
+                   owner='owner',executionId='execution',failure=dict(code='REMOTE_UNAVAILABLE',isRetryable=False),preparedObserved=True)
+        receipt=dict(event_id='c'*64,sequence=2,snapshot_digest='d'*64)
+        original=dict(anchor={'batchId':'batch'},rootArgumentDigest='e'*64)
+        s['frozenRecoveryOrigin']=original;s['member'].update(businessResultBinding={'signed':'original'},businessResultEnvelope={'mac':'original'},dispatchOperationId='dispatch')
+        s['after']['corePendingData']['interruptedTools'][0]['request']={'context':{'_interrupt_kind':'remote_failure_hold','executionId':'execution'}}
+        metadata=s['after']['shadow']['metadata'];batch=metadata['_remote_batch'];batch.update(recoveryOrigin=copy.deepcopy(original),recoveryWait={'digest':'b'*64})
+        batch['members']=[copy.deepcopy(s['member'])];batch['members'][0]['state']='INPUT_REQUIRED'
+        metadata.update(_restricted_recovery_hold=state,_root_input_settlement_receipt=receipt,
+                        _restricted_recovery_audit={'hold':{**state,'phase':'HELD','preparedObserved':False},'receipt':copy.deepcopy(receipt),
+                          'continuation':dict(state='COMPLETED',batchId='batch',continuationId='continuation',attempt=1,owner='owner',executionId='execution')})
+        s['events']=[{'event_type':'TURN_WAITING_USER'},dict(event_type='TURN_FAILED',status='FAILED',event_id='c'*64,sequence=2)]
+        return s
+    def test_actual_hold_and_failed_receipt(self):
+        from jiuwen_restricted_recovery import held_rearm_contract
+        self.assertTrue(held_rearm_contract(self.held_sample()))
+    def test_old_hold_or_missing_execution_is_not_current(self):
+        from jiuwen_restricted_recovery import held_rearm_contract
+        for context in ({'_interrupt_kind':'a2a_delegate'},{'_interrupt_kind':'remote_failure_hold'},
+                        {'_interrupt_kind':'remote_failure_hold','executionId':'old-execution'}):
+            s=self.held_sample();s['after']['corePendingData']['interruptedTools'][0]['request']['context']=context
+            with self.assertRaises(ContractFailure):held_rearm_contract(s)
+    def test_missing_audit_receipt_or_active_claim_is_not_rearmed(self):
+        from jiuwen_restricted_recovery import held_rearm_contract
+        for what in ('audit','receipt','claim','member','origin','continuation'):
+            s=self.held_sample();m=s['after']['shadow']['metadata']
+            if what=='audit':m.pop('_restricted_recovery_audit')
+            if what=='receipt':m['_root_input_settlement_receipt']['event_id']='wrong'
+            if what=='claim':m['_core_resume_claim']={'owner':'old'}
+            if what=='member':m['_remote_batch']['members'][0]['businessResultEnvelope']={'mac':'new'}
+            if what=='origin':m['_remote_batch']['recoveryOrigin']={'changed':True}
+            if what=='continuation':m['_restricted_recovery_audit']['continuation']['executionId']='old'
+            with self.assertRaises(ContractFailure):held_rearm_contract(s)

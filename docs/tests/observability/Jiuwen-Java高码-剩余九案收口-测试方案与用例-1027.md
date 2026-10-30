@@ -921,3 +921,25 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 
 
 1031 REFUSE01..04验证：公开query RED实际3/sourceStable，只有旧WAITING一条；确定性owner测试1F→绿，既有结算与Origin族57/0/0/0。最终Runtime95/84/963、A1262，零失败；拒绝四HTTPactual0/sourceStable，恰两事实（旧WAITING+本轮FAILED）、typed不可重试、原Core/影/许可不动且body0；运输四HTTPactual3/sourceStable，均ROOT_WAIT_LOST，另挂。原始和精选见拒绝结算专项报告，不签SP/SCT06。
+
+
+### 39.26 原Root非金融暂停与重臂（1031，全部待执行）
+
+- PAUSE01：未显式Host Root读源时default method返回null，observe单独PREPARED不自动构造暂停；旧lambda/关闭profile兼容。
+- PAUSE02：真实原Core冻结Root一致才返回精确sid/call/raw-args-SHA；资金已消费或SDK缺失时仍只可保现场，四源observe保持UNCERTAIN；读取不触碰SDK/money及任何持久状态。
+- PAUSE03：错scope/原call/原SHA、丢Root/无冻结Origin/跨域都不能产生Root暂停目标。
+- PAUSE04：真实生产协调器绑定原Ext/Core的query/stream保同一等待并当前FAILED/原descriptor/Tool ERROR；未知财务不重授、不用等待终态覆盖失败。
+- PAUSE05：有效FAILED receipt后单CAS重臂，缺receipt/错owner/换代不清claim；三崩溃窗、迟到callback和双owner均按39.16，恢复扫描零自动确认。
+- PAUSE06：SDK旧FAILED Task精确拒绝，新输入新Task桥接原lineage；legacy无Task，真实UI新输入确认/取消、原Trace/Replay及C04按全门签收。
+
+
+39.26施工细化：Bank真实Core读面43目标与Ext实际callback8目标已由RED到GREEN；执行身份缺失/旧id必须拒绝。协调器目标增加无receipt不重臂、缺真实Core证明或UNCERTAIN保claim、错execution不改影、COMPLETED envelope不得重臂。Mapper观察不得改变当前失败的context/capture；真实HTTP完整descriptor不能从retryable=false变true。后两项已有各自1F RED，修后18目标通过。正式整链仍待最终统一源/依赖的clean与四入口HTTP，早期全量和后修单测不可拼成整链绿。
+
+新增独立Python重臂oracle：18目标含旧execution、缺audit/receipt、活动claim、原签名/Origin替换、完成审计execution错位等负控。--inspect-recovery的四真实HTTP必须经过此oracle；旧FAILED SDKTask的query/stream精确拒绝同时核无新增事实及Root状态不变。该门只验失败保等待，不冒充后续用户输入已恢复执行。
+
+
+### 1031 原Root失败保等待主腿终验回写
+
+1031 SP失败保原Root主腿已证：Runtime db4da3c1 / Solution ec32d2308。最终clean Runtime96/84/970（skip0/2/4）、Ext685（4外部门skip）、A1265零skip，全部零失败且源/依赖守恒。运输四HTTP及删叶Task拒绝四HTTP均actual0/sourceStable，保同Root call/args、当前单FAILED、原签名/Origin、同execution持久hold与FAILED receipt审计一致；旧FAILED Task四协议负控精确拒绝。此前ROOT_WAIT_LOST在本四路径消除，但新输入桥接、三崩溃窗/双owner/旧callback及C04仍OPEN，正式85/2/6/1不变，未切原生候选。详79§11.30.26、测试39.26及原Root失败保等待报告。
+
+下一断点保持完整：默认关闭/请求槽清理隔离目标 → SDK新输入与legacy桥接 → 三崩溃窗/双owner/迟到callback → C04统一fresh/角色/原UI/精确Tool/Trace/Replay。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F均继续独立挂账。

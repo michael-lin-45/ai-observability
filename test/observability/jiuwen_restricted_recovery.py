@@ -110,6 +110,42 @@ def retained_wait_contract(value):
             and member.get('state')=='INPUT_REQUIRED','ORIGINAL_MEMBER_NOT_REARMED')
     return True
 
+def held_rearm_contract(value):
+    """Owner/execution/FAILED receipt proof, beyond preservation of a call alone."""
+    retained_wait_contract(value)
+    metadata=value['after']['shadow'].get('metadata',{});batch=metadata.get('_remote_batch',{})
+    hold=metadata.get('_restricted_recovery_hold');audit=metadata.get('_restricted_recovery_audit')
+    require(type(hold) is dict and hold.get('version')=='1' and hold.get('phase')=='REARMED'
+            and hold.get('preparedObserved') is True,'ROOT_NOT_REARMED')
+    require(type(audit) is dict and type(audit.get('hold')) is dict and type(audit.get('continuation')) is dict,
+            'ROOT_REARM_AUDIT_MISSING')
+    require('_core_resume_claim' not in metadata and '_core_resume_continuation' not in metadata,'ROOT_ACTIVE_CLAIM_REMAINED')
+    context=value['after']['corePendingData']['interruptedTools'][0].get('request',{}).get('context',{})
+    require(type(context) is dict and context.get('_interrupt_kind')=='remote_failure_hold'
+            and type(hold.get('executionId')) is str and bool(hold['executionId'])
+            and context.get('executionId')==hold['executionId'],'ROOT_HOLD_EXECUTION_MISMATCH')
+    previous=audit['hold'];completed=audit['continuation']
+    require(previous.get('phase')=='HELD' and previous.get('preparedObserved') is False
+            and completed.get('state')=='COMPLETED','ROOT_AUDIT_NOT_COMPLETED')
+    for field in ('batchId','continuationId','attempt','owner','executionId'):
+        require(hold.get(field) is not None and hold[field]==previous.get(field)==completed.get(field),'ROOT_AUDIT_OWNER_MISMATCH')
+    require(previous.get('originDigest')==hold.get('originDigest') and previous.get('waitDigest')==hold.get('waitDigest')
+            and batch.get('recoveryWait',{}).get('digest')==hold.get('waitDigest'),'ROOT_WAIT_DIGEST_CHANGED')
+    require(value.get('frozenRecoveryOrigin') is not None
+            and value['frozenRecoveryOrigin']==batch.get('recoveryOrigin'),'ROOT_FROZEN_ORIGIN_CHANGED')
+    for field in ('businessResultBinding','businessResultEnvelope','dispatchOperationId'):
+        require(value['member'].get(field) is not None and value['member'][field]==batch['members'][0].get(field),'ORIGINAL_SIGNED_WAIT_CHANGED')
+    receipt=metadata.get('_root_input_settlement_receipt');events=value.get('events')
+    require(type(receipt) is dict and receipt==audit.get('receipt') and type(events) is list and len(events)==2,
+            'ROOT_FAILED_RECEIPT_MISSING')
+    failed=events[1]
+    require(failed.get('event_type')=='TURN_FAILED' and failed.get('status')=='FAILED'
+            and receipt.get('event_id')==failed.get('event_id') and type(receipt.get('sequence')) is int
+            and receipt['sequence']>=1 and receipt['sequence']==failed.get('sequence')
+            and type(receipt.get('snapshot_digest')) is str and len(receipt['snapshot_digest'])==64,'ROOT_FAILED_RECEIPT_INVALID')
+    return True
+
+
 def refused_input_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,permit,waiting,before,leaf_before,stream,legacy,summary):
     require(redis(server.port,'DEL','a2a:task:'+leaf_task)==1,'FIXTURE_LEAF_TASK_DELETE_FAILED')
     require(redis(server.port,'GET','a2a:task:'+leaf_task) is None,'FIXTURE_LEAF_TASK_STILL_EXISTS')
@@ -261,9 +297,8 @@ def run_case(args,stream,java_args,legacy=False):
             (root/'failure-wire.txt').write_text(raw,encoding='utf-8')
             events=await_events(root/'root/outbox.db',sid,2)
             require(events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','FAILURE_SETTLEMENT_WRONG')
-            if legacy:
-                ops=events[1].get('safe_projection',{}).get('business_result',{}).get('operations')
-                require(type(ops) is list and len(ops)==1 and ops[0].get('result_code')=='REMOTE_UNAVAILABLE','LEGACY_FACT_FAILURE_CODE')
+            ops=events[1].get('safe_projection',{}).get('business_result',{}).get('operations')
+            require(type(ops) is list and len(ops)==1 and ops[0].get('result_code')=='REMOTE_UNAVAILABLE','CURRENT_FACT_FAILURE_CODE')
             after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
             if legacy or args.observe_origin:after.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
             if args.observe_origin:require(after.get('rootOriginalWait')==before.get('rootOriginalWait'),'ROOT_OWNER_OVERWRITTEN_ON_RESUME')
@@ -282,7 +317,9 @@ def run_case(args,stream,java_args,legacy=False):
                     (root/('terminal-task-'+('stream' if protocol_stream else 'query')+'.txt')).write_text(raw_probe,encoding='utf-8')
                     probes.append({'stream':protocol_stream,'frames':probe})
                     require(outbox(root/'root/outbox.db',sid)==events,'SDK_REJECT_CREATED_SETTLEMENT')
-                    require(request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')==after,'SDK_REJECT_CHANGED_ROOT')
+                    probe_state=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+                    if args.observe_origin:probe_state.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+                    require(probe_state==after,'SDK_REJECT_CHANGED_ROOT')
                 summary['terminal_task_refusals']=probes
             # Read the durable original SDK leaf Task directly; no restart/extra bank input is sent.
             from jiuwen_money_http import redis as redis_read
@@ -304,6 +341,7 @@ def run_case(args,stream,java_args,legacy=False):
                         and row.get('pid')==summary['leaf_restored_ready']['pid'] for row in body),'RESTORED_COUNTER_SOURCE_MISSING')
             require(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in body),'BODY_ENTERED_ON_FAILURE')
             retained_wait_contract(summary)
+            if args.inspect_recovery:held_rearm_contract(summary)
         summary['complete']=True
     except BaseException as failure:
         primary=failure;summary['failure_type']=type(failure).__name__

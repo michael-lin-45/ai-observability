@@ -843,3 +843,15 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 1031 SP派发前拒绝结算已修（Runtime 1fa10d5c）：真实HTTP删除原叶Task的RED仅剩旧WAITING一条，修为unclaimed shadow须匹配本轮producer/session/turn；拒绝typed REMOTE_RECOVERY_UNCERTAIN且不可自动重试。目标57、完整Runtime95/84/963（skip0/2/4）、A1 clean262零skip均零失败。拒绝四入口actual0，原shadow/Root/叶等待及许可不变、body0、本轮恰一FAILED；停叶运输四入口仍ROOT_WAIT_LOST/actual3，未混签。共享私仓5202文件SHA不变，正式85/2/6/1不动，未切候选。下一Root typed hold/FAILED receipt-CAS/新输入桥接。
 
 后续完整清单继续：Root非金融原等待保留/UNCERTAIN现场，FAILED耐久receipt单CAS重臂、三崩溃窗/双owner/旧callback、SDK新输入与legacy；C04统一fresh/角色/原UI/Tool/Trace/Replay；A备份及原worker重排/原两500；BODY健康/身份/THREW/清理；MF资金存储和崩溃真实门；RESP同turn分层对账；EVT10 SDK源集合/EVT12 Meter；G-M01新目录、SCT05真实拒办源具体提案及审批；SCT14、FE11、CAR11、F。
+
+
+### 1031 SP当前Root暂停/FAILED重臂施工进展
+
+依79§11.30.26/测试39.26，原Root非金融只读观察与执行id绑定已目标GREEN；协调器接线本轮同时修复真实HTTP descriptor retryable回归及Mapper观察污染当前capture/context。最终统一clean与四入口持久hold/receipt/audit/origin oracle尚在执行，不能提前写SP PASS。SDK新输入与legacy桥接、三崩溃窗/双owner/迟到callback、新候选C04保持后续门；正式94不改。原全量遗留清单继续全部有效，不因本条更新删减。
+
+
+### 1031 原Root失败保等待主腿终验回写
+
+1031 SP失败保原Root主腿已证：Runtime db4da3c1 / Solution ec32d2308。最终clean Runtime96/84/970（skip0/2/4）、Ext685（4外部门skip）、A1265零skip，全部零失败且源/依赖守恒。运输四HTTP及删叶Task拒绝四HTTP均actual0/sourceStable，保同Root call/args、当前单FAILED、原签名/Origin、同execution持久hold与FAILED receipt审计一致；旧FAILED Task四协议负控精确拒绝。此前ROOT_WAIT_LOST在本四路径消除，但新输入桥接、三崩溃窗/双owner/旧callback及C04仍OPEN，正式85/2/6/1不变，未切原生候选。详79§11.30.26、测试39.26及原Root失败保等待报告。
+
+下一断点保持完整：默认关闭/请求槽清理隔离目标 → SDK新输入与legacy桥接 → 三崩溃窗/双owner/迟到callback → C04统一fresh/角色/原UI/精确Tool/Trace/Replay。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F均继续独立挂账。
