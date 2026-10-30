@@ -1,0 +1,74 @@
+import copy
+import unittest
+from jiuwen_restricted_recovery import retained_wait_contract, ContractFailure
+
+class RetainedWaitContractTest(unittest.TestCase):
+    def sample(self):
+        call={'id':'root-call','name':'intent_match','arguments':'{}'}
+        state={'corePending':True,'corePendingData':{'interruptedTools':[{'toolCall':call}]}}
+        member={'toolCallId':'root-call','remoteTaskId':'leaf-task','state':'INPUT_REQUIRED'}
+        after=copy.deepcopy(state);after['shadow']={'metadata':{'_remote_batch':{'members':[member]}}}
+        leaf={'corePending':True,'task':{'id':'leaf-task'}}
+        return {key:copy.deepcopy(value) for key,value in dict(before=state,after=after,member=member,leaf_before=leaf,leaf_after=leaf).items()}
+    def test_original_retained_shape(self):self.assertTrue(retained_wait_contract(self.sample()))
+    def test_missing_or_nonbool_core_never_passes(self):
+        for value in (None,False,1,'true'):
+            s=self.sample();s['after']['corePending']=value
+            with self.assertRaises(ContractFailure):retained_wait_contract(s)
+    def test_empty_or_malformed_evidence_never_passes(self):
+        for value in ({},None,[],{'before':{}},{'after':{}}):
+            with self.assertRaises(ContractFailure):retained_wait_contract(value)
+    def test_changed_call_or_arguments_never_passes(self):
+        for field in ('id','arguments','name'):
+            s=self.sample();s['after']['corePendingData']['interruptedTools'][0]['toolCall'][field]='changed'
+            with self.assertRaises(ContractFailure):retained_wait_contract(s)
+    def test_missing_shadow_or_changed_original_leaf_rejected(self):
+        for what in ('shadow','leaf','member'):
+            s=self.sample()
+            if what=='shadow':s['after']['shadow']=None
+            if what=='leaf':s['leaf_after']['task']['id']='changed'
+            if what=='member':s['after']['shadow']['metadata']['_remote_batch']['members'][0]['remoteTaskId']='changed'
+            with self.assertRaises(ContractFailure):retained_wait_contract(s)
+    def test_completed_member_cannot_masquerade_as_wait(self):
+        s=self.sample();s['after']['shadow']['metadata']['_remote_batch']['members'][0]['state']='COMPLETED'
+        with self.assertRaises(ContractFailure):retained_wait_contract(s)
+
+class RuntimeOverlayGateTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.base=Path(self.temp.name);self.runtime=self.base/'runtime';self.runtime.mkdir()
+        source=self.runtime/'Example.java';source.write_text('class Example {}')
+        import hashlib,json
+        files={str(source.relative_to(self.runtime)):hashlib.sha256(source.read_bytes()).hexdigest()}
+        self.evidence=self.base/'run';self.evidence.mkdir();self.summary=self.evidence/'summary.json'
+        self.value={'sourceRoot':str(self.runtime),'exit':0,'sourceStable':True,'sourceBefore':files,'sourceAfter':files,
+                    'command':['mvn','-o','-pl','service/agent-service-app','-am','clean','test']}
+        self.save()
+    def save(self):
+        import json
+        self.summary.write_text(json.dumps(self.value))
+    def test_no_report_build_is_rejected(self):
+        from jiuwen_restricted_recovery import runtime_overlay
+        import json
+        (self.evidence/'report-map.json').write_text('{}')
+        with self.assertRaises(ContractFailure):runtime_overlay(self.runtime,self.summary)
+    def test_targeted_skip_and_undeclared_test_filter_are_rejected(self):
+        from jiuwen_restricted_recovery import runtime_overlay
+        for flag in ('-Dtest=OnlyOne','-DskipTests=false','-Dsurefire.excludes=OtherTest','-Pshort'):
+            self.value['command'].insert(-2,flag);self.save()
+            with self.assertRaises(ContractFailure):runtime_overlay(self.runtime,self.summary)
+            self.value['command'].remove(flag)
+    def test_false_bool_exit_or_source_drift_are_rejected(self):
+        from jiuwen_restricted_recovery import runtime_overlay
+        for change in ('exit','source','stable'):
+            saved=copy.deepcopy(self.value)
+            if change=='exit':self.value['exit']=False
+            if change=='source':self.value['sourceAfter']={}
+            if change=='stable':self.value['sourceStable']='true'
+            self.save()
+            with self.assertRaises(ContractFailure):runtime_overlay(self.runtime,self.summary)
+            self.value=saved
+
+if __name__=='__main__':unittest.main()

@@ -808,3 +808,10 @@ B2收官：API/行为/空InterruptRequest三轮目标RED后修；独立SQLite/�
 | B3-16 | 固定新候选成功反向/模型故障/Trace/Replay/原UI | Tool成功不污染、真实模型故障FAILED；身份/源/制品/进程同一候选，逐门准出 |
 
 以上矩阵以79§11.30.16为施工合同；B0/B1/B2的222全量结果不是本矩阵通过记录。下一先B3-02/03/04目标RED，再实现SPI/Runtime/Ext组合，不请求重复B策略审批。
+
+
+## 39.17 SP-INGRESS-01已受理INPUT_REQUIRED→WORKING门（待实施）
+
+I01 服务端能力槽API；I02 JSON伪造/序列化/toString/equals排除；I03 原Task INPUT_REQUIRED在executor已受理后建立能力、转WORKING仍能prefetch与resume；I04 WORKING前无原等待不发能力；I05 错task/context、跨请求搬运、metadata伪造均拒绝；I06 parent终态/丢失/换context即使有能力仍拒绝；I07 既有receipt等待/换generation/CAS全族保持；I08 实际Root HTTP query/stream应越过STALE并到真实停叶REMOTE_UNAVAILABLE，SP Core原等待缺口仍作为下一独立RED，不能提前签恢复。结束finally应清本请求能力。详79§11.30.17。
+
+1031实测：Runtime Spec89/Common84/App931零失败（skip0/2/4），A1 clean222零skip，Python9；SP-INGRESS各门已证。真实新JAR query/stream均完整合同RED ROOT_WAIT_LOST，actual3且sourceStable，失败事实单结算、旧WAITING保留、原叶/许可未变。SP-B3十六门继续OPEN，未签任何正式案。详入口竞态专项报告。

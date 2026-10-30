@@ -1,0 +1,222 @@
+"""SP-B3 real Root→leaf transport-failure contract. RED until production retention is wired.
+
+Owned JVMs/Redis/SQLite and original bank rails only. Not immutable candidate/UI acceptance.
+Exit 3 is a proved contract failure; infrastructure/drift/cleanup failures are exit 1.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import uuid
+import xml.etree.ElementTree as ET
+from jiuwen_confirmation_joint_recovery import Node, free_port, request, turn, outbox, task_state
+from jiuwen_money_http import OwnedRedis, redis, send, http_failure, await_pending, await_events, task_updates, failure_descriptor
+from jiuwen_shadow_first_create import dependency_snapshot, normalize_classpath, argfile, run_process
+
+class ContractFailure(AssertionError): pass
+
+def require(value,code):
+    if not value: raise ContractFailure(code)
+
+def retained_wait_contract(value):
+    """Validate a pre-declared same-Task expectation; absent evidence is never a pass."""
+    require(isinstance(value,dict),'REPORT_INVALID')
+    before=value.get('before');after=value.get('after');leaf=value.get('leaf_after')
+    require(isinstance(before,dict) and before.get('corePending') is True
+            and isinstance(before.get('corePendingData'),dict),'ORIGINAL_WAIT_MISSING')
+    require(isinstance(after,dict) and 'corePending' in after,'ROOT_STATE_MISSING')
+    require(after['corePending'] is True,'ROOT_WAIT_LOST')
+    require(isinstance(after.get('corePendingData'),dict),'CORE_WAIT_SHAPE')
+    old=before['corePendingData'].get('interruptedTools');new=after['corePendingData'].get('interruptedTools')
+    require(isinstance(old,list) and isinstance(new,list) and len(old)==len(new)==1,'CORE_WAIT_SHAPE')
+    require(isinstance(old[0],dict) and isinstance(new[0],dict) and isinstance(old[0].get('toolCall'),dict)
+            and all(type(old[0]['toolCall'].get(key)) is str and bool(old[0]['toolCall'][key].strip())
+                    for key in ('id','name','arguments'))
+            and old[0]['toolCall']==new[0].get('toolCall'),'ORIGINAL_ROOT_CALL_CHANGED')
+    require(isinstance(leaf,dict) and leaf.get('corePending') is True and leaf.get('task')==value.get('leaf_before',{}).get('task'),
+            'LEAF_WAIT_CHANGED')
+    shadow=after.get('shadow');original=value.get('member')
+    require(isinstance(shadow,dict) and isinstance(original,dict),'RETRY_SHADOW_MISSING')
+    members=shadow.get('metadata',{}).get('_remote_batch',{}).get('members')
+    require(isinstance(members,list) and len(members)==1,'RETRY_MEMBER_MISSING')
+    member=members[0]
+    require(isinstance(member,dict),'RETRY_MEMBER_MISSING')
+    require(member.get('remoteTaskId')==original.get('remoteTaskId') and bool(member.get('remoteTaskId'))
+            and member.get('toolCallId')==original.get('toolCallId') and bool(member.get('toolCallId'))
+            and member.get('state')=='INPUT_REQUIRED','ORIGINAL_MEMBER_NOT_REARMED')
+    return True
+
+def run_case(args,stream,java_args):
+    label='stream' if stream else 'query';root=args.evidence/label;root.mkdir()
+    nodes=[];server=None;summary={'complete':False,'leg':label,'cleanup_errors':[]};primary=None
+    try:
+        server=OwnedRedis(root,args.redis);root_port,leaf_port=free_port(),free_port()
+        leaf=Node(root,'leaf',1,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
+        nodes.append(leaf);summary['leaf_ready']=leaf.await_ready()
+        node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java)
+        nodes.append(node);summary['root_ready']=node.await_ready()
+        if args.runtime_worktree:
+            for ready in (summary['root_ready'],summary['leaf_ready']):
+                for name,stamp in ready.get('loadedClasses',{}).items():
+                    module='service/agent-service-spec' if name.endswith('.ServeRequest') else 'service/agent-service-app'
+                    actual=args.runtime_worktree/module/'target/classes'/Path(*name.split('.')).with_suffix('.class')
+                    require(actual.is_file() and stamp.get('sha256')==hashlib.sha256(actual.read_bytes()).hexdigest(),
+                            'ACTUAL_RUNTIME_CLASS_MISMATCH')
+                require(len(ready.get('loadedClasses',{}))==3,'ACTUAL_RUNTIME_CLASSES_MISSING')
+        sid='sp-restricted-'+label+'-'+uuid.uuid4().hex[:10];summary['sid']=sid
+        first=turn(root_port,sid,'向张三转账100元',evidence=root/'first-wire.json')
+        require(task_state(first)=='input-required','ORIGINAL_INPUT_NOT_WAITING');root_task=first['id']
+        before=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+        require(before.get('corePending') is True,'ROOT_INITIAL_PENDING_MISSING')
+        members=before['shadow']['metadata']['_remote_batch']['members'];require(len(members)==1,'ORIGINAL_MEMBER_COUNT')
+        member=members[0];leaf_task=member['remoteTaskId'];leaf_before=await_pending(leaf_port,leaf_task)
+        require(task_state(leaf_before['task'])=='input-required','LEAF_NOT_WAITING')
+        identities={'rootTask':root_task,'leafTask':leaf_task,'batchId':before['shadow']['metadata']['_remote_batch']['batchId'],
+                    'toolCallId':member['toolCallId']}
+        (root/'identities.json').write_text(json.dumps(identities),encoding='utf-8')
+        keys=redis(server.port,'KEYS','bank:money-execution:v1:*');require(len(keys)==1,'ORIGINAL_PERMIT_MISSING')
+        permit=redis(server.port,'GET',keys[0].decode());require(json.loads(permit)['state']=='PREPARED','ORIGINAL_PERMIT_NOT_PREPARED')
+        require(redis(server.port,'TTL',keys[0].decode())==-1,'ORIGINAL_PERMIT_TTL')
+        waiting=await_events(root/'root/outbox.db',sid,1)
+        require(waiting[0]['event_type']=='TURN_WAITING_USER','ORIGINAL_WAITING_EVENT_MISSING')
+        summary.update(before=before,member=member,leaf_before=leaf_before,permit_sha256=hashlib.sha256(permit).hexdigest())
+        leaf.stop();nodes.remove(leaf)
+        require(leaf.process.poll() is not None,'OWNED_LEAF_NOT_STOPPED')
+        raw,frames=send(root_port,sid,'确认',stream,root_task)
+        (root/'failure-wire.txt').write_text(raw,encoding='utf-8')
+        summary['wire_descriptors']=[failure_descriptor(task) for task in task_updates(frames)]
+        try:http_failure(frames,root_task,'REMOTE_UNAVAILABLE')
+        except AssertionError as invalid:
+            raise ContractFailure('ROOT_WIRE_VERDICT:'+str(invalid)) from invalid
+        events=await_events(root/'root/outbox.db',sid,2)
+        require(events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','FAILURE_SETTLEMENT_WRONG')
+        after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+        # Read the durable original SDK leaf Task directly; no restart/extra bank input is sent.
+        from jiuwen_money_http import redis as redis_read
+        leaf_raw=redis_read(server.port,'GET','a2a:task:'+leaf_task)
+        require(leaf_raw is not None,'ORIGINAL_LEAF_TASK_LOST')
+        require(redis(server.port,'GET',keys[0].decode())==permit,'PERMIT_CHANGED_ON_TRANSPORT_FAILURE')
+        require(redis(server.port,'TTL',keys[0].decode())==-1,'PERMIT_TTL_CHANGED')
+        summary.update(after=after,events=events,wire_terminal='FAILED/REMOTE_UNAVAILABLE',
+                       leaf_task_sha256=hashlib.sha256(leaf_raw).hexdigest())
+        # The leaf process is stopped; its saved state is read from the persisted Task and
+        # checkpoint by the controlled restart below, never inferred from a port being open.
+        restarted=Node(root,'leaf',2,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
+        nodes.append(restarted);summary['leaf_restored_ready']=restarted.await_ready()
+        summary['leaf_after']=request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}')
+        body=[json.loads(line) for line in (root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
+        require(any(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf'
+                    and row.get('pid')==summary['leaf_ready']['pid'] for row in body),'ORIGINAL_COUNTER_SOURCE_MISSING')
+        require(any(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf'
+                    and row.get('pid')==summary['leaf_restored_ready']['pid'] for row in body),'RESTORED_COUNTER_SOURCE_MISSING')
+        require(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in body),'BODY_ENTERED_ON_FAILURE')
+        retained_wait_contract(summary)
+        summary['complete']=True
+    except BaseException as failure:
+        primary=failure;summary['failure_type']=type(failure).__name__
+        summary['failure_code']=str(failure) if isinstance(failure,ContractFailure) else 'INFRASTRUCTURE_FAILURE'
+    finally:
+        for child in reversed(nodes):
+            try:child.stop()
+            except BaseException as cleanup:summary['cleanup_errors'].append(type(cleanup).__name__)
+        if server is not None:
+            try:server.close(root)
+            except BaseException as cleanup:summary['cleanup_errors'].append(type(cleanup).__name__)
+        if summary['cleanup_errors']:summary['complete']=False
+        summary['actual_exits']=[json.loads(p.read_text(encoding='utf-8')) for p in sorted(root.glob('*.exit.json'))]
+        (root/'summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
+    if summary['cleanup_errors']:raise RuntimeError('OWNED_CLEANUP_FAILED') from primary
+    if primary and not isinstance(primary,ContractFailure):raise primary
+    return summary
+
+def runtime_overlay(runtime,summary_path):
+    runtime=runtime.resolve();evidence=json.loads(summary_path.read_text(encoding='utf-8'))
+    require(type(evidence.get('exit')) is int and evidence['exit']==0 and evidence.get('sourceStable') is True,
+            'RUNTIME_BUILD_NOT_VERIFIED')
+    require(Path(evidence.get('sourceRoot','')).resolve()==runtime,'RUNTIME_BUILD_SOURCE_MISMATCH')
+    command=evidence.get('command');require(isinstance(command,list) and 'clean' in command
+            and any(goal in command for goal in ('test','install')),'RUNTIME_NOT_FRESH')
+    require(not any(word.startswith(('-Dtest=','-DskipTests','-Dmaven.test.skip')) for word in command),'RUNTIME_TARGETED_OR_SKIPPED')
+    require(all(not word.startswith('-D') or word.startswith(('-Dmaven.repo.local=','-Dfeat037.redis.executable='))
+            for word in command) and not any(word.startswith(('-P','--settings','-s')) for word in command),
+            'RUNTIME_UNDECLARED_BUILD_OPTION')
+    source={str(p.relative_to(runtime)):hashlib.sha256(p.read_bytes()).hexdigest() for p in runtime.rglob('*')
+            if p.is_file() and p.name!='.flattened-pom.xml' and 'target' not in p.parts and '.git' not in p.parts
+            and p.suffix in ('.java','.xml','.yml','.yaml','.properties')}
+    require(bool(source) and source==evidence.get('sourceBefore')==evidence.get('sourceAfter'),'RUNTIME_SOURCE_DRIFT')
+    mapping_path=summary_path.parent/'report-map.json'
+    mapping=json.loads(mapping_path.read_text(encoding='utf-8'))
+    require(type(mapping) is dict and bool(mapping),'RUNTIME_REPORTS_MISSING')
+    actual=set();modules=set();required={'com.openjiuwen.service.spec.dto.ServeRequestExternalTaskAdmissionSlotTest',
+            'com.openjiuwen.service.app.controller.a2a.A2AExternalTaskInputAdmissionTest',
+            'com.openjiuwen.service.app.orchestrator.RootSettlementReceiptWaitTest',
+            'com.openjiuwen.service.app.controller.a2a.A2AAgentExecutorTest'}
+    for archive,relative in mapping.items():
+        report=Path(archive).resolve();original=(runtime/relative).resolve()
+        require(report.is_relative_to(summary_path.parent.resolve()) and original.is_relative_to(runtime),'RUNTIME_REPORT_PATH')
+        require(report.is_file() and original.is_file() and report.read_bytes()==original.read_bytes(),'RUNTIME_REPORT_DRIFT')
+        require(str(original) not in actual,'RUNTIME_DUPLICATE_REPORT');actual.add(str(original))
+        suite=ET.parse(report).getroot();cases=suite.findall('testcase')
+        counts={'tests':len(cases),'failures':sum(c.find('failure') is not None for c in cases),
+                'errors':sum(c.find('error') is not None for c in cases),'skipped':sum(c.find('skipped') is not None for c in cases)}
+        require(suite.tag=='testsuite' and all(suite.get(k)==str(v) for k,v in counts.items()),'RUNTIME_REPORT_COUNTER')
+        require(counts['failures']==counts['errors']==0,'RUNTIME_REPORT_FAILURE')
+        if counts['tests']>counts['skipped']:modules.add(str(original.parent.parent.parent.relative_to(runtime)).replace(chr(92),'/'))
+        if suite.get('name') in required:
+            require(counts['tests']>0 and counts['skipped']==0,'RUNTIME_REQUIRED_GATE_SKIPPED');required.remove(suite.get('name'))
+    on_disk={str(p.resolve()) for p in runtime.rglob('TEST-*.xml') if p.parent.name=='surefire-reports'}
+    require(on_disk==actual and not required,'RUNTIME_REPORT_SET_INCOMPLETE')
+    require({'service/agent-service-spec','service/agent-service-app',
+            'service/agent-service-adapters/agent-service-adapters-common'}<=modules,'RUNTIME_MODULE_EXECUTION_MISSING')
+    classes=[runtime/'service/agent-service-spec/target/classes',
+             runtime/'service/agent-service-adapters/agent-service-adapters-common/target/classes',
+             runtime/'service/agent-service-app/target/classes']
+    require(all(p.is_dir() for p in classes),'RUNTIME_CLASSES_MISSING')
+    require((classes[0]/'com/openjiuwen/service/spec/spi/ExternalTaskInputAdmission.class').is_file(),'RUNTIME_ADMISSION_CLASS_MISSING')
+    return classes
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    for field in ('module','evidence','java','redis'):parser.add_argument('--'+field,type=Path,required=True)
+    parser.add_argument('--leg',choices=('all','query','stream'),default='all')
+    parser.add_argument('--runtime-worktree',type=Path)
+    parser.add_argument('--runtime-build-summary',type=Path)
+    args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
+    args.evidence.mkdir(parents=True,exist_ok=False)
+    suite=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
+    props={item.get('name'):item.get('value') for item in suite.find('properties')}
+    cp=normalize_classpath(props.get('surefire.test.class.path') or props.get('java.class.path') or '',args.module)
+    require(bool(args.runtime_worktree)==bool(args.runtime_build_summary),'RUNTIME_OVERLAY_PAIR_REQUIRED')
+    overlay=runtime_overlay(args.runtime_worktree,args.runtime_build_summary) if args.runtime_worktree else []
+    cp=[*overlay,*[p for p in cp if p not in overlay]]
+    inputs=[*cp,args.module/'src',args.module/'pom.xml',Path(__file__).parent/'jiuwen_confirmation_joint_recovery.py',
+            Path(__file__).parent/'jiuwen_money_http.py',Path(__file__).parent/'jiuwen_shadow_first_create.py',Path(__file__)]
+    if args.runtime_worktree:inputs.extend([args.runtime_worktree,args.runtime_build_summary])
+    before=dependency_snapshot(inputs)
+    compiled=args.evidence/'fixture-classes';compiled.mkdir()
+    compile_args=args.evidence/'javac.args'
+    argfile(compile_args,['-parameters','-encoding','UTF-8','-cp',os.pathsep.join(map(str,cp)),'-d',str(compiled),
+            str(args.module/'src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java')])
+    compile_exit=run_process([str(args.java.with_name('javac.exe')),'@'+str(compile_args)],args.evidence/'javac.log')
+    require(compile_exit['actual_exit']==0,'FRESH_FIXTURE_COMPILE_FAILED')
+    java_args=args.evidence/'java.args';argfile(java_args,['-cp',os.pathsep.join(map(str,[compiled,*cp]))])
+    baseline=dependency_snapshot([*inputs,compiled,compile_args,java_args])
+    report={'runtimeOverlay':bool(overlay),'complete':False,'scope':'Owned HTTP Root transport failure; no native/release sign-off','cases':{}}
+    exit_code=1
+    try:
+        for leg in (['query','stream'] if args.leg=='all' else [args.leg]):
+            report['cases'][leg]=run_case(args,leg=='stream',java_args)
+        require(dependency_snapshot(inputs)==before,'SOURCE_OR_DEPENDENCY_DRIFT')
+        require(dependency_snapshot([*inputs,compiled,compile_args,java_args])==baseline,'INPUT_OR_FRESH_OUTPUT_DRIFT')
+        report['sourceStable']=True
+        report['complete']=all(case['complete'] for case in report['cases'].values())
+        exit_code=0 if report['complete'] else 3
+    finally:
+        report['actual_exit']=exit_code;report['input_sha256']=baseline
+        (args.evidence/'summary.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    return exit_code
+
+if __name__=='__main__':raise SystemExit(main())
