@@ -899,3 +899,14 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 
 
 1031 O05终验：11目标通过，真实Gson语义RED1E→绿；最终Runtime95/84/954零失败、skip0/2/4；A1258/0/0/0；Python15/0。四HTTP冻Origin及原失败码准确、但ROOT_WAIT_LOST且actual3，不签完整SP。原件recovery-origin-real-http的四失败码回归保留；修后新件recovery-origin-wire-final-real-http不覆盖它。详原shadow冻结报告。
+
+
+### 39.24 原叶SDK实时只读门（1031，目标先行）
+
+- TASK01：真实原Core+真实PREPARED存活，删除原SDK Task后策略必须UNCERTAIN，money零读；旧三参数构造无Task源不能授权。
+- TASK02：同域真实Task的INPUT_REQUIRED为WAITING，WORKING和全部终态/缺失均UNCERTAIN；错id/sid/system/role/tool也不得放行。
+- TASK03：直接Redis GET视图不取WriteThrottling缓存；实际raw、键集合、TTL不被读取改变；GET异常canary不出现在观察或policy中。
+- TASK04：正确的四参数bank policy与真实HTTP显式固定同域；完整目标和全量、四入口均绑定本批统一源码集。C04、MF/JR原生、FAILED receipt-CAS和新输入桥接仍待完成。
+
+
+1031 SEED/TASK终验：种子原API缺失RED后，协调器10测3F→绿；raw整数约束5测1F→绿，最终组合19/0/0/0。缺SDK Task stable-red为1/1F，源码及依赖守恒；修后真实Redis目标31/0/0/0。统一最终Runtime95/84/962（skip0/2/4）、A1262/0/0/0、四HTTP原Origin+失败码正确但ROOT_WAIT_LOST、实际3，清理无异常，SP不签。原件和精确源码摘要见《R37SP原等待种子与叶Task实时检查报告》。

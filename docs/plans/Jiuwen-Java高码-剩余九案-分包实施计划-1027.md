@@ -1029,3 +1029,10 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 1031 SP原shadow签名绑定冻结已证（Runtime 809059e2）：真实签名waiting重验、首Anchor和完整Origin持久化，SDK数值读回误围栏已RED修复。最终Runtime95/84/954（skip0/2/4）、A1 clean258零skip均零失败；四真实入口均冻结Origin、FAILED/REMOTE_UNAVAILABLE正确，完整恢复仍ROOT_WAIT_LOST/actual3。共享私仓5202文件SHA未变，未切候选，正式85/2/6/1不动。下一O06原等待种子、typed hold及FAILED receipt后单CAS重臂；详79§11.30.23-1/2、测试39.23及原shadow冻结报告。
 
 完整遗留仍包含：O06种子/失败保等待/receipt-CAS/SDK新输入与legacy桥接/三崩溃窗/UNCERTAIN和双owner；C04统一fresh候选及原UI/Tool/Trace/Replay；A受控备份与worker重排14条、原两500独立OPEN；BODY健康/完整身份/THREW/清理；MF真实资金故障；RESP分层同turn时间线；EVT10 SDK源集合对账；EVT12 Meter；G-M01新目录和SCT05真实拒办源提案待具体审批；SCT14、FE11、CAR11与F。不得把完成O05改写成只剩一项。
+
+
+### 1031 SP种子与叶SDK Task门收官
+
+1031 SP原等待种子和叶SDK实时只读门已证：Runtime fe3511fe派发前保存有界、非递归、不可串改的原签名/capture快照，实时检查未知零派发；原浮点归一漏洞已RED修复。Bank policy补固定域原SDK Task检查，缺失/工作中/终态均UNCERTAIN且money零读，旧三参数构造fail-closed。最终Runtime95/84/962（skip0/2/4）、A1 clean262零skip均零失败；四真实入口正确FAILED/REMOTE_UNAVAILABLE且Origin冻结，但ROOT_WAIT_LOST/actual3仍在。共享私仓5202文件SHA相同，未切候选，正式85/2/6/1不变。下一typed hold、FAILED receipt后单CAS重臂和新输入桥接。
+
+全量后续队列不减项：Root typed hold及UNCERTAIN保现场、FAILED receipt-CAS、三崩溃窗/双owner/旧callback、SDK新输入桥接与legacy；C04统一fresh候选、原UI/Tool/Trace/Replay；A备份/requeue/原worker及原两500独立OPEN；BODY健康与身份/THREW/清理；MF真实资金故障；RESP同turn分层时间线；EVT10 SDK源集合差分、EVT12 Meter；G-M01新目录与SCT05拒办源具体提案/审批；SCT14、FE11、CAR11、F。
