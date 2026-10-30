@@ -184,6 +184,42 @@ def _record_identity_problems(entry, rec, ctx, problems, rid):
             problems.append('record-missing-%s:%s' % (k, rid))
 
 
+def _check_parent_binding(rec, problems, rid):
+    """§32.2 父原件强制消费：typed 记录必须绑定 ≥1 个父原始件并逐个核对。
+    接受 parentRefs[]（path/sha256/locator）或 rawEvidence[]（path/sha256）；
+    两者皆缺 = 拒收；任一绑定核不过 = 拒收（path 存在 + sha256 内容匹配 +
+    locator/jsonPointer 须在父件内可解析）。"""
+    refs = [b for b in (rec.get('parentRefs') or []) if isinstance(b, dict)]
+    raw = [b for b in (rec.get('rawEvidence') or []) if isinstance(b, dict)]
+    if not refs and not raw:
+        problems.append('record-missing-parent-binding:%s' % rid)
+        return
+    for b in refs + raw:
+        p, sha = b.get('path'), b.get('sha256')
+        if not p or not sha:
+            problems.append('parent-binding-missing-path-or-sha:%s' % rid)
+            continue
+        if not (isinstance(sha, str) and HEX64.match(sha)):
+            problems.append('parent-binding-sha-not-hex64:%s:%s' % (rid, p))
+            continue
+        full = _resolve_ref(p)
+        if not os.path.isfile(full):
+            problems.append('parent-binding-file-missing:%s:%s' % (rid, p))
+            continue
+        if _sha256_file(full) != sha.lower():
+            problems.append('parent-binding-sha-mismatch:%s:%s' % (rid, p))
+            continue
+        loc = b.get('locator') or b.get('jsonPointer')
+        if loc:
+            try:
+                doc = json.load(io.open(full, encoding='utf-8'))
+            except (ValueError, OSError):
+                problems.append('parent-binding-unreadable:%s:%s' % (rid, p))
+                continue
+            if _resolve_pointer(doc, loc) is None:
+                problems.append('parent-binding-locator-unresolved:%s:%s:%s' % (rid, p, loc))
+
+
 def _check_typed_ref(entry, ref, ctx, problems):
     """typed evidenceRef 严格校验。"""
     rid = ref.get('path') or '<no-path>'
@@ -245,6 +281,7 @@ def _check_typed_ref(entry, ref, ctx, problems):
         problems.append('typed-ref-locator-not-record:%s' % rid)
         return
     _record_identity_problems(entry, target, ctx, problems, '%s#%s' % (rid, ptr or rec_id))
+    _check_parent_binding(target, problems, '%s#%s' % (rid, ptr or rec_id))
 
 
 def _check_evidence_refs(entry, ctx, problems):
@@ -537,10 +574,15 @@ def _selftest():
     def rel(p):
         return os.path.relpath(p, REPO_ROOT).replace('\\', '/')
 
+    parent_path, parent_sha = mk('parent-original.json',
+                                 {'runId': 'rv5', 'checks': [{'caseId': case_id, 'ok': True}]})
+    parent_ref = {'path': rel(parent_path), 'sha256': parent_sha, 'locator': '/checks/0'}
+
     def good_record(rid='wanted', **over):
         base = {'recordId': rid, 'status': 'PASS', 'caseId': case_id, 'legId': legs[0],
                 'runId': 'rv5', 'producer': 'runner', 'mode': 'Prepare',
-                'exit': 0, 'expected': {'ok': True}, 'observed': {'ok': True}}
+                'exit': 0, 'expected': {'ok': True}, 'observed': {'ok': True},
+                'parentRefs': [dict(parent_ref)]}
         base.update(over)
         return base
 
@@ -634,6 +676,43 @@ def _selftest():
            and any('record-missing-observed' in p for p in probs)
            and any('record-missing-exit' in p for p in probs))
 
+    # ---- §32.2 父原件强制消费 ----
+    nb = good_record(rid='nb')
+    nb.pop('parentRefs')
+    ev_nb, ev_nb_sha = mk('ev-nb.json', {'runId': 'rv5', 'results': [nb]})
+    ref_nb = {'path': rel(ev_nb), 'sha256': ev_nb_sha, 'schemaVersion': 'leg-evidence/1',
+              'recordId': 'nb'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_nb)], candidate=candidate)
+    expect('parent-binding-missing rejected',
+           any('record-missing-parent-binding' in p for p in rej(rj, 'parent-binding')))
+
+    badsha = good_record(rid='badsha')
+    badsha['parentRefs'] = [{**parent_ref, 'sha256': 'e' * 64}]
+    ev_bs, ev_bs_sha = mk('ev-badsha.json', {'runId': 'rv5', 'results': [badsha]})
+    ref_bs = {'path': rel(ev_bs), 'sha256': ev_bs_sha, 'schemaVersion': 'leg-evidence/1',
+              'recordId': 'badsha'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_bs)], candidate=candidate)
+    expect('parent-binding-sha-mismatch rejected',
+           any('parent-binding-sha-mismatch' in p for p in rej(rj, 'sha-mismatch')))
+
+    badloc = good_record(rid='badloc')
+    badloc['parentRefs'] = [{**parent_ref, 'locator': '/no/such/path'}]
+    ev_bl, ev_bl_sha = mk('ev-badloc.json', {'runId': 'rv5', 'results': [badloc]})
+    ref_bl = {'path': rel(ev_bl), 'sha256': ev_bl_sha, 'schemaVersion': 'leg-evidence/1',
+              'recordId': 'badloc'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_bl)], candidate=candidate)
+    expect('parent-binding-locator-unresolved rejected',
+           any('parent-binding-locator-unresolved' in p for p in rej(rj, 'locator-unresolved')))
+
+    rawok = good_record(rid='rawok')
+    rawok.pop('parentRefs')
+    rawok['rawEvidence'] = [dict(parent_ref)]
+    ev_rw, ev_rw_sha = mk('ev-rawok.json', {'runId': 'rv5', 'results': [rawok]})
+    ref_rw = {'path': rel(ev_rw), 'sha256': ev_rw_sha, 'schemaVersion': 'leg-evidence/1',
+              'recordId': 'rawok'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ref_rw)], candidate=candidate)
+    expect('rawEvidence-parent-binding accepted', len(rj) == 0)
+
     # ---- 无候选清单 → 正式 PASS 拒收 ----
     cv, st, rj, ex = aggregate(registry, [full_pass()], candidate=None)
     expect('no-candidate-manifest rejected',
@@ -659,7 +738,8 @@ def _selftest():
         ev_path, ev_sha = mk('ev-%s-%s.json' % (case, leg), {'runId': 'rv5', 'results': [
             {'recordId': 'r-' + leg, 'status': 'PASS', 'caseId': case, 'legId': leg,
              'runId': 'rv5', 'producer': 'runner', 'mode': 'ColdCopy',
-             'exit': 0, 'expected': {'ok': True}, 'observed': {'ok': True}}]})
+             'exit': 0, 'expected': {'ok': True}, 'observed': {'ok': True},
+             'parentRefs': [dict(parent_ref)]}]})
         return {'caseId': case, 'legId': leg, 'status': 'PASS', 'runId': 'rv5',
                 'producer': 'runner', 'mode': 'ColdCopy', 'exit': 0,
                 'sourceSha': src_sha, 'sourcePath': rel(src),
