@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**1031 SP三方只读组件已证（R d39300f9/A1生产实现）：Root原等待+叶八元身份/参数+资金实时PREPARED联合，冻结后不重绑，消费/取消/未知返回UNCERTAIN。目标6测4F1E→全绿；Spec单模块fresh95、A1完整fresh258零失败零skip、src/整私仓守恒。尚未装Root签名origin/CAS，完整SP仍OPEN，正式85/2/6/1不变。下一真实签名waiting与原shadow冻结、FAILED receipt后重臂。详79§11.30.23/测试§39.23及组件报告。**
+
 **1031 SP原等待scope已接生产Root（Runtime acc7811b）：原准入+真实boundary后签发、默认关闭/固定Root/异常清理，12目标绿。最终Runtime91/84/943（skip0/2/4）、A1 fresh252零skip均零失败。夹具不再签scope，四HTTP生产profile Root1/Leaf0且owner准确；完整SP仍四ROOT_WAIT_LOST、actual3/sourceStable。正式85/2/6/1不变，未换候选；下一原shadow不可变origin+实时许可+FAILED receipt后CAS重臂。详79§11.30.22/测试§39.22及专项报告。**
 
 **1031 SP原等待归属组件已证：R faed4f8d/S 2fb41b2fd，精确首轮carrier写入及global只读来源；一次复核跨分区缺口19测5失败→全绿。最终Spec91、Ext684（4外部门skip）、A1 fresh251零skip均零失败，Python14绿。四真实入口仍ROOT_WAIT_LOST/actual3/sourceStable，Root生产issuer/FAILED后CAS重臂未接，正式85/2/6/1不动。共享私仓5202文件SHA未变，未换候选。详79§11.30.21/测试§39.21及专项报告。**

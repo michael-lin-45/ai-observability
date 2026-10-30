@@ -867,3 +867,11 @@ P01 缺typed profile/setter API为RED；空字段/错Root角色配置拒绝。P0
 
 
 1031本项收官：**1031 SP原等待scope已接生产Root（Runtime acc7811b）：原准入+真实boundary后签发、默认关闭/固定Root/异常清理，12目标绿。最终Runtime91/84/943（skip0/2/4）、A1 fresh252零skip均零失败。夹具不再签scope，四HTTP生产profile Root1/Leaf0且owner准确；完整SP仍四ROOT_WAIT_LOST、actual3/sourceStable。正式85/2/6/1不变，未换候选；下一原shadow不可变origin+实时许可+FAILED receipt后CAS重臂。详79§11.30.22/测试§39.22及专项报告。**
+
+
+### 39.23 SP-B3联合origin与实时检查门（施工前）
+
+O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形状负控。O02 真Root/叶持久Core reader与真实Redis PREPARED联合，读取前后Core行/permit raw/TTL不改，冻结完整Root及叶身份。O03 逐字段变更冻结origin、原参数、op、attempt、Task、首turn拒绝，不能重绑；Root/Leaf读缺失或异常不访问资金写面。O04 PREPARED→CONSUMED/CANCELLED及不可达/UNKNOWN时重验UNCERTAIN，无伪造回执/无body/不回退。O05 Runtime真实签名INPUT_REQUIRED验证缺MAC、错peer/Task/context/空/多member拒绝；原首anchor跨外部要素轮不覆写，只有合法同generation CAS冻结；旧writer/回调/换generation不采纳。O06 完整Root目标继续沿39.16的B3-02/03/04，必须实跑持续RED后再接typed hold及FAILED receipt-CAS；O01-04组件成功不代O05/06或原生签收。
+
+
+1031本节O01-O04组件收官，O05/O06仍待做：**1031 SP三方只读组件已证（R d39300f9/A1生产实现）：Root原等待+叶八元身份/参数+资金实时PREPARED联合，冻结后不重绑，消费/取消/未知返回UNCERTAIN。目标6测4F1E→全绿；Spec单模块fresh95、A1完整fresh258零失败零skip、src/整私仓守恒。尚未装Root签名origin/CAS，完整SP仍OPEN，正式85/2/6/1不变。下一真实签名waiting与原shadow冻结、FAILED receipt后重臂。详79§11.30.23/测试§39.23及组件报告。**
