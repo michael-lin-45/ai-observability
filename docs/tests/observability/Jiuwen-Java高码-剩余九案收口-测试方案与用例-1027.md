@@ -735,3 +735,17 @@ C2-N负控先证明弱TTL>0会放过过大值，再对完整oracle逐字段变�
 C2-01..05完整final-cases整批实际exit0：writer/reader/deleted三JVM各0、两javac0、三自有Redis受控exit1，八退出齐；SAVE/RDB两次重启、查询前完整三键/TTL、完整内容/过滤、旧条件写拒绝与删除重启均通过。当前Store source freshclass与JAR字节相等，322输入/16输出/7参数守恒。A1 final-clean-2实际0、199/0F/0E/0skip、27XML；Python17直接/discover同集合、C01复用13。详79§11.30.8和专项报告。
 
 C2-N扩为整阶段负控：双胜/双拒、payload/context/时间错、ready或index缺失、owner重复/foreign、旧CAS/delete误成功、残留索引、重启TTL差值/上限、ready查询后重授、错PID/source/exit、SAVE/RDB摘要失败均拒绝。一次复核2I的真实目标RED9例3失败后作者单pass修，17全绿再跑完整三阶段；保留ttl弱谓词RED与准备失败原件，无二审。只关C02，不升C03/C04、SCT06或正式94。
+
+
+### 39.9 R37-C03目标测试矩阵（1030）
+
+C3-B01原完整旧Store class按旧接口编译，当前接口直接调用必须受控TaskPersistenceException，不许AME；B02当前wrapper包旧binary同样受控且零保存/缓存；B03生产coordinator首次persistShadow同样受控且anchor空。修前预期三条AME行为RED，修后旧binary输出与当前JAR字节不变，仅新接口源码freshclass入CP。B04当前真实Redis/Wrapper支持首建与重复拒绝不受default改动影响。
+
+C3-F01索引提交前拒绝，F02索引提交后ACK丢失，F03真实EVAL前拒绝，F04 EVAL已提交后ACK丢失：均生产受控TaskPersistenceException、不返回成功、不设coordinator锚点；直连分别核零键/仅索引/仅索引/完整Task和索引。必须有代理实际forward/backendreply/drop证据；同id健康重试不得覆盖已提交赢家，不自动续资金。F05健康反向验证真实路径一胜一拒及完整payload。C3-N负控涵盖旧接口误入执行CP、旧binary被重编、新方法误走save、错阶段/无实际丢ACK/错误提交后果、伪不支持、错误来源/PID/退出/摘要、空报告均失败。四网络故障格独立自有Redis，真实退出、源/参数守恒后才可关门。
+
+
+### 39.10 R37-C03最终验证回写（1030）
+
+C3-B01..03旧完整binary三路径AME为RED（JVM3，初probe1），新接口default受控不支持后0/零写零锚点，旧class字节不变；B04由当前Store/wrapper/coordinator正常反向覆盖。C3-F01..05真实网络四故障和healthy全部过，索引先写窗口/提交后ACK丢失的未知后果据实核，不冒资金重试保证。最终完整七案主exit0，4javac0/案3+六0/七Redis1，共18退出，五代理停妥；332输入/49输出/18参数守恒，7当前class源/JAR相等，新接口class与Runtime clean输出相等。
+
+目标12例修前10失败，独立复核2I同作者pass后12通过，直接/discover同集合；嵌套bool/int和SETEX异命令ACK负控已补，C02安全17/C01安全13回归绿。Runtime app clean922/0F/0E/4skip、144XML（4为JDK17虚拟线程条件，新增2兼容例执行），A1 clean199零skip/27XML，均实际exit0/sourceStable。Runtime修复e65a1a1a未install/未换原生；C04、SCT06、EVT10及94不扩签。详79§11.30.10与R37C03报告。
