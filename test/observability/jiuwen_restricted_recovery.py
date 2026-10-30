@@ -21,6 +21,32 @@ class ContractFailure(AssertionError): pass
 def require(value,code):
     if not value: raise ContractFailure(code)
 
+def terminal_task_refusal(frames):
+    """Exact SDK terminal-task refusal. Missing/extra events cannot count as rejection."""
+    require(type(frames) is list and len(frames)==1 and type(frames[0]) is dict,'SDK_REFUSAL_SHAPE')
+    frame=frames[0];error=frame.get('error')
+    require(type(error) is dict and 'result' not in frame,'SDK_REFUSAL_MISSING')
+    require(type(error.get('code')) is int and error['code']==-32004,'SDK_REFUSAL_CODE')
+    return True
+
+
+def terminal_task_probe(port,sid,task,stream):
+    import urllib.request
+    body={'jsonrpc':'2.0','id':str(uuid.uuid4()),'method':'SendStreamingMessage' if stream else 'SendMessage',
+          'params':{'message':{'role':'ROLE_USER','parts':[{'kind':'text','text':'确认'}],
+                     'messageId':str(uuid.uuid4()),'contextId':sid,'taskId':task},
+                    'configuration':{'returnImmediately':False}}}
+    req=urllib.request.Request(f'http://127.0.0.1:{port}/a2a/',data=json.dumps(body).encode(),
+                               headers={'Content-Type':'application/json'})
+    with urllib.request.urlopen(req,timeout=20) as response:
+        require(response.status==200,'SDK_REFUSAL_HTTP');raw=response.read().decode('utf-8')
+    # The streaming controller can reject synchronously as JSON before an SSE emitter exists.
+    frames=[json.loads(line[5:].strip()) for line in raw.splitlines()
+            if line.startswith('data:') and line[5:].strip()!='[DONE]'] if raw.lstrip().startswith('data:') else [json.loads(raw)]
+    terminal_task_refusal(frames)
+    return raw,frames
+
+
 def retained_wait_contract(value):
     """Validate a pre-declared same-Task expectation; absent evidence is never a pass."""
     require(isinstance(value,dict),'REPORT_INVALID')
@@ -94,6 +120,16 @@ def run_case(args,stream,java_args):
         events=await_events(root/'root/outbox.db',sid,2)
         require(events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','FAILURE_SETTLEMENT_WRONG')
         after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+        # Rejected terminal-Task input is an SDK protocol negative control, not a bank retry.
+        if args.probe_terminal_task:
+            probes=[]
+            for protocol_stream in (False,True):
+                raw_probe,probe=terminal_task_probe(root_port,sid,root_task,protocol_stream)
+                (root/('terminal-task-'+('stream' if protocol_stream else 'query')+'.txt')).write_text(raw_probe,encoding='utf-8')
+                probes.append({'stream':protocol_stream,'frames':probe})
+                require(outbox(root/'root/outbox.db',sid)==events,'SDK_REJECT_CREATED_SETTLEMENT')
+                require(request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')==after,'SDK_REJECT_CHANGED_ROOT')
+            summary['terminal_task_refusals']=probes
         # Read the durable original SDK leaf Task directly; no restart/extra bank input is sent.
         from jiuwen_money_http import redis as redis_read
         leaf_raw=redis_read(server.port,'GET','a2a:task:'+leaf_task)
@@ -182,6 +218,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for field in ('module','evidence','java','redis'):parser.add_argument('--'+field,type=Path,required=True)
     parser.add_argument('--leg',choices=('all','query','stream'),default='all')
+    parser.add_argument('--probe-terminal-task',action='store_true')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()

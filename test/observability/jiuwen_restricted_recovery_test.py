@@ -71,4 +71,14 @@ class RuntimeOverlayGateTest(unittest.TestCase):
             with self.assertRaises(ContractFailure):runtime_overlay(self.runtime,self.summary)
             self.value=saved
 
+class TerminalTaskRefusalTest(unittest.TestCase):
+    def test_exact_typed_refusal_only(self):
+        from jiuwen_restricted_recovery import terminal_task_refusal
+        self.assertTrue(terminal_task_refusal([{'jsonrpc':'2.0','id':'attempt','error':{'code':-32004,'message':'fixture'}}]))
+    def test_no_refusal_unknown_codes_bool_or_event_never_pass(self):
+        from jiuwen_restricted_recovery import terminal_task_refusal
+        for frames in ([],[{}],[{'error':{'code':False}}],[{'error':{'code':'-32004'}}],
+                       [{'error':{'code':-32001}}],[{'error':{'code':-32004}},{'result':{'id':'new-task'}}]):
+            with self.assertRaises(ContractFailure):terminal_task_refusal(frames)
+
 if __name__=='__main__':unittest.main()

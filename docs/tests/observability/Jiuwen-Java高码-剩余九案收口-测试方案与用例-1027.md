@@ -814,4 +814,24 @@ B2收官：API/行为/空InterruptRequest三轮目标RED后修；独立SQLite/�
 
 I01 服务端能力槽API；I02 JSON伪造/序列化/toString/equals排除；I03 原Task INPUT_REQUIRED在executor已受理后建立能力、转WORKING仍能prefetch与resume；I04 WORKING前无原等待不发能力；I05 错task/context、跨请求搬运、metadata伪造均拒绝；I06 parent终态/丢失/换context即使有能力仍拒绝；I07 既有receipt等待/换generation/CAS全族保持；I08 实际Root HTTP query/stream应越过STALE并到真实停叶REMOTE_UNAVAILABLE，SP Core原等待缺口仍作为下一独立RED，不能提前签恢复。结束finally应清本请求能力。详79§11.30.17。
 
-1031实测：Runtime Spec89/Common84/App931零失败（skip0/2/4），A1 clean222零skip，Python9；SP-INGRESS各门已证。真实新JAR query/stream均完整合同RED ROOT_WAIT_LOST，actual3且sourceStable，失败事实单结算、旧WAITING保留、原叶/许可未变。SP-B3十六门继续OPEN，未签任何正式案。详入口竞态专项报告。
+1031实测：Runtime Spec89/Common84/App931零失败（skip0/2/4），A1 clean222实含1skip（纵向开关误名，须正确重跑），Python9；SP-INGRESS源码/HTTP门已证。真实新JAR query/stream均完整合同RED ROOT_WAIT_LOST，actual3且sourceStable，失败事实单结算、旧WAITING保留、原叶/许可未变。SP-B3十六门继续OPEN，未签任何正式案。详入口竞态专项报告。
+
+
+### 39.18 SP-B3终态Task与新输入身份门（1031执行前）
+
+1. 真实query/stream失败输入后，分别向原FAILED Root Task再次确认：精确SDK错误、无新Task事件、出箱行和原叶/许可未动；缺错误/错误码类型/双事件/未知形状负控不得过。
+2. 当前输入Task与原Root lineage分列：同sid新Task才可到恢复选择；不同sid/system/原call/叶Task/参数或多候选皆UNCERTAIN。
+3. 旧FAILED Task永不改回等待，旧WAITING/FAILED事件逐字节保留，新被受理输入独立结算；伪造metadata旧Task引用不可授权。
+4. 最终新候选原网关同sid重确认/取消，证明原叶原consume和Tool终态；只有公开SDK负控不签B3。
+
+
+### 39.19 SP-B3 typed保留指令生产轨测试门（1031执行前）
+
+1. spec槽缺失API RED后，严格记录字段构造、Json/toString/equals阴性；metadata同名键无能力。
+2. query/stream真实原Ext+Core+原A2ADelegateRail：匹配typed指令后原call/name/args完全不变且原生Tool恰一ERROR，LLM不额外推理；关闭/无指令沿旧失败清等待。
+3. 不匹配sid/call/args/name与伪造JSON不保等待；多绑定冲突受控、close/异常精确清理，后续正确结果可完成原等待且Tool不污染。
+4. 不以此组件绿签Root整链；FAILED单结算、持久重臂与下一输入新SDK Task桥接仍按§39.16/18独立验证。
+
+§39.19补测：held→unheld及unheld→held两向同agent/sid/call/args确定性负控；真实register后抛异常并保留安装时marker，再触发真实BEFORE_TOOL_CALL，孤儿轨不得生效。六测两失败→六测全绿；原先mock注册前抛不足，现补真实spy。包含错ToolCall.name语义RED后拒绝，close/异常/重复绑定/metadata伪造均分账。
+
+1031§39.18/19执行：四次SDK终态-32004负控通过；生产矩阵16、Ext scope6全绿，最终Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确门232零skip，actual/gate0且src/私仓SHA守恒。旧错误开关带1skip记录作废不计完整门；Root策略/FAILED重臂及原生仍OPEN。详生产轨专项报告。

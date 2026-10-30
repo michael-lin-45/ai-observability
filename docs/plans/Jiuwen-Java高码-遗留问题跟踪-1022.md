@@ -1,6 +1,8 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
-**1031 SP-INGRESS-01私有源码/JAR已修：Runtime b398c799同请求外部准入能力识别本次WORKING，完整clean/install Spec89/Common84/App931零失败（skip0/2/4）；A1 clean222零skip。真实query/stream均越过误拒到FAILED/REMOTE_UNAVAILABLE，但完整SP仍ROOT_WAIT_LOST、actual3，未签。共享私仓5202文件SHA不变，未切候选；正式85/2/6/1不动。下一B3保原等待/FAILED receipt后CAS重臂。详79§11.30.17、测试§39.17及专项报告。**
+**1031 SP-B3机械保留组件已证：R20e0d7dc/S174b3c594 typed指令+请求marker隔离+原生Tool后再中断，生产query/stream正负矩阵16通过；一次复核2I已六测2失败→全绿。最终私仓Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确纵向开关232零skip，全部零失败且A1依赖守恒。Root策略/FAILED后CAS重臂仍未接线、SP整体OPEN，正式85/2/6/1不变。旧“222零skip”作废实含1skip，详专项报告与79§11.30.18/19。**
+
+**1031 SP-INGRESS-01私有源码/JAR已修：Runtime b398c799同请求外部准入能力识别本次WORKING，完整clean/install Spec89/Common84/App931零失败（skip0/2/4）；A1 clean222实含1skip（纵向开关误名，完整门无效待正确重跑）。真实query/stream均越过误拒到FAILED/REMOTE_UNAVAILABLE，但完整SP仍ROOT_WAIT_LOST、actual3，未签。共享私仓5202文件SHA不变，未切候选；正式85/2/6/1不动。下一B3保原等待/FAILED receipt后CAS重臂。详79§11.30.17、测试§39.17及专项报告。**
 
 **1030 SP-B2原叶身份只读来源已验证：原Task/call/op/attempt及参数digest来自持久Core原pending，实际RedisCheckpointer→独立只读view完整可读且raw/键/TTL不改。目标29、最终A1 clean222均零失败零skip，一次复核无阻断。未装Root/未install/未换候选；下一B3 typed恢复意图与FAILED后CAS重臂，SP整体/C04仍OPEN，正式85/2/6/1不变。详79§11.30.15/测试§39.15及专项报告。**
 
@@ -800,4 +802,10 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 
 ### 1031 SP入口竞态独立修复
 
-**1031 SP-INGRESS-01私有源码/JAR已修：Runtime b398c799同请求外部准入能力识别本次WORKING，完整clean/install Spec89/Common84/App931零失败（skip0/2/4）；A1 clean222零skip。真实query/stream均越过误拒到FAILED/REMOTE_UNAVAILABLE，但完整SP仍ROOT_WAIT_LOST、actual3，未签。共享私仓5202文件SHA不变，未切候选；正式85/2/6/1不动。下一B3保原等待/FAILED receipt后CAS重臂。详79§11.30.17、测试§39.17及专项报告。**
+**1031 SP-INGRESS-01私有源码/JAR已修：Runtime b398c799同请求外部准入能力识别本次WORKING，完整clean/install Spec89/Common84/App931零失败（skip0/2/4）；A1 clean222实含1skip（纵向开关误名，完整门无效待正确重跑）。真实query/stream均越过误拒到FAILED/REMOTE_UNAVAILABLE，但完整SP仍ROOT_WAIT_LOST、actual3，未签。共享私仓5202文件SHA不变，未切候选；正式85/2/6/1不动。下一B3保原等待/FAILED receipt后CAS重臂。详79§11.30.17、测试§39.17及专项报告。**
+
+
+### 1031 SP生产保留轨组件与下一断点
+
+**1031 SP-B3机械保留组件已证：R20e0d7dc/S174b3c594 typed指令+请求marker隔离+原生Tool后再中断，生产query/stream正负矩阵16通过；一次复核2I已六测2失败→全绿。最终私仓Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确纵向开关232零skip，全部零失败且A1依赖守恒。Root策略/FAILED后CAS重臂仍未接线、SP整体OPEN，正式85/2/6/1不变。旧“222零skip”作废实含1skip，详专项报告与79§11.30.18/19。**
+下一仍B3完整Root权威策略/原origin与当前输入双身份/FAILED本地receipt后CAS重臂；受限B已批准不再问A/B。其它R37完整遗留（C04/A/资金故障/RESP/EVT10源集合/Meter/目录及其余正式案/F）均继续有效，不缩为只剩SP。
