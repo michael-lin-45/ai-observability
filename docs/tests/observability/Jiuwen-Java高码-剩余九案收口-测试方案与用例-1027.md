@@ -707,3 +707,17 @@ CM11：真实RailExecutor中partial→BaseError→重试空response或before for
 ### 39.4 R37-MODEL-01最终验证回写（1030）
 
 CM01..13相关目标JUnit14/0；最终clean199/0/0/0（27XML）actualexit0。最终模型HTTP13（typed关/开4、未知2、真实retry2、error正文2、partial三控制3）与原回归14均完整actualexit0；HTTP/owned-state同原Task与精确descriptor、单结算、零伪操作/夹具body；54自有JVM/Redis退出记录齐（Windows terminate实际exit1，不冒正常0）。源码/class/依赖SHA守恒，Python53、直接/discover各18子集。非BaseError generic不造numeric；snapshot不携临时错。源/机制门收官，不给旧候选、SCT06或EVT10翻账。报告及原始证据路径见79§11.30.4；历史RED/准备失败/合法fallback导致的错误预期完整保留。
+
+
+### 39.5 R37-C01生产coordinator首建目标矩阵（1030）
+
+C1-01旧完整生产类RED：同null基线与双创建屏障→A先B后，双OK/实际B覆盖、单胜不变量失败exit3，所有观察落盘；不得以编译/链接/超时失败充RED。C1-02当前生产类A先：A OK、B精确FENCED、A真实原文/anchor全身份守恒、B anchor null、save零/CAS-new各1。C1-03当前B先：对称结果，防oracle固定猜A胜。两当前与旧腿都用两独立pool的真实RedisTaskStore、同一夹具/依赖集、加载来源锁及零RemoteCaller调用。
+
+C1-04..负控：缺任一实际空读/创建屏障、两个OK、两拒绝、伪FENCED、winner/batch/turn/member/原文/anchor混用、败者采纳、旁路save、错CodeSource/不符实际exit、空结果、源码或依赖漂移均受控失败。单测绿只证oracle；三JVM整批exit与Redis PID/退出才证本生产路径门。C02/03/04、native和94不由此代签。
+
+C01复核目标补充：classpath目录内替换/新增/删除类均破坏sourceStable；空classpath项移除、相对项按实际子JVM cwd绝对化；compiler/JVM参数与输出目录路径集合守恒。真实自有Python子进程在KeyboardInterrupt、OSError、超时后二次wait故障及Popen失败时必须有退出/未确认记录且不冒绿，原异常对象保留；RED测试自身finally清理旧工具遗漏的子进程。13项单元为工具负控，不替三JVM真实生产门。
+
+
+### 39.6 R37-C01最终验证回写（1030）
+
+C1-01行为RED实际exit3，原完整类双OK/B覆盖；C1-02/03两当前案actualexit0，一OK一精确FENCED、锚点不采纳且全身份/原文守恒；三案主driver0。当前生产四class源码/JAR同字节，317目录/文件输入、fresh输出、参数守恒，九子进程退出记录齐。Python13负控direct/discover各13不叠加；最终相关A1 clean199/0/0/0、27XML/exit0。一次复核2I已目标RED→GREEN，旧自写算法仅历史示意。只关闭C01，不代C02/03/04、正式94或公共资金链。原始/精选与复跑入口见专项报告，Runtime/私仓/原生未改。
