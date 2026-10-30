@@ -856,3 +856,14 @@ I01 服务端能力槽API；I02 JSON伪造/序列化/toString/equals排除；I03
 
 
 1031执行终验：**1031 SP原等待归属组件已证：R faed4f8d/S 2fb41b2fd，精确首轮carrier写入及global只读来源；一次复核跨分区缺口19测5失败→全绿。最终Spec91、Ext684（4外部门skip）、A1 fresh251零skip均零失败，Python14绿。四真实入口仍ROOT_WAIT_LOST/actual3/sourceStable，Root生产issuer/FAILED后CAS重臂未接，正式85/2/6/1不动。共享私仓5202文件SHA未变，未换候选。详79§11.30.21/测试§39.21及专项报告。**
+
+
+### 39.22 SP-B3生产Root scope签发测试矩阵（施工前）
+
+P01 缺typed profile/setter API为RED；空字段/错Root角色配置拒绝。P02 query/stream经过真实prepareTask及boundary.open才签scope；A2A server parent与legacy sid分别精确。P03 metadata/body伪造producer/turn/profile不生效，错producer/sid/缺真实boundary拒绝且handler零进入。P04 内部callback或已有snapshot不签新scope，派生resume只传同scope，finally包括异常清理。P05 默认关闭路径无scope且旧行为保持。P06 真实四HTTP入口使用Root生产setter替代测试boundary签发，独立global reader查owner、错owner/读前后不写/失败后不覆写；完整SP仍RED则保留actual3而非扩签。最终App全reactor fresh及A1真实纵向门，不能复用Spec-only旧App报告。
+
+
+1031本批发现夹具退出缺口：origin-issuer-a1-final-clean实际251/0F/1E/0skip，唯一E为cleanupOfAFailedLaunchMustNotShutdownTheRedisThatOwnsThePort的JUnit临时目录删除redis.log被占用。该失败保留，不计全绿，也不归因Root策略。原finally的competitor waitFor未检查，redirect文件退出后缺少可观察的日志流收尾。修复范围仅测试件：按Process identity管理父进程日志pump，停确切owned Process、核waitFor、join对应pump并关闭文件后才结束测试；失败启动不得碰占位competitor，随后精确回收competitor，移动日志证明句柄已释放。先用本次真实失败作RED，修后目标再完整clean重跑；不放宽JUnit清理门、不杀未知进程、不复用旧green。
+
+
+1031本项收官：**1031 SP原等待scope已接生产Root（Runtime acc7811b）：原准入+真实boundary后签发、默认关闭/固定Root/异常清理，12目标绿。最终Runtime91/84/943（skip0/2/4）、A1 fresh252零skip均零失败。夹具不再签scope，四HTTP生产profile Root1/Leaf0且owner准确；完整SP仍四ROOT_WAIT_LOST、actual3/sourceStable。正式85/2/6/1不变，未换候选；下一原shadow不可变origin+实时许可+FAILED receipt后CAS重臂。详79§11.30.22/测试§39.22及专项报告。**

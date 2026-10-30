@@ -118,6 +118,10 @@ def run_case(args,stream,java_args,legacy=False):
         nodes.append(leaf);summary['leaf_ready']=leaf.await_ready()
         node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java,origin_observation=args.observe_origin)
         nodes.append(node);summary['root_ready']=node.await_ready()
+        if args.observe_origin:
+            require(summary['root_ready'].get('originalWaitProfileCount')==1
+                    and summary['leaf_ready'].get('originalWaitProfileCount')==0,'PRODUCTION_ORIGIN_PROFILE_NOT_BOUND')
+
         if args.runtime_worktree:
             for ready in (summary['root_ready'],summary['leaf_ready']):
                 for name,stamp in ready.get('loadedClasses',{}).items():
@@ -312,7 +316,7 @@ def main():
     parser.add_argument('--leg',choices=('all','query','stream'),default='all')
     parser.add_argument('--entry',choices=('a2a','legacy','all'),default='a2a')
     parser.add_argument('--probe-terminal-task',action='store_true')
-    parser.add_argument('--observe-origin',action='store_true',help='Test-only real-boundary origin scope issuer; not a recovery policy')
+    parser.add_argument('--observe-origin',action='store_true',help='Enable production original-wait deployment profile in the owned Root; no recovery policy')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
