@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**1030 SP-B2原叶身份只读来源已验证：原Task/call/op/attempt及参数digest来自持久Core原pending，实际RedisCheckpointer→独立只读view完整可读且raw/键/TTL不改。目标29、最终A1 clean222均零失败零skip，一次复核无阻断。未装Root/未install/未换候选；下一B3 typed恢复意图与FAILED后CAS重臂，SP整体/C04仍OPEN，正式85/2/6/1不变。详79§11.30.15/测试§39.15及专项报告。**
+
 **1030 SP-B1公共机制已证：query/stream三方式六矩阵通过，原样失败清pending；early再中断缺Tool不可选；observed顺序保原call/args且原生Tool ERROR，下一正确结果才完成。最终A1 clean213零失败零skip。仅测试SPI可行性，不是生产SP修复；Root可信完整绑定、typed恢复决策和CAS重臂仍OPEN，C04未构建，正式85/2/6/1不变。详79§11.30.14/测试§39.14及专项报告。**
 
 **1030 SP-B0只读许可组件已完成：API/行为目标RED后修，A1 clean207零失败零skip、真实Redis读前后守恒，一次复核0C/0I/0M。未装Root/未install/未换候选，SP整体OPEN；下一证原Core等待点保留与失败轮精确Tool ERROR。受限B已获用户批准，不再重复裁决。正式85/2/6/1不变。详79§11.30.13、测试§39.13及《R37SP资金许可只读入口验证报告》。**
@@ -785,3 +787,10 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 ### 1030 SP-B1公共机制证据与未闭边界
 
 **1030 SP-B1公共机制已证：query/stream三方式六矩阵通过，原样失败清pending；early再中断缺Tool不可选；observed顺序保原call/args且原生Tool ERROR，下一正确结果才完成。最终A1 clean213零失败零skip。仅测试SPI可行性，不是生产SP修复；Root可信完整绑定、typed恢复决策和CAS重臂仍OPEN，C04未构建，正式85/2/6/1不变。详79§11.30.14/测试§39.14及专项报告。**
+
+
+### 1030 SP-B2完整原叶绑定来源
+
+**1030 SP-B2原叶身份只读来源已验证：原Task/call/op/attempt及参数digest来自持久Core原pending，实际RedisCheckpointer→独立只读view完整可读且raw/键/TTL不改。目标29、最终A1 clean222均零失败零skip，一次复核无阻断。未装Root/未install/未换候选；下一B3 typed恢复意图与FAILED后CAS重臂，SP整体/C04仍OPEN，正式85/2/6/1不变。详79§11.30.15/测试§39.15及专项报告。**
+
+下一断点SP-B3：79§11.30.16/测试§39.16已冻结生产组合16门，全部待RED/施工；现B0/B2只读组件及B1机制不代Root重臂。Runtime/Ext独立分支和D盘私仓施工，稳定后统一C04候选；不重复询问受限B裁决，其它R37完整遗留仍保留。

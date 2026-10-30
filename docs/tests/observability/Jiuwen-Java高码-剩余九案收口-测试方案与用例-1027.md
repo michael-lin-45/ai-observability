@@ -777,3 +777,34 @@ SP-B0收官：最终clean207/0F/0E/0skip exit0，源码前后摘要一致，真�
 B1-01 query/stream在原入口失败结果应用后，原checkpoint等待必须仍含原toolCallId/name/args（无探针时先证RED）。B1-02 同原生tool span ERROR且父chain→SERVER不污染；无模型再次调用。B1-03 测试侧公共再中断探针保留上述点后，明确下一正确结果沿原call一次完成、清pending、成功span不继承ERROR。独立InMemory reader仅读当前进程Core快照，不冒跨JVM持久化或真实远程协议。B1-04 无探针反向保留当前缺陷事实：失败完成会清pending。整门不得计作受限B完整实现或SCT06签收。
 
 B1收官：query/stream × legacy/early/observed六矩阵同批通过，最终A1 clean213零skip。early明确零Tool负控、observed恰一Tool ERROR和原call/args守恒、下一成功不污染，forceFlush成功后采样。不代FAILED结算/真实Root影子重臂/资金或原生。
+
+
+## 39.15 SP-B2原叶绑定只读来源用例
+
+B2-01 API缺失RED；B2-02 公共PersistenceCheckpointer SQLite载入原确认轨/capture+typed pending，重开reader恢复八元Binding与参数digest，逻辑数据库逐行读前后不变；B2-03 变异原Task/sid/agent/call/tool/registry/attempt/参数/pending，均UNKNOWN且无绑定输出；B2-04 缺持久记录/解析或驱动异常不泄漏，不post/release/repair；B2-05 参数改变摘要必变，供后续Root原快照比较，本reader不单独判资金可重试。此门与真实money/Root/远程协议分账。
+
+B2收官：API/行为/空InterruptRequest三轮目标RED后修；独立SQLite/真实Redis原writer→view目标29通过，完整A1 clean222零失败零skip、实际exit0，XML即时归档。无Root/资金联合/原生签收。
+
+
+## 39.16 SP-B3生产组合目标矩阵（待RED/实施，非已通过）
+
+| 门 | 驱动 | 必须断言 |
+|---|---|---|
+| B3-01 | 默认关闭/非transfer/多member | 原路径不变，不注入恢复能力 |
+| B3-02 | JSON/metadata伪造typed意图、伪造PREPARED/retryable/code | 零授权、无新origin/资金派发 |
+| B3-03 | 真实Root query：原pending→停叶→确认 | 本输入FAILED/REMOTE_UNAVAILABLE、单结算；同原call/args Core等待与原叶Task都在，恰一Tool ERROR |
+| B3-04 | 同上stream | 单ERROR、无COMPLETE/对外INTERRUPTED，原生Tool父链及dispatch ERROR准确 |
+| B3-05 | 重启叶→新外部明确确认 | origin/B2/B0全相同且PREPARED才原Task续接；body1/consume1/单成功receipt，前两WAITING/上轮FAILED不变 |
+| B3-06 | 已消费/提交未知/读不可达/错Task或参数 | UNCERTAIN、body0增量、零重授/新operation |
+| B3-07 | 首次叶checkpoint晚于INPUT_REQUIRED | 同generation有界读；可见后保完整origin，超时则未知拒绝，不派资金 |
+| B3-08 | B0检查后别人consume | 叶原子门仍拒绝，Root不能凭旧PREPARED放行body |
+| B3-09 | 新输入取消/取消ACK丢失 | 原叶轨零body；只有受信ACK后CANCELLED，不按话术/读取状态补事实 |
+| B3-10 | Core持久后append前崩溃 | 同失败输入恢复；owner/原等待/资金许可不变，零自动资金续接 |
+| B3-11 | append后receipt前崩溃 | 原eventId/digest appendOnce，不双Fact/不吞FAILED |
+| B3-12 | CAS重臂后响应前崩溃 | 重启等待新外部输入，扫描不造确认 |
+| B3-13 | 双owner/旧回调/换generation | 一合法CAS写、另一精确FENCED；body至多一获准 |
+| B3-14 | 观察投递401/超时但本地append已成功 | 不重新业务结算、不阻原本可受理的新输入；无receipt不得假放行 |
+| B3-15 | Root/叶/Redis同Task重启 | 完整origin/参数/Core/SDK/永久许可/出箱恢复，确认取消各原轨 |
+| B3-16 | 固定新候选成功反向/模型故障/Trace/Replay/原UI | Tool成功不污染、真实模型故障FAILED；身份/源/制品/进程同一候选，逐门准出 |
+
+以上矩阵以79§11.30.16为施工合同；B0/B1/B2的222全量结果不是本矩阵通过记录。下一先B3-02/03/04目标RED，再实现SPI/Runtime/Ext组合，不请求重复B策略审批。
