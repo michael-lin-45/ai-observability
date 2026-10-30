@@ -842,3 +842,17 @@ I01 服务端能力槽API；I02 JSON伪造/序列化/toString/equals排除；I03
 分别stream=false/true经真实/query（不是A2A方法名）生成原等待、停原叶、再确认。固定sid父标识、原Core call/name/args、原shadow batch/member、原叶Task/permit/raw/无TTL逐项冻结；当前失败单结算、旧WAITING不改、健康body0、Root等待不得丢。原SDK Task可为不存在，缺源不得伪装0或新造Task。错误协议类型/空结果/缺Core/多结算与body健康缺失均拒绝；清理与真实exit记录独立。
 
 1031§39.20目标已实跑：两个ROOT_WAIT_LOST、actual3/sourceStable，typed failure/单结算/旧WAITING/原叶永久许可和健康body0均已核；原Root Task不存在如实记录。Python13 direct/discover同集合。B3整链仍RED，后续不能以本条代修复。
+
+
+### 39.21 SP-B3原Root归属carrier门（1031执行前）
+
+1. scope槽API缺失RED；JSON/metadata/toString/equals阴性、字段非空有界。默认关闭原行为不变。
+2. 真实原A2A轨首次中断与Core checkpoint：私有carrier恰十字段、原Root parent/producer/turn/call/name/args摘要真实守恒；归属只从受信scope与实际ToolCall。
+3. 无scope/错sid/agent/target/marker不写；held或普通resume不覆写首轮carrier；scope关闭后不串下一输入。
+4. 只读读取须typed pending+carrier+原shadow三方完全匹配；旧pending无carrier、同sid同call但父/首轮不同、字段多余/错类型/参数变化均UNKNOWN，不重建授权。
+5. 本组组件不代完整资金origin/Root issuer/CAS重臂与原UI准出。
+
+§39.21一次复核返工负控：Root两分区交叉+全局冲突、Leaf本地pending借global capture+本地冲突，共19测5失败→修仅global；原B2取agent_state优先作废。工具另测Spec-only+完整旧App XML必须拒绝，14测1失败→全绿。最终full/HTTP按新源集重跑，不二审，不引用旧全量数字代新代码。
+
+
+1031执行终验：**1031 SP原等待归属组件已证：R faed4f8d/S 2fb41b2fd，精确首轮carrier写入及global只读来源；一次复核跨分区缺口19测5失败→全绿。最终Spec91、Ext684（4外部门skip）、A1 fresh251零skip均零失败，Python14绿。四真实入口仍ROOT_WAIT_LOST/actual3/sourceStable，Root生产issuer/FAILED后CAS重臂未接，正式85/2/6/1不动。共享私仓5202文件SHA未变，未换候选。详79§11.30.21/测试§39.21及专项报告。**

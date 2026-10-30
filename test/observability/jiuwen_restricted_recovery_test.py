@@ -71,6 +71,30 @@ class RuntimeOverlayGateTest(unittest.TestCase):
             with self.assertRaises(ContractFailure):runtime_overlay(self.runtime,self.summary)
             self.value=saved
 
+    def test_spec_only_clean_cannot_borrow_stale_app_reports(self):
+        import json
+        from pathlib import Path
+        from jiuwen_restricted_recovery import runtime_overlay
+        names=[('service/agent-service-spec','com.openjiuwen.service.spec.dto.ServeRequestExternalTaskAdmissionSlotTest'),
+               ('service/agent-service-app','com.openjiuwen.service.app.controller.a2a.A2AExternalTaskInputAdmissionTest'),
+               ('service/agent-service-app','com.openjiuwen.service.app.orchestrator.RootSettlementReceiptWaitTest'),
+               ('service/agent-service-app','com.openjiuwen.service.app.controller.a2a.A2AAgentExecutorTest'),
+               ('service/agent-service-adapters/agent-service-adapters-common','declared.CommonTest')]
+        archive=self.evidence/'reports';archive.mkdir();mapping={}
+        for index,(module,name) in enumerate(names):
+            original=self.runtime/module/'target/surefire-reports'/('TEST-'+str(index)+'.xml');original.parent.mkdir(parents=True,exist_ok=True)
+            raw=('<testsuite name="'+name+'" tests="1" failures="0" errors="0" skipped="0"><testcase name="declared"/></testsuite>')
+            original.write_text(raw);copy=archive/(str(index)+'.xml');copy.write_text(raw);mapping[str(copy)]=str(original.relative_to(self.runtime))
+        for module in ['service/agent-service-spec','service/agent-service-app','service/agent-service-adapters/agent-service-adapters-common']:
+            (self.runtime/module/'target/classes').mkdir(parents=True)
+        api=self.runtime/'service/agent-service-spec/target/classes/com/openjiuwen/service/spec/spi/ExternalTaskInputAdmission.class'
+        api.parent.mkdir(parents=True);api.write_bytes(b'declared fixture bytes')
+        (self.evidence/'report-map.json').write_text(json.dumps(mapping))
+        self.assertEqual(len(runtime_overlay(self.runtime,self.summary)),3)
+        self.value['command'][self.value['command'].index('service/agent-service-app')]='service/agent-service-spec';self.save()
+        with self.assertRaisesRegex(ContractFailure,'RUNTIME_REACTOR_SCOPE'):
+            runtime_overlay(self.runtime,self.summary)
+
 class TerminalTaskRefusalTest(unittest.TestCase):
     def test_exact_typed_refusal_only(self):
         from jiuwen_restricted_recovery import terminal_task_refusal

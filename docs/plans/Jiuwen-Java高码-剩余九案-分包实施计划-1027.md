@@ -1,5 +1,7 @@
 # Jiuwen剩余九案分包实施计划
 
+**1031 SP原等待归属组件已证：R faed4f8d/S 2fb41b2fd，精确首轮carrier写入及global只读来源；一次复核跨分区缺口19测5失败→全绿。最终Spec91、Ext684（4外部门skip）、A1 fresh251零skip均零失败，Python14绿。四真实入口仍ROOT_WAIT_LOST/actual3/sourceStable，Root生产issuer/FAILED后CAS重臂未接，正式85/2/6/1不动。共享私仓5202文件SHA未变，未换候选。详79§11.30.21/测试§39.21及专项报告。**
+
 **1031 SP原/query入口已补真实RED：无Root SDK Task（父标识sid），sync/stream停叶确认均正确单FAILED/REMOTE_UNAVAILABLE，但原Root Core等待和shadow仍丢，两个ROOT_WAIT_LOST、整批actual3/sourceStable、真实叶重启仍pending且body健康0。驱动支持--entry legacy/all，Python13通过；只读夹具变更无生产改动，未签。下一继续Root受信origin/FAILED receipt后CAS重臂，正式85/2/6/1保持。详79§11.30.20/测试§39.20和专项RED报告。**
 
 **1031 SP-B3机械保留组件已证：R20e0d7dc/S174b3c594 typed指令+请求marker隔离+原生Tool后再中断，生产query/stream正负矩阵16通过；一次复核2I已六测2失败→全绿。最终私仓Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确纵向开关232零skip，全部零失败且A1依赖守恒。Root策略/FAILED后CAS重臂仍未接线、SP整体OPEN，正式85/2/6/1不变。旧“222零skip”作废实含1skip，详专项报告与79§11.30.18/19。**

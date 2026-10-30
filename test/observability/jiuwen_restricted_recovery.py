@@ -116,7 +116,7 @@ def run_case(args,stream,java_args,legacy=False):
         server=OwnedRedis(root,args.redis);root_port,leaf_port=free_port(),free_port()
         leaf=Node(root,'leaf',1,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
         nodes.append(leaf);summary['leaf_ready']=leaf.await_ready()
-        node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java)
+        node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java,origin_observation=args.observe_origin)
         nodes.append(node);summary['root_ready']=node.await_ready()
         if args.runtime_worktree:
             for ready in (summary['root_ready'],summary['leaf_ready']):
@@ -140,6 +140,7 @@ def run_case(args,stream,java_args,legacy=False):
         if legacy:
             require(before.get('task') is None,'LEGACY_UNEXPECTED_ROOT_SDK_TASK')
             before.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+        elif args.observe_origin:before.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
         require(before.get('corePending') is True,'ROOT_INITIAL_PENDING_MISSING')
         members=before['shadow']['metadata']['_remote_batch']['members'];require(len(members)==1,'ORIGINAL_MEMBER_COUNT')
         member=members[0];leaf_task=member['remoteTaskId'];leaf_before=await_pending(leaf_port,leaf_task)
@@ -152,6 +153,31 @@ def run_case(args,stream,java_args,legacy=False):
         require(redis(server.port,'TTL',keys[0].decode())==-1,'ORIGINAL_PERMIT_TTL')
         waiting=await_events(root/'root/outbox.db',sid,1)
         require(waiting[0]['event_type']=='TURN_WAITING_USER','ORIGINAL_WAITING_EVENT_MISSING')
+        if args.observe_origin:
+            owner=before.get('rootOriginalWait')
+            require(type(owner) is dict and set(owner)=={'version','systemKey','agentId','conversationId','parentTaskId',
+                    'producer','turnId','toolCallId','toolName','argumentDigest'},'ROOT_ORIGINAL_OWNER_MISSING')
+            call=before['corePendingData']['interruptedTools'][0]['toolCall']
+            require(owner==dict(version='1',systemKey='mobile-bank-jiuwen-java',agentId='intent-bank-router',
+                    conversationId=sid,parentTaskId=root_task,producer=waiting[0]['producer'],turnId=waiting[0]['turn_id'],
+                    toolCallId=call['id'],toolName=call['name'],argumentDigest=hashlib.sha256(call['arguments'].encode()).hexdigest()),
+                    'ROOT_ORIGINAL_OWNER_MISMATCH')
+            from urllib.parse import urlencode
+            from jiuwen_confirmation_joint_recovery import checkpoint_rows
+            query=dict(sid=sid,parent=root_task,producer=owner['producer'],turn=owner['turnId'],call=owner['toolCallId'])
+            core_rows_before=checkpoint_rows(root/'root/core.db')
+            observed=request(f'http://127.0.0.1:{root_port}/owned/root-owner?'+urlencode(query))
+            expected={key:owner[key] for key in ('systemKey','conversationId','parentTaskId','producer','turnId','toolCallId','argumentDigest')}
+            require(observed==dict(owner=expected,issueCode=None),'ROOT_READER_NOT_ORIGINAL_OWNER')
+            for changed in ('parent','turn'):
+                wrong={**query,changed:query[changed]+'-foreign'}
+                refused=request(f'http://127.0.0.1:{root_port}/owned/root-owner?'+urlencode(wrong))
+                require(refused.get('owner') is None and type(refused.get('issueCode')) is str and bool(refused['issueCode']),
+                        'ROOT_READER_BORROWED_CURRENT_OWNER')
+            require(checkpoint_rows(root/'root/core.db')==core_rows_before,'ROOT_READER_CHANGED_PERSISTENCE')
+            summary['originalOwnerRead']=observed
+
+
         summary.update(before=before,member=member,leaf_before=leaf_before,permit_sha256=hashlib.sha256(permit).hexdigest())
         leaf.stop();nodes.remove(leaf)
         require(leaf.process.poll() is not None,'OWNED_LEAF_NOT_STOPPED')
@@ -172,7 +198,15 @@ def run_case(args,stream,java_args,legacy=False):
             ops=events[1].get('safe_projection',{}).get('business_result',{}).get('operations')
             require(type(ops) is list and len(ops)==1 and ops[0].get('result_code')=='REMOTE_UNAVAILABLE','LEGACY_FACT_FAILURE_CODE')
         after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
-        if legacy:after.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+        if legacy or args.observe_origin:after.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+        if args.observe_origin:require(after.get('rootOriginalWait')==before.get('rootOriginalWait'),'ROOT_OWNER_OVERWRITTEN_ON_RESUME')
+        if args.observe_origin:
+            source_lost=request(f'http://127.0.0.1:{root_port}/owned/root-owner?'+urlencode(query))
+            if after.get('corePending') is False:
+                require(source_lost.get('owner') is None and bool(source_lost.get('issueCode')),
+                        'STALE_OWNER_WITHOUT_WAIT_AUTHORIZED')
+            summary['ownerAfterFailure']=source_lost
+
         # Rejected terminal-Task input is an SDK protocol negative control, not a bank retry.
         if args.probe_terminal_task and not legacy:
             probes=[]
@@ -228,6 +262,11 @@ def runtime_overlay(runtime,summary_path):
     require(Path(evidence.get('sourceRoot','')).resolve()==runtime,'RUNTIME_BUILD_SOURCE_MISMATCH')
     command=evidence.get('command');require(isinstance(command,list) and 'clean' in command
             and any(goal in command for goal in ('test','install')),'RUNTIME_NOT_FRESH')
+    require(command.count('-pl')==1 and command.count('-am')==1
+            and command.index('-pl')+1<len(command)
+            and command[command.index('-pl')+1]=='service/agent-service-app','RUNTIME_REACTOR_SCOPE')
+    allowed={'-o','-B','-ntp','-pl','-am','service/agent-service-app','clean','test','install'}
+    require(all(word.startswith('-D') or word in allowed for word in command[1:]),'RUNTIME_UNDECLARED_BUILD_OPTION')
     require(not any(word.startswith(('-Dtest=','-DskipTests','-Dmaven.test.skip')) for word in command),'RUNTIME_TARGETED_OR_SKIPPED')
     require(all(not word.startswith('-D') or word.startswith(('-Dmaven.repo.local=','-Dfeat037.redis.executable='))
             for word in command) and not any(word.startswith(('-P','--settings','-s')) for word in command),
@@ -273,6 +312,7 @@ def main():
     parser.add_argument('--leg',choices=('all','query','stream'),default='all')
     parser.add_argument('--entry',choices=('a2a','legacy','all'),default='a2a')
     parser.add_argument('--probe-terminal-task',action='store_true')
+    parser.add_argument('--observe-origin',action='store_true',help='Test-only real-boundary origin scope issuer; not a recovery policy')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
