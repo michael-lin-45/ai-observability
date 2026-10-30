@@ -53,20 +53,34 @@ def send(port,sid,text,stream,task=None):
 
 
 def failure_descriptor(task):
-    """Full typed descriptor matrix from A2A task metadata (M02-R1).
+    """Read the actual encoded A2A extension; validation belongs to assert_descriptor."""
+    return (((task.get('status') or {}).get('message') or {}).get('metadata') or {}).get('openjiuwen.error')
 
-    Returns None when absent. Controlled fields: code (non-blank str),
-    schemaVersion ('1' when present), numericCode (int or absent),
-    retryable (bool or absent).
-    """
-    value = (((task.get('status') or {}).get('message') or {}).get('metadata') or {}).get('openjiuwen.error')
-    if not isinstance(value, dict) or not value.get('code'):
-        return None
-    descriptor = {'code': value['code']}
-    if 'schemaVersion' in value: descriptor['schemaVersion'] = value['schemaVersion']
-    if 'numericCode' in value: descriptor['numericCode'] = value['numericCode']
-    if 'retryable' in value: descriptor['retryable'] = value['retryable']
-    return descriptor
+
+def assert_descriptor(task, expected):
+    """Assert the complete production A2aErrorMetadata.encode contract, not a code echo."""
+    value = failure_descriptor(task)
+    check(isinstance(value, dict), 'DESCRIPTOR_MISSING_OR_SHAPE')
+    check(value.get('schemaVersion') == '1' and type(value.get('schemaVersion')) is str, 'DESCRIPTOR_SCHEMA')
+    check(type(value.get('code')) is str and bool(value['code'].strip()), 'DESCRIPTOR_CODE_TYPE')
+    check(type(value.get('retryable')) is bool, 'DESCRIPTOR_RETRYABLE_TYPE')
+    if 'numericCode' in value:
+        check(type(value['numericCode']) is int and -(2**31) <= value['numericCode'] < 2**31,
+              'DESCRIPTOR_NUMERIC_TYPE')
+    check(set(value) <= {'schemaVersion', 'code', 'numericCode', 'retryable'}, 'DESCRIPTOR_UNEXPECTED_FIELD')
+    check(value == expected, 'DESCRIPTOR_FIELDS_CHANGED')
+    return dict(value)
+
+
+def assert_no_descriptor(task):
+    metadata = ((task.get('status') or {}).get('message') or {}).get('metadata') or {}
+    check(isinstance(metadata, dict) and 'openjiuwen.error' not in metadata,
+          'DESCRIPTOR_ON_NONFAILURE')
+
+
+def assert_owned_task(task, task_id, state):
+    check(isinstance(task, dict) and task.get('id') == task_id, 'OWNED_TASK_ID_CHANGED')
+    check(task_state(task) == state, 'OWNED_TASK_TERMINAL_CHANGED')
 
 
 def failure_code(task):
@@ -82,11 +96,13 @@ def task_updates(frames):
     return updates
 
 
-def http_failure(frames,task_id,code):
+def http_failure(frames,task_id,code,expected=None):
     terminal=[value for value in task_updates(frames) if task_state(value) in ('failed','completed','canceled')]
     check(len(terminal)==1 and task_state(terminal[0])=='failed','HTTP_TERMINAL_NOT_SINGLE_FAILURE')
     check(terminal[0]['id']==task_id,'HTTP_TASK_ID_CHANGED')
     check(failure_code(terminal[0])==code,'HTTP_FAILURE_CODE_LOST')
+    return assert_descriptor(terminal[0], expected if expected is not None else
+                             {'schemaVersion':'1','code':code,'retryable':False})
 
 
 def refusal_state(before,after,permit_before,permit_after,mode):
@@ -118,6 +134,7 @@ def await_pending(port,task):
 def verdict(task,events,rows,code):
     check(task_state(task)=='failed','FALSE_COMPLETED_OR_NONFAILED_TASK')
     check(failure_code(task)==code,'TASK_FAILURE_CODE_LOST')
+    assert_descriptor(task, {'schemaVersion':'1','code':code,'retryable':False})
     check(len(events)==2 and events[0].get('event_type')=='TURN_WAITING_USER' and events[1].get('event_type')=='TURN_FAILED','INPUT_SETTLEMENT_COUNT_OR_STATE')
     check(len({event.get('event_id') for event in events})==2,'EVENT_ID_REUSED')
     check(events[0]==rows[0],'WAITING_FACT_CHANGED')
@@ -168,13 +185,29 @@ def run_case(args,name,argfile):
     def save():(root/'summary.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
     try:
         server=OwnedRedis(root,args.redis);port=free_port();sid='money-http-'+uuid.uuid4().hex[:12]
-        node=Node(root,'leaf',1,port,port,server.port,argfile,args.module,args.java,money_enabled=mode!='off',money_http=True)
+        node=Node(root,'leaf',1,port,port,server.port,argfile,args.module,args.java,money_enabled=mode not in ('off','model-error','core-error'),money_http=True,model_failure=mode=='model-error',core_failure=mode=='core-error')
         result['ready']=node.await_ready()
         raw,frames=send(port,sid,'向张三转账100元',stream);(root/'turn1.txt').write_text(raw,encoding='utf-8')
         # Query Task result or final streaming status identifies the real original Task.
         candidates=task_updates(frames)
         check(bool(candidates),'NO_ORIGINAL_TASK');task=candidates[-1];task_id=task['id']
+        if mode in ('model-error','core-error'):
+            expected={'schemaVersion':'1','code':'MODEL_CALL_FAILED','numericCode':181001,'retryable':False}
+            result['httpDescriptor']=http_failure(frames,task_id,expected['code'],expected)
+            after=request(f'http://127.0.0.1:{port}/owned/state?task={task_id}')
+            assert_owned_task(after['task'],task_id,'failed')
+            result['ownedDescriptor']=assert_descriptor(after['task'],expected)
+            events=await_events(root/'leaf/outbox.db',sid,1)
+            check(events[0]['event_type']=='TURN_FAILED','MODEL_FAILURE_NOT_SETTLED')
+            check(redis(server.port,'KEYS','bank:money-execution:v1:*')==[],'MODEL_FAULT_CREATED_PERMIT')
+            body=root/'body.jsonl'
+            records=[json.loads(line) for line in body.read_text(encoding='utf-8').splitlines()] if body.exists() else []
+            check(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in records),'MODEL_FAULT_ENTERED_BODY')
+            result.update(sid=sid,task=task_id,task_after=after['task'],events=events,body=records,complete=True)
+            return result
+        for update in candidates:assert_no_descriptor(update)
         before=await_pending(port,task_id)
+        assert_no_descriptor(before['task'])
         carrier=before.get('pendingCapture');check(isinstance(carrier,dict),'NO_ORIGINAL_CAPTURE');operation=carrier['capture']['registry']['operations'][0]
         check(operation.get('confirmationDecision') is None,'PREDECIDED_CAPTURE');check(operation['toolCallId']=='joint-transfer-call','ORIGINAL_CALL_CHANGED')
         keys=redis(server.port,'KEYS','bank:money-execution:v1:*');check(len(keys)==(0 if mode=='off' else 1),'PERMIT_COUNT')
@@ -191,15 +224,19 @@ def run_case(args,name,argfile):
         result.update(persistence_baseline=baseline,permit_baseline=permit_baseline)
         raw,frames=send(port,sid,'取消' if mode=='cancel' else '确认',stream,task_id);(root/'turn2.txt').write_text(raw,encoding='utf-8')
         after=request(f'http://127.0.0.1:{port}/owned/state?task={task_id}')
+        assert_owned_task(after['task'],task_id,'failed' if mode in ('consume','binding','snapshot') else 'completed')
         events=await_events(root/'leaf/outbox.db',sid,2)
         body=[json.loads(line) for line in (root/'body.jsonl').read_text(encoding='utf-8').splitlines()] if (root/'body.jsonl').exists() else []
         result.update(persistence_after=after,task_after=after['task'],events=events,body=body,permit_after=json.loads(redis(server.port,'GET',key)) if key else None)
         if mode in ('consume','binding','snapshot'):
             code='BANK_MONEY_EXECUTION_UNCERTAIN' if mode=='consume' else 'BANK_MONEY_CAPTURE_REQUIRED'
             verdict(after['task'],events,[initial[0],*body],code)
-            http_failure(frames,task_id,code)
+            result['httpDescriptor']=http_failure(frames,task_id,code)
+            result['ownedDescriptor']=assert_descriptor(after['task'],result['httpDescriptor'])
             refusal_state(baseline,after,permit_baseline,result['permit_after'],mode)
         else:
+            assert_no_descriptor(after['task'])
+            for update in task_updates(frames):assert_no_descriptor(update)
             check(task_state(after['task'])=='completed','NORMAL_NOT_COMPLETED');check(len(events)==2 and events[0]==initial[0] and events[1]['event_type']=='TURN_COMPLETED','NORMAL_SETTLEMENT')
             check(sum(row.get('event')=='BODY_ENTER' for row in body)==(0 if mode=='cancel' else 1),'ORIGINAL_BODY_COUNT')
             final_operation=business_operation(events[1]['safe_projection'],'cancel' if mode=='cancel' else 'confirm')
@@ -222,18 +259,28 @@ def run_case(args,name,argfile):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ['module','evidence','java','redis']:parser.add_argument('--'+name,type=Path,required=True)
-    parser.add_argument('--case',default='all',choices=['all','off-query','confirm-query','cancel-stream','consume-query','consume-stream','binding-query','binding-stream','snapshot-query','snapshot-stream'])
-    args=parser.parse_args();args.module=args.module.resolve();args.evidence.mkdir(parents=True,exist_ok=False)
+    parser.add_argument('--case',default='all',choices=['all','off-query','off-stream','confirm-query','confirm-stream','cancel-query','cancel-stream','consume-query','consume-stream','binding-query','binding-stream','snapshot-query','snapshot-stream','core-error-query','core-error-stream','model-error-query','model-error-stream'])
+    args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve();args.evidence.mkdir(parents=True,exist_ok=False)
     report=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props={p.get('name'):p.get('value') for p in report.find('properties')};cp=props.get('surefire.test.class.path') or props.get('java.class.path')
     check(bool(cp) and all(Path(p).exists() for p in cp.split(os.pathsep)),'CLASSPATH_MISSING')
+    fixture=args.module/'src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java'
+    compiled=args.evidence.resolve()/'fixture-classes';compiled.mkdir()
+    compile_args=args.evidence.resolve()/'javac.args'
+    quoted=lambda value:'"'+str(value).replace(chr(92),'/')+'"'
+    compile_args.write_text('-parameters\n-encoding\nUTF-8\n-cp\n'+quoted(cp)+'\n-d\n'+quoted(compiled)+'\n'+quoted(fixture)+'\n',encoding='utf-8')
+    with (args.evidence/'fixture-compile.log').open('wb') as log:
+        compiled_process=subprocess.run([str(args.java.with_name('javac.exe')),'@'+str(compile_args)],stdout=log,stderr=subprocess.STDOUT)
+    (args.evidence/'fixture-compile.exit.json').write_text(json.dumps({'actual_exit':compiled_process.returncode}),encoding='utf-8')
+    check(compiled_process.returncode==0,'FRESH_FIXTURE_COMPILE_FAILED')
+    cp=str(compiled)+os.pathsep+cp
     argfile=args.evidence.resolve()/'java.args';argfile.write_text('-cp\n"'+cp.replace(chr(92),'/')+'"\n',encoding='utf-8')
     sources=[Path(__file__),Path(__file__).with_name('jiuwen_money_http_test.py'),Path(__file__).with_name('jiuwen_confirmation_permit_recovery.py'),Path(__file__).with_name('jiuwen_confirmation_joint_recovery.py'),args.module/'pom.xml',*list((args.module/'src/main/resources').rglob('*')),*args.module.glob('src/main/java/com/bankdemo/jiuwen/result/*.java'),args.module/'src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java']
-    artifacts=[Path(p) for p in cp.split(os.pathsep) if p.endswith('.jar')]+[p for p in (args.module/'target/classes').rglob('*') if p.is_file()]+list((args.module/'target/test-classes/bankjoint').rglob('*.class'))
+    artifacts=[Path(p) for p in cp.split(os.pathsep) if p.endswith('.jar')]+[p for p in (args.module/'target/classes').rglob('*') if p.is_file()]+list((args.module/'target/test-classes/bankjoint').rglob('*.class'))+list(compiled.rglob('*.class'))
     fingerprint=lambda:{str(p.resolve()):hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None for p in sources+artifacts}
     before=fingerprint();summary={'complete':False,'before':before,'cases':{}}
     try:
-        names=['off-query','confirm-query','cancel-stream','consume-query','consume-stream','binding-query','binding-stream','snapshot-query','snapshot-stream'] if args.case=='all' else [args.case]
+        names=['off-query','off-stream','confirm-query','confirm-stream','cancel-query','cancel-stream','consume-query','consume-stream','binding-query','binding-stream','snapshot-query','snapshot-stream','core-error-query','core-error-stream'] if args.case=='all' else [args.case]
         for name in names:
             summary['active_case']=name;summary['cases'][name]=run_case(args,name,argfile);print('PASS '+name,flush=True)
         check(fingerprint()==before,'SOURCE_OR_DEPENDENCY_DRIFT');summary['complete']=True

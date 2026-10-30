@@ -8,7 +8,7 @@ class CrashOracleTest(unittest.TestCase):
     def setUp(self):
         self.permit={'version':1,'state':'CONSUMED','binding':'original-binding','owner':'old-owner'}
         self.task={'id':'original-task','status':{'state':'TASK_STATE_FAILED','message':{
-            'metadata':{'openjiuwen.error':{'code':'BANK_MONEY_EXECUTION_UNCERTAIN'}}}}}
+            'metadata':{'openjiuwen.error':{'schemaVersion':'1','code':'BANK_MONEY_EXECUTION_UNCERTAIN','retryable':False}}}}}
         self.frames=[{'result':self.task}]
         self.waiting={'event_id':'wait-1','turn_id':'turn-1','sequence':1,'event_type':'TURN_WAITING_USER','safe_projection':{}}
         self.events=[self.waiting,{'event_id':'recover-3','turn_id':'turn-3','sequence':2,'event_type':'TURN_FAILED','safe_projection':{}}]

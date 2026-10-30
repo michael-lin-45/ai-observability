@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**1030 R37首批修复现行：M02完整断言/统一入口与oracle v2已落地；修后完整HTTP14同源exit0，Python money36/joint29/oracle16通过，direct/discover各18。银行DeepAgent模型故障query/stream均假COMPLETED，新P1 R37-MODEL-01 OPEN；原生SDK源采集未补，EVT10仍NOT_RUN。正式85/2/6/1不变，无生产main Java/install/SUT切换。详《R37首批-M02与oracle修复报告》、79§11.30.2/测试§39.2；R37其余遗留继续有效。**
+
 **1030 R37审核现行：十八轮有真实局部进展，但EVT10 oracle仍假绿，4be6325转签撤回；正式94按原行复算为85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。SCT04原R32 PASS保留，SCT06 FAIL；BODY缺源零计数、MF错层映射、RESP根因、M02运行断言、C生产路径及A重排设计均有补门。详《1030十八轮实施复核与后续修复方案-R37》、79§11.30、测试§39。下方冲突的“全收官/仅剩SP/86已签/前置全解”均为历史，不作实施依据。**
 
 ## 1030现行完整总表及额度移交
@@ -719,3 +721,10 @@ PG-D1启用门OPEN：以79§11.27/测试§37先做controller受信profile+transf
 | F / 回退配方 | F未跑；一次RB证据保留 | 隔离可复跑启停回退、源-产物-PID-DB-UI及独立整包审核 |
 
 本轮不消费pending、不启停、不安装、不重投；原pgd1030prepare1在历史CF腿已经取消，不能再当PREPARED交接。其余现场状态下轮只读重核，不按旧PID直接操作。正式85/2/6/1，SCT07 SKIP，F不入94。
+
+
+### 1030 R37首批接续断点（M02与oracle工具层）
+
+已落地：完整descriptor/原Task终态、统一测试入口、oracle v2精确身份/时间/源比较。最终HTTP14/exit0，Python81及gateway合同通过；仅机制层，未做Java全量/新候选原生。报告见docs/tests/observability/Jiuwen-Java高码-R37首批-M02与oracle修复报告-1030.md。
+
+新P1 **R37-MODEL-01 OPEN**：银行DeepAgent模型BaseError的query/stream均假COMPLETED；严格诊断各exit1已保留。下一步定位可信Throwable/最终失败出口再最小修，不按raw Map或文案造失败。M02整体PARTIAL；oracle原生源/五轮未补，EVT10 NOT_RUN。C生产路径/兼容、A事务副本worker、BODY健康/MF资金门/RESP时间线、Meter、局部目录/拒办/卡片/双栈/升级/F等R37完整清单继续，不重复改账。SP受限B仍是建议，等待明确语义裁决。正式85/2/6/1，SCT06 FAIL。

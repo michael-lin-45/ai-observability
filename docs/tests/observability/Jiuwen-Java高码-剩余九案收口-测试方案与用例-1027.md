@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+**1030 R37首批修复现行：M02完整断言/统一入口与oracle v2已落地；修后完整HTTP14同源exit0，Python money36/joint29/oracle16通过，direct/discover各18。银行DeepAgent模型故障query/stream均假COMPLETED，新P1 R37-MODEL-01 OPEN；原生SDK源采集未补，EVT10仍NOT_RUN。正式85/2/6/1不变，无生产main Java/install/SUT切换。详《R37首批-M02与oracle修复报告》、79§11.30.2/测试§39.2；R37其余遗留继续有效。**
+
 **1030 R37审核现行：十八轮有真实局部进展，但EVT10 oracle仍假绿，4be6325转签撤回；正式94按原行复算为85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。SCT04原R32 PASS保留，SCT06 FAIL；BODY缺源零计数、MF错层映射、RESP根因、M02运行断言、C生产路径及A重排设计均有补门。详《1030十八轮实施复核与后续修复方案-R37》、79§11.30、测试§39。下方冲突的“全收官/仅剩SP/86已签/前置全解”均为历史，不作实施依据。**
 
 **1028 R36实施补记：A04真实Spring银行Bean与公开意图执行已补，S d432a2632；CF07/08测试HOLD/标签旁路已移除，改以真实Runtime持久许可、原银行函数及Redis/JVM重启验证。A1 clean147/0/0/0；不代原生根—叶同pending、银行body并发/存储故障或SCT06签收。正式85/2/6/1，详R36修复报告、79§11.14、测试§24。**
@@ -675,3 +677,19 @@ A02/A03设计钉盘（1030）：requeue工具契约（副本库+eventId+payloadS
 以[R37专项§6](../../reviews/observability/Jiuwen-Java高码-1030十八轮实施复核与后续修复方案-R37.md)的T01..11为当前可施工矩阵，不增加94分母。T01/02=严格oracle与精度/身份；T03=BODY健康与全绑定/异常；T04=真实资金store故障；T05=SP受限B待裁决；T06=RESP分层确定性时间线；T07=M02真实query/stream全字段；T08=生产coordinator/真实Redis/旧二进制；T09/10=副本requeue与真实worker ACK；T11=隔离回退。
 
 当前观测结果不回填新门PASS。原11个oracle单测exit0但四反例仍被接受，epoch_ns丢1；原DDL在内存副本重放旧设计SQL报NOT NULL；HTTP测试直接12/discover13均exit0。精选结果见本件evidence/jiuwen-r37-review-1030。新门初始NOT_RUN，原局部证据按R37逐项保留。EVT10恢复NOT_RUN、正式85/2/6/1；MF映射/无日志body0/collector累计相等均不作为总门通过判据。
+
+
+### 39.1 R37-T07 M02实施细化（先测试后改，1030）
+
+以生产A2aErrorMetadata.encode为合同：schemaVersion精确字符串1、code非空字符串、retryable必为bool；numericCode为可选32位int（bool不能冒int），缺省不造0。驱动同时检查HTTP原Task单FAILED和owned-state的descriptor逐字段相等；成功/关态query/stream必须无错误descriptor。numeric-present用原Handler/DeepAgent的受控模型BaseError（MODEL_CALL_FAILED/181001/false），numeric-absent用真实资金拒绝路径，不用预置metadata Map代替HTTP。模型桩只在测试fixture，默认路径不变。
+
+负控逐字段变异schemaVersion/code/numericCode/retryable（缺失/错型/错值）、成功带错描述符、HTTP与owned-state不一致、query/stream相同合同；直接运行与discover用例数必须相同。既有off/confirm/cancel及consume/binding/snapshot全腿保留，新增两腿成功反向及两腿numeric-present。新fixture如改动用独立javac输出，源码/classpath/class SHA运行前后守恒，实际退出留档；不安装、不重建运行SUT、不改原窗口。
+
+
+### 39.2 R37首批实际验证与新增模型故障门（1030）
+
+M02工具目标RED→GREEN；修后同源HTTP14/exit0（off/confirm/cancel/consume/binding/snapshot/core-error各query+stream），HTTP与owned-state同原Task/同FAILED/同完整descriptor；成功面无错误extension。fresh javac夹具先于classpath旧test类，source/artifact SHA守恒。money36、joint29、oracle16共81个不重叠Python用例通过；direct/discover各18含于money不叠加；gateway17组合同exit0。未跑Java模块全量或原生验收，不将这些数拼成fresh签收。
+
+oracle v2缺源/旧spec/坏时间/坏JSON/串行重复/第二采集scope/缺执行槽/父链/同计数异ID负控均保留；CLI必须提供独立source，原始JSON小数通过Decimal保ns，相同小数正例和1ns差异反例均真CLI验证。原生源采集门仍NOT_RUN，不翻EVT10。
+
+R37-MODEL-01新门初始FAIL-OPEN：现有严格`--case model-error-query`与`model-error-stream`实际各exit1、Task COMPLETED、源依赖稳定。后续修复需两腿单FAILED、MODEL_CALL_FAILED/181001/false、单事实、零body；重试成功/普通error Map/正文反向必须成功不误标。Core源typed直抛的两腿正例只能证Handler/SDK，不能代此门。失败原件与14绿分别保留，详本批报告与evidence/jiuwen-r37-fix-1030/summary.json。

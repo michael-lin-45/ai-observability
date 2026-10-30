@@ -4,7 +4,7 @@ from jiuwen_money_http import verdict
 
 class MoneyHttpOracleTest(unittest.TestCase):
     def values(self):
-        task={'id':'task','status':{'state':'TASK_STATE_FAILED','message':{'metadata':{'openjiuwen.error':{'code':'BANK_MONEY_EXECUTION_UNCERTAIN'}}}}}
+        task={'id':'task','status':{'state':'TASK_STATE_FAILED','message':{'metadata':{'openjiuwen.error':{'schemaVersion':'1','code':'BANK_MONEY_EXECUTION_UNCERTAIN','retryable':False}}}}}
         waiting={'event_id':'one','event_type':'TURN_WAITING_USER','turn_id':'turn1','sequence':1,'status':'WAITING_USER','safe_projection':{}}
         failed={'event_id':'two','event_type':'TURN_FAILED','turn_id':'turn2','sequence':2,'status':'FAILED','safe_projection':{}}
         return task,[waiting,failed],[copy.deepcopy(waiting)]
@@ -110,20 +110,89 @@ class MoneyHttpCleanupTest(unittest.TestCase):
             finally:
                 stop(0);stop(1)
 
-if __name__=='__main__':unittest.main()
-
 class FailureDescriptorMatrixTest(unittest.TestCase):
-    def test_full_descriptor_fields_are_surfaced_and_typed(self):
-        from jiuwen_money_http import failure_descriptor
-        full = {'code': 'BANK_MONEY_EXECUTION_UNCERTAIN', 'schemaVersion': '1', 'numericCode': 32001, 'retryable': True}
-        got = failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': dict(full)}}}})
-        self.assertEqual(got, full)
-        minimal = failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': {'code': 'REMOTE_UNAVAILABLE'}}}}})
-        self.assertEqual(minimal, {'code': 'REMOTE_UNAVAILABLE'})
-        self.assertIsNone(failure_descriptor({'status': {'message': {'metadata': {}}}}))
-        self.assertIsNone(failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': {'code': ''}}}}}))
-        numeric_type = failure_descriptor({'status': {'message': {'metadata': {'openjiuwen.error': {'code': 'X', 'numericCode': '32001'}}}}})
-        self.assertEqual(numeric_type['numericCode'], '32001')  # passthrough: caller asserts the type
+    def task(self, value):
+        return {'id':'original','status':{'state':'TASK_STATE_FAILED',
+                'message':{'metadata':{'openjiuwen.error':value}}}}
+
+    def test_existing_http_path_must_not_ignore_malformed_numeric_field(self):
+        from jiuwen_money_http import http_failure
+        bad={'schemaVersion':'1','code':'BANK_MONEY_EXECUTION_UNCERTAIN',
+             'numericCode':'181001','retryable':False}
+        with self.assertRaises(AssertionError):
+            http_failure([{'result':self.task(bad)}],'original','BANK_MONEY_EXECUTION_UNCERTAIN')
+
+    def test_all_encoded_fields_present_and_optional_numeric_absent(self):
+        from jiuwen_money_http import assert_descriptor
+        for value in ({'schemaVersion':'1','code':'MODEL_CALL_FAILED','numericCode':181001,'retryable':False},
+                      {'schemaVersion':'1','code':'BANK_MONEY_EXECUTION_UNCERTAIN','retryable':False}):
+            with self.subTest(value=value):
+                self.assertEqual(assert_descriptor(self.task(value), value), value)
+
+    def test_each_bad_field_is_rejected_in_http_and_owned_state(self):
+        from jiuwen_money_http import assert_descriptor, http_failure
+        good={'schemaVersion':'1','code':'MODEL_CALL_FAILED','numericCode':181001,'retryable':False}
+        mutations={'schemaVersion':[None,1,'2'], 'code':[None,1,'',' ',True],
+                   'numericCode':[None,True,'181001',181001.0,2**31],
+                   'retryable':[None,'false',0,True]}
+        for field, values in mutations.items():
+            for value in values:
+                bad=dict(good);bad[field]=value
+                with self.subTest(field=field,value=value):
+                    with self.assertRaises(AssertionError):assert_descriptor(self.task(bad),good)
+                    with self.assertRaises(AssertionError):http_failure([{'result':self.task(bad)}],'original','MODEL_CALL_FAILED',good)
+            bad=dict(good);bad.pop(field)
+            with self.subTest(missing=field),self.assertRaises(AssertionError):
+                assert_descriptor(self.task(bad),good)
+        for bad in (None, [], 'raw failure', dict(good, message='private-text')):
+            with self.subTest(shape=type(bad).__name__),self.assertRaises(AssertionError):
+                assert_descriptor(self.task(bad),good)
+
+    def test_success_controls_reject_any_error_extension(self):
+        from jiuwen_money_http import assert_no_descriptor
+        for state in ('TASK_STATE_INPUT_REQUIRED','TASK_STATE_COMPLETED'):
+            task={'id':'original','status':{'state':state,'message':{'metadata':{}}}}
+            assert_no_descriptor(task)
+            for bad in ({},None,{'code':'ANY'}):
+                task['status']['message']['metadata']['openjiuwen.error']=bad
+                with self.subTest(state=state,bad=bad),self.assertRaises(AssertionError):assert_no_descriptor(task)
+
+    def test_numeric_http_case_rejects_wrong_owned_task_or_completed_state(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import jiuwen_money_http as driver
+        good={'schemaVersion':'1','code':'MODEL_CALL_FAILED','numericCode':181001,'retryable':False}
+        class Server:
+            port=1
+            def close(self,root):pass
+        class Node:
+            def await_ready(self):return {}
+            def stop(self):pass
+        for field,value in [('id','wrong-task'),('state','TASK_STATE_COMPLETED')]:
+            original=self.task(dict(good))
+            owned=copy.deepcopy(original)
+            if field=='id':owned['id']=value
+            else:owned['status']['state']=value
+            with self.subTest(field=field),tempfile.TemporaryDirectory() as directory:
+                args=SimpleNamespace(evidence=Path(directory),redis='unused',module=Path(directory),java='unused')
+                with patch.object(driver,'OwnedRedis',return_value=Server()),patch.object(driver,'Node',return_value=Node()), \
+                     patch.object(driver,'send',return_value=('wire',[{'result':original}])), \
+                     patch.object(driver,'request',return_value={'task':owned}), \
+                     patch.object(driver,'await_events',return_value=[{'event_type':'TURN_FAILED'}]), \
+                     patch.object(driver,'redis',return_value=[]):
+                    with self.assertRaisesRegex(AssertionError,'OWNED_TASK'):
+                        driver.run_case(args,'core-error-query',Path(directory)/'unused')
+
+    def test_one_unittest_entry_at_end_includes_every_class(self):
+        import ast
+        from pathlib import Path
+        tree=ast.parse(Path(__file__).read_text(encoding='utf-8'))
+        mains=[node for node in tree.body if isinstance(node,ast.If)
+               and '__name__' in ast.unparse(node.test)]
+        self.assertEqual(len(mains),1,'duplicate main skips later test classes')
+        self.assertIs(tree.body[-1],mains[0])
 
 
 if __name__ == '__main__':
