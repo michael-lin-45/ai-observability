@@ -1289,3 +1289,12 @@ RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source
 SDK停库与恢复首确认为协议-32603未受理、无额外业务轮，下一明确确认完成；legacy停库已受理FAILED、新确认完成。原Core/SDK等待和PREPARED在断库/重启前像守恒，最终原body1/CONSUMED/receipt，前缀不变。父完整SQLite bundle/四AOF冷副本/六Runtime来源/13fixture及23原进程退出通过。仅输入前全库门CLOSED，无install/候选更新；旧A1 source85与M17 fresh340相等，不称新Runtime全量A1复跑。
 
 一次review0C/2I/1覆盖限制；SDK外request/context8失败断言→实际wrapper修正，最后派发交错目标1F→真正边界检查，均修。覆盖限制仍OPEN：最终四恢复腿无admitted FAILED，持续UNKNOWN→真实Core失败应用/hold/FAILED receipt/REARMED尚仅Runtime目标，下一独立真实HTTP补证，不拼旧M14。RootSDK首恢复协议错误体验也未消除。SP事务内/晚callback/崩溃/双owner/C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保留，正式94=85/2/6/1、AGT020 WAITING_SOURCE。
+
+
+### 1101 M19 持续UNKNOWN真实Core失败应用链收官
+
+详79§11.30.66/测试39.66及《R37Root持续UNKNOWN失败应用与恢复验证报告-1101》。仅Root原资金READ两次真实断连，不转发/造值；第二次EOF前原子恢复，实际Core remote_failure_hold→HELD审计/FAILED receipt→REARMED已由SDK query/stream及legacy query/stream四入口actual0/128.029s证明，原本M18真实应用覆盖限制CLOSED。失败body0/原叶Task及checkpoint不变/原永久PREPARED字节不变；新明确确认原body1/唯一许可CONSUMED/DEMOreceipt，各三事实WAITING/FAILED/COMPLETED、前缀字节守恒。SDK旧FAILEDTask双协议-32004，新Task才完成，不复活旧Task。
+
+Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍09bd8c0d并与原clean1175含6skip完整源相同，A1 Java85等M17 fresh340不冒新Runtime全量A1。父四DB/WAL/SHM/四AOF冷副本、13独立fixture类/六Runtime来源/19原进程退出核验actual0。review0C/0I/1M：M19-M01驱动全身份变异断言待补，父已核实际owner/batch/continuation/attempt/digest一致。
+
+不install/重打/换原生；正式94=85/2/6/1、AGT020 WAITING_SOURCE不变。SP网络晚callback/双owner/事务内全库与C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor完整保留，已有崩溃窗子证据需按新组合源影响回归。

@@ -25,6 +25,44 @@ def sample():
 
 
 class MoneyReadTranscriptTest(unittest.TestCase):
+    def test_finite_faults_switch_atomically_before_the_second_client_gets_eof(self):
+        class Peer(socketserver.BaseRequestHandler):
+            def handle(self):
+                with self.request.makefile('rb') as stream:
+                    while True:
+                        words,wire=subject.frame(stream)
+                        if not wire:return
+                        self.request.sendall(b'*2\r\n$5\r\nowned\r\n:-1\r\n')
+        class Server(socketserver.ThreadingTCPServer):allow_reuse_address=False
+        key='bank:money-execution:v1:'+'a'*64
+        words=[b'EVAL',subject.INSPECT_SCRIPT,b'1',key.encode()]
+        wire=('*'+str(len(words))+'\r\n').encode()+b''.join(('$'+str(len(x))+'\r\n').encode()+x+b'\r\n' for x in words)
+        with ExitStack() as resources:
+            directory=resources.enter_context(tempfile.TemporaryDirectory());backend=Server(('127.0.0.1',0),Peer)
+            thread=threading.Thread(target=backend.serve_forever);thread.start()
+            def stop_backend():backend.shutdown();backend.server_close();thread.join(timeout=3);self.assertFalse(thread.is_alive())
+            resources.callback(stop_backend)
+            proxy=subject.MoneyReadFaultProxy(backend.server_address[1],Path(directory)/'wire.json',drop_limit=2);resources.callback(proxy.close)
+            def read():
+                with socket.create_connection(('127.0.0.1',proxy.port),timeout=3) as client:
+                    with client.makefile('rb') as response:client.sendall(wire);return subject.frame(response)
+            self.assertEqual(read()[0],[b'owned',-1]);deadline=time.monotonic()+3
+            while not proxy.snapshot()['events']:
+                self.assertLess(time.monotonic(),deadline);time.sleep(.001)
+            proxy.arm(key)
+            self.assertEqual(read(),(None,b''));self.assertEqual(proxy.snapshot()['phases'],['HEALTHY','FAULT'])
+            with self.assertRaises(ContractFailure):proxy.recover()
+            self.assertEqual(read(),(None,b''))
+            self.assertEqual(proxy.snapshot()['phases'],['HEALTHY','FAULT','RECOVERED'])
+            self.assertTrue(proxy.snapshot()['automaticRecovery'])
+            self.assertEqual(read()[0],[b'owned',-1])
+            proxy.close();self.assertTrue(subject.validate_transcript(proxy.snapshot()))
+            self.assertEqual(sum(e['dropped'] for e in proxy.snapshot()['events']),2)
+
+    def test_finite_fault_limit_rejects_invalid_types_without_starting_a_listener(self):
+        for limit in [True,False,0,-1,2.0,'2',9]:
+            with self.subTest(limit=limit),self.assertRaises(ContractFailure):subject.MoneyReadFaultProxy(1,Path('unused'),drop_limit=limit)
+
     def test_real_fault_boundary_and_healthy_reverse_shape(self):
         self.assertTrue(subject.validate_transcript(sample()))
 

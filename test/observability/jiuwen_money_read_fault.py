@@ -64,8 +64,10 @@ def validate_transcript(value):
 
 
 class MoneyReadFaultProxy:
-    def __init__(self,truth_port,evidence):
+    def __init__(self,truth_port,evidence,drop_limit=None):
+        require(drop_limit is None or type(drop_limit) is int and 1<=drop_limit<=8,'MONEY_PROXY_DROP_LIMIT')
         self.evidence=evidence;self.lock=threading.Lock();self.events=[];self.errors=[]
+        self.drop_limit=drop_limit;self.automatic_recovery=False
         self.phase='HEALTHY';self.phases=['HEALTHY'];self.target=None;self.closing=False;self.closed=False
         self.sockets=set();self.handlers=set();owner=self
         class Handler(socketserver.BaseRequestHandler):
@@ -87,9 +89,12 @@ class MoneyReadFaultProxy:
                             with owner.lock:
                                 event['phase']=owner.phase
                                 drop=owner.phase=='FAULT' and event['kind']=='MONEY_READ' and event['keySha256']==owner.target
-                            event.update(forwarded=False,clientReply=False,dropped=drop)
+                                event.update(forwarded=False,clientReply=False,dropped=drop)
+                                if drop:
+                                    owner.events.append(event)
+                                    if owner.drop_limit is not None and sum(e['dropped'] for e in owner.events)==owner.drop_limit:
+                                        owner.phase='RECOVERED';owner.phases.append('RECOVERED');owner.automatic_recovery=True
                             if drop:
-                                with owner.lock:owner.events.append(event)
                                 return
                             backend.sendall(wire);event['forwarded']=True
                             _,raw=frame(source);require(bool(raw),'MONEY_PROXY_BACKEND_EOF')
@@ -118,14 +123,17 @@ class MoneyReadFaultProxy:
 
     def recover(self):
         with self.lock:
+            require(self.drop_limit is None,'MONEY_PROXY_AUTO_RECOVERY_OWNS_TRANSITION')
             require(self.phase=='FAULT' and any(e['phase']=='FAULT' and e['dropped'] for e in self.events),'MONEY_PROXY_FAULT_NOT_HIT')
             self.phase='RECOVERED';self.phases.append('RECOVERED')
 
     def snapshot(self):
         with self.lock:
-            return copy.deepcopy(dict(schemaVersion=1,targetKeySha256=self.target,inspectScriptSha256=INSPECT_SHA,
+            value=dict(schemaVersion=1,targetKeySha256=self.target,inspectScriptSha256=INSPECT_SHA,
                 phases=self.phases,events=self.events,errors=self.errors,closed=self.closed,
-                threadStopped=not self.thread.is_alive(),remainingHandlers=len(self.handlers),port=self.port))
+                threadStopped=not self.thread.is_alive(),remainingHandlers=len(self.handlers),port=self.port)
+            if self.drop_limit is not None:value.update(dropLimit=self.drop_limit,automaticRecovery=self.automatic_recovery)
+            return copy.deepcopy(value)
 
     def close(self):
         if self.closed:return
