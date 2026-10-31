@@ -403,8 +403,18 @@ class Local46HttpAcceptanceTest {
             "gen_ai.skill.duration", "gen_ai.skill.error.count", "gen_ai.tool.token.usage",
             "gen_ai.skill.token.usage", "gen_ai.client.token.first_token_duration"
         };
-        Path upstream = Path.of("../../../jiuwenswarm/scripts/e2e_telemetry_trace.py");
-        String inventory = Files.readString(upstream);
+        String configuredInventory = System.getProperty("local46.upstream.inventory");
+        Path upstream = Path.of(configuredInventory == null
+                ? "../../../jiuwenswarm/scripts/e2e_telemetry_trace.py" : configuredInventory).toRealPath();
+        byte[] inventoryBytes = Files.readAllBytes(upstream);
+        if (configuredInventory != null) {
+            String expectedSha = System.getProperty("local46.upstream.inventorySha256", "");
+            assertThat(expectedSha).as("explicit upstream inventory must be SHA-bound").matches("[a-f0-9]{64}");
+            String actualSha = java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(inventoryBytes));
+            assertThat(actualSha).as("exact actual upstream inventory").isEqualTo(expectedSha);
+        }
+        String inventory = new String(inventoryBytes, StandardCharsets.UTF_8);
         int begin = inventory.indexOf("EXPECTED_METRICS = {");
         int end = inventory.indexOf("}", begin);
         String declared = inventory.substring(begin, end);

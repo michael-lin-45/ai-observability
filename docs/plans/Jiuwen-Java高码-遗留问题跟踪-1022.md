@@ -1003,3 +1003,12 @@ readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补s
 一次review 0C/1I/1M，真实FastIntentBridge两例RED：provider1却hist2、synthetic provider0却hist1；一次收窄绑定至精确默认Model.class，未知子类/bridge不包不拆，现有内层观测保留。23目标全绿，最终A1 clean310/0/0/0实际0；当前81受控输入/完整5202私仓SHA守恒，实际JUnit160Jar逐件匹配，父独立当前源码/CP/Core class读回通过。初期toString/null-model断言错误均归夹具；复核前308不借作末版结果。Maven尾空CP项按真实module cwd声明，不静默忽略。
 
 本固定默认组件CLOSED，没有install或原生换窗。Minor延期为完整DeepAgent.stream/网关/UI；实际trace/SDK出口/原collector/platform排除真值及RUN005同源对账、根意图bridge/动态模型与任意外部并发setLlm仍独立，不承诺通用动态替换安全。下一M9观察出口与平台真值隔离，再原UI/ACTIVE及SP/C04等完整门。正式94=85/2/6/1和AGT020 WAITING_SOURCE不动；BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留，受限B和计数/受控ID批准持续有效。
+
+
+### 1101 M9银行模型观察真值隔离与完整后端回归收官
+
+详《R37银行模型观察真值隔离验证报告-1101》、79§11.30.56/测试39.56。仅OtlpParserService生产增量：按resolved-bank排除raw bank LLM观察及bank.native-execution映射/最终目录解析为RUN005的点，固定typed原因OBSERVATION_ONLY_SOURCE，同时隔离Fact与legacy。原raw点已NAME_MISMATCH，不能凭规则宣称历史Fact污染；实际缺口是canonical/scope旁路与legacy未排除。原GenAI秒转毫秒、通用profile/目录及其他系统owner保持。
+
+正确目标9测6F→95绿；一次review0C/1I/1M，公开无规则profile的最终catalog fallback单例1F→最终ID重核。完整回归还实证并修掉batch目录96、外仓路径、洞察coverage/字典/历史双跑96与Dify全局020不存在假设；只修测试，Dify仍不获工具源映射，97中53 waiting、22可比、22derived。中止241与完整1619/5F均历史失败件，未冒末版绿。最终默认fresh后端1619项：1604通过、0F/0E、15外部门skip、actual0；当前702输入/8件通用映射和目录输入与父独立读回守恒，M8 A1 81输入未改。完整15skip逐项记录（5原SDK管道、1业务纵向、9worker外部输入），不标本源通过。
+
+本平台隔离子门CLOSED。Minor延期：手工策略负控hist桶不等于真实SDK样本；M10必须用实际模型SDK点。未知bridge/并发外部setLlm、完整stream/网关/UI、SDK→collector实际整链、ACTIVE以及SP/C04等独立门不扩签。正式94=85/2/6/1，AGT020 WAITING_SOURCE保持；BODY/MF/RESP/EVT10真实源、SCT05/14/FE11/CAR11/F及原两500缺ID/R35A01缺JSON完整保留。没有install/共享库/原生窗口/旧pending操作，已有受限B和计数/受控ID批准不重复询问。

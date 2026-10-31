@@ -13,11 +13,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * dify-v1 profile contract (design/73 §5, design/74 §B).
  *
  * <p>Dify's truth source is the DB projector, so these rules must resolve the
- * canonical semconv names the projector emits. The 96-row catalog is the single
+ * canonical semconv names the projector emits. The current generated catalog is the single
  * source of truth for which ids exist:
  * <ul>
  *   <li>present and expected to light up: RUN-005 / RUN-011 / RUN-012 / REL-016 / QLT-021..023</li>
- *   <li>absent: AGT-020/021/022 (tool instruments) and RUN-013 — never referenced</li>
+ *   <li>unmapped here: bank-only AGT-020; absent globally: AGT-021/022 and RUN-013 — never referenced</li>
  *   <li>forbidden: RUN-004 (TTFT not exported until probed), AGT-016..018 (no Skill concept),
  *       RUN-015 (node-level token attribution unavailable)</li>
  * </ul>
@@ -34,15 +34,19 @@ class DifySemanticMappingProfileTest {
     }
 
     @Test
-    void catalogOnlyContainsTheIdsTheProfileIsAllowedToUse() {
+    void bankCountCatalogAdditionDoesNotAuthorizeDifyToolSources() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         Set<String> ids = Set.copyOf(catalog.listCatalog().stream()
                 .map(BackendMetricCatalog.MetricCatalogEntry::metricId).toList());
 
         assertThat(ids).contains("RUN-005", "RUN-011", "RUN-012", "REL-016",
                 "QLT-021", "QLT-022", "QLT-023");
-        // Guards the design docs against ghost ids: these two must never appear in dify-v1.
-        assertThat(ids).doesNotContain("AGT-020", "AGT-021", "AGT-022");
+        // Global existence is different from a profile's authorization to produce the source.
+        assertThat(ids).contains("AGT-020").doesNotContain("AGT-021", "AGT-022");
+        assertThat(catalog.describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+        assertThat(profile.resolve("bank.jiuwen.tool.execution.count", Map.of()).mapped()).isFalse();
+        assertThat(profile.rules()).noneMatch(rule -> "AGT-020".equals(rule.metricId())
+                || rule.onAttr().values().stream().anyMatch(targets -> targets.containsValue("AGT-020")));
         assertThat(ids).doesNotContain("RUN-013");
     }
 
@@ -83,7 +87,7 @@ class DifySemanticMappingProfileTest {
 
     @Test
     void toolAndSkillInstrumentsStayUnmapped() {
-        // AGT-020/021/022 are absent from the catalog; AGT-016..018 have no Dify concept.
+        // Bank-only AGT-020 is not a Dify source; AGT-021/022 remain absent and Skill has no Dify concept.
         assertThat(profile.resolve("gen_ai.tool.call.count", Map.of()).mapped()).isFalse();
         assertThat(profile.resolve("gen_ai.tool.duration", Map.of()).mapped()).isFalse();
         assertThat(profile.resolve("gen_ai.tool.error.count", Map.of()).mapped()).isFalse();

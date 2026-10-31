@@ -83,9 +83,9 @@ class LegacyMetricDualRunAcceptanceTest {
                 new SemanticMappingRepository(catalog), ledger, new IngestMaskingPolicy(), false)::parseMetrics;
     }
 
-    @Test void mape01CompleteHistoricalParserReconcilesAllRealtimeCandidatesAndInventories96Ids() throws Exception {
+    @Test void mape01CompleteHistoricalParserReconcilesAllRealtimeCandidatesAndInventories97Ids() throws Exception {
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
-        assertThat(entries).hasSize(96);
+        assertThat(entries).hasSize(97);
         Map<String, Sample> samples = samples().stream().collect(Collectors.toMap(Sample::id, s -> s));
         Set<String> candidates = entries.stream().filter(this::comparable).map(BackendMetricCatalog.MetricCatalogEntry::metricId)
                 .collect(Collectors.toSet());
@@ -110,12 +110,12 @@ class LegacyMetricDualRunAcceptanceTest {
                     ((Number) pair.newRows().get(0).get("metric_value")).doubleValue()
                             - ((Number) pair.oldRows().get(0).get("metric_value")).doubleValue(), "COMPARABLE_RAW_REALTIME"));
         }
-        Files.write(output().resolve("catalog-96.csv"), csv, StandardCharsets.UTF_8);
+        Files.write(output().resolve("catalog-97.csv"), csv, StandardCharsets.UTF_8);
         evidence.add(Map.of("catalog_rows", entries.size(), "compared", compared, "different", different,
                 "waiting", waiting, "derived_available", derived, "uncompared", waiting + derived));
         assertThat(compared).isEqualTo(22); assertThat(different).isZero();
-        assertThat(waiting).isEqualTo(52); assertThat(derived).isEqualTo(22);
-        assertThat(csv).hasSize(97);
+        assertThat(waiting).isEqualTo(53); assertThat(derived).isEqualTo(22);
+        assertThat(csv).hasSize(98);
     }
 
     @Test void legacyNamesTtftVariantsAliasesAndMissingTypeUseIndependentDualPathOutputs() throws Exception {

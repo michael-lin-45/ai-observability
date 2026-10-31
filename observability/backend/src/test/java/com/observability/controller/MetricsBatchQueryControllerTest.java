@@ -84,7 +84,7 @@ class MetricsBatchQueryControllerTest {
         ApiResponse<Map<String, MetricQueryResult>> response = controller.queryBatch(
                 new MetricBatchQueryRequest(ids, TO.minusSeconds(300), TO, "5m"), null);
 
-        assertThat(ids).hasSize(96);
+        assertThat(ids).hasSize(97).contains("AGT-020");
         assertThat(response.getCode()).isZero();
         verify(service).queryGovernedBatch(anyMap());
     }

@@ -1279,3 +1279,27 @@ M8-L05 同源A1 clean全量/原工具meter及业务恢复回归，源/私仓/原
 一次review 0C/1I/1M，真实FastIntentBridge两例RED：provider1却hist2、synthetic provider0却hist1；一次收窄绑定至精确默认Model.class，未知子类/bridge不包不拆，现有内层观测保留。23目标全绿，最终A1 clean310/0/0/0实际0；当前81受控输入/完整5202私仓SHA守恒，实际JUnit160Jar逐件匹配，父独立当前源码/CP/Core class读回通过。初期toString/null-model断言错误均归夹具；复核前308不借作末版结果。Maven尾空CP项按真实module cwd声明，不静默忽略。
 
 本固定默认组件CLOSED，没有install或原生换窗。Minor延期为完整DeepAgent.stream/网关/UI；实际trace/SDK出口/原collector/platform排除真值及RUN005同源对账、根意图bridge/动态模型与任意外部并发setLlm仍独立，不承诺通用动态替换安全。下一M9观察出口与平台真值隔离，再原UI/ACTIVE及SP/C04等完整门。正式94=85/2/6/1和AGT020 WAITING_SOURCE不动；BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留，受限B和计数/受控ID批准持续有效。
+
+
+### 39.56 M9银行LLM观察路真值隔离用例（施工）
+
+以79§11.30.56为准。新增BankModelObservationTruthTest：真实DataJpa/H2+SqlMetricQueryAdapter，旧通用profile实际解析不改，原bank LLM点在修复前应产生错误Fact而RED。原名0/显式ID0/错误scope0/错profile0、bank scope改名RUN005也0，拒收原因精确OBSERVATION_ONLY_SOURCE；legacy=true时Redis及metrics_agg写0。混合正确GenAI秒单位与观察毫秒点，SQL仅一条原GenAI事实及250ms样值，原秒桶按1000换算，query单点与原事实同值；重复投递事实完整不变、拒收尝试单独累加。同profile其他系统旧bank映射保留、bank原GenAI其他scope与其他ID可正常写，不扩全局隔离。目标RED/GREEN及最终fresh广组、当前源/映射/目录SHA、SQL真实读与异常失败、原始退出与JUnit守恒；SDK出口/collector与原UI另门，正式94与AGT020状态不改。
+
+M9首轮事实补正：首次getMetricValue编译错误不是RED；真实9项首跑8F中，两项非bank正控过强——通用profile虽解析ID，catalog实际仍按NAME_MISMATCH拒绝raw bank名称，无原始raw点已污染真值证据。正确负控是银行bank.native-execution下canonical名+显式RUN005当前可写，且legacy profile raw观察点未明确排除旧投影。非bank控制改为raw仍NAME_MISMATCH、canonical GenAI仍可接收；原“raw直接误入RUN005”只是初始待验假设，作废，不更改通用canonical校验来凑正控。
+
+M9一次独立review为0C/1I/1M。Important：profile无匹配规则时canonical fallback可补RUN005绕过前置检查；公开fromYaml合法profile单例真实RED1F后，在最终catalog.resolveForIngest得到resolved.metricId处再做同一隔离，所有持久化之前执行。Minor延期：部分手工histogram负控桶与sum不自洽；仅判定精确策略拒收，不用于模型SDK真实样本或M10对账。任意观察输出完整SDK链仍独立。
+
+M9完整测试补出两项既有基线：MetricsBatchQueryControllerTest.batchAcceptsAFullCatalogOfIds还锁96，实际获批AGT020后已97，按真实RED改为97且必须含AGT020；Local46HttpAcceptanceTest.py05的相对外仓路径不适用本worktree，首次实际NoSuchFile，不伪造inventory或skip。新增显式local46.upstream.inventory与必填SHA参数，继续验证实际只读外仓21项原清单；外文件加全程SHA guard、原默认相邻路径保留。两项属测试遗留，不归M9生产回归。修正前全量因已知review问题受控中止（实际1、241项不完整且含1F/1E）；不冒完整验收。
+
+1101 M9全量再补：修复前完整后端1619项实际5F/0E/15skip，五F分别为InsightReadonlyHttpAcceptanceTest覆盖数、LegacyMetricDualRunAcceptanceTest全目录、MetricDictionaryWorkbookServiceTest原册导入及导出重导两例、DifySemanticMappingProfileTest全局缺020假设。按当前批准97目录更新精确数量；Dify只承认AGT020全局存在且WAITING_SOURCE，仍断言bank原源及固定规则未映射该ID，不为其开工具权限。原通用profile/YAML/目录/xlsx/生成器不改，旧96条语义不能借计数调整改动。15个外部门skip逐项留档，不冒零skip完整验收。修前失败件保留，最终须同源完整再跑。
+
+97目录测试补正的42项目标首轮剩1F：Legacy双跑waiting旧52，实测53。新增AGT020仍WAITING_SOURCE，原22可比与22derived不变；故精确冻结为53 waiting和含表头98 CSV行，未把新项加入可比/可用来源。原42/1F独立存证，最终同源目标和全量另跑。
+
+
+### 1101 M9银行模型观察真值隔离与完整后端回归收官
+
+详《R37银行模型观察真值隔离验证报告-1101》、79§11.30.56/测试39.56。仅OtlpParserService生产增量：按resolved-bank排除raw bank LLM观察及bank.native-execution映射/最终目录解析为RUN005的点，固定typed原因OBSERVATION_ONLY_SOURCE，同时隔离Fact与legacy。原raw点已NAME_MISMATCH，不能凭规则宣称历史Fact污染；实际缺口是canonical/scope旁路与legacy未排除。原GenAI秒转毫秒、通用profile/目录及其他系统owner保持。
+
+正确目标9测6F→95绿；一次review0C/1I/1M，公开无规则profile的最终catalog fallback单例1F→最终ID重核。完整回归还实证并修掉batch目录96、外仓路径、洞察coverage/字典/历史双跑96与Dify全局020不存在假设；只修测试，Dify仍不获工具源映射，97中53 waiting、22可比、22derived。中止241与完整1619/5F均历史失败件，未冒末版绿。最终默认fresh后端1619项：1604通过、0F/0E、15外部门skip、actual0；当前702输入/8件通用映射和目录输入与父独立读回守恒，M8 A1 81输入未改。完整15skip逐项记录（5原SDK管道、1业务纵向、9worker外部输入），不标本源通过。
+
+本平台隔离子门CLOSED。Minor延期：手工策略负控hist桶不等于真实SDK样本；M10必须用实际模型SDK点。未知bridge/并发外部setLlm、完整stream/网关/UI、SDK→collector实际整链、ACTIVE以及SP/C04等独立门不扩签。正式94=85/2/6/1，AGT020 WAITING_SOURCE保持；BODY/MF/RESP/EVT10真实源、SCT05/14/FE11/CAR11/F及原两500缺ID/R35A01缺JSON完整保留。没有install/共享库/原生窗口/旧pending操作，已有受限B和计数/受控ID批准不重复询问。

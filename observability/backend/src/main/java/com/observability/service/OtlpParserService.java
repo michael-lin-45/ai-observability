@@ -477,6 +477,7 @@ public class OtlpParserService {
     private static String reasonOf(RuntimeException cause) {
         if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
         if (cause instanceof NegativeLatencyObservation) return "CLOCK_SKEW_NEGATIVE_DURATION";
+        if (cause instanceof ObservationOnlySource) return "OBSERVATION_ONLY_SOURCE";
         if (cause instanceof UnsupportedSourceIdentity) return "UNSUPPORTED_SOURCE_IDENTITY";
         String message = cause.getMessage() == null ? "" : cause.getMessage();
         // A governed name alone is not a unique identity (e.g. tokens without input/output).
@@ -1228,11 +1229,15 @@ public class OtlpParserService {
             Instant fallbackNow,
             String systemKey,
             String sourceSeriesKey, NativeToolSource source) {
+        // Bank model timing is a diagnostic observation, never a second RUN-005 truth owner.
+        // Use the resolved system, not a resource attribute, and reject before legacy projection too.
+        requireTruthMetricSource(metricName, null, systemKey, source);
         Map<String, String> attributeMap = new LinkedHashMap<>(attributeMap(attributes));
         SemanticMappingProfile profile = profileFor(systemKey);
         applyValueFormats(profile, attributeMap, systemKey);
         ResolvedMapping mapped = profile.resolve(metricName, attributeMap);
         String metricId = mapped.metricId();
+        requireTruthMetricSource(metricName, metricId, systemKey, source);
         if ("AGT-020".equals(metricId) || "ai.agent.tool.execution.count".equals(metricName)) {
             requireNativeToolSource(metricName, profile, systemKey, source, attributes, attributeMap,
                     instrument, temporality, monotonic, value);
@@ -1260,6 +1265,9 @@ public class OtlpParserService {
                 : instrument;
         BackendMetricCatalog.ResolvedMetric resolved = metricCatalog.resolveForIngest(
                 metricName, metricId, effectiveInstrument, sourceUnit, attributeMap);
+        // A profile may leave the ID absent and let the catalog resolve a canonical name.
+        // The final authoritative ID must pass the same owner gate before any side effect.
+        requireTruthMetricSource(metricName, resolved.metricId(), systemKey, source);
         // Reject only catalog-confirmed durations, before either fact or legacy projection.
         // The outer point-level rejection path preserves healthy siblings and records once.
         if (resolved.instrument() == MetricInstrument.TIMER
@@ -1369,6 +1377,20 @@ public class OtlpParserService {
             rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
             throw new MetricIngestException("Authoritative metric fact write failed", e);
         }
+    }
+
+    private static void requireTruthMetricSource(
+            String rawName, String mappedId, String resolvedSystem, NativeToolSource source) {
+        if (!"mobile-bank-jiuwen-java".equals(resolvedSystem)) return;
+        if ("bank.jiuwen.llm.execution.duration".equals(rawName)
+                || ("RUN-005".equals(mappedId) && source != null
+                    && "bank.native-execution".equals(source.scopeName()))) {
+            throw new ObservationOnlySource();
+        }
+    }
+
+    private static final class ObservationOnlySource extends IllegalArgumentException {
+        private ObservationOnlySource() { super("Bank model timing is observation only"); }
     }
 
     private static final class NegativeLatencyObservation extends IllegalArgumentException {
