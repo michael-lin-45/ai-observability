@@ -1168,3 +1168,11 @@ HTTP前91/真实ACCEPTED后92两个参数案，每案真实背景worker、marker
 详《R37出箱两崩溃窗与租约恢复验证报告-1031》、79§11.30.48/tests39.48。真实原后台worker HTTP前halt91/PID25000、已取实际202但本地finish前halt92/PID2564，均marker/输入/CP/实际OS码完整绑定、无正常receipt/force/timeout；独立WAL-aware逻辑只读核IN_FLIGHT1，公开Clock过实测lease驱动原过期恢复和背景worker→SENT2，真实202/DUP。最终默认fresh62/0/0/0、actual0/sourceStable694、S9artifact守恒，review0C/0I/0M；每案8进程含1个故障原码及7自然0。父独立SQLite/H2/marker/随机端口关闭，十marker变异仅验证器负控，未冒产品RED或资金执行证明。
 
 本B1子门CLOSED；B2双JVM确定性交错仍NOT_RUN，原14副本及原两500独立，正式85/2/6/1及AGT020 WAITING_SOURCE不变。SP/C04/指标动态与真实Model/ACTIVE、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F完整遗留保留；没有安装或原生换窗。
+
+39.49补：legacy/current同closed seed字节及SHA，两seed参数必须成对并拒绝sidecar/缺库/错SHA，复制后producer从实际payload取，原seed守恒；独立OwnedChild异常回收及信号nonce/phase/PID错位拒绝，ready/release半JSON不得通过。旧原子B1/A门/中断回收原断言继续同源回归，B2不冒scheduler自然线程。
+
+### 1031 A02-W3-2B2 双JVM同seed二进制对照收官
+
+详《R37双JVM迟到回执围栏对照验证报告-1031》、79§11.30.49/测试39.49。legacy完整S676 Jar同断言实际1F(旧A finish把B持有IN_FLIGHT2改SENT)，7子进程自然0、非夹具错误；当前f81同carrier/seed字节且仅Ext替换，A public返回/close前marker及独立Reader仍完整保持IN_FLIGHT2，才释B→SENT2。当前默认fresh63/0/0/0、actual0/sourceStable694、8B2子进程自然0、review0C/0I/0M；两cut seed/source/其它8artifact守恒，父最终SQLite/H2/端口关闭。B2只公共单步算法门，B1自然背景/资金/原生/正式94不混签。
+
+W2围栏、W3-1五腿、W3-2A坏ACK、B1两halt、B2双JVM已有本层证据；A02/A03整体仍等历史14受控副本逐条实际投递及内容409负控。R35A01原文件未找回不冒比对，原R32库已与已入库R37v2 64/33封存逐项相同、14DEAD可重新freeze；原两500仍OPEN。正式85/2/6/1、AGT020 WAITING_SOURCE及SP/C04/指标/其它全遗留维持。

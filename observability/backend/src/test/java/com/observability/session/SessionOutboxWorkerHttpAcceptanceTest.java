@@ -46,8 +46,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A02-W3-1/W3-2A/B1 external gates: real S background worker -> real HTTP/JPA, on owned files only.
- * No dual-worker gate, shared databases, historical outbox or native-model acceptance.
+/** A02-W3-1/W3-2A/B1 scheduler gates and B2 public single-step algorithm gate, on owned files only.
+ * No shared databases, historical outbox or native-model acceptance.
  * Absent external manifest is a skipped external gate; a supplied invalid manifest is a failure.
  */
 class SessionOutboxWorkerHttpAcceptanceTest {
@@ -55,7 +55,7 @@ class SessionOutboxWorkerHttpAcceptanceTest {
     private static final String MANIFEST_SHA_PROPERTY = "r37.outbox.carrier.classpathManifestSha256";
     private static final String CARRIER = "SessionOutboxWorkerCarrier";
     private final ObjectMapper json = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
-    private final List<Map<String,Object>> processes = new ArrayList<>();
+    private final List<Map<String,Object>> processes = new CopyOnWriteArrayList<>();
     private final List<Map<String,Object>> legs = new ArrayList<>();
     private Path run, repository, carrierSource, testSource, compiled;
     private String token, system, producer, classpath, manifestSha;
@@ -65,6 +65,119 @@ class SessionOutboxWorkerHttpAcceptanceTest {
     private volatile Process lastStartedProcess;
     private JsonNode lastHaltReady;
     private Map<String,Object> lastHaltLifecycle;
+
+    @Test void stalePublicFinishCannotOverwriteTheOtherJvmHeldClaim() throws Exception {
+        String external = System.getProperty(MANIFEST_PROPERTY);
+        Assumptions.assumeTrue(external != null && !external.isBlank(),"NOT_RUN external B2 public single-step gate");
+        String seedOption = System.getProperty("r37.outbox.b2.seedDatabase"), seedExpected = System.getProperty("r37.outbox.b2.seedDatabaseSha256");
+        assertThat(seedOption == null).as("seed path and SHA must be provided together").isEqualTo(seedExpected == null);
+        Path seed = seedOption == null ? null : safeFile(Path.of(seedOption));
+        if (seed != null) { assertThat(seedExpected).matches("[0-9a-f]{64}"); assertClosedFixture(seed); assertThat(sha(seed)).isEqualTo(seedExpected); }
+        manifest = safeFile(Path.of(external)); manifestSha = System.getProperty(MANIFEST_SHA_PROPERTY,""); repository = repositoryRoot();
+        carrierSource = repository.resolve("test/observability/fixtures/SessionOutboxWorkerCarrier.java");
+        testSource = repository.resolve("observability/backend/src/test/java/com/observability/session/SessionOutboxWorkerHttpAcceptanceTest.java");
+        artifactHashes = verifyClasspath(); sourceHashes = Map.of(carrierSource.toString(),sha(carrierSource),testSource.toString(),sha(testSource));
+        String requested = System.getProperty("r37.outbox.worker.evidence");
+        Path output = requested == null ? repository.resolve("tmp/test/r37-a02-w3-2b2/step-" + UUID.randomUUID()) : Path.of(requested + "-dual-step");
+        Files.createDirectories(output.toAbsolutePath().getParent()); run = Files.createDirectory(output.toAbsolutePath().normalize());
+        Files.write(run.resolve("classpath-manifest.json"),Files.readAllBytes(manifest),StandardOpenOption.CREATE_NEW);
+        compiled = Files.createDirectory(run.resolve("carrier-classes"));
+        token = "owned-dual-" + UUID.randomUUID(); system = "dual-system-" + UUID.randomUUID().toString().substring(0,8);
+        producer = "dual-producer-" + UUID.randomUUID().toString().substring(0,8);
+        boolean completed = false; List<String> ordering = new ArrayList<>();
+        try {
+            compileCarrier();
+            String url = "jdbc:h2:file:" + slash(run.resolve("platform")) + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
+            try (var app = start(url)) {
+                var jdbc = app.getBean(JdbcTemplate.class); var capture = app.getBean(ResponseCapture.class);
+                OwnedChild a = null, b = null;
+                try {
+                    assertIsolation(app,jdbc,url); baseline = wholePlatform(jdbc);
+                    for (String table : List.of("session_event_inbox","session_fact_events","sessions","session_turns","session_event_quarantine"))
+                        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table,Long.class)).isZero();
+                    String endpoint = "http://127.0.0.1:" + app.getWebServer().getPort() + "/api/v1/sessions/events";
+                    Path prepared = run.resolve("prepared11.db");
+                    if (seed == null) carrier("prepare11",prepared,endpoint,"owned-dual-input-" + UUID.randomUUID(),null,null);
+                    else { Files.copy(seed,prepared); assertThat(sha(prepared)).isEqualTo(seedExpected); assertThat(sha(seed)).isEqualTo(seedExpected); }
+                    JsonNode original = inspect(prepared);
+                    producer = payload(original).path("producer").asText(); // Shared-seed identity is authoritative.
+                    assertThat(producer).isNotBlank(); assertPrepared(original,"1.1");
+                    String preparedSha = sha(prepared), eventId = payload(original).path("event_id").asText();
+                    writeJson(run.resolve("seed-provenance.json"),Map.of("external",seed != null,"preparedSha256",preparedSha,
+                            "payloadSha256",bytesSha(original.at("/rows/0/event_json").asText().getBytes(StandardCharsets.UTF_8)),"snapshot",original));
+                    jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','legacy-default-v1','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",system,"Owned dual step");
+                    jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)",producer,system);
+                    Path work = closedCopy(prepared,"dual-work.db");
+                    String caseNonce = UUID.randomUUID().toString();
+                    JsonNode origins = sealedClassOrigins(), artifacts = canonicalArtifactBindings();
+                    a = startStepChild("A",caseNonce,work,endpoint,eventId,0,origins,artifacts);
+                    JsonNode heldA = a.readPhase("HOLDING_REAL_RECEIPT"); ordering.add("A_ACTUAL_202_HELD");
+                    JsonNode claimA = heldA.path("claim");
+                    assertImmutableExcept(original,claimA,Set.of("status","attempt","next_attempt_at","lease_until","last_error"));
+                    assertThat(claimA.at("/rows/0/status").asText()).isEqualTo("IN_FLIGHT"); assertThat(claimA.at("/rows/0/attempt").asLong()).isEqualTo(1);
+                    assertThat(heldA.at("/receipt/disposition").asText()).isEqualTo("ACCEPTED");
+                    assertThat(capture.responses).hasSize(1); assertThat(capture.responses.get(0)).containsEntry("httpStatus",202).containsEntry("eventId",eventId);
+                    assertMaterialized(jdbc,original,"1.1"); assertOnlyCommittedIdentity(jdbc,eventId);
+                    Map<String,Object> committed = wholePlatform(jdbc);
+                    b = startStepChild("B",caseNonce,work,endpoint,eventId,claimA.at("/rows/0/lease_until").asLong(),origins,artifacts);
+                    JsonNode heldB = b.readPhase("HOLDING_REAL_RECEIPT"); ordering.add("B_ACTUAL_DUP_HELD");
+                    JsonNode claimB = heldB.path("claim");
+                    assertThat(claimB.at("/rows/0/status").asText()).isEqualTo("IN_FLIGHT"); assertThat(claimB.at("/rows/0/attempt").asLong()).isEqualTo(2);
+                    assertThat(heldB.at("/receipt/disposition").asText()).isEqualTo("DUPLICATE");
+                    assertThat(heldB.at("/clock/injectedBefore").asLong()).isGreaterThan(claimA.at("/rows/0/lease_until").asLong());
+                    assertThat(heldB.at("/clock/offsetMs").asLong()).isPositive();
+                    assertImmutableExcept(original,claimB,Set.of("status","attempt","next_attempt_at","lease_until","last_error"));
+                    JsonNode independentHeld = carrier("inspect-wal",work,null,null,null,null).path("snapshot");
+                    assertThat(independentHeld).isEqualTo(claimB);
+                    assertThat(capture.responses).hasSize(2); assertThat(capture.responses.get(1)).containsEntry("httpStatus",200).containsEntry("code","SESSION_EVENT_DUPLICATE").containsEntry("eventId",eventId);
+                    assertThat(wholePlatform(jdbc)).isEqualTo(committed);
+                    a.release(false); ordering.add("RELEASE_A_WHILE_B_HELD");
+                    JsonNode afterA = a.readPhase("AFTER_PUBLIC_FINISH"); a.awaitNatural(); ordering.add("A_PUBLIC_CALL_RETURNED_AND_EXITED");
+                    JsonNode readbackA = carrier("inspect-wal",work,null,null,null,null).path("snapshot");
+                    writeJson(run.resolve("a-after-finish-and-independent-readback.json"),Map.of("afterFinish",afterA,"independentReadback",readbackA,"bHeld",claimB,"ordering",ordering));
+                    // The legacy control must reach this exact oracle with its real SENT row, not fail inside the carrier.
+                    assertThat(afterA.path("publicReturn").asInt()).isEqualTo(1); assertThat(afterA.path("outboxClosed").asBoolean()).isFalse();
+                    assertThat(Files.exists(b.releaseSignal)).isFalse(); assertThat(b.process.isAlive()).isTrue();
+                    assertThat(readbackA.at("/rows/0/status").asText()).as("stale A finish must preserve B's IN_FLIGHT2 before releasing B").isEqualTo("IN_FLIGHT");
+                    assertThat(afterA.path("snapshot")).isEqualTo(claimB); assertThat(readbackA).isEqualTo(claimB);
+                    b.release(false); ordering.add("RELEASE_B_AFTER_A_FENCE_PROVED");
+                    JsonNode afterB = b.readPhase("AFTER_PUBLIC_FINISH"); b.awaitNatural(); ordering.add("B_PUBLIC_CALL_RETURNED_AND_EXITED");
+                    JsonNode sent = inspect(work);
+                    assertThat(afterB.path("publicReturn").asInt()).isEqualTo(1); assertThat(afterB.path("snapshot")).isEqualTo(sent);
+                    assertThat(sent.at("/rows/0/status").asText()).isEqualTo("SENT"); assertThat(sent.at("/rows/0/attempt").asLong()).isEqualTo(2);
+                    assertThat(sent.at("/rows/0/lease_until").asLong()).isZero(); assertThat(sent.at("/rows/0/next_attempt_at").asLong()).isZero(); assertThat(sent.at("/rows/0/last_error").isNull()).isTrue();
+                    assertImmutableExcept(original,sent,Set.of("status","attempt","next_attempt_at","lease_until","last_error"));
+                    assertOnlyCommittedIdentity(jdbc,eventId); assertThat(wholePlatform(jdbc)).isEqualTo(committed);
+                    assertThat(inspect(prepared)).isEqualTo(original); assertThat(sha(prepared)).isEqualTo(preparedSha);
+                    legs.add(Map.of("aHeld",heldA,"bHeld",heldB,"aAfterFinish",afterA,"aReadback",readbackA,"bAfterFinish",afterB,"sent",sent));
+                    completed = true;
+                } finally {
+                    boolean restoreInterrupt = Thread.interrupted();
+                    try {
+                        closeOwnedChildren(b,a);
+                    } finally {
+                        boolean auditInterrupt=Thread.interrupted();
+                        try { writeJson(run.resolve("platform-final.json"),wholePlatform(jdbc)); writeJson(run.resolve("http-responses.json"),capture.responses); }
+                        finally { if (restoreInterrupt || auditInterrupt) Thread.currentThread().interrupt(); }
+                    }
+                }
+            }
+        } finally {
+            boolean restoreInterrupt = Thread.interrupted();
+            try {
+                boolean artifactsStable = artifactHashes.equals(verifyClasspath());
+                boolean sourcesStable = sourceHashes.equals(Map.of(carrierSource.toString(),sha(carrierSource),testSource.toString(),sha(testSource)));
+                boolean seedStable = seed == null || (seedExpected.equals(sha(seed)) && isClosedFixture(seed));
+                var summary = new LinkedHashMap<String,Object>();
+                summary.put("completed",completed && artifactsStable && sourcesStable && seedStable);
+                summary.put("scope","B2 public retryPending(false,1), startWorker=false; algorithm gate, not natural scheduler/native/original14");
+                summary.put("processes",processes); summary.put("ordering",ordering); summary.put("legs",legs); summary.put("sources",sourceHashes); summary.put("artifacts",artifactHashes);
+                summary.put("sourcesStable",sourcesStable); summary.put("artifactsStable",artifactsStable); summary.put("externalSeedStable",seedStable); summary.put("manifestSha256",manifestSha);
+                writeJson(run.resolve("summary.json"),summary);
+                assertThat(artifactsStable).isTrue(); assertThat(sourcesStable).isTrue(); assertThat(seedStable).isTrue();
+            } finally { if (restoreInterrupt) Thread.currentThread().interrupt(); }
+        }
+    }
 
     @ParameterizedTest(name="owned background worker halt and recovery: {0}")
     @EnumSource(ExpectedHalt.class)
@@ -892,6 +1005,179 @@ class SessionOutboxWorkerHttpAcceptanceTest {
         JsonNode result = json.readTree(Files.readAllBytes(receipt));
         assertThat(result.path("pid").asLong()).isEqualTo(((Number)processes.get(processes.size()-1).get("pid")).longValue());
         return result;
+    }
+
+    private static boolean isClosedFixture(Path path) {
+        for (String suffix : List.of("-wal","-shm","-journal")) if (Files.exists(Path.of(path + suffix))) return false;
+        return true;
+    }
+    private static void assertClosedFixture(Path path) { assertThat(isClosedFixture(path)).as("coherent closed owned seed without sidecars").isTrue(); }
+
+    private OwnedChild startStepChild(String client, String caseNonce, Path db, String endpoint, String event, long lease,
+                                      JsonNode origins, JsonNode artifacts) throws Exception {
+        verifyClasspath();
+        String nonce = UUID.randomUUID().toString(), label = "step-" + client + "-" + nonce;
+        Path config = run.resolve(label + ".properties"), args = run.resolve(label + ".args"), log = run.resolve(label + ".log");
+        Path receipt = run.resolve(label + "-receipt.json");
+        var properties = new Properties();
+        properties.setProperty("mode","hold-single-step"); properties.setProperty("ownedRoot",run.toString());
+        properties.setProperty("database",db.toString()); properties.setProperty("receipt",receipt.toString());
+        properties.setProperty("producer",producer); properties.setProperty("eventId",event); properties.setProperty("endpoint",endpoint); properties.setProperty("token",token);
+        properties.setProperty("client",client); properties.setProperty("nonce",nonce); properties.setProperty("caseNonce",caseNonce);
+        properties.setProperty("classpathManifest",manifest.toString()); properties.setProperty("classpathManifestSha256",manifestSha);
+        if (client.equals("B")) properties.setProperty("advancePastLease",Long.toString(lease));
+        for (String field : List.of("heldMarker","heldReady","heldSignal","release","releaseSignal","afterMarker","afterReady","afterSignal"))
+            properties.setProperty(field,run.resolve(label + "-" + field).toString());
+        try (var output = Files.newOutputStream(config,StandardOpenOption.CREATE_NEW)) { properties.store(output,"owned B2 temporary credential config"); }
+        List<String> arguments = List.of("-cp",slash(compiled) + System.getProperty("path.separator") + classpath,CARRIER,slash(config));
+        List<String> quoted = new ArrayList<>();
+        for (String argument : arguments) { assertThat(argument).doesNotContain("\n","\r","\"","\\"); quoted.add("\"" + argument + "\""); }
+        Files.writeString(args,String.join("\n",quoted) + "\n",StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        Path exe = safeFile(Path.of(System.getProperty("java.home"),"bin",System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java"));
+        String exeSha = sha(exe), argsSha = sha(args);
+        var builder = new ProcessBuilder(exe.toString(),"@" + slash(args)).directory(run.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().keySet().removeIf(key -> Set.of("JAVA_TOOL_OPTIONS","JDK_JAVA_OPTIONS","_JAVA_OPTIONS","CLASSPATH").contains(key.toUpperCase(Locale.ROOT)));
+        Process process;
+        try { process = builder.start(); }
+        catch (Exception failedStart) { Files.deleteIfExists(config); throw failedStart; }
+        return new OwnedChild(process,client,caseNonce,nonce,event,config,receipt,log,properties,origins,artifacts,exeSha,argsSha);
+    }
+
+    /** B2 owns each real handle separately. This does not reuse the single-child lastStartedProcess field. */
+    private final class OwnedChild implements AutoCloseable {
+        final Process process;
+        final String client,caseNonce,nonce,event;
+        final Path config,receipt,log,heldMarker,heldReady,heldSignal,releaseFile,releaseSignal,afterMarker,afterReady,afterSignal;
+        final JsonNode origins,artifacts;
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(110);
+        final Map<String,Object> lifecycle = Collections.synchronizedMap(new LinkedHashMap<>());
+        String heldSha;
+        boolean released;
+        OwnedChild(Process process, String client, String caseNonce, String nonce, String event, Path config, Path receipt, Path log,
+                   Properties properties, JsonNode origins, JsonNode artifacts, String exeSha, String argsSha) {
+            this.process=process; this.client=client; this.caseNonce=caseNonce; this.nonce=nonce; this.event=event;
+            this.config=config; this.receipt=receipt; this.log=log; this.origins=origins; this.artifacts=artifacts;
+            heldMarker=Path.of(properties.getProperty("heldMarker")); heldReady=Path.of(properties.getProperty("heldReady")); heldSignal=Path.of(properties.getProperty("heldSignal"));
+            releaseFile=Path.of(properties.getProperty("release")); releaseSignal=Path.of(properties.getProperty("releaseSignal"));
+            afterMarker=Path.of(properties.getProperty("afterMarker")); afterReady=Path.of(properties.getProperty("afterReady")); afterSignal=Path.of(properties.getProperty("afterSignal"));
+            lifecycle.put("tool","java"); lifecycle.put("label","step-" + client); lifecycle.put("pid",process.pid()); lifecycle.put("nonce",nonce); lifecycle.put("caseNonce",caseNonce);
+            lifecycle.put("exit",null); lifecycle.put("exitObserved",false); lifecycle.put("forcedCleanup",false); lifecycle.put("timedOut",false); lifecycle.put("interrupted",false); lifecycle.put("cleanupFailed",false);
+            lifecycle.put("executableSha256",exeSha); lifecycle.put("argfileSha256",argsSha); lifecycle.put("configPath",config.toString()); lifecycle.put("logPath",log.toString());
+            lifecycle.put("deadlineNanos",deadline); processes.add(lifecycle);
+        }
+        JsonNode readPhase(String phase) throws Exception {
+            boolean held = phase.equals("HOLDING_REAL_RECEIPT");
+            Path signal = held ? heldSignal : afterSignal, marker = held ? heldMarker : afterMarker, ready = held ? heldReady : afterReady;
+            awaitSignal(signal);
+            byte[] bytes = Files.readAllBytes(safeFile(marker));
+            assertThat(new String(bytes,StandardCharsets.UTF_8).contains(token)).isFalse();
+            JsonNode data = json.readTree(bytes), published = json.readTree(Files.readAllBytes(safeFile(ready)));
+            verifyIdentity(data,phase); verifyIdentity(published,phase);
+            assertThat(published.path("markerSha256").asText()).isEqualTo(bytesSha(bytes));
+            assertThat(data.path("classOrigins")).isEqualTo(origins); assertThat(data.path("artifacts")).isEqualTo(artifacts);
+            if (held) {
+                heldSha = bytesSha(bytes);
+                assertThat(data.at("/receipt/acknowledgedEventId").asText()).isEqualTo(event);
+                assertThat(data.at("/receipt/disposition").asText()).isEqualTo(client.equals("A") ? "ACCEPTED" : "DUPLICATE");
+                assertThat(bytesSha(data.at("/claim/rows/0/event_json").asText().getBytes(StandardCharsets.UTF_8))).isEqualTo(data.path("bodySha256").asText());
+            } else {
+                assertThat(data.path("publicReturn").isIntegralNumber()).isTrue(); assertThat(data.path("outboxClosed").isBoolean()).isTrue();
+                assertThat(data.path("outboxClosed").asBoolean()).isFalse();
+                assertThat(data.path("releasedRealReceipt").isBoolean()).isTrue(); assertThat(data.path("releasedRealReceipt").asBoolean()).isTrue();
+            }
+            lifecycle.put("phase",phase); lifecycle.put(held ? "heldMarkerSha256" : "afterMarkerSha256",bytesSha(bytes));
+            verifyClasspath(); return data;
+        }
+        void verifyIdentity(JsonNode value, String phase) {
+            assertThat(value.path("version").asText()).isEqualTo("owned-session-step/v1");
+            assertThat(value.path("phase").asText()).isEqualTo(phase);
+            assertThat(value.path("pid").isIntegralNumber()).isTrue(); assertThat(value.path("pid").asLong()).isEqualTo(process.pid());
+            assertThat(value.path("parentPid").asLong()).isEqualTo(ProcessHandle.current().pid());
+            for (var entry : Map.of("caseNonce",caseNonce,"nonce",nonce,"client",client,"eventId",event,"producer",producer,"classpathManifestSha256",manifestSha).entrySet()) {
+                assertThat(value.path(entry.getKey()).isTextual()).isTrue(); assertThat(value.path(entry.getKey()).asText()).isEqualTo(entry.getValue());
+            }
+        }
+        void awaitSignal(Path signal) throws Exception {
+            try (var watcher = FileSystems.getDefault().newWatchService()) {
+                run.register(watcher,StandardWatchEventKinds.ENTRY_CREATE);
+                while (!Files.exists(signal)) {
+                    if (!process.isAlive()) { recordExit(); throw new AssertionError("OWNED_STEP_EXITED_BEFORE_PHASE: " + client); }
+                    long remaining = deadline-System.nanoTime();
+                    if (remaining <= 0) { lifecycle.put("timedOut",true); throw new AssertionError("OWNED_STEP_PHASE_TIMEOUT: " + client); }
+                    var key = watcher.poll(Math.min(remaining,TimeUnit.SECONDS.toNanos(5)),TimeUnit.NANOSECONDS);
+                    if (key != null) { key.pollEvents(); assertThat(key.reset()).isTrue(); }
+                }
+            } catch (InterruptedException interrupted) { lifecycle.put("interrupted",true); Thread.currentThread().interrupt(); throw interrupted; }
+        }
+        void release(boolean cleanup) throws Exception {
+            if (released) return;
+            if (heldSha == null) readPhase("HOLDING_REAL_RECEIPT");
+            var control = new LinkedHashMap<String,Object>();
+            control.put("version","owned-session-step/v1"); control.put("phase","RELEASE_REAL_RECEIPT");
+            control.put("caseNonce",caseNonce); control.put("nonce",nonce); control.put("client",client); control.put("eventId",event); control.put("producer",producer);
+            control.put("classpathManifestSha256",manifestSha); control.put("pid",process.pid()); control.put("parentPid",ProcessHandle.current().pid()); control.put("heldMarkerSha256",heldSha);
+            forceControl(releaseFile,json.writeValueAsBytes(control)); forceControl(releaseSignal,new byte[0]);
+            released=true; lifecycle.put("releaseAsCleanup",cleanup); lifecycle.put("releaseSha256",sha(releaseFile));
+        }
+        void awaitNatural() throws Exception {
+            try {
+                long remaining=deadline-System.nanoTime();
+                if (remaining <= 0 || !process.waitFor(remaining,TimeUnit.NANOSECONDS)) { lifecycle.put("timedOut",true); throw new AssertionError("OWNED_STEP_EXIT_TIMEOUT: " + client); }
+                recordExit();
+                assertThat(lifecycle).containsEntry("exit",0).containsEntry("forcedCleanup",false).containsEntry("interrupted",false).containsEntry("timedOut",false);
+                JsonNode actual=json.readTree(Files.readAllBytes(safeFile(receipt)));
+                assertThat(actual.path("pid").asLong()).isEqualTo(process.pid()); assertThat(actual.path("publicReturn").asInt()).isEqualTo(1);
+                verifyClasspath();
+            } catch (InterruptedException interrupted) { lifecycle.put("interrupted",true); Thread.currentThread().interrupt(); throw interrupted; }
+            finally {
+                boolean restoreInterrupt=Thread.interrupted();
+                try { if (!process.isAlive()) Files.deleteIfExists(config); }
+                finally { if (restoreInterrupt) Thread.currentThread().interrupt(); }
+            }
+        }
+        void recordExit() throws Exception {
+            if (!process.isAlive()) {
+                lifecycle.put("exit",process.exitValue()); lifecycle.put("exitObserved",true); lifecycle.put("logSha256",sha(log));
+                assertThat(Files.readString(log).contains(token)).as("owned step log cannot contain credential").isFalse();
+            }
+        }
+        public void close() throws Exception {
+            boolean interrupted=Thread.interrupted(); Throwable releaseFailure=null;
+            try {
+                if (process.isAlive() && !released && Files.exists(heldSignal)) {
+                    try { release(true); } catch (Throwable failedRelease) { releaseFailure=failedRelease; lifecycle.put("cleanupReleaseFailure",failedRelease.getClass().getSimpleName()); }
+                }
+                long grace=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                while (process.isAlive() && System.nanoTime()<grace) {
+                    try { process.waitFor(grace-System.nanoTime(),TimeUnit.NANOSECONDS); } catch (InterruptedException again) { interrupted=true; lifecycle.put("interrupted",true); }
+                }
+                if (process.isAlive()) { lifecycle.put("forcedCleanup",true); process.destroyForcibly(); }
+                long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                while (process.isAlive() && System.nanoTime()<end) {
+                    try { process.waitFor(end-System.nanoTime(),TimeUnit.NANOSECONDS); } catch (InterruptedException again) { interrupted=true; lifecycle.put("interrupted",true); }
+                }
+                lifecycle.put("cleanupFailed",process.isAlive());
+                assertThat(process.isAlive()).as("owned step must exit after bounded cleanup: " + process.pid()).isFalse();
+                recordExit(); Files.deleteIfExists(config);
+                if (releaseFailure instanceof Exception failed) throw failed;
+                if (releaseFailure instanceof Error failed) throw failed;
+            } finally { lifecycle.put("cleanupFailed",process.isAlive()); if (interrupted) Thread.currentThread().interrupt(); }
+        }
+    }
+    private static void forceControl(Path path, byte[] bytes) throws Exception {
+        try (var channel=java.nio.channels.FileChannel.open(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)) {
+            var buffer=java.nio.ByteBuffer.wrap(bytes); while (buffer.hasRemaining()) channel.write(buffer); channel.force(true);
+        }
+    }
+    private void closeOwnedChildren(OwnedChild... children) throws Exception {
+        Throwable first=null; boolean interrupted=Thread.interrupted();
+        for (OwnedChild child : children) if (child != null) {
+            try { child.close(); } catch (Throwable failedClose) { if (first == null) first=failedClose; else first.addSuppressed(failedClose); }
+            finally { interrupted |= Thread.interrupted(); }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+        if (first instanceof Exception failed) throw failed;
+        if (first instanceof Error failed) throw failed;
     }
 
     private void runTool(String tool, List<String> arguments, String label) throws Exception {

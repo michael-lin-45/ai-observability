@@ -51,6 +51,7 @@ public final class SessionOutboxWorkerCarrier {
                 case "inspect-wal" -> result.put("snapshot", snapshot(db, false));
                 case "halt-before-http", "halt-after-accepted" -> haltOwnedWorker(config, root, db, result, artifacts, mode);
                 case "recover-inflight" -> recoverInflight(config, db, result);
+                case "hold-single-step" -> holdSingleStep(config,root,db,result,artifacts);
                 case "corrupt-schema" -> corruptOwnedNegativeFixture(config, db, result);
                 case "block-for-interruption-test" -> blockForInterruptionControl(config, root);
                 default -> throw new IllegalArgumentException("UNKNOWN_CARRIER_MODE");
@@ -308,6 +309,95 @@ public final class SessionOutboxWorkerCarrier {
             var buffer = java.nio.ByteBuffer.wrap(bytes);
             while (buffer.hasRemaining()) channel.write(buffer);
             channel.force(true);
+        }
+    }
+
+    /** B2 is a public single-step algorithm gate, not the natural background scheduler. */
+    private static void holdSingleStep(Properties config, Path root, Path db, Map<String,Object> result, Map<String,String> artifacts) throws Exception {
+        String client = required(config,"client"), event = required(config,"eventId"), producer = required(config,"producer");
+        require(Set.of("A","B").contains(client),"EXACT_STEP_CLIENT_REQUIRED");
+        Map<String,Object> before = snapshot(db,false);
+        Map<String,Object> row = onlyRow(before);
+        require(event.equals(row.get("event_id")),"STEP_EVENT_MISMATCH");
+        long wall = Clock.systemUTC().millis(), offset = 0;
+        if (client.equals("A")) require("PENDING".equals(row.get("status")) && number(row,"attempt") == 0 && number(row,"lease_until") == 0,"STEP_A_INITIAL_COPY_REQUIRED");
+        else {
+            long lease = Long.parseLong(required(config,"advancePastLease"));
+            require("IN_FLIGHT".equals(row.get("status")) && number(row,"attempt") == 1 && number(row,"lease_until") == lease,"STEP_B_OBSERVED_LEASE_REQUIRED");
+            offset = Math.max(1,Math.subtractExact(Math.addExact(lease,1000),wall));
+            require(offset <= Duration.ofHours(1).toMillis(),"STEP_CLOCK_OFFSET_OUT_OF_RANGE");
+        }
+        Clock clock = Clock.offset(Clock.systemUTC(),Duration.ofMillis(offset));
+        Map<String,Object> clockEvidence = Map.of("wallBefore",wall,"offsetMs",offset,"injectedBefore",clock.millis(),"oldLease",number(row,"lease_until"));
+        var real = http(config);
+        Path held = owned(root,required(config,"heldMarker")), heldReady = owned(root,required(config,"heldReady")), heldSignal = owned(root,required(config,"heldSignal"));
+        Path release = owned(root,required(config,"release")), releaseSignal = owned(root,required(config,"releaseSignal"));
+        Path after = owned(root,required(config,"afterMarker")), afterReady = owned(root,required(config,"afterReady")), afterSignal = owned(root,required(config,"afterSignal"));
+        var releasedRealReceipt = new java.util.concurrent.atomic.AtomicBoolean();
+        SessionEventTransport observed = (id,owner,body) -> {
+            require(event.equals(id) && producer.equals(owner) && row.get("event_json").equals(body),"STEP_IMMUTABLE_ENVELOPE_REQUIRED");
+            var actual = real.deliver(id,owner,body);
+            require(actual != null && event.equals(actual.acknowledgedEventId()) && actual.reason() == null
+                    && actual.disposition() == (client.equals("A") ? SessionEventTransport.Disposition.ACCEPTED : SessionEventTransport.Disposition.DUPLICATE),"ACTUAL_STEP_RECEIPT_REQUIRED");
+            try {
+                var marker = stepIdentity(config,"HOLDING_REAL_RECEIPT");
+                marker.put("claim",snapshot(db,false)); marker.put("clock",clockEvidence);
+                marker.put("receipt",Map.of("disposition",actual.disposition().name(),"acknowledgedEventId",actual.acknowledgedEventId()));
+                marker.put("artifacts",artifacts); marker.put("classOrigins",result.get("classOrigins"));
+                marker.put("bodySha256",sha(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                byte[] bytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(marker);
+                publishStep(config,"HOLDING_REAL_RECEIPT",held,heldReady,heldSignal,bytes);
+                awaitStepSignal(releaseSignal,Duration.ofSeconds(90));
+                JsonNode permission = JSON.readTree(Files.readAllBytes(release));
+                requireStepIdentity(config,permission,"RELEASE_REAL_RECEIPT");
+                require(sha(bytes).equals(permission.path("heldMarkerSha256").asText()),"STEP_RELEASE_MARKER_SHA_MISMATCH");
+                releasedRealReceipt.set(true);
+                return actual; // Preserve this exact real HTTP receipt until the parent releases this client.
+            } catch (Exception failedBarrier) { throw new IllegalStateException("OWNED_STEP_BARRIER_FAILED",failedBarrier); }
+        };
+        try (var outbox = new SessionEventOutbox(db,producer,observed,clock,Duration.ofMinutes(5),Duration.ofMinutes(5),false,Duration.ofMillis(50),1)) {
+            int actualReturn = outbox.retryPending(false,1);
+            // Save the original call's real outcome BEFORE close and WITHOUT checking the expected fence result.
+            Map<String,Object> actualAfter = snapshot(db,false);
+            var marker = stepIdentity(config,"AFTER_PUBLIC_FINISH");
+            marker.put("publicReturn",actualReturn); marker.put("snapshot",actualAfter); marker.put("outboxClosed",false);
+            marker.put("releasedRealReceipt",releasedRealReceipt.get());
+            marker.put("artifacts",artifacts); marker.put("classOrigins",result.get("classOrigins"));
+            publishStep(config,"AFTER_PUBLIC_FINISH",after,afterReady,afterSignal,JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(marker));
+            result.put("publicReturn",actualReturn); result.put("afterFinish",actualAfter); result.put("clock",clockEvidence);
+        }
+    }
+
+    private static Map<String,Object> stepIdentity(Properties config, String phase) {
+        var identity = new LinkedHashMap<String,Object>();
+        identity.put("version","owned-session-step/v1"); identity.put("phase",phase);
+        for (String name : List.of("caseNonce","nonce","client","eventId","producer","classpathManifestSha256")) identity.put(name,required(config,name));
+        identity.put("pid",ProcessHandle.current().pid()); identity.put("parentPid",ProcessHandle.current().parent().orElseThrow().pid());
+        return identity;
+    }
+    private static void requireStepIdentity(Properties config, JsonNode value, String phase) {
+        require("owned-session-step/v1".equals(value.path("version").asText()) && phase.equals(value.path("phase").asText())
+                && value.path("pid").isIntegralNumber() && value.path("pid").asLong() == ProcessHandle.current().pid()
+                && value.path("parentPid").asLong() == ProcessHandle.current().parent().orElseThrow().pid(),"STEP_CONTROL_IDENTITY_MISMATCH");
+        for (String name : List.of("caseNonce","nonce","client","eventId","producer","classpathManifestSha256"))
+            require(value.path(name).isTextual() && required(config,name).equals(value.path(name).asText()),"STEP_CONTROL_BINDING_MISMATCH");
+    }
+    private static void publishStep(Properties config, String phase, Path marker, Path ready, Path signal, byte[] bytes) throws Exception {
+        createForced(marker,bytes);
+        var identity = stepIdentity(config,phase); identity.put("markerSha256",sha(bytes));
+        createForced(ready,JSON.writeValueAsBytes(identity));
+        createForced(signal,new byte[0]); // Notification only; the force-closed JSON above is the authority.
+    }
+    private static void awaitStepSignal(Path signal, Duration timeout) throws Exception {
+        try (var watcher = FileSystems.getDefault().newWatchService()) {
+            signal.getParent().register(watcher,StandardWatchEventKinds.ENTRY_CREATE);
+            long deadline = System.nanoTime() + timeout.toNanos();
+            while (!Files.exists(signal)) {
+                long remaining = deadline - System.nanoTime();
+                require(remaining > 0,"STEP_RELEASE_DEADLINE_EXCEEDED");
+                var key = watcher.poll(remaining,java.util.concurrent.TimeUnit.NANOSECONDS);
+                require(key != null,"STEP_RELEASE_DEADLINE_EXCEEDED"); key.pollEvents(); require(key.reset(),"STEP_WATCH_CLOSED");
+            }
         }
     }
 
