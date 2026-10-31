@@ -1298,3 +1298,10 @@ SDK停库与恢复首确认为协议-32603未受理、无额外业务轮，下�
 Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍09bd8c0d并与原clean1175含6skip完整源相同，A1 Java85等M17 fresh340不冒新Runtime全量A1。父四DB/WAL/SHM/四AOF冷副本、13独立fixture类/六Runtime来源/19原进程退出核验actual0。review0C/0I/1M：M19-M01驱动全身份变异断言待补，父已核实际owner/batch/continuation/attempt/digest一致。
 
 不install/重打/换原生；正式94=85/2/6/1、AGT020 WAITING_SOURCE不变。SP网络晚callback/双owner/事务内全库与C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor完整保留，已有崩溃窗子证据需按新组合源影响回归。
+
+
+### 1101 M20 原签名等待回调网络子门收官
+
+详79§11.30.67/测试39.67及《R37旧等待回调跨代次网络验证报告-1101》。真实原叶SIGNED INPUT_REQUIRED Task经公开callback HTTP：四案初WAITING均200正控，REARMED/新delegation RPC暂停未转发/最终完成后三次旧callback各404，三处完整durable原文前后相同；新delegationId确变、未转发屏障释放后同请求SHA真实backend200，原body1/唯一许可CONSUMED/原DEMOreceipt，三事实前缀不变。四HTTPactual0/134.357s，Python29绿，228输入/5202私仓守恒，父冷副本/13类/19原进程退出通过。
+
+无Java生产变更，Runtime仍09bd8c0d并等原full1175含6skip；A1 Java85等M17fresh340，不拼新全量。一次review0C/0I/1M：M20-M01驱动屏障时序变异负控延期，父已强核本次四案真实完整关系；M19-M01仍挂账。不install/候选更新，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。仅旧等待通知三阶段网络门CLOSED，不代旧COMPLETED/HELD窗、双owner/事务内全库/C04；BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor全保留。

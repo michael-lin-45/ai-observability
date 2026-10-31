@@ -1,0 +1,50 @@
+import concurrent.futures
+import http.client
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+
+from jiuwen_leaf_network_gate import LeafNetworkGate
+from jiuwen_restricted_recovery import ContractFailure
+
+class GateTest(unittest.TestCase):
+ def exercise(self,close_held=False):
+  seen=[]
+  class Peer(BaseHTTPRequestHandler):
+   def do_POST(self):
+    body=self.rfile.read(int(self.headers['Content-Length']));seen.append(body)
+    self.send_response(207);self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+   def log_message(self,*args):pass
+  backend=ThreadingHTTPServer(('127.0.0.1',0),Peer);thread=threading.Thread(target=backend.serve_forever);thread.start()
+  try:
+   with tempfile.TemporaryDirectory() as td:
+    gate=LeafNetworkGate(backend.server_port,Path(td)/'gate.json')
+    def post(body):
+     c=http.client.HTTPConnection('127.0.0.1',gate.port,timeout=5)
+     try:
+      c.request('POST','/a2a/',body,{'Content-Type':'application/json'});r=c.getresponse();return r.status,r.read()
+     finally:c.close()
+    try:
+     self.assertEqual(post(b'first raw'),(207,b'first raw'));gate.arm()
+     with self.assertRaises(ContractFailure):gate.arm()
+     with concurrent.futures.ThreadPoolExecutor() as pool:
+      future=pool.submit(post,b'held exact bytes');self.assertTrue(gate.arrived.wait(3));self.assertEqual(seen,[b'first raw'])
+      self.assertFalse(future.done())
+      if close_held:
+       gate.close();self.assertEqual(future.result()[0],503);self.assertEqual(seen,[b'first raw'])
+      else:
+       gate.release();self.assertEqual(future.result(),(207,b'held exact bytes'));self.assertEqual(seen,[b'first raw',b'held exact bytes'])
+       with self.assertRaises(ContractFailure):gate.release()
+     gate.close();snap=gate.snapshot();self.assertTrue(snap['closed']);self.assertEqual(snap['remainingHandlers'],0);self.assertFalse(snap['errors'])
+     self.assertEqual(sum(e['blocked'] for e in snap['events']),1)
+    finally:gate.close()
+  finally:backend.shutdown();backend.server_close();thread.join(3);self.assertFalse(thread.is_alive())
+ def test_exact_wire_waits_until_operator_release(self):self.exercise()
+ def test_owned_close_never_forwards_blocked_post(self):self.exercise(True)
+ def test_invalid_backend_refused_before_listener(self):
+  for p in [True,0,-1,65536,'80']:
+   with self.subTest(port=p),self.assertRaises(ContractFailure):LeafNetworkGate(p,Path('unused'))
+
+if __name__=='__main__':unittest.main()

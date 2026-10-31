@@ -1536,3 +1536,21 @@ SDK停库与恢复首确认为协议-32603未受理、无额外业务轮，下�
 Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍09bd8c0d并与原clean1175含6skip完整源相同，A1 Java85等M17 fresh340不冒新Runtime全量A1。父四DB/WAL/SHM/四AOF冷副本、13独立fixture类/六Runtime来源/19原进程退出核验actual0。review0C/0I/1M：M19-M01驱动全身份变异断言待补，父已核实际owner/batch/continuation/attempt/digest一致。
 
 不install/重打/换原生；正式94=85/2/6/1、AGT020 WAITING_SOURCE不变。SP网络晚callback/双owner/事务内全库与C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor完整保留，已有崩溃窗子证据需按新组合源影响回归。
+
+
+### 39.67 M20 网络旧等待回调跨恢复代次围栏（三阶段子门已证）
+
+承接11.30.30旧签名组件与M19真实Core应用链。仅用本案原叶SDK Task生成的真实SIGNED INPUT_REQUIRED快照，不构造旧COMPLETED成功回执，不能冒称stock sender发了等待回调。启用本案进程既有公开push callback路径，以真实HTTP重放同一快照；消息body只原task与notificationId，不重新签名。先原WAITING阶段正控验证真实绑定可处理，才能把后续404认作代次围栏，不能用默认501/权限拒绝冒安全。
+
+M20四入口仍原SDK query/stream和legacy query/stream。M19同样两真实READ断连使原Core hold/FAILED receipt/REARMED后，投旧INPUT_REQUIRED回调应404 binding not found（当前hold拒绝），原影子/Root和叶checkpoint/永久PREPARED/出箱前两JSON/健康body0全不变。随后发新明确确认，专用HTTP转发屏障仅暂停Root→原叶实际POST于转发之前；operator等待请求已到屏障、独立读取当前shadow确认新delegation绑定与旧binding不同、hold已清或处于合法DISPATCHING代次，再投同旧等待回调，必须受控拒绝且当前持久代次、Core、许可、body及前两事实未变。释放后只转发一次原请求原body，银行原body1/CONSUMED/原DEMO receipt；最后重放旧回调依然不重开完成轮。此门不替旧COMPLETED callback网络攻击（旧组件已证）、HELD结算前交错或整Redis事务故障。
+
+屏障代理不改变请求body/URL路径/方法，只转同一绑定原叶localhost固定目标，记录请求SHA/响应SHA/status/进入和释放时序，不造业务响应。未arm直接透传；一次arm，恰一指定A2A POST到达后以Event阻塞，控制线程显式release才到后端；超时/close受控失败，handler/线程/socket结束，禁止自动放行。先真实TCP屏障/原文与关闭负控RED，再实现；四HTTP按当前Runtime09bd8c0d overlay，不改生产Java/不install/不更新原生。源/私仓、原SQLite冷副本与AOF/来源/退出父核验；正式85/2/6/1不变。若发现产品RED，保失败并先定位再修。
+
+测试向量：代理真实后端echo不改字节、屏障到达时后端零新请求、释放后恰一新请求、重复arm/release拒绝、close中断不转发；回调必须先真实200正控并核输入签名，不接受未启用501。新代次屏障前后完整shadow原文相同，旧callback返回状态与正文准确；失败当前Task仍FAILED，新任务completed不复活旧Task，最终原事件前缀和原八字段/唯一资金key/健康body1。
+
+
+### 1101 M20 原签名等待回调网络子门收官
+
+详79§11.30.67/测试39.67及《R37旧等待回调跨代次网络验证报告-1101》。真实原叶SIGNED INPUT_REQUIRED Task经公开callback HTTP：四案初WAITING均200正控，REARMED/新delegation RPC暂停未转发/最终完成后三次旧callback各404，三处完整durable原文前后相同；新delegationId确变、未转发屏障释放后同请求SHA真实backend200，原body1/唯一许可CONSUMED/原DEMOreceipt，三事实前缀不变。四HTTPactual0/134.357s，Python29绿，228输入/5202私仓守恒，父冷副本/13类/19原进程退出通过。
+
+无Java生产变更，Runtime仍09bd8c0d并等原full1175含6skip；A1 Java85等M17fresh340，不拼新全量。一次review0C/0I/1M：M20-M01驱动屏障时序变异负控延期，父已强核本次四案真实完整关系；M19-M01仍挂账。不install/候选更新，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。仅旧等待通知三阶段网络门CLOSED，不代旧COMPLETED/HELD窗、双owner/事务内全库/C04；BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor全保留。
