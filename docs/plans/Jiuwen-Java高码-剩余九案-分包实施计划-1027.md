@@ -1206,3 +1206,14 @@ readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补s
 正确目标9测6F→95绿；一次review0C/1I/1M，公开无规则profile的最终catalog fallback单例1F→最终ID重核。完整回归还实证并修掉batch目录96、外仓路径、洞察coverage/字典/历史双跑96与Dify全局020不存在假设；只修测试，Dify仍不获工具源映射，97中53 waiting、22可比、22derived。中止241与完整1619/5F均历史失败件，未冒末版绿。最终默认fresh后端1619项：1604通过、0F/0E、15外部门skip、actual0；当前702输入/8件通用映射和目录输入与父独立读回守恒，M8 A1 81输入未改。完整15skip逐项记录（5原SDK管道、1业务纵向、9worker外部输入），不标本源通过。
 
 本平台隔离子门CLOSED。Minor延期：手工策略负控hist桶不等于真实SDK样本；M10必须用实际模型SDK点。未知bridge/并发外部setLlm、完整stream/网关/UI、SDK→collector实际整链、ACTIVE以及SP/C04等独立门不扩签。正式94=85/2/6/1，AGT020 WAITING_SOURCE保持；BODY/MF/RESP/EVT10真实源、SCT05/14/FE11/CAR11/F及原两500缺ID/R35A01缺JSON完整保留。没有install/共享库/原生窗口/旧pending操作，已有受限B和计数/受控ID批准不重复询问。
+
+
+### 1101 M10真实Model→SDK→collector→平台观察隔离联合子门收官
+
+详《R37真实模型SDK采集链与真值隔离验证报告-1101》、79§11.30.57/测试39.57。固定默认模型原客户端同步及SSE两请求，经独占原SDK和原collector到真实后端：enabled实际5点（模型累计1/2/2三点，SDK自统计两点），disabled两次provider照常但零模型点、SDK两点。实际protobuf与collector出口逐点含min/max比对；模型OBSERVATION_ONLY_SOURCE计3、SDK UNMAPPED计2，关闭腿仅SDK计2。两独占库Fact/metrics_agg均0，SQL/governed/真实人类公开RUN005查询均NO_DATA；匿名与机器token401、越范围403，授权系统集合严格核。
+
+一次review0C/1I/2M，8个protobuf变异7F→修scope/drop/flags/sum存在性/exemplar与unknown fields、保留有限min/max；目标27绿。最终默认fresh后端1645项：1630通过、0F/0E、15外部门skip，actual0/866输入守恒；M10双腿在此同次完整运行执行。父用另一Java入口独立解析全部10份原始protobuf、只读两库且DB SHA不变、原9类origin逐件双SHA、8个子进程实际退出及46个后端Tomcat监听关闭，Surefire PID35212退出。父13个javac/解析/SQL进程自然0；两个collector受控1单列，不伪称自然0。
+
+原81 A1源码/68主输出文件（67class+1登记资源）/完整5202私仓守恒，161完整Jar封存和6个自引用Index已核；原8件通用映射/目录输入及M9 Parser.class字节不动。初期把SDK自统计误算模型、HTTP helper硬编码、7个字段漏检、父脚本误把68输出都当class均修正分账，不冒生产缺陷。两Minor延期：复跑入口未内建隐式闭包全检（本v2封存已核）；cleanup单step进程循环极端失败未逐进程隔离。本次没有install/package/原生换窗或旧pending操作。
+
+本联合子门CLOSED，非RUN005真实GenAI SDK owner证明、非EVT12整案、非原指标浏览器/ACTIVE。完整DeepAgent.stream/网关/UI与根bridge/动态模型、外部并发setLlm保持OPEN；下一补真实源与原UI/统一候选。SP受限B网络晚回调/真实资金存储故障及C04，BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不变；受限B和计数/受控ID批准持续有效，工具时长另审。

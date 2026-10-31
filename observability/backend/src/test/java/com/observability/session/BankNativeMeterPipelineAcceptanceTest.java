@@ -212,6 +212,267 @@ class BankNativeMeterPipelineAcceptanceTest {
         }
     }
 
+    @ParameterizedTest(name="actual default Model observation pipeline enabled={0}")
+    @ValueSource(booleans={true,false})
+    void actualModelSdkCollectorObservationIsExcludedFromTruth(boolean enabled)throws Exception {
+        String external=System.getProperty("r37.model.pipeline.manifest");
+        Assumptions.assumeTrue(external!=null&&!external.isBlank(),"NOT_RUN external actual Model pipeline inputs");
+        root=repositoryRoot();manifest=Path.of(external).toRealPath();String bound=sha(manifest);
+        assertThat(bound).isEqualTo(System.getProperty("r37.model.pipeline.manifestSha256"));
+        spec=json.readTree(Files.readAllBytes(manifest));assertThat(spec.path("version").asText()).isEqualTo("bank-model-meter-pipeline-input/v1");
+        var artifacts=verifyArtifacts();classpath=String.join(System.getProperty("path.separator"),spec.path("classpath").findValuesAsText("path"));
+        Path output=Path.of(System.getProperty("r37.model.pipeline.evidence")).toAbsolutePath().normalize();Files.createDirectories(output);run=Files.createDirectory(output.resolve(enabled?"enabled":"disabled"));
+        String nonce=UUID.randomUUID().toString();producer="m10-"+nonce;token="owned-m10-"+UUID.randomUUID();
+        Process collector=null;Path config=run.resolve("collector.yaml"),childConfig=run.resolve("child.properties");
+        int backendPort=-1,collectorPort=freePort(),healthPort=freePort();while(healthPort==collectorPort)healthPort=freePort();
+        boolean completed=false;Throwable primary=null;
+        try {
+            Path classes=Files.createDirectory(run.resolve("carrier-classes"));
+            tool("javac",List.of("-encoding","UTF-8","-cp",classpath,"-d",slash(classes),slash(root.resolve("test/observability/fixtures/BankModelMeterPipelineCarrier.java"))),"model-compile",Duration.ofSeconds(60));
+            String url="jdbc:h2:file:"+slash(run.resolve("platform"))+";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
+            try(var app=start(url)) {
+                backendPort=app.getWebServer().getPort();var jdbc=app.getBean(JdbcTemplate.class);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM metric_fact",Long.class)).isZero();
+                jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','openjiuwen-v1','[\"owned-model-agent\"]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",SYSTEM,"Owned model observation");
+                jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)",producer,SYSTEM);
+                assertThat(app.getBean(BackendMetricCatalog.class).describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+                try(var egress=new Audit("egress","http://127.0.0.1:"+backendPort+"/v1/metrics");var ingress=new Audit("ingress","http://127.0.0.1:"+collectorPort+"/v1/metrics")) {
+                    String yaml="""
+                        receivers:
+                          otlp:
+                            protocols:
+                              http:
+                                endpoint: 127.0.0.1:%d
+                        exporters:
+                          otlp_http/owned:
+                            metrics_endpoint: http://127.0.0.1:%d/v1/metrics
+                            compression: none
+                            encoding: proto
+                            headers:
+                              Authorization: ${env:OWNED_M10_AUTH}
+                            sending_queue:
+                              enabled: false
+                            retry_on_failure:
+                              enabled: false
+                        extensions:
+                          health_check:
+                            endpoint: 127.0.0.1:%d
+                        service:
+                          extensions: [health_check]
+                          telemetry:
+                            metrics:
+                              level: none
+                          pipelines:
+                            metrics:
+                              receivers: [otlp]
+                              exporters: [otlp_http/owned]
+                        """.formatted(collectorPort,egress.port(),healthPort);
+                    Files.writeString(config,yaml,StandardOpenOption.CREATE_NEW);Files.copy(config,run.resolve("collector-config-recorded.yaml"));
+                    var env=Map.of("OWNED_M10_AUTH","Bearer "+token);
+                    runProcess(List.of(spec.path("collector").path("path").asText(),"validate","--config="+slash(config)),"model-collector-validate",Duration.ofSeconds(30),env);
+                    collector=startProcess(List.of(spec.path("collector").path("path").asText(),"--config="+slash(config)),"collector",env);awaitHealth(collector,healthPort);
+                    Properties child=new Properties();child.setProperty("ownedRoot",slash(run));child.setProperty("receipt",slash(run.resolve("child.json")));child.setProperty("enabled",String.valueOf(enabled));
+                    child.setProperty("nonce",nonce);child.setProperty("producer",producer);child.setProperty("endpoint","http://127.0.0.1:"+ingress.port()+"/v1/metrics");child.setProperty("manifest",slash(manifest));child.setProperty("manifestSha256",bound);
+                    try(var stream=Files.newOutputStream(childConfig,StandardOpenOption.CREATE_NEW)){child.store(stream,"Owned input; no credential");}
+                    Process actor=tool("java",List.of("-cp",slash(classes)+System.getProperty("path.separator")+classpath,"BankModelMeterPipelineCarrier",slash(childConfig)),"sdk-original-model",Duration.ofSeconds(90));
+                    JsonNode receipt=json.readTree(Files.readAllBytes(run.resolve("child.json")));
+                    assertThat(receipt.path("pid").isIntegralNumber()).isTrue();assertThat(receipt.path("enabled").isBoolean()).isTrue();
+                    assertThat(receipt.path("providerRequests").isIntegralNumber()).isTrue();assertThat(receipt.path("providerHoldNanos").isIntegralNumber()).isTrue();
+                    assertThat(receipt.path("providerPort").isIntegralNumber()).isTrue();assertThat(receipt.path("providerPort").intValue()).isBetween(1,65535);
+                    for(String flag:List.of("recordingAfterClose","exportingAfterClose","globalProvidersUnchanged"))assertThat(receipt.path(flag).isBoolean()).isTrue();
+                    assertThat(receipt.path("pid").longValue()).isEqualTo(actor.pid());assertThat(receipt.path("nonce").textValue()).isEqualTo(nonce);assertThat(receipt.path("enabled").booleanValue()).isEqualTo(enabled);
+                    assertThat(receipt.path("providerRequests").intValue()).isEqualTo(2);assertThat(receipt.path("providerHoldNanos").longValue()).isGreaterThan(0);
+                    assertThat(receipt.path("recordingAfterClose").booleanValue()).isFalse();assertThat(receipt.path("exportingAfterClose").booleanValue()).isFalse();assertThat(receipt.path("globalProvidersUnchanged").booleanValue()).isTrue();
+                    var expectedOrigins=Set.of("com.bankdemo.jiuwen.result.meter.NativeModelMeterObservation","com.bankdemo.jiuwen.result.meter.NativeModelObservationBinding",
+                        "com.bankdemo.jiuwen.result.meter.OwnedSdkNativeMeterSource","com.bankdemo.jiuwen.result.BusinessResultAutoConfiguration",
+                        "com.openjiuwen.example.bankintent.agent.BankDemoAgentFactory","com.openjiuwen.core.foundation.llm.Model","com.openjiuwen.harness.deep_agent.DeepAgent",
+                        "io.opentelemetry.sdk.metrics.SdkMeterProvider","io.opentelemetry.exporter.otlp.http.metrics.OtlpHttpMetricExporter");
+                    assertThat(receipt.path("origins").isObject()).isTrue();assertThat(receipt.path("origins").properties().stream().map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet())).isEqualTo(expectedOrigins);
+                    for(var entry:receipt.path("origins").properties()){
+                        var origin=entry.getValue();String file=Path.of(origin.path("artifact").asText()).toRealPath().toString();assertThat(artifacts).containsEntry(file,origin.path("artifactSha256").asText());
+                        try(var jar=new java.util.jar.JarFile(file);var in=jar.getInputStream(jar.getJarEntry(entry.getKey().replace('.','/')+".class"))){assertThat(bytesSha(in.readAllBytes())).isEqualTo(origin.path("classSha256").asText());}
+                    }
+                    assertPortClosed(receipt.path("providerPort").intValue());awaitIdle(ingress,egress);
+                    var sourcePoints=modelPoints(ingress.requests);var collectorPoints=modelPoints(egress.requests);
+                    verifyModelPointSets(sourcePoints,collectorPoints,enabled,producer);
+                    if(enabled){assertThat(sourcePoints.stream().filter(p->p.path("name").asText().equals("bank.jiuwen.llm.execution.duration")&&p.path("count").longValue()==2).mapToDouble(p->p.path("sum").doubleValue()).min().orElseThrow()*1_000_000d).isGreaterThanOrEqualTo(receipt.path("providerHoldNanos").longValue());}
+                    write("source-points.json",sourcePoints);write("collector-points.json",collectorPoints);write("audit.json",Map.of("ingress",ingress.summary(),"egress",egress.summary()));
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM metric_fact",Long.class)).isZero();
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM metrics_agg",Long.class)).isZero();
+                    var ledger=app.getBean(MetricRejectionLedger.class);
+                    long modelCount=collectorPoints.stream().filter(p->p.path("name").asText().equals("bank.jiuwen.llm.execution.duration")).count();
+                    long sdkCount=collectorPoints.stream().filter(p->p.path("name").asText().equals("otel.sdk.metric_reader.collection.duration")).count();
+                    assertThat(ledger.pendingCount(SYSTEM,"bank.jiuwen.llm.execution.duration","OBSERVATION_ONLY_SOURCE")).isEqualTo(modelCount);
+                    assertThat(ledger.pendingCount(SYSTEM,"otel.sdk.metric_reader.collection.duration","UNMAPPED")).isEqualTo(sdkCount);ledger.flush();
+                    write("rejections.json",safeRows(jdbc.queryForList("SELECT system_key,source_metric_name,reason,count_value FROM obs_metric_rejection ORDER BY id")));
+                    var rejectionRows=jdbc.queryForList("SELECT system_key,source_metric_name,reason,count_value FROM obs_metric_rejection ORDER BY id");
+                    assertThat(rejectionRows).hasSize(enabled?2:1);
+                    for(var row:rejectionRows){assertThat(row.get("system_key")).isEqualTo(SYSTEM);boolean bank=row.get("source_metric_name").equals("bank.jiuwen.llm.execution.duration");
+                        assertThat(row.get("source_metric_name")).isIn("bank.jiuwen.llm.execution.duration","otel.sdk.metric_reader.collection.duration");
+                        assertThat(row.get("reason")).isEqualTo(bank?"OBSERVATION_ONLY_SOURCE":"UNMAPPED");assertThat(((Number)row.get("count_value")).longValue()).isEqualTo(bank?modelCount:sdkCount);}
+                    for(var capture:ingress.requests){assertThat(capture.status()).isEqualTo(200);io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceResponse.parseFrom(capture.response());}
+                    var query=new MetricQuery("RUN-005","gen_ai.client.operation.duration",Instant.now(),Instant.now(),"5m",Map.of()).withGrantedSystemKeys(List.of(SYSTEM));
+                    var direct=app.getBean("sqlMetricQueryAdapter",MetricQueryPort.class).query(query);var governed=app.getBean(com.observability.service.MetricsQueryService.class).queryGoverned(query);
+                    for(var result:List.of(direct,governed)){assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);assertThat(result.points()).isEmpty();}
+                    write("query-request.json",query);write("query-port.json",direct);write("query.json",governed);verifyHttpBoundary(app,query,governed);
+                    write("facts.json",safeRows(jdbc.queryForList("SELECT * FROM metric_fact ORDER BY id")));
+                    for(var capture:egress.requests){assertThat(capture.status()).isEqualTo(200);var ack=io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceResponse.parseFrom(capture.response());assertThat(ack.getPartialSuccess().getRejectedDataPoints()).isEqualTo(modelPoints(List.of(capture)).stream().filter(p->p.path("name").asText().equals("bank.jiuwen.llm.execution.duration")).count());}
+                    assertThat(SessionOutboxWorkerHttpAcceptanceTest.OwnedIsolation.redisAttempts.get()).isZero();stopCollector(collector);collector=null;
+                }
+            }
+            assertPortClosed(backendPort);assertPortClosed(collectorPort);assertPortClosed(healthPort);completed=true;
+        }catch(Throwable failure){primary=failure;throw failure;}
+        finally{
+            Process toStop=collector;boolean reached=completed;
+            try{cleanupSteps(()->{if(toStop!=null)stopCollector(toStop);},()->{for(var process:owned)if(process.isAlive()){process.destroyForcibly();assertThat(process.waitFor(10,TimeUnit.SECONDS)).isTrue();}},
+                ()->Files.deleteIfExists(childConfig),()->{if(Files.exists(config))assertThat(sha(config)).isEqualTo(sha(run.resolve("collector-config-recorded.yaml")));},()->Files.deleteIfExists(config),
+                ()->{assertThat(sha(manifest)).isEqualTo(bound);assertThat(verifyArtifacts()).isEqualTo(artifacts);},
+                ()->write("summary.json",Map.of("completed",reached&&cleanupFailures.isEmpty(),"enabled",enabled,"processes",exits,"cleanupFailures",cleanupFailures,"manifestSha256",bound,"catalogSourceStatus","WAITING_SOURCE")));
+            }catch(Throwable failure){if(primary!=null)primary.addSuppressed(failure);else throw failure;}
+        }
+    }
+    private List<JsonNode> modelPoints(List<Captured> requests)throws Exception{
+        var result=new ArrayList<JsonNode>();
+        for(var capture:requests){
+            assertThat(capture.type()).startsWith("application/x-protobuf");
+            var request=io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest.parseFrom(capture.body());
+            assertThat(request.getUnknownFields().asMap()).isEmpty();
+            for(var resource:request.getResourceMetricsList())for(var scope:resource.getScopeMetricsList())for(var metric:scope.getMetricsList()){
+                assertThat(resource.getUnknownFields().asMap()).isEmpty();assertThat(resource.getResource().getUnknownFields().asMap()).isEmpty();
+                assertThat(resource.getResource().getDroppedAttributesCount()).isZero();
+                assertThat(scope.getUnknownFields().asMap()).isEmpty();assertThat(scope.getScope().getUnknownFields().asMap()).isEmpty();
+                assertThat(scope.getScope().getAttributesList()).as("pinned SDK has no scope attributes").isEmpty();
+                assertThat(scope.getScope().getDroppedAttributesCount()).isZero();
+                assertThat(metric.getUnknownFields().asMap()).isEmpty();
+                assertThat(metric.hasHistogram()).as("only actual model histogram").isTrue();assertThat(metric.getHistogram().getUnknownFields().asMap()).isEmpty();
+                for(var point:metric.getHistogram().getDataPointsList()){
+                    assertThat(point.getUnknownFields().asMap()).isEmpty();assertThat(point.getFlags()).isZero();assertThat(point.hasSum()).isTrue();
+                    assertThat(point.getExemplarsList()).as("pinned source has no exemplar context").isEmpty();
+                    var node=json.createObjectNode().put("name",metric.getName()).put("description",metric.getDescription()).put("scope",scope.getScope().getName()).put("scopeVersion",scope.getScope().getVersion())
+                        .put("resourceSchema",resource.getSchemaUrl()).put("scopeSchema",scope.getSchemaUrl()).put("unit",metric.getUnit()).put("temporality",metric.getHistogram().getAggregationTemporalityValue())
+                        .put("start",point.getStartTimeUnixNano()).put("end",point.getTimeUnixNano()).put("count",point.getCount()).put("sum",point.getSum());
+                    node.put("hasMin",point.hasMin()).put("hasMax",point.hasMax());
+                    if(point.hasMin()){assertThat(Double.isFinite(point.getMin())).isTrue();node.put("min",point.getMin());}
+                    if(point.hasMax()){assertThat(Double.isFinite(point.getMax())).isTrue();node.put("max",point.getMax());}
+                    node.set("bounds",json.valueToTree(point.getExplicitBoundsList()));node.set("buckets",json.valueToTree(point.getBucketCountsList()));
+                    var attributes=json.createObjectNode();for(var entry:point.getAttributesList()){assertThat(attributes.has(entry.getKey())).isFalse();assertThat(entry.getUnknownFields().asMap()).isEmpty();assertThat(entry.getValue().getUnknownFields().asMap()).isEmpty();assertThat(entry.getValue().hasStringValue()).isTrue();attributes.put(entry.getKey(),entry.getValue().getStringValue());}node.set("attributes",attributes);
+                    var owner=json.createObjectNode();for(var entry:resource.getResource().getAttributesList()){assertThat(owner.has(entry.getKey())).isFalse();assertThat(entry.getUnknownFields().asMap()).isEmpty();assertThat(entry.getValue().getUnknownFields().asMap()).isEmpty();assertThat(entry.getValue().hasStringValue()).isTrue();owner.put(entry.getKey(),entry.getValue().getStringValue());}node.set("resource",owner);result.add(node);
+                }
+            }
+        }
+        return result;
+    }
+    private void verifyModelPointSets(List<JsonNode> source,List<JsonNode> collector,boolean enabled,String expectedProducer){
+        // Every point is reconciled, including the SDK's own operational histogram.
+        assertThat(source).isNotEmpty();assertThat(collector).containsExactlyInAnyOrderElementsOf(source);
+        var model=source.stream().filter(p->p.path("name").textValue().equals("bank.jiuwen.llm.execution.duration")).toList();
+        var operational=source.stream().filter(p->p.path("name").textValue().equals("otel.sdk.metric_reader.collection.duration")).toList();
+        assertThat(operational).isNotEmpty();
+        if(enabled)assertThat(model.stream().map(p->p.path("count").longValue()).toList()).contains(1L,2L);else assertThat(model).isEmpty();
+        var identities=new HashMap<String,JsonNode>();var totals=new HashMap<String,Map<Long,JsonNode>>();
+        for(var point:source){
+            for(String field:List.of("name","description","scope","scopeVersion","resourceSchema","scopeSchema","unit"))assertThat(point.path(field).isTextual()).as(field).isTrue();
+            String name=point.path("name").textValue();boolean isModel=name.equals("bank.jiuwen.llm.execution.duration");
+            assertThat(isModel||name.equals("otel.sdk.metric_reader.collection.duration")).as("unexpected source metric").isTrue();
+            for(String field:List.of("count","start","end","temporality"))assertThat(point.path(field).isIntegralNumber()&&point.path(field).canConvertToLong()).as(field).isTrue();
+            assertThat(point.path("temporality").longValue()).isEqualTo(2);long count=point.path("count").longValue();assertThat(count).isIn(1L,2L);
+            assertThat(point.path("start").longValue()).isPositive();assertThat(point.path("end").longValue()).isGreaterThanOrEqualTo(point.path("start").longValue());
+            assertThat(point.path("sum").isNumber()).isTrue();double sum=point.path("sum").doubleValue();assertThat(Double.isFinite(sum)&&sum>=0).isTrue();if(isModel)assertThat(sum).isGreaterThan(0);
+            assertThat(point.path("attributes").isObject()&&point.path("resource").isObject()).isTrue();
+            assertThat(point.path("resource").path("system_key").textValue()).isEqualTo(SYSTEM);assertThat(point.path("resource").path("producer.id").textValue()).isEqualTo(expectedProducer);assertThat(point.path("resource").path("service.name").textValue()).isEqualTo("owned-model-agent");
+            if(isModel){
+                assertThat(point.path("scope").textValue()).isEqualTo("bank.native-execution");assertThat(point.path("unit").textValue()).isEqualTo("ms");assertThat(point.path("attributes").isEmpty()).isTrue();
+                assertThat(point.path("bounds")).isEqualTo(json.valueToTree(List.of(5d,10d,25d,50d,100d,200d,500d,1000d,2000d,5000d,10000d,30000d,60000d)));
+                assertThat(point.path("buckets").isArray()&&point.path("buckets").size()==14).isTrue();
+            }else{
+                assertThat(point.path("scope").textValue()).isEqualTo("io.opentelemetry.sdk.metrics");assertThat(point.path("unit").textValue()).isEqualTo("s");
+                assertThat(point.path("bounds").isArray()&&point.path("bounds").isEmpty()).isTrue();assertThat(point.path("buckets").isArray()&&point.path("buckets").size()==1).isTrue();
+                assertThat(point.path("attributes").size()).isEqualTo(2);assertThat(point.path("attributes").path("otel.component.type").textValue()).isEqualTo("periodic_metric_reader");
+                assertThat(point.path("attributes").path("otel.component.name").textValue()).matches("periodic_metric_reader/[0-9]+");
+            }
+            long observed=0;for(var bucket:point.path("buckets")){assertThat(bucket.isIntegralNumber()&&bucket.canConvertToLong()).isTrue();assertThat(bucket.longValue()).isBetween(0L,count-observed);observed+=bucket.longValue();}assertThat(observed).isEqualTo(count);
+            var identity=identities.putIfAbsent(name,point);if(identity!=null)for(String field:List.of("description","scope","scopeVersion","resourceSchema","scopeSchema","unit","temporality","start","resource"))assertThat(point.path(field)).as("single source "+field).isEqualTo(identity.path(field));
+            var old=totals.computeIfAbsent(name,k->new HashMap<>()).putIfAbsent(count,point);if(old!=null){assertThat(point.path("sum")).isEqualTo(old.path("sum"));assertThat(point.path("buckets")).isEqualTo(old.path("buckets"));}
+        }
+    }
+
+    private com.fasterxml.jackson.databind.node.ObjectNode knownModelPoint(long count){
+        var point=json.createObjectNode().put("name","bank.jiuwen.llm.execution.duration").put("description","Real original Model duration").put("scope","bank.native-execution").put("scopeVersion","").put("resourceSchema","").put("scopeSchema","")
+            .put("unit","ms").put("temporality",2).put("start",1000000000L).put("end",1000000000L+count*200000000L).put("count",count).put("sum",count*80d);
+        point.set("attributes",json.createObjectNode());point.set("resource",json.createObjectNode().put("system_key",SYSTEM).put("producer.id","owned").put("service.name","owned-model-agent"));
+        point.set("bounds",json.valueToTree(List.of(5d,10d,25d,50d,100d,200d,500d,1000d,2000d,5000d,10000d,30000d,60000d)));
+        var buckets=new ArrayList<Long>(Collections.nCopies(14,0L));buckets.set(4,count);point.set("buckets",json.valueToTree(buckets));return point;
+    }
+    private com.fasterxml.jackson.databind.node.ObjectNode knownSdkCollectionPoint(){
+        var point=knownModelPoint(1).deepCopy().put("name","otel.sdk.metric_reader.collection.duration").put("scope","io.opentelemetry.sdk.metrics").put("unit","s").put("sum",0.001);
+        point.set("bounds",json.createArrayNode());point.set("buckets",json.createArrayNode().add(1));point.set("attributes",json.createObjectNode().put("otel.component.name","periodic_metric_reader/0").put("otel.component.type","periodic_metric_reader"));return point;
+    }
+    @Test void modelOracleMustAccountForSdkOperationalTelemetryWithoutCallingItModel(){
+        var points=List.<JsonNode>of(knownModelPoint(1),knownModelPoint(2),knownSdkCollectionPoint());verifyModelPointSets(points,points,true,"owned");
+        var onlySdk=List.<JsonNode>of(knownSdkCollectionPoint());verifyModelPointSets(onlySdk,onlySdk,false,"owned");
+        assertThatThrownBy(()->verifyModelPointSets(List.of(),List.of(),true,"owned")).isInstanceOf(AssertionError.class);
+        assertThatThrownBy(()->verifyModelPointSets(points,List.of(),true,"owned")).isInstanceOf(AssertionError.class);
+    }
+    @ParameterizedTest @ValueSource(strings={"count","floating-count","overflow-count","unit","temporality","floating-temporality","bucket","bounds","attributes","owner","reset","resource-mix","description","missing-sum"})
+    void modelOracleRejectsMalformedOrMixedSnapshots(String mutation){
+        var one=knownModelPoint(1);var two=knownModelPoint(2);var changed=mutation.equals("reset")||mutation.equals("resource-mix")||mutation.equals("description")?two:one;
+        switch(mutation){
+            case "count"->changed.put("count",3);
+            case "floating-count"->changed.put("count",1d);
+            case "overflow-count"->changed.put("count",new java.math.BigInteger("18446744073709551617"));
+            case "unit"->changed.put("unit","s");
+            case "temporality"->changed.put("temporality",1);
+            case "floating-temporality"->changed.put("temporality",2d);
+            case "bucket"->changed.set("buckets",json.createArrayNode().add(1));
+            case "bounds"->changed.set("bounds",json.createArrayNode());
+            case "attributes"->changed.set("attributes",json.createObjectNode().put("session_id","forbidden"));
+            case "owner"->((com.fasterxml.jackson.databind.node.ObjectNode)changed.path("resource")).put("producer.id","wrong");
+            case "reset"->changed.put("start",1100000000L);
+            case "resource-mix"->((com.fasterxml.jackson.databind.node.ObjectNode)changed.path("resource")).put("extra-source","other");
+            case "description"->changed.put("description","different instrument");
+            default->changed.remove("sum");
+        }
+        var points=List.<JsonNode>of(one,two);assertThatThrownBy(()->verifyModelPointSets(points,points,true,"owned")).as(mutation).isInstanceOf(AssertionError.class);
+    }
+
+    @ParameterizedTest @ValueSource(strings={"scope-attribute","scope-dropped","resource-dropped","flags","missing-sum","min","max","exemplar"})
+    void modelRawProjectionMustNotEraseCollectorChanges(String mutation)throws Exception {
+        var point=io.opentelemetry.proto.metrics.v1.HistogramDataPoint.newBuilder().setStartTimeUnixNano(1).setTimeUnixNano(2).setCount(1).setSum(1).addBucketCounts(1);
+        var scope=io.opentelemetry.proto.common.v1.InstrumentationScope.newBuilder().setName("bank.native-execution");
+        var resource=io.opentelemetry.proto.resource.v1.Resource.newBuilder();
+        var original=modelProjectionCapture(point,scope,resource);
+        switch(mutation){
+            case "scope-attribute"->scope.addAttributes(io.opentelemetry.proto.common.v1.KeyValue.newBuilder().setKey("changed").setValue(io.opentelemetry.proto.common.v1.AnyValue.newBuilder().setStringValue("collector")));
+            case "scope-dropped"->scope.setDroppedAttributesCount(1);
+            case "resource-dropped"->resource.setDroppedAttributesCount(1);
+            case "flags"->point.setFlags(1);
+            case "missing-sum"->point.clearSum();
+            case "min"->point.setMin(1);
+            case "max"->point.setMax(1);
+            case "exemplar"->point.addExemplars(io.opentelemetry.proto.metrics.v1.Exemplar.newBuilder().setTimeUnixNano(2).setAsDouble(1));
+            default->throw new IllegalArgumentException(mutation);
+        }
+        var changed=modelProjectionCapture(point,scope,resource);
+        assertThatThrownBy(()->assertThat(modelPoints(List.of(changed))).containsExactlyInAnyOrderElementsOf(modelPoints(List.of(original))))
+                .as("collector-only protobuf change "+mutation).isInstanceOf(AssertionError.class);
+    }
+    private Captured modelProjectionCapture(io.opentelemetry.proto.metrics.v1.HistogramDataPoint.Builder point,
+            io.opentelemetry.proto.common.v1.InstrumentationScope.Builder scope,io.opentelemetry.proto.resource.v1.Resource.Builder resource){
+        var metric=io.opentelemetry.proto.metrics.v1.Metric.newBuilder().setName("bank.jiuwen.llm.execution.duration").setUnit("ms")
+            .setHistogram(io.opentelemetry.proto.metrics.v1.Histogram.newBuilder().setAggregationTemporalityValue(2).addDataPoints(point));
+        var request=io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest.newBuilder()
+            .addResourceMetrics(io.opentelemetry.proto.metrics.v1.ResourceMetrics.newBuilder().setResource(resource)
+                .addScopeMetrics(io.opentelemetry.proto.metrics.v1.ScopeMetrics.newBuilder().setScope(scope).addMetrics(metric))).build();
+        return new Captured(request.toByteArray(),200,"application/x-protobuf",new byte[0]);
+    }
+
+    @Test void httpProjectionUsesTheRequestedMetricIdentity(){
+        var expected=new MetricQueryResult("RUN-005","gen_ai.client.operation.duration","5m",List.of(),MetricDataStatus.NO_DATA,null,-1,"sql",MetricThresholdStatus.UNKNOWN,Map.of(SYSTEM,MetricDataStatus.NO_DATA));
+        var document=json.createObjectNode().put("code",0);document.putObject("data").set("RUN-005",json.valueToTree(expected));
+        var meta=document.putObject("meta");meta.set("applied_systems",json.valueToTree(List.of(SYSTEM)));meta.put("scope_kind","AUTHORIZED_SET");
+        verifyHttpProjection(document,expected);
+    }
+
     @org.junit.jupiter.api.io.TempDir Path unitWork;
     @Test void interruptedOwnedJvmIsReapedAndCallerKeepsInterrupt() throws Exception {
         run=unitWork;
@@ -452,7 +713,7 @@ class BankNativeMeterPipelineAcceptanceTest {
         // A public password change invalidates the previous session. Re-login with a fresh jar.
         cookies.getCookieStore().removeAll();
         login(client,base,replacement);
-        String request=json.writeValueAsString(Map.of("metricIds",List.of("AGT-020"),"from",query.from(),
+        String request=json.writeValueAsString(Map.of("metricIds",List.of(query.metricId()),"from",query.from(),
                 "to",query.to(),"step","5m","systemKey",SYSTEM));
         String before=canonicalFacts(app.getBean(JdbcTemplate.class));
         var response=humanPost(client,base,"/api/v1/metrics/query/batch",request,"application/json",null);
@@ -467,7 +728,7 @@ class BankNativeMeterPipelineAcceptanceTest {
         var machine=humanPost(anonymous,base,"/api/v1/metrics/query/batch",request,"application/json",token);
         assertThat(anon.statusCode()).as("anonymous with valid CSRF").isEqualTo(401);
         assertThat(machine.statusCode()).as("machine ingest token is not a human session").isEqualTo(401);
-        String outside=json.writeValueAsString(Map.of("metricIds",List.of("AGT-020"),"from",query.from(),
+        String outside=json.writeValueAsString(Map.of("metricIds",List.of(query.metricId()),"from",query.from(),
                 "to",query.to(),"step","5m","systemKey","unregistered-meter-system"));
         var scoped=humanPost(client,base,"/api/v1/metrics/query/batch",outside,"application/json",null);
         assertThat(scoped.statusCode()).as("unregistered scope is refused").isEqualTo(403);
@@ -483,7 +744,7 @@ class BankNativeMeterPipelineAcceptanceTest {
         assertThat(document.path("code").isIntegralNumber()).isTrue();
         assertThat(document.path("code").asInt()).isZero();
         assertThat(document.path("data").isObject() && document.path("data").size()==1).isTrue();
-        JsonNode actual=document.path("data").path("AGT-020"),contract=json.valueToTree(expected);
+        JsonNode actual=document.path("data").path(expected.metricId()),contract=json.valueToTree(expected);
         assertThat(actual.isObject()).isTrue();
         for(String field:List.of("metricId","canonicalName","window","status","source","sourceUpdatedAt","points","source_states"))
             assertThat(actual.path(field)).as("HTTP/SQL "+field).isEqualTo(contract.path(field));
