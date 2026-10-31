@@ -1030,3 +1030,15 @@ LATE01：以原真实binding签名的COMPLETED回调，分别在HELD/REARMED/新
 OWN02联合HTTP：原停叶FAILED重臂后，两个恢复Root独立JVM同原库；双新SDK输入在真实Redis CAS前屏障会合，双PID/同expected才释放。一个完成、一个失败，原FAILED Task不复活；总原op成功1、健康body1、许可CONSUMED、原WAITING/FAILED字节不变，每个受理输入一条独立结算，原Core等待最终清除。缺任一证据不PASS。
 
 39.30执行：OWN01/LATE01/LATE02均绿，target22；OWN02真实双JVM/Redis门actual0/sourceStable/清理零异常，双PID同expected、CAS一胜一败、单原资金body/CONSUMED、两新输入独立结算及原事实字节SHA全齐。完整Runtime97/84/991 skip0/2/4与A1fresh271零skip已复证。组件签名器因夹具漏transferId的拒绝不作产品RED；网络旧回调、UNKNOWN及原生C04另验。证据见双Root竞争专项报告。
+
+### 39.31 新输入资金不确定拒绝矩阵
+
+UNSAFE01/02/03分别在已REARMED原等待之后将原许可真实consume、删除或写入畸形shape；SDK query/stream及legacy query/stream共12腿。每腿新输入FAILED/UNCERTAIN、原两事实字节守恒、第三条失败事实唯一，原Root shadow/Core/叶Task不变、两代观察器健康body0、原key不重授不修复。原SDK Task保持FAILED、新Task不同且失败；legacy无Root SDK Task。空证据、无健康源、故障未命中、许可被修复均失败。全库不可达/MF另验。
+
+### 39.32 A SQLite schema封存目标
+
+BACKUP05：同表CREATE SQL、同数据但缺索引时，table_evidence必须不同；BACKUP06：唯一/部分索引和trigger从源快照到独立重开backup逐字段相等，manifest包含实际定义；已有4个WAL/拒覆盖/缺表/未提交门继续通过。仅此组件不签原worker复投或历史500。
+
+39.32执行：首次6项2F（索引漂移未识别及索引/trigger缺证据）→修后6/0F/0E，历史真实库backup/独立回读亦通过。只关闭schema组件，不代worker/ACK/14行。manifest v2，证据见专项报告。
+
+39.31执行：UNSAFE01/02/03各四入口共12腿均actual0/sourceStable/清理无异常，精确新FAILED、旧事实字节/原等待/故障记录不变及健康body0齐备。同步legacy只断原500合同，其它入口typed UNCERTAIN。27既有判据回归通过，Java沿前批源集不冒本批新重跑；见专项报告。

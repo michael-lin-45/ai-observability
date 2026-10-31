@@ -199,6 +199,58 @@ def body_observation(rows,pids,expected):
     return {'bodyEnters':enters,'bodyReturns':returns}
 
 
+def unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary):
+    """Mutate only this owned case's real money record; never mint a retry grant."""
+    mode=args.refuse_retry_permission
+    before_root=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+    before_root.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+    before_leaf=request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}')
+    key=keys[0].decode()
+    original=redis(server.port,'GET',key)
+    require(json.loads(original)['state']=='PREPARED','UNSAFE_FIXTURE_NOT_PREPARED')
+    if mode=='consumed':
+        result=request(f'http://127.0.0.1:{leaf_port}/owned/money-fault',{'mode':'consume','task':leaf_task})
+        require(result.get('mode')=='consume' and result.get('task')==leaf_task,'REAL_CONSUME_NOT_OBSERVED')
+        fault=redis(server.port,'GET',key)
+        require(json.loads(fault)['state']=='CONSUMED','REAL_CONSUME_NOT_DURABLE')
+    elif mode=='missing':
+        require(redis(server.port,'DEL',key)==1,'OWNED_PERMIT_DELETE_FAILED')
+        fault=None
+    elif mode=='malformed':
+        require(redis(server.port,'SET',key,'{"version":1,"state":"PREPARED"}')=='OK','OWNED_MALFORMED_WRITE_FAILED')
+        fault=redis(server.port,'GET',key)
+    else:raise ContractFailure('UNKNOWN_PERMISSION_FAULT')
+    expected_keys=[] if fault is None else keys
+    require(redis(server.port,'KEYS','bank:money-execution:v1:*')==expected_keys,'OWNED_FAULT_NAMESPACE')
+    if legacy:
+        status,wire,frames=legacy_send(root_port,sid,'确认',stream)
+        legacy_failure(status,frames,sid,stream,'REMOTE_RECOVERY_UNCERTAIN')
+        new_task=None
+    else:
+        wire,frames=send(root_port,sid,'确认',stream)
+        tasks=task_updates(frames);terminal=[task for task in tasks if task_state(task)=='failed']
+        require(bool(terminal),'UNSAFE_RETRY_NOT_FAILED')
+        new_task=terminal[-1]['id'];require(new_task!=root_task,'UNSAFE_REOPENED_OLD_TASK')
+        try:http_failure(frames,new_task,'REMOTE_RECOVERY_UNCERTAIN')
+        except AssertionError as invalid:raise ContractFailure('UNSAFE_TYPED_VERDICT:'+str(invalid)) from invalid
+    (root/'unsafe-retry-wire.txt').write_text(wire,encoding='utf-8')
+    rows=await_events(root/'root/outbox.db',sid,3)
+    require(len(rows)==3 and rows[:2]==events and rows[2]['event_type']=='TURN_FAILED','UNSAFE_RETRY_FACTS')
+    retained_event_payloads(summary['failureEventBytes'],frozen_event_payloads(root/'root/outbox.db',sid),1)
+    after_root=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+    after_root.update(request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'))
+    after_leaf=request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}')
+    require(after_root==before_root and after_leaf==before_leaf,'UNSAFE_CHANGED_ORIGINAL_WAIT')
+    require(redis(server.port,'GET',key)==fault
+            and redis(server.port,'KEYS','bank:money-execution:v1:*')==expected_keys,'UNSAFE_REPAIRED_PERMISSION')
+    if legacy:require(after_root.get('task') is None,'UNSAFE_LEGACY_CREATED_TASK')
+    else:require(task_state(after_root['task'])=='failed','UNSAFE_CHANGED_OLD_FAILED_TASK')
+    body=[json.loads(line) for line in (root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
+    counts=body_observation(body,[summary['leaf_ready']['pid'],summary['leaf_restored_ready']['pid']],0)
+    summary['unsafeRetry']={'mode':mode,'newTask':new_task,'events':rows,'originalRoot':after_root,
+            'originalLeaf':after_leaf,'faultSha256':hashlib.sha256(fault).hexdigest() if fault is not None else None,**counts}
+
+
 def explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary):
     baseline=summary['failureEventBytes']
     retained_event_payloads(baseline,frozen_event_payloads(root/'root/outbox.db',sid),0)
@@ -444,6 +496,7 @@ def run_case(args,stream,java_args,legacy=False):
             retained_wait_contract(summary)
             if args.inspect_recovery:held_rearm_contract(summary)
             if args.resume_explicit_input:explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary)
+            if args.refuse_retry_permission:unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary)
         summary['complete']=True
     except BaseException as failure:
         primary=failure;summary['failure_type']=type(failure).__name__
@@ -549,12 +602,15 @@ def main():
     parser.add_argument('--retry-decision',choices=('confirm','cancel'),default='confirm')
     parser.add_argument('--resume-explicit-input',action='store_true',help='After preserving failure, require a fresh explicit input to finish the original money operation')
     parser.add_argument('--refuse-missing-leaf-task',action='store_true',help='Owned predispatch refusal after deleting only this case SDK Task')
+    parser.add_argument('--refuse-retry-permission',choices=('consumed','missing','malformed'),help='After real transport failure/rearm, refuse a new input against this owned non-PREPARED money record')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
     require(not args.inspect_recovery or args.observe_origin,'RECOVERY_REQUIRES_ORIGINAL_WAIT_PROFILE')
     require(not args.refuse_missing_leaf_task or args.inspect_recovery,'REFUSAL_REQUIRES_REAL_POLICY')
     require(not args.resume_explicit_input or args.inspect_recovery and not args.refuse_missing_leaf_task,'RETRY_REQUIRES_REAL_POLICY')
+    require(not args.refuse_retry_permission or args.inspect_recovery and not args.resume_explicit_input
+            and not args.refuse_missing_leaf_task,'UNSAFE_REQUIRES_REAL_POLICY_AND_SEPARATE_CASE')
     args.evidence.mkdir(parents=True,exist_ok=False)
     suite=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props={item.get('name'):item.get('value') for item in suite.find('properties')}

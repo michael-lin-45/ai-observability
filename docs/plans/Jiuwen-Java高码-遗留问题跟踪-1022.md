@@ -886,3 +886,7 @@ Root真实append前、append后receipt写回前、REARMED CAS后legacy响应前�
 ### 1031 SP恢复同代次竞争补证
 
 Runtime64a7a209纯测试：两个协调器在同expected的真实CAS前屏障竞争，恰一次RPC；合法旧签名回调与旧FAILED结算不能覆盖当前代次。自有双Root JVM共用原Core/Redis/Outbox的HTTP联合腿亦actual0：CAS一胜一败、新输入一完成一失败、原Task保持FAILED、原事实字节不改、原资金body1/CONSUMED。完整Runtime97/84/991及A1271零失败，skip如实分列；证据见专项报告。UNKNOWN真实资金/网络旧回调/原生C04继续OPEN，正式85/2/6/1不变。
+
+### 1031 SP资金拒绝、A封存及目录裁决
+
+SP CONSUMED/缺失/畸形各四入口共12HTTP通过：新输入FAILED，原两事实/Root及叶等待不变，健康body0且不重授许可；不代全库不可达/nativeC04。A备份schema缺口两RED→6绿，历史只读seal64 Outbox/33 sequence且14 DEAD全UNSUPPORTED_SCHEMA；未requeue/发事件，原两500不替代。G-M01用户明确批准工具终态执行总数及发布前核空缺分配新ID，tool_name受治理、时长另审，详79附件；旧018/019方案继续作废。正式85/2/6/1未动，下一C04/资金故障与指标计数实施并按完整遗留队列推进。

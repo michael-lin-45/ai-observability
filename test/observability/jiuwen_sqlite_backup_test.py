@@ -7,8 +7,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import importlib.util
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/observability/backup-jiuwen-outbox.py"
+SPEC = importlib.util.spec_from_file_location('owned_outbox_backup', SCRIPT)
+BACKUP = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(BACKUP)
 
 class BackupContractTest(unittest.TestCase):
     def setUp(self):
@@ -65,6 +69,32 @@ class BackupContractTest(unittest.TestCase):
         with closing(sqlite3.connect(destination / 'root-outbox.db')) as backup:
             self.assertEqual(backup.execute('SELECT COUNT(*) FROM session_event_outbox').fetchone()[0], 2)
         self.db.rollback()
+
+    def test_same_rows_and_table_sql_do_not_hide_missing_index(self):
+        self.db.execute('CREATE UNIQUE INDEX owned_payload_unique ON session_event_outbox(payload)')
+        self.db.commit()
+        before = BACKUP.table_evidence(self.db)
+        self.db.execute('DROP INDEX owned_payload_unique')
+        self.db.commit()
+        after = BACKUP.table_evidence(self.db)
+        self.assertNotEqual(before, after, 'Index-only schema drift must change sealed evidence')
+
+    def test_partial_index_trigger_and_columns_survive_independent_reopen(self):
+        self.db.execute("CREATE INDEX owned_partial ON session_event_outbox(payload) WHERE payload <> ''")
+        self.db.execute("CREATE TRIGGER owned_trigger AFTER UPDATE ON session_event_outbox BEGIN SELECT 1; END")
+        self.db.commit()
+        destination = self.root/'sealed'
+        result = self.run_backup(destination)
+        self.assertEqual(0, result.returncode, result.stderr)
+        manifest = json.loads((destination/'backup-manifest.json').read_text(encoding='utf-8'))
+        evidence = manifest['tables']['session_event_outbox']
+        self.assertIn('columns', evidence)
+        objects = evidence.get('schema_objects', [])
+        self.assertTrue(any(row['name'] == 'owned_partial' and row['type'] == 'index'
+                            and 'WHERE' in row['sql'] for row in objects))
+        self.assertTrue(any(row['name'] == 'owned_trigger' and row['type'] == 'trigger' for row in objects))
+        with closing(sqlite3.connect(destination/'root-outbox.db')) as db:
+            self.assertEqual(BACKUP.table_evidence(self.db), BACKUP.table_evidence(db))
 
 if __name__ == '__main__':
     unittest.main()
