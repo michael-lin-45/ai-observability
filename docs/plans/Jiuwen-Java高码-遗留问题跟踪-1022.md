@@ -858,3 +858,6 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 
 
 1031默认关闭/请求寿命源加固：Runtime 9e2ba7b6，关闭门1F及清理2F复现后最小修，fresh目标族91/0/0/0、actual0/sourceStable。没有Host policy或当前executionId则不新增TaskStore读取；不论original-wait profile是否启用，finally均清hold，原Scope策略不变。未install/未重跑全量或原生，八HTTP证据继续只绑定db4da3c1，不拼成新HEAD完整绿。后续统一候选时须纳入本提交。
+
+
+1031新输入只读Root定位组件已证：Runtime d7347271新增可选RootRecoveryShadowReader；固定Root域SCAN/实际GET，strict坏数据/错位/上限/故障拒绝，wrapper只转发且不flush，普通委托明确不支持。首轮8目标及最终存储/Origin族fresh49/0/0/0均actual0/sourceStable；真实Redis键/raw/TTL不变、索引未修、4次实际退出已记。未install/未接bridge/未换候选，不能借db4八HTTP扩签；正式85/2/6/1不变。

@@ -954,3 +954,16 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 
 
 1031默认关闭/请求寿命源加固：Runtime 9e2ba7b6，关闭门1F及清理2F复现后最小修，fresh目标族91/0/0/0、actual0/sourceStable。没有Host policy或当前executionId则不新增TaskStore读取；不论original-wait profile是否启用，finally均清hold，原Scope策略不变。未install/未重跑全量或原生，八HTTP证据继续只绑定db4da3c1，不拼成新HEAD完整绿。后续统一候选时须纳入本提交。
+
+
+### 39.27 无副作用Root shadow定位目标
+
+- LOC01：固定Root域扫描，仅当前sid候选返回，原任务/许可及全部Redis键、raw/TTL不变；context索引缺失不被修建。
+- LOC02：SCAN重复键不导致重复候选，GET期间删除不复活；畸形JSON、键/id错位、非法sid、过量结果与驱动错误受控失败，不变空PASS。
+- LOC03：write-behind wrapper原缓存中有未落盘新值时，定位只看实际delegate，不flush/save；普通无能力delegate显式不支持且list零调用。
+- LOC04：用真实自有Redis证明Task与索引字节/键集合/TTL无写，删除ready索引后定位仍可读且未修复。
+
+本组是新输入桥接前置组件；当前SDK受理能力、原/新Task双身份、Core丢失/歧义、fresh显式确认、原leaf consume与三崩溃窗后续单列。
+
+
+1031新输入只读Root定位组件已证：Runtime d7347271新增可选RootRecoveryShadowReader；固定Root域SCAN/实际GET，strict坏数据/错位/上限/故障拒绝，wrapper只转发且不flush，普通委托明确不支持。首轮8目标及最终存储/Origin族fresh49/0/0/0均actual0/sourceStable；真实Redis键/raw/TTL不变、索引未修、4次实际退出已记。未install/未接bridge/未换候选，不能借db4八HTTP扩签；正式85/2/6/1不变。
