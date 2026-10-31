@@ -967,3 +967,16 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 
 
 1031新输入只读Root定位组件已证：Runtime d7347271新增可选RootRecoveryShadowReader；固定Root域SCAN/实际GET，strict坏数据/错位/上限/故障拒绝，wrapper只转发且不flush，普通委托明确不支持。首轮8目标及最终存储/Origin族fresh49/0/0/0均actual0/sourceStable；真实Redis键/raw/TTL不变、索引未修、4次实际退出已记。未install/未接bridge/未换候选，不能借db4八HTTP扩签；正式85/2/6/1不变。
+
+
+#### 39.27-1 新SDK输入能力目标
+
+- NEW01：新外部RequestContext无原Task、冻结当前Task/sid完整一致时，当前对象可证明新输入；当前Task和原Root Task保持分列。
+- NEW02：已有原Task所有状态、错Task/sid、缺id、metadata伪造、复制请求或修改当前DTO均不能获得/使用能力。
+- NEW03：Spec JSON输入不能注入、输出/log/equals/hash排除；能力不是金融授权。
+- NEW04：真实executor query/stream正常及异常后finally清槽，保留的旧能力引用也失效；内部continueTask不沿用能力。沿原准入/事件契约测试，不用手工调用arm代替finally证据。
+
+本组源组件先RED再修；后续新SDK Task与原Root影子桥接、legacy/崩溃窗和原生门仍OPEN。
+
+
+1031新SDK输入准入能力源组件已证：Runtime 9643d926；新ExternalNewTaskInputAdmission仅外部SDK新Task受理后签发，绑定当前DTO/Task/sid，槽清空或DTO变异即失效，不扩旧WAITING能力。先issuer1F、真实executor2F及metadata-null1E，再最小修；最终fresh模块计数 service\agent-service-app:75, service\agent-service-spec:12，全部零失败零错误零skip、actual0/sourceStable。未install/未桥接原Root/未运行新HTTP；db4八HTTP不扩大到本新HEAD，正式85/2/6/1保持。

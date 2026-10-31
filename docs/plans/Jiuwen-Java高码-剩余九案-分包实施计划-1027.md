@@ -1061,3 +1061,6 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 
 
 1031新输入只读Root定位组件已证：Runtime d7347271新增可选RootRecoveryShadowReader；固定Root域SCAN/实际GET，strict坏数据/错位/上限/故障拒绝，wrapper只转发且不flush，普通委托明确不支持。首轮8目标及最终存储/Origin族fresh49/0/0/0均actual0/sourceStable；真实Redis键/raw/TTL不变、索引未修、4次实际退出已记。未install/未接bridge/未换候选，不能借db4八HTTP扩签；正式85/2/6/1不变。
+
+
+1031新SDK输入准入能力源组件已证：Runtime 9643d926；新ExternalNewTaskInputAdmission仅外部SDK新Task受理后签发，绑定当前DTO/Task/sid，槽清空或DTO变异即失效，不扩旧WAITING能力。先issuer1F、真实executor2F及metadata-null1E，再最小修；最终fresh模块计数 service\agent-service-app:75, service\agent-service-spec:12，全部零失败零错误零skip、actual0/sourceStable。未install/未桥接原Root/未运行新HTTP；db4八HTTP不扩大到本新HEAD，正式85/2/6/1保持。
