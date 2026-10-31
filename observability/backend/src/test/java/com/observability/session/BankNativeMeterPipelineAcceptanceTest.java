@@ -145,6 +145,7 @@ class BankNativeMeterPipelineAcceptanceTest {
                         MetricQueryResult result=governed.queryGoverned(query);
                         var rows=jdbc.queryForList("SELECT * FROM metric_fact ORDER BY id");
                         write("query-request.json",query);write("query.json",result);write("query-port.json",directResult);
+                        verifyHttpBoundary(app,query,result);
                         write("facts.json",safeRows(rows));write("source-points.json",sourcePoints);write("collector-points.json",collectorPoints);
                         write("audit.json",Map.of("ingress",ingress.summary(),"egress",egress.summary()));
                         if(mode.equals("available")) {
@@ -436,6 +437,92 @@ class BankNativeMeterPipelineAcceptanceTest {
                 "configRemaining",Files.exists(config),"childConfigRemaining",Files.exists(child),"laterVerificationRan",verified.get())));
     }
 
+    /** Human read boundary uses real sessions/CSRF; credentials never enter evidence. */
+    private void verifyHttpBoundary(ServletWebServerApplicationContext app,MetricQuery query,MetricQueryResult expected) throws Exception {
+        String base="http://127.0.0.1:"+app.getWebServer().getPort();
+        var cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);
+        var client=HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(3)).build();
+        String previous=app.getEnvironment().getRequiredProperty("OBS_BOOTSTRAP_ADMIN_PASSWORD");
+        String replacement="Owned-change-"+UUID.randomUUID()+"!Aa9";
+        login(client,base,previous);
+        var changed=humanPost(client,base,"/api/v1/auth/change-password",
+                json.writeValueAsString(Map.of("oldPassword",previous,"newPassword",replacement)),"application/json",null);
+        assertThat(changed.statusCode()).as("owned public password change").isEqualTo(200);
+        assertThat(json.readTree(changed.body()).path("data").path("changed").asBoolean()).isTrue();
+        // A public password change invalidates the previous session. Re-login with a fresh jar.
+        cookies.getCookieStore().removeAll();
+        login(client,base,replacement);
+        String request=json.writeValueAsString(Map.of("metricIds",List.of("AGT-020"),"from",query.from(),
+                "to",query.to(),"step","5m","systemKey",SYSTEM));
+        String before=canonicalFacts(app.getBean(JdbcTemplate.class));
+        var response=humanPost(client,base,"/api/v1/metrics/query/batch",request,"application/json",null);
+        assertThat(response.statusCode()).as("owned human metrics batch").isEqualTo(200);
+        // Only safe query content is retained; no login headers, cookies or CSRF values.
+        assertThat(response.body().contains(previous) || response.body().contains(replacement) || response.body().contains(token)).isFalse();
+        JsonNode document=json.readTree(response.body());write("query-http.json",document);
+        verifyHttpProjection(document,expected);
+        var denied=new LinkedHashMap<String,Object>();
+        var anonymous=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();
+        var anon=humanPost(anonymous,base,"/api/v1/metrics/query/batch",request,"application/json",null);
+        var machine=humanPost(anonymous,base,"/api/v1/metrics/query/batch",request,"application/json",token);
+        assertThat(anon.statusCode()).as("anonymous with valid CSRF").isEqualTo(401);
+        assertThat(machine.statusCode()).as("machine ingest token is not a human session").isEqualTo(401);
+        String outside=json.writeValueAsString(Map.of("metricIds",List.of("AGT-020"),"from",query.from(),
+                "to",query.to(),"step","5m","systemKey","unregistered-meter-system"));
+        var scoped=humanPost(client,base,"/api/v1/metrics/query/batch",outside,"application/json",null);
+        assertThat(scoped.statusCode()).as("unregistered scope is refused").isEqualTo(403);
+        for(var entry:Map.of("anonymous",anon,"ingest-token",machine,"outside-scope",scoped).entrySet()) {
+            JsonNode body=json.readTree(entry.getValue().body());assertThat(body.path("data").isMissingNode() || body.path("data").isNull()).isTrue();
+            denied.put(entry.getKey(),Map.of("http",entry.getValue().statusCode(),"code",body.path("code").asInt(),
+                    "responseSha256",bytesSha(entry.getValue().body().getBytes(StandardCharsets.UTF_8))));
+        }
+        write("query-http-boundary.json",Map.of("loginHttp",200,"changePasswordHttp",200,"queryHttp",response.statusCode(),"denials",denied));
+        assertThat(canonicalFacts(app.getBean(JdbcTemplate.class))).isEqualTo(before);
+    }
+    private void verifyHttpProjection(JsonNode document,MetricQueryResult expected) {
+        assertThat(document.path("code").isIntegralNumber()).isTrue();
+        assertThat(document.path("code").asInt()).isZero();
+        assertThat(document.path("data").isObject() && document.path("data").size()==1).isTrue();
+        JsonNode actual=document.path("data").path("AGT-020"),contract=json.valueToTree(expected);
+        assertThat(actual.isObject()).isTrue();
+        for(String field:List.of("metricId","canonicalName","window","status","source","sourceUpdatedAt","points","source_states"))
+            assertThat(actual.path(field)).as("HTTP/SQL "+field).isEqualTo(contract.path(field));
+        assertThat(document.path("meta").path("applied_systems")).isEqualTo(json.valueToTree(List.of(SYSTEM)));
+        assertThat(document.path("meta").path("scope_kind").asText()).isEqualTo("AUTHORIZED_SET");
+    }
+    private MetricQueryResult emptyHttpResult() {
+        return new MetricQueryResult("AGT-020","ai.agent.tool.execution.count","5m",List.of(),MetricDataStatus.NO_DATA,
+                null,0,"sql",MetricThresholdStatus.UNKNOWN,Map.of(SYSTEM,MetricDataStatus.NO_DATA));
+    }
+    private com.fasterxml.jackson.databind.node.ObjectNode validHttpProjection() {
+        return json.valueToTree(Map.of("code",0,"data",Map.of("AGT-020",emptyHttpResult()),
+                "meta",Map.of("applied_systems",List.of(SYSTEM),"scope_kind","AUTHORIZED_SET")));
+    }
+    @Test void httpProjectionAcceptsCorrectEmptyScope() {verifyHttpProjection(validHttpProjection(),emptyHttpResult());}
+    @ParameterizedTest @ValueSource(strings={"source-states","applied-systems","scope-kind"})
+    void httpProjectionRejectsLostScope(String mutation) {
+        var document=validHttpProjection();
+        if(mutation.equals("source-states"))((com.fasterxml.jackson.databind.node.ObjectNode)document.path("data").path("AGT-020")).remove("source_states");
+        else if(mutation.equals("applied-systems"))document.withObject("meta").putArray("applied_systems").add("foreign-system");
+        else document.withObject("meta").put("scope_kind","GLOBAL");
+        assertThatThrownBy(()->verifyHttpProjection(document,emptyHttpResult())).isInstanceOf(AssertionError.class);
+    }
+    private void login(HttpClient client,String base,String password) throws Exception {
+        String form="username=owned-meter-admin&password="+URLEncoder.encode(password,StandardCharsets.UTF_8);
+        var response=humanPost(client,base,"/api/v1/auth/login",form,"application/x-www-form-urlencoded",null);
+        assertThat(response.statusCode()).as("owned human login").isEqualTo(200);
+        assertThat(json.readTree(response.body()).path("code").asInt()).isZero();
+    }
+    private HttpResponse<String> humanPost(HttpClient client,String base,String path,String body,String type,String machine) throws Exception {
+        var csrf=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/auth/csrf")).timeout(Duration.ofSeconds(5)).GET().build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(csrf.statusCode()).isEqualTo(200);JsonNode data=json.readTree(csrf.body()).path("data");
+        assertThat(data.path("headerName").asText()).isEqualTo("X-XSRF-TOKEN");
+        assertThat(data.path("token").isTextual() && !data.path("token").asText().isBlank()).isTrue();
+        var request=HttpRequest.newBuilder(URI.create(base+path)).timeout(Duration.ofSeconds(10))
+                .header("Content-Type",type).header("X-XSRF-TOKEN",data.path("token").asText());
+        if(machine!=null)request.header("Authorization","Bearer "+machine);
+        return client.send(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),HttpResponse.BodyHandlers.ofString());
+    }
     private ServletWebServerApplicationContext start(String url) {
         SessionOutboxWorkerHttpAcceptanceTest.OwnedIsolation.redisAttempts.set(0);
         return (ServletWebServerApplicationContext)new SpringApplicationBuilder(ObservabilityBackendApplication.class,SessionOutboxWorkerHttpAcceptanceTest.OwnedIsolation.class)

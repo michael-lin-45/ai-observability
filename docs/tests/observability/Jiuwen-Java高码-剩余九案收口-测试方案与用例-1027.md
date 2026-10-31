@@ -1216,7 +1216,7 @@ M5-J07 默认fresh＋完整源/依赖守恒、实际退出和父独立SQL；只�
 本余额联合子门CLOSED；AGT020源目录仍WAITING_SOURCE、formal94=85/2/6/1不变。旧M2包装对象identity断言需冷JVM单跑RED补测，随后动态工具/真实Model/RUN005/API/UI/ACTIVE。SP网络晚回调/真实资金故障及C04、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F仍独立；原两500缺身份/R35A01原JSON审计缺口不被历史14门覆盖。受限B及G-M01计数/受控ID批准有效，不再询问重复裁决。
 
 
-### 39.52 M2冷JVM全局owner补门
+### 39.52 M2冷JVM全局owner补证（下方初始预设以执行结果补正为准）
 
 M2-C01 原方法单独clean运行，冷Global wrapper同对象断言应真实失败，保留实际退出与源/依赖守恒。
 M2-C02 修后同一方法冷JVM通过；真实provider在构建/flush/双close后均同实例，记录/出口关闭，shutdown恰一次，禁止全局reset/预热。
@@ -1224,3 +1224,20 @@ M2-C03 同类与完整A1 clean：原HTTP失败ACK/出口新鲜度与乱序回归
 M2-C04 测试异常仍finally关闭SDK；文件秘扫/表格/94复算保持现行口径，不扩签原生/ACTIVE。
 
 39.52执行结果：M2-C01冷单方法clean实际1/0/0/0、exit0/sourceStable/dependencyStable5202；C02原计划修正没有触发，原测试保持。C03/C04无改源不重复整模块或代码秘扫，不引用旧287代本次运行。核API1.55/1.64两个实际JAR、JUnit CP，保留各scope，未发现产品缺陷。补证完成，不再列为待修；正式85/2/6/1与AGT020 WAITING_SOURCE不变。
+
+
+### 39.53 M6原SDK指标公开HTTP五案
+
+M6-H01 五个M5案例同次SDK/collector/Fact后，真实CSRF/login/change-password/relogin/batch成功，FRESH值2或精确缺数状态与直口/服务一致。
+M6-H02 匿名与机器ingest token请求各带有效CSRF，实际人类指标口401，不能以CSRF403代身份负控；未注册scope403、无data。
+M6-H03 batch只读前后完整Fact不变，响应不泄露credential/认证字段，证据仅业务响应/状态；源/CP守恒及资源关闭沿M5全门。
+M6-H04 默认fresh同源全广组零skip，父最终SQL与实际HTTP响应核对；浏览器/ACTIVE/真实Model等独立。
+
+
+### 1031 M6原SDK指标HTTP与授权范围子门收官
+
+详《R37原SDK指标HTTP查询与授权范围验证报告-1031》、79§11.30.53/测试39.53。五案同次真实原工具/SDK/collector/Fact后，真实CSRF/login/公开改密/清旧Cookie/relogin/batch成功；FRESH=2或精确缺数状态，完整points/source_states/meta授权范围逐项对同轮SQL/governed。每案匿名/机器token带有效CSRF均401，未注册system403，无data、Fact不变；不冒已注册但未授权跨系统门。
+
+readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补source_states/applied_systems/scope_kind后最终默认fresh355/0/0/0 actual0/sourceStable700。首轮0test命令错误、20测5F旧Cookie错误均归夹具，不冒产品RED。父五库readonly SQL/HTTP逐项通过且文件SHA不变；69S源/7模块class/5202私仓/177Jar+collector守恒，21PID退出，五collector实际受控1、十五compile/validate/SDK自然0，父六Java自然0，异常原码另列。不生产改动/install/换窗。
+
+本HTTP子门CLOSED；浏览器指标/动态工具/真实Model/RUN005/ACTIVE与EVT12整案仍OPEN。正式85/2/6/1、AGT020 WAITING_SOURCE不动；SP网络晚回调/真实资金故障/C04/BODY/MF/RESP/EVT10 SDK源集合/SCT05/14/FE11/CAR11/F及历史审计缺口完整保留。M2旧测试冷运行补证已闭，原测试不改，不再重复施工。

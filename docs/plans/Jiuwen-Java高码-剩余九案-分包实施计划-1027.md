@@ -1170,3 +1170,12 @@ S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Co
 ### 1031 M2旧SDK测试冷JVM补证
 
 详79§11.30.52/测试39.52。原方法独立clean运行1/0/0/0 actual0/sourceStable，5202私仓守恒。原“待修”是假设，实测未复现，不改测试。A1 API/SDK1.64与银行运行1.55分账，两个API javap0；证据meter-sdk-cold-original-red-1031与meter-sdk-cold-version-check-1031，目录名red不等于实际RED。补证CLOSED，M5余额联合已证；下一动态工具/真实Model/RUN005/API/UI/ACTIVE及SP/C04等原完整清单，正式85/2/6/1不变。
+
+
+### 1031 M6原SDK指标HTTP与授权范围子门收官
+
+详《R37原SDK指标HTTP查询与授权范围验证报告-1031》、79§11.30.53/测试39.53。五案同次真实原工具/SDK/collector/Fact后，真实CSRF/login/公开改密/清旧Cookie/relogin/batch成功；FRESH=2或精确缺数状态，完整points/source_states/meta授权范围逐项对同轮SQL/governed。每案匿名/机器token带有效CSRF均401，未注册system403，无data、Fact不变；不冒已注册但未授权跨系统门。
+
+readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补source_states/applied_systems/scope_kind后最终默认fresh355/0/0/0 actual0/sourceStable700。首轮0test命令错误、20测5F旧Cookie错误均归夹具，不冒产品RED。父五库readonly SQL/HTTP逐项通过且文件SHA不变；69S源/7模块class/5202私仓/177Jar+collector守恒，21PID退出，五collector实际受控1、十五compile/validate/SDK自然0，父六Java自然0，异常原码另列。不生产改动/install/换窗。
+
+本HTTP子门CLOSED；浏览器指标/动态工具/真实Model/RUN005/ACTIVE与EVT12整案仍OPEN。正式85/2/6/1、AGT020 WAITING_SOURCE不动；SP网络晚回调/真实资金故障/C04/BODY/MF/RESP/EVT10 SDK源集合/SCT05/14/FE11/CAR11/F及历史审计缺口完整保留。M2旧测试冷运行补证已闭，原测试不改，不再重复施工。
