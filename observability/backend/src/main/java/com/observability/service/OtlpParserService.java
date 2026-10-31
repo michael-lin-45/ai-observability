@@ -166,41 +166,58 @@ public class OtlpParserService {
      * @return 成功解析�?dataPoint 数量
      */
     public int parseMetrics(OtlpMetricPayload payload) {
+        return parseMetricsOutcome(payload).traversed();
+    }
+
+    /** Traversal is retained for compatibility; accepted is protocol consumption, not inserted facts. */
+    public record MetricParseOutcome(int traversed, int protocolRejected) {
+        public MetricParseOutcome {
+            if (traversed < 0 || protocolRejected < 0 || protocolRejected > traversed)
+                throw new IllegalArgumentException("INVALID_METRIC_PARSE_OUTCOME");
+        }
+        public int accepted() { return traversed - protocolRejected; }
+    }
+
+    private record AuthoritativeMetricOutcome(Set<Object> skipLegacy, int protocolRejected) { }
+
+    public MetricParseOutcome parseMetricsOutcome(OtlpMetricPayload payload) {
         if (payload == null || payload.getResourceMetrics() == null) {
             log.warn("[OtlpParser] Empty metrics payload");
-            return 0;
+            return new MetricParseOutcome(0, 0);
         }
 
         int parsed = countDataPoints(payload);
         if (parsed == 0) {
-            return 0;
+            return new MetricParseOutcome(0, 0);
         }
         String serviceName = payload.extractServiceName();
         Instant now = Instant.now();
 
         // Phase 1 is authoritative. A failure aborts before Redis/metrics_agg are touched,
         // allowing the Collector to retry and rely on MetricFact fingerprint idempotency.
-        Set<Object> rejectedGovernedPoints = ingestAuthoritativeMetrics(payload, now);
+        AuthoritativeMetricOutcome authoritative = ingestAuthoritativeMetrics(payload, now);
+        var outcome = new MetricParseOutcome(parsed, authoritative.protocolRejected());
 
         // Phase 2 only preserves the old dashboard path. The durable claim prevents a
         // retried Collector export from incrementing legacy counters more than once.
-        String batchFingerprint = metricBatchFingerprint(payload);
+        String batchFingerprint = metricBatchFingerprint(payload, authoritative);
         if (!legacyDualWrite) {
             log.info("[OtlpParser] Legacy Redis/metrics_agg dual-write disabled, service={}", serviceName);
-            return parsed;
+            return outcome;
         }
         if (!metricCompatibilityGuard.claim(batchFingerprint, now)) {
             log.info("[OtlpParser] Skipped duplicate legacy metric batch, service={}", serviceName);
-            return parsed;
+            return outcome;
         }
-        applyLegacyMetricSideEffects(payload, now, rejectedGovernedPoints);
+        applyLegacyMetricSideEffects(payload, now, authoritative.skipLegacy());
 
         log.info("[OtlpParser] Parsed {} metric dataPoints, service={}", parsed, serviceName);
-        return parsed;
+        return outcome;
     }
 
-    private Set<Object> ingestAuthoritativeMetrics(OtlpMetricPayload payload, Instant now) {
+    private AuthoritativeMetricOutcome ingestAuthoritativeMetrics(OtlpMetricPayload payload, Instant now) {
         Set<Object> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+        int protocolRejected = 0;
         for (var resourceMetric : payload.getResourceMetrics()) {
             if (resourceMetric.getScopeMetrics() == null) continue;
             SystemResolution resolution = resolutionFor(
@@ -256,6 +273,7 @@ public class OtlpParserService {
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
+                                protocolRejected++;
                                 rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
                             }
                         }
@@ -277,6 +295,7 @@ public class OtlpParserService {
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
+                                protocolRejected++;
                                 rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
                             }
                         }
@@ -288,13 +307,14 @@ public class OtlpParserService {
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
                                         dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
-                                        dp.getValueAsDouble(), null, null, null, null, null,
+                                        dp.requireOtlpNumberValue(), null, null, null, null, null,
                                         List.of(), List.of(), MetricInstrument.GAUGE,
                                         MetricAggregationTemporality.GAUGE, false, now, systemKey,
                                         sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()), nativeToolSource(resourceMetric, scopeMetric));
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
+                                protocolRejected++;
                                 rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
                             }
                         }
@@ -302,7 +322,7 @@ public class OtlpParserService {
                 }
             }
         }
-        return rejected;
+        return new AuthoritativeMetricOutcome(rejected, protocolRejected);
     }
 
     private void applyLegacyMetricSideEffects(
@@ -347,7 +367,7 @@ public class OtlpParserService {
                             if (rejectedGovernedPoints.contains(dp)) continue;
                             try {
                                 String dpTags = extractDataPointTags(dp.getAttributes());
-                                double value = dp.getValueAsDouble();
+                                double value = dp.requireOtlpNumberValue();
                                 if (metricName.contains("request") || metricName.contains("intent.recognized")) {
                                     // 累积计数器 delta 感知：OTLP Sum（cumulative）每 ~60s 全量重发一次累计值，
                                     // 值未变也重发；旧逻辑逐 dataPoint INCR +1 会在无用户访问时按导出频率虚涨。
@@ -384,7 +404,7 @@ public class OtlpParserService {
                             if (rejectedGovernedPoints.contains(dp)) continue;
                             try {
                                 String dpTags = extractDataPointTags(dp.getAttributes());
-                                double value = dp.getValueAsDouble();
+                                double value = dp.requireOtlpNumberValue();
                                 if (metricName.contains("session") && metricName.contains("active")) {
                                     redisMetricsService.setActiveSessions((long) value);
                                 }
@@ -455,6 +475,7 @@ public class OtlpParserService {
     }
 
     private static String reasonOf(RuntimeException cause) {
+        if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
         if (cause instanceof NegativeLatencyObservation) return "CLOCK_SKEW_NEGATIVE_DURATION";
         if (cause instanceof UnsupportedSourceIdentity) return "UNSUPPORTED_SOURCE_IDENTITY";
         String message = cause.getMessage() == null ? "" : cause.getMessage();
@@ -500,11 +521,32 @@ public class OtlpParserService {
         return count;
     }
 
-    private String metricBatchFingerprint(OtlpMetricPayload payload) {
+    private String metricBatchFingerprint(OtlpMetricPayload payload, AuthoritativeMetricOutcome outcome) {
         try {
             byte[] canonicalPayload = objectMapper.writeValueAsBytes(payload);
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(canonicalPayload));
+            var digest = MessageDigest.getInstance("SHA-256");
+            digest.update(canonicalPayload);
+            if (outcome.protocolRejected() > 0) {
+                // A rejected numeric value may have the same legacy projection as its later correction.
+                // Keep every valid historical batch fingerprint unchanged; domain-separate partial batches.
+                List<Boolean> suppressed = new ArrayList<>();
+                for (var resource : payload.getResourceMetrics()) {
+                    if (resource.getScopeMetrics() == null) continue;
+                    for (var scope : resource.getScopeMetrics()) {
+                        if (scope.getMetrics() == null) continue;
+                        for (var metric : scope.getMetrics()) {
+                            if (metric.getHistogram() != null && metric.getHistogram().getDataPoints() != null)
+                                metric.getHistogram().getDataPoints().forEach(point -> suppressed.add(outcome.skipLegacy().contains(point)));
+                            if (metric.getSum() != null && metric.getSum().getDataPoints() != null)
+                                metric.getSum().getDataPoints().forEach(point -> suppressed.add(outcome.skipLegacy().contains(point)));
+                            if (metric.getGauge() != null && metric.getGauge().getDataPoints() != null)
+                                metric.getGauge().getDataPoints().forEach(point -> suppressed.add(outcome.skipLegacy().contains(point)));
+                        }
+                    }
+                }
+                digest.update(objectMapper.writeValueAsBytes(List.of("legacy-partial-v1", suppressed)));
+            }
+            return HexFormat.of().formatHex(digest.digest());
         } catch (JsonProcessingException | NoSuchAlgorithmException e) {
             throw new MetricIngestException("Metric export batch fingerprint failed", e);
         }
@@ -1114,7 +1156,7 @@ public class OtlpParserService {
         String target = profileFor(systemKey).resolve(metricName, attributeMap(point.getAttributes())).metricId();
         if ("AGT-020".equals(target) || "bank.jiuwen.tool.execution.count".equals(metricName)
                 || "ai.agent.tool.execution.count".equals(metricName)) return point.requireNativeLongCounterValue();
-        return point.getValueAsDouble();
+        return point.requireOtlpNumberValue();
     }
 
     private record NativeToolSource(String scopeName, Map<String, String> resourceAttributes) { }

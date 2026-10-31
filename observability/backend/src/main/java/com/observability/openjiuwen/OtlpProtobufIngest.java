@@ -33,9 +33,11 @@ public final class OtlpProtobufIngest {
             long count = OtlpProtobufDecoder.recordCount(signal, payload);
             Map<String, Object> outcome = ingest.ingest(signal, payload);
             // Trace re-delivery may insert 0 because of idempotency: it is not rejection.
-            long rejected = "traces".equals(signal)
-                    ? number(outcome, "failed") + number(outcome, "quarantined")
-                    : Math.max(count - number(outcome, "parsed"), number(outcome, "quarantined"));
+            long rejected = "metrics".equals(signal)
+                    ? count - number(outcome, "accepted")
+                    : "traces".equals(signal)
+                        ? number(outcome, "failed") + number(outcome, "quarantined")
+                        : Math.max(count - number(outcome, "parsed"), number(outcome, "quarantined"));
             rejected = Math.min(count, Math.max(0, rejected));
             return ResponseEntity.ok().contentType(MediaType.parseMediaType(CONTENT_TYPE))
                     .body(response(signal, rejected));

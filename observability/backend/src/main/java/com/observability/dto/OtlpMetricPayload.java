@@ -235,14 +235,22 @@ public class OtlpMetricPayload {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    @com.fasterxml.jackson.annotation.JsonPropertyOrder({"attributes","startTimeUnixNano","timeUnixNano","valueAsDouble","asDouble","asInt"})
     public static class SumDataPoint {
         private List<Attribute> attributes;
         private String startTimeUnixNano;
         private String timeUnixNano;
-        @JsonProperty("asDouble")
-        private Double asDouble;       // OTel JSON: "asDouble": 123.45
-        @JsonProperty("asInt")
-        private Object asInt;          // OTel JSON: "asInt": "42" or 42
+        @JsonIgnore private Object asDouble;
+        @JsonIgnore private Object asInt;
+        @com.fasterxml.jackson.annotation.JsonSetter("asDouble")
+        public void readAsDouble(Object value) { asDouble = value; }
+        @com.fasterxml.jackson.annotation.JsonSetter("asInt")
+        public void readAsInt(Object value) { asInt = value; }
+        @com.fasterxml.jackson.annotation.JsonGetter("asDouble")
+        public Double projectedAsDouble() { return legacyDouble(asDouble); }
+        @com.fasterxml.jackson.annotation.JsonGetter("asInt")
+        public Object projectedAsInt() { return asInt instanceof RawNumber raw ? raw.legacyProjection() : asInt instanceof java.math.BigDecimal number ? number.doubleValue() : asInt; }
+        public double requireOtlpNumberValue() { return requireNumber(asInt, asDouble); }
 
         public List<Attribute> getAttributes() { return attributes; }
         public void setAttributes(List<Attribute> attributes) { this.attributes = attributes; }
@@ -255,7 +263,8 @@ public class OtlpMetricPayload {
         public double requireNativeLongCounterValue() {
             if (asDouble != null || asInt == null) throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_ONEOF_REQUIRED");
             String text;
-            if (asInt instanceof String string) text = string;
+            if (asInt instanceof RawNumber raw && raw.integerToken()) text = raw.lexeme();
+            else if (asInt instanceof String string) text = string;
             else if (asInt instanceof Byte || asInt instanceof Short || asInt instanceof Integer
                     || asInt instanceof Long || asInt instanceof java.math.BigInteger) text = asInt.toString();
             else throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_INTEGER_REQUIRED");
@@ -267,7 +276,8 @@ public class OtlpMetricPayload {
         }
 
         public double getValueAsDouble() {
-            if (asDouble != null) return asDouble;
+            if (asDouble != null) { Double projected = legacyDouble(asDouble); return projected == null ? 0d : projected; }
+            if (asInt instanceof RawNumber raw) return legacyDouble(raw);
             if (asInt instanceof Number n) return n.doubleValue();
             if (asInt instanceof String s) {
                 try { return Double.parseDouble(s); } catch (NumberFormatException e) { return 0; }
@@ -288,14 +298,22 @@ public class OtlpMetricPayload {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    @com.fasterxml.jackson.annotation.JsonPropertyOrder({"attributes","startTimeUnixNano","timeUnixNano","valueAsDouble","asDouble","asInt"})
     public static class GaugeDataPoint {
         private List<Attribute> attributes;
         private String startTimeUnixNano;
         private String timeUnixNano;
-        @JsonProperty("asDouble")
-        private Double asDouble;       // OTel JSON: "asDouble": 123.45
-        @JsonProperty("asInt")
-        private Object asInt;          // OTel JSON: "asInt": "42" or 42
+        @JsonIgnore private Object asDouble;
+        @JsonIgnore private Object asInt;
+        @com.fasterxml.jackson.annotation.JsonSetter("asDouble")
+        public void readAsDouble(Object value) { asDouble = value; }
+        @com.fasterxml.jackson.annotation.JsonSetter("asInt")
+        public void readAsInt(Object value) { asInt = value; }
+        @com.fasterxml.jackson.annotation.JsonGetter("asDouble")
+        public Double projectedAsDouble() { return legacyDouble(asDouble); }
+        @com.fasterxml.jackson.annotation.JsonGetter("asInt")
+        public Object projectedAsInt() { return asInt instanceof RawNumber raw ? raw.legacyProjection() : asInt instanceof java.math.BigDecimal number ? number.doubleValue() : asInt; }
+        public double requireOtlpNumberValue() { return requireNumber(asInt, asDouble); }
 
         public List<Attribute> getAttributes() { return attributes; }
         public void setAttributes(List<Attribute> attributes) { this.attributes = attributes; }
@@ -305,12 +323,67 @@ public class OtlpMetricPayload {
         public void setTimeUnixNano(String timeUnixNano) { this.timeUnixNano = timeUnixNano; }
 
         public double getValueAsDouble() {
-            if (asDouble != null) return asDouble;
+            if (asDouble != null) { Double projected = legacyDouble(asDouble); return projected == null ? 0d : projected; }
+            if (asInt instanceof RawNumber raw) return legacyDouble(raw);
             if (asInt instanceof Number n) return n.doubleValue();
             if (asInt instanceof String s) {
                 try { return Double.parseDouble(s); } catch (NumberFormatException e) { return 0; }
             }
             return 0;
+        }
+    }
+
+    /** Only the raw-bytes reader creates this type; ordinary JSON objects bind as Maps and are rejected. */
+    public record RawNumber(String lexeme, boolean integerToken) {
+        @com.fasterxml.jackson.annotation.JsonValue
+        public Number legacyProjection() {
+            return integerToken ? new java.math.BigInteger(lexeme) : Double.valueOf(lexeme);
+        }
+        @Override public String toString() { return "[OTLP_NUMBER]"; }
+    }
+
+    /** Invalid point values are rejected by the parser, never by whole-batch DTO binding. */
+    public static final class InvalidNumber extends IllegalArgumentException {
+        private final String reason;
+        private InvalidNumber(String reason) { super(reason); this.reason = reason; }
+        public String reason() { return reason; }
+    }
+
+    private static InvalidNumber invalidNumber() { return new InvalidNumber("INVALID_METRIC_NUMBER"); }
+
+    private static Double legacyDouble(Object raw) {
+        try {
+            if (raw instanceof RawNumber number) return Double.valueOf(number.lexeme());
+            if (raw instanceof Number number) return number.doubleValue();
+            if (raw instanceof String text) return Double.valueOf(text);
+        } catch (NumberFormatException ignored) { }
+        return null;
+    }
+
+    private static double requireNumber(Object integer, Object floating) {
+        if ((integer == null) == (floating == null)) throw invalidNumber();
+        Object raw = integer == null ? floating : integer;
+        if (!(raw instanceof Number) && !(raw instanceof String) && !(raw instanceof RawNumber)) throw invalidNumber();
+        String text = raw instanceof RawNumber number ? number.lexeme() : raw.toString();
+        // Bound exponent/decimal parsing without echoing untrusted raw values in an exception.
+        if (text.length() > 128 || !text.matches("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"))
+            throw invalidNumber();
+        try {
+            if (integer != null) {
+                long value = new java.math.BigDecimal(text).longValueExact();
+                double projected = (double)value;
+                // Signed64 is a valid source type. Reject only unsupported storage precision, not a native range cap.
+                if (!new java.math.BigDecimal(projected).toBigIntegerExact().equals(java.math.BigInteger.valueOf(value)))
+                    throw new InvalidNumber("METRIC_NUMBER_STORAGE_PRECISION_UNSUPPORTED");
+                return projected;
+            }
+            double value = Double.parseDouble(text);
+            if (!Double.isFinite(value)) throw invalidNumber();
+            if (value == 0d && new java.math.BigDecimal(text).signum() != 0)
+                throw new InvalidNumber("METRIC_NUMBER_STORAGE_PRECISION_UNSUPPORTED");
+            return value;
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            throw invalidNumber();
         }
     }
 

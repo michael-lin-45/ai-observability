@@ -1086,3 +1086,15 @@ M4-01：精确A1名称映射AGT020和canonical，Core/Dify/LangChain工具名不
 1031 M4时间负控：missing-start/missing-end/bad-end/zero-end/negative-end/reversed六例均须零Fact；修前23项6F已存档。补规范正整数/signed-long边界、等时正控，不允许旧fromUnixNano回填或修复倒序。最后fresh整组实测数以报告为准，不以早前166项替代改后结果。
 
 1031 M4候选入口组件收官：三组真实RED（缺映射/owner 6项3F、原值/维度16项10F、时间23项6F）后，默认fresh广组177/0F/0E/0skip、actual0/sourceStable，独立复核0C/0I。真实parser/SQL/query候选累计/去重、显式0、等时、坏点旁支及协议/目录回归通过；不是backend Full、不是真实SDK到运行平台联合。详《R37原生工具计数平台候选入口验证报告-1031》，早前166只历史。目录WAITING_SOURCE、正式85/2/6/1不改；RAW-L1其它SUM/Gauge原值及协议拒绝计数、动态工具/真正Model、collector/原UI/C04以及总表完整遗留继续OPEN。
+
+### 39.42 RAW-L1测试门
+
+按79§11.30.42，数字原始类型/oneof/范围/有限性与健康旁支实SQL先RED；合法分数/显式0/零小数整数/指数/null-as-unset、旧批次fingerprint正控。原始JSON两路与protobuf拒绝数量必须准确，心跳/duplicate成功ACK，持久失败仍500，不能将集合size（含心跳）直接当拒绝数。存储精度不支持单列稳定码。最终fresh广组与复核、原件退出与sourceSHA绑定后关闭组件，不代目录ACTIVE/C04/native。
+
+39.42补门：两JSON别名裸1.0000000000000001逐点拒绝、裸1.0/指数/null-as-unset正控；mapper全局feature守恒。含坏点批次重试只投健康旁支一次，之后纠正同点的有效批次必须获得独立claim并正常投影，SQL仍幂等；同一partial重复指纹稳定，零拒绝有效批次保持旧指纹。
+
+39.42 reader返工：两alias、asInt/asDouble各测未加引号-0.0历史claim复投（旧2次被重复为4次）及1e9999999999+健康点（旧整批异常）；24项4F/4E已存。整树BigDecimal不再作为方案；改词法RawNumber后须全回归，并保旧编译DTO4 golden及属性序不漂。
+
+### 1031 RAW-L1 数字及协议组件收官
+
+以79§11.30.42最终补记及《R37数字逐点拒绝与OTLP回执验证报告-1031》为准：原49项36F、协议7项3F后，partial指纹1F/字段次序1F、独立复核负零/极端指数24项4F4E均已返工存证。最终默认fresh广组308/0F/0E/0skip、actual0/sourceStable，复核0C/0I；真实SQL/两JSON controller/protobufACK、心跳/duplicate/SQL500验证通过。整树BigDecimal初案作废，现私有词法RawNumber不改Global mapper，旧有效batch六组实际compiledDTO指纹一致，partial加确定性位置mask。signed64存Double不精确单列拒绝，不称全范围无损；隔离落盘仍旧数值投影。RAW-L1本组件CLOSED，原生/C04和目录ACTIVE未签，正式85/2/6/1保持，其余完整总表沿用。

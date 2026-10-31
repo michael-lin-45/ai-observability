@@ -38,9 +38,9 @@ public class OtlpV1Receiver {
     }
 
     @PostMapping(value = "/metrics", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponse<Map<String, Object>> receiveMetrics(@RequestBody JsonNode payload) throws JsonProcessingException {
+    public ApiResponse<Map<String, Object>> receiveMetrics(@RequestBody byte[] payload) throws JsonProcessingException {
         log.debug("[OTLP/v1] Received metrics");
-        return ApiResponse.ok(ingest.ingest("metrics", payload));
+        return ApiResponse.ok(ingest.ingestMetricsJson(payload));
     }
 
     @PostMapping(value = "/traces", consumes = MediaType.APPLICATION_JSON_VALUE)
