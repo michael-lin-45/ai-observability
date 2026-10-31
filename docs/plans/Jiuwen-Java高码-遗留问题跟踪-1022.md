@@ -894,3 +894,7 @@ SP CONSUMED/缺失/畸形各四入口共12HTTP通过：新输入FAILED，原两�
 ### 1031 G-M01获批计数定义完成
 
 用户批准已落79附件；AGT020经空缺核验分配，源码目录97项v2026-10-31.1，旧96完整语义不变；新项WAITING_SOURCE，未发布运行ACTIVE或激活owner。Python3/Root13/Backend67目标fresh绿，源/工作簿SHA及生成byteExact；独立复核交付忽略已修，截图无artifact不作证据。下一tool_name/全scope去重/真实Meter与平台真值；时长继续未批。SP等完整遗留仍按总表，正式94未变。
+
+### 1031 M1计数源组件完成（非生产指标签收）
+
+按已批AGT020完成真实source两态、治理tool_name、全provider计数与原实例rail；独立复核纠正callback假body，公开LocalFunction原callable终态装饰、弱relay/自行消费修复清理；production计数source禁用未经证明的LLM histogram。最终target20/full A1283零失败零skip，actual0/源码与私仓守恒，未install/未换原生。下一79§11.30.36/测试39.36 SDK出口M2→S原工具装饰/资源绑定→平台Fact/query/UI→统一候选。真正Model/RUN005源另门。AGT020 WAITING_SOURCE，85/2/6/1不改；SP/C04、A/BODY/MF/RESP/EVT10/SCT05/卡片/双栈/升级/F完整清单均沿用。

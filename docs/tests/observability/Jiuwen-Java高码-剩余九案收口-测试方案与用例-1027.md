@@ -1048,3 +1048,17 @@ BACKUP05：同表CREATE SQL、同数据但缺索引时，table_evidence必须不
 CAT01：AGT020缺失先RED；加入后97项唯一、旧96完整语义逐SHA相同，018/019仍Skill、RUN005仍LLM；CAT02：新项COUNT/COUNTER/{call}/tool_name且WAITING_SOURCE、无派生成功率/时长；CAT03：源工作簿三视图一致、生成器重跑与产物相同、来源SHA精确；CAT04：目录/发布门相关Java测试fresh，不能仅改宽断言。Meter源和active库发布另验，正式案未签。
 
 39.34执行：CAT01..03与目录族CAT04通过，Root13/Backend67目标fresh零失败零skip/源码守恒；旧96逐SHA不变、97唯一、新项WAITING_SOURCE、生成byteExact。对齐严格版本/统计断言，保持44 AVAILABLE/18 WAITING_SOURCE/35 WAITING_EXTERNAL；不称全项目Full。来源激活与ACTIVE发布/原UI另验，截图缺artifact不PASS。
+
+### 39.35 M1 source与维度目标
+
+M1-01：实际Spring装配仅有no-op或trace-only OTel Bean时exporting必须false（现状RED）。M1-02：实际false Meter及rail回调均零样本，不以null supplier替代。M1-03：工具计数唯一tool_name维度，真实注册名可计，未知/缺agent/skip/缺ordinal身份不计；正常返回与异常总数同计，不出outcome/高基数标签。M1-04：双rail跨所有scope/两个reader provider全量求和总1，负控重复数据求和2必须失败，下一invocation独立。M1-05：source/meter记录故障业务不变，关闭默认零附加注册；首次recording=true/exporting=false可积累样本。真实SDK出口/M2和平台门另验，目录仍WAITING_SOURCE。
+
+1031 M1补门：全provider计数目标确认模型真实调用2次、旧rail只记1次；Core工具collector在首个模型调用后才建立，LLM不依赖工具invocationId。TrustedLlmCall该字段允许缺失且不伪造，真实ModelCallInputs回调的open/finish控制一次计时；工具执行仍须原生invocationId与ordinal。原实例装配目标已RED（应注册1实际0），补原始bank DeepAgent注册、alias不重复、不提前initialize。
+
+39.35复核新增：实际Core executor中等待/取消/before异常/forcefinish/坏JSON/schema/缺resource零body零样本，原callable正常/原异常各1；高优先级ON/AFTER抛错时终态relay已清，prebody不强持request；source builder异常/primary歧义保持no-op。模型真实source另门，生产计数source不输出LLM histogram；预装饰夹具注册不得冒S原工具装配。
+
+### 39.36 M2 SDK出口目标
+
+M2-01：显式owned provider创建后recording=true/exporting=false，首个真实样本由reader导出；无Global注册/trace替换。M2-02：实际CompletableResultCode挂起为false、成功后true、失败后false、成功过期false、迟到旧成功不覆盖新失败。M2-03：关闭幂等、flush真实结果、provider关闭后录入关闭。M2-04：自有随机HTTP接收器实际收到OTLP protobuf及预期resource/tool_name，不手工POST顶替；拒收后source=false，不影响业务body。M2-05：默认关闭/错误配置缺源、敏感token不进输出。M2-06：A1完整fresh/私仓和源守恒。M2不代组合根/平台Fact/query/UI/原生候选及正式94。
+
+1031 M1源组件最终验证：目标20、A1完整clean283，均0F/0E/0skip、actual0、sourceStable/dependencyStable；首批source3F、rail guard3F、注册/首LLM2F、生命周期1F1E均归档后修复。独立复核本M1边界最终0C/0I。详《R37Meter源组件修复与真实函数边界验证报告-1031》。预装饰测试不代生产组合根，M2及真正RUN005/source/平台/native继续OPEN，目录WAITING_SOURCE及94不动。

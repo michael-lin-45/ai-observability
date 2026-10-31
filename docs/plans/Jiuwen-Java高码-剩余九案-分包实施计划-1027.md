@@ -1088,3 +1088,7 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 1031断点更新：SP三崩溃窗、双Root竞争/旧签名组件、新输入非PREPARED12HTTP均已完成；原生网络旧callback/全库资金故障及统一C04待验。A SQLite schema封存v2组件两RED→6绿且历史64/33只读回读，A复投总门未关。G-M01计数语义及发布前受控ID分配已获用户明确批准，时长另审；可按79附件施工，无需重复请求该授权。其它全量队列与正式85/2/6/1保持。
 
 1031 G-M01定义组件完成：已批计数分配AGT020，源码97项v2026-10-31.1、旧96语义不变、新项WAITING_SOURCE。Root13/Backend67目标fresh/源码守恒及生成byteExact；未发布ACTIVE/未激活来源。下一A1 tool_name及跨scope去重→Meter/OTLP/平台/query/UI联合门；时长另审。SP/C04、A/BODY/MF/RESP/E及其余正式案/F完整队列保持，94仍85/2/6/1。
+
+### 1031 M1计数源组件完成（非生产指标签收）
+
+按已批AGT020完成真实source两态、治理tool_name、全provider计数与原实例rail；独立复核纠正callback假body，公开LocalFunction原callable终态装饰、弱relay/自行消费修复清理；production计数source禁用未经证明的LLM histogram。最终target20/full A1283零失败零skip，actual0/源码与私仓守恒，未install/未换原生。下一79§11.30.36/测试39.36 SDK出口M2→S原工具装饰/资源绑定→平台Fact/query/UI→统一候选。真正Model/RUN005源另门。AGT020 WAITING_SOURCE，85/2/6/1不改；SP/C04、A/BODY/MF/RESP/EVT10/SCT05/卡片/双栈/升级/F完整清单均沿用。
