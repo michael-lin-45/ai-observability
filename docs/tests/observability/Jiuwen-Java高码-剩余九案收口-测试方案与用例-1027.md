@@ -1064,3 +1064,11 @@ M2-01：显式owned provider创建后recording=true/exporting=false，首个真�
 1031 M1源组件最终验证：目标20、A1完整clean283，均0F/0E/0skip、actual0、sourceStable/dependencyStable；首批source3F、rail guard3F、注册/首LLM2F、生命周期1F1E均归档后修复。独立复核本M1边界最终0C/0I。详《R37Meter源组件修复与真实函数边界验证报告-1031》。预装饰测试不代生产组合根，M2及真正RUN005/source/平台/native继续OPEN，目录WAITING_SOURCE及94不动。
 
 1031 M2组件执行：新能力缺类RED后实现，首轮依赖缺失及forceFlush当ACK的断言错误已分别入档，不冒产品缺陷；最终target24/full A1287零失败零skip、actual0、src/私仓守恒。真实SDK HTTP OTLP protobuf成功及400健康false、乱序/过期/空批和关闭通过，独立复核0C/0I。forceFlush仅SDK收集完成，不代export ACK/Fact。详《R37独占MeterSDK与OTLP组件验证报告-1031》。S原工具装饰/平台/原生与实际RUN005源仍OPEN，目录/94不动。
+
+### 39.37 M3 Transfer真实组合根目标
+
+M3-T01：原工厂+新开关on在真实Core等待/取消后计数0、确认后1，结果COMPLETED、唯一tool_name=execute_transfer；无测试创建装饰tool替代生产工厂。M3-T02：off独立JVM同真实工具body执行但计数0，无新rail附加；ctx原Handler/DeepAgent身份及初始化状态守恒。M3-T03：实际独占SDK reader导出counter和resource并全scope总计，不以findFirst代完整量。M3-T04：S相关模块完整clean，源码/私仓SHA稳定；未原生候选换包/平台入库不签EVT12。原工厂缺包装目标须先RED。
+
+1031 M3 Transfer源集合补门：本角色原工具包含execute_transfer与ask_user，二者均须受同business/native开关装饰。原工厂转账确认计数1实测RED为0；修后ask_user回复原函数计数又RED为0，按相同边界补齐，不把待输入rail当body。独立子JVM原ask等待0、回复1，未开启native均0；这是原工厂+直接Core工具生命周期，不冒真实HTTP或持久resume。
+
+1031 M3 Transfer首腿完成：S bc0e9aa2d，原factory两次RED（transfer及ask回复应1实际0）后接线；独立off/on JVM真实退出0，等待/取消0、确认transfer1、ask等待0/回复1，原实例/lazy保持。common35/Intent5/Transfer1共41 clean零失败零skip、source/私仓守恒，独立复核0C/0I。其它四角色仅编译不冒测试；直接Core生命周期不代HTTP/持久恢复/全部角色/native。详Transfer原组合根专项报告，AGT020及94不变。
