@@ -1194,3 +1194,23 @@ A14-07 默认fresh同源运行既有63+本新外部门，actual exit/源码和CP
 详《R37历史14条副本真实投递验证报告-1031》、79§11.30.50/测试39.50。严格wrapper仅COPY_REQUEUED后原背景worker真实14×202→SENT2；同历史前像DUP200及自造同event内容409精确reason均过，平台全表重复/冲突前后不变。最终默认fresh64/0/0/0 actual0、driver0，698受控源/9S artifact守恒，34直接Java子进程自然0、父独立SQLite/H2/关闭端口/零配置核验。原库仍50SENT14DEAD且DB/WAL SHA不变；副本64SENT仅本轮新增14实投，不声称重投原50。
 
 本历史schema14副本子门CLOSED；R35 A01原JSON缺失单列、原两500无event_id仍OPEN，不用14顶替。formal94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/原生候选切换。SP网络晚回调/真实资金故障及C04、动态工具/真实Model/RUN005及指标平台/UI/ACTIVE、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F完整队列不缩；下一按M联合及SP原生候选前置逐门施工。
+
+
+### 39.51 M5真实指标联合用例
+
+M5-J01 真实余额原factory/AbilityManager两体→A1 counter2→SDK实际protobuf→原collector→真实后端/Fact/MetricQueryPort；无手造正向指标，loaded origin/全输入SHA绑定。
+M5-J02 同一原protobuf受控重复，平台Fact fingerprint/正文和query值不变；两次close/flush不得双计累计计数。
+M5-J03 源目录WAITING_SOURCE：真实SDK出口可健康但Fact0/Query缺源，不用exporting=true伪装可用。
+M5-J04 native off：原返回/实际两次执行仍在，批准点集/Fact均空，空集合不得签正向。
+M5-J05 producer未注册/认证失败：真实拒绝/缺源，对其它系列无写入，坏回执不冒成功。
+M5-J06 源/collector点集缺失、异owner、额外tool维度、数值/时间错、空样本、假进程0/未回收、Fact/query不齐负控均失败；配置写失败finally清理，关闭own端口。
+M5-J07 默认fresh＋完整源/依赖守恒、实际退出和父独立SQL；只关闭余额源联合门，不签动态工具/Model/原UI/ACTIVE/EVT12全案或新原生候选。
+
+
+### 1031 M5余额原工具至平台联合门收官
+
+详《R37原工具SDK至平台指标联合验证报告-1031》、79§11.30.51/测试39.51。真实原余额factory/AbilityManager执行两次，经A1/原SDK/独占原collector到真实安全/OTLP/JPA/MetricFact，SQL直口及公开governed查询FRESH=2；两个累计快照同系列不叠加。目录等待组WAITING_SOURCE、关闭/未知producer/鉴权组NO_DATA且Fact0，原protobuf重放不增Fact/查询。完整wire属性及纳秒指纹独立重建，父五库readonly SQL比对，H2精度6及时区显式，读前后SHA不变。
+
+初版338全绿未签，readonly review三Important以同源fresh13测12F复现后一次修正完整点集映射、双查询精确状态、分阶段清理。目标15绿，最终默认fresh351/0/0/0 actual0/sourceStable700；69S源/7模块class集合/5202私仓及177CP+collector SHA守恒，九类实际origin核回M3。21主/子PID退出，五collector受控实际1、不记自然0；15compile/validate/SDK自然0，父javac+五SQL自然0，另中断forced1独立。源码只加W测试/carrier，无生产/install/换窗。
+
+本余额联合子门CLOSED；AGT020源目录仍WAITING_SOURCE、formal94=85/2/6/1不变。旧M2包装对象identity断言需冷JVM单跑RED补测，随后动态工具/真实Model/RUN005/API/UI/ACTIVE。SP网络晚回调/真实资金故障及C04、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F仍独立；原两500缺身份/R35A01原JSON审计缺口不被历史14门覆盖。受限B及G-M01计数/受控ID批准有效，不再询问重复裁决。
