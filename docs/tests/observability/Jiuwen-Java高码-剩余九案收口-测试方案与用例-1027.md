@@ -1367,3 +1367,29 @@ M11一次review0C/1I/1M。Important：同固定答案不能发现第二轮重放
 早期混淆taskPlanning与taskLoop、漏typed ControllerOutputChunk及过强每轮controller事件断言均为夹具/方案错误，失败原件和作废补记保留，未改生产或Core凑绿。旧index整数窄化Minor仍延期；M10隐式闭包复跑校验/cleanup两Minor沿袭，不冒已修。M11-CTRL真实辅助controller完成信号双腿各[1,0]保持OPEN，CTRL01–04设计/测试已落盘；EOF正确不代该信号、Root终态、原网关或UI通过，未证与SP同根因。
 
 本门仅模型计量联合子门CLOSED，没有install/package/原生换窗/旧pending操作。下一原Root query/stream时序及原指标UI/ACTIVE/真实RUN005 owner与同候选C04，注意A1已测SDK1.64与银行运行原SDK1.55必须按实际完整CP分别核验，不借版本替换绿证。SP受限B网络晚回调/真实资金故障、BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持；受限B/计数受控ID批准持续有效、工具时长另审。
+
+### 39.59 M12原Root HTTP与本地结算时序
+
+
+承接11.30.58-CTRL。选择原QueryMvcController→原A2AEnabledServeOrchestrator→同一原JiuwenCoreAgentExtHandler/BankDemoAgentFactory/实际Core客户端，以独占Spring Boot MVC窗口发真实HTTP。原控制器装配沿Runtime已有QueryOnlyApplication：仅排除会额外造根的AgentService/A2A自动装配，显式注册原Root/handler/TaskStore与InputTurnBoundaryFactory；不改生产源、不关闭既有安全过滤凑绿，也不声称本fixture含生产认证门。窗口绑定loopback随机监听，输入/响应只有受控nonce标记，外部模型与共享服务不访问。
+
+三个独立JVM场景healthy、append-barrier、append-failure。每案同sid顺序两query及两stream，总四次真实provider请求，最后user输入/响应标记按实际ordinal严格对应；记录原Root响应、stream帧/自然EOF、原Root返回、冻结状态、本地Outbox真实append回执及每输入唯一结算。Controller完成通知只记录，不用“每轮必须一个额外帧”伪造合同。原Core/Runtime/Solution Jar类SHA先核当前target；actual CP/原件源与私仓全程守恒，缺项不可用空集代成功。
+
+测量只在我方夹具公共SPI上观察：原boundary的context/snapshot/observe/freeze/finishDurably完整委托，原Root调用方finally只记返回及原request receipt/failed位，不改结果/回调。healthy四条真实COMPLETED事件与四回执守恒，源Outbox PENDING/attempt0（不启动投递worker）不得写成已入平台或Replay通过。append-barrier在最后输入freeze后、真实append前用CountDownLatch阻塞；主线程观察实际HTTP结束时的已冻结COMPLETED和仅三行Outbox，再释放，最终四回执。该局部观测落盘等待不冒资金结算，既有“观测故障不得改业务”保持；不加sleep等成功。append-failure仅最后一次在公共boundary调用前注入异常，原Root须不重执模型、业务响应仍原结果，真实Outbox仅三行，request failed=true且无receipt；不可宣称第四条已提交。
+
+用例CTRL02-QS：四个入口调用/四独有答复/两个SSE EOF、无error/interrupt、Root真实返回并释放，query与stream同sid。CTRL03-B：屏障就位/三行/Root frozen状态与HTTP结果都可见、释放后第四行和原回执精确一致，主/异常finally均释放。CTRL03-F：落盘异常如实标记、零假receipt与零重执行，前三事件字节守恒。所有观察使用System.nanoTime/PID/线程/turn身份，禁止把stderr/timeout当完成；父独立SQL和HTTP/receipt对账，owned JVM实际退出/端口关闭。
+
+先目标运行原组件；若本就通过只补证，不为凑RED动生产。原Controller/Root是否依赖辅助信号以实测判断，不能从源码候选通知竞争直接宣布根因。新的源或大合同冲突回写本节。完成本子门不签原网关/手机/指标UI、ACTIVE、SCT06/C04或CTRL04精确故障Tool原生腿；M11-CTRL辅助信号本身仍独立，最后依客户面证据判定是否可选。Root出现真实丢结算或错终态才按真实RED最小修我方层，Core只读。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。
+
+M12首次3测3F属于夹具字段误读：实际SessionEventPayload为safe_projection，非projection。三子JVM原组件均自然0、真实HTTP与Outbox回执已存在，不能冒生产RED；按原始JSON修正测试读取，源包/业务不改。原始失败报告及三案receipt保留first目录。
+
+M12一次readonly review0C/3I/3M。三I是协议字符串可假绿、屏障前freeze/回执顺序未断言、无故障前原文基线；17测15F已RED，当前真实三案数据正确，不称生产缺陷。一次补严格完整JSON/SSE帧和唯一正文/answer/error拒绝；逐输入FROZEN(COMPLETED)→APPEND_ENTER→DURABLE→RETURN与事件ID/序号相等；两fault模式第四输入前等待前三真实Root返回并冻结原event_json SHA+全部10稳定列，故障后/屏障中逐字节核对。健康案保持连续HTTP不加该等待，不掩盖入口竞态。三Minor延期：origin仅数量非固定集合、旧部分数值/false/端口字段未先型核、编译/源读失败及顺序cleanup仍可掩首错/跳后续。最终完整同源及父核验另证，Core/生产未改。
+
+
+### 1101 M12原Root HTTP与本地结算时序联合补门收官
+
+以《R37原RootHTTP与结算时序联合补门报告-1101》、79§11.30.59/测试39.59为准。最终A1完整fresh330/0F/0E/0skip、actual0（159.285秒），83受控输入/5202私仓前后及父当前核SHA守恒；原81源码及67class+1资源未变。三真实MVC子JVM共12次provider请求（每案false,false,true,true），原query/stream每轮独有答案及真EOF、freeze→append→receipt→Root返回逐身份相等。健康4条；屏障HTTP结束仍3条、释放后4条；append异常保持原业务答案但第四request failed且无receipt，仅3条。PENDING/attempt0仅本地durable，不写投递/平台/Replay通过。
+
+一次review0C/3I/3M，三I先17测15F，协议/错序/原文前缀门一次修后20目标绿，再完整fresh。父strict解析HTTP/SSE、10类origin/Jar/class、原Root三class/current R target、三SQLite十列/原文SHA且只读DB SHA不变；六自然0子进程退出、六监听关闭。三案辅助controller各[1,1]，M11直接stream[1,0]独立，不宣称同根因或已修。三Minor延期：复用origin固定集合、旧generic类型/port0负控、失败记录/顺序cleanup；当前实值已独立核但不冒可复用门修复。
+
+本门仅CTRL02/03固定默认Model正常Root及观测append故障子门CLOSED；CTRL04原故障Tool/原UI、RUN005真实GenAI SDK owner/原指标浏览器/ACTIVE与同候选仍OPEN。SP晚callback/真实资金故障/C04、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及M10/M11延期Minor完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不变；受限B和计数受控ID批准持续有效，时长另审。无生产改动/install/原生换窗或旧pending操作；完整后续用例与限制见专项报告，不按历史“全闭”执行。
