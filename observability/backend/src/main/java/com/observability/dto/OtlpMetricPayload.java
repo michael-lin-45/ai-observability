@@ -353,7 +353,7 @@ public class OtlpMetricPayload {
 
     private static Double legacyDouble(Object raw) {
         try {
-            if (raw instanceof RawNumber number) return Double.valueOf(number.lexeme());
+            if (raw instanceof RawNumber number) return number.legacyProjection().doubleValue();
             if (raw instanceof Number number) return number.doubleValue();
             if (raw instanceof String text) return Double.valueOf(text);
         } catch (NumberFormatException ignored) { }
@@ -375,13 +375,13 @@ public class OtlpMetricPayload {
                 // Signed64 is a valid source type. Reject only unsupported storage precision, not a native range cap.
                 if (!new java.math.BigDecimal(projected).toBigIntegerExact().equals(java.math.BigInteger.valueOf(value)))
                     throw new InvalidNumber("METRIC_NUMBER_STORAGE_PRECISION_UNSUPPORTED");
-                return projected;
+                return value == 0 ? Math.copySign(0d, legacyDouble(raw)) : projected;
             }
             double value = Double.parseDouble(text);
             if (!Double.isFinite(value)) throw invalidNumber();
             if (value == 0d && new java.math.BigDecimal(text).signum() != 0)
                 throw new InvalidNumber("METRIC_NUMBER_STORAGE_PRECISION_UNSUPPORTED");
-            return value;
+            return value == 0d ? Math.copySign(0d, legacyDouble(raw)) : value;
         } catch (NumberFormatException | ArithmeticException invalid) {
             throw invalidNumber();
         }

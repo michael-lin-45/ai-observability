@@ -116,6 +116,18 @@ class OtlpRawNumberValidationTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"-0","-0.0","-0e2"})
+    void signedIntegerZeroDoesNotCreateAnotherFactForTheSameSourcePoint(String encoding) throws Exception {
+        var root=payload("sum");
+        var point=(ObjectNode)root.at("/resourceMetrics/0/scopeMetrics/0/metrics/0/sum/dataPoints/0");
+        point.put("asDouble",-0.0);
+        parser.parseMetrics(mapper.treeToValue(root,OtlpMetricPayload.class));
+        point.remove("asDouble");point.put("asInt",encoding);
+        parser.parseMetrics(mapper.treeToValue(root,OtlpMetricPayload.class));
+        assertThat(facts.count()).as("historically both encodings projected negative zero").isEqualTo(1);
+    }
+
     private ObjectNode payload(String kind) throws Exception {
         var root=(ObjectNode)mapper.readTree("""
             {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"test-service"}}]},

@@ -1098,3 +1098,15 @@ M4-01：精确A1名称映射AGT020和canonical，Core/Dify/LangChain工具名不
 ### 1031 RAW-L1 数字及协议组件收官
 
 以79§11.30.42最终补记及《R37数字逐点拒绝与OTLP回执验证报告-1031》为准：原49项36F、协议7项3F后，partial指纹1F/字段次序1F、独立复核负零/极端指数24项4F4E均已返工存证。最终默认fresh广组308/0F/0E/0skip、actual0/sourceStable，复核0C/0I；真实SQL/两JSON controller/protobufACK、心跳/duplicate/SQL500验证通过。整树BigDecimal初案作废，现私有词法RawNumber不改Global mapper，旧有效batch六组实际compiledDTO指纹一致，partial加确定性位置mask。signed64存Double不精确单列拒绝，不称全范围无损；隔离落盘仍旧数值投影。RAW-L1本组件CLOSED，原生/C04和目录ACTIVE未签，正式85/2/6/1保持，其余完整总表沿用。
+
+### 39.43 A02-W1入口
+
+按79附件契约，CLI严格解析及13字段/SHA/路径/敏感marker/回执冲突负控；wrapper真实backup+before/work分离、WAL、source守恒、create-only、fake exit0不作证、commit后缺审计保持UNCERTAIN；必须真实Java子进程和独立post SQL差分。组件不能代workerAck或14复投，当前OPEN。
+
+### 39.44 RAW-Z1
+
+asDouble负零基线与同source/time的asInt quoted -0/-0.0/-0e2重放须仅1 Fact；原getter位语义是对照。两JSON alias各测asInt/asDouble的quoted -0、numeric -0、numeric -0.0，Fact身份与历史legacy claim均不变；未加引号整数负零按旧正零。完整新source广组，不以308旧报告代改后验证。
+
+39.43 class-loader负控：未列hidden.jar的Manifest Class-Path、大小写折行、两目标META-INF/versions覆盖须child前拒绝；正常第三方multi-release保持可用，S目标baseSHA不得冒实际版本类。先ZIP RED、再实际JDK加载探针及同源fresh。
+
+1031 RAW-Z1追补收官：53项3F真实SQL后最小保留原零符号，兩JSON别名两字段三编码Fact/legacy矩阵补齐；最终默认fresh广组331/0F/0E/0skip、actual0/sourceStable，复核0C/0I。详《R37零符号事实身份追补报告-1031》及79§11.30.44/测试39.44；旧308绑定旧源仅历史，本组件CLOSED。目录WAITING_SOURCE与正式85/2/6/1未动，其余总表完整队列不删。A02-W1仍在独立CLI/wrapper/隐式classpath补门及真实Java全链验收，不是14条投递完成。

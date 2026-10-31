@@ -254,13 +254,14 @@ class OtlpMetricProtocolOutcomeTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/v1/metrics,asDouble","/api/v1/metrics,asDouble","/v1/metrics,asInt","/api/v1/metrics,asInt"})
-    void signedZeroKeepsHistoricalLegacyClaimAcrossJsonAliases(String route,String field) throws Exception {
+    @CsvSource({"/v1/metrics,asDouble,quoted","/v1/metrics,asDouble,integer","/v1/metrics,asDouble,floating","/v1/metrics,asInt,quoted","/v1/metrics,asInt,integer","/v1/metrics,asInt,floating","/api/v1/metrics,asDouble,quoted","/api/v1/metrics,asDouble,integer","/api/v1/metrics,asDouble,floating","/api/v1/metrics,asInt,quoted","/api/v1/metrics,asInt,integer","/api/v1/metrics,asInt,floating"})
+    void signedZeroKeepsHistoricalLegacyClaimAcrossJsonAliases(String route,String field,String kind) throws Exception {
         var raw=decoder.decode("metrics",wire(counter(COUNTER,point("healthy").setAsDouble(.5).build(),
                 point("signed-zero").setAsDouble(-0.0).build())));
         var zero=(ObjectNode)raw.at("/resourceMetrics/0/scopeMetrics/0/metrics/0/sum/dataPoints/1");
         zero.remove("asDouble"); zero.put(field,"__lexeme__");
-        byte[] body=mapper.writeValueAsString(raw).replace("\"__lexeme__\"","-0.0").getBytes(StandardCharsets.UTF_8);
+        String spelling=kind.equals("quoted") ? "\"-0\"" : kind.equals("integer") ? "-0" : "-0.0";
+        byte[] body=mapper.writeValueAsString(raw).replace("\"__lexeme__\"",spelling).getBytes(StandardCharsets.UTF_8);
         // Simulate the historical MVC reader before replay through the new raw-bytes route.
         parser.parseMetrics(mapper.treeToValue(mapper.readTree(body),OtlpMetricPayload.class));
         jsonMvc().perform(post(route).contentType("application/json").content(body)).andExpect(status().isOk())
@@ -281,6 +282,22 @@ class OtlpMetricProtocolOutcomeTest {
                 .andExpect(jsonPath("$.data.accepted").value(1));
         assertThat(facts.findAll()).singleElement().satisfies(f -> assertThat(f.getValue()).isEqualTo(.5));
         verify(legacy).save(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/v1/metrics,asDouble,quoted","/v1/metrics,asDouble,integer","/v1/metrics,asDouble,floating","/v1/metrics,asInt,quoted","/v1/metrics,asInt,integer","/v1/metrics,asInt,floating","/api/v1/metrics,asDouble,quoted","/api/v1/metrics,asDouble,integer","/api/v1/metrics,asDouble,floating","/api/v1/metrics,asInt,quoted","/api/v1/metrics,asInt,integer","/api/v1/metrics,asInt,floating"})
+    void zeroEncodingKeepsAuthoritativeFactIdentityAcrossJsonAliases(String route,String field,String kind) throws Exception {
+        boolean negative=!kind.equals("integer");
+        var baseline=decoder.decode("metrics",wire(counter(COUNTER,point("healthy").setAsDouble(.5).build(),
+                point("signed-zero").setAsDouble(negative ? -0.0d : 0.0d).build())));
+        parser.parseMetrics(mapper.treeToValue(baseline,OtlpMetricPayload.class));
+        var point=(ObjectNode)baseline.at("/resourceMetrics/0/scopeMetrics/0/metrics/0/sum/dataPoints/1");
+        point.remove("asDouble");point.put(field,"__lexeme__");
+        String spelling=kind.equals("quoted") ? "\"-0\"" : kind.equals("integer") ? "-0" : "-0.0";
+        byte[] original=mapper.writeValueAsString(baseline).replace("\"__lexeme__\"",spelling).getBytes(StandardCharsets.UTF_8);
+        jsonMvc().perform(post(route).contentType("application/json").content(original)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accepted").value(2));
+        assertThat(facts.count()).isEqualTo(2); // .5 and the same signed-zero fact, never a new fingerprint.
     }
 
     @Test void correctedNumericPointIsNotSuppressedByRejectedBatchFingerprint() throws Exception {
