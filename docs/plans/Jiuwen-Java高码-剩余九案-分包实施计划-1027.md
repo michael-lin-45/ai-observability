@@ -1217,3 +1217,14 @@ readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补s
 原81 A1源码/68主输出文件（67class+1登记资源）/完整5202私仓守恒，161完整Jar封存和6个自引用Index已核；原8件通用映射/目录输入及M9 Parser.class字节不动。初期把SDK自统计误算模型、HTTP helper硬编码、7个字段漏检、父脚本误把68输出都当class均修正分账，不冒生产缺陷。两Minor延期：复跑入口未内建隐式闭包全检（本v2封存已核）；cleanup单step进程循环极端失败未逐进程隔离。本次没有install/package/原生换窗或旧pending操作。
 
 本联合子门CLOSED，非RUN005真实GenAI SDK owner证明、非EVT12整案、非原指标浏览器/ACTIVE。完整DeepAgent.stream/网关/UI与根bridge/动态模型、外部并发setLlm保持OPEN；下一补真实源与原UI/统一候选。SP受限B网络晚回调/真实资金存储故障及C04，BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不变；受限B和计数/受控ID批准持续有效，工具时长另审。
+
+
+### 1101 M11完整Agent.stream模型计量联合补门收官
+
+详《R37完整AgentStream模型计量联合补门报告-1101》、79§11.30.58/测试39.58。原Bank工厂显式taskloop=true，同sid连续两次公开DeepAgent.stream，实际provider两次stream=true、正文及最终答案按唯一nonce/实际ordinal守恒、实际END_FRAME/EOF消费。原sync+Model.stream双腿同时回归。四案共8次真实HTTP请求；两启用案各模型累计1/2/2、两关闭案模型0，SDK自统计单列，四库Fact/legacy0，公开RUN005查询NO_DATA与鉴权/授权边界正确。
+
+一次review0C/1I/1M，固定同答案的6测5F负控后，以实际请求输入标记/最后user SHA、独有响应、真实正文与answer核对补齐；目标10全绿。最终默认fresh后端1653项：1638通过、0F/0E、15外部门skip，actual0/866输入守恒，四实际参数案全执行。父独立解析20份原始protobuf、只读四库且DB SHA不变、逐轮实际响应标记/来源9类双SHA、18子进程退出/4provider监听关闭、50个后端Tomcat监听关闭及Surefire PID31656退出；父25个编译/解析/SQL进程自然0。12个positive compile/validate/model自然0，2个unknown-entry负控自然1、4个collector受控1分列。81 A1输入/68输出文件/5202私仓/161Jar及8件通用定义和M9 Parser.class保持，四份fresh carrier的2个class字节相同。
+
+早期混淆taskPlanning与taskLoop、漏typed ControllerOutputChunk及过强每轮controller事件断言均为夹具/方案错误，失败原件和作废补记保留，未改生产或Core凑绿。旧index整数窄化Minor仍延期；M10隐式闭包复跑校验/cleanup两Minor沿袭，不冒已修。M11-CTRL真实辅助controller完成信号双腿各[1,0]保持OPEN，CTRL01–04设计/测试已落盘；EOF正确不代该信号、Root终态、原网关或UI通过，未证与SP同根因。
+
+本门仅模型计量联合子门CLOSED，没有install/package/原生换窗/旧pending操作。下一原Root query/stream时序及原指标UI/ACTIVE/真实RUN005 owner与同候选C04，注意A1已测SDK1.64与银行运行原SDK1.55必须按实际完整CP分别核验，不借版本替换绿证。SP受限B网络晚回调/真实资金故障、BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持；受限B/计数受控ID批准持续有效、工具时长另审。

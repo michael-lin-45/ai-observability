@@ -32,6 +32,10 @@ public final class BankModelMeterPipelineCarrier {
         Path root=Path.of(config.getProperty("ownedRoot")).toRealPath(),receipt=Path.of(config.getProperty("receipt")).toAbsolutePath().normalize();
         require(receipt.getParent().equals(root)&&!Files.exists(receipt),"OWNED_NEW_RECEIPT");
         require(Set.of("true","false").contains(config.getProperty("enabled")),"EXACT_ENABLE_FLAG");boolean enabled=Boolean.parseBoolean(config.getProperty("enabled"));
+        String entry=config.getProperty("entry","sync-then-model-stream");
+        require(Set.of("sync-then-model-stream","full-agent-stream").contains(entry),"UNKNOWN_MODEL_PIPELINE_ENTRY");
+        boolean fullAgentStream=entry.equals("full-agent-stream");
+        String nonce=config.getProperty("nonce");require(UUID.fromString(nonce).toString().equals(nonce),"CANONICAL_NONCE");
         var json=new ObjectMapper();byte[] manifestBytes=Files.readAllBytes(Path.of(config.getProperty("manifest")));
         require(sha(manifestBytes).equals(config.getProperty("manifestSha256")),"MANIFEST_SHA");var manifest=json.readTree(manifestBytes);
         require(manifest.path("version").asText().equals("bank-model-meter-pipeline-input/v1"),"MANIFEST_VERSION");
@@ -40,13 +44,22 @@ public final class BankModelMeterPipelineCarrier {
             require(digest.equals(item.path("sha256").asText())&&artifacts.put(file.toString(),digest)==null,"SEALED_CLASSPATH");
         }
         var globalTracer=GlobalOpenTelemetry.getTracerProvider();var globalMeter=GlobalOpenTelemetry.getMeterProvider();
-        var calls=new AtomicInteger();var providerNanos=new AtomicLong();var executor=Executors.newCachedThreadPool();
+        var providerResponses=new CopyOnWriteArrayList<Map<String,Object>>();var streamFlags=new CopyOnWriteArrayList<Boolean>();var calls=new AtomicInteger();var providerNanos=new AtomicLong();var executor=Executors.newCachedThreadPool();
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.setExecutor(executor);
         server.createContext("/v1/chat/completions",exchange->{
             try {
-                var request=json.readTree(exchange.getRequestBody().readAllBytes());calls.incrementAndGet();
+                var request=json.readTree(exchange.getRequestBody().readAllBytes());int ordinal=calls.incrementAndGet();
+                String expectedInput="owned-input-"+nonce+"-"+ordinal,responseMarker="owned-answer-"+nonce+"-"+ordinal;
+                String lastUser=null;
+                for(var message:request.path("messages"))if("user".equals(message.path("role").asText())){
+                    var content=message.path("content");
+                    if(content.isTextual())lastUser=content.textValue();
+                    else if(content.isArray()){StringBuilder combined=new StringBuilder();for(var item:content)if(item.path("text").isTextual())combined.append(item.path("text").textValue());lastUser=combined.toString();}
+                }
+                require(lastUser!=null&&lastUser.contains(expectedInput),"ACTUAL_PROVIDER_INPUT_MARKER");
+                providerResponses.add(Map.of("requestOrdinal",ordinal,"inputMarker",expectedInput,"marker",responseMarker,"requestLastUserSha256",sha(lastUser.getBytes(StandardCharsets.UTF_8))));
                 long begin=System.nanoTime();new CountDownLatch(1).await(80,TimeUnit.MILLISECONDS);providerNanos.addAndGet(System.nanoTime()-begin);
-                boolean stream=request.path("stream").asBoolean(false);
+                boolean stream=request.path("stream").asBoolean(false);streamFlags.add(stream);
                 String value=stream ? """
                     data: {"id":"owned-stream","object":"chat.completion.chunk","created":1,"model":"owned-model","choices":[{"index":0,"delta":{"content":"owned stream answer"},"finish_reason":null}]}
 
@@ -57,6 +70,7 @@ public final class BankModelMeterPipelineCarrier {
                     """ : """
                     {"id":"owned-response","object":"chat.completion","created":1,"model":"owned-model","choices":[{"index":0,"message":{"role":"assistant","content":"owned model answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}
                     """;
+                value=value.replace("owned model answer",responseMarker).replace("owned stream answer",responseMarker);
                 byte[] bytes=value.getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type",stream?"text/event-stream":"application/json");
                 exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
             } catch(Exception failed){exchange.sendResponseHeaders(500,-1);}finally{exchange.close();}
@@ -73,21 +87,57 @@ public final class BankModelMeterPipelineCarrier {
                 context.registerBean("original",JiuwenCoreAgentExtHandler.class,()->handler);context.registerBean("alias",JiuwenCoreAgentExtHandler.class,()->handler);
                 context.registerBean(NativeMeterSource.class,()->source);context.register(BusinessResultAutoConfiguration.class,BankBusinessResultCaptureAutoConfiguration.class);context.refresh();
                 require(handler.getAgent()==deep&&!deep.isInitialized()&&handler.observationProfile()==profile,"ORIGINAL_LAZY_IDENTITIES");
-                var response=deep.invoke(Map.of("query","owned question","conversation_id",config.getProperty("nonce")));
-                require(String.valueOf(response).contains("owned model answer")&&calls.get()==1,"ORIGINAL_SYNC_RESPONSE");
+                var agentStreamOutputs=new ArrayList<Map<String,Object>>();
+                if(fullAgentStream){
+                    for(int round=0;round<2;round++){
+                        var events=deep.stream(Map.of("query","owned-input-"+nonce+"-"+(round+1),"conversation_id",config.getProperty("nonce")));
+                        int answers=0;
+                        try {
+                            while(events.hasNext()){
+                                Object event=events.next();require(event instanceof com.openjiuwen.core.session.stream.OutputSchema,"ORIGINAL_AGENT_EVENT_TYPE");
+                                var output=(com.openjiuwen.core.session.stream.OutputSchema)event;
+                                require(!"error".equals(output.getType()),"ORIGINAL_AGENT_STREAM_NO_ERROR");
+                                require(Set.of("controller_output","task_output","llm_output","llm_usage","llm_reasoning","answer").contains(output.getType()),"ORIGINAL_AGENT_EVENT_KIND:"+output.getType());
+                                if(output instanceof com.openjiuwen.core.controller.schema.ControllerOutputChunk controller){
+                                    var payload=controller.getControllerPayload();require(payload!=null&&Set.of("input","processing","task_completion","all_tasks_processed").contains(payload.getType()),"ORIGINAL_CONTROLLER_PHASE");
+                                    agentStreamOutputs.add(Map.of("type",output.getType(),"index",output.getIndex(),"round",round,"controllerPhase",payload.getType(),"lastChunk",controller.isLastChunk(),"originalPayloadValidated",true));
+                                    continue;
+                                }
+                                require(output.getPayload() instanceof Map<?,?>,"ORIGINAL_AGENT_PAYLOAD");
+                                var payload=(Map<?,?>)output.getPayload();
+                                if("answer".equals(output.getType())){
+                                    require("answer".equals(payload.get("result_type"))&&("owned-answer-"+nonce+"-"+(round+1)).equals(payload.get("output")),"ORIGINAL_AGENT_ANSWER");answers++;
+                                }
+                                if("llm_output".equals(output.getType()))require(("owned-answer-"+nonce+"-"+(round+1)).equals(payload.get("content")),"ORIGINAL_AGENT_STREAM_CONTENT");
+                                var evidence=new LinkedHashMap<String,Object>();evidence.put("type",output.getType());evidence.put("index",output.getIndex());evidence.put("round",round);evidence.put("originalPayloadValidated",true);
+                                if("answer".equals(output.getType()))evidence.put("actualAnswer",payload.get("output"));
+                                if("llm_output".equals(output.getType()))evidence.put("actualContent",payload.get("content"));
+                                agentStreamOutputs.add(evidence);
+                            }
+                        }finally{if(events instanceof AutoCloseable closeable)closeable.close();}
+                        require(answers==1&&calls.get()==round+1,"EXACT_AGENT_STREAM_REQUESTS");
+                        require(source.forceFlush().join(10,TimeUnit.SECONDS).isDone(),"AGENT_STREAM_COLLECTION_DONE");
+                    }
+                    require(streamFlags.equals(List.of(true,true)),"ORIGINAL_AGENT_STREAM_MODE");
+                }else{
+                var response=deep.invoke(Map.of("query","owned-input-"+nonce+"-1","conversation_id",config.getProperty("nonce")));
+                require(String.valueOf(response).contains("owned-answer-"+nonce+"-1")&&calls.get()==1,"ORIGINAL_SYNC_RESPONSE");
                 require((deep.getAgent().peekLlm() instanceof NativeModelMeterObservation)==enabled,"EXPECTED_MODEL_BINDING");
                 require(source.forceFlush().join(10,TimeUnit.SECONDS).isDone(),"SYNC_COLLECTION_DONE");
-                var iterator=deep.getAgent().peekLlm().stream(List.of(Map.of("role","user","content","owned stream question")),null,null,null,null,null,null,null,null,Map.of());
+                var iterator=deep.getAgent().peekLlm().stream(List.of(Map.of("role","user","content","owned-input-"+nonce+"-2")),null,null,null,null,null,null,null,null,Map.of());
                 StringBuilder text=new StringBuilder();try{while(iterator.hasNext())text.append(String.valueOf(iterator.next().getContent()));}finally{if(iterator instanceof AutoCloseable closeable)closeable.close();}
-                require(text.toString().contains("owned stream answer")&&calls.get()==2,"ORIGINAL_STREAM_RESPONSE");
+                require(text.toString().contains("owned-answer-"+nonce+"-2")&&calls.get()==2,"ORIGINAL_STREAM_RESPONSE");
                 require(source.forceFlush().join(10,TimeUnit.SECONDS).isDone(),"STREAM_COLLECTION_DONE");
+                }
+                result.put("agentStreamOutputs",agentStreamOutputs);
+                require((deep.getAgent().peekLlm() instanceof NativeModelMeterObservation)==enabled,"EXPECTED_FINAL_MODEL_BINDING");
                 require(GlobalOpenTelemetry.getTracerProvider()==globalTracer&&GlobalOpenTelemetry.getMeterProvider()==globalMeter,"GLOBAL_PROVIDERS_UNCHANGED");
                 result.put("exportingBeforeClose",source.exporting());result.put("globalProvidersUnchanged",true);
             }finally{deep.close();}
         }finally{server.stop(0);executor.shutdownNow();require(executor.awaitTermination(10,TimeUnit.SECONDS),"PROVIDER_EXECUTOR_CLOSED");}
         try(var probe=new java.net.Socket()){boolean open=false;try{probe.connect(new InetSocketAddress("127.0.0.1",providerPort),300);open=true;}catch(java.io.IOException expected){}require(!open,"PROVIDER_PORT_CLOSED");}
         require(!source.recordingEnabled()&&!source.exporting(),"SOURCE_CLOSED");
-        result.put("pid",ProcessHandle.current().pid());result.put("nonce",config.getProperty("nonce"));result.put("enabled",enabled);result.put("providerRequests",calls.get());result.put("providerHoldNanos",providerNanos.get());
+        result.put("providerResponses",providerResponses);result.put("entry",entry);result.put("providerStreamFlags",streamFlags);result.put("pid",ProcessHandle.current().pid());result.put("nonce",config.getProperty("nonce"));result.put("enabled",enabled);result.put("providerRequests",calls.get());result.put("providerHoldNanos",providerNanos.get());
         result.put("recordingAfterClose",source.recordingEnabled());result.put("exportingAfterClose",source.exporting());result.put("providerPort",providerPort);
         var origins=new LinkedHashMap<String,Object>();
         for(Class<?> type:List.of(NativeModelMeterObservation.class,NativeModelObservationBinding.class,OwnedSdkNativeMeterSource.class,BusinessResultAutoConfiguration.class,

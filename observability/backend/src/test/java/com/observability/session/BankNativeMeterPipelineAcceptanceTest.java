@@ -215,13 +215,20 @@ class BankNativeMeterPipelineAcceptanceTest {
     @ParameterizedTest(name="actual default Model observation pipeline enabled={0}")
     @ValueSource(booleans={true,false})
     void actualModelSdkCollectorObservationIsExcludedFromTruth(boolean enabled)throws Exception {
+        actualModelSdkCollectorPipeline(enabled,false);
+    }
+    @ParameterizedTest @ValueSource(booleans={true,false})
+    void actualFullAgentStreamSdkCollectorObservationIsExcludedFromTruth(boolean enabled)throws Exception {
+        actualModelSdkCollectorPipeline(enabled,true);
+    }
+    private void actualModelSdkCollectorPipeline(boolean enabled,boolean fullAgentStream)throws Exception {
         String external=System.getProperty("r37.model.pipeline.manifest");
         Assumptions.assumeTrue(external!=null&&!external.isBlank(),"NOT_RUN external actual Model pipeline inputs");
         root=repositoryRoot();manifest=Path.of(external).toRealPath();String bound=sha(manifest);
         assertThat(bound).isEqualTo(System.getProperty("r37.model.pipeline.manifestSha256"));
         spec=json.readTree(Files.readAllBytes(manifest));assertThat(spec.path("version").asText()).isEqualTo("bank-model-meter-pipeline-input/v1");
         var artifacts=verifyArtifacts();classpath=String.join(System.getProperty("path.separator"),spec.path("classpath").findValuesAsText("path"));
-        Path output=Path.of(System.getProperty("r37.model.pipeline.evidence")).toAbsolutePath().normalize();Files.createDirectories(output);run=Files.createDirectory(output.resolve(enabled?"enabled":"disabled"));
+        Path output=Path.of(System.getProperty("r37.model.pipeline.evidence")).toAbsolutePath().normalize();Files.createDirectories(output);run=Files.createDirectory(output.resolve((fullAgentStream?"agent-stream-":"")+(enabled?"enabled":"disabled")));
         String nonce=UUID.randomUUID().toString();producer="m10-"+nonce;token="owned-m10-"+UUID.randomUUID();
         Process collector=null;Path config=run.resolve("collector.yaml"),childConfig=run.resolve("child.properties");
         int backendPort=-1,collectorPort=freePort(),healthPort=freePort();while(healthPort==collectorPort)healthPort=freePort();
@@ -272,7 +279,7 @@ class BankNativeMeterPipelineAcceptanceTest {
                     runProcess(List.of(spec.path("collector").path("path").asText(),"validate","--config="+slash(config)),"model-collector-validate",Duration.ofSeconds(30),env);
                     collector=startProcess(List.of(spec.path("collector").path("path").asText(),"--config="+slash(config)),"collector",env);awaitHealth(collector,healthPort);
                     Properties child=new Properties();child.setProperty("ownedRoot",slash(run));child.setProperty("receipt",slash(run.resolve("child.json")));child.setProperty("enabled",String.valueOf(enabled));
-                    child.setProperty("nonce",nonce);child.setProperty("producer",producer);child.setProperty("endpoint","http://127.0.0.1:"+ingress.port()+"/v1/metrics");child.setProperty("manifest",slash(manifest));child.setProperty("manifestSha256",bound);
+                    child.setProperty("nonce",nonce);child.setProperty("producer",producer);child.setProperty("endpoint","http://127.0.0.1:"+ingress.port()+"/v1/metrics");child.setProperty("manifest",slash(manifest));child.setProperty("manifestSha256",bound);child.setProperty("entry",fullAgentStream?"full-agent-stream":"sync-then-model-stream");
                     try(var stream=Files.newOutputStream(childConfig,StandardOpenOption.CREATE_NEW)){child.store(stream,"Owned input; no credential");}
                     Process actor=tool("java",List.of("-cp",slash(classes)+System.getProperty("path.separator")+classpath,"BankModelMeterPipelineCarrier",slash(childConfig)),"sdk-original-model",Duration.ofSeconds(90));
                     JsonNode receipt=json.readTree(Files.readAllBytes(run.resolve("child.json")));
@@ -282,6 +289,28 @@ class BankNativeMeterPipelineAcceptanceTest {
                     for(String flag:List.of("recordingAfterClose","exportingAfterClose","globalProvidersUnchanged"))assertThat(receipt.path(flag).isBoolean()).isTrue();
                     assertThat(receipt.path("pid").longValue()).isEqualTo(actor.pid());assertThat(receipt.path("nonce").textValue()).isEqualTo(nonce);assertThat(receipt.path("enabled").booleanValue()).isEqualTo(enabled);
                     assertThat(receipt.path("providerRequests").intValue()).isEqualTo(2);assertThat(receipt.path("providerHoldNanos").longValue()).isGreaterThan(0);
+                    assertThat(receipt.path("entry").textValue()).isEqualTo(fullAgentStream?"full-agent-stream":"sync-then-model-stream");
+                    assertThat(receipt.path("providerStreamFlags")).isEqualTo(json.valueToTree(fullAgentStream?List.of(true,true):List.of(false,true)));
+                    assertThat(receipt.path("agentStreamOutputs").isArray()).isTrue();
+                    if(fullAgentStream){
+                        verifyAgentStreamMarkers(receipt);
+                        for(int round=0;round<2;round++){
+                            int answerCount=0,contentCount=0,terminalCount=0;
+                            for(var event:receipt.path("agentStreamOutputs"))if(event.path("round").isIntegralNumber()&&event.path("round").intValue()==round){
+                                if(event.path("type").asText().equals("answer"))answerCount++;
+                                if(event.path("type").asText().equals("llm_output"))contentCount++;
+                                if(event.path("type").asText().equals("controller_output")&&event.path("controllerPhase").asText().equals("all_tasks_processed"))terminalCount++;
+                            }
+                            assertThat(answerCount).isEqualTo(1);assertThat(contentCount).isGreaterThanOrEqualTo(1);
+                            write("agent-stream-round-"+round+".json",Map.of("round",round,"answers",answerCount,"contentEvents",contentCount,"controllerCompletionEvents",terminalCount,"iteratorEof",true));
+                        }
+                    }else assertThat(receipt.path("agentStreamOutputs").size()).isZero();
+                    for(var event:receipt.path("agentStreamOutputs")){
+                        assertThat(event.path("type").textValue()).isIn("controller_output","task_output","llm_output","llm_usage","llm_reasoning","answer");
+                        assertThat(event.path("index").isIntegralNumber()).isTrue();assertThat(event.path("index").intValue()).isGreaterThanOrEqualTo(0);
+                        assertThat(event.path("round").isIntegralNumber()).isTrue();assertThat(event.path("round").intValue()).isIn(0,1);
+                        assertThat(event.path("originalPayloadValidated").isBoolean()).isTrue();assertThat(event.path("originalPayloadValidated").booleanValue()).isTrue();
+                    }
                     assertThat(receipt.path("recordingAfterClose").booleanValue()).isFalse();assertThat(receipt.path("exportingAfterClose").booleanValue()).isFalse();assertThat(receipt.path("globalProvidersUnchanged").booleanValue()).isTrue();
                     var expectedOrigins=Set.of("com.bankdemo.jiuwen.result.meter.NativeModelMeterObservation","com.bankdemo.jiuwen.result.meter.NativeModelObservationBinding",
                         "com.bankdemo.jiuwen.result.meter.OwnedSdkNativeMeterSource","com.bankdemo.jiuwen.result.BusinessResultAutoConfiguration",
@@ -291,6 +320,17 @@ class BankNativeMeterPipelineAcceptanceTest {
                     for(var entry:receipt.path("origins").properties()){
                         var origin=entry.getValue();String file=Path.of(origin.path("artifact").asText()).toRealPath().toString();assertThat(artifacts).containsEntry(file,origin.path("artifactSha256").asText());
                         try(var jar=new java.util.jar.JarFile(file);var in=jar.getInputStream(jar.getJarEntry(entry.getKey().replace('.','/')+".class"))){assertThat(bytesSha(in.readAllBytes())).isEqualTo(origin.path("classSha256").asText());}
+                    }
+                    if(fullAgentStream){
+                        Path invalidConfig=run.resolve("invalid-entry.properties");var invalid=new Properties();invalid.putAll(child);invalid.setProperty("entry","unsupported-entry");invalid.setProperty("receipt",slash(run.resolve("invalid-entry.json")));
+                        try {
+                            try(var stream=Files.newOutputStream(invalidConfig,StandardOpenOption.CREATE_NEW)){invalid.store(stream,"Owned negative input; no credential");}
+                            assertThatThrownBy(()->tool("java",List.of("-cp",slash(classes)+System.getProperty("path.separator")+classpath,"BankModelMeterPipelineCarrier",slash(invalidConfig)),"invalid-entry",Duration.ofSeconds(30)))
+                                .isInstanceOf(AssertionError.class);
+                            assertThat(Files.readString(run.resolve("invalid-entry.log"))).contains("OWNED_MODEL_PIPELINE_FAILED:Check:UNKNOWN_MODEL_PIPELINE_ENTRY");
+                            assertThat(Files.exists(run.resolve("invalid-entry.json"))).isFalse();
+                            assertThat(exits).anySatisfy(exit->{assertThat(exit.get("label")).isEqualTo("invalid-entry");assertThat(exit.get("actualExit")).isEqualTo(1);assertThat(exit.get("natural")).isEqualTo(true);});
+                        }finally{Files.deleteIfExists(invalidConfig);}
                     }
                     assertPortClosed(receipt.path("providerPort").intValue());awaitIdle(ingress,egress);
                     var sourcePoints=modelPoints(ingress.requests);var collectorPoints=modelPoints(egress.requests);
@@ -331,6 +371,50 @@ class BankNativeMeterPipelineAcceptanceTest {
             }catch(Throwable failure){if(primary!=null)primary.addSuppressed(failure);else throw failure;}
         }
     }
+    private void verifyAgentStreamMarkers(JsonNode receipt){
+        String nonce=receipt.path("nonce").textValue();assertThat(nonce).isNotNull();assertThat(UUID.fromString(nonce).toString()).isEqualTo(nonce);
+        assertThat(receipt.path("providerResponses").isArray()).isTrue();assertThat(receipt.path("providerResponses").size()).isEqualTo(2);
+        for(var event:receipt.path("agentStreamOutputs")){
+            assertThat(event.path("round").isIntegralNumber()&&event.path("round").canConvertToInt()).isTrue();assertThat(event.path("round").intValue()).isIn(0,1);
+        }
+        for(int round=0;round<2;round++){
+            var provider=receipt.path("providerResponses").get(round);String expected="owned-answer-"+nonce+"-"+(round+1);
+            assertThat(provider.path("requestOrdinal").isIntegralNumber()&&provider.path("requestOrdinal").canConvertToInt()).isTrue();assertThat(provider.path("requestOrdinal").intValue()).isEqualTo(round+1);
+            assertThat(provider.path("marker").textValue()).isEqualTo(expected);assertThat(provider.path("inputMarker").textValue()).isEqualTo("owned-input-"+nonce+"-"+(round+1));
+            assertThat(provider.path("requestLastUserSha256").textValue()).matches("[0-9a-f]{64}");
+            int answers=0,content=0;StringBuilder actualContent=new StringBuilder();
+            for(var event:receipt.path("agentStreamOutputs"))if(event.path("round").intValue()==round){
+                if(event.path("type").asText().equals("answer")){answers++;assertThat(event.path("actualAnswer").textValue()).isEqualTo(expected);}
+                if(event.path("type").asText().equals("llm_output")){content++;assertThat(event.path("actualContent").isTextual()).isTrue();actualContent.append(event.path("actualContent").textValue());}
+            }
+            assertThat(answers).isEqualTo(1);assertThat(content).isGreaterThanOrEqualTo(1);assertThat(actualContent.toString()).isEqualTo(expected);
+        }
+    }
+    private com.fasterxml.jackson.databind.node.ObjectNode knownAgentStreamReceipt(){
+        String nonce="00000000-0000-0000-0000-000000000001";var receipt=json.createObjectNode().put("nonce",nonce);
+        var responses=receipt.putArray("providerResponses");var outputs=receipt.putArray("agentStreamOutputs");
+        for(int round=0;round<2;round++){
+            String marker="owned-answer-"+nonce+"-"+(round+1);responses.addObject().put("requestOrdinal",round+1).put("marker",marker).put("inputMarker","owned-input-"+nonce+"-"+(round+1)).put("requestLastUserSha256","0".repeat(64));
+            outputs.addObject().put("round",round).put("type","llm_output").put("actualContent",marker);
+            outputs.addObject().put("round",round).put("type","answer").put("actualAnswer",marker);
+        }
+        return receipt;
+    }
+    @Test void agentStreamMarkerOracleAcceptsDistinctActualResponses(){verifyAgentStreamMarkers(knownAgentStreamReceipt());}
+    @ParameterizedTest @ValueSource(strings={"swapped-answer","replayed-answer","swapped-content","provider-ordinal","missing-provider"})
+    void agentStreamMarkerOracleRejectsCrossTurnReplay(String mutation){
+        var receipt=knownAgentStreamReceipt();var outputs=(com.fasterxml.jackson.databind.node.ArrayNode)receipt.path("agentStreamOutputs");
+        String first=outputs.get(1).path("actualAnswer").asText(),second=outputs.get(3).path("actualAnswer").asText();
+        switch(mutation){
+            case "swapped-answer"->{((com.fasterxml.jackson.databind.node.ObjectNode)outputs.get(1)).put("actualAnswer",second);((com.fasterxml.jackson.databind.node.ObjectNode)outputs.get(3)).put("actualAnswer",first);}
+            case "replayed-answer"->((com.fasterxml.jackson.databind.node.ObjectNode)outputs.get(3)).put("actualAnswer",first);
+            case "swapped-content"->{((com.fasterxml.jackson.databind.node.ObjectNode)outputs.get(0)).put("actualContent",second);((com.fasterxml.jackson.databind.node.ObjectNode)outputs.get(2)).put("actualContent",first);}
+            case "provider-ordinal"->((com.fasterxml.jackson.databind.node.ObjectNode)receipt.path("providerResponses").get(1)).put("requestOrdinal",1);
+            default->receipt.remove("providerResponses");
+        }
+        assertThatThrownBy(()->verifyAgentStreamMarkers(receipt)).as(mutation).isInstanceOf(AssertionError.class);
+    }
+
     private List<JsonNode> modelPoints(List<Captured> requests)throws Exception{
         var result=new ArrayList<JsonNode>();
         for(var capture:requests){
