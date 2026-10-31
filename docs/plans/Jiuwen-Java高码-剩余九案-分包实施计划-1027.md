@@ -1106,3 +1106,5 @@ S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Co
 已交付独立条目：S05d529db2其余原local工具M3（12JVM0、bank41 clean0skip）；S e1207f953严格typed维护（复核1F/2F后目标79/Ext756含4外门skip），旧API/CLI/PS全面停用；Dify旧ID误引4F→149绿/LC30绿。三项父复核0C/0I，源/私仓守恒，无install或原生换包。不能说14DEAD已交付、全部role动态source已齐或其它框架授权已批。
 
 后续全量不缩：M4平台source/原值正在末轮；RAW-L1其它SUM/Gauge坏数仍OPEN；动态intent/计划/A2A工具计数、真实Model/RUN005源；collector/backend Fact/MetricQueryPort/原UI、C04统一fresh/角色锁/候选/Tool/Trace/Replay；SP网络晚回调/整库资金不可达；A backup副本+create-only审计wrapper/原worker与有效ACK/14条/双worker崩溃，原两500另挂；BODY健康/全身份/RETURN/THREW/清理；MF实际资金故障；RESP同turn分层；EVT10 SDK源集合；SCT05既有拒办源或独立规则提案/批准；SCT14可信卡片/FE11双栈/CAR11升级回退/F独立整包。时长仍未批，正式94仍85/2/6/1。
+
+1031 M4候选入口组件收官：三组真实RED（缺映射/owner 6项3F、原值/维度16项10F、时间23项6F）后，默认fresh广组177/0F/0E/0skip、actual0/sourceStable，独立复核0C/0I。真实parser/SQL/query候选累计/去重、显式0、等时、坏点旁支及协议/目录回归通过；不是backend Full、不是真实SDK到运行平台联合。详《R37原生工具计数平台候选入口验证报告-1031》，早前166只历史。目录WAITING_SOURCE、正式85/2/6/1不改；RAW-L1其它SUM/Gauge原值及协议拒绝计数、动态工具/真正Model、collector/原UI/C04以及总表完整遗留继续OPEN。

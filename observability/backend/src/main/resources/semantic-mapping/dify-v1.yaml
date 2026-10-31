@@ -5,9 +5,10 @@
 # (73 DFY6). The OTel trace is cross-check only: OTEL_SAMPLING_RATE defaults
 # to 0.1, so span counts must never be treated as totals.
 #
-# Confirmed against the generated 96-row catalog (src/main/resources/observability/metric-catalog-v1.yaml):
+# Confirmed against the generated governed catalog (src/main/resources/observability/metric-catalog-v1.yaml):
 #   present : RUN-005 RUN-011 RUN-012 REL-016 QLT-021 QLT-022 QLT-023
-#   absent  : AGT-020 AGT-021 AGT-022  => tool instruments stay unmapped (DD-L9 discipline)
+#   AGT-020: approved A1 terminal count; Dify duration/count sources require separate approval.
+#   absent  : AGT-021 AGT-022 => tool instruments stay unmapped (DD-L9 discipline)
 #   absent  : RUN-013                  => never list it here, not even as forbidden
 #   forbidden for this source: RUN-004 (TTFT not exported by Dify 1.17.1 until probed),
 #                              AGT-016 AGT-017 AGT-018 (Dify has no Skill concept),

@@ -252,7 +252,7 @@ public class OtlpParserService {
                                                 metric.getHistogram().getAggregationTemporality(),
                                                 MetricInstrument.TIMER),
                                         false,
-                                        now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
+                                        now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()), nativeToolSource(resourceMetric, scopeMetric));
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
@@ -267,13 +267,13 @@ public class OtlpParserService {
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
                                         dp.getStartTimeUnixNano(), dp.getTimeUnixNano(),
-                                        dp.getValueAsDouble(), null, null, null, null, null,
+                                        nativeCounterValue(metricName, dp, systemKey), null, null, null, null, null,
                                         List.of(), List.of(), MetricInstrument.COUNTER,
                                         MetricAggregationTemporality.fromOtlp(
                                                 metric.getSum().getAggregationTemporality(),
                                                 MetricInstrument.COUNTER),
                                         metric.getSum().isMonotonic(),
-                                        now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
+                                        now, systemKey, sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()), nativeToolSource(resourceMetric, scopeMetric));
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
@@ -291,7 +291,7 @@ public class OtlpParserService {
                                         dp.getValueAsDouble(), null, null, null, null, null,
                                         List.of(), List.of(), MetricInstrument.GAUGE,
                                         MetricAggregationTemporality.GAUGE, false, now, systemKey,
-                                        sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()));
+                                        sourceSeriesKey(resourceMetric, scopeMetric, metric, dp.getAttributes()), nativeToolSource(resourceMetric, scopeMetric));
                             } catch (MetricIngestException e) {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
@@ -1110,6 +1110,62 @@ public class OtlpParserService {
         return buildAttributesJson(attrs);
     }
 
+    private double nativeCounterValue(String metricName, OtlpMetricPayload.SumDataPoint point, String systemKey) {
+        String target = profileFor(systemKey).resolve(metricName, attributeMap(point.getAttributes())).metricId();
+        if ("AGT-020".equals(target) || "bank.jiuwen.tool.execution.count".equals(metricName)
+                || "ai.agent.tool.execution.count".equals(metricName)) return point.requireNativeLongCounterValue();
+        return point.getValueAsDouble();
+    }
+
+    private record NativeToolSource(String scopeName, Map<String, String> resourceAttributes) { }
+
+    private static NativeToolSource nativeToolSource(OtlpMetricPayload.ResourceMetric resource, OtlpMetricPayload.ScopeMetric scope) {
+        return new NativeToolSource(scope.getScope() == null ? null : scope.getScope().getName(),
+                resource.getResource() == null ? Map.of() : resource.getResource().attributeMap());
+    }
+
+    /** Governed count source contract, not a cryptographic trust assertion about machine-token holders. */
+    private void requireNativeToolSource(String rawName, SemanticMappingProfile profile, String systemKey,
+                                         NativeToolSource source, List<OtlpMetricPayload.Attribute> rawAttributes, Map<String,String> attributes,
+                                         MetricInstrument instrument, MetricAggregationTemporality temporality,
+                                         boolean monotonic, Double value) {
+        boolean identity = "bank.jiuwen.tool.execution.count".equals(rawName)
+                && "openjiuwen-v1".equals(profile.name()) && "mobile-bank-jiuwen-java".equals(systemKey)
+                && source != null && "bank.native-execution".equals(source.scopeName())
+                && systemKey.equals(source.resourceAttributes().get("system_key")) && systemDirectory != null;
+        String producer = source == null ? null : source.resourceAttributes().get("producer.id");
+        if (!identity || producer == null || producer.isBlank()
+                || !systemDirectory.systemKeyForProducer(producer).filter(systemKey::equals).isPresent()
+                || systemDirectory.systems().stream().filter(system -> systemKey.equals(system.systemKey())
+                        && "ACTIVE".equals(system.status()) && "openjiuwen-v1".equals(system.mappingProfile())).count() != 1) {
+            throw new IllegalArgumentException("NATIVE_TOOL_SOURCE_OWNER_REQUIRED");
+        }
+        String tool = attributes.get("tool_name");
+        if (rawAttributes == null || rawAttributes.size() != 1 || rawAttributes.get(0) == null
+                || !"tool_name".equals(rawAttributes.get(0).getKey()) || rawAttributes.get(0).getValue() == null
+                || !rawAttributes.get(0).getValue().hasExactStringValue()
+                || !attributes.keySet().equals(Set.of("tool_name")) || tool == null
+                || !tool.matches("[A-Za-z][A-Za-z0-9_.:-]{0,63}")
+                || instrument != MetricInstrument.COUNTER || !monotonic
+                || (temporality != MetricAggregationTemporality.DELTA && temporality != MetricAggregationTemporality.CUMULATIVE)
+                || value == null || !Double.isFinite(value) || value < 0 || value > 9_007_199_254_740_991d
+                || Math.rint(value) != value) {
+            throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_SHAPE_REQUIRED");
+        }
+    }
+
+    private static void requireNativeCounterTime(String start, String end) {
+        try {
+            if (start == null || end == null || !start.matches("[1-9][0-9]{0,18}")
+                    || !end.matches("[1-9][0-9]{0,18}")
+                    || Long.parseLong(start) > Long.parseLong(end)) {
+                throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_TIME_REQUIRED");
+            }
+        } catch (NumberFormatException invalidTime) {
+            throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_TIME_REQUIRED");
+        }
+    }
+
     private void ingestGovernedMetric(
             String metricName,
             String sourceUnit,
@@ -1129,12 +1185,17 @@ public class OtlpParserService {
             boolean monotonic,
             Instant fallbackNow,
             String systemKey,
-            String sourceSeriesKey) {
+            String sourceSeriesKey, NativeToolSource source) {
         Map<String, String> attributeMap = new LinkedHashMap<>(attributeMap(attributes));
         SemanticMappingProfile profile = profileFor(systemKey);
         applyValueFormats(profile, attributeMap, systemKey);
         ResolvedMapping mapped = profile.resolve(metricName, attributeMap);
         String metricId = mapped.metricId();
+        if ("AGT-020".equals(metricId) || "ai.agent.tool.execution.count".equals(metricName)) {
+            requireNativeToolSource(metricName, profile, systemKey, source, attributes, attributeMap,
+                    instrument, temporality, monotonic, value);
+            requireNativeCounterTime(startTimeUnixNano, timeUnixNano);
+        }
         if (LlmLifecycleProjection.isInternalMetricId(metricId)) {
             ingestRawLlmLifecycleCounter(metricId, metricName, sourceUnit, attributeMap,
                     value, instrument, temporality, monotonic, startTimeUnixNano, timeUnixNano,

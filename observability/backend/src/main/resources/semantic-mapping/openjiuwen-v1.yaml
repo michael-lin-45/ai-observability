@@ -4,7 +4,7 @@
 # Request duration and agent duration stay unmapped. Do not invent placeholder ids here.
 schema_version: "1.0"
 profile: openjiuwen-v1
-semantic_mapping_version: "2026-10-24.1"
+semantic_mapping_version: "2026-10-31.1"
 source_namespace:
   strip_prefixes: []
   alias_groups:
@@ -38,11 +38,15 @@ match_rules:
   # 79 supplement §3.2: the adapter-native LLM duration is the single metric owner for a
   # logical LLM execution (RUN-005, same buckets/dimensions). A dual-run comparison leg
   # (tracerotel) must go to the isolated diagnostic outlet only - never also into RUN-005
-  # for the same execution. bank.jiuwen.tool.execution.count stays unmapped until the
-  # tool-count catalog id is governed (SC-06); do not invent a placeholder.
+  # for the same execution. Actual RUN-005 source activation still requires its own evidence.
+  # AGT-020 is approved A1 terminal count only. Catalog readiness remains an independent gate.
   - source_name: bank.jiuwen.llm.execution.duration
     match: exact
     metric_id: RUN-005
+  - source_name: bank.jiuwen.tool.execution.count
+    match: exact
+    metric_id: AGT-020
+    rename_canonical_to: ai.agent.tool.execution.count
   - source_name: first_token
     match: substring_any
     variants: [first_token, first.token, time_to_first_chunk, ttft]

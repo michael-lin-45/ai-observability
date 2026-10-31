@@ -8,8 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 79 supplement §3.2 registration: the adapter-native LLM duration maps to RUN-005; the
- * tool execution count has no governed catalog id yet (SC-06) and must stay unmapped
- * instead of borrowing a placeholder.
+ * tool count candidate uses approved AGT-020, whose source-readiness gate remains closed.
  */
 class BankNativeMeterMappingTest {
 
@@ -31,10 +30,15 @@ class BankNativeMeterMappingTest {
     }
 
     @Test
-    void toolExecutionCountStaysUnmappedUntilTheCatalogGateCloses() {
+    void approvedToolCountCandidateMapsWithoutActivatingItsSource() {
         SemanticMappingProfile profile = new SemanticMappingRepository(new BackendMetricCatalog())
                 .require("openjiuwen-v1");
 
-        assertThat(profile.resolve("bank.jiuwen.tool.execution.count", Map.of()).mapped()).isFalse();
+        var mapped = profile.resolve("bank.jiuwen.tool.execution.count", Map.of());
+        assertThat(mapped.mapped()).isTrue();
+        assertThat(mapped.metricId()).isEqualTo("AGT-020");
+        assertThat(mapped.renameCanonicalTo()).isEqualTo("ai.agent.tool.execution.count");
+        assertThat(new BackendMetricCatalog().describe("AGT-020").status())
+                .isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
     }
 }

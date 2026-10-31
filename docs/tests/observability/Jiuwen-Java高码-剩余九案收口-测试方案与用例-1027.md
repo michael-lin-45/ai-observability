@@ -1082,3 +1082,7 @@ M4-01：精确A1名称映射AGT020和canonical，Core/Dify/LangChain工具名不
 ### 39.39..41 并行独立条目回写
 
 39.37其余角色：12真实子JVM0、fixture/src/classes/deps守恒，原local工具按门计数；bank41 clean零失败零skip，动态工具/HTTP另门。39.39 A组件：旧危险入口2F，复核SQL泄漏1F/第三表2F，修后目标79与Ext scoped clean756/0/0/4；维护71无skip、目标同源，0C/0I复核；wrapper/worker未跑。39.40跨框架：旧Dify skip指向已定义count的4F→149绿、LC30绿，source守恒，保三键/状态与原emit点。39.41 RAW-L1其它SUM/Gauge原始值边界仍OPEN，native严格不代其它metric；后续原始坏数不能成0、合法float/显式0不误杀、健康旁支不吞与幂等。
+
+1031 M4时间负控：missing-start/missing-end/bad-end/zero-end/negative-end/reversed六例均须零Fact；修前23项6F已存档。补规范正整数/signed-long边界、等时正控，不允许旧fromUnixNano回填或修复倒序。最后fresh整组实测数以报告为准，不以早前166项替代改后结果。
+
+1031 M4候选入口组件收官：三组真实RED（缺映射/owner 6项3F、原值/维度16项10F、时间23项6F）后，默认fresh广组177/0F/0E/0skip、actual0/sourceStable，独立复核0C/0I。真实parser/SQL/query候选累计/去重、显式0、等时、坏点旁支及协议/目录回归通过；不是backend Full、不是真实SDK到运行平台联合。详《R37原生工具计数平台候选入口验证报告-1031》，早前166只历史。目录WAITING_SOURCE、正式85/2/6/1不改；RAW-L1其它SUM/Gauge原值及协议拒绝计数、动态工具/真正Model、collector/原UI/C04以及总表完整遗留继续OPEN。

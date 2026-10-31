@@ -251,6 +251,21 @@ public class OtlpMetricPayload {
         public String getTimeUnixNano() { return timeUnixNano; }
         public void setTimeUnixNano(String timeUnixNano) { this.timeUnixNano = timeUnixNano; }
 
+        /** Strict native LongCounter only; legacy conversion below deliberately stays unchanged. */
+        public double requireNativeLongCounterValue() {
+            if (asDouble != null || asInt == null) throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_ONEOF_REQUIRED");
+            String text;
+            if (asInt instanceof String string) text = string;
+            else if (asInt instanceof Byte || asInt instanceof Short || asInt instanceof Integer
+                    || asInt instanceof Long || asInt instanceof java.math.BigInteger) text = asInt.toString();
+            else throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_INTEGER_REQUIRED");
+            if (!text.matches("0|[1-9][0-9]{0,15}")) throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_INTEGER_REQUIRED");
+            java.math.BigInteger value = new java.math.BigInteger(text);
+            if (value.compareTo(java.math.BigInteger.valueOf(9_007_199_254_740_991L)) > 0)
+                throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_RANGE_INVALID");
+            return value.longValueExact();
+        }
+
         public double getValueAsDouble() {
             if (asDouble != null) return asDouble;
             if (asInt instanceof Number n) return n.doubleValue();
@@ -315,6 +330,7 @@ public class OtlpMetricPayload {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Value {
         private String stringValue;
+        @JsonIgnore private boolean stringValueWasText;
         private Long intValue;
         private Double doubleValue;
         private Boolean boolValue;
@@ -395,7 +411,20 @@ public class OtlpMetricPayload {
             return factory.nullNode();
         }
 
-        public void setStringValue(String stringValue) { this.stringValue = stringValue; }
+        /** Preserve the public Java setter while tracking raw JSON type for strict native identities. */
+        public void setStringValue(String stringValue) { this.stringValue = stringValue; this.stringValueWasText = stringValue != null; }
+        @com.fasterxml.jackson.annotation.JsonSetter("stringValue")
+        public void readStringValue(Object raw) {
+            if (raw != null && !(raw instanceof String || raw instanceof Number || raw instanceof Boolean))
+                throw new IllegalArgumentException("INVALID_OTLP_STRING_VALUE");
+            this.stringValueWasText = raw instanceof String;
+            this.stringValue = raw == null ? null : String.valueOf(raw);
+        }
+        @JsonIgnore
+        public boolean hasExactStringValue() {
+            return stringValueWasText && stringValue != null && intValue == null && doubleValue == null && boolValue == null
+                    && bytesValue == null && structuredValue == null && !unsupportedIdentity;
+        }
         public Long getIntValue() { return intValue; }
         public void setIntValue(Long intValue) { this.intValue = intValue; }
         public Double getDoubleValue() { return doubleValue; }
