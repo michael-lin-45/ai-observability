@@ -128,11 +128,13 @@ def business_operation(projection,decision):
 
 
 class Node:
-    def __init__(self,root,role,stage,port,leaf_port,redis_port,argfile,module,java,force_in_memory=False,money_enabled=False,money_http=False,money_crash=None,model_failure=False,core_failure=False,model_scenario=None,origin_observation=False,recovery_inspection=False,root_crash=None,resume_recovery=False,root_admission_barrier=False,root_money_read_port=None):
+    def __init__(self,root,role,stage,port,leaf_port,redis_port,argfile,module,java,force_in_memory=False,money_enabled=False,money_http=False,money_crash=None,model_failure=False,core_failure=False,model_scenario=None,origin_observation=False,recovery_inspection=False,root_crash=None,resume_recovery=False,root_admission_barrier=False,root_money_read_port=None,money_write_port=None):
         check(root_crash in (None,"before-append","after-append","after-rearm"),"unknown Root fault point")
         check(not (root_crash or resume_recovery or root_admission_barrier) or role=="root","Root fault controls on leaf")
         check(root_money_read_port is None or role=='root' and recovery_inspection
               and type(root_money_read_port) is int and 0<root_money_read_port<65536,'owned Root money read route')
+        check(money_write_port is None or role=='leaf' and money_enabled
+              and type(money_write_port) is int and 0<money_write_port<65536,'owned leaf money write route')
         self.root,self.role,self.stage=root,role,stage
         self.ready=root/f"{role}-{stage}-ready.json"
         workspace=root/role
@@ -141,6 +143,7 @@ class Node:
             workspace=str(workspace),checkpoint=str(workspace/'core.db'),outbox=str(workspace/'outbox.db'),
             ready=str(self.ready),identities=str(root/'identities.json'),counter=str(root/'body.jsonl'))
         if root_money_read_port is not None:settings['rootMoneyReadPort']=root_money_read_port
+        if money_write_port is not None:settings['moneyWritePort']=money_write_port
         config=root/f"{role}-{stage}-config.json"
         config.write_text(json.dumps(settings),encoding="utf-8")
         self.log=(root/f"{role}-{stage}.log").open("wb")

@@ -1257,3 +1257,12 @@ RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source
 一次review0C/1I/1M，非原EVAL伪OTHER的9方法9失败断言含subTest→一次精确握手/原脚本修正后9绿，再四HTTP。chrono顺序复用负控Minor延期，当前四原始时间线父独立按序核。初始代理idle自断/未命中，TCP测试清理事故，Gson包裹格式/PID复用/主库单SHA父核验假设均保留失败与纠偏，不冒产品RED。无生产/install/原生候选/旧pending动作。
 
 仅只读即时断连子门CLOSED；WRITE提交歧义/全库故障/网络晚callback及C04统一候选、原UI/Tool/Trace/Replay仍OPEN。BODY健康/全身份/RETURN/THREW、MF/RESP/EVT10 SDK源、RUN005真实GenAI/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及M10–M14延期Minor全保留。AGT020 WAITING_SOURCE、受限B/计数ID批准有效，时长另审。下一按报告完整队列推进，不以本门重签SCT06。
+
+
+### 1101 M15 SP资金CONSUME真实写断连子门收官
+
+详《R37SP资金CONSUME写断连验证报告-1101》、79§11.30.62/测试39.62。owned叶SDK query/stream两窗四案加健康对照5/5，driver实际0/80.378s；before未转发/PREPARED/body0，after原EVAL真实ACK1后丢reply/CONSUMED/body0，健康原body1/原receipt。八字段/owner/TTL-1守恒，终态Task双协议精确-32004/零新事实；实际Core pending=false不称Core持有claim，不把许可消费当业务执行。
+
+同Java源A1默认fresh336零失败零skip、actual0，84输入/5202私仓守恒；父独立13class字节相等、三A1/六Runtime来源、五SQLite bundle及五AOF冷副本实读通过。17原进程退出：driver/javac自然0，其余15受控1。首五案健康夹具漏身份BODY_ORACLE_READ整批1，补同Task身份另名全0，失败件保留；一次review0C/0I/1M，通用healthy时序负控延期，当前实际动作父核PREPARE→CONSUME。
+
+仅CONSUME两窗CLOSED，无生产修改/install/原生换窗。SP全库/晚callback/崩溃窗/双owner/C04、BODY余门/MF/RESP/EVT10 SDK源、RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01原JSON和M10–M15 Minor保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，受限B/计数ID批准持续，时长另审。
