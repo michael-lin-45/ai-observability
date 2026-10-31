@@ -1007,3 +1007,16 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 本批同时修复SDK query延迟committed丢原actor、结算回调越界resume、派发末端UNKNOWN、独立复审队列撤销降级；源码绑定与关键RED逐一存证。夹具分轨模型计数、legacy虚构COMPLETE帧、字符串JSON CAS比较及SQLite连接未关闭均明确归为夹具问题，不冒充生产RED。共享仓5202件SHA一致，未切原生候选。
 
 下一顺序不缩减：三个崩溃窗→双owner/旧callback及UNKNOWN待裁决→C04统一fresh/角色/原UI/精确Tool/Trace/Replay。SP/SCT06仍OPEN/FAIL，正式94仍85/2/6/1。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F按总表独立继续。
+
+
+### 39.29 SP进程崩溃目标
+
+- CF01：公开boundary装饰器单元验证正常无改写、只FAILED触发、before-append顺序、after-append真实receipt、restore/retry委托与异常不伪造回执。
+- CF02：真实Root在11.30.29三个明确写点退出91/92/93，前置Core/Root/Outbox状态与OS退出同时成立；故障未命中一律失败。
+- CF03：同data重启，无新业务输入时仅恢复原FAILED结算和重臂，body0/原叶WAITING/原许可PREPARED，原签名Origin和Core等待不变；after-append不双计。
+- CF04：原sid新明确确认仍走原叶/原资金身份，body1/CONSUMED，原事实原文SHA守恒，当前输入独立结算、原Root影子清理。
+- CF05：故障条件默认关、故障Root/恢复Root工件绑定、观察器健康与真实退出、独立资源清理，完整A1及普通HTTP对照不拼旧绿。
+
+#### 39.29-1 三窗执行记录（1031）
+
+CRASH01/02/03均实跑通过，真实Root halt91/92/93且owned_stop=false；原会话Outbox分别从1/2/2恢复至2/2/2，再经新明确确认到3条，原事件UTF8 SHA守恒。SDK旧FAILED Task不重开，legacy无Root SDK Task。恢复扫描非金融探针与原sid业务分账；许可原文PREPARED和健康body0先验，新确认才body1/CONSUMED。RootCrashBoundaryTest5、Python判据4、A1完整fresh271零skip；详三崩溃窗专项报告及原始退出/输入绑定。三窗完成不签SCT06，双owner/旧callback/C04继续OPEN。

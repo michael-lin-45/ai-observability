@@ -1078,3 +1078,7 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 本批同时修复SDK query延迟committed丢原actor、结算回调越界resume、派发末端UNKNOWN、独立复审队列撤销降级；源码绑定与关键RED逐一存证。夹具分轨模型计数、legacy虚构COMPLETE帧、字符串JSON CAS比较及SQLite连接未关闭均明确归为夹具问题，不冒充生产RED。共享仓5202件SHA一致，未切原生候选。
 
 下一顺序不缩减：三个崩溃窗→双owner/旧callback及UNKNOWN待裁决→C04统一fresh/角色/原UI/精确Tool/Trace/Replay。SP/SCT06仍OPEN/FAIL，正式94仍85/2/6/1。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F按总表独立继续。
+
+### 1031 SP三崩溃窗断点
+
+原等待新输入桥接后，三个真实Root故障窗已按79§11.30.29完成：halt91/92/93、同eventId恢复不重复、恢复前健康body0/PREPARED、新明确确认后原操作body1/CONSUMED；完整fresh A1271零skip。证据见三崩溃窗专项报告。下一顺序：双owner/旧callback/代次与UNKNOWN联合门→C04统一fresh/角色锁/原生Tool/Trace/Replay/UI。其它A/BODY/MF/RESP/E/Meter/目录/拒办/卡片/双栈/升级/F全量遗留不删，正式85/2/6/1保持。
