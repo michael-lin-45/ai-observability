@@ -1237,3 +1237,12 @@ readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补s
 一次review0C/3I/3M，三I先17测15F，协议/错序/原文前缀门一次修后20目标绿，再完整fresh。父strict解析HTTP/SSE、10类origin/Jar/class、原Root三class/current R target、三SQLite十列/原文SHA且只读DB SHA不变；六自然0子进程退出、六监听关闭。三案辅助controller各[1,1]，M11直接stream[1,0]独立，不宣称同根因或已修。三Minor延期：复用origin固定集合、旧generic类型/port0负控、失败记录/顺序cleanup；当前实值已独立核但不冒可复用门修复。
 
 本门仅CTRL02/03固定默认Model正常Root及观测append故障子门CLOSED；CTRL04原故障Tool/原UI、RUN005真实GenAI SDK owner/原指标浏览器/ACTIVE与同候选仍OPEN。SP晚callback/真实资金故障/C04、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及M10/M11延期Minor完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不变；受限B和计数受控ID批准持续有效，时长另审。无生产改动/install/原生换窗或旧pending操作；完整后续用例与限制见专项报告，不按历史“全闭”执行。
+
+
+### 1101 M13 BODY观察失败隔离子门收官
+
+详《R37BODY观察失败隔离修复报告-1101》、79§11.30.60/测试39.60。真实Logback主/后备warn及production misanchor错误可替换原结果/Throwable，RED6测5F实际1；仅A1 NativeBodyObservation保护观察Throwable/安全warn，原函数及inputs.get保持catch外。目标8全绿，最终完整fresh336/0F/0E/0skip、actual0、84受控输入/5202私仓SHA守恒。相对原81源码只改该生产类，68主输出变化仅其所属class；无install/原生换窗。
+
+一次review0C/0I/1M：两Error返回腿只断status未逐字段对完整map，Minor延期；原组合健康/RuntimeException完整返回不冒全部Error字段覆盖。父原JUnit/当前SHA、三Root真实HTTP/SSE/原SQLite十列与原文/故障前缀/时序/10来源核验，六自然0子进程退出及六监听关闭。PENDING仅本地durable。BODY健康/全身份/RETURN/THREW/ThreadLocal异常链与原生门仍OPEN，不签SCT06。
+
+RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source，不改truth owner/ACTIVE。M11辅助信号及CTRL04/原UI、RUN005/指标UI、SP网络晚callback/资金故障/C04、BODY余门/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及各批延期Minor完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE；受限B/计数ID批准持续有效，时长另审。下一按本报告完整队列施工，不把本隔离修复代整BODY或全部收官。
