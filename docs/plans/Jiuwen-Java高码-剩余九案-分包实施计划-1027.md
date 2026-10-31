@@ -1188,3 +1188,12 @@ readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补s
 一次readonly review2I经13测6F复现，修严格整数/固定九类/真实Jar class SHA、预检到收尾保首错和进程记录、各guard独立读；再补cwd隔离1F→每案owned目录。最终Python17零skip及原bank common+六模块clean41/0/0/0实际0；三JVM和fresh javac四进程自然0，外层捕获driver实际0/PID11252，真实超时控制PID25172受控1另列。三工具源/69S源/七模块全classes/5202私仓/178Jar守恒，父独立当前文件/逐类origin/退出再核。Mock PID123仅故障单测，不计真实进程。无install/package/原生换窗/共享服务/资金输入。
 
 本动态路由callable组件CLOSED，不代表全部动态工具HTTP/native。下一真实Model/RUN005调用边界、指标原浏览器/UI/ACTIVE及同候选对账；工具时长仍未批准。SP网络迟到回调/真实资金故障及C04、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01原JSON审计缺口继续独立；正式85/2/6/1与AGT020 WAITING_SOURCE不变。
+
+
+### 1031 M8固定默认Model真实调用观察组件收官
+
+详《R37真实Model调用观察边界验证报告-1031》、79§11.30.55/测试39.55。实际原Core OpenAI客户端+原bank factory/Spring binding→独占HTTP同步与SSE；初始2测1F（实际HTTP1但hist0）后新增默认关闭观察器，原Handler/DeepAgent/lazy/profile/global providers不改，原返回/异常和stream EOF/error/close一次收尾。旧tool rail的LLM计时false，RUN005 truth owner及秒转毫秒不变，仅bank观察路，无工具时长或ACTIVE发布。
+
+一次review 0C/1I/1M，真实FastIntentBridge两例RED：provider1却hist2、synthetic provider0却hist1；一次收窄绑定至精确默认Model.class，未知子类/bridge不包不拆，现有内层观测保留。23目标全绿，最终A1 clean310/0/0/0实际0；当前81受控输入/完整5202私仓SHA守恒，实际JUnit160Jar逐件匹配，父独立当前源码/CP/Core class读回通过。初期toString/null-model断言错误均归夹具；复核前308不借作末版结果。Maven尾空CP项按真实module cwd声明，不静默忽略。
+
+本固定默认组件CLOSED，没有install或原生换窗。Minor延期为完整DeepAgent.stream/网关/UI；实际trace/SDK出口/原collector/platform排除真值及RUN005同源对账、根意图bridge/动态模型与任意外部并发setLlm仍独立，不承诺通用动态替换安全。下一M9观察出口与平台真值隔离，再原UI/ACTIVE及SP/C04等完整门。正式94=85/2/6/1和AGT020 WAITING_SOURCE不动；BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留，受限B和计数/受控ID批准持续有效。
