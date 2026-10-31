@@ -13,7 +13,7 @@ class LeafNetworkGate:
  def __init__(self,truth_port,evidence):
   require(type(truth_port) is int and 0<truth_port<65536,'LEAF_GATE_PORT')
   self.evidence=evidence;self.lock=threading.Lock();self.events=[];self.errors=[];self.handlers=set()
-  self.armed=False;self.claimed=False;self.released=False;self.closed=False;self.closing=False
+  self.drop_after_response=False;self.armed=False;self.claimed=False;self.released=False;self.closed=False;self.closing=False
   self.arrived=threading.Event();self.go=threading.Event();owner=self
   class Handler(BaseHTTPRequestHandler):
    def do_GET(self):self.relay()
@@ -26,7 +26,13 @@ class LeafNetworkGate:
     try:
      size=int(self.headers.get('Content-Length','0'));require(0<=size<=1048576,'LEAF_GATE_LENGTH')
      body=self.rfile.read(size);require(len(body)==size,'LEAF_GATE_TRUNCATED')
-     event=dict(method=self.command,path=self.path,requestSha256=hashlib.sha256(body).hexdigest(),requestBytes=len(body),blocked=False,forwarded=False,released=False,responseSha256=None,status=None)
+     event=dict(method=self.command,path=self.path,requestSha256=hashlib.sha256(body).hexdigest(),requestBytes=len(body),blocked=False,forwarded=False,released=False,responseSha256=None,status=None,responseDropped=False,clientReply=False)
+     try:
+      rpc=json.loads(body);params=rpc.get('params',{});message=params.get('message',{})
+      if rpc.get('jsonrpc')=='2.0' and isinstance(message,dict):
+       event['rpcIdentity']=dict(method=rpc.get('method'),contextId=message.get('contextId'),taskId=message.get('taskId'),
+          metadataSha256=hashlib.sha256(json.dumps(params.get('metadata'),sort_keys=True,separators=(',',':')).encode()).hexdigest())
+     except (ValueError,AttributeError,TypeError):pass
      with owner.lock:
       require(not owner.closing,'LEAF_GATE_CLOSING')
       blocked=owner.armed and not owner.claimed and self.command=='POST'
@@ -45,10 +51,17 @@ class LeafNetworkGate:
      with owner.lock:event['forwarded']=True
      connection.request(self.command,self.path,body,headers);response=connection.getresponse();raw=response.read()
      with owner.lock:event.update(status=response.status,responseSha256=hashlib.sha256(raw).hexdigest())
+     if blocked and owner.drop_after_response:
+      owner.evidence.with_name(owner.evidence.stem+'-blocked-request.bin').write_bytes(body)
+      owner.evidence.with_name(owner.evidence.stem+'-backend-response.bin').write_bytes(raw)
+      with owner.lock:event['responseDropped']=True
+      self.close_connection=True
+      return
      self.send_response(response.status)
      for k,v in response.getheaders():
       if k.lower() not in ['content-length','connection','transfer-encoding']:self.send_header(k,v)
      self.send_header('Content-Length',str(len(raw)));self.send_header('Connection','close');self.end_headers();self.wfile.write(raw)
+     with owner.lock:event['clientReply']=True
     except BaseException as error:
      with owner.lock:
       if not owner.closing:owner.errors.append(type(error).__name__)
@@ -61,9 +74,10 @@ class LeafNetworkGate:
    block_on_close=False
   self.server=Server(('127.0.0.1',0),Handler);self.port=self.server.server_port
   self.thread=threading.Thread(target=self.server.serve_forever,name='owned-leaf-network-gate');self.thread.start()
- def arm(self):
+ def arm(self,drop_after_response=False):
+  require(type(drop_after_response) is bool,'LEAF_GATE_DROP_MODE')
   with self.lock:
-   require(not self.armed and not self.closing,'LEAF_GATE_ARM_ONCE');self.armed=True
+   require(not self.armed and not self.closing,'LEAF_GATE_ARM_ONCE');self.armed=True;self.drop_after_response=drop_after_response
  def release(self):
   with self.lock:
    require(self.claimed and not self.released and not self.closing,'LEAF_GATE_RELEASE_ONCE');self.released=True;self.go.set()

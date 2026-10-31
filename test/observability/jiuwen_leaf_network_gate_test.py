@@ -1,5 +1,6 @@
 import concurrent.futures
 import http.client
+import hashlib
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import tempfile
@@ -39,6 +40,33 @@ class GateTest(unittest.TestCase):
        with self.assertRaises(ContractFailure):gate.release()
      gate.close();snap=gate.snapshot();self.assertTrue(snap['closed']);self.assertEqual(snap['remainingHandlers'],0);self.assertFalse(snap['errors'])
      self.assertEqual(sum(e['blocked'] for e in snap['events']),1)
+    finally:gate.close()
+  finally:backend.shutdown();backend.server_close();thread.join(3);self.assertFalse(thread.is_alive())
+ def test_actual_backend_reply_is_seen_but_never_replied_to_client(self):
+  seen=[]
+  class Peer(BaseHTTPRequestHandler):
+   def do_POST(self):
+    raw=self.rfile.read(int(self.headers['Content-Length']));seen.append(raw);reply=b'actual-backend-committed'
+    self.send_response(200);self.send_header('Content-Length',str(len(reply)));self.end_headers();self.wfile.write(reply)
+   def log_message(self,*args):pass
+  backend=ThreadingHTTPServer(('127.0.0.1',0),Peer);thread=threading.Thread(target=backend.serve_forever);thread.start()
+  try:
+   with tempfile.TemporaryDirectory() as td:
+    gate=LeafNetworkGate(backend.server_port,Path(td)/'gate.json')
+    def post():
+     c=http.client.HTTPConnection('127.0.0.1',gate.port,timeout=5)
+     try:c.request('POST','/a2a',b'original-confirm');return c.getresponse().read()
+     finally:c.close()
+    try:
+     gate.arm(drop_after_response=True)
+     with concurrent.futures.ThreadPoolExecutor() as pool:
+      future=pool.submit(post);self.assertTrue(gate.arrived.wait(3));self.assertEqual(seen,[]);gate.release()
+      with self.assertRaises(http.client.RemoteDisconnected):future.result()
+     gate.close();event=gate.snapshot()['events'][0]
+     self.assertEqual(seen,[b'original-confirm']);self.assertTrue(event['forwarded']);self.assertTrue(event['responseDropped']);self.assertFalse(event['clientReply'])
+     self.assertEqual(event['responseSha256'],hashlib.sha256(b'actual-backend-committed').hexdigest())
+     self.assertEqual((Path(td)/'gate-backend-response.bin').read_bytes(),b'actual-backend-committed')
+     self.assertEqual((Path(td)/'gate-blocked-request.bin').read_bytes(),b'original-confirm')
     finally:gate.close()
   finally:backend.shutdown();backend.server_close();thread.join(3);self.assertFalse(thread.is_alive())
  def test_exact_wire_waits_until_operator_release(self):self.exercise()

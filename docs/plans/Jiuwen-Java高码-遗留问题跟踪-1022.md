@@ -1123,3 +1123,10 @@ Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍0
 详79§11.30.67/测试39.67及《R37旧等待回调跨代次网络验证报告-1101》。真实原叶SIGNED INPUT_REQUIRED Task经公开callback HTTP：四案初WAITING均200正控，REARMED/新delegation RPC暂停未转发/最终完成后三次旧callback各404，三处完整durable原文前后相同；新delegationId确变、未转发屏障释放后同请求SHA真实backend200，原body1/唯一许可CONSUMED/原DEMOreceipt，三事实前缀不变。四HTTPactual0/134.357s，Python29绿，228输入/5202私仓守恒，父冷副本/13类/19原进程退出通过。
 
 无Java生产变更，Runtime仍09bd8c0d并等原full1175含6skip；A1 Java85等M17fresh340，不拼新全量。一次review0C/0I/1M：M20-M01驱动屏障时序变异负控延期，父已强核本次四案真实完整关系；M19-M01仍挂账。不install/候选更新，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。仅旧等待通知三阶段网络门CLOSED，不代旧COMPLETED/HELD窗、双owner/事务内全库/C04；BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor全保留。
+
+
+### 1101 M21 原叶完成响应丢失/Root待裁决子门收官
+
+详79§11.30.68/测试39.68及《R37原叶完成响应丢失与Root待裁决验证报告-1101》。完整真实叶HTTP200/SDK COMPLETED收到后才断Root响应，原body1/唯一CONSUMED，RootFAILED/REMOTE_UNAVAILABLE及原Corehold/ADJUDICATION/原claim+continuation EXECUTED_SETTLEMENT_PENDING/FAILED receipt保留，不能假重臂。真实完成Task签名正控+坏MAC/外Task/外binding负控及原public callback404不改durable；再次明确输入FAILED/UNCERTAIN（同步legacy仅通用500）不重执行/不重授。默认transport实际共4次同原Task/sid/签名metadata请求，后3被终态拒绝，不称零RPC重试。
+
+四HTTPactual0/151.559s，Python30绿，230输入/5202私仓守恒；父八出箱冷bundle/八Core冷副本/四AOF/14独立class/八签名probe/27原进程退出通过。一次review0C/0I/1M：M21-M01驱动原JSON前缀变异用例延期，父已逐项强核本次实际SHA，M19/M20 Minor保持。无Java生产/install/换候选，Runtime仍09bd8c0d与原full1175含6skip同源，A1Java85等M17clean340，不冒新fresh。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动；HELD窗/最新组合崩溃双owner/全库事务/C04及BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保留。
