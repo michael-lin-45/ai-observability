@@ -1572,3 +1572,19 @@ M21 probe实际定案：Root当前SDK FAILED/REMOTE_UNAVAILABLE（同步legacy�
 详79§11.30.68/测试39.68及《R37原叶完成响应丢失与Root待裁决验证报告-1101》。完整真实叶HTTP200/SDK COMPLETED收到后才断Root响应，原body1/唯一CONSUMED，RootFAILED/REMOTE_UNAVAILABLE及原Corehold/ADJUDICATION/原claim+continuation EXECUTED_SETTLEMENT_PENDING/FAILED receipt保留，不能假重臂。真实完成Task签名正控+坏MAC/外Task/外binding负控及原public callback404不改durable；再次明确输入FAILED/UNCERTAIN（同步legacy仅通用500）不重执行/不重授。默认transport实际共4次同原Task/sid/签名metadata请求，后3被终态拒绝，不称零RPC重试。
 
 四HTTPactual0/151.559s，Python30绿，230输入/5202私仓守恒；父八出箱冷bundle/八Core冷副本/四AOF/14独立class/八签名probe/27原进程退出通过。一次review0C/0I/1M：M21-M01驱动原JSON前缀变异用例延期，父已逐项强核本次实际SHA，M19/M20 Minor保持。无Java生产/install/换候选，Runtime仍09bd8c0d与原full1175含6skip同源，A1Java85等M17clean340，不冒新fresh。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动；HELD窗/最新组合崩溃双owner/全库事务/C04及BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保留。
+
+
+### 39.69 M22 M19–M21可复跑验收器Minor补强（已证）
+
+独立后续条目处理已挂M19-M01/M20-M01/M21-M01，不回到原单次review修复pass、不扩签旧HTTP。新增共享strict oracle：M19 hold/audit continuation的executionId/owner/batchId/continuationId/attempt以及originDigest/waitDigest同源；M20 callback时恰一POST未forward/未release/无response，最终同requestSHA才release/forward/backend200；M21 Root旧event_json完整UTF8 SHA前缀、行内event_id/session/sequence与原SQLite行一致。三门均以已入库实际四案为正控，逐字段变异、空/缺数据、错owner/错session及重新格式化相同JSON必须失败，不能只比较对象。
+
+只读重验M19/M20/M21冻结的12case：先核原INDEX全量SHA，再完整冷复制目标SQLite DB/WAL/SHM到专用临时目录，只副本query_only；原文件集合和SHA读后不变，源/private仓库守恒。提供同一public Python函数供三个driver主入口在run_case完成并关闭资源后调用；验证失败应使整体actual失败。新增hook只过同一oracle的原件/变异，不声称新源已重跑12HTTP，下一C04统一实际回归还须用新driver。无Java/build/install/既有服务操作，正式85/2/6/1不变。先RED/负控再最小实现，明确只验收器子门，不借补Minor把SP/C04/SCT06转签。
+
+
+### 1101 M22 M19–M21验收器Minor收官
+
+详79§11.30.69/测试39.69及《R37恢复链验收器补强验证报告-1101》。共享oracle全身份关联、真实屏障先未forward后同SHA释放、Root原event_json SHA前缀已接入三个driver后置入口；M19-M01/M20-M01/M21-M01在该层CLOSED。35测试actual0，原三INDEX337件及INDEX自身committed blob不变，12冻结case CLI全0、3确切变异CLI各1，最终bound actual0/8.488s、232输入/5202私仓守恒。只回验，不称新HTTP或C04/原生已跑。
+
+首次SQLite with不close真实文件锁5测1E→closing修→5绿；负控writer早关使WAL缺失先拒，改本案idle committed writer至CLI后关，精确RAW_PREFIX才计过。一次review0C/0I/1M：新M22-M01摘要sequence bool/int字典等价负控延期，真实行/event已strict int且原件正确。自动审批拒绝两个失败冷副本临时目录清理，已保留不绕行；无原库影响。
+
+无Java/build/install/既有服务操作，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。SP HELD回调/最新双owner崩溃影响/事务内全库/C04，BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/M10–13/M22Minor完整保留。

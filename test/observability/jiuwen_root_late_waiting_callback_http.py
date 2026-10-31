@@ -1,6 +1,7 @@
 """Two actual money READ resets, real Core hold and durable FAILED receipt, then a fresh explicit input."""
 import concurrent.futures
 import http.client
+from jiuwen_root_recovery_oracle import validate_case_on_disk
 import argparse
 import hashlib
 import json
@@ -205,7 +206,9 @@ def main():
     java_args=args.evidence/'java.args';argfile(java_args,['-cp',os.pathsep.join(map(str,[compiled,*cp]))]);baseline=dependency_snapshot([*inputs,compiled,file,java_args])
     report={'complete':False,'cases':{},'scope':'Real public old signed waiting callback across REARMED/new delegation/completed; not stock sender or completed callback; no native/C04'};code=1
     try:
-        for name in ['query','stream','legacy-query','legacy-stream'] if args.case=='all' else [args.case]:report['cases'][name]=run_case(args,name,java_args)
+        for name in ['query','stream','legacy-query','legacy-stream'] if args.case=='all' else [args.case]:
+            report['cases'][name]=run_case(args,name,java_args)
+            report.setdefault('postRunOracle',{})[name]=validate_case_on_disk(args.evidence/name,'m20')
         require(dependency_snapshot(inputs)==before and dependency_snapshot([*inputs,compiled,file,java_args])==baseline,'REFUSAL_INPUT_DRIFT');report.update(complete=True,sourceStable=True);code=0
     finally:
         report.update(actualExit=code,inputSha256=baseline);(args.evidence/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')

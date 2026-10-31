@@ -1312,3 +1312,12 @@ Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍0
 详79§11.30.68/测试39.68及《R37原叶完成响应丢失与Root待裁决验证报告-1101》。完整真实叶HTTP200/SDK COMPLETED收到后才断Root响应，原body1/唯一CONSUMED，RootFAILED/REMOTE_UNAVAILABLE及原Corehold/ADJUDICATION/原claim+continuation EXECUTED_SETTLEMENT_PENDING/FAILED receipt保留，不能假重臂。真实完成Task签名正控+坏MAC/外Task/外binding负控及原public callback404不改durable；再次明确输入FAILED/UNCERTAIN（同步legacy仅通用500）不重执行/不重授。默认transport实际共4次同原Task/sid/签名metadata请求，后3被终态拒绝，不称零RPC重试。
 
 四HTTPactual0/151.559s，Python30绿，230输入/5202私仓守恒；父八出箱冷bundle/八Core冷副本/四AOF/14独立class/八签名probe/27原进程退出通过。一次review0C/0I/1M：M21-M01驱动原JSON前缀变异用例延期，父已逐项强核本次实际SHA，M19/M20 Minor保持。无Java生产/install/换候选，Runtime仍09bd8c0d与原full1175含6skip同源，A1Java85等M17clean340，不冒新fresh。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动；HELD窗/最新组合崩溃双owner/全库事务/C04及BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保留。
+
+
+### 1101 M22 M19–M21验收器Minor收官
+
+详79§11.30.69/测试39.69及《R37恢复链验收器补强验证报告-1101》。共享oracle全身份关联、真实屏障先未forward后同SHA释放、Root原event_json SHA前缀已接入三个driver后置入口；M19-M01/M20-M01/M21-M01在该层CLOSED。35测试actual0，原三INDEX337件及INDEX自身committed blob不变，12冻结case CLI全0、3确切变异CLI各1，最终bound actual0/8.488s、232输入/5202私仓守恒。只回验，不称新HTTP或C04/原生已跑。
+
+首次SQLite with不close真实文件锁5测1E→closing修→5绿；负控writer早关使WAL缺失先拒，改本案idle committed writer至CLI后关，精确RAW_PREFIX才计过。一次review0C/0I/1M：新M22-M01摘要sequence bool/int字典等价负控延期，真实行/event已strict int且原件正确。自动审批拒绝两个失败冷副本临时目录清理，已保留不绕行；无原库影响。
+
+无Java/build/install/既有服务操作，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。SP HELD回调/最新双owner崩溃影响/事务内全库/C04，BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/M10–13/M22Minor完整保留。
