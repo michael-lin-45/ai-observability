@@ -173,8 +173,8 @@ class ContractTest(unittest.TestCase):
 
     # ── 耗时产出通道（设计 58 §A1；核查报告 §5-C）────────────────────────
     # 上游 langchain-core 1.6.4 **不传** `duration_seconds`（全包命中 0 次），
-    # 因此 `record_duration_seconds` 此前只有测试在调，真机上 RUN-005/AGT-020
-    # 永远没有产出点。以下四条把「通道真的接上了」钉死。
+    # 因此此前模型/工具耗时只在显式传值时产点。以下锁定源端计时通道；
+    # 工具耗时无已批准目录映射，不能借用A1工具终态计数AGT-020。
 
     def test_met16_chat_model_start_to_end_yields_duration(self):
         """`on_chat_model_start` → `on_llm_end` 必须自算出 RUN-005 的产出点。"""
@@ -229,6 +229,29 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(aggregate["attributes"]["gen_ai.tool.name"], "points_lookup")
         self.assertEqual(duration["attributes"]["gen_ai.tool.name"], "points_lookup")
         self.assertGreater(duration["value"], 0)
+
+    def test_tool_instruments_stay_unmapped_while_real_catalog_has_a1_count(self):
+        recorder = Recorder()
+        handler = BankCallbackHandler(recorder)
+        handler.on_tool_start({"name": "owned-tool"}, "query", run_id="unmapped-tool")
+        handler.on_tool_error(ValueError("owned failure"), run_id="unmapped-tool", duration_seconds=0.25)
+        self.assertEqual({point["name"] for point in recorder.points}, {
+            "gen_ai.tool.call.count", "gen_ai.tool.duration", "gen_ai.tool.error.count",
+        })
+        for point in recorder.points:
+            self.assertNotIn("metric_id", point)
+            self.assertNotIn("ai.metric.id", point["attributes"])
+            self.assertNotEqual(point["name"], "bank.jiuwen.tool.execution.count")
+        profile = (REPO / "observability/backend/src/main/resources/semantic-mapping/langchain-v1.yaml").read_text(encoding="utf-8")
+        active = "\n".join(line for line in profile.splitlines() if not line.lstrip().startswith("#"))
+        self.assertNotIn("AGT-020", active)
+        self.assertNotIn("source_name: tool.", active)
+        catalog = (REPO / "src/main/resources/observability/metric-catalog-v1.yaml").read_text(encoding="utf-8")
+        section = catalog.split('  - id: "AGT-020"\n', 1)[1].split("\n  - id:", 1)[0]
+        for field in ('canonical_name: "ai.agent.tool.execution.count"', 'semantic_type: "COUNT"',
+                      'instrument: "COUNTER"', 'unit: "{call}"', 'status: "WAITING_SOURCE"',
+                      'allowed_tags: ["tool_name"]'):
+            self.assertIn(field, section)
 
     def test_neg09_no_start_means_no_duration_point(self):
         """否定面：没有配对的 start，就**不得**产出耗时（不编造、不用 0 顶替）。"""

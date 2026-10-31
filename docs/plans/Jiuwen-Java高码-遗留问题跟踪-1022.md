@@ -906,3 +906,9 @@ owned SDK/reader/HTTP OTLP及两态健康、单调序号/新鲜度、默认off/�
 ### 1031 M3 Transfer原工厂首腿完成
 
 S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Core off/on两独立JVM，等待取消0/确认1、ask等待0回复1；common35/Intent5/Transfer1合41 clean全绿，源码/私仓守恒，独立复核0C/0I。只受控install A1到独占私仓（仅business-result4件），运行窗/共享仓未动。下一其它角色与动态Intent工具源、实际Model源、平台Fact/query/UI/C04；AGT020 WAITING_SOURCE及85/2/6/1保持，完整其它遗留不删减。
+
+### 1031 并行补门整合及下一完整队列
+
+已交付独立条目：S05d529db2其余原local工具M3（12JVM0、bank41 clean0skip）；S e1207f953严格typed维护（复核1F/2F后目标79/Ext756含4外门skip），旧API/CLI/PS全面停用；Dify旧ID误引4F→149绿/LC30绿。三项父复核0C/0I，源/私仓守恒，无install或原生换包。不能说14DEAD已交付、全部role动态source已齐或其它框架授权已批。
+
+后续全量不缩：M4平台source/原值正在末轮；RAW-L1其它SUM/Gauge坏数仍OPEN；动态intent/计划/A2A工具计数、真实Model/RUN005源；collector/backend Fact/MetricQueryPort/原UI、C04统一fresh/角色锁/候选/Tool/Trace/Replay；SP网络晚回调/整库资金不可达；A backup副本+create-only审计wrapper/原worker与有效ACK/14条/双worker崩溃，原两500另挂；BODY健康/全身份/RETURN/THREW/清理；MF实际资金故障；RESP同turn分层；EVT10 SDK源集合；SCT05既有拒办源或独立规则提案/批准；SCT14可信卡片/FE11双栈/CAR11升级回退/F独立整包。时长仍未批，正式94仍85/2/6/1。

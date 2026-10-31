@@ -1,7 +1,7 @@
 """契约测试：``workflow_node_executions`` 工具族投影（73 §130 / 74 §A1.1）。
 
-★ 这些点位映射不到目录 ID（`AGT-020/021/022` 实测不在 96 条目录）⇒ 会落 `UNMAPPED`
-台账。测试锁的是**投影本身的正确性**（计数/耗时/错误的门控纪律），不是"它能不能亮"。
+这些源instrument仍无已批准的Dify工具映射，保持UNMAPPED。AGT-020现为A1专属
+工具终态计数，不能接收此处耗时或自动扩给Dify。测试锁投影与缺数归属。
 """
 
 from __future__ import annotations
@@ -84,8 +84,33 @@ class ToolProjectionTest(unittest.TestCase):
             _row(elapsed_time=0), RESOLVED, name_key="node_id", elapsed_key="elapsed_time"
         )
         self.assertNotIn(CANONICAL_TOOL_DURATION, _names(proj))
-        self.assertEqual(proj.skipped[0]["metric"], "AGT-020")
+        self.assertEqual(set(proj.skipped[0]), {"metric", "status", "reason"})
+        self.assertEqual(proj.skipped[0]["metric"], CANONICAL_TOOL_DURATION)
+        self.assertEqual(proj.skipped[0]["status"], "NOT_IMPLEMENTED")
         self.assertIn("no-signal", proj.skipped[0]["reason"])
+        self.assertIn("no approved metric_id", proj.skipped[0]["reason"])
+
+    def test_nonpositive_or_null_duration_skip_never_names_the_count_id(self):
+        for elapsed in (None, -1):
+            with self.subTest(elapsed=elapsed):
+                proj = tool_points(_row(elapsed_time=elapsed), RESOLVED,
+                                   name_key="node_id", elapsed_key="elapsed_time")
+                self.assertEqual(_names(proj), [CANONICAL_TOOL_COUNT])
+                self.assertEqual(set(proj.skipped[0]), {"metric", "status", "reason"})
+                self.assertEqual(proj.skipped[0]["metric"], CANONICAL_TOOL_DURATION)
+                self.assertEqual(proj.skipped[0]["status"], "NOT_IMPLEMENTED")
+                self.assertIn("no approved metric_id", proj.skipped[0]["reason"])
+
+    def test_tool_source_points_do_not_self_declare_the_a1_count_id(self):
+        proj = tool_points(_row(error="owned-error"), RESOLVED, name_key="node_id",
+                           elapsed_key="elapsed_time", error_key="error")
+        self.assertEqual(set(_names(proj)), {
+            CANONICAL_TOOL_COUNT, CANONICAL_TOOL_DURATION, CANONICAL_TOOL_ERROR,
+        })
+        for point in proj.points:
+            self.assertNotIn("metric_id", point.as_dict())
+            self.assertNotIn("ai.metric.id", point.attributes)
+            self.assertNotEqual(point.name, "bank.jiuwen.tool.execution.count")
 
     def test_absent_duration_column_is_skipped_loudly_not_faked(self):
         proj = tool_points(_row(), RESOLVED, name_key="node_id")

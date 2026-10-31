@@ -1072,3 +1072,13 @@ M3-T01：原工厂+新开关on在真实Core等待/取消后计数0、确认后1�
 1031 M3 Transfer源集合补门：本角色原工具包含execute_transfer与ask_user，二者均须受同business/native开关装饰。原工厂转账确认计数1实测RED为0；修后ask_user回复原函数计数又RED为0，按相同边界补齐，不把待输入rail当body。独立子JVM原ask等待0、回复1，未开启native均0；这是原工厂+直接Core工具生命周期，不冒真实HTTP或持久resume。
 
 1031 M3 Transfer首腿完成：S bc0e9aa2d，原factory两次RED（transfer及ask回复应1实际0）后接线；独立off/on JVM真实退出0，等待/取消0、确认transfer1、ask等待0/回复1，原实例/lazy保持。common35/Intent5/Transfer1共41 clean零失败零skip、source/私仓守恒，独立复核0C/0I。其它四角色仅编译不冒测试；直接Core生命周期不代HTTP/持久恢复/全部角色/native。详Transfer原组合根专项报告，AGT020及94不变。
+
+### 39.38 M4平台候选source目标
+
+M4-01：精确A1名称映射AGT020和canonical，Core/Dify/LangChain工具名不挪用，生产catalog继续WAITING_SOURCE。M4-02：候选内存catalog单项AVAILABLE，经真实parser/SQL/query累计1→1→2，重复同点不双计，单tool_name标签。M4-03：正确canonical/ID但错scope/producer/系统/profile、额外维度或缺tool_name、Gauge/非单调/单位时长/负数分数均不落Fact。M4-04：原生产catalog不变仍缺源；已有LLM/Skill/其它源测试回归。默认fresh时间戳，source/catalog/workbook SHA前后冻结，不与其它S/Ext worker修改混淆。
+
+1031 M4复核补门：原SumDataPoint.getValueAsDouble会将缺失/坏asInt变0、分数字符串舍入；原维度扁平化丢空AnyValue/把bool变字符串。新16项中10F真实RED。仅AGT020/native家族入口改读实际A1 LongCounter的唯一asInt：整数number或规范整数字符串、非负及安全范围；asDouble/双成员/浮点asInt/缺失/坏值拒绝，旧其它指标转换不变。原始point必须恰一tool_name且原AnyValue确实stringValue，不能通过空值隐去额外key或布尔强转；合法显式0与健康旁支另作正控。源目录仍WAITING_SOURCE。
+
+### 39.39..41 并行独立条目回写
+
+39.37其余角色：12真实子JVM0、fixture/src/classes/deps守恒，原local工具按门计数；bank41 clean零失败零skip，动态工具/HTTP另门。39.39 A组件：旧危险入口2F，复核SQL泄漏1F/第三表2F，修后目标79与Ext scoped clean756/0/0/4；维护71无skip、目标同源，0C/0I复核；wrapper/worker未跑。39.40跨框架：旧Dify skip指向已定义count的4F→149绿、LC30绿，source守恒，保三键/状态与原emit点。39.41 RAW-L1其它SUM/Gauge原始值边界仍OPEN，native严格不代其它metric；后续原始坏数不能成0、合法float/显式0不误杀、健康旁支不吞与幂等。

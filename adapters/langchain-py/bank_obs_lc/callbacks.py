@@ -14,12 +14,13 @@ from .metrics import Recorder
 
 # ── 耗时通道（设计 58 §A1）────────────────────────────────────────────────────
 # 设计 58 §A1 指定 `gen_ai.client.operation.duration`（→ RUN-005）由
-# `on_chat_model_start` → `on_llm_end` 计时；`gen_ai.tool.duration`（→ AGT-020）
-# 由 `on_tool_start` → `on_tool_end` 计时。
+# `on_chat_model_start` → `on_llm_end` 计时；gen_ai.tool.duration源instrument
+# 由on_tool_start → on_tool_end计时，工具源保持UNMAPPED、无已批准目录ID。
+# 历史“工具耗时→AGT-020”已作废：AGT-020现为A1专属工具终态计数，不能由此自动扩源。
 #
 # 上游回调**不传** `duration_seconds`：langchain-core 1.6.4 全包命中 0 次
 # （见 `docs/reviews/observability/LangChain侧0值哨兵同类核查-1005.md` §3②）。
-# 因此耗时必须由本类用单调时钟自算，否则 RUN-005/AGT-020 永远没有产出点。
+# 因此模型/工具耗时源使用单调时钟自算；源点存在不等于工具时长获得目录批准。
 #
 # 显式 `duration_seconds=` 关键字的优先级高于自算值，保持既有调用方兼容
 # （`tests/test_contracts.py::test_met03`）。
