@@ -1588,3 +1588,23 @@ M21 probe实际定案：Root当前SDK FAILED/REMOTE_UNAVAILABLE（同步legacy�
 首次SQLite with不close真实文件锁5测1E→closing修→5绿；负控writer早关使WAL缺失先拒，改本案idle committed writer至CLI后关，精确RAW_PREFIX才计过。一次review0C/0I/1M：新M22-M01摘要sequence bool/int字典等价负控延期，真实行/event已strict int且原件正确。自动审批拒绝两个失败冷副本临时目录清理，已保留不绕行；无原库影响。
 
 无Java/build/install/既有服务操作，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。SP HELD回调/最新双owner崩溃影响/事务内全库/C04，BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/M10–13/M22Minor完整保留。
+
+
+### 39.70 M23 失败结算前HELD等待回调交错（两窗子门已证）
+
+补M20未覆盖的HELD结算窗，沿M19真实UNKNOWN→原Core失败应用链，只在自有测试fixture原ServeInputBoundary公共SPI observer加显式暂停，不改生产/Core/上游。两窗×四入口：before-append（Root仅原WAITING一条，本次FAILED尚未append）；after-append（本次FAILED已耐久入本地出箱，但原committed未返回，shadow尚无本次receipt/未REARMED）。必须同原Core wait/executionId、HELD+原claim/continuation EXECUTED_SETTLEMENT_PENDING及frozen FAILED snapshot完整可证，不能用假Map制造窗口。
+
+每案原叶SIGNED INPUT_REQUIRED Task先公开callback200正控，并以独立原Verifier核当前binding+真实叶Task签名/坏MAC/外Task/外binding；当前明确确认时两个真实资金READ断连后恢复，使实际Core失败应用。原boundary在选定窗记录当前PID/sid/point/executionId/snapshot digest/frozen eventId/实际receipt（after窗才有）后CountDownLatch等待operator明确release；错误owner/point、提前或重复release均拒绝，timeout/abort不得自动完成；默认未配置无暂停，不改既有halt91/92/93腿。
+
+暂停中经真实public callback重放原等待Task应404，原Root shadow原文、Root/叶checkpoint行、原叶SDK Task、原永久PREPARED、body0、当窗原出箱JSON SHA全部不变。before/after两窗的事实条数与本次shadow receipt缺失必须真实独立读，不以HTTP请求是否已返回猜commit阶段。释放后原FAILED事件恰一次、原Corehold/receipt单CAS REARMED，旧WAITING字节不变；新的明确确认（SDK新Task/legacy同sid新输入）才原body1/原op与CONSUMED/DEMO receipt。旧FAILEDTask不复活。
+
+先测试暂停生命周期/错误release/timeout/close不放行RED→最小fixture→A1目标与完整clean（记录准确skip/源私仓）、八HTTP当前Runtime09bd8c0d target overlay→父冷SQLite/AOF/Core/类来源/真实退出。只关闭旧等待callback在这两个本地结算窗，不代旧完成callback、全库事务故障、最新双owner/崩溃组合或C04/native。正式85/2/6/1与AGT020 WAITING_SOURCE不动。
+
+
+### 1101 M23 HELD两个失败结算窗回调子门收官
+
+详79§11.30.70/测试39.70及《R37HELD结算窗旧回调验证报告-1101》。before/after append×四入口共8HTTP actual0/281.691s；前窗各1事实无receipt，后窗各2事实有真实durable receipt但shadow仍HELD无本次receipt。原Core持久hold/claim/continuation owner/frozen snapshot有真proof，旧SIGNED等待callback200正控/原Verifier+3负控后，HELD旧callback404且完整durable不变；错owner409、正确release200、重复409；释放后FAILED receipt单CAS REARMED，新明确确认原body1/唯一CONSUMED/原receipt，三事实前缀守恒。
+
+设施缺类RED→9目标绿，A1新clean344零skip/0F/E/176.077s，86输入/5202私仓守恒，34生产源资源同M17未改。Python35绿；八HTTP235输入/5202私仓守恒，父8SQLite/AOF/15独立class/16签名核验/51原进程退出通过。Runtime仍09bd8c0d显式target overlay，与原full1175含6skip同源，不称又跑Runtimefull或已换新候选。
+
+一次review0C/0I/1M：M23-M01暂停期完整claim身份变异断言延期，实际八案父已强核；M22-M01及旧Minor保持。仅本旧等待callback子门CLOSED，HELD旧完成/事务内全库/最新双owner崩溃影响/C04及BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/package/原生启停或历史pending操作。
