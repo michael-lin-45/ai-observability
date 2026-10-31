@@ -46,6 +46,7 @@ public final class SessionOutboxWorkerCarrier {
             switch (mode) {
                 case "prepare11", "prepare10" -> prepare(config, db, mode, result);
                 case "send" -> send(config, db, result);
+                case "observe-retryable", "retry-existing" -> send(config, db, result, mode);
                 case "inspect" -> result.put("snapshot", snapshot(db));
                 case "corrupt-schema" -> corruptOwnedNegativeFixture(config, db, result);
                 case "block-for-interruption-test" -> blockForInterruptionControl(config, root);
@@ -107,16 +108,31 @@ public final class SessionOutboxWorkerCarrier {
     }
 
     private static void send(Properties config, Path db, Map<String,Object> result) throws Exception {
+        send(config, db, result, "send");
+    }
+
+    private static void send(Properties config, Path db, Map<String,Object> result, String mode) throws Exception {
         require(Files.isRegularFile(db), "EXISTING_OWNED_DATABASE_REQUIRED");
         Map<String,Object> before = snapshot(db);
         Map<String,Object> row = onlyRow(before);
         String event = required(config, "eventId"), producer = required(config, "producer");
         String expected = required(config, "expectedStatus");
-        require(Set.of("SENT", "DEAD").contains(expected), "TERMINAL_EXPECTATION_REQUIRED");
+        boolean retryableObservation = "observe-retryable".equals(mode), retrying = "retry-existing".equals(mode);
+        require(retryableObservation ? "PENDING".equals(expected) : Set.of("SENT", "DEAD").contains(expected), "LIFECYCLE_EXPECTATION_REQUIRED");
         // This is a whitelist of the entire copy, not a worker batch-size claim.
         require(event.equals(row.get("event_id")) && "PENDING".equals(row.get("status")), "RUNNABLE_COPY_NOT_EXACT_EVENT");
-        require(number(row, "attempt") == 0 && number(row, "lease_until") == 0, "UNTOUCHED_PENDING_COPY_REQUIRED");
-        require(number(row, "next_attempt_at") <= Clock.systemUTC().millis(), "PENDING_EVENT_NOT_DUE");
+        long oldAttempt = retrying ? 1 : 0;
+        require(number(row, "attempt") == oldAttempt && number(row, "lease_until") == 0, "EXACT_PENDING_ATTEMPT_REQUIRED");
+        long wallBefore = Clock.systemUTC().millis(), dueAt = number(row, "next_attempt_at"), offsetMs = 0;
+        if (retrying) {
+            require("INVALID_INGEST_ACK".equals(row.get("last_error")), "EXISTING_RETRY_REASON_REQUIRED");
+            require(dueAt > wallBefore, "RETRY_CLOCK_CONTROL_WINDOW_ELAPSED");
+            offsetMs = Math.subtractExact(Math.addExact(dueAt, 1000), wallBefore);
+            require(offsetMs > 0 && offsetMs <= Duration.ofHours(1).toMillis(), "OWNED_RETRY_CLOCK_OFFSET_OUT_OF_RANGE");
+        } else require(dueAt <= wallBefore, "PENDING_EVENT_NOT_DUE");
+        Clock clock = Clock.offset(Clock.systemUTC(), Duration.ofMillis(offsetMs));
+        long injectedBefore = clock.millis();
+        require(dueAt <= injectedBefore, "INJECTED_CLOCK_MUST_REACH_DUE_TIME");
         JsonNode payload = JSON.readTree((String)row.get("event_json"));
         require(event.equals(payload.path("event_id").asText()) && producer.equals(payload.path("producer").asText())
                 && row.get("session_id").equals(payload.path("session_id").asText())
@@ -136,12 +152,19 @@ public final class SessionOutboxWorkerCarrier {
             calls.add(evidence);
             return actual; // No fixture receipt is ever fabricated or substituted.
         };
-        try (var outbox = new SessionEventOutbox(db, producer, observed, Clock.systemUTC(),
-                Duration.ofSeconds(60), Duration.ofSeconds(60), true, Duration.ofMillis(50), 1)) {
+        Duration retryDelay = retryableObservation || retrying ? Duration.ofMinutes(5) : Duration.ofSeconds(60);
+        try (var outbox = new SessionEventOutbox(db, producer, observed, clock,
+                retryDelay, retryDelay, true, Duration.ofMillis(50), 1)) {
             long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
             boolean terminal = false;
             while (System.nanoTime() < deadline) {
                 Map<String,Object> current = onlyRow(snapshot(db, false));
+                if (retryableObservation && "PENDING".equals(current.get("status")) && number(current, "attempt") == oldAttempt + 1) {
+                    require("INVALID_INGEST_ACK".equals(current.get("last_error")) && number(current, "lease_until") == 0
+                            && number(current, "next_attempt_at") > clock.millis(), "RETRYABLE_PERSISTED_LIFECYCLE_MISMATCH");
+                    terminal = true; // A durable retryable observation, not a terminal delivery claim.
+                    break;
+                }
                 if (Set.of("SENT", "DEAD").contains(current.get("status"))) {
                     require(expected.equals(current.get("status")), "UNEXPECTED_TERMINAL_STATUS");
                     terminal = true;
@@ -154,9 +177,14 @@ public final class SessionOutboxWorkerCarrier {
         require(calls.size() == 1, "EXACT_ONE_ACTUAL_HTTP_CALL_REQUIRED");
         Map<String,Object> after = snapshot(db);
         require(expected.equals(onlyRow(after).get("status")), "CLOSED_WORKER_TERMINAL_MISMATCH");
+        require(number(onlyRow(after), "attempt") == oldAttempt + 1, "EXACT_NEXT_ATTEMPT_REQUIRED");
+        if (retryableObservation) require("RETRYABLE".equals(calls.get(0).get("disposition")), "ACTUAL_RETRYABLE_TRANSPORT_REQUIRED");
+        if (retrying) require("DUPLICATE".equals(calls.get(0).get("disposition")) && event.equals(calls.get(0).get("acknowledgedEventId")), "ACTUAL_DUPLICATE_ACK_REQUIRED");
         result.put("before", before);
         result.put("snapshot", after);
         result.put("calls", calls);
+        result.put("clock", Map.of("wallBefore", wallBefore, "wallAfter", Clock.systemUTC().millis(),
+                "dueAt", dueAt, "offsetMs", offsetMs, "injectedBefore", injectedBefore));
     }
 
     private static HttpSessionEventTransport http(Properties config) {

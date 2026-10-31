@@ -24,6 +24,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mockito;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -44,8 +46,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A02-W3-1 external gate: real S background worker -> real HTTP/JPA, on owned files only.
- * No W3-2 crash/ACK perturbation, shared databases, historical outbox or native-model acceptance.
+/** A02-W3-1/W3-2A external gates: real S background worker -> real HTTP/JPA, on owned files only.
+ * No crash/dual-worker gate, shared databases, historical outbox or native-model acceptance.
  * Absent external manifest is a skipped external gate; a supplied invalid manifest is a failure.
  */
 class SessionOutboxWorkerHttpAcceptanceTest {
@@ -61,6 +63,187 @@ class SessionOutboxWorkerHttpAcceptanceTest {
     private Map<String,String> artifactHashes, sourceHashes;
     private Map<String,Object> baseline;
     private volatile Process lastStartedProcess;
+
+    @ParameterizedTest(name="committed backend with invalid wire ACK: {0}")
+    @EnumSource(AckFault.class)
+    void actualCommittedEventNeedsRealDuplicateAckAfterInvalidWireAck(AckFault fault) throws Exception {
+        String external = System.getProperty(MANIFEST_PROPERTY);
+        Assumptions.assumeTrue(external != null && !external.isBlank(), "NOT_RUN external W3-2A ACK gate");
+        manifest = safeFile(Path.of(external));
+        manifestSha = System.getProperty(MANIFEST_SHA_PROPERTY, "");
+        repository = repositoryRoot();
+        carrierSource = repository.resolve("test/observability/fixtures/SessionOutboxWorkerCarrier.java");
+        testSource = repository.resolve("observability/backend/src/test/java/com/observability/session/SessionOutboxWorkerHttpAcceptanceTest.java");
+        artifactHashes = verifyClasspath();
+        sourceHashes = Map.of(carrierSource.toString(), sha(carrierSource), testSource.toString(), sha(testSource));
+        String requested = System.getProperty("r37.outbox.worker.evidence");
+        Path output = requested == null ? repository.resolve("tmp/test/r37-a02-w3-2a/ack-" + fault.name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID())
+                : Path.of(requested + "-ack-" + fault.name().toLowerCase(Locale.ROOT));
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        run = Files.createDirectory(output.toAbsolutePath().normalize());
+        Files.write(run.resolve("classpath-manifest.json"), Files.readAllBytes(manifest), StandardOpenOption.CREATE_NEW);
+        compiled = Files.createDirectory(run.resolve("carrier-classes"));
+        token = "owned-ack-" + UUID.randomUUID();
+        system = "ack-system-" + UUID.randomUUID().toString().substring(0,8);
+        producer = "ack-producer-" + UUID.randomUUID().toString().substring(0,8);
+        boolean completed = false;
+        try {
+            compileCarrier();
+            String url = "jdbc:h2:file:" + slash(run.resolve("platform")) + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
+            try (var app = start(url)) {
+                var jdbc = app.getBean(JdbcTemplate.class);
+                var capture = app.getBean(ResponseCapture.class);
+                try {
+                    assertIsolation(app, jdbc, url);
+                    baseline = wholePlatform(jdbc);
+                    for (String table : List.of("session_event_inbox", "session_fact_events", "sessions", "session_turns", "session_event_quarantine"))
+                        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).as("initial " + table).isZero();
+                    jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','legacy-default-v1','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", system, "Owned ACK worker");
+                    jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)", producer, system);
+                    String endpoint = "http://127.0.0.1:" + app.getWebServer().getPort() + "/api/v1/sessions/events";
+                    Path prepared = run.resolve("prepared11.db");
+                    carrier("prepare11", prepared, endpoint, "owned-ack-input-" + UUID.randomUUID(), null, null);
+                    JsonNode original = inspect(prepared);
+                    assertPrepared(original, "1.1");
+                    String preparedSha = sha(prepared), eventId = payload(original).path("event_id").asText();
+                    Path work = closedCopy(prepared, "ack-work.db");
+                    assertThat(inspect(work)).isEqualTo(original);
+                    capture.arm(eventId, producer, fault);
+
+                    JsonNode retryable = carrier("observe-retryable", work, endpoint, null, eventId, "PENDING");
+                    JsonNode pending = inspect(work); // Separate read-only JVM, after natural worker exit0.
+                    assertThat(pending.at("/rows/0/status").asText()).isEqualTo("PENDING");
+                    assertThat(pending.at("/rows/0/attempt").asLong()).isEqualTo(1);
+                    assertThat(pending.at("/rows/0/lease_until").asLong()).isZero();
+                    assertThat(pending.at("/rows/0/last_error").asText()).isEqualTo("INVALID_INGEST_ACK");
+                    assertThat(pending.at("/rows/0/next_attempt_at").asLong()).isGreaterThan(System.currentTimeMillis());
+                    assertImmutableExcept(original, pending, Set.of("status", "attempt", "next_attempt_at", "lease_until", "last_error"));
+                    assertThat(retryable.path("before")).isEqualTo(original);
+                    assertThat(retryable.path("snapshot")).isEqualTo(pending);
+                    assertThat(retryable.path("calls").size()).isEqualTo(1);
+                    assertThat(retryable.at("/calls/0/thread").asText()).isEqualTo("openjiuwen-session-event-outbox");
+                    assertThat(retryable.at("/calls/0/disposition").asText()).isEqualTo("RETRYABLE");
+                    assertThat(retryable.at("/calls/0/reason").asText()).isEqualTo(fault == AckFault.MALFORMED_JSON ? "INVALID_INGEST_RESPONSE" : "INVALID_INGEST_ACK");
+                    if (fault == AckFault.MALFORMED_JSON) assertThat(retryable.at("/calls/0/acknowledgedEventId").isNull()).isTrue();
+                    else assertThat(retryable.at("/calls/0/acknowledgedEventId").asText()).isEqualTo(fault == AckFault.EVENT_ID ? "wrong-" + eventId : eventId);
+                    assertNaturalChild(retryable.path("pid").asLong());
+                    assertThat(capture.responses).hasSize(1);
+                    assertThat(capture.faultConsumptions.get()).isEqualTo(1);
+                    assertThat(capture.armed.get()).isNull();
+                    JsonNode firstResponse = json.valueToTree(capture.responses.get(0));
+                    assertThat(firstResponse.path("httpStatus").asInt()).isEqualTo(202);
+                    assertThat(firstResponse.at("/backendAck/code").asText()).isEqualTo("SESSION_EVENT_ACCEPTED");
+                    assertThat(firstResponse.at("/backendAck/eventId").asText()).isEqualTo(eventId);
+                    assertThat(firstResponse.at("/backendAck/ingestStatus").asText()).isEqualTo("ACCEPTED");
+                    assertThat(firstResponse.path("appliedFault").asText()).isEqualTo(fault.name());
+                    JsonNode wire = firstResponse.path("wire");
+                    assertThat(wire.path("httpStatus").asInt()).isEqualTo(202);
+                    assertThat(firstResponse.path("backendBodySha256").asText()).isEqualTo(bytesSha(firstResponse.path("backendBody").asText().getBytes(StandardCharsets.UTF_8)));
+                    assertThat(wire.path("bodySha256").asText()).isEqualTo(bytesSha(wire.path("body").asText().getBytes(StandardCharsets.UTF_8)));
+                    assertThat(wire.path("bodySha256").asText()).isNotEqualTo(firstResponse.path("backendBodySha256").asText());
+                    if (fault == AckFault.MALFORMED_JSON) {
+                        assertThat(wire.path("jsonValid").asBoolean()).isFalse();
+                        assertThat(wire.path("body").asText()).isEqualTo("{\"code\":");
+                        org.assertj.core.api.Assertions.assertThatThrownBy(() -> json.readTree(wire.path("body").asText())).isInstanceOf(com.fasterxml.jackson.core.JsonProcessingException.class);
+                    } else {
+                        assertThat(wire.path("jsonValid").asBoolean()).isTrue();
+                        assertThat(wire.path("eventId").asText()).isEqualTo(fault == AckFault.EVENT_ID ? "wrong-" + eventId : eventId);
+                        assertThat(wire.path("code").asText()).isEqualTo(fault == AckFault.CODE ? "SESSION_EVENT_ACK_TEST_INVALID" : "SESSION_EVENT_ACCEPTED");
+                        var expectedWire = json.readTree(firstResponse.path("backendBody").asText());
+                        if (fault == AckFault.EVENT_ID) ((com.fasterxml.jackson.databind.node.ObjectNode)expectedWire.path("data")).put("event_id", "wrong-" + eventId);
+                        else ((com.fasterxml.jackson.databind.node.ObjectNode)expectedWire).put("code", "SESSION_EVENT_ACK_TEST_INVALID");
+                        assertThat(json.readTree(wire.path("body").asText())).as("only the armed ACK field changes").isEqualTo(expectedWire);
+                    }
+                    assertMaterialized(jdbc, original, "1.1");
+                    assertOnlyCommittedIdentity(jdbc, eventId);
+                    Map<String,Object> committed = wholePlatform(jdbc);
+                    writeJson(run.resolve("platform-after-commit.json"), committed);
+
+                    JsonNode recovered = carrier("retry-existing", work, endpoint, null, eventId, "SENT");
+                    JsonNode sent = inspect(work);
+                    assertThat(recovered.path("before")).isEqualTo(pending);
+                    assertThat(recovered.path("snapshot")).isEqualTo(sent);
+                    assertThat(sent.at("/rows/0/status").asText()).isEqualTo("SENT");
+                    assertThat(sent.at("/rows/0/attempt").asLong()).isEqualTo(2);
+                    assertThat(sent.at("/rows/0/lease_until").asLong()).isZero();
+                    assertThat(sent.at("/rows/0/next_attempt_at").asLong()).isZero();
+                    assertThat(sent.at("/rows/0/last_error").isNull()).isTrue();
+                    assertImmutableExcept(original, sent, Set.of("status", "attempt", "next_attempt_at", "lease_until", "last_error"));
+                    assertThat(recovered.path("calls").size()).isEqualTo(1);
+                    assertThat(recovered.at("/calls/0/thread").asText()).isEqualTo("openjiuwen-session-event-outbox");
+                    assertThat(recovered.at("/calls/0/disposition").asText()).isEqualTo("DUPLICATE");
+                    assertThat(recovered.at("/calls/0/acknowledgedEventId").asText()).isEqualTo(eventId);
+                    assertThat(recovered.at("/calls/0/reason").isNull()).isTrue();
+                    JsonNode clock = recovered.path("clock");
+                    assertThat(clock.path("dueAt").asLong()).isEqualTo(pending.at("/rows/0/next_attempt_at").asLong());
+                    assertThat(clock.path("offsetMs").asLong()).isPositive();
+                    assertThat(clock.path("wallBefore").asLong()).isLessThan(clock.path("dueAt").asLong());
+                    assertThat(clock.path("wallAfter").asLong()).isLessThan(clock.path("dueAt").asLong());
+                    assertThat(clock.path("injectedBefore").asLong()).isGreaterThan(clock.path("dueAt").asLong());
+                    assertNaturalChild(recovered.path("pid").asLong());
+                    assertThat(capture.responses).hasSize(2);
+                    JsonNode duplicate = json.valueToTree(capture.responses.get(1));
+                    assertThat(duplicate.path("httpStatus").asInt()).isEqualTo(200);
+                    assertThat(duplicate.at("/backendAck/code").asText()).isEqualTo("SESSION_EVENT_DUPLICATE");
+                    assertThat(duplicate.at("/backendAck/eventId").asText()).isEqualTo(eventId);
+                    assertThat(duplicate.at("/backendAck/ingestStatus").asText()).isEqualTo("DUPLICATE");
+                    assertThat(duplicate.path("appliedFault").asText()).isEqualTo("NONE");
+                    assertThat(duplicate.at("/wire/code").asText()).isEqualTo("SESSION_EVENT_DUPLICATE");
+                    assertThat(duplicate.at("/wire/eventId").asText()).isEqualTo(eventId);
+                    assertThat(duplicate.at("/wire/ingestStatus").asText()).isEqualTo("DUPLICATE");
+                    assertThat(duplicate.at("/wire/bodySha256").asText()).isEqualTo(duplicate.path("backendBodySha256").asText());
+                    assertThat(capture.faultConsumptions.get()).isEqualTo(1);
+                    assertThat(capture.armed.get()).isNull();
+                    assertThat(wholePlatform(jdbc)).as("all public base-table columns and rows unchanged after real DUP").isEqualTo(committed);
+                    assertOnlyCommittedIdentity(jdbc, eventId);
+                    assertThat(inspect(prepared)).isEqualTo(original);
+                    assertThat(sha(prepared)).isEqualTo(preparedSha);
+                    assertThat(OwnedIsolation.redisAttempts.get()).isZero();
+                    legs.add(Map.of("fault", fault.name(), "original", original, "pending", pending, "sent", sent,
+                            "firstWorkerPid", retryable.path("pid").asLong(), "retryWorkerPid", recovered.path("pid").asLong(), "clock", clock));
+                } finally {
+                    boolean restoreInterrupt = Thread.interrupted();
+                    try {
+                        writeJson(run.resolve("platform-final.json"), wholePlatform(jdbc));
+                        writeJson(run.resolve("http-responses.json"), capture.responses);
+                    } finally { if (restoreInterrupt) Thread.currentThread().interrupt(); }
+                }
+            }
+            completed = true;
+        } finally {
+            boolean restoreInterrupt = Thread.interrupted();
+            try {
+                boolean artifactsStable = artifactHashes.equals(verifyClasspath());
+                boolean sourcesStable = sourceHashes.equals(Map.of(carrierSource.toString(), sha(carrierSource), testSource.toString(), sha(testSource)));
+                var summary = new LinkedHashMap<String,Object>();
+                summary.put("completed", completed && artifactsStable && sourcesStable);
+                summary.put("scope", "W3-2A response perturbation after actual commit; no halt, dual worker, historical14 or native acceptance");
+                summary.put("fault", fault.name()); summary.put("backendPid", ProcessHandle.current().pid());
+                summary.put("manifestSha256", manifestSha); summary.put("artifacts", artifactHashes); summary.put("sources", sourceHashes);
+                summary.put("artifactsStable", artifactsStable); summary.put("sourcesStable", sourcesStable);
+                summary.put("processes", processes); summary.put("legs", legs); summary.put("baseline", baseline == null ? Map.of() : baseline);
+                summary.put("redisConnectionAttempts", OwnedIsolation.redisAttempts.get());
+                writeJson(run.resolve("summary.json"), summary);
+                assertThat(artifactsStable).isTrue(); assertThat(sourcesStable).isTrue();
+            } finally { if (restoreInterrupt) Thread.currentThread().interrupt(); }
+        }
+    }
+
+    private void assertNaturalChild(long pid) {
+        var process = processes.stream().filter(item -> ((Number)item.get("pid")).longValue() == pid).findFirst().orElseThrow();
+        assertThat(process).containsEntry("exit", 0).containsEntry("exitObserved", true).containsEntry("forcedCleanup", false)
+                .containsEntry("timedOut", false).containsEntry("interrupted", false).containsEntry("cleanupFailed", false);
+    }
+
+    private void assertOnlyCommittedIdentity(JdbcTemplate jdbc, String eventId) {
+        for (String table : List.of("session_event_inbox", "session_fact_events")) {
+            assertThat(jdbc.queryForList("SELECT event_id FROM " + table, String.class)).containsExactly(eventId);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE producer=? AND system_key=?", Long.class, producer, system)).isEqualTo(1L);
+        }
+        for (String table : List.of("sessions", "session_turns"))
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_event_quarantine", Long.class)).isZero();
+    }
 
     /** RED control for the owned child lifecycle; no application, HTTP, SQLite or worker starts here. */
     @Test void actualBlockedChildIsReapedWhenWaitingThreadIsInterrupted() throws Exception {
@@ -434,6 +617,87 @@ class SessionOutboxWorkerHttpAcceptanceTest {
         return result;
     }
 
+    /** Logical SQL oracle: hash every complete normalized row; never report raw auth/security values. */
+    private Map<String,Object> wholePlatform(JdbcTemplate jdbc) throws Exception {
+        var tables = new LinkedHashMap<String,Object>();
+        try (var connection = jdbc.getDataSource().getConnection()) {
+            connection.setReadOnly(true);
+            connection.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+            connection.setAutoCommit(false);
+            List<String> names = new ArrayList<>();
+            try (var statement = connection.createStatement(); var rows = statement.executeQuery(
+                    "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=CURRENT_SCHEMA() AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME")) {
+                while (rows.next()) names.add(rows.getString(1));
+            }
+            assertThat(names).as("actual owned public base tables").isNotEmpty();
+            for (String name : names) {
+                List<Map<String,Object>> columns = new ArrayList<>();
+                List<String> rowHashes = new ArrayList<>();
+                String quotedName = "\"" + name.replace("\"", "\"\"") + "\"";
+                try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT * FROM " + quotedName)) {
+                    var metadata = rows.getMetaData();
+                    for (int column = 1; column <= metadata.getColumnCount(); column++) {
+                        columns.add(Map.of("name", metadata.getColumnLabel(column), "jdbcType", metadata.getColumnType(column),
+                                "typeName", metadata.getColumnTypeName(column), "precision", metadata.getPrecision(column),
+                                "scale", metadata.getScale(column), "nullable", metadata.isNullable(column)));
+                    }
+                    while (rows.next()) {
+                        var row = new LinkedHashMap<String,Object>();
+                        for (int column = 1; column <= metadata.getColumnCount(); column++)
+                            row.put(metadata.getColumnLabel(column), normalizedJdbcValue(rows.getObject(column)));
+                        String canonicalRow = json.writer().with(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+                                .writeValueAsString(row);
+                        assertThat(canonicalRow.contains(token)).as("SQL row must not contain the ingest token").isFalse();
+                        rowHashes.add(bytesSha(canonicalRow.getBytes(StandardCharsets.UTF_8)));
+                    }
+                }
+                Collections.sort(rowHashes); // Preserve duplicate hashes and row count; do not reduce to a set.
+                tables.put(name, Map.of("columns", columns, "rowCount", rowHashes.size(), "rowSha256", rowHashes));
+            }
+            connection.commit();
+        }
+        var snapshot = new LinkedHashMap<String,Object>();
+        snapshot.put("scope", "all current public BASE TABLE metadata and complete normalized-row SHA-256 multisets; no raw security rows, engine-file or internal-sequence claim");
+        snapshot.put("tables", tables);
+        assertThat(json.writeValueAsString(snapshot).contains(token)).as("SQL evidence must not contain the ingest token").isFalse();
+        return snapshot;
+    }
+
+    private static Object normalizedJdbcValue(Object value) throws Exception {
+        if (value == null || value instanceof String || value instanceof Boolean || value instanceof Byte
+                || value instanceof Short || value instanceof Integer || value instanceof Long) return value;
+        if (value instanceof Character c) return c.toString();
+        if (value instanceof byte[] bytes) return Map.of("valueType", "bytes", "hex", HexFormat.of().formatHex(bytes));
+        if (value instanceof Clob clob) return Map.of("valueType", "clob", "text", clob.getSubString(1, Math.toIntExact(clob.length())));
+        if (value instanceof java.sql.Blob blob) return Map.of("valueType", "blob", "hex", HexFormat.of().formatHex(blob.getBytes(1, Math.toIntExact(blob.length()))));
+        if (value instanceof java.sql.SQLXML xml) return Map.of("valueType", "sqlxml", "text", xml.getString());
+        if (value instanceof java.sql.Timestamp timestamp) return Map.of("valueType", "timestamp", "text", timestamp.toLocalDateTime().toString());
+        if (value instanceof java.sql.Date date) return Map.of("valueType", "date", "text", date.toLocalDate().toString());
+        if (value instanceof java.sql.Time time) return Map.of("valueType", "time", "text", time.toLocalTime().toString(), "epochMillis", time.getTime());
+        if (value instanceof java.util.Date date) return Map.of("valueType", "date-epoch", "epochMillis", date.getTime());
+        if (value instanceof java.time.temporal.TemporalAccessor temporal) return Map.of("valueType", temporal.getClass().getName(), "text", temporal.toString());
+        if (value instanceof java.math.BigDecimal decimal) return Map.of("valueType", "decimal", "text", decimal.toPlainString());
+        if (value instanceof java.math.BigInteger integer) return Map.of("valueType", "big-integer", "text", integer.toString());
+        if (value instanceof Double number) {
+            if (!Double.isFinite(number)) throw new java.sql.SQLException("UNSUPPORTED_NONFINITE_JDBC_DOUBLE");
+            return Map.of("valueType", "double", "hex", Double.toHexString(number));
+        }
+        if (value instanceof Float number) {
+            if (!Float.isFinite(number)) throw new java.sql.SQLException("UNSUPPORTED_NONFINITE_JDBC_FLOAT");
+            return Map.of("valueType", "float", "hex", Float.toHexString(number));
+        }
+        if (value instanceof UUID uuid) return Map.of("valueType", "uuid", "text", uuid.toString());
+        if (value instanceof java.sql.RowId rowId) return Map.of("valueType", "row-id", "hex", HexFormat.of().formatHex(rowId.getBytes()));
+        if (value instanceof java.sql.Array array) return Map.of("valueType", "sql-array", "baseType", array.getBaseTypeName(), "values", normalizedJdbcValue(array.getArray()));
+        if (value.getClass().isArray()) {
+            List<Object> elements = new ArrayList<>();
+            for (int index = 0; index < java.lang.reflect.Array.getLength(value); index++)
+                elements.add(normalizedJdbcValue(java.lang.reflect.Array.get(value,index)));
+            return elements;
+        }
+        throw new java.sql.SQLException("UNSUPPORTED_JDBC_VALUE_TYPE:" + value.getClass().getName());
+    }
+
     private ServletWebServerApplicationContext start(String url) {
         OwnedIsolation.redisAttempts.set(0);
         return (ServletWebServerApplicationContext)new SpringApplicationBuilder(ObservabilityBackendApplication.class, OwnedIsolation.class)
@@ -703,7 +967,8 @@ class SessionOutboxWorkerHttpAcceptanceTest {
                     var wrapper = new ContentCachingResponseWrapper(response);
                     try {
                         chain.doFilter(request, wrapper);
-                        var body = mapper.readTree(wrapper.getContentAsByteArray());
+                        byte[] backendBytes = wrapper.getContentAsByteArray();
+                        var body = mapper.readTree(backendBytes);
                         Map<String,Object> observed = new LinkedHashMap<>();
                         observed.put("httpStatus", wrapper.getStatus());
                         observed.put("code", body.path("code").asText());
@@ -714,6 +979,40 @@ class SessionOutboxWorkerHttpAcceptanceTest {
                         observed.put("backendPid", ProcessHandle.current().pid());
                         observed.put("localAddress", request.getLocalAddr());
                         observed.put("localPort", request.getLocalPort());
+                        observed.put("backendAck", ackFields(body, wrapper.getStatus()));
+                        observed.put("backendBodySha256", bytesSha(backendBytes));
+                        observed.put("backendBody", new String(backendBytes, StandardCharsets.UTF_8));
+                        observed.put("phase", "after actual controller return, before wire response copy");
+                        byte[] wireBytes = backendBytes;
+                        String applied = "NONE";
+                        ArmedAckFault armed = capture.armed.get();
+                        if (armed != null && armed.eventId().equals(body.at("/data/event_id").asText())
+                                && (armed.producer() + ":" + armed.eventId()).equals(request.getHeader("Idempotency-Key"))) {
+                            if (wrapper.getStatus() != 202 || !"SESSION_EVENT_ACCEPTED".equals(body.path("code").asText())
+                                    || !"ACCEPTED".equals(body.at("/data/ingest_status").asText()))
+                                throw new ServletException("ACK_FAULT_REQUIRES_ACTUAL_BACKEND_ACCEPTANCE");
+                            if (!capture.armed.compareAndSet(armed, null)) throw new ServletException("ACK_FAULT_SINGLE_CONSUMER_REQUIRED");
+                            var damaged = body.deepCopy();
+                            switch (armed.fault()) {
+                                case EVENT_ID -> ((com.fasterxml.jackson.databind.node.ObjectNode)damaged.path("data")).put("event_id", "wrong-" + armed.eventId());
+                                case CODE -> ((com.fasterxml.jackson.databind.node.ObjectNode)damaged).put("code", "SESSION_EVENT_ACK_TEST_INVALID");
+                                case MALFORMED_JSON -> { }
+                            }
+                            wireBytes = armed.fault() == AckFault.MALFORMED_JSON ? "{\"code\":".getBytes(StandardCharsets.UTF_8) : mapper.writeValueAsBytes(damaged);
+                            wrapper.resetBuffer();
+                            wrapper.setContentLength(wireBytes.length);
+                            wrapper.getOutputStream().write(wireBytes);
+                            capture.faultConsumptions.incrementAndGet();
+                            applied = armed.fault().name();
+                        }
+                        observed.put("appliedFault", applied);
+                        var wire = new LinkedHashMap<String,Object>();
+                        wire.put("httpStatus", wrapper.getStatus());
+                        wire.put("bodySha256", bytesSha(wireBytes));
+                        wire.put("body", new String(wireBytes, StandardCharsets.UTF_8));
+                        try { wire.putAll(ackFields(mapper.readTree(wireBytes), wrapper.getStatus())); wire.put("jsonValid", true); }
+                        catch (com.fasterxml.jackson.core.JsonProcessingException invalidWireJson) { wire.put("jsonValid", false); }
+                        observed.put("wire", wire);
                         capture.responses.add(observed);
                     } finally { wrapper.copyBodyToResponse(); }
                 }
@@ -722,5 +1021,24 @@ class SessionOutboxWorkerHttpAcceptanceTest {
             return registration;
         }
     }
-    static class ResponseCapture { final List<Map<String,Object>> responses = new CopyOnWriteArrayList<>(); }
+    private static Map<String,Object> ackFields(JsonNode body, int status) {
+        return Map.of("httpStatus", status, "code", body.path("code").asText(), "eventId", body.at("/data/event_id").asText(),
+                "ingestStatus", body.at("/data/ingest_status").asText(), "reason", body.at("/data/reason_code").asText());
+    }
+    private static String bytesSha(byte[] bytes) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
+        catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException("SHA256_UNAVAILABLE"); }
+    }
+    private enum AckFault { EVENT_ID, CODE, MALFORMED_JSON }
+    private record ArmedAckFault(String eventId, String producer, AckFault fault) { }
+    static class ResponseCapture {
+        final List<Map<String,Object>> responses = new CopyOnWriteArrayList<>();
+        final AtomicReference<ArmedAckFault> armed = new AtomicReference<>();
+        final AtomicInteger faultConsumptions = new AtomicInteger();
+        void arm(String eventId, String producer, AckFault fault) {
+            if (eventId == null || eventId.isBlank() || producer == null || producer.isBlank() || fault == null
+                    || !armed.compareAndSet(null, new ArmedAckFault(eventId, producer, fault)))
+                throw new IllegalStateException("ONE_EXACT_ACK_FAULT_REQUIRED");
+        }
+    }
 }

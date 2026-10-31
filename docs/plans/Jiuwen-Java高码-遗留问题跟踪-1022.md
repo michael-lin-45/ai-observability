@@ -938,3 +938,9 @@ S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Co
 详《R37原worker真实平台联合验证报告-1031》、79§11.30.46/测试39.46。真实S原factory+后台worker→W完整安全/HTTP/JPA/owned H2，202/200 DUP/202 legacy/409/422各精确核回；源三SENT两DEAD，平台2inbox/fact/session/turn及1quarantine，无假造正控。初稿五腿绿后复核中断漏child，真实1F→最小工具修→最终默认fresh57/0/0/0、actual0，694源完整守恒、S9artifact守恒、readonly review0C/0I；24正向子进程自然0，负控child真实强制1单列，test fallback未代回收。父独立SQLite/H2与端口关闭已证。
 
 本组件CLOSED；没有install/原生切换/14条写入，正式85/2/6/1不动。下一W3-2真实ACK扰动/两崩溃/双worker后，再14条副本逐条重排投递，原两500缺身份OPEN。SP/C04/动态工具/真实Model及指标联合/ACTIVE、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F完整遗留继续保留，AGT-020仍WAITING_SOURCE。
+
+### 1031 A02-W3-2A 坏ACK后真实重复恢复收官
+
+详《R37平台已提交坏ACK恢复验证报告-1031》、79§11.30.47/测试39.47。真实平台已提交202后线上错eventId/错code/坏JSON三负控，源持久PENDING1/INVALID_INGEST_ACK；正常退出重启原worker以公开Clock过实际due、真DUP200后SENT2，平台53 BASE TABLE完整列/行hash不变。父独立最终SQLite/H2/端口关闭，最终默认fresh60/0/0/0 actual0/sourceStable694、9Sartifact守恒，readonly review0C/0I/0M。三案27子进程自然0，五腿24及中断forced1各自分账。仅W测试/carrier增量，无生产修复/安装/原生操作。
+
+本A子门CLOSED，B两halt/双worker、14副本、原两500仍独立，正式85/2/6/1与AGT020 WAITING_SOURCE不变；SP/C04/动态工具/真实Model/指标联合/ACTIVE、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F完整遗留不删。
