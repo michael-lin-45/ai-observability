@@ -21,20 +21,20 @@ class MetricsCatalogContractTest {
     private final BackendMetricCatalog catalog = new BackendMetricCatalog();
 
     @Test
-    void listCatalogReturnsExactly96UniqueEntries() {
+    void listCatalogReturnsExactly97UniqueEntries() {
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
-        assertThat(entries).hasSize(96);
+        assertThat(entries).hasSize(97);
         assertThat(entries.stream().map(BackendMetricCatalog.MetricCatalogEntry::metricId).distinct())
-                .hasSize(96);
+                .hasSize(97);
     }
 
     @Test
-    void defaultViewIs90StandardEntriesAnd6LowGrey() {
+    void defaultViewIs91StandardEntriesAnd6LowGrey() {
         Map<BackendMetricCatalog.ImplementationPriority, Long> byPriority = catalog.listCatalog().stream()
                 .collect(Collectors.groupingBy(
                         BackendMetricCatalog.MetricCatalogEntry::implementationPriority,
                         Collectors.counting()));
-        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.STANDARD, 90L);
+        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.STANDARD, 91L);
         assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.LOW, 6L);
     }
 
@@ -111,7 +111,7 @@ class MetricsCatalogContractTest {
                         BackendMetricCatalog.MetricCatalogEntry::status,
                         Collectors.counting()));
         assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 44L);
-        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 17L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 18L);
         assertThat(statuses.getOrDefault(BackendMetricCatalog.ImplementationStatus.WAITING_EVALUATION, 0L)).isZero();
         assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL, 35L);
         assertThat(catalog.listCatalog().stream()

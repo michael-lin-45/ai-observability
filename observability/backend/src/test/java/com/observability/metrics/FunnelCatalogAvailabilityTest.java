@@ -12,7 +12,7 @@ class FunnelCatalogAvailabilityTest {
 
     @Test
     void generatedYamlKeepsDesign24FunnelMetricsAvailableAndSeedsSloOnlyWhereTheWorkbookDeclaresIt() {
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-14.4");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-10-31.1");
 
         Map<String, String> expectedNames = Map.of(
                 "BUS-017", "搜索结果卡片点击率",
@@ -26,7 +26,7 @@ class FunnelCatalogAvailabilityTest {
             assertThat(entry.displayName()).isEqualTo(displayName);
         });
 
-        // Round-2 SLO seeding (catalog 2026-09-14.4) binds thresholds only where the workbook
+        // Round-2 SLO seeding (catalog 2026-10-31.1) binds thresholds only where the workbook
         // carries a numeric pair. RUN-003 is seeded, and its machine pair is the P95 rung of the
         // P50/P95/P99 ladder (the full ladder lives in the descriptive target text);
         // BUS-009 must still report no SLO overlay, so an accidental blank-then-default cannot be

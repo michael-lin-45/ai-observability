@@ -66,12 +66,12 @@ class MetricCatalogPublishIntegrationTest {
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "rename RUN-024", store.draftVersion().revision());
 
-        // The embedded yml ships "2026-09-14.4"; publishing always increments, so the new active
+        // The embedded yml ships "2026-10-31.1"; publishing always increments, so the new active
         // snapshot is ".5" and the freshly seeded draft is ".5-draft".
-        assertThat(result.active().versionCode()).isEqualTo("2026-09-14.5");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-14.5");
-        assertThat(store.draftVersion().versionCode()).isEqualTo("2026-09-14.5-draft");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-14.5");
+        assertThat(result.active().versionCode()).isEqualTo("2026-10-31.2");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-10-31.2");
+        assertThat(store.draftVersion().versionCode()).isEqualTo("2026-10-31.2-draft");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-10-31.2");
         assertThat(catalog.listCatalog())
                 .filteredOn(entry -> entry.metricId().equals("RUN-024"))
                 .singleElement()
@@ -97,8 +97,8 @@ class MetricCatalogPublishIntegrationTest {
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "整表导入保留空枚举字面量", store.draftVersion().revision());
 
-        assertThat(result.active().versionCode()).isEqualTo("2026-09-14.5");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-14.5");
+        assertThat(result.active().versionCode()).isEqualTo("2026-10-31.2");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-10-31.2");
         assertThat(catalog.describe("RUN-003").targetStatus())
                 .isEqualTo(BackendMetricCatalog.TargetStatus.UNSET);
         assertThat(catalog.describe("RUN-003").thresholdOperator())
@@ -126,8 +126,8 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("RUN-024")
                 .hasMessageContaining("display_config");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-14.4");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-14.4");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-10-31.1");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-10-31.1");
     }
 
     @Test
@@ -147,7 +147,7 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(TechnicalContractChangeException.class)
                 .hasMessageContaining("TECHNICAL_CONTRACT_REQUIRES_DEPLOYMENT")
                 .hasMessageContaining("canonicalName");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-09-14.4");
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-09-14.4");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-10-31.1");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-10-31.1");
     }
 }

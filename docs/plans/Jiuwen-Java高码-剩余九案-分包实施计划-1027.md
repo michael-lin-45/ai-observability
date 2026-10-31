@@ -1086,3 +1086,5 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 1031 SP竞争断点：OWN01/LATE01/02组件及OWN02真实双Root共库竞争已完成，详79§11.30.30-1与专项报告。下一UNKNOWN资金结果真实故障与网络旧回调影响门→统一C04新候选；不因本门缩减A/BODY/MF/RESP/指标/目录/拒办/卡片/双栈/升级/F完整队列。正式94未改。
 
 1031断点更新：SP三崩溃窗、双Root竞争/旧签名组件、新输入非PREPARED12HTTP均已完成；原生网络旧callback/全库资金故障及统一C04待验。A SQLite schema封存v2组件两RED→6绿且历史64/33只读回读，A复投总门未关。G-M01计数语义及发布前受控ID分配已获用户明确批准，时长另审；可按79附件施工，无需重复请求该授权。其它全量队列与正式85/2/6/1保持。
+
+1031 G-M01定义组件完成：已批计数分配AGT020，源码97项v2026-10-31.1、旧96语义不变、新项WAITING_SOURCE。Root13/Backend67目标fresh/源码守恒及生成byteExact；未发布ACTIVE/未激活来源。下一A1 tool_name及跨scope去重→Meter/OTLP/平台/query/UI联合门；时长另审。SP/C04、A/BODY/MF/RESP/E及其余正式案/F完整队列保持，94仍85/2/6/1。

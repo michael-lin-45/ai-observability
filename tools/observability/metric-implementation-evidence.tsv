@@ -95,3 +95,4 @@ GOV-013	WAITING_EXTERNAL						安全围栏/红队平台	外部测评系统未接
 GOV-014	WAITING_EXTERNAL						安全围栏/内容评测平台	外部测评系统未接入：缺少有害输出判定全集和拦截/漏放标签
 GOV-015	WAITING_EXTERNAL						业务合规评测平台	外部测评系统未接入：缺少金融合规抽样标签、严重度和场景版本
 GOV-016	WAITING_EXTERNAL						运行时授权/工具网关	缺少独立授权判定、违规事件和总工具调用 adapter
+AGT-020	WAITING_SOURCE						Agent适配/观测平台	计数目录已批准；缺受治理tool_name、完整Meter/OTLP单owner及平台查询/UI证据

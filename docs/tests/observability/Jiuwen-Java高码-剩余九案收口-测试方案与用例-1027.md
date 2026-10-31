@@ -1042,3 +1042,9 @@ BACKUP05：同表CREATE SQL、同数据但缺索引时，table_evidence必须不
 39.32执行：首次6项2F（索引漂移未识别及索引/trigger缺证据）→修后6/0F/0E，历史真实库backup/独立回读亦通过。只关闭schema组件，不代worker/ACK/14行。manifest v2，证据见专项报告。
 
 39.31执行：UNSAFE01/02/03各四入口共12腿均actual0/sourceStable/清理无异常，精确新FAILED、旧事实字节/原等待/故障记录不变及健康body0齐备。同步legacy只断原500合同，其它入口typed UNCERTAIN。27既有判据回归通过，Java沿前批源集不冒本批新重跑；见专项报告。
+
+### 39.34 G-M01计数目录定义目标
+
+CAT01：AGT020缺失先RED；加入后97项唯一、旧96完整语义逐SHA相同，018/019仍Skill、RUN005仍LLM；CAT02：新项COUNT/COUNTER/{call}/tool_name且WAITING_SOURCE、无派生成功率/时长；CAT03：源工作簿三视图一致、生成器重跑与产物相同、来源SHA精确；CAT04：目录/发布门相关Java测试fresh，不能仅改宽断言。Meter源和active库发布另验，正式案未签。
+
+39.34执行：CAT01..03与目录族CAT04通过，Root13/Backend67目标fresh零失败零skip/源码守恒；旧96逐SHA不变、97唯一、新项WAITING_SOURCE、生成byteExact。对齐严格版本/统计断言，保持44 AVAILABLE/18 WAITING_SOURCE/35 WAITING_EXTERNAL；不称全项目Full。来源激活与ACTIVE发布/原UI另验，截图缺artifact不PASS。

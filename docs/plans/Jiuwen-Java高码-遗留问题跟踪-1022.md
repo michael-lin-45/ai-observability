@@ -890,3 +890,7 @@ Runtime64a7a209纯测试：两个协调器在同expected的真实CAS前屏障竞
 ### 1031 SP资金拒绝、A封存及目录裁决
 
 SP CONSUMED/缺失/畸形各四入口共12HTTP通过：新输入FAILED，原两事实/Root及叶等待不变，健康body0且不重授许可；不代全库不可达/nativeC04。A备份schema缺口两RED→6绿，历史只读seal64 Outbox/33 sequence且14 DEAD全UNSUPPORTED_SCHEMA；未requeue/发事件，原两500不替代。G-M01用户明确批准工具终态执行总数及发布前核空缺分配新ID，tool_name受治理、时长另审，详79附件；旧018/019方案继续作废。正式85/2/6/1未动，下一C04/资金故障与指标计数实施并按完整遗留队列推进。
+
+### 1031 G-M01获批计数定义完成
+
+用户批准已落79附件；AGT020经空缺核验分配，源码目录97项v2026-10-31.1，旧96完整语义不变；新项WAITING_SOURCE，未发布运行ACTIVE或激活owner。Python3/Root13/Backend67目标fresh绿，源/工作簿SHA及生成byteExact；独立复核交付忽略已修，截图无artifact不作证据。下一tool_name/全scope去重/真实Meter与平台真值；时长继续未批。SP等完整遗留仍按总表，正式94未变。

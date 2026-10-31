@@ -15,6 +15,15 @@ class OpenJiuwenCatalogBoundaryTest {
     private final BackendMetricCatalog catalog = new BackendMetricCatalog();
     private final SemanticMappingProfile profile = new SemanticMappingRepository(catalog).require("openjiuwen-v1");
 
+    @Test
+    void approvedToolCountDefinitionCannotBypassPendingSourceReadiness() {
+        assertThatThrownBy(() -> catalog.resolveForIngest("ai.agent.tool.execution.count", "AGT-020",
+                MetricInstrument.COUNTER, "{call}", Map.of("tool_name", "query_balance")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("external or evaluation source");
+        assertThat(profile.resolve("gen_ai.tool.call.count", Map.of()).mapped()).isFalse();
+        assertThat(profile.resolve("gen_ai.tool.duration", Map.of()).mapped()).isFalse();
+    }
+
     private BackendMetricCatalog.ResolvedMetric ingest(String name, MetricInstrument instrument, String unit,
                                                         Map<String, String> attributes) {
         ResolvedMapping mapped = profile.resolve(name, attributes);
