@@ -1118,3 +1118,11 @@ S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Co
 ### 1031 A02-W1可操作副本组件收官
 
 新S67656ad3f与W严格wrapper/真实driver完成，详《R37受控副本重排入口验证报告-1031》。最终complete-source scoped clean827/0F/0E/4外门skip，375受控源码/5202私仓守恒；完整180 class与普通Jar CRC/逐条SHA、fresh输出一致。W42+backup6+退休1三进程0，真实19case（正向Java1300 exit0，冲突Java19580 exit2/已提交PENDING且无final receipt）全符合，parent独立全库差分；复核0C/0I。Manifest/Index/目标MR/继承JVM选项均先RED修复，旧161/364完整性表述及815/8skip旧门不采作最终，失败原件保留。状态仅COPY_REQUEUED、workerAck=NOT_RUN，原14/原两500未动，正式85/2/6/1不变。下一原worker→真实backend→有效ACK→SENT/幂等/409/双worker崩溃；其余完整总表继续OPEN/NOT_RUN。
+
+### 1031 A02-W2投递claim组件收官 / W3-1继续施工
+
+详《R37Outbox租约代次围栏验证报告-1031》、79§11.30.45/测试39.45：原46项37F后修四条件收尾CAS；复核实际提交元组缺核回，真实60项13F后补AFTER后COMMIT前SELECT及类型/冻结字段核回。最终目标60/0/0/0、同源scoped Ext887/0/0/4，actual0/sourceStable，376受控输入及5202私仓SHA不变，fresh180输出新普通Jar读回。初轮873仅旧源；没有install/六包/原生窗口操作，正式85/2/6/1不改。
+
+下一独立门W3-1按79§11.30.46/tests39.46：全新owned平台H2/随机HTTP、S真实factory/后台worker及新9件受控制品链，首投/重复/1.0/409/422五腿。先隔离并证无调度/原Redis触达，逐身份SQL与实际进程退出；W3-2 ACK扰动/两崩溃/双worker及14条另门，原两500缺身份继续OPEN。不再把claim尝试数或pending0当投递完成。
+
+完整余项继续有效：SP真实网络晚回调/资金存储故障和新输入桥接、C04统一fresh/角色锁/候选/原UI/精确Tool/Trace/Replay；动态工具/真实Model/RUN005/collector/Fact/query/UI/目录ACTIVE；BODY健康/身份/RETURN/THREW/清理、MF资金故障、RESP同turn分层、EVT10 SDK源集合、SCT05真实拒办来源或独立规则审批、SCT14/FE11/CAR11/F。旧局部收官段不缩此队列。

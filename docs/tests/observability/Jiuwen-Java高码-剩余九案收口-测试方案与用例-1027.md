@@ -1118,3 +1118,21 @@ asDouble负零基线与同source/time的asInt quoted -0/-0.0/-0e2重放须仅1 F
 ### 1031 A02-W1可操作副本组件收官
 
 新S67656ad3f与W严格wrapper/真实driver完成，详《R37受控副本重排入口验证报告-1031》。最终complete-source scoped clean827/0F/0E/4外门skip，375受控源码/5202私仓守恒；完整180 class与普通Jar CRC/逐条SHA、fresh输出一致。W42+backup6+退休1三进程0，真实19case（正向Java1300 exit0，冲突Java19580 exit2/已提交PENDING且无final receipt）全符合，parent独立全库差分；复核0C/0I。Manifest/Index/目标MR/继承JVM选项均先RED修复，旧161/364完整性表述及815/8skip旧门不采作最终，失败原件保留。状态仅COPY_REQUEUED、workerAck=NOT_RUN，原14/原两500未动，正式85/2/6/1不变。下一原worker→真实backend→有效ACK→SENT/幂等/409/双worker崩溃；其余完整总表继续OPEN/NOT_RUN。
+
+### 39.45 A02-W2 claim收尾
+
+按79§11.30.45，真实SQLite双连接/可控时钟/屏障原transport触发租约换代，覆盖旧ACK/reject/retry/null对当前四状态；同代次正常/晚ACK、未到期并发和数字边界正反向。字段不变、输送次数受控、陈旧rowcount0不重派。int尝试数不作SENT证据，后续真实backend/JPA另门。先RED，再最小实现与fresh scoped全量，当前OPEN。
+
+39.45 独立复核追加：真实AFTER trigger静默改attempt、lease、status、event_json或删行，claim rowcount1仍须零RPC且原行/sequence/schema事务回滚不变；正控原无trigger及只记录不改本claim的合法路径保持。先在当前46绿源证RED，再新fresh目标与scopedExt full，初次full仅绑定初次源。
+
+### 39.46 A02-W3-1 真实平台联合门
+
+按79§11.30.46施工，5腿各独立owned源副本/平台SQL：1.1 ACCEPTED、原文DUPLICATE、1.0 ACCEPTED、序号409、损坏schema422；S新JAR公共API+后台worker实际子JVM，W完整真实HTTP/JPA，不以局部fake server代真实ACK。夹具先证无调度/原Redis/初始事实空、token不泄露、classpath完整SHA；每腿直接SQL核全部行及不可变身份、实际退出，重复无双Fact/turn，拒绝无改原事实、422隔离可读。冲突/损坏不是产品RED；若真实正控失败先分夹具/产品，保留每次actual退出。阶段2 ACK扰动/两崩溃/双worker及14条继续NOT_RUN。
+
+### 1031 A02-W2投递claim组件收官 / W3-1继续施工
+
+详《R37Outbox租约代次围栏验证报告-1031》、79§11.30.45/测试39.45：原46项37F后修四条件收尾CAS；复核实际提交元组缺核回，真实60项13F后补AFTER后COMMIT前SELECT及类型/冻结字段核回。最终目标60/0/0/0、同源scoped Ext887/0/0/4，actual0/sourceStable，376受控输入及5202私仓SHA不变，fresh180输出新普通Jar读回。初轮873仅旧源；没有install/六包/原生窗口操作，正式85/2/6/1不改。
+
+下一独立门W3-1按79§11.30.46/tests39.46：全新owned平台H2/随机HTTP、S真实factory/后台worker及新9件受控制品链，首投/重复/1.0/409/422五腿。先隔离并证无调度/原Redis触达，逐身份SQL与实际进程退出；W3-2 ACK扰动/两崩溃/双worker及14条另门，原两500缺身份继续OPEN。不再把claim尝试数或pending0当投递完成。
+
+完整余项继续有效：SP真实网络晚回调/资金存储故障和新输入桥接、C04统一fresh/角色锁/候选/原UI/精确Tool/Trace/Replay；动态工具/真实Model/RUN005/collector/Fact/query/UI/目录ACTIVE；BODY健康/身份/RETURN/THREW/清理、MF资金故障、RESP同turn分层、EVT10 SDK源集合、SCT05真实拒办来源或独立规则审批、SCT14/FE11/CAR11/F。旧局部收官段不缩此队列。
