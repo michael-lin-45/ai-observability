@@ -882,3 +882,7 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 ### 1031 R37 SP三崩溃窗完成记录
 
 Root真实append前、append后receipt写回前、REARMED CAS后legacy响应前分别halt91/92/93；同data/Redis恢复后原Core/叶等待及PREPARED保持，补原FAILED不重复，未新确认前健康body0；新明确确认后原op/call/attempt、body1/CONSUMED、原WAITING/FAILED字节不变。A1完整fresh271零skip、边界5/判据4、三窗actual0/sourceStable/清理零异常，详79§11.30.29-1及专项报告。三窗门关闭，SP双owner/旧callback/UNKNOWN与C04仍OPEN；正式94仍85/2/6/1，SCT05/06保持FAIL。其它全量遗留沿现行队列继续，不因本门减少。
+
+### 1031 SP恢复同代次竞争补证
+
+Runtime64a7a209纯测试：两个协调器在同expected的真实CAS前屏障竞争，恰一次RPC；合法旧签名回调与旧FAILED结算不能覆盖当前代次。自有双Root JVM共用原Core/Redis/Outbox的HTTP联合腿亦actual0：CAS一胜一败、新输入一完成一失败、原Task保持FAILED、原事实字节不改、原资金body1/CONSUMED。完整Runtime97/84/991及A1271零失败，skip如实分列；证据见专项报告。UNKNOWN真实资金/网络旧回调/原生C04继续OPEN，正式85/2/6/1不变。

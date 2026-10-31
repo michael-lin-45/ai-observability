@@ -1020,3 +1020,13 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 #### 39.29-1 三窗执行记录（1031）
 
 CRASH01/02/03均实跑通过，真实Root halt91/92/93且owned_stop=false；原会话Outbox分别从1/2/2恢复至2/2/2，再经新明确确认到3条，原事件UTF8 SHA守恒。SDK旧FAILED Task不重开，legacy无Root SDK Task。恢复扫描非金融探针与原sid业务分账；许可原文PREPARED和健康body0先验，新确认才body1/CONSUMED。RootCrashBoundaryTest5、Python判据4、A1完整fresh271零skip；详三崩溃窗专项报告及原始退出/输入绑定。三窗完成不签SCT06，双owner/旧callback/C04继续OPEN。
+
+### 39.30 SP恢复竞争与旧写入目标
+
+OWN01：两个独立协调器、独立新SDK请求/受理能力，同一REARMED shadow；两个expected均已读取后在真实CAS前屏障，核expected结构相同、恰一CAS胜者、恰一原member RPC、败者FENCED、原Origin守恒。
+
+LATE01：以原真实binding签名的COMPLETED回调，分别在HELD/REARMED/新delegation后注入，必须返回不受理，shadow结构摘要不变、无RPC、原绑定不改；不能仅用无签名坏包。LATE02：原已FAILED请求的freeze/committed在新轮后重复到达，不覆写新shadow/receipt/Origin。UNKNOWN已有组件矩阵仍有效但不以其代原生许可故障。上述组件新增先行，不提前签SP/SCT06。
+
+OWN02联合HTTP：原停叶FAILED重臂后，两个恢复Root独立JVM同原库；双新SDK输入在真实Redis CAS前屏障会合，双PID/同expected才释放。一个完成、一个失败，原FAILED Task不复活；总原op成功1、健康body1、许可CONSUMED、原WAITING/FAILED字节不变，每个受理输入一条独立结算，原Core等待最终清除。缺任一证据不PASS。
+
+39.30执行：OWN01/LATE01/LATE02均绿，target22；OWN02真实双JVM/Redis门actual0/sourceStable/清理零异常，双PID同expected、CAS一胜一败、单原资金body/CONSUMED、两新输入独立结算及原事实字节SHA全齐。完整Runtime97/84/991 skip0/2/4与A1fresh271零skip已复证。组件签名器因夹具漏transferId的拒绝不作产品RED；网络旧回调、UNKNOWN及原生C04另验。证据见双Root竞争专项报告。
