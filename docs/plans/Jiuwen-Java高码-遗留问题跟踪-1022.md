@@ -1091,3 +1091,10 @@ RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source
 详79§11.30.63/测试39.63及《R37网络证据时序修复报告-1101》。旧验收器18方法8处失败断言actual1→最小修后18绿actual0，一次review0C/0I/0M。READ全事件含握手阶段单调，CONSUME真实PREPARE必须在前、消费后PREPARE/VERIFY拒绝；合法重复读/消费前VERIFY仍过。TCP夹具reply先于append竞态按实际记录有界等待，不放宽健康前像。
 
 四READ+五WRITE冻结transcript原索引/原提交字节及读后SHA核验，9/9通过，192件原索引文件/5202私仓不变。只读回验不是新HTTP或JVM；不拼接新Python源扩签旧候选。M14/M15两个时序Minor CLOSED，其它M10–M13 Minor及Root/全库/晚callback/C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON缺口保持，正式94=85/2/6/1、AGT020 WAITING_SOURCE。
+
+
+### 1101 M17 BODY已进入装饰器后的relay清理收官
+
+详79§11.30.64/测试39.64及《R37BODY已进入函数后relay清理修复报告-1101》。前序after rail错误会使旧清理不执行，同线程下一无relay body串旧sid/call，真实Core callback manager/RailExecutor/原轨/原银行函数4测4F actual1。仅NativeBodyObservation自身finally在record前清relay，保首身份/完整map/原RuntimeException及Error对象；合并12绿，最终A1默认fresh340零失败零skip、actual0，85输入/5202私仓守恒，一次review0C/0I/0M。
+
+父核原JUnit/当前源/68主输出只变NativeBodyObservation所属class；三Root真实HTTP/SQLite冷副本十列/原文及耐久时序/10来源核验，六自然0子进程退出、六监听关闭。无install/原生换窗，旧M14/M15HTTP只绑定原源。仅进入后清理子门CLOSED；未进入body/嵌套/异线程/full capture/RETURN-THREW/native、Root全库/晚callback/崩溃/双owner/C04及各完整遗留继续。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。
