@@ -1415,3 +1415,27 @@ RUN005排查补记：当前Core/Runtime/Solution Java源码未搜到GenAI durati
 一次review0C/0I/1M：两Error返回腿只断status未逐字段对完整map，Minor延期；原组合健康/RuntimeException完整返回不冒全部Error字段覆盖。父原JUnit/当前SHA、三Root真实HTTP/SSE/原SQLite十列与原文/故障前缀/时序/10来源核验，六自然0子进程退出及六监听关闭。PENDING仅本地durable。BODY健康/全身份/RETURN/THREW/ThreadLocal异常链与原生门仍OPEN，不签SCT06。
 
 RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source，不改truth owner/ACTIVE。M11辅助信号及CTRL04/原UI、RUN005/指标UI、SP网络晚callback/资金故障/C04、BODY余门/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及各批延期Minor完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE；受限B/计数ID批准持续有效，时长另审。下一按本报告完整队列施工，不把本隔离修复代整BODY或全部收官。
+
+
+### 39.61 M14 SP真实资金只读链路断连与恢复（本子门已证）
+
+承接11.30.31非PREPARED四HTTP门及用户已批准受限B。现存测试覆盖CONSUMED/缺失/畸形，但未证明真实资金读取网络不可达时SDK Task/Core仍健康且新明确输入受控拒绝。本门仅在owned Root测试组合根为资金ReadOnlyPort使用独占RESP TCP代理，SDK/TaskStore和叶资金写仍直连同一自有权威Redis；原BankMoneyExecutionStore/BankRestrictedRecoveryPolicy保持原类，不mock返回UNKNOWN，不改生产准入。
+
+每案先真实生成原pending→停叶确认运输FAILED→完成真实耐久receipt并REARMED→复起原叶。代理只允许对精确原资金key的原inspect EVAL（单key、无ARGV、GET+TTL原脚本）断连，命中时不转发、不返回任何伪造Redis值；其它key/command不干预。只有SDK新Task或legacy本轮受理后才发生真实Jedis异常→生产UNKNOWN→REMOTE_RECOVERY_UNCERTAIN。须已观察到健康转发原inspect、真实目标drop>=1、没有非目标drop/脚本变化/代理错误；先正向观测+四HTTP，再禁用故障，以同原绑定再次明确确认，真实body1/CONSUMED/原receipt收官。数据不补写，不自动重派。
+
+四case=SDK query/stream及legacy query/stream。拒绝轮旧WAITING+运输FAILED字节不变、仅新增本轮一FAILED；原Core等待/shadow/叶Task及PREPARED原文/TTL-1/资金key集合不变，健康body0、无成功receipt。SDK新Task独立FAILED，旧FAILED Task不复活；legacy同步维持原500合同，其余精确typed UNCERTAIN。恢复轮仍新用户明确确认，新增第四TURN_COMPLETED、原op/call/attempt、DEMO receipt和唯一资金CONSUMED/body1，前3事件UTF8 SHA不变。current UNKNOWN不拿历史REARMED当授权。
+
+测试代码只加ownedRoot资金读连接选择和Node可选设置，默认仍同实际Redis；代理可冻结前/断连中/恢复后逐请求command/script/key SHA与forward/drop/reply事实，不记录Redis payload/密钥。清理先停所有本案Root/叶JVM，再关代理所有已知socket/线程，再关owned Redis；真实退出/监听关闭另核。源/A1完整fresh/整私仓守恒，不install、不改运行候选、不扩原生C04、写提交歧义/全库断电或网络旧callback门。
+
+用例M14-N01代理健康原读与精确drop/恢复，非目标key/其他命令不得drop；N02无健康前像/缺drop/伪reply/非目标drop/线程未停/错误转发负控；N03四入口实际拒绝且状态/原文/body守恒；N04同案恢复再明确确认一次，前3事实不变；N05实际类/源/退出与原回归同批。若原生产门正确仅补证，发现真实RED再在我方层最小修，不为凑补丁更换owner或资金逻辑。正式94=85/2/6/1及AGT020 WAITING_SOURCE保持；BODY/模型/RUN005/原UI及其它完整队列继续分账。
+
+
+### 1101 M14 SP资金只读网络断连与恢复子门收官
+
+详《R37SP资金只读断连与恢复验证报告-1101》、79§11.30.61/测试39.61。实际原BankRestrictedRecoveryPolicy/BankMoneyExecutionStore/Jedis7经owned TCP只断原inspect；SDK/TaskStore和叶写保持同权威Redis。四HTTP全部actual0（226.077s）、217源/5202私仓守恒；每案原等待→运输FAILED/REARMED→新确认真实读断连UNCERTAIN/body0/许可不变→恢复再新确认原op/call/attempt/body1/CONSUMED，四事实前缀UTF8 SHA不变。没有mock UNKNOWN或改生产准入，原AOF仅副本冷读，正式85/2/6/1不动。
+
+同源完整A1 fresh336零失败零skip、actual0，84输入守恒；父独立编译12个fixture class逐字节相等、五A1来源及六Runtime类核回当前Jar/target，四AOF副本真实读许可/Task终态。SQLite事实在WAL，已完整复制DB+WAL+SHM到隔离副本只读核验，源三文件SHA不变，精选同批含完整bundle，不再只存空主库。22个相关原进程退出；12JVM+4原Redis+4副本Redis受控1，driver/父javac自然0分账，不冒全自然0。
+
+一次review0C/1I/1M，非原EVAL伪OTHER的9方法9失败断言含subTest→一次精确握手/原脚本修正后9绿，再四HTTP。chrono顺序复用负控Minor延期，当前四原始时间线父独立按序核。初始代理idle自断/未命中，TCP测试清理事故，Gson包裹格式/PID复用/主库单SHA父核验假设均保留失败与纠偏，不冒产品RED。无生产/install/原生候选/旧pending动作。
+
+仅只读即时断连子门CLOSED；WRITE提交歧义/全库故障/网络晚callback及C04统一候选、原UI/Tool/Trace/Replay仍OPEN。BODY健康/全身份/RETURN/THREW、MF/RESP/EVT10 SDK源、RUN005真实GenAI/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及M10–M14延期Minor全保留。AGT020 WAITING_SOURCE、受限B/计数ID批准有效，时长另审。下一按报告完整队列推进，不以本门重签SCT06。

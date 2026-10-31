@@ -199,7 +199,7 @@ def body_observation(rows,pids,expected):
     return {'bodyEnters':enters,'bodyReturns':returns}
 
 
-def unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary):
+def unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary,proxy=None):
     """Mutate only this owned case's real money record; never mint a retry grant."""
     mode=args.refuse_retry_permission
     before_root=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
@@ -219,6 +219,9 @@ def unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,serv
     elif mode=='malformed':
         require(redis(server.port,'SET',key,'{"version":1,"state":"PREPARED"}')=='OK','OWNED_MALFORMED_WRITE_FAILED')
         fault=redis(server.port,'GET',key)
+    elif mode=='unavailable':
+        require(proxy is not None,'MONEY_READ_PROXY_MISSING')
+        proxy.arm(key);fault=original
     else:raise ContractFailure('UNKNOWN_PERMISSION_FAULT')
     expected_keys=[] if fault is None else keys
     require(redis(server.port,'KEYS','bank:money-execution:v1:*')==expected_keys,'OWNED_FAULT_NAMESPACE')
@@ -249,6 +252,12 @@ def unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,serv
     counts=body_observation(body,[summary['leaf_ready']['pid'],summary['leaf_restored_ready']['pid']],0)
     summary['unsafeRetry']={'mode':mode,'newTask':new_task,'events':rows,'originalRoot':after_root,
             'originalLeaf':after_leaf,'faultSha256':hashlib.sha256(fault).hexdigest() if fault is not None else None,**counts}
+    if mode=='unavailable':
+        summary['moneyNetworkFault']=proxy.snapshot()
+        proxy.recover()
+        summary['transportFailureEventBytes']=summary['failureEventBytes']
+        summary['failureEventBytes']=frozen_event_payloads(root/'root/outbox.db',sid)
+        explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,rows,stream,legacy,summary)
 
 
 def explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary):
@@ -273,7 +282,8 @@ def explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,se
         old=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
         require(task_state(old['task'])=='failed','ORIGINAL_FAILED_TASK_CHANGED')
     (root/'retry-wire.txt').write_text(wire,encoding='utf-8')
-    rows=await_events(root/'root/outbox.db',sid,3);require(rows[:2]==events and len(rows)==3 and rows[2]['event_type']=='TURN_COMPLETED','EXPLICIT_RETRY_FACTS_CHANGED')
+    prefix=len(events)
+    rows=await_events(root/'root/outbox.db',sid,prefix+1);require(rows[:prefix]==events and len(rows)==prefix+1 and rows[prefix]['event_type']=='TURN_COMPLETED','EXPLICIT_RETRY_FACTS_CHANGED')
     final_bytes=frozen_event_payloads(root/'root/outbox.db',sid);retained_event_payloads(baseline,final_bytes,1)
     summary['retryEventBytes']=final_bytes
     summary['retryObservation']={'newTask':new_task,'events':rows,
@@ -283,7 +293,7 @@ def explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,se
     summary['retryObservation']['originalRootState']=settled_root
     if legacy:require(settled_root.get('task') is None,'LEGACY_RETRY_CREATED_ROOT_SDK_TASK')
     require(settled_root.get('shadow') is None and summary['retryObservation']['root'].get('corePending') is False,'EXPLICIT_RETRY_ROOT_NOT_SETTLED')
-    operation=original_operation(rows[2]['safe_projection'],summary['frozenRecoveryOrigin']['leaf'],decision)
+    operation=original_operation(rows[prefix]['safe_projection'],summary['frozenRecoveryOrigin']['leaf'],decision)
     require(redis(server.port,'KEYS','bank:money-execution:v1:*')==keys,'EXPLICIT_RETRY_CREATED_PERMIT')
     permit=json.loads(redis(server.port,'GET',keys[0].decode()));expected_permit='CONSUMED' if decision=='confirm' else 'CANCELLED'
     require(permit['state']==expected_permit,'EXPLICIT_RETRY_PERMIT_WRONG_STATE')
@@ -330,13 +340,17 @@ def refused_input_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,ser
 
 def run_case(args,stream,java_args,legacy=False):
     label=('legacy-' if legacy else '')+('stream' if stream else 'query');root=args.evidence/label;root.mkdir()
-    nodes=[];server=None;summary={'complete':False,'leg':label,'entry':'legacy' if legacy else 'a2a','cleanup_errors':[]};primary=None
+    nodes=[];server=None;proxy=None;summary={'complete':False,'leg':label,'entry':'legacy' if legacy else 'a2a','cleanup_errors':[]};primary=None
     try:
         server=OwnedRedis(root,args.redis);root_port,leaf_port=free_port(),free_port()
+        if args.refuse_retry_permission=='unavailable':
+            from jiuwen_money_read_fault import MoneyReadFaultProxy
+            proxy=MoneyReadFaultProxy(server.port,root/'money-read-proxy.json')
         leaf=Node(root,'leaf',1,leaf_port,leaf_port,server.port,java_args,args.module,args.java,money_enabled=True)
         nodes.append(leaf);summary['leaf_ready']=leaf.await_ready()
-        node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java,origin_observation=args.observe_origin,recovery_inspection=args.inspect_recovery)
+        node=Node(root,'root',1,root_port,leaf_port,server.port,java_args,args.module,args.java,origin_observation=args.observe_origin,recovery_inspection=args.inspect_recovery,root_money_read_port=proxy.port if proxy else None)
         nodes.append(node);summary['root_ready']=node.await_ready()
+        if proxy:require(summary['root_ready'].get('rootMoneyReadPort')==proxy.port and proxy.port!=server.port,'MONEY_READ_ROUTE_NOT_BOUND')
         if args.observe_origin:
             require(summary['root_ready'].get('originalWaitProfileCount')==1
                     and summary['leaf_ready'].get('originalWaitProfileCount')==0,'PRODUCTION_ORIGIN_PROFILE_NOT_BOUND')
@@ -496,7 +510,7 @@ def run_case(args,stream,java_args,legacy=False):
             retained_wait_contract(summary)
             if args.inspect_recovery:held_rearm_contract(summary)
             if args.resume_explicit_input:explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary)
-            if args.refuse_retry_permission:unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary)
+            if args.refuse_retry_permission:unsafe_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary,proxy)
         summary['complete']=True
     except BaseException as failure:
         primary=failure;summary['failure_type']=type(failure).__name__
@@ -504,6 +518,13 @@ def run_case(args,stream,java_args,legacy=False):
     finally:
         for child in reversed(nodes):
             try:child.stop()
+            except BaseException as cleanup:summary['cleanup_errors'].append(type(cleanup).__name__)
+        if proxy is not None:
+            try:
+                proxy.close();summary['moneyReadProxy']=proxy.snapshot()
+                if summary['complete']:
+                    from jiuwen_money_read_fault import validate_transcript
+                    validate_transcript(summary['moneyReadProxy'])
             except BaseException as cleanup:summary['cleanup_errors'].append(type(cleanup).__name__)
         if server is not None:
             try:server.close(root)
@@ -602,7 +623,7 @@ def main():
     parser.add_argument('--retry-decision',choices=('confirm','cancel'),default='confirm')
     parser.add_argument('--resume-explicit-input',action='store_true',help='After preserving failure, require a fresh explicit input to finish the original money operation')
     parser.add_argument('--refuse-missing-leaf-task',action='store_true',help='Owned predispatch refusal after deleting only this case SDK Task')
-    parser.add_argument('--refuse-retry-permission',choices=('consumed','missing','malformed'),help='After real transport failure/rearm, refuse a new input against this owned non-PREPARED money record')
+    parser.add_argument('--refuse-retry-permission',choices=('consumed','missing','malformed','unavailable'),help='After real transport failure/rearm, refuse a new input against this owned non-PREPARED/unreadable money record')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
@@ -620,6 +641,7 @@ def main():
     cp=[*overlay,*[p for p in cp if p not in overlay]]
     inputs=[*cp,args.module/'src',args.module/'pom.xml',Path(__file__).parent/'jiuwen_confirmation_joint_recovery.py',
             Path(__file__).parent/'jiuwen_money_http.py',Path(__file__).parent/'jiuwen_shadow_first_create.py',Path(__file__)]
+    if args.refuse_retry_permission=='unavailable':inputs.extend([Path(__file__).parent/'jiuwen_money_read_fault.py',Path(__file__).parent/'jiuwen_conditional_store_contract.py'])
     if args.runtime_worktree:inputs.extend([args.runtime_worktree,args.runtime_build_summary])
     before=dependency_snapshot(inputs)
     compiled=args.evidence/'fixture-classes';compiled.mkdir()
