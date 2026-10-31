@@ -1214,3 +1214,13 @@ M5-J07 默认fresh＋完整源/依赖守恒、实际退出和父独立SQL；只�
 初版338全绿未签，readonly review三Important以同源fresh13测12F复现后一次修正完整点集映射、双查询精确状态、分阶段清理。目标15绿，最终默认fresh351/0/0/0 actual0/sourceStable700；69S源/7模块class集合/5202私仓及177CP+collector SHA守恒，九类实际origin核回M3。21主/子PID退出，五collector受控实际1、不记自然0；15compile/validate/SDK自然0，父javac+五SQL自然0，另中断forced1独立。源码只加W测试/carrier，无生产/install/换窗。
 
 本余额联合子门CLOSED；AGT020源目录仍WAITING_SOURCE、formal94=85/2/6/1不变。旧M2包装对象identity断言需冷JVM单跑RED补测，随后动态工具/真实Model/RUN005/API/UI/ACTIVE。SP网络晚回调/真实资金故障及C04、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F仍独立；原两500缺身份/R35A01原JSON审计缺口不被历史14门覆盖。受限B及G-M01计数/受控ID批准有效，不再询问重复裁决。
+
+
+### 39.52 M2冷JVM全局owner补门
+
+M2-C01 原方法单独clean运行，冷Global wrapper同对象断言应真实失败，保留实际退出与源/依赖守恒。
+M2-C02 修后同一方法冷JVM通过；真实provider在构建/flush/双close后均同实例，记录/出口关闭，shutdown恰一次，禁止全局reset/预热。
+M2-C03 同类与完整A1 clean：原HTTP失败ACK/出口新鲜度与乱序回归均过，Redis/纵向门启用且零skip；私仓完整文件SHA守恒、不install。
+M2-C04 测试异常仍finally关闭SDK；文件秘扫/表格/94复算保持现行口径，不扩签原生/ACTIVE。
+
+39.52执行结果：M2-C01冷单方法clean实际1/0/0/0、exit0/sourceStable/dependencyStable5202；C02原计划修正没有触发，原测试保持。C03/C04无改源不重复整模块或代码秘扫，不引用旧287代本次运行。核API1.55/1.64两个实际JAR、JUnit CP，保留各scope，未发现产品缺陷。补证完成，不再列为待修；正式85/2/6/1与AGT020 WAITING_SOURCE不变。

@@ -1166,3 +1166,7 @@ S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Co
 初版338全绿未签，readonly review三Important以同源fresh13测12F复现后一次修正完整点集映射、双查询精确状态、分阶段清理。目标15绿，最终默认fresh351/0/0/0 actual0/sourceStable700；69S源/7模块class集合/5202私仓及177CP+collector SHA守恒，九类实际origin核回M3。21主/子PID退出，五collector受控实际1、不记自然0；15compile/validate/SDK自然0，父javac+五SQL自然0，另中断forced1独立。源码只加W测试/carrier，无生产/install/换窗。
 
 本余额联合子门CLOSED；AGT020源目录仍WAITING_SOURCE、formal94=85/2/6/1不变。旧M2包装对象identity断言需冷JVM单跑RED补测，随后动态工具/真实Model/RUN005/API/UI/ACTIVE。SP网络晚回调/真实资金故障及C04、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F仍独立；原两500缺身份/R35A01原JSON审计缺口不被历史14门覆盖。受限B及G-M01计数/受控ID批准有效，不再询问重复裁决。
+
+### 1031 M2旧SDK测试冷JVM补证
+
+详79§11.30.52/测试39.52。原方法独立clean运行1/0/0/0 actual0/sourceStable，5202私仓守恒。原“待修”是假设，实测未复现，不改测试。A1 API/SDK1.64与银行运行1.55分账，两个API javap0；证据meter-sdk-cold-original-red-1031与meter-sdk-cold-version-check-1031，目录名red不等于实际RED。补证CLOSED，M5余额联合已证；下一动态工具/真实Model/RUN005/API/UI/ACTIVE及SP/C04等原完整清单，正式85/2/6/1不变。
