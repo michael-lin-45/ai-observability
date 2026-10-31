@@ -42,11 +42,12 @@ def validate_transcript(value):
     require(type(key) is str and len(key)==64 and all(x in '0123456789abcdef' for x in key)
             and value.get('inspectScriptSha256')==INSPECT_SHA,'MONEY_PROXY_TARGET')
     events=value.get('events');require(type(events) is list and bool(events),'MONEY_PROXY_NO_EVENTS')
-    seen=set()
+    seen=set();order=[]
     for event in events:
         require(type(event) is dict and event.get('phase') in value['phases'] and event.get('kind') in ('MONEY_READ','OTHER')
                 and type(event.get('command')) is str and bool(event['command']),'MONEY_PROXY_EVENT')
         require(all(type(event.get(field)) is bool for field in ('forwarded','clientReply','dropped')),'MONEY_PROXY_BOOL')
+        order.append(value['phases'].index(event['phase']))
         target=event['kind']=='MONEY_READ'
         drop=target and event['phase']=='FAULT'
         require(event['forwarded'] is not drop and event['clientReply'] is not drop and event['dropped'] is drop,'MONEY_PROXY_WIRE_BOUNDARY')
@@ -58,6 +59,7 @@ def validate_transcript(value):
                     or event['command']=='CLIENT' and event.get('handshake')=='CLIENT_SETINFO'
                     and event.get('attribute') in ('LIB-NAME','LIB-VER'),'MONEY_PROXY_UNKNOWN_HANDSHAKE')
     require(seen==set(value['phases']),'MONEY_PROXY_MISSING_PHASE')
+    require(order==sorted(order),'MONEY_PROXY_EVENT_ORDER')
     return True
 
 

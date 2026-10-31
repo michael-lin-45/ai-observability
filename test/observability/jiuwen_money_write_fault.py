@@ -59,6 +59,7 @@ def validate_write_transcript(value,mode,script,key,binding):
     for e in events:
         require(type(e) is dict and e.get('phase') in value['phases'] and e.get('kind') in ('OTHER','MONEY_TRANSITION'),'MONEY_WRITE_EVENT')
         require(all(type(e.get(k)) is bool for k in ('forwarded','clientReply','dropped')),'MONEY_WRITE_BOOL')
+        order.append(e['phase'])
         if e['kind']=='OTHER':
             require(e.get('command')=='PING' and e.get('handshake')=='PING'
                     or e.get('command')=='CLIENT' and e.get('handshake')=='CLIENT_SETINFO'
@@ -67,8 +68,8 @@ def validate_write_transcript(value,mode,script,key,binding):
             continue
         require(e.get('command')=='EVAL' and e.get('scriptSha256')==digest(script) and e.get('keySha256')==digest(key.encode())
                 and e.get('bindingSha256')==digest(binding),'MONEY_WRITE_ORIGINAL_BINDING')
-        order.append(e['phase'])
         if e.get('action')=='CONSUME':
+            require(bool(healthy),'MONEY_WRITE_CONSUME_BEFORE_PREPARE')
             if mode=='healthy':
                 targets.append(e);require(e['phase']=='HEALTHY' and not e['dropped'] and e['forwarded'] and e['clientReply']
                     and type(e.get('backendReplyCode')) is int and e['backendReplyCode']==1,'MONEY_WRITE_HEALTHY_CONSUME')
@@ -78,6 +79,7 @@ def validate_write_transcript(value,mode,script,key,binding):
             require(type(e.get('backendReplyCode')) is int and e['backendReplyCode']==1 if mode=='after'
                     else e.get('backendReplyCode') is None,'MONEY_WRITE_REAL_COMMIT')
         else:
+            require(not targets,'MONEY_WRITE_TRANSITION_AFTER_CONSUME')
             require(e.get('action') in ('PREPARE','VERIFY') and e['phase']=='HEALTHY' and e['forwarded'] and e['clientReply'] and not e['dropped']
                     and type(e.get('backendReplyCode')) is int and e['backendReplyCode'] in (1,2),'MONEY_WRITE_HEALTHY_ORIGIN')
             if e['action']=='PREPARE':healthy.append(e)

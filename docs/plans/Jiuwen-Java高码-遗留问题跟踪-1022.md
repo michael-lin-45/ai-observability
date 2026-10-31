@@ -1084,3 +1084,10 @@ RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source
 同Java源A1默认fresh336零失败零skip、actual0，84输入/5202私仓守恒；父独立13class字节相等、三A1/六Runtime来源、五SQLite bundle及五AOF冷副本实读通过。17原进程退出：driver/javac自然0，其余15受控1。首五案健康夹具漏身份BODY_ORACLE_READ整批1，补同Task身份另名全0，失败件保留；一次review0C/0I/1M，通用healthy时序负控延期，当前实际动作父核PREPARE→CONSUME。
 
 仅CONSUME两窗CLOSED，无生产修改/install/原生换窗。SP全库/晚callback/崩溃窗/双owner/C04、BODY余门/MF/RESP/EVT10 SDK源、RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01原JSON和M10–M15 Minor保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，受限B/计数ID批准持续，时长另审。
+
+
+### 1101 M16 READ/CONSUME通用时序Minor收官
+
+详79§11.30.63/测试39.63及《R37网络证据时序修复报告-1101》。旧验收器18方法8处失败断言actual1→最小修后18绿actual0，一次review0C/0I/0M。READ全事件含握手阶段单调，CONSUME真实PREPARE必须在前、消费后PREPARE/VERIFY拒绝；合法重复读/消费前VERIFY仍过。TCP夹具reply先于append竞态按实际记录有界等待，不放宽健康前像。
+
+四READ+五WRITE冻结transcript原索引/原提交字节及读后SHA核验，9/9通过，192件原索引文件/5202私仓不变。只读回验不是新HTTP或JVM；不拼接新Python源扩签旧候选。M14/M15两个时序Minor CLOSED，其它M10–M13 Minor及Root/全库/晚callback/C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON缺口保持，正式94=85/2/6/1、AGT020 WAITING_SOURCE。

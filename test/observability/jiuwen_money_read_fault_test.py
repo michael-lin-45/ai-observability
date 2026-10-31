@@ -6,6 +6,7 @@ import socket
 import socketserver
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -26,6 +27,16 @@ def sample():
 class MoneyReadTranscriptTest(unittest.TestCase):
     def test_real_fault_boundary_and_healthy_reverse_shape(self):
         self.assertTrue(subject.validate_transcript(sample()))
+
+    def test_event_order_including_handshakes_must_follow_real_phases(self):
+        for mutation in ['reverse','recovery-before-fault','late-healthy-handshake']:
+            bad=sample()
+            if mutation=='reverse':bad['events'].reverse()
+            elif mutation=='recovery-before-fault':bad['events'][1:]=reversed(bad['events'][1:])
+            else:bad['events'].append(dict(phase='HEALTHY',kind='OTHER',command='PING',handshake='PING',forwarded=True,clientReply=True,dropped=False))
+            with self.subTest(mutation=mutation),self.assertRaises(ContractFailure):subject.validate_transcript(bad)
+        good=sample();good['events'].insert(1,copy.deepcopy(good['events'][0]))
+        self.assertTrue(subject.validate_transcript(good),'multiple reads in a phase remain legal')
 
     def test_missing_health_fault_recovery_and_wrong_target_are_rejected(self):
         for phase in ['HEALTHY','FAULT','RECOVERED']:
@@ -104,6 +115,13 @@ class MoneyReadTranscriptTest(unittest.TestCase):
                         accepted=[s for s in proxy.sockets if s.getsockname()[1]==proxy.port]
                         self.assertEqual(len(accepted),1)
                         self.assertIsNone(accepted[0].gettimeout(),'pooled idle client must wait until an actual command or owned shutdown')
+                    # Receiving bytes can precede the proxy's following evidence
+                    # append. Arm only after that actual observation is visible;
+                    # a socket reply alone is not the recorded healthy preimage.
+                    deadline=time.monotonic()+3
+                    while not any(e.get('kind')=='MONEY_READ' and e.get('clientReply') for e in proxy.snapshot()['events']):
+                        self.assertLess(time.monotonic(),deadline,'healthy wire observation was not recorded')
+                        time.sleep(.001)
                     proxy.arm(key)
                     client.sendall(encode([b'PING']))
                     self.assertEqual(subject.frame(response)[0],b'OK')
