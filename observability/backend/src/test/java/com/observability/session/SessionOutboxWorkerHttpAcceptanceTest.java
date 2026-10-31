@@ -1,0 +1,726 @@
+package com.observability.session;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.ObservabilityBackendApplication;
+import com.observability.ingest.IngestMutationCoordinator;
+import com.observability.ingest.JpaSystemDirectory;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.sql.Clob;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarFile;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
+import org.mockito.Mockito;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.ContentCachingResponseWrapper;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** A02-W3-1 external gate: real S background worker -> real HTTP/JPA, on owned files only.
+ * No W3-2 crash/ACK perturbation, shared databases, historical outbox or native-model acceptance.
+ * Absent external manifest is a skipped external gate; a supplied invalid manifest is a failure.
+ */
+class SessionOutboxWorkerHttpAcceptanceTest {
+    private static final String MANIFEST_PROPERTY = "r37.outbox.carrier.classpathManifest";
+    private static final String MANIFEST_SHA_PROPERTY = "r37.outbox.carrier.classpathManifestSha256";
+    private static final String CARRIER = "SessionOutboxWorkerCarrier";
+    private final ObjectMapper json = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+    private final List<Map<String,Object>> processes = new ArrayList<>();
+    private final List<Map<String,Object>> legs = new ArrayList<>();
+    private Path run, repository, carrierSource, testSource, compiled;
+    private String token, system, producer, classpath, manifestSha;
+    private Path manifest;
+    private Map<String,String> artifactHashes, sourceHashes;
+    private Map<String,Object> baseline;
+    private volatile Process lastStartedProcess;
+
+    /** RED control for the owned child lifecycle; no application, HTTP, SQLite or worker starts here. */
+    @Test void actualBlockedChildIsReapedWhenWaitingThreadIsInterrupted() throws Exception {
+        String external = System.getProperty(MANIFEST_PROPERTY);
+        Assumptions.assumeTrue(external != null && !external.isBlank(), "NOT_RUN external carrier interruption gate");
+        manifest = safeFile(Path.of(external));
+        manifestSha = System.getProperty(MANIFEST_SHA_PROPERTY, "");
+        repository = repositoryRoot();
+        carrierSource = repository.resolve("test/observability/fixtures/SessionOutboxWorkerCarrier.java");
+        testSource = repository.resolve("observability/backend/src/test/java/com/observability/session/SessionOutboxWorkerHttpAcceptanceTest.java");
+        artifactHashes = verifyClasspath();
+        sourceHashes = Map.of(carrierSource.toString(), sha(carrierSource), testSource.toString(), sha(testSource));
+        String requested = System.getProperty("r37.outbox.worker.evidence");
+        Path output = requested == null ? repository.resolve("tmp/test/r37-a02-w3-1/interrupt-" + UUID.randomUUID())
+                : Path.of(requested + "-interrupt-control");
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        run = Files.createDirectory(output.toAbsolutePath().normalize());
+        compiled = Files.createDirectory(run.resolve("carrier-classes"));
+        token = "unused-interrupt-control-" + UUID.randomUUID();
+        compileCarrier();
+        Path config = run.resolve("interrupt.properties"), ready = run.resolve("blocked-ready.json");
+        var properties = new Properties();
+        properties.setProperty("mode", "block-for-interruption-test");
+        properties.setProperty("ownedRoot", run.toString());
+        properties.setProperty("database", run.resolve("never-created.db").toString());
+        properties.setProperty("receipt", run.resolve("never-created-receipt.json").toString());
+        properties.setProperty("ready", ready.toString());
+        properties.setProperty("classpathManifest", manifest.toString());
+        properties.setProperty("classpathManifestSha256", manifestSha);
+        try (var outputStream = Files.newOutputStream(config, StandardOpenOption.CREATE_NEW)) { properties.store(outputStream, "owned interruption control; no credential"); }
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicBoolean returnedInterrupted = new AtomicBoolean();
+        AtomicReference<Map<String,Object>> guards = new AtomicReference<>(Map.of());
+        Thread waiting = new Thread(() -> {
+            try {
+                runTool("java", List.of("-cp", slash(compiled) + System.getProperty("path.separator") + classpath, CARRIER, slash(config)), "interrupt-block");
+            } catch (Throwable actualFailure) {
+                failure.set(actualFailure);
+            } finally {
+                boolean interrupted = Thread.currentThread().isInterrupted();
+                returnedInterrupted.set(interrupted);
+                // Audit IO must complete while preserving the interrupt state visible to the caller.
+                Thread.interrupted();
+                try {
+                    boolean artifactsStable = artifactHashes.equals(verifyClasspath());
+                    boolean sourcesStable = sourceHashes.equals(Map.of(carrierSource.toString(), sha(carrierSource), testSource.toString(), sha(testSource)));
+                    Map<String,Object> evidence = Map.of("artifactsStable", artifactsStable, "sourcesStable", sourcesStable,
+                            "enteredWithInterrupt", interrupted);
+                    writeJson(run.resolve("interrupted-thread-guards.json"), evidence);
+                    guards.set(evidence);
+                } catch (Throwable auditFailure) {
+                    guards.set(Map.of("auditFailureType", auditFailure.getClass().getSimpleName(), "enteredWithInterrupt", interrupted));
+                } finally {
+                    if (interrupted) Thread.currentThread().interrupt();
+                }
+            }
+        }, "owned-carrier-wait-interruption-control");
+        Process owned = null;
+        boolean finishedBeforeFallback = false, aliveWhenRunnerReturned = true, fallbackCleanup = false;
+        Integer actualExit = null;
+        try (var watcher = FileSystems.getDefault().newWatchService()) {
+            run.register(watcher, StandardWatchEventKinds.ENTRY_CREATE);
+            waiting.start();
+            // Atomic ready-file publication proves this actual child reached its indefinite latch.
+            // There is no sleep-based guess about startup or interruption timing.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (!Files.exists(ready)) {
+                long remaining = deadline - System.nanoTime();
+                assertThat(remaining).as("real blocking child ready barrier").isPositive();
+                var key = watcher.poll(remaining, TimeUnit.NANOSECONDS);
+                assertThat(key).as("real blocking child ready event").isNotNull();
+                key.pollEvents();
+                assertThat(key.reset()).isTrue();
+            }
+            JsonNode barrier = json.readTree(Files.readAllBytes(ready));
+            owned = lastStartedProcess;
+            assertThat(owned).isNotNull();
+            assertThat(owned.pid()).isEqualTo(barrier.path("pid").asLong());
+            assertThat(barrier.path("parentPid").asLong()).isEqualTo(ProcessHandle.current().pid());
+            assertThat(owned.toHandle().parent().orElseThrow().pid()).isEqualTo(ProcessHandle.current().pid());
+            assertThat(owned.isAlive()).isTrue();
+            waiting.interrupt();
+            waiting.join(15_000);
+            finishedBeforeFallback = !waiting.isAlive();
+            aliveWhenRunnerReturned = owned.isAlive();
+        } finally {
+            // Test-only fallback protects the RED run from leaking its own demonstrably owned child.
+            // Its success must never substitute for the runner's required cleanup evidence.
+            if (owned == null && lastStartedProcess != null && lastStartedProcess.isAlive()) owned = lastStartedProcess;
+            if (owned != null) {
+                if (owned.isAlive()) { fallbackCleanup = true; owned.destroyForcibly(); }
+                if (owned.waitFor(10, TimeUnit.SECONDS)) actualExit = owned.exitValue();
+            }
+            if (waiting.isAlive()) { waiting.interrupt(); waiting.join(10_000); }
+            Files.deleteIfExists(config);
+            var evidence = new LinkedHashMap<String,Object>();
+            evidence.put("pid", owned == null ? null : owned.pid());
+            evidence.put("actualExit", actualExit);
+            evidence.put("runnerFailureType", failure.get() == null ? null : failure.get().getClass().getSimpleName());
+            evidence.put("returnedInterrupted", returnedInterrupted.get());
+            evidence.put("finishedBeforeFallback", finishedBeforeFallback);
+            evidence.put("childAliveWhenRunnerReturned", aliveWhenRunnerReturned);
+            evidence.put("testFallbackCleanup", fallbackCleanup);
+            evidence.put("waitingThreadAliveAfterCleanup", waiting.isAlive());
+            evidence.put("guards", guards.get());
+            evidence.put("processes", processes);
+            writeJson(run.resolve("interrupt-summary.json"), evidence);
+        }
+        assertThat(waiting.isAlive()).as("bounded waiting-thread completion").isFalse();
+        assertThat(actualExit).as("actual child exit observed").isNotNull().isNotZero();
+        assertThat(failure.get()).isInstanceOf(InterruptedException.class);
+        assertThat(returnedInterrupted.get()).as("caller interrupt preserved").isTrue();
+        assertThat(finishedBeforeFallback).isTrue();
+        assertThat(aliveWhenRunnerReturned).as("runner must reap the child before returning").isFalse();
+        assertThat(fallbackCleanup).as("test fallback must not provide the runner's cleanup").isFalse();
+        assertThat(guards.get()).containsEntry("artifactsStable", true).containsEntry("sourcesStable", true).containsEntry("enteredWithInterrupt", true);
+        Map<String,Object> lifecycle = processes.stream().filter(item -> "interrupt-block".equals(item.get("label"))).findFirst().orElseThrow();
+        assertThat(lifecycle).containsEntry("interrupted", true).containsEntry("forcedCleanup", true).containsEntry("timedOut", false).containsEntry("exit", actualExit);
+    }
+
+    @Test void actualWorkerReconcilesAcceptedDuplicateLegacyConflictAndUnsupportedSchema() throws Exception {
+        String external = System.getProperty(MANIFEST_PROPERTY);
+        Assumptions.assumeTrue(external != null && !external.isBlank(),
+                "NOT_RUN external gate: supply the frozen S carrier classpath manifest and its SHA-256");
+        manifest = safeFile(Path.of(external));
+        manifestSha = System.getProperty(MANIFEST_SHA_PROPERTY, "");
+        repository = repositoryRoot();
+        carrierSource = repository.resolve("test/observability/fixtures/SessionOutboxWorkerCarrier.java");
+        testSource = repository.resolve("observability/backend/src/test/java/com/observability/session/SessionOutboxWorkerHttpAcceptanceTest.java");
+        artifactHashes = verifyClasspath();
+        sourceHashes = Map.of(carrierSource.toString(), sha(carrierSource), testSource.toString(), sha(testSource));
+        Path output = Path.of(System.getProperty("r37.outbox.worker.evidence",
+                repository.resolve("tmp/test/r37-a02-w3-1/worker-" + UUID.randomUUID()).toString())).toAbsolutePath().normalize();
+        Files.createDirectories(output.getParent());
+        run = Files.createDirectory(output); // Never reuse an earlier run, including failed runs.
+        Files.write(run.resolve("classpath-manifest.json"), Files.readAllBytes(manifest), StandardOpenOption.CREATE_NEW);
+        compiled = Files.createDirectory(run.resolve("carrier-classes"));
+        token = "owned-w3-" + UUID.randomUUID();
+        system = "w3-system-" + UUID.randomUUID().toString().substring(0,8);
+        producer = "w3-producer-" + UUID.randomUUID().toString().substring(0,8);
+        boolean completed = false;
+        try {
+            compileCarrier();
+            String url = "jdbc:h2:file:" + slash(run.resolve("platform")) + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
+            try (var app = start(url)) {
+                var jdbc = app.getBean(JdbcTemplate.class);
+                var capture = app.getBean(ResponseCapture.class);
+                try {
+                assertIsolation(app, jdbc, url);
+                baseline = platform(jdbc);
+                for (String table : List.of("session_event_inbox", "session_fact_events", "sessions", "session_turns", "session_event_quarantine"))
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).as("initial " + table).isZero();
+                jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','legacy-default-v1','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", system, "Owned W3 worker");
+                jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)", producer, system);
+                String endpoint = "http://127.0.0.1:" + app.getWebServer().getPort() + "/api/v1/sessions/events";
+                Path prepared = run.resolve("prepared11.db");
+                JsonNode prepare = carrier("prepare11", prepared, endpoint, "owned-input-" + UUID.randomUUID(), null, null);
+                JsonNode original = inspect(prepared);
+                assertPrepared(original, "1.1");
+                assertThat(prepare.path("settlementRetriedSameIdentity").asBoolean()).isTrue();
+                String originalSha = sha(prepared);
+                Path first = closedCopy(prepared, "accepted.db");
+                deliver("accepted11", first, endpoint, original, "SENT", 202, "SESSION_EVENT_ACCEPTED", capture);
+                assertMaterialized(jdbc, original, "1.1");
+                Map<String,Object> afterFirst = platform(jdbc);
+                Path duplicate = closedCopy(prepared, "duplicate.db");
+                deliver("duplicate11", duplicate, endpoint, original, "SENT", 200, "SESSION_EVENT_DUPLICATE", capture);
+                assertThat(platform(jdbc)).as("duplicate leaves exact stored inbox/facts/materialization unchanged").isEqualTo(afterFirst);
+
+                Path legacy = run.resolve("prepared10.db");
+                carrier("prepare10", legacy, endpoint, "owned-legacy-" + UUID.randomUUID(), null, null);
+                JsonNode legacyState = inspect(legacy);
+                assertPrepared(legacyState, "1.0");
+                String legacySha = sha(legacy);
+                Path legacyWork = closedCopy(legacy, "legacy-work.db");
+                deliver("accepted10", legacyWork, endpoint, legacyState, "SENT", 202, "SESSION_EVENT_ACCEPTED", capture);
+                assertMaterialized(jdbc, legacyState, "1.0");
+
+                Path conflict = run.resolve("prepared-conflict.db");
+                carrier("prepare11", conflict, endpoint, payload(original).path("session_id").asText(), null, null);
+                JsonNode conflictState = inspect(conflict);
+                assertPrepared(conflictState, "1.1");
+                assertThat(payload(conflictState).path("event_id").asText()).isNotEqualTo(payload(original).path("event_id").asText());
+                assertThat(payload(conflictState).path("turn_id").asText()).isNotEqualTo(payload(original).path("turn_id").asText());
+                assertThat(payload(conflictState).path("sequence").asLong()).isEqualTo(payload(original).path("sequence").asLong());
+                String conflictSha = sha(conflict);
+                Map<String,Object> beforeConflict = platform(jdbc);
+                Path conflictWork = closedCopy(conflict, "conflict-work.db");
+                deliver("sequence-conflict", conflictWork, endpoint, conflictState, "DEAD", 409, "SESSION_EVENT_SEQUENCE_CONFLICT", capture);
+                assertThat(inspect(conflictWork).at("/rows/0/last_error").asText()).isEqualTo("HTTP_409");
+                assertThat(platform(jdbc)).as("409 does not mutate facts or projections").isEqualTo(beforeConflict);
+
+                Path corruptBase = run.resolve("prepared-schema.db");
+                carrier("prepare11", corruptBase, endpoint, "owned-schema-" + UUID.randomUUID(), null, null);
+                JsonNode validSchemaState = inspect(corruptBase);
+                String corruptBaseSha = sha(corruptBase);
+                Path corrupt = closedCopy(corruptBase, "unsupported-work.db");
+                JsonNode mutation = carrier("corrupt-schema", corrupt, null, null,
+                        payload(validSchemaState).path("event_id").asText(), null);
+                JsonNode corruptState = inspect(corrupt);
+                assertThat(mutation.path("fixtureOnlyMutation").asText()).isEqualTo("schema_version:1.1->9.9");
+                var expectedPayload = payload(validSchemaState).deepCopy();
+                ((com.fasterxml.jackson.databind.node.ObjectNode) expectedPayload).put("schema_version", "9.9");
+                assertThat(payload(corruptState)).isEqualTo(expectedPayload);
+                assertImmutableExcept(validSchemaState, corruptState, Set.of("event_json"));
+                Map<String,Object> beforeUnsupported = platform(jdbc);
+                deliver("unsupported-schema-fixture", corrupt, endpoint, corruptState, "DEAD", 422,
+                        "SESSION_EVENT_UNSUPPORTED_SCHEMA", capture);
+                assertThat(inspect(corrupt).at("/rows/0/last_error").asText()).isEqualTo("UNSUPPORTED_SCHEMA");
+                Map<String,Object> afterUnsupported = platform(jdbc);
+                for (String table : List.of("session_event_inbox", "session_fact_events", "sessions", "session_turns"))
+                    assertThat(afterUnsupported.get(table)).isEqualTo(beforeUnsupported.get(table));
+                var quarantine = jdbc.queryForMap("SELECT * FROM session_event_quarantine WHERE producer=? AND event_id=?", producer, payload(corruptState).path("event_id").asText());
+                assertThat(quarantine.get("reason_code")).isEqualTo("UNSUPPORTED_SCHEMA");
+                assertThat(quarantine.get("schema_version")).isEqualTo("9.9");
+                assertThat(quarantine.get("system_key")).isEqualTo(system);
+                assertThat(quarantine.get("session_id")).isEqualTo(payload(corruptState).path("session_id").asText());
+                var backendMapper = app.getBean(ObjectMapper.class);
+                var rejectedRequest = backendMapper.readValue(corruptState.at("/rows/0/event_json").asText(), SessionEventIngestRequest.class);
+                assertThat(String.valueOf(quarantine.get("payload_digest"))).isEqualTo(HexFormat.of().formatHex(
+                        MessageDigest.getInstance("SHA-256").digest(backendMapper.writeValueAsBytes(rejectedRequest))));
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_event_quarantine", Long.class)).isEqualTo(1L);
+                assertThat(jdbc.queryForList("SELECT event_id FROM session_fact_events ORDER BY event_id", String.class))
+                        .containsExactlyInAnyOrder(payload(original).path("event_id").asText(), payload(legacyState).path("event_id").asText());
+                assertThat(jdbc.queryForList("SELECT event_id FROM session_event_inbox ORDER BY event_id", String.class))
+                        .containsExactlyInAnyOrder(payload(original).path("event_id").asText(), payload(legacyState).path("event_id").asText());
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sessions WHERE system_key='UNKNOWN'", Long.class)).isZero();
+                assertThat(sha(prepared)).isEqualTo(originalSha);
+                assertThat(sha(legacy)).isEqualTo(legacySha);
+                assertThat(sha(conflict)).isEqualTo(conflictSha);
+                assertThat(sha(corruptBase)).isEqualTo(corruptBaseSha);
+                assertThat(inspect(prepared)).isEqualTo(original);
+                assertThat(capture.responses).hasSize(5);
+                assertThat(OwnedIsolation.redisAttempts.get()).isZero();
+                } finally {
+                    // Retain actual HTTP and SQL evidence even when an assertion fails.
+                    writeJson(run.resolve("platform-final.json"), platform(jdbc));
+                    writeJson(run.resolve("http-responses.json"), capture.responses);
+                }
+            }
+            completed = true;
+        } finally {
+            boolean restoreInterrupt = Thread.interrupted();
+            try {
+            boolean artifactsStable = artifactHashes.equals(verifyClasspath());
+            boolean sourcesStable = sourceHashes.equals(Map.of(carrierSource.toString(), sha(carrierSource), testSource.toString(), sha(testSource)));
+            var summary = new LinkedHashMap<String,Object>();
+            summary.put("completed", completed && artifactsStable && sourcesStable);
+            summary.put("scope", "A02-W3-1 owned fixtures; native/original14/W3-2 NOT_RUN");
+            summary.put("backendPid", ProcessHandle.current().pid());
+            summary.put("manifestSha256", manifestSha);
+            summary.put("artifacts", artifactHashes);
+            summary.put("sources", sourceHashes);
+            summary.put("artifactsStable", artifactsStable);
+            summary.put("sourcesStable", sourcesStable);
+            summary.put("processes", processes);
+            summary.put("legs", legs);
+            summary.put("redisConnectionAttempts", OwnedIsolation.redisAttempts.get());
+            summary.put("baseline", baseline == null ? Map.of() : baseline);
+            writeJson(run.resolve("summary.json"), summary);
+            assertThat(artifactsStable).isTrue();
+            assertThat(sourcesStable).isTrue();
+            } finally {
+                if (restoreInterrupt) Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void deliver(String name, Path db, String endpoint, JsonNode before, String status,
+                         int http, String code, ResponseCapture capture) throws Exception {
+        String eventId = payload(before).path("event_id").asText();
+        int offset = capture.responses.size();
+        JsonNode sent = carrier("send", db, endpoint, null, eventId, status);
+        // A fresh, read-only JVM, after the worker process has naturally exited, is the SQL oracle.
+        JsonNode after = inspect(db);
+        assertThat(after.at("/rows/0/status").asText()).isEqualTo(status);
+        assertThat(after.at("/rows/0/attempt").asLong()).isEqualTo(before.at("/rows/0/attempt").asLong() + 1);
+        assertThat(after.at("/rows/0/lease_until").asLong()).isZero();
+        assertThat(after.at("/rows/0/next_attempt_at").asLong()).isZero();
+        assertImmutableExcept(before, after, Set.of("status", "attempt", "next_attempt_at", "lease_until", "last_error"));
+        assertThat(sent.path("calls").size()).isEqualTo(1);
+        assertThat(sent.at("/calls/0/thread").asText()).isEqualTo("openjiuwen-session-event-outbox");
+        assertThat(capture.responses).hasSize(offset + 1);
+        Map<String,Object> response = capture.responses.get(offset);
+        assertThat(response.get("httpStatus")).isEqualTo(http);
+        assertThat(response.get("code")).isEqualTo(code);
+        assertThat(response.get("eventId")).isEqualTo(eventId);
+        assertThat(response.get("idempotencyKey")).isEqualTo(producer + ":" + eventId);
+        String ingest = http == 202 ? "ACCEPTED" : http == 200 ? "DUPLICATE" : http == 422 ? "QUARANTINED" : "REJECTED";
+        assertThat(response.get("ingestStatus")).isEqualTo(ingest);
+        if (http < 300) {
+            assertThat(sent.at("/calls/0/acknowledgedEventId").asText()).isEqualTo(eventId);
+            assertThat(sent.at("/calls/0/disposition").asText()).isEqualTo(http == 202 ? "ACCEPTED" : "DUPLICATE");
+            assertThat(after.at("/rows/0/last_error").isNull()).isTrue();
+        } else assertThat(sent.at("/calls/0/disposition").asText()).isEqualTo("REJECTED");
+        legs.add(Map.of("name", name, "before", before, "after", after, "http", response,
+                "carrierPid", sent.path("pid").asLong(), "scope", name.equals("unsupported-schema-fixture") ? "corrupted owned negative fixture" : "production APIs"));
+    }
+
+    private void assertPrepared(JsonNode snapshot, String schema) throws Exception {
+        assertThat(snapshot.path("rows").size()).isEqualTo(1);
+        assertThat(snapshot.at("/rows/0/status").asText()).isEqualTo("PENDING");
+        assertThat(snapshot.at("/rows/0/attempt").asLong()).isZero();
+        assertThat(snapshot.at("/rows/0/lease_until").asLong()).isZero();
+        assertThat(snapshot.path("sequenceRows").size()).isEqualTo(1);
+        assertThat(snapshot.at("/sequenceRows/0/last_sequence").asLong()).isEqualTo(1);
+        assertThat(payload(snapshot).path("schema_version").asText()).isEqualTo(schema);
+        assertThat(payload(snapshot).path("producer").asText()).isEqualTo(producer);
+        assertThat(payload(snapshot).path("sequence").asLong()).isEqualTo(1);
+        assertThat(payload(snapshot).path("event_type").asText()).isEqualTo("TURN_COMPLETED");
+    }
+
+    private void assertMaterialized(JdbcTemplate jdbc, JsonNode source, String schema) throws Exception {
+        JsonNode event = payload(source);
+        String id = event.path("event_id").asText(), sid = event.path("session_id").asText(), turn = event.path("turn_id").asText();
+        var inbox = jdbc.queryForMap("SELECT * FROM session_event_inbox WHERE producer=? AND event_id=?", producer, id);
+        assertThat(inbox.get("system_key")).isEqualTo(system);
+        assertThat(inbox.get("session_id")).isEqualTo(sid);
+        assertThat(((Number)inbox.get("sequence_no")).longValue()).isEqualTo(event.path("sequence").asLong());
+        assertThat(inbox.get("status")).isEqualTo("PROCESSED");
+        var fact = jdbc.queryForMap("SELECT * FROM session_fact_events WHERE producer=? AND event_id=?", producer, id);
+        assertThat(fact.get("system_key")).isEqualTo(system);
+        assertThat(fact.get("session_id")).isEqualTo(sid);
+        assertThat(fact.get("turn_id")).isEqualTo(turn);
+        assertThat(fact.get("schema_version")).isEqualTo(schema);
+        assertThat(fact.get("event_type")).isEqualTo("TURN_COMPLETED");
+        assertThat(fact.get("status")).isEqualTo("COMPLETED");
+        assertThat(((Number)fact.get("sequence_no")).longValue()).isEqualTo(event.path("sequence").asLong());
+        assertThat(json.readTree(clobText(fact.get("safe_projection_json")))).isEqualTo(event.path("safe_projection"));
+        var session = jdbc.queryForMap("SELECT * FROM sessions WHERE system_key=? AND producer=? AND session_id=?", system, producer, sid);
+        // Check the existing materializer's stored projection, without expanding this to a business-session acceptance claim.
+        assertThat(session.get("status")).isEqualTo("completed");
+        assertThat(((Number)session.get("turn_count")).intValue()).isEqualTo(1);
+        var materializedTurn = jdbc.queryForMap("SELECT * FROM session_turns WHERE system_key=? AND producer=? AND session_id=? AND turn_id=?", system, producer, sid, turn);
+        assertThat(materializedTurn.get("status")).isEqualTo("completed");
+        assertThat(((Number)materializedTurn.get("sequence_no")).longValue()).isEqualTo(event.path("sequence").asLong());
+    }
+
+    private void assertImmutableExcept(JsonNode before, JsonNode after, Set<String> mutable) {
+        assertThat(after.path("columns")).isEqualTo(before.path("columns"));
+        assertThat(after.path("schema")).isEqualTo(before.path("schema"));
+        assertThat(after.path("sequenceRows")).isEqualTo(before.path("sequenceRows"));
+        assertThat(after.path("rows").size()).isEqualTo(before.path("rows").size());
+        var left = before.at("/rows/0").deepCopy();
+        var right = after.at("/rows/0").deepCopy();
+        for (String key : mutable) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode)left).remove(key);
+            ((com.fasterxml.jackson.databind.node.ObjectNode)right).remove(key);
+        }
+        assertThat(right).isEqualTo(left);
+    }
+
+    private JsonNode payload(JsonNode snapshot) throws IOException {
+        return json.readTree(snapshot.at("/rows/0/event_json").asText());
+    }
+
+    private Map<String,Object> platform(JdbcTemplate jdbc) throws Exception {
+        var result = new LinkedHashMap<String,Object>();
+        for (String table : List.of("obs_system", "obs_system_producer", "alert_rules", "session_event_inbox", "session_fact_events", "sessions", "session_turns", "session_event_quarantine", "reliable_fact_outbox")) {
+            List<Map<String,Object>> rows = new ArrayList<>();
+            for (var row : jdbc.queryForList("SELECT * FROM " + table + " ORDER BY 1")) {
+                Map<String,Object> safe = new LinkedHashMap<>();
+                for (var item : row.entrySet()) {
+                    Object value = item.getValue();
+                    safe.put(item.getKey(), value instanceof Clob ? clobText(value) : value instanceof java.util.Date ? value.toString() : value);
+                }
+                rows.add(safe);
+            }
+            result.put(table, rows);
+        }
+        return result;
+    }
+
+    private ServletWebServerApplicationContext start(String url) {
+        OwnedIsolation.redisAttempts.set(0);
+        return (ServletWebServerApplicationContext)new SpringApplicationBuilder(ObservabilityBackendApplication.class, OwnedIsolation.class)
+                .initializers(app -> app.getEnvironment().getPropertySources().addFirst(new MapPropertySource("owned-worker-secrets", Map.of(
+                        "OBS_INGEST_TOKEN", token, "OBS_BOOTSTRAP_ADMIN_USERNAME", "owned-worker-admin", "OBS_BOOTSTRAP_ADMIN_PASSWORD", "Owned-" + UUID.randomUUID() + "!Aa9"))))
+                .run("--server.port=0", "--server.address=127.0.0.1", "--management.server.port=0", "--spring.datasource.url=" + url,
+                        "--spring.jpa.hibernate.ddl-auto=none", "--spring.sql.init.mode=never", "--management.health.redis.enabled=false",
+                        "--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
+                        "--observability.demo.seed-business-events=false", "--observability.alerts.scheduler-enabled=false",
+                        "--observability.lifecycle.reliable-fact.retry.enabled=false", "--observability.metrics.legacy-snapshot-sync.enabled=false",
+                        "--observability.studio.reader.enabled=false", "--observability.metrics.legacy-realtime-warmup.enabled=false",
+                        "--observability.metrics.cache.enabled=false", "--observability.metrics.query-source=sql",
+                        "--observability.retention.days=0", "--observability.session.identity-migration.run-on-startup=false");
+    }
+
+    private void assertIsolation(ServletWebServerApplicationContext app, JdbcTemplate jdbc, String url) throws Exception {
+        assertThat(app.getEnvironment().getProperty("spring.datasource.url")).isEqualTo(url);
+        try (var connection = jdbc.getDataSource().getConnection()) {
+            assertThat(connection.getMetaData().getURL().split(";", 2)[0]).isEqualTo(url.split(";", 2)[0]);
+        }
+        assertThat(app.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).isEmpty();
+        app.getBeansOfType(ScheduledTaskHolder.class).values().forEach(holder -> assertThat(holder.getScheduledTasks()).isEmpty());
+        assertThat(app.getBean(RedisConnectionFactory.class).getClass().getName()).doesNotContain("Lettuce");
+        var security = app.getBean("springSecurityFilterChain", org.springframework.security.web.FilterChainProxy.class);
+        assertThat(security.getFilterChains().stream().flatMap(chain -> chain.getFilters().stream())
+                .anyMatch(filter -> filter instanceof com.observability.security.IngestTokenFilter)).isTrue();
+        for (Class<?> type : List.of(SessionEventIngestController.class, SessionEventIngestService.class, SessionMaterializer.class,
+                IngestMutationCoordinator.class, JpaSystemDirectory.class, SessionInboxEventRepository.class, SessionFactEventRepository.class))
+            assertThat(Mockito.mockingDetails(app.getBean(type)).isMock()).as("real " + type.getSimpleName()).isFalse();
+    }
+
+    private void compileCarrier() throws Exception {
+        verifyClasspath();
+        List<String> arguments = List.of("--release", "17", "-proc:none", "-encoding", "UTF-8", "-cp", classpath, "-d", slash(compiled), slash(carrierSource));
+        runTool("javac", arguments, "compile");
+        verifyClasspath();
+    }
+
+    private JsonNode inspect(Path db) throws Exception { return carrier("inspect", db, null, null, null, null).path("snapshot"); }
+
+    private JsonNode carrier(String mode, Path db, String endpoint, String session, String event, String expected) throws Exception {
+        verifyClasspath();
+        String label = String.format("%02d-%s", processes.size(), mode);
+        Path config = run.resolve(label + ".properties"), receipt = run.resolve(label + "-receipt.json");
+        var properties = new Properties();
+        properties.setProperty("mode", mode);
+        properties.setProperty("ownedRoot", run.toString());
+        properties.setProperty("database", db.toString());
+        properties.setProperty("receipt", receipt.toString());
+        properties.setProperty("producer", producer);
+        properties.setProperty("classpathManifest", manifest.toString());
+        properties.setProperty("classpathManifestSha256", manifestSha);
+        if (endpoint != null) { properties.setProperty("endpoint", endpoint); properties.setProperty("token", token); }
+        if (session != null) properties.setProperty("session", session);
+        if (event != null) properties.setProperty("eventId", event);
+        if (expected != null) properties.setProperty("expectedStatus", expected);
+        try (var output = Files.newOutputStream(config, StandardOpenOption.CREATE_NEW)) { properties.store(output, "owned ephemeral carrier config; never copy into reports"); }
+        try {
+            runTool("java", List.of("-cp", slash(compiled) + System.getProperty("path.separator") + classpath, CARRIER, slash(config)), label);
+        } finally {
+            boolean restoreInterrupt = Thread.interrupted();
+            try {
+                // Preserve the config if cleanup could not confirm the child's exit.
+                if (lastStartedProcess == null || !lastStartedProcess.isAlive()) Files.deleteIfExists(config);
+            } finally {
+                if (restoreInterrupt) Thread.currentThread().interrupt();
+            }
+        }
+        verifyClasspath();
+        JsonNode result = json.readTree(Files.readAllBytes(receipt));
+        assertThat(result.path("pid").asLong()).isEqualTo(((Number)processes.get(processes.size()-1).get("pid")).longValue());
+        return result;
+    }
+
+    private void runTool(String tool, List<String> arguments, String label) throws Exception {
+        Path exe = safeFile(Path.of(System.getProperty("java.home"), "bin", tool + (System.getProperty("os.name").startsWith("Windows") ? ".exe" : "")));
+        Path argfile = run.resolve(label + ".args"), log = run.resolve(label + ".log");
+        List<String> quoted = new ArrayList<>();
+        for (String argument : arguments) {
+            assertThat(argument).doesNotContain("\n", "\r", "\"", "\\");
+            quoted.add("\"" + argument + "\"");
+        }
+        Files.writeString(argfile, String.join("\n", quoted) + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+        var builder = new ProcessBuilder(exe.toString(), "@" + slash(argfile)).directory(run.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().keySet().removeIf(key -> Set.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH").contains(key.toUpperCase(Locale.ROOT)));
+        String executableSha = sha(exe), argfileSha = sha(argfile);
+        var process = builder.start();
+        lastStartedProcess = process; // Exact owned handle for the independent interruption control.
+        var lifecycle = new LinkedHashMap<String,Object>();
+        lifecycle.put("tool", tool); lifecycle.put("label", label); lifecycle.put("pid", process.pid());
+        lifecycle.put("executableSha256", executableSha); lifecycle.put("argfileSha256", argfileSha);
+        lifecycle.put("exit", null); // Only an observed real exit may replace this value.
+        processes.add(lifecycle);
+        boolean timedOut = false, interrupted = false, forcedCleanup = false, exitObserved = false;
+        boolean credentialInOutput = false;
+        Integer exit = null;
+        InterruptedException interruption = null;
+        Exception auditFailure = null;
+        RuntimeException cleanupFailure = null;
+        try {
+            timedOut = !process.waitFor(45, TimeUnit.SECONDS);
+        } catch (InterruptedException actualInterruption) {
+            interrupted = true;
+            interruption = actualInterruption;
+        } finally {
+            // Do not let a pending interrupt prevent cleanup or its evidence. Restore it only after both.
+            interrupted |= Thread.interrupted();
+            if (process.isAlive()) {
+                forcedCleanup = true;
+                try { process.destroyForcibly(); }
+                catch (RuntimeException failedCleanup) { cleanupFailure = failedCleanup; }
+            }
+            long cleanupDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (process.isAlive()) {
+                long remaining = cleanupDeadline - System.nanoTime();
+                if (remaining <= 0) break;
+                try { process.waitFor(remaining, TimeUnit.NANOSECONDS); }
+                catch (InterruptedException cleanupInterruption) {
+                    interrupted = true;
+                    if (interruption == null) interruption = cleanupInterruption;
+                }
+            }
+            exitObserved = !process.isAlive();
+            if (exitObserved) exit = process.exitValue();
+            lifecycle.put("exit", exit);
+            lifecycle.put("exitObserved", exitObserved);
+            lifecycle.put("timedOut", timedOut);
+            lifecycle.put("forcedCleanup", forcedCleanup);
+            lifecycle.put("cleanupFailed", !exitObserved || cleanupFailure != null);
+            if (cleanupFailure != null) lifecycle.put("cleanupFailureType", cleanupFailure.getClass().getSimpleName());
+            try {
+                if (exitObserved) {
+                    lifecycle.put("logSha256", sha(log));
+                    credentialInOutput = Files.readString(log).contains(token);
+                }
+            } catch (Exception failedAudit) {
+                auditFailure = failedAudit;
+                lifecycle.put("auditFailureType", failedAudit.getClass().getSimpleName());
+            } finally {
+                interrupted |= Thread.interrupted();
+                lifecycle.put("interrupted", interrupted);
+                if (interrupted) Thread.currentThread().interrupt();
+            }
+        }
+        assertThat(exitObserved).as("owned child did not exit within bounded cleanup; PID " + process.pid()).isTrue();
+        if (cleanupFailure != null) throw cleanupFailure;
+        if (interrupted) {
+            if (interruption == null) interruption = new InterruptedException("OWNED_CHILD_WAIT_INTERRUPTED");
+            if (auditFailure != null) interruption.addSuppressed(auditFailure);
+            throw interruption;
+        }
+        if (auditFailure != null) throw auditFailure;
+        assertThat(credentialInOutput).as("child output must not contain credential").isFalse();
+        assertThat(timedOut).as("owned child timeout: " + label).isFalse();
+        assertThat(exit).as("actual child exit; inspect " + log).isZero();
+    }
+
+    private Map<String,String> verifyClasspath() throws Exception {
+        assertThat(manifestSha).matches("[0-9a-f]{64}");
+        assertThat(sha(manifest)).isEqualTo(manifestSha);
+        JsonNode spec = json.readTree(Files.readAllBytes(manifest));
+        assertThat(fieldNames(spec)).containsExactlyInAnyOrder("version", "classpath");
+        assertThat(spec.path("version").asText()).isEqualTo("session-outbox-worker-classpath/v1");
+        assertThat(spec.path("classpath").isArray()).isTrue();
+        assertThat(spec.path("classpath").size()).isPositive();
+        var hashes = new LinkedHashMap<String,String>();
+        var owners = new HashMap<String,Integer>();
+        List<String> targets = List.of("com/openjiuwen/service/adapters/agentcore/ext/middleware/otel/session/SessionEventOutbox.class",
+                "com/openjiuwen/service/adapters/agentcore/ext/middleware/otel/session/HttpSessionEventTransport.class",
+                "com/openjiuwen/service/adapters/agentcore/ext/middleware/otel/session/InputTurnBoundaryFactory.class",
+                "com/openjiuwen/service/spec/dto/ServeRequest.class", "com/fasterxml/jackson/databind/ObjectMapper.class");
+        for (JsonNode entry : spec.path("classpath")) {
+            assertThat(fieldNames(entry)).containsExactlyInAnyOrder("path", "sha256");
+            Path path = Path.of(entry.path("path").asText());
+            assertThat(path.isAbsolute()).isTrue();
+            path = safeFile(path);
+            assertThat(path.toString()).doesNotContain("*", System.getProperty("path.separator"));
+            assertThat(path.getFileName().toString()).endsWith(".jar");
+            String hash = sha(path);
+            assertThat(entry.path("sha256").asText()).matches("[0-9a-f]{64}").isEqualTo(hash);
+            assertThat(hashes.put(slash(path), hash)).as("duplicate classpath artifact").isNull();
+            try (var jar = new JarFile(path.toFile())) {
+                assertThat(Collections.list(jar.entries()).stream().map(java.util.jar.JarEntry::getName).filter(n -> n.equalsIgnoreCase("META-INF/INDEX.LIST")).count()).isZero();
+                if (jar.getManifest() != null) {
+                    var attributes = new ArrayList<java.util.jar.Attributes>();
+                    attributes.add(jar.getManifest().getMainAttributes());
+                    attributes.addAll(jar.getManifest().getEntries().values());
+                    for (var attrs : attributes) {
+                        String extra = attrs.getValue("Class-Path");
+                        assertThat(extra == null || extra.isBlank()).as("no implicit manifest classpath").isTrue();
+                    }
+                }
+                var names = Collections.list(jar.entries()).stream().map(java.util.jar.JarEntry::getName).toList();
+                for (String target : targets) {
+                    long count = names.stream().filter(target::equals).count();
+                    assertThat(count).isLessThanOrEqualTo(1);
+                    owners.merge(target, (int)count, Integer::sum);
+                    assertThat(names.stream().anyMatch(n -> n.matches("META-INF/versions/[0-9]+/" + java.util.regex.Pattern.quote(target)))).isFalse();
+                }
+            }
+        }
+        targets.forEach(target -> assertThat(owners.get(target)).as("one sealed owner: " + target).isEqualTo(1));
+        classpath = String.join(System.getProperty("path.separator"), hashes.keySet());
+        if (artifactHashes != null) assertThat(hashes).isEqualTo(artifactHashes);
+        return hashes;
+    }
+
+    private Path closedCopy(Path source, String filename) throws Exception {
+        for (String suffix : List.of("-wal", "-shm", "-journal")) assertThat(Files.exists(Path.of(source + suffix))).as("closed coherent source: " + suffix).isFalse();
+        String before = sha(source);
+        Path copy = run.resolve(filename);
+        Files.copy(source, copy); // prepare/inspect processes already exited; never a live SQLite file copy.
+        assertThat(sha(copy)).isEqualTo(before);
+        assertThat(sha(source)).isEqualTo(before);
+        return copy;
+    }
+
+    private static Path safeFile(Path input) throws IOException {
+        Path path = input.toAbsolutePath().normalize();
+        if (path.toString().startsWith("\\\\") || path.toString().startsWith("//")) throw new IOException("LOCAL_FILE_REQUIRED");
+        for (Path part = path; part != null; part = part.getParent()) {
+            if (Files.isSymbolicLink(part) || Files.readAttributes(part, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isOther()) throw new IOException("LINK_OR_REPARSE_REJECTED");
+        }
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("REGULAR_FILE_REQUIRED");
+        if (!path.toRealPath().equals(path)) throw new IOException("PATH_ALIAS_REJECTED");
+        return path;
+    }
+
+    private static Set<String> fieldNames(JsonNode value) { Set<String> keys = new HashSet<>(); value.fieldNames().forEachRemaining(keys::add); return keys; }
+    private static String sha(Path file) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))); }
+    private static String slash(Path path) { return path.toAbsolutePath().normalize().toString().replace('\\', '/'); }
+    private static String clobText(Object value) throws Exception { return value instanceof Clob c ? c.getSubString(1, Math.toIntExact(c.length())) : String.valueOf(value); }
+    private void writeJson(Path path, Object value) throws IOException { Files.write(path, json.writerWithDefaultPrettyPrinter().writeValueAsBytes(value), StandardOpenOption.CREATE_NEW); }
+    private static Path repositoryRoot() {
+        for (Path path = Path.of("").toAbsolutePath(); path != null; path = path.getParent())
+            if (Files.isRegularFile(path.resolve("test/observability/fixtures/SessionOutboxWorkerCarrier.java"))) return path;
+        throw new IllegalStateException("OWNED_REPOSITORY_ROOT_REQUIRED");
+    }
+
+    @TestConfiguration(proxyBeanMethods=false)
+    static class OwnedIsolation {
+        static final AtomicInteger redisAttempts = new AtomicInteger();
+        @Bean static BeanDefinitionRegistryPostProcessor disableOwnedScheduling() {
+            return new BeanDefinitionRegistryPostProcessor() {
+                public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) throws BeansException {
+                    String name = "org.springframework.context.annotation.internalScheduledAnnotationProcessor";
+                    if (registry.containsBeanDefinition(name)) registry.removeBeanDefinition(name);
+                }
+                public void postProcessBeanFactory(ConfigurableListableBeanFactory factory) throws BeansException { }
+            };
+        }
+        @Bean RedisConnectionFactory ownedNoNetworkRedis() {
+            return Mockito.mock(RedisConnectionFactory.class, invocation -> {
+                if (Set.of("getConnection", "getClusterConnection", "getSentinelConnection").contains(invocation.getMethod().getName())) {
+                    redisAttempts.incrementAndGet();
+                    throw new AssertionError("OWNED_FIXTURE_REDIS_ACCESS_REJECTED");
+                }
+                return Mockito.RETURNS_DEFAULTS.answer(invocation);
+            });
+        }
+        @Bean ResponseCapture responseCapture() { return new ResponseCapture(); }
+        @Bean FilterRegistrationBean<OncePerRequestFilter> ownedResponseAudit(ResponseCapture capture, ObjectMapper mapper) {
+            var registration = new FilterRegistrationBean<OncePerRequestFilter>();
+            registration.setFilter(new OncePerRequestFilter() {
+                protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+                    if (!request.getRequestURI().equals("/api/v1/sessions/events")) { chain.doFilter(request,response); return; }
+                    var wrapper = new ContentCachingResponseWrapper(response);
+                    try {
+                        chain.doFilter(request, wrapper);
+                        var body = mapper.readTree(wrapper.getContentAsByteArray());
+                        Map<String,Object> observed = new LinkedHashMap<>();
+                        observed.put("httpStatus", wrapper.getStatus());
+                        observed.put("code", body.path("code").asText());
+                        observed.put("eventId", body.at("/data/event_id").asText());
+                        observed.put("ingestStatus", body.at("/data/ingest_status").asText());
+                        observed.put("reason", body.at("/data/reason_code").asText());
+                        observed.put("idempotencyKey", request.getHeader("Idempotency-Key"));
+                        observed.put("backendPid", ProcessHandle.current().pid());
+                        observed.put("localAddress", request.getLocalAddr());
+                        observed.put("localPort", request.getLocalPort());
+                        capture.responses.add(observed);
+                    } finally { wrapper.copyBodyToResponse(); }
+                }
+            });
+            registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+            return registration;
+        }
+    }
+    static class ResponseCapture { final List<Map<String,Object>> responses = new CopyOnWriteArrayList<>(); }
+}

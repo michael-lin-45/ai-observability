@@ -1136,3 +1136,11 @@ asDouble负零基线与同source/time的asInt quoted -0/-0.0/-0e2重放须仅1 F
 下一独立门W3-1按79§11.30.46/tests39.46：全新owned平台H2/随机HTTP、S真实factory/后台worker及新9件受控制品链，首投/重复/1.0/409/422五腿。先隔离并证无调度/原Redis触达，逐身份SQL与实际进程退出；W3-2 ACK扰动/两崩溃/双worker及14条另门，原两500缺身份继续OPEN。不再把claim尝试数或pending0当投递完成。
 
 完整余项继续有效：SP真实网络晚回调/资金存储故障和新输入桥接、C04统一fresh/角色锁/候选/原UI/精确Tool/Trace/Replay；动态工具/真实Model/RUN005/collector/Fact/query/UI/目录ACTIVE；BODY健康/身份/RETURN/THREW/清理、MF资金故障、RESP同turn分层、EVT10 SDK源集合、SCT05真实拒办来源或独立规则审批、SCT14/FE11/CAR11/F。旧局部收官段不缩此队列。
+
+39.46复核追加：启动明确owned阻塞child，确认已start后interrupt等待线程；必须finally清理并有actual PID/exit，caller保中断语义且非自然成功，不能删config后放任worker继续。负控先证当前缺finally，再最小修并fresh五腿/生命周期同源验证。
+
+### 1031 A02-W3-1真实worker/平台有限五腿收官
+
+详《R37原worker真实平台联合验证报告-1031》、79§11.30.46/测试39.46。真实S原factory+后台worker→W完整安全/HTTP/JPA/owned H2，202/200 DUP/202 legacy/409/422各精确核回；源三SENT两DEAD，平台2inbox/fact/session/turn及1quarantine，无假造正控。初稿五腿绿后复核中断漏child，真实1F→最小工具修→最终默认fresh57/0/0/0、actual0，694源完整守恒、S9artifact守恒、readonly review0C/0I；24正向子进程自然0，负控child真实强制1单列，test fallback未代回收。父独立SQLite/H2与端口关闭已证。
+
+本组件CLOSED；没有install/原生切换/14条写入，正式85/2/6/1不动。下一W3-2真实ACK扰动/两崩溃/双worker后，再14条副本逐条重排投递，原两500缺身份OPEN。SP/C04/动态工具/真实Model及指标联合/ACTIVE、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F完整遗留继续保留，AGT-020仍WAITING_SOURCE。

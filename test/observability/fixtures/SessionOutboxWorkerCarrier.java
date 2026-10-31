@@ -1,0 +1,305 @@
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.session.HttpSessionEventTransport;
+import com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.session.InputTurnBoundaryFactory;
+import com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.session.SessionEventOutbox;
+import com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.session.SessionEventTransport;
+import com.openjiuwen.service.spec.dto.QueryResponse;
+import com.openjiuwen.service.spec.dto.ServeRequest;
+import com.openjiuwen.service.spec.spi.ServeRootResult;
+import com.openjiuwen.service.spec.spi.ServeRootState;
+import java.net.URI;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.sql.*;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/** Test-only child JVM. Compile with the sealed S classpath, never the W backend classpath.
+ * Arguments name one owned ephemeral properties file, never a token or source/historical DB.
+ * Positive payloads come exclusively from the public production settlement APIs.
+ */
+public final class SessionOutboxWorkerCarrier {
+    private static final ObjectMapper JSON = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+    private static final Set<String> OUTBOX_COLUMNS = Set.of("event_id", "session_id", "sequence_no", "event_json",
+            "status", "attempt", "created_at", "next_attempt_at", "lease_until", "last_error");
+
+    public static void main(String[] args) {
+        try {
+            require(args.length == 1, "ONE_OWNED_CONFIG_REQUIRED");
+            var config = new Properties();
+            try (var input = Files.newInputStream(Path.of(args[0]))) { config.load(input); }
+            Path root = Path.of(required(config, "ownedRoot")).toAbsolutePath().normalize().toRealPath();
+            Path db = owned(root, required(config, "database"));
+            Path receipt = owned(root, required(config, "receipt"));
+            require(!Files.exists(receipt), "NEW_RECEIPT_REQUIRED");
+            Map<String,String> artifacts = boundArtifacts(config);
+            var result = new LinkedHashMap<String,Object>();
+            result.put("pid", ProcessHandle.current().pid());
+            result.put("mode", required(config, "mode"));
+            result.put("classOrigins", classOrigins(artifacts));
+            String mode = required(config, "mode");
+            switch (mode) {
+                case "prepare11", "prepare10" -> prepare(config, db, mode, result);
+                case "send" -> send(config, db, result);
+                case "inspect" -> result.put("snapshot", snapshot(db));
+                case "corrupt-schema" -> corruptOwnedNegativeFixture(config, db, result);
+                case "block-for-interruption-test" -> blockForInterruptionControl(config, root);
+                default -> throw new IllegalArgumentException("UNKNOWN_CARRIER_MODE");
+            }
+            require(boundArtifacts(config).equals(artifacts), "ARTIFACTS_CHANGED");
+            Files.write(receipt, JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(result), StandardOpenOption.CREATE_NEW);
+            System.out.println("OWNED_SESSION_WORKER_CARRIER_COMPLETE");
+        } catch (Throwable failed) {
+            // No exception text/stack, config, payload or environment can leak into the child log.
+            System.err.println("OWNED_SESSION_WORKER_CARRIER_FAILED:" + failed.getClass().getSimpleName());
+            System.exit(1);
+        }
+    }
+
+    /** Explicit test fixture only: no worker, HTTP or database; parent must terminate this process. */
+    private static void blockForInterruptionControl(Properties config, Path root) throws Exception {
+        Path ready = owned(root, required(config, "ready"));
+        Path staging = owned(root, ready.getFileName() + ".staging");
+        require(!Files.exists(ready) && !Files.exists(staging), "NEW_READY_BARRIER_REQUIRED");
+        Files.write(staging, JSON.writeValueAsBytes(Map.of("pid", ProcessHandle.current().pid(),
+                "parentPid", ProcessHandle.current().parent().orElseThrow().pid(), "mode", "BLOCKING_OWNED_TEST_CHILD")), StandardOpenOption.CREATE_NEW);
+        Files.move(staging, ready, StandardCopyOption.ATOMIC_MOVE);
+        new java.util.concurrent.CountDownLatch(1).await();
+        throw new IllegalStateException("BLOCKING_TEST_CHILD_MUST_NOT_COMPLETE_NATURALLY");
+    }
+
+    private static void prepare(Properties config, Path db, String mode, Map<String,Object> result) throws Exception {
+        require(!Files.exists(db), "NEW_PREPARE_DATABASE_REQUIRED");
+        Clock clock = Clock.systemUTC();
+        var transport = http(config);
+        String producer = required(config, "producer"), session = required(config, "session"), event;
+        try (var outbox = new SessionEventOutbox(db, producer, transport, clock,
+                Duration.ofSeconds(60), Duration.ofSeconds(60), false, Duration.ofMillis(50), 1)) {
+            if (mode.equals("prepare11")) {
+                var request = new ServeRequest();
+                request.setConversationId(session);
+                request.setMessages(List.of(Map.of("role", "user", "content", "owned W3 synthetic input")));
+                var boundary = new InputTurnBoundaryFactory(producer, outbox, clock).open(request);
+                request.setInputTurnContext(boundary);
+                var completed = new ServeRootResult(ServeRootState.COMPLETED,
+                        new QueryResponse(Map.of("content", "owned W3 synthetic output"), session), null);
+                var first = boundary.finishDurably(completed);
+                var second = boundary.finishDurably(completed);
+                require(first.equals(second), "SETTLEMENT_RETRY_CHANGED_IDENTITY");
+                event = first.eventId();
+                require(first.sequence() == 1, "PREPARE_SEQUENCE_ONE_REQUIRED");
+                result.put("settlementRetriedSameIdentity", true);
+            } else {
+                event = outbox.publishTerminal(session, null, true, 7,
+                        Map.of("input_summary", "owned legacy synthetic input", "output_summary", "owned legacy synthetic output"));
+            }
+        }
+        Map<String,Object> state = snapshot(db);
+        Map<String,Object> row = onlyRow(state);
+        require(event.equals(row.get("event_id")) && "PENDING".equals(row.get("status")), "PREPARE_DURABLE_ROW_MISMATCH");
+        require(number(row, "attempt") == 0 && number(row, "lease_until") == 0, "PREPARE_LIFECYCLE_MISMATCH");
+        result.put("snapshot", state);
+    }
+
+    private static void send(Properties config, Path db, Map<String,Object> result) throws Exception {
+        require(Files.isRegularFile(db), "EXISTING_OWNED_DATABASE_REQUIRED");
+        Map<String,Object> before = snapshot(db);
+        Map<String,Object> row = onlyRow(before);
+        String event = required(config, "eventId"), producer = required(config, "producer");
+        String expected = required(config, "expectedStatus");
+        require(Set.of("SENT", "DEAD").contains(expected), "TERMINAL_EXPECTATION_REQUIRED");
+        // This is a whitelist of the entire copy, not a worker batch-size claim.
+        require(event.equals(row.get("event_id")) && "PENDING".equals(row.get("status")), "RUNNABLE_COPY_NOT_EXACT_EVENT");
+        require(number(row, "attempt") == 0 && number(row, "lease_until") == 0, "UNTOUCHED_PENDING_COPY_REQUIRED");
+        require(number(row, "next_attempt_at") <= Clock.systemUTC().millis(), "PENDING_EVENT_NOT_DUE");
+        JsonNode payload = JSON.readTree((String)row.get("event_json"));
+        require(event.equals(payload.path("event_id").asText()) && producer.equals(payload.path("producer").asText())
+                && row.get("session_id").equals(payload.path("session_id").asText())
+                && number(row, "sequence_no") == payload.path("sequence").asLong(), "FROZEN_ENVELOPE_IDENTITY_MISMATCH");
+        List<Map<String,Object>> calls = new CopyOnWriteArrayList<>();
+        var realHttp = http(config);
+        SessionEventTransport observed = (id, owner, body) -> {
+            require(Thread.currentThread().getName().equals("openjiuwen-session-event-outbox"), "ORIGINAL_BACKGROUND_THREAD_REQUIRED");
+            require(event.equals(id) && producer.equals(owner) && row.get("event_json").equals(body), "TRANSPORT_CHANGED_ENVELOPE");
+            var actual = realHttp.deliver(id, owner, body);
+            var evidence = new LinkedHashMap<String,Object>();
+            evidence.put("thread", Thread.currentThread().getName());
+            evidence.put("threadId", Thread.currentThread().getId());
+            evidence.put("disposition", actual.disposition().name());
+            evidence.put("acknowledgedEventId", actual.acknowledgedEventId());
+            evidence.put("reason", actual.reason());
+            calls.add(evidence);
+            return actual; // No fixture receipt is ever fabricated or substituted.
+        };
+        try (var outbox = new SessionEventOutbox(db, producer, observed, Clock.systemUTC(),
+                Duration.ofSeconds(60), Duration.ofSeconds(60), true, Duration.ofMillis(50), 1)) {
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            boolean terminal = false;
+            while (System.nanoTime() < deadline) {
+                Map<String,Object> current = onlyRow(snapshot(db, false));
+                if (Set.of("SENT", "DEAD").contains(current.get("status"))) {
+                    require(expected.equals(current.get("status")), "UNEXPECTED_TERMINAL_STATUS");
+                    terminal = true;
+                    break;
+                }
+                Thread.sleep(25);
+            }
+            require(terminal, "WORKER_TERMINAL_TIMEOUT");
+        }
+        require(calls.size() == 1, "EXACT_ONE_ACTUAL_HTTP_CALL_REQUIRED");
+        Map<String,Object> after = snapshot(db);
+        require(expected.equals(onlyRow(after).get("status")), "CLOSED_WORKER_TERMINAL_MISMATCH");
+        result.put("before", before);
+        result.put("snapshot", after);
+        result.put("calls", calls);
+    }
+
+    private static HttpSessionEventTransport http(Properties config) {
+        URI endpoint = URI.create(required(config, "endpoint"));
+        require("http".equals(endpoint.getScheme()) && "127.0.0.1".equals(endpoint.getHost())
+                && endpoint.getPort() > 0 && "/api/v1/sessions/events".equals(endpoint.getPath())
+                && endpoint.getRawQuery() == null && endpoint.getFragment() == null && endpoint.getUserInfo() == null,
+                "OWNED_LOOPBACK_INGEST_ENDPOINT_REQUIRED");
+        return new HttpSessionEventTransport(endpoint, required(config, "token"), Duration.ofSeconds(8), true);
+    }
+
+    /** Deliberately corrupts only an owned copy for the 422 negative leg, never a positive payload. */
+    private static void corruptOwnedNegativeFixture(Properties config, Path db, Map<String,Object> result) throws Exception {
+        Map<String,Object> before = snapshot(db);
+        Map<String,Object> row = onlyRow(before);
+        require(required(config, "eventId").equals(row.get("event_id")) && "PENDING".equals(row.get("status")), "NEGATIVE_FIXTURE_TARGET_MISMATCH");
+        String previous = (String)row.get("event_json");
+        ObjectNode payload = (ObjectNode)JSON.readTree(previous);
+        require("1.1".equals(payload.path("schema_version").asText()), "GENUINE_PREPARED_11_REQUIRED");
+        payload.put("schema_version", "9.9");
+        String replacement = JSON.writeValueAsString(payload);
+        try (var connection = DriverManager.getConnection("jdbc:sqlite:" + db)) {
+            connection.setAutoCommit(false);
+            try (var update = connection.prepareStatement("UPDATE session_event_outbox SET event_json=? WHERE event_id=? AND event_json=? AND status='PENDING'")) {
+                update.setString(1, replacement); update.setString(2, required(config, "eventId")); update.setString(3, previous);
+                require(update.executeUpdate() == 1, "NEGATIVE_FIXTURE_EXACT_UPDATE_REQUIRED");
+            }
+            connection.commit();
+        }
+        result.put("fixtureOnlyMutation", "schema_version:1.1->9.9");
+        result.put("oldPayloadSha256", sha(previous.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        result.put("newPayloadSha256", sha(replacement.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        result.put("snapshot", snapshot(db));
+    }
+
+    /** Independent read-only connection; no Outbox constructor, worker, writes, or pending-count oracle. */
+    private static Map<String,Object> snapshot(Path db) throws Exception {
+        return snapshot(db, true);
+    }
+
+    private static Map<String,Object> snapshot(Path db, boolean closed) throws Exception {
+        require(Files.isRegularFile(db), "SNAPSHOT_OWNED_DATABASE_REQUIRED");
+        if (closed) {
+            for (String suffix : List.of("-wal", "-journal")) {
+                Path sidecar = Path.of(db + suffix);
+                require(!Files.exists(sidecar) || Files.size(sidecar) == 0, "CLOSED_CHECKPOINTED_FIXTURE_REQUIRED");
+            }
+        }
+        // immutable=1 is restricted to process-closed, checkpointed fixtures. Live polling must see WAL commits.
+        try (var connection = DriverManager.getConnection("jdbc:sqlite:" + db.toUri() + "?mode=ro" + (closed ? "&immutable=1" : ""))) {
+            try (var statement = connection.createStatement()) {
+                statement.execute("PRAGMA query_only=ON");
+                statement.execute("PRAGMA busy_timeout=5000");
+            }
+            connection.setAutoCommit(false);
+            var state = new LinkedHashMap<String,Object>();
+            List<Map<String,Object>> schema = query(connection, "SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name");
+            require(schema.size() == 2 && Set.of("session_event_outbox", "session_event_sequence").equals(
+                    new HashSet<>(schema.stream().map(item -> (String)item.get("name")).toList())), "EXACT_TWO_TABLES_REQUIRED");
+            List<Map<String,Object>> columns = query(connection, "PRAGMA table_info(session_event_outbox)");
+            require(columns.size() == OUTBOX_COLUMNS.size() && OUTBOX_COLUMNS.equals(
+                    new HashSet<>(columns.stream().map(item -> (String)item.get("name")).toList())), "PRODUCTION_OUTBOX_COLUMNS_REQUIRED");
+            var allColumns = new LinkedHashMap<String,Object>();
+            allColumns.put("session_event_outbox", columns);
+            allColumns.put("session_event_sequence", query(connection, "PRAGMA table_info(session_event_sequence)"));
+            state.put("schema", schema);
+            state.put("columns", allColumns);
+            state.put("rows", query(connection, "SELECT * FROM session_event_outbox ORDER BY event_id"));
+            state.put("sequenceRows", query(connection, "SELECT * FROM session_event_sequence ORDER BY session_id"));
+            connection.commit();
+            return state;
+        }
+    }
+
+    private static List<Map<String,Object>> query(Connection connection, String sql) throws SQLException {
+        var result = new ArrayList<Map<String,Object>>();
+        try (var statement = connection.createStatement(); var rows = statement.executeQuery(sql)) {
+            var metadata = rows.getMetaData();
+            while (rows.next()) {
+                var row = new LinkedHashMap<String,Object>();
+                for (int column = 1; column <= metadata.getColumnCount(); column++) row.put(metadata.getColumnLabel(column), rows.getObject(column));
+                result.add(row);
+            }
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String,Object> onlyRow(Map<String,Object> snapshot) {
+        var rows = (List<Map<String,Object>>)snapshot.get("rows");
+        var sequences = (List<Map<String,Object>>)snapshot.get("sequenceRows");
+        require(rows.size() == 1 && sequences.size() == 1, "EXACT_ONE_OWNED_ROW_AND_SEQUENCE_REQUIRED");
+        require(rows.get(0).get("session_id").equals(sequences.get(0).get("session_id"))
+                && number(rows.get(0), "sequence_no") == number(sequences.get(0), "last_sequence"), "SEQUENCE_CONSERVATION_REQUIRED");
+        return rows.get(0);
+    }
+
+    private static Map<String,String> boundArtifacts(Properties config) throws Exception {
+        Path manifest = Path.of(required(config, "classpathManifest"));
+        byte[] bytes = Files.readAllBytes(manifest);
+        require(sha(bytes).equals(required(config, "classpathManifestSha256")), "MANIFEST_SHA_MISMATCH");
+        JsonNode spec = JSON.readTree(bytes);
+        require(spec.isObject() && spec.size() == 2 && "session-outbox-worker-classpath/v1".equals(spec.path("version").asText())
+                && spec.path("classpath").isArray() && !spec.path("classpath").isEmpty(), "MANIFEST_SCHEMA_MISMATCH");
+        Map<String,String> artifacts = new LinkedHashMap<>();
+        for (JsonNode entry : spec.path("classpath")) {
+            require(entry.isObject() && entry.size() == 2 && entry.path("path").isTextual() && entry.path("sha256").isTextual(), "ARTIFACT_SCHEMA_MISMATCH");
+            Path path = Path.of(entry.path("path").asText()).toRealPath();
+            String actual = sha(Files.readAllBytes(path));
+            require(actual.equals(entry.path("sha256").asText()) && artifacts.put(path.toString(), actual) == null, "ARTIFACT_SHA_OR_DUPLICATE_MISMATCH");
+        }
+        return artifacts;
+    }
+
+    private static Map<String,Object> classOrigins(Map<String,String> artifacts) throws Exception {
+        var origins = new LinkedHashMap<String,Object>();
+        for (Class<?> type : List.of(SessionEventOutbox.class, HttpSessionEventTransport.class, InputTurnBoundaryFactory.class,
+                ServeRequest.class, ObjectMapper.class, com.fasterxml.jackson.core.JsonFactory.class,
+                io.opentelemetry.api.trace.Span.class, io.opentelemetry.context.Context.class, org.sqlite.JDBC.class)) {
+            Path origin = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+            require(artifacts.containsKey(origin.toString()), "UNSEALED_LOADED_CLASS_ORIGIN");
+            try (var input = type.getResourceAsStream("/" + type.getName().replace('.', '/') + ".class")) {
+                require(input != null, "LOADED_CLASS_BYTES_REQUIRED");
+                origins.put(type.getName(), Map.of("artifact", origin.toString(), "artifactSha256", artifacts.get(origin.toString()), "classSha256", sha(input.readAllBytes())));
+            }
+        }
+        return origins;
+    }
+
+    private static Path owned(Path root, String raw) throws Exception {
+        Path path = Path.of(raw).toAbsolutePath().normalize();
+        require(path.startsWith(root) && !path.equals(root) && root.equals(path.getParent().toRealPath()), "OWNED_DIRECT_CHILD_REQUIRED");
+        require(!Files.isSymbolicLink(path), "SYMLINK_REJECTED");
+        if (Files.exists(path)) require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                && !Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isOther(), "REGULAR_OWNED_FILE_REQUIRED");
+        return path;
+    }
+    private static String required(Properties config, String name) {
+        String value = config.getProperty(name);
+        require(value != null && !value.isBlank(), "REQUIRED_CONFIG_FIELD");
+        return value;
+    }
+    private static long number(Map<String,Object> row, String name) { return ((Number)row.get(name)).longValue(); }
+    private static String sha(byte[] data) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data)); }
+    private static void require(boolean condition, String code) { if (!condition) throw new IllegalStateException(code); }
+}
