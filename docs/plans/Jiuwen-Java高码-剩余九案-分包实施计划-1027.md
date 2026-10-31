@@ -1280,3 +1280,12 @@ RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source
 详79§11.30.64/测试39.64及《R37BODY已进入函数后relay清理修复报告-1101》。前序after rail错误会使旧清理不执行，同线程下一无relay body串旧sid/call，真实Core callback manager/RailExecutor/原轨/原银行函数4测4F actual1。仅NativeBodyObservation自身finally在record前清relay，保首身份/完整map/原RuntimeException及Error对象；合并12绿，最终A1默认fresh340零失败零skip、actual0，85输入/5202私仓守恒，一次review0C/0I/0M。
 
 父核原JUnit/当前源/68主输出只变NativeBodyObservation所属class；三Root真实HTTP/SQLite冷副本十列/原文及耐久时序/10来源核验，六自然0子进程退出、六监听关闭。无install/原生换窗，旧M14/M15HTTP只绑定原源。仅进入后清理子门CLOSED；未进入body/嵌套/异线程/full capture/RETURN-THREW/native、Root全库/晚callback/崩溃/双owner/C04及各完整遗留继续。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。
+
+
+### 1101 M18 原Root输入前全Redis失联/恢复子门收官
+
+详79§11.30.65/测试39.65及《R37Root全Redis失联与恢复修复报告-1101》。Runtime 09bd8c0d：本地原wait可证才进入CAS/最终重验，不授执行；prepare前及实际普通callOutcome前必须真实PREPARED，UNKNOWN沿已有失败应用链。旧Jar真实SDK query actual1缺REARMED见证；Runtime初24测1F1E、复核新25测1F后最小修，最终Spec97/Common84/App994共1175零F/E、6个JDK17虚拟线程skip单列。Python24绿，最终四HTTPactual0/138.417s，224源/5202私仓守恒。
+
+SDK停库与恢复首确认为协议-32603未受理、无额外业务轮，下一明确确认完成；legacy停库已受理FAILED、新确认完成。原Core/SDK等待和PREPARED在断库/重启前像守恒，最终原body1/CONSUMED/receipt，前缀不变。父完整SQLite bundle/四AOF冷副本/六Runtime来源/13fixture及23原进程退出通过。仅输入前全库门CLOSED，无install/候选更新；旧A1 source85与M17 fresh340相等，不称新Runtime全量A1复跑。
+
+一次review0C/2I/1覆盖限制；SDK外request/context8失败断言→实际wrapper修正，最后派发交错目标1F→真正边界检查，均修。覆盖限制仍OPEN：最终四恢复腿无admitted FAILED，持续UNKNOWN→真实Core失败应用/hold/FAILED receipt/REARMED尚仅Runtime目标，下一独立真实HTTP补证，不拼旧M14。RootSDK首恢复协议错误体验也未消除。SP事务内/晚callback/崩溃/双owner/C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保留，正式94=85/2/6/1、AGT020 WAITING_SOURCE。
