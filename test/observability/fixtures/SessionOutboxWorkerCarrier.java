@@ -48,6 +48,9 @@ public final class SessionOutboxWorkerCarrier {
                 case "send" -> send(config, db, result);
                 case "observe-retryable", "retry-existing" -> send(config, db, result, mode);
                 case "inspect" -> result.put("snapshot", snapshot(db));
+                case "inspect-wal" -> result.put("snapshot", snapshot(db, false));
+                case "halt-before-http", "halt-after-accepted" -> haltOwnedWorker(config, root, db, result, artifacts, mode);
+                case "recover-inflight" -> recoverInflight(config, db, result);
                 case "corrupt-schema" -> corruptOwnedNegativeFixture(config, db, result);
                 case "block-for-interruption-test" -> blockForInterruptionControl(config, root);
                 default -> throw new IllegalArgumentException("UNKNOWN_CARRIER_MODE");
@@ -194,6 +197,118 @@ public final class SessionOutboxWorkerCarrier {
                 && endpoint.getRawQuery() == null && endpoint.getFragment() == null && endpoint.getUserInfo() == null,
                 "OWNED_LOOPBACK_INGEST_ENDPOINT_REQUIRED");
         return new HttpSessionEventTransport(endpoint, required(config, "token"), Duration.ofSeconds(8), true);
+    }
+
+    /** The actual background callback observes its committed claim, then deliberately stops this owned JVM. */
+    private static void haltOwnedWorker(Properties config, Path root, Path db, Map<String,Object> result,
+                                        Map<String,String> artifacts, String mode) throws Exception {
+        Map<String,Object> original = snapshot(db);
+        Map<String,Object> row = onlyRow(original);
+        String event = required(config,"eventId"), producer = required(config,"producer");
+        require("PENDING".equals(row.get("status")) && number(row,"attempt") == 0 && number(row,"lease_until") == 0
+                && event.equals(row.get("event_id")), "EXACT_INITIAL_HALT_COPY_REQUIRED");
+        require(number(row,"next_attempt_at") <= Clock.systemUTC().millis(), "HALT_COPY_NOT_DUE");
+        boolean beforeHttp = mode.equals("halt-before-http");
+        String phase = beforeHttp ? "BEFORE_HTTP" : "AFTER_ACCEPTED_BEFORE_FINISH";
+        int haltCode = beforeHttp ? 91 : 92;
+        Path marker = owned(root,required(config,"marker")), ready = owned(root,required(config,"haltReady"));
+        require(!Files.exists(marker) && !Files.exists(ready), "NEW_HALT_ARTIFACTS_REQUIRED");
+        var realHttp = http(config);
+        SessionEventTransport observed = (id, owner, body) -> {
+            require(Thread.currentThread().getName().equals("openjiuwen-session-event-outbox"), "ORIGINAL_BACKGROUND_THREAD_REQUIRED");
+            require(event.equals(id) && producer.equals(owner) && row.get("event_json").equals(body), "HALT_TRANSPORT_IDENTITY_MISMATCH");
+            try {
+                Map<String,Object> claim = snapshot(db,false);
+                Map<String,Object> claimed = onlyRow(claim);
+                require("IN_FLIGHT".equals(claimed.get("status")) && number(claimed,"attempt") == 1
+                        && number(claimed,"lease_until") > 0 && event.equals(claimed.get("event_id"))
+                        && body.equals(claimed.get("event_json")), "ACTUAL_COMMITTED_CLAIM_REQUIRED");
+                SessionEventTransport.DeliveryReceipt actual = beforeHttp ? null : realHttp.deliver(id,owner,body);
+                if (!beforeHttp) require(actual != null && actual.disposition() == SessionEventTransport.Disposition.ACCEPTED
+                        && event.equals(actual.acknowledgedEventId()) && actual.reason() == null, "ACTUAL_ACCEPTED_RECEIPT_REQUIRED");
+                require(boundArtifacts(config).equals(artifacts), "HALT_ARTIFACTS_CHANGED");
+                var evidence = new LinkedHashMap<String,Object>();
+                evidence.put("version","owned-session-worker-halt/v1");
+                evidence.put("phase",phase); evidence.put("haltCode",haltCode);
+                evidence.put("nonce",required(config,"nonce"));
+                evidence.put("pid",ProcessHandle.current().pid()); evidence.put("parentPid",ProcessHandle.current().parent().orElseThrow().pid());
+                evidence.put("eventId",id); evidence.put("producer",owner);
+                evidence.put("bodySha256",sha(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                evidence.put("thread",Thread.currentThread().getName()); evidence.put("httpAttempted",!beforeHttp);
+                evidence.put("claim",claim);
+                Map<String,Object> actualReceipt = null;
+                if (actual != null) {
+                    actualReceipt = new LinkedHashMap<>();
+                    actualReceipt.put("disposition",actual.disposition().name()); actualReceipt.put("acknowledgedEventId",actual.acknowledgedEventId());
+                    actualReceipt.put("reason",actual.reason());
+                }
+                evidence.put("receipt",actualReceipt);
+                evidence.put("classpathManifestSha256",required(config,"classpathManifestSha256"));
+                evidence.put("artifacts",artifacts); evidence.put("classOrigins",result.get("classOrigins"));
+                byte[] bytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(evidence);
+                createForced(marker,bytes);
+                createForced(ready,JSON.writeValueAsBytes(Map.of("version","owned-session-worker-halt-ready/v1",
+                        "nonce",required(config,"nonce"),"pid",ProcessHandle.current().pid(),
+                        "parentPid",ProcessHandle.current().parent().orElseThrow().pid(),"phase",phase,"haltCode",haltCode,"markerSha256",sha(bytes))));
+                Runtime.getRuntime().halt(haltCode);
+                throw new IllegalStateException("OWNED_HALT_MUST_NOT_RETURN");
+            } catch (Exception failedObservation) { throw new IllegalStateException("OWNED_HALT_OBSERVATION_FAILED",failedObservation); }
+        };
+        try (var outbox = new SessionEventOutbox(db,producer,observed,Clock.systemUTC(),Duration.ofMinutes(5),Duration.ofMinutes(5),true,Duration.ofMillis(50),1)) {
+            new java.util.concurrent.CountDownLatch(1).await(20,java.util.concurrent.TimeUnit.SECONDS);
+            throw new IllegalStateException("OWNED_HALT_DID_NOT_OCCUR");
+        }
+    }
+
+    /** Separate recovery contract: inspect WAL first; the original constructor expires the lease using its injected Clock. */
+    private static void recoverInflight(Properties config, Path db, Map<String,Object> result) throws Exception {
+        Map<String,Object> before = snapshot(db,false);
+        Map<String,Object> row = onlyRow(before);
+        String event = required(config,"eventId"), producer = required(config,"producer");
+        require("SENT".equals(required(config,"expectedStatus")) && "IN_FLIGHT".equals(row.get("status"))
+                && number(row,"attempt") == 1 && event.equals(row.get("event_id")), "EXACT_INFLIGHT_ONE_REQUIRED");
+        long lease = number(row,"lease_until"), wallBefore = Clock.systemUTC().millis();
+        require(lease > wallBefore, "INFLIGHT_CLOCK_CONTROL_WINDOW_ELAPSED");
+        long offset = Math.subtractExact(Math.addExact(lease,1000),wallBefore);
+        require(offset > 0 && offset <= Duration.ofHours(1).toMillis(), "INFLIGHT_CLOCK_OFFSET_OUT_OF_RANGE");
+        Clock clock = Clock.offset(Clock.systemUTC(),Duration.ofMillis(offset));
+        long injectedBefore = clock.millis();
+        require(injectedBefore > lease, "INFLIGHT_RECOVERY_CLOCK_MUST_EXCEED_LEASE");
+        var realHttp = http(config);
+        List<Map<String,Object>> calls = new CopyOnWriteArrayList<>();
+        SessionEventTransport observed = (id,owner,body) -> {
+            require(Thread.currentThread().getName().equals("openjiuwen-session-event-outbox"), "ORIGINAL_BACKGROUND_THREAD_REQUIRED");
+            require(event.equals(id) && producer.equals(owner) && row.get("event_json").equals(body), "RECOVERY_TRANSPORT_IDENTITY_MISMATCH");
+            var actual = realHttp.deliver(id,owner,body);
+            var receipt = new LinkedHashMap<String,Object>();
+            receipt.put("thread",Thread.currentThread().getName()); receipt.put("disposition",actual.disposition().name());
+            receipt.put("acknowledgedEventId",actual.acknowledgedEventId()); receipt.put("reason",actual.reason());
+            calls.add(receipt);
+            return actual;
+        };
+        try (var outbox = new SessionEventOutbox(db,producer,observed,clock,Duration.ofMinutes(5),Duration.ofMinutes(5),true,Duration.ofMillis(50),1)) {
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            boolean sent = false;
+            while (System.nanoTime() < deadline) {
+                Map<String,Object> current = onlyRow(snapshot(db,false));
+                if ("SENT".equals(current.get("status"))) { require(number(current,"attempt") == 2,"RECOVERY_ATTEMPT_TWO_REQUIRED"); sent = true; break; }
+                require(!"DEAD".equals(current.get("status")), "RECOVERY_UNEXPECTED_DEAD");
+                Thread.sleep(25);
+            }
+            require(sent,"INFLIGHT_RECOVERY_TIMEOUT");
+        }
+        require(calls.size() == 1 && Set.of("ACCEPTED","DUPLICATE").contains(calls.get(0).get("disposition"))
+                && event.equals(calls.get(0).get("acknowledgedEventId")), "GENUINE_RECOVERY_ACK_REQUIRED");
+        result.put("before",before); result.put("snapshot",snapshot(db)); result.put("calls",calls);
+        result.put("clock",Map.of("leaseUntil",lease,"wallBefore",wallBefore,"wallAfter",Clock.systemUTC().millis(),"offsetMs",offset,"injectedBefore",injectedBefore));
+    }
+
+    private static void createForced(Path path, byte[] bytes) throws Exception {
+        try (var channel = java.nio.channels.FileChannel.open(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)) {
+            var buffer = java.nio.ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) channel.write(buffer);
+            channel.force(true);
+        }
     }
 
     /** Deliberately corrupts only an owned copy for the 422 negative leg, never a positive payload. */

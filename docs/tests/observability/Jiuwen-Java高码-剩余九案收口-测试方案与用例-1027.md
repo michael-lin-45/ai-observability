@@ -1154,3 +1154,17 @@ asDouble负零基线与同source/time的asInt quoted -0/-0.0/-0e2重放须仅1 F
 详《R37平台已提交坏ACK恢复验证报告-1031》、79§11.30.47/测试39.47。真实平台已提交202后线上错eventId/错code/坏JSON三负控，源持久PENDING1/INVALID_INGEST_ACK；正常退出重启原worker以公开Clock过实际due、真DUP200后SENT2，平台53 BASE TABLE完整列/行hash不变。父独立最终SQLite/H2/端口关闭，最终默认fresh60/0/0/0 actual0/sourceStable694、9Sartifact守恒，readonly review0C/0I/0M。三案27子进程自然0，五腿24及中断forced1各自分账。仅W测试/carrier增量，无生产修复/安装/原生操作。
 
 本A子门CLOSED，B两halt/双worker、14副本、原两500仍独立，正式85/2/6/1与AGT020 WAITING_SOURCE不变；SP/C04/动态工具/真实Model/指标联合/ACTIVE、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F完整遗留不删。
+
+### 39.48 A02-W3-2B1两halt与恢复
+
+HTTP前91/真实ACCEPTED后92两个参数案，每案真实背景worker、marker完整绑定+实际退出非0、无正常receipt及无force/timeout；独立inspect-wal核IN_FLIGHT1与平台0/1事实，再recover-inflight公开Clock过实测lease，真实202/DUP→SENT2、原文/序号/创建守恒。所有成功重启进程自然0，故障91/92原码单列。marker坏phase/nonce/PID/code/输入/hash或意外退出不得被成功接收；WAL不能immutable读取。各原门同源影响回归，不签资金exactly-once/14/原两500。
+
+### 39.49 A02-W3-2B2确定性交错
+
+两个独立client JVM的真实public单步：A202持有→B过租约/DUP持有且IN_FLIGHT2→释放A→原调用返回后的after-finish marker→父读须仍精确IN_FLIGHT2→释放B→SENT2。屏障绑定PID/nonce/phase，不能早close/睡眠猜finish。旧完整Jar同断言实际RED、当前f81 GREEN，两独立平台/副本、CP八件共同其余Ext明确对照，原源/私仓不切换；所有owned进程和异常回收实际记录，未知退出不造0。自然scheduler范围仅B1，B2算法范围明确。
+
+### 1031 A02-W3-2B1 两真实halt子门收官
+
+详《R37出箱两崩溃窗与租约恢复验证报告-1031》、79§11.30.48/tests39.48。真实原后台worker HTTP前halt91/PID25000、已取实际202但本地finish前halt92/PID2564，均marker/输入/CP/实际OS码完整绑定、无正常receipt/force/timeout；独立WAL-aware逻辑只读核IN_FLIGHT1，公开Clock过实测lease驱动原过期恢复和背景worker→SENT2，真实202/DUP。最终默认fresh62/0/0/0、actual0/sourceStable694、S9artifact守恒，review0C/0I/0M；每案8进程含1个故障原码及7自然0。父独立SQLite/H2/marker/随机端口关闭，十marker变异仅验证器负控，未冒产品RED或资金执行证明。
+
+本B1子门CLOSED；B2双JVM确定性交错仍NOT_RUN，原14副本及原两500独立，正式85/2/6/1及AGT020 WAITING_SOURCE不变。SP/C04/指标动态与真实Model/ACTIVE、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F完整遗留保留；没有安装或原生换窗。

@@ -46,8 +46,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A02-W3-1/W3-2A external gates: real S background worker -> real HTTP/JPA, on owned files only.
- * No crash/dual-worker gate, shared databases, historical outbox or native-model acceptance.
+/** A02-W3-1/W3-2A/B1 external gates: real S background worker -> real HTTP/JPA, on owned files only.
+ * No dual-worker gate, shared databases, historical outbox or native-model acceptance.
  * Absent external manifest is a skipped external gate; a supplied invalid manifest is a failure.
  */
 class SessionOutboxWorkerHttpAcceptanceTest {
@@ -63,6 +63,128 @@ class SessionOutboxWorkerHttpAcceptanceTest {
     private Map<String,String> artifactHashes, sourceHashes;
     private Map<String,Object> baseline;
     private volatile Process lastStartedProcess;
+    private JsonNode lastHaltReady;
+    private Map<String,Object> lastHaltLifecycle;
+
+    @ParameterizedTest(name="owned background worker halt and recovery: {0}")
+    @EnumSource(ExpectedHalt.class)
+    void actualHaltedWorkerRecoversItsInflightClaimWithoutSqlReset(ExpectedHalt expectedHalt) throws Exception {
+        String external = System.getProperty(MANIFEST_PROPERTY);
+        Assumptions.assumeTrue(external != null && !external.isBlank(),"NOT_RUN external B1 owned-halt gate");
+        manifest = safeFile(Path.of(external)); manifestSha = System.getProperty(MANIFEST_SHA_PROPERTY,"");
+        repository = repositoryRoot();
+        carrierSource = repository.resolve("test/observability/fixtures/SessionOutboxWorkerCarrier.java");
+        testSource = repository.resolve("observability/backend/src/test/java/com/observability/session/SessionOutboxWorkerHttpAcceptanceTest.java");
+        artifactHashes = verifyClasspath();
+        sourceHashes = Map.of(carrierSource.toString(),sha(carrierSource),testSource.toString(),sha(testSource));
+        String requested = System.getProperty("r37.outbox.worker.evidence");
+        Path output = requested == null ? repository.resolve("tmp/test/r37-a02-w3-2b1/halt-" + expectedHalt.code + "-" + UUID.randomUUID())
+                : Path.of(requested + "-halt-" + expectedHalt.code);
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        run = Files.createDirectory(output.toAbsolutePath().normalize());
+        Files.write(run.resolve("classpath-manifest.json"),Files.readAllBytes(manifest),StandardOpenOption.CREATE_NEW);
+        compiled = Files.createDirectory(run.resolve("carrier-classes"));
+        token = "owned-halt-" + UUID.randomUUID();
+        system = "halt-system-" + UUID.randomUUID().toString().substring(0,8);
+        producer = "halt-producer-" + UUID.randomUUID().toString().substring(0,8);
+        boolean completed = false;
+        try {
+            compileCarrier();
+            String url = "jdbc:h2:file:" + slash(run.resolve("platform")) + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
+            try (var app = start(url)) {
+                var jdbc = app.getBean(JdbcTemplate.class);
+                var capture = app.getBean(ResponseCapture.class);
+                try {
+                    assertIsolation(app,jdbc,url);
+                    baseline = wholePlatform(jdbc);
+                    for (String table : List.of("session_event_inbox","session_fact_events","sessions","session_turns","session_event_quarantine"))
+                        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table,Long.class)).isZero();
+                    jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','legacy-default-v1','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",system,"Owned halt worker");
+                    jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)",producer,system);
+                    String endpoint = "http://127.0.0.1:" + app.getWebServer().getPort() + "/api/v1/sessions/events";
+                    Path prepared = run.resolve("prepared11.db");
+                    carrier("prepare11",prepared,endpoint,"owned-halt-input-" + UUID.randomUUID(),null,null);
+                    JsonNode original = inspect(prepared);
+                    assertPrepared(original,"1.1");
+                    String preparedSha = sha(prepared), eventId = payload(original).path("event_id").asText();
+                    Path work = closedCopy(prepared,"halt-work.db");
+                    Map<String,Object> beforeHaltPlatform = wholePlatform(jdbc);
+                    HaltBinding binding = new HaltBinding(UUID.randomUUID().toString(),eventId,producer,
+                            bytesSha(original.at("/rows/0/event_json").asText().getBytes(StandardCharsets.UTF_8)),original,
+                            canonicalArtifactBindings(),sealedClassOrigins());
+                    JsonNode halted = haltCarrier(expectedHalt,work,endpoint,binding);
+                    JsonNode inflight = carrier("inspect-wal",work,null,null,null,null).path("snapshot");
+                    assertThat(inflight).as("independent WAL-aware SQL equals the callback's committed claim").isEqualTo(halted.path("claim"));
+                    assertThat(inflight.at("/rows/0/status").asText()).isEqualTo("IN_FLIGHT");
+                    assertThat(inflight.at("/rows/0/attempt").asLong()).isEqualTo(1);
+                    assertThat(inflight.at("/rows/0/lease_until").asLong()).isPositive();
+                    assertImmutableExcept(original,inflight,Set.of("status","attempt","next_attempt_at","lease_until","last_error"));
+                    assertThat(capture.responses).hasSize(expectedHalt == ExpectedHalt.BEFORE_HTTP ? 0 : 1);
+                    Map<String,Object> afterHaltPlatform = wholePlatform(jdbc);
+                    if (expectedHalt == ExpectedHalt.BEFORE_HTTP) {
+                        assertThat(afterHaltPlatform).as("before-HTTP halt changes no platform base-table rows").isEqualTo(beforeHaltPlatform);
+                        for (String table : List.of("session_event_inbox","session_fact_events","sessions","session_turns","session_event_quarantine"))
+                            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table,Long.class)).isZero();
+                    } else {
+                        assertMaterialized(jdbc,original,"1.1"); assertOnlyCommittedIdentity(jdbc,eventId);
+                        assertThat(capture.responses.get(0)).containsEntry("httpStatus",202).containsEntry("code","SESSION_EVENT_ACCEPTED").containsEntry("eventId",eventId);
+                    }
+                    writeJson(run.resolve("platform-after-halt.json"),afterHaltPlatform);
+                    validateMalformedHaltMarkers(expectedHalt,binding,halted,lastHaltReady,((Number)lastHaltLifecycle.get("pid")).longValue());
+                    JsonNode recovered = carrier("recover-inflight",work,endpoint,null,eventId,"SENT");
+                    assertNaturalChild(recovered.path("pid").asLong());
+                    JsonNode sent = inspect(work);
+                    assertThat(recovered.path("before")).isEqualTo(inflight);
+                    assertThat(recovered.path("snapshot")).isEqualTo(sent);
+                    assertThat(sent.at("/rows/0/status").asText()).isEqualTo("SENT");
+                    assertThat(sent.at("/rows/0/attempt").asLong()).isEqualTo(2);
+                    assertThat(sent.at("/rows/0/lease_until").asLong()).isZero();
+                    assertThat(sent.at("/rows/0/next_attempt_at").asLong()).isZero();
+                    assertThat(sent.at("/rows/0/last_error").isNull()).isTrue();
+                    assertImmutableExcept(original,sent,Set.of("status","attempt","next_attempt_at","lease_until","last_error"));
+                    assertThat(recovered.at("/clock/leaseUntil").asLong()).isEqualTo(inflight.at("/rows/0/lease_until").asLong());
+                    assertThat(recovered.at("/clock/offsetMs").asLong()).isPositive();
+                    assertThat(recovered.at("/clock/injectedBefore").asLong()).isGreaterThan(inflight.at("/rows/0/lease_until").asLong());
+                    assertThat(recovered.path("calls").size()).isEqualTo(1);
+                    String disposition = expectedHalt == ExpectedHalt.BEFORE_HTTP ? "ACCEPTED" : "DUPLICATE";
+                    assertThat(recovered.at("/calls/0/disposition").asText()).isEqualTo(disposition);
+                    assertThat(recovered.at("/calls/0/acknowledgedEventId").asText()).isEqualTo(eventId);
+                    assertThat(recovered.at("/calls/0/thread").asText()).isEqualTo("openjiuwen-session-event-outbox");
+                    assertThat(capture.responses).hasSize(expectedHalt == ExpectedHalt.BEFORE_HTTP ? 1 : 2);
+                    var response = capture.responses.get(capture.responses.size()-1);
+                    assertThat(response).containsEntry("httpStatus",expectedHalt == ExpectedHalt.BEFORE_HTTP ? 202 : 200)
+                            .containsEntry("code","SESSION_EVENT_" + disposition).containsEntry("eventId",eventId).containsEntry("appliedFault","NONE");
+                    assertThat(capture.armed.get()).isNull(); assertThat(capture.faultConsumptions.get()).isZero();
+                    assertMaterialized(jdbc,original,"1.1"); assertOnlyCommittedIdentity(jdbc,eventId);
+                    Map<String,Object> finalPlatform = wholePlatform(jdbc);
+                    if (expectedHalt == ExpectedHalt.AFTER_ACCEPTED) assertThat(finalPlatform).as("real DUP after accepted halt changes no base-table rows").isEqualTo(afterHaltPlatform);
+                    assertThat(inspect(prepared)).isEqualTo(original); assertThat(sha(prepared)).isEqualTo(preparedSha);
+                    assertThat(OwnedIsolation.redisAttempts.get()).isZero();
+                    legs.add(Map.of("phase",expectedHalt.phase,"halt",halted,"inflight",inflight,"sent",sent,"clock",recovered.path("clock"),"recoveryPid",recovered.path("pid").asLong()));
+                } finally {
+                    boolean restoreInterrupt = Thread.interrupted();
+                    try { writeJson(run.resolve("platform-final.json"),wholePlatform(jdbc)); writeJson(run.resolve("http-responses.json"),capture.responses); }
+                    finally { if (restoreInterrupt) Thread.currentThread().interrupt(); }
+                }
+            }
+            completed = true;
+        } finally {
+            boolean restoreInterrupt = Thread.interrupted();
+            try {
+                boolean artifactsStable = artifactHashes.equals(verifyClasspath());
+                boolean sourcesStable = sourceHashes.equals(Map.of(carrierSource.toString(),sha(carrierSource),testSource.toString(),sha(testSource)));
+                var summary = new LinkedHashMap<String,Object>();
+                summary.put("completed",completed && artifactsStable && sourcesStable); summary.put("phase",expectedHalt.phase);
+                summary.put("scope","B1 two owned halt windows only; no dual-worker/B2, original14, live services or native acceptance");
+                summary.put("backendPid",ProcessHandle.current().pid()); summary.put("manifestSha256",manifestSha);
+                summary.put("artifacts",artifactHashes); summary.put("sources",sourceHashes); summary.put("artifactsStable",artifactsStable); summary.put("sourcesStable",sourcesStable);
+                summary.put("processes",processes); summary.put("legs",legs); summary.put("baseline",baseline == null ? Map.of() : baseline);
+                summary.put("sourceReadPolicy","inspect-wal is logically read-only; no SHM/WAL/checkpoint physical-byte conservation claim");
+                writeJson(run.resolve("summary.json"),summary);
+                assertThat(artifactsStable).isTrue(); assertThat(sourcesStable).isTrue();
+            } finally { if (restoreInterrupt) Thread.currentThread().interrupt(); }
+        }
+    }
 
     @ParameterizedTest(name="committed backend with invalid wire ACK: {0}")
     @EnumSource(AckFault.class)
@@ -773,6 +895,11 @@ class SessionOutboxWorkerHttpAcceptanceTest {
     }
 
     private void runTool(String tool, List<String> arguments, String label) throws Exception {
+        Map<String,Object> lifecycle = runOwnedTool(tool,arguments,label);
+        assertThat((Integer)lifecycle.get("exit")).as("actual child exit; inspect " + run.resolve(label + ".log")).isZero();
+    }
+
+    private Map<String,Object> runOwnedTool(String tool, List<String> arguments, String label) throws Exception {
         Path exe = safeFile(Path.of(System.getProperty("java.home"), "bin", tool + (System.getProperty("os.name").startsWith("Windows") ? ".exe" : "")));
         Path argfile = run.resolve(label + ".args"), log = run.resolve(label + ".log");
         List<String> quoted = new ArrayList<>();
@@ -852,8 +979,137 @@ class SessionOutboxWorkerHttpAcceptanceTest {
         if (auditFailure != null) throw auditFailure;
         assertThat(credentialInOutput).as("child output must not contain credential").isFalse();
         assertThat(timedOut).as("owned child timeout: " + label).isFalse();
-        assertThat(exit).as("actual child exit; inspect " + log).isZero();
+        return lifecycle;
     }
+
+    /** Only these two typed halt contracts can accept a nonzero exit. The default runner still requires zero. */
+    private JsonNode haltCarrier(ExpectedHalt expected, Path db, String endpoint, HaltBinding binding) throws Exception {
+        verifyClasspath();
+        String label = String.format("%02d-%s",processes.size(),expected.mode);
+        Path config = run.resolve(label + ".properties"), normalReceipt = run.resolve(label + "-receipt.json");
+        Path marker = run.resolve(label + "-halt.json"), ready = run.resolve(label + "-ready.json");
+        var properties = new Properties();
+        properties.setProperty("mode",expected.mode); properties.setProperty("ownedRoot",run.toString());
+        properties.setProperty("database",db.toString()); properties.setProperty("receipt",normalReceipt.toString());
+        properties.setProperty("producer",producer); properties.setProperty("eventId",binding.eventId());
+        properties.setProperty("endpoint",endpoint); properties.setProperty("token",token);
+        properties.setProperty("marker",marker.toString()); properties.setProperty("haltReady",ready.toString()); properties.setProperty("nonce",binding.nonce());
+        properties.setProperty("classpathManifest",manifest.toString()); properties.setProperty("classpathManifestSha256",manifestSha);
+        try (var output = Files.newOutputStream(config,StandardOpenOption.CREATE_NEW)) { properties.store(output,"owned ephemeral halt config; never report credential"); }
+        try {
+            Map<String,Object> lifecycle = runOwnedTool("java",List.of("-cp",slash(compiled) + System.getProperty("path.separator") + classpath,CARRIER,slash(config)),label);
+            assertThat(lifecycle).containsEntry("exit",expected.code).containsEntry("exitObserved",true).containsEntry("forcedCleanup",false)
+                    .containsEntry("timedOut",false).containsEntry("interrupted",false).containsEntry("cleanupFailed",false);
+            assertThat(lifecycle).doesNotContainKey("auditFailureType");
+            assertThat(Files.exists(normalReceipt)).as("a halt cannot emit a normal completion receipt").isFalse();
+            byte[] markerBytes = Files.readAllBytes(safeFile(marker));
+            assertThat(new String(markerBytes,StandardCharsets.UTF_8).contains(token)).as("halt marker cannot contain credential").isFalse();
+            JsonNode observed = json.readTree(markerBytes), published = json.readTree(Files.readAllBytes(safeFile(ready)));
+            validateHaltMarker(markerBytes,observed,published,expected,binding,((Number)lifecycle.get("pid")).longValue());
+            verifyClasspath();
+            lifecycle.put("haltObservation","EXPECTED_HALT_OBSERVED");
+            lifecycle.put("expectedHalt",expected.name()); lifecycle.put("markerSha256",bytesSha(markerBytes)); lifecycle.put("readySha256",sha(ready));
+            lastHaltReady = published; lastHaltLifecycle = lifecycle;
+            return observed;
+        } finally {
+            boolean restoreInterrupt = Thread.interrupted();
+            try { if (lastStartedProcess == null || !lastStartedProcess.isAlive()) Files.deleteIfExists(config); }
+            finally { if (restoreInterrupt) Thread.currentThread().interrupt(); }
+        }
+    }
+
+    /** Pure validation: actual OS PID/exit is supplied only by the owned runner, never by the marker. */
+    private void validateHaltMarker(byte[] bytes, JsonNode marker, JsonNode ready, ExpectedHalt expected, HaltBinding binding, long actualPid) {
+        assertThat(fieldNames(marker)).containsExactlyInAnyOrder("version","phase","haltCode","nonce","pid","parentPid","eventId","producer",
+                "bodySha256","thread","httpAttempted","claim","receipt","classpathManifestSha256","artifacts","classOrigins");
+        assertThat(fieldNames(ready)).containsExactlyInAnyOrder("version","nonce","pid","parentPid","phase","haltCode","markerSha256");
+        assertThat(marker.path("version").asText()).isEqualTo("owned-session-worker-halt/v1");
+        assertThat(ready.path("version").asText()).isEqualTo("owned-session-worker-halt-ready/v1");
+        for (String field : List.of("version","eventId","producer","bodySha256","thread","classpathManifestSha256"))
+            assertThat(marker.path(field).isTextual()).as("typed marker field " + field).isTrue();
+        for (JsonNode value : List.of(marker,ready)) {
+            assertThat(value.path("phase").isTextual()).isTrue(); assertThat(value.path("phase").asText()).isEqualTo(expected.phase);
+            assertThat(value.path("nonce").isTextual()).isTrue(); assertThat(value.path("nonce").asText()).isEqualTo(binding.nonce());
+            assertThat(value.path("pid").isIntegralNumber()).isTrue(); assertThat(value.path("pid").asLong()).isEqualTo(actualPid);
+            assertThat(value.path("parentPid").isIntegralNumber()).isTrue(); assertThat(value.path("parentPid").asLong()).isEqualTo(ProcessHandle.current().pid());
+            assertThat(value.path("haltCode").isIntegralNumber()).isTrue(); assertThat(value.path("haltCode").asInt()).isEqualTo(expected.code);
+        }
+        assertThat(ready.path("markerSha256").isTextual()).isTrue(); assertThat(ready.path("markerSha256").asText()).isEqualTo(bytesSha(bytes));
+        assertThat(marker.path("eventId").asText()).isEqualTo(binding.eventId()); assertThat(marker.path("producer").asText()).isEqualTo(binding.producer());
+        assertThat(marker.path("bodySha256").asText()).isEqualTo(binding.bodySha256());
+        assertThat(marker.path("classpathManifestSha256").asText()).isEqualTo(manifestSha);
+        assertThat(marker.path("artifacts")).isEqualTo(binding.artifacts()); assertThat(marker.path("classOrigins")).isEqualTo(binding.classOrigins());
+        assertThat(marker.path("thread").asText()).isEqualTo("openjiuwen-session-event-outbox");
+        assertThat(marker.path("httpAttempted").isBoolean()).isTrue();
+        assertThat(marker.path("httpAttempted").asBoolean()).isEqualTo(expected == ExpectedHalt.AFTER_ACCEPTED);
+        JsonNode claim = marker.path("claim");
+        assertThat(claim.path("rows").size()).isEqualTo(1); assertThat(claim.path("sequenceRows").size()).isEqualTo(1);
+        assertThat(claim.at("/rows/0/status").isTextual()).isTrue(); assertThat(claim.at("/rows/0/attempt").isIntegralNumber()).isTrue();
+        assertThat(claim.at("/rows/0/lease_until").isIntegralNumber()).isTrue(); assertThat(claim.at("/rows/0/event_json").isTextual()).isTrue();
+        assertThat(claim.at("/rows/0/status").asText()).isEqualTo("IN_FLIGHT"); assertThat(claim.at("/rows/0/attempt").asLong()).isEqualTo(1);
+        assertThat(claim.at("/rows/0/lease_until").asLong()).isPositive();
+        assertThat(bytesSha(claim.at("/rows/0/event_json").asText().getBytes(StandardCharsets.UTF_8))).isEqualTo(binding.bodySha256());
+        assertImmutableExcept(binding.original(),claim,Set.of("status","attempt","next_attempt_at","lease_until","last_error"));
+        if (expected == ExpectedHalt.BEFORE_HTTP) assertThat(marker.path("receipt").isNull()).isTrue();
+        else {
+            assertThat(fieldNames(marker.path("receipt"))).containsExactlyInAnyOrder("disposition","acknowledgedEventId","reason");
+            assertThat(marker.at("/receipt/disposition").isTextual()).isTrue(); assertThat(marker.at("/receipt/acknowledgedEventId").isTextual()).isTrue();
+            assertThat(marker.at("/receipt/disposition").asText()).isEqualTo("ACCEPTED");
+            assertThat(marker.at("/receipt/acknowledgedEventId").asText()).isEqualTo(binding.eventId()); assertThat(marker.at("/receipt/reason").isNull()).isTrue();
+        }
+    }
+
+    private void validateMalformedHaltMarkers(ExpectedHalt expected, HaltBinding binding, JsonNode marker, JsonNode ready, long pid) throws Exception {
+        List<String> mutations = new ArrayList<>();
+        for (String field : List.of("phase","nonce","pid","parentPid","haltCode","eventId","producer","bodySha256","classpathManifestSha256")) {
+            var bad = marker.deepCopy();
+            ((com.fasterxml.jackson.databind.node.ObjectNode)bad).put(field,"INVALID_TEST_MARKER_FIELD");
+            byte[] bytes = json.writeValueAsBytes(bad);
+            var badReady = ready.deepCopy(); ((com.fasterxml.jackson.databind.node.ObjectNode)badReady).put("markerSha256",bytesSha(bytes));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> validateHaltMarker(bytes,bad,badReady,expected,binding,pid)).isInstanceOf(AssertionError.class);
+            mutations.add(field);
+        }
+        var badReady = ready.deepCopy(); ((com.fasterxml.jackson.databind.node.ObjectNode)badReady).put("markerSha256","0".repeat(64));
+        byte[] bytes = json.writeValueAsBytes(marker);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> validateHaltMarker(bytes,marker,badReady,expected,binding,pid)).isInstanceOf(AssertionError.class);
+        mutations.add("ready.markerSha256");
+        writeJson(run.resolve("marker-validator-negatives.json"),Map.of("scope","pure marker validation, no product RED or extra JVM","rejectedFields",mutations));
+    }
+
+    private JsonNode canonicalArtifactBindings() throws Exception {
+        Map<String,String> bindings = new LinkedHashMap<>();
+        for (var artifact : artifactHashes.entrySet()) bindings.put(Path.of(artifact.getKey()).toRealPath().toString(),artifact.getValue());
+        return json.valueToTree(bindings);
+    }
+
+    private JsonNode sealedClassOrigins() throws Exception {
+        Map<String,Object> origins = new LinkedHashMap<>();
+        for (String type : List.of("com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.session.SessionEventOutbox",
+                "com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.session.HttpSessionEventTransport",
+                "com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.session.InputTurnBoundaryFactory",
+                "com.openjiuwen.service.spec.dto.ServeRequest","com.fasterxml.jackson.databind.ObjectMapper","com.fasterxml.jackson.core.JsonFactory",
+                "io.opentelemetry.api.trace.Span","io.opentelemetry.context.Context","org.sqlite.JDBC")) {
+            String entry = type.replace('.','/') + ".class";
+            for (var artifact : artifactHashes.entrySet()) {
+                Path path = Path.of(artifact.getKey()).toRealPath();
+                try (var jar = new JarFile(path.toFile(),true,java.util.zip.ZipFile.OPEN_READ,JarFile.runtimeVersion())) {
+                    var found = jar.getJarEntry(entry);
+                    if (found != null) try (var input = jar.getInputStream(found)) {
+                        assertThat(origins.put(type,Map.of("artifact",path.toString(),"artifactSha256",artifact.getValue(),"classSha256",bytesSha(input.readAllBytes())))).isNull();
+                    }
+                }
+            }
+            assertThat(origins).containsKey(type);
+        }
+        return json.valueToTree(origins);
+    }
+
+    private enum ExpectedHalt {
+        BEFORE_HTTP("halt-before-http","BEFORE_HTTP",91), AFTER_ACCEPTED("halt-after-accepted","AFTER_ACCEPTED_BEFORE_FINISH",92);
+        final String mode,phase; final int code;
+        ExpectedHalt(String mode, String phase, int code) { this.mode=mode; this.phase=phase; this.code=code; }
+    }
+    private record HaltBinding(String nonce,String eventId,String producer,String bodySha256,JsonNode original,JsonNode artifacts,JsonNode classOrigins) { }
 
     private Map<String,String> verifyClasspath() throws Exception {
         assertThat(manifestSha).matches("[0-9a-f]{64}");
