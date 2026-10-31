@@ -46,6 +46,7 @@ public final class SessionOutboxWorkerCarrier {
             switch (mode) {
                 case "prepare11", "prepare10" -> prepare(config, db, mode, result);
                 case "send" -> send(config, db, result);
+                case "send-approved-entry" -> send(config, db, result, mode);
                 case "observe-retryable", "retry-existing" -> send(config, db, result, mode);
                 case "inspect" -> result.put("snapshot", snapshot(db));
                 case "inspect-wal" -> result.put("snapshot", snapshot(db, false));
@@ -118,14 +119,15 @@ public final class SessionOutboxWorkerCarrier {
     private static void send(Properties config, Path db, Map<String,Object> result, String mode) throws Exception {
         require(Files.isRegularFile(db), "EXISTING_OWNED_DATABASE_REQUIRED");
         Map<String,Object> before = snapshot(db);
-        Map<String,Object> row = onlyRow(before);
+        boolean approved = "send-approved-entry".equals(mode);
+        Map<String,Object> row = approved ? approvedRow(config, db, before) : onlyRow(before);
         String event = required(config, "eventId"), producer = required(config, "producer");
         String expected = required(config, "expectedStatus");
         boolean retryableObservation = "observe-retryable".equals(mode), retrying = "retry-existing".equals(mode);
         require(retryableObservation ? "PENDING".equals(expected) : Set.of("SENT", "DEAD").contains(expected), "LIFECYCLE_EXPECTATION_REQUIRED");
         // This is a whitelist of the entire copy, not a worker batch-size claim.
         require(event.equals(row.get("event_id")) && "PENDING".equals(row.get("status")), "RUNNABLE_COPY_NOT_EXACT_EVENT");
-        long oldAttempt = retrying ? 1 : 0;
+        long oldAttempt = approved ? number(row, "attempt") : retrying ? 1 : 0;
         require(number(row, "attempt") == oldAttempt && number(row, "lease_until") == 0, "EXACT_PENDING_ATTEMPT_REQUIRED");
         long wallBefore = Clock.systemUTC().millis(), dueAt = number(row, "next_attempt_at"), offsetMs = 0;
         if (retrying) {
@@ -162,7 +164,7 @@ public final class SessionOutboxWorkerCarrier {
             long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
             boolean terminal = false;
             while (System.nanoTime() < deadline) {
-                Map<String,Object> current = onlyRow(snapshot(db, false));
+                Map<String,Object> current = approved ? eventRow(snapshot(db, false), event) : onlyRow(snapshot(db, false));
                 if (retryableObservation && "PENDING".equals(current.get("status")) && number(current, "attempt") == oldAttempt + 1) {
                     require("INVALID_INGEST_ACK".equals(current.get("last_error")) && number(current, "lease_until") == 0
                             && number(current, "next_attempt_at") > clock.millis(), "RETRYABLE_PERSISTED_LIFECYCLE_MISMATCH");
@@ -180,8 +182,23 @@ public final class SessionOutboxWorkerCarrier {
         }
         require(calls.size() == 1, "EXACT_ONE_ACTUAL_HTTP_CALL_REQUIRED");
         Map<String,Object> after = snapshot(db);
-        require(expected.equals(onlyRow(after).get("status")), "CLOSED_WORKER_TERMINAL_MISMATCH");
-        require(number(onlyRow(after), "attempt") == oldAttempt + 1, "EXACT_NEXT_ATTEMPT_REQUIRED");
+        Map<String,Object> finalRow = approved ? eventRow(after, event) : onlyRow(after);
+        require(expected.equals(finalRow.get("status")), "CLOSED_WORKER_TERMINAL_MISMATCH");
+        require(number(finalRow, "attempt") == oldAttempt + 1, "EXACT_NEXT_ATTEMPT_REQUIRED");
+        if (approved) {
+            require(before.get("schema").equals(after.get("schema")) && before.get("columns").equals(after.get("columns"))
+                    && before.get("sequenceRows").equals(after.get("sequenceRows")), "NON_TARGET_SCHEMA_OR_SEQUENCE_CHANGED");
+            @SuppressWarnings("unchecked") var oldRows = (List<Map<String,Object>>)before.get("rows");
+            @SuppressWarnings("unchecked") var newRows = (List<Map<String,Object>>)after.get("rows");
+            require(oldRows.size() == newRows.size(), "ROW_CARDINALITY_CHANGED");
+            for (Map<String,Object> previous : oldRows) {
+                var current = new LinkedHashMap<>(eventRow(after, (String)previous.get("event_id")));
+                if (event.equals(previous.get("event_id")))
+                    for (String key : List.of("status", "attempt", "next_attempt_at", "lease_until", "last_error")) current.put(key, previous.get(key));
+                require(previous.equals(current), "NON_APPROVED_ROW_MUTATION");
+            }
+            require(number(finalRow,"lease_until") == 0 && finalRow.get("last_error") == null, "APPROVED_SENT_LIFECYCLE");
+        }
         if (retryableObservation) require("RETRYABLE".equals(calls.get(0).get("disposition")), "ACTUAL_RETRYABLE_TRANSPORT_REQUIRED");
         if (retrying) require("DUPLICATE".equals(calls.get(0).get("disposition")) && event.equals(calls.get(0).get("acknowledgedEventId")), "ACTUAL_DUPLICATE_ACK_REQUIRED");
         result.put("before", before);
@@ -189,6 +206,43 @@ public final class SessionOutboxWorkerCarrier {
         result.put("calls", calls);
         result.put("clock", Map.of("wallBefore", wallBefore, "wallAfter", Clock.systemUTC().millis(),
                 "dueAt", dueAt, "offsetMs", offsetMs, "injectedBefore", injectedBefore));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String,Object> eventRow(Map<String,Object> state, String event) {
+        var rows = ((List<Map<String,Object>>)state.get("rows")).stream().filter(r -> event.equals(r.get("event_id"))).toList();
+        require(rows.size() == 1, "EXACT_APPROVED_EVENT_REQUIRED");
+        return rows.get(0);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String,Object> approvedRow(Properties config, Path db, Map<String,Object> state) throws Exception {
+        Path plan = owned(db.getParent().toRealPath(), required(config,"approvedPlan"));
+        byte[] raw = Files.readAllBytes(plan);
+        require(sha(raw).equals(required(config,"approvedPlanSha256")), "APPROVED_PLAN_SHA");
+        JsonNode document = JSON.readTree(raw), entry = document.path("entry");
+        require(document.size() == 4 && "outbox-copy-requeue-plan/v1".equals(document.path("version").asText())
+                && entry.size() == 13 && "DEAD".equals(entry.path("expectedStatus").asText())
+                && "UNSUPPORTED_SCHEMA".equals(entry.path("expectedReason").asText()), "APPROVED_PLAN_SHAPE");
+        String event = required(config,"eventId");
+        var row = eventRow(state,event);
+        require("SENT".equals(required(config,"expectedStatus")) && event.equals(entry.path("eventId").asText())
+                && required(config,"producer").equals(entry.path("producer").asText()), "APPROVED_PLAN_IDENTITY");
+        require("PENDING".equals(row.get("status")) && row.get("last_error") == null
+                && number(row,"attempt") == entry.path("oldAttempt").longValue()
+                && number(row,"created_at") == entry.path("oldCreatedAt").longValue()
+                && number(row,"next_attempt_at") == entry.path("nowMs").longValue()
+                && number(row,"lease_until") == 0 && entry.path("oldAttempt").longValue() == 1,
+                "APPROVED_REQUEUED_LIFECYCLE");
+        var rows = (List<Map<String,Object>>)state.get("rows");
+        require(rows.stream().filter(r -> Set.of("PENDING","IN_FLIGHT").contains(r.get("status"))).count() == 1,
+                "NON_APPROVED_RUNNABLE_REJECTED");
+        JsonNode payload = JSON.readTree((String)row.get("event_json"));
+        require(sha(((String)row.get("event_json")).getBytes(java.nio.charset.StandardCharsets.UTF_8)).equals(entry.path("payloadSha256").asText())
+                && row.get("session_id").equals(entry.path("sessionId").asText())
+                && number(row,"sequence_no") == entry.path("sequence").longValue()
+                && payload.path("turn_id").asText().equals(entry.path("turnId").asText()), "APPROVED_ENVELOPE_MISMATCH");
+        return row;
     }
 
     private static HttpSessionEventTransport http(Properties config) {

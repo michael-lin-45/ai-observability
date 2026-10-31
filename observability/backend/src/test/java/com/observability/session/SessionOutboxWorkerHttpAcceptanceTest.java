@@ -66,6 +66,122 @@ class SessionOutboxWorkerHttpAcceptanceTest {
     private JsonNode lastHaltReady;
     private Map<String,Object> lastHaltLifecycle;
 
+    /** External driver owns Java maintenance/workers; this JUnit owns only its real backend. */
+    @Test void historicalCopiedEventsUseActualWorkerAndControlledBackend() throws Exception {
+        String external = System.getProperty("r37.outbox.a14.caseManifest");
+        Assumptions.assumeTrue(external != null && !external.isBlank(), "NOT_RUN external historical14 gate");
+        Path caseFile = safeFile(Path.of(external));
+        assertThat(sha(caseFile)).isEqualTo(System.getProperty("r37.outbox.a14.caseManifestSha256"));
+        JsonNode definition = json.readTree(Files.readAllBytes(caseFile));
+        assertThat(fieldNames(definition)).containsExactlyInAnyOrder("version","nonce","controlDirectory","entries");
+        assertThat(definition.path("version").asText()).isEqualTo("historical-outbox-case/v1");
+        assertThat(definition.path("entries").size()).isEqualTo(14);
+        String nonce = definition.path("nonce").asText();
+        assertThat(nonce).matches("[a-f0-9]{32}");
+        Path control = Path.of(definition.path("controlDirectory").asText()).toAbsolutePath().normalize();
+        assertThat(control.getParent().toRealPath()).isEqualTo(caseFile.getParent().toRealPath());
+        assertThat(Files.exists(control)).isFalse();
+        Files.createDirectory(control);
+        run = control;
+        token = "owned-a14-" + UUID.randomUUID();
+        system = "owned-a14-" + UUID.randomUUID().toString().substring(0,8);
+        var producers = new HashSet<String>();
+        var ids = new HashSet<String>();
+        for (JsonNode entry : definition.path("entries")) {
+            producers.add(entry.path("producer").asText()); ids.add(entry.path("eventId").asText());
+        }
+        assertThat(producers).hasSize(1); assertThat(ids).hasSize(14);
+        producer = producers.iterator().next();
+        Path access = control.resolve("access.properties");
+        String url = "jdbc:h2:file:" + slash(control.resolve("platform")) + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
+        int port = -1; boolean completed = false;
+        try {
+            try (var app = start(url)) {
+                port = app.getWebServer().getPort();
+                var jdbc = app.getBean(JdbcTemplate.class);
+                assertIsolation(app,jdbc,url);
+                for (String table : List.of("session_event_inbox","session_fact_events","sessions","session_turns","session_event_quarantine"))
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table,Long.class)).isZero();
+                jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','legacy-default-v1','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",system,"Owned A14");
+                jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)",producer,system);
+                forceControl(access,token.getBytes(StandardCharsets.US_ASCII));
+                forceControl(control.resolve("ready.json"),json.writeValueAsBytes(Map.of("version","historical-outbox-server/v1",
+                        "nonce",nonce,"backendPid",ProcessHandle.current().pid(),"producer",producer,"system",system,"entries",definition.path("entries"),
+                        "endpoint","http://127.0.0.1:"+port+"/api/v1/sessions/events")));
+                forceControl(control.resolve("ready.signal"),new byte[0]);
+                long deadline = System.nanoTime()+java.time.Duration.ofMinutes(12).toNanos();
+                for (int sequence=1;;sequence++) {
+                    Path signal=control.resolve("request-"+sequence+".signal");
+                    while (!Files.exists(signal)) {
+                        assertThat(System.nanoTime()<deadline).as("bounded external driver deadline").isTrue();
+                        Thread.sleep(50);
+                    }
+                    assertThat(Files.size(signal)).isZero();
+                    JsonNode command=json.readTree(Files.readAllBytes(control.resolve("request-"+sequence+".json")));
+                    assertThat(fieldNames(command)).containsExactlyInAnyOrder("version","nonce","sequence","command");
+                    assertThat(command.path("version").asText()).isEqualTo("historical-outbox-control/v1");
+                    assertThat(command.path("nonce").asText()).isEqualTo(nonce);
+                    assertThat(command.path("sequence").isIntegralNumber()).isTrue();
+                    assertThat(command.path("sequence").intValue()).isEqualTo(sequence);
+                    String action=command.path("command").asText();
+                    assertThat(action).isIn("SNAPSHOT","FINISH");
+                    var response = new LinkedHashMap<String,Object>();
+                    response.put("nonce",nonce); response.put("sequence",sequence); response.put("system",system);
+                    response.put("wholePlatform",wholePlatform(jdbc));
+                    response.put("facts",safeHistoricalRows(jdbc,"session_fact_events"));
+                    response.put("turns",safeHistoricalRows(jdbc,"session_turns"));
+                    response.put("sessions",safeHistoricalRows(jdbc,"sessions"));
+                    response.put("inbox",safeHistoricalRows(jdbc,"session_event_inbox"));
+                    response.put("http",app.getBean(ResponseCapture.class).responses);
+                    if (action.equals("FINISH")) {
+                        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events",Long.class)).isEqualTo(15L);
+                        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_turns",Long.class)).isEqualTo(15L);
+                        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sessions",Long.class)).isEqualTo(7L);
+                        for (JsonNode entry : definition.path("entries")) {
+                            var fact=jdbc.queryForMap("SELECT * FROM session_fact_events WHERE producer=? AND event_id=?",producer,entry.path("eventId").asText());
+                            assertThat(fact.get("system_key")).isEqualTo(system);
+                            assertThat(fact.get("session_id")).isEqualTo(entry.path("sessionId").asText());
+                            assertThat(fact.get("turn_id")).isEqualTo(entry.path("turnId").asText());
+                            assertThat(((Number)fact.get("sequence_no")).longValue()).isEqualTo(entry.path("sequence").asLong());
+                        }
+                        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_event_quarantine",Long.class)).isZero();
+                        assertThat(OwnedIsolation.redisAttempts.get()).isZero();
+                    }
+                    forceControl(control.resolve("response-"+sequence+".json"),json.writeValueAsBytes(response));
+                    forceControl(control.resolve("response-"+sequence+".signal"),new byte[0]);
+                    if (action.equals("FINISH")) {completed=true;break;}
+                }
+                writeJson(control.resolve("platform-final.json"),wholePlatform(jdbc));
+                writeJson(control.resolve("http-responses.json"),app.getBean(ResponseCapture.class).responses);
+            }
+        } catch (Throwable failed) {
+            writeJson(control.resolve("server-failed.json"),Map.of("type",failed.getClass().getSimpleName()));
+            throw failed;
+        } finally {
+            Files.deleteIfExists(access);
+            writeJson(control.resolve("server-result.json"),Map.of("completed",completed,"backendPid",ProcessHandle.current().pid(),"port",port));
+        }
+        try (var socket=new java.net.Socket()) {
+            boolean connected=false;
+            try {socket.connect(new java.net.InetSocketAddress("127.0.0.1",port),1000);connected=true;} catch (IOException expected) { }
+            assertThat(connected).as("owned backend closed").isFalse();
+        }
+    }
+
+    private List<Map<String,Object>> safeHistoricalRows(JdbcTemplate jdbc,String table) throws Exception {
+        assertThat(table).isIn("session_event_inbox","session_fact_events","sessions","session_turns");
+        List<Map<String,Object>> result=new ArrayList<>();
+        for (var row:jdbc.queryForList("SELECT * FROM "+table+" ORDER BY 1")) {
+            var safe=new LinkedHashMap<String,Object>();
+            for(var item:row.entrySet()) {
+                Object value=item.getValue();
+                safe.put(item.getKey(),value instanceof Clob ? clobText(value) : value instanceof java.util.Date ? value.toString() : value);
+            }
+            result.add(safe);
+        }
+        return result;
+    }
+
     @Test void stalePublicFinishCannotOverwriteTheOtherJvmHeldClaim() throws Exception {
         String external = System.getProperty(MANIFEST_PROPERTY);
         Assumptions.assumeTrue(external != null && !external.isBlank(),"NOT_RUN external B2 public single-step gate");

@@ -1149,4 +1149,11 @@ S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Co
 
 详《R37双JVM迟到回执围栏对照验证报告-1031》、79§11.30.49/测试39.49。legacy完整S676 Jar同断言实际1F(旧A finish把B持有IN_FLIGHT2改SENT)，7子进程自然0、非夹具错误；当前f81同carrier/seed字节且仅Ext替换，A public返回/close前marker及独立Reader仍完整保持IN_FLIGHT2，才释B→SENT2。当前默认fresh63/0/0/0、actual0/sourceStable694、8B2子进程自然0、review0C/0I/0M；两cut seed/source/其它8artifact守恒，父最终SQLite/H2/端口关闭。B2只公共单步算法门，B1自然背景/资金/原生/正式94不混签。
 
-W2围栏、W3-1五腿、W3-2A坏ACK、B1两halt、B2双JVM已有本层证据；A02/A03整体仍等历史14受控副本逐条实际投递及内容409负控。R35A01原文件未找回不冒比对，原R32库已与已入库R37v2 64/33封存逐项相同、14DEAD可重新freeze；原两500仍OPEN。正式85/2/6/1、AGT020 WAITING_SOURCE及SP/C04/指标/其它全遗留维持。
+历史断点（已由本批11.30.50替代）：W2围栏、W3-1五腿、W3-2A坏ACK、B1两halt、B2双JVM已有本层证据；A02/A03整体当时仍等历史14受控副本逐条实际投递及内容409负控。R35A01原文件未找回不冒比对，原R32库已与已入库R37v2 64/33封存逐项相同、14DEAD可重新freeze；原两500仍OPEN。正式85/2/6/1、AGT020 WAITING_SOURCE及SP/C04/指标/其它全遗留维持。
+
+
+### 1031 A02/A03历史schema14条副本门收官
+
+详《R37历史14条副本真实投递验证报告-1031》、79§11.30.50/测试39.50。严格wrapper仅COPY_REQUEUED后原背景worker真实14×202→SENT2；同历史前像DUP200及自造同event内容409精确reason均过，平台全表重复/冲突前后不变。最终默认fresh64/0/0/0 actual0、driver0，698受控源/9S artifact守恒，34直接Java子进程自然0、父独立SQLite/H2/关闭端口/零配置核验。原库仍50SENT14DEAD且DB/WAL SHA不变；副本64SENT仅本轮新增14实投，不声称重投原50。
+
+本历史schema14副本子门CLOSED；R35 A01原JSON缺失单列、原两500无event_id仍OPEN，不用14顶替。formal94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/原生候选切换。SP网络晚回调/真实资金故障及C04、动态工具/真实Model/RUN005及指标平台/UI/ACTIVE、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F完整队列不缩；下一按M联合及SP原生候选前置逐门施工。
