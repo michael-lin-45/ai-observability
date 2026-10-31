@@ -1062,3 +1062,5 @@ M1-01：实际Spring装配仅有no-op或trace-only OTel Bean时exporting必须fa
 M2-01：显式owned provider创建后recording=true/exporting=false，首个真实样本由reader导出；无Global注册/trace替换。M2-02：实际CompletableResultCode挂起为false、成功后true、失败后false、成功过期false、迟到旧成功不覆盖新失败。M2-03：关闭幂等、flush真实结果、provider关闭后录入关闭。M2-04：自有随机HTTP接收器实际收到OTLP protobuf及预期resource/tool_name，不手工POST顶替；拒收后source=false，不影响业务body。M2-05：默认关闭/错误配置缺源、敏感token不进输出。M2-06：A1完整fresh/私仓和源守恒。M2不代组合根/平台Fact/query/UI/原生候选及正式94。
 
 1031 M1源组件最终验证：目标20、A1完整clean283，均0F/0E/0skip、actual0、sourceStable/dependencyStable；首批source3F、rail guard3F、注册/首LLM2F、生命周期1F1E均归档后修复。独立复核本M1边界最终0C/0I。详《R37Meter源组件修复与真实函数边界验证报告-1031》。预装饰测试不代生产组合根，M2及真正RUN005/source/平台/native继续OPEN，目录WAITING_SOURCE及94不动。
+
+1031 M2组件执行：新能力缺类RED后实现，首轮依赖缺失及forceFlush当ACK的断言错误已分别入档，不冒产品缺陷；最终target24/full A1287零失败零skip、actual0、src/私仓守恒。真实SDK HTTP OTLP protobuf成功及400健康false、乱序/过期/空批和关闭通过，独立复核0C/0I。forceFlush仅SDK收集完成，不代export ACK/Fact。详《R37独占MeterSDK与OTLP组件验证报告-1031》。S原工具装饰/平台/原生与实际RUN005源仍OPEN，目录/94不动。
