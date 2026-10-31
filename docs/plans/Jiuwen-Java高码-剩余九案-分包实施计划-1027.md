@@ -1114,3 +1114,7 @@ S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Co
 以79§11.30.42最终补记及《R37数字逐点拒绝与OTLP回执验证报告-1031》为准：原49项36F、协议7项3F后，partial指纹1F/字段次序1F、独立复核负零/极端指数24项4F4E均已返工存证。最终默认fresh广组308/0F/0E/0skip、actual0/sourceStable，复核0C/0I；真实SQL/两JSON controller/protobufACK、心跳/duplicate/SQL500验证通过。整树BigDecimal初案作废，现私有词法RawNumber不改Global mapper，旧有效batch六组实际compiledDTO指纹一致，partial加确定性位置mask。signed64存Double不精确单列拒绝，不称全范围无损；隔离落盘仍旧数值投影。RAW-L1本组件CLOSED，原生/C04和目录ACTIVE未签，正式85/2/6/1保持，其余完整总表沿用。
 
 1031 RAW-Z1追补收官：53项3F真实SQL后最小保留原零符号，兩JSON别名两字段三编码Fact/legacy矩阵补齐；最终默认fresh广组331/0F/0E/0skip、actual0/sourceStable，复核0C/0I。详《R37零符号事实身份追补报告-1031》及79§11.30.44/测试39.44；旧308绑定旧源仅历史，本组件CLOSED。目录WAITING_SOURCE与正式85/2/6/1未动，其余总表完整队列不删。A02-W1仍在独立CLI/wrapper/隐式classpath补门及真实Java全链验收，不是14条投递完成。
+
+### 1031 A02-W1可操作副本组件收官
+
+新S67656ad3f与W严格wrapper/真实driver完成，详《R37受控副本重排入口验证报告-1031》。最终complete-source scoped clean827/0F/0E/4外门skip，375受控源码/5202私仓守恒；完整180 class与普通Jar CRC/逐条SHA、fresh输出一致。W42+backup6+退休1三进程0，真实19case（正向Java1300 exit0，冲突Java19580 exit2/已提交PENDING且无final receipt）全符合，parent独立全库差分；复核0C/0I。Manifest/Index/目标MR/继承JVM选项均先RED修复，旧161/364完整性表述及815/8skip旧门不采作最终，失败原件保留。状态仅COPY_REQUEUED、workerAck=NOT_RUN，原14/原两500未动，正式85/2/6/1不变。下一原worker→真实backend→有效ACK→SENT/幂等/409/双worker崩溃；其余完整总表继续OPEN/NOT_RUN。

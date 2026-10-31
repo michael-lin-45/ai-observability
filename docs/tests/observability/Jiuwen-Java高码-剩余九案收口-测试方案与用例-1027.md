@@ -1110,3 +1110,11 @@ asDouble负零基线与同source/time的asInt quoted -0/-0.0/-0e2重放须仅1 F
 39.43 class-loader负控：未列hidden.jar的Manifest Class-Path、大小写折行、两目标META-INF/versions覆盖须child前拒绝；正常第三方multi-release保持可用，S目标baseSHA不得冒实际版本类。先ZIP RED、再实际JDK加载探针及同源fresh。
 
 1031 RAW-Z1追补收官：53项3F真实SQL后最小保留原零符号，兩JSON别名两字段三编码Fact/legacy矩阵补齐；最终默认fresh广组331/0F/0E/0skip、actual0/sourceStable，复核0C/0I。详《R37零符号事实身份追补报告-1031》及79§11.30.44/测试39.44；旧308绑定旧源仅历史，本组件CLOSED。目录WAITING_SOURCE与正式85/2/6/1未动，其余总表完整队列不删。A02-W1仍在独立CLI/wrapper/隐式classpath补门及真实Java全链验收，不是14条投递完成。
+
+39.43继续：JAR INDEX.LIST未列依赖调用前拒绝，三JVM options及CLASSPATH只在child副本清空；合成环境sentinel/父环境守恒、真实fake-agent残留下Java成功。父JDK实际探针证明Manifest/MR/Index三种机制；无网络/历史库输入。
+
+39.43完整性门：长路径漏项必须使清单核验失败，不得is_file假缺失；S当前complete来源375、class180，旧161/364仅子集历史。全部180制Jar与fresh编译逐条同字节、原源/私仓前后SHA；driver首准备失败和新Jar真实Java独立记，不拼绿。
+
+### 1031 A02-W1可操作副本组件收官
+
+新S67656ad3f与W严格wrapper/真实driver完成，详《R37受控副本重排入口验证报告-1031》。最终complete-source scoped clean827/0F/0E/4外门skip，375受控源码/5202私仓守恒；完整180 class与普通Jar CRC/逐条SHA、fresh输出一致。W42+backup6+退休1三进程0，真实19case（正向Java1300 exit0，冲突Java19580 exit2/已提交PENDING且无final receipt）全符合，parent独立全库差分；复核0C/0I。Manifest/Index/目标MR/继承JVM选项均先RED修复，旧161/364完整性表述及815/8skip旧门不采作最终，失败原件保留。状态仅COPY_REQUEUED、workerAck=NOT_RUN，原14/原两500未动，正式85/2/6/1不变。下一原worker→真实backend→有效ACK→SENT/幂等/409/双worker崩溃；其余完整总表继续OPEN/NOT_RUN。
