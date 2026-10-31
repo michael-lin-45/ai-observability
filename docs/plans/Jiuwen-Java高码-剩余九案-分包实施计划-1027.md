@@ -1064,3 +1064,17 @@ C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/
 
 
 1031新SDK输入准入能力源组件已证：Runtime 9643d926；新ExternalNewTaskInputAdmission仅外部SDK新Task受理后签发，绑定当前DTO/Task/sid，槽清空或DTO变异即失效，不扩旧WAITING能力。先issuer1F、真实executor2F及metadata-null1E，再最小修；最终fresh模块计数 service\agent-service-app:75, service\agent-service-spec:12，全部零失败零错误零skip、actual0/sourceStable。未install/未桥接原Root/未运行新HTTP；db4八HTTP不扩大到本新HEAD，正式85/2/6/1保持。
+
+
+### 1031 新输入原等待桥接施工断点
+
+79§11.30.28 / 测试39.28：先修原生RED“新SDK Task完成但业务投影缺失，原叶仍等待”。Root新Task身份保持，原parent仅私有映射；原capture预取、begin后资格重验、派发仅恢复原member、finally清理。当前仍OPEN；读等待组件10/10通过且源码/依赖稳定，协调器主测试仍在定位。完成后须统一Runtime/Ext/A1 fresh与四入口HTTP，不借旧制品证据。其余崩溃/双owner/晚回调/C04及A/BODY/MF/RESP/EVT/Meter/目录/卡片/双栈/升级/F队列不删减；正式85/2/6/1不变。
+
+
+### 1031 新输入续接/结算寿命门收官（原生SP未签）
+
+以新输入续接与结算寿命验证报告、79§11.30.28和测试39.28最终补记为准。R9dd5d0ce+6bbd5130 / S ec32d2308；完整Runtime Spec97/Common84/App989（skip0/2/4）、Ext685（skip4）、A1266（零skip），全部零失败，源码及A1依赖守恒。Python判据27通过。字节级确认4/取消4/缺失叶Task拒绝4均actual0/sourceStable/清理空；WAITING→FAILED→后续结算原event_json UTF8 SHA不变。确认body1、原许可CONSUMED；取消观察器健康后body0、原许可CANCELLED/无receipt；原资金身份守恒，SDK旧Task仍FAILED、当前新Task独立完成，legacy仍无Root SDK Task，原shadow结清。
+
+本批同时修复SDK query延迟committed丢原actor、结算回调越界resume、派发末端UNKNOWN、独立复审队列撤销降级；源码绑定与关键RED逐一存证。夹具分轨模型计数、legacy虚构COMPLETE帧、字符串JSON CAS比较及SQLite连接未关闭均明确归为夹具问题，不冒充生产RED。共享仓5202件SHA一致，未切原生候选。
+
+下一顺序不缩减：三个崩溃窗→双owner/旧callback及UNKNOWN待裁决→C04统一fresh/角色/原UI/精确Tool/Trace/Replay。SP/SCT06仍OPEN/FAIL，正式94仍85/2/6/1。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F按总表独立继续。

@@ -980,3 +980,30 @@ O01 typed SPI API缺失RED，固定角色/同域/完整字段/摘要/版本形�
 
 
 1031新SDK输入准入能力源组件已证：Runtime 9643d926；新ExternalNewTaskInputAdmission仅外部SDK新Task受理后签发，绑定当前DTO/Task/sid，槽清空或DTO变异即失效，不扩旧WAITING能力。先issuer1F、真实executor2F及metadata-null1E，再最小修；最终fresh模块计数 service\agent-service-app:75, service\agent-service-spec:12，全部零失败零错误零skip、actual0/sourceStable。未install/未桥接原Root/未运行新HTTP；db4八HTTP不扩大到本新HEAD，正式85/2/6/1保持。
+
+
+### 39.28 实际新输入桥接目标（先RED）
+
+- BRIDGE01：A2A query/stream失败后保原等待，重启叶，以新SDK Task明确确认，旧Root SDK Task仍FAILED，新Task完成，原leaf/原money call/op/attempt、body1及许可CONSUMED、三事实独立。
+- BRIDGE02：legacy query/stream同sid明确确认或取消，保持无Root SDK Task；body1/0、原许可终结和三事实，原WAITING/FAILED字节不变。
+- BRIDGE03：源缺失/歧义/换代/不支持/已消费及复制/变异输入证明不可桥接，不重建Task/op，当前受理输入仍恰一FAILED。
+- BRIDGE04：跨current/original Task混用与恢复上下文新coordinator.execute均拒绝；预取capture不授执行，激活后及派发前再核，finally在本地结算后撤销私有桥。
+- 三崩溃窗/双owner/迟到callback及原生C04按39.16，仍未完成。
+
+
+1031桥接补充判据：SDK同步query的本地结算受Task arbiter延迟接受，RootInputInvocation.finish返回不代表真实committed已经调用。新输入完成后必须核原shadow/claim已正确结算，不能只凭业务投影和body1判绿。私有映射若需支持延迟回调，仅允许受信本地frozen/committed回调在闭包保存原actor，范围内不授派发能力，回调结束及原请求finally必须零全局映射残留；旧Task仍FAILED。新增真实HTTP EXPLICIT_RETRY_ROOT_NOT_SETTLED门先验证，不提前声称该问题已修。
+
+
+1031本地主体绑定的金融隔离：延迟frozen/committed闭包只恢复本地结算actor，不允许coordinator.resume或新的execute发RPC；缺省关闭路径不新增绑定。回调抛异常后全局映射仍须清空。HTTP准出扩为明确确认四入口与明确取消四入口，两组均要求原SDK Task仍FAILED、当前输入独立结算、原Core等待结束及原shadow清理；取消另证原许可CANCELLED、原操作CANCELLED且无receipt、两个真实叶进程COUNTER_READY健康后body0。不得以日志缺失直接断言body0；这八入口仍为隔离HTTP证据，不代C04原生签收。
+
+
+1031独立复审发现队列寿命P1：请求finally清掉私有桥后，已排队batch不得因查不到桥而退化为普通委派。准则是batch一旦被受限恢复受理，就永久保留不可降级的原输入归属标记；原输入撤销后，无论仍有空闲位或来源后来恢复，都必须拒绝该排队项。最终RPC启动与撤销须有明确线性化点。确定性目标为占满dispatcher、原恢复排队、真实等待线程被中断并执行生产清理、撤销SDK能力并令来源UNKNOWN、释放dispatcher，断言零新增RPC；不靠睡眠抢概率。不得因此撤销或伪造资金许可。
+
+
+### 1031 新输入续接/结算寿命门收官（原生SP未签）
+
+以新输入续接与结算寿命验证报告、79§11.30.28和测试39.28最终补记为准。R9dd5d0ce+6bbd5130 / S ec32d2308；完整Runtime Spec97/Common84/App989（skip0/2/4）、Ext685（skip4）、A1266（零skip），全部零失败，源码及A1依赖守恒。Python判据27通过。字节级确认4/取消4/缺失叶Task拒绝4均actual0/sourceStable/清理空；WAITING→FAILED→后续结算原event_json UTF8 SHA不变。确认body1、原许可CONSUMED；取消观察器健康后body0、原许可CANCELLED/无receipt；原资金身份守恒，SDK旧Task仍FAILED、当前新Task独立完成，legacy仍无Root SDK Task，原shadow结清。
+
+本批同时修复SDK query延迟committed丢原actor、结算回调越界resume、派发末端UNKNOWN、独立复审队列撤销降级；源码绑定与关键RED逐一存证。夹具分轨模型计数、legacy虚构COMPLETE帧、字符串JSON CAS比较及SQLite连接未关闭均明确归为夹具问题，不冒充生产RED。共享仓5202件SHA一致，未切原生候选。
+
+下一顺序不缩减：三个崩溃窗→双owner/旧callback及UNKNOWN待裁决→C04统一fresh/角色/原UI/精确Tool/Trace/Replay。SP/SCT06仍OPEN/FAIL，正式94仍85/2/6/1。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F按总表独立继续。

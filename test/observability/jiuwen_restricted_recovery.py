@@ -146,6 +146,102 @@ def held_rearm_contract(value):
     return True
 
 
+def frozen_event_payloads(db,sid):
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(db.resolve().as_uri()+'?mode=ro',uri=True)) as connection:
+        rows=connection.execute('SELECT event_id,sequence_no,event_json FROM session_event_outbox WHERE session_id=? ORDER BY sequence_no',(sid,)).fetchall()
+    require(bool(rows),'FROZEN_EVENTS_MISSING')
+    result={}
+    for event_id,sequence,raw in rows:
+        value=json.loads(raw)
+        require(type(value) is dict and value.get('event_id')==event_id and value.get('session_id')==sid
+                and type(value.get('sequence')) is int and value['sequence']==sequence and event_id not in result,'FROZEN_EVENT_IDENTITY')
+        result[event_id]={'sequence':sequence,'sha256':hashlib.sha256(raw.encode('utf-8')).hexdigest()}
+    return result
+
+
+def retained_event_payloads(before,after,added):
+    require(type(before) is dict and bool(before) and type(after) is dict and type(added) is int and added>=0,'FROZEN_EVENT_BASELINE')
+    require(set(before)<=set(after) and len(after)==len(before)+added
+            and all(after[key]==value for key,value in before.items()),'FROZEN_EVENT_BYTES_CHANGED')
+    return True
+
+
+def original_operation(projection,origin,decision="confirm"):
+    from jiuwen_confirmation_joint_recovery import business_operation
+    require(decision in ('confirm','cancel'),'EXPLICIT_RETRY_DECISION_INVALID')
+    try:operation=business_operation(projection,decision)
+    except AssertionError as invalid:raise ContractFailure('EXPLICIT_RETRY_BUSINESS_PROJECTION:'+str(invalid)) from invalid
+    require(type(origin) is dict and operation['tool_call_id']==origin.get('toolCallId')
+            and operation['operation_id']==origin.get('operationId') and operation['attempt']==origin.get('attempt'),
+            'EXPLICIT_RETRY_NEW_MONEY_IDENTITY')
+    return operation
+
+
+def legacy_clean_eof(frames):
+    # MVC emits payload frames and closes the successful stream; it has no COMPLETE frame.
+    # This is only transport shape: the caller must still prove the completed fact/body/permit.
+    require(type(frames) is list and bool(frames) and all(type(x) is dict for x in frames),'LEGACY_SUCCESS_STREAM_EMPTY')
+    require(not any(x.get('type') in ('error','ERROR','interrupt','INTERRUPTED','cancel','CANCELLED')
+                    or '_interrupt' in x for x in frames),'LEGACY_SUCCESS_STREAM_FAILURE')
+    return True
+
+
+def body_observation(rows,pids,expected):
+    require(type(rows) is list and type(expected) is int and expected in (0,1),'EXPLICIT_RETRY_BODY_SHAPE')
+    for pid in pids:
+        require(type(pid) is int and sum(row.get('event')=='COUNTER_READY' and row.get('role')=='leaf' and row.get('pid')==pid
+                for row in rows)==1,'EXPLICIT_RETRY_COUNTER_NOT_HEALTHY')
+    enters=sum(row.get('event')=='BODY_ENTER' for row in rows)
+    returns=sum(row.get('event')=='BODY_RETURN' for row in rows)
+    require(enters==returns==expected,'EXPLICIT_RETRY_BODY_COUNT')
+    return {'bodyEnters':enters,'bodyReturns':returns}
+
+
+def explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary):
+    baseline=summary['failureEventBytes']
+    retained_event_payloads(baseline,frozen_event_payloads(root/'root/outbox.db',sid),0)
+    decision=args.retry_decision
+    text='确认' if decision=='confirm' else '取消'
+    if legacy:
+        status,wire,frames=legacy_send(root_port,sid,text,stream)
+        summary['retry_wire']=frames
+        (root/'retry-wire.txt').write_text(wire,encoding='utf-8')
+        require(status==200,'EXPLICIT_RETRY_HTTP_FAILURE')
+        if stream:legacy_clean_eof(frames)
+        else:require(type(frames) is dict and not frames.get('result',{}).get('_interrupt'),'EXPLICIT_RETRY_NOT_COMPLETED')
+        new_task=None
+    else:
+        wire,frames=send(root_port,sid,text,stream)
+        updates=task_updates(frames);terminal=[t for t in updates if task_state(t) in ('completed','failed','canceled','input-required')]
+        summary['retry_wire']=frames
+        require(bool(terminal) and task_state(terminal[-1])=='completed','EXPLICIT_RETRY_NOT_COMPLETED')
+        new_task=terminal[-1]['id'];require(new_task!=root_task,'OLD_FAILED_TASK_REOPENED')
+        old=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+        require(task_state(old['task'])=='failed','ORIGINAL_FAILED_TASK_CHANGED')
+    (root/'retry-wire.txt').write_text(wire,encoding='utf-8')
+    rows=await_events(root/'root/outbox.db',sid,3);require(rows[:2]==events and len(rows)==3 and rows[2]['event_type']=='TURN_COMPLETED','EXPLICIT_RETRY_FACTS_CHANGED')
+    final_bytes=frozen_event_payloads(root/'root/outbox.db',sid);retained_event_payloads(baseline,final_bytes,1)
+    summary['retryEventBytes']=final_bytes
+    summary['retryObservation']={'newTask':new_task,'events':rows,
+            'root':request(f'http://127.0.0.1:{root_port}/owned/session?sid={sid}'),
+            'leaf':request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}')}
+    settled_root=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
+    summary['retryObservation']['originalRootState']=settled_root
+    if legacy:require(settled_root.get('task') is None,'LEGACY_RETRY_CREATED_ROOT_SDK_TASK')
+    require(settled_root.get('shadow') is None and summary['retryObservation']['root'].get('corePending') is False,'EXPLICIT_RETRY_ROOT_NOT_SETTLED')
+    operation=original_operation(rows[2]['safe_projection'],summary['frozenRecoveryOrigin']['leaf'],decision)
+    require(redis(server.port,'KEYS','bank:money-execution:v1:*')==keys,'EXPLICIT_RETRY_CREATED_PERMIT')
+    permit=json.loads(redis(server.port,'GET',keys[0].decode()));expected_permit='CONSUMED' if decision=='confirm' else 'CANCELLED'
+    require(permit['state']==expected_permit,'EXPLICIT_RETRY_PERMIT_WRONG_STATE')
+    body=[json.loads(x) for x in (root/'body.jsonl').read_text(encoding='utf-8').splitlines()]
+    counts=body_observation(body,[summary['leaf_ready']['pid'],summary['leaf_restored_ready']['pid']],1 if decision=='confirm' else 0)
+    after=request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}')
+    require(task_state(after['task'])=='completed' and after.get('corePending') is False,'EXPLICIT_RETRY_ORIGINAL_LEAF_NOT_COMPLETED')
+    summary['explicitRetry']={'newTask':new_task,'originalRootTask':root_task,'originalLeafTask':leaf_task,'events':rows,'decision':decision,**counts,'permit':expected_permit}
+
+
 def refused_input_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,permit,waiting,before,leaf_before,stream,legacy,summary):
     require(redis(server.port,'DEL','a2a:task:'+leaf_task)==1,'FIXTURE_LEAF_TASK_DELETE_FAILED')
     require(redis(server.port,'GET','a2a:task:'+leaf_task) is None,'FIXTURE_LEAF_TASK_STILL_EXISTS')
@@ -253,6 +349,7 @@ def run_case(args,stream,java_args,legacy=False):
             require(json.loads(json.loads(permit)['binding'])==expected,'SIGNED_ORIGIN_PERMIT_BINDING')
         waiting=await_events(root/'root/outbox.db',sid,1)
         require(waiting[0]['event_type']=='TURN_WAITING_USER','ORIGINAL_WAITING_EVENT_MISSING')
+        waiting_bytes=frozen_event_payloads(root/'root/outbox.db',sid);summary['waitingEventBytes']=waiting_bytes
         if args.observe_origin:
             owner=before.get('rootOriginalWait')
             require(type(owner) is dict and set(owner)=={'version','systemKey','agentId','conversationId','parentTaskId',
@@ -281,6 +378,8 @@ def run_case(args,stream,java_args,legacy=False):
         summary.update(before=before,member=member,leaf_before=leaf_before,permit_sha256=hashlib.sha256(permit).hexdigest())
         if args.refuse_missing_leaf_task:
             refused_input_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,permit,waiting,before,leaf_before,stream,legacy,summary)
+            failed_bytes=frozen_event_payloads(root/'root/outbox.db',sid);retained_event_payloads(waiting_bytes,failed_bytes,1)
+            summary['failureEventBytes']=failed_bytes
         else:
             leaf.stop();nodes.remove(leaf)
             require(leaf.process.poll() is not None,'OWNED_LEAF_NOT_STOPPED')
@@ -297,6 +396,8 @@ def run_case(args,stream,java_args,legacy=False):
             (root/'failure-wire.txt').write_text(raw,encoding='utf-8')
             events=await_events(root/'root/outbox.db',sid,2)
             require(events[0]==waiting[0] and events[1]['event_type']=='TURN_FAILED','FAILURE_SETTLEMENT_WRONG')
+            failed_bytes=frozen_event_payloads(root/'root/outbox.db',sid);retained_event_payloads(waiting_bytes,failed_bytes,1)
+            summary['failureEventBytes']=failed_bytes
             ops=events[1].get('safe_projection',{}).get('business_result',{}).get('operations')
             require(type(ops) is list and len(ops)==1 and ops[0].get('result_code')=='REMOTE_UNAVAILABLE','CURRENT_FACT_FAILURE_CODE')
             after=request(f'http://127.0.0.1:{root_port}/owned/state?task={root_task}')
@@ -342,6 +443,7 @@ def run_case(args,stream,java_args,legacy=False):
             require(not any(row.get('event') in ('BODY_ENTER','BODY_RETURN') for row in body),'BODY_ENTERED_ON_FAILURE')
             retained_wait_contract(summary)
             if args.inspect_recovery:held_rearm_contract(summary)
+            if args.resume_explicit_input:explicit_retry_case(args,root,root_port,leaf_port,sid,root_task,leaf_task,server,keys,events,stream,legacy,summary)
         summary['complete']=True
     except BaseException as failure:
         primary=failure;summary['failure_type']=type(failure).__name__
@@ -444,12 +546,15 @@ def main():
     parser.add_argument('--probe-terminal-task',action='store_true')
     parser.add_argument('--observe-origin',action='store_true',help='Enable production original-wait deployment profile in the owned Root; no recovery policy')
     parser.add_argument('--inspect-recovery',action='store_true',help='Bind real fixed-domain bank read-only policy in the owned Root')
+    parser.add_argument('--retry-decision',choices=('confirm','cancel'),default='confirm')
+    parser.add_argument('--resume-explicit-input',action='store_true',help='After preserving failure, require a fresh explicit input to finish the original money operation')
     parser.add_argument('--refuse-missing-leaf-task',action='store_true',help='Owned predispatch refusal after deleting only this case SDK Task')
     parser.add_argument('--runtime-worktree',type=Path)
     parser.add_argument('--runtime-build-summary',type=Path)
     args=parser.parse_args();args.module=args.module.resolve();args.evidence=args.evidence.resolve()
     require(not args.inspect_recovery or args.observe_origin,'RECOVERY_REQUIRES_ORIGINAL_WAIT_PROFILE')
     require(not args.refuse_missing_leaf_task or args.inspect_recovery,'REFUSAL_REQUIRES_REAL_POLICY')
+    require(not args.resume_explicit_input or args.inspect_recovery and not args.refuse_missing_leaf_task,'RETRY_REQUIRES_REAL_POLICY')
     args.evidence.mkdir(parents=True,exist_ok=False)
     suite=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props={item.get('name'):item.get('value') for item in suite.find('properties')}

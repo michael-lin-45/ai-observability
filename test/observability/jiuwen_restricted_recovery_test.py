@@ -178,3 +178,70 @@ class HeldRearmContractTest(unittest.TestCase):
             if what=='origin':m['_remote_batch']['recoveryOrigin']={'changed':True}
             if what=='continuation':m['_restricted_recovery_audit']['continuation']['executionId']='old'
             with self.assertRaises(ContractFailure):held_rearm_contract(s)
+
+class ExplicitRetryOperationContractTest(unittest.TestCase):
+    def test_missing_or_unrelated_money_result_is_a_contract_failure(self):
+        from jiuwen_restricted_recovery import original_operation
+        for projection in ({},{'business_result_state':'WAITING_SOURCE'}, {'business_result_state':'AVAILABLE','business_result':{'scope':'DEMO','operations':[]}}):
+            with self.assertRaises(ContractFailure):original_operation(projection,{})
+
+
+class LegacySuccessTransportTest(unittest.TestCase):
+    def test_clean_eof_is_not_a_business_success_proof(self):
+        from jiuwen_restricted_recovery import legacy_clean_eof
+        self.assertTrue(legacy_clean_eof([{'content':'owned answer'}]))
+    def test_empty_failed_and_interrupted_streams_are_refused(self):
+        from jiuwen_restricted_recovery import legacy_clean_eof
+        for rows in ([],None,[None],[{'type':'error'}],[{'type':'interrupt'}],[{'_interrupt':{}}],[{'content':'answer'},{'type':'error'}]):
+            with self.assertRaises(ContractFailure):legacy_clean_eof(rows)
+
+
+class CancelledRetryOracleTest(unittest.TestCase):
+    def sample(self):
+        origin={'toolCallId':'joint-transfer-call','operationId':'original','attempt':1}
+        op={'operation_id':'original','tool_call_id':'joint-transfer-call','attempt':1,'tool_name':'execute_transfer',
+            'outcome':'CANCELLED','result_code':'CANCELLED','code_source':'CONFIRMATION_STATUS','confirmation_decision':'CANCELLED'}
+        return origin,{'business_result_state':'AVAILABLE','business_result':{'scope':'DEMO','summary':'CANCELLED','operations':[op]}}
+    def test_original_cancelled_operation_and_zero_body(self):
+        from jiuwen_restricted_recovery import original_operation,body_observation
+        origin,projection=self.sample();self.assertEqual(original_operation(projection,origin,'cancel')['operation_id'],'original')
+        self.assertEqual(body_observation([{'event':'COUNTER_READY','role':'leaf','pid':7}], [7],0)['bodyEnters'],0)
+    def test_wrong_identity_or_forged_receipt_rejected(self):
+        from jiuwen_restricted_recovery import original_operation
+        for change in ({'receipt':{'fake':True}},{'operation_id':'new'},{'confirmation_decision':'CONFIRMED'}):
+            origin,projection=self.sample();projection['business_result']['operations'][0].update(change)
+            with self.assertRaises(ContractFailure):original_operation(projection,origin,'cancel')
+    def test_missing_health_and_body_mismatch_never_count_zero(self):
+        from jiuwen_restricted_recovery import body_observation
+        healthy=[{'event':'COUNTER_READY','role':'leaf','pid':7}]
+        for rows,pids,expected in (([],[7],0),(healthy,[8],0),(healthy+[{'event':'BODY_ENTER'}],[7],0),(healthy+[{'event':'BODY_ENTER'}],[7],1)):
+            with self.assertRaises(ContractFailure):body_observation(rows,pids,expected)
+
+
+class FrozenEventBytesTest(unittest.TestCase):
+    def test_same_json_value_with_different_bytes_is_rejected(self):
+        import json,sqlite3,tempfile
+        from pathlib import Path
+        from jiuwen_restricted_recovery import frozen_event_payloads,retained_event_payloads
+        with tempfile.TemporaryDirectory() as directory:
+            db=Path(directory)/'outbox.db';connection=sqlite3.connect(db)
+            connection.execute('CREATE TABLE session_event_outbox(event_id TEXT,session_id TEXT,sequence_no INTEGER,event_json TEXT)')
+            event={'event_id':'one','session_id':'sid','sequence':1}
+            connection.execute('INSERT INTO session_event_outbox VALUES(?,?,?,?)',('one','sid',1,json.dumps(event,separators=(',',':'))));connection.commit()
+            before=frozen_event_payloads(db,'sid');self.assertTrue(retained_event_payloads(before,frozen_event_payloads(db,'sid'),0))
+            connection.execute('UPDATE session_event_outbox SET event_json=?',(json.dumps(event,indent=2),));connection.commit()
+            with self.assertRaises(ContractFailure):retained_event_payloads(before,frozen_event_payloads(db,'sid'),0)
+            connection.close()
+    def test_missing_event_extra_event_and_changed_sequence_are_rejected(self):
+        from jiuwen_restricted_recovery import retained_event_payloads
+        before={'one':{'sequence':1,'sha256':'a'}}
+        for after,added in (({},0),({'one':{'sequence':2,'sha256':'a'}},0),({**before,'two':{}},0)):
+            with self.assertRaises(ContractFailure):retained_event_payloads(before,after,added)
+    def test_empty_table_does_not_prove_preservation(self):
+        import sqlite3,tempfile
+        from pathlib import Path
+        from jiuwen_restricted_recovery import frozen_event_payloads
+        with tempfile.TemporaryDirectory() as directory:
+            db=Path(directory)/'outbox.db';connection=sqlite3.connect(db)
+            connection.execute('CREATE TABLE session_event_outbox(event_id TEXT,session_id TEXT,sequence_no INTEGER,event_json TEXT)');connection.commit();connection.close()
+            with self.assertRaises(ContractFailure):frozen_event_payloads(db,'sid')
