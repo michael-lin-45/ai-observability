@@ -27,7 +27,7 @@ def certification_fixture():
         'runtime':['com.openjiuwen.service.app.controller.a2a.ConditionalTaskStoreCompatibilityTest','com.openjiuwen.service.app.controller.a2a.RedisTaskStoreFirstCreateRealRedisTest'],
         'a1':['com.bankdemo.jiuwen.result.BankRootStreamClosureProcessTest','com.bankdemo.jiuwen.result.BankModelFailureRailTest','com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest'],
         'six-suts':['com.openjiuwen.example.bankintent.intent.runtime.'+name for name in ('BankRestrictedRecoveryCompositionTest','BankRestrictedRecoveryRedisCompositionTest','IntentAgentCompositionRootProfileTest')]}
-    summary={'complete':False,'scope':'C04 artifact gate only; native NOT_RUN','stages':{}}
+    summary={'complete':False,'scope':'C04 artifact gate only; native NOT_RUN','stages':{},'outputAttestationSha256':'c'*64}
     for phase, names in modules.items():
         must=['bank-demo-common','intent-agent-runtime'] if phase=='six-suts' else names
         owner={'runtime':'app','a1':'a1','six-suts':'intent-agent-runtime'}.get(phase,names[0])
@@ -148,6 +148,58 @@ class CandidateGateTest(unittest.TestCase):
             subject.hashlib.sha256(raw.replace(b'\n',b'\r\n')).hexdigest()))
         for bad in [subject.hashlib.sha256(raw+b'changed').hexdigest(),True,'not-a-digest']:
             with self.subTest(value=bad),self.assertRaises(Rejected):subject.original_tool_materialization(raw,bad)
+
+    def test_current_consistency_without_a_producer_output_record_is_not_eligible(self):
+        for value in [None,True,'bad','A'*64]:
+            summary=certification_fixture()
+            if value is None:summary.pop('outputAttestationSha256')
+            else:summary['outputAttestationSha256']=value
+            with self.subTest(digest=value),self.assertRaises(Rejected):subject.certification_stages(summary)
+
+    def test_producer_snapshot_fences_coordinated_output_replacement_and_proof_drift(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);(root/'evidence').mkdir()
+            for module in subject.OUTPUT_MODULES:
+                classes=root/module/'target/classes';classes.mkdir(parents=True)
+                (classes/'Owned.class').write_bytes(b'original-class');(classes/'owned-resource.txt').write_bytes(b'original-resource')
+                (classes.parent/'owned.jar').write_bytes(b'original-jar')
+            repo=root/'repository';repo.mkdir();(repo/'owned.jar').write_bytes(b'installed-original')
+            for phase in subject.CERT_STAGES:
+                p=root/'evidence'/phase;p.mkdir();(p/'result.json').write_text('{}')
+            (root/'evidence/all-source-after.json').write_text('{}')
+            config={'revisions':{'worktree':'1'*40}};digest=subject.capture_output_attestation(root,config)
+            summary={'outputAttestationSha256':digest}
+            subject.verify_output_attestation(root,summary,config)
+            self.assertEqual(13,len(subject.OUTPUT_MODULES))
+            (root/'release').mkdir();subject.copy_output_attestation(root)
+            self.assertFalse((root/'release/output-attestation.json').samefile(root/'evidence/output-attestation.json'))
+            self.assertEqual(digest,subject.sha(root/'release/output-attestation.json'))
+            target=root/subject.OUTPUT_MODULES[0]/'target'
+            (target/'classes/Owned.class').write_bytes(b'replaced-class');(target/'owned.jar').write_bytes(b'replaced-jar')
+            with self.subTest(fault='coordinated class and jar'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            (target/'classes/Owned.class').write_bytes(b'original-class');(target/'owned.jar').write_bytes(b'original-jar')
+            (target/'classes/owned-resource.txt').write_bytes(b'replaced-resource')
+            with self.subTest(fault='resource'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            (target/'classes/owned-resource.txt').write_bytes(b'original-resource');(target/'classes/new.class').write_bytes(b'extra')
+            with self.subTest(fault='added output'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            (target/'classes/new.class').unlink();(repo/'owned.jar').write_bytes(b'replaced-repository')
+            with self.subTest(fault='installed library'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            (repo/'owned.jar').write_bytes(b'installed-original');(root/'evidence/runtime/result.json').write_text('{"changed":true}')
+            with self.subTest(fault='stage binding'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            (root/'evidence/runtime/result.json').write_text('{}');(root/'evidence/all-source-after.json').write_text('{"changed":true}')
+            with self.subTest(fault='source binding'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            (root/'evidence/all-source-after.json').write_text('{}')
+            subject.verify_output_attestation(root,summary,config)
+            (target/'owned.jar').unlink()
+            with self.subTest(fault='missing jar'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            (target/'owned.jar').write_bytes(b'original-jar');(target/'classes/Owned.class').unlink()
+            with self.subTest(fault='empty class set'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            linked=target/'classes/Owned.class';linked.symlink_to(repo/'owned.jar')
+            with self.subTest(fault='linked output'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
+            linked.unlink();linked.write_bytes(b'original-class')
+            subject.verify_output_attestation(root,summary,config)
+            proof=root/'evidence/output-attestation.json';proof.write_bytes(proof.read_bytes()+b' ')
+            with self.subTest(fault='proof bytes'),self.assertRaises(Rejected):subject.verify_output_attestation(root,summary,config)
 
     def test_pinned_template_cannot_change_or_lose_its_preflight_digest(self):
         with tempfile.TemporaryDirectory() as name:

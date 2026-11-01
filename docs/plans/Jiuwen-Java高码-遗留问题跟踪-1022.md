@@ -1225,3 +1225,5 @@ Runtime已提交 67a254f53082681f59c2912d630e265393469be9，提交前后当前64
 修正施工草案的Core类型假设：redis provider不是PersistenceCheckpointer，复用原有PersistenceCheckpointer+RedisStore非刷新只读视图，不改factory default、不新发writer Bean。测试声明的wait形状不是原UI，原私仓Runtime API测试也不冒最新组合源native。16件精选INDEX；正式85/2/6/1、AGT020 WAITING_SOURCE不变。C04未开始六包/native，下一先把S真实Redis装配测试纳入六包必执行门，再统一fresh/角色锁/原UI精确Tool Trace Replay。更早SDK耐久前窗口、BODY完整、MF/RESP/EVT10真实SDK源/RUN005/指标UI及ACTIVE/SCT05/14/FE11/CAR11/F、缺ID/原JSON和其它Minor全部保持。
 
 1101 M33断点：M32第三root五阶段2722含15skip全actual0，freeze按旧四A1角色拒绝，原pipeline FAIL不改。当前源实际五A1消费者（general无），按79§11.30.80显式版本化并补同批certify，原编译W956与新验证W分证；失败前两root不得认证。生产Java/POM不变，不重复未变Java full。之后仍需C04新原生Root restricted overlay/原UI精确Tool Trace Replay和回退，正式85/2/6/1/AGT020 WAITING_SOURCE与完整余项保持。
+
+M34 Important OPEN：M33验证缺producer-time输出绑定，认证资格已撤回，旧root release/NOT_QUALIFIED.json必读，禁止激活。按79§11.30.81/测试39.81补固定13模块class/resource+jar与私仓snapshot、原stage/source绑定及变异负控，再新root完整fresh，不追补旧hash。原2722执行仍有效、85/2/6/1和全遗留保持。

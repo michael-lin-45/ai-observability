@@ -378,6 +378,82 @@ def verify_release(root,manifest,freezer):
     return records
 
 
+OUTPUT_MODULES = (
+    'runtime/service/agent-service-spec',
+    'runtime/service/agent-service-adapters/agent-service-adapters-common',
+    'runtime/service/agent-service-adapters/agent-service-adapters-agentcore',
+    'runtime/service/agent-service-app',
+    'solution/common/agent-runtime-ext-java/agent-service-adapters/agent-service-adapters-agentcore-ext',
+    'solution/common/example/bank-intent-acceptance-demo/bank-demo-common',
+    'a1',
+    *('solution/common/example/bank-intent-acceptance-demo/'+role+'-agent-runtime' for role in ROLES))
+OUTPUT_CAPTURE_POINT = 'after-five-successful-fresh-stages-before-freeze'
+
+
+def output_attestation_digest(summary):
+    value=summary.get('outputAttestationSha256')
+    require(type(value) is str and len(value)==64 and all(c in '0123456789abcdef' for c in value),
+            'CERTIFICATION_PRODUCER_OUTPUT_ATTESTATION_REQUIRED')
+    return value
+
+
+def produced_output_manifest(root):
+    boundary=filesystem_path(root); result={}
+    def unlinked(path):
+        require(not path.is_symlink() and not (hasattr(path,'is_junction') and path.is_junction()),
+                'PRODUCED_OUTPUT_LINKED_INPUT')
+    def tree(path):
+        unlinked(path);require(path.is_dir(),'PRODUCED_OUTPUT_TREE_MISSING');files=[]
+        def unreadable(error):raise Rejected('PRODUCED_OUTPUT_SCAN_FAILED') from error
+        for base,dirs,names in os.walk(path,onerror=unreadable):
+            for name in dirs:unlinked(Path(base)/name)
+            for name in names:
+                item=Path(base)/name;unlinked(item);require(item.is_file(),'PRODUCED_OUTPUT_NOT_REGULAR')
+                result[item.relative_to(boundary).as_posix()]=sha(item);files.append(item)
+        require(bool(files),'PRODUCED_OUTPUT_TREE_EMPTY');return files
+    tree(boundary/'repository')
+    for module in OUTPUT_MODULES:
+        target=boundary/module/'target';unlinked(target)
+        files=tree(target/'classes');require(any(p.suffix=='.class' for p in files),'PRODUCED_OUTPUT_CLASSES_MISSING')
+        jars=sorted(target.glob('*.jar'));require(bool(jars),'PRODUCED_OUTPUT_JAR_MISSING')
+        for jar in jars:
+            unlinked(jar);require(jar.is_file(),'PRODUCED_OUTPUT_NOT_REGULAR')
+            result[jar.relative_to(boundary).as_posix()]=sha(jar)
+    return result
+
+
+def capture_output_attestation(root,config):
+    record={'schema':1,'capturePoint':OUTPUT_CAPTURE_POINT,'compileWorktreeCommit':config['revisions']['worktree'],
+            'sourceAfterSha256':sha(root/'evidence/all-source-after.json'),
+            'stageResultSha256':{name:sha(root/'evidence'/name/'result.json') for name in CERT_STAGES},
+            'files':produced_output_manifest(root)}
+    path=root/'evidence/output-attestation.json';write(path,record);return sha(path)
+
+
+def copy_output_attestation(root):
+    source=root/'evidence/output-attestation.json';target=root/'release/output-attestation.json'
+    with source.open('rb') as stream,target.open('xb') as dest:shutil.copyfileobj(stream,dest)
+    require(sha(source)==sha(target) and not source.samefile(target),'OUTPUT_ATTESTATION_COPY_DRIFT')
+    target.chmod(stat.S_IREAD)
+
+
+def verify_output_attestation(root,summary,config):
+    digest=output_attestation_digest(summary);path=root/'evidence/output-attestation.json'
+    require(path.is_file() and not path.is_symlink() and sha(path)==digest,'PRODUCER_OUTPUT_ATTESTATION_MISSING_OR_CHANGED')
+    record=json.loads(path.read_text(encoding='utf-8'))
+    require(type(record) is dict and set(record)=={'schema','capturePoint','compileWorktreeCommit','sourceAfterSha256','stageResultSha256','files'}
+            and type(record['schema']) is int and record['schema']==1 and record['capturePoint']==OUTPUT_CAPTURE_POINT
+            and record['compileWorktreeCommit']==config['revisions']['worktree'], 'PRODUCER_OUTPUT_ATTESTATION_SHAPE_INVALID')
+    require(record['sourceAfterSha256']==sha(root/'evidence/all-source-after.json')
+            and record['stageResultSha256']=={name:sha(root/'evidence'/name/'result.json') for name in CERT_STAGES},
+            'PRODUCER_OUTPUT_ATTESTATION_BINDING_CHANGED')
+    require(type(record['files']) is dict and bool(record['files'])
+            and all(type(k) is str and type(v) is str and len(v)==64 for k,v in record['files'].items()),
+            'PRODUCER_OUTPUT_FILE_MANIFEST_INVALID')
+    require(produced_output_manifest(root)==record['files'],'PRODUCED_OUTPUT_CHANGED_SINCE_TESTS')
+    return digest
+
+
 CERT_STAGES = ('runtime','ext','bank-common','a1','six-suts')
 
 
@@ -399,6 +475,7 @@ def certification_stages(summary):
                 and row.get('mustReport') == (['bank-demo-common','intent-agent-runtime'] if name=='six-suts' else modules[name])
                 and row.get('requiredSuites') == required.get(name,[]), 'CERTIFICATION_REQUIRED_GATE_CHANGED')
         validate_stage(row)
+    output_attestation_digest(summary)
     return summary['stages']
 
 
@@ -413,7 +490,9 @@ def certify(args):
     root=args.root.resolve();config=json.loads((root/'preflight.json').read_text(encoding='utf-8'))
     require(Path(config['root']).resolve()==root,'PREFLIGHT_ROOT_MISMATCH')
     original=root/'evidence/build-summary.json';original_digest=sha(original)
-    stages=certification_stages(json.loads(original.read_text(encoding='utf-8')))
+    original_summary=json.loads(original.read_text(encoding='utf-8'))
+    stages=certification_stages(original_summary)
+    output_digest=verify_output_attestation(root,original_summary,config)
     require(not (root/'release').exists(),'CERTIFICATION_RELEASE_ALREADY_EXISTS')
     verification_commit=pin(W);compile_commit=config['revisions']['worktree'];current_tools=tools_manifest()
     require(git(W,'rev-parse',compile_commit+':'+A1)==git(W,'rev-parse',verification_commit+':'+A1),
@@ -448,7 +527,7 @@ def certify(args):
     output=args.certificate_dir.resolve();output.mkdir(exist_ok=False)
     result={'complete':False,'scope':'same fresh artifact certification only; native NOT_RUN',
             'compileWorktreeCommit':compile_commit,'verificationWorktreeCommit':verification_commit,
-            'originalPipelineComplete':False,'originalSummarySha256':original_digest,'originalTools':original_tools,'stages':{}}
+            'originalPipelineComplete':False,'originalSummarySha256':original_digest,'outputAttestationSha256':output_digest,'originalTools':original_tools,'stages':{}}
     def save():
         (output/'certification-summary.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
     save()
@@ -474,10 +553,12 @@ def certify(args):
         demo=root/'solution/common/example/bank-intent-acceptance-demo'
         baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],
                   'businessResultRoles':validated_observation_roles(demo),'verificationWorktreeCommit':verification_commit,
+                  'outputAttestationSha256':output_digest,
                   **{key+'Commit':value for key,value in config['revisions'].items()}}
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
         manifest=freezer.freeze(demo,root/'release',libraries,baseline)
+        copy_output_attestation(root)
         result['readback']=verify_release(root,manifest,freezer)
         frozen={}
         for key,value in old['frozen_artifacts'].items():
@@ -491,7 +572,7 @@ def certify(args):
         ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
         lock={'state':'same fresh artifact inputs independently certified; NOT runtime loading','backend':old['backend'],'ui':ui,
               'files':{entry['source']:{'sha256':entry['sha256']} for entry in frozen.values()},'frozen_artifacts':frozen,
-              'candidateManifestSha256':sha(root/'release/sut-manifest-experiment.json'),
+              'candidateManifestSha256':sha(root/'release/sut-manifest-experiment.json'),'outputAttestationSha256':output_digest,
               'compileWorktreeCommit':compile_commit,'verificationWorktreeCommit':verification_commit,
               'toolchain':{'java':{'path':config['java'],'sha256':sha(Path(config['java']))},'maven':{'path':config['maven'],'sha256':sha(Path(config['maven']))}},
               'moneyActivation':{'state':'NOT_RUN','profileCreated':False,'defaultEnabled':False}}
@@ -508,6 +589,7 @@ def certify(args):
         require(cache_manifest(Path(config['sharedCache']))==shared,'SHARED_REPOSITORY_CHANGED')
         for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
         pin(W,verification_commit);require(tools_manifest()==current_tools,'CERTIFICATION_TOOL_DRIFT');load_pinned_template(config)
+        verify_output_attestation(root,original_summary,config)
         result.update(complete=True,manifestSha256=sha(root/'release/sut-manifest-experiment.json'),
                       roleLockSha256=sha(root/'release/role-lock.json'),verificationTools=current_tools)
         print('SAME_FRESH_ARTIFACTS_CERTIFIED_NATIVE_NOT_RUN',flush=True)
@@ -550,12 +632,15 @@ def build(args):
         require(before==after,'WHOLE_SOURCE_DRIFT')
         verify_build_fixtures(root,config.get('fixtureInputs'))
         require(cache_manifest(Path(config['sharedCache']))==json.loads((evidence/'shared-cache-before.json').read_text()),'SHARED_REPOSITORY_CHANGED')
+        summary['outputAttestationSha256']=capture_output_attestation(root,config);save()
+        print('C04_OUTPUT_ATTESTATION_SHA256='+summary['outputAttestationSha256'],flush=True)
         spec=importlib.util.spec_from_file_location('owned_release_freezer',W/'scripts/observability/freeze-jiuwen-consumer-release.py')
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
-        baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],'businessResultRoles':validated_observation_roles(demo),**{key+'Commit':value for key,value in config['revisions'].items()}}
+        baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],'businessResultRoles':validated_observation_roles(demo),'outputAttestationSha256':summary['outputAttestationSha256'],**{key+'Commit':value for key,value in config['revisions'].items()}}
         manifest=freezer.freeze(demo,root/'release',libraries,baseline)
+        copy_output_attestation(root)
         summary['readback']=verify_release(root,manifest,freezer)
         # Copy each support artifact to immutable new storage; never inherit an active profile.
         load_pinned_template(config)
@@ -571,7 +656,7 @@ def build(args):
         ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
         lock={'state':'artifact inputs verified; NOT runtime loading','backend':old['backend'],'ui':ui,
               'files':{entry['source']:{'sha256':entry['sha256']} for entry in frozen.values()},'frozen_artifacts':frozen,
-              'candidateManifestSha256':sha(root/'release/sut-manifest-experiment.json'),
+              'candidateManifestSha256':sha(root/'release/sut-manifest-experiment.json'),'outputAttestationSha256':summary['outputAttestationSha256'],
               'toolchain':{'java':{'path':config['java'],'sha256':sha(Path(config['java']))},'maven':{'path':config['maven'],'sha256':sha(Path(config['maven']))}},
               'moneyActivation':{'state':'NOT_RUN','profileCreated':False,'defaultEnabled':False}}
         write(root/'release/role-lock.json',lock);(root/'release/role-lock.json').chmod(stat.S_IREAD)
@@ -586,6 +671,7 @@ def build(args):
         load_pinned_template(config)
         pin(W,config['revisions']['worktree'])
         require(tools_manifest()==config['toolInputs'],'FINAL_TOOL_DRIFT')
+        verify_output_attestation(root,summary,config)
         summary['complete']=True;print('ARTIFACT_GATE_COMPLETE_NATIVE_NOT_RUN',flush=True)
     finally:save()
 
