@@ -2034,3 +2034,9 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 用真实SDK run/item，fixture不设置处理作用域：正控status/artifact/六终态；裸metadata/客户端getEvent、错actor/Task-context拒绝；原Task缺失不补、raw并发CAS、只动head的旧progress/artifact/terminal逐错误码拒绝；未知写回执原读、重复save与线程退出不泄漏源。稳定后相关fresh，组件不代history/birth/续输入/取消/全局profile/原生。
 
 98结果：R830b0241，最终30族clean302/0F/0E/0skip、actual0、89.327s。首fresh303/1E/actual1为VerifierTest清理AOF/日志错误，保留原件；夹具保留证据后27目标及完整fresh重验。9源归一化绑定、5202依赖SHA稳定、122 owned身份逐创建时间核离场/复用；仅组件，无install/候选/native或正式净变化，下一SDK入口同步history写。
+
+### 39.99 P02 SDK公共入口history围栏
+
+fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler public send/stream及生产wrapper。正控原history/状态message/metadata/artifacts守恒与重复入口receipt；负控无入口、伪marker、raw并发、只动head、未ACK/坏receipt/错actor/Task-context、额外save、跨线程及入口退出；I/O写前/写后丢回执不自动retry，原agent调用独立计数。稳定后相关同源fresh；birth/续输入/取消/完整profile/native不由此替代。
+
+99结果：Racaa8700，最终32族clean336/0F/0E/0skip、actual0、85.510s；SDK public history、24目标含AOF重启与原文receipt，初始失败和夹具修正分列。5源绑定、5202依赖SHA不变、82 owned身份核离场/复用。仅组件，无install/候选/native，正式净变化0；下一已ACK前输入续接与旧源围栏。

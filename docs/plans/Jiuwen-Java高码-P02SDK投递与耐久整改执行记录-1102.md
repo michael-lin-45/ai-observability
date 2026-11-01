@@ -227,3 +227,27 @@ Ruling：先用真实SDK run/item闭合来源作用域与既存当前输入写�
 98首fresh失败：303/0F/1E/0skip、actual1、56.539s。XML原件为VerifierTest空名类级JUnitException/Failed to close extension context，Windows拒删appendonly.aof与redis.log；SDK目标21及业务断言未失败。保留FAIL，不拼79/21旧绿。本轮允许补VerifierTest TempDir清理为NEVER保存原件，原PID/SHUTDOWN/waitFor/exit0断言不变，非生产修复。先相关Verifier目标，再同30族clean fresh，真实原因是夹具清理源变及首fresh失败。
 
 98结果：R830b0241，最终30族clean302/0F/0E/0skip、actual0、89.327s。首fresh303/1E/actual1为VerifierTest清理AOF/日志错误，保留原件；夹具保留证据后27目标及完整fresh重验。9源归一化绑定、5202依赖SHA稳定、122 owned身份逐创建时间核离场/复用；仅组件，无install/候选/native或正式净变化，下一SDK入口同步history写。
+
+## 下一独立单元：原SDK公共请求历史写围栏（P02，99）
+
+- 问题/责任：P02 Runtime适配，Wc30d96d、R830b0241、S1b036ec30；同版SDK1.0.0.Final、96后私仓5202逐SHA不变。98是当前输入正常事件组件，不覆盖同步history。
+- 允许：新显式TerminalDeliveryRequestHandler装饰原RequestHandler两个public send入口及私有HistoryScope；TerminalDeliveryTaskStore只给该入口同线程精确SDK history候选一次CAS。Journal仅抽取真实system/agent/task键计算重载，不伪造Binding。真实SDK/自有Redis目标；00/79/测试/记录/报告。无默认Bean或profile、不改Core/叶子事实、外部四文件不动。
+- 目标/可失败：真实DefaultRequestHandler send与stream同步updateWithMessage，只追加原user message/旧status.message并清除旧message，所有其它Task字段保持。无入口/跨线程/伪metadata不能授权；raw并发或只换head不能写，SEALED/未ACK/坏源不提前改历史，异常不启动agent；未知save回执不自动重试。
+- 设计：入public入口冻结原Message与实际Task+当前journal root/head/generation/entry；仅ACK原事件或已验证上次history receipt的原Task可继续。一次history保存CAS同时核原raw、head/gen、entry及旧receipt，再保存原SDK候选并记新receipt（schema/source/generation/Task SHA256）；receipt是SDK已写历史的证明，不授予body。每输入最多一个receipt槽，随128日志上限有界，不改sealed原件/entry schema。不根据metadata/head制造新输入身份。
+- 直接回归：目标原SDK公共入口/原Redis；稳定后98 store+queue/dispatcher/Root/DTO/Executor/SDK admission与自动配置相关同源fresh。S无源变复用，旧M38不跑。
+- 原生准出/停止：只闭受控既存Task的SDK history组件，首次Task、新input正常续接、active取消/旧callback、叶子发行和全局profile及完整新候选原生仍后续，不启自动恢复/迁移历史WORKING。
+- 阻塞：无当前必需用户信息。源码/组件/artifact/运行/原生/正式分层，正式净变化0。
+
+Ruling：SDK history会合法清除已ACK状态的message，之后不能仅靠与sealed状态全相等判合法旧Task；增加每输入一个受控history SHA receipt，由同次生产CAS记账，重复入口精确校验上一原文，避免扩大为任意缺message都合法。receipt与journal/Task同Redis命令，若后写失败保持未知并拒绝不确定重试，不承诺Redis脚本回滚或业务幂等。成本为后续输入续接需复用这条真实原文证明，并在原生验证。
+
+99有效RED：真实public SDK目标12项4F/5E，actual1，32.981s，源/私仓均稳定；无入口/错误context/缺Task原SDK负控可绿，合法history与receipt缺实现实际红。已实现私有public入口scope、同次原raw/head/ACK/旧receipt CAS以及每输入有界SHA回执，相关目标运行中；未启默认装配或新输入body。
+
+99首实现相关59/1F/4E、actual1、57.870s：4E为测试给stream传null ServerCallContext，SDK历史已合法保存后注册cancel callback触发NPE；1F为SDK TextPart解码metadata默认空映射与fixture原null的DTO equals差异。修正测试实际context和同版SDK序列化内容比较，不改生产凑绿。追加未ACK/坏schema/坏receipt/缺journal/错owner/错marker/丢receipt与客户端marker负控，再目标，首失败完整保留。
+
+99目标21全绿/actual0/41.753s，生产未再改。新增原receipt/entry读后并发变化各一负控及真实Redis AOF冷重启后新SDK对象继续history，只复用持久身份/receipt不fixture灌scope；这是新耐久receipt的直接必要门，不是重跑凑绿。随后按原影响范围fresh。
+
+99耐久目标24全绿/actual0/36.637s：receipt和entry并发CAS、真实AOF停服exit0/重启并新建SDK对象后，第二次history只复用原持久receipt成功。生产字节与首实现相同；最终fresh扩大到98的30族加history/原ControllerAdmission两族，理由为public入口和Store共用read/save路由受影响。无S、install或native动作。
+
+99结果：Racaa8700，最终32族clean336/0F/0E/0skip、actual0、85.510s；SDK public history、24目标含AOF重启与原文receipt，初始失败和夹具修正分列。5源绑定、5202依赖SHA不变、82 owned身份核离场/复用。仅组件，无install/候选/native，正式净变化0；下一已ACK前输入续接与旧源围栏。
+
+99 QA：表格0、diff0；秘扫初1为既有Lua lease表达式，精确一处waiver后64文件0未豁免/1已豁免/0失效。63精选+INDEX；无修改原件或重跑未变336。
