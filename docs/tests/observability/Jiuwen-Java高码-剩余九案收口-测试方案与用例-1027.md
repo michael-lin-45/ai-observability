@@ -2022,3 +2022,9 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 目标：原工厂typed身份等于实际turn并跨restore不变；伪造metadata不影响；同会话多输入不同；server-only listener槽JSON/toString/equals隔离；确切request/固定owner-task-context-conversation、缺typed身份/重复通知/注册未知均拒绝且无假body许可；无listener旧流程兼容。测试只证SPI和真实journal绑定，不用mock业务准入签原生。Runtime Root/Deferred相关及Solution SessionInputBoundary回归，新私仓spec闭包来源须独立绑定。后续队列/global/native保持NOT_RUN。
 
 39.96结果：Re951dd8e/S1b036ec30，R24族clean200零F/E/skip；S三族clean45零F/E/skip、Maven0、collector1/recovery0。首次fixture全库计数69/9F保留，按本案key纠正后重跑完整200。真实typed身份、restore、私有DTO槽、未知注册/目标失败和class来源门通过；68原件+INDEX及私仓15 SHA变化单列见报告。只闭组件，队列/global/native/正式净变化0。
+
+### 39.97 P02原SDK队列前缀与终态先记账
+
+先验日志sealAndClaim一EVAL及同源不可变、竞争/重复/错源/丢回执；再真实SDK队列有界前缀、可信bind、WORKING原读屏障、终态seal-before-enqueue、六状态、修改DTO/入队故障、关闭/drain。fixture不得自己记terminal或补恢复来证明生产。原RequestHandler历史写、正常bootstrap/progress及旧callback全局围栏与原生仍NOT_RUN，组件不代整门。
+
+39.97结果：R138f099d，最终27族clean273/0F/0E/0skip、actual0、75.138s；原子日志26、队列19、Executor37/cancel11及原Root/DTO/P02相关同源。真实marker篡改/保存失败不能过Working屏障，sealed原件入队故障由生产dispatcher恢复，丢回执零重写，in-flight不冒backlog。64原件+INDEX和101 owned身份离场见专项报告。仅组件PASS，全局/native/正式净变化0。

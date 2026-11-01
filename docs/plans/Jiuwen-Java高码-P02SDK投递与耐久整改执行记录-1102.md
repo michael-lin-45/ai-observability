@@ -177,3 +177,31 @@ Ruling：加兼容默认null的typed身份SPI，复用真正turn UUID，避免�
 ### 96限定收官
 
 Re951dd8e/S1b036ec30；Runtime24族clean200零F/E/skip、actual0；Solution三族clean45零F/E/skip、Maven0、collector1/只读恢复0分列。私仓安装15文件SHA变化仅owned Runtime六坐标、5关键class等fresh200，非测试PASS；未安装Ext新包或动冻结候选。9源原件与commit归一化绑定、135 owned PID+birth离场，1 PID复用未操作；68精选+INDEX见可信输入身份与日志绑定报告。仅组件闭合，下一队列prelude/seal及正常global写链；自动恢复/native/正式仍未签。
+
+## 下一独立单元：原SDK队列前缀与终态先记账（P02，97）
+
+- 问题/责任：P02 Runtime适配；W27f3b5a、Re951dd8e、S1b036ec30均clean，私仓5202已受控替换15个Runtime文件（96原件），SDK1.0.0.Final不变。
+- 范围：原队列适配暂存准入前SUBMITTED/WORKING（有界），96可信绑定后将前缀交原SDK；在业务可继续前独立核验本输入WORKING确已落盘。终态原status事件在同一Redis决策seal并取得producer租约，再把记录中不可变原件交原SDK队列。产出的item带服务端Handle/Claim供下一全局写围栏使用，本单元不启用该全局链。
+- 可失败：未绑定终态/错Task-context/超限前缀/错源不入队；Working保存前失败或原读不可用不能通过bootstrap屏障；seal+claim只有一条EVAL，竞跑recovery拿不到新seal窗口；未知seal/入队回执保留原件、不伪报commit；终态后进度/第二终态拒绝；原事件入队后调用方改DTO不得改耐久原件；SDK六状态与原队列委托不变。fixture只延迟/故障/读/计数。
+- 允许：TerminalDeliveryJournal增加sealAndClaim及目标；CommitVerifier抽取通用status marker纯函数；新TerminalDeliveryEventQueue/源item及真实SDK/Redis目标；A2AExecutor仅显式unwrap已知适配队列以沿用原drain判据；主线00/79/测试/P02记录/报告与自有输出。无Spring启用、旧数据或外部四文件动作。
+- 回归：新日志目标与队列目标，相关journal/verifier/dispatcher/fence/cache/queue及A2A drain。稳定后同源fresh；真实source改变才重复，不重跑S工厂或M38原生。
+- 准出：仅队列/producer组件；所有正常progress/bootstrap、旧callback和RequestHandler历史写仍需全局围栏。实际同版字节码确认onMessageSend及stream在原initMessageSend中同步调用updateWithMessage并写Task，不能仅拦MainEventBus就冒全链。取消实际只允许active stream，原源必须沿active身份接，不猜head。
+- 停点：接完队列后继续全局写链与原SDK入口组合门；此前自动恢复保持未启。Root结算/传输送达与Task持久分层，异常不得以journal登记当业务执行claim，不以新组件绿签P02/SCT06。
+
+Ruling：可信输入绑定之前暂存原进度，绑定后用原SDK先形成可独立确认的WORKING作为交付前置，再允许进入后续执行；这不替业务准入/幂等许可。seal与producer claim必须同一EVAL，避免先seal后claim被恢复worker抢走。Redis写前整体不可用/进程未持久原件的未知窗保留待裁决，不承诺原件不存在时仍能精确恢复。
+
+97原子准备API壳首轮journal26执行1F/5E、actual1、31.408s，新六目标未实现；原20继续绿。实现将seal原件与producer fence/token合一EVAL，先保原件后lease写；明确Redis资源故障无事务回滚保证，未知不入队。
+
+97原子日志26绿、actual0、27.061s。队列首轮actual1/25.966s为测试编译错误：DataPart.data实际返回Object，不能调MapAssert.containsEntry；T=0，不算有效RED。已按实际类型改完整Map相等断言，保持原队列壳未实现，先重验真实失败再施工。
+
+97队列有效API壳18执行1F/16E、actual1、39.349s（关闭委托首跑绿）。现在实现有界前缀、全前缀身份预校验、原SDK Working原读屏障、原子准备后只发不可变记录。producer item只作数据载体，本轮尚无processor线程来源激活；不能据此签旧写链围栏。A2A drain仅先显式unwrap已知适配层再用原parent.size判据，不拿wrapper客户端backlog冒in-flight。
+
+97首次队列实现相关71/0F/0E/0skip、actual0、36.933s（queue18/journal26/verifier27）。旧增量JaCoCo执行数据有class不匹配警告，不作覆盖率或最终fresh证据；后续默认clean清除旧执行数据。新增真实SDK事件在store前暂停：客户端backlog0但MainQueue仍in-flight，验证已知wrapper unwrap不提前宣告drain；不造size计数。通用markStatus纯抽取后恢复mark原null/status/state前置校验顺序，原terminal合同不变。
+
+97补drain后相关127/0F/0E/0skip、actual0、34.803s；含原Executor37/cancel11、queue19/journal26/verifier27/原queue2/settlement5。真实store暂停证parent in-flight与child backlog不同，修后不提前close。当前组件只覆盖本Runtime实际status/artifact/message生产路径；自定义完整Task/Error事件不是本适配器自动支持的来源，后续全局启用须核实际producer/入口，不缩原验收范围或静默回退。下一整组同源clean含Root/DTO及既有P02相关，源变化者不能套旧200/131。
+
+### 97限定收官
+
+Runtime138f099d，最终27族clean273/0F/0E/0skip、actual0、75.138s，7源raw/commit归一化绑定，5202私仓守恒。62精选+INDEX及101 owned身份离场见原SDK队列前缀与先记账报告。只闭队列/producer组件，无安装/候选/原生；旧RequestHandler历史写/正常SDK/bootstrap/active取消/旧callback全局源围栏继续OPEN，自动恢复未启，正式净变化0。下一全局接线并以原SDK入口组合故障核验，不因组件多绿冒整门。
+
+97秘扫实际1/2命中，核为pageToken javap方法引用、Lua生成lease的局部变量表达式，非凭据字面量。沿既有waive-list登记精确文件/规则各1处+组指纹；原62文件不改，新增2项waiver证据后64+INDEX。本轮活动INDEX只增加新成员，未改历史freeze/manifest或源/测试；不为证据误报重跑未变273。
