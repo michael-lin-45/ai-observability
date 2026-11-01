@@ -1996,3 +1996,9 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 39.92新增实际损坏门：缺head时duplicate注册不得返回成功，未知state不得当EXISTING，ACK记录缺原event不得推进generation，payload与原指纹不一致时read/claim/ACK均拒绝且不改head。20方法原4F保留。TTL门额外钉无接管也不能过期ACK、同worker重试不续期、同AOF重启原payload/指纹/租约守恒。旧Redis TIME后写和多字段HSET兼容失败保留，不能归因SDK或模型；当前采用Redis TTL令牌，Java时钟无裁决权。
 
 39.92实际限定结果：Runtime b26c910f，损坏20/4F后修、20绿；最终相关六族默认clean50/0F/0E/0skip/actual0，33精选INDEX和完整失败原件保留。不把14 API未实现或两个兼容错误混算旧bug，不把日志ACK签为SDK commit。下一SDK独立Task读回与真实执行代次同源负控，原入队/恢复/原生仍NOT_RUN，P02整门OPEN。
+
+### 39.93 P02提交核验目标
+
+独立Redis中由原SDK MainEventBus/TaskManager处理生产helper标记并seal的原事件；fixture只投新测试输入/注故障/计数/读原件，不直接写终态冒SDK。正控原SDK保存后完整status/message/marker一致才能ACK。负控同状态旧Task、缺/错marker/source/代次或字段类型、正文不同、缺Task、cache假终态/原Redis未变、原读抛错、租约已过期，均不得ACK；核验器没有TaskStore写或re-enqueue能力。所有原SDK状态分支按实际enum补正控，缺真实当前输入的整链接线仍NOT_RUN。目标稳定后journal及原五族相关fresh，不凭此单元签P02。
+
+39.93实际：f64541cc，修codec/标量后23绿；首相关76/1F为fixture非持久Redis，修AOF并先cold1→重新整组clean76零F/E/skip/actual0。只补测试原client独立非读计数与真实写校准后，最终核验器clean27同样全绿；两生产class相同/测试源不同分列，不冒77 Full。50精选/INDEX含全部失败。六真SDK状态、Task/context错、结构/类型/正文、丢ACK、真实cold守恒与核验Task零写已证，不代生产恢复重投、旧代次围栏或原生。

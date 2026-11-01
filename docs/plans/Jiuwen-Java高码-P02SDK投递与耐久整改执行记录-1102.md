@@ -70,3 +70,31 @@ Runtime b26c910ff46a90f94dfb89642d1bfdc5899e0ede，仅新增journal及测试两�
 八阶段78个owned PID+birth离场，2个PID复用未操作；33精选+INDEX和实际阶段秒数见《P02耐久日志基础单元报告-1102》。日志ACK仅调用方确认，不是SDK持久化证明；无Bean接线、package/install/新候选/native或正式净变化。恢复worker标识后续须实际尝试唯一nonce；扫描/保留/默认关profile尚未接。无第二次per-task review，按inline执行流程最终整包review，原安全/准出不减少。
 
 唯一下一单元：原SDK Task与本次原事件的持久读回确认（含真实执行代次），原入队/恢复队列随后接。不同代次相同status也不能ACK，缓存/缺源/读取错误均不当commit，不重跑body。P03完整嵌套及其它队列继续OPEN。
+
+## 下一独立单元：SDK持久提交读回（P02）
+
+- 问题/责任：P02，Runtime适配的日志至原SDK持久确认；不改SDK Task生命周期写者。
+- 当前源：Wdf3d7ef、Runtime b26c910f，两树clean；同版SDK1.0.0.Final与自有5202依赖。TaskManager单类javap actual0及jar/bytecode SHA在sdk-analysis/task-manager-proof.json，先前双类命令含不存在TaskUpdater的actual1只作历史，不冒完整成功。
+- 实际依据：TaskManager.saveTaskEvent把完整event.status赋给Task，并把event.metadata合并进Task.metadata，然后调用原saveTask。因此可用metadata绑定当前journal sourceDigest/generation，不改status/message正文或签名业务投影。
+- 可失败判据：生产提交核验器必须用真实RedisTaskStore独立原读，而非WriteThrottling缓存。原Task/task.contextId、完整status/message及当前server marker逐项一致才可调用日志ACK；同状态旧Task、缺marker、错source/代次/类型/正文、Task缺失、存储错误和过期claim均不得确认。核验器不写Task、不入队、不重跑body。
+- 允许文件：Runtime新TerminalDeliveryCommitVerifier及独立目标测试；必要小型只读测试支持；主线00/79/测试/P02记录/报告，自有输出。不改旧journal已归档原件、M38/upstream/外部四文件。
+- 直接回归：新提交核验器目标、journal20及原cache/CAS/queue/stream五族；稳定后最终同源fresh相关reactor。无SDK入队链改动时不重跑全六包或原生。
+- 原生准出/停止点：本单元仅确认原SDK已写的事件，标记和数据须由生产helper生成并经原SDK处理。原入队/恢复消费者/旧代次Task写围栏仍随后接，不能签P02整门。未知读回返回未确认/错误，不把它降成状态相同就ACK。
+
+Ruling：marker用TaskStatusUpdateEvent.metadata的固定闭形对象，version/sourceDigest/generation均字符串；sourceDigest含完整可信Binding，generation来自日志。服务端helper覆盖同名不可信metadata，status对象及其他metadata保持原样。没有新增body准入或TaskStore补写；worker参数后续由真实恢复尝试nonce提供。本阶段不接Spring自动装配。
+
+### 提交核验器实现中实际问题与扩测理由
+
+API壳23E/actual1仅新功能未实现。首次实现23/8F、actual1，六状态正控和ACK丢失/租约腿被错拒；诊断6/6F保留。原SDK序列化是statusUpdate oneof包装，先按内层类型读取会缺身份，改实际SDK StreamingEventKind读后仍23/8F；不是因为状态字段真不等。随后诊断6/6F明确解码内容一致、比较层仍失败，再加离线只读main（javac0/java1）从原XML原文重建SDK对象，证明statusSame=true，但对metadata标量调用same抛INVALID_CANONICAL_JSON。修为本核验器把单值放数组载体后canonical比较，共享Canonicalizer不改；再次23/0F/0E/0skip、actual0、24.990s。早期负控不能单因解析总失败就算覆盖，只有最终正控校准后同源全矩阵才有效。
+
+已按find-docs/Context7先library再docs查A2A Java，2条CLI均0；返回公开文档含1.3，不能代1.0同版依据。实际以本私仓1.0.0.Final JsonUtil/StreamingEventKindTypeAdapter与TaskManager字节码和真实SDK目标为准，不推责SDK正常封装。
+
+扩测真实风险是持久Task跨身份及journal/Task联动冷重启：新增2个原SDK写后仅单字段持久身份故障、1个同Redis冷重启目标。首最终相关clean76/1F/0E/0skip、actual1、63.895s；唯一失败为冷重启用例沿用了作者早先为warm目标设置的appendonly=no，原Task重启未恢复。属于fixture配置错误，不是产品RED；保留原件，改为既定AOF yes/appendfsync always/禁RDB快照profile。先cold目标校准后仍须重新完整相关fresh76，不能拼旧失败Full加新定向绿签收。
+
+### SDK持久提交核验限定收官
+
+Runtime f64541cc5be28802633f3b49c2ae1d911c4aa09e，仅新增核验器/测试两源，未自动装配。修codec/标量后23绿；修AOF fixture后cold1绿并重新完整相关clean76/0F/0E/0skip、actual0、64.359s。为排除“同字节也可能重写”的错误签收风险，只追加真实原client非读调用独立计数与允许真实写的校准，最后核验器clean27绿、actual0、56.685s；生产源码及class与76相同，测试源不同分列，不称最终77 Full。
+
+11阶段106个owned PID+birth离场、5202私仓逐轮守恒；50精选+INDEX、全部失败/原命令/exit/秒数及两个源SHA在《P02SDK持久提交核验子门报告-1102》。原缓存class仍a03b、journal class890d、核验器class32e634。原SDK保存前失败仍WORKING/SEALED未确认，保存后丢ACK按独立读回确认，Task零核验写有独立计数，不当自动恢复已修。
+
+下一唯一单元：已seal原事件经生产恢复入口与原SDK队列重投/确认，并实现当前输入来源和旧代次Task写围栏。未接线前不开默认feature、不重新执行业务、不迁移历史WORKING；scanner/保留/profile/新候选原生、完整P03及其它队列仍OPEN。继续执行，不重复询问已定A方向。
