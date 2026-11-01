@@ -1327,3 +1327,6 @@ TDD helper4方法7F→绑定11方法17F→receipt/path13方法3F→CLI14方法1F
 设计/测试核对不能笼统写“全部完整”：P01/79§11.30.85及外部E01–03可按冻结条件施工；SDK更早耐久前、BODY跨线程/完整身份、MF剩余点位、RESP时间线需细化矩阵；SCT05与原两500/原JSON缺来源仍阻塞。M11-CTRL辅助信号仍单列，M12限定CTRL02/03已证不重开；CTRL04及原客户面合同继续。历史Minor逐项整理为新移交表，含M9手工点、M10闭包/cleanup、M11 index、M12三覆盖项、M13 Error返回map及M35–M38；早期M02未编号review对应关系仅审计待核，不重开已修ISO offset。M16/M22/M25/M31已闭项不重复挂账。
 
 外部约20%按辅助投入预算，主线保留所有生产/服务/候选/账本/签收。外部只在独立W worktree/分支做M37-M01新故障传播测试、M38-D-M01完整descriptor单字段变异、M35-M01生成结果经过原restart的保持测试及一份专项报告；不涉及另一Runtime仓M36，不写00/79/总表、不动live资源/共享私仓/目录。具体文件归属、case矩阵、私有cache/default fresh、冲突处置、commit移交与整合门在移交文件和外部提示词。主线不启动外部代码实现，避免与主人准备接入的另一工具重叠。
+
+
+1101隔离工作区已实际准备：D:/GitHub/closures/r37-external-coverage-1101，独立分支codex/r37-external-coverage-1101，起点51ffeaed713aa27997252fdf6ad0e8926a1e79ad。Git工作树clean、两个代表性源文件与主线非samefile（非硬链接），共享Git对象库不等于共享工作文件/index。readiness已create-only落D:/GitHub/closures/r37-external-coverage-1101-readiness.json；专属cache目录/临时目录已创建，但依赖仓尚未复制，cacheCopied=false，Java离线前置不能冒已满足。外部可先做Python两项，Java前再真复制缓存并核源/目标隔离。未启动外部代码任务，主线依用户要求保持暂停。准备证据为evidence/r37-external-coverage-workspace-1101。

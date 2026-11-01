@@ -28,3 +28,6 @@ E01：自有H2仓储和真实TraceQueryService，走findTraceDetailForRead，依
 完成后只提交你拥有的文件并交commit，不merge/rebase/cherry-pick主线，不推远端。主线负责review、合并和组合验证。任何所有权、端口、缓存冲突只停相关任务报告，不能kill未知进程或改门槛。无须重复请求受限B/Root绑定/计数目录批准。
 
 readiness文件由主线在工作区外create-only创建：D:/GitHub/closures/r37-external-coverage-1101-readiness.json。它记录真实起点SHA、已创建工作树与cacheCopied状态；未有这个文件或不匹配就报告，不自行猜其它checkout。
+
+
+1101隔离工作区已实际准备：D:/GitHub/closures/r37-external-coverage-1101，独立分支codex/r37-external-coverage-1101，起点51ffeaed713aa27997252fdf6ad0e8926a1e79ad。Git工作树clean、两个代表性源文件与主线非samefile（非硬链接），共享Git对象库不等于共享工作文件/index。readiness已create-only落D:/GitHub/closures/r37-external-coverage-1101-readiness.json；专属cache目录/临时目录已创建，但依赖仓尚未复制，cacheCopied=false，Java离线前置不能冒已满足。外部可先做Python两项，Java前再真复制缓存并核源/目标隔离。未启动外部代码任务，主线依用户要求保持暂停。准备证据为evidence/r37-external-coverage-workspace-1101。

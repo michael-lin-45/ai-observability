@@ -119,3 +119,6 @@ Python先跑外包的单类，再跑原五族及新增restart类。Java在本外
 源码清单/实际exit/XML/verdict/skip及本包源前后SHA必须保留，测试报告明确只是覆盖补门。真实复制缓存前核磁盘和source是否静止，原cache只读，禁止复制settings或凭据；缓存尚未复制不得宣称离线可执行。所有临时件在外部worktree自己的tmp/test。主线只接受允许四个文件的commit；先查diff清单、生产源未动、证据真实性及正式账本未动，再cherry-pick，按最终组合重跑所需目标/全量，不自动把外部分支绿绑定当前候选。
 
 候选绑定：manifest SHA cc8d278d2c6a6e38c3085b48aea1e2d67f9a818eef156a4c46706ae00e0cd48c；role-lock SHA c6ad66e90f8bbfd3d2271e80fa85f9b035a3c8468bb3130ab45c44588c93847a；output-attestation SHA de222184096740f57ee02643063cf5879814a044b1e19ffe8b7d52089edf1313。制品报告为《R37统一Query与Root绑定候选验证报告-1101》，不把本移交文档提交算成编译基线。
+
+
+1101隔离工作区已实际准备：D:/GitHub/closures/r37-external-coverage-1101，独立分支codex/r37-external-coverage-1101，起点51ffeaed713aa27997252fdf6ad0e8926a1e79ad。Git工作树clean、两个代表性源文件与主线非samefile（非硬链接），共享Git对象库不等于共享工作文件/index。readiness已create-only落D:/GitHub/closures/r37-external-coverage-1101-readiness.json；专属cache目录/临时目录已创建，但依赖仓尚未复制，cacheCopied=false，Java离线前置不能冒已满足。外部可先做Python两项，Java前再真复制缓存并核源/目标隔离。未启动外部代码任务，主线依用户要求保持暂停。准备证据为evidence/r37-external-coverage-workspace-1101。
