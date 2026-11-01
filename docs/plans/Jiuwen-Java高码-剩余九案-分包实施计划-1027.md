@@ -1531,3 +1531,9 @@ TDD helper4方法7F→绑定11方法17F→receipt/path13方法3F→CLI14方法1F
 
 
 1101隔离工作区已实际准备：D:/GitHub/closures/r37-external-coverage-1101，独立分支codex/r37-external-coverage-1101，起点51ffeaed713aa27997252fdf6ad0e8926a1e79ad。Git工作树clean、两个代表性源文件与主线非samefile（非硬链接），共享Git对象库不等于共享工作文件/index。readiness已create-only落D:/GitHub/closures/r37-external-coverage-1101-readiness.json；专属cache目录/临时目录已创建，但依赖仓尚未复制，cacheCopied=false，Java离线前置不能冒已满足。外部可先做Python两项，Java前再真复制缓存并核源/目标隔离。未启动外部代码任务，主线依用户要求保持暂停。准备证据为evidence/r37-external-coverage-workspace-1101。
+
+### 11.30.87 进度耗时复核后的实施纠偏（1101）
+
+接续以AGENTS§6、79§11.30.87、测试39.87、R37移交§7为准。主线优先已合格M38的新候选原生P01，外部仍E01–03四文件测试包；不因本批文档HEAD前移改旧编译pin，不默认再做五阶段或后台full。目标→直接相关模块→稳定后的同源fresh/规定原生，扩大回归需写真实影响/失败/准出依据；失败Full不拼接通过。
+
+真实许可/恢复/幂等由生产出口和独立原件判定，不由test main的HOLD/marker替代。P02–P05缺细化仍先补矩阵，P08/P13缺来源仍阻塞；已闭子门不重复开，非阻断Minor分流但原必需门不删。生产修复、证据补强和正式净变化分账，墙钟不冒CPU/计费。完整遗留不删减，正式85/2/6/1不变。本批仅文档，不执行上述生产队列。

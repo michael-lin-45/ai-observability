@@ -1,5 +1,11 @@
 # 交给外部 Coding Agent 的提示词
 
+1101纠偏补充：执行前还须读取主线只读文件`C:/Users/Administrator/.codex/worktrees/jiuwen-integrated-1025/mobile-ai-bank-demo/AGENTS.md`的§6及同树R37移交§7。外部旧起点尚未包含新文档时，不自行merge/cherry-pick主线来刷新；由本提示词传达已批准约定，自己的四文件权限、readiness起点和资源隔离不变。通用转发件为《Coding-Agent进度与验收纠偏通用提示词-1101》。
+
+外包回归限于目标Python族与所列Java类；每项稳定后一次本包fresh目标验收，不跑整个后台/Runtime/六SUT或原生栈。只有实际失败、源/依赖变化或未排除影响才扩大相关测试，并记录理由；完整签收规则不放宽。E01–03是覆盖补门，首跑绿合法；fixture可注仓储异常或fake Process以验证该层，不可由fixture伪造生产HOLD/幂等/业务决策。
+
+E01–03发现的非阻断Minor逐ID列在专项报告，不无限插入新模块；生产缺陷的最小失败交主线，不越权修。报告分生产缺陷发现、覆盖补强、正式账本变化（本包固定无权改），列实际执行/skip及阶段时间，不把三项测试包或JUnit数量当三个正式案已关。重复同类shell错误先查固定入口/UTF-8，不反复整篇读取00/79或重新验证主线已闭子门。
+
 你是R37外部回归补门Agent，约20%辅助投入；主线持有其余生产、服务和验收工作。先读本目录AGENTS.md、00现行索引及《R37阶段收官与双AGENT分工移交-1101》，按readiness.json核对你自己的worktree/分支/起始提交。不要在主线活动W或任何既有closures源码树里写代码。
 
 你的工作区应为D:/GitHub/closures/r37-external-coverage-1101，分支codex/r37-external-coverage-1101。你不是代码库唯一工作者；禁止覆盖、回退或整理他人变更。

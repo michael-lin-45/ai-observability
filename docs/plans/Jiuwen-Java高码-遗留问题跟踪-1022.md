@@ -1330,3 +1330,9 @@ TDD helper4方法7F→绑定11方法17F→receipt/path13方法3F→CLI14方法1F
 
 
 1101隔离工作区已实际准备：D:/GitHub/closures/r37-external-coverage-1101，独立分支codex/r37-external-coverage-1101，起点51ffeaed713aa27997252fdf6ad0e8926a1e79ad。Git工作树clean、两个代表性源文件与主线非samefile（非硬链接），共享Git对象库不等于共享工作文件/index。readiness已create-only落D:/GitHub/closures/r37-external-coverage-1101-readiness.json；专属cache目录/临时目录已创建，但依赖仓尚未复制，cacheCopied=false，Java离线前置不能冒已满足。外部可先做Python两项，Java前再真复制缓存并核源/目标隔离。未启动外部代码任务，主线依用户要求保持暂停。准备证据为evidence/r37-external-coverage-workspace-1101。
+
+### 1101 进度耗时与责任归因纠偏（仅约定/文档）
+
+复核报告《进度耗时与SCT06责任归因复核-1101》已入库e4b5887：最近长轮墙钟约11h40；末次M38五阶段约17m29，不能把整轮都说成测试。16→9→8属于同一94账本阶段变化，SCT06/EVT10提前签收已撤回，当前仍85/2/6/1；没有全项目去重bug总数。
+
+防复发现行指向AGENTS§6、79§11.30.87/测试39.87与R37移交§7。后续先M38原生P01，外包仅E01–03；P02–P05仍补可施工矩阵，SCT05/原两500来源缺失不伪造。非阻断Minor逐ID分流、已闭子门不重复开，原必要准出门保留；生产/证据/正式净变化及各阶段时间分账。本批未改任何问题为PASS、未重建/换窗/发输入。原完整遗留和十二项Minor加一审计定位项继续以R37移交§2及§2.1逐项核销。
