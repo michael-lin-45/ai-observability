@@ -61,6 +61,28 @@ class CandidateGateTest(unittest.TestCase):
                     self.assertTrue(parent.is_relative_to(owned));parent.rmdir();parent=parent.parent
 
 
+    def test_external_carrier_is_git_exact_and_required_at_build_boundaries(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);repo=root/'repo';repo.mkdir();target=root/'closure';target.mkdir()
+            subprocess.run(['git','init','-q',str(repo)],check=True)
+            (repo/'.gitattributes').write_text('* text eol=crlf\n')
+            relative='test/observability/fixtures/BankRootStreamClosureCarrier.java'
+            source=repo/relative;source.parent.mkdir(parents=True);source.write_bytes(b'owned\r\ncarrier\r\n')
+            subprocess.run(['git','-C',str(repo),'add','.'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            subprocess.run(['git','-C',str(repo),'-c','user.name=owned','-c','user.email=owned@example.invalid','commit','-qm','owned fixture'],check=True)
+            revision=subject.git(repo,'rev-parse','HEAD')
+            fixtures=subject.export_build_fixtures(repo,revision,target)
+            self.assertEqual(b'owned\ncarrier\n',(target/relative).read_bytes())
+            subject.verify_build_fixtures(target,fixtures)
+            with self.subTest(fault='missing fixture declaration'),self.assertRaises(Rejected):subject.verify_build_fixtures(target,{})
+            (target/relative).write_bytes(b'changed')
+            with self.subTest(fault='carrier drift'),self.assertRaises(Rejected):subject.verify_build_fixtures(target,fixtures)
+            changed=copy.deepcopy(fixtures);changed[relative]['sha256']=subject.sha(target/relative)
+            with self.subTest(fault='coordinated file and SHA cannot borrow the original Git blob'),self.assertRaises(Rejected):
+                subject.verify_build_fixtures(target,changed)
+            (target/relative).unlink()
+            with self.subTest(fault='carrier missing'),self.assertRaises(Rejected):subject.verify_build_fixtures(target,fixtures)
+
     def test_pinned_template_cannot_change_or_lose_its_preflight_digest(self):
         with tempfile.TemporaryDirectory() as name:
             template=Path(name)/'role-lock.json';original={'frozen_artifacts':{'backend':{'source':'owned-original'}}}

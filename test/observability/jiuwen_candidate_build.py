@@ -104,6 +104,42 @@ def export_git_blobs(source,revision,subtree,destination):
     require(bool(origin),'A1_EXPORT_EMPTY');return origin
 
 
+BUILD_FIXTURES = ('test/observability/fixtures/BankRootStreamClosureCarrier.java',)
+
+
+def export_build_fixtures(source, revision, root):
+    origin = {}
+    for relative in BUILD_FIXTURES:
+        target = filesystem_path(root / relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        blob = git(source, 'rev-parse', revision + ':' + relative)
+        raw = subprocess.check_output(['git', '-C', str(source), 'cat-file', 'blob', blob])
+        with target.open('xb') as output: output.write(raw)
+        origin[relative] = {'gitBlob': blob, 'sha256': sha(target)}
+        require(target.read_bytes() == raw, 'BUILD_FIXTURE_NOT_GIT_EXACT')
+    verify_build_fixtures(root, origin)
+    return origin
+
+
+def verify_build_fixtures(root, origin):
+    require(type(origin) is dict and set(origin) == set(BUILD_FIXTURES), 'BUILD_FIXTURE_DECLARATION_INVALID')
+    boundary = filesystem_path(root)
+    for relative, expected in origin.items():
+        require(type(expected) is dict and set(expected) == {'gitBlob', 'sha256'}
+                and type(expected['sha256']) is str and len(expected['sha256']) == 64
+                and type(expected['gitBlob']) is str and len(expected['gitBlob']) == 40,
+                'BUILD_FIXTURE_IDENTITY_INVALID')
+        target = filesystem_path(root / relative)
+        for item in (target, *target.parents):
+            if item == boundary: break
+            require(not item.is_symlink() and not (hasattr(item, 'is_junction') and item.is_junction()),
+                    'BUILD_FIXTURE_LINKED_INPUT')
+        require(target.is_file() and sha(target) == expected['sha256'], 'BUILD_FIXTURE_MISSING_OR_CHANGED')
+        raw = target.read_bytes()
+        blob = hashlib.sha1(b'blob ' + str(len(raw)).encode('ascii') + b'\0' + raw).hexdigest()
+        require(blob == expected['gitBlob'], 'BUILD_FIXTURE_GIT_BLOB_MISMATCH')
+
+
 def validate_stage(result):
     require(type(result.get('actual_exit')) is int and result['actual_exit']==0
             and result.get('sourceStable') is True,'BUILD_STAGE_FAILED')
@@ -264,6 +300,8 @@ def prepare(args):
     require(not original.samefile(copied),'CACHE_HARDLINK_FORBIDDEN')
     origin=export_git_blobs(W,revisions['worktree'],A1,root/'a1')
     write(root/'evidence/a1-origin.json',origin)
+    fixtures = export_build_fixtures(W, revisions['worktree'], root)
+    write(root/'evidence/fixture-origin.json', fixtures)
     for name in revisions:
         pin({'runtime':args.runtime_source,'solution':args.solution_source,'core':args.core_source,'worktree':W}[name],revisions[name])
     require(tools_manifest()==tool_inputs,'PREPARATION_TOOL_DRIFT')
@@ -271,7 +309,7 @@ def prepare(args):
             'runtimeOrigin':str(args.runtime_source.resolve()),'solutionOrigin':str(args.solution_source.resolve()),
             'sharedCache':str(args.cache_source.resolve()),'templateLock':str(args.template_lock.resolve()),'templateLockSha256':template_sha,
             'java':str(args.java.resolve()),'maven':str(args.maven.resolve()),'redis':str(args.redis.resolve()),
-            'a1ExportSha256':sha(root/'evidence/a1-origin.json'),'coreSha256':sha(root/'repository/com/openjiuwen/agent-core-java/0.1.17-obs-bank-consumer-1/agent-core-java-0.1.17-obs-bank-consumer-1.jar')}
+            'a1ExportSha256':sha(root/'evidence/a1-origin.json'),'fixtureInputs':fixtures,'coreSha256':sha(root/'repository/com/openjiuwen/agent-core-java/0.1.17-obs-bank-consumer-1/agent-core-java-0.1.17-obs-bank-consumer-1.jar')}
     require(sha(args.template_lock)==template_sha,'PREPARATION_TEMPLATE_DRIFT')
     write(root/'preflight.json',config)
     print('ISOLATED_SOURCE_CACHE_READY',flush=True)
@@ -328,6 +366,7 @@ def build(args):
     require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_VERSION_MISMATCH')
     old=load_pinned_template(config)
     pin(W,config['revisions']['worktree'])
+    verify_build_fixtures(root,config.get('fixtureInputs'))
     require(sha(root/'evidence/a1-origin.json')==config['a1ExportSha256'],'A1_ORIGIN_MANIFEST_DRIFT')
     for name,item in json.loads((root/'evidence/a1-origin.json').read_text()).items():
         require(sha(root/'a1'/name)==item['sha256'],'A1_ORIGIN_FILE_DRIFT')
@@ -336,7 +375,7 @@ def build(args):
     def save():(evidence/'build-summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
     save()
     try:
-        before={key:source_manifest(root/key) for key in ('runtime','solution','a1')};write(evidence/'all-source-before.json',before)
+        before={key:source_manifest(root/key) for key in ('runtime','solution','a1','test')};write(evidence/'all-source-before.json',before)
         for key in ('runtime','solution','core'):pin(root/key,config['revisions'][key])
         redis='-Dfeat037.redis.executable='+config['redis'];selected=['bank-demo-common',*[role+'-agent-runtime' for role in ROLES]]
         runtime_modules={'spec':'service/agent-service-spec','common':'service/agent-service-adapters/agent-service-adapters-common',
@@ -347,7 +386,7 @@ def build(args):
                 ('ext',root/'solution/common/agent-runtime-ext-java/agent-service-adapters/agent-service-adapters-agentcore-ext',[redis,'clean','install'],{'ext':'.'},[]),
                 ('bank-common',demo/'bank-demo-common',['clean','install'],{'common':'.'},[]),
                 ('a1',root/'a1',[redis,'-Dbank.business-result.vertical.enabled=true','clean','install'],{'a1':'.'},
-                 ['com.bankdemo.jiuwen.result.BankModelFailureRailTest','com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest']),
+                 ['com.bankdemo.jiuwen.result.BankRootStreamClosureProcessTest','com.bankdemo.jiuwen.result.BankModelFailureRailTest','com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest']),
                 six_sut_stage(demo, selected, redis)]
         for name,path,goals,reports,required in stages:
             print('START '+name,flush=True)
@@ -355,6 +394,7 @@ def build(args):
             require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_DRIFT')
         after={key:source_manifest(root/key) for key in before};write(evidence/'all-source-after.json',after)
         require(before==after,'WHOLE_SOURCE_DRIFT')
+        verify_build_fixtures(root,config.get('fixtureInputs'))
         require(cache_manifest(Path(config['sharedCache']))==json.loads((evidence/'shared-cache-before.json').read_text()),'SHARED_REPOSITORY_CHANGED')
         spec=importlib.util.spec_from_file_location('owned_release_freezer',W/'scripts/observability/freeze-jiuwen-consumer-release.py')
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)

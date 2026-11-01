@@ -1789,3 +1789,5 @@ M30输入工具阶段：原读模板语义抽出后，缺SHA/模板已变两负�
 M32工具阶段：原six阶段原语义抽取后目标1方法2F（缺Redis参数、三个suite不是required）；补后构建14+冻结8=22方法绿。首GREEN误拼冻结测试文件名导致0tests/非0，保留设施失败，第二次按实际文件名全22通过，不用空集冒绿。源与工具待提交钉住后再prepare/build。
 
 M32首次实际prepare成功（四源pin与5202私仓真复制），build在任何Maven前以263字符S源码路径FileNotFound拒绝；extended路径实证文件存在17069字节、Git clean，属构建器Win32 IO缺口，stages空且complete=false保留。真实长路径测试先1F，随后artifact hash/长report扫描再2F；最小filesystem_path只改变IO拼写不改相对输入身份，source/cache/sha/XML读回统一extended路径，23方法全绿，实际原S6397输入读回。首测试TempDir清理错误、首次冻结pattern拼错空集亦保留；未清理其失败原件。新root改r37-c04-m32-1101另建，旧root不复用、不改preflight/基线绕过校验。
+
+M32第二次fresh：Runtime1395/0F/0E/11skip、Ext887/0F/0E/4skip、common35绿；A1实际348/3F/0E/0skip，三败均BankRootStreamClosureProcessTest缺仓外原carrier源码（隔离A1 Git导出未带它），非业务断言失败。门禁停止，未到six；原失败source/XML/actual exit不覆盖。补显式Git-exact BUILD_FIXTURES（仅BankRootStreamClosureCarrier.java），prepare导出Git blob，首尾核文件SHA与Git blob自身；fixture空声明/删失/漂移及正文+SHA协调变异均拒绝，required A1 suite补该类。设施缺API RED后补导出，协调变异1F后补Git blob绑定，最终构建16+冻结8=24绿。独立诊断root真实该类20/0F/0E/0skip/68.266s、私仓不变，不能顶替失败full。下一另建r37-c04-m32v2-1101重做完整五阶段，旧两root保留。
