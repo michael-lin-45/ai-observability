@@ -2028,3 +2028,9 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 先验日志sealAndClaim一EVAL及同源不可变、竞争/重复/错源/丢回执；再真实SDK队列有界前缀、可信bind、WORKING原读屏障、终态seal-before-enqueue、六状态、修改DTO/入队故障、关闭/drain。fixture不得自己记terminal或补恢复来证明生产。原RequestHandler历史写、正常bootstrap/progress及旧callback全局围栏与原生仍NOT_RUN，组件不代整门。
 
 39.97结果：R138f099d，最终27族clean273/0F/0E/0skip、actual0、75.138s；原子日志26、队列19、Executor37/cancel11及原Root/DTO/P02相关同源。真实marker篡改/保存失败不能过Working屏障，sealed原件入队故障由生产dispatcher恢复，丢回执零重写，in-flight不冒backlog。64原件+INDEX和101 owned身份离场见专项报告。仅组件PASS，全局/native/正式净变化0。
+
+### 39.98 P02 SDK处理线程来源与既存Task正常写
+
+用真实SDK run/item，fixture不设置处理作用域：正控status/artifact/六终态；裸metadata/客户端getEvent、错actor/Task-context拒绝；原Task缺失不补、raw并发CAS、只动head的旧progress/artifact/terminal逐错误码拒绝；未知写回执原读、重复save与线程退出不泄漏源。稳定后相关fresh，组件不代history/birth/续输入/取消/全局profile/原生。
+
+98结果：R830b0241，最终30族clean302/0F/0E/0skip、actual0、89.327s。首fresh303/1E/actual1为VerifierTest清理AOF/日志错误，保留原件；夹具保留证据后27目标及完整fresh重验。9源归一化绑定、5202依赖SHA稳定、122 owned身份逐创建时间核离场/复用；仅组件，无install/候选/native或正式净变化，下一SDK入口同步history写。

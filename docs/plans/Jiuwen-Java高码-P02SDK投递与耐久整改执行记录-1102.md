@@ -205,3 +205,25 @@ Ruling：可信输入绑定之前暂存原进度，绑定后用原SDK先形成�
 Runtime138f099d，最终27族clean273/0F/0E/0skip、actual0、75.138s，7源raw/commit归一化绑定，5202私仓守恒。62精选+INDEX及101 owned身份离场见原SDK队列前缀与先记账报告。只闭队列/producer组件，无安装/候选/原生；旧RequestHandler历史写/正常SDK/bootstrap/active取消/旧callback全局源围栏继续OPEN，自动恢复未启，正式净变化0。下一全局接线并以原SDK入口组合故障核验，不因组件多绿冒整门。
 
 97秘扫实际1/2命中，核为pageToken javap方法引用、Lua生成lease的局部变量表达式，非凭据字面量。沿既有waive-list登记精确文件/规则各1处+组指纹；原62文件不改，新增2项waiver证据后64+INDEX。本轮活动INDEX只增加新成员，未改历史freeze/manifest或源/测试；不为证据误报重跑未变273。
+
+## 下一独立单元：SDK处理线程来源与既存Task正常写围栏（P02，98）
+
+- 问题/责任：P02 Runtime适配；W61aea05、R138f099d、S1b036ec30均clean，SDK1.0.0.Final及96后5202私仓不变。
+- 范围：实际ResilientMainEventBusProcessor.run建立私有处理作用域；只有97服务端item在该run内取Event才能激活来源，客户端getEvent/伪造metadata不得授权。正常既存Task的status/artifact由原SDK构造，校验实际raw快照、固定system-agent-owner/Task-context、当前journal head/generation和原事件形状后原子提交。终态复用94/95写围栏，原processed回调独立原读才ACK，失败只保pending。
+- 可失败：无处理源/跨线程/跨owner/错事件身份拒绝；真实SDK正控进度/Artifact/六终态可写；原Task丢失不补建；SDK读后并发raw变化CAS拒绝；只换journal head但Task原文未变时旧progress/artifact/terminal必须命中INPUT_MOVED，不能被其它弱判据伪覆盖；写后丢回执原读确认，额外save/作用域结束不泄漏授权。fixture不手填ThreadLocal/run permit。
+- 允许：新TerminalDeliveryProcessingScope、TerminalDeliveryTaskStore及真实SDK/Redis目标；Resilient processor只在新store类型作用域内运行、A2AAutoConfiguration原回调确认/清理、QueueItem受控激活；Verifier抽取既有status候选纯比较、Scoped95复用该纯比较。主线00/79/测试/P02记录/报告与自有输出。无默认Bean/启用、历史迁移或外部四文件动作。
+- 回归：先新scope/store目标及95相关；稳定后P02/Root/DTO/Executor与Resilient原合同同源fresh。源码/依赖不变者复用，不重跑S工厂或旧M38。
+- 准出/停止：本单元只保护实际SDK processor的既存、当前输入正常写；同步RequestHandler历史写、合法新输入从旧INPUT_REQUIRED续接、首次Task创建、active取消和完整生产接线仍后续必要，不能凭本store类型签全链。原条件写/Root shadow协议暂沿旧受控路径，不能冒已加新围栏。
+- 现场新事实：冻结M38 supporting-artifacts/launcher/start-jiuwen-consumer-native.py第135–141行明确六角色仅Root启用session-events/input-turns。不能把“复用Root typed身份”扩大成所有叶子都有该工厂，也不能为SDK修复给叶子新增Root结算事件。后续叶子需独立SDK身份发行/受控恢复来源，保持原Root事实口径和六服务验收范围，不用缺身份缩范围。
+
+Ruling：先用真实SDK run/item闭合来源作用域与既存当前输入写，不从任意ThreadLocal或metadata授权。normal Store缺Task拒绝，birth/input-resume/history等单列不默默猜身份。Artifact候选比较复用同版公开Utils.appendArtifactToTask纯函数，只比较原SDK候选，绝不把比较对象另写Task；原TaskManager仍唯一生命周期构造/写入口。
+
+98目标执行：首轮编译T0/actual1/39.405s，测试InternalError歧义已显式导入，不计有效RED；修正后18项6F/12E、actual1、45.987s，源与5202依赖稳定，真实API壳未实现被拒绝。现实现私有实际run作用域、item激活、既存raw CAS、事件纯比较及processed原读确认；未启默认Bean或profile。初次相关目标运行中。SDK同版processor字节码exit0/stderr空，确认成功/保存错误均走processed且之后不再get原item；无需用客户端解码或fixture设权限。
+
+98相关首绿：新Store18+Scoped25/dispatcher17/queue19共79，actual0、56.279s，sourceStable/dependencyStable均真。补三项只注故障/重复save尝试的覆盖：真实SDK线程额外save拒绝且子线程不继承、写前I/O失败保SEALED、写成功但processed原读失败保SEALED；不改生产，仅补证据。下一fresh扩大理由为实际修改Resilient运行作用域/自动配置回调及Verifier共享形状比较，需覆原监督/队列清理/Root/DTO/P02相关合同，不重跑无源变的S工厂或M38。
+
+98覆盖补充21/0F/0E/0skip、actual0、31.152s；生产字节与79首绿相同。三负控均首跑绿合法。fresh使用原27族加新Store、Resilient监督和AutoConfig三族，避免把旧273拼到新测试源。无S或M38动作。
+
+98首fresh失败：303/0F/1E/0skip、actual1、56.539s。XML原件为VerifierTest空名类级JUnitException/Failed to close extension context，Windows拒删appendonly.aof与redis.log；SDK目标21及业务断言未失败。保留FAIL，不拼79/21旧绿。本轮允许补VerifierTest TempDir清理为NEVER保存原件，原PID/SHUTDOWN/waitFor/exit0断言不变，非生产修复。先相关Verifier目标，再同30族clean fresh，真实原因是夹具清理源变及首fresh失败。
+
+98结果：R830b0241，最终30族clean302/0F/0E/0skip、actual0、89.327s。首fresh303/1E/actual1为VerifierTest清理AOF/日志错误，保留原件；夹具保留证据后27目标及完整fresh重验。9源归一化绑定、5202依赖SHA稳定、122 owned身份逐创建时间核离场/复用；仅组件，无install/候选/native或正式净变化，下一SDK入口同步history写。
