@@ -219,6 +219,14 @@ def run_stage(name,root,goals,config,required_modules,required_suites):
     return result
 
 
+def six_sut_stage(demo, selected, redis):
+    required = ['com.openjiuwen.example.bankintent.intent.runtime.' + name for name in (
+        'BankRestrictedRecoveryCompositionTest', 'BankRestrictedRecoveryRedisCompositionTest',
+        'IntentAgentCompositionRootProfileTest')]
+    return ('six-suts', demo, ['-pl', ','.join(selected), '-am', redis, 'clean', 'package'],
+            {p:p for p in selected}, required)
+
+
 def prepare(args):
     root=args.root.resolve();require(not root.exists(),'CLOSURE_ALREADY_EXISTS')
     revisions={name:pin(path) for name,path in [('runtime',args.runtime_source),('solution',args.solution_source),('core',args.core_source),('worktree',W)]}
@@ -322,7 +330,7 @@ def build(args):
                 ('bank-common',demo/'bank-demo-common',['clean','install'],{'common':'.'},[]),
                 ('a1',root/'a1',[redis,'-Dbank.business-result.vertical.enabled=true','clean','install'],{'a1':'.'},
                  ['com.bankdemo.jiuwen.result.BankModelFailureRailTest','com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest']),
-                ('six-suts',demo,['-pl',','.join(selected),'-am','clean','package'],{p:p for p in selected},[])]
+                six_sut_stage(demo, selected, redis)]
         for name,path,goals,reports,required in stages:
             print('START '+name,flush=True)
             summary['stages'][name]=run_stage(name,path,goals,config,reports,required);save();print('END '+name,flush=True)

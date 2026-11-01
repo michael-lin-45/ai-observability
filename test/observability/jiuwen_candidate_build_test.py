@@ -21,6 +21,17 @@ def stage():
 
 
 class CandidateGateTest(unittest.TestCase):
+    def test_native_root_wiring_real_redis_gate_cannot_be_implicitly_skipped(self):
+        redis='-Dfeat037.redis.executable=owned-redis.exe'
+        value=subject.six_sut_stage(Path('owned-demo'),['intent-agent-runtime'],redis)
+        with self.subTest(contract='owned Redis executable reaches actual Maven phase'):
+            self.assertIn(redis,value[2])
+        with self.subTest(contract='composition suites cannot silently become optional'):
+            required={'com.openjiuwen.example.bankintent.intent.runtime.'+name for name in (
+                'BankRestrictedRecoveryCompositionTest','BankRestrictedRecoveryRedisCompositionTest',
+                'IntentAgentCompositionRootProfileTest')}
+            self.assertTrue(required.issubset(set(value[4])))
+
     def test_pinned_template_cannot_change_or_lose_its_preflight_digest(self):
         with tempfile.TemporaryDirectory() as name:
             template=Path(name)/'role-lock.json';original={'frozen_artifacts':{'backend':{'source':'owned-original'}}}

@@ -1780,3 +1780,10 @@ M30输入工具阶段：原读模板语义抽出后，缺SHA/模板已变两负�
 详79§11.30.77–78/测试39.78及《R37当前后端与Root受限恢复接线验证报告-1101》。M30后端fresh clean package1653/0F/0E/15外部skip/543.532s，866输入/709类资源独立读回通过，新模板SHA9087eff77fc14590ad8e84515f20db9e1cd60afca1c2acdd8e6fe572b6628cde；旧R32jar保留。M31实际包扫描9/8F RED→默认关固定域只读Spring配置GREEN；真实Redis Core/SDK/许可联合读取及原setter注入、键值/TTL守恒通过。S6588ce5fe0f4fc40433f1bfa39eed1394e07d712；A1/Core/Runtime生产未改。单次review0C/0I/1M，6项独立来源负控补证后最终Root clean全模块21/0F/0E/0skip/15.906s，80S输入与5202私仓守恒。父原XML/当前源/Redis真实退出通过。
 
 修正施工草案的Core类型假设：redis provider不是PersistenceCheckpointer，复用原有PersistenceCheckpointer+RedisStore非刷新只读视图，不改factory default、不新发writer Bean。测试声明的wait形状不是原UI，原私仓Runtime API测试也不冒最新组合源native。16件精选INDEX；正式85/2/6/1、AGT020 WAITING_SOURCE不变。C04未开始六包/native，下一先把S真实Redis装配测试纳入六包必执行门，再统一fresh/角色锁/原UI精确Tool Trace Replay。更早SDK耐久前窗口、BODY完整、MF/RESP/EVT10真实SDK源/RUN005/指标UI及ACTIVE/SCT05/14/FE11/CAR11/F、缺ID/原JSON和其它Minor全部保持。
+
+
+### 39.79 M32 候选门用例
+
+原six阶段既不传自有Redis binary也不将新装配suite设为required，抽取原语义后以两项目标断言RED。GREEN要求明确feat037参数、BankRestrictedRecoveryCompositionTest/RedisCompositionTest/IntentAgentCompositionRootProfileTest均必执行；全量构建/冻结器测试与缺失/skip/失败负控保留。之后五阶段真实fresh，只读原cache和源，当前后端模板SHA首尾，归档actual exit/完整XML/所有required零skip、role jar嵌入class/resources/CRC、九支撑物和launcher verify-only。native、资金输入、正式案转签不在artifact门。
+
+M32工具阶段：原six阶段原语义抽取后目标1方法2F（缺Redis参数、三个suite不是required）；补后构建14+冻结8=22方法绿。首GREEN误拼冻结测试文件名导致0tests/非0，保留设施失败，第二次按实际文件名全22通过，不用空集冒绿。源与工具待提交钉住后再prepare/build。
