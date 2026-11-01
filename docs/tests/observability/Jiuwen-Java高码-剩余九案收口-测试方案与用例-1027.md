@@ -1818,3 +1818,13 @@ M34返工进展：生产输出记录缺失/非法digest实际4F，新增snapshot
 新release=D:/GitHub/closures/r37-c04-m34-1101/release；输出snapshot SHA b3d45b15a31aa2a5778c1700cbfeb60cbd6a80e7f07cd82c5808f0331b326cad，manifest SHA 1286aee9e3f3726b5df41be5296f90e8cb1869c849c16c1d2e8ab11b011c9112，role-lock SHA cafd30adc5af6ff9abbb48752a44c1f43527c075ccc9168500ff8996d3c49225。原launcher verify-only actual0；未建native数据目录、未生成资金启用profile。两UI仅源锁未冒已部署。
 
 本条关闭M34 artifact资格缺口及M33-I01返工，不关闭C04/native/SCT06。下一新SHA绑定部署overlay接Root-only original-wait+restricted recovery、同域Redis只读核验、transfer-only money保护，再原UI同pending故障→新明确确认/取消、精确Tool/Trace/Replay与回退。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。SDK更早耐久前/历史WORKING、BODY完整/MF/RESP/EVT10真SDK源/RUN005与指标原UI及ACTIVE/SCT05/14/FE11/CAR11/F、原两500缺ID/原JSON及其它Minor全部保持。
+
+
+### 39.82 M35 部署overlay目标矩阵
+
+T01正例固定闭形profile；T02每个SHA/同域字段/角色/schema/端口变异与重复JSON键拒绝；T03 NOT_QUALIFIED或缺producer snapshot、原summary非true及原stage/source漂移拒绝；T04六角色命令矩阵Root恢复true而money=false，仅transfer money=true，余角色显式off，输入command不改；T05继承relaxed环境/JVM/Spring注入清除但无关模型配置保留；T06直接CLI冲突/错role或JAR拒绝；T07加载真实冻结controller且__file__/原函数原件SHA不变、money loader绑定不变；T08新data create-only receipt、resume同绑定与变化拒绝，无旧receipt不采纳；T09 verify-only无data无Popen；T10restart仍为原命令/环境及PID-birth退出合同。使用构造artifact仅作工具测试，不代真实producer原生证明。
+
+真实预检：M34原snapshot及原阶段/source同源通过、旧M33候选拒绝且无新data；原控制器/money完整族通过。服务现场先归属再启停；原生测试必须实际进入Root恢复Bean、原UI同pending与真实资金body1/body0、许可状态与单输入单结算及精确Tool ERROR/OK，不能以部署profile绿签正式案。
+
+
+M35单次review0C/1I/1M：I01实证同data/profile恢复可换后端database，真实入口负控1F后把database解析为显式必填并将resolved绝对路径绑定receipt，恢复前拒绝换库；合法库内容写入不要求旧SHA。启动与verify-only要求owned库文件存在，数据库路径不等于资金许可。M35-M01（overlay生成后的命令/env未直接再过perform_control的专门测试）按Minor延期；现有原controller restart测试仅为继承合同子证据，不声称T10新增直接覆盖。真实native/Root Bean/恢复和原UI门仍待。无第二次review。
