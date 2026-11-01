@@ -2016,3 +2016,9 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 真实原SDK/自有AOF Redis：先前不同terminal/interrupted拒绝；生产recover从WORKING投递原sealed事件并原读确认；已落盘零重投；写前失败/写后丢回执分别待确认/原读ACK；OPEN、busy、缺Task、坏原件、两worker、超时/中断与冷重启。只注故障/计数/读原件，fixture不调SDK重投来代dispatcher。最终相关fresh重跑受影响94十一族，不以组件结果签全局/native。
 
 39.95结果：最终12族clean131/0F/0E/0skip、actual0、47.822s，R01ae86da；dispatcher17/fence25包含六状态、零重投原读、冷重启、竞争、超时/中断/线程退出。首次36的1F/1E保留，修生产退出后完整fresh，不拼接。47原件+INDEX及80 owned身份离场见对应报告。仅组件PASS，全局/native/正式净变化0。
+
+### 39.96 P02可信输入身份与日志绑定
+
+目标：原工厂typed身份等于实际turn并跨restore不变；伪造metadata不影响；同会话多输入不同；server-only listener槽JSON/toString/equals隔离；确切request/固定owner-task-context-conversation、缺typed身份/重复通知/注册未知均拒绝且无假body许可；无listener旧流程兼容。测试只证SPI和真实journal绑定，不用mock业务准入签原生。Runtime Root/Deferred相关及Solution SessionInputBoundary回归，新私仓spec闭包来源须独立绑定。后续队列/global/native保持NOT_RUN。
+
+39.96结果：Re951dd8e/S1b036ec30，R24族clean200零F/E/skip；S三族clean45零F/E/skip、Maven0、collector1/recovery0。首次fixture全库计数69/9F保留，按本案key纠正后重跑完整200。真实typed身份、restore、私有DTO槽、未知注册/目标失败和class来源门通过；68原件+INDEX及私仓15 SHA变化单列见报告。只闭组件，队列/global/native/正式净变化0。

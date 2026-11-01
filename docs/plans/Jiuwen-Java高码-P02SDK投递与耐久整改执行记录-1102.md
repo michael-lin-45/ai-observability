@@ -149,3 +149,31 @@ Ruling：先前状态仅允许SUBMITTED/WORKING作为恢复候选；已经完全
 ### 95限定收官
 
 Runtime01ae86da，最终相关12族clean131/0F/0E/0skip、actual0、47.822s；生产dispatcher17/fence25及原合同全部同源。新前态覆盖6F已修；初实现超时/中断线程不退1F/1E已修，未以36或42替最终131。80个owned PID+birth离场、5202私仓守恒；47精选+INDEX详生产SDK恢复调度与前态冲突报告。仅组件闭合，无默认M2/install/package/自动恢复/候选/native或正式净变化。下一可信input与原入队前seal及正常全局写链，不能把专用恢复SDK路径冒全局保护。
+
+## 下一独立单元：可信输入身份与日志绑定（P02，96）
+
+- 问题/责任：P02 Runtime协议适配及Solution受信输入工厂；W6004db1、R01ae86da、S6588ce5（当前三树clean），实际Core ac367478/SDK1.0.0.Final和5202私有依赖。
+- 定位事实：原A2AExecutor先submit/startWork，后orchestrator prepareTask→RootInputInvocation.begin；工厂此时才生成真实turn UUID。InputTurnBoundaryFactory现有producer/session/turn是服务端对象，restore校验受控快照。不得把JSON metadata、snapshot字段猜测、日志head或transport随机nonce冒该输入来源。
+- 设计：在ServeInputBoundary加可选typed ServeInputIdentity（producer/conversation/inputId），默认null兼容旧实现；Solution原Boundary用已有producer/session/turn返回，不新增第二个ID。RootInputInvocation只在实际begin完成open/restore后通知ServeRequest的server-only listener；DeferredSettlement wrapper必须原样转发identity。新TerminalDeliveryInputBinding仅给确切同一request/可信task-context/固定system-agent-owner注册journal并把Handle交后续队列绑定，不授body许可。重复/错owner/错request/错会话/缺typed身份/注册未知结果均拒绝，绝不从metadata回退。
+- 允许：Runtime spec新增两SPI、ServeRequest私有槽、RootInputInvocation最小通知/转发、新绑定组件及目标；Solution仅InputTurnBoundaryFactory与SessionInputBoundaryTest；主线00/79/测试/P02记录、报告和自有输出。无upstream/外部四文件/候选/历史Task修改。
+- 可失败判据：typed ID与原工厂turn一致且restore不变；三输入各新ID、客户端伪造无效；server-only槽不进JSON/toString/equals；精确request绑定，错误身份零journal；已有同input不新增generation也不是新执行grant，注册I/O未知不放行；旧无listener流程保持。这里只验证输入身份/日志绑定，不让mock prepareTask代生产准入。
+- 回归：新Runtime目标与Root输入/DeferredSettlement相关；Solution原SessionInputBoundary及自动装配相关。因跨spec接口变化，私有新spec依赖闭包必须显式构建/来源绑定，仅私仓允许install，默认M2仍禁止。稳定后受影响相关fresh，不默认全候选或六服务；最终整链接线/原生门不减。
+- 停点/原生：本单元后接原SDK队列prelude等待与seal-before-enqueue，再接正常global写链；此前无默认Bean/profile/自动恢复。原SDK AgentEmitter无公开queue setter、MainEventBus take包内，已有只读队列定位不能冒新增写hook已可用。后续用公开EventQueueItem承载源必须证明实际SDK处理线程作用域，不能靠任意ThreadLocal授权。
+
+Ruling：加兼容默认null的typed身份SPI，复用真正turn UUID，避免依赖observability snapshot的私有JSON布局；代价是Solution依赖需要使用本轮新spec并重验。现有Root输入/SDK启动时序差异不靠提前生成身份掩盖，本单元保持未启，队列prelude与全部写围栏后续显式完成。
+
+96 API壳首轮11/0F/10E/0skip、actual1、33.145s，旧无listener路径首跑绿合法。开始typed身份验证、原begin通知与Deferred转发、精确request绑定。新监听槽仅server-only transient/JsonIgnore/ToString及equals排除；目标回调失败或注册未知后不自动重复通知。SourceFactory真实ID/restore及跨spec闭包待后续本单元验证，不以接口壳提前签。
+
+96首次实现11/6F、actual1、54.288s，均为共享自有Redis中的测试oracle按全库数entry污染后案，非身份生产校验失败。相关覆盖在该目标失败未检查前已启动，属于顺序失误，原回执保留不作签收；后续先修精确本案journal key再仅跑目标，稳定后才相关fresh。没有flushDB/清理其它用例或减弱产物断言。新增typed值格式/target回调未知/监听所有权覆盖，均待最终同源验证。
+
+96精确key目标15/0F/0E/0skip、actual0、30.850s；此前coverage实际50.978s/actual1保留。现在才扩大到Root/DTO及P02相关最终clean；新spec与RootInputInvocation实际class变化，不能套旧131。随后仅将本轮已验Runtime reactor包安装到独占私仓，明确写入来源/差异/内嵌class，供Solution原工厂联测；不触默认M2或冻结候选，不把skipTests安装当测试PASS。
+
+96 Runtime最终相关clean为24族合计200（spec15/app185）/0F/0E/0skip、actual0、51.361s；此前coverage为69/9F/actual1、50.978s，均原全库计数fixture缺口，保留不拼接。私仓安装actual0、49.478s，明确-DskipTests不是测试结果；5202文件数量不变但15个文件SHA改变，全部六个owned Runtime坐标内。新spec/app jar内5个关键class与200 fresh逐项相同，fresh-class-match.json保存，不因文件数相同声称依赖没变。Solution随后使用这个新闭包，不能再套旧私仓SHA。
+
+96 Solution原工厂目标20/2F/1E、actual1、31.966s，精确证明原typed方法默认null，原Runtime Deferred调用拒绝缺来源。现在仅增加原Boundary.identity复用producer/session/turn，不生成ID、不解析metadata或更改snapshot/settlement；先目标20再相关fresh。
+
+96 S目标20绿、actual0、25.191s；最终三族Maven原45/0F/0E/0skip、actual0，但collector Python实际1，未生成result.json。原因普通Win32路径270字符报missing，原XML仍存在、扩展路径可读，不猜其它进程删除。只用已有filesystem_path入口恢复三原XML/哈希，写独立recovered-result.json，保留collector1，不改原件/重跑未变测试；source-before/after记录清单相同、9个本轮源码均在清单且与新commit归一化相同，私仓5202逐SHA未变。旧helper对长路径覆盖有限，后续入口统一扩展路径；不把记录清单称全盘覆盖。Runtime e951dd8e、Solution1b036ec30已提交，不影响原实际编译源；完整来源在恢复回执。
+
+### 96限定收官
+
+Re951dd8e/S1b036ec30；Runtime24族clean200零F/E/skip、actual0；Solution三族clean45零F/E/skip、Maven0、collector1/只读恢复0分列。私仓安装15文件SHA变化仅owned Runtime六坐标、5关键class等fresh200，非测试PASS；未安装Ext新包或动冻结候选。9源原件与commit归一化绑定、135 owned PID+birth离场，1 PID复用未操作；68精选+INDEX见可信输入身份与日志绑定报告。仅组件闭合，下一队列prelude/seal及正常global写链；自动恢复/native/正式仍未签。
