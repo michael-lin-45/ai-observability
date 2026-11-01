@@ -153,3 +153,5 @@ Python先跑外包的单类，再跑原五族及新增restart类。Java在本外
 P01在原M38冻结闭包上完成N01–N05，原件 `D:/GitHub/closures/r37-c04-m38-native-1102`，精选 `docs/tests/observability/evidence/r37-m38-native-1102`。运行配置曾错读旧vault endpoint，已用同凭据/模型对照200定位并显式取新树endpoint；不是模型失效，凭据未打印/复制。两条正式目标腿同pending body1/CONSUMED与重启body0/CANCELLED，受信Trace/Replay与Tool父链、M34隔离部署回退和原数据回切/离场齐。本轮进程全部退出，不沿用旧13角色/PID快照。
 
 正式计数器actual0仍94=85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT020 WAITING_SOURCE不变，C04其余门与SCT06不扩签。下一独立单元P02，先按当前Runtime 1f061d29准确列enqueue/唯一SDK写者/持久边界/通用投递故障及历史WORKING只读分类矩阵，再按原合同实施；历史迁移不由本轮授权暗含。P03–P14与外部E01–03继续按§2/2.1，不重开已闭子门。
+
+1102 P02后续：SDK/Redis组件原故障确证WORKING/cache FAILED；缓存子门已在Runtime a1a609c1修复，最终fresh五族30绿、同class故障cache回真实WORKING，但SDK终态耐久仍actual3/FAIL-OPEN。原artifact/P01不代该新源native。原件/报告已落地；下一按79§11.30.90选择耐久恢复权威，未新增日志schema或改历史Task。完整P03–P14和外部E01–E03保留。

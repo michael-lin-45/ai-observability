@@ -1952,3 +1952,25 @@ TDD helper4方法7F→绑定11方法17F→receipt/path13方法3F→CLI14方法1F
 对应79§11.30.88，详细矩阵/回执/原件见《M38新候选原生与回退验证报告-1102》。N01–N04在原M38候选与修正后的显式endpoint配置上通过；N05部署回退、同数据回切、逐实际进程路径/制品SHA、源数据守恒及最终离场均有独立真实回执。计数器actual0仍94=85 PASS/2 FAIL/6 NOT_RUN/1 SKIP。此节是原39.85五门的执行记录，不新增正式用例，也不把目标脚本断言次数当bug数。
 
 中间失败与边界：旧vault endpoint403是本轮配置来源错位，改用新树endpoint同模型/凭据200后才开展后续原生；旧失败独立保留。读取器编译actual2/1后入口修正为0，无Java生产改动。确认腿六个实际输入含两个额外原HTTPtyped负控，六个不同turn/event与SENT逐一对齐；取消腿三输入三结算。telemetry NOT_PROVEN、缺源和P02–P14不扩签。
+
+### 39.89 P02 SDK终态持久化前目标用例（1102）
+
+对应79§11.30.89。首单元不连接银行窗口/LLM，不运行历史pending；使用原SDK MainEventBus/Queue与生产A2AAutoConfiguration/RedisTaskStore，自有Redis空闲端点和独立目录。
+
+| 定位键 | 健康/故障输入 | 可失败oracle |
+| --- | --- | --- |
+| P02持久化健康 | 原WORKING Task，原SDK terminal FAILED event，不注故障 | 实际客户端得到FAILED、Redis原Task为FAILED，原terminal保存一次；真实exit0 |
+| P02持久化单故障 | 同入口，在原FAILED save注入一次失败，恢复后不由probe重投/强写 | 独立读取仍WORKING即actual非0并记OPEN；保留客户端InternalError、原save尝试数和Redis前后原值，不把探针执行成功包装成产品通过 |
+| P02来源负控 | 错Task/context/事件，缓存与Redis差异 | 不拿其它任务终态或内存get代本原Task耐久，随后补准确负控 |
+
+此矩阵仅SDK/存储组件定位，Root结算、公开HTTP/许可/body还须原合同后续证据；没有生产变更前不重跑六包或原生栈。历史WORKING迁移仍未授权。
+
+P02缓存子门：delegate未写即抛错后不可读到伪terminal/interrupted，不可由list把失败候选再写成终态；首写失败不可留下phantom Task；Error也须清失败项并原样传播；已写后回执丢失必须独立读delegate且不重投；失败后下一次Working必须重新落delegate；旧失败不得撤销并发较新coalesced值。旧草案“恢复先前coalesced”已因未知写入结果风险作废，以79§11.30.89缓存设计为准。首轮14方法4F原件保留，新增后重跑需注明测试源变化，不能套旧14绿。
+
+P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并发list若抓到该候选，在delegate写前暂停；先让原save失败/撤销，再恢复list，Redis/独立delegate必须仍原Working且仅原保存尝试，不得由list重投。修后list跳过critical会直接到原list读取，测试同步观察两条真实路径而非fixture提前拦截生产。原fresh29结果不代此新增门。
+
+### 39.90 P02下一耐久协议选型的测试边界（提案，NOT_RUN）
+
+79§11.30.90为尚未选择的方向，不把本节当已批准用例数或实际执行。选择通用日志后须细化每个日志/SDK持久边界、原事件指纹、失联和重启、已写丢ACK、冲突/旧代次/缺来源的待裁决负控；选择银行受限对账则通用SDK组件原RED继续保留OPEN，不能缩原P02签收面。两者均禁止fixture预先HOLD或mock业务幂等，既有SCT06原门不删除。
+
+1102缓存最终回执：17/1F交错RED→五族fresh30/0F/0E/0skip、actual0；独立实际class读回，SDK/Redishealthy0、fault3，故障终态仍未耐久，不将fault改为PASS。详P02缓存报告/INDEX；无新六包/原生签收，历史WORKING与39.90选型仍独立。
