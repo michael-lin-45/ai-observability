@@ -251,3 +251,23 @@ Ruling：SDK history会合法清除已ACK状态的message，之后不能仅靠�
 99结果：Racaa8700，最终32族clean336/0F/0E/0skip、actual0、85.510s；SDK public history、24目标含AOF重启与原文receipt，初始失败和夹具修正分列。5源绑定、5202依赖SHA不变、82 owned身份核离场/复用。仅组件，无install/候选/native，正式净变化0；下一已ACK前输入续接与旧源围栏。
 
 99 QA：表格0、diff0；秘扫初1为既有Lua lease表达式，精确一处waiver后64文件0未豁免/1已豁免/0失效。63精选+INDEX；无修改原件或重跑未变336。
+
+## 下一独立单元：已ACK前输入的受控SDK续接（P02，100）
+
+- 问题/责任：P02 Runtime适配，W3d89b482、Racaa8700、S1b036ec30，SDK1.0.0.Final/5202私仓同源。99只给同步history权限，当前正常Store不能从上一输入等待状态进入新输入Working；Scoped原前态保护仍须保留。
+- 允许：新TerminalDeliveryPredecessor只读解析真实历史entry与receipt；正常Store及Scoped终态围栏复用并在Lua提交时核旧entry/receipt未变；Verifier抽取99已有receipt纯比较；新真实SDK/Redis续接目标。主线00/79/测试/记录/报告。无默认装配、新body权限、叶子事实、历史迁移或外部四文件。
+- 可失败：真实前输入INPUT_REQUIRED/AUTH_REQUIRED由SDK落库并ACK；新input只能紧邻上一generation、同actor/root/Task/context，原Task完全匹配原事件或其受控history SHA receipt，再由新SDK源推进。未ACK、非等待终局、错marker/绑定、坏/陈旧receipt、跨代、读后entry/receipt变化不准推进；只换head以及新代已写后旧progress/artifact/terminal不能覆盖。仍写实际SDK候选，无fixture业务HOLD。
+- 设计：Task marker只定位历史记录，不能单独授权。只从真实entry.binding构造旧Handle，核canonical源摘要、同root及ACK原件/receipt和等待状态，读不注册/修记录。把旧entry/receipt原文随本次提交比较；Lua先判当前head/gen再判前态，避免Java旧marker判断掩盖旧代拒绝。原Scoped默认既存WORKING兼容合同保留，严格正常Store额外要求当前marker或合法前代证明；默认生产装配尚未启，兼容模式不冒全局合格。
+- 回归：新目标先实际负控/正控，Scoped旧六终局保护、dispatcher和98/99相关；稳定后原32族加新续接同源fresh。无源变S/M38不跑。
+- 原生/停止：只闭SDK新输入接续组件；首Task出生、active取消/旧callback/叶子可信发行、Root条件写与history receipt协同、全局受控构造/扫描和候选原生仍后续。SDK通过不授Core body，正式净变化0。
+- 阻塞：无当前必要用户信息。若原raw有其它合法Root条件写而receipt未同步，保留拒绝并在全局Root写门解决，不凭metadata放宽。
+
+Ruling：只接受紧邻、同root、已ACK的等待前输入，保留任意已完成/失败/取消终局与未知前态拒绝。前代证明携带原文到Lua，不能先读一次ACK就把CAS当整个授权。严格Store的终态marker前置判断移入原子前态门，当前head始终先裁决；既存显式Scoped兼容模式分层，不包装成全局严格模式。
+
+100首目标24/14F/7E、actual1、27.127s。其中10个负控fixture期望NOT_CONFIRMED错误，现有生产已有精确PREDECESSOR_UNRESOLVED，修正fixture不改生产错误码；4个合法dispatcher续接真实拒绝，4个合法Working与3个新代已写旧源情景被Working屏障拒绝为实际未实现。先按修正后测试源跑8合法续接精确RED，再实现；不把10个期望错误当生产缺陷。
+
+100有效合法RED8/4F/4E、actual1、45.081s；实现真实前代解析/共享receipt纯比较与正常/严格终态原子再验后，五族111/0F/0E/0skip、actual0、37.701s。旧Scoped25和dispatcher17原保护同源通过。追加正常及终态读证明后改entry/receipt四交错负控、跨generation和坏receipt generation两负控；只补测试，生产不变。一次嵌套Python草稿语法错误未写源，改用单层here-string执行后成功，不计Maven RED。
+
+100补充目标30/0F/0E/0skip、actual0、47.072s，正常/终态各entry及receipt读后变化均由实际SDK Lua拒绝，跨代和receipt generation故障不授权。生产与111首绿同字节。最终fresh沿99的32族加本单元续接（33族），理由为Verifier共享纯比较、正常/Scoped Lua及新前代入口发生生产变化；不拼旧336和新30。
+
+100结果：R024df10c，最终33族clean366/0F/0E/0skip、actual0、69.765s；目标30含正常/终态前代entry与receipt读后竞态，严格旧源先head拒绝。首24中10个fixture错误分类与有效RED8分列；5源绑定、5202依赖SHA不变、88 owned身份核离场/复用。无install/候选/native或正式变化；下一实际新Task出生能力，Root条件写/完整全局门保留。

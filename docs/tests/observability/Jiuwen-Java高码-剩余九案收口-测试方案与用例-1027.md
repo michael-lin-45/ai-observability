@@ -2040,3 +2040,9 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler public send/stream及生产wrapper。正控原history/状态message/metadata/artifacts守恒与重复入口receipt；负控无入口、伪marker、raw并发、只动head、未ACK/坏receipt/错actor/Task-context、额外save、跨线程及入口退出；I/O写前/写后丢回执不自动retry，原agent调用独立计数。稳定后相关同源fresh；birth/续输入/取消/完整profile/native不由此替代。
 
 99结果：Racaa8700，最终32族clean336/0F/0E/0skip、actual0、85.510s；SDK public history、24目标含AOF重启与原文receipt，初始失败和夹具修正分列。5源绑定、5202依赖SHA不变、82 owned身份核离场/复用。仅组件，无install/候选/native，正式净变化0；下一已ACK前输入续接与旧源围栏。
+
+### 39.100 P02 已ACK前输入SDK续接
+
+用真实SDK先入INPUT_REQUIRED/AUTH_REQUIRED并原读ACK，可选99真实public history写；新输入journal注册只是投递身份，测试不声称body权限。新源Working/Artifact/终态及显式恢复正控；未ACK、非等待终局、跨代/actor、坏marker/receipt、读后旧entry/receipt变化拒绝；head-only及新代Task已写后旧三类事件拒绝。稳定后Scoped旧六终局及原P02/Root/DTO/Executor/入口同源fresh，不用fixture先HOLD证明生产。
+
+100结果：R024df10c，最终33族clean366/0F/0E/0skip、actual0、69.765s；目标30含正常/终态前代entry与receipt读后竞态，严格旧源先head拒绝。首24中10个fixture错误分类与有效RED8分列；5源绑定、5202依赖SHA不变、88 owned身份核离场/复用。无install/候选/native或正式变化；下一实际新Task出生能力，Root条件写/完整全局门保留。
