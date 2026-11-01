@@ -15,7 +15,7 @@ from jiuwen_money_http import OwnedRedis, redis, send, await_pending, await_even
 from jiuwen_shadow_first_create import dependency_snapshot, normalize_classpath, argfile, run_process
 from jiuwen_restricted_recovery import (
     ContractFailure, require, legacy_send, held_rearm_contract, explicit_retry_case,
-    frozen_event_payloads, retained_event_payloads, body_observation,
+    frozen_event_payloads, retained_event_payloads, body_observation, select_verified_runtime, verify_runtime_classes,
 )
 
 POINTS = {'before-append': 91, 'after-append': 92, 'after-rearm': 93}
@@ -56,10 +56,12 @@ def run_case(args, point, java_args):
         leaf = Node(root, 'leaf', 1, leaf_port, leaf_port, server.port, java_args, args.module, args.java, money_enabled=True)
         nodes.append(leaf)
         summary['leaf_ready'] = leaf.await_ready()
+        if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, summary['leaf_ready'])
         node = Node(root, 'root', 1, root_port, leaf_port, server.port, java_args, args.module, args.java,
                     origin_observation=True, recovery_inspection=True, root_crash=point)
         nodes.append(node)
         summary['root_ready'] = node.await_ready()
+        if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, summary['root_ready'])
         sid = 'sp-crash-'+point+'-'+uuid.uuid4().hex[:10]
         summary['sid'] = sid
         if legacy:
@@ -124,10 +126,12 @@ def run_case(args, point, java_args):
         restarted_leaf = Node(root, 'leaf', 2, leaf_port, leaf_port, server.port, java_args, args.module, args.java, money_enabled=True)
         nodes.append(restarted_leaf)
         summary['leaf_restored_ready'] = restarted_leaf.await_ready()
+        if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, summary['leaf_restored_ready'])
         restored = Node(root, 'root', 2, root_port, leaf_port, server.port, java_args, args.module, args.java,
                         origin_observation=True, recovery_inspection=True, resume_recovery=True)
         nodes.append(restored)
         summary['root_restored_ready'] = restored.await_ready()
+        if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, summary['root_restored_ready'])
         # This nonfinancial, separate session only starts the real opt-in production recovery scanner.
         auxiliary_sid = 'scanner-probe-'+uuid.uuid4().hex
         status, wire, auxiliary = legacy_send(root_port, auxiliary_sid, '你好', False)
@@ -187,6 +191,8 @@ def main():
     for name in ('module', 'evidence', 'java', 'redis'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--point', choices=['all', *POINTS], default='all')
+    parser.add_argument('--runtime-worktree', type=Path)
+    parser.add_argument('--runtime-build-summary', type=Path)
     args = parser.parse_args()
     args.retry_decision = 'confirm'
     args.module = args.module.resolve()
@@ -195,25 +201,32 @@ def main():
     suite = ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props = {item.get('name'): item.get('value') for item in suite.find('properties')}
     cp = normalize_classpath(props.get('surefire.test.class.path') or props.get('java.class.path') or '', args.module)
+    cp = select_verified_runtime(args, cp)
     inputs = [*cp, args.module/'src', args.module/'pom.xml', Path(__file__),
               *[Path(__file__).with_name(name) for name in ('jiuwen_restricted_recovery.py', 'jiuwen_confirmation_joint_recovery.py',
                  'jiuwen_money_http.py', 'jiuwen_shadow_first_create.py')]]
+    if args.runtime_build_summary is not None:
+        inputs.extend([args.runtime_build_summary, args.runtime_build_summary.parent/'report-map.json'])
     before = dependency_snapshot(inputs)
     compiled = args.evidence/'fixture-classes'
     compiled.mkdir()
     compile_args = args.evidence/'javac.args'
     argfile(compile_args, ['-parameters', '-encoding', 'UTF-8', '-cp', os.pathsep.join(map(str, cp)), '-d', str(compiled),
-                          str(args.module/'src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java')])
+                          str(args.module/'src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java'),
+                          str(args.module/'src/test/java/bankjoint/testsupport/RootSettlementPause.java')])
     compile_exit = run_process([str(args.java.with_name('javac.exe')), '@'+str(compile_args)], args.evidence/'javac.log')
+    (args.evidence/'javac.exit.json').write_text(json.dumps(compile_exit, indent=2), encoding='utf-8')
     require(compile_exit['actual_exit'] == 0, 'FRESH_FIXTURE_COMPILE_FAILED')
     java_args = args.evidence/'java.args'
     argfile(java_args, ['-cp', os.pathsep.join(map(str, [compiled, *cp]))])
     baseline = dependency_snapshot([*inputs, compiled, compile_args, java_args])
     report = dict(complete=False, scope='Owned real JVM crash recovery; no candidate/native sign-off', cases={})
+    report['runtimeOverlaySelected'] = args.runtime_worktree is not None
     exit_code = 1
     try:
         for point in POINTS if args.point == 'all' else [args.point]:
             report['cases'][point] = run_case(args, point, java_args)
+        select_verified_runtime(args, cp) # Recheck the exact full build after the real HTTP run.
         require(dependency_snapshot(inputs) == before
                 and dependency_snapshot([*inputs, compiled, compile_args, java_args]) == baseline, 'SOURCE_OR_DEPENDENCY_DRIFT')
         report['sourceStable'] = True

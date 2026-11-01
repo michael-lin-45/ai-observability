@@ -612,6 +612,17 @@ def runtime_overlay(runtime,summary_path):
     require((classes[0]/'com/openjiuwen/service/spec/spi/ExternalTaskInputAdmission.class').is_file(),'RUNTIME_ADMISSION_CLASS_MISSING')
     return classes
 
+def select_verified_runtime(args, classpath):
+    """Opt in to the current full-verified Runtime; a partial selection must never fall back."""
+    runtime = getattr(args, 'runtime_worktree', None)
+    summary = getattr(args, 'runtime_build_summary', None)
+    require((runtime is None) == (summary is None), 'RUNTIME_OVERLAY_ARGUMENT_PAIR')
+    if runtime is None:
+        return list(classpath)
+    overlay = runtime_overlay(runtime, summary)
+    return [*overlay, *[entry for entry in classpath if entry not in overlay]]
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for field in ('module','evidence','java','redis'):parser.add_argument('--'+field,type=Path,required=True)

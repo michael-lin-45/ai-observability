@@ -1733,3 +1733,25 @@ M28执行收敛：最终full后直接运行同源完整八案，其中SDK stream
 无install/package/原生候选或历史pending操作。正式94=85/2/6/1、AGT020 WAITING_SOURCE；最新组合双Root/三崩溃/C04统一fresh源锁候选原UI/Tool/Trace/Replay，BODY完整、MF/RESP/EVT10源/RUN005/指标UI及ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保持。下一先补当前组合源双Root与三崩溃影响。
 
 Runtime已提交 67a254f53082681f59c2912d630e265393469be9，提交前后当前644输入仍等最终1180 full source SHA；W证据包243件INDEX，QA表格/正式94/diff均0，秘扫253文件0未豁免命中（仅00历史字段精确一次豁免）。原生/install/package仍未动。
+
+
+### 11.30.76 M29 最新组合源双Root与三崩溃影响（施工）
+
+承M28 Runtime67a254f/W5fbf68c，原owner/crash驱动只从A1旧surefire CP取Runtime，不能给当前组合源背书。只改可复跑测试设施：两个CLI新增成对可选runtime-worktree/runtime-build-summary，经既有严格runtime_overlay验证完整clean/原XML/当前源守恒并把target置CP首；缺一个参数拒绝，无两参时原模式保持。每个Root/叶ready包括重启实例都须verify_runtime_classes；运行后再验同一build，不能只看源SHA或进程未报错。javac显式编译原RootSettlementPause依赖，不改fixture/Runtime/资金生产代码。
+
+先目标负控：参数半对、坏/失败/针对性build拒绝、目标CP优先且无重复、旧模式不伪装新source。再原双owner/test crash oracle回归。独立两个owned driver可并行（自有data/随机Redis，无Java共享全局），双Root真实同基线CAS屏障一胜一败、body1、原四事实；三个实际halt91/92/93各原frozen回执恢复/body0后新明确确认body1，早晚append事实数不混。原scanner辅助sid只启动公开生产扫描，非资金确认/非手调私有方法。失败新源证据单挂，不拿旧通过补。
+
+Runtime同644源最终1180含6skip/A1同87源348只作同源引用，不无谓重复Maven full。冻结两个真实run输入、实际exit、源/私仓守恒，父独立原SQLite冷bundle及AOF、原许可/Task/字段、加载类/实际crash exit/PID核验。只开副本SQLite，延续M28审计纠正。一次独立代码/证据review，Important反例修、Minor挂账。此子门不代C04统一fresh/角色锁/新候选/原UI/Tool/Trace/Replay，正式85/2/6/1/AGT020 WAITING_SOURCE及完整余项保持。
+
+
+### 1101 M29 当前组合源双Root/三崩溃影响收官
+
+详79§11.30.76/测试39.76及《R37最新组合源双Root与三崩溃验证报告-1101》。旧owner/crash只取A1旧CP的覆盖缺口已成对可选严格Runtime overlay/所有ready类SHA/后验build验证补齐，不改旧未选择模式。API设施RED→39目标/85相关Python绿；Runtime仍67a254f同644源1180含6skip、A1同87源348只引用，不冒新full。
+
+实际owner139.629s/crash259.349s均0，238W输入/5202私仓/644R输入守恒。双Root同expectedDigest真实CAS一胜一败、body1/四事实；halt91/92/93实退出非operator，原frozen event恢复、新明确确认body1/各三事实。另3个非金融scanner辅助sid各独立COMPLETED/零操作已冷库补证，不藏输入。父8出箱+8Core冷bundle/4AOF/15类/四MAC JVM/34角色退出与最终34 distinct PID通过，review一次设施0C/0I/0M。
+
+父脚本路径语法/猜anchor字段/误把permit枚举当记录/宽泛替换伤聚合输出/固定distinct PID数等失败原件保留，最终第七目录实际0并独立读完整证明形状；不把中间exit0子证明当绿，不重跑原业务或改原件。下一核验器先冻结实际schema与输出形状、角色和PID分账。
+
+仅以上当前组合四场影响子门CLOSED，C04统一fresh源锁/新候选/原UI精确Tool/Trace/Replay尚未开始。更早SDK终态持久化前/通用投递矩阵/历史WORKING，以及BODY完整/MF/RESP/EVT10真实源/RUN005/指标UI与ACTIVE/SCT05/14/FE11/CAR11/F/缺ID和原JSON/其它Minor完整保留，正式85/2/6/1、AGT020 WAITING_SOURCE不变。未install/package/原生或历史pending操作。
+
+提交前QA：141件精选INDEX；表格0真缺陷、正式94复算及diff实际0。秘扫初2项为实际CP credential目录的directory标记，按真实目录/精确字段核验后逐文件各1豁免并保留证明；最终152文件0未豁免命中、3个精确豁免（含00历史字段）。

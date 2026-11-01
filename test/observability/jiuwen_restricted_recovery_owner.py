@@ -12,7 +12,7 @@ from jiuwen_confirmation_joint_recovery import Node, free_port, request, turn, t
 from jiuwen_money_http import OwnedRedis, redis, send, await_pending, await_events, task_updates, http_failure
 from jiuwen_shadow_first_create import dependency_snapshot, normalize_classpath, argfile, run_process
 from jiuwen_restricted_recovery import (ContractFailure, require, frozen_event_payloads, retained_event_payloads,
-    body_observation, original_operation, held_rearm_contract)
+    body_observation, original_operation, held_rearm_contract, select_verified_runtime, verify_runtime_classes)
 from jiuwen_restricted_recovery_crash import state, body_rows
 
 
@@ -41,10 +41,12 @@ def scenario(args, java_args):
         leaf = Node(root, 'leaf', 1, leaf_port, leaf_port, server.port, java_args, args.module, args.java, money_enabled=True)
         nodes.append(leaf)
         report['leaf_ready'] = leaf.await_ready()
+        if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, report['leaf_ready'])
         first = Node(root, 'root', 1, first_port, leaf_port, server.port, java_args, args.module, args.java,
                      origin_observation=True, recovery_inspection=True)
         nodes.append(first)
         report['root_ready'] = first.await_ready()
+        if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, report['root_ready'])
         sid = 'sp-owner-'+uuid.uuid4().hex[:10]
         report['sid'] = sid
         initial = turn(first_port, sid, '向张三转账100元', evidence=root/'first-wire.json')
@@ -78,6 +80,7 @@ def scenario(args, java_args):
         leaf2 = Node(root, 'leaf', 2, leaf_port, leaf_port, server.port, java_args, args.module, args.java, money_enabled=True)
         nodes.append(leaf2)
         report['leaf_restored_ready'] = leaf2.await_ready()
+        if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, report['leaf_restored_ready'])
         report.update(before=before, after=after, leaf_before=leaf_before,
             leaf_after=request(f'http://127.0.0.1:{leaf_port}/owned/state?task={leaf_task}'),
             member=member, frozenRecoveryOrigin=batch['recoveryOrigin'], events=events)
@@ -90,6 +93,7 @@ def scenario(args, java_args):
                         origin_observation=True, recovery_inspection=True, root_admission_barrier=True)
             nodes.append(node)
             ready = node.await_ready()
+            if getattr(args, 'runtime_worktree', None) is not None: verify_runtime_classes(args.runtime_worktree, ready)
             contenders.append((node, port, ready))
         report['contenders'] = [ready for _, _, ready in contenders]
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -159,30 +163,39 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('module', 'evidence', 'java', 'redis'):
         parser.add_argument('--'+name, type=Path, required=True)
+    parser.add_argument('--runtime-worktree', type=Path)
+    parser.add_argument('--runtime-build-summary', type=Path)
     args = parser.parse_args()
     args.module, args.evidence = args.module.resolve(), args.evidence.resolve()
     args.evidence.mkdir(parents=True, exist_ok=False)
     suite = ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot()
     props = {item.get('name'): item.get('value') for item in suite.find('properties')}
     cp = normalize_classpath(props.get('surefire.test.class.path') or props.get('java.class.path') or '', args.module)
+    cp = select_verified_runtime(args, cp)
     inputs = [*cp, args.module/'src', args.module/'pom.xml', Path(__file__),
         *[Path(__file__).with_name(name) for name in ('jiuwen_confirmation_joint_recovery.py', 'jiuwen_money_http.py',
          'jiuwen_shadow_first_create.py', 'jiuwen_restricted_recovery.py', 'jiuwen_restricted_recovery_crash.py')]]
+    if args.runtime_build_summary is not None:
+        inputs.extend([args.runtime_build_summary, args.runtime_build_summary.parent/'report-map.json'])
     before = dependency_snapshot(inputs)
     compiled = args.evidence/'fixture-classes'
     compiled.mkdir()
     compile_args = args.evidence/'javac.args'
     argfile(compile_args, ['-parameters', '-encoding', 'UTF-8', '-cp', os.pathsep.join(map(str, cp)), '-d', str(compiled),
-                          str(args.module/'src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java')])
+                          str(args.module/'src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java'),
+                          str(args.module/'src/test/java/bankjoint/testsupport/RootSettlementPause.java')])
     result = run_process([str(args.java.with_name('javac.exe')), '@'+str(compile_args)], args.evidence/'javac.log')
+    (args.evidence/'javac.exit.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
     require(result['actual_exit'] == 0, 'FRESH_FIXTURE_COMPILE_FAILED')
     java_args = args.evidence/'java.args'
     argfile(java_args, ['-cp', os.pathsep.join(map(str, [compiled, *cp]))])
     baseline = dependency_snapshot([*inputs, compiled, compile_args, java_args])
     report = dict(complete=False, scope='Owned real Redis/two-Root HTTP race; no candidate/native acceptance')
+    report['runtimeOverlaySelected'] = args.runtime_worktree is not None
     code = 1
     try:
         report['case'] = scenario(args, java_args)
+        select_verified_runtime(args, cp) # Recheck the exact full build after the real HTTP run.
         require(dependency_snapshot(inputs) == before
                 and dependency_snapshot([*inputs, compiled, compile_args, java_args]) == baseline, 'SOURCE_OR_DEPENDENCY_DRIFT')
         report.update(sourceStable=True, complete=report['case']['complete'])
