@@ -1148,3 +1148,12 @@ Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍0
 设施缺类RED→9目标绿，A1新clean344零skip/0F/E/176.077s，86输入/5202私仓守恒，34生产源资源同M17未改。Python35绿；八HTTP235输入/5202私仓守恒，父8SQLite/AOF/15独立class/16签名核验/51原进程退出通过。Runtime仍09bd8c0d显式target overlay，与原full1175含6skip同源，不称又跑Runtimefull或已换新候选。
 
 一次review0C/0I/1M：M23-M01暂停期完整claim身份变异断言延期，实际八案父已强核；M22-M01及旧Minor保持。仅本旧等待callback子门CLOSED，HELD旧完成/事务内全库/最新双owner崩溃影响/C04及BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/package/原生启停或历史pending操作。
+
+
+### 1101 M24 BODY未入函数relay寿命修复收官
+
+详79§11.30.71/测试39.71及《R37BODY未入函数relay寿命修复报告-1101》。首组三探针绿否证宽泛假设；收窄为before失败或skip叠加高优先after失败，真实Core4测2失败实证下一body串旧sid/call。仅adapter两主源用弱callback真实Core寿命只读锚+thread/ordinal/invocationId，身份装饰入口即取即删，失效UNKNOWN；保原body位置/卡片/返回/Throwable及M17 finally。真实Core已确认身份正控保持；纯手工RailExecutor无Core寿命证据的首条身份旧断言作历史，未手填hook。
+
+目标16绿，默认A1 clean348/0F/0E/0skip/196.292s，87输入/5202私仓守恒。父解析原XML/当前源与私仓；独立javac和JVM均actual0、四真实Core方法通过、三加载类与Maven同字节；主输出68→69，仅NativeBodyObservation所属4类与ObservedConfirmationRail变。review一次0C/0I/0M。Runtime09bd8c0d clean，未install/package/原生或pending操作，不把M23旧HTTP扩绑新BODY源。
+
+仅本寿命子门CLOSED；BODY嵌套/异线程/full capture/RETURN-THREW/native、SP HELD旧完成/事务内全库/最新双Root三崩溃影响/C04统一候选，MF/RESP/EVT10真实SDK源/RUN005/指标UI和ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON与M10–13/M22-M01/M23-M01完整保持。正式94=85/2/6/1，AGT020 WAITING_SOURCE不动。下一先补可复跑暂停期全身份和摘要类型负控，再推进SP剩余网络/统一候选，不凭本组件修复签SCT06。
