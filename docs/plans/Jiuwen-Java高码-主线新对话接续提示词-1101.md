@@ -2,13 +2,18 @@
 
 你接手的是已持续实施的OpenJiuwen Java银行适配主线，不是从零重做项目，也不是R37外包Agent。请在核对最小必要上下文后继续已授权开发和验证，不只汇报计划后停工。通用约定见本工作树AGENTS.md，实际任务与正式状态见下述文档。
 
-## 1. 工作树与任务边界
+## 1. 最新仓库、共同基线与任务边界
 
-- 唯一主线工作树：`C:/Users/Administrator/.codex/worktrees/jiuwen-integrated-1025/mobile-ai-bank-demo`。
-- 任务分支：`codex/jiuwen-integrated-1025`。先核真实cwd/branch/status及当前HEAD；不要误在`D:/GitHub/mobile-ai-bank-demo`的`dev-jiuwen`施工，也不自动创建新worktree、切分支或清理目录。
-- 原长对话停止写入该工作树后，由本对话接管单写者。若发现其它实际写者或资源所有权冲突，只暂停冲突项，记录并继续独立工作；不覆盖或回退他人变更。
-- 用户已有授权继续遗留修复，并可安排已确认归属服务的正常启停；未知PID不得杀。仓库迁移、自建远端、推送、合并、gc、历史改写和数据清理不属于本任务，它们此前只是讨论方案。
-- 外部分包提示词和独立worktree虽已准备，但用户尚未下发本通用提示词；不要假定外包已经实施或集成。不要把E01–03四文件限制套到本主线，也不要擅自启动额外Coding Agent重复施工。
+- 唯一主线工作树：`D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101`；任务分支：`codex/jiuwen-mainline-1101`。开新对话时选择这个目录，先核cwd/branch/status/HEAD，不在旧1025工作树或主目录dev上写功能。
+- 仓库主发布远端为`github-self`：`https://github.com/michael-lin-45/mobile-ai-bank-demo.git`；`origin`是旧GitHub，`gitcode`继续保留。不把它们的同名分支当作同一个远端，也不假定首次推送已完成，必要时只读核远端SHA。
+- 已整合稳定基线：`101dba686fe0ab8f2fddf27f2db8bf740cea8ec5`，已包含62c8ec3两线整合与b696814的AGENTS同步声明。master、dev-jiuwen在该稳定基线，主/外两个Agent从本次提示词交接提交起步；交接提交SHA唯一取自`D:/GitHub/closures/r37-external-coverage-1101-readiness-integrated-v2.json`的`startCommit`，不把101dba6当作冻结制品的编译pin。
+- 两个Agent同仓、同起点，使用**不同分支与工作树**。主线为上面的mainline分支；外部为`D:/GitHub/closures/r37-external-coverage-1101`上的`codex/r37-external-coverage-1101`。不在同一分支共写，不擅自启动额外Agent重复施工。
+- 首次接手核对v2记录中的primaryWorktree/primaryBranch与共同起点；若主线后来已有合法提交，只核该起点是当前HEAD祖先及实际diff，不reset回旧起点。原51ffeaed外部起点、v1 readiness及旧1025工作树只供历史查询，不作新包入口。
+- 主线拥有既定生产修复、主线方案/测试/正式账本、候选及原生服务协调；外部仅拥有其任务书指定四文件。外部不可改生产或启停服务。主线若改其依赖接口，记录相关commit/合同差异，组合验证时处理，不让外部通过改生产凑绿。
+- 单一写者接管。发生实际文件/服务/端口/DB/缓存冲突时只暂停冲突项并继续独立工作；不能覆盖、回退他人更改或kill未知PID。worktree不隔离DB、端口、Maven仓和全局配置，不能借“不同分支”跳过资源核验。
+- 主人下发本任务书启动新对话后，按已批准队列继续开发与验证；本次仅更新提示词的会话不执行P01。00中“只做整合”的执行范围是上一阶段停点；主人将本任务书作为新对话任务下发后，按这里重新授权的开发范围推进，原产品合同/准出不变。先把独立施工单元记入日志后行动，不要求先返回一串审批式确认，也不反复请求已批准方案。
+- 正常本地小步提交允许；外部只交commit，由主线审查和组合验证后集成到dev-jiuwen，阶段合格再进入master。不得直接在master写功能，不自动push/mirror/force、改远端、gc、重写历史、清理数据或把未分配文件顺手入库。发布按主人明确指令执行。
+- 主目录`D:/GitHub/mobile-ai-bank-demo`还有18份原有未提交PS脚本，已保全但不属于共同BASE。遇缺脚本引用时先核本单元是否确需及其来源，不盲跑其它树的本地版本，不把这些未交付文件当既有绿证据，不用git add全目录混入。
 
 ## 2. 最少必读，禁止重灌旧对话
 
@@ -18,16 +23,17 @@
 2. `docs/specs/observability/design/00-现行口径与作废条款索引-0922.md`：先读当前摘要和与本任务有关的权威/作废项，不整篇输出。
 3. `docs/plans/Jiuwen-Java高码-R37阶段收官与双AGENT分工移交-1101.md`：§1来源、§2完整遗留、§2.1 Minor、§7执行纠偏、§8本次交接。
 4. `docs/specs/observability/design/79-Jiuwen剩余九案收口-开发详细设计-1027.md` §11.30.85–87，以及 `docs/tests/observability/Jiuwen-Java高码-剩余九案收口-测试方案与用例-1027.md` §39.85–87。
-5. 原件索引和启动参考：`docs/tests/observability/Jiuwen-Java高码-R37统一Query与Root绑定候选验证报告-1101.md`、`docs/tests/observability/Jiuwen-Java高码-R37受信Root绑定部署工具验证报告-1101.md`；仅缺具体证据时定点读取其引用原件。
+5. Git整合来源补充：`docs/plans/Jiuwen-Java高码-主线同步与新GitHub推送指引-1101.md`和`docs/tests/observability/Jiuwen-Java高码-两开发线整合与分支gitignore核查报告-1101.md`，只读结论与来源边界，不重做该整合。
+6. 原件索引和启动参考：`docs/tests/observability/Jiuwen-Java高码-R37统一Query与Root绑定候选验证报告-1101.md`、`docs/tests/observability/Jiuwen-Java高码-R37受信Root绑定部署工具验证报告-1101.md`；仅缺具体证据时定点读取其引用原件。
 
-旧聊天上百轮不需要全文导入；旧“已签PASS/全部全绿/全OPEN”不能覆盖现行文档。`042081a`只是历史移交截面，之后有e4b5887耗时审计、e8cd966执行约定及本次提示词分层更新；接手以实际最新提交和当前权威为准，不能回退到042081a。
+旧聊天上百轮不需要全文导入；旧“已签PASS/全部全绿/全OPEN”不能覆盖现行文档。`042081a`只是历史移交截面，之后有e4b5887耗时审计、e8cd966执行约定及本次提示词分层更新；接手以实际最新提交和当前权威为准，不能回退到042081a。旧R37移交中的W路径、分支、v1 readiness及“Git迁移只在讨论”已由本提示词与v2记录取代；任务规格/设计判据仍沿用其现行条款。
 
 ## 3. 当前状态（1101快照，接手重新核）
 
 - 正式94：85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。FAIL为SCT05/06；六NOT_RUN为EVT10/12、SCT03/14、FE11、CAR11；SCT07 RAG是本批范围外SKIP。F终局另挂，不能给出全项目bug数或完成百分比。
 - SCT04保留原R32 PASS；SCT06、EVT10历史提前签收已撤回，不能复活旧86口径。AGT020仍WAITING_SOURCE。
 - 已批准：受限B（原绑定完整且权威PREPARED、新明确确认后才续接；未知/已消费待裁决）、固定受信Root事实绑定、工具计数目录项；时长另审。不重复请求这些已有批准。
-- M38已合格artifact：`D:/GitHub/closures/r37-c04-m38-1101`，**未激活**。它不是旧M35窗口/M34运行包。本次仅复算账本并核manifest存在，没有重做候选验证或探活。
+- M38已合格artifact：`D:/GitHub/closures/r37-c04-m38-1101`，**未激活**。它不是旧M35窗口/M34运行包。本次提示词更新只读比对manifest、role-lock、output-attestation三SHA均与下列值相同；不代表重新验证五阶段或当前服务，也不代表合并后的后台已随M38部署。
 - M38编译来源：W `0dc49f7810212c88e886ead923e0e57a38805e98`、Runtime `1f061d293fb8be80588cdb0eba21eb216c9f0bf8`、Solution `6588ce5fe0f4fc40433f1bfa39eed1394e07d712`、Core `ac36747815034ea49af25e66f4887544a9be3696`。后续文档提交不冒充编译基线。
 - 候选manifest SHA：`cc8d278d2c6a6e38c3085b48aea1e2d67f9a818eef156a4c46706ae00e0cd48c`。
 - role-lock SHA：`c6ad66e90f8bbfd3d2271e80fa85f9b035a3c8468bb3130ab45c44588c93847a`。
@@ -40,13 +46,13 @@
 
 从79§11.30.85、测试39.85 N01–N05接续：
 
-1. 先核M38输入SHA、冻结源码/输出证明及实际资源，找到现有M38-D显式绑定部署工具及上次M35起法。读取必要原件，不从头构建全套基础设施。
+1. 先核共同BASE、M38输入SHA、冻结源码/输出证明及实际资源，找到现有M38-D显式绑定部署工具及上次M35起法。先比较本轮实际使用的A1/Runtime/Solution/backend与原候选的源/制品/配置，Git合并后台的验证不能冒作旧M38原生证据。若可使用原冻结闭包且严格来源一致，复用其资格；若确有生产源/依赖/配置差异导致原门不适用，记录差异并按原合同另建必要候选单元，不改旧pin或绕校验。不得为启动旧包临时checkout共享源树、替换共享M2或把当前hash补成历史证明。
 2. 在本次明确归属的新data/profile中做显式候选部署；保持Root只读恢复、transfer-only资金保护和受信后台绑定。不就地改旧strict profile/manifest/state绕校验，不伪装controller身份，原live数据不覆盖。
 3. N01：真实query与stream停叶同typed码；N02：同pending故障后用户新明确确认，原body1/CONSUMED；N03：停根/叶/Redis恢复后原UI取消，body0/CANCELLED。
 4. N04：精确Tool ERROR及成功OK父链无污染；原Trace业务头部受信有源、技术状态和遥测完整性独立；原Replay与UI回读，同输入/turn/trace/operation/attempt关联、WAITING守恒、单输入单结算。
 5. N05：受控启停/回退与进程离场、数据守恒。相关原生门齐后只按正式案原判据决定状态，不能仅凭P01绿跳过SCT06其余必需门。
 
-开工把单元、来源、可复用证据、回归范围、准出/停止点写工作日志，用一句进展说明后继续执行，不等用户再次确认。新发现故障先最小真实目标RED→修→相关回归；已有合格M38先完成其原生门，不因新聊天/文档HEAD改变就重做M37 full或五阶段。实际源/依赖/配置改变、失败、未排除风险或原签收要求才扩大验证，保留触发依据和所有失败原件。
+开工把单元、来源、可复用证据、回归范围、准出/停止点写工作日志，用一句进展说明后继续执行，不等用户再次确认。新发现故障先最小真实目标RED→修→相关回归；已有合格M38先核适用性并完成其原生门；真实合并差异按上面第1条处理，不能用“只是换分支”忽略差异，也不因新聊天/纯文档HEAD改变就重做M37 full或五阶段。实际源/依赖/配置改变、失败、未排除风险或原签收要求才扩大验证，保留触发依据和所有失败原件。
 
 ## 5. 完整余项不能丢，但不要同时展开
 
@@ -55,3 +61,7 @@
 P02–P05尚需点位/身份/预期/负控矩阵，不声称所有方案完整；P08/P13缺真实来源保持阻塞，不伪造码或JSON。已闭子门核适用性后复用，非阻断Minor排固定队列，不无限插队拖住P01，原安全/准出门不得删减。
 
 每单元收官更新现行进展、遗留、设计/测试与必要00对应项。报告生产修复、证据补强、正式净变化三栏，列真实命令、actual exit、skip和阶段时间；不要把墙钟都归为测试，不把夹具保护当生产，不把制品合格当已上线。达到用户明确停止点就停；其余在授权范围继续推进，不用“上下文不足”替代完成。
+
+## 6. 两Agent交付接合
+
+外部仅E02→E03→E01及四文件报告，不承担P01，也不代主线签收。收到外部commit后，先核从v2共同起点出发且只改授权四文件；主线代码若已前进，在主线的受控集成结果上运行直接相关合同，再决定是否需要更大验证，不把外部分支绿直接套给当前candidate。旧分包v1“cache目录已建”不等于依赖已复制；外部Java前置以v2及其真实复制回执为准。缺来源和方案未细化项继续分账，主线不因等外部补门停掉不依赖它的P01。

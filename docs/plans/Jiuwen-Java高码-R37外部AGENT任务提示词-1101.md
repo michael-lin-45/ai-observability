@@ -1,39 +1,62 @@
-# 交给外部 Coding Agent 的提示词
+# R37外部Coding Agent：独立分支回归补门任务书
 
-1101纠偏补充：执行前还须读取主线只读文件`C:/Users/Administrator/.codex/worktrees/jiuwen-integrated-1025/mobile-ai-bank-demo/AGENTS.md`的§6及同树R37移交§7。外部旧起点尚未包含新文档时，不自行merge/cherry-pick主线来刷新；由本提示词传达已批准约定，自己的四文件权限、readiness起点和资源隔离不变。通用转发件为《Coding-Agent进度与验收纠偏通用提示词-1101》。
+你承担约20%的辅助覆盖任务E01–E03，主线负责生产、服务、候选与正式验收。此文件下发给你用于开始该分包；仅更新提示词的会话不启动代码任务。本任务书是具体分工，不是所有Agent的永久运行规范。
 
-外包回归限于目标Python族与所列Java类；每项稳定后一次本包fresh目标验收，不跑整个后台/Runtime/六SUT或原生栈。只有实际失败、源/依赖变化或未排除影响才扩大相关测试，并记录理由；完整签收规则不放宽。E01–03是覆盖补门，首跑绿合法；fixture可注仓储异常或fake Process以验证该层，不可由fixture伪造生产HOLD/幂等/业务决策。
+## 1. 最新仓库、工作树与启动来源
 
-E01–03发现的非阻断Minor逐ID列在专项报告，不无限插入新模块；生产缺陷的最小失败交主线，不越权修。报告分生产缺陷发现、覆盖补强、正式账本变化（本包固定无权改），列实际执行/skip及阶段时间，不把三项测试包或JUnit数量当三个正式案已关。重复同类shell错误先查固定入口/UTF-8，不反复整篇读取00/79或重新验证主线已闭子门。
+- 仓库主发布远端`github-self`：`https://github.com/michael-lin-45/mobile-ai-bank-demo.git`。旧origin/GitCode保留；本包不推任何远端。
+- 你的唯一工作树：`D:/GitHub/closures/r37-external-coverage-1101`；分支：`codex/r37-external-coverage-1101`。
+- 主线只读对照位置：`D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101`；主线分支：`codex/jiuwen-mainline-1101`。不能去旧1025工作树、主目录dev或其它closure源树施工。
+- 两个Agent共享仓库和起点，不共写分支/工作树。稳定集成来源为`101dba686fe0ab8f2fddf27f2db8bf740cea8ec5`，共同交接提交唯一取自`D:/GitHub/closures/r37-external-coverage-1101-readiness-integrated-v2.json`的`startCommit`。
+- 旧起点51ffeaed、旧v1 readiness中的1025主线路径和cache状态仅为历史，不再作为本包启动来源。本次提示词提交后由主控把尚未开工的外部分支快进到共同交接提交并create-only生成v2记录，v1不覆盖。
+- 开工先读本树AGENTS§5/6、00当前相关摘要、R37移交§3/6/7及本任务书；旧文档中的位置/起点字段以本任务书与v2替代。通用约定不扩大下方四文件权限。
+- 首次开工必须核实际cwd/branch/HEAD/status与v2匹配，HEAD等于startCommit且tracked worktree clean；后续自己的提交必须从该起点延伸，只包含本包四文件。若readiness缺失/不符或已有不明修改，只报告并暂停受影响项，不自行merge/rebase/cherry-pick/reset或另猜checkout。主线HEAD后来前进不要求你跟着换基线。
+- 你不是代码库唯一工作者；不覆盖、回退、移动或整理他人内容。主线持有服务/DB/端口，外部不得触碰；共用Git对象库不等于共享工作文件、index或可写依赖仓。
 
-你是R37外部回归补门Agent，约20%辅助投入；主线持有其余生产、服务和验收工作。先读本目录AGENTS.md、00现行索引及《R37阶段收官与双AGENT分工移交-1101》，按readiness.json核对你自己的worktree/分支/起始提交。不要在主线活动W或任何既有closures源码树里写代码。
+## 2. 四文件所有权与任务顺序
 
-你的工作区应为D:/GitHub/closures/r37-external-coverage-1101，分支codex/r37-external-coverage-1101。你不是代码库唯一工作者；禁止覆盖、回退或整理他人变更。
+你只拥有以下四文件，不追加“顺手修复”的生产、构建或全局文档文件：
 
-你只拥有：
+1. `test/observability/jiuwen_trace_recovery_window_test.py`（E02修改）。
+2. `test/observability/jiuwen_recovery_window_restart_test.py`（E03新增）。
+3. `observability/backend/src/test/java/com/observability/service/TraceRootFactBindingFailurePropagationTest.java`（E01新增）。
+4. `docs/tests/observability/Jiuwen-Java高码-外部分包回归补门报告-1101.md`（新增报告和case matrix）。
 
-1. test/observability/jiuwen_trace_recovery_window_test.py（E02补完整descriptor的单字段变异）；
-2. test/observability/jiuwen_recovery_window_restart_test.py（E03新增）；
-3. observability/backend/src/test/java/com/observability/service/TraceRootFactBindingFailurePropagationTest.java（E01新增）；
-4. docs/tests/observability/Jiuwen-Java高码-外部分包回归补门报告-1101.md（新增专项报告及case matrix）。
+顺序E02→E03→E01，每项小步提交并记录实际HEAD。生产当前基本行为正确，任务是补覆盖，首跑绿合法；不要为虚构RED改生产。真实失败先区分夹具/产品，保留最小复现并交主线；不删断言凑绿，也不由fixture先HOLD/return或伪造业务幂等/决策证明生产保护。
 
-任务顺序E02→E03→E01，每项独立记录真实结果与commit。生产当前基本行为正确，任务是补测试覆盖，不要求虚构RED；有真实失败先辨夹具/产品，不能删断言凑绿，不能越权改生产。
+### E02：完整descriptor的精确负控
 
-E02：完整合法12字段descriptor先正控，再深复制单改schemaVersion=true/false/1.0/字符串/null；profileId/systemKey/entryProfileId分别错值和非文本。文件入口变异后重算descriptor SHA，不能靠旧hash或少字段先拒绝而伪称覆盖精确类型。所有负控不spawn，正确完整对象仍过。
+从完整合法12字段outer descriptor建正控，深复制每次只改一个字段：schemaVersion=true、false、1.0、字符串、null逐项拒绝；profileId/systemKey/entryProfileId分别错值和非文本。文件入口变异后重算descriptor SHA，不能因旧hash或少字段先拒绝而伪称精确类型覆盖。全部负控不spawn，完整合法对象仍过。不得修改生产overlay或放宽原validator。
 
-E03：从实际installed M35 recovery overlay产生Root/transfer/其它角色command/env，保存到synthetic owned记录，再调用原run-jiuwen-native-window.perform_control restart，以fake Process/spawn捕获结果。验证Root恢复域、transfer-only money、统一Redis、继承清理后环境与生成结果完全保持；一次spawn、无重复flag/全局污染，controller.__file__/money loader不变。注意原restart复用已生成command/env，不会再调prepare_launch；不得为错误测试改成重跑prepare。M38的backend Popen代理每次重施绑定是不同合同。
+### E03：原restart保留实际overlay生成结果
 
-E01：自有H2仓储和真实TraceQueryService，走findTraceDetailForRead，依次注入directory.systems、producer映射、fact查询、turn查询故障，断言异常传播，不能返回UNKNOWN/WAITING_SOURCE成功对象。补健康/合法缺源控制、未授权在绑定读之前截止；区分启动时受控TRACE_ROOT_FACT_BINDING_INVALID与运行时库异常。不要改生产加测试开关，不用手工调用私有方法代公开入口，不使用主线live DB/Redis。
+从实际installed M35 recovery overlay为Root、transfer、其它角色产生command/env，写synthetic owned记录，再调用原`run-jiuwen-native-window.perform_control restart`，仅用fake Process/spawn捕获。分别断言Root恢复域、transfer-only money、统一Redis、清理继承后的环境与生成结果完全保持；一次spawn、无重复flag/全局污染、controller.__file__/money loader不变。原restart复用已经生成的command/env，不会重新prepare_launch；不得为错误测试改成重跑prepare。M38 backend Popen每次重施受信绑定属于另一个合同，不混签。
 
-必须隔离：Python测试只用临时合成制品/fake Process；Java只跑本包新增类及TraceRootFactBindingTest、TraceRootFactBindingConfigurationTest。Maven使用你自己真实复制的缓存，显式-Dmaven.repo.local，默认fresh时间戳输出放你自己的tmp/test；不install共享仓、不hardlink、不改settings/global env。若readiness未列缓存完成，请先真复制已验证后台缓存到专属路径并记录源/目标，不得无意使用共享可写仓。
+### E01：真实公开读取链异常传播
 
-禁止启动原生栈/LLM/collector/UI，禁止资金输入、触碰live H2/Redis/Outbox/Core pending、重建或激活candidate、修改manifest/role-lock/profile或指标目录。禁止改00、79、总计划、遗留总表和正式94；正式口径仍85/2/6/1、AGT-020 WAITING_SOURCE。M36属于另一Runtime仓，不在你的包中，不得去历史runtime树施工。
+自有H2仓储和真实TraceQueryService，经公开`findTraceDetailForRead`依次注入directory.systems、producer映射、fact查询、turn查询四故障，断言异常传播，不能返回UNKNOWN/WAITING_SOURCE成功对象。补健康、合法缺源及未授权在绑定读取前截止对照；区分启动期统一TRACE_ROOT_FACT_BINDING_INVALID包装与运行期库异常。不要调用私有方法代替公开入口、不添加生产测试开关、不用live DB。不复用会被别的测试AfterAll删除的静态profile文件。
 
-测试报告保留命令、actual exit、原XML、case verdict、源SHA及skip；当次原件放你worktree的tmp/test，不进test/。专题报告给出三项分别是否覆盖、任何失败与完整commit列表；发现生产缺陷保存最小复现后交回主线，不能顺手扩修。
+## 3. 验证范围与资源隔离
 
-完成后只提交你拥有的文件并交commit，不merge/rebase/cherry-pick主线，不推远端。主线负责review、合并和组合验证。任何所有权、端口、缓存冲突只停相关任务报告，不能kill未知进程或改门槛。无须重复请求受限B/Root绑定/计数目录批准。
+- Python只跑这两个目标族，临时合成制品/fake Process，不跑原生栈或整个test目录。源码和执行模块路径须来自本树/声明的只读冻结输入，不隐式import旧工作树版本。
+- Java只跑E01及`TraceRootFactBindingTest`、`TraceRootFactBindingConfigurationTest`。迭代定向，稳定后一次本包默认fresh时间戳目标验收；不跑整个后台、Runtime或六SUT，不默认重打候选。
+- 专属Maven仓：`D:/GitHub/closures/r37-external-coverage-1101-cache/repository`；专属临时目录：`D:/GitHub/closures/r37-external-coverage-1101-temp`；Maven输出仍位于本外部工作树的tmp/test。v2的cacheCopied=false表示Java尚无完整依赖复制证明，即使目录存在也不冒已就绪。
+- 已验证可读缓存来源为`D:/GitHub/closures/jiuwen-branch-integration-1101/repository`，只读使用其内容真复制到自己的专属仓，并保存源/目标/复制真实exit及完整性回执。不hardlink、不写共享M2、不install、不改settings或global env。原readiness不可覆盖；复制完成另建本包回执。本包可先做Python，Java前再复制，不因等缓存反复重做Python。
 
-readiness文件由主线在工作区外create-only创建：D:/GitHub/closures/r37-external-coverage-1101-readiness.json。它记录真实起点SHA、已创建工作树与cacheCopied状态；未有这个文件或不匹配就报告，不自行猜其它checkout。
+下面是从你的工作树根执行的目标入口；Java须先满足专属缓存前置：
 
+```powershell
+& 'C:/Python312/python.exe' -m unittest discover -s test/observability -p jiuwen_trace_recovery_window_test.py
+& 'C:/Python312/python.exe' -m unittest discover -s test/observability -p jiuwen_recovery_window_restart_test.py
+& 'D:/Program Files/apache-maven-3.9.16/bin/mvn.cmd' -o -f observability/backend/pom.xml '-Dmaven.repo.local=D:/GitHub/closures/r37-external-coverage-1101-cache/repository' '-Dtest=TraceRootFactBindingTest,TraceRootFactBindingConfigurationTest,TraceRootFactBindingFailurePropagationTest' test
+```
 
-1101隔离工作区已实际准备：D:/GitHub/closures/r37-external-coverage-1101，独立分支codex/r37-external-coverage-1101，起点51ffeaed713aa27997252fdf6ad0e8926a1e79ad。Git工作树clean、两个代表性源文件与主线非samefile（非硬链接），共享Git对象库不等于共享工作文件/index。readiness已create-only落D:/GitHub/closures/r37-external-coverage-1101-readiness.json；专属cache目录/临时目录已创建，但依赖仓尚未复制，cacheCopied=false，Java离线前置不能冒已满足。外部可先做Python两项，Java前再真复制缓存并核源/目标隔离。未启动外部代码任务，主线依用户要求保持暂停。准备证据为evidence/r37-external-coverage-workspace-1101。
+按本机实际已验证Python入口执行并记录版本/路径；Windows显式UTF-8，真实exit而非尾行。不得以固定build目录结果作为本包最终fresh验收。只有真实失败、源/依赖变更、未排除影响或原门要求才扩大相关回归，并说明理由；失败Full不拼旧Full。
+
+## 4. 禁止事项、交付与停止点
+
+禁止启动LLM/原生栈/collector/UI、资金输入、触碰live H2/Redis/Outbox/Core pending、重建/激活candidate，禁止修改manifest/role-lock/profile/指标目录。M36独立Runtime不属于本包。禁止改00、79、AGENTS、总计划、遗留表和正式94。当前正式口径85/2/6/1、AGT-020 WAITING_SOURCE仅为交接快照，外部无权据测试绿回写。
+
+无需先返回审批式七要素清单；在自己的工作日志记单元/来源/失败判据/回归/准出后继续已授权任务。记录真实命令、actual exit、原XML、case verdict、源前后SHA、skip及阶段时间。当次原件放本树tmp/test，只有允许的专题报告写精选矩阵；非阻断Minor逐ID登记，不无限插新模块。受限B、Root绑定、计数目录已有批准，不重复请示，也不据此获得本包外生产权限。
+
+完成后只提交四个授权文件，报告三个门各自覆盖与未完成、发现的生产问题、测试补强及完整commit列表。正式案净变化固定为无权改，不把三包或JUnit数量写成三案关闭。交主线review和组合验证；不自行合并/变基/挑拣主线、不推任何远端。全部三项交付后停止，不擅自接P01或其它功能包；缺资源/所有权只停冲突项，不kill未知进程。
