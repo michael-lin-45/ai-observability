@@ -223,6 +223,8 @@ def prepare(args):
     root=args.root.resolve();require(not root.exists(),'CLOSURE_ALREADY_EXISTS')
     revisions={name:pin(path) for name,path in [('runtime',args.runtime_source),('solution',args.solution_source),('core',args.core_source),('worktree',W)]}
     tool_inputs=tools_manifest()
+    require(args.template_lock.is_file(),'TEMPLATE_LOCK_MISSING')
+    template_sha=sha(args.template_lock)
     root.mkdir();(root/'evidence').mkdir();(root/'temp').mkdir()
     write(root/'evidence/shared-cache-before.json',cache_manifest(args.cache_source))
     for name,source in [('runtime',args.runtime_source),('solution',args.solution_source)]:
@@ -241,11 +243,24 @@ def prepare(args):
     require(tools_manifest()==tool_inputs,'PREPARATION_TOOL_DRIFT')
     config={'root':str(root),'revisions':revisions,'toolInputs':tool_inputs,'coreSource':str(args.core_source.resolve()),
             'runtimeOrigin':str(args.runtime_source.resolve()),'solutionOrigin':str(args.solution_source.resolve()),
-            'sharedCache':str(args.cache_source.resolve()),'templateLock':str(args.template_lock.resolve()),
+            'sharedCache':str(args.cache_source.resolve()),'templateLock':str(args.template_lock.resolve()),'templateLockSha256':template_sha,
             'java':str(args.java.resolve()),'maven':str(args.maven.resolve()),'redis':str(args.redis.resolve()),
             'a1ExportSha256':sha(root/'evidence/a1-origin.json'),'coreSha256':sha(root/'repository/com/openjiuwen/agent-core-java/0.1.17-obs-bank-consumer-1/agent-core-java-0.1.17-obs-bank-consumer-1.jar')}
+    require(sha(args.template_lock)==template_sha,'PREPARATION_TEMPLATE_DRIFT')
     write(root/'preflight.json',config)
     print('ISOLATED_SOURCE_CACHE_READY',flush=True)
+
+
+def load_pinned_template(config):
+    expected=config.get('templateLockSha256');name=config.get('templateLock')
+    require(type(expected) is str and len(expected)==64 and all(c in '0123456789abcdef' for c in expected),
+            'BUILD_TEMPLATE_DIGEST_MISSING_OR_INVALID')
+    require(type(name) is str and bool(name),'BUILD_TEMPLATE_PATH_MISSING')
+    path=Path(name)
+    require(path.is_file() and sha(path)==expected,'BUILD_TEMPLATE_LOCK_DRIFT')
+    value=json.loads(path.read_text())
+    require(type(value) is dict,'BUILD_TEMPLATE_SHAPE')
+    return value
 
 
 def verify_release(root,manifest,freezer):
@@ -285,6 +300,8 @@ def build(args):
     root=args.root.resolve();config=json.loads((root/'preflight.json').read_text())
     require(Path(config['root']).resolve()==root,'PREFLIGHT_ROOT_MISMATCH')
     require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_VERSION_MISMATCH')
+    old=load_pinned_template(config)
+    pin(W,config['revisions']['worktree'])
     require(sha(root/'evidence/a1-origin.json')==config['a1ExportSha256'],'A1_ORIGIN_MANIFEST_DRIFT')
     for name,item in json.loads((root/'evidence/a1-origin.json').read_text()).items():
         require(sha(root/'a1'/name)==item['sha256'],'A1_ORIGIN_FILE_DRIFT')
@@ -321,7 +338,8 @@ def build(args):
         manifest=freezer.freeze(demo,root/'release',libraries,baseline)
         summary['readback']=verify_release(root,manifest,freezer)
         # Copy each support artifact to immutable new storage; never inherit an active profile.
-        old=json.loads(Path(config['templateLock']).read_text());frozen={}
+        load_pinned_template(config)
+        frozen={}
         for key,value in old['frozen_artifacts'].items():
             source=Path(value['source'])
             if key=='reranker/mock_reranker.py':source=demo/'mock_reranker.py'
@@ -345,6 +363,8 @@ def build(args):
         require(actual.returncode==0 and not (root/'native-not-created').exists(),'ORIGINAL_LAUNCHER_VERIFY_FAILED')
         for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
         summary['manifestSha256']=sha(root/'release/sut-manifest-experiment.json');summary['roleLockSha256']=sha(root/'release/role-lock.json')
+        load_pinned_template(config)
+        pin(W,config['revisions']['worktree'])
         require(tools_manifest()==config['toolInputs'],'FINAL_TOOL_DRIFT')
         summary['complete']=True;print('ARTIFACT_GATE_COMPLETE_NATIVE_NOT_RUN',flush=True)
     finally:save()

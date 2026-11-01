@@ -1417,3 +1417,16 @@ Runtime同644源最终1180含6skip/A1同87源348只作同源引用，不无谓�
 仅以上当前组合四场影响子门CLOSED，C04统一fresh源锁/新候选/原UI精确Tool/Trace/Replay尚未开始。更早SDK终态持久化前/通用投递矩阵/历史WORKING，以及BODY完整/MF/RESP/EVT10真实源/RUN005/指标UI与ACTIVE/SCT05/14/FE11/CAR11/F/缺ID和原JSON/其它Minor完整保留，正式85/2/6/1、AGT020 WAITING_SOURCE不变。未install/package/原生或历史pending操作。
 
 提交前QA：141件精选INDEX；表格0真缺陷、正式94复算及diff实际0。秘扫初2项为实际CP credential目录的directory标记，按真实目录/精确字段核验后逐文件各1豁免并保留证明；最终152文件0未豁免命中、3个精确豁免（含00历史字段）。
+
+
+### 11.30.77 M30 C04当前后端与统一候选输入冻结（施工）
+
+预检R67a254f/Sf81a69e/Coreac367478均clean、Wb83ae82 clean，磁盘约130GiB可用。旧candidate_build五阶段仍照R36模板复制R32后端jar，会遗漏已修M9 OtlpParserService及当前97目录规则，不能给当前W作统一候选。此为制品编排缺口，先改方案：当前隔离W默认时间戳fresh clean package后端（完整测试、原M11冻结模型输入与只读inventory显式SHA，另名证据目录），以新实际jar/class/readback/source证明生成create-only新role-template，仅backend指向/metadata更新，旧角色锁/jar保留。不是放宽旧backend哈希检查。
+
+原五阶段仍经现candidate_build在新D:/GitHub/closures/r37-c04-m30-1101根创建R/S detached来源快照、A1 Git-exact导出、私仓真实复制；原5202共享仓不变，Core只读，六角色按本批manifest范围而非项目总范围。所有clean阶段当前源统一，六包ZIP/内嵌库/class/资源/独立复制/只读、九支持物、角色锁与launcher verify-only逐项过，才称artifact gate。后端必须是本轮实际fresh jar，不能以旧R32 jar补绿；两UI源锁只陈述输入，未新编译/原生加载不称已部署。
+
+同时补构建器输入围栏：prepare把templateLock SHA冻结进preflight；build在任何Maven前与最终发布前加载并验同SHA模板。W当前HEAD/clean也须在build首尾匹配worktree pin，防未列入tools_manifest的gateway/controller等tracked源漂移被混入。旧preflight缺新SHA或工具版本不同不就地修补，只另建新root。先测试原模板变异/无SHA拒绝及原模板正控，再最小工具修；现构建器/冻结器测试族回归，不改Java生产或目录状态。
+
+计划：工具负控→最小修与测试→提交输入方案保持Wclean→同一新backend完整fresh package/源私仓类读回→新模板SHA→新root prepare/build全链→独立字节/源锁/实际退出及一次review→artifact子门收官；原生13角色/原UI/精确Tool/Trace/Replay/启停回退是后续，不与artifact绿混签。全程不覆盖旧release、不开目录ACTIVE、不发历史pending；85/2/6/1与AGT020 WAITING_SOURCE及完整遗留保持。若新问题先记原失败，不重复误用旧后端。
+
+M30输入工具阶段：原读模板语义抽出后，缺SHA/模板已变两负控1方法2F；补prepare模板SHA、build首尾验模板与W pin后，构建/冻结器21方法绿。此阶段只冻结可执行输入方案，未开始后端或五阶段构建、不声称C04通过。

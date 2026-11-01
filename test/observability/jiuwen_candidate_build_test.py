@@ -21,6 +21,16 @@ def stage():
 
 
 class CandidateGateTest(unittest.TestCase):
+    def test_pinned_template_cannot_change_or_lose_its_preflight_digest(self):
+        with tempfile.TemporaryDirectory() as name:
+            template=Path(name)/'role-lock.json';original={'frozen_artifacts':{'backend':{'source':'owned-original'}}}
+            template.write_text(json.dumps(original));config={'templateLock':str(template),'templateLockSha256':subject.sha(template)}
+            self.assertEqual(original,subject.load_pinned_template(config))
+            with self.subTest(fault='missing digest'), self.assertRaises(Rejected):subject.load_pinned_template({'templateLock':str(template)})
+            template.write_text(json.dumps({'frozen_artifacts':{'backend':{'source':'foreign'}}}))
+            with self.subTest(fault='template changed'), self.assertRaises(Rejected):subject.load_pinned_template(config)
+
+
     def test_required_module_must_have_executed_success_not_only_skips(self):
         bad=stage();bad['requiredSuites']=[];bad['suites'][0].update(tests=2,skipped=2,skipCases=['one','two'])
         with self.assertRaises(Rejected):subject.validate_stage(bad)
