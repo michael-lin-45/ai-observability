@@ -1282,3 +1282,16 @@ M36施工权威79§11.30.83/测试39.83：真实同步Query丢失typed descripto
 R1f061d293fb8be80588cdb0eba21eb216c9f0bf8三main/三test最小修：原generic方法保留，直接AgentExecutionException的原descriptor附failure；MVC V1/legacy和reactive同步均保旧500/type/code/error/conversation_id，不解析message/cause，不改MVC SSE/reactive SSE/资金/围栏。真实HTTP RED27/3F/0E/0skip→GREEN27全过；最终完整Runtime clean actual0/1400/0F/0E/11skip（spec97/common84/agentcore215/app1004）。原XML五新case与required Redis suite父核，768源首尾/当前同字节，原5202私仓与M34历史清单一致，175个PID+birth均离场（1复用未误杀）。一次review0C/0I/1M，M36-M01 typed正向type/cid显式断言延期；无二次review，full/cache为父补证而非review代签。
 
 仅Query源码/I门CLOSED，当前运行窗仍M34旧字节；要与已批准Root绑定合并新candidate后再原生。M35-N01冷副本证系统ACTIVE/六resource/单e2e producer及三trace精确turn，live AUTO_SERVER transport失败不当空结果；停owned后端exit1→冷真复制→只读SQL（copy恢复SHA变化分列）→源SHA不变→起同后端，未写SQL/重置凭据。新Root绑定已批准，不再重复问；72 N.8.1/N.20、producer边界、NOT_PROVEN语义不松。正式85/2/6/1、AGT020 WAITING_SOURCE及完整余项保持。
+
+
+### 1101 M37 受信Root来源绑定源码与完整后台收官（不签原生）
+
+详79§11.30.84/测试39.84及《R37受信Root事实绑定验证报告-1101》。主人大方案已批准；默认关闭固定银行配对、闭形SHA文件、唯一Root/五sid别名/所有显式producer/同域可靠fact+turn，业务头部与技术及遥测完整性独立，不扩session辅助借读。
+
+真实SQL RED17/6F→17绿；畸形投影RED30/3F/1E→strict解析与配置50绿；遗漏别名RED55/3F→补五别名；一次review0C/1I/1M，I01叶producer冲突RED58/3F→修，最终完整clean package1711/0F/0E/15skip/actual0，618.906s。15个原外部门跳过逐名保留，实际执行1696；新增38+20零skip，原1638个非跳过case全保留、真实SDK模型/collector两例执行。父1566个带命名空间输入清单项首尾/当前一致（不是去重源文件数），713 class/resource/ZIP CRC及60个PID+birth离场通过。jar SHA388df4216f5541781eda8399e99502c696f5a1f4cf914685b734c08c558a78bc。
+
+两次受控中止full均actual15/部分5例，first漏模型manifest路径、second为Important修复，均保留且不拼绿。精选证据提升首次Windows长路径失败，失败副本安全移入ignored保留，再用短phase名提升40件；不是产品失败。编译按producer工作树清单，提交Git blob同字节另证，不伪称clean-at-start；M37-M01库异常传播测试覆盖Minor延期、无二次review。
+
+仅M37源码/后台artifact子门CLOSED，原生窗口仍旧M34，M35-N01原生未验；M36 Query源码R1f061d29未加载。下一79§11.30.85/测试39.85：先当前后台自有冷副本/default-off与enabled三trace认证HTTP对照，再统一新candidate五阶段fresh/输出历史/角色锁、query/stream typed与原UI双腿/Tool/Trace/Replay/回退。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。
+
+完整遗留不缩：SDK更早耐久前/通用投递故障/历史WORKING；BODY嵌套跨线程及完整capture/RETURN/THREW原生；MF其它真实故障；RESP同turn分层时间线；EVT10真正SDK源Span集合对账；RUN005真实GenAI owner/指标原UI与ACTIVE；SCT05真实拒办、SCT14可信卡片、FE11双栈、CAR11升级回退、F独立终审；原两500缺eventId/原JSON；M35-M01/M36-M01/M37-M01及其它独立Minor。旧门已闭的范围不重开，也不把本门扩签正式案。

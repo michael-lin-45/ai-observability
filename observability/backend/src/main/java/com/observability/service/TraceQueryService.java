@@ -67,6 +67,8 @@ public class TraceQueryService {
     private com.observability.ingest.GraphTopologyRepository graphTopologies;
     @Autowired(required = false)
     private com.observability.session.SessionFactEventRepository sessionFactEvents;
+    @Autowired(required = false)
+    private TraceRootFactBinding traceRootFactBinding;
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -531,7 +533,10 @@ public class TraceQueryService {
         if (sessionId == null || sessionId.isBlank()) {
             sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", "未采集"));
         }
-        var sessionIdentity=trustedSessionIdentity(spans,sessionId);
+        // The approved bank binding only projects the business header. Do not
+        // expand session user/IO/token borrowing through this new source alias.
+        boolean boundRootDomain=traceRootFactBinding!=null && traceRootFactBinding.handles(spans);
+        var sessionIdentity=boundRootDomain ? null : trustedSessionIdentity(spans,sessionId);
         if(sessionIdentity!=null && (userId==null || userId.isBlank() || "未采集".equals(userId))) {
             userId=sessionRepository.findBySystemKeyAndProducerAndSessionId(sessionIdentity.systemKey(),
                     sessionIdentity.producer(),sessionIdentity.sessionId()).map(Session::getUserId).orElse(userId);
@@ -745,6 +750,13 @@ public class TraceQueryService {
         // computeTTFT also exposes historical start-offset lower bounds. A number
         // alone is not first-token provenance; preserve its old evidence here.
         vo.setFieldEvidence(evidence);
+        if (boundRootDomain) {
+            var projection=traceRootFactBinding.resolve(traceId,spans).orElse(null);
+            vo.setBusinessStatus(projection==null ? "UNKNOWN" : projection.businessStatus());
+            vo.setBusinessStatusSource(projection==null ? "WAITING_SOURCE" : "REGISTERED_ROOT_FACT");
+            evidence.put("businessStatus",traceRootFactBinding.evidence(projection));
+            vo.setFieldEvidence(evidence);
+        }
         return vo;
     }
 
