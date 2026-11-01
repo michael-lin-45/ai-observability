@@ -20,6 +20,23 @@ def stage():
                 'tests':2,'failures':0,'errors':0,'skipped':0,'skipCases':[],'xmlSha256':'a'*64}]}
 
 
+def certification_fixture():
+    modules={'runtime':['spec','common','agentcore','app'],'ext':['ext'],'bank-common':['common'],'a1':['a1'],
+        'six-suts':['bank-demo-common']+[r+'-agent-runtime' for r in subject.ROLES]}
+    required={
+        'runtime':['com.openjiuwen.service.app.controller.a2a.ConditionalTaskStoreCompatibilityTest','com.openjiuwen.service.app.controller.a2a.RedisTaskStoreFirstCreateRealRedisTest'],
+        'a1':['com.bankdemo.jiuwen.result.BankRootStreamClosureProcessTest','com.bankdemo.jiuwen.result.BankModelFailureRailTest','com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest'],
+        'six-suts':['com.openjiuwen.example.bankintent.intent.runtime.'+name for name in ('BankRestrictedRecoveryCompositionTest','BankRestrictedRecoveryRedisCompositionTest','IntentAgentCompositionRootProfileTest')]}
+    summary={'complete':False,'scope':'C04 artifact gate only; native NOT_RUN','stages':{}}
+    for phase, names in modules.items():
+        must=['bank-demo-common','intent-agent-runtime'] if phase=='six-suts' else names
+        owner={'runtime':'app','a1':'a1','six-suts':'intent-agent-runtime'}.get(phase,names[0])
+        rows=[{'module':n,'suite':'owned.'+phase+'.'+n,'tests':1,'failures':0,'errors':0,'skipped':0,'skipCases':[],'xmlSha256':'a'*64} for n in must]
+        rows += [{'module':owner,'suite':name,'tests':1,'failures':0,'errors':0,'skipped':0,'skipCases':[],'xmlSha256':'b'*64} for name in required.get(phase,[])]
+        summary['stages'][phase]={'actual_exit':0,'sourceStable':True,'requiredModules':names,'mustReport':must,'requiredSuites':required.get(phase,[]),'suites':rows}
+    return summary
+
+
 class CandidateGateTest(unittest.TestCase):
     def test_native_root_wiring_real_redis_gate_cannot_be_implicitly_skipped(self):
         redis='-Dfeat037.redis.executable=owned-redis.exe'
@@ -82,6 +99,55 @@ class CandidateGateTest(unittest.TestCase):
                 subject.verify_build_fixtures(target,changed)
             (target/relative).unlink()
             with self.subTest(fault='carrier missing'),self.assertRaises(Rejected):subject.verify_build_fixtures(target,fixtures)
+
+    def test_current_observation_role_shape_is_bound_to_source_poms(self):
+        with tempfile.TemporaryDirectory() as name:
+            demo=Path(name)
+            for role in subject.ROLES:
+                p=demo/(role+'-agent-runtime/pom.xml');p.parent.mkdir()
+                dep='<dependency><groupId>com.bankdemo.jiuwen</groupId><artifactId>business-result</artifactId><version>0.1.2</version></dependency>'
+                p.write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><dependencies>'+
+                    (dep if role!='general-assistant' else '')+'</dependencies></project>')
+            self.assertEqual([r for r in subject.ROLES if r!='general-assistant'],subject.validated_observation_roles(demo))
+            p=demo/'general-assistant-agent-runtime/pom.xml';p.write_text((demo/'wealth-advisor-agent-runtime/pom.xml').read_text())
+            with self.assertRaises(Rejected):subject.validated_observation_roles(demo)
+            p.write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><dependencies/></project>')
+            p=demo/'wealth-advisor-agent-runtime/pom.xml';p.write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><dependencies/></project>')
+            with self.assertRaises(Rejected):subject.validated_observation_roles(demo)
+
+    def test_certification_requires_all_same_batch_successful_stages(self):
+        value=certification_fixture()
+        self.assertEqual(set(value['stages']),set(subject.certification_stages(value)))
+        mutations=[lambda x:x['stages'].pop('a1'),lambda x:x.update(complete=True),
+            lambda x:x['stages']['a1'].update(actual_exit=1),lambda x:x['stages']['runtime'].update(sourceStable=False),
+            lambda x:x['stages']['six-suts'].update(requiredSuites=[]),
+            lambda x:x['stages']['a1']['suites'][0].update(failures=1),
+            lambda x:x['stages']['six-suts']['suites'][-1].update(skipped=1,skipCases=['disabled']),
+            lambda x:x['stages']['runtime'].update(requiredModules=['app'],mustReport=['app'])]
+        for mutate in mutations:
+            changed=copy.deepcopy(value);mutate(changed)
+            with self.subTest(mutation=mutate),self.assertRaises(Rejected):subject.certification_stages(changed)
+
+    def test_certify_cli_rejects_an_incomplete_batch_without_creating_a_release(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);(root/'evidence').mkdir()
+            (root/'preflight.json').write_text(json.dumps({'root':str(root)}))
+            summary=certification_fixture();summary['stages'].pop('a1')
+            original=root/'evidence/build-summary.json';original.write_text(json.dumps(summary));before=original.read_bytes()
+            r=subprocess.run([sys.executable,str(Path(subject.__file__)),'certify','--root',str(root),
+                '--certificate-dir',str(root/'certificate')],capture_output=True)
+            self.assertNotEqual(0,r.returncode)
+            self.assertIn(b'CERTIFICATION_FRESH_STAGE_SET_INCOMPLETE',r.stderr)
+            self.assertEqual(before,original.read_bytes());self.assertFalse((root/'release').exists())
+            self.assertFalse((root/'certificate').exists())
+
+    def test_original_tool_provenance_accepts_only_exact_git_or_uniform_checkout_eol(self):
+        raw=b'owned source\nsecond line\n'
+        self.assertEqual('git-blob',subject.original_tool_materialization(raw,subject.hashlib.sha256(raw).hexdigest()))
+        self.assertEqual('git-blob-with-CRLF',subject.original_tool_materialization(raw,
+            subject.hashlib.sha256(raw.replace(b'\n',b'\r\n')).hexdigest()))
+        for bad in [subject.hashlib.sha256(raw+b'changed').hexdigest(),True,'not-a-digest']:
+            with self.subTest(value=bad),self.assertRaises(Rejected):subject.original_tool_materialization(raw,bad)
 
     def test_pinned_template_cannot_change_or_lose_its_preflight_digest(self):
         with tempfile.TemporaryDirectory() as name:

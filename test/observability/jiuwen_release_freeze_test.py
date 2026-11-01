@@ -81,6 +81,24 @@ class ReleaseTest(unittest.TestCase):
                     if kind=='business_result' and role not in self.A1_REFERENCE_ROLES:continue
                     jar.writestr("BOOT-INF/lib/" + artifact + "-" + version + ".jar", self.libs[kind].read_bytes())
 
+    def test_explicit_five_observation_consumers_preserve_the_general_assistant_exclusion(self):
+        path=self.demo/'wealth-advisor-agent-runtime/target/bank-wealth-advisor-agent-runtime-0.1.2.jar'
+        with zipfile.ZipFile(path,'a') as jar:
+            jar.writestr('BOOT-INF/lib/business-result-0.1.2.jar',self.libs['business_result'].read_bytes())
+        roles=[r for r in module.ROLES if r!='general-assistant']
+        result=module.freeze(self.demo,self.root/'release-five',self.libs,{'businessResultRoles':roles})
+        for role in module.ROLES:
+            value=result['modules']['bank-'+role+'-agent-runtime']['embedded']['business_result']
+            self.assertEqual(module.digest(self.libs['business_result']) if role in roles else None,value)
+
+    def test_explicit_role_matrix_is_a_fixed_versioned_contract(self):
+        for roles in [None,True,[],['intent'],module.ROLES,list(self.A1_REFERENCE_ROLES)+['unknown'],
+                      ['intent','balance','transfer','wealth-purchase','wealth-advisor'],
+                      ['intent','balance','transfer','wealth-purchase','wealth-purchase']]:
+            with self.subTest(roles=roles),self.assertRaises(ValueError):
+                module.freeze(self.demo,self.root/'invalid-profile',self.libs,{'businessResultRoles':roles})
+            self.assertFalse((self.root/'invalid-profile').exists())
+
     def test_a1_is_required_only_by_the_four_declared_consumer_roles(self):
         self.changed_library_fixture('business_result')
         result=module.freeze(self.demo,self.root/'release-profile',self.libs,{})

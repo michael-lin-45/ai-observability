@@ -1791,3 +1791,10 @@ M32工具阶段：原six阶段原语义抽取后目标1方法2F（缺Redis参数
 M32首次实际prepare成功（四源pin与5202私仓真复制），build在任何Maven前以263字符S源码路径FileNotFound拒绝；extended路径实证文件存在17069字节、Git clean，属构建器Win32 IO缺口，stages空且complete=false保留。真实长路径测试先1F，随后artifact hash/长report扫描再2F；最小filesystem_path只改变IO拼写不改相对输入身份，source/cache/sha/XML读回统一extended路径，23方法全绿，实际原S6397输入读回。首测试TempDir清理错误、首次冻结pattern拼错空集亦保留；未清理其失败原件。新root改r37-c04-m32-1101另建，旧root不复用、不改preflight/基线绕过校验。
 
 M32第二次fresh：Runtime1395/0F/0E/11skip、Ext887/0F/0E/4skip、common35绿；A1实际348/3F/0E/0skip，三败均BankRootStreamClosureProcessTest缺仓外原carrier源码（隔离A1 Git导出未带它），非业务断言失败。门禁停止，未到six；原失败source/XML/actual exit不覆盖。补显式Git-exact BUILD_FIXTURES（仅BankRootStreamClosureCarrier.java），prepare导出Git blob，首尾核文件SHA与Git blob自身；fixture空声明/删失/漂移及正文+SHA协调变异均拒绝，required A1 suite补该类。设施缺API RED后补导出，协调变异1F后补Git blob绑定，最终构建16+冻结8=24绿。独立诊断root真实该类20/0F/0E/0skip/68.266s、私仓不变，不能顶替失败full。下一另建r37-c04-m32v2-1101重做完整五阶段，旧两root保留。
+
+
+### 39.80 M33 同批artifact认证门
+
+五角色显式声明在旧freezer实测RED；新五角色必须过，缺声明仍按旧四角色，general意外A1仍拒；重复/未知/六角色/顺序错/显式null拒绝。实际源POM与声明不符拒绝。certify只收原同root五阶段全绿且原XML/源/fixture/私仓/源Git对象可独立绑定的材料；缺阶段、旧三败Full、假counter/skip required、Source与Git变异、模板/库变异、目录重复、已有release均拒绝。新验证源与原编译源分列，不改旧false。对2722项原case重解析及全部同批制品字节读回，不用另一个候选或定向绿拼凑。原launcher verify-only实际0且未建native目录；所有独立原生门与94未签。
+
+M33目标进展：五角色实际冻结RED与非法显式形态false-accept已补versioned role resolver（缺声明旧四、显式五、general禁入），source POM矩阵独立核验。新certify要求五阶段原required modules/suites与原counter/source正确，缺阶段/失败/required skip等拒绝；真实CLI缺参数负控先1F后补parser。原工具可由原Git blob LF或受控统一CRLF字节重建，逐项记录materialization，正文变化拒绝（Windows旧working SHA不能谎称Git LF SHA）。构建20+冻结10=30方法绿；Java/POM未改，待当前验证工具提交钉住后做实际同批认证，原pipeline false仍保留。

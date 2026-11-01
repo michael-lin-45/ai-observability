@@ -273,6 +273,22 @@ def run_stage(name,root,goals,config,required_modules,required_suites):
     return result
 
 
+def validated_observation_roles(demo):
+    expected = [role for role in ROLES if role != 'general-assistant']
+    ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
+    for role in ROLES:
+        document = ET.parse(filesystem_path(demo / (role + '-agent-runtime/pom.xml')))
+        matches = [row for row in document.findall('./m:dependencies/m:dependency', ns)
+                   if row.findtext('m:groupId', namespaces=ns) == 'com.bankdemo.jiuwen'
+                   and row.findtext('m:artifactId', namespaces=ns) == 'business-result']
+        require(len(matches) == (1 if role in expected else 0), 'SOURCE_BUSINESS_RESULT_ROLE_MATRIX_MISMATCH')
+        for row in matches:
+            require(row.findtext('m:version', namespaces=ns) == '0.1.2'
+                    and row.findtext('m:scope', default='compile', namespaces=ns) in ('compile', 'runtime'),
+                    'SOURCE_BUSINESS_RESULT_COORDINATE_MISMATCH')
+    return expected
+
+
 def six_sut_stage(demo, selected, redis):
     required = ['com.openjiuwen.example.bankintent.intent.runtime.' + name for name in (
         'BankRestrictedRecoveryCompositionTest', 'BankRestrictedRecoveryRedisCompositionTest',
@@ -328,6 +344,8 @@ def load_pinned_template(config):
 
 
 def verify_release(root,manifest,freezer):
+    root=filesystem_path(root)
+    a1_roles=freezer.business_result_roles(manifest['baseline'])
     source_roots={'app':root/'runtime/service/agent-service-app','agentcore':root/'runtime/service/agent-service-adapters/agent-service-adapters-agentcore',
                   'ext':root/'solution/common/agent-runtime-ext-java/agent-service-adapters/agent-service-adapters-agentcore-ext','business_result':root/'a1'}
     records={};demo=root/'solution/common/example/bank-intent-acceptance-demo'
@@ -338,7 +356,7 @@ def verify_release(root,manifest,freezer):
         with zipfile.ZipFile(file) as outer:
             require(outer.testzip() is None,'SUT_CRC');counts={}
             for kind,(artifact,version) in freezer.LIBRARIES.items():
-                if kind=='business_result' and role not in freezer.A1_ROLES:continue
+                if kind=='business_result' and role not in a1_roles:continue
                 data=outer.read('BOOT-INF/lib/'+artifact+'-'+version+'.jar')
                 require(hashlib.sha256(data).hexdigest()==item['embedded'][kind],'EMBEDDED_CHANGED')
                 if kind=='core':continue
@@ -358,6 +376,142 @@ def verify_release(root,manifest,freezer):
                 if source.is_file():require(outer.read('BOOT-INF/classes/'+source.relative_to(target).as_posix())==source.read_bytes(),'SUT_CLASSES_RESOURCE_STALE')
         records[role]={'sha256':item['sha256'],'freshClassCounts':counts}
     return records
+
+
+CERT_STAGES = ('runtime','ext','bank-common','a1','six-suts')
+
+
+def certification_stages(summary):
+    require(type(summary) is dict and summary.get('complete') is False
+            and summary.get('scope') == 'C04 artifact gate only; native NOT_RUN'
+            and type(summary.get('stages')) is dict and set(summary['stages']) == set(CERT_STAGES),
+            'CERTIFICATION_FRESH_STAGE_SET_INCOMPLETE')
+    modules={'runtime':['spec','common','agentcore','app'],'ext':['ext'],'bank-common':['common'],'a1':['a1'],
+             'six-suts':['bank-demo-common']+[role+'-agent-runtime' for role in ROLES]}
+    required={
+        'runtime':['com.openjiuwen.service.app.controller.a2a.ConditionalTaskStoreCompatibilityTest',
+                   'com.openjiuwen.service.app.controller.a2a.RedisTaskStoreFirstCreateRealRedisTest'],
+        'a1':['com.bankdemo.jiuwen.result.BankRootStreamClosureProcessTest','com.bankdemo.jiuwen.result.BankModelFailureRailTest',
+              'com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest'],
+        'six-suts':six_sut_stage(Path('.'),[], 'owned')[4]}
+    for name,row in summary['stages'].items():
+        require(type(row) is dict and row.get('requiredModules') == modules[name]
+                and row.get('mustReport') == (['bank-demo-common','intent-agent-runtime'] if name=='six-suts' else modules[name])
+                and row.get('requiredSuites') == required.get(name,[]), 'CERTIFICATION_REQUIRED_GATE_CHANGED')
+        validate_stage(row)
+    return summary['stages']
+
+
+def original_tool_materialization(raw, expected):
+    require(type(raw) is bytes and type(expected) is str and len(expected)==64, 'ORIGINAL_TOOL_IDENTITY_INVALID')
+    if hashlib.sha256(raw).hexdigest()==expected:return 'git-blob'
+    if b'\r' not in raw and hashlib.sha256(raw.replace(b'\n',b'\r\n')).hexdigest()==expected:return 'git-blob-with-CRLF'
+    raise Rejected('ORIGINAL_TOOL_NOT_BOUND_TO_BUILD_GIT')
+
+
+def certify(args):
+    root=args.root.resolve();config=json.loads((root/'preflight.json').read_text(encoding='utf-8'))
+    require(Path(config['root']).resolve()==root,'PREFLIGHT_ROOT_MISMATCH')
+    original=root/'evidence/build-summary.json';original_digest=sha(original)
+    stages=certification_stages(json.loads(original.read_text(encoding='utf-8')))
+    require(not (root/'release').exists(),'CERTIFICATION_RELEASE_ALREADY_EXISTS')
+    verification_commit=pin(W);compile_commit=config['revisions']['worktree'];current_tools=tools_manifest()
+    require(git(W,'rev-parse',compile_commit+':'+A1)==git(W,'rev-parse',verification_commit+':'+A1),
+            'CERTIFICATION_A1_GIT_INPUT_CHANGED')
+    allowed={'test/observability/jiuwen_candidate_build.py','test/observability/jiuwen_candidate_build_test.py',
+             'scripts/observability/freeze-jiuwen-consumer-release.py'}
+    require(set(current_tools)==set(config['toolInputs']),'CERTIFICATION_TOOL_SET_CHANGED')
+    original_tools={}
+    for filename,expected in config['toolInputs'].items():
+        relative=Path(filename).relative_to(W).as_posix()
+        raw=subprocess.check_output(['git','-C',str(W),'cat-file','blob',compile_commit+':'+relative])
+        original_tools[relative]={'buildSha256':expected,'materialization':original_tool_materialization(raw,expected)}
+        if relative not in allowed:require(sha(Path(filename))==expected,'CERTIFICATION_NON_VERIFIER_INPUT_CHANGED')
+    require(sha(root/'evidence/a1-origin.json')==config['a1ExportSha256'],'A1_ORIGIN_MANIFEST_DRIFT')
+    for relative,row in json.loads((root/'evidence/a1-origin.json').read_text(encoding='utf-8')).items():
+        raw=subprocess.check_output(['git','-C',str(W),'cat-file','blob',compile_commit+':'+A1+'/'+relative])
+        require(sha(root/'a1'/relative)==row['sha256']==hashlib.sha256(raw).hexdigest(),'CERTIFICATION_A1_INPUT_DRIFT')
+        require(git(W,'rev-parse',compile_commit+':'+A1+'/'+relative)==row['gitBlob'],'CERTIFICATION_A1_GIT_BLOB_CHANGED')
+    verify_build_fixtures(root,config.get('fixtureInputs'))
+    for relative,row in config['fixtureInputs'].items():
+        require(git(W,'rev-parse',compile_commit+':'+relative)==git(W,'rev-parse',verification_commit+':'+relative)==row['gitBlob'],
+                'CERTIFICATION_FIXTURE_GIT_INPUT_CHANGED')
+    before=json.loads((root/'evidence/all-source-before.json').read_text(encoding='utf-8'))
+    after=json.loads((root/'evidence/all-source-after.json').read_text(encoding='utf-8'))
+    require(set(before)=={'runtime','solution','a1','test'} and before==after,'CERTIFICATION_FRESH_SOURCE_SET_INVALID')
+    require({key:source_manifest(root/key) for key in before}==before,'CERTIFICATION_SOURCE_DRIFT')
+    for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
+    pin(Path(config['runtimeOrigin']),config['revisions']['runtime']);pin(Path(config['solutionOrigin']),config['revisions']['solution'])
+    shared=json.loads((root/'evidence/shared-cache-before.json').read_text(encoding='utf-8'))
+    require(cache_manifest(Path(config['sharedCache']))==shared,'SHARED_REPOSITORY_CHANGED')
+    old=load_pinned_template(config)
+    output=args.certificate_dir.resolve();output.mkdir(exist_ok=False)
+    result={'complete':False,'scope':'same fresh artifact certification only; native NOT_RUN',
+            'compileWorktreeCommit':compile_commit,'verificationWorktreeCommit':verification_commit,
+            'originalPipelineComplete':False,'originalSummarySha256':original_digest,'originalTools':original_tools,'stages':{}}
+    def save():
+        (output/'certification-summary.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+    save()
+    try:
+        for name in CERT_STAGES:
+            row=stages[name];phase=root/'evidence'/name
+            actual=json.loads((phase/'actual-exit.json').read_text(encoding='utf-8'))
+            require(type(actual.get('actual_exit')) is int and actual['actual_exit']==0
+                    and actual.get('primaryError') is None and actual.get('cleanupErrors')==[]
+                    and actual.get('ownedStillRunning')==[], 'CERTIFICATION_ACTUAL_STAGE_FAILED')
+            require(sha(phase/'maven.log')==row['logSha256'],'CERTIFICATION_MAVEN_LOG_CHANGED')
+            roots={label:phase/'xml'/label for label in row['requiredModules']}
+            reread=read_reports(roots,output/(name+'-xml'))
+            key=lambda value:(value['module'],value['suite'])
+            require(sorted(reread,key=key)==sorted(row['suites'],key=key),'CERTIFICATION_XML_CHANGED')
+            require(json.loads((phase/'source-before.json').read_text(encoding='utf-8'))
+                    ==json.loads((phase/'source-after.json').read_text(encoding='utf-8')), 'CERTIFICATION_STAGE_SOURCE_DRIFT')
+            result['stages'][name]={'actual_exit':0,'tests':sum(x['tests'] for x in reread),
+                    'skipped':sum(x['skipped'] for x in reread),'suites':reread,'actualExitSha256':sha(phase/'actual-exit.json')}
+            save()
+        spec=importlib.util.spec_from_file_location('certified_release_freezer',W/'scripts/observability/freeze-jiuwen-consumer-release.py')
+        freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
+        demo=root/'solution/common/example/bank-intent-acceptance-demo'
+        baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],
+                  'businessResultRoles':validated_observation_roles(demo),'verificationWorktreeCommit':verification_commit,
+                  **{key+'Commit':value for key,value in config['revisions'].items()}}
+        libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
+                   for kind,(artifact,version) in freezer.LIBRARIES.items()}
+        manifest=freezer.freeze(demo,root/'release',libraries,baseline)
+        result['readback']=verify_release(root,manifest,freezer)
+        frozen={}
+        for key,value in old['frozen_artifacts'].items():
+            source=demo/'mock_reranker.py' if key=='reranker/mock_reranker.py' else Path(value['source'])
+            if key in ('backend','collector/otelcol-contrib.exe','redis/redis-server.exe'):
+                require(sha(source)==value['sha256'],'FIXED_SUPPORT_ARTIFACT_DRIFT')
+            target=root/'release/supporting-artifacts'/key;target.parent.mkdir(parents=True,exist_ok=True)
+            with source.open('rb') as stream,target.open('xb') as dest:shutil.copyfileobj(stream,dest)
+            require(sha(target)==sha(source) and not target.samefile(source),'SUPPORT_COPY_DRIFT');target.chmod(stat.S_IREAD)
+            frozen[key]={'source':str(source),'path':str(target),'sha256':sha(target),'bytes':target.stat().st_size,'independent_copy':True}
+        ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
+        lock={'state':'same fresh artifact inputs independently certified; NOT runtime loading','backend':old['backend'],'ui':ui,
+              'files':{entry['source']:{'sha256':entry['sha256']} for entry in frozen.values()},'frozen_artifacts':frozen,
+              'candidateManifestSha256':sha(root/'release/sut-manifest-experiment.json'),
+              'compileWorktreeCommit':compile_commit,'verificationWorktreeCommit':verification_commit,
+              'toolchain':{'java':{'path':config['java'],'sha256':sha(Path(config['java']))},'maven':{'path':config['maven'],'sha256':sha(Path(config['maven']))}},
+              'moneyActivation':{'state':'NOT_RUN','profileCreated':False,'defaultEnabled':False}}
+        write(root/'release/role-lock.json',lock);(root/'release/role-lock.json').chmod(stat.S_IREAD)
+        env=build_environment(os.environ,Path(config['java']),root/'temp')
+        actual=owned_command([__import__('sys').executable,frozen['launcher/start-jiuwen-consumer-native.py']['path'],
+            '--manifest',str(root/'release/sut-manifest-experiment.json'),'--closure-root',str(root),
+            '--data-dir',str(root/'native-not-created'),'--vault-root',str(W),'--verify-only'],W,env,output/'launcher-verify.log')
+        write(output/'launcher-actual-exit.json',actual)
+        require(actual['actual_exit']==0 and not (root/'native-not-created').exists(),'ORIGINAL_LAUNCHER_VERIFY_FAILED')
+        require(sha(original)==original_digest and json.loads(original.read_text(encoding='utf-8'))['complete'] is False,
+                'ORIGINAL_PIPELINE_WAS_REWRITTEN')
+        require({key:source_manifest(root/key) for key in before}==before,'CERTIFICATION_FINAL_SOURCE_DRIFT')
+        require(cache_manifest(Path(config['sharedCache']))==shared,'SHARED_REPOSITORY_CHANGED')
+        for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
+        pin(W,verification_commit);require(tools_manifest()==current_tools,'CERTIFICATION_TOOL_DRIFT');load_pinned_template(config)
+        result.update(complete=True,manifestSha256=sha(root/'release/sut-manifest-experiment.json'),
+                      roleLockSha256=sha(root/'release/role-lock.json'),verificationTools=current_tools)
+        print('SAME_FRESH_ARTIFACTS_CERTIFIED_NATIVE_NOT_RUN',flush=True)
+    finally:save()
 
 
 def build(args):
@@ -400,7 +554,7 @@ def build(args):
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
-        baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],**{key+'Commit':value for key,value in config['revisions'].items()}}
+        baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],'businessResultRoles':validated_observation_roles(demo),**{key+'Commit':value for key,value in config['revisions'].items()}}
         manifest=freezer.freeze(demo,root/'release',libraries,baseline)
         summary['readback']=verify_release(root,manifest,freezer)
         # Copy each support artifact to immutable new storage; never inherit an active profile.
@@ -437,9 +591,12 @@ def build(args):
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('phase',choices=['prepare','build']);parser.add_argument('--root',type=Path,required=True)
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('phase',choices=['prepare','build','certify']);parser.add_argument('--root',type=Path,required=True)
+    parser.add_argument('--certificate-dir',type=Path)
     for name in ('runtime-source','solution-source','core-source','cache-source','template-lock','java','maven','redis'):parser.add_argument('--'+name,type=Path)
     args=parser.parse_args()
     if args.phase=='prepare':
         require(all(getattr(args,k.replace('-','_')) for k in ('runtime-source','solution-source','core-source','cache-source','template-lock','java','maven','redis')),'PREPARE_INPUTS_MISSING');prepare(args)
-    else:build(args)
+    elif args.phase=='build':build(args)
+    else:
+        require(args.certificate_dir is not None,'CERTIFICATE_DIRECTORY_REQUIRED');certify(args)
