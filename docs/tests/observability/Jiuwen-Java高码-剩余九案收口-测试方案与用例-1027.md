@@ -1787,3 +1787,5 @@ M30输入工具阶段：原读模板语义抽出后，缺SHA/模板已变两负�
 原six阶段既不传自有Redis binary也不将新装配suite设为required，抽取原语义后以两项目标断言RED。GREEN要求明确feat037参数、BankRestrictedRecoveryCompositionTest/RedisCompositionTest/IntentAgentCompositionRootProfileTest均必执行；全量构建/冻结器测试与缺失/skip/失败负控保留。之后五阶段真实fresh，只读原cache和源，当前后端模板SHA首尾，归档actual exit/完整XML/所有required零skip、role jar嵌入class/resources/CRC、九支撑物和launcher verify-only。native、资金输入、正式案转签不在artifact门。
 
 M32工具阶段：原six阶段原语义抽取后目标1方法2F（缺Redis参数、三个suite不是required）；补后构建14+冻结8=22方法绿。首GREEN误拼冻结测试文件名导致0tests/非0，保留设施失败，第二次按实际文件名全22通过，不用空集冒绿。源与工具待提交钉住后再prepare/build。
+
+M32首次实际prepare成功（四源pin与5202私仓真复制），build在任何Maven前以263字符S源码路径FileNotFound拒绝；extended路径实证文件存在17069字节、Git clean，属构建器Win32 IO缺口，stages空且complete=false保留。真实长路径测试先1F，随后artifact hash/长report扫描再2F；最小filesystem_path只改变IO拼写不改相对输入身份，source/cache/sha/XML读回统一extended路径，23方法全绿，实际原S6397输入读回。首测试TempDir清理错误、首次冻结pattern拼错空集亦保留；未清理其失败原件。新root改r37-c04-m32-1101另建，旧root不复用、不改preflight/基线绕过校验。

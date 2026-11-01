@@ -32,6 +32,35 @@ class CandidateGateTest(unittest.TestCase):
                 'IntentAgentCompositionRootProfileTest')}
             self.assertTrue(required.issubset(set(value[4])))
 
+    @unittest.skipUnless(os.name=='nt','Windows filesystem boundary')
+    def test_real_long_source_path_is_hashed_instead_of_becoming_missing(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);folder=root
+            while len(str(folder))<240:folder=folder/('source-segment-'+'x'*20)
+            long_file=folder/('input-'+'x'*50+'.java')
+            extended=Path('\\\\?\\'+str(long_file))
+            extended.parent.mkdir(parents=True);extended.write_bytes(b'owned-long-source-input')
+            self.assertGreater(len(str(long_file)),260)
+            try:
+                try:manifest=subject.source_manifest(root)
+                except (OSError,Rejected) as error:self.fail('EXISTING_LONG_SOURCE_MUST_BE_HASHED: '+type(error).__name__)
+                self.assertEqual(subject.sha(extended),manifest[long_file.relative_to(root).as_posix()])
+                with self.subTest(contract='other artifact hash calls use the same long-path identity'):
+                    try:self.assertEqual(subject.sha(extended),subject.sha(long_file))
+                    except OSError as error:self.fail('LONG_ARTIFACT_HASH_FAILED: '+type(error).__name__)
+                report=extended.parent/('TEST-'+('suite-name-'*6)+'.xml')
+                report.write_text('<testsuite name="owned" tests="1" failures="0" errors="0" skipped="0"><testcase name="owned"/></testsuite>')
+                with self.subTest(contract='long report roots cannot become a silent empty suite'):
+                    rows=subject.read_reports({'owned':folder},root/'archive')
+                    self.assertEqual(1,len(rows));self.assertEqual(1,rows[0]['tests'])
+            finally:
+                # Only created files and empty parents; never a recursive computed delete.
+                owned=Path('\\\\?\\'+str(root));extended.unlink();parent=extended.parent
+                if 'report' in locals() and report.exists():report.unlink()
+                while parent!=owned:
+                    self.assertTrue(parent.is_relative_to(owned));parent.rmdir();parent=parent.parent
+
+
     def test_pinned_template_cannot_change_or_lose_its_preflight_digest(self):
         with tempfile.TemporaryDirectory() as name:
             template=Path(name)/'role-lock.json';original={'frozen_artifacts':{'backend':{'source':'owned-original'}}}

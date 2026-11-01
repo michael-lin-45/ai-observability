@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import psutil
 
-from jiuwen_shadow_first_create import require, sha, Rejected
+from jiuwen_shadow_first_create import require, Rejected
 
 W = Path(__file__).resolve().parents[2]
 A1 = 'demo/mobile-bank-jiuwen-java/adapter/business-result'
@@ -30,7 +30,23 @@ def write(path,value):
     with path.open('x',encoding='utf-8') as output:json.dump(value,output,ensure_ascii=False,indent=2)
 
 
+def filesystem_path(root):
+    # Win32's ordinary path spelling can report an existing >260-character input as missing.
+    # Keep every input/relative identity; use the extended spelling only for filesystem IO.
+    if os.name == 'nt':
+        value = os.path.abspath(root)
+        if not value.startswith('\\\\?\\'):
+            value = ('\\\\?\\UNC\\' + value[2:]) if value.startswith('\\\\') else ('\\\\?\\' + value)
+        root = Path(value)
+    return root
+
+
+def sha(path):
+    return hashlib.sha256(filesystem_path(Path(path)).read_bytes()).hexdigest()
+
+
 def source_manifest(root):
+    root = filesystem_path(root)
     require(root.exists() and root.is_dir(),'SOURCE_ROOT_MISSING')
     def linked(path):return path.is_symlink() or (hasattr(path,'is_junction') and path.is_junction())
     require(not linked(root),'LINKED_SOURCE_ROOT')
@@ -49,6 +65,7 @@ def source_manifest(root):
 
 
 def cache_manifest(root):
+    root = filesystem_path(root)
     return {p.relative_to(root).as_posix():sha(p) for p in root.rglob('*') if p.is_file()}
 
 
@@ -107,8 +124,9 @@ def validate_stage(result):
 
 
 def read_reports(roots,archive):
-    suites=[];archive.mkdir()
+    suites=[];archive=filesystem_path(archive);archive.mkdir()
     for label,root in roots.items():
+        root=filesystem_path(root)
         dest=archive/label;dest.mkdir()
         for path in sorted(root.glob('TEST-*.xml')):
             document=ET.parse(path).getroot()
