@@ -1470,3 +1470,16 @@ M35下一施工：按79§11.30.82/测试39.82新SHA绑定overlay；不伪造冻�
 精确Tool oracle三个实际0：停叶ERROR trace b4f516ebacf80dce5060876957018d1d（4spans）；新确认OK988310cf9d47bfd040bbd6d561c43872（9）；恢复取消OKbc0bf00054b1b33b97329b5dec9e88a4（9）。失败Tool/dispatch ERROR、父链与无关链路不污染。原Trace UI可见失败工具，原Replay三元组双会话200/DOM真实渲染四轮与三轮，不用H2替代。
 
 新增M35-N01 OPEN：三Trace业务头部UNKNOWN/WAITING_SOURCE，完整遥测NOT_PROVEN；精确Tool与Replay通过不代完整Trace。当前trustedSessionIdentity资源producer严格同源/全trace唯一，与Root e2e事件producer及跨叶资源形态不匹配；下一先查现行合同与确切注册/属性/逐字段来源再设计RED，不松跨producer边界、不借最近轮、不改producer凑绿。C04整门/query原生/完整回退未签，正式85/2/6/1、AGT020 WAITING_SOURCE及完整独立遗留全保留。
+
+M36施工权威79§11.30.83/测试39.83：真实同步Query丢失typed descriptor（原生HTTP500泛化，结算码REMOTE_UNAVAILABLE正确）列Q01 OPEN；先真实HTTP RED再同步出口保既有SSE typed形状。原Query测试sid已新明确确认终结，不留资金pending。不触Trace身份、不以代码门冒当前旧运行包修好；新候选后再原生，94保持。
+
+1101主人明确回复“批准受信 Root 绑定方案（建议）”：79§11.30.84/测试39.84由待确认进入已批准施工，历史待确认文字保留为提案时点。默认关闭、server-only固定配对/唯一Root与同域可靠fact/turn及全部负控不变；不另行放宽scope/producer/遥测完整性，不再重复申请。Query修复R1f061d293fb8be80588cdb0eba21eb216c9f0bf8源码/full门已过，当前native仍旧M34字节；先落M36报告，再按批准方案RED施工，合并新候选后原生回归。
+
+
+### 1101 M36 同步Query typed失败源码/full子门收官
+
+权威79§11.30.83/测试39.83及《R37同步Query失败描述保留验证报告-1101》。原生旧M34复现Q01：同步HTTP500只generic，结算REMOTE_UNAVAILABLE准确；同pending起叶新明确确认原body1/CONSUMED、四输入四事实终结。仅同步响应缺typed是缺陷，不把HTTP500本身当错。
+
+R1f061d293fb8be80588cdb0eba21eb216c9f0bf8三main/三test最小修：原generic方法保留，直接AgentExecutionException的原descriptor附failure；MVC V1/legacy和reactive同步均保旧500/type/code/error/conversation_id，不解析message/cause，不改MVC SSE/reactive SSE/资金/围栏。真实HTTP RED27/3F/0E/0skip→GREEN27全过；最终完整Runtime clean actual0/1400/0F/0E/11skip（spec97/common84/agentcore215/app1004）。原XML五新case与required Redis suite父核，768源首尾/当前同字节，原5202私仓与M34历史清单一致，175个PID+birth均离场（1复用未误杀）。一次review0C/0I/1M，M36-M01 typed正向type/cid显式断言延期；无二次review，full/cache为父补证而非review代签。
+
+仅Query源码/I门CLOSED，当前运行窗仍M34旧字节；要与已批准Root绑定合并新candidate后再原生。M35-N01冷副本证系统ACTIVE/六resource/单e2e producer及三trace精确turn，live AUTO_SERVER transport失败不当空结果；停owned后端exit1→冷真复制→只读SQL（copy恢复SHA变化分列）→源SHA不变→起同后端，未写SQL/重置凭据。新Root绑定已批准，不再重复问；72 N.8.1/N.20、producer边界、NOT_PROVEN语义不松。正式85/2/6/1、AGT020 WAITING_SOURCE及完整余项保持。

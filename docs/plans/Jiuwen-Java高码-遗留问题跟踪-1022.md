@@ -1254,3 +1254,31 @@ M35单次review0C/1I/1M：I01实证同data/profile恢复可换后端database，�
 精确Tool oracle三个实际0：停叶ERROR trace b4f516ebacf80dce5060876957018d1d（4spans）；新确认OK988310cf9d47bfd040bbd6d561c43872（9）；恢复取消OKbc0bf00054b1b33b97329b5dec9e88a4（9）。失败Tool/dispatch ERROR、父链与无关链路不污染。原Trace UI可见失败工具，原Replay三元组双会话200/DOM真实渲染四轮与三轮，不用H2替代。
 
 新增M35-N01 OPEN：三Trace业务头部UNKNOWN/WAITING_SOURCE，完整遥测NOT_PROVEN；精确Tool与Replay通过不代完整Trace。当前trustedSessionIdentity资源producer严格同源/全trace唯一，与Root e2e事件producer及跨叶资源形态不匹配；下一先查现行合同与确切注册/属性/逐字段来源再设计RED，不松跨producer边界、不借最近轮、不改producer凑绿。C04整门/query原生/完整回退未签，正式85/2/6/1、AGT020 WAITING_SOURCE及完整独立遗留全保留。
+
+M36施工权威79§11.30.83/测试39.83：真实同步Query丢失typed descriptor（原生HTTP500泛化，结算码REMOTE_UNAVAILABLE正确）列Q01 OPEN；先真实HTTP RED再同步出口保既有SSE typed形状。原Query测试sid已新明确确认终结，不留资金pending。不触Trace身份、不以代码门冒当前旧运行包修好；新候选后再原生，94保持。
+
+
+### 11.30.84 M35-N01 受信 Root 事实来源绑定提案（待独立确认，未施工）
+
+现行72 N.8.1/N.20与00 R-76保持：缺可信producer不得借裸sid/最近轮/另一producer事实；Trace对象全实际系统授权不改。M36只读冷副本已证：system ACTIVE、六个resource服务名已登记，但唯一producer为mobile-bank-jiuwen-java-e2e。失败trace只有intent-bank-router资源，确认/取消trace有intent-bank-router与transfer-agent；各trace在该producer下均有精确唯一turn。Root SERVER自身带规范session.id；Span没有obs.producer。现代码拿resource名称查producer登记并要求所有spans唯一producer，无法关联此真实部署；UNKNOWN属于缺受信绑定，不能把六服务补成假producer或改旧事件producer凑绿。
+
+建议增加默认关闭的server-only版本化来源绑定，仅此载体一项：systemKey=mobile-bank-jiuwen-java，rootServiceName=intent-bank-router，sessionProducer=mobile-bank-jiuwen-java-e2e，entryProfileId=consumer-restricted-recovery-v1。配置在服务端SHA绑定部署profile，不由URL、请求body或span属性新增/改写；严格闭形、单配对、无通配，同root多producer或同producer多root的歧义拒绝。启用前验证ACTIVE system的resource_service_names真实包含root、producer登记同system，否则启动拒绝。无绑定的旧Trace查询路径和外部框架行为保持。
+
+新关联只在已经完整授权的同一spans快照中找唯一parentless SERVER Root；其资源与已批准root严格匹配，Root自身规范session.id必须唯一非空。Root显式obs.producer若存在必须与绑定一致；不得从leaf或用户数据取producer，任何冲突均UNKNOWN。其它spans必须属于本绑定system并通过现行实际系统授权；多root/断父/无Root/跨系统或未知system均不借本变体。leaf只保拓扑/自身IO，不作为Root会话事实owner。
+
+按绑定system/producer/Root sid/trace查唯一可靠fact与唯一materialized turn，两者event/turn/trace身份一致才关联；没有原可靠事实、重复turn、其它producer或仅手工投影行均不供给。可把来源解释写FieldEvidence与businessStatusSource=REGISTERED_ROOT_FACT，保配置SHA与eventId。技术statusCode与NOT_PROVEN/PARTIAL独立，不因关联成功证明全遥测。
+
+对本新变体的业务状态：优先仅接受AVAILABLE的受治理business_result.summary（FAILED/COMPLETED/CANCELLED），不得将TURN_COMPLETED冒业务转账成功；waiting/active按精确输入事实展示等待/执行中。typed结果缺源时仍UNKNOWN，不借成功HTTP或模型话术填补。旧legacy语义不在本门顺手重写。此项改变受信来源合同，须按AGENTS大方案选型独立确认后才生产施工；仅批准计数目录/受限B不能视为本项已批准。
+
+目标RED：当前真实字段形状的Root资源/e2e事实与跨叶形态均需关联；错误显式producer、无/错绑定、注册缺失/INACTIVE、相同sid不同producer、跨系统、两个Root、断父、只有leaf携sid、多turn、无可靠fact、fact/turn身份不一致全部保持缺源。源读取必须复用原授权快照，不能引入第二次全局spans读取；状态矩阵失败/成功/业务取消/等待/正常聊天缺业务源分别钉。既有TraceAuxiliaryIdentity全族/ACL回归保持，完整后端fresh与新artifact/部署同三trace原UI再验，不在当前候选改字节。不会分配新指标ID或开启AGT020。
+
+1101主人明确回复“批准受信 Root 绑定方案（建议）”：79§11.30.84/测试39.84由待确认进入已批准施工，历史待确认文字保留为提案时点。默认关闭、server-only固定配对/唯一Root与同域可靠fact/turn及全部负控不变；不另行放宽scope/producer/遥测完整性，不再重复申请。Query修复R1f061d293fb8be80588cdb0eba21eb216c9f0bf8源码/full门已过，当前native仍旧M34字节；先落M36报告，再按批准方案RED施工，合并新候选后原生回归。
+
+
+### 1101 M36 同步Query typed失败源码/full子门收官
+
+权威79§11.30.83/测试39.83及《R37同步Query失败描述保留验证报告-1101》。原生旧M34复现Q01：同步HTTP500只generic，结算REMOTE_UNAVAILABLE准确；同pending起叶新明确确认原body1/CONSUMED、四输入四事实终结。仅同步响应缺typed是缺陷，不把HTTP500本身当错。
+
+R1f061d293fb8be80588cdb0eba21eb216c9f0bf8三main/三test最小修：原generic方法保留，直接AgentExecutionException的原descriptor附failure；MVC V1/legacy和reactive同步均保旧500/type/code/error/conversation_id，不解析message/cause，不改MVC SSE/reactive SSE/资金/围栏。真实HTTP RED27/3F/0E/0skip→GREEN27全过；最终完整Runtime clean actual0/1400/0F/0E/11skip（spec97/common84/agentcore215/app1004）。原XML五新case与required Redis suite父核，768源首尾/当前同字节，原5202私仓与M34历史清单一致，175个PID+birth均离场（1复用未误杀）。一次review0C/0I/1M，M36-M01 typed正向type/cid显式断言延期；无二次review，full/cache为父补证而非review代签。
+
+仅Query源码/I门CLOSED，当前运行窗仍M34旧字节；要与已批准Root绑定合并新candidate后再原生。M35-N01冷副本证系统ACTIVE/六resource/单e2e producer及三trace精确turn，live AUTO_SERVER transport失败不当空结果；停owned后端exit1→冷真复制→只读SQL（copy恢复SHA变化分列）→源SHA不变→起同后端，未写SQL/重置凭据。新Root绑定已批准，不再重复问；72 N.8.1/N.20、producer边界、NOT_PROVEN语义不松。正式85/2/6/1、AGT020 WAITING_SOURCE及完整余项保持。
