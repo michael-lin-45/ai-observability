@@ -1430,3 +1430,13 @@ Runtime同644源最终1180含6skip/A1同87源348只作同源引用，不无谓�
 计划：工具负控→最小修与测试→提交输入方案保持Wclean→同一新backend完整fresh package/源私仓类读回→新模板SHA→新root prepare/build全链→独立字节/源锁/实际退出及一次review→artifact子门收官；原生13角色/原UI/精确Tool/Trace/Replay/启停回退是后续，不与artifact绿混签。全程不覆盖旧release、不开目录ACTIVE、不发历史pending；85/2/6/1与AGT020 WAITING_SOURCE及完整遗留保持。若新问题先记原失败，不重复误用旧后端。
 
 M30输入工具阶段：原读模板语义抽出后，缺SHA/模板已变两负控1方法2F；补prepare模板SHA、build首尾验模板与W pin后，构建/冻结器21方法绿。此阶段只冻结可执行输入方案，未开始后端或五阶段构建、不声称C04通过。
+
+
+1101 M30/M31断点：M30当前后端clean package actual0（1653/0F/0E/15skip），独立866输入/709类资源读回；新模板冻结在tmp/test/jiuwen-r37-sp-1030/m30-backend-parent-first-1101，旧后端不动。六包尚未构建：真实S Root缺restricted policy Spring Bean，必须先按79§11.30.78补默认关、固定Redis只读装配并目标测试，随后统一fresh/源锁/候选/原UI Tool Trace Replay。不将fixture setter当生产Bean证明。正式85/2/6/1不变。
+
+
+### 1101 M30/M31 当前后端与真实 Root 接线子门收官
+
+详79§11.30.77–78/测试39.78及《R37当前后端与Root受限恢复接线验证报告-1101》。M30后端fresh clean package1653/0F/0E/15外部skip/543.532s，866输入/709类资源独立读回通过，新模板SHA9087eff77fc14590ad8e84515f20db9e1cd60afca1c2acdd8e6fe572b6628cde；旧R32jar保留。M31实际包扫描9/8F RED→默认关固定域只读Spring配置GREEN；真实Redis Core/SDK/许可联合读取及原setter注入、键值/TTL守恒通过。S6588ce5fe0f4fc40433f1bfa39eed1394e07d712；A1/Core/Runtime生产未改。单次review0C/0I/1M，6项独立来源负控补证后最终Root clean全模块21/0F/0E/0skip/15.906s，80S输入与5202私仓守恒。父原XML/当前源/Redis真实退出通过。
+
+修正施工草案的Core类型假设：redis provider不是PersistenceCheckpointer，复用原有PersistenceCheckpointer+RedisStore非刷新只读视图，不改factory default、不新发writer Bean。测试声明的wait形状不是原UI，原私仓Runtime API测试也不冒最新组合源native。16件精选INDEX；正式85/2/6/1、AGT020 WAITING_SOURCE不变。C04未开始六包/native，下一先把S真实Redis装配测试纳入六包必执行门，再统一fresh/角色锁/原UI精确Tool Trace Replay。更早SDK耐久前窗口、BODY完整、MF/RESP/EVT10真实SDK源/RUN005/指标UI及ACTIVE/SCT05/14/FE11/CAR11/F、缺ID/原JSON和其它Minor全部保持。

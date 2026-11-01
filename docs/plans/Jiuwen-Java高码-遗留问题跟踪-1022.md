@@ -1213,3 +1213,13 @@ Runtime已提交 67a254f53082681f59c2912d630e265393469be9，提交前后当前64
 仅以上当前组合四场影响子门CLOSED，C04统一fresh源锁/新候选/原UI精确Tool/Trace/Replay尚未开始。更早SDK终态持久化前/通用投递矩阵/历史WORKING，以及BODY完整/MF/RESP/EVT10真实源/RUN005/指标UI与ACTIVE/SCT05/14/FE11/CAR11/F/缺ID和原JSON/其它Minor完整保留，正式85/2/6/1、AGT020 WAITING_SOURCE不变。未install/package/原生或历史pending操作。
 
 提交前QA：141件精选INDEX；表格0真缺陷、正式94复算及diff实际0。秘扫初2项为实际CP credential目录的directory标记，按真实目录/精确字段核验后逐文件各1豁免并保留证明；最终152文件0未豁免命中、3个精确豁免（含00历史字段）。
+
+
+1101 M31新增生产接线缺口OPEN：真实Intent组合根未发布BankRestrictedRecoveryPolicy，原original-wait开关只观测不授权。测试fixture手调安装不证明生产启用；按79§11.30.78默认关闭固定部署Redis域只读装配，RED/GREEN后入新候选再原生验收。M30当前后端已fresh1653含15skip，709类资源与866输入独立核验；此artifact子门不关闭C04或SCT06。正式85/2/6/1及完整余项保留。
+
+
+### 1101 M30/M31 当前后端与真实 Root 接线子门收官
+
+详79§11.30.77–78/测试39.78及《R37当前后端与Root受限恢复接线验证报告-1101》。M30后端fresh clean package1653/0F/0E/15外部skip/543.532s，866输入/709类资源独立读回通过，新模板SHA9087eff77fc14590ad8e84515f20db9e1cd60afca1c2acdd8e6fe572b6628cde；旧R32jar保留。M31实际包扫描9/8F RED→默认关固定域只读Spring配置GREEN；真实Redis Core/SDK/许可联合读取及原setter注入、键值/TTL守恒通过。S6588ce5fe0f4fc40433f1bfa39eed1394e07d712；A1/Core/Runtime生产未改。单次review0C/0I/1M，6项独立来源负控补证后最终Root clean全模块21/0F/0E/0skip/15.906s，80S输入与5202私仓守恒。父原XML/当前源/Redis真实退出通过。
+
+修正施工草案的Core类型假设：redis provider不是PersistenceCheckpointer，复用原有PersistenceCheckpointer+RedisStore非刷新只读视图，不改factory default、不新发writer Bean。测试声明的wait形状不是原UI，原私仓Runtime API测试也不冒最新组合源native。16件精选INDEX；正式85/2/6/1、AGT020 WAITING_SOURCE不变。C04未开始六包/native，下一先把S真实Redis装配测试纳入六包必执行门，再统一fresh/角色锁/原UI精确Tool Trace Replay。更早SDK耐久前窗口、BODY完整、MF/RESP/EVT10真实SDK源/RUN005/指标UI及ACTIVE/SCT05/14/FE11/CAR11/F、缺ID/原JSON和其它Minor全部保持。
