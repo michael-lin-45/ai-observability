@@ -1707,3 +1707,29 @@ SDK stream单探针真实停库后原SDK遗留WORKING、wire EOF无terminal；�
 
 
 M27单次review0C/1I/0M发现暂停与恢复owner链未交叉绑定。新协调变异7字段5方法7F→最小same_json跨阶段同类型相等→完整46方法绿；最终oracle只读回验六原案、原文件SHA不变。原父证明与HTTP source集合保留，不改绑新源、不冒新HTTP。此Important已修；SDK stream生命周期缺口仍OPEN。无第二次review。
+
+
+### 11.30.75 M28 SDK stream复用原延后结算（施工）
+
+承M27真实WORKING orphan缺口，最小修复选择复用RootInputInvocation.defer，而不是新增SDK状态写者或放宽FAILED围栏。当前query以原AgentEmitter接受终态后accept原候选；stream也应在executeAdmitted装载同一defer，并把同一对象传给executeStreaming及ActiveStream。WAITING/FAILED/COMPLETED/CANCELLED只有原emitter成功接受后才accept；外部cancel沿原active锁接受，取消投递失败仍走原专用补偿FAILED，迟到complete/error不得覆盖首裁决。原observer/input.finish只缓存候选，不先触发freeze/append/committed；异常路径由外层SDK arbiter先fail再settle。RootInputInvocation注释同步为两种SDK入口。
+
+不改变Default/legacy路径、TaskStore状态写入、恢复扫描启动、Task原FAILED判据、money许可/digest/claim。SDK enqueue接受只证明原arbiter接受，不宣称TaskStore已耐久；本两故障窗暂停中须实际读取原SDK FAILED，若未持久则如实OPEN，不能用queue空或sleep强造。更早的SDK终态持久化前断库窗口不以本修复扩签。
+
+测试先行：原RootInputInvocation.begin/failed/finish在SDK执行异常传播前发生，边界必须看到原FAILED已被SDK接受；结算本身失败不能删去已接受终态。正常等待/完成/取消/错误四类均单结算且先接受后finish；迟到回调不改首裁决；真实并行外部cancel不得漏结算；取消enqueue失败补偿仍FAILED而非伪CANCELLED。目标先在未修Runtime实际RED，再最小修，目标族/完整Runtime clean，独立source/repo/原XML。A1 Java不改时仅同源引用348，不冒新full。
+
+实际网络先SDK stream before-append/after-append各一探针：暂停中同SDK FAILED真实已落库→整Redis停→committed实际故障→同AOF/Root恢复→原receipt/CAS REARMED/body0→新的明确确认原body1。若都通再当前组合源完整八案及父冷副本/来源核验，不能用M27六旧案拼M28八绿。最后一次独立review，Important先反例修、Minor分账；无install/package/候选/native或历史pending动作。正式85/2/6/1及全部独立余门保持。
+
+M28执行收敛：最终full后直接运行同源完整八案，其中SDK stream before/after两案同时承担修复探针，不额外重复两次独立probe；如失败则封存实际停点再定位。各SDK案停库前真实FAILED必须由原Task原文及父证明核验。取消补偿新增第5方法，13目标绿后最终full重跑；前一1179 full保留作历史，不给新增测试背书。
+
+
+### 1101 M28 SDK stream延后结算次序缺口收官
+
+详79§11.30.75/测试39.75及《R37SDK流式延后结算修复报告-1101》。原4方法2F时SDK仅SUBMITTED/WORKING；最小复用query已有RootInputInvocation.defer至stream及ActiveStream外部取消，SDK仍唯一写者，原FAILED/digest/claim/许可门不动。目标52绿，新增取消投递补偿+真实边界第5方法13绿后，最终Runtime clean1180/0F/0E/6JDK17skip/256.625s，644源与5202私仓守恒。前1179 full仅历史，不给新方法背书。
+
+当前同源两窗×四入口八真实HTTPactual0/487.425s，四SDK案停库前原Task均实际FAILED，实际committed断库异常/原AOF守恒/原receipt恢复REARMED/body0/新明确确认原body1及CONSUMED已证；每案Root四事实与叶两事实分账。父16出箱冷bundle/16 Core冷bundle/8AOF/15独立类/67记录退出通过，review一次代码0C/0I/0M不冒独立父证明。A1同源M26 clean348只作引用，不称本次新full/C04。
+
+首父脚本误以mode=ro打开原Core使SHM读标记变化，已留失败脚本/叙述及主库/WAL等首冷副本证明；不删改原辅助文件，第二独立目录改为仅打开副本后全过。此审计失误不冒产品缺陷或原件从未变化。M27原SDK stream缺口仅在选定两冻结结算窗CLOSED；更早SDK终态入队/持久化前窗口、通用投递失败矩阵与历史WORKING迁移仍独立，不用本修复扩签。
+
+无install/package/原生候选或历史pending操作。正式94=85/2/6/1、AGT020 WAITING_SOURCE；最新组合双Root/三崩溃/C04统一fresh源锁候选原UI/Tool/Trace/Replay，BODY完整、MF/RESP/EVT10源/RUN005/指标UI及ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保持。下一先补当前组合源双Root与三崩溃影响。
+
+Runtime已提交 67a254f53082681f59c2912d630e265393469be9，提交前后当前644输入仍等最终1180 full source SHA；W证据包243件INDEX，QA表格/正式94/diff均0，秘扫253文件0未豁免命中（仅00历史字段精确一次豁免）。原生/install/package仍未动。
