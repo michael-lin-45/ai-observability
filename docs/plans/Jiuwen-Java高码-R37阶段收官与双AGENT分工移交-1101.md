@@ -1,0 +1,121 @@
+# R37 阶段收官、完整遗留与双 Agent 分工
+
+本次按主人要求在最近独立模块收官后停：统一候选 artifact 及其父核完成后，不启动新候选、不做原生资金输入、不进入下一生产模块。下述约20%是下一阶段辅助投入预算，不是正式94案的20%，也不是承诺三个Minor等于全部工作量的20%。主线约80%仍覆盖全部生产、原生、资源和最终集成；外部分包只开这三个辅助测试任务，不自动扩大。
+
+## 1. 现行状态与不可混用的来源
+
+正式94实测为85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP；FAIL=SCT-05/06，SKIP=SCT-07。六个NOT_RUN为EVT-10、EVT-12、SCT-03、SCT-14、FE-11、CAR-11。AGT-020仍WAITING_SOURCE。Root绑定、受限B及计数项的独立批准继续有效，不再重复申请；时长未获计数批准的连带授权。
+
+| 项 | 本批实际完成 | 未因此完成 |
+| --- | --- | --- |
+| M36同步Query | R1f061d29真实HTTP RED/GREEN、完整Runtime1400含11skip | 新候选真实Query/stream typed原生同码 |
+| M37受信Root | Wd0d22f6，后台fresh1711/0F/0E/15skip，713类资源；闭形SHA配置、唯一Root及可靠fact/turn | 新候选原Trace UI、C04/SCT-06 |
+| M38-B01后台预检 | 默认关与启用同三Trace HTTP对照、错SHA拒启动、冷副本守恒及三JVM退出 | 新统一窗口、原UI与资金恢复 |
+| M38-D部署工具 | W0dc49f7；最终相关51零失败/零skip，原控制restart与receipt组合 | 真实新窗口启停、实际角色/命令读回 |
+| M38统一candidate | 五阶段2727/0F/0E/15skip、5907输出、六包/九支持物、417进程身份与launcher父核通过；未激活 | C04原生整体门及正式案转签 |
+
+当前运行仍是M35窗口，以M34候选启动；新M38仅artifact。旧M33 NOT_QUALIFIED始终不得激活，M34与M38也不得混拼。后台JAR SHA为388df4216f5541781eda8399e99502c696f5a1f4cf914685b734c08c558a78bc。
+
+M37源对照700项中10项raw一致、690项仅Git CRLF clean归一化；实际编译工作树字节首尾/当前一致另证，不伪称clean-at-start或全部Git raw同字节。原15个外部门skip逐名保留，不计已执行。M38编译来源W0dc49f7810212c88e886ead923e0e57a38805e98、R1f061d293fb8be80588cdb0eba21eb216c9f0bf8、S6588ce5fe0f4fc40433f1bfa39eed1394e07d712、Coreac36747815034ea49af25e66f4887544a9be3696。
+
+## 2. 完整遗留及设计/测试可施工性核对
+
+状态“子门已证”不等于正式案PASS。以下是后续完整队列；本批已闭子门不重开，历史报告的旧数字不覆盖本表与00。
+
+| 队列 | 仍需完成的工作 | 设计/测试完整性与下一动作 | 归属 |
+| --- | --- | --- | --- |
+| P01 C04统一原生 | 新显式profile换窗；Query/stream typed、故障后新确认、持久恢复取消、Tool/Trace/Replay、回退 | 79§11.30.85/测试39.85 N01–N05已有可施工骨架；执行前冻结实际data/profile/角色和时间线，数值字段只在原descriptor有源时断言，不能强造numericCode | 主线 |
+| P02 SDK更早耐久前/通用投递/历史WORKING | M28仅选定延后结算窗已闭，更早enqueue/SDK持久化之前和历史状态仍独立 | 当前尾项只是主题，不能直接施工；先列准确故障位置、原Task唯一写者、持久边界、失败/恢复/保claim预期及历史迁移授权，再写真实入口负控 | 主线先补详设 |
+| P03 BODY完整 | 嵌套、异线程、full capture、RETURN/THREW与原生 | 已有进入前/后寿命和失败隔离子门，不代完整；需冻结嵌套栈/跨线程身份来源、清理规则、事件精确数量和operation/attempt归属，UNKNOWN不得补造 | 主线先补详设 |
+| P04 MF其余真实故障 | 已有读/consume写两窗、Root全库、旧回调等不重复；其余点位对照未覆盖 | 须逐项列出剩余层、注入点、真实HTTP与typed预期、许可/claim/Task/outbox前后不变量；映射旧组件绿不扩签原生 | 主线先补矩阵 |
+| P05 RESP同turn分层时间线 | 区分模型/根结算/网关/UI到达与渲染，保取消/fallback不串轮 | 需钉每层时间戳来源、同turn/request/trace绑定、缺源/排序/时钟误差口径；不能用重跑成功把慢/错回复归为无缺陷 | 主线先补矩阵 |
+| P05a M11-CTRL辅助信号 | 原双腿辅助完成通知为[1,0]，不直接当根终态丢失 | CTRL01–04已定义，M12仅限定CTRL02/03闭合；剩余原客户面/CTRL04与辅助信号是否可选仍需逐层核，不以EOF代信号，不重新打开已证Root结算 | 主线，与P01/P05协同 |
+| P06 EVT-10真实SDK源集合 | SDK原出口Span集合至平台逐ID差分、过滤/重试/ACK独立对账 | R35 oracle与平台五轮不代SDK源；必须同run源集合身份、正控和空源/错源/等数但缺失与多发抵消负控，collector总数相等不充分 | 主线 |
+| P07 EVT-12/SCT-03/RUN-005/AGT-020 | 原GenAI owner、真SDK指标、Fact和查询、原UI、最后目录ACTIVE | 已有SDK/collector/事实及HTTP子证据，原生与UI/ACTIVE门仍缺；先冻结原instrument/单位/owner、同调用唯一性、实际scope/provider，目录状态不自动翻 | 主线 |
+| P08 SCT-05真实拒办 | 原业务规则/结构拒办码及可信来源 | BLOCKED/待来源方案；缺原规则与真实码不能施工。不能以取消、REMOTE_UNAVAILABLE或模型话术代拒办，需独立具体方案和批准 | 主线/业务裁决 |
+| P09 SCT-14可信卡片 | A1/S/网关/UI可信绑定与原UI漏斗 | 79既有D包是边界规格；开工前补当前接口/文件落点、绑定重放及篡改负控，不直接把卡片UI交给未知共享前端 | 主线 |
+| P10 FE-11双栈 | 两框架同源条件下真实呈现/缺源/交互对照 | 保E包规格，需冻结实际两栈候选、数据与入口；非当前单银行绿可代签 | 主线 |
+| P11 CAR-11升级回退 | 实际baseline/candidate、原data/profile、启停/恢复/回退与外部门 | 升级步骤在案，但实际目标与资源表需每次冻结；涉及整窗和数据，不分给当前外包包 | 主线 |
+| P12 F终局 | 94逐行来源/制品/进程/数据/适用外部门及独立整包审核 | 只在各必要门齐备后做；按实际完整原件与case count复算，不用总测试数、组件绿或相同账目数字代签 | 主线最终集成 |
+| P13原两500/原JSON | 缺eventId和历史原件的真实性查找、可定位条目原worker复投 | 无法定位原件则OPEN/BLOCKED；14条schema拒收清单和已修worker门不是原两500，禁止改名顶替或补造JSON | 主线只读考古 |
+| E01 M37-M01 | 目录/fact/turn异常传播回归覆盖 | 本次已补成下节可执行测试规格；生产当前不吞异常，不虚构生产缺陷 | 外部Agent |
+| E02 M38-D-M01 | 完整outer descriptor下精确schema/固定域负控 | 本次补成单字段变异，排除先被闭形或hash挡住的假覆盖 | 外部Agent |
+| E03 M35-M01 | 实际overlay生成结果经过原restart仍保持 | 本次明确restart复用已生成command/env，不要求重跑prepare_launch | 外部Agent |
+| P14 M36-M01及其它Minor | typed正向type/精确cid钉、其它未独立关闭Minor | M36在独立Runtime，不纳入本轮W包；M25已闭M22/M23-M01不重开。其它Minor按原报告逐ID核销，不因汇总段没列名字视作关闭 | 主线 |
+
+结论：不是所有遗留都已具备足够详细的施工规格。P01和E01–E03可立即按冻结条件实施；P02–P05及跨栈整包仍需以上细化；P08/P13缺外部或原始来源必须保持阻塞，不能把“继续全部任务”当作补造来源或改变方案的授权。
+
+
+
+### 2.1 Minor逐项核销表（不再只写“其它Minor”）
+
+历史无编号项使用本次定位键，不冒充原review编号。下列覆盖/工具问题与正式FAIL分账；父核证明本次数据正确不等于通用用例已修。
+
+| 定位键 | 仍缺的具体项 | 本轮处置 |
+| --- | --- | --- |
+| H-M9-HIST | 手工策略负控histogram桶与sum不自洽，不能代SDK真实样本 | 主线保留，后续真实SDK正控不自动修旧fixture |
+| H-M10-CLOSURE | 复跑入口未内建隐式依赖闭包完整核验 | 主线保留 |
+| H-M10-CLEANUP | 单step回收循环首错可能阻止后续独立进程回收 | 主线保留 |
+| H-M11-INDEX | isIntegralNumber后intValue窄化，旧index负控不足 | 主线保留 |
+| H-M12-ORIGINS | 复用JUnit只核origin数量，未钉固定集合 | 主线保留 |
+| H-M12-METADATA | 旧metadata布尔/类型/端点零值负控不全 | 主线保留 |
+| H-M12-CLEANUP | 编译/源读取首错和顺序cleanup隔离不足 | 主线保留 |
+| H-M13-ERROR-MAP | ISO01/02 Error故障腿未逐字段比完整返回map | 主线保留，原返回不变的当前证据不冒变异覆盖 |
+| M35-M01 | overlay生成后的命令/env未经专门原restart组合测试 | E03 |
+| M36-M01 | typed HTTP正向缺旧type与精确conversation_id显式钉 | 主线，另Runtime worktree才可后续分担 |
+| M37-M01 | directory/fact/turn运行期故障传播覆盖 | E01 |
+| M38-D-M01 | 完整outer descriptor精确类型/固定身份负控 | E02 |
+| H-M02-REVIEW-TRACE | 早期M02报告统计1项未编号Minor，正文未逐项对应；ISO offset当时已升级Important同pass修复 | 仅审计定位待核，不把已修ISO offset重开或补造生产缺陷；查原review后明确映射 |
+
+已闭不再挂：M14/M15 chronology由M16关闭；M19/M20/M21身份/原事件/屏障oracle由M22关闭；M22/M23-M01由M25关闭；M31独立来源负控已六项补证。早期完整DeepAgent.stream限制的Agent→SDK部分已M11补，网关/原UI仍在P05/P07，不把整链重复算两次。
+
+## 3. 外部Agent约20%任务包：测试覆盖补门
+
+仅W仓，优先新增测试文件，禁止改生产：
+
+| 子包 | 独占文件 | 可验收结果 |
+| --- | --- | --- |
+| E01 | observability/backend/src/test/java/com/observability/service/TraceRootFactBindingFailurePropagationTest.java（新增） | 通过公开findTraceDetailForRead分别注入systems、producer登记、fact查询、turn查询四故障；异常传播，绝不能返回UNKNOWN/WAITING_SOURCE当成功。健康与合法缺源对照、未授权在绑定读取前结束。区分启动期统一INVALID包装与运行期传播；自有H2、无服务 |
+| E02 | test/observability/jiuwen_trace_recovery_window_test.py | 从完整合法12字段深复制，每次改一字段；schema=true/false/1.0/字符串/null逐项拒绝，profileId/systemKey/entryProfileId错值和非文本各拒绝；文件入口重新核descriptor SHA，避免先被旧hash挡住，合法形状仍通过且无spawn |
+| E03 | test/observability/jiuwen_recovery_window_restart_test.py（新增） | 真实installed M35 overlay生成Root/transfer/其它角色命令，存入synthetic owned后过原perform_control restart；命令/env保持、一次spawn、无重复flag或角色扩大、统一Redis、无全局污染、controller身份/money loader不变。原restart不会再调用prepare_launch，M38 backend Popen重施是另一合同 |
+| 交付件 | docs/tests/observability/Jiuwen-Java高码-外部分包回归补门报告-1101.md（新增） | 三条状态独立、真实命令/exit/XML/源SHA/skip/失败原件、commit列表；不编辑00/79/总计划/账本 |
+
+测试补证首跑绿色是合法结果，不为制造RED篡改生产。若发现真实生产缺陷，保存精确失败、源与最小复现，报告主线；外包权限不扩成“顺手修生产”。禁止删旧断言、降阈值、标Disabled/新增skip或以mock决策冒生产行为。
+
+## 4. 两Agent同仓风险与隔离措施
+
+同一个活动工作树不安全；同一Git对象库的不同worktree/分支可隔离文件、HEAD和index，但不能隔离全局配置、磁盘、端口、数据库、私仓、环境或共享UI源码。因此“不同worktree”只是必要条件。
+
+| 资源 | 主线 | 外部Agent约束 |
+| --- | --- | --- |
+| Git | 活动W、R、S、Core及正式文档单写者 | 独立W worktree及codex/r37-external-coverage-1101分支；不checkout/reset/clean/gc/prune其它树、不改全局Git配置 |
+| Java/脚本生产 | 主线独占 | 三个测试文件和一份专项报告之外只读；不改生产Java、controller/overlay、POM或目录 |
+| 构建输出 | 主线候选及正式fresh输出 | 自己worktree的默认时间戳输出；不使用固定build.dir作正式证据，不写主线tmp目录 |
+| Maven仓储 | 主线原5202私仓与候选独立仓 | 从已验证后台的C:/Users/Administrator/.m2/repository真实复制到自己的专属缓存后，显式maven.repo.local；不得hardlink、install或改任何共享仓/settings |
+| 进程/端口 | 原生13角色及其端点由主线持有 | 禁启停/连接live H2、Redis、Outbox、Core；无原生/LLM/资金输入，无监听产品端点。Java只选本包两类/新增类的自有测试上下文，Python只用临时制品和fake Process |
+| 文档与签收 | 主线统一整合00/79/总表/94 | 只交专项报告与commit；不能宣称C04/SCT-06或任一正式案PASS，不能激活AGT-020 |
+
+默认一名外部Agent，最多一组Maven测试，先不扩第二个Runtime worktree。发现资源/文件所有权重叠立即停止相应条目并报告，不杀未知PID、不以复制活动DB绕冲突。代码完成后只交commit，不自动合并；主线review允许文件清单后cherry-pick，并以最终组合来源重新验证所需门。
+
+## 5. 停点现场及接续顺序
+
+候选root：D:/GitHub/closures/r37-c04-m38-1101。原生窗口：D:/GitHub/closures/r37-c04-m35-native-1101，仍M34旧包，13 owned角色在本次停点重新核PID+birth。3个本次资金sid均已终结；不因此授权操作任何历史pending。新candidate未起服务、未创建资金profile或消费输入。
+
+主线下次先重核00/候选parent proof/输入SHA/源与实际进程，再按P01开新显式部署、原UI/Tool/Trace/Replay和回退；不重复M37/full或已闭原生子腿凑数。外部Agent先E02、再E03、最后E01；只在自己工作树执行目标测试，不跑主线整套会启HTTP/collector的接受测试。
+
+外部工作区与起始提交、缓存是否已复制，以主线创建的readiness.json为准；本文不伪称未运行的外部分包已通过。分工和提示词已明确，尚未启动外部Agent代码实施，避免与主人准备接入的另一工具重复施工。
+
+
+## 6. 外部分包执行与集成检查
+
+E01最少四个故障入口分别成case，另有健康/合法缺源和授权先行控制；使用自有profile/H2上下文，不能复用已被其它test类AfterAll删除的静态profile文件。E02按完整对象的五种schema非法类型及三个固定身份分别建可定位case；E03按Root/transfer/其它角色分别留结果，避免一个强正例代替全角色。原基线51相关测试不得回退，新增类的case与skip独立列出。
+
+Python先跑外包的单类，再跑原五族及新增restart类。Java在本外部worktree的observability/backend执行默认fresh目标，不跑会拉起真实管道的全后端接受套件：
+
+```powershell
+..\..\mvnw.cmd -o "-Dmaven.repo.local=D:/GitHub/closures/r37-external-coverage-1101-cache/repository" "-Dtest=TraceRootFactBindingTest,TraceRootFactBindingConfigurationTest,TraceRootFactBindingFailurePropagationTest" test
+```
+
+源码清单/实际exit/XML/verdict/skip及本包源前后SHA必须保留，测试报告明确只是覆盖补门。真实复制缓存前核磁盘和source是否静止，原cache只读，禁止复制settings或凭据；缓存尚未复制不得宣称离线可执行。所有临时件在外部worktree自己的tmp/test。主线只接受允许四个文件的commit；先查diff清单、生产源未动、证据真实性及正式账本未动，再cherry-pick，按最终组合重跑所需目标/全量，不自动把外部分支绿绑定当前候选。
+
+候选绑定：manifest SHA cc8d278d2c6a6e38c3085b48aea1e2d67f9a818eef156a4c46706ae00e0cd48c；role-lock SHA c6ad66e90f8bbfd3d2271e80fa85f9b035a3c8468bb3130ab45c44588c93847a；output-attestation SHA de222184096740f57ee02643063cf5879814a044b1e19ffe8b7d52089edf1313。制品报告为《R37统一Query与Root绑定候选验证报告-1101》，不把本移交文档提交算成编译基线。
