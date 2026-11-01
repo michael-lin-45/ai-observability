@@ -127,3 +127,25 @@ Ruling：日志fixture改为明确保留自有AOF/log证据目录（CleanupMode.
 ### 94 限定收官
 
 Runtime66d5dd6a，重新完整相关clean108/0F/0E/0skip、actual0、50.817s。11族同源新class通过；6源raw首尾一致、提交Git归一化一致，5202私仓守恒。6阶段84个owned PID+birth离场，1个PID复用未操作。42精选+INDEX及全部返工详《P02SDK恢复写围栏子门报告-1102》。无默认M2/install/package/原生或正式净变化；仅本组件闭合。下一生产dispatcher经原SDK队列投递sealed事件并独立确认，正常全局写链/current-input仍须接，不因组件绿开自动恢复。
+
+## 下一独立单元：生产恢复调度与先前状态冲突（P02，95）
+
+- 问题/责任：P02 Runtime适配。源W fbf6951、R66d5dd6a；实际SDK1.0.0.Final、私有5202依赖。当前两树已闭94，原生服务未启。
+- 目标：生产公开recover(handle)自行读取sealed原件、唯一worker nonce claim、先独立原读；已落盘只ACK，缺Task不建；否则交专用原SDK queue/processor，再独立原读确认。方法没有AgentHandler/body/callback业务重跑参数。构造/调用为显式组件，未自动装配/扫描/开启profile。
+- 新风险：94只防版本/head/lease，原SDK保存status-update不拒绝先前已终结的不同状态。若恢复SDK读到另一个已终结结果，不能擅自覆盖。先补真实SDK负控，再生产适配器拒绝非SUBMITTED/WORKING且不匹配原sealed事件的前态；原文CAS绑定拒绝后的并发，重复匹配仍由Lua按head/lease裁决。不把journal注册当body许可。
+- 可失败判据：正常WORKING经生产dispatcher到原sealed状态/CONFIRMED；已持久原事件零SDK重投；原SDK写前故障SEALED待处理、后回执丢失原读确认；busy claim/OPEN/缺Task/坏原件/前态冲突不得写；两恢复者独立claim竞争不重写；超时/中断关闭专用queue与线程、不当成功；冷重启后新实例仍只重投原sealed事件。
+- 允许文件：Runtime新TerminalDeliveryRecoveryDispatcher及真实SDK/Redis目标；SdkTerminalFencedTaskStore最小前态拒绝及其目标；必要同版SDK只读字节码。主线00/79/测试/P02记录与报告、自有输出。外部四文件/upstream/旧M38与历史Task不动。
+- 回归：先前态目标RED→修复和dispatcher目标；其后受影响Verifier/journal/fence及94十一族最终同源fresh。无global/autoconfig改变不跑全六包或启动候选。相关扩大因新前态风险与生产队列/线程生命周期，不为保险重复。
+- 原生准出/停止点：仅恢复调度组件，不代可信当前input/原入队前seal、正常progress/bootstrap全部写链围栏、scanner/profile和新candidate/native。不可用状态按未确认/受控错误报告，不让未知副作用重试。实现后继续可信producer整链接线，默认恢复在此前保持未启。
+
+Ruling：先前状态仅允许SUBMITTED/WORKING作为恢复候选；已经完全等于原事件的Task先独立确认，或围栏拒重复写；其它terminal/interrupted冲突保留待裁决，不从新日志头推导覆盖许可。代价是尚未落盘WORKING的新输入恢复可能暂缓，须后续正常写链同源解决，不为可用性猜历史身份。SDK MainEventBus take/submit为包内、processor processEvent私有；不反射或split-package截获。采用本组件专用原SDK队列，明确不把这一局部方案冒全局集成。
+
+95实际首轮：前态六负控6/6F、actual1、39.813s，实际会覆盖，属于94未覆盖的更强生命周期冲突风险，已加拒绝；不撤销94原范围108执行。dispatcher壳11执行2F/9E、actual1、34.323s，仅新功能未实现。SDK ChildQueue在中断时恢复interrupt位并返回null，按同版javap actual0接收，不编造checked异常；清理临时清除并最终恢复中断位以完成自有线程join。
+
+95首次实现36执行1F/1E、actual1、30.061s：fence25全绿，dispatcher超时与中断暴露自有线程未退出。故障latch的InterruptedException消耗首个中断，经SDK错误分发后worker回到bus.take；只interrupt一次不足。生产stop改同一个2秒deadline内每次最多join50ms、对该owned Thread再次发退出中断，仍未退必须异常，不能忽略或杀未知进程。没有改fixture恢复位来代生产退出保护。原失败完整保留。
+
+95修退出后目标36/0F/0E/0skip、actual0、52.485s。再补六状态生产dispatcher，专测SDK final callback关闭队列和interrupted队列两类真实差异；补独立原读故障先于SDK投递、每案新自有thread集合归零。生产未变，扩覆盖后同源完整相关fresh，不套旧36。
+
+### 95限定收官
+
+Runtime01ae86da，最终相关12族clean131/0F/0E/0skip、actual0、47.822s；生产dispatcher17/fence25及原合同全部同源。新前态覆盖6F已修；初实现超时/中断线程不退1F/1E已修，未以36或42替最终131。80个owned PID+birth离场、5202私仓守恒；47精选+INDEX详生产SDK恢复调度与前态冲突报告。仅组件闭合，无默认M2/install/package/自动恢复/候选/native或正式净变化。下一可信input与原入队前seal及正常全局写链，不能把专用恢复SDK路径冒全局保护。

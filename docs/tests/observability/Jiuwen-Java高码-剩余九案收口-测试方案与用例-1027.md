@@ -2010,3 +2010,9 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 恢复适配器仅当前Claim/既存Task，不以其绿签正常新Task/bootstrap、全局原写链或自动恢复。修改共享匹配/键布局后Verifier27/Journal20/原相关30重跑并最终fresh，旧76/27不套新class。回执丢失必须独立原读判实际写入，实际SDK原写者/入口/完整Task变化分别留证。
 
 39.94限定结果：最终相关fresh11族108/0F/0E/0skip、actual0、50.817s，R66d5dd6a；围栏19含六状态原历史/metadata、旧head但Task未变、旧worker、CAS、写前失败及写后丢回执。首fresh另有class清理E，保留actual1，不拼接；重新完整108通过。日志证据保留策略改变不移除PID/退出码门。42原件+INDEX见《P02SDK恢复写围栏子门报告-1102》。仅组件PASS，P02/native/正式净变化0。
+
+### 39.95 P02生产恢复调度与先前状态冲突
+
+真实原SDK/自有AOF Redis：先前不同terminal/interrupted拒绝；生产recover从WORKING投递原sealed事件并原读确认；已落盘零重投；写前失败/写后丢回执分别待确认/原读ACK；OPEN、busy、缺Task、坏原件、两worker、超时/中断与冷重启。只注故障/计数/读原件，fixture不调SDK重投来代dispatcher。最终相关fresh重跑受影响94十一族，不以组件结果签全局/native。
+
+39.95结果：最终12族clean131/0F/0E/0skip、actual0、47.822s，R01ae86da；dispatcher17/fence25包含六状态、零重投原读、冷重启、竞争、超时/中断/线程退出。首次36的1F/1E保留，修生产退出后完整fresh，不拼接。47原件+INDEX及80 owned身份离场见对应报告。仅组件PASS，全局/native/正式净变化0。
