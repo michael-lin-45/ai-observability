@@ -4,12 +4,54 @@ import json
 from pathlib import Path
 import unittest
 from jiuwen_restricted_recovery import ContractFailure
-from jiuwen_root_recovery_oracle import identity_chain,network_release,event_prefixes,validate_case_on_disk
+from jiuwen_root_recovery_oracle import identity_chain,network_release,event_prefixes,validate_case_on_disk,paused_identity
 
 E=Path(__file__).resolve().parents[2]/'docs/tests/observability/evidence'
 def sample(folder):return json.loads((E/folder/'query/summary.json').read_text(encoding='utf-8'))
 
 class RecoveryOracleTest(unittest.TestCase):
+ def paused(self):return json.loads((E/'r37-held-callback-settlement-1101/before-query/summary.json').read_text(encoding='utf-8'))
+ def test_paused_actual_owner_and_all_foreign_or_missing_claim_fields(self):
+  d=self.paused();self.assertTrue(paused_identity(d))
+  for part,fields in [('_restricted_recovery_hold',['owner','batchId','continuationId','attempt','executionId','originDigest','waitDigest']),('_core_resume_continuation',['owner','batchId','continuationId','attempt','executionId']),('_core_resume_claim',['token','batchId','continuationId','attempt'])]:
+   for field in fields:
+    for value in ['foreign',None,True,1.0]:
+     v=copy.deepcopy(d);raw=json.loads(v['pauseBeforeCallback']['shadowRaw']);raw['task']['metadata'][part][field]=value;v['pauseBeforeCallback']['shadowRaw']=json.dumps(raw)
+     with self.subTest(part=part,field=field,value=value),self.assertRaises(ContractFailure):paused_identity(v)
+    v=copy.deepcopy(d);raw=json.loads(v['pauseBeforeCallback']['shadowRaw']);del raw['task']['metadata'][part][field];v['pauseBeforeCallback']['shadowRaw']=json.dumps(raw)
+    with self.subTest(missing=field,part=part),self.assertRaises(ContractFailure):paused_identity(v)
+ def test_paused_marker_and_core_owner_cannot_borrow_foreign_lifecycle(self):
+  d=self.paused()
+  for path,value in [(['pauseMarker','pid'],True),(['pauseMarker','sid'],'foreign'),(['pauseMarker','originalRootTask'],'foreign'),(['pauseMarker','executionId'],'foreign'),(['pauseMarker','hold','owner'],'foreign'),(['pauseMarker','coreOwner','toolCallId'],'foreign'),(['pauseMarker','snapshotDigest'],'f'*64),(['pausedRoot','corePendingData','interruptedTools',0,'request','context','executionId'],'foreign')]:
+   v=copy.deepcopy(d);obj=v
+   for key in path[:-1]:obj=obj[key]
+   obj[path[-1]]=value
+   with self.subTest(path=path),self.assertRaises(ContractFailure):paused_identity(v)
+  for raw in [None,{},[],{'pauseMarker':d['pauseMarker']}]:
+   with self.subTest(raw=type(raw)),self.assertRaises(ContractFailure):paused_identity(raw)
+ def test_summary_sequence_requires_int_not_equal_boolean_or_float(self):
+  d=sample('r37-root-completed-response-loss-1101');rows=self.rows(d)
+  frozen={r['event_id']:{'sequence':r['sequence_no'],'sha256':hashlib.sha256(r['event_json'].encode()).hexdigest()} for r in rows}
+  d.update(waitingBytes=dict(list(frozen.items())[:1]),failureBytes=dict(list(frozen.items())[:2]),finalBytes=frozen)
+  self.assertTrue(event_prefixes(d,rows))
+  for part in ['waitingBytes','failureBytes','finalBytes']:
+   for value in [True,1.0,'1',None]:
+    v=copy.deepcopy(d);v[part][rows[0]['event_id']]['sequence']=value
+    with self.subTest(part=part,value=value),self.assertRaises(ContractFailure):event_prefixes(v,rows)
+  for part in ['finalEvents','failedEvents']:
+   for value in [True,1.0,'1',None]:
+    v=copy.deepcopy(d);v[part][0]['sequence']=value
+    with self.subTest(part=part,value=value),self.assertRaises(ContractFailure):event_prefixes(v,rows)
+ def test_pause_proof_copies_cannot_hide_numeric_type_changes(self):
+  for value in [True,1.0]:
+   v=self.paused();v['pauseSnapshot']['proof']['hold']['attempt']=value
+   with self.subTest(value=value),self.assertRaises(ContractFailure):paused_identity(v)
+  v=self.paused();v['pauseSnapshot']['proof']['pid']=float(v['pauseMarker']['pid'])
+  with self.assertRaises(ContractFailure):paused_identity(v)
+ def test_receipt_copies_cannot_hide_numeric_type_changes(self):
+  for value in [True,2.0]:
+   v=sample('r37-root-refusal-application-1101');v['audit']['receipt']['sequence']=value
+   with self.subTest(value=value),self.assertRaises(ContractFailure):identity_chain(v)
  def test_actual_hold_chain_and_each_foreign_field(self):
   d=sample('r37-root-refusal-application-1101');self.assertTrue(identity_chain(d))
   for field in ['owner','batchId','continuationId','attempt','executionId']:

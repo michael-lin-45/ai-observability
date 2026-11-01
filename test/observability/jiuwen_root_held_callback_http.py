@@ -1,5 +1,5 @@
 """Two actual money READ resets, real Core hold and durable FAILED receipt, then a fresh explicit input."""
-from jiuwen_root_recovery_oracle import validate_case_on_disk
+from jiuwen_root_recovery_oracle import validate_case_on_disk,paused_identity
 from jiuwen_root_late_waiting_callback_http import old_callback,durable_view
 import argparse
 import concurrent.futures
@@ -93,6 +93,7 @@ def run_case(args,name,java_args):
             ctx=d['pausedRoot']['corePendingData']['interruptedTools'][0]
             require(ctx['request']['context']['_interrupt_kind']=='remote_failure_hold' and ctx['request']['context']['executionId']==held['executionId']
                     and ctx['toolCall']==before['corePendingData']['interruptedTools'][0]['toolCall'],'PAUSE_NO_ACTUAL_CORE_HOLD')
+            paused_identity(d)
             d['wrongRelease']=release({'point':point,'sid':sid,'executionId':'foreign-owner'},409)
             d['heldCallback']=old_callback(rp,original_callback,folder,'held-old',404)
             d['pauseAfterCallback']=durable_view(folder,server.port,task,key,sid)
@@ -187,7 +188,7 @@ def main():
     try:
         for name in [p+'-'+entry for p in ['before','after'] for entry in ['query','stream','legacy-query','legacy-stream']] if args.case=='all' else [args.case]:
             report['cases'][name]=run_case(args,name,java_args)
-            report.setdefault('postRunOracle',{})[name]=validate_case_on_disk(args.evidence/name,'m19')
+            report.setdefault('postRunOracle',{})[name]=validate_case_on_disk(args.evidence/name,'m23')
         require(dependency_snapshot(inputs)==before and dependency_snapshot([*inputs,compiled,file,java_args])==baseline,'REFUSAL_INPUT_DRIFT');report.update(complete=True,sourceStable=True);code=0
     finally:
         report.update(actualExit=code,inputSha256=baseline);(args.evidence/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
