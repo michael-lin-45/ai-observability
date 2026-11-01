@@ -1175,3 +1175,15 @@ Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍0
 首pilotactual1第三事实缺失定为fixture重复CREATE_NEW marker，不冒生产缺陷；observer AtomicBoolean仅选第一次指定窗、原pause API/default/halt腿保持。新A1完整clean348零skip/178.182s，87源/5202私仓守恒，仅testfixture一源变、生产69输出等M24。Python41绿；八HTTP237源/1098实际输入/5202私仓守恒，父16SQLite冷bundle/8AOF/15独立class/59实际退出及本案端口关闭通过。review一次0C/0I/0M；Runtime仍09bd8c0d及原1175含6环境skip同源，不称新Runtime full或统一候选。
 
 仅本HELD旧完成网络子门CLOSED，事务内全Redis/最新组合源双Root三崩溃影响/C04统一fresh源锁新候选原UI精确Tool/Trace/Replay仍OPEN；BODY嵌套/异线程/full capture/RETURN-THREW/native、MF/RESP/EVT10真实SDK源/RUN005/指标UI和ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及M10–13其它Minor全保持。M25已关两个oracle Minor不重复挂。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/package/原生启停或历史pending操作。下一先补事务内全库/当前组合源恢复影响，再统一C04，不用组件绿代签。
+
+
+### 1101 M27 结算中整Redis失联限定收官与SDK stream OPEN
+
+详79§11.30.74/测试39.74及《R37结算中整Redis失联验证报告-1101》。两窗×SDK query/legacy query/legacy stream六案真实断库committed异常/原AOF守恒/Root同库重启/原receipt恢复REARMED/新明确确认body1均actual0。扫描由真实新输入惰性启动；六案实际激活输入先FAILED，因此四事实逐条保留，不声称无输入startup恢复。父15类同字节、六完整SQLite冷bundle/六AOF/61实际退出核验通过，完整Python45方法绿。Java/R源未变，原M26 clean348和M18 Runtime1175含6环境skip只作同源引用，不冒新full。
+
+SDK stream单探针真实停库后原SDK遗留WORKING、wire EOF无terminal；第二探针原receipt虽恢复REARMED，但后续明确确认仍被原Task FAILED围栏拒绝、body0。整门OPEN，不能用六案扩八案或弱化围栏。下一先测试复用原RootInputInvocation.defer覆盖SDK stream所有终态与取消补偿；不以enqueue/queue空代TaskStore耐久、不新增第二SDK写者。原失败探针/误猜startup与屏障的纠正均保留，不将夹具错因冒生产修复。
+
+正式94=85/2/6/1、AGT020 WAITING_SOURCE，C04/最新组合双Root三崩溃/BODY完整/MF/RESP/EVT10真实源/RUN005/指标UI与ACTIVE/SCT05/14/FE11/CAR11/F及缺ID/原JSON/其它Minor保持；无install/package/原生或历史pending动作。M27仅故障定位及六案限定证据收官，不关闭事务内整库全门。
+
+
+M27单次review0C/1I/0M发现暂停与恢复owner链未交叉绑定。新协调变异7字段5方法7F→最小same_json跨阶段同类型相等→完整46方法绿；最终oracle只读回验六原案、原文件SHA不变。原父证明与HTTP source集合保留，不改绑新源、不冒新HTTP。此Important已修；SDK stream生命周期缺口仍OPEN。无第二次review。

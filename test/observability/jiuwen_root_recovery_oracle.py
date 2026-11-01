@@ -103,6 +103,36 @@ def adjudication_chain(d):
  return True
 
 @strict
+def settlement_store_outage_chain(d):
+ identity_chain(d);paused_identity(d)
+ for field in ['owner','batchId','continuationId','executionId','attempt','originDigest','waitDigest']:
+  require(same_json(d['hold'][field],d['pauseMarker']['hold'][field]),'RECOVERY_ORACLE_STORE_ORIGINAL_'+field)
+ old=d['redisStopped'];restored=d['restoredBeforeRecovery'];new_root=d['rootRestoredReady'];view=d['recoveryBeforeBank']
+ require(type(old['pid']) is int and old['pid']>0 and type(old['actual_exit']) is int
+  and type(restored['pid']) is int and restored['pid']>0 and restored['pid']!=old['pid']
+  and type(new_root['pid']) is int and new_root['pid']>0 and new_root['pid']!=d['rootReady']['pid'],'RECOVERY_ORACLE_STORE_PROCESS')
+ require(restored['shadowRaw']==d['pauseAfterCallback']['shadowRaw'] and restored['permit']==view['permit']==d['permitBefore']
+  and same_json(restored['sdk'],d['sdkAtPause']),'RECOVERY_ORACLE_STORE_AOF_OWNER')
+ require(same_json(d['outageCoreBefore'],d['outageCoreAfter']) and same_json(d['outageCoreBefore'],d['coreHeld'])
+  and same_json(d['outageCoreBefore'],view['checkpoints']),'RECOVERY_ORACLE_STORE_CORE')
+ require(type(d['outageStorageFailureLines']) is list and bool(d['outageStorageFailureLines'])
+  and all(type(x) is str and 'settlement failed' in x and 'TaskPersistenceException' in x for x in d['outageStorageFailureLines']),'RECOVERY_ORACLE_STORE_ACTUAL_FAILURE')
+ require(same_json(d['outageEvents'],d['failedEvents']) and same_json(d['outageBytes'],d['failureBytes']),'RECOVERY_ORACLE_STORE_LOCAL_FACTS')
+ require(type(view['body']) is list and sum(x.get('event') in ['BODY_ENTER','BODY_RETURN'] for x in view['body'])==0,'RECOVERY_ORACLE_STORE_NO_AUTO_BODY')
+ require(type(d['activationFailedBeforeRecovery']) is bool,'RECOVERY_ORACLE_ACTIVATION_TYPE')
+ failed=d['activationFailedBeforeRecovery'];v=d['activation']['verdict'];prefix=d['preConfirmBytes']
+ require(type(prefix) is dict and len(prefix)==(3 if failed else 2) and same_json(prefix,view['events']),'RECOVERY_ORACLE_ACTIVATION_PREFIX')
+ if failed:
+  require(v['kind']=='failed' and v['admitted'] is True and type(d['activationEvents']) is list and len(d['activationEvents'])==3
+   and same_json(d['activationEvents'][:2],d['failedEvents']) and d['activationEvents'][2]['event_type']=='TURN_FAILED'
+   and same_json(d['activationEvents'],d['finalEvents'][:3]),'RECOVERY_ORACLE_ACTIVATION_FAILED_FACT')
+ else:
+  require(v['kind']=='completed' and type(d['admissionMarkersBeforeExecution']) is list and bool(d['admissionMarkersBeforeExecution'])
+   and all(x['event']=='ROOT_ADMISSION_READY' and type(x['pid']) is int and x['pid']==new_root['pid'] and x['sid']==d['sid'] and hex64(x['expectedDigest']) for x in d['admissionMarkersBeforeExecution']),'RECOVERY_ORACLE_ACTIVATION_BARRIER')
+ require(len(d['finalEvents'])==(4 if failed else 3),'RECOVERY_ORACLE_ACTIVATION_FACT_COUNT')
+ return True
+
+@strict
 def network_release(d):
  before=[e for e in d['networkGateAtCallback']['events'] if e['blocked']]
  after=[e for e in d['networkGate']['events'] if e['blocked']]
@@ -117,14 +147,14 @@ def network_release(d):
  return True
 
 @strict
-def event_prefixes(d,rows):
- require(type(rows) is list and len(rows)==3,'RECOVERY_ORACLE_THREE_ROWS')
- for part,count in [('waitingBytes',1),('failureBytes',2),('finalBytes',3)]:
+def event_prefixes(d,rows,expected_count=3):
+ require(type(expected_count) is int and expected_count in [3,4] and type(rows) is list and len(rows)==expected_count,'RECOVERY_ORACLE_THREE_ROWS')
+ for part,count in [('waitingBytes',1),('failureBytes',2),('finalBytes',expected_count)]:
   values=d[part];require(type(values) is dict and len(values)==count,'RECOVERY_ORACLE_PREFIX_SHAPE')
   for key,value in values.items():
    require(type(key) is str and bool(key) and type(value) is dict and set(value)=={'sequence','sha256'}
     and type(value['sequence']) is int and value['sequence']>0 and hex64(value['sha256']),'RECOVERY_ORACLE_PREFIX_TYPE')
- for part,count in [('failedEvents',2),('finalEvents',3)]:
+ for part,count in [('failedEvents',2),('finalEvents',expected_count)]:
   events=d[part];require(type(events) is list and len(events)==count,'RECOVERY_ORACLE_SUMMARY_EVENT_SHAPE')
   for index,event in enumerate(events,1):
    require(type(event['sequence']) is int and event['sequence']==index,'RECOVERY_ORACLE_SUMMARY_SEQUENCE_TYPE')
@@ -139,11 +169,11 @@ def event_prefixes(d,rows):
 
 @strict
 def validate_case_on_disk(folder,mode,db_relative='root/outbox.db'):
- require(mode in ['m19','m20','m21','m23','m26'] and db_relative in ['root/outbox.db','outbox.db'],'RECOVERY_ORACLE_MODE')
+ require(mode in ['m19','m20','m21','m23','m26','m27'] and db_relative in ['root/outbox.db','outbox.db'],'RECOVERY_ORACLE_MODE')
  folder=Path(folder);file=folder/'summary.json';original=file.read_bytes();d=json.loads(original)
  require(d['complete'] is True and d['cleanupErrors']==[],'RECOVERY_ORACLE_INCOMPLETE')
- if mode in ['m19','m20','m23']:identity_chain(d)
- if mode in ['m23','m26']:
+ if mode in ['m19','m20','m23','m27']:identity_chain(d)
+ if mode in ['m23','m26','m27']:
   paused_identity(d)
   require(same_json(d['pauseBeforeCallback'],d['pauseAfterCallback']),'RECOVERY_ORACLE_PAUSE_CALLBACK_MUTATION')
   require(d['receipt']['snapshot_digest']==d['pauseMarker']['snapshotDigest'] and d['receipt']['event_id']==d['pauseMarker']['frozenEventId'],'RECOVERY_ORACLE_PAUSE_FINAL_RECEIPT')
@@ -152,7 +182,12 @@ def validate_case_on_disk(folder,mode,db_relative='root/outbox.db'):
   for field in ['owner','batchId','continuationId','executionId','attempt','originDigest','waitDigest']:
    require(same_json(d['hold'][field],d['pauseMarker']['hold'][field]),'RECOVERY_ORACLE_COMPLETED_PAUSE_REBOUND')
  if mode=='m20':network_release(d)
- expected=['TURN_WAITING_USER','TURN_FAILED','TURN_FAILED' if mode in ['m21','m26'] else 'TURN_COMPLETED']
+ expected_count=3
+ if mode=='m27':
+  settlement_store_outage_chain(d)
+  require(type(d['activationFailedBeforeRecovery']) is bool,'RECOVERY_ORACLE_ACTIVATION_TYPE')
+  expected_count=4 if d['activationFailedBeforeRecovery'] else 3
+ expected=['TURN_WAITING_USER','TURN_FAILED']+(['TURN_FAILED'] if expected_count==4 else [])+['TURN_FAILED' if mode in ['m21','m26'] else 'TURN_COMPLETED']
  require([e['event_type'] for e in d['finalEvents']]==expected,'RECOVERY_ORACLE_TERMINALS')
  db=folder/db_relative
  def bundle():return {p.name:sha(p.read_bytes()) for p in db.parent.glob(db.name+'*') if p.is_file()}
@@ -163,12 +198,12 @@ def validate_case_on_disk(folder,mode,db_relative='root/outbox.db'):
   with closing(sqlite3.connect((target/'outbox.db').as_uri()+'?mode=ro',uri=True)) as connection:
    connection.row_factory=sqlite3.Row;connection.execute('PRAGMA query_only=ON')
    rows=[dict(x) for x in connection.execute('SELECT event_id,session_id,sequence_no,event_json FROM session_event_outbox WHERE session_id=? ORDER BY sequence_no',(d['sid'],))]
-  event_prefixes(d,rows)
+  event_prefixes(d,rows,expected_count)
  require(bundle()==before and file.read_bytes()==original,'RECOVERY_ORACLE_SOURCE_MUTATED')
  return {'mode':mode,'case':d['case'],'facts':len(rows),'rawPrefixesUnchanged':True,'sourceBundleSha256':before,'summarySha256':sha(original)}
 
 
 if __name__=='__main__':
  import argparse
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--case-folder',type=Path,required=True);parser.add_argument('--mode',choices=['m19','m20','m21','m23','m26'],required=True);parser.add_argument('--db-relative',choices=['root/outbox.db','outbox.db'],default='root/outbox.db')
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--case-folder',type=Path,required=True);parser.add_argument('--mode',choices=['m19','m20','m21','m23','m26','m27'],required=True);parser.add_argument('--db-relative',choices=['root/outbox.db','outbox.db'],default='root/outbox.db')
  args=parser.parse_args();print(json.dumps(validate_case_on_disk(args.case_folder,args.mode,args.db_relative),ensure_ascii=False))

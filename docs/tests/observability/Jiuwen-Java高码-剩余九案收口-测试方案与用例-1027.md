@@ -1669,3 +1669,41 @@ M26首pilot：真实HELD完成callback拒绝/原状态守恒已过，但再次�
 首pilotactual1第三事实缺失定为fixture重复CREATE_NEW marker，不冒生产缺陷；observer AtomicBoolean仅选第一次指定窗、原pause API/default/halt腿保持。新A1完整clean348零skip/178.182s，87源/5202私仓守恒，仅testfixture一源变、生产69输出等M24。Python41绿；八HTTP237源/1098实际输入/5202私仓守恒，父16SQLite冷bundle/8AOF/15独立class/59实际退出及本案端口关闭通过。review一次0C/0I/0M；Runtime仍09bd8c0d及原1175含6环境skip同源，不称新Runtime full或统一候选。
 
 仅本HELD旧完成网络子门CLOSED，事务内全Redis/最新组合源双Root三崩溃影响/C04统一fresh源锁新候选原UI精确Tool/Trace/Replay仍OPEN；BODY嵌套/异线程/full capture/RETURN-THREW/native、MF/RESP/EVT10真实SDK源/RUN005/指标UI和ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及M10–13其它Minor全保持。M25已关两个oracle Minor不重复挂。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/package/原生启停或历史pending操作。下一先补事务内全库/当前组合源恢复影响，再统一C04，不用组件绿代签。
+
+
+### 39.74 M27 HELD失败结算内整Redis失联/原冻结恢复（施工）
+
+M18只覆盖输入前断库，本门在原Core已持久HELD、原FAILED snapshot已freeze后，于原boundary before/after append暂停中停止整Redis实例，再精确release，要求实际committed存储访问失败，不以暂停期间空闲停/开库冒故障门。先SDK query单案探针定真实受理/传输形状；不能把协议拒绝强造业务轮，SDK Task若尚WORKING须明确记问题，不手改终态。后续按真实可达形状冻结八案（两窗×四入口）。
+
+断库前必须原shadow/claim/continuation/Core wait完整、唯一PREPARED/永久、body0；SDK原当前Task终态由真实读取记录，不能猜。断库中只证明进程退出、实际监听关闭、真实存储异常和本地Outbox事实，不声称能读到Redis状态。原before窗append可耐久但committed失败；after窗已有同event实际receipt。原Core持久等待、旧WAITING和当前FAILED原JSON必须保留。
+
+同目录AOF原实例重开后，先核原shadow仍HELD/未伪造receipt、许可PREPARED/SDKTask原文/叶等待守恒。再受控停Root并用同checkpoint/出箱、默认关闭暂停、原resumeRecovery公开部署开关启动，沿既有recoverSettlement→factory.restore→retrySettlement→同event/digest真实receipt→completeResume CAS恢复，不手写receipt、不手动POST ingest、不调Agent代替恢复。恢复后body0，只有新明确确认且原PREPARED才body1/CONSUMED/原receipt，原SDK FAILED不复开；无法证明则持有待裁决，不以任意Map补成功。
+
+先API/负控与单案探针，再按结果改必要的生产缺口；已有Java fixture不改则引用M26同源348 full，不冒新full。原件/实际HTTP/额外Root与Redis退出/冷bundle及AOF父核分账，冻结source/pom/CP/私仓。仅此事务内整库子门，不代双Root三崩溃组合/C04或原生；正式85/2/6/1保持。失败探针create-only保留，不靠重复重试换绿。
+
+
+M27首探针actual1/33.522s定案：Root已在停库前durable TASK_STATE_FAILED，Core已HELD/frozen，断库release后Root本地WAITING+FAILED两事实确在；但SDK DefaultRequestHandler最终GET Task失败，wire实际JSON-RPC -32603，原wire-only classify称protocol-rejected不能推断未受理。新增仅验收器settlement_outage_verdict，以实际停前FAILED SDK Task+完整paused_identity证明已受理，仍保留wireCode=-32603和客户端回复不可用限制，不说typed失败已送达，不从任意协议错误强造业务轮。错Task/WORKING/外sid/错rid/float错误码负控拒绝。首探针为新故障位置实际形状，不是生产修复或完成报告；下一探针继续核原冻结恢复。
+
+
+M27第二探针actual1/63.772s：原完整SDK FAILED、断库committed真实TaskPersistenceException、本地两事实、AOF原shadow/许可/SDK/叶任务守恒均已过；新Root已以resumeRecovery部署开关起，但20s内未见重臂。源码startResumeRecoveryIfEnabled固定30_000ms周期、首次扫描可在factory绑定前返回，原20s观察窗不够覆盖下一次真实扫描；改为有界45s轮询真实影子/回执，不增加固定sleep、不改生产周期、不手调恢复方法。失败原件保留，只有真scan产生原回执/REARMED才算通过；若仍未恢复再按实际异常定位。
+
+
+M27第三探针actual1/94.807s撤回“只因周期不够”的猜测。源码明确startResumeRecoveryIfEnabled只在query/streamQuery调用，不在构造/startup或setInputBoundaryFactory；故开关+重启不等于已启动扫描，继续加等待无效。按既有生产语义改为真实新明确确认启动扫描，并启用既有test-only RootAdmissionBarrier（原真实Redis CAS前屏障）使获准输入在Agent前阻塞，先核冻结回执恢复/原Core/许可/body0，再operator释放。若该输入先看到HELD，应独立失败落第三事实，真实scan恢复后再一条新明确确认完成，最终四事实；若scan先完成，原明确输入被屏障持住后只执行一次，最终三事实。两线均逐条记真实输入/事实，不以自动重发换成功，不为测试添加生产startup副作用。该方案取代上文无新输入自动恢复假设。
+
+
+M27第四探针actual1/47.338s已实际REARMED、原回执与Core/body0均过；但driver把“REARMED时HTTP尚未完成”误当输入已到准入屏障，实际该输入随后受控FAILED。改为明确等待同Root2 PID/sid的真实ROOT_ADMISSION_READY，或已完成FAILED，两种事实择一，不按future未done猜阶段；旧FAILED Task协议探针本门不与活动输入交错，沿M21/M26独立证据。该失败为验收编排竞态，保留原件，不改变生产或减弱原钱许可/回执门。
+
+
+M27八案首跑actual1/128.170s：before-query过，before-stream在断库前停止，实际该窗Root SDK仍WORKING而Core已HELD/frozen。query与stream结算/SDK状态发布时序不同，旧“SDK必先FAILED”前提不适用于stream；该次没有实施stream断库，不能记store故障证据。下一单stream探针允许仅在真实Core FAILED冻结+同Task/sid+当前batch request.stream=true证明下记录WORKING已受理（绝不伪造SDK FAILED），再实际断库；最终旧SDK终态仍须真实FAILED，若遗留WORKING则记生命周期缺口OPEN，不用修验收器冒修复生产。
+
+
+### 1101 M27 结算中整Redis失联限定收官与SDK stream OPEN
+
+详79§11.30.74/测试39.74及《R37结算中整Redis失联验证报告-1101》。两窗×SDK query/legacy query/legacy stream六案真实断库committed异常/原AOF守恒/Root同库重启/原receipt恢复REARMED/新明确确认body1均actual0。扫描由真实新输入惰性启动；六案实际激活输入先FAILED，因此四事实逐条保留，不声称无输入startup恢复。父15类同字节、六完整SQLite冷bundle/六AOF/61实际退出核验通过，完整Python45方法绿。Java/R源未变，原M26 clean348和M18 Runtime1175含6环境skip只作同源引用，不冒新full。
+
+SDK stream单探针真实停库后原SDK遗留WORKING、wire EOF无terminal；第二探针原receipt虽恢复REARMED，但后续明确确认仍被原Task FAILED围栏拒绝、body0。整门OPEN，不能用六案扩八案或弱化围栏。下一先测试复用原RootInputInvocation.defer覆盖SDK stream所有终态与取消补偿；不以enqueue/queue空代TaskStore耐久、不新增第二SDK写者。原失败探针/误猜startup与屏障的纠正均保留，不将夹具错因冒生产修复。
+
+正式94=85/2/6/1、AGT020 WAITING_SOURCE，C04/最新组合双Root三崩溃/BODY完整/MF/RESP/EVT10真实源/RUN005/指标UI与ACTIVE/SCT05/14/FE11/CAR11/F及缺ID/原JSON/其它Minor保持；无install/package/原生或历史pending动作。M27仅故障定位及六案限定证据收官，不关闭事务内整库全门。
+
+
+M27单次review0C/1I/0M发现暂停与恢复owner链未交叉绑定。新协调变异7字段5方法7F→最小same_json跨阶段同类型相等→完整46方法绿；最终oracle只读回验六原案、原文件SHA不变。原父证明与HTTP source集合保留，不改绑新源、不冒新HTTP。此Important已修；SDK stream生命周期缺口仍OPEN。无第二次review。
