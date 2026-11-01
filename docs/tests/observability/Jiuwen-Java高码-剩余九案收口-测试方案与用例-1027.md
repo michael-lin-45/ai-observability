@@ -2046,3 +2046,9 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 用真实SDK先入INPUT_REQUIRED/AUTH_REQUIRED并原读ACK，可选99真实public history写；新输入journal注册只是投递身份，测试不声称body权限。新源Working/Artifact/终态及显式恢复正控；未ACK、非等待终局、跨代/actor、坏marker/receipt、读后旧entry/receipt变化拒绝；head-only及新代Task已写后旧三类事件拒绝。稳定后Scoped旧六终局及原P02/Root/DTO/Executor/入口同源fresh，不用fixture先HOLD证明生产。
 
 100结果：R024df10c，最终33族clean366/0F/0E/0skip、actual0、69.765s；目标30含正常/终态前代entry与receipt读后竞态，严格旧源先head拒绝。首24中10个fixture错误分类与有效RED8分列；5源绑定、5202依赖SHA不变、88 owned身份核离场/复用。无install/候选/native或正式变化；下一实际新Task出生能力，Root条件写/完整全局门保留。
+
+### 39.101 P02 完整SDK前缀processed准出
+
+真实SDK注Submitted写前失败/写后丢回执或早Working失败、后Working成功，原raw最终可为Working仍须拒绝；实际SDK写Working后返回/processed前持住，bind不得先返回。fixture不调用processed/设状态，只I/O故障/计数/读原件；原错marker/单Working失败、终态/正常写、Resilient监督合同回归，同源fresh后只签组件。
+
+101结果：R2bbce40c，原早错误/未processed被最后Working遮蔽有效RED4后修；最终33族clean371/0F/0E/0skip、actual0、91.390s。Queue24含实际Error无回调，逐prefix实际回执与原库双门。6源绑定、5202依赖SHA不变、72 owned身份核离场/复用；无install/候选/native或正式变化，下一首次Task来源能力。

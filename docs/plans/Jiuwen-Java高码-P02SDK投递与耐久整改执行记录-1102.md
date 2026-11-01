@@ -271,3 +271,21 @@ Ruling：只接受紧邻、同root、已ACK的等待前输入，保留任意已�
 100补充目标30/0F/0E/0skip、actual0、47.072s，正常/终态各entry及receipt读后变化均由实际SDK Lua拒绝，跨代和receipt generation故障不授权。生产与111首绿同字节。最终fresh沿99的32族加本单元续接（33族），理由为Verifier共享纯比较、正常/Scoped Lua及新前代入口发生生产变化；不拼旧336和新30。
 
 100结果：R024df10c，最终33族clean366/0F/0E/0skip、actual0、69.765s；目标30含正常/终态前代entry与receipt读后竞态，严格旧源先head拒绝。首24中10个fixture错误分类与有效RED8分列；5源绑定、5202依赖SHA不变、88 owned身份核离场/复用。无install/候选/native或正式变化；下一实际新Task出生能力，Root条件写/完整全局门保留。
+
+## 下一独立单元：完整SDK前缀processed准出（P02，101）
+
+- 问题/责任：P02 Runtime适配，Wec712581/R024df10c/S1b036ec30，SDK1.0.0.Final和私仓5202不变。首次Task之前先验真实风险：多个前缀中早期保存失败、后续Working成功可能被仅最后raw Working屏障遮蔽。
+- 允许：Queue/Item有限前缀处理回执，实际Resilient.run作用域与AutoConfig实际processed回调关联源；保留严格Store写权限与独立Task原读。原Queue/Store目标与相关测试；00/79/测试/记录/报告。无默认启用/Taskbirth或body权限、外部四文件不动。
+- 可失败：原SDK Submitted写前失败或已写丢回执、早期Working失败后最后Working成功，bind仍须拒绝；原raw Working已写而SDK未处理完成不能放行。所有前缀实际processed成功加最后Working原库证明才准出，客户端getEvent/存储值/fixture手填回调不能代完成。缺/错marker原门保留。
+- 设计：有界最多8个server item各有PENDING/ACCEPTED/REJECTED收据，由实际run内的原SDK processed回调对原事件匹配后唯一推进；run异常未回调不得准出。通用处理观察与严格Store写权限分开，legacy store不获得新写权限。终态ACK继续独立原读，不把SDK处理成功当客户端收到或业务完成。
+- 回归：先真实SDK/Redis目标负控→Queue/严格Store/Resilient/AutoConfig相关→稳定后原33族同源fresh；仅实际源/合同受影响，不重建S/M38。
+- 原生/停止：组件范围，不启全局；首次Task移至下一单元，取消/旧callback/叶子身份/Root条件写/全局严格工厂及候选原生保留。正式净变化0。
+- 阻塞：无必要用户信息；先证再修，若负控原已通过则记录覆盖，不造RED。
+
+Ruling：原100报告的下一首次Task前，插入本安全/执行前置门；这是SDK错误后仍可能放行bind的真实风险，非Minor反复插队。原准出仍要求Working独立持久，增加完整前缀实际processed证据，不以回调代原库。另已核同版RequestContext.Builder会把生成的Task/context写回params，首次Task来源不能靠normalized message.taskId为空判断；下个出生单元需原public入口服务器侧能力，不按metadata猜。
+
+101有效RED4/4F/0E、actual1、41.152s，前缀早错误/未processed确实被原raw Working遮蔽。逐item实际回执门后四族52/0F/0E/0skip、actual0、60.797s。再补实际Working已写后抛Error、未走processed的监督退出负控：Scope离场拒绝未完成item，不因rawWorking放行。生产不再改，先目标再最终同源fresh原33族；扩大理由为Scope通用观察/严格写权限拆分及原processor callback接线改变，原独立Task原读未删。
+
+101 Error覆盖后Queue24/0F/0E/0skip、actual0、22.737s；实际监督重启一次且rawWorking仍不放行。收据拒绝在Scope.close发生，restart计数随后才发布，为避免跨线程观测竞态仅给测试计数断言加有界等待，保持精确==1；最终完整fresh验证该最终测试源。
+
+101结果：R2bbce40c，原早错误/未processed被最后Working遮蔽有效RED4后修；最终33族clean371/0F/0E/0skip、actual0、91.390s。Queue24含实际Error无回调，逐prefix实际回执与原库双门。6源绑定、5202依赖SHA不变、72 owned身份核离场/复用；无install/候选/native或正式变化，下一首次Task来源能力。
