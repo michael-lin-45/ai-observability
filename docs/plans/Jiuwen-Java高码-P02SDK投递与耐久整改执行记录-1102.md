@@ -40,3 +40,33 @@ Runtime已经是独立linked worktree，沿用本分支，不新建主线工作�
 最终缓存回执：P02-CACHE-I01真实17方法1F/actual1/27.197s后，list只flush非关键状态；最终同范围clean30/0F/0E/0skip、actual0、28.052s。当前SDK/Redis组件显式加载该class，healthy Java0/driver0；故障Java3/driver3（外层PowerShell1），cache与Redis均WORKING，原终态保存尝试1、无fixture重投；完整P02不签绿。全部自有Redis实际exit0。Runtime两文件提交a1a609c1cd322c16a1e44cfb509878258526eb2d，编译源与提交Git blob仅行尾归一化差异，原raw双SHA分列。
 
 已完成缓存源码/组件单元，不package或激活新版本。下一79§11.30.90为新的耐久恢复权威选型（待选择），不擅自加日志schema或迁移历史WORKING；可继续P03等不依赖该选择的只读细化。完整原件根D:/GitHub/closures/r37-p02-sdk-durability-1102，精选INDEX已提升。
+
+## 1102继续指令后的方向与下一独立单元
+
+Ruling：用户在推荐A/B方案后要求“如果还有未完成的任务，就继续”；本轮采用已明确推荐的A通用耐久投递方向作为实施选择，不声称用户逐项批准了未展示的新接口细节。既有银行受限B不重问，历史WORKING只读/不迁移、SDK唯一生命周期写者等原硬约束不变。
+
+问题ID仍P02，责任Runtime适配；开始W4a5aa3e、Runtime a1a609c1两树clean。先实施日志基础这一独立单元：server来源Binding固定Task/context/当前input/owner，终态原事件不可变，跨重启同身份读取、Redis时间租约和单调fence、过期/跨身份ACK拒绝。日志操作不改SDK Task、不授予body执行。恢复消费者和原入队/SDK确认的完整集成另接，基础单元绿不签P02。
+
+实际落点为Runtime app的TerminalDeliveryJournal及目标测试。沿现有RuntimeRedisClient命令和私有5202缓存，不新增SQLite依赖、默认M2或install；同Task日志键用同一个hash tag，适配原Redis原子eval能力，不用进程内锁假装跨进程。待交付记录与已确认记录本单元均不自动过期/清理，避免未ACK丢记录；生产profile本单元不启用，保留容量/扫描/运维和生命周期集成的后续门。
+
+可失败目标：同source重录返回同entry且不授予重复执行；活跃未ACK阻止新source；seal相同事件幂等、变内容拒绝；租约未到期双owner仅一个胜者、到期接管单调fence、旧owner不能ACK；ACK必须对应相同原事件指纹，未seal不能claim/ACK；缺key/跨Task/context/owner/坏schema不得推进；异常不伪装成功。独立真实Redis为目标存储，故障仅注I/O/控制时间窗/计数/读原件。
+
+直接回归为日志目标及原cache/CAS/queue/stream五族；如基础源稳定，按实际范围fresh app reactor，不默认全Runtime或六包。允许主线00/79/测试/P02记录与报告、Runtime新journal及测试、自有D盘输出；外部四文件、upstream、旧M38和历史Task不动。原生准出仍需完整协议接线、同版本SDK原故障真实对照、后续新候选和原HTTP/UI门。停止点是基础单元限定闭合后继续生产接线；缺来源/协议冲突记待裁决，不降原断言。
+
+本阶段定位采用现有同版SDK字节码，确认MainEventBusProcessor的processEvent/updateTaskStore是private，原TaskManager.process仍为SDK状态写者；原onEventProcessed失败时拿InternalError。不能只给TaskStore套重试或把任意callback当commit。事件原入队、Task读回确认、旧代次/队列围栏都必须后续完整接线后才可签耐久恢复。
+
+### 日志基础实际过程与兼容纠偏
+
+14方法API合同壳首轮1F/13E、actual1（JOURNAL_NOT_IMPLEMENTED），仅新功能RED，不冒既有SDK缺陷复现。实现首轮14E/actual1源于冻结Redis3.0.504不支持多字段HSET；改单次HMSET后原注册/seal等过，但5E暴露旧版Lua在TIME之后禁止写。已按find-docs/Context7取官方Redis docs（library先于docs，合计3条CLI；独立D盘npm缓存）：HMSET自2.0可用、4.0起推荐多字段HSET；旧verbatim脚本复制禁止TIME后写。原失败均保留。
+
+租约改为同Task hash tag的独立SET NX PX令牌键；Redis自身TTL裁决过期，journal单调fence拒旧持有者。Java只返回观察到的剩余TTL作诊断，不用本地时间决定owner或ACK；重试同worker不刷新TTL。记录本身不设置TTL，ACK删除的仅是本次匹配租约键，不是历史记录清理。14方法/0F/0E/0skip已过、actual0、46.300s，后续新增损坏门不套此旧结果。
+
+结构负控19方法3F/actual1暴露缺head/未知state/已ACK丢event仍返回成功或允许新代次。另未排除的payload篡改风险新增一方法，20方法4F/actual1。修复共用严格entry/head/root校验，seal保存SHA256指纹并以Redis可计算的事件加指纹校验和检测存储损坏；校验和不是签名或恶意管理员篡改防护。OPEN/SEALED/ACK闭形、binding/世代/当前head必须一致，缺源不推进。fence上限10亿，避免旧cjson数值精度把相邻owner混同；容量每Task最多128个输入，每事件64KiB，容量满拒绝而非淘汰历史。生产自动装配/SDK确认仍未接线。
+
+### 日志基础限定收官
+
+Runtime b26c910ff46a90f94dfb89642d1bfdc5899e0ede，仅新增journal及测试两源，当前clean。20损坏目标4F→修后20绿；最终默认clean六族50/0F/0E/0skip、actual0、62.342s，5202依赖首尾相同。主类class SHA890d7bb868c84cc8433e72277b7650e490b05748f29dcbcfbb24a5d5c863b5dd；原缓存class仍a03b962f。源raw首尾一致，Git blob仅CRLF归一化相等，首个证据脚本错误强认raw等Git被assert拦下，原件未改；修为双SHA/归一化分列，未重跑未变测试或改manifest。
+
+八阶段78个owned PID+birth离场，2个PID复用未操作；33精选+INDEX和实际阶段秒数见《P02耐久日志基础单元报告-1102》。日志ACK仅调用方确认，不是SDK持久化证明；无Bean接线、package/install/新候选/native或正式净变化。恢复worker标识后续须实际尝试唯一nonce；扫描/保留/默认关profile尚未接。无第二次per-task review，按inline执行流程最终整包review，原安全/准出不减少。
+
+唯一下一单元：原SDK Task与本次原事件的持久读回确认（含真实执行代次），原入队/恢复队列随后接。不同代次相同status也不能ACK，缓存/缺源/读取错误均不当commit，不重跑body。P03完整嵌套及其它队列继续OPEN。

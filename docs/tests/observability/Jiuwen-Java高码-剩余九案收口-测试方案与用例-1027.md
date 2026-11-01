@@ -1988,3 +1988,11 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 先运行新增目标保留原RED，再按实际变更修复；首跑已正确的身份隔离只记覆盖补强，不造RED。原Composition/FailureIsolation/RelayCleanup/PreEntryLifetime和capture snapshot直接回归后做A1默认clean。完整嵌套及新候选原生为NOT_RUN，不以此子门扩签P03。
 
 1102实际：首7/7F缺phase，生产修后直接26绿、完整355零F/E/skip/actual0；review P03-OBS-I01用独立worker线程对齐sid/call/op/attempt，原事件副本交换/复制必须拒，新增负控7/1F后修、最终六族clean26绿。完整与最终测试源不同但生产主源/依赖相同，分列SHA不拼Full。只证明当前capture/attempt1来源和线程自行合法确认，无跨线程传播/after推进/完整嵌套或新候选原生结论。
+
+### 39.92 P02日志基础目标
+
+真实隔离Redis中验证原public journal入口，不由测试直接写出“生产已恢复”的Task或receipt。矩阵：注册同input稳定/重复仅返回旧身份、前未ACK拒下一input、seal同事件幂等及变内容拒绝、未seal拒claim、双owner竞争只一租约、超时接管fence增加及旧ACK拒、错指纹/跨绑定/缺key/坏schema拒绝、ACK后明确下一input才换代、重建journal实例后读取同原记录。故障只注I/O/计数/读原件，不能在fixture里补业务HOLD或重投。SDK组件原RED及历史WORKING、原入队/读回确认/原生仍独立，不以基础类绿代P02整门。
+
+39.92新增实际损坏门：缺head时duplicate注册不得返回成功，未知state不得当EXISTING，ACK记录缺原event不得推进generation，payload与原指纹不一致时read/claim/ACK均拒绝且不改head。20方法原4F保留。TTL门额外钉无接管也不能过期ACK、同worker重试不续期、同AOF重启原payload/指纹/租约守恒。旧Redis TIME后写和多字段HSET兼容失败保留，不能归因SDK或模型；当前采用Redis TTL令牌，Java时钟无裁决权。
+
+39.92实际限定结果：Runtime b26c910f，损坏20/4F后修、20绿；最终相关六族默认clean50/0F/0E/0skip/actual0，33精选INDEX和完整失败原件保留。不把14 API未实现或两个兼容错误混算旧bug，不把日志ACK签为SDK commit。下一SDK独立Task读回与真实执行代次同源负控，原入队/恢复/原生仍NOT_RUN，P02整门OPEN。
