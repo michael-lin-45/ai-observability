@@ -1,8 +1,10 @@
+import copy
 import importlib.util
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import json
 import hashlib
 import types
@@ -179,5 +181,44 @@ class TraceRecoveryLaunchTest(unittest.TestCase):
                 process=subprocess.run([sys.executable,OVERLAY.__file__,*self.entry_args(args)],capture_output=True)
                 self.assertEqual(process.returncode,1);self.assertNotIn(b'PRIVATE_RUNTIME_DETAIL',process.stderr)
                 self.assertIn(b'TRACE_RECOVERY_WINDOW_FAILED',process.stderr)
+
+    def test_complete_descriptor_rejects_one_mutated_field_at_the_file_entry(self):
+        def forbid_spawn(*args, **kwargs):
+            raise AssertionError('DESCRIPTOR_CASE_SPAWNED')
+        with patch('subprocess.Popen', forbid_spawn):
+            positive = self.descriptor('complete-positive')
+            legal = json.loads(positive[0].read_text())
+            self.assertEqual(OVERLAY.KEYS, set(legal))
+            binding = OVERLAY.load_deployment(*positive)
+            self.assertEqual(binding.get('backend'), self.backend.resolve())
+            mutations = [
+                ('schemaVersion', True), ('schemaVersion', False), ('schemaVersion', 1.0),
+                ('schemaVersion', '1'), ('schemaVersion', None),
+                ('profileId', 'other-profile'), ('profileId', True),
+                ('systemKey', 'other-system'), ('systemKey', 1),
+                ('entryProfileId', 'other-entry'), ('entryProfileId', None)]
+            for index, (field, value) in enumerate(mutations):
+                with self.subTest(field=field, value=value):
+                    args = list(self.descriptor('mut-%02d-%s' % (index, field)))
+                    file = args[0]
+                    previous_sha = args[1]
+                    original = json.loads(file.read_text())
+                    self.assertEqual(OVERLAY.KEYS, set(original))
+                    mutated = copy.deepcopy(original)
+                    mutated[field] = value
+                    file.write_text(json.dumps(mutated))
+                    args[1] = hashlib.sha256(file.read_bytes()).hexdigest()
+                    loaded = json.loads(file.read_text())
+                    self.assertEqual(OVERLAY.KEYS, set(loaded))
+                    self.assertIs(type(loaded[field]), type(value))
+                    self.assertNotEqual(previous_sha, args[1])
+                    for key in OVERLAY.KEYS:
+                        if key != field:
+                            self.assertEqual(original[key], loaded[key])
+                    with self.assertRaises(RuntimeError) as caught:
+                        OVERLAY.load_deployment(*args)
+                    self.assertEqual('TRACE_DEPLOY_INPUT_INVALID', str(caught.exception))
+            reloaded = OVERLAY.load_deployment(*positive)
+            self.assertEqual(binding['descriptorSha256'], reloaded['descriptorSha256'])
 
 if __name__=='__main__':unittest.main()
