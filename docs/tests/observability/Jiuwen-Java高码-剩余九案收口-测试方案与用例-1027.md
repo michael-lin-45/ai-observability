@@ -1974,3 +1974,17 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 79§11.30.90为尚未选择的方向，不把本节当已批准用例数或实际执行。选择通用日志后须细化每个日志/SDK持久边界、原事件指纹、失联和重启、已写丢ACK、冲突/旧代次/缺来源的待裁决负控；选择银行受限对账则通用SDK组件原RED继续保留OPEN，不能缩原P02签收面。两者均禁止fixture预先HOLD或mock业务幂等，既有SCT06原门不删除。
 
 1102缓存最终回执：17/1F交错RED→五族fresh30/0F/0E/0skip、actual0；独立实际class读回，SDK/Redishealthy0、fault3，故障终态仍未耐久，不将fault改为PASS。详P02缓存报告/INDEX；无新六包/原生签收，历史WORKING与39.90选型仍独立。
+
+### 39.91 P03 BODY终止方式与来源目标
+
+| 目标 | 真实入口/故障 | 可失败判据 |
+| --- | --- | --- |
+| 正常RETURN | 原BankTools.transfer经生产decorator | 原返回对象透传、body计数1、恰一BODY且phase=RETURN，无正文采集 |
+| 异常THREW | 仅在原BankTools读取原inputs处注入RuntimeException或Error | 原Throwable同一对象、body1、恰一BODY且phase=THREW，不记录异常内容 |
+| 未进入 | 非BankTools函数读同名参数 | count0、NOT_COUNTED、phase=UNKNOWN，不用包装器完成冒原body返回 |
+| full capture及恢复 | 真实Core AbilityManager和原ObservedConfirmationRail，原capture及snapshot恢复 | 原call对应registry的op/attempt逐项相等；恢复不造op/attempt，不手填Core hook |
+| 线程隔离 | 两个线程分别真实Core确认；无relay的独立worker裸调用 | 有源两线程逐sid/op/attempt对应，裸worker UNKNOWN；精确BODY数量，不以总数掩串身份 |
+
+先运行新增目标保留原RED，再按实际变更修复；首跑已正确的身份隔离只记覆盖补强，不造RED。原Composition/FailureIsolation/RelayCleanup/PreEntryLifetime和capture snapshot直接回归后做A1默认clean。完整嵌套及新候选原生为NOT_RUN，不以此子门扩签P03。
+
+1102实际：首7/7F缺phase，生产修后直接26绿、完整355零F/E/skip/actual0；review P03-OBS-I01用独立worker线程对齐sid/call/op/attempt，原事件副本交换/复制必须拒，新增负控7/1F后修、最终六族clean26绿。完整与最终测试源不同但生产主源/依赖相同，分列SHA不拼Full。只证明当前capture/attempt1来源和线程自行合法确认，无跨线程传播/after推进/完整嵌套或新候选原生结论。
