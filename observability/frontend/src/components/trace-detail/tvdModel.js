@@ -63,21 +63,28 @@ function isErrSpan(span) {
 function tokenPair(attributes, tokenBreakdown) {
   let tin = readToken(attributes, 'ai.token.input', 'gen_ai.usage.input_tokens');
   let tout = readToken(attributes, 'ai.token.output', 'gen_ai.usage.output_tokens');
-  if (!tin && !tout && tokenBreakdown && typeof tokenBreakdown === 'object') {
-    tin = toNum(tokenBreakdown.input ?? tokenBreakdown.prompt);
-    tout = toNum(tokenBreakdown.output ?? tokenBreakdown.completion);
+  if (tokenBreakdown && typeof tokenBreakdown === 'object') {
+    if (tin == null) tin = optionalToken(tokenBreakdown.inputTokens ?? tokenBreakdown.input ?? tokenBreakdown.prompt);
+    if (tout == null) tout = optionalToken(tokenBreakdown.outputTokens ?? tokenBreakdown.output ?? tokenBreakdown.completion);
   }
-  return tin || tout ? [tin, tout] : null;
+  return tin != null || tout != null ? [tin, tout] : null;
+}
+
+function optionalToken(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (value == null || String(value).trim() === '') return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? numeric : null;
 }
 
 function readToken(attributes, primary, fallback) {
   if (attributes && attributes[primary] != null && String(attributes[primary]).trim() !== '') {
-    return toNum(attributes[primary]);
+    return optionalToken(attributes[primary]);
   }
   if (attributes && attributes[fallback] != null && String(attributes[fallback]).trim() !== '') {
-    return toNum(attributes[fallback]);
+    return optionalToken(attributes[fallback]);
   }
-  return 0;
+  return null;
 }
 
 /** IO 三层投影：可选 L1 脱敏 → L2 32768 截断（标注截断前总长）。带 [ROLE] 的 prompt 从尾部截，保住历史和末条 USER。 */
@@ -534,6 +541,7 @@ export function buildTvdTrace(trace, opts = {}) {
   return {
     traceId: trace.traceId,
     systemKey: trace.systemKey || null,
+    fieldEvidence: trace.fieldEvidence || {},
     totalMs,
     totalDurationMs,
     e2eFirstMs,
@@ -646,7 +654,15 @@ export function parseGraphDefinition(raw) {
     if (!def || !Array.isArray(def.nodes) || !Array.isArray(def.edges)) return null;
     const nodes = def.nodes
       .filter((n) => n && typeof n.id === 'string' && n.id.trim() !== '')
-      .map((n) => ({ id: n.id, label: typeof n.label === 'string' ? n.label : n.id }));
+      .map((n) => ({
+        id: n.id,
+        label: typeof n.label === 'string' ? n.label : n.id,
+        // WF-14: optional sub-graph reference on the definition node; it only ever
+        // RESOLVES an already-nested child run to its spawning node - it never
+        // creates an edge or promotes the child to a top-level run.
+        childGraphId: typeof n.childGraphId === 'string' && n.childGraphId.trim() !== ''
+          ? n.childGraphId : undefined,
+      }));
     if (nodes.length === 0 || new Set(nodes.map((n) => n.id)).size !== nodes.length) return null;
     const nodeIds = new Set(nodes.map((n) => n.id));
     const edges = [];
@@ -1240,16 +1256,51 @@ export function topLevelGraphRuns(tvd) {
 }
 
 export function spawningGraphNode(runSpan, tvd) {
-  return spanAncestors(runSpan, tvd && tvd.byId).find((a) => a.type === 'node') || null;
+  return resolveGraphRunAttachment(tvd).attach.get(runSpan.id) || null;
 }
 
 export function nestedGraphRunsOf(nodeSpan, tvd) {
   if (!nodeSpan) return [];
-  return graphRunSpans(tvd).filter((run) => {
-    if (!isNestedGraphRun(run, tvd)) return false;
-    const spawn = spawningGraphNode(run, tvd);
-    return spawn && spawn.id === nodeSpan.id;
-  });
+  return resolveGraphRunAttachment(tvd).nested
+    .filter((run) => resolveGraphRunAttachment(tvd).attach.get(run.id)?.id === nodeSpan.id);
+}
+
+/**
+ * WF-14 shared ancestor classification: every GRAPH_RUN is either top-level (no graph
+ * ancestor) or nested. The spawning node is the first node ancestor on the real span
+ * chain; when the kernel inlines the child under the parent GRAPH span (no node in
+ * between), the parent's own definition resolves the node whose childGraphId names the
+ * child - definition metadata only, never an edge, never a promotion to top-level.
+ * Unresolved nested runs stay nested-unattached: 缺父链不猜.
+ */
+export function resolveGraphRunAttachment(tvd) {
+  const byId = tvd && tvd.byId;
+  const attach = new Map();
+  const topLevel = [];
+  const nested = [];
+  for (const run of graphRunSpans(tvd)) {
+    const anc = spanAncestors(run, byId);
+    if (!anc.some((a) => a.type === 'graph')) {
+      topLevel.push(run);
+      attach.set(run.id, null);
+      continue;
+    }
+    nested.push(run);
+    let node = anc.find((a) => a.type === 'node') || null;
+    if (!node) {
+      const parentGraph = anc.find((a) => a.type === 'graph') || null;
+      const childGraphId = run.graphId || run.attributes?.['graph.id'] || null;
+      const parentDef = parentGraph ? parseGraphDefinition(parentGraph.attributes?.['graph.definition']) : null;
+      if (parentDef && childGraphId) {
+        const wanted = parentDef.nodes
+          .filter((dn) => dn.childGraphId === childGraphId)
+          .map((dn) => dn.id);
+        node = graphNodesOfRun(parentGraph).find((ns) => wanted.includes(ns.nodeId)) || null;
+      }
+    }
+    attach.set(run.id, node);
+  }
+  return { topLevel, nested, attach };
 }
 
 function spanAncestors(span, byId) {

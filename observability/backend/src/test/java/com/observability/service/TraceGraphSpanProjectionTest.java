@@ -164,7 +164,9 @@ class TraceGraphSpanProjectionTest {
         TraceQueryService service = new TraceQueryService(spans, mock(SessionRepository.class), turns,
                 mock(RedisMetricsService.class), new ObjectMapper());
         org.springframework.test.util.ReflectionTestUtils.setField(service, "graphTopologies", topologies);
-        assertThat(service.getTraceDetail("unbound").getGraphDefinition()).isNull();
+        var detail=service.getTraceDetail("unbound");
+        assertThat(detail.getGraphDefinition()).isNull();
+        assertThat(detail.getFieldEvidence().get("graphDefinition")).isNotEqualTo(java.util.Map.of("status","AVAILABLE"));
         org.mockito.Mockito.verify(topologies, org.mockito.Mockito.never()).findFirstByContentHash(hash);
     }
 
@@ -191,6 +193,9 @@ class TraceGraphSpanProjectionTest {
         org.springframework.test.util.ReflectionTestUtils.setField(service, "graphTopologies", topologies);
         TraceDetailVO detail = service.getTraceDetail("archived-trace");
         assertThat(detail.getGraphDefinition()).isEqualTo(definition);
+        assertThat(detail.getFieldEvidence().get("graphDefinition"))
+                .as("the resolved authorized archive is available, not DEFINITION_NOT_PUBLISHED")
+                .isEqualTo(java.util.Map.of("status", "AVAILABLE"));
         assertThat(detail.getCollectedSpans().get(0).getAttributes()).containsEntry("graph.definition", definition)
                 .containsEntry("graph.definition.ref", reference);
         org.mockito.Mockito.verify(topologies, org.mockito.Mockito.never()).findFirstByContentHash(hash);

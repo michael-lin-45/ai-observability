@@ -1,5 +1,7 @@
 # Jiuwen Java高码接力实施与验收计划（1026）
 
+> 1027现行入口：正式94已为84/3/6/1，原16闭7余9。后续按《Jiuwen-Java高码-剩余九案-分包实施计划-1027》及79剩余九案详设、65项N9测试执行；本文82/4/7/1与剩11段落为历史，已证据不重做。
+
 **现行接续：以本件§13及《七轮取消出口与恢复复审》为准；Ext失败传播原生正证据保留，取消先核真实wire输出，禁止无证A2A入口初始化/重冻结。**
 
 **十二轮复审现行：执行顺序与状态以§9和专门复审报告为准；本计划此前“93可准出、只剩重启、取消可选”等引用不得据过程报告直接成立。正式94仍82/4/7/1。**
@@ -215,3 +217,18 @@ A2AAgentExecutor实际调orchestrator，后者prepareTask；runnerSession在Agen
 下一包一体完成：真实rail取消→codec→Task签名→根验签/聚合RED/GREEN；非空真实captureSnapshot在prepare之后回灌的恢复检查（09612068只证手工capture+verifiedContext合并）；M4公开Handler双turn、SCT04精确Tool Span/Trace/Replay。取证比较完整身份/投影摘要，不只capture hash。新原生用新sid，旧rv26c1保留。
 
 完成这些生产变化后一次必要fresh/角色源锁/不可变新包/原UI集中验，逐案签EVT06/SCT04、SCT06、SCT08；SCT05拒办单挂，M3/M5/M6/F继续。82/4/7/1不变。短提示词见本轮复审§8。
+
+### 13.1 本批恢复顺序修正（施工记录）
+
+真实Ext公开query两输入用例已在第二轮证实：prepareTask先新建空capture，resume后才回灌非空captureSnapshot，既有实例优先导致操作身份丢失。修法限定Runtime中立层：prepareTask前从本agent持久WAITING_INPUT shadow暂存server-only快照；校验shadow键、parentTaskId、batchId、父Task及conversation/context一致。已有活跃capture或快照优先，部署受信factory负责校验及恢复；不解析银行registry结构、不新建旁路工厂、不改原turn结算和执行许可。
+
+验证包括真实非空registry/attempt/confirmation/claimed/frozen/accumulator恢复；无父Task、跨context、跨agent、错误parent、错误state不得提供快照；既有capture/快照不覆盖。query与stream共用prepare前置，分别由公开链与Runtime回归取证。取消出口已按REJECTED内部观察、CANCELLED业务协议修正，原生新sid三输入已见AVAILABLE/CANCELLED/CONFIRMATION_STATUS，不据此预签恢复整案。
+
+独立复核补正：预取与resume实际读取之间必须绑定本次局部canonical shadow指纹，指纹不进协议/SPI/全局变量。仅父Task=INPUT_REQUIRED可预取；变化或删除、父Task失效时拒绝BUSINESS_RESULT_CAPTURE_STALE，Agent不得进入。四个真实Ext query/stream变更/删除负控先RED 4F后GREEN 4/4；正常两腿恢复2/2。M4公开链3/3为真实Ext+生产boundary+Outbox，迟到块在旧observer边界由测试tap注入，不扩称真实ReAct异步源故障。
+
+
+## 1027本批收口与现行断点
+
+以《Jiuwen-Java高码-取消出口与恢复顺序实施报告-1027》为准：取消映射8f66819、真实恢复/竞争用例5b6da27、Runtime115acd02、Solution50dd5aa37/cc96b1548。EVT-06普通/确认停叶原手机UI同码ERROR无COMPLETE；SCT-08公开Handler活动双turn/plain-body/off及新冻结原Replay整合签收。94命令复算84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16闭7余9。上方82/4/7/1为历史阶段，保留旧证据。
+
+取消第三轮已AVAILABLE/CANCELLED/CONFIRMATION_STATUS且无成功回执，SCT-06仍保留完整等待/活动Task恢复门。当前失败trace只证sub_agent.dispatch=ERROR，不是精确TOOL，SCT-04不签。SCT-05真实拒办/分类源单挂。下一批先核原DeepAgent结果应用的Tool Span，再推进SCT06、M3/M5/M6和F，不重做五图/Outbox。候选根18210+五叶18201–18205来自新冻结；原18200停止，18310/18311均指18210，原UI18478与平台/collector等共14口已核。backend同字节/原H2，UI dirty来源边界见源锁，不能冒称整包源码已冻结。

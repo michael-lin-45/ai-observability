@@ -94,6 +94,8 @@ class RequestAuthorizationMatrixIntegrationTest {
     @Autowired
     private BusinessEventRepository businessEventRepository;
 
+    @Autowired private com.observability.ingest.GraphTopologyRepository graphTopologies;
+
     @Autowired
     private AuthPermissionRepository permissionRepository;
 
@@ -121,6 +123,102 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/admin/diagnostics/dead-keys"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void publicQuarantineRequiresDiagnosticAuthorityEvenWithoutBusinessSystemScope() throws Exception {
+        String path="/api/v1/admin/public-business-event-quarantine";
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+        AuthUser viewer=createUser("VIEWER");
+        mockMvc.perform(get(path).session(login(viewer,password))).andExpect(status().isForbidden());
+        AuthUser diagnostics=createUser(customRole(PermissionCodes.OBS_ADMIN_DIAGNOSTICS));
+        scopeRepository.deleteAll(scopeRepository.findByUserIdOrderBySystemKeyAsc(diagnostics.getId()));
+        scopeRepository.flush();
+        MvcResult response=mockMvc.perform(get(path).session(login(diagnostics,password)))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json(response).path("data").isArray()).isTrue();
+        assertThat(json(response).path("data").size()).isLessThanOrEqualTo(16);
+    }
+
+    @Test
+    void graphDefinitionReadRequiresExactSystemGraphHashAndCurrentReadScope() throws Exception {
+        String graph="g-read-"+UUID.randomUUID();
+        String definition=com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(
+                "{\"graphId\":\""+graph+"\",\"nodes\":[{\"id\":\"a\",\"label\":\"节点\"}],\"edges\":[]}"));
+        String hash=com.observability.ingest.CanonicalJson.sha256Hex(definition);
+        var row=new com.observability.ingest.GraphTopology();
+        row.setSystemKey("mbank-demo");row.setGraphId(graph);row.setContentHash(hash);
+        row.setDefinitionJson(definition);row.setTopologySource("workflow_snapshot");row.setRevision(1);row.setCapturedAt(Instant.now());
+        graphTopologies.saveAndFlush(row);
+        String path="/api/v1/graph-definitions";
+        mockMvc.perform(get(path).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isUnauthorized());
+        AuthUser metrics=createUser(customRole(PermissionCodes.OBS_METRICS_READ));
+        mockMvc.perform(get(path).session(login(metrics,password)).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isForbidden());
+        AuthUser trace=createUser(customRole(PermissionCodes.OBS_TRACE_READ));
+        scopeRepository.deleteAll(scopeRepository.findByUserIdOrderBySystemKeyAsc(trace.getId()));scopeRepository.flush();
+        MockHttpSession session=login(trace,password);
+        mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isNotFound());
+        grantMonitoringScope(trace);
+        MvcResult found=mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json(found).path("data").path("definitionJson").asText()).isEqualTo(definition);
+        for(String[] tuple:List.of(new String[]{"foreign-system",graph,hash},new String[]{"mbank-demo",graph+"-missing",hash},new String[]{"mbank-demo",graph,"0".repeat(64)}))
+            mockMvc.perform(get(path).session(session).param("systemKey",tuple[0]).param("graphId",tuple[1]).param("contentHash",tuple[2]))
+                    .andExpect(status().isNotFound());
+        mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash","bad"))
+                .andExpect(status().isBadRequest());
+        for(String invalid:List.of("{\"nodes\":[",definition.replace("节点","篡改"),definition.replace("\"a\"","\"13912345678\""))) {
+            String requestedHash=invalid.contains("篡改")?hash:com.observability.ingest.CanonicalJson.sha256Hex(invalid);
+            row.setDefinitionJson(invalid);row.setContentHash(requestedHash);graphTopologies.saveAndFlush(row);
+            mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",requestedHash))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void graphDefinitionReadRejectsSensitiveNonIdentityTextAfterJsonEscapeDecoding() throws Exception {
+        for(String sensitive:List.of("13912345678","sk-"+"A".repeat(32))) {
+        String graph="g-escape-"+UUID.randomUUID();
+        String escaped=sensitive.chars().mapToObj(c->String.valueOf((char)92)+"u"+String.format("%04x",c))
+                .collect(java.util.stream.Collectors.joining());
+        String raw="{\"graphId\":\""+graph+"\",\"nodes\":[{\"id\":\"a\",\"label\":\""+escaped+"\"}],\"edges\":[]}";
+        assertThat(com.observability.ingest.IngestMaskingPolicy.wouldMaskText(raw)).isFalse();
+        String canonical=com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(raw));
+        assertThat(com.observability.ingest.IngestMaskingPolicy.wouldMaskText(canonical)).isTrue();
+        String hash=com.observability.ingest.CanonicalJson.sha256Hex(canonical);
+        var row=new com.observability.ingest.GraphTopology();row.setSystemKey("mbank-demo");row.setGraphId(graph);
+        row.setContentHash(hash);row.setDefinitionJson(raw);row.setTopologySource("workflow_snapshot");
+        row.setRevision(1);row.setCapturedAt(Instant.now());graphTopologies.saveAndFlush(row);
+        AuthUser trace=createUser(customRole(PermissionCodes.OBS_TRACE_READ));
+        MockHttpSession session=login(trace,password);
+        for(String representationHash:List.of(hash,com.observability.ingest.CanonicalJson.sha256Hex(raw))) {
+            row.setContentHash(representationHash);graphTopologies.saveAndFlush(row);
+            mockMvc.perform(get("/api/v1/graph-definitions").session(session).param("systemKey","mbank-demo")
+                    .param("graphId",graph).param("contentHash",representationHash)).andExpect(status().isNotFound());
+        }
+        }
+    }
+
+    @Test
+    void graphDefinitionReadPreservesArchivedBytesWithEscapedSupplementaryCharacters() throws Exception {
+        String graph="g-utf8-"+UUID.randomUUID();
+        String escaped=String.valueOf((char)92)+"uD83D"+String.valueOf((char)92)+"uDE00";
+        String raw="{\"edges\":[],\"graph_id\":\""+graph+"\",\"nodes\":[{\"description\":\"中文"+escaped+"\",\"id\":\"a\"}]}";
+        String hash=com.observability.ingest.CanonicalJson.sha256Hex(raw);
+        assertThat(hash).isNotEqualTo(com.observability.ingest.CanonicalJson.sha256Hex(
+                com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(raw))));
+        var row=new com.observability.ingest.GraphTopology();row.setSystemKey("mbank-demo");row.setGraphId(graph);
+        row.setContentHash(hash);row.setDefinitionJson(raw);row.setTopologySource("workflow_snapshot");
+        row.setRevision(1);row.setCapturedAt(Instant.now());graphTopologies.saveAndFlush(row);
+        AuthUser trace=createUser(customRole(PermissionCodes.OBS_TRACE_READ));
+        MvcResult response=mockMvc.perform(get("/api/v1/graph-definitions").session(login(trace,password))
+                .param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json(response).path("data").path("definitionJson").asText().getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .isEqualTo(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**
@@ -303,7 +401,8 @@ class RequestAuthorizationMatrixIntegrationTest {
                         .with(remote("198.51.100.91"))
                         .contentType("application/json").content(body))
                 .andExpect(status().isAccepted());
-        assertThat(businessEventRepository.count()).isEqualTo(before + 1);
+        // Approved 1025 boundary: login cookies cannot turn unbound public input into facts.
+        assertThat(businessEventRepository.count()).isEqualTo(before);
         mockMvc.perform(get("/api/v1/metrics/catalog").session(session))
                 .andExpect(status().isUnauthorized());
     }
@@ -326,7 +425,7 @@ class RequestAuthorizationMatrixIntegrationTest {
                         .with(remote("198.51.100.93"))
                         .contentType("application/json").content(legacyBody))
                 .andExpect(status().isForbidden());
-        assertThat(businessEventRepository.count()).isEqualTo(before + 1);
+        assertThat(businessEventRepository.count()).isEqualTo(before);
 
         mockMvc.perform(get("/api/v1/metrics/catalog").session(session))
                 .andExpect(status().isForbidden());

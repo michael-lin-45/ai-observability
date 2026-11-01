@@ -47,6 +47,8 @@ public class SessionService {
             new com.observability.ingest.IngestMaskingPolicy();
 
     private final com.observability.session.SessionFactEventRepository factRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.observability.ingest.SourceCapabilityRegistry sourceCapabilities;
 
     public SessionService(SessionRepository sessionRepository,
                           SessionTurnRepository sessionTurnRepository,
@@ -340,25 +342,104 @@ public class SessionService {
                         session.getSystemKey(), session.getProducer(), session.getSessionId());
 
         Map<String, Object> detail = toSessionDetailVO(session);
+        List<com.observability.session.SessionFactEvent> sessionFacts =
+                factRepository == null || session.getSystemKey() == null || session.getProducer() == null
+                        ? List.of() : factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                                session.getSystemKey(), session.getProducer(), session.getSessionId());
+        Map<String, String> reasons = new HashMap<>();
+        Map<String, com.observability.session.SessionFactEvent> businessFacts = new HashMap<>();
+        for (com.observability.session.SessionFactEvent fact : sessionFacts) {
+            if (fact.getEventType() != null && Set.of("TURN_COMPLETED", "TURN_FAILED", "TURN_WAITING_USER").contains(fact.getEventType())
+                    && fact.getTurnId() != null) businessFacts.putIfAbsent(fact.getTurnId(), fact);
+            if ("1.1".equals(fact.getSchemaVersion())
+                    && "TURN_WAITING_USER".equals(fact.getEventType())
+                    && "WAITING_USER".equals(fact.getStatus())
+                    && "WAITING_USER".equals(readProjection(fact.getSafeProjectionJson()).get("outcome_reason"))) {
+                reasons.put(fact.getTurnId(), "WAITING_USER");
+            }
+        }
 
         List<Map<String, Object>> turnVOs = new ArrayList<>();
         for (SessionTurn turn : turns) {
-            turnVOs.add(toTurnVO(turn));
+            Map<String, Object> view = toTurnVO(turn);
+            if (reasons.containsKey(turn.getTurnId())) view.put("outcomeReason", reasons.get(turn.getTurnId()));
+            view.putAll(businessResultView(businessFacts.get(turn.getTurnId()), session.getSystemKey()));
+            view.put("presentation", presentationView(businessFacts.get(turn.getTurnId())));
+            turnVOs.add(view);
         }
         detail.put("turns", turnVOs);
-        detail.put("contextChain", contextChain(session));
+        detail.put("contextChain", contextChain(sessionFacts));
 
         return detail;
     }
 
-    private List<Map<String, Object>> contextChain(Session session) {
-        if (factRepository == null || session.getSystemKey() == null || session.getProducer() == null) {
-            return List.of();
+    /** Read the immutable reliable fact in the already-authorized composite session only. */
+    private Map<String,Object> businessResultView(com.observability.session.SessionFactEvent fact, String system) {
+        Map<String,String> absent = sourceCapabilities == null ? Map.of("status", "NOT_RECEIVED", "reason", "SAMPLE_NOT_RECEIVED")
+                : sourceCapabilities.fieldAbsence(system, "sessions");
+        Map<String,Object> view = new LinkedHashMap<>();
+        view.put("businessResult", null);
+        view.put("businessResultState", absent.get("status"));
+        view.put("businessResultReason", absent.get("reason"));
+        if (fact == null) return view;
+        Map<String,Object> projection = readProjection(fact.getSafeProjectionJson());
+        if (!projection.containsKey("business_result_state") && !projection.containsKey("business_result")) return view;
+        if (!"1.1".equals(fact.getSchemaVersion())) {
+            view.put("businessResultState", "WAITING_SOURCE"); view.put("businessResultReason", "UNSUPPORTED_VERSION");
+            return view;
         }
+        try {
+            com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(projection);
+            Object state = projection.get("business_result_state");
+            if (state == null) return view;
+            view.put("businessResultState", state);
+            view.put("businessResultReason", projection.get("business_result_reason"));
+            if (projection.get("business_result") != null) {
+                Map<String,Object> body = com.observability.ingest.BusinessResultProjectionValidator.validate(projection.get("business_result"));
+                Map<String,Object> result = new LinkedHashMap<>(); result.put("schemaVersion", "1");
+                result.put("scope", body.get("scope")); result.put("summary", body.get("summary"));
+                List<Map<String,Object>> operations = new ArrayList<>();
+                for (Object item : (List<?>) body.get("operations")) {
+                    Map<?,?> raw = (Map<?,?>) item; Map<String,Object> operation = new LinkedHashMap<>();
+                    // Values arrive from the ingest-governed safe_projection; re-masking here would
+                    // turn governed numbers into masked strings and break numeric reconciliation.
+                    for (var field : Map.ofEntries(Map.entry("operation_id", "operationId"), Map.entry("tool_call_id", "toolCallId"),
+                            Map.entry("attempt", "attempt"), Map.entry("tool_name", "toolName"), Map.entry("outcome", "outcome"),
+                            Map.entry("result_code", "resultCode"), Map.entry("code_source", "codeSource"),
+                            Map.entry("confirmation_decision", "confirmationDecision"), Map.entry("confirmation_wait_ms", "confirmationWaitMs"),
+                            Map.entry("receipt_kind", "receiptKind")).entrySet()) {
+                        if (raw.containsKey(field.getKey())) operation.put(field.getValue(), raw.get(field.getKey()));
+                    }
+                    if (raw.get("receipt") instanceof Map<?,?> receipt) {
+                        Map<String,Object> safe = new LinkedHashMap<>();
+                        receipt.forEach((key,value) -> safe.put((String)key, value));
+                        operation.put("receipt", safe);
+                    }
+                    operations.add(operation);
+                }
+                result.put("operations", operations); view.put("businessResult", result);
+            }
+        } catch (IllegalArgumentException invalidPersistedObject) {
+            view.put("businessResultState", "WAITING_SOURCE"); view.put("businessResultReason", "INVALID_EXTENSION");
+            view.put("businessResult", null);
+        }
+        return view;
+    }
+
+    /** Governed presentation passthrough; invalid persisted objects degrade to null, never throw. */
+    private Object presentationView(com.observability.session.SessionFactEvent fact) {
+        if (fact == null || !"1.1".equals(fact.getSchemaVersion())) return null;
+        try {
+            Object raw = readProjection(fact.getSafeProjectionJson()).get("presentation");
+            return raw == null ? null : com.observability.session.TurnPresentationValidator.validate(raw);
+        } catch (IllegalArgumentException invalidPersistedObject) {
+            return null;
+        }
+    }
+
+    private List<Map<String, Object>> contextChain(List<com.observability.session.SessionFactEvent> sessionFacts) {
         List<Map<String, Object>> chain = new ArrayList<>();
-        for (com.observability.session.SessionFactEvent fact : factRepository
-                .findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
-                        session.getSystemKey(), session.getProducer(), session.getSessionId())) {
+        for (com.observability.session.SessionFactEvent fact : sessionFacts) {
             String eventType = fact.getEventType();
             if (!"CONTEXT_COMMITTED".equals(eventType)
                     && !"CONTEXT_COMPACTED".equals(eventType)
@@ -538,8 +619,33 @@ public class SessionService {
         summary.put("totalDuration", formatDuration(durationMs));
         summary.put("totalTokens", tokenVal);
         vo.put("summary", summary);
+        vo.put("fieldEvidence", fieldEvidence(s.getSystemKey(), vo));
 
         return vo;
+    }
+
+    private Map<String, Object> fieldEvidence(String systemKey) {
+        Map<String, String> absence = sourceCapabilities == null
+                ? Map.of("status", "NOT_RECEIVED", "reason", "SAMPLE_NOT_RECEIVED")
+                : sourceCapabilities.fieldAbsence(systemKey, "sessions");
+        return Map.of("tokens", absence, "duration", absence, "ttft", absence,
+                "traceId", Map.of("status", "WAITING_SOURCE", "reason", "TRACE_LINK_NOT_PROVIDED"));
+    }
+
+    /** Availability describes this authorized projection, not just deployment capabilities. */
+    private Map<String, Object> fieldEvidence(String systemKey, Map<String, Object> projection) {
+        var evidence = new LinkedHashMap<>(fieldEvidence(systemKey));
+        for (String field : List.of("tokens", "duration")) {
+            Object value = projection.get(field);
+            if (value instanceof Number number && Double.isFinite(number.doubleValue()) && number.doubleValue() >= 0) {
+                evidence.put(field, Map.of("status", "AVAILABLE"));
+            }
+        }
+        Object trace = projection.get("traceId");
+        if (trace instanceof String id && !id.isBlank() && !"UNKNOWN".equalsIgnoreCase(id)) {
+            evidence.put("traceId", Map.of("status", "AVAILABLE"));
+        }
+        return evidence;
     }
 
     private Map<String, Object> toTurnVO(SessionTurn t) {
@@ -611,6 +717,7 @@ public class SessionService {
         vo.put("confidence", t.getConfidence());
         vo.put("model", resolvedModel);
         vo.put("params", null);
+        vo.put("fieldEvidence", fieldEvidence(t.getSystemKey(), vo));
         return vo;
     }
 
@@ -627,6 +734,7 @@ public class SessionService {
             case "completed" -> "正常";
             case "error" -> "异常";
             case "active" -> "进行中";
+            case "waiting_user" -> "等待用户补充";
             case "abandoned" -> "已放弃";
             default -> status;
         };

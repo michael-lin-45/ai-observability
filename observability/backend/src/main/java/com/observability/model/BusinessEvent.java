@@ -26,6 +26,13 @@ public class BusinessEvent {
     @Column(name = "event_id", unique = true, length = 128)
     private String eventId;
 
+    /** Trusted composite attribution; only bound interactions fill it, legacy rows stay NULL. */
+    @Column(name = "system_key", length = 64)
+    private String systemKey;
+
+    @Column(name = "producer", length = 64)
+    private String producer;
+
     @Column(name = "session_id", length = 64)
     private String sessionId;
 
@@ -194,4 +201,12 @@ public class BusinessEvent {
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+
+    public String getSystemKey() { return systemKey; }
+
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
+
+    public String getProducer() { return producer; }
+
+    public void setProducer(String producer) { this.producer = producer; }
 }

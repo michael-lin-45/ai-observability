@@ -33,7 +33,7 @@ import java.util.zip.ZipFile;
  *
  * <p>The application never parses Excel at runtime. This source-file-mode tool uses only the
  * Java 17 standard library, reads literal source sheets from the approved workbook, validates the
- * 96 stable metric IDs and writes deterministic YAML. D1-D7 are authoritative for metric
+ * 97 stable metric IDs (96 preserved plus the approved GM01 tool count) and writes deterministic YAML. D1-D7 are authoritative for metric
  * definitions; 指标主数据 supplies catalog metadata, while 指标字典 is used as an ID/projection
  * reconciliation view. Run from the repository root:</p>
  *
@@ -45,7 +45,7 @@ import java.util.zip.ZipFile;
  */
 public final class MetricCatalogGenerator {
 
-    private static final int EXPECTED_METRIC_COUNT = 96;
+    private static final int EXPECTED_METRIC_COUNT = 97;
     /** Bump together with the workbook whenever a new SLO round seeds more threshold pairs. */
     private static final int SLO_SEEDED_METRIC_COUNT = 15;
     private static final String SCHEMA_VERSION = "2.0";
@@ -53,7 +53,7 @@ public final class MetricCatalogGenerator {
      * 升 .4 是因为工作簿新增共享物理 Instrument description 字段，避免同名 Token
      * Instrument 使用不同业务定义作为 OTLP description。
      */
-    private static final String CATALOG_VERSION = "2026-09-14.4";
+    private static final String CATALOG_VERSION = "2026-10-31.1";
     private static final String INSTRUMENT_DESCRIPTION_HEADER = "物理Instrument描述";
 
     private static final List<String> DIMENSION_SHEETS = List.of(

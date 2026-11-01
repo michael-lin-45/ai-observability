@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *   注入故障验证原子性（alias 写后失败 → 两表一起回滚）；
  * - T09 行集：SELECT * 全列（含 default_catalog_version/created_at/updated_at）按主键逐行比较，
  *   **只允许列名的差异**：mbank-demo=resource_service_names+updated_at；jiuwenclaw/credit-mall-lc
- *   （MERGE 种子）=updated_at；producer 行 created_at；其余全等。
+ *   的既有种子与 producer 行全列不变；其余全等。
  */
 class MbankAliasAppLifecycleGateTest {
 
@@ -544,22 +544,10 @@ class MbankAliasAppLifecycleGateTest {
                 assertThat(after.get("resource_service_names")).as("mbank 别名=迁移产物").isEqualTo(POST_ALIAS_JSON);
                 assertThat(after.get("updated_at")).as("mbank updated_at 由迁移合法刷新").isNotNull();
             } else {
-                // R126-06：MERGE 种子行（jiuwenclaw/credit-mall-lc）——时间列是**方向断言**
-                // （必须被启动 MERGE 实际刷新，不复制 actual 充当豁免）；其余列全等
-                assertThat((java.sql.Timestamp) after.get("created_at"))
-                        .as(key + " created_at 被 MERGE 刷新到哨兵之后（方向+界限）")
-                        .isAfter(java.sql.Timestamp.valueOf("2020-01-01 00:00:00"));
-                assertThat((java.sql.Timestamp) after.get("updated_at"))
-                        .as(key + " updated_at 被 MERGE 刷新到哨兵之后（方向+界限）")
-                        .isAfter(java.sql.Timestamp.valueOf("2020-01-01 00:00:00"));
-                Map<String, Object> expectedAfter = new LinkedHashMap<>(before);
-                expectedAfter.remove("created_at");
-                expectedAfter.remove("updated_at");
-                Map<String, Object> actualTrimmed = new LinkedHashMap<>(after);
-                actualTrimmed.remove("created_at");
-                actualTrimmed.remove("updated_at");
-                assertThat(actualTrimmed).as(key + " 其余列（含中文 display_name）全等")
-                        .isEqualTo(expectedAfter);
+                // Integration contract: schema only inserts missing seed rows.
+                // Existing operator-owned rows, including both timestamps, remain exact.
+                assertThat(after).as(key + " insert-only seed preserves every existing column")
+                        .isEqualTo(before);
             }
         }
         // DemoSystemRegistrar 合同：应用启动注册可信 demo producer（日志可见 registered 行）
@@ -573,9 +561,8 @@ class MbankAliasAppLifecycleGateTest {
         for (String key : producerRowsBefore.keySet()) {
             Map<String, Object> before = producerRowsBefore.get(key);
             Map<String, Object> after = producerRowsAfter.get(key);
-            Map<String, Object> expectedAfter = new LinkedHashMap<>(before);
-            expectedAfter.put("created_at", after.get("created_at"));
-            assertThat(after).as("producer " + key + " 守恒（created_at 允许 MERGE 刷新）").isEqualTo(expectedAfter);
+            assertThat(after).as("producer " + key + " insert-only seed preserves every existing column")
+                    .isEqualTo(before);
         }
 
         // 2) 重启 ×2：幂等

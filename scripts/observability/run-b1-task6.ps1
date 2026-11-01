@@ -12,6 +12,9 @@ param(
   [switch]$NativeReconciliation,
   [switch]$JavaReliability,
   [switch]$BankClosure,
+  [switch]$FieldEvidenceMatrix,
+  [switch]$InputTurnsNative,
+  [string]$BackendJar = '',
   [string]$JavaRoot = 'D:/GitHub/agent-runtime-java',
   [string]$HostedJavaJar,
   [switch]$HostedJavaOnly,
@@ -26,6 +29,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+if ($FieldEvidenceMatrix -and (!$BankClosure -or !$BackendJar -or $InputTurnsNative)) {
+  throw 'FieldEvidenceMatrix requires BankClosure and a frozen backend jar, without native model mode.'
+}
+if($InputTurnsNative -and (!$BankClosure -or !$BackendJar -or !$MavenRepositoryPath -or !$env:OBS_P161_BANK_BUILD_PROOF)) {
+  throw 'P161 native requires BankClosure, a frozen backend jar, isolated repository and explicit bank build proof.'
+}
+if($InputTurnsNative -and (Get-FileHash -LiteralPath $BackendJar).Hash.ToLowerInvariant() -cne $env:OBS_P161_BACKEND_SHA256) {
+  throw 'P161 backend artifact fingerprint mismatch.'
+}
 if (-not $env:OBS_E2E_ADMIN_USERNAME -or -not $env:OBS_E2E_ADMIN_PASSWORD) {
   [Console]::Error.WriteLine('Set OBS_E2E_ADMIN_USERNAME and OBS_E2E_ADMIN_PASSWORD in this process. This script does not invent or store a password.')
   exit 2
@@ -154,10 +166,17 @@ if ($MavenRepositoryPath) {
   if (-not (Test-Path -LiteralPath $mavenRepo -PathType Container)) { throw 'Isolated Maven repository is missing.' }
   $mavenArgs = @("-Dmaven.repo.local=$mavenRepo") + $mavenArgs
 }
-$backend = Start-Process -FilePath $mvnCmd -ArgumentList $mavenArgs `
-  -WorkingDirectory (Join-Path $repoRoot 'observability\backend') `
-  -RedirectStandardOutput $backendLog -RedirectStandardError (Join-Path $logDir 'backend.err.log') `
-  -PassThru -WindowStyle Hidden
+if($BackendJar) {
+  $backend = Start-Process -FilePath (Get-Command java -ErrorAction Stop).Source `
+    -ArgumentList @("-Dapp.cors.allowed-origins=$corsOrigin",'-jar',[IO.Path]::GetFullPath($BackendJar),'--management.server.port=0') `
+    -WorkingDirectory (Join-Path $repoRoot 'observability/backend') `
+    -RedirectStandardOutput $backendLog -RedirectStandardError (Join-Path $logDir 'backend.err.log') -PassThru -WindowStyle Hidden
+} else {
+  $backend = Start-Process -FilePath $mvnCmd -ArgumentList $mavenArgs `
+    -WorkingDirectory (Join-Path $repoRoot 'observability\backend') `
+    -RedirectStandardOutput $backendLog -RedirectStandardError (Join-Path $logDir 'backend.err.log') `
+    -PassThru -WindowStyle Hidden
+}
 $ui = $null
 
 function Stop-Task6Processes {
@@ -332,7 +351,13 @@ try {
       } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $logDir 'owned-launch-proof.json') -Encoding utf8
       & node test/observability/prepare-bank-closure-owned.mjs
       if ($LASTEXITCODE -ne 0) { throw 'Owned bank closure registration preparation failed.' }
-      & npx playwright test --config playwright.config.mjs test/observability/e2e-jiuwen-bank-owned-closure.spec.mjs --workers=1 --output $pwOutput
+      if($FieldEvidenceMatrix) {
+        & npx playwright test --config playwright.config.mjs test/observability/e2e-jiuwen-field-evidence.spec.mjs --workers=1 --output $pwOutput
+      } elseif($InputTurnsNative) {
+        & node test/observability/jiuwen_p161_native_acceptance.mjs
+      } else {
+        & npx playwright test --config playwright.config.mjs test/observability/e2e-jiuwen-bank-owned-closure.spec.mjs --workers=1 --output $pwOutput
+      }
     } elseif ($DeepAgentPlatform) {
       & pwsh -NoProfile -File (Join-Path $repoRoot 'test/observability/run-deepagent-platform-live.ps1') `
         -RunRoot $DeepAgentPlatformRunRoot -PlatformStackRoot $logDir `

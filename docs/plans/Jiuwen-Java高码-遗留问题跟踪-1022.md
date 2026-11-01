@@ -1,5 +1,97 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**1031 SP三方只读组件已证（R d39300f9/A1生产实现）：Root原等待+叶八元身份/参数+资金实时PREPARED联合，冻结后不重绑，消费/取消/未知返回UNCERTAIN。目标6测4F1E→全绿；Spec单模块fresh95、A1完整fresh258零失败零skip、src/整私仓守恒。尚未装Root签名origin/CAS，完整SP仍OPEN，正式85/2/6/1不变。下一真实签名waiting与原shadow冻结、FAILED receipt后重臂。详79§11.30.23/测试§39.23及组件报告。**
+
+**1031 SP原等待scope已接生产Root（Runtime acc7811b）：原准入+真实boundary后签发、默认关闭/固定Root/异常清理，12目标绿。最终Runtime91/84/943（skip0/2/4）、A1 fresh252零skip均零失败。夹具不再签scope，四HTTP生产profile Root1/Leaf0且owner准确；完整SP仍四ROOT_WAIT_LOST、actual3/sourceStable。正式85/2/6/1不变，未换候选；下一原shadow不可变origin+实时许可+FAILED receipt后CAS重臂。详79§11.30.22/测试§39.22及专项报告。**
+
+**1031 SP原等待归属组件已证：R faed4f8d/S 2fb41b2fd，精确首轮carrier写入及global只读来源；一次复核跨分区缺口19测5失败→全绿。最终Spec91、Ext684（4外部门skip）、A1 fresh251零skip均零失败，Python14绿。四真实入口仍ROOT_WAIT_LOST/actual3/sourceStable，Root生产issuer/FAILED后CAS重臂未接，正式85/2/6/1不动。共享私仓5202文件SHA未变，未换候选。详79§11.30.21/测试§39.21及专项报告。**
+
+**1031 SP原/query入口已补真实RED：无Root SDK Task（父标识sid），sync/stream停叶确认均正确单FAILED/REMOTE_UNAVAILABLE，但原Root Core等待和shadow仍丢，两个ROOT_WAIT_LOST、整批actual3/sourceStable、真实叶重启仍pending且body健康0。驱动支持--entry legacy/all，Python13通过；只读夹具变更无生产改动，未签。下一继续Root受信origin/FAILED receipt后CAS重臂，正式85/2/6/1保持。详79§11.30.20/测试§39.20和专项RED报告。**
+
+**1031 SP-B3机械保留组件已证：R20e0d7dc/S174b3c594 typed指令+请求marker隔离+原生Tool后再中断，生产query/stream正负矩阵16通过；一次复核2I已六测2失败→全绿。最终私仓Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确纵向开关232零skip，全部零失败且A1依赖守恒。Root策略/FAILED后CAS重臂仍未接线、SP整体OPEN，正式85/2/6/1不变。旧“222零skip”作废实含1skip，详专项报告与79§11.30.18/19。**
+
+**1031 SP-INGRESS-01私有源码/JAR已修：Runtime b398c799同请求外部准入能力识别本次WORKING，完整clean/install Spec89/Common84/App931零失败（skip0/2/4）；A1 clean222实含1skip（纵向开关误名，完整门无效待正确重跑）。真实query/stream均越过误拒到FAILED/REMOTE_UNAVAILABLE，但完整SP仍ROOT_WAIT_LOST、actual3，未签。共享私仓5202文件SHA不变，未切候选；正式85/2/6/1不动。下一B3保原等待/FAILED receipt后CAS重臂。详79§11.30.17、测试§39.17及专项报告。**
+
+**1030 SP-B2原叶身份只读来源已验证：原Task/call/op/attempt及参数digest来自持久Core原pending，实际RedisCheckpointer→独立只读view完整可读且raw/键/TTL不改。目标29、最终A1 clean222均零失败零skip，一次复核无阻断。未装Root/未install/未换候选；下一B3 typed恢复意图与FAILED后CAS重臂，SP整体/C04仍OPEN，正式85/2/6/1不变。详79§11.30.15/测试§39.15及专项报告。**
+
+**1030 SP-B1公共机制已证：query/stream三方式六矩阵通过，原样失败清pending；early再中断缺Tool不可选；observed顺序保原call/args且原生Tool ERROR，下一正确结果才完成。最终A1 clean213零失败零skip。仅测试SPI可行性，不是生产SP修复；Root可信完整绑定、typed恢复决策和CAS重臂仍OPEN，C04未构建，正式85/2/6/1不变。详79§11.30.14/测试§39.14及专项报告。**
+
+**1030 SP-B0只读许可组件已完成：API/行为目标RED后修，A1 clean207零失败零skip、真实Redis读前后守恒，一次复核0C/0I/0M。未装Root/未install/未换候选，SP整体OPEN；下一证原Core等待点保留与失败轮精确Tool ERROR。受限B已获用户批准，不再重复裁决。正式85/2/6/1不变。详79§11.30.13、测试§39.13及《R37SP资金许可只读入口验证报告》。**
+
+**1030 用户已明确批准SP受限B：仅权威PREPARED且原绑定完整、用户再次确认才续接；CONSUMED/未知保UNCERTAIN，不自动重派、不重授。SP状态=方案已选/实现OPEN，旧A/B待裁决段为历史。C04工具4项复核缺口已目标RED后修；准备导出换行失败原件保留，尚未Maven/激活。先补SP原等待点/只读权威许可机制，再统一候选；正式85/2/6/1不动。详79§11.30.12、测试§39.12。**
+
+**1030 R37-C03现行：旧完整binary三路径AME已实证并由Runtime e65a1a1a default受控不支持修复；真实Redis四网络故障+正常反向全过。最终七案主exit0、18子进程退出；Runtime app clean922/0F/0E/4虚拟线程skip，A1 clean199零skip。修复在独立Runtime分支，未install/未激活原生；C01/C02/C03私有边界已闭，C04 NOT_RUN，正式85/2/6/1不动。详79§11.30.10、测试§39.10及《R37C03旧二进制与Redis真实故障补门报告》。**
+
+**历史R37-C02快照（后续以顶栏为准）：完整Redis持久化门已补齐；三新JVM/两次RDB重启整批exit0，完整raw/get/list、TTL上限/双键差/绝对衰减、旧CAS/delete拒绝及删除不复活全过。Store源码/JAR同字节；A1 clean199零skip、Python17及复用安全13、八子进程退出有证。只关C02，C03仍PARTIAL/C04 NOT_RUN；无生产/安装/原生改动，正式85/2/6/1保持。详79§11.30.8、测试§39.8与《R37C02完整Redis持久化补门报告》。**
+
+**历史R37-C01快照（C02后续以顶栏为准）：真实生产首建准入门已补齐；旧完整类同断言exit3，当前JAR两顺序各exit0，一OK一精确FENCED且败者不借身份。当前源码四class与JAR逐字节相等；最终A1 clean199零skip、Python13、完整目录/参数/输出守恒及9子进程退出有证。仅测试/工具变更，Runtime/Solution/Core与私仓/原生窗口未改；C02/03/04仍独立，正式85/2/6/1不变。详79§11.30.6、测试§39.6与《R37C01真实生产首建并发补门报告》。**
+
+**1030 R37-MODEL-01现行：A1源码修复/自有机制验证完成，原生激活NOT_RUN。最终clean199/0F/0E/0skip；模型HTTP13与原回归14均整批actual exit0、fresh javac0，源/class/依赖守恒。一次复核3 Important均RED→GREEN；不从Map/文案判错，不改Core或handler/profile。未install/未换候选，正式85/2/6/1与SCT06 FAIL、EVT10 NOT_RUN保持。以79§11.30.4、测试§39.4及《R37模型故障终态与重试隔离修复报告》为准。**
+
+**历史R37首批快照（后续以顶栏为准）：M02完整断言/统一入口与oracle v2已落地；修后完整HTTP14同源exit0，Python money36/joint29/oracle16通过，direct/discover各18。银行DeepAgent模型故障query/stream均假COMPLETED，新P1 R37-MODEL-01 OPEN；原生SDK源采集未补，EVT10仍NOT_RUN。正式85/2/6/1不变，无生产main Java/install/SUT切换。详《R37首批-M02与oracle修复报告》、79§11.30.2/测试§39.2；R37其余遗留继续有效。**
+
+**1030 R37审核现行：十八轮有真实局部进展，但EVT10 oracle仍假绿，4be6325转签撤回；正式94按原行复算为85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。SCT04原R32 PASS保留，SCT06 FAIL；BODY缺源零计数、MF错层映射、RESP根因、M02运行断言、C生产路径及A重排设计均有补门。详《1030十八轮实施复核与后续修复方案-R37》、79§11.30、测试§39。下方冲突的“全收官/仅剩SP/86已签/前置全解”均为历史，不作实施依据。**
+
+## 1030现行完整总表及额度移交
+
+以《PGD1收官与完整任务移交-1030》§3总表、§4详设、§5用例及79§11.28/测试§38为现行入口，覆盖下方旧阶段“当前/已闭/未install”字样。正式85/2/6/1：SCT05/06 FAIL；EVT10/12、SCT03/14、FE11、CAR11 NOT_RUN；SCT07 SKIP，F在94外。
+
+D1-ACT子门已完成，真实transfer-only/Redis AOF always/原pending PREPARED有证；D1整体PARTIAL（完整回退未跑）、D2/原生独立body/完整跨叶和UI/Tool/Replay仍OPEN。R35 E5/M5/C4/A4十八门未专项签，JR04叶/整库丢失、旧回复跨turn、M02-R1全descriptor另挂；G-M01冲突提案与真实拒办来源局部门未假解。
+
+按用户要求本条目后停止；新13角色在r36-money-deploy-1029/native，旧13已退出、原controller空闲保回退。原sid=pgd1030prepare1、leafTask=1a80d106-c9b9-47fe-81da-d21f4d2cbb37、operationId=op-20czpoolxo-1、attempt=1仍PREPARED，未发第三输入。不要盲重跑switch.py或复发资金消息。
+
+---
+
+以下保留各批历史，不反向覆盖本节/00。
+
+## 1028 R36银行body并发故障门最新断点
+
+本段为本专项最新增量，旧停工/未install等描述保留历史。MF01..07在P层全部通过，A1 clean147/0/0/0、矩阵7/7、oracle11与旧oracle3各exit0。无生产补丁、未切共享六SUT。一次独立复核两个oracle Important已RED/GREEN返工，详《R36银行body并发与存储故障验证报告》、79§11.15、测试§25.1。
+
+| 项 | 当前结论 | 剩余 |
+|---|---|---|
+| T07/T08 P层七门 | PASS于受控传输/真实许可/原函数路径 | 原生叶body许可映射仍OPEN，不声称全局资金幂等 |
+| T09 | NOT_RUN | 同pending原轨确认/取消、Core/Redis Task/capture联合恢复、停应用与Redis后继续 |
+| T10/T11候选准出 | 未做 | 一次相关fresh、角色源锁/新不可变六SUT及原UI/query/stream/精确Tool/Trace/Replay |
+| 正式94与其他队列 | 85/2/6/1不变 | SCT04旧R32 PASS保留、SCT06仍FAIL，R35十八门及目录/拒办/卡片/升级/F不混账 |
+
+
+**1028 R36实施补记：A04真实Spring银行Bean与公开意图执行已补，S d432a2632；CF07/08测试HOLD/标签旁路已移除，改以真实Runtime持久许可、原银行函数及Redis/JVM重启验证。A1 clean147/0/0/0；不代原生根—叶同pending、银行body并发/存储故障或SCT06签收。正式85/2/6/1，详R36修复报告、79§11.14、测试§24。**
+
+**1028 R36最新审核：三轮接续已核；A04“撤回源码有效/真实组合根补证OPEN”，CF07/08为测试预检纠正、生产门仍OPEN。现行细项见本页R36补表、79§11.13和测试§23；原停工断点仅是53f88aa时历史，不能覆盖后续提交。正式85/2/6/1不变。**
+
+## 2026-10-28 现行遗留总表与额度停工断点
+
+本节覆盖下方旧阶段“当前”字样，仅更新Java专项，不改其他项目。权威为00索引、79§11.8–11.11、R34/R35专项与本批报告；原过程保留。**正式94逐行复算85 PASS/2 FAIL/6 NOT_RUN/1 SKIP**，SCT04旧R32 PASS维持，SCT06不重签。
+
+Runtime独立子条目已收官：**9c14da03**，receipt-only完整准入、等待后父Task、capture预取回执竞争、写前CAS及旧/未验证等待回调防重开均有RED/GREEN。最终app clean900总数、896执行、0F/0E、4skip、exit0；核心31/0/0/0。4skip是JDK虚拟线程能力项。未install/重打六包/换运行jar/写业务库；源码通过不等于新候选原生签收。
+
+| 标识 | 当前状态 | 剩余与解除条件 |
+|---|---|---|
+| R34-A01/A02/A03 Runtime子门 | 本子条目源码与组件PASS | 真实银行body/副作用一次仍要A1/原轨联合验证；父Task两键原子性未新增，不能由组件结果推全部恢复通过 |
+| R34-A04 | OPEN，下一优先项 | 活跃Solution4188的upstream getter/显式默认true接线独立对照；沿adapter、Ext同实例与原意图初始化、显式关闭/hosted/AND门验证，不再补上游getter凑构建 |
+| SCT06与R34-B/C | FAIL/OPEN | 生产执行许可、body进入未提交/已提交未ACK、同pending停应用与Redis、真实capture及原身份、原UI确认/取消与原Trace/Replay；缺幂等查询时保claim待裁决，不造成功回执 |
+| SCT05/G-R01 | FAIL，来源局部门 | 真实拒办/分类来源与正式方案裁决；不自造规则或码，不挡独立开发 |
+| EVT10/R35-E | NOT_RUN | 旧44条时间起点全0，先严格oracle、可信trace、源owner/重复负控再五轮，原局部PASS作废 |
+| EVT12/R35-M | NOT_RUN，生产实现OPEN | 默认关/诚实缺源、唯一Meter/provider/rail、真实OTLP/Fact/Query/UI、单位桶与生命周期；不是等外部批准才可做的全局BLOCKED |
+| SCT03/G-M01 | NOT_RUN，目录局部门 | AGT018/019已占，候选编号与80重号先返工；双scope不能findFirst冒充合计唯一owner，批准前缺源真实呈现 |
+| SCT14、FE11 | NOT_RUN | 可信卡片binding/点击漏斗、同数据双栈各按原门；THINK为已签SCT08，不混号 |
+| CAR11 | NOT_RUN | 私有stage完整升级目录、扫描、差分及回退；不人为造差分、不中途修改只读upstream |
+| R57首次创建CAS/R35-C | 实现已入库，准出OPEN | 保留57eccdcb；强制双空读、真实Redis独立客户端/TTL/索引/故障、旧实现兼容与新候选证据 |
+| 旧两500/INVALID_ACK与R35-A | OPEN | 原ID/内容/库尚未闭；R35快照14DEAD全UNSUPPORTED_SCHEMA，不能代原两500；受控requeue、真实worker精确ACK/SENT与receiver幂等分别验，禁止手改SENT |
+| 恢复回复/模型波动定性 | OPEN | 先对齐同request/turn/trace/DOM；取消seq2与fallback seq3不同turn，一次新sid绿不能关原问题 |
+| SCT07 | SKIP | 保留原条件，不转PASS |
+| F终局 | NOT_RUN | 固定候选、分角色源锁/真实PID/backend库/UI来源、最终独立审核及启停回退齐后再签 |
+
+新增三批R35已先审核并提交W28f63d3，E5/M5/C4/A4共18门仍NOT_RUN；上表不增加94分母。详《新增三批专项审核与修复计划-R35》；本次只收R34 Runtime条目，不再写“附加挂账全部清零”。
+
+**用户明确要求本条目后停工。** 已更新进度/设计/测试/计划并给[接力提示词](Jiuwen-Java高码-R34收官与AGENT移交提示词-1028.md)。下一AGENT先A04，再真实A1/B/C；R35按独立队列推进。旧运行release不含已安装9c14；不要用旧原生窗口签本次源码。交接TCP快照为14/14监听，只是TCP，不是readiness/制品身份；按提示词先重核PID/来源，不为额度停工清原服务或数据。
+
+---
+
+下方为历史阶段记录，旧“当前/已闭”由本节及00索引补正。
+
+
 **十二轮复审现行见§十二：取消/活动恢复不得预签，M2-R1修复二落点未成立；M4主链有效，正式82/4/7/1不变。**
 
 **1026交接当前：原16项闭5、余11；94=82/4/7/1，EVT06由未跑转原生FAIL。七个收口包、最新源码/制品差异和银行停态，以1026接力计划/测试件为准；原§11阶段记录不覆盖该断点。**
@@ -921,6 +1013,824 @@ BANK_DEMO_TOOL_RESULT tool=a2a_delegate
 
 第七轮“A2A直调Handler无prepare/确认轨在runnerSession前拦截”与源码冲突；暂停该入口补capture提案。冻结是每Execution，不跨输入复用，禁止重冻。096恢复11项只证手工capture+verifiedContext，不代真实captureSnapshot延后回灌恢复。按计划/补测§13一体收出口/恢复、M4公开链与SCT04 Span/Replay，再一次必要fresh冻结原生验收，新sid保旧失败。
 
+
+## 1027本批收口与现行断点
+
+以《Jiuwen-Java高码-取消出口与恢复顺序实施报告-1027》为准：取消映射8f66819、真实恢复/竞争用例5b6da27、Runtime115acd02、Solution50dd5aa37/cc96b1548。EVT-06普通/确认停叶原手机UI同码ERROR无COMPLETE；SCT-08公开Handler活动双turn/plain-body/off及新冻结原Replay整合签收。94命令复算84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16闭7余9。上方82/4/7/1为历史阶段，保留旧证据。
+
+取消第三轮已AVAILABLE/CANCELLED/CONFIRMATION_STATUS且无成功回执，SCT-06仍保留完整等待/活动Task恢复门。当前失败trace只证sub_agent.dispatch=ERROR，不是精确TOOL，SCT-04不签。SCT-05真实拒办/分类源单挂。下一批先核原DeepAgent结果应用的Tool Span，再推进SCT06、M3/M5/M6和F，不重做五图/Outbox。候选根18210+五叶18201–18205来自新冻结；原18200停止，18310/18311均指18210，原UI18478与平台/collector等共14口已核。backend同字节/原H2，UI dirty来源边界见源锁，不能冒称整包源码已冻结。
+
+
+## 1027剩余九案施工入口
+
+正式94复算84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16已闭7余9。后续权威：79《Jiuwen剩余九案收口-开发详细设计-1027》、配套65项N9测试与《剩余九案分包实施计划-1027》。当前九案SCT04/05/06、CAR11、EVT10/12、SCT03/14、FE11全部保持原状态。
+
+本批先落详设/测试后施工：A精确Tool Span，B真实持久checkpoint/Task确认恢复，C唯一owner计量，D可信卡片漏斗，E同数据双栈，F完整升级与回滚，G拒办来源及最终准出。G-M01工具目录、G-R01拒办来源是两个局部门；候选089822db已源锁，扫描/构建/原生/回滚未跑不签CAR11。N9初始均NOT_RUN。
+
+
+### 1027九案A包首个修补
+
+Runtime b6d37145：内部batch续接转交本输入server-only observationContext；两项目标RED及原Bank工厂真实编排RED均已转绿，未改Core。clean Runtime859含22skip、A1 128含1skip、Ext定向14无skip。尚未新冻结/原UI/Trace/Replay，SCT04仍FAIL。下一步按九案分包计划Task2剩余原生门，再Task3真实持久恢复；其余八案未冒报完成。
+
+
+## 2026-10-27 九案第二包：候选冻结完成，SCT-04 仍未签
+
+- 候选：`consumer-profile-freeze-1027` 六包，baseline runtime=`b6d37145` / solution=`86471487` / core=`ac367478` / harness=`007541ce`；
+  内嵌 app 逐字节核对为 `14ef5dbe8b93`，`A2AEnabledServeOrchestrator.class` 与新编译一致（`ae4a00ee…`）。
+- 候选行为（真窗口）：`rv27sct04b` 三输入 → 前两轮 `INTERRUPTED`，第三轮停叶后
+  `ERROR` + `REMOTE_UNAVAILABLE`，**无 `COMPLETE`**。
+- **未完成**：平台侧 turn/trace/Tool Span/Replay。原因：首次跑时 9090 不在线（事件留出箱）；
+  按 native/db + ingest token 重启后补投 3 条，**1 条 202、2 条 HTTP 500**，因此无法关联该会话的 span。
+- 结论：SCT-04 维持 **FAIL/未签**；账本仍 84/3/6/1。详见
+  `docs/tests/observability/Jiuwen-Java高码-九案第二包-候选冻结与SCT04原生复验报告-1027.md`。
+
+## 1027十九轮复审：P1与SCT04未关闭，修正下一施工门
+
+现行入口为十九轮复审、79剩余九案详设§11.2、R31十三项与分包计划R31。六个运行jar在PID启动后被覆盖；原生append链有SQLite类加载Error。ACK日志为0不能证明committed未执行，3次模型会话混合结果不证明竞争；1702未证必要/充分，不再记P1已关。
+
+Core原skip应用已有ordinal和Evidence，旧Ext原轨query/stream可导出ERROR；c4在OTel工具槽创建前读槽，且绕过profile设计，须对照撤无必要补丁。真实最小配置已重现普通Handler策略true、自建Ext false；此前测试手设profile遗漏生产装配，真实银行组合根RED待补。禁止frozen发回执或删除durable冻结；保PREPARED供原retrySettlement恢复，只在本地appendOnce提交后确认receipt。
+
+原两条receiver500仍OPEN；换库/新sid不关闭。正式94仍84 PASS/3 FAIL/6 NOT_RUN/1 SKIP，原16闭7余9；SCT05/06维持FAIL，除SCT04外还有8案，P1不另计94。先不可变release与实际fat jar健康门、目标RED和最小改动，再一次相关fresh/六包新冻结/原UI精确Tool+Trace+Replay；其他包按独立门推进。本次未改生产、未重启服务。
+
+## 1027 RV32接续审核断点
+
+最新权威：十九轮复审后十二轮接续审核、79详设§11.3、R32十二项与分包计划R32。bf0a16f改只读upstream且调用不存在getter，隔离编译FAIL；S535已回退但1027候选仍含通用包装，类型探针FAIL；1028亦不含最终接线。S/common/example同名未提交WIP保留，不能宣称全树已提交。
+
+封存Outbox无事件表、原库经WAL有37行，必须一致性备份后核表/行数/摘要。P1继续OPEN，WRITE是单次成功不是恢复准出；preserve已带receipt，覆盖竞争待真实barrier，不加重复一行。ACK源码合同一致、解析控制PASS，实际INVALID_ACK与旧500未闭；会话与OTLP分查。当前相关12端口只读快照全关，不保证历史窗口仍在。
+
+下一步是先可编译基线、Ext同实例默认策略与显式/hosted优先级、真实协调器故障矩阵，再一次必要fresh/新六包release及原UI精确Tool+Trace+Replay。P1不计94，正式仍84/3/6/1，SCT05/06维持FAIL；其余独立包不全局等待。
+
+
+## 1027 R32实施最新
+
+SCT04正式PASS，94=85/2/6/1，原16闭8余8。依据新release原UI普通/确认停叶、query及成功对照、8输入8事件一次SENT、精确Tool ERROR与原Trace/Replay。P1已确定性修复回执覆盖与旧写认领新代次，相关故障/负控及原生通过；首次shadow创建原子性、Task3 checkpoint与历史ACK/500仍OPEN，不把附加P1计入94。R bceb4185、S8866746a1；详R32修复与SCT04原生验收报告。
+
+## 1027 R33 Task3复核最新
+
+SCT04保留R32签收，新Runtime622尚须影响回归；Task3六条跨JVM及原生结构化确认/取消有效。SCT06提前PASS撤回：CF02受控等待、CF05/06真实工厂/Task/checkpoint协同、CF07/08资金故障门与CF10原UI重启/原Replay不足；实际正式原行85/2/6/1。622等待后旧rawBatch加新shadowVersion及无settlement替换是新静态缺口，R33-W01..08先补确定性测试，不凭2ms相邻日志或一次连发关闭竞态。详Task3三批与SCT04影响复核、79§11.6和测试§14；历史ACK/500及首次创建原子性保持单列。
+
+## R36接续三轮审核补表（2026-10-28）
+
+| 标识 | 状态 | 修复/补证动作 |
+|---|---|---|
+| R36-01/02 CF07/08 | OPEN，生产未修证 | test query前HOLD及checkpoint pending不能代生产claim；原recover标签仍在，须真实许可恢复扫描/过lease |
+| R36-03 A04 | 撤回源码有效；验收PARTIAL | 原银行Bean经真实BPP开/关，保持原实例并验证intent_match原生命周期；不把构造前LEGACY当部署最终策略 |
+| R36-04 执行证据 | OPEN | BODY_ENTER在原invoke前，计数无op/attempt绑定且零值硬写；独立读总计数/原claim，真实body故障点，分清重入风险与双提交 |
+| R36-05 测试与制品 | OPEN | 145含4skip=141执行，Redis三例/HTTP一例未跑；旧app依赖不等于9c14，后续fresh前锁字节 |
+| R36-06 文档重号 | 本审核修正 | 测试原17/18/19保留，三轮历史改20/21/22，新门23，00/79/计划同步 |
+| SCT06/R34-B/C | FAIL/OPEN | T01..11依次补齐后才可重签；SCT04原R32 PASS维持，新候选单做影响回归 |
+
+11子门初始NOT_RUN，问题/修法先落盘于《R34接续三轮审核与补门-R36》。本审核未改生产/安装/运行制品或数据；不接受仅测试HOLD或全模块总数来关闭生产恢复。R35的18门与正式八未决案继续沿首表，不混账。
+
+## R36首批实施后的剩余表（1028）
+
+| 项 | 当前状态 | 下一动作 |
+|---|---|---|
+| A04/T01/T02 | 本层PASS | S d432a2632，原银行Bean经BPP及公开intent执行已补；候选原生影响仍T11 |
+| CF07/08测试HOLD与标签旁路 | 已移除并验证替代夹具 | 不再把counter/exit5或checkpoint pending当许可；P层真实许可/原函数/Redis与JVM重启证据有效 |
+| 未围栏本地路径 | 风险负控成立，未称安全 | 实测Core pending本身允许重入；量清实际原生资金body前的生产许可归属 |
+| T07/T08 | 银行body联合门NOT_RUN | 双owner/存储故障及确认/取消在歧义状态的原身份行为 |
+| T09/T11 | NOT_RUN | 完整原轨同pending根/叶/Task/capture、原UI/Tool/Trace/Replay |
+| T10 | 源码/私仓/A1 fresh部分已核 | Runtime9c14已install；运行六包未换，固定候选及角色锁仍待做 |
+
+详《R36装配与恢复夹具修复报告》。40模块clean、20项Ext定向clean、A1全量147均零失败零skip，层级分别保留；不写成跨模块一次全量。正式85/2/6/1不变，SCT04旧R32 PASS维持、SCT06未签，R35原独立十八门继续。
+
+
+R36独立复核后补记：端口抢占清理、优化模式校验及超时退出码均已RED→GREEN；清理只用owned进程句柄并核PID，证据脚本在-O下通过第二次扫描。最终A1 clean147/0/0/0、Python3例全绿，十个子JVM退出均保留。源码35ba7a3，详修复报告§5；不增加正式PASS或改变其余门。
+
+## R36 T09联合恢复与身份修复最新（1029）
+
+本节覆盖本文件更早T09 NOT_RUN/operation换号RED的本层状态，以《R36同pending联合恢复与capture身份修复报告》为准；正式94仍85/2/6/1，SCT06 FAIL，SCT04原R32 PASS不撤。
+
+| 项 | 当前状态 | 修复/下一动作 |
+|---|---|---|
+| T09 pending operation换号 | 本修复闭合 | R3ff852bc、W81f56b1：原确认轨将受信capture保存在Core私有checkpoint，真实typed pending与agent/session/server Task/tool全绑定校验；已决null-delete防旧Map粘连 |
+| T09 JR02/03 | HTTP联合PASS | 根/叶独立JVM及Redis停启，原Task同pending确认/取消；operation守恒、body1/0，签名投影和根WAITING事实完整 |
+| JR04 | 分层PARTIAL | 强制InMemory精确负控、错误绑定和parser/清理负控通过；删除原Task后的真实HTTP故障仍NOT_RUN |
+| 原生资金许可覆盖 | OPEN | 实测body前只有根member远端预约，叶无batch且根总结许可未出现；不能称完整资金执行许可 |
+| T10 | 模块fresh/字节核验已补，候选级未做 | Runtime adapter210含11skip，A1顺序clean150零skip，182项运行锁不变；六SUT/后端/gateway/UI角色锁另补 |
+| T11/SCT06 | 未签/FAIL | 固定不可变候选原UI/query/stream/精确Tool/Trace/Replay后逐案判 |
+
+一次独立复核三项已先RED后GREEN，作者返工不冒称二审；曾并发Runtime install与A1测试触发类截断，失败轮保留、最终改顺序clean后再HTTP两腿。共享服务未换、自有进程均按句柄回收。R35十八门不借本层结论清零；目录/拒办源/卡片/升级/F保持原分账。
+
+## JR04原根Task载荷丢失HTTP补证收官（1029）
+
+本节取代上一T09表的“删除原Task后HTTP故障NOT_RUN”这一项，仅针对原root SDK Task载荷丢失。设计c8a6752、测试5f6963d；《JR04根Task丢失HTTP负控报告》及精选summary为本子门现行证据。生产Runtime3ff852bc/Solution d432a2632未改，实际六SUT/共享服务未换。
+
+| 项 | 实际状态 | 边界/下一动作 |
+|---|---|---|
+| JR04-RT01 root载荷丢失 | 本机制PASS | DEL1/EXISTS0、同pending持久重启、两次原TaskId精确-32001；不重建Task、body0、WAITING/影子/叶pending保持 |
+| Core保留证据 | 已补 | 根/叶各2行已提交KV非空、前后摘要一致，不只验文件存在 |
+| 新脚本回归 | PASS | 优化模式oracle14/14；正常确认/取消及Task-loss三HTTP腿全绿；182项SHA不变 |
+| leaf Task或全Redis丢失 | 本批未覆盖 | 不借root载荷丢失测试扩大判定 |
+| T10/T11及原生资金许可 | OPEN | 固定候选角色锁/必要fresh和原UI/Tool/Trace/Replay仍独立，不从root预约推资金许可 |
+
+本批只有测试/文档改动，无生产缺陷或补丁；不把缺oracle实现的RED叫产品RED，不把上批clean叫本批新全量。正式85/2/6/1，SCT06 FAIL、SCT04原R32 PASS保持，R35十八门及其它正式未决项不变。
+
+## T10 fixed candidate与相关fresh最新（1029）
+
+本层现行以《R36T10固定候选与角色源锁报告》、79§11.17.2、测试§27.1为准。T10 SL01..06构建/候选范围完成，正式94仍85/2/6/1，SCT06 FAIL、SCT04原R32 PASS保持。
+
+| 项 | 当前状态 | 证据/下一动作 |
+|---|---|---|
+| 相关fresh | 本层PASS | Runtime adapter210含5skip、app900含4skip、Ext677含4skip、common35/A1 150/reactor40零skip，全实际exit0，最终XML归档核数；不加总全仓 |
+| 六角色固定候选 | 已生成并静态核验 | D盘releases/r36-t10-1029；四库六角色、A1四消费者且两null，源码/私仓/内嵌/target关键class一致，独立只读；verify-only通过但未加载 |
+| 夹具日志关闭缺陷 | 已修并fresh复证 | S604557807测试改动，立即移动日志8/1E RED→8/0，再全677通过，不改生产结算 |
+| 早期失败证据 | 有明确历史缺口 | 原Ext失败Maven日志/exit/统计在，原XML未先独立存，不能称补回；最终XML已独立归档 |
+| 辅助角色来源 | 已锁并明确层级 | R32 backend同hash与原源子树；6辅助独立副本；UI68/264输入、手机11dirty且未build，不代FE11 |
+| T11实际加载及资金许可 | OPEN | 本候选原UI/query/stream/精确Tool/Trace/Replay另验；原生资金许可不从静态候选推断 |
+
+一次T10独立收官复核0 Critical/Important/Minor；不代外部skip、全仓或正式签收。R35十八门、真实拒办/目录、可信卡片、双栈、升级和F保持分账。后续先读本候选源锁再加载，不再重猜本轮已核的内嵌字节。
+
+
+### R36-T11启动前补记（1029）
+
+T10候选未激活；当前占用18200..18205的是R33旧六包，不能计入新候选。已核R/S/Core clean且提交与T10一致，68/264 UI输入无漂移，原模型小请求200。T11按79§11.18/测试§28先做所有权守卫再退旧起新；后端/Collector/观测台当前关闭。正式85/2/6/1，SCT06 FAIL，资金许可仍OPEN；N01..05未验。
+
+
+T11首轮增量：新六包及支持进程13角色已载入核PID/创建时间/路径SHA；query确认停叶链平台三轮及精确Tool ERROR通过。原UI同sid恢复首跑失败原sid保留，原因是根发现transfer前请求到达，原脚本agent-card就绪门过早。已补根本进程注册表就绪判据及6/6测试；这是验收编排纠正，生产启动期可用性仍列明，不称业务恢复PASS。正式85/2/6/1与资金许可OPEN保持。
+
+
+T11本批收官口径：query/stream停叶链、Tool两失败ERROR/成功OK、真实原UI持久重启确认/取消和原Replay/Trace语义子门已过，证据见T11专项报告。首跑根依赖目录未就绪的FAIL保留，外层就绪门已纠正，启动期依赖可用性限制不抹掉。T11 PARTIAL；原生body独立计数/原operation前置取证/持久资金许可继续OPEN，Demo固定回执号不作执行次数证据。正式85/2/6/1、SCT06 FAIL和R35十八门保持。
+
+
+T11独立复核：3个脚本Important（Redis参数遮蔽/半JSON发布竞争/重投和归档异常退出整窗）进入同一RED→GREEN返工，不推翻已披露的临时前身原生结果。2个Minor延期：控制DONE缺实际exit字段；原stream错误后异常处理器再尝试JSON转换而报HttpMessageNotWritableException，网关ERROR已到但生产异常路径仍待独立故障修复。详79§11.18.3/测试§28.2。
+
+T11脚本返工收官：3 Important一次作者修复，13测试全绿，修正controller实际接管本轮私有目录、永久driver真实冷重启冒烟exit0/30键一致；旧key/Outbox/H2/Java候选保留。T11-M01控制DONE缺实际子进程exit、T11-M02既存SSE二次JSON转换日志均未修，按Minor单列。15条旧业务事件仍精确可对账；许可/body/原operation原生门仍OPEN，T11 PARTIAL与正式85/2/6/1不变。
+
+
+T11-M02进入修复：按79§11.19/测试§29冻结单终态合同，先MockMvc+advice真实asyncDispatch/断连负控，再嵌入Tomcat和app完整clean。没有新结果前保持OPEN；旧固定候选不动、正式85/2/6/1不变。
+
+
+T11-M02 CLOSED（仅MVC应用错误出口）：Runtime6e61039d，app fresh912含4skip、SUT40，r36-sse新候选实际原生两失败腿+UI余额成功反向、Tool/Replay/Trace通过，二次转换异常0，7事件全SENT/API IDs一致。源码/制品/PID/角色UI输入已后核，旧release与数据保留。WebFlux、prefixed-error脱敏、本新候选UI持久重启未代签。T11-M01仍OPEN，M02-R1完整descriptor字段断言为延期Minor；资金许可/body/原operation继续OPEN，正式85/2/6/1不变。
+
+
+T11-M01进入独立修复（1029）：DONE缺每个Popen实际exit，按79§11.20和测试§30补逐角色身份/exit/部分失败及重投缓存。AI洞察-token归一并行，主仓WIP不碰，业务窗口/共用后端/token验证DEFERRED_RESOURCE。实现和隔离测试未完成前保持OPEN；M02-R1及资金许可/body/原operation仍OPEN，正式85/2/6/1不变。
+
+
+T11-M01新增结果：源码逐角色真实exit/部分失败及客户端拒旧DONE已实现，隔离28/0/0/0 actual exit0；真实非零exit回执另核。一次复核1 Important已目标返工，脚本源码层已修，窗口实际激活DEFERRED_RESOURCE（并行任务结束未确认）。状态字段活进程null，只表示当时观察；不称服务就绪。资金许可/body/原operation和M02-R1仍OPEN，正式85/2/6/1不改。
+
+
+### 1029 M01运行激活与原生operation身份补证
+
+M01控制回执范围CLOSED：用户已确认AI洞察停止；当前原r36-sse私有窗口13角色活，新控制器真实回执exit1/null语义、same-ID重投和18键重启守恒均过，驱动实际exit0。旧Redis16380与历史keys/DB/Outbox保留，不再以并行资源延期。
+
+OP取消身份子门PASS：最终d在发取消前读真实Core global pending和叶SDK Task，原operation/toolCall/attempt与取消后AVAILABLE/DEMO投影精确一致，WAITING保留、3事件SENT；原b oracle分区错误FAIL保留并同sid续查。一次复核0C/2I/2M已目标返工，最终脚本32/0、reader11/0及完整native exit0。
+
+仍OPEN：银行真实body独立1/0计数、叶端生产持久执行许可及双owner/存储故障/两崩溃窗、确认腿/崩溃腿决策前身份、M02-R1全descriptor字段断言。原根预约/总结continuation不得代资金许可；正式85/2/6/1、SCT06 FAIL与T11 PARTIAL保持。详79§11.21及专项报告。
+
+
+PG-A进入施工：A1生产资金许可状态原语（79§11.22/测试§32）先补，原生guard及body计数仍OPEN。独立命名空间、不复用有TTL Task键、同Task新toolCall不能绕过、消费后不自动重授；确认/取消竞争与写成功ACK丢失分别测试。不把组件布尔成功或test marker签成银行资金保护，正式85/2/6/1保持。
+
+
+PG-A组件CLOSED（不扩为资金门）：A1 BankMoneyExecutionStore，单key无TTL及不可重授、独立JVM0/3、真实Redis hard restart/ACK丢失与三域隔离通过。首轮5资源ERROR保留并已修测试清理；最终完整A1 clean166/0/0/0、24 XML、actual exit0，复核0C/0I/1M小缺口已补，无二次独立批准。尚无生产调用者，不install/不换运行六包；PG-B原轨/实际body计数/原生许可与SCT06仍OPEN/FAIL，正式85/2/6/1保持。
+
+
+PG-B进入施工（组件接线仍OPEN）：默认关闭的当前部署policy，只从factory create/restore注入，真实原确认轨决定与原body前PG-A consume连接；异常走可信failureCandidate，不新增假业务操作/原文码。组件与真实Core/原生/两崩溃窗分账，验证完成前正式85/2/6/1不动。
+
+
+PG-B原轨接线返工（1029）：一次独立复核1 Important：无效pending/snapshot可使Handler返回null，旧legacy分支会绕过基于capture的guard；真实Redis已CONSUMED仍能进原body的RED已保存。改部署policy直接绑定原ObservedConfirmationRail，缺失/不符capture在delegate前拒绝，源实现与目标24项已绿，完整clean在专项报告归档。原180/0F/1E为自有Redis AOF LOADING就绪缺口，未隐藏。当前运行A1仍f2742ad9…，无install/package，原生资金门与SCT06继续OPEN/FAIL。下一项是真Handler/query/stream根失败面及同pending两崩溃窗，不能用组件候选归约测试代签。
+
+PG-B本层最终证据：完整clean182/0F/0E/0skip、25 XML、actual exit0，源码守恒；按专项报告关闭源码/组件子项，HTTP与实际候选/资金门仍OPEN。无install，不能把旧运行制品当修复版。
+
+PGB-HTTP启动：原guard组件已闭，但Core可能把rail异常化为工具结果再正常总结；尤其null capture没有failureCandidate，HTTP终态仍未证。按79 §11.24先目标用例，不据静态推测改生产。
+
+PGB-HTTP真实缺陷：private绑定损坏→Handler返回null→轨拒绝虽body0，但模型总结导致Task/Outbox COMPLETED。Runtime新增中性默认null的恢复拒绝视图/Agent前失败接口，A1仅money启用时提供不可持久化拒绝，原Core不动。产品目标已转绿；HTTP全矩阵仍待最终同源运行。复核发现的state/cleanup/响应码oracle三项同一返工批解决，失败原件保留；不据此签原生/崩溃窗/SCT06。
+
+PGB-HTTP stream真实丢码：Core错误块提前返回使当前可信BANK_MONEY_EXECUTION_UNCERTAIN降级通用码，body0/FAILED不能掩盖丢码。新增目标RED→出口消费可信candidate→17/0，正在重新完整fresh及九case，不按旧成功子集翻账。
+
+PGB-HTTP本层CLOSED：真实query/stream拒绝终态与精确code，完整9case同批exit0，Runtime和A1相关clean全无失败（skip分列）；详79 §11.24.4/专项报告。Core typed pending在CONSUMED拒绝后为false但carrier和永久CONSUMED保留，不能扩大为崩溃HOLD；两实际资金崩溃窗/intent-root跨叶/新候选/原UI/Tool/Trace/Replay继续OPEN/NOT_RUN，SCT06 FAIL和85/2/6/1不动。原生13 owner未变；私仓Runtime改了不等于运行jar改了。
+
+
+### PGB-CRASH 接续跟踪（1029）
+
+PGB-HTTP两产品修复已提交R be6f5188/W871e232，完整9HTTP同源通过。两实际崩溃窗仍OPEN，按79§11.25/测试§35先测：消费后body前、原DEMO body返回未ACK，跨JVM及Redis AOF硬重启同pending。不得沿用历史test marker HOLD/重放逻辑；测试文件只计数。正式85/2/6/1、SCT06 FAIL与原生候选资金门不变。
+
+
+PGB-CRASH准入子门CLOSED（transfer服务入口范围）：完整两实际halt窗通过，A1 clean183零skip、HTTP9与Python6+12+14全exit0；一复核1I的SDK错码按实际-32004返工，旧失败保留。本条无生产修改，13旧原生角色不动。限制：恢复拒绝后Core pending清除，原carrier与永久CONSUMED保留；不是外部银行exactly-once。剩余统一新候选/intent-root跨叶/原UI/精确Tool/Trace/Replay仍OPEN，SCT06 FAIL、正式85/2/6/1不变，详新专项报告。
+
+
+PG-C候选交付OPEN（1029）：已有PG-A/B/HTTP/两崩溃窗组件证据，按79§11.26统一fresh、六包角色源锁及新release，避免API/A1错配。当前旧release无资金guard，正式85/2/6/1不动；新候选运行启用/跨叶同码/原UI/Tool/Trace/Replay另门，transfer-only开启配置须单独核实。
+
+
+PG-C候选交付CLOSED（制品范围）：五阶段fresh全exit0，342 XML、五库及新SPI/关键class/角色源锁/六包真实只读复制、九支持物、原launcher verify-only通过，独立复核0C/0I/0M。新release r36-money-candidate-1029固定；旧13角色原窗口未动。专用私仓已install新A1，不能再沿“未install”历史状态读当前；运行money guard仍默认关。下一transfer-only受信启用、跨叶同码、原UI/独立body/Tool/Replay OPEN，正式85/2/6/1与SCT06 FAIL不变。
+
+
+PG-D1启用门OPEN：以79§11.27/测试§37先做controller受信profile+transfer-only显式参数和Redis AOF always。固定PG-C六包保持不动；D1须新原pending实际PREPARED证明policy接线，不凭flag或端口签。旧角色用真实控制回执停启，旧key/DB/Redis目录保留，新Redis不迁旧待办。完整D2验收及SCT06/正式85/2/6/1保持OPEN。
+
+
+## 1030 R37当前完整遗留与实施断点
+
+以[R37审核方案](../reviews/observability/Jiuwen-Java高码-1030十八轮实施复核与后续修复方案-R37.md)§5完整队列及§6测试为准。下一步先补oracle/C/M02的生产有效负控、A设计与副本dry-run；不直接开原worker重投。BODY健康/身份、MF真实资金store、RESP时间线、query/stream与Tool/Trace/Replay各自补门；SP受限B等待裁决但不阻独立队列。稳定生产修改合并后一次必要fresh、新候选、角色锁和原生影响，旧候选不覆。
+
+| 队列 | 当前状态 | 下一准出 |
+|---|---|---|
+| EVT10 / R35-E | NOT_RUN；撤4be6325转签 | 源execution/attempt/阶段与instrumenter身份、完整分页、串行重复负控、逐集合差分五轮 |
+| BODY / MF / D2-SCT06 | PARTIAL / FAIL | 健康前后计数、异常全身份；真实资金许可故障；确认/取消恢复及query/stream逐腿，不以11例错层映射代签 |
+| SP一致性 | OPEN，受限B建议待裁决 | 完整同绑定PREPARED显式续接；CONSUMED/未知拒绝；失败旧事实保留 |
+| RESP / M02 | OPEN / PARTIAL | 同turn分层时间线；descriptor真实两腿类型矩阵及统一测试入口 |
+| R35-C01..04 | C01/C02/C03已补；C04候选影响未跑 | 继续双键TTL/索引/重启、旧class兼容与新候选影响，不扩签 |
+| R35-A01..04 | 清单子门完成，设计返工，原两500 OPEN | backup副本+事务摘要条件+原worker精确ACK+14行逐条重启读回 |
+| EVT12 / R35-M | NOT_RUN，生产导出管道待建 | 真实provider/reader/exporter/rail/OTLP/Fact/Query/UI，先批准口径，不全局等目录 |
+| SCT03 / G-M01 | NOT_RUN，编号提案冲突待返工 | 重提未占编号及口径再裁决 |
+| SCT05 | FAIL，真实拒办来源待方案裁决 | 不以传输失败/新造规则代签 |
+| SCT14 / FE11 / CAR11 | NOT_RUN | 可信卡片漏斗/同数据双栈/整目录升级回退各自验收 |
+| F / 回退配方 | F未跑；一次RB证据保留 | 隔离可复跑启停回退、源-产物-PID-DB-UI及独立整包审核 |
+
+本轮不消费pending、不启停、不安装、不重投；原pgd1030prepare1在历史CF腿已经取消，不能再当PREPARED交接。其余现场状态下轮只读重核，不按旧PID直接操作。正式85/2/6/1，SCT07 SKIP，F不入94。
+
+
+### 1030 R37首批接续断点（M02与oracle工具层）
+
+已落地：完整descriptor/原Task终态、统一测试入口、oracle v2精确身份/时间/源比较。最终HTTP14/exit0，Python81及gateway合同通过；仅机制层，未做Java全量/新候选原生。报告见docs/tests/observability/Jiuwen-Java高码-R37首批-M02与oracle修复报告-1030.md。
+
+新P1 **R37-MODEL-01 OPEN**：银行DeepAgent模型BaseError的query/stream均假COMPLETED；严格诊断各exit1已保留。下一步定位可信Throwable/最终失败出口再最小修，不按raw Map或文案造失败。M02整体PARTIAL；oracle原生源/五轮未补，EVT10 NOT_RUN。C生产路径/兼容、A事务副本worker、BODY健康/MF资金门/RESP时间线、Meter、局部目录/拒办/卡片/双栈/升级/F等R37完整清单继续，不重复改账。SP受限B仍是建议，等待明确语义裁决。正式85/2/6/1，SCT06 FAIL。
+
+
+### 1030 R37-MODEL-01收官与下一实施断点
+
+本项已完成A1源码修复及自有机制验证：clean199零skip、HTTP模型13+原回归14、Python53及完整同源/实际exit；一次复核3 Important逐项RED→GREEN，同次作者pass，无二审。设计79§11.30.3/4、测试§39.3/4及专项报告已同步。状态FIXED_SOURCE / VERIFIED_OWNED / NATIVE_NOT_RUN，禁止把旧候选称已受保护。
+
+下一独立条目先R37-T08/C：真实coordinator读屏障保证一胜一FENCED、独立Redis客户端/winner/TTL/index、旧class能力兼容，再按C04纳入候选影响回归。A02/A03先事务backup副本dry-run、真实worker/ACK；BODY健康/异常身份、MF真资金故障、RESP同turn分层时间线、EVT10独立SDK源/五轮、Meter、目录/拒办/卡片/双栈/升级/F保持完整挂账。SP受限B仍待明确语义裁决，不能由通用继续推定批准。稳定生产改动统一必要fresh/new release及角色锁再原生验收，原release不覆盖。正式85/2/6/1不动。
+
+
+### 1030 R37-C01完成与下一断点（历史，C02以新增节为准）
+
+本次已补真实生产首建C01：原完整类3、当前两顺序0/0；当前源码四class与JAR同字节，完整CP/参数/fresh输出守恒，Python13及A1 clean199零skip。只新增测试与工具；Runtime909e3620/Solution9da0cbf5b/Coreac367478保持clean，未install/切候选或改运行源钉。设计79§11.30.5/6、测试§39.5/6、专项报告及00同批更新。
+
+下一独立C02：补不同payload的双独立pool、winner完整原文、双键TTL上限/差值、context过滤与Redis重启后的完整索引；本次已有首建证据可引用，不重做算法演示。C03旧二进制/真实Lua提交前后与ACK丢失仍PARTIAL；C04随统一新候选影响。R37其余A/BODY/MF/RESP/EVT10源/Meter/局部目录与拒办/卡片/双栈/升级/F完整挂账继续，SP受限B仍待明确语义裁决。正式85/2/6/1不动。
+
+
+### 1030 R37-C02完成与下一断点（历史，C03见新增节）
+
+C02完整持久化门CLOSED：不同冻结payload双pool单胜、查询前raw/index/ready、完整get/list/过滤、TTL上下限/双键差/重启绝对衰减、旧CAS/delete拒绝、删除后第二次RDB重启不复活。真实Store源/JAR同字节，主driver0/三JVM0/八子进程退出，最终clean199零skip、Python17和复用C01工具13；一次复核2I已RED后作者单pass修。详79§11.30.8、测试§39.8及专项报告。此前下一C02段为历史。
+
+下一独立C03：先冻结旧完整binary实现兼容、wrapper能力不支持、实际Lua提交前后/ACK丢失及索引先写窗口的目标矩阵，受控失败不得变无条件save；Runtime固定检出/私仓仍只读，补测落现W。C04统一新fresh候选后另验；不凭C02测试绿切换运行源钉。R37 A/BODY/MF/RESP/EVT10独立SDK源/Meter/目录/真实拒办/卡片/双栈/升级/F完整挂账继续，原两500另OPEN，SP受限B仍待明确语义裁决。正式85/2/6/1不变。
+
+
+### 1030 R37-C03完成与下一断点
+
+C03兼容/真实故障私有门CLOSED，Runtime独立分支e65a1a1a（D:/GitHub/closures/r37-c03-runtime-1030）修default受控不支持，完整旧binary三路径AME→受控拒绝；无非原子fallback。四真实网络故障+healthy、最终七案主0/18退出；Runtime app完整clean922零失败4虚拟线程skip，A1 clean199零skip；一次复核2I均RED后作者单pass修。79§11.30.10、测试§39.10、报告/summary及Runtime补丁同批。未install/换运行候选，固定Runtime909及私仓不变。
+
+下一C04按统一new fresh候选/角色源锁实施，须同时纳入已有A1模型修复及本Runtime源码修复，不能只拷接口class或覆盖旧release。先核四树依赖与现窗归属/回退，再构建和原生query/stream/Tool/Trace/Replay分门验证；C04未过不称已原生修复。R37 A事务副本和原worker/ACK（原两500仍独挂）、BODY健康全身份、MF真资金、RESP同turn、EVT10独立SDK源/Meter/目录/真实拒办/卡片/双栈/升级/F保持完整队列；SP受限B仍待明确语义裁决，不从通用继续推定。正式85/2/6/1不变。
+
+
+### 1030 SP显式选择受限B与下一断点
+
+用户明确选择受限B，旧SP待裁决为历史；按79§11.30.12/测试§39.12先证失败输入精确Tool ERROR与Core等待点保留、可信只读许可port，再RED修复，不改资金consume围栏。C04工具已修4I，未开始Maven；将稳定SP与此前模型/接口修复统一新候选，减少重复六包批次。C04仍PARTIAL/原生NOT_RUN，正式85/2/6/1保持，R37其余完整遗留不丢。
+
+
+### 1030 SP-B0只读组件收官
+
+**1030 SP-B0只读许可组件已完成：API/行为目标RED后修，A1 clean207零失败零skip、真实Redis读前后守恒，一次复核0C/0I/0M。未装Root/未install/未换候选，SP整体OPEN；下一证原Core等待点保留与失败轮精确Tool ERROR。受限B已获用户批准，不再重复裁决。正式85/2/6/1不变。详79§11.30.13、测试§39.13及《R37SP资金许可只读入口验证报告》。**
+
+
+### 1030 SP-B1公共机制证据与未闭边界
+
+**1030 SP-B1公共机制已证：query/stream三方式六矩阵通过，原样失败清pending；early再中断缺Tool不可选；observed顺序保原call/args且原生Tool ERROR，下一正确结果才完成。最终A1 clean213零失败零skip。仅测试SPI可行性，不是生产SP修复；Root可信完整绑定、typed恢复决策和CAS重臂仍OPEN，C04未构建，正式85/2/6/1不变。详79§11.30.14/测试§39.14及专项报告。**
+
+
+### 1030 SP-B2完整原叶绑定来源
+
+**1030 SP-B2原叶身份只读来源已验证：原Task/call/op/attempt及参数digest来自持久Core原pending，实际RedisCheckpointer→独立只读view完整可读且raw/键/TTL不改。目标29、最终A1 clean222均零失败零skip，一次复核无阻断。未装Root/未install/未换候选；下一B3 typed恢复意图与FAILED后CAS重臂，SP整体/C04仍OPEN，正式85/2/6/1不变。详79§11.30.15/测试§39.15及专项报告。**
+
+下一断点SP-B3：79§11.30.16/测试§39.16已冻结生产组合16门，全部待RED/施工；现B0/B2只读组件及B1机制不代Root重臂。Runtime/Ext独立分支和D盘私仓施工，稳定后统一C04候选；不重复询问受限B裁决，其它R37完整遗留仍保留。
+
+
+### 1031 SP入口竞态独立修复
+
+**1031 SP-INGRESS-01私有源码/JAR已修：Runtime b398c799同请求外部准入能力识别本次WORKING，完整clean/install Spec89/Common84/App931零失败（skip0/2/4）；A1 clean222实含1skip（纵向开关误名，完整门无效待正确重跑）。真实query/stream均越过误拒到FAILED/REMOTE_UNAVAILABLE，但完整SP仍ROOT_WAIT_LOST、actual3，未签。共享私仓5202文件SHA不变，未切候选；正式85/2/6/1不动。下一B3保原等待/FAILED receipt后CAS重臂。详79§11.30.17、测试§39.17及专项报告。**
+
+
+### 1031 SP生产保留轨组件与下一断点
+
+**1031 SP-B3机械保留组件已证：R20e0d7dc/S174b3c594 typed指令+请求marker隔离+原生Tool后再中断，生产query/stream正负矩阵16通过；一次复核2I已六测2失败→全绿。最终私仓Runtime90/84/931（skip0/2/4）、Ext683含4外部门skip、A1正确纵向开关232零skip，全部零失败且A1依赖守恒。Root策略/FAILED后CAS重臂仍未接线、SP整体OPEN，正式85/2/6/1不变。旧“222零skip”作废实含1skip，详专项报告与79§11.30.18/19。**
+下一仍B3完整Root权威策略/原origin与当前输入双身份/FAILED本地receipt后CAS重臂；受限B已批准不再问A/B。其它R37完整遗留（C04/A/资金故障/RESP/EVT10源集合/Meter/目录及其余正式案/F）均继续有效，不缩为只剩SP。
+
+
+### 1031 SP手机实际/query合同目标
+
+**1031 SP原/query入口已补真实RED：无Root SDK Task（父标识sid），sync/stream停叶确认均正确单FAILED/REMOTE_UNAVAILABLE，但原Root Core等待和shadow仍丢，两个ROOT_WAIT_LOST、整批actual3/sourceStable、真实叶重启仍pending且body健康0。驱动支持--entry legacy/all，Python13通过；只读夹具变更无生产改动，未签。下一继续Root受信origin/FAILED receipt后CAS重臂，正式85/2/6/1保持。详79§11.30.20/测试§39.20和专项RED报告。**
+
+
+### 1031 SP O05原shadow冻结收官
+
+1031 SP原shadow签名绑定冻结已证（Runtime 809059e2）：真实签名waiting重验、首Anchor和完整Origin持久化，SDK数值读回误围栏已RED修复。最终Runtime95/84/954（skip0/2/4）、A1 clean258零skip均零失败；四真实入口均冻结Origin、FAILED/REMOTE_UNAVAILABLE正确，完整恢复仍ROOT_WAIT_LOST/actual3。共享私仓5202文件SHA未变，未切候选，正式85/2/6/1不动。下一O06原等待种子、typed hold及FAILED receipt后单CAS重臂；详79§11.30.23-1/2、测试39.23及原shadow冻结报告。
+
+完整遗留仍包含：O06种子/失败保等待/receipt-CAS/SDK新输入与legacy桥接/三崩溃窗/UNCERTAIN和双owner；C04统一fresh候选及原UI/Tool/Trace/Replay；A受控备份与worker重排14条、原两500独立OPEN；BODY健康/完整身份/THREW/清理；MF真实资金故障；RESP分层同turn时间线；EVT10 SDK源集合对账；EVT12 Meter；G-M01新目录和SCT05真实拒办源提案待具体审批；SCT14、FE11、CAR11与F。不得把完成O05改写成只剩一项。
+
+
+### 1031 SP种子与叶SDK Task门收官
+
+1031 SP原等待种子和叶SDK实时只读门已证：Runtime fe3511fe派发前保存有界、非递归、不可串改的原签名/capture快照，实时检查未知零派发；原浮点归一漏洞已RED修复。Bank policy补固定域原SDK Task检查，缺失/工作中/终态均UNCERTAIN且money零读，旧三参数构造fail-closed。最终Runtime95/84/962（skip0/2/4）、A1 clean262零skip均零失败；四真实入口正确FAILED/REMOTE_UNAVAILABLE且Origin冻结，但ROOT_WAIT_LOST/actual3仍在。共享私仓5202文件SHA相同，未切候选，正式85/2/6/1不变。下一typed hold、FAILED receipt后单CAS重臂和新输入桥接。
+
+全量后续队列不减项：Root typed hold及UNCERTAIN保现场、FAILED receipt-CAS、三崩溃窗/双owner/旧callback、SDK新输入桥接与legacy；C04统一fresh候选、原UI/Tool/Trace/Replay；A备份/requeue/原worker及原两500独立OPEN；BODY健康与身份/THREW/清理；MF真实资金故障；RESP同turn分层时间线；EVT10 SDK源集合差分、EVT12 Meter；G-M01新目录与SCT05拒办源具体提案/审批；SCT14、FE11、CAR11、F。
+
+
+### 1031 SP派发前拒绝结算收官
+
+1031 SP派发前拒绝结算已修（Runtime 1fa10d5c）：真实HTTP删除原叶Task的RED仅剩旧WAITING一条，修为unclaimed shadow须匹配本轮producer/session/turn；拒绝typed REMOTE_RECOVERY_UNCERTAIN且不可自动重试。目标57、完整Runtime95/84/963（skip0/2/4）、A1 clean262零skip均零失败。拒绝四入口actual0，原shadow/Root/叶等待及许可不变、body0、本轮恰一FAILED；停叶运输四入口仍ROOT_WAIT_LOST/actual3，未混签。共享私仓5202文件SHA不变，正式85/2/6/1不动，未切候选。下一Root typed hold/FAILED receipt-CAS/新输入桥接。
+
+后续完整清单继续：Root非金融原等待保留/UNCERTAIN现场，FAILED耐久receipt单CAS重臂、三崩溃窗/双owner/旧callback、SDK新输入与legacy；C04统一fresh/角色/原UI/Tool/Trace/Replay；A备份及原worker重排/原两500；BODY健康/身份/THREW/清理；MF资金存储和崩溃真实门；RESP同turn分层对账；EVT10 SDK源集合/EVT12 Meter；G-M01新目录、SCT05真实拒办源具体提案及审批；SCT14、FE11、CAR11、F。
+
+
+### 1031 SP当前Root暂停/FAILED重臂施工进展
+
+依79§11.30.26/测试39.26，原Root非金融只读观察与执行id绑定已目标GREEN；协调器接线本轮同时修复真实HTTP descriptor retryable回归及Mapper观察污染当前capture/context。最终统一clean与四入口持久hold/receipt/audit/origin oracle尚在执行，不能提前写SP PASS。SDK新输入与legacy桥接、三崩溃窗/双owner/迟到callback、新候选C04保持后续门；正式94不改。原全量遗留清单继续全部有效，不因本条更新删减。
+
+
+### 1031 原Root失败保等待主腿终验回写
+
+1031 SP失败保原Root主腿已证：Runtime db4da3c1 / Solution ec32d2308。最终clean Runtime96/84/970（skip0/2/4）、Ext685（4外部门skip）、A1265零skip，全部零失败且源/依赖守恒。运输四HTTP及删叶Task拒绝四HTTP均actual0/sourceStable，保同Root call/args、当前单FAILED、原签名/Origin、同execution持久hold与FAILED receipt审计一致；旧FAILED Task四协议负控精确拒绝。此前ROOT_WAIT_LOST在本四路径消除，但新输入桥接、三崩溃窗/双owner/旧callback及C04仍OPEN，正式85/2/6/1不变，未切原生候选。详79§11.30.26、测试39.26及原Root失败保等待报告。
+
+下一断点保持完整：默认关闭/请求槽清理隔离目标 → SDK新输入与legacy桥接 → 三崩溃窗/双owner/迟到callback → C04统一fresh/角色/原UI/精确Tool/Trace/Replay。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F均继续独立挂账。
+
+
+1031默认关闭/请求寿命源加固：Runtime 9e2ba7b6，关闭门1F及清理2F复现后最小修，fresh目标族91/0/0/0、actual0/sourceStable。没有Host policy或当前executionId则不新增TaskStore读取；不论original-wait profile是否启用，finally均清hold，原Scope策略不变。未install/未重跑全量或原生，八HTTP证据继续只绑定db4da3c1，不拼成新HEAD完整绿。后续统一候选时须纳入本提交。
+
+
+1031新输入只读Root定位组件已证：Runtime d7347271新增可选RootRecoveryShadowReader；固定Root域SCAN/实际GET，strict坏数据/错位/上限/故障拒绝，wrapper只转发且不flush，普通委托明确不支持。首轮8目标及最终存储/Origin族fresh49/0/0/0均actual0/sourceStable；真实Redis键/raw/TTL不变、索引未修、4次实际退出已记。未install/未接bridge/未换候选，不能借db4八HTTP扩签；正式85/2/6/1不变。
+
+
+1031新SDK输入准入能力源组件已证：Runtime 9643d926；新ExternalNewTaskInputAdmission仅外部SDK新Task受理后签发，绑定当前DTO/Task/sid，槽清空或DTO变异即失效，不扩旧WAITING能力。先issuer1F、真实executor2F及metadata-null1E，再最小修；最终fresh模块计数 service\agent-service-app:75, service\agent-service-spec:12，全部零失败零错误零skip、actual0/sourceStable。未install/未桥接原Root/未运行新HTTP；db4八HTTP不扩大到本新HEAD，正式85/2/6/1保持。
+
+
+### 1031 新输入原等待桥接施工断点
+
+79§11.30.28 / 测试39.28：先修原生RED“新SDK Task完成但业务投影缺失，原叶仍等待”。Root新Task身份保持，原parent仅私有映射；原capture预取、begin后资格重验、派发仅恢复原member、finally清理。当前仍OPEN；读等待组件10/10通过且源码/依赖稳定，协调器主测试仍在定位。完成后须统一Runtime/Ext/A1 fresh与四入口HTTP，不借旧制品证据。其余崩溃/双owner/晚回调/C04及A/BODY/MF/RESP/EVT/Meter/目录/卡片/双栈/升级/F队列不删减；正式85/2/6/1不变。
+
+
+### 1031 新输入续接/结算寿命门收官（原生SP未签）
+
+以新输入续接与结算寿命验证报告、79§11.30.28和测试39.28最终补记为准。R9dd5d0ce+6bbd5130 / S ec32d2308；完整Runtime Spec97/Common84/App989（skip0/2/4）、Ext685（skip4）、A1266（零skip），全部零失败，源码及A1依赖守恒。Python判据27通过。字节级确认4/取消4/缺失叶Task拒绝4均actual0/sourceStable/清理空；WAITING→FAILED→后续结算原event_json UTF8 SHA不变。确认body1、原许可CONSUMED；取消观察器健康后body0、原许可CANCELLED/无receipt；原资金身份守恒，SDK旧Task仍FAILED、当前新Task独立完成，legacy仍无Root SDK Task，原shadow结清。
+
+本批同时修复SDK query延迟committed丢原actor、结算回调越界resume、派发末端UNKNOWN、独立复审队列撤销降级；源码绑定与关键RED逐一存证。夹具分轨模型计数、legacy虚构COMPLETE帧、字符串JSON CAS比较及SQLite连接未关闭均明确归为夹具问题，不冒充生产RED。共享仓5202件SHA一致，未切原生候选。
+
+下一顺序不缩减：三个崩溃窗→双owner/旧callback及UNKNOWN待裁决→C04统一fresh/角色/原UI/精确Tool/Trace/Replay。SP/SCT06仍OPEN/FAIL，正式94仍85/2/6/1。A/BODY/MF/RESP/EVT10源集合/EVT12/G-M01/SCT05/SCT14/FE11/CAR11/F按总表独立继续。
+
+### 1031 R37 SP三崩溃窗完成记录
+
+Root真实append前、append后receipt写回前、REARMED CAS后legacy响应前分别halt91/92/93；同data/Redis恢复后原Core/叶等待及PREPARED保持，补原FAILED不重复，未新确认前健康body0；新明确确认后原op/call/attempt、body1/CONSUMED、原WAITING/FAILED字节不变。A1完整fresh271零skip、边界5/判据4、三窗actual0/sourceStable/清理零异常，详79§11.30.29-1及专项报告。三窗门关闭，SP双owner/旧callback/UNKNOWN与C04仍OPEN；正式94仍85/2/6/1，SCT05/06保持FAIL。其它全量遗留沿现行队列继续，不因本门减少。
+
+### 1031 SP恢复同代次竞争补证
+
+Runtime64a7a209纯测试：两个协调器在同expected的真实CAS前屏障竞争，恰一次RPC；合法旧签名回调与旧FAILED结算不能覆盖当前代次。自有双Root JVM共用原Core/Redis/Outbox的HTTP联合腿亦actual0：CAS一胜一败、新输入一完成一失败、原Task保持FAILED、原事实字节不改、原资金body1/CONSUMED。完整Runtime97/84/991及A1271零失败，skip如实分列；证据见专项报告。UNKNOWN真实资金/网络旧回调/原生C04继续OPEN，正式85/2/6/1不变。
+
+### 1031 SP资金拒绝、A封存及目录裁决
+
+SP CONSUMED/缺失/畸形各四入口共12HTTP通过：新输入FAILED，原两事实/Root及叶等待不变，健康body0且不重授许可；不代全库不可达/nativeC04。A备份schema缺口两RED→6绿，历史只读seal64 Outbox/33 sequence且14 DEAD全UNSUPPORTED_SCHEMA；未requeue/发事件，原两500不替代。G-M01用户明确批准工具终态执行总数及发布前核空缺分配新ID，tool_name受治理、时长另审，详79附件；旧018/019方案继续作废。正式85/2/6/1未动，下一C04/资金故障与指标计数实施并按完整遗留队列推进。
+
+### 1031 G-M01获批计数定义完成
+
+用户批准已落79附件；AGT020经空缺核验分配，源码目录97项v2026-10-31.1，旧96完整语义不变；新项WAITING_SOURCE，未发布运行ACTIVE或激活owner。Python3/Root13/Backend67目标fresh绿，源/工作簿SHA及生成byteExact；独立复核交付忽略已修，截图无artifact不作证据。下一tool_name/全scope去重/真实Meter与平台真值；时长继续未批。SP等完整遗留仍按总表，正式94未变。
+
+### 1031 M1计数源组件完成（非生产指标签收）
+
+按已批AGT020完成真实source两态、治理tool_name、全provider计数与原实例rail；独立复核纠正callback假body，公开LocalFunction原callable终态装饰、弱relay/自行消费修复清理；production计数source禁用未经证明的LLM histogram。最终target20/full A1283零失败零skip，actual0/源码与私仓守恒，未install/未换原生。下一79§11.30.36/测试39.36 SDK出口M2→S原工具装饰/资源绑定→平台Fact/query/UI→统一候选。真正Model/RUN005源另门。AGT020 WAITING_SOURCE，85/2/6/1不改；SP/C04、A/BODY/MF/RESP/EVT10/SCT05/卡片/双栈/升级/F完整清单均沿用。
+
+### 1031 M2独占SDK/OTLP组件完成
+
+owned SDK/reader/HTTP OTLP及两态健康、单调序号/新鲜度、默认off/配置缺源/Spring关闭已实现；target24/full A1287零失败零skip、actual0/src/私仓守恒，独立复核0C/0I。实际HTTP protobuf与400拒收证据，不把forceFlush当出口ACK。未install或换原生；S原工具装饰→平台Fact/query/UI→C04统一fresh候选仍后置，真正RUN005模型源另门，时长未批；AGT020 WAITING_SOURCE/94=85/2/6/1。其它全量遗留不删减。
+
+### 1031 M3 Transfer原工厂首腿完成
+
+S bc0e9aa2d对原transfer/ask_user双工具按双开关装饰，真实factory+Core off/on两独立JVM，等待取消0/确认1、ask等待0回复1；common35/Intent5/Transfer1合41 clean全绿，源码/私仓守恒，独立复核0C/0I。只受控install A1到独占私仓（仅business-result4件），运行窗/共享仓未动。下一其它角色与动态Intent工具源、实际Model源、平台Fact/query/UI/C04；AGT020 WAITING_SOURCE及85/2/6/1保持，完整其它遗留不删减。
+
+### 1031 并行补门整合及下一完整队列
+
+已交付独立条目：S05d529db2其余原local工具M3（12JVM0、bank41 clean0skip）；S e1207f953严格typed维护（复核1F/2F后目标79/Ext756含4外门skip），旧API/CLI/PS全面停用；Dify旧ID误引4F→149绿/LC30绿。三项父复核0C/0I，源/私仓守恒，无install或原生换包。不能说14DEAD已交付、全部role动态source已齐或其它框架授权已批。
+
+后续全量不缩：M4平台source/原值正在末轮；RAW-L1其它SUM/Gauge坏数仍OPEN；动态intent/计划/A2A工具计数、真实Model/RUN005源；collector/backend Fact/MetricQueryPort/原UI、C04统一fresh/角色锁/候选/Tool/Trace/Replay；SP网络晚回调/整库资金不可达；A backup副本+create-only审计wrapper/原worker与有效ACK/14条/双worker崩溃，原两500另挂；BODY健康/全身份/RETURN/THREW/清理；MF实际资金故障；RESP同turn分层；EVT10 SDK源集合；SCT05既有拒办源或独立规则提案/批准；SCT14可信卡片/FE11双栈/CAR11升级回退/F独立整包。时长仍未批，正式94仍85/2/6/1。
+
+1031 M4候选入口组件收官：三组真实RED（缺映射/owner 6项3F、原值/维度16项10F、时间23项6F）后，默认fresh广组177/0F/0E/0skip、actual0/sourceStable，独立复核0C/0I。真实parser/SQL/query候选累计/去重、显式0、等时、坏点旁支及协议/目录回归通过；不是backend Full、不是真实SDK到运行平台联合。详《R37原生工具计数平台候选入口验证报告-1031》，早前166只历史。目录WAITING_SOURCE、正式85/2/6/1不改；RAW-L1其它SUM/Gauge原值及协议拒绝计数、动态工具/真正Model、collector/原UI/C04以及总表完整遗留继续OPEN。
+
+### 1031 RAW-L1 数字及协议组件收官
+
+以79§11.30.42最终补记及《R37数字逐点拒绝与OTLP回执验证报告-1031》为准：原49项36F、协议7项3F后，partial指纹1F/字段次序1F、独立复核负零/极端指数24项4F4E均已返工存证。最终默认fresh广组308/0F/0E/0skip、actual0/sourceStable，复核0C/0I；真实SQL/两JSON controller/protobufACK、心跳/duplicate/SQL500验证通过。整树BigDecimal初案作废，现私有词法RawNumber不改Global mapper，旧有效batch六组实际compiledDTO指纹一致，partial加确定性位置mask。signed64存Double不精确单列拒绝，不称全范围无损；隔离落盘仍旧数值投影。RAW-L1本组件CLOSED，原生/C04和目录ACTIVE未签，正式85/2/6/1保持，其余完整总表沿用。
+
+1031 RAW-Z1追补收官：53项3F真实SQL后最小保留原零符号，兩JSON别名两字段三编码Fact/legacy矩阵补齐；最终默认fresh广组331/0F/0E/0skip、actual0/sourceStable，复核0C/0I。详《R37零符号事实身份追补报告-1031》及79§11.30.44/测试39.44；旧308绑定旧源仅历史，本组件CLOSED。目录WAITING_SOURCE与正式85/2/6/1未动，其余总表完整队列不删。A02-W1仍在独立CLI/wrapper/隐式classpath补门及真实Java全链验收，不是14条投递完成。
+
+### 1031 A02-W1可操作副本组件收官
+
+新S67656ad3f与W严格wrapper/真实driver完成，详《R37受控副本重排入口验证报告-1031》。最终complete-source scoped clean827/0F/0E/4外门skip，375受控源码/5202私仓守恒；完整180 class与普通Jar CRC/逐条SHA、fresh输出一致。W42+backup6+退休1三进程0，真实19case（正向Java1300 exit0，冲突Java19580 exit2/已提交PENDING且无final receipt）全符合，parent独立全库差分；复核0C/0I。Manifest/Index/目标MR/继承JVM选项均先RED修复，旧161/364完整性表述及815/8skip旧门不采作最终，失败原件保留。状态仅COPY_REQUEUED、workerAck=NOT_RUN，原14/原两500未动，正式85/2/6/1不变。下一原worker→真实backend→有效ACK→SENT/幂等/409/双worker崩溃；其余完整总表继续OPEN/NOT_RUN。
+
+### 1031 A02-W2投递claim组件收官 / W3-1继续施工
+
+详《R37Outbox租约代次围栏验证报告-1031》、79§11.30.45/测试39.45：原46项37F后修四条件收尾CAS；复核实际提交元组缺核回，真实60项13F后补AFTER后COMMIT前SELECT及类型/冻结字段核回。最终目标60/0/0/0、同源scoped Ext887/0/0/4，actual0/sourceStable，376受控输入及5202私仓SHA不变，fresh180输出新普通Jar读回。初轮873仅旧源；没有install/六包/原生窗口操作，正式85/2/6/1不改。
+
+下一独立门W3-1按79§11.30.46/tests39.46：全新owned平台H2/随机HTTP、S真实factory/后台worker及新9件受控制品链，首投/重复/1.0/409/422五腿。先隔离并证无调度/原Redis触达，逐身份SQL与实际进程退出；W3-2 ACK扰动/两崩溃/双worker及14条另门，原两500缺身份继续OPEN。不再把claim尝试数或pending0当投递完成。
+
+完整余项继续有效：SP真实网络晚回调/资金存储故障和新输入桥接、C04统一fresh/角色锁/候选/原UI/精确Tool/Trace/Replay；动态工具/真实Model/RUN005/collector/Fact/query/UI/目录ACTIVE；BODY健康/身份/RETURN/THREW/清理、MF资金故障、RESP同turn分层、EVT10 SDK源集合、SCT05真实拒办来源或独立规则审批、SCT14/FE11/CAR11/F。旧局部收官段不缩此队列。
+
+### 1031 A02-W3-1真实worker/平台有限五腿收官
+
+详《R37原worker真实平台联合验证报告-1031》、79§11.30.46/测试39.46。真实S原factory+后台worker→W完整安全/HTTP/JPA/owned H2，202/200 DUP/202 legacy/409/422各精确核回；源三SENT两DEAD，平台2inbox/fact/session/turn及1quarantine，无假造正控。初稿五腿绿后复核中断漏child，真实1F→最小工具修→最终默认fresh57/0/0/0、actual0，694源完整守恒、S9artifact守恒、readonly review0C/0I；24正向子进程自然0，负控child真实强制1单列，test fallback未代回收。父独立SQLite/H2与端口关闭已证。
+
+本组件CLOSED；没有install/原生切换/14条写入，正式85/2/6/1不动。下一W3-2真实ACK扰动/两崩溃/双worker后，再14条副本逐条重排投递，原两500缺身份OPEN。SP/C04/动态工具/真实Model及指标联合/ACTIVE、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F完整遗留继续保留，AGT-020仍WAITING_SOURCE。
+
+### 1031 A02-W3-2A 坏ACK后真实重复恢复收官
+
+详《R37平台已提交坏ACK恢复验证报告-1031》、79§11.30.47/测试39.47。真实平台已提交202后线上错eventId/错code/坏JSON三负控，源持久PENDING1/INVALID_INGEST_ACK；正常退出重启原worker以公开Clock过实际due、真DUP200后SENT2，平台53 BASE TABLE完整列/行hash不变。父独立最终SQLite/H2/端口关闭，最终默认fresh60/0/0/0 actual0/sourceStable694、9Sartifact守恒，readonly review0C/0I/0M。三案27子进程自然0，五腿24及中断forced1各自分账。仅W测试/carrier增量，无生产修复/安装/原生操作。
+
+本A子门CLOSED，B两halt/双worker、14副本、原两500仍独立，正式85/2/6/1与AGT020 WAITING_SOURCE不变；SP/C04/动态工具/真实Model/指标联合/ACTIVE、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F完整遗留不删。
+
+### 1031 A02-W3-2B1 两真实halt子门收官
+
+详《R37出箱两崩溃窗与租约恢复验证报告-1031》、79§11.30.48/tests39.48。真实原后台worker HTTP前halt91/PID25000、已取实际202但本地finish前halt92/PID2564，均marker/输入/CP/实际OS码完整绑定、无正常receipt/force/timeout；独立WAL-aware逻辑只读核IN_FLIGHT1，公开Clock过实测lease驱动原过期恢复和背景worker→SENT2，真实202/DUP。最终默认fresh62/0/0/0、actual0/sourceStable694、S9artifact守恒，review0C/0I/0M；每案8进程含1个故障原码及7自然0。父独立SQLite/H2/marker/随机端口关闭，十marker变异仅验证器负控，未冒产品RED或资金执行证明。
+
+本B1子门CLOSED；B2双JVM确定性交错仍NOT_RUN，原14副本及原两500独立，正式85/2/6/1及AGT020 WAITING_SOURCE不变。SP/C04/指标动态与真实Model/ACTIVE、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F完整遗留保留；没有安装或原生换窗。
+
+### 1031 A02-W3-2B2 双JVM同seed二进制对照收官
+
+详《R37双JVM迟到回执围栏对照验证报告-1031》、79§11.30.49/测试39.49。legacy完整S676 Jar同断言实际1F(旧A finish把B持有IN_FLIGHT2改SENT)，7子进程自然0、非夹具错误；当前f81同carrier/seed字节且仅Ext替换，A public返回/close前marker及独立Reader仍完整保持IN_FLIGHT2，才释B→SENT2。当前默认fresh63/0/0/0、actual0/sourceStable694、8B2子进程自然0、review0C/0I/0M；两cut seed/source/其它8artifact守恒，父最终SQLite/H2/端口关闭。B2只公共单步算法门，B1自然背景/资金/原生/正式94不混签。
+
+历史断点（已由本批11.30.50替代）：W2围栏、W3-1五腿、W3-2A坏ACK、B1两halt、B2双JVM已有本层证据；A02/A03整体当时仍等历史14受控副本逐条实际投递及内容409负控。R35A01原文件未找回不冒比对，原R32库已与已入库R37v2 64/33封存逐项相同、14DEAD可重新freeze；原两500仍OPEN。正式85/2/6/1、AGT020 WAITING_SOURCE及SP/C04/指标/其它全遗留维持。
+
+
+### 1031 A02/A03历史schema14条副本门收官
+
+详《R37历史14条副本真实投递验证报告-1031》、79§11.30.50/测试39.50。严格wrapper仅COPY_REQUEUED后原背景worker真实14×202→SENT2；同历史前像DUP200及自造同event内容409精确reason均过，平台全表重复/冲突前后不变。最终默认fresh64/0/0/0 actual0、driver0，698受控源/9S artifact守恒，34直接Java子进程自然0、父独立SQLite/H2/关闭端口/零配置核验。原库仍50SENT14DEAD且DB/WAL SHA不变；副本64SENT仅本轮新增14实投，不声称重投原50。
+
+本历史schema14副本子门CLOSED；R35 A01原JSON缺失单列、原两500无event_id仍OPEN，不用14顶替。formal94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/原生候选切换。SP网络晚回调/真实资金故障及C04、动态工具/真实Model/RUN005及指标平台/UI/ACTIVE、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F完整队列不缩；下一按M联合及SP原生候选前置逐门施工。
+
+
+### 1031 M5余额原工具至平台联合门收官
+
+详《R37原工具SDK至平台指标联合验证报告-1031》、79§11.30.51/测试39.51。真实原余额factory/AbilityManager执行两次，经A1/原SDK/独占原collector到真实安全/OTLP/JPA/MetricFact，SQL直口及公开governed查询FRESH=2；两个累计快照同系列不叠加。目录等待组WAITING_SOURCE、关闭/未知producer/鉴权组NO_DATA且Fact0，原protobuf重放不增Fact/查询。完整wire属性及纳秒指纹独立重建，父五库readonly SQL比对，H2精度6及时区显式，读前后SHA不变。
+
+初版338全绿未签，readonly review三Important以同源fresh13测12F复现后一次修正完整点集映射、双查询精确状态、分阶段清理。目标15绿，最终默认fresh351/0/0/0 actual0/sourceStable700；69S源/7模块class集合/5202私仓及177CP+collector SHA守恒，九类实际origin核回M3。21主/子PID退出，五collector受控实际1、不记自然0；15compile/validate/SDK自然0，父javac+五SQL自然0，另中断forced1独立。源码只加W测试/carrier，无生产/install/换窗。
+
+本余额联合子门CLOSED；AGT020源目录仍WAITING_SOURCE、formal94=85/2/6/1不变。旧M2包装对象identity断言需冷JVM单跑RED补测，随后动态工具/真实Model/RUN005/API/UI/ACTIVE。SP网络晚回调/真实资金故障及C04、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F仍独立；原两500缺身份/R35A01原JSON审计缺口不被历史14门覆盖。受限B及G-M01计数/受控ID批准有效，不再询问重复裁决。
+
+### 1031 M2旧SDK测试冷JVM补证
+
+详79§11.30.52/测试39.52。原方法独立clean运行1/0/0/0 actual0/sourceStable，5202私仓守恒。原“待修”是假设，实测未复现，不改测试。A1 API/SDK1.64与银行运行1.55分账，两个API javap0；证据meter-sdk-cold-original-red-1031与meter-sdk-cold-version-check-1031，目录名red不等于实际RED。补证CLOSED，M5余额联合已证；下一动态工具/真实Model/RUN005/API/UI/ACTIVE及SP/C04等原完整清单，正式85/2/6/1不变。
+
+
+### 1031 M6原SDK指标HTTP与授权范围子门收官
+
+详《R37原SDK指标HTTP查询与授权范围验证报告-1031》、79§11.30.53/测试39.53。五案同次真实原工具/SDK/collector/Fact后，真实CSRF/login/公开改密/清旧Cookie/relogin/batch成功；FRESH=2或精确缺数状态，完整points/source_states/meta授权范围逐项对同轮SQL/governed。每案匿名/机器token带有效CSRF均401，未注册system403，无data、Fact不变；不冒已注册但未授权跨系统门。
+
+readonly review1I已同源fresh4测3F复现空集系统范围漏检，单次补source_states/applied_systems/scope_kind后最终默认fresh355/0/0/0 actual0/sourceStable700。首轮0test命令错误、20测5F旧Cookie错误均归夹具，不冒产品RED。父五库readonly SQL/HTTP逐项通过且文件SHA不变；69S源/7模块class/5202私仓/177Jar+collector守恒，21PID退出，五collector实际受控1、十五compile/validate/SDK自然0，父六Java自然0，异常原码另列。不生产改动/install/换窗。
+
+本HTTP子门CLOSED；浏览器指标/动态工具/真实Model/RUN005/ACTIVE与EVT12整案仍OPEN。正式85/2/6/1、AGT020 WAITING_SOURCE不动；SP网络晚回调/真实资金故障/C04/BODY/MF/RESP/EVT10 SDK源集合/SCT05/14/FE11/CAR11/F及历史审计缺口完整保留。M2旧测试冷运行补证已闭，原测试不改，不再重复施工。
+
+
+### 1031 M7动态路由实际函数计数组件收官
+
+详《R37动态意图路由实际函数计数验证报告-1031》、79§11.30.54/测试39.54。原Intent工厂+Spring A1/capture+重复公开installer+真实AbilityManager/SDK，三独立JVM双开关矩阵；calc正常/INVALID_INPUT/拒绝后正常三次实际body恰计1/2/3，虚拟fallback/未知远端reject保持2、intent_match/a2a不造函数体计数，原返回及返回ToolMessage callId守恒。确定性matcher只隔离外部模型，不冒真实Model/HTTP/native。未发现需改生产代码的问题。
+
+一次readonly review2I经13测6F复现，修严格整数/固定九类/真实Jar class SHA、预检到收尾保首错和进程记录、各guard独立读；再补cwd隔离1F→每案owned目录。最终Python17零skip及原bank common+六模块clean41/0/0/0实际0；三JVM和fresh javac四进程自然0，外层捕获driver实际0/PID11252，真实超时控制PID25172受控1另列。三工具源/69S源/七模块全classes/5202私仓/178Jar守恒，父独立当前文件/逐类origin/退出再核。Mock PID123仅故障单测，不计真实进程。无install/package/原生换窗/共享服务/资金输入。
+
+本动态路由callable组件CLOSED，不代表全部动态工具HTTP/native。下一真实Model/RUN005调用边界、指标原浏览器/UI/ACTIVE及同候选对账；工具时长仍未批准。SP网络迟到回调/真实资金故障及C04、BODY/MF/RESP/EVT10 SDK源集合、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01原JSON审计缺口继续独立；正式85/2/6/1与AGT020 WAITING_SOURCE不变。
+
+
+### 1031 M8固定默认Model真实调用观察组件收官
+
+详《R37真实Model调用观察边界验证报告-1031》、79§11.30.55/测试39.55。实际原Core OpenAI客户端+原bank factory/Spring binding→独占HTTP同步与SSE；初始2测1F（实际HTTP1但hist0）后新增默认关闭观察器，原Handler/DeepAgent/lazy/profile/global providers不改，原返回/异常和stream EOF/error/close一次收尾。旧tool rail的LLM计时false，RUN005 truth owner及秒转毫秒不变，仅bank观察路，无工具时长或ACTIVE发布。
+
+一次review 0C/1I/1M，真实FastIntentBridge两例RED：provider1却hist2、synthetic provider0却hist1；一次收窄绑定至精确默认Model.class，未知子类/bridge不包不拆，现有内层观测保留。23目标全绿，最终A1 clean310/0/0/0实际0；当前81受控输入/完整5202私仓SHA守恒，实际JUnit160Jar逐件匹配，父独立当前源码/CP/Core class读回通过。初期toString/null-model断言错误均归夹具；复核前308不借作末版结果。Maven尾空CP项按真实module cwd声明，不静默忽略。
+
+本固定默认组件CLOSED，没有install或原生换窗。Minor延期为完整DeepAgent.stream/网关/UI；实际trace/SDK出口/原collector/platform排除真值及RUN005同源对账、根意图bridge/动态模型与任意外部并发setLlm仍独立，不承诺通用动态替换安全。下一M9观察出口与平台真值隔离，再原UI/ACTIVE及SP/C04等完整门。正式94=85/2/6/1和AGT020 WAITING_SOURCE不动；BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留，受限B和计数/受控ID批准持续有效。
+
+
+### 1101 M9银行模型观察真值隔离与完整后端回归收官
+
+详《R37银行模型观察真值隔离验证报告-1101》、79§11.30.56/测试39.56。仅OtlpParserService生产增量：按resolved-bank排除raw bank LLM观察及bank.native-execution映射/最终目录解析为RUN005的点，固定typed原因OBSERVATION_ONLY_SOURCE，同时隔离Fact与legacy。原raw点已NAME_MISMATCH，不能凭规则宣称历史Fact污染；实际缺口是canonical/scope旁路与legacy未排除。原GenAI秒转毫秒、通用profile/目录及其他系统owner保持。
+
+正确目标9测6F→95绿；一次review0C/1I/1M，公开无规则profile的最终catalog fallback单例1F→最终ID重核。完整回归还实证并修掉batch目录96、外仓路径、洞察coverage/字典/历史双跑96与Dify全局020不存在假设；只修测试，Dify仍不获工具源映射，97中53 waiting、22可比、22derived。中止241与完整1619/5F均历史失败件，未冒末版绿。最终默认fresh后端1619项：1604通过、0F/0E、15外部门skip、actual0；当前702输入/8件通用映射和目录输入与父独立读回守恒，M8 A1 81输入未改。完整15skip逐项记录（5原SDK管道、1业务纵向、9worker外部输入），不标本源通过。
+
+本平台隔离子门CLOSED。Minor延期：手工策略负控hist桶不等于真实SDK样本；M10必须用实际模型SDK点。未知bridge/并发外部setLlm、完整stream/网关/UI、SDK→collector实际整链、ACTIVE以及SP/C04等独立门不扩签。正式94=85/2/6/1，AGT020 WAITING_SOURCE保持；BODY/MF/RESP/EVT10真实源、SCT05/14/FE11/CAR11/F及原两500缺ID/R35A01缺JSON完整保留。没有install/共享库/原生窗口/旧pending操作，已有受限B和计数/受控ID批准不重复询问。
+
+
+### 1101 M10真实Model→SDK→collector→平台观察隔离联合子门收官
+
+详《R37真实模型SDK采集链与真值隔离验证报告-1101》、79§11.30.57/测试39.57。固定默认模型原客户端同步及SSE两请求，经独占原SDK和原collector到真实后端：enabled实际5点（模型累计1/2/2三点，SDK自统计两点），disabled两次provider照常但零模型点、SDK两点。实际protobuf与collector出口逐点含min/max比对；模型OBSERVATION_ONLY_SOURCE计3、SDK UNMAPPED计2，关闭腿仅SDK计2。两独占库Fact/metrics_agg均0，SQL/governed/真实人类公开RUN005查询均NO_DATA；匿名与机器token401、越范围403，授权系统集合严格核。
+
+一次review0C/1I/2M，8个protobuf变异7F→修scope/drop/flags/sum存在性/exemplar与unknown fields、保留有限min/max；目标27绿。最终默认fresh后端1645项：1630通过、0F/0E、15外部门skip，actual0/866输入守恒；M10双腿在此同次完整运行执行。父用另一Java入口独立解析全部10份原始protobuf、只读两库且DB SHA不变、原9类origin逐件双SHA、8个子进程实际退出及46个后端Tomcat监听关闭，Surefire PID35212退出。父13个javac/解析/SQL进程自然0；两个collector受控1单列，不伪称自然0。
+
+原81 A1源码/68主输出文件（67class+1登记资源）/完整5202私仓守恒，161完整Jar封存和6个自引用Index已核；原8件通用映射/目录输入及M9 Parser.class字节不动。初期把SDK自统计误算模型、HTTP helper硬编码、7个字段漏检、父脚本误把68输出都当class均修正分账，不冒生产缺陷。两Minor延期：复跑入口未内建隐式闭包全检（本v2封存已核）；cleanup单step进程循环极端失败未逐进程隔离。本次没有install/package/原生换窗或旧pending操作。
+
+本联合子门CLOSED，非RUN005真实GenAI SDK owner证明、非EVT12整案、非原指标浏览器/ACTIVE。完整DeepAgent.stream/网关/UI与根bridge/动态模型、外部并发setLlm保持OPEN；下一补真实源与原UI/统一候选。SP受限B网络晚回调/真实资金存储故障及C04，BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不变；受限B和计数/受控ID批准持续有效，工具时长另审。
+
+
+#### M11-CTRL后续施工与测试门（OPEN，不与模型联合补门合签）
+
+先用已封存原Core/R/S/A1字节确定同sid二轮完成事件的归属链：记录公开Iterator的END_FRAME/EOF、原answer、ControllerOutputChunk.phase/lastChunk、TaskScheduler完成通知及会话删除的真实时间顺序。只记录受控nonce/事件身份及布尔，不打印消息正文、用户凭据或完整环境；源码候选路径不代实际运行字节。不得先补sleep或造controller完成事件；不得把本次[1,0]写成无缺陷或确定Core根因。
+
+- CTRL01：同sid连续两个真实Agent.stream，每轮唯一输入/响应标记、实际body计数及EOF；双开关、两独立JVM重复，controller事件次数如实记录，源和class SHA锁定。
+- CTRL02：原Root公开query与stream各一腿，复用同sid两输入，观察RootInput真实提交/结算和唯一终态；即使辅助controller信号缺失，若Root权威结算完整且恰一终态则该信号按可选技术事件解释。若Root丢终态或跨turn关联，保留真实RED后在我方适配/Runtime边界最小修，不改只读Core。
+- CTRL03：在公共rail或我方边界上用确定性屏障隔离“原answer到达、Root结算、Controller通知、EOF”交错；不以固定睡眠造成功，超时、取消、客户端断开分别原码受控结束。正在等待权威结算时不得伪造COMPLETE，不放宽receipt/digest/claim。
+- CTRL04：故障反向复用SCT04精确Tool ERROR与无COMPLETE；健康反向及两次唯一响应无串轮，父独立对每输入settlement/trace/事件与实际退出。若定位为Root本就正确，仅补可选信号合同和该层证据，不为凑补丁改变行为。
+
+关闭需说明现象是否影响原Root客户面、原生候选和受控夹具分别的证据；未具备Root腿时保持OPEN，不能借模型计量/公开HTTP指标查询的绿替代。该项与SP失败后的根延续不是已证明同根因，只共享后续时序调查队列。原网关/手机UI原生门与F继续各自签收。
+
+
+### 1101 M11完整Agent.stream模型计量联合补门收官
+
+详《R37完整AgentStream模型计量联合补门报告-1101》、79§11.30.58/测试39.58。原Bank工厂显式taskloop=true，同sid连续两次公开DeepAgent.stream，实际provider两次stream=true、正文及最终答案按唯一nonce/实际ordinal守恒、实际END_FRAME/EOF消费。原sync+Model.stream双腿同时回归。四案共8次真实HTTP请求；两启用案各模型累计1/2/2、两关闭案模型0，SDK自统计单列，四库Fact/legacy0，公开RUN005查询NO_DATA与鉴权/授权边界正确。
+
+一次review0C/1I/1M，固定同答案的6测5F负控后，以实际请求输入标记/最后user SHA、独有响应、真实正文与answer核对补齐；目标10全绿。最终默认fresh后端1653项：1638通过、0F/0E、15外部门skip，actual0/866输入守恒，四实际参数案全执行。父独立解析20份原始protobuf、只读四库且DB SHA不变、逐轮实际响应标记/来源9类双SHA、18子进程退出/4provider监听关闭、50个后端Tomcat监听关闭及Surefire PID31656退出；父25个编译/解析/SQL进程自然0。12个positive compile/validate/model自然0，2个unknown-entry负控自然1、4个collector受控1分列。81 A1输入/68输出文件/5202私仓/161Jar及8件通用定义和M9 Parser.class保持，四份fresh carrier的2个class字节相同。
+
+早期混淆taskPlanning与taskLoop、漏typed ControllerOutputChunk及过强每轮controller事件断言均为夹具/方案错误，失败原件和作废补记保留，未改生产或Core凑绿。旧index整数窄化Minor仍延期；M10隐式闭包复跑校验/cleanup两Minor沿袭，不冒已修。M11-CTRL真实辅助controller完成信号双腿各[1,0]保持OPEN，CTRL01–04设计/测试已落盘；EOF正确不代该信号、Root终态、原网关或UI通过，未证与SP同根因。
+
+本门仅模型计量联合子门CLOSED，没有install/package/原生换窗/旧pending操作。下一原Root query/stream时序及原指标UI/ACTIVE/真实RUN005 owner与同候选C04，注意A1已测SDK1.64与银行运行原SDK1.55必须按实际完整CP分别核验，不借版本替换绿证。SP受限B网络晚回调/真实资金故障、BODY/MF/RESP/EVT10源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持；受限B/计数受控ID批准持续有效、工具时长另审。
+
+
+### 1101 M12原Root HTTP与本地结算时序联合补门收官
+
+以《R37原RootHTTP与结算时序联合补门报告-1101》、79§11.30.59/测试39.59为准。最终A1完整fresh330/0F/0E/0skip、actual0（159.285秒），83受控输入/5202私仓前后及父当前核SHA守恒；原81源码及67class+1资源未变。三真实MVC子JVM共12次provider请求（每案false,false,true,true），原query/stream每轮独有答案及真EOF、freeze→append→receipt→Root返回逐身份相等。健康4条；屏障HTTP结束仍3条、释放后4条；append异常保持原业务答案但第四request failed且无receipt，仅3条。PENDING/attempt0仅本地durable，不写投递/平台/Replay通过。
+
+一次review0C/3I/3M，三I先17测15F，协议/错序/原文前缀门一次修后20目标绿，再完整fresh。父strict解析HTTP/SSE、10类origin/Jar/class、原Root三class/current R target、三SQLite十列/原文SHA且只读DB SHA不变；六自然0子进程退出、六监听关闭。三案辅助controller各[1,1]，M11直接stream[1,0]独立，不宣称同根因或已修。三Minor延期：复用origin固定集合、旧generic类型/port0负控、失败记录/顺序cleanup；当前实值已独立核但不冒可复用门修复。
+
+本门仅CTRL02/03固定默认Model正常Root及观测append故障子门CLOSED；CTRL04原故障Tool/原UI、RUN005真实GenAI SDK owner/原指标浏览器/ACTIVE与同候选仍OPEN。SP晚callback/真实资金故障/C04、BODY/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及M10/M11延期Minor完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不变；受限B和计数受控ID批准持续有效，时长另审。无生产改动/install/原生换窗或旧pending操作；完整后续用例与限制见专项报告，不按历史“全闭”执行。
+
+
+### 1101 M13 BODY观察失败隔离子门收官
+
+详《R37BODY观察失败隔离修复报告-1101》、79§11.30.60/测试39.60。真实Logback主/后备warn及production misanchor错误可替换原结果/Throwable，RED6测5F实际1；仅A1 NativeBodyObservation保护观察Throwable/安全warn，原函数及inputs.get保持catch外。目标8全绿，最终完整fresh336/0F/0E/0skip、actual0、84受控输入/5202私仓SHA守恒。相对原81源码只改该生产类，68主输出变化仅其所属class；无install/原生换窗。
+
+一次review0C/0I/1M：两Error返回腿只断status未逐字段对完整map，Minor延期；原组合健康/RuntimeException完整返回不冒全部Error字段覆盖。父原JUnit/当前SHA、三Root真实HTTP/SSE/原SQLite十列与原文/故障前缀/时序/10来源核验，六自然0子进程退出及六监听关闭。PENDING仅本地durable。BODY健康/全身份/RETURN/THREW/ThreadLocal异常链与原生门仍OPEN，不签SCT06。
+
+RUN005仅源码调查未找到GenAI instrument创建，既有mapping不当source，不改truth owner/ACTIVE。M11辅助信号及CTRL04/原UI、RUN005/指标UI、SP网络晚callback/资金故障/C04、BODY余门/MF/RESP/EVT10 SDK源、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及各批延期Minor完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE；受限B/计数ID批准持续有效，时长另审。下一按本报告完整队列施工，不把本隔离修复代整BODY或全部收官。
+
+
+### 1101 M14 SP资金只读网络断连与恢复子门收官
+
+详《R37SP资金只读断连与恢复验证报告-1101》、79§11.30.61/测试39.61。实际原BankRestrictedRecoveryPolicy/BankMoneyExecutionStore/Jedis7经owned TCP只断原inspect；SDK/TaskStore和叶写保持同权威Redis。四HTTP全部actual0（226.077s）、217源/5202私仓守恒；每案原等待→运输FAILED/REARMED→新确认真实读断连UNCERTAIN/body0/许可不变→恢复再新确认原op/call/attempt/body1/CONSUMED，四事实前缀UTF8 SHA不变。没有mock UNKNOWN或改生产准入，原AOF仅副本冷读，正式85/2/6/1不动。
+
+同源完整A1 fresh336零失败零skip、actual0，84输入守恒；父独立编译12个fixture class逐字节相等、五A1来源及六Runtime类核回当前Jar/target，四AOF副本真实读许可/Task终态。SQLite事实在WAL，已完整复制DB+WAL+SHM到隔离副本只读核验，源三文件SHA不变，精选同批含完整bundle，不再只存空主库。22个相关原进程退出；12JVM+4原Redis+4副本Redis受控1，driver/父javac自然0分账，不冒全自然0。
+
+一次review0C/1I/1M，非原EVAL伪OTHER的9方法9失败断言含subTest→一次精确握手/原脚本修正后9绿，再四HTTP。chrono顺序复用负控Minor延期，当前四原始时间线父独立按序核。初始代理idle自断/未命中，TCP测试清理事故，Gson包裹格式/PID复用/主库单SHA父核验假设均保留失败与纠偏，不冒产品RED。无生产/install/原生候选/旧pending动作。
+
+仅只读即时断连子门CLOSED；WRITE提交歧义/全库故障/网络晚callback及C04统一候选、原UI/Tool/Trace/Replay仍OPEN。BODY健康/全身份/RETURN/THREW、MF/RESP/EVT10 SDK源、RUN005真实GenAI/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01缺JSON及M10–M14延期Minor全保留。AGT020 WAITING_SOURCE、受限B/计数ID批准有效，时长另审。下一按报告完整队列推进，不以本门重签SCT06。
+
+
+### 1101 M15 SP资金CONSUME真实写断连子门收官
+
+详《R37SP资金CONSUME写断连验证报告-1101》、79§11.30.62/测试39.62。owned叶SDK query/stream两窗四案加健康对照5/5，driver实际0/80.378s；before未转发/PREPARED/body0，after原EVAL真实ACK1后丢reply/CONSUMED/body0，健康原body1/原receipt。八字段/owner/TTL-1守恒，终态Task双协议精确-32004/零新事实；实际Core pending=false不称Core持有claim，不把许可消费当业务执行。
+
+同Java源A1默认fresh336零失败零skip、actual0，84输入/5202私仓守恒；父独立13class字节相等、三A1/六Runtime来源、五SQLite bundle及五AOF冷副本实读通过。17原进程退出：driver/javac自然0，其余15受控1。首五案健康夹具漏身份BODY_ORACLE_READ整批1，补同Task身份另名全0，失败件保留；一次review0C/0I/1M，通用healthy时序负控延期，当前实际动作父核PREPARE→CONSUME。
+
+仅CONSUME两窗CLOSED，无生产修改/install/原生换窗。SP全库/晚callback/崩溃窗/双owner/C04、BODY余门/MF/RESP/EVT10 SDK源、RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、原两500缺ID/R35A01原JSON和M10–M15 Minor保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，受限B/计数ID批准持续，时长另审。
+
+
+### 1101 M16 READ/CONSUME通用时序Minor收官
+
+详79§11.30.63/测试39.63及《R37网络证据时序修复报告-1101》。旧验收器18方法8处失败断言actual1→最小修后18绿actual0，一次review0C/0I/0M。READ全事件含握手阶段单调，CONSUME真实PREPARE必须在前、消费后PREPARE/VERIFY拒绝；合法重复读/消费前VERIFY仍过。TCP夹具reply先于append竞态按实际记录有界等待，不放宽健康前像。
+
+四READ+五WRITE冻结transcript原索引/原提交字节及读后SHA核验，9/9通过，192件原索引文件/5202私仓不变。只读回验不是新HTTP或JVM；不拼接新Python源扩签旧候选。M14/M15两个时序Minor CLOSED，其它M10–M13 Minor及Root/全库/晚callback/C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON缺口保持，正式94=85/2/6/1、AGT020 WAITING_SOURCE。
+
+
+### 1101 M17 BODY已进入装饰器后的relay清理收官
+
+详79§11.30.64/测试39.64及《R37BODY已进入函数后relay清理修复报告-1101》。前序after rail错误会使旧清理不执行，同线程下一无relay body串旧sid/call，真实Core callback manager/RailExecutor/原轨/原银行函数4测4F actual1。仅NativeBodyObservation自身finally在record前清relay，保首身份/完整map/原RuntimeException及Error对象；合并12绿，最终A1默认fresh340零失败零skip、actual0，85输入/5202私仓守恒，一次review0C/0I/0M。
+
+父核原JUnit/当前源/68主输出只变NativeBodyObservation所属class；三Root真实HTTP/SQLite冷副本十列/原文及耐久时序/10来源核验，六自然0子进程退出、六监听关闭。无install/原生换窗，旧M14/M15HTTP只绑定原源。仅进入后清理子门CLOSED；未进入body/嵌套/异线程/full capture/RETURN-THREW/native、Root全库/晚callback/崩溃/双owner/C04及各完整遗留继续。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。
+
+
+### 1101 M18 原Root输入前全Redis失联/恢复子门收官
+
+详79§11.30.65/测试39.65及《R37Root全Redis失联与恢复修复报告-1101》。Runtime 09bd8c0d：本地原wait可证才进入CAS/最终重验，不授执行；prepare前及实际普通callOutcome前必须真实PREPARED，UNKNOWN沿已有失败应用链。旧Jar真实SDK query actual1缺REARMED见证；Runtime初24测1F1E、复核新25测1F后最小修，最终Spec97/Common84/App994共1175零F/E、6个JDK17虚拟线程skip单列。Python24绿，最终四HTTPactual0/138.417s，224源/5202私仓守恒。
+
+SDK停库与恢复首确认为协议-32603未受理、无额外业务轮，下一明确确认完成；legacy停库已受理FAILED、新确认完成。原Core/SDK等待和PREPARED在断库/重启前像守恒，最终原body1/CONSUMED/receipt，前缀不变。父完整SQLite bundle/四AOF冷副本/六Runtime来源/13fixture及23原进程退出通过。仅输入前全库门CLOSED，无install/候选更新；旧A1 source85与M17 fresh340相等，不称新Runtime全量A1复跑。
+
+一次review0C/2I/1覆盖限制；SDK外request/context8失败断言→实际wrapper修正，最后派发交错目标1F→真正边界检查，均修。覆盖限制仍OPEN：最终四恢复腿无admitted FAILED，持续UNKNOWN→真实Core失败应用/hold/FAILED receipt/REARMED尚仅Runtime目标，下一独立真实HTTP补证，不拼旧M14。RootSDK首恢复协议错误体验也未消除。SP事务内/晚callback/崩溃/双owner/C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保留，正式94=85/2/6/1、AGT020 WAITING_SOURCE。
+
+
+### 1101 M19 持续UNKNOWN真实Core失败应用链收官
+
+详79§11.30.66/测试39.66及《R37Root持续UNKNOWN失败应用与恢复验证报告-1101》。仅Root原资金READ两次真实断连，不转发/造值；第二次EOF前原子恢复，实际Core remote_failure_hold→HELD审计/FAILED receipt→REARMED已由SDK query/stream及legacy query/stream四入口actual0/128.029s证明，原本M18真实应用覆盖限制CLOSED。失败body0/原叶Task及checkpoint不变/原永久PREPARED字节不变；新明确确认原body1/唯一许可CONSUMED/DEMOreceipt，各三事实WAITING/FAILED/COMPLETED、前缀字节守恒。SDK旧FAILEDTask双协议-32004，新Task才完成，不复活旧Task。
+
+Python设施RED actual1→26方法绿；225输入/5202私仓守恒，Runtime仍09bd8c0d并与原clean1175含6skip完整源相同，A1 Java85等M17 fresh340不冒新Runtime全量A1。父四DB/WAL/SHM/四AOF冷副本、13独立fixture类/六Runtime来源/19原进程退出核验actual0。review0C/0I/1M：M19-M01驱动全身份变异断言待补，父已核实际owner/batch/continuation/attempt/digest一致。
+
+不install/重打/换原生；正式94=85/2/6/1、AGT020 WAITING_SOURCE不变。SP网络晚callback/双owner/事务内全库与C04、BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor完整保留，已有崩溃窗子证据需按新组合源影响回归。
+
+
+### 1101 M20 原签名等待回调网络子门收官
+
+详79§11.30.67/测试39.67及《R37旧等待回调跨代次网络验证报告-1101》。真实原叶SIGNED INPUT_REQUIRED Task经公开callback HTTP：四案初WAITING均200正控，REARMED/新delegation RPC暂停未转发/最终完成后三次旧callback各404，三处完整durable原文前后相同；新delegationId确变、未转发屏障释放后同请求SHA真实backend200，原body1/唯一许可CONSUMED/原DEMOreceipt，三事实前缀不变。四HTTPactual0/134.357s，Python29绿，228输入/5202私仓守恒，父冷副本/13类/19原进程退出通过。
+
+无Java生产变更，Runtime仍09bd8c0d并等原full1175含6skip；A1 Java85等M17fresh340，不拼新全量。一次review0C/0I/1M：M20-M01驱动屏障时序变异负控延期，父已强核本次四案真实完整关系；M19-M01仍挂账。不install/候选更新，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。仅旧等待通知三阶段网络门CLOSED，不代旧COMPLETED/HELD窗、双owner/事务内全库/C04；BODY/MF/RESP/EVT10/RUN005/指标UI/ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及其它Minor全保留。
+
+
+### 1101 M21 原叶完成响应丢失/Root待裁决子门收官
+
+详79§11.30.68/测试39.68及《R37原叶完成响应丢失与Root待裁决验证报告-1101》。完整真实叶HTTP200/SDK COMPLETED收到后才断Root响应，原body1/唯一CONSUMED，RootFAILED/REMOTE_UNAVAILABLE及原Corehold/ADJUDICATION/原claim+continuation EXECUTED_SETTLEMENT_PENDING/FAILED receipt保留，不能假重臂。真实完成Task签名正控+坏MAC/外Task/外binding负控及原public callback404不改durable；再次明确输入FAILED/UNCERTAIN（同步legacy仅通用500）不重执行/不重授。默认transport实际共4次同原Task/sid/签名metadata请求，后3被终态拒绝，不称零RPC重试。
+
+四HTTPactual0/151.559s，Python30绿，230输入/5202私仓守恒；父八出箱冷bundle/八Core冷副本/四AOF/14独立class/八签名probe/27原进程退出通过。一次review0C/0I/1M：M21-M01驱动原JSON前缀变异用例延期，父已逐项强核本次实际SHA，M19/M20 Minor保持。无Java生产/install/换候选，Runtime仍09bd8c0d与原full1175含6skip同源，A1Java85等M17clean340，不冒新fresh。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动；HELD窗/最新组合崩溃双owner/全库事务/C04及BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保留。
+
+
+### 1101 M22 M19–M21验收器Minor收官
+
+详79§11.30.69/测试39.69及《R37恢复链验收器补强验证报告-1101》。共享oracle全身份关联、真实屏障先未forward后同SHA释放、Root原event_json SHA前缀已接入三个driver后置入口；M19-M01/M20-M01/M21-M01在该层CLOSED。35测试actual0，原三INDEX337件及INDEX自身committed blob不变，12冻结case CLI全0、3确切变异CLI各1，最终bound actual0/8.488s、232输入/5202私仓守恒。只回验，不称新HTTP或C04/原生已跑。
+
+首次SQLite with不close真实文件锁5测1E→closing修→5绿；负控writer早关使WAL缺失先拒，改本案idle committed writer至CLI后关，精确RAW_PREFIX才计过。一次review0C/0I/1M：新M22-M01摘要sequence bool/int字典等价负控延期，真实行/event已strict int且原件正确。自动审批拒绝两个失败冷副本临时目录清理，已保留不绕行；无原库影响。
+
+无Java/build/install/既有服务操作，正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。SP HELD回调/最新双owner崩溃影响/事务内全库/C04，BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON/M10–13/M22Minor完整保留。
+
+
+### 1101 M23 HELD两个失败结算窗回调子门收官
+
+详79§11.30.70/测试39.70及《R37HELD结算窗旧回调验证报告-1101》。before/after append×四入口共8HTTP actual0/281.691s；前窗各1事实无receipt，后窗各2事实有真实durable receipt但shadow仍HELD无本次receipt。原Core持久hold/claim/continuation owner/frozen snapshot有真proof，旧SIGNED等待callback200正控/原Verifier+3负控后，HELD旧callback404且完整durable不变；错owner409、正确release200、重复409；释放后FAILED receipt单CAS REARMED，新明确确认原body1/唯一CONSUMED/原receipt，三事实前缀守恒。
+
+设施缺类RED→9目标绿，A1新clean344零skip/0F/E/176.077s，86输入/5202私仓守恒，34生产源资源同M17未改。Python35绿；八HTTP235输入/5202私仓守恒，父8SQLite/AOF/15独立class/16签名核验/51原进程退出通过。Runtime仍09bd8c0d显式target overlay，与原full1175含6skip同源，不称又跑Runtimefull或已换新候选。
+
+一次review0C/0I/1M：M23-M01暂停期完整claim身份变异断言延期，实际八案父已强核；M22-M01及旧Minor保持。仅本旧等待callback子门CLOSED，HELD旧完成/事务内全库/最新双owner崩溃影响/C04及BODY/MF/RESP/EVT10/RUN005/指标UI/SCT05/14/FE11/CAR11/F、缺ID/原JSON完整保留。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/package/原生启停或历史pending操作。
+
+
+### 1101 M24 BODY未入函数relay寿命修复收官
+
+详79§11.30.71/测试39.71及《R37BODY未入函数relay寿命修复报告-1101》。首组三探针绿否证宽泛假设；收窄为before失败或skip叠加高优先after失败，真实Core4测2失败实证下一body串旧sid/call。仅adapter两主源用弱callback真实Core寿命只读锚+thread/ordinal/invocationId，身份装饰入口即取即删，失效UNKNOWN；保原body位置/卡片/返回/Throwable及M17 finally。真实Core已确认身份正控保持；纯手工RailExecutor无Core寿命证据的首条身份旧断言作历史，未手填hook。
+
+目标16绿，默认A1 clean348/0F/0E/0skip/196.292s，87输入/5202私仓守恒。父解析原XML/当前源与私仓；独立javac和JVM均actual0、四真实Core方法通过、三加载类与Maven同字节；主输出68→69，仅NativeBodyObservation所属4类与ObservedConfirmationRail变。review一次0C/0I/0M。Runtime09bd8c0d clean，未install/package/原生或pending操作，不把M23旧HTTP扩绑新BODY源。
+
+仅本寿命子门CLOSED；BODY嵌套/异线程/full capture/RETURN-THREW/native、SP HELD旧完成/事务内全库/最新双Root三崩溃影响/C04统一候选，MF/RESP/EVT10真实SDK源/RUN005/指标UI和ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON与M10–13/M22-M01/M23-M01完整保持。正式94=85/2/6/1，AGT020 WAITING_SOURCE不动。下一先补可复跑暂停期全身份和摘要类型负控，再推进SP剩余网络/统一候选，不凭本组件修复签SCT06。
+
+
+### 1101 M25 暂停期完整身份及摘要类型验收器收官
+
+详79§11.30.72/测试39.72及《R37暂停身份与摘要类型验收器补强报告-1101》。M22-M01摘要bool/float冒int、M23-M01暂停claim/hold/continuation完整owner链已共享oracle补强并接真实driver暂停期与m23 post-run。第一ImportError仅设施门；第二102失败断言中10项为原类型false-accept，其余为新API空实现负控，不冒102个生产缺陷。
+
+一次review0C/1I/0M发现proof副本普通dict相等仍容bool/float；新增两方法，首测试插入错误1E保留，纠正后10方法4F→类型敏感same_json最小修→完整40方法绿。最终20冻结CLI正控全0、8指定负控各1，父独立29实际退出/四committed INDEX及541原文件SHA通过，148脚本/5202私仓守恒；原38/6负控旧尝试保留，不拼新源。无再review，无Java/build/install/原生或pending动作，不称新20HTTP。
+
+仅M22-M01/M23-M01在验收器层CLOSED，原报告延期段为历史；SP HELD旧完成/事务内全库/最新双Root三崩溃影响/C04统一候选，BODY嵌套/异线程/full capture/RETURN-THREW/native、MF/RESP/EVT10真实SDK源/RUN005/指标UI和ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及M10–13其它Minor保持。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动。下一回到SP剩余真实故障/新组合源影响与统一候选，不凭验收器绿扩签。
+
+
+### 1101 M26 HELD两结算窗旧完成callback网络子门收官
+
+详79§11.30.73/测试39.73及《R37HELD结算窗旧完成回调验证报告-1101》。原叶真实body1/唯一CONSUMED/真实SIGNED COMPLETED完整HTTP200丢给Root后，Root真实Core HELD append前/后两窗×四入口八案actual0/314.004s。pause期完整归属/原Core等待可证，原COMPLETED callback404且durable原文/原body1不变；原Verifier正控+三负控，wrong409/精确release200/repeat409。释放后真实FAILED receipt绑定marker event/digest，仅ADJUDICATION保原claim，新明确确认只第三FAILED，不重臂/重授/重执行，Root和叶两出箱分账。
+
+首pilotactual1第三事实缺失定为fixture重复CREATE_NEW marker，不冒生产缺陷；observer AtomicBoolean仅选第一次指定窗、原pause API/default/halt腿保持。新A1完整clean348零skip/178.182s，87源/5202私仓守恒，仅testfixture一源变、生产69输出等M24。Python41绿；八HTTP237源/1098实际输入/5202私仓守恒，父16SQLite冷bundle/8AOF/15独立class/59实际退出及本案端口关闭通过。review一次0C/0I/0M；Runtime仍09bd8c0d及原1175含6环境skip同源，不称新Runtime full或统一候选。
+
+仅本HELD旧完成网络子门CLOSED，事务内全Redis/最新组合源双Root三崩溃影响/C04统一fresh源锁新候选原UI精确Tool/Trace/Replay仍OPEN；BODY嵌套/异线程/full capture/RETURN-THREW/native、MF/RESP/EVT10真实SDK源/RUN005/指标UI和ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON及M10–13其它Minor全保持。M25已关两个oracle Minor不重复挂。正式94=85/2/6/1、AGT020 WAITING_SOURCE不动，无install/package/原生启停或历史pending操作。下一先补事务内全库/当前组合源恢复影响，再统一C04，不用组件绿代签。
+
+
+### 1101 M27 结算中整Redis失联限定收官与SDK stream OPEN
+
+详79§11.30.74/测试39.74及《R37结算中整Redis失联验证报告-1101》。两窗×SDK query/legacy query/legacy stream六案真实断库committed异常/原AOF守恒/Root同库重启/原receipt恢复REARMED/新明确确认body1均actual0。扫描由真实新输入惰性启动；六案实际激活输入先FAILED，因此四事实逐条保留，不声称无输入startup恢复。父15类同字节、六完整SQLite冷bundle/六AOF/61实际退出核验通过，完整Python45方法绿。Java/R源未变，原M26 clean348和M18 Runtime1175含6环境skip只作同源引用，不冒新full。
+
+SDK stream单探针真实停库后原SDK遗留WORKING、wire EOF无terminal；第二探针原receipt虽恢复REARMED，但后续明确确认仍被原Task FAILED围栏拒绝、body0。整门OPEN，不能用六案扩八案或弱化围栏。下一先测试复用原RootInputInvocation.defer覆盖SDK stream所有终态与取消补偿；不以enqueue/queue空代TaskStore耐久、不新增第二SDK写者。原失败探针/误猜startup与屏障的纠正均保留，不将夹具错因冒生产修复。
+
+正式94=85/2/6/1、AGT020 WAITING_SOURCE，C04/最新组合双Root三崩溃/BODY完整/MF/RESP/EVT10真实源/RUN005/指标UI与ACTIVE/SCT05/14/FE11/CAR11/F及缺ID/原JSON/其它Minor保持；无install/package/原生或历史pending动作。M27仅故障定位及六案限定证据收官，不关闭事务内整库全门。
+
+
+M27单次review0C/1I/0M发现暂停与恢复owner链未交叉绑定。新协调变异7字段5方法7F→最小same_json跨阶段同类型相等→完整46方法绿；最终oracle只读回验六原案、原文件SHA不变。原父证明与HTTP source集合保留，不改绑新源、不冒新HTTP。此Important已修；SDK stream生命周期缺口仍OPEN。无第二次review。
+
+
+### 1101 M28 SDK stream延后结算次序缺口收官
+
+详79§11.30.75/测试39.75及《R37SDK流式延后结算修复报告-1101》。原4方法2F时SDK仅SUBMITTED/WORKING；最小复用query已有RootInputInvocation.defer至stream及ActiveStream外部取消，SDK仍唯一写者，原FAILED/digest/claim/许可门不动。目标52绿，新增取消投递补偿+真实边界第5方法13绿后，最终Runtime clean1180/0F/0E/6JDK17skip/256.625s，644源与5202私仓守恒。前1179 full仅历史，不给新方法背书。
+
+当前同源两窗×四入口八真实HTTPactual0/487.425s，四SDK案停库前原Task均实际FAILED，实际committed断库异常/原AOF守恒/原receipt恢复REARMED/body0/新明确确认原body1及CONSUMED已证；每案Root四事实与叶两事实分账。父16出箱冷bundle/16 Core冷bundle/8AOF/15独立类/67记录退出通过，review一次代码0C/0I/0M不冒独立父证明。A1同源M26 clean348只作引用，不称本次新full/C04。
+
+首父脚本误以mode=ro打开原Core使SHM读标记变化，已留失败脚本/叙述及主库/WAL等首冷副本证明；不删改原辅助文件，第二独立目录改为仅打开副本后全过。此审计失误不冒产品缺陷或原件从未变化。M27原SDK stream缺口仅在选定两冻结结算窗CLOSED；更早SDK终态入队/持久化前窗口、通用投递失败矩阵与历史WORKING迁移仍独立，不用本修复扩签。
+
+无install/package/原生候选或历史pending操作。正式94=85/2/6/1、AGT020 WAITING_SOURCE；最新组合双Root/三崩溃/C04统一fresh源锁候选原UI/Tool/Trace/Replay，BODY完整、MF/RESP/EVT10源/RUN005/指标UI及ACTIVE、SCT05/14/FE11/CAR11/F、缺ID/原JSON/其它Minor全保持。下一先补当前组合源双Root与三崩溃影响。
+
+Runtime已提交 67a254f53082681f59c2912d630e265393469be9，提交前后当前644输入仍等最终1180 full source SHA；W证据包243件INDEX，QA表格/正式94/diff均0，秘扫253文件0未豁免命中（仅00历史字段精确一次豁免）。原生/install/package仍未动。
+
+
+### 1101 M29 当前组合源双Root/三崩溃影响收官
+
+详79§11.30.76/测试39.76及《R37最新组合源双Root与三崩溃验证报告-1101》。旧owner/crash只取A1旧CP的覆盖缺口已成对可选严格Runtime overlay/所有ready类SHA/后验build验证补齐，不改旧未选择模式。API设施RED→39目标/85相关Python绿；Runtime仍67a254f同644源1180含6skip、A1同87源348只引用，不冒新full。
+
+实际owner139.629s/crash259.349s均0，238W输入/5202私仓/644R输入守恒。双Root同expectedDigest真实CAS一胜一败、body1/四事实；halt91/92/93实退出非operator，原frozen event恢复、新明确确认body1/各三事实。另3个非金融scanner辅助sid各独立COMPLETED/零操作已冷库补证，不藏输入。父8出箱+8Core冷bundle/4AOF/15类/四MAC JVM/34角色退出与最终34 distinct PID通过，review一次设施0C/0I/0M。
+
+父脚本路径语法/猜anchor字段/误把permit枚举当记录/宽泛替换伤聚合输出/固定distinct PID数等失败原件保留，最终第七目录实际0并独立读完整证明形状；不把中间exit0子证明当绿，不重跑原业务或改原件。下一核验器先冻结实际schema与输出形状、角色和PID分账。
+
+仅以上当前组合四场影响子门CLOSED，C04统一fresh源锁/新候选/原UI精确Tool/Trace/Replay尚未开始。更早SDK终态持久化前/通用投递矩阵/历史WORKING，以及BODY完整/MF/RESP/EVT10真实源/RUN005/指标UI与ACTIVE/SCT05/14/FE11/CAR11/F/缺ID和原JSON/其它Minor完整保留，正式85/2/6/1、AGT020 WAITING_SOURCE不变。未install/package/原生或历史pending操作。
+
+提交前QA：141件精选INDEX；表格0真缺陷、正式94复算及diff实际0。秘扫初2项为实际CP credential目录的directory标记，按真实目录/精确字段核验后逐文件各1豁免并保留证明；最终152文件0未豁免命中、3个精确豁免（含00历史字段）。
+
+
+1101 M31新增生产接线缺口OPEN：真实Intent组合根未发布BankRestrictedRecoveryPolicy，原original-wait开关只观测不授权。测试fixture手调安装不证明生产启用；按79§11.30.78默认关闭固定部署Redis域只读装配，RED/GREEN后入新候选再原生验收。M30当前后端已fresh1653含15skip，709类资源与866输入独立核验；此artifact子门不关闭C04或SCT06。正式85/2/6/1及完整余项保留。
+
+
+### 1101 M30/M31 当前后端与真实 Root 接线子门收官
+
+详79§11.30.77–78/测试39.78及《R37当前后端与Root受限恢复接线验证报告-1101》。M30后端fresh clean package1653/0F/0E/15外部skip/543.532s，866输入/709类资源独立读回通过，新模板SHA9087eff77fc14590ad8e84515f20db9e1cd60afca1c2acdd8e6fe572b6628cde；旧R32jar保留。M31实际包扫描9/8F RED→默认关固定域只读Spring配置GREEN；真实Redis Core/SDK/许可联合读取及原setter注入、键值/TTL守恒通过。S6588ce5fe0f4fc40433f1bfa39eed1394e07d712；A1/Core/Runtime生产未改。单次review0C/0I/1M，6项独立来源负控补证后最终Root clean全模块21/0F/0E/0skip/15.906s，80S输入与5202私仓守恒。父原XML/当前源/Redis真实退出通过。
+
+修正施工草案的Core类型假设：redis provider不是PersistenceCheckpointer，复用原有PersistenceCheckpointer+RedisStore非刷新只读视图，不改factory default、不新发writer Bean。测试声明的wait形状不是原UI，原私仓Runtime API测试也不冒最新组合源native。16件精选INDEX；正式85/2/6/1、AGT020 WAITING_SOURCE不变。C04未开始六包/native，下一先把S真实Redis装配测试纳入六包必执行门，再统一fresh/角色锁/原UI精确Tool Trace Replay。更早SDK耐久前窗口、BODY完整、MF/RESP/EVT10真实SDK源/RUN005/指标UI及ACTIVE/SCT05/14/FE11/CAR11/F、缺ID/原JSON和其它Minor全部保持。
+
+1101 M33断点：M32第三root五阶段2722含15skip全actual0，freeze按旧四A1角色拒绝，原pipeline FAIL不改。当前源实际五A1消费者（general无），按79§11.30.80显式版本化并补同批certify，原编译W956与新验证W分证；失败前两root不得认证。生产Java/POM不变，不重复未变Java full。之后仍需C04新原生Root restricted overlay/原UI精确Tool Trace Replay和回退，正式85/2/6/1/AGT020 WAITING_SOURCE与完整余项保持。
+
+M34 Important OPEN：M33验证缺producer-time输出绑定，认证资格已撤回，旧root release/NOT_QUALIFIED.json必读，禁止激活。按79§11.30.81/测试39.81补固定13模块class/resource+jar与私仓snapshot、原stage/source绑定及变异负控，再新root完整fresh，不追补旧hash。原2722执行仍有效、85/2/6/1和全遗留保持。
+
+
+### 1101 M34 新同批候选 artifact 子门收官（不签原生）
+
+以79§11.30.81/测试39.81及《R37统一候选与生产输出绑定验证报告-1101》为准。M33单次review的Important已按一次RED→GREEN返工：缺/非法producer digest 4F与设施API缺失1E后修，完整工具32绿；旧root真实CLI拒绝，原M33证书保历史且NOT_QUALIFIED不可激活，不以当前hash补历史。无第二次review。
+
+全新r37-c04-m34-1101在W3a8250889444041d320c4cc767a3d5f6a39df755、R67a254f、S6588ce5fe、Coreac367478下，完整五阶段actual0：Runtime1395含11skip、Ext887含4skip、common35、A1 348零skip、six57零skip；合计2722/0F/0E/15skip，实际执行2707。producer在freeze前捕获5907输出文件/原阶段及source-after绑定，原日志marker早于freeze，结束重读全过。外部prepare/build actual0，原build-summary complete=true。
+
+独立父核原XML/退出/当前R768、S6397、A1 87及fixture1/原5202私仓不变；5907输出、六包全class/resource及库/ZIP CRC/独立复制只读、九支撑物当前后端SHA、398受观察PID+birth身份离场通过（1个PID复用未误杀）。父初版bank-common raw jar等同假设有误：阶段3安装与阶段5reactor重包30项内容相同、29时间字段不同，两原jar均已分别attest；修父比较目标而未改原jar/测试。所有初失败保留。
+
+新release=D:/GitHub/closures/r37-c04-m34-1101/release；输出snapshot SHA b3d45b15a31aa2a5778c1700cbfeb60cbd6a80e7f07cd82c5808f0331b326cad，manifest SHA 1286aee9e3f3726b5df41be5296f90e8cb1869c849c16c1d2e8ab11b011c9112，role-lock SHA cafd30adc5af6ff9abbb48752a44c1f43527c075ccc9168500ff8996d3c49225。原launcher verify-only actual0；未建native数据目录、未生成资金启用profile。两UI仅源锁未冒已部署。
+
+本条关闭M34 artifact资格缺口及M33-I01返工，不关闭C04/native/SCT06。下一新SHA绑定部署overlay接Root-only original-wait+restricted recovery、同域Redis只读核验、transfer-only money保护，再原UI同pending故障→新明确确认/取消、精确Tool/Trace/Replay与回退。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。SDK更早耐久前/历史WORKING、BODY完整/MF/RESP/EVT10真SDK源/RUN005与指标原UI及ACTIVE/SCT05/14/FE11/CAR11/F、原两500缺ID/原JSON及其它Minor全部保持。
+
+
+M35单次review0C/1I/1M：I01实证同data/profile恢复可换后端database，真实入口负控1F后把database解析为显式必填并将resolved绝对路径绑定receipt，恢复前拒绝换库；合法库内容写入不要求旧SHA。启动与verify-only要求owned库文件存在，数据库路径不等于资金许可。M35-M01（overlay生成后的命令/env未直接再过perform_control的专门测试）按Minor延期；现有原controller restart测试仅为继承合同子证据，不声称T10新增直接覆盖。真实native/Root Bean/恢复和原UI门仍待。无第二次review。
+
+
+### 1101 M35 原生部署与两原UI子门（完整Trace仍OPEN）
+
+详79§11.30.82/测试39.82及《R37原生受限恢复部署与双腿验证报告-1101》。新SHA绑定overlay默认拒缺profile/旧NOT_QUALIFIED，不改冻结controller的__file__/money loader，Root-only恢复、transfer-only money，同Redis16384 AOF always。一次review0C/1I/1M：I01真实换库入口1F后绑定database resolved路径，33工具绿；新增restart严格协议4例后完整37/0F/0E/0skip。M35-M01专门overlay restart单测延期，无第二review。
+
+新window=D:/GitHub/closures/r37-c04-m35-native-1101，13 owned角色实际加载与source pin/六agent-card/终态许可已父核；旧库冷复制9,797,632字节SHA守恒，旧数据未消费。原UI sid sade9587f24e6：两WAITING→受控停叶后ERROR REMOTE_UNAVAILABLE/body0/PREPARED→起叶后同sid新明确确认原body1/CONSUMED/单第四结算，operation/call/attempt及旧WAITING守恒。原UI sid r37m35cancel1：两WAITING→停root/leaf与重启Redis（16 DUMP哈希同）→新root/leaf与发现就绪→同sid取消body0/CANCELLED、无receipt/单第三结算。原始UI SSE均单终态。第一次restart收到未分类Redis错误actual1，修后同pending另名actual0；不能把原错误追认成已捕获LOADING，也未换sid掩盖。
+
+精确Tool oracle三个实际0：停叶ERROR trace b4f516ebacf80dce5060876957018d1d（4spans）；新确认OK988310cf9d47bfd040bbd6d561c43872（9）；恢复取消OKbc0bf00054b1b33b97329b5dec9e88a4（9）。失败Tool/dispatch ERROR、父链与无关链路不污染。原Trace UI可见失败工具，原Replay三元组双会话200/DOM真实渲染四轮与三轮，不用H2替代。
+
+新增M35-N01 OPEN：三Trace业务头部UNKNOWN/WAITING_SOURCE，完整遥测NOT_PROVEN；精确Tool与Replay通过不代完整Trace。当前trustedSessionIdentity资源producer严格同源/全trace唯一，与Root e2e事件producer及跨叶资源形态不匹配；下一先查现行合同与确切注册/属性/逐字段来源再设计RED，不松跨producer边界、不借最近轮、不改producer凑绿。C04整门/query原生/完整回退未签，正式85/2/6/1、AGT020 WAITING_SOURCE及完整独立遗留全保留。
+
+M36施工权威79§11.30.83/测试39.83：真实同步Query丢失typed descriptor（原生HTTP500泛化，结算码REMOTE_UNAVAILABLE正确）列Q01 OPEN；先真实HTTP RED再同步出口保既有SSE typed形状。原Query测试sid已新明确确认终结，不留资金pending。不触Trace身份、不以代码门冒当前旧运行包修好；新候选后再原生，94保持。
+
+
+### 11.30.84 M35-N01 受信 Root 事实来源绑定提案（待独立确认，未施工）
+
+现行72 N.8.1/N.20与00 R-76保持：缺可信producer不得借裸sid/最近轮/另一producer事实；Trace对象全实际系统授权不改。M36只读冷副本已证：system ACTIVE、六个resource服务名已登记，但唯一producer为mobile-bank-jiuwen-java-e2e。失败trace只有intent-bank-router资源，确认/取消trace有intent-bank-router与transfer-agent；各trace在该producer下均有精确唯一turn。Root SERVER自身带规范session.id；Span没有obs.producer。现代码拿resource名称查producer登记并要求所有spans唯一producer，无法关联此真实部署；UNKNOWN属于缺受信绑定，不能把六服务补成假producer或改旧事件producer凑绿。
+
+建议增加默认关闭的server-only版本化来源绑定，仅此载体一项：systemKey=mobile-bank-jiuwen-java，rootServiceName=intent-bank-router，sessionProducer=mobile-bank-jiuwen-java-e2e，entryProfileId=consumer-restricted-recovery-v1。配置在服务端SHA绑定部署profile，不由URL、请求body或span属性新增/改写；严格闭形、单配对、无通配，同root多producer或同producer多root的歧义拒绝。启用前验证ACTIVE system的resource_service_names真实包含root、producer登记同system，否则启动拒绝。无绑定的旧Trace查询路径和外部框架行为保持。
+
+新关联只在已经完整授权的同一spans快照中找唯一parentless SERVER Root；其资源与已批准root严格匹配，Root自身规范session.id必须唯一非空。Root显式obs.producer若存在必须与绑定一致；不得从leaf或用户数据取producer，任何冲突均UNKNOWN。其它spans必须属于本绑定system并通过现行实际系统授权；多root/断父/无Root/跨系统或未知system均不借本变体。leaf只保拓扑/自身IO，不作为Root会话事实owner。
+
+按绑定system/producer/Root sid/trace查唯一可靠fact与唯一materialized turn，两者event/turn/trace身份一致才关联；没有原可靠事实、重复turn、其它producer或仅手工投影行均不供给。可把来源解释写FieldEvidence与businessStatusSource=REGISTERED_ROOT_FACT，保配置SHA与eventId。技术statusCode与NOT_PROVEN/PARTIAL独立，不因关联成功证明全遥测。
+
+对本新变体的业务状态：优先仅接受AVAILABLE的受治理business_result.summary（FAILED/COMPLETED/CANCELLED），不得将TURN_COMPLETED冒业务转账成功；waiting/active按精确输入事实展示等待/执行中。typed结果缺源时仍UNKNOWN，不借成功HTTP或模型话术填补。旧legacy语义不在本门顺手重写。此项改变受信来源合同，须按AGENTS大方案选型独立确认后才生产施工；仅批准计数目录/受限B不能视为本项已批准。
+
+目标RED：当前真实字段形状的Root资源/e2e事实与跨叶形态均需关联；错误显式producer、无/错绑定、注册缺失/INACTIVE、相同sid不同producer、跨系统、两个Root、断父、只有leaf携sid、多turn、无可靠fact、fact/turn身份不一致全部保持缺源。源读取必须复用原授权快照，不能引入第二次全局spans读取；状态矩阵失败/成功/业务取消/等待/正常聊天缺业务源分别钉。既有TraceAuxiliaryIdentity全族/ACL回归保持，完整后端fresh与新artifact/部署同三trace原UI再验，不在当前候选改字节。不会分配新指标ID或开启AGT020。
+
+1101主人明确回复“批准受信 Root 绑定方案（建议）”：79§11.30.84/测试39.84由待确认进入已批准施工，历史待确认文字保留为提案时点。默认关闭、server-only固定配对/唯一Root与同域可靠fact/turn及全部负控不变；不另行放宽scope/producer/遥测完整性，不再重复申请。Query修复R1f061d293fb8be80588cdb0eba21eb216c9f0bf8源码/full门已过，当前native仍旧M34字节；先落M36报告，再按批准方案RED施工，合并新候选后原生回归。
+
+
+### 1101 M36 同步Query typed失败源码/full子门收官
+
+权威79§11.30.83/测试39.83及《R37同步Query失败描述保留验证报告-1101》。原生旧M34复现Q01：同步HTTP500只generic，结算REMOTE_UNAVAILABLE准确；同pending起叶新明确确认原body1/CONSUMED、四输入四事实终结。仅同步响应缺typed是缺陷，不把HTTP500本身当错。
+
+R1f061d293fb8be80588cdb0eba21eb216c9f0bf8三main/三test最小修：原generic方法保留，直接AgentExecutionException的原descriptor附failure；MVC V1/legacy和reactive同步均保旧500/type/code/error/conversation_id，不解析message/cause，不改MVC SSE/reactive SSE/资金/围栏。真实HTTP RED27/3F/0E/0skip→GREEN27全过；最终完整Runtime clean actual0/1400/0F/0E/11skip（spec97/common84/agentcore215/app1004）。原XML五新case与required Redis suite父核，768源首尾/当前同字节，原5202私仓与M34历史清单一致，175个PID+birth均离场（1复用未误杀）。一次review0C/0I/1M，M36-M01 typed正向type/cid显式断言延期；无二次review，full/cache为父补证而非review代签。
+
+仅Query源码/I门CLOSED，当前运行窗仍M34旧字节；要与已批准Root绑定合并新candidate后再原生。M35-N01冷副本证系统ACTIVE/六resource/单e2e producer及三trace精确turn，live AUTO_SERVER transport失败不当空结果；停owned后端exit1→冷真复制→只读SQL（copy恢复SHA变化分列）→源SHA不变→起同后端，未写SQL/重置凭据。新Root绑定已批准，不再重复问；72 N.8.1/N.20、producer边界、NOT_PROVEN语义不松。正式85/2/6/1、AGT020 WAITING_SOURCE及完整余项保持。
+
+
+### 1101 M37 受信Root来源绑定源码与完整后台收官（不签原生）
+
+详79§11.30.84/测试39.84及《R37受信Root事实绑定验证报告-1101》。主人大方案已批准；默认关闭固定银行配对、闭形SHA文件、唯一Root/五sid别名/所有显式producer/同域可靠fact+turn，业务头部与技术及遥测完整性独立，不扩session辅助借读。
+
+真实SQL RED17/6F→17绿；畸形投影RED30/3F/1E→strict解析与配置50绿；遗漏别名RED55/3F→补五别名；一次review0C/1I/1M，I01叶producer冲突RED58/3F→修，最终完整clean package1711/0F/0E/15skip/actual0，618.906s。15个原外部门跳过逐名保留，实际执行1696；新增38+20零skip，原1638个非跳过case全保留、真实SDK模型/collector两例执行。父1566个带命名空间输入清单项首尾/当前一致（不是去重源文件数），713 class/resource/ZIP CRC及60个PID+birth离场通过。jar SHA388df4216f5541781eda8399e99502c696f5a1f4cf914685b734c08c558a78bc。
+
+两次受控中止full均actual15/部分5例，first漏模型manifest路径、second为Important修复，均保留且不拼绿。精选证据提升首次Windows长路径失败，失败副本安全移入ignored保留，再用短phase名提升40件；不是产品失败。编译按producer工作树清单，提交Git blob同字节另证，不伪称clean-at-start；M37-M01库异常传播测试覆盖Minor延期、无二次review。
+
+仅M37源码/后台artifact子门CLOSED，原生窗口仍旧M34，M35-N01原生未验；M36 Query源码R1f061d29未加载。下一79§11.30.85/测试39.85：先当前后台自有冷副本/default-off与enabled三trace认证HTTP对照，再统一新candidate五阶段fresh/输出历史/角色锁、query/stream typed与原UI双腿/Tool/Trace/Replay/回退。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。
+
+完整遗留不缩：SDK更早耐久前/通用投递故障/历史WORKING；BODY嵌套跨线程及完整capture/RETURN/THREW原生；MF其它真实故障；RESP同turn分层时间线；EVT10真正SDK源Span集合对账；RUN005真实GenAI owner/指标原UI与ACTIVE；SCT05真实拒办、SCT14可信卡片、FE11双栈、CAR11升级回退、F独立终审；原两500缺eventId/原JSON；M35-M01/M36-M01/M37-M01及其它独立Minor。旧门已闭的范围不重开，也不把本门扩签正式案。
+
+
+M37提交后源对照补记：生产/测试提交d0d22f6c7eeb79ea1ef8678369253be22ff89f2d，后台700项Git源均与编译清单相符：10项raw bytes一致，690项仅既有Git CRLF→LF clean归一化（保双SHA，未改工作树重跑）；五个改动源中四个新增文件raw一致、TraceQueryService只差该换行归一化。最初“所有raw字节应等”的父核假设在.gitignore及TraceQueryService上失败，已改为显式分账，不宣称全raw同字节；actual producer输入首尾及当前SHA依旧逐字节相同。完整700项证明留ignored，摘要与其SHA提升为第41件精选。此补证不改生产代码或jar、不冒clean-at-start。
+
+
+### 1101 M38-B01 自有副本后台部署预检收官
+
+详79§11.30.85/测试39.85及《R37受信Root绑定后台部署预检报告-1101》。M37后台同SHA388df421在独立冷副本/default-off与enabled同三trace认证HTTP对照通过：UNKNOWN/WAITING_SOURCE→FAILED/COMPLETED/CANCELLED及REGISTERED_ROOT_FACT；Root配置SHA/event/turn/Root证据齐，技术OK和NOT_PROVEN均不变。错SHA后台自然exit1拒启动。父六响应SHA/选取字段、三个PID+birth实际退出、两个测试端点释放与源冷副本SHA守恒通过。驱动actual0、资金输入0；不代新candidate或原UI。
+
+first管理端点9092冲突自然退出，且驱动stem误拼创建了独立空库，原服务/原库未动；second错误/login URL404受控退出；一次GBK打印错误阻止脚本更新、create-only拒重用second，原件保留；third按实际/api/v1/auth/login和独立服务/管理端点、正确冷副本完整通过。精选15件INDEX不含凭据/cookie/原私有响应。M37源码提交d0d22f6，源对照690项仅Git CRLF归一化、10项raw一致分账，不伪称全部raw同字节。
+
+下一M38-D新显式SHA绑定部署变体：保持原controller身份与money loader，默认不启用Root绑定；新profile必须同时钉原recovery overlay/candidate/固定Root JSON/后台artifact，backend-only注入及继承清理、perform_control restart同绑定、resume拒换源、verify-only零副作用先RED。再一次新候选五阶段fresh，把R1f061d29 Query与当前后台合并原生回归。现M35窗口仍M34旧字节；正式85/2/6/1、AGT020 WAITING_SOURCE、全部独立遗留及M37-M01保持。
+
+
+### 1101 M38-D 显式后台绑定部署工具子门收官
+
+以79§11.30.85/测试39.85及《R37受信Root绑定部署工具验证报告-1101》为准。新增独立trace recovery overlay，原M35 overlay/controller/money loader及资金角色不改、__file__不伪装；12字段外层闭形descriptor绑定新脚本/原overlay/manifest/role-lock/backend/money/recovery与固定五字段Root JSON。baseOverlay/rootBinding路径必须绝对，Root与后台在每次spawn复验；backend-only三开关、继承Root/JVM/Spring清理、直接冲突拒绝、原perform_control restart一次重施、原bind_receipt组合拒换源均测试。
+
+TDD helper4方法7F→绑定11方法17F→receipt/path13方法3F→CLI14方法1F；一次独立review0C/1I/1M，I01进一步证明OSError/ValueError正文泄漏（实际CLI两F）后只在最外层catch ordinary Exception输出固定码，SystemExit/中断保留。最终相关五族51/0F/0E/0skip/actual0，九源首尾及当前SHA一致。M38-D-M01（完整形状下outer schema精确类型/固定身份负控不足）按Minor延期，当前生产校验正确；无第二次review。
+
+17件精选INDEX；fake base与Process明确只证工具层，不能以其verify-only或restart冒真实candidate/native。M38-B01真实副本后台对照是独立证据，无新资金输入。本次无Java变化，不无谓重跑M37 full；下一同一新root五阶段fresh+producer输出历史/角色锁，把M36 Query和当前后台合并，然后新显式部署变体原UI/Tool/Trace/Replay及回退。现M35仍旧M34；正式85/2/6/1、AGT020 WAITING_SOURCE及完整遗留保持。
+
+
+### 11.30.86 M38统一候选artifact收官与用户暂停/20%外部分工
+
+详《R37统一Query与Root绑定候选验证报告-1101》、测试39.86及《R37阶段收官与双AGENT分工移交-1101》。当前新root D:/GitHub/closures/r37-c04-m38-1101，编译W0dc49f7/R1f061d29/S6588/Coreac367478；五阶段2727/0F/0E/15skip（Runtime1400、Ext887、common35、A1348、six57）真实prepare/build均0。producer先捕5907输出、原stage/source绑定、六包全库/类资源/ZIP CRC/只读独立复制、九支持物与launcher父核通过；417 PID+birth离场、6 PID复用未误杀。原5202私仓不变，R原源raw一致、S五项UTF8文本仅CRLF归一化分列，无内容/binary差异。后台固定M37 SHA388df421，M36五HTTP case实际执行。
+
+按主人最新要求在本独立artifact模块收官后停止开发：不启新候选、不进入下一原生模块、不发资金输入或历史pending第三输入。旧M35窗口仍M34制品，停点13 owned角色身份核通过；新release默认moneyActivation NOT_RUN/profileCreated=false。正式94=85/2/6/1、AGT-020 WAITING_SOURCE不变。新候选不代C04/SCT06或旧签收的当前影响验证。
+
+设计/测试核对不能笼统写“全部完整”：P01/79§11.30.85及外部E01–03可按冻结条件施工；SDK更早耐久前、BODY跨线程/完整身份、MF剩余点位、RESP时间线需细化矩阵；SCT05与原两500/原JSON缺来源仍阻塞。M11-CTRL辅助信号仍单列，M12限定CTRL02/03已证不重开；CTRL04及原客户面合同继续。历史Minor逐项整理为新移交表，含M9手工点、M10闭包/cleanup、M11 index、M12三覆盖项、M13 Error返回map及M35–M38；早期M02未编号review对应关系仅审计待核，不重开已修ISO offset。M16/M22/M25/M31已闭项不重复挂账。
+
+外部约20%按辅助投入预算，主线保留所有生产/服务/候选/账本/签收。外部只在独立W worktree/分支做M37-M01新故障传播测试、M38-D-M01完整descriptor单字段变异、M35-M01生成结果经过原restart的保持测试及一份专项报告；不涉及另一Runtime仓M36，不写00/79/总表、不动live资源/共享私仓/目录。具体文件归属、case矩阵、私有cache/default fresh、冲突处置、commit移交与整合门在移交文件和外部提示词。主线不启动外部代码实现，避免与主人准备接入的另一工具重叠。
+
+
+1101隔离工作区已实际准备：D:/GitHub/closures/r37-external-coverage-1101，独立分支codex/r37-external-coverage-1101，起点51ffeaed713aa27997252fdf6ad0e8926a1e79ad。Git工作树clean、两个代表性源文件与主线非samefile（非硬链接），共享Git对象库不等于共享工作文件/index。readiness已create-only落D:/GitHub/closures/r37-external-coverage-1101-readiness.json；专属cache目录/临时目录已创建，但依赖仓尚未复制，cacheCopied=false，Java离线前置不能冒已满足。外部可先做Python两项，Java前再真复制缓存并核源/目标隔离。未启动外部代码任务，主线依用户要求保持暂停。准备证据为evidence/r37-external-coverage-workspace-1101。
+
+### 1101 进度耗时与责任归因纠偏（仅约定/文档）
+
+复核报告《进度耗时与SCT06责任归因复核-1101》已入库e4b5887：最近长轮墙钟约11h40；末次M38五阶段约17m29，不能把整轮都说成测试。16→9→8属于同一94账本阶段变化，SCT06/EVT10提前签收已撤回，当前仍85/2/6/1；没有全项目去重bug总数。
+
+防复发现行指向AGENTS§6、79§11.30.87/测试39.87与R37移交§7。后续先M38原生P01，外包仅E01–03；P02–P05仍补可施工矩阵，SCT05/原两500来源缺失不伪造。非阻断Minor逐ID分流、已闭子门不重复开，原必要准出门保留；生产/证据/正式净变化及各阶段时间分账。本批未改任何问题为PASS、未重建/换窗/发输入。原完整遗留和十二项Minor加一审计定位项继续以R37移交§2及§2.1逐项核销。
+
+<details>
+<summary>整合前dev分支的历史差异记录（归档，不是活动任务或现行签收）</summary>
+
+以下保留faa89e7阶段的原差异，现行判定见00对应议题；本任务只整合，不实施这些历史待办。
+
 - 操作纪律：临时根 18210 / 临时网关 18311 靠本会话后台任务托管，**任务结束或空闲即被回收**（实测退码 127/15）。
   因此下一次不再单独预热：把「启根 → 跑三轮 → 断言 → 停根」写成**一个**后台任务，
   避免空闲被收。主窗口 18200–18205（supervisor 常驻）不受影响，已复核 6/6 OPEN。
@@ -1202,3 +2112,5 @@ root-outbox 现存 14 条 DEAD（历史 HTTP500 / INVALID_INGEST_ACK）。同 ID
 - 同 (producer, eventId) 复投回执稳定一致、inbox/fact 不双计（`existsByProducerAndEventId` → `duplicate()`，同序列异内容 CONFLICT）。
 
 幂等语义由 backend `SessionEventIngestService` 既有实现保证，本轮以历史 DEAD 事件实测闭环。outbox 侧 14 条 DEAD 的自动重投属部署运维动作（重投 API 可用），不构成本挂账的剩余缺口。
+
+</details>

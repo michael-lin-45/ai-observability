@@ -133,6 +133,9 @@ public class SessionMaterializer {
             if ("cancelled".equals(state.status)) {
                 continue;
             }
+            if (state.inputSettled && !"1.1".equals(fact.getSchemaVersion())) {
+                continue;
+            }
             state.sequenceNo = Math.max(state.sequenceNo, fact.getSequenceNo());
             state.timestamp = later(state.timestamp, fact.getOccurredAt());
             state.traceId = text(fact.getTraceId(), state.traceId);
@@ -147,18 +150,30 @@ public class SessionMaterializer {
             state.tokens = integer(projection.get("tokens"), state.tokens);
             state.rerouted = state.rerouted || bool(projection.get("rerouted"));
 
-            if ("GRAPH_RUN_WAITING_USER".equals(eventType)) {
+            if ("1.1".equals(fact.getSchemaVersion())) {
+                state.inputSettled = true;
+                state.terminalInput = true;
+                state.status = switch (eventType) {
+                    case "TURN_WAITING_USER" -> "waiting_user";
+                    case "TURN_FAILED" -> "failed";
+                    case "TURN_COMPLETED" -> "completed";
+                    default -> throw new IllegalStateException("Unsupported stored input settlement");
+                };
+            } else if ("GRAPH_RUN_WAITING_USER".equals(eventType)) {
                 state.status = "waiting_user";
             } else if ("GRAPH_RUN_FAILED".equals(eventType) || "TURN_FAILED".equals(eventType)) {
                 state.status = "failed";
+                state.terminalInput = "TURN_FAILED".equals(eventType);
                 sessionStatus = "error";
             } else if ("TURN_COMPLETED".equals(eventType)) {
                 state.status = normalizedStatus(fact.getStatus(), "completed");
+                state.terminalInput = true;
                 if (!"error".equals(sessionStatus)) {
                     sessionStatus = "completed";
                 }
             } else if ("SESSION_CANCELLED".equals(eventType)) {
                 state.status = "cancelled";
+                state.terminalInput = true;
             } else if ("TURN_STARTED".equals(eventType) && !"cancelled".equals(state.status)) {
                 state.status = "active";
             }
@@ -168,6 +183,22 @@ public class SessionMaterializer {
         orderedTurns.sort(Comparator
                 .comparingLong((TurnState state) -> state.firstSequence)
                 .thenComparing(state -> state.turnId));
+
+        // New input settlements are final for that input, not for the whole conversation.
+        // Keep pure legacy projections untouched and never reopen a global cancellation.
+        if (facts.stream().anyMatch(fact -> "1.1".equals(fact.getSchemaVersion()))) {
+            boolean wholeSessionCancelled = facts.stream().anyMatch(fact ->
+                    "SESSION_CANCELLED".equals(fact.getEventType()) && fact.getTurnId() == null);
+            if (wholeSessionCancelled) {
+                sessionStatus = "cancelled";
+            } else {
+                TurnState latest = null;
+                for (TurnState state : orderedTurns) {
+                    if (state.terminalInput) latest = state;
+                }
+                if (latest != null) sessionStatus = "failed".equals(latest.status) ? "error" : latest.status;
+            }
+        }
 
         session.setUserId(userId == null ? "unknown" : userId);
         session.setChannel(channel);
@@ -404,6 +435,8 @@ public class SessionMaterializer {
         private String graphRunId;
         private String payloadRef;
         private boolean rerouted;
+        private boolean inputSettled;
+        private boolean terminalInput;
 
         private TurnState(String turnId, long firstSequence, Instant timestamp) {
             this.turnId = turnId;

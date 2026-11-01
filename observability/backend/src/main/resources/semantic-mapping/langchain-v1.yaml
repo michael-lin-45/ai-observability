@@ -1,6 +1,7 @@
 # LangChain / LangGraph profile for obs_system credit-mall-lc.
 # LC-Q1 is not approved: do not map operation.count onto a new catalog id.
-# AGT-020/021/022 are absent from the 96-row catalog, so tool instruments stay unmapped.
+# AGT-020 now defines the approved A1 terminal count; LangChain tool sources are not authorized by that approval.
+# AGT-021/022 remain absent; this profile keeps its tool instruments unmapped.
 # RUN-004 and AGT-016~018 are forbidden for this source. Do not display 0.
 schema_version: "1.0"
 profile: langchain-v1

@@ -1,0 +1,160 @@
+"""Launch an owned signed bank window from six immutable SUTs; never replace embedded libraries.
+
+Secrets use the existing local model/token vault plus process environment. This script does
+not create business facts, reset accounts, clear databases, or sign acceptance cases.
+"""
+import argparse, base64, datetime, hashlib, json, os, pathlib, socket, subprocess, sys, time, zipfile
+
+ROLES = ["intent", "balance", "transfer", "wealth-advisor", "wealth-purchase", "general-assistant"]
+IDS = ["intent-bank-router"] + [x + "-agent" for x in ROLES[1:]]
+CORE_SHA = "8b3028f01c1141ee33445df460b136d35eabe20587c2eb113e210ccf3577f390"
+SESSION_EVENT_ENV = "OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN"
+
+def occupied(port):
+    with socket.socket() as s:
+        s.settimeout(.2)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--manifest",type=pathlib.Path,required=True)
+    ap.add_argument("--data-dir",type=pathlib.Path,required=True)
+    ap.add_argument("--closure-root",type=pathlib.Path,required=True)
+    ap.add_argument("--vault-root",type=pathlib.Path,required=True)
+    ap.add_argument("--model",default="qwen3.7-flash-2026-07-15")
+    ap.add_argument("--verify-only",action="store_true")
+    ap.add_argument("--startup-budget",type=int,default=180)
+    args=ap.parse_args()
+    data=args.data_dir.resolve()
+    manifest=read_json(args.manifest)
+    expected={"bank-"+r+"-agent-runtime" for r in ROLES}
+    if manifest.get("role")!="experiment" or set(manifest.get("modules",{}))!=expected:
+        raise RuntimeError("SUT_ROLE_OR_MODULE_SET_INVALID")
+    baseline=manifest["baseline"]
+    if baseline.get("sourceVersion")!="0.1.16" or baseline.get("coreSha256")!=CORE_SHA:
+        raise RuntimeError("CORE_ROLE_LOCK_INVALID")
+    for tree in ("core","runtime","solution"):
+        path=args.closure_root/tree
+        if subprocess.check_output(["git","-C",str(path),"status","--porcelain"]).strip():
+            raise RuntimeError("SOURCE_TREE_DIRTY_"+tree)
+        commit=subprocess.check_output(["git","-C",str(path),"rev-parse","HEAD"],text=True).strip()
+        if commit!=baseline.get(tree+"Commit"):
+            raise RuntimeError("SOURCE_COMMIT_MISMATCH_"+tree)
+    jars={}
+    for r in ROLES:
+        item=manifest["modules"]["bank-"+r+"-agent-runtime"]
+        jar=pathlib.Path(item["path"]).resolve()
+        if hashlib.file_digest(jar.open("rb"),"sha256").hexdigest()!=item["sha256"]:
+            raise RuntimeError("SUT_HASH_MISMATCH_"+r)
+        with zipfile.ZipFile(jar) as z:
+            core=[n for n in z.namelist() if n.startswith("BOOT-INF/lib/agent-core-java-") and n.endswith(".jar")]
+            ext=[n for n in z.namelist() if n.startswith("BOOT-INF/lib/agent-service-adapters-agentcore-ext-") and n.endswith(".jar")]
+            app=[n for n in z.namelist() if n.startswith("BOOT-INF/lib/agent-service-app-") and n.endswith(".jar")]
+            if len(core)!=1 or hashlib.sha256(z.read(core[0])).hexdigest()!=CORE_SHA or len(ext)!=1 or len(app)!=1:
+                raise RuntimeError("SUT_DEPLOYMENT_LIBRARIES_INVALID_"+r)
+            current=args.closure_root/"repository/com/openjiuwen/agent-service-app/0.1.3/agent-service-app-0.1.3.jar"
+            if hashlib.sha256(z.read(app[0])).hexdigest()!=hashlib.file_digest(current.open("rb"),"sha256").hexdigest():
+                raise RuntimeError("STALE_RUNTIME_SUT_"+r)
+        jars[r]=jar
+    if args.verify_only:
+        print("SIX_SIGNED_DEPLOYMENT_SUTS_VERIFIED")
+        return
+    ports=[18099]+list(range(18200,18206))
+    if any(occupied(p) for p in ports):
+        raise RuntimeError("NATIVE_WINDOW_PORT_OCCUPIED")
+    # Only this owned directory is created; no deletion or shared DB manipulation.
+    data.mkdir(parents=True,exist_ok=True)
+    secrets_path=data/"service-pair-keys.local.json"
+    if secrets_path.exists():
+        secrets=read_json(secrets_path)
+    else:
+        secrets={agent:base64.b64encode(os.urandom(32)).decode() for agent in IDS[1:]}
+        secrets_path.write_text(json.dumps(secrets),encoding="utf-8")
+    import yaml
+    defaults=yaml.safe_load((args.vault_root/"src/main/resources/application.yml").read_text(encoding="utf-8-sig"))
+    local=yaml.safe_load((args.vault_root/"config/application-local.yml").read_text(encoding="utf-8-sig"))
+    model=dict(defaults["models"]["chat"]); model.update(local["models"]["chat"])
+    def resolve(value):
+        import re
+        m=re.fullmatch(r"\$\{([^:}]+):(.*)\}",str(value))
+        return os.environ.get(m[1],m[2]) if m else str(value)
+    key=os.environ.get("MODEL_API_KEY") or resolve(model["api-key"])
+    base=os.environ.get("MODEL_API_BASE") or resolve(model["base-url"])
+    ingest_value=(args.vault_root/"observability/backend/data/obs-ingest-token.txt").read_text(encoding="utf-8-sig").strip()
+    if not key or not base or len(ingest_value)<32:
+        raise RuntimeError("NATIVE_CREDENTIALS_REQUIRED")
+    if not base.rstrip("/").endswith("/v1"): base=base.rstrip("/")+"/v1"
+    env=dict(os.environ)
+    for name in list(env):
+        if name in ("SERVER__PORT","SPRING_PROFILES_ACTIVE","JAVA_TOOL_OPTIONS","_JAVA_OPTIONS") or name.startswith("JIUWEN_BR_PAIR_"):
+            env.pop(name,None)
+    env.update({"BANK_DEMO_LLM_API_KEY":key,"BANK_DEMO_LLM_API_BASE":base,
+        "BANK_DEMO_LLM_MODEL_NAME":args.model,"BANK_DEMO_LLM_PROVIDER":"OpenAI",
+        "BANK_DEMO_RERANKER_API_KEY":"dummy-reranker","BANK_DEMO_RERANKER_API_BASE":"http://127.0.0.1:18099",
+        "BANK_DEMO_RERANKER_MODEL_NAME":"local-mock"})
+    env[SESSION_EVENT_ENV]=ingest_value
+    demo=args.closure_root/"solution/common/example/bank-intent-acceptance-demo"
+    state={"created_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"manifest":str(args.manifest.resolve()),"processes":[]}
+    def spawn(role,command,cwd,process_env,port):
+        log=data/(role+".log")
+        with log.open("ab") as output:
+            p=subprocess.Popen(command,cwd=cwd,env=process_env,stdout=output,stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW|subprocess.DETACHED_PROCESS)
+        item={"role":role,"pid":p.pid,"port":port,"log":str(log),"started_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        state["processes"].append(item)
+        (data/"owned-processes.json").write_text(json.dumps(state,indent=2),encoding="utf-8")
+        return p,log
+    reranker,_=spawn("reranker",[sys.executable,str(demo/"mock_reranker.py"),"18099"],data,env,18099)
+    children=[reranker]
+    try:
+        for i,r in enumerate(ROLES):
+            local_id=IDS[i]
+            relevant=IDS[1:] if i==0 else [local_id]
+            pairs=[{"caller":IDS[0],"source":agent,"active_key_id":"k1",
+                    "keys":{"k1":"JIUWEN_BR_PAIR_"+str(IDS.index(agent))}} for agent in relevant]
+            descriptor={"schema_version":"1","system_key":"mobile-bank-jiuwen-java","local_service":local_id,
+                "service_pairs":pairs,"outgoing_peers":{agent:agent for agent in IDS[1:]} if i==0 else {}}
+            work=data/r; work.mkdir(exist_ok=True)
+            deploy=work/"business-result-deployment.json"
+            deploy.write_text(json.dumps(descriptor),encoding="utf-8")
+            child_env=dict(env)
+            child_env.update({"JIUWEN_BR_PAIR_"+str(IDS.index(agent)):secrets[agent] for agent in relevant})
+            options=["--server.address=127.0.0.1","--server.port="+str(18200+i),
+                "--bank.business-result.enabled=true","--bank.business-result.projection-enabled=true",
+                "--bank.business-terminal.enabled=true",
+                "--openjiuwen.service.a2a.business-result.enabled=true",
+                "--openjiuwen.service.a2a.business-result.sender-enabled="+str(i==0).lower(),
+                "--openjiuwen.service.a2a.business-result.deployment-file="+str(deploy),
+                "--openjiuwen.service.otel.enabled=true","--openjiuwen.service.otel.protocol=http",
+                "--openjiuwen.service.otel.endpoint=http://127.0.0.1:4318",
+                "--openjiuwen.service.otel.service-name="+local_id,
+                "--openjiuwen.service.otel.logs.enabled=true",
+                "--openjiuwen.service.otel.session-events.enabled="+str(i==0).lower()]
+            if i==0:
+                options+=["--openjiuwen.service.otel.session-events.input-turns.enabled=true",
+                    "--openjiuwen.service.otel.session-events.input-turns.presentation-capture=true",
+                    "--openjiuwen.service.otel.session-events.endpoint=http://127.0.0.1:9090/api/v1/sessions/events",
+                    "--openjiuwen.service.otel.session-events.producer=mobile-bank-jiuwen-java-e2e",
+                    "--openjiuwen.service.otel.session-events.outbox-path="+str(data/"root-outbox.db")]
+            p,log=spawn(r,["java","-Xms32m","-Xmx"+("384m" if i==0 else "192m"),
+                "-XX:ActiveProcessorCount=2","-Dfile.encoding=UTF-8","-jar",str(jars[r])]+options,work,child_env,18200+i)
+            children.append(p)
+            deadline=time.monotonic()+args.startup_budget
+            while time.monotonic()<deadline:
+                if p.poll() is not None: raise RuntimeError("NATIVE_PROCESS_EXITED_"+r)
+                if occupied(18200+i) and "Started " in log.read_text(encoding="utf-8",errors="replace"): break
+                time.sleep(1)
+            else: raise RuntimeError("NATIVE_STARTUP_TIMEOUT_"+r)
+            print(json.dumps({"role":r,"pid":p.pid,"port":18200+i,"started":True}),flush=True)
+        print("SIX_NATIVE_SERVICES_RUNNING; no acceptance claim; only root session-events enabled")
+    except BaseException:
+        # Reap only this invocation's own processes; do not touch any shared port owner.
+        for child in children:
+            if child.poll() is None: child.terminate()
+        raise
+
+if __name__=="__main__":
+    main()

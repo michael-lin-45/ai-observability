@@ -17,6 +17,7 @@ const STATUS_META = {
   error: { label: '异常', color: '#ff4d4f', bg: '#fff2f0', border: '#ffccc7' },
   slow: { label: '偏慢', color: '#faad14', bg: '#fffbe6', border: '#ffe58f' },
   cancelled: { label: '已取消', color: '#595959', bg: '#fafafa', border: '#d9d9d9' },
+  waiting_user: { label: '等待用户补充', color: '#ad6800', bg: '#fffbe6', border: '#ffe58f' },
   unknown: { label: '未知', color: '#595959', bg: '#fafafa', border: '#d9d9d9' },
 };
 

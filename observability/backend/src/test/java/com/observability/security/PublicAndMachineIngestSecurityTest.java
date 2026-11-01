@@ -78,6 +78,9 @@ class PublicAndMachineIngestSecurityTest {
     @Autowired
     private AnswerFeedbackRepository answerFeedbackRepository;
 
+    @Autowired private com.observability.repository.AnswerPresentedRepository presentedRepository;
+    @Autowired private com.observability.ingest.PublicBusinessEventQuarantine quarantine;
+
     @Autowired
     private SessionInboxEventRepository sessionInboxEventRepository;
 
@@ -103,10 +106,20 @@ class PublicAndMachineIngestSecurityTest {
                 "turn_id", "task3-turn-" + UUID.randomUUID(),
                 "answer_id", answerId,
                 "answer_status", "COMPLETED"));
+        long factsBefore = businessEventRepository.count();
+        long presentedBefore = presentedRepository.count();
         mockMvc.perform(post("/api/v1/public/business-events")
                         .contentType("application/json").content(event)
                         .with(remote("198.51.100.11")))
                 .andExpect(status().isAccepted());
+
+        assertThat(businessEventRepository.count()).isEqualTo(factsBefore);
+        assertThat(presentedRepository.count()).isEqualTo(presentedBefore);
+        // Existing legitimate presentation fixture: the anonymous event above did NOT create it.
+        presentedRepository.saveAndFlush(com.observability.model.AnswerPresented.builder()
+                .eventId("controlled-parent-"+UUID.randomUUID()).sessionId(sessionId).turnId("controlled-turn")
+                .answerId(answerId).userIdHash("a".repeat(64)).answerStatus("COMPLETED")
+                .presentedAt(Instant.now()).presentationVersion(1).build());
 
         String feedback = objectMapper.writeValueAsString(java.util.Map.of(
                 "session_id", sessionId,
@@ -136,6 +149,21 @@ class PublicAndMachineIngestSecurityTest {
                         .with(remote("198.51.100.13")))
                 .andExpect(status().isNotFound());
         assertThat(answerFeedbackRepository.count()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void rootCancelCapabilityDoesNotAuthenticateAMachineOrHuman() throws Exception {
+        long before=sessionInboxEventRepository.count();
+        for(String endpoint:java.util.List.of("/api/v1/sessions/events","/api/v1/sessions/events/batch")) {
+            mockMvc.perform(post(endpoint).header("X-OpenJiuwen-Root-Cancel","1")
+                    .contentType("application/json").content("{}"))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(post(endpoint).header("X-OpenJiuwen-Root-Cancel","1")
+                    .header("Authorization","Bearer invalid-placeholder")
+                    .contentType("application/json").content("{}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertThat(sessionInboxEventRepository.count()).isEqualTo(before);
     }
 
     @Test
@@ -219,7 +247,7 @@ class PublicAndMachineIngestSecurityTest {
         mockMvc.perform(get("/api/v1/settings")
                         .header("X-Forwarded-For", "198.51.100.31"))
                 .andExpect(status().isUnauthorized());
-        assertThat(businessEventRepository.count()).isEqualTo(businessBefore + 1);
+        assertThat(businessEventRepository.count()).isEqualTo(businessBefore);
     }
 
     @Test
@@ -263,10 +291,12 @@ class PublicAndMachineIngestSecurityTest {
     }
 
     @Test
-    void publicSentinelReconcilesThroughAuthoritativeStoredEventExactlyOnce() throws Exception {
+    void publicSentinelStaysOutsideAuthoritativeFactsIncludingDuplicateDelivery() throws Exception {
         businessEventRepository.deleteAllInBatch();
         businessEventRepository.flush();
         String eventId = "task7-sentinel-" + UUID.randomUUID();
+        long receivedBefore = quarantine.snapshot().stream().filter(e->e.event_type().equals("mbank_page_view"))
+                .mapToLong(com.observability.ingest.PublicBusinessEventQuarantine.Entry::received_count).sum();
         String body = objectMapper.writeValueAsString(java.util.Map.of(
                 "event_id", eventId,
                 "event_type", "mbank_page_view",
@@ -278,20 +308,15 @@ class PublicAndMachineIngestSecurityTest {
                         .with(remote("198.51.100.61")))
                 .andExpect(status().isAccepted());
 
-        assertThat(businessEventRepository.count()).isEqualTo(1);
-        assertThat(businessEventRepository.findByEventType("mbank_page_view")).singleElement()
-                .satisfies(event -> {
-                    assertThat(event.getEventId()).isEqualTo(eventId);
-                    assertThat(event.getEventType()).isEqualTo("mbank_page_view");
-                    assertThat(event.getPage()).isEqualTo("/task7-sentinel");
-                });
+        assertThat(businessEventRepository.count()).isZero();
         mockMvc.perform(post("/api/v1/public/business-events").contentType("application/json")
                         .content(body).with(remote("198.51.100.61")))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value("duplicate"));
-        assertThat(businessEventRepository.count()).isEqualTo(1);
-        assertThat(businessEventRepository.findByEventType("mbank_page_view")).singleElement()
-                .extracting(com.observability.model.BusinessEvent::getEventId).isEqualTo(eventId);
+                .andExpect(status().isAccepted())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.message").value("quarantined"));
+        assertThat(businessEventRepository.count()).isZero();
+        assertThat(quarantine.snapshot().stream().filter(e->e.event_type().equals("mbank_page_view"))
+                .mapToLong(com.observability.ingest.PublicBusinessEventQuarantine.Entry::received_count).sum())
+                .isEqualTo(receivedBefore+2);
 
         AuthRole viewer = roleRepository.findByCode("VIEWER").orElseThrow();
         AuthUser reader = userRepository.saveAndFlush(AuthUser.builder()

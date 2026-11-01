@@ -8,8 +8,8 @@ in ``semantic-mapping/*.yaml``; the only difference is the source label
 Deliberate omissions:
 
 * ``gen_ai.client.operation.count`` is **not** emitted — the only catalog
-  candidate was ``ai.agent.model.call.count``, which does not exist in the 96-row
-  catalog (LC-Q1 ruling: do not create it). Request volume is carried by
+  candidate was ``ai.agent.model.call.count``, which has no approved catalog
+  mapping (LC-Q1 ruling: do not create it). Request volume is carried by
   ``dify.request.count -> REL-016`` instead.
 * ``RUN-004`` (TTFT) stays ``NOT_IMPLEMENTED`` until a 1.17.x probe confirms the
   attribute shape (DFY-Q3).
@@ -188,16 +188,13 @@ def project_message(
 
 # ── 工具族：``workflow_node_executions`` 的 ``node_type = tool`` 行 ──────────
 #
-# 依据：设计 `73 §130`「工具族 AGT-020/021/022 从 `workflow_node_executions`
-# (`node_type=tool`) 投影」+ `74 §A1.1` 表行「工具族投影 + 实测路径」。
-#
-# ★★ 映射目标在 96 条目录里**不存在**（实测 `grep -c` 各 0 命中；现存 AGT 只有
-#    001/002/004/016/017/018/019，全是 Skill/Agent 执行族）⇒ 这里产出的点会落
-#    `UNMAPPED` 台账。这是 **LC-Q1 裁决（不新增目录项）** 的直接后果，属预期行为，
-#    不是缺陷。**不得**为了让它们亮起来而改投别的 ID（那是口径污染）。
-CANONICAL_TOOL_COUNT = "gen_ai.tool.call.count"  # 设计目标 AGT-021（目录中不存在）
-CANONICAL_TOOL_DURATION = "gen_ai.tool.duration"  # 设计目标 AGT-020（目录中不存在）
-CANONICAL_TOOL_ERROR = "gen_ai.tool.error.count"  # 设计目标 AGT-022（目录中不存在）
+# 来源：设计73 §130、74 §A1.1的节点投影；这里只保留源instrument，不分配目录ID。
+# 历史“AGT-020对应耗时/目录不存在”已作废：1031目录AGT-020是A1专属工具终态计数，
+# 该批准不扩给Dify，也不覆盖工具时长。Dify工具族仍无已批准映射，保持UNMAPPED；
+# 不把时长、DB行数或错误点自动改投新计数ID。
+CANONICAL_TOOL_COUNT = "gen_ai.tool.call.count"
+CANONICAL_TOOL_DURATION = "gen_ai.tool.duration"
+CANONICAL_TOOL_ERROR = "gen_ai.tool.error.count"
 
 # Dify 的节点类型标识（demo DSL 实测为 `tool`）。
 TOOL_NODE_TYPE = "tool"
@@ -263,9 +260,12 @@ def tool_points(
         else:
             proj.skipped.append(
                 {
-                    "metric": "AGT-020",
+                    "metric": CANONICAL_TOOL_DURATION,
                     "status": "NOT_IMPLEMENTED",
-                    "reason": "elapsed_time absent or 0 (treated as no-signal; see tool_points docstring)",
+                    "reason": (
+                        "elapsed_time absent or not positive (treated as no-signal); "
+                        "no approved metric_id for this duration; AGT-020 is A1-only tool execution count"
+                    ),
                 }
             )
 

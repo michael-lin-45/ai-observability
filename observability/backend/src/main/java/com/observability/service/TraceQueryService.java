@@ -57,6 +57,8 @@ public class TraceQueryService {
     private final SessionTurnRepository sessionTurnRepository;
     @Autowired(required=false)
     private com.observability.ingest.SystemDirectory systemDirectory;
+    @Autowired(required=false)
+    private com.observability.ingest.SourceCapabilityRegistry sourceCapabilities;
     @Autowired(required = false)
     private com.observability.ingest.GraphRunBindingRepository graphRunBindings;
     @Autowired(required = false)
@@ -65,6 +67,8 @@ public class TraceQueryService {
     private com.observability.ingest.GraphTopologyRepository graphTopologies;
     @Autowired(required = false)
     private com.observability.session.SessionFactEventRepository sessionFactEvents;
+    @Autowired(required = false)
+    private TraceRootFactBinding traceRootFactBinding;
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -503,6 +507,12 @@ public class TraceQueryService {
         List<String> actualSystems = systemKeysOf(spans).stream().sorted().toList();
         vo.setSystemKeys(actualSystems);
         vo.setSystemKey(actualSystems.size() == 1 ? actualSystems.get(0) : null);
+        Map<String, String> absence = sourceCapabilities == null
+                ? Map.of("status", "NOT_RECEIVED", "reason", "SAMPLE_NOT_RECEIVED")
+                : sourceCapabilities.fieldAbsence(vo.getSystemKey(), "traces");
+        vo.setFieldEvidence(Map.of("tokens", absence, "ttft", absence,
+                "cost", Map.of("status", "NOT_IMPLEMENTED", "reason", "PRICING_NOT_IMPLEMENTED"),
+                "graphDefinition", Map.of("status", "WAITING_SOURCE", "reason", "DEFINITION_NOT_PUBLISHED")));
         Set<String> observedSpanIds = spans.stream().map(SpanEntity::getSpanId)
                 .collect(java.util.stream.Collectors.toSet());
         int missingParents = (int) spans.stream().map(SpanEntity::getParentSpanId)
@@ -523,7 +533,10 @@ public class TraceQueryService {
         if (sessionId == null || sessionId.isBlank()) {
             sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", "未采集"));
         }
-        var sessionIdentity=trustedSessionIdentity(spans,sessionId);
+        // The approved bank binding only projects the business header. Do not
+        // expand session user/IO/token borrowing through this new source alias.
+        boolean boundRootDomain=traceRootFactBinding!=null && traceRootFactBinding.handles(spans);
+        var sessionIdentity=boundRootDomain ? null : trustedSessionIdentity(spans,sessionId);
         if(sessionIdentity!=null && (userId==null || userId.isBlank() || "未采集".equals(userId))) {
             userId=sessionRepository.findBySystemKeyAndProducerAndSessionId(sessionIdentity.systemKey(),
                     sessionIdentity.producer(),sessionIdentity.sessionId()).map(Session::getUserId).orElse(userId);
@@ -728,6 +741,22 @@ public class TraceQueryService {
         }
 
         attachBusinessRuns(vo, spans);
+        // Only mark fields that this authorized projection actually resolved. In
+        // particular, a per-span token sample is not a complete trace token total.
+        var evidence = new LinkedHashMap<>(vo.getFieldEvidence());
+        if (vo.getGraphDefinition() != null && !vo.getGraphDefinition().isBlank()) {
+            evidence.put("graphDefinition", Map.of("status", "AVAILABLE"));
+        }
+        // computeTTFT also exposes historical start-offset lower bounds. A number
+        // alone is not first-token provenance; preserve its old evidence here.
+        vo.setFieldEvidence(evidence);
+        if (boundRootDomain) {
+            var projection=traceRootFactBinding.resolve(traceId,spans).orElse(null);
+            vo.setBusinessStatus(projection==null ? "UNKNOWN" : projection.businessStatus());
+            vo.setBusinessStatusSource(projection==null ? "WAITING_SOURCE" : "REGISTERED_ROOT_FACT");
+            evidence.put("businessStatus",traceRootFactBinding.evidence(projection));
+            vo.setFieldEvidence(evidence);
+        }
         return vo;
     }
 
@@ -1738,21 +1767,29 @@ public class TraceQueryService {
         try {
             Map<String, String> attrs = parseAttributes(attributesJson);
             // Core 实际 emit 的是 ai.token.input / ai.token.output
-            int sys = parseIntSafe(attrs.get("ai.token.system"));
-            int ctx = parseIntSafe(attrs.get("ai.token.context"));
-            int in = firstToken(attrs, "ai.token.input", "gen_ai.usage.input_tokens",
+            Integer sys = nullableToken(attrs, "ai.token.system");
+            Integer ctx = nullableToken(attrs, "ai.token.context");
+            Integer in = nullableToken(attrs, "ai.token.input", "gen_ai.usage.input_tokens",
                     "gen_ai.usage.prompt_tokens");
-            int out = firstToken(attrs, "ai.token.output", "gen_ai.usage.output_tokens",
+            Integer out = nullableToken(attrs, "ai.token.output", "gen_ai.usage.output_tokens",
                     "gen_ai.usage.completion_tokens");
-            boolean hasNumericToken = java.util.stream.Stream.of("ai.token.system", "ai.token.context",
-                    "ai.token.input", "ai.token.output", "gen_ai.usage.input_tokens",
-                    "gen_ai.usage.output_tokens", "gen_ai.usage.prompt_tokens", "gen_ai.usage.completion_tokens")
-                    .map(attrs::get).anyMatch(value -> value != null && value.matches("[0-9]+"));
+            boolean hasNumericToken = java.util.stream.Stream.of(sys, ctx, in, out).anyMatch(Objects::nonNull);
             if (hasNumericToken) {
                 return new TokenBreakdownVO(sys, ctx, in, out);
             }
         } catch (Exception e) {
             log.debug("[TraceQuery] Failed to parse token breakdown: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private Integer nullableToken(Map<String, String> attrs, String... keys) {
+        for (String key : keys) {
+            String value = attrs.get(key);
+            if (value == null || value.isBlank()) continue;
+            if (!value.trim().matches("[0-9]+")) return null;
+            try { return Integer.valueOf(value.trim()); }
+            catch (NumberFormatException invalid) { return null; }
         }
         return null;
     }

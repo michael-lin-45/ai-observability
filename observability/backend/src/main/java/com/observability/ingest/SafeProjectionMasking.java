@@ -2,6 +2,7 @@ package com.observability.ingest;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -13,6 +14,10 @@ public final class SafeProjectionMasking {
     public Map<String,Object> mask(Map<String,Object> source) {
         var safe = new LinkedHashMap<String,Object>();
         source.forEach((key, value) -> {
+            if (value instanceof Map<?, ?> || value instanceof List<?>) {
+                safe.put(key, maskNested(value));
+                return;
+            }
             String text = null;
             if (value instanceof String string) text = string;
             else if (value instanceof Number number) {
@@ -33,5 +38,20 @@ public final class SafeProjectionMasking {
             safe.put(key, changed ? masked : value);
         });
         return safe;
+    }
+
+    private Object maskNested(Object value) {
+        if (value instanceof String string) return policy.maskText(string);
+        if (value instanceof Map<?, ?> map) {
+            var nested = new LinkedHashMap<String, Object>();
+            map.forEach((key, child) -> nested.put(String.valueOf(key), maskNested(child)));
+            return nested;
+        }
+        if (value instanceof List<?> list) {
+            var nested = new java.util.ArrayList<Object>();
+            for (Object child : list) nested.add(maskNested(child));
+            return nested;
+        }
+        return value;
     }
 }

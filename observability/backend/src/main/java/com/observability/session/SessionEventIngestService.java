@@ -25,6 +25,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SessionEventIngestService {
 
     static final String CURRENT_SCHEMA_VERSION = "1.0";
+    static final String INPUT_SCHEMA_VERSION = "1.1";
+    private static final java.util.Map<String, String> INPUT_SETTLEMENTS = java.util.Map.of(
+            "TURN_WAITING_USER", "WAITING_USER", "TURN_COMPLETED", "COMPLETED", "TURN_FAILED", "FAILED");
 
     private static final Set<String> EVENT_TYPES = Set.of(
             "SESSION_STARTED",
@@ -65,6 +68,10 @@ public class SessionEventIngestService {
             "channel",
             "user_id_token",
             "business_result_code",
+            "business_result",
+            "business_result_state",
+            "business_result_reason",
+            "presentation",
             "feedback_rating",
             "feedback_reason_code",
             "context_version",
@@ -123,15 +130,20 @@ public class SessionEventIngestService {
      * 而不是让调用方看到数据库异常。无法归类的异常原样上抛，绝不伪装成功。
      */
     public SessionEventIngestResult ingest(SessionEventIngestRequest rawRequest) {
+        return ingest(rawRequest, false);
+    }
+
+    /** Transport capability is not an identity or authorization source. */
+    public SessionEventIngestResult ingest(SessionEventIngestRequest rawRequest, boolean rootCancelBoundary) {
         SessionEventIngestRequest request = canonicalize(rawRequest);
         try {
             if (coordinator == null || request == null || validateEnvelope(request) != null) {
-                return transactionTemplate.execute(status -> doIngest(request));
+                return transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary));
             }
             // Producer registration is unique; serialize the producer/session identity before
             // duplicate checks, fact writes and projection reads, including first-ever sessions.
             return coordinator.execute("session", request.producer(), request.sessionId(),
-                    () -> transactionTemplate.execute(status -> doIngest(request)));
+                    () -> transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary)));
         } catch (DataAccessException race) {
             SessionEventIngestResult classified = classifyIntegrityRace(request);
             if (classified != null) {
@@ -184,7 +196,7 @@ public class SessionEventIngestService {
             return null;
         }
         if (inboxRepository.existsByProducerAndEventId(request.producer(), request.eventId())) {
-            return SessionEventIngestResult.duplicate(request.eventId());
+            return classifyDuplicate(request);
         }
         var sequenceOwner = factRepository.findByProducerAndSessionIdAndSequenceNo(
                 request.producer(),
@@ -192,19 +204,34 @@ public class SessionEventIngestService {
                 request.sequence());
         if (sequenceOwner.isPresent()) {
             return sequenceOwner.get().getEventId().equals(request.eventId())
-                    ? SessionEventIngestResult.duplicate(request.eventId())
+                    ? classifyDuplicate(request)
                     : SessionEventIngestResult.conflict(request.eventId());
         }
         return null;
     }
 
-    private SessionEventIngestResult doIngest(SessionEventIngestRequest request) {
+    private SessionEventIngestResult doIngest(SessionEventIngestRequest request, boolean rootCancelBoundary) {
         String envelopeError = validateEnvelope(request);
         if (envelopeError != null) {
             return SessionEventIngestResult.invalid(request == null ? null : request.eventId(), envelopeError);
         }
 
-        if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion())) {
+        // Only an explicit new-root capability opts the old cancellation into this check.
+        // Pure legacy 1.0, including SEC-03 UNKNOWN behavior, is unchanged.
+        String registeredRootSystem = null;
+        if (rootCancelBoundary) {
+            if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion())
+                    || !"SESSION_CANCELLED".equals(request.eventType()) || !"CANCELLED".equals(request.status())) {
+                return SessionEventIngestResult.invalid(request.eventId(), "ROOT_CANCEL_CAPABILITY_MISMATCH");
+            }
+            registeredRootSystem = stampSystem(request.producer());
+            if (systemResolver == null || registeredRootSystem == null || registeredRootSystem.isBlank()
+                    || SystemResolution.UNKNOWN.equalsIgnoreCase(registeredRootSystem)) {
+                return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
+            }
+        }
+
+        if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion()) && !isInputSchema(request)) {
             quarantineUnsupportedSchema(request);
             log.warn(
                     "Session event quarantined: producer={}, eventId={}, schemaVersion={}",
@@ -220,7 +247,7 @@ public class SessionEventIngestService {
         }
 
         if (inboxRepository.existsByProducerAndEventId(request.producer(), request.eventId())) {
-            return SessionEventIngestResult.duplicate(request.eventId());
+            return classifyDuplicate(request);
         }
 
         var sequenceOwner = factRepository.findByProducerAndSessionIdAndSequenceNo(
@@ -229,12 +256,25 @@ public class SessionEventIngestService {
                 request.sequence());
         if (sequenceOwner.isPresent()) {
             return sequenceOwner.get().getEventId().equals(request.eventId())
-                    ? SessionEventIngestResult.duplicate(request.eventId())
+                    ? classifyDuplicate(request)
                     : SessionEventIngestResult.conflict(request.eventId());
         }
 
         Instant receivedAt = Instant.now();
-        String systemKey = stampSystem(request.producer());
+        String systemKey = rootCancelBoundary ? registeredRootSystem : stampSystem(request.producer());
+        if (isInputSchema(request) && (systemResolver == null || systemKey == null || systemKey.isBlank()
+                || SystemResolution.UNKNOWN.equalsIgnoreCase(systemKey))) {
+            return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
+        }
+        var existingFacts = factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                systemKey, request.producer(), request.sessionId());
+        for (SessionFactEvent existing : existingFacts) {
+            if (request.turnId() != null && request.turnId().equals(existing.getTurnId())
+                    && (isInputSchema(request) || INPUT_SCHEMA_VERSION.equals(existing.getSchemaVersion()))
+                    && isSettlement(request.eventType()) && isSettlement(existing.getEventType())) {
+                return SessionEventIngestResult.eventConflict(request.eventId(), "INPUT_SETTLEMENT_CONFLICT");
+            }
+        }
         SessionInboxEvent inbox = new SessionInboxEvent(
                 request.producer(),
                 request.eventId(),
@@ -288,12 +328,24 @@ public class SessionEventIngestService {
 
     private String validateCurrentContract(SessionEventIngestRequest request) {
         String eventType = normalize(request.eventType());
+        if (isInputSchema(request)) {
+            if (!request.eventId().matches("[0-9a-f]{64}")) return "EVENT_ID_INVALID";
+            if (blank(request.eventType()) || !INPUT_SETTLEMENTS.containsKey(request.eventType())) return "EVENT_TYPE_INVALID";
+            if (!INPUT_SETTLEMENTS.get(request.eventType()).equals(request.status())) return "STATUS_INVALID";
+            if ("TURN_WAITING_USER".equals(eventType)) {
+                if (!"WAITING_USER".equals(request.safeProjection().get("outcome_reason"))) {
+                    return "OUTCOME_REASON_REQUIRED";
+                }
+            } else if (request.safeProjection().containsKey("outcome_reason")) {
+                return "OUTCOME_REASON_INVALID";
+            }
+        }
         if (GraphIdentitySafety.isUnsafeIdentifier(request.graphRunId())
                 || GraphIdentitySafety.isUnsafeIdentifier(request.resumeOfGraphRunId())
                 || GraphIdentitySafety.isUnsafeIdentifier(request.graphId())) {
             return "GRAPH_IDENTIFIER_SENSITIVE";
         }
-        if (!EVENT_TYPES.contains(eventType)) {
+        if (!EVENT_TYPES.contains(eventType) && !(isInputSchema(request) && "TURN_WAITING_USER".equals(eventType))) {
             return "EVENT_TYPE_INVALID";
         }
         if (!SESSION_LEVEL_EVENTS.contains(eventType) && blank(request.turnId())) {
@@ -312,10 +364,42 @@ public class SessionEventIngestService {
             return "PAYLOAD_REF_INVALID";
         }
         for (var entry : request.safeProjection().entrySet()) {
-            if (!SAFE_PROJECTION_FIELDS.contains(entry.getKey())) {
+            if (!SAFE_PROJECTION_FIELDS.contains(entry.getKey())
+                    && !(isInputSchema(request) && "outcome_reason".equals(entry.getKey()))) {
                 return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
             }
+            if ("presentation".equals(entry.getKey())) {
+                if (!isInputSchema(request)) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+                try {
+                    TurnPresentationValidator.validate(entry.getValue());
+                } catch (IllegalArgumentException invalid) {
+                    return invalid.getMessage();
+                }
+                continue;
+            }
+            if ("business_result".equals(entry.getKey())
+                    || "business_result_state".equals(entry.getKey())
+                    || "business_result_reason".equals(entry.getKey())) {
+                if (!isInputSchema(request)) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+                try {
+                    com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(
+                            request.safeProjection());
+                    if (objectMapper.writeValueAsBytes(request).length
+                            > com.observability.ingest.BusinessResultProjectionValidator.MAX_EVENT_BYTES) {
+                        return "EVENT_TOO_LARGE";
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    return invalid.getMessage();
+                } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                    return "SAFE_PROJECTION_VALUE_INVALID";
+                }
+                continue;
+            }
             Object value = entry.getValue();
+            if (isInputSchema(request) && value instanceof Number number) {
+                try { new java.math.BigDecimal(number.toString()); }
+                catch (NumberFormatException invalid) { return "SAFE_PROJECTION_VALUE_INVALID"; }
+            }
             if (value != null
                     && !(value instanceof String)
                     && !(value instanceof Number)
@@ -329,6 +413,28 @@ public class SessionEventIngestService {
         try { projectionMasking.mask(request.safeProjection()); }
         catch (IllegalArgumentException unsafe) { return unsafe.getMessage(); }
         return null;
+    }
+
+    private static boolean isInputSchema(SessionEventIngestRequest request) {
+        return INPUT_SCHEMA_VERSION.equals(request.schemaVersion());
+    }
+
+    private static boolean isSettlement(String type) {
+        return INPUT_SETTLEMENTS.containsKey(type) || "SESSION_CANCELLED".equals(type);
+    }
+
+    private SessionEventIngestResult classifyDuplicate(SessionEventIngestRequest request) {
+        var existing = factRepository.findByProducerAndEventId(request.producer(), request.eventId());
+        if (existing.isEmpty()) {
+            throw new IllegalStateException("Session inbox has no corresponding fact");
+        }
+        if (!isInputSchema(request) && !INPUT_SCHEMA_VERSION.equals(existing.get().getSchemaVersion())) {
+            return SessionEventIngestResult.duplicate(request.eventId());
+        }
+        var canonicalizer = new SessionEnvelopeCanonicalizer(objectMapper);
+        return canonicalizer.incoming(request).equals(canonicalizer.stored(existing.get()))
+                ? SessionEventIngestResult.duplicate(request.eventId())
+                : SessionEventIngestResult.eventConflict(request.eventId(), "EVENT_CONTENT_CONFLICT");
     }
 
     private void quarantineUnsupportedSchema(SessionEventIngestRequest request) {

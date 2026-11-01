@@ -49,6 +49,61 @@ class SessionEventIngestServiceTest {
     @Autowired
     private SessionTurnRepository turnRepository;
 
+    @org.springframework.boot.test.context.TestConfiguration
+    static class PresentationOwnerDirectory {
+        @org.springframework.context.annotation.Bean
+        com.observability.ingest.SystemResolver resolver() {
+            return new com.observability.ingest.SystemResolver(new com.observability.ingest.SystemDirectory() {
+                public java.util.List<com.observability.ingest.RegisteredSystem> systems() { return java.util.List.of(); }
+                public java.util.Optional<String> systemKeyForProducer(String producer) {
+                    if ("jiuwenclaw".equals(producer)) return java.util.Optional.of("jiuwenclaw");
+                    if ("mobile-ai-bank-agent".equals(producer)) return java.util.Optional.of("mbank-demo");
+                    return java.util.Optional.empty();
+                }
+            });
+        }
+    }
+
+    @Test
+    void governedPresentationIsAcceptedOn11AndRejectedOtherwise() {
+        var presentation = Map.of(
+                "schema_version", "1", "capture_state", "CAPTURED",
+                "segments", java.util.List.of(
+                        Map.of("kind", "THINK", "offset_ms", 40, "summary", "已收到独立思考事件"),
+                        Map.of("kind", "BODY", "offset_ms", 150)),
+                "truncated", false);
+        SessionEventIngestRequest valid = new SessionEventIngestRequest(
+                "1.1", String.format("%064x", 0xA1L), "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:30:00Z"), "jiuwenclaw", "session-presentation",
+                "turn-presentation", 1, "4bf92f3577b34da6a3ce929d0e0e4736", null, null,
+                null, "COMPLETED", null,
+                new java.util.LinkedHashMap<>(Map.of("output_summary", "完成", "presentation", presentation)));
+        var accepted = ingestService.ingest(valid);
+        assertThat(accepted.outcome()).as(accepted.reasonCode()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+
+        SessionEventIngestRequest legacy = new SessionEventIngestRequest(
+                "1.0", String.format("%064x", 0xA2L), "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:30:01Z"), "jiuwenclaw", "session-presentation",
+                "turn-presentation", 2, "4bf92f3577b34da6a3ce929d0e0e4736", null, null,
+                null, "COMPLETED", null,
+                new java.util.LinkedHashMap<>(Map.of("presentation", presentation)));
+        assertThat(ingestService.ingest(legacy).reasonCode())
+                .isEqualTo("SAFE_PROJECTION_FIELD_NOT_ALLOWED");
+
+        var leak = new java.util.LinkedHashMap<String, Object>(Map.of(
+                "schema_version", "1", "capture_state", "CAPTURED",
+                "segments", java.util.List.of(Map.of("kind", "THINK", "offset_ms", 1,
+                        "summary", "已收到独立思考事件", "reasoning", "leak")),
+                "truncated", false));
+        SessionEventIngestRequest invalid = new SessionEventIngestRequest(
+                "1.1", String.format("%064x", 0xA3L), "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:30:02Z"), "jiuwenclaw", "session-presentation",
+                "turn-presentation", 3, "4bf92f3577b34da6a3ce929d0e0e4736", null, null,
+                null, "COMPLETED", null,
+                new java.util.LinkedHashMap<>(Map.of("presentation", leak)));
+        assertThat(ingestService.ingest(invalid).reasonCode()).isEqualTo("PRESENTATION_INVALID");
+    }
+
     @Test
     void duplicateEventIsAcknowledgedWithoutDuplicatingFactsOrReadModels() {
         SessionEventIngestRequest request = event(

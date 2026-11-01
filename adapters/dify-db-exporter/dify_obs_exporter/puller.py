@@ -434,8 +434,8 @@ class MessagePuller:
     def _pull_node_executions(self, resolved, window: Window, result: PullResult) -> None:
         """工具族投影（`73 §130` / `74 §A1.1`）：`workflow_node_executions` 的 `node_type=tool` 行。
 
-        ★ 产出的 canonical 名（`gen_ai.tool.*`）**映射不到目录 ID** —— `AGT-020/021/022`
-        实测不在 96 条目录 ⇒ 走 `UNMAPPED` 台账（LC-Q1 的预期后果，不是缺陷）。
+        产出的gen_ai.tool源instrument尚无已批准的Dify目录映射，保持UNMAPPED。
+        AGT-020已是A1专属工具终态计数，不能借给此处耗时或DB行数。
         拓扑侧的「实测路径」由 `topology.py` 负责，本方法只做指标投影。
         """
         mapping = resolved.get(NODE_EXECUTIONS_TABLE)

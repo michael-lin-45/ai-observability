@@ -83,6 +83,13 @@ public final class SourceCapabilityRegistry {
                 result.thresholdStatus(), states);
     }
 
+    /** Read-side absence only: never grants scope and never overrides a real observation. */
+    public Map<String, String> fieldAbsence(String system, String feature) {
+        Map<String, String> capability = system == null ? Map.of() : capability(system, feature);
+        if ("NOT_IMPLEMENTED".equals(capability.get("status")) || "WAITING_SOURCE".equals(capability.get("status"))) return capability;
+        return Map.of("status", "NOT_RECEIVED", "reason", "SAMPLE_NOT_RECEIVED");
+    }
+
     private Map<String, String> capability(String system, String feature) {
         return declarations.getOrDefault(system, Map.of()).getOrDefault(feature, Map.of("status", "UNKNOWN", "reason", "UNDECLARED"));
     }

@@ -519,6 +519,12 @@ ALTER TABLE business_events ADD COLUMN IF NOT EXISTS result VARCHAR(16);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS app_version VARCHAR(32);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS endpoint VARCHAR(128);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS turn_id VARCHAR(128);
+-- Bound card interactions (79 supplement §5.3): trusted composite attribution only;
+-- legacy rows keep NULL and are never auto-claimed into a system.
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS producer VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_business_events_system_producer
+    ON business_events(system_key, producer, event_type);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS suggestion_id VARCHAR(128);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS exposure_id VARCHAR(128);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS position_index INT;
@@ -809,33 +815,33 @@ SELECT 'mbank-demo', '手机银行助手 Demo', 'ACTIVE', 'legacy-default-v1',
 FROM (VALUES (1)) AS seed(one)
 WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'mbank-demo');
 
-MERGE INTO obs_system
+INSERT INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,
      deployment_environment, default_catalog_version, created_at, updated_at)
-KEY (system_key)
-VALUES ('jiuwenclaw', 'openJiuwen 高码', 'ACTIVE', 'openjiuwen-v1',
+SELECT 'jiuwenclaw', 'openJiuwen 高码', 'ACTIVE', 'openjiuwen-v1',
         '["jiuwenclaw"]', NULL, NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'jiuwenclaw');
 
-MERGE INTO obs_system_producer (producer, system_key, created_at)
-KEY (producer)
-VALUES ('jiuwenclaw', 'jiuwenclaw', CURRENT_TIMESTAMP);
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'jiuwenclaw', 'jiuwenclaw', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'jiuwenclaw');
 
-MERGE INTO obs_system_producer (producer, system_key, created_at)
-KEY (producer)
-VALUES ('jiuwenswarm-mobile-bank-agent', 'jiuwenclaw', CURRENT_TIMESTAMP);
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'jiuwenswarm-mobile-bank-agent', 'jiuwenclaw', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'jiuwenswarm-mobile-bank-agent');
 
-MERGE INTO obs_system
+INSERT INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,
      deployment_environment, default_catalog_version, created_at, updated_at)
-KEY (system_key)
-VALUES ('credit-mall-lc', '积分商城 LangGraph', 'ACTIVE', 'langchain-v1',
+SELECT 'credit-mall-lc', '积分商城 LangGraph', 'ACTIVE', 'langchain-v1',
         '["credit-mall-lc-agent"]', 'credit-mall', NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'credit-mall-lc');
 
-MERGE INTO obs_system_producer (producer, system_key, created_at)
-KEY (producer)
-VALUES ('credit-mall-lc-agent', 'credit-mall-lc', CURRENT_TIMESTAMP);
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'credit-mall-lc-agent', 'credit-mall-lc', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'credit-mall-lc-agent');
 
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE metrics_agg ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
@@ -969,3 +975,13 @@ CREATE TABLE IF NOT EXISTS observation_identity_quarantine (
 );
 CREATE INDEX IF NOT EXISTS idx_identity_quarantine_system_time
     ON observation_identity_quarantine(system_key, received_at);
+
+-- Only validated finite event types are stored; no client identity or raw payload.
+-- This table is diagnostics, never business facts, grants, Replay or funnel input.
+CREATE TABLE IF NOT EXISTS public_business_event_quarantine (
+    event_type VARCHAR(64) PRIMARY KEY,
+    reason VARCHAR(32) NOT NULL,
+    count_value BIGINT NOT NULL,
+    first_seen_at TIMESTAMP NOT NULL,
+    last_seen_at TIMESTAMP NOT NULL
+);

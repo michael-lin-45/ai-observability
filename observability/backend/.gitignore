@@ -8,7 +8,7 @@ target/
 .vscode/
 
 # Data
-data/
+/data/
 
 # OS
 .DS_Store

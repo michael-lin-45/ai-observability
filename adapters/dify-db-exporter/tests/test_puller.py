@@ -472,6 +472,16 @@ class ToolNodePullTest(unittest.TestCase):
         self.assertEqual(duration["value"], 0.4)
         self.assertEqual(duration["unit"], "s")
 
+    def test_missing_tool_duration_skip_keeps_source_name_through_puller(self):
+        result = _puller(self._gateway([self._node_row(elapsed_time=0)])).pull_once()
+        self.assertNotIn("gen_ai.tool.duration", [m["name"] for m in result.metrics])
+        self.assertEqual(len(result.skipped), 1)
+        skipped = result.skipped[0]
+        self.assertEqual(set(skipped), {"metric", "status", "reason"})
+        self.assertEqual(skipped["metric"], "gen_ai.tool.duration")
+        self.assertEqual(skipped["status"], "NOT_IMPLEMENTED")
+        self.assertIn("no approved metric_id", skipped["reason"])
+
     def test_non_tool_rows_are_not_tool_metrics(self):
         result = _puller(self._gateway([self._node_row(node_type="llm")])).pull_once()
         self.assertFalse([m for m in result.metrics if m["name"].startswith("gen_ai.tool")])

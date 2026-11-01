@@ -77,8 +77,15 @@ param(
   # Q12: explicit successful snapshot report + its full source SHA manifest.
   # Never silently source an upgraded run's mock from the older main-repository HEAD.
   [string]$RerankerSnapshotReport = '',
+  # Optional pristine git archive, still checked against every original vendor SHA.
+  [string]$RerankerCarrierDirectory = '',
   # Optional attested owned build; leaves upstream read-only and rejects drifted jars/extension closure.
   [string]$BankBuildProof = '',
+  # P161: new Runtime must already be embedded and attested; never mix old fat jars with new classes.
+  [switch]$InputTurns,
+  [string]$SessionEventTokenFile = '',
+  [string]$ModelEnvironmentFile = '',
+  [string]$OwnedPlatformRunRoot = '',
   [int]$StartupBudgetSec = 200,
   [int]$TurnBudgetSec = 180,
   [string]$ExtVersion = '0.1.2',
@@ -132,10 +139,32 @@ $carrierDir = Join-Path $repoRoot "demo/$Carrier"
 $demoDir    = Join-Path $carrierDir 'upstream/bank-intent-acceptance-demo'
 $producer   = "$Carrier-e2e"
 
-$statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
-if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
-$state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清库、不重启共享栈。'; exit 2 }
+# Merge guard: obsolete per-file credentials must not silently select Shared.
+if ($SessionEventTokenFile) {
+  throw 'INGEST_LEGACY_TOKEN_PARAMETER: use CredentialMode Owned, OwnedRunRoot and ObservabilityStatePath'
+}
+if ($OwnedPlatformRunRoot) {
+  if ($CredentialMode -ne 'Owned') { throw 'INGEST_OWNED_MODE_REQUIRED' }
+  if (!$OwnedRunRoot -or ![string]::Equals([IO.Path]::GetFullPath($OwnedRunRoot).TrimEnd('\','/'), [IO.Path]::GetFullPath($OwnedPlatformRunRoot).TrimEnd('\','/'), [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'INGEST_OWNED_ROOT_MISMATCH'
+  }
+}
+
+if($OwnedPlatformRunRoot) {
+  $ownedLaunch=Assert-JiuwenOwnedPlatformLaunch $repoRoot $OwnedPlatformRunRoot $BackendPort $env:SPRING_DATASOURCE_URL $env:OBS_TASK6_FRESH_DATABASE
+  $parents=@{}
+  foreach($process in (Get-CimInstance Win32_Process)){$parents[[int]$process.ProcessId]=[int]$process.ParentProcessId}
+  foreach($binding in @(@{port=$BackendPort;pid=$ownedLaunch.backendPid},@{port=([uri]$ownedLaunch.uiUrl).Port;pid=$ownedLaunch.uiPid})) {
+    $listeners=@(Get-NetTCPConnection -LocalPort $binding.port -State Listen -ErrorAction SilentlyContinue)
+    if(!(Get-Process -Id $binding.pid -ErrorAction SilentlyContinue) -or !$listeners.Count){throw 'Owned platform process/port is not alive'}
+    foreach($listener in $listeners){if(!(Test-JiuwenOwnedProcessLineage $listener.OwningProcess $binding.pid $parents)){throw 'Listener is not an attested process or its child'}}
+  }
+} else {
+  $statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
+  if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
+  $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+  if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清库、不重启共享栈。'; exit 2 }
+}
 
 # 服务清单：agent-id 与端口逐条抄自上游 application.yml（实测，不猜）
 $allServices = @(
@@ -162,6 +191,9 @@ $wanted = if ($Only) { @(($allServices | Where-Object { $_.agentId -eq $Only }).
           else { @('intent-agent-runtime', 'balance-agent-runtime') }
 $services = @($allServices | Where-Object { $_.name -in $wanted })
 $buildProof = $null
+if($InputTurns -and ($NoSessionEvents -or !$SessionEventAgents -or !$BankBuildProof)) {
+  throw 'Input-turn mode requires reliable events, explicit owner agents and a fresh attested bank build'
+}
 if ($BankBuildProof) {
   if (-not $RerankerSnapshotReport) { throw 'Owned bank build requires an explicit matching snapshot report' }
   $buildProof = Get-Content -LiteralPath $BankBuildProof -Raw | ConvertFrom-Json
@@ -182,6 +214,7 @@ foreach ($s in $services) {
   if (-not (Test-Path -LiteralPath $jarPath)) {
     Write-Host "ERR: 缺 jar $jarPath`n     先跑：cd $demoDir; mvn -o -B -DskipTests package"; exit 2
   }
+  if($InputTurns){Assert-JiuwenInputTurnBankJar $jarPath $buildProof}
   $s.jar = $jarPath
 }
 
@@ -230,7 +263,7 @@ $outDir = Join-Path $repoRoot "tmp/test/jiuwen-bank-run/$stamp"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 # 模型三元组只从 gitignore 的 tmp/ 读，写进同样 gitignore 的工作目录
-$envFile = Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh'
+$envFile = if($ModelEnvironmentFile){[IO.Path]::GetFullPath($ModelEnvironmentFile)}else{Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh'}
 $modelSettings = Get-JiuwenBankModelSettings $ModelMode $envFile $ModelName $FixtureModelPort
 $base=$modelSettings.base; $model=$modelSettings.model; $key=$modelSettings.key
 $fixtureSource = Join-Path $carrierDir 'adapter/testing/deterministic_model.py'
@@ -313,7 +346,7 @@ if ($useSessionEvents -and $SessionEventAgents) {
 }
 if ($useSessionEvents) {
   if (-not $ingCred) {
-    Write-Host "ERR: 会话事件腿需要 ingest token，但 $ingestFile 缺失或为空。"
+    Write-Host 'ERR: 会话事件腿需要 ingest token，但权威凭据未解析到非空值。'
     Write-Host '     补 token，或显式传 -NoSessionEvents（此时 SCT 组不得据本轮签收）。'
     exit 2
   }
@@ -365,7 +398,13 @@ if ($RerankerSnapshotReport) {
   if ($UseDiskRerankerScript) { throw 'Choose verified snapshot report or unverified disk mock, not both' }
   $pristineMock = Join-Path $outDir 'work/mock_reranker.snapshot.py'
   New-Item -ItemType Directory -Force -Path (Split-Path $pristineMock) | Out-Null
-  $mockProof = Copy-JiuwenVendorMock $RerankerSnapshotReport $carrierDir $pristineMock
+  $mockCarrier=$carrierDir
+  if($RerankerCarrierDirectory) {
+    $mockCarrier=[IO.Path]::GetFullPath($RerankerCarrierDirectory)
+    $ownedPrefix=[IO.Path]::GetFullPath((Join-Path $repoRoot 'tmp/test')).TrimEnd('\')+'\'
+    if(!$mockCarrier.StartsWith($ownedPrefix,[StringComparison]::OrdinalIgnoreCase)){throw 'Pristine vendor archive must be run-owned'}
+  }
+  $mockProof = Copy-JiuwenVendorMock $RerankerSnapshotReport $mockCarrier $pristineMock
   Write-Host ("   verified vendor mock commit={0} SHA256={1} files={2}" -f $mockProof.commit, $mockProof.sha256, $mockProof.files)
   $rerankerScript = $pristineMock
 } elseif (-not $UseDiskRerankerScript) {
@@ -476,6 +515,7 @@ foreach ($s in $services) {
     "--openjiuwen.service.otel.service-name=$($s.agentId)"
   )
   $isOwner = $useSessionEvents -and (-not $ownerAgents.Count -or $s.agentId -in $ownerAgents)
+  $appArgs += @(Get-JiuwenInputTurnArguments ([bool]$InputTurns) ([bool]$isOwner) $buildProof)
   if ($isOwner) {
     $appArgs += @(
       '--openjiuwen.service.otel.session-events.enabled=true',

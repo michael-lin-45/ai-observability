@@ -1,0 +1,2 @@
+# Exact synthetic credential finding; expected count prevents blanket waiver.
+demo/mobile-bank-jiuwen-java/adapter/business-result/src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java	token-assignment	Fixed owned-unused offline test credential; transport always returns retryable and never reaches a real ingest service.	1

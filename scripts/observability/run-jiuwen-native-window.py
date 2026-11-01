@@ -1,0 +1,491 @@
+"""Owned T11 window. Frozen launcher handles keys; commands/env remain in memory only.
+
+Control uses create-only JSON files under data/control: id, action, roles. This
+does not terminate unknown listeners, rebuild artifacts, or sign acceptance.
+"""
+import argparse
+import datetime
+import hashlib
+import importlib.util
+import json
+import math
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+import psutil
+
+
+MONEY_ROLES = ('intent', 'balance', 'transfer', 'wealth-advisor', 'wealth-purchase', 'general-assistant')
+MONEY_SYSTEM = 'mobile-bank-jiuwen-java'
+
+
+def validate_money_shape(profile):
+    expected = {'schema', 'profileId', 'system_key', 'enabled_roles',
+                'manifest_sha256', 'role_lock_sha256', 'controller_sha256'}
+    if (not isinstance(profile, dict) or set(profile) != expected
+            or type(profile.get('schema')) is not int or profile['schema'] != 1
+            or profile['profileId'] != 'consumer-transfer-money-v1'
+            or profile['system_key'] != MONEY_SYSTEM or profile['enabled_roles'] != ['transfer']):
+        raise RuntimeError('MONEY_PROFILE_INVALID')
+    for key in ('manifest_sha256', 'role_lock_sha256', 'controller_sha256'):
+        value = profile[key]
+        if not isinstance(value, str) or len(value) != 64 or set(value) - set('0123456789abcdef'):
+            raise RuntimeError('MONEY_PROFILE_INVALID')
+
+
+def load_money_profile(path, release, controller):
+    if path is None:
+        return None
+    try:
+        def unique_keys(pairs):
+            value = {}
+            for key, item in pairs:
+                if key in value:
+                    raise ValueError('DUPLICATE_PROFILE_KEY')
+                value[key] = item
+            return value
+        profile = json.loads(Path(path).read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
+    except (OSError, ValueError):
+        raise RuntimeError('MONEY_PROFILE_INVALID') from None
+    validate_money_shape(profile)
+    if (profile['manifest_sha256'] != digest(Path(release) / 'sut-manifest-experiment.json')
+            or profile['role_lock_sha256'] != digest(Path(release) / 'role-lock.json')
+            or profile['controller_sha256'] != digest(controller)):
+        raise RuntimeError('MONEY_PROFILE_BINDING_MISMATCH')
+    return profile
+
+
+def clean_money_environment(environment):
+    blocked = {'springapplicationjson', 'javatooloptions', 'javaoptions', 'jdkjavaoptions'}
+    return {key: value for key, value in environment.items()
+            if normalized_property(key) not in blocked
+            and not normalized_property(key).startswith('bankmoneyexecution')}
+
+
+def normalized_property(name):
+    return ''.join(char.lower() for char in name if char.isalnum())
+
+
+def prepare_agent_launch(role, command, environment, profile):
+    if profile is not None:
+        validate_money_shape(profile)
+    if (role not in MONEY_ROLES or command.count('-jar') != 1
+            or command.index('-jar') + 1 >= len(command)
+            or Path(command[command.index('-jar') + 1]).name != 'bank-' + role + '-agent-runtime-0.1.2.jar'):
+        raise RuntimeError('MONEY_AGENT_ROLE_MISMATCH')
+    for arg in command:
+        name = arg[2:] if arg.startswith('--') or arg.lower().startswith('-d') else ''
+        canonical = normalized_property(name.split('=', 1)[0])
+        if canonical.startswith('bankmoneyexecution') or canonical == 'springapplicationjson':
+            raise RuntimeError('MONEY_AGENT_OPTIONS_CONFLICT')
+    enabled = profile is not None and role == 'transfer'
+    result = list(command) + ['--bank.money-execution.enabled=' + str(enabled).lower()]
+    if enabled:
+        result += ['--bank.money-execution.system-key=' + MONEY_SYSTEM]
+    return result, clean_money_environment(environment)
+
+
+def redis_launch_command(binary, directory, port, profile):
+    if profile is not None:
+        validate_money_shape(profile)
+    command = [str(binary), '--bind', '127.0.0.1', '--port', str(port),
+               '--dir', str(directory), '--dbfilename', 'dump.rdb', '--appendonly', 'yes']
+    if profile is not None:
+        command += ['--appendfsync', 'always']
+    return command
+
+
+def created(pid):
+    return psutil.Process(pid).create_time()
+
+
+def require_owned(owned, role):
+    if role not in owned:
+        raise RuntimeError('ROLE_NOT_OWNED')
+    return owned[role]
+
+
+def process_evidence(item):
+    code = item['process'].poll()
+    return {'pid': item['process'].pid, 'created': item['created'],
+            'state': 'RUNNING_AT_CHECK' if code is None else 'EXITED', 'exit_code': code}
+
+
+def control_failure(error):
+    # TimeoutExpired can include the entire command; never serialize arbitrary
+    # exception text into a control receipt.
+    codes = {'PROCESS_IDENTITY_CHANGED', 'ROLE_NOT_OWNED', 'ROLE_STILL_RUNNING',
+             'ARTIFACT_CHANGED', 'OWNED_CHILD_EXITED'}
+    if isinstance(error, RuntimeError) and str(error) in codes:
+        return type(error).__name__ + ':' + str(error)
+    return type(error).__name__
+
+
+def stop_owned(item, identity=created):
+    child = item['process']
+    if child.poll() is not None:
+        return dict(process_evidence(item), method='ALREADY_EXITED')
+    if identity(child.pid) != item['created']:
+        raise RuntimeError('PROCESS_IDENTITY_CHANGED')
+    child.terminate()
+    code = child.wait(timeout=30)
+    return {'pid': child.pid, 'created': item['created'], 'state': 'EXITED',
+            'exit_code': code, 'method': 'TERMINATED'}
+
+
+def perform_control(request, owned, spawn, identity=created):
+    """Report observations from held handles, including work before a partial failure.
+
+    RUNNING_AT_CHECK is only an immediate poll, never application readiness. An
+    action failure is cached by handle_control just like success; a retry must use
+    a new ID rather than repeat already-completed work.
+    """
+    outcomes = []
+    for role in request['roles']:
+        item = require_owned(owned, role)
+        row = {'role': role, 'action': request['action'], 'previous': process_evidence(item)}
+        outcomes.append(row)
+        try:
+            if request['action'] in ('stop', 'restart'):
+                row['previous'] = stop_owned(item, identity)
+            if request['action'] in ('start', 'restart'):
+                if item['process'].poll() is None:
+                    raise RuntimeError('ROLE_STILL_RUNNING')
+                if digest(item['artifact']) != item['sha256']:
+                    raise RuntimeError('ARTIFACT_CHANGED')
+                spawn(role, item['command'], item['cwd'], item['env'], item['artifact'])
+                row['current'] = process_evidence(owned[role])
+                if row['current']['exit_code'] is not None:
+                    raise RuntimeError('OWNED_CHILD_EXITED')
+            row['state'] = 'DONE'
+        except Exception as error:
+            if 'method' not in row['previous']:
+                row['previous'] = process_evidence(item)
+            # spawn registers the held Popen before publishing state. A publish
+            # failure must still report the new instance and must not retry it.
+            replacement = owned.get(role)
+            if replacement is not None and replacement is not item:
+                row['current'] = process_evidence(replacement)
+            row.update(state='FAILED', reason=control_failure(error))
+            return {'state': 'FAILED', 'outcomes': outcomes, 'reason': row['reason']}
+    return {'state': 'DONE', 'outcomes': outcomes}
+
+
+def validate_resume(state, manifest_sha, identity=created):
+    if state.get('manifest_sha256') != manifest_sha:
+        raise RuntimeError('RESUME_MANIFEST_MISMATCH')
+    owners = [(state['supervisor_pid'], state['supervisor_created'])]
+    owners += [(item['pid'], item['created']) for item in state['processes'].values()]
+    for pid, timestamp in owners:
+        try:
+            if identity(pid) == timestamp:
+                raise RuntimeError('PRIOR_OWNER_RUNNING')
+        except (ProcessLookupError, psutil.NoSuchProcess):
+            pass
+
+
+def validate_control(data, owned):
+    if not isinstance(data.get('id'), str) or not data['id'].isalnum():
+        raise ValueError('CONTROL_ID_INVALID')
+    roles = data.get('roles')
+    if data.get('action') not in ('restart', 'stop', 'start'):
+        raise ValueError('CONTROL_ACTION_INVALID')
+    if not isinstance(roles, list) or not roles or any(not isinstance(r, str) for r in roles):
+        raise ValueError('CONTROL_ROLES_INVALID')
+    if len(set(roles)) != len(roles) or any(r not in owned for r in roles):
+        raise ValueError('CONTROL_ROLES_INVALID')
+    return roles
+
+
+def digest(path):
+    with Path(path).open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def listening(port):
+    with socket.socket() as probe:
+        probe.settimeout(.2)
+        return probe.connect_ex(('127.0.0.1', port)) == 0
+
+
+def registry_ready(log_text, offset, agents):
+    """Only this root incarnation's discovered remotes count as dependency readiness."""
+    fresh = log_text[offset:]
+    return all("Discovered remote agent '" + agent + "'" in fresh for agent in agents)
+
+
+def publish_json(path, payload):
+    """Close a complete same-directory temporary file before publishing on Windows."""
+    path = Path(path)
+    if path.exists():
+        raise FileExistsError(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                         prefix='.' + path.name + '.', suffix='.tmp', delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, allow_nan=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # Windows rename is atomic and refuses an existing destination.
+        os.rename(temporary, path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()
+
+
+def read_control_result(path, expected_id):
+    result = json.loads(Path(path).read_text(encoding='utf-8'))
+    if not isinstance(result, dict) or result.get('id') != expected_id:
+        raise RuntimeError('CONTROL_RESPONSE_ID_MISMATCH')
+    return result
+
+
+def validate_action_evidence(response, action, roles):
+    """A client must not use a legacy bare DONE as actual exit evidence."""
+    def valid_identity(record):
+        return (isinstance(record, dict) and type(record.get('pid')) is int and record['pid'] > 0
+                and type(record.get('created')) in (float, int) and math.isfinite(record['created'])
+                and record['created'] > 0)
+    rows = response.get('outcomes')
+    if response.get('state') != 'DONE' or not isinstance(rows, list) or len(rows) != len(roles):
+        raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+    for role, row in zip(roles, rows):
+        if not isinstance(row, dict) or (row.get('role'), row.get('action'), row.get('state')) != (role, action, 'DONE'):
+            raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+        previous = row.get('previous')
+        if (not valid_identity(previous) or previous.get('state') != 'EXITED'
+                or type(previous.get('exit_code')) is not int):
+            raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+        if action in ('start', 'restart'):
+            current = row.get('current')
+            if (not valid_identity(current) or current.get('state') != 'RUNNING_AT_CHECK'
+                    or 'exit_code' not in current or current['exit_code'] is not None
+                    or (current['pid'], current['created']) == (previous['pid'], previous['created'])):
+                raise RuntimeError('CONTROL_EVIDENCE_INVALID')
+    return rows
+
+
+def archive_request(path):
+    path.rename(path.with_name(path.name + '.' + uuid.uuid4().hex + '.handled'))
+
+
+def handle_control(path, owned, perform, completed):
+    """A malformed/repeated/file-failed control must never tear down the window.
+
+    Completed actions are cached before publishing their receipt. A failed receipt
+    write can be retried without restarting the role a second time. This cache is
+    process-local; it does not claim crash-safe exactly-once across supervisors.
+    """
+    try:
+        request = json.loads(path.read_text(encoding='utf-8'))
+        validate_control(request, owned)
+        ident = request['id']
+        if path.name != ident + '.request.json':
+            raise ValueError('CONTROL_FILENAME_ID_MISMATCH')
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(',', ':'),
+                                                allow_nan=False).encode('utf-8')).hexdigest()
+        result_path = path.with_name(ident + '.result.json')
+        response = read_control_result(result_path, ident) if result_path.exists() else completed.get(ident)
+        if response is not None and response.get('request_sha256') != request_hash:
+            conflict = {'id': ident, 'state': 'FAILED', 'reason': 'CONTROL_ID_REUSE_CONFLICT'}
+            try: archive_request(path)
+            except OSError as error: conflict['archive_error'] = type(error).__name__
+            return conflict
+        if response is None:
+            response = {'id': ident, 'request_file': path.name, 'request_sha256': request_hash}
+            try:
+                outcome = perform(request)
+                # None remains supported for existing in-process action callbacks;
+                # the production callback always supplies per-process evidence.
+                response.update(outcome or {'state': 'DONE'})
+            except Exception as error:
+                response.update(state='FAILED', reason=control_failure(error))
+            completed[ident] = dict(response)
+        if not result_path.exists():
+            publish_json(result_path, response)
+        response = dict(response)
+        try: archive_request(path)
+        except OSError as error: response['archive_error'] = type(error).__name__
+        return response
+    except Exception as error:
+        return {'state': 'FAILED', 'reason': 'CONTROL_FILE_ERROR', 'error_type': type(error).__name__}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--release', type=Path, required=True)
+    parser.add_argument('--data', type=Path, required=True)
+    parser.add_argument('--workspace', type=Path, required=True)
+    parser.add_argument('--closure', type=Path, required=True)
+    parser.add_argument('--vault', type=Path, required=True)
+    parser.add_argument('--database', type=Path, required=True)
+    parser.add_argument('--redis-port', type=int, default=16381)
+    parser.add_argument('--money-profile', type=Path, help='owned SHA-bound transfer-only deployment profile')
+    parser.add_argument('--resume-data', action='store_true', help='reuse this owned data only after all prior owners stopped')
+    args = parser.parse_args()
+    money_profile = load_money_profile(args.money_profile, args.release, __file__)
+    if not args.database.with_suffix('.mv.db').is_file():
+        raise RuntimeError('OWNED_DATABASE_COPY_REQUIRED')
+    args.data.mkdir(parents=True, exist_ok=True)
+    control = args.data / 'control'
+    control.mkdir(exist_ok=True)
+    previous_state = args.data / 'supervisor-state.json'
+    if previous_state.exists() and not args.resume_data:
+        raise RuntimeError('SUPERVISOR_DATA_ALREADY_USED')
+    lock = json.loads((args.release / 'role-lock.json').read_text(encoding='utf-8'))
+    if money_profile is not None and 'redis/redis-server.exe' not in lock['frozen_artifacts']:
+        raise RuntimeError('MONEY_PROFILE_REDIS_REQUIRED')
+    manifest = args.release / 'sut-manifest-experiment.json'
+    if args.resume_data:
+        validate_resume(json.loads(previous_state.read_text(encoding='utf-8')), digest(manifest))
+    for item in lock['frozen_artifacts'].values():
+        if digest(item['path']) != item['sha256']:
+            raise RuntimeError('SUPPORTING_ARTIFACT_DRIFT')
+    for ui in lock['ui'].values():
+        for path, sha in ui['files'].items():
+            if digest(Path(ui['root']) / path) != sha:
+                raise RuntimeError('UI_INPUT_DRIFT')
+    ports = [18099, *range(18200, 18206), 18310, 18478, 9090, 4317, 4318, 8765, args.redis_port]
+    if any(listening(port) for port in ports):
+        raise RuntimeError('PORT_OCCUPIED_NO_PROCESS_STOPPED')
+    frozen = lock['frozen_artifacts']
+    launcher_path = frozen['launcher/start-jiuwen-consumer-native.py']['path']
+    spec = importlib.util.spec_from_file_location('frozen_native_launcher', launcher_path)
+    launcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launcher)
+    env = clean_money_environment(os.environ)
+    env['JAVA_HOME'] = 'C:/Program Files/Java/jdk-17'
+    env['PATH'] = env['JAVA_HOME'] + '/bin;' + env['PATH']
+    for key in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'SPRING_PROFILES_ACTIVE', 'SERVER__PORT'):
+        env.pop(key, None)
+    env.update(OPENJIUWEN_SERVICE_MIDDLEWARE_CHECKPOINTER_TYPE='redis',
+               OPENJIUWEN_SERVICE_MIDDLEWARE_REDIS_DEFAULT_HOST='127.0.0.1',
+               OPENJIUWEN_SERVICE_MIDDLEWARE_REDIS_DEFAULT_PORT=str(args.redis_port))
+    launcher_args = [launcher_path, '--manifest', str(manifest), '--data-dir', str(args.data / 'agents'),
+                     '--closure-root', str(args.closure), '--vault-root', str(args.vault)]
+    verification = subprocess.run([sys.executable, *launcher_args, '--verify-only'], env=env)
+    if verification.returncode:
+        raise RuntimeError('LAUNCHER_VERIFY_FAILED')
+    if args.resume_data:
+        previous_state.rename(args.data / ('supervisor-state.previous.' + uuid.uuid4().hex + '.json'))
+    owned = {}
+    state = {'release': str(args.release), 'manifest_sha256': digest(manifest),
+             'supervisor_pid': os.getpid(), 'supervisor_created': created(os.getpid()),
+             'supervisor_source_sha256': digest(__file__), 'processes': {}}
+    if money_profile is not None:
+        state['money_profile'] = {'id': money_profile['profileId'], 'sha256': digest(args.money_profile),
+                                  'enabled_roles': ['transfer'], 'system_key': MONEY_SYSTEM}
+
+    def publish():
+        for role, item in owned.items():
+            state['processes'][role] = {
+                **process_evidence(item), 'artifact': item['artifact'],
+                'artifact_sha256': item['sha256'], 'started_at': item['started_at']}
+            state['processes'][role]['alive'] = state['processes'][role]['exit_code'] is None
+        temporary = args.data / 'state.next.json'
+        temporary.write_text(json.dumps(state, indent=2), encoding='utf-8')
+        temporary.replace(args.data / 'supervisor-state.json')
+
+    def spawn(role, command, cwd, child_env, artifact):
+        log = args.data / (role + '.log')
+        with log.open('ab') as output:
+            proc = subprocess.Popen(command, cwd=cwd, env=child_env, stdout=output,
+                                    stderr=subprocess.STDOUT,
+                                    creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS)
+        owned[role] = {'process': proc, 'created': created(proc.pid), 'command': command,
+                       'cwd': cwd, 'env': child_env, 'artifact': str(artifact), 'sha256': digest(artifact),
+                       'started_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        publish()
+        return proc
+
+    real_subprocess = subprocess
+    class CapturedLauncherProcesses:
+        def __getattr__(self, key): return getattr(real_subprocess, key)
+        def Popen(self, command, **kwargs):
+            if '-jar' in command:
+                artifact = command[command.index('-jar') + 1]
+                role = next(r for r in launcher.ROLES if Path(artifact).name == 'bank-' + r + '-agent-runtime-0.1.2.jar')
+                command, child_env = prepare_agent_launch(role, command, kwargs['env'], money_profile)
+                kwargs = dict(kwargs, env=child_env)
+            else:
+                artifact, role = command[1], 'reranker'
+            proc = real_subprocess.Popen(command, **kwargs)
+            owned[role] = {'process': proc, 'created': created(proc.pid), 'command': command,
+                           'cwd': kwargs['cwd'], 'env': kwargs['env'], 'artifact': str(artifact),
+                           'sha256': digest(artifact),
+                           'started_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            publish()
+            return proc
+    launcher.subprocess = CapturedLauncherProcesses()
+    java = env['JAVA_HOME'] + '/bin/java.exe'
+    redis_dir = args.data / 'redis'
+    redis_dir.mkdir(exist_ok=args.resume_data)
+    redis = frozen.get('redis/redis-server.exe', {}).get('path', 'C:/Program Files/Redis/redis-server.exe')
+    ingest_value = (args.vault / 'observability/backend/data/obs-ingest-token.txt').read_text(encoding='utf-8-sig').strip()
+    try:
+        spawn('redis', redis_launch_command(redis, redis_dir, args.redis_port, money_profile), args.data, env, redis)
+        back = dict(env)
+        # Existing credentials stay in the copied DB. No bootstrap/reset values are supplied.
+        back['OBS_INGEST_TOKEN'] = ingest_value
+        back.update(OBS_INGEST_SYSTEMS='mobile-bank-jiuwen-java',
+                    OBS_RETENTION_DAYS='0', OBS_DEMO_SEED_BUSINESS_EVENTS='false',
+                    OBS_METRIC_QUERY_SOURCE='sql', OBS_PROMETHEUS_ENABLED='false',
+                    SPRING_DATASOURCE_URL='jdbc:h2:file:' + args.database.as_posix() + ';MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE')
+        backend = frozen['backend']['path']
+        spawn('backend', [java, '-Xmx512m', '-XX:ActiveProcessorCount=2', '-Dfile.encoding=UTF-8', '-jar', backend,
+                          '--server.port=9090', '--server.address=127.0.0.1'], args.data, back, backend)
+        col = dict(env)
+        col['OBS_INGEST_TOKEN'] = ingest_value
+        collector = frozen['collector/otelcol-contrib.exe']['path']
+        spawn('collector', [collector, '--config', frozen['collector/config-demo.yaml']['path']], args.data, col, collector)
+        saved_env, saved_argv = dict(os.environ), sys.argv
+        try:
+            os.environ.clear(); os.environ.update(env)
+            sys.argv = launcher_args
+            launcher.main()
+        finally:
+            sys.argv = saved_argv
+            os.environ.clear(); os.environ.update(saved_env)
+        gateway = frozen['gateway/gateway.py']['path']
+        spawn('gateway', [sys.executable, gateway, '--upstream', 'http://127.0.0.1:18200/query', '--port', '18310',
+                          '--system-key', 'mobile-bank-jiuwen-java', '--timeout', '210'], args.data, env, gateway)
+        for role, port, key in [('mobile', 18478, 'mobile'), ('obsui', 8765, 'observability')]:
+            root = Path(lock['ui'][key]['root'])
+            vite = root / 'node_modules/vite/bin/vite.js'
+            ui_env = dict(env)
+            if role == 'mobile': ui_env.update(VITE_BACKEND_PORT='18310', VITE_API_PATH='/api/bank/chat', MSYS_NO_PATHCONV='1')
+            spawn(role, ['node', str(vite), '--host', '127.0.0.1', '--port', str(port), '--strictPort'], root, ui_env, vite)
+        deadline = time.monotonic() + 120
+        while not all(listening(port) for port in ports):
+            if any(item['process'].poll() is not None for item in owned.values()):
+                raise RuntimeError('OWNED_CHILD_EXITED')
+            if time.monotonic() > deadline: raise RuntimeError('WINDOW_READY_TIMEOUT')
+            time.sleep(.5)
+        publish()
+        print('T11_OWNED_WINDOW_READY', flush=True)
+        completed = {}
+        def perform(request):
+            return perform_control(request, owned, spawn)
+        while True:
+            for path in sorted(control.glob('*.request.json')):
+                try:
+                    state['last_control'] = handle_control(path, owned, perform, completed)
+                    publish()
+                except Exception as error:
+                    # A control/state file failure is local to the request, not a
+                    # reason to execute the whole-window finally cleanup below.
+                    print('CONTROL_FILE_FAILURE ' + type(error).__name__, flush=True)
+            time.sleep(.2)
+    finally:
+        for item in reversed(list(owned.values())):
+            stop_owned(item)
+
+
+if __name__ == '__main__': main()

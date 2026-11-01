@@ -39,6 +39,7 @@ public final class SessionEventHttpResponses {
             case DUPLICATE -> HttpStatus.OK;
             case INVALID -> HttpStatus.BAD_REQUEST;
             case SEQUENCE_CONFLICT -> HttpStatus.CONFLICT;
+            case EVENT_CONFLICT -> HttpStatus.CONFLICT;
             case UNSUPPORTED_SCHEMA -> HttpStatus.UNPROCESSABLE_ENTITY;
         };
     }
@@ -49,6 +50,7 @@ public final class SessionEventHttpResponses {
             case DUPLICATE -> "SESSION_EVENT_DUPLICATE";
             case INVALID -> "SESSION_EVENT_INVALID";
             case SEQUENCE_CONFLICT -> "SESSION_EVENT_SEQUENCE_CONFLICT";
+            case EVENT_CONFLICT -> "SESSION_EVENT_CONFLICT";
             case UNSUPPORTED_SCHEMA -> "SESSION_EVENT_UNSUPPORTED_SCHEMA";
         };
     }
@@ -57,7 +59,7 @@ public final class SessionEventHttpResponses {
         return switch (result.outcome()) {
             case ACCEPTED -> "ACCEPTED";
             case DUPLICATE -> "DUPLICATE";
-            case INVALID, SEQUENCE_CONFLICT -> "REJECTED";
+            case INVALID, SEQUENCE_CONFLICT, EVENT_CONFLICT -> "REJECTED";
             case UNSUPPORTED_SCHEMA -> "QUARANTINED";
         };
     }

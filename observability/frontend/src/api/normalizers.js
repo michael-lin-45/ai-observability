@@ -82,7 +82,110 @@ export function normalizeSessionTurn(turn = {}, index = 0) {
     duration: durationMs == null ? '缺数' : `${durationMs}ms`,
     tokens,
     payloadAvailable: turn.payloadAvailable === true,
+    ...normalizeBusinessResult(turn),
   };
+}
+
+/** Explicit fact fields only. Runtime status and answer text are never business evidence. */
+export function normalizeBusinessResult(turn = {}) {
+  const rawState = firstDefined(turn.businessResultState, turn.business_result_state);
+  const rawReason = firstDefined(turn.businessResultReason, turn.business_result_reason, null);
+  const state = ['AVAILABLE', 'WAITING_SOURCE', 'NOT_RECEIVED', 'NOT_IMPLEMENTED'].includes(rawState)
+    ? rawState : 'NOT_RECEIVED';
+  const empty = { businessResult: null, businessResultState: state,
+    businessResultReason: rawReason || (state === 'NOT_RECEIVED' ? 'SAMPLE_NOT_RECEIVED' : null) };
+  const invalid = () => ({ ...empty, businessResultState: 'WAITING_SOURCE', businessResultReason: 'INVALID_EXTENSION' });
+  if (state === 'WAITING_SOURCE' && !['NO_EXTENSION', 'SIGNATURE_INVALID', 'BINDING_INVALID',
+    'UNSUPPORTED_VERSION', 'INVALID_EXTENSION', 'UPSTREAM_SIGNAL_ABSENT', 'CHANNEL_NOT_BUILT',
+    'QUERY_NOT_CONNECTED', 'DEFINITION_NOT_PUBLISHED'].includes(rawReason)) return invalid();
+  const raw = firstDefined(turn.businessResult, turn.business_result);
+  if (state === 'NOT_RECEIVED' || state === 'NOT_IMPLEMENTED') return empty;
+  if (!raw) return state === 'AVAILABLE'
+    ? { ...empty, businessResultState: 'WAITING_SOURCE', businessResultReason: 'INVALID_EXTENSION' } : empty;
+  const version = firstDefined(raw.schemaVersion, raw.schema_version);
+  if (version !== '1') return { ...empty, businessResultState: 'WAITING_SOURCE', businessResultReason: 'UNSUPPORTED_VERSION' };
+  if (!['DEMO', 'LIVE'].includes(raw.scope) || !['COMPLETED', 'FAILED', 'CANCELLED', 'MIXED'].includes(raw.summary)
+      || !Array.isArray(raw.operations) || raw.operations.length < 1 || raw.operations.length > 16) return invalid();
+  const operations = [];
+  const attempts = new Set();
+  for (const row of raw.operations) {
+    if (!row || typeof row !== 'object') return invalid();
+    const operation = {
+      operationId: firstDefined(row.operationId, row.operation_id),
+      toolCallId: firstDefined(row.toolCallId, row.tool_call_id),
+      attempt: row.attempt, toolName: firstDefined(row.toolName, row.tool_name), outcome: row.outcome,
+      resultCode: firstDefined(row.resultCode, row.result_code), codeSource: firstDefined(row.codeSource, row.code_source),
+      confirmationDecision: firstDefined(row.confirmationDecision, row.confirmation_decision, null),
+      confirmationWaitMs: firstDefined(row.confirmationWaitMs, row.confirmation_wait_ms, null),
+      receiptKind: firstDefined(row.receiptKind, row.receipt_kind, null), receipt: {},
+    };
+    if (![operation.operationId, operation.toolCallId, operation.toolName, operation.resultCode].every(value => typeof value === 'string' && value.length > 0)
+        || !Number.isInteger(operation.attempt) || operation.attempt < 1
+        || !['COMPLETED', 'FAILED', 'CANCELLED'].includes(operation.outcome)
+        || !['TOOL_STATUS', 'TOOL_CODE', 'REMOTE_ERROR_CODE', 'CONFIRMATION_STATUS'].includes(operation.codeSource)) return invalid();
+    const identity = JSON.stringify([operation.operationId, operation.attempt]);
+    if (attempts.has(identity)) return invalid();
+    attempts.add(identity);
+    if (operation.codeSource === 'TOOL_STATUS' && (operation.outcome !== 'COMPLETED' || operation.resultCode !== 'COMPLETED')) return invalid();
+    if (['TOOL_CODE', 'REMOTE_ERROR_CODE'].includes(operation.codeSource)
+      && (operation.outcome !== 'FAILED' || operation.resultCode === '0')) return invalid();
+    if (operation.codeSource === 'CONFIRMATION_STATUS'
+      && (operation.outcome !== 'CANCELLED' || operation.resultCode !== 'CANCELLED')) return invalid();
+    if (operation.confirmationDecision != null && !['CONFIRMED', 'CANCELLED'].includes(operation.confirmationDecision)) return invalid();
+    if (operation.confirmationWaitMs != null && (!Number.isFinite(operation.confirmationWaitMs) || operation.confirmationWaitMs < 0)) return invalid();
+    if (operation.receiptKind != null) {
+      if (!['DEMO_QUERY_RESULT', 'DEMO_SIMULATION_RESULT'].includes(operation.receiptKind) || operation.outcome !== 'COMPLETED'
+          || !row.receipt || typeof row.receipt !== 'object' || Array.isArray(row.receipt)) return invalid();
+      const query = operation.receiptKind === 'DEMO_QUERY_RESULT';
+      const keys = query ? ['balance', 'currency'] : ['amount', 'currency', 'transferId', 'purchaseId'];
+      // Mirror the ingest validator: closed key set, CNY currency, required numeric value.
+      if (Object.keys(row.receipt).some((key) => !keys.includes(key))) return invalid();
+      if (row.receipt.currency !== 'CNY') return invalid();
+      if (query && !(typeof row.receipt.balance === 'number' && Number.isFinite(row.receipt.balance))) return invalid();
+      if (!query && (!(typeof row.receipt.amount === 'number' && Number.isFinite(row.receipt.amount))
+          || !(typeof row.receipt.transferId === 'string' || typeof row.receipt.purchaseId === 'string'))) return invalid();
+      for (const key of keys) {
+        const value = row.receipt[key];
+        if (value === undefined || value === null) continue;
+        if ((key === 'balance' || key === 'amount') && (typeof value !== 'number' || !Number.isFinite(value))) return invalid();
+        if (!['balance', 'amount'].includes(key) && typeof value !== 'string') return invalid();
+        operation.receipt[key] = value;
+      }
+    }
+    operations.push(operation);
+  }
+  return { ...empty, businessResult: { schemaVersion: '1', scope: raw.scope, summary: raw.summary, operations } };
+}
+
+/** Governed presentation projection; anything off-contract degrades to null, never THINK-from-body. */
+export function normalizePresentation(turn = {}) {
+  const raw = turn?.presentation;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.schema_version !== '1' || raw.capture_state !== 'CAPTURED') return null;
+  if (!Array.isArray(raw.segments) || raw.segments.length < 1 || raw.segments.length > 32) return null;
+  if (typeof raw.truncated !== 'boolean') return null;
+  const segments = [];
+  for (const row of raw.segments) {
+    if (!row || typeof row !== 'object') return null;
+    if (!['THINK', 'BODY'].includes(row.kind)) return null;
+    if (!Number.isInteger(row.offset_ms) || row.offset_ms < 0) return null;
+    const segment = { kind: row.kind, offsetMs: row.offset_ms };
+    if (row.summary != null) {
+      if (row.kind !== 'THINK' || row.summary !== '已收到独立思考事件') return null;
+      segment.summary = row.summary;
+    }
+    segments.push(segment);
+  }
+  const value = { captureState: 'CAPTURED', segments, truncated: raw.truncated };
+  if (raw.first_body_ms != null) {
+    if (!Number.isInteger(raw.first_body_ms) || raw.first_body_ms < 0) return null;
+    value.firstBodyMs = raw.first_body_ms;
+  }
+  if (raw.think_events != null) {
+    if (!raw.truncated || !Number.isInteger(raw.think_events) || raw.think_events < 0) return null;
+    value.thinkEvents = raw.think_events;
+  }
+  return value;
 }
 
 export function normalizeSessionDetail(payload) {

@@ -561,10 +561,23 @@ class ProfileAlignmentTest(unittest.TestCase):
         self.assertNotIn("pii_value_mask", self.text)
         self.assertIn("governed_io_keys", self.text)
 
-    def test_forbidden_excludes_ghost_ids(self):
+    def test_forbidden_excludes_absent_ids_and_unapproved_tool_count(self):
         line = next(l for l in self.text.splitlines() if l.startswith("forbidden_metrics:"))
-        for ghost in ("RUN-013", "AGT-020", "AGT-021", "AGT-022"):
+        for ghost in ("RUN-013", "AGT-021", "AGT-022"):
             self.assertNotIn(ghost, line)
+        # AGT-020 exists; this source is not approved to map it, independently of forbidden IDs.
+        self.assertNotIn("AGT-020", line)
+
+    def test_tool_instruments_stay_unmapped_while_real_catalog_has_a1_count(self):
+        catalog = (REPO / "src/main/resources/observability/metric-catalog-v1.yaml").read_text(encoding="utf-8")
+        section = catalog.split('  - id: "AGT-020"\n', 1)[1].split("\n  - id:", 1)[0]
+        for field in ('canonical_name: "ai.agent.tool.execution.count"', 'semantic_type: "COUNT"',
+                      'instrument: "COUNTER"', 'unit: "{call}"', 'status: "WAITING_SOURCE"',
+                      'allowed_tags: ["tool_name"]'):
+            self.assertIn(field, section)
+        active = "\n".join(line for line in self.text.splitlines() if not line.lstrip().startswith("#"))
+        self.assertNotIn("AGT-020", active)
+        self.assertNotIn("source_name: tool.", active)
 
 
 if __name__ == "__main__":

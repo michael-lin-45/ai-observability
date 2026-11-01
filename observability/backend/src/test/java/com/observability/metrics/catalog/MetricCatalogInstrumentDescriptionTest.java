@@ -48,7 +48,7 @@ class MetricCatalogInstrumentDescriptionTest {
         store.initializeIfEmpty();
 
         List<MetricCatalogDocument> active = store.listAll(store.activeVersion().id());
-        assertThat(active).hasSize(96);
+        assertThat(active).hasSize(97);
 
         List<String> missing = active.stream()
                 .filter(document -> !hasText(document.payload().get("instrumentDescription")))

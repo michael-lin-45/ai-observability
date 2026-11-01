@@ -3,6 +3,9 @@ package com.observability.openjiuwen;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.util.TokenBuffer;
 import com.observability.dto.OtlpLogPayload;
 import com.observability.dto.OtlpMetricPayload;
 import com.observability.dto.OtlpTracePayload;
@@ -11,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
+import java.io.IOException;
 
 /** Both public machine paths share normalization before lossy typed deserialization. */
 @Component
@@ -26,6 +30,26 @@ public class NormalizedOtlpIngest {
     public NormalizedOtlpIngest(OpenJiuwenEnvelopeNormalizer normalizer, ObjectMapper mapper, OtlpParserService parser,
                                 com.observability.metrics.MetricRejectionLedger ledger) {
         this.normalizer = normalizer; this.mapper = mapper; this.parser = parser; this.ledger = ledger;
+    }
+
+    /** Keep number lexemes until point validation, including signed zero and huge exponents. */
+    public Map<String, Object> ingestMetricsJson(byte[] payload) {
+        try (JsonParser input = mapper.getFactory().createParser(payload == null ? new byte[0] : payload);
+             TokenBuffer buffer = new TokenBuffer((com.fasterxml.jackson.core.ObjectCodec)null, false)) {
+            JsonToken token;
+            while ((token = input.nextToken()) != null) {
+                if (token.isNumeric() && ("asInt".equals(input.currentName()) || "asDouble".equals(input.currentName()))) {
+                    buffer.writeObject(new OtlpMetricPayload.RawNumber(input.getText(), token == JsonToken.VALUE_NUMBER_INT));
+                } else {
+                    buffer.copyCurrentEvent(input);
+                }
+            }
+            try (JsonParser buffered = buffer.asParser(mapper)) {
+                return ingest("metrics", mapper.readTree(buffered));
+            }
+        } catch (IOException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OTLP_PAYLOAD");
+        }
     }
     public Map<String, Object> ingest(String signal, JsonNode payload) {
         if (payload == null || !payload.isObject()) {
@@ -45,8 +69,11 @@ public class NormalizedOtlpIngest {
         decode(payload, type);
         var result = normalizer.normalize(signal, payload);
         return switch (signal) {
-            case "metrics" -> Map.of("parsed", parser.parseMetrics(decode(result.payload(), OtlpMetricPayload.class))
-                    + result.metricTraversalQuarantined(), "quarantined", result.quarantined());
+            case "metrics" -> {
+                var outcome = parser.parseMetricsOutcome(decode(result.payload(), OtlpMetricPayload.class));
+                yield Map.of("parsed", outcome.traversed() + result.metricTraversalQuarantined(),
+                        "accepted", outcome.accepted(), "quarantined", result.quarantined());
+            }
             case "logs" -> Map.of("parsed", parser.parseLogs(decode(result.payload(), OtlpLogPayload.class)),
                     "quarantined", result.quarantined());
             case "traces" -> {
