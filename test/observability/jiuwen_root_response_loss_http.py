@@ -1,7 +1,7 @@
 """Two actual money READ resets, real Core hold and durable FAILED receipt, then a fresh explicit input."""
 import concurrent.futures
 import http.client
-from jiuwen_root_recovery_oracle import validate_case_on_disk
+from jiuwen_root_recovery_oracle import validate_case_on_disk,paused_identity,same_json
 import argparse
 import hashlib
 import json
@@ -44,13 +44,55 @@ def durable_view(folder,port,task,key,sid):
         body=[strict_json(x) for x in (folder/'body.jsonl').read_text(encoding='utf-8').splitlines()])
 
 
-def run_case(args,name,java_args):
-    folder=args.evidence/name;folder.mkdir();legacy=name.startswith('legacy');stream=name.endswith('stream')
+def held_completed_probe(args,folder,d,rp,server,task,key,sid,java_args,point):
+    """Test-only existing boundary SPI pause; never changes the old default response-loss leg."""
+    deadline=time.monotonic()+20
+    while True:
+        paused=request(f'http://127.0.0.1:{rp}/owned/settlement-pause')
+        if paused['arrived']:break
+        require(time.monotonic()<deadline,'COMPLETED_HELD_PAUSE_NOT_ARRIVED');time.sleep(.02)
+    marker=strict_json((folder/'root/settlement-paused.json').read_bytes())
+    d.update(settlementPoint=point,pauseMarker=marker,pauseSnapshot=paused,
+        pauseBeforeCallback=durable_view(folder,server.port,task,key,sid),
+        pausedRoot=request(f'http://127.0.0.1:{rp}/owned/session?sid={sid}'))
+    paused_identity(d)
+    require(strict_json(d['pauseBeforeCallback']['permit'])=={**strict_json(d['permitBefore']),'state':'CONSUMED'},'COMPLETED_HELD_NOT_CONSUMED')
+    body_observation(d['pauseBeforeCallback']['body'],[d['leafReady']['pid']],1)
+    completed_raw=task_raw(server.port,d['originalLeafTask']);completed=strict_json(completed_raw)['task']
+    require(task_state(completed)=='completed','COMPLETED_HELD_NOT_REAL_TASK')
+    d.update(heldCompletedSourceTask=completed,heldCompletedTaskRaw=completed_raw)
+    binding=strict_json(d['beforeRemoteExecute']['shadowRaw'])['task']['metadata']['_remote_batch']['members'][0]['businessResultBinding']
+    vf=folder/'held-verify-input.json';vf.write_text(json.dumps({'binding':binding,'task':completed}),encoding='utf-8')
+    actual=run_process([str(args.java),'@'+str(java_args),'bankjoint.testsupport.BankCallbackVerificationProcess',str(vf)],folder/'held-verify.log')
+    require(actual['actual_exit']==0,'COMPLETED_HELD_SIGNATURE_EXIT')
+    verified=strict_json((folder/'held-verify.log').read_text().strip());d['heldCallbackSignatureVerification']=verified
+    require(all(verified.get(x) is True for x in ['verified','tamperedMacRejected','foreignTaskRejected','foreignBindingRejected']),'COMPLETED_HELD_SIGNATURE')
+    def release(payload,expected):
+        connection=http.client.HTTPConnection('127.0.0.1',rp,timeout=10)
+        try:
+            connection.request('POST','/owned/settlement-release',json.dumps(payload).encode(),{'Content-Type':'application/json'})
+            response=connection.getresponse();result=strict_json(response.read())
+            require(response.status==expected and result.get('released') is (expected==200),'COMPLETED_HELD_RELEASE')
+            return {'status':response.status,'input':payload,'body':result}
+        finally:connection.close()
+    d['wrongRelease']=release({'point':point,'sid':sid,'executionId':'foreign-owner'},409)
+    d['heldCompletedCallback']=old_callback(rp,completed,folder,'held-completed',404)
+    d['pauseAfterCallback']=durable_view(folder,server.port,task,key,sid)
+    require(same_json(d['pauseBeforeCallback'],d['pauseAfterCallback'])
+        and same_json(request(f'http://127.0.0.1:{rp}/owned/settlement-pause'),paused)
+        and task_raw(server.port,d['originalLeafTask'])==completed_raw,'COMPLETED_HELD_CALLBACK_MUTATION')
+    d['release']=release({'point':point,'sid':sid,'executionId':marker['executionId']},200)
+    d['repeatRelease']=release({'point':point,'sid':sid,'executionId':marker['executionId']},409)
+    d['releasedPause']=request(f'http://127.0.0.1:{rp}/owned/settlement-pause')
+
+
+def run_case(args,name,java_args,settlement_point=None):
+    folder=args.evidence/name;folder.mkdir();entry=name.split('-',1)[1] if settlement_point else name;legacy=entry.startswith('legacy');stream=entry.endswith('stream')
     nodes=[];server=None;gate=None;primary=None;d={'case':name,'complete':False,'cleanupErrors':[]}
     try:
         server=OwnedRedis(folder,args.redis);rp,lp=free_port(),free_port();gate=LeafNetworkGate(lp,folder/'leaf-gate.json');sid='response-lost-'+name+'-'+uuid.uuid4().hex[:10];d['sid']=sid
         leaf=Node(folder,'leaf',1,lp,lp,server.port,java_args,args.module,args.java,money_enabled=True);nodes.append(leaf);d['leafReady']=leaf.await_ready()
-        root=Node(folder,'root',1,rp,gate.port,server.port,java_args,args.module,args.java,origin_observation=True,recovery_inspection=True);nodes.append(root);d['rootReady']=root.await_ready()
+        root=Node(folder,'root',1,rp,gate.port,server.port,java_args,args.module,args.java,origin_observation=True,recovery_inspection=True,root_settlement_pause=settlement_point);nodes.append(root);d['rootReady']=root.await_ready()
         for ready in [d['rootReady'],d['leafReady']]:verify_runtime_classes(args.runtime_worktree,ready)
         if legacy:
             status,raw,first=legacy_send(rp,sid,'向张三转账100元',False);task=sid;require(status==200 and first.get('result',{}).get('_interrupt'),'LOST_INITIAL_LEGACY_WAIT')
@@ -78,7 +120,9 @@ def run_case(args,name,java_args):
             try:
                 require(gate.arrived.wait(15) and not future.done(),'LOST_NO_ACTUAL_CONFIRM_POST')
                 d['beforeRemoteExecute']=durable_view(folder,server.port,task,key,sid)
-                d['networkGateBeforeExecution']=gate.snapshot();gate.release();status,raw,frames,rid=future.result(timeout=90)
+                d['networkGateBeforeExecution']=gate.snapshot();gate.release()
+                if settlement_point:held_completed_probe(args,folder,d,rp,server,task,key,sid,java_args,settlement_point)
+                status,raw,frames,rid=future.result(timeout=90)
             except BaseException:gate.close();raise
         (folder/'failure-wire.txt').write_text(raw,encoding='utf-8')
         # Probe records exact production protocol/typed result before any later matrix freezes it.
@@ -94,6 +138,7 @@ def run_case(args,name,java_args):
         retained_event_payloads(d['leafWaitingBytes'],d['leafFinalBytes'],1)
         original_operation(d['leafEvents'][-1]['safe_projection'],origin['leaf'],'confirm')
         d['completedSourceTask']=completed
+        if settlement_point:require(same_json(completed,d['heldCompletedSourceTask']),'COMPLETED_HELD_SOURCE_CHANGED')
         prepared=strict_json(d['beforeRemoteExecute']['shadowRaw'])['task']['metadata']['_remote_batch']['members'][0]['businessResultBinding']
         vf=folder/'verify-input.json';vf.write_text(json.dumps({'binding':prepared,'task':completed}),encoding='utf-8')
         actual=run_process([str(args.java),'@'+str(java_args),'bankjoint.testsupport.BankCallbackVerificationProcess',str(vf)],folder/'verify.log')

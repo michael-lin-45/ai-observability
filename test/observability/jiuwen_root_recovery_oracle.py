@@ -86,6 +86,23 @@ def identity_chain(d):
  return True
 
 @strict
+def adjudication_chain(d):
+ h=d['hold'];m=d['heldShadow']['metadata'];c=m['_core_resume_continuation'];claim=m['_core_resume_claim'];r=d['receipt']
+ require(h['phase']=='ADJUDICATION' and h['preparedObserved'] is False and d['audit'] is None and c['state']=='EXECUTED_SETTLEMENT_PENDING'
+  and same_json(m['_restricted_recovery_hold'],h) and same_json(m['_root_input_settlement_receipt'],r),'RECOVERY_ORACLE_ADJUDICATION_PHASE')
+ for field in ['owner','batchId','continuationId','executionId']:
+  require(type(h[field]) is str and bool(h[field]) and h[field]==c[field],'RECOVERY_ORACLE_ADJUDICATION_'+field)
+ require(type(h['attempt']) is int and h['attempt']>0 and type(c['attempt']) is int and type(claim['attempt']) is int
+  and h['attempt']==c['attempt']==claim['attempt'] and claim['token']==h['owner'] and claim['batchId']==h['batchId']
+  and claim['continuationId']==h['continuationId'],'RECOVERY_ORACLE_ADJUDICATION_CLAIM')
+ entry=d['heldRoot']['corePendingData']['interruptedTools'][0]
+ require(d['heldRoot']['corePending'] is True and same_json(d['heldRoot']['rootOriginalWait'],d['before']['rootOriginalWait'])
+  and same_json(entry['toolCall'],d['before']['corePendingData']['interruptedTools'][0]['toolCall'])
+  and entry['request']['context']['executionId']==h['executionId'] and entry['request']['context']['_interrupt_kind']=='remote_failure_hold','RECOVERY_ORACLE_ADJUDICATION_CORE')
+ require(type(r['sequence']) is int and r['sequence']==2 and r['event_id']==d['failedEvents'][1]['event_id'] and hex64(r['snapshot_digest']),'RECOVERY_ORACLE_ADJUDICATION_RECEIPT')
+ return True
+
+@strict
 def network_release(d):
  before=[e for e in d['networkGateAtCallback']['events'] if e['blocked']]
  after=[e for e in d['networkGate']['events'] if e['blocked']]
@@ -122,16 +139,20 @@ def event_prefixes(d,rows):
 
 @strict
 def validate_case_on_disk(folder,mode,db_relative='root/outbox.db'):
- require(mode in ['m19','m20','m21','m23'] and db_relative in ['root/outbox.db','outbox.db'],'RECOVERY_ORACLE_MODE')
+ require(mode in ['m19','m20','m21','m23','m26'] and db_relative in ['root/outbox.db','outbox.db'],'RECOVERY_ORACLE_MODE')
  folder=Path(folder);file=folder/'summary.json';original=file.read_bytes();d=json.loads(original)
  require(d['complete'] is True and d['cleanupErrors']==[],'RECOVERY_ORACLE_INCOMPLETE')
  if mode in ['m19','m20','m23']:identity_chain(d)
- if mode=='m23':
+ if mode in ['m23','m26']:
   paused_identity(d)
   require(same_json(d['pauseBeforeCallback'],d['pauseAfterCallback']),'RECOVERY_ORACLE_PAUSE_CALLBACK_MUTATION')
   require(d['receipt']['snapshot_digest']==d['pauseMarker']['snapshotDigest'] and d['receipt']['event_id']==d['pauseMarker']['frozenEventId'],'RECOVERY_ORACLE_PAUSE_FINAL_RECEIPT')
+ if mode=='m26':
+  adjudication_chain(d)
+  for field in ['owner','batchId','continuationId','executionId','attempt','originDigest','waitDigest']:
+   require(same_json(d['hold'][field],d['pauseMarker']['hold'][field]),'RECOVERY_ORACLE_COMPLETED_PAUSE_REBOUND')
  if mode=='m20':network_release(d)
- expected=['TURN_WAITING_USER','TURN_FAILED','TURN_FAILED' if mode=='m21' else 'TURN_COMPLETED']
+ expected=['TURN_WAITING_USER','TURN_FAILED','TURN_FAILED' if mode in ['m21','m26'] else 'TURN_COMPLETED']
  require([e['event_type'] for e in d['finalEvents']]==expected,'RECOVERY_ORACLE_TERMINALS')
  db=folder/db_relative
  def bundle():return {p.name:sha(p.read_bytes()) for p in db.parent.glob(db.name+'*') if p.is_file()}
@@ -149,5 +170,5 @@ def validate_case_on_disk(folder,mode,db_relative='root/outbox.db'):
 
 if __name__=='__main__':
  import argparse
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--case-folder',type=Path,required=True);parser.add_argument('--mode',choices=['m19','m20','m21','m23'],required=True);parser.add_argument('--db-relative',choices=['root/outbox.db','outbox.db'],default='root/outbox.db')
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--case-folder',type=Path,required=True);parser.add_argument('--mode',choices=['m19','m20','m21','m23','m26'],required=True);parser.add_argument('--db-relative',choices=['root/outbox.db','outbox.db'],default='root/outbox.db')
  args=parser.parse_args();print(json.dumps(validate_case_on_disk(args.case_folder,args.mode,args.db_relative),ensure_ascii=False))

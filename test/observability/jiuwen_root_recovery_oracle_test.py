@@ -4,12 +4,19 @@ import json
 from pathlib import Path
 import unittest
 from jiuwen_restricted_recovery import ContractFailure
-from jiuwen_root_recovery_oracle import identity_chain,network_release,event_prefixes,validate_case_on_disk,paused_identity
+from jiuwen_root_recovery_oracle import identity_chain,network_release,event_prefixes,validate_case_on_disk,paused_identity,adjudication_chain
 
 E=Path(__file__).resolve().parents[2]/'docs/tests/observability/evidence'
 def sample(folder):return json.loads((E/folder/'query/summary.json').read_text(encoding='utf-8'))
 
 class RecoveryOracleTest(unittest.TestCase):
+ def test_adjudication_actual_owner_receipt_and_each_false_rearm(self):
+  d=sample('r37-root-completed-response-loss-1101');self.assertTrue(adjudication_chain(d))
+  for path,value in [(['hold','phase'],'REARMED'),(['hold','preparedObserved'],True),(['hold','attempt'],True),(['hold','owner'],'foreign'),(['receipt','sequence'],2.0),(['audit'],{}),(['heldShadow','metadata','_core_resume_claim','token'],'foreign'),(['heldShadow','metadata','_core_resume_continuation','owner'],'foreign')]:
+   v=copy.deepcopy(d);obj=v
+   for key in path[:-1]:obj=obj[key]
+   obj[path[-1]]=value
+   with self.subTest(path=path),self.assertRaises(ContractFailure):adjudication_chain(v)
  def paused(self):return json.loads((E/'r37-held-callback-settlement-1101/before-query/summary.json').read_text(encoding='utf-8'))
  def test_paused_actual_owner_and_all_foreign_or_missing_claim_fields(self):
   d=self.paused();self.assertTrue(paused_identity(d))
