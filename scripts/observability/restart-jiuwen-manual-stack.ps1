@@ -1,4 +1,4 @@
-﻿#Requires -Version 7.0
+#Requires -Version 7.0
 <#
 .SYNOPSIS
   为手工验收启动或停止隔离的 Jiuwen 栈，并在结束后保持进程运行。
@@ -219,6 +219,12 @@ if ($Action -eq 'stop') {
   exit 0
 }
 
+# 10-22 token 收口：共享环境不再随机生成，统一读权威文件（普通重启不换令牌）。
+# 必须在任何停服务操作之前完成校验——拿不到有效令牌就直接失败，不动现有进程。
+. (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
+$ingestToken = Resolve-IngestToken -RepoRoot $repoRoot
+# 旧文件 ingest.local.txt 已退役：全部消费端改读权威来源（见 docs/plans/obs-ingest-token统一方案-1022.md §7）
+
 # Configuration checks must happen before stop, account generation, or database access.
 if ($BackendPort -lt 1 -or $BackendPort -gt 65535 -or $UiPort -lt 1 -or $UiPort -gt 65535) {
   throw 'BackendPort and UiPort must be valid TCP ports.'
@@ -229,6 +235,61 @@ if ($BackendPort -eq $UiPort -or $nativePorts -contains $BackendPort -or $native
 foreach ($port in @($BackendPort, $UiPort)) {
   if ($protectedPorts -contains $port) { throw "端口 $port 属于 Spring AI 或原观测全栈，本脚本不使用它。" }
 }
+# ── 启动前预检（设计 81 §4.3）：令牌 → 目标 → 进程身份 → 后端是否真的接受该凭据 ──
+# 必须在任何 Stop-RecordedStack / 账号种子 / 数据库访问之前完成；失败一行都不动。
+$launchContext = $null
+$envPrevious = $null
+if ($Action -in @('start', 'restart')) {
+  $preflightModule = Join-Path $repoRoot 'scripts\observability\IngestLaunchPreflight.ps1'
+  if (-not (Test-Path -LiteralPath $preflightModule)) { throw "缺少预检模块：$preflightModule" }
+  . $preflightModule
+
+  $backendUri = "http://127.0.0.1:$BackendPort"
+  $listening = $false
+  $tcp = $null
+  try {
+    $tcp = [System.Net.Sockets.TcpClient]::new()
+    $ar = $tcp.BeginConnect('127.0.0.1', $BackendPort, $null, $null)
+    $listening = ($ar.AsyncWaitHandle.WaitOne(1200) -and $tcp.Connected)
+  } catch { $listening = $false } finally { if ($tcp) { try { $tcp.Close() } catch { } } }
+
+  # 只有目标在监听时才拿身份记录去核对；冷启动没有可停对象，传空清单
+  $identities = @()
+  if ($listening) {
+    $recState = Read-Pointer
+    if ($recState -and $recState.processes) {
+      foreach ($e in @($recState.processes)) {
+        $identities += [pscustomobject]@{ Pid = [int]$e.pid; Path = [string]$e.path; StartTime = $e.startUtc }
+      }
+    }
+  }
+  $actionName = if ($Action -eq 'restart') { 'Restart' } else { 'Start' }
+  try {
+    $launchContext = New-IngestLaunchContext -RepoRoot $repoRoot -Action $actionName -BackendUri $backendUri `
+      -CredentialMode 'Shared' -ExpectedProcesses $identities -TargetRunning:$listening
+    if ($listening) {
+      $probe = Assert-IngestBackendCredential -BackendUri $backendUri -Token $launchContext.TokenSnapshot.Value -TimeoutSeconds 3
+      Write-Host "  [PREFLIGHT] 已识别手工栈实例，后端接受权威凭据（code=$($probe.Code) parsed=$($probe.Parsed)）"
+    } else {
+      Write-Host '  [PREFLIGHT] 后端端口空闲：冷启动，启动完成后再核验凭据'
+    }
+    $envPrevious = Set-IngestTokenEnvironment -Token $launchContext.TokenSnapshot.Value
+  } catch {
+    if ($null -ne $launchContext) { try { Close-IngestLaunchContext -Context $launchContext } catch { } }
+    throw "启动前检查失败，未停止任何服务：$($_.Exception.Message)"
+  }
+}
+
+# 凭据一旦分发到进程环境并持有快照，后续任何终止性错误都必须还原父环境、释放句柄。
+# 不能只依赖脚本末尾的还原——审核已复现「start 因已有状态记录抛错后，四个环境变量仍被改、句柄未释放」。
+trap {
+  $trapMessage = $_.Exception.Message
+  if ($null -ne $envPrevious) { try { Restore-IngestTokenEnvironment -Previous $envPrevious } catch { } }
+  if ($null -ne $launchContext) { try { Close-IngestLaunchContext -Context $launchContext } catch { } }
+  Write-Host "[✗] 启动中断，已还原环境并释放凭据句柄：$trapMessage" -ForegroundColor Red
+  throw
+}
+
 if ($Action -eq 'start' -and (Read-Pointer)) {
   throw 'Existing manual stack record must be checked with status and stopped before start.'
 }
@@ -265,7 +326,7 @@ New-Item -ItemType Directory -Path $durableHome -Force | Out-Null
 #   理由：两库并存会把「同一个用户名/口令在 A 栈能登、在 B 栈报用户名或密码错误」变成
 #   长期假故障（2026-10-09 真实踩到：jiuwen-admin 只种在手工库，跑标准栈必然 401，
 #   而后端对所有失败原因统一返回同一句文案，从报错根本看不出是「库不对」）。
-#   仅明文口令文件 accounts.local.txt / ingest.local.txt 仍留在 $durableHome（不进 git）。
+#   仅明文口令文件 accounts.local.txt 仍留在 $durableHome（不进 git）；ingest token 自 10-22 起改读权威文件。
 #   ★ 两套栈共用一库时不要同时跑：都会跑迁移/定时任务，同时运行属未验证组合。
 $dbDir = Join-Path $repoRoot 'observability\backend\data'
 New-Item -ItemType Directory -Path $dbDir -Force | Out-Null
@@ -358,12 +419,6 @@ $runId = 'manual-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
 $logDir = Join-Path $repoRoot "tmp/test/jiuwen-task6/$runId"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $env:JIUWEN_RAW_METRICS_PATH = Join-Path $logDir 'native-metrics.jsonl'
-$ingestToken = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-$ingestFile = Join-Path $durableHome 'ingest.local.txt'
-@(
-  '本机手工栈的会话上报口令。只在本机，不进入 git。Java 演示启动时读取最后一行。',
-  $ingestToken
-) | Set-Content -LiteralPath $ingestFile -Encoding utf8
 
 $env:SPRING_DATASOURCE_URL = $jdbc
 $env:SERVER_PORT = "$BackendPort"
@@ -450,6 +505,11 @@ try {
   $backendEntry = @($processes | Where-Object { $_.name -eq 'obs-backend' })[0]
   & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'wait-jiuwen-backend-ready.ps1') -BackendProcessId $backendEntry.pid
   if ($LASTEXITCODE -ne 0) { throw "观测后端未通过迁移后readiness。查看 $logDir\obs-backend.log" }
+
+  # 新后端就绪还不算数：必须证明它接受同一个凭据，才允许继续播种与启动发送器
+  $newBackendUri = "http://127.0.0.1:$BackendPort"
+  $newProbe = Assert-IngestBackendCredential -BackendUri $newBackendUri -Token $launchContext.TokenSnapshot.Value -TimeoutSeconds 5
+  Write-Host ("  [PREFLIGHT] 新后端已就绪并接受权威凭据（code={0} parsed={1}）" -f $newProbe.Code, $newProbe.Parsed) -ForegroundColor Green
 
   $h2 = Get-ChildItem -Path (Join-Path $env:USERPROFILE '.m2\repository\com\h2database\h2') -Recurse -Filter 'h2-*.jar' |
     Sort-Object FullName -Descending | Select-Object -First 1
@@ -593,3 +653,7 @@ if (Test-Path -LiteralPath $accountFile) {
 }
 Write-Host '停止只结束这次记下的进程：'
 Write-Host '  pwsh -NoProfile -File scripts/observability/restart-jiuwen-manual-stack.ps1 -Action stop'
+
+# 收尾：精确还原父环境并释放只读快照（本脚本不走 Environment.Exit）
+if ($null -ne $envPrevious) { Restore-IngestTokenEnvironment -Previous $envPrevious }
+if ($null -ne $launchContext) { Close-IngestLaunchContext -Context $launchContext }

@@ -67,7 +67,12 @@ const InsightReadinessBar = () => {
   // ① LOADING：只报"加载中"，绝不显示会被误读的数字（I-16）
   if (loading && !dataReadiness) {
     return (
-      <div className="ix-scope ix-band ix-band--info" data-loading="1" data-testid="insight-readiness">
+      <div
+        className="ix-scope ix-band ix-band--info"
+        data-loading="1"
+        data-testid="insight-readiness"
+        data-verdict="pending"
+      >
         <Verdict
           tone="info"
           title="统一快照加载中"
@@ -79,9 +84,10 @@ const InsightReadinessBar = () => {
   }
 
   // ② ERROR：加载失败要说清是"没拿到数"，不是"确实没有数"
+  //    ★ 状态合同：失败用独立的 `error`，**不得归入 `none`**（那会被读成"确实判不了"）。
   if (error && !dataReadiness) {
     return (
-      <div className="ix-scope" data-loading="0">
+      <div className="ix-scope" data-loading="0" data-testid="insight-readiness" data-verdict="error">
         <Alert
           type="error"
           showIcon
@@ -128,17 +134,39 @@ const InsightReadinessBar = () => {
     : noObservation
       ? '本窗没有有效观测点'
       : `本窗可自动判定 ${ruleDefined} 项`;
+  /**
+   * ★ 2026-10-20 二次修正（第一版仍不严谨，主人指出）：
+   *   第一版用 `stale >= withValue` 写「全部超出」，并退化为「其中 N 项已过期」。
+   *   两种写法都在**推断集合包含关系**，而这两个数根本不是包含关系：
+   *     `withValue` = |{ row | value != null }|   —— 含 queryStatus=NO_DATA 但带默认值的项
+   *     `stale`     = |{ row | queryStatus = STALE }|
+   *   两集合可交叉且互不包含（过期项里可能有空值；有值项里可能有无数据）。
+   *   ⇒ 只要不逐行算交集，就**不能**说「全部」或「其中」。
+   *   本版改为**并列陈述**：两个数字各自描述自己的集合，不做任何归属推断。
+   *   （要保留「有值项是否全部过期」的强调，须从同一份完整 overview 逐行算交集；
+   *     不得用某个 Tab 的局部切片代替全目录。本轮不做。）
+   */
+  const staleClause = stale > 0 ? ` · 查询状态为过期 ${stale} 项` : '';
   const verdictSub = noCurrentJudgement
-    ? `${withValue} 项有值 · 全部超出新鲜度 SLA`
+    ? `有值 ${withValue} 项${staleClause}`
     : noObservation
       ? '该窗口内没有任何受治理观测点'
       : '已按目录阈值完成自动判定';
+
+  /**
+   * ★ 2026-10-20 修正：原文「只要有 ageText 就写『已超出多数指标的新鲜度 SLA』」，
+   *   等于把任何年龄（实测全目录最新点仅 159 秒）都读成「多数指标过期」。
+   *   第二版曾改「全目录最新点；另有 N 项已超」——「另有」同样暗含包含关系，一并去掉。
+   *   本格里**只陈述年龄本身**；过期项数由下方筹码独立陈述，各格不互相推断。
+   */
+  const ageHint = ageText ? '全目录最新的受治理点' : '该窗口没有任何受治理观测点';
 
   return (
     <div
       className={`ix-scope ix-band ix-band--${tone}`}
       data-loading={loading ? '1' : '0'}
       data-testid="insight-readiness"
+      data-verdict={ruleDefined > 0 ? 'auto' : 'none'}
       data-snapshot-id={snapshotId || ''}
     >
       <Verdict tone={tone} title={verdictTitle} sub={verdictSub} testId="readiness-verdict" />
@@ -161,7 +189,7 @@ const InsightReadinessBar = () => {
         <Stat
           label="最新受治理点"
           value={ageText || '窗口内无点'}
-          hint={ageText ? '已超出多数指标的新鲜度 SLA' : '该窗口没有任何受治理观测点'}
+          hint={ageHint}
           tone={noCurrentJudgement ? 'warn' : 'neutral'}
           testId="readiness-age"
         />
@@ -182,13 +210,13 @@ const InsightReadinessBar = () => {
             本窗没有任何可形成当前结论的判定（自动判定 {ruleDefined} 项）
           </div>
           <ChipRow testId="readiness-stale-chips">
-            <Chip tone="warn" v={<><b>{stale}</b> 项已过期</>} title="取值存在，但最新受治理点已超出该指标的新鲜度 SLA" />
-            <Chip tone="plain" v={<><b>{fresh}</b> 项属日批/周批节奏</>} title="这些指标的采集周期本就是日批或周批，年龄大不代表断流" />
+            <Chip tone="warn" v={<><b>{stale}</b> 项已过期</>} title="查询状态为 STALE 的项数；与「窗口内可取值」不是同一集合，不代表这些项都取了值" />
+            <Chip tone="plain" v={<><b>{fresh}</b> 项状态新鲜</>} title="查询状态为 FRESH 的项数；与采集周期（日批 36 小时、周批 8 天）不是同一件事" />
             <Chip tone="plain" v={<>最新点 <b>{ageText || '未知'}</b></>} title="全目录最新的受治理点距现在多久" />
           </ChipRow>
           <div style={{ fontSize: 12, color: 'var(--ix-text-2)' }}>
             本页按设计<strong>不生成当前告警或健康结论</strong>，仅供历史参考。
-            待排查：受治理产出链路（metric_fact / 录制规则）近 12 小时无新点。
+            未形成判定：最新受治理点 {ageText || '未知'}；先核对新鲜度门限与样本门（窗口内 count 之和），再排查产出链路（metric_fact / 录制规则）。
           </div>
         </div>
       ) : null}

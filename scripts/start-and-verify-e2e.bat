@@ -3,7 +3,7 @@ REM ============================================================
 REM  AI 业务可观测全栈 + 新版全量 Seed + 手机端/观测端 Playwright 验证
 REM  用法：
 REM    start-and-verify-e2e.bat              -- demo-prom + Agent（规则模式）
-REM    start-and-verify-e2e.bat prom key    -- demo-prom + Agent（带 LLM Key）
+REM    start-and-verify-e2e.bat prom        -- demo-prom + Agent（模型配置见 config\application-local.yml）
 REM    start-and-verify-e2e.bat sql          -- demo-sql（无 Prometheus）
 REM    start-and-verify-e2e.bat prom noagent -- demo-prom + 不启动 Agent（仅可观测基础设施）
 REM ============================================================
@@ -17,28 +17,28 @@ set "RUNNER=%~dp0run-full-ui-e2e.ps1"
 set "PROFILE=%~1"
 if "%PROFILE%"=="" set "PROFILE=prom"
 
-set "API_KEY=%~2"
+REM 第 2 个参数不再接受 API Key：模型凭据统一由 config\application-local.yml 提供。
+set "ARG2=%~2"
 set "START_AGENT=$true"
-if /i "%~2"=="noagent" (
+if /i "%ARG2%"=="noagent" (
   set "START_AGENT=$false"
-  set "API_KEY="
+) else if not "%ARG2%"=="" (
+  echo [WARN] 忽略参数 "%ARG2%"：本脚本不再接受 API Key。
+  echo        换 key / 换 base-url / 换模型请改 config\application-local.yml。
+  echo.
 )
 
 echo.
 echo ============================================================
 echo   AI 业务可观测全栈 + 新版全量 UI E2E 验证
-echo   Profile: %PROFILE%  Agent: !START_AGENT!  API Key: %API_KEY%
+echo   Profile: %PROFILE%  Agent: !START_AGENT!  Models: config\application-local.yml
 echo ============================================================
 
-REM ── 统一入口 ──
-if "%API_KEY%"=="" (
-  if /i "%START_AGENT%"=="$false" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE% -StartAgent:$false -SkipSeed
-  ) else (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE%
-  )
+REM ── 统一入口（不传任何密钥参数） ──
+if /i "%START_AGENT%"=="$false" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE% -StartAgent:$false -SkipSeed
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE% -AgentApiKey "%API_KEY%"
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -Profile %PROFILE%
 )
 
 if errorlevel 1 (

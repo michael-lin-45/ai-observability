@@ -32,6 +32,15 @@ public class DemoSystemRegistrar {
 
     private static final String DEMO_DISPLAY_NAME = "手机银行演示系统";
 
+    /**
+     * The verified default service-name set of a fresh demo system (1022 §5.1): the Java Agent
+     * identity, the legacy business identity and the Micrometer exporter identity that the runtime
+     * self-reported. Schema seeding and this registrar must produce the same set, otherwise a
+     * database created by one path attributes Micrometer metrics differently from the other.
+     */
+    public static final String DEFAULT_DEMO_RESOURCE_SERVICE_NAMES =
+            "[\"mobile-ai-bank-agent\",\"mobile-bank-demo\",\"mobile-ai-demo\"]";
+
     /** The pre-multi-system catalogue equivalence profile; not a framework profile. */
     private static final String DEMO_MAPPING_PROFILE = "legacy-default-v1";
 
@@ -64,7 +73,7 @@ public class DemoSystemRegistrar {
             system.setDisplayName(DEMO_DISPLAY_NAME);
             system.setStatus("ACTIVE");
             system.setMappingProfile(DEMO_MAPPING_PROFILE);
-            system.setResourceServiceNames("[]");
+            system.setResourceServiceNames(DEFAULT_DEMO_RESOURCE_SERVICE_NAMES);
             system.setDeploymentEnvironment("demo");
             system.setCreatedAt(now);
             system.setUpdatedAt(now);

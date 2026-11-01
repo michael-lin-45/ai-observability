@@ -796,13 +796,18 @@ CREATE TABLE IF NOT EXISTS graph_run_execution (
     CONSTRAINT uk_graph_run_execution UNIQUE (system_key, run_id, execution_id)
 );
 
-MERGE INTO obs_system
+-- 1022 §5.1：默认种子只创建缺失记录，已存在的配置归管理者所有。
+-- 旧实现是覆盖式 MERGE ... KEY(system_key)，每次启动都会把管理者改过的
+-- resource_service_names / display_name / mapping_profile / deployment_environment / status 冲回基线。
+-- 升级不再靠"启动即重置"，改由显式、可审计的版本迁移（mbank-resource-alias-20261022-v1）完成。
+INSERT INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,
      deployment_environment, default_catalog_version, created_at, updated_at)
-KEY (system_key)
-VALUES ('mbank-demo', '手机银行助手 Demo', 'ACTIVE', 'legacy-default-v1',
-        '["mobile-ai-bank-agent","mobile-bank-demo"]', 'demo', NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+SELECT 'mbank-demo', '手机银行助手 Demo', 'ACTIVE', 'legacy-default-v1',
+       '["mobile-ai-bank-agent","mobile-bank-demo","mobile-ai-demo"]', 'demo', NULL,
+       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM (VALUES (1)) AS seed(one)
+WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'mbank-demo');
 
 MERGE INTO obs_system
     (system_key, display_name, status, mapping_profile, resource_service_names,

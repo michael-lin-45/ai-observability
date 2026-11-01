@@ -29,9 +29,10 @@ try {
   if (-not $record) { throw 'Manual admin credential record is unavailable; no secret was printed.' }
   $parts = $record.Trim() -split '\s+'
   if ($parts.Count -ne 3) { throw 'Invalid manual credential record; no secret was printed.' }
-  $token = (Get-Content -LiteralPath 'tmp/test/jiuwen-manual-durable/ingest.local.txt' |
-    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1).Trim()
-  if ($token -notmatch '^[a-f0-9]{64}$') { throw 'Owned machine credential is unavailable; no secret was printed.' }
+  # 10-22 token 收口：统一从权威来源读取，缺失即失败（不再读旧文件/回退环境）
+  . (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
+  $token = Resolve-IngestToken -RepoRoot $repoRoot
+  if ([string]::IsNullOrWhiteSpace($token) -or $token.Length -lt 32) { throw 'Owned machine credential is unavailable; no secret was printed.' }
   $env:OBS_E2E_ADMIN_USERNAME = $parts[0]
   $env:OBS_E2E_ADMIN_PASSWORD = $parts[2]
   $env:OBS_E2E_PREBOOTSTRAP_ADMIN = 'false'

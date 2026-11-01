@@ -1,0 +1,9 @@
+{
+  "description": "RV24-13 标签化四态 fixture SHA 清单（测试逐文件比对，防 fixture 漂移）",
+  "fixtures": {
+    "error": "cf0449b84e4601fe4a0110f988fb8425d8f9f8cd27bca776c3eb286809ac3e5d",
+    "pending": "cac524c2b55e5e7ac95a9a506042d61fe48266c1c5fdd73026116136bbe3ad41",
+    "auto": "72ce2aec8b21730c1cc7a5463074275df857cdc101becb23fa45e9c3f7ac47dd",
+    "none": "eb46e45dc349dd64a2a3b68148d31c8d9c35566674b73f6a0895aff7d60c931e"
+  }
+}

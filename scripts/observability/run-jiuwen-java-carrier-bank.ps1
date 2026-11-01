@@ -40,8 +40,9 @@
   `application-intent_local.yml`（上游按 `optional:file:./application-intent_local.yml`
   从**工作目录**读取），真值不落仓库、不进命令行、不进日志。reranker 默认起上游自带的
   `mock_reranker.py`（真 reranker 未接入时用确定性打分，不影响链路形态判据）。
-  会话事件那条腿的 ingest token 只从 gitignore 的 `tmp/test/jiuwen-manual-durable/ingest.local.txt`
-  读、只经环境变量注入；**token 缺失时本脚本直接退出而不是静默关掉会话事件**
+  会话事件那条腿的 ingest token 自 10-22 起统一从权威文件
+  `observability/backend/data/obs-ingest-token.txt` 读取、只经环境变量注入；
+  **token 缺失时本脚本直接退出而不是静默关掉会话事件**
   （实测 `session-events.enabled=true` 而无 token 会让启动直接失败：
   `JavaSessionEventProperties.validate:47` 抛 "SessionEvent ingest token is required when enabled"）。
 
@@ -116,6 +117,10 @@ param(
   # 服务端口整体偏移（默认 0 = 18200/18201/18202 原样）。用来在同机并跑第二轮而不重启已在听的那批载体：
   # 例如 `-PortOffset 300` ⇒ 18500/18501/18502。网关与判据脚本都要跟着指这些端口。
   [int]$PortOffset = 0,
+  # 凭据来源与目标状态（设计 81 §5）：Shared 默认；Owned 必须显式给本轮目录与 READY 状态
+  [ValidateSet('Shared', 'Owned')][string]$CredentialMode = 'Shared',
+  [string]$OwnedRunRoot = '',
+  [string]$ObservabilityStatePath = '',
   [switch]$Keep
 )
 
@@ -232,9 +237,20 @@ $fixtureSource = Join-Path $carrierDir 'adapter/testing/deterministic_model.py'
 if($ModelMode -eq 'A' -and ($AllAgents -or $Scenario -ne 'balance' -or ($Only -and $Only -ne 'balance-agent'))) {
   throw 'Mode A currently supports only the read-only balance entry/leaf scenario'
 }
-$ingestFile = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt'
-$ingCred = ''
-if (Test-Path -LiteralPath $ingestFile) { $ingCred = ((Get-Content -LiteralPath $ingestFile -Tail 1) -join '').Trim() }
+# 10-22 token 收口：统一从权威来源读取，缺失即失败（不再读旧文件/回退环境）
+. (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
+. (Join-Path $repoRoot 'scripts\observability\IngestLaunchPreflight.ps1')
+if ($CredentialMode -eq 'Owned') {
+  if ([string]::IsNullOrWhiteSpace($OwnedRunRoot)) { Write-Host 'ERR: Owned 模式必须提供 -OwnedRunRoot'; exit 2 }
+  if ([string]::IsNullOrWhiteSpace($ObservabilityStatePath)) { Write-Host 'ERR: Owned 模式必须提供 -ObservabilityStatePath（本轮 READY 状态）'; exit 2 }
+  try {
+    $null = Assert-IngestOwnedTargetState -StatePath $ObservabilityStatePath -OwnedRunRoot $OwnedRunRoot -BackendPort $BackendPort -CollectorPort $CollectorPort
+  } catch {
+    Write-Host "ERR: Owned 目标状态与本轮端口不一致：$($_.Exception.Message)"
+    exit 2
+  }
+}
+$ingCred = Resolve-IngestToken -RepoRoot $repoRoot -CredentialMode $CredentialMode -OwnedRunRoot $OwnedRunRoot
 
 # 上游按 optional:file:./application-intent_local.yml 从工作目录读 ⇒ 每个服务一个 work 目录
 foreach ($s in $services) {

@@ -85,13 +85,24 @@ def judge(cells):
         if is_pos:
             if c.get('httpStatus') not in (200, 202):
                 v['problems'].append('pos-http-%s' % c.get('httpStatus'))
-            if ident.get('scope') != 'exact':
-                v['problems'].append('identity-not-exact-scope')  # 全库计数拒绝
+            # v3：scope 必须是"已定位到持久化行"，且不得只是自填标签——
+            # 判定器自己要求 rawCount 恰为 1，并在 identityChecks 存在时逐项复核。
+            if ident.get('scope') != 'persisted-row':
+                v['problems'].append('identity-not-persisted-row-scope')
             raw = c.get('rawCount')
             if not isinstance(raw, int) or isinstance(raw, bool):
                 v['problems'].append('rawCount-not-int')
-            elif raw < 1:
-                v['problems'].append('pos-not-landed')
+            elif raw != 1:
+                # 0 = 没落库；>1 = 身份不唯一（别格/别窗样本冒领）⇒ 都不是本格证据
+                v['problems'].append('pos-rawCount-not-exactly-1:%d' % raw)
+            if c.get('responseJsonOk') is not True:
+                v['problems'].append('pos-response-not-json')
+            for chk_name, chk in (c.get('identityChecks') or {}).items():
+                if chk.get('count') != 1:
+                    v['problems'].append('identity-check-%s-count-%s' % (chk_name, chk.get('count')))
+                if chk.get('queryExit') != 0:
+                    v['problems'].append('identity-check-%s-query-exit-%s'
+                                         % (chk_name, chk.get('queryExit')))
             if c.get('exit') != 0:
                 v['problems'].append('nonzero-exit')
         else:
@@ -147,9 +158,11 @@ def _selftest():
 
     def pos(sig='traces', **over):
         base = {'httpStatus': 200,
-                'identity': {'column': 'operation_name', 'value': 'pos-' + sig, 'scope': 'exact'},
+                'identity': {'column': 'operation_name', 'value': 'pos-' + sig,
+                             'scope': 'persisted-row'},
                 'rawCount': 1, 'rawQuery': 'SELECT COUNT(*) FROM spans WHERE operation_name=pos-' + sig,
-                'queryExit': 0, 'payloadSha': 'a' * 16, 'exit': 0}
+                'queryExit': 0, 'payloadSha': 'a' * 16, 'exit': 0,
+                'responseJsonOk': True}
         base.update(over)
         return base
 
@@ -186,7 +199,8 @@ def _selftest():
     v, st, p = judge(grid(**{'metrics-pos': {'identity': {'column': 'metric_id', 'value': 'RUN-011'}}}))
     expect('R1 metric-whole-db-count-FAIL',
            v['metrics-pos']['verdict'] == 'FAIL'
-           and 'identity-not-exact-scope' in v['metrics-pos']['problems'])
+           and any(pr.startswith('identity-not-persisted-row-scope')
+                   for pr in v['metrics-pos']['problems']))
 
     # R2 六负格查询 exit=9 → FAIL（审核反例）
     bad = dict(neg(), queryExit=9)
@@ -225,6 +239,26 @@ def _selftest():
     # R8 负向落库 → FAIL
     v, st, p = judge(grid(**{'logs-neg-none': neg(rawAfter=3)}))
     expect('R8 neg-landed-FAIL', v['logs-neg-none']['verdict'] == 'FAIL')
+
+    # ===== v4 新增（2026-10-30 五轮复核反例）=====
+    # CE-A：目标指标没落库、别的同窗样本让总数 +1 ⇒ 声称 rawCount=2 仍 PASS 就是误绿
+    v, st, p = judge(grid(**{'metrics-pos': pos('metrics', rawCount=2)}))
+    expect('CE-A rawCount!=1 (borrowed sample) FAIL',
+           v['metrics-pos']['verdict'] == 'FAIL'
+           and any(pr.startswith('pos-rawCount-not-exactly-1')
+                   for pr in v['metrics-pos']['problems']))
+    # CE-B：HTTP 200 但正文不是 JSON ⇒ 不得通过
+    v, st, p = judge(grid(**{'traces-pos': pos('traces', responseJsonOk=False)}))
+    expect('CE-B HTTP200 non-JSON body FAIL',
+           v['traces-pos']['verdict'] == 'FAIL'
+           and 'pos-response-not-json' in v['traces-pos']['problems'])
+    # CE-C：固定标签没命中 ⇒ 不是本格落库
+    v, st, p = judge(grid(**{'metrics-pos': pos('metrics', identityChecks={
+        'fixedTag': {'count': 0, 'queryExit': 0}})}))
+    expect('CE-C fixedTag miss FAIL',
+           v['metrics-pos']['verdict'] == 'FAIL'
+           and any(pr.startswith('identity-check-fixedTag')
+                   for pr in v['metrics-pos']['problems']))
 
     # ===== v3 新增（2026-10-28 第二轮审核反例）=====
     # V1 缺 queryExit → FAIL

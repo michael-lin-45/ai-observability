@@ -28,6 +28,7 @@
 """
 from __future__ import annotations
 
+
 import json
 import os
 import pathlib
@@ -38,13 +39,16 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = pathlib.Path(r'D:/GitHub/mobile-ai-bank-demo')
-sys.path.insert(0, str(REPO / 'test' / 'observability'))
+# 仓库根只能从实际 __file__ 定位（搬迁 checkout 后自动跟随）；不接受继承环境换源。
+_HERE = pathlib.Path(__file__).resolve().parent
+REPO = pathlib.Path(_HERE.parents[1])
+sys.path.insert(0, str(_HERE))
+from ingest_token_support import resolve_ingest_token, IngestTokenError  # noqa: E402
 from b1_http_verification import build_opener, call, login, prime_csrf, unwrap  # noqa: E402
 import jiuwen_java_carrier_reconciliation as R  # noqa: E402
 
 BASE = 'http://127.0.0.1:9090'
-TOKEN_FILE = REPO / 'tmp/test/jiuwen-manual-durable/ingest.local.txt'
+# 10-22 token 收口：旧文件常量已退役，读取统一走 resolve_ingest_token(REPO)
 H2JAR = os.path.join(os.path.expanduser('~'), '.m2', 'repository', 'com', 'h2database', 'h2',
                      '2.3.232', 'h2-2.3.232.jar')
 H2_URL = (str(REPO) + '/observability/backend/data/observability;'
@@ -70,11 +74,11 @@ def add(check, expect, actual, note, ok):
 
 
 def ingest_token():
-    lines = TOKEN_FILE.read_text(encoding='utf-8', errors='replace').strip().splitlines()
-    value = lines[-1].strip() if lines else ''
-    if not value or not value.isascii():
-        raise SystemExit('RESULT BLOCKED（取不到 ingest token）')
-    return value
+    # 10-22 token 收口：统一走公共读取，不再读旧文件末行
+    try:
+        return resolve_ingest_token(REPO)
+    except IngestTokenError as exc:
+        raise SystemExit('RESULT BLOCKED（取不到 ingest token: %s）' % exc.code)
 
 
 def machine_post(path, payload):

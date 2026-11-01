@@ -1,40 +1,37 @@
 ﻿<#
 .SYNOPSIS
-  强制重启 AI 业务可观测全栈服务：5 组件（Collector/Prometheus/backend/Agent/frontend）全部重启，绝不跳过
+  强制重启 AI 业务可观测全栈服务：5 组件（backend/Collector/Prometheus/Agent/frontend）全部重启，绝不跳过
 .DESCRIPTION
-  流程：stop-observability-stack.ps1 -Component all 停止全部组件（含端口释放确认），
-  再调用 start-observability-stack.ps1 -Component all -Force 拉起全部组件。
-  与旧版差异（2026-09-05）：
-    1) 不再支持局部重启：restart 永远全栈。旧参数 -Component / -StartAgent 仍可传入但被忽略并告警——
-       防止局部重启把某组件（如 Agent）留在启动范围外，导致前端业务请求全挂而其他组件"看起来正常"。
-       确需只重启单个组件，请直接组合 stop/start 脚本。
-    2) start 阶段 -Force：stop 后端口仍被占用（残留进程）时，强制终止白名单内占用者再启动，
-       不再"跳过已运行组件"；白名单外进程占用则该组件记失败，不影响其他组件。
-    3) 单组件启动失败不再中断：继续拉起后续组件，结尾汇总失败清单，退出码 2（全部成功为 0）。
-  Agent API Key：显式传 -AgentApiKey 优先；否则若设置了环境变量 SENSENOVA_API_KEY 则使用之；
-  两者都缺省时，start 脚本自动从 config\snapshots\application - Copy.yml 提取各模型 key 注入
-  （该快照 2026-09-18 由 src\main\resources 移出归档；start 脚本按候选路径兜底查找）
-  （application.yml 已去除真实 key）。
+  流程（10-23 起，见设计 81 §4.3）：
+    1) 启动前预检：令牌权威文件、目标身份、进程身份、后端是否真的接受该令牌；
+       任一项不过就直接失败，**不调用 stop、不写状态、不种账号、不接共享库**。
+    2) stop-observability-stack.ps1 -Component all 停止全部组件（含端口释放确认）。
+    3) start-observability-stack.ps1 -Component all -Force 拉起全部组件。
+    4) 新后端起来后再次核验凭据；通过后才继续（start 内部按 backend→collector→senders 顺序）。
+  与旧版差异（2026-09-05）：不再支持局部重启（-Component/-StartAgent 仍可传入但被忽略并告警）。
+  与旧版差异（2026-10-23）：**预检前移到 stop 之前**，并在 stop/start 全程持有只读快照。
+    旧实现「先 stop 再在 start 里才发现没令牌」会让一次配置缺失直接停掉在跑的全栈。
+.PARAMETER BackendUri
+  后端机器入口，仅允许显式回环地址；鉴权探针 POST <BackendUri>/v1/metrics {"resourceMetrics":[]}。
 .PARAMETER Profile
   prom（默认）或 sql。
-.PARAMETER AgentApiKey
-  Agent LLM API Key（SenseNova）。缺省读取环境变量 SENSENOVA_API_KEY；为空时不传参，由 start 脚本兜底。
 .EXAMPLE
-  .\restart-observability-stack.ps1                          # 强制全栈重启（5 组件）
-  .\restart-observability-stack.ps1 -AgentApiKey sk-xxx      # 全栈重启并覆盖 LLM Key
+  .\restart-observability-stack.ps1
 #>
 param(
   [ValidateSet('prom','sql')][string]$Profile = 'prom',
-  [string]$AgentApiKey = $env:SENSENOVA_API_KEY,
   # 兼容旧用法：接受但忽略（restart 现在永远强制全栈，任何组件都不跳过）
   [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component,
-  [switch]$StartAgent
+  [switch]$StartAgent,
+  [string]$BackendUri = 'http://127.0.0.1:9090'
 )
 
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $here '..\..'))
 $stopScript  = Join-Path $here 'stop-observability-stack.ps1'
 $startScript = Join-Path $here 'start-observability-stack.ps1'
+$identityFile = Join-Path $repoRoot 'output\audit\observability\stack-logs\stack-identities.json'
 
 # 旧参数兼容告警：restart 一律强制全栈
 if ($PSBoundParameters.ContainsKey('Component') -and $Component -ne 'all') {
@@ -44,39 +41,102 @@ if ($PSBoundParameters.ContainsKey('StartAgent') -and -not $StartAgent) {
   Write-Host "[WARN] -StartAgent:`$false 已被忽略：restart 现在永远强制全栈重启，Agent 一定会被拉起。" -ForegroundColor Yellow
 }
 
-# stop/start 脚本末尾用 [Environment]::Exit 结束自身进程，
-# 必须以独立子进程方式调用，否则会把本重启进程一并带走（曾踩坑）。
-$hostExe = (Get-Process -Id $PID).Path
-
-Write-Host "`n===== RESTART 阶段 1/2: 强制停止全部组件 =====" -ForegroundColor Magenta
-& $hostExe -NoProfile -ExecutionPolicy Bypass -File $stopScript -Component all
-$stopExit = $LASTEXITCODE
-
-if ($stopExit -ne 0) {
-  Write-Host "`n[WARN] stop 报告存在残留端口（退出码 $stopExit），start 的 -Force 会强制终止白名单内占用者。" -ForegroundColor Yellow
+function Test-PortListening([int]$Port) {
+  $client = $null
+  try {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    $ar = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+    if (-not $ar.AsyncWaitHandle.WaitOne(1500)) { return $false }
+    return $client.Connected
+  } catch { return $false }
+  finally { if ($client) { try { $client.Close() } catch { } } }
 }
 
-Write-Host "`n===== RESTART 阶段 2/2: 强制拉起全部组件 (profile=$Profile) =====" -ForegroundColor Magenta
-$startArgs = @(
-  '-NoProfile',
-  '-ExecutionPolicy', 'Bypass',
-  '-File', $startScript,
-  '-Profile', $Profile,
-  '-Component', 'all',
-  '-Force'
-)
-# SwitchParameter 不能吃 "-StartAgent:True" 这种字符串；Agent 在全栈模式下必然启动。
-# 空值不传 -AgentApiKey：Windows PowerShell 会因缺少参数值绑定失败，且 start 脚本会自行兜底。
-if (-not [string]::IsNullOrWhiteSpace($AgentApiKey)) {
-  $startArgs += @('-AgentApiKey', $AgentApiKey)
-}
-& $hostExe @startArgs
-$startExit = $LASTEXITCODE
+# ── 阶段 0：启动前预检（必须在 stop 之前完成） ──
+Write-Host "`n===== RESTART 阶段 0/3: 启动前预检（令牌 + 目标 + 进程身份） =====" -ForegroundColor Magenta
 
-if ($startExit -ne 0) {
-  Write-Host "`n[✗] 重启完成但有组件失败：start 阶段退出码 $startExit，失败清单见上方汇总，日志在 stack-logs。" -ForegroundColor Red
+$preflightModule = Join-Path $repoRoot 'scripts\observability\IngestLaunchPreflight.ps1'
+if (-not (Test-Path -LiteralPath $preflightModule)) {
+  Write-Host "[✗] 缺少预检模块：$preflightModule" -ForegroundColor Red
   [Environment]::Exit(2)
 }
+. $preflightModule
 
-Write-Host "`n===== RESTART 完成 ✓ =====" -ForegroundColor Green
-[Environment]::Exit(0)
+$context = $null
+$envPrevious = $null
+$exitCode = 0
+try {
+  # 目标 URI 先过白名单（http/https + 回环 + 无 userinfo/query/fragment/context-path），再谈端口
+  $targetUri = Assert-IngestBackendUri -BackendUri $BackendUri
+  $targetPort = $targetUri.Port
+  $targetRunning = Test-PortListening -Port $targetPort
+
+  $identities = @()
+  if ($targetRunning) {
+    $recorded = Read-IngestIdentityState -StatePath $identityFile
+    if ($null -eq $recorded -or @($recorded).Count -eq 0) {
+      throw "INGEST_TARGET_INVALID (端口 $targetPort 有监听，但没有可核对的进程身份记录 $identityFile；不结束未知实例)"
+    }
+    $identities = @($recorded)
+  }
+
+  $context = New-IngestLaunchContext -RepoRoot $repoRoot -Action 'Restart' -BackendUri $BackendUri `
+    -CredentialMode 'Shared' -ExpectedProcesses $identities -TargetRunning:$targetRunning
+
+  if ($targetRunning) {
+    $probe = Assert-IngestBackendCredential -BackendUri $BackendUri -Token $context.TokenSnapshot.Value -TimeoutSeconds 3
+    Write-Host ("  [PREFLIGHT] 目标身份已核（PID={0} 条），后端接受权威凭据（code={1} parsed={2} quarantined={3}）" -f @($identities).Count, $probe.Code, $probe.Parsed, $probe.Quarantined) -ForegroundColor Green
+  } else {
+    Write-Host "  [PREFLIGHT] 目标端口 $targetPort 空闲：冷启动，无旧实例可停；启动后将再次核验凭据" -ForegroundColor Yellow
+  }
+
+  # 四个分发变量显式注入（父环境快照用于退出前精确还原）
+  $envPrevious = Set-IngestTokenEnvironment -Token $context.TokenSnapshot.Value
+
+  # stop/start 脚本末尾用 [Environment]::Exit 结束自身进程，必须以独立子进程方式调用
+  $hostExe = (Get-Process -Id $PID).Path
+
+  Write-Host "`n===== RESTART 阶段 1/3: 强制停止全部组件 =====" -ForegroundColor Magenta
+  & $hostExe -NoProfile -ExecutionPolicy Bypass -File $stopScript -Component all
+  $stopExit = $LASTEXITCODE
+
+  if ($stopExit -ne 0) {
+    Write-Host "`n[WARN] stop 报告存在残留端口（退出码 $stopExit），start 的 -Force 会强制终止白名单内占用者。" -ForegroundColor Yellow
+  }
+
+  Write-Host "`n===== RESTART 阶段 2/3: 强制拉起全部组件 (profile=$Profile) =====" -ForegroundColor Magenta
+  $startArgs = @(
+    '-NoProfile',
+    '-ExecutionPolicy', 'Bypass',
+    '-File', $startScript,
+    '-Profile', $Profile,
+    '-Component', 'all',
+    '-Force',
+    '-BackendUri', $BackendUri
+  )
+  # 模型凭据不在此传递：start 脚本与 Spring 配置体系自行解析 config\application-local.yml。
+  & $hostExe @startArgs
+  $startExit = $LASTEXITCODE
+
+  if ($startExit -ne 0) {
+    Write-Host "`n[✗] 重启完成但有组件失败：start 阶段退出码 $startExit，失败清单见上方汇总，日志在 stack-logs。" -ForegroundColor Red
+    $exitCode = 2
+  } else {
+    # 阶段 3：新实例再核一次（冷启动没有旧后端可比，必须此刻证明实际接受值）
+    Write-Host "`n===== RESTART 阶段 3/3: 新实例凭据复核 =====" -ForegroundColor Magenta
+    $probe = Assert-IngestBackendCredential -BackendUri $BackendUri -Token $context.TokenSnapshot.Value -TimeoutSeconds 5
+    Write-Host ("  [PREFLIGHT] 新实例接受同一凭据（code={0} parsed={1} quarantined={2}）" -f $probe.Code, $probe.Parsed, $probe.Quarantined) -ForegroundColor Green
+    Write-Host "`n===== RESTART 完成 ✓ =====" -ForegroundColor Green
+  }
+} catch {
+  Write-Host "`n[✗] 启动前检查失败，未停止任何服务：$($_.Exception.Message)" -ForegroundColor Red
+  $exitCode = 2
+} finally {
+  # [Environment]::Exit 不会执行 PowerShell 的 finally，因此必须先在这里显式释放与还原
+  if ($null -ne $envPrevious) { try { Restore-IngestTokenEnvironment -Previous $envPrevious } catch { } }
+  if ($null -ne $context) { try { Close-IngestLaunchContext -Context $context } catch { } }
+  $envPrevious = $null
+  $context = $null
+}
+
+[Environment]::Exit($exitCode)

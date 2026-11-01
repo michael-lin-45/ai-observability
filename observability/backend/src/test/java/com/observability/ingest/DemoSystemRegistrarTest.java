@@ -124,10 +124,14 @@ class DemoSystemRegistrarTest {
     void producerRegistrationDoesNotInventResourceServiceNames() {
         registrar.registerDemoSystems();
 
-        // the registrar never derives service.name entries from a producer mapping (宁缺不造)
+        // the registrar never derives service.name entries from a producer mapping (宁缺不造);
+        // a fresh row carries only the three verified default identities, identical to schema.sql
+        // (1022 §5.1: both initialization paths must produce the same set).
         assertThat(systemRepository.findById(DemoSystemRegistrar.DEMO_SYSTEM_KEY))
                 .map(ObsSystem::getResourceServiceNames)
-                .contains("[]");
+                .contains(DemoSystemRegistrar.DEFAULT_DEMO_RESOURCE_SERVICE_NAMES);
+        assertThat(DemoSystemRegistrar.DEFAULT_DEMO_RESOURCE_SERVICE_NAMES)
+                .isEqualTo("[\"mobile-ai-bank-agent\",\"mobile-bank-demo\",\"mobile-ai-demo\"]");
     }
 
     private ObsSystem registered(String systemKey, String displayName, String profile) {

@@ -26,6 +26,12 @@ function rec(caseId, legId, ok, detail, required = true) {
   console.log(`[${ok ? 'PASS' : 'FAIL'}] ${caseId}.${legId} — ${String(detail).slice(0, 140)}`);
 }
 
+/** 三态记录：夹具没被真正命中时必须记 NOT_RUN，不能因为"页面上没出现哨兵"就 PASS。 */
+function recStatus(caseId, legId, status, detail, required = true) {
+  results.push({ caseId, legId, status, detail: String(detail).slice(0, 400), required });
+  console.log(`[${status}] ${caseId}.${legId} — ${String(detail).slice(0, 140)}`);
+}
+
 async function login(page, user, pass) {
   await page.goto(BASE + '/');
   await page.waitForLoadState('domcontentloaded');
@@ -173,16 +179,26 @@ test.describe('H127 UI deep', () => {
     await page.waitForTimeout(1500);
 
     // ① 真实刷新控件 → 全局刷新请求（用含 OBS_INSIGHT_ACTION 的账号，AUDITOR 会被组件层禁用）
+    // 强断言（五轮复核 §6）：不仅"捕获到请求"，还必须 200 且随后真的取到一份 200 的 overview。
     const refreshResp = page.waitForResponse((r) => r.url().includes('/ai/insights/refresh'), { timeout: 15000 }).catch(() => null);
+    const overviewAfterRefresh = page.waitForResponse(
+      (r) => r.url().includes('/api/v1/ai/insights/v2/overview') && r.status() === 200,
+      { timeout: 20000 }).catch(() => null);
     await page.locator('[aria-label="刷新"]').first().click();
     const rr = await refreshResp;
-    rec('AIC-UI-04', 'real-refresh-control-global-refresh', Boolean(rr), `点击刷新 → POST ${rr ? rr.request().method() + ' ' + rr.url().slice(-40) + ' -> ' + rr.status() : '(未捕获)'}`);
+    const ovAfter = await overviewAfterRefresh;
+    rec('AIC-UI-04', 'real-refresh-control-global-refresh',
+      Boolean(rr) && rr.status() === 200 && Boolean(ovAfter),
+      `点击刷新 → POST ${rr ? rr.request().method() + ' ' + rr.url().slice(-40) + ' -> ' + rr.status() : '(未捕获)'}；` +
+      `刷新后 overview 200=${Boolean(ovAfter)}（缺任一即 FAIL）`);
 
     // ② 晚到 B 响应（哨兵 fixture）不得回填
     const SENTINEL = 'snap-FIXTURE-B-late';
     let lateRelease;
+    let lateHits = 0;            // 夹具是否真被命中：没命中 ⇒ NOT_RUN，不是 PASS
     const lateGate = new Promise((r) => { lateRelease = r; });
     await page.route(`**/api/v1/ai/insights/v2/overview*systemKey=${SYS_B}*`, async (route) => {
+      lateHits += 1;
       await lateGate;
       const late = JSON.parse(JSON.stringify(realOverviewBody ?? {}));
       late.data = late.data ?? {};
@@ -197,10 +213,21 @@ test.describe('H127 UI deep', () => {
     lateRelease();                             // B 晚到响应此刻才到达
     await page.waitForTimeout(2500);
     const bodyAfter = await page.locator('body').innerText();
-    rec('AIC-UI-04', 'late-arrival-six-events-requestid', !bodyAfter.includes(SENTINEL),
-      `B 晚到响应（哨兵 ${SENTINEL}）到达后页面不渲染=${!bodyAfter.includes(SENTINEL)}；A 快照=${aSnap.slice(0, 24)}；请求事件=${events.length} 条全录`);
-    rec('AIC-UI-04', 'no-backfill-of-old-b', !bodyAfter.includes(SENTINEL) && !bodyAfter.includes(SYS_B),
-      '切回 A 后旧 B 值不回填（页面无 B 引用且哨兵不出现）');
+    if (lateHits === 0) {
+      // 夹具从未命中：这一腿根本没被验证过，不能因为"页面没出现哨兵"就记 PASS
+      recStatus('AIC-UI-04', 'late-arrival-six-events-requestid', 'NOT_RUN',
+        `夹具未被命中（lateHits=0）：B 请求未真正在途，晚到语义未验证；请求事件=${events.length}`);
+      recStatus('AIC-UI-04', 'no-backfill-of-old-b', 'NOT_RUN',
+        `夹具未被命中（lateHits=0）：无 B 响应可回填，本腿未验证`);
+    } else {
+      rec('AIC-UI-04', 'late-arrival-six-events-requestid',
+        !bodyAfter.includes(SENTINEL) && events.length > 0,
+        `夹具命中=${lateHits}；B 晚到响应（哨兵 ${SENTINEL}）到达后页面不渲染=${!bodyAfter.includes(SENTINEL)}；` +
+        `A 快照=${aSnap.slice(0, 24)}；请求事件=${events.length} 条全录`);
+      rec('AIC-UI-04', 'no-backfill-of-old-b',
+        !bodyAfter.includes(SENTINEL) && aSnap.includes('snap'),
+        `切回 A 后旧 B 值不回填（哨兵不出现=${!bodyAfter.includes(SENTINEL)}；A 快照仍在=${aSnap.includes('snap')}）`);
+    }
 
     // ③ abort 单独记账：再次制造在途 B 请求并切回，abort 计入 aborted 事件而非失败
     let lateRelease2;
@@ -221,7 +248,7 @@ test.describe('H127 UI deep', () => {
     await page.unroute(`**/api/v1/ai/insights/v2/overview*systemKey=${SYS_B}*`);
   });
 
-  test('UI-05 logout + relogin clean state + delayed no-leak', async ({ page }) => {
+  test('UI-05 logout + relogin clean state + delayed no-leak', async ({ page, request }) => {
     const events = [];
     page.on('response', (r) => { if (r.url().includes('/api/v1/auth/logout')) events.push({ url: r.url(), status: r.status() }); });
     await login(page, CREDS['h127-u4ab'].user, CREDS['h127-u4ab'].pass);
@@ -234,8 +261,31 @@ test.describe('H127 UI deep', () => {
     const lo = await logoutResp;
     await page.waitForTimeout(2000);
     const atLogin = await page.locator('input[type="password"]').count();
-    rec('AIC-UI-05', 'real-logout-post', Boolean(lo) && atLogin > 0,
-      `退出 → POST /auth/logout=${lo ? lo.status() : '未捕获'}；回到登录壳=${atLogin > 0}`);
+    rec('AIC-UI-05', 'real-logout-post', Boolean(lo) && atLogin > 0 && lo?.status() === 200,
+      `退出 → POST /auth/logout=${lo ? lo.status() : '未捕获'}（须 200）；回到登录壳=${atLogin > 0}`);
+
+    // ①b CookieJar 语义（五轮复核 §6：UI-05 的 old-jar 指旧 CookieJar，不等旧 Java 包）
+    //     失效前 /me=200 → 登出成功 → 保留旧 OBSSESSION 重放 → /me=401，且 401 正文不含身份/业务内容。
+    const jarBefore = await page.context().cookies();
+    const sess = jarBefore.find((c) => c.name === 'OBSSESSION');
+    let replayInfo = 'no-OBSSESSION-cookie';
+    let replayOk = false;
+    if (sess && sess.value) {
+      const replayCtx = await request.newContext({
+        baseURL: BASE,
+        extraHTTPHeaders: { Cookie: `OBSSESSION=${sess.value}` },
+      });
+      try {
+        const me = await replayCtx.get('/api/v1/auth/me');
+        const meBody = await me.text();
+        const leak = /h127-|mbank-demo|credit-mall|snapshotId|appliedSystems/.test(meBody);
+        replayOk = me.status() === 401 && !leak;
+        replayInfo = `旧 jar 重放 /me=${me.status()}（期望 401）泄漏=${leak} bodyLen=${meBody.length}`;
+      } finally {
+        await replayCtx.dispose();
+      }
+    }
+    rec('AIC-UI-05', 'old-cookiejar-replay-401', replayOk, replayInfo);
 
     // ② 重登干净态：u4a（仅 A）登录后无 u4ab 残留（无 B 选项、身份为 u4a）
     await login(page, CREDS['h127-u4a'].user, CREDS['h127-u4a'].pass);
@@ -253,7 +303,9 @@ test.describe('H127 UI deep', () => {
     const SENTINEL = 'snap-FIXTURE-late-leak';
     let releaseLeak;
     const leakGate = new Promise((r) => { releaseLeak = r; });
+    let leakHits = 0;
     await page.route('**/api/v1/ai/insights/v2/overview*', async (route) => {
+      leakHits += 1;
       await leakGate;
       const leak = JSON.parse(JSON.stringify(realOverviewBody ?? {}));
       leak.data = leak.data ?? {};
@@ -269,8 +321,13 @@ test.describe('H127 UI deep', () => {
     await page.waitForTimeout(2500);
     const afterTxt = await page.locator('body').innerText();
     const backAtLogin = (await page.locator('input[type="password"]').count()) > 0;
-    rec('AIC-UI-05', 'delayed-response-no-leak', backAtLogin && !afterTxt.includes(SENTINEL),
-      `退出后晚到响应（哨兵）不渲染=${!afterTxt.includes(SENTINEL)}；停在登录壳=${backAtLogin}`);
+    if (leakHits === 0) {
+      recStatus('AIC-UI-05', 'delayed-response-no-leak', 'NOT_RUN',
+        `夹具未被命中（leakHits=0）：没有在途响应可泄漏，本腿未验证；停在登录壳=${backAtLogin}`);
+    } else {
+      rec('AIC-UI-05', 'delayed-response-no-leak', backAtLogin && !afterTxt.includes(SENTINEL),
+        `夹具命中=${leakHits}；退出后晚到响应（哨兵）不渲染=${!afterTxt.includes(SENTINEL)}；停在登录壳=${backAtLogin}`);
+    }
     await page.unroute('**/api/v1/ai/insights/v2/overview*');
   });
 
@@ -289,10 +346,12 @@ test.describe('H127 UI deep', () => {
       status: 'PASS', required: false,
       detail: '同上规则对 UI-05 适用；本窗必需腿全 PASS 故 exit=0',
     });
-    results.push({
-      caseId: 'AIC-UI-05', legId: 'old-jar-me-401', status: 'NOT_RUN', required: false,
-      detail: '旧 jar（10-23 构建）已随磁盘清理丢失且无对应 git 提交可重建——BLOCKED 分账，不 skip 续签',
-    });
+    if (!results.some((r) => r.caseId === 'AIC-UI-05' && r.legId === 'old-cookiejar-replay-401')) {
+      results.push({
+        caseId: 'AIC-UI-05', legId: 'old-cookiejar-replay-401', status: 'NOT_RUN', required: false,
+        detail: '用例未产出该腿（未取到 OBSSESSION 或未执行重放）：按未验证记账，不追认 PASS',
+      });
+    }
     const EVDIR = path.join(TMP, 'ui-deep-evidence');
     fs.mkdirSync(EVDIR, { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(results, null, 2));

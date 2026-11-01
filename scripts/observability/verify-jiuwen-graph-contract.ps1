@@ -14,8 +14,9 @@ try {
   $env:OBS_E2E_ADMIN_PASSWORD = $parts[2]
   $env:OBS_E2E_PREBOOTSTRAP_ADMIN = 'false'
   $env:OBS_UI_BASE_URL = $state.observabilityUi
-  $env:OBS_E2E_INGEST_TOKEN = (Get-Content (Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt') |
-    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1).Trim()
+  # 10-22 token 收口：统一从权威来源读取，缺失即失败（不再读旧文件/回退环境）
+  . (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
+  $env:OBS_E2E_INGEST_TOKEN = Resolve-IngestToken -RepoRoot $repoRoot
   $env:OBS_GRAPH_VERIFY_STATE = [IO.Path]::GetFullPath($StatePath)
   $env:OBS_GRAPH_VERIFY_PHASE = $Phase
   $started = ($state.processes | Where-Object { $_.name -eq 'obs-backend' } | Select-Object -First 1).startUtc

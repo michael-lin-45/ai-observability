@@ -1,0 +1,16 @@
+{
+  "label": "error",
+  "description": "加载失败是独立状态：error 不得降级 none；错误态不渲染任何数据格（error 后无 data）",
+  "expect": { "verdict": "error", "notVerdict": ["none", "auto"], "statsVisible": false },
+  "snapshot": {
+    "loading": false,
+    "error": "fixture：上游 502，统一快照加载失败",
+    "notices": [],
+    "coverage": [],
+    "topInsights": [],
+    "catalogVersion": "fixture-catalog",
+    "ruleVersion": "fixture-rules",
+    "snapshotId": "fixture-error-sid",
+    "dataReadiness": null
+  }
+}

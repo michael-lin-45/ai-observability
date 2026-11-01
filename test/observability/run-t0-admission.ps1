@@ -34,9 +34,9 @@ try {
   $env:OBS_UI_BASE_URL = $state.observabilityUi
   $env:OBS_T0_BACKEND_LOG = Join-Path $state.logDir 'obs-backend.log'
   $env:OBS_T0_BACKEND_URL = $state.backendUrl
-  $env:OBS_E2E_INGEST_TOKEN = (Get-Content (Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt') |
-    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1).Trim()
-  if ($env:OBS_E2E_INGEST_TOKEN -notmatch '^[a-f0-9]{64}$') { throw 'Owned machine credential unavailable.' }
+  . (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
+  $env:OBS_E2E_INGEST_TOKEN = Resolve-IngestToken -RepoRoot $repoRoot
+  if ([string]::IsNullOrWhiteSpace($env:OBS_E2E_INGEST_TOKEN) -or $env:OBS_E2E_INGEST_TOKEN.Length -lt 32) { throw 'Owned machine credential unavailable.' }
   $env:SPRING_DATASOURCE_URL = 'jdbc:h2:file:' + $repoRoot.Replace('\', '/') + '/observability/backend/data/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'
   $env:JIUWEN_NATIVE_H2_JAR = (Get-ChildItem (Join-Path $env:USERPROFILE '.m2/repository/com/h2database/h2') -Recurse -Filter 'h2-*.jar' |
     Sort-Object FullName -Descending | Select-Object -First 1).FullName

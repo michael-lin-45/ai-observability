@@ -26,7 +26,9 @@ sec04_sec05_scope_enforcement.py 的建号/授权/强制改密路径（那套里
 """
 from __future__ import annotations
 
+
 import json
+import os
 import pathlib
 import secrets
 import sys
@@ -34,8 +36,11 @@ import time
 import urllib.request
 import urllib.error
 
-REPO = pathlib.Path(r'D:/GitHub/mobile-ai-bank-demo')
-sys.path.insert(0, str(REPO / 'test' / 'observability'))
+# 仓库根只能从实际 __file__ 定位（搬迁 checkout 后自动跟随）；不接受继承环境换源。
+_HERE = pathlib.Path(__file__).resolve().parent
+REPO = pathlib.Path(_HERE.parents[1])
+sys.path.insert(0, str(_HERE))
+from ingest_token_support import resolve_ingest_token, IngestTokenError  # noqa: E402
 from b1_http_verification import build_opener, call, login, prime_csrf, unwrap  # noqa: E402
 import jiuwen_java_carrier_reconciliation as R  # noqa: E402
 import sec04_sec05_scope_enforcement as S  # noqa: E402
@@ -56,9 +61,8 @@ def add(check, expect, actual, note, ok):
 
 
 def token():
-    lines = (REPO / 'tmp/test/jiuwen-manual-durable/ingest.local.txt').read_text(
-        encoding='utf-8', errors='replace').strip().splitlines()
-    return lines[-1].strip()
+    # 10-22 token 收口：统一走公共读取，不再读旧文件末行
+    return resolve_ingest_token(REPO)
 
 
 def machine_post(path, payload):

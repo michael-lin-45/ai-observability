@@ -1,0 +1,22 @@
+# obs-ingest-token 交付集秘密扫描豁免台账
+# 语义：一行 = 「这一处我看过，判定它不是秘密」。第四列是**预期命中数**：
+# 同文件同规则的实际命中数与它不等，扫描器即返回非 0（D03 随之失败），
+# 也就是说这份台账不能随时间烂成眼罩 —— 新增一处真凭据必须重新逐条判定。
+# 用法：python test/observability/secret_scan.py --waive-list <本文件> <交付文件...>
+# 路径glob	规则	理由	预期命中数
+scripts/observability/Resolve-IngestToken.ps1	token-assignment	取值来自 Read-IngestTokenFile / BitConverter 表达式，非字面量凭据	2	6d88f2a6558fed42
+scripts/observability/IngestLaunchPreflight.ps1	authorization-header	构造 AuthenticationHeaderValue('Bearer', $Token)，值取自变量	1	414d22d2ccfbc212
+scripts/observability/initialize-ingest-token.ps1	token-assignment	取值来自 Initialize-IngestToken 返回值	1	e7e63c96569248e1
+scripts/observability/restart-jiuwen-manual-stack.ps1	token-assignment	取值来自 Resolve-IngestToken 返回值或同变量向四个分发名的传导	4	4d9ee0b57ed923ae
+scripts/observability/restart-jiuwen-manual-stack.ps1	bootstrap-env	env 赋值右侧是变量（$ingestToken / $seedAccounts[0].password），非字面量	3	8883b920524d6596
+scripts/observability/restart-jiuwen-manual-stack.ps1	password-assignment	取值为 New-ManualPassword() 调用或 $pwd 变量；另有一处是 must_change_password 字段名	10	e5ba21bdc5c47fc5
+observability/scripts/start-observability-stack.ps1	token-assignment	一处是读取 api-key 的正则；一处是 E2E 强制错误哨兵常量（非凭据）	2	f8d934192b9ae7a7
+test/observability/test_ingest_token_support.py	token-assignment	monkeypatch 还原赋值（mod.resolve_ingest_token = original）	1	25f49b16f1215e26
+test/observability/ingest-token-contracts.tests.ps1	bootstrap-env	用例把四个分发变量指向测试假值变量（$bad / $ALT / $envOld），非字面量	5	39f488d87fb982c1
+test/observability/ingest-token-contracts.tests.ps1	token-assignment	用例内显式构造的假值或读取结果（$secret / $token / @{ OBS_INGEST_TOKEN = ... }）	3	e26c35b27acc775a
+test/observability/ingest-token-contracts.tests.ps1	ipv4-private-or-cgnat	S10 的 10.1.2.3 是刻意构造的非回环目标，用于「被拒绝」分支，非真实内网地址	1	dbf0c0cf8d8f564b
+test/observability/run-ingest-token-e2e.ps1	token-assignment	记录共享令牌文件的 hash/mtime 变量（不是令牌值本身，代码从不读正文）	1	b54ccdf3f28ae2d8
+test/observability/fixtures/ingest-token/fake-backend.ps1	authorization-header	解析请求头的正则（只判有无与长度，不回显值）	2	ccc04306fd9d5646
+test/observability/fixtures/ingest-token/fake-child-init.ps1	token-assignment	子进程持有初始化返回值，用于并发同值比对	1	82d881e3ddffdaa9
+test/observability/fixtures/ingest-token/fake-start.ps1	token-assignment	记录四个分发变量指纹的赋值（右侧为 Get-Fingerprint 调用）	4	2c5e308895d7b150
+test/observability/fixtures/ingest-token/fake-start.ps1	bootstrap-env	同上，规则同时命中变量名形态	2	95fadf8c26c0aec9

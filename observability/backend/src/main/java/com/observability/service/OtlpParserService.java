@@ -450,8 +450,13 @@ public class OtlpParserService {
             Set<Object> rejected, Object dataPoint, String systemKey, String metricName, RuntimeException cause) {
         rejected.add(dataPoint);
         rejectionLedger.record(systemKey, metricName, reasonOf(cause), cause);
-        log.warn("[OtlpParser] Dropped governed metric point metric={}, reasonType={}",
-                metricName, cause.getClass().getSimpleName());
+        // 排除故障必须看得见「哪一条校验」：reasonType 只是异常类名（IllegalArgumentException），
+        // 而 reasonOf 对未分类异常统一兜底成 NAME_MISMATCH，两者都无法定位具体分支。
+        // message 由本服务或目录校验书写的固定文案，不含业务数据；截断只为防止超长日志行。
+        String message = cause.getMessage();
+        log.warn("[OtlpParser] Dropped governed metric point metric={}, reason={}, reasonType={}, message={}",
+                metricName, reasonOf(cause), cause.getClass().getSimpleName(),
+                message == null ? "" : message.substring(0, Math.min(message.length(), 300)));
     }
 
     private static String reasonOf(RuntimeException cause) {
@@ -471,6 +476,11 @@ public class OtlpParserService {
         }
         if (message.contains("fixed tag") || message.contains("Conflicting metric tag")) {
             return "FIXED_TAG_MISMATCH";
+        }
+        // 单位不符是独立故障面：目录单位（如 RUN-011 的 {token}）与数据点 unit 不可换算时，
+        // 过去会落到下面的 NAME_MISMATCH 兜底，让排查一直盯着「指标名」，1030 因此多绕一轮。
+        if (message.contains("source unit")) {
+            return "UNIT_MISMATCH";
         }
         if (message.contains("canonical name") || message.contains("Unknown metric")) {
             return "NAME_MISMATCH";

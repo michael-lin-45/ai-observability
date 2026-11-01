@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   启动 AI 业务可观测全栈服务（后台 Collector/Prometheus/backend/Agent + 前台 frontend）
 .DESCRIPTION
@@ -20,21 +20,90 @@
   all 会启动全部；选单组件时只启动该组件（agent 不受 -StartAgent 限制）。
 .PARAMETER StartAgent
   在 -Component all 模式下是否启动主应用 Agent（端口 8080）。默认 $true。
-.PARAMETER AgentApiKey
-  覆盖 LLM API Key（写入 DOMAIN_API_KEY 等 10 个环境变量）。
-  不提供则沿用 application.yml 里 models.*.api-key 的默认值；只有 yml 默认值也为空时才会启动失败
-  （ModelConfig.requireCredential 抛 IllegalStateException），并非「退化为规则模式」。
+.PARAMETER 模型配置
+  本脚本不接收、不注入任何密钥/端点/模型参数。全部由 config\application-local.yml 提供
+  （已 gitignore，被 spring.config.import 自动导入），同名项可被环境变量覆盖。
+  起 Agent 前只做一次只读自检：缺配置就告警并指路，不猜、不兜底到别的文件。
 #>
 param(
   [ValidateSet('prom','sql')][string]$Profile = 'prom',
   [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component = 'all',
   [switch]$StartAgent = $true,
-  [string]$AgentApiKey = $env:SENSENOVA_API_KEY,
   [switch]$Force,
-  [switch]$IncrementalBuild
+  [switch]$IncrementalBuild,
+  [string]$BackendUri = 'http://127.0.0.1:9090'
 )
 
 $ErrorActionPreference = 'Stop'
+
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$obs = Join-Path $root 'observability'
+
+# ── 阶段 0：启动前预检（设计 81 §4.3）──
+# 顺序强制：令牌文件 → 目标身份 → 进程身份 → 后端是否真的接受该令牌；
+# 全部通过之前不创建日志目录、不写 PID/身份状态、不种账号、不接共享库、不启动任何组件。
+$preflightModule = Join-Path $root 'scripts\observability\IngestLaunchPreflight.ps1'
+if (-not (Test-Path -LiteralPath $preflightModule)) {
+  Write-Host "[✗] 缺少预检模块：$preflightModule" -ForegroundColor Red
+  [Environment]::Exit(2)
+}
+. $preflightModule
+
+# 终止决策模块：把「能不能停」做成可单测的纯逻辑，供 Force-FreePort 使用
+$stopDecisionModule = Join-Path $root 'scripts\observability\IngestStopDecision.ps1'
+if (-not (Test-Path -LiteralPath $stopDecisionModule)) {
+  Write-Host "[✗] 缺少终止决策模块：$stopDecisionModule" -ForegroundColor Red
+  [Environment]::Exit(2)
+}
+. $stopDecisionModule
+
+function Test-PortListening([int]$Port) {
+  $client = $null
+  try {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    $ar = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+    if (-not $ar.AsyncWaitHandle.WaitOne(1500)) { return $false }
+    return $client.Connected
+  } catch { return $false }
+  finally { if ($client) { try { $client.Close() } catch { } } }
+}
+
+$identityFile = Join-Path $root 'output\audit\observability\stack-logs\stack-identities.json'
+# 本次允许强制终止的身份清单（预检通过后填充）；为空时 -Force 不终止任何进程
+$script:ApprovedIdentities = @()
+$launchContext = $null
+$envPrevious = $null
+$targetRunning = $false
+$startsBackend = ($Component -eq 'all' -or $Component -eq 'backend')
+try {
+  $targetUri = Assert-IngestBackendUri -BackendUri $BackendUri
+  $targetRunning = Test-PortListening -Port $targetUri.Port
+  $identities = @()
+  if ($targetRunning) {
+    $recorded = Read-IngestIdentityState -StatePath $identityFile
+    if ($null -eq $recorded -or @($recorded).Count -eq 0) {
+      throw "INGEST_TARGET_INVALID (端口 $($targetUri.Port) 有监听但无身份记录；本脚本不接管未知实例)"
+    }
+    $identities = @($recorded)
+  }
+  $launchContext = New-IngestLaunchContext -RepoRoot $root -Action 'Start' -BackendUri $BackendUri `
+    -CredentialMode 'Shared' -ExpectedProcesses $identities -TargetRunning:$targetRunning
+  if ($targetRunning) {
+    $probe = Assert-IngestBackendCredential -BackendUri $BackendUri -Token $launchContext.TokenSnapshot.Value -TimeoutSeconds 3
+    Write-Host ("  [PREFLIGHT] 已识别在跑实例，后端接受权威凭据（code={0} parsed={1}）" -f $probe.Code, $probe.Parsed) -ForegroundColor Green
+  } elseif (-not $startsBackend) {
+    # 只拉发送器却不启动后端：无法证明目标接受值 ⇒ 失败关闭（不能把事件发给未证明的目标）
+    throw "INGEST_TARGET_UNVERIFIED (component=$Component 不启动后端，而后端端口 $($targetUri.Port) 未监听)"
+  }
+  $envPrevious = Set-IngestTokenEnvironment -Token $launchContext.TokenSnapshot.Value
+
+  # -Force 只能处置本次预检核准过的实例：把已核验 PID 写入脚本作用域
+  $script:ApprovedIdentities = @($launchContext.VerifiedProcesses)
+} catch {
+  Write-Host "[✗] 启动前检查失败，未启动任何组件：$($_.Exception.Message)" -ForegroundColor Red
+  if ($null -ne $launchContext) { try { Close-IngestLaunchContext -Context $launchContext } catch { } }
+  [Environment]::Exit(2)
+}
 
 # 按 profile 预设指标查询源环境变量，确保「选择性启动」（如只拉 Agent）时组件也能拿到正确配置
 if ($Profile -eq 'prom') {
@@ -46,12 +115,6 @@ if ($Profile -eq 'prom') {
   $env:OBS_PROMETHEUS_ENABLED  = 'false'
 }
 
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$obs = Join-Path $root 'observability'
-$tokenFile = Join-Path $obs 'backend\data\obs-ingest-token.txt'
-if ([string]::IsNullOrWhiteSpace($env:OBS_INGEST_TOKEN) -and (Test-Path $tokenFile)) {
-  $env:OBS_INGEST_TOKEN = (Get-Content -Path $tokenFile -Raw).Trim()
-}
 $logDir = Join-Path $root 'output\audit\observability\stack-logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $pidFile = Join-Path $logDir 'stack-pids.json'
@@ -117,42 +180,64 @@ function Get-ListeningPids([int]$Port) {
   return ($pids | Sort-Object -Unique)
 }
 
-# 从 yml 中提取 models.*.api-key 占位符 ${ENV_NAME:默认值} 的非空默认值，返回 @{ 环境变量名=key }。
-# 背景：application.yml 已去除真实 key（仅剩 ${ENV:} 空默认占位），真实 key 保存在
-# config\snapshots\application - Copy.yml（2026-09-18 由 src\main\resources 移出归档；
-# 该目录及其旧的 resources 路径均已 gitignore，pom 亦排除出构建产物）。
-# 未显式传 -AgentApiKey 时由此兜底注入，避免 Agent 因
-# ModelConfig.requireCredential 启动失败。key 值绝不打印/落盘。
-function Get-AgentApiKeysFromYml {
-  param([string]$Path)
-  $result = @{}
-  if (-not (Test-Path -LiteralPath $Path)) { return $result }
-  foreach ($line in (Get-Content -LiteralPath $Path)) {
-    if ($line -match 'api-key:\s*\$\{([A-Za-z0-9_]+):([^}]*)\}') {
-      $envName = $matches[1]
-      $val = $matches[2].Trim()
-      if ($val) { $result[$envName] = $val }
+# 只读自检：确认模型凭据有可解析的来源，并提示应改哪个文件。
+# 本脚本**不再**持有「从哪个文件读 key」的知识，也不注入任何 key：
+# 配置优先级由 Spring 决定（环境变量 > config/application-local.yml > application.yml 默认值）。
+# 缺 key 时 Agent 会在 ModelConfig.requireCredential 处明确失败，这里的告警只是把根因提前。
+function Test-ModelCredentialConfig {
+  param([string]$Root)
+  $local = Join-Path $Root 'config\application-local.yml'
+  if (-not (Test-Path -LiteralPath $local)) {
+    Write-Host ("  [WARN] 未找到 {0}：若环境变量也没提供 models.*.api-key，Agent 会启动失败" -f $local) -ForegroundColor Yellow
+    return
+  }
+  $count = 0
+  foreach ($line in (Get-Content -LiteralPath $local)) {
+    if ($line -match '^\s*api-key:\s*(\S+)\s*$') {
+      $v = $matches[1]
+      if ($v -and $v -notlike '${*}') { $count++ }
     }
   }
-  return $result
+  if ($count -ge 10) {
+    Write-Host ("  [INFO] 模型配置源: {0}（{1} 个 key，值不回显）；base-url/model 由 Spring 配置决定" -f $local, $count) -ForegroundColor DarkCyan
+  } elseif ($count -gt 0) {
+    Write-Host ("  [WARN] {0} 只有 {1}/10 个 key；缺的槽若环境变量也没给，对应意图会调不通" -f $local, $count) -ForegroundColor Yellow
+  } else {
+    Write-Host ("  [WARN] {0} 未提供任何非占位 key；若环境变量也没给，Agent 会启动失败" -f $local) -ForegroundColor Yellow
+  }
 }
 
-# -Force 模式：终止白名单内的端口占用者并等待端口释放；白名单外进程占用则返回 $false
+# -Force 模式：只终止「本次预检核准清单」内的端口占用者，并等待端口释放。
+# 进程名不在判断依据里——同名进程也可能是别的任务；未核准一律 KEEP。
 function Force-FreePort {
-  param([int]$Port, [string]$Name)
-  $allow = @('java','javax','javaw','node','otelcol-contrib','prometheus','cmd')
+  param(
+    [int]$Port,
+    [string]$Name,
+    [object[]]$ApprovedIdentities = @()
+  )
   foreach ($opid in (Get-ListeningPids -Port $Port)) {
     $proc = Get-Process -Id $opid -ErrorAction SilentlyContinue
     if (-not $proc) { continue }
-    if ($allow -notcontains $proc.ProcessName) {
-      Write-Host "  [FORCED][KEEP] $Name 端口 $Port 被 PID=$opid ($($proc.ProcessName)) 占用，不在白名单，不终止" -ForegroundColor Yellow
+
+    # 只在核准身份记录里找；不是裸 PID 列表——PID 会复用
+    $identity = @($ApprovedIdentities | Where-Object { $null -ne $_ -and [int]$_.Pid -eq [int]$opid }) | Select-Object -First 1
+    if ($null -eq $identity) {
+      Write-Host "  [FORCED][KEEP] $Name 端口 $Port 被 PID=$opid ($($proc.ProcessName)) 占用，不在本次核准清单，不终止" -ForegroundColor Yellow
       return $false
     }
+
+    # 真正终止前用同一份现场值再判一次：核验后到此刻之间 PID 可能已被复用
+    $decision = Test-IngestStopDecision -ProcessId $opid -Identity $identity
+    if (-not $decision.Allow) {
+      Write-Host "  [FORCED][KEEP] $Name 端口 $Port 的 PID=$opid 未通过终止核验（$($decision.Reason)）：$($decision.Detail)" -ForegroundColor Yellow
+      return $false
+    }
+
     try {
       Stop-Process -Id $opid -Force -ErrorAction Stop
-      Write-Host "  [FORCED] $Name 已强制终止旧实例 PID=$opid ($($proc.ProcessName))" -ForegroundColor Yellow
+      Write-Host "  [FORCED] $Name 已终止核准实例 PID=$opid ($($proc.ProcessName))" -ForegroundColor Yellow
     } catch {
-      Write-Host "  [WARN] 强制终止 PID=$opid 失败: $($_.Exception.Message)" -ForegroundColor Yellow
+      Write-Host "  [WARN] 终止 PID=$opid 失败: $($_.Exception.Message)" -ForegroundColor Yellow
     }
   }
   $deadline = (Get-Date).AddSeconds(10)
@@ -228,8 +313,9 @@ function Start-Component {
   # 注意：不在此反查 PID（Get-NetTCPConnection 在本沙箱环境会挂起）；stop 脚本按进程名兜底清理
   if (Test-ReadyOnce -Probe $Probe) {
     if ($Force) {
-      if (-not (Force-FreePort -Port $Probe.Port -Name $Name)) {
-        Register-Failure -Name $Name -Reason "端口 $($Probe.Port) 被白名单外进程占用，无法强制释放" -OutLog $script:lastOut -ErrLog $script:lastErr
+      # 核准清单由预检（IngestLaunchPreflight）产出；未接线时清单为空 ⇒ 一律不终止，属安全默认
+      if (-not (Force-FreePort -Port $Probe.Port -Name $Name -ApprovedIdentities $script:ApprovedIdentities)) {
+        Register-Failure -Name $Name -Reason "端口 $($Probe.Port) 的占用者不在本次核准清单内（或未提供核准清单），不终止" -OutLog $script:lastOut -ErrLog $script:lastErr
         return
       }
     } else {
@@ -286,39 +372,7 @@ function Start-Component {
 
 Write-Host "`n===== 启动可观测全栈 (profile=$Profile, component=$Component) =====" -ForegroundColor Cyan
 
-# ── 1. Collector ──
-$collectorExe = Join-Path $obs 'otelcol-contrib.exe'
-$collectorCfg = Join-Path $obs 'otel-collector\config-demo.yaml'
-Start-Component -Key 'collector' -Name 'otel-collector' -Probe $probes.collector -TimeoutSec 30 -Action {
-  if (Test-Path $collectorExe) {
-    Start-Bg -Name 'otel-collector' -FilePath $collectorExe -Arguments @('--config', $collectorCfg) -WorkingDirectory $obs
-  } else {
-    Write-Host "  [SKIP] Collector 二进制不存在: $collectorExe" -ForegroundColor Yellow
-    $script:componentSkip = $true
-  }
-}
-
-# ── 2. Prometheus（仅 demo-prom） ──
-$promExe = Join-Path $obs 'prometheus-3.14.0.windows-386\prometheus.exe'
-$promCfg = Join-Path $obs 'prometheus\prometheus.yml'
-Start-Component -Key 'prometheus' -Name 'prometheus' -Probe $probes.prometheus -TimeoutSec 20 -Action {
-  if (Test-Path $promExe) {
-    Start-Bg -Name 'prometheus' -FilePath $promExe `
-      -Arguments @('--config.file', $promCfg, '--web.listen-address', '127.0.0.1:9091') -WorkingDirectory $obs
-    $env:OBS_METRIC_QUERY_SOURCE = 'prometheus'
-    $env:OBS_PROMETHEUS_ENABLED = 'true'
-    $env:OBS_PROMETHEUS_URL = 'http://127.0.0.1:9091'
-  } else {
-    Write-Host "  [SKIP] Prometheus 二进制不存在: $promExe" -ForegroundColor Yellow
-    $script:componentSkip = $true
-  }
-}
-if ($Profile -eq 'sql') {
-  $env:OBS_METRIC_QUERY_SOURCE = 'sql'
-  $env:OBS_PROMETHEUS_ENABLED = 'false'
-}
-
-# ── 3. backend ──
+# ── 1. backend（必须先起；就绪并通过凭据闸门后才启动发送器）──
 $backendMvnw = Join-Path $obs 'backend\mvnw.cmd'
 $backendDir = Join-Path $obs 'backend'
 $backendEnv = @{
@@ -378,6 +432,129 @@ Start-Component -Key 'backend' -Name 'obs-backend' -Probe $probes.backend -Timeo
     -WorkingDirectory $backendDir -EnvVars $backendEnv
 }
 
+function Write-IngestStackIdentities {
+  # 只记录本轮实际启动的进程身份（PID + 可执行路径 + 启动时间）；不写环境、不写命令行。
+  #
+  # 1030 F-3：旧实现只记 Start-Process 返回的**包装 PID**（mvnw.cmd / cmd.exe），
+  # 而真正监听端口的是它派生的 java/node 子进程。stop 脚本第二层按端口反查到子进程后，
+  # 在身份表里查不到 → identity-missing → 拒停（1030 实测：script 全 4 个组件都停不掉，
+  # 只能人工按 PID 杀）。因此这里补记每个组件的「真实监听者」身份：
+  #   role = "<组件>-listener"，带 port；pid/path/startUtc 取现场值。
+  # 包装 PID 仍保留：端口已关但宿主还活着时，stop 的孤儿清扫要用它。
+  $records = @()
+  if (Test-Path -LiteralPath $identityFile) {
+    try { $old = @(Get-Content -Raw -LiteralPath $identityFile | ConvertFrom-Json) } catch { $old = @() }
+    foreach ($r in $old) {
+      if (-not $r -or -not $r.role) { continue }
+      # 本轮启动的组件，其旧记录（含上一轮的 listener 记录）一律作废，避免陈旧身份累积
+      $baseRole = ([string]$r.role) -replace '-listener$', ''
+      if ($script:pids.ContainsKey([string]$r.role) -or $script:pids.ContainsKey($baseRole)) { continue }
+      $records += $r
+    }
+  }
+  foreach ($k in @($script:pids.Keys)) {
+    $rec = Get-IngestProcessIdentityRecord -ProcessId $script:pids[$k] -Role $k
+    if ($null -ne $rec) { $records += $rec }
+  }
+  # 真实监听者：按端口反查（netstat 解析，本沙箱 Get-NetTCPConnection 会挂起）
+  foreach ($k in @($script:pids.Keys)) {
+    $port = $script:listenerPortByPidKey[$k]
+    if (-not $port) { continue }
+    foreach ($listenPid in (Get-ListeningPids -Port $port)) {
+      # 1030 五轮复核 §5.2：反查到的监听者**不等于**本轮创建的进程。必须核父链：
+      #   只有「监听者=本轮 root」或「父链含本轮 root」才写成本组件 listener；
+      #   否则记为 <组件>-foreign-listener（不参与停止、不贴自有身份），并告警。
+      $own = Test-IngestListenerOwnership -ListenerPid $listenPid -RootPid ([int]$script:pids[$k])
+      if (-not $own.owned) {
+        $records += [pscustomobject][ordered]@{
+          role       = "$k-foreign-listener"
+          pid        = [int]$listenPid
+          port       = $port
+          ownership  = $own.mode
+          reason     = $own.reason
+          ancestry   = @($own.ancestry)
+          recordedAt = (Get-Date).ToUniversalTime().ToString('o')
+        }
+        Write-Warning ("端口 {0} 上的 PID={1} 不是本轮 {2}（root={3}）的后代（{4}），拒绝认领" -f $port, $listenPid, $k, $script:pids[$k], $own.reason)
+        continue
+      }
+      $rec = Get-IngestProcessIdentityRecord -ProcessId $listenPid -Role "$k-listener" -Port $port
+      if ($null -ne $rec) {
+        $rec | Add-Member -NotePropertyName ownership -NotePropertyValue $own.mode -Force
+        $records += $rec
+      }
+    }
+  }
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $identityFile) | Out-Null
+  ([pscustomobject]@{ processes = @($records); writtenAt = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Depth 5) |
+    Set-Content -LiteralPath $identityFile -Encoding utf8
+}
+
+# stack-pids.json 的键 → 该组件的真实监听端口（与 $probes 对应）
+$script:listenerPortByPidKey = @{
+  'obs-backend'    = 9090
+  'otel-collector' = 13133
+  'prometheus'     = 9091
+  'mobile-agent'   = 8080
+  'frontend'       = 8765
+}
+
+# ── 1b. 后端凭据闸门：新后端必须「身份可核 + 实际接受权威凭据」，否则不启动任何发送器 ──
+if ($startsBackend) {
+  if (-not $script:pids.ContainsKey('obs-backend')) {
+    Write-Host "[✗] 后端未能启动（见上方失败清单）：不启动 Collector / Agent / 前端。" -ForegroundColor Red
+    if ($null -ne $envPrevious) { Restore-IngestTokenEnvironment -Previous $envPrevious }
+    if ($null -ne $launchContext) { Close-IngestLaunchContext -Context $launchContext }
+    [Environment]::Exit(2)
+  }
+  Write-IngestStackIdentities
+  try {
+    $newBackend = @(Read-IngestIdentityState -StatePath $identityFile) | Where-Object { $_.Pid -eq $script:pids['obs-backend'] }
+    if ($null -eq $newBackend) { throw 'INGEST_TARGET_INVALID (new-backend-identity-not-recorded)' }
+    Assert-IngestProcessIdentity -Entries @($newBackend) -Purpose 'new-backend' | Out-Null
+    $probe = Assert-IngestBackendCredential -BackendUri $BackendUri -Token $launchContext.TokenSnapshot.Value -TimeoutSeconds 5
+    Write-Host ("  [PREFLIGHT] 新后端（PID={0}）接受权威凭据（code={1} parsed={2} quarantined={3}）" -f $script:pids['obs-backend'], $probe.Code, $probe.Parsed, $probe.Quarantined) -ForegroundColor Green
+  } catch {
+    Write-Host "[✗] 新后端凭据闸门未通过，不启动发送器：$($_.Exception.Message)" -ForegroundColor Red
+    if ($null -ne $envPrevious) { Restore-IngestTokenEnvironment -Previous $envPrevious }
+    if ($null -ne $launchContext) { Close-IngestLaunchContext -Context $launchContext }
+    [Environment]::Exit(2)
+  }
+}
+
+# ── 1. Collector ──
+$collectorExe = Join-Path $obs 'otelcol-contrib.exe'
+$collectorCfg = Join-Path $obs 'otel-collector\config-demo.yaml'
+Start-Component -Key 'collector' -Name 'otel-collector' -Probe $probes.collector -TimeoutSec 30 -Action {
+  if (Test-Path $collectorExe) {
+    Start-Bg -Name 'otel-collector' -FilePath $collectorExe -Arguments @('--config', $collectorCfg) -WorkingDirectory $obs
+  } else {
+    Write-Host "  [SKIP] Collector 二进制不存在: $collectorExe" -ForegroundColor Yellow
+    $script:componentSkip = $true
+  }
+}
+
+# ── 2. Prometheus（仅 demo-prom） ──
+$promExe = Join-Path $obs 'prometheus-3.14.0.windows-386\prometheus.exe'
+$promCfg = Join-Path $obs 'prometheus\prometheus.yml'
+Start-Component -Key 'prometheus' -Name 'prometheus' -Probe $probes.prometheus -TimeoutSec 20 -Action {
+  if (Test-Path $promExe) {
+    Start-Bg -Name 'prometheus' -FilePath $promExe `
+      -Arguments @('--config.file', $promCfg, '--web.listen-address', '127.0.0.1:9091') -WorkingDirectory $obs
+    $env:OBS_METRIC_QUERY_SOURCE = 'prometheus'
+    $env:OBS_PROMETHEUS_ENABLED = 'true'
+    $env:OBS_PROMETHEUS_URL = 'http://127.0.0.1:9091'
+  } else {
+    Write-Host "  [SKIP] Prometheus 二进制不存在: $promExe" -ForegroundColor Yellow
+    $script:componentSkip = $true
+  }
+}
+if ($Profile -eq 'sql') {
+  $env:OBS_METRIC_QUERY_SOURCE = 'sql'
+  $env:OBS_PROMETHEUS_ENABLED = 'false'
+}
+
+
 # ── 4. Agent（可选 / 可单独启动） ──
 if ((ShouldStart 'agent')) {
   $agentMvnw = Join-Path $root 'mvnw.cmd'
@@ -390,42 +567,7 @@ if ((ShouldStart 'agent')) {
   # 其余 `-Dotel.*` 会落到 Maven CLI，应用进程实际看不到这些开关。
   $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=otlp -Dotel.logs.exporter=otlp -Dotel.instrumentation.runtime-telemetry.enabled=false"
   $jvmArgumentsProperty = '-Dspring-boot.run.jvmArguments="{0}"' -f $jvmArgs
-  # 模型 API Key 解析：显式 -AgentApiKey 优先；否则从配置快照兜底提取。
-  # application.yml 现已不含真实 key（${ENV:} 空默认占位），不注入时 Agent 会在
-  # ModelConfig.requireCredential 处抛 IllegalStateException 导致启动失败。
-  # ★ 2026-09-18：含明文密钥的快照已从 src\main\resources 归档到 config\snapshots\
-  #   （两处均已 gitignore，pom 亦排除出构建产物）。这里按候选顺序取第一个**存在**的文件：
-  #   Get-AgentApiKeysFromYml 在路径不存在时**静默返回空表**，若只改路径而不加候选兜底，
-  #   文件一旦再次搬家就只会打一行 WARN、然后 Agent 起不来 —— 症状离根因很远。
-  $script:agentKeyEnv = @{}
-  if ($AgentApiKey) {
-    Write-Host "  [INFO] 已传 -AgentApiKey：将覆盖 application.yml 中 models.*.api-key"
-  } else {
-    # 候选只放「同一份 key 快照的两个位置」。刻意**不**把 application - 0917.yml
-    # 之类列进来：实测它只有 1 个非空 key，回落到它会打成 [INFO] 已提取 1 个 而跳过
-    # 下面的完整性 WARN ⇒ 变成「部分注入」的静默失败。
-    $snapshotCandidates = @(
-      (Join-Path $root 'config\snapshots\application - Copy.yml'),
-      (Join-Path $root 'src\main\resources\application - Copy.yml')
-    )
-    $copyYml = $null
-    foreach ($cand in $snapshotCandidates) {
-      if (Test-Path -LiteralPath $cand) { $copyYml = $cand; break }
-    }
-    if (-not $copyYml) { $copyYml = $snapshotCandidates[0] }
-    $script:agentKeyEnv = Get-AgentApiKeysFromYml -Path $copyYml
-    if ($script:agentKeyEnv.Count -gt 0) {
-      Write-Host ("  [INFO] 未传 -AgentApiKey：已从 {0} 提取 {1} 个模型 API Key（不回显），将注入对应环境变量" -f $copyYml, $script:agentKeyEnv.Count) -ForegroundColor DarkCyan
-      # 10 = 上面 -AgentApiKey 分支枚举的模型 key 个数。少于它说明快照不完整，
-      # 只注入一部分会表现为「Agent 起来了但部分意图调不通」，必须显式说出来。
-      if ($script:agentKeyEnv.Count -lt 10) {
-        Write-Host ("  [WARN] 只提取到 {0}/10 个模型 API Key，快照可能不完整；缺的请用 -AgentApiKey 显式传入（否则对应意图会调不通）" -f $script:agentKeyEnv.Count) -ForegroundColor Yellow
-      }
-    } else {
-      Write-Host ("  [WARN] 未传 -AgentApiKey 且未能从 {0} 提取到 key（文件缺失或占位符无默认值），Agent 可能启动失败" -f $copyYml) -ForegroundColor Yellow
-    }
-  }
-  # 20260829: mvnw spring-boot:run 含编译，实测从启动到就绪约 191s，原 180s 会误判失败并杀掉已启动的进程，放宽到 300s
+  Test-ModelCredentialConfig -Root $root
   Start-Component -Key 'agent' -Name 'mobile-agent' -Probe $probes.agent -TimeoutSec 300 -Action {
     $agentEnv = @{
       'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
@@ -437,13 +579,6 @@ if ((ShouldStart 'agent')) {
     if ($env:CHAT_BASE_URL) {
       $agentEnv['CHAT_BASE_URL'] = $env:CHAT_BASE_URL
       Write-Host "  [INFO] 已透传 CHAT_BASE_URL=$($env:CHAT_BASE_URL)（用于故障注入，勿用于日常联调）" -ForegroundColor Yellow
-    }
-    if ($AgentApiKey) {
-      foreach ($k in @('DOMAIN_API_KEY','CONTEXT_API_KEY','INTENT_API_KEY','PARAM_EXTRACT_API_KEY','CHAT_API_KEY','WEALTH_INTERPRET_API_KEY','WEALTH_PURCHASE_API_KEY','ORCH_PLANNER_API_KEY','ORCH_API_KEY','DECOMPOSE_API_KEY')) {
-        $agentEnv[$k] = $AgentApiKey
-      }
-    } elseif ($script:agentKeyEnv.Count -gt 0) {
-      foreach ($k in $script:agentKeyEnv.Keys) { $agentEnv[$k] = $script:agentKeyEnv[$k] }
     }
     Start-Bg -Name 'mobile-agent' -FilePath $agentMvnw `
       -Arguments @('-q', 'spring-boot:run', $jvmArgumentsProperty) `
@@ -463,6 +598,12 @@ Start-Component -Key 'frontend' -Name 'frontend' -Probe $probes.frontend -Timeou
   $env:VITE_BASE = '/'
   Start-Bg -Name 'frontend' -FilePath $nodeExe -Arguments @($npxCmd, '--host', '127.0.0.1', '--port', '8765') `
     -WorkingDirectory $frontendDir
+}
+
+# 全部组件起完后重写一次身份记录：此时每个端口的真实监听者都已存在，
+# stop 才能按「端口反查到的 PID」在同一份身份表里核验通过（1030 F-3）。
+if (@($script:pids.Keys).Count -gt 0) {
+  try { Write-IngestStackIdentities } catch { Write-Host "  [WARN] 身份记录写入失败: $($_.Exception.Message)" -ForegroundColor Yellow }
 }
 
 # ── 汇总 ──
@@ -487,6 +628,10 @@ try {
   Write-Host "  [WARN] PID 清单写入失败(沙箱锁定,不影响运行): $($_.Exception.Message)" -ForegroundColor Yellow
 }
 Write-Host ""
+
+# 退出前显式释放：Environment.Exit 不会执行 PowerShell 的 finally
+if ($null -ne $envPrevious) { try { Restore-IngestTokenEnvironment -Previous $envPrevious } catch { } }
+if ($null -ne $launchContext) { try { Close-IngestLaunchContext -Context $launchContext } catch { } }
 
 # 强制退出，确保后台任务上报完成（服务进程为 Start-Process 派生的独立进程，不会被杀死）
 if ($hasFailure) { [Environment]::Exit(2) }

@@ -28,6 +28,7 @@
 
 from __future__ import annotations
 
+
 import argparse
 import json
 import os
@@ -41,6 +42,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "test" / "observability"))
+from ingest_token_support import resolve_ingest_token, IngestTokenError  # noqa: E402
 from otlp_proto_schema import load_schema_from_jar   # noqa: E402
 
 PROBE_SERVICE = "probe-unregistered-json-naming"
@@ -49,10 +51,11 @@ FIXTURE = REPO / "test" / "observability" / "fixtures" / "otlp-dual"
 
 
 def read_bearer(path: Path) -> str:
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if re.fullmatch(r"[0-9a-f]{64}", line.strip()):
-            return line.strip()
-    raise SystemExit("ERR: 取不到 bearer（按 64 位十六进制匹配），不落明文")
+    # 10-22 token 收口：统一走公共读取；保留参数但只允许共享权威路径
+    try:
+        return resolve_ingest_token(REPO, token_file=path)
+    except IngestTokenError as exc:
+        raise SystemExit("ERR: 取不到 bearer（%s），不落明文" % exc.code)
 
 
 def to_camel(name: str) -> str:
@@ -156,7 +159,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="平台 json 入口键名方言实测")
     ap.add_argument("--base", default="http://127.0.0.1:9090")
     ap.add_argument("--bearer-file",
-                    default=str(REPO / "tmp/test/jiuwen-manual-durable/ingest.local.txt"))
+                    default=str(REPO / "observability/backend/data/obs-ingest-token.txt"))
     ap.add_argument("--h2-db", default=str(REPO / "observability/backend/data/observability"))
     ap.add_argument("--proto-jar", default=os.path.expanduser(
         "~/.m2/repository/io/opentelemetry/proto/opentelemetry-proto/1.5.0-alpha/opentelemetry-proto-1.5.0-alpha.jar"))

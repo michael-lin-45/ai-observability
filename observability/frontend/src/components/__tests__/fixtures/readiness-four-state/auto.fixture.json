@@ -1,0 +1,27 @@
+{
+  "label": "auto",
+  "description": "ruleDefined>0 即 auto；不依赖洞察卡片非空（topInsights=[] 仍 auto）",
+  "expect": { "verdict": "auto", "notVerdict": ["error", "none"], "cardsEmpty": true, "statsVisible": true },
+  "snapshot": {
+    "loading": false,
+    "error": null,
+    "notices": [],
+    "coverage": [{}, {}, {}, {}],
+    "topInsights": [],
+    "catalogVersion": "fixture-catalog",
+    "ruleVersion": "fixture-rules",
+    "snapshotId": "fixture-auto-sid",
+    "dataReadiness": {
+      "coverageNumerator": 4,
+      "coverageDenominator": 4,
+      "withValue": 2,
+      "stale": 0,
+      "fresh": 2,
+      "waiting": 0,
+      "ruleCount": 34,
+      "ruleDefined": 3,
+      "latestMetricAgeSeconds": 60,
+      "generatorVersion": "fixture-generator"
+    }
+  }
+}

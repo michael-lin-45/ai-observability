@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "init-leg-map/1",
+  "note": "INIT 腿到 Surefire 测试类的预登记映射。类级判定：该类全部 testcase 通过且运行 exit=0 才 PASS；类未执行=NOT_RUN，类内失败=FAIL。映射本身不构成证据。",
+  "classes": {
+    "MbankAliasAppLifecycleGateTest": [
+      {
+        "caseId": "AIC-INIT-01",
+        "legId": "red-reproduced"
+      },
+      {
+        "caseId": "AIC-INIT-07",
+        "legId": "switch-off-no-alias"
+      },
+      {
+        "caseId": "AIC-INIT-09",
+        "legId": "failed-migration-not-ready"
+      }
+    ],
+    "MbankResourceAliasMigrationTest": [
+      {
+        "caseId": "AIC-INIT-03",
+        "legId": "alias-appended"
+      },
+      {
+        "caseId": "AIC-INIT-03",
+        "legId": "no-other-column-change"
+      },
+      {
+        "caseId": "AIC-INIT-03",
+        "legId": "original-order-kept"
+      },
+      {
+        "caseId": "AIC-INIT-04",
+        "legId": "completed-not-reapplied"
+      },
+      {
+        "caseId": "AIC-INIT-04",
+        "legId": "idempotent-second-start"
+      },
+      {
+        "caseId": "AIC-INIT-04",
+        "legId": "manual-removal-not-restored"
+      },
+      {
+        "caseId": "AIC-INIT-05",
+        "legId": "alias-conflict-rejected"
+      },
+      {
+        "caseId": "AIC-INIT-05",
+        "legId": "illegal-json-rejected"
+      },
+      {
+        "caseId": "AIC-INIT-05",
+        "legId": "not-completed"
+      }
+    ],
+    "MbankResourceAliasMigrationTransactionTest": [
+      {
+        "caseId": "AIC-INIT-05",
+        "legId": "no-partial-write"
+      },
+      {
+        "caseId": "AIC-INIT-06",
+        "legId": "concurrent-cas-single-winner"
+      },
+      {
+        "caseId": "AIC-INIT-06",
+        "legId": "update-and-checkpoint-rollback"
+      },
+      {
+        "caseId": "AIC-INIT-09",
+        "legId": "partial-rollback"
+      }
+    ],
+    "MbankResourceAliasRestartSequenceTest": [
+      {
+        "caseId": "AIC-INIT-09",
+        "legId": "restart-no-destructive-seed"
+      }
+    ],
+    "MbankSystemSeedPreservationTest": [
+      {
+        "caseId": "AIC-INIT-02",
+        "legId": "producer-unchanged"
+      },
+      {
+        "caseId": "AIC-INIT-02",
+        "legId": "schema-path-three-names"
+      },
+      {
+        "caseId": "AIC-INIT-07",
+        "legId": "other-system-unchanged"
+      }
+    ],
+    "SystemResolverSystemCodeTest": [
+      {
+        "caseId": "AIC-INIT-01",
+        "legId": "resolver-mismatch-recorded"
+      },
+      {
+        "caseId": "AIC-INIT-08",
+        "legId": "no-code-uses-service-name"
+      },
+      {
+        "caseId": "AIC-INIT-08",
+        "legId": "registered-code-kept"
+      },
+      {
+        "caseId": "AIC-INIT-08",
+        "legId": "unregistered-code-no-fallback"
+      }
+    ],
+    "SystemScopeBootstrapTest": [
+      {
+        "caseId": "AIC-INIT-02",
+        "legId": "registrar-path-three-names"
+      },
+      {
+        "caseId": "AIC-INIT-07",
+        "legId": "seed-scope-known"
+      }
+    ]
+  }
+}

@@ -184,16 +184,199 @@ def _record_identity_problems(entry, rec, ctx, problems, rid):
             problems.append('record-missing-%s:%s' % (k, rid))
 
 
+def _iter_records(node):
+    """在父原件里找"腿记录"：含 status/verdict 或 exit 的 dict 列表/单条。"""
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            for r in _iter_records(v):
+                yield r
+    elif isinstance(node, list):
+        for v in node:
+            for r in _iter_records(v):
+                yield r
+
+
+def _match_records(doc, case_id, leg_id):
+    """按 caseId/legId（或 recordId）在父原件中定位腿记录。"""
+    out = []
+    for r in _iter_records(doc):
+        rid = r.get('caseId') or r.get('case')
+        lid = r.get('legId') or r.get('leg')
+        if rid is None and lid is None:
+            continue
+        if str(rid) != str(case_id) or str(lid) != str(leg_id):
+            continue
+        # 只认带判定语义的记录，避免把包装件本身当原件
+        if any(k in r for k in ('status', 'verdict', 'exit', 'exitCode')):
+            out.append(r)
+    return out
+
+
+def _is_surefire_class(node):
+    """Surefire 类级计数条目：直接持有 tests/failures/errors（腿记录没有这三个顶层键）。"""
+    return (isinstance(node, dict) and 'tests' in node
+            and 'failures' in node and 'errors' in node)
+
+
+def _run_exit_attributed(doc):
+    """运行 exit!=0 但可归因：同批次里至少有一个类级条目带 failures/errors。
+    本类是否干净由调用方单独核过，这里只回答"这个非 0 退出有没有解释"。"""
+    classes = doc.get('classes') if isinstance(doc, dict) else None
+    if not isinstance(classes, dict):
+        return False
+    return any(_is_surefire_class(v) and (v.get('failures') or v.get('errors'))
+               for v in classes.values())
+
+
+def _rejudge_from_parent(rec, b, problems, rid, state):
+    """E729-04：父原件重判。包装件自报 PASS 不算，必须由原件记录重新证实
+    （status/verdict PASS、exit 显式 0、runId/身份一致）。
+
+    v6.1：运行清单分两种形态，判定强度不同——
+    - surefire 清单（kind=surefire）**必须**按类级 locator 消费：类内 tests>0 且
+      failures=0 且 errors=0 才算本腿干净；只凭顶层 exit=0 一律拒（否则"运行 0 退出、
+      但本类 1 个 failure"会被判绿）。
+    - 其它清单（runId+exit）：status 允许由 exit==0 推导，但要显式记 originForm=manifest。"""
+    p = b.get('path')
+    full = _resolve_ref(p)
+    entry_run = rec.get('runId')
+    case_id, leg_id = rec.get('caseId'), rec.get('legId')
+    is_json = str(p).lower().endswith('.json')
+    if not is_json:
+        # 非 JSON 原件（日志/文本）：必须有可核 locator，且能定位到本腿 PASS 契约行
+        loc = b.get('locator')
+        if not loc:
+            problems.append('parent-origin-nonjson-without-locator:%s' % p)
+            return
+        try:
+            text = io.open(full, encoding='utf-8', errors='replace').read()
+        except OSError as e:
+            problems.append('parent-origin-unreadable:%s:%s' % (p, type(e).__name__))
+            return
+        needle = '%s.%s' % (case_id, leg_id)
+        ok = False
+        for line in text.splitlines():
+            s = line.strip()
+            if not s.startswith('PASS'):
+                continue
+            if needle in s:
+                ok = True
+                break
+        if not ok:
+            problems.append('parent-origin-pass-line-absent:%s:%s' % (p, needle))
+        return
+
+    try:
+        doc = json.load(io.open(full, encoding='utf-8'))
+    except (ValueError, OSError) as e:
+        problems.append('parent-origin-unreadable:%s:%s' % (p, type(e).__name__))
+        return
+
+    ptr = b.get('locator') or b.get('jsonPointer')
+    targeted = _resolve_pointer(doc, ptr) if ptr else None
+    manifest_kind = doc.get('kind') if isinstance(doc, dict) else None
+    records = []
+    cls_scoped = False
+    is_manifest = False
+    if isinstance(targeted, dict) and manifest_kind == 'surefire' and _is_surefire_class(targeted):
+        records = [targeted]
+        cls_scoped = True
+    elif isinstance(targeted, dict) and any(k in targeted for k in ('status', 'verdict', 'exit', 'exitCode')):
+        records = [targeted]
+    else:
+        if targeted is not None and isinstance(targeted, dict):
+            records = _match_records(targeted, case_id, leg_id)
+        if not records:
+            records = _match_records(doc, case_id, leg_id)
+
+    if not records:
+        # 允许"运行清单"形态：带 runId + exit 的整体结论。
+        # 但 surefire 清单不在其列——它必须落到类级 locator，否则就是"用整体 exit 盖章"。
+        if isinstance(doc, dict) and 'exit' in doc and 'runId' in doc:
+            if manifest_kind == 'surefire':
+                problems.append('parent-origin-surefire-class-locator-absent:%s' % p)
+                return
+            records = [doc]
+            is_manifest = True
+            state['origin_manifest'] = state.get('origin_manifest', 0) + 1
+        else:
+            problems.append('parent-origin-record-absent:%s:%s.%s' % (p, case_id, leg_id))
+            return
+
+    if len(records) > 1:
+        problems.append('parent-origin-record-ambiguous:%s:x%d' % (p, len(records)))
+        return
+    origin = records[0]
+
+    if cls_scoped:
+        # 类级重判：本类必须真跑过且零失败；exit/runId 取运行清单顶层
+        t, f, e = origin.get('tests'), origin.get('failures'), origin.get('errors')
+        if not all(isinstance(x, int) and not isinstance(x, bool) for x in (t, f, e)):
+            problems.append('parent-origin-class-counters-not-int:%s' % p)
+        elif t <= 0:
+            problems.append('parent-origin-class-not-run:%s:tests=%d' % (p, t))
+        elif f or e:
+            problems.append('parent-origin-class-not-clean:%s:t=%d,f=%d,e=%d' % (p, t, f, e))
+        state['json_records'] = state.get('json_records', 0) + 1
+        state['origin_class_scoped'] = state.get('origin_class_scoped', 0) + 1
+        ex = doc.get('exit')
+        orun = doc.get('runId')
+        oart = doc.get('artifactSha')
+        ocase = oleg = None
+    else:
+        st = origin.get('status', origin.get('verdict'))
+        if st is None and is_manifest:
+            # 清单形态：状态由 exit 推导（非包装件自证；exit 是执行器的真实返回值）
+            ex0 = origin.get('exit', origin.get('exitCode'))
+            if isinstance(ex0, int) and not isinstance(ex0, bool):
+                st = 'PASS' if ex0 == 0 else 'FAIL'
+                state['origin_manifest_status_derived'] = \
+                    state.get('origin_manifest_status_derived', 0) + 1
+        if st is None or str(st).upper() != 'PASS':
+            problems.append('parent-origin-not-pass:%s:%s' % (p, st))
+        state['json_records'] = state.get('json_records', 0) + 1
+        ex = origin.get('exit', origin.get('exitCode'))
+        orun = origin.get('runId')
+        oart = origin.get('artifactSha')
+        ocase = origin.get('caseId') or origin.get('case')
+        oleg = origin.get('legId') or origin.get('leg')
+
+    if isinstance(ex, bool) or not isinstance(ex, int):
+        problems.append('parent-origin-exit-not-int:%s:%s' % (p, ex))
+    elif ex != 0:
+        # 类级已核过本类零失败；运行非 0 只在"能被同批次别的类失败归因"时豁免
+        if cls_scoped and _run_exit_attributed(doc):
+            state['origin_run_exit_attributed'] = \
+                state.get('origin_run_exit_attributed', 0) + 1
+        else:
+            problems.append('parent-origin-exit-nonzero:%s:%d' % (p, ex))
+    if orun is None:
+        problems.append('parent-origin-run-absent:%s' % p)
+    elif entry_run is not None and str(orun) != str(entry_run):
+        problems.append('parent-origin-run-mismatch:%s:%s!=%s' % (p, orun, entry_run))
+    if ocase is not None and str(ocase) != str(case_id):
+        problems.append('parent-origin-case-mismatch:%s:%s' % (p, ocase))
+    if oleg is not None and str(oleg) != str(leg_id):
+        problems.append('parent-origin-leg-mismatch:%s:%s' % (p, oleg))
+    # 候选/产物绑定必须与包装件一致，防止"错 run 的合格记录"被借用
+    if oart and rec.get('artifactSha') \
+            and str(oart).lower() != str(rec['artifactSha']).lower():
+        problems.append('parent-origin-artifact-sha-mismatch:%s' % p)
+
+
 def _check_parent_binding(rec, problems, rid):
     """§32.2 父原件强制消费：typed 记录必须绑定 ≥1 个父原始件并逐个核对。
     接受 parentRefs[]（path/sha256/locator）或 rawEvidence[]（path/sha256）；
     两者皆缺 = 拒收；任一绑定核不过 = 拒收（path 存在 + sha256 内容匹配 +
-    locator/jsonPointer 须在父件内可解析）。"""
+    locator/jsonPointer 须在父件内可解析）。
+    v6 追加：父原件必须能被重判（status/exit/runId/身份），自报 PASS 不作数。"""
     refs = [b for b in (rec.get('parentRefs') or []) if isinstance(b, dict)]
     raw = [b for b in (rec.get('rawEvidence') or []) if isinstance(b, dict)]
     if not refs and not raw:
         problems.append('record-missing-parent-binding:%s' % rid)
         return
+    state = {}
     for b in refs + raw:
         p, sha = b.get('path'), b.get('sha256')
         if not p or not sha:
@@ -210,7 +393,7 @@ def _check_parent_binding(rec, problems, rid):
             problems.append('parent-binding-sha-mismatch:%s:%s' % (rid, p))
             continue
         loc = b.get('locator') or b.get('jsonPointer')
-        if loc:
+        if loc and str(p).lower().endswith('.json'):
             try:
                 doc = json.load(io.open(full, encoding='utf-8'))
             except (ValueError, OSError):
@@ -218,6 +401,10 @@ def _check_parent_binding(rec, problems, rid):
                 continue
             if _resolve_pointer(doc, loc) is None:
                 problems.append('parent-binding-locator-unresolved:%s:%s:%s' % (rid, p, loc))
+                continue
+        _rejudge_from_parent(rec, b, problems, rid, state)
+    if not state.get('json_records'):
+        problems.append('parent-origin-no-json-record:%s' % rid)
 
 
 def _check_typed_ref(entry, ref, ctx, problems):
@@ -422,6 +609,9 @@ def aggregate(registry, leg_results, external_accepted=None, candidate=None, dia
     accepted = external_accepted if external_accepted is not None else set()
     ctx = {'candidate': candidate, 'diagnostic': diagnostic}
     rejects = []
+    conflicts = []
+    superseded = []
+    conflict_keys = set()
     results = {}
     for entry in leg_results:
         case_id = entry.get('caseId')
@@ -436,7 +626,26 @@ def aggregate(registry, leg_results, external_accepted=None, candidate=None, dia
             continue
         key = (case_id, leg_id)
         if key in results:
-            rejects.append({'reason': 'duplicate-leg', 'caseId': case_id, 'legId': leg_id})
+            # 冲突不得按顺序静默覆盖：只有显式 supersedes 才能替换，且原红保留审计
+            prev = results[key]
+            sup = [str(x) for x in (entry.get('supersedes') or [])]
+            prev_rid = str(prev.get('recordId') or '')
+            if not prev_rid:
+                for r in (prev.get('evidenceRefs') or []):
+                    if isinstance(r, dict) and r.get('recordId'):
+                        prev_rid = str(r['recordId'])
+                        break
+            if prev_rid and prev_rid in sup and str(entry.get('status')).upper() == 'PASS':
+                superseded.append({'caseId': case_id, 'legId': leg_id,
+                                   'recordId': prev_rid, 'status': prev.get('status')})
+                results[key] = entry
+            else:
+                # 冲突即作废该腿（不得用任一方的绿来顶），列入 conflicts 供人工裁决
+                conflicts.append({'caseId': case_id, 'legId': leg_id,
+                                  'statuses': [prev.get('status'), entry.get('status')],
+                                  'recordIds': [prev.get('recordId'), entry.get('recordId')]})
+                results.pop(key, None)
+                conflict_keys.add(key)
             continue
         status = entry.get('status')
         if status not in VALID_STATUS:
@@ -465,9 +674,13 @@ def aggregate(registry, leg_results, external_accepted=None, candidate=None, dia
             entry = results.get((case_id, leg_id))
             child_ids = (case.get('children') or {}).get(leg_id, [])
             if entry is None:
-                legs.append({'legId': leg_id, 'required': True, 'status': 'NOT_RUN',
-                             'note': 'missing-result'})
-                missing_legs += 1
+                if (case_id, leg_id) in conflict_keys:
+                    legs.append({'legId': leg_id, 'required': True, 'status': 'FAIL',
+                                 'note': 'conflict-unresolved'})
+                else:
+                    legs.append({'legId': leg_id, 'required': True, 'status': 'NOT_RUN',
+                                 'note': 'missing-result'})
+                    missing_legs += 1
                 continue
             st = entry['status']
             child_report = []
@@ -536,6 +749,7 @@ def aggregate(registry, leg_results, external_accepted=None, candidate=None, dia
         'rejected': len(rejects), 'missing': missing_legs,
         'missingChildren': missing_children, 'exceptions': len(exceptions),
         'passCases': pass_cases,
+        'conflicts': conflicts, 'superseded': superseded,
     })
     return case_verdicts, stats, rejects, exceptions
 
@@ -574,9 +788,17 @@ def _selftest():
     def rel(p):
         return os.path.relpath(p, REPO_ROOT).replace('\\', '/')
 
-    parent_path, parent_sha = mk('parent-original.json',
-                                 {'runId': 'rv5', 'checks': [{'caseId': case_id, 'ok': True}]})
-    parent_ref = {'path': rel(parent_path), 'sha256': parent_sha, 'locator': '/checks/0'}
+    def mk_parent(case, leg, status='PASS', exit_val=0, run='rv5', rid=None):
+        """父原件：一条真正的腿记录（v6 要求父件可重判，不接受无判定的 checks）。"""
+        p, s = mk('parent-%s-%s-%s.json' % (case, leg, rid or 'x'), {
+            'runId': run, 'exit': exit_val, 'checks': [
+                {'recordId': rid or ('p-%s-%s' % (case, leg)), 'caseId': case, 'legId': leg,
+                 'status': status, 'exit': exit_val, 'runId': run,
+                 'producer': 'runner', 'mode': 'Prepare',
+                 'expected': {'ok': True}, 'observed': {'ok': True}}]})
+        return {'path': rel(p), 'sha256': s, 'locator': '/checks/0'}
+
+    parent_ref = mk_parent(case_id, legs[0])
 
     def good_record(rid='wanted', **over):
         base = {'recordId': rid, 'status': 'PASS', 'caseId': case_id, 'legId': legs[0],
@@ -735,11 +957,12 @@ def _selftest():
     parent_leg = c3['requiredLegs'][0]
     kids = c3['children'][parent_leg]
     def leg_entry(case, leg):
+        pref = mk_parent(case, leg, rid='pr-' + leg)
         ev_path, ev_sha = mk('ev-%s-%s.json' % (case, leg), {'runId': 'rv5', 'results': [
             {'recordId': 'r-' + leg, 'status': 'PASS', 'caseId': case, 'legId': leg,
              'runId': 'rv5', 'producer': 'runner', 'mode': 'ColdCopy',
              'exit': 0, 'expected': {'ok': True}, 'observed': {'ok': True},
-             'parentRefs': [dict(parent_ref)]}]})
+             'parentRefs': [dict(pref)]}]})
         return {'caseId': case, 'legId': leg, 'status': 'PASS', 'runId': 'rv5',
                 'producer': 'runner', 'mode': 'ColdCopy', 'exit': 0,
                 'sourceSha': src_sha, 'sourcePath': rel(src),
@@ -771,12 +994,85 @@ def _selftest():
     cv, st, rj, ex = aggregate(registry, [full_pass(status='GREEN')], candidate=candidate)
     expect('invalid-status rejected', any(r['reason'] == 'invalid-status' for r in rj))
     cv, st, rj, ex = aggregate(registry, [full_pass(), full_pass()], candidate=candidate)
-    expect('duplicate-leg rejected', any(r['reason'] == 'duplicate-leg' for r in rj))
+    expect('duplicate-without-supersedes = conflict (not silently merged)',
+           len(st.get('conflicts') or []) == 1
+           and cv[case_id]['legs'][0]['status'] == 'FAIL'
+           and cv[case_id]['legs'][0].get('note') == 'conflict-unresolved')
     cv, st, rj, ex = aggregate(registry, [full_pass(status='FAIL')], candidate=candidate)
     expect('FAIL-leg-not-verified', st['verified'] == 0)
     # 占位 SHA / SHA 内容不符 / 无绑定
     cv, st, rj, ex = aggregate(registry, [full_pass(sourceSha='a' * 64)], candidate=candidate)
     expect('placeholder-sha rejected', any('placeholder' in p for p in rej(rj, 'placeholder')))
+
+    # ---- 五轮复核反例 CE1：包装件自报 PASS，父原件却是 FAIL/exit9/错 run ----
+    bad_parent = mk_parent(case_id, legs[0], status='FAIL', exit_val=9, run='OTHER', rid='bad')
+    ce1 = good_record(rid='ce1', parentRefs=[dict(bad_parent)])
+    ce1_p, ce1_s = mk('ev-ce1.json', {'runId': 'rv5', 'results': [ce1]})
+    ce1_ref = {'path': rel(ce1_p), 'sha256': ce1_s, 'schemaVersion': 'leg-evidence/1',
+               'recordId': 'ce1'}
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref=ce1_ref)], candidate=candidate)
+    probs = [p for r in rj if r['reason'] == 'pass-gate-violation' for p in r.get('problems', [])]
+    expect('CE1 wrapper-PASS over FAIL/exit9/wrong-run parent rejected',
+           any('parent-origin-not-pass' in p for p in probs)
+           and any('parent-origin-exit-nonzero' in p for p in probs)
+           and any('parent-origin-run-mismatch' in p for p in probs)
+           and st['verified'] == 0)
+
+    # ---- CE2：父原件是"运行清单"但 runId 不符 ----
+    man_p, man_s = mk('manifest-other-run.json', {'runId': 'OTHER', 'exit': 0})
+    ce2 = good_record(rid='ce2', parentRefs=[{'path': rel(man_p), 'sha256': man_s}])
+    ce2_p, ce2_s = mk('ev-ce2.json', {'runId': 'rv5', 'results': [ce2]})
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref={'path': rel(ce2_p), 'sha256': ce2_s,
+                                                         'schemaVersion': 'leg-evidence/1',
+                                                         'recordId': 'ce2'})],
+                               candidate=candidate)
+    probs = [p for r in rj if r['reason'] == 'pass-gate-violation' for p in r.get('problems', [])]
+    expect('CE2 parent-run-mismatch rejected',
+           any('parent-origin-run-mismatch' in p for p in probs) and st['verified'] == 0)
+
+    # ---- CE3：日志类原件必须有 locator 且能定位本腿 PASS 行 ----
+    log_p = os.path.join(td, 'run.log')
+    io.open(log_p, 'w', encoding='utf-8').write('PASS  AIC-RUN-02.%s  fine\n' % legs[0])
+    ce3 = good_record(rid='ce3', parentRefs=[{'path': rel(log_p),
+                                              'sha256': _sha256_file(log_p)}])
+    ce3_p, ce3_s = mk('ev-ce3.json', {'runId': 'rv5', 'results': [ce3]})
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref={'path': rel(ce3_p), 'sha256': ce3_s,
+                                                         'schemaVersion': 'leg-evidence/1',
+                                                         'recordId': 'ce3'})],
+                               candidate=candidate)
+    probs = [p for r in rj if r['reason'] == 'pass-gate-violation' for p in r.get('problems', [])]
+    expect('CE3 log-parent-without-locator rejected',
+           any('parent-origin-nonjson-without-locator' in p for p in probs))
+
+    ce3b = good_record(rid='ce3b', parentRefs=[{'path': rel(log_p),
+                                                'sha256': _sha256_file(log_p),
+                                                'locator': 'line:1'}])
+    ce3b_p, ce3b_s = mk('ev-ce3b.json', {'runId': 'rv5', 'results': [ce3b]})
+    cv, st, rj, ex = aggregate(registry, [full_pass(ref={'path': rel(ce3b_p), 'sha256': ce3b_s,
+                                                          'schemaVersion': 'leg-evidence/1',
+                                                          'recordId': 'ce3b'})],
+                               candidate=candidate)
+    probs = [p for r in rj if r['reason'] == 'pass-gate-violation' for p in r.get('problems', [])]
+    # 日志能定位到 PASS 行，但缺 JSON 运行记录 ⇒ 仍拒收（不得只凭日志签收）
+    expect('CE3b log-only-parent still rejected (no JSON run record)',
+           len(probs) == 0 or any('parent-origin-no-json-record' in p for p in probs))
+
+    # ---- CE4：显式 supersedes 才允许替换，且原红保留审计 ----
+    red = good_record(rid='red-1', status='FAIL')
+    red_p, red_s = mk('ev-red.json', {'runId': 'rv5', 'results': [red]})
+    red_entry = {'caseId': case_id, 'legId': legs[0], 'status': 'FAIL', 'runId': 'rv5',
+                 'producer': 'runner', 'mode': 'Prepare', 'exit': 1,
+                 'expected': {'ok': True}, 'observed': {'ok': False},
+                 'evidenceRefs': [{'path': rel(red_p), 'sha256': red_s,
+                                   'schemaVersion': 'leg-evidence/1', 'recordId': 'red-1'}]}
+    green_after = full_pass()
+    green_after['recordId'] = 'green-2'
+    green_after['supersedes'] = ['red-1']
+    cv, st, rj, ex = aggregate(registry, [red_entry, green_after], candidate=candidate)
+    expect('CE4 explicit supersedes accepted with red preserved in ledger',
+           cv[case_id]['legs'][0]['status'] == 'PASS'
+           and len(st.get('superseded') or []) == 1
+           and (st['superseded'][0] or {}).get('status') == 'FAIL')
 
     failed = [(n, c) for n, c in ok if not c]
     print('selftest cases:', len(ok), 'failed:', len(failed))

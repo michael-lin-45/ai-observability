@@ -83,7 +83,9 @@ test('★ fresh>0 但「可判 0 项」时仍须提示：日批/周批的 FRESH 
   const notice = screen.getByTestId('readiness-stale-notice');
   expect(notice).toHaveTextContent('没有任何可形成当前结论的判定');
   expect(notice).toHaveTextContent('42');
-  expect(notice).toHaveTextContent('2 项属日批/周批节奏');
+  // ★ 2026-10-20：`fresh` 是 queryStatus=FRESH 的项数，不等于「日批/周批节奏」（那是 freshnessSla 的另一回事）
+  expect(notice).toHaveTextContent('2 项状态新鲜');
+  expect(notice).not.toHaveTextContent('日批/周批节奏');
 });
 
 test('窗口内没有任何受治理点时，不把 -1 秒渲染成"0 秒前"', () => {
@@ -135,4 +137,99 @@ test('formatObservedAge 不把未知年龄算成 0 秒', () => {
   expect(formatObservedAge(600)).toBe('10 分钟前');
   expect(formatObservedAge(44963)).toBe('12.5 小时前');
   expect(formatObservedAge(172800)).toBe('2.0 天前');
+});
+
+// ─────────────────────── 2026-10-20 文案修正（两版：首版 + 主人指出后的二次修正） ───────────────────────
+// 现场取证：withValue=4、stale=2、NO_DATA 两项、全目录最新点仅 159 秒。
+// 首版仍写「全部超出」或「其中 N 项」——两者都在**推断集合包含关系**，而
+// `withValue`（value != null）与 `stale`（queryStatus=STALE）两集合可交叉且互不包含。
+// 二次修正改为**并列陈述**：两个数字各自描述自己的集合，不做归属推断。
+
+test('★ 并列陈述：有值数与过期数各自独立，不得推断包含', () => {
+  hook.value = readiness({ withValue: 4, stale: 2, fresh: 0, ruleDefined: 0, latestMetricAgeSeconds: 159 });
+
+  render(<InsightReadinessBar />);
+
+  const verdict = screen.getByTestId('readiness-verdict');
+  expect(verdict.textContent).toContain('有值 4 项');
+  expect(verdict.textContent).toContain('查询状态为过期 2 项');
+  // 归属推断词一律不得出现
+  expect(verdict.textContent).not.toContain('全部');
+  expect(verdict.textContent).not.toContain('其中');
+});
+
+test('★ 两数相等但集合可能不同：仍不得写「全部」（逐行反例的等价守卫）', () => {
+  // stale >= withValue 成立，但不能由此推出「有值项全部过期」：
+  // 过期项里可能有空值（不计入 withValue），有值项里可能有无数据（不计入 stale）。
+  hook.value = readiness({ withValue: 2, stale: 2, fresh: 0, ruleDefined: 0, latestMetricAgeSeconds: 600 });
+
+  render(<InsightReadinessBar />);
+
+  const t = screen.getByTestId('readiness-verdict').textContent;
+  expect(t).toContain('有值 2 项');
+  expect(t).toContain('查询状态为过期 2 项');
+  expect(t).not.toContain('全部');
+});
+
+test('★ 过期数为 0 时不渲染过期子句，也不臆造原因', () => {
+  hook.value = readiness({ withValue: 3, stale: 0, fresh: 3, ruleDefined: 0, latestMetricAgeSeconds: 60 });
+
+  render(<InsightReadinessBar />);
+
+  const t = screen.getByTestId('readiness-verdict').textContent;
+  expect(t).toContain('有值 3 项');
+  expect(t).not.toContain('查询状态为过期');
+});
+
+test('★ 年龄格只陈述事实，不带任何过期归属推断', () => {
+  hook.value = readiness({ withValue: 4, stale: 2, fresh: 0, ruleDefined: 0, latestMetricAgeSeconds: 159 });
+
+  render(<InsightReadinessBar />);
+
+  const age = screen.getByTestId('readiness-age');
+  expect(age.textContent).toContain('3 分钟前');
+  expect(age.textContent).toContain('全目录最新的受治理点');
+  expect(age.textContent).not.toContain('多数指标');
+  expect(age.textContent).not.toContain('另有');
+});
+
+test('★ 不得固定写「近 12 小时无新点」：应按实际年龄陈述排查方向', () => {
+  hook.value = readiness({ withValue: 4, stale: 2, fresh: 0, ruleDefined: 0, latestMetricAgeSeconds: 159 });
+
+  render(<InsightReadinessBar />);
+
+  const notice = screen.getByTestId('readiness-stale-notice');
+  expect(notice.textContent).not.toContain('近 12 小时');
+  expect(notice.textContent).toContain('3 分钟前');
+  expect(notice.textContent).toContain('样本门');
+  // 诚实呈现的两条既有纪律不得被这次修改破坏
+  expect(notice.textContent).toContain('仅供历史参考');
+  expect(notice.textContent).toContain('不生成当前告警或健康结论');
+});
+
+test('★ data-verdict 状态合同：pending / none / auto / error 四态分明', () => {
+  // pending：尚未取得可用快照
+  hook.value = readiness({}, { loading: true, dataReadiness: null, coverage: [] });
+  const r1 = render(<InsightReadinessBar />);
+  expect(screen.getByTestId('insight-readiness')).toHaveAttribute('data-verdict', 'pending');
+  r1.unmount();
+
+  // none：成功取得、可判定数为 0
+  hook.value = readiness({ withValue: 4, stale: 2, fresh: 0, ruleDefined: 0 });
+  const r2 = render(<InsightReadinessBar />);
+  expect(screen.getByTestId('insight-readiness')).toHaveAttribute('data-verdict', 'none');
+  r2.unmount();
+
+  // auto：可判定数大于 0（只依据 ruleDefined，不依据异常卡片是否非空）
+  hook.value = readiness({ withValue: 2, stale: 0, fresh: 2, ruleDefined: 3 });
+  const r3 = render(<InsightReadinessBar />);
+  expect(screen.getByTestId('insight-readiness')).toHaveAttribute('data-verdict', 'auto');
+  r3.unmount();
+
+  // error：失败独立标识，**不得归入 none**
+  hook.value = readiness({}, { error: 'boom', dataReadiness: null });
+  render(<InsightReadinessBar />);
+  const errBox = screen.getByTestId('insight-readiness');
+  expect(errBox).toHaveAttribute('data-verdict', 'error');
+  expect(errBox).not.toHaveAttribute('data-verdict', 'none');
 });

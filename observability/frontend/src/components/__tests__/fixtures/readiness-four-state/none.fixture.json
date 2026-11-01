@@ -1,0 +1,27 @@
+{
+  "label": "none",
+  "description": "成功取得快照但可判定 0 项；与 error 分明（none 不是失败）",
+  "expect": { "verdict": "none", "notVerdict": ["error", "pending"], "statsVisible": true },
+  "snapshot": {
+    "loading": false,
+    "error": null,
+    "notices": [],
+    "coverage": [{}, {}, {}, {}],
+    "topInsights": [],
+    "catalogVersion": "fixture-catalog",
+    "ruleVersion": "fixture-rules",
+    "snapshotId": "fixture-none-sid",
+    "dataReadiness": {
+      "coverageNumerator": 4,
+      "coverageDenominator": 4,
+      "withValue": 4,
+      "stale": 2,
+      "fresh": 0,
+      "waiting": 0,
+      "ruleCount": 34,
+      "ruleDefined": 0,
+      "latestMetricAgeSeconds": 159,
+      "generatorVersion": "fixture-generator"
+    }
+  }
+}

@@ -126,10 +126,17 @@ node node_modules/vite/bin/vite.js --mode transfer --port 5174 --strictPort
 
 ```
 pwsh -NoProfile -File scripts/observability/run-jiuwen-java-carrier-bank.ps1 \
-    -Scenario balance -WaitCatalogSec 90 -UserText '查我的余额'
-# 看到「目录闸：目录已长到 matchableIntents=4（门槛 4）」才算前置到位；
+    -Scenario balance -WaitCatalogSec 60 -ExpectMatchable 5 -UserText '查我的余额'
+# ★ 2026-10-20 更正：门槛必须用 5，不能用默认的 4。
+#   4 会被「3 个内置意图 + transfer 卡」凑满，此时 balance 卡还没进目录就放行了，
+#   结果是 intent_match 返回 FALLBACK → UNMATCHED，根本没有 a2a_delegate / query_balance。
+#   实测：门槛 4 连跑两轮都 FALLBACK；改成 5 后目录到 matchableIntents=5，余额链路一次跑通
+#   （HTTP 200 / 55,980B、a2a_delegate×3、query_balance×2、平台对账 5/5）。
+# 看到「目录闸：目录已长到 matchableIntents=5（门槛 5）」才算前置到位；
 # 运行摘要里的 catalogSeen 会记这一轮实际命中的 catalogVersion 与 candidates（自证）。
 # 换模型验证用 -ModelName <名字>，摘要里的 modelName/modelNameSource 会自标是哪个模型产的。
+# ★ 2026-10-20 模型事实：qwen3.7-flash 在当前端点已 403，仅 qwen3.8-flash 可用；
+#   旧证据保留 qwen3.7-flash 标签不改写，span 名仍按当次实际 modelName 判断（llm.<modelName>）。
 ```
 
 **④ 重启观测平台之前的一道保险（10-17 主人裁定，别省）**

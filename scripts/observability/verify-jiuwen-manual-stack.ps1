@@ -1,4 +1,4 @@
-﻿#Requires -Version 7.0
+#Requires -Version 7.0
 param([switch]$LoginOnly, [switch]$MeasureInsightLatency, [switch]$MeasureColdInsight, [switch]$VerifyNativeRevocation, [switch]$VerifyMetrics,
   [ValidateSet('normal', 'failure', 'cancel', 'sample0')][string]$Scenario = 'normal')
 $ErrorActionPreference = 'Stop'
@@ -34,8 +34,9 @@ try {
   $env:JIUWEN_NATIVE_EVIDENCE_DIR = Join-Path $state.logDir ('browser-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
   if ($VerifyMetrics) {
     $env:JIUWEN_RAW_METRICS_PATH = Join-Path $state.logDir 'native-metrics.jsonl'
-    $env:OBS_E2E_INGEST_TOKEN = (Get-Content (Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1).Trim()
-    if ($env:OBS_E2E_INGEST_TOKEN -notmatch '^[a-f0-9]{64}$') { throw 'Owned stack machine token is unavailable; no token was printed.' }
+    . (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
+    $env:OBS_E2E_INGEST_TOKEN = Resolve-IngestToken -RepoRoot $repoRoot
+    if ([string]::IsNullOrWhiteSpace($env:OBS_E2E_INGEST_TOKEN) -or $env:OBS_E2E_INGEST_TOKEN.Length -lt 32) { throw 'Owned stack machine token is unavailable; no token was printed.' }
   }
   New-Item -ItemType Directory -Path $env:JIUWEN_NATIVE_EVIDENCE_DIR -Force | Out-Null
   $browserOutputDir = $env:JIUWEN_NATIVE_EVIDENCE_DIR

@@ -37,6 +37,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes = ObservabilityBackendApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
+                // 显式固定端口：MOCK 上下文默认会随机化 server.port，导致「断言 9090」名不副实。
+                // 真实端口的最终验证在受控子进程环境（§13.3-4），此处验证的是配置值能正确生效。
+                "server.port=9090",
+                "management.server.port=9092",
                 "spring.datasource.url=jdbc:h2:mem:task2-runtime;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
                 "spring.datasource.username=sa",
                 "spring.datasource.password=",
@@ -146,9 +150,54 @@ class RuntimeSurfaceSecurityTest {
         assertThat(response.getContentType()).contains(MediaType.APPLICATION_JSON_VALUE);
     }
 
+    /**
+     * 记录关键配置的「有效来源」：只输出属性名、底层 PropertySource 名称/类型与 OriginLookup
+     * 结果，不输出值、不 dump 环境（R125-03）。
+     *
+     * <p>`configurationProperties`（SpringPropertyNamePropertySource）只是 Boot 的聚合包装层，
+     * 对任意可解析属性都返回 true —— 不能把它当成来源。这里跳过包装层继续下探到第一个
+     * 真正持有该属性的底层源，并区分「测试显式覆盖」与「默认配置链」。
+     */
+    private void recordOrigin(String key) {
+        // Environment 接口不暴露 property sources，需转 ConfigurableEnvironment
+        org.springframework.core.env.ConfigurableEnvironment configurable =
+                (org.springframework.core.env.ConfigurableEnvironment) environment;
+        for (org.springframework.core.env.PropertySource<?> source : configurable.getPropertySources()) {
+            if (source.getName().contains("configurationProperties")) {
+                // 聚合包装层：只登记存在性，不下结论
+                continue;
+            }
+            if (source.containsProperty(key)) {
+                String origin = null;
+                if (source instanceof org.springframework.boot.origin.OriginLookup) {
+                    @SuppressWarnings("unchecked")
+                    org.springframework.boot.origin.OriginLookup<String> lookup =
+                            (org.springframework.boot.origin.OriginLookup<String>) source;
+                    org.springframework.boot.origin.Origin propOrigin = lookup.getOrigin(key);
+                    origin = propOrigin == null ? null : String.valueOf(propOrigin);
+                }
+                System.out.println("[PROP-ORIGIN] " + key + " <- source=" + source.getName()
+                        + " type=" + source.getClass().getSimpleName()
+                        + " origin=" + (origin == null ? "(no origin)" : origin));
+                return;
+            }
+        }
+        System.out.println("[PROP-ORIGIN] " + key + " <- (absent)");
+    }
+
     @Test
     @DisplayName("runtime configuration keeps 9090 public health and moves actuator to loopback 9092")
     void managementSurfaceContractIsExplicit() {
+        // 先取证来源，再断言值：避免「测试里写死 9090 通过」被当成「真实配置就是 9090」
+        for (String key : new String[]{
+                "server.port", "server.address",
+                "management.server.address", "management.server.port",
+                "management.endpoint.health.show-details",
+                "management.endpoints.web.exposure.include",
+                "management.server.ssl.enabled"}) {
+            recordOrigin(key);
+        }
+
         assertThat(environment.getProperty("server.port")).isEqualTo("9090");
         assertThat(environment.getProperty("server.address")).isEqualTo("127.0.0.1");
         assertThat(environment.getProperty("management.server.address")).isEqualTo("127.0.0.1");

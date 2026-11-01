@@ -34,6 +34,10 @@ param(
   [int]$BackendPort = 9090,
   [int]$StartupBudgetSec = 180,
   [int]$TurnBudgetSec = 120,
+  # 凭据来源与目标状态（设计 81 §5）：Shared 默认；Owned 必须显式给本轮目录与 READY 状态
+  [ValidateSet('Shared', 'Owned')][string]$CredentialMode = 'Shared',
+  [string]$OwnedRunRoot = '',
+  [string]$ObservabilityStatePath = '',
   [switch]$Keep
 )
 
@@ -82,9 +86,21 @@ if ($Tier -eq 'B') {
 }
 # 变量命名与赋值形态刻意避开"密钥名紧跟等号"这类形状（本仓 secret_scan 允许误报不允许漏报）：
 # 改写法而不是改规则。先例：10-13 批次把 shell 凭据变量赋值改成 Set-Item 形态后零命中，未弱化扫描器。
-$ingCred = ''
-$ingestFile = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/ingest.local.txt'
-if (Test-Path -LiteralPath $ingestFile) { $ingCred = ((Get-Content -LiteralPath $ingestFile -Tail 1) -join '').Trim() }
+# 10-22 token 收口：统一从权威来源读取，缺失即失败（不再读旧文件/回退环境）
+. (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
+. (Join-Path $repoRoot 'scripts\observability\IngestLaunchPreflight.ps1')
+if ($CredentialMode -eq 'Owned') {
+  if ([string]::IsNullOrWhiteSpace($OwnedRunRoot)) { Write-Host 'ERR: Owned 模式必须提供 -OwnedRunRoot'; exit 2 }
+  if ([string]::IsNullOrWhiteSpace($ObservabilityStatePath)) { Write-Host 'ERR: Owned 模式必须提供 -ObservabilityStatePath（本轮 READY 状态）'; exit 2 }
+  try {
+    $null = Assert-IngestOwnedTargetState -StatePath $ObservabilityStatePath -OwnedRunRoot $OwnedRunRoot -BackendPort $BackendPort -CollectorPort $CollectorPort
+  } catch {
+    Write-Host "ERR: Owned 目标状态与本轮端口不一致：$($_.Exception.Message)"
+    exit 2
+  }
+}
+$ingCred = Resolve-IngestToken -RepoRoot $repoRoot -CredentialMode $CredentialMode -OwnedRunRoot $OwnedRunRoot
+if ([string]::IsNullOrWhiteSpace($ingCred)) { Write-Host 'ERR: 未取得摄入凭据，事件链不能静默关闭'; exit 2 }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outDir = Join-Path $repoRoot "tmp/test/jiuwen-carrier-run/$stamp"

@@ -27,6 +27,7 @@
 """
 from __future__ import annotations
 
+
 import json
 import os
 import subprocess
@@ -34,10 +35,15 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-REPO = r'D:/GitHub/mobile-ai-bank-demo'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ingest_token_support import resolve_ingest_token, IngestTokenError  # noqa: E402
+
+# 仓库根只能从实际 __file__ 定位（搬迁 checkout 后自动跟随）；不接受继承环境换源。
+REPO = Path(__file__).resolve().parents[2].as_posix()
 BASE = 'http://127.0.0.1:9090'
-TOKEN_FILE = os.path.join(REPO, 'tmp/test/jiuwen-manual-durable/ingest.local.txt')
+# 10-22 token 收口：旧文件常量已退役，读取统一走 resolve_ingest_token(REPO)
 H2JAR = os.path.join(os.path.expanduser('~'), '.m2', 'repository', 'com', 'h2database', 'h2',
                      '2.3.232', 'h2-2.3.232.jar')
 H2_URL = ('jdbc:h2:file:' + REPO + '/observability/backend/data/observability;'
@@ -66,11 +72,11 @@ def add(check, expect, actual, ok, note=''):
 
 
 def ingest_token():
-    lines = open(TOKEN_FILE, encoding='utf-8', errors='replace').read().strip().splitlines()
-    value = lines[-1].strip() if lines else ''
-    if not value or not value.isascii():
-        raise SystemExit('RESULT BLOCKED（取不到 ingest token）')
-    return value
+    # 10-22 token 收口：统一走公共读取，不再读旧文件末行
+    try:
+        return resolve_ingest_token(REPO)
+    except IngestTokenError as exc:
+        raise SystemExit('RESULT BLOCKED（取不到 ingest token: %s）' % exc.code)
 
 
 def sql(statement):

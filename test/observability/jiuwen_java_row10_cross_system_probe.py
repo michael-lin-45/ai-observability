@@ -30,16 +30,26 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+# 10-22 token 收口：公共模块必须在 sys.path 调整之后导入；
+# 仓库根从实际 __file__ 定位，不硬编码本机路径。
+from ingest_token_support import resolve_ingest_token, IngestTokenError  # noqa: E402
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+
 import jiuwen_java_carrier_reconciliation as R          # noqa: E402
 import jiuwen_java_carrier_matrix_scenarios as M        # noqa: E402
 
 
 def read_token(path):
-    """末行取 token；文件缺失或为空就返回空串（调用方按前置不足退出，绝不静默跳过）。"""
-    p = pathlib.Path(path)
-    if not p.exists():
+    """10-22 token 收口：统一走公共读取；不再读旧文件末行。
+
+    保留 --ingest-token-file 参数兼容，但只允许指向共享权威路径（禁止任意换源）。
+    缺失返回空串，调用方按前置不足退出，绝不静默跳过。
+    """
+    try:
+        return resolve_ingest_token(REPO, token_file=pathlib.Path(path) if path else None)
+    except IngestTokenError:
         return ''
-    return p.read_text(encoding='utf-8', errors='replace').strip().splitlines()[-1].strip()
 
 
 def otlp_trace(service_name, session_id, trace_hex, marker):
@@ -131,7 +141,7 @@ def main():
     ap.add_argument('--probe-system', default='mbank-demo')
     ap.add_argument('--probe-producer', default='mobile-ai-bank-agent',
                     help='登记表里属于 probe-system 的 producer；服务名同名，实测 obs_system 也登记了它')
-    ap.add_argument('--ingest-token-file', default='tmp/test/jiuwen-manual-durable/ingest.local.txt')
+    ap.add_argument('--ingest-token-file', default='observability/backend/data/obs-ingest-token.txt')
     ap.add_argument('--text', default='查我的余额')
     ap.add_argument('--settle-sec', type=int, default=40)
     ap.add_argument('--skip-carrier-turn', action='store_true')

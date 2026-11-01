@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   启动可观测全栈与新版手机 UI，播种全量数据并执行根 Playwright 全量回归。
 .PARAMETER PlanOnly
@@ -9,7 +9,6 @@ param(
   [string]$MobileUiPath,
   [switch]$PlanOnly,
   [switch]$StartAgent = $true,
-  [string]$AgentApiKey = $env:SENSENOVA_API_KEY,
   [switch]$SkipStack,
   [switch]$SkipSeed,
   [int]$MobilePort = 5173,
@@ -85,9 +84,6 @@ if (-not $SkipStack) {
                  '-Profile', $Profile)
   if (-not $StartAgent) {
     $stackArgs += @('-StartAgent', '0')
-  }
-  if ($AgentApiKey) {
-    $stackArgs += @('-AgentApiKey', $AgentApiKey)
   }
   & powershell @stackArgs
   if ($LASTEXITCODE -ne 0) {

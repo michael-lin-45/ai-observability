@@ -1,4 +1,4 @@
-﻿#Requires -Version 7.0
+#Requires -Version 7.0
 param([string]$JavaRoot = 'D:/GitHub/agent-runtime-java', [int]$Port = 19304, [switch]$ActiveCancellation,
   [switch]$CaptureLogs, [switch]$SampleZero, [switch]$ReliableCrash)
 $ErrorActionPreference = 'Stop'
@@ -80,7 +80,9 @@ try {
     $env:JIUWEN_JAVA_CONTROL_URL = 'http://127.0.0.1:19312'
   }
   $env:OPENJIUWEN_SERVICE_LLM_MODEL_NAME = 'native-local-model'
-  $env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN = (Get-Content tmp/test/jiuwen-manual-durable/ingest.local.txt -Tail 1).Trim()
+  # 10-22 token 收口：统一从权威来源读取，缺失即失败（不再读旧文件/回退环境）
+. (Join-Path $repo 'scripts\observability\Resolve-IngestToken.ps1')
+$env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN = Resolve-IngestToken -RepoRoot $repo
   # 端口不硬编码：与 OBS_NATIVE_PLATFORM_URL 同源，统一从 manual-current.json 的 backendUrl 推导
   $env:OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_ENDPOINT = $state.backendUrl + '/api/v1/sessions/events'
   if ($ReliableCrash) {

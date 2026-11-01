@@ -1,5 +1,6 @@
 package com.observability.config;
 
+import java.nio.charset.StandardCharsets;
 import com.observability.model.AlertRule;
 import com.observability.model.BusinessEvent;
 import com.observability.repository.AlertRuleRepository;
@@ -56,7 +57,10 @@ public class SchemaInitializer implements ApplicationRunner {
 
     public void initializeSchema() {
         try (Connection conn = dataSource.getConnection()) {
-            ScriptUtils.executeSqlScript(conn, new ClassPathResource("schema.sql"));
+            // schema.sql 是 UTF-8；不指定编码时 ScriptUtils 按平台默认（GBK）读，
+            // 中文种子经幂等 MERGE 每次启动都会被写成乱码（T07 完整行集守恒实测抓到）
+            ScriptUtils.executeSqlScript(conn, new org.springframework.core.io.support.EncodedResource(
+                    new ClassPathResource("schema.sql"), StandardCharsets.UTF_8));
             upgradeLegacyAttributeColumns(conn);
             log.info("[SchemaInitializer] Schema initialization completed successfully");
         } catch (Exception e) {

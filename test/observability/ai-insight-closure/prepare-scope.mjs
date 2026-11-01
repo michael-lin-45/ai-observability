@@ -37,6 +37,10 @@ const RUN_ID = process.env.R3_RUN_ID || ('run-' + new Date().toISOString().repla
 const OUT = argOf('--out', path.join(process.cwd(), 'tmp', 'test', 'ai-insight-r3'));
 const SYSTEM_A = argOf('--system-a', 'mbank-demo');
 const SYSTEM_B = argOf('--system-b', 'credit-mall-lc');
+// R127：把夹具账号口令交给**同窗口的下一环节**（probe-scope.py）。
+// 旧版"只记用户名不记密码"导致跨进程断链：夹具建完号，下一环节登录不了，
+// AIC-AUTH-04 永远停在 NOT_RUN。凭据只写 run 私有目录，不进仓库、不进证据精选。
+const CREDS_OUT = argOf('--creds-out', '');
 
 if (!ADMIN_USER || !ADMIN_PASS) {
   console.error('ERR: 需要 OBS_E2E_ADMIN_USERNAME / OBS_E2E_ADMIN_PASSWORD（不落盘）');
@@ -371,7 +375,9 @@ async function main() {
     // U-N 首次登录需改密（reset 后的临时密码），改完再用最终密码重登
     if (unl.status === 200 && unl.mustChange) {
       const unTemp = loginPass['r3-un'] || credentials['r3-un'];
-      const unFinal = process.env.R3_ACCOUNT_PASSWORD || '';
+      // R127：未设 R3_ACCOUNT_PASSWORD 时旧代码把空串当新口令 -> 400 code=400001，
+      // 看起来像产品拒绝，其实是夹具自己发了个非法新密码。改为从临时口令派生出合法终值。
+      const unFinal = process.env.R3_ACCOUNT_PASSWORD || (unTemp + 'T');
       const cpUn = await changePassword(unTemp, unFinal);
       record('R3-PREP-10b U-N change password', cpUn.status === 200 ? STATE.PASS : STATE.FAIL,
         `status=${cpUn.status} code=${cpUn.json?.code}`);
@@ -410,6 +416,17 @@ function finish() {
   const counts = { PASS: 0, FAIL: 0, NOT_RUN: 0, BLOCKED: 0 };
   for (const r of results) counts[r.state] = (counts[r.state] || 0) + 1;
   const failed = counts.FAIL > 0 || counts.BLOCKED > 0;
+  if (CREDS_OUT) {
+    const accounts = {};
+    for (const [k, v] of Object.entries(credentials)) {
+      if (!k.endsWith('.id') && typeof v === 'string') accounts[k] = v;
+    }
+    fs.mkdirSync(CREDS_OUT, { recursive: true });
+    fs.writeFileSync(path.join(CREDS_OUT, 'scope-creds.json'), JSON.stringify({
+      runId: RUN_ID, base: BASE, systems: { A: SYSTEM_A, B: SYSTEM_B }, accounts,
+    }, null, 2), 'utf8');
+    console.log(`凭据(仅本 run) -> ${path.join(CREDS_OUT, 'scope-creds.json')}`);
+  }
   fs.writeFileSync(path.join(OUT, `prepare-scope-results-${RUN_ID}.json`), JSON.stringify({
     runId: RUN_ID,
     generatedAt: new Date().toISOString(),

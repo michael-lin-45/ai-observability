@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $scriptPath = Join-Path $PSScriptRoot 'verify-observability.ps1'
@@ -79,11 +79,11 @@ if (-not (Test-Path -LiteralPath $restartScript -PathType Leaf)) {
     throw "Missing stack restart script: $restartScript"
 }
 $restartScriptText = Get-Content -LiteralPath $restartScript -Raw
-if ($restartScriptText -match '-AgentApiKey \$AgentApiKey') {
-    throw 'restart-observability-stack.ps1 must not pass -AgentApiKey when the value is empty; Windows PowerShell then fails with Missing an argument for parameter AgentApiKey.'
+if ($restartScriptText -match 'AgentApiKey') {
+    throw 'restart-observability-stack.ps1 must not accept or forward API keys; model credentials come from config/application-local.yml only.'
 }
-if ($restartScriptText -notmatch 'IsNullOrWhiteSpace\(\$AgentApiKey\)') {
-    throw 'restart-observability-stack.ps1 must omit -AgentApiKey unless a non-empty key is provided.'
+if ($startScriptText -match 'AgentApiKey|SENSENOVA_API_KEY|Get-AgentApiKeysFromYml|config\\snapshots') {
+    throw 'start-observability-stack.ps1 must not read or inject API keys from snapshot files; model credentials come from config/application-local.yml only.'
 }
 if ($restartScriptText -match '-StartAgent:\$StartAgent') {
     throw 'restart-observability-stack.ps1 must not splat -StartAgent:$StartAgent; Windows PowerShell SwitchParameter cannot bind that string token.'

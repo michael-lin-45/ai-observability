@@ -1,0 +1,16 @@
+{
+  "label": "pending",
+  "description": "统一快照尚未返回（LOADING）；不得出现任何会被读成定论的数字（I-16）",
+  "expect": { "verdict": "pending", "dataLoading": "1", "statsVisible": false },
+  "snapshot": {
+    "loading": true,
+    "error": null,
+    "notices": [],
+    "coverage": [],
+    "topInsights": [],
+    "catalogVersion": "fixture-catalog",
+    "ruleVersion": "fixture-rules",
+    "snapshotId": "fixture-pending-sid",
+    "dataReadiness": null
+  }
+}

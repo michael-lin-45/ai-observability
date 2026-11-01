@@ -25,6 +25,14 @@ $root    = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $logDir  = Join-Path $root 'output\audit\observability\stack-logs'
 $pidFile = Join-Path $logDir 'stack-pids.json'
 
+# 终止决策模块：与 start 脚本共用同一套「能不能停」判定
+$stopDecisionModule = Join-Path $root 'scripts\observability\IngestStopDecision.ps1'
+if (-not (Test-Path -LiteralPath $stopDecisionModule)) {
+  Write-Host "[✗] 缺少终止决策模块：$stopDecisionModule" -ForegroundColor Red
+  exit 2
+}
+. $stopDecisionModule
+
 # 组件 → 端口/期望进程名/命令行特征 映射（与 start 脚本 probes 对应）
 # CmdPattern: 该组件宿主进程命令行特征，用于清扫"端口已关但宿主还活着"的孤儿
 # （如 mvnw 宿主仍握着日志文件句柄，导致下次启动 Access denied）
@@ -57,16 +65,20 @@ function Get-PortOwnerPids([int]$Port) {
   return ($pids | Sort-Object -Unique)
 }
 
-function Stop-PidSafe([int]$ProcId, [string[]]$AllowedNames, [string]$Tag) {
-  if (-not (Get-Process -Id $ProcId -ErrorAction SilentlyContinue)) { return $false }
-  $pname = (Get-Process -Id $ProcId).ProcessName
-  if ($AllowedNames -notcontains $pname) {
-    Write-Host "  [SKIP-KEEP] PID=$ProcId ($pname) 不在白名单，疑似无关进程，不终止 [$Tag]" -ForegroundColor Yellow
+function Stop-PidSafe([int]$ProcId, [string[]]$AllowedNames, [string]$Tag, $Identity = $null) {
+  <#
+  终止前必须重新核验身份：PID 会被复用，仅凭号码终止可能打到别的进程。
+  判定逻辑统一走 Test-IngestStopDecision（可单测的纯逻辑），本函数只负责执行。
+  #>
+  $decision = Test-IngestStopDecision -ProcessId $ProcId -Identity $Identity
+  if (-not $decision.Allow) {
+    Write-Host "  [SKIP-KEEP] $Tag PID=$ProcId 不终止（$($decision.Reason)）：$($decision.Detail)" -ForegroundColor Yellow
     return $false
   }
+
   try {
     Stop-Process -Id $ProcId -Force -ErrorAction Stop
-    Write-Host "  [STOP] $Tag PID=$ProcId ($pname)" -ForegroundColor Green
+    Write-Host "  [STOP] $Tag PID=$ProcId（$($decision.Reason)）" -ForegroundColor Green
     return $true
   } catch {
     Write-Host "  [WARN] 终止 PID=$ProcId 失败: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -74,7 +86,7 @@ function Stop-PidSafe([int]$ProcId, [string[]]$AllowedNames, [string]$Tag) {
   }
 }
 
-function Stop-CmdlineMatches([string]$Pattern, [string[]]$AllowedNames, [string]$Tag) {
+function Stop-CmdlineMatches([string]$Pattern, [string[]]$AllowedNames, [string]$Tag, $IdentityMap = $null) {
   try {
     $procs = Get-CimInstance Win32_Process |
       Where-Object { $_.CommandLine -and ($_.CommandLine -match $Pattern) }
@@ -85,19 +97,47 @@ function Stop-CmdlineMatches([string]$Pattern, [string[]]$AllowedNames, [string]
   foreach ($pr in $procs) {
     $pname = ($pr.Name -replace '\.exe$', '')
     if ($AllowedNames -notcontains $pname) { continue }
-    Stop-PidSafe ([int]$pr.ProcessId) $AllowedNames $Tag | Out-Null
+    # 身份表必须一起传：否则层0永远 identity-missing（1030 实测：端口已关但宿主还活着的
+    # 孤儿因此永远清不掉，只能人工杀），而放宽成「按名杀」又是设计明确禁止的盲杀。
+    $identity = if ($IdentityMap) { $IdentityMap[[int]$pr.ProcessId] } else { $null }
+    Stop-PidSafe ([int]$pr.ProcessId) $AllowedNames $Tag -Identity $identity | Out-Null
   }
 }
 
 Write-Host "`n===== 停止可观测全栈 (component=$Component) =====" -ForegroundColor Cyan
 
 # 读取 start 脚本记录的 PID 清单
+# 1030 F-2：stack-pids.json 的键是「组件启动名」（obs-backend / otel-collector / mobile-agent），
+# 而本脚本的键是「逻辑名」（backend / collector / agent）。旧实现直接 $recordedPids[$key]，
+# 四个组件里三个永远取不到值，层 1 实际失效（只有 frontend / prometheus 键名恰好相同）。
+$recordedKeyAlias = @{
+  collector  = 'otel-collector'
+  prometheus = 'prometheus'
+  backend    = 'obs-backend'
+  agent      = 'mobile-agent'
+  frontend   = 'frontend'
+}
 $recordedPids = @{}
 if (Test-Path $pidFile) {
   try {
     $raw = Get-Content $pidFile -Raw | ConvertFrom-Json
     foreach ($prop in $raw.PSObject.Properties) { $recordedPids[$prop.Name] = [int]$prop.Value }
   } catch { Write-Host "  [WARN] PID 文件解析失败: $pidFile" -ForegroundColor Yellow }
+}
+
+# 读取身份记录（pid/path/startUtc）：终止前据此重新核验，防 PID 复用
+$identityMap = @{}
+$identityFile = Join-Path (Split-Path -Parent $pidFile) 'stack-identities.json'
+if (Test-Path -LiteralPath $identityFile) {
+  try {
+    $idoc = Get-Content -Raw -LiteralPath $identityFile | ConvertFrom-Json
+    $items = if ($idoc.processes) { @($idoc.processes) } elseif ($idoc.identities) { @($idoc.identities) } else { @() }
+    foreach ($it in $items) {
+      if ($null -eq $it -or $null -eq $it.pid) { continue }
+      $identityMap[[int]$it.pid] = $it
+    }
+    Write-Host "  [INFO] 已载入身份记录 $($identityMap.Count) 条" -ForegroundColor DarkGray
+  } catch { Write-Host "  [WARN] 身份记录解析失败: $identityFile" -ForegroundColor Yellow }
 }
 
 $killedAny = $false
@@ -113,17 +153,18 @@ foreach ($key in $components.Keys) {
 
   # 层0：命令行特征清扫孤儿宿主（mvnw/cmd 包装进程：端口已关但仍握有日志/target 文件句柄）
   if ($cfg.CmdPattern) {
-    Stop-CmdlineMatches $cfg.CmdPattern $allow "$key(orphan)"
+    Stop-CmdlineMatches $cfg.CmdPattern $allow "$key(orphan)" $identityMap
   }
 
   # 层1：PID 文件记录值（可能对应已退出的 mvnw cmd 宿主）
-  $rp = $recordedPids[$key]
-  if ($rp) { $killedAny = (Stop-PidSafe $rp $allow "$key(recorded)") -or $killedAny }
+  $recordedKey = if ($recordedKeyAlias.ContainsKey($key)) { $recordedKeyAlias[$key] } else { $key }
+  $rp = $recordedPids[$recordedKey]
+  if ($rp) { $killedAny = (Stop-PidSafe $rp $allow "$key(recorded:$recordedKey)" -Identity $identityMap[[int]$rp]) -or $killedAny }
 
   # 层2：端口反查实际监听者（mvnw 子 java 在这里被抓到）
   foreach ($port in $cfg.Ports) {
     foreach ($opid in (Get-PortOwnerPids $port)) {
-      $killedAny = (Stop-PidSafe $opid $allow "$key(port:$port)") -or $killedAny
+      $killedAny = (Stop-PidSafe $opid $allow "$key(port:$port)" -Identity $identityMap[[int]$opid]) -or $killedAny
     }
   }
 }
@@ -149,11 +190,12 @@ if ($leftover.Count -eq 0) {
   Write-Host "    可重跑本脚本，或手动排查: netstat -ano | findstr LISTENING" -ForegroundColor Yellow
 }
 
-# 更新 PID 文件（仅保留未选择组件的记录）
+# 更新 PID 文件（仅保留未选择组件的记录）；键必须保持 start 脚本的原始名，否则下次层1又取不到
 $remaining = @{}
 foreach ($key in $components.Keys) {
-  if (($Component -ne 'all' -and $Component -ne $key) -and $recordedPids.ContainsKey($key)) {
-    $remaining[$key] = $recordedPids[$key]
+  if ($Component -ne 'all' -and $Component -ne $key) {
+    $rk = if ($recordedKeyAlias.ContainsKey($key)) { $recordedKeyAlias[$key] } else { $key }
+    if ($recordedPids.ContainsKey($rk)) { $remaining[$rk] = $recordedPids[$rk] }
   }
 }
 try {

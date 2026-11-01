@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+
 import argparse
 import json
 import re
@@ -37,6 +38,9 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ingest_token_support import resolve_ingest_token, IngestTokenError  # noqa: E402
 
 MAX_CONNECTIONS = 12
 # 刻意残缺的 OTLP/JSON：开头一个左花括号 + 半个字段名，永远解不出对象
@@ -184,8 +188,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="半开连接慢发基线探针（只 POST 刻意不完整的 body）")
     ap.add_argument("--url", default="http://127.0.0.1:9090/v1/traces")
     ap.add_argument("--control-path", default="/actuator/health")
-    ap.add_argument("--bearer-file", default="tmp/test/jiuwen-manual-durable/ingest.local.txt",
-                    help="只从 gitignore 的文件里取 64 位十六进制那一行；值不打印、不落盘")
+    ap.add_argument("--bearer-file", default="observability/backend/data/obs-ingest-token.txt",
+                    help="共享权威令牌路径；值不打印、不落盘")
     ap.add_argument("--connections", type=int, default=3)
     ap.add_argument("--chunk-bytes", type=int, default=64)
     ap.add_argument("--chunk-interval-sec", type=float, default=2.0)
@@ -197,10 +201,15 @@ def main() -> int:
     if args.connections > MAX_CONNECTIONS:
         print("ERR: --connections 不得超过 %d（共用栈别被我打挂）" % MAX_CONNECTIONS)
         return 2
+    # 10-22 token 收口：统一走公共读取；保留参数但只允许共享权威路径
     token_file = Path(args.bearer_file)
     if not token_file.is_absolute():
         token_file = Path(__file__).resolve().parents[2] / args.bearer_file
-    ingest_bearer = read_bearer(token_file)
+    try:
+        ingest_bearer = resolve_ingest_token(Path(__file__).resolve().parents[2], token_file=token_file)
+    except IngestTokenError as exc:
+        print("ERR: 取不到 bearer（%s），不落明文" % exc.code)
+        return 2
 
     box: dict = {}
 

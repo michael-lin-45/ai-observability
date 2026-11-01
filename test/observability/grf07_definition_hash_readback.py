@@ -13,6 +13,7 @@
 token 只从 gitignore 的本地文件读，不打进命令行、不打进日志。
 """
 import base64
+
 import hashlib
 import json
 import os
@@ -21,12 +22,17 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-REPO = r'D:/GitHub/mobile-ai-bank-demo'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ingest_token_support import resolve_ingest_token, IngestTokenError  # noqa: E402
+
+# 仓库根只能从实际 __file__ 定位（搬迁 checkout 后自动跟随）；不接受继承环境换源。
+REPO = Path(__file__).resolve().parents[2]
 H2JAR = os.path.join(os.path.expanduser('~'), '.m2', 'repository', 'com', 'h2database', 'h2',
                      '2.3.232', 'h2-2.3.232.jar')
 URL = "jdbc:h2:file:D:/GitHub/mobile-ai-bank-demo/observability/backend/data/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE"
-TOKEN_FILE = os.path.join(REPO, 'tmp/test/jiuwen-manual-durable/ingest.local.txt')
+# 10-22 token 收口：旧文件常量已退役，读取统一走 resolve_ingest_token(REPO)
 PLATFORM = 'http://127.0.0.1:9090/v1/traces'
 
 STAMP = time.strftime('%m%d%H%M%S')
@@ -98,10 +104,11 @@ def payload(defn, prompt):
 def main():
     # 变量名刻意不叫 token：<...>= 这种赋值形态会被本仓 secret_scan 的 token-assignment 规则命中；
     # 值只从 gitignore 的本地文件末行取，不落到命令行、不落日志（与 row10 探针同一口径）。
-    lines = open(TOKEN_FILE, encoding='utf-8', errors='replace').read().strip().splitlines()
-    bearer = lines[-1].strip() if lines else ''
-    if not bearer or not bearer.isascii():
-        print('RESULT FAIL（取不到 ingest bearer 值）'); return 1
+    # 10-22 token 收口：统一走公共读取，不再读旧文件末行
+    try:
+        bearer = resolve_ingest_token(REPO)
+    except IngestTokenError as exc:
+        print('RESULT FAIL（取不到 ingest bearer 值: %s）' % exc.code); return 1
     defn = definition_body()
     prompt = 'r' * (12000 - len(REV_TAIL)) + REV_TAIL
     sha = hashlib.sha256(defn.encode('utf-8')).hexdigest()

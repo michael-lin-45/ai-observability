@@ -244,6 +244,10 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                        // 管理口（management.server.port）是独立子上下文，父链不生效——actuator 写操作
+                        // H127-01（2026-10-27）：受控实验 seq-c/d/e 证明 EndpointRequest.toAnyEndpoint()
+                        // 按请求 ServletContext 正确解析（业务口→主链回落、管理口→管理链），无需宽豁免；
+                        // 主链对 /actuator/** 保持 CSRF 保护=失败关闭（82§25.1：宽豁免无必要证据不得保留）
                         .ignoringRequestMatchers(
                                 new AntPathRequestMatcher("/api/v1/public/business-events", "POST"),
                                 new AntPathRequestMatcher("/api/v1/public/answer-feedback", "POST"),
