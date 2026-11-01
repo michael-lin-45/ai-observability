@@ -1459,3 +1459,14 @@ M34 Important OPEN：M33验证缺producer-time输出绑定，认证资格已撤�
 本条关闭M34 artifact资格缺口及M33-I01返工，不关闭C04/native/SCT06。下一新SHA绑定部署overlay接Root-only original-wait+restricted recovery、同域Redis只读核验、transfer-only money保护，再原UI同pending故障→新明确确认/取消、精确Tool/Trace/Replay与回退。正式94=85/2/6/1、AGT020 WAITING_SOURCE保持。SDK更早耐久前/历史WORKING、BODY完整/MF/RESP/EVT10真SDK源/RUN005与指标原UI及ACTIVE/SCT05/14/FE11/CAR11/F、原两500缺ID/原JSON及其它Minor全部保持。
 
 M35下一施工：按79§11.30.82/测试39.82新SHA绑定overlay；不伪造冻结controller身份，money仍经原loader，Root-only恢复与唯一Redis域清理。工具测试/真实只读预检→新owned data/冷复制H2→原UI故障恢复双腿，正式门未签。
+
+
+### 1101 M35 原生部署与两原UI子门（完整Trace仍OPEN）
+
+详79§11.30.82/测试39.82及《R37原生受限恢复部署与双腿验证报告-1101》。新SHA绑定overlay默认拒缺profile/旧NOT_QUALIFIED，不改冻结controller的__file__/money loader，Root-only恢复、transfer-only money，同Redis16384 AOF always。一次review0C/1I/1M：I01真实换库入口1F后绑定database resolved路径，33工具绿；新增restart严格协议4例后完整37/0F/0E/0skip。M35-M01专门overlay restart单测延期，无第二review。
+
+新window=D:/GitHub/closures/r37-c04-m35-native-1101，13 owned角色实际加载与source pin/六agent-card/终态许可已父核；旧库冷复制9,797,632字节SHA守恒，旧数据未消费。原UI sid sade9587f24e6：两WAITING→受控停叶后ERROR REMOTE_UNAVAILABLE/body0/PREPARED→起叶后同sid新明确确认原body1/CONSUMED/单第四结算，operation/call/attempt及旧WAITING守恒。原UI sid r37m35cancel1：两WAITING→停root/leaf与重启Redis（16 DUMP哈希同）→新root/leaf与发现就绪→同sid取消body0/CANCELLED、无receipt/单第三结算。原始UI SSE均单终态。第一次restart收到未分类Redis错误actual1，修后同pending另名actual0；不能把原错误追认成已捕获LOADING，也未换sid掩盖。
+
+精确Tool oracle三个实际0：停叶ERROR trace b4f516ebacf80dce5060876957018d1d（4spans）；新确认OK988310cf9d47bfd040bbd6d561c43872（9）；恢复取消OKbc0bf00054b1b33b97329b5dec9e88a4（9）。失败Tool/dispatch ERROR、父链与无关链路不污染。原Trace UI可见失败工具，原Replay三元组双会话200/DOM真实渲染四轮与三轮，不用H2替代。
+
+新增M35-N01 OPEN：三Trace业务头部UNKNOWN/WAITING_SOURCE，完整遥测NOT_PROVEN；精确Tool与Replay通过不代完整Trace。当前trustedSessionIdentity资源producer严格同源/全trace唯一，与Root e2e事件producer及跨叶资源形态不匹配；下一先查现行合同与确切注册/属性/逐字段来源再设计RED，不松跨producer边界、不借最近轮、不改producer凑绿。C04整门/query原生/完整回退未签，正式85/2/6/1、AGT020 WAITING_SOURCE及完整独立遗留全保留。
