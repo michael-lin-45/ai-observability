@@ -1307,3 +1307,12 @@ M37提交后源对照补记：生产/测试提交d0d22f6c7eeb79ea1ef8678369253be
 first管理端点9092冲突自然退出，且驱动stem误拼创建了独立空库，原服务/原库未动；second错误/login URL404受控退出；一次GBK打印错误阻止脚本更新、create-only拒重用second，原件保留；third按实际/api/v1/auth/login和独立服务/管理端点、正确冷副本完整通过。精选15件INDEX不含凭据/cookie/原私有响应。M37源码提交d0d22f6，源对照690项仅Git CRLF归一化、10项raw一致分账，不伪称全部raw同字节。
 
 下一M38-D新显式SHA绑定部署变体：保持原controller身份与money loader，默认不启用Root绑定；新profile必须同时钉原recovery overlay/candidate/固定Root JSON/后台artifact，backend-only注入及继承清理、perform_control restart同绑定、resume拒换源、verify-only零副作用先RED。再一次新候选五阶段fresh，把R1f061d29 Query与当前后台合并原生回归。现M35窗口仍M34旧字节；正式85/2/6/1、AGT020 WAITING_SOURCE、全部独立遗留及M37-M01保持。
+
+
+### 1101 M38-D 显式后台绑定部署工具子门收官
+
+以79§11.30.85/测试39.85及《R37受信Root绑定部署工具验证报告-1101》为准。新增独立trace recovery overlay，原M35 overlay/controller/money loader及资金角色不改、__file__不伪装；12字段外层闭形descriptor绑定新脚本/原overlay/manifest/role-lock/backend/money/recovery与固定五字段Root JSON。baseOverlay/rootBinding路径必须绝对，Root与后台在每次spawn复验；backend-only三开关、继承Root/JVM/Spring清理、直接冲突拒绝、原perform_control restart一次重施、原bind_receipt组合拒换源均测试。
+
+TDD helper4方法7F→绑定11方法17F→receipt/path13方法3F→CLI14方法1F；一次独立review0C/1I/1M，I01进一步证明OSError/ValueError正文泄漏（实际CLI两F）后只在最外层catch ordinary Exception输出固定码，SystemExit/中断保留。最终相关五族51/0F/0E/0skip/actual0，九源首尾及当前SHA一致。M38-D-M01（完整形状下outer schema精确类型/固定身份负控不足）按Minor延期，当前生产校验正确；无第二次review。
+
+17件精选INDEX；fake base与Process明确只证工具层，不能以其verify-only或restart冒真实candidate/native。M38-B01真实副本后台对照是独立证据，无新资金输入。本次无Java变化，不无谓重跑M37 full；下一同一新root五阶段fresh+producer输出历史/角色锁，把M36 Query和当前后台合并，然后新显式部署变体原UI/Tool/Trace/Replay及回退。现M35仍旧M34；正式85/2/6/1、AGT020 WAITING_SOURCE及完整遗留保持。
