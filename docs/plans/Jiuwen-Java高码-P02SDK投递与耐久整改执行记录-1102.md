@@ -98,3 +98,32 @@ Runtime f64541cc5be28802633f3b49c2ae1d911c4aa09e，仅新增核验器/测试两�
 11阶段106个owned PID+birth离场、5202私仓逐轮守恒；50精选+INDEX、全部失败/原命令/exit/秒数及两个源SHA在《P02SDK持久提交核验子门报告-1102》。原缓存class仍a03b、journal class890d、核验器class32e634。原SDK保存前失败仍WORKING/SEALED未确认，保存后丢ACK按独立读回确认，Task零核验写有独立计数，不当自动恢复已修。
 
 下一唯一单元：已seal原事件经生产恢复入口与原SDK队列重投/确认，并实现当前输入来源和旧代次Task写围栏。未接线前不开默认feature、不重新执行业务、不迁移历史WORKING；scanner/保留/profile/新候选原生、完整P03及其它队列仍OPEN。继续执行，不重复询问已定A方向。
+
+## 下一独立单元：已存在Task的SDK恢复写围栏（P02）
+
+- 问题/责任：P02，Runtime框架适配；已seal原事件的恢复SDK写必须同时校验原Task版本、当前输入代次、实际恢复租约。源W a04450a、R f64541cc均clean；SDK1.0.0.Final、私有5202依赖。
+- 边界：新增SdkTerminalFencedTaskStore是单一Claim/单一既存Task专用适配器，供独立SDK恢复processor调用；不是全局TaskStore，不支持Task新建、list/delete或业务执行。缺原Task不补建，不推断历史WORKING。全局生产原写链未接此前不启自动恢复。
+- 原写者：必须由原SDK MainEventBusProcessor/TaskManager调用TaskStore.save；适配器在同一Lua中检查原raw字节、journal root/head/generation/immutable事件、活跃租约worker/fence，再写原SDK Task及其context索引。不在恢复线程直接save终态、不授予body重跑。
+- 可失败矩阵：健康现存WORKING经真实SDK到原sealed终态；无当前读/原Task缺失/错Task-context/错marker-status拒绝；过期lease/旧worker/新head但Task原文尚未改变也拒绝；raw并发变化CAS拒绝；已提交终态不重复写历史；Redis拒执行或丢ACK分别读回判，不用返回码冒未写。
+- 允许文件：新SdkTerminalFencedTaskStore及目标；RedisTaskStore仅共享既有key布局纯函数；TerminalDeliveryJournal仅暴露包内Binding/root规范化纯函数；TerminalDeliveryCommitVerifier抽取现有纯事件/Task匹配供两处复用，保持93判据。主线00/79/测试/P02记录，自有输出。外部四文件/upstream/旧candidate不动。
+- 直接回归：新fence目标、Verifier27、Journal20、原cache/CAS/queue/stream30；受影响的原RawTaskStore合同按实际变化定向补。稳定后最终同源fresh相关reactor；源class变化不套旧76/27。
+- 原生准出/停止点：只闭恢复写适配组件，之后接生产入队前seal/current-input、恢复dispatcher/扫描和全局旧代次写链，再新candidate原生。跨Redis键原子EVAL不可用时拒绝，禁止退化进程锁或多条非原子写；此轮实测standalone，不冒cluster已验。
+- 可复用：当前事件核验语义、journal持久租约/闭形校验以及P01，相关源变更者重跑组件，不为文档重打M38。资源为同一独占D私仓、自有Redis/测试目录，无并发编译或服务操作。目标与阶段耗时继续以实际回执记录。
+
+新增同版源码依据：TaskManager.ensureTask在Task缺失时会先保存无metadata的SUBMITTED；不能在恢复存储中从head补造其身份。因此本组件明确既存Task限定，缺失必须失败。新的SDK Task创建/正常progress整链接线仍需后续精确公开入口设计；不以本组件覆盖尚未接的bootstrap或旧原写链。
+
+### 94 写围栏目标进展
+
+API壳12执行11F/1E、actual1、31.826s，属于新组件未实现。实现后12/0F/0E/0skip、actual0、52.427s，sourceStable及5202私仓守恒。额外metadata用例原草案用Task事件，而该SDK入口不先get，与本组件same-thread read合同无关；改为真实status-update入口使额外metadata经过SDK读写，生产没有为fixture绕过读取要求。没有将初始空壳红称为既有生产缺陷。
+
+本次抽取93已有纯解码/匹配与journal纯校验代码，class确已变化；因此旧76/27或50不再代本轮fresh。扩测六终态的原SDK历史追加/原metadata守恒是精确模拟SDK候选形状的真实风险；先目标18，再全相关fresh。Lua首检查head，保证“Task原文未变但input换代”实测命中INPUT_MOVED；返回丢失仍WRITE_UNCERTAIN，独立原读确认，绝不补写或重跑body。
+
+18目标6F/actual1、36.861s，全是历史消息DTO比较：原SDK持久编解码把TextPart metadata null规范成空map，fixture把落盘对象与未落盘构造对象直接equals。原SDK实际写成功且围栏未拒。改以写前真实RedisTaskStore读回历史/状态消息为独立期望，再逐项exact顺序对比；不改生产或放宽内容判据。补Redis执行前拒绝故障，验证WRITE_UNCERTAIN后原Task未变且journal未ACK。
+
+最终相关fresh-sdk-fence-final actual1、41.136s，108业务执行全绿另1条JUnit class清理error；原XML header错误写errors=0/ flakes=1，testcase实含error，不能只看汇总。helper后续按header与实际error节点取大值，旧JSON/XML不改。日志fixture退出断言通过，删除瞬间文件占用者缺独立来源，不能猜为Redis未退或杀未知进程。
+
+Ruling：日志fixture改为明确保留自有AOF/log证据目录（CleanupMode.NEVER），不再把文件删除当隐式验收项；原按Process handle核PID、shutdown、waitFor、exit0断言完整保留，外层owned监控也保留。不是忽略删除异常、放宽退出码或关闭资源门。完整失败原件保留，随后全组fresh重跑，不拼旧Full；仅该测试保留策略变化，生产未改。Context7已先library /junit-team/junit-framework后docs，两条exit0，官方说明NEVER保留目录。新API删除策略不采用，避免依赖非本版API。
+
+### 94 限定收官
+
+Runtime66d5dd6a，重新完整相关clean108/0F/0E/0skip、actual0、50.817s。11族同源新class通过；6源raw首尾一致、提交Git归一化一致，5202私仓守恒。6阶段84个owned PID+birth离场，1个PID复用未操作。42精选+INDEX及全部返工详《P02SDK恢复写围栏子门报告-1102》。无默认M2/install/package/原生或正式净变化；仅本组件闭合。下一生产dispatcher经原SDK队列投递sealed事件并独立确认，正常全局写链/current-input仍须接，不因组件绿开自动恢复。

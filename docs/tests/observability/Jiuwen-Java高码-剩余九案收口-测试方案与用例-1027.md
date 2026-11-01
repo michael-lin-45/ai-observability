@@ -2002,3 +2002,11 @@ P02-CACHE-I01确定性交错：原SDK terminal save进入delegate后暂停；并
 独立Redis中由原SDK MainEventBus/TaskManager处理生产helper标记并seal的原事件；fixture只投新测试输入/注故障/计数/读原件，不直接写终态冒SDK。正控原SDK保存后完整status/message/marker一致才能ACK。负控同状态旧Task、缺/错marker/source/代次或字段类型、正文不同、缺Task、cache假终态/原Redis未变、原读抛错、租约已过期，均不得ACK；核验器没有TaskStore写或re-enqueue能力。所有原SDK状态分支按实际enum补正控，缺真实当前输入的整链接线仍NOT_RUN。目标稳定后journal及原五族相关fresh，不凭此单元签P02。
 
 39.93实际：f64541cc，修codec/标量后23绿；首相关76/1F为fixture非持久Redis，修AOF并先cold1→重新整组clean76零F/E/skip/actual0。只补测试原client独立非读计数与真实写校准后，最终核验器clean27同样全绿；两生产class相同/测试源不同分列，不冒77 Full。50精选/INDEX含全部失败。六真SDK状态、Task/context错、结构/类型/正文、丢ACK、真实cold守恒与核验Task零写已证，不代生产恢复重投、旧代次围栏或原生。
+
+### 39.94 P02恢复写围栏目标
+
+真实SDK读取原Redis现存Task后经生产适配器保存sealed事件：健康原终态能持久；错Task/context/marker/正文、未读/缺Task、过期/旧worker、raw并发变化均拒绝。关键负控是journal已切新head但Task原字节还未改变时旧事件仍必须拒绝，不能只靠raw CAS碰巧挡住。固定owned Task及context索引原件、TTL续期和实际写计数分别核，不以总数相同或包装器入口冒实际保存。注入只暂停/故障/独立计数/读原件，不替生产决定HOLD或重投。原SDK ensureTask的无marker新建也须拒绝，不伪造Task来源。
+
+恢复适配器仅当前Claim/既存Task，不以其绿签正常新Task/bootstrap、全局原写链或自动恢复。修改共享匹配/键布局后Verifier27/Journal20/原相关30重跑并最终fresh，旧76/27不套新class。回执丢失必须独立原读判实际写入，实际SDK原写者/入口/完整Task变化分别留证。
+
+39.94限定结果：最终相关fresh11族108/0F/0E/0skip、actual0、50.817s，R66d5dd6a；围栏19含六状态原历史/metadata、旧head但Task未变、旧worker、CAS、写前失败及写后丢回执。首fresh另有class清理E，保留actual1，不拼接；重新完整108通过。日志证据保留策略改变不移除PID/退出码门。42原件+INDEX见《P02SDK恢复写围栏子门报告-1102》。仅组件PASS，P02/native/正式净变化0。
