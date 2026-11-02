@@ -2320,3 +2320,12 @@ B115-O：INPUT_REQUIRED/AUTH_REQUIRED/COMPLETED已到达而publisher不调用onC
 B118-001至044按119计划T1–T6全部有主责，设计族/正式94分母不增。B118-002按本地角色/能力及受控协议声明校验，不探对端在线；B118-028未持久消费dispatch仍pin；B118-044按实际POM fresh、候选/native另按规定门实例化。生产修复0、产品测试0、正式净变化0；文档检查不能算产品PASS。
 
 唯一下一步：核对119计划后从T1目标正负控与最小协议实现开始；不重批Redis或118，不新Agent/worktree/push。源码/组件与网络包收官后停止，候选/native另按原必要门。
+
+
+### 39.120 P02 T1组件结果与完整合同未闭边界
+
+120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。
+
+B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39族NOT_RUN。SDK真实序列化包装、独占输入字节及密钥副本边界已回写118设计/测试。完整原件和六文件补丁见《P02持久push-T1协议组件报告-1103》及evidence/r37-p02-push-protocol-1103。没有独立Agent审查，按不新增Agent约定完成自审及目标负控；全量/native不因纯文档更新重复。
+
+唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。

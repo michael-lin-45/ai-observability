@@ -1,5 +1,7 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 1103最新120停止点：120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。
+
 > 1103最新119停止点：119接口/分步计划已形成：主人“继续下一步”接续确认118；当前主线本人顺序执行方案细分T1–T6，44族逐项映射仍全NOT_RUN。明确受控服务对、私有Root envelope/全部写者及dispatch pin、真实客户端配置、角色/远端离线边界和实际POM下fresh快照。仅文档/只读来源，未改生产或测试代码、未构建/install/网络/新候选/native；117两个FAIL-OPEN/三场actual1及正式85/2/6/1、AGT020 WAITING_SOURCE不变。 唯一下一步：核对119计划后从T1目标正负控与最小协议实现开始；不重批Redis或118，不新Agent/worktree/push。源码/组件与网络包收官后停止，候选/native另按原必要门。
 
 > 1103历史118停止点：118设计单元收官待评审：主人已选择复用Runtime Redis；独立开发设计及44个NOT_RUN用例族已形成，含配置先于body、有界ACK源发现、持久工作/租约、Root原子APPLIED证明及pin/回执导出、新传输握手和生命周期。仅文档与实际SDK字节码只读核时序，未改生产/执行产品测试/构建/install/新候选/native；117两个FAIL-OPEN及完整三场actual1保留，正式85/2/6/1与AGT020 WAITING_SOURCE不变。 唯一下一步：评审118完整设计（尤其Root原子保留能力、新握手与参数profile）；确认后再细化接口/分步施工计划。不重复询问Redis方向，不自动启动生产施工或新Agent。
@@ -14,6 +16,22 @@
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+## 120：119计划T1协议/身份组件施工（1103，限定收官）
+
+- 问题/责任：沿117 B117-F/R，按主人“继续下一步”确认119后实施T1；Runtime新增显式协议/身份/受控服务对/签名组件，不接默认装配、HTTP、Root接纳或存储。
+- 源/依赖：W6e2333a65284ef8ae04166fe68f11688d8591a88；R72c34f9d34b549a47e2797deb51fa5d3574da196，S e56c9daed9160c9903d71fbaaa962afb823af15b，Core ac36747815034ea49af25e66f4887544a9be3696；实际分支/status/linked元数据见tmp/test/p02-push-protocol-120-1103/start-heads.json。N/repository为唯一私仓，先核依赖来源，不install。
+- 目标/可失败判据：完整身份元组/闭形proof与receipt、独立长度前缀/HMAC oracle、受控服务对/引用、同ID异内容、冻结字节防变更；非法类型/字段/域/签名/时间/凭据配置拒绝。未实现时记录编译基线，不冒生产负控；真实测试断言红绿才算新组件TDD。
+- 允许：R的controller/a2a/push下PushProtocol、PushProtocolCodec、ControlledPushPeers、PushKeyProvider、PushAuthenticator五新类及同package PushProtocolTest；W设计/用例/120报告/精选证据、79/测试主件/00索引、计划/两交接。旧R/S/Core/W产品代码只读，用户AGENTS不暂存；不新Agent/worktree/push，不调用服务/旧pending/旧manifest/现役配置。
+- 回归/资源：按119 T1选择器PushProtocolTest；这是未接线纯组件，旧默认实现未变，不借通用技能扩成全项目/重启整栈。使用N/push-implementation-120/t1的create-only源码快照、独立temp/output；不clean原R target，不写默认M2/外部R107缓存。运行记录源/依赖首尾SHA、加载模块、实际命令/exit/XML与owned进程离场。
+- 原生准出：T1只源码/组件，业务网络/持久/Root/候选/native均NOT_RUN；117两个FAIL-OPEN和三场actual1、正式85/2/6/1及AGT020 WAITING_SOURCE不变。P01只原M38候选/配置/输入。
+- 停止点：按最近独立模块边界完成T1源码/组件及报告后停；下一T2按同一119计划继续，无需重批方向或方案。T2–T6不预签或顺手接线。
+
+Ruling：用Windows原生pwsh/Python维护本单元ledger与源码快照，替代技能的POSIX shell脚本及workspace清理；复用已核linked worktree，不新建或删除。用户AGENTS的分级/必要回归优先于通用技能的全项目重复测试，已批准T1的独立停止点保留，未闭任务明确登记。协议只验证编码/身份，不代持久源或Root业务决定。
+
+120结果：120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 原件/精确命令/源SHA/五次actual exits与耗时、元数据错误及EOL读回见[120报告](../tests/observability/Jiuwen-Java高码-P02持久push-T1协议组件报告-1103.md)。准备长路径1、三次行为红及编译基线均未抹除；最终113通过。无install，无全局配置/服务操作。
+
+唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。
 
 ## 119：持久push接口与分步施工计划（1103，交付待核对）
 

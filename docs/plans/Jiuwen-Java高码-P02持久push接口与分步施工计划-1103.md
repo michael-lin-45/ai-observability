@@ -1,5 +1,7 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> 120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。 详[120报告](../tests/observability/Jiuwen-Java高码-P02持久push-T1协议组件报告-1103.md)。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 本线已约定由当前主线本人顺序执行，不新增Agent；步骤使用checkbox，未经运行不得勾选。
 
 **Goal:** 关闭117失败恢复/Leaf重启的网络交付缺口，补Root持久接纳与丢回执恢复，保持业务body、原许可及正式案边界。
@@ -8,19 +10,19 @@
 
 **Tech Stack:** 当前R的Java17、实际A2A SDK制品、现有RuntimeRedisClient及单键Lua；现有HTTP客户端/Gson与受控HmacSHA256。W测试载体沿用真实SDK、银行Core/SQLite及自有Redis；不增加平台库或SDK上游依赖。
 
-**Spec:** [118开发设计](../specs/observability/design/79-P02持久push投递-开发设计-1103.md)、[44个合同用例族](../tests/observability/Jiuwen-Java高码-P02持久push投递-测试方案与用例-1103.md)。本轮主人“继续下一步”确认118并进入施工计划；119仅文档交付，执行步骤全部未做。
+**Spec:** [118开发设计](../specs/observability/design/79-P02持久push投递-开发设计-1103.md)、[44个合同用例族](../tests/observability/Jiuwen-Java高码-P02持久push投递-测试方案与用例-1103.md)。本轮主人“继续下一步”确认118并进入施工计划；119交付时仅文档；120已完成下述T1四步，T2–T6未做。
 
 ## Global Constraints
 
 - W=D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101，codex/jiuwen-mainline-1101，起点b611387c5717171575c829365c8340df39e2399a；R=D:/GitHub/closures/r37-sp-runtime-1030，codex/r37-sp-restricted-recovery，72c34f9d34b549a47e2797deb51fa5d3574da196。
 - S=D:/GitHub/closures/r37-sp-solution-1030，e56c9daed9160c9903d71fbaaa962afb823af15b；Core=D:/GitHub/closures/bank-result-consumer-1019/core，ac36747815034ea49af25e66f4887544a9be3696。N=D:/GitHub/closures/r37-p02-sdk-durability-1102；仅N/repository为本线可写私仓。执行前重核实际HEAD/status、并发写者、进程/缓存/数据所有权。
-- 本轮不改产品或测试代码，不构建/install/启停服务/改数据；不新worktree/Agent、远端push或自动清理。用户AGENTS.md预存修改不暂存；Core、upstream、平台指标、现役栈、旧pending/manifest、外部R107任务及缓存均只读。
+- 119文档阶段不改产品或测试代码、不构建；120允许T1五新类及目标测试、受控源码快照clean test，仍不install/启停服务/改数据；不新worktree/Agent、远端push或自动清理。用户AGENTS.md预存修改不暂存；Core、upstream、平台指标、现役栈、旧pending/manifest、外部R107任务及缓存均只读。
 - 未来施工也只处理新epoch受理的输入；body恢复与网络重投分开，不承诺外部exactly-once，不迁移历史pending。所有UNKNOWN保留并读回，不靠重复业务调用收敛。
 - 本计划采用的Demo profile沿118样例：HTTP总期限10秒、lease30秒、清理余量5秒；初始退避1秒、上限60秒、最多8次、delivery deadline1小时、receipt24小时；payload128KiB、record192KiB、realm未决10000、tick源32/投递16。本轮补定清理余量/精确限制作为实现选择，不冒称主人另行逐项指定。此为本Demo配置，不扩为对外SLA；期限或attempt任一耗尽即保留EXPIRED，不保证一定重试至1小时。
 - 后续接口约束：身份文本最长128个Unicode字符且UTF-8最长512字节，控制字符及首尾空白拒绝；route/config/key引用最长128字符；proof解码4096字节，新增HTTP头合计8KiB；状态/计数精确类型，拒绝额外/重复字段。source/config声明的最短可用保留2小时，覆盖1小时deadline及未知余量；绑定中的票据和未终结工作不自动TTL回收。
 - generation/version/fence在1至1000000000内，禁止溢出/回卷；时间戳使用精确正整数且相加溢出拒绝。退避d=min(60秒,1秒乘2的attempt减1次方)，equal jitter取d的一半至d，使用持久nextAt断言而非固定sleep；attempt上限8，不把两个终止预算混成必重试满1小时。
 - Redis断电/宕机能力只按实际部署持久化/无驱逐/卷证据声明；测试自有AOF，不修改现役Redis。所有新单键操作按各自hash slot，不声称SDK Task、work、realm票据和receipt跨slot事务。
-- 117三场actual1、两个FAIL-OPEN保留；118/119新增产品用例全NOT_RUN。正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP与AGT-020 WAITING_SOURCE不自动变化；P01仅原M38候选/配置/输入。
+- 117三场actual1、两个FAIL-OPEN保留；118/119完整合同族尚未关闭，120仅T1五族协议子断言PASS。正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP与AGT-020 WAITING_SOURCE不自动变化；P01仅原M38候选/配置/输入。
 
 ## Review Focus
 
@@ -142,10 +144,10 @@ Root接纳CAS冻结receiver路由/版本、receipt keyId和appliedAt；冷启后
 
 **Interfaces:** 产出PushProtocol/Codec/ControlledPushPeers/PushKeyProvider/PushAuthenticator及VerifiedPush、VerifiedReceipt；后续任务只接受这两个不可伪造验证产物。registry按完整服务对核sender域/agent/owner/epoch与receiver路由/configVersion，不能只查URL。实际秘密只由PushKeyProvider在运行期解析已登记引用，拒任意请求路径，HMAC key至少32字节且返回值防御复制；不把key写入Redis。Demo通过owned进程的受控环境引用供给，冷启复用同一受控引用，报告只记引用名/版本，禁止全环境导出。
 
-- [ ] 写PT/PushProtocolTest：deliveryIdTupleSeparatesAgentOwnerRouteEpoch、canonicalMacIgnoresJsonOrderButBindsEveryField、duplicateAndUnknownFieldsRejected、frozenPayloadCannotBeMutated、credentialsNeverPersisted。B118-004/014/022/024/034分别覆盖合法正控和单字段负控，使用独立长度前缀/HMAC预期字节，不拿被测codec自己算期望。
-- [ ] 用§9的R目标命令运行PushProtocolTest，记录真实exit和失败断言；尚未实现接口时编译缺失只能记施工基线，不充当生产行为已失败。
-- [ ] 实现本节五个文件及§2签名；identity按118完整元组，不含payloadHash/keyId/deadline，封闭schema/固定状态/有限长度，恒时比较，拒重定向/裸凭据配置。T1验证器只对受控本地服务对签/验，不接受“请求带keyId就任意读该key”。
-- [ ] 同命令通过后限定提交这些实现/测试；日志、精确case清单和源SHA保留。只有协议/组件结果，不签发送或接纳。
+- [x] 写PT/PushProtocolTest：deliveryIdTupleSeparatesAgentOwnerRouteEpoch、canonicalMacIgnoresJsonOrderButBindsEveryField、duplicateAndUnknownFieldsRejected、frozenPayloadCannotBeMutated、credentialsNeverPersisted。B118-004/014/022/024/034分别覆盖合法正控和单字段负控，使用独立长度前缀/HMAC预期字节，不拿被测codec自己算期望。
+- [x] 用§9的R目标命令运行PushProtocolTest，记录真实exit和失败断言；尚未实现接口时编译缺失只能记施工基线，不充当生产行为已失败。
+- [x] 实现本节五个文件及§2签名；identity按118完整元组，不含payloadHash/keyId/deadline，封闭schema/固定状态/有限长度，恒时比较，拒重定向/裸凭据配置。T1验证器只对受控本地服务对签/验，不接受“请求带keyId就任意读该key”。
+- [x] 同命令通过后限定提交这些实现/测试；日志、精确case清单和源SHA保留。只有协议/组件结果，不签发送或接纳。
 
 ## 4. T2：真实Root接纳与全部shadow写路径
 
