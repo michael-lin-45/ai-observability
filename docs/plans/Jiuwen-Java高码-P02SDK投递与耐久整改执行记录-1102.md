@@ -1,5 +1,21 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 112限定收官：R728ec5f8/Se56c9dae未改源；主线私仓已新装R111与当前Ext，银行10族clean107、S8族clean66，均actual0、零F/E/skip；3365源/5202依赖首尾稳定，owned离场。新增SDK银行query/stream确认body1、业务取消body0及完成后SDK cancel拒绝；完整远端callback/在途SDK取消、新候选/native仍OPEN，正式净变化0。
+
+
+## 112：新 Runtime 私有依赖闭包与真实 SDK 银行确认/取消（限定组件完成）
+
+- 问题/责任：P02 Runtime与银行适配交界；不是新的业务方案。现有银行原Core/确认Rail/转账body测试未经过严格SDK投递入口，本单元补真实SDK→银行确认/取消→耐久Task/交付回执，并先消除私仓仍为R107的装配缺口。
+- 源：W a2c4e86e7b594ba35ab47b216fdaade774631ab3、R 728ec5f87dd11668b1ecdb93ab5fa12f0c9355aa、S e56c9daed9160c9903d71fbaaa962afb823af15b；Core ac367478只读。开工W/R/S clean。SDK/Jedis/Core实际载入jar及源码/依赖首尾SHA随新运行记录；不能把旧R107结果冒充R111。
+- 允许/资源：W business-result测试与本单元文档/精选证据；R/S生产只读，若发现真实缺陷先记录最小失败再依已批准P02方向最小修复。仅主线N=r37-p02-sdk-durability-1102/repository受控install；输出/temp在N/sdk-bank-ingress-112。外部分包的树、固定R107及专属缓存不动；无默认M2、现役配置、历史pending、远端、候选操作。
+- 判据：新R reactor clean install的实际jar与本轮classes相同；银行测试实际加载该jar。真实public SDK RequestHandler、Executor、Root输入边界、JiuwenCoreAgentExtHandler、原确认Rail与BankTools.transfer，fixture只给模型响应、计数/阻塞及读原件。确认原body=1、业务取消原body=0，原toolCallId/持久等待与下一代投递身份守恒；不得手造CAS见证或替业务决定。
+- 测试：先SDK银行目标（覆盖首绿合法）→受影响银行确认/资金Rail/捕获/恢复合同最终clean，以及S透明包装/hosted观察8族在新依赖下clean。R111源码未变，复用58族796，不无理由重跑Runtime。受控install不是签收测试；所有新测试需真实exit/XML/加载来源、首尾SHA与owned进程退出。
+- 原生：本轮为进程内真实SDK/Core/自有Redis与SQLite组件；模型响应为受控脚本，未验证线上模型、网络回调完整交错、整栈/native、新候选。业务取消与SDK task cancel分开解释。正式案净变化0，原FAIL/NOT_RUN/SKIP及AGT020 WAITING_SOURCE保留。
+- 停止：本单元新闭包与SDK银行确认/取消测试稳定后形成报告并本地限定提交；唯一下一步仍是真实远端callback与SDK取消的完整交错，随后新候选/native。不能把本单元当完整P02完成。定位前段/CPU/计费未知；各命令记录实际UTC与墙钟。
+
+Ruling：先补新依赖下真实SDK银行入口这个缺失的直接合同，再做远端callback交错；不在同一断言中混用旧直接Orchestrator结果和新SDK结果。保留原测试辅助函数和原业务判断，只新增独立测试装配，不改旧证据。
+
+
 > 111接续授权：用户要求继续。W6001fa6f0f281b2dd4d42ad996e8cd73e1338939 / R3c132db863b201803ca48524021da5b5d5cf1919均clean；110结果复用，外部W/S/U及R107不改。
 
 ## 111：普通与hosted部署生命周期整体接线（源码/组件已完成）
@@ -555,3 +571,15 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 111最终回执：R728ec5f8；最终58族clean 796，0F/0E/0skip，actual0、245.373秒。654源与5202私仓首尾SHA稳定，owned身份最终退出或PID复用。111普通/hosted生命周期及资源关闭屏障源码/组件PASS；未现役部署/新候选/native，正式净变化0。
 详《P02部署生命周期与资源关闭屏障子门报告-1102》及P02记录111；下一银行callback/取消交错目标及新源闭包核验，不重做108至110；外部固定R107不动。
+
+
+112安装及首跑：R clean install实际0/138.231秒，3364源首尾稳定，5202私仓15项受控变化；408个App/Spec/Common class与installed jar逐项同字节。初始runner在Maven前遇Windows长路径，保留runtime-install目录，修extended-path后才有效启动。银行目标4/2F/2E/0skip、actual1/51.172秒，未触达money body；cached S Boundary经javap缺identity()，当前S源码已有该方法。此为旧依赖闭包而非生产缺陷。允许S ext在本线私仓一次clean install并跑8族66原合同，记录自身jar/metadata变化；外部不动。测试owner原误配owned-bank-runtime，按真实boundary producer bank-confirm-recovery校正，保留身份匹配门。
+
+112 S安装日志BUILD SUCCESS/8族66全绿，自身JAR与182新classes已同字节，identity()已在新jar内。随后证据runner读取长XML路径失败，wrapper实际1；Maven实际exit未在失败前独立落盘，故本次不追认exit0。首尾源码/依赖maps及旧日志保留；修extended-path XML读取并在命令结束立即落exit，新增一次S clean test作为最终验收，理由为必要exit/完整XML证据缺口，不重复install。
+
+112 S新clean最终66/0F/0E/0skip，Maven及runner实际0/193.936秒；3365源与5202依赖首尾稳定，owned退出。银行新闭包目标4/2F/0E/0skip、actual1/92.142秒；query两项通过，stream两项在异步终态commit前读到WORKING。对照原Runtime Pipeline合同先awaitAck再读Task，修新夹具为先真实ACK后查原件，保留5秒超时及全部业务断言，不改生产。后续最终银行clean扩大至10个直接合同族，依据为新SDK链及R/S安装闭包变化，原R111组件结果仍复用。
+
+112 await目标4/2F/0E，actual1/89.700秒；仍是夹具：宽前缀同时读到真实journal Hash与在途lease key，被误断言为两份journal。改为只读取以右花括号结尾的真实journal键，lease仍原样存在，不删除/改写。保留1个Task/1个journal/1个money permit、ACK/代次/identity/原body与late cancel全部断言。此次无生产变化，直接以10族同源clean作最终组合，不拼前两query结果。
+
+
+112最终回执：银行10族clean107/0F/0E/0skip，Maven/runner实际0、293.982秒；S8族clean66/0F/0E/0skip，实际0、193.936秒。四个SDK银行场景全部在最终clean重新执行，实际Runtime/Ext codeSource和408+182个class逐项绑定新私仓jar，关键SDK/Core/BankTools/Jedis各唯一加载来源。正式案净变化0，无生产源修改；历史S安装Maven exit未知和部分XML缺失保留，不能追认。原件N/sdk-bank-ingress-112，精选evidence/r37-p02-bank-sdk-ingress-1102。文档检查回执后本单元停止，下一真实远端callback/在途SDK取消交错；P01只复用旧M38，外部R107不动。
