@@ -1,7 +1,21 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 114阻塞合同审计收官：R9dc29a09仅测试变化，最终Pipeline clean50/0F/0E/0skip，actual0、102.770秒。实际SDK1.0的false/default超过固定5秒后返回WORKING，原query仍阻塞；首响应协议门FAIL-OPEN，生产修复0、正式净变化0。654源/5202私仓首尾稳定，无install/新候选/native。
+
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+## 114：SendMessage 阻塞合同差异审计（审计收官，协议FAIL-OPEN）
+
+- 问题/责任：P02 实际SDK依赖与Runtime适配交界；113首轮returnImmediately=false曾读到WORKING。本单元只核实合同与固定可失败的复现，不将SDK具体行为当作协议正确，也不启动新的阻塞策略设计或改业务执行。
+- 源/依赖：W654d238917d57aef76194769730df9bd48ef8c7d、R8151fddbba872af3c26c1685b670015fe05c88d4、Se56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696；开工各HEAD/branch/status原件在N114/start-heads.json，N为r37-p02-sdk-durability-1102，私仓5202文件须实测前后SHA。
+- 允许/资源：仅R TerminalDeliveryPipelineTest异步夹具/合同测试、W本单元设计/用例/进度/报告/精选证据及两个交接文件；N/sdk-blocking-response-114独占temp/输出。生产源码只读，无install/默认M2/外部树/远端/现役/历史pending操作，不重跑113银行五HTTP或原生全栈。
+- 可失败判据：真实SDK1.0 DefaultRequestHandler、实际A2AAgentExecutor与严格Store/真实自有Redis；只以latch阻塞真实query并独立计数，验证显式false在原body未结束时的真实返回值、真实Task/journal与之后的终态/ACK。返回WORKING即阻塞协议风险FAIL-OPEN，不以最终落盘掩盖；true允许立即返回作为配置对照。普通与透明观察包装均覆盖。
+- 回归：新增目标/直接Pipeline类最终同源fresh；本单元只有测试夹具变化，R113生产60族816、S66与银行HTTP五案核源后复用，不机械重跑。读取实际SDK jar SHA/字节码及当前官方文档，较新1.3索引不得冒充1.0规范。
+- 原生准出：本轮为实际SDK/Executor/Redis组件合同审计，非银行body/native/候选；新候选与规定原生门NOT_RUN，正式85/2/6/1及AGT020 WAITING_SOURCE不变。历史FAIL/NOT_RUN/SKIP保留。
+- 停止：固定结论、完整命令/真实exit/XML/前后SHA/PID+birth离场/耗时，更新文档并本地限定提交后停止。唯一下一步依据实证处理阻塞协议适配缺口，再回非active callback恢复；不得自启P02其它功能或派Agent。
+
+Ruling：先完成113约定的“核实实际协议合同”独立单元。SDK工厂5秒及超时读回仅是待证实现事实，不将其作为WORKING符合blocking合同的依据。若发现差异，保留FAIL-OPEN，下一独立单元实现受限修复；本单元不临时引入无限轮询、新线程池或私有业务补偿。
 
 ## 113：真实银行HTTP callback与在途SDK取消交错（限定源码/组件完成）
 
@@ -628,3 +642,11 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 
 113最终回执：network-closure-final一次五场全PASS，CLI actual0/186.364秒，5820源/5202依赖首尾稳定、owned离场。R60族816 actual0/217.180秒，S8族66 actual0/185.534秒，Python6+15=21且四源SHA齐全。原失败/未运行不追认；原SDK执行slot退出后Core/body/facts守恒，仍不称所有子线程物理排空。私仓R15项受控变化、408类同字节，S182类与原jar同；R源8151fddb，仅4文件，无远端。历史18包含误覆盖relay旧测试，仅当时范围，最终21恢复全部原断言。详113新报告与evidence/r37-p02-callback-cancel-1102；本单元提交后停止。唯一下一步：核实初始SendMessage在returnImmediately=false时出现WORKING首快照的实际协议合同，再按结论推进非active callback恢复/新候选原生；不重开已闭post-body交错。
+
+
+114 blocking-target：实际exit1，78.927秒，12例/4F/0E/0skip，654源/5202依赖前后SHA稳定，owned离场。8条false/default均在约5秒返回WORKING、body仍阻塞，之后真实终态/ACK；4条true首响应实际SUBMITTED，而测试误要求WORKING，属测试oracle过严。修为仅true允许协议中的SUBMITTED/WORKING，false/default原严格WORKING断言与真实Task/OPEN/计数/后续ACK全保留。新增deadline内完成的false/default终态正控，避免只断言坏行为；最终同源全Pipeline fresh按原必要门执行，不拼首轮结果。
+
+
+114阻塞合同审计收官：R9dc29a09仅测试变化，最终Pipeline clean50/0F/0E/0skip，actual0、102.770秒。实际SDK1.0的false/default超过固定5秒后返回WORKING，原query仍阻塞；首响应协议门FAIL-OPEN，生产修复0、正式净变化0。654源/5202私仓首尾稳定，无install/新候选/native。 唯一下一步：处理严格SDK入口的blocking响应适配缺口，先固定慢false/default的规范失败判据与同版本SDK对照，再最小修复；不得只增大5秒或把最终ACK当首响应通过。非active callback恢复、自动push sender、新候选/native继续排后，不重开113已闭post-body窗口。
+
+114最终：新增20加原Pipeline30，50例完整同源clean通过；与113仅1个测试源差异，生产与私仓SHA相同，复用113原组件结果不相加。首响应合同仍FAIL-OPEN。实际SDK字节码工厂5/2秒与首响应/ACK分层；Context7为较新1.3索引，1.0源码下载失败保留限制。所有原件及命令/exit/UTC/PID+birth见114报告/E索引。

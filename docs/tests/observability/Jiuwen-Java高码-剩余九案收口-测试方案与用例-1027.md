@@ -2245,3 +2245,14 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 | 初始HTTP阻塞响应语义、新候选/native/正式案 | NOT_RUN / OPEN | 旧P01仅旧M38；首WORKING快照合同另核，不扩大113准出 |
 
 问题处理及跟踪：已修1项Runtime取消拒绝错误；测试装配callback开关、取消事件名、初始异步waiting前置、settled locator精确状态、ready文件原子发布、实际SDK执行slot退出已补。早期relay旧四测试误覆盖已恢复并扩为六，最终完整Python21；历史失败及原件保留，非拼旧绿。源码/加载/依赖/命令/actual exit/时间/进程与所有边界见113报告和proof。唯一下一步：核实初始SendMessage在returnImmediately=false时出现WORKING首快照的实际协议合同，再按结论推进非active callback恢复/新候选原生；不重开已闭post-body交错。
+
+
+### 39.114 P02 实际SDK阻塞返回合同审计（1102，审计完成/协议FAIL-OPEN）
+
+1. B114-F：真实异步SDK、明确returnImmediately=false；query在latch内保持未结束超过SDK原5秒期限，记录真实返回Task与此时Task/journal。普通/透明包装、最终INPUT_REQUIRED/COMPLETED各覆盖。WORKING是协议风险FAIL-OPEN；测试通过仅代表复现成立。
+2. B114-T：明确true、相同真实路径，query仍被阻塞时可返回WORKING；不因调查false而把true改成强制等待。
+3. B114-D：释放原query后真实Task到期望终态且journal ACK；queries=1、birth=1，不以最终绿覆盖初次返回风险。不造SDK状态或替业务判断。
+4. B114-R：最终同源fresh完整TerminalDeliveryPipelineTest；实际SDK jar/配置/加载来源、源及依赖前后SHA、命令/exit/XML、owned进程身份与退出原件齐全。测试夹具改动不重建候选或扩大原生验收；正式案净变化0。
+
+
+39.114实测：直接/透明各6条慢配置对照共12（false/default8返回WORKING，true4返回SUBMITTED），再加直接/透明false/default期限内完成8正控，原30全保留，最终clean50/0F/0E/0skip，actual0、102.770秒。首轮12/4F是true首响应oracle过严，原件保留。B114-F行为复现PASS但首响应协议FAIL-OPEN；B114-T/D/R组件PASS，native/新候选NOT_RUN。不得删去首响应风险，只引用后续ACK或50绿转签。
