@@ -2141,3 +2141,22 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 108最终回执：R7a80c406，最终49族clean673（零F/E/skip），actual0、250.942秒；显式固定角色32条恢复入口源码/组件PASS。643源与5202私仓SHA稳定，owned身份最终全部离场/复用。无install/候选/native，完整P02与正式案仍未闭。
 详《P02固定角色有界恢复子门报告-1102》及P02执行记录108；下一受控分页发现/调度，不重复107或E01–E03。
+
+
+### 39.109 分页发现和原日志候选
+
+本单元沿P02，开工NOT_RUN；源/允许范围/停止点见79§11.30.109与P02记录109。原生/定时调度/完整银行链不随组件转签。
+
+| 子项 | 失败判据与正控 | 原件 |
+| --- | --- | --- |
+| 单页SPI/adapter | 一次delegate.scan、原cursor和MATCH/COUNT；空非零cursor、重复/超hint结果完整保留；无支持不得回退scanIter | 独立传输计数/参数、原返回及原异常 |
+| 形状与namespace | unsigned64 cursor边界、非法cursor/hint/null、不可变页；hosted前缀往返且外域拒绝，Cluster显式不支持且零传输 | SPI/Scoped/Unified/Cluster目标 |
+| 分页和缓冲 | 一页33至256键先32再buffer；终点有缓冲不complete；空非零继续；完成后零I/O；257超页不读日志、不丢cursor | page参数、SCAN次数及每key日志读次数 |
+| 固定源及原文 | 原root/head/generation/binding/key/digest/事件/marker；OPEN/ACK/外部/缺失/坏字段/事件各分账，损坏不生Handle | 实际自有Redis日志原字节与候选 |
+| cursor所有权/故障 | 跨bundle错cursor在I/O前拒绝；SCAN或读故障不返回空/成功、不写Task，重试原cursor | 原调用方游标、Task/journal前后字节及命令计数 |
+| 真实生产联调 | 实际SDK producer终态写失败形成SEALED/WORKING，分页发现原Handle后经108恢复原SDK事件，handler计数不增 | public SDK、原Task、sealed/ACK、独立计数 |
+| 最终同源 | 108原49族加新SPI/adapter/发现族，默认clean，准确XML集及零F/E/skip；前后源/私仓、实际classpath与owned退出 | 完整命令/exit/XML/manifest及阶段耗时 |
+
+
+109最终回执：R09d0a7a0；最终54族clean 731，0F/0E/0skip，actual0、320.830秒。647源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。109只读分页发现及显式恢复组件PASS；无install/候选/native，正式案净变化0。
+详《P02只读分页发现子门报告-1102》及P02执行记录109；下一单元受控启动/周期调度，不重做107/108或E01–E03；外部分包固定R107不动。

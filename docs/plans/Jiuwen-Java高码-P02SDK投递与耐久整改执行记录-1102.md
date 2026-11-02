@@ -1,5 +1,29 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 109接续：用户再次要求继续。W80175ec0f91fc3d1c476495cb6f48504b918b656、R7a80c4063ce2f519711d588a21ada4936de06330均clean；外部P06/P07/P09/P10及固定R107不动。下方107暂停与108施工信息各保留原时点。
+
+## 109：固定角色只读分页候选发现（源码/组件已完成）
+
+- 问题/责任：P02 Runtime。108能受控恢复已知Handle，但scanIter全量累积不能作分页发现；本单元补真正单次SCAN传输、hosted命名空间与原日志当前候选校验，显式恢复复用108，自动调度另门。
+- 源/依赖：W80175ec/R7a80c406；SDK1.0.0.Final、实际Jedis7.0.0、JDK17/Maven3.9.16。主线独占N=D:/GitHub/closures/r37-p02-sdk-durability-1102，repository仍107安装后的5202文件，测试首尾重核；输出/temp/npm-cache均在sdk-paged-recovery-109。S/Core只读、无install或默认M2。
+- 允许：RuntimeRedisClient默认不支持的scanPage及不可变RuntimeRedisScanPage；UnifiedJedis一次SCAN映射、Scoped前缀往返、Cluster显式不支持单节点cursor；Pipeline拥有只读TerminalDeliveryRecoveryDiscovery。旧scanIter与旧存储/恢复许可不改，不新增持久schema/index。
+- 可失败：每次最多一次SCAN、32个原日志Lua读；页尾最多256键保留在不可构造的本bundle游标。空非零cursor继续；重复键页内去重，跨页可再见但不授执行；返回257键时在日志I/O前拒绝且不推进调用方游标，不能截断丢候选。COUNT仅提示，硬网络响应内存/异常超大页进展不作承诺。
+- 候选准出：原日志同次Lua读验证root/head/generation/entry形状，Java严格字符串Binding、canonical digest/实际key、sealed原事件/status/marker核对后才返回Handle。仅固定system/agent/owner的当前SEALED可候选；OPEN、ACK、外部角色、缺失、损坏分账，Redis故障或不支持不能变空成功。整个发现没有TaskStore写接口。scanComplete只指cursor结束且缓冲耗尽，不等于SDK全部恢复/排空；变化数据不冒单时点快照。
+- 回归：先公开能力缺失RED，再传输/namespace/cursor/损坏/容量等负控、真实自有Redis及原public SDK producer故障→发现→108恢复正控；相关契约后最终同源clean，沿108原49族加新增SPI/adapter/发现测试。扩测因SPI及实际传输源码变化，S/六栈未改不重建。fixture仅注传输结果/故障、计数、读真实日志，不给候选手填保护或伪造业务决定。
+- 原生/停止：新发现对象仅工厂bundle显式持有，无HTTP/Bean/定时默认启用，不迁移历史WORKING、不操作共享pending。新cursor绑定本bundle，跨角色/新bundle拒用，重启可从0重扫；不持久化cursor。单节点Redis为当前合同，Cluster新API明确UNSUPPORTED，不伪装全节点。109源码/组件后，自动调度、完整银行callback/取消、新候选/native继续独立，正式净变化0。
+
+Ruling：保持已批P02 A方向和原持久schema，用cursor分页与有限页尾缓冲解决发现；不加跨Task新索引或第二写者。按Redis官方SCAN语义处理COUNT提示/空页/重复/变化集合；Jedis签名按实际7.0.0核验，不升级依赖。
+
+
+109阶段记录：capability-red actual1、37.459秒，spec6/1F/0E/0skip，单页SPI缺失为有效RED；Maven在spec停，Pipeline能力断言尚未执行。target-one actual1、164.995秒，7族89/0F/2E/0skip；两E均测试夹具（自有旧Redis多字段HSET不支持、SDK事件metadata位于statusUpdate包装），不计生产失败或有效RED。按实际AOF原件修正为逐字段复制与正确包装路径，生产不改；各阶段源/私仓稳定，owned进程离场。重复相关门因这两处夹具修正。原件N/sdk-paged-recovery-109各stage，不覆盖。
+
+
+109工具中断：target-green在复制证据快照时触发Windows MAX_PATH，Python actual1、Maven未启动、JUnit执行0；保留runner-failure.json和未完成目录，不计测试RED。运行器改短哈希文件名并保存source-index.json原路径映射，最终阶段额外记录实际起止UTC。related-green为新目录，不覆旧证据；同时补当前head跨generation和三固定身份foreign分账的正/负控。
+
+
+109相关通过：related-green 7族93/0F/0E/0skip，actual0、160.936秒；647 Java/POM与5202私仓文件首尾SHA稳定，owned均退出。已进入规定54族最终同源clean，未预记通过。
+
+
 > 最新授权：用户要求继续主线剩余任务，107暂停作为历史停止点保留。本轮从W614107f/R37bd2101接108，外部P06/P07/P09/P10及其S/U施工树不写。完整P02与正式案未提前关闭。
 
 ## 108：固定角色的显式有界SDK恢复入口（源码/组件已完成）
@@ -458,3 +482,7 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 108最终收官：R7a80c406，最终49族clean673（零F/E/skip），actual0、250.942秒；显式固定角色32条恢复入口源码/组件PASS。643源与5202私仓SHA稳定，owned身份最终全部离场/复用。无install/候选/native，完整P02与正式案仍未闭。
 详《P02固定角色有界恢复子门报告-1102》及P02执行记录108；下一受控分页发现/调度，不重复107或E01–E03。
+
+
+109最终回执：R09d0a7a0；最终54族clean 731，0F/0E/0skip，actual0、320.830秒。647源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。109只读分页发现及显式恢复组件PASS；无install/候选/native，正式案净变化0。
+详《P02只读分页发现子门报告-1102》及P02执行记录109；下一单元受控启动/周期调度，不重做107/108或E01–E03；外部分包固定R107不动。
