@@ -2075,3 +2075,11 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 
 104结果：Ra8492836，最终40族clean530（spec16/app514）零F/E/skip、actual0、98.990s。实际public SDK→Executor→Orchestrator→严格producer/Store通链，两profile、waiting第二输入/SDK history、Working失败不入query、原queue取消ACK和Root绑定失败结算通过。Pipeline13/RootReceipt8；6源绑定、5202依赖SHA不变、83 owned身份核离场/复用。T0所采旧5 XML明确非本次执行；精选长路径复制修复复用原件不重跑。未install/候选/native，正式净变化0；下一callback实际执行CAS后绑定attempt源，不能先Working破坏等待态校验。
+
+
+### 39.105 callback实际CAS见证与交付代次
+
+负控：无CAS不通知，伪见证/复制请求/错执行身份拒绝；正控：通知前已EXECUTING但SDK Task仍waiting，随后真实SDK Working/终态，稳定新交付代次与原Root身份分开；重入不重写，旧source围栏保留。按目标→直接相关→稳定fresh→后续完整原生，不用fixture伪造CAS成功。
+
+
+105结果：R71777d0f，最终42族clean580（spec16/app564）零F/E/skip、actual0、66.354s。真实执行CAS私有见证后绑定SDK callback下一交付代次，受控mapper新对象handoff及handler前准出通过；伪见证/复制/旧源/缺Task拒绝。Pipeline20/Coordinator54，相关193绿；14源绑定、5202依赖SHA不变、102 owned身份核离场/复用。源码/组件不代完整银行callback或冷启原生。无install/候选/native，正式净变化0；下一Root条件写与history receipt协同及全局受控装配。

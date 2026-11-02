@@ -360,3 +360,27 @@ Ruling：内部callback不能把已经ACK的waiting terminal改成同Handle另�
 
 
 104结果：Ra8492836，最终40族clean530（spec16/app514）零F/E/skip、actual0、98.990s。实际public SDK→Executor→Orchestrator→严格producer/Store通链，两profile、waiting第二输入/SDK history、Working失败不入query、原queue取消ACK和Root绑定失败结算通过。Pipeline13/RootReceipt8；6源绑定、5202依赖SHA不变、83 owned身份核离场/复用。T0所采旧5 XML明确非本次执行；精选长路径复制修复复用原件不重跑。未install/候选/native，正式净变化0；下一callback实际执行CAS后绑定attempt源，不能先Working破坏等待态校验。
+
+
+## 下一独立单元：callback执行CAS见证与新SDK交付代次（P02，105）
+
+- 问题/责任：P02 Runtime恢复/SDK适配与Spec通知；Wd6607a8/Ra8492836/S1b036ec30，SDK1.0.0.Final/5202私仓不变。原validateAdmission要求父Task仍INPUT_REQUIRED，不能在它之前flush Working；已ACK的waiting Handle也不能重封另一终态。
+- 允许：Spec AdmissionListener增加服务器opaque continuation见证通知；Coordinator仅实际EXECUTING CAS赢者或持同executionId原请求重入后发送私有构造见证。新增Runtime ContinuationDeliveryAdmission与Callback绑定arm；显式Pipeline内部请求先缓冲Working，Root/SDK-only begin仅核原身份与已ACK等待原文，实际Coordinator通知后按原source/continuation/attempt/owner/executionId派生稳定新交付input，注册并flush完整前缀。原业务执行CAS不替换、不由fixturemock。
+- 可失败：无见证/伪Object/复制请求或错元数据不得交付；未赢CAS不发通知，通知时持久record必须EXECUTING且SDK父Task尚waiting；同原请求同execution重入不二次注册/flush。旧source仍新head围栏，缺/坏原等待证明不准注册。Callback新SDK代次不是新Root事实/银行重执授权。
+- 来源与回归：先真实Coordinator CAS见证负控及真实SDK已ACK waiting→callback目标，再相关Coordinator/Executor/输入/原恢复合同，稳定同源fresh；fixture可提供原remote结果、注错/计数/读原库，不能手写成功execution witness或mock生产业务决定。公开SDKhandler与104实际Executor子门同源保留。
+- 范围/停止：保持显式组件，无默认Bean/scanner/install或历史迁移。Root条件写与receipt协同若阻断，按原合同修，不能松原文判据；完整银行callback/取消竞态、全局装配与新候选原生仍后续，正式净变化0。当前无必要用户输入。
+
+Ruling：把callback SDK flush放在原执行CAS后、handler前；使用实际CAS发出的私有见证而非metadata自称executionId。根输入身份保留，新的SDK交付ID由原source加真实continuation执行身份确定，不按当前head或随机新Root输入猜。写入/绑定不确定仍禁止自动重新执行Core。
+
+105见证首目标T0/actual1/22.990s：测试给现有ResumeContinuation.decode(Map)传Object，已核实际签名并加Map类型断言转换，不计有效RED；新collector执行数0，保留原件。callback来源还需处理实际mapper产生的服务器continuation新请求对象，不能盲拷同listener或放松原请求身份校验；后续用受控handoff绑定具体对象，handler前要求交付已绑定。
+
+105见证有效RED1/1F/actual1/43.284s，真实Coordinator已赢执行CAS而监听收据仍0。现仅在真实EXECUTING CAS胜出后、或同executionId原请求重入时发送私有构造见证，拒绝副本请求与错metadata；不替换执行CAS。下一实际SDK callback延后flush与mapper受控对象handoff，不把见证组件绿当callback完整签收。
+
+105见证相关54绿/actual0/37.682s；实际SDK callback目标3/3E/actual1/57.324s为原显式拒绝尚未接线。实现延后绑定、私有CAS见证、原ACK等待原文核验与受控mapper请求handoff后，相关90/1F/0E/actual1/56.674s，三个新callback目标均通过。余1F为旧无CAS内部continue拒绝的主错误被未绑定queue的失败终态尝试覆盖：现无交付坐标时保留主错误，只向已打开Root原deferred接受FAILED，不在无源queue补造终态。此处hasBoundInput仅坐标，不代业务准出；handler前仍须真正bind与Working原读双门。
+
+105相关146/1F/0E/actual1/34.189s：未绑定source的stream错误先经TYPE_ERROR进入failAndDrain，在外层catch前已经被DELIVERY_INPUT_NOT_BOUND覆盖；沿真实栈将同一保护加到失败交付入口，原主错与Root失败仲裁保留。再补无CAS query/stream、旧callback遇新waiting/完成输入、原Task丢失不重建。原护栏不放松，后续扩大原A2AEnabled/DefaultOrchestrator两合同族，是实际handler前门与受控handoff源码变化。
+
+105扩覆盖193/0F/0E/0skip、actual0、61.843s。实际Coordinator CAS见证后才flush SDK Working，受控mapper新请求object可交付同outer SDK输入；同执行重入不再注册，伪见证/复制listener/旧callback遇新waiting或完成输入/原Task丢失均拒绝。query/stream无CAS主错保留，不造无源终态。新增handler前门/default no-op、受控handoff、原source与attempt分层已纳入本单元允许文件；组件不代完整银行callback/native。最终沿104原40族加实际A2AEnabled/Default两个相关合同族（42族），理由为这两处before-handler与实际mapper/Coordinator路径生产变化；不拼旧530与新目标。
+
+
+105结果：R71777d0f，最终42族clean580（spec16/app564）零F/E/skip、actual0、66.354s。真实执行CAS私有见证后绑定SDK callback下一交付代次，受控mapper新对象handoff及handler前准出通过；伪见证/复制/旧源/缺Task拒绝。Pipeline20/Coordinator54，相关193绿；14源绑定、5202依赖SHA不变、102 owned身份核离场/复用。源码/组件不代完整银行callback或冷启原生。无install/候选/native，正式净变化0；下一Root条件写与history receipt协同及全局受控装配。
