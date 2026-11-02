@@ -339,3 +339,24 @@ Ruling：SDK身份与Root事实生命周期分开，使用现有prepare后的通
 
 
 103结果：Ra296f360，最终39族clean514（spec16/app498）零F/E/skip、actual0、93.604s。SDK-only身份在实际prepare后签发，独立受控batch快照恢复原callback身份；缺request错误复用fallback已有效RED后修。Binding28/mapper6及原合同相关143绿，9源绑定、5202依赖SHA不变、91 owned身份核离场/复用。无install/候选/native，正式净变化0；下一实际A2AExecutor接线及失败结算，完整callback/取消/全局与Root条件写仍未闭。
+
+
+## 下一独立单元：实际A2AExecutor生产者接线与绑定失败结算（P02，104）
+
+- 问题/责任：P02 Runtime适配；W672410a/Ra296f360/S1b036ec30，私仓5202/SDK1.0.0.Final不变。此前Birth fixture只调用生产来源函数，没有实际Executor生产链证明。
+- 允许：显式TerminalDeliveryPipeline固定sys/agent/owner/profile并持有同套journal/raw/严格Store；A2AExecutor显式一次设置pipeline，实际外部准入后包装原SDK emitter队列，prepare后的listener绑定真实Registration/Birth资格，finally关闭listener；InputBinding补SDK-only Registration回调。RootInputInvocation对已打开边界而listener失败的实际FAILED结果结算，保持原异常及失败标记。实际cancel仅可走当前ActiveStream持有的原受控queue，不能用新cancel请求的裸queue。
+- 可失败：真实DefaultSDKHandler→A2AAgentExecutor→实际DefaultOrchestrator→SDK处理器/自有Redis完成首次Task、progress/artifact/terminal及两输入waiting续接；错误public来源/prepare/Working存储失败不能进入handler query。已打开Root遇监听绑定异常仍单次FAILED结算，已被外层接受取消则CANCELLED，追加失败保持未证，不重复业务。
+- 设计/范围：Pipeline默认未装配，不加Bean/scanner/配置启动；ROOT复用原typed工厂，SDK_ONLY不造Root。只在显式对象中完整配对store/handler/processor的测试；内部callback本单元明确拒绝DELIVERY_CALLBACK_SOURCE_REQUIRED，待原continuation attempt源专项，不借external能力或最新head。旧兼容路径不自动改为严格。callback终态已ACK后的新delivery attempt与Root身份须分层，下单元解决，不以103 OPEN坐标恢复冒该合同。
+- 回归：先实际SDK producer与Root失败负控→实际SDK/Executor/cancel/输入/Root直接相关→最终同源fresh；仅Runtime源，不重建S/原生。fixture提供SPI输出/注I/O失败及计数、读原库，不设生产HOLD/幂等决定；不把handler计数当银行Core body。
+- 原生/停止：组件只显式接线；完整callback/取消竞态、Root条件写/receipt、全局strict工厂/scanner及新候选原生后续。无默认启用/install/历史迁移，正式净变化0。无当前必需用户信息阻塞。
+
+Ruling：内部callback不能把已经ACK的waiting terminal改成同Handle另一个终态；104显式拒绝未建立attempt源的callback，下一单元以原continuation执行身份关联新SDK交付代次，不能造新Root事实或借最新输入。根已打开而SDK绑定失败需沿原Root结算，避免listener异常把生命周期悬空。
+
+104首目标T0/actual1/12.828s，测试误写QueueManager包，已核现有同版import为server.events并纠正；不计有效RED。该旧collector选中Root上轮5项XML，未在本次编译失败阶段执行，不计5通过；原件保留。驱动后续遇Compilation failure将suites标为空，避免旧XML冒当本次执行。
+
+104编译修正后真实RED14/5F/3E/0skip、actual1、44.795s：实际SDK生产者无严格来源，未wrapper仍到query、Working失败仍到query，两个已打开Root绑定失败无结算。cancel目标未到有效active前置，单列为未实现整链的失败，不冒其独立缺陷RED。现实际Executor在外部准入后启显式pipeline、SDK-only真实Registration/Birth绑定，finally清listener；cancel承接同active原queue，Root已打开绑定失败沿原结果结算。
+
+104实现后五族90/0F/0E/0skip、actual0、59.319s。实际send/stream首次Task、真实waiting第二输入/SDK同步history、失败prepare/Working不入query、active cancel从同原queue真实ACK。cancel该子目标覆盖首绿，未把之前未到active的失败算独立RED。补Root实际Executor复用typed身份/绑定失败单次FAILED、追加失败保留主错和未证receipt、profile与设置替换拒绝、真实waiting后内部continueTask明确拒绝且Task原文不变；五族51/0F/0E/0skip、actual0、27.812s。当前显式pipeline仍拒绝未建立attempt源的callback，未启默认或自动scanner。最终沿103的39族加Pipeline（40族），重验理由为实际Executor/ActiveStream source、Binding API和Root listener异常结算源码变化，不拼旧514。
+
+
+104结果：Ra8492836，最终40族clean530（spec16/app514）零F/E/skip、actual0、98.990s。实际public SDK→Executor→Orchestrator→严格producer/Store通链，两profile、waiting第二输入/SDK history、Working失败不入query、原queue取消ACK和Root绑定失败结算通过。Pipeline13/RootReceipt8；6源绑定、5202依赖SHA不变、83 owned身份核离场/复用。T0所采旧5 XML明确非本次执行；精选长路径复制修复复用原件不重跑。未install/候选/native，正式净变化0；下一callback实际执行CAS后绑定attempt源，不能先Working破坏等待态校验。

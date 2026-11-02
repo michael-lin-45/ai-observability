@@ -2067,3 +2067,11 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 
 103结果：Ra296f360，最终39族clean514（spec16/app498）零F/E/skip、actual0、93.604s。SDK-only身份在实际prepare后签发，独立受控batch快照恢复原callback身份；缺request错误复用fallback已有效RED后修。Binding28/mapper6及原合同相关143绿，9源绑定、5202依赖SHA不变、91 owned身份核离场/复用。无install/候选/native，正式净变化0；下一实际A2AExecutor接线及失败结算，完整callback/取消/全局与Root条件写仍未闭。
+
+
+### 39.104 实际A2AExecutor生产者与失败结算
+
+真实public SDK→实际Executor/Orchestrator→受控Queue/Store，首次Task与waiting续接、prepare及Working失败不进入query、metadata与未wrapper来源拒绝；Root listener失败单次FAILED、外层已取消优先、结算写失败保持未证。目标→直接相关→稳定同源fresh，无原生提升。callback完整attempt协议后续，本单元显式拒绝。
+
+
+104结果：Ra8492836，最终40族clean530（spec16/app514）零F/E/skip、actual0、98.990s。实际public SDK→Executor→Orchestrator→严格producer/Store通链，两profile、waiting第二输入/SDK history、Working失败不入query、原queue取消ACK和Root绑定失败结算通过。Pipeline13/RootReceipt8；6源绑定、5202依赖SHA不变、83 owned身份核离场/复用。T0所采旧5 XML明确非本次执行；精选长路径复制修复复用原件不重跑。未install/候选/native，正式净变化0；下一callback实际执行CAS后绑定attempt源，不能先Working破坏等待态校验。
