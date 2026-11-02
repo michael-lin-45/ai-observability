@@ -2112,3 +2112,10 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 
 107限定收官：R37bd2101/Se56c9daed，R最终49族clean659/191.207s、S最终8族clean66/118.662s均actual0且零F/E/skip；严格工厂与透明扩展组件PASS。私仓受控install15文件变化、5202文件数量不变，S使用新闭包SHA稳定；14源与180 owned身份绑定。未新候选/native或自动恢复，完整P02未闭。按用户要求本单元后暂停，不接108；外部原20%已交付待组合签收，新半量P06/P07+P09/P10完整分工见1102移交提示词。正式净变化0。
+
+
+#### 39.107.2 E01–E03新集成来源签收
+
+1102 E01–E03已审查并按序接收五提交至主线b031fb7，最终新组合Python六族55、Java三类默认fresh66均actual0且零F/E/skip；1244输入与8270依赖SHA守恒。历史源绑定缺失及首轮55/1F（Java NOT_RUN、未独立归因）保留，最终完整重跑不拼签。原M38 P01只复用N01–N05，正式85/2/6/1、AGT020不变；本单元完成即停止，未创建工作树/Agent。
+
+沿原E01/E02/E03用例，不新增正式案。当前组合源b031fb7：Python按原五族+restart的15/11/13/9/4/3，共55；Java配置20/公开传播8/绑定38，共66。源前后1244清单包括实际资源/POM/Python及两运行器；实际module exec/classpath/编译路径与自有内存H2分别核，不以Git HEAD或HTTP200单证跨层。历史源SHA没找到，首轮FAIL原件及诊断保留；最终六族完整重跑+Java三类同源fresh为新签收证据。旧M38不接本新测试作为其运行证据，未验证门仍NOT_RUN。
