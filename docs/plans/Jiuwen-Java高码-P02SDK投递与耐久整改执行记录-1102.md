@@ -1,5 +1,21 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
+
+
+## 113：真实银行HTTP callback与在途SDK取消交错（限定源码/组件完成）
+
+- 问题/责任：P02 Runtime/银行适配网络交界；固定Leaf真实原body返回、原签名COMPLETED响应尚未送达Root窗口，callback先/后cancel各跑query拒绝对照与stream接受取消。不是资金撤回方案，已入Leaf的确认body不因Root取消而伪报0。
+- 源/依赖：W451239cbcb9c99995ab08aa6188dba87bbfd1fe1；R728ec5f87dd11668b1ecdb93ab5fa12f0c9355aa、Se56c9daed9160c9903d71fbaaa962afb823af15b和Core ac367478只读，实际HEAD/status重核。复用112主线N/repository及其5202文件SHA；本单元N/sdk-bank-callback-cancel-113独占输出/temp，无默认M2/外部R107变更。若真生产缺口，先保留失败，再按原P02方向最小修复及受影响fresh。
+- 允许：W test/observability网络驱动及固定目标relay/对应测试、bankjoint测试装配显式strictDelivery默认false、方案/用例/报告/证据。R/S只读起步；不造业务成功/签名Task，不改原Core/确认Rail/money许可。Root与Leaf均真实HTTP SDK/严格Store，profile与实际Root boundary一致，factory生产创建；固定身份/自动恢复不开。
+- 可失败：首轮真实Root/Leaf待确认、money PREPARED/body0；当前Root确认在原Leaf完成后被relay真实原响应阻塞，读取真实签名Task，经公开callback端点送同一原件，不能伪造SDK生命周期或CAS见证。query cancel必须准确NOT_CANCELABLE，最后COMPLETED；stream cancel必须原受信queue ACK/CANCELED，迟到callback与原HTTP完成不得覆写，最终body1/许可CONSUMED且不新增资金binding。旧waiting事实保留，当前输入只结算一次，回调重复不重复body或SDK代次。
+- 回归：先relay纯传输负控/正控与实际参数来源；编译当前bankjoint测试source进独立overlay、绑定class SHA→四个真实网络案例→最终同源必要相关回归。若无生产改动，112银行107/S66和R111 796核适用性后复用，不机械重跑。变更的Python公共Node/relay须回归原相关合同，四个目标网络案在最终源统一跑，不拼中间绿。
+- 原生/停止：本单元为受控模型脚本的两JVM真实HTTP银行组件，不是现役/native/完整候选。记录source/dependency首尾SHA、actual command/exit/UTC/墙钟、raw request/response、journal/Task/money/SQLite和PID+birth退出；强停owned child只称离场，不称graceful drain。不触历史pending、旧M38、远端；正式净变化0，FAIL/NOT_RUN/SKIP保留。
+- 本单元停止：上述网络窗口与文档/本地限定提交后停止；独立callback从非active持久等待触发Root恢复CAS、新候选/native仍OPEN，不能由本active输入内回调宣称已全覆盖。外部完整P06/P07/P09/P10分包不变。
+
+Ruling：实际Executor只为stream登记active cancellation；query的拒绝是合同对照。先固定已知Leaf body后的真实网络交错，不把Root取消解释为任意外部资金撤销。先验证actual signed callback在active batch内的行为；非active callback独立触发恢复另列未闭，而非用测试构造私有见证替代。
+
+
 > 112限定收官：R728ec5f8/Se56c9dae未改源；主线私仓已新装R111与当前Ext，银行10族clean107、S8族clean66，均actual0、零F/E/skip；3365源/5202依赖首尾稳定，owned离场。新增SDK银行query/stream确认body1、业务取消body0及完成后SDK cancel拒绝；完整远端callback/在途SDK取消、新候选/native仍OPEN，正式净变化0。
 
 
@@ -583,3 +599,32 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 
 112最终回执：银行10族clean107/0F/0E/0skip，Maven/runner实际0、293.982秒；S8族clean66/0F/0E/0skip，实际0、193.936秒。四个SDK银行场景全部在最终clean重新执行，实际Runtime/Ext codeSource和408+182个class逐项绑定新私仓jar，关键SDK/Core/BankTools/Jedis各唯一加载来源。正式案净变化0，无生产源修改；历史S安装Maven exit未知和部分XML缺失保留，不能追认。原件N/sdk-bank-ingress-112，精选evidence/r37-p02-bank-sdk-ingress-1102。文档检查回执后本单元停止，下一真实远端callback/在途SDK取消交错；P01只复用旧M38，外部R107不动。
+
+113 target-first：actual1/60.366秒，5820源及5202依赖首尾稳定、owned均离场。原Leaf body进入/返回各1与Root stream CANCELED/journal ACK代次2已核；实际callback为push-notification未启用而拒绝，未触callback业务门。测试装配增加strictDelivery时显式push开启，并记录真实CapabilityGate值；无生产改动。独立检查发现新driver误把frozen_event_payloads字典按0索引，改用原retained_event_payloads核首事实原字节，不删除断言。下一相同目标新运行。
+
+113 target-callback-enabled：actual1/47.101秒，5820源/5202依赖稳定、owned离场；真实callback签名正/负控与公开端点200 accepted、stream取消真实ACK均通过，最后只因新driver误用TURN_CANCELLED而失败。原SQLite原文为SESSION_CANCELLED/CANCELLED，与生产SessionEventOutcome相符，修夹具词汇，不改生产/旧事实。最终组合新增1个strict默认false真实HTTP对照，理由为本次公共Node/BankJoint测试装配修改；另四个交错统一新源跑，不拼中间绿。
+
+113 network-final首次组合actual1/102.382秒：默认HTTP对照通过；query callback-before-cancel产生真实生产FAIL，CancelTask返回-32603 SDK_SOURCE_REQUIRED，未保持原-32002 TaskNotCancelable；另三场NOT_RUN，不计已完成。5820源/5202依赖稳定、owned离场。先查实际SDK onCancelTask错误包装，不放松断言。自审另发现新relay测试写入曾覆盖现有GateTest四个测试（开工该文件clean，非他人未提交修改）；现从HEAD恢复全部旧断言并追加两项新覆盖，先前18绿仅当时范围，不冒最终完整relay回归。
+
+113生产失败定位/准许范围细化：实际SDK1.0.0.Final javap显示onCancelTask捕获TaskNotCancelableError后调用新未受信emitter.fail，随后取消原runningAgents future；严格TaskStore拒绝无来源写，外层变成-32603。Context7官方文档说明unsupported应TaskNotCancelable（文档indexed版本较新，实际1.0字节码为本轮依据）。允许R TerminalDeliveryRequestHandler/Pipeline/A2AAgentExecutor及其Pipeline目标测试最小修复：在进入SDK取消消费路径前，以实际Executor的active对象与原verdict锁拒绝query/已决/非本实例；可取消stream同锁保持原SDK/原绑定queue流程，不给Task新增写者、不按字符串错误改码。SDK执行注册与bundle固定同一Executor，终于删除active也用该锁，避免前置检查到SDK调用之间换代；其余源不扩。先真实SDK组件RED→green→原58族最终同源clean，再主线N受控install绑定新jar，银行五场重新统一验证；S源未变66核适用性复用。若新增其它风险单独记录，不擅自改SDK依赖。
+
+113 Runtime有效RED：Pipeline28/2F/0E/0skip，actual1/77.232秒，严格原Store和透明包装都由真实SDK返回InternalError SDK_SOURCE_REQUIRED；其它26通过，654源/5202依赖稳定、owned离场。现最小在opt-in public RequestHandler取消入口绑定原Executor活动锁，先读missing保TaskNotFound，再由真实active/原verdict拒不支持；成功stream仍调用原SDK cancel/原queue。Pipeline只绑定同一Executor，重复自身幂等、异主拒绝；finally移除active也进同锁。无Task新写者/业务许可。新增1条同bundle异主拒绝覆盖，首绿合法。进入Pipeline/取消/控制器/装配相关合同。
+
+113 Runtime相关green：actual0/91.975秒，实际3族52/0F/0E/0skip（Pipeline29、Controller/Factory其余）；命令误写不存在的A2AAgentExecutorCancelFailureTest，该名NOT_RUN，不称四族通过。654源/5202依赖稳定、owned离场。补并发两个公开SDK cancel一胜一拒且原Task保持CANCELED回归，生产同字节。最终沿111原58族加实际A2AActiveTaskCancellationTest/A2aJsonRpcControllerCancelTest共60族同源clean；理由为取消入口、活动锁移除和固定执行Owner生产变化；原A2AAgentExecutorCancelTest已在58内，不拼52绿。R新App将受控install，S含SDK/hosted透明装配，因实际R依赖变化仍补原8族新clean，不以旧66冒新依赖。
+
+113 Runtime最终60族clean816/0F/0E/0skip，actual0/217.180秒，654源/5202依赖稳定、owned离场；原58族796+Pipeline新增4和两取消族16，非正式案数量。R限定4文件提交8151fddbba872af3c26c1685b670015fe05c88d4，源raw/LF/git blob及新class绑定。接下来的主线私仓install仅打包/安装刚fresh编译的同源classes，不再次clean或重复测试；逐class与jar核同，本次不是候选发布。之后S8族新依赖fresh及五个HTTP场景统一新源重验，不能拼旧失败network-final。
+
+113 R安装：actual0/107.504秒，3365源首尾稳定，主线私仓15项受控变化；0测试是skipTests构建，不计绿。未传clean，但Maven实际因reactor依赖输出更新重新编译（日志保留，不能称完全未编译）；最终fresh记录class与install后class相同，App268/Spec78/Common62共408个class逐项匹配新jar。进入新依赖下S8族及五场网络最终重验，R8151fddb源未变。
+
+113 新R依赖S8族最终66/0F/0E/0skip，actual0/185.534秒、3365源/5202依赖稳定，owned离场。network-fixed-final actual1/169.589秒：默认对照通过，第二场尚在建立首等待前置，SDK首次HTTP返回真实WORKING快照而非最终waiting；无错误描述符、无生产异常，四个交错并未验证完成。新driver改为允许初始submitted/working进展快照，仍必须在10秒内原Task真实INPUT_REQUIRED、journal原ACK、Leaf原waiting及PREPARED后才推进目标；最终终态/回调/取消断言不变，不把HTTP WORKING当目标通过。此为异步前置读取修正，R/S生产同字节，不重跑816/66；四场与默认对照重新统一运行。
+
+113 network-verified-final actual1/104.112秒：默认对照通过，query callback-first已真实证明取消-32002、原COMPLETED和journal ACK/事实守恒；失败为新driver强求完成后旧callback仍200，实际按生产已清理locator返回404。原合同只要求不重执/不覆写，不要求永远接受。修独立oracle：读取原落盘locator，缺失/已终态准确404；仅仍保留同context、同leaf、COMPLETED member且无hold的原waiting locator才准确200，其它形状FAIL；callback前后locator/SDK Task/Core/money/facts/body均须不变。不是接受任意200或404，不改生产结果；最终五场新源同跑，原已过片段不拼签。
+
+113 network-complete-final actual1/108.540秒：默认与query callback-first完整通过（含修复后的-32002与旧callback原绑定消失后404）；第三场Leaf就绪文件刚创建尚未写完被reader读到空串，JSONDecodeError，未进入该场HTTP/SDK目标，其余NOT_RUN。不是生产故障/模型问题。修测试producer ready先CREATE_NEW临时文件完整序列化，再原子move发布，保留已有目标拒绝与PID/实际能力核验；不在reader吞JSON错误。CLI独立案例失败且owned资源已退出时继续其余案例留结果，清理失败仍停止；最终统一五场新源跑，不拼旧两场绿。R8151和S源/依赖未变，不重复816/66；Python21也仅其四源未变，原件与SHA复用。
+
+113 network-final-atomic actual1/177.323秒，五场已全部执行：默认与两个query/stream-callback-first共四场PASS，stream-cancel-first最后Core/body/fact合并守恒断言FAIL；5820源/5202依赖稳定、owned离场。独立原件确认原body仍1、Root仅WAITING/SESSION_CANCELLED两事实、旧callback404未进入业务；尚未归因为生产写入或原执行收尾，不删Core断言。新增纯只读/计数测试探针读取实际A2AExecutor的activeCancellations，绑定PID+task并等原SDK streaming slot退出（不宣称任意Core子线程已停）；拆存前后Core/body/facts原件和各独立断言。先单场诊断，必要时继续按实际差异归因，尚不签五场完整通过。
+
+113 stream-cancel-quiescence定向actual0/41.859秒，5820源/5202依赖稳定、owned离场。实际SDK slot退出前提补齐后，取消先行场的Core/body/facts独立守恒、原Task及journal、money和准确404完整通过；不把slot空等同于任意Core子线程全部退出。新五场统一复验增加实际slot采样原件和首次body0显式计数，生产字节不变。原四场+新定向绿不拼验收；以新network-closure-final一次完整五场为准。
+
+
+113最终回执：network-closure-final一次五场全PASS，CLI actual0/186.364秒，5820源/5202依赖首尾稳定、owned离场。R60族816 actual0/217.180秒，S8族66 actual0/185.534秒，Python6+15=21且四源SHA齐全。原失败/未运行不追认；原SDK执行slot退出后Core/body/facts守恒，仍不称所有子线程物理排空。私仓R15项受控变化、408类同字节，S182类与原jar同；R源8151fddb，仅4文件，无远端。历史18包含误覆盖relay旧测试，仅当时范围，最终21恢复全部原断言。详113新报告与evidence/r37-p02-callback-cancel-1102；本单元提交后停止。唯一下一步：核实初始SendMessage在returnImmediately=false时出现WORKING首快照的实际协议合同，再按结论推进非active callback恢复/新候选原生；不重开已闭post-body交错。

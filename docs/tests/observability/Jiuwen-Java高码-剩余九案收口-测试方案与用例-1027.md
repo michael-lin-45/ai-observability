@@ -2224,3 +2224,24 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 | 远端callback与在途SDK cancel完整交错 | 需真实执行CAS/网络回执/body与副作用窗口对应；本112未覆盖 | NOT_RUN / OPEN |
 
 问题处理：旧Ext jar缺identity是依赖闭包缺口，受控安装当前源解决；stream异步读与lease前缀误计为测试缺陷，先ACK及精确journal读取修正；S初次安装collector长路径后置失败为历史证据缺口，Maven actual exit未知/部分XML未留，最终新clean补证不追认旧运行。详112报告原件与各失败阶段。R111 796复用仅限未改Runtime组件，不扩成银行或native结论。
+
+
+## 39.113 113真实银行HTTP callback与在途SDK取消（1102，限定源码/组件完成）
+
+以P02执行记录113七要素为准。Leaf原body返回、原签名响应被relay延后，callback先/后cancel两顺序，query取消准确拒绝并完成，stream原queue取消并ACK，迟到完成/重复callback不得覆写CANCELED或再执body。原body1和CONSUMED不伪称资金取消0。测试夹具只转发/阻塞/计数/读取原件；非active callback自主恢复CAS、候选/native仍OPEN，正式净变化0。
+
+
+113实际准出：113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
+
+| 目标/合同 | 结果 | 证据边界 |
+| --- | --- | --- |
+| 不支持取消先于SDK失败写路径拒绝 | PASS；R8151fddb | 直接/透明原SDK请求，原query未被future取消；60族816同源clean |
+| 同bundle原执行owner、两个公开cancel一胜一拒 | PASS | 原锁贯穿SDK调用，原受信queue/原verdict不换 |
+| 默认关闭真实HTTP对照 | PASS | 原WriteThrottling链、无strict journal、原body1 |
+| query callback先或cancel先 | 两场PASS | -32002、最终COMPLETED、TURN_COMPLETED、body1；原初始body0 |
+| stream callback先或cancel先 | 两场PASS | CANCELED/journal ACK、SESSION_CANCELLED、body1；不能解释为资金撤回 |
+| 迟到原签名回调 | PASS | 按原落盘locator准确200或404；实际SDK slot退出后Task/Core/money/body/facts守恒 |
+| 非active持久waiting的callback恢复CAS、自动push sender | NOT_RUN / OPEN | 不能由active输入内真实重放冒充 |
+| 初始HTTP阻塞响应语义、新候选/native/正式案 | NOT_RUN / OPEN | 旧P01仅旧M38；首WORKING快照合同另核，不扩大113准出 |
+
+问题处理及跟踪：已修1项Runtime取消拒绝错误；测试装配callback开关、取消事件名、初始异步waiting前置、settled locator精确状态、ready文件原子发布、实际SDK执行slot退出已补。早期relay旧四测试误覆盖已恢复并扩为六，最终完整Python21；历史失败及原件保留，非拼旧绿。源码/加载/依赖/命令/actual exit/时间/进程与所有边界见113报告和proof。唯一下一步：核实初始SendMessage在returnImmediately=false时出现WORKING首快照的实际协议合同，再按结论推进非active callback恢复/新候选原生；不重开已闭post-body交错。

@@ -75,4 +75,40 @@ class GateTest(unittest.TestCase):
   for p in [True,0,-1,65536,'80']:
    with self.subTest(port=p),self.assertRaises(ContractFailure):LeafNetworkGate(p,Path('unused'))
 
+
+
+class LeafNetworkGateTest(unittest.TestCase):
+ def exercise(self,phase):
+  body=b'owned-transport-response-113';arrived=threading.Event();requests=[]
+  class Handler(BaseHTTPRequestHandler):
+   def log_message(self,*args):pass
+   def do_POST(self):
+    requests.append(self.rfile.read(int(self.headers['Content-Length'])));arrived.set()
+    self.send_response(201);self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+  backend=ThreadingHTTPServer(('127.0.0.1',0),Handler);thread=threading.Thread(target=backend.serve_forever);thread.start()
+  with tempfile.TemporaryDirectory() as folder:
+   gate=LeafNetworkGate(backend.server_port,Path(folder)/'gate.json',pause_at=phase)
+   def client():
+    c=http.client.HTTPConnection('127.0.0.1',gate.port,timeout=10)
+    try:c.request('POST','/relay',b'owned-request');r=c.getresponse();return r.status,r.read()
+    finally:c.close()
+   try:
+    gate.arm()
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+     future=pool.submit(client)
+     try:
+      self.assertTrue(gate.arrived.wait(5));self.assertFalse(future.done())
+      self.assertEqual(arrived.is_set(),phase=='after-response')
+      if phase=='after-response':
+       self.assertEqual((Path(folder)/'gate-backend-response.bin').read_bytes(),body)
+       self.assertEqual(gate.snapshot()['events'][0]['responseSha256'],hashlib.sha256(body).hexdigest())
+     finally:gate.release()
+     self.assertEqual(future.result(timeout=10),(201,body));self.assertEqual(requests,[b'owned-request'])
+   finally:
+    gate.close();backend.shutdown();backend.server_close();thread.join(5)
+    self.assertFalse(thread.is_alive());self.assertEqual(gate.snapshot()['remainingHandlers'],0)
+ def test_after_response_preserves_actual_bytes_and_waits_for_release(self):self.exercise('after-response')
+ def test_invalid_phase_is_rejected_before_binding_a_listener(self):
+  with self.assertRaisesRegex(AssertionError,'LEAF_GATE_PHASE'):LeafNetworkGate(1234,Path('unused'),pause_at='wrong')
+
 if __name__=='__main__':unittest.main()

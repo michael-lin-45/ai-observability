@@ -10,8 +10,10 @@ import time
 from jiuwen_restricted_recovery import require
 
 class LeafNetworkGate:
- def __init__(self,truth_port,evidence):
+ def __init__(self,truth_port,evidence,pause_at="before-forward"):
   require(type(truth_port) is int and 0<truth_port<65536,'LEAF_GATE_PORT')
+  require(pause_at in ('before-forward','after-response'),'LEAF_GATE_PHASE')
+  self.pause_at=pause_at
   self.evidence=evidence;self.lock=threading.Lock();self.events=[];self.errors=[];self.handlers=set()
   self.drop_after_response=False;self.armed=False;self.claimed=False;self.released=False;self.closed=False;self.closing=False
   self.arrived=threading.Event();self.go=threading.Event();owner=self
@@ -38,7 +40,7 @@ class LeafNetworkGate:
       blocked=owner.armed and not owner.claimed and self.command=='POST'
       if blocked:owner.claimed=True;event['blocked']=True
       owner.events.append(event)
-     if blocked:
+     if blocked and owner.pause_at=='before-forward':
       owner.arrived.set()
       released=owner.go.wait(25)
       with owner.lock:
@@ -51,6 +53,15 @@ class LeafNetworkGate:
      with owner.lock:event['forwarded']=True
      connection.request(self.command,self.path,body,headers);response=connection.getresponse();raw=response.read()
      with owner.lock:event.update(status=response.status,responseSha256=hashlib.sha256(raw).hexdigest())
+     if blocked and owner.pause_at=='after-response':
+      owner.evidence.with_name(owner.evidence.stem+'-blocked-request.bin').write_bytes(body)
+      owner.evidence.with_name(owner.evidence.stem+'-backend-response.bin').write_bytes(raw)
+      owner.arrived.set()
+      released=owner.go.wait(25)
+      with owner.lock:
+       if not released or owner.closing:
+        self.send_error(503,'owned response gate aborted');return
+       require(owner.released,'LEAF_GATE_NOT_RELEASED');event['released']=True
      if blocked and owner.drop_after_response:
       owner.evidence.with_name(owner.evidence.stem+'-blocked-request.bin').write_bytes(body)
       owner.evidence.with_name(owner.evidence.stem+'-backend-response.bin').write_bytes(raw)
