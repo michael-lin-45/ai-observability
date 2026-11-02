@@ -1,11 +1,30 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 116限定收官：Runtime72c34f9d补派生请求的受控listener/SDK快照传递。最终62族clean870零F/E/skip（Maven0；原observer wrapper1保留，后续身份离场复核通过）；新私仓S66/银行4、非active四场及原五HTTP均actual0。409/182类同fresh/私仓，源/5202依赖守恒，受控install15项。正式净变化0，未新候选/native。 唯一下一步：核验既有自动push sender的失败重投、重启及持久合同；新候选/native继续排后，不重开116非active恢复或115阻塞门。
+
 > 115限定收官：R4dbdeee6修复严格SDK false/default的阻塞首响应；相关61族clean866、Solution8族66、银行SDK4案及最终五HTTP场景均actual0，零F/E/skip。409生产class同fresh/安装包，Ext182同字节；各验收源/私仓SHA稳定，受控install变更15项。正式净变化0，未新候选/native。
 
 > 114阻塞合同审计收官：R9dc29a09仅测试变化，最终Pipeline clean50/0F/0E/0skip，actual0、102.770秒。实际SDK1.0的false/default超过固定5秒后返回WORKING，原query仍阻塞；首响应协议门FAIL-OPEN，生产修复0、正式净变化0。654源/5202私仓首尾稳定，无install/新候选/native。
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+## 116：非active持久等待的真实callback恢复（限定收官）
+
+> 开工初稿保留；原直接Leaf确认/两案/无生产变更复用门已经后续输入裁决和有效失败整改取代，最终以116专项报告和末次回执为准。
+
+- 问题/责任：P02 Runtime/银行适配回调交界。115的active窗口与blocking门已闭，本单元从原Root执行已结束的真实INPUT_REQUIRED/ACK开始，验证原签名Leaf终态通过公开callback触发原Root continuation/CAS，不以测试造恢复许可。
+- 源/依赖：W d2b2bcc47279801c473a0d533cad10777cecc6b7、R4dbdeee62620d5166ff67df1669b0a67fbcefb74、S e56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696；开工均clean，实际branch/status见N116/start-heads.json。主线私仓N/repository保持115的5202依赖与409/182类来源，逐次首尾SHA；外部固定R107缓存不动。
+- 允许/资源：W新的独立可复跑网络driver、bankjoint测试Main只读SDK future/协调器active探针、必要传输故障/计数测试及本单元设计/用例/报告/交接。先不改R/S/Core生产；真缺陷保留最小失败，再按原P02方向最小修复与受影响fresh。N/sdk-inactive-callback-116独占输出/temp，自有Redis/SQLite/JVM/端口；不写默认M2、不操作现役/历史pending/旧manifest/远端、不建worktree/Agent。
+- 目标判据：初始Root/Leaf真实SDK等待且原journal ACK、原money PREPARED/body0；实际SDK runningAgents的原future无运行、协调器hasActiveBatch=false和原执行slot无active，不能只凭HTTP返回或睡眠认定非active。原Leaf通过公开SDK确认原待办并生成真实签名COMPLETED；不在Root发第二个外部输入。由公开callback端点接受原件，原Root只经持久shadow重读/CAS和真实continuation完成，最终原Task准确终态/新SDK代次ACK、原Leaf body1且许可原binding CONSUMED。原waiting事实按既有冻结/receipt守恒，不按计数臆造新turn或重复原fact。
+- 负控/恢复：真实签名验证正控及改MAC/异Task/异binding拒绝；重复notification和新notification同原件不重复Core continuation/SDK代次/body/资金/事实。正常等待与Root只重启后定位各一案；读取错误/缺源保留FAIL/BLOCKED/NOT_RUN，不把HTTP200当恢复成功。若直接Leaf确认不满足原业务合同，记录实际来源，不手工改money/shadow造合法终态。
+- 回归：目标先行（首绿合法）→当前新driver/只读探针的必要合同→最终同源完整两案；若纯测试不改生产，核115适用性复用61族866/S66/银行4及五HTTP，不机械重编或重建候选。若生产修复，则按真实改动扩相关fresh与新闭包验证，不拼旧Full/新目标绿。
+- 原生/停止：本单元仍固定模型脚本的实际SDK/Core/银行组件网络证据，不是现役模型/新完整候选/native。全部命令/actual exit/UTC/墙钟、源与依赖首尾SHA、实际class及PID+birth离场保留；正式85/2/6/1、AGT020 WAITING_SOURCE及其余FAIL/NOT_RUN/SKIP不变。独立单元报告和本地限定提交后停止，自动push sender/新候选/native排后。
+
+Ruling：先走现有recoverCallback→最新shadow精确CAS→真实A2ATaskContinuation链路；测试只读实际运行状态、按公开SDK产生Leaf结果、经公开HTTP回放。原Root不发新输入，不调用私有恢复入口、不自造ContinuationDeliveryAdmission。新增探针只读真实future/active状态，不替业务判定或触发恢复。
+
+
+116输入裁决修订：三次诊断actual1（56.309/79.180/96.927秒）均保留；第一轮计数器缺真实identities文件，补齐后body已1。后二轮是裸Leaf确认与改内容后重用初始委派，合法缺签名；requestDigest绑定role/parts/message metadata及原Task，不能拿旧签名证明新确认，不降低验签。原“Leaf直接确认且Root从初次等待后不再输入”的选路作废。改为Root公开确认携带现有runtime.a2a.callbackUrl，生产客户端生成新签名委派并原生选择SDK true/push配置；真实Leaf进展回执令Root第二代等待/ACK且实际执行退出后，才读取实际Leaf签名COMPLETED并投递公开callback。在选定非active窗口后不再发Root输入；冷案在该窗口只重启Root。callback应推进Root第三代ACK，不承认测试伪造消息/签名/见证。最终warm/cold各覆盖query/stream共四案，新增双入口因真实continuation复用原stream属性；115已闭生产合同不重跑。自动sender仍未启，本包只手动投递真实原件。
 
 ## 115：严格SDK阻塞返回适配（限定源码/组件收官）
 
@@ -693,3 +712,35 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 
 115限定收官：R4dbdeee6修复严格SDK false/default的阻塞首响应；相关61族clean866、Solution8族66、银行SDK4案及最终五HTTP场景均actual0，零F/E/skip。409生产class同fresh/安装包，Ext182同字节；各验收源/私仓SHA稳定，受控install变更15项。正式净变化0，未新候选/native。 唯一下一步：从非active的持久等待接收真实callback并触发Root恢复CAS；自动push sender、新候选/native继续排后，不重开已闭阻塞响应或post-body交错。 新依赖S66 actual0/180.892s、银行4 actual0/88.241s、统一五HTTP actual0/214.792s；3367/5822源及5202依赖稳定，409类及Ext182同字节，owned离场。补证首次长路径读取错误保留，不重跑测试。全部原件/退出/源映射见115报告与combined-proof。
+
+
+116 inactive-first：actual1/56.309s，0完整案例；5823源/5202依赖稳定、owned离场。真实非active探针成立；Leaf真实确认后许可CONSUMED，但body观察器读不到driver遗漏的identities.json，抛BODY_ORACLE_READ，SDK COMPLETED中携带真实工具错误文本，原body无进入/返回记录，不能作为成功Task或回调原件。仅补写实际Root/Leaf id供既有只读观察器使用，原失败及许可/Task原件保留，下一轮使用全新自有数据，不重试已消费旧许可。未改生产。
+
+
+116 inactive-identities：裸Leaf SDK确认的原body进入/返回各1、原许可CONSUMED，但未携原Root委派metadata，返回Task无业务签名status.message；验签fixture读取缺字段NPE退出1，未进入真实验签/公开回调，不记生产签名失败。原件保留。下一轮使用既有只传输gate捕获最初真实Root→Leaf请求，保留其原业务委派metadata不变，仅按实际Leaf用户确认更换SDK输入文本/id/task。签名仍由真实Leaf生产代码生成/验证，禁止测试补签或构造执行witness。
+
+116 root-config诊断actual1、67.626秒：生产URL策略正确拒绝默认未信任的loopback，原body0，非恢复缺陷。后续测试Main仅显式owned.callback-loopback系统属性将本机测试主机加入现有白名单；默认仍空。自动sender已是既有装配，现改为自有HTTP捕获端返回真实503故障并保留原通知字节，待Root非active后公开重投实际sender原件；不伪ACK、不升级为sender可靠重试门。旧“自动sender未启”描述只指未签自动可靠投递合同。
+
+116 captured诊断actual1、67.755秒：Root实际第二代等待/ACK且四类active均false，原Leaf body1、Task COMPLETED，actual sender信封已存在；driver只按result.id查找，漏SDK JsonUtil真实result.task包裹，超时未投Root callback。修读取兼容且不改原通知字节，原件保留。
+
+116 envelope有效失败：actual1、104.413秒，签名正控及三负控均true，Root公开callback200 accepted；实际A2ATaskContinuation已调Executor，但派生buildBatchResumeRequest丢失服务器InputAdmissionListener（SDK快照也未传），真实EXECUTING CAS未能通知原queue绑定，原Core进入后外层artifact报DELIVERY_INPUT_NOT_BOUND，Task仍等待且shadow已移除。归Runtime生产传递缺陷，不删断言；最小修复仅受控forContinuation转发listener与SDK快照，不发明见证、不取消CAS/前置gate。扩回归理由：Orchestrator派生请求生产变更，需目标公开query/stream实际CAS监听正反控，既有61族加相关orchestrator族最终fresh、新安装闭包S/银行及四个非active网络门；外部缓存/候选不动。
+
+116 handoff-red：公开Orchestrator query/stream×允许/不允许handoff四条有效RED4/4F/0E/0skip，actual1、81.163秒，657源/5202依赖稳定，owned退出。最小生产改动A2AEnabledServeOrchestrator.buildBatchResumeRequest只转发listener.forContinuation（默认null不冒继承）与原SDK快照独立Map；已有Core执行CAS/队列围栏/Root事实回执不改。目标回归五族运行中。
+
+116安全直回归补强：因生产改为转发服务器listener，四网络案在正控前各投改MAC/异Task/异delegation通知到公开callback，要求404且原Task/shadow/journal/Core/事实/body/money完全守恒，再放真实原件。此门对应原“非可信输入不得签发恢复许可”的实际风险，不是无理由扩全栈。
+
+116 handoff-green首次105/2F/0E/0skip，actual1、185.567秒：生产已传递listener，但新组件夹具未提供durable boundary carrier，原协议按legacy分支跳过执行CAS，2个可转移案在处理前admitted=0。保留该失败；夹具补显式合成carrier选择既有durable分支，仍由真实协调器CAS签发witness，不伪Root回执、不改生产、不删CAS断言。完整银行网络另验实际Root工厂/冻结事实。
+
+116 handoff-durable 4/0F/0E/0skip，actual0、83.686秒，657源/5202依赖首尾稳定，owned离场。随后既定最终Runtime62族clean验证；生产源码同本次四条，旧101相关项已在前轮通过但不拼签，最终以完整62族新运行计数为准。
+
+116新源直接回归范围补记：除四个非active窗口，原五HTTP post-body/cancel场景也用新私仓闭包重跑，因为派生请求转发同时经过普通active远端结果再入；S透明/hosted8族及银行SDK4案需核新依赖。21个未改Python helper单测按原字节适用性复用，不宣称本轮重新执行。四网络正控与同notification重投使用captured原始字节完全相同，负控只变对应字段/通知ID。
+
+116 runtime-fresh-final：62族clean870/0F/0E/0skip，Maven实际exit0、306.591秒；657源/5202依赖稳定。observer wrapper实际exit1、原ownedExited=false，清单PID27044实际命令引用其他observation工作树，原历史非零不覆盖；未终止/接管它，保留只读线程诊断。15:12:06Z后续独立身份复核所有观察PID+birth均已退出或复用，见post-run-exit-audit.json绑定原result SHA。原递归观察未保留祖先链，具体混入原因未完全确认；后续runner增加父子出生顺序核验和完整祖先链。此为资源门新复核，不改870测试原件、不冒充历史wrapper0，也不将失败Full拼绿。通过资源复核后开始受控install。
+
+116受控install actual0、100.485秒，测试0项不计PASS；3368源首尾稳定，主线5202私仓变更15项（受控安装不是漂移），owned离场。fresh→install输出→私仓JAR逐类409项完全一致（App269/Spec78/Common62）。S8族新依赖clean运行中，其后银行4与非active四案/原五HTTP。
+
+116 inactive-final首轮 actual1、43.041秒，仅warm-query到新增公开MAC负控即停，其余3案NOT_RUN。真实callback200是现行可选业务扩展合同允许的Task控制结果；79《银行工具业务结果消费与跨A2A合同》§5.1（139行）明确验签失败只令业务投影WAITING_SOURCE，不能据此改Task/根终态。新增“MAC也须404且Root持久态不变”预期作废，属于本轮测试判据错误，非第二个生产缺陷。独立实际Verifier仍断言MAC拒收业务结果；公开异Task/异delegation继续404+持久守恒。未删该失败或降低有效签名恢复门，不改生产来使错误预期变绿。四案在inactive-verified-final全新完整重跑；R657与5202依赖同前，不重复已通过870/S66/银行4。
+
+116源与控制边界补记：合法回调前独立读取实际Core interruptedTools，要求原joint-route-call/a2a_delegate仍等待，冷重启后也相同；回调后pending清除不替代该前置身份。原Root历史waiting事实通过freeze/receipt守恒，不根据SDK COMPLETED改写为业务成功或新turn。MAC拒业务投影与Task控制结果分开，不扩大为回调控制面的完整认证验收。
+
+116最终：116限定收官：Runtime72c34f9d补派生请求的受控listener/SDK快照传递。最终62族clean870零F/E/skip（Maven0；原observer wrapper1保留，后续身份离场复核通过）；新私仓S66/银行4、非active四场及原五HTTP均actual0。409/182类同fresh/私仓，源/5202依赖守恒，受控install15项。正式净变化0，未新候选/native。 非active四案243.282秒、原五HTTP303.649秒；完整新矩阵独立通过，不拼历史43.041秒失败。Root回调前原Core tool身份等待、回调后清除且第三代ACK；两种重复通知守恒。详116专项报告及evidence/r37-p02-inactive-callback-1102/combined-proof.json。核验既有自动push sender的失败重投、重启及持久合同；新候选/native继续排后，不重开116非active恢复或115阻塞门。 本单元本地限定提交后停止。

@@ -2273,3 +2273,21 @@ B115-O：INPUT_REQUIRED/AUTH_REQUIRED/COMPLETED已到达而publisher不调用onC
 
 
 39.115最终：规范慢8、非严格同SDK对照4、collector23及消费退出2均在完整61族866/0F/0E/0skip中，actual0/397.308s；S66、银行SDK4、新首响应与旧四post-body交错加默认对照的统一五HTTP均actual0。网络首响应使用原始HTTP Task核context/marker，不以归一化id/status替代。所有源/依赖/原件与退出见115报告；B115-O原birth与open publisher通过，早期红/完整失败/夹具2E原件保留。新候选/native NOT_RUN，正式净变化0。
+
+
+### 39.116 非active持久等待的真实callback（1102，限定收官）
+
+> 以下开工初稿中的“Leaf直接确认/不发第二Root输入/完整两案/复用115全量”已失效，按后附116输入裁决修订、生产有效失败处置及116专项报告为准。
+
+- B116-W：原Root SDK future结束、协调器无active、原Task/原journal等待ACK；实际Leaf公开SDK确认生成原签名COMPLETED，Root没有新外部输入，真实callback→持久CAS/continuation→原Root Task及新SDK ACK，body1/许可同binding。
+- B116-C：只重启Root、保留同源Redis/SQLite与实际类来源，再走同一公开callback链；不能靠原内存active/early callback缓存成功。
+- B116-N：真实签名正控、改MAC/异Task/异binding拒绝；重复notification及新notification同原件的SDK代次、事实、Core、body、资金守恒。捕获原件而非合成Task，缺源不冒成功。
+- B116-R：最终同源两案及只读探针/driver必要合同，源/依赖/进程退出/命令/真实exit分列；115未变生产门按原源引用，不默认新候选/native或正式转签。
+
+116输入裁决修订（原施工选路失效）：初始委派不能认证内容不同的Leaf直接确认。由Root公开确认带现有callbackUrl，生产新委派/SDK true返回真实进展，Root第二代ACK且future/协调器/continuation均退出后，原签名终态callback才开始本门；期间不再Root输入，冷案在此窗口只重启Root。目标为Root第三代ACK，warm/cold各query/stream，共四案。三次诊断不签恢复，详P02执行记录116。
+
+116 Runtime有效失败/最小整改：真实签名callback经公开入口accepted但buildBatchResumeRequest丢服务器InputAdmissionListener/SDK快照，CAS未通知投递queue，外层结果DELIVERY_INPUT_NOT_BOUND。保留原件，增加公开query/stream真实CAS后监听及处理前绑定断言；只用listener.forContinuation受控转发与原快照，不直接复制许可或手造witness。生产源变更需受影响fresh及新私仓网络门，不再仅复用115全量。
+
+116负控口径修正：跨A2A合同§5.1仍权威，MAC无效拒收业务投影并记WAITING_SOURCE，不因此否定原Task控制结果。原施工新增“公开MAC应404且Root不动”假设作废，首轮网络actual1保留。独立实际Verifier保留MAC/Task/binding三负控；公开端点只要求异Task/异delegation拒绝且原持久状态守恒，合法真实签名恢复及重复门不减。生产源不变，新完整四案另存，不拼失败网络Full。
+
+116最终权威：116限定收官：Runtime72c34f9d补派生请求的受控listener/SDK快照传递。最终62族clean870零F/E/skip（Maven0；原observer wrapper1保留，后续身份离场复核通过）；新私仓S66/银行4、非active四场及原五HTTP均actual0。409/182类同fresh/私仓，源/5202依赖守恒，受控install15项。正式净变化0，未新候选/native。 实际四案均Root第二代等待ACK→非active（冷案只重启Root）→真实sender字节公开callback→实际CAS/第三代ACK、原Core等待清除、body1。公开Task/delegation两负控404且持久守恒；独立Verifier拒MAC业务投影，依据跨A2A合同§5.1保留Task控制语义。完整运行/源/依赖/原件及历史失败、资源审计限制以116专项报告和精选combined-proof为准。核验既有自动push sender的失败重投、重启及持久合同；新候选/native继续排后，不重开116非active恢复或115阻塞门。
