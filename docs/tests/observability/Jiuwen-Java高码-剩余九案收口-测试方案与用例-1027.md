@@ -2059,3 +2059,11 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 
 102结果：R21e2747d，最终34族clean406（spec15/app391）零F/E/skip、actual0、95.958s。原入口私有能力绑定首次Registration；真实SDK bootstrap出生与同输入Submitted倒退围栏、strict恢复证明组件通过。34目标含AOF冷重启、双SDK线程出生CAS及七种错形状；非Core body一次证明。12源绑定、5202依赖SHA不变、129 owned身份核离场/复用。编译/fixture错误与有效RED分列原件保留。无install/候选/native，正式净变化0；下一叶子SDK身份与旧callback关联。
+
+
+### 39.103 P02 叶子SDK身份目标与回归
+
+目标：实际journal准入生成一次UUID、metadata无法选ID；恢复同batch同handle、缺/坏/跨scope失败；Root缺identity不回退；SDK snapshot服务器槽JSON/日志/value identity隔离；mapper真实snapshot与callback恢复取原身份。目标→相关合同→稳定同源fresh；无原生/正式提升。
+
+
+103结果：Ra296f360，最终39族clean514（spec16/app498）零F/E/skip、actual0、93.604s。SDK-only身份在实际prepare后签发，独立受控batch快照恢复原callback身份；缺request错误复用fallback已有效RED后修。Binding28/mapper6及原合同相关143绿，9源绑定、5202依赖SHA不变、91 owned身份核离场/复用。无install/候选/native，正式净变化0；下一实际A2AExecutor接线及失败结算，完整callback/取消/全局与Root条件写仍未闭。

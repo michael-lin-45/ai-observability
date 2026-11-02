@@ -320,3 +320,22 @@ Ruling：出生能力从原public入口服务器对象关联实际SDK上下文�
 
 
 102结果：R21e2747d，最终34族clean406（spec15/app391）零F/E/skip、actual0、95.958s。原入口私有能力绑定首次Registration；真实SDK bootstrap出生与同输入Submitted倒退围栏、strict恢复证明组件通过。34目标含AOF冷重启、双SDK线程出生CAS及七种错形状；非Core body一次证明。12源绑定、5202依赖SHA不变、129 owned身份核离场/复用。编译/fixture错误与有效RED分列原件保留。无install/候选/native，正式净变化0；下一叶子SDK身份与旧callback关联。
+
+
+## 下一独立单元：叶子SDK输入身份与受控回调快照（P02，103）
+
+- 问题/责任：P02 Runtime适配与Spec服务器槽；W7e030bc/R21e2747d/S1b036ec30，SDK1.0.0.Final/私仓5202不变。现六服务只有Root事实工厂，叶子不能因开启SDK耐久而伪造Root边界。
+- 允许：ServeRequest独立server-only SDK输入快照；AdmissionListener增加缺Root边界的默认拒绝钩子；RootInputInvocation只在实际begin通知；InputBinding显式armSdkOnly与闭schema身份codec；RemoteInvocationBatchMapper随真实batch持久与内部回调恢复。正常Root身份不回退，Core/S/upstream/外部四文件不改；无默认配置/Bean/scanner。
+- 来源/判据：正常Orchestrator已在prepareTask后调用begin；显式SDK-only绑定才可在该通知签发UUID输入，固定system/agent/task/context/conversation/owner，客户端metadata不授源。Root边界存在但无typed identity仍拒绝，不以叶子兜底。内部回调必须有同scope受控快照，缺失/坏schema/错scope拒绝，绝不新造输入或读journal head。
+- 持久/回调：独立sdkInput字段随原batch snapshot；mapper内部callback仅用batch原sdkInput，拒绝复制fallback最新身份，非callback可保留当前已准入身份。闭schema全字符串、严格字段集合，快照及监听槽排除JSON/toString/equals。真实旧快照恢复后journal注册回同handle，不获得body权限。
+- 直接回归：目标正常叶子绑定/伪metadata/回调缺坏源/Root不回退/DTO边界/mapper原快照优先；原Binding/Root/DTO/mapper合同相关后最终同源fresh。fixture只调用公开组件入口并读实际journal，不mock生产business决定。
+- 原生/停止：本单元只组件身份及snapshot合同；自动回调装配、active取消、Root条件写/receipt、全局严格工厂/scanner与完整新候选原生后续。无install或历史迁移，正式净变化0；无必要用户信息阻塞。
+
+Ruling：SDK身份与Root事实生命周期分开，使用现有prepare后的通知，不给叶子增加Root outbox；内部callback优先原batch身份，缺源拒绝而非猜新代。此单元不宣称callback全局已经装配，实际重启/原生另门。
+
+103首目标28/5F/4E/0skip、actual1、51.185s；叶子缺源接口及mapper未实现为真实组件缺口，DTO服务器隔离首跑绿。实现后六族80/0F/0E/0skip、actual0、36.361s。补实际mapper缺request直接返回fallback负控1/1F/actual1/23.556s，确会带最新SDK身份；现对带SDK源的内部callback坏batch明确拒绝，不改变无SDK历史路径。再补实际DefaultOrchestrator query/stream prepare前后及prepare抛错不签发、全scope负控与复制listener；扩大到原mapper/coordinator/callback合同，理由为新增受控batch字段与来源恢复逻辑，非全栈重启。
+
+103补充与相关八族143/0F/0E/0skip、actual0、62.964s，prepare失败不签发，query/stream实际prepare后才有journal，跨scope/复制listener拒绝，缺request回调拒绝。最终沿102的34族加SDK DTO/mapper及原mapper/coordinator/callback合同五族，同源clean重验；理由为Spec槽/default hook、Root通知与受控batch映射源码变化。S与原生未改不重建，不拼旧406。
+
+
+103结果：Ra296f360，最终39族clean514（spec16/app498）零F/E/skip、actual0、93.604s。SDK-only身份在实际prepare后签发，独立受控batch快照恢复原callback身份；缺request错误复用fallback已有效RED后修。Binding28/mapper6及原合同相关143绿，9源绑定、5202依赖SHA不变、91 owned身份核离场/复用。无install/候选/native，正式净变化0；下一实际A2AExecutor接线及失败结算，完整callback/取消/全局与Root条件写仍未闭。
