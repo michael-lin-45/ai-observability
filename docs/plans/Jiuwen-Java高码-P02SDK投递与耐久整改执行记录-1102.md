@@ -1,5 +1,7 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 当前1102：107限定收官：R37bd2101/Se56c9daed，R最终49族clean659/191.207s、S最终8族clean66/118.662s均actual0且零F/E/skip；严格工厂与透明扩展组件PASS。私仓受控install15文件变化、5202文件数量不变，S使用新闭包SHA稳定；14源与180 owned身份绑定。未新候选/native或自动恢复，完整P02未闭。按用户要求本单元后暂停，不接108；外部原20%已交付待组合签收，新半量P06/P07+P09/P10完整分工见1102移交提示词。正式净变化0。
+
 ## 独立单元及边界
 
 - 问题ID：P02，沿用R37移交§2；责任层为Runtime框架适配，SDK原行为同版本对照另记，未归因模型或银行业务。
@@ -19,7 +21,7 @@ Runtime `A2AAgentExecutor.executeAdmitted`先submit/startWork，再装RootInputI
 
 已有取消入队失败专用补偿使用同授权queue上的新AgentEmitter，不新增TaskStore写者；不能直接认为FAILED/COMPLETED/WAITING等其它入队失败也已被覆盖。下一先精确复现这一最小差异，是否需要生产改动由真实结果决定。
 
-## 三栏状态
+## 初始三栏状态（历史，当前见107限定收官）
 
 - 生产问题修复：Runtime缓存子门已修，commit a1a609c1；通用SDK耐久仍FAIL-OPEN。
 - 测试与证据补强：最终五族fresh30/0F/0E/0skip；同加载class的SDK/Redis健康0、故障3。
@@ -410,3 +412,22 @@ Ruling：只在已有正确receipt、SDK等待态且metadata-only/protected字�
 
 
 106结果：R368d320b，最终42族clean600（spec16/app584）零F/E/skip、actual0、76.440s。Root metadata CAS与精确SDK history receipt原子协同、已完成history后的同线程live只读修复通过；写仍一次消费，坏/缺receipt不反造，head移动不回legacy。Handler43/Pipeline21，4源绑定、5202依赖SHA不变、122 owned身份核离场/复用。无install/候选/native，正式净变化0；下一全局固定角色受控工厂及恢复，完整银行callback/取消/原生仍未闭。
+
+
+## 下一独立单元：普通与hosted的严格SDK工厂装配（P02，107）
+
+- 问题/责任：P02 Runtime工厂、已存在Solution透明TaskStore扩展；W9d4bce7/R368d320b/S1b036ec30。SDK1.0.0.Final、Core ac367478不改；N私仓5202为106快照，若为S新ABI受控install必须另记前后SHA，不沿用5202稳定结论。
+- 允许：A2AProperties新增显式默认关闭terminal-delivery配置，固定system/agent/owner/profile/超时，hosted以注册entry agentId为准；普通/hosted工厂创建同套Pipeline及严格Store、不套写后缓存，实际Executor设置pipeline、public SDK handler装decorator、Resilient真实run处理源关联同严格writer。已知透明TaskStore包装通过明确delegate合同解析；未知或缓存包装不静默绕过。保留Root/leaf profile与原观察/并发/trajectory功能，不缩服务集合。
+- 兼容与源：透明delegate合同放Runtime已有依赖面；S RunTree wrapper同步write-through后观察，需保留ConditionalTaskStore/RootRecoveryShadowReader/TaskStateProvider等实际能力与SDK writer身份。Runtime先相关与同源fresh，S新接口编译如需R私有install，仅N仓受控、记录实际GAV/原文SHA及工具exit；禁止默认M2、旧jar冒新接口或覆盖验收制品。
+- 可失败：普通/hosted严格开关开启必须同对象闭包，错误/缺固定配置、无Redis、未知包装、source不配对明确失败；默认关闭保留旧配置。两hosted agent的namespace与profile互不借源，Root未配factory不能伪造leaf边界。当前实际write-through扩展不丢Root条件能力或错误先观察假终态。正式消费者SDK入口及处理器、取消/输入/history原合同直接回归。
+- 回归：目标配置/源配对负控→Runtime工厂/hosting/SDK相关→最终同源fresh；S只受影响wrapper/hosted观察合同与private依赖闭包，不因此重建Core。fixture只配置/故障/计数和读原件，不能mock业务准入证明保护。
+- 原生/停止：本单元实现opt-in装配，尚不启动全局定时恢复、不启旧pending、不造新候选或动旧manifest；后续受控bounded recovery、完整银行callback/取消交错、新候选完整闭包/原生仍门。正式净变化0。无当前必需用户信息阻塞。
+
+Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SDK真实处理源定位到严格writer，不能通过去掉扩展或恢复缓存取得绿。自动恢复单列后续受控门；普通配置的agent身份需部署固定，hosted直接用真实entry，不从消息/metadata猜。
+
+107工厂有效RED10/6F/2E/actual1/28.431s，配置开启仍旧缓存/内存或缺固定源校验，透明writer/handler配对未实现；默认关闭与未知缓存拒绝正控原已绿。现R工厂创建单套Pipeline，普通/hosted入口和Executor接线、真实run解析透明writer，StrictStore提供原库TaskStateProvider。S RunTree需显式透传并保留Conditional/恢复读取能力，不删扩展，待R组件稳定后受控private install接S。
+
+
+### 107限定收官与暂停
+
+107限定收官：R37bd2101/Se56c9daed，R最终49族clean659/191.207s、S最终8族clean66/118.662s均actual0且零F/E/skip；严格工厂与透明扩展组件PASS。私仓受控install15文件变化、5202文件数量不变，S使用新闭包SHA稳定；14源与180 owned身份绑定。未新候选/native或自动恢复，完整P02未闭。按用户要求本单元后暂停，不接108；外部原20%已交付待组合签收，新半量P06/P07+P09/P10完整分工见1102移交提示词。正式净变化0。

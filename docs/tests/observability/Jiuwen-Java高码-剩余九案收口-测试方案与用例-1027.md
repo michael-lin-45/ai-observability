@@ -2091,3 +2091,24 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 
 106结果：R368d320b，最终42族clean600（spec16/app584）零F/E/skip、actual0、76.440s。Root metadata CAS与精确SDK history receipt原子协同、已完成history后的同线程live只读修复通过；写仍一次消费，坏/缺receipt不反造，head移动不回legacy。Handler43/Pipeline21，4源绑定、5202依赖SHA不变、122 owned身份核离场/复用。无install/候选/native，正式净变化0；下一全局固定角色受控工厂及恢复，完整银行callback/取消/原生仍未闭。
+
+
+### 39.107 严格SDK工厂装配
+
+普通/hosted默认关闭兼容、显式配置缺错/无Redis拒绝、同对象writer/processor/producer/handler闭包、透明包装与缓存/未知包装分界、hosted namespace隔离和Root/SDK-only profile实际路径；S wrapper conditional/恢复读取/状态能力保持与save成功后观察。按目标/相关/fresh/后续原生分层，private install单列真实SHA及exit，不沿用旧5202稳定计数。
+
+
+#### 39.107.1 暂停、交付与后续用例责任
+
+107本模块收官后暂停。外部E01–03报告55 Python/66 Java是其原分支验证，不冒称主线最终组合已跑；不因单纯交接重跑原已闭门。新分配沿既有用例编号，未执行保持NOT_RUN，不新增正式案或改变94分母。
+
+| 完整责任组 | 目标/可失败负控 | 原生准出与停止 |
+| --- | --- | --- |
+| 外部P06/P07及H-M9-HIST | 同run真SDK Span逐ID差分；空/错源、等数缺失多发抵消、重复ID判红；实际instrument/单位/owner同调用唯一；导出关闭/采样0/缺源与真实0；histogram桶/count/sum一致；Fact/原查询/原UI逐层核 | 同源fresh后既定五轮原生与页面；工具目录未批准不改ID/ACTIVE；缺源/缺窗口保留BLOCKED/NOT_RUN。完整组报告和commit交主线 |
+| 外部P09/P10 | 真结构化产卡受信身份、签名/类型/跨系统/过期/篡改/重放/并发；原UI漏斗缺click/缺success/撤ACL；同数据双栈规范值及缺源/错误映射负控，保用户输入与快捷项不自动提交 | 卡片完整真实链与双栈API+DOM；无原栈只阻该原生腿，禁止mock fetch顶替；资金仅批准场景与自有窗口；交付不自动签94 |
+| 主线余门 | P02/P03完整执行链、P04 MF、P05/05a响应协议、P11升级回退、P12组合签收及其余逐ID Minor | 当前不启动；外部分支交接后核最终组合源/依赖，按影响重验，不拼旧Full+新定向绿 |
+
+具体专项用例细化、所有权与源锁以移交提示词和79§11.30.107.1为准。外部仅写自己专项设计/用例/报告，主线统一更新00/79/本总件。原P08真实拒办与P13原两500仍缺原来源，不能用取消、transport错误或合成JSON补签。
+
+
+107限定收官：R37bd2101/Se56c9daed，R最终49族clean659/191.207s、S最终8族clean66/118.662s均actual0且零F/E/skip；严格工厂与透明扩展组件PASS。私仓受控install15文件变化、5202文件数量不变，S使用新闭包SHA稳定；14源与180 owned身份绑定。未新候选/native或自动恢复，完整P02未闭。按用户要求本单元后暂停，不接108；外部原20%已交付待组合签收，新半量P06/P07+P09/P10完整分工见1102移交提示词。正式净变化0。
