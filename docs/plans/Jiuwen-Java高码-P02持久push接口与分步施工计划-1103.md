@@ -1,5 +1,6 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> 122 T3-A限定收官：只读真实ACK源资格模块已完成源码/组件门，最终同源fresh 306项、0失败/0错误/0跳过、actual exit0；833源/5202私仓文件首尾稳定，67观测进程离场。R bb9ed7e198bbacbc24eaeb96e7568378ef75b5e6（5文件），S e1ce9db0/Core ac367478未改；不install/候选/默认装配/native/push。完整T3配置绑定、ACK源发现、工作/sender和receiver容量仍NOT_RUN，原四步未勾选；117两个FAIL-OPEN、三场actual1及正式85/2/6/1、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3继续配置reservation/真实输入绑定与receiver容量前置准入，再衔接有界源发现、持久工作及非阻塞sender；不重做已闭T1/T2/T3-A，不新Agent/worktree/push。本独立模块收官后停止。 详[122报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3A源资格组件报告-1103.md)。下方121及更早停止点均为历史，保留FAIL/NOT_RUN及原件；先核R实际HEAD、源码/私仓及资源所有权，用户AGENTS不暂存。
 > 121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](../tests/observability/Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。下面120停止点仅为历史。
 > 120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。 详[120报告](../tests/observability/Jiuwen-Java高码-P02持久push-T1协议组件报告-1103.md)。
 
@@ -254,3 +255,8 @@ T5补充准出：开启receiver必须具有上述期待容量与真实消费/回
 121 T5生命周期补记：T2新Root视图只显式组件调用。reset会在任一同conversation Root记录存在时保守拒绝；解除pin恢复TTL不等于原Root结算清理已完成。T5 ready前必须经原事实回执/continuation终结门验证条件回收及reset正控，与receiver全局容量一起作为启用依赖，不得直接删有义务记录或按父Task完成放行。此处不新增正式案，也不启动T5。
 
 121 T2最终签收只限源码/组件；原Root竞争测试故障注入入口修正属于直接关联测试补强，R14/S2限定文件及实际提交见报告。
+
+
+122实施边界：遵主人最近独立模块收官后停止，T3-A只读ACK源资格先独立交付；R新增ConfirmedPushSourceTest并只改journal/raw store/verifier来源API。原T3四个步骤保持未勾选，后续配置/发现/工作/sender/receiver容量不预签；该来源观察仍必须与真实ConfigBinding及epoch共同使用。
+
+122结果：122 T3-A限定收官：只读真实ACK源资格模块已完成源码/组件门，最终同源fresh 306项、0失败/0错误/0跳过、actual exit0；833源/5202私仓文件首尾稳定，67观测进程离场。R bb9ed7e198bbacbc24eaeb96e7568378ef75b5e6（5文件），S e1ce9db0/Core ac367478未改；不install/候选/默认装配/native/push。完整T3配置绑定、ACK源发现、工作/sender和receiver容量仍NOT_RUN，原四步未勾选；117两个FAIL-OPEN、三场actual1及正式85/2/6/1、AGT-020 WAITING_SOURCE不变。 原T3四步未完成，不因来源子模块通过勾选；后续唯一先配置/容量准入。

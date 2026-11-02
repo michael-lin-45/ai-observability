@@ -1,5 +1,6 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 122 T3-A限定收官：只读真实ACK源资格模块已完成源码/组件门，最终同源fresh 306项、0失败/0错误/0跳过、actual exit0；833源/5202私仓文件首尾稳定，67观测进程离场。R bb9ed7e198bbacbc24eaeb96e7568378ef75b5e6（5文件），S e1ce9db0/Core ac367478未改；不install/候选/默认装配/native/push。完整T3配置绑定、ACK源发现、工作/sender和receiver容量仍NOT_RUN，原四步未勾选；117两个FAIL-OPEN、三场actual1及正式85/2/6/1、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3继续配置reservation/真实输入绑定与receiver容量前置准入，再衔接有界源发现、持久工作及非阻塞sender；不重做已闭T1/T2/T3-A，不新Agent/worktree/push。本独立模块收官后停止。 详[122报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3A源资格组件报告-1103.md)。下方121及更早停止点均为历史，保留FAIL/NOT_RUN及原件；先核R实际HEAD、源码/私仓及资源所有权，用户AGENTS不暂存。
 > 121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](../tests/observability/Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。以下120及更早停止点均为历史；先核R/S实际HEAD、私仓及源码SHA，不按旧PID操作，用户AGENTS预存修改不暂存。
 
 > 1103最新120停止点：120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。
@@ -18,6 +19,18 @@
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+
+## 122 T3-A：真实ACK源资格独立单元（1103，源码/组件限定收官）
+
+- 来源/责任：117 B117-F/R后续的Runtime只读来源边界；W eb4a6df、R51bab83f、S e1ce9db0、Core ac367478，完整现场/用户AGENTS SHA见tmp/test/p02-push-source-122-1103/start-heads.json。
+- 范围：R仅TerminalDeliveryJournal、RedisTaskStore、TerminalDeliveryCommitVerifier及新增push/ConfirmedPushSource、对应测试；S/Core/upstream只读。N/repository唯一私仓，输出短目录N/p122；不install/服务/native/旧pending/新Agent/worktree/push/清理。
+- 判据：只有当前head的ACK和真实Redis Task/event/marker一致才有不可伪造的只读快照；历史ACK、仅Task终态、变更/腐坏/不可用均无Confirmation。快照副本不受调用方变异；不写ACK、Task、租约、不授body或HTTP许可。
+- 直接回归：新源资格族、原verifier/journal/strict store及实际受影响SDK处理/恢复族；稳定后同源create-only native POM clean test，源/依赖/class/原件/真实exit齐备。
+- 停止点：最近完整独立模块T3-A源码/组件收官，T3其它配置/源发现/工作/sender/receiver容量仍NOT_RUN，原四步不勾选；正式85/2/6/1与117 FAIL-OPEN不变，P01仅原M38/config/input。
+
+
+122结果：122 T3-A限定收官：只读真实ACK源资格模块已完成源码/组件门，最终同源fresh 306项、0失败/0错误/0跳过、actual exit0；833源/5202私仓文件首尾稳定，67观测进程离场。R bb9ed7e198bbacbc24eaeb96e7568378ef75b5e6（5文件），S e1ce9db0/Core ac367478未改；不install/候选/默认装配/native/push。完整T3配置绑定、ACK源发现、工作/sender和receiver容量仍NOT_RUN，原四步未勾选；117两个FAIL-OPEN、三场actual1及正式85/2/6/1、AGT-020 WAITING_SOURCE不变。 实际四次Maven/快速目标结果、独立DUMP诊断及classpath空项取证修正见[122报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3A源资格组件报告-1103.md)；源/依赖首尾、加载类、命令/exit/XML与原件俱在。唯一下一步：按119 T3继续配置reservation/真实输入绑定与receiver容量前置准入，再衔接有界源发现、持久工作及非阻塞sender；不重做已闭T1/T2/T3-A，不新Agent/worktree/push。本独立模块收官后停止。
 
 ## 121：119 T2真实Root接纳与全部shadow写路径（1103，源码/组件限定收官）
 

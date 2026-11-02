@@ -2336,3 +2336,12 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 121目标、源码及原始运行见P02记录/当轮tmp；临时组件绿不签整个T2。B118-013/025..032补receiver期待、真实消费/准备摘要、公开RPC-first/后继来源保留与reset负控，44合同族分母及正式94不增。保留每轮FAIL/ERROR及真实exit，最终同源fresh/相关回归尚待完成；不复跑旧P01，不签新候选/native/正式案。
 
 121结果：121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 新增capability/私有期待/消费关联不改Core许可；receiver容量及原门控制的回收/reset正控留T3/T5启用依赖。唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。
+
+
+### 39.122 P02 T3-A真实ACK源资格（1103，源码/组件限定收官）
+
+122 T3-A限定收官：只读真实ACK源资格模块已完成源码/组件门，最终同源fresh 306项、0失败/0错误/0跳过、actual exit0；833源/5202私仓文件首尾稳定，67观测进程离场。R bb9ed7e198bbacbc24eaeb96e7568378ef75b5e6（5文件），S e1ce9db0/Core ac367478未改；不install/候选/默认装配/native/push。完整T3配置绑定、ACK源发现、工作/sender和receiver容量仍NOT_RUN，原四步未勾选；117两个FAIL-OPEN、三场actual1及正式85/2/6/1、AGT-020 WAITING_SOURCE不变。
+
+当前head与历史read分离；只读真正Redis Task及封存event/marker，两次观察保留跨键限制。私有构造快照不授body/网络许可、不证明epoch配置或AGT-020业务来源。实际SDK/AOF验证，新来源29与关联旧族277合计306；API基线1、DUMP夹具1、重复schema产品目标1分别留原件，不拼失败。
+
+唯一下一步：按119 T3继续配置reservation/真实输入绑定与receiver容量前置准入，再衔接有界源发现、持久工作及非阻塞sender；不重做已闭T1/T2/T3-A，不新Agent/worktree/push。本独立模块收官后停止。 详[122报告](Jiuwen-Java高码-P02持久push-T3A源资格组件报告-1103.md)。
