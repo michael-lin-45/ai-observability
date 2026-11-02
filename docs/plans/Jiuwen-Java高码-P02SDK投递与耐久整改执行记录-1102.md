@@ -1,5 +1,28 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 最新授权：用户要求继续主线剩余任务，107暂停作为历史停止点保留。本轮从W614107f/R37bd2101接108，外部P06/P07/P09/P10及其S/U施工树不写。完整P02与正式案未提前关闭。
+
+## 108：固定角色的显式有界SDK恢复入口（源码/组件已完成）
+
+- 问题/责任：P02 Runtime。107工厂已产严格Pipeline，但缺带固定角色校验的恢复入口；95dispatcher仍要外部自行组装。源W614107fb33ad1f7d87d4fb7290f325770349be8e、R37bd2101bfb0fcf91364d32d8623863f10cd499b，S/Core只读。
+- 依赖：主线独占D:/GitHub/closures/r37-p02-sdk-durability-1102/repository，107安装后5202文件闭包；测试前后重算SHA。SDK1.0.0.Final、JDK17、Maven3.9.16；输出/temp落sdk-scoped-recovery-108子目录。无install或共享M2写入。
+- 允许：TerminalDeliveryPipeline增recoverSealed(List<Handle>)；只接已留存的服务端Handle，快照最多32条、每Task一条。全批null/容量/重复Task及system/agent/owner检查先于恢复I/O。用本Pipeline同redis/ttl/journal/timeout的strict dispatcher，返回按输入顺序不可改映射，不放松SDK写围栏或Root许可。
+- 可失败：实际严格工厂Pipeline恢复SEALED后原SDK持久、原读确认ACK；OPEN/缺Task/坏记录/旧head/活租约/存储错保留非成功Outcome。混合批次后项错角色不得先写前项；重复/空值/越界零I/O；ACK重入不再写；真实producer故障恢复不再调用handler。
+- 回归：新增目标→dispatcher/Pipeline/Factory及journal/verifier/store合同→稳定后107原49族同源clean。扩测因所有工厂消费者取得的新Pipeline能力；S源/ABI不变，不重跑S/六栈。fixture仅故障/计数/读原件，首绿覆盖合法。
+- 原生：本单元显式批次组件，不建立HTTP/定时入口，不动历史WORKING/pending。scanIter返回全量List，不能截32条冒有界扫描；分页发现/调度另门。32限制次数，原timeout/cleanup不承诺任意阻塞Redis的硬墙钟。
+- 停止点：108按实际源/组件结果记账；分页发现/自动恢复、完整银行callback/取消交错、新候选/原生另门。正式净变化0，不改外部观测/卡片/S透明wrapper/UI。
+
+Ruling：沿已批P02受控恢复方向补固定角色入口，trusted Handle不是模型/客户端输入；未知清理异常继续传播，批次不承诺事务性，每条Outcome独立报告。
+
+108首目标scoped-red：28/11F/0E/0skip，actual1、121.624秒；11新入口断言均因Pipeline缺recoverSealed判红，原dispatcher目标保留通过。643源与5202私仓前后SHA稳定，owned进程离场。写生产前核严格围栏后纠正新正控草案：普通fixture WORKING无真实来源应拒绝，不能手填marker凑绿；该形态改负控，实际producer故障恢复正控另经原public SDK工厂链生成sealed。
+
+108追加目标：producer-red为测试通配Map泛型编译失败，T0/actual1/62.633秒，不计有效RED；修后producer-red-valid为1/1F/98.265秒，实为注入点未命中终态写（terminalFaults=0），属夹具错误。核实际终态经SDK_TERMINAL_FENCED_WRITE后修注入点，producer-source-red真实1/1F/actual1/102.573秒：原SDK已产生SEALED、原Task真实WORKING，最终缺Pipeline入口断言判红。原件均保留。实现后相关三族63/0F/0E/0skip，actual0/106.940秒；源643与私仓5202前后稳定、owned进程离场。真实handler调用数1、恢复持久写1且重复恢复不再写，只证SDK范围，不冒资金body保护。
+
+外部仍固定R107的37bd2101及原依赖闭包；主线R在本树继续开发不能把dirty/新HEAD冒该外包pin。外部确需重建R时按原任务书建立自有树checkout固定commit，不自动升级外部S/U或其缓存。
+
+
+
+
 > 当前1102：107限定收官：R37bd2101/Se56c9daed，R最终49族clean659/191.207s、S最终8族clean66/118.662s均actual0且零F/E/skip；严格工厂与透明扩展组件PASS。私仓受控install15文件变化、5202文件数量不变，S使用新闭包SHA稳定；14源与180 owned身份绑定。未新候选/native或自动恢复，完整P02未闭。按用户要求本单元后暂停，不接108；外部原20%已交付待组合签收，新半量P06/P07+P09/P10完整分工见1102移交提示词。正式净变化0。
 
 ## 独立单元及边界
@@ -431,3 +454,7 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 ### 107限定收官与暂停
 
 107限定收官：R37bd2101/Se56c9daed，R最终49族clean659/191.207s、S最终8族clean66/118.662s均actual0且零F/E/skip；严格工厂与透明扩展组件PASS。私仓受控install15文件变化、5202文件数量不变，S使用新闭包SHA稳定；14源与180 owned身份绑定。未新候选/native或自动恢复，完整P02未闭。按用户要求本单元后暂停，不接108；外部原20%已交付待组合签收，新半量P06/P07+P09/P10完整分工见1102移交提示词。正式净变化0。
+
+
+108最终收官：R7a80c406，最终49族clean673（零F/E/skip），actual0、250.942秒；显式固定角色32条恢复入口源码/组件PASS。643源与5202私仓SHA稳定，owned身份最终全部离场/复用。无install/候选/native，完整P02与正式案仍未闭。
+详《P02固定角色有界恢复子门报告-1102》及P02执行记录108；下一受控分页发现/调度，不重复107或E01–E03。

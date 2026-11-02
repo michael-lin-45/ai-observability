@@ -2119,3 +2119,25 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 1102 E01–E03已审查并按序接收五提交至主线b031fb7，最终新组合Python六族55、Java三类默认fresh66均actual0且零F/E/skip；1244输入与8270依赖SHA守恒。历史源绑定缺失及首轮55/1F（Java NOT_RUN、未独立归因）保留，最终完整重跑不拼签。原M38 P01只复用N01–N05，正式85/2/6/1、AGT020不变；本单元完成即停止，未创建工作树/Agent。
 
 沿原E01/E02/E03用例，不新增正式案。当前组合源b031fb7：Python按原五族+restart的15/11/13/9/4/3，共55；Java配置20/公开传播8/绑定38，共66。源前后1244清单包括实际资源/POM/Python及两运行器；实际module exec/classpath/编译路径与自有内存H2分别核，不以Git HEAD或HTTP200单证跨层。历史源SHA没找到，首轮FAIL原件及诊断保留；最终六族完整重跑+Java三类同源fresh为新签收证据。旧M38不接本新测试作为其运行证据，未验证门仍NOT_RUN。
+
+
+### 39.108 固定角色显式有界SDK恢复
+
+沿P02原准出，不新增正式案；开工时NOT_RUN，最终源码/组件回执见本节末尾及108专项报告。源/依赖与七要素见P02执行记录108和79§11.30.108。
+
+| 子项 | 可失败判据 | 判定原件 |
+| --- | --- | --- |
+| 工厂入口/恢复正控 | 同工厂严格Pipeline对原SEALED单/多Task恢复，SDK写原事件，独立原读与journal ACK一致，返回顺序固定且不可改 | 真实自有Redis、原Task/status/marker与sealed原文 |
+| 固定域批次前置 | system/agent/owner各错及混合列表后项错，前项也不得I/O或写状态 | 独立redis调用/真实写计数、原Task/lease |
+| 容量/形状 | null列表/元素、空、33条、同Task重复拒绝，32条上界合法 | 公开入口异常与原件不变 |
+| 非可恢复状态 | OPEN、原Task缺失、坏记录、旧head/已ACK保持对应非成功Outcome | 原Task原字节和journal/lease |
+| 存储失败隔离 | 单项真实存储故障不变确认，其它合法项按真实Outcome继续，不宣称全批事务 | 每Task持久状态/ACK/原事件 |
+| 原producer失败续投 | 实际SDK工厂/Executor产生sealed而持久失败，原claim到期后同源恢复；handler执行数不增加 | 原SDK公开链、计数、原Task/journal |
+| 中断/资源 | 既有中断保留，owned恢复线程/Redis退出，原dispatcher timeout/cleanup合同保留 | JUnit及PID/birth回执 |
+| 最终同源门 | 107原49族加本目标，一次最终同源clean；0F/0E/skip，源/私仓前后SHA相同 | XML逐方法、命令/exit/加载与哈希清单 |
+
+原生/完整银行callback/取消交错/新候选/自动调度NOT_RUN，不因本批次组件绿转签94或AGT020。
+
+
+108最终回执：R7a80c406，最终49族clean673（零F/E/skip），actual0、250.942秒；显式固定角色32条恢复入口源码/组件PASS。643源与5202私仓SHA稳定，owned身份最终全部离场/复用。无install/候选/native，完整P02与正式案仍未闭。
+详《P02固定角色有界恢复子门报告-1102》及P02执行记录108；下一受控分页发现/调度，不重复107或E01–E03。
