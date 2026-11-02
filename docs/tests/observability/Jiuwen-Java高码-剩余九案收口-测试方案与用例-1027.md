@@ -2052,3 +2052,10 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 真实SDK注Submitted写前失败/写后丢回执或早Working失败、后Working成功，原raw最终可为Working仍须拒绝；实际SDK写Working后返回/processed前持住，bind不得先返回。fixture不调用processed/设状态，只I/O故障/计数/读原件；原错marker/单Working失败、终态/正常写、Resilient监督合同回归，同源fresh后只签组件。
 
 101结果：R2bbce40c，原早错误/未processed被最后Working遮蔽有效RED4后修；最终33族clean371/0F/0E/0skip、actual0、91.390s。Queue24含实际Error无回调，逐prefix实际回执与原库双门。6源绑定、5202依赖SHA不变、72 owned身份核离场/复用；无install/候选/native或正式变化，下一首次Task来源能力。
+
+### 39.102 P02 首次SDK Task出生
+
+真实public send/stream→SDK Context→生产new-input能力→首次Registration→原SDK bootstrap/status两save与101完整前缀准出；fixture不伪造出生资格或业务HOLD。验证六终态、伪marker/lambda/非入口/错对象/已有Registration/重用/错bootstrap、写前与写后未知回执、并发CAS及Task丢失不复活。正常额外save/旧源和已有Task保护仍须相关fresh；SDK组件不代真实Core/银行原生。
+
+
+102结果：R21e2747d，最终34族clean406（spec15/app391）零F/E/skip、actual0、95.958s。原入口私有能力绑定首次Registration；真实SDK bootstrap出生与同输入Submitted倒退围栏、strict恢复证明组件通过。34目标含AOF冷重启、双SDK线程出生CAS及七种错形状；非Core body一次证明。12源绑定、5202依赖SHA不变、129 owned身份核离场/复用。编译/fixture错误与有效RED分列原件保留。无install/候选/native，正式净变化0；下一叶子SDK身份与旧callback关联。

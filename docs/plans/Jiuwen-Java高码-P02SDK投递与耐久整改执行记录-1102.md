@@ -289,3 +289,34 @@ Ruling：原100报告的下一首次Task前，插入本安全/执行前置门；
 101 Error覆盖后Queue24/0F/0E/0skip、actual0、22.737s；实际监督重启一次且rawWorking仍不放行。收据拒绝在Scope.close发生，restart计数随后才发布，为避免跨线程观测竞态仅给测试计数断言加有界等待，保持精确==1；最终完整fresh验证该最终测试源。
 
 101结果：R2bbce40c，原早错误/未processed被最后Working遮蔽有效RED4后修；最终33族clean371/0F/0E/0skip、actual0、91.390s。Queue24含实际Error无回调，逐prefix实际回执与原库双门。6源绑定、5202依赖SHA不变、72 owned身份核离场/复用；无install/候选/native或正式变化，下一首次Task来源能力。
+
+## 下一独立单元：原public入口来源的首次SDK Task创建（P02，102）
+
+- 问题/责任：P02 Runtime适配；W26a3dbe6、R2bbce40c、S1b036ec30；SDK1.0.0.Final/5202私仓不变，101前缀完整门已闭组件。实际Builder会规范化params Task/context，空Task ID只能在原public入口识别。
+- 允许：新TerminalDeliveryTaskBirth（服务器入口候选/一次绑定资格/有界持久birth原文证明）；RequestHandler原send/stream入口关联ServerCallContext与原Message；A2AExecutor原new-input能力改为私有实现并只从真实入口候选派生SDK出生Permit；InputBinding新增Registration发布方法，旧Handle API兼容；Queue/Item承载绑定资格；严格Store及Scoped允许真实SDKbootstrap及已证原文后续更新；ProcessingScope仅记录SDK同item bootstrap/事件两阶段。真实SDK/自有Redis目标及现行文档。无默认装配/外部四文件/Core写或叶子Root事实。
+- 来源/设计：原Message.taskId为空时由生产wrapper在服务器call context放私有类型候选；实际SDK Context规范化后由原Executor服务器new-input私有能力校验同context/规范化原Message/真实新Task，任意lambda能力或client metadata不算。新Permit仅对同Task/context/conversation的首次created Registration且generation1绑定一次。输入注册不是body权限，SDK仍唯一Task构造者。
+- 可失败：只有真实SDK ensureTask原始SUBMITTED空bootstrap形状可在missing Task且birth记录为空时原子创建；随后实际SDK status更新仍须raw/head/原事件匹配，完整101前缀processed及Working原库门保留。SDK同一item的bootstrap与status两次save是受控特例，普通额外save仍拒绝。已有Task/日志、错请求/context/来源、旧Registration/重用/伪metadata或lambda、非bootstrap形状均不准生。
+- 持久边界：每Task一个闭schema birth记录绑定最初source/generation及实际SDK bootstrap原文SHA；只证明该原始SUBMITTED从本次受控出生来，后续原文匹配可完成当前源状态/失败交付，不给body。资源错误不承诺Lua回滚，不自动重做未知出生；出生记录存在但Task丢失仍拒绝，恢复dispatcher不得凭record重建Task。
+- 直接回归：真实DefaultRequestHandler public入口/原SDK Context与生产new-input源函数（fixture不自造Permit/Registration-created判据或设置处理scope）；正常创建/两save/六终态及I/O前后故障/竞态/错源/Task丢失不复活；既存SDK/输入绑定/Executor/Root/DTO/101门相关后同源fresh。组件只证SDK，不以fixture业务决定冒Core准入；完整实际A2A/Factory/银行原生另门。
+- 原生/停止：本单元显式组件，不自动启用；叶子SDK身份、active取消/旧callback、Root条件写与receipt协同、全局受控工厂/scanner/新候选原生及完整P02仍后续。无安装、迁移历史WORKING、默认M2或旧manifest改写。正式净变化0，无当前必需用户信息。
+
+Ruling：出生能力从原public入口服务器对象关联实际SDK上下文和原Executor私有能力，不从normalized taskId、journal或metadata推断；派生后绑定首次Registration并冻结仅SDK出生资格，不能当Core body claim。保留出生记录而缺Task时不复活，未知写结果待裁决。代价是进程/存储中断可保持待交付/缺目标，原生需验证明确降级结果，不能承诺任意外部exactly-once。
+
+102首目标编译T0/actual1/23.379s：测试误用不存在的RequestContext.getParams，已核同版API javap exit0，真实访问为getMessage；不计有效RED，修测试后重跑再实现。SDKBuilder规范化事实与该访问器名字分开，未靠猜签名继续。
+
+102实现首相关114/4F/0E、actual1、33.863s；4F均fixture仍期望Working错误而101已有精确DELIVERY_PREFIX_PROCESSING_FAILED，修测试不改生产码。首次创建/六终态及原Executor37已通过。补同一输入旧Submitted在bootstrap丢回执、后Working已落库时重放的负控，防SDK状态倒退；先目标RED，不把后续状态写当第二次出生或body证据。
+
+102重放首目标1F/actual1/41.511s停在fixture的drain读取：把带Tracking包装的队列传给只支持原SDK Child的既有helper，返回false；尚未到重放断言，不计该漏洞RED。改为读取同一个实际SDK Child的parent/inflight原件，不造队列计数，重跑此目标。
+
+102同源Submitted重放有效RED1/1F、actual1、23.879s，实际SDK返回SUBMITTED更新而非错误，确能让同输入Working倒退；现将SUBMITTED仅限原SUBMITTED前态，Lua仍先head/raw，再判SDK_INPUT_STATE_REGRESSION，不用出生资格绕过生命周期。补显式strict恢复工厂作为102允许源，旧构造兼容模式保留，严格新协议不能靠兼容模式验证坏birth证明；其测试先跑实际负控再接严格Scoped，默认启用仍无。
+
+102修正fixture码及同源Submitted倒退围栏后18目标全绿/actual0/27.687s。增量JaCoCo旧class匹配警告不当coverage或最终证据，clean fresh另验。补出生写前/写后丢回执、真实旧item复活拒绝、原bootstrap失败交付与strict恢复坏证明不兼容回退、Task丢失不重建，以及Registration发布真实created/EXISTING布尔；先strict新入口负控，不能拿旧兼容构造宣称严格恢复。
+
+102 strict恢复有效RED2/2F/actual1/40.483s，旧兼容Scoped确把坏/缺birth证明的SUBMITTED签CONFIRMED。显式strict工厂现使用严格Scoped，保留旧构造兼容及已存在Task要求；全球新协议只准该工厂。没有给旧兼容模式偷改签收。下一全目标/相关回归验证真实I/O与复活保护。
+
+102出生/严格恢复相关83/0F/0E/0skip、actual0、53.874s，含Birth25、绑定16、旧Scoped25/dispatcher17。新增同目录AOF冷重启后只用持久bootstrap/SEALED原件严格恢复、真实两SDK worker读到同一missing快照的一次创建CAS、7种错SDK bootstrap形状；fixture只I/O阻断/原件读取/非法写尝试，不由测试构造成功Task或授body。仍为SDK组件，不以Caller fixture当真实Core银行准入。
+
+102新增durability/concurrency/shape目标34/0F/0E/0skip、actual0、44.229s；源/依赖稳定。两实际SDK worker同时观察missing后真实birth CAS单胜，非body单胜证明；AOF重启新SDK严格恢复未调用agent，错误bootstrap7种均无写。fresh前只读核运行Java命令路径，无引用R target的运行实例，不输出含秘密启动串。最终沿101原33族加Birth34（34族），绑定新增1也同轮，理由为来源私有实现、bootstrap/strict恢复、队列Item/Scope及新Registration API输入确有变化；不拼旧371。
+
+
+102结果：R21e2747d，最终34族clean406（spec15/app391）零F/E/skip、actual0、95.958s。原入口私有能力绑定首次Registration；真实SDK bootstrap出生与同输入Submitted倒退围栏、strict恢复证明组件通过。34目标含AOF冷重启、双SDK线程出生CAS及七种错形状；非Core body一次证明。12源绑定、5202依赖SHA不变、129 owned身份核离场/复用。编译/fixture错误与有效RED分列原件保留。无install/候选/native，正式净变化0；下一叶子SDK身份与旧callback关联。
