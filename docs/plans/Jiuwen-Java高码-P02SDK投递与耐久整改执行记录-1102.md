@@ -1,5 +1,31 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 111接续授权：用户要求继续。W6001fa6f0f281b2dd4d42ad996e8cd73e1338939 / R3c132db863b201803ca48524021da5b5d5cf1919均clean；110结果复用，外部W/S/U及R107不改。
+
+## 111：普通与hosted部署生命周期整体接线（源码/组件已完成）
+
+- 问题/责任：P02 Runtime部署装配。110控制器仍只可显式调用；接普通/hosted的初始化与关闭，默认不启用，不改业务执行/原Task持久协议。
+- 源/依赖：上述W/R；N私仓5202文件仍107安装闭包，实际Boot4.0.7/Spring7.0.8、SDK1.0.0.Final、Jedis7.0.0、JDK17/Maven3.9.16。输出/temp/npm-cache为N/sdk-recovery-lifecycle-111；源码/依赖首尾SHA实测，S/Core/外部只读，无install/默认M2/真实配置激活。
+- 允许：A2AProperties增terminal-delivery.recovery显式enabled默认false与110参数；A2AAutoConfiguration普通Bean/共享池，AgentServiceAutoConfiguration/DefaultAgentLifecycleManager/Init及Shutdown执行器；HostedAssembler/Coordinator；新TerminalDeliveryRecoveryLifecycle；Loop拆非阻塞requestStop和只读storage预检；SPI可选guardClose与RuntimeResourceCloseGuard/RuntimeCloseGuards，Unified/Scoped关闭映射，目标测试。不得给Task/业务body新增许可或写者。
+- 开始/回滚判据：配置快照与实际strict writer固定；recovery=true但delivery=false/无strict writer/参数非法拒绝。普通handler成功后、ready=true前准备guard及只读预检并start；无handler/soft-init失败不启恢复。hosted先所有handler成功，再逐目标start，全部成功后publish/ready；失败原因保留、关闭已建控制器，退出未证时不释放共享资源、不重入初始化，后续允许重试关闭。
+- 资源判据：Spring会在关闭事件/销毁异常后继续后续销毁（实际7.0.8 javap及原生context测试核）。只靠destroy顺序不能保护Redis/共享SDK池；可选guardClose默认UNSUPPORTED而非伪成功。RuntimeCloseGuards两阶段先全体requestStop再全体awaitStopped，任一失败不调底层release、不标closed；可复核关闭，开始close后拒新增guard。Scoped只转发guard且不拥有底层；Unified及A2A普通/hosted共享池用同合同。自定义Redis无支持时启用明确拒绝，关闭默认路径兼容。
+- 关闭/回归：生命周期先关闭入口/标unready、全体requestStop，再核所有Loop及110受信SDK子处理器退出，才进入原handler/shared资源清理；失败保持可再close，不置最终stopped、不吞异常。预检不恢复/claim/写Task且纳入Loop in-flight，不能close成功后仍有预检IO。目标API RED→真实guard/配置/ordinary及hosted context生命周期、失败回滚、阻塞及真实SDK子线程关闭原件→原55族加新增生命周期/SPI/回归族最终同源clean；扩大因SPI、共享资源关闭及生命周期源码变化。
+- 原生/停止点：本单元只在自有Redis/context组件启用，实际现役服务配置不动，不构建候选或跑银行完整链。正式净变化0；源码/组件后报告真实退出与未闭门，下一完整银行callback/取消交错及新候选/native沿原P02准出。若证据不足保留FAIL/BLOCKED/NOT_RUN，不以context.close返回当资源退出。
+
+111阶段：capability-red 8/1F/0E/0skip、actual1、41.903秒（SPI缺guard有效RED，App新断言因Maven停spec未执行）；wiring-first 7族75/0F/0E/0skip、actual0、158.914秒。lifecycle-target 13/6F/0E/0skip、actual1、58.230秒，普通路径7项绿、hosted6项在夹具重复LifecycleProperties绑定前失败，未触达生产判据。改为统一真实@EnableConfigurationProperties绑定，不改生产；追加自定义client拒绝、soft-init、hosted后项失败回滚及managed真实SDK恢复。各完整阶段源/5202私仓SHA稳定、owned进程均离场。
+
+
+111 lifecycle-more：20/3F/0E/0skip、actual1、46.136秒；普通/hosted实际SDK managed恢复通过。两关闭用例错误要求所有目标STOPPING，实际未阻塞目标已CLOSED合法；改为至少真实阻塞者STOPPING、所有目标STOPPING或CLOSED且in-flight必须STOPPING，不减共享Redis/SDK池未release断言。后项失败回滚用例未等首个worker真实入读，补actualFirstRead latch在b预检故障前等到a实际周期SCAN，再验证STOPPING。生产同字节，654源/5202依赖首尾稳定，owned离场，原件保留。
+
+
+111 lifecycle-green：20/0F/0E/0skip、actual0、104.208秒；654源/5202依赖稳定、owned离场。覆盖普通/hosted真实managed SDK恢复、全体stop/关闭复核、Spring继续销毁但底层不release。补强：根据原始SCAN pattern绑定实际阻塞namespace核STOPPING，并新增完整生产AutoConfiguration入口和真实SDK子线程清理失败经资源屏障的组合门；不是重复无变化测试。
+
+
+111 lifecycle-combined：24/0F/0E/0skip、actual0、88.065秒；完整生产AutoConfiguration普通/hosted入口、真实SDK子处理器清理失败保护Redis/SDK池通过。654源/5202依赖稳定、owned均离场。进入原55族加RuntimeCloseGuards/DefaultLifecycleManager/RecoveryLifecycle三族的58族同源clean；新增门对应实际Bean选择与传递性资源退出风险。
+
+
+Ruling：沿批准P02 A方向采用小型可选资源关闭屏障，复用110控制器和当前启动执行器；不引入另一套任务调度/持久schema或全局Bean代理。Spring会继续销毁，故资源自身拒绝过早release是原退出门的必要保护，而非额外审批阶段。默认false不注册guard或线程；关闭失败可保留连接/池用于已准入工作退出，不能伪称全已释放。定位/文档未独立计时累计未知；测试记录实际UTC/墙钟，CPU/计费未知。
+
 > 110当前授权：用户要求继续后续。W6c6d6f1bc3bf7e42928e72de1c7682b25cec124e / R09d0a7a0b5f4de6c9665ec6e338cfd2304c2cc81均clean；外部独立半量及固定R107不动。
 
 ## 110：Pipeline独占的显式启停与单页周期恢复（源码/组件已完成）
@@ -525,3 +551,7 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 110最终回执：R3c132db8；最终55族clean 749，0F/0E/0skip，actual0、200.949秒。649源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。110显式启停/周期恢复源码与组件PASS；无install/部署/新候选/native，正式净变化0。
 详《P02显式周期恢复与退出子门报告-1102》及P02记录110；下一整体接普通/hosted部署生命周期，固定外部R107不动，不重做108/109。
+
+
+111最终回执：R728ec5f8；最终58族clean 796，0F/0E/0skip，actual0、245.373秒。654源与5202私仓首尾SHA稳定，owned身份最终退出或PID复用。111普通/hosted生命周期及资源关闭屏障源码/组件PASS；未现役部署/新候选/native，正式净变化0。
+详《P02部署生命周期与资源关闭屏障子门报告-1102》及P02记录111；下一银行callback/取消交错目标及新源闭包核验，不重做108至110；外部固定R107不动。

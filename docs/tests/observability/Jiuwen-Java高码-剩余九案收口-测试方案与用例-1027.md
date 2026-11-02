@@ -2184,3 +2184,24 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 110最终回执：R3c132db8；最终55族clean 749，0F/0E/0skip，actual0、200.949秒。649源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。110显式启停/周期恢复源码与组件PASS；无install/部署/新候选/native，正式净变化0。
 详《P02显式周期恢复与退出子门报告-1102》及P02记录110；下一整体接普通/hosted部署生命周期，固定外部R107不动，不重做108/109。
+
+
+### 39.111 普通/hosted生命周期与资源屏障
+
+沿P02原准出，源与停止见79§11.30.111/P02记录111；开工NOT_RUN，不增加正式案。
+
+| 子项 | 可失败判据 | 原件 |
+| --- | --- | --- |
+| 可选SPI/两阶段关闭 | 默认unsupported、取消登记、先全体stop再await，失败不release/不closed，重试和close后登记拒绝；旧Scoped键映射不变 | 真实registry与delegate计数/异常 |
+| 默认/配置 | delivery=true不暗启恢复；显式启用要求strict writer/合法参数，配置快照；普通及每hosted对象不同但源固定 | Context Bean/线程与实际来源 |
+| 初始化/回滚 | 普通handler成功后ready前启动；hosted全handler后publish前启；handler/预检/不支持故障回滚，原异常不丢、不生Task | 真实context/handler计数、原存储 |
+| 关闭重试 | 全体恢复先requestStop，任一Loop/SDK子线程未退出时不释放Redis/SDK池，不标最终stopped；放行后复核退出 | latch故障、actual native close计数、owned身份 |
+| Spring异常路径 | context.close异常仍可能继续destroy，但底层屏障拒绝release，不能把context返回当资源退出 | 实际Spring7.0.8 context销毁原件 |
+| 预检与并发 | 预检只有读且属in-flight；stop期间不启动/不标CLOSED；默认disabled无guard/I/O | 实际SCAN/Lua、原Task/journal、线程 |
+| 真实SDK与既定门 | 110真实producer恢复/子线程未退门保留；新增生命周期接线使用真实SDK/Redis；原55族加新门最终新源clean | XML集/exit/argv/源码依赖SHA、实际耗时 |
+
+本单元启用仅自有测试context；现役配置、银行完整链、新候选/native及正式案NOT_RUN。共享用户hook/任意业务线程的全量排空不由此自动证明。
+
+
+111最终回执：R728ec5f8；最终58族clean 796，0F/0E/0skip，actual0、245.373秒。654源与5202私仓首尾SHA稳定，owned身份最终退出或PID复用。111普通/hosted生命周期及资源关闭屏障源码/组件PASS；未现役部署/新候选/native，正式净变化0。
+详《P02部署生命周期与资源关闭屏障子门报告-1102》及P02记录111；下一银行callback/取消交错目标及新源闭包核验，不重做108至110；外部固定R107不动。
