@@ -1,5 +1,6 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> 121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](../tests/observability/Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。下面120停止点仅为历史。
 > 120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。 详[120报告](../tests/observability/Jiuwen-Java高码-P02持久push-T1协议组件报告-1103.md)。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 本线已约定由当前主线本人顺序执行，不新增Agent；步骤使用checkbox，未经运行不得勾选。
@@ -10,7 +11,7 @@
 
 **Tech Stack:** 当前R的Java17、实际A2A SDK制品、现有RuntimeRedisClient及单键Lua；现有HTTP客户端/Gson与受控HmacSHA256。W测试载体沿用真实SDK、银行Core/SQLite及自有Redis；不增加平台库或SDK上游依赖。
 
-**Spec:** [118开发设计](../specs/observability/design/79-P02持久push投递-开发设计-1103.md)、[44个合同用例族](../tests/observability/Jiuwen-Java高码-P02持久push投递-测试方案与用例-1103.md)。本轮主人“继续下一步”确认118并进入施工计划；119交付时仅文档；120已完成下述T1四步，T2–T6未做。
+**Spec:** [118开发设计](../specs/observability/design/79-P02持久push投递-开发设计-1103.md)、[44个合同用例族](../tests/observability/Jiuwen-Java高码-P02持久push投递-测试方案与用例-1103.md)。本轮主人“继续下一步”确认118并进入施工计划；119交付时仅文档；121已完成下述T1/T2各四步的源码/组件门；T3–T6未做。
 
 ## Global Constraints
 
@@ -155,10 +156,10 @@ Root接纳CAS冻结receiver路由/版本、receipt keyId和appliedAt；冷启后
 
 实现选择：新profile的Root shadow用独立a2a:push-root:v1命名空间、单Root hash tag、私有envelope（version/taskJson/applied proofs/exported摘要/dispatch义务）。Task JSON只是投影；pin/证明不进公有Task metadata。原SDK Task键不换格式。PinnedRootTaskStoreView及S透明视图暴露真实Root能力，coordinator在新模式通过此能力进行全部Root读写；RemoteInvocationBatch新增ShadowVersion durableShadowVersion保存真实envelope版本，不能用旧Task投影或公有metadata伪造token。不借SDK Task ID/metadata自动启用，不读写旧Root键，也不向旧profile迁移。
 
-- [ ] 写PinnedRootShadowStoreTest及RootPushAcceptanceTest，以真实Root公开适配入口、真实Redis/现有Core准入，覆盖B118-025..032。展开active/early/nonactive及直接RPC结果与callback两个到达顺序：绑定尚未持久时只返回503待绑定，不buffer假接纳；active也须真实shadow CAS，不以内存batch计数签成功。强制在APPLIED后submit前、导出前、导出成功响应丢失停点；fixture仅阻塞/故障/计数/读原件。断言未导出或未持久观察调度时TTL永久且delete拒绝，业务已成功也不能造新证明；过期/腐坏tombstone不补签。
-- [ ] 实现单键create/replace/apply/markExported/markDispatchObserved/deleteSettled；所有replace保留proof和dispatch义务，apply与成员结果同一CAS；UNKNOWN读回原version/digest。putIfAbsent回执完全相同才PRESENT，异内容CONFLICT；读回确认后才markExported/响应。只有export与dispatch均已履行且原结算门满足才允许删shadow/恢复原TTL。
-- [ ] 逐项改coordinator的active/early callback、registerBatch successor、persistShadow首次创建及fallback、persistShadowIfCurrent、compareAndSetTask、deleteShadow、compareAndDeleteTask、Root receipt/settlement、failure hold及resume recovery；A2AEnabledServeOrchestrator的结算删除也走同一能力。新模式无本地锁/get-save fallback、无原taskStore.list全量定位；pendingPage有界查新namespace且重读最新snapshot。active继续原batch/原Core路径，不再并发另起新body；暂时不能调度的APPLIED保留dispatch-needed直到实际消费。非active重复APPLIED可重请continuation，但真实Core claim/EXECUTING仍是body准入，提交线程池成功不清dispatch义务。
-- [ ] 新PinnedRootTaskStoreView对普通SDK读写透明，仅Root专用接口进入envelope；RootRecoveryShadowReader用shadowPage有界定位本域conversation，最多检查4096条，未完成或损坏抛真实错误，不返空成功。S RunTreeTaskStoreDecorator按真实delegate建立能力视图，对确认Root写保留原观察语义；不支持即拒新模式。执行目标两新族及现有RootSettlementPersistenceTest、RootSettlementShadowRaceTest、RootSettlementFirstCreateTest、A2AEnabledServeOrchestratorCallbackRecoveryTest、A2AEnabledServeOrchestratorSdkContinuationHandoffTest和S RunTreeTaskStoreDecoratorTest；真实清单按字节影响补必要关联，不拿模拟CAS替真实Redis。限定R/S分别提交，S依赖受控安装后的R闭包，不自动合并分支。
+- [x] 写PinnedRootShadowStoreTest及RootPushAcceptanceTest，以真实Root公开适配入口、真实Redis/现有Core准入，覆盖B118-025..032。展开active/early/nonactive及直接RPC结果与callback两个到达顺序：绑定尚未持久时只返回503待绑定，不buffer假接纳；active也须真实shadow CAS，不以内存batch计数签成功。强制在APPLIED后submit前、导出前、导出成功响应丢失停点；fixture仅阻塞/故障/计数/读原件。断言未导出或未持久观察调度时TTL永久且delete拒绝，业务已成功也不能造新证明；过期/腐坏tombstone不补签。
+- [x] 实现单键create/replace/apply/markExported/markDispatchObserved/deleteSettled；所有replace保留proof和dispatch义务，apply与成员结果同一CAS；UNKNOWN读回原version/digest。putIfAbsent回执完全相同才PRESENT，异内容CONFLICT；读回确认后才markExported/响应。只有export与dispatch均已履行且原结算门满足才允许删shadow/恢复原TTL。
+- [x] 逐项改coordinator的active/early callback、registerBatch successor、persistShadow首次创建及fallback、persistShadowIfCurrent、compareAndSetTask、deleteShadow、compareAndDeleteTask、Root receipt/settlement、failure hold及resume recovery；A2AEnabledServeOrchestrator的结算删除也走同一能力。新模式无本地锁/get-save fallback、无原taskStore.list全量定位；pendingPage有界查新namespace且重读最新snapshot。active继续原batch/原Core路径，不再并发另起新body；暂时不能调度的APPLIED保留dispatch-needed直到实际消费。非active重复APPLIED可重请continuation，但真实Core claim/EXECUTING仍是body准入，提交线程池成功不清dispatch义务。
+- [x] 新PinnedRootTaskStoreView对普通SDK读写透明，仅Root专用接口进入envelope；RootRecoveryShadowReader用shadowPage有界定位本域conversation，最多检查4096条，未完成或损坏抛真实错误，不返空成功。S RunTreeTaskStoreDecorator按真实delegate建立能力视图，对确认Root写保留原观察语义；不支持即拒新模式。执行目标两新族及现有RootSettlementPersistenceTest、RootSettlementShadowRaceTest、RootSettlementFirstCreateTest、A2AEnabledServeOrchestratorCallbackRecoveryTest、A2AEnabledServeOrchestratorSdkContinuationHandoffTest和S RunTreeTaskStoreDecoratorTest；真实清单按字节影响补必要关联，不拿模拟CAS替真实Redis。限定R/S分别提交，S依赖受控安装后的R闭包，不自动合并分支。
 
 ## 5. T3：配置绑定、只读源资格与持久工作
 
@@ -239,3 +240,17 @@ python -X utf8 test/observability/jiuwen_bank_sdk_durable_push.py --runtime D:/G
 44族全部有主责且无遗漏，参数分支不是新增正式案。执行采用当前主线本人按T1→T2→T3→T4→T5→T6顺序；紧密协议不外拆。每任务按已核自有文件限定提交，日志/产物不入源目录；不自动合并S/R/W，不推远端。修复、覆盖/证据、正式净变化三栏分别报告，保留FAIL-OPEN/BLOCKED/NOT_RUN/SKIP。
 
 119准出只为本计划/接口和来源核对完成，全部checkbox未勾选。本轮交付后等待计划核对；下一唯一施工动作是T1的独立正负控与最小协议实现，不能把119文档检查当44族或完整P02已通过。T6源码/组件/网络收官后停止，新候选/native另按原必要门安排。
+
+
+## 121 T2实施补充与后续依赖（进行中）
+
+实际RPC-first前窗要求同一Root envelope补有界期待、实际batch消费及准备结算摘要，详118设计121节；不改wire、SDK Task键、原Core许可或Redis选型。T2所有四步仍未勾选，先补公开入口可失败用例再实现。只有真实终态RPC/成员绑定生成期待；APPLIED仍必须是实际新请求的Root CAS。非resume不等于无SDK派发义务；准备事实摘要与真正消费分开。
+
+T3补充主责：receiver Root期待容量的原输入前置准入、票据读回、UNKNOWN保留及仅在接收义务完全履行后的释放；sender无push opt-out不创建sender投递工作，不能替代receiver容量保护。继续用既有Runtime Redis/受控所有权，原B118-016展开receiver分支，不新造正式案。
+
+T5补充准出：开启receiver必须具有上述期待容量与真实消费/回执恢复能力，否则启动拒绝；默认关闭及本地角色边界不变。T6扩展RPC先完成/后继batch先出现、随后原work callback到达的真实银行矩阵；新增扩测理由为已复现来源丢失窗口，非无理由全量。仍不自动激活候选或回放旧pending。
+
+
+121 T5生命周期补记：T2新Root视图只显式组件调用。reset会在任一同conversation Root记录存在时保守拒绝；解除pin恢复TTL不等于原Root结算清理已完成。T5 ready前必须经原事实回执/continuation终结门验证条件回收及reset正控，与receiver全局容量一起作为启用依赖，不得直接删有义务记录或按父Task完成放行。此处不新增正式案，也不启动T5。
+
+121 T2最终签收只限源码/组件；原Root竞争测试故障注入入口修正属于直接关联测试补强，R14/S2限定文件及实际提交见报告。

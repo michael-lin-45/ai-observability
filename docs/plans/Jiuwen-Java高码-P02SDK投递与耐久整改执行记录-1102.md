@@ -1,5 +1,7 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](../tests/observability/Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。以下120及更早停止点均为历史；先核R/S实际HEAD、私仓及源码SHA，不按旧PID操作，用户AGENTS预存修改不暂存。
+
 > 1103最新120停止点：120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 唯一下一步：按已确认119计划T2实施真实Root原子接纳、全部shadow写路径的proof/dispatch保留及回执导出恢复；不重批Redis/118/119，不重跑未变T1，不新Agent/worktree/push。当前独立T1单元完成后停止，T2–T6未施工。
 
 > 1103最新119停止点：119接口/分步计划已形成：主人“继续下一步”接续确认118；当前主线本人顺序执行方案细分T1–T6，44族逐项映射仍全NOT_RUN。明确受控服务对、私有Root envelope/全部写者及dispatch pin、真实客户端配置、角色/远端离线边界和实际POM下fresh快照。仅文档/只读来源，未改生产或测试代码、未构建/install/网络/新候选/native；117两个FAIL-OPEN/三场actual1及正式85/2/6/1、AGT020 WAITING_SOURCE不变。 唯一下一步：核对119计划后从T1目标正负控与最小协议实现开始；不重批Redis或118，不新Agent/worktree/push。源码/组件与网络包收官后停止，候选/native另按原必要门。
@@ -16,6 +18,17 @@
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+## 121：119 T2真实Root接纳与全部shadow写路径（1103，源码/组件限定收官）
+
+- 问题/责任：117 B117-F/R的Root接纳缺口，Runtime共享机制；目标是成员结果与APPLIED/dispatch同键CAS、全写者保留、真实导出后回执，非SDK ACK或业务执行许可。
+- 源/依赖：W1eae3d30761d37116a180c5f8318adfd6c719d57，R5db4bc0e5134b77132426db7f610667f9e1a687a；S e56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696。现场与用户AGENTS SHA见tmp/test/p02-push-root-121-1103/start-heads.json。
+- 允许/资源：119 T2六新增类/协议类型、coordinator/batch/orchestrator、两新族及直接相关回归；S仅RunTreeTaskStoreDecorator及测试。W权威/用例/报告/证据/交接。N/repository唯一私仓，N/push-implementation-121/t2独占输出；若S必需受控安装R则单记差异，不碰默认M2/外部R107缓存。
+- 可失败判据：真实Redis竞争CAS单胜、同提交证明读回；未导出或dispatch未持久观察时不删除/不TTL、不丢proof；重复只回原件，错Root/身份/源/腐坏/未知不可签成功；原公开回调/Root/Core准入保持。
+- 回归：119 T2两新族及规定RootSettlement/CallbackRecovery/Continuation/S透明链，按影响补必要旧族；稳定后同源fresh。T1纯协议已闭不机械重复，若协议类型被改则按真实影响纳入。
+- 原生/停止：只T2源码/组件，未接网络/生产profile，无新候选或native，不启停现役栈。全部写者及S透明链闭合、报告与限定本地提交后停；T3–T6未做，117 FAIL-OPEN及正式85/2/6/1不转签。不新Agent/worktree/push，不夹带用户AGENTS。
+
+121结果：121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 完整命令、22阶段原件、所有真实exit/失败及源依赖绑定见[121报告](../tests/observability/Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。
 
 ## 120：119计划T1协议/身份组件施工（1103，限定收官）
 

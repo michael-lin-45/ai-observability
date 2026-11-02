@@ -1,5 +1,6 @@
 # P02 持久push投递测试方案与用例（118，1103）
 
+> 121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)；以下120现行及118/119阶段状态为历史，不覆盖本次T2组件结果。
 > 120现行：120限定收官：119 T1协议/身份组件已实现，Runtime提交5db4bc0e5134b77132426db7f610667f9e1a687a（五个新增生产类、一个测试类）。最终同源fresh PushProtocolTest实际113项、0失败/0错误/0跳过、Maven exit 0，墙钟123.599秒；823源/5202私仓文件首尾稳定，加载来源和owned进程离场已核。只关闭T1源码/组件门，未接默认装配、网络、持久工作或Root接纳；未install/新候选/native，117两个FAIL-OPEN及三场actual1保留，正式85/2/6/1及AGT020 WAITING_SOURCE不变。 [120报告](Jiuwen-Java高码-P02持久push-T1协议组件报告-1103.md)记录实际清单；下文“44族全NOT_RUN”为118/119历史阶段。当前B118-004/014/022/024/034仅协议子断言PASS，五个完整族未关闭，其余39族NOT_RUN。
 
 状态：设计态，全部44个用例族NOT_RUN。主人已选择复用Runtime Redis；完整设计尚待评审。本件没有执行产品测试，也不改变117的FAIL-OPEN、三场actual1或正式账本。
@@ -87,3 +88,19 @@
 PushProtocolTest最终113项/0失败/0错误/0跳过，actual0，123.599111秒。B118-004的受控URI/裸凭据拒绝、014的封闭schema/重复键/整数/尺寸、022的完整身份元组/请求及回执签名、024的同ID异字节在协议摘要绑定层拒绝、034的受控key引用/版本/瞬时授权分别执行T1组件正负控。024的HTTP409、零Root变更与重复读原证明仍NOT_RUN；004/034在真实持久原件与部署轮换的检查也未运行。各族剩余真实源资格、持久工作、HTTP、Root导出及部署恢复未运行，不能整族转PASS。113是参数化执行条目，44是合同族，正式94分母不变。最初编译基线、三次红结果及最终fresh分别保留；SDK错形状夹具扇出不计生产缺陷数。
 
 源/依赖/类及JAR/进程身份/命令exit/XML清单见120报告与evidence/r37-p02-push-protocol-1103；未安装新Runtime闭包，不把旧私仓签为新实现。T2从Root真实Redis单键接纳与proof/dispatch pin开始，保持fixture只注故障、计数和读原件。
+
+
+## 121 T2补充判据（组件收官，完整族仍未签收）
+
+- B118-025：实际公开RPC-first到Root结算/后继batch，首个push尚未到达；真实原绑定必须保留。请求到达前无APPLIED；到达后真实CAS接纳并导出，不重跑Root/Leaf业务。父Task完成本身不授补签；只有先前持久期待及本次真实VerifiedPush可触发新提交。
+- B118-026/028：旧batch期待跨后继、全部写者及冷启保存；旧请求只记原proof，不改当前batch结果。已导出但未消费仍pin；shouldResume=false及submit成功均不能清消费。真实Core execution单胜或事实回执同源核验后才解消费义务。
+- B118-027/029：非resume冻结事实前后、实际事实已写但Root回执CAS响应未知/进程离场；准备摘要不是消费，冷启须真实源读回，不能套旧WAITING回执。原件缺失/腐坏不修复成功；真实回执字段和MAC固定重放。
+- B118-030..032：Root SDK父身份、producer/owner、当前或原期待成员与委派精确匹配；两个相同remote Task的不同Root不得按扫描第一条接纳。普通SDK公有TaskID/metadata不能进入Root新namespace；reset先核Root义务，不先清Core/SDK。
+- B118-016及T3/T5关联：receiver期待容量需执行前准入、持久保留/UNKNOWN读回及受控释放；sender opt-out不伪称receiver无义务。缺能力拒绝ready，单记录192KiB及128项边界不得靠驱逐未决凑绿。
+
+实跑阶段及红绿只说明相应组件，113/129等执行次数不冒充44族整体关闭。Root真实SDK/银行与当前候选native仍按T6及后续候选单元原门，不因本修订重复旧M38 P01。
+
+
+121后续分支：B118-032/T5生命周期须补全义务关闭且原事实结算/continuation终结后reset可完成的正控，与现有有义务时拒绝reset负控成对；当前只签T2负控/存储解除pin，运行装配正控NOT_RUN。B118-016 receiver容量准入仍T3/T5必要项，无push发送opt-out不能绕开接收容量。
+
+121结果：121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 新存储14/Root17及S新增真实SQLite分支等子断言通过；44个合同族不整族转签，B118-016接收容量、真实HTTP/ACK/worker/装配及native部分仍NOT_RUN。唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。
