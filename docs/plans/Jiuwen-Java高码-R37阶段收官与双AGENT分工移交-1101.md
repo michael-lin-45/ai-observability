@@ -181,3 +181,11 @@ P01在原M38冻结闭包上完成N01–N05，原件 `D:/GitHub/closures/r37-c04-
 1102 E01–E03已审查并按序接收五提交至主线b031fb7，最终新组合Python六族55、Java三类默认fresh66均actual0且零F/E/skip；1244输入与8270依赖SHA守恒。历史源绑定缺失及首轮55/1F（Java NOT_RUN、未独立归因）保留，最终完整重跑不拼签。原M38 P01只复用N01–N05，正式85/2/6/1、AGT020不变；本单元完成即停止，未创建工作树/Agent。
 
 §10及此前“待合并”是107收官时点历史，现以本节和集成报告为准。五映射78b29f7/fd1ee40/d639b10/572144d/b031fb7，外部HEAD8b55571与clean未变。半量包源起点更新到含接收与最新交接说明的主线提交，但当前不创建/派发、不恢复P02；唯一下一步等待用户安排或转发更新提示词。
+
+## 12. 1102用户授权后的半量包工作区准备（现行）
+
+用户已明确要求从162cc456be687374c69dc2fedfff4b2a0980d7f2新建半量包工作树/分支并更新提示词。W已创建于D:/GitHub/worktrees/mobile-ai-bank-demo-observation-1102，codex/jiuwen-observation-closure-1102；S已创建于D:/GitHub/closures/r37-observation-solution-1102，codex/jiuwen-observation-solution-1102，源e56c9daed；U已创建于D:/GitHub/worktrees/mobile-ai-bank-ui-observation-1102，codex/jiuwen-observation-ui-1102。本次准备文档在W基线上同步，不改变生产施工基线。§11不创建的停止安排已被本次明确授权更新，E01–E03历史证据及原停止事实保留。
+
+UI历史7修改/4新文件已先真实备份；用户后续明确授权提交和推送，原U的dev-obs形成9348959257d66d1084c0b57272e35acf178b0286，GitCode/GitHub均同SHA，新U已无损快进且clean。原U18文件135测试与类型检查actual0；不冒称新U依赖、制品或原生验收。首次新树patch仅换行字节差异已按原件恢复，失败及修正记入准备回执。
+
+R37bd2101、Coreac367478保持只读；旧外包8b55571及其证据保留。私有区D:/GitHub/closures/r37-observation-1102-cache已建，但Maven依赖尚未复制/验证，cacheCopied=false。未启动Agent、功能施工、构建、服务或资金输入，未推W/S/U新分支；正式净变化0，P02仍暂停。具体工作范围继续按《剩余半量独立模块移交提示词-1102》，实际准备来源/回执按《半量包工作区准备记录-1102》。唯一下一步为外部Agent从新W核第一组真实SDK源/owner现状后开始已授权施工。
