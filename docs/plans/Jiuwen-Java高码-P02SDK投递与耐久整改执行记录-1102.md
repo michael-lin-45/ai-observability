@@ -1,8 +1,23 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 115限定收官：R4dbdeee6修复严格SDK false/default的阻塞首响应；相关61族clean866、Solution8族66、银行SDK4案及最终五HTTP场景均actual0，零F/E/skip。409生产class同fresh/安装包，Ext182同字节；各验收源/私仓SHA稳定，受控install变更15项。正式净变化0，未新候选/native。
+
 > 114阻塞合同审计收官：R9dc29a09仅测试变化，最终Pipeline clean50/0F/0E/0skip，actual0、102.770秒。实际SDK1.0的false/default超过固定5秒后返回WORKING，原query仍阻塞；首响应协议门FAIL-OPEN，生产修复0、正式净变化0。654源/5202私仓首尾稳定，无install/新候选/native。
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
+
+
+## 115：严格SDK阻塞返回适配（限定源码/组件收官）
+
+- 问题/责任：P02 SDK依赖/Runtime适配；114固定false/default超过SDK工厂5秒即回读WORKING，协议FAIL-OPEN。目标是首响应只给原执行终态/中断态或真实错误，不能以最终ACK补签首响应。
+- 源/依赖：W4aba9556658e94cc796c101612d0063a7b9675ea、R9dc29a09fc24145ec7ffb19404bd7751d4c8a822、Se56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696；开工均clean，HEAD/branch/status见N115/start-heads.json。主线N/repository5202文件逐轮首尾SHA；不写默认M2/外部分包固定R107缓存。
+- 允许/资源：R TerminalDeliveryRequestHandler及同包最小阻塞聚合器、Pipeline/RequestHandler相关测试；如直接合同需要才最小调整工厂/队列。W本单元方案/用例/报告/交接，必要bankjoint测试/网络driver仅用于绑定新闭包。N/sdk-blocking-response-115独占输出/temp，主线私仓仅稳定后受控install。S/Core生产只读。不激活现役、不操作历史pending、不推远端/新worktree/Agent。
+- 设计裁决：严格opt-in wrapper的false/default通过同一SDK公开onMessageSendStream消费原执行事件，保持原ServerCallContext query标记与输入/历史范围；只执行一次、无新Task写者/业务重试/数据库轮询/额外线程池。true继续原onMessageSend；外部stream入口不变。同步聚合等首个终态/中断态事件或Message，终态按实际Store读回并精确比对Task/context/status/marker/事件metadata，早闭、异身份/代次或错误必须拒绝，不能构造成功Task。Message结果原样保留。中断取消本次订阅并传播错误/恢复interrupt，不冒业务取消或资金回滚。
+- 可失败：真实SDK异步query阻塞超过6秒，严格false/default此时不得返回；放行后一次原执行返回准确COMPLETED/INPUT_REQUIRED及实际Task/ACK，普通/透明各覆盖。相同SDK非严格入口保留5秒WORKING对照；true仍进展首响应。保持query不变streamQuery、错误传播、早闭/错身份拒绝、请求取消后订阅退出且不重复body。114历史原件保留，升级适用断言不是删除失败。
+- 回归：先规范RED→最小实现/错误退出目标→直接Pipeline/Handler相关合同；稳定后60族加新聚合器族最终同源clean。生产入口变更后主线私仓受控install并逐类核包；S8族与实际SDK银行HTTP初始blocking/确认取消直接合同以新依赖验证，必要五场post-body回归因入口路径变化重跑。不默认后台/全栈/native。
+- 原生/停止：本单元仅源码/组件/主线私仓及受控网络验证，新完整候选与规定native另列NOT_RUN。P01只原M38候选/配置/输入，正式85/2/6/1、AGT020 WAITING_SOURCE及FAIL/NOT_RUN/SKIP保持。实际命令/exit/UTC/墙钟/XML、源/依赖前后SHA与owned PID+birth离场齐全；固定本单元结论并本地限定提交后停止，下一回非active callback恢复。
+
+Ruling：采用SDK公开原事件流解决其unary5秒回读的根因，避免盲目增大期限或在未知输入上轮询。同步等待到原可返回事件或期限/请求中断，已发布终态或中断态不另等publisher关闭；没有新增后台worker或承诺任意副作用exactly-once。较新Context7文档只辅助API，实际1.0 jar字节码/同版本测试为准。若公开stream路径不能维持原query/历史/取消边界，保留失败并收窄修复，不用夹具补业务判断。
 
 
 ## 114：SendMessage 阻塞合同差异审计（审计收官，协议FAIL-OPEN）
@@ -650,3 +665,31 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 114阻塞合同审计收官：R9dc29a09仅测试变化，最终Pipeline clean50/0F/0E/0skip，actual0、102.770秒。实际SDK1.0的false/default超过固定5秒后返回WORKING，原query仍阻塞；首响应协议门FAIL-OPEN，生产修复0、正式净变化0。654源/5202私仓首尾稳定，无install/新候选/native。 唯一下一步：处理严格SDK入口的blocking响应适配缺口，先固定慢false/default的规范失败判据与同版本SDK对照，再最小修复；不得只增大5秒或把最终ACK当首响应通过。非active callback恢复、自动push sender、新候选/native继续排后，不重开113已闭post-body窗口。
 
 114最终：新增20加原Pipeline30，50例完整同源clean通过；与113仅1个测试源差异，生产与私仓SHA相同，复用113原组件结果不相加。首响应合同仍FAIL-OPEN。实际SDK字节码工厂5/2秒与首响应/ACK分层；Context7为较新1.3索引，1.0源码下载失败保留限制。所有原件及命令/exit/UTC/PID+birth见114报告/E索引。
+
+
+115 blocking-red：actual1、110.502秒、12/8F/0E/0skip；8条规范慢false/default因未抛TimeoutException而失败（原方法提前返回），4条true对照通过。654源/5202私仓首尾稳定，owned离场。保留原件，开始最小实现。
+
+115设计补充：已核现有A2AProperties.taskCompletionTimeoutSeconds=300，尚无调用使用。沿用该设置限定同步聚合future等待，而非新造超时配置；普通/hosted工厂显式传入，旧decorate/构造签名保留默认300。只在严格启用时验证正值，非严格路径保持。到期/中断调用本次SDK消费cancel callback并取消订阅，返回明确InternalError；业务执行和Task写者不取消、不重试。允许对应A2AAutoConfiguration/HostedRuntimeAssembler最小参数接线及相关测试。上下文/SDK同步初始化IO不冒充已被此future期限覆盖。
+
+
+115 blocking-green：143/0F/0E/0skip，actual0、186.454秒；655源/5202私仓首尾稳定，owned离场。普通/透明规范慢false/default成功超过6秒等待，query不变streamQuery；同SDK非严格5秒WORKING对照保留。blocking-exit-target：23/0F/0E/0skip，actual0、108.667秒；656源/5202私仓稳定，owned离场；实际SDK超时/中断后原query一次完成/ACK、collector只读状态/marker/错误/退出边界通过。新增bank网络首响应须INPUT_REQUIRED且与实际持久输入marker/context一致，不能继续接受进展首响应。按生产入口变化执行最终61族fresh、受控install、新依赖S8族和五场银行HTTP；不重跑不相关全栈。
+
+
+115最终fresh运行中发现聚合条件缺口：TaskBirth原真实SDK fixture发出INPUT_REQUIRED而不立即close publisher；等待onComplete会在已有中断结果时误等300秒。不得把旧fixture改成强行close来配合生产。保留该完整轮回执，聚合准出修为收到首个终态/中断态事件（或SDK Message）后就读回真实Task并比对，随后结束本次消费，不以publisher关闭作为额外业务完成条件；早闭无终态仍失败。新增不关闭publisher的独立负/正控，先固定RED；当前最终轮不可拼接为成功。
+
+115新依赖银行回归取BankSdkConfirmationDeliveryTest四案（query/stream确认body1、业务取消body0），结合五HTTP窗口覆盖本轮变化的SDK入口；其余银行合同源/业务生产路径未改，旧103非SDK用例仅按原源引用，不冒称新SDK下完整107已重跑。若此直接门失败再按原因扩展。不因每次SDK适配重跑未受影响的money/ledger全族。
+
+
+115 runtime-fresh-final失败：完整61族863/1F/0E/0skip，actual1、707.288秒，656源/5202依赖稳定，owned离场。唯一F为TaskBirth.realPublicSdkCreatesExactlyItsOwnBootstrapThenTheOriginalStatuses(false)，原INPUT_REQUIRED事件已发布但collector额外等onComplete到300秒，属于生产聚合条件缺陷，不改原birth夹具。该真实完整失败已是有效RED，不另跑一遍同因负控；追加三条open publisher回归后最小修为首个终态/中断/Message完成future，并保留实际Store精确比对/错误/早闭拒绝。超时/中断实际SDK用例再加消费pool active=0、原query pool active=1且latch未释放的观察，证明停止的是本次消费，不借teardown结束冒自然离场。新目标后最终61族完整同源重跑，不拼本轮862绿与定向绿。
+
+
+115 blocking-open-green：59/0F/2E/0skip，actual1、63.980秒，656源/5202私仓稳定，owned离场；原TaskBirth及23条collector（含open publisher3条）已过。两E仅新观测夹具把Executors.newSingleThreadExecutor外包对象强转ThreadPoolExecutor；消费池idle判据已到达，原query池类型检查报错。换成等价fixedThreadPool(1)保持单线程语义及全部消费/原query活跃断言，不改生产。下一目标59后完整61族新clean。
+
+
+115 blocking-open-verified：59/0F/0E/0skip，actual0、63.580秒，656源/5202私仓稳定，owned离场。原TaskBirth等待合同、23条collector和两条实际SDK消费池idle/原query仍active均通过；唯一生产修正为onNext终态/中断/Message完成future。开始runtime-verified-final完整61族新clean，不拼上轮863结果。
+
+
+115 runtime-verified-final：完整61族866/0F/0E/0skip，actual0、397.308秒；656源/5202私仓首尾稳定，observed owned离场。旧863/1F完整失败保留，不拼接。8个R源文件raw/LF/blob与父9dc29a09工作树绑定，源码本地提交4dbdeee62620d5166ff67df1669b0a67fbcefb74，R clean无推送。fresh App269/Spec78/Common62共409 class已采集，之后仅主线私仓受控install及新依赖验收；未新候选/native或转签。
+
+
+115限定收官：R4dbdeee6修复严格SDK false/default的阻塞首响应；相关61族clean866、Solution8族66、银行SDK4案及最终五HTTP场景均actual0，零F/E/skip。409生产class同fresh/安装包，Ext182同字节；各验收源/私仓SHA稳定，受控install变更15项。正式净变化0，未新候选/native。 唯一下一步：从非active的持久等待接收真实callback并触发Root恢复CAS；自动push sender、新候选/native继续排后，不重开已闭阻塞响应或post-body交错。 新依赖S66 actual0/180.892s、银行4 actual0/88.241s、统一五HTTP actual0/214.792s；3367/5822源及5202依赖稳定，409类及Ext182同字节，owned离场。补证首次长路径读取错误保留，不重跑测试。全部原件/退出/源映射见115报告与combined-proof。

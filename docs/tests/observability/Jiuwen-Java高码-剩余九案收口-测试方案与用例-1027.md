@@ -2256,3 +2256,20 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 
 39.114实测：直接/透明各6条慢配置对照共12（false/default8返回WORKING，true4返回SUBMITTED），再加直接/透明false/default期限内完成8正控，原30全保留，最终clean50/0F/0E/0skip，actual0、102.770秒。首轮12/4F是true首响应oracle过严，原件保留。B114-F行为复现PASS但首响应协议FAIL-OPEN；B114-T/D/R组件PASS，native/新候选NOT_RUN。不得删去首响应风险，只引用后续ACK或50绿转签。
+
+
+### 39.115 P02严格阻塞响应（1102，限定组件通过）
+
+- B115-S：严格false/default×普通/透明×COMPLETED/INPUT_REQUIRED共8条，阻塞原query超过6秒仍无首响应，放行后准确原Task/ACK，query/birth/terminalWrite各1、streamQuery=0。
+- B115-C：同版本非严格SDKfalse/default两终态4条，保留5秒WORKING事实；true与期限内终态旧正控保留，不混为修复结果。
+- B115-E：聚合器只读真实结果；stream错误原样、早闭无终态拒绝、Task/context/状态/marker/metadata变化拒绝；Message原样。中断恢复interrupt、取消订阅，取消消费不等于业务cancel。
+- B115-R：相关合同最终clean及新生产闭包S/银行必要回归；源/实际加载/依赖/真实exit/XML/UTC/owned退出独立取证。native/正式案不跨签。
+
+
+B115-E补充：现有completionTimeout参数传递、非法值strict拒绝/legacy保持；未结束publisher到期与请求中断均停止消费、没有第二次执行/Task写入。
+
+
+B115-O：INPUT_REQUIRED/AUTH_REQUIRED/COMPLETED已到达而publisher不调用onComplete的3条；必须读回原Task并结束消费，不能误报聚合超时。原TaskBirth真实SDKfixture保留，不为新代码强行close。前一Full若失败，最终完整同源重跑，禁止拼接。
+
+
+39.115最终：规范慢8、非严格同SDK对照4、collector23及消费退出2均在完整61族866/0F/0E/0skip中，actual0/397.308s；S66、银行SDK4、新首响应与旧四post-body交错加默认对照的统一五HTTP均actual0。网络首响应使用原始HTTP Task核context/marker，不以归一化id/status替代。所有源/依赖/原件与退出见115报告；B115-O原birth与open publisher通过，早期红/完整失败/夹具2E原件保留。新候选/native NOT_RUN，正式净变化0。

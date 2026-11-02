@@ -73,9 +73,14 @@ def case(args,name,java_args,compiled):
    require(actual['sha256']==hashlib.sha256(expected.read_bytes()).hexdigest(),'SDK_RACE_FIXTURE_CLASS_DRIFT')
   first_raw,first_frames=send(rp,sid,'向张三转账100元',False)
   (folder/'initial-wire.txt').write_text(first_raw,encoding='utf-8');first=task_updates(first_frames)[-1]
-  require(task_state(first) in ('working','submitted','input-required'),'SDK_RACE_ROOT_NOT_WAITING');task=first['id'];report['rootTask']=task
+  require(task_state(first)=='input-required','SDK_RACE_BLOCKING_RETURNED_PROGRESS');task=first['id'];report['rootTask']=task
   report['initialHttpTask']=first
   wait(lambda:task_state(raw_task(server.port,task))=='input-required','SDK_RACE_ROOT_DURABLE_WAIT')
+  durable_first=raw_task(server.port,task);marker='openjiuwen.internal.terminal-delivery'
+  first_wire=first_frames[-1].get('result',{}).get('task')
+  require(isinstance(first_wire,dict) and first_wire.get('id')==task and first_wire.get('contextId')==durable_first.get('contextId') and first_wire.get('metadata',{}).get(marker) is not None and first_wire['metadata'][marker]==durable_first.get('metadata',{}).get(marker),'SDK_RACE_BLOCKING_SOURCE_CHANGED')
+  report['initialHttpRawTask']=first_wire
+  report['initialBlockingResult']='INPUT_REQUIRED_SAME_DURABLE_INPUT'
   initial_journal=journal(server.port,'intent-bank-router',task,1)
   shadow=raw_task(server.port,'shadow:intent-bank-router:'+task);batch=shadow['metadata']['_remote_batch'];member=batch['members'][0];leaf_task=member['remoteTaskId']
   require(task_state(raw_task(server.port,leaf_task))=='input-required','SDK_RACE_LEAF_NOT_WAITING')
