@@ -1,5 +1,40 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 110当前授权：用户要求继续后续。W6c6d6f1bc3bf7e42928e72de1c7682b25cec124e / R09d0a7a0b5f4de6c9665ec6e338cfd2304c2cc81均clean；外部独立半量及固定R107不动。
+
+## 110：Pipeline独占的显式启停与单页周期恢复（源码/组件已完成）
+
+- 问题/责任：P02 Runtime。109只读发现与108恢复仍由调用方手动组合；补同一Pipeline独占、默认关闭的控制器，不改持久schema、恢复许可、业务handler或Task写者。
+- 源/依赖：上述W/R；SDK1.0.0.Final/Jedis7.0.0/JDK17/Maven3.9.16，N私仓仍107安装后的5202文件。输出/temp/npm-cache在N/sdk-recovery-loop-110；S/Core、外部W/S/U只读，N/repository不install、不写默认M2。
+- 允许：Pipeline增同一配置返回同一控制器的recoveryLoop(Settings)，新TerminalDeliveryRecoveryLoop及目标测试，原Factory/Pipeline相关测试；自审确认的SDK子线程退出缺口允许既有Dispatcher最小受信退出证据，不改恢复/claim/Task写协议。设置显式enabled、countHint1至32、fixed-delay interval50至60000ms、shutdownWait10至5000ms；disabled默认16/1000/2000，无线程/I/O。同bundle不同配置拒绝，不能开多个调度器绕过非重入门。
+- 可失败：runOnce每次最多一次109发现（或缓冲页）及32个108单Handle恢复；周期start首轮立即、之后fixed-delay，重复start幂等、手动/周期互斥，忙时BUSY且零I/O。cursor只在完整一轮后推进，scanComplete与逐Handle Outcome分开；扫描结束下一周期从0重新扫描。故障传播给手动调用者，记录真实失败并保持原cursor，周期RuntimeException显式计数/脱敏类型日志后下周期可重试，不能吞为空成功。
+- 停止边界：close先停止新轮/新条目的准入，取消本对象future并中断自有worker；已准入的发现页或Handle操作可能完成，不承诺任意阻塞存储硬中断。有限等待内未退出抛SHUTDOWN_TIMEOUT并保持STOPPING，后续可close复核；不得报CLOSED。手动调用线程不由控制器随意中断；close自调用拒绝，关闭等待被中断保留标志及STOPPING。CLOSED单实例不重启。最后一个真实Outcome保留，不把非CONFIRMED或中断变成功。
+- 回归：公开能力RED→控制器默认关闭/边界/页尾/非重入/重复启动/故障与游标/停机超时及资源原件→真实public SDK producer失败，经周期自动发现+108恢复原事件且handler不重入→最终原54族加新loop族同源clean。扩大因新调度执行与并发/退出及工厂消费者合同；不重建S/Core/整栈。
+- 原生/停止点：本单元为可显式start/close的生产组件；不新增Spring Bean/HTTP/启动器配置，不在任何真实部署调用start。普通/hosted部署生命周期接线是下一完整单元，需先落实失败启动回滚和借用资源停止顺序，避免未退出调度器被伪称已清理。完整银行callback/取消、新候选/native继续NOT_RUN；正式净变化0。
+
+110有效RED：loop-red 13/1F/0E/0skip、actual1、68.004秒，仅新能力入口缺失；647源/5202依赖首尾SHA稳定，owned进程退出。
+
+
+110首相关loop-target：50/1F/0E/0skip，actual1、67.862秒。loop12全绿；新public SDK已ACK但整页未结束，测试过早断言completedTicks，属回执层级时序错误，不计生产RED。改等待实际整轮回执，不改生产/不删断言；补真实中途Error前已完成Outcome/原cursor重试、停机禁止第二Handle与caller预中断。649源/5202依赖稳定、owned已退出，旧原件保留。
+
+
+110 loop-related-green命名不代表通过：53/1F/0E/0skip，actual1、106.314秒，SDK联调已过；新增恢复中途停机负控的通用latch提前拦住SCAN，未命中实际recovery READ。实际outcomes为空如实保留，此为夹具注入层错误。拆开SCAN/recovery的entered/release，先断言actual recoveryReads=1及BUSY后再close；生产同字节，重复相关门理由为该夹具修正。原649源/5202依赖稳定、owned均退出。
+
+
+110 loop-related-final：3族53/0F/0E/0skip，actual0、92.872秒；649源/5202依赖首尾稳定，owned离场。生产相对首相关同字节，两次修正均为测试oracle/注入位置，已进入规定55族同源clean，未预签结果。
+
+
+110自审新增必要退出门：修改前fresh-final 55族748/0F/0E/0skip、actual0、217.399秒成立但不是最终源。真实95 dispatcher在子processor 2s不退时抛RECOVERY_PROCESSOR_DID_NOT_EXIT；110原通用异常重试和仅核自有executor，可能在SDK子线程仍活时CLOSED。按§6.8执行/错误签收缺口先修，先加真实SDK写阻塞负控；必须停调度并保留受信子线程退出证据，子仍活close拒绝，后续实际退出才CLOSED。最终须新源55族clean完整重跑，不拼旧748。
+
+
+110子处理器有效RED：child-exit-red 1/1F/0E/0skip、actual1、100.119秒；真实recovery processor仍活、dispatcher已清理失败而loop.close未抛异常，复现错误CLOSED生产缺口。负控finally放行并join本fixture实际子线程，源/私仓稳定，owned最终离场。现补仅真实dispatcher可构造的ProcessorCleanupFailure/hasExited，loop识别类型停调度并保留STOPPING；子未退则close CHILD_DID_NOT_EXIT。
+
+
+110子处理器修正相关通过：child-related-green 四族83/0F/0E/0skip、actual0、103.471秒，649源/5202依赖首尾稳定，owned均离场。真实子仍活关闭拒绝、typed故障停调度、实际退出后关闭通过；Task已终态但journal仍SEALED如实保留。进入fresh-child-final完整55族新clean，不复用旧源748为最终。
+
+
+Ruling：沿已批P02 A方向，把有界单页循环做为完整组件交付；不把JDK调度注册自动等同部署已接线。自动装配跨普通/hosted不同启动与共享资源停止协议，下一单元整体接线，不能以隐式Bean抢先激活。CPU/计费与未单独计时的定位/文档累计耗时未知，各实际测试起止和Maven墙钟单记。
+
 > 109接续：用户再次要求继续。W80175ec0f91fc3d1c476495cb6f48504b918b656、R7a80c4063ce2f519711d588a21ada4936de06330均clean；外部P06/P07/P09/P10及固定R107不动。下方107暂停与108施工信息各保留原时点。
 
 ## 109：固定角色只读分页候选发现（源码/组件已完成）
@@ -486,3 +521,7 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 109最终回执：R09d0a7a0；最终54族clean 731，0F/0E/0skip，actual0、320.830秒。647源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。109只读分页发现及显式恢复组件PASS；无install/候选/native，正式案净变化0。
 详《P02只读分页发现子门报告-1102》及P02执行记录109；下一单元受控启动/周期调度，不重做107/108或E01–E03；外部分包固定R107不动。
+
+
+110最终回执：R3c132db8；最终55族clean 749，0F/0E/0skip，actual0、200.949秒。649源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。110显式启停/周期恢复源码与组件PASS；无install/部署/新候选/native，正式净变化0。
+详《P02显式周期恢复与退出子门报告-1102》及P02记录110；下一整体接普通/hosted部署生命周期，固定外部R107不动，不重做108/109。

@@ -2160,3 +2160,27 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 109最终回执：R09d0a7a0；最终54族clean 731，0F/0E/0skip，actual0、320.830秒。647源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。109只读分页发现及显式恢复组件PASS；无install/候选/native，正式案净变化0。
 详《P02只读分页发现子门报告-1102》及P02执行记录109；下一单元受控启动/周期调度，不重做107/108或E01–E03；外部分包固定R107不动。
+
+
+### 39.110 显式启停及单页周期恢复
+
+源/准出/停止见79§11.30.110、P02记录110；沿原P02，不新增正式案。当前NOT_RUN。
+
+| 子项 | 可失败判据 | 原件 |
+| --- | --- | --- |
+| 默认/配置/归属 | 默认关闭无线程/I/O，参数上下界，同Pipeline同配置同对象、不同配置拒绝 | 公开入口、独立调用/线程计数 |
+| 单轮/分页 | 32条恢复上限，109尾页不丢，完整轮才推进，非成功Outcome保持、scanComplete不冒恢复完成 | 实际journal/Task及每轮参数 |
+| 调度/并发 | 首轮立即、重复start无重复worker，fixed-delay重复，手动/周期BUSY不重叠、不阻塞再入 | 实际线程身份、传输barrier计数 |
+| 故障/游标 | SCAN/读异常原样传播，周期失败有回执并重试同cursor，不造空成功；未知恢复异常保留已完成项及原cursor | 真实异常与持久原件 |
+| 退出/中断 | close禁新轮/条目；自有worker退出才CLOSED，阻塞时超时STOPPING可复核，自调用拒绝、caller中断保留 | latch故障注入、原件、owned线程/PID |
+| SDK真实联调 | public SDK写失败形成SEALED/WORKING，经周期发现后108恢复原事件及ACK；handler计数不增 | 实际SDK/原Task/journal与独立计数 |
+| 最终同源 | 原54族加loop族clean，准确XML集、源/依赖首尾SHA、实际退出及资源离场 | argv/exit/XML/源与classpath清单 |
+
+普通/hosted部署生命周期自动接线、完整银行链、新候选/native与正式案本110 NOT_RUN；disabled不因本组件测试被自动启用。
+
+
+110子处理器退出必要补门：用真实SDK producer sealed原事件和真实recovery processor，在实际SDK_TERMINAL_FENCED_WRITE前阻塞并忽略中断，dispatcher2s清理失败后必须停周期、保留受信退出证据；子仍活时close CHILD_DID_NOT_EXIT且STOPPING，不得CLOSED。放行后join实际owned Thread，close才可通过；原Task可能已COMPLETED但journal仍SEALED，handler/创建/恢复写各1，不能伪报ACK。fixture只注写前阻塞、计数和读原件；不手造CleanupFailure或伪造hasExited。新增此门理由及最终源见79§11.30.110和P02记录110，修后须完整55族新fresh。
+
+
+110最终回执：R3c132db8；最终55族clean 749，0F/0E/0skip，actual0、200.949秒。649源与5202私仓首尾SHA稳定，owned身份最终全部退出或PID复用。110显式启停/周期恢复源码与组件PASS；无install/部署/新候选/native，正式净变化0。
+详《P02显式周期恢复与退出子门报告-1102》及P02记录110；下一整体接普通/hosted部署生命周期，固定外部R107不动，不重做108/109。
