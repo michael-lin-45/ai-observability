@@ -38,6 +38,19 @@ P06与P07共用采集源，作为一个完整责任组；P09的签发/验收/透
 
 ### 2. 隔离及文件所有权
 
+本次明确选择新目录/新工作树/新分支，不复用旧r37外包目录。以下目录1102已核不存在，仅为待创建的指定落点；本次文档交接没有创建或派发它们。
+
+| 角色 | 新包施工目录 | 分支及起点 |
+| --- | --- | --- |
+| W | D:/GitHub/worktrees/mobile-ai-bank-demo-observation-1102 | codex/jiuwen-observation-closure-1102；从本移交文件最后修改对应的主线提交建立 |
+| S | D:/GitHub/closures/r37-observation-solution-1102 | codex/jiuwen-observation-solution-1102；从上述Solution107源锁建立 |
+| U | D:/GitHub/worktrees/mobile-ai-bank-ui-observation-1102 | codex/jiuwen-observation-ui-1102；从上述UI HEAD建立，再按下文保全/重现现行dirty输入，裸HEAD不代表现行UI |
+| 私有缓存/临时区 | D:/GitHub/closures/r37-observation-1102-cache | 本包独占；按实际模块复制并记录来源/SHA，主线N和旧外包缓存只读，不共享写入 |
+| R | 不新建可写R施工树 | 原R107只读供核源；确需重建依赖再建自有R工作树/输出，不在原R上编译或install |
+
+旧D:/GitHub/closures/r37-external-coverage-1101保留原分支、提交与证据，继续作为原20%交付包。审查接收时由主线接收所需提交并做组合验证，旧树不变；本次尚未执行接收。新包可从当前107后主线起点做不依赖旧三项覆盖的P06/P07，不须闲等或自行merge旧包；若具体回归依赖旧覆盖，则显式记录并待主线接收后核最终组合。后续合并是集成动作，不能以更新目录起点暗中带过。
+
+
 先只读核各源的branch/status/HEAD及磁盘、运行引用。为本包建立独立W/S/U工作树及codex/jiuwen-observation-closure-1102、codex/jiuwen-observation-solution-1102等分支；R保持源锁只读，确需重建时才在独立R工作树/输出执行，不能写主线R；不直接写主线树，不reset/merge旧外包树，不借用主线index。目标已存在先核归属，不覆盖。依赖/cache、npm cache、构建输出、证据、Redis/H2/SQLite和动态端口均自有；受控复制缓存用真实副本，不用硬链接，不复制settings/凭据。复制缓存本身不证明可执行，首次构建保留解析输入和exit。
 
 U现有dirty：src/App.tsx、src/components/MessageBubble.tsx、QuestionCard.tsx、StatusBar.tsx、src/lib/api.ts、track.test.ts、track.ts；未跟踪 MessageBubble.disambiguation.test.tsx、StatusBar.test.tsx、src/lib/fe10-intent-compat.test.ts、runtimeInfo.test.ts。先保存只读源清单/SHA、差分与未跟踪原文件的真实副本，再在独立U工作树按明确patch重现并核字节；不checkout/reset/clean原U，不擅自提交他人dirty，也不把备份称签收制品。没有这层来源闭环，只能做不依赖U的观测组件，UI原生门保持未完成。
