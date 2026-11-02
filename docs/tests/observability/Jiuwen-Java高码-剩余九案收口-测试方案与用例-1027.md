@@ -2083,3 +2083,11 @@ fixture不设置history ThreadLocal，必须经过真实DefaultRequestHandler pu
 
 
 105结果：R71777d0f，最终42族clean580（spec16/app564）零F/E/skip、actual0、66.354s。真实执行CAS私有见证后绑定SDK callback下一交付代次，受控mapper新对象handoff及handler前准出通过；伪见证/复制/旧源/缺Task拒绝。Pipeline20/Coordinator54，相关193绿；14源绑定、5202依赖SHA不变、102 owned身份核离场/复用。源码/组件不代完整银行callback或冷启原生。无install/候选/native，正式净变化0；下一Root条件写与history receipt协同及全局受控装配。
+
+
+### 39.106 Root条件metadata与SDK history收据
+
+实际SDK history后prepare内conditional metadata更新，下一输入须成功；非metadata字段或SDK保护值变化不能借receipt推进；无来源/坏receipt/读后竞态与I/O不确定分别验证。目标→直接相关→同源fresh，不冒Root业务权限或原生签收。
+
+
+106结果：R368d320b，最终42族clean600（spec16/app584）零F/E/skip、actual0、76.440s。Root metadata CAS与精确SDK history receipt原子协同、已完成history后的同线程live只读修复通过；写仍一次消费，坏/缺receipt不反造，head移动不回legacy。Handler43/Pipeline21，4源绑定、5202依赖SHA不变、122 owned身份核离场/复用。无install/候选/native，正式净变化0；下一全局固定角色受控工厂及恢复，完整银行callback/取消/原生仍未闭。

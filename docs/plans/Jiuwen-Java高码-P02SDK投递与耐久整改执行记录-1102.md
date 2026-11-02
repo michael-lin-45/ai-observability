@@ -384,3 +384,29 @@ Ruling：把callback SDK flush放在原执行CAS后、handler前；使用实际C
 
 
 105结果：R71777d0f，最终42族clean580（spec16/app564）零F/E/skip、actual0、66.354s。真实执行CAS私有见证后绑定SDK callback下一交付代次，受控mapper新对象handoff及handler前准出通过；伪见证/复制/旧源/缺Task拒绝。Pipeline20/Coordinator54，相关193绿；14源绑定、5202依赖SHA不变、102 owned身份核离场/复用。源码/组件不代完整银行callback或冷启原生。无install/候选/native，正式净变化0；下一Root条件写与history receipt协同及全局受控装配。
+
+
+## 下一独立单元：Root条件metadata写与SDK history原文收据协同（P02，106）
+
+- 问题/责任：P02 Runtime严格TaskStore与既存Root条件协议交界；W0efd423/R71777d0f/S1b036ec30，SDK1.0.0.Final/5202私仓不变。正常SDK public history先清status message并写精确raw receipt；其后prepare阶段的Root条件metadata CAS可使该receipt过期，合法下一输入Working将被拒绝。
+- 允许：严格Store的compareAndSet对已验证history receipt的SDK等待Task，若实际replacement只变metadata且保留SDK marker、sealed事件保护字段及status/history/artifacts等全部原字段，则在原始raw/head/generation/entry/receipt同一Lua CAS中写actual replacement并推进精确receipt。无receipt的旧Root条件路径、Root shadow创建/删除原合同保留；不把普通CAS扩成新body权限。
+- 可失败：真实SDK waiting ACK→public history→prepare内生产ConditionalTaskStore metadata CAS→实际下一输入Working/终态必须成功；metadata之外的状态/history/artifact/id/context或SDK保护字段变化不得借receipt协同通过。坏/缺来源不从当前Task反造receipt；读后head/raw/entry/receipt竞态必须拒绝，写前/写后失回执保留真实状态。
+- 测试范围：fixture只用生产conditional API注metadata输入变化、计数/故障及读原库，不mockRoot业务准入或幂等决定。先目标负控/正控→严格Store/SDK history/predecessor/Conditional原合同→最终同源fresh。普通metadata变化的协议合法性仍由原Root条件调用者负责，此处仅保全SDK原文收据，不宣称修复所有Root业务围栏。
+- 原生/停止：显式组件，无默认启用/install/新候选/native或历史迁移。完整银行callback/取消交错、全局受控工厂/scanner与新候选闭包/原生后续；正式净变化0，无必要用户输入。若目标首绿只登记覆盖，不造RED。
+
+Ruling：只在已有正确receipt、SDK等待态且metadata-only/protected字段保持时原子推进receipt；不能对坏receipt重算哈希自证，也不能允许Root改SDK生命周期来换通过。callback前态原文保护不因本单元放松。
+
+106有效RED1/1F/0E、actual1、38.634s，真实SDK history后prepare的生产ConditionalTaskStore metadata CAS令原receipt过期，下一输入被Working门拒绝。现仅严格Store上已有有效receipt且SDK等待状态/protected字段/其余Task形状保持的metadata CAS，沿同raw/head/generation/entry/receipt Lua推进新原文receipt；无receipt与Root shadow旧路径保留。坏receipt不反算，callback原前态不放松。
+
+106首次实现相关81/1F/0E/actual1/32.381s：Root prepare通过严格Store.get读到的是history事务之前的scope快照，故conditional expected旧而返回false。进一步核到已完成SDK history后同线程Agent仍被旧snapshot和同Task读限制覆盖，真实Root shadow读也会被错拒。此为同单元生产可见性缺口，新增允许HistoryScope仅在真实SDK写回执成功后切换只读live视图，写资格仍一次消费；未知写结果不标完成。先补实际SDK Agent读负控，不修改fixture输入去迎合旧快照。
+
+106同线程完成history可见性有效RED1/1F/actual1/47.017s：实际SDK Agent读到仍带旧status message的前快照，且Root shadow读限制未释放。现仅真实SDK history写回执成功后completed=true，get走原live只读，save仍attempted一次消费，未知写不标完成。条件receipt写另先核Task原marker与当前head handle一致，head已移不沿空receipt退回旧CAS。
+
+106live视图修复后五族82/0F/0E/0skip、actual0、69.740s；实际Root profile public SDK→history→prepare metadata CAS→下一Working/终态成功，原history/续输入/Conditional合同同源保留。追加8种非metadata/保护字段、坏/缺receipt、head/raw/entry/receipt读后竞态、写前/丢回执和AOF重启coverage；fixture只故障及原件读，不据其计数宣称Root业务权限或资金保护。
+
+106覆盖后五族99/0F/0E/0skip、actual0、61.800s。保护字段8、读后竞态4、I/O两边界及AOF重启真实通过；缺receipt旧Root路径可metadata CAS但不生成receipt，下一SDK history仍拒绝，不能报成缺receipt已恢复。再补head在capture之前已移、新head无receipt时不得退回legacy CAS的单目标，生产同字节，不重跑99只先新目标后最终42族fresh。
+
+106提前head移动单目标1/0F/0E/0skip、actual0、32.741s；新head空receipt不回legacy CAS，生产与99同字节。最终沿105原42族同源clean，理由为严格Store.compareAndSet、history capture/read completed生命周期与条件写输入变化，含SDK/Root/callback/原Conditional合同；不拼旧580。
+
+
+106结果：R368d320b，最终42族clean600（spec16/app584）零F/E/skip、actual0、76.440s。Root metadata CAS与精确SDK history receipt原子协同、已完成history后的同线程live只读修复通过；写仍一次消费，坏/缺receipt不反造，head移动不回legacy。Handler43/Pipeline21，4源绑定、5202依赖SHA不变、122 owned身份核离场/复用。无install/候选/native，正式净变化0；下一全局固定角色受控工厂及恢复，完整银行callback/取消/原生仍未闭。
