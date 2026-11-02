@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+> 124 T3-C限定收官：真实SDK私有入口/真实输入绑定/receiver容量及continuation配置继承完成源码/组件门；最终同源fresh 11类408项、0失败/0错误/0跳过、actual0，203.130788秒。838源码输入/5202私仓文件稳定，127观测进程离场；R 6cf8007406b781b77f29979e2f52ec4acdf452ce（8生产件+3测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/现役服务升级/新候选/native/push；SDK setInfo兼容与client受控callback分支、发现/Work/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3完成SDK PushNotificationConfigStore兼容适配及A2ARemoteAgentClient受控callbackFor分支，明确迟到setInfo/多输入投影与冲突拒绝；随后衔接ACK源发现、持久Work及非阻塞sender。复用已闭子门，不新Agent/worktree/push。 本模块收官后停止。详[124报告](Jiuwen-Java高码-P02持久push-T3C入口准入组件报告-1103.md)。下方123及更早停止点均为历史，保留原件和FAIL/NOT_RUN。
+
 > 123 T3-B限定收官：持久配置及realm容量存储源码/组件通过，最终同源fresh五类211项、0失败/0错误/0跳过、Maven actual0（156.609535秒）；836源/5202私仓文件稳定，169观测进程离场。R 118c7d4e5d6d3ae6da9ba29e1a2126440e088b62（5文件：3个生产件、2个测试件）；S e1ce9db0/Core ac367478不变。无install/默认装配/现役Redis升级/新候选/native/push。旧Redis写前REFUSED，实际部署能力仍待T5核验；SDK真实入口/receiver前置准入尚未接，原T3四步骤不勾选。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3接入真实SDK入口及新输入/continuation的配置准入、receiver容量与实际setInfo/client合同；先核真实输入能力，存储DTO不得当body许可。后续再衔接ACK源发现、持久工作和非阻塞sender；不重做已闭T1/T2/T3-A/T3-B，不新Agent/worktree/push。 本模块完成后停止。详[123报告](Jiuwen-Java高码-P02持久push-T3B配置容量组件报告-1103.md)。下方122及更早停止点均为历史，保留原失败与原件。
 
 **1030 R37首批修复现行：M02完整断言/统一入口与oracle v2已落地；修后完整HTTP14同源exit0，Python money36/joint29/oracle16通过，direct/discover各18。银行DeepAgent模型故障query/stream均假COMPLETED，新P1 R37-MODEL-01 OPEN；原生SDK源采集未补，EVT10仍NOT_RUN。正式85/2/6/1不变，无生产main Java/install/SUT切换。详《R37首批-M02与oracle修复报告》、79§11.30.2/测试§39.2；R37其余遗留继续有效。**
@@ -2353,3 +2355,9 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 123 T3-B限定收官：持久配置及realm容量存储源码/组件通过，最终同源fresh五类211项、0失败/0错误/0跳过、Maven actual0（156.609535秒）；836源/5202私仓文件稳定，169观测进程离场。R 118c7d4e5d6d3ae6da9ba29e1a2126440e088b62（5文件：3个生产件、2个测试件）；S e1ce9db0/Core ac367478不变。无install/默认装配/现役Redis升级/新候选/native/push。旧Redis写前REFUSED，实际部署能力仍待T5核验；SDK真实入口/receiver前置准入尚未接，原T3四步骤不勾选。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。
 
 38新项与173直接旧项同源fresh。B118-003/005/014/016/017仅存储分支通过，原44完整族NOT_RUN；真实入口、receiver beforeBody、生命周期回收、Work/HTTP及native未签。旧版零写拒绝与私有AOF重启分列，不把移植测试Redis当部署候选。唯一下一步：按119 T3接入真实SDK入口及新输入/continuation的配置准入、receiver容量与实际setInfo/client合同；先核真实输入能力，存储DTO不得当body许可。后续再衔接ACK源发现、持久工作和非阻塞sender；不重做已闭T1/T2/T3-A/T3-B，不新Agent/worktree/push。 详[123报告](Jiuwen-Java高码-P02持久push-T3B配置容量组件报告-1103.md)。
+
+### 39.124 P02 T3-C入口/receiver准入（1103，组件子断言收官）
+
+124 T3-C限定收官：真实SDK私有入口/真实输入绑定/receiver容量及continuation配置继承完成源码/组件门；最终同源fresh 11类408项、0失败/0错误/0跳过、actual0，203.130788秒。838源码输入/5202私仓文件稳定，127观测进程离场；R 6cf8007406b781b77f29979e2f52ec4acdf452ce（8生产件+3测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/现役服务升级/新候选/native/push；SDK setInfo兼容与client受控callback分支、发现/Work/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。
+
+25新入口、Pipeline增4实际CAS继承、存储增4，加375旧直接项；完整同源fresh408，无失败/错误/skip。B118-003/005/006/007/014/016/017仅对应组件子断言，不扩大原44族或正式分母；SPI body计数不当银行Core/原生签收。唯一下一步：按119 T3完成SDK PushNotificationConfigStore兼容适配及A2ARemoteAgentClient受控callbackFor分支，明确迟到setInfo/多输入投影与冲突拒绝；随后衔接ACK源发现、持久Work及非阻塞sender。复用已闭子门，不新Agent/worktree/push。 详[124报告](Jiuwen-Java高码-P02持久push-T3C入口准入组件报告-1103.md)。
