@@ -1,6 +1,8 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
-> 1103最新117：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。 唯一下一步：先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。
+> 1103最新118停止点：118设计单元收官待评审：主人已选择复用Runtime Redis；独立开发设计及44个NOT_RUN用例族已形成，含配置先于body、有界ACK源发现、持久工作/租约、Root原子APPLIED证明及pin/回执导出、新传输握手和生命周期。仅文档与实际SDK字节码只读核时序，未改生产/执行产品测试/构建/install/新候选/native；117两个FAIL-OPEN及完整三场actual1保留，正式85/2/6/1与AGT020 WAITING_SOURCE不变。 唯一下一步：评审118完整设计（尤其Root原子保留能力、新握手与参数profile）；确认后再细化接口/分步施工计划。不重复询问Redis方向，不自动启动生产施工或新Agent。
+
+> 1103历史117：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。 唯一下一步：先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。
 
 > 116限定收官：Runtime72c34f9d补派生请求的受控listener/SDK快照传递。最终62族clean870零F/E/skip（Maven0；原observer wrapper1保留，后续身份离场复核通过）；新私仓S66/银行4、非active四场及原五HTTP均actual0。409/182类同fresh/私仓，源/5202依赖守恒，受控install15项。正式净变化0，未新候选/native。 唯一下一步：核验既有自动push sender的失败重投、重启及持久合同；新候选/native继续排后，不重开116非active恢复或115阻塞门。
 
@@ -10,6 +12,18 @@
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+## 118：持久push投递设计与测试合同（1103，设计交付待评审）
+
+- 问题/责任：沿117 B117-F/R两个FAIL-OPEN维度，责任为Runtime网络交付及默认装配；本单元只形成可审查设计/用例，不把未实现能力转签。
+- 来源：W e052276b9edddc9c3541b90b9b2f9394e41f8ab5；R72c34f9d34b549a47e2797deb51fa5d3574da196，S e56c9daed9160c9903d71fbaaa962afb823af15b，Core ac36747815034ea49af25e66f4887544a9be3696。实际状态及用户AGENTS预存修改SHA见tmp/test/p02-push-design-118-1103/start-heads.json；生产树只读。
+- 目标/判据：设计闭合配置受控引用、源资格/崩溃发现、可靠发送/退避、Root接纳回执/重复恢复、生命周期及回退；明确每个提交点和未知结果，测试矩阵能令错误实现失败。没有可执行证明不宣称生产PASS。
+- 允许：两份新专项设计/测试件，主计划/79主件/测试主件/00索引、两交接、设计核对记录及本单元只读证据。禁止改R/S/Core、W生产或测试代码、构建/install、启停任何服务、改数据/旧证据/远端；不新Agent/worktree。用户AGENTS.md不暂存。
+- 复用/必要校核：引用117原三场actual1及35项actual0、116已闭Source/组件边界；仅读当前源码及实际SDK jar字节码钉时序，不重跑Maven/网络/native。新文档跑表格/编号覆盖/秘密扫描/diff检查。
+- 原生准出：设计完成不改变117的FAIL-OPEN或正式85/2/6/1、AGT020 WAITING_SOURCE；后续实现仍需目标→直接回归→最终同源fresh→新候选规定原生，旧M38 P01不扩签新生产源。
+- 停止：独立方案和用例及交接落盘、本地限定文档提交后停在设计评审；新持久状态/接收握手属于新大设计，不以“继续”冒充方案已选定或实施通过。
+
+Ruling：主人已明确选择复用Runtime Redis，完整设计合同待评审；不把仅持久配置/只加timer当作覆盖117。SDK实际processor先updateTaskStore，再sendPushNotification，最后onEventProcessed，因此发送适配器不得同步等SDK ACK；现存恢复dispatcher显式使用noop push sender，不能把SDK恢复当网络恢复。
 
 ## 117：自动push sender失败/重启/持久合同核验（审核收官，能力缺口保留）
 
@@ -764,3 +778,6 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 117 sender-receiver-fresh：四族clean35/0F/0E/0skip，actual0、122.761秒；657源/5202依赖首尾稳定，owned离场。旧显式重调sender用例仍保留两次public调用原件，不描述成自动重试。Runtime生产未变、未install；三场最终网络源另绑。
 
 117最终（1103）：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。 automatic42.828秒；503案只恢复接收端后观察2.218秒仍单次503/attempt1/Root等待；冷案只重启Leaf，push配置1→0、记录1→0，原Task和许可/原Core/body不变，启动后观察2.234秒仍无第二HTTP。有限观察不是无限SLA结论；默认sender源码无失败重投循环/持久工作发现并与实证一致。原Root仍第二代等待ACK、Leaf第二代COMPLETED/ACK不代表交付。归同一网络可靠性缺口两个验证维度，不计作两个已修bug。详117报告与r37-p02-push-contract-1103精选；本轮用户AGENTS修改保留未暂存。先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。 本单元本地限定提交后停止。
+
+
+118设计交付：118设计单元收官待评审：主人已选择复用Runtime Redis；独立开发设计及44个NOT_RUN用例族已形成，含配置先于body、有界ACK源发现、持久工作/租约、Root原子APPLIED证明及pin/回执导出、新传输握手和生命周期。仅文档与实际SDK字节码只读核时序，未改生产/执行产品测试/构建/install/新候选/native；117两个FAIL-OPEN及完整三场actual1保留，正式85/2/6/1与AGT020 WAITING_SOURCE不变。 唯一下一步：评审118完整设计（尤其Root原子保留能力、新握手与参数profile）；确认后再细化接口/分步施工计划。不重复询问Redis方向，不自动启动生产施工或新Agent。 设计/用例/索引§1/2/3/5/6与双交接同步；文档检查和源核对回执见《P02持久push设计核对记录-1103》。定位/设计阶段未逐段计时，耗时未知；文档检查以真实命令回执秒数登记，不推算CPU或计费。

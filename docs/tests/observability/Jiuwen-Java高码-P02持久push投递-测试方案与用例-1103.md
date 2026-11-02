@@ -1,0 +1,79 @@
+# P02 持久push投递测试方案与用例（118，1103）
+
+状态：设计态，全部44个用例族NOT_RUN。主人已选择复用Runtime Redis；完整设计尚待评审。本件没有执行产品测试，也不改变117的FAIL-OPEN、三场actual1或正式账本。
+
+## 1. 权威、目标和七要素
+
+设计以[118开发设计](../../specs/observability/design/79-P02持久push投递-开发设计-1103.md)为准，特别是§4配置先于body、§5只读源发现、§6原子接纳/pin/导出和wire合同。当前生产来源为R72c34f9d34b549a47e2797deb51fa5d3574da196、S e56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696；W起点e052276b9edddc9c3541b90b9b2f9394e41f8ab5。引用117报告/精选原件，不把旧SDK ACK当新工作或回执。
+
+- 问题/责任：P02 Runtime网络失败重投与进程重启持久恢复；不转嫁给银行body或平台事实库。
+- 可失败判据：503后只恢复接收端即自动发送原字节；只重启Leaf恢复同一工作；Root接纳后丢响应/崩溃可重放真实回执；任何故障均不重进原Agent/工具/资金body或伪造Root提交证明。
+- 允许资源：后续经批准才在R及W测试载体实现；S仅透明能力确有需求时单列。当前118仅文档/实际SDK只读核时序。Core、upstream、默认M2、外部R107缓存、现役Redis/DB及历史pending不动。
+- 直接回归：受影响的SDK输入/终态/journal、sender/receiver、Root callback/continuation、普通/hosted装配与关闭族，按实际修改去重，不机械相加历史测试数量。
+- 原生准出：稳定后默认新时间戳fresh，私仓真实依赖/class、冻结完整运行集合和规定原生；P01只复用旧M38冻结候选/配置/输入，不扩签新源。
+- 停止点：118设计与用例交付后停评审；实现后各层结果分别报告，正式案不得自动转签。
+
+## 2. 夹具、故障和证据
+
+夹具仅在真实存储/网络边界注入故障、独立计数和读取原件。只能在已核真实身份且归本轮的进程/Redis/SQLite/输出上操作。故障窗口以实际调用或持久写入到达为触发，不用固定sleep猜CAS完成。不能由fixture先return/HOLD、伪造claim/EXECUTING witness、构造资金许可、写假Task终态或调用第二次sender来证明自动恢复。
+
+每运行绑定源首尾SHA、实际SDK/依赖及加载类、配置受控引用/epoch、完整命令与真实exit、实际起止/耗时、XML/日志/请求计数、原Task/journal/work/Root证明/receipt及原Core/资金许可/body计数。Redis中取证脱敏，不抓全环境或含秘密proof头。需要冷重启时使用自有AOF部署及同卷，区分进程重启、Redis重启和断电保证；不修改现役Redis。
+
+未知提交要用真实“提交已发生但响应丢失”和“提交未发生”两分支，不用mock业务判定。并发门使用实际独立客户端/进程及原子结果；HTTP故障代理只延迟、503、断连或丢响应，不代sender重发。源/配置在HTTP已发后变化只说明未知交付，不能凭计数宣称请求从未发生。
+
+## 3. 用例族（44个，均未执行）
+
+以下每行是一个合同用例族；其中显式列出的分支实施时必须分别展开，44不是JUnit执行数、缺陷数或新增正式案数。每族状态均为NOT_RUN。
+
+- B118-001：NOT_RUN。默认关闭及旧peer/普通旧callback行为保持；新模式未启用不生成工作、不暗升旧pending，旧模式不获得可靠交付声明。
+- B118-002：NOT_RUN。缺eval、有限分页、guardClose、strict真实TaskStore或原子Root保留能力，以及只开启发送/接收一侧的错误profile，启动失败；不降级内存/全量scan/本地锁。
+- B118-003：NOT_RUN。配置reservation/真实绑定前后写失败、未知提交双分支及容量满；未确认绑定时实际body计数0；未知票据仍占用且读回裁决，不双准入。
+- B118-004：NOT_RUN。裸凭据、userinfo、秘密query、公有metadata伪造reservation/owner/route拒绝；持久原件和日志无秘密，不能只靠扫描0证明。
+- B118-005：NOT_RUN。冻结configVersion与路由；轮换/撤销不重绑旧工作或改字节，按受控key版本策略验证；同task不同输入隔离。
+- B118-006：NOT_RUN。真实SDK setInfo早到/迟到/相同重复/冲突及交错；只投影已受控绑定版本，不能按taskId取最近输入。
+- B118-007：NOT_RUN。真实内部callback下一代仅经continuation执行CAS交接并领取新票据；伪metadata、旧代次和无执行来源不能继承配置或再入body。
+- B118-008：NOT_RUN。仅COMPLETED/FAILED可资格确认；WORKING、INPUT_REQUIRED、CANCELED、缺终态及历史epoch分别零网络；不擅改既有取消合同。
+- B118-009：NOT_RUN。真实SDK默认inline时序TaskStore→sender→processed；sender登记后立即归还，ACK可继续产生；阻塞HTTP不能卡SDK事件线程。
+- B118-010：NOT_RUN。Task持久失败、仅缓存命中、processed来源不符或SDK ACK缺失时不冻结READY/不发HTTP；push不写SDK ACK/Task。
+- B118-011：NOT_RUN。Task已写但sender未调用、ACK已写但工作未登记两个真实崩溃窗；只重启发送端后有界发现生成同一工作，不再调用业务。
+- B118-012：NOT_RUN。SEALED未ACK先走原SDK恢复的noop push，再由独立ACK源发现补投；OPEN/未知副作用不重跑body，不把SDK恢复直接计网络送达。
+- B118-013：NOT_RUN。真实源缺失、损坏、错generation/digest/marker或配置绑定缺失均HOLD；零HTTP/零业务恢复，原source保持。
+- B118-014：NOT_RUN。配置/work/acceptance/proof/receipt逐字段缺失、错类型、bool冒整数、null、额外字段、重复JSON键、错SHA及尺寸边界；合法正控通过，非法不得被解释成许可。
+- B118-015：NOT_RUN。有界分页、重复页、空页/游标、重启游标、外域/旧epoch/其它hosted目标；不会全量物化后过滤，重复发现仅一冻结工作且不永久饿死其它目标。
+- B118-016：NOT_RUN。realm票据竞争不超配额，跨键绑定未知保守占位；未决及HOLD不逐出。body前拒新容量与body后超大payload投递HOLD分别核实际body，不能假称后者业务未发生。
+- B118-017：NOT_RUN。enqueue/冻结/claim提交响应丢失双分支及重复唤醒，读回原ID/版本，不重建body/时间戳、不覆盖异字节工作。
+- B118-018：NOT_RUN。两个worker/进程租约竞争、过期接管和迟到fence；可有网络重复但旧owner不能写新进度/ACK，实际Core/资金body仍单次。
+- B118-019：NOT_RUN。真实503后只恢复接收端，持久nextAt/attempt按退避自动重投；所有HTTP body和deliveryId逐字节一致，不由driver第二次调用sender。
+- B118-020：NOT_RUN。超时、EOF和Root已接纳但HTTP回执丢失；同ID重试重放持久接纳回执，Root成员应用/资金/工具不重复。
+- B118-021：NOT_RUN。空或未签2xx、旧accepted JSON、未知schema、404、409、410及重定向均不DELIVERED；503/429及网络未知按预算分类，禁止自动降级签成功。
+- B118-022：NOT_RUN。请求及回执逐项错route/peer/source/owner/epoch/key/purpose/MAC/hash/ID/保留窗和时钟；按完整元组独立算deliveryId，跨agent/route/epoch相同task不得撞ID。恒时校验原语与字段绑定均核对，错误回执不改变发送完成状态。
+- B118-023：NOT_RUN。发现后/claim前/HTTP前源或配置变化零发送并HOLD；请求已发后变化单列未知交付，不伪称跨存储读与HTTP原子，不绑新Task。
+- B118-024：NOT_RUN。同deliveryId异payload或源配置冲突返回409且零Root变更；合法重复只读原证明，不能覆盖receipt。
+- B118-025：NOT_RUN。Root停在RECEIVED后崩溃，重复/重启不能回ACCEPTED；经真实公开入口继续核绑定和原子提交。
+- B118-026：NOT_RUN。Root成员结果、APPLIED证明、dispatch-needed和pin在同一次真实shadow CAS；失败/未知提交双分支读原件，fixture不补证明。
+- B118-027：NOT_RUN。APPLIED后submit前崩溃，重复HTTP和启动发现均能再次请求受控continuation；实际Core claim/EXECUTING CAS为单次业务准入依据，不保留COMPLETED即永不再调度的漏洞。
+- B118-028：NOT_RUN。receipt导出失败/响应丢失时shadow证明仍pin；所有TTL、更新、删除、透明装饰和回退写路径不能丢未导出证明；未确认导出不能回成功。
+- B118-029：NOT_RUN。导出完成后HTTP前崩溃、Root已结算/原shadow已删除和Root冷重启，均能重放原tombstone回执；不能从Task终态猜证明。
+- B118-030：NOT_RUN。tombstone缺失/损坏/异摘要/过期与保留边界，拒绝伪造ACK；重复导出冻结原acceptedAt/retainUntil/MAC，不延长或重签另一份结果。
+- B118-031：NOT_RUN。错parent/batch/member/委派、旧输入、取消、待裁决及跨sid/realm混投分别按原合同隔离；不凭notificationId或同sid择最近任务。
+- B118-032：NOT_RUN。新传输认证合法而旧业务MAC非法时保留WAITING_SOURCE/拒采投影及原Task控制语义；传输认证非法则新模式Root写入前拒绝，旧模式不暗增准入条件。
+- B118-033：NOT_RUN。发送/接收自有Redis AOF冷重启以及Leaf/Root进程重启后，配置、work、APPLIED pin和receipt首尾原件可恢复；不以mtime或默认内存Redis冒durability。
+- B118-034：NOT_RUN。key引用撤销/轮换/过期、无权限引用及异常脱敏；不把凭据落入Task、配置镜像、工作、回执、日志或报告。
+- B118-035：NOT_RUN。ordinary与多个hosted target的realm/路由/config/扫描/租约隔离，实际加载模块与受控配置对应；不能借共享Redis串工作。
+- B118-036：NOT_RUN。普通装配启停/ready、缺能力和source/config保留不满足deadline时启动拒绝，默认关闭兼容；不能端口开即宣称worker ready。
+- B118-037：NOT_RUN。hosted第二目标初始化失败回滚第一目标worker/guard，原owned资源可再关闭；不泄线程/Redis租约或影响其它target。
+- B118-038：NOT_RUN。关闭时阻塞HTTP/RedisIO、在途租约、超时及再次close；先停admission再等IO，超时仍STOPPING，不伪CLOSED或提前释放共享Redis。
+- B118-039：NOT_RUN。attempt/deadline/认证/容量HOLD与EXPIRED保留原件；受控人工重试需明确同工作/同源资格，不新业务op、不自动删除未决票据。
+- B118-040：NOT_RUN。新epoch不补旧pending；停止worker后隔离回退，旧二进制不能覆写带未导出证明的新shadow；不改旧manifest/冻结包或清理队列。
+- B118-041：NOT_RUN。真实银行SDK query自动callback使非active Root原等待经原CAS到新代ACK；Leaf原body1、同资金许可CONSUMED、原Core/事实身份闭合，不能只核HTTP200。
+- B118-042：NOT_RUN。真实银行SDK stream/原queue与在途取消合同，核原回执和最终持久结论；已进入body的场景不伪签body0，迟到通知不越原取消/恢复边界。
+- B118-043：NOT_RUN。真实银行网络矩阵分别展开503恢复、Leaf冷启、Root冷启、接纳后丢ACK、双owner；每场完整同源同输入记录，不拼不同失败/旧Full作一次PASS。
+- B118-044：NOT_RUN。最终fresh/实际私仓jar及内嵌类、完整冻结集合、launcher/profile/实际进程与输入同源核验；新候选规定原生及正式案独立裁决，保留所有FAIL/BLOCKED/NOT_RUN/SKIP和旧P01范围。
+
+## 4. 执行顺序、必要门与结论格式
+
+设计批准后才编排实现。先配置/源资格/原子存储的目标正负控，再真实sender/receiver与Root提交恢复，随后普通/hosted生命周期与银行真实HTTP。目标首绿合法，不为造RED改生产。针对实际改变的R/S/W源选择相关合同并给清单、源/依赖/配置首尾SHA、命令/真实exit、skip条件和耗时；重复或扩大必须说明变化、失败、未排除风险或既定门。
+
+稳定后R及受影响模块走默认新时间戳构建目录的最终同源fresh，依赖解析/安装只用本线已核所有权的私仓及独立temp/output；受控install前后逐项记录。不能用固定增量目录或旧jar签收。然后按批准原生用例及部署profile核POM、必需/依赖/辅助服务、launcher参数、实际冻结/运行集合，完成新release及实际进程来源门。当前118不执行这些步骤，也不因文档HEAD变化重建M38。
+
+报告按生产修复、测试与证据补强、正式案净变化三栏；源码/组件/artifact/运行/原生/正式分层。117旧三场actual1和两个FAIL-OPEN作为历史保留，新实现须新运行闭对应门。44族全为NOT_RUN，原94案仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE；不将设计族自动加入正式94分母。

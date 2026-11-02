@@ -2302,3 +2302,12 @@ B115-O：INPUT_REQUIRED/AUTH_REQUIRED/COMPLETED已到达而publisher不调用onC
 - B117-C：原sender/receiver单测及两个Spring集成四族clean，区分显式再调用与自动重投；source/依赖/class/进程退出/命令真实exit完整。SDK持久ACK不能跨层签网络送达；不重跑未变870全量，不签新候选/native/正式案。
 
 117结果及跟踪：B117-A PASS；B117-F/R FAIL-OPEN，B117-C四族35 PASS。SDK Task耐久已在116范围验证，当前HTTP503记录只在内存且不自动调度；Leaf重启配置和记录丢失、原Task仍在，不能当完整可靠交付已闭。原完整三场actual1保留，不删断言或手工重投凑绿；没有声明新的重试SLA。生产源未改，后续设计需独立解决受控配置/发送工作/接收幂等与回执/生命周期，不复用Session Outbox或Task ACK冒网络ACK；未知副作用不重跑业务。先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。 正式85/2/6/1不变，P01仍只旧M38候选/配置/输入，新候选/native NOT_RUN。
+
+
+### 39.118 P02持久push设计用例（1103，NOT_RUN）
+
+118设计单元收官待评审：主人已选择复用Runtime Redis；独立开发设计及44个NOT_RUN用例族已形成，含配置先于body、有界ACK源发现、持久工作/租约、Root原子APPLIED证明及pin/回执导出、新传输握手和生命周期。仅文档与实际SDK字节码只读核时序，未改生产/执行产品测试/构建/install/新候选/native；117两个FAIL-OPEN及完整三场actual1保留，正式85/2/6/1与AGT020 WAITING_SOURCE不变。
+
+配套[持久push测试方案与用例](Jiuwen-Java高码-P02持久push投递-测试方案与用例-1103.md)逐行登记B118-001至B118-044共44族，全部NOT_RUN；参数分支后续逐项展开，不冒JUnit数量或新增正式案。覆盖配置/源发现/工作CAS/HTTP/Root原子接纳与回执/普通hosted生命周期/银行真实入口/新候选原生来源边界。fixture仅注故障、独立计数和读原件；不得补写许可、接纳证明或第二次调用sender冒自动重试。
+
+唯一下一步：评审118完整设计（尤其Root原子保留能力、新握手与参数profile）；确认后再细化接口/分步施工计划。不重复询问Redis方向，不自动启动生产施工或新Agent。 117历史B117-A PASS、B117-F/R FAIL-OPEN及三场actual1不改；当前未执行产品测试，不把文档检查称44用例PASS。

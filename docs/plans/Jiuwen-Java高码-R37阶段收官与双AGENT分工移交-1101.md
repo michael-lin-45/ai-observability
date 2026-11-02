@@ -1,6 +1,10 @@
 # R37 阶段收官、完整遗留与双 Agent 分工
 
-> 1103最新117停止点：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。 唯一下一步：先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。
+> 1103最新118停止点：118设计单元收官待评审：主人已选择复用Runtime Redis；独立开发设计及44个NOT_RUN用例族已形成，含配置先于body、有界ACK源发现、持久工作/租约、Root原子APPLIED证明及pin/回执导出、新传输握手和生命周期。仅文档与实际SDK字节码只读核时序，未改生产/执行产品测试/构建/install/新候选/native；117两个FAIL-OPEN及完整三场actual1保留，正式85/2/6/1与AGT020 WAITING_SOURCE不变。 唯一下一步：评审118完整设计（尤其Root原子保留能力、新握手与参数profile）；确认后再细化接口/分步施工计划。不重复询问Redis方向，不自动启动生产施工或新Agent。
+
+118接续：W起点e052276b9edddc9c3541b90b9b2f9394e41f8ab5，当前源以本文件所在主线最新提交为准；R72c34f9d34b549a47e2797deb51fa5d3574da196、S e56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696，本轮均只读。先看《79-P02持久push投递-开发设计-1103》《P02持久push投递-测试方案与用例-1103》及《P02持久push设计核对记录-1103》，再读P02记录118。44是设计合同族，不是已执行/新签正式案。用户预存AGENTS修改不暂存；外部P06/P07/P09/P10固定R107及缓存不动，不新worktree/push/现役操作；旧M38 P01仍只原候选/配置/输入。设计方向选择不等于全文批准。以下117及更早为历史断点。
+
+> 1103历史117停止点：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。 唯一下一步：先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。
 
 117接续：主线为本文件所在最新W提交，起点efd8f768ca5d1170eb76b593d599b36fe45cb07d；R仍72c34f9d34b549a47e2797deb51fa5d3574da196、S e56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696，本轮无生产提交/安装。N/sdk-push-contract-117保存原件与combined-proof；精选docs/tests/observability/evidence/r37-p02-push-contract-1103。新只读Main探针与driver已做真实自动/503/Leaf重启三场；原M38 P01及116已闭子门仅在原适用范围复用。117是核验完成，两个自动/持久交付子门仍OPEN，不能因35绿或auditComplete=true覆盖network actual1。现行普通/hosted内存默认配置与失败记录不是持久push工作。先按新源设计，不直接加timer或重跑资金；未知副作用仍待裁决。用户预存AGENTS.md修改保持未暂存，不夹带；外部P06/P07/P09/P10固定R107及私仓不动，不新Agent/工作树/push或现役激活。下列116及以前为历史。
 
