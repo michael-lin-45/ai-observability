@@ -1,5 +1,7 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 123 T3-B限定收官：持久配置及realm容量存储源码/组件通过，最终同源fresh五类211项、0失败/0错误/0跳过、Maven actual0（156.609535秒）；836源/5202私仓文件稳定，169观测进程离场。R 118c7d4e5d6d3ae6da9ba29e1a2126440e088b62（5文件：3个生产件、2个测试件）；S e1ce9db0/Core ac367478不变。无install/默认装配/现役Redis升级/新候选/native/push。旧Redis写前REFUSED，实际部署能力仍待T5核验；SDK真实入口/receiver前置准入尚未接，原T3四步骤不勾选。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3接入真实SDK入口及新输入/continuation的配置准入、receiver容量与实际setInfo/client合同；先核真实输入能力，存储DTO不得当body许可。后续再衔接ACK源发现、持久工作和非阻塞sender；不重做已闭T1/T2/T3-A/T3-B，不新Agent/worktree/push。 本模块完成后停止。详[123报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3B配置容量组件报告-1103.md)。下方122及更早停止点均为历史，保留原失败与原件。
+
 > 122 T3-A限定收官：只读真实ACK源资格模块已完成源码/组件门，最终同源fresh 306项、0失败/0错误/0跳过、actual exit0；833源/5202私仓文件首尾稳定，67观测进程离场。R bb9ed7e198bbacbc24eaeb96e7568378ef75b5e6（5文件），S e1ce9db0/Core ac367478未改；不install/候选/默认装配/native/push。完整T3配置绑定、ACK源发现、工作/sender和receiver容量仍NOT_RUN，原四步未勾选；117两个FAIL-OPEN、三场actual1及正式85/2/6/1、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3继续配置reservation/真实输入绑定与receiver容量前置准入，再衔接有界源发现、持久工作及非阻塞sender；不重做已闭T1/T2/T3-A，不新Agent/worktree/push。本独立模块收官后停止。 详[122报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3A源资格组件报告-1103.md)。下方121及更早停止点均为历史，保留FAIL/NOT_RUN及原件；先核R实际HEAD、源码/私仓及资源所有权，用户AGENTS不暂存。
 > 121限定收官：119 T2真实Root接纳/同键保留/回执导出恢复及S透明能力已完成源码与组件门。Runtime最终fresh 324项、Solution最终fresh 69项，均0失败/0错误/0跳过、actual exit 0；受控install仅写N私仓，5202文件中15条变化（3个JAR及12个元数据）。R 51bab83f353f9bef5328d82b925c2afd49c18760、S e1ce9db033b884b9878144f00405bb30124354fc，W仅限定文档/补丁证据。没有新候选/装配激活/native/远端push；117两个FAIL-OPEN及三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按已批准119 T3实现配置绑定、真实ACK源资格与持久工作（包括receiver容量准入依赖）；T4–T6及T5生命周期正控仍NOT_RUN。本独立T2单元收官后停止，不自行启动T3、不新Agent/worktree、不推远端。 详[121报告](../tests/observability/Jiuwen-Java高码-P02持久push-T2Root接纳组件报告-1103.md)。以下120及更早停止点均为历史；先核R/S实际HEAD、私仓及源码SHA，不按旧PID操作，用户AGENTS预存修改不暂存。
 
@@ -19,6 +21,16 @@
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+
+
+## 123 T3-B持久配置及realm容量账本（1103，限定收官）
+
+- 问题/责任：117 B117-F/R的Runtime持久配置与准入容量。W0a2ca83、Rbb9ed7e1、S e1ce9db0、Core ac367478，实际完整HEAD/status/AGENTS SHA见tmp/test/p02-push-config-123-1103/start-heads.json。
+- 允许：R仅PushProtocol新增不可变Reservation/ConfigBinding及Receiver对等类型/Role、新PushConfigBindings/RedisPushConfigBindings和PushConfigBindingTest；W设计/用例/索引/计划/报告/交接/证据。N/repository唯一私仓，短输出N/p123；S/Core/upstream/默认装配/SDK入口/client/Root只读，不install/服务/native/旧pending/新Agent/worktree/push/清理，用户AGENTS不暂存。
+- 判据：同realm跨agent/owner/epoch/角色竞争不超共享容量；先intent后immutable copy，双方读回一致才有存储成功。UNKNOWN占位，无自动bound释放；仅无input intent的过期RESERVED可有界回收。receiver票据独立于sender opt-out，非法/腐坏不补写成功。
+- 回归/准出：新配置存储族先目标，再changed protocol的原T1/Root/source直接消费者；稳定后同源create-only native POM clean test，绑定源/私仓/class/实际command/exit/XML/进程。存储DTO不当body许可，SDK beforeHandler保护/HTTP/native NOT_RUN。
+- 停止：T3-B存储组件完整收官；原T3四步不勾选，下一SDK配置入口及原输入/continuation绑定接线。正式85/2/6/1、AGT020 WAITING_SOURCE与117 FAIL-OPEN不变。
 
 
 ## 122 T3-A：真实ACK源资格独立单元（1103，源码/组件限定收官）
@@ -840,3 +852,7 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 
 
 119交付：119接口/分步计划已形成：主人“继续下一步”接续确认118；当前主线本人顺序执行方案细分T1–T6，44族逐项映射仍全NOT_RUN。明确受控服务对、私有Root envelope/全部写者及dispatch pin、真实客户端配置、角色/远端离线边界和实际POM下fresh快照。仅文档/只读来源，未改生产或测试代码、未构建/install/网络/新候选/native；117两个FAIL-OPEN/三场actual1及正式85/2/6/1、AGT020 WAITING_SOURCE不变。 唯一下一步：核对119计划后从T1目标正负控与最小协议实现开始；不重批Redis或118，不新Agent/worktree/push。源码/组件与网络包收官后停止，候选/native另按原必要门。 实际文件/接口、44族覆盖与源/POM核对见119计划及核对记录；文档检查以原始回执为准，未执行实施checkbox。
+
+123 组合验证缺口处置：fresh-final实际Maven1/155.250305秒，836源/5202依赖稳定、141观测进程离场。功能断言通过，PushProtocolTest与ConfirmedPushSourceTest收尾证据同名发生FileAlreadyExistsException；历史XML的errors属性0、flakes1而实际error节点1，原汇总误写errors0不追改原件，按实际错误1保留。允许文件追加ConfirmedPushSourceTest仅分配.source.json，生产读取不变；新config原件也采用CREATE_NEW。最终汇总以属性和实际error节点两者核对，因证据输入/测试源已改，重跑完整同源fresh五类，不拼接旧绿。
+
+123收官回写：123 T3-B限定收官：持久配置及realm容量存储源码/组件通过，最终同源fresh五类211项、0失败/0错误/0跳过、Maven actual0（156.609535秒）；836源/5202私仓文件稳定，169观测进程离场。R 118c7d4e5d6d3ae6da9ba29e1a2126440e088b62（5文件：3个生产件、2个测试件）；S e1ce9db0/Core ac367478不变。无install/默认装配/现役Redis升级/新候选/native/push。旧Redis写前REFUSED，实际部署能力仍待T5核验；SDK真实入口/receiver前置准入尚未接，原T3四步骤不勾选。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3接入真实SDK入口及新输入/continuation的配置准入、receiver容量与实际setInfo/client合同；先核真实输入能力，存储DTO不得当body许可。后续再衔接ACK源发现、持久工作和非阻塞sender；不重做已闭T1/T2/T3-A/T3-B，不新Agent/worktree/push。 详[123报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3B配置容量组件报告-1103.md)。

@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+> 123 T3-B限定收官：持久配置及realm容量存储源码/组件通过，最终同源fresh五类211项、0失败/0错误/0跳过、Maven actual0（156.609535秒）；836源/5202私仓文件稳定，169观测进程离场。R 118c7d4e5d6d3ae6da9ba29e1a2126440e088b62（5文件：3个生产件、2个测试件）；S e1ce9db0/Core ac367478不变。无install/默认装配/现役Redis升级/新候选/native/push。旧Redis写前REFUSED，实际部署能力仍待T5核验；SDK真实入口/receiver前置准入尚未接，原T3四步骤不勾选。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3接入真实SDK入口及新输入/continuation的配置准入、receiver容量与实际setInfo/client合同；先核真实输入能力，存储DTO不得当body许可。后续再衔接ACK源发现、持久工作和非阻塞sender；不重做已闭T1/T2/T3-A/T3-B，不新Agent/worktree/push。 本模块完成后停止。详[123报告](Jiuwen-Java高码-P02持久push-T3B配置容量组件报告-1103.md)。下方122及更早停止点均为历史，保留原失败与原件。
+
 **1030 R37首批修复现行：M02完整断言/统一入口与oracle v2已落地；修后完整HTTP14同源exit0，Python money36/joint29/oracle16通过，direct/discover各18。银行DeepAgent模型故障query/stream均假COMPLETED，新P1 R37-MODEL-01 OPEN；原生SDK源采集未补，EVT10仍NOT_RUN。正式85/2/6/1不变，无生产main Java/install/SUT切换。详《R37首批-M02与oracle修复报告》、79§11.30.2/测试§39.2；R37其余遗留继续有效。**
 
 **1030 R37审核现行：十八轮有真实局部进展，但EVT10 oracle仍假绿，4be6325转签撤回；正式94按原行复算为85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。SCT04原R32 PASS保留，SCT06 FAIL；BODY缺源零计数、MF错层映射、RESP根因、M02运行断言、C生产路径及A重排设计均有补门。详《1030十八轮实施复核与后续修复方案-R37》、79§11.30、测试§39。下方冲突的“全收官/仅剩SP/86已签/前置全解”均为历史，不作实施依据。**
@@ -2345,3 +2347,9 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 当前head与历史read分离；只读真正Redis Task及封存event/marker，两次观察保留跨键限制。私有构造快照不授body/网络许可、不证明epoch配置或AGT-020业务来源。实际SDK/AOF验证，新来源29与关联旧族277合计306；API基线1、DUMP夹具1、重复schema产品目标1分别留原件，不拼失败。
 
 唯一下一步：按119 T3继续配置reservation/真实输入绑定与receiver容量前置准入，再衔接有界源发现、持久工作及非阻塞sender；不重做已闭T1/T2/T3-A，不新Agent/worktree/push。本独立模块收官后停止。 详[122报告](Jiuwen-Java高码-P02持久push-T3A源资格组件报告-1103.md)。
+
+### 39.123 P02 T3-B配置与容量存储（1103，子断言限定收官）
+
+123 T3-B限定收官：持久配置及realm容量存储源码/组件通过，最终同源fresh五类211项、0失败/0错误/0跳过、Maven actual0（156.609535秒）；836源/5202私仓文件稳定，169观测进程离场。R 118c7d4e5d6d3ae6da9ba29e1a2126440e088b62（5文件：3个生产件、2个测试件）；S e1ce9db0/Core ac367478不变。无install/默认装配/现役Redis升级/新候选/native/push。旧Redis写前REFUSED，实际部署能力仍待T5核验；SDK真实入口/receiver前置准入尚未接，原T3四步骤不勾选。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。
+
+38新项与173直接旧项同源fresh。B118-003/005/014/016/017仅存储分支通过，原44完整族NOT_RUN；真实入口、receiver beforeBody、生命周期回收、Work/HTTP及native未签。旧版零写拒绝与私有AOF重启分列，不把移植测试Redis当部署候选。唯一下一步：按119 T3接入真实SDK入口及新输入/continuation的配置准入、receiver容量与实际setInfo/client合同；先核真实输入能力，存储DTO不得当body许可。后续再衔接ACK源发现、持久工作和非阻塞sender；不重做已闭T1/T2/T3-A/T3-B，不新Agent/worktree/push。 详[123报告](Jiuwen-Java高码-P02持久push-T3B配置容量组件报告-1103.md)。
