@@ -2311,3 +2311,12 @@ B115-O：INPUT_REQUIRED/AUTH_REQUIRED/COMPLETED已到达而publisher不调用onC
 配套[持久push测试方案与用例](Jiuwen-Java高码-P02持久push投递-测试方案与用例-1103.md)逐行登记B118-001至B118-044共44族，全部NOT_RUN；参数分支后续逐项展开，不冒JUnit数量或新增正式案。覆盖配置/源发现/工作CAS/HTTP/Root原子接纳与回执/普通hosted生命周期/银行真实入口/新候选原生来源边界。fixture仅注故障、独立计数和读原件；不得补写许可、接纳证明或第二次调用sender冒自动重试。
 
 唯一下一步：评审118完整设计（尤其Root原子保留能力、新握手与参数profile）；确认后再细化接口/分步施工计划。不重复询问Redis方向，不自动启动生产施工或新Agent。 117历史B117-A PASS、B117-F/R FAIL-OPEN及三场actual1不改；当前未执行产品测试，不把文档检查称44用例PASS。
+
+
+### 39.119 P02持久push计划覆盖（1103，NOT_RUN）
+
+119接口/分步计划已形成：主人“继续下一步”接续确认118；当前主线本人顺序执行方案细分T1–T6，44族逐项映射仍全NOT_RUN。明确受控服务对、私有Root envelope/全部写者及dispatch pin、真实客户端配置、角色/远端离线边界和实际POM下fresh快照。仅文档/只读来源，未改生产或测试代码、未构建/install/网络/新候选/native；117两个FAIL-OPEN/三场actual1及正式85/2/6/1、AGT020 WAITING_SOURCE不变。
+
+B118-001至044按119计划T1–T6全部有主责，设计族/正式94分母不增。B118-002按本地角色/能力及受控协议声明校验，不探对端在线；B118-028未持久消费dispatch仍pin；B118-044按实际POM fresh、候选/native另按规定门实例化。生产修复0、产品测试0、正式净变化0；文档检查不能算产品PASS。
+
+唯一下一步：核对119计划后从T1目标正负控与最小协议实现开始；不重批Redis或118，不新Agent/worktree/push。源码/组件与网络包收官后停止，候选/native另按原必要门。

@@ -2,6 +2,8 @@
 
 状态：设计态，全部44个用例族NOT_RUN。主人已选择复用Runtime Redis；完整设计尚待评审。本件没有执行产品测试，也不改变117的FAIL-OPEN、三场actual1或正式账本。
 
+119现行：118完整设计已获“继续下一步”接续确认，进入《P02持久push接口与分步施工计划-1103》。本件44族状态仍全NOT_RUN；下文历史待评审措辞不覆盖119接续。B118-002明确本地角色/受控协议声明，B118-028补dispatch义务pin，B118-044构建口径以实际POM及119 T6为准，未降低原生/正式门。
+
 ## 1. 权威、目标和七要素
 
 设计以[118开发设计](../../specs/observability/design/79-P02持久push投递-开发设计-1103.md)为准，特别是§4配置先于body、§5只读源发现、§6原子接纳/pin/导出和wire合同。当前生产来源为R72c34f9d34b549a47e2797deb51fa5d3574da196、S e56c9daed9160c9903d71fbaaa962afb823af15b、Core ac36747815034ea49af25e66f4887544a9be3696；W起点e052276b9edddc9c3541b90b9b2f9394e41f8ab5。引用117报告/精选原件，不把旧SDK ACK当新工作或回执。
@@ -26,7 +28,7 @@
 以下每行是一个合同用例族；其中显式列出的分支实施时必须分别展开，44不是JUnit执行数、缺陷数或新增正式案数。每族状态均为NOT_RUN。
 
 - B118-001：NOT_RUN。默认关闭及旧peer/普通旧callback行为保持；新模式未启用不生成工作、不暗升旧pending，旧模式不获得可靠交付声明。
-- B118-002：NOT_RUN。缺eval、有限分页、guardClose、strict真实TaskStore或原子Root保留能力，以及只开启发送/接收一侧的错误profile，启动失败；不降级内存/全量scan/本地锁。
+- B118-002：NOT_RUN。按SENDER/RECEIVER/BOTH本地角色检查eval、有限分页、guardClose、strict真实TaskStore/原子Root保留能力及受控服务对协议声明，缺必需项启动失败；不降级内存/全量scan/本地锁。启动不依赖远端在线；实际旧peer由HTTP结果HOLD，不能因远端503拒绝Leaf重启或假报已送达。
 - B118-003：NOT_RUN。配置reservation/真实绑定前后写失败、未知提交双分支及容量满；未确认绑定时实际body计数0；未知票据仍占用且读回裁决，不双准入。
 - B118-004：NOT_RUN。裸凭据、userinfo、秘密query、公有metadata伪造reservation/owner/route拒绝；持久原件和日志无秘密，不能只靠扫描0证明。
 - B118-005：NOT_RUN。冻结configVersion与路由；轮换/撤销不重绑旧工作或改字节，按受控key版本策略验证；同task不同输入隔离。
@@ -50,9 +52,9 @@
 - B118-023：NOT_RUN。发现后/claim前/HTTP前源或配置变化零发送并HOLD；请求已发后变化单列未知交付，不伪称跨存储读与HTTP原子，不绑新Task。
 - B118-024：NOT_RUN。同deliveryId异payload或源配置冲突返回409且零Root变更；合法重复只读原证明，不能覆盖receipt。
 - B118-025：NOT_RUN。Root停在RECEIVED后崩溃，重复/重启不能回ACCEPTED；经真实公开入口继续核绑定和原子提交。
-- B118-026：NOT_RUN。Root成员结果、APPLIED证明、dispatch-needed和pin在同一次真实shadow CAS；失败/未知提交双分支读原件，fixture不补证明。
+- B118-026：NOT_RUN。Root成员结果、APPLIED证明、dispatch-needed和pin在同一次真实shadow CAS；失败/未知提交双分支读原件，fixture不补证明。展开active/early/nonactive及直接RPC结果/callback先后交错；未持久绑定只503待绑定，不以buffer或内存batch签接纳，active沿原Core路径不另起body。
 - B118-027：NOT_RUN。APPLIED后submit前崩溃，重复HTTP和启动发现均能再次请求受控continuation；实际Core claim/EXECUTING CAS为单次业务准入依据，不保留COMPLETED即永不再调度的漏洞。
-- B118-028：NOT_RUN。receipt导出失败/响应丢失时shadow证明仍pin；所有TTL、更新、删除、透明装饰和回退写路径不能丢未导出证明；未确认导出不能回成功。
+- B118-028：NOT_RUN。receipt导出失败/响应丢失时shadow证明仍pin；已导出但dispatch尚无真实持久消费证据时也保留义务/pin。所有TTL、更新、删除、透明装饰、successor和回退写路径不能丢证明；未确认导出不能回成功，submit返回不冒消费证明。
 - B118-029：NOT_RUN。导出完成后HTTP前崩溃、Root已结算/原shadow已删除和Root冷重启，均能重放原tombstone回执；不能从Task终态猜证明。
 - B118-030：NOT_RUN。tombstone缺失/损坏/异摘要/过期与保留边界，拒绝伪造ACK；重复导出冻结原acceptedAt/retainUntil/MAC，不延长或重签另一份结果。
 - B118-031：NOT_RUN。错parent/batch/member/委派、旧输入、取消、待裁决及跨sid/realm混投分别按原合同隔离；不凭notificationId或同sid择最近任务。

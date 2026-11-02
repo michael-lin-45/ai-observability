@@ -1,0 +1,239 @@
+# P02 持久push接口与分步施工计划（119，1103）
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 本线已约定由当前主线本人顺序执行，不新增Agent；步骤使用checkbox，未经运行不得勾选。
+
+**Goal:** 关闭117失败恢复/Leaf重启的网络交付缺口，补Root持久接纳与丢回执恢复，保持业务body、原许可及正式案边界。
+
+**Architecture:** 复用Runtime Redis，SDK ACK、push工作、Root接纳三账本分离。受控输入先绑定配置；非阻塞sender及有界ACK源发现生成同ID/同字节工作，托管worker重投；Root在单键shadow envelope内原子写成员结果/接纳证明/待调度，再导出不可变回执。新模式双方显式配置、默认关闭，旧业务投影MAC语义不改。
+
+**Tech Stack:** 当前R的Java17、实际A2A SDK制品、现有RuntimeRedisClient及单键Lua；现有HTTP客户端/Gson与受控HmacSHA256。W测试载体沿用真实SDK、银行Core/SQLite及自有Redis；不增加平台库或SDK上游依赖。
+
+**Spec:** [118开发设计](../specs/observability/design/79-P02持久push投递-开发设计-1103.md)、[44个合同用例族](../tests/observability/Jiuwen-Java高码-P02持久push投递-测试方案与用例-1103.md)。本轮主人“继续下一步”确认118并进入施工计划；119仅文档交付，执行步骤全部未做。
+
+## Global Constraints
+
+- W=D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101，codex/jiuwen-mainline-1101，起点b611387c5717171575c829365c8340df39e2399a；R=D:/GitHub/closures/r37-sp-runtime-1030，codex/r37-sp-restricted-recovery，72c34f9d34b549a47e2797deb51fa5d3574da196。
+- S=D:/GitHub/closures/r37-sp-solution-1030，e56c9daed9160c9903d71fbaaa962afb823af15b；Core=D:/GitHub/closures/bank-result-consumer-1019/core，ac36747815034ea49af25e66f4887544a9be3696。N=D:/GitHub/closures/r37-p02-sdk-durability-1102；仅N/repository为本线可写私仓。执行前重核实际HEAD/status、并发写者、进程/缓存/数据所有权。
+- 本轮不改产品或测试代码，不构建/install/启停服务/改数据；不新worktree/Agent、远端push或自动清理。用户AGENTS.md预存修改不暂存；Core、upstream、平台指标、现役栈、旧pending/manifest、外部R107任务及缓存均只读。
+- 未来施工也只处理新epoch受理的输入；body恢复与网络重投分开，不承诺外部exactly-once，不迁移历史pending。所有UNKNOWN保留并读回，不靠重复业务调用收敛。
+- 本计划采用的Demo profile沿118样例：HTTP总期限10秒、lease30秒、清理余量5秒；初始退避1秒、上限60秒、最多8次、delivery deadline1小时、receipt24小时；payload128KiB、record192KiB、realm未决10000、tick源32/投递16。本轮补定清理余量/精确限制作为实现选择，不冒称主人另行逐项指定。此为本Demo配置，不扩为对外SLA；期限或attempt任一耗尽即保留EXPIRED，不保证一定重试至1小时。
+- 后续接口约束：身份文本最长128个Unicode字符且UTF-8最长512字节，控制字符及首尾空白拒绝；route/config/key引用最长128字符；proof解码4096字节，新增HTTP头合计8KiB；状态/计数精确类型，拒绝额外/重复字段。source/config声明的最短可用保留2小时，覆盖1小时deadline及未知余量；绑定中的票据和未终结工作不自动TTL回收。
+- generation/version/fence在1至1000000000内，禁止溢出/回卷；时间戳使用精确正整数且相加溢出拒绝。退避d=min(60秒,1秒乘2的attempt减1次方)，equal jitter取d的一半至d，使用持久nextAt断言而非固定sleep；attempt上限8，不把两个终止预算混成必重试满1小时。
+- Redis断电/宕机能力只按实际部署持久化/无驱逐/卷证据声明；测试自有AOF，不修改现役Redis。所有新单键操作按各自hash slot，不声称SDK Task、work、realm票据和receipt跨slot事务。
+- 117三场actual1、两个FAIL-OPEN保留；118/119新增产品用例全NOT_RUN。正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP与AGT-020 WAITING_SOURCE不自动变化；P01仅原M38候选/配置/输入。
+
+## Review Focus
+
+1. 同realm/同task但不同agent、owner、route或epoch：T1独立编码/哈希负控防deliveryId撞车。
+2. 无push请求的Root输入及对端临时不可用：T3/T5允许明确不参与发送的本地角色；启动不探测远端在线，否则会阻断重启恢复。缺本地能力/受控协议声明才启动拒绝，旧对端真实响应在T4转HOLD。
+3. SDK异步切线程、既有task新输入、内部callback下一代：T3以原ServerCallContext/RequestContext及真实输入CAS绑定，不用ThreadLocal或taskId最近项。
+4. shadow successor/失败结算/旧写者/TTL：T2全部Root写入口保留proof与dispatch pin；不能只修callback的CAS。
+5. 已接纳、已返回200但调度尚未发生：T2/T4用真实Root/Core准入恢复待调度；导出回执不等于清空dispatch义务，提交线程池成功也不算持久消费。
+
+## 1. 文件与类型边界
+
+下表路径基准：A=R/service/agent-service-app/src/main/java/com/openjiuwen/service/app；AT为相邻src/test/java/com/openjiuwen/service/app。P=A/controller/a2a/push，PT=AT/controller/a2a/push。所有P/PT文件为拟新增，不冒称现有API；既有文件只列实际存在路径。
+
+| 任务 | 新增 | 修改/直接回归 |
+| --- | --- | --- |
+| T1 协议与受控peer | P/PushProtocol.java、PushProtocolCodec.java、ControlledPushPeers.java、PushKeyProvider.java、PushAuthenticator.java；PT/PushProtocolTest.java | 旧BusinessResultCanonicalizer只读复用基础原语，不改变业务签名格式 |
+| T2 Root原子接纳 | P/PinnedRootShadowStore.java、RedisPinnedRootShadowStore.java、PinnedRootTaskStoreView.java、RootPushAcceptanceService.java、DurableReceiptStore.java、RedisDurableReceiptStore.java；PT/PinnedRootShadowStoreTest.java、RootPushAcceptanceTest.java | A/orchestrator/RemoteInvocationBatchCoordinator.java、RemoteInvocationBatch.java、A2AEnabledServeOrchestrator.java；既有RootSettlement/CallbackRecovery族；原SDK RedisTaskStore不换格式/写法 |
+| T3 输入/配置/源/工作 | P/PushConfigBindings.java、RedisPushConfigBindings.java、DurablePushIngress.java、DurablePushNotificationConfigStore.java、ConfirmedPushSource.java、PushSourceDiscovery.java、PushWorkJournal.java、RedisPushWorkJournal.java、DurablePushNotificationSender.java；PT/PushConfigBindingTest.java、PushSourceDiscoveryTest.java、PushWorkJournalTest.java、DurablePushInputTest.java | A/controller/a2a/TerminalDeliveryRequestHandler.java、TerminalDeliveryPipeline.java、TerminalDeliveryInputBinding.java、TerminalDeliveryCallbackBinding.java、TerminalDeliveryCommitVerifier.java、A2AAgentExecutor.java、client/A2ARemoteAgentClient.java；旧sender保持旧模式 |
+| T4 真实HTTP交付 | P/DurablePushDeliveryWorker.java、DurablePushHttpClient.java；PT/DurablePushHttpDeliveryTest.java | A/controller/a2a/A2aPushNotificationCallbackController.java；PT/RootPushAcceptanceTest.java及旧sender/receiver四族 |
+| T5 装配/关闭 | P/DurablePushRuntime.java；PT/DurablePushRuntimeTest.java；AT/hosting/HostedDurablePushTest.java | A/config/A2AProperties.java、autoconfigure/A2AAutoConfiguration.java、hosting/HostedRuntimeAssembler.java；现有guard/普通hosted生命周期族 |
+| T6 新源真实银行与fresh | W/test/observability/jiuwen_bank_sdk_durable_push.py | W/demo/mobile-bank-jiuwen-java/adapter/business-result/src/test/java/bankjoint/testsupport/BankJointRecoveryProcess.java；仅测试探针/配置，旧117 driver原件保留；设计/用例/报告/精选证据 |
+
+S的唯一预期适配：common/agent-runtime-ext-java/agent-service-adapters/agent-service-adapters-agentcore-ext/src/main/java/com/openjiuwen/service/adapters/agentcore/ext/middleware/trajectory/runtree/RunTreeTaskStoreDecorator.java及相邻test中RunTreeTaskStoreDecoratorTest.java。在T2转发真实delegate的pin能力并保留原观察语义，不给不支持delegate假能力。ProjectingTaskStore等未知/不透明包装不得盲拆，开启时拒绝；不默认改S其它模块。新Root实现不向Spec引入SDK Task依赖；现有RuntimeRedisClient的eval/scanPage/guardClose已存在，不新增无理由SPI。PinnedRootTaskStoreView包在实际strict SDK store之外，转发SdkTaskStoreDelegate及真实ConditionalTaskStore/RootRecoveryShadowReader；原processor仍解包到原SDK写者，不让新Root存储替SDK持久化。
+
+## 2. 共享类型及接口清单
+
+所有下述新类型归PushProtocol的嵌套不可变类型，导入后使用短名。字节数组构造/读取均防御复制；record的集合/Map深复制为不可变，不能由调用者在冻结后改payload。wire字段、顺序、MAC编码以118§6.3为准，不另改算法。
+
+```java
+record Domain(String realm, String system, String agent, String owner, String enableEpoch) {}
+record Peer(String realm, String agent, String routeId, String configVersion,
+            java.net.URI callbackUri, String credentialRef, String requestKeyRef, String receiptKeyRef) {}
+record ServicePair(Domain sender, Peer receiver) {}
+record InputRef(Domain domain, TerminalDeliveryJournal.Handle handle) {}
+record SourceRef(InputRef input, String eventFingerprint) {}
+record Reservation(String id, Domain domain, Peer peer, long createdAtMillis, long expiresAtMillis) {}
+record ConfigBinding(String reservationId, InputRef input, Peer peer, long boundAtMillis) {}
+record WorkId(String deliveryId) {}
+record FrozenWork(WorkId id, SourceRef source, Peer peer, byte[] payload,
+                  String payloadSha256, long createdAtMillis, long deadlineMillis) {}
+enum WriteStatus { APPLIED, PRESENT, CONFLICT, UNKNOWN, REFUSED }
+enum ReadStatus { FOUND, MISSING, UNAVAILABLE, INVALID }
+record WriteResult<T>(WriteStatus status, java.util.Optional<T> value) {}
+record ReadResult<T>(ReadStatus status, java.util.Optional<T> value) {}
+record Lease(FrozenWork work, long workVersion, String worker, long fence, long remainingLeaseMillis) {}
+enum AttemptKind { RETRYABLE, UNKNOWN_DELIVERY, HOLD, EXPIRED }
+record Attempt(AttemptKind kind, String reasonCode, long delayMillis) {}
+record RootKey(Domain receiver, String parentTaskId) {}
+record ShadowVersion(RootKey key, long version, String envelopeSha256, org.a2aproject.sdk.spec.Task task) {}
+record AppliedAcceptance(WorkId id, SourceRef source, Peer receiver, String receiptKeyId,
+                         String payloadSha256, String batchId, String memberId, String delegationId,
+                         boolean dispatchNeeded, long appliedAtMillis) {}
+record PendingAcceptance(RootKey root, AppliedAcceptance proof) {}
+record Receipt(String deliveryId, String payloadSha256, String receiverRealm, String receiverAgent,
+               String routeId, String configVersion, String acceptanceId, long acceptedAtEpochMillis,
+               long retainUntilEpochMillis, String keyId, String mac) {}
+```
+
+Receipt编码补schema=1/status=ACCEPTED固定项；持久字段含全部wire字段。ReadResult仅FOUND携value；APPLIED/PRESENT携已读回原件，条件删除APPLIED的value为空、仅证明该删除已确认；UNKNOWN不授任何许可。epoch/peer由部署与受控registry确定，输入metadata不能构造授权。PushAuthenticator.VerifiedPush、PushAuthenticator.VerifiedReceipt、ConfirmedPushSource.Confirmation为私有构造的验证产物（后文导入短名），不能用任意DTO/boolean替代；不新增Core执行witness。
+
+```text
+// 以下方法均是拟新增能力，不是要求修改SDK接口签名。
+ControlledPushPeers(Domain local, java.util.List<ServicePair> registrations)
+ControlledPushPeers.resolve(java.net.URI callback, String configVersion): Peer
+ControlledPushPeers.callbackFor(String remoteAgent): org.a2aproject.sdk.spec.TaskPushNotificationConfig
+ControlledPushPeers.verifyPair(Domain sender, Peer receiver): ServicePair
+PushKeyProvider.resolveKey(String registeredReference, String keyId): byte[]
+PushKeyProvider.activeKeyId(String registeredReference): String
+PushKeyProvider.authorization(String registeredCredentialReference): java.util.Optional<String>
+PushKeyProvider.environment(java.util.Map<String,java.util.Map<String,String>> keyEnvironmentByReferenceAndId,
+                            java.util.Map<String,String> activeKeyIdByReference,
+                            java.util.Map<String,String> credentialEnvironmentByReference): PushKeyProvider
+PushProtocolCodec.deliveryId(SourceRef source, Peer peer): WorkId
+PushProtocolCodec.freeze(SourceRef source, Peer peer, org.a2aproject.sdk.spec.Task task,
+                         long createdAtMillis, long deadlineMillis): FrozenWork
+PushAuthenticator.verifyRequest(byte[] body, String proofHeader, String macHeader): VerifiedPush
+PushAuthenticator.verifyReceipt(FrozenWork work, byte[] receiptBody): VerifiedReceipt
+PushAuthenticator.signRequest(FrozenWork work): java.util.Map<String,String>
+PushAuthenticator.signReceipt(PendingAcceptance committed, long retainUntilEpochMillis): Receipt
+PushConfigBindings.reserve(Domain domain, Peer peer, String serverRequestId): WriteResult<Reservation>
+PushConfigBindings.bind(Reservation reservation, InputRef input): WriteResult<ConfigBinding>
+PushConfigBindings.read(InputRef input): ReadResult<ConfigBinding>
+DurablePushIngress.open(org.a2aproject.sdk.server.ServerCallContext call,
+                        org.a2aproject.sdk.spec.MessageSendParams params): Scope
+ConfirmedPushSource.verifyCommitted(TerminalDeliveryJournal.Handle handle): ReadResult<Confirmation>
+PushSourceDiscovery.page(java.util.Optional<SourceCursor> cursor, int budget): SourcePage
+PushWorkJournal.freeze(Confirmation confirmed, ConfigBinding binding): WriteResult<FrozenWork>
+PushWorkJournal.claim(WorkId id, String worker, java.time.Duration lease): WriteResult<Lease>
+PushWorkJournal.read(WorkId id): ReadResult<FrozenWork>
+PushWorkJournal.duePage(java.util.Optional<WorkCursor> cursor, int budget): WorkPage
+PushWorkJournal.complete(Lease lease, VerifiedReceipt receipt): WriteResult<FrozenWork>
+PushWorkJournal.recordAttempt(Lease lease, Attempt attempt): WriteResult<FrozenWork>
+PinnedRootShadowStore.create(RootKey key, org.a2aproject.sdk.spec.Task initial): WriteResult<ShadowVersion>
+PinnedRootShadowStore.read(RootKey key): ReadResult<ShadowVersion>
+PinnedRootShadowStore.replace(ShadowVersion expected, org.a2aproject.sdk.spec.Task next): WriteResult<ShadowVersion>
+PinnedRootShadowStore.apply(ShadowVersion expected, org.a2aproject.sdk.spec.Task next,
+                           AppliedAcceptance proof): WriteResult<ShadowVersion>
+PinnedRootShadowStore.markExported(ShadowVersion expected, WorkId id, String receiptSha256): WriteResult<ShadowVersion>
+PinnedRootShadowStore.markDispatchObserved(ShadowVersion expected, WorkId id): WriteResult<ShadowVersion>
+PinnedRootShadowStore.deleteSettled(ShadowVersion expected): WriteResult<ShadowVersion>
+PinnedRootShadowStore.shadowPage(java.util.Optional<RootCursor> cursor, int budget): ShadowPage
+PinnedRootShadowStore.pendingPage(java.util.Optional<AcceptanceCursor> cursor, int budget): AcceptancePage
+DurableReceiptStore.putIfAbsent(Receipt receipt): WriteResult<Receipt>
+DurableReceiptStore.read(WorkId id): ReadResult<Receipt>
+RootPushAcceptanceService.accept(VerifiedPush request): ReadResult<Receipt>
+RootPushAcceptanceService.recoverPage(java.util.Optional<AcceptanceCursor> cursor, int budget): AcceptancePage
+DurablePushDeliveryWorker.tick(): TickResult
+DurablePushRuntime.start(): void
+DurablePushRuntime.close(): void
+```
+
+Scope为DurablePushIngress内部AutoCloseable：void accepted()、Optional<Reservation> consume(RequestContext context,ServeRequest request)、void close()；消费者核原call对象及原Message，不从线程或metadata找票据。SourceCursor/WorkCursor/RootCursor/AcceptanceCursor为PushProtocol中公开但私有构造的不透明类型，由包内工厂绑定所属scanner实例，含owner/realm/epoch与至多256个pending键，跨实例拒绝，重启从零，不是许可或drain证明。PushProtocol另定义SourcePage(Optional<SourceCursor> next,boolean complete,List<Handle> items,int inspected)、WorkPage(Optional<WorkCursor> next,boolean complete,List<WorkId> items,int inspected)、ShadowPage(Optional<RootCursor> next,boolean complete,List<ShadowVersion> items,int inspected)、AcceptancePage(Optional<AcceptanceCursor> next,boolean complete,List<PendingAcceptance> items,int inspected)、TickResult(int inspected,int attempted,int delivered,int held,Map<String,Integer> reasons)。Handle为TerminalDeliveryJournal.Handle，理由只能受控码，不含凭据。
+
+ConfirmedPushSource.Confirmation包含SourceRef、原Redis Task的不可变JSON快照/摘要；只在ACK/current head、封存event/marker/真实Task全部相符时产生。Work状态/版本/nextAt/attempt/fence为RedisPushWorkJournal的私有schema，read的FrozenWork不暴露可写状态；worker用duePage与claim领取，不全量加载。Root服务仅在真实coordinator生成next/proof时调用apply，不能从调用方提交的APPLIED标志创建证明。markDispatchObserved只由已核ownsExecution或真实结算的原coordinator路径调用，不依据executor.submit返回。
+
+Root接纳CAS冻结receiver路由/版本、receipt keyId和appliedAt；冷启后不从“当前配置”重选这些值。acceptanceId固定为长度前缀编码(RootKey全部字段、deliveryId、payloadSha256)的SHA256；acceptedAt=原appliedAt，retainUntil=原appliedAt加24小时，signReceipt仅由Root服务在实际apply读回后调用。重复导出使用原字段/原keyId及MAC，不能重新选时间或key。并发putIfAbsent冲突先读原件，只有完整身份/原提交/原签名均相符才复用原回执，不能覆盖或把一般CONFLICT当成功；原key已无法验证/解析则HOLD，不能补造一份。
+
+## 3. T1：封闭协议、身份及受控peer
+
+**Interfaces:** 产出PushProtocol/Codec/ControlledPushPeers/PushKeyProvider/PushAuthenticator及VerifiedPush、VerifiedReceipt；后续任务只接受这两个不可伪造验证产物。registry按完整服务对核sender域/agent/owner/epoch与receiver路由/configVersion，不能只查URL。实际秘密只由PushKeyProvider在运行期解析已登记引用，拒任意请求路径，HMAC key至少32字节且返回值防御复制；不把key写入Redis。Demo通过owned进程的受控环境引用供给，冷启复用同一受控引用，报告只记引用名/版本，禁止全环境导出。
+
+- [ ] 写PT/PushProtocolTest：deliveryIdTupleSeparatesAgentOwnerRouteEpoch、canonicalMacIgnoresJsonOrderButBindsEveryField、duplicateAndUnknownFieldsRejected、frozenPayloadCannotBeMutated、credentialsNeverPersisted。B118-004/014/022/024/034分别覆盖合法正控和单字段负控，使用独立长度前缀/HMAC预期字节，不拿被测codec自己算期望。
+- [ ] 用§9的R目标命令运行PushProtocolTest，记录真实exit和失败断言；尚未实现接口时编译缺失只能记施工基线，不充当生产行为已失败。
+- [ ] 实现本节五个文件及§2签名；identity按118完整元组，不含payloadHash/keyId/deadline，封闭schema/固定状态/有限长度，恒时比较，拒重定向/裸凭据配置。T1验证器只对受控本地服务对签/验，不接受“请求带keyId就任意读该key”。
+- [ ] 同命令通过后限定提交这些实现/测试；日志、精确case清单和源SHA保留。只有协议/组件结果，不签发送或接纳。
+
+## 4. T2：真实Root接纳与全部shadow写路径
+
+**Interfaces:** 消费T1验证产物；产出PinnedRootShadowStore、RootPushAcceptanceService、DurableReceiptStore。coordinator新增acceptDurableCallback(VerifiedPush)入口，由A2AEnabledServeOrchestrator公开适配；旧recoverCallback(Task)仍只走旧模式。
+
+实现选择：新profile的Root shadow用独立a2a:push-root:v1命名空间、单Root hash tag、私有envelope（version/taskJson/applied proofs/exported摘要/dispatch义务）。Task JSON只是投影；pin/证明不进公有Task metadata。原SDK Task键不换格式。PinnedRootTaskStoreView及S透明视图暴露真实Root能力，coordinator在新模式通过此能力进行全部Root读写；RemoteInvocationBatch新增ShadowVersion durableShadowVersion保存真实envelope版本，不能用旧Task投影或公有metadata伪造token。不借SDK Task ID/metadata自动启用，不读写旧Root键，也不向旧profile迁移。
+
+- [ ] 写PinnedRootShadowStoreTest及RootPushAcceptanceTest，以真实Root公开适配入口、真实Redis/现有Core准入，覆盖B118-025..032。展开active/early/nonactive及直接RPC结果与callback两个到达顺序：绑定尚未持久时只返回503待绑定，不buffer假接纳；active也须真实shadow CAS，不以内存batch计数签成功。强制在APPLIED后submit前、导出前、导出成功响应丢失停点；fixture仅阻塞/故障/计数/读原件。断言未导出或未持久观察调度时TTL永久且delete拒绝，业务已成功也不能造新证明；过期/腐坏tombstone不补签。
+- [ ] 实现单键create/replace/apply/markExported/markDispatchObserved/deleteSettled；所有replace保留proof和dispatch义务，apply与成员结果同一CAS；UNKNOWN读回原version/digest。putIfAbsent回执完全相同才PRESENT，异内容CONFLICT；读回确认后才markExported/响应。只有export与dispatch均已履行且原结算门满足才允许删shadow/恢复原TTL。
+- [ ] 逐项改coordinator的active/early callback、registerBatch successor、persistShadow首次创建及fallback、persistShadowIfCurrent、compareAndSetTask、deleteShadow、compareAndDeleteTask、Root receipt/settlement、failure hold及resume recovery；A2AEnabledServeOrchestrator的结算删除也走同一能力。新模式无本地锁/get-save fallback、无原taskStore.list全量定位；pendingPage有界查新namespace且重读最新snapshot。active继续原batch/原Core路径，不再并发另起新body；暂时不能调度的APPLIED保留dispatch-needed直到实际消费。非active重复APPLIED可重请continuation，但真实Core claim/EXECUTING仍是body准入，提交线程池成功不清dispatch义务。
+- [ ] 新PinnedRootTaskStoreView对普通SDK读写透明，仅Root专用接口进入envelope；RootRecoveryShadowReader用shadowPage有界定位本域conversation，最多检查4096条，未完成或损坏抛真实错误，不返空成功。S RunTreeTaskStoreDecorator按真实delegate建立能力视图，对确认Root写保留原观察语义；不支持即拒新模式。执行目标两新族及现有RootSettlementPersistenceTest、RootSettlementShadowRaceTest、RootSettlementFirstCreateTest、A2AEnabledServeOrchestratorCallbackRecoveryTest、A2AEnabledServeOrchestratorSdkContinuationHandoffTest和S RunTreeTaskStoreDecoratorTest；真实清单按字节影响补必要关联，不拿模拟CAS替真实Redis。限定R/S分别提交，S依赖受控安装后的R闭包，不自动合并分支。
+
+## 5. T3：配置绑定、只读源资格与持久工作
+
+**Interfaces:** 消费T1身份/编码与现有TerminalDeliveryJournal.Handle，产出§2配置/源/工作能力及SDK sender适配。此阶段只能显式组件调用，完整装配尚未就绪，不在默认运行中启动worker。
+
+- [ ] 写四个PT目标族覆盖B118-003/005/006/007/008/009/010/011/012/013/015/016/017/018/023。验证真实异步切线程、既有task新输入及原continuation下一代；使用原SDK processor时序检查sender返回后ACK仍能产生。两种提交未知、跨域/旧epoch、重复页、quota竞争、后置大payload、丢Task/改代次都具独立断言。
+- [ ] 实现realm单键reserve票据及bind：先登记输入意图，再写task-route绑定，双方读回一致才准body；未绑定且无意图的reservation短期5分钟可回收，绑定/未知不自动释放。接入TerminalDeliveryRequestHandler的原ServerCallContext私有scope，Pipeline/两种input binding在真实onAdmitted/continuation CAS后、beforeHandler前确认。无push配置且本地角色允许不发送时明确opt-out，不造候选；必需发送profile缺配置则body前报错。SDK迟到setInfo只核对原受控绑定，不猜最近输入。新模式A2ARemoteAgentClient使用callbackFor(remoteAgent)的受控URL/configVersion（SDK config.id），不采纳call.metadata里的callbackUrl/token/id选择凭据或目标；旧模式保留原分支，补现有客户端测试以防仅测试Main手填新配置。
+- [ ] 在TerminalDeliveryCommitVerifier抽出纯读核验供ConfirmedPushSource使用，旧verifyAndAcknowledge保留单写者。新增独立PushSourceDiscovery有限页检查已ACK源，不改旧SDK recovery discovery的跳过ACK规则。source匹配后冻结同字节work；journal用版本/Redis时间/lease/fence CAS和持久attempt/nextAt，未知读回，未决/HOLD/EXPIRED占票据不逐出。
+- [ ] DurablePushNotificationSender只登记候选/唤醒后返回，不同步等ACK、不直接HTTP。真实SDK SEALED恢复仍走旧noop push，随后新发现补工作；无可信OPEN终态不得调body。R目标四新族和TerminalDeliveryInputBindingTest、TerminalDeliveryInputResumeTest、TerminalDeliveryCommitVerifierTest、TerminalDeliveryPipelineTest、TerminalDeliveryRecoveryDiscoveryTest及实际受影响的SDK history/callback/birth族通过后限定提交；保留旧117失败原件。
+
+## 6. T4：真实HTTP重投与接纳回执
+
+**Interfaces:** 消费T1验证器、T2 Root服务、T3工作；worker一次tick至多32源/16次投递，每请求10秒总期限，lease30秒不提前释放。新增DurablePushHttpClient只负责有界传输，业务状态由原Root路径判断。
+
+- [ ] 写DurablePushHttpDeliveryTest覆盖B118-019/020/021/039及T1/T2集成：503恢复只切接收可用；回执丢失只断响应；Root APPLIED后崩溃与重复200；旧accepted、空2xx、错MAC/ID、410、429、重定向、预算耗尽。真实HTTP代理不重发、不调用第二次sender；逐字节比原payload、独立计数body/资金/Core原件。
+- [ ] Controller在同一受控ordinary/hosted路由按部署profile显式分支；新分支先验原字节proof/MAC再进Root服务，旧路径不加新准入。Root真实导出后回原Receipt；合法传输+非法业务MAC仍按旧WAITING_SOURCE/Task控制规则。对端未启新协议保持HOLD，不自动降级。
+- [ ] worker在发送前重核source、config及凭据引用；收到VerifiedReceipt且lease/fence仍当前才complete。503/网络未知/合法429在剩余预算内持久退避，其他认证/配置/协议冲突HOLD；源HTTP前变化零发，已发后变化保留未知限制。重试不重建body/ID、不顺手更新SDK Task/ACK。
+- [ ] 跑新HTTP族及旧PushNotificationSenderTest、A2aPushNotificationCallbackControllerTest、PushNotificationSenderIntegrationTest、PushNotificationCallbackIntegrationTest，核默认关闭兼容及actual exits/skip/原件后限定提交；不以HTTP200独立签Root业务完成。
+
+## 7. T5：ordinary/hosted角色装配与关闭
+
+**Interfaces:** 消费T1–T4；DurablePushRuntime封装admission、源发现、HTTP及Root待调度/导出扫描，状态NEW/RUNNING/STOPPING/CLOSED，幂等start/close且超时可再close。A2AProperties新增durablePush配置（enabled=false、role=SENDER/RECEIVER/BOTH、requireCallback=false及受控peer/key引用），不复用terminalDelivery.recovery的enabled冒新能力。requireCallback是部署策略，不由metadata改写；受控Leaf的必需发送profile显式true，无配置Root/普通输入则按已声明的可选策略opt-out，不默造成功投递。
+
+- [ ] 写DurablePushRuntimeTest/HostedDurablePushTest覆盖B118-001/002/035/036/037/038/040：role/profile缺本地能力或声明拒启动，默认关、无push Root输入、Root离线但Leaf重启可ready并保留工作、hosted第二目标失败回滚、阻塞HTTP/RedisIO关闭超时/reclose、opaque decorator、跨target隔离。
+- [ ] A2AAutoConfiguration/HostedRuntimeAssembler仅在显式开启且真实strict SDK/source/Root能力/保留profile/本地key引用校验通过后发布ready。peer声明须支持v1，但启动不依赖远端在线；远端实际不支持在首次HTTP保留HOLD。共享Redis用现有ScopedRuntimeRedisClient及guardClose；未知wrapper不剥壳冒能力。
+- [ ] 先停admission/领取/扫描，等待已发HTTP及RedisIO，最后释放本单元资源/guard；5秒清理余量不满足即保持STOPPING，不伪CLOSED、不提前释放共享Redis或在途lease。hosted失败按逆序回滚本次owned资源，禁止kill未知PID或改全局配置。
+- [ ] 运行两个新族及原普通/hosted recovery lifecycle/close guard相关清单；组件通过后R/S/W限定提交并进入T6，不因同源无变化重复此前所有目标族多轮。
+
+## 8. T6：最终同源fresh、真实银行网络及候选边界
+
+**Interfaces:** 消费完整新R及必要S闭包；新增W driver接受--runtime、--solution、--core、--repository、--java、--maven、--redis、--evidence（均必填Path），--cases固定all；输出command/source-before/source-after/dependency-before/dependency-after/XML清单及真实exit，任一必要门失败则整体非零，不能只auditComplete=true。
+
+- [ ] 将BankJointRecoveryProcess只加新模式受控配置与只读work/proof/receipt/加载来源探针，保留真实SDK入口、Core/资金许可和DEMO body。先运行B118-041/042/043新driver完整矩阵：503恢复、Leaf冷启、Root冷启、丢ACK、双owner；另对自有AOF Redis冷重启展开B118-033。每场绑定自身源/配置/输入/日志/持久原件，不跨场拼PASS；不沿用112旧classpath-result签新实现。
+- [ ] 稳定后用§9方法一次最终同源fresh，R相关旧P02族+新族去重成清单，必要S透明链及银行SDK query/stream/取消合同跟新依赖。记录实际fail/skip/XML/起止/exit、每源/依赖/class/JAR SHA、受控install前后真实差异及owned资源最终离场。历史870、66、35不是目标总数；失败Full不可拼旧Full。
+- [ ] 最终验证在create-only时间戳源码快照与输出运行：R/S/银行模块实际POM均未声明observability.build.dir，不伪传无效-D。快照复制经清单核定的实际源码字节（非链接，排除.git/target/tmp及无关未提交工作），与施工树逐文件SHA相同、源首尾稳定；保留原父POM相对关系/资源，实际Maven仍用native target并clean test，其绝对落点在本次全新时间戳目录。复用已有私仓的受控依赖，不另建worktree，不改生产POM默认构建方式。
+- [ ] source/component/真实银行测试结果单独成报告。artifact/native/B118-044后半仍需新候选完整运行集合、制品/关键内嵌依赖/source lock、真实冻结拷贝和实际进程/输入证据；本施工包完成后停在源码/组件与网络验证，不自动运行jiuwen_candidate_build.prepare（会建worktree）、现役激活或旧native数据。下一个独立候选单元必须把批准用例+profile/POM/launcher/manifest四件事实例化后再走原规定门，不能删门或用本包HTTP代native/正式签收。
+
+## 9. 运行命令合同（未来执行；119未运行）
+
+R迭代目标入口沿117实际argv，后续使用本单元独立temp；下列Task1命令在R cwd执行，已有原target被进程引用时禁止clean，改用T6的自有源码快照。T2–T5仅替换已登记目标清单，保留同样私仓/独立temp/真实exit，不写默认M2。
+
+```powershell
+& 'D:/Program Files/apache-maven-3.9.16/bin/mvn.cmd' -o -B -ntp '-Dmaven.repo.local=D:/GitHub/closures/r37-p02-sdk-durability-1102/repository' '-Djava.io.tmpdir=D:/GitHub/closures/r37-p02-sdk-durability-1102/push-implementation-120/t1/temp' -pl service/agent-service-app -am '-Dtest=PushProtocolTest' '-Dsurefire.failIfNoSpecifiedTests=false' '-Dfeat037.redis.executable=D:/GitHub/closures/bank-result-consumer-1019/evidence/r36-money-store-1029/bin/redis-server.exe' clean test
+```
+
+PASS必须实际exit0、目标族真实被执行、零fail/error、skip有逐项解释；failIfNoSpecifiedTests=false只容许reactor其它模块无该类，不能让目标模块0 tests通过。S cwd固定为其agent-service-adapters-agentcore-ext模块，参116 solution-fresh-final/command.json；定向RunTreeTaskStoreDecoratorTest，最终直接关联八族及新扩展去重后跑。受控install沿116 runtime-install/command.json的R -pl service/agent-service-app -am -DskipTests install，仅在所需实际源码对应测试通过、源/class证据就绪后使用，独立temp并记录私仓首尾，不安装旧缓存冒新包。
+
+任务目标/相关合同的-Dtest选择器固定如下，星号按实际源码文件展开后把实际清单写原件；不是任意“相关测试”。扩大到这些旧族的理由分别是T2所有Root读写/恢复路径改为新能力、T3输入/SDK/真实客户端接线、T4新协议分支及T5装配/关闭。最终fresh按实际改动后的这些集合去重，不把阶段执行次数相加。
+
+```text
+T1: PushProtocolTest
+T2: PinnedRootShadowStoreTest,RootPushAcceptanceTest,RootSettlement*,RootFailureHoldStateTest,ResumeContinuation*,RemoteInvocation*,A2AEnabledServeOrchestrator*,RootRecoveryShadowReaderTest
+T3: PushConfigBindingTest,PushSourceDiscoveryTest,PushWorkJournalTest,DurablePushInputTest,TerminalDelivery*,SdkTerminalFencedTaskStoreTest,ConditionalTaskStore*,A2ATaskContinuationTest,A2ARemoteAgentClient*Test
+T4: DurablePushHttpDeliveryTest,PushNotificationSenderTest,A2aPushNotificationCallbackControllerTest,PushNotificationSenderIntegrationTest,PushNotificationCallbackIntegrationTest
+T5: DurablePushRuntimeTest,HostedDurablePushTest,TerminalDeliveryRecoveryLifecycleTest,RemoteRecoveryOriginAutoConfigurationTest,HostedRemoteRecoveryTest
+S: RunTreeTaskStoreDecoratorTest,CarrierToRunTreeChainTest,RunTreeRegistrarTest,TrajectoryLinkAutoConfigurationTest,HostedTrajectoryRedisTest,SessionInputBoundaryTest,JavaSessionEventAutoConfigurationTest,RootSettlementOutboxRestartTest
+```
+
+最终driver命令接口如下；它尚未存在，T6实现前不得把--help或缺文件失败当产品负控：
+
+```powershell
+python -X utf8 test/observability/jiuwen_bank_sdk_durable_push.py --runtime D:/GitHub/closures/r37-sp-runtime-1030 --solution D:/GitHub/closures/r37-sp-solution-1030 --core D:/GitHub/closures/bank-result-consumer-1019/core --repository D:/GitHub/closures/r37-p02-sdk-durability-1102/repository --java 'C:/Program Files/Eclipse Adoptium/jdk-17.0.19.10-hotspot/bin/java.exe' --maven 'D:/Program Files/apache-maven-3.9.16/bin/mvn.cmd' --redis D:/GitHub/closures/bank-result-consumer-1019/evidence/r36-money-store-1029/bin/redis-server.exe --evidence D:/GitHub/closures/r37-p02-sdk-durability-1102/push-implementation-120/final --cases all
+```
+
+所有输出create-only；--evidence存在即拒覆盖。完整命令、时间和实际returncode写原件，不靠pwsh尾行或包装器PASS。测试源、快照或依赖变化必须说明扩大/重跑理由；稳定后一次同源最终验证，不机械多轮全栈。
+
+## 10. 覆盖映射与交付停止点
+
+| 任务 | 主责B118族（显式列号） | 可独立检查的交付 |
+| --- | --- | --- |
+| T1 | 004、014、022、024、034 | 编码/身份/验证协议，真实正负控；不称业务恢复 |
+| T2 | 025、026、027、028、029、030、031、032 | 真实Root原子接纳、pin/导出/重复调度及透明能力 |
+| T3 | 003、005、006、007、008、009、010、011、012、013、015、016、017、018、023 | 受控配置与独立源发现/持久工作，不调用body或HTTP |
+| T4 | 019、020、021、039 | 真实HTTP自动重投/未知回执，不用fixture重发 |
+| T5 | 001、002、035、036、037、038、040 | ordinary/hosted完整装配/关闭/回退隔离 |
+| T6 | 033、041、042、043、044 | 新依赖银行实证与fresh；044制品/native部分仍在下一独立候选单元 |
+
+44族全部有主责且无遗漏，参数分支不是新增正式案。执行采用当前主线本人按T1→T2→T3→T4→T5→T6顺序；紧密协议不外拆。每任务按已核自有文件限定提交，日志/产物不入源目录；不自动合并S/R/W，不推远端。修复、覆盖/证据、正式净变化三栏分别报告，保留FAIL-OPEN/BLOCKED/NOT_RUN/SKIP。
+
+119准出只为本计划/接口和来源核对完成，全部checkbox未勾选。本轮交付后等待计划核对；下一唯一施工动作是T1的独立正负控与最小协议实现，不能把119文档检查当44族或完整P02已通过。T6源码/组件/网络收官后停止，新候选/native另按原必要门安排。
