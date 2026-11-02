@@ -2291,3 +2291,14 @@ B115-O：INPUT_REQUIRED/AUTH_REQUIRED/COMPLETED已到达而publisher不调用onC
 116负控口径修正：跨A2A合同§5.1仍权威，MAC无效拒收业务投影并记WAITING_SOURCE，不因此否定原Task控制结果。原施工新增“公开MAC应404且Root不动”假设作废，首轮网络actual1保留。独立实际Verifier保留MAC/Task/binding三负控；公开端点只要求异Task/异delegation拒绝且原持久状态守恒，合法真实签名恢复及重复门不减。生产源不变，新完整四案另存，不拼失败网络Full。
 
 116最终权威：116限定收官：Runtime72c34f9d补派生请求的受控listener/SDK快照传递。最终62族clean870零F/E/skip（Maven0；原observer wrapper1保留，后续身份离场复核通过）；新私仓S66/银行4、非active四场及原五HTTP均actual0。409/182类同fresh/私仓，源/5202依赖守恒，受控install15项。正式净变化0，未新候选/native。 实际四案均Root第二代等待ACK→非active（冷案只重启Root）→真实sender字节公开callback→实际CAS/第三代ACK、原Core等待清除、body1。公开Task/delegation两负控404且持久守恒；独立Verifier拒MAC业务投影，依据跨A2A合同§5.1保留Task控制语义。完整运行/源/依赖/原件及历史失败、资源审计限制以116专项报告和精选combined-proof为准。核验既有自动push sender的失败重投、重启及持久合同；新候选/native继续排后，不重开116非active恢复或115阻塞门。
+
+### 39.117 自动push合同审核（1103）
+
+> 最新限定结论：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。
+
+- B117-A：真实sender原HTTP延迟后转发，Root非active原等待→实际CAS/第三代ACK；不由driver手工callback，body1/许可同binding。
+- B117-F：真实503后恢复接收端，只观察原实现自动行为，不第二次调用sender或业务；实际HTTP/持久原件与有限观察时长单列，无能力保留FAIL-OPEN。
+- B117-R：只重启Leaf、Redis/SQLite及原Task/许可保留；只读真实PushConfigStore及sender记录前后、启动后自动投递与Root等待；不补写配置。缺工作发现/配置持久时OPEN。
+- B117-C：原sender/receiver单测及两个Spring集成四族clean，区分显式再调用与自动重投；source/依赖/class/进程退出/命令真实exit完整。SDK持久ACK不能跨层签网络送达；不重跑未变870全量，不签新候选/native/正式案。
+
+117结果及跟踪：B117-A PASS；B117-F/R FAIL-OPEN，B117-C四族35 PASS。SDK Task耐久已在116范围验证，当前HTTP503记录只在内存且不自动调度；Leaf重启配置和记录丢失、原Task仍在，不能当完整可靠交付已闭。原完整三场actual1保留，不删断言或手工重投凑绿；没有声明新的重试SLA。生产源未改，后续设计需独立解决受控配置/发送工作/接收幂等与回执/生命周期，不复用Session Outbox或Task ACK冒网络ACK；未知副作用不重跑业务。先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。 正式85/2/6/1不变，P01仍只旧M38候选/配置/输入，新候选/native NOT_RUN。

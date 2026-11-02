@@ -1,5 +1,7 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> 1103最新117：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。 唯一下一步：先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。
+
 > 116限定收官：Runtime72c34f9d补派生请求的受控listener/SDK快照传递。最终62族clean870零F/E/skip（Maven0；原observer wrapper1保留，后续身份离场复核通过）；新私仓S66/银行4、非active四场及原五HTTP均actual0。409/182类同fresh/私仓，源/5202依赖守恒，受控install15项。正式净变化0，未新候选/native。 唯一下一步：核验既有自动push sender的失败重投、重启及持久合同；新候选/native继续排后，不重开116非active恢复或115阻塞门。
 
 > 115限定收官：R4dbdeee6修复严格SDK false/default的阻塞首响应；相关61族clean866、Solution8族66、银行SDK4案及最终五HTTP场景均actual0，零F/E/skip。409生产class同fresh/安装包，Ext182同字节；各验收源/私仓SHA稳定，受控install变更15项。正式净变化0，未新候选/native。
@@ -8,6 +10,18 @@
 
 > 113限定收官：R8151fddb修复严格SDK取消拒绝被错误FAILED路径遮蔽；60族clean816、新依赖S8族66、Python21及最终统一五个HTTP场景均actual0。query取消-32002且原执行完成；stream原queue取消/ACK，body仍1、迟到callback不改持久数据。正式净变化0，未新候选/native。
 
+
+## 117：自动push sender失败/重启/持久合同核验（审核收官，能力缺口保留）
+
+- 问题/责任：P02 Runtime的SDK持久终态与网络push交界。116证明手工重投原件可恢复Root，未证明sender自动重投或重启后发现工作；旧failedDeliveryCanBeRetriedWithSameNotificationId显式调用两次，不能当自动恢复。
+- 源/依赖：W efd8f768ca5d1170eb76b593d599b36fe45cb07d，R72c34f9d34b549a47e2797deb51fa5d3574da196，S e56c9daed9160c9903d71fbaaa962afb823af15b，Core ac36747815034ea49af25e66f4887544a9be3696。实际状态见N117/start-heads.json；用户AGENTS.md已有修改只保留不暂存。本线N/repository5202项核116适用性，不写默认M2、外部R107或install。
+- 允许/资源：W bankjoint测试Main仅增加只读push配置/记录探针与实际class来源；新独立可复跑HTTP审核driver及其自有延迟/503网络relay；设计、用例、报告、精选、两份交接。R/S/Core生产与旧driver只读。本轮不实现持久outbox或新可靠协议；若需新的大设计，在明确缺口及可审查方案后停止，不先造队列。自有Redis/SQLite/JVM/随机端口与N117输出/temp独占，不接现役服务、历史pending、旧候选/manifest，不新worktree/Agent/push。
+- 可失败判据：真实Root/Leaf严格SDK、原确认Rail/body/许可。自动成功案只延迟原sender的真实HTTP请求，Root原future/coordinator/continuation退出且第二代ACK后放行，禁止测试重发callback；Root第三代ACK/Core原等待消除、Leaf body1/money原binding CONSUMED。503案只恢复接收端可用，不再调用业务或sender，记录限定观察窗实际请求次数、Root/Leaf原Task/journal/Core/body/money；单纯Leaf SDK ACK不等于Root收到callback。冷案只重启Leaf，保留同源Redis/SQLite；只读实际配置/投递记录是否丢失与原Task保留，不手工补配置/重放业务。
+- 判定：成功原链可PASS；实际无自动失败重投/持久恢复时完整投递门保留FAIL-OPEN。有限观察窗不证明永久无重试，也不自造重试SLA；结合实际调用点、调度器及装配/持久字段裁决。不把审核脚本正常完成冒签功能PASS；缺口时另给契约门非零。MAC仅验证业务投影，沿跨A2A合同§5.1，Task控制与认证边界不擅自更改。
+- 直接回归/复用：现有sender/receiver单测及其两个真实Spring集成族共四族最终clean；Main探针及新driver由真实三场覆盖。生产与私仓未变，逐源/依赖/class核适用后复用116的870/S66/银行4及九HTTP，不重跑已闭门。目标首绿合法；网络矩阵若有夹具错误保留原件，最终同源完整重跑，不能拼签。
+- 原生/停止：仅固定模型与DEMO银行函数的自有组件/网络证据。三场、四族、源/依赖前后SHA、实际class、原件、命令/exit/UTC/墙钟和owned身份离场齐备后出三栏报告并本地限定提交即停；缺失能力如实OPEN。P01仅旧M38候选/配置/输入，正式85/2/6/1及AGT020 WAITING_SOURCE不变，不新候选/native。
+
+Ruling：本单元是实际sender合同核验，不把已有SDK终态日志扩写成网络outbox，不把显式第二次send调用冒自动重试；只有真实转发自动原件的成功案可签本层PASS。配置持久/工作发现/幂等与接收回执若需新增资源模型，单独形成下一单元设计。
 
 ## 116：非active持久等待的真实callback恢复（限定收官）
 
@@ -744,3 +758,9 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 116源与控制边界补记：合法回调前独立读取实际Core interruptedTools，要求原joint-route-call/a2a_delegate仍等待，冷重启后也相同；回调后pending清除不替代该前置身份。原Root历史waiting事实通过freeze/receipt守恒，不根据SDK COMPLETED改写为业务成功或新turn。MAC拒业务投影与Task控制结果分开，不扩大为回调控制面的完整认证验收。
 
 116最终：116限定收官：Runtime72c34f9d补派生请求的受控listener/SDK快照传递。最终62族clean870零F/E/skip（Maven0；原observer wrapper1保留，后续身份离场复核通过）；新私仓S66/银行4、非active四场及原五HTTP均actual0。409/182类同fresh/私仓，源/5202依赖守恒，受控install15项。正式净变化0，未新候选/native。 非active四案243.282秒、原五HTTP303.649秒；完整新矩阵独立通过，不拼历史43.041秒失败。Root回调前原Core tool身份等待、回调后清除且第三代ACK；两种重复通知守恒。详116专项报告及evidence/r37-p02-inactive-callback-1102/combined-proof.json。核验既有自动push sender的失败重投、重启及持久合同；新候选/native继续排后，不重开116非active恢复或115阻塞门。 本单元本地限定提交后停止。
+
+117 automatic-target actual0、47.844秒：新Main只读探针编译/实际加载一致；真实sender原HTTP只延迟后放行，Root第三代ACK、原Core等待清除，body1/同许可；5825源/5202依赖首尾稳定，owned离场。此后driver补原money仅一key且永久TTL断言，最终三场同新源完整跑；按已定四族sender/receiver fresh，不重跑无改动870。pwsh profile在用户补充转发规则后重载，实际sort/uniq/wc结果2，环境门通过，未改全局profile。
+
+117 sender-receiver-fresh：四族clean35/0F/0E/0skip，actual0、122.761秒；657源/5202依赖首尾稳定，owned离场。旧显式重调sender用例仍保留两次public调用原件，不描述成自动重试。Runtime生产未变、未install；三场最终网络源另绑。
+
+117最终（1103）：117合同核验完成：四族clean35零F/E/skip、actual0；真实自动发送原件PASS，503恢复与Leaf重启持久恢复两子门FAIL-OPEN，完整三场actual1、191.333秒原样保留。生产修复0；657个Runtime源及5202依赖同116，409类同fresh/私仓；正式净变化0，未install/新候选/native。 automatic42.828秒；503案只恢复接收端后观察2.218秒仍单次503/attempt1/Root等待；冷案只重启Leaf，push配置1→0、记录1→0，原Task和许可/原Core/body不变，启动后观察2.234秒仍无第二HTTP。有限观察不是无限SLA结论；默认sender源码无失败重投循环/持久工作发现并与实证一致。原Root仍第二代等待ACK、Leaf第二代COMPLETED/ACK不代表交付。归同一网络可靠性缺口两个验证维度，不计作两个已修bug。详117报告与r37-p02-push-contract-1103精选；本轮用户AGENTS修改保留未暂存。先形成持久push投递的独立设计及用例，明确配置受控引用、发送工作发现、接收回执/幂等、失败退避和关闭边界；设计对齐后再施工，不用重跑业务body补送达。 本单元本地限定提交后停止。
