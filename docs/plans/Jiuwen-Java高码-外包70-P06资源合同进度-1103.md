@@ -95,6 +95,10 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 冻结余额 jar 内没有 `gen_ai.client` 字符串。`p06-own-0f11ae0-d` 与 `p06-own-4d33b80-r5` 的 `metric_fact` 都是 0 行。通用 OTEL `MetricReader` 不能代替原 GenAI owner。AGT-020 仍是 WAITING_SOURCE。正式账本不变。
 
+## 第九单元 P09-CARD-NOT-FLOW-1103
+
+查询层负控：只有结果卡展示和点击时，BUS-009 与 BUS-018 为 0，BUS-012 与 USG-015 无点。`BusinessEventFunnelQueryTest` 30 项，退出码 0。没有改生产代码，没有浏览器原件。正式账本不变。
+
 ## 唯一下一步
 
-P07 保持缺源。下一项按 70 包顺序是 P09 的真实绑定漏斗：办理、确认、成功、取消分开留原件，余额刷新不算漏斗。不把 TTL 拉长来掩盖长流 token。
+P09 仍缺浏览器里的真实绑定点击，以及办理、确认、成功、取消各自的运行原件。长流 token 不靠拉长 TTL 掩盖。P07 原 GenAI owner 继续缺源。

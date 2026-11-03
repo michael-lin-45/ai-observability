@@ -462,6 +462,26 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void balanceCardImpressionAndClickAreNotStartConfirmSuccessOrCancel() {
+        List<BusinessEvent> cards = List.of(
+                cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(40)),
+                cardEvent("mbank_result_card_click", 0, T0.minusSeconds(20)));
+
+        assertThat(lastValue("BUS-009", cards)).isEqualTo(0.0);
+        assertThat(lastValue("BUS-018", cards)).isEqualTo(0.0);
+
+        MetricQueryResult success = BusinessEventFunnelQuery.evaluate(
+                query("BUS-012", "ai.agent.funnel.conversion.rate"),
+                cards, T0, Duration.ofMinutes(10));
+        assertThat(success.points()).isEmpty();
+
+        MetricQueryResult cancel = BusinessEventFunnelQuery.evaluate(
+                query("USG-015", "ai.agent.session.cancel.rate"),
+                cards, T0, Duration.ofMinutes(10));
+        assertThat(cancel.points()).isEmpty();
+    }
+
+    @Test
     void conversionCohortSurvivesFiveMinuteBoundary() {
         BusinessEvent started = flowEvent("mbank_business_flow_started", 1, T0.minus(Duration.ofMinutes(14)));
         BusinessEvent completed = flowEvent("mbank_business_flow_completed", 1, T0.minus(Duration.ofMinutes(2)));
