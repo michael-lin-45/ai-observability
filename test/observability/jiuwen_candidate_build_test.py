@@ -16,6 +16,30 @@ from jiuwen_shadow_first_create import Rejected
 
 
 class SnapshotLauncherSourceTest(unittest.TestCase):
+    def test_endpoint_profile_is_manifest_bound_complete_unique_and_legacy_defaults_remain(self):
+        spec = importlib.util.spec_from_file_location('owned_endpoint_launcher',
+            subject.W / 'scripts/observability/start-jiuwen-consumer-native.py')
+        launcher = importlib.util.module_from_spec(spec); spec.loader.exec_module(launcher)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); manifest = root / 'sut-manifest-experiment.json'
+            manifest.write_text(json.dumps({'baseline': {}}))
+            defaults = launcher.native_endpoints(root, 16381)
+            self.assertEqual(9090, defaults['backend']); self.assertEqual(18200, defaults['intent'])
+            profile = root / 'config/native-endpoints.json'; profile.parent.mkdir()
+            ports = {**defaults, 'backend': 19090, 'collectorGrpc': 14317, 'collectorHttp': 14318, 'observability': 18765}
+            def publish():
+                profile.write_text(json.dumps(ports))
+                manifest.write_text(json.dumps({'baseline': {'nativeEndpointProfile': {
+                    'path': 'config/native-endpoints.json', 'sha256': subject.sha(profile)}}}))
+            publish(); self.assertEqual(ports, launcher.native_endpoints(root, 16381))
+            with self.assertRaises(RuntimeError): launcher.native_endpoints(root, 16382)
+            profile.write_text('{}')
+            with self.assertRaises(RuntimeError): launcher.native_endpoints(root, 16381)
+            ports['backend'] = ports['gateway']; publish()
+            with self.assertRaises(RuntimeError): launcher.native_endpoints(root, 16381)
+            ports['backend'] = 19090; ports.pop('transfer'); publish()
+            with self.assertRaises(RuntimeError): launcher.native_endpoints(root, 16381)
+
     def test_certifier_allows_only_committed_verifier_or_document_changes_and_preserves_user_rules(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); relative = 'test/observability/jiuwen_candidate_build.py'

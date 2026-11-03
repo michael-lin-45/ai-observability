@@ -1,0 +1,101 @@
+import importlib.util
+from pathlib import Path
+import unittest
+import copy
+import base64
+import json
+
+
+PATH = Path(__file__).resolve().parents[2] / 'scripts/observability/jiuwen-durable-deployment.py'
+
+
+class DurableDeploymentTest(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('owned_durable_deployment', PATH)
+        self.m = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.m)
+        self.ports = {'reranker': 18099, **{role: 18200+i for i,role in enumerate(self.m.ROLES)},
+                      'gateway':18310,'backend':19090,'collectorGrpc':14317,'collectorHttp':14318,
+                      'collectorPrometheus':19464,'collectorHealth':23133,'collectorTelemetry':18887,
+                      'mobile':18478,'observability':18765,'redis':16381}
+
+    def test_root_and_leaf_configs_use_production_binding_and_distinct_controlled_references(self):
+        profile = self.m.public_profile(self.ports, 'a'*64)
+        root = self.m.agent_properties(profile, self.ports, 'intent')['openjiuwen']['service']['a2a']
+        self.assertEqual('ROOT', root['terminal-delivery']['profile'])
+        self.assertEqual('RECEIVER', root['durable-push']['role'])
+        self.assertFalse(root['durable-push']['require-callback'])
+        self.assertEqual('deploymentDurablePushBindings', root['durable-push']['bindings-ref'])
+        target = root['durable-push']['deployment']['targets'][0]
+        self.assertEqual('intent-bank-router', target['local']['agent'])
+        self.assertEqual(5, len(target['pairs']))
+        self.assertEqual(10, len(target['key-environment-by-reference-and-id']))
+        self.assertEqual(5, len(target['credential-environment-by-reference']))
+        self.assertEqual(15, len(self.m.required_environment(profile, self.ports, 'intent')))
+        for role in self.m.ROLES[1:]:
+            props = self.m.agent_properties(profile, self.ports, role)
+            self.assertNotIn('bank', props)
+            a2a = props['openjiuwen']['service']['a2a']; leaf = a2a['durable-push']['deployment']['targets'][0]
+            self.assertTrue(a2a['terminal-delivery']['recovery']['enabled'])
+            self.assertEqual('SDK_ONLY', a2a['terminal-delivery']['profile'])
+            self.assertEqual('SENDER', a2a['durable-push']['role'])
+            self.assertTrue(a2a['durable-push']['require-callback'])
+            self.assertEqual(1, len(leaf['pairs'])); pair = leaf['pairs'][0]
+            self.assertEqual(leaf['local'], pair['sender'])
+            self.assertEqual('http://127.0.0.1:18200/a2a/push-notifications/callback', pair['receiver']['callback-uri'])
+            self.assertNotEqual(pair['receiver']['request-key-ref'], pair['receiver']['receipt-key-ref'])
+            self.assertEqual(3, len(self.m.required_environment(profile, self.ports, role)))
+
+    def test_profile_cannot_select_other_system_epoch_endpoint_or_unknown_property(self):
+        profile = self.m.public_profile(self.ports, 'a'*64)
+        for mutation in ({**profile,'systemKey':'other'}, {**profile,'enableEpoch':'bad'},
+                         {**profile,'unknown':True}, {**profile,'schema':True},
+                         {**profile,'terminalBudgetMillis':5000.0}):
+            with self.assertRaises(RuntimeError): self.m.agent_properties(mutation,self.ports,'intent')
+        changed={**self.ports,'backend':19091}
+        with self.assertRaises(RuntimeError): self.m.agent_properties(profile,changed,'intent')
+        with self.assertRaises(RuntimeError): self.m.agent_properties(profile,self.ports,'unknown')
+
+    def test_collector_config_retargets_all_listeners_and_export_without_changing_pipelines(self):
+        source={'receivers':{'otlp':{'protocols':{'grpc':{'endpoint':'0.0.0.0:4317'},'http':{'endpoint':'0.0.0.0:4318'}}}},
+                'exporters':{'otlp_http/json_backend':{'endpoint':'http://127.0.0.1:9090','headers':{'Authorization':'controlled-reference'}},'prometheus':{'endpoint':'127.0.0.1:9464'}},
+                'extensions':{'health_check':{'endpoint':'127.0.0.1:13133'}},
+                'processors':{'transform':{'preserved':'processor'}},
+                'service':{'pipelines':{'traces':{'preserved':True}},'telemetry':{'metrics':{'readers':[{'pull':{'exporter':{'prometheus':{'host':'127.0.0.1','port':8887}}}}]}}}}
+        before=copy.deepcopy(source)
+        config=self.m.collector_configuration(source,self.ports)
+        self.assertEqual(before,source)
+        self.assertEqual(source['processors'],config['processors'])
+        self.assertEqual(source['service']['pipelines'],config['service']['pipelines'])
+        self.assertEqual(source['exporters']['otlp_http/json_backend']['headers'],config['exporters']['otlp_http/json_backend']['headers'])
+        self.assertEqual('127.0.0.1:14317',config['receivers']['otlp']['protocols']['grpc']['endpoint'])
+        self.assertEqual('127.0.0.1:14318',config['receivers']['otlp']['protocols']['http']['endpoint'])
+        self.assertEqual('http://127.0.0.1:19090',config['exporters']['otlp_http/json_backend']['endpoint'])
+        self.assertEqual('127.0.0.1:19464',config['exporters']['prometheus']['endpoint'])
+        self.assertEqual('127.0.0.1:23133',config['extensions']['health_check']['endpoint'])
+        self.assertEqual(18887,config['service']['telemetry']['metrics']['readers'][0]['pull']['exporter']['prometheus']['port'])
+        self.m.validate_collector_configuration(config,self.ports)
+        config['exporters']['otlp_http/json_backend']['endpoint']='http://127.0.0.1:9090'
+        with self.assertRaises(RuntimeError): self.m.validate_collector_configuration(config,self.ports)
+
+    def test_environment_requires_real_key_inputs_and_cannot_override_money_or_durable_options(self):
+        profile=self.m.public_profile(self.ports,'b'*64)
+        names=self.m.required_environment(profile,self.ports,'intent')
+        env={n:('Bearer fixture' if n.endswith('_AUTHORIZATION') else base64.urlsafe_b64encode(b'x'*32).decode().rstrip('=')) for n in names}
+        env['OPENJIUWEN_SERVICE_A2A_DURABLE_PUSH_ROLES_INTENT_BANK_ROUTER']='BOTH'
+        original=dict(env)
+        command=['java','-jar','bank-intent-agent-runtime-0.1.2.jar','--bank.money-execution.enabled=false']
+        result=self.m.prepare_agent_environment(profile,self.ports,'intent',command,env)
+        self.assertEqual(original,env)
+        self.assertNotIn('OPENJIUWEN_SERVICE_A2A_DURABLE_PUSH_ROLES_INTENT_BANK_ROUTER',result)
+        self.assertNotIn('bank',json.loads(result['SPRING_APPLICATION_JSON']))
+        self.assertEqual('RECEIVER',json.loads(result['SPRING_APPLICATION_JSON'])['openjiuwen']['service']['a2a']['durable-push']['role'])
+        key_name=next(n for n in names if n.endswith('_REQUEST_K1'))
+        for bad in ({}, {**env,key_name:'sensitive-invalid-value'}, {**env,'SPRING_APPLICATION_JSON':'{}'}):
+            with self.assertRaises(RuntimeError) as error:
+                self.m.prepare_agent_environment(profile,self.ports,'intent',command,bad)
+            self.assertNotIn('sensitive-invalid-value',str(error.exception))
+        for arg in ('--openjiuwen.service.a2a.durable-push.enabled=false','-Dopenjiuwen.service.a2a.terminal-delivery.enabled=false'):
+            with self.assertRaises(RuntimeError): self.m.prepare_agent_environment(profile,self.ports,'intent',command+[arg],env)
+
+
+if __name__ == '__main__': unittest.main()

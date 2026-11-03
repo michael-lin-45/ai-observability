@@ -318,15 +318,21 @@ def handle_control(path, owned, perform, completed):
         return {'state': 'FAILED', 'reason': 'CONTROL_FILE_ERROR', 'error_type': type(error).__name__}
 
 
-def ui_launch_spec(lock, key, port, data):
+def ui_launch_spec(lock, key, port, data, endpoints=None):
     ui = lock['ui'][key]
     root = Path(ui['root'])
     if ui.get('mode') == 'frozen-build':
         script = Path(lock['frozen_artifacts']['launcher/serve-jiuwen-frozen-ui.mjs']['path'])
         node = lock['frozen_artifacts']['ui-runtime/node.exe']['path']
         module = Path(lock['frozen_trees']['ui-runtime']['root']) / 'vite/dist/node/index.js'
-        return ([node, str(script), '--root', str(root.resolve()), '--vite-module', str(module.resolve()),
-                 '--role', key, '--port', str(port)], Path(data), script)
+        command = [node, str(script), '--root', str(root.resolve()), '--vite-module', str(module.resolve()),
+                   '--role', key, '--port', str(port)]
+        if endpoints is not None:
+            if any(type(endpoints[k]) is not int or not 1024 <= endpoints[k] <= 65535 for k in ('gateway', 'backend')):
+                raise RuntimeError('FROZEN_UI_ENDPOINT_PROFILE_INVALID')
+            command += ['--gateway', 'http://127.0.0.1:' + str(endpoints['gateway']),
+                        '--observability', 'http://127.0.0.1:' + str(endpoints['backend'])]
+        return (command, Path(data), script)
     if ui.get('mode') is not None:
         raise RuntimeError('UI_DEPLOYMENT_MODE_UNSUPPORTED')
     vite = root / 'node_modules/vite/bin/vite.js'
@@ -347,6 +353,80 @@ def verify_frozen_trees(lock):
             if path.is_file(): actual[path.relative_to(root).as_posix()] = digest(path)
         if not actual or actual != tree['files']:
             raise RuntimeError('FROZEN_TREE_DRIFT')
+
+
+def native_window_endpoints(launcher, manifest, lock, redis_port):
+    data = json.loads(Path(manifest).read_text(encoding='utf-8'))
+    if data['baseline'].get('nativeEndpointProfile') is not None:
+        if digest(manifest) != lock.get('candidateManifestSha256') or not hasattr(launcher, 'native_endpoints'):
+            raise RuntimeError('NATIVE_ENDPOINT_PROFILE_LAUNCHER_OR_MANIFEST_MISMATCH')
+        ports = launcher.native_endpoints(Path(manifest).parent, redis_port)
+    elif hasattr(launcher, 'native_endpoints'):
+        ports = launcher.native_endpoints(Path(manifest).parent, redis_port)
+    else:
+        ports = {'reranker': 18099, **{role: 18200 + i for i, role in enumerate(MONEY_ROLES)},
+                 'gateway': 18310, 'backend': 9090, 'collectorGrpc': 4317, 'collectorHttp': 4318,
+                 'collectorPrometheus': 9464, 'collectorHealth': 13133, 'collectorTelemetry': 8887,
+                 'mobile': 18478, 'observability': 8765, 'redis': redis_port}
+    expected = {*MONEY_ROLES, 'reranker', 'gateway', 'backend', 'collectorGrpc', 'collectorHttp',
+                'collectorPrometheus', 'collectorHealth', 'collectorTelemetry', 'mobile', 'observability', 'redis'}
+    if (set(ports) != expected or any(type(v) is not int or not 1024 <= v <= 65535 for v in ports.values())
+            or len(set(ports.values())) != len(ports)):
+        raise RuntimeError('NATIVE_ENDPOINT_SET_INVALID')
+    return ports
+
+
+def native_java(release, manifest):
+    if manifest['baseline'].get('sourceMode') != 'snapshot':
+        return Path('C:/Program Files/Java/jdk-17/bin/java.exe')
+    source = Path(release) / 'source-lock.json'
+    if digest(source) != manifest['baseline'].get('sourceLockSha256'):
+        raise RuntimeError('NATIVE_JAVA_SOURCE_LOCK_MISMATCH')
+    lock = json.loads(source.read_text(encoding='utf-8'))
+    java = Path(lock['java'])
+    if (java.name.lower() != 'java.exe' or not java.is_absolute()
+            or digest(java) != lock['executableInputs'].get(str(java))):
+        raise RuntimeError('NATIVE_JAVA_BINARY_MISMATCH')
+    return java
+
+
+def load_native_deployment(release, manifest, lock, endpoints):
+    data = json.loads(Path(manifest).read_text(encoding='utf-8'))
+    declaration = data['baseline'].get('durablePushDeployment')
+    if declaration is None and data['baseline'].get('nativeEndpointProfile') is None:
+        return None, None
+    if (not isinstance(declaration, dict)
+            or set(declaration) != {'path', 'sha256', 'generatorSha256'}
+            or declaration['path'] != 'config/durable-push-profile.json'
+            or digest(manifest) != lock.get('candidateManifestSha256')
+            or data['baseline'].get('nativeEndpointProfile') is None):
+        raise RuntimeError('NATIVE_DEPLOYMENT_DECLARATION_INVALID')
+    profile_path = Path(release) / declaration['path']
+    helper = lock['frozen_artifacts']['launcher/jiuwen-durable-deployment.py']
+    collector = lock['frozen_artifacts']['collector/config-demo.yaml']
+    for path in (profile_path, profile_path.parent, Path(helper['path']), Path(collector['path'])):
+        if (path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction())
+                or not path.resolve().is_relative_to(Path(release).resolve())):
+            raise RuntimeError('NATIVE_DEPLOYMENT_PATH_INVALID')
+    if (digest(profile_path) != declaration['sha256']
+            or digest(helper['path']) != helper['sha256']
+            or helper['sha256'] != declaration['generatorSha256']
+            or digest(collector['path']) != collector['sha256']):
+        raise RuntimeError('NATIVE_DEPLOYMENT_HASH_MISMATCH')
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result: raise RuntimeError('NATIVE_DEPLOYMENT_DUPLICATE_KEY')
+            result[key] = value
+        return result
+    profile = json.loads(profile_path.read_text(encoding='utf-8'), object_pairs_hook=unique)
+    spec = importlib.util.spec_from_file_location('frozen_durable_deployment', helper['path'])
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    for role in MONEY_ROLES:
+        module.agent_properties(profile, endpoints, role)
+    module.validate_collector_configuration(json.loads(Path(collector['path']).read_text(encoding='utf-8'),
+                                                     object_pairs_hook=unique), endpoints)
+    return module, profile
 
 
 def main():
@@ -384,22 +464,30 @@ def main():
         for path, sha in ui['files'].items():
             if digest(Path(ui['root']) / path) != sha:
                 raise RuntimeError('UI_INPUT_DRIFT')
-    ports = [18099, *range(18200, 18206), 18310, 18478, 9090, 4317, 4318, 8765, args.redis_port]
-    if any(listening(port) for port in ports):
-        raise RuntimeError('PORT_OCCUPIED_NO_PROCESS_STOPPED')
     frozen = lock['frozen_artifacts']
     launcher_path = frozen['launcher/start-jiuwen-consumer-native.py']['path']
     spec = importlib.util.spec_from_file_location('frozen_native_launcher', launcher_path)
     launcher = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(launcher)
+    endpoints = native_window_endpoints(launcher, manifest, lock, args.redis_port)
+    deployment, durable_profile = load_native_deployment(args.release, manifest, lock, endpoints)
+    if durable_profile is not None and money_profile is not None:
+        raise RuntimeError('NO_MONEY_DURABLE_PROFILE_CONFLICT')
+    ports = list(endpoints.values())
+    if any(listening(port) for port in ports):
+        raise RuntimeError('PORT_OCCUPIED_NO_PROCESS_STOPPED')
     env = clean_money_environment(os.environ)
-    env['JAVA_HOME'] = 'C:/Program Files/Java/jdk-17'
+    java_path = native_java(args.release, json.loads(manifest.read_text(encoding='utf-8')))
+    env['JAVA_HOME'] = str(java_path.parent.parent)
     env['PATH'] = env['JAVA_HOME'] + '/bin;' + env['PATH']
     for key in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'SPRING_PROFILES_ACTIVE', 'SERVER__PORT'):
         env.pop(key, None)
     env.update(OPENJIUWEN_SERVICE_MIDDLEWARE_CHECKPOINTER_TYPE='redis',
                OPENJIUWEN_SERVICE_MIDDLEWARE_REDIS_DEFAULT_HOST='127.0.0.1',
                OPENJIUWEN_SERVICE_MIDDLEWARE_REDIS_DEFAULT_PORT=str(args.redis_port))
+    if deployment is not None:
+        for role in MONEY_ROLES:
+            deployment.prepare_agent_environment(durable_profile, endpoints, role, [], env)
     launcher_args = [launcher_path, '--manifest', str(manifest), '--data-dir', str(args.data / 'agents'),
                      '--closure-root', str(args.closure), '--vault-root', str(args.vault)]
     verification = subprocess.run([sys.executable, *launcher_args, '--verify-only'], env=env)
@@ -414,6 +502,9 @@ def main():
     if money_profile is not None:
         state['money_profile'] = {'id': money_profile['profileId'], 'sha256': digest(args.money_profile),
                                   'enabled_roles': ['transfer'], 'system_key': MONEY_SYSTEM}
+    if durable_profile is not None:
+        state['durable_profile'] = {'id': durable_profile['profileId'], 'enableEpoch': durable_profile['enableEpoch'],
+                                    'sha256': json.loads(manifest.read_text(encoding='utf-8'))['baseline']['durablePushDeployment']['sha256']}
 
     def publish():
         for role, item in owned.items():
@@ -445,6 +536,8 @@ def main():
                 artifact = command[command.index('-jar') + 1]
                 role = next(r for r in launcher.ROLES if Path(artifact).name == 'bank-' + r + '-agent-runtime-0.1.2.jar')
                 command, child_env = prepare_agent_launch(role, command, kwargs['env'], money_profile)
+                if deployment is not None:
+                    child_env = deployment.prepare_agent_environment(durable_profile, endpoints, role, command, child_env)
                 kwargs = dict(kwargs, env=child_env)
             else:
                 artifact, role = command[1], 'reranker'
@@ -472,7 +565,7 @@ def main():
                     SPRING_DATASOURCE_URL='jdbc:h2:file:' + args.database.as_posix() + ';MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE')
         backend = frozen['backend']['path']
         spawn('backend', [java, '-Xmx512m', '-XX:ActiveProcessorCount=2', '-Dfile.encoding=UTF-8', '-jar', backend,
-                          '--server.port=9090', '--server.address=127.0.0.1'], args.data, back, backend)
+                          '--server.port=' + str(endpoints['backend']), '--server.address=127.0.0.1'], args.data, back, backend)
         col = dict(env)
         col['OBS_INGEST_TOKEN'] = ingest_value
         collector = frozen['collector/otelcol-contrib.exe']['path']
@@ -486,12 +579,13 @@ def main():
             sys.argv = saved_argv
             os.environ.clear(); os.environ.update(saved_env)
         gateway = frozen['gateway/gateway.py']['path']
-        spawn('gateway', [sys.executable, gateway, '--upstream', 'http://127.0.0.1:18200/query', '--port', '18310',
+        spawn('gateway', [sys.executable, gateway, '--upstream', 'http://127.0.0.1:' + str(endpoints['intent']) + '/query', '--port', str(endpoints['gateway']),
                           '--system-key', 'mobile-bank-jiuwen-java', '--timeout', '210'], args.data, env, gateway)
-        for role, port, key in [('mobile', 18478, 'mobile'), ('obsui', 8765, 'observability')]:
-            command, ui_cwd, marker = ui_launch_spec(lock, key, port, args.data)
+        for role, port, key in [('mobile', endpoints['mobile'], 'mobile'), ('obsui', endpoints['observability'], 'observability')]:
+            explicit = endpoints if json.loads(manifest.read_text(encoding='utf-8'))['baseline'].get('nativeEndpointProfile') else None
+            command, ui_cwd, marker = ui_launch_spec(lock, key, port, args.data, explicit)
             ui_env = dict(env)
-            if role == 'mobile': ui_env.update(VITE_BACKEND_PORT='18310', VITE_API_PATH='/api/bank/chat', MSYS_NO_PATHCONV='1')
+            if role == 'mobile': ui_env.update(VITE_BACKEND_PORT=str(endpoints['gateway']), VITE_API_PATH='/api/bank/chat', MSYS_NO_PATHCONV='1')
             spawn(role, command, ui_cwd, ui_env, marker)
         deadline = time.monotonic() + 120
         while not all(listening(port) for port in ports):

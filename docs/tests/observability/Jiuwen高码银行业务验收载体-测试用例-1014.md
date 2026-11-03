@@ -255,3 +255,9 @@ python test/observability/secret_scan.py --quiet demo/mobile-bank-jiuwen-java/up
 EVT-06原末列：FAIL（2026-10-26原生复验：登记后停止余额叶子，原手机UI仍COMPLETE、ERROR=0；根TURN_COMPLETED但可信业务对象为FAILED/REMOTE_UNAVAILABLE/REMOTE_ERROR_CODE。见1026生产装配报告§4；修补200fd14仅7项定向GREEN，未新包原生复验，不提前改PASS。）
 
 SCT-08原状态为NOT_RUN（回放未证）；现已按1027证据签收，原判据未删改。
+
+## 137部署准备阶段（仅工具/配置绑定）
+
+137最终Python59/Node2 actual0，17项端点及collector配置预览/实际validate0；snapshot Java按源锁选择并核二进制，六角色实际Spring离线绑定0、Root坐标篡改负控1，24次关键class与136冻结外/内JAR同字节。仅工具与配置绑定限定PASS，不补T6原生勾选，不改正式94。
+
+数据库基线策略待选择，未复制/打开/迁移旧库；137新release、实际完整Runtime加载、无资金原生查询及独立资金确认/取消仍NOT_RUN。以137部署准备阶段回执及执行记录为当前断点，不重做135/136、不盲确认旧pending。

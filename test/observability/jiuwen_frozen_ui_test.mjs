@@ -5,9 +5,19 @@ import { mkdtemp, writeFile, readdir, readFile, rm, chmod } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serveFrozenUi } from '../../scripts/observability/serve-jiuwen-frozen-ui.mjs';
+import { serveFrozenUi, parseFrozenUiArguments } from '../../scripts/observability/serve-jiuwen-frozen-ui.mjs';
 
 const viteModule = fileURLToPath(new URL('../../observability/frontend/node_modules/vite/dist/node/index.js', import.meta.url));
+
+test('CLI keeps legacy arguments and accepts explicit isolated loopback proxy targets', () => {
+  const args = ['--root', 'assets', '--vite-module', viteModule, '--role', 'mobile', '--port', '18478'];
+  assert.equal(parseFrozenUiArguments(args).port, 18478);
+  const custom = parseFrozenUiArguments([...args, '--gateway', 'http://127.0.0.1:18310',
+    '--observability', 'http://127.0.0.1:19090']);
+  assert.equal(custom.observability, 'http://127.0.0.1:19090');
+  assert.throws(() => parseFrozenUiArguments([...args, '--port', '18479']), /ARGUMENTS/);
+  assert.throws(() => parseFrozenUiArguments([...args, '--unknown', 'x']), /ARGUMENTS/);
+});
 
 test('frozen assets and existing mobile/observability proxy contracts use no source config or writes', async () => {
   const root = await mkdtemp(resolve(tmpdir(), 'jiuwen-frozen-ui-'));

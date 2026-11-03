@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import shutil
 from unittest.mock import patch
 
 
@@ -28,6 +29,71 @@ class OwnershipTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('native_window', PATH)
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
+
+    def test_frozen_ui_explicit_endpoint_profile_uses_only_owned_proxy_targets(self):
+        lock = {'ui': {'mobile': {'root': 'frozen/mobile', 'mode': 'frozen-build'}},
+                'frozen_artifacts': {'ui-runtime/node.exe': {'path': 'frozen/node.exe'},
+                    'launcher/serve-jiuwen-frozen-ui.mjs': {'path': 'frozen/serve.mjs'}},
+                'frozen_trees': {'ui-runtime': {'root': 'frozen/node_modules'}}}
+        command, _, _ = self.m.ui_launch_spec(lock, 'mobile', 18478, Path('owned-data'),
+                                             {'gateway': 18310, 'backend': 19090})
+        self.assertEqual('http://127.0.0.1:18310', command[command.index('--gateway') + 1])
+        self.assertEqual('http://127.0.0.1:19090', command[command.index('--observability') + 1])
+
+    def test_endpoint_declaration_cannot_fall_back_to_legacy_or_a_different_manifest(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / 'sut-manifest-experiment.json'
+            manifest.write_text(json.dumps({'baseline': {'nativeEndpointProfile': {'path': 'config/native-endpoints.json'}}}))
+            lock = {'candidateManifestSha256': self.m.digest(manifest)}
+            with self.assertRaises(RuntimeError): self.m.native_window_endpoints(SimpleNamespace(), manifest, lock, 16381)
+            ports = {'reranker': 18099, **{role: 18200 + i for i, role in enumerate(self.m.MONEY_ROLES)},
+                     'gateway': 18310, 'backend': 19090, 'collectorGrpc': 14317, 'collectorHttp': 14318,
+                     'collectorPrometheus': 19464, 'collectorHealth': 23133, 'collectorTelemetry': 18887,
+                     'mobile': 18478, 'observability': 18765, 'redis': 16381}
+            loader = SimpleNamespace(native_endpoints=lambda release, redis: ports)
+            self.assertEqual(19090, self.m.native_window_endpoints(loader, manifest, lock, 16381)['backend'])
+            lock['candidateManifestSha256'] = '0' * 64
+            with self.assertRaises(RuntimeError): self.m.native_window_endpoints(loader, manifest, lock, 16381)
+
+    def test_snapshot_java_comes_from_bound_source_lock_and_rejects_binary_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory); java = release / 'jdk/bin/java.exe'; java.parent.mkdir(parents=True)
+            java.write_bytes(b'qualified-java')
+            source = release / 'source-lock.json'
+            source.write_text(json.dumps({'java':str(java),'executableInputs':{str(java):self.m.digest(java)}}))
+            manifest = {'baseline':{'sourceMode':'snapshot','sourceLockSha256':self.m.digest(source)}}
+            self.assertEqual(java, self.m.native_java(release, manifest))
+            java.write_bytes(b'drift')
+            with self.assertRaises(RuntimeError): self.m.native_java(release, manifest)
+            manifest['baseline']['sourceLockSha256']='0'*64
+            with self.assertRaises(RuntimeError): self.m.native_java(release, manifest)
+
+    def test_deployment_loader_binds_generator_profile_and_collector_before_launch(self):
+        spec=importlib.util.spec_from_file_location('deployment_fixture',PATH.with_name('jiuwen-durable-deployment.py'))
+        generator=importlib.util.module_from_spec(spec); spec.loader.exec_module(generator)
+        ports={'reranker':18099,**{r:18200+i for i,r in enumerate(self.m.MONEY_ROLES)},
+               'gateway':18310,'backend':19090,'collectorGrpc':14317,'collectorHttp':14318,
+               'collectorPrometheus':19464,'collectorHealth':23133,'collectorTelemetry':18887,
+               'mobile':18478,'observability':18765,'redis':16381}
+        with tempfile.TemporaryDirectory() as directory:
+            release=Path(directory); (release/'config').mkdir()
+            helper=release/'generator.py'; shutil.copyfile(PATH.with_name('jiuwen-durable-deployment.py'),helper)
+            profile=release/'config/durable-push-profile.json'; profile.write_text(json.dumps(generator.public_profile(ports,'c'*64)))
+            collector=release/'collector.json'
+            source={'receivers':{'otlp':{'protocols':{'grpc':{},'http':{}}}},'exporters':{'otlp_http/json_backend':{},'prometheus':{}},'extensions':{'health_check':{}},'service':{'telemetry':{'metrics':{'readers':[{'pull':{'exporter':{'prometheus':{}}}}]}}}}
+            collector.write_text(json.dumps(generator.collector_configuration(source,ports)))
+            manifest=release/'sut-manifest-experiment.json'
+            data={'baseline':{'nativeEndpointProfile':{},'durablePushDeployment':{'path':'config/durable-push-profile.json','sha256':self.m.digest(profile),'generatorSha256':self.m.digest(helper)}}}
+            manifest.write_text(json.dumps(data))
+            lock={'candidateManifestSha256':self.m.digest(manifest),'frozen_artifacts':{
+                'launcher/jiuwen-durable-deployment.py':{'path':str(helper),'sha256':self.m.digest(helper)},
+                'collector/config-demo.yaml':{'path':str(collector),'sha256':self.m.digest(collector)}}}
+            loaded, declared=self.m.load_native_deployment(release,manifest,lock,ports)
+            self.assertEqual('jiuwen-p02-137-no-money',declared['profileId'])
+            self.assertTrue(callable(loaded.prepare_agent_environment))
+            profile.write_text('{}')
+            with self.assertRaises(RuntimeError): self.m.load_native_deployment(release,manifest,lock,ports)
 
     def test_frozen_ui_uses_built_assets_and_frozen_preview_tools(self):
         self.assertTrue(hasattr(self.m, 'ui_launch_spec'), 'frozen UI needs an asset-only launch selection')

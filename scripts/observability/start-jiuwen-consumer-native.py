@@ -9,6 +9,10 @@ ROLES = ["intent", "balance", "transfer", "wealth-advisor", "wealth-purchase", "
 IDS = ["intent-bank-router"] + [x + "-agent" for x in ROLES[1:]]
 CORE_SHA = "8b3028f01c1141ee33445df460b136d35eabe20587c2eb113e210ccf3577f390"
 SESSION_EVENT_ENV = "OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN"
+DEFAULT_NATIVE_ENDPOINTS = {'reranker': 18099, **{role: 18200 + i for i, role in enumerate(ROLES)},
+    'gateway': 18310, 'backend': 9090, 'collectorGrpc': 4317, 'collectorHttp': 4318,
+    'collectorPrometheus': 9464, 'collectorHealth': 13133, 'collectorTelemetry': 8887,
+    'mobile': 18478, 'observability': 8765, 'redis': 16381}
 
 def occupied(port):
     with socket.socket() as s:
@@ -17,6 +21,40 @@ def occupied(port):
 
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
+
+def native_endpoints(release, redis_port=None):
+    release = pathlib.Path(release)
+    manifest = read_json(release / 'sut-manifest-experiment.json')
+    declaration = manifest['baseline'].get('nativeEndpointProfile')
+    if declaration is None:
+        ports = {**DEFAULT_NATIVE_ENDPOINTS, 'redis': DEFAULT_NATIVE_ENDPOINTS['redis'] if redis_port is None else redis_port}
+    else:
+        if (type(declaration) is not dict or set(declaration) != {'path', 'sha256'}
+                or declaration['path'] != 'config/native-endpoints.json'):
+            raise RuntimeError('NATIVE_ENDPOINT_PROFILE_INVALID')
+        source = release / declaration['path']
+        for item in (source, source.parent, release):
+            if item.is_symlink() or (hasattr(item, 'is_junction') and item.is_junction()):
+                raise RuntimeError('NATIVE_ENDPOINT_PROFILE_LINKED')
+        with source.open('rb') as stream: actual = hashlib.file_digest(stream, 'sha256').hexdigest()
+        if actual != declaration['sha256']: raise RuntimeError('NATIVE_ENDPOINT_PROFILE_HASH')
+        def unique(pairs):
+            value = {}
+            for key, item in pairs:
+                if key in value: raise RuntimeError('NATIVE_ENDPOINT_DUPLICATE_KEY')
+                value[key] = item
+            return value
+        ports = json.loads(source.read_text(encoding='utf-8'), object_pairs_hook=unique)
+    if (type(ports) is not dict or set(ports) != set(DEFAULT_NATIVE_ENDPOINTS)
+            or any(type(v) is not int or not 1024 <= v <= 65535 for v in ports.values())
+            or len(set(ports.values())) != len(ports)):
+        raise RuntimeError('NATIVE_ENDPOINT_SET_INVALID')
+    # The current agent cards/discovery and gateway upstream are frozen at these ports.
+    if any(ports[key] != DEFAULT_NATIVE_ENDPOINTS[key] for key in (*ROLES, 'gateway', 'reranker')):
+        raise RuntimeError('NATIVE_BUSINESS_ENDPOINT_REMAP_NOT_SUPPORTED')
+    if redis_port is not None and ports['redis'] != redis_port:
+        raise RuntimeError('NATIVE_REDIS_ENDPOINT_CONFLICT')
+    return ports
 
 def verify_sources(closure_root, manifest_path, baseline):
     if baseline.get("sourceMode") == "snapshot":
@@ -77,6 +115,7 @@ def main():
     args=ap.parse_args()
     data=args.data_dir.resolve()
     manifest=read_json(args.manifest)
+    endpoints=native_endpoints(args.manifest.parent)
     expected={"bank-"+r+"-agent-runtime" for r in ROLES}
     if manifest.get("role")!="experiment" or set(manifest.get("modules",{}))!=expected:
         raise RuntimeError("SUT_ROLE_OR_MODULE_SET_INVALID")
@@ -103,7 +142,7 @@ def main():
     if args.verify_only:
         print("SIX_SIGNED_DEPLOYMENT_SUTS_VERIFIED")
         return
-    ports=[18099]+list(range(18200,18206))
+    ports=[endpoints['reranker']]+[endpoints[role] for role in ROLES]
     if any(occupied(p) for p in ports):
         raise RuntimeError("NATIVE_WINDOW_PORT_OCCUPIED")
     # Only this owned directory is created; no deletion or shared DB manipulation.
@@ -134,7 +173,7 @@ def main():
             env.pop(name,None)
     env.update({"BANK_DEMO_LLM_API_KEY":key,"BANK_DEMO_LLM_API_BASE":base,
         "BANK_DEMO_LLM_MODEL_NAME":args.model,"BANK_DEMO_LLM_PROVIDER":"OpenAI",
-        "BANK_DEMO_RERANKER_API_KEY":"dummy-reranker","BANK_DEMO_RERANKER_API_BASE":"http://127.0.0.1:18099",
+        "BANK_DEMO_RERANKER_API_KEY":"dummy-reranker","BANK_DEMO_RERANKER_API_BASE":"http://127.0.0.1:"+str(endpoints['reranker']),
         "BANK_DEMO_RERANKER_MODEL_NAME":"local-mock"})
     env[SESSION_EVENT_ENV]=ingest_value
     demo=args.closure_root/"solution/common/example/bank-intent-acceptance-demo"
@@ -148,7 +187,7 @@ def main():
         state["processes"].append(item)
         (data/"owned-processes.json").write_text(json.dumps(state,indent=2),encoding="utf-8")
         return p,log
-    reranker,_=spawn("reranker",[sys.executable,str(demo/"mock_reranker.py"),"18099"],data,env,18099)
+    reranker,_=spawn("reranker",[sys.executable,str(demo/"mock_reranker.py"),str(endpoints['reranker'])],data,env,endpoints['reranker'])
     children=[reranker]
     try:
         for i,r in enumerate(ROLES):
@@ -163,33 +202,33 @@ def main():
             deploy.write_text(json.dumps(descriptor),encoding="utf-8")
             child_env=dict(env)
             child_env.update({"JIUWEN_BR_PAIR_"+str(IDS.index(agent)):secrets[agent] for agent in relevant})
-            options=["--server.address=127.0.0.1","--server.port="+str(18200+i),
+            options=["--server.address=127.0.0.1","--server.port="+str(endpoints[r]),
                 "--bank.business-result.enabled=true","--bank.business-result.projection-enabled=true",
                 "--bank.business-terminal.enabled=true",
                 "--openjiuwen.service.a2a.business-result.enabled=true",
                 "--openjiuwen.service.a2a.business-result.sender-enabled="+str(i==0).lower(),
                 "--openjiuwen.service.a2a.business-result.deployment-file="+str(deploy),
                 "--openjiuwen.service.otel.enabled=true","--openjiuwen.service.otel.protocol=http",
-                "--openjiuwen.service.otel.endpoint=http://127.0.0.1:4318",
+                "--openjiuwen.service.otel.endpoint=http://127.0.0.1:"+str(endpoints['collectorHttp']),
                 "--openjiuwen.service.otel.service-name="+local_id,
                 "--openjiuwen.service.otel.logs.enabled=true",
                 "--openjiuwen.service.otel.session-events.enabled="+str(i==0).lower()]
             if i==0:
                 options+=["--openjiuwen.service.otel.session-events.input-turns.enabled=true",
                     "--openjiuwen.service.otel.session-events.input-turns.presentation-capture=true",
-                    "--openjiuwen.service.otel.session-events.endpoint=http://127.0.0.1:9090/api/v1/sessions/events",
+                    "--openjiuwen.service.otel.session-events.endpoint=http://127.0.0.1:"+str(endpoints['backend'])+"/api/v1/sessions/events",
                     "--openjiuwen.service.otel.session-events.producer=mobile-bank-jiuwen-java-e2e",
                     "--openjiuwen.service.otel.session-events.outbox-path="+str(data/"root-outbox.db")]
             p,log=spawn(r,["java","-Xms32m","-Xmx"+("384m" if i==0 else "192m"),
-                "-XX:ActiveProcessorCount=2","-Dfile.encoding=UTF-8","-jar",str(jars[r])]+options,work,child_env,18200+i)
+                "-XX:ActiveProcessorCount=2","-Dfile.encoding=UTF-8","-jar",str(jars[r])]+options,work,child_env,endpoints[r])
             children.append(p)
             deadline=time.monotonic()+args.startup_budget
             while time.monotonic()<deadline:
                 if p.poll() is not None: raise RuntimeError("NATIVE_PROCESS_EXITED_"+r)
-                if occupied(18200+i) and "Started " in log.read_text(encoding="utf-8",errors="replace"): break
+                if occupied(endpoints[r]) and "Started " in log.read_text(encoding="utf-8",errors="replace"): break
                 time.sleep(1)
             else: raise RuntimeError("NATIVE_STARTUP_TIMEOUT_"+r)
-            print(json.dumps({"role":r,"pid":p.pid,"port":18200+i,"started":True}),flush=True)
+            print(json.dumps({"role":r,"pid":p.pid,"port":endpoints[r],"started":True}),flush=True)
         print("SIX_NATIVE_SERVICES_RUNNING; no acceptance claim; only root session-events enabled")
     except BaseException:
         # Reap only this invocation's own processes; do not touch any shared port owner.
