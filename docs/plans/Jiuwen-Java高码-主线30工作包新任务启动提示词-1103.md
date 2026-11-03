@@ -29,3 +29,5 @@ P02完整T6、受限执行候选和转账确认/取消；P03完整嵌套/异线�
 每单元七要素及三栏，保留历史失败/skip/缺源。当前授权为继续既有主线完整责任，不因新聊天重新请示已批方案；新大选型、数据迁移或缺必要来源才对齐。先执行135，不重新审完整十一轮，不接外包新功能，不擅启新并行Agent。
 
 本轮源锁/准备回执绝对目录：`D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101/docs/tests/observability/evidence/jiuwen-halfpack-integration-1103/`。`integration-source-lock.json`固定代码基线；`preparation-receipt.json`明确新树/新缓存尚未创建。完整计划和审查报告也从integration主线只读访问。
+
+最新工作区安排：外包复用既有observation-1102的W/S/U目录，保全旧分支/dirty后在同一目录准备70包新分支与源锁；R先只读、不预建新树。本轮未切分支或更新外包基线，不将“旧目录已存在”当“新包已就绪”。模块所有权和主线135不变。
