@@ -107,7 +107,12 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 真实页面在 `15174` 渲染绑定卡并点了「查看明细」。`business_events` 只有 impression 和 click 两行，都是 `source=bound`。匿名的会话完成和计时进了隔离表，原因 `NO_TRUSTED_BINDING`，不算成功或取消。目录 `tmp/test/jiuwen-task6/p09-browser-0efea8b-c`。前两次不签收。绑定来自 `TrustedInteractionIssuer`，不是银行 `tool_output` 经过边界贴上的。正式账本不变。
 
+## 第十二单元 P09-BIND-NEG-1103
+
+冻结后端：空绑定 400，合法展示 200，改签名 401，错生产者 403，把 `mbank-demo` 改为 DISABLED 后再展示 403。库里只有一行 impression，没有 click。目录 `tmp/test/jiuwen-task6/p09-neg-bd049ef`。没有绑定的页面卡在 `15175` 点了「查看明细」，`business_events` 仍是 0 行。目录 `p09-nobind-bd049ef-b`。前一次页面栈超时，不签收。正式账本不变。
+
 ## 唯一下一步
 
-办理、确认、成功、取消仍缺各自的受信运行原件。长流 token 不靠拉长 TTL 掩盖。P07 原 GenAI owner 继续缺源。
+P10 双栈、P05 时间线和已列工具项还可以做。办理四步仍缺受信写入口。P07 原 GenAI owner 继续缺源。
+
 
