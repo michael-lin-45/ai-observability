@@ -34,7 +34,7 @@ Spring Boot 4的实际类位于org.springframework.boot.support，已核本地JA
 
 source-checkpoint-current.json绑定W基线5033e844、R f2222959、S13030d85及当前9份工具/测试源码SHA；source-checkpoint.json及source-checkpoint-final.json保留早期准备状态。136 manifest/role-lock/source-lock逐一仍等于原SHA，用户AGENTS.md/.cursor规则未变，外部70审查文件未动。
 
-最终tool-regression-final/receipt.json含完整命令、cwd、起止、真实exit、日志SHA。2026-11-03T23:18:40.975150Z至23:18:59.872624Z，墙钟18.897秒：candidate30/native18/platform4/reuse3/durable4，Python合59；Node2，全部0。前一阶段55+2原件保留；因新增辅助端点、Java绑定、受控加载后输入变化才执行本次完整必要工具回归，不拼早期结果。Java/backend源码未变，不重复已闭Full。
+最终精选原始.log以command-logs.zip和command-logs-index.json入库，逐成员SHA核原字节；本地同名日志保留。直接文本入库的CRLF/原尾部空白检查曾exit2，未改写原件，改用二进制归档后复核。tool-regression-final/receipt.json含完整命令、cwd、起止、真实exit、日志SHA。2026-11-03T23:18:40.975150Z至23:18:59.872624Z，墙钟18.897秒：candidate30/native18/platform4/reuse3/durable4，Python合59；Node2，全部0。前一阶段55+2原件保留；因新增辅助端点、Java绑定、受控加载后输入变化才执行本次完整必要工具回归，不拼早期结果。Java/backend源码未变，不重复已闭Full。
 
 初批探针编译1.625秒、七次窗口10.942秒原件保留。发现Logback按仓库cwd写相对logs后，将LOG_HOME和cwd绑定本轮tmp输出，未删除或迁移既有日志；因探针源码/输出配置改变，重新fresh编译1.453秒并完整重跑七次：23:23:17.335106Z至23:23:44.172391Z，墙钟26.837秒，六次0/负控1，ownedProbeAlive为空，以binding-probe-final为本次准出。它们是七次独立配置探针执行，不是JUnit新增案数、缺陷数或正式案。早期缺实现、类型/端点负控与入口失败作为开发记录，不计生产缺陷。定位/早期开发分段计时未完整记录，未知；CPU与计费未知。
 
