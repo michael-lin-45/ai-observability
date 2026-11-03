@@ -1,0 +1,56 @@
+# P06 / EVT-10 four-layer span chain — collector leg.
+#
+# app(SDK) --protobuf--> tapA :4318  (ledger = SDK export original)
+#        --> otelcol :19319        (file exporter = collector original)
+#        --> tapB :4320            (ledger = what is delivered to the platform)
+#        --> observability backend (persist original = spans rows)
+#
+# Raw protobuf is kept end to end: the platform's protobuf endpoint, the Java SDK
+# exporter and the tap all speak application/x-protobuf, so nothing is re-encoded
+# along the way and a "difference" cannot be an encoding artefact.
+#
+# No filtering, sampling or dropping is configured here on purpose: this collector is
+# a pass-through, and its only job is to be an independently recorded hop.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:19319
+
+exporters:
+  # Collector-layer original: every span this collector exports, as OTLP/JSON lines.
+  file/traces:
+    path: ${env:JIUWEN_COLLECTOR_TRACES_PATH}
+    format: json
+    flush_interval: 1
+
+  # Ingest leg: handed to tapB, which records it and forwards to the platform.
+  otlp_http/ingest:
+    endpoint: ${env:P06_INGEST_TAP_URL}
+    headers:
+      Authorization: "Bearer ${env:OBS_E2E_INGEST_TOKEN}"
+    encoding: proto
+    compression: none
+    timeout: 5s
+
+service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 19321
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [file/traces, otlp_http/ingest]
+    # Metrics and logs still have to reach the platform; they are not part of the
+    # span reconciliation, so they only ride the ingest leg.
+    metrics:
+      receivers: [otlp]
+      exporters: [otlp_http/ingest]
+    logs:
+      receivers: [otlp]
+      exporters: [otlp_http/ingest]

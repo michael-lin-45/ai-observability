@@ -42,8 +42,35 @@ pwsh -NoProfile -File test/observability/p06_run_resource_test.ps1
 
 ## 原生窗口
 
-与设计第 6 节相同，全部 NOT_RUN。未重核端口、PID、数据库或制品哈希。`OtlpTraceTap.java` 与 collector 配置不在 `0d3b5f9`。这是缺源，不从旧分支把被拒启动器或未接收 tap 拷进新基线。
+与第一单元相同，全部 NOT_RUN。19319 与 19321 在启动器直接测试里当时空闲，这只说明那次调用前的只读查询没有看到监听，不是冻结后的运行快照，也不能据此启栈。
+
+## 第二单元 P06-DRV-LAUNCH-1103
+
+记录工具按 blob 引入：`OtlpTraceTap.java` 为 `22e722eec6106bda33451b4db713e45bbf8dd33a`，collector yaml 为 `5c6d916ece10d84f2a032050c21f875f3b155144`。两份被拒 ps1 没有取出。新启动器只通过资源合同创建目录和停止本轮进程。
+
+直接命令：
+
+```powershell
+pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
+```
+
+| 次序 | 目录 | 退出码 | 说明 |
+| --- | --- | --- | --- |
+| 1 | `D:/GitHub/closures/r37-closure70-1103-cache/p06-launch-1103/direct-20261104-000316` | 1 | 公开计划组装抛错。不签收 |
+| 2 | `D:/GitHub/closures/r37-closure70-1103-cache/p06-launch-1103/direct-20261104-000415` | 1 | P06-LAUNCH-07 得到 PASS。短命进程在身份登记时仍存活。不签收 |
+| 3 | `D:/GitHub/closures/r37-closure70-1103-cache/p06-launch-1103/direct-20261104-000539` | 1 | 同上。不签收 |
+| 4 | `D:/GitHub/closures/r37-closure70-1103-cache/p06-launch-1103/direct-20261104-000652` | 0 | 十条均为 PASS。用例计时 60.98 秒。本次只签收该直接合同 |
+
+外壳墙钟约 20.7 秒、29.4 秒、33.2 秒、67.2 秒。CPU 与计费未知。没有启动 otelcol、平台或 agent。
+
+## 三栏（截至第二单元）
+
+| 栏 | 当前 |
+| --- | --- |
+| 生产问题修复 | 无 |
+| 测试与证据补强 | 资源合同与采集启动器的直接用例。原生窗口仍是 NOT_RUN |
+| 正式案净变化 | 0 |
 
 ## 唯一下一步
 
-P06 四层采集仍缺 tap 与 collector 配置的接收来源。下一单元先写采集启动器设计，只能调用本资源合同，并在运行前冻结。在来源确定前不启栈。
+四层原生窗口仍要先有运行前冻结，并重核端口、PID、数据库和实际加载的制品。启动器直接合同通过不能代替那一次采集。
