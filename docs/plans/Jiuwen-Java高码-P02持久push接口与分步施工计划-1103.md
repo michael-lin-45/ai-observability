@@ -1,5 +1,7 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> 129 T4源码/HTTP组件限定收官：有界HTTP客户端、持久worker及受控普通/hosted回调分支完成；最终同源fresh 18类496项，0失败/0错误/0跳过，actual0，372.330092秒。855源/5202依赖稳定；Rdc135e1ef7109d555765c0540d34924da1dc8592（8生产件、2测试件），S e1ce9db0/Core ac367478不变。T4第2–4步仅源码/组件勾选，第1步真实银行body/资金/Core原件缺失，继续未勾选/NOT_RUN。无install/默认装配/新候选/native/push。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T5实现DurablePushRuntime/A2AProperties显式默认关闭装配、ordinary/hosted ready及父级资源关闭guard；T6完整候选另须真实银行body/资金/Core原件，原T4该项NOT_RUN保留。不新Agent/worktree/push。本组件收官后停止。详[129报告](../tests/observability/Jiuwen-Java高码-P02持久push-T4HTTP投递与接纳回执组件报告-1103.md)。下方128及更早为历史断点，保留FAIL/NOT_RUN/原件。
+
 > 128 T3-G限定收官：非阻塞SDK sender及ACK发现到freeze调度完成源码/组件门；119 T3组合最终同源fresh 33类770项、0失败/0错误/0跳过、actual0，479.497248秒。850源码输入/5202依赖稳定，244已证自有进程身份离场，另208个归属未证或外部观察项；R c27455cb2b54160274049a3a20ddb3c5cde46ff6（2新生产件+1新测试件+1既有测试修正），S e1ce9db0/Core ac367478未改。T3四个源码/组件步骤完成，未默认装配/完整自动恢复ready；无install/真实交付worker/新候选/native/push，T4–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T4实现DurablePushHttpClient/DurablePushDeliveryWorker及回调controller显式新协议分支，验证真实503恢复、丢回执及同ID同字节重投；T5装配/生命周期及T6银行native仍另门。复用已闭子门，不新Agent/worktree/push。本模块收官后停止。详[128报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3G非阻塞sender与冻结调度组件报告-1103.md)。下方127及更早为历史断点，保留原件和FAIL/NOT_RUN。
 
 > 127 T3-F限定收官：持久Work及Redis时间lease/fence完成源码/组件门；最终同源fresh八类358项、0失败/0错误/0跳过、actual0，202.470514秒。847源码输入/5202依赖稳定，262观测进程离场；R a1933d6d4fe95a995755d789ceae791bb09282b1（3生产件+1测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/sender/HTTP/新候选/native/push；非阻塞sender及完整T3–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3接入非阻塞DurablePushNotificationSender及受控的发现到freeze调度，验证实际SDK sender返回后ACK可继续产生；SDK线程不等ACK、不HTTP。之后再进入T4真实交付。复用已闭子门，不新Agent/worktree/push。本模块收官后停止。详[127报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3F持久工作与租约组件报告-1103.md)。下方126及更早为历史断点，保留原件与FAIL/NOT_RUN。
@@ -188,9 +190,12 @@ Root接纳CAS冻结receiver路由/版本、receipt keyId和appliedAt；冷启后
 **Interfaces:** 消费T1验证器、T2 Root服务、T3工作；worker一次tick至多32源/16次投递，每请求10秒总期限，lease30秒不提前释放。新增DurablePushHttpClient只负责有界传输，业务状态由原Root路径判断。
 
 - [ ] 写DurablePushHttpDeliveryTest覆盖B118-019/020/021/039及T1/T2集成：503恢复只切接收可用；回执丢失只断响应；Root APPLIED后崩溃与重复200；旧accepted、空2xx、错MAC/ID、410、429、重定向、预算耗尽。真实HTTP代理不重发、不调用第二次sender；逐字节比原payload、独立计数body/资金/Core原件。
-- [ ] Controller在同一受控ordinary/hosted路由按部署profile显式分支；新分支先验原字节proof/MAC再进Root服务，旧路径不加新准入。Root真实导出后回原Receipt；合法传输+非法业务MAC仍按旧WAITING_SOURCE/Task控制规则。对端未启新协议保持HOLD，不自动降级。
-- [ ] worker在发送前重核source、config及凭据引用；收到VerifiedReceipt且lease/fence仍当前才complete。503/网络未知/合法429在剩余预算内持久退避，其他认证/配置/协议冲突HOLD；源HTTP前变化零发，已发后变化保留未知限制。重试不重建body/ID、不顺手更新SDK Task/ACK。
-- [ ] 跑新HTTP族及旧PushNotificationSenderTest、A2aPushNotificationCallbackControllerTest、PushNotificationSenderIntegrationTest、PushNotificationCallbackIntegrationTest，核默认关闭兼容及actual exits/skip/原件后限定提交；不以HTTP200独立签Root业务完成。
+- [x] Controller在同一受控ordinary/hosted路由按部署profile显式分支；新分支先验原字节proof/MAC再进Root服务，旧路径不加新准入。Root真实导出后回原Receipt；合法传输+非法业务MAC仍按旧WAITING_SOURCE/Task控制规则。对端未启新协议保持HOLD，不自动降级。
+- [x] worker在发送前重核source、config及凭据引用；收到VerifiedReceipt且lease/fence仍当前才complete。503/网络未知/合法429在剩余预算内持久退避，其他认证/配置/协议冲突HOLD；源HTTP前变化零发，已发后变化保留未知限制。重试不重建body/ID、不顺手更新SDK Task/ACK。
+- [x] 跑新HTTP族及旧PushNotificationSenderTest、A2aPushNotificationCallbackControllerTest、PushNotificationSenderIntegrationTest、PushNotificationCallbackIntegrationTest，核默认关闭兼容及actual exits/skip/原件后限定提交；不以HTTP200独立签Root业务完成。
+
+
+129勾选说明：第2–4项只源码/组件通过，第1项真实银行body/资金/Core原件仍NOT_RUN、保留未勾；T5装配和T6完整候选后补原门，不因组件绿转签。
 
 ## 7. T5：ordinary/hosted角色装配与关闭
 
@@ -325,3 +330,17 @@ Ruling：freeze未知/拒绝/冲突记录逐项非成功并推进有限页，在
 128取证修正：旧observer把PID复用后的WPS后代误归本轮，旧记录保留，单列second-full-ownership-reconciliation.json；新运行仅stage命令及预期工具匹配才计owned，核PID和birth，不操作外部进程。唯一下一步仍以本单元完成后停止为界。
 
 128收官回写：128 T3-G限定收官：非阻塞SDK sender及ACK发现到freeze调度完成源码/组件门；119 T3组合最终同源fresh 33类770项、0失败/0错误/0跳过、actual0，479.497248秒。850源码输入/5202依赖稳定，244已证自有进程身份离场，另208个归属未证或外部观察项；R c27455cb2b54160274049a3a20ddb3c5cde46ff6（2新生产件+1新测试件+1既有测试修正），S e1ce9db0/Core ac367478未改。T3四个源码/组件步骤完成，未默认装配/完整自动恢复ready；无install/真实交付worker/新候选/native/push，T4–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T4实现DurablePushHttpClient/DurablePushDeliveryWorker及回调controller显式新协议分支，验证真实503恢复、丢回执及同ID同字节重投；T5装配/生命周期及T6银行native仍另门。复用已闭子门，不新Agent/worktree/push。详[128报告](../tests/observability/Jiuwen-Java高码-P02持久push-T3G非阻塞sender与冻结调度组件报告-1103.md)。
+
+## 129 T4真实HTTP投递与接纳回执（源码/HTTP组件限定收官）
+七要素：129/117持久push交付缺口；Runtime适配层；W48ae7a9、Rc27455cb，Se1ce9db0/Coreac367478只读，N=D:/GitHub/closures/r37-p02-sdk-durability-1102及N/repository私仓，已安装Runtime仍121；可失败判据为真实503/断回执后worker持久退避并同ID同字节自动重投，仅原Root真实APPLIED及匹配签名Receipt可DELIVERED，源/配置前置变化零HTTP，错回执/协议冲突HOLD；直接回归DurablePushHttpDeliveryTest和119 T4四旧族，必要相关T1/T2/T3实际消费者回归，稳定后最终同源fresh；原生及完整ready仍T5–T6，本轮不签；完整T4独立单元收官停止，不开T5。
+允许R新增push/DurablePushHttpClient、DurablePushDeliveryWorker及控制器显式新协议适配，最小必要接口扩展须先记录；新增DurablePushHttpDeliveryTest并按真实边界增加相关合同。W更新方案/用例/计划/索引/报告/双移交/精选证据。S/Core只读，无新Agent/worktree/install/默认装配/新候选/native/push/清理/现役服务操作；N/p129独占输出与自有测试Redis/回环HTTP，不借默认M2或外部仓。
+复用边界：128默认关闭及源/配置/freeze子门，T2 Root真实接纳/回执机制；修改实际依赖者按影响重验，不拼旧Full。保留117两FAIL-OPEN/三场actual1、94正式账本及AGT020 WAITING_SOURCE；所有历史Full失败原样保留。用户AGENTS.md及他人.cursor规则未提交修改不动。
+Pre-flight：T3 Work提供Lease及持久attempt/nextAt/fence，worker消费必须在HTTP紧前重读源、精确ConfigBinding及实际lease；T2服务提供ReadResult<Receipt>，controller只认证/选已绑定部署路由/映射状态，不替Root生成APPLIED；T1签名/字节算法保持，若错误类型精化涉及T1则增加T1必要门。真实HTTP故障夹具只切可用/断响应/计数，不重发、不替生产HOLD/重试。
+
+129接口裁决：新增PushWorkJournal.validateForSend(Lease,Duration minimumWindow)为只读实际源/配置/租约紧前复核；旧claim不能证明签名/凭据查找后仍有效。Redis实现用真实TIME和当前版本/fence/owner、原配置及源字节再核，返回不授body/重放许可；HTTP结束后再核，不把跨网络读回当原子。最小窗口覆盖HTTP总期限和5秒清理余量；不足零HTTP，原lease只待持久attempt或过期，不提前解锁在途请求。代价为额外只读Redis开销。
+129接口裁决：Controller新receiveCallback(byte[],request)保留原始HTTP字节；既有handleCallback(String,request)仅保留旧直接调用兼容，HTTP注解迁至bytes入口。显式DurablePushCallbackRoutes按可信普通/hosted路由绑定实际Root服务及验证器，并与实际selected handler身份一致；三参默认构造无新profile。已有部署profile的新模式拒缺proof，未启profile收到新协议标记返回501，不将新请求误入旧去重表。T5负责实际Bean/属性与资源guard，不在此默认启用。
+129测试准出：真实HTTP桥只原样转发到Spring MockMvc映射/生产controller，可注503、断响应、延迟/限速响应和记录字节；真实Root coordinator、原SDK终态/ACK、实际Redis工作和回执库。Root/SPI调用计数只组件证据，不造银行资金/Core原件，相关正式验收仍T6 NOT_RUN。先测首个503→自动tick重投正控及错回执负控，再实现API，不人为破坏旧生产制造RED。
+
+129签收边界：51项已闭HTTP/SDK/Root存储组件子断言；原T4第一步中的真实银行body、资金及Core原件当前没有，本轮不伪造/不转签。保留该完整步骤未勾选、明确NOT_RUN；T4其它已实际执行的源码/组件步骤可按原件勾选。本轮不启新候选/native，后续T5装配与T6完整冻结银行链路仍需提供同候选真实原件，原准出没有删除或改弱。129停止点是完整HTTP投递组件，不宣称完整T4业务/正式验收结束。
+
+129限定收官回写：129 T4源码/HTTP组件限定收官：有界HTTP客户端、持久worker及受控普通/hosted回调分支完成；最终同源fresh 18类496项，0失败/0错误/0跳过，actual0，372.330092秒。855源/5202依赖稳定；Rdc135e1ef7109d555765c0540d34924da1dc8592（8生产件、2测试件），S e1ce9db0/Core ac367478不变。T4第2–4步仅源码/组件勾选，第1步真实银行body/资金/Core原件缺失，继续未勾选/NOT_RUN。无install/默认装配/新候选/native/push。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T5实现DurablePushRuntime/A2AProperties显式默认关闭装配、ordinary/hosted ready及父级资源关闭guard；T6完整候选另须真实银行body/资金/Core原件，原T4该项NOT_RUN保留。不新Agent/worktree/push。详[129报告](../tests/observability/Jiuwen-Java高码-P02持久push-T4HTTP投递与接纳回执组件报告-1103.md)。
