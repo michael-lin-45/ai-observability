@@ -168,6 +168,17 @@ def pin_build_worktree(config=None):
         pin(W, None if config is None else config['revisions']['worktree'])
 
 
+def pin_certification_worktree(config, allowed):
+    if config.get('sourceMode') != 'snapshot': return pin(W)
+    require(worktree_rule_inputs(config.get('preservedDocumentPrefixes', ())) == config['preservedUserRules'],
+            'PRESERVED_USER_RULE_DRIFT')
+    current = git(W, 'rev-parse', 'HEAD')
+    changes = git(W, 'diff', '--name-only', config['revisions']['worktree'], current).splitlines()
+    require(all(path in allowed or (path.startswith('docs/') and path.endswith('.md')) for path in changes),
+            'CERTIFICATION_NON_VERIFIER_SOURCE_CHANGED')
+    return current
+
+
 def pin_build_sources(root, config):
     for name in ('runtime', 'solution', 'core'):
         if config.get('sourceMode') != 'snapshot':
@@ -741,7 +752,8 @@ def verify_output_attestation(root,summary,config):
 CERT_STAGES = ('runtime','ext','bank-common','a1','six-suts')
 
 
-def certification_stages(summary):
+def certification_stages(summary, source_mode=None):
+    require(source_mode in (None, 'worktree', 'snapshot'), 'CERTIFICATION_SOURCE_MODE_INVALID')
     require(type(summary) is dict and summary.get('complete') is False
             and summary.get('scope') == 'C04 artifact gate only; native NOT_RUN'
             and type(summary.get('stages')) is dict and set(summary['stages']) == set(CERT_STAGES),
@@ -754,6 +766,11 @@ def certification_stages(summary):
         'a1':['com.bankdemo.jiuwen.result.BankRootStreamClosureProcessTest','com.bankdemo.jiuwen.result.BankModelFailureRailTest',
               'com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest'],
         'six-suts':six_sut_stage(Path('.'),[], 'owned')[4]}
+    if source_mode == 'snapshot':
+        required['runtime'].extend('com.openjiuwen.service.app.controller.a2a.push.' + name
+                                  for name in ('DurablePushHttpDeliveryTest', 'DurablePushRuntimeTest'))
+        required['runtime'].append('com.openjiuwen.service.app.hosting.HostedDurablePushTest')
+        required['ext'] = ['com.openjiuwen.service.adapters.agentcore.ext.autoconfigure.DurablePushDeploymentAutoConfigurationTest']
     for name,row in summary['stages'].items():
         require(type(row) is dict and row.get('requiredModules') == modules[name]
                 and row.get('mustReport') == (['bank-demo-common','intent-agent-runtime'] if name=='six-suts' else modules[name])
@@ -775,16 +792,15 @@ def certify(args):
     require(Path(config['root']).resolve()==root,'PREFLIGHT_ROOT_MISMATCH')
     original=root/'evidence/build-summary.json';original_digest=sha(original)
     original_summary=json.loads(original.read_text(encoding='utf-8'))
-    stages=certification_stages(original_summary)
+    stages=certification_stages(original_summary, config.get('sourceMode'))
     output_digest=verify_output_attestation(root,original_summary,config)
     require(not (release_path(root,config)).exists(),'CERTIFICATION_RELEASE_ALREADY_EXISTS')
-    if config.get('sourceMode') == 'snapshot': pin_build_worktree(config)
-    verification_commit=git(W,'rev-parse','HEAD') if config.get('sourceMode') == 'snapshot' else pin(W)
+    allowed={'test/observability/jiuwen_candidate_build.py','test/observability/jiuwen_candidate_build_test.py',
+             'scripts/observability/freeze-jiuwen-consumer-release.py'}
+    verification_commit=pin_certification_worktree(config, allowed)
     compile_commit=config['revisions']['worktree'];current_tools=tools_manifest()
     require(git(W,'rev-parse',compile_commit+':'+A1)==git(W,'rev-parse',verification_commit+':'+A1),
             'CERTIFICATION_A1_GIT_INPUT_CHANGED')
-    allowed={'test/observability/jiuwen_candidate_build.py','test/observability/jiuwen_candidate_build_test.py',
-             'scripts/observability/freeze-jiuwen-consumer-release.py'}
     require(set(current_tools)==set(config['toolInputs']),'CERTIFICATION_TOOL_SET_CHANGED')
     original_tools={}
     for filename,expected in config['toolInputs'].items():
@@ -837,6 +853,12 @@ def certify(args):
         spec=importlib.util.spec_from_file_location('certified_release_freezer',W/'scripts/observability/freeze-jiuwen-consumer-release.py')
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
         demo=root/'solution/common/example/bank-intent-acceptance-demo'
+        if config.get('sourceMode') == 'snapshot':
+            import jiuwen_platform_candidate_build as platform_builder
+            platform_builder.verify_inputs(config)
+            require('platform' in original_summary, 'CERTIFICATION_CURRENT_PLATFORM_REQUIRED')
+            old = current_support_inputs(old, original_summary['platform'], config, demo)
+            result['platform'] = original_summary['platform']
         baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],
                   **source_lock_baseline(root, config),
                   'businessResultRoles':validated_observation_roles(demo),'verificationWorktreeCommit':verification_commit,
@@ -844,6 +866,7 @@ def certify(args):
                   **{key+'Commit':value for key,value in config['revisions'].items()}}
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
+        release_path(root,config).parent.mkdir(parents=True, exist_ok=True)
         manifest=freezer.freeze(demo,release_path(root,config),libraries,baseline)
         copy_output_attestation(root,config)
         copy_source_lock(root, config)
@@ -851,19 +874,26 @@ def certify(args):
         frozen={}
         for key,value in old['frozen_artifacts'].items():
             source=demo/'mock_reranker.py' if key=='reranker/mock_reranker.py' else Path(value['source'])
-            if key in ('backend','collector/otelcol-contrib.exe','redis/redis-server.exe'):
+            if config.get('sourceMode') == 'snapshot' or key in ('backend','collector/otelcol-contrib.exe','redis/redis-server.exe'):
                 require(sha(source)==value['sha256'],'FIXED_SUPPORT_ARTIFACT_DRIFT')
             target=release_path(root,config)/'supporting-artifacts'/key;target.parent.mkdir(parents=True,exist_ok=True)
             with source.open('rb') as stream,target.open('xb') as dest:shutil.copyfileobj(stream,dest)
             require(sha(target)==sha(source) and not target.samefile(source),'SUPPORT_COPY_DRIFT');target.chmod(stat.S_IREAD)
             frozen[key]={'source':str(source),'path':str(target),'sha256':sha(target),'bytes':target.stat().st_size,'independent_copy':True}
-        ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
+        if config.get('sourceMode') == 'snapshot':
+            ui = {name: {**freeze_tree(Path(value['root']), release_path(root,config)/'ui'/name), 'mode': 'frozen-build'}
+                  for name, value in old['ui'].items()}
+            frozen_trees = {'ui-runtime': freeze_tree(Path(old['uiRuntimeSource']), release_path(root,config)/'ui-runtime/node_modules')}
+        else:
+            ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
+            frozen_trees = {}
         lock={'state':'same fresh artifact inputs independently certified; NOT runtime loading','backend':old['backend'],'ui':ui,
               'files':{entry['source']:{'sha256':entry['sha256']} for entry in frozen.values()},'frozen_artifacts':frozen,
               'candidateManifestSha256':sha(release_path(root,config)/'sut-manifest-experiment.json'),'outputAttestationSha256':output_digest,
               'compileWorktreeCommit':compile_commit,'verificationWorktreeCommit':verification_commit,
               'toolchain':{'java':{'path':config['java'],'sha256':sha(Path(config['java']))},'maven':{'path':config['maven'],'sha256':sha(Path(config['maven']))}},
               'moneyActivation':{'state':'NOT_RUN','profileCreated':False,'defaultEnabled':False}}
+        if frozen_trees: lock['frozen_trees'] = frozen_trees
         write(release_path(root,config)/'role-lock.json',lock);(release_path(root,config)/'role-lock.json').chmod(stat.S_IREAD)
         env=build_environment(os.environ,Path(config['java']),root/'temp')
         actual=owned_command([__import__('sys').executable,frozen['launcher/start-jiuwen-consumer-native.py']['path'],
@@ -876,7 +906,9 @@ def certify(args):
         require({key:source_manifest(root/key) for key in before}==before,'CERTIFICATION_FINAL_SOURCE_DRIFT')
         require(cache_manifest(Path(config['sharedCache']))==shared,'SHARED_REPOSITORY_CHANGED')
         pin_build_sources(root,config)
-        pin(W,verification_commit);require(tools_manifest()==current_tools,'CERTIFICATION_TOOL_DRIFT');load_pinned_template(config)
+        require(pin_certification_worktree(config, allowed) == verification_commit, 'CERTIFICATION_VERIFICATION_HEAD_DRIFT')
+        require(tools_manifest()==current_tools,'CERTIFICATION_TOOL_DRIFT');load_pinned_template(config)
+        if config.get('sourceMode') == 'snapshot': platform_builder.verify_inputs(config)
         verify_output_attestation(root,original_summary,config)
         result.update(complete=True,manifestSha256=sha(release_path(root,config)/'sut-manifest-experiment.json'),
                       roleLockSha256=sha(release_path(root,config)/'role-lock.json'),verificationTools=current_tools)
@@ -959,6 +991,7 @@ def build(args):
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
         baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],**source_lock_baseline(root,config),'businessResultRoles':validated_observation_roles(demo),'outputAttestationSha256':summary['outputAttestationSha256'],**{key+'Commit':value for key,value in config['revisions'].items()}}
+        release_path(root,config).parent.mkdir(parents=True, exist_ok=True)
         manifest=freezer.freeze(demo,release_path(root,config),libraries,baseline)
         copy_output_attestation(root,config)
         copy_source_lock(root, config)

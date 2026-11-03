@@ -16,6 +16,27 @@ from jiuwen_shadow_first_create import Rejected
 
 
 class SnapshotLauncherSourceTest(unittest.TestCase):
+    def test_certifier_allows_only_committed_verifier_or_document_changes_and_preserves_user_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); relative = 'test/observability/jiuwen_candidate_build.py'
+            tool = root / relative; tool.parent.mkdir(parents=True); tool.write_text('original verifier')
+            (root / 'app.java').write_text('production'); (root / 'AGENTS.md').write_text('base rules')
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            subprocess.run(['git', '-C', str(root), 'add', '.'], check=True, capture_output=True)
+            def commit(*names):
+                subprocess.run(['git', '-C', str(root), '-c', 'user.name=owned', '-c', 'user.email=owned@example.invalid',
+                                'commit', '-qm', 'owned', '--only', '--', *names], check=True)
+            commit(relative, 'app.java', 'AGENTS.md'); original = subject.git(root, 'rev-parse', 'HEAD')
+            (root / 'AGENTS.md').write_text('preserved user rules'); tool.write_text('verified recovery')
+            commit(relative)
+            config = {'sourceMode': 'snapshot', 'revisions': {'worktree': original},
+                      'preservedUserRules': {'AGENTS.md': subject.sha(root / 'AGENTS.md')}}
+            with mock.patch.object(subject, 'W', root):
+                self.assertEqual(subject.git(root, 'rev-parse', 'HEAD'), subject.pin_certification_worktree(config, {relative}))
+                (root / 'app.java').write_text('changed production'); commit('app.java')
+                with self.assertRaises(Rejected): subject.pin_certification_worktree(config, {relative})
+            self.assertEqual('preserved user rules', (root / 'AGENTS.md').read_text())
+
     def test_explicit_snapshot_lock_accepts_exact_sources_and_rejects_lock_or_source_drift(self):
         spec = importlib.util.spec_from_file_location('owned_snapshot_launcher',
             subject.W / 'scripts/observability/start-jiuwen-consumer-native.py')
@@ -278,6 +299,21 @@ class CandidateGateTest(unittest.TestCase):
         for mutate in mutations:
             changed=copy.deepcopy(value);mutate(changed)
             with self.subTest(mutation=mutate),self.assertRaises(Rejected):subject.certification_stages(changed)
+
+    def test_snapshot_certification_keeps_current_runtime_and_deployment_suites_required(self):
+        value = certification_fixture()
+        required = {'runtime': [
+            'com.openjiuwen.service.app.controller.a2a.push.DurablePushHttpDeliveryTest',
+            'com.openjiuwen.service.app.controller.a2a.push.DurablePushRuntimeTest',
+            'com.openjiuwen.service.app.hosting.HostedDurablePushTest'],
+            'ext': ['com.openjiuwen.service.adapters.agentcore.ext.autoconfigure.DurablePushDeploymentAutoConfigurationTest']}
+        for name, names in required.items():
+            row = value['stages'][name]; row['requiredSuites'].extend(names)
+            for suite in names:
+                row['suites'].append({**row['suites'][0], 'module': 'app' if name == 'runtime' else 'ext', 'suite': suite})
+        self.assertEqual(set(value['stages']), set(subject.certification_stages(value, 'snapshot')))
+        value['stages']['ext']['suites'] = [r for r in value['stages']['ext']['suites'] if r['suite'] not in required['ext']]
+        with self.assertRaises(Rejected): subject.certification_stages(value, 'snapshot')
 
     def test_certify_cli_rejects_an_incomplete_batch_without_creating_a_release(self):
         with tempfile.TemporaryDirectory() as name:

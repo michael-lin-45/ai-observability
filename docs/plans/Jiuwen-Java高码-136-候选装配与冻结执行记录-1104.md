@@ -80,3 +80,12 @@ W164a977源的j136c-1104整体actual1，20:44:36.913156Z至21:16:16.216930Z，18
 
 
 第四次准备j136d-1104实际已于21:48:11.061216Z正常完成，actual0，468.641秒（开始21:40:22.427085Z）；计划终止时PID已自然退出，NoSuchProcess发生在terminate之前，未执行终止，不写成中止。完整复用资格首次通过，原执行门和产物均仍来自C/A，不增加测试执行次数。发现新资格工具对跨XML重复classpath JAR重复读SHA，测试两份XML同一Jar实际读2次先红；按同一次核验内规范路径去重后1次，所有源/依赖/前后核定判据仍在。只改资格工具与直接测试，不改生产、POM、UI、旧回执。为锁定新工具，使用新E准备根j136e-1104，复用D已合格私仓字节及C成功完整门；D原preflight/actual0保留，不改旧source锁。
+
+
+## E完整输入基准与原certify门恢复
+
+E准备actual0/374.125秒，21:51:32.151969Z..21:57:46.265196Z。E producer21:59:20.599538Z..22:07:18.284580Z，actual1/477.688秒；source/依赖首尾和当前平台后置核验已通过，两UI无旧tsc缓存完整构建actual0（mobile3资产、3声明编译输出；obs46资产）。五整门/后端按真实原时间窗复用。E已真实采集after-five-successful-fresh-stages-before-freeze基准：output-attestation.json SHA256为2f3ab6a0ec49f51be80bd5317f2014a1b448b46008dfdd01aeffd9d4107b9d91；原summary平台/source-after/完整阶段回执均在。最终因外部release路径缺父目录而FileNotFound，freezer未创建release，observer5共39条/alive0。E整体1保留，不回改。
+
+沿现有certify入口补当前snapshot合同，不造并行签收口径：保持必须存在原producer基准并逐文件核字节；补齐当前Runtime五个必要suite与S具名部署suite（旧worktree模式仍原合同）；仅允许已提交的验证器和文档变更，生产变更必须拒绝，用户规则原SHA仍保留。snapshot必须引用E实际当前platform，真实复制UI资产及运行依赖；不退用M38的旧平台/UI。补release父目录准备，目标目录仍create-only拒覆盖。独立certification-summary记录原E pipelineComplete:false、原summary/OAT SHA、compile/verification commit及本次完整命令/实际exit/起止/资源，不把校验证明当新测试或实际运行态。
+
+直接负控先红：旧入口不支持snapshot必要suite参数、无验证器变更限定pin；补齐后对应29工具项绿。未补造C缺失基准；仅E已真实存在基准可进入此恢复门。artifact/native仍未签，等实际冻结及原consumer.verify-only回执。
