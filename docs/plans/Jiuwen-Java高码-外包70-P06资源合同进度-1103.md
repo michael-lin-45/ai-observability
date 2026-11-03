@@ -75,6 +75,10 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 观测后端 package 退出码 0，jar SHA256 `9B81E9A2B7D1D05CF30EA0856FAA814F45AAE5923D1FAF3BE699FAEB6D824519`。余额 agent 第一次退出码 1，补上本缓存里的 BouncyCastle 版本 metadata 后重试退出码 0，jar SHA256 `22176E7F408CC0E93B69AA653B6236A162DA5699BE8571BEE8D25E6B05FE9684`。两份都在缓存，不在 upstream。测试 NOT_RUN。没有启栈。
 
+## 第四单元 P06-OWN-START-1103
+
+冻结目录 `freeze/p06-own-0f11ae0` 在启动前写好，jar 与 collector 的 SHA 与上一单元一致。自有 H2 由 schema 新建。第三次尝试查询 HTTP 200，停后 span 计数为 0，export 台账不存在。四层采集 FAIL。本轮启动的进程已停，18201、18099、19299 复测无监听。
+
 ## 唯一下一步
 
-把这两份已绑定本构建的 jar，加上单独记录来源的 collector 可执行文件和一份自有 H2，冻成完整运行集合，并选用当前空闲端口。在那之前四层采集保持 NOT_RUN。
+核对余额 agent 这次是否真正把 OTLP 指到 14318，并在批导出完成前不要停进程。span 数仍为 0 时不能签四层原件。
