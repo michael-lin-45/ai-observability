@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+> **1103总体复核（134之后，仅文档）**：总体进展、P01–P14余项、外包实际交付与需讨论方案，以[总体进展与遗留方案复核](../../plans/Jiuwen-Java高码-总体进展与遗留方案复核-1103.md)为当前摘要。P02已到134，135完整旧/新同源fresh及必要S新依赖回归仍待执行，候选/native另门；外部半量已有代码及返工，尚未主线接收。正式94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE。下方按日期保留的107暂停、早期待选型、外包“未施工/全部完成”等只描述历史时点，不能覆盖本摘要；本轮未改生产、未执行135或合并外包。
+
 > 134 T6-C对象成员顺序误判源码/组件及银行目标收官：R 63be299d375ac7ef2151d40161ec59608da2e313（2生产件、1测试件）本地比较只忽略JSON对象排列，原冻结bytes/ID/SHA/MAC/时间不改；Source原字节双读和ACK/current-head不减，真实内容/数组/类型/数字词法变化仍拒。目标58项2F原件保留；最终R同源fresh12类478项、0F/E/skip，1426.406947秒；银行clean test6类39项、0F/E/skip及完整网络6场景全部PASS，driver actual0。133的双owner FAIL/AOF NOT_RUN保持历史，不追认旧候选。T6第1步仅源码/组件勾选；完整旧/新去重fresh总门、候选/native仍未签，正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP及AGT-020 WAITING_SOURCE不变。 唯一下一步：135按119 T6第2步展开实际存在的Runtime旧/新测试族并集并去重，列清单/来源/依赖后执行完整同源fresh，同时用新R闭包完成必要S透明层相关fresh；不以134的12类子集或133旧S结果拼总门。核134可复用的同源银行六矩阵及配置，只有真实输入变化才必要重跑；候选/native另单元，不新Agent/worktree、不清理/改旧manifest、不操作现役或历史HOLD、不push。详[134报告](./Jiuwen-Java高码-P02持久push-T6C双owner冻结字节比较修复报告-1103.md)。下方133及更早为历史，保留其FAIL/NOT_RUN/SKIP。
 
 
@@ -2431,3 +2433,7 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 132 T6-A S接入源码/组件限定收官：修复OTel caller对peer/catalog两项显式能力透传，保留本地trace及原SDK资源；真实R MVC/SDK加S工厂、透明store及SQLite原行完成普通/hosted组件正负控。目标3+4项通过；最终同源fresh 17类116项、0F/E/skip、Maven actual0，209.353444秒，S6422源/5202依赖稳定。S db428f31a8cced7d1b06efebe1e7a2dee68a8552（1生产件、2测试件）；R fe9eb151/Core ac367478未改。仅复制私仓中受控Runtime依赖install，原N仓不改；未install S/改银行载体/跑完整网络/新候选/native/push。T6四步仍未勾，T4银行body/资金/Core仍NOT_RUN；117两FAIL-OPEN/三actual1、正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP及AGT-020 WAITING_SOURCE不变。
 
 3+4目标及116执行次数不转签44族或正式案；详[132报告](Jiuwen-Java高码-P02持久push-T6A真实S透明链与RootSDK组件报告-1103.md)。
+
+### 39.134.1 1103总体用例状态核对（非新增正式案）
+
+本轮未执行产品测试；正式计数94=85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。P01仅复用M38 N01–N05原范围；E01–E03已接收，历史源码SHA缺口不追认。134限定478、银行39及六矩阵不替119 T6旧/新完整fresh；必要S须跟新R依赖。外包返工自报Python11/UI7/Java38不是主线集成证据，P06/P07/P09/P10保留各自未闭原生门，不能用不同窗口原件拼签。具体余项、负控与需讨论条件见《总体进展与遗留方案复核-1103》§2–5；本轮不翻正式状态。
