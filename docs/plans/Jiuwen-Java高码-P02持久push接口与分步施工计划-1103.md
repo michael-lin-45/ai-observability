@@ -1,5 +1,8 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> 134 T6-C对象成员顺序误判源码/组件及银行目标收官：R 63be299d375ac7ef2151d40161ec59608da2e313（2生产件、1测试件）本地比较只忽略JSON对象排列，原冻结bytes/ID/SHA/MAC/时间不改；Source原字节双读和ACK/current-head不减，真实内容/数组/类型/数字词法变化仍拒。目标58项2F原件保留；最终R同源fresh12类478项、0F/E/skip，1426.406947秒；银行clean test6类39项、0F/E/skip及完整网络6场景全部PASS，driver actual0。133的双owner FAIL/AOF NOT_RUN保持历史，不追认旧候选。T6第1步仅源码/组件勾选；完整旧/新去重fresh总门、候选/native仍未签，正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP及AGT-020 WAITING_SOURCE不变。 唯一下一步：135按119 T6第2步展开实际存在的Runtime旧/新测试族并集并去重，列清单/来源/依赖后执行完整同源fresh，同时用新R闭包完成必要S透明层相关fresh；不以134的12类子集或133旧S结果拼总门。核134可复用的同源银行六矩阵及配置，只有真实输入变化才必要重跑；候选/native另单元，不新Agent/worktree、不清理/改旧manifest、不操作现役或历史HOLD、不push。详[134报告](../tests/observability/Jiuwen-Java高码-P02持久push-T6C双owner冻结字节比较修复报告-1103.md)。下方133及更早为历史，保留其FAIL/NOT_RUN/SKIP。
+
+
 > 133 T6-B Root身份绑定源码/组件限定收官，银行矩阵未通过：R d81769eef4e5f9eaddd59e6f67d942c556a119bf（1生产件、2测试件）从真实typed identity保留闭schema的原SDK坐标并拒冲突；R final fresh40类729项=725 PASS/4 SKIP、0F/E，980.299739秒；恢复直接回归3类100项、S17类116项及银行6类39项均零F/E/skip。银行网络4 PASS（503、Leaf冷启、Root冷启、丢回执）/1 FAIL（双owner Work HOLD/SOURCE、HTTP0）/1 NOT_RUN（AOF整链），driver actual1；全源/依赖/加载来源原件稳定，未拼接失败Full。新默认Redis工具Memurai4.1.2（Redis API7.2.5），固定D:/Tools/Redis/bin；Lua/TIME/SCAN/AOF工具冷启PASS，旧服务/数据未迁移。T6四步仍零勾，完整旧/新去重总门、候选/native未签；正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP、AGT-020 WAITING_SOURCE及117历史失败保持。 唯一下一步：134先定位并裁定双owner的SOURCE HOLD：复用133 bank-final-fresh-2原件，以R d81769e、S db428f31、Core ac367478及实际新私仓/JAR SHA为起点；比较原Task/journal/source与冻结payload，区分生产、测试或依赖问题，不预设框架/Redis归因，不由fixture补source或放松HOLD。修复后按119完成同源完整矩阵及原T6旧/新去重fresh总门；同时纠正driver银行Maven入口为既定clean test并展开核对真实selector。候选/native另单元，不新Agent/worktree、清理、激活或push。详[133报告](../tests/observability/Jiuwen-Java高码-P02持久push-T6B银行网络与Root输入绑定报告-1103.md)。下方132及更早为历史断点，保留FAIL/NOT_RUN/SKIP。
 
 
@@ -222,7 +225,7 @@ Root接纳CAS冻结receiver路由/版本、receipt keyId和appliedAt；冷启后
 
 **Interfaces:** 消费完整新R及必要S闭包；新增W driver接受--runtime、--solution、--core、--repository、--java、--maven、--redis、--evidence（均必填Path），--cases固定all；输出command/source-before/source-after/dependency-before/dependency-after/XML清单及真实exit，任一必要门失败则整体非零，不能只auditComplete=true。
 
-- [ ] 将BankJointRecoveryProcess只加新模式受控配置与只读work/proof/receipt/加载来源探针，保留真实SDK入口、Core/资金许可和DEMO body。先运行B118-041/042/043新driver完整矩阵：503恢复、Leaf冷启、Root冷启、丢ACK、双owner；另对自有AOF Redis冷重启展开B118-033。每场绑定自身源/配置/输入/日志/持久原件，不跨场拼PASS；不沿用112旧classpath-result签新实现。
+- [x] 将BankJointRecoveryProcess只加新模式受控配置与只读work/proof/receipt/加载来源探针，保留真实SDK入口、Core/资金许可和DEMO body。先运行B118-041/042/043新driver完整矩阵：503恢复、Leaf冷启、Root冷启、丢ACK、双owner；另对自有AOF Redis冷重启展开B118-033。每场绑定自身源/配置/输入/日志/持久原件，不跨场拼PASS；不沿用112旧classpath-result签新实现。
 - [ ] 稳定后用§9方法一次最终同源fresh，R相关旧P02族+新族去重成清单，必要S透明链及银行SDK query/stream/取消合同跟新依赖。记录实际fail/skip/XML/起止/exit、每源/依赖/class/JAR SHA、受控install前后真实差异及owned资源最终离场。历史870、66、35不是目标总数；失败Full不可拼旧Full。
 - [ ] 最终验证在create-only时间戳源码快照与输出运行：R/S/银行模块实际POM均未声明observability.build.dir，不伪传无效-D。快照复制经清单核定的实际源码字节（非链接，排除.git/target/tmp及无关未提交工作），与施工树逐文件SHA相同、源首尾稳定；保留原父POM相对关系/资源，实际Maven仍用native target并clean test，其绝对落点在本次全新时间戳目录。复用已有私仓的受控依赖，不另建worktree，不改生产POM默认构建方式。
 - [ ] source/component/真实银行测试结果单独成报告。artifact/native/B118-044后半仍需新候选完整运行集合、制品/关键内嵌依赖/source lock、真实冻结拷贝和实际进程/输入证据；本施工包完成后停在源码/组件与网络验证，不自动运行jiuwen_candidate_build.prepare（会建worktree）、现役激活或旧native数据。下一个独立候选单元必须把批准用例+profile/POM/launcher/manifest四件事实例化后再走原规定门，不能删门或用本包HTTP代native/正式签收。
@@ -405,3 +408,17 @@ Root owner对齐后的target 4项2F：一个SQL立即查询空、稍后原SQLite
 133 T6-B Root身份绑定源码/组件限定收官，银行矩阵未通过：R d81769eef4e5f9eaddd59e6f67d942c556a119bf（1生产件、2测试件）从真实typed identity保留闭schema的原SDK坐标并拒冲突；R final fresh40类729项=725 PASS/4 SKIP、0F/E，980.299739秒；恢复直接回归3类100项、S17类116项及银行6类39项均零F/E/skip。银行网络4 PASS（503、Leaf冷启、Root冷启、丢回执）/1 FAIL（双owner Work HOLD/SOURCE、HTTP0）/1 NOT_RUN（AOF整链），driver actual1；全源/依赖/加载来源原件稳定，未拼接失败Full。新默认Redis工具Memurai4.1.2（Redis API7.2.5），固定D:/Tools/Redis/bin；Lua/TIME/SCAN/AOF工具冷启PASS，旧服务/数据未迁移。T6四步仍零勾，完整旧/新去重总门、候选/native未签；正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP、AGT-020 WAITING_SOURCE及117历史失败保持。
 
 Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null断言失败均保留；新相关fresh独立通过。双owner真实HOLD/SOURCE尚未归因，AOF整链NOT_RUN，完整T6旧/新去重fresh/clean test总门、候选/native仍必须补，不能以本轮40类集合签其总门。原44族账本不自动改签。唯一下一步：134先定位并裁定双owner的SOURCE HOLD：复用133 bank-final-fresh-2原件，以R d81769e、S db428f31、Core ac367478及实际新私仓/JAR SHA为起点；比较原Task/journal/source与冻结payload，区分生产、测试或依赖问题，不预设框架/Redis归因，不由fixture补source或放松HOLD。修复后按119完成同源完整矩阵及原T6旧/新去重fresh总门；同时纠正driver银行Maven入口为既定clean test并展开核对真实selector。候选/native另单元，不新Agent/worktree、清理、激活或push。
+
+
+## 134 双owner SOURCE HOLD（施工）
+
+七要素及范围：tmp/test/p02-push-dual-owner-134-1103/progress.md、start-heads.json。原133数据只读，先复制已停服自有AOF到134独占目录，不改原件。独立新JVM读取真实SourceVerifier确认FOUND，同一冻结callback的JSON树/规范化相同，但重序列化字节不同；判定责任为Runtime本地Work校验误将对象成员顺序当内容变化，非模型/Redis能力失败。
+
+拟修复仅R PushProtocolCodec的有界、拒重复键的内容比较以及RedisPushWorkJournal的重复freeze/发送前校验，增加PushWorkJournalTest。冻结线上bytes、ID/SHA/MAC/期限不改；返回最先落盘Work，绝不重编码替换。仅对象key顺序视为同一内容；数组顺序、额外字段、数值词法与类型、真实源变化仍须拒绝。保留原Source原字节双读与ACK/current head核验，不用fixture补source。目标两项正控先红；相关真实源漂移/重校验/HTTP/Root门及最终同源fresh、真实双JVM银行目标为本独立比较修复单元准出。完整T6去重Full/六矩阵/native仍保留总门，不以子集签收。
+
+
+## 134限定收官
+
+134 T6-C对象成员顺序误判源码/组件及银行目标收官：R 63be299d375ac7ef2151d40161ec59608da2e313（2生产件、1测试件）本地比较只忽略JSON对象排列，原冻结bytes/ID/SHA/MAC/时间不改；Source原字节双读和ACK/current-head不减，真实内容/数组/类型/数字词法变化仍拒。目标58项2F原件保留；最终R同源fresh12类478项、0F/E/skip，1426.406947秒；银行clean test6类39项、0F/E/skip及完整网络6场景全部PASS，driver actual0。133的双owner FAIL/AOF NOT_RUN保持历史，不追认旧候选。T6第1步仅源码/组件勾选；完整旧/新去重fresh总门、候选/native仍未签，正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP及AGT-020 WAITING_SOURCE不变。
+
+第1步勾选限定134本地源码/组件六矩阵，旧版“driver尚未存在”和133零勾为历史。第2完整旧/新通配并集去重fresh、第3全合同构建适用性与第4候选/native未签，原必要门不能用子集替代。唯一下一步：135按119 T6第2步展开实际存在的Runtime旧/新测试族并集并去重，列清单/来源/依赖后执行完整同源fresh，同时用新R闭包完成必要S透明层相关fresh；不以134的12类子集或133旧S结果拼总门。核134可复用的同源银行六矩阵及配置，只有真实输入变化才必要重跑；候选/native另单元，不新Agent/worktree、不清理/改旧manifest、不操作现役或历史HOLD、不push。

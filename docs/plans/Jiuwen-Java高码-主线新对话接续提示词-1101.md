@@ -1,5 +1,8 @@
 # OpenJiuwen高码主线：新对话接续提示词
 
+> 134 T6-C对象成员顺序误判源码/组件及银行目标收官：R 63be299d375ac7ef2151d40161ec59608da2e313（2生产件、1测试件）本地比较只忽略JSON对象排列，原冻结bytes/ID/SHA/MAC/时间不改；Source原字节双读和ACK/current-head不减，真实内容/数组/类型/数字词法变化仍拒。目标58项2F原件保留；最终R同源fresh12类478项、0F/E/skip，1426.406947秒；银行clean test6类39项、0F/E/skip及完整网络6场景全部PASS，driver actual0。133的双owner FAIL/AOF NOT_RUN保持历史，不追认旧候选。T6第1步仅源码/组件勾选；完整旧/新去重fresh总门、候选/native仍未签，正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP及AGT-020 WAITING_SOURCE不变。 唯一下一步：135按119 T6第2步展开实际存在的Runtime旧/新测试族并集并去重，列清单/来源/依赖后执行完整同源fresh，同时用新R闭包完成必要S透明层相关fresh；不以134的12类子集或133旧S结果拼总门。核134可复用的同源银行六矩阵及配置，只有真实输入变化才必要重跑；候选/native另单元，不新Agent/worktree、不清理/改旧manifest、不操作现役或历史HOLD、不push。详[134报告](../tests/observability/Jiuwen-Java高码-P02持久push-T6C双owner冻结字节比较修复报告-1103.md)。下方133及更早为历史，保留其FAIL/NOT_RUN/SKIP。
+
+
 > 133 T6-B Root身份绑定源码/组件限定收官，银行矩阵未通过：R d81769eef4e5f9eaddd59e6f67d942c556a119bf（1生产件、2测试件）从真实typed identity保留闭schema的原SDK坐标并拒冲突；R final fresh40类729项=725 PASS/4 SKIP、0F/E，980.299739秒；恢复直接回归3类100项、S17类116项及银行6类39项均零F/E/skip。银行网络4 PASS（503、Leaf冷启、Root冷启、丢回执）/1 FAIL（双owner Work HOLD/SOURCE、HTTP0）/1 NOT_RUN（AOF整链），driver actual1；全源/依赖/加载来源原件稳定，未拼接失败Full。新默认Redis工具Memurai4.1.2（Redis API7.2.5），固定D:/Tools/Redis/bin；Lua/TIME/SCAN/AOF工具冷启PASS，旧服务/数据未迁移。T6四步仍零勾，完整旧/新去重总门、候选/native未签；正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP、AGT-020 WAITING_SOURCE及117历史失败保持。 唯一下一步：134先定位并裁定双owner的SOURCE HOLD：复用133 bank-final-fresh-2原件，以R d81769e、S db428f31、Core ac367478及实际新私仓/JAR SHA为起点；比较原Task/journal/source与冻结payload，区分生产、测试或依赖问题，不预设框架/Redis归因，不由fixture补source或放松HOLD。修复后按119完成同源完整矩阵及原T6旧/新去重fresh总门；同时纠正driver银行Maven入口为既定clean test并展开核对真实selector。候选/native另单元，不新Agent/worktree、清理、激活或push。详[133报告](../tests/observability/Jiuwen-Java高码-P02持久push-T6B银行网络与Root输入绑定报告-1103.md)。下方132及更早为历史断点，保留FAIL/NOT_RUN/SKIP。
 
 
@@ -224,3 +227,16 @@ R已测：40类729=725PASS/4SKIP；另3类100、S17类116、银行6类39均0F/E/
 新固定开发工具D:/Tools/Redis/bin/redis-server.exe（Memurai4.1.2、Redis API7.2.5）；native JDK17与Maven路径按原command核。源码/模型/Redis分别归因；原3.0.504服务未迁移，不用旧PID操作。安装、签名、默认profile及工具AOF smoke证据在D:/Tools/redis-install-20261103；后续都用固定入口，不回切临时p123路径。
 
 P01仅复用报告中M38冻结候选N01–N05；不重启现役、自动prepare候选/激活/native或push。94正式85/2/6/1、SCT05/06 FAIL、SCT07 SKIP、AGT-020 WAITING_SOURCE不变。134先定位并裁定双owner的SOURCE HOLD：复用133 bank-final-fresh-2原件，以R d81769e、S db428f31、Core ac367478及实际新私仓/JAR SHA为起点；比较原Task/journal/source与冻结payload，区分生产、测试或依赖问题，不预设框架/Redis归因，不由fixture补source或放松HOLD。修复后按119完成同源完整矩阵及原T6旧/新去重fresh总门；同时纠正driver银行Maven入口为既定clean test并展开核对真实selector。候选/native另单元，不新Agent/worktree、清理、激活或push。在下一最近独立完整模块收官更新进展/方案/用例/报告与双移交后停止。
+
+
+## 134停止点与135接续提示词
+
+继续JIUWEN主线，先核W cwd/branch/HEAD/status、133/134原件和当前停止点，不新Agent/worktree。W=D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101，codex/jiuwen-mainline-1101；R=D:/GitHub/closures/r37-sp-runtime-1030，codex/r37-sp-restricted-recovery，63be299d375ac7ef2151d40161ec59608da2e313；S=D:/GitHub/closures/r37-sp-solution-1030，同名分支/db428f31；Core=D:/GitHub/closures/bank-result-consumer-1019/core/ac367478。用户AGENTS/.cursor原修改不暂存回退。
+
+134已闭对象排列误判Source单元：新JVM Source FOUND、内容相同但4/6字节不同；仅R codec/journal本地比较及Work测试，保留首次冻结原bytes、ID/SHA/MAC/期限、原ACK/current head/源双读。真实内容/数组/类型/数字词法/重复键仍拒绝。R12类478、bank clean test6类39、完整六网络全部PASS，零F/E/skip，源/依赖/driver稳定；详134报告和D:/GitHub/closures/r37-p02-sdk-durability-1102/p134/bank-final-fresh/result.json。133旧失败/HOLD不修补、不重签。
+
+135唯一施工：按119展开实际存在的旧/新Runtime通配族并集去重，给明细后完成一次完整同源fresh，同时必要S透明层用新R闭包fresh（旧S116不签新组合）。此前runner不存在CallbackBinding类不计执行，本轮子集不是Full。八项必需Path参数runtime/solution/core/repository/java/maven/redis/evidence，cases固定all；driver= test/observability/jiuwen_bank_sdk_durable_push.py，clean test及精确LOADING等待已接线。评估同源134银行六场可复用范围；只有源/依赖/配置变化或明确风险/既定门才重跑，不因换对话重复整段。
+
+134测试仓引用133 bank-dependencies/repository为只读，受控新R install在134 bank-dependencies/repository，525 R/184 S编译字节绑定及实际加载观察分层。原件/源码副本/旧私仓及锁不得覆盖，原锁d81769e是提交前HEAD加实际source SHA，63be299映射相同字节。新源码/构建输入需新独占输出及必要复制私仓，不能写默认M2。固定开发Redis D:/Tools/Redis/bin/redis-server.exe，JDK/Maven路径核command；原服务3.0.504未迁移，不用旧PID操作。
+
+T6第1步只源码/组件勾选，完整旧新总门、冻结候选/native/B118-044仍未签；P01限其M38冻结候选N01–N05，94正式85/2/6/1、SCT05/06 FAIL、SCT07 SKIP、AGT-020 WAITING_SOURCE不变。不得自动prepare新worktree/候选、激活、native、现役启停、清理或push。135按119 T6第2步展开实际存在的Runtime旧/新测试族并集并去重，列清单/来源/依赖后执行完整同源fresh，同时用新R闭包完成必要S透明层相关fresh；不以134的12类子集或133旧S结果拼总门。核134可复用的同源银行六矩阵及配置，只有真实输入变化才必要重跑；候选/native另单元，不新Agent/worktree、不清理/改旧manifest、不操作现役或历史HOLD、不push。最近独立完整模块收官更新进展/方案/用例/报告与双移交后停止。
