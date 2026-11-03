@@ -437,3 +437,10 @@ Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null
 135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。
 
 唯一下一步：独立候选单元先实例化批准用例与profile、必需/依赖/辅助进程、launcher选择参数和完整冻结集合，再按原必要门推进受限转账确认/取消及native；本轮停止，不自动建候选或启动资金窗口。历史失败、SKIP及缺源均不改签。
+
+
+## 136基础制品子门限定收官（不改T6原生边界）
+
+136基础制品子门限定PASS：release jiuwen-p02-136-1104，同源certify actual0/470.469秒，原consumer.verify-only actual0/7.969秒、资源离场；R完整2411复用原A，S914/common35/A1 382/六SUT64/backend完整1771复用成功C整门与同字节产物，跳过11/4/20逐项保留。E两UI无旧tsc缓存fresh、当前后台/六fat JAR/关键内嵌依赖/24978 UI运行依赖/Node及完整support真实冻结。E原producer1和A/B/C失败不改写；原E真实OAT 2f3ab6a0...107b9d91用于独立certification，compile c68c0e9、verification 3d490b0分记。新durable启用profile、实际加载/native/B118-044后半与资金确认/取消仍NOT_RUN；正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。
+
+详[136报告](../tests/observability/Jiuwen-Java高码-136-当前闭包候选装配与冻结报告-1104.md)。§8已勾仅源/组件含义保持；新部署profile和原生/资金后半不补勾。下一137先完成明确新profile/资源/源码制品来源，再走原规定门；不盲确认旧pending。

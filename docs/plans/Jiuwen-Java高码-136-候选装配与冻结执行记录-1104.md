@@ -89,3 +89,10 @@ E准备actual0/374.125秒，21:51:32.151969Z..21:57:46.265196Z。E producer21:59
 沿现有certify入口补当前snapshot合同，不造并行签收口径：保持必须存在原producer基准并逐文件核字节；补齐当前Runtime五个必要suite与S具名部署suite（旧worktree模式仍原合同）；仅允许已提交的验证器和文档变更，生产变更必须拒绝，用户规则原SHA仍保留。snapshot必须引用E实际当前platform，真实复制UI资产及运行依赖；不退用M38的旧平台/UI。补release父目录准备，目标目录仍create-only拒覆盖。独立certification-summary记录原E pipelineComplete:false、原summary/OAT SHA、compile/verification commit及本次完整命令/实际exit/起止/资源，不把校验证明当新测试或实际运行态。
 
 直接负控先红：旧入口不支持snapshot必要suite参数、无验证器变更限定pin；补齐后对应29工具项绿。未补造C缺失基准；仅E已真实存在基准可进入此恢复门。artifact/native仍未签，等实际冻结及原consumer.verify-only回执。
+
+
+## 136基础制品子门限定收官
+
+136基础制品子门限定PASS：release jiuwen-p02-136-1104，同源certify actual0/470.469秒，原consumer.verify-only actual0/7.969秒、资源离场；R完整2411复用原A，S914/common35/A1 382/六SUT64/backend完整1771复用成功C整门与同字节产物，跳过11/4/20逐项保留。E两UI无旧tsc缓存fresh、当前后台/六fat JAR/关键内嵌依赖/24978 UI运行依赖/Node及完整support真实冻结。E原producer1和A/B/C失败不改写；原E真实OAT 2f3ab6a0...107b9d91用于独立certification，compile c68c0e9、verification 3d490b0分记。新durable启用profile、实际加载/native/B118-044后半与资金确认/取消仍NOT_RUN；正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。
+
+来源与完整原件见[136报告](../tests/observability/Jiuwen-Java高码-136-当前闭包候选装配与冻结报告-1104.md)及evidence/jiuwen-p02-136-1104；原始closures/制品/数据库未获清理授权。工具源码之外未改UI/gateway功能或资金许可；无新Agent/worktree/push/自动合并。后续唯一下一步：独立137固定启用部署profile/实际资源与源锁，补受控durable配置及必要launcher输入；影响制品则另建release，随后新自有窗口做原生和受限确认/取消真实body/钱/Core/Outbox证据，不触旧pending。
