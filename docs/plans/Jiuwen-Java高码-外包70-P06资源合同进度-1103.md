@@ -1,0 +1,49 @@
+# 外包 70：P06 资源合同进度（1103）
+
+## 独立单元
+
+| 项 | 内容 |
+| --- | --- |
+| 问题 ID | P06-DRV-RES-1103 |
+| 责任层 | 采集驱动资源合同，工具层 |
+| 源 | W `0d3b5f9b1794386fe7473334a070e62187bd7d41` 分支 `codex/jiuwen-closure70-1103`。S `0ce0e55ede8a63d61cc81be29a22b00f2145f107`。U `a62187c61de41743b73fe9dd460559f0af61ddb9` |
+| 可失败判据 | 路径冲突、端口占用、启动失败、清理首错、出生时间不符均返回 RED，且不删旧字节、不停止外来进程 |
+| 直接回归 | `pwsh -NoProfile -File test/observability/p06_run_resource_test.ps1` |
+| 原生准出 | NOT_RUN |
+| 停止点 | 直接合同退出码写入报告后停止。不启栈 |
+
+允许文件与设计第 1 节相同。可复用证据：无。已接收的 Python 对账不重跑，原因是那些文件未改。阻塞：tap 源码与 collector 配置不在本基线；没有运行前冻结。
+
+可写区：`D:/GitHub/closures/r37-closure70-1103-cache`。旧分支未提交文档副本在该区 `preserved/w-dirty-f393fc46b7a6190b204c0c3d0b89391b4e0760c1/`，diff SHA256 `0A7FBBB89564A4AAB3A19F93F7FBE94B6C6458D3CD1CEF7034DE7F5B2EA0EA7E`。
+
+## 直接合同结果
+
+命令在 W 根目录执行：
+
+```powershell
+pwsh -NoProfile -File test/observability/p06_run_resource_test.ps1
+```
+
+| 次序 | 目录 | 脚本退出码 | 说明 |
+| --- | --- | --- | --- |
+| 1 | `D:/GitHub/closures/r37-closure70-1103-cache/p06-res-1103/direct-20261103-235131` | 1 | P06-RES-06 为 `port-check-failed`。空查询被当成失败。不签收 |
+| 2 | `D:/GitHub/closures/r37-closure70-1103-cache/p06-res-1103/direct-20261103-235236` | 1 | 八个用例输出均为 PASS，随后结果文件写入失败。不签收 |
+| 3 | `D:/GitHub/closures/r37-closure70-1103-cache/p06-res-1103/direct-20261103-235317` | 0 | 八个用例 `ok=true`，`failed=false`，用例计时 7.259 秒。本次签收只覆盖该直接合同 |
+
+外壳墙钟约 13.8 秒、12.0 秒、11.1 秒，含进程启动。CPU 与计费未知。没有 Maven fresh，没有原生栈。
+
+## 三栏
+
+| 栏 | 当前 |
+| --- | --- |
+| 生产问题修复 | 无。未改业务、平台生产代码、R、Core 或 upstream |
+| 测试与证据补强 | 新增资源合同库与八个直接用例。签收范围只是第三次退出码 0 |
+| 正式案净变化 | 0。账本仍为 85 PASS、2 FAIL、6 NOT_RUN、1 SKIP。本包不改该账本 |
+
+## 原生窗口
+
+与设计第 6 节相同，全部 NOT_RUN。未重核端口、PID、数据库或制品哈希。`OtlpTraceTap.java` 与 collector 配置不在 `0d3b5f9`。这是缺源，不从旧分支把被拒启动器或未接收 tap 拷进新基线。
+
+## 唯一下一步
+
+P06 四层采集仍缺 tap 与 collector 配置的接收来源。下一单元先写采集启动器设计，只能调用本资源合同，并在运行前冻结。在来源确定前不启栈。
