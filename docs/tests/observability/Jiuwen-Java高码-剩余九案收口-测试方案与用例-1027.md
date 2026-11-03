@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+> 126 T3-E限定收官：只读ACK源有界发现完成源码/组件门；最终同源fresh六类189项、0失败/0错误/0跳过、actual0，198.687439秒。844源码输入/5202依赖稳定，156观测进程离场；R e7320007b0089397e4113fc4cb041603749f14b8（1生产件+1测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/HTTP/新候选/native/push；Work/lease/fence/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3实现PushWorkJournal/RedisPushWorkJournal：消费真实Confirmation与精确ConfigBinding冻结同字节工作，落持久attempt/nextAt及Redis时间lease/fence CAS；之后接非阻塞sender。复用已闭子门，不新Agent/worktree/push。本模块收官后停止。详[126报告](Jiuwen-Java高码-P02持久push-T3E有界源发现组件报告-1103.md)。下方125及更早均为历史断点，保留FAIL/NOT_RUN与原件。
+
 > 125 T3-D限定收官：SDK只读兼容投影/公开配置边界及客户端受控callback完成源码/组件门；最终同源fresh 20类515项、0失败/0错误/0跳过、actual0，246.519841秒。842源码输入/5202依赖稳定，193观测进程离场；R 75640ff8a613d4e2a7162c207bea5f65e2890967（7生产件+4测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/新候选/native/push；有界ACK发现、Work/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3实现PushSourceDiscovery，只读有界发现新epoch已ACK且有精确配置绑定的真实来源，再衔接持久Work/lease/fence及非阻塞sender；复用已闭子门，不新Agent/worktree/push。 本模块收官后停止。详[125报告](Jiuwen-Java高码-P02持久push-T3D兼容与客户端组件报告-1103.md)。下方124及更早停止点均为历史，保留原件及FAIL/NOT_RUN。
 
 > 124 T3-C限定收官：真实SDK私有入口/真实输入绑定/receiver容量及continuation配置继承完成源码/组件门；最终同源fresh 11类408项、0失败/0错误/0跳过、actual0，203.130788秒。838源码输入/5202私仓文件稳定，127观测进程离场；R 6cf8007406b781b77f29979e2f52ec4acdf452ce（8生产件+3测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/现役服务升级/新候选/native/push；SDK setInfo兼容与client受控callback分支、发现/Work/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3完成SDK PushNotificationConfigStore兼容适配及A2ARemoteAgentClient受控callbackFor分支，明确迟到setInfo/多输入投影与冲突拒绝；随后衔接ACK源发现、持久Work及非阻塞sender。复用已闭子门，不新Agent/worktree/push。 本模块收官后停止。详[124报告](Jiuwen-Java高码-P02持久push-T3C入口准入组件报告-1103.md)。下方123及更早停止点均为历史，保留原件和FAIL/NOT_RUN。
@@ -2369,3 +2371,9 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 125 T3-D限定收官：SDK只读兼容投影/公开配置边界及客户端受控callback完成源码/组件门；最终同源fresh 20类515项、0失败/0错误/0跳过、actual0，246.519841秒。842源码输入/5202依赖稳定，193观测进程离场；R 75640ff8a613d4e2a7162c207bea5f65e2890967（7生产件+4测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/新候选/native/push；有界ACK发现、Work/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。
 
 21适配器、3实际客户端及入口新增9条，共33新增执行子断言；最终20类515/0F0E0skip/actual0。原44族、正式94分母不增，B118-003/004/005/014/016/017仅对应组件分支；原始HTTP整体/业务/native不扩大。唯一下一步：按119 T3实现PushSourceDiscovery，只读有界发现新epoch已ACK且有精确配置绑定的真实来源，再衔接持久Work/lease/fence及非阻塞sender；复用已闭子门，不新Agent/worktree/push。 详[125报告](Jiuwen-Java高码-P02持久push-T3D兼容与客户端组件报告-1103.md)。
+
+### 39.126 P02 T3-E发现子断言（1103）
+
+126 T3-E限定收官：只读ACK源有界发现完成源码/组件门；最终同源fresh六类189项、0失败/0错误/0跳过、actual0，198.687439秒。844源码输入/5202依赖稳定，156观测进程离场；R e7320007b0089397e4113fc4cb041603749f14b8（1生产件+1测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/HTTP/新候选/native/push；Work/lease/fence/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。
+
+新增38条组件执行，原44族与正式94分母不变；分页/读期间变化/hosted/故障重放及只读oracle按126报告，未扩为工作/网络/native。唯一下一步：按119 T3实现PushWorkJournal/RedisPushWorkJournal：消费真实Confirmation与精确ConfigBinding冻结同字节工作，落持久attempt/nextAt及Redis时间lease/fence CAS；之后接非阻塞sender。复用已闭子门，不新Agent/worktree/push。详[126报告](Jiuwen-Java高码-P02持久push-T3E有界源发现组件报告-1103.md)。
