@@ -1,5 +1,7 @@
 # P02 持久push投递测试方案与用例（118，1103）
 
+> 128 T3-G限定收官：非阻塞SDK sender及ACK发现到freeze调度完成源码/组件门；119 T3组合最终同源fresh 33类770项、0失败/0错误/0跳过、actual0，479.497248秒。850源码输入/5202依赖稳定，244已证自有进程身份离场，另208个归属未证或外部观察项；R c27455cb2b54160274049a3a20ddb3c5cde46ff6（2新生产件+1新测试件+1既有测试修正），S e1ce9db0/Core ac367478未改。T3四个源码/组件步骤完成，未默认装配/完整自动恢复ready；无install/真实交付worker/新候选/native/push，T4–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T4实现DurablePushHttpClient/DurablePushDeliveryWorker及回调controller显式新协议分支，验证真实503恢复、丢回执及同ID同字节重投；T5装配/生命周期及T6银行native仍另门。复用已闭子门，不新Agent/worktree/push。本模块收官后停止。详[128报告](Jiuwen-Java高码-P02持久push-T3G非阻塞sender与冻结调度组件报告-1103.md)。下方127及更早为历史断点，保留原件和FAIL/NOT_RUN。
+
 > 127 T3-F限定收官：持久Work及Redis时间lease/fence完成源码/组件门；最终同源fresh八类358项、0失败/0错误/0跳过、actual0，202.470514秒。847源码输入/5202依赖稳定，262观测进程离场；R a1933d6d4fe95a995755d789ceae791bb09282b1（3生产件+1测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/sender/HTTP/新候选/native/push；非阻塞sender及完整T3–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3接入非阻塞DurablePushNotificationSender及受控的发现到freeze调度，验证实际SDK sender返回后ACK可继续产生；SDK线程不等ACK、不HTTP。之后再进入T4真实交付。复用已闭子门，不新Agent/worktree/push。本模块收官后停止。详[127报告](Jiuwen-Java高码-P02持久push-T3F持久工作与租约组件报告-1103.md)。下方126及更早为历史断点，保留原件与FAIL/NOT_RUN。
 
 > 126 T3-E限定收官：只读ACK源有界发现完成源码/组件门；最终同源fresh六类189项、0失败/0错误/0跳过、actual0，198.687439秒。844源码输入/5202依赖稳定，156观测进程离场；R e7320007b0089397e4113fc4cb041603749f14b8（1生产件+1测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/HTTP/新候选/native/push；Work/lease/fence/sender及完整T3仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3实现PushWorkJournal/RedisPushWorkJournal：消费真实Confirmation与精确ConfigBinding冻结同字节工作，落持久attempt/nextAt及Redis时间lease/fence CAS；之后接非阻塞sender。复用已闭子门，不新Agent/worktree/push。本模块收官后停止。详[126报告](Jiuwen-Java高码-P02持久push-T3E有界源发现组件报告-1103.md)。下方125及更早均为历史断点，保留FAIL/NOT_RUN与原件。
@@ -49,7 +51,7 @@
 - B118-006：NOT_RUN。真实SDK setInfo早到/迟到/相同重复/冲突及交错；只投影已受控绑定版本，不能按taskId取最近输入。
 - B118-007：NOT_RUN。真实内部callback下一代仅经continuation执行CAS交接并领取新票据；伪metadata、旧代次和无执行来源不能继承配置或再入body。
 - B118-008：NOT_RUN。仅COMPLETED/FAILED可资格确认；WORKING、INPUT_REQUIRED、CANCELED、缺终态及历史epoch分别零网络；不擅改既有取消合同。
-- B118-009：NOT_RUN。真实SDK默认inline时序TaskStore→sender→processed；sender登记后立即归还，ACK可继续产生；阻塞HTTP不能卡SDK事件线程。
+- B118-009：NOT_RUN。真实SDK显式inline时序TaskStore→sender body→processed，sender登记后立即归还、ACK可继续产生；默认及自有异步executor另核ACK可先于延迟sender body且无hint仍发现；阻塞HTTP不能占SDK事件线程。原“默认inline”前提作废，见128实际依赖字节码补证。
 - B118-010：NOT_RUN。Task持久失败、仅缓存命中、processed来源不符或SDK ACK缺失时不冻结READY/不发HTTP；push不写SDK ACK/Task。
 - B118-011：NOT_RUN。Task已写但sender未调用、ACK已写但工作未登记两个真实崩溃窗；只重启发送端后有界发现生成同一工作，不再调用业务。
 - B118-012：NOT_RUN。SEALED未ACK先走原SDK恢复的noop push，再由独立ACK源发现补投；OPEN/未知副作用不重跑body，不把SDK恢复直接计网络送达。
@@ -175,3 +177,19 @@ profile：交付期限显式Duration(正且<=1小时)、maxAttempts显式1..8，
 127施工补充：私有记录补claimedAtMillis，Redis领取时写入、结果转移时清零；独立检查租约1..30000毫秒及claim发生于created至deadline内。单字段增加leaseUntil且重算checksum的负控先红（实际1）后修；不改原wire整数规则，私有记录显式允许零/空初态，拒bool/小数/数值字符串/重复键。
 
 127收官回写：127 T3-F限定收官：持久Work及Redis时间lease/fence完成源码/组件门；最终同源fresh八类358项、0失败/0错误/0跳过、actual0，202.470514秒。847源码输入/5202依赖稳定，262观测进程离场；R a1933d6d4fe95a995755d789ceae791bb09282b1（3生产件+1测试件），S e1ce9db0/Core ac367478未改。无install/默认装配/sender/HTTP/新候选/native/push；非阻塞sender及完整T3–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1和正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T3接入非阻塞DurablePushNotificationSender及受控的发现到freeze调度，验证实际SDK sender返回后ACK可继续产生；SDK线程不等ACK、不HTTP。之后再进入T4真实交付。复用已闭子门，不新Agent/worktree/push。详[127报告](Jiuwen-Java高码-P02持久push-T3F持久工作与租约组件报告-1103.md)。
+
+## 128 T3-G非阻塞sender/发现冻结调度（限定收官）
+七要素：128/117持久push缺口；Runtime适配；R a1933d6d、W5b5f315，S e1ce9db0/Core ac367478只读，N/repository实际私仓；可失败判据为SDK线程无Redis/ACK等待/HTTP，真实SDK显式push inline时sender返回后原processed/ACK继续，默认/自有异步另核ACK可先完成且不依赖hint；独立单线程将真实ACK及精确配置冻结且错误不伪成功；直接回归新DurablePushNotificationSenderTest及119原T3固定选择器展开；稳定后一次最终同源fresh，原生/HTTP准出后续；本sender/发现冻结单元收官后停止，不开T4。
+允许R新增push/DurablePushNotificationSender.java、DurablePushFreezeLoop.java及相邻DurablePushNotificationSenderTest.java；另允许既有TerminalDeliveryEventQueueTest.java修正真实Redis可见性与post-write计数的观察同步并增加确定性回归，生产原ACK不改。W方案/用例/计划/报告/索引/双移交及精选证据。无新Agent/worktree/install/默认装配/真实交付worker/新候选/native/push；N/p128独占输出，N/repository沿用私仓，用户AGENTS不暂存。
+接口：DurablePushNotificationSender实现实版PushNotificationSender，只筛terminal Task后调用本loop的无I/OrequestWake，不接任意可阻塞Runnable，不保Task/metadata/凭据或按task找最近输入。DurablePushFreezeLoop显式Settings(enabled,budget,intervalMillis,shutdownWaitMillis)，构造不读库/不启线程；runOnce有限一页，start显式单一受控daemon线程，周期扫描不依赖hint；wake只有合并bit，无无界queue/common pool/每工作线程。关闭先拒新signal/扫描/冻结，再等已接纳I/O，超时STOPPING可reclose，不关闭借用Redis或中断借用runOnce线程，T5资源guard/ordinary-hosted总装配另门。
+Ruling：SDK hint仅优化时延，不是CANDIDATE/READY持久证据；丢hint及冷实例由本域原ACK及精确配置周期重扫弥合。代价是最高一个扫描周期的空闲发现时延，不能据signal数报工作/业务/交付数。wake可提早tick但最小50毫秒节流，周期50..60000毫秒，budget1..32、close10..5000毫秒。
+Ruling：freeze未知/拒绝/冲突记录逐项非成功并推进有限页，在下一完整扫描轮重读真实源重试，不让单坏项永久堵住其它任务；scan本身UNAVAILABLE保留scanner返回的可重放位置。代价是失败项等待下一轮且依赖既定源/配置保留profile；不证drain/原子快照/任意exactly-once。
+先行用例：真实SDK strict公开query/stream、handler inline/异步真实输入+配置，显式push inline时sender阶段SEALED/原Task已持久但ACK尚后，返回后ACK及freeze，SPI body计数不当资金/Core证据；堵freeze/Redis时sender独立线程仍返回且零I/O/HTTP；真正terminal持久失败SEALED→原recovery noop→ACK→新发现冻结，不重入handler；ACK无work的AOF停启+新loop无hint恢复；重复/空/坏页及跨任务公平、未知freeze后下一轮读回、实际hosted隔离、周期/唤醒合并/并发BUSY、STOPPING超时与reclose/借用线程不被interrupt。HTTP trap仅负控零请求及其独立正对照，不作T4成功回执。
+最终必要门：119 T3中PushConfigBindingTest/PushSourceDiscoveryTest/PushWorkJournalTest/DurablePushInputTest及全部TerminalDelivery*、SdkTerminalFencedTaskStoreTest、ConditionalTaskStore*、A2ATaskContinuationTest、A2ARemoteAgentClient*，另本新族、ConfirmedPushSourceTest及SDK config adapter合同。理由是本轮跨接真实SDK sender/processed/恢复与此前独立存储子门，执行既定T3组合组件门；不扩大为全平台/S/Core/银行native。原T1协议未变可核同源复用127，正式44族/94账本不因组件绿自动签收。
+
+128测试中跟踪：首轮T3 Full 767项0F/1E/0skip、actual1，旧Work测试@BeforeEach自有Redis启动10秒门超时，实际该项746.115秒，进程创建至首日志约745秒；未到达Work断言，具体环境原因未知。保留原Full，生产/夹具超时不改；新建同源fresh-recheck按完整33类必要门重验，不拼旧Full与目标绿。
+
+128问题处理及追踪：第二完整Full 767项2F/0E/0skip、actual1保留。安装SDK四参构造默认异步派发，不能由dispatch先于processed推断sender body先于ACK；显式inline四组合保留SEALED断言，另两项对默认/自有executor注入sender延迟，核实际ACK先完成、无hint发现冻结后sender仍只hint。旧EventQueue计数在真实Redis写入返回后才加1，读Task不能充当post-write计数屏障；确定性RED后改为同时等待实际终态和两个计数1，未删单次写入断言。直接两类55项全绿。新最终完整fresh-verified涵盖全部33选择器，之前Full不拼绿。
+128取证修正：旧observer把PID复用后的WPS后代误归本轮，旧记录保留，单列second-full-ownership-reconciliation.json；新运行仅stage命令及预期工具匹配才计owned，核PID和birth，不操作外部进程。唯一下一步仍以本单元完成后停止为界。
+
+128收官回写：128 T3-G限定收官：非阻塞SDK sender及ACK发现到freeze调度完成源码/组件门；119 T3组合最终同源fresh 33类770项、0失败/0错误/0跳过、actual0，479.497248秒。850源码输入/5202依赖稳定，244已证自有进程身份离场，另208个归属未证或外部观察项；R c27455cb2b54160274049a3a20ddb3c5cde46ff6（2新生产件+1新测试件+1既有测试修正），S e1ce9db0/Core ac367478未改。T3四个源码/组件步骤完成，未默认装配/完整自动恢复ready；无install/真实交付worker/新候选/native/push，T4–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T4实现DurablePushHttpClient/DurablePushDeliveryWorker及回调controller显式新协议分支，验证真实503恢复、丢回执及同ID同字节重投；T5装配/生命周期及T6银行native仍另门。复用已闭子门，不新Agent/worktree/push。详[128报告](Jiuwen-Java高码-P02持久push-T3G非阻塞sender与冻结调度组件报告-1103.md)。
