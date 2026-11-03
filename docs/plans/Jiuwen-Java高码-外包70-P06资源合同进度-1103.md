@@ -87,6 +87,10 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 同一冻结又跑了四轮，目录为 `p06-own-4d33b80-r2` 到 `r5`。每轮 HTTP 200，export 与 ingest 各 4 个 span 对象，H2 计数为 4，脚本退出码 0。墙钟约 528 秒。没有并入历史 25 条或 18 条。正式账本不变。
 
+## 第七单元 P06-RECONCILE-1103
+
+五份目录各自用 `p06_span_layers_collect.py` 对账，退出码都是 0，verdict 都是 PASS，每轮四层各 4 个不同 span id。没有做合并的 group-by-session，也没有读历史 25 条或 18 条。这仍不是一次正式五轮签收。
+
 ## 唯一下一步
 
-原 GenAI owner 仍缺 reader/exporter 原件。P06 这五份独立目录不能当作正式五轮签收，也不能和历史原件拼接。
+原 GenAI owner 仍缺 reader/exporter 原件。没有这份原件时，不能把上述五次 PASS 写成 P06/P07 或 AGT-020 已闭。
