@@ -66,3 +66,14 @@ j136b-1104五个Java子门：Runtime复用原完整2411项（0F/E、11SKIP）；
 
 
 直接回归：j136-target-1104真实create-only工作字节副本，backend全部main/test源码重编；6个失败相关类共50项、0F/E/SKIP、actual0。真实输入首尾一致，原件evidence/actual-exit.json、result.json和xml。另核旧consumer launcher要求Git工作树，本轮snapshot无.git必然拒绝；增加显式snapshot来源锁（preflight真实复制入release/source-lock.json、SHA写baseline），逐份校验R/S/Core完整源码字节及commit绑定，旧worktree模式保持原Git校验。来源锁或源码被改须拒绝，不创建新Git目录，不声称这是运行加载证明。新门对应原§5.2/5.4和原launcher来源校验，非新增验收范围。工具对应目标先红缺verify_sources，再绿。
+
+
+## 第三次候选后置依赖拒绝与严格整门复用
+
+W164a977源的j136c-1104整体actual1，20:44:36.913156Z至21:16:16.216930Z，1899.297秒；observer-4共324条观察、离场0存活。R原整门复用、S914、common35、A1 382、six-suts64均独立完整通过；backend完整1771项0F/E/20SKIP、actual0、1206.766秒，真实post-Full JAR/722 class-resource/96内嵌依赖SHA和完整XML已由原producer保存；两UI build也均actual0。整体在UI后verify_inputs以PLATFORM_DEPENDENCY_SNAPSHOT_DRIFT拒绝，未冻结，不改旧summary。
+
+原件platform-c-dependency-drift.json只显示mobile两个文件变化：.cache/tsc-node/tsconfig.node.tsbuildinfo及.cache/tsc-node/vite.config.js。当前已锁定tsconfig.node.json明确composite、outDir及tsBuildInfoFile均指向node_modules/.cache/tsc-node，include仅vite.config.ts；build明确tsc -b后vite build。官方TypeScript文档亦将tsbuildinfo定义为编译缓存；不能把这一个已声明生成目录混作不可变依赖，也不能宽泛排除全部.cache。修复：原Node依赖树仍完整首尾核验；仅此声明目录不复制进新snapshot，库payload的完整文件集及SHA仍须相同，非声明目录新增/改动均拒绝；新UI须真正fresh生成编译输出并另记SHA。不改UI/gateway功能源码。
+
+裁决：允许新producer根j136d-1104严格核定复用C的成功完整Java/Backend门及同字节产物，R仍独立核原Runtime门。生产Java、完整POM/资源/fixture、实际classpath JAR、Java/Maven/Redis及Core源未变；C的backend已在失败前留下真实post-Full制品基准。因此不重跑未受TypeScript输出分类影响的后端20分钟Full，也不重灌已闭源/组件。资格核验必须检查来源commit/工作字节、真实整门命令（不能带定向/skip）、exit/cleanup/进程birth、源首尾、完整XML/日志、实际依赖和主class/JAR/内嵌依赖；任一变化不得复用。复制必须create-only真实副本。保留原执行时间与C整体FAIL，D记录新的复用核定和自身producer输出基准，绝不事后伪造C缺失的global attestation。新UI完整fresh及最后复制/读回/原consumer门仍须执行，不能用失败S/Backend Full或定向绿拼签。
+
+来源：https://www.typescriptlang.org/tsconfig/tsBuildInfoFile.html 及 https://www.typescriptlang.org/tsconfig/outDir.html 。负控：源码/原XML/真实exit/依赖库被改须拒绝；已声明编译输出缺席旧snapshot并重生成合法。候选/原生/正式状态仍未签，账本94不变。

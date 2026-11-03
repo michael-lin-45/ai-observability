@@ -53,12 +53,45 @@ def export_tracked_subtree(origin, revision, subtree, destination):
             'origin': str(origin), 'snapshot': str(destination), 'files': before}
 
 
-def copy_dependencies(source, target):
+def dependency_payload(files, build_output):
+    if build_output is None: return files
+    gate.require(build_output == '.cache/tsc-node', 'PLATFORM_UNSUPPORTED_DEPENDENCY_BUILD_OUTPUT')
+    return {name: value for name, value in files.items() if not name.startswith(build_output + '/')}
+
+
+def compiler_output(source):
+    path = source / 'tsconfig.node.json'
+    if not path.exists(): return None
+    config = __import__('json').loads(path.read_text(encoding='utf-8'))
+    options = config.get('compilerOptions', {})
+    gate.require(options.get('composite') is True and options.get('outDir') == 'node_modules/.cache/tsc-node'
+                 and options.get('tsBuildInfoFile') == 'node_modules/.cache/tsc-node/tsconfig.node.tsbuildinfo'
+                 and config.get('include') == ['vite.config.ts'], 'PLATFORM_COMPILER_OUTPUT_CONTRACT_CHANGED')
+    return '.cache/tsc-node'
+
+
+def copy_dependencies(source, target, build_output=None):
     before = gate.complete_tree_manifest(source)
+    inputs = dependency_payload(before, build_output)
     gate.require(not target.exists(), 'PLATFORM_DEPENDENCIES_ALREADY_EXIST')
-    shutil.copytree(gate.filesystem_path(source), gate.filesystem_path(target))
-    gate.require(before == gate.complete_tree_manifest(source) == gate.complete_tree_manifest(target), 'PLATFORM_DEPENDENCY_COPY')
-    return {'origin': str(source), 'snapshot': str(target), 'files': before}
+    target.mkdir(parents=True)
+    for relative, expected in inputs.items():
+        src = gate.filesystem_path(source / relative); dst = gate.filesystem_path(target / relative)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with src.open('rb') as stream, dst.open('xb') as output: shutil.copyfileobj(stream, output)
+        gate.require(gate.sha(dst) == expected and not dst.samefile(src), 'PLATFORM_DEPENDENCY_COPY')
+    gate.require(before == gate.complete_tree_manifest(source)
+                 and inputs == gate.complete_tree_manifest(target), 'PLATFORM_DEPENDENCY_COPY')
+    return {'origin': str(source), 'snapshot': str(target), 'files': inputs,
+            'originFiles': before, 'buildOutput': build_output}
+
+
+def verify_dependency(record):
+    gate.require(gate.complete_tree_manifest(Path(record['origin'])) == record.get('originFiles', record['files']),
+                 'PLATFORM_DEPENDENCY_ORIGIN_DRIFT')
+    current = gate.complete_tree_manifest(Path(record['snapshot']))
+    gate.require(dependency_payload(current, record.get('buildOutput')) == record['files'],
+                 'PLATFORM_DEPENDENCY_SNAPSHOT_DRIFT')
 
 
 def prepare(args, root, revisions):
@@ -99,7 +132,8 @@ def prepare(args, root, revisions):
     for name, source, target in (
             ('observability', w / 'observability/frontend/node_modules', platform / 'w/observability/frontend/node_modules'),
             ('mobile', args.ui_source / 'node_modules', platform / 'mobile/node_modules')):
-        dependencies[name] = copy_dependencies(source, target)
+        project = platform / 'mobile' if name == 'mobile' else platform / 'w/observability/frontend'
+        dependencies[name] = copy_dependencies(source, target, compiler_output(project))
     # Only absent cache files are copied. Existing qualified Jiuwen dependencies always win.
     cache_before = gate.cache_manifest(args.platform_cache_source)
     added = {}
@@ -142,17 +176,13 @@ def verify_inputs(config):
         gate.require({relative: gate.sha(origin / (prefix + relative)) for relative in record['files']} == record['files'],
                      'PLATFORM_ORIGIN_BYTES_DRIFT')
     for record in p['dependencies'].values():
-        gate.require(gate.complete_tree_manifest(Path(record['origin'])) == record['files'], 'PLATFORM_DEPENDENCY_ORIGIN_DRIFT')
-        gate.require({relative: gate.sha(Path(record['snapshot']) / relative) for relative in record['files']} == record['files'],
-                     'PLATFORM_DEPENDENCY_SNAPSHOT_DRIFT')
+        verify_dependency(record)
     before = __import__('json').loads((Path(config['root']) / 'evidence/platform-cache-origin-before.json').read_text(encoding='utf-8'))
     gate.require(before == gate.cache_manifest(Path(p['cacheOrigin'])), 'PLATFORM_SHARED_CACHE_CHANGED')
 
 
-def build(config):
-    gate.pin_executables(config)
-    verify_inputs(config)
-    root = Path(config['root']); p = config['platform']; evidence = root / 'evidence/platform'; evidence.mkdir()
+def build_backend(config, evidence):
+    root = Path(config['root']); p = config['platform']
     backend = Path(p['sources']['backend']['snapshot'])
     env = gate.build_environment(os.environ, Path(config['java']), root / 'temp')
     redis = '-Dfeat037.redis.executable=' + config['redis']
@@ -198,6 +228,18 @@ def build(config):
               'actualExit': actual['actual_exit'], 'suites': suites, 'classesResources': classes,
               'embeddedDependencies': embedded}
     gate.write(backend_evidence / 'result.json', result)
+    return result
+
+
+def build(config):
+    gate.pin_executables(config); verify_inputs(config)
+    root = Path(config['root']); p = config['platform']; evidence = root / 'evidence/platform'; evidence.mkdir()
+    env = gate.build_environment(os.environ, Path(config['java']), root / 'temp')
+    if config.get('qualifiedBuildReuse'):
+        import jiuwen_qualified_build_reuse as reuse
+        result = reuse.backend(root, config, evidence)
+    else:
+        result = build_backend(config, evidence)
     ui = {}
     for name in ('mobile', 'observability'):
         source = Path(p['sources'][name]['snapshot']); output = evidence / name; output.mkdir()
@@ -209,9 +251,12 @@ def build(config):
         actual_ui = gate.owned_command([p['npm'], 'run', 'build'], source, child_env, output / 'build.log')
         gate.require(actual_ui['actual_exit'] == 0 and (source / 'dist/index.html').is_file(), 'PLATFORM_UI_BUILD_FAILED')
         ui[name] = {'root': str(source / 'dist'), 'files': gate.complete_tree_manifest(source / 'dist'), 'mode': 'frozen-build'}
-        gate.write(output / 'result.json', {'actualExit': actual_ui['actual_exit'], **ui[name]})
+        dependencies = p['dependencies'][name]; output_prefix = dependencies.get('buildOutput')
+        generated = {key: digest for key, digest in gate.complete_tree_manifest(Path(dependencies['snapshot'])).items()
+                     if output_prefix and key.startswith(output_prefix + '/')}
+        gate.write(output / 'result.json', {'actualExit': actual_ui['actual_exit'], **ui[name],
+                   'compilerOutputDirectory': output_prefix, 'compilerOutputs': generated})
     verify_inputs(config)
-    gate.write(backend_evidence / 'source-after.json', gate.source_manifest(backend))
     gate.pin_executables(config)
     return {'backend': result, 'ui': ui,
             'uiRuntimeSource': p['dependencies']['observability']['snapshot'], 'node': p['node']}

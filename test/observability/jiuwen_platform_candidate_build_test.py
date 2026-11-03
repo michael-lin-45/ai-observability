@@ -8,6 +8,24 @@ from jiuwen_shadow_first_create import Rejected
 
 
 class PlatformInputsTest(unittest.TestCase):
+    def test_declared_compiler_output_is_not_copied_and_library_drift_still_rejects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); source = root / 'source'; (source / '.cache/tsc-node').mkdir(parents=True)
+            (source / 'library.js').write_text('dependency')
+            (source / '.cache/tsc-node/vite.config.js').write_text('old generated output')
+            target = root / 'snapshot'
+            record = subject.copy_dependencies(source, target, '.cache/tsc-node')
+            self.assertFalse((target / '.cache/tsc-node').exists())
+            self.assertIn('.cache/tsc-node/vite.config.js', record['originFiles'])
+            (target / '.cache/tsc-node').mkdir(parents=True)
+            (target / '.cache/tsc-node/vite.config.js').write_text('fresh compiler output')
+            subject.verify_dependency(record)
+            (target / 'library.js').write_text('tampered')
+            with self.assertRaises(Rejected): subject.verify_dependency(record)
+            (target / 'library.js').write_text('dependency')
+            (target / 'unexpected.js').write_text('unexpected dependency')
+            with self.assertRaises(Rejected): subject.verify_dependency(record)
+
     def test_single_fixture_copy_binds_tracked_bytes_and_rejects_dirty_input(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); origin = root / 'origin'; origin.mkdir()

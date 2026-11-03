@@ -185,7 +185,8 @@ def tools_manifest():
            *[Path(__file__).with_name(name+'.py') for name in ('jiuwen_shadow_first_create','jiuwen_money_http',
               'jiuwen_confirmation_joint_recovery','jiuwen_confirmation_permit_recovery')],
            *[Path(__file__).with_name(name) for name in ('jiuwen_platform_candidate_build.py',
-               'jiuwen_platform_candidate_build_test.py', 'jiuwen_frozen_ui_test.mjs', 'jiuwen_native_window_test.py')],
+                'jiuwen_platform_candidate_build_test.py', 'jiuwen_qualified_build_reuse.py',
+                'jiuwen_qualified_build_reuse_test.py', 'jiuwen_frozen_ui_test.mjs', 'jiuwen_native_window_test.py')],
            *[W/'scripts/observability'/name for name in ('freeze-jiuwen-consumer-release.py',
                'start-jiuwen-consumer-native.py', 'run-jiuwen-native-window.py', 'serve-jiuwen-frozen-ui.mjs',
                'run-jiuwen-recovery-window.py', 'run-jiuwen-trace-recovery-window.py')]]
@@ -472,6 +473,10 @@ def prepare(args):
     if getattr(args,'reuse_runtime',None) is not None:
         require(mode=='snapshot','RUNTIME_REUSE_REQUIRES_SNAPSHOT')
         config['runtimeReuse']=runtime_reuse_inputs(root,config,args.reuse_runtime)
+    if getattr(args, 'reuse_qualified_build', None) is not None:
+        require(mode == 'snapshot' and 'runtimeReuse' in config, 'QUALIFIED_REUSE_REQUIRES_PINNED_RUNTIME_SNAPSHOT')
+        import jiuwen_qualified_build_reuse as reuse
+        config['qualifiedBuildReuse'] = reuse.qualify(root, config, args.reuse_qualified_build)
     pin_build_worktree(config); pin_build_sources(root, config)
     write(root/'preflight.json',config)
     print('ISOLATED_SOURCE_CACHE_READY',flush=True)
@@ -915,12 +920,23 @@ def build(args):
             negative = config['unsupportedRedis']
             require(sha(Path(negative['path'])) == negative['sha256'], 'NEGATIVE_CONTROL_BINARY_DRIFT')
             for _, _, goals, _, _ in stages: goals.insert(0, '-Djiuwen.config.unsupported.redis.executable=' + negative['path'])
+        if config.get('qualifiedBuildReuse'):
+            import jiuwen_qualified_build_reuse as reuse
+            reuse.materialize(root, config)
+            summary['qualifiedBuildReuseSha256'] = sha(root / 'evidence/qualified-build-reuse.json'); save()
         for name,path,goals,reports,required in stages:
             if name=='runtime' and config.get('runtimeReuse'):
                 print('REUSE independently successful whole Runtime phase',flush=True)
                 summary['stages'][name]=materialize_runtime_reuse(root,config)
                 summary['runtimeReuseSha256']=sha(root/'evidence/runtime-reuse.json');save()
                 continue
+            if name in config.get('qualifiedBuildReuse', {}).get('stages', {}):
+                print('REUSE successful complete ' + name + ' gate; original execution retained', flush=True)
+                summary['stages'][name] = reuse.read_successful_stage(root / 'evidence' / name,
+                    json.loads((root / 'evidence' / name / 'result.json').read_text(encoding='utf-8')), config['maven'])
+                require(summary['stages'][name]['requiredModules'] == list(reports)
+                        and summary['stages'][name]['requiredSuites'] == required, 'QUALIFIED_REQUIRED_GATE_CHANGED')
+                save(); continue
             print('START '+name,flush=True)
             summary['stages'][name]=run_stage(name,path,goals,config,reports,required);save();print('END '+name,flush=True)
             require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_DRIFT')
@@ -1000,6 +1016,7 @@ if __name__=='__main__':
     parser.add_argument('--upstream-inventory', type=Path, default=Path('D:/GitHub/jiuwenswarm/scripts/e2e_telemetry_trace.py'))
     parser.add_argument('--unsupported-redis', type=Path)
     parser.add_argument('--reuse-runtime', type=Path)
+    parser.add_argument('--reuse-qualified-build', type=Path)
     parser.add_argument('--preserve-document-dir', action='append', default=[])
     args=parser.parse_args()
     if args.phase=='prepare':
