@@ -23,6 +23,7 @@ import psutil
 
 MONEY_ROLES = ('intent', 'balance', 'transfer', 'wealth-advisor', 'wealth-purchase', 'general-assistant')
 MONEY_SYSTEM = 'mobile-bank-jiuwen-java'
+BOOTSTRAP_KEYS = ('OBS_BOOTSTRAP_ADMIN_USERNAME', 'OBS_BOOTSTRAP_ADMIN_PASSWORD')
 
 
 def validate_money_shape(profile):
@@ -66,6 +67,32 @@ def clean_money_environment(environment):
     return {key: value for key, value in environment.items()
             if normalized_property(key) not in blocked
             and not normalized_property(key).startswith('bankmoneyexecution')}
+
+
+def clean_bootstrap_environment(environment):
+    blocked = {normalized_property(key) for key in BOOTSTRAP_KEYS}
+    return {key: value for key, value in environment.items() if normalized_property(key) not in blocked}
+
+
+def database_launch_plan(database, data, fresh, resume, environment):
+    database, data = Path(database), Path(data)
+    file = database.with_suffix('.mv.db')
+    url = 'jdbc:h2:file:' + database.resolve().as_posix() + ';MODE=MySQL;DATABASE_TO_LOWER=TRUE'
+    if not fresh:
+        if not file.is_file(): raise RuntimeError('OWNED_DATABASE_COPY_REQUIRED')
+        return {'mode': 'EXISTING_OWNED_DATABASE', 'url': url + ';AUTO_SERVER=TRUE', 'bootstrap': {}}
+    if (resume or database.suffix or not database.resolve().is_relative_to(data.resolve())
+            or not database.name.replace('-', '').replace('_', '').isalnum()):
+        raise RuntimeError('FRESH_DATABASE_OWNERSHIP_REQUIRED')
+    for path in (database, *database.parents):
+        if path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction()):
+            raise RuntimeError('FRESH_DATABASE_LINKED_PATH')
+    if file.exists() or any(database.parent.glob(database.name + '.*')):
+        raise RuntimeError('FRESH_DATABASE_ALREADY_EXISTS')
+    if any(not environment.get(key) for key in BOOTSTRAP_KEYS):
+        raise RuntimeError('FRESH_DATABASE_BOOTSTRAP_REQUIRED')
+    return {'mode': 'CREATE_FRESH_TEST_DATABASE', 'url': url,
+            'bootstrap': {key: environment[key] for key in BOOTSTRAP_KEYS}}
 
 
 def normalized_property(name):
@@ -437,13 +464,13 @@ def main():
     parser.add_argument('--closure', type=Path, required=True)
     parser.add_argument('--vault', type=Path, required=True)
     parser.add_argument('--database', type=Path, required=True)
+    parser.add_argument('--fresh-database', action='store_true', help='create only a new database within this owned data directory')
     parser.add_argument('--redis-port', type=int, default=16381)
     parser.add_argument('--money-profile', type=Path, help='owned SHA-bound transfer-only deployment profile')
     parser.add_argument('--resume-data', action='store_true', help='reuse this owned data only after all prior owners stopped')
     args = parser.parse_args()
     money_profile = load_money_profile(args.money_profile, args.release, __file__)
-    if not args.database.with_suffix('.mv.db').is_file():
-        raise RuntimeError('OWNED_DATABASE_COPY_REQUIRED')
+    database_plan = database_launch_plan(args.database, args.data, args.fresh_database, args.resume_data, os.environ)
     args.data.mkdir(parents=True, exist_ok=True)
     control = args.data / 'control'
     control.mkdir(exist_ok=True)
@@ -454,6 +481,12 @@ def main():
     if money_profile is not None and 'redis/redis-server.exe' not in lock['frozen_artifacts']:
         raise RuntimeError('MONEY_PROFILE_REDIS_REQUIRED')
     manifest = args.release / 'sut-manifest-experiment.json'
+    database_mode = json.loads(manifest.read_text(encoding='utf-8'))['baseline'].get('nativeDatabaseMode')
+    if database_mode is not None:
+        if database_mode != 'fresh-isolated-v1' or not args.fresh_database:
+            if not (database_mode == 'fresh-isolated-v1' and args.resume_data and previous_state.exists()
+                    and json.loads(previous_state.read_text(encoding='utf-8')).get('database', {}).get('origin') == 'CREATE_FRESH_TEST_DATABASE'):
+                raise RuntimeError('NATIVE_DATABASE_MODE_MISMATCH')
     if args.resume_data:
         validate_resume(json.loads(previous_state.read_text(encoding='utf-8')), digest(manifest))
     for item in lock['frozen_artifacts'].values():
@@ -476,7 +509,7 @@ def main():
     ports = list(endpoints.values())
     if any(listening(port) for port in ports):
         raise RuntimeError('PORT_OCCUPIED_NO_PROCESS_STOPPED')
-    env = clean_money_environment(os.environ)
+    env = clean_bootstrap_environment(clean_money_environment(os.environ))
     java_path = native_java(args.release, json.loads(manifest.read_text(encoding='utf-8')))
     env['JAVA_HOME'] = str(java_path.parent.parent)
     env['PATH'] = env['JAVA_HOME'] + '/bin;' + env['PATH']
@@ -499,6 +532,8 @@ def main():
     state = {'release': str(args.release), 'manifest_sha256': digest(manifest),
              'supervisor_pid': os.getpid(), 'supervisor_created': created(os.getpid()),
              'supervisor_source_sha256': digest(__file__), 'processes': {}}
+    state['database'] = {'path': str(args.database.resolve()), 'origin': 'CREATE_FRESH_TEST_DATABASE' if database_mode == 'fresh-isolated-v1' else database_plan['mode'],
+                         'copiedFrom': None, 'requestedMode': database_plan['mode']}
     if money_profile is not None:
         state['money_profile'] = {'id': money_profile['profileId'], 'sha256': digest(args.money_profile),
                                   'enabled_roles': ['transfer'], 'system_key': MONEY_SYSTEM}
@@ -557,13 +592,17 @@ def main():
     try:
         spawn('redis', redis_launch_command(redis, redis_dir, args.redis_port, money_profile), args.data, env, redis)
         back = dict(env)
-        # Existing credentials stay in the copied DB. No bootstrap/reset values are supplied.
+        # Only an absent, owned fresh DB receives bootstrap inputs; existing identities are never reset.
+        back.update(database_plan['bootstrap'])
+        args.database.parent.mkdir(parents=True, exist_ok=True)
         back['OBS_INGEST_TOKEN'] = ingest_value
         back.update(OBS_INGEST_SYSTEMS='mobile-bank-jiuwen-java',
                     OBS_RETENTION_DAYS='0', OBS_DEMO_SEED_BUSINESS_EVENTS='false',
                     OBS_METRIC_QUERY_SOURCE='sql', OBS_PROMETHEUS_ENABLED='false',
-                    SPRING_DATASOURCE_URL='jdbc:h2:file:' + args.database.as_posix() + ';MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE')
+                    SPRING_DATASOURCE_URL=database_plan['url'])
         backend = frozen['backend']['path']
+        if args.fresh_database:
+            database_launch_plan(args.database, args.data, True, False, back)
         spawn('backend', [java, '-Xmx512m', '-XX:ActiveProcessorCount=2', '-Dfile.encoding=UTF-8', '-jar', backend,
                           '--server.port=' + str(endpoints['backend']), '--server.address=127.0.0.1'], args.data, back, backend)
         col = dict(env)

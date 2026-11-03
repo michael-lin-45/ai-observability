@@ -30,6 +30,28 @@ class OwnershipTest(unittest.TestCase):
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
 
+    def test_fresh_database_plan_requires_absent_owned_file_and_explicit_bootstrap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data=Path(directory); db=data/'database/observability'
+            creds=dict(zip(self.m.BOOTSTRAP_KEYS,('owned-test-user',os.urandom(24).hex())))
+            plan=self.m.database_launch_plan(db,data,True,False,creds)
+            self.assertEqual(creds,plan['bootstrap'])
+            self.assertNotIn('AUTO_SERVER',plan['url'])
+            self.assertFalse(db.with_suffix('.mv.db').exists())
+            with self.assertRaises(RuntimeError): self.m.database_launch_plan(db,data,True,False,{})
+            with self.assertRaises(RuntimeError): self.m.database_launch_plan(db,data,True,True,creds)
+            with self.assertRaises(RuntimeError): self.m.database_launch_plan(data.parent/'outside',data,True,False,creds)
+            db.parent.mkdir(); db.with_suffix('.mv.db').write_bytes(b'old-database')
+            with self.assertRaises(RuntimeError): self.m.database_launch_plan(db,data,True,False,creds)
+            self.assertEqual(b'old-database',db.with_suffix('.mv.db').read_bytes())
+
+    def test_existing_database_plan_never_supplies_bootstrap_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data=Path(directory);db=data/'observability';db.with_suffix('.mv.db').write_bytes(b'copied-db')
+            plan=self.m.database_launch_plan(db,data,False,False,{self.m.BOOTSTRAP_KEYS[1]:os.urandom(24).hex()})
+            self.assertEqual({},plan['bootstrap'])
+            self.assertIn('AUTO_SERVER=TRUE',plan['url'])
+
     def test_frozen_ui_explicit_endpoint_profile_uses_only_owned_proxy_targets(self):
         lock = {'ui': {'mobile': {'root': 'frozen/mobile', 'mode': 'frozen-build'}},
                 'frozen_artifacts': {'ui-runtime/node.exe': {'path': 'frozen/node.exe'},
