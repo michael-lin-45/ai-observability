@@ -1,5 +1,8 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> **135现行限定收官**：135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。 详[135报告](../tests/observability/Jiuwen-Java高码-135-T6完整同源fresh与当前银行合同报告-1103.md)。下方施工发现/未执行为历史，候选/native独立。
+
+
 > **1103外包审查接收与新分工（134.2）**：当前以[审查分析报告](../reviews/Jiuwen-Java高码-外包半量审查接收与重新分工-1103.md)及[70/30完整模块计划](Jiuwen-Java高码-集成后70与30任务重分配-1103.md)为准。限定源码/组件已接收并修审查阻断；W0d3b5f9/S0ce0e55/Ua62187c，R63be299不变；后台64、A1最终382（381 PASS/1 SKIP）、S7、UI142及类型、Python/网关已验证，历史失败保留。外包新包完整拥有P06/P07、P09、P10、P05/P05a及逐ID工具Minor；旧“P05留主线/外包未接收”不再作现行结论。新70包工作树尚未创建；本轮停止扩展施工，先交文档。正式净变化0，主线下一仍135；新A1/S输入变化须核银行矩阵适用性，候选/native未签。
 
 > **1103总体复核（134之后，仅文档）**：总体进展、P01–P14余项、外包实际交付与需讨论方案，以[总体进展与遗留方案复核](Jiuwen-Java高码-总体进展与遗留方案复核-1103.md)为当前摘要。P02已到134，135完整旧/新同源fresh及必要S新依赖回归仍待执行，候选/native另门；外部半量已有代码及返工，尚未主线接收。正式94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE。下方按日期保留的107暂停、早期待选型、外包“未施工/全部完成”等只描述历史时点，不能覆盖本摘要；本轮未改生产、未执行135或合并外包。
@@ -230,9 +233,11 @@ Root接纳CAS冻结receiver路由/版本、receipt keyId和appliedAt；冷启后
 **Interfaces:** 消费完整新R及必要S闭包；新增W driver接受--runtime、--solution、--core、--repository、--java、--maven、--redis、--evidence（均必填Path），--cases固定all；输出command/source-before/source-after/dependency-before/dependency-after/XML清单及真实exit，任一必要门失败则整体非零，不能只auditComplete=true。
 
 - [x] 将BankJointRecoveryProcess只加新模式受控配置与只读work/proof/receipt/加载来源探针，保留真实SDK入口、Core/资金许可和DEMO body。先运行B118-041/042/043新driver完整矩阵：503恢复、Leaf冷启、Root冷启、丢ACK、双owner；另对自有AOF Redis冷重启展开B118-033。每场绑定自身源/配置/输入/日志/持久原件，不跨场拼PASS；不沿用112旧classpath-result签新实现。
-- [ ] 稳定后用§9方法一次最终同源fresh，R相关旧P02族+新族去重成清单，必要S透明链及银行SDK query/stream/取消合同跟新依赖。记录实际fail/skip/XML/起止/exit、每源/依赖/class/JAR SHA、受控install前后真实差异及owned资源最终离场。历史870、66、35不是目标总数；失败Full不可拼旧Full。
-- [ ] 最终验证在create-only时间戳源码快照与输出运行：R/S/银行模块实际POM均未声明observability.build.dir，不伪传无效-D。快照复制经清单核定的实际源码字节（非链接，排除.git/target/tmp及无关未提交工作），与施工树逐文件SHA相同、源首尾稳定；保留原父POM相对关系/资源，实际Maven仍用native target并clean test，其绝对落点在本次全新时间戳目录。复用已有私仓的受控依赖，不另建worktree，不改生产POM默认构建方式。
-- [ ] source/component/真实银行测试结果单独成报告。artifact/native/B118-044后半仍需新候选完整运行集合、制品/关键内嵌依赖/source lock、真实冻结拷贝和实际进程/输入证据；本施工包完成后停在源码/组件与网络验证，不自动运行jiuwen_candidate_build.prepare（会建worktree）、现役激活或旧native数据。下一个独立候选单元必须把批准用例+profile/POM/launcher/manifest四件事实例化后再走原规定门，不能删门或用本包HTTP代native/正式签收。
+- [x] 稳定后用§9方法一次最终同源fresh，R相关旧P02族+新族去重成清单，必要S透明链及银行SDK query/stream/取消合同跟新依赖。记录实际fail/skip/XML/起止/exit、每源/依赖/class/JAR SHA、受控install前后真实差异及owned资源最终离场。历史870、66、35不是目标总数；失败Full不可拼旧Full。
+- [x] 最终验证在create-only时间戳源码快照与输出运行：R/S/银行模块实际POM均未声明observability.build.dir，不伪传无效-D。快照复制经清单核定的实际源码字节（非链接，排除.git/target/tmp及无关未提交工作），与施工树逐文件SHA相同、源首尾稳定；保留原父POM相对关系/资源，实际Maven仍用native target并clean test，其绝对落点在本次全新时间戳目录。复用已有私仓的受控依赖，不另建worktree，不改生产POM默认构建方式。
+- [x] source/component/真实银行测试结果单独成报告。artifact/native/B118-044后半仍需新候选完整运行集合、制品/关键内嵌依赖/source lock、真实冻结拷贝和实际进程/输入证据；本施工包完成后停在源码/组件与网络验证，不自动运行jiuwen_candidate_build.prepare（会建worktree）、现役激活或旧native数据。下一个独立候选单元必须把批准用例+profile/POM/launcher/manifest四件事实例化后再走原规定门，不能删门或用本包HTTP代native/正式签收。
+
+135限定说明：上述勾选只表示本施工包源码/组件、当前银行合同及报告完成；B118-044制品/native后半、完整P02及正式案不因此关闭，本轮到此停止。
 
 ## 9. 运行命令合同（未来执行；119未运行）
 
@@ -426,3 +431,9 @@ Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null
 134 T6-C对象成员顺序误判源码/组件及银行目标收官：R 63be299d375ac7ef2151d40161ec59608da2e313（2生产件、1测试件）本地比较只忽略JSON对象排列，原冻结bytes/ID/SHA/MAC/时间不改；Source原字节双读和ACK/current-head不减，真实内容/数组/类型/数字词法变化仍拒。目标58项2F原件保留；最终R同源fresh12类478项、0F/E/skip，1426.406947秒；银行clean test6类39项、0F/E/skip及完整网络6场景全部PASS，driver actual0。133的双owner FAIL/AOF NOT_RUN保持历史，不追认旧候选。T6第1步仅源码/组件勾选；完整旧/新去重fresh总门、候选/native仍未签，正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP及AGT-020 WAITING_SOURCE不变。
 
 第1步勾选限定134本地源码/组件六矩阵，旧版“driver尚未存在”和133零勾为历史。第2完整旧/新通配并集去重fresh、第3全合同构建适用性与第4候选/native未签，原必要门不能用子集替代。唯一下一步：135按119 T6第2步展开实际存在的Runtime旧/新测试族并集并去重，列清单/来源/依赖后执行完整同源fresh，同时用新R闭包完成必要S透明层相关fresh；不以134的12类子集或133旧S结果拼总门。核134可复用的同源银行六矩阵及配置，只有真实输入变化才必要重跑；候选/native另单元，不新Agent/worktree、不清理/改旧manifest、不操作现役或历史HOLD、不push。
+
+## 135 worker最小修复及完整同源限定收官
+
+135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。
+
+唯一下一步：独立候选单元先实例化批准用例与profile、必需/依赖/辅助进程、launcher选择参数和完整冻结集合，再按原必要门推进受限转账确认/取消及native；本轮停止，不自动建候选或启动资金窗口。历史失败、SKIP及缺源均不改签。

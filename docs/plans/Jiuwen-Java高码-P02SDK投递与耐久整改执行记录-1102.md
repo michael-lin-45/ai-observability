@@ -1,5 +1,8 @@
 # P02 SDK投递与耐久整改执行记录（1102）
 
+> **135现行限定收官**：135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。 详[135报告](../tests/observability/Jiuwen-Java高码-135-T6完整同源fresh与当前银行合同报告-1103.md)。下方施工发现/未执行为历史，候选/native独立。
+
+
 > **1103外包审查接收与新分工（134.2）**：当前以[审查分析报告](../reviews/Jiuwen-Java高码-外包半量审查接收与重新分工-1103.md)及[70/30完整模块计划](Jiuwen-Java高码-集成后70与30任务重分配-1103.md)为准。限定源码/组件已接收并修审查阻断；W0d3b5f9/S0ce0e55/Ua62187c，R63be299不变；后台64、A1最终382（381 PASS/1 SKIP）、S7、UI142及类型、Python/网关已验证，历史失败保留。外包新包完整拥有P06/P07、P09、P10、P05/P05a及逐ID工具Minor；旧“P05留主线/外包未接收”不再作现行结论。新70包工作树尚未创建；本轮停止扩展施工，先交文档。正式净变化0，主线下一仍135；新A1/S输入变化须核银行矩阵适用性，候选/native未签。
 
 > **1103总体复核（134之后，仅文档）**：总体进展、P01–P14余项、外包实际交付与需讨论方案，以[总体进展与遗留方案复核](Jiuwen-Java高码-总体进展与遗留方案复核-1103.md)为当前摘要。P02已到134，135完整旧/新同源fresh及必要S新依赖回归仍待执行，候选/native另门；外部半量已有代码及返工，尚未主线接收。正式94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE。下方按日期保留的107暂停、早期待选型、外包“未施工/全部完成”等只描述历史时点，不能覆盖本摘要；本轮未改生产、未执行135或合并外包。
@@ -913,3 +916,9 @@ Ruling：既有RunTree包装必须保留，采用明确透明delegate合同把SD
 131限定收官回写：131 T5-B自动装配源码/组件限定收官：A2AProperties默认关闭、命名受控Bindings、ordinary/hosted prepare/start/ready/回调/关闭与第二目标回滚接线完成；22装配目标及2实际SDK网络绑定目标通过。最终同源fresh 39类699项=695 PASS/4 SKIP、0F/E，Maven actual0，405.170124秒，860源/5202私仓文件稳定；R fe9eb151ff68c8637191481ba775d30d8867c504（14生产件、2测试件），S e1ce9db0/Core ac367478不变。T5四步仅源码/组件勾选；T4第1步及T6真实S Root SDK/银行body/资金/Core、完整网络矩阵/候选/native仍NOT_RUN。117两FAIL-OPEN/三actual1、正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：132按119 T6接入真实银行网络验证driver：核实际R/S/Core与私仓闭包，真实S输入边界/透明caller能力及银行body/资金/Core原件；新矩阵503/Leaf与Root冷启/丢回执/双owner/AOF恢复。先核公开链及必要S适配，不用测试许可补成功；本轮不自动建候选/激活/native/worktree/Agent/push。详[131报告](../tests/observability/Jiuwen-Java高码-P02持久push-T5B自动装配与回滚组件报告-1103.md)。
 
 132限定收官回写：132 T6-A S接入源码/组件限定收官：修复OTel caller对peer/catalog两项显式能力透传，保留本地trace及原SDK资源；真实R MVC/SDK加S工厂、透明store及SQLite原行完成普通/hosted组件正负控。目标3+4项通过；最终同源fresh 17类116项、0F/E/skip、Maven actual0，209.353444秒，S6422源/5202依赖稳定。S db428f31a8cced7d1b06efebe1e7a2dee68a8552（1生产件、2测试件）；R fe9eb151/Core ac367478未改。仅复制私仓中受控Runtime依赖install，原N仓不改；未install S/改银行载体/跑完整网络/新候选/native/push。T6四步仍未勾，T4银行body/资金/Core仍NOT_RUN；117两FAIL-OPEN/三actual1、正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP及AGT-020 WAITING_SOURCE不变。 唯一下一步：133继续119 T6银行网络driver：以R fe9eb151、S db428f31a8cced7d1b06efebe1e7a2dee68a8552、Core ac367478为核对起点，复用只读132依赖原件，在新的自有输出/复制私仓受控构建S包；只给BankJointRecoveryProcess加新模式受控装配和只读探针，验证真实银行body/资金/Core与503/Leaf冷启/Root冷启/丢回执/双owner/AOF完整矩阵。冻结候选/native另门，不新Agent/worktree，不覆盖132制品/依赖，不自动激活/push。详[132报告](../tests/observability/Jiuwen-Java高码-P02持久push-T6A真实S透明链与RootSDK组件报告-1103.md)。
+
+## 135 worker最小修复及完整同源限定收官
+
+135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。
+
+唯一下一步：独立候选单元先实例化批准用例与profile、必需/依赖/辅助进程、launcher选择参数和完整冻结集合，再按原必要门推进受限转账确认/取消及native；本轮停止，不自动建候选或启动资金窗口。历史失败、SKIP及缺源均不改签。

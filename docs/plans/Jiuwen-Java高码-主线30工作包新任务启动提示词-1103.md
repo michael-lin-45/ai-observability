@@ -1,5 +1,10 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **135接续停止点**：135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。 原“先执行135”是历史启动指令，不重做已闭本单元。唯一下一步：独立候选单元先实例化批准用例与profile、必需/依赖/辅助进程、launcher选择参数和完整冻结集合，再按原必要门推进受限转账确认/取消及native；本轮停止，不自动建候选或启动资金窗口。
+
+> 135当前来源以本报告及evidence/r37-p02-t6-full-135-1103/current/bank/dependency-source-lock.json为准：Rf2222959、S0ce0e55、Core ac367478；W生产仍接收0d3b5f9，工具/文档HEAD按实际核验。下文R63be299及integration-source-lock只描述开工/接收历史，不改旧锁、不用于签新依赖。
+
+
 你是新的主线聊天，沿既有仓库继续，不重建仓、不另建主线worktree、不重做已闭子门。当前集成主线：D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101，codex/jiuwen-mainline-1101。用户要求外包审查/接收、剩余约70/30重分工和双方提示词；本次已按审查结果完成限定接收，具体以最终审查报告及源锁为准。
 
 ## 最少必读
