@@ -43,15 +43,28 @@ class SessionBusinessResultSourceHttpTest {
             createViewer(app,"vertical-viewer",true); createViewer(app,"vertical-denied",false);
             runSource(app);
             expected=new ArrayList<>(); json.readTree(Files.readString(evidence.resolve("source-events.json"))).forEach(expected::add);
-            assertThat(expected).hasSize(8);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(8L);
+            assertThat(expected).hasSize(9);
+            assertThat(expected).extracting(event -> event.path("safe_projection").path("input_summary").asText())
+                .containsExactlyInAnyOrder("source-success-query", "source-success-stream", "source-failure-query",
+                    "source-failure-stream", "source-no-extension", "source-bad-mac", "source-transport-down",
+                    "source-transport-down-stream", "source-think-local-stream");
+            var thinking = expected.stream().filter(event -> event.path("safe_projection").path("input_summary")
+                .asText().equals("source-think-local-stream")).findFirst().orElseThrow();
+            assertThat(thinking.path("status").asText()).isEqualTo("COMPLETED");
+            var thinkingProjection = thinking.path("safe_projection");
+            assertThat(thinkingProjection.path("business_result_state").asText()).isEqualTo("WAITING_SOURCE");
+            assertThat(thinkingProjection.path("business_result_reason").asText()).isEqualTo("NO_EXTENSION");
+            assertThat(thinkingProjection.path("presentation").path("segments")).extracting(node -> node.path("kind").asText())
+                .containsExactly("THINK", "BODY");
+            assertThat(thinking.toString()).doesNotContain("internal reasoning");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(9L);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sessions WHERE system_key='UNKNOWN'",Long.class)).isZero();
             assertApi(app,expected);
         }
         try(var app=start(url)) {
             assertApi(app,expected);
             var jdbc=app.getBean(JdbcTemplate.class);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(8L);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(9L);
             var client=HttpClient.newHttpClient();
             for(var event:expected) {
                 var response=client.send(HttpRequest.newBuilder(uri(app,"/api/v1/sessions/events"))
@@ -59,10 +72,10 @@ class SessionBusinessResultSourceHttpTest {
                     .POST(HttpRequest.BodyPublishers.ofString(event.toString())).build(),HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).isEqualTo(200);
             }
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(8L);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_fact_events WHERE producer=?",Long.class,producer)).isEqualTo(9L);
         }
         Files.writeString(evidence.resolve("http-api-reconcile.json"),json.writeValueAsString(Map.of(
-            "nativeLlm",false,"sourceEvents",8,"factsAfterRestart",8,"authorizedApi",true,"deniedApi",true,"unknownIncrement",0)));
+            "nativeLlm",false,"sourceEvents",9,"factsAfterRestart",9,"authorizedApi",true,"deniedApi",true,"unknownIncrement",0)));
     }
     private ServletWebServerApplicationContext start(String url) {
         return (ServletWebServerApplicationContext)new SpringApplicationBuilder(ObservabilityBackendApplication.class)

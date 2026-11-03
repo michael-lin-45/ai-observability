@@ -1,4 +1,5 @@
 import copy
+import importlib.util
 from pathlib import Path
 import tempfile
 import subprocess
@@ -12,6 +13,30 @@ from unittest import mock
 
 import jiuwen_candidate_build as subject
 from jiuwen_shadow_first_create import Rejected
+
+
+class SnapshotLauncherSourceTest(unittest.TestCase):
+    def test_explicit_snapshot_lock_accepts_exact_sources_and_rejects_lock_or_source_drift(self):
+        spec = importlib.util.spec_from_file_location('owned_snapshot_launcher',
+            subject.W / 'scripts/observability/start-jiuwen-consumer-native.py')
+        launcher = importlib.util.module_from_spec(spec); spec.loader.exec_module(launcher)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); release = root / 'release'; release.mkdir()
+            revisions = {name: name + '-commit' for name in ('core', 'runtime', 'solution')}
+            records = {}
+            for name in revisions:
+                tree = root / name; tree.mkdir(); (tree / 'pom.xml').write_text(name)
+                records[name] = {'commit': revisions[name], 'scan': subject.source_manifest(tree)}
+            lock = {'root': str(root), 'sourceMode': 'snapshot', 'revisions': revisions, 'sourceSnapshots': records}
+            subject.write(release / 'source-lock.json', lock)
+            baseline = {'sourceMode': 'snapshot', 'sourceLockSha256': subject.sha(release / 'source-lock.json'),
+                        **{name + 'Commit': value for name, value in revisions.items()}}
+            launcher.verify_sources(root, release / 'manifest.json', baseline)
+            (root / 'runtime/pom.xml').write_text('tampered source')
+            with self.assertRaisesRegex(RuntimeError, 'SNAPSHOT_SOURCE_MISMATCH'): launcher.verify_sources(root, release / 'manifest.json', baseline)
+            (root / 'runtime/pom.xml').write_text('runtime')
+            (release / 'source-lock.json').write_text('{}')
+            with self.assertRaisesRegex(RuntimeError, 'SNAPSHOT_SOURCE_LOCK_HASH'): launcher.verify_sources(root, release / 'manifest.json', baseline)
 
 
 def stage():

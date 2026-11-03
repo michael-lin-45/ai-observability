@@ -7,6 +7,22 @@ import zipfile
 import jiuwen_candidate_build as gate
 
 
+def export_tracked_file(origin, revision, relative, destination):
+    gate.require(not destination.exists(), 'PLATFORM_FIXTURE_ALREADY_EXISTS')
+    gate.require(gate.git(origin, 'rev-parse', 'HEAD') == revision, 'PLATFORM_ORIGIN_HEAD_DRIFT')
+    gate.require(gate.git(origin, 'ls-files', '--', relative) == relative, 'PLATFORM_FIXTURE_NOT_TRACKED')
+    gate.require(not gate.git(origin, 'diff', '--name-only', 'HEAD', '--', relative), 'PLATFORM_SOURCE_DIRTY')
+    source = origin / relative
+    gate.require(source.is_file() and not source.is_symlink(), 'PLATFORM_SOURCE_NOT_REGULAR')
+    before = gate.sha(source); destination.parent.mkdir(parents=True, exist_ok=True)
+    with source.open('rb') as stream, destination.open('xb') as output: shutil.copyfileobj(stream, output)
+    gate.require(gate.sha(destination) == gate.sha(source) == before and not destination.samefile(source),
+                 'PLATFORM_FIXTURE_COPY')
+    return {'commit': revision, 'origin': str(origin), 'subtree': str(Path(relative).parent).replace('\\', '/'),
+            'snapshot': str(destination.parent), 'files': {destination.name: before},
+            'gitBlob': gate.git(origin, 'rev-parse', revision + ':' + relative)}
+
+
 def export_tracked_subtree(origin, revision, subtree, destination):
     gate.require(not destination.exists(), 'PLATFORM_SOURCE_ALREADY_EXISTS')
     gate.require(gate.git(origin, 'rev-parse', 'HEAD') == revision, 'PLATFORM_ORIGIN_HEAD_DRIFT')
@@ -53,8 +69,29 @@ def prepare(args, root, revisions):
             ('backend', w, revisions['worktree'], 'observability/backend', platform / 'w/observability/backend'),
             ('observability', w, revisions['worktree'], 'observability/frontend', platform / 'w/observability/frontend'),
             ('root-resources', w, revisions['worktree'], 'src/main/resources', platform / 'w/src/main/resources'),
+            ('collector', w, revisions['worktree'], 'observability/otel-collector', platform / 'w/observability/otel-collector'),
+            ('prometheus', w, revisions['worktree'], 'observability/prometheus', platform / 'w/observability/prometheus'),
             ('fixtures', w, revisions['worktree'], 'test/observability/fixtures', platform / 'w/test/observability/fixtures')):
         sources[name] = export_tracked_subtree(origin, revision, subtree, target)
+    workbook = 'docs/specs/AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx'
+    sources['dictionary'] = export_tracked_file(w, revisions['worktree'], workbook, platform / 'w' / workbook)
+    inventory = args.upstream_inventory.resolve()
+    inventory_origin = inventory.parents[1]; inventory_revision = gate.git(inventory_origin, 'rev-parse', 'HEAD')
+    relative = inventory.relative_to(inventory_origin).as_posix()
+    gate.require(gate.git(inventory_origin, 'ls-files', '--', relative) == relative
+                 and not gate.git(inventory_origin, 'diff', '--name-only', 'HEAD', '--', relative),
+                 'PLATFORM_UPSTREAM_INVENTORY_NOT_CLEAN_TRACKED')
+    inventory_input = {'path': str(inventory), 'sha256': gate.sha(inventory), 'origin': str(inventory_origin),
+                       'commit': inventory_revision, 'relative': relative,
+                       'gitBlob': gate.git(inventory_origin, 'rev-parse', inventory_revision + ':' + relative)}
+    schema = platform / 'pinned-inputs/spring-only-92afed9.sql'; schema.parent.mkdir()
+    schema_ref = '92afed9:observability/backend/src/main/resources/schema.sql'
+    raw = subprocess.check_output(['git', '-C', str(w), 'cat-file', 'blob', schema_ref])
+    with schema.open('xb') as output: output.write(raw)
+    gate.require(gate.sha(schema) == '71710d729c4d6e1798606e7afb2bf645796e41e53993d40fe8f8e161ea55e4aa',
+                 'PLATFORM_HISTORICAL_SCHEMA_SHA_MISMATCH')
+    schema_input = {'path': str(schema), 'sha256': gate.sha(schema), 'origin': str(w), 'object': schema_ref,
+                    'gitBlob': gate.git(w, 'rev-parse', schema_ref)}
     # A clean UI Git root is copied by tracked working bytes, independent of its developer outputs.
     sources['mobile'] = gate.export_source_snapshot(args.ui_source, platform / 'mobile')
     sources['mobile'].update(origin=str(args.ui_source), snapshot=str(platform / 'mobile'))
@@ -80,6 +117,7 @@ def prepare(args, root, revisions):
     gate.write(root / 'evidence/platform-cache-added.json', added)
     gate.pin(args.ui_source, ui_revision)
     return {'uiOrigin': str(args.ui_source), 'uiCommit': ui_revision, 'sources': sources,
+            'inventory': inventory_input, 'historicalSchema': schema_input,
             'dependencies': dependencies, 'cacheOrigin': str(args.platform_cache_source),
             'node': shutil.which('node'), 'npm': shutil.which('npm.cmd')}
 
@@ -87,6 +125,14 @@ def prepare(args, root, revisions):
 def verify_inputs(config):
     p = config['platform']
     gate.pin(Path(p['uiOrigin']), p['uiCommit'])
+    inventory = p['inventory']; origin = Path(inventory['origin'])
+    gate.require(gate.git(origin, 'rev-parse', 'HEAD') == inventory['commit']
+                 and not gate.git(origin, 'diff', '--name-only', 'HEAD', '--', inventory['relative'])
+                 and gate.sha(Path(inventory['path'])) == inventory['sha256'], 'PLATFORM_INVENTORY_DRIFT')
+    schema = p['historicalSchema']
+    gate.require(gate.sha(Path(schema['path'])) == schema['sha256']
+                 and gate.git(Path(schema['origin']), 'rev-parse', schema['object']) == schema['gitBlob'],
+                 'PLATFORM_HISTORICAL_SCHEMA_DRIFT')
     for name, record in p['sources'].items():
         source = Path(record['snapshot'])
         gate.require({relative: gate.sha(source / relative) for relative in record['files']} == record['files'],
@@ -114,21 +160,33 @@ def build(config):
                '-Djava.io.tmpdir=' + env['TEMP'], redis, '-Dbank.business-result.vertical.enabled=true',
                '-Dbank.business-result.adapter.project=' + str(root / 'a1'),
                '-Dbank.business-result.repository=' + str(root / 'repository'), 'clean', 'package']
+    command[4:4] = ['-Dlocal46.upstream.inventory=' + p['inventory']['path'],
+                    '-Dlocal46.upstream.inventorySha256=' + p['inventory']['sha256'],
+                    '-Dlocal46.pinned.schema=' + p['historicalSchema']['path']]
     backend_evidence = evidence / 'backend'; backend_evidence.mkdir()
     gate.write(backend_evidence / 'source-before.json', gate.source_manifest(backend))
     actual = gate.owned_command(command, backend, env, backend_evidence / 'maven.log')
-    gate.require(actual['actual_exit'] == 0, 'PLATFORM_BACKEND_BUILD_FAILED')
+    gate.write(backend_evidence / 'source-after.json', gate.source_manifest(backend))
     outputs = sorted((backend.parents[1] / 'tmp/test/maven-targets/observability-backend').glob('target-*'))
     gate.require(len(outputs) == 1, 'PLATFORM_BACKEND_FRESH_OUTPUT_AMBIGUOUS')
     target = outputs[0]
     suites = gate.read_reports({'backend': target / 'surefire-reports'}, backend_evidence / 'xml')
+    gate.write(backend_evidence / 'test-result.json', {'actual': actual, 'suites': suites,
+               'sourceStable': gate.source_manifest(backend) == __import__('json').loads(
+                   (backend_evidence / 'source-before.json').read_text(encoding='utf-8'))})
+    gate.require(actual['actual_exit'] == 0, 'PLATFORM_BACKEND_BUILD_FAILED')
+    gate.require(gate.source_manifest(backend) == __import__('json').loads(
+        (backend_evidence / 'source-before.json').read_text(encoding='utf-8')), 'PLATFORM_BACKEND_SOURCE_DRIFT')
     gate.require(bool(suites) and sum(s['tests'] for s in suites) > 0
                  and all(s['failures'] == 0 and s['errors'] == 0 for s in suites), 'PLATFORM_BACKEND_XML_FAILED')
     jars = [f for f in target.glob('*.jar') if not f.name.endswith('.original')]
     gate.require(len(jars) == 1, 'PLATFORM_BACKEND_JAR_AMBIGUOUS'); artifact = jars[0]
-    classes = {}
+    classes = {}; embedded = {}
     with zipfile.ZipFile(artifact) as jar:
         gate.require(jar.testzip() is None, 'PLATFORM_BACKEND_JAR_CRC')
+        for name in jar.namelist():
+            if name.startswith('BOOT-INF/lib/') and name.endswith('.jar'):
+                embedded[name] = __import__('hashlib').sha256(jar.read(name)).hexdigest()
         for f in (target / 'classes').rglob('*'):
             if f.is_file():
                 relative = f.relative_to(target / 'classes').as_posix()
@@ -137,7 +195,8 @@ def build(config):
     gate.require(any(name.endswith('.class') for name in classes), 'PLATFORM_BACKEND_CLASSES_EMPTY')
     result = {'artifact': str(artifact), 'sha256': gate.sha(artifact), 'source_commit': config['revisions']['worktree'],
               'tests': [sum(s[key] for s in suites) for key in ('tests', 'failures', 'errors', 'skipped')],
-              'actualExit': actual['actual_exit'], 'suites': suites, 'classesResources': classes}
+              'actualExit': actual['actual_exit'], 'suites': suites, 'classesResources': classes,
+              'embeddedDependencies': embedded}
     gate.write(backend_evidence / 'result.json', result)
     ui = {}
     for name in ('mobile', 'observability'):

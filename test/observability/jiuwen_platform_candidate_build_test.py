@@ -8,6 +8,23 @@ from jiuwen_shadow_first_create import Rejected
 
 
 class PlatformInputsTest(unittest.TestCase):
+    def test_single_fixture_copy_binds_tracked_bytes_and_rejects_dirty_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); origin = root / 'origin'; origin.mkdir()
+            (origin / 'fixture.bin').write_bytes(b'original\r\n')
+            subprocess.run(['git', 'init', '-q', str(origin)], check=True)
+            subprocess.run(['git', '-C', str(origin), 'add', '.'], check=True, capture_output=True)
+            subprocess.run(['git', '-C', str(origin), '-c', 'user.name=owned', '-c',
+                            'user.email=owned@example.invalid', 'commit', '-qm', 'owned'], check=True)
+            revision = subject.gate.git(origin, 'rev-parse', 'HEAD'); target = root / 'copy/fixture.bin'
+            record = subject.export_tracked_file(origin, revision, 'fixture.bin', target)
+            self.assertEqual((origin / 'fixture.bin').read_bytes(), target.read_bytes())
+            self.assertEqual(subject.gate.sha(target), record['files']['fixture.bin'])
+            self.assertFalse(target.samefile(origin / 'fixture.bin'))
+            with self.assertRaises(Rejected): subject.export_tracked_file(origin, revision, 'fixture.bin', target)
+            (origin / 'fixture.bin').write_bytes(b'drift')
+            with self.assertRaises(Rejected): subject.export_tracked_file(origin, revision, 'fixture.bin', root / 'dirty')
+
     def test_scoped_snapshot_preserves_bytes_and_ignores_unrelated_user_rules(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); origin = root / 'origin'; source = origin / 'observability/backend'

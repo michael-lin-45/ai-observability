@@ -18,6 +18,53 @@ def occupied(port):
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
+def verify_sources(closure_root, manifest_path, baseline):
+    if baseline.get("sourceMode") == "snapshot":
+        lock_path = manifest_path.resolve().parent / "source-lock.json"
+        with lock_path.open("rb") as stream: lock_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        if lock_path.is_symlink() or lock_hash != baseline.get("sourceLockSha256"):
+            raise RuntimeError("SNAPSHOT_SOURCE_LOCK_HASH")
+        lock = read_json(lock_path)
+        if lock.get("sourceMode") != "snapshot" or pathlib.Path(lock["root"]).resolve() != closure_root.resolve():
+            raise RuntimeError("SNAPSHOT_SOURCE_LOCK_ROOT")
+        excluded = {"target", ".git", "logs", "node_modules", "dist", "coverage", ".cache", ".vite", "test-results", "playwright-report"}
+        for tree in ("core", "runtime", "solution"):
+            record = lock["sourceSnapshots"][tree]
+            if record["commit"] != lock["revisions"][tree] or record["commit"] != baseline.get(tree + "Commit"):
+                raise RuntimeError("SNAPSHOT_SOURCE_COMMIT_MISMATCH_" + tree)
+            path = closure_root / tree
+            if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+                raise RuntimeError("SNAPSHOT_SOURCE_LINKED_" + tree)
+            path = path.resolve()
+            if os.name == "nt": path = pathlib.Path("\\\\?\\" + str(path))
+            actual = {}
+            def reject_link(item):
+                if item.is_symlink() or (hasattr(item, "is_junction") and item.is_junction()):
+                    raise RuntimeError("SNAPSHOT_SOURCE_LINKED_" + tree)
+            reject_link(path)
+            def unreadable(error): raise RuntimeError("SNAPSHOT_SOURCE_UNREADABLE_" + tree) from error
+            for base, dirs, files in os.walk(path, onerror=unreadable):
+                relative = pathlib.Path(base).relative_to(path)
+                if "src" not in relative.parts: dirs[:] = [name for name in dirs if name not in excluded]
+                for name in dirs: reject_link(pathlib.Path(base) / name)
+                for name in files:
+                    if name == ".git" or ("src" not in relative.parts and name == ".flattened-pom.xml"): continue
+                    item = pathlib.Path(base) / name; reject_link(item)
+                    with item.open("rb") as stream:
+                        actual[item.relative_to(path).as_posix()] = hashlib.file_digest(stream, "sha256").hexdigest()
+            if not actual or actual != record["scan"]:
+                raise RuntimeError("SNAPSHOT_SOURCE_MISMATCH_" + tree)
+        return
+    if baseline.get("sourceMode") not in (None, "worktree"):
+        raise RuntimeError("SOURCE_MODE_INVALID")
+    for tree in ("core", "runtime", "solution"):
+        path = closure_root / tree
+        if subprocess.check_output(["git", "-C", str(path), "status", "--porcelain"]).strip():
+            raise RuntimeError("SOURCE_TREE_DIRTY_" + tree)
+        commit = subprocess.check_output(["git", "-C", str(path), "rev-parse", "HEAD"], text=True).strip()
+        if commit != baseline.get(tree + "Commit"):
+            raise RuntimeError("SOURCE_COMMIT_MISMATCH_" + tree)
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--manifest",type=pathlib.Path,required=True)
@@ -36,13 +83,7 @@ def main():
     baseline=manifest["baseline"]
     if baseline.get("sourceVersion")!="0.1.16" or baseline.get("coreSha256")!=CORE_SHA:
         raise RuntimeError("CORE_ROLE_LOCK_INVALID")
-    for tree in ("core","runtime","solution"):
-        path=args.closure_root/tree
-        if subprocess.check_output(["git","-C",str(path),"status","--porcelain"]).strip():
-            raise RuntimeError("SOURCE_TREE_DIRTY_"+tree)
-        commit=subprocess.check_output(["git","-C",str(path),"rev-parse","HEAD"],text=True).strip()
-        if commit!=baseline.get(tree+"Commit"):
-            raise RuntimeError("SOURCE_COMMIT_MISMATCH_"+tree)
+    verify_sources(args.closure_root, args.manifest, baseline)
     jars={}
     for r in ROLES:
         item=manifest["modules"]["bank-"+r+"-agent-runtime"]

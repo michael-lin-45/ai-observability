@@ -54,3 +54,15 @@ S完整模块首跑912项1FAIL/0ERROR/4SKIP，actual1；整体候选流程actual
 补受控延迟：真实SDK WORKING CAS成功、独立raw store读回WORKING后，仅延迟其返回2200毫秒；2000预算生产拒绝、body0、原Outbox TURN_FAILED；5000预算生产完成、body1、原Outbox TURN_COMPLETED。目标2及加强后完整两类15项均actual0、零F/E/SKIP，原件p136-1104/root-bootstrap-delay-controls及root-bootstrap-fixture-final-target。S仅测试提交13030d858（完整SHA按新源锁），装配/Outbox正控显式5000，2秒负控保留；R生产默认2000与durability门不改。
 
 下一尝试必须完整重跑S及所有未执行阶段，绝不复用失败S Full加定向绿。Runtime为已独立成功且不依赖S的完整子门：先严格核相同R/Core源、实际classpath依赖、工具、原命令/真实exit/XML/源首尾、已退出进程及class/JAR字节，合格才可真实复制复用；复用记录明确原时间窗与新复制时间，不声称新执行或原整体候选已通过。任何不满足即不得复用。新根D:/GitHub/closures/j136b-1104、新源快照及S fresh输出，不修改第一次preflight/manifest/Full原件。后续原生和资金门保持独立，尚未启用。
+
+
+## 第二次候选平台Full失败与下一次范围
+
+j136b-1104五个Java子门：Runtime复用原完整2411项（0F/E、11SKIP）；S完整914项（0F/E、4SKIP）；bank-common35、A1 382、six-suts64均0F/E/SKIP、真实exit0。平台后端完整1771项，3FAIL/5ERROR/20SKIP，真实exit1；整个命令2026-11-03T19:58:14.690333Z至20:27:22.129673Z，1747.438秒；observer-3所属299进程均已离场。旧summary保留complete:false，未冻结。
+
+缺输入包括当前Collector与Prometheus配置、权威指标工作簿、实际上游固定遥测清单和固定92afed9 schema对象。修复快照输入，历史schema仍用原硬编码SHA校验；仅测试允许显式已导出的原Git blob，不增加新Git目录，不读写现役DB。上游清单只读实际文件，绑定SHA/commit/blob，沿原显式清单属性；不能据此签AGT-020。另一个FAIL为后端仍固定8条、当前A1已实际输出9个唯一场景，新增source-think-local-stream。测试同步完整场景身份、THINK/BODY顺序、WAITING_SOURCE/NO_EXTENSION及正文脱敏断言，仍验证真实HTTP入库/重启/授权/幂等，未修改生产实现。
+
+裁决：不事后补造已失败流水线的producer output-attestation。j136b在平台失败前未到达该采集点；第三次使用新根j136c-1104及当前源码完整运行最终流水线。R复用仍按原严格独立整门资格；S/A1/银行的整体fresh虽已绿，此次重跑理由是完成现行producer的同源输出基准与最终整流水线门，不拼失败Full加定向绿。先跑上述失败点直接回归，再重跑完整后端Full。native与资金仍NOT_RUN。
+
+
+直接回归：j136-target-1104真实create-only工作字节副本，backend全部main/test源码重编；6个失败相关类共50项、0F/E/SKIP、actual0。真实输入首尾一致，原件evidence/actual-exit.json、result.json和xml。另核旧consumer launcher要求Git工作树，本轮snapshot无.git必然拒绝；增加显式snapshot来源锁（preflight真实复制入release/source-lock.json、SHA写baseline），逐份校验R/S/Core完整源码字节及commit绑定，旧worktree模式保持原Git校验。来源锁或源码被改须拒绝，不创建新Git目录，不声称这是运行加载证明。新门对应原§5.2/5.4和原launcher来源校验，非新增验收范围。工具对应目标先红缺verify_sources，再绿。

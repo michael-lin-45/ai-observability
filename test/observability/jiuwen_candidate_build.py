@@ -703,6 +703,19 @@ def copy_output_attestation(root, config=None):
     target.chmod(stat.S_IREAD)
 
 
+def source_lock_baseline(root, config):
+    if config.get('sourceMode') != 'snapshot': return {}
+    return {'sourceMode': 'snapshot', 'sourceLockSha256': sha(root / 'preflight.json')}
+
+
+def copy_source_lock(root, config):
+    if config.get('sourceMode') != 'snapshot': return
+    source = root / 'preflight.json'; target = release_path(root, config) / 'source-lock.json'
+    with source.open('rb') as stream, target.open('xb') as dest: shutil.copyfileobj(stream, dest)
+    require(sha(source) == sha(target) and not source.samefile(target), 'SOURCE_LOCK_COPY_DRIFT')
+    target.chmod(stat.S_IREAD)
+
+
 def verify_output_attestation(root,summary,config):
     digest=output_attestation_digest(summary);path=root/'evidence/output-attestation.json'
     require(path.is_file() and not path.is_symlink() and sha(path)==digest,'PRODUCER_OUTPUT_ATTESTATION_MISSING_OR_CHANGED')
@@ -820,6 +833,7 @@ def certify(args):
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
         demo=root/'solution/common/example/bank-intent-acceptance-demo'
         baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],
+                  **source_lock_baseline(root, config),
                   'businessResultRoles':validated_observation_roles(demo),'verificationWorktreeCommit':verification_commit,
                   'outputAttestationSha256':output_digest,
                   **{key+'Commit':value for key,value in config['revisions'].items()}}
@@ -827,6 +841,7 @@ def certify(args):
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
         manifest=freezer.freeze(demo,release_path(root,config),libraries,baseline)
         copy_output_attestation(root,config)
+        copy_source_lock(root, config)
         result['readback']=verify_release(root,manifest,freezer)
         frozen={}
         for key,value in old['frozen_artifacts'].items():
@@ -927,9 +942,10 @@ def build(args):
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
-        baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],'businessResultRoles':validated_observation_roles(demo),'outputAttestationSha256':summary['outputAttestationSha256'],**{key+'Commit':value for key,value in config['revisions'].items()}}
+        baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],**source_lock_baseline(root,config),'businessResultRoles':validated_observation_roles(demo),'outputAttestationSha256':summary['outputAttestationSha256'],**{key+'Commit':value for key,value in config['revisions'].items()}}
         manifest=freezer.freeze(demo,release_path(root,config),libraries,baseline)
         copy_output_attestation(root,config)
+        copy_source_lock(root, config)
         summary['readback']=verify_release(root,manifest,freezer)
         # Copy each support artifact to immutable new storage; never inherit an active profile.
         load_pinned_template(config)
@@ -981,6 +997,7 @@ if __name__=='__main__':
     parser.add_argument('--release-root', type=Path)
     parser.add_argument('--ui-source', type=Path)
     parser.add_argument('--platform-cache-source', type=Path)
+    parser.add_argument('--upstream-inventory', type=Path, default=Path('D:/GitHub/jiuwenswarm/scripts/e2e_telemetry_trace.py'))
     parser.add_argument('--unsupported-redis', type=Path)
     parser.add_argument('--reuse-runtime', type=Path)
     parser.add_argument('--preserve-document-dir', action='append', default=[])
