@@ -43,3 +43,14 @@ S已限定提交 `2fbbe3f5dbb532301a9c94c6bf1dfef67e22feb9`，3件（1生产类�
 候选工具改造对应原准出：snapshot模式真实复制R/S/Core、不新增worktree；保留用户规则的首尾SHA而不暂存；旧模式兼容但本轮不调用。当前平台在原五阶段之后、冻结之前fresh构建，完整复制两个UI的构建资产、预览运行依赖及Node执行文件，原生控制器仅在明确frozen-build模式选择构建资产入口，旧候选选择保持原样。现有UI代理语义和功能源码不改；部署入口不加载源码配置或.env，不重建、不写冻结资产，运行缓存/数据留自有目录。首批工具相关66项及UI传输1项已通过，后续以稳定源最终回执为准。
 
 扩大理由：新S部署装配及当前候选实际输入不同于M38；必须走既定新候选fresh质量门并验证真实打包、依赖/资源装载。135的同源R组件和银行矩阵保留其范围，不签新启用profile/native。候选构建与冻结仍未完成，正式净变化0。
+
+
+## 第一次候选构建失败与处置
+
+W工具源3e8efe01344cbfa3ff4a953a615461af6ad084f3，S生产装配2fbbe3f5。create-only准备actual0、325.469秒，根D:/GitHub/closures/j136-1104。Runtime独立完整阶段actual0、1425.172秒，2411项零F/E/11SKIP（spec121、common88含2SKIP、agentcore215含5SKIP、app1987含4SKIP）；跳过为6项JDK17虚线程、4项Docker Redis IT、1项缺外部MCP server-path，条件原样保留。
+
+S完整模块首跑912项1FAIL/0ERROR/4SKIP，actual1；整体候选流程actual1、1715.609秒，A1/银行/平台/冻结未执行。失败为DurablePushRootSdkAssemblyTest普通Root正控，SDK返回FAILED，栈定位TerminalDeliveryEventQueue.bind第85行等待超时。原件在该根evidence/ext及temp/junit-11645667194881993950，未覆盖。原AOF的WORKING事件时间19:15:30.7469499Z，按TTL7200秒和PXAT还原持久落点19:15:32.787Z；独立SQLite原行为PENDING/TURN_FAILED。原Full在状态断言处中止，未单独记录handler.calls，不把后续负控计数冒充该次观察。
+
+补受控延迟：真实SDK WORKING CAS成功、独立raw store读回WORKING后，仅延迟其返回2200毫秒；2000预算生产拒绝、body0、原Outbox TURN_FAILED；5000预算生产完成、body1、原Outbox TURN_COMPLETED。目标2及加强后完整两类15项均actual0、零F/E/SKIP，原件p136-1104/root-bootstrap-delay-controls及root-bootstrap-fixture-final-target。S仅测试提交13030d858（完整SHA按新源锁），装配/Outbox正控显式5000，2秒负控保留；R生产默认2000与durability门不改。
+
+下一尝试必须完整重跑S及所有未执行阶段，绝不复用失败S Full加定向绿。Runtime为已独立成功且不依赖S的完整子门：先严格核相同R/Core源、实际classpath依赖、工具、原命令/真实exit/XML/源首尾、已退出进程及class/JAR字节，合格才可真实复制复用；复用记录明确原时间窗与新复制时间，不声称新执行或原整体候选已通过。任何不满足即不得复用。新根D:/GitHub/closures/j136b-1104、新源快照及S fresh输出，不修改第一次preflight/manifest/Full原件。后续原生和资金门保持独立，尚未启用。

@@ -139,20 +139,31 @@ def export_source_snapshot(origin, destination):
     return {'commit': revision, 'files': before, 'scan': source_manifest(destination)}
 
 
-def worktree_rule_inputs():
+def worktree_rule_inputs(document_prefixes=()):
     allowed = {'AGENTS.md', '.cursor/rules/pwsh-coreutils.mdc'}
+    prefixes=[]
+    for value in document_prefixes:
+        relative=Path(value)
+        require(not relative.is_absolute() and '..' not in relative.parts and relative.parts
+                and relative.parts[0]=='docs' and str(relative) not in ('docs','.'),'NON_INPUT_DOCUMENT_PREFIX_INVALID')
+        prefixes.append(relative.as_posix().rstrip('/')+'/')
     changed = set(filter(None, subprocess.check_output(['git', '-C', str(W), 'diff', '--name-only', 'HEAD', '-z'])
                          .decode('utf-8').split('\0')))
     changed.update(filter(None, subprocess.check_output(['git', '-C', str(W), 'ls-files', '--others', '--exclude-standard', '-z'])
                           .decode('utf-8').split('\0')))
+    documents={name for name in changed if name.endswith('.md') and any(name.startswith(prefix) for prefix in prefixes)}
+    changed-=documents
     require(changed.issubset(allowed), 'WORKTREE_NON_RULE_INPUT_DIRTY')
     return {name: sha(W / name) for name in sorted(changed)}
 
 
 def pin_build_worktree(config=None):
     if config is not None and config.get('sourceMode') == 'snapshot':
-        require(worktree_rule_inputs() == config['preservedUserRules'], 'PRESERVED_USER_RULE_DRIFT')
-        require(git(W, 'rev-parse', 'HEAD') == config['revisions']['worktree'], 'SOURCE_REVISION_DRIFT')
+        require(worktree_rule_inputs(config.get('preservedDocumentPrefixes',())) == config['preservedUserRules'], 'PRESERVED_USER_RULE_DRIFT')
+        current=git(W,'rev-parse','HEAD')
+        if current!=config['revisions']['worktree']:
+            changes=git(W,'diff','--name-only',config['revisions']['worktree'],current).splitlines()
+            require(changes and all(path.startswith('docs/') and path.endswith('.md') for path in changes), 'SOURCE_REVISION_DRIFT')
     else:
         pin(W, None if config is None else config['revisions']['worktree'])
 
@@ -252,21 +263,22 @@ def validate_stage(result):
         require(len(rows)==1 and rows[0]['tests']>0 and rows[0]['skipped']==0,'REQUIRED_GATE_NOT_EXECUTED')
 
 
+def inspect_report(label, path):
+    document=ET.parse(filesystem_path(path)).getroot();cases=document.findall('testcase')
+    counts={'tests':len(cases),'failures':sum(c.find('failure') is not None for c in cases),
+            'errors':sum(c.find('error') is not None for c in cases),'skipped':sum(c.find('skipped') is not None for c in cases)}
+    require(document.tag=='testsuite' and all(document.get(key)==str(value) for key,value in counts.items()),'XML_CASE_COUNTER_MISMATCH')
+    return {'module':label,'suite':document.get('name'),**counts,
+            'skipCases':[c.get('name') for c in cases if c.find('skipped') is not None], 'xmlSha256':sha(path)}
+
+
 def read_reports(roots,archive):
     suites=[];archive=filesystem_path(archive);archive.mkdir()
     for label,root in roots.items():
         root=filesystem_path(root)
         dest=archive/label;dest.mkdir()
         for path in sorted(root.glob('TEST-*.xml')):
-            document=ET.parse(path).getroot()
-            cases=document.findall('testcase')
-            counts={'tests':len(cases),'failures':sum(c.find('failure') is not None for c in cases),
-                    'errors':sum(c.find('error') is not None for c in cases),'skipped':sum(c.find('skipped') is not None for c in cases)}
-            require(document.tag=='testsuite' and all(document.get(key)==str(value) for key,value in counts.items()),'XML_CASE_COUNTER_MISMATCH')
-            row={'module':label,'suite':document.get('name'),
-                 **{key:int(document.get(key)) for key in ('tests','failures','errors','skipped')},'skipCases':[]}
-            for case in document.findall('testcase'):
-                if case.find('skipped') is not None:row['skipCases'].append(case.get('name'))
+            row=inspect_report(label,path)
             copied=dest/path.name;shutil.copy2(path,copied);require(sha(path)==sha(copied),'XML_COPY_DRIFT')
             row['xmlSha256']=sha(copied);suites.append(row)
     return suites
@@ -359,6 +371,8 @@ def run_stage(name,root,goals,config,required_modules,required_suites):
     env=build_environment(os.environ,Path(config['java']),Path(config['root'])/'temp')
     command=[config['maven'],'-o','-B','-ntp','-Dmaven.repo.local='+str(Path(config['root'])/'repository'),
              '-Djava.io.tmpdir='+env['TEMP'],*goals]
+    if name=='ext' and config.get('sourceMode')=='snapshot':
+        command.insert(4,'-Djiuwen.protocol.evidence='+str(directory/'class-origins.json'))
     actual=owned_command(command,root,env,directory/'maven.log')
     pin_executables(config)
     after=source_manifest(root);write(directory/'source-after.json',after)
@@ -399,7 +413,8 @@ def prepare(args):
     root=args.root.resolve();require(not root.exists(),'CLOSURE_ALREADY_EXISTS')
     mode = getattr(args, 'source_mode', 'worktree')
     require(mode in ('worktree', 'snapshot'), 'SOURCE_MODE_INVALID')
-    preserved = worktree_rule_inputs() if mode == 'snapshot' else None
+    document_prefixes=getattr(args,'preserve_document_dir',None) or []
+    preserved = worktree_rule_inputs(document_prefixes) if mode == 'snapshot' else None
     revisions={name:pin(path) for name,path in [('runtime',args.runtime_source),('solution',args.solution_source),('core',args.core_source)]}
     revisions['worktree'] = git(W, 'rev-parse', 'HEAD') if mode == 'snapshot' else pin(W)
     tool_inputs=tools_manifest()
@@ -430,6 +445,7 @@ def prepare(args):
     require(tools_manifest()==tool_inputs,'PREPARATION_TOOL_DRIFT')
     config={'root':str(root),'revisions':revisions,'toolInputs':tool_inputs,'coreSource':str(args.core_source.resolve()),
             'sourceMode': mode, 'sourceSnapshots': snapshots, 'preservedUserRules': preserved,
+            'preservedDocumentPrefixes':document_prefixes,
             'coreOrigin': str(args.core_source.resolve()),
             'runtimeOrigin':str(args.runtime_source.resolve()),'solutionOrigin':str(args.solution_source.resolve()),
             'sharedCache':str(args.cache_source.resolve()),'templateLock':str(args.template_lock.resolve()),'templateLockSha256':template_sha,
@@ -453,6 +469,9 @@ def prepare(args):
     if mode == 'snapshot':
         for path in (args.unsupported_redis, Path(config['platform']['node']), Path(config['platform']['npm'])):
             config['executableInputs'][str(path.resolve())] = sha(path)
+    if getattr(args,'reuse_runtime',None) is not None:
+        require(mode=='snapshot','RUNTIME_REUSE_REQUIRES_SNAPSHOT')
+        config['runtimeReuse']=runtime_reuse_inputs(root,config,args.reuse_runtime)
     pin_build_worktree(config); pin_build_sources(root, config)
     write(root/'preflight.json',config)
     print('ISOLATED_SOURCE_CACHE_READY',flush=True)
@@ -465,6 +484,96 @@ def release_path(root, config):
 def pin_executables(config):
     require(all(sha(Path(path)) == expected for path, expected in config.get('executableInputs', {}).items()),
             'BUILD_EXECUTABLE_DRIFT')
+
+
+def runtime_reuse_inputs(root, config, origin):
+    """Validate an independently successful whole Runtime phase; never reuse the failed Solution Full."""
+    root=root.resolve();origin=origin.resolve();require(root!=origin,'RUNTIME_REUSE_SAME_ROOT')
+    old=json.loads((origin/'preflight.json').read_text(encoding='utf-8'))
+    require(Path(old['root']).resolve()==origin,'RUNTIME_REUSE_ORIGIN_ROOT')
+    require(all(old['revisions'][name]==config['revisions'][name] for name in ('runtime','core'))
+            and old['coreSha256']==config['coreSha256'],'RUNTIME_REUSE_SOURCE_OR_CORE_CHANGED')
+    for key in ('java','maven','redis'):
+        require(Path(old[key]).resolve()==Path(config[key]).resolve(),'RUNTIME_REUSE_TOOL_CHANGED')
+        path=str(Path(config[key]).resolve())
+        require(old['executableInputs'][path]==config['executableInputs'][path]==sha(Path(path)), 'RUNTIME_REUSE_TOOL_CHANGED')
+    require(old['unsupportedRedis']==config['unsupportedRedis'],'RUNTIME_REUSE_NEGATIVE_CONTROL_CHANGED')
+    phase=origin/'evidence/runtime';result=json.loads((phase/'result.json').read_text(encoding='utf-8'))
+    summary=json.loads((origin/'evidence/build-summary.json').read_text(encoding='utf-8'))
+    require(summary['stages'].get('runtime')==result,'RUNTIME_REUSE_ORIGINAL_STAGE_MISMATCH');validate_stage(result)
+    require(set(result['requiredModules'])=={'spec','common','agentcore','app'},'RUNTIME_REUSE_MODULE_SET')
+    actual=json.loads((phase/'actual-exit.json').read_text(encoding='utf-8'))
+    require(actual.get('actual_exit')==0 and actual.get('primaryError') is None and actual.get('cleanupErrors')==[]
+            and actual.get('ownedStillRunning')==[],'RUNTIME_REUSE_ORIGINAL_EXIT_FAILED')
+    for identity in actual['ownedIdentities']:
+        try:
+            process=psutil.Process(identity['pid'])
+            require(abs(process.create_time()-identity['created'])>.001 or not process.is_running(),'RUNTIME_REUSE_ORIGINAL_PROCESS_ALIVE')
+        except psutil.NoSuchProcess:pass
+    command=actual['command']
+    require(command[0]==config['maven'] and command[-2:]==['clean','install'] and '-am' in command
+            and not any(arg.startswith(('-Dtest','-DskipTests','-Dmaven.test.skip','-Dsurefire')) for arg in command),
+            'RUNTIME_REUSE_NOT_WHOLE_FRESH_PHASE')
+    require('-pl' in command and command[command.index('-pl')+1]
+            =='service/agent-service-app,service/agent-service-adapters/agent-service-adapters-agentcore','RUNTIME_REUSE_REACTOR_CHANGED')
+    before=json.loads((phase/'source-before.json').read_text(encoding='utf-8'))
+    require(before==json.loads((phase/'source-after.json').read_text(encoding='utf-8'))
+            ==source_manifest(origin/'runtime')==source_manifest(root/'runtime'),'RUNTIME_REUSE_SOURCE_BYTES_CHANGED')
+    require(sha(phase/'maven.log')==result['logSha256'],'RUNTIME_REUSE_LOG_CHANGED')
+    rows=[];dependencies={}
+    for module in result['requiredModules']:
+        for path in filesystem_path(phase/'xml'/module).glob('TEST-*.xml'):
+            rows.append(inspect_report(module,path))
+            document=ET.parse(path).getroot()
+            for prop in document.findall('properties/property'):
+                if prop.get('name')!='surefire.test.class.path':continue
+                for name in prop.get('value','').split(os.pathsep):
+                    p=Path(name)
+                    if p.suffix.lower()!='.jar':continue
+                    if p.is_relative_to(origin):
+                        relative=p.relative_to(origin).as_posix()
+                        if relative in dependencies:continue
+                        require(p.is_file(),'RUNTIME_REUSE_DEPENDENCY_MISSING')
+                        if not relative.startswith('runtime/'):
+                            require((root/relative).is_file() and sha(p)==sha(root/relative),'RUNTIME_REUSE_DEPENDENCY_CHANGED')
+                        elif (root/relative).exists():
+                            require(sha(p)==sha(root/relative),'RUNTIME_REUSE_DEPENDENCY_CHANGED')
+                        dependencies[relative]=sha(p)
+                    else:
+                        require(False,'RUNTIME_REUSE_EXTERNAL_DEPENDENCY')
+    by=lambda x:(x['module'],x['suite'])
+    require(sorted(rows,key=by)==sorted(result['suites'],key=by),'RUNTIME_REUSE_XML_CHANGED')
+    outputs={}
+    for module in OUTPUT_MODULES[:4]:
+        target=origin/module/'target'
+        classes=complete_tree_manifest(target/'classes');require(any(x.endswith('.class') for x in classes),'RUNTIME_REUSE_CLASSES_EMPTY')
+        outputs.update({module+'/target/classes/'+name:value for name,value in classes.items()})
+        jars=sorted(filesystem_path(target).glob('*.jar'));require(bool(jars),'RUNTIME_REUSE_JAR_MISSING')
+        for jar in jars:
+            require(not jar.is_symlink(),'RUNTIME_REUSE_LINKED_JAR');outputs[module+'/target/'+jar.name]=sha(jar)
+    require(all(not p.startswith('runtime/') or outputs.get(p)==value for p,value in dependencies.items()),
+            'RUNTIME_REUSE_REACTOR_ARTIFACT_MISSING')
+    return {'originRoot':str(origin),'originalPipelineComplete':summary['complete'],
+            'originalPreflightSha256':sha(origin/'preflight.json'),'originalResultSha256':sha(phase/'result.json'),
+            'originalExitSha256':sha(phase/'actual-exit.json'),'originalLogSha256':sha(phase/'maven.log'),
+            'originalSourceSha256':sha(phase/'source-before.json'),'outputs':outputs,'dependencyJars':dependencies}
+
+
+def materialize_runtime_reuse(root,config):
+    expected=config['runtimeReuse'];origin=Path(expected['originRoot'])
+    require(runtime_reuse_inputs(root,config,origin)==expected,'RUNTIME_REUSE_INPUT_DRIFT')
+    for relative,digest in expected['outputs'].items():
+        source=filesystem_path(origin/relative);target=filesystem_path(root/relative)
+        require(not target.exists(),'RUNTIME_REUSE_OUTPUT_ALREADY_EXISTS');target.parent.mkdir(parents=True,exist_ok=True)
+        with source.open('rb') as stream,target.open('xb') as output:shutil.copyfileobj(stream,output)
+        require(sha(target)==digest and not target.samefile(source),'RUNTIME_REUSE_OUTPUT_COPY');target.chmod(stat.S_IREAD)
+    source=origin/'evidence/runtime';target=root/'evidence/runtime';require(not target.exists(),'RUNTIME_REUSE_RECEIPTS_EXIST')
+    shutil.copytree(filesystem_path(source),filesystem_path(target))
+    require(complete_tree_manifest(source)==complete_tree_manifest(target),'RUNTIME_REUSE_RECEIPT_COPY')
+    require(runtime_reuse_inputs(root,config,origin)==expected,'RUNTIME_REUSE_POST_COPY_DRIFT')
+    write(root/'evidence/runtime-reuse.json',{'capturedAtUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          'state':'same successful whole Runtime phase and identical artifacts reused; not a new Runtime execution',**expected})
+    return json.loads((target/'result.json').read_text(encoding='utf-8'))
 
 
 def current_support_inputs(old, platform, config, demo):
@@ -792,6 +901,11 @@ def build(args):
             require(sha(Path(negative['path'])) == negative['sha256'], 'NEGATIVE_CONTROL_BINARY_DRIFT')
             for _, _, goals, _, _ in stages: goals.insert(0, '-Djiuwen.config.unsupported.redis.executable=' + negative['path'])
         for name,path,goals,reports,required in stages:
+            if name=='runtime' and config.get('runtimeReuse'):
+                print('REUSE independently successful whole Runtime phase',flush=True)
+                summary['stages'][name]=materialize_runtime_reuse(root,config)
+                summary['runtimeReuseSha256']=sha(root/'evidence/runtime-reuse.json');save()
+                continue
             print('START '+name,flush=True)
             summary['stages'][name]=run_stage(name,path,goals,config,reports,required);save();print('END '+name,flush=True)
             require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_DRIFT')
@@ -868,6 +982,8 @@ if __name__=='__main__':
     parser.add_argument('--ui-source', type=Path)
     parser.add_argument('--platform-cache-source', type=Path)
     parser.add_argument('--unsupported-redis', type=Path)
+    parser.add_argument('--reuse-runtime', type=Path)
+    parser.add_argument('--preserve-document-dir', action='append', default=[])
     args=parser.parse_args()
     if args.phase=='prepare':
         require(all(getattr(args,k.replace('-','_')) for k in ('runtime-source','solution-source','core-source','cache-source','template-lock','java','maven','redis')),'PREPARE_INPUTS_MISSING');prepare(args)

@@ -38,6 +38,96 @@ def certification_fixture():
 
 
 class CandidateGateTest(unittest.TestCase):
+    def test_unrelated_markdown_is_preserved_but_code_and_rule_drift_still_stop(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);subprocess.run(['git','init','-q',str(root)],check=True)
+            (root/'AGENTS.md').write_text('initial rules')
+            subprocess.run(['git','-C',str(root),'add','AGENTS.md'],check=True)
+            subprocess.run(['git','-C',str(root),'-c','user.name=owned','-c','user.email=owned@example.invalid','commit','-qm','initial'],check=True)
+            initial=subject.git(root,'rev-parse','HEAD');(root/'AGENTS.md').write_text('preserved user rules')
+            docs=root/'docs/plans/unrelated';docs.mkdir(parents=True);(docs/'review.md').write_text('other writer document')
+            with mock.patch.object(subject,'W',root):
+                with self.assertRaises(Rejected):subject.worktree_rule_inputs()
+                rules=subject.worktree_rule_inputs(['docs/plans/unrelated'])
+                self.assertEqual({'AGENTS.md':subject.sha(root/'AGENTS.md')},rules)
+                (docs/'script.py').write_text('unrelated executable code')
+                with self.assertRaises(Rejected):subject.worktree_rule_inputs(['docs/plans/unrelated'])
+                (docs/'script.py').unlink()
+                config={'sourceMode':'snapshot','preservedUserRules':rules,'preservedDocumentPrefixes':['docs/plans/unrelated'],
+                        'revisions':{'worktree':initial}}
+                subprocess.run(['git','-C',str(root),'add','docs/plans/unrelated/review.md'],check=True)
+                subprocess.run(['git','-C',str(root),'-c','user.name=owned','-c','user.email=owned@example.invalid','commit','-qm','docs only'],check=True)
+                subject.pin_build_worktree(config)
+                (root/'code.py').write_text('changed code')
+                subprocess.run(['git','-C',str(root),'add','code.py'],check=True)
+                subprocess.run(['git','-C',str(root),'-c','user.name=owned','-c','user.email=owned@example.invalid','commit','-qm','code input changed'],check=True)
+                with self.assertRaises(Rejected):subject.pin_build_worktree(config)
+            self.assertEqual('other writer document',(docs/'review.md').read_text())
+    def test_runtime_reuse_requires_successful_full_phase_and_exact_source_outputs(self):
+        self.assertTrue(hasattr(subject, 'runtime_reuse_inputs'), 'reuse must validate the closed Runtime phase explicitly')
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name); old = root / 'old'; new = root / 'new'
+            for base in (old, new):
+                (base / 'runtime').mkdir(parents=True); (base / 'runtime/Owned.java').write_text('owned source')
+                (base / 'repository').mkdir()
+            executable = root / 'owned-tool'; executable.write_text('owned executable')
+            revisions = {'runtime': 'a' * 40, 'core': 'b' * 40}
+            config = {'root': str(new), 'revisions': revisions, 'coreSha256': 'c' * 64,
+                      'java': str(executable), 'maven': str(executable), 'redis': str(executable),
+                      'unsupportedRedis': {'path': str(executable), 'sha256': subject.sha(executable)},
+                      'executableInputs': {str(executable): subject.sha(executable)}}
+            origin_config = {**config, 'root': str(old), 'revisions': {**revisions, 'worktree': 'd' * 40}}
+            subject.write(old / 'preflight.json', origin_config)
+            phase = old / 'evidence/runtime'; phase.mkdir(parents=True)
+            before = subject.source_manifest(old / 'runtime')
+            subject.write(phase / 'source-before.json', before); subject.write(phase / 'source-after.json', before)
+            modules = ('spec', 'common', 'agentcore', 'app'); suites = []
+            for module in modules:
+                folder = phase / 'xml' / module; folder.mkdir(parents=True)
+                xml = folder / 'TEST-owned.xml'; xml.write_text('<testsuite name="owned.' + module
+                    + '" tests="1" failures="0" errors="0" skipped="0"><testcase name="owned"/></testsuite>')
+                suites.append({'module': module, 'suite': 'owned.' + module, 'tests': 1, 'failures': 0,
+                               'errors': 0, 'skipped': 0, 'skipCases': [], 'xmlSha256': subject.sha(xml)})
+            (phase / 'maven.log').write_text('owned full Runtime build')
+            result = {'actual_exit': 0, 'sourceStable': True, 'requiredModules': list(modules), 'mustReport': list(modules),
+                      'requiredSuites': [], 'suites': suites, 'logSha256': subject.sha(phase / 'maven.log')}
+            subject.write(phase / 'result.json', result)
+            subject.write(old / 'evidence/build-summary.json', {'complete': False, 'stages': {'runtime': result}})
+            actual = {'actual_exit': 0, 'primaryError': None, 'cleanupErrors': [], 'ownedStillRunning': [],
+                      'ownedIdentities': [], 'command': [str(executable), '-pl',
+                          'service/agent-service-app,service/agent-service-adapters/agent-service-adapters-agentcore',
+                          '-am', 'clean', 'install']}
+            subject.write(phase / 'actual-exit.json', actual)
+            original_exit_bytes = (phase / 'actual-exit.json').read_bytes()
+            for module in subject.OUTPUT_MODULES[:4]:
+                target = old / module / 'target'; (target / 'classes').mkdir(parents=True)
+                (target / 'classes/Owned.class').write_bytes(b'owned compiled bytes')
+                (target / 'owned.jar').write_bytes(b'owned packaged bytes')
+            record = subject.runtime_reuse_inputs(new, config, old)
+            self.assertEqual(8, len(record['outputs']))
+            self.assertFalse(record['originalPipelineComplete'])
+            (new / 'runtime/Owned.java').write_text('changed source')
+            with self.assertRaises(Rejected): subject.runtime_reuse_inputs(new, config, old)
+            (new / 'runtime/Owned.java').write_text('owned source')
+            actual['command'].insert(1, '-Dtest=OnlyOne')
+            (phase / 'actual-exit.json').write_text(json.dumps(actual))
+            with self.assertRaises(Rejected): subject.runtime_reuse_inputs(new, config, old)
+            actual['command'].remove('-Dtest=OnlyOne'); actual['actual_exit'] = 1
+            (phase / 'actual-exit.json').write_text(json.dumps(actual))
+            with self.assertRaises(Rejected): subject.runtime_reuse_inputs(new, config, old)
+            actual['actual_exit'] = 0; (phase / 'actual-exit.json').write_bytes(original_exit_bytes)
+            config['runtimeReuse'] = record
+            changed = old / subject.OUTPUT_MODULES[0] / 'target/classes/Owned.class'
+            changed.write_bytes(b'modified after qualification capture')
+            with self.assertRaises(Rejected): subject.materialize_runtime_reuse(new, config)
+            changed.write_bytes(b'owned compiled bytes')
+            reused = subject.materialize_runtime_reuse(new, config)
+            self.assertEqual(result, reused)
+            self.assertEqual(record['outputs'], subject.runtime_reuse_inputs(new, config, old)['outputs'])
+            copied = new / subject.OUTPUT_MODULES[0] / 'target/classes/Owned.class'
+            self.assertFalse(changed.samefile(copied))
+            for path in new.rglob('*'):
+                if path.is_file(): path.chmod(0o666)
     def test_frozen_tree_copies_all_inputs_and_refuses_overwrite(self):
         self.assertTrue(hasattr(subject, 'freeze_tree'), 'complete UI/tool inputs must be copied, not referenced')
         with tempfile.TemporaryDirectory() as name:
