@@ -1,5 +1,7 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> 131 T5-B自动装配源码/组件限定收官：A2AProperties默认关闭、命名受控Bindings、ordinary/hosted prepare/start/ready/回调/关闭与第二目标回滚接线完成；22装配目标及2实际SDK网络绑定目标通过。最终同源fresh 39类699项=695 PASS/4 SKIP、0F/E，Maven actual0，405.170124秒，860源/5202私仓文件稳定；R fe9eb151ff68c8637191481ba775d30d8867c504（14生产件、2测试件），S e1ce9db0/Core ac367478不变。T5四步仅源码/组件勾选；T4第1步及T6真实S Root SDK/银行body/资金/Core、完整网络矩阵/候选/native仍NOT_RUN。117两FAIL-OPEN/三actual1、正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：132按119 T6接入真实银行网络验证driver：核实际R/S/Core与私仓闭包，真实S输入边界/透明caller能力及银行body/资金/Core原件；新矩阵503/Leaf与Root冷启/丢回执/双owner/AOF恢复。先核公开链及必要S适配，不用测试许可补成功；本轮不自动建候选/激活/native/worktree/Agent/push。详[131报告](../tests/observability/Jiuwen-Java高码-P02持久push-T5B自动装配与回滚组件报告-1103.md)。下方130及更早为历史断点，保留原FAIL/NOT_RUN/SKIP。
+
 > 130 T5-A生命周期核心源码/组件限定收官：显式DurablePushRuntime、能力检查、准入/双client I/O门及SDK/Redis父guard完成；最终同源fresh 17类533项，529 PASS / 0失败 / 0错误 / 4 SKIP，Maven actual0、外层包装actual1（4项SKIP已核实），346.037104秒。857源/5202依赖稳定；Ree58b929cdcea66e9f82e39e96e034aef63c16fb（7生产件、1测试件），S e1ce9db0/Core ac367478不变。仅组件Bundle.ready，未签默认/ordinary/hosted完整部署ready；T5四步骤仍未勾，T4第1步银行body/资金/Core及T6/native仍NOT_RUN。未改A2AProperties/自动装配/默认Bean，未install/新候选/push。117两FAIL-OPEN/三actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP及AGT-020 WAITING_SOURCE不变。 唯一下一步：按131继续119 T5-B：A2AProperties默认关闭配置、A2AAutoConfiguration/HostedRuntimeAssembler及生命周期发布接线；显式共享realm client与scoped状态client，验证真实普通/hosted组合ready、第二目标失败逆序回滚及opaque wrapper；之后T6完整候选/native补真实银行body/资金/Core原件。不新Agent/worktree/push。本核心组件收官后停止。详[130报告](../tests/observability/Jiuwen-Java高码-P02持久push-T5A生命周期核心组件报告-1103.md)。下方129及更早为历史断点，保留FAIL/NOT_RUN/原件。
 
 > 129 T4源码/HTTP组件限定收官：有界HTTP客户端、持久worker及受控普通/hosted回调分支完成；最终同源fresh 18类496项，0失败/0错误/0跳过，actual0，372.330092秒。855源/5202依赖稳定；Rdc135e1ef7109d555765c0540d34924da1dc8592（8生产件、2测试件），S e1ce9db0/Core ac367478不变。T4第2–4步仅源码/组件勾选，第1步真实银行body/资金/Core原件缺失，继续未勾选/NOT_RUN。无install/默认装配/新候选/native/push。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T5实现DurablePushRuntime/A2AProperties显式默认关闭装配、ordinary/hosted ready及父级资源关闭guard；T6完整候选另须真实银行body/资金/Core原件，原T4该项NOT_RUN保留。不新Agent/worktree/push。本组件收官后停止。详[129报告](../tests/observability/Jiuwen-Java高码-P02持久push-T4HTTP投递与接纳回执组件报告-1103.md)。下方128及更早为历史断点，保留FAIL/NOT_RUN/原件。
@@ -203,10 +205,13 @@ Root接纳CAS冻结receiver路由/版本、receipt keyId和appliedAt；冷启后
 
 **Interfaces:** 消费T1–T4；DurablePushRuntime封装admission、源发现、HTTP及Root待调度/导出扫描，状态NEW/RUNNING/STOPPING/CLOSED，幂等start/close且超时可再close。A2AProperties新增durablePush配置（enabled=false、role=SENDER/RECEIVER/BOTH、requireCallback=false及受控peer/key引用），不复用terminalDelivery.recovery的enabled冒新能力。requireCallback是部署策略，不由metadata改写；受控Leaf的必需发送profile显式true，无配置Root/普通输入则按已声明的可选策略opt-out，不默造成功投递。
 
-- [ ] 写DurablePushRuntimeTest/HostedDurablePushTest覆盖B118-001/002/035/036/037/038/040：role/profile缺本地能力或声明拒启动，默认关、无push Root输入、Root离线但Leaf重启可ready并保留工作、hosted第二目标失败回滚、阻塞HTTP/RedisIO关闭超时/reclose、opaque decorator、跨target隔离。
-- [ ] A2AAutoConfiguration/HostedRuntimeAssembler仅在显式开启且真实strict SDK/source/Root能力/保留profile/本地key引用校验通过后发布ready。peer声明须支持v1，但启动不依赖远端在线；远端实际不支持在首次HTTP保留HOLD。共享Redis用现有ScopedRuntimeRedisClient及guardClose；未知wrapper不剥壳冒能力。
-- [ ] 先停admission/领取/扫描，等待已发HTTP及RedisIO，最后释放本单元资源/guard；5秒清理余量不满足即保持STOPPING，不伪CLOSED、不提前释放共享Redis或在途lease。hosted失败按逆序回滚本次owned资源，禁止kill未知PID或改全局配置。
-- [ ] 运行两个新族及原普通/hosted recovery lifecycle/close guard相关清单；组件通过后R/S/W限定提交并进入T6，不因同源无变化重复此前所有目标族多轮。
+- [x] 写DurablePushRuntimeTest/HostedDurablePushTest覆盖B118-001/002/035/036/037/038/040：role/profile缺本地能力或声明拒启动，默认关、无push Root输入、Root离线但Leaf重启可ready并保留工作、hosted第二目标失败回滚、阻塞HTTP/RedisIO关闭超时/reclose、opaque decorator、跨target隔离。
+- [x] A2AAutoConfiguration/HostedRuntimeAssembler仅在显式开启且真实strict SDK/source/Root能力/保留profile/本地key引用校验通过后发布ready。peer声明须支持v1，但启动不依赖远端在线；远端实际不支持在首次HTTP保留HOLD。共享Redis用现有ScopedRuntimeRedisClient及guardClose；未知wrapper不剥壳冒能力。
+- [x] 先停admission/领取/扫描，等待已发HTTP及RedisIO，最后释放本单元资源/guard；5秒清理余量不满足即保持STOPPING，不伪CLOSED、不提前释放共享Redis或在途lease。hosted失败按逆序回滚本次owned资源，禁止kill未知PID或改全局配置。
+- [x] 运行两个新族及原普通/hosted recovery lifecycle/close guard相关清单；组件通过后R/S/W限定提交并进入T6，不因同源无变化重复此前所有目标族多轮。
+
+
+131上述四勾仅源码/组件，真实S Root SDK/银行body/资金/Core及网络全矩阵仍T6；不能把新测试数转签44族或正式案。
 
 ## 8. T6：最终同源fresh、真实银行网络及候选边界
 
@@ -357,3 +362,12 @@ Pre-flight：T1–T4组件没有统一关闭者；需要真实strict SDK恢复�
 130 scoped-quota-red单项FAIL：把scoped状态client也用于realm admission导致两个target各占1票、总容量1却双准入。改显式双client：状态/Task/Work按target scoped，realm admission由明确共享client提供；两个client均真实probe并分别注册close guard，不反射剥wrapper找全局client。兼容构造仅支持unscoped，已知Scoped要求显式realm引用。共享容量和独立关闭用真实ScopedRuntimeRedisClient/原Redis数据判，不由fixture先HOLD，完整Hosted装配与第二目标回滚仍131。
 
 130限定收官回写：130 T5-A生命周期核心源码/组件限定收官：显式DurablePushRuntime、能力检查、准入/双client I/O门及SDK/Redis父guard完成；最终同源fresh 17类533项，529 PASS / 0失败 / 0错误 / 4 SKIP，Maven actual0、外层包装actual1（4项SKIP已核实），346.037104秒。857源/5202依赖稳定；Ree58b929cdcea66e9f82e39e96e034aef63c16fb（7生产件、1测试件），S e1ce9db0/Core ac367478不变。仅组件Bundle.ready，未签默认/ordinary/hosted完整部署ready；T5四步骤仍未勾，T4第1步银行body/资金/Core及T6/native仍NOT_RUN。未改A2AProperties/自动装配/默认Bean，未install/新候选/push。117两FAIL-OPEN/三actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP及AGT-020 WAITING_SOURCE不变。 唯一下一步：按131继续119 T5-B：A2AProperties默认关闭配置、A2AAutoConfiguration/HostedRuntimeAssembler及生命周期发布接线；显式共享realm client与scoped状态client，验证真实普通/hosted组合ready、第二目标失败逆序回滚及opaque wrapper；之后T6完整候选/native补真实银行body/资金/Core原件。不新Agent/worktree/push。详[130报告](../tests/observability/Jiuwen-Java高码-P02持久push-T5A生命周期核心组件报告-1103.md)。
+
+## 131 T5-B ordinary/hosted自动装配（源码/组件限定收官）
+七要素：问题131/117启动恢复和关闭；责任Runtime适配；W12cb67b/R ee58b929，S e1ce9db0/Core ac367478只读，N私仓repository和N/p131独占输出。可失败判据：默认关闭无新worker；显式启用后由真实最终store、真实SDK owner/Root、实际Redis/key/父guard完成后原生命周期发布ready；hosted第二目标失败全部未发布、逆序停本轮worker/handler且父共享资源未被过早释放；实际阻塞I/O超时STOPPING可reclose。目标新HostedDurablePushTest+原DurablePushRuntimeTest，直接普通/hosted装配、生命周期、回调/remote及close guard；稳定后一次同源fresh新快照，源/依赖/真实exit/XML/SKIP逐项留存。原生准出仍T6/独立候选，不借本组件绿签银行body/资金/Core。完成本装配单元后停止。
+允许R配置、A2A/AgentService/HostedAutoConfiguration、hosted assembler/coordinator/catalog、默认生命周期及必要push deployment/routes与受控remote caller适配、新测试；W方案/用例/索引/报告/移交/证据。无新Agent/worktree/install/push/现役操作/清理，保留W AGENTS与终端规则未提交修改。
+Pre-flight：130核心要求在SDK owner绑定前prepare最终store，接收角色Root绑定后启动；旧SDK recovery生命周期必须在新模式下退让（由Bundle持有同一恢复loop），否则重复owner。Ready由原InitPhaseExecutor beforeReady及HostedCoordinator publish承担，不由bean创建或测试自行markReady。
+Ruling: 配置以durablePush.bindingsRef明确引用immutable DurablePushBindings部署Bean，含每目标真实ControlledPushPeers、KeyProvider引用及完整v1声明；角色/required/capacity/间隔/清理预算由A2AProperties显式新子树提供，roles按固定agent覆盖。避免把秘密值或重复身份表放YAML；实际pipeline与ControlledPushPeers身份必须一致，缺目标/Bean/透明能力拒启。代价是部署需提供一个受控bindings Bean；没有自动猜测/反射剥壳。
+Ruling: 使用现有R/W工作树和私仓，无新Agent；最终单独作者自审，不冒独立评审。源码/组件与正式案继续分层。
+
+131限定收官回写：131 T5-B自动装配源码/组件限定收官：A2AProperties默认关闭、命名受控Bindings、ordinary/hosted prepare/start/ready/回调/关闭与第二目标回滚接线完成；22装配目标及2实际SDK网络绑定目标通过。最终同源fresh 39类699项=695 PASS/4 SKIP、0F/E，Maven actual0，405.170124秒，860源/5202私仓文件稳定；R fe9eb151ff68c8637191481ba775d30d8867c504（14生产件、2测试件），S e1ce9db0/Core ac367478不变。T5四步仅源码/组件勾选；T4第1步及T6真实S Root SDK/银行body/资金/Core、完整网络矩阵/候选/native仍NOT_RUN。117两FAIL-OPEN/三actual1、正式85 PASS/2 FAIL/6 NOT_RUN/1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：132按119 T6接入真实银行网络验证driver：核实际R/S/Core与私仓闭包，真实S输入边界/透明caller能力及银行body/资金/Core原件；新矩阵503/Leaf与Root冷启/丢回执/双owner/AOF恢复。先核公开链及必要S适配，不用测试许可补成功；本轮不自动建候选/激活/native/worktree/Agent/push。详[131报告](../tests/observability/Jiuwen-Java高码-P02持久push-T5B自动装配与回滚组件报告-1103.md)。
