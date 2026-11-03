@@ -83,6 +83,10 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 上一轮 span 为 0 有两个原因：fat jar 不含 otel 自动配置；补上 ext 后 tap 缺少 `OtlpTraceTap$1.class`，台账写在解析之后。本次运行 `p06-own-0f11ae0-d` 在查询后等待 45 秒。HTTP 200，export 与 ingest 各 4 个 span 对象，H2 计数为 4。这是一轮证据，不是五轮候选，正式账本不变。
 
+## 第六单元 P06-ROUNDS-R2-R5-1103
+
+同一冻结又跑了四轮，目录为 `p06-own-4d33b80-r2` 到 `r5`。每轮 HTTP 200，export 与 ingest 各 4 个 span 对象，H2 计数为 4，脚本退出码 0。墙钟约 528 秒。没有并入历史 25 条或 18 条。正式账本不变。
+
 ## 唯一下一步
 
-若继续 P06，按同一冻结和 ext 再跑其余轮次，每轮单独目录，不与历史 25 条或 18 条合并。原 GenAI owner 仍缺 reader/exporter 原件。
+原 GenAI owner 仍缺 reader/exporter 原件。P06 这五份独立目录不能当作正式五轮签收，也不能和历史原件拼接。
