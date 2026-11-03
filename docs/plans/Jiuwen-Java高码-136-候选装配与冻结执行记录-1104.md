@@ -1,0 +1,45 @@
+# 136：当前闭包候选装配与冻结（1104）
+
+## 施工边界
+
+135已闭的源码/组件及银行六矩阵不重做。136消费119 T6第4步，先补核对发现的生产具名Bindings装配缺口，再按真实输入建立当前闭包候选。新候选不能继承M38旧后台/UI/Redis的签收结论，也不调用会创建worktree的旧prepare入口。
+
+七要素：
+
+1. ID：136 / P02 / B118-044制品部分；既有119 T5具名Bindings合同的部署适配。
+2. 责任层：S部署透明适配、W候选构建及证据工具；不接管外包UI/gateway功能。
+3. 来源：W实际HEAD `7fffc47719de421cd8621f78263ecc876463e5d2`，生产接收 `0d3b5f9b1794386fe7473334a070e62187bd7d41`；R `f2222959896e59dfaf0dda63d391662c6b675ba3`；S `0ce0e55ede8a63d61cc81be29a22b00f2145f107`；Core `ac36747815034ea49af25e66f4887544a9be3696`；U `a62187c61de41743b73fe9dd460559f0af61ddb9`。实际依赖从135合格私仓真实复制，禁止写默认M2及旧仓。
+4. 可失败判据：默认不安装Bindings；显式新profile得到具名受控Bindings；缺引用、未知字段、重复目标/服务对、无v1声明、配置引用错误须拒绝；不能用测试Bean替生产装配。候选中实际源码、构建输入、JAR及内嵌依赖、配置、launcher与manifest必须一致，否则不得签制品。
+5. 直接回归：新增部署装配正负控，必要S透明caller/Root SDK/装配合同；S新装配影响后续候选及必要银行回归，扩大理由为真实生产装配变化。R135源码未变的已闭目标不因文档更新重跑；候选既定fresh构建质量门保留。
+6. 原生准出：新自有候选、配置和数据下完成受限确认/取消、实际body/钱/Core/Outbox及既定原生门后才可签native；136制品结论不替代这些门。
+7. 停止点：当前候选制品及配置可审查；原生与资金窗口另记实际run，不操作旧pending、不改旧manifest、现役实例或数据。缺必要来源如实保留，不降断言。
+
+## 用例、profile、资源与集合
+
+- 用例：P02受限转账确认/取消，以及119 B118-044当前T6链路。准备的profile为既有consumer-restricted-recovery-v1、bank-trace-root-fact-binding-v1与本轮显式durable-push部署配置的组合；保留Core/资金许可及原money profile，不沿用旧pending。
+- 业务服务：以当前S银行POM核定的intent、balance、transfer、wealth-advisor、wealth-purchase、general-assistant六个runtime；这不是全项目永久六支范围。W上游八runtime另属其POM范围，不缩成六支。
+- 依赖/辅助：当前平台backend、mobile UI、observability UI、gateway、collector、mock reranker、自有Redis及既有launcher；辅助进程单列，不计业务runtime。冻结前逐项固定实际路径与哈希。
+- launcher：沿当前consumer-native及recovery/trace overlay，六业务角色完整选择；verify-only先验。durable-push显式enabled、bindings-ref、角色/requireCallback、受控peer/协议/密钥环境变量引用由本轮部署配置提供，默认配置不启用。
+- 冻结：六fat JAR、关键内嵌R/S/Core/A1依赖、当前backend、两个UI构建、gateway/collector/reranker与launcher/配置输入。真实复制到 `tmp/test/releases/<releaseId>/`，create-only；公开manifest另存本轮精选证据，不包含秘密。数据/日志/临时文件在独立run目录。
+
+## 最小适配设计与测试方案
+
+S ext新增默认关闭的部署自动装配，排在R A2AAutoConfiguration之前；既有bank-common不引入Runtime App依赖。受信任的Spring部署属性绑定目标、Domain、Peer、v1协议和环境变量名称，转换成现有DurablePushBindings及PushKeyProvider.environment。适配器不创造密钥、不选业务许可、不改网络payload、不开始worker；真实prepare/start/ready/close由原R生命周期完成。
+
+绑定使用独立前缀和严格未知字段检查；显式开启必须与R durable-push开关及指定bean引用一致。重复目标/服务对、空集合或非v1协议均拒绝。密钥值只从受控环境引用解析，绝不写入配置属性、报告或异常。注册/关闭默认、有效装配、引用错配、坏配置和环境引用拒绝为直接测试；首个注册缺口先运行失败断言，再补生产代码。已有组件首跑绿合法，不修改生产制造失败。
+
+## 可复用与未完成
+
+可复用：135源/组件与当前银行合同报告及原件；M38仅其原版本N01–N05，不能签当前候选。旧candidate工具固定旧support并创建worktree，须先修正或使用create-only真实源码快照入口。
+
+允许：本计划、新增S部署适配及直接测试、W候选工具与其合同测试、本轮独占快照/缓存/输出/证据。禁止：用户AGENTS/.cursor暂存或覆盖、Core/UI/gateway功能改动、共享仓写入、旧数据及旧manifest变更、自动合并/push、新Agent/worktree。
+
+当前：定位/准备进行中；装配测试、候选构建/冻结、native均NOT_RUN。正式账本保持94：85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。
+
+## 装配前置回执
+
+S已限定提交 `2fbbe3f5dbb532301a9c94c6bf1dfef67e22feb9`，3件（1生产类、1测试类、1自动装配注册资源）。R/Core/UI未改。注册缺口首跑1项FAIL、actual1、54.112663秒；补齐后目标9项PASS、actual0、133.071874秒。最终相关同源fresh18类125项，零F/E/SKIP、actual0、186.032804秒；6426源文件、5202依赖文件首尾相同，自有进程离场。原件在 `D:/GitHub/closures/r37-p02-sdk-durability-1102/p136-1104/` 的registration-red、deployment-target、solution-related-fresh。加载原件使用class-origins.json.deployment.json及既有caller/root-sdk后缀，不把runner摘要中的null当成无加载证据。
+
+候选工具改造对应原准出：snapshot模式真实复制R/S/Core、不新增worktree；保留用户规则的首尾SHA而不暂存；旧模式兼容但本轮不调用。当前平台在原五阶段之后、冻结之前fresh构建，完整复制两个UI的构建资产、预览运行依赖及Node执行文件，原生控制器仅在明确frozen-build模式选择构建资产入口，旧候选选择保持原样。现有UI代理语义和功能源码不改；部署入口不加载源码配置或.env，不重建、不写冻结资产，运行缓存/数据留自有目录。首批工具相关66项及UI传输1项已通过，后续以稳定源最终回执为准。
+
+扩大理由：新S部署装配及当前候选实际输入不同于M38；必须走既定新候选fresh质量门并验证真实打包、依赖/资源装载。135的同源R组件和银行矩阵保留其范围，不签新启用profile/native。候选构建与冻结仍未完成，正式净变化0。

@@ -318,6 +318,37 @@ def handle_control(path, owned, perform, completed):
         return {'state': 'FAILED', 'reason': 'CONTROL_FILE_ERROR', 'error_type': type(error).__name__}
 
 
+def ui_launch_spec(lock, key, port, data):
+    ui = lock['ui'][key]
+    root = Path(ui['root'])
+    if ui.get('mode') == 'frozen-build':
+        script = Path(lock['frozen_artifacts']['launcher/serve-jiuwen-frozen-ui.mjs']['path'])
+        node = lock['frozen_artifacts']['ui-runtime/node.exe']['path']
+        module = Path(lock['frozen_trees']['ui-runtime']['root']) / 'vite/dist/node/index.js'
+        return ([node, str(script), '--root', str(root.resolve()), '--vite-module', str(module.resolve()),
+                 '--role', key, '--port', str(port)], Path(data), script)
+    if ui.get('mode') is not None:
+        raise RuntimeError('UI_DEPLOYMENT_MODE_UNSUPPORTED')
+    vite = root / 'node_modules/vite/bin/vite.js'
+    return (['node', str(vite), '--host', '127.0.0.1', '--port', str(port), '--strictPort'], root, vite)
+
+
+def verify_frozen_trees(lock):
+    trees = list(lock.get('frozen_trees', {}).values())
+    trees += [ui for ui in lock['ui'].values() if ui.get('mode') == 'frozen-build']
+    for tree in trees:
+        root = Path(tree['root'])
+        actual = {}
+        if root.is_symlink() or (hasattr(root, 'is_junction') and root.is_junction()):
+            raise RuntimeError('FROZEN_TREE_LINKED')
+        for path in root.rglob('*'):
+            if path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction()):
+                raise RuntimeError('FROZEN_TREE_LINKED')
+            if path.is_file(): actual[path.relative_to(root).as_posix()] = digest(path)
+        if not actual or actual != tree['files']:
+            raise RuntimeError('FROZEN_TREE_DRIFT')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--release', type=Path, required=True)
@@ -348,6 +379,7 @@ def main():
     for item in lock['frozen_artifacts'].values():
         if digest(item['path']) != item['sha256']:
             raise RuntimeError('SUPPORTING_ARTIFACT_DRIFT')
+    verify_frozen_trees(lock)
     for ui in lock['ui'].values():
         for path, sha in ui['files'].items():
             if digest(Path(ui['root']) / path) != sha:
@@ -457,11 +489,10 @@ def main():
         spawn('gateway', [sys.executable, gateway, '--upstream', 'http://127.0.0.1:18200/query', '--port', '18310',
                           '--system-key', 'mobile-bank-jiuwen-java', '--timeout', '210'], args.data, env, gateway)
         for role, port, key in [('mobile', 18478, 'mobile'), ('obsui', 8765, 'observability')]:
-            root = Path(lock['ui'][key]['root'])
-            vite = root / 'node_modules/vite/bin/vite.js'
+            command, ui_cwd, marker = ui_launch_spec(lock, key, port, args.data)
             ui_env = dict(env)
             if role == 'mobile': ui_env.update(VITE_BACKEND_PORT='18310', VITE_API_PATH='/api/bank/chat', MSYS_NO_PATHCONV='1')
-            spawn(role, ['node', str(vite), '--host', '127.0.0.1', '--port', str(port), '--strictPort'], root, ui_env, vite)
+            spawn(role, command, ui_cwd, ui_env, marker)
         deadline = time.monotonic() + 120
         while not all(listening(port) for port in ports):
             if any(item['process'].poll() is not None for item in owned.values()):

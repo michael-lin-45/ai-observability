@@ -29,6 +29,22 @@ class OwnershipTest(unittest.TestCase):
         self.m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
 
+    def test_frozen_ui_uses_built_assets_and_frozen_preview_tools(self):
+        self.assertTrue(hasattr(self.m, 'ui_launch_spec'), 'frozen UI needs an asset-only launch selection')
+        lock = {'ui': {'mobile': {'root': 'frozen/mobile', 'mode': 'frozen-build'}},
+                'frozen_artifacts': {'ui-runtime/node.exe': {'path': 'frozen/node.exe'},
+                                     'launcher/serve-jiuwen-frozen-ui.mjs': {'path': 'frozen/serve.mjs'}},
+                'frozen_trees': {'ui-runtime': {'root': 'frozen/node_modules'}}}
+        command, cwd, marker = self.m.ui_launch_spec(lock, 'mobile', 18478, Path('owned-data'))
+        self.assertEqual('frozen/node.exe', command[0])
+        self.assertIn(str(Path('frozen/serve.mjs')), command)
+        self.assertIn(str(Path('frozen/mobile').resolve()), command)
+        self.assertIn('mobile', command)
+        self.assertEqual(Path('owned-data'), cwd)
+        self.assertEqual(Path('frozen/serve.mjs'), marker)
+        self.assertNotIn('--strictPort', command)  # strictness is fixed inside the versioned server
+        with self.assertRaises(KeyError): self.m.ui_launch_spec({**lock, 'frozen_trees': {}}, 'mobile', 18478, cwd)
+
     def test_reused_pid_is_not_stopped(self):
         child = Child()
         with self.assertRaisesRegex(RuntimeError, 'PROCESS_IDENTITY_CHANGED'):

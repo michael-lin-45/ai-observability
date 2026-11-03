@@ -38,6 +38,42 @@ def certification_fixture():
 
 
 class CandidateGateTest(unittest.TestCase):
+    def test_frozen_tree_copies_all_inputs_and_refuses_overwrite(self):
+        self.assertTrue(hasattr(subject, 'freeze_tree'), 'complete UI/tool inputs must be copied, not referenced')
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name); source = root / 'source'; source.mkdir()
+            (source / 'index.html').write_text('owned asset')
+            (source / 'nested').mkdir(); (source / 'nested/module.js').write_text('owned dependency')
+            target = root / 'release'
+            record = subject.freeze_tree(source, target)
+            self.assertEqual({'index.html', 'nested/module.js'}, set(record['files']))
+            self.assertFalse((source / 'index.html').samefile(target / 'index.html'))
+            (source / 'index.html').write_text('later development')
+            self.assertEqual('owned asset', (target / 'index.html').read_text())
+            with self.assertRaises(Rejected): subject.freeze_tree(source, target)
+            for path in target.rglob('*'):
+                if path.is_file(): path.chmod(0o666)
+    def test_tracked_snapshot_is_real_copy_with_no_worktree_and_rejects_reentry_or_drift(self):
+        self.assertTrue(hasattr(subject, 'export_source_snapshot'), 'candidate needs a source snapshot entrypoint')
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name); origin = root / 'origin'; origin.mkdir()
+            subprocess.run(['git', 'init', '-q', str(origin)], check=True)
+            (origin / 'pom.xml').write_bytes(b'<project/>\r\n')
+            subprocess.run(['git', '-C', str(origin), 'add', '.'], check=True)
+            subprocess.run(['git', '-C', str(origin), '-c', 'user.name=owned', '-c',
+                            'user.email=owned@example.invalid', 'commit', '-qm', 'owned snapshot'], check=True)
+            before = subject.git(origin, 'worktree', 'list', '--porcelain')
+            target = root / 'snapshot'
+            record = subject.export_source_snapshot(origin, target)
+            self.assertEqual(before, subject.git(origin, 'worktree', 'list', '--porcelain'))
+            self.assertEqual((origin / 'pom.xml').read_bytes(), (target / 'pom.xml').read_bytes())
+            self.assertFalse((origin / 'pom.xml').samefile(target / 'pom.xml'))
+            self.assertFalse((target / '.git').exists())
+            self.assertEqual(subject.sha(origin / 'pom.xml'), record['files']['pom.xml'])
+            with self.assertRaises(Rejected): subject.export_source_snapshot(origin, target)
+            (origin / 'pom.xml').write_text('changed')
+            with self.assertRaises(Rejected): subject.export_source_snapshot(origin, root / 'dirty-copy')
+
     def test_native_root_wiring_real_redis_gate_cannot_be_implicitly_skipped(self):
         redis='-Dfeat037.redis.executable=owned-redis.exe'
         value=subject.six_sut_stage(Path('owned-demo'),['intent-agent-runtime'],redis)
@@ -239,7 +275,8 @@ class CandidateGateTest(unittest.TestCase):
                        'SPRING_CONFIG_LOCATION':'synthetic','OPENJIUWEN_SERVICE_MIDDLEWARE_CHECKPOINTER_TYPE':'redis'}
             with mock.patch.dict(os.environ,injection),mock.patch.object(subject.subprocess,'Popen',side_effect=launch):
                 with self.assertRaises(OSError):subject.run_stage('owned',source,['clean','test'],{'root':str(root),'java':sys.executable,'maven':'not-started'}, {'app':'.'},[])
-            self.assertTrue(all(key not in captured for key in injection))
+            self.assertTrue(all(key not in captured for key in injection if key != 'MAVEN_OPTS'))
+            self.assertEqual('-Dfile.encoding=UTF-8', captured['MAVEN_OPTS'])
 
     def test_wait_failure_reaps_real_owned_grandchild_and_preserves_primary(self):
         with tempfile.TemporaryDirectory() as name:

@@ -1,6 +1,6 @@
 """R37-C04 five-stage isolated fresh build; artifact gate only, no native activation.
 
-prepare creates independent source worktrees/cache and a Git-exact A1 export.
+prepare supports independent source worktrees or create-only real source snapshots/cache and a Git-exact A1 export.
 build refuses re-entry, archives every XML immediately, then freezes/verifies a new release.
 """
 import argparse
@@ -14,6 +14,7 @@ import shutil
 import stat
 import subprocess
 import time
+import datetime
 import xml.etree.ElementTree as ET
 import zipfile
 import psutil
@@ -69,6 +70,34 @@ def cache_manifest(root):
     return {p.relative_to(root).as_posix():sha(p) for p in root.rglob('*') if p.is_file()}
 
 
+def complete_tree_manifest(root):
+    root = filesystem_path(root); require(root.is_dir(), 'TREE_INPUT_MISSING')
+    require(not root.is_symlink() and not (hasattr(root, 'is_junction') and root.is_junction()), 'TREE_LINKED_ROOT')
+    result = {}
+    def unreadable(error): raise Rejected('TREE_SCAN_FAILED') from error
+    for base, dirs, files in os.walk(root, onerror=unreadable):
+        for name in [*dirs, *files]:
+            path = Path(base) / name
+            require(not path.is_symlink() and not (hasattr(path, 'is_junction') and path.is_junction()), 'TREE_LINKED_INPUT')
+        for name in files:
+            path = Path(base) / name; require(path.is_file(), 'TREE_INPUT_NOT_REGULAR')
+            result[path.relative_to(root).as_posix()] = sha(path)
+    require(bool(result), 'TREE_INPUT_EMPTY'); return result
+
+
+def freeze_tree(source, target):
+    require(not target.exists(), 'FROZEN_TREE_ALREADY_EXISTS')
+    before = complete_tree_manifest(source); target.mkdir(parents=True)
+    for relative, expected in before.items():
+        src = filesystem_path(source / relative); dst = filesystem_path(target / relative)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with src.open('rb') as stream, dst.open('xb') as output: shutil.copyfileobj(stream, output)
+        require(not dst.samefile(src) and sha(dst) == expected, 'FROZEN_TREE_COPY_MISMATCH')
+        dst.chmod(stat.S_IREAD)
+    require(before == complete_tree_manifest(source) == complete_tree_manifest(target), 'FROZEN_TREE_INPUT_DRIFT')
+    return {'root': str(target), 'files': before, 'independent_copy': True}
+
+
 def git(root,*args):
     return subprocess.check_output(['git','-C',str(root),*args]).decode('utf-8').strip()
 
@@ -80,11 +109,75 @@ def pin(root,revision=None):
     return current
 
 
+def export_source_snapshot(origin, destination):
+    """Copy clean tracked working bytes; preserve native POM paths without creating a Git worktree."""
+    revision = pin(origin)
+    require(not destination.exists(), 'SOURCE_SNAPSHOT_ALREADY_EXISTS')
+    names = subprocess.check_output(['git', '-C', str(origin), 'ls-files', '-z']).decode('utf-8').split('\0')
+    names = sorted(filter(None, names)); require(bool(names), 'SOURCE_SNAPSHOT_EMPTY')
+    before = {}
+    for name in names:
+        relative = Path(name)
+        require(not relative.is_absolute() and '..' not in relative.parts and ':' not in name and '\\' not in name,
+                'SOURCE_SNAPSHOT_UNSAFE_PATH')
+        path = filesystem_path(origin / relative)
+        require(path.is_file() and not path.is_symlink(), 'SOURCE_SNAPSHOT_NOT_REGULAR')
+        for parent in path.parents:
+            if parent == filesystem_path(origin): break
+            require(not parent.is_symlink() and not (hasattr(parent, 'is_junction') and parent.is_junction()),
+                    'SOURCE_SNAPSHOT_LINKED_DIRECTORY')
+        before[name] = sha(path)
+    destination.mkdir()
+    for name in names:
+        target = filesystem_path(destination / name); target.parent.mkdir(parents=True, exist_ok=True)
+        with filesystem_path(origin / name).open('rb') as source, target.open('xb') as output:
+            shutil.copyfileobj(source, output)
+        require(sha(target) == before[name] and not target.samefile(filesystem_path(origin / name)),
+                'SOURCE_SNAPSHOT_COPY_MISMATCH')
+    pin(origin, revision)
+    require({name: sha(origin / name) for name in names} == before, 'SOURCE_SNAPSHOT_ORIGIN_DRIFT')
+    return {'commit': revision, 'files': before, 'scan': source_manifest(destination)}
+
+
+def worktree_rule_inputs():
+    allowed = {'AGENTS.md', '.cursor/rules/pwsh-coreutils.mdc'}
+    changed = set(filter(None, subprocess.check_output(['git', '-C', str(W), 'diff', '--name-only', 'HEAD', '-z'])
+                         .decode('utf-8').split('\0')))
+    changed.update(filter(None, subprocess.check_output(['git', '-C', str(W), 'ls-files', '--others', '--exclude-standard', '-z'])
+                          .decode('utf-8').split('\0')))
+    require(changed.issubset(allowed), 'WORKTREE_NON_RULE_INPUT_DIRTY')
+    return {name: sha(W / name) for name in sorted(changed)}
+
+
+def pin_build_worktree(config=None):
+    if config is not None and config.get('sourceMode') == 'snapshot':
+        require(worktree_rule_inputs() == config['preservedUserRules'], 'PRESERVED_USER_RULE_DRIFT')
+        require(git(W, 'rev-parse', 'HEAD') == config['revisions']['worktree'], 'SOURCE_REVISION_DRIFT')
+    else:
+        pin(W, None if config is None else config['revisions']['worktree'])
+
+
+def pin_build_sources(root, config):
+    for name in ('runtime', 'solution', 'core'):
+        if config.get('sourceMode') != 'snapshot':
+            pin(root / name, config['revisions'][name]); continue
+        record = config['sourceSnapshots'][name]
+        origin = Path(config[name + 'Origin'])
+        pin(origin, config['revisions'][name])
+        require({path: sha(origin / path) for path in record['files']} == record['files'], 'SOURCE_ORIGIN_BYTES_DRIFT')
+        require({path: sha(root / name / path) for path in record['files']} == record['files'], 'SOURCE_SNAPSHOT_BYTES_DRIFT')
+        require(source_manifest(root / name) == record['scan'], 'SOURCE_SNAPSHOT_INPUT_SET_DRIFT')
+
+
 def tools_manifest():
     paths=[Path(__file__),Path(__file__).with_name('jiuwen_candidate_build_test.py'),
            *[Path(__file__).with_name(name+'.py') for name in ('jiuwen_shadow_first_create','jiuwen_money_http',
               'jiuwen_confirmation_joint_recovery','jiuwen_confirmation_permit_recovery')],
-           W/'scripts/observability/freeze-jiuwen-consumer-release.py',W/'scripts/observability/start-jiuwen-consumer-native.py']
+           *[Path(__file__).with_name(name) for name in ('jiuwen_platform_candidate_build.py',
+               'jiuwen_platform_candidate_build_test.py', 'jiuwen_frozen_ui_test.mjs', 'jiuwen_native_window_test.py')],
+           *[W/'scripts/observability'/name for name in ('freeze-jiuwen-consumer-release.py',
+               'start-jiuwen-consumer-native.py', 'run-jiuwen-native-window.py', 'serve-jiuwen-frozen-ui.mjs',
+               'run-jiuwen-recovery-window.py', 'run-jiuwen-trace-recovery-window.py')]]
     return {str(path.resolve()):sha(path) for path in paths}
 
 
@@ -188,12 +281,14 @@ def build_environment(source,java,temp):
     env={key:value for key,value in source.items() if allowed(key)}
     env['JAVA_HOME']=str(java.parent.parent);env['PATH']=str(java.parent)+os.pathsep+env['PATH']
     env['TEMP']=env['TMP']=str(temp)
+    env['MAVEN_OPTS']='-Dfile.encoding=UTF-8'
     return env
 
 
 def owned_command(command,root,environment,log):
     """Observe descendants of this actual created handle; never kill by image or port."""
     process=None;primary=None;cleanup=[];registered={};forced=False;started=time.monotonic()
+    started_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
     def observe():
         if process is None or process.poll() is not None:return
         try:
@@ -244,7 +339,8 @@ def owned_command(command,root,environment,log):
             actual={'pid':process.pid if process else None,'actual_exit':process.poll() if process else None,
                     'primaryError':type(primary).__name__ if primary else None,'cleanupErrors':cleanup,
                     'ownedIdentities':[{'pid':key[0],'created':key[1]} for key in registered],
-                    'ownedStillRunning':live,'seconds':time.monotonic()-started,'command':command}
+                    'ownedStillRunning':live,'seconds':time.monotonic()-started,'command':command,
+                    'startedAtUtc': started_utc, 'endedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat()}
             try:write(log.parent/'actual-exit.json',actual)
             except BaseException as error:
                 if primary is None:raise
@@ -257,12 +353,14 @@ def owned_command(command,root,environment,log):
 
 
 def run_stage(name,root,goals,config,required_modules,required_suites):
+    pin_executables(config)
     directory=Path(config['root'])/'evidence'/name;directory.mkdir()
     before=source_manifest(root);write(directory/'source-before.json',before)
     env=build_environment(os.environ,Path(config['java']),Path(config['root'])/'temp')
     command=[config['maven'],'-o','-B','-ntp','-Dmaven.repo.local='+str(Path(config['root'])/'repository'),
              '-Djava.io.tmpdir='+env['TEMP'],*goals]
     actual=owned_command(command,root,env,directory/'maven.log')
+    pin_executables(config)
     after=source_manifest(root);write(directory/'source-after.json',after)
     reports={key:root/path/'target/surefire-reports' for key,path in required_modules.items()}
     suites=read_reports(reports,directory/'xml')
@@ -299,16 +397,25 @@ def six_sut_stage(demo, selected, redis):
 
 def prepare(args):
     root=args.root.resolve();require(not root.exists(),'CLOSURE_ALREADY_EXISTS')
-    revisions={name:pin(path) for name,path in [('runtime',args.runtime_source),('solution',args.solution_source),('core',args.core_source),('worktree',W)]}
+    mode = getattr(args, 'source_mode', 'worktree')
+    require(mode in ('worktree', 'snapshot'), 'SOURCE_MODE_INVALID')
+    preserved = worktree_rule_inputs() if mode == 'snapshot' else None
+    revisions={name:pin(path) for name,path in [('runtime',args.runtime_source),('solution',args.solution_source),('core',args.core_source)]}
+    revisions['worktree'] = git(W, 'rev-parse', 'HEAD') if mode == 'snapshot' else pin(W)
     tool_inputs=tools_manifest()
     require(args.template_lock.is_file(),'TEMPLATE_LOCK_MISSING')
     template_sha=sha(args.template_lock)
     root.mkdir();(root/'evidence').mkdir();(root/'temp').mkdir()
     write(root/'evidence/shared-cache-before.json',cache_manifest(args.cache_source))
-    for name,source in [('runtime',args.runtime_source),('solution',args.solution_source)]:
-        subprocess.run(['git','-C',str(source),'worktree','add','--detach',str(root/name),revisions[name]],check=True,
-                       stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-    (root/'core').symlink_to(args.core_source.resolve(),target_is_directory=True)
+    snapshots = {}
+    if mode == 'snapshot':
+        for name, source in [('runtime', args.runtime_source), ('solution', args.solution_source), ('core', args.core_source)]:
+            snapshots[name] = export_source_snapshot(source, root / name)
+    else:
+        for name,source in [('runtime',args.runtime_source),('solution',args.solution_source)]:
+            subprocess.run(['git','-C',str(source),'worktree','add','--detach',str(root/name),revisions[name]],check=True,
+                           stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        (root/'core').symlink_to(args.core_source.resolve(),target_is_directory=True)
     shutil.copytree(args.cache_source,root/'repository')
     require(cache_manifest(root/'repository')==json.loads((root/'evidence/shared-cache-before.json').read_text()),'CACHE_COPY_MISMATCH')
     original=args.cache_source/'com/openjiuwen/agent-service-app/0.1.3/agent-service-app-0.1.3.jar'
@@ -318,17 +425,67 @@ def prepare(args):
     write(root/'evidence/a1-origin.json',origin)
     fixtures = export_build_fixtures(W, revisions['worktree'], root)
     write(root/'evidence/fixture-origin.json', fixtures)
-    for name in revisions:
+    for name in ('runtime', 'solution', 'core'):
         pin({'runtime':args.runtime_source,'solution':args.solution_source,'core':args.core_source,'worktree':W}[name],revisions[name])
     require(tools_manifest()==tool_inputs,'PREPARATION_TOOL_DRIFT')
     config={'root':str(root),'revisions':revisions,'toolInputs':tool_inputs,'coreSource':str(args.core_source.resolve()),
+            'sourceMode': mode, 'sourceSnapshots': snapshots, 'preservedUserRules': preserved,
+            'coreOrigin': str(args.core_source.resolve()),
             'runtimeOrigin':str(args.runtime_source.resolve()),'solutionOrigin':str(args.solution_source.resolve()),
             'sharedCache':str(args.cache_source.resolve()),'templateLock':str(args.template_lock.resolve()),'templateLockSha256':template_sha,
             'java':str(args.java.resolve()),'maven':str(args.maven.resolve()),'redis':str(args.redis.resolve()),
             'a1ExportSha256':sha(root/'evidence/a1-origin.json'),'fixtureInputs':fixtures,'coreSha256':sha(root/'repository/com/openjiuwen/agent-core-java/0.1.17-obs-bank-consumer-1/agent-core-java-0.1.17-obs-bank-consumer-1.jar')}
+    if getattr(args, 'release_root', None) is not None:
+        release = args.release_root.resolve()
+        require(release.is_relative_to((W / 'tmp/test/releases').resolve()) and not release.exists(),
+                'RELEASE_LOCATION_INVALID_OR_EXISTS')
+        config['releaseRoot'] = str(release)
     require(sha(args.template_lock)==template_sha,'PREPARATION_TEMPLATE_DRIFT')
+    if mode == 'snapshot':
+        require(getattr(args, 'ui_source', None) is not None and getattr(args, 'platform_cache_source', None) is not None,
+                'CURRENT_PLATFORM_INPUTS_REQUIRED')
+        require(getattr(args, 'unsupported_redis', None) is not None and args.unsupported_redis.is_file(),
+                'UNSUPPORTED_REDIS_NEGATIVE_CONTROL_REQUIRED')
+        config['unsupportedRedis'] = {'path': str(args.unsupported_redis.resolve()), 'sha256': sha(args.unsupported_redis)}
+        import jiuwen_platform_candidate_build as platform
+        config['platform'] = platform.prepare(args, root, revisions)
+    config['executableInputs'] = {str(path.resolve()): sha(path) for path in (args.java, args.maven, args.redis)}
+    if mode == 'snapshot':
+        for path in (args.unsupported_redis, Path(config['platform']['node']), Path(config['platform']['npm'])):
+            config['executableInputs'][str(path.resolve())] = sha(path)
+    pin_build_worktree(config); pin_build_sources(root, config)
     write(root/'preflight.json',config)
     print('ISOLATED_SOURCE_CACHE_READY',flush=True)
+
+
+def release_path(root, config):
+    return Path(config.get('releaseRoot', root / 'release'))
+
+
+def pin_executables(config):
+    require(all(sha(Path(path)) == expected for path, expected in config.get('executableInputs', {}).items()),
+            'BUILD_EXECUTABLE_DRIFT')
+
+
+def current_support_inputs(old, platform, config, demo):
+    """Use the old lock only for the pinned collector binary; old releases are never rewritten."""
+    frozen = {}
+    for key, value in old['frozen_artifacts'].items():
+        if key == 'backend': source = Path(platform['backend']['artifact'])
+        elif key.startswith('launcher/'): source = W / 'scripts/observability' / Path(key).name
+        elif key == 'gateway/gateway.py': source = W / 'demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py'
+        elif key == 'collector/config-demo.yaml': source = W / 'observability/otel-collector/config-demo.yaml'
+        elif key == 'collector/otelcol-contrib.exe':
+            source = Path(value['source']); require(sha(source) == value['sha256'], 'PINNED_COLLECTOR_BINARY_DRIFT')
+        elif key == 'redis/redis-server.exe': source = Path(config['redis'])
+        elif key == 'reranker/mock_reranker.py': source = demo / 'mock_reranker.py'
+        else: raise Rejected('UNKNOWN_LEGACY_SUPPORT_ROLE')
+        frozen[key] = {'source': str(source), 'sha256': sha(source)}
+    for name in ('run-jiuwen-recovery-window.py', 'run-jiuwen-trace-recovery-window.py', 'serve-jiuwen-frozen-ui.mjs'):
+        source = W / 'scripts/observability' / name
+        frozen['launcher/' + name] = {'source': str(source), 'sha256': sha(source)}
+    frozen['ui-runtime/node.exe'] = {'source': platform['node'], 'sha256': sha(Path(platform['node']))}
+    return {**old, **platform, 'frozen_artifacts': frozen}
 
 
 def load_pinned_template(config):
@@ -430,8 +587,8 @@ def capture_output_attestation(root,config):
     path=root/'evidence/output-attestation.json';write(path,record);return sha(path)
 
 
-def copy_output_attestation(root):
-    source=root/'evidence/output-attestation.json';target=root/'release/output-attestation.json'
+def copy_output_attestation(root, config=None):
+    source=root/'evidence/output-attestation.json';target=release_path(root, config or {})/'output-attestation.json'
     with source.open('rb') as stream,target.open('xb') as dest:shutil.copyfileobj(stream,dest)
     require(sha(source)==sha(target) and not source.samefile(target),'OUTPUT_ATTESTATION_COPY_DRIFT')
     target.chmod(stat.S_IREAD)
@@ -493,8 +650,10 @@ def certify(args):
     original_summary=json.loads(original.read_text(encoding='utf-8'))
     stages=certification_stages(original_summary)
     output_digest=verify_output_attestation(root,original_summary,config)
-    require(not (root/'release').exists(),'CERTIFICATION_RELEASE_ALREADY_EXISTS')
-    verification_commit=pin(W);compile_commit=config['revisions']['worktree'];current_tools=tools_manifest()
+    require(not (release_path(root,config)).exists(),'CERTIFICATION_RELEASE_ALREADY_EXISTS')
+    if config.get('sourceMode') == 'snapshot': pin_build_worktree(config)
+    verification_commit=git(W,'rev-parse','HEAD') if config.get('sourceMode') == 'snapshot' else pin(W)
+    compile_commit=config['revisions']['worktree'];current_tools=tools_manifest()
     require(git(W,'rev-parse',compile_commit+':'+A1)==git(W,'rev-parse',verification_commit+':'+A1),
             'CERTIFICATION_A1_GIT_INPUT_CHANGED')
     allowed={'test/observability/jiuwen_candidate_build.py','test/observability/jiuwen_candidate_build_test.py',
@@ -519,7 +678,7 @@ def certify(args):
     after=json.loads((root/'evidence/all-source-after.json').read_text(encoding='utf-8'))
     require(set(before)=={'runtime','solution','a1','test'} and before==after,'CERTIFICATION_FRESH_SOURCE_SET_INVALID')
     require({key:source_manifest(root/key) for key in before}==before,'CERTIFICATION_SOURCE_DRIFT')
-    for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
+    pin_build_sources(root,config)
     pin(Path(config['runtimeOrigin']),config['revisions']['runtime']);pin(Path(config['solutionOrigin']),config['revisions']['solution'])
     shared=json.loads((root/'evidence/shared-cache-before.json').read_text(encoding='utf-8'))
     require(cache_manifest(Path(config['sharedCache']))==shared,'SHARED_REPOSITORY_CHANGED')
@@ -557,29 +716,29 @@ def certify(args):
                   **{key+'Commit':value for key,value in config['revisions'].items()}}
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
-        manifest=freezer.freeze(demo,root/'release',libraries,baseline)
-        copy_output_attestation(root)
+        manifest=freezer.freeze(demo,release_path(root,config),libraries,baseline)
+        copy_output_attestation(root,config)
         result['readback']=verify_release(root,manifest,freezer)
         frozen={}
         for key,value in old['frozen_artifacts'].items():
             source=demo/'mock_reranker.py' if key=='reranker/mock_reranker.py' else Path(value['source'])
             if key in ('backend','collector/otelcol-contrib.exe','redis/redis-server.exe'):
                 require(sha(source)==value['sha256'],'FIXED_SUPPORT_ARTIFACT_DRIFT')
-            target=root/'release/supporting-artifacts'/key;target.parent.mkdir(parents=True,exist_ok=True)
+            target=release_path(root,config)/'supporting-artifacts'/key;target.parent.mkdir(parents=True,exist_ok=True)
             with source.open('rb') as stream,target.open('xb') as dest:shutil.copyfileobj(stream,dest)
             require(sha(target)==sha(source) and not target.samefile(source),'SUPPORT_COPY_DRIFT');target.chmod(stat.S_IREAD)
             frozen[key]={'source':str(source),'path':str(target),'sha256':sha(target),'bytes':target.stat().st_size,'independent_copy':True}
         ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
         lock={'state':'same fresh artifact inputs independently certified; NOT runtime loading','backend':old['backend'],'ui':ui,
               'files':{entry['source']:{'sha256':entry['sha256']} for entry in frozen.values()},'frozen_artifacts':frozen,
-              'candidateManifestSha256':sha(root/'release/sut-manifest-experiment.json'),'outputAttestationSha256':output_digest,
+              'candidateManifestSha256':sha(release_path(root,config)/'sut-manifest-experiment.json'),'outputAttestationSha256':output_digest,
               'compileWorktreeCommit':compile_commit,'verificationWorktreeCommit':verification_commit,
               'toolchain':{'java':{'path':config['java'],'sha256':sha(Path(config['java']))},'maven':{'path':config['maven'],'sha256':sha(Path(config['maven']))}},
               'moneyActivation':{'state':'NOT_RUN','profileCreated':False,'defaultEnabled':False}}
-        write(root/'release/role-lock.json',lock);(root/'release/role-lock.json').chmod(stat.S_IREAD)
+        write(release_path(root,config)/'role-lock.json',lock);(release_path(root,config)/'role-lock.json').chmod(stat.S_IREAD)
         env=build_environment(os.environ,Path(config['java']),root/'temp')
         actual=owned_command([__import__('sys').executable,frozen['launcher/start-jiuwen-consumer-native.py']['path'],
-            '--manifest',str(root/'release/sut-manifest-experiment.json'),'--closure-root',str(root),
+            '--manifest',str(release_path(root,config)/'sut-manifest-experiment.json'),'--closure-root',str(root),
             '--data-dir',str(root/'native-not-created'),'--vault-root',str(W),'--verify-only'],W,env,output/'launcher-verify.log')
         write(output/'launcher-actual-exit.json',actual)
         require(actual['actual_exit']==0 and not (root/'native-not-created').exists(),'ORIGINAL_LAUNCHER_VERIFY_FAILED')
@@ -587,11 +746,11 @@ def certify(args):
                 'ORIGINAL_PIPELINE_WAS_REWRITTEN')
         require({key:source_manifest(root/key) for key in before}==before,'CERTIFICATION_FINAL_SOURCE_DRIFT')
         require(cache_manifest(Path(config['sharedCache']))==shared,'SHARED_REPOSITORY_CHANGED')
-        for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
+        pin_build_sources(root,config)
         pin(W,verification_commit);require(tools_manifest()==current_tools,'CERTIFICATION_TOOL_DRIFT');load_pinned_template(config)
         verify_output_attestation(root,original_summary,config)
-        result.update(complete=True,manifestSha256=sha(root/'release/sut-manifest-experiment.json'),
-                      roleLockSha256=sha(root/'release/role-lock.json'),verificationTools=current_tools)
+        result.update(complete=True,manifestSha256=sha(release_path(root,config)/'sut-manifest-experiment.json'),
+                      roleLockSha256=sha(release_path(root,config)/'role-lock.json'),verificationTools=current_tools)
         print('SAME_FRESH_ARTIFACTS_CERTIFIED_NATIVE_NOT_RUN',flush=True)
     finally:save()
 
@@ -601,7 +760,7 @@ def build(args):
     require(Path(config['root']).resolve()==root,'PREFLIGHT_ROOT_MISMATCH')
     require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_VERSION_MISMATCH')
     old=load_pinned_template(config)
-    pin(W,config['revisions']['worktree'])
+    pin_build_worktree(config)
     verify_build_fixtures(root,config.get('fixtureInputs'))
     require(sha(root/'evidence/a1-origin.json')==config['a1ExportSha256'],'A1_ORIGIN_MANIFEST_DRIFT')
     for name,item in json.loads((root/'evidence/a1-origin.json').read_text()).items():
@@ -612,7 +771,7 @@ def build(args):
     save()
     try:
         before={key:source_manifest(root/key) for key in ('runtime','solution','a1','test')};write(evidence/'all-source-before.json',before)
-        for key in ('runtime','solution','core'):pin(root/key,config['revisions'][key])
+        pin_build_sources(root,config)
         redis='-Dfeat037.redis.executable='+config['redis'];selected=['bank-demo-common',*[role+'-agent-runtime' for role in ROLES]]
         runtime_modules={'spec':'service/agent-service-spec','common':'service/agent-service-adapters/agent-service-adapters-common',
                          'agentcore':'service/agent-service-adapters/agent-service-adapters-agentcore','app':'service/agent-service-app'}
@@ -624,10 +783,26 @@ def build(args):
                 ('a1',root/'a1',[redis,'-Dbank.business-result.vertical.enabled=true','clean','install'],{'a1':'.'},
                  ['com.bankdemo.jiuwen.result.BankRootStreamClosureProcessTest','com.bankdemo.jiuwen.result.BankModelFailureRailTest','com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest','com.openjiuwen.service.app.orchestrator.BankBusinessResultHttpVerticalTest']),
                 six_sut_stage(demo, selected, redis)]
+        if config.get('sourceMode') == 'snapshot':
+            stages[0][4].extend('com.openjiuwen.service.app.controller.a2a.push.' + name for name in
+                                ('DurablePushHttpDeliveryTest', 'DurablePushRuntimeTest'))
+            stages[0][4].append('com.openjiuwen.service.app.hosting.HostedDurablePushTest')
+            stages[1][4].append('com.openjiuwen.service.adapters.agentcore.ext.autoconfigure.DurablePushDeploymentAutoConfigurationTest')
+            negative = config['unsupportedRedis']
+            require(sha(Path(negative['path'])) == negative['sha256'], 'NEGATIVE_CONTROL_BINARY_DRIFT')
+            for _, _, goals, _, _ in stages: goals.insert(0, '-Djiuwen.config.unsupported.redis.executable=' + negative['path'])
         for name,path,goals,reports,required in stages:
             print('START '+name,flush=True)
             summary['stages'][name]=run_stage(name,path,goals,config,reports,required);save();print('END '+name,flush=True)
             require(tools_manifest()==config['toolInputs'],'BUILD_TOOL_DRIFT')
+        if config.get('sourceMode') == 'snapshot':
+            import jiuwen_platform_candidate_build as platform_builder
+            print('START current-platform', flush=True)
+            platform = platform_builder.build(config)
+            pin_executables(config)
+            old = current_support_inputs(old, platform, config, demo)
+            summary['platform'] = platform
+            save(); print('END current-platform', flush=True)
         after={key:source_manifest(root/key) for key in before};write(evidence/'all-source-after.json',after)
         require(before==after,'WHOLE_SOURCE_DRIFT')
         verify_build_fixtures(root,config.get('fixtureInputs'))
@@ -639,8 +814,8 @@ def build(args):
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}
         baseline={'sourceVersion':'0.1.16','coreSha256':config['coreSha256'],'businessResultRoles':validated_observation_roles(demo),'outputAttestationSha256':summary['outputAttestationSha256'],**{key+'Commit':value for key,value in config['revisions'].items()}}
-        manifest=freezer.freeze(demo,root/'release',libraries,baseline)
-        copy_output_attestation(root)
+        manifest=freezer.freeze(demo,release_path(root,config),libraries,baseline)
+        copy_output_attestation(root,config)
         summary['readback']=verify_release(root,manifest,freezer)
         # Copy each support artifact to immutable new storage; never inherit an active profile.
         load_pinned_template(config)
@@ -648,28 +823,36 @@ def build(args):
         for key,value in old['frozen_artifacts'].items():
             source=Path(value['source'])
             if key=='reranker/mock_reranker.py':source=demo/'mock_reranker.py'
-            if key in ('backend','collector/otelcol-contrib.exe','redis/redis-server.exe'):require(sha(source)==value['sha256'],'FIXED_SUPPORT_ARTIFACT_DRIFT')
-            target=root/'release/supporting-artifacts'/key;target.parent.mkdir(parents=True,exist_ok=True)
+            if config.get('sourceMode') == 'snapshot' or key in ('backend','collector/otelcol-contrib.exe','redis/redis-server.exe'):
+                require(sha(source)==value['sha256'],'FIXED_SUPPORT_ARTIFACT_DRIFT')
+            target=release_path(root,config)/'supporting-artifacts'/key;target.parent.mkdir(parents=True,exist_ok=True)
             with source.open('rb') as stream,target.open('xb') as dest:shutil.copyfileobj(stream,dest)
             require(sha(target)==sha(source) and not target.samefile(source),'SUPPORT_COPY_DRIFT');target.chmod(stat.S_IREAD)
             frozen[key]={'source':str(source),'path':str(target),'sha256':sha(target),'bytes':target.stat().st_size,'independent_copy':True}
-        ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
+        if config.get('sourceMode') == 'snapshot':
+            ui = {name: {**freeze_tree(Path(value['root']), release_path(root,config)/'ui'/name), 'mode': 'frozen-build'}
+                  for name, value in old['ui'].items()}
+            frozen_trees = {'ui-runtime': freeze_tree(Path(old['uiRuntimeSource']), release_path(root,config)/'ui-runtime/node_modules')}
+        else:
+            ui={name:{'root':value['root'],'files':source_manifest(Path(value['root']))} for name,value in old['ui'].items()}
+            frozen_trees = {}
         lock={'state':'artifact inputs verified; NOT runtime loading','backend':old['backend'],'ui':ui,
               'files':{entry['source']:{'sha256':entry['sha256']} for entry in frozen.values()},'frozen_artifacts':frozen,
-              'candidateManifestSha256':sha(root/'release/sut-manifest-experiment.json'),'outputAttestationSha256':summary['outputAttestationSha256'],
+              'candidateManifestSha256':sha(release_path(root,config)/'sut-manifest-experiment.json'),'outputAttestationSha256':summary['outputAttestationSha256'],
               'toolchain':{'java':{'path':config['java'],'sha256':sha(Path(config['java']))},'maven':{'path':config['maven'],'sha256':sha(Path(config['maven']))}},
               'moneyActivation':{'state':'NOT_RUN','profileCreated':False,'defaultEnabled':False}}
-        write(root/'release/role-lock.json',lock);(root/'release/role-lock.json').chmod(stat.S_IREAD)
+        if frozen_trees: lock['frozen_trees'] = frozen_trees
+        write(release_path(root,config)/'role-lock.json',lock);(release_path(root,config)/'role-lock.json').chmod(stat.S_IREAD)
         actual=subprocess.run([__import__('sys').executable,frozen['launcher/start-jiuwen-consumer-native.py']['path'],
-            '--manifest',str(root/'release/sut-manifest-experiment.json'),'--closure-root',str(root),
+            '--manifest',str(release_path(root,config)/'sut-manifest-experiment.json'),'--closure-root',str(root),
             '--data-dir',str(root/'native-not-created'),'--vault-root',str(W),'--verify-only'],capture_output=True)
         (evidence/'launcher-verify.log').write_bytes(actual.stdout+actual.stderr)
         write(evidence/'launcher-actual-exit.json',{'actual_exit':actual.returncode})
         require(actual.returncode==0 and not (root/'native-not-created').exists(),'ORIGINAL_LAUNCHER_VERIFY_FAILED')
-        for name in ('runtime','solution','core'):pin(root/name,config['revisions'][name])
-        summary['manifestSha256']=sha(root/'release/sut-manifest-experiment.json');summary['roleLockSha256']=sha(root/'release/role-lock.json')
+        pin_build_sources(root,config)
+        summary['manifestSha256']=sha(release_path(root,config)/'sut-manifest-experiment.json');summary['roleLockSha256']=sha(release_path(root,config)/'role-lock.json')
         load_pinned_template(config)
-        pin(W,config['revisions']['worktree'])
+        pin_build_worktree(config)
         require(tools_manifest()==config['toolInputs'],'FINAL_TOOL_DRIFT')
         verify_output_attestation(root,summary,config)
         summary['complete']=True;print('ARTIFACT_GATE_COMPLETE_NATIVE_NOT_RUN',flush=True)
@@ -680,6 +863,11 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('phase',choices=['prepare','build','certify']);parser.add_argument('--root',type=Path,required=True)
     parser.add_argument('--certificate-dir',type=Path)
     for name in ('runtime-source','solution-source','core-source','cache-source','template-lock','java','maven','redis'):parser.add_argument('--'+name,type=Path)
+    parser.add_argument('--source-mode', choices=('worktree','snapshot'), default='worktree')
+    parser.add_argument('--release-root', type=Path)
+    parser.add_argument('--ui-source', type=Path)
+    parser.add_argument('--platform-cache-source', type=Path)
+    parser.add_argument('--unsupported-redis', type=Path)
     args=parser.parse_args()
     if args.phase=='prepare':
         require(all(getattr(args,k.replace('-','_')) for k in ('runtime-source','solution-source','core-source','cache-source','template-lock','java','maven','redis')),'PREPARE_INPUTS_MISSING');prepare(args)
