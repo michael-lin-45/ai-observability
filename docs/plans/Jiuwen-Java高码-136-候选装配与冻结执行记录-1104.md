@@ -77,3 +77,6 @@ W164a977源的j136c-1104整体actual1，20:44:36.913156Z至21:16:16.216930Z，18
 裁决：允许新producer根j136d-1104严格核定复用C的成功完整Java/Backend门及同字节产物，R仍独立核原Runtime门。生产Java、完整POM/资源/fixture、实际classpath JAR、Java/Maven/Redis及Core源未变；C的backend已在失败前留下真实post-Full制品基准。因此不重跑未受TypeScript输出分类影响的后端20分钟Full，也不重灌已闭源/组件。资格核验必须检查来源commit/工作字节、真实整门命令（不能带定向/skip）、exit/cleanup/进程birth、源首尾、完整XML/日志、实际依赖和主class/JAR/内嵌依赖；任一变化不得复用。复制必须create-only真实副本。保留原执行时间与C整体FAIL，D记录新的复用核定和自身producer输出基准，绝不事后伪造C缺失的global attestation。新UI完整fresh及最后复制/读回/原consumer门仍须执行，不能用失败S/Backend Full或定向绿拼签。
 
 来源：https://www.typescriptlang.org/tsconfig/tsBuildInfoFile.html 及 https://www.typescriptlang.org/tsconfig/outDir.html 。负控：源码/原XML/真实exit/依赖库被改须拒绝；已声明编译输出缺席旧snapshot并重生成合法。候选/原生/正式状态仍未签，账本94不变。
+
+
+第四次准备j136d-1104实际已于21:48:11.061216Z正常完成，actual0，468.641秒（开始21:40:22.427085Z）；计划终止时PID已自然退出，NoSuchProcess发生在terminate之前，未执行终止，不写成中止。完整复用资格首次通过，原执行门和产物均仍来自C/A，不增加测试执行次数。发现新资格工具对跨XML重复classpath JAR重复读SHA，测试两份XML同一Jar实际读2次先红；按同一次核验内规范路径去重后1次，所有源/依赖/前后核定判据仍在。只改资格工具与直接测试，不改生产、POM、UI、旧回执。为锁定新工具，使用新E准备根j136e-1104，复用D已合格私仓字节及C成功完整门；D原preflight/actual0保留，不改旧source锁。

@@ -68,7 +68,9 @@ def dependency_jars(phase, origin, root):
                 jar = Path(value).resolve()
                 if jar.suffix.lower() != '.jar': continue
                 gate.require(jar.is_relative_to(origin), 'QUALIFIED_EXTERNAL_DEPENDENCY')
-                key = jar.relative_to(origin).as_posix(); digest = gate.sha(jar)
+                key = jar.relative_to(origin).as_posix()
+                if key in dependencies: continue
+                digest = gate.sha(jar)
                 if key.startswith('repository/'):
                     gate.require(gate.sha(root / key) == digest, 'QUALIFIED_DEPENDENCY_JAR_CHANGED')
                 dependencies[key] = digest

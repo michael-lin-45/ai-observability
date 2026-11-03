@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
+import xml.etree.ElementTree as ET
 import zipfile
 import jiuwen_candidate_build as gate
 import jiuwen_qualified_build_reuse as subject
@@ -10,6 +12,26 @@ from jiuwen_shadow_first_create import Rejected
 
 
 class QualifiedBuildReuseTest(unittest.TestCase):
+    def test_same_classpath_jar_is_hashed_once_per_qualification_scan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory); origin = base / 'origin'; target = base / 'target'; phase = origin / 'phase'
+            (origin / 'repository').mkdir(parents=True); (target / 'repository').mkdir(parents=True)
+            jar = origin / 'repository/owned.jar'; jar.write_bytes(b'unchanged dependency')
+            (target / 'repository/owned.jar').write_bytes(jar.read_bytes()); (phase / 'xml/owned').mkdir(parents=True)
+            for index in range(2):
+                suite = ET.Element('testsuite'); props = ET.SubElement(suite, 'properties')
+                ET.SubElement(props, 'property', name='surefire.test.class.path', value=str(jar))
+                ET.ElementTree(suite).write(phase / f'xml/owned/TEST-{index}.xml')
+            original_sha = gate.sha; reads = {}
+            def counted(path):
+                key = Path(path).resolve(); reads[key] = reads.get(key, 0) + 1
+                return original_sha(path)
+            with mock.patch.object(gate, 'sha', side_effect=counted):
+                result = subject.dependency_jars(phase, origin, target)
+            self.assertEqual({'repository/owned.jar': original_sha(jar)}, result)
+            self.assertEqual(1, reads[jar.resolve()])
+            self.assertEqual(1, reads[(target / 'repository/owned.jar').resolve()])
+
     def test_whole_stage_refuses_targeted_commands_changed_xml_or_nonzero_exit(self):
         with tempfile.TemporaryDirectory() as directory:
             phase = Path(directory); xml = phase / 'xml/owned'; xml.mkdir(parents=True)
