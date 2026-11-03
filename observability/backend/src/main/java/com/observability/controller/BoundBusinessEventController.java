@@ -47,6 +47,8 @@ public class BoundBusinessEventController {
             return ResponseEntity.status(401).body(ApiResponse.error(40101, "BOUND_INTERACTION_UNVERIFIED"));
         } catch (BoundInteractionService.ExpiredException expired) {
             return ResponseEntity.status(403).body(ApiResponse.error(40301, "BOUND_INTERACTION_EXPIRED"));
+        } catch (BoundInteractionService.UnregisteredException unregistered) {
+            return ResponseEntity.status(403).body(ApiResponse.error(40302, "BOUND_INTERACTION_UNREGISTERED"));
         } catch (BoundInteractionService.ConflictException conflict) {
             return ResponseEntity.status(409).body(ApiResponse.error(40901, "BOUND_INTERACTION_CONFLICT"));
         }

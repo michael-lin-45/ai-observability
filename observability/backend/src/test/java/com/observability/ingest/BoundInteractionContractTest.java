@@ -28,10 +28,43 @@ class BoundInteractionContractTest {
     private BusinessEventRepository repository;
 
     private BoundInteractionService service;
+    private SystemDirectory directory;
+
+    private static Map<String, BoundInteractionService.IssuerScope> ownedIssuer() {
+        return Map.of("owned-key", new BoundInteractionService.IssuerScope(
+                "mobile-bank-jiuwen-java", "bank-vertical-root"));
+    }
 
     @BeforeEach
     void setUp() {
-        service = new BoundInteractionService(repository, Map.of("owned-key", KEY));
+        directory = registry("ACTIVE");
+        service = new BoundInteractionService(repository, Map.of("owned-key", KEY), directory, ownedIssuer());
+    }
+
+    /** Bank system registered as ACTIVE (or with the given status) with one owned producer. */
+    private static SystemDirectory registry(String status) {
+        SystemDirectory registry = org.mockito.Mockito.mock(SystemDirectory.class);
+        org.mockito.Mockito.when(registry.systems()).thenReturn(List.of(
+                new RegisteredSystem("mobile-bank-jiuwen-java", "openjiuwen-v1",
+                        java.util.Set.of("owned-model-agent"), null, status),
+                new RegisteredSystem("other-registered-system", "openjiuwen-v1",
+                        java.util.Set.of("other-agent"), null, "ACTIVE")));
+        org.mockito.Mockito.when(registry.systemKeyForProducer("bank-vertical-root"))
+                .thenReturn(java.util.Optional.of("mobile-bank-jiuwen-java"));
+        org.mockito.Mockito.when(registry.systemKeyForProducer("unknown-producer"))
+                .thenReturn(java.util.Optional.empty());
+        org.mockito.Mockito.when(registry.systemKeyForProducer("other-producer"))
+                .thenReturn(java.util.Optional.of("other-registered-system"));
+        return registry;
+    }
+
+    @Test
+    void ownedKeyCannotImpersonateAnotherRegisteredSystemAndProducer() {
+        String foreign = bindingWithIdentity("other-registered-system", "other-producer",
+                "nonce-foreign", "card-foreign", List.of("shown"), now() - 1000, now() + 300_000);
+        assertThatThrownBy(() -> service.accept(foreign, "shown"))
+                .isInstanceOf(BoundInteractionService.UnregisteredException.class);
+        assertThat(repository.count()).isZero();
     }
 
     @Test
@@ -113,8 +146,7 @@ class BoundInteractionContractTest {
     }
 
     @Test
-    void sameEventIdWithDifferentContentConflicts() {
-        // Same nonce + action but a different card: stable id collides, content differs.
+    void sameEventIdWithDifferentContentConflicts() {        // Same nonce + action but a different card: stable id collides, content differs.
         String first = binding("nonce-g", "card-5", List.of("shown"),
                 now() - 1000, now() + 300_000);
         String second = binding("nonce-g", "card-OTHER", List.of("shown"),
@@ -122,6 +154,70 @@ class BoundInteractionContractTest {
         service.accept(first, "shown");
         assertThatThrownBy(() -> service.accept(second, "shown"))
                 .isInstanceOf(BoundInteractionService.ConflictException.class);
+    }
+
+    /**
+     * N9-UI06：签名正确不等于可以跨系统写。
+     *
+     * <p>旧的 `accept` 只验 MAC，于是任何持 key 的一方都能把事件写成别的 systemKey/producer；
+     * 现在必须由 obs_system/obs_system_producer 登记解析，拒收时一行都不落。</p>
+     */
+    @Test
+    void signedBindingForForeignProducerOrWrongSystemIsForbiddenAndAddsNothing() {
+        String foreignProducer = bindingWithIdentity("mobile-bank-jiuwen-java", "unknown-producer",
+                "nonce-h", "card-6", List.of("shown"), now() - 1000, now() + 300_000);
+        assertThatThrownBy(() -> service.accept(foreignProducer, "shown"))
+                .isInstanceOf(BoundInteractionService.UnregisteredException.class);
+
+        String crossSystemProducer = bindingWithIdentity("mobile-bank-jiuwen-java", "other-producer",
+                "nonce-i", "card-6", List.of("shown"), now() - 1000, now() + 300_000);
+        assertThatThrownBy(() -> service.accept(crossSystemProducer, "shown"))
+                .isInstanceOf(BoundInteractionService.UnregisteredException.class);
+
+        String unregisteredSystem = bindingWithIdentity("made-up-system", "bank-vertical-root",
+                "nonce-j", "card-6", List.of("shown"), now() - 1000, now() + 300_000);
+        assertThatThrownBy(() -> service.accept(unregisteredSystem, "shown"))
+                .isInstanceOf(BoundInteractionService.UnregisteredException.class);
+
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    void withdrawnSystemNoLongerAcceptsBoundInteractions() {
+        BoundInteractionService withdrawn = new BoundInteractionService(
+                repository, Map.of("owned-key", KEY), registry("DISABLED"), ownedIssuer());
+        String binding = binding("nonce-k", "card-7", List.of("shown"),
+                now() - 1000, now() + 300_000);
+        assertThatThrownBy(() -> withdrawn.accept(binding, "shown"))
+                .isInstanceOf(BoundInteractionService.UnregisteredException.class);
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    void productionCertificateIsStillAcceptedForItsOwnSystem() {
+        String binding = bindingWithIdentity("mobile-bank-jiuwen-java", "bank-vertical-root",
+                "nonce-l", "card-8", List.of("shown"), now() - 1000, now() + 300_000);
+        BoundInteractionService.Receipt receipt = service.accept(binding, "shown");
+        assertThat(receipt.replay()).isFalse();
+        assertThat(repository.findAll()).singleElement()
+                .satisfies(row -> assertThat(row.getSystemKey()).isEqualTo("mobile-bank-jiuwen-java"));
+    }
+
+    private static String bindingWithIdentity(String systemKey, String producer, String nonce,
+            String cardId, List<String> actions, long issuedAt, long expiresAt) {
+        return signed("{\"schema\":\"1\",\"keyId\":\"owned-key\",\"systemKey\":\"" + systemKey + "\""
+                + ",\"producer\":\"" + producer + "\",\"sessionId\":\"sid-bound\""
+                + ",\"turnId\":\"turn-bound\",\"cardId\":\"" + cardId + "\""
+                + ",\"flowId\":\"flow-transfer\",\"actions\":[" + actions.stream()
+                        .map(action -> "\"" + action + "\"").reduce((a, b) -> a + "," + b).orElse("")
+                + "],\"nonce\":\"" + nonce + "\",\"issuedAt\":" + issuedAt
+                + ",\"expiresAt\":" + expiresAt + "}", KEY);
+    }
+
+    private static String signed(String payload, byte[] key) {
+        String encoded = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        return BoundInteractionService.PREFIX + encoded + "." + mac(encoded, key);
     }
 
     private static long now() {

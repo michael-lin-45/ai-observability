@@ -24,6 +24,10 @@ public class BoundInteractionConfiguration {
     @ConfigurationProperties(prefix = "observability.bound-interaction")
     public static class BoundInteractionProperties {
         private Map<String, String> keys = new LinkedHashMap<>();
+        private Map<String, IssuerProperties> issuers = new LinkedHashMap<>();
+
+        public Map<String, IssuerProperties> getIssuers() { return issuers; }
+        public void setIssuers(Map<String, IssuerProperties> issuers) { this.issuers = issuers; }
 
         public Map<String, String> getKeys() {
             return keys;
@@ -34,12 +38,24 @@ public class BoundInteractionConfiguration {
         }
     }
 
+    public static class IssuerProperties {
+        private String systemKey;
+        private String producer;
+        public String getSystemKey() { return systemKey; }
+        public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
+        public String getProducer() { return producer; }
+        public void setProducer(String producer) { this.producer = producer; }
+    }
+
     @Bean
     public BoundInteractionService boundInteractionService(BusinessEventRepository repository,
-            BoundInteractionProperties properties) {
+            BoundInteractionProperties properties, SystemDirectory directory) {
         Map<String, byte[]> decoded = new LinkedHashMap<>();
         properties.getKeys().forEach((keyId, secret) -> decoded.put(keyId, Base64.getDecoder().decode(secret)));
-        return new BoundInteractionService(repository, decoded);
+        Map<String, BoundInteractionService.IssuerScope> issuers = new LinkedHashMap<>();
+        properties.getIssuers().forEach((id, issuer) -> issuers.put(id,
+                new BoundInteractionService.IssuerScope(issuer.getSystemKey(), issuer.getProducer())));
+        return new BoundInteractionService(repository, decoded, directory, issuers);
     }
 
     @Bean

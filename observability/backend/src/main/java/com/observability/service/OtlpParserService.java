@@ -479,7 +479,7 @@ public class OtlpParserService {
                 message == null ? "" : message.substring(0, Math.min(message.length(), 300)));
     }
 
-    private static String reasonOf(RuntimeException cause) {
+    static String reasonOf(RuntimeException cause) {
         if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
         if (cause instanceof NegativeLatencyObservation) return "CLOCK_SKEW_NEGATIVE_DURATION";
         if (cause instanceof ObservationOnlySource) return "OBSERVATION_ONLY_SOURCE";
@@ -489,6 +489,13 @@ public class OtlpParserService {
         // Keep catalog fallback for unique names, but account unresolved identities as UNMAPPED.
         if (message.contains("Metric identity is absent or ambiguous in catalog")) {
             return "UNMAPPED";
+        }
+        // Measured 1103: the java native-execution meter emits bank.jiuwen.tool.execution.count and
+        // the platform refuses it while the producer is not a registered owner. That refusal used to
+        // fall through to NAME_MISMATCH, which points the next reader at the metric name - the exact
+        // wrong direction the note above warns about. The guard is governance, so say governance.
+        if (message.contains("NATIVE_TOOL_SOURCE_OWNER_REQUIRED")) {
+            return "TOOL_SOURCE_OWNER_REQUIRED";
         }
         if (message.contains("external or evaluation")) {
             return "NON_REALTIME_STATUS";
@@ -506,6 +513,13 @@ public class OtlpParserService {
         }
         if (message.contains("canonical name") || message.contains("Unknown metric")) {
             return "NAME_MISMATCH";
+        }
+        // A guard that names its refusal in a stable token is already self-describing; folding it
+        // into NAME_MISMATCH sends the reader after the metric name. Measured 1103: exactly that
+        // happened with NATIVE_TOOL_SOURCE_OWNER_REQUIRED, and the next guard's answer
+        // (NON_REALTIME_STATUS) was only visible because it had its own branch.
+        if (message.matches("[A-Z][A-Z0-9_]{5,60}")) {
+            return message;
         }
         return "NAME_MISMATCH";
     }

@@ -176,9 +176,10 @@ public final class BusinessEventFunnelQuery {
 
     private static List<MetricPoint> resultCardClickRate(
             Instant timestamp, List<BusinessEvent> inWindow) {
-        Set<String> impressions = inWindow.stream()
+        Set<CardExposure> impressions = inWindow.stream()
                 .filter(event -> "mbank_result_card_impression".equals(event.getEventType()))
                 .map(BusinessEventFunnelQuery::cardExposureIdentity)
+                .filter(identity -> identity != null)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (impressions.isEmpty()) {
             return List.of();
@@ -186,6 +187,7 @@ public final class BusinessEventFunnelQuery {
         long clickedExposures = inWindow.stream()
                 .filter(event -> "mbank_result_card_click".equals(event.getEventType()))
                 .map(BusinessEventFunnelQuery::cardExposureIdentity)
+                .filter(identity -> identity != null)
                 .filter(impressions::contains)
                 .collect(Collectors.toCollection(LinkedHashSet::new))
                 .size();
@@ -344,14 +346,28 @@ public final class BusinessEventFunnelQuery {
                         || "mbank_business_flow_completed".equals(event.getEventType()));
     }
 
-    private static String cardExposureIdentity(BusinessEvent event) {
-        if (event.getExposureId() == null || event.getExposureId().isBlank()
-                || event.getCardId() == null || event.getCardId().isBlank()) {
-            return eventIdentity(event);
+    /**
+     * One search-result exposure, never the whole turn and never a bound account card.
+     *
+     * <p>BUS-017 is the search-result card click rate. Its catalog contract associates
+     * {@code search_id}, {@code card_id} and {@code exposure_id}. A missing exposure
+     * used to fall through to {@code turnId}, and a later fix counted a bare
+     * {@code cardId}. Either way a bound balance card entered this rate. Those events
+     * stay stored; they wait for their own funnel. Turn id is not an exposure.</p>
+     */
+    private record CardExposure(String session, String search, String exposure, String card) { }
+
+    private static CardExposure cardExposureIdentity(BusinessEvent event) {
+        if (!present(event.getSearchId()) || !present(event.getCardId()) || !present(event.getExposureId())) {
+            return null;
         }
         String session = event.getSessionId() == null ? "" : event.getSessionId().trim();
-        return "card:" + session + ":" + event.getExposureId().trim()
-                + ":" + event.getCardId().trim();
+        return new CardExposure(session, event.getSearchId().trim(),
+                event.getExposureId().trim(), event.getCardId().trim());
+    }
+
+    private static boolean present(String value) {
+        return value != null && !value.isBlank();
     }
 
     private static String flowIdentity(BusinessEvent event) {

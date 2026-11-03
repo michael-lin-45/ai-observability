@@ -15,6 +15,14 @@ class BusinessEventFunnelQueryTest {
     private static final Instant T0 = Instant.parse("2026-09-03T10:00:00Z");
 
     @Test
+    void searchClickCannotMatchAnExposureFromAnotherSearch() {
+        BusinessEvent shown = cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(30));
+        BusinessEvent clicked = cardEvent("mbank_result_card_click", 0, T0.minusSeconds(30));
+        clicked.setSearchId("search-OTHER");
+        assertThat(lastValue("BUS-017", List.of(shown, clicked))).isEqualTo(0.0);
+    }
+
+    @Test
     void uvMetricsReturnNoDataWhenThereAreNoCountablePageViews() {
         MetricQueryResult users = BusinessEventFunnelQuery.evaluate(
                 query("USG-001", "ai.agent.access.user.count"),
@@ -409,6 +417,51 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void boundCardsWithoutSearchExposureDoNotEnterBus017() {
+        List<BusinessEvent> events = List.of(
+                boundCard("mbank_result_card_impression", "card-a", T0.minusSeconds(40)),
+                boundCard("mbank_result_card_impression", "card-b", T0.minusSeconds(30)),
+                boundCard("mbank_result_card_click", "card-a", T0.minusSeconds(20)));
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("BUS-017", "ai.agent.search.result.card.click.rate"),
+                events, T0, Duration.ofMinutes(10));
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
+    void searchResultExposuresInOneTurnStaySeparate() {
+        List<BusinessEvent> events = List.of(
+                cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(40)),
+                cardEvent("mbank_result_card_impression", 1, T0.minusSeconds(30)),
+                cardEvent("mbank_result_card_click", 0, T0.minusSeconds(20)));
+
+        assertThat(lastValue("BUS-017", events)).isEqualTo(0.5);
+    }
+
+    @Test
+    void oneUnclickedSearchExposureIsZero() {
+        assertThat(lastValue("BUS-017", List.of(
+                cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(30))))).isEqualTo(0.0);
+    }
+
+    @Test
+    void turnOnlyCardEventDoesNotEnterTheCardFunnel() {
+        BusinessEvent shown = event("mbank_result_card_impression", "user-bound", T0.minusSeconds(30));
+        shown.setTurnId("turn-bound");
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("BUS-017", "ai.agent.result_card.click.rate"),
+                List.of(shown),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
     void conversionCohortSurvivesFiveMinuteBoundary() {
         BusinessEvent started = flowEvent("mbank_business_flow_started", 1, T0.minus(Duration.ofMinutes(14)));
         BusinessEvent completed = flowEvent("mbank_business_flow_completed", 1, T0.minus(Duration.ofMinutes(2)));
@@ -448,6 +501,13 @@ class BusinessEventFunnelQueryTest {
                 query(metricId, "test." + metricId.toLowerCase()), events, T0, Duration.ofMinutes(10));
         assertThat(result.points()).isNotEmpty();
         return result.points().get(result.points().size() - 1).value();
+    }
+
+    private static BusinessEvent boundCard(String type, String cardId, Instant createdAt) {
+        BusinessEvent event = event(type, "user-bound", createdAt);
+        event.setTurnId("turn-bound");
+        invokeSetter(event, "setCardId", cardId);
+        return event;
     }
 
     private static BusinessEvent cardEvent(String type, int index, Instant createdAt) {

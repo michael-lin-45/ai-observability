@@ -101,9 +101,90 @@ class BankModelObservationTruthTest {
     OtlpMetricPayload payload(String system,String scope,Object... metrics){
         return json.convertValue(Map.of("resourceMetrics",List.of(Map.of("resource",Map.of("attributes",List.of(attr("service.name","owned-model-agent"),attr("system_key",system),attr("producer.id","owned-model-producer"))),"scopeMetrics",List.of(Map.of("scope",Map.of("name",scope),"metrics",Arrays.asList(metrics)))))),OtlpMetricPayload.class);
     }
+    static final List<Double> FIXTURE_BOUNDS=List.of(0.1,0.5);
+
     Object histogram(String name,String unit,double sum,Map<String,String> tags){
-        var point=Map.of("attributes",tags.entrySet().stream().map(e->attr(e.getKey(),e.getValue())).toList(),"startTimeUnixNano",Long.toString(NOW.minusSeconds(200).getEpochSecond()*1000000000L),"timeUnixNano",Long.toString(NOW.minusSeconds(10).getEpochSecond()*1000000000L),"count","1","sum",sum,"bucketCounts",List.of(0,1,0),"explicitBounds",List.of(0.1,0.5));
+        var point=Map.of("attributes",tags.entrySet().stream().map(e->attr(e.getKey(),e.getValue())).toList(),"startTimeUnixNano",Long.toString(NOW.minusSeconds(200).getEpochSecond()*1000000000L),"timeUnixNano",Long.toString(NOW.minusSeconds(10).getEpochSecond()*1000000000L),"count","1","sum",sum,"bucketCounts",consistentBucketCounts(sum,1L,FIXTURE_BOUNDS),"explicitBounds",FIXTURE_BOUNDS);
         return Map.of("name",name,"unit",unit,"histogram",Map.of("aggregationTemporality",2,"dataPoints",List.of(point)));
+    }
+
+    /**
+     * Per-bucket OTLP counts for one modelled sample set (H-M9-HIST).
+     *
+     * <p>Bucket populations are not a cumulative prefix. Each sample lands in exactly
+     * one bucket, the upper bound is inclusive, and the sum of {@code bucketCounts}
+     * equals {@code count}. Aggregation temporality describes the time window of the
+     * point; it does not make the bucket array monotone. A value of {@code 10000}
+     * therefore sits in the overflow bucket, not in {@code (0.1,0.5]}.</p>
+     */
+    static List<Long> consistentBucketCounts(double sum,long count,List<Double>bounds){
+        long[] populations=new long[bounds.size()+1];
+        if(count>0){
+            double value=sum/count;
+            int index=bounds.size();
+            for(int i=0;i<bounds.size();i++){ if(value<=bounds.get(i)){ index=i; break; } }
+            populations[index]=count;
+        }
+        List<Long> counts=new ArrayList<>(populations.length);
+        for(long value:populations) counts.add(value);
+        return List.copyOf(counts);
+    }
+
+    /** Returns every OTLP histogram contradiction; empty means self-consistent. */
+    static List<String> histogramInconsistencies(long count,double sum,List<Long> counts,List<Double>bounds){
+        List<String> problems=new ArrayList<>();
+        if(counts==null||counts.size()!=bounds.size()+1){ problems.add("SIZE_MISMATCH"); return problems; }
+        long bucketSum=0;
+        int populatedIndex=-1;
+        int populatedBuckets=0;
+        for(int i=0;i<counts.size();i++){
+            long bucket=counts.get(i);
+            if(bucket<0){ problems.add("NEGATIVE_BUCKET"); return problems; }
+            bucketSum+=bucket;
+            if(bucket>0){ populatedBuckets++; populatedIndex=i; }
+        }
+        if(bucketSum!=count) problems.add("BUCKET_SUM_NE_COUNT");
+        if(count>0 && populatedBuckets==1){
+            double value=sum/count;
+            boolean withinLow=populatedIndex==0 || value>bounds.get(populatedIndex-1);
+            boolean withinHigh=populatedIndex==bounds.size() || value<=bounds.get(populatedIndex);
+            if(!(withinLow&&withinHigh)) problems.add("VALUE_OUTSIDE_POPULATED_BUCKET");
+        }
+        return problems;
+    }
+
+    /**
+     * H-M9-HIST 独立证明：夹具的桶/count/sum 三者自洽，且校验器对旧的不自洽形态能判红。
+     *
+     * <p>范围声明：本用例只证明**负控夹具本身**不再自相矛盾，并把判红能力独立钉住。
+     * 它**不**构成真实 SDK 样本证据，因此不销 EVT-10/EVT-12 的「缺真实源」结论。</p>
+     */
+    @Test void modelledHistogramsAreBucketCountSumConsistentAndDriftIsDetected(){
+        for(double sum:new double[]{0.25,10000,40,0.05,0.5}){
+            List<Long> counts=consistentBucketCounts(sum,1L,FIXTURE_BOUNDS);
+            assertThat(histogramInconsistencies(1L,sum,counts,FIXTURE_BOUNDS))
+                    .as("fixture sum %s must be self-consistent",sum).isEmpty();
+            assertThat(counts.stream().mapToLong(Long::longValue).sum()).isEqualTo(1L);
+        }
+        assertThat(consistentBucketCounts(0.25,1L,FIXTURE_BOUNDS)).containsExactly(0L,1L,0L);
+        assertThat(consistentBucketCounts(0.05,1L,FIXTURE_BOUNDS)).containsExactly(1L,0L,0L);
+        assertThat(consistentBucketCounts(10000,1L,FIXTURE_BOUNDS)).containsExactly(0L,0L,1L);
+        // 非单调的单桶计数是合法 OTLP；大数仍落在中间桶、以及桶合计不等于 count，必须判红
+        assertThat(histogramInconsistencies(1L,0.25,List.of(0L,1L,0L),FIXTURE_BOUNDS)).isEmpty();
+        assertThat(histogramInconsistencies(1L,10000,List.of(0L,1L,0L),FIXTURE_BOUNDS))
+                .containsExactly("VALUE_OUTSIDE_POPULATED_BUCKET");
+        assertThat(histogramInconsistencies(1L,0.25,List.of(0L,1L,1L),FIXTURE_BOUNDS))
+                .containsExactly("BUCKET_SUM_NE_COUNT");
+        assertThat(histogramInconsistencies(2L,0.5,List.of(0L,1L,0L),FIXTURE_BOUNDS))
+                .containsExactly("BUCKET_SUM_NE_COUNT");
+        assertThat(histogramInconsistencies(1L,0.25,List.of(0L,1L),FIXTURE_BOUNDS))
+                .containsExactly("SIZE_MISMATCH");
+        // 真实解析路径上产出的点也必须自洽，而不只是辅助函数自洽
+        var payload=payload(BANK,"core.tracerotel",histogram("gen_ai.client.operation.duration","s",0.25,Map.of()));
+        var point=payload.getResourceMetrics().get(0).getScopeMetrics().get(0).getMetrics().get(0)
+                .getHistogram().getDataPoints().get(0);
+        assertThat(histogramInconsistencies(Long.parseLong(point.getCount()),point.getSum(),
+                point.getBucketCounts(),point.getExplicitBounds())).isEmpty();
     }
     static Object attr(String key,String value){return Map.of("key",key,"value",Map.of("stringValue",value));}
 }

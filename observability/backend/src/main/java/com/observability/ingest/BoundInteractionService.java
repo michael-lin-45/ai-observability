@@ -41,10 +41,41 @@ public class BoundInteractionService {
 
     private final BusinessEventRepository repository;
     private final Map<String, byte[]> keys;
+    private final SystemDirectory directory;
+    private final Map<String, IssuerScope> issuers;
 
-    public BoundInteractionService(BusinessEventRepository repository, Map<String, byte[]> keys) {
+    /** Trusted deployment identity, never taken from the signed payload itself. */
+    public record IssuerScope(String systemKey, String producer) {
+        public IssuerScope {
+            if (systemKey == null || systemKey.isBlank() || producer == null || producer.isBlank()) {
+                throw new IllegalArgumentException("bound interaction issuer scope is incomplete");
+            }
+        }
+    }
+
+    /**
+     * @param repository business event store
+     * @param keys       accepted key ids mapped to HMAC secrets
+     * @param directory  system/producer registry; a verified binding may only write
+     *                   inside the system its producer really belongs to
+     */
+    public BoundInteractionService(BusinessEventRepository repository, Map<String, byte[]> keys,
+            SystemDirectory directory, Map<String, IssuerScope> issuers) {
         this.repository = Objects.requireNonNull(repository, "repository");
-        this.keys = Map.copyOf(Objects.requireNonNull(keys, "keys"));
+        Objects.requireNonNull(keys, "keys");
+        this.issuers = Map.copyOf(Objects.requireNonNull(issuers, "issuers"));
+        if (keys.isEmpty() || !keys.keySet().equals(this.issuers.keySet())) {
+            throw new IllegalArgumentException("each bound interaction key requires one trusted issuer scope");
+        }
+        Map<String, byte[]> copied = new java.util.LinkedHashMap<>();
+        keys.forEach((id, secret) -> {
+            if (id == null || id.isBlank() || secret == null || secret.length < 32) {
+                throw new IllegalArgumentException("bound interaction key is missing or weak");
+            }
+            copied.put(id, secret.clone());
+        });
+        this.keys = Map.copyOf(copied);
+        this.directory = Objects.requireNonNull(directory, "directory");
     }
 
     /**
@@ -56,11 +87,21 @@ public class BoundInteractionService {
      */
     public Receipt accept(String token, String action) {
         Map<String, Object> payload = verify(token, action);
+        String systemKey = text(payload, "systemKey", 64);
+        String producer = text(payload, "producer", 64);
+        // A verified signature proves only that a key holder signed this payload. It
+        // never grants the right to write another system's events: the producer must
+        // resolve to the very system the payload claims (79 §6.2).
+        IssuerScope issuer = issuers.get(String.valueOf(payload.get("keyId")));
+        if (issuer == null || !issuer.systemKey().equals(systemKey) || !issuer.producer().equals(producer)) {
+            throw new UnregisteredException();
+        }
+        requireRegistered(systemKey, producer);
         String eventId = eventId(String.valueOf(payload.get("nonce")), action);
         BusinessEvent event = new BusinessEvent();
         event.setEventId(eventId);
-        event.setSystemKey(text(payload, "systemKey", 64));
-        event.setProducer(text(payload, "producer", 64));
+        event.setSystemKey(systemKey);
+        event.setProducer(producer);
         event.setSessionId(text(payload, "sessionId", 64));
         event.setTurnId(text(payload, "turnId", 128));
         event.setCardId(text(payload, "cardId", 128));
@@ -131,6 +172,24 @@ public class BoundInteractionService {
             throw new ExpiredException();
         }
         return payload;
+    }
+
+    /**
+     * Reject a correctly signed binding whose system is not active or whose producer
+     * belongs to another system. Status is matched exactly as the OTLP ingest gate does
+     * ({@code "ACTIVE"}), so a withdrawn system stops accepting bound interactions.
+     */
+    private void requireRegistered(String systemKey, String producer) {
+        boolean active = directory.systems().stream()
+                .anyMatch(system -> systemKey.equals(system.systemKey())
+                        && "ACTIVE".equals(system.status()));
+        if (!active) {
+            throw new UnregisteredException();
+        }
+        String owner = directory.systemKeyForProducer(producer).orElse(null);
+        if (!systemKey.equals(owner)) {
+            throw new UnregisteredException();
+        }
     }
 
     private static boolean sameContent(BusinessEvent existing, BusinessEvent incoming) {
@@ -207,4 +266,7 @@ public class BoundInteractionService {
     public static class ExpiredException extends RuntimeException { }
 
     public static class ConflictException extends RuntimeException { }
+
+    /** Signed correctly, but the claimed system/producer pair is not an active registration. */
+    public static class UnregisteredException extends RuntimeException { }
 }
