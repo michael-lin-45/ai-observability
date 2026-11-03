@@ -91,6 +91,10 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 五份目录各自用 `p06_span_layers_collect.py` 对账，退出码都是 0，verdict 都是 PASS，每轮四层各 4 个不同 span id。没有做合并的 group-by-session，也没有读历史 25 条或 18 条。这仍不是一次正式五轮签收。
 
+## 第八单元 P07-GENAI-OWNER-1103
+
+冻结余额 jar 内没有 `gen_ai.client` 字符串。`p06-own-0f11ae0-d` 与 `p06-own-4d33b80-r5` 的 `metric_fact` 都是 0 行。通用 OTEL `MetricReader` 不能代替原 GenAI owner。AGT-020 仍是 WAITING_SOURCE。正式账本不变。
+
 ## 唯一下一步
 
-原 GenAI owner 仍缺 reader/exporter 原件。没有这份原件时，不能把上述五次 PASS 写成 P06/P07 或 AGT-020 已闭。
+P07 保持缺源。下一项按 70 包顺序是 P09 的真实绑定漏斗：办理、确认、成功、取消分开留原件，余额刷新不算漏斗。不把 TTL 拉长来掩盖长流 token。
