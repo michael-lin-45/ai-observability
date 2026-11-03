@@ -79,6 +79,10 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 冻结目录 `freeze/p06-own-0f11ae0` 在启动前写好，jar 与 collector 的 SHA 与上一单元一致。自有 H2 由 schema 新建。第三次尝试查询 HTTP 200，停后 span 计数为 0，export 台账不存在。四层采集 FAIL。本轮启动的进程已停，18201、18099、19299 复测无监听。
 
+## 第五单元 P06-ONE-TURN-1103
+
+上一轮 span 为 0 有两个原因：fat jar 不含 otel 自动配置；补上 ext 后 tap 缺少 `OtlpTraceTap$1.class`，台账写在解析之后。本次运行 `p06-own-0f11ae0-d` 在查询后等待 45 秒。HTTP 200，export 与 ingest 各 4 个 span 对象，H2 计数为 4。这是一轮证据，不是五轮候选，正式账本不变。
+
 ## 唯一下一步
 
-核对余额 agent 这次是否真正把 OTLP 指到 14318，并在批导出完成前不要停进程。span 数仍为 0 时不能签四层原件。
+若继续 P06，按同一冻结和 ext 再跑其余轮次，每轮单独目录，不与历史 25 条或 18 条合并。原 GenAI owner 仍缺 reader/exporter 原件。
