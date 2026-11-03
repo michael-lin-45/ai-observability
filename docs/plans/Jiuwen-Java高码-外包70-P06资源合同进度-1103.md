@@ -71,6 +71,10 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 | 测试与证据补强 | 资源合同与采集启动器的直接用例。原生窗口仍是 NOT_RUN |
 | 正式案净变化 | 0 |
 
+## 第三单元 P06-OWN-BUILD-1103
+
+观测后端 package 退出码 0，jar SHA256 `9B81E9A2B7D1D05CF30EA0856FAA814F45AAE5923D1FAF3BE699FAEB6D824519`。余额 agent 第一次退出码 1，补上本缓存里的 BouncyCastle 版本 metadata 后重试退出码 0，jar SHA256 `22176E7F408CC0E93B69AA653B6236A162DA5699BE8571BEE8D25E6B05FE9684`。两份都在缓存，不在 upstream。测试 NOT_RUN。没有启栈。
+
 ## 唯一下一步
 
-运行前冻结核对的结果是：不能启栈。共用 READY 记录与当前进程不一致，9090、8765、8080、5173、4317、4318 已有别的监听。磁盘上的 agent jar 和 otelcol 可执行文件没有绑定 `0372856` 的构建日志。下一步只能是为本提交新建一份自有平台和银行构建，输出放在 upstream 之外，并避开上述已占用端口。在那份构建完成并冻结之前，四层采集保持 NOT_RUN。
+把这两份已绑定本构建的 jar，加上单独记录来源的 collector 可执行文件和一份自有 H2，冻成完整运行集合，并选用当前空闲端口。在那之前四层采集保持 NOT_RUN。
