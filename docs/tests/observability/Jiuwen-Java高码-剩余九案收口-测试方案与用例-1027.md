@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+> 130 T5-A生命周期核心源码/组件限定收官：显式DurablePushRuntime、能力检查、准入/双client I/O门及SDK/Redis父guard完成；最终同源fresh 17类533项，529 PASS / 0失败 / 0错误 / 4 SKIP，Maven actual0、外层包装actual1（4项SKIP已核实），346.037104秒。857源/5202依赖稳定；Ree58b929cdcea66e9f82e39e96e034aef63c16fb（7生产件、1测试件），S e1ce9db0/Core ac367478不变。仅组件Bundle.ready，未签默认/ordinary/hosted完整部署ready；T5四步骤仍未勾，T4第1步银行body/资金/Core及T6/native仍NOT_RUN。未改A2AProperties/自动装配/默认Bean，未install/新候选/push。117两FAIL-OPEN/三actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP及AGT-020 WAITING_SOURCE不变。 唯一下一步：按131继续119 T5-B：A2AProperties默认关闭配置、A2AAutoConfiguration/HostedRuntimeAssembler及生命周期发布接线；显式共享realm client与scoped状态client，验证真实普通/hosted组合ready、第二目标失败逆序回滚及opaque wrapper；之后T6完整候选/native补真实银行body/资金/Core原件。不新Agent/worktree/push。本核心组件收官后停止。详[130报告](Jiuwen-Java高码-P02持久push-T5A生命周期核心组件报告-1103.md)。下方129及更早为历史断点，保留FAIL/NOT_RUN/原件。
+
 > 129 T4源码/HTTP组件限定收官：有界HTTP客户端、持久worker及受控普通/hosted回调分支完成；最终同源fresh 18类496项，0失败/0错误/0跳过，actual0，372.330092秒。855源/5202依赖稳定；Rdc135e1ef7109d555765c0540d34924da1dc8592（8生产件、2测试件），S e1ce9db0/Core ac367478不变。T4第2–4步仅源码/组件勾选，第1步真实银行body/资金/Core原件缺失，继续未勾选/NOT_RUN。无install/默认装配/新候选/native/push。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T5实现DurablePushRuntime/A2AProperties显式默认关闭装配、ordinary/hosted ready及父级资源关闭guard；T6完整候选另须真实银行body/资金/Core原件，原T4该项NOT_RUN保留。不新Agent/worktree/push。本组件收官后停止。详[129报告](Jiuwen-Java高码-P02持久push-T4HTTP投递与接纳回执组件报告-1103.md)。下方128及更早为历史断点，保留FAIL/NOT_RUN/原件。
 
 > 128 T3-G限定收官：非阻塞SDK sender及ACK发现到freeze调度完成源码/组件门；119 T3组合最终同源fresh 33类770项、0失败/0错误/0跳过、actual0，479.497248秒。850源码输入/5202依赖稳定，244已证自有进程身份离场，另208个归属未证或外部观察项；R c27455cb2b54160274049a3a20ddb3c5cde46ff6（2新生产件+1新测试件+1既有测试修正），S e1ce9db0/Core ac367478未改。T3四个源码/组件步骤完成，未默认装配/完整自动恢复ready；无install/真实交付worker/新候选/native/push，T4–T6仍NOT_RUN。117两个FAIL-OPEN/三场actual1及正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。 唯一下一步：按119 T4实现DurablePushHttpClient/DurablePushDeliveryWorker及回调controller显式新协议分支，验证真实503恢复、丢回执及同ID同字节重投；T5装配/生命周期及T6银行native仍另门。复用已闭子门，不新Agent/worktree/push。本模块收官后停止。详[128报告](Jiuwen-Java高码-P02持久push-T3G非阻塞sender与冻结调度组件报告-1103.md)。下方127及更早为历史断点，保留原件和FAIL/NOT_RUN。
@@ -2401,3 +2403,9 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 129 T4源码/HTTP组件限定收官：有界HTTP客户端、持久worker及受控普通/hosted回调分支完成；最终同源fresh 18类496项，0失败/0错误/0跳过，actual0，372.330092秒。855源/5202依赖稳定；Rdc135e1ef7109d555765c0540d34924da1dc8592（8生产件、2测试件），S e1ce9db0/Core ac367478不变。T4第2–4步仅源码/组件勾选，第1步真实银行body/资金/Core原件缺失，继续未勾选/NOT_RUN。无install/默认装配/新候选/native/push。117两个FAIL-OPEN/三场actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP和AGT-020 WAITING_SOURCE不变。
 
 53目标项不扩大为原44族或正式案通过，真实银行body/资金/Core另需同候选原件。详[129报告](Jiuwen-Java高码-P02持久push-T4HTTP投递与接纳回执组件报告-1103.md)。
+
+### 39.130 P02 T5-A显式生命周期组件（1103）
+
+130 T5-A生命周期核心源码/组件限定收官：显式DurablePushRuntime、能力检查、准入/双client I/O门及SDK/Redis父guard完成；最终同源fresh 17类533项，529 PASS / 0失败 / 0错误 / 4 SKIP，Maven actual0、外层包装actual1（4项SKIP已核实），346.037104秒。857源/5202依赖稳定；Ree58b929cdcea66e9f82e39e96e034aef63c16fb（7生产件、1测试件），S e1ce9db0/Core ac367478不变。仅组件Bundle.ready，未签默认/ordinary/hosted完整部署ready；T5四步骤仍未勾，T4第1步银行body/资金/Core及T6/native仍NOT_RUN。未改A2AProperties/自动装配/默认Bean，未install/新候选/push。117两FAIL-OPEN/三actual1、正式85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP及AGT-020 WAITING_SOURCE不变。
+
+27目标不扩大为44族或正式案通过；默认/完整ordinary/hosted仍131，原银行资金/Core另需同候选原件。详[130报告](Jiuwen-Java高码-P02持久push-T5A生命周期核心组件报告-1103.md)。
