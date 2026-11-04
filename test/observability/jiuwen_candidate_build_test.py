@@ -16,6 +16,48 @@ from jiuwen_shadow_first_create import Rejected
 
 
 class SnapshotLauncherSourceTest(unittest.TestCase):
+    def test_process_tree_rejects_stale_ppid_at_every_depth(self):
+        class Process:
+            def __init__(self,pid,birth,parent=None):self.pid=pid;self.birth=birth;self.parent=parent;self.nodes=[]
+            def create_time(self):return self.birth
+            def is_running(self):return True
+            def ppid(self):return self.parent
+            def name(self):return 'owned-fixture'
+            def exe(self):return 'owned-fixture.exe'
+            def children(self,recursive=False):
+                self_test.assertFalse(recursive)
+                return self.nodes
+        self_test=self
+        root=Process(1,100);child=Process(2,110,1);valid=Process(3,120,2)
+        stale_direct=Process(4,90,1);stale_deep=Process(5,105,2)
+        root.nodes=[child,stale_direct];child.nodes=[valid,stale_deep]
+        table={p.pid:p for p in [root,child,valid,stale_direct,stale_deep]}
+        with mock.patch.object(subject.psutil,'Process',side_effect=lambda pid:table[pid]):
+            found,rejected=subject.owned_process_tree(root)
+        self.assertEqual([2,3],[p.pid for p,_ in found])
+        self.assertEqual({4,5},{r['pid'] for r in rejected})
+
+    def test_process_tree_rejects_parent_reuse_during_enumeration(self):
+        root=mock.Mock(pid=1);root.create_time.return_value=100
+        root.is_running.return_value=True;replacement=mock.Mock()
+        replacement.create_time.return_value=200;replacement.is_running.return_value=True
+        root.children.return_value=[mock.Mock(pid=2)]
+        with mock.patch.object(subject.psutil,'Process',side_effect=[root,replacement]):
+            found,rejected=subject.owned_process_tree(root)
+        self.assertEqual([],found);self.assertEqual([],rejected)
+
+    def test_unreadable_ownership_preserves_real_exit_and_rejects_signoff(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            with mock.patch.object(subject,'owned_process_tree',side_effect=psutil.AccessDenied(pid=0)):
+                with self.assertRaises(Rejected):
+                    subject.owned_command([sys.executable,'-c','import time;time.sleep(.5)'],
+                                          root,dict(os.environ),root/'stdout.log')
+            actual=json.loads((root/'actual-exit.json').read_text())
+            self.assertEqual(0,actual['actual_exit'])
+            self.assertEqual(['OWNERSHIP_ACCESS_DENIED'],actual['cleanupErrors'])
+            self.assertEqual([],actual['ownedStillRunning'])
+
     def test_endpoint_profile_is_manifest_bound_complete_unique_and_legacy_defaults_remain(self):
         spec = importlib.util.spec_from_file_location('owned_endpoint_launcher',
             subject.W / 'scripts/observability/start-jiuwen-consumer-native.py')

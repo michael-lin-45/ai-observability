@@ -309,20 +309,57 @@ def build_environment(source,java,temp):
     return env
 
 
+def owned_process_tree(owner):
+    """Verify each live parent edge; stale Windows PPIDs are not ancestry proof."""
+    found=[];rejected=[];seen=set()
+    def same(pid,birth):
+        try:
+            current=psutil.Process(pid)
+            return current.is_running() and current.create_time()==birth
+        except psutil.NoSuchProcess:return False
+    def visit(parent):
+        try:
+            parent_key=(parent.pid,parent.create_time())
+            if parent_key in seen or not same(*parent_key):return
+            seen.add(parent_key)
+            children=parent.children(recursive=False)
+            if not same(*parent_key):return
+            for child in children:
+                try:
+                    key=(child.pid,child.create_time())
+                    if child.ppid()!=parent.pid or key[1]<parent_key[1]:
+                        rejected.append({'pid':key[0],'created':key[1],'reportedParent':parent.pid,
+                                         'parentCreated':parent_key[1],'reason':'STALE_PARENT_EDGE'})
+                        continue
+                    if not same(*key) or not same(*parent_key):continue
+                    found.append((child,{'pid':key[0],'created':key[1],'parent':parent.pid,
+                                        'parentCreated':parent_key[1],'name':child.name(),'exe':child.exe()}))
+                    visit(child)
+                except psutil.NoSuchProcess:continue
+        except psutil.NoSuchProcess:return
+    visit(owner)
+    return found,rejected
+
+
 def owned_command(command,root,environment,log):
     """Observe descendants of this actual created handle; never kill by image or port."""
-    process=None;primary=None;cleanup=[];registered={};forced=False;started=time.monotonic()
+    process=None;primary=None;cleanup=[];registered={};identities={};rejected_edges={};cleanup_targets=[];forced=False;started=time.monotonic()
     started_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
     def observe():
         if process is None or process.poll() is not None:return
         try:
             owner=psutil.Process(process.pid)
             root_key=(owner.pid,owner.create_time())
-            if registered and root_key not in registered:return
-            for item in [owner,*owner.children(recursive=True)]:
-                try:registered[(item.pid,item.create_time())]=item
-                except psutil.NoSuchProcess:pass
+            if process.poll() is not None or registered and root_key not in registered:return
+            registered[root_key]=owner
+            identities[root_key]={'pid':owner.pid,'created':root_key[1],'name':owner.name(),'exe':owner.exe(),'parent':None}
+            descendants,rejected=owned_process_tree(owner)
+            for item,witness in descendants:
+                key=(item.pid,witness['created']);registered[key]=item;identities[key]=witness
+            for row in rejected:rejected_edges[(row['pid'],row['created'],row['reportedParent'],row['parentCreated'])]=row
         except psutil.NoSuchProcess:pass
+        except psutil.AccessDenied:
+            if 'OWNERSHIP_ACCESS_DENIED' not in cleanup:cleanup.append('OWNERSHIP_ACCESS_DENIED')
     def alive(item,key):
         try:return item.is_running() and item.create_time()==key[1]
         except psutil.NoSuchProcess:return False
@@ -345,6 +382,7 @@ def owned_command(command,root,environment,log):
             # children() is parent-first; reverse insertion order removes leaves before owner.
             for key,item in reversed(list(registered.items())):
                 if not alive(item,key):continue
+                cleanup_targets.append(identities[key])
                 try:item.terminate();item.wait(timeout=3)
                 except psutil.NoSuchProcess:pass
                 except BaseException as error:
@@ -363,6 +401,8 @@ def owned_command(command,root,environment,log):
             actual={'pid':process.pid if process else None,'actual_exit':process.poll() if process else None,
                     'primaryError':type(primary).__name__ if primary else None,'cleanupErrors':cleanup,
                     'ownedIdentities':[{'pid':key[0],'created':key[1]} for key in registered],
+                    'ownershipWitnesses':list(identities.values()),'rejectedParentEdges':list(rejected_edges.values()),
+                    'cleanupTargets':cleanup_targets,
                     'ownedStillRunning':live,'seconds':time.monotonic()-started,'command':command,
                     'startedAtUtc': started_utc, 'endedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat()}
             try:write(log.parent/'actual-exit.json',actual)

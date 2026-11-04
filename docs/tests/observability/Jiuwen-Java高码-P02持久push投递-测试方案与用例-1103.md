@@ -1,6 +1,9 @@
 # P02 持久push投递测试方案与用例（118，1103）
 
-> **140现行停止点（139限定结论保留）**：140只读合同核对完成、生产方案待主人裁决：139同context初流INPUT_REQUIRED、后续Root/Leaf Task COMPLETED；源1.1等待事件SENT/attempt1，H2会话和轮次均waiting_user。冻结事件ID按producer/session/turn确定，内部callback保留旧事件；当前同源S已执行8项RootSettlementOutboxRestart测试明确内部callback不发新完成。因此不是重投遗漏，不能覆写旧事实或伪造第二用户轮。技术等待与真实用户等待的来源边界需新显式合同；推荐A延迟唯一最终输入结算，B为独立Root生命周期来源。140最终只读审计actual0/4.312秒，两库SHA及139manifest未变，四关键类来源绑定通过；首轮审计误判system-out actual1保留。未改R/S/Core/银行生产，未重跑Full、建候选或开业务服务，资金NOT_RUN。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步是主人选择140方案后冻结细化接口与实施范围；不重问Redis/H2/138归档选择，不碰旧pending。
+> **140-A限定收官（2026-11-05）**：源码/组件及当前银行合同 PASS。R `1c5b80639645301553a811ff3ad3cf8c96f27b80`、S `36e0f38269d4967ab755ccf1effe6e617d386ad1`；Runtime Full F 2459项（11 SKIP）、S Full F2 920项（4 SKIP）、common35/A1 382/六SUT64，均真实exit0、0F/E。现存Runtime去重并集111族、S透明层18族及class/JAR/加载来源已核。银行B完整六矩阵全PASS、driver0，补清退对象/错误/自有遗留均0；银行A资源门失败与Full A至E原件保留，不拼签。判断只来自私有typed状态及持久身份，公有字段/文案/任意INPUT_REQUIRED不授权限且有能判红负控；超时/断流只持久诊断，原身份/绝对期限/恢复引用保持pin，不假取消、完成或资金回滚。默认LEGACY，新模式显式启用。实施权威为140-A实施设计，准出原件见140-A整改报告及 `docs/tests/observability/evidence/jiuwen-source-140a-1104/`。唯一下一步为独立的新完整候选与Source-v2隔离原生单元；新候选/native/H2最终投影/资金NOT_RUN。正式净变化0，94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。下方历轮运行断点均是历史。
+
+
+> **140历史只读阶段（已由140-A取代，139限定结论保留）**：140只读合同核对完成、生产方案待主人裁决：139同context初流INPUT_REQUIRED、后续Root/Leaf Task COMPLETED；源1.1等待事件SENT/attempt1，H2会话和轮次均waiting_user。冻结事件ID按producer/session/turn确定，内部callback保留旧事件；当前同源S已执行8项RootSettlementOutboxRestart测试明确内部callback不发新完成。因此不是重投遗漏，不能覆写旧事实或伪造第二用户轮。技术等待与真实用户等待的来源边界需新显式合同；推荐A延迟唯一最终输入结算，B为独立Root生命周期来源。140最终只读审计actual0/4.312秒，两库SHA及139manifest未变，四关键类来源绑定通过；首轮审计误判system-out actual1保留。未改R/S/Core/银行生产，未重跑Full、建候选或开业务服务，资金NOT_RUN。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步是主人选择140方案后冻结细化接口与实施范围；不重问Redis/H2/138归档选择，不碰旧pending。
 
 > **139现行（覆盖下方旧停止点）**：139限定收官：显式v2完整候选B及一场全新只读原生通过；common35/A1 382/六SUT64和最终工具78项actual0，复用已闭138 R/S及136未变平台。B manifest 36caa3176e5d4c6d324812644d46b6055ac35399aee3041740a01ba82f53e314；六fat JAR、41关键内嵌/实际加载绑定、851全部内嵌依赖位置、71 XML、完整BODY四次读回，冻结目录无新增/丢失/漂移。native-05 driver0/465.750秒，Root/Leaf均COMPLETED、归档13335/11217字节且CLOSED，Work DELIVERED、ACK原件及注册后新来源精确ID持久化通过；13自有进程/17端点离场。A–D失败及首次后验失败保留，不拼签；source事件当前仅TURN_WAITING_USER，不签异步平台终态或资金。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步140：先核异步Root完成后的平台终态来源合同与同身份原件，资金确认/取消另单元，先核版本/profile/op/attempt/钱/Core；不碰旧pending。
 
@@ -384,3 +387,16 @@ Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null
 140只读合同核对完成、生产方案待主人裁决：139同context初流INPUT_REQUIRED、后续Root/Leaf Task COMPLETED；源1.1等待事件SENT/attempt1，H2会话和轮次均waiting_user。冻结事件ID按producer/session/turn确定，内部callback保留旧事件；当前同源S已执行8项RootSettlementOutboxRestart测试明确内部callback不发新完成。因此不是重投遗漏，不能覆写旧事实或伪造第二用户轮。技术等待与真实用户等待的来源边界需新显式合同；推荐A延迟唯一最终输入结算，B为独立Root生命周期来源。140最终只读审计actual0/4.312秒，两库SHA及139manifest未变，四关键类来源绑定通过；首轮审计误判system-out actual1保留。未改R/S/Core/银行生产，未重跑Full、建候选或开业务服务，资金NOT_RUN。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步是主人选择140方案后冻结细化接口与实施范围；不重问Redis/H2/138归档选择，不碰旧pending。
 
 裁决入口：docs/plans/Jiuwen-Java高码-140-异步Root终态来源合同待裁决方案-1104.md；只读证据及方案与报告沿140，不增加正式分母。
+
+## 140-A 两项硬约束的可失败矩阵
+
+沿原P02/119，不增正式分母；本表为新增Source合同的组件判据。实际源码R 47009e89、S fe9babc63；新来源显式DELAY_REMOTE_FINAL_V2，旧LEGACY及snapshot v1兼容保留。
+
+| 子门 | 正控及负控 | 能判红的结果 | 当前边界 |
+|---|---|---|---|
+| 140-A T1 私有判断 | 真实SDK WORKING/SUBMITTED；公有字段/同文案/任意INPUT_REQUIRED/AUTH_REQUIRED/JSON伪造；跨context、task、batch、member、dispatch、Source及owner | 无合法typed凭证和持久身份不得延迟；公有文字启发式校准实际触发2个FAIL | 开发目标通过；仍须最终同源fresh |
+| 140-A T2 唯一来源 | 真正用户等待与普通终态；v2未冻结原turn跨Redis冷启、签名push及Outbox；v1已冻结等待不翻案 | 技术等待不得造用户等待事实；内部回调不得mint第二turn，最终同原身份只落一次事件 | S目标33项含实际冷启链通过；最终Full待回执 |
+| 140-A T3 持久诊断 | I/O前保存身份/期限/dispatch；期限前、到期、超期、重启不重置；超时/断流与删除、TTL、receipt负控 | 不得再次进入Root handler，不得伪造终态/回滚或清除原pending；无可信receipt持续pin | 超时/断流旧实现曾实际Root进入2次，修后目标通过；非资金body证明 |
+| 140-A T4 相关及当前银行合同 | Root结算/fence/持久push生命周期；S装配透明层；当前R/S闭包的银行六矩阵 | 源/依赖/class/JAR/配置/完整命令/exit/XML/资源必须同源可核 | Full A中断，保留；fresh B及后续串行，不拼签 |
+
+5分钟是诊断提醒预算，真实等待可继续；预算配置上限24小时也不是取消或资金回滚期限。诊断只写私有Root，Source 1.1尚无可信结算时不能编造平台完成状态。单Root原192 KiB与有界扫描沿用，不宣称已具备全域pending数量治理。
