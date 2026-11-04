@@ -330,3 +330,10 @@ Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null
 135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。
 
 唯一下一步：独立候选单元先实例化批准用例与profile、必需/依赖/辅助进程、launcher选择参数和完整冻结集合，再按原必要门推进受限转账确认/取消及native；本轮停止，不自动建候选或启动资金窗口。历史失败、SKIP及缺源均不改签。
+
+
+## 137实际原生与138选择（当前接续）
+
+137已完成隔离原生运行记录但整体未准出：B部署/六SUT启动/24实际类加载/新库认证与注册PASS，同版本新身份非流式SDK后续COMPLETED；流式Leaf 779 artifact/282486字节触发128 KiB HOLD，Root未完成，CancelTask返回-32002；源事件两条DEAD/400，注册后新输入NOT_RUN。自有13进程已停止、17端点无监听、原owner未变。正式94及AGT-020/资金不变。
+
+主人已明确选择138方案A：可信过程帧与完整业务结果归档分离，显式版本启用；128 KiB、未知BODY保留、默认旧行为及旧HOLD不改。唯一下一步先完成138接口/兼容测试设计，沿实际R闭包施工，再按影响范围fresh及新候选/native；不重做135/136，不自动签资金。 T6源码组件勾选保持原范围，完整原生/资金后半不补勾。具体137矩阵/命令/exit/原件以137隔离原生报告为准。

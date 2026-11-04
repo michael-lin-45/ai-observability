@@ -73,3 +73,12 @@ read-only资源快照2026-11-03T22:35:57.828705Z：bank-i18n collector PID20240 
 B仅补受控声明127.0.0.1（其余回环/非HTTP负控仍拒绝），受控环境/命令不能覆盖；现有离线生产绑定探针增加真实callback policy正负控，不注测试业务决定。另核A的reranker实际从已锁源码快照启动而非release支持目录，B改固定冻结路径；为原§5.4实际加载来源，B在每个Java incarnation启用独立class-load日志，重启不覆盖旧日志。两项只改部署helper，不改R/S/Core/业务UI/gateway源码。
 
 B需新release及新数据/native-03完整重跑ready/query/加载/资源离场，不用A ready拼B定向绿。A原Leaf日志带测试鉴权字段，精选只取协议错误行/原件SHA，原始日志留自有受控输出，不复制明文凭据到报告。新库或旧账户均无迁移；正式94、AGT-020及资金NOT_RUN不变。
+
+
+## 137运行终点与138裁决
+
+137已完成隔离原生运行记录但整体未准出：B部署/六SUT启动/24实际类加载/新库认证与注册PASS，同版本新身份非流式SDK后续COMPLETED；流式Leaf 779 artifact/282486字节触发128 KiB HOLD，Root未完成，CancelTask返回-32002；源事件两条DEAD/400，注册后新输入NOT_RUN。自有13进程已停止、17端点无监听、原owner未变。正式94及AGT-020/资金不变。
+
+主人已明确选择138方案A：可信过程帧与完整业务结果归档分离，显式版本启用；128 KiB、未知BODY保留、默认旧行为及旧HOLD不改。唯一下一步先完成138接口/兼容测试设计，沿实际R闭包施工，再按影响范围fresh及新候选/native；不重做135/136，不自动签资金。
+
+详[137报告](../tests/observability/Jiuwen-Java高码-137-隔离原生运行与超限遗留报告-1104.md)及[138方案](Jiuwen-Java高码-138-流式Task超限处置待裁决方案-1104.md)。 137-B manifest50488e06，部署源19954dc；不改原候选/失败回执，后续源变即新候选。
