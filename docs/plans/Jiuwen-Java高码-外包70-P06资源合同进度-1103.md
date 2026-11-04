@@ -119,9 +119,14 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 已有 Session operation 的读法固定在 `TrustedOperationReading`。没有 operation_id 就不关联。余额查询和仅有确认决定都不是办理成功。确认轨上的 CANCELLED 才是业务取消。定向测试 3 项，退出码 0。网关仍只发文本摘要，边界卡片还没送到页面。正式账本不变。
 
+## 第十五单元 P09-CARD-HANDOFF-1104
+
+网关只在工具结果已经同时有 `card_id` 和 `operation_id` 时把卡放进 SSE。余额结果没有这两个字段时仍只是文本。边界签发时保留原 `operation_id`。工作流入口还没有包上 `BankBoundCardBoundaryFactory`。`WorkflowToolCardsTest` 3 项退出码 0。边界单用例 found=1 failed=0。正式账本不变。
+
 ## 唯一下一步
 
-把 `BankBoundCardBoundaryFactory` 包在银行输入边界外，并让网关把结构化工具结果上的 card_id 与 operation_id 一起交给页面。不新增办理写接口。
+在真正调用 `observe` 的服务流上包 `BankBoundCardBoundaryFactory`，让工具输出在进页面之前带上 `card_id`，并且 `operation_id` 来自原登记而不是网关补造。
+
 
 
 

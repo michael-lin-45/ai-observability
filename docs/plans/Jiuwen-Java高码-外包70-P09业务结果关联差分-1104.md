@@ -12,7 +12,14 @@
 
 投影里没有办理启动，也不能从终态倒推开始时间。绑定事件没有 operation_id，卡片身份也不是 tool_call_id。同名工具不能拿来猜关联。
 
-`WorkflowBankChatController` 直接使用 `InputTurnBoundaryFactory`，SSE 只发文本摘要。边界工厂没有挂到这条输出上，所以页面还收不到边界签发的卡。
+`WorkflowBankChatController` 在文本摘要之外，只有工具结果里已经同时带有 `card_id` 和 `operation_id` 时才把这张卡放进 SSE。缺任一个都不补。余额查询结果本身仍只是文本。`BankBoundCardBoundary` 签发 `card_id` 时保留 payload 上原来的 `operation_id`。
+
+工作流模块没有改用 `BankBoundCardBoundaryFactory`。它和 business-result 不是同一条 Core 依赖，硬接会把结算边界带进另一条制品线。真正调用 `observe` 的服务流还没改到这个包装。
+
+## 直接测试
+
+工作流 `WorkflowToolCardsTest` 3 项，退出码 0。边界用例 `existingOperationIdStaysBesideTheMintedCardId` 单独执行，found=1，failed=0。整模块测试编译被一份无关的未跟踪 `BankJointRecoveryProcess` 挡住，那次失败不计入本单元。
+
 
 ## 本单元读法
 
