@@ -90,6 +90,12 @@
 
 2026-11-04 11:34 至 11:35，`clean package` 跳过测试。转账 fat jar SHA256 `25BE1FEB5C23E137CD809EB5D639C8F2B76B59A466E5C8CF7294CA0451B5D6B5`，路径 `builds/56cc1c1/transfer`。理财购买 fat jar SHA256 `CE8F47243DAF3ACAF8BF19C21E13FF157935CE637218D5B75D310A35D9892276`，路径 `builds/56cc1c1/wealth-purchase`。两份内嵌的 business-result 都是 `E5D094D0D1F10901BFFC872EDA812B3C4730D0AFFD000FC444B75963B63FBD54`，含 `RegisteredOperationStamp`。两个应用类的字节码都引用了这个包装。正式账本不变。
 
+## 叶子启动
+
+问题 ID：P09-LEAF-BOOT-1104。用上面两份私有 jar 各启动一次，`bank.business-result.enabled=true`。没有发送转账或购买请求。
+
+2026-11-04 11:38，工作目录 `tmp/test/jiuwen-task6/p09-leaf-boot-52e7a74`。转账听 `127.0.0.1:18331`，约 9.4 秒启动完成。理财购买听 `127.0.0.1:18332`，约 9.2 秒启动完成。两次堆直方图都看到 `RegisteredOperationStamp`。进程已按命令行身份停止。正式账本不变。
+
 ## 本单元读法
 
 `TrustedOperationReading` 规定：
