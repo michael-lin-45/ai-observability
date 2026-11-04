@@ -2452,3 +2452,12 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。
 
 唯一下一步：独立候选单元先实例化批准用例与profile、必需/依赖/辅助进程、launcher选择参数和完整冻结集合，再按原必要门推进受限转账确认/取消及native；本轮停止，不自动建候选或启动资金窗口。历史失败、SKIP及缺源均不改签。
+
+
+## 144 P03嵌套BODY与调用寿命（1105，限定收官）
+
+144限定收官：真实Core首目标7项6F后最小修复，相关33通过；首完整A1 fresh394通过并受控install仅A1坐标。收尾补故障回调独立计数后，最终完整clean test394项0F/E/SKIP、actual0，不拼旧Full且不重写JAR。39项当前银行SDK合同及完整六矩阵全部PASS、driver actual0；72生产类及银行所选15测试class与最终fresh字节相同，唯一源码差异是未选中的Nested测试断言。当前owner、Core实际body位置/层级和Session共同匹配，嵌套定向清退、调用结束封闭观察Map，合法调用内worker记录source/body线程。详144整改报告及精选证据；142 A/B待选、143缺源及正式94保持，新候选/native和完整P03未签。
+
+执行设计及B01至B06映射见144执行记录；实际目标NativeBodyNestedOwnershipTest为10方法，均通过真实Core/原BankTools及独立线程/生命周期核验。用例方法数、相关33、Full394和六网络场景分别报告，不相加为完成数量。原1102 phase/线程限定子门保留，不把144代码或Source当前快照追认旧候选。
+
+真实执行匹配只适用于当前钉住Core的railedExecuteSingleToolCall/railedExecuteStreamSingleToolCall与invokeTool/executeStreamingTool路径；不新增或修改Core钩子。不支持的调用形态、无relay或缺owner仍UNKNOWN；不承诺任意Core版本、非法复用ctx或任意异线程传播。晚到Map的原始数据读取仍原样执行，只不归入已结束观察调用，不能据此声称全局body未执行。
