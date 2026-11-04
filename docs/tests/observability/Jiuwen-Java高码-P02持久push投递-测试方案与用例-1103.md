@@ -1,5 +1,7 @@
 # P02 持久push投递测试方案与用例（118，1103）
 
+> **138-A现行限定收官（覆盖下方施工断点）**：138-A源码/组件与当前银行合同限定收官：R最终源锁cf789aec443cb7e42ecd87e6a346307e51776196（生产修复d87526d，后续仅测试补强），Runtime完整fresh2431项/0F/E/11SKIP，实际106族并集逐族非零XML；S完整914项/4SKIP、必要透明层17族、intent7项及银行39项，均actual0。当前新闭包显式v2银行六矩阵全PASS，源/依赖/class/JAR/配置/命令/exit/XML/起止及资源离场已核。前三Full FAIL与所有开发失败保持，不拼签。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。新候选/原生/资金NOT_RUN。唯一下一步139独立新候选与无资金原生（显式v2、完整冻结含spec、实际加载、新输入/注册后采集）；不重做135/136，不碰旧pending，不自动激活或推远端。 详[138报告](./Jiuwen-Java高码-138-A过程帧归档与当前银行合同报告-1104.md)。
+
 > **135现行限定收官**：135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。 详[135报告](./Jiuwen-Java高码-135-T6完整同源fresh与当前银行合同报告-1103.md)。下方施工发现/未执行为历史，候选/native独立。
 
 
@@ -337,3 +339,30 @@ Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null
 137已完成隔离原生运行记录但整体未准出：B部署/六SUT启动/24实际类加载/新库认证与注册PASS，同版本新身份非流式SDK后续COMPLETED；流式Leaf 779 artifact/282486字节触发128 KiB HOLD，Root未完成，CancelTask返回-32002；源事件两条DEAD/400，注册后新输入NOT_RUN。自有13进程已停止、17端点无监听、原owner未变。正式94及AGT-020/资金不变。
 
 主人已明确选择138方案A：可信过程帧与完整业务结果归档分离，显式版本启用；128 KiB、未知BODY保留、默认旧行为及旧HOLD不改。唯一下一步先完成138接口/兼容测试设计，沿实际R闭包施工，再按影响范围fresh及新候选/native；不重做135/136，不自动签资金。 T6源码组件勾选保持原范围，完整原生/资金后半不补勾。具体137矩阵/命令/exit/原件以137隔离原生报告为准。
+
+
+## B118-044 / 138-A 组件补门（不增加正式案分母）
+
+本节为既有T6完整fresh子断言，不是新增正式案。判据对应138已批准A与真实SDK归档/取消风险；首轮Full 2426中1 ERROR保留，不能拼目标绿签总门。实际命令、source/JAR/配置、XML、时间和离场随138报告绑定。
+
+| 子断言 | 可失败判据与直接入口 | 当前范围 |
+|---|---|---|
+| 138-A01 | Core原始闭形reasoning/usage取得typed身份；伪Map、额外字段、子类与未知BODY保留 | Core分类目标 |
+| 138-A02 | 默认旧版900帧仍归档artifact，不被请求metadata暗改版本 | 实际SDK/TaskStore |
+| 138-A03 | 显式新版900过程帧仍可观察，终态仅完整业务/未知BODY，history不累积过程 | 实际SDK/TaskStore |
+| 138-A04 | 完成、失败、异常、INPUT_REQUIRED与取消同一终态CLOSED无frame | 五终态及封存原件 |
+| 138-A05 | 150k真实业务BODY保留，128 KiB投递上限不调大、不截断 | SDK大BODY与原cap合同 |
+| 138-A06 | 普通/hosted受控配置实际生效，未知枚举启动失败；wire反序列化不取得typed身份 | Spring装配及序列化 |
+| 138-A07 | Leaf及Root各900帧，真实Redis原Task与sealed journal同源CLOSED/ACK，未知嵌套BODY完整 | 原durable pipeline |
+| 138-A08 | 活动CancelTask走原bound队列；在途WORKING早答只能凭同次取消的ACK原件解决 | SDK取消入口与确定性早答故障 |
+| 138-A09 | 未接受取消仍拒绝；真实terminal写阻塞时超时不返回CANCELED，不重发 | 真实生产cancel/Redis写故障 |
+| 138-A10 | 106实际源码族同轮Full有非零XML；新R/S/银行JAR与加载绑定，六网络矩阵按显式v2完整执行 | 当前fresh总门，执行中 |
+
+夹具只注故障、计数和读原件。新增30秒仅为900帧组件观察预算，不改变生产lease/ACK等待；取消读回用既有completion-timeout配置。禁止根据HTTP200或重复confirm签body/资金。
+
+
+## 138-A 最终准出与问题跟踪
+
+138-A源码/组件与当前银行合同限定收官：R最终源锁cf789aec443cb7e42ecd87e6a346307e51776196（生产修复d87526d，后续仅测试补强），Runtime完整fresh2431项/0F/E/11SKIP，实际106族并集逐族非零XML；S完整914项/4SKIP、必要透明层17族、intent7项及银行39项，均actual0。当前新闭包显式v2银行六矩阵全PASS，源/依赖/class/JAR/配置/命令/exit/XML/起止及资源离场已核。前三Full FAIL与所有开发失败保持，不拼签。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。新候选/原生/资金NOT_RUN。唯一下一步139独立新候选与无资金原生（显式v2、完整冻结含spec、实际加载、新输入/注册后采集）；不重做135/136，不碰旧pending，不自动激活或推远端。
+
+受信Core类型/闭形、默认旧版与显式v2、终态同event CLOSED后seal、完整未知BODY及原128 KiB保持；活动取消只凭同次ACK和原Task双读答复。T11自有进程真实退出、次数/期限与过期读回的测试补强均随新Full核验；不改生产lease或伪造业务决定。完整当前结果、原失败与SKIP条件以138报告和原回执为准。原“待细化/执行中/Full失败”均为对应历史阶段，不改成通过；T6原生/资金后半不补勾。

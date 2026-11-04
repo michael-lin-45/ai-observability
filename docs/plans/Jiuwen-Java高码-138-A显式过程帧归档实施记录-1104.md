@@ -1,6 +1,6 @@
 # 138-A 显式过程帧归档实施记录（1104）
 
-> 当前：A已获批且R已本地提交2ddfb77，完整fresh/S/银行未签收；新生产者事件包装改为公开enqueueEvent，原enqueueItem（含封存/复制条目）原样透传，不引用SDK非公开LocalEventQueueItem。完整当前目标为archive-atomic-target-2，原编译FAIL和旧XML误计数更正均保留。不得把先前7项开发绿签新原子终态版本。
+> 当前：138-A源码/组件与当前银行合同限定收官：R最终源锁cf789aec443cb7e42ecd87e6a346307e51776196（生产修复d87526d，后续仅测试补强），Runtime完整fresh2431项/0F/E/11SKIP，实际106族并集逐族非零XML；S完整914项/4SKIP、必要透明层17族、intent7项及银行39项，均actual0。当前新闭包显式v2银行六矩阵全PASS，源/依赖/class/JAR/配置/命令/exit/XML/起止及资源离场已核。前三Full FAIL与所有开发失败保持，不拼签。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。新候选/原生/资金NOT_RUN。唯一下一步139独立新候选与无资金原生（显式v2、完整冻结含spec、实际加载、新输入/注册后采集）；不重做135/136，不碰旧pending，不自动激活或推远端。
 
 按主人已选A在当前会话顺序执行；使用writing-plans/执行计划/TDD/完成前验证，不创建Agent或worktree。设计方向不再重复请示。
 
@@ -24,14 +24,14 @@ ID138/P02，责任Runtime适配及SDK归档策略。W956921b、R f2222959896e59d
 4. 新策略对可信过程帧发送标准TaskStatusUpdateEvent/WORKING，message为空，原完整过程envelope位于固定metadata槽openjiuwen.stream.progress.v1，带明确版本和OPEN状态。实际SDK TaskManager会将旧status.message追加history，因此禁止把过程帧放message；metadata同槽覆盖，只保留最新过程帧，不累计列表。
 5. 实际SDK仍按原单写者处理上述WORKING事件，不旁路TaskStore/队列。采用生产者事件队列透明包装：在完成、失败、取消、INPUT_REQUIRED的同一条终态事件内加入同槽CLOSED且无payload标记，然后交原TerminalDelivery队列封存/持久化；默认旧版不包装。最终metadata仅留固定版本/CLOSED，不留帧、不删其他metadata。异常、外部取消及补偿也经过该边界，已封存/复制/恢复条目绝不重写。原先先发CLOSED WORKING再发终态的设计作废：清除写失败而终态成功会留下OPEN内容，不能靠两个异步写假设原子性。
 6. 当前SDK客户端事件观察者已将TaskStatusUpdateEvent原样交给onStatus，S透明层已有此接口；本单元先以实际入口证明，不为新策略改变业务成功/回调等待的判定。旧消费者需明确采用新版本过程通知合同，不能声称原artifact事件类型完全不变。
-7. 原业务artifact、嵌套BODY、未知数据、终态身份/错误/交互信息、ACK/freeze原bytes/源头双读/配置/lease/fence保持；终态封存后只发送封存bytes。单帧或完整业务结果真正超限仍拒绝/HOLD，不截断。
+7. 原业务artifact、嵌套BODY、未知数据、终态身份/错误/交互信息、ACK/freeze原bytes/源头双读/配置/lease/fence保持；终态封存后只发送封存bytes。真实push payload或完整业务结果超过原投递上限仍拒绝/HOLD，不截断；128 KiB不是新增通用SDK过程帧限额，过程流沿现有SDK传输边界，不在本单元声称已另建大快照预算。
 
 ## 顺序施工与测试
 
 - [x] 目标测试先行：受信OutputSchema与伪造同名业务Map/未知嵌套数据分类；实际SDK大量过程帧与终态store读回、默认旧行为对照、完成/失败/交互/取消/异常清除、普通与hosted配置绑定。
 - [x] 首次目标RED记录实际失败点；只实现最小策略和装配，目标/直接相关回归转绿。覆盖补门首跑绿合法，不改生产制造RED。
-- [ ] 定点自审归档语义、生命周期、真实SDK history与metadata行为，未知输入不得误删；记录源/依赖/fixture变化，稳定生产提交后最终同源fresh。
-- [ ] 展开旧/新实际必要族，执行完整Runtime及必要S/银行当前依赖合同和六网络矩阵；失败Full不拼接。出源码/组件报告，候选/native独立。
+- [x] 定点自审归档语义、生命周期、真实SDK history与metadata行为，未知输入不得误删；记录源/依赖/fixture变化，稳定生产提交后最终同源fresh。
+- [x] 展开旧/新实际必要族，执行完整Runtime及必要S/银行当前依赖合同和六网络矩阵；失败Full不拼接。出源码/组件报告，候选/native独立。
 
 ## 初始定位原件
 
@@ -70,3 +70,55 @@ ACK诊断2项实际0，145.319秒、源/私仓稳定：Leaf观察队列805→16�
 允许的R公开文档为documents/zh/2.开发指南/A2A/出站委派与流式规则.md，随本次协议版本一起更新。后续候选冻结须将spec JAR/CoreProgressQueryChunk纳入关键内嵌依赖和实际类加载来源；136/137旧候选不改，新native仍独立。
 
 银行工具4项重跑只为补原先未落盘的完整命令/起止/真实exit回执，原因及新原件bank-tool-gate/receipt.json已保存，不增加缺陷关闭数。主线仅提交本轮测试工具和执行断点，Runtime完整fresh仍在跑，不提前签PASS。
+
+
+## 完整fresh第一轮FAIL与取消定位
+
+R2ddfb77的完整fresh实际2426项、0FAIL/1ERROR/11SKIP，Runtime真实exit1；app2001项中新增活动取消案例报WORKING不可取消。原Runtime目录/XML/日志保留，S仍NOT_RUN。包装器finally误用create-only write覆盖初始进度摘要而产生FileExistsError，另存build-summary-failure-correction，不改原结果；真实Maven失败先于包装器错误。
+
+按systematic-debugging核本轮实际SDK1.0.0.Final字节码：DefaultRequestHandler.onCancelTask调用真实agent.cancel后，ResultAggregator.consumeAndBreakOnInterrupt在blocking模式收到任意首个事件也提前返回；若取消tap先接到在途WORKING，就将该Task当取消结果而抛TaskNotCancelableError。这不是取消body重试许可。新增确定性故障注入：真实生产cancel已执行后，仅注入同样SDK首答错误；原始durable/Task原件决定是否能补读答复。未接受取消的拒绝必须继续报错；待ACK/原件未核定不得答CANCELED。不修改Core/银行资金许可，不向旧pending重发。
+
+
+取消补门RED 1 ERROR/actual1/55.687秒（真实生产cancel后SDK早答故障注入）；最小修复后关联85项0F/E/SKIP、actual0/148.640秒，开发源码/私仓稳定。新增三项：早答后必须取得同次ACK原件、未接受取消仍拒绝、真实terminal写阻塞时超时不得答成功；另保留原SDK公开活动取消案例。新增R允许件TerminalDeliveryPipeline/TerminalDeliveryRequestHandler只将既有completion-timeout传到读回，不重发、不写Task；公开文档同步。R d87526d新源已提交，runtime-final2为create-only源码/native target，完整clean install重新执行，原Full FAIL不追认。后续S全ext、intent装配与银行六矩阵必须用此R新闭包，不复用旧R绿。
+
+
+## 第二轮Full失败与测试生命周期补强
+
+runtime-final2实际2429项、0FAIL/1ERROR/11SKIP，Maven1、1382.531秒，sourceStable=true、cleanupErrors空/ownedStillRunning空。新取消/归档/装配在该轮分别66/8/3项零F/E；唯一ERROR是既有ResumeContinuationRedisRestartTest在startRedis等待PONG10秒，发生在重启后、业务恢复执行之前。原XML和Redis日志保留于second-full-error-primary；不能称新取消实现失败，也不签总门。
+
+原fixture stopRedis忽略waitFor(10秒)返回值并丢弃Process句柄，无法证明旧实例已退出再启动。原记录没有该wait返回值或连续OS启动观测，故不能断言“旧进程重叠”或“OS慢启动”是此次唯一原因。只补该测试生命周期：等待自有原Process真实退出、核exit0，超过30秒则仅清理该自有句柄并让用例失败、不得重启；启动PONG观察预算30秒，增加PID/birth、ready/exit/墙钟原件。生产代码/超时/lease/Redis配置均不改。该用例为既有T6冷重启必要门，不新增产品门或签任意副作用一次。
+
+必要重跑为该真实冷重启目标，随后R新test源提交+runtime-final3新create-only快照完整Full；原runtime和runtime-final2失败目录、原回执、私仓差异保留，不重用输出、不拼目标绿。S/intent/银行仍NOT_RUN。允许R新增修改仅该ResumeContinuationRedisRestartTest测试件；不是变更共享Redis选型或迁移数据。
+
+
+冷重启目标1项0F/E/SKIP、actual0/101.065秒，源码/私仓稳定；两次实际Redis ready分别2414/733毫秒、两次graceful exit0分别529/607毫秒。只证明本次实际生命周期，不反推前次未知原因。R测试补强提交2107fc7cd685a61710023027969b44ee148ed48e；正在新runtime-final3完整fresh，S/银行继续等该门，前两轮Full FAIL不追认。
+
+
+## 第三轮Full失败与期限/次数用例分离
+
+runtime-final3实际2429项、0FAIL/1ERROR/11SKIP，actual1/1257.891秒，sourceStable=true，自有资源已离场。冷重启在此Full已通过（真实ready131/251ms，graceful exit0 1314/1151ms）；唯一ERROR是PushWorkJournalTest.attemptBudgetAndDeadlineStopNewLeasesWithoutDeletingWork第124行未记录status便取Optional。冷AOF按PID+实际启动时间定位（同PID旧实例日志另保留，不凭PID混认），证明真实READY后CLAIM为IN_FLIGHT/attempt1/fence1，租约只有50ms、deadline2000ms。原件缺最终read时间/status，不能断言唯一原因，但原测试把正控可用性寄于超短lease，生产正确拒绝过期读回也会报无说明NoSuchElement。
+
+只补原测试件：次数门使用合法30秒lease和真实NETWORK失败输入，由生产recordAttempt判断BUDGET；deadline单独等待真实Redis TIME越过冻结期限再由生产CLAIM判断DEADLINE；新增CAS后真实延迟120ms的50ms lease读回负控，生产必须拒绝过期lease，不改原件/HOLD/幂等业务决定。原80ms旧fence用例改为真实5秒lease并观察Redis TIME越界，避免盲sleep。生产代码/lease/128 KiB均不改。源码族仍106，不用历史执行数凑门。
+
+首次开发命令编译失败19.189秒，实际测试0，RuntimeRedisClient.eval的keys实际为List而非数组，已查真实接口签名改List.of；NETWORK失败输入按已有协议delay1000ms，不改变生产backoff。该失败不是产品RED，原回执/无旧XML计入均保留。修后执行该完整相关类，再新test源提交/runtime-final4完整fresh，前三轮Full FAIL不拼接；S/银行仍NOT_RUN。
+
+
+期限/次数相关类第二次开发命令61项1 FAIL/0ERROR、actual1/203.419秒，源/私仓稳定。真实deadline与延迟读回负控已分别返回REFUSED，后者RedisNow1793770387949超过leaseUntil1793770387862；仅旧policyAndLeaseLimits负控被本次宽替换误把非法NETWORK delay0改成1000，属于测试编辑失误。已按唯一完整assert前缀恢复原0，生产不改，完整相关类另轮重跑，不拼前61项的局部绿。原编译失败、该FAIL与原XML保留。
+
+
+相关完整类第三次61项0F/E/SKIP、actual0/166.159秒，源码/私仓稳定，真实deadline和延迟读回均由生产返回REFUSED。R测试补强已提交cf789aec443cb7e42ecd87e6a346307e51776196，106族源锁重新按该源固定，runtime-final4新快照完整fresh开始；前三Full保持FAIL，S/intent/银行仍等该必要门。
+
+
+第四轮Runtime完整fresh已PASS：2431项0F/E/11SKIP、actual0，墙钟1173.906秒；583个class与本轮JAR绑定，受控安装差异18，sourceStable=true、资源离场/cleanupErrors空。前三Full FAIL保持。当前controller已按新R完整S ext执行，intent/银行随后仍待，不提前签138总门。实际qualified源Rcf789aec；生产源d87526d不再改。
+
+
+S首轮完整914项0F/1E/4SKIP、actual1/251.532秒，HostedTrajectoryRedisTest SAVE失败；真实Redis日志指临时RDB无法创建，native路径265字符（目录250），D/C仍有13.342/8.449 GiB。不是据此判S生产缺陷；改用D:/GitHub/closures/j138s-1104/source全新短源码快照，源码S13030d85不变，实际POM/native target，完整S重跑914项0F/E/4SKIP、actual0，188class/JAR一致、受控install差异3。原长路径失败目录/原件保留，初次短快照父目录遗漏在测试前失败也保留，补目录后才执行；不改S测试或生产，不复用失败Full。
+
+R合格源/依赖未变，因此不重复R。新S闭包intent7项及银行六类39项均actual0，银行v2完整六矩阵全部PASS、driver0，source/deps/driver/隐式fixture/probe稳定，真实进程离场。最终逐族XML/来源与用户规则审计正在执行；新候选/native/资金不在138签收。
+
+
+## 最终限定收官与唯一下一步
+
+138-A源码/组件与当前银行合同限定收官：R最终源锁cf789aec443cb7e42ecd87e6a346307e51776196（生产修复d87526d，后续仅测试补强），Runtime完整fresh2431项/0F/E/11SKIP，实际106族并集逐族非零XML；S完整914项/4SKIP、必要透明层17族、intent7项及银行39项，均actual0。当前新闭包显式v2银行六矩阵全PASS，源/依赖/class/JAR/配置/命令/exit/XML/起止及资源离场已核。前三Full FAIL与所有开发失败保持，不拼签。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。新候选/原生/资金NOT_RUN。唯一下一步139独立新候选与无资金原生（显式v2、完整冻结含spec、实际加载、新输入/注册后采集）；不重做135/136，不碰旧pending，不自动激活或推远端。
+
+前三Full及开发失败原件保留，R/S/Core源锁与原始命令/exit/XML/class/JAR见138报告和tmp/test/p02-stream-138-1104/evidence/qualification-summary.json。定位与早期文档编辑未连续计时，未知；最终各命令墙钟按原回执，不推CPU/计费。未迁移/打开旧H2、未改旧认证或旧manifest，用户规则和外包70文件保持。
