@@ -25,3 +25,10 @@
 ## 执行与问题记录
 
 2026-11-04：开工 W HEAD/status 已重核；尚未构建或启动 139。138/136 原件只读。磁盘空间和端点将在复制/启动前重核；墙钟分段实际记录，CPU/计费未知。无新 Agent、worktree、远端操作或外包自动合并。
+
+
+## 最终回执与遗留
+
+139限定收官：显式v2完整候选B及一场全新只读原生通过；common35/A1 382/六SUT64和最终工具78项actual0，复用已闭138 R/S及136未变平台。B manifest 36caa3176e5d4c6d324812644d46b6055ac35399aee3041740a01ba82f53e314；六fat JAR、41关键内嵌/实际加载绑定、851全部内嵌依赖位置、71 XML、完整BODY四次读回，冻结目录无新增/丢失/漂移。native-05 driver0/465.750秒，Root/Leaf均COMPLETED、归档13335/11217字节且CLOSED，Work DELIVERED、ACK原件及注册后新来源精确ID持久化通过；13自有进程/17端点离场。A–D失败及首次后验失败保留，不拼签；source事件当前仅TURN_WAITING_USER，不签异步平台终态或资金。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步140：先核异步Root完成后的平台终态来源合同与同身份原件，资金确认/取消另单元，先核版本/profile/op/attempt/钱/Core；不碰旧pending。
+
+详139测试报告与evidence/jiuwen-p02-139-1104；各失败阶段原件/时间保留，未重做135/136/138闭门。源编译W486052c，部署工具d1e668c，与最初接手HEAD分记。

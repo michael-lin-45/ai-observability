@@ -1,5 +1,7 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **139现行（覆盖下方旧停止点）**：139限定收官：显式v2完整候选B及一场全新只读原生通过；common35/A1 382/六SUT64和最终工具78项actual0，复用已闭138 R/S及136未变平台。B manifest 36caa3176e5d4c6d324812644d46b6055ac35399aee3041740a01ba82f53e314；六fat JAR、41关键内嵌/实际加载绑定、851全部内嵌依赖位置、71 XML、完整BODY四次读回，冻结目录无新增/丢失/漂移。native-05 driver0/465.750秒，Root/Leaf均COMPLETED、归档13335/11217字节且CLOSED，Work DELIVERED、ACK原件及注册后新来源精确ID持久化通过；13自有进程/17端点离场。A–D失败及首次后验失败保留，不拼签；source事件当前仅TURN_WAITING_USER，不签异步平台终态或资金。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步140：先核异步Root完成后的平台终态来源合同与同身份原件，资金确认/取消另单元，先核版本/profile/op/attempt/钱/Core；不碰旧pending。
+
 > **138最新停止点（覆盖下方全部旧施工断点）**：138-A源码/组件与当前银行合同限定收官：R最终源锁cf789aec443cb7e42ecd87e6a346307e51776196（生产修复d87526d，后续仅测试补强），Runtime完整fresh2431项/0F/E/11SKIP，实际106族并集逐族非零XML；S完整914项/4SKIP、必要透明层17族、intent7项及银行39项，均actual0。当前新闭包显式v2银行六矩阵全PASS，源/依赖/class/JAR/配置/命令/exit/XML/起止及资源离场已核。前三Full FAIL与所有开发失败保持，不拼签。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。新候选/原生/资金NOT_RUN。唯一下一步139独立新候选与无资金原生（显式v2、完整冻结含spec、实际加载、新输入/注册后采集）；不重做135/136，不碰旧pending，不自动激活或推远端。 详[138报告](../tests/observability/Jiuwen-Java高码-138-A过程帧归档与当前银行合同报告-1104.md)及tmp/test/p02-stream-138-1104/evidence/qualification-summary.json。当前S/Core生产未改；Runtime当前源目录仍D:/GitHub/closures/r37-sp-runtime-1030，后续先核实际cwd/branch/HEAD/status及资源，不因换会话重跑已闭源码子门。
 
 > **137/138最新接续（覆盖下方所有旧准备/运行断点）**：137已完成隔离原生运行记录但整体未准出：B部署/六SUT启动/24实际类加载/新库认证与注册PASS，同版本新身份非流式SDK后续COMPLETED；流式Leaf 779 artifact/282486字节触发128 KiB HOLD，Root未完成，CancelTask返回-32002；源事件两条DEAD/400，注册后新输入NOT_RUN。自有13进程已停止、17端点无监听、原owner未变。正式94及AGT-020/资金不变。 主人已明确选择138方案A：可信过程帧与完整业务结果归档分离，显式版本启用；128 KiB、未知BODY保留、默认旧行为及旧HOLD不改。唯一下一步先完成138接口/兼容测试设计，沿实际R闭包施工，再按影响范围fresh及新候选/native；不重做135/136，不自动签资金。 详[137报告](../tests/observability/Jiuwen-Java高码-137-隔离原生运行与超限遗留报告-1104.md)及[138方案](Jiuwen-Java高码-138-流式Task超限处置待裁决方案-1104.md)。
@@ -46,3 +48,10 @@ P02完整T6、受限执行候选和转账确认/取消；P03完整嵌套/异线�
 本轮源锁/准备回执绝对目录：`D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101/docs/tests/observability/evidence/jiuwen-halfpack-integration-1103/`。`integration-source-lock.json`固定代码基线；`preparation-receipt.json`明确新树/新缓存尚未创建。完整计划和审查报告也从integration主线只读访问。
 
 最新工作区安排：外包复用既有observation-1102的W/S/U目录，保全旧分支/dirty后在同一目录准备70包新分支与源锁；R先只读、不预建新树。本轮未切分支或更新外包基线，不将“旧目录已存在”当“新包已就绪”。模块所有权和主线135不变。
+
+
+## 139停止点与140唯一下一步
+
+139限定收官：显式v2完整候选B及一场全新只读原生通过；common35/A1 382/六SUT64和最终工具78项actual0，复用已闭138 R/S及136未变平台。B manifest 36caa3176e5d4c6d324812644d46b6055ac35399aee3041740a01ba82f53e314；六fat JAR、41关键内嵌/实际加载绑定、851全部内嵌依赖位置、71 XML、完整BODY四次读回，冻结目录无新增/丢失/漂移。native-05 driver0/465.750秒，Root/Leaf均COMPLETED、归档13335/11217字节且CLOSED，Work DELIVERED、ACK原件及注册后新来源精确ID持久化通过；13自有进程/17端点离场。A–D失败及首次后验失败保留，不拼签；source事件当前仅TURN_WAITING_USER，不签异步平台终态或资金。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步140：先核异步Root完成后的平台终态来源合同与同身份原件，资金确认/取消另单元，先核版本/profile/op/attempt/钱/Core；不碰旧pending。
+
+详139报告、source/manifest与原始命令/exit/XML/资源回执；不增加正式案分母，不回写历史失败。
