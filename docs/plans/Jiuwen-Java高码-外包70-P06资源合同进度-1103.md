@@ -127,9 +127,14 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 `observe` 转发工具输出时，如果当前调用的操作表里已有这个 `tool_call_id`，就把那个 `operation_id` 和签发的 `card_id` 放在一起。表里没有就不补，payload 上已有的 id 不覆盖。`BusinessResultRail` 在调用开始登记、调用结束清除。用例 `observeCopiesOnlyARegisteredOperationId` found=1 failed=0。正式账本不变。
 
+## 第十七单元 P09-RUNTIME-WRAP-1104
+
+银行根应用 `BankBoundCardConfiguration` 已经在 `open` 之前包装 `InputTurnBoundaryFactory`。四参工厂现在读取当前登记表。用例 found=1 failed=0。运行中的 intent runtime 仍用已安装的 `business-result` 0.1.2，这份源码还没进那份 jar。正式账本不变。
+
 ## 唯一下一步
 
-银行运行时要把 `InputTurnBoundaryFactory` 交给这个包装后再 `open`。工作流模块仍不能直接依赖 business-result。
+用这份 business-result 重新构建 intent runtime，且只写入本包私有缓存，让运行进程的 `open` 使用带登记表的包装。不覆盖共享仓储。
+
 
 
 

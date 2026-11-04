@@ -20,6 +20,9 @@
 
 工作流 `WorkflowToolCardsTest` 3 项，退出码 0。边界用例 `existingOperationIdStaysBesideTheMintedCardId` 单独执行，found=1，failed=0。整模块测试编译被一份无关的未跟踪 `BankJointRecoveryProcess` 挡住，那次失败不计入本单元。
 
+## 运行时包装
+
+银行根应用 `BankBoundCardConfiguration` 已经在 `open` 之前把 `InputTurnBoundaryFactory` 交给 `BankBoundCardBoundaryFactory`。它调用的是四参构造。这个构造现在读取当前调用的登记表。用例 `theFactoryTheBankRuntimeBuildsReadsTheCurrentRegistration` found=1 failed=0。运行中的 intent runtime 仍解析已安装的 `business-result` 0.1.2，这次源码还没进那份 jar。
 
 ## 本单元读法
 
