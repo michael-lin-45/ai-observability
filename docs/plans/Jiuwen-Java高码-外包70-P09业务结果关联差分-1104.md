@@ -40,7 +40,21 @@
 
 更早的目录 `p09-intent-open-a612dd8` 在端口监听前就停了，不算这次证明。进程已按命令行身份停止，18320 的监听数回到 0。没有写共享库、默认 M2 或观测缓存。正式账本不变。
 
-下一步仍不是办理四步。要看到 `observe` 抄登记表，得有一次真实工具输出流过这条边界。这次失败的模型调用不能代替。
+下一步当时是让一次真实工具输出流过这条边界。结果写在下面的「观察登记」。
+
+## 观察登记
+
+问题 ID：P09-OBSERVE-COPY-1104。责任层是框架适配。意图根进程装边界，余额叶子进程跑 `query_balance` 并在自己的线程上登记操作号。两边不共享线程。
+
+源：意图 fat jar SHA256 `C11842420FA6203A0711FD0A56AB9A0BA5F2747948BB8B522793233F12F8E0F7`。余额 jar 用解决方案树里已有的 `balance-agent-runtime/target/bank-balance-agent-runtime-0.1.2.jar`，不是本轮新冻结。模型是私有副本，只把 `intent_match` 的参数名改成活工具要求的 `semantic`；原 fixture 用 `query`，活工具直接失败。reranker 是既有 mock。绑定密钥只在运行目录 yaml。
+
+2026-11-04 09:18 这次私有栈听在 `127.0.0.1` 的 18091、18093、18321、18322。意图日志写明边界已安装，binding 为 on。会话 `p09-observe` 的 `/v1/query` 返回 HTTP 200。意图选中 `a2a:balance-agent:query_balance`，叶子打出 `BANK_DEMO_EXECUTION tool=query_balance`。意图侧 `a2a_delegate` 的结果是带 balance 字段、status 为 COMPLETED 的结构化 map。公开正文 166 字符，含 balance 这个词，不含 `card_id`、`operation_id`、`interaction`。
+
+边界调试日志只有安装那一行，没有 attached、declined 或 saw chunk。这次真实工具输出没有进入 `BankBoundCardBoundary.observe`，所以登记表没有被抄到卡片上。叶子上的登记和根上的边界也不在同一个进程。这不是办理成功。
+
+更早两次同目录前缀的启动没有形成这次证据：一次参数没有传进进程，一次绑定 yaml 被折行后意图没有起来。进程已按命令行身份停止。正式账本不变。
+
+下一步仍不是办理四步。要让 `observe` 抄登记表，根上的流必须先出现 `tool_output` 信封，并且登记表和这次观察在同一个线程。当前这条查询把工具结果收成了助手文本。
 
 ## 本单元读法
 
