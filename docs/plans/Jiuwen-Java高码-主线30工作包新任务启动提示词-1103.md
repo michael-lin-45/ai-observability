@@ -1,5 +1,7 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **138施工即时断点**：137报告已提交956921b，主人已选A。当前沿既有R f222工作树施工受信Core过程类型、显式ALL_ARTIFACTS_V1/BUSINESS_ARTIFACTS_V2及终态封存前同事件CLOSED标记；R已提交2ddfb77、完整fresh/组件尚未收官，S/Core/业务UI/gateway不改。定点从[138-A实施记录](Jiuwen-Java高码-138-A显式过程帧归档实施记录-1104.md)及tmp/test/p02-stream-138-1104断点继续，先核当前命令真实结果/源码，不重做135/136/137或重问选型；稳定后完整同源fresh/S/银行门，候选/native另单元。
+
 > **137/138最新接续（覆盖下方所有旧准备/运行断点）**：137已完成隔离原生运行记录但整体未准出：B部署/六SUT启动/24实际类加载/新库认证与注册PASS，同版本新身份非流式SDK后续COMPLETED；流式Leaf 779 artifact/282486字节触发128 KiB HOLD，Root未完成，CancelTask返回-32002；源事件两条DEAD/400，注册后新输入NOT_RUN。自有13进程已停止、17端点无监听、原owner未变。正式94及AGT-020/资金不变。 主人已明确选择138方案A：可信过程帧与完整业务结果归档分离，显式版本启用；128 KiB、未知BODY保留、默认旧行为及旧HOLD不改。唯一下一步先完成138接口/兼容测试设计，沿实际R闭包施工，再按影响范围fresh及新候选/native；不重做135/136，不自动签资金。 详[137报告](../tests/observability/Jiuwen-Java高码-137-隔离原生运行与超限遗留报告-1104.md)及[138方案](Jiuwen-Java高码-138-流式Task超限处置待裁决方案-1104.md)。
 
 > **137最新施工断点（覆盖下方准备阶段等待）**：主人已明确选择新建隔离H2；当前HEAD含19954dc部署修正，137-A release3117...原件不改，A六SUT readiness及新库身份通过但只读会话7af312f8...被回调URL默认策略拒绝，真实SSE ERROR，13自有子进程已离场。B仅服务侧显式127.0.0.1回调host、冻结reranker路径及按incarnation类加载日志，R/S/Core/业务UI/gateway源码未变，65 Python/2 Node及六角色真实绑定/策略正负控通过。新release jiuwen-p02-137b-1104正在create-only真实复制，先核其完整回执/当前PID再继续native-03全新数据的完整ready/query/加载/离场；不得重做135/136、复用旧pending或拼A ready签B。资金及正式案不签，用户规则和外包70文件不暂存。详137执行记录文末。
