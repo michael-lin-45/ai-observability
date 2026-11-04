@@ -64,7 +64,17 @@
 
 这是一张余额账户卡的展示绑定，不是办理成功。进程已按命令行身份停止。正式账本不变。
 
-下一步仍不是办理四步。信封已经出现在根的流上，操作号仍没有抄过来。要抄上，登记和这次 `observe` 得在同一个线程，或者操作号得先写进转发过来的 payload。现在这两处都不成立。
+下一步当时是把操作号送到根上的卡片。结果写在下面的「操作号随结果带走」。
+
+## 操作号随结果带走
+
+问题 ID：P09-CARRY-OP-1104。核心组 `tool_output` 时只放 `task_id`、`tool_name`、`tool_call_id` 和 `content`，银行代码插不进 payload。登记在叶子调用线程，观察在根的 `query-sse-pump`。所以叶子在工具返回前，把已登记的操作号放进结果 map；根上的边界把它挪到 payload，并从卡片正文里去掉，卡片摘要不因此改变。payload 上原来就有的操作号不动。
+
+`BankBoundCardBoundaryTest` 与 `RegisteredOperationStampTest` 一起执行，found=28，failed=0。这是定向类，不是模块全量，整模块测试编译仍会被未跟踪的 `BankJointRecoveryProcess` 挡住。
+
+私有 jar：business-result SHA256 `E5D094D0D1F10901BFFC872EDA812B3C4730D0AFFD000FC444B75963B63FBD54`。意图 fat jar SHA256 `CC4827F07D150CE3605FB2D805D0EAA597AD9AC192F2EA50F0CAEFB44DD519C1`。余额 fat jar SHA256 `21C7E7C2ED2B062C18E225BB92ADC862598BD76159C209F92A25D297DF46B911`。两份 fat jar 内嵌的 business-result 都是上面那个 SHA。转账和理财购买的源也接了同一层包装，这两份 jar 本轮没有重打。
+
+2026-11-04 11:14 用这两份新 jar 再跑了一次 `stream=true`，会话 `p09-carry`，HTTP 200，叶子执行了 `query_balance`。这条账户卡的 payload 含 `operation_id`，前缀是 `op-`，正文键只有 account、balance、currency、handledBy、status。仍是余额展示卡，不是办理成功。进程已停。正式账本不变。
 
 ## 本单元读法
 
