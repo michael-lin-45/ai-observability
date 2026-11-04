@@ -123,9 +123,14 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 网关只在工具结果已经同时有 `card_id` 和 `operation_id` 时把卡放进 SSE。余额结果没有这两个字段时仍只是文本。边界签发时保留原 `operation_id`。工作流入口还没有包上 `BankBoundCardBoundaryFactory`。`WorkflowToolCardsTest` 3 项退出码 0。边界单用例 found=1 failed=0。正式账本不变。
 
+## 第十六单元 P09-OBSERVE-OP-1104
+
+`observe` 转发工具输出时，如果当前调用的操作表里已有这个 `tool_call_id`，就把那个 `operation_id` 和签发的 `card_id` 放在一起。表里没有就不补，payload 上已有的 id 不覆盖。`BusinessResultRail` 在调用开始登记、调用结束清除。用例 `observeCopiesOnlyARegisteredOperationId` found=1 failed=0。正式账本不变。
+
 ## 唯一下一步
 
-在真正调用 `observe` 的服务流上包 `BankBoundCardBoundaryFactory`，让工具输出在进页面之前带上 `card_id`，并且 `operation_id` 来自原登记而不是网关补造。
+银行运行时要把 `InputTurnBoundaryFactory` 交给这个包装后再 `open`。工作流模块仍不能直接依赖 business-result。
+
 
 
 

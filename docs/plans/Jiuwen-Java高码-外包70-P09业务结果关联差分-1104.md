@@ -14,7 +14,7 @@
 
 `WorkflowBankChatController` 在文本摘要之外，只有工具结果里已经同时带有 `card_id` 和 `operation_id` 时才把这张卡放进 SSE。缺任一个都不补。余额查询结果本身仍只是文本。`BankBoundCardBoundary` 签发 `card_id` 时保留 payload 上原来的 `operation_id`。
 
-工作流模块没有改用 `BankBoundCardBoundaryFactory`。它和 business-result 不是同一条 Core 依赖，硬接会把结算边界带进另一条制品线。真正调用 `observe` 的服务流还没改到这个包装。
+工作流模块没有改用 `BankBoundCardBoundaryFactory`。它和 business-result 不是同一条 Core 依赖。`observe` 这条服务流在业务结果模块里：工厂默认从当前调用已登记的操作表抄 `operation_id`，没有登记就不补，已有的 id 不覆盖。调用结束会清掉这张线程上的表。
 
 ## 直接测试
 
