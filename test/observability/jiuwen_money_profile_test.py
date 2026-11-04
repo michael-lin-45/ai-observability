@@ -40,6 +40,29 @@ class MoneyProfileTest(unittest.TestCase):
         self.file.write_text('{malformed',encoding='utf-8')
         with self.assertRaisesRegex(RuntimeError,'MONEY_PROFILE_INVALID'):self.m.load_money_profile(self.file,self.root,self.controller)
 
+    def test_durable_money_combination_requires_exact_explicit_new_profile(self):
+        spec=importlib.util.spec_from_file_location('controlled_deployment',PATH.with_name('jiuwen-durable-deployment.py'))
+        deployment=importlib.util.module_from_spec(spec);spec.loader.exec_module(deployment)
+        ports={'reranker':18099, **{r:18200+i for i,r in enumerate(deployment.ROLES)},
+               'gateway':18310,'backend':19090,'collectorGrpc':14317,'collectorHttp':14318,
+               'collectorPrometheus':19464,'collectorHealth':23133,'collectorTelemetry':18887,
+               'mobile':18478,'observability':18765,'redis':16381}
+        self.m.validate_native_profiles(None,None,None,ports)
+        self.m.validate_native_profiles(None,None,self.profile,ports)
+        for args in [(),('BUSINESS_ARTIFACTS_V2',),('BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',1000)]:
+            old=deployment.public_profile(ports,'d'*64,*args)
+            self.m.validate_native_profiles(deployment,old,None,ports)
+            with self.assertRaisesRegex(RuntimeError,'NO_MONEY_DURABLE_PROFILE_CONFLICT'):
+                self.m.validate_native_profiles(deployment,old,self.profile,ports)
+        current=deployment.public_profile(ports,'d'*64,'BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',1000,'BANK_PREPARED_V1')
+        self.m.validate_native_profiles(deployment,current,self.profile,ports)
+        with self.assertRaisesRegex(RuntimeError,'RESTRICTED_TRANSFER_MONEY_PROFILE_REQUIRED'):
+            self.m.validate_native_profiles(deployment,current,None,ports)
+        with self.assertRaisesRegex(RuntimeError,'MONEY_PROFILE_INVALID'):
+            self.m.validate_native_profiles(deployment,current,{**self.profile,'enabled_roles':['intent']},ports)
+        with self.assertRaises(RuntimeError):
+            self.m.validate_native_profiles(deployment,{**current,'inputSourceMode':'PUBLIC_INPUT_REQUIRED'},self.profile,ports)
+
     def test_only_transfer_can_enable_and_default_is_explicitly_off(self):
         for role in ('intent','balance','transfer','wealth-advisor','wealth-purchase','general-assistant'):
             for profile in (None,self.profile):

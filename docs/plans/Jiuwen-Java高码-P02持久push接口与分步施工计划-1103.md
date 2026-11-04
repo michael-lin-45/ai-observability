@@ -1,5 +1,7 @@
 # P02 持久push接口与分步施工计划（119，1103）
 
+> **142施工（1105）**：142正在接续受限转账独立单元：仅新增显式schema4组合既有BANK_PREPARED_V1、归档v2与Source-v2，原schema1–3无资金互斥不变；原money profile仍独立绑定新manifest/role-lock/controller，durable声明不授予资金许可。当前63项直接部署工具测试通过（真实exit0）；新候选、PREPARED原件及确认／取消原生尚NOT_RUN。详docs/plans/Jiuwen-Java高码-142-受限转账确认取消执行记录-1105.md；正式94、AGT-020与141已闭门不变。
+
 > **141限定收官（2026-11-05）**：修复S银行旧构造器丢来源模式/预算及A1两个SPI透传后，A1完整fresh384项、六SUT完整fresh66项、银行39项及六矩阵全部通过。候选B manifest `3e7e7fcc9c5948d7ad6385837ed668fac378f30f4e18bf88a551fab786f503d1`，native-05及独立后验真实0；私有Root9版、7次未结算预算诊断，原producer/session/turn及绝对期限不变，未提前Outbox，不假取消/完成/资金回滚；最终同turn唯一TURN_COMPLETED/SENT，H2会话/轮次及精确事件匹配，原Source私有Root键0，自有13进程/17端点离场。R/Core/S扩展未变门按原同源证据复用，失败native-01至04及冻结入口错误均保留，不拼签。权威为141执行记录、141报告及evidence/jiuwen-source-native-141-1105。正式净变化0，94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。停止在本条无资金Source-v2原生；唯一下一独立单元为受限转账确认/取消前置，先核版本/profile/operation/attempt/钱/Core原件，不向旧pending盲确认；119整体T6及资金/P11等未签。
 
 > **140-A限定收官（2026-11-05）**：源码/组件及当前银行合同 PASS。R `1c5b80639645301553a811ff3ad3cf8c96f27b80`、S `36e0f38269d4967ab755ccf1effe6e617d386ad1`；Runtime Full F 2459项（11 SKIP）、S Full F2 920项（4 SKIP）、common35/A1 382/六SUT64，均真实exit0、0F/E。现存Runtime去重并集111族、S透明层18族及class/JAR/加载来源已核。银行B完整六矩阵全PASS、driver0，补清退对象/错误/自有遗留均0；银行A资源门失败与Full A至E原件保留，不拼签。判断只来自私有typed状态及持久身份，公有字段/文案/任意INPUT_REQUIRED不授权限且有能判红负控；超时/断流只持久诊断，原身份/绝对期限/恢复引用保持pin，不假取消、完成或资金回滚。默认LEGACY，新模式显式启用。实施权威为140-A实施设计，准出原件见140-A整改报告及 `docs/tests/observability/evidence/jiuwen-source-140a-1104/`。唯一下一步为独立的新完整候选与Source-v2隔离原生单元；新候选/native/H2最终投影/资金NOT_RUN。正式净变化0，94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。下方历轮运行断点均是历史。
@@ -494,3 +496,8 @@ Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null
 140只读合同核对完成、生产方案待主人裁决：139同context初流INPUT_REQUIRED、后续Root/Leaf Task COMPLETED；源1.1等待事件SENT/attempt1，H2会话和轮次均waiting_user。冻结事件ID按producer/session/turn确定，内部callback保留旧事件；当前同源S已执行8项RootSettlementOutboxRestart测试明确内部callback不发新完成。因此不是重投遗漏，不能覆写旧事实或伪造第二用户轮。技术等待与真实用户等待的来源边界需新显式合同；推荐A延迟唯一最终输入结算，B为独立Root生命周期来源。140最终只读审计actual0/4.312秒，两库SHA及139manifest未变，四关键类来源绑定通过；首轮审计误判system-out actual1保留。未改R/S/Core/银行生产，未重跑Full、建候选或开业务服务，资金NOT_RUN。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步是主人选择140方案后冻结细化接口与实施范围；不重问Redis/H2/138归档选择，不碰旧pending。
 
 裁决入口：docs/plans/Jiuwen-Java高码-140-异步Root终态来源合同待裁决方案-1104.md；只读证据及方案与报告沿140，不增加正式分母。
+
+
+## 142 受限转账部署与原生（施工）
+
+142正在接续受限转账独立单元：仅新增显式schema4组合既有BANK_PREPARED_V1、归档v2与Source-v2，原schema1–3无资金互斥不变；原money profile仍独立绑定新manifest/role-lock/controller，durable声明不授予资金许可。当前63项直接部署工具测试通过（真实exit0）；新候选、PREPARED原件及确认／取消原生尚NOT_RUN。详docs/plans/Jiuwen-Java高码-142-受限转账确认取消执行记录-1105.md；正式94、AGT-020与141已闭门不变。

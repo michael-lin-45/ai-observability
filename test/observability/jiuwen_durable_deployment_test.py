@@ -124,6 +124,43 @@ class DurableDeploymentTest(unittest.TestCase):
                     '-Dopenjiuwen.service.otel.sessionEvents.inputTurns.diagnosticBudget=1d'):
             with self.assertRaises(RuntimeError):self.m.prepare_agent_environment(profile,self.ports,'intent',[arg],env)
 
+    def test_restricted_transfer_is_explicit_and_root_only_without_granting_money(self):
+        profile = self.m.public_profile(self.ports, 'c'*64, 'BUSINESS_ARTIFACTS_V2',
+                                      'DELAY_REMOTE_FINAL_V2', 1000, 'BANK_PREPARED_V1')
+        self.assertEqual(4, profile['schema'])
+        for role in self.m.ROLES:
+            props = self.m.agent_properties(profile, self.ports, role)
+            enabled = role == 'intent'
+            self.assertEqual({'restricted-recovery': {'enabled': enabled}}, props['bank'])
+            self.assertNotIn('money-execution', props['bank'])
+            service = props['openjiuwen']['service']
+            expected = {'enabled': enabled}
+            if enabled: expected.update({'system-key': self.m.SYSTEM, 'producer': self.m.OWNER})
+            self.assertEqual(expected, service['a2a']['original-wait'])
+            self.assertEqual('BUSINESS_ARTIFACTS_V2', service['a2a']['stream-archive-version'])
+            self.assertTrue(all(n.startswith('JIUWEN_PUSH_142_') for n in self.m.required_environment(profile,self.ports,role)))
+            self.assertEqual(enabled, 'otel' in service)
+        for args in [(None,None,None,'BANK_PREPARED_V1'),
+                     ('BUSINESS_ARTIFACTS_V2',None,None,'BANK_PREPARED_V1'),
+                     ('BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',1000,'PUBLIC_INPUT_REQUIRED')]:
+            with self.assertRaises(RuntimeError): self.m.public_profile(self.ports,'c'*64,*args)
+        for change in ({'schema':3},{'realm':'jiuwen-p02-141'}, {'unexpected':True},
+                       {'restrictedRecoveryVersion':True}):
+            with self.assertRaises(RuntimeError):self.m.agent_properties({**profile,**change},self.ports,'intent')
+
+    def test_recovery_override_aliases_are_rejected_or_removed_for_every_role(self):
+        profile = self.m.public_profile(self.ports, 'c'*64, 'BUSINESS_ARTIFACTS_V2',
+                                      'DELAY_REMOTE_FINAL_V2', 1000, 'BANK_PREPARED_V1')
+        for role in self.m.ROLES:
+            env={n:('Bearer fixture' if n.endswith('_AUTHORIZATION') else base64.urlsafe_b64encode(b'x'*32).decode().rstrip('='))
+                 for n in self.m.required_environment(profile,self.ports,role)}
+            env.update(BANK_RESTRICTEDRECOVERY_ENABLED='true',OPENJIUWEN_SERVICE_A2A_ORIGINALWAIT_PRODUCER='untrusted')
+            actual=self.m.prepare_agent_environment(profile,self.ports,role,[],env)
+            self.assertNotIn('BANK_RESTRICTEDRECOVERY_ENABLED',actual)
+            self.assertNotIn('OPENJIUWEN_SERVICE_A2A_ORIGINALWAIT_PRODUCER',actual)
+            for arg in ('--bank.restrictedRecovery.enabled=true','-Dopenjiuwen.service.a2a.originalWait.enabled=true'):
+                with self.assertRaises(RuntimeError):self.m.prepare_agent_environment(profile,self.ports,role,[arg],env)
+
     def test_native_model_follows_current_config_with_explicit_override(self):
         path=PATH.with_name('start-jiuwen-consumer-native.py')
         spec=importlib.util.spec_from_file_location('native_model_config',path)

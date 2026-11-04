@@ -70,6 +70,20 @@ def clean_money_environment(environment):
             and not normalized_property(key).startswith('bankmoneyexecution')}
 
 
+def validate_native_profiles(deployment, durable_profile, money_profile, endpoints):
+    """An explicit deployment combination never substitutes for a funds permit."""
+    if durable_profile is None:
+        return
+    for role in MONEY_ROLES:
+        deployment.agent_properties(durable_profile, endpoints, role)
+    if durable_profile['schema'] == 4:
+        if money_profile is None:
+            raise RuntimeError('RESTRICTED_TRANSFER_MONEY_PROFILE_REQUIRED')
+        validate_money_shape(money_profile)
+    elif money_profile is not None:
+        raise RuntimeError('NO_MONEY_DURABLE_PROFILE_CONFLICT')
+
+
 def clean_bootstrap_environment(environment):
     blocked = {normalized_property(key) for key in BOOTSTRAP_KEYS}
     return {key: value for key, value in environment.items() if normalized_property(key) not in blocked}
@@ -525,8 +539,7 @@ def main():
     spec.loader.exec_module(launcher)
     endpoints = native_window_endpoints(launcher, manifest, lock, args.redis_port)
     deployment, durable_profile = load_native_deployment(args.release, manifest, lock, endpoints)
-    if durable_profile is not None and money_profile is not None:
-        raise RuntimeError('NO_MONEY_DURABLE_PROFILE_CONFLICT')
+    validate_native_profiles(deployment, durable_profile, money_profile, endpoints)
     ports = list(endpoints.values())
     if any(listening(port) for port in ports):
         raise RuntimeError('PORT_OCCUPIED_NO_PROCESS_STOPPED')
