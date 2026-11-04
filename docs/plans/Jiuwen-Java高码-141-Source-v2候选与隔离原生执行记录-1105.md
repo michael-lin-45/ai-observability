@@ -25,3 +25,21 @@
 开工实际cwd/branch/HEAD/status已核；140-A闭门保留，尚未冻结141或启动原生。当前规则已由单体迁至docs/agents/src，按新入口读取，不覆盖规则文件。发现部署工具尚无Source-v2显式profile，先补schema3与覆盖拒绝，再实际冻结。生成模型local配置已见SenseNova占位值；RAG保留已可用qwen，不切备用、不迁移向量。计时记录真实分段墙钟，CPU/计费未知。
 
 部署工具实现：public_profile schema3显式绑定归档v2、Source-v2与正毫秒诊断预算（最大24小时），只有Root输出新来源属性；环境及CLI不能覆写这两项，旧schema1/2不启用。模型名按显式参数、MODEL_NAME、local合并配置解析，移除固定旧qwen默认。三个相关工具suite本次实际exit0，墙钟38.813秒，完整stdout/命令/源SHA与资源离场见tmp/test/p02-source-native-141-1105/evidence/tools；未执行Java重编或原生。
+
+
+## 141候选及首轮执行回执
+
+部署工具本地提交1a06796；三suite65项通过（unittest37.366秒、监管墙钟38.813秒，真实exit0）。候选manifest 84c1ad67d4b0887934f447059fb29bb3b9c3b4ac64691f7cb2a75f72da28322c；create-only完整复制及校验486.515秒，启动器verify-only真实0。六fat JAR、14 support、两UI共49文件和24978运行依赖齐全；private repository真实独立复制、原140私仓首尾一致，未重编已闭Java Full。后端/UI等按136同字节证书复用，用户application.yml生成模型变更通过受控运行配置覆盖，未纳入暂存。
+
+native-01真实driver1/244.578秒，13进程与17端点均离场，外层零补清退/错误/遗留。启动/注册/认证已执行，但新增取证脚本错误读取supervisor-state未发布的command字段，KeyError发生在发送业务输入之前；新输入及Source-v2本轮NOT_RUN，不记业务/生产失败，不拼签。原命令、exit、数据及认证原件保留。修正为OS实际cmdline读取；相同冻结候选在native-02全新库/身份完整重跑，无制品或R/S源变化。两轮只读输入/资金边界不变。
+
+
+## native-02真实装配失败与整改范围
+
+native-02驱动真实1/337.015秒；SSE HTTP200/30帧/9秒、Root/Leaf均COMPLETED，Work DELIVERED，但Source仍SENT TURN_WAITING_USER，私有v2观察0，原生Source-v2判FAIL，不能用SDK成功代签。资源已离场，保留全部原件及新库事实，不覆写既有Source事件。
+
+定点根因：S BankBoundCardConfiguration作为用户bean令自动工厂backoff，仍调用5参数旧InputTurnBoundaryFactory构造器，丢source-mode/diagnostic-budget，也绕过新恢复能力启动检查。A1 BankBoundCardBoundaryFactory未转发requiresDurableRemoteWait，BankBoundCardBoundary未转发deferFinalSettlement，默认接口静默降级。三处均处于本线已授权Source-v2银行装配范围；无新大选型。
+
+按已批合同修复上述三项透传及缺失/歧义DurablePushDeployment启动拒绝；新增A1透明SPI开/恢复及真/假委托覆盖，S银行实际Spring装配source-mode/原绝对预算/恢复及缺能力负控。官方Spring Boot文档经find-docs/Context7核对4.0系列条件bean回退语义（索引最近v4.0.3，实际包4.0.7；本地当前实现及实际ApplicationContextRunner回归为执行依据）。R与S ext源码未变，140-A该二者Full及Legacy银行门保留其原范围；A1及S bank源改变，必须完整fresh受影响A1/六SUT并新release；不得沿用141初始候选签修正源码。旧候选和失败原件不改。完整银行六矩阵因A1闭包改变也重跑；配置不伪传无效目录参数。
+
+磁盘治理仅盘点，不清理旧候选/库/证据；整改新输出D:/GitHub/closures/j141b-1105与新release jiuwen-p02-141b-1105，复制前核实际剩余容量及分类大小。原141私仓与候选保持只读复用边界。

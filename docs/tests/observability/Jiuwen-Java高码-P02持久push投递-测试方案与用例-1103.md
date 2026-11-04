@@ -400,3 +400,6 @@ Root缺sdkInput的原409、错误claim等值断言及第一次相关fresh旧null
 | 140-A T4 相关及当前银行合同 | Root结算/fence/持久push生命周期；S装配透明层；当前R/S闭包的银行六矩阵 | 源/依赖/class/JAR/配置/完整命令/exit/XML/资源必须同源可核 | Full A中断，保留；fresh B及后续串行，不拼签 |
 
 5分钟是诊断提醒预算，真实等待可继续；预算配置上限24小时也不是取消或资金回滚期限。诊断只写私有Root，Source 1.1尚无可信结算时不能编造平台完成状态。单Root原192 KiB与有界扫描沿用，不宣称已具备全域pending数量治理。
+
+
+141新增银行装配覆盖：A1工厂能力true/false不降级；open/restore透传同一Root及委托true/false，不调用freeze/finish代替；S真实Spring银行工厂保留Source-v2 snapshot与1234ms原绝对预算，缺少/歧义恢复能力启动拒绝。native-02 Source仍TURN_WAITING_USER且私有v2观察0，判FAIL；修正后须新候选、全新输入完整原生，不用SDK完成或旧候选反签。
