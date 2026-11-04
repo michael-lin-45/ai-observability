@@ -84,6 +84,12 @@
 
 进程已按命令行身份停止。正式账本不变。转账和理财购买的 jar 仍未重打。
 
+## 转账与购买打包
+
+问题 ID：P09-LEAF-JARS-1104。源已经把 `RegisteredOperationStamp` 套在转账和理财购买工具上。本单元只把这两份 fat jar 打进私有缓存，并核对内嵌 business-result。没有启动，没有执行转账或购买。
+
+2026-11-04 11:34 至 11:35，`clean package` 跳过测试。转账 fat jar SHA256 `25BE1FEB5C23E137CD809EB5D639C8F2B76B59A466E5C8CF7294CA0451B5D6B5`，路径 `builds/56cc1c1/transfer`。理财购买 fat jar SHA256 `CE8F47243DAF3ACAF8BF19C21E13FF157935CE637218D5B75D310A35D9892276`，路径 `builds/56cc1c1/wealth-purchase`。两份内嵌的 business-result 都是 `E5D094D0D1F10901BFFC872EDA812B3C4730D0AFFD000FC444B75963B63FBD54`，含 `RegisteredOperationStamp`。两个应用类的字节码都引用了这个包装。正式账本不变。
+
 ## 本单元读法
 
 `TrustedOperationReading` 规定：
