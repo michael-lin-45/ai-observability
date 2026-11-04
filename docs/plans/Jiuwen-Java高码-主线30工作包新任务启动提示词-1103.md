@@ -1,5 +1,7 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **140现行停止点（139限定结论保留）**：140只读合同核对完成、生产方案待主人裁决：139同context初流INPUT_REQUIRED、后续Root/Leaf Task COMPLETED；源1.1等待事件SENT/attempt1，H2会话和轮次均waiting_user。冻结事件ID按producer/session/turn确定，内部callback保留旧事件；当前同源S已执行8项RootSettlementOutboxRestart测试明确内部callback不发新完成。因此不是重投遗漏，不能覆写旧事实或伪造第二用户轮。技术等待与真实用户等待的来源边界需新显式合同；推荐A延迟唯一最终输入结算，B为独立Root生命周期来源。140最终只读审计actual0/4.312秒，两库SHA及139manifest未变，四关键类来源绑定通过；首轮审计误判system-out actual1保留。未改R/S/Core/银行生产，未重跑Full、建候选或开业务服务，资金NOT_RUN。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步是主人选择140方案后冻结细化接口与实施范围；不重问Redis/H2/138归档选择，不碰旧pending。
+
 > **139现行（覆盖下方旧停止点）**：139限定收官：显式v2完整候选B及一场全新只读原生通过；common35/A1 382/六SUT64和最终工具78项actual0，复用已闭138 R/S及136未变平台。B manifest 36caa3176e5d4c6d324812644d46b6055ac35399aee3041740a01ba82f53e314；六fat JAR、41关键内嵌/实际加载绑定、851全部内嵌依赖位置、71 XML、完整BODY四次读回，冻结目录无新增/丢失/漂移。native-05 driver0/465.750秒，Root/Leaf均COMPLETED、归档13335/11217字节且CLOSED，Work DELIVERED、ACK原件及注册后新来源精确ID持久化通过；13自有进程/17端点离场。A–D失败及首次后验失败保留，不拼签；source事件当前仅TURN_WAITING_USER，不签异步平台终态或资金。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步140：先核异步Root完成后的平台终态来源合同与同身份原件，资金确认/取消另单元，先核版本/profile/op/attempt/钱/Core；不碰旧pending。
 
 > **138最新停止点（覆盖下方全部旧施工断点）**：138-A源码/组件与当前银行合同限定收官：R最终源锁cf789aec443cb7e42ecd87e6a346307e51776196（生产修复d87526d，后续仅测试补强），Runtime完整fresh2431项/0F/E/11SKIP，实际106族并集逐族非零XML；S完整914项/4SKIP、必要透明层17族、intent7项及银行39项，均actual0。当前新闭包显式v2银行六矩阵全PASS，源/依赖/class/JAR/配置/命令/exit/XML/起止及资源离场已核。前三Full FAIL与所有开发失败保持，不拼签。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。新候选/原生/资金NOT_RUN。唯一下一步139独立新候选与无资金原生（显式v2、完整冻结含spec、实际加载、新输入/注册后采集）；不重做135/136，不碰旧pending，不自动激活或推远端。 详[138报告](../tests/observability/Jiuwen-Java高码-138-A过程帧归档与当前银行合同报告-1104.md)及tmp/test/p02-stream-138-1104/evidence/qualification-summary.json。当前S/Core生产未改；Runtime当前源目录仍D:/GitHub/closures/r37-sp-runtime-1030，后续先核实际cwd/branch/HEAD/status及资源，不因换会话重跑已闭源码子门。
@@ -55,3 +57,10 @@ P02完整T6、受限执行候选和转账确认/取消；P03完整嵌套/异线�
 139限定收官：显式v2完整候选B及一场全新只读原生通过；common35/A1 382/六SUT64和最终工具78项actual0，复用已闭138 R/S及136未变平台。B manifest 36caa3176e5d4c6d324812644d46b6055ac35399aee3041740a01ba82f53e314；六fat JAR、41关键内嵌/实际加载绑定、851全部内嵌依赖位置、71 XML、完整BODY四次读回，冻结目录无新增/丢失/漂移。native-05 driver0/465.750秒，Root/Leaf均COMPLETED、归档13335/11217字节且CLOSED，Work DELIVERED、ACK原件及注册后新来源精确ID持久化通过；13自有进程/17端点离场。A–D失败及首次后验失败保留，不拼签；source事件当前仅TURN_WAITING_USER，不签异步平台终态或资金。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步140：先核异步Root完成后的平台终态来源合同与同身份原件，资金确认/取消另单元，先核版本/profile/op/attempt/钱/Core；不碰旧pending。
 
 详139报告、source/manifest与原始命令/exit/XML/资源回执；不增加正式案分母，不回写历史失败。
+
+
+## 140 当前停止点
+
+140只读合同核对完成、生产方案待主人裁决：139同context初流INPUT_REQUIRED、后续Root/Leaf Task COMPLETED；源1.1等待事件SENT/attempt1，H2会话和轮次均waiting_user。冻结事件ID按producer/session/turn确定，内部callback保留旧事件；当前同源S已执行8项RootSettlementOutboxRestart测试明确内部callback不发新完成。因此不是重投遗漏，不能覆写旧事实或伪造第二用户轮。技术等待与真实用户等待的来源边界需新显式合同；推荐A延迟唯一最终输入结算，B为独立Root生命周期来源。140最终只读审计actual0/4.312秒，两库SHA及139manifest未变，四关键类来源绑定通过；首轮审计误判system-out actual1保留。未改R/S/Core/银行生产，未重跑Full、建候选或开业务服务，资金NOT_RUN。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步是主人选择140方案后冻结细化接口与实施范围；不重问Redis/H2/138归档选择，不碰旧pending。
+
+裁决入口：docs/plans/Jiuwen-Java高码-140-异步Root终态来源合同待裁决方案-1104.md；只读证据及方案与报告沿140，不增加正式分母。
