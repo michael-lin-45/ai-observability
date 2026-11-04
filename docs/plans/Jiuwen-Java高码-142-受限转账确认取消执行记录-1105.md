@@ -32,3 +32,11 @@
 ## 直接工具验证
 
 R/S/Core现场HEAD与计划一致且工作树clean。七族直接工具共63项、零F/E/skip，unittest 1.931秒，真实子进程actual0/2.437秒，owned清退错误及遗留均0；源码首尾稳定。新profile六角色及原no-money组合拒绝、资金三SHA/transfer-only、别名覆盖和既有恢复/restart均覆盖。原件tmp/test/p02-money-142-1105/tools。尚未建候选/开服务/资金输入。
+
+## 限定结果与停止点（覆盖施工状态）
+
+142限定结果：显式受限部署工具63项及完整新候选/verify-only通过；manifest 853c527a6ab49dde48c3131cb8f3d75fb0c7a5f0ba6d977c5829f701423ad245。首个原手机输入暴露真实来源缺口：Leaf私有typed ask_user，Root仍持初始SUBMITTED技术凭证，原Source无settlement/receipt/Outbox/H2事实，原身份/期限及TTL=-1保留。未发收款金额、确认或取消，资金NOT_RUN；原生目标FAIL-OPEN。41库/5额外类/851依赖及freeze首尾、冷AOF原Root字节、13子进程/17端点和浏览器离场通过，driver0只证窗口。详142报告及Leaf真实用户等待来源待裁决方案；新版本化通知（推荐A）或仅银行同域只读协调（B）待用户裁决，不是重选140方案A。正式94与AGT-020不变。
+
+部署源d5ea1f0、衍生工具文字97fed6b，父原件复制回执cdb81bd。两次63项不是126个独立用例；11项解码器用例不代表资金权限。freeze-b actual0/257.532秒、verify-only0/35.281秒、窗口驱动0/725.656秒（仅窗口）、独立后验工具0/内部49.484秒，原生目标仍FAIL-OPEN。首试freeze child2/wrapper1、错误精选路径/cwd和HASH误GET的设施错误保留。CPU/计费及未独立连续记录的定位/文档耗时未知。原件与分层矩阵见142报告及evidence/jiuwen-money-142-1105。
+
+本profile未启用M38 Root事实绑定，142-N04不签完整Trace/P09。首输入Source缺口先修，未生成金融operation/attempt，后续禁止给该sid盲发确认。待裁决的是新Leaf用户等待来源接口，原140来源A、Runtime Redis、新H2和模型批准不重问。
