@@ -22,6 +22,16 @@ def occupied(port):
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
+def configured_model_name(value, override=None, environment=None):
+    import re
+    environment = os.environ if environment is None else environment
+    selected = override or environment.get('MODEL_NAME') or value
+    if not isinstance(selected, str): raise RuntimeError('NATIVE_MODEL_NAME_REQUIRED')
+    placeholder = re.fullmatch(r'\$\{([^:}]+):(.*)\}', selected)
+    if placeholder: selected = environment.get(placeholder[1], placeholder[2])
+    if not selected or selected != selected.strip(): raise RuntimeError('NATIVE_MODEL_NAME_REQUIRED')
+    return selected
+
 def native_endpoints(release, redis_port=None):
     release = pathlib.Path(release)
     manifest = read_json(release / 'sut-manifest-experiment.json')
@@ -109,7 +119,7 @@ def main():
     ap.add_argument("--data-dir",type=pathlib.Path,required=True)
     ap.add_argument("--closure-root",type=pathlib.Path,required=True)
     ap.add_argument("--vault-root",type=pathlib.Path,required=True)
-    ap.add_argument("--model",default="qwen3.7-flash-2026-07-15")
+    ap.add_argument("--model", help="override MODEL_NAME or the configured local chat model")
     ap.add_argument("--verify-only",action="store_true")
     ap.add_argument("--startup-budget",type=int,default=180)
     args=ap.parse_args()
@@ -157,6 +167,7 @@ def main():
     defaults=yaml.safe_load((args.vault_root/"src/main/resources/application.yml").read_text(encoding="utf-8-sig"))
     local=yaml.safe_load((args.vault_root/"config/application-local.yml").read_text(encoding="utf-8-sig"))
     model=dict(defaults["models"]["chat"]); model.update(local["models"]["chat"])
+    model_name=configured_model_name(model.get('model'), args.model)
     def resolve(value):
         import re
         m=re.fullmatch(r"\$\{([^:}]+):(.*)\}",str(value))
@@ -172,7 +183,7 @@ def main():
         if name in ("SERVER__PORT","SPRING_PROFILES_ACTIVE","JAVA_TOOL_OPTIONS","_JAVA_OPTIONS") or name.startswith("JIUWEN_BR_PAIR_"):
             env.pop(name,None)
     env.update({"BANK_DEMO_LLM_API_KEY":key,"BANK_DEMO_LLM_API_BASE":base,
-        "BANK_DEMO_LLM_MODEL_NAME":args.model,"BANK_DEMO_LLM_PROVIDER":"OpenAI",
+        "BANK_DEMO_LLM_MODEL_NAME":model_name,"BANK_DEMO_LLM_PROVIDER":"OpenAI",
         "BANK_DEMO_RERANKER_API_KEY":"dummy-reranker","BANK_DEMO_RERANKER_API_BASE":"http://127.0.0.1:"+str(endpoints['reranker']),
         "BANK_DEMO_RERANKER_MODEL_NAME":"local-mock"})
     env[SESSION_EVENT_ENV]=ingest_value

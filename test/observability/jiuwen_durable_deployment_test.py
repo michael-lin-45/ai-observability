@@ -85,6 +85,57 @@ class DurableDeploymentTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.m.prepare_agent_environment(profile,self.ports,'intent',['java','--openjiuwen.service.a2a.stream-archive-version=ALL_ARTIFACTS_V1'],env)
 
+    def test_source_v2_is_explicit_root_only_and_preserves_old_profiles(self):
+        for archive in (None, 'BUSINESS_ARTIFACTS_V2'):
+            old = self.m.public_profile(self.ports, 'a'*64, archive)
+            self.assertNotIn('inputSourceMode', old)
+            self.assertNotIn('otel', self.m.agent_properties(old,self.ports,'intent')['openjiuwen']['service'])
+        profile=self.m.public_profile(self.ports,'b'*64,'BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',1000)
+        self.assertEqual(3,profile['schema'])
+        for role in self.m.ROLES:
+            service=self.m.agent_properties(profile,self.ports,role)['openjiuwen']['service']
+            self.assertEqual('BUSINESS_ARTIFACTS_V2',service['a2a']['stream-archive-version'])
+            self.assertTrue(all(n.startswith('JIUWEN_PUSH_141_') for n in self.m.required_environment(profile,self.ports,role)))
+            if role=='intent':
+                self.assertEqual({'source-mode':'DELAY_REMOTE_FINAL_V2','diagnostic-budget':'1000ms'},service['otel']['session-events']['input-turns'])
+            else:self.assertNotIn('otel',service)
+
+    def test_source_v2_requires_valid_explicit_archive_mode_and_budget(self):
+        for archive,mode,budget in [(None,'DELAY_REMOTE_FINAL_V2',1000),('BUSINESS_ARTIFACTS_V2','LEGACY',1000),
+                                    ('BUSINESS_ARTIFACTS_V2',None,1000),('BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',None),
+                                    *[('BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',v) for v in (0,-1,True,1.0,86400001)]]:
+            with self.subTest(archive=archive,mode=mode,budget=budget), self.assertRaises(RuntimeError):
+                self.m.public_profile(self.ports,'b'*64,archive,mode,budget)
+        profile=self.m.public_profile(self.ports,'b'*64,'BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',1000)
+        for change in ({'unknown':True},{'schema':2},{'diagnosticBudgetMillis':True},{'realm':'other'}):
+            with self.assertRaises(RuntimeError):self.m.agent_properties({**profile,**change},self.ports,'intent')
+
+    def test_source_mode_and_diagnostic_budget_cannot_be_overridden(self):
+        profile=self.m.public_profile(self.ports,'b'*64,'BUSINESS_ARTIFACTS_V2','DELAY_REMOTE_FINAL_V2',1000)
+        env={n:('Bearer fixture' if n.endswith('_AUTHORIZATION') else base64.urlsafe_b64encode(b'x'*32).decode().rstrip('='))
+             for n in self.m.required_environment(profile,self.ports,'intent')}
+        for name in ('OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_INPUT_TURNS_SOURCE_MODE',
+                     'OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_INPUTTURNS_DIAGNOSTICBUDGET'):
+            env[name]='external'
+        result=self.m.prepare_agent_environment(profile,self.ports,'intent',[],env)
+        self.assertFalse(any(n in result for n in env if n.startswith('OPENJIUWEN_')))
+        self.assertEqual('1000ms',json.loads(result['SPRING_APPLICATION_JSON'])['openjiuwen']['service']['otel']['session-events']['input-turns']['diagnostic-budget'])
+        for arg in ('--openjiuwen.service.otel.session-events.input-turns.source-mode=LEGACY',
+                    '-Dopenjiuwen.service.otel.sessionEvents.inputTurns.diagnosticBudget=1d'):
+            with self.assertRaises(RuntimeError):self.m.prepare_agent_environment(profile,self.ports,'intent',[arg],env)
+
+    def test_native_model_follows_current_config_with_explicit_override(self):
+        path=PATH.with_name('start-jiuwen-consumer-native.py')
+        spec=importlib.util.spec_from_file_location('native_model_config',path)
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        value='${CHAT_MODEL:sensenova-6.8-flash-lite}'
+        self.assertEqual('sensenova-6.8-flash-lite',module.configured_model_name(value,environment={}))
+        self.assertEqual('configured',module.configured_model_name(value,environment={'CHAT_MODEL':'configured'}))
+        self.assertEqual('runtime',module.configured_model_name(value,environment={'MODEL_NAME':'runtime'}))
+        self.assertEqual('explicit',module.configured_model_name(value,'explicit',{'MODEL_NAME':'runtime'}))
+        for bad in (None,'',' '):
+            with self.assertRaises(RuntimeError):module.configured_model_name(bad,environment={})
+
     def test_collector_config_retargets_all_listeners_and_export_without_changing_pipelines(self):
         source={'receivers':{'otlp':{'protocols':{'grpc':{'endpoint':'0.0.0.0:4317'},'http':{'endpoint':'0.0.0.0:4318'}}}},
                 'exporters':{'otlp_http/json_backend':{'endpoint':'http://127.0.0.1:9090','headers':{'Authorization':'controlled-reference'}},'prometheus':{'endpoint':'127.0.0.1:9464'}},
