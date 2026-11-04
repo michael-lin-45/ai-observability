@@ -26,7 +26,21 @@
 
 ## 私有重建
 
-`business-result` 0.1.2 安装到 `D:/GitHub/closures/r37-closure70-1103-cache/m2-workflow/repository`，SHA256 `310263599B71407DCBF4F921BE61F8525C6F30481C385E3284768671DC9C398F`，含 `RegisteredOperationIds`。intent runtime 打包进同一私有缓存，fat jar SHA256 `C11842420FA6203A0711FD0A56AB9A0BA5F2747948BB8B522793233F12F8E0F7`。其中的 `BOOT-INF/lib/business-result-0.1.2.jar` 与上面的 SHA 相同，并含 `BankBoundCardBoundaryFactory`。没有写入默认 M2，也没有写入观测缓存。这是构建产物，不是一次已启动的银行进程。
+`business-result` 0.1.2 安装到 `D:/GitHub/closures/r37-closure70-1103-cache/m2-workflow/repository`，SHA256 `310263599B71407DCBF4F921BE61F8525C6F30481C385E3284768671DC9C398F`，含 `RegisteredOperationIds`。intent runtime 打包进同一私有缓存，fat jar SHA256 `C11842420FA6203A0711FD0A56AB9A0BA5F2747948BB8B522793233F12F8E0F7`。其中的 `BOOT-INF/lib/business-result-0.1.2.jar` 与上面的 SHA 相同，并含 `BankBoundCardBoundaryFactory`。没有写入默认 M2，也没有写入观测缓存。当时这只是构建产物。下面这一节才是后来的一次进程。
+
+## 私有进程
+
+2026-11-04 08:57:49 用上面那份 fat jar 启动了一次 intent。工作目录是新建的 `tmp/test/jiuwen-task6/p09-intent-open-a612dd8-b`，只监听 `127.0.0.1:18320`。进程命令行包含该 jar 路径。PID 33204 是这次启动的快照。
+
+启动日志写明 `bank bound-card boundary installed`，producer 为 `bank-vertical-root`，systemKey 为 `mobile-bank-jiuwen-java`，binding 为 off。Tomcat 在该端口起来，`IntentAgentApplication` 启动完成。Agent Card 返回 200。
+
+随后对 `/v1/query` 发了一次会话 `p09-intent-open`，HTTP 200。编排器记下了这次 query。模型地址是本机占位，连接失败，任务失败，输出里能看到连接失败。这不是办理成功。
+
+这次堆里有 1 个 `BankBoundCardBoundaryFactory`，以及四参构造带上的操作号查找。会话 outbox 在该运行目录里有 1 行 `TURN_COMPLETED`，producer 为 `bank-vertical-root`，session 为 `p09-intent-open`，事件 status 为 `COMPLETED`，耗时 658 毫秒，outbox 行本身仍是 `PENDING`。这是输入轮结束，不是业务回执。binding 为 off，请求在工具结果出现前就失败了，所以没有 `bound-card boundary attached`。
+
+更早的目录 `p09-intent-open-a612dd8` 在端口监听前就停了，不算这次证明。进程已按命令行身份停止，18320 的监听数回到 0。没有写共享库、默认 M2 或观测缓存。正式账本不变。
+
+下一步仍不是办理四步。要看到 `observe` 抄登记表，得有一次真实工具输出流过这条边界。这次失败的模型调用不能代替。
 
 ## 本单元读法
 
