@@ -117,7 +117,7 @@ def derive(base, certificate, workspace, preview, destination):
     for name in ('native-endpoints.json','durable-push-profile.json'):copy_exact(preview/name,destination/'config'/name,sha(preview/name))
     deployment_source={'schema':1,'producerCommit':producer,'tools':tools,'parentCertificate':committed_certificate,
                        'parentManifestSha256':parent_manifest_sha,'parentRoleLockSha256':parent_lock_sha,
-                       'productionInputs':'same-byte qualified 136 artifacts; original build/source locks retained'}
+                       'productionInputs':'same-byte qualified parent artifacts; original build/source locks retained'}
     write_new(destination/'deployment-source-lock.json',deployment_source)
     child.update(round=destination.parent.name,generatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
     child['baseline'].update(deploymentWorktreeCommit=producer,
