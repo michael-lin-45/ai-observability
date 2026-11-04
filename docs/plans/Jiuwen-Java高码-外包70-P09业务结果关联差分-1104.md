@@ -54,7 +54,17 @@
 
 更早两次同目录前缀的启动没有形成这次证据：一次参数没有传进进程，一次绑定 yaml 被折行后意图没有起来。进程已按命令行身份停止。正式账本不变。
 
-下一步仍不是办理四步。要让 `observe` 抄登记表，根上的流必须先出现 `tool_output` 信封，并且登记表和这次观察在同一个线程。当前这条查询把工具结果收成了助手文本。
+下一步仍不是办理四步。要让 `observe` 抄登记表，根上的流必须先出现 `tool_output` 信封，并且登记表和这次观察在同一个线程。当前这条非流式查询把工具结果收成了助手文本。
+
+## 流式信封
+
+问题 ID：P09-STREAM-ENVELOPE-1104。同一套私有栈，只把 `/v1/query` 改成 `stream=true`。运行目录 `tmp/test/jiuwen-task6/p09-observe-stream-4ad9026`。2026-11-04 09:25 启动，binding 为 on。会话 `p09-observe-stream` 返回 HTTP 200。叶子再次执行了 `query_balance`。
+
+流里有 24 个事件。其中一条 `tool_output` 的 payload 是 `query_balance`，`card_kind` 为 account，带 `card_id`，interaction 前缀是 `OBS_INTERACTION_BINDING_V1`，没有 `operation_id`。边界调试写了 attached，以及三次拒绝：`NOT_TOOL_OUTPUT`（chunk）、`CONTENT_NOT_STRUCTURED`、`NOT_TOOL_OUTPUT`（remote_agent_output）。成功签发的那条没有单独的调试行。观察发生在 `query-sse-pump-1`，工具执行发生在 `react-agent-stream-2`。登记表在余额进程的调用线程上，不在这条泵线程上。
+
+这是一张余额账户卡的展示绑定，不是办理成功。进程已按命令行身份停止。正式账本不变。
+
+下一步仍不是办理四步。信封已经出现在根的流上，操作号仍没有抄过来。要抄上，登记和这次 `observe` 得在同一个线程，或者操作号得先写进转发过来的 payload。现在这两处都不成立。
 
 ## 本单元读法
 
