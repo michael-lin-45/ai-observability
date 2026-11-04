@@ -93,6 +93,7 @@ class MoneyConsumeFaultProxy:
         require(mode in ('before','after','healthy'),'MONEY_WRITE_MODE')
         self.mode=mode;self.script=script;self.evidence=evidence;self.lock=threading.Lock()
         self.events=[];self.errors=[];self.phases=['HEALTHY'];self.phase='HEALTHY';self.key=None;self.binding=None
+        self.prepare_sid=None;self.prepare_key=None;self.prepare_binding=None
         self.closed=False;self.closing=False;self.sockets=set();self.handlers=set();owner=self
         class Handler(socketserver.BaseRequestHandler):
             def handle(self):
@@ -110,6 +111,11 @@ class MoneyConsumeFaultProxy:
                             with owner.lock:
                                 event['phase']=owner.phase
                                 target=owner.phase=='FAULT' and event.get('action')=='CONSUME' and event.get('keySha256')==owner.key and event.get('bindingSha256')==owner.binding
+                            if owner.prepare_sid is not None:
+                                    target=owner.phase=='FAULT' and event.get('action')=='PREPARE' and json.loads(words[5])[2]==owner.prepare_sid
+                                    if target:
+                                        require(owner.prepare_key in (None,words[3].decode()) and owner.prepare_binding in (None,words[5].decode()),'MONEY_PREPARE_REBOUND')
+                                        owner.prepare_key=words[3].decode();owner.prepare_binding=words[5].decode()
                             event.update(forwarded=False,clientReply=False,dropped=target,backendReplyCode=None)
                             if target and mode=='before':
                                 with owner.lock:owner.events.append(event)
@@ -138,6 +144,12 @@ class MoneyConsumeFaultProxy:
             require(any(e.get('action')=='PREPARE' and e['keySha256']==digest(key.encode()) and e['bindingSha256']==digest(binding)
                         and e['forwarded'] and e['clientReply'] for e in self.events),'MONEY_WRITE_PREPARE_NOT_SEEN')
             self.key=digest(key.encode());self.binding=digest(binding);self.phase='FAULT';self.phases.append('FAULT')
+    def arm_prepare(self,sid):
+        with self.lock:
+            require(self.phase=='HEALTHY' and self.key is None and self.prepare_sid is None and isinstance(sid,str) and bool(sid),'MONEY_PREPARE_ARM_ONCE')
+            require(any(e.get('command')=='PING' and e['forwarded'] and e['clientReply'] for e in self.events),'MONEY_PREPARE_HEALTH_NOT_SEEN')
+            require(not any(e.get('kind')=='MONEY_TRANSITION' for e in self.events),'MONEY_PREPARE_ALREADY_STARTED')
+            self.prepare_sid=sid;self.phase='FAULT';self.phases.append('FAULT')
     def recover(self):
         with self.lock:
             require(self.phase=='FAULT' and sum(e['dropped'] for e in self.events)==1,'MONEY_WRITE_FAULT_NOT_HIT_ONCE')
@@ -145,6 +157,8 @@ class MoneyConsumeFaultProxy:
     def snapshot(self):
         with self.lock:return copy.deepcopy(dict(schemaVersion=1,mode=self.mode,phases=self.phases,events=self.events,errors=self.errors,
             closed=self.closed,threadStopped=not self.thread.is_alive(),remainingHandlers=len(self.handlers),port=self.port))
+    def prepare_target(self):
+        with self.lock:return self.prepare_key,self.prepare_binding
     def close(self):
         if self.closed:return
         with self.lock:self.closing=True;sockets=list(self.sockets)
@@ -161,3 +175,29 @@ class MoneyConsumeFaultProxy:
         self.closed=True;value=self.snapshot()
         with self.evidence.open('x',encoding='utf-8') as out:json.dump(value,out,indent=2)
         require(value['threadStopped'] and value['remainingHandlers']==0 and not value['errors'],'MONEY_WRITE_PROXY_NOT_CLOSED')
+
+
+def validate_prepare_transcript(value,mode,script,key,binding):
+    require(mode in ('before','after') and type(value) is dict and type(value.get('schemaVersion')) is int and value['schemaVersion']==1 and value.get('mode')==mode,'MONEY_PREPARE_SCHEMA')
+    require(value.get('phases')==['HEALTHY','FAULT','RECOVERED'] and value.get('closed') is True and value.get('threadStopped') is True
+            and type(value.get('remainingHandlers')) is int and value['remainingHandlers']==0 and value.get('errors')==[]
+            and type(value.get('port')) is int and 0<value['port']<65536,'MONEY_PREPARE_CLEANUP')
+    healthy=[];targets=[];order=[]
+    events=value.get('events');require(type(events) is list and bool(events),'MONEY_PREPARE_EVENTS')
+    for e in events:
+        require(type(e) is dict and e.get('phase') in value['phases'] and e.get('kind') in ('OTHER','MONEY_TRANSITION'),'MONEY_PREPARE_EVENT')
+        require(all(type(e.get(k)) is bool for k in ('forwarded','clientReply','dropped')),'MONEY_PREPARE_BOOL')
+        order.append(value['phases'].index(e['phase']))
+        if e['kind']=='OTHER':
+            require(e.get('command')=='PING' and e.get('handshake')=='PING' or e.get('command')=='CLIENT' and e.get('handshake')=='CLIENT_SETINFO' and e.get('attribute') in ('LIB-NAME','LIB-VER'),'MONEY_PREPARE_HANDSHAKE')
+            require(e['forwarded'] and e['clientReply'] and not e['dropped'],'MONEY_PREPARE_CONNECTION')
+            if e['phase']=='HEALTHY' and e['command']=='PING':healthy.append(e)
+            continue
+        require(e.get('command')=='EVAL' and e.get('action')=='PREPARE' and e.get('scriptSha256')==digest(script)
+                and e.get('keySha256')==digest(key.encode()) and e.get('bindingSha256')==digest(binding),'MONEY_PREPARE_ORIGINAL')
+        require(healthy and e['phase']=='FAULT' and e['dropped'] and not e['clientReply'] and e['forwarded'] is (mode=='after'),'MONEY_PREPARE_WINDOW')
+        require(type(e.get('backendReplyCode')) is int and e['backendReplyCode']==1 if mode=='after' else e.get('backendReplyCode') is None,'MONEY_PREPARE_ACK')
+        require(type(e.get('ownerSha256')) is str and len(e['ownerSha256'])==64,'MONEY_PREPARE_OWNER')
+        targets.append(e)
+    require(healthy and len(targets)==1 and order==sorted(order),'MONEY_PREPARE_HEALTH_ORDER')
+    return True

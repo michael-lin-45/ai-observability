@@ -2461,3 +2461,14 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 执行设计及B01至B06映射见144执行记录；实际目标NativeBodyNestedOwnershipTest为10方法，均通过真实Core/原BankTools及独立线程/生命周期核验。用例方法数、相关33、Full394和六网络场景分别报告，不相加为完成数量。原1102 phase/线程限定子门保留，不把144代码或Source当前快照追认旧候选。
 
 真实执行匹配只适用于当前钉住Core的railedExecuteSingleToolCall/railedExecuteStreamSingleToolCall与invokeTool/executeStreamingTool路径；不新增或修改Core钩子。不支持的调用形态、无relay或缺owner仍UNKNOWN；不承诺任意Core版本、非法复用ctx或任意异线程传播。晚到Map的原始数据读取仍原样执行，只不归入已结束观察调用，不能据此声称全局body未执行。
+
+
+## 145 P04 PREPARE原SDK运输故障（1105，组件限定收官）
+
+145-MF-P01/P02：query/stream首次PREPARE发给权威前断连；无许可，body健康0，单FAILED和TURN_FAILED，精确typed失败。145-MF-P03/P04：query/stream权威已返回整数1再丢客户端reply；原PREPARED/owner/binding及TTL=-1，body健康0，不冒未写或资金完成。四案恢复连接后对原终态Task按query及stream探针核精确-32004、无重新结算/许可变更/body进入。
+
+145-MF-P05：健康query初始等待，再由本测试明确确认，原PREPARE→CONSUME、原业务操作及body ENTER/RETURN各1，不以任何故障全拒绝自证保护。
+
+直接负控为PREPARE真实ACK与before未转发区分、错误脚本/key/binding/action、重复/缺target、健康顺序/隐藏命令、类型及资源离场；同时回归原CONSUME validator。当前Java源/class/私仓未变，复用144完整合格结果；只fresh javac原HTTP fixture，不重复394或六矩阵。所有五案当前NOT_RUN，实际回执另落145报告；不新增正式案、不预签原生资金。
+
+145最终回执：代理相关26项actual0，完整owned叶五案及五副本独立冷读全部PASS；Java源码/class/私仓未变，复用144，不重跑394或六矩阵。首冷审计Gson envelope误读actual1保留，另名v2通过；不新增生产修改、原生或正式案签收。详145报告及精选；前文执行中/NOT_RUN为开工快照，Root联合/统一库/候选/native仍OPEN。
