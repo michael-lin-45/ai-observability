@@ -56,6 +56,35 @@ class DurableDeploymentTest(unittest.TestCase):
         with self.assertRaises(RuntimeError): self.m.agent_properties(profile,changed,'intent')
         with self.assertRaises(RuntimeError): self.m.agent_properties(profile,self.ports,'unknown')
 
+    def test_archive_v2_is_explicit_and_bound_for_every_role(self):
+        legacy = self.m.public_profile(self.ports, 'a'*64)
+        self.assertNotIn('streamArchiveVersion', legacy)
+        self.assertNotIn('stream-archive-version', self.m.agent_properties(legacy,self.ports,'intent')['openjiuwen']['service']['a2a'])
+        profile = self.m.public_profile(self.ports, 'b'*64, 'BUSINESS_ARTIFACTS_V2')
+        self.assertEqual(2, profile['schema'])
+        self.assertEqual('jiuwen-p02-139', profile['realm'])
+        for role in self.m.ROLES:
+            a2a = self.m.agent_properties(profile,self.ports,role)['openjiuwen']['service']['a2a']
+            self.assertEqual('BUSINESS_ARTIFACTS_V2', a2a['stream-archive-version'])
+            self.assertEqual(profile['realm'], a2a['durable-push']['deployment']['targets'][0]['local']['realm'])
+            names = self.m.required_environment(profile,self.ports,role)
+            self.assertTrue(all(n.startswith('JIUWEN_PUSH_139_') for n in names))
+        for bad in ('ALL_ARTIFACTS_V1', 'business-artifacts-v2', '', True):
+            with self.assertRaises(RuntimeError): self.m.public_profile(self.ports,'b'*64,bad)
+        for changes in ({'streamArchiveVersion':'ALL_ARTIFACTS_V1'}, {'schema':1}, {'realm':'other'}):
+            with self.assertRaises(RuntimeError): self.m.agent_properties({**profile,**changes},self.ports,'intent')
+
+    def test_archive_configuration_cannot_be_overridden_by_command_or_environment(self):
+        profile = self.m.public_profile(self.ports,'b'*64,'BUSINESS_ARTIFACTS_V2')
+        env = {n:('Bearer fixture' if n.endswith('_AUTHORIZATION') else base64.urlsafe_b64encode(b'x'*32).decode().rstrip('='))
+               for n in self.m.required_environment(profile,self.ports,'intent')}
+        env['OPENJIUWEN_SERVICE_A2A_STREAM_ARCHIVE_VERSION']='ALL_ARTIFACTS_V1'
+        result=self.m.prepare_agent_environment(profile,self.ports,'intent',['java','-jar','bank.jar'],env)
+        self.assertNotIn('OPENJIUWEN_SERVICE_A2A_STREAM_ARCHIVE_VERSION', result)
+        self.assertEqual('BUSINESS_ARTIFACTS_V2',json.loads(result['SPRING_APPLICATION_JSON'])['openjiuwen']['service']['a2a']['stream-archive-version'])
+        with self.assertRaises(RuntimeError):
+            self.m.prepare_agent_environment(profile,self.ports,'intent',['java','--openjiuwen.service.a2a.stream-archive-version=ALL_ARTIFACTS_V1'],env)
+
     def test_collector_config_retargets_all_listeners_and_export_without_changing_pipelines(self):
         source={'receivers':{'otlp':{'protocols':{'grpc':{'endpoint':'0.0.0.0:4317'},'http':{'endpoint':'0.0.0.0:4318'}}}},
                 'exporters':{'otlp_http/json_backend':{'endpoint':'http://127.0.0.1:9090','headers':{'Authorization':'controlled-reference'}},'prometheus':{'endpoint':'127.0.0.1:9464'}},

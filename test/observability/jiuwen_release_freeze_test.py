@@ -15,6 +15,8 @@ spec.loader.exec_module(module)
 class ReleaseTest(unittest.TestCase):
     A1_REFERENCE_ROLES = {'intent','balance','transfer','wealth-purchase'}
     CHANGED_LIBRARIES = {'agentcore': ('agent-service-adapters-agentcore','0.1.3'),
+                         'spec': ('agent-service-spec','0.1.3'),
+                         'common': ('agent-service-adapters-common','0.1.3'),
                          'business_result': ('business-result','0.1.2')}
 
     def changed_library_fixture(self, kind):
