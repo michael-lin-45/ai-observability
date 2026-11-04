@@ -131,9 +131,14 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 银行根应用 `BankBoundCardConfiguration` 已经在 `open` 之前包装 `InputTurnBoundaryFactory`。四参工厂现在读取当前登记表。用例 found=1 failed=0。运行中的 intent runtime 仍用已安装的 `business-result` 0.1.2，这份源码还没进那份 jar。正式账本不变。
 
+## 第十八单元 P09-INTENT-JAR-1104
+
+`business-result` 0.1.2 装入私有缓存，SHA256 `310263599B71407DCBF4F921BE61F8525C6F30481C385E3284768671DC9C398F`。intent runtime fat jar 在 `builds/fe895c5/intent-runtime`，SHA256 `C11842420FA6203A0711FD0A56AB9A0BA5F2747948BB8B522793233F12F8E0F7`。内嵌的 business-result 与安装包 SHA 相同，含登记表类和卡片工厂。没有写入默认 M2 或观测缓存。还没有用这份包启动进程。正式账本不变。
+
 ## 唯一下一步
 
-用这份 business-result 重新构建 intent runtime，且只写入本包私有缓存，让运行进程的 `open` 使用带登记表的包装。不覆盖共享仓储。
+用这份私有 fat jar 启动一次 intent 进程，确认 `open` 装上的是 `BankBoundCardBoundaryFactory`。不占用别人的端口，不写共享库。
+
 
 
 

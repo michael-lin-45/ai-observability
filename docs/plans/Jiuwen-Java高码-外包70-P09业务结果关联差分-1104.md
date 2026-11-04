@@ -24,6 +24,10 @@
 
 银行根应用 `BankBoundCardConfiguration` 已经在 `open` 之前把 `InputTurnBoundaryFactory` 交给 `BankBoundCardBoundaryFactory`。它调用的是四参构造。这个构造现在读取当前调用的登记表。用例 `theFactoryTheBankRuntimeBuildsReadsTheCurrentRegistration` found=1 failed=0。运行中的 intent runtime 仍解析已安装的 `business-result` 0.1.2，这次源码还没进那份 jar。
 
+## 私有重建
+
+`business-result` 0.1.2 安装到 `D:/GitHub/closures/r37-closure70-1103-cache/m2-workflow/repository`，SHA256 `310263599B71407DCBF4F921BE61F8525C6F30481C385E3284768671DC9C398F`，含 `RegisteredOperationIds`。intent runtime 打包进同一私有缓存，fat jar SHA256 `C11842420FA6203A0711FD0A56AB9A0BA5F2747948BB8B522793233F12F8E0F7`。其中的 `BOOT-INF/lib/business-result-0.1.2.jar` 与上面的 SHA 相同，并含 `BankBoundCardBoundaryFactory`。没有写入默认 M2，也没有写入观测缓存。这是构建产物，不是一次已启动的银行进程。
+
 ## 本单元读法
 
 `TrustedOperationReading` 规定：
