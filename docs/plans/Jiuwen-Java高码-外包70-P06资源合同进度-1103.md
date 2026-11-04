@@ -115,9 +115,14 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 审查补丁 `BFF5270C11E086C8779CBE4A24ADEBEF6E506D1C7A5B3D0CB0248661E12EA6FC` 应用到 `7077247`。二次身份错配不再停进程。台账写失败返回 503 且不转发。注释里的端口不能冒充固定模板。失败启动后调用者环境值还原。新增两门和原资源、启动器直接门退出码都是 0。不追认旧五轮冻结。正式账本不变。
 
+## 第十四单元 P09-LINK-READ-1104
+
+已有 Session operation 的读法固定在 `TrustedOperationReading`。没有 operation_id 就不关联。余额查询和仅有确认决定都不是办理成功。确认轨上的 CANCELLED 才是业务取消。定向测试 3 项，退出码 0。网关仍只发文本摘要，边界卡片还没送到页面。正式账本不变。
+
 ## 唯一下一步
 
-真实 bank 工具结果经 `BankBoundCardBoundary` 到页面和平台，并对照已有 Session 业务结果字段。不新增通用办理写接口。
+把 `BankBoundCardBoundaryFactory` 包在银行输入边界外，并让网关把结构化工具结果上的 card_id 与 operation_id 一起交给页面。不新增办理写接口。
+
 
 
 

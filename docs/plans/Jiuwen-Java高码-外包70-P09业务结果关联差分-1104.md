@@ -1,0 +1,39 @@
+# P09 已有业务结果与卡片关联差分（1104）
+
+问题 ID：P09-LINK-READ-1104。只读已有 Session 投影，不新增办理写接口，也不把浏览器点击写成成功。
+
+## 已有
+
+`business_result` 的封闭合同是 schema_version 1。一条 operation 已有 operation_id、tool_call_id、attempt、tool_name、outcome、result_code、code_source、receipt_kind、receipt、confirmation_wait_ms、confirmation_decision。外层 business_result_state 为 AVAILABLE 或 WAITING_SOURCE。
+
+绑定卡只在 `BankBoundCardBoundary` 上签发 interaction、card_id、flow_id、card_kind。平台绑定入口只保存展示和点击。
+
+## 缺失
+
+投影里没有办理启动，也不能从终态倒推开始时间。绑定事件没有 operation_id，卡片身份也不是 tool_call_id。同名工具不能拿来猜关联。
+
+`WorkflowBankChatController` 直接使用 `InputTurnBoundaryFactory`，SSE 只发文本摘要。边界工厂没有挂到这条输出上，所以页面还收不到边界签发的卡。
+
+## 本单元读法
+
+`TrustedOperationReading` 规定：
+
+| 读到的事实 | 结论 |
+| --- | --- |
+| 卡片没有 operation_id | 不关联 |
+| 两边 operation_id 不同 | 拒绝 |
+| receipt_kind 为 DEMO_QUERY_RESULT | 余额查询，不是办理成功 |
+| confirmation_decision 为 CONFIRMED 且 outcome 不是带模拟回执的 COMPLETED | 不是成功 |
+| outcome、code_source、result_code、confirmation_decision 都是 CANCELLED 或 CONFIRMATION_STATUS 所要求的取消 | 业务取消 |
+| 只有 TOOL_STATUS 完成且 receipt_kind 为 DEMO_SIMULATION_RESULT | 业务成功 |
+
+根运行取消、客户端 EOF 和会话中断不在这张表里，不能串成业务取消。
+
+## 直接测试
+
+```powershell
+./mvnw.cmd -o -s D:/GitHub/closures/r37-closure70-1103-cache/m2-9f6f3c5/settings.xml -Dobservability.build.dir=D:/GitHub/closures/r37-closure70-1103-cache/builds/2ce6141/link-read -Dtest=TrustedOperationReadingTest test
+```
+
+退出码 0。`TrustedOperationReadingTest` 3 项，0 失败，0.306 秒。这是定向测试，不是后端全量 fresh，也不是银行网关已经把边界卡片送到页面。
+
