@@ -63,3 +63,13 @@ read-only资源快照2026-11-03T22:35:57.828705Z：bank-i18n collector PID20240 
 主人继续指令后沿已推荐的新建完全隔离测试库方案推进。本计划已允许新137自有数据；新库只创建本轮测试身份/系统种子，不搬旧事实，也不改旧认证。此前把所有数据库动作均挂起是过宽解释，“迁移才对齐”仍约束旧库副本迁移；本轮没有迁移动作，不以等待时间当批准。
 
 本次新增fresh开关仅允许数据目录内不存在的数据库，existing路径不接收bootstrap；启动前核全部17端点/冻结/source，bootstrap仅送新backend，不传播SUT。新库单进程访问不启AUTO_SERVER，避免额外H2监听；数据与日志在本轮自有目录，原库只读不打开。先目标负控/正控，再必要工具回归、完整新release、真实加载/ready/无资金query，按原停止点收尾。
+
+## 137-A实际运行与137-B必要修正
+
+新H2方案已获主人明确选择。137-A派生e266344，真实复制352.453秒、exit0，6 SUT/14辅助制品/49 UI资产/24978运行依赖；Java/backend/UI字节与136同源复用。native-01因错误vault根缺token在子服务启动前exit1，新库未建。native-02改既有D:/GitHub/mobile-ai-bank-demo凭据vault，模型base显式从当前W配置受控引用，原模型不改；模型可用性200只记独立检查。新库bootstrap/必改密码/新密码登录、后台公开health及六SUT readiness通过。
+
+实际只读session7af312f8-31f0-4224-8d76-3ca3779dc005经UI代理/gateway/Root到wealth-advisor，HTTP200但SSE ERROR/UPSTREAM_ERROR；Leaf生产策略以-32602拒绝callbackUrl。本轮配置漏了callback-allowed-hosts，R默认拒绝loopback正常，不能归为R缺陷或放宽全局。A保留FAIL-OPEN，未向旧会话重发，13个自有子进程已按控制回执停止，supervisor操作性终止真实15；不改失败原件。
+
+B仅补受控声明127.0.0.1（其余回环/非HTTP负控仍拒绝），受控环境/命令不能覆盖；现有离线生产绑定探针增加真实callback policy正负控，不注测试业务决定。另核A的reranker实际从已锁源码快照启动而非release支持目录，B改固定冻结路径；为原§5.4实际加载来源，B在每个Java incarnation启用独立class-load日志，重启不覆盖旧日志。两项只改部署helper，不改R/S/Core/业务UI/gateway源码。
+
+B需新release及新数据/native-03完整重跑ready/query/加载/资源离场，不用A ready拼B定向绿。A原Leaf日志带测试鉴权字段，精选只取协议错误行/原件SHA，原始日志留自有受控输出，不复制明文凭据到报告。新库或旧账户均无迁移；正式94、AGT-020及资金NOT_RUN不变。

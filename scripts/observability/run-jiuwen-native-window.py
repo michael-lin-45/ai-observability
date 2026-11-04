@@ -10,6 +10,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
@@ -93,6 +94,26 @@ def database_launch_plan(database, data, fresh, resume, environment):
         raise RuntimeError('FRESH_DATABASE_BOOTSTRAP_REQUIRED')
     return {'mode': 'CREATE_FRESH_TEST_DATABASE', 'url': url,
             'bootstrap': {key: environment[key] for key in BOOTSTRAP_KEYS}}
+
+
+def class_load_command(command, incarnation):
+    if not re.fullmatch('[0-9a-f]{32}', incarnation) or command.count('-jar') != 1:
+        raise RuntimeError('CLASS_LOAD_EVIDENCE_COMMAND_INVALID')
+    managed = r'-Xlog:class\+load=info:file=class-load-[0-9a-f]{32}\.log:time,level,tags'
+    result=[]
+    for arg in command:
+        if arg.startswith('-Xlog:'):
+            if not re.fullmatch(managed,arg):raise RuntimeError('CLASS_LOAD_EVIDENCE_OVERRIDE')
+        else:result.append(arg)
+    name='class-load-'+incarnation+'.log'
+    result.insert(result.index('-jar'),'-Xlog:class+load=info:file='+name+':time,level,tags')
+    return result,name
+
+
+def frozen_reranker_command(command, frozen):
+    if len(command)<3 or Path(command[1]).name!='mock_reranker.py':
+        raise RuntimeError('FROZEN_RERANKER_COMMAND_INVALID')
+    result=list(command);result[1]=frozen['reranker/mock_reranker.py']['path'];return result
 
 
 def normalized_property(name):
@@ -547,11 +568,16 @@ def main():
                 **process_evidence(item), 'artifact': item['artifact'],
                 'artifact_sha256': item['sha256'], 'started_at': item['started_at']}
             state['processes'][role]['alive'] = state['processes'][role]['exit_code'] is None
+            if item.get('class_load_log'):
+                state['processes'][role]['class_load_log'] = item['class_load_log']
         temporary = args.data / 'state.next.json'
         temporary.write_text(json.dumps(state, indent=2), encoding='utf-8')
         temporary.replace(args.data / 'supervisor-state.json')
 
     def spawn(role, command, cwd, child_env, artifact):
+        class_log=None
+        if durable_profile is not None and '-jar' in command:
+            command,name=class_load_command(command,uuid.uuid4().hex);class_log=str(Path(cwd)/name)
         log = args.data / (role + '.log')
         with log.open('ab') as output:
             proc = subprocess.Popen(command, cwd=cwd, env=child_env, stdout=output,
@@ -560,6 +586,7 @@ def main():
         owned[role] = {'process': proc, 'created': created(proc.pid), 'command': command,
                        'cwd': cwd, 'env': child_env, 'artifact': str(artifact), 'sha256': digest(artifact),
                        'started_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        if class_log:owned[role]['class_load_log']=class_log
         publish()
         return proc
 
@@ -567,20 +594,24 @@ def main():
     class CapturedLauncherProcesses:
         def __getattr__(self, key): return getattr(real_subprocess, key)
         def Popen(self, command, **kwargs):
+            class_log=None
             if '-jar' in command:
                 artifact = command[command.index('-jar') + 1]
                 role = next(r for r in launcher.ROLES if Path(artifact).name == 'bank-' + r + '-agent-runtime-0.1.2.jar')
                 command, child_env = prepare_agent_launch(role, command, kwargs['env'], money_profile)
                 if deployment is not None:
                     child_env = deployment.prepare_agent_environment(durable_profile, endpoints, role, command, child_env)
+                    command,name=class_load_command(command,uuid.uuid4().hex);class_log=str(Path(kwargs['cwd'])/name)
                 kwargs = dict(kwargs, env=child_env)
             else:
+                if deployment is not None:command=frozen_reranker_command(command,frozen)
                 artifact, role = command[1], 'reranker'
             proc = real_subprocess.Popen(command, **kwargs)
             owned[role] = {'process': proc, 'created': created(proc.pid), 'command': command,
                            'cwd': kwargs['cwd'], 'env': kwargs['env'], 'artifact': str(artifact),
                            'sha256': digest(artifact),
                            'started_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            if class_log:owned[role]['class_load_log']=class_log
             publish()
             return proc
     launcher.subprocess = CapturedLauncherProcesses()

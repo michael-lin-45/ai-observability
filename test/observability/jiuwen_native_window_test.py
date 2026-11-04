@@ -52,6 +52,23 @@ class OwnershipTest(unittest.TestCase):
             self.assertEqual({},plan['bootstrap'])
             self.assertIn('AUTO_SERVER=TRUE',plan['url'])
 
+    def test_class_load_evidence_uses_new_owned_log_for_each_incarnation(self):
+        command=['java','-Xmx128m','-jar','owned.jar']
+        first,name=self.m.class_load_command(command,'a'*32)
+        self.assertEqual('class-load-'+('a'*32)+'.log',name)
+        self.assertLess(first.index(next(x for x in first if x.startswith('-Xlog:'))),first.index('-jar'))
+        second,newname=self.m.class_load_command(first,'b'*32)
+        self.assertNotEqual(name,newname);self.assertFalse(any(name in x for x in second))
+        self.assertEqual(1,sum(x.startswith('-Xlog:') for x in second));self.assertFalse(any(x.startswith('-Xlog:') for x in command))
+        with self.assertRaises(RuntimeError):self.m.class_load_command(command,'../external')
+
+    def test_auxiliary_reranker_executes_exact_frozen_script(self):
+        command=['python','mutable-source/mock_reranker.py','18099']
+        frozen={'reranker/mock_reranker.py':{'path':'release/supporting-artifacts/reranker/mock_reranker.py'}}
+        result=self.m.frozen_reranker_command(command,frozen)
+        self.assertEqual(frozen['reranker/mock_reranker.py']['path'],result[1]);self.assertEqual('18099',result[2])
+        self.assertEqual('mutable-source/mock_reranker.py',command[1])
+
     def test_frozen_ui_explicit_endpoint_profile_uses_only_owned_proxy_targets(self):
         lock = {'ui': {'mobile': {'root': 'frozen/mobile', 'mode': 'frozen-build'}},
                 'frozen_artifacts': {'ui-runtime/node.exe': {'path': 'frozen/node.exe'},

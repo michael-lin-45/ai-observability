@@ -22,6 +22,7 @@ class DurableDeploymentTest(unittest.TestCase):
         profile = self.m.public_profile(self.ports, 'a'*64)
         root = self.m.agent_properties(profile, self.ports, 'intent')['openjiuwen']['service']['a2a']
         self.assertEqual('ROOT', root['terminal-delivery']['profile'])
+        self.assertEqual(['127.0.0.1'], root['callback-allowed-hosts'])
         self.assertEqual('RECEIVER', root['durable-push']['role'])
         self.assertFalse(root['durable-push']['require-callback'])
         self.assertEqual('deploymentDurablePushBindings', root['durable-push']['bindings-ref'])
@@ -94,7 +95,8 @@ class DurableDeploymentTest(unittest.TestCase):
             with self.assertRaises(RuntimeError) as error:
                 self.m.prepare_agent_environment(profile,self.ports,'intent',command,bad)
             self.assertNotIn('sensitive-invalid-value',str(error.exception))
-        for arg in ('--openjiuwen.service.a2a.durable-push.enabled=false','-Dopenjiuwen.service.a2a.terminal-delivery.enabled=false'):
+        for arg in ('--openjiuwen.service.a2a.durable-push.enabled=false','-Dopenjiuwen.service.a2a.terminal-delivery.enabled=false',
+                    '--openjiuwen.service.a2a.callback-allowed-hosts=*'):
             with self.assertRaises(RuntimeError): self.m.prepare_agent_environment(profile,self.ports,'intent',command+[arg],env)
 
 
