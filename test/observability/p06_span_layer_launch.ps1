@@ -50,12 +50,37 @@ function Get-P06SpanLayerPlan {
   $exportLedger = Join-Path $RunDirectory 'export-tap.jsonl'
   $ingestLedger = Join-Path $RunDirectory 'ingest-tap.jsonl'
   $collectorLedger = Join-Path $RunDirectory 'collector-traces.jsonl'
+  $exportReadiness = [pscustomobject]@{
+    Layer = 'export-tap'
+    Ports = @($ExportTapPort)
+    ConnectPorts = @($ExportTapPort)
+    LogFiles = @('export-tap.log')
+    LogPattern = ''
+    HttpProbe = ('http://127.0.0.1:{0}/health' -f $ExportTapPort)
+  }
+  $ingestReadiness = [pscustomobject]@{
+    Layer = 'ingest-tap'
+    Ports = @($IngestTapPort)
+    ConnectPorts = @($IngestTapPort)
+    LogFiles = @('ingest-tap.log')
+    LogPattern = ''
+    HttpProbe = ('http://127.0.0.1:{0}/health' -f $IngestTapPort)
+  }
+  $collectorReadiness = [pscustomobject]@{
+    Layer = 'collector'
+    Ports = @($script:P06FixedCollectorPort, $script:P06FixedPrometheusPort)
+    ConnectPorts = @($script:P06FixedCollectorPort, $script:P06FixedPrometheusPort)
+    LogFiles = @('collector.log', 'collector.err.log')
+    LogPattern = ''
+    HttpProbe = ('http://127.0.0.1:{0}/metrics' -f $script:P06FixedPrometheusPort)
+  }
   $export = [pscustomobject]@{
     Name = 'export-tap'
     FileName = $JavaExe
     Arguments = @('-cp', $ClassPath, 'OtlpTraceTap', '--port', "$ExportTapPort", '--downstream', "http://127.0.0.1:$script:P06FixedCollectorPort", '--ledger', $exportLedger, '--label', 'sdk-export')
     Environment = @{}
     WorkingDirectory = $WorkingDirectory
+    Readiness = $exportReadiness
   }
   $ingest = [pscustomobject]@{
     Name = 'ingest-tap'
@@ -63,6 +88,7 @@ function Get-P06SpanLayerPlan {
     Arguments = @('-cp', $ClassPath, 'OtlpTraceTap', '--port', "$IngestTapPort", '--downstream', $IngestDownstream, '--ledger', $ingestLedger, '--label', 'ingest-delivered')
     Environment = @{}
     WorkingDirectory = $WorkingDirectory
+    Readiness = $ingestReadiness
   }
   $collector = [pscustomobject]@{
     Name = 'collector'
@@ -74,6 +100,7 @@ function Get-P06SpanLayerPlan {
       OBS_E2E_INGEST_TOKEN = $IngestToken
     }
     WorkingDirectory = $WorkingDirectory
+    Readiness = $collectorReadiness
   }
   return @($export, $ingest, $collector)
 }
@@ -115,6 +142,94 @@ function Start-P06PlannedProcess {
   }
 }
 
+function Test-P06TcpReady {
+  param([Parameter(Mandatory)][int]$Port, [int]$TimeoutMilliseconds = 1500)
+  $client = $null
+  try {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    $task = $client.ConnectAsync('127.0.0.1', $Port)
+    if (-not $task.Wait($TimeoutMilliseconds)) { return $false }
+    return $client.Connected
+  } catch {
+    return $false
+  } finally {
+    if ($client) { $client.Dispose() }
+  }
+}
+
+function Test-P06HttpReady {
+  param([Parameter(Mandatory)][string]$Url, [int]$TimeoutSeconds = 3)
+  try {
+    $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSeconds -ErrorAction Stop
+    return ([int]$response.StatusCode -eq 200)
+  } catch {
+    return $false
+  }
+}
+
+function Test-P06LogSignal {
+  param([string[]]$Paths = @(), [string]$Pattern = '')
+  if ([string]::IsNullOrWhiteSpace($Pattern)) { return $true }
+  foreach ($path in @($Paths)) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+    try {
+      $text = [System.IO.File]::ReadAllText($path)
+    } catch {
+      continue
+    }
+    if ($text -match $Pattern) { return $true }
+  }
+  return $false
+}
+
+function Wait-P06LayerReady {
+  param(
+    [Parameter(Mandatory)]$Spec,
+    [Parameter(Mandatory)]$Record,
+    [Parameter(Mandatory)][string]$RunDirectory,
+    [int]$TimeoutSeconds = 20
+  )
+  $readiness = $Spec.Readiness
+  $ports = @($readiness.Ports)
+  $logFiles = @($readiness.LogFiles | ForEach-Object { Join-Path $RunDirectory $_ })
+  $ownedCount = 0
+  $logOk = $false
+  $httpOk = $false
+  $tcpOk = $false
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  do {
+    try { $Record.Process.Refresh() } catch { }
+    if ($Record.Process.HasExited) {
+      return (New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail ("{0} exited before readiness (exit={1})" -f $Spec.Name, $Record.Process.ExitCode) -RunDirectory $RunDirectory -Records @($Record))
+    }
+    $ownedCount = 0
+    $foreignOwners = @()
+    foreach ($port in $ports) {
+      $owners = @(Get-P06ListenOwners -Port $port)
+      foreach ($owner in $owners) {
+        if ([int]$owner -ne [int]$Record.Pid) { $foreignOwners += [int]$owner }
+      }
+      if ($owners -contains [int]$Record.Pid) { $ownedCount++ }
+    }
+    if ($foreignOwners.Count -gt 0) {
+      # A port this layer must own is already held by a process that is not this layer.
+      return (New-P06Result -Verdict 'RED' -Reason 'port-occupied' -Detail ("{0}: port held by foreign pid {1}" -f $Spec.Name, ($foreignOwners -join ',')) -RunDirectory $RunDirectory -Records @($Record) -Owners @($foreignOwners))
+    }
+    $allOwned = ($ports.Count -eq $ownedCount)
+    $logOk = Test-P06LogSignal -Paths $logFiles -Pattern ([string]$readiness.LogPattern)
+    $httpOk = if ([string]::IsNullOrWhiteSpace([string]$readiness.HttpProbe)) { $true } else { Test-P06HttpReady -Url ([string]$readiness.HttpProbe) }
+    $tcpOk = $true
+    foreach ($port in @($readiness.ConnectPorts)) {
+      if (-not (Test-P06TcpReady -Port ([int]$port))) { $tcpOk = $false }
+    }
+    if ($allOwned -and $logOk -and $httpOk -and $tcpOk) {
+      return (New-P06Result -Verdict 'PASS' -Reason 'ok' -Detail ("{0} ready: owned={1}/{2} log={3} http={4} tcp={5}" -f $Spec.Name, $ownedCount, $ports.Count, $logOk, $httpOk, $tcpOk) -RunDirectory $RunDirectory -Records @($Record))
+    }
+    Start-Sleep -Milliseconds 250
+  } while ((Get-Date) -lt $deadline)
+  return (New-P06Result -Verdict 'RED' -Reason 'layer-not-ready' -Detail ("{0}: owned={1}/{2} log={3} http={4} tcp={5} after {6}s" -f $Spec.Name, $ownedCount, $ports.Count, $logOk, $httpOk, $tcpOk, $TimeoutSeconds) -RunDirectory $RunDirectory -Records @($Record))
+}
+
 function Invoke-P06SpanLayerLaunch {
   param(
     [Parameter(Mandatory)][string]$RunDirectory,
@@ -128,8 +243,22 @@ function Invoke-P06SpanLayerLaunch {
     [Parameter(Mandatory)][string]$ClassPath,
     [Parameter(Mandatory)][string]$WorkingDirectory,
     [string]$IngestToken = '',
+    [switch]$VerifyBinding,
+    [string]$BindRunId = '',
+    [string]$BindAdapterScope = '',
+    [string]$BindExportLedger = '',
+    [string]$BindCollectorLedger = '',
+    [string]$BindIngestLedger = '',
+    [string]$BindPersistLedger = '',
+    [string]$BindReportPath = '',
+    [switch]$VerifyReadiness,
+    [int]$ReadinessTimeoutSeconds = 20,
+    [scriptblock]$AfterPrecheckAction = $null,
     [scriptblock]$StartAction = $null
   )
+  if ($ExportTapPort -eq $IngestTapPort) {
+    return (New-P06LaunchResult -ResourceResult (New-P06Result -Verdict 'RED' -Reason 'duplicate-port' -Detail ("export={0} ingest={1}" -f $ExportTapPort, $IngestTapPort)))
+  }
   $config = Test-P06CollectorConfig -Path $CollectorConfig
   if ($config.Verdict -ne 'PASS') { return (New-P06LaunchResult -ResourceResult $config) }
   foreach ($pair in @(
@@ -160,6 +289,11 @@ function Invoke-P06SpanLayerLaunch {
   }
   $initialized = Initialize-P06RunDirectory -RunDirectory $RunDirectory -AllowedRoot $AllowedRoot -Ports $ports
   if ($initialized.Verdict -ne 'PASS') { return (New-P06LaunchResult -ResourceResult $initialized) }
+  if ($AfterPrecheckAction) {
+    # Test seam for the timing takeover: the precheck and the create-only directory
+    # already happened, and the marker exists, but no layer has been started yet.
+    & $AfterPrecheckAction $initialized.RunDirectory
+  }
   $plan = @(Get-P06SpanLayerPlan -RunDirectory $initialized.RunDirectory -ExportTapPort $ExportTapPort -IngestTapPort $IngestTapPort `
       -IngestDownstream $IngestDownstream -CollectorConfig $CollectorConfig -CollectorExe $CollectorExe -JavaExe $JavaExe `
       -ClassPath $ClassPath -IngestToken $IngestToken -WorkingDirectory $WorkingDirectory)
@@ -181,6 +315,18 @@ function Invoke-P06SpanLayerLaunch {
       return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
     }
     $owned = $registered.Records[0]
+    if ($VerifyReadiness) {
+      # Per-layer readiness: listen socket ownership plus a real application signal.
+      # "The process is still alive" is not readiness and cannot pass this gate.
+      $ready = Wait-P06LayerReady -Spec $spec -Record $owned -RunDirectory $initialized.RunDirectory -TimeoutSeconds $ReadinessTimeoutSeconds
+      $records.Add($owned) | Out-Null
+      if ($ready.Verdict -ne 'PASS') {
+        $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+        $failed = New-P06Result -Verdict 'RED' -Reason $ready.Reason -Detail ("{0}: {1}" -f $ready.Reason, $ready.Detail) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup -Owners @($ready.Owners)
+        return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
+      }
+      continue
+    }
     $surviveUntil = (Get-Date).AddSeconds(1)
     do {
       try { $owned.Process.Refresh() } catch { }
@@ -194,11 +340,25 @@ function Invoke-P06SpanLayerLaunch {
     } while ($true)
     $records.Add($owned) | Out-Null
   }
-  try {
-    Save-P06Ownership -RunDirectory $initialized.RunDirectory -Records @($records.ToArray())
-  } catch {
+  if ($VerifyBinding) {
+    # The formal path runs the evidence-binding gate before it accepts the round.
+    # A non-PASS verdict is propagated as-is, and every owned process is recycled.
+    if (-not (Get-Command Invoke-P06BindingCheck -ErrorAction SilentlyContinue)) {
+      . (Join-Path $PSScriptRoot 'p06_evidence_bind.ps1')
+    }
+    $bind = Invoke-P06BindingCheck -RunDirectory $initialized.RunDirectory -RunId $BindRunId `
+      -Export $BindExportLedger -Collector $BindCollectorLedger -Ingest $BindIngestLedger -Persist $BindPersistLedger `
+      -AdapterScope $BindAdapterScope -ReportPath $BindReportPath
+    if ($bind.Verdict -ne 'PASS') {
+      $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+      $blocked = New-P06Result -Verdict $bind.Verdict -Reason $bind.Reason -Detail ("binding gate blocked acceptance: {0}" -f $bind.Detail) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
+      return (New-P06LaunchResult -ResourceResult $blocked -Plan $publicPlan)
+    }
+  }
+  $saved = Save-P06Ownership -RunDirectory $initialized.RunDirectory -Records @($records.ToArray())
+  if ($saved.Verdict -ne 'PASS') {
     $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
-    $failed = New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $_.Exception.Message -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
+    $failed = New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail ("ownership save rejected: {0} {1}" -f $saved.Reason, $saved.Detail) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
     return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
   }
   $ok = New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $initialized.RunDirectory -Records @($records.ToArray())

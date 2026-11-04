@@ -47,13 +47,127 @@
 
 入口是库 `test/observability/p06_run_resource.ps1`。直接执行该文件只说明它是库并返回退出码 2，不启动任何进程。
 
-检查顺序固定为：
+**唯一的真实顺序**（§3.7、§5 与用例的注入缝都按这一套实现，不得另立「先取所有权」的变体）：
 
-1. 只读查询声明的监听端口。`Get-NetTCPConnection` 在没有匹配监听时会以“No matching MSFT_NetTCPConnection”报错，这表示零监听，可以继续。其它查询错误视同不能证明空闲，结果为 RED，原因 `port-check-failed`。已有监听则 RED，原因 `port-occupied`，带上占用 PID。到这里为止不创建目录、不写文件、不停止任何进程。
-2. 解析后的 run 路径必须严格位于调用方给出的允许根目录之内，且路径上不能通过 reparse point 逃出该根。run 路径已存在则 RED，原因 `path-exists`。不打开、不改写、不删除其中的文件。
-3. 只有前两步通过才创建这一层目录。创建使用不覆盖的 `New-Item`，不带强制覆盖。父目录必须已经存在，避免连带造出未声明的父层。创建成功后才可以写本轮新文件。
-4. 启动只接受本次 `Start-Process -PassThru` 返回的进程对象。登记内容是 PID、可执行路径、UTC 启动时间，以及内存中的该进程对象。启动抛错、进程在拿到身份前退出、或身份不完整，结果为 RED，原因 `startup-failed`。已经登记成功的进程按下一节清理。身份不完整时只对仍持有的那个进程对象做停止尝试，不按端口寻找替身。
-5. 所有权文件 `ownership.json` 使用 `FileMode.CreateNew`。文件已存在则失败，不截断旧内容。清理不删除该文件，也不删除 `evidence-marker.txt`。
+1. **端口预检（不建目录）**：只读查询声明的监听端口。`Get-NetTCPConnection` 在没有匹配监听时会以“No matching MSFT_NetTCPConnection”报错，这表示零监听，可以继续。其它查询错误视同不能证明空闲，结果为 RED，原因 `port-check-failed`。已有监听则 RED，原因 `port-occupied`，带上占用 PID。到这里为止**不创建目录、不写任何文件、不停止任何进程**。
+2. **路径校验**：解析后的 run 路径必须严格位于调用方给出的允许根目录之内，且路径上不能通过 reparse point 逃出该根（根外记 `path-outside-root`，Junction 逃出记 `path-escape`）。run 路径已存在则 RED，原因 `path-exists`。不打开、不改写、不删除其中的文件。父层不存在记 `parent-missing`，不连带造父层。
+3. **建目录（create-only，这一步就是窗口所有权锁）**：只有前两步通过才创建目录。创建使用不覆盖的 `New-Item`，不带强制覆盖；目录已存在即拒绝（同第 2 步的 `path-exists`）。所有权锁的实体是「目录创建成功」这一事件本身，不是后面写的任何文件。
+4. **立即写 `evidence-marker.txt`**：目录创建成功后、任何进程启动之前立即写入本轮 marker。marker 是「本轮窗口已经开过」的现场标记，失败与清理都不删除它；它写在本轮 run 目录，**不属于可复用 release**。
+5. **逐层启动**：启动只接受本次 `Start-Process -PassThru` 返回的进程对象。登记内容是 PID、可执行路径、UTC 启动时间，以及内存中的该进程对象。启动抛错、进程在拿到身份前退出、或身份不完整，结果为 RED，原因 `startup-failed`。已经登记成功的进程按第 4 节清理。身份不完整时只对仍持有的那个进程对象做停止尝试，不按端口寻找替身。
+6. **全部就绪后写 `ownership.json`**：所有层都通过「监听 PID 属本轮登记表 + 该层自身就绪」核验之后，才用 `FileMode.CreateNew` 写 `ownership.json`。它是**完成标记，不是锁**；已存在即失败，原因 `ownership-exists`，不截断旧内容。中途失败不写该文件。清理不删除该文件，也不删除 marker。
+
+**续跑入口（`-Resume`）**：第 3–6 步的顺序使「预置 `ownership.json` 再走成功初始化」必然先命中 `path-exists`，故 `ownership-exists` 在全新初始化入口上**不可达**。为让它可达，同一个库另定义**唯一**可续跑入口：`Invoke-P06StartSequence -Resume`。它要求目录已存在且 marker 存在，允许继续未完成的启动；若 `ownership.json` 已存在（说明上一轮已完成）则拒绝续跑并返回 `ownership-exists`，不截断、不覆盖。因此 `P06-RES-13` 的注入缝改为 `-Resume`，**不并入 `P06-RES-01`**：并入会把固定编号从 30 条压到 29 条，与已实测核对的 30 条口径冲突，且 `path-exists` 与「已完成轮次拒绝续跑」是两件事，混在一起会丢掉后者的判据。
+
+`-Resume` 的检查顺序与边界（2026-11-04 B1 实施后定，2026-11-05 增补 run 目录互斥，全部在公开入口可达）：
+
+1. 路径解析：根外 `path-outside-root`、Junction 逃出 `path-escape`（沿用第 2 步）。
+2. **`ownership.json` 先判**：存在即 `ownership-exists`，不读进程表、不启动任一层、不改写旧文件。
+3. run 目录不存在 `run-missing`；目录存在但无 `evidence-marker.txt` 记 `marker-missing`。两者都**不创建目录、不写 marker、不启动任一层**。
+4. **取得 run 目录级互斥句柄**：`OpenOrCreate` + `FileShare.None` 打开 `resume-lock.json`，取得后**保持打开到本轮结束**，不在端口预检或启动前释放。目录 + marker 存在**不等于**独占；两个续跑者必须在这里分出唯一持有者。
+   - 句柄已被另一存活续跑者持有：`resume-busy`，RED，不预检、不启动、不写 ownership。
+   - 锁记录里的持有者身份（PID + UTC 启动时间 + 可执行路径）仍存活且相等：`lock-holder-unconfirmed`，RED，要求人工确认；不得静默接管。
+   - 持有者进程已不存在，或进程身份（启动时间/路径）不相等：判为**陈旧**，允许接管，并在锁记录里记事件 `lock-stale-taken-over`；正常取得记 `lock-acquired`。两种事件必须可区分、可追溯。
+   - 锁记录不可解析：`lock-holder-unconfirmed`，RED，保留现场待人工检查。
+5. **持锁后复核 `ownership.json`**：一轮可能在等待句柄期间完成并写出 ownership.json；持锁后必须再判一次，存在即 `ownership-exists`，防止晚到的续跑者重复启动。
+6. **端口预检重跑**：续跑不跳过第 1 步的端口检查（窗口开过之后端口仍可能被外方占用），`port-check-failed` / `port-occupied` 语义与全新初始化一致。
+7. 通过后沿用第 5–6 步：逐层启动、登记、全部就绪后用 `FileMode.CreateNew` 写 `ownership.json`；marker 不改写。结束后把 `resume-lock.json` 内容改写为 `status=released`（保留原事件与持有者），文件不删除。
+
+
+## 3.6 证据绑定（1104 增补）
+
+本节治的是「工具绿」与「这一轮真实台账」之间没有绑定。以下三条缺一，该轮不得写成 PASS。
+
+### 3.6.1 三处身份必须相等
+
+- `runId`（重算报告字段）= run 目录名 = HTTP 请求体的 `conversation_id`（SDK 会话标识）。
+- 三者任一不等，结果 RED，原因 `identity-unbound`。该轮目录与台账原样保留，不改名、不复制到新目录冒充另一轮。
+- 报告字段必须从本次进程实际产出的台账和响应里读，不得由调用脚本事后填写，也不得从旧目录复制。
+
+### 3.6.2 冻结 manifest 完整性
+
+manifest 必含：外层 backend jar、balance/agent jar、ext 四个 jar、tapclasses 全部 class、protobuf/otlp jar、collector 配置、schema 源、`sourceCommit`、工具链版本（pwsh、java、python）。
+
+- 少一项即拒绝启动，原因 `freeze-incomplete`。
+- 启动前逐项重算 SHA256，写 `preStartHashes`；进程退出后再算一次，写 `postRunHashes`。两次不等即 RED，原因 `freeze-mutated`。
+- **比较对象是「路径集合 + 每个文件的 SHA256」，不是只比清单里已列出的条目**：新增文件、删除文件、修改文件三类任一发生都判 `freeze-mutated`。只比已有条目会漏掉「运行中向冻结目录复制一个 class」这类污染。
+- 冻结目录在启动后禁止任何写入，包括懒复制 class、解压 ext、日志落盘。运行数据、数据库、日志一律写本轮 run 目录。
+- `ownedDb` 是**每轮运行记录**，写入本轮 run 目录并只在该轮报告里引用；**不得固定进可复用的 release manifest**，否则复用同一 release 的后续轮次会继承上一轮的库路径。
+
+### 3.6.3 报告字段与 UNDECIDED
+
+`runId` 或 `adapterScope` 缺失时，该轮记 UNDECIDED，不写 PASS。`adapterScope` 必须给出取值（例如 `bank.adapter`），并以该取值证明 adapter 命中为 0；`null` 或空串不等于 0 命中，只能记 UNDECIDED。
+
+`adapterScope` 的取值必须**来自本轮真实采集配置与代码来源**（实际接入的 adapter 包名或配置项），不得由调用脚本虚构一个名字再用「零命中」冒充通过。虚构 scope 得到的零命中只说明「没查到」，不能证明「没有 adapter 增量」。无法从本轮配置与源码确定 scope 时，记 UNDECIDED。
+
+## 3.7 启动窗口资源（1104 增补；1104 审查后修订）
+
+本节替代 1104 初稿的「端口窗口预占」表述。初稿把「启动前检查端口」写成「预占并保持句柄至整套启动完成」，与实际实现不符，属口径偏差（见 §7 第 14 条）。**现行口径只有四件事，缺一不得称启动窗口已受控**：
+
+1. **窗口所有权锁**：锁是 run 目录的 create-only 创建本身（`New-Item` 不覆盖，已存在即拒绝）。**`ownership.json` 不是锁**，它是「全部层已就绪」的完成标记，只能在逐层启动并全部就绪后用 `FileMode.CreateNew` 写入（顺序见 §3 第 3–6 步）。锁保证「同一窗口只有一个启动者」，**不保证对操作系统端口句柄的持续占用**。
+2. **启动前检查（排在建目录之前）**：整套启动前一次性只读检查本轮全部端口（collector 19319、prometheus 19321、export/ingest tap、backend、redis、agent、夹具）。任一被占即**不建目录、不写 marker、不启动任一层**，整套 `exit 1`，原因码 `port-occupied`。这一步先于建目录，与 §3 第 1 步是同一条顺序，不是另一套。检查异常不得当成空闲（沿用 §3 第 1 条）。
+3. **每层真实绑定/就绪核验**：每层启动后必须同时满足「该端口的监听 PID 等于本轮登记的该层 PID」与「该层自身就绪信号」才算 READY。只看到端口 OPEN 不算就绪 —— 平台后端在 ApplicationRunner 阶段失败时会先开端口再退出；`Get-NetTCPConnection` 命中不等于应用可用；「进程存活约一秒」也不再作为就绪判据。
+4. **失败时只回收自有进程**：任一层启动失败，或检查通过后窗口被外来进程抢占，只按本轮登记表（PID + 可执行路径 + `StartUtc`）回收已启动的自有进程；外来进程存活不动、不 kill、不按端口寻找替身。
+
+**每层就绪判据表（2026-11-05 增补，`-VerifyReadiness` 正式路径按层执行）**：
+
+| 层 | 监听归属（硬条件） | 应用就绪信号 / 真实探活（硬条件） | 超时 |
+| --- | --- | --- | --- |
+| `export-tap`（SDK 导出收点） | `ExportTapPort` 的监听 PID == 本层登记 PID | `GET http://127.0.0.1:<ExportTapPort>/health` 返回 200（`OtlpTraceTap` 内置健康端点，不转发下游） | 20s |
+| `ingest-tap`（采集侧收点） | `IngestTapPort` 的监听 PID == 本层登记 PID | `GET http://127.0.0.1:<IngestTapPort>/health` 返回 200 | 20s |
+| `collector`（otelcol） | `19319` 与 `19321` 的监听 PID 均 == 本层登记 PID | `GET http://127.0.0.1:19321/metrics` 返回 200（collector 自身 telemetry 端点） | 20s |
+
+- 超时仍未同时满足：该层 RED，原因 `layer-not-ready`，回收已登记自有进程，不进入后续层。
+- 超时内本层进程退出：RED，原因 `startup-failed`。
+- 就绪核验发现声明端口由非本层 PID 持有：RED，原因 `port-occupied`，报告外来 PID，不 kill。
+- 未开启 `-VerifyReadiness` 时只保留启动期 1 秒存活快检；该快检**不是就绪判据**，不得用于验收或 C 段正式轮次。C 段 driver 必须显式开启就绪核验。
+
+负控（设计已定，阶段 B/C 实跑；不得只测辅助函数）：
+
+- **检查通过后被外来进程抢占**（时序负控，注入缝为 `-AfterPrecheckAction`，在目录/marker 已建、任何层启动之前触发）：整体失败 `exit 1`；外来进程仍存活且未被 kill；已启动的自有进程全部回收；marker 保留（此时目录已建、marker 已按 §3 第 4 步写在启动前）；不写 `ownership.json`。2026-11-05 实跑结果：`P06-LAUNCH-16`，真实 java 层与假层两个变体均在就绪核验时命中 `port-occupied`（声明端口由非本层 PID 持有），外来 PID 存活、自有进程回收数 0 残余。
+  - 原因码固定：**bind 前被抢占 = `port-occupied`**（本负控的两个变体都属于这一类）；**本轮进程已拉起但自身启动失败 = `startup-failed`**（`P06-LAUNCH-07`/`12` 的变体，不得与抢占合并）。
+- **检查时端口已被占**：不建目录、不写 marker、不启动任一层，原因 `port-occupied`，不把 BLOCKED 写成通过。
+- **某层只开端口但未就绪**（进程存活、未监听/未返回应用就绪信号）：该层 RED，原因 `layer-not-ready`，已启动的自有进程回收，不进入后续层（`P06-LAUNCH-15`）。
+- **两个续跑者并发**：仅持有 run 目录 create-only 不等于互斥；第二个续跑者必须因 `resume-lock.json` 句柄被占而拿到 `resume-busy`，不预检、不启动、不写 ownership（`P06-RES-15` 变体①）。
+- **陈旧锁**：持有者进程已消失才允许接管，且锁记录的事件从 `lock-acquired` 变为 `lock-stale-taken-over`；记录中的持有者仍存活且身份相等时给 `lock-holder-unconfirmed`，要求人工确认，不静默抢占（`P06-RES-15` 变体②③）。
+
+锁的现场记录（`resume-lock.json`）至少包含：事件、状态（`held`/`released`）、取得 UTC、持有者 PID + UTC 启动时间 + 可执行路径 + 命令行、以及被接管时的上一持有者。**判定陈旧只看持有者进程是否真实存在及身份是否相等，不看目录/marker 是否存在，也不看锁文件时间戳单独推断**。
+
+**能力限制（不得夸大）**：本实现没有操作系统层面的句柄交接能力（`Start-Process` 不能接收预绑定句柄），因此只能称「窗口所有权锁 + 启动前检查」。**不得宣称实现了操作系统层面的持续预占**。检查与真正 bind 之间仍存在 TOCTOU 窗口，只能靠第 3 条「每层真实绑定/就绪核验」在绑定失败时把整轮判红兜底；若日后需要严格预占，须换用支持句柄传递的启动方式并另开设计条目。
+**阶段 B 验证要求**：不仅要证明辅助函数按判据返回，还要证明**正式 driver 确实执行了上述窗口检查与绑定核验，且错误传导到最终退出码**（不能由夹具提前返回 RED，也不能只在单测里调用函数）。
+
+补充条款（沿用初稿判据，不放松）：
+
+- **端口互斥**：`-ExportTapPort` 与 `-IngestTapPort` 取值相同即拒绝，原因 `duplicate-port`，`exit 1`。
+- **部分启动回收**：任一层启动失败时，已登记成功的进程全部按登记表回收，marker 保留，不写 ownership；回收自身失败再记 `cleanup-first-error`。
+- **BLOCKED 闸门**：出现任一 BLOCKED 即整体 `exit 1`；测试报告里的 BLOCKED 不计入通过，签收要求 `blocked=0` 且 `undecided=0`。
+
+## 3.8 原因码表（1104 审查后补，供实现与用例共用）
+
+表内每个原因码都必须在公开入口上**真实可达**；不可达的条目要么改注入缝，要么删条目，不允许留「设计里有、实现到不了」。
+
+| 原因码 | 触发条件 | 退出语义 |
+| --- | --- | --- |
+| `port-check-failed` | 端口查询抛非「没有匹配对象」异常 | RED，不建目录 |
+| `port-occupied` | 预检发现端口被占，或预检通过后、每层就绪核验时发现声明端口由非本层 PID 持有（含时序抢占） | RED，不建目录或整体回收自有进程 |
+| `path-outside-root` | run 路径解析后不在允许根内 | RED，根外不写 |
+| `path-escape` | 路径经 Junction 等 reparse point 逃出允许根 | RED，不跟随写入 |
+| `parent-missing` | 目标 run 的父层不存在 | RED，不连带创建父层 |
+| `path-exists` | run 目录已存在（全新初始化入口） | RED，不打开、不改写 |
+| `ownership-exists` | `-Resume` 入口（含持锁后复核）遇到已存在的 `ownership.json`（上一轮已完成） | RED，拒绝续跑，不截断 |
+| `run-missing` | `-Resume` 入口的 run 目录不存在 | RED，不建目录 |
+| `marker-missing` | `-Resume` 入口的 run 目录缺少 `evidence-marker.txt` | RED，不写 marker、不启动 |
+| `resume-busy` | `-Resume` 入口的 `resume-lock.json` 已被另一存活续跑者以独占句柄持有 | RED，不预检、不启动、不写 ownership |
+| `lock-holder-unconfirmed` | 锁记录指向仍存活且身份相等的持有者，或记录不可解析（不能证明陈旧，也不得静默接管） | RED，保留现场待人工确认 |
+| `layer-not-ready` | 层进程存活，但超时内未同时满足监听 PID 归属与应用就绪信号 | RED，回收自有进程，不进入后续层 |
+| `duplicate-port` | `-ExportTapPort` 与 `-IngestTapPort` 取值相同 | RED，不建目录 |
+| `startup-failed` | 本轮进程启动抛错、身份不完整，或拉起后自身启动失败并退出（非端口抢占） | RED，回收自有进程 |
+| `identity-mismatch` | 清理时 PID、路径或启动时间与登记不符 | RED，整表一条都不停 |
+| `cleanup-first-error` | 已核对进程的第一处停止失败 | RED，不再停后续 |
+| `identity-unbound` | `runId`、目录名、`conversation_id` 三者不全等 | RED，该轮不得写 PASS |
+| `adapter-scope-missing` | 未提供 `adapterScope`，或无法从真实配置与源码确定 | UNDECIDED |
+| `adapter-increment` | 本轮真实台账里 adapter 命中大于 0 | RED，该轮不得写 PASS |
+| `freeze-incomplete` | manifest 少必填项（含 ext 四项、tapclasses 等） | RED，拒绝启动 |
+| `freeze-mutated` | 启动前后路径集合或任一文件 SHA 不等 | RED，该轮作废 |
 
 ## 4. 停止所有权
 
@@ -108,3 +222,24 @@ P06-RES-02 的前置条件是：测试自己先观察到监听 PID。观察不�
 5. 主线集成工作树 HEAD 已是 `8000b24431e2455d3a4d8e348eb5ac0b50e3c857`，且有其自己的未提交文件。本单元没有读取之外的操作，没有合并该 HEAD。
 6. 直接工具跑了三次，前两次不签收。第一次 `direct-20261103-235131` 退出码 1：空闲端口被 `Get-NetTCPConnection` 的“没有匹配对象”错误当成 `port-check-failed`。合同已改为只有该空结果算零监听，其它查询错误仍拒绝启动。第二次 `direct-20261103-235236` 八个用例都已按判据返回，但结果序列化抛错，脚本退出码 1，不作为通过。第三次 `direct-20261103-235317` 退出码 0，用例计时 7.259 秒。详情见测试报告。
 7. 收官后没有残留 `Start-Sleep -Seconds 180` 夹具进程。一次复查命中的是复查命令自己的命令行，不是夹具。
+8. **审计 E1（2026-11-04，1104 增补）**：实际产证的私有脚本 `p06-attempt-c.ps1` 与 `freeze-and-start-p06.ps1` 在端口查询异常时把 `$busy` 置为 false（`catch { $busy = $false }`），等于把「查不到」当成「空闲」；`p06-attempt-c.ps1` 还只比 `CommandLine` 就按 PID 停止进程。新库修好不等于这条链修好。处置：两份私有脚本不入库、不改写；下一窗口只允许调用 `p06_run_resource.ps1` 和修订后的启动器，私有脚本产出的证据不接收。
+9. **审计 E2（2026-11-04）**：冻结 manifest 在 00:28 写出，`ext-0.1.2` 与 `tapclasses` 在 00:41 和 00:46 才出现，manifest 不含 ext 四个 jar 与 tapclasses；`ownedDb` 还指向失败的首目录。处置：按 §3.6.2 重建冻结；旧冻结目录只留档，不追认。
+10. **审计 E3（2026-11-04）**：`p06-own-0f11ae0-d` 的 SDK 台账 `session.id` 是 `p06-own-0f11ae0-c`，而现脚本的请求体是 `conversation_id = $RunName`，同版脚本不可能产出该组合。处置：该轮只算观察记录，按 §3.6.1 重取。
+11. **审计 E4（2026-11-04）**：「五轮」跨 `0f11ae0`（`-d`）与 `4d33b80`（`r2` 到 `r5`）两个提交标签，且重算 JSON 的 `runId`、`adapterScope` 均为 null。处置：不并入任何候选，按同源同条件重跑五轮。
+12. **本批（1104 文档批）**只增补设计与用例，没有改工具代码、没有启动任何栈、没有产生新的运行证据。§3.6/§3.7 与新增用例均处于「设计已定、实现未做」，P06 原生窗口继续 NOT_RUN。此条只描述该文档批时点，S1 之后的状态以第 13 条为准。
+13. **用例总数口径（2026-11-04，S1 实施后补记；1104 审查后改写表述）**：**本轮统一入口合计 30 条**，其中 **10 条来自采集启动器单元**（`P06-LAUNCH-01`…`10`，定义在 `docs/tests/observability/Jiuwen-Java高码-P06采集启动器-测试方案与用例-1103.md`），其余 20 条定义在本专项用例 §3 与 §6。合计 = 既有 18 条（`P06-RES-01`…`08` + 上述 `P06-LAUNCH-01`…`10`）加 1104 新增 12 条（`P06-RES-09`…`14` + `P06-LAUNCH-11`…`13` + `P06-BIND-01`…`03`）。"27"是漏计既有基线 3 条的误记，**判据与原因码一律未变**。S1 用统一入口实跑：30/30 PASS，`failed=0`、`blocked=0`、`undecided=0`，真实退出码 0（213.515 秒，证据 `tmp/test/p06-contract/run-20261104-212401/suite-result.json`）。其中 BIND-01…03 仅拿到组件级 PASS，真实台账绑定仍 NOT_RUN，须按 §3.6 重取。此结果为**待核证据**，不因 1104 审查修订重跑。
+14. **§3.7.1 口径偏差（2026-11-04，S1 实施后补记；审查后重写）**：S1 把「启动前检查端口」表述为「端口窗口预占」，并用「等价于整套失败、不部分启动」来论证。审查认定这是**口径偏差，不是实现等价**：`Start-Process` 无法接收预绑定句柄，S1 实际只做了「整套启动前一次性只读检查」，既未保持句柄，也不构成操作系统层面的持续预占。处置：§3.7 改为「窗口所有权锁 + 启动前检查 + 每层真实绑定/就绪核验 + 失败只回收自有进程」四件事，并补抢占负控与能力限制。**S1 的 30/30 保留为待核证据，不因此重跑**；判据升级与负控实现放到阶段 B。
+15. **LAUNCH-11 的证据形态（2026-11-04，S1 实施后补记）**：以"**未创建栈 run 目录**（`stackDirs` 为空）+ 子套件 `blocked` 命中 `LAUNCH-06`、`07`、`12`"为证，**未逐进程枚举 java/otelcol**。本轮红跑实际 `blocked=4`（`LAUNCH-05`、`06`、`07`、`12`）：`06/07/12` 是判据要求的"不建目录、不启动"三条，`05` 为同源端口前置用例，一并 blocked 属正常扩展，不改判据。绿跑 `exit 0`、`blocked=0`、`stackDirs` 非空。
+16. **审查后修订（2026-11-04，阶段 A 文档修正）**：按外部审查补齐三处证据约束 —— ① 冻结完整性比较必须比**路径集合 + 每个文件 SHA256**，新增/删除/修改都判 `freeze-mutated`；② `ownedDb` 只属每轮运行记录，**不得固定进可复用 release manifest**；③ `adapterScope` 必须来自本轮真实采集配置与代码来源，虚构 scope 的「零命中」不算通过，只能记 UNDECIDED。同时明确阶段 B 的验证要求：不仅测辅助函数，还要证明**正式 driver 确实执行绑定检查、错误传导到最终退出码**。本阶段只改文档，未改实现、未起栈、未重跑 S1；S1 的 30/30 仍为待核证据，BIND-01…03 真实台账绑定仍 NOT_RUN。
+17. **复核返修（2026-11-04，独立复核后）**：§3 与 §3.7 曾并存两套顺序（§3 写「建目录 → 启动 → 最后写 `ownership.json`」，§3.7 写「先取得所有权、`ownership.json` 属于锁」），使 `P06-RES-13` 的 `ownership-exists` 在全新初始化入口上不可达。处置：§3 改为唯一六步真实顺序（端口预检 → 路径校验 → 建目录（锁） → 立即写 marker → 逐层启动 → 全部就绪后写 `ownership.json`），§3.7 第 1、2 条同步改写并删掉「先」与「`ownership.json` 属于锁」；`ownership.json` 明确为**完成标记不是锁**。`RES-13` 选定「另定义唯一可续跑入口 `-Resume`」而非并入 `RES-01`：并入会把 30 条压到 29 条，且「已完成轮次拒绝续跑」与「新建目录已存在」是两条不同判据。新增 §3.8 原因码表，补齐 `path-outside-root`、`path-escape`、`parent-missing`、`ownership-exists`、`adapter-increment` 等缺项，并要求每个原因码在公开入口真实可达。marker 写入时点定为「目录创建成功后、任何进程启动之前」，且明确不进可复用 release。
+18. **B1 实施（2026-11-04）**：`-Resume` 只在 `Invoke-P06StartSequence` 上实现，未另建私有入口；检查顺序为「路径解析 → `ownership.json` 先判 → run 目录 → marker → 端口预检重跑 → 逐层启动 → 写 `ownership.json`」，新增原因码 `run-missing`、`marker-missing` 已写入 §3.8。实现前先跑 RES 套件，`P06-RES-13` 在缺少 `-Resume` 参数时整轮 `exit 1`（harness 报 `A parameter cannot be found that matches parameter name 'Resume'`）；实现后 RES-13 经公开入口返回 `ownership-exists`，14/14 PASS、`exit 0`（证据 `tmp/test/p06-b1-pre/direct-20261104-232842/direct-result.json` 与 `tmp/test/p06-b1-post/direct-20261104-233015/direct-result.json`）。其余 13 条判据与编号未动。
+19. **B2 接线（2026-11-04）**：绑定检查不再只由辅助函数单测覆盖。`Invoke-P06SpanLayerLaunch` 新增 `-VerifyBinding`（默认关，既有 12 条 LAUNCH 判据不受影响），在**全部层启动之后、写 `ownership.json` 之前**调用 `Invoke-P06BindingCheck`；非 PASS 判决**原样透传**（`RED` 或 `UNDECIDED`，不改写成 PASS），并先 `Invoke-P06OwnedCleanup` 回收自有进程，不写 `ownership.json`，不接受本轮。`test/observability/p06_bind_driver.ps1` 作为进程级负控：`identity-unbound` 得 `RED`、`adapter-scope-missing` 得 `UNDECIDED`，两者 `exit 1`，`ownershipWritten=False`，`ownedAliveAfterCleanup=0`（证据 `tmp/test/p06-b2/driver-identity-unbound-*/call-chain.json`、`tmp/test/p06-b2/driver-adapter-scope-missing-*/call-chain.json`）。接线后统一入口复跑仍 30/30 PASS、`exit 0`（`run-20261104-235005`，270.545 秒）。
+20. **B3 端口抢占负控升级（2026-11-04）**：`P06-LAUNCH-11` 原先用同进程 `TcpListener` 占 19319，只能证明端口被别人持有，**不能证明「外来进程存活不被 kill」**。改为启动**独立 pwsh 进程**占 19319，再跑红轮；判据固定为「红轮 `exit 1`、命中 `LAUNCH-06/07` 等 blocked、未创建栈 run 目录、外来 PID 存活」。实跑 `foreignPid=24784`、`foreignAlive=True`、`redExit=1`、`blockedIds=P06-LAUNCH-05,06,07,12`、`stackDirs=` 空（`tmp/test/p06-b3-gate/direct-20261104-234827`）。该变体属**预检前被占**（`port-occupied`）；**进程已拉起但自身启动失败**的 `startup-failed` 变体由 `P06-LAUNCH-12` 覆盖（`records=1`、`aliveAfter=0`），两者不合并为一个原因码。
+21. **缺口 1 闭合（2026-11-05，存活≠就绪）**：原实现每层只做约 1 秒存活检查，不能满足「监听 PID 归属 + 应用就绪信号」。处置：§3.7 增加「每层就绪判据表」，`Invoke-P06SpanLayerLaunch` 新增 `-VerifyReadiness` 与 `-ReadinessTimeoutSeconds`；就绪循环同时校验「声明端口监听 PID == 本层登记 PID」「层自身应用信号」——两个 tap 用新增的 `GET /health` 200（`OtlpTraceTap.java` 内置、不转发下游），collector 用 `19321/metrics` 200，超时给出 `layer-not-ready`。负控 `P06-LAUNCH-15`（进程存活、始终不监听）得 `layer-not-ready`、自有进程回收、无 ownership；正控 `P06-LAUNCH-14` 真实 java ×2 + 真实 otelcol 三层 READY、`records=3`、清理后 0 残余。未开启 `-VerifyReadiness` 时保留的 1 秒快检仅为启动期快检，**不再称就绪**，C 段 driver 必须开启。
+22. **缺口 2 闭合（2026-11-05，预检后时序抢占）**：原负控只证明「启动前已占用」。处置：`Invoke-P06SpanLayerLaunch` 新增 `-AfterPrecheckAction` 注入缝，在目录/marker 已建、任何层启动之前触发；`P06-LAUNCH-16` 两个变体均先通过预检再让独立 pwsh 进程占住声明端口——①真实 java 层（export 已 READY）在 ingest 端口看到外来 PID → `port-occupied`，`records>=2`、自有进程 0 残余；②假层存活但端口被外来持有 → `port-occupied`、报告外来 PID。两变体均满足：整体 RED、外来进程存活未被 kill、自有进程全部回收、marker 保留、不写 `ownership.json`。原因码按「bind 前被抢占 = `port-occupied`；本轮进程自身启动失败 = `startup-failed`」固定，不合并（后者由 `LAUNCH-07/12` 覆盖）。
+23. **缺口 3 闭合（2026-11-05，`-Resume` 并发互斥与陈旧锁）**：原实现仅凭「目录 + marker 存在」就认为独占，两个续跑者可能同时通过。处置：`-Resume` 在第 3 步之后以 `OpenOrCreate + FileShare.None` 取得 `resume-lock.json` 独占句柄并**持到本轮结束**；持锁后复核 `ownership.json`（防晚到续跑者重复启动）再重跑端口预检。锁记录含事件、状态、取得 UTC、持有者 PID + UTC 启动时间 + 可执行路径 + 命令行；判定陈旧只看持有者进程是否真实存在及身份是否相等。原因码新增 `resume-busy`、`lock-holder-unconfirmed`，事件新增 `lock-acquired`、`lock-stale-taken-over`，全部写入 §3.8/§3.7。负控 `P06-RES-15`：①独立子进程第二续跑者被 `resume-busy` 拒绝；②持有者已退出 → `lock-stale-taken-over` 接管并成功写 ownership；③记录指向存活且身份相等的持有者 → `lock-holder-unconfirmed`、拒绝启动、锁字节不变。**总数口径**：统一入口由 30 增至 **34**（新增 `P06-LAUNCH-14`、`15`、`16`、`P06-RES-15`）；第 13 条的 30 条是 S1 历史口径，判据与编号未改，仅追加。
+
+
+## 8. 文档自检
+
+`python scripts/observability/table_pipe_audit.py` 退出码 0（1104 本批改完后实测，合计真缺陷行 0）。S1/S2 回写第 13–15 条后重跑，2026-11-04 实测退出码 0，真缺陷行 0。1104 审查后阶段 A 修订 §3.6/§3.7/§7，复核返修再改 §3（唯一顺序）、§3.7、§3.8、§7 第 13/17 条，需重跑本检查，结果见返修批末次实测。

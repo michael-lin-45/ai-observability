@@ -96,6 +96,17 @@ public final class OtlpTraceTap {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.setExecutor(Executors.newFixedThreadPool(4));
         server.createContext("/v1/traces", exchange -> handleTraces(exchange));
+        // Application readiness probe: answers without touching the downstream, so a
+        // launcher can wait for a real handler response instead of only a live pid.
+        server.createContext("/health", exchange -> {
+            byte[] ready = "ready".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/plain;charset=utf-8");
+            exchange.sendResponseHeaders(200, ready.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(ready);
+            }
+            exchange.close();
+        });
         server.createContext("/", exchange -> forwardUntouched(exchange));
         server.start();
         System.out.println("otlp-tap listening on 127.0.0.1:" + port

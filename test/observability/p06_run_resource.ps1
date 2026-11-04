@@ -11,7 +11,8 @@ function New-P06Result {
     [string]$RunDirectory = '',
     [object[]]$Records = @(),
     [int[]]$Owners = @(),
-    [object]$Cleanup = $null
+    [object]$Cleanup = $null,
+    [string]$LockEvent = ''
   )
   [pscustomobject]@{
     Verdict = $Verdict
@@ -21,6 +22,7 @@ function New-P06Result {
     Records = @($Records)
     Owners = @($Owners)
     Cleanup = $Cleanup
+    LockEvent = $LockEvent
   }
 }
 
@@ -72,23 +74,44 @@ function Resolve-P06RunPath {
   return $full
 }
 
+function Test-P06PortsFree {
+  param(
+    [int[]]$Ports = @(),
+    [string]$RunDirectory = ''
+  )
+  foreach ($port in @($Ports)) {
+    try {
+      $owners = @(Get-P06ListenOwners -Port $port)
+    } catch {
+      return (New-P06Result -Verdict 'RED' -Reason 'port-check-failed' -Detail $_.Exception.Message -RunDirectory $RunDirectory)
+    }
+    if ($owners.Count -gt 0) {
+      return (New-P06Result -Verdict 'RED' -Reason 'port-occupied' -Detail "port $port" -RunDirectory $RunDirectory -Owners $owners)
+    }
+  }
+  return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $RunDirectory)
+}
+
 function Initialize-P06RunDirectory {
   param(
     [Parameter(Mandatory)][string]$RunDirectory,
     [Parameter(Mandatory)][string]$AllowedRoot,
     [int[]]$Ports = @()
   )
-  $full = Resolve-P06RunPath -RunDirectory $RunDirectory -AllowedRoot $AllowedRoot
-  foreach ($port in @($Ports)) {
-    try {
-      $owners = @(Get-P06ListenOwners -Port $port)
-    } catch {
-      return (New-P06Result -Verdict 'RED' -Reason 'port-check-failed' -Detail $_.Exception.Message -RunDirectory $full)
+  try {
+    $full = Resolve-P06RunPath -RunDirectory $RunDirectory -AllowedRoot $AllowedRoot
+  } catch {
+    $message = $_.Exception.Message
+    if ($message -like '*not inside the allowed root*') {
+      return (New-P06Result -Verdict 'RED' -Reason 'path-outside-root' -Detail $message)
     }
-    if ($owners.Count -gt 0) {
-      return (New-P06Result -Verdict 'RED' -Reason 'port-occupied' -Detail "port $port" -RunDirectory $full -Owners $owners)
+    if ($message -like '*reparse point inside allowed root*') {
+      return (New-P06Result -Verdict 'RED' -Reason 'path-escape' -Detail $message)
     }
+    throw
   }
+  $portsFree = Test-P06PortsFree -Ports $Ports -RunDirectory $full
+  if ($portsFree.Verdict -ne 'PASS') { return $portsFree }
   if (Test-Path -LiteralPath $full) {
     return (New-P06Result -Verdict 'RED' -Reason 'path-exists' -Detail $full -RunDirectory $full)
   }
@@ -180,20 +203,31 @@ function Register-P06StartedProcess {
 function Save-P06Ownership {
   param(
     [Parameter(Mandatory)][string]$RunDirectory,
-    [Parameter(Mandatory)][object[]]$Records
+    [object[]]$Records = @()
   )
   $items = @($Records | ForEach-Object {
     [ordered]@{ name = $_.Name; pid = $_.Pid; path = $_.Path; startUtc = $_.StartUtc }
   })
   $json = ConvertTo-Json -InputObject @($items) -Depth 4 -AsArray
   $path = Join-Path $RunDirectory 'ownership.json'
-  $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+  if (Test-Path -LiteralPath $path) {
+    return (New-P06Result -Verdict 'RED' -Reason 'ownership-exists' -Detail $path -RunDirectory $RunDirectory)
+  }
+  try {
+    $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+  } catch {
+    if (Test-Path -LiteralPath $path) {
+      return (New-P06Result -Verdict 'RED' -Reason 'ownership-exists' -Detail $path -RunDirectory $RunDirectory)
+    }
+    throw
+  }
   $writer = New-Object System.IO.StreamWriter($stream, [System.Text.UTF8Encoding]::new($false))
   try {
     $writer.Write($json)
   } finally {
     $writer.Dispose()
   }
+  return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $RunDirectory)
 }
 
 function Invoke-P06OwnedCleanup {
@@ -229,39 +263,212 @@ function Invoke-P06OwnedCleanup {
   return (New-P06Result -Verdict 'PASS' -Reason 'ok' -Records $list)
 }
 
+function Get-P06SelfIdentity {
+  $live = Get-Process -Id $PID -ErrorAction Stop
+  return [ordered]@{
+    pid = [int]$live.Id
+    path = [string]$live.Path
+    startUtc = $live.StartTime.ToUniversalTime().ToString('o')
+    commandLine = [string][System.Environment]::CommandLine
+  }
+}
+
+function Read-P06StreamText {
+  param([Parameter(Mandatory)]$Stream)
+  $Stream.Position = 0
+  $reader = [System.IO.StreamReader]::new($Stream, [System.Text.UTF8Encoding]::new($false), $false, 8192, $true)
+  try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+
+function Write-P06StreamText {
+  param([Parameter(Mandatory)]$Stream, [Parameter(Mandatory)][string]$Text)
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+  $Stream.Position = 0
+  $Stream.SetLength(0)
+  $Stream.Write($bytes, 0, $bytes.Length)
+  $Stream.Flush()
+}
+
+function Enter-P06RunLock {
+  param([Parameter(Mandatory)][string]$RunDirectory)
+  $path = Join-Path $RunDirectory 'resume-lock.json'
+  try {
+    # FileShare.None is an operating-system handle: the holder keeps it open for the
+    # whole round, and a crashed holder releases it without leaving a re-usable guess.
+    $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+  } catch {
+    return @{ Result = (New-P06Result -Verdict 'RED' -Reason 'resume-busy' -Detail $_.Exception.Message -RunDirectory $RunDirectory -LockEvent 'resume-busy'); Stream = $null }
+  }
+  $previous = $null
+  try {
+    $text = Read-P06StreamText -Stream $stream
+    if (-not [string]::IsNullOrWhiteSpace($text)) {
+      $previous = ConvertFrom-Json -InputObject $text -ErrorAction Stop
+    }
+  } catch {
+    $stream.Dispose()
+    return @{ Result = (New-P06Result -Verdict 'RED' -Reason 'lock-holder-unconfirmed' -Detail 'unreadable lock record; manual inspection required' -RunDirectory $RunDirectory -LockEvent 'lock-holder-unconfirmed'); Stream = $null }
+  }
+  $event = 'lock-acquired'
+  if ($previous -and $previous.status -eq 'held' -and $previous.holder) {
+    $previousPid = [int]$previous.holder.pid
+    $previousPath = [string]$previous.holder.path
+    $previousStartRaw = $previous.holder.startUtc
+    # ConvertFrom-Json may turn the ISO string into a DateTime; normalize both sides
+    # to UTC ticks so the comparison is stable either way.
+    $previousStartUtc = if ($previousStartRaw -is [datetime]) {
+      $previousStartRaw.ToUniversalTime()
+    } else {
+      ([datetime]::Parse([string]$previousStartRaw, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()
+    }
+    $live = Get-Process -Id $previousPid -ErrorAction SilentlyContinue
+    $sameHolderAlive = $false
+    if ($live) {
+      $sameHolderAlive = ($live.StartTime.ToUniversalTime().Ticks -eq $previousStartUtc.Ticks) -and [string]::Equals([string]$live.Path, $previousPath, [System.StringComparison]::OrdinalIgnoreCase)
+    }
+    if ($sameHolderAlive) {
+      # The exclusive handle is free but the record names a live process with the same
+      # birth and image. That is not provably stale, so it must not be taken over.
+      $stream.Dispose()
+      return @{ Result = (New-P06Result -Verdict 'RED' -Reason 'lock-holder-unconfirmed' -Detail ("holder pid={0} alive with the recorded identity; manual confirmation required" -f $previousPid) -RunDirectory $RunDirectory -LockEvent 'lock-holder-unconfirmed'); Stream = $null }
+    }
+    $event = 'lock-stale-taken-over'
+  }
+  $record = [ordered]@{
+    event = $event
+    status = 'held'
+    acquiredUtc = (Get-Date).ToUniversalTime().ToString('o')
+    holder = (Get-P06SelfIdentity)
+    previousHolder = if ($previous -and $previous.holder) { $previous.holder } else { $null }
+  }
+  Write-P06StreamText -Stream $stream -Text (ConvertTo-Json -InputObject $record -Depth 6)
+  return @{ Result = (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $RunDirectory -LockEvent $event); Stream = $stream; Event = $event; Path = $path }
+}
+
+function Exit-P06RunLock {
+  param($Lock, [string]$Outcome = 'released', [string]$Verdict = '', [string]$Reason = '')
+  if (-not $Lock -or -not $Lock.Stream) { return }
+  try {
+    $record = [ordered]@{
+      event = [string]$Lock.Event
+      status = $Outcome
+      releasedUtc = (Get-Date).ToUniversalTime().ToString('o')
+      holder = (Get-P06SelfIdentity)
+      outcome = [ordered]@{ verdict = $Verdict; reason = $Reason }
+    }
+    Write-P06StreamText -Stream $Lock.Stream -Text (ConvertTo-Json -InputObject $record -Depth 6)
+  } finally {
+    $Lock.Stream.Dispose()
+  }
+}
+
 function Invoke-P06StartSequence {
   param(
     [Parameter(Mandatory)][string]$RunDirectory,
     [Parameter(Mandatory)][string]$AllowedRoot,
     [int[]]$Ports = @(),
-    [scriptblock[]]$Starters = @()
+    [scriptblock[]]$Starters = @(),
+    [switch]$Resume
   )
-  $initialized = Initialize-P06RunDirectory -RunDirectory $RunDirectory -Ports $Ports -AllowedRoot $AllowedRoot
-  if ($initialized.Verdict -ne 'PASS') { return $initialized }
-  $records = New-Object System.Collections.Generic.List[object]
-  $index = 0
-  foreach ($starter in @($Starters)) {
-    $index++
-    try {
-      $process = & $starter $initialized.RunDirectory
-    } catch {
-      $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
-      return (New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $_.Exception.Message -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup)
-    }
-    $registered = Register-P06StartedProcess -Process $process -Name ("owned-{0}" -f $index)
-    if ($registered.Verdict -ne 'PASS') {
-      $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
-      return (New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $registered.Detail -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup)
-    }
-    $records.Add($registered.Records[0]) | Out-Null
-  }
+  $resumeLock = $null
+  $lockEvent = ''
+  $finalVerdict = 'RED'
+  $finalReason = 'startup-failed'
   try {
-    Save-P06Ownership -RunDirectory $initialized.RunDirectory -Records @($records.ToArray())
-  } catch {
-    $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
-    return (New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $_.Exception.Message -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup)
+    if ($Resume) {
+      # The only resume entry. A completed round already owns the window, so it is refused.
+      try {
+        $full = Resolve-P06RunPath -RunDirectory $RunDirectory -AllowedRoot $AllowedRoot
+      } catch {
+        $message = $_.Exception.Message
+        if ($message -like '*not inside the allowed root*') {
+          return (New-P06Result -Verdict 'RED' -Reason 'path-outside-root' -Detail $message)
+        }
+        if ($message -like '*reparse point inside allowed root*') {
+          return (New-P06Result -Verdict 'RED' -Reason 'path-escape' -Detail $message)
+        }
+        throw
+      }
+      if (-not (Test-Path -LiteralPath $full -PathType Container)) {
+        return (New-P06Result -Verdict 'RED' -Reason 'run-missing' -Detail $full -RunDirectory $full)
+      }
+      $ownershipPath = Join-Path $full 'ownership.json'
+      if (Test-Path -LiteralPath $ownershipPath) {
+        return (New-P06Result -Verdict 'RED' -Reason 'ownership-exists' -Detail $ownershipPath -RunDirectory $full)
+      }
+      $markerPath = Join-Path $full 'evidence-marker.txt'
+      if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) {
+        return (New-P06Result -Verdict 'RED' -Reason 'marker-missing' -Detail $markerPath -RunDirectory $full)
+      }
+      # Directory plus marker is not ownership. The resumer has to take the run-level
+      # exclusive handle before it repeats any port check or starts anything.
+      $entered = Enter-P06RunLock -RunDirectory $full
+      $resumeLock = $entered
+      $locked = $entered.Result
+      if ($locked.Verdict -ne 'PASS') {
+        $finalVerdict = $locked.Verdict
+        $finalReason = $locked.Reason
+        return $locked
+      }
+      $lockEvent = [string]$locked.LockEvent
+      # A round that completes while this resumer waits writes ownership.json. Re-check
+      # under the handle so a late resumer cannot start a second set of layers.
+      if (Test-Path -LiteralPath $ownershipPath) {
+        $finalReason = 'ownership-exists'
+        return (New-P06Result -Verdict 'RED' -Reason 'ownership-exists' -Detail $ownershipPath -RunDirectory $full -LockEvent $lockEvent)
+      }
+      # Resume re-runs the port precheck: the window may have been taken over after it opened.
+      $portsFree = Test-P06PortsFree -Ports $Ports -RunDirectory $full
+      if ($portsFree.Verdict -ne 'PASS') {
+        $portsFree.LockEvent = $lockEvent
+        $finalVerdict = $portsFree.Verdict
+        $finalReason = $portsFree.Reason
+        return $portsFree
+      }
+      $initialized = New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $full
+    } else {
+      $initialized = Initialize-P06RunDirectory -RunDirectory $RunDirectory -Ports $Ports -AllowedRoot $AllowedRoot
+    }
+    if ($initialized.Verdict -ne 'PASS') {
+      $finalVerdict = $initialized.Verdict
+      $finalReason = $initialized.Reason
+      return $initialized
+    }
+
+    $records = New-Object System.Collections.Generic.List[object]
+    $index = 0
+    foreach ($starter in @($Starters)) {
+      $index++
+      try {
+        $process = & $starter $initialized.RunDirectory
+      } catch {
+        $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+        $finalReason = 'startup-failed'
+        return (New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $_.Exception.Message -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup -LockEvent $lockEvent)
+      }
+      $registered = Register-P06StartedProcess -Process $process -Name ("owned-{0}" -f $index)
+      if ($registered.Verdict -ne 'PASS') {
+        $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+        $finalReason = 'startup-failed'
+        return (New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $registered.Detail -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup -LockEvent $lockEvent)
+      }
+      $records.Add($registered.Records[0]) | Out-Null
+    }
+    $saved = Save-P06Ownership -RunDirectory $initialized.RunDirectory -Records @($records.ToArray())
+    if ($saved.Verdict -ne 'PASS') {
+      $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+      $failed = New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail ("ownership save rejected: {0} {1}" -f $saved.Reason, $saved.Detail) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup -LockEvent $lockEvent
+      $finalReason = 'startup-failed'
+      return $failed
+    }
+    $finalVerdict = 'PASS'
+    $finalReason = 'ok'
+    return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -LockEvent $lockEvent)
+  } finally {
+    if ($resumeLock) {
+      Exit-P06RunLock -Lock $resumeLock -Outcome 'released' -Verdict $finalVerdict -Reason $finalReason
+    }
   }
-  return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()))
 }
 
 if ($MyInvocation.InvocationName -ne '.') {

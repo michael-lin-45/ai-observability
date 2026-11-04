@@ -65,16 +65,30 @@ def _iter_otlp_spans(payload):
                 yield span
 
 
+def _flatten_records(items):
+    """Expand tap ledger records ({"label":..,"spans":[...]}) into plain span dicts."""
+    out = []
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("spans"), list):
+            out.extend(item["spans"])
+        else:
+            out.append(item)
+    return out
+
+
 def normalize(raw, layer):
     """Return {spanId: [entry, ...]} plus per-id metadata.
 
-    ``raw`` is either an OTLP/JSON document, a list of span dicts, or an already
+    ``raw`` is either an OTLP/JSON document, a tap ledger record set (one JSON
+    object per export with a ``spans`` array), a list of span dicts, or an already
     extracted ``{spanId: meta}`` mapping. Repeated IDs are preserved so duplicates
     stay visible instead of being silently collapsed by a dict.
     """
     spans = {}
     if isinstance(raw, dict) and raw.get("resourceSpans") is not None:
         entries = list(_iter_otlp_spans(raw))
+    elif isinstance(raw, dict) and isinstance(raw.get("spans"), list):
+        entries = _flatten_records([raw])
     elif isinstance(raw, dict):
         # already-extracted mapping: {spanId: meta|list[meta]}
         for span_id, meta in raw.items():
@@ -86,11 +100,19 @@ def normalize(raw, layer):
                 spans.setdefault(span_id, []).append(entry)
         return spans
     elif isinstance(raw, list):
-        entries = raw
+        entries = _flatten_records(raw)
     else:
         raise ValueError(f"unsupported span source for layer {layer}: {type(raw)!r}")
 
+    flat = []
     for entry in entries:
+        if isinstance(entry, list):
+            flat.extend(entry)
+        else:
+            flat.append(entry)
+    for entry in flat:
+        if not isinstance(entry, dict):
+            continue
         span_id = entry.get("spanId") or entry.get("span_id") or entry.get("id")
         if not span_id:
             # A span without identity cannot be reconciled; keep it visible.
@@ -101,16 +123,43 @@ def normalize(raw, layer):
     return spans
 
 
+def _attr_map(entry):
+    """Attributes arrive either as a flat dict or as OTLP [{key, value:{stringValue}}]."""
+    attrs = entry.get("attributes")
+    if isinstance(attrs, dict):
+        return attrs
+    if isinstance(attrs, list):
+        out = {}
+        for item in attrs:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("key")
+            value = item.get("value")
+            if isinstance(value, dict):
+                for candidate in ("stringValue", "intValue", "doubleValue", "boolValue"):
+                    if value.get(candidate) is not None:
+                        out[key] = value[candidate]
+                        break
+                else:
+                    if value.get("arrayValue") is not None:
+                        out[key] = value["arrayValue"]
+            elif value is not None:
+                out[key] = value
+        return out
+    return {}
+
+
 def _run_of(entry):
-    for key in ("runId", "run_id", "turnId", "turn_id", "batchId", "batch_id"):
+    for key in ("runId", "run_id", "turnId", "turn_id", "batchId", "batch_id",
+                "session.id", "session_id", "conversation_id", "conversationId"):
         value = entry.get(key)
         if value:
             return str(value)
-    attrs = entry.get("attributes") or {}
-    if isinstance(attrs, dict):
-        for key in ("run.id", "run_id", "turn.id", "turn_id", "batch.id"):
-            if attrs.get(key):
-                return str(attrs[key])
+    attrs = _attr_map(entry)
+    for key in ("run.id", "run_id", "turn.id", "turn_id", "batch.id",
+                "session.id", "session_id", "conversation_id", "conversation.id"):
+        if attrs.get(key):
+            return str(attrs[key])
     return None
 
 
@@ -119,11 +168,10 @@ def _filter_rule(entry):
         value = entry.get(key)
         if value:
             return str(value)
-    attrs = entry.get("attributes") or {}
-    if isinstance(attrs, dict):
-        for key in ("filter.rule", "drop.rule", "sampler.rule"):
-            if attrs.get(key):
-                return str(attrs[key])
+    attrs = _attr_map(entry)
+    for key in ("filter.rule", "drop.rule", "sampler.rule"):
+        if attrs.get(key):
+            return str(attrs[key])
     return None
 
 
@@ -132,9 +180,8 @@ def _scope_of(entry):
     if isinstance(scope, dict):
         scope = scope.get("name")
     if not scope:
-        attrs = entry.get("attributes") or {}
-        if isinstance(attrs, dict):
-            scope = attrs.get("otel.scope.name") or attrs.get("scope.name")
+        attrs = _attr_map(entry)
+        scope = attrs.get("otel.scope.name") or attrs.get("scope.name")
     return str(scope) if scope else None
 
 
@@ -302,7 +349,16 @@ def classify(export, collector, ingest, persist, run_id=None,
 
 def _load(path):
     text = Path(path).read_text(encoding="utf-8")
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        # Tap ledgers and collector JSONL are one JSON document per line.
+        records = []
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped:
+                records.append(json.loads(stripped))
+        return records
 
 
 def main(argv=None):
