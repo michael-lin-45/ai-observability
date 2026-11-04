@@ -211,6 +211,9 @@ function Invoke-P06OwnedCleanup {
   foreach ($record in $list) {
     $identity = Test-P06OwnedIdentity $record
     if ($identity.Status -eq 'gone') { continue }
+    if ($identity.Status -ne 'live') {
+      return (New-P06Result -Verdict 'RED' -Reason 'identity-mismatch' -Detail $identity.Detail -Records $list)
+    }
     try {
       if ($StopAction) {
         & $StopAction $identity.Live $record

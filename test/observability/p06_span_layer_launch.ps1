@@ -21,11 +21,15 @@ function Test-P06CollectorConfig {
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
     return (New-P06Result -Verdict 'RED' -Reason 'missing-input' -Detail "collector config missing: $Path")
   }
-  $text = [System.IO.File]::ReadAllText($Path)
-  $listen = "127.0.0.1:$script:P06FixedCollectorPort"
-  $metrics = "port: $script:P06FixedPrometheusPort"
-  if (-not $text.Contains($listen) -or -not $text.Contains($metrics)) {
-    return (New-P06Result -Verdict 'RED' -Reason 'collector-config-unexpected' -Detail $Path)
+  # This launcher supports the pinned fixed-port template only. Validate the whole
+  # approved input instead of matching endpoint strings in arbitrary YAML/comments.
+  $text = [System.IO.File]::ReadAllText($Path).Replace("`r`n", "`n").TrimEnd([char[]]"`r`n")
+  $algorithm = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $actual = [Convert]::ToHexString($algorithm.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text)))
+  } finally { $algorithm.Dispose() }
+  if ($actual -ne '7d8bb7d924b2aab4c916c4c5312a46c1381fa970b02d2c5235cc6d409bb296c4') {
+    return (New-P06Result -Verdict 'RED' -Reason 'collector-config-unexpected' -Detail 'only the pinned fixed-port template is supported')
   }
   return (New-P06Result -Verdict 'PASS' -Reason 'ok')
 }
@@ -94,15 +98,19 @@ function Start-P06PlannedProcess {
   param($Spec, [Parameter(Mandatory)][string]$RunDirectory)
   $stdout = Join-Path $RunDirectory ($Spec.Name + '.log')
   $stderr = Join-Path $RunDirectory ($Spec.Name + '.err.log')
+  $previous = @{}
   foreach ($key in $Spec.Environment.Keys) {
-    [System.Environment]::SetEnvironmentVariable([string]$key, [string]$Spec.Environment[$key], 'Process')
+    $previous[$key] = [System.Environment]::GetEnvironmentVariable([string]$key, 'Process')
   }
   try {
+    foreach ($key in $Spec.Environment.Keys) {
+      [System.Environment]::SetEnvironmentVariable([string]$key, [string]$Spec.Environment[$key], 'Process')
+    }
     return Start-Process -FilePath $Spec.FileName -ArgumentList @($Spec.Arguments) -WorkingDirectory $Spec.WorkingDirectory `
       -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
   } finally {
     foreach ($key in $Spec.Environment.Keys) {
-      [System.Environment]::SetEnvironmentVariable([string]$key, $null, 'Process')
+      [System.Environment]::SetEnvironmentVariable([string]$key, $previous[$key], 'Process')
     }
   }
 }

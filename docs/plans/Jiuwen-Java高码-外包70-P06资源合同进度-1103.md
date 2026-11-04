@@ -111,8 +111,13 @@ pwsh -NoProfile -File test/observability/p06_span_layer_launch_test.ps1
 
 冻结后端：空绑定 400，合法展示 200，改签名 401，错生产者 403，把 `mbank-demo` 改为 DISABLED 后再展示 403。库里只有一行 impression，没有 click。目录 `tmp/test/jiuwen-task6/p09-neg-bd049ef`。没有绑定的页面卡在 `15175` 点了「查看明细」，`business_events` 仍是 0 行。目录 `p09-nobind-bd049ef-b`。前一次页面栈超时，不签收。正式账本不变。
 
+## 第十三单元 P06-REVIEW-FIX-1104
+
+审查补丁 `BFF5270C11E086C8779CBE4A24ADEBEF6E506D1C7A5B3D0CB0248661E12EA6FC` 应用到 `7077247`。二次身份错配不再停进程。台账写失败返回 503 且不转发。注释里的端口不能冒充固定模板。失败启动后调用者环境值还原。新增两门和原资源、启动器直接门退出码都是 0。不追认旧五轮冻结。正式账本不变。
+
 ## 唯一下一步
 
-P10 双栈、P05 时间线和已列工具项还可以做。办理四步仍缺受信写入口。P07 原 GenAI owner 继续缺源。
+真实 bank 工具结果经 `BankBoundCardBoundary` 到页面和平台，并对照已有 Session 业务结果字段。不新增通用办理写接口。
+
 
 

@@ -125,7 +125,14 @@ public final class OtlpTraceTap {
         if (parseError != null) {
             record.put("parseError", parseError);
         }
-        append(record);
+        try {
+            append(record);
+        } catch (IOException unrecorded) {
+            System.err.println("otlp-tap ledger unavailable: " + unrecorded.getClass().getSimpleName());
+            exchange.sendResponseHeaders(503, -1);
+            exchange.close();
+            return;
+        }
         send(exchange, body);
     }
 
@@ -236,16 +243,10 @@ public final class OtlpTraceTap {
         return buffer.toByteArray();
     }
 
-    private void append(Map<String, Object> record) {
+    private void append(Map<String, Object> record) throws IOException {
         synchronized (ledgerLock) {
-            try {
-                Files.writeString(ledger, json(record) + System.lineSeparator(), StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            } catch (IOException failed) {
-                // Never fail the export path because the ledger could not be written;
-                // say so loudly instead, so a missing ledger is not read as "no spans".
-                System.err.println("otlp-tap ledger write failed: " + failed);
-            }
+            Files.writeString(ledger, json(record) + System.lineSeparator(), StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         }
     }
 
