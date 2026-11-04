@@ -108,3 +108,8 @@ python -X utf8 test/observability/jiuwen_bank_case_ledger_count.py docs/tests/ob
 本轮实测exit 0。文档检查的实际回执另见本轮`tmp/test/jiuwen-overall-review-1103/`；这是新的文档核对，未重跑或追认历史测试。
 
 本轮文档检查：表格真缺陷0、差分检查exit 0、12文件秘密扫描exit 0（保留00中未变的历史比较表达式一处精确指纹豁免，未扩大规则）。来源快照为`source-before.json`，实际检查回执为`table-result.json`、`document-checks.json`及对应日志；用户两文件字节未改。定位阶段没有完整连续计时，耗时/CPU/计费未知，不把历史Maven时间算本轮执行。
+
+
+## 143 P08/P13来源核对与裁决（1105）
+
+143完成P08/P13缺来源定点核对：当前BankTools/确认Rail不提供真实风控拒办；4份候选清单均与已提交R37重建清单同SHA，不能当原A01；3个含500日志候选的29匹配行未建立原事件ID。来源门继续WAITING_SOURCE，SCT-05原FAIL及原两500/A01缺口OPEN，正式净变化0。数据库/AOF未打开、无生产/服务/投递变更。详143核对与裁决报告及evidence/jiuwen-missing-source-143-1105；不重开14条schema既闭门，不替142选择A/B。
