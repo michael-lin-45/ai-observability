@@ -1,5 +1,7 @@
 # Jiuwen 高码银行业务验收载体 · 测试用例（2026-10-14）
 
+**1105/141限定回执：** 银行Source-v2装配修复、完整候选B及native-05只读来源原生通过；原turn最终唯一完成Source、H2和资源离场已核。资金确认/取消、119整体T6与P11等未签，不更改下方94个原ID/状态/分母；正式净变化0，仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE。详[141报告](Jiuwen-Java高码-141-Source-v2候选与隔离原生报告-1105.md)。下方136“尚未启用/native未跑”为该单元历史时点。
+
 **1104/136基础制品子门：** 136基础制品子门限定PASS：release jiuwen-p02-136-1104，同源certify actual0/470.469秒，原consumer.verify-only actual0/7.969秒、资源离场；R完整2411复用原A，S914/common35/A1 382/六SUT64/backend完整1771复用成功C整门与同字节产物，跳过11/4/20逐项保留。E两UI无旧tsc缓存fresh、当前后台/六fat JAR/关键内嵌依赖/24978 UI运行依赖/Node及完整support真实冻结。E原producer1和A/B/C失败不改写；原E真实OAT 2f3ab6a0...107b9d91用于独立certification，compile c68c0e9、verification 3d490b0分记。新durable启用profile、实际加载/native/B118-044后半与资金确认/取消仍NOT_RUN；正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。 详[136报告](Jiuwen-Java高码-136-当前闭包候选装配与冻结报告-1104.md)。不改变以下94个原ID/状态/分母。
 
 **1030 R37审核现行：EVT-10提前转签撤回为NOT_RUN；正式94=85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，SCT04原R32 PASS保留。详79§11.30及R37十八轮复核；旧86/2/5/1为已撤回历史。**

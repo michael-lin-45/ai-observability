@@ -1,5 +1,7 @@
 # 141 Source-v2 候选与隔离原生执行记录
 
+> **141限定收官（2026-11-05）**：修复S银行旧构造器丢来源模式/预算及A1两个SPI透传后，A1完整fresh384项、六SUT完整fresh66项、银行39项及六矩阵全部通过。候选B manifest `3e7e7fcc9c5948d7ad6385837ed668fac378f30f4e18bf88a551fab786f503d1`，native-05及独立后验真实0；私有Root9版、7次未结算预算诊断，原producer/session/turn及绝对期限不变，未提前Outbox，不假取消/完成/资金回滚；最终同turn唯一TURN_COMPLETED/SENT，H2会话/轮次及精确事件匹配，原Source私有Root键0，自有13进程/17端点离场。R/Core/S扩展未变门按原同源证据复用，失败native-01至04及冻结入口错误均保留，不拼签。权威为141执行记录、141报告及evidence/jiuwen-source-native-141-1105。正式净变化0，94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。停止在本条无资金Source-v2原生；唯一下一独立单元为受限转账确认/取消前置，先核版本/profile/operation/attempt/钱/Core原件，不向旧pending盲确认；119整体T6及资金/P11等未签。
+
 ## 独立单元与七要素
 
 - 分档5：接续140-A T6的新完整候选及隔离原生门；已有A、隔离H2与模型授权继续有效，不新增资金权限。按当前AGENTS managed-rules 2026-11-05.r2/source-sha256 c6c17bfd027d8e3e073ddd370ccf4db946712ca7ffecbb6a2a5a695a592b6a12及docs/agents/src/06、07执行，未提交的用户规则不宣称已落地commit。
@@ -43,3 +45,23 @@ native-02驱动真实1/337.015秒；SSE HTTP200/30帧/9秒、Root/Leaf均COMPLET
 按已批合同修复上述三项透传及缺失/歧义DurablePushDeployment启动拒绝；新增A1透明SPI开/恢复及真/假委托覆盖，S银行实际Spring装配source-mode/原绝对预算/恢复及缺能力负控。官方Spring Boot文档经find-docs/Context7核对4.0系列条件bean回退语义（索引最近v4.0.3，实际包4.0.7；本地当前实现及实际ApplicationContextRunner回归为执行依据）。R与S ext源码未变，140-A该二者Full及Legacy银行门保留其原范围；A1及S bank源改变，必须完整fresh受影响A1/六SUT并新release；不得沿用141初始候选签修正源码。旧候选和失败原件不改。完整银行六矩阵因A1闭包改变也重跑；配置不伪传无效目录参数。
 
 磁盘治理仅盘点，不清理旧候选/库/证据；整改新输出D:/GitHub/closures/j141b-1105与新release jiuwen-p02-141b-1105，复制前核实际剩余容量及分类大小。原141私仓与候选保持只读复用边界。
+
+
+## 修复闭包与native-03取证器返工
+
+A1透传目标2项0/60.797秒；A1完整fresh384项0/368.890秒；S银行装配目标9项0/45.422秒；六SUT完整fresh66项0/83.063秒，均零F/E/SKIP、源首尾稳定且自有资源离场。银行驱动构建39项0/169.156秒；六矩阵全PASS，外层真实0/812.219秒且零补清退/错误/遗留。
+
+freeze-b初次真实1/19.969秒，create-only preflight已有而被拒，候选目录尚未创建；不覆盖旧预检，改用freeze-b2独立源/输出锁后成功。B候选manifest 3e7e7fcc9c5948d7ad6385837ed668fac378f30f4e18bf88a551fab786f503d1，冻结内部341.843秒，verify-only0，未重做未变fresh或银行矩阵。
+
+native-03仍真实1，观察器直接把SDK私有taskJson当Task，漏解码外层task包装，因而错误记0观察。旧Source及冷AOF只读核验显示13处新模式、10处诊断及末次真实Source receipt，Source Outbox已SENT TURN_COMPLETED；只是说明修复已生效，不能反签失败驱动。完整原件、AOF SHA及后读时间另存native-03-aof-readonly-diagnostic.json，原件字节未变。修正观察器严格解码实际私有Task包装后，native-04继续复用相同B候选，以新库/身份/输入完整重跑。最终读取原私有Root键，若仍存在则以生产SourceWaitLifecycle.pending及原receipt/digest规则核无源pending；辅助器只读原件，不代业务决策。新候选/Source-v2原生尚未签，资金仍NOT_RUN。
+
+
+## 最终回执与停止点（覆盖全部运行中状态）
+
+native-04取得真实Source目标结果后，finally重复创建观察原件导致正常离场中断；驱动真实1，监管按逐父链PID/birth补清退15个自有对象，最终无遗留，但无原生summary，此轮FAIL。未把目标绿扩成通过。观察保存被隔离为诊断分支，不能阻断清退；已有原件不覆盖，读取/保存/线程故障三项辅助测试真实0/0.984秒。
+
+native-05以同一B候选、新库/身份/输入完整重跑，驱动真实0，内部453.750秒/外层454.359秒，Source目标、H2投影与正常离场通过；独立后验真实0，41关键库加载及6个来源/银行类额外绑定、851内嵌依赖位置、434当前XML原件索引齐核，冻结目录无增失/漂移。源私有Root9版本观察、7个到期未结算诊断，原五项身份/绝对期限未变，诊断时仍pin且TTL=-1、无提前Outbox；最终原turn唯一schema1.1完成Source/SENT，H2精确event/producer/turn及session/turn completed、turn_count1/结束时间均匹配。最终原Source私有Root键0；13自有进程与17端点离场，supervisor及子进程真实停止码保留，不改0。全域pending上限及原生断流注入未签，断流/超时负控仅复用同源组件门。
+
+最初精选扫描只命中源脚本变量引用/CSPRNG生成式40条，按15个精确路径/规则组及数量/行指纹人工复核，受控运行秘密值相等扫描无命中，所有运行回执无豁免。初次失败精选包及第二次create-only临时补丁目录冲突保留tmp/test/p02-source-native-141-1105/curation-attempt-a与b；只移动本轮新建错误落点，未删旧制品、DB、备份或证据。最终精选目录docs/tests/observability/evidence/jiuwen-source-native-141-1105，339个精选原件及每个ZIP成员都绑定原路径/SHA，完整原件继续保留D:/GitHub/closures/j141b-1105、j141-bank-1105及各native目录。
+
+本单元源码/组件、当前银行兼容、完整候选及本条无资金Source-v2原生限定PASS；不反签native01至04，也不回写140-A的原收官范围。140-A所列Source候选/原生需求由141另案完成，119整体T6的资金后半仍未签。下一独立单元先核受限转账的版本/profile/operation/attempt、钱/Core原件和实际允许范围，禁止盲确认旧pending。P03/P04其它、P11/P12、P08/P13缺源维持原队列。正式94不变，AGT-020 WAITING_SOURCE，目录发布延期。报告见docs/tests/observability/Jiuwen-Java高码-141-Source-v2候选与隔离原生报告-1105.md。

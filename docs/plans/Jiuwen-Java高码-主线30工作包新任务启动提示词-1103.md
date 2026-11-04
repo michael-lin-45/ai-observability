@@ -1,5 +1,7 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **141限定收官（2026-11-05）**：修复S银行旧构造器丢来源模式/预算及A1两个SPI透传后，A1完整fresh384项、六SUT完整fresh66项、银行39项及六矩阵全部通过。候选B manifest `3e7e7fcc9c5948d7ad6385837ed668fac378f30f4e18bf88a551fab786f503d1`，native-05及独立后验真实0；私有Root9版、7次未结算预算诊断，原producer/session/turn及绝对期限不变，未提前Outbox，不假取消/完成/资金回滚；最终同turn唯一TURN_COMPLETED/SENT，H2会话/轮次及精确事件匹配，原Source私有Root键0，自有13进程/17端点离场。R/Core/S扩展未变门按原同源证据复用，失败native-01至04及冻结入口错误均保留，不拼签。权威为141执行记录、141报告及evidence/jiuwen-source-native-141-1105。正式净变化0，94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。停止在本条无资金Source-v2原生；唯一下一独立单元为受限转账确认/取消前置，先核版本/profile/operation/attempt/钱/Core原件，不向旧pending盲确认；119整体T6及资金/P11等未签。
+
 > **140-A限定收官（2026-11-05）**：源码/组件及当前银行合同 PASS。R `1c5b80639645301553a811ff3ad3cf8c96f27b80`、S `36e0f38269d4967ab755ccf1effe6e617d386ad1`；Runtime Full F 2459项（11 SKIP）、S Full F2 920项（4 SKIP）、common35/A1 382/六SUT64，均真实exit0、0F/E。现存Runtime去重并集111族、S透明层18族及class/JAR/加载来源已核。银行B完整六矩阵全PASS、driver0，补清退对象/错误/自有遗留均0；银行A资源门失败与Full A至E原件保留，不拼签。判断只来自私有typed状态及持久身份，公有字段/文案/任意INPUT_REQUIRED不授权限且有能判红负控；超时/断流只持久诊断，原身份/绝对期限/恢复引用保持pin，不假取消、完成或资金回滚。默认LEGACY，新模式显式启用。实施权威为140-A实施设计，准出原件见140-A整改报告及 `docs/tests/observability/evidence/jiuwen-source-140a-1104/`。唯一下一步为独立的新完整候选与Source-v2隔离原生单元；新候选/native/H2最终投影/资金NOT_RUN。正式净变化0，94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。下方历轮运行断点均是历史。
 
 
