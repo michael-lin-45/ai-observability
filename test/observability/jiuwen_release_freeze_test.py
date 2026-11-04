@@ -64,6 +64,14 @@ class ReleaseTest(unittest.TestCase):
                         self.assertFalse((self.root/('release-'+kind+'-'+shape)).exists())
             finally:path.write_bytes(original)
 
+    def test_spec_extension_is_owned_separately_from_runtime_spec(self):
+        for role in module.ROLES:
+            path=self.demo/(role+'-agent-runtime/target')/('bank-'+role+'-agent-runtime-0.1.2.jar')
+            with zipfile.ZipFile(path,'a') as jar:
+                jar.writestr('BOOT-INF/lib/agent-service-spec-ext-0.1.2.jar',b'independent spec extension')
+        manifest=module.freeze(self.demo,self.root/'with-spec-extension',self.libs,{})
+        self.assertEqual(6,len(manifest['modules']))
+
     def setUp(self):
         self.owned = tempfile.TemporaryDirectory()
         self.addCleanup(self.owned.cleanup)
