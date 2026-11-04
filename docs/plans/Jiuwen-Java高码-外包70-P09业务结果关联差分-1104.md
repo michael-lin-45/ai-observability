@@ -76,6 +76,14 @@
 
 2026-11-04 11:14 用这两份新 jar 再跑了一次 `stream=true`，会话 `p09-carry`，HTTP 200，叶子执行了 `query_balance`。这条账户卡的 payload 含 `operation_id`，前缀是 `op-`，正文键只有 account、balance、currency、handledBy、status。仍是余额展示卡，不是办理成功。进程已停。正式账本不变。
 
+## 投影对账
+
+问题 ID：P09-LINK-OP-1104。同一对私有 jar。余额进程打开 session-events、input-turns 和 `bank.business-result.projection-enabled`，outbox 只写在 `tmp/test/jiuwen-task6/p09-link-960fbf1`。2026-11-04 11:30 会话 `p09-link` 的流式查询返回 HTTP 200，叶子执行了 `query_balance`。
+
+卡片 payload 有 1 个 `operation_id`，前缀是 `op-`。叶子 outbox 有 1 行，投影操作是 `query_balance`，outcome 为 COMPLETED，code_source 为 TOOL_STATUS，result_code 为 COMPLETED，receipt_kind 为 DEMO_QUERY_RESULT。这个操作号和卡片上的是同一个。按已有读法，这是余额查询，不是办理成功。
+
+进程已按命令行身份停止。正式账本不变。转账和理财购买的 jar 仍未重打。
+
 ## 本单元读法
 
 `TrustedOperationReading` 规定：
