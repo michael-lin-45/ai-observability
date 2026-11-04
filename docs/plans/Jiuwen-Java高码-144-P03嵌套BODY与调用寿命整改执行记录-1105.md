@@ -65,6 +65,6 @@ fixture仅注入嵌套/故障、计数和核原件，确认由原ConfirmationRai
 
 最终完整A1 clean test actual0，514.625秒，48 XML共394项、0F/E/SKIP；sourceStable、原私仓稳定，本轮私仓零变化，全部自有资源离场。完整当前生产及测试输入独立通过，不拼前次Full。银行所选六测试族及其15个class文件、72个生产class均与最终fresh字节一致；全源码差异仅未选中的Nested测试独立计数断言，因此复用本轮银行39及六矩阵，不复用旧候选结果。
 
-报告：docs/tests/observability/Jiuwen-Java高码-P03嵌套BODY与调用寿命整改报告-1105.md；精选证据：evidence/jiuwen-p03-body-144-1105。当前独立单元收官，下一单元沿P03剩余retry/after投影和原生准出矩阵定点接续；142仍等待明确A/B，资金NOT_RUN，不发旧pending。P04/P11/P12及143缺来源保持各自未闭状态。
+报告：docs/tests/observability/Jiuwen-Java高码-P03嵌套BODY与调用寿命整改报告-1105.md；精选证据：evidence/jiuwen-p03-body-144-1105。当前独立单元收官，下一单元沿P03原规定的新候选/native准出定点接续；旧snapshot当前attempt=1不外推after投影，也不把该范围声明另造为强制门；142仍等待明确A/B，资金NOT_RUN，不发旧pending。P04/P11/P12及143缺来源保持各自未闭状态。
 
 收尾证据封存：原始RED XML自带断言/日志尾空白使staged diff检查actual2。未修剪或改写原件，精选XML改gzip原字节封存并核解压SHA，扫描仍包含两份未压缩原件；随后重跑交付文件检查。原有R64指标列说明的一处秘密扫描误报已核与HEAD原行相同，本次精确豁免单独记录，不修改历史正文。
