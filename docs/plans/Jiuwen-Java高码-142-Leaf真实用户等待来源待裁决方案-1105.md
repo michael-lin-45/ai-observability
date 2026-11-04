@@ -33,3 +33,51 @@ Root持久原件仍绑定原producer/session/turn/batch/member/dispatch/Leaf Tas
 裁决后先细化新增私有类型、持久身份与通知或读取接口，以及Source/Root CAS的交互；更新79/00及用例，再执行目标正负控。必要R/S同源fresh、实际银行query/stream/取消与新闭包矩阵按真实改动确定；新完整候选使用全新身份与库，先验证本次SUBMITTED→typed ask_user过渡，再两输入PREPARED、确认故障恢复及取消冷启。原142失败、现有141资格及旧manifest不改；不把任何失败Full或定向绿拼签。
 
 不得复用本次未终结sid盲发确认；保留其原件供只读核对。重新施工测试优先用新的隔离数据和身份，不迁移旧事实、不重置旧认证、不接管外包UI/gateway/P09功能、不新Agent/worktree、不push。
+
+## 2026-11-05 接续细化：两案共同的身份与负控（设计草案，未选型）
+
+接续实际W HEAD为a19b59345f39cf9f5985f3767efa83f8aed5dce2；R/S仍为前述源锁且clean。用户本次“继续未完成的任务”用于推进可独立准备工作；未把它记录成A或B的明确选择。当前只更新共同设计和候选用例，不改R/S/Core生产、不启动服务或新候选、不读取旧pending发起恢复，不重跑已闭141/142子门。档4设计准备所需七要素沿142执行记录：责任层为来源协议设计，判据为下述持久身份与负控完整性，原生门本轮不适用，停止在两案可审查接口与测试矩阵。
+
+### 共同缺口及实际代码落点
+
+本次定点核查没有重新审全仓。R路径均相对r37-sp-runtime-1030：
+
+- `service/agent-service-adapters/agent-service-adapters-agentcore/.../JiuwenCoreAgentHandler.java:385–392`：流式分支先归一化为Map并发出普通QueryChunk。`447–464`：queryViaStreaming亦将归一化Map打包成普通QueryResponse。`621–640`只组织交互Map，不产生私有用户等待权限。
+- `service/agent-service-app/.../controller/a2a/A2AAgentExecutor.java:553–563`及`613–618`：两条入口按普通中断Map生成SDK INPUT_REQUIRED。它们是现有呈现合同；新来源不能把这两个Map检查直接提升为私有证据，也不应借本轮删除旧客户端的呈现能力。
+- `service/agent-service-spec/.../dto/QueryResponse.java:19–41`的现行公开数据只有result/conversation_id；CoreProgressQueryChunk只证明可信过程帧，不能复用为用户等待凭证。不能凭“是某个Java子类”就跳过实际Core状态、执行身份和持久核验。
+- `service/agent-service-app/.../controller/a2a/push/ConfirmedPushSource.java`及原终态codec继续只接原COMPLETED/FAILED来源。本次没有把INPUT_REQUIRED加入该白名单。`orchestrator/TechnicalCallbackWait.java`仍只从私有Root恢复，不能由新公有请求构造。
+
+这些定位证明了应补证的位置，不证明新的用户等待合同已实现。原路径检索中两处目录猜测不存在，随后通过rg --files核定实际路径；未把缺文件报错当产品负控。
+
+### 共同的身份分层（字段为语义清单，候选类型名未冻结）
+
+| 层 | 必须保存和核验的身份 | 来源及禁止替代 |
+|---|---|---|
+| Leaf实际执行 | 固定服务域、agent、部署epoch、SDK task/context、实际execution/owner、执行代次、受信工具注册版本 | 只从生产SDK准入与Core执行作用域建立；请求metadata里的runtime.parentTaskId、任意UUID或同SID不能自行授予身份 |
+| Leaf私有等待 | 实际typed Core用户中断、原toolCall、等待代次、对应执行绑定版本及Core持久版本/摘要 | typed状态须来自真实Core执行及受信工具注册；_interrupt_kind字符串、公开Map、Task状态或摘要本身均不充分。ask_user与远程委托、故障HOLD、取消请求分开；确认门还须维持原资金保护 |
+| Root期待 | Root域/epoch、parent、batch、member、dispatch、原Leaf task/context、期待版本/owner fence | 取Root私有期待和实际初始SDK响应，不能从新通知携带的Root字段反建期待。Leaf无需伪造它尚不知道的Root Source信息 |
+| Root来源 | 原producer/session/turn、created_at/diagnostic_at、待结算Source版本、已冻结事件与receipt | 由Root私有来源记录关联到前述期待；公有输入的turnId不能覆盖。旧事实不补写，后续真实用户输入使用自身新turn |
+
+Core持久版本或摘要只用于核同一原件，不能证明业务权限；认证通知也只证明传输来源，不能代替完整私有身份链。不得以Redis中“存在同SID的ask_user”认定它属于当前SDK Task或当前dispatch。实际执行身份与等待代次需要单独持久关联，不能由时间接近推断。
+
+### 共同的候选接口与状态规则
+
+接口以下列职责为准；最终Java类型、序列化闭形、存储键和版本要在用户选择后按实际POM/装配冻结，本节不声明接口已存在：
+
+1. **生产私有等待采集器**：接收实际Core执行作用域与真实typed中断，产出服务内见证；普通Map或公开query/stream结果不能调用“升级权限”分支。必须分别覆盖streamQuery、同步query及实际ordinary/hosted入口，不能只修一个响应类。
+2. **持久执行关联存储**：将见证关联到实际SDK task/context与执行owner/代次。Core已保存但见证未保存、见证已保存但SDK输入提交失败，两类中间态都不能对Root宣称用户等待；恢复只重新核原件，不重跑业务body来补证明。
+3. **Root等待接纳器**：只接受经过方案A认证/持久送达或方案B受控私有读取后得到的内部证据，复核当前期待、owner fence与Source身份再CAS。初始SUBMITTED响应尚未建立完整Leaf Task关联时不能提前接纳；可以保存待核原件，但不能先写WAITING_USER。
+4. **唯一来源结算适配**：真实用户等待成立后，原输入仅一次WAITING_USER结算，沿既有freeze/receipt/Outbox幂等链；保存原业务等待及恢复引用。Source结算完成后可以释放这一输入的Source pin，但这不等于删除仍待用户决定的业务pending，也不等于资金取消。未取得匹配receipt前必须继续保留Source pin。
+5. **诊断与重启协调**：来源缺失、owner冲突、超时、断流、提交结果不确定都保持原Source和绝对诊断期限，不变为取消/完成/回滚。没有业务等待上限；分页、轮询或投递预算只限制单次工作资源，不能成为业务终态条件。
+
+通知/读取与真实新用户输入竞争时，以当前持久期待和执行代次裁决。旧等待证据不能覆盖较新终态或替较新用户输入生成来源；已结算的旧WAITING_USER事件保持原字节。若出现无法核定的冲突，留诊断并保留恢复引用，不选“较近的一条”或自动消费许可。
+
+初始SDK响应若已经是INPUT_REQUIRED，也必须过同一私有来源门；不能保留“快速响应就直接写WAITING_USER、只有晚到通知才核私有来源”的快捷路径。公开响应可以按旧合同呈现，但显式新来源模式只有在完整私有等待证据成立后才能结算。相同规则适用于同步query和stream，不以是否碰到SUBMITTED来决定证据强弱。
+
+### 不变的范围与待冻结事项
+
+共同测试矩阵在 `docs/tests/observability/Jiuwen-Java高码-142-用户等待来源共同身份与负控候选用例-1105.md`。所有候选项当前NOT_RUN，不计入正式94，也不把142的63工具项或11解码器用例改称新来源通过。
+
+可独立准备：本节、两入口落点、共同身份清单、失败判据与测试映射。必须等待选型：R/S新类型/接口、协议或reader范围、生产存储/装配实现及其测试。只能整理证据：旧142失败、已停AOF/Core/Root引用、既有源与制品资格；不得重开旧窗口验证新实现。
+
+A若获选，还必须冻结通知种类/版本、请求及回执闭形、持久重投/去重、非终态与原终态的先后裁决；不能把SDK INPUT_REQUIRED简单塞进v1包。B若获选，还必须冻结只读能力、同域白名单、Core→SDK关联读取格式、版本兼容与TTL不刷新判据；不能由Root直接猜所有Leaf私有键。本轮均未替用户作此选择。
