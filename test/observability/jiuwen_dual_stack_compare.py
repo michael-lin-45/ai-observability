@@ -27,6 +27,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -45,6 +46,112 @@ def fixture_sha(body: dict) -> str:
     payload = {key: value for key, value in body.items() if key != "sha256"}
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def fixture_file_sha256(path) -> str:
+    """SHA-256 of the fixture file bytes, independent of the normalized body digest."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def compare_normalized_digest(body: dict) -> str:
+    """去自引用 body 的规范化摘要；不得与 fixture_file_sha256 混用为同一判据。"""
+    return fixture_sha(body)
+
+
+def to_epoch_ms(value):
+    """ISO-8601（含时区）或 epoch 毫秒转 epoch 毫秒；无法解析时保留 None。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+        return float(text)
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp() * 1000.0
+
+
+def compare_api_timestamp(left_value, right_value, tolerance_ms: int = 200) -> dict:
+    """API↔API 时间容差（默认 200ms）；双方都必须带时区或同一 epoch 基准。"""
+    left, right = to_epoch_ms(left_value), to_epoch_ms(right_value)
+    if left is None or right is None:
+        return {"result": UNDECIDED, "reason": "UNPARSEABLE_TIMESTAMP",
+                "left": left_value, "right": right_value, "toleranceMs": tolerance_ms}
+    delta = abs(left - right)
+    return {"result": PASS if delta <= tolerance_ms else RED,
+            "deltaMs": delta, "toleranceMs": tolerance_ms}
+
+
+def compare_api_dom_timestamp(api_value, dom_value, tolerance_ms: int = 1500) -> dict:
+    """同栈 API↔DOM 渲染时间容差（默认 1500ms），不是跨栈比较。"""
+    api, dom = to_epoch_ms(api_value), to_epoch_ms(dom_value)
+    if api is None or dom is None:
+        return {"result": UNDECIDED, "reason": "UNPARSEABLE_TIMESTAMP",
+                "api": api_value, "dom": dom_value, "toleranceMs": tolerance_ms}
+    delta = abs(api - dom)
+    return {"result": PASS if delta <= tolerance_ms else RED,
+            "deltaMs": delta, "toleranceMs": tolerance_ms}
+
+
+DOM_FIELDS = ("cardType", "title", "amount", "button", "entry", "completed")
+DOM_SOURCE_OK = ("fetch", "api", "real")
+
+
+def compare_dom(api: dict, dom: dict) -> dict:
+    """API 卡片与 DOM 卡片一一对应；来源、缺卡、重复、顺序、多余字段都单独判红。"""
+    reasons: list[str] = []
+    details: list[dict] = []
+    source = (dom or {}).get("source")
+    if source not in DOM_SOURCE_OK:
+        reasons.append("MOCK_DOM")
+    api_cards = list((api or {}).get("cards") or [])
+    dom_cards = list((dom or {}).get("cards") or [])
+    api_ids = [str(card.get("id")) for card in api_cards]
+    dom_ids = [str(card.get("id")) for card in dom_cards]
+    if len(dom_ids) != len(set(dom_ids)):
+        reasons.append("CARD_DUPLICATE")
+    if dom_ids != api_ids:
+        if set(api_ids) - set(dom_ids):
+            reasons.append("MISSING_DOM")
+        if set(dom_ids) - set(api_ids):
+            reasons.append("EXTRA_DOM_FIELD")
+        if set(dom_ids) == set(api_ids) and dom_ids != api_ids:
+            reasons.append("CARD_ORDER")
+    dom_by_id = {str(card.get("id")): card for card in dom_cards}
+    for api_card in api_cards:
+        card_id = str(api_card.get("id"))
+        dom_card = dom_by_id.get(card_id)
+        if dom_card is None:
+            continue
+        for field in sorted(set(dom_card) - set(api_card)):
+            reasons.append("EXTRA_DOM_FIELD")
+            details.append({"card": card_id, "field": field})
+        for field in DOM_FIELDS:
+            if field not in api_card:
+                continue
+            if field not in dom_card:
+                reasons.append("MISSING_DOM_FIELD")
+                details.append({"card": card_id, "field": field})
+            elif field == "amount":
+                api_value, api_problem = canonical_amount(api_card[field], field)
+                dom_value, dom_problem = canonical_amount(dom_card[field], field)
+                if api_problem or dom_problem or api_value != dom_value:
+                    reasons.append("VALUE_MISMATCH")
+                    details.append({"card": card_id, "field": field,
+                                    "api": api_card[field], "dom": dom_card[field]})
+            elif _scalar(api_card[field]) != _scalar(dom_card[field]):
+                reasons.append("VALUE_MISMATCH")
+                details.append({"card": card_id, "field": field,
+                                "api": api_card[field], "dom": dom_card[field]})
+    return {"verdict": RED if reasons else PASS,
+            "reasons": sorted(set(reasons)), "details": details}
 
 
 def canonical_amount(raw, currency_side):
@@ -113,25 +220,54 @@ def _scalar(value):
 STACKS = ("legacy", "jiuwen")
 
 
-def compare(fixture: dict, sides: dict) -> dict:
-    """Field-level comparison of two stacks consuming one fixture."""
+def compare(fixture: dict, sides: dict, *, fixture_file_sha256: str | None = None,
+            ignored_fields: list[str] | None = None) -> dict:
+    """Field-level comparison of two stacks consuming one fixture.
+
+    ``fixture_file_sha256`` 是夹具文件字节哈希，与 ``compare_normalized_digest`` 分开记录；
+    ``ignored_fields`` 只用来拒绝“配置忽略缺失字段”，比较器本身不提供静默忽略能力。
+    """
     problems: list[dict] = []
     checks: list[dict] = []
+    group_reasons: list[str] = []
 
     expected_sha = fixture.get("sha256")
     computed_sha = fixture_sha(fixture)
     if expected_sha != computed_sha:
         problems.append({"field": "fixture.sha256", "reason": "FIXTURE_DIGEST_MISMATCH",
                          "legacy": expected_sha, "jiuwen": computed_sha})
-        return _report(RED, problems, checks, fixture, expected_sha)
+        return _report(RED, problems, checks, fixture, expected_sha,
+                       fixture_file_sha256, group_reasons)
+
+    # 夹具文件字节与每侧声明的消费证明必须一致；摘要一致不代表消费了同一文件。
+    if fixture_file_sha256 is not None:
+        for stack in STACKS:
+            declared_file = (sides.get(stack) or {}).get("fixtureFileSha256")
+            if declared_file != fixture_file_sha256:
+                problems.append({"field": f"{stack}.fixtureFileSha256", "reason": "FIXTURE_FILE_DRIFT",
+                                 "legacy": fixture_file_sha256, "jiuwen": declared_file})
+        if problems:
+            group_reasons.append("FIXTURE_FILE_DRIFT")
+            return _report(RED, problems, checks, fixture, computed_sha,
+                           fixture_file_sha256, group_reasons)
 
     for stack in STACKS:
         declared = (sides.get(stack) or {}).get("fixtureSha256")
         if declared != computed_sha:
             problems.append({"field": f"{stack}.fixtureSha256", "reason": "SIDE_FIXTURE_MISMATCH",
                              "legacy": computed_sha, "jiuwen": declared})
+
+    # 来源未绑定（stub/mock/旧制品）不得进入数据对照；这条判据与字段值无关。
+    for stack in STACKS:
+        side = sides.get(stack) or {}
+        if side.get("sourceBound") is False or side.get("artifactSource") in ("stub", "mock", "stale"):
+            problems.append({"field": f"{stack}.source", "reason": "SOURCE_UNBOUND",
+                             "legacy": side.get("artifactSource"), "jiuwen": side.get("sourceBound")})
+    if any(problem["reason"] == "SOURCE_UNBOUND" for problem in problems):
+        group_reasons.append("SOURCE_UNBOUND")
     if problems:
-        return _report(RED, problems, checks, fixture, computed_sha)
+        return _report(RED, problems, checks, fixture, computed_sha,
+                       fixture_file_sha256, group_reasons)
 
     # The shared fixture is an oracle, not merely a digest claimed by both sides.
     # Reject shared omissions and shared wrong values before side-to-side comparison.
@@ -144,6 +280,8 @@ def compare(fixture: dict, sides: dict) -> dict:
             return canonical_rate(value, item.get("annualRateUnit", "pct"))
         return _scalar(value), None
 
+    ignored = set(ignored_fields or [])
+    expected_views: dict[str, dict] = {}
     malformed = False
     for stack in ("legacy", "jiuwen"):
         side = sides.get(stack) or {}
@@ -154,10 +292,22 @@ def compare(fixture: dict, sides: dict) -> dict:
                 malformed = True
                 continue
             for field, expected in fixture[section].items():
+                key = f"{section}.{field}"
                 if field not in value:
-                    problems.append({"field": f"{stack}.{section}.{field}", "reason": "MISSING_REQUIRED_FIELD"})
-                elif canonical(field, value[field], value) != canonical(field, expected, fixture[section]):
-                    problems.append({"field": f"{stack}.{section}.{field}", "reason": "FIXTURE_VALUE_MISMATCH"})
+                    reason = "UNAPPROVED_MISSING" if key in ignored else "MISSING_REQUIRED_FIELD"
+                    problems.append({"field": f"{stack}.{key}", "reason": reason, "expected": expected})
+                    if reason == "UNAPPROVED_MISSING":
+                        group_reasons.append("UNAPPROVED_MISSING")
+                else:
+                    actual = value[field]
+                    ok = canonical(field, actual, value) == canonical(field, expected, fixture[section])
+                    expected_views.setdefault(key, {})[stack] = {
+                        "expected": expected, "actual": actual, "ok": ok,
+                        "canonical": canonical(field, actual, value),
+                    }
+                    if not ok:
+                        problems.append({"field": f"{stack}.{key}", "reason": "FIXTURE_VALUE_MISMATCH",
+                                         "legacy": expected, "jiuwen": actual})
         products = side.get("products")
         if not isinstance(products, list) or any(not isinstance(item, dict) for item in products):
             problems.append({"field": f"{stack}.products", "reason": "MISSING_REQUIRED_SECTION"})
@@ -173,12 +323,37 @@ def compare(fixture: dict, sides: dict) -> dict:
         for expected in fixture["products"]:
             item = by_id.get(expected["id"], {})
             for field, expected_value in expected.items():
+                key = f"products[{expected['id']}].{field}"
                 if field not in item:
-                    problems.append({"field": f"{stack}.products[{expected['id']}].{field}", "reason": "MISSING_REQUIRED_FIELD"})
-                elif canonical(field, item[field], item) != canonical(field, expected_value, expected):
-                    problems.append({"field": f"{stack}.products[{expected['id']}].{field}", "reason": "FIXTURE_VALUE_MISMATCH"})
+                    reason = "UNAPPROVED_MISSING" if key in ignored else "MISSING_REQUIRED_FIELD"
+                    problems.append({"field": f"{stack}.{key}", "reason": reason, "expected": expected_value})
+                    if reason == "UNAPPROVED_MISSING":
+                        group_reasons.append("UNAPPROVED_MISSING")
+                else:
+                    actual = item[field]
+                    ok = canonical(field, actual, item) == canonical(field, expected_value, expected)
+                    expected_views.setdefault(key, {})[stack] = {
+                        "expected": expected_value, "actual": actual, "ok": ok,
+                        "canonical": canonical(field, actual, item),
+                    }
+                    if not ok:
+                        problems.append({"field": f"{stack}.{key}", "reason": "FIXTURE_VALUE_MISMATCH",
+                                         "legacy": expected_value, "jiuwen": actual})
+
+    # 两侧都等于同一个错误值：字段级虽 EQUAL，但组级必须单独判红，不得当 PASS。
+    for key, views in expected_views.items():
+        left, right = views.get("legacy"), views.get("jiuwen")
+        if not left or not right or left["ok"] or right["ok"]:
+            continue
+        if left["canonical"] == right["canonical"]:
+            group_reasons.append("SHARED_WRONG_VALUE")
+            problems.append({"field": key, "reason": "SHARED_WRONG_VALUE",
+                             "legacy": left["actual"], "jiuwen": right["actual"],
+                             "expected": left["expected"]})
+
     if malformed:
-        return _report(RED, problems, checks, fixture, computed_sha)
+        return _report(RED, problems, checks, fixture, computed_sha,
+                       fixture_file_sha256, group_reasons)
 
     # account / risk scalars
     for section in ("account", "risk"):
@@ -267,18 +442,23 @@ def compare(fixture: dict, sides: dict) -> dict:
                 problems.append({"field": key, "reason": "VALUE_MISMATCH",
                                  "legacy": left_item.get(field), "jiuwen": right_item.get(field)})
 
-    return _report(RED if problems else PASS, problems, checks, fixture, computed_sha)
+    return _report(RED if problems else PASS, problems, checks, fixture, computed_sha,
+                   fixture_file_sha256, group_reasons)
 
 
-def _report(verdict, problems, checks, fixture, sha):
+def _report(verdict, problems, checks, fixture, sha,
+            fixture_file_sha256=None, group_reasons=None):
     return {
         "verdict": verdict,
         "fixtureId": fixture.get("fixtureId"),
+        "fixtureFileSha256": fixture_file_sha256,
+        "compareNormalizedDigest": sha,
         "fixtureSha256": sha,
+        "groupReasons": sorted(set(group_reasons or [])),
         "fieldsCompared": len(checks),
         "problems": problems,
         "problemCount": len(problems),
-        "note": "规范值比较；展示格式差异不计差异，任何字段差异都点名两侧来源",
+        "note": "规范值比较；夹具文件字节与规范化摘要分开，任何字段差异都点名两侧来源",
     }
 
 
@@ -297,11 +477,12 @@ def main(argv=None):
     try:
         fixture = load(args.fixture)
         sides = {"legacy": load(args.legacy), "jiuwen": load(args.jiuwen)}
+        file_digest = fixture_file_sha256(args.fixture)
     except (OSError, json.JSONDecodeError) as broken:
         print(json.dumps({"verdict": UNDECIDED, "reason": str(broken)}, ensure_ascii=False))
         return 2
 
-    report = compare(fixture, sides)
+    report = compare(fixture, sides, fixture_file_sha256=file_digest)
     body = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         Path(args.report).write_text(body, encoding="utf-8")

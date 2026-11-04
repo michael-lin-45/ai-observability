@@ -25,11 +25,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "test" / "observability"))
 
-from jiuwen_dual_stack_compare import PASS, RED, compare, fixture_sha  # noqa: E402
+from jiuwen_dual_stack_compare import PASS, RED, compare, fixture_file_sha256, fixture_sha  # noqa: E402
 
-FIXTURE = json.loads((ROOT / "test" / "observability" / "fixtures"
-                      / "jiuwen_dual_stack_fixture.json").read_text(encoding="utf-8"))
+FIXTURE_PATH = ROOT / "test" / "observability" / "fixtures" / "jiuwen_dual_stack_fixture.json"
+FIXTURE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
 SHA = fixture_sha(FIXTURE)
+FILE_SHA = fixture_file_sha256(FIXTURE_PATH)
 
 
 def legacy_side(**overrides):
@@ -37,6 +38,7 @@ def legacy_side(**overrides):
     side = {
         "stack": "legacy-8080",
         "fixtureSha256": SHA,
+        "fixtureFileSha256": FILE_SHA,
         "account": {"accountLabel": "储蓄卡（尾号8888）", "currency": "cny",
                     "balance": "12,345.67", "availableBalance": "¥12,000.00"},
         "risk": {"level": "R2", "assessmentNote": None},
@@ -58,6 +60,7 @@ def jiuwen_side(**overrides):
     side = {
         "stack": "jiuwen",
         "fixtureSha256": SHA,
+        "fixtureFileSha256": FILE_SHA,
         "account": {"accountLabel": "储蓄卡（尾号8888）", "currency": "CNY",
                     "balance": 12345.67, "availableBalance": "12000"},
         "risk": {"level": "R2", "assessmentNote": None},

@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""P05 10 条 + P05a 6 条组件用例（注入缝在证据目录，不启动服务、不产生运行态证据）。
+
+判定纪律：
+* 正控应 PASS；负控的预期 RED / FAIL / UNDECIDED 由本套件断言判为“用例 PASS”。
+* 整套 undecided 只统计“正控应 PASS 却无定论”的用例，负控不混入。
+* 未执行的轮次才记 NOT_RUN；已发起且等满期限缺根终态记 FAIL（未闭）。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from p05_timeline import evaluate_run  # noqa: E402
+
+PASS, RED, FAIL, UNDECIDED = "PASS", "RED", "FAIL", "UNDECIDED"
+
+
+def identity(turn="t1", request="r1", trace="tr1", session="s1"):
+    return {"session_id": session, "turn_id": turn, "request_id": request, "trace_id": trace}
+
+
+def attempt(aid="a1", status="completed", model_ms=100, gateway_ms=300, gateway_keys=True,
+            turn="t1", request="r1", trace="tr1"):
+    gateway = {"attempt_id": aid, "at_ms": gateway_ms, "monotonic_ms": gateway_ms}
+    if gateway_keys:
+        gateway.update(identity(turn, request, trace))
+    return {
+        "attempt_id": aid,
+        "status": status,
+        "model_stream_end": {"attempt_id": aid, "at_ms": model_ms, "monotonic_ms": model_ms},
+        "gateway_write": gateway,
+    }
+
+
+def root_event(status="completed", at_ms=200, aid="a1", turn="t1", request="r1", trace="tr1"):
+    event = identity(turn, request, trace)
+    event.update({"attempt_id": aid, "status": status, "at_ms": at_ms, "monotonic_ms": at_ms})
+    return event
+
+
+def ui_event(kind, rendered=True, at_ms=450, text="余额查询已完成", aid="a1", turn="t1",
+             request="r1", trace="tr1"):
+    event = identity(turn, request, trace)
+    event.update({"attempt_id": aid})
+    if kind == "arrival":
+        event.update({"received": True, "sse_received_at_ms": 400, "monotonic_ms": 450,
+                      "clock_domain": "client"})
+    else:
+        event.update({"rendered": rendered, "rendered_at_ms": at_ms, "monotonic_ms": at_ms,
+                      "text": text, "clock_domain": "client"})
+    return event
+
+
+def ctrl_event(controller=1, scheduler=1, at_ms=200, status=None, turn="t1", request="r1", trace="tr1"):
+    event = identity(turn, request, trace)
+    event.update({"controller": controller, "scheduler": scheduler, "at_ms": at_ms})
+    if status:
+        event["status"] = status
+    return event
+
+
+def write_run(root: Path, *, turns, roots, ctrls=(), arrivals=(), renders=(), render_file=True):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "timeline.json").write_text(json.dumps({"session_id": "s1", "turns": turns}, ensure_ascii=False), encoding="utf-8")
+    (root / "root-terminal.json").write_text(json.dumps({"events": roots}, ensure_ascii=False), encoding="utf-8")
+    (root / "ctrl-signal.json").write_text(json.dumps({"events": list(ctrls)}, ensure_ascii=False), encoding="utf-8")
+    (root / "ui-arrival.json").write_text(json.dumps({"events": list(arrivals)}, ensure_ascii=False), encoding="utf-8")
+    if render_file:
+        (root / "ui-render.json").write_text(json.dumps({"events": list(renders)}, ensure_ascii=False), encoding="utf-8")
+    return root
+
+
+def healthy_turn(status="completed", aid="a1", cancel=None, deadline=False):
+    turn = {
+        "turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+        "attempts": [attempt(aid=aid, status="completed")],
+        "cancel": cancel or {},
+        "root_deadline_reached": deadline,
+    }
+    return turn
+
+
+def healthy_evidence():
+    return {
+        "turns": [healthy_turn()],
+        "roots": [root_event()],
+        "ctrls": [ctrl_event()],
+        "arrivals": [ui_event("arrival")],
+        "renders": [ui_event("render")],
+    }
+
+
+def run_case(builder):
+    with tempfile.TemporaryDirectory(prefix="p05-case-") as tmp:
+        return builder(Path(tmp))
+
+
+# ---- P05 时间线 ----
+
+def case_a01(tmp):
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), [0, 0])
+
+
+def case_a02(tmp):
+    ev = healthy_evidence()
+    ev["turns"] = [
+        healthy_turn(),
+        {"turn_id": "t2", "request_id": "r2", "trace_id": "tr2",
+         "attempts": [attempt(aid="a2", model_ms=500, gateway_ms=700, turn="t2", request="r2", trace="tr2")],
+         "cancel": {}, "root_deadline_reached": False},
+    ]
+    ev["roots"] = [root_event(), root_event(at_ms=600, aid="a2", turn="t2", request="r2", trace="tr2")]
+    ev["ctrls"] = [ctrl_event(), ctrl_event(at_ms=600, turn="t2", request="r2", trace="tr2")]
+    ev["arrivals"] = [ui_event("arrival"), ui_event("arrival", turn="t2", request="r2", trace="tr2")]
+    ev["renders"] = [ui_event("render"), ui_event("render", turn="t2", request="r2", trace="tr2")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a03_v1(tmp):
+    ev = healthy_evidence()
+    return evaluate_run_dict(write_run(tmp, **ev, render_file=False), [0, 0])
+
+
+def case_a03_v2(tmp):
+    ev = healthy_evidence()
+    broken = ui_event("arrival")
+    broken["received"] = False
+    broken.pop("sse_received_at_ms")
+    broken.pop("monotonic_ms")
+    ev["arrivals"] = [broken]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a04(tmp):
+    ev = healthy_evidence()
+    ev["turns"] = [healthy_turn(status="missing", cancel={"kind": "client_disconnect", "at_ms": 180}, deadline=True)]
+    ev["roots"] = []
+    broken = ui_event("arrival")
+    broken["received"] = False
+    broken.pop("sse_received_at_ms")
+    broken.pop("monotonic_ms")
+    ev["arrivals"] = [broken]
+    ev["renders"] = [ui_event("render", rendered=False, at_ms=None, text="")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a05_v1(tmp):
+    ev = healthy_evidence()
+    ev["roots"] = [root_event(status="rejected", at_ms=210)]
+    ev["turns"] = [healthy_turn(cancel={"kind": "business_rejected", "at_ms": 220})]
+    ev["renders"] = [ui_event("render", text="业务已拒绝")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a05_v2(tmp):
+    ev = healthy_evidence()
+    ev["roots"] = [root_event(status="cancelled", at_ms=210)]
+    ev["turns"] = [healthy_turn(cancel={"kind": "root_cancelled", "at_ms": 220})]
+    ev["renders"] = [ui_event("render", text="已取消")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a06(tmp):
+    ev = healthy_evidence()
+    ev["turns"] = [{
+        "turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+        "attempts": [
+            attempt(aid="a1", status="failed", model_ms=90, gateway_ms=120),
+            attempt(aid="a2", status="completed", model_ms=200, gateway_ms=350),
+        ],
+        "cancel": {}, "root_deadline_reached": False,
+    }]
+    ev["roots"] = [root_event(aid="a2", at_ms=260)]
+    ev["arrivals"] = [ui_event("arrival", aid="a2")]
+    ev["renders"] = [ui_event("render", aid="a2")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a07_v1(tmp):
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), [-15, 15])
+
+
+def case_a07_v2(tmp):
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), [5, 25])
+
+
+def case_a08(tmp):
+    ev = healthy_evidence()
+    ev["turns"] = [{
+        "turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+        "attempts": [attempt(gateway_keys=False)],
+        "cancel": {}, "root_deadline_reached": False,
+    }]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a09(tmp):
+    ev = healthy_evidence()
+    ev["renders"] = [ui_event("render", rendered=False, at_ms=None)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a10(tmp):
+    ev = healthy_evidence()
+    ev["roots"] = [root_event(status="error")]
+    ev["renders"] = [ui_event("render", text="办理已完成")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+# ---- P05a 辅助完成信号 ----
+
+def case_p05a_a01(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = []
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_a02(tmp):
+    ev = healthy_evidence()
+    ev["roots"] = []
+    ev["turns"] = [healthy_turn(status="missing", deadline=True)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_a03(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = [ctrl_event(status="failed")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_a04(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = [ctrl_event(), ctrl_event()]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_a05(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = [ctrl_event(at_ms=150)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_a06(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = [ctrl_event(controller=1, scheduler=0)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def evaluate_run_dict(run_dir, bound):
+    return evaluate_run(run_dir, clock_offset_bound=bound)
+
+
+def _reasons(report):
+    return set(report.get("reasons") or [])
+
+
+def _turn(report):
+    return (report.get("turns") or [{}])[0]
+
+
+CASES = [
+    # (id, kind, expected verdict, expected reason(s), builder, extra invariant)
+    ("P05-A01", "positive", PASS, set(), case_a01,
+     lambda r: len(r["turns"]) == 1 and _turn(r)["success"] is True),
+    ("P05-A02", "positive", PASS, set(), case_a02,
+     lambda r: len(r["turns"]) == 2 and r["turns"][0]["turn_id"] != r["turns"][1]["turn_id"] and all(t["verdict"] == PASS for t in r["turns"])),
+    ("P05-A03-v1", "negative", UNDECIDED, {"missing_source"}, case_a03_v1,
+     lambda r: _turn(r)["window"]["layers"].get("ui_render") is None),
+    ("P05-A03-v2", "negative", UNDECIDED, {"missing_arrival"}, case_a03_v2,
+     lambda r: _turn(r)["window"]["layers"].get("ui_arrival", {}).get("sse_received_at_ms") is None),
+    ("P05-A04", "negative", FAIL, {"client_disconnect", "root_terminal_missing"}, case_a04,
+     lambda r: _turn(r)["success"] is False and any(m["layer"] == "root_decision" for m in _turn(r)["window"]["missing"])),
+    ("P05-A05-v1", "negative", PASS, {"business_rejected"}, case_a05_v1,
+     lambda r: _turn(r)["success"] is False),
+    ("P05-A05-v2", "negative", PASS, {"root_cancelled"}, case_a05_v2,
+     lambda r: _turn(r)["success"] is False),
+    ("P05-A06", "positive", PASS, {"fallback_success"}, case_a06,
+     lambda r: len(_turn(r)["window"]["attempts"]) == 2),
+    ("P05-A07-v1", "negative", UNDECIDED, {"clock_offset_undetermined"}, case_a07_v1,
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-A07-v2", "positive", PASS, set(), case_a07_v2,
+     lambda r: _turn(r)["window"]["ordering"] == "CAUSAL"),
+    ("P05-A08", "negative", UNDECIDED, {"missing_key"}, case_a08,
+     lambda r: any(m["layer"] == "gateway_write" for m in _turn(r)["window"]["missing"])),
+    ("P05-A09", "negative", FAIL, {"missing_render"}, case_a09,
+     lambda r: _turn(r)["window"]["layers"].get("ui_render", {}).get("rendered") is False),
+    ("P05-A10", "negative", RED, {"ui_text_conflict"}, case_a10,
+     lambda r: "terminal_conflict" not in _reasons(r)),
+    ("P05a-A01", "positive", PASS, {"optional_signal_missing"}, case_p05a_a01,
+     lambda r: _turn(r)["success"] is True),
+    ("P05a-A02", "negative", FAIL, {"root_terminal_missing"}, case_p05a_a02,
+     lambda r: _turn(r)["window"]["layers"].get("root_decision") is None),
+    ("P05a-A03", "negative", RED, {"terminal_conflict"}, case_p05a_a03,
+     lambda r: "ui_text_conflict" not in _reasons(r)),
+    ("P05a-A04", "positive", PASS, {"optional_signal_duplicated"}, case_p05a_a04,
+     lambda r: _turn(r)["success"] is True),
+    ("P05a-A05", "positive", PASS, set(), case_p05a_a05,
+     lambda r: any(o.get("ctrl_before_root") is True for o in _turn(r)["window"]["observations"])),
+    ("P05a-A06", "negative", UNDECIDED, {"ctrl_signal_asymmetric"}, case_p05a_a06,
+     lambda r: _turn(r)["success"] is True),
+]
+
+
+def run_all():
+    results = []
+    for case_id, kind, expected, expected_reasons, builder, invariant in CASES:
+        try:
+            report = run_case(builder)
+            actual = report["verdict"]
+            reasons = _reasons(report)
+            matched = actual == expected and expected_reasons.issubset(reasons)
+            try:
+                invariant_ok = bool(invariant(report))
+            except Exception:
+                invariant_ok = False
+            case_pass = matched and invariant_ok
+            results.append({
+                "id": case_id, "kind": kind, "expected": expected, "actual": actual,
+                "expectedReasons": sorted(expected_reasons), "reasons": sorted(reasons),
+                "invariant": invariant_ok, "caseVerdict": PASS if case_pass else FAIL,
+            })
+        except Exception as error:  # a thrown component bug is a case failure, not silence
+            results.append({"id": case_id, "kind": kind, "expected": expected,
+                            "actual": "ERROR", "reasons": [type(error).__name__],
+                            "invariant": False, "caseVerdict": FAIL})
+    return results
+
+
+def summarize(results):
+    return {
+        "suite": "p05-timeline-component",
+        "total": len(results),
+        "casePass": sum(1 for item in results if item["caseVerdict"] == PASS),
+        "caseFail": sum(1 for item in results if item["caseVerdict"] != PASS),
+        "suiteUndecided": sum(1 for item in results
+                              if item["kind"] == "positive" and item["actual"] == UNDECIDED),
+        "failed": sum(1 for item in results if item["caseVerdict"] != PASS),
+        "blocked": 0,
+        "evidenceLayer": "COMPONENT",
+        "runtime": "NOT_RUN",
+        "results": results,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="P05/P05a component suite")
+    parser.add_argument("--out", help="write JSON summary to this path")
+    args = parser.parse_args(argv)
+
+    results = run_all()
+    summary = summarize(results)
+    for item in results:
+        print(f'{item["id"]:<12} {item["caseVerdict"]:<4} 期望={item["expected"]:<10} 实际={item["actual"]:<10} 原因={",".join(item["reasons"])}')
+    print(f'\n合计 {summary["total"]}：用例 PASS={summary["casePass"]} FAIL={summary["caseFail"]} '
+          f'正控无定论={summary["suiteUndecided"]} 层级={summary["evidenceLayer"]} 运行态={summary["runtime"]}')
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return 0 if summary["caseFail"] == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
