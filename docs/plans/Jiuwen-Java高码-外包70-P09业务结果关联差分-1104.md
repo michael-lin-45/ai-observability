@@ -96,6 +96,12 @@
 
 2026-11-04 11:38，工作目录 `tmp/test/jiuwen-task6/p09-leaf-boot-52e7a74`。转账听 `127.0.0.1:18331`，约 9.4 秒启动完成。理财购买听 `127.0.0.1:18332`，约 9.2 秒启动完成。两次堆直方图都看到 `RegisteredOperationStamp`。进程已按命令行身份停止。正式账本不变。
 
+## 转账确认停住
+
+问题 ID：P09-TRANSFER-HOLD-1104。用已打包的转账私有 jar，加一个只会对指定转账句返回 `execute_transfer` 的确定性模型。不回复确认。
+
+2026-11-04 11:42，转账进程约 17 秒启动。会话 `p09-transfer-hold` 的流式查询返回 HTTP 200，正文 2263 字符。正文有确认打断和 `ask_user`，有「请确认」，没有 `card_id`、`operation_id`、`card_kind`、`transferId` 或 `DEMO_SIMULATION`。日志没有 `BANK_DEMO_EXECUTION tool=execute_transfer`。工具本体没有执行。进程已按命令行身份停止。正式账本不变。
+
 ## 本单元读法
 
 `TrustedOperationReading` 规定：
