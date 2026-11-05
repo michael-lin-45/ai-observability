@@ -2527,3 +2527,15 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 148最终限定收官（严格资格门新源）：生产0，代理8方法、真实Root HTTP四案、四冷读及独立最终I/O/身份后验均actual0。两条故障原调用未收到终态，GetTask读同原FAILED；健康两案收到原FAILED，body0/唯一PREPARED/原WAITING事实与SDK原字节不变。R/S/Core/A1及实际CP保持147资格，不新建构建或候选/native；正式94净变化0。权威为148执行记录、《P04耐久后客户端响应故障报告-1105》及evidence/jiuwen-p04-response-148-1105。
 
 前述NOT_RUN是开工快照，四场景最终均PASS，仅故障处理合同，不称原故障请求已收到终态。下一149只补真实HTTP入队前/后故障，当前25方法组件门不重开；142/P11/P12/资金及缺来源门不代签。
+
+## 149 原Root HTTP终态入队故障
+
+四故障为before-query/stream与after-query/stream；另healthy-query/stream及default-query/stream共八场景。原25组件门不重做。判据7方法核私有item/claim/marker、错身份、公有Map、假fence/forward、错误SDK耐久与重复SDK写。真实前置为原等待/PREPARED，固定本轮Task后停自有叶、唯一新确认触发原REMOTE_UNAVAILABLE。故障现场记录private SEALED事件与SDK原值；最终同head/event/generation/source ACK及原FAILED、body0/许可原bytes/TTL/WAITING前缀，Core/Outbox单独核。HTTP错误/timeout只诊断，不能假取消/完成/回滚。八案启动/配置/实际类/真实exit及停服冷副本核验齐才作限定回执；目前NOT_RUN。
+
+## 149最终故障取证回执（来源FAIL-OPEN）
+
+149故障取证完成、来源结算准出FAIL-OPEN：7方法判据actual0；最终独立八HTTP场景4 PASS/4 FAIL，driver实际exit1。四故障均命中原私有入队边界，SDK恢复同原FAILED/ACK且真实终态WRITE一次，但原确认输入未形成TURN_FAILED/来源receipt；两healthy及两default-off对照均PASS。八案body0、唯一PREPARED原bytes/TTL=-1、原WAITING事实保持；八冷读与原件SHA/资源离场通过只证观测结果，不把审计0翻成产品绿。生产0，仅fresh javac当前测试载体/helper，147同源生产资格复用，Maven/新候选/native/资金NOT_RUN，正式94净变化0。权威为149执行记录、P04真实HTTP入队故障与来源结算缺口报告及evidence/jiuwen-p04-enqueue-149-1105。
+
+下一独立源码单元150按新转交授权接续P09 C-12/C-13及原Root裁定只读出口：先核BankPendingTransferReader和ServeInputBoundary.finishDurably/ServeInputSettlementReceipt/snapshot，复用原身份、执行claim与回执，C-11仍外包先行，不接管UI/gateway。149来源结算断点另记149-R01 FAIL-OPEN：整改必须绑定原private typed终态、producer/session/turn、SDK input、continuation/execution及owner/fence，恢复不重执行body；不能由公有SDK状态/日志/任意INPUT_REQUIRED反造权限，超时/断流不变取消、完成或资金回滚。生产或闭包改变后按影响做必要同源fresh、JAR与银行合同，不拼149/旧Full签新源。142 A/B仍未选；P04整案、P11/P12、原生与资金不代签。
+
+开工NOT_RUN/施工文字为历史快照，最终八案4红4绿以149报告及原件为准；私有Root/确认turn缺事实不能由审计0、SDK ACK或旧25组件方法代签。
