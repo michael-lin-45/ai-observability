@@ -407,6 +407,33 @@ def case_ui01(tmp):
     return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=ui_snapshot())
 
 
+def _ui_snapshot_with_seqs(arrival_seq, render_seq):
+    snapshot = ui_snapshot()
+    snapshot[0]["eventSeq"] = arrival_seq
+    snapshot[1]["eventSeq"] = render_seq
+    return snapshot
+
+
+def case_a27(tmp):
+    """负控：跨层 event_seq 倒序（到达 9 → 渲染 2），单层各一条，分层校验看不到。"""
+    ev = healthy_evidence()
+    ev["arrivals"] = []
+    ev["renders"] = []
+    root = write_run(tmp, **ev)
+    return evaluate_run(root, clock_offset_bound=[0, 0],
+                        ui_snapshot=_ui_snapshot_with_seqs(9, 2))
+
+
+def case_a28(tmp):
+    """正控：到达 1 → 渲染 2，跨层序号单调，不得误报。"""
+    ev = healthy_evidence()
+    ev["arrivals"] = []
+    ev["renders"] = []
+    root = write_run(tmp, **ev)
+    return evaluate_run(root, clock_offset_bound=[0, 0],
+                        ui_snapshot=_ui_snapshot_with_seqs(1, 2))
+
+
 # ---- P05a 辅助完成信号 ----
 
 def case_p05a_a01(tmp):
@@ -531,6 +558,11 @@ CASES = [
      lambda r: r["verdict"] == PASS and not _reasons(r)
      and {"session_id", "turn_id", "request_id", "trace_id", "attempt_id",
           "sse_received_at_ms", "rendered_at_ms"} <= _converted_keys()),
+    ("P05-A27", "negative", UNDECIDED, {"event_seq_regressed"}, case_a27,
+     lambda r: any(m.get("layer") == "ui_cross_layer" and m.get("sequence") == [9, 2]
+                   for m in _turn(r)["window"]["mismatches"])),
+    ("P05-A28", "positive", PASS, set(), case_a28,
+     lambda r: _turn(r)["window"]["ordering"] == "CAUSAL" and _turn(r)["verdict"] == PASS),
     ("P05a-A01", "positive", PASS, {"optional_signal_missing"}, case_p05a_a01,
      lambda r: _turn(r)["success"] is True),
     ("P05a-A02", "negative", FAIL, {"root_terminal_missing"}, case_p05a_a02,

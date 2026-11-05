@@ -50,6 +50,8 @@ CLOCK_BOUND_INVALID = "clock_bound_invalid"
 # Root 选择了别的 attempt，UI 却把另一 attempt 记成完成渲染：由求值侧独立阻断，
 # 不依赖 UI 自报 identityConflict。
 RENDER_ATTEMPT_MISMATCH = "render_attempt_mismatch"
+# 到达记录挂在别的 attempt：不得拿非所选 attempt 的到达时间当本轮到达。
+ARRIVAL_ATTEMPT_MISMATCH = "arrival_attempt_mismatch"
 # UI 事件序号重复或倒序：不得静默接受。
 EVENT_SEQ_DUPLICATE = "event_seq_duplicate"
 EVENT_SEQ_REGRESSED = "event_seq_regressed"
@@ -86,6 +88,48 @@ def _check_event_seq(layer: str, events: list[dict], reasons: list, window: dict
         window["mismatches"].append({"layer": layer, "keys": ["event_seq"],
                                      "sequence": seqs})
         verdict = _worst(verdict, UNDECIDED)
+    return verdict
+
+
+def _attempt_ids(events: list[dict]) -> list[str]:
+    return sorted({str(event.get("attempt_id")) for event in events
+                   if isinstance(event, dict) and event.get("attempt_id") not in (None, "")})
+
+
+def _pick_attempt_event(events: list[dict], attempt_id) -> dict | None:
+    """按 Root 所选 attempt 关联取该层记录，不取列表首项。
+
+    真实 fallback 会同时留下 a1（早期到达）与 a2（重试后到达/渲染）的记录；
+    取首项会把 a1 的到达时间拿去和 a2 的写出时间比较，把正常重试误判成因果违例。
+    缺 attempt 的记录留作候选，由调用方按 ``missing_key`` 点出，不静默跳过。
+    """
+    for event in events:
+        if event.get("attempt_id") == attempt_id:
+            return event
+    for event in events:
+        if event.get("attempt_id") in (None, ""):
+            return event
+    return None
+
+
+def _check_cross_layer_seq(sequence: list[dict], reasons: list, window: dict,
+                           verdict: str) -> str:
+    """跨层 event_seq 校验：UI 去重/收敛会丢掉中间事件，分层校验看不到跨层倒序。
+
+    例如同身份 9→8→2 被收敛成「到达 9、渲染 2」，单层各只剩一条时序号单调，
+    但按采集顺序合并看是倒序；必须在去重后的记录里仍能点出这种跨层倒序。
+    只查倒序：同一个 SSE 事件会同时产出到达与渲染两条记录，跨层同号是正常采集形态。
+    """
+    seqs = [event.get("event_seq") for event in sequence
+            if isinstance(event, dict) and isinstance(event.get("event_seq"), int)
+            and not isinstance(event.get("event_seq"), bool)]
+    if len(seqs) < 2:
+        return verdict
+    if seqs != sorted(seqs):
+        reasons.append(EVENT_SEQ_REGRESSED)
+        window["mismatches"].append({"layer": "ui_cross_layer", "keys": ["event_seq"],
+                                     "sequence": seqs})
+        return _worst(verdict, UNDECIDED)
     return verdict
 
 
@@ -225,7 +269,8 @@ def _worst(current: str, candidate: str) -> str:
 def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
                    arrival_events: list[dict], render_events: list[dict],
                    clock_offset_bound, render_file_present: bool,
-                   run_session=None, foreign_identities=None) -> dict:
+                   run_session=None, foreign_identities=None,
+                   ui_sequence=None) -> dict:
     reasons: list[str] = []
     verdict = PASS
     success = False
@@ -348,28 +393,48 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         bind_layer(gateway, "gateway_write")
 
     # ---- UI 到达：只认客户端到达字段，gateway 写出不得顶替 ----
-    arrival = arrivals[0] if arrivals else None
+    # 到达记录必须与 Root 所选 attempt 关联：真实 fallback 同时留有 a1（早期到达）与
+    # a2（重试后到达）的记录，取列表首项会拿 a1 的到达时间去比 a2 的写出时间。
+    arrival = _pick_attempt_event(arrivals, attempt_id)
     window["layers"]["ui_arrival"] = arrival
     if arrival is None:
-        if not arrival_mismatch:
+        if arrivals:
+            reasons.append(ARRIVAL_ATTEMPT_MISMATCH)
+            window["mismatches"].append({"layer": "ui_arrival", "keys": ["attempt_id"],
+                                         "root_attempt_id": attempt_id,
+                                         "arrival_attempt_ids": _attempt_ids(arrivals)})
+            verdict = _worst(verdict, RED)
+        elif not arrival_mismatch:
             # 有事件但属于别的会话/attempt 时只记身份不符，不写成“缺源”
             reasons.append("missing_source")
             window["missing"].append({"layer": "ui_arrival", "keys": []})
             verdict = _worst(verdict, UNDECIDED)
+    elif arrival.get("attempt_id") in (None, ""):
+        reasons.append("missing_key")
+        window["missing"].append({"layer": "ui_arrival", "keys": ["attempt_id"]})
+        verdict = _worst(verdict, UNDECIDED)
     elif arrival.get("received") is not True or arrival.get("sse_received_at_ms") is None:
         reasons.append("missing_arrival")
         window["missing"].append({"layer": "ui_arrival", "keys": ["sse_received_at_ms"]})
         verdict = _worst(verdict, UNDECIDED)
 
     # ---- UI 渲染：只有到达没有渲染时，不得把到达写成完成 ----
-    render = renders[0] if renders else None
+    # 与到达同一条规则：按 Root 所选 attempt 关联取渲染记录，不取列表首项。
+    render = _pick_attempt_event(renders, attempt_id)
     window["layers"]["ui_render"] = render
     if not render_file_present:
         reasons.append("missing_source")
         window["missing"].append({"layer": "ui_render", "keys": []})
         verdict = _worst(verdict, UNDECIDED)
     elif render is None:
-        if not render_mismatch:
+        if renders:
+            # Root 点了 a2，渲染却只挂在 a1：即使 UI 不报冲突也必须阻断。
+            reasons.append(RENDER_ATTEMPT_MISMATCH)
+            window["mismatches"].append({"layer": "ui_render", "keys": ["attempt_id"],
+                                         "root_attempt_id": attempt_id,
+                                         "render_attempt_id": (renders[0] or {}).get("attempt_id")})
+            verdict = _worst(verdict, RED)
+        elif not render_mismatch:
             reasons.append("missing_source")
             window["missing"].append({"layer": "ui_render", "keys": []})
             verdict = _worst(verdict, UNDECIDED)
@@ -392,25 +457,20 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
             window["missing"].append({"layer": "ui_render", "keys": ["paint_evidence"]})
             verdict = _worst(verdict, UNDECIDED)
 
-    # ---- UI 渲染归属 vs Root 选择：求值侧独立比对，不靠 UI 自报 identityConflict ----
-    selected_attempt = (root_event or {}).get("attempt_id")
-    render_attempt = render.get("attempt_id") if isinstance(render, dict) else None
-    if isinstance(render, dict):
-        if render_attempt in (None, ""):
-            reasons.append("missing_key")
-            window["missing"].append({"layer": "ui_render", "keys": ["attempt_id"]})
-            verdict = _worst(verdict, UNDECIDED)
-        elif selected_attempt and render_attempt != selected_attempt:
-            # Root 点了 a2，UI 却把 a1 记成完成渲染：即使 UI 不报冲突也必须阻断。
-            reasons.append(RENDER_ATTEMPT_MISMATCH)
-            window["mismatches"].append({"layer": "ui_render", "keys": ["attempt_id"],
-                                         "root_attempt_id": selected_attempt,
-                                         "render_attempt_id": render_attempt})
-            verdict = _worst(verdict, RED)
+    # ---- UI 渲染归属：记录已按 Root 所选 attempt 选取 ----
+    # 跨 attempt 的渲染在上面的选取处已判 ``render_attempt_mismatch``；
+    # 这里只剩“记录本身没有 attempt”的情况：缺 attempt 不得默认归属成功。
+    if isinstance(render, dict) and render.get("attempt_id") in (None, ""):
+        reasons.append("missing_key")
+        window["missing"].append({"layer": "ui_render", "keys": ["attempt_id"]})
+        verdict = _worst(verdict, UNDECIDED)
 
     # ---- event_seq：同层重复/倒序不得静默接受 ----
     verdict = _check_event_seq("ui_arrival", arrivals, reasons, window, verdict)
     verdict = _check_event_seq("ui_render", renders, reasons, window, verdict)
+    # ---- event_seq 跨层：去重把中间事件丢掉后，分层校验看不到跨层倒序 ----
+    if ui_sequence is not None:
+        verdict = _check_cross_layer_seq(ui_sequence, reasons, window, verdict)
 
     # ---- Root 终态 ----
     if len(roots) > 1:
@@ -582,6 +642,8 @@ def ui_snapshot_to_events(snapshot) -> dict:
     """
     arrival: list[dict] = []
     render: list[dict] = []
+    # 原始采集顺序（未按层拆分）：跨层 event_seq 校验需要它，层内列表会丢掉跨层先后。
+    sequence: list[dict] = []
     problems: list[dict] = []
     for record in snapshot or []:
         layer = record.get("layer")
@@ -605,7 +667,9 @@ def ui_snapshot_to_events(snapshot) -> dict:
         if missing:
             problems.append({"reason": "missing_key", "layer": layer, "keys": missing})
         target.append(event)
-    return {"arrival": arrival, "render": render, "problems": problems}
+        sequence.append(event)
+    return {"arrival": arrival, "render": render, "sequence": sequence,
+            "problems": problems}
 
 
 def evaluate_run(run_dir, clock_offset_bound=None, ui_snapshot=None) -> dict:
@@ -622,10 +686,12 @@ def evaluate_run(run_dir, clock_offset_bound=None, ui_snapshot=None) -> dict:
 
     root_events = _events(_load(root, "root-terminal.json"))
     ctrl_events = _events(_load(root, "ctrl-signal.json"))
+    ui_sequence = None
     if ui_snapshot is not None:
         converted = ui_snapshot_to_events(ui_snapshot)
         arrival_events = converted["arrival"]
         render_events = converted["render"]
+        ui_sequence = converted["sequence"]
         render_file_present = True
     else:
         arrival_events = _events(_load(root, "ui-arrival.json"))
@@ -646,7 +712,7 @@ def evaluate_run(run_dir, clock_offset_bound=None, ui_snapshot=None) -> dict:
             foreign.append(identity)
         result = _evaluate_turn(turn, root_events, ctrl_events, arrival_events,
                                 render_events, clock_offset_bound, render_file_present,
-                                run_session, foreign)
+                                run_session, foreign, ui_sequence=ui_sequence)
         turns.append(result)
         overall = _worst(overall, result["verdict"])
 
