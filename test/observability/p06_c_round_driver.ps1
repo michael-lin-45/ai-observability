@@ -6,6 +6,7 @@ param(
   [Parameter(Mandatory)][string]$ReleaseId,
   [Parameter(Mandatory)][string]$RunId,
   [string]$AdapterScope = 'bank.native-execution',
+  [string]$SourceBaselinePath = '',
   [int]$FlushWaitSeconds = 20,
   [int]$IngestWaitSeconds = 120
 )
@@ -34,6 +35,15 @@ if ($token.Length -lt 16) { throw 'ingest token missing' }
 $manifestCheck = Test-P06FreezeManifest -ManifestPath $manifestPath
 if ($manifestCheck.Verdict -ne 'PASS') { throw ("manifest {0}: {1}" -f $manifestCheck.Reason, $manifestCheck.Detail) }
 $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+
+# The frozen baseline is produced by the freeze step and only read here. This driver never
+# creates one: re-hashing inputs each round is exactly what the gate must not accept.
+$baselinePath = $SourceBaselinePath
+if ([string]::IsNullOrWhiteSpace($baselinePath) -and ($m.PSObject.Properties.Name -contains 'executionInputsBaseline') -and $m.executionInputsBaseline) {
+  $declared = $m.executionInputsBaseline
+  $baselinePath = if ($declared -is [string]) { [string]$declared } else { [string]$declared.path }
+}
+if ([string]::IsNullOrWhiteSpace($baselinePath)) { $baselinePath = Join-Path $release 'execution-inputs-baseline.json' }
 
 $ports = @(19090, 19091, 16379, 14318, 14320, 19319, 19321, 18201, 19299, 18099)
 $records = New-Object System.Collections.Generic.List[object]
@@ -235,9 +245,11 @@ try {
 
   # 5) 夹具模型 + mock reranker（辅助进程：端口归属 + 可连接）
   $fixtureSrc = Join-Path $repo 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
   $rerankerTarget = Join-Path $runDir 'mock_reranker.snapshot.py'
-  & git -C $repo cat-file blob 'HEAD:demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py' | Set-Content -LiteralPath $rerankerTarget -Encoding utf8
-  if ($LASTEXITCODE -ne 0) { throw 'mock reranker blob missing' }
+  # Raw blob bytes: the snapshot must be byte-identical to what the frozen baseline pinned.
+  $rerankerBytes = Get-P06GitBlobBytes -Repo $repo -Spec ('HEAD:' + $rerankerRel)
+  [IO.File]::WriteAllBytes($rerankerTarget, $rerankerBytes)
   $null = Start-Owned 'fixture-model' $python @($fixtureSrc, '--port', '19299') $runDir
   $fr = $records[$records.Count - 1]
   $r = Wait-CLayer -Name 'fixture-model' -Record $fr -Ports @(19299) -TcpOnly -TimeoutSeconds 60
@@ -298,32 +310,25 @@ bank:
   if ($saved.Verdict -ne 'PASS') { throw ("ownership save: {0} {1}" -f $saved.Reason, $saved.Detail) }
   Write-Output 'OWNERSHIP_SAVED'
 
-  # 7b) 实际执行输入的来源绑定：fixture 脚本、reranker 快照、解包 classpath、工具链。
-  # 冻结 manifest 只覆盖 release 内的文件；这里记录本轮真正加载的输入来自哪个提交/
-  # 工作树状态、以什么方式加载，形成可核对的来源绑定；无法核对的输入直接判红。
-  $fixtureRel = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
-  $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
-  $fixtureProv = Get-P06GitProvenance -Repo $repo -Path $fixtureRel
-  $rerankerProv = Get-P06GitProvenance -Repo $repo -Path $rerankerRel
-  $rerankerBlob = (& git -C $repo rev-parse ('HEAD:' + $rerankerRel) 2>$null | Out-String).Trim()
-  if ($LASTEXITCODE -ne 0) { throw 'mock reranker blob missing' }
+  # 7b) 实际执行输入与冻结基准核对（pre）。本轮只给出真实加载路径、来源路径与加载方式；
+  # 期望摘要仅从 freeze 产出的基准读取，本轮重算出来的哈希不能被当作期望值。
   $javaVersion = (((& $java -version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
   $pythonVersion = (((& python --version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
-  $worktreeState = if ($fixtureProv.worktreeClean) { 'worktree-clean-at-head' } else { 'worktree-dirty:' + $fixtureProv.pathStatus }
   $sourceEntries = New-Object System.Collections.Generic.List[object]
-  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; path = $fixtureSrc; kind = 'worktree-script'; sourceRef = $fixtureRel; sourceCommit = $fixtureProv.headCommit; sourceState = $worktreeState; loading = ('python ' + $fixtureSrc + ' --port 19299') }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; path = $rerankerTarget; kind = 'git-blob-snapshot'; sourceRef = ('HEAD:' + $rerankerRel); sourceCommit = $rerankerProv.headCommit; sourceState = ('blob=' + $rerankerBlob); loading = ('python ' + $rerankerTarget + ' 18099') }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; path = $explode; kind = 'frozen-jar-extraction'; sourceRef = ('release=' + $ReleaseId + ';balanceJarSha256=' + $m.balanceJar.sha256); sourceCommit = [string]$m.sourceCommit; sourceState = ('repo-head=' + $fixtureProv.headCommit); loading = ('-cp ' + $agentCp); digestMode = 'directory' }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'balance-jar-source'; path = $m.balanceJar.path; kind = 'frozen-manifest'; sourceRef = ('release=' + $ReleaseId); sourceCommit = [string]$m.sourceCommit; sourceState = 'frozen-release'; loading = 'extracted into balance-exploded-classpath'; expectedSha256 = [string]$m.balanceJar.sha256 }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $fixtureSrc; loading = ('python ' + $fixtureSrc + ' --port 19299') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $rerankerTarget; sourcePath = $rerankerRel; loading = ('python ' + $rerankerTarget + ' 18099 (bytes from HEAD:' + $rerankerRel + ')') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $explode; sourcePath = [string]$m.balanceJar.path; digestMode = 'directory'; loading = ('-cp ' + $agentCp) }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'balance-jar-source'; kind = 'frozen-manifest'; path = [string]$m.balanceJar.path; loading = 'extracted into balance-exploded-classpath' }) | Out-Null
   $index = 0
   foreach ($ext in @($m.extJars)) {
-    $sourceEntries.Add([ordered]@{ role = ('ext-jar-' + $index); path = [string]$ext.path; kind = 'frozen-manifest'; sourceRef = ('release=' + $ReleaseId); sourceCommit = [string]$m.sourceCommit; sourceState = 'frozen-release'; loading = 'classpath entry'; expectedSha256 = [string]$ext.sha256 }) | Out-Null
+    $sourceEntries.Add([ordered]@{ role = ('ext-jar-' + $index); kind = 'frozen-manifest'; path = [string]$ext.path; loading = 'classpath entry' }) | Out-Null
     $index++
   }
-  $sourceEntries.Add([ordered]@{ role = 'java'; path = $java; kind = 'toolchain'; sourceRef = $java; sourceCommit = ''; sourceState = $javaVersion; loading = 'java process launcher' }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'python'; path = $python; kind = 'toolchain'; sourceRef = $python; sourceCommit = ''; sourceState = $pythonVersion; loading = 'fixture and reranker launcher' }) | Out-Null
-  $sourceBind = Write-P06ExecutionSourceBinding -RunDirectory $runDir -Entries @($sourceEntries.ToArray())
-  Write-Output ('SOURCE_BIND=' + $sourceBind.Verdict + '/' + $sourceBind.Reason)
+  $sourceEntries.Add([ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; version = $javaVersion; loading = 'java process launcher' }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'python'; kind = 'toolchain'; path = $python; version = $pythonVersion; loading = 'fixture and reranker launcher' }) | Out-Null
+  $sourceBind = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries @($sourceEntries.ToArray()) -RunDirectory $runDir -Phase pre
+  $sourceBindPost = $null
+  Write-Output ('SOURCE_BIND=' + $sourceBind.Verdict + '/' + $sourceBind.Reason + ' baseline=' + $baselinePath)
 
   $portEvidence = New-Object System.Collections.Generic.List[object]
   $ownedPids = @($records | ForEach-Object { [int]$_.Pid })
@@ -379,6 +384,11 @@ bank:
     $runLock = $null
   }
 
+  # 10b) 运行结束后再核对一次：运行中被替换/改写（或 HEAD 移动导致新快照内容变化）
+  # 必须在这里被抓到，而不是只靠启动前那一遍。
+  $sourceBindPost = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries @($sourceEntries.ToArray()) -RunDirectory $runDir -Phase post -PreActual $sourceBind.Hashes
+  Write-Output ('SOURCE_BIND_POST=' + $sourceBindPost.Verdict + '/' + $sourceBindPost.Reason)
+
   # 11) 停栈后从本轮 H2 导出 persist 原件
   $spansCsv = Join-Path $runDir 'spans.csv'
   $sql = "CALL CSVWRITE('" + ($spansCsv.Replace('\','/')) + "', 'SELECT SPAN_ID, TRACE_ID, PARENT_SPAN_ID, OPERATION_NAME, SERVICE_NAME, ATTRIBUTES FROM spans', 'UTF-8')"
@@ -432,7 +442,8 @@ bank:
     stop = $stopSummary
     freeze = [ordered]@{ verdict = $freeze.Verdict; reason = $freeze.Reason; detail = $freeze.Detail }
     bind = [ordered]@{ verdict = $bind.Verdict; reason = $bind.Reason; detail = $bind.Detail; runId = $bind.RunId; adapterScope = $bind.AdapterScope; adapterHits = $bind.AdapterHits; allowedScopes = @($allowedScopes) }
-    sourceBind = [ordered]@{ verdict = $sourceBind.Verdict; reason = $sourceBind.Reason; detail = $sourceBind.Detail }
+    sourceBind = [ordered]@{ verdict = $sourceBind.Verdict; reason = $sourceBind.Reason; detail = $sourceBind.Detail; baseline = $baselinePath }
+    sourceBindPost = $(if ($sourceBindPost) { [ordered]@{ verdict = $sourceBindPost.Verdict; reason = $sourceBindPost.Reason; detail = $sourceBindPost.Detail } } else { $null })
   }
   # One blocking gate per reason code; no failure is absorbed into PASS.
   $roundVerdict = Get-P06RoundVerdict -Result $result
@@ -444,7 +455,7 @@ bank:
 
   # 13) 证据目录（原件仍留在 tmp，证据目录只放判定所需的小件）
   New-Item -ItemType Directory -Path $evidence | Out-Null
-  foreach ($name in @('round-result.json', 'readiness.json', 'port-evidence.json', 'process-evidence.json', 'preStartHashes.json', 'postRunHashes.json', 'binding-report.json', 'source-bind.json', 'spans.csv', 'turn.json')) {
+  foreach ($name in @('round-result.json', 'readiness.json', 'port-evidence.json', 'process-evidence.json', 'preStartHashes.json', 'postRunHashes.json', 'binding-report.json', 'source-bind.json', 'source-bind-post.json', 'spans.csv', 'turn.json')) {
     $p = Join-Path $runDir $name
     if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $evidence $name) }
   }

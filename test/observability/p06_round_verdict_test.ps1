@@ -40,6 +40,7 @@ function New-RoundFixture {
     portEvidence = @([ordered]@{ port = 18219; allOwned = $true })
     readiness = @([ordered]@{ layer = 'export'; verdict = 'PASS' }, [ordered]@{ layer = 'ingest'; verdict = 'PASS' })
     sourceBind = [ordered]@{ verdict = 'PASS'; reason = 'ok' }
+    sourceBindPost = [ordered]@{ verdict = 'PASS'; reason = 'ok' }
     freeze = [ordered]@{ verdict = 'PASS'; reason = 'ok' }
     bind = [ordered]@{ verdict = 'PASS'; reason = 'ok' }
   }
@@ -101,6 +102,16 @@ Test-Verdict -Id 'P06-ROUND-09' -Result $ports -ExpectedVerdict 'RED' -ExpectedR
 $undecidedBind = New-RoundFixture
 $undecidedBind.bind = [ordered]@{ verdict = 'UNDECIDED'; reason = 'missing-layer-input'; detail = 'persist layer absent' }
 Test-Verdict -Id 'P06-ROUND-10' -Result $undecidedBind -ExpectedVerdict 'UNDECIDED' -ExpectedReason 'missing-layer-input'
+
+# Negative control 9: an input replaced during the run is caught by the post-run re-check.
+$mutated = New-RoundFixture
+$mutated.sourceBindPost = [ordered]@{ verdict = 'RED'; reason = 'source-input-mutated'; detail = 'classpath digest differs after run' }
+Test-Verdict -Id 'P06-ROUND-11' -Result $mutated -ExpectedVerdict 'RED' -ExpectedReason 'source-input-mutated'
+
+# Negative control 10: without the post-run re-check the round cannot claim PASS.
+$noPost = New-RoundFixture
+$noPost.Remove('sourceBindPost')
+Test-Verdict -Id 'P06-ROUND-12' -Result $noPost -ExpectedVerdict 'UNDECIDED' -ExpectedReason 'source-binding-post-missing'
 
 $elapsed = [math]::Round(((Get-Date) - $started).TotalSeconds, 3)
 $summary = [pscustomobject]@{

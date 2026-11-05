@@ -96,9 +96,9 @@ pwsh -NoProfile -File test/observability/p06_run_resource_test.ps1
 - **拒绝对外可见**：变体③的 `lock-holder-unconfirmed` 要求人工确认，不静默抢占；锁文件原字节保留，供事后核对。
 - **本批四条不改变 §6 的 undecided 分离规则**：四条都是「预期 RED 或预期接管成功但有明确事件」的负控/正控，真实返回预期结果且不变量成立即计「用例 PASS」。
 
-## 6.2 2026-11-05 外部复核四项缺陷的补充用例
+## 6.2 2026-11-05 外部复核四项缺陷与来源冻结门返工的补充用例
 
-对应设计 §3.6.3（adapter scope 判据与来源绑定）、§3 第 3–4 步（生命周期锁）、§3.8 原因码表。四项缺陷分别有独立负控，且都在公开入口可达。
+对应设计 §3.6.3（adapter scope 判据与来源冻结基准）、§3 第 3–4 步（生命周期锁）、§3.8 原因码表。四项缺陷分别有独立负控；来源冻结门返工（第五项）要求「运行时与冻结基准核对」，因此 BIND-07 重写并新增 BIND-08…12、ROUND-11…12。
 
 | ID | 缺陷 | 触发方式与注入缝 | 期望 | 不变量 |
 | --- | --- | --- | --- | --- |
@@ -115,7 +115,14 @@ pwsh -NoProfile -File test/observability/p06_run_resource_test.ps1
 | P06-BIND-04 | 读入丢 `parseError` | 同一记录含有效 span + 非空 `parseError`；另跑绿控 | RED/`parse-error`；绿控 PASS | 有效 span 不得单独放行 |
 | P06-BIND-05 | meter scope 零命中冒充无增量 | 台账 scope 为 `bank.native-execution`（非 span 允许清单） | RED/`unregistered-scope` | 报告含未登记 scope，说明不是零增量 |
 | P06-BIND-06 | 无声明允许清单 | 绿台账但 `AllowedScopes=@()` | UNDECIDED/`adapter-scope-unverified` | 旧零命中口径不得 PASS |
-| P06-BIND-07 | 执行输入来源绑定 | 正确 SHA 与错误 SHA/缺失文件各一次 | PASS；RED/`source-binding-unverified` | `source-bind.json` 落盘可核对 |
+| P06-BIND-07 | 执行输入与冻结基准一致（正控） | 冻结一次基准（含 fixture 文件、HEAD reranker 快照、解包目录 digest、工具链）；pre/post 各核对一次；另把基准条目改写但不重算自摘要 | pre/post PASS 且逐项 `verified=true`；篡改基准 RED/`source-baseline-tampered` | `source-bind.json` 与 `source-bind-post.json` 落盘；期望摘要只来自基准 |
+| P06-BIND-08 | 存在文件但缺来源信息 | 基准条目 `sourceRef` 置空并重算自摘要 | RED/`source-provenance-missing` | 不得因文件存在而 PASS |
+| P06-BIND-09 | 存在文件但缺预期摘要 | 基准条目 `expectedSha256` 置空并重算自摘要 | RED/`source-expectation-missing` | 不得因文件存在而 PASS |
+| P06-BIND-10 | 运行后文件被替换 | pre 通过后改写 fixture 文件，再跑 post | RED/`source-input-mutated` | 运行中被替换必须被 post 抓到 |
+| P06-BIND-11 | 空基准 / 缺必需角色 | ① 基准条目清空；② 删除 `java` 角色 | ① RED/`source-baseline-empty`；② RED/`source-role-missing` | 不得跳过或按「未声明即忽略」处理 |
+| P06-BIND-12 | 同一 release 但路径不符 | 脚本与源 jar 换成同内容但不同路径的文件 | RED/`source-path-mismatch`（`fixture-model` 与 `balance-exploded-classpath` 两项均记） | 字节相同不等于来源相同 |
+| P06-ROUND-11 | 运行后替换不传导 | `sourceBindPost` RED/`source-input-mutated`，其余全 PASS | RED/`source-input-mutated` | 不得落 PASS |
+| P06-ROUND-12 | 缺 post 复核不得当通过 | 移除 `sourceBindPost` 字段 | UNDECIDED/`source-binding-post-missing` | 不得写 PASS |
 | P06-RES-16 | 初启/续跑未共用一把锁 | ① 初启持锁，子进程 `-Resume`；② 子进程续跑持锁，父进程初启（`-HoldLock`） | ① `resume-busy`；② `resume-busy` 且不建目录 | ① 不写新 ownership、不启动；② 目录树逐文件 SHA 不变 |
 | P06-SUITE-01 | 统一 suite 正控 | 假 repo 五个子套件均 exit 0 且 All-PASS | suite exit 0、failed=0 | — |
 | P06-SUITE-02 | 统一 suite 不判子进程非零 | 假 repo 中 LAUNCH 子套件写 All-PASS 但 exit 7 | suite exit≠0、failed≥1、`LAUNCH-EXIT` FAIL | 子进程退出码不得被 direct-result 吸收 |
@@ -139,10 +146,11 @@ S1 已实现并实跑统一入口：30/30 PASS，`failed=0`、`blocked=0`、`und
   - **红跑保留、不改写**：`run-20261105-104113` 48/50（`LAUNCH-14` 首次翻红未带原因，并触发新增 `LAUNCH-EXIT` FAIL）；`run-20261105-110213` 47/51、**真实退出码 1**（`LAUNCH-14` 记 `layer-not-ready: collector owned=0/2 log=True http=False tcp=False after 25s`，连带 GATE 2 条 FAIL）；`run-20261105-111330` LAUNCH 在 `LAUNCH-04` 被夹具 `listener did not publish a port` 中止（4 PASS / 2 FAIL）。
   - **时间预算调整（判据与原因码不变）**：两次 25s 红跑中 collector 日志均为 0 字节；独立探针观察到 394MB `otelcol-contrib.exe` 可 >40 秒无任何输出后才开始初始化，属本机冷加载延迟。据此 `P06-LAUNCH-14` 就绪预算改为 60s；夹具「进程发布端口」等待由 10s 提到 45s（RES 与 GATE 同步，RES 可见性轮询 30s）。就绪判据仍是「监听 PID 属本层登记 + 应用就绪信号」，负控 `LAUNCH-15` 仍用 3s 预算，超时仍判 `layer-not-ready`。调整前中间态 `run-20261105-105108`（25s 预算）为 49/49 PASS（329.321 秒）；该次由后台沙箱回调报错，未取得 runner 的独立退出码记录，故不计入「真实退出码」证据。
   - **`P06-RES-16` 双向互斥**：`initialHoldsResume=RED/resume-busy`、`resumeHeld=True`、`initialWhileResume=RED/resume-busy`、`treeSame=True`；原 `P06-RES-15` 三变体（`resume-busy` / `lock-stale-taken-over` / `lock-holder-unconfirmed`）同轮保持。
+- **来源冻结门返工（2026-11-05，主线独立复测后）**：BIND-07 重写、新增 BIND-08…12 与 ROUND-11…12；统一入口实跑 **56/56 PASS、`failed=0`、`blocked=0`、`undecided=0`、真实退出码 0（165.607 秒）**，证据 `tmp/test/p06-contract/run-20261105-143650/suite-result.json`；分套件 RES 16、LAUNCH 15、BIND 12、ROUND 12、GATE 1，五个子进程退出码均为 0。`p06_suite_runner_test.ps1` 另行实跑 SUITE-01/02 仍 `exit 0`（`tmp/test/p06-suite-runner/direct-20261105-143400`，SUITE-01 `greenExit=0 failed=0`、SUITE-02 `redExit=1 failed=1 exitRows=1`）。组件级已证「基准存在/缺来源/缺预期/运行后替换/空基准/缺角色/路径不符」七类判定与 `source-bind-post.json` 落盘；**真实 C 段单轮、新候选基准冻结、真实 `source-bind.json` 与 `source-bind-post.json` 仍 NOT_RUN**。
 - P06 原生窗口、冻结启动与正式案：继续 NOT_RUN；C 段单轮（新 release ID、真实 java/otelcol、只读余额请求、四层绑定）结果单列，不并入本节的直接工具状态。本批 **未执行** C 段新单轮：来源绑定（`source-bind.json`）只在组件级验证，真实轮次来源绑定与 adapter 增量判据的实跑均为 NOT_RUN。
 
 上一版本此节曾写"12 条全部 NOT_RUN"，那是 1104 文档批时点的记录，S1 之后以本节为准。
 
 ## 8. 文档自检
 
-`python scripts/observability/table_pipe_audit.py` 退出码 0（1104 本批改完后实测，合计真缺陷行 0）。S1/S2 同步 §6 三条判定补充与 §7 状态后重跑，2026-11-04 实测退出码 0，真缺陷行 0。1104 审查后阶段 A 与复核返修改 §6（undecided 分离、marker 时点、LAUNCH-01…10 出处、LAUNCH-12/BIND-02 变体、RES-13 注入缝）与 §7，需重跑本检查，结果见返修批末次实测。2026-11-05 三缺口批新增 §6.1 并改写 §6/§7/§8 后重跑：退出码 0，真缺陷行 0。统一入口 34/34 结果回写后再跑一次，同为退出码 0、真缺陷行 0。2026-11-05 外部复核批新增 §6.2 并回写 §7 后重跑：退出码 0，合计真缺陷行 0（`python scripts/observability/table_pipe_audit.py`，本批实测）。
+`python scripts/observability/table_pipe_audit.py` 退出码 0（1104 本批改完后实测，合计真缺陷行 0）。S1/S2 同步 §6 三条判定补充与 §7 状态后重跑，2026-11-04 实测退出码 0，真缺陷行 0。1104 审查后阶段 A 与复核返修改 §6（undecided 分离、marker 时点、LAUNCH-01…10 出处、LAUNCH-12/BIND-02 变体、RES-13 注入缝）与 §7，需重跑本检查，结果见返修批末次实测。2026-11-05 三缺口批新增 §6.1 并改写 §6/§7/§8 后重跑：退出码 0，真缺陷行 0。统一入口 34/34 结果回写后再跑一次，同为退出码 0、真缺陷行 0。2026-11-05 外部复核批新增 §6.2 并回写 §7 后重跑：退出码 0，合计真缺陷行 0（`python scripts/observability/table_pipe_audit.py`，本批实测）。2026-11-05 来源冻结门返工批改写 §6.2、§7 后重跑：退出码 0，合计真缺陷行 0（本批实测）。

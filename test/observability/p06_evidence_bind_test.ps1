@@ -1,4 +1,4 @@
-# Direct contract tests for p06_evidence_bind.ps1 (BIND-01 to BIND-03).
+# Direct contract tests for p06_evidence_bind.ps1 (BIND-01 to BIND-12).
 param([string]$OutputRoot = '')
 $ErrorActionPreference = 'Stop'
 . $PROFILE
@@ -8,6 +8,7 @@ $lib = Join-Path $repo 'test/observability/p06_evidence_bind.ps1'
 . $lib
 
 $java = (Get-Command java).Source
+$python = (Get-Command python).Source
 $proto = 'D:/GitHub/closures/r37-observation-1102-cache/repository/com/google/protobuf/protobuf-java/4.33.2/protobuf-java-4.33.2.jar'
 $otlp = 'D:/GitHub/closures/r37-observation-1102-cache/repository/io/opentelemetry/proto/opentelemetry-proto/1.5.0-alpha/opentelemetry-proto-1.5.0-alpha.jar'
 $yaml = Join-Path $repo 'test/observability/fixtures/native-span-layers-collector.yaml'
@@ -213,29 +214,142 @@ try {
   $ok06 = $green06.Verdict -eq 'UNDECIDED' -and $green06.Reason -eq 'adapter-scope-unverified'
   Add-Case -Id 'P06-BIND-06' -Status $(if ($ok06) { 'PASS' } else { 'FAIL' }) -Detail ("noAllowlist={0}/{1}" -f $green06.Verdict, $green06.Reason)
 
-  # P06-BIND-07 execution-input source binding: verified entries PASS, a wrong expected
-  # SHA and a missing input are RED, and source-bind.json is written for audit.
-  $srcDir07 = Join-Path $root 'source-bind-run'
-  New-Item -ItemType Directory -Path $srcDir07 | Out-Null
-  $srcFile07 = Join-Path $root 'source-a.txt'
-  [System.IO.File]::WriteAllText($srcFile07, 'source-a-bytes', [System.Text.UTF8Encoding]::new($false))
-  $srcTree07 = Join-Path $root 'source-tree'
-  New-Item -ItemType Directory -Path $srcTree07 | Out-Null
-  [System.IO.File]::WriteAllText((Join-Path $srcTree07 'one.class'), 'one', [System.Text.UTF8Encoding]::new($false))
-  [System.IO.File]::WriteAllText((Join-Path $srcTree07 'two.class'), 'two', [System.Text.UTF8Encoding]::new($false))
-  $sha07 = (Get-FileHash -Algorithm SHA256 -LiteralPath $srcFile07).Hash.ToLower()
-  $good07 = Write-P06ExecutionSourceBinding -RunDirectory $srcDir07 -Entries @(
-    [ordered]@{ role = 'fixture'; path = $srcFile07; kind = 'worktree-script'; sourceRef = 'HEAD:fixture'; sourceCommit = 'BIND07'; sourceState = 'clean'; loading = 'python'; expectedSha256 = $sha07 },
-    [ordered]@{ role = 'classpath'; path = $srcTree07; kind = 'frozen-jar-extraction'; sourceRef = 'release'; sourceCommit = 'BIND07'; sourceState = 'frozen'; loading = '-cp'; digestMode = 'directory' }
-  )
-  $bad07 = Write-P06ExecutionSourceBinding -RunDirectory $srcDir07 -Entries @(
-    [ordered]@{ role = 'fixture'; path = $srcFile07; kind = 'worktree-script'; sourceRef = 'HEAD:fixture'; sourceCommit = 'BIND07'; sourceState = 'clean'; loading = 'python'; expectedSha256 = ('0' * 64) },
-    [ordered]@{ role = 'missing'; path = (Join-Path $root 'no-such-input'); kind = 'worktree-script'; sourceRef = 'HEAD'; sourceCommit = 'BIND07'; sourceState = 'clean'; loading = 'python' }
-  )
-  $ok07 = $good07.Verdict -eq 'PASS' -and $good07.Report.entries.Count -eq 2 `
-    -and $bad07.Verdict -eq 'RED' -and $bad07.Reason -eq 'source-binding-unverified' `
-    -and (Test-Path -LiteralPath (Join-Path $srcDir07 'source-bind.json'))
-  Add-Case -Id 'P06-BIND-07' -Status $(if ($ok07) { 'PASS' } else { 'FAIL' }) -Detail ("good={0} bad={1}/{2} bound={3}" -f $good07.Verdict, $bad07.Verdict, $bad07.Reason, (Test-Path -LiteralPath (Join-Path $srcDir07 'source-bind.json')))
+  # P06-BIND-07..12 execution-input source binding against a frozen baseline.
+  # The baseline is produced once (freeze) and runs only compare against it; a missing
+  # baseline, missing provenance, missing expectation, post-run mutation, wrong role set
+  # and a path mismatch each get their own fixed reason code.
+  $headCommit = (& git -C $repo rev-parse HEAD 2>$null | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) { throw 'git HEAD unavailable' }
+  $jarSource = Join-Path $root 'jar-src'
+  New-Item -ItemType Directory -Path (Join-Path $jarSource 'BOOT-INF/classes') -Force | Out-Null
+  New-Item -ItemType Directory -Path (Join-Path $jarSource 'META-INF') -Force | Out-Null
+  [System.IO.File]::WriteAllText((Join-Path $jarSource 'BOOT-INF/classes/App.class'), 'app-class-bytes', [System.Text.UTF8Encoding]::new($false))
+  [System.IO.File]::WriteAllText((Join-Path $jarSource 'META-INF/MANIFEST.MF'), "Start-Class: test.App`r`n", [System.Text.UTF8Encoding]::new($false))
+  $jarPath = Join-Path $root 'balance-test.jar'
+  [System.IO.Compression.ZipFile]::CreateFromDirectory($jarSource, $jarPath)
+  $fixtureCopy = Join-Path $root 'fixture-model.py'
+  [System.IO.File]::WriteAllText($fixtureCopy, 'print("fixture")', [System.Text.UTF8Encoding]::new($false))
+  $snapshotRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
+
+  function New-SourceActual {
+    param(
+      [string]$FixturePath, [string]$SnapshotPath, [string]$ExplodedDir, [string]$Jar,
+      [string]$FixtureKind = 'worktree-script'
+    )
+    return @(
+      [ordered]@{ role = 'fixture-model'; kind = $FixtureKind; path = $FixturePath; loading = 'python fixture' },
+      [ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $SnapshotPath; sourcePath = $script:snapshotRel; loading = 'python snapshot' },
+      [ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $ExplodedDir; sourcePath = $Jar; digestMode = 'directory'; loading = '-cp exploded' },
+      [ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; version = $javaVersion; loading = 'java launcher' },
+      [ordered]@{ role = 'python'; kind = 'toolchain'; path = $python; version = $pythonVersion; loading = 'python launcher' }
+    )
+  }
+
+  function New-SourceBaseline {
+    param([string]$BaselinePath, [string]$WorkDirectory, [string]$FixturePath)
+    $entries = @(
+      [ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $FixturePath; sourceRef = 'tmp/test-fixture-copy'; sourceCommit = $script:headCommit; sourceState = 'test-copy'; loading = 'python fixture' },
+      [ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $script:snapshotRel; sourceRef = $script:snapshotRel; sourceCommit = $script:headCommit; sourceState = 'head-blob'; loading = 'python snapshot' },
+      [ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $script:jarPath; sourceRef = 'release=test'; sourceCommit = $script:headCommit; sourceState = 'frozen-test-jar'; loading = '-cp exploded'; digestMode = 'directory' },
+      [ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; sourceRef = $java; version = $javaVersion; loading = 'java launcher' },
+      [ordered]@{ role = 'python'; kind = 'toolchain'; path = $python; sourceRef = $python; version = $pythonVersion; loading = 'python launcher' }
+    )
+    return (Write-P06ExecutionSourceBaseline -BaselinePath $BaselinePath -Repo $repo -Entries $entries -ReleaseId 'test-release' -SourceCommit $script:headCommit -WorkDirectory $WorkDirectory)
+  }
+
+  function Edit-Baseline {
+    # Deliberately rewrites a copy of the frozen baseline and re-seals it, so the test
+    # exercises the gate rather than the self-digest anti-tamper check.
+    param([string]$SourcePath, [string]$TargetPath, [scriptblock]$Mutation)
+    $document = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($SourcePath))
+    & $Mutation $document
+    $document.baselineSha256 = Get-P06SourceBaselineDigest -Document $document
+    [System.IO.File]::WriteAllText($TargetPath, (ConvertTo-Json -InputObject $document -Depth 8), [System.Text.UTF8Encoding]::new($false))
+    return $document
+  }
+
+  $baselineDir = Join-Path $root 'source-baseline'
+  New-Item -ItemType Directory -Path $baselineDir | Out-Null
+  $baselinePath = Join-Path $baselineDir 'execution-inputs-baseline.json'
+  $null = New-SourceBaseline -BaselinePath $baselinePath -WorkDirectory (Join-Path $baselineDir 'work') -FixturePath $fixtureCopy
+  $runDir07 = Join-Path $root 'bind07-run'
+  New-Item -ItemType Directory -Path $runDir07 | Out-Null
+  $exploded07 = Join-Path $runDir07 'exploded/balance'
+  New-Item -ItemType Directory -Path $exploded07 -Force | Out-Null
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($jarPath, $exploded07)
+  $snapshot07 = Join-Path $runDir07 'mock_reranker.snapshot.py'
+  [System.IO.File]::WriteAllBytes($snapshot07, (Get-P06GitBlobBytes -Repo $repo -Spec ('HEAD:' + $snapshotRel)))
+  $actual07 = New-SourceActual -FixturePath $fixtureCopy -SnapshotPath $snapshot07 -ExplodedDir $exploded07 -Jar $jarPath
+  $pre07 = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $post07 = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase post -PreActual $pre07.Hashes
+  $tampered07 = Join-Path $baselineDir 'tampered.json'
+  $tamperedDoc = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($baselinePath))
+  $tamperedDoc.entries[0].expectedSha256 = ('0' * 64)
+  [System.IO.File]::WriteAllText($tampered07, (ConvertTo-Json -InputObject $tamperedDoc -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  $tampered07Result = Test-P06ExecutionSourceBinding -BaselinePath $tampered07 -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $ok07 = $pre07.Verdict -eq 'PASS' -and $post07.Verdict -eq 'PASS' `
+    -and @($pre07.Report.entries | Where-Object { -not $_.verified }).Count -eq 0 `
+    -and (Test-Path -LiteralPath (Join-Path $runDir07 'source-bind.json')) `
+    -and (Test-Path -LiteralPath (Join-Path $runDir07 'source-bind-post.json')) `
+    -and $tampered07Result.Verdict -eq 'RED' -and $tampered07Result.Reason -eq 'source-baseline-tampered'
+  Add-Case -Id 'P06-BIND-07' -Status $(if ($ok07) { 'PASS' } else { 'FAIL' }) -Detail ("pre={0} post={1} tampered={2}/{3}" -f $pre07.Verdict, $post07.Verdict, $tampered07Result.Verdict, $tampered07Result.Reason)
+
+  # P06-BIND-08 a baseline entry that exists but records no source provenance is RED.
+  $noProvenance = Join-Path $baselineDir 'no-provenance.json'
+  $null = Edit-Baseline -SourcePath $baselinePath -TargetPath $noProvenance -Mutation {
+    param($doc)
+    $doc.entries[0].sourceRef = ''
+  }
+  $np08 = Test-P06ExecutionSourceBinding -BaselinePath $noProvenance -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $ok08 = $np08.Verdict -eq 'RED' -and $np08.Reason -eq 'source-provenance-missing'
+  Add-Case -Id 'P06-BIND-08' -Status $(if ($ok08) { 'PASS' } else { 'FAIL' }) -Detail ("noProvenance={0}/{1}" -f $np08.Verdict, $np08.Reason)
+
+  # P06-BIND-09 an existing file without a pinned expected digest can never PASS.
+  $noExpectation = Join-Path $baselineDir 'no-expectation.json'
+  $null = Edit-Baseline -SourcePath $baselinePath -TargetPath $noExpectation -Mutation {
+    param($doc)
+    $doc.entries[0].expectedSha256 = ''
+  }
+  $ne09 = Test-P06ExecutionSourceBinding -BaselinePath $noExpectation -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $ok09 = $ne09.Verdict -eq 'RED' -and $ne09.Reason -eq 'source-expectation-missing'
+  Add-Case -Id 'P06-BIND-09' -Status $(if ($ok09) { 'PASS' } else { 'FAIL' }) -Detail ("noExpectation={0}/{1}" -f $ne09.Verdict, $ne09.Reason)
+
+  # P06-BIND-10 an input replaced during the run is caught by the post-run re-check.
+  [System.IO.File]::WriteAllText($fixtureCopy, 'print("fixture-replaced")', [System.Text.UTF8Encoding]::new($false))
+  $post10 = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase post -PreActual $pre07.Hashes
+  $ok10 = $post10.Verdict -eq 'RED' -and $post10.Reason -eq 'source-input-mutated'
+  Add-Case -Id 'P06-BIND-10' -Status $(if ($ok10) { 'PASS' } else { 'FAIL' }) -Detail ("postReplaced={0}/{1}" -f $post10.Verdict, $post10.Reason)
+  [System.IO.File]::WriteAllText($fixtureCopy, 'print("fixture")', [System.Text.UTF8Encoding]::new($false))
+
+  # P06-BIND-11 empty baseline and a baseline missing a required role are RED, not skipped.
+  $emptyBaseline = Join-Path $baselineDir 'empty.json'
+  $emptyDoc = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($baselinePath))
+  $emptyDoc.entries = @()
+  $emptyDoc.baselineSha256 = Get-P06SourceBaselineDigest -Document $emptyDoc
+  [System.IO.File]::WriteAllText($emptyBaseline, (ConvertTo-Json -InputObject $emptyDoc -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  $empty11 = Test-P06ExecutionSourceBinding -BaselinePath $emptyBaseline -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $missingRole = Join-Path $baselineDir 'missing-role.json'
+  $missingDoc = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($baselinePath))
+  $missingDoc.entries = @($missingDoc.entries | Where-Object { $_.role -ne 'java' })
+  $missingDoc.baselineSha256 = Get-P06SourceBaselineDigest -Document $missingDoc
+  [System.IO.File]::WriteAllText($missingRole, (ConvertTo-Json -InputObject $missingDoc -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  $missing11 = Test-P06ExecutionSourceBinding -BaselinePath $missingRole -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $ok11 = $empty11.Verdict -eq 'RED' -and $empty11.Reason -eq 'source-baseline-empty' `
+    -and $missing11.Verdict -eq 'RED' -and $missing11.Reason -eq 'source-role-missing'
+  Add-Case -Id 'P06-BIND-11' -Status $(if ($ok11) { 'PASS' } else { 'FAIL' }) -Detail ("empty={0}/{1} missingRole={2}/{3}" -f $empty11.Verdict, $empty11.Reason, $missing11.Verdict, $missing11.Reason)
+
+  # P06-BIND-12 the same release id but a different script file or a different frozen jar
+  # is a path mismatch, even when the bytes on disk happen to be identical.
+  $otherFixture = Join-Path $root 'fixture-model-other.py'
+  [System.IO.File]::WriteAllText($otherFixture, 'print("fixture")', [System.Text.UTF8Encoding]::new($false))
+  $otherJar = Join-Path $root 'balance-test-other.jar'
+  Copy-Item -LiteralPath $jarPath -Destination $otherJar
+  $actual12 = New-SourceActual -FixturePath $otherFixture -SnapshotPath $snapshot07 -ExplodedDir $exploded07 -Jar $otherJar
+  $path12 = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual12 -RunDirectory $runDir07 -Phase pre
+  $mismatchRoles = @($path12.Report.problems | Where-Object { $_.reason -eq 'source-path-mismatch' } | ForEach-Object { $_.role })
+  $ok12 = $path12.Verdict -eq 'RED' -and $path12.Reason -eq 'source-path-mismatch' `
+    -and ($mismatchRoles -contains 'fixture-model') -and ($mismatchRoles -contains 'balance-exploded-classpath')
+  Add-Case -Id 'P06-BIND-12' -Status $(if ($ok12) { 'PASS' } else { 'FAIL' }) -Detail ("pathMismatch={0}/{1} roles={2}" -f $path12.Verdict, $path12.Reason, ($mismatchRoles -join ','))
 } catch {
   $script:failed = $true
   Add-Case -Id 'HARNESS' -Status 'FAIL' -Detail $_.Exception.Message

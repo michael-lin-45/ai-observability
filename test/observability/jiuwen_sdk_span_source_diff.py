@@ -344,6 +344,23 @@ def classify(export, collector, ingest, persist, run_id=None,
     meter_scope_observed = bool(adapter_scope) and any(
         scope == adapter_scope for scope in
         {name for counts in scope_inventory.values() for name in counts})
+    # "No adapter increment" is only established when each of these holds; a zero hit on one
+    # meter scope is not one of them. Every condition is independently re-checkable from the
+    # scope inventory and unregisteredScopes in the same report.
+    missing_layers = [layer for layer in LAYERS if not provided[layer]]
+    conditions = [
+        {"id": "all-layers-provided", "holds": not missing_layers,
+         "detail": "export/collector/ingest/persist inputs are all present"},
+        {"id": "sdk-allowlist-declared", "holds": bool(allowed),
+         "detail": "the SDK span scope allowlist was declared for this run"},
+        {"id": "export-scope-inventory-complete",
+         "holds": bool(export_entries_all) and export_with_scope == len(export_entries_all),
+         "detail": "every SDK export span carries an instrumentation scope name"},
+        {"id": "no-scope-outside-allowlist", "holds": bool(allowed) and not unregistered,
+         "detail": "no span scope falls outside the declared SDK allowlist"},
+        {"id": "no-adapter-namespace-span", "holds": not adapter_family_scopes,
+         "detail": "no span uses the adapter scope or adapter scope prefix"},
+    ]
     zero_proof = {
         "method": "export-scope-inventory-exhaustive-allowlist",
         "adapterScope": adapter_scope,
@@ -355,12 +372,17 @@ def classify(export, collector, ingest, persist, run_id=None,
         "adapterFamilyScopes": sorted(adapter_family_scopes),
         "unregisteredScopes": unregistered,
         "meterScopeObservedAsSpanScope": meter_scope_observed,
+        "conditions": conditions,
+        "zeroIncrementEstablished": all(item["holds"] for item in conditions),
+        "meterScopeMismatchReasonCode": "unregistered-scope",
         "note": ("bank.native-execution is an existing meter scope. Zero span hits on it is not "
-                 "evidence by itself; no increment is concluded only when every span scope is "
-                 "in the declared SDK allowlist and no span uses the adapter namespace."),
+                 "evidence by itself, and a span that does carry it is a meter/scope mismatch "
+                 "(unregistered-scope), not 'zero increment'. No increment is concluded only when "
+                 "zeroIncrementEstablished is true: all four layers present, the SDK allowlist "
+                 "declared, every export span scoped, nothing outside the allowlist, and no adapter "
+                 "namespace span."),
     }
 
-    missing_layers = [layer for layer in LAYERS if not provided[layer]]
     downstream_has_spans = any(layers[layer] for layer in ("collector", "ingest", "persist"))
     scope_inventory_incomplete = bool(allowed) and bool(export_entries_all) and export_with_scope < len(export_entries_all)
     if missing_layers:

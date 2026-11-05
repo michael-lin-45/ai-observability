@@ -254,77 +254,334 @@ function Get-P06DirectoryDigest {
   } finally { $sha.Dispose() }
 }
 
-function Get-P06GitProvenance {
-  # Records which commit / worktree state an executing input was taken from.
-  param([Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][string]$Path)
-  $head = (& git -C $Repo rev-parse HEAD 2>$null | Out-String).Trim()
-  if ($LASTEXITCODE -ne 0) { throw "git rev-parse HEAD failed in $Repo" }
-  $status = (& git -C $Repo status --porcelain -- $Path 2>$null | Out-String).Trim()
-  return [pscustomobject]@{
-    headCommit = $head
-    pathStatus = $status
-    worktreeClean = [string]::IsNullOrWhiteSpace($status)
+$script:P06SourceRequiredRoles = @('fixture-model', 'mock-reranker-snapshot', 'balance-exploded-classpath', 'java', 'python')
+
+function Get-P06SourceEntryCanonical {
+  # Fixed field order so the frozen baseline and the runtime rows hash identically.
+  # pathMode says how the executed input is produced from its pinned source:
+  #   literal                 the shown path is loaded as-is
+  #   git-blob-derived        a snapshot written into the run dir from a HEAD blob
+  #   jar-extraction-derived  a directory unpacked into the run dir from a frozen jar
+  param($Entry)
+  return [ordered]@{
+    role = [string]$Entry.role
+    kind = [string]$Entry.kind
+    pathMode = if ($Entry.pathMode) { [string]$Entry.pathMode } else { 'literal' }
+    path = ([string]$Entry.path).Replace('\', '/')
+    sourceRef = [string]$Entry.sourceRef
+    sourceCommit = [string]$Entry.sourceCommit
+    sourceState = [string]$Entry.sourceState
+    loading = [string]$Entry.loading
+    digestMode = if ($Entry.digestMode) { [string]$Entry.digestMode } else { 'file' }
+    expectedSha256 = if ($Entry.expectedSha256) { ([string]$Entry.expectedSha256).ToLower() } else { '' }
+    sourceSha256 = if ($Entry.sourceSha256) { ([string]$Entry.sourceSha256).ToLower() } else { '' }
+    version = [string]$Entry.version
+    blobSha256 = if ($Entry.blobSha256) { ([string]$Entry.blobSha256).ToLower() } else { '' }
   }
 }
 
-function Write-P06ExecutionSourceBinding {
-  # Binds the *actually executed* inputs (fixture script, git-exported reranker snapshot,
-  # exploded application classpath, toolchain) to their provenance and loading method.
-  # A missing or re-hashed input is source-binding-unverified; nothing is inferred.
+function Get-P06BytesSha256 {
+  param([Parameter(Mandatory)][byte[]]$Bytes)
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $hash = $sha.ComputeHash($Bytes)
+    return ((($hash | ForEach-Object { $_.ToString('x2') }) -join ''))
+  } finally { $sha.Dispose() }
+}
+
+function Get-P06GitBlobBytes {
+  # Raw bytes of a git blob. A pipeline would pass text and let the console encoding
+  # rewrite the snapshot, so both freeze and run read the same bytes through this helper.
+  param([Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][string]$Spec)
+  $psi = [System.Diagnostics.ProcessStartInfo]::new()
+  $psi.FileName = 'git'
+  foreach ($argument in @('-C', $Repo, 'cat-file', 'blob', $Spec)) { $psi.ArgumentList.Add($argument) }
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $process = [System.Diagnostics.Process]::Start($psi)
+  $memory = [System.IO.MemoryStream]::new()
+  try {
+    $process.StandardOutput.BaseStream.CopyTo($memory)
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { throw ("git cat-file blob {0} failed: {1}" -f $Spec, $stderr.Trim()) }
+    return $memory.ToArray()
+  } finally { $memory.Dispose() }
+}
+
+function Get-P06SourceBaselineDigest {
+  # Self-digest of the frozen baseline. A baseline edited after freeze is
+  # source-baseline-tampered, not silently accepted. ConvertFrom-Json turns an ISO
+  # timestamp back into a DateTime, so it is normalized first or a freshly written
+  # baseline would look tampered after the round trip.
+  param([Parameter(Mandatory)]$Document)
+  $frozenAt = $Document.frozenAt
+  if ($frozenAt -is [datetime]) { $frozenAt = $frozenAt.ToString('yyyy-MM-ddTHH:mm:ss.fffffffzzz') } else { $frozenAt = [string]$frozenAt }
+  $payload = [ordered]@{
+    schema = [string]$Document.schema
+    frozenAt = $frozenAt
+    repo = [string]$Document.repo
+    repoHead = [string]$Document.repoHead
+    releaseId = [string]$Document.releaseId
+    sourceCommit = [string]$Document.sourceCommit
+    entries = @(@($Document.entries) | ForEach-Object { Get-P06SourceEntryCanonical -Entry $_ })
+  }
+  $json = ConvertTo-Json -InputObject $payload -Depth 8 -Compress
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($json))
+    return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+  } finally { $sha.Dispose() }
+}
+
+function Write-P06ExecutionSourceBaseline {
+  # Freeze-time only. Produces the trusted baseline once; runs must compare their
+  # actual inputs against these pinned digests. Re-hashing each run is not a baseline.
   param(
-    [Parameter(Mandatory)][string]$RunDirectory,
-    [Parameter(Mandatory)][object[]]$Entries
+    [Parameter(Mandatory)][string]$BaselinePath,
+    [Parameter(Mandatory)][string]$Repo,
+    [Parameter(Mandatory)][object[]]$Entries,
+    [string]$ReleaseId = '',
+    [string]$SourceCommit = '',
+    [string]$WorkDirectory = ''
   )
+  $head = (& git -C $Repo rev-parse HEAD 2>$null | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) { throw "git rev-parse HEAD failed in $Repo" }
+  if ([string]::IsNullOrWhiteSpace($WorkDirectory)) {
+    $WorkDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ('p06-baseline-work-' + [guid]::NewGuid().ToString('n'))
+  }
   $rows = New-Object System.Collections.Generic.List[object]
-  $problems = New-Object System.Collections.Generic.List[object]
   foreach ($entry in @($Entries)) {
-    $row = [ordered]@{
-      role = [string]$entry.role
-      path = [string]$entry.path
-      kind = [string]$entry.kind
-      sourceRef = [string]$entry.sourceRef
-      sourceCommit = [string]$entry.sourceCommit
-      sourceState = [string]$entry.sourceState
-      loading = [string]$entry.loading
-      digestMode = if ($entry.digestMode) { [string]$entry.digestMode } else { 'file' }
-    }
-    if (-not (Test-Path -LiteralPath $row.path)) {
-      $row['sha256'] = ''
-      $row['verified'] = $false
-      $problems.Add([ordered]@{ role = $row.role; reason = 'source-binding-missing'; detail = $row.path }) | Out-Null
-      $rows.Add($row) | Out-Null
-      continue
-    }
-    if ($row.digestMode -eq 'directory') {
-      $row['sha256'] = Get-P06DirectoryDigest -Path $row.path
-      $row['files'] = @(Get-ChildItem -LiteralPath $row.path -Recurse -File -Force).Count
-    } else {
-      $row['sha256'] = (Get-FileHash -Algorithm SHA256 -LiteralPath $row.path).Hash.ToLower()
-    }
-    if (-not [string]::IsNullOrWhiteSpace([string]$entry.expectedSha256)) {
-      $expected = ([string]$entry.expectedSha256).ToLower()
-      if ($row['sha256'] -ne $expected) {
-        $row['verified'] = $false
-        $problems.Add([ordered]@{ role = $row.role; reason = 'source-binding-unverified'; detail = ("expected={0} actual={1}" -f $expected, $row['sha256']) }) | Out-Null
+    $canonical = Get-P06SourceEntryCanonical -Entry $entry
+    $problem = Get-P06SourceProvenanceProblem -Entry $canonical
+    if ($problem) { throw ("baseline provenance invalid: {0}: {1}" -f $canonical.role, $problem) }
+    if ($canonical.pathMode -eq 'literal') {
+      if (-not (Test-Path -LiteralPath ([string]$entry.path))) { throw ("baseline input missing: {0}" -f [string]$entry.path) }
+      if ($canonical.digestMode -eq 'directory') {
+        $canonical.expectedSha256 = Get-P06DirectoryDigest -Path [string]$entry.path
       } else {
-        $row['verified'] = $true
+        $canonical.expectedSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath ([string]$entry.path)).Hash.ToLower()
       }
+    } elseif ($canonical.pathMode -eq 'git-blob-derived') {
+      # Pin the bytes the run will write as its snapshot, from the same commit.
+      $blob = Get-P06GitBlobBytes -Repo $Repo -Spec ('HEAD:' + $canonical.path)
+      $canonical.expectedSha256 = Get-P06BytesSha256 -Bytes $blob
+      $canonical.sourceSha256 = $canonical.expectedSha256
+    } elseif ($canonical.pathMode -eq 'jar-extraction-derived') {
+      # Pin the digest of the tree the run will unpack, derived only from the frozen jar.
+      if (-not (Test-Path -LiteralPath ([string]$entry.path))) { throw ("baseline jar missing: {0}" -f [string]$entry.path) }
+      $canonical.sourceSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath ([string]$entry.path)).Hash.ToLower()
+      $target = Join-Path $WorkDirectory $canonical.role
+      if (Test-Path -LiteralPath $target) { throw ("baseline work dir already exists: {0}" -f $target) }
+      New-Item -ItemType Directory -Path $WorkDirectory -Force | Out-Null
+      [System.IO.Compression.ZipFile]::ExtractToDirectory([string]$entry.path, $target)
+      $canonical.digestMode = 'directory'
+      $canonical.expectedSha256 = Get-P06DirectoryDigest -Path $target
     } else {
-      $row['verified'] = $true
+      throw ("baseline pathMode unknown: {0}" -f $canonical.pathMode)
     }
-    $rows.Add($row) | Out-Null
+    if ($canonical.sourceRef -and ($canonical.kind -in @('worktree-script', 'git-blob-snapshot'))) {
+      $blobObject = (& git -C $Repo rev-parse ('HEAD:' + $canonical.sourceRef) 2>$null | Out-String).Trim()
+      if ($LASTEXITCODE -eq 0) { $canonical.blobSha256 = $blobObject.ToLower() }
+    }
+    $rows.Add($canonical) | Out-Null
+  }
+  $document = [ordered]@{
+    schema = 'p06-execution-inputs-baseline/v1'
+    frozenAt = (Get-Date).ToString('o')
+    repo = $Repo
+    repoHead = $head
+    releaseId = $ReleaseId
+    sourceCommit = $SourceCommit
+    entries = @($rows.ToArray())
+  }
+  $document['baselineSha256'] = Get-P06SourceBaselineDigest -Document $document
+  $parent = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($BaselinePath))
+  if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent | Out-Null }
+  [System.IO.File]::WriteAllText([System.IO.Path]::GetFullPath($BaselinePath), (ConvertTo-Json -InputObject $document -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  return $document
+}
+
+function Get-P06SourceProvenanceProblem {
+  # Required provenance is validated per kind: code inputs cannot pass with a bare path.
+  param($Entry)
+  $kind = [string]$Entry.kind
+  $commitLike = [string]$Entry.sourceCommit
+  if ($kind -in @('worktree-script', 'git-blob-snapshot', 'frozen-jar-extraction', 'frozen-manifest')) {
+    if ([string]::IsNullOrWhiteSpace([string]$Entry.sourceRef)) { return 'source-provenance-missing:sourceRef' }
+    if ($commitLike -notmatch '^[0-9a-f]{7,40}$') { return 'source-provenance-missing:sourceCommit' }
+    if ([string]::IsNullOrWhiteSpace([string]$Entry.sourceState)) { return 'source-provenance-missing:sourceState' }
+    return ''
+  }
+  if ($kind -eq 'toolchain') {
+    if ([string]::IsNullOrWhiteSpace([string]$Entry.sourceRef)) { return 'source-provenance-missing:sourceRef' }
+    if ([string]::IsNullOrWhiteSpace([string]$Entry.version) -and [string]::IsNullOrWhiteSpace([string]$Entry.sourceState)) { return 'source-provenance-missing:version' }
+    return ''
+  }
+  return ('source-kind-unknown:' + $kind)
+}
+
+function ConvertTo-P06ComparablePath {
+  # Repo-relative paths (git blobs) and absolute paths are both compared separator-insensitively.
+  param([string]$Path)
+  return ([string]$Path).Replace('\', '/').Trim().TrimEnd('/').ToLowerInvariant()
+}
+
+function Test-P06ExecutionSourceBinding {
+  # Compares the actually executed inputs against the frozen baseline (pre and post run).
+  # Fixed reasons: source-baseline-missing / source-baseline-unreadable / source-baseline-tampered /
+  # source-baseline-empty / source-role-missing / source-role-set-mismatch / source-provenance-missing /
+  # source-expectation-missing / source-path-mismatch / source-kind-mismatch / source-binding-missing /
+  # source-binding-unverified / source-input-mutated / source-toolchain-version-mismatch.
+  param(
+    [Parameter(Mandatory)][string]$BaselinePath,
+    [Parameter(Mandatory)][object[]]$Entries,
+    [Parameter(Mandatory)][string]$RunDirectory,
+    [ValidateSet('pre', 'post')][string]$Phase = 'pre',
+    [object]$PreActual = $null
+  )
+  $documentName = if ($Phase -eq 'post') { 'source-bind-post.json' } else { 'source-bind.json' }
+  $problems = New-Object System.Collections.Generic.List[object]
+  $rows = New-Object System.Collections.Generic.List[object]
+  $actualMap = [ordered]@{}
+  $base = [ordered]@{ path = $BaselinePath; baselineSha256 = ''; repoHead = ''; releaseId = '' }
+  $baseline = $null
+  if (-not (Test-Path -LiteralPath $BaselinePath)) {
+    $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-missing'; detail = $BaselinePath }) | Out-Null
+  } else {
+    try {
+      $baseline = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath($BaselinePath)))
+    } catch {
+      $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-unreadable'; detail = "$_" }) | Out-Null
+      $baseline = $null
+    }
+  }
+  if ($baseline) {
+    $base['baselineSha256'] = [string]$baseline.baselineSha256
+    $base['repoHead'] = [string]$baseline.repoHead
+    $base['releaseId'] = [string]$baseline.releaseId
+    $recomputed = Get-P06SourceBaselineDigest -Document $baseline
+    if ($recomputed -ne ([string]$baseline.baselineSha256).ToLower()) {
+      $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-tampered'; detail = ("stored={0} recomputed={1}" -f [string]$baseline.baselineSha256, $recomputed) }) | Out-Null
+    }
+    $frozen = @(@($baseline.entries) | ForEach-Object { Get-P06SourceEntryCanonical -Entry $_ })
+    if ($frozen.Count -eq 0) {
+      $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-empty'; detail = $BaselinePath }) | Out-Null
+    }
+    foreach ($required in $script:P06SourceRequiredRoles) {
+      if (@($frozen | Where-Object { $_.role -eq $required }).Count -eq 0) {
+        $problems.Add([ordered]@{ role = $required; reason = 'source-role-missing'; detail = 'baseline lacks required role' }) | Out-Null
+      }
+    }
+    $actualByRole = [ordered]@{}
+    foreach ($entry in @($Entries)) { $actualByRole[[string]$entry.role] = $entry }
+    $frozenRoles = @($frozen | ForEach-Object { $_.role })
+    foreach ($role in $frozenRoles) {
+      if (-not $actualByRole.Contains($role)) {
+        $problems.Add([ordered]@{ role = $role; reason = 'source-role-set-mismatch'; detail = 'actual input missing' }) | Out-Null
+      }
+    }
+    foreach ($actualRole in $actualByRole.Keys) {
+      if ($frozenRoles -notcontains $actualRole) {
+        $problems.Add([ordered]@{ role = [string]$actualRole; reason = 'source-role-set-mismatch'; detail = 'actual input not in baseline' }) | Out-Null
+      }
+    }
+    foreach ($expect in $frozen) {
+      $row = [ordered]@{
+        role = $expect.role
+        kind = $expect.kind
+        path = $expect.path
+        expectedSha256 = $expect.expectedSha256
+        actualSha256 = ''
+        sourceRef = $expect.sourceRef
+        sourceCommit = $expect.sourceCommit
+        sourceState = $expect.sourceState
+        loading = $expect.loading
+        digestMode = $expect.digestMode
+        verified = $false
+      }
+      $actual = if ($actualByRole.Contains($expect.role)) { $actualByRole[$expect.role] } else { $null }
+      $provenance = Get-P06SourceProvenanceProblem -Entry $expect
+      if ($provenance) {
+        $problems.Add([ordered]@{ role = $expect.role; reason = 'source-provenance-missing'; detail = $provenance }) | Out-Null
+      }
+      if ([string]::IsNullOrWhiteSpace([string]$expect.expectedSha256)) {
+        $problems.Add([ordered]@{ role = $expect.role; reason = 'source-expectation-missing'; detail = 'baseline has no expected digest' }) | Out-Null
+      }
+      # Where the run actually loads from, and which pinned source it must have come from.
+      $actualPath = if ($actual) { [string]$actual.path } else { '' }
+      $actualSourcePath = if ($actual) { [string]$actual.sourcePath } else { '' }
+      if ([string]::IsNullOrWhiteSpace($actualSourcePath)) { $actualSourcePath = $actualPath }
+      $expectedSourcePath = [string]$expect.path
+      $samePath = $false
+      if ($actualPath) {
+        if ($expect.pathMode -eq 'literal') {
+          $samePath = ([string]$actualPath -eq $expectedSourcePath) -or
+            ((ConvertTo-P06ComparablePath $actualPath) -eq (ConvertTo-P06ComparablePath $expectedSourcePath))
+        } else {
+          # Derived inputs are re-created inside the run dir; the pinned source must match.
+          $samePath = (ConvertTo-P06ComparablePath $actualSourcePath) -eq (ConvertTo-P06ComparablePath $expectedSourcePath)
+        }
+      }
+      if ($actual -and ([string]$actual.kind -ne [string]$expect.kind)) {
+        $problems.Add([ordered]@{ role = $expect.role; reason = 'source-kind-mismatch'; detail = ("baseline={0} actual={1}" -f $expect.kind, $actual.kind) }) | Out-Null
+      }
+      if ($actual -and -not $samePath) {
+        $problems.Add([ordered]@{ role = $expect.role; reason = 'source-path-mismatch'; detail = ("baseline={0} actual={1}" -f $expectedSourcePath, $actualSourcePath) }) | Out-Null
+      }
+      if ($expect.pathMode -ne 'literal' -and [string]::IsNullOrWhiteSpace([string]$expect.sourceSha256)) {
+        $problems.Add([ordered]@{ role = $expect.role; reason = 'source-provenance-missing'; detail = 'derived input has no pinned source sha' }) | Out-Null
+      }
+      if ($actual -and $samePath -and -not (Test-Path -LiteralPath $actualPath)) {
+        $problems.Add([ordered]@{ role = $expect.role; reason = 'source-binding-missing'; detail = $actualPath }) | Out-Null
+      } elseif ($actual -and $samePath) {
+        $row['actualSha256'] = if ($expect.digestMode -eq 'directory') {
+          Get-P06DirectoryDigest -Path $actualPath
+        } else {
+          (Get-FileHash -Algorithm SHA256 -LiteralPath $actualPath).Hash.ToLower()
+        }
+        if ($expect.pathMode -eq 'jar-extraction-derived' -and $expect.sourceSha256) {
+          $actualSourceSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $actualSourcePath).Hash.ToLower()
+          if ($actualSourceSha -ne [string]$expect.sourceSha256) {
+            $reason = if ($Phase -eq 'post') { 'source-input-mutated' } else { 'source-binding-unverified' }
+            $problems.Add([ordered]@{ role = $expect.role; reason = $reason; detail = ("source expected={0} actual={1}" -f $expect.sourceSha256, $actualSourceSha) }) | Out-Null
+          }
+        }
+        $actualMap[$expect.role] = $row['actualSha256']
+        $baselineVersion = [string]$expect.version
+        $actualVersion = [string]$actual.version
+        if ($baselineVersion -and $actualVersion -and ($baselineVersion -ne $actualVersion)) {
+          $problems.Add([ordered]@{ role = $expect.role; reason = 'source-toolchain-version-mismatch'; detail = ("baseline={0} actual={1}" -f $baselineVersion, $actualVersion) }) | Out-Null
+        }
+        if ($Phase -eq 'post' -and $PreActual) {
+          $pre = [string]$PreActual[$expect.role]
+          if ($pre -and ($pre -ne $row['actualSha256'])) {
+            $problems.Add([ordered]@{ role = $expect.role; reason = 'source-input-mutated'; detail = ("pre={0} post={1}" -f $pre, $row['actualSha256']) }) | Out-Null
+          }
+        }
+        if ($expect.expectedSha256 -and ($row['actualSha256'] -ne [string]$expect.expectedSha256)) {
+          $reason = if ($Phase -eq 'post') { 'source-input-mutated' } else { 'source-binding-unverified' }
+          $problems.Add([ordered]@{ role = $expect.role; reason = $reason; detail = ("expected={0} actual={1}" -f $expect.expectedSha256, $row['actualSha256']) }) | Out-Null
+        }
+        $row['verified'] = ($problems | Where-Object { $_.role -eq $expect.role }).Count -eq 0
+      }
+      $rows.Add($row) | Out-Null
+    }
   }
   $document = [ordered]@{
     capturedAt = (Get-Date).ToString('o')
+    phase = $Phase
     runDirectory = $RunDirectory
+    baseline = $base
     entries = @($rows.ToArray())
     problems = @($problems.ToArray())
   }
-  [System.IO.File]::WriteAllText((Join-Path $RunDirectory 'source-bind.json'), (ConvertTo-Json -InputObject $document -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  [System.IO.File]::WriteAllText((Join-Path $RunDirectory $documentName), (ConvertTo-Json -InputObject $document -Depth 8), [System.Text.UTF8Encoding]::new($false))
   if ($problems.Count -gt 0) {
-    return (New-P06BindResult -Verdict 'RED' -Reason ([string]$problems[0].reason) -Detail ("{0}: {1}" -f $problems[0].role, $problems[0].detail) -Report $document)
+    return (New-P06BindResult -Verdict 'RED' -Reason ([string]$problems[0].reason) -Detail ("{0}: {1}" -f $problems[0].role, $problems[0].detail) -Report $document -Hashes $actualMap)
   }
-  return (New-P06BindResult -Verdict 'PASS' -Reason 'ok' -Detail ("source binding recorded: {0} input(s)" -f $rows.Count) -Report $document)
+  return (New-P06BindResult -Verdict 'PASS' -Reason 'ok' -Detail ("source binding {0}: {1} input(s) match the frozen baseline" -f $Phase, $rows.Count) -Report $document -Hashes $actualMap)
 }
 
 function Get-P06FreezeHashes {

@@ -64,6 +64,18 @@ function Get-P06RoundVerdict {
     Detail = ("sourceBind={0}/{1}" -f $(if ($sourceVerdict) { $sourceVerdict } else { 'missing' }), $sourceReason)
   }) | Out-Null
 
+  # Post-run re-check: inputs replaced or rewritten during the run must be caught here.
+  # A missing post record cannot be read as "unchanged"; it stays UNDECIDED.
+  $sourceBindPost = if (Test-P06HasProperty $Result 'sourceBindPost') { $Result.sourceBindPost } else { $null }
+  $postVerdict = if (Test-P06HasProperty $sourceBindPost 'verdict') { [string]$sourceBindPost.verdict } else { '' }
+  $postReason = if (Test-P06HasProperty $sourceBindPost 'reason') { [string]$sourceBindPost.reason } else { 'source-binding-post-missing' }
+  $checks.Add([pscustomobject]@{
+    Id = 'source-binding-post'; Ok = ($postVerdict -eq 'PASS')
+    Verdict = $(if ($postVerdict) { 'RED' } else { 'UNDECIDED' })
+    Reason = $(if ($postVerdict) { $postReason } else { 'source-binding-post-missing' })
+    Detail = ("sourceBindPost={0}/{1}" -f $(if ($postVerdict) { $postVerdict } else { 'missing' }), $postReason)
+  }) | Out-Null
+
   $freeze = if (Test-P06HasProperty $Result 'freeze') { $Result.freeze } else { $null }
   $freezeVerdict = if (Test-P06HasProperty $freeze 'verdict') { [string]$freeze.verdict } else { '' }
   $freezeReason = if (Test-P06HasProperty $freeze 'reason') { [string]$freeze.reason } else { 'freeze-missing' }
