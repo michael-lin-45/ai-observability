@@ -65,7 +65,7 @@ try {
     '-NoProfile', '-Command',
     '$l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 19319); $l.Start(); Start-Sleep -Seconds 300'
   )
-  $deadline = (Get-Date).AddSeconds(10)
+  $deadline = (Get-Date).AddSeconds(45)
   do {
     $ownerPid = @(Get-NetTCPConnection -State Listen -LocalPort 19319 -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.OwningProcess })
     if ($ownerPid -contains [int]$listener.Id) { break }

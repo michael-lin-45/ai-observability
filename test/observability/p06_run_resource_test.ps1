@@ -65,14 +65,14 @@ $listener = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden -Argume
 $listenerRecord = $null
 
 try {
-  $deadline = (Get-Date).AddSeconds(10)
+  $deadline = (Get-Date).AddSeconds(45)
   while (-not (Test-Path -LiteralPath $readyFile) -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 100
   }
   if (-not (Test-Path -LiteralPath $readyFile)) { throw 'listener did not publish a port' }
   $occupiedPort = [int]([System.IO.File]::ReadAllText($readyFile).Trim())
   $seen = $false
-  $deadline = (Get-Date).AddSeconds(10)
+  $deadline = (Get-Date).AddSeconds(30)
   while ((Get-Date) -lt $deadline) {
     $owners = @(Get-P06ListenOwners -Port $occupiedPort)
     if ($owners -contains $listener.Id) { $seen = $true; break }

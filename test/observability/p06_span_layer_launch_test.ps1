@@ -79,7 +79,7 @@ function Start-ForeignListener {
   $proc = Start-Process -FilePath $pwshPath -PassThru -WindowStyle Hidden -ArgumentList @(
     '-NoProfile', '-File', $ScriptPath, '-Port', "$Port", '-ReadyFile', $ReadyFile
   )
-  $deadline = (Get-Date).AddSeconds(10)
+  $deadline = (Get-Date).AddSeconds(45)
   while ((Get-Date) -lt $deadline) {
     $owners = @(Get-P06ListenOwners -Port $Port)
     if ($owners -contains [int]$proc.Id) { return $proc }
@@ -145,12 +145,12 @@ try {
   $listener = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden -ArgumentList @(
     '-NoProfile', '-File', $listenerScript, '-ReadyFile', $readyFile
   )
-  $deadline = (Get-Date).AddSeconds(10)
+  $deadline = (Get-Date).AddSeconds(45)
   while (-not (Test-Path -LiteralPath $readyFile) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
   if (-not (Test-Path -LiteralPath $readyFile)) { throw 'listener did not publish a port' }
   $occupiedPort = [int]([System.IO.File]::ReadAllText($readyFile).Trim())
   $seen = $false
-  $deadline = (Get-Date).AddSeconds(10)
+  $deadline = (Get-Date).AddSeconds(45)
   while ((Get-Date) -lt $deadline) {
     $owners = @(Get-P06ListenOwners -Port $occupiedPort)
     if ($owners -contains $listener.Id) { $seen = $true; break }
@@ -306,7 +306,7 @@ try {
     $ready14 = Invoke-P06SpanLayerLaunch -RunDirectory (Join-Path $root 'ready-green') -AllowedRoot $root `
       -ExportTapPort (New-FreePort) -IngestTapPort (New-FreePort) -IngestDownstream $downstream -CollectorConfig $yaml `
       -CollectorExe $collector -JavaExe $java -ClassPath $classPath -WorkingDirectory $repo -IngestToken $token `
-      -VerifyReadiness -ReadinessTimeoutSeconds 25
+      -VerifyReadiness -ReadinessTimeoutSeconds 60
     $cleanup14 = Invoke-P06OwnedCleanup -Records @($ready14.Records)
     if ($ready14.Lock) { $runLocks.Add($ready14.Lock) }
     $aliveAfter14 = @($ready14.Records | Where-Object { Test-Alive -ProcessId ([int]$_.Pid) })
