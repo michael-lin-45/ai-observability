@@ -384,7 +384,46 @@ function Exit-P06RunLock {
     Write-P06StreamText -Stream $Lock.Stream -Text (ConvertTo-Json -InputObject $record -Depth 6)
   } finally {
     $Lock.Stream.Dispose()
+    # Idempotent: a second release must not touch a disposed handle.
+    $Lock.Stream = $null
   }
+}
+
+function Invoke-P06RoundTail {
+  # The run lifecycle lock covers post-run verification, the persist export and the final
+  # verdict, not only the running stack. The tail runs under the handle and the lock is
+  # released only after it returns, so a resumer entering in between gets resume-busy
+  # instead of a second stack next to a round that is still deciding its verdict.
+  param(
+    [Parameter(Mandatory)]$Lock,
+    [Parameter(Mandatory)][scriptblock]$Tail,
+    [string]$RunDirectory = ''
+  )
+  if (-not $Lock -or -not $Lock.Stream) {
+    # No handle means no coverage claim: refuse instead of running the tail unprotected.
+    return (New-P06Result -Verdict 'RED' -Reason 'lock-holder-unconfirmed' -Detail 'round tail requires the held run lock' -RunDirectory $RunDirectory)
+  }
+  $outcome = $null
+  try {
+    $tailOutput = @(& $Tail)
+  } catch {
+    Exit-P06RunLock -Lock $Lock -Outcome 'released' -Verdict 'RED' -Reason 'round-tail-error'
+    throw
+  }
+  # The tail's verdict is the last dictionary it emits; its diagnostics stay on stdout.
+  $outcome = $tailOutput | Where-Object { $_ -is [System.Collections.IDictionary] } | Select-Object -Last 1
+  foreach ($line in @($tailOutput)) {
+    if ($line -is [System.Collections.IDictionary]) { continue }
+    Write-Output $line
+  }
+  $verdict = ''
+  $reason = ''
+  if ($outcome -is [System.Collections.IDictionary]) {
+    if ($outcome.Contains('verdict')) { $verdict = [string]$outcome['verdict'] }
+    if ($outcome.Contains('reason')) { $reason = [string]$outcome['reason'] }
+  }
+  Exit-P06RunLock -Lock $Lock -Outcome 'released' -Verdict $verdict -Reason ('round-tail:' + $reason)
+  return $outcome
 }
 
 function Invoke-P06StartSequence {

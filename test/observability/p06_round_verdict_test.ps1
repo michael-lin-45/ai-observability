@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 $repo = 'D:/GitHub/worktrees/mobile-ai-bank-demo-observation-1102'
 $lib = Join-Path $repo 'test/observability/p06_round_verdict.ps1'
 . $lib
+. (Join-Path $repo 'test/observability/p06_run_resource.ps1')
 
 $parent = if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
   Join-Path $repo 'tmp/test/p06-round'
@@ -112,6 +113,38 @@ Test-Verdict -Id 'P06-ROUND-11' -Result $mutated -ExpectedVerdict 'RED' -Expecte
 $noPost = New-RoundFixture
 $noPost.Remove('sourceBindPost')
 Test-Verdict -Id 'P06-ROUND-12' -Result $noPost -ExpectedVerdict 'UNDECIDED' -ExpectedReason 'source-binding-post-missing'
+
+# P06-ROUND-13 the run lifecycle lock covers post verification and the persist export:
+# a resume attempted while the round tail is unfinished must be resume-busy, and the lock
+# must already be free once the tail has returned.
+$lockRoot = Join-Path $root 'lock-tail'
+New-Item -ItemType Directory -Path $lockRoot | Out-Null
+$lockRun = Join-Path $lockRoot 'round-run'
+$lockInit = Initialize-P06RunDirectory -RunDirectory $lockRun -AllowedRoot $lockRoot -Ports @() -HoldLock
+$tailOut = $null
+if ($lockInit.Verdict -ne 'PASS') {
+  $tailOut = [ordered]@{ duringInit = [ordered]@{ verdict = $lockInit.Verdict; reason = $lockInit.Reason }; duringEnter = [ordered]@{ verdict = 'not-run'; reason = 'not-run' } }
+} else {
+  $tailOut = Invoke-P06RoundTail -Lock $lockInit.Lock -RunDirectory $lockInit.RunDirectory -Tail {
+    $duringInit = Initialize-P06RunDirectory -RunDirectory $lockRun -AllowedRoot $lockRoot -Ports @() -HoldLock
+    $duringEnter = Enter-P06RunLock -RunDirectory $lockRun
+    [ordered]@{
+      verdict = 'PASS'
+      reason = 'ok'
+      duringInit = [ordered]@{ verdict = $duringInit.Verdict; reason = $duringInit.Reason }
+      duringEnter = [ordered]@{ verdict = $duringEnter.Result.Verdict; reason = $duringEnter.Result.Reason }
+    }
+  }
+}
+$afterTail = Enter-P06RunLock -RunDirectory $lockRun
+$afterVerdict = $afterTail.Result.Verdict
+$afterEvent = [string]$afterTail.Result.LockEvent
+if ($afterVerdict -eq 'PASS') { Exit-P06RunLock -Lock $afterTail -Outcome 'released' -Verdict 'PASS' -Reason 'test-cleanup' }
+$ok13 = $lockInit.Verdict -eq 'PASS' `
+  -and $tailOut.duringInit.verdict -eq 'RED' -and $tailOut.duringInit.reason -eq 'resume-busy' `
+  -and $tailOut.duringEnter.verdict -eq 'RED' -and $tailOut.duringEnter.reason -eq 'resume-busy' `
+  -and $afterVerdict -eq 'PASS' -and $afterEvent -eq 'lock-acquired'
+Add-Case -Id 'P06-ROUND-13' -Ok $ok13 -Detail ("init={0} duringInit={1}/{2} duringEnter={3}/{4} afterTail={5}/{6}" -f $lockInit.Verdict, $tailOut.duringInit.verdict, $tailOut.duringInit.reason, $tailOut.duringEnter.verdict, $tailOut.duringEnter.reason, $afterVerdict, $afterEvent)
 
 $elapsed = [math]::Round(((Get-Date) - $started).TotalSeconds, 3)
 $summary = [pscustomobject]@{

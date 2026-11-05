@@ -178,7 +178,8 @@ $shell = $null
 $runLock = $null
 try {
   # Same run lifecycle lock as initial start / resume / the real launcher; held through
-  # this round's recycle and released only after STOP has finished.
+  # this round's recycle, the post verification and the persist export, and released only
+  # after the round tail has finished.
   $init = Initialize-P06RunDirectory -RunDirectory $runDir -AllowedRoot $allowedRoot -Ports $ports -HoldLock
   if ($init.Verdict -ne 'PASS') { throw ("run dir init {0}: {1} {2}" -f $init.Verdict, $init.Reason, $init.Detail) }
   $runLock = $init.Lock
@@ -189,6 +190,94 @@ try {
   $preFreeze = Get-P06FreezeHashes -Directory $release
   [IO.File]::WriteAllText((Join-Path $runDir 'preStartHashes.json'), (ConvertTo-Json -InputObject $preFreeze -Depth 4), [Text.UTF8Encoding]::new($false))
   Write-Output ('PRE_START_FILES=' + $preFreeze.Count)
+
+  # 0b) 派生输入先就位（只读写文件，不启动任何进程）：pre 核验要核对的是本轮真正会加载的
+  # 路径与字节，所以快照/解包必须先于核对完成。
+  $fixtureSrc = Join-Path $repo 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
+  $rerankerTarget = Join-Path $runDir 'mock_reranker.snapshot.py'
+  # Raw blob bytes: the snapshot must be byte-identical to what the frozen baseline pinned.
+  $rerankerBytes = Get-P06GitBlobBytes -Repo $repo -Spec ('HEAD:' + $rerankerRel)
+  [IO.File]::WriteAllBytes($rerankerTarget, $rerankerBytes)
+  $explode = Join-Path $runDir 'exploded/balance'
+  New-Item -ItemType Directory -Path $explode -Force | Out-Null
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($m.balanceJar.path, $explode)
+  $mf = Join-Path $explode 'META-INF/MANIFEST.MF'
+  $mfRaw = Get-Content -LiteralPath $mf -Raw
+  $mfUnfolded = [regex]::Replace($mfRaw, "`r`n ", '').Replace("`n ", '')
+  $startClass = ([regex]::Match($mfUnfolded, 'Start-Class: (.+)')).Groups[1].Value.Trim()
+  if ([string]::IsNullOrWhiteSpace($startClass)) { throw 'Start-Class missing' }
+  $extJoined = ($m.extJars | ForEach-Object { $_.path }) -join ';'
+  $agentCp = "$explode\BOOT-INF\classes;$explode\BOOT-INF\lib\*;$extJoined"
+  $work = Join-Path $runDir 'agent-work'
+  New-Item -ItemType Directory -Path $work -Force | Out-Null
+  $cfg = @"
+bank:
+  demo:
+    llm:
+      provider: OpenAI
+      api-key: 'dummy'
+      api-base: 'http://127.0.0.1:19299/v1'
+      model-name: 'bank-fixture-a'
+      ssl-verify: true
+      temperature: 0.0
+      top-p: 0.8
+      timeout: 120s
+      completion-timeout: 300s
+      max-iterations: 12
+    reranker:
+      api-key: 'dummy-reranker'
+      api-base: 'http://127.0.0.1:18099'
+      model-name: 'mock-reranker'
+      timeout-seconds: 30
+      max-retries: 1
+      extra-body: {}
+"@
+  [IO.File]::WriteAllText((Join-Path $work 'application-intent_local.yml'), $cfg, [Text.UTF8Encoding]::new($false))
+
+  # 0c) 来源 pre 核验：必须在整栈启动之前。期望摘要只从 freeze 产出的基准读取，并与
+  # manifest 的 executionInputsBaseline 锚（基准字节 SHA / release / 输入集合）只读比对。
+  # 非 PASS 立即阻断：不启动任何层、不发请求。
+  $javaVersion = (((& $java -version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
+  $pythonVersion = (((& python --version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
+  $sourceEntries = New-Object System.Collections.Generic.List[object]
+  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $fixtureSrc; loading = ('python ' + $fixtureSrc + ' --port 19299') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $rerankerTarget; sourcePath = $rerankerRel; loading = ('python ' + $rerankerTarget + ' 18099 (bytes from HEAD:' + $rerankerRel + ')') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $explode; sourcePath = [string]$m.balanceJar.path; digestMode = 'directory'; loading = ('-cp ' + $agentCp) }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'balance-jar-source'; kind = 'frozen-manifest'; path = [string]$m.balanceJar.path; loading = 'extracted into balance-exploded-classpath' }) | Out-Null
+  $index = 0
+  foreach ($ext in @($m.extJars)) {
+    $sourceEntries.Add([ordered]@{ role = ('ext-jar-' + $index); kind = 'frozen-manifest'; path = [string]$ext.path; loading = 'classpath entry' }) | Out-Null
+    $index++
+  }
+  $sourceEntries.Add([ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; version = $javaVersion; loading = 'java process launcher' }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'python'; kind = 'toolchain'; path = $python; version = $pythonVersion; loading = 'fixture and reranker launcher' }) | Out-Null
+  $sourceBind = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries @($sourceEntries.ToArray()) -RunDirectory $runDir -Phase pre -ManifestPath $manifestPath -ExpectedReleaseId $ReleaseId
+  $sourceBindPost = $null
+  Write-Output ('SOURCE_BIND=' + $sourceBind.Verdict + '/' + $sourceBind.Reason + ' baseline=' + $baselinePath)
+  if ($sourceBind.Verdict -ne 'PASS') {
+    $preflightBlock = [ordered]@{
+      runId = $RunId
+      releaseId = $ReleaseId
+      runDir = $runDir
+      adapterScope = $AdapterScope
+      verdict = 'RED'
+      reason = [string]$sourceBind.Reason
+      blocked = 'source-preflight'
+      stage = 'pre-start'
+      layersStarted = [int]$records.Count
+      requestsSent = 0
+      turn = $null
+      sourceBind = [ordered]@{ verdict = $sourceBind.Verdict; reason = $sourceBind.Reason; detail = $sourceBind.Detail; baseline = $baselinePath }
+    }
+    [IO.File]::WriteAllText((Join-Path $runDir 'round-result.json'), (ConvertTo-Json -InputObject $preflightBlock -Depth 8), [Text.UTF8Encoding]::new($false))
+    if ($runLock) {
+      Exit-P06RunLock -Lock $runLock -Outcome 'released' -Verdict 'RED' -Reason ('preflight-blocked:' + $sourceBind.Reason)
+      $runLock = $null
+    }
+    Write-Output ('PREFLIGHT_BLOCKED=' + $sourceBind.Reason + ' layers=0 requests=0')
+    exit 1
+  }
 
   # 1) 空库：schema 只从冻结 backend jar 取
   $schemaTarget = Join-Path $runDir 'schema.sql'
@@ -244,12 +333,7 @@ try {
   }
 
   # 5) 夹具模型 + mock reranker（辅助进程：端口归属 + 可连接）
-  $fixtureSrc = Join-Path $repo 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
-  $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
-  $rerankerTarget = Join-Path $runDir 'mock_reranker.snapshot.py'
-  # Raw blob bytes: the snapshot must be byte-identical to what the frozen baseline pinned.
-  $rerankerBytes = Get-P06GitBlobBytes -Repo $repo -Spec ('HEAD:' + $rerankerRel)
-  [IO.File]::WriteAllBytes($rerankerTarget, $rerankerBytes)
+  # 快照字节已在 0b 就位并被 pre 核验过，这里只负责启动。
   $null = Start-Owned 'fixture-model' $python @($fixtureSrc, '--port', '19299') $runDir
   $fr = $records[$records.Count - 1]
   $r = Wait-CLayer -Name 'fixture-model' -Record $fr -Ports @(19299) -TcpOnly -TimeoutSeconds 60
@@ -260,41 +344,7 @@ try {
   if ($r.Verdict -ne 'PASS') { throw ("reranker readiness {0}: {1}" -f $r.Reason, $r.Detail) }
 
   # 6) balance SUT：端口归属 + Spring Boot Started 信号
-  $explode = Join-Path $runDir 'exploded/balance'
-  New-Item -ItemType Directory -Path $explode -Force | Out-Null
-  [System.IO.Compression.ZipFile]::ExtractToDirectory($m.balanceJar.path, $explode)
-  $mf = Join-Path $explode 'META-INF/MANIFEST.MF'
-  $mfRaw = Get-Content -LiteralPath $mf -Raw
-  $mfUnfolded = [regex]::Replace($mfRaw, "`r`n ", '').Replace("`n ", '')
-  $startClass = ([regex]::Match($mfUnfolded, 'Start-Class: (.+)')).Groups[1].Value.Trim()
-  if ([string]::IsNullOrWhiteSpace($startClass)) { throw 'Start-Class missing' }
-  $extJoined = ($m.extJars | ForEach-Object { $_.path }) -join ';'
-  $agentCp = "$explode\BOOT-INF\classes;$explode\BOOT-INF\lib\*;$extJoined"
-  $work = Join-Path $runDir 'agent-work'
-  New-Item -ItemType Directory -Path $work -Force | Out-Null
-  $cfg = @"
-bank:
-  demo:
-    llm:
-      provider: OpenAI
-      api-key: 'dummy'
-      api-base: 'http://127.0.0.1:19299/v1'
-      model-name: 'bank-fixture-a'
-      ssl-verify: true
-      temperature: 0.0
-      top-p: 0.8
-      timeout: 120s
-      completion-timeout: 300s
-      max-iterations: 12
-    reranker:
-      api-key: 'dummy-reranker'
-      api-base: 'http://127.0.0.1:18099'
-      model-name: 'mock-reranker'
-      timeout-seconds: 30
-      max-retries: 1
-      extra-body: {}
-"@
-  [IO.File]::WriteAllText((Join-Path $work 'application-intent_local.yml'), $cfg, [Text.UTF8Encoding]::new($false))
+  # 解包目录、classpath 与 intent 配置已在 0b/0c 就位并通过 pre 核验，这里只负责启动。
   $bankEnv = Get-JiuwenBankRemoteEnvironment 0
   $agentArgs = @('-cp', $agentCp, $startClass, '--server.port=18201', '--openjiuwen.service.otel.enabled=true',
     '--openjiuwen.service.otel.endpoint=http://127.0.0.1:14318', '--openjiuwen.service.otel.protocol=http',
@@ -309,26 +359,6 @@ bank:
   $saved = Save-P06Ownership -RunDirectory $runDir -Records @($records.ToArray())
   if ($saved.Verdict -ne 'PASS') { throw ("ownership save: {0} {1}" -f $saved.Reason, $saved.Detail) }
   Write-Output 'OWNERSHIP_SAVED'
-
-  # 7b) 实际执行输入与冻结基准核对（pre）。本轮只给出真实加载路径、来源路径与加载方式；
-  # 期望摘要仅从 freeze 产出的基准读取，本轮重算出来的哈希不能被当作期望值。
-  $javaVersion = (((& $java -version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
-  $pythonVersion = (((& python --version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
-  $sourceEntries = New-Object System.Collections.Generic.List[object]
-  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $fixtureSrc; loading = ('python ' + $fixtureSrc + ' --port 19299') }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $rerankerTarget; sourcePath = $rerankerRel; loading = ('python ' + $rerankerTarget + ' 18099 (bytes from HEAD:' + $rerankerRel + ')') }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $explode; sourcePath = [string]$m.balanceJar.path; digestMode = 'directory'; loading = ('-cp ' + $agentCp) }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'balance-jar-source'; kind = 'frozen-manifest'; path = [string]$m.balanceJar.path; loading = 'extracted into balance-exploded-classpath' }) | Out-Null
-  $index = 0
-  foreach ($ext in @($m.extJars)) {
-    $sourceEntries.Add([ordered]@{ role = ('ext-jar-' + $index); kind = 'frozen-manifest'; path = [string]$ext.path; loading = 'classpath entry' }) | Out-Null
-    $index++
-  }
-  $sourceEntries.Add([ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; version = $javaVersion; loading = 'java process launcher' }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'python'; kind = 'toolchain'; path = $python; version = $pythonVersion; loading = 'fixture and reranker launcher' }) | Out-Null
-  $sourceBind = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries @($sourceEntries.ToArray()) -RunDirectory $runDir -Phase pre
-  $sourceBindPost = $null
-  Write-Output ('SOURCE_BIND=' + $sourceBind.Verdict + '/' + $sourceBind.Reason + ' baseline=' + $baselinePath)
 
   $portEvidence = New-Object System.Collections.Generic.List[object]
   $ownedPids = @($records | ForEach-Object { [int]$_.Pid })
@@ -378,80 +408,81 @@ bank:
   $shell = $stop
   Write-Output ('STOPPED verdict={0} reason={1} {2}' -f $stop.Verdict, $stop.Reason, $stop.Detail)
   $stopSummary = [ordered]@{ verdict = $stop.Verdict; reason = $stop.Reason; detail = $stop.Detail }
-  # Recycle of this round's own processes is finished: the run lifecycle lock can go.
-  if ($runLock) {
-    Exit-P06RunLock -Lock $runLock -Outcome 'released' -Verdict $stop.Verdict -Reason ('round-recycled:' + $stop.Reason)
-    $runLock = $null
+  # 10b–12) STOP 只回收自有进程；post 复核、H2 导出与最终判决仍在 run 生命周期锁内完成。
+  # 锁只在 tail 返回之后释放，因此在这段时间里续跑只会得到 resume-busy，不会起第二套栈。
+  $roundOutcome = Invoke-P06RoundTail -Lock $runLock -RunDirectory $runDir -Tail {
+    # 10b) 运行结束后再核对一次：运行中被替换/改写（或 HEAD 移动导致新快照内容变化）
+    # 必须在这里被抓到，而不是只靠启动前那一遍。
+    $sourceBindPost = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries @($sourceEntries.ToArray()) -RunDirectory $runDir -Phase post -PreActual $sourceBind.Hashes
+    Write-Output ('SOURCE_BIND_POST=' + $sourceBindPost.Verdict + '/' + $sourceBindPost.Reason)
+
+    # 11) 停栈后从本轮 H2 导出 persist 原件
+    $spansCsv = Join-Path $runDir 'spans.csv'
+    $sql = "CALL CSVWRITE('" + ($spansCsv.Replace('\','/')) + "', 'SELECT SPAN_ID, TRACE_ID, PARENT_SPAN_ID, OPERATION_NAME, SERVICE_NAME, ATTRIBUTES FROM spans', 'UTF-8')"
+    & $java -cp $m.h2Jar.path org.h2.tools.Shell -url $dbUrl -user sa -password '' -sql $sql
+    $persistExit = $LASTEXITCODE
+    $rows = @(if (Test-Path -LiteralPath $spansCsv) { Import-Csv -LiteralPath $spansCsv } else { @() })
+    $persistRows = @($rows | ForEach-Object {
+        $attrs = $null
+        if ($_.ATTRIBUTES) {
+          try { $attrs = ConvertFrom-Json -InputObject $_.ATTRIBUTES } catch { $attrs = $null }
+        }
+        [ordered]@{
+          spanId = $_.SPAN_ID; traceId = $_.TRACE_ID; parentSpanId = $_.PARENT_SPAN_ID
+          name = $_.OPERATION_NAME; serviceName = $_.SERVICE_NAME
+          attributes = $attrs
+        }
+      })
+    $spansJson = Join-Path $runDir 'spans.json'
+    [IO.File]::WriteAllText($spansJson, (ConvertTo-Json -InputObject @($persistRows) -Depth 5 -AsArray), [Text.UTF8Encoding]::new($false))
+    Write-Output ('PERSIST_ROWS=' + $persistRows.Count + ' exit=' + $persistExit)
+
+    # 12) 冻结完整性 + 四层绑定判决
+    $post = Get-P06FreezeHashes -Directory $release
+    [IO.File]::WriteAllText((Join-Path $runDir 'postRunHashes.json'), (ConvertTo-Json -InputObject $post -Depth 4), [Text.UTF8Encoding]::new($false))
+    $freeze = Compare-P06FreezeHashes -PreStart $preFreeze -PostRun $post
+    Write-Output ('FREEZE=' + $freeze.Verdict + '/' + $freeze.Reason)
+    # The adapter increment is decided by the candidate's declared SDK span-scope allowlist,
+    # not by zero span hits on the meter scope bank.native-execution.
+    $allowedScopes = @()
+    if ($m.PSObject.Properties.Name -contains 'sdkScopeInventory') { $allowedScopes = @($m.sdkScopeInventory | ForEach-Object { [string]$_ }) }
+    $adapterPrefix = ''
+    if ($m.PSObject.Properties.Name -contains 'adapterScopePrefix') { $adapterPrefix = [string]$m.adapterScopePrefix }
+    $bind = Invoke-P06BindingCheck -RunDirectory $runDir -RunId $RunId `
+      -Export $exportLedger -Collector $collectorLedger -Ingest $ingestLedger -Persist $spansJson `
+      -AdapterScope $AdapterScope -AllowedScopes $allowedScopes -AdapterScopePrefix $adapterPrefix `
+      -PythonExe $python -ReportPath (Join-Path $runDir 'binding-report.json')
+    Write-Output ('BIND=' + $bind.Verdict + '/' + $bind.Reason + '/' + $bind.Detail)
+
+    $tailResult = [ordered]@{
+      runId = $RunId
+      releaseId = $ReleaseId
+      runDir = $runDir
+      adapterScope = $AdapterScope
+      turn = $turn
+      layerHits = [ordered]@{ export = $exportHits; collector = $collectorHits; ingest = $ingestHits }
+      persistRows = $persistRows.Count
+      persistExit = $persistExit
+      readiness = $readiness.ToArray()
+      portEvidence = $portEvidence.ToArray()
+      processEvidence = $procEvidence
+      stop = $stopSummary
+      freeze = [ordered]@{ verdict = $freeze.Verdict; reason = $freeze.Reason; detail = $freeze.Detail }
+      bind = [ordered]@{ verdict = $bind.Verdict; reason = $bind.Reason; detail = $bind.Detail; runId = $bind.RunId; adapterScope = $bind.AdapterScope; adapterHits = $bind.AdapterHits; allowedScopes = @($allowedScopes) }
+      sourceBind = [ordered]@{ verdict = $sourceBind.Verdict; reason = $sourceBind.Reason; detail = $sourceBind.Detail; baseline = $baselinePath }
+      sourceBindPost = [ordered]@{ verdict = $sourceBindPost.Verdict; reason = $sourceBindPost.Reason; detail = $sourceBindPost.Detail }
+    }
+    # One blocking gate per reason code; no failure is absorbed into PASS.
+    $roundVerdict = Get-P06RoundVerdict -Result $tailResult
+    $tailResult['verdict'] = $roundVerdict.Verdict
+    $tailResult['reason'] = $roundVerdict.Reason
+    $tailResult['verdictChecks'] = $roundVerdict.Checks
+    [IO.File]::WriteAllText((Join-Path $runDir 'round-result.json'), (ConvertTo-Json -InputObject $tailResult -Depth 8), [Text.UTF8Encoding]::new($false))
+    Write-Output ('ROUND=' + $tailResult['verdict'] + '/' + $tailResult['reason'])
+    return $tailResult
   }
-
-  # 10b) 运行结束后再核对一次：运行中被替换/改写（或 HEAD 移动导致新快照内容变化）
-  # 必须在这里被抓到，而不是只靠启动前那一遍。
-  $sourceBindPost = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries @($sourceEntries.ToArray()) -RunDirectory $runDir -Phase post -PreActual $sourceBind.Hashes
-  Write-Output ('SOURCE_BIND_POST=' + $sourceBindPost.Verdict + '/' + $sourceBindPost.Reason)
-
-  # 11) 停栈后从本轮 H2 导出 persist 原件
-  $spansCsv = Join-Path $runDir 'spans.csv'
-  $sql = "CALL CSVWRITE('" + ($spansCsv.Replace('\','/')) + "', 'SELECT SPAN_ID, TRACE_ID, PARENT_SPAN_ID, OPERATION_NAME, SERVICE_NAME, ATTRIBUTES FROM spans', 'UTF-8')"
-  & $java -cp $m.h2Jar.path org.h2.tools.Shell -url $dbUrl -user sa -password '' -sql $sql
-  $persistExit = $LASTEXITCODE
-  $rows = @(if (Test-Path -LiteralPath $spansCsv) { Import-Csv -LiteralPath $spansCsv } else { @() })
-  $persistRows = @($rows | ForEach-Object {
-      $attrs = $null
-      if ($_.ATTRIBUTES) {
-        try { $attrs = ConvertFrom-Json -InputObject $_.ATTRIBUTES } catch { $attrs = $null }
-      }
-      [ordered]@{
-        spanId = $_.SPAN_ID; traceId = $_.TRACE_ID; parentSpanId = $_.PARENT_SPAN_ID
-        name = $_.OPERATION_NAME; serviceName = $_.SERVICE_NAME
-        attributes = $attrs
-      }
-    })
-  $spansJson = Join-Path $runDir 'spans.json'
-  [IO.File]::WriteAllText($spansJson, (ConvertTo-Json -InputObject @($persistRows) -Depth 5 -AsArray), [Text.UTF8Encoding]::new($false))
-  Write-Output ('PERSIST_ROWS=' + $persistRows.Count + ' exit=' + $persistExit)
-
-  # 12) 冻结完整性 + 四层绑定判决
-  $post = Get-P06FreezeHashes -Directory $release
-  [IO.File]::WriteAllText((Join-Path $runDir 'postRunHashes.json'), (ConvertTo-Json -InputObject $post -Depth 4), [Text.UTF8Encoding]::new($false))
-  $freeze = Compare-P06FreezeHashes -PreStart $preFreeze -PostRun $post
-  Write-Output ('FREEZE=' + $freeze.Verdict + '/' + $freeze.Reason)
-  # The adapter increment is decided by the candidate's declared SDK span-scope allowlist,
-  # not by zero span hits on the meter scope bank.native-execution.
-  $allowedScopes = @()
-  if ($m.PSObject.Properties.Name -contains 'sdkScopeInventory') { $allowedScopes = @($m.sdkScopeInventory | ForEach-Object { [string]$_ }) }
-  $adapterPrefix = ''
-  if ($m.PSObject.Properties.Name -contains 'adapterScopePrefix') { $adapterPrefix = [string]$m.adapterScopePrefix }
-  $bind = Invoke-P06BindingCheck -RunDirectory $runDir -RunId $RunId `
-    -Export $exportLedger -Collector $collectorLedger -Ingest $ingestLedger -Persist $spansJson `
-    -AdapterScope $AdapterScope -AllowedScopes $allowedScopes -AdapterScopePrefix $adapterPrefix `
-    -PythonExe $python -ReportPath (Join-Path $runDir 'binding-report.json')
-  Write-Output ('BIND=' + $bind.Verdict + '/' + $bind.Reason + '/' + $bind.Detail)
-
-  $result = [ordered]@{
-    runId = $RunId
-    releaseId = $ReleaseId
-    runDir = $runDir
-    adapterScope = $AdapterScope
-    turn = $turn
-    layerHits = [ordered]@{ export = $exportHits; collector = $collectorHits; ingest = $ingestHits }
-    persistRows = $persistRows.Count
-    persistExit = $persistExit
-    readiness = $readiness.ToArray()
-    portEvidence = $portEvidence.ToArray()
-    processEvidence = $procEvidence
-    stop = $stopSummary
-    freeze = [ordered]@{ verdict = $freeze.Verdict; reason = $freeze.Reason; detail = $freeze.Detail }
-    bind = [ordered]@{ verdict = $bind.Verdict; reason = $bind.Reason; detail = $bind.Detail; runId = $bind.RunId; adapterScope = $bind.AdapterScope; adapterHits = $bind.AdapterHits; allowedScopes = @($allowedScopes) }
-    sourceBind = [ordered]@{ verdict = $sourceBind.Verdict; reason = $sourceBind.Reason; detail = $sourceBind.Detail; baseline = $baselinePath }
-    sourceBindPost = $(if ($sourceBindPost) { [ordered]@{ verdict = $sourceBindPost.Verdict; reason = $sourceBindPost.Reason; detail = $sourceBindPost.Detail } } else { $null })
-  }
-  # One blocking gate per reason code; no failure is absorbed into PASS.
-  $roundVerdict = Get-P06RoundVerdict -Result $result
-  $result['verdict'] = $roundVerdict.Verdict
-  $result['reason'] = $roundVerdict.Reason
-  $result['verdictChecks'] = $roundVerdict.Checks
-  [IO.File]::WriteAllText((Join-Path $runDir 'round-result.json'), (ConvertTo-Json -InputObject $result -Depth 8), [Text.UTF8Encoding]::new($false))
-  Write-Output ('ROUND=' + $result['verdict'] + '/' + $result['reason'])
+  $runLock = $null
+  $result = $roundOutcome
 
   # 13) 证据目录（原件仍留在 tmp，证据目录只放判定所需的小件）
   New-Item -ItemType Directory -Path $evidence | Out-Null

@@ -132,8 +132,18 @@ try {
   }
   $javaVersion = (((& $java -version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
   $pythonVersion = (((& python --version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
+  # The freeze manifest anchors the execution-input baseline: its byte SHA, release id
+  # and input set are pinned there, so the baseline cannot be replaced after the freeze.
+  $freezeBaseline = Join-Path $freeze 'execution-inputs-baseline.json'
+  [System.IO.File]::WriteAllText($freezeBaseline, '{"releaseId":"bind03-release","entries":[{"role":"fixture-model"}]}', [System.Text.UTF8Encoding]::new($false))
   $manifest = [ordered]@{
     sourceCommit = 'BIND03-fixture'
+    executionInputsBaseline = [ordered]@{
+      path = $freezeBaseline
+      baselineSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $freezeBaseline).Hash
+      releaseId = 'bind03-release'
+      roles = @('fixture-model')
+    }
     toolchain = [ordered]@{ pwsh = $PSVersionTable.PSVersion.ToString(); java = $javaVersion; python = $pythonVersion }
     backendJar = [ordered]@{ path = (Join-Path $freeze 'backend.jar'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $freeze 'backend.jar')).Hash }
     balanceJar = [ordered]@{ path = (Join-Path $freeze 'balance.jar'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $freeze 'balance.jar')).Hash }
@@ -158,6 +168,11 @@ try {
   [System.IO.File]::WriteAllText($incompletePath, (ConvertTo-Json -InputObject $incomplete -Depth 12), [System.Text.UTF8Encoding]::new($false))
   $incompleteHashes = Join-Path $root 'incomplete-hashes.json'
   $incompleteResult = Test-P06FreezeManifest -ManifestPath $incompletePath -HashesPath $incompleteHashes
+  $noAnchor = [ordered]@{}
+  foreach ($key in $manifest.Keys) { if ($key -ne 'executionInputsBaseline') { $noAnchor[$key] = $manifest[$key] } }
+  $noAnchorPath = Join-Path $root 'freeze-manifest-no-anchor.json'
+  [System.IO.File]::WriteAllText($noAnchorPath, (ConvertTo-Json -InputObject $noAnchor -Depth 12), [System.Text.UTF8Encoding]::new($false))
+  $noAnchorResult = Test-P06FreezeManifest -ManifestPath $noAnchorPath -HashesPath (Join-Path $root 'no-anchor-hashes.json')
   $preHashes = Get-P06FreezeHashes -Directory $freeze
   $unchanged = Compare-P06FreezeHashes -PreStart $preHashes -PostRun $preHashes
   [System.IO.File]::WriteAllText((Join-Path $freeze 'lazy.copy.class'), 'post-start-copy', [System.Text.UTF8Encoding]::new($false))
@@ -166,9 +181,11 @@ try {
   $ok03 = $manifestOk.Verdict -eq 'PASS' -and (Test-Path -LiteralPath $preStartPath) `
     -and $incompleteResult.Verdict -eq 'RED' -and $incompleteResult.Reason -eq 'freeze-incomplete' `
     -and -not (Test-Path -LiteralPath $incompleteHashes) `
+    -and $noAnchorResult.Verdict -eq 'RED' -and $noAnchorResult.Reason -eq 'freeze-incomplete' `
+    -and $noAnchorResult.Detail -like '*executionInputsBaseline*' `
     -and $unchanged.Verdict -eq 'PASS' `
     -and $mutated.Verdict -eq 'RED' -and $mutated.Reason -eq 'freeze-mutated'
-  Add-Case -Id 'P06-BIND-03' -Status $(if ($ok03) { 'PASS' } else { 'FAIL' }) -Detail ("manifest={0} incomplete={1}/{2} unchanged={3} mutated={4}/{5}" -f $manifestOk.Verdict, $incompleteResult.Verdict, $incompleteResult.Reason, $unchanged.Verdict, $mutated.Verdict, $mutated.Reason)
+  Add-Case -Id 'P06-BIND-03' -Status $(if ($ok03) { 'PASS' } else { 'FAIL' }) -Detail ("manifest={0} incomplete={1}/{2} noAnchor={3}/{4} unchanged={5} mutated={6}/{7}" -f $manifestOk.Verdict, $incompleteResult.Verdict, $incompleteResult.Reason, $noAnchorResult.Verdict, $noAnchorResult.Reason, $unchanged.Verdict, $mutated.Verdict, $mutated.Reason)
   # P06-BIND-04 a record that carries valid spans plus a sibling parseError must not
   # expand to "valid spans only"; fixed reason code parse-error.
   $dir04 = Join-Path $root 'bind04-run'
@@ -350,6 +367,167 @@ try {
   $ok12 = $path12.Verdict -eq 'RED' -and $path12.Reason -eq 'source-path-mismatch' `
     -and ($mismatchRoles -contains 'fixture-model') -and ($mismatchRoles -contains 'balance-exploded-classpath')
   Add-Case -Id 'P06-BIND-12' -Status $(if ($ok12) { 'PASS' } else { 'FAIL' }) -Detail ("pathMismatch={0}/{1} roles={2}" -f $path12.Verdict, $path12.Reason, ($mismatchRoles -join ','))
+
+  # P06-BIND-13 the baseline is create-only: a second freeze at the same path and the same
+  # release id fails with a fixed reason code and leaves the frozen bytes untouched.
+  $dupDir = Join-Path $root 'source-baseline-dup'
+  New-Item -ItemType Directory -Path $dupDir | Out-Null
+  $dupPath = Join-Path $dupDir 'execution-inputs-baseline.json'
+  $null = New-SourceBaseline -BaselinePath $dupPath -WorkDirectory (Join-Path $dupDir 'work') -FixturePath $fixtureCopy
+  $dupShaBefore = (Get-FileHash -Algorithm SHA256 -LiteralPath $dupPath).Hash
+  [System.IO.File]::WriteAllText($fixtureCopy, 'print("fixture-v2")', [System.Text.UTF8Encoding]::new($false))
+  $dupError = ''
+  try {
+    $null = New-SourceBaseline -BaselinePath $dupPath -WorkDirectory (Join-Path $dupDir 'work2') -FixturePath $fixtureCopy
+  } catch {
+    $dupError = $_.Exception.Message
+  }
+  [System.IO.File]::WriteAllText($fixtureCopy, 'print("fixture")', [System.Text.UTF8Encoding]::new($false))
+  $dupShaAfter = (Get-FileHash -Algorithm SHA256 -LiteralPath $dupPath).Hash
+  $dupReadOnly = Test-P06ExecutionSourceBinding -BaselinePath $dupPath -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $ok13 = (Test-Path -LiteralPath $dupPath) -and ($dupError -like '*source-baseline-duplicate*') `
+    -and ($dupShaBefore -eq $dupShaAfter) `
+    -and $dupReadOnly.Verdict -eq 'PASS'
+  Add-Case -Id 'P06-BIND-13' -Status $(if ($ok13) { 'PASS' } else { 'FAIL' }) -Detail ("secondFreeze={0} shaSame={1} readOnly={2}" -f ($dupError -replace '^.*: ', ''), ($dupShaBefore -eq $dupShaAfter), $dupReadOnly.Verdict)
+
+  # P06-BIND-14 the manifest anchor pins the baseline bytes, the release id and the input
+  # set; each of them, when it disagrees with the baseline, is a fixed anchor mismatch.
+  $anchorDir = Join-Path $root 'anchor'
+  New-Item -ItemType Directory -Path $anchorDir | Out-Null
+  $baselineDoc14 = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($baselinePath))
+  $baselineSha14 = (Get-FileHash -Algorithm SHA256 -LiteralPath $baselinePath).Hash.ToLower()
+  $baselineRoles14 = @(@($baselineDoc14.entries) | ForEach-Object { [string]$_.role })
+  function New-AnchorManifest {
+    param([string]$Path, [string]$Sha, [string]$ReleaseId, [string[]]$Roles, [switch]$NoAnchor)
+    $document = [ordered]@{ sourceCommit = $headCommit }
+    if (-not $NoAnchor) {
+      $document['executionInputsBaseline'] = [ordered]@{ path = $baselinePath; baselineSha256 = $Sha; releaseId = $ReleaseId; roles = @($Roles) }
+    }
+    [System.IO.File]::WriteAllText($Path, (ConvertTo-Json -InputObject $document -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  }
+  $anchorGreen = Join-Path $anchorDir 'anchor-green.json'
+  New-AnchorManifest -Path $anchorGreen -Sha $baselineSha14 -ReleaseId 'test-release' -Roles $baselineRoles14
+  $anchorGreenResult = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase pre -ManifestPath $anchorGreen
+  $anchorSha = Join-Path $anchorDir 'anchor-sha.json'
+  New-AnchorManifest -Path $anchorSha -Sha ('0' * 64) -ReleaseId 'test-release' -Roles $baselineRoles14
+  $anchorShaResult = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase pre -ManifestPath $anchorSha
+  $anchorRelease = Join-Path $anchorDir 'anchor-release.json'
+  New-AnchorManifest -Path $anchorRelease -Sha $baselineSha14 -ReleaseId 'other-release' -Roles $baselineRoles14
+  $anchorReleaseResult = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase pre -ManifestPath $anchorRelease
+  $anchorRoles = Join-Path $anchorDir 'anchor-roles.json'
+  New-AnchorManifest -Path $anchorRoles -Sha $baselineSha14 -ReleaseId 'test-release' -Roles @($baselineRoles14 | Select-Object -First 3)
+  $anchorRolesResult = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase pre -ManifestPath $anchorRoles
+  $anchorMissing = Join-Path $anchorDir 'anchor-missing.json'
+  New-AnchorManifest -Path $anchorMissing -Sha $baselineSha14 -ReleaseId 'test-release' -Roles $baselineRoles14 -NoAnchor
+  $anchorMissingResult = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase pre -ManifestPath $anchorMissing
+  $runRelease = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actual07 -RunDirectory $runDir07 -Phase pre -ManifestPath $anchorGreen -ExpectedReleaseId 'run-release'
+  $ok14 = $anchorGreenResult.Verdict -eq 'PASS' `
+    -and $anchorShaResult.Verdict -eq 'RED' -and $anchorShaResult.Reason -eq 'source-baseline-anchor-mismatch' -and $anchorShaResult.Detail -like '*baselineSha256*' `
+    -and $anchorReleaseResult.Verdict -eq 'RED' -and $anchorReleaseResult.Reason -eq 'source-baseline-anchor-mismatch' -and $anchorReleaseResult.Detail -like '*releaseId*' `
+    -and $anchorRolesResult.Verdict -eq 'RED' -and $anchorRolesResult.Reason -eq 'source-baseline-anchor-mismatch' -and $anchorRolesResult.Detail -like '*roles*' `
+    -and $anchorMissingResult.Verdict -eq 'RED' -and $anchorMissingResult.Reason -eq 'source-baseline-anchor-missing' `
+    -and $runRelease.Verdict -eq 'RED' -and $runRelease.Reason -eq 'source-baseline-anchor-mismatch'
+  Add-Case -Id 'P06-BIND-14' -Status $(if ($ok14) { 'PASS' } else { 'FAIL' }) -Detail ("green={0} sha={1}/{2} release={3}/{4} roles={5}/{6} missing={7}/{8} runRelease={9}/{10}" -f $anchorGreenResult.Verdict, $anchorShaResult.Verdict, $anchorShaResult.Reason, $anchorReleaseResult.Verdict, $anchorReleaseResult.Reason, $anchorRolesResult.Verdict, $anchorRolesResult.Reason, $anchorMissingResult.Verdict, $anchorMissingResult.Reason, $runRelease.Verdict, $runRelease.Reason)
+
+  # P06-BIND-15 a repeated role never overwrites the earlier one: freeze refuses it and
+  # the run comparison refuses a baseline or an actual set that repeats a role.
+  $dupRoleDir = Join-Path $root 'role-duplicate'
+  New-Item -ItemType Directory -Path $dupRoleDir | Out-Null
+  $dupRolePath = Join-Path $dupRoleDir 'execution-inputs-baseline.json'
+  $dupRoleEntries = @(
+    [ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $fixtureCopy; sourceRef = 'tmp/test-fixture-copy'; sourceCommit = $headCommit; sourceState = 'test-copy'; loading = 'python fixture' },
+    [ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; sourceRef = $java; version = $javaVersion; loading = 'java launcher' },
+    [ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; sourceRef = $java; version = $javaVersion; loading = 'java launcher (duplicate)' }
+  )
+  $dupRoleFreeze = ''
+  try {
+    $null = Write-P06ExecutionSourceBaseline -BaselinePath $dupRolePath -Repo $repo -Entries $dupRoleEntries -ReleaseId 'dup-role-release' -SourceCommit $headCommit -WorkDirectory (Join-Path $dupRoleDir 'work')
+  } catch {
+    $dupRoleFreeze = $_.Exception.Message
+  }
+  $dupBaselineDoc = Join-Path $baselineDir 'duplicate-role.json'
+  $null = Edit-Baseline -SourcePath $baselinePath -TargetPath $dupBaselineDoc -Mutation {
+    param($document)
+    $document.entries = @($document.entries) + @($document.entries[3])
+  }
+  $dupBaselineResult = Test-P06ExecutionSourceBinding -BaselinePath $dupBaselineDoc -Entries $actual07 -RunDirectory $runDir07 -Phase pre
+  $actualDup = @($actual07) + @($actual07[3])
+  $dupActualResult = Test-P06ExecutionSourceBinding -BaselinePath $baselinePath -Entries $actualDup -RunDirectory $runDir07 -Phase pre
+  $ok15 = ($dupRoleFreeze -like '*source-role-duplicate*') `
+    -and -not (Test-Path -LiteralPath $dupRolePath) `
+    -and $dupBaselineResult.Verdict -eq 'RED' -and $dupBaselineResult.Reason -eq 'source-role-duplicate' `
+    -and $dupActualResult.Verdict -eq 'RED' -and $dupActualResult.Reason -eq 'source-role-duplicate'
+  Add-Case -Id 'P06-BIND-15' -Status $(if ($ok15) { 'PASS' } else { 'FAIL' }) -Detail ("freeze={0} baseline={1}/{2} actual={3}/{4}" -f ($dupRoleFreeze -replace '^.*: ', ''), $dupBaselineResult.Verdict, $dupBaselineResult.Reason, $dupActualResult.Verdict, $dupActualResult.Reason)
+
+  # P06-BIND-16 a failing pre check blocks before any layer starts: zero processes, zero
+  # requests, and the reason is the source reason, not a startup or port failure.
+  $driverReleaseId = 'p06-bind16-' + (Get-Date -Format 'yyyyMMddHHmmss')
+  $driverRelease = Join-Path $repo ('tmp/test/releases/' + $driverReleaseId)
+  New-Item -ItemType Directory -Path $driverRelease -Force | Out-Null
+  foreach ($name in @('backend.jar', 'agent.jar', 'ext-0.jar', 'ext-1.jar', 'ext-2.jar', 'ext-3.jar', 'OtlpTraceTap.class')) {
+    [System.IO.File]::WriteAllText((Join-Path $driverRelease $name), ("bytes-" + $name), [System.Text.UTF8Encoding]::new($false))
+  }
+  $driverBalanceJar = Join-Path $driverRelease 'balance.jar'
+  Copy-Item -LiteralPath $jarPath -Destination $driverBalanceJar
+  $driverFixture = Join-Path $repo 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  $driverBaselinePath = Join-Path $driverRelease 'execution-inputs-baseline.json'
+  $driverEntries = New-Object System.Collections.Generic.List[object]
+  $driverEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $driverFixture; sourceRef = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'; sourceCommit = $headCommit; sourceState = 'worktree'; loading = 'python fixture' }) | Out-Null
+  $driverEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $snapshotRel; sourceRef = $snapshotRel; sourceCommit = $headCommit; sourceState = 'head-blob'; loading = 'python snapshot' }) | Out-Null
+  $driverEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $driverBalanceJar; sourceRef = ('release=' + $driverReleaseId); sourceCommit = $headCommit; sourceState = 'frozen-jar'; loading = '-cp exploded'; digestMode = 'directory' }) | Out-Null
+  $driverEntries.Add([ordered]@{ role = 'balance-jar-source'; kind = 'frozen-manifest'; path = $driverBalanceJar; sourceRef = ('release=' + $driverReleaseId); sourceCommit = $headCommit; sourceState = 'frozen-jar'; loading = 'extracted into exploded classpath' }) | Out-Null
+  foreach ($index in 0..3) {
+    $extPath = Join-Path $driverRelease ("ext-{0}.jar" -f $index)
+    $driverEntries.Add([ordered]@{ role = ('ext-jar-' + $index); kind = 'frozen-manifest'; path = $extPath; sourceRef = ('release=' + $driverReleaseId); sourceCommit = $headCommit; sourceState = 'frozen-jar'; loading = 'classpath entry' }) | Out-Null
+  }
+  $driverEntries.Add([ordered]@{ role = 'java'; kind = 'toolchain'; path = $java; sourceRef = $java; version = $javaVersion; loading = 'java launcher' }) | Out-Null
+  # python 故意不入基准：pre 应报 source-role-missing，而不是任何层启动失败
+  $null = Write-P06ExecutionSourceBaseline -BaselinePath $driverBaselinePath -Repo $repo -Entries @($driverEntries.ToArray()) -ReleaseId $driverReleaseId -SourceCommit $headCommit -WorkDirectory (Join-Path $driverRelease 'baseline-work')
+  $driverRoles = @($driverEntries | ForEach-Object { [string]$_.role })
+  $driverManifest = [ordered]@{
+    releaseId = $driverReleaseId
+    sourceCommit = $headCommit
+    toolchain = [ordered]@{ pwsh = $PSVersionTable.PSVersion.ToString(); java = $javaVersion; python = $pythonVersion }
+    backendJar = [ordered]@{ path = (Join-Path $driverRelease 'backend.jar'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $driverRelease 'backend.jar')).Hash }
+    balanceJar = [ordered]@{ path = $driverBalanceJar; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $driverBalanceJar).Hash }
+    agentJar = [ordered]@{ path = (Join-Path $driverRelease 'agent.jar'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $driverRelease 'agent.jar')).Hash }
+    extJars = @(foreach ($index in 0..3) {
+      $path = Join-Path $driverRelease ("ext-{0}.jar" -f $index)
+      [ordered]@{ path = $path; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash }
+    })
+    tapClasses = @([ordered]@{ path = (Join-Path $driverRelease 'OtlpTraceTap.class'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $driverRelease 'OtlpTraceTap.class')).Hash })
+    protobufJar = [ordered]@{ path = $proto; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $proto).Hash }
+    otlpJar = [ordered]@{ path = $otlp; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $otlp).Hash }
+    collectorConfig = [ordered]@{ path = $yaml; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $yaml).Hash }
+    schemaSource = [ordered]@{ path = $schemaSource; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $schemaSource).Hash }
+    executionInputsBaseline = [ordered]@{ path = $driverBaselinePath; baselineSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $driverBaselinePath).Hash; releaseId = $driverReleaseId; roles = $driverRoles }
+  }
+  $driverManifestPath = Join-Path $driverRelease 'manifest.json'
+  [System.IO.File]::WriteAllText($driverManifestPath, (ConvertTo-Json -InputObject $driverManifest -Depth 12), [System.Text.UTF8Encoding]::new($false))
+  $driverRunId = $driverReleaseId
+  $driverScript = Join-Path $repo 'test/observability/p06_c_round_driver.ps1'
+  $driverStdout = (& (Get-Command pwsh).Source -NoProfile -File $driverScript -ReleaseId $driverReleaseId -RunId $driverRunId 2>&1 | Out-String)
+  $driverExit = $LASTEXITCODE
+  $driverRunDir = Join-Path $repo ('tmp/test/p06c-round/' + $driverRunId)
+  $driverResultPath = Join-Path $driverRunDir 'round-result.json'
+  $driverResult = if (Test-Path -LiteralPath $driverResultPath) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($driverResultPath)) } else { $null }
+  $driverSourceBindPath = Join-Path $driverRunDir 'source-bind.json'
+  $driverSourceBind = if (Test-Path -LiteralPath $driverSourceBindPath) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($driverSourceBindPath)) } else { $null }
+  $ok16 = $driverExit -eq 1 `
+    -and $driverResult -and $driverResult.verdict -eq 'RED' `
+    -and $driverResult.blocked -eq 'source-preflight' `
+    -and $driverResult.reason -eq 'source-role-missing' `
+    -and [int]$driverResult.layersStarted -eq 0 `
+    -and [int]$driverResult.requestsSent -eq 0 `
+    -and $driverSourceBind -and $driverSourceBind.phase -eq 'pre' -and @($driverSourceBind.problems).Count -gt 0 -and [string]$driverSourceBind.problems[0].reason -eq 'source-role-missing' `
+    -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'turn.json')) `
+    -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'readiness.json')) `
+    -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'process-evidence.json')) `
+    -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'db')) `
+    -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'redis')) `
+    -and $driverStdout -match 'PREFLIGHT_BLOCKED=source-role-missing' `
+    -and -not [regex]::IsMatch($driverStdout, '(?m)^STARTED ')
+  Add-Case -Id 'P06-BIND-16' -Status $(if ($ok16) { 'PASS' } else { 'FAIL' }) -Detail ("exit={0} verdict={1}/{2} blocked={3} layers={4} requests={5} turn={6} readiness={7} db={8} startedLine={9} sourceBind={10}/{11}" -f $driverExit, $driverResult.verdict, $driverResult.reason, $driverResult.blocked, $driverResult.layersStarted, $driverResult.requestsSent, (Test-Path -LiteralPath (Join-Path $driverRunDir 'turn.json')), (Test-Path -LiteralPath (Join-Path $driverRunDir 'readiness.json')), (Test-Path -LiteralPath (Join-Path $driverRunDir 'db')), [regex]::IsMatch($driverStdout, '(?m)^STARTED '), [string]$driverSourceBind.problems[0].reason, $driverSourceBind.phase)
 } catch {
   $script:failed = $true
   Add-Case -Id 'HARNESS' -Status 'FAIL' -Detail $_.Exception.Message

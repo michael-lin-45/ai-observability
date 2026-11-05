@@ -336,8 +336,10 @@ function Get-P06SourceBaselineDigest {
 }
 
 function Write-P06ExecutionSourceBaseline {
-  # Freeze-time only. Produces the trusted baseline once; runs must compare their
-  # actual inputs against these pinned digests. Re-hashing each run is not a baseline.
+  # Freeze-time only. Produces the trusted baseline exactly once; runs must compare their
+  # actual inputs against these pinned digests. Re-hashing each run is not a baseline, and
+  # freezing again at the same path would let a changed input rewrite the yardstick.
+  # Create-only: an existing baseline is source-baseline-duplicate and is never overwritten.
   param(
     [Parameter(Mandatory)][string]$BaselinePath,
     [Parameter(Mandatory)][string]$Repo,
@@ -346,6 +348,22 @@ function Write-P06ExecutionSourceBaseline {
     [string]$SourceCommit = '',
     [string]$WorkDirectory = ''
   )
+  $target = [System.IO.Path]::GetFullPath($BaselinePath)
+  if (Test-Path -LiteralPath $target) {
+    throw [System.InvalidOperationException]::new('source-baseline-duplicate: baseline already frozen at ' + $target)
+  }
+  # One role names one input. A repeated role would make the second entry silently replace
+  # the first in any role-keyed map, so duplicates are refused instead of collapsed.
+  $seenRoles = New-Object System.Collections.Generic.HashSet[string]
+  foreach ($entry in @($Entries)) {
+    $role = [string]$entry.role
+    if ([string]::IsNullOrWhiteSpace($role)) {
+      throw [System.InvalidOperationException]::new('source-role-duplicate: blank role in baseline entries')
+    }
+    if (-not $seenRoles.Add($role)) {
+      throw [System.InvalidOperationException]::new('source-role-duplicate: ' + $role)
+    }
+  }
   $head = (& git -C $Repo rev-parse HEAD 2>$null | Out-String).Trim()
   if ($LASTEXITCODE -ne 0) { throw "git rev-parse HEAD failed in $Repo" }
   if ([string]::IsNullOrWhiteSpace($WorkDirectory)) {
@@ -372,12 +390,12 @@ function Write-P06ExecutionSourceBaseline {
       # Pin the digest of the tree the run will unpack, derived only from the frozen jar.
       if (-not (Test-Path -LiteralPath ([string]$entry.path))) { throw ("baseline jar missing: {0}" -f [string]$entry.path) }
       $canonical.sourceSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath ([string]$entry.path)).Hash.ToLower()
-      $target = Join-Path $WorkDirectory $canonical.role
-      if (Test-Path -LiteralPath $target) { throw ("baseline work dir already exists: {0}" -f $target) }
+      $workPath = Join-Path $WorkDirectory $canonical.role
+      if (Test-Path -LiteralPath $workPath) { throw ("baseline work dir already exists: {0}" -f $workPath) }
       New-Item -ItemType Directory -Path $WorkDirectory -Force | Out-Null
-      [System.IO.Compression.ZipFile]::ExtractToDirectory([string]$entry.path, $target)
+      [System.IO.Compression.ZipFile]::ExtractToDirectory([string]$entry.path, $workPath)
       $canonical.digestMode = 'directory'
-      $canonical.expectedSha256 = Get-P06DirectoryDigest -Path $target
+      $canonical.expectedSha256 = Get-P06DirectoryDigest -Path $workPath
     } else {
       throw ("baseline pathMode unknown: {0}" -f $canonical.pathMode)
     }
@@ -397,9 +415,23 @@ function Write-P06ExecutionSourceBaseline {
     entries = @($rows.ToArray())
   }
   $document['baselineSha256'] = Get-P06SourceBaselineDigest -Document $document
-  $parent = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($BaselinePath))
+  $parent = [System.IO.Path]::GetDirectoryName($target)
   if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent | Out-Null }
-  [System.IO.File]::WriteAllText([System.IO.Path]::GetFullPath($BaselinePath), (ConvertTo-Json -InputObject $document -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  $json = ConvertTo-Json -InputObject $document -Depth 8
+  # CreateNew is the create-only write: it fails if the path appeared meanwhile instead of
+  # truncating an already frozen baseline.
+  try {
+    $stream = [System.IO.File]::Open($target, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+  } catch {
+    throw [System.InvalidOperationException]::new('source-baseline-duplicate: baseline already frozen at ' + $target)
+  }
+  try {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+    $stream.Write($bytes, 0, $bytes.Length)
+    $stream.Flush()
+  } finally {
+    $stream.Dispose()
+  }
   return $document
 }
 
@@ -430,8 +462,12 @@ function ConvertTo-P06ComparablePath {
 
 function Test-P06ExecutionSourceBinding {
   # Compares the actually executed inputs against the frozen baseline (pre and post run).
+  # The baseline is read-only here; when a manifest is supplied its executionInputsBaseline
+  # anchor pins the baseline bytes, the release id and the input set, so a baseline edited
+  # or replaced outside the freeze step cannot be adopted silently.
   # Fixed reasons: source-baseline-missing / source-baseline-unreadable / source-baseline-tampered /
-  # source-baseline-empty / source-role-missing / source-role-set-mismatch / source-provenance-missing /
+  # source-baseline-empty / source-baseline-anchor-missing / source-baseline-anchor-mismatch /
+  # source-role-missing / source-role-duplicate / source-role-set-mismatch / source-provenance-missing /
   # source-expectation-missing / source-path-mismatch / source-kind-mismatch / source-binding-missing /
   # source-binding-unverified / source-input-mutated / source-toolchain-version-mismatch.
   param(
@@ -439,25 +475,69 @@ function Test-P06ExecutionSourceBinding {
     [Parameter(Mandatory)][object[]]$Entries,
     [Parameter(Mandatory)][string]$RunDirectory,
     [ValidateSet('pre', 'post')][string]$Phase = 'pre',
-    [object]$PreActual = $null
+    [object]$PreActual = $null,
+    [string]$ManifestPath = '',
+    [string]$ExpectedReleaseId = ''
   )
   $documentName = if ($Phase -eq 'post') { 'source-bind-post.json' } else { 'source-bind.json' }
   $problems = New-Object System.Collections.Generic.List[object]
   $rows = New-Object System.Collections.Generic.List[object]
   $actualMap = [ordered]@{}
-  $base = [ordered]@{ path = $BaselinePath; baselineSha256 = ''; repoHead = ''; releaseId = '' }
+  $base = [ordered]@{ path = $BaselinePath; baselineSha256 = ''; fileSha256 = ''; repoHead = ''; releaseId = '' }
   $baseline = $null
+  $baselineBytes = $null
+  $baselineFileSha = ''
   if (-not (Test-Path -LiteralPath $BaselinePath)) {
     $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-missing'; detail = $BaselinePath }) | Out-Null
   } else {
     try {
-      $baseline = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath($BaselinePath)))
+      $baselineBytes = [System.IO.File]::ReadAllBytes([System.IO.Path]::GetFullPath($BaselinePath))
+      $baselineFileSha = Get-P06BytesSha256 -Bytes $baselineBytes
+      $baseline = ConvertFrom-Json -InputObject ([System.Text.Encoding]::UTF8.GetString($baselineBytes))
     } catch {
       $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-unreadable'; detail = "$_" }) | Out-Null
       $baseline = $null
     }
   }
+  $base['fileSha256'] = $baselineFileSha
   if ($baseline) {
+    # External anchor: the manifest freezes the baseline bytes, the release id and the
+    # input set. Without it a run would trust whatever baseline file happens to sit there.
+    if (-not [string]::IsNullOrWhiteSpace($ManifestPath)) {
+      $manifest = $null
+      if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+        $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-missing'; detail = ("manifest missing: {0}" -f $ManifestPath) }) | Out-Null
+      } else {
+        try {
+          $manifest = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($ManifestPath))
+        } catch {
+          $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-missing'; detail = ("manifest unreadable: {0}" -f $_.Exception.Message) }) | Out-Null
+        }
+      }
+      $anchor = $null
+      if ($manifest -and ($manifest.PSObject.Properties.Name -contains 'executionInputsBaseline')) { $anchor = $manifest.executionInputsBaseline }
+      if (-not $anchor) {
+        $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-missing'; detail = 'manifest has no executionInputsBaseline anchor' }) | Out-Null
+      } else {
+        $anchorSha = [string]$anchor.baselineSha256
+        if ($anchorSha -and ($anchorSha.ToLower() -ne $baselineFileSha)) {
+          $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-mismatch'; detail = ("baselineSha256 anchor={0} file={1}" -f $anchorSha, $baselineFileSha) }) | Out-Null
+        } elseif (-not $anchorSha) {
+          $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-missing'; detail = 'anchor has no baselineSha256' }) | Out-Null
+        }
+        if ([string]$anchor.releaseId -ne [string]$baseline.releaseId) {
+          $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-mismatch'; detail = ("releaseId anchor={0} baseline={1}" -f [string]$anchor.releaseId, [string]$baseline.releaseId) }) | Out-Null
+        }
+        $anchorRoles = @($anchor.roles | ForEach-Object { [string]$_ } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object)
+        $frozenRolesSorted = @(@($baseline.entries) | ForEach-Object { [string]$_.role } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object)
+        if (($anchorRoles -join ',') -ne ($frozenRolesSorted -join ',')) {
+          $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-mismatch'; detail = ("roles anchor={0} baseline={1}" -f ($anchorRoles -join ','), ($frozenRolesSorted -join ',')) }) | Out-Null
+        }
+      }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedReleaseId) -and ($ExpectedReleaseId -ne [string]$baseline.releaseId)) {
+      $problems.Add([ordered]@{ role = ''; reason = 'source-baseline-anchor-mismatch'; detail = ("releaseId run={0} baseline={1}" -f $ExpectedReleaseId, [string]$baseline.releaseId) }) | Out-Null
+    }
     $base['baselineSha256'] = [string]$baseline.baselineSha256
     $base['repoHead'] = [string]$baseline.repoHead
     $base['releaseId'] = [string]$baseline.releaseId
@@ -474,8 +554,23 @@ function Test-P06ExecutionSourceBinding {
         $problems.Add([ordered]@{ role = $required; reason = 'source-role-missing'; detail = 'baseline lacks required role' }) | Out-Null
       }
     }
+    # A role names exactly one input. Repeats are refused here as well, so neither the
+    # frozen set nor the actual set can collapse two inputs onto one key silently.
+    $frozenSeen = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($expectEntry in $frozen) {
+      if (-not $frozenSeen.Add([string]$expectEntry.role)) {
+        $problems.Add([ordered]@{ role = [string]$expectEntry.role; reason = 'source-role-duplicate'; detail = 'baseline repeats a role' }) | Out-Null
+      }
+    }
     $actualByRole = [ordered]@{}
-    foreach ($entry in @($Entries)) { $actualByRole[[string]$entry.role] = $entry }
+    foreach ($entry in @($Entries)) {
+      $role = [string]$entry.role
+      if ($actualByRole.Contains($role)) {
+        $problems.Add([ordered]@{ role = $role; reason = 'source-role-duplicate'; detail = 'actual input repeats a role' }) | Out-Null
+        continue
+      }
+      $actualByRole[$role] = $entry
+    }
     $frozenRoles = @($frozen | ForEach-Object { $_.role })
     foreach ($role in $frozenRoles) {
       if (-not $actualByRole.Contains($role)) {
@@ -644,8 +739,31 @@ function Test-P06FreezeManifest {
   foreach ($key in @('pwsh', 'java', 'python')) {
     if (-not $manifest.toolchain -or [string]::IsNullOrWhiteSpace([string]$manifest.toolchain.$key)) { $missing.Add("toolchain.$key") | Out-Null }
   }
+  # The manifest is the external anchor of the execution-input baseline: it pins the
+  # baseline bytes, the release id and the input set. A freeze without it leaves the
+  # baseline replaceable, so an incomplete anchor is freeze-incomplete.
+  $anchor = $null
+  if ($manifest.PSObject.Properties.Name -contains 'executionInputsBaseline') { $anchor = $manifest.executionInputsBaseline }
+  if (-not $anchor) {
+    $missing.Add('executionInputsBaseline') | Out-Null
+  } else {
+    if ([string]::IsNullOrWhiteSpace([string]$anchor.path)) { $missing.Add('executionInputsBaseline.path') | Out-Null }
+    if ([string]$anchor.baselineSha256 -notmatch '^[0-9a-fA-F]{64}$') { $missing.Add('executionInputsBaseline.baselineSha256') | Out-Null }
+    if ([string]::IsNullOrWhiteSpace([string]$anchor.releaseId)) { $missing.Add('executionInputsBaseline.releaseId') | Out-Null }
+    if (@($anchor.roles).Count -eq 0) { $missing.Add('executionInputsBaseline.roles') | Out-Null }
+  }
   if ($missing.Count -gt 0) {
     return (New-P06BindResult -Verdict 'RED' -Reason 'freeze-incomplete' -Detail ($missing -join ','))
+  }
+  if ($anchor) {
+    $anchorPath = [System.IO.Path]::GetFullPath([string]$anchor.path)
+    if (-not (Test-Path -LiteralPath $anchorPath -PathType Leaf)) {
+      return (New-P06BindResult -Verdict 'RED' -Reason 'freeze-incomplete' -Detail ("anchor baseline missing: {0}" -f $anchorPath))
+    }
+    $anchorFileSha = Get-P06BytesSha256 -Bytes ([System.IO.File]::ReadAllBytes($anchorPath))
+    if ($anchorFileSha -ne ([string]$anchor.baselineSha256).ToLower()) {
+      return (New-P06BindResult -Verdict 'RED' -Reason 'freeze-mutated' -Detail ("anchor baseline sha mismatch: {0}" -f $anchorPath))
+    }
   }
   $entries = New-Object System.Collections.Generic.List[object]
   foreach ($key in @('backendJar', 'balanceJar', 'agentJar', 'protobufJar', 'otlpJar', 'collectorConfig', 'schemaSource')) {
