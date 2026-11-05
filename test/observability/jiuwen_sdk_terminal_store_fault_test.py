@@ -63,4 +63,35 @@ class SdkStoreFaultTest(unittest.TestCase):
         with self.assertRaises(ContractFailure):self.verify('healthy',v)
 
 
+class SseDiagnosticTest(unittest.TestCase):
+    def sample(self):return [{'jsonrpc':'2.0','id':'request','result':{'statusUpdate':{'status':{'state':'TASK_STATE_WORKING'}}}}, {'jsonrpc':'2.0','id':'request','error':{'code':-32603,'message':'Internal error'}}]
+    def verify(self,frames):
+        from jiuwen_sdk_terminal_store_fault import validate_stream_diagnostic
+        return validate_stream_diagnostic(frames,'request')
+    def test_original_progress_and_one_diagnostic_are_valid(self):self.assertEqual(self.verify(self.sample())['code'],-32603)
+    def test_wrong_request_or_type_never_belongs_to_current_call(self):
+        for data in ['foreign',7,None]:
+            v=self.sample();v[-1]['id']=data
+            with self.subTest(data=data),self.assertRaises(ContractFailure):self.verify(v)
+    def test_eof_duplicate_or_nonfinal_error_never_passes(self):
+        for mode in ['none','duplicate','late-result','reversed','empty']:
+            v=self.sample()
+            if mode=='none':v=v[:1]
+            elif mode=='duplicate':v.append(copy.deepcopy(v[-1]))
+            elif mode=='late-result':v.append(copy.deepcopy(v[0]))
+            elif mode=='reversed':v.reverse()
+            else:v=[]
+            with self.subTest(mode=mode),self.assertRaises(ContractFailure):self.verify(v)
+    def test_diagnostic_is_not_fake_task_or_exception_data(self):
+        for mode in ['result','data','message','code-bool','code-string','version']:
+            v=self.sample()
+            if mode=='result':v[-1]['result']={'status':{'state':'TASK_STATE_FAILED'}}
+            elif mode=='data':v[-1]['error']['data']={'detail':'owned-local-details'}
+            elif mode=='message':v[-1]['error']['message']='owned-local-details'
+            elif mode=='code-bool':v[-1]['error']['code']=True
+            elif mode=='code-string':v[-1]['error']['code']='-32603'
+            else:v[-1]['jsonrpc']='1.0'
+            with self.subTest(mode=mode),self.assertRaises(ContractFailure):self.verify(v)
+
+
 if __name__=='__main__':unittest.main()

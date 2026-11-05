@@ -8,7 +8,7 @@ from jiuwen_confirmation_joint_recovery import free_port,request,task_state
 from jiuwen_money_http import OwnedRedis,redis,send,task_updates,await_pending,await_events
 from jiuwen_restricted_recovery import require,frozen_event_payloads,body_observation
 from jiuwen_shadow_first_create import normalize_classpath,dependency_snapshot,argfile,run_process,strict_json
-from jiuwen_sdk_terminal_store_fault import validate_snapshot
+from jiuwen_sdk_terminal_store_fault import validate_snapshot,validate_stream_diagnostic
 
 
 def loaded(args,ready):
@@ -97,6 +97,11 @@ def run_case(args,name,java_args):
             snapshot=dict(journal=current_journal(server.port,rt),task=raw_task(server.port,rt),writes=writes)
             validate_snapshot(mode,sid,rt,snapshot,d["rootReady"]["pid"]);d['atFault']=snapshot;save(folder/'at-fault.json',snapshot)
             d['wire']=call.result(timeout=20)
+            if args.require_stream_diagnostic and leg=='stream' and mode!='healthy':
+                raw=(folder/'fault-wire.txt').read_text(encoding='utf-8')
+                frames=[strict_json(x[5:].strip()) for x in raw.splitlines() if x.startswith('data:') and x[5:].strip()!='[DONE]']
+                d['clientDiagnostic']=validate_stream_diagnostic(frames,d['wire']['requestId'])
+
         release=request(f'http://127.0.0.1:{rp}/owned/sdk-write-fault/release',{'sid':sid});require(release=={'released':True},'SDK_STORE_RELEASE_FAILED')
         final=wait(lambda:current_journal(server.port,rt) if current_journal(server.port,rt)['entry']['state']=='ACKNOWLEDGED' else None,'SDK_STORE_RECOVERY_NOT_ACKNOWLEDGED',90)
         actual=raw_task(server.port,rt);require(task_state(actual)=='failed','SDK_STORE_RECOVERY_NOT_FAILED')
@@ -127,13 +132,13 @@ def run_case(args,name,java_args):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['module','fixture-source','repository','evidence','java','redis']:p.add_argument('--'+name,type=Path,required=True)
-    p.add_argument('--case',choices=['all','before-query','before-stream','after-query','after-stream','healthy-query'],default='all');args=p.parse_args();args.evidence.mkdir(parents=True)
+    p.add_argument('--classpath-xml',type=Path);p.add_argument('--case',choices=['all','before-query','before-stream','after-query','after-stream','healthy-query'],default='all');p.add_argument('--require-stream-diagnostic',action='store_true');args=p.parse_args();args.evidence.mkdir(parents=True)
     qualification=Path(__file__).resolve().parents[2]/'docs/tests/observability/evidence/jiuwen-p03-body-144-1105/source-class-closure.json';args.qualification=strict_json(qualification.read_bytes())
-    suite=ET.parse(args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').getroot();props={x.get('name'):x.get('value') for x in suite.find('properties')};cp=normalize_classpath(props.get('surefire.test.class.path') or props['java.class.path'],args.module)
+    suite_path=(args.classpath_xml or args.module/'target/surefire-reports/TEST-com.bankdemo.jiuwen.result.BankConfirmationRecoveryProcessTest.xml').resolve();require(suite_path.parent==(args.module/'target/surefire-reports').resolve(),'SDK_STORE_FOREIGN_CLASSPATH_XML');suite=ET.parse(suite_path).getroot();props={x.get('name'):x.get('value') for x in suite.find('properties')};cp=normalize_classpath(props.get('surefire.test.class.path') or props['java.class.path'],args.module)
     compiled=args.evidence/'fixture-classes';compiled.mkdir();file=args.evidence/'compile.args';argfile(file,['-parameters','-encoding','UTF-8','-cp',os.pathsep.join(map(str,cp)),'-d',str(compiled),str(args.fixture_source)])
     actual=run_process([str(args.java.with_name('javac.exe')),'@'+str(file)],args.evidence/'compile.log');save(args.evidence/'compile-exit.json',actual);require(actual['actual_exit']==0,'SDK_STORE_COMPILE')
-    java_args=args.evidence/'java.args';argfile(java_args,['-Downed.callback-loopback=true','-cp',os.pathsep.join(map(str,[compiled,*cp]))]);inputs=[*cp,qualification,args.fixture_source,file,java_args,compiled,*Path(__file__).parent.glob('*.py')];before=dependency_snapshot(inputs)
-    report=dict(complete=False,cases={},scope='146 owned actual SDK write fault/recovery only; no native/funds signoff');code=1
+    java_args=args.evidence/'java.args';argfile(java_args,['-Downed.callback-loopback=true','-cp',os.pathsep.join(map(str,[compiled,*cp]))]);inputs=[*cp,suite_path,qualification,args.fixture_source,file,java_args,compiled,*Path(__file__).parent.glob('*.py')];before=dependency_snapshot(inputs)
+    report=dict(complete=False,cases={},classpathXml=dict(path=str(suite_path),sha256=hashlib.sha256(suite_path.read_bytes()).hexdigest()),scope='146 owned actual SDK write fault/recovery only; no native/funds signoff');code=1
     try:
         for name in (['before-query','before-stream','after-query','after-stream','healthy-query'] if args.case=='all' else [args.case]):report['cases'][name]=run_case(args,name,java_args)
         require(dependency_snapshot(inputs)==before,'SDK_STORE_INPUT_DRIFT');report.update(complete=True,sourceStable=True);code=0

@@ -20,3 +20,13 @@ def validate_snapshot(mode,sid,task,snapshot,root_pid):
         if mode=='after':require(any(x['phase']=='DROP_ACK' and type(x['reply']) is list and len(x['reply'])==2 and type(x['reply'][0]) is int and x['reply']==[1,'OK'] for x in writes),'SDK_STORE_ACK_NOT_DROPPED')
         else:require(not any(x['phase'].startswith('DROP') for x in writes),'SDK_STORE_HEALTHY_INJECTED')
     return True
+
+
+def validate_stream_diagnostic(frames,request_id):
+    require(type(frames) is list and bool(frames),'SDK_SSE_NO_FRAMES')
+    require(all(type(x) is dict and x.get('jsonrpc')=='2.0' and type(x.get('id')) is str and x['id']==request_id for x in frames),'SDK_SSE_RPC_OWNER')
+    errors=[x for x in frames if 'error' in x]
+    require(len(errors)==1 and errors[0] is frames[-1] and set(errors[0])=={'jsonrpc','id','error'},'SDK_SSE_DIAGNOSTIC_COUNT_ORDER')
+    error=errors[0]['error']
+    require(type(error) is dict and set(error)=={'code','message'} and type(error['code']) is int and error['code']==-32603 and error['message']=='Internal error','SDK_SSE_DIAGNOSTIC_SHAPE')
+    return error

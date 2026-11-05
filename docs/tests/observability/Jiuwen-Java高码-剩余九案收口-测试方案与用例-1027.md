@@ -2483,3 +2483,20 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 旧M18/M28/M29各自范围仍组件PASS，146不重复它们或签新候选/native。完整五案执行中，正式94/AGT020与142 A/B状态不变。
 
 146最终回执：六负控及独立完整五案、五冷副本回读通过，生产0/正式净变化0。两故障stream仅WORKING/部分帧后EOF，无客户端终态，146-SDK-02/04客户端交付仍FAIL-OPEN；SDK最终FAILED/ACK不代客户端通过。下文/前文执行中为开工快照，详146报告。下一定点处理同源SDK错误传播/响应关闭顺序，不重开M18/M28/M29或代选142 A/B。
+
+
+## 147 P04故障SSE诊断（施工）
+
+原桥接MockMvc真实wire目标5项4F；最终8方法覆盖首帧前error、WORKING后error、subscribe同步throw数字request id、重复/complete/迟到信号、SDK类型码与敏感text/data剥离、双线程竞争、正常完成无fake terminal。数字ID按BigDecimal值及JSON number类型核，字符串ID仍逐字节一致。
+
+沿146-SDK-02/04新增显式require-stream-diagnostic门：两故障stream最后恰一jsonrpc2.0、同原string request id、code=-32603整数、message=Internal error且无result/data的标准诊断；EOF、错误id/类型、重复/非最后error、异常正文泄露和假Task终态均判红。原SDK私有sealed源/恢复ACK/同generation/event/head及body0/PREPARED/旧WAITING bytes断言全部保留；query和healthy原案不缩。
+
+最终需新App fresh/JAR来源、146完整五案、当前银行39和六矩阵，所有实际exit/skip/XML/加载/配置/资源分别记。当前施工，不先改146 FAIL-OPEN或正式94；新候选/native、142A/B和资金准出独立。
+
+147审查补门：local请求失败响应清理独立探针先actual1/cancel=0，修后actual0/cancel=1，最终增加第8方法。原Full因已知缺陷受控中止；第二Full失去真实exit回执，均保留不签。最终fresh改全新v3完整执行，不沿用部分XML。
+
+## 147最终限定回执
+
+147限定回执：R 618b525b405cd93b0b320f47dd1ffe811702aa0c；App完整fresh 2042次、0F/0E/4条件skip、actual0；8目标及Python10通过，新App实物装载的SDK39/六矩阵和故障五案/五冷读全部通过。146-SDK-02/04仅新闭包可写SSE标准关联诊断PASS，原146 EOF FAIL-OPEN保留历史；不冒Task终态/资金/原生，正式94净变化0。详《P04故障SSE诊断整改报告-1105》及jiuwen-p04-sse-diagnostic-147-1105证据。
+
+前述施工状态及中断过程保留历史，以本节和报告最终v3同源完整回执为准；65相关通过及931或1189次部分执行不拼签。当前独立监督与已记录资源已离场。定位/文档及CPU/计费未记录者未知。
