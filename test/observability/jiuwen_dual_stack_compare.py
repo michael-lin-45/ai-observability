@@ -244,27 +244,70 @@ def _scalar(value):
 STACKS = ("legacy", "jiuwen")
 
 COMPONENT_ONLY = "COMPONENT_ONLY"
+ORIGINAL_MISSING = "ORIGINAL_MISSING"
+ORIGINAL_UNREADABLE = "ORIGINAL_UNREADABLE"
+SHA_MISMATCH = "SHA_MISMATCH"
+INVALID_START_TIME = "INVALID_START_TIME"
+EXIT_CODE_NONZERO = "EXIT_CODE_NONZERO"
 RUNTIME_PROOF_FIELDS = ("manifestPath", "manifestSha256", "processStartUtc",
                         "exitCode", "rawResponsePath")
+# 原件不存在/不可读不是“证据造假”，而是还没有原件：判 UNDECIDED，不自证成 FAIL。
+SOFT_RUNTIME_REASONS = (COMPONENT_ONLY, ORIGINAL_MISSING, ORIGINAL_UNREADABLE)
+
+
+def _verify_runtime_proof(proof: dict, stack: str) -> dict | None:
+    """真核一条运行证明；返回问题项，``None`` 表示通过。
+
+    字段齐备后继续核：原件存在且可读 → SHA 与原件字节相符 → 启动时间可解析且带时区
+    → 退出码为 0。原件缺失只说明还没跑过，记 UNDECIDED；其余项不符记红。
+    """
+    missing = [field for field in RUNTIME_PROOF_FIELDS if proof.get(field) in (None, "")]
+    if missing:
+        return {"stack": stack, "reason": COMPONENT_ONLY, "missing": missing}
+    originals: dict[str, bytes] = {}
+    for field in ("manifestPath", "rawResponsePath"):
+        path = Path(str(proof.get(field)))
+        if not path.is_file():
+            return {"stack": stack, "reason": ORIGINAL_MISSING, "field": field,
+                    "path": str(proof.get(field))}
+        try:
+            originals[field] = path.read_bytes()
+        except OSError:
+            return {"stack": stack, "reason": ORIGINAL_UNREADABLE, "field": field,
+                    "path": str(proof.get(field))}
+    actual = hashlib.sha256(originals["manifestPath"]).hexdigest()
+    declared = str(proof.get("manifestSha256") or "").strip().lower()
+    if actual != declared:
+        return {"stack": stack, "reason": SHA_MISMATCH, "declared": declared, "actual": actual}
+    _, time_problem = _parse_timestamp(proof.get("processStartUtc"))
+    if time_problem:
+        return {"stack": stack, "reason": INVALID_START_TIME, "detail": time_problem,
+                "value": proof.get("processStartUtc")}
+    exit_code = proof.get("exitCode")
+    if isinstance(exit_code, bool) or not isinstance(exit_code, int) or exit_code != 0:
+        return {"stack": stack, "reason": EXIT_CODE_NONZERO, "value": exit_code}
+    return None
 
 
 def require_runtime_pairing(evidence: dict) -> dict:
     """运行态准入入口：组件层结果不得被当成真实双栈结论。
 
-    只有两栈都给出本轮运行证明（冻结 manifest 路径与 SHA、进程启动时刻、退出码、
-    原始响应落盘路径），才把结论释放为运行态；任一缺失即 ``UNDECIDED`` +
-    组级 ``COMPONENT_ONLY``。比较器组件绿本身不携带这些字段，因此必然被拒。
+    两栈都给出可核验的本轮运行证明（原件存在可读、SHA 与原件字节相符、启动时间带时区、
+    退出码 0）才释放运行态。纯组件结果没有这些字段，必然被判 ``COMPONENT_ONLY``；
+    原件缺失判 ``UNDECIDED``（还没跑，不是失败自证），其余不符判红。
     """
     problems: list[dict] = []
     for stack in STACKS:
         proof = ((evidence or {}).get(stack) or {}).get("runtimeProof") or {}
-        missing = [field for field in RUNTIME_PROOF_FIELDS if proof.get(field) in (None, "")]
-        if missing:
-            problems.append({"stack": stack, "reason": COMPONENT_ONLY, "missing": missing})
-    if problems:
-        return {"verdict": UNDECIDED, "groupReasons": [COMPONENT_ONLY],
-                "problems": problems, "runtimeReleased": False}
-    return {"verdict": PASS, "groupReasons": [], "problems": [], "runtimeReleased": True}
+        problem = _verify_runtime_proof(proof, stack)
+        if problem:
+            problems.append(problem)
+    if not problems:
+        return {"verdict": PASS, "groupReasons": [], "problems": [], "runtimeReleased": True}
+    reasons = sorted({problem["reason"] for problem in problems})
+    verdict = UNDECIDED if all(reason in SOFT_RUNTIME_REASONS for reason in reasons) else RED
+    return {"verdict": verdict, "groupReasons": reasons,
+            "problems": problems, "runtimeReleased": False}
 
 
 def compare(fixture: dict, sides: dict, *, fixture_file_sha256: str | None = None,

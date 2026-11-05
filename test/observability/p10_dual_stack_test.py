@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "test" / "observability"))
 from jiuwen_dual_stack_compare import (  # noqa: E402
     PASS, RED, UNDECIDED, compare, compare_api_dom_timestamp, compare_api_timestamp,
     compare_dom, compare_normalized_digest, fixture_file_sha256, fixture_sha,
+    require_runtime_pairing,
 )
 from jiuwen_dual_stack_compare_test import (  # noqa: E402
     FILE_SHA, FIXTURE, FIXTURE_PATH, SHA, jiuwen_side, legacy_side,
@@ -195,8 +196,6 @@ def case_a11():
 
 def case_a12():
     """组件层结果提交给运行态准入入口：入口必须拒绝，不得自证。"""
-    from jiuwen_dual_stack_compare import require_runtime_pairing
-
     component = run_compare()
     assert component["verdict"] == PASS
     # 组件结果只有字段结论，没有两栈运行证明；准入入口必须把它挡在运行态之外。
@@ -241,6 +240,73 @@ def case_a15():
     )
 
 
+# ---- 运行证明门：不止字段非空，还要能核原件 ----
+
+def runtime_proof(directory: Path, *, sha="auto", start="2026-11-05T10:00:00+08:00",
+                  exit_code=0) -> dict:
+    manifest = directory / "manifest.json"
+    raw = directory / "raw-response.json"
+    manifest.write_text('{"run":"p10"}', encoding="utf-8")
+    raw.write_text('{"ok":true}', encoding="utf-8")
+    actual = fixture_file_sha256(manifest)
+    return {"manifestPath": str(manifest),
+            "manifestSha256": actual if sha == "auto" else sha,
+            "processStartUtc": start, "exitCode": exit_code,
+            "rawResponsePath": str(raw)}
+
+
+def _pair(proof):
+    return {"legacy": {"runtimeProof": proof}, "jiuwen": {"runtimeProof": dict(proof)}}
+
+
+def case_a16():
+    """正控：原件可读、SHA 与字节相符、启动时间带时区、退出码 0 才释放运行态。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-ok-") as tmp:
+        report = require_runtime_pairing(_pair(runtime_proof(Path(tmp))))
+    return report, PASS, set(), lambda r: r["runtimeReleased"] is True and r["verdict"] == PASS
+
+
+def case_a17():
+    """负控：原件路径不存在 → 还没跑过，UNDECIDED，不用 FAIL 自证。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-missing-") as tmp:
+        proof = {"manifestPath": str(Path(tmp) / "manifest.json"),
+                 "manifestSha256": "0" * 64,
+                 "processStartUtc": "2026-11-05T10:00:00+08:00",
+                 "exitCode": 0, "rawResponsePath": str(Path(tmp) / "raw.json")}
+        report = require_runtime_pairing(_pair(proof))
+    return report, UNDECIDED, {"ORIGINAL_MISSING"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "ORIGINAL_MISSING" for problem in r["problems"]))
+
+
+def case_a18():
+    """负控：声明的 SHA 与原件字节不符，不得只看字段非空。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-sha-") as tmp:
+        report = require_runtime_pairing(_pair(runtime_proof(Path(tmp), sha="0" * 64)))
+    return report, RED, {"SHA_MISMATCH"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "SHA_MISMATCH" for problem in r["problems"]))
+
+
+def case_a19():
+    """负控：启动时间不带时区，不得隐式按 UTC 解释。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-time-") as tmp:
+        report = require_runtime_pairing(
+            _pair(runtime_proof(Path(tmp), start="2026-11-05T10:00:00")))
+    return report, RED, {"INVALID_START_TIME"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "INVALID_START_TIME" for problem in r["problems"]))
+
+
+def case_a20():
+    """负控：进程退出码非 0 的运行不算运行证明。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-exit-") as tmp:
+        report = require_runtime_pairing(_pair(runtime_proof(Path(tmp), exit_code=1)))
+    return report, RED, {"EXIT_CODE_NONZERO"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "EXIT_CODE_NONZERO" for problem in r["problems"]))
+
+
 CASES = [
     ("P10-A01", "positive", case_a01, PASS, set()),
     ("P10-A02", "positive", case_a02, PASS, set()),
@@ -258,6 +324,11 @@ CASES = [
     ("P10-A13", "negative", case_a13, RED, {"EMPTY_CARD"}),
     ("P10-A14", "negative", case_a14, UNDECIDED, {"MISSING_TIMEZONE"}),
     ("P10-A15", "negative", case_a15, RED, {"SOURCE_UNBOUND"}),
+    ("P10-A16", "positive", case_a16, PASS, set()),
+    ("P10-A17", "negative", case_a17, UNDECIDED, {"ORIGINAL_MISSING"}),
+    ("P10-A18", "negative", case_a18, RED, {"SHA_MISMATCH"}),
+    ("P10-A19", "negative", case_a19, RED, {"INVALID_START_TIME"}),
+    ("P10-A20", "negative", case_a20, RED, {"EXIT_CODE_NONZERO"}),
 ]
 
 

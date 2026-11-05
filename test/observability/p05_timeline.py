@@ -39,6 +39,8 @@ SEVERITY = {PASS: 0, WAITING_SOURCE: 1, UNDECIDED: 2, FAIL: 3, RED: 4}
 IDENTITY_MISMATCH = "identity_mismatch"
 UNKNOWN_ATTEMPT = "unknown_attempt"
 AMBIGUOUS_ATTEMPT = "ambiguous_attempt"
+# 渲染层自相矛盾：声称已渲染但没有绘制证据。出布尔值不等于证据成立。
+RENDER_EVIDENCE_CONFLICT = "render_evidence_conflict"
 
 
 def _load(run_dir: Path, name: str):
@@ -98,6 +100,39 @@ def _match_events(events: list[dict], turn: dict, session, attempt_id=None,
 
 def _missing_keys(record: dict) -> list[str]:
     return [key for key in PARENT_KEYS if not record.get(key)]
+
+
+def _bind_layer(record: dict, turn: dict, session, attempt_id,
+                require_attempt: bool = True) -> tuple[list[str], list[str]]:
+    """五层共用的身份绑定规则：父键逐一同值，attempt 必须精确。
+
+    返回 ``(diffs, missing)``。缺键记 ``missing``，值不符记 ``diffs``；
+    调用方分别给 ``missing_key`` / ``identity_mismatch``。缺 ``attempt_id`` 不得补
+    默认值（本地 controller 没有 attempt 循环，真实 attempt 由重试方下发）。
+    """
+    diffs: list[str] = []
+    missing: list[str] = []
+    expected = {
+        "session_id": session,
+        "turn_id": turn.get("turn_id"),
+        "request_id": turn.get("request_id"),
+        "trace_id": turn.get("trace_id"),
+    }
+    for key in PARENT_KEYS:
+        value = record.get(key)
+        if value in (None, ""):
+            missing.append(key)
+        elif expected[key] is not None and value != expected[key]:
+            diffs.append(key)
+    attempt = record.get("attempt_id")
+    if require_attempt:
+        if attempt in (None, ""):
+            missing.append("attempt_id")
+        elif attempt != attempt_id:
+            diffs.append("attempt_id")
+    elif attempt not in (None, attempt_id):
+        diffs.append("attempt_id")
+    return diffs, missing
 
 
 def _is_completion_text(text) -> bool:
@@ -203,6 +238,21 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     note_key_missing(arrivals, "ui_arrival")
     note_key_missing(renders, "ui_render")
 
+    def bind_layer(record, layer, require_attempt=True):
+        """五层同一条规则：身份不符/缺键都在审，不因“字段能取到”就放行。"""
+        nonlocal verdict
+        diffs, missing = _bind_layer(record, turn, session, attempt_id, require_attempt)
+        if missing:
+            reasons.append("missing_key")
+            window["missing"].append({"layer": layer, "keys": missing})
+            verdict = _worst(verdict, UNDECIDED)
+        if diffs:
+            reasons.append(IDENTITY_MISMATCH)
+            window["mismatches"].append({"layer": layer, "keys": sorted(set(diffs)),
+                                         "attempt_id": record.get("attempt_id"),
+                                         "session_id": record.get("session_id")})
+            verdict = _worst(verdict, UNDECIDED)
+
     window["attempts"].append({"attempt_id": attempt_id, "status": attempt.get("status")})
     for extra in (turn.get("attempts") or []):
         if extra is not attempt:
@@ -222,11 +272,8 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         window["missing"].append({"layer": "model_stream_end", "keys": ["model_stream_end"]})
         return {"turn_id": turn.get("turn_id"), "verdict": UNDECIDED,
                 "reasons": sorted(set(reasons)), "success": False, "window": window}
-    if model_end.get("attempt_id") not in (None, attempt_id):
-        reasons.append(IDENTITY_MISMATCH)
-        window["mismatches"].append({"layer": "model_stream_end", "keys": ["attempt_id"],
-                                     "attempt_id": model_end.get("attempt_id")})
-        verdict = _worst(verdict, UNDECIDED)
+    # 模型结束层与 Root / gateway 用同一套五键绑定；缺父键或串到别的轮次都要点出来。
+    bind_layer(model_end, "model_stream_end")
 
     if gateway is None:
         reasons.append("missing_source")
@@ -237,16 +284,9 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         return {"turn_id": turn.get("turn_id"), "verdict": verdict,
                 "reasons": sorted(set(reasons)), "success": False, "window": window}
 
-    missing = _missing_keys(gateway)
-    if missing:
-        reasons.append("missing_key")
-        window["missing"].append({"layer": "gateway_write", "keys": missing})
-        verdict = _worst(verdict, UNDECIDED)
-    if gateway.get("attempt_id") not in (None, attempt_id):
-        reasons.append(IDENTITY_MISMATCH)
-        window["mismatches"].append({"layer": "gateway_write", "keys": ["attempt_id"],
-                                     "attempt_id": gateway.get("attempt_id")})
-        verdict = _worst(verdict, UNDECIDED)
+    # gateway 写出与其它四层同规则：父键逐一同值、attempt 必须给出且精确。
+    # 缺 attempt_id 记 missing_key（不得补默认值），不因“有写出时间”就认。
+    bind_layer(gateway, "gateway_write")
 
     # ---- UI 到达：只认客户端到达字段，gateway 写出不得顶替 ----
     arrival = arrivals[0] if arrivals else None
@@ -278,6 +318,14 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         reasons.append("missing_render")
         window["missing"].append({"layer": "ui_render", "keys": ["rendered_at_ms"]})
         verdict = _worst(verdict, FAIL)
+
+    # rendered=true 与 paint_evidence=false 自相矛盾：出布尔值不等于有绘制证据。
+    if isinstance(render, dict) and render.get("rendered") is True \
+            and render.get("paint_evidence") is False:
+        reasons.append(RENDER_EVIDENCE_CONFLICT)
+        window["mismatches"].append({"layer": "ui_render", "keys": ["paint_evidence"],
+                                     "rendered": True, "paint_evidence": False})
+        verdict = _worst(verdict, RED)
 
     # ---- Root 终态 ----
     if len(roots) > 1:

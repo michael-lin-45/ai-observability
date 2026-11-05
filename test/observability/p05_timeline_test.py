@@ -29,13 +29,22 @@ def identity(turn="t1", request="r1", trace="tr1", session="s1"):
 
 
 def attempt(aid="a1", status="completed", model_ms=100, gateway_ms=300, gateway_keys=True,
-            turn="t1", request="r1", trace="tr1", model_end=True):
-    gateway = {"attempt_id": aid, "at_ms": gateway_ms, "monotonic_ms": gateway_ms}
+            turn="t1", request="r1", trace="tr1", model_end=True, gateway_attempt=True,
+            gateway_session=None, model_end_keys=None):
+    gateway = {"at_ms": gateway_ms, "monotonic_ms": gateway_ms}
+    if gateway_attempt:
+        gateway["attempt_id"] = aid
     if gateway_keys:
         gateway.update(identity(turn, request, trace))
+    if gateway_session:
+        gateway["session_id"] = gateway_session
     item = {"attempt_id": aid, "status": status, "gateway_write": gateway}
     if model_end:
-        item["model_stream_end"] = {"attempt_id": aid, "at_ms": model_ms, "monotonic_ms": model_ms}
+        end = {"attempt_id": aid, "at_ms": model_ms, "monotonic_ms": model_ms}
+        end.update(identity(turn, request, trace))
+        if model_end_keys:
+            end.update(model_end_keys)
+        item["model_stream_end"] = end
     return item
 
 
@@ -46,7 +55,7 @@ def root_event(status="completed", at_ms=200, aid="a1", turn="t1", request="r1",
 
 
 def ui_event(kind, rendered=True, at_ms=450, text="余额查询已完成", aid="a1", turn="t1",
-             request="r1", trace="tr1"):
+             request="r1", trace="tr1", paint=None):
     event = identity(turn, request, trace)
     event.update({"attempt_id": aid})
     if kind == "arrival":
@@ -55,6 +64,8 @@ def ui_event(kind, rendered=True, at_ms=450, text="余额查询已完成", aid="
     else:
         event.update({"rendered": rendered, "rendered_at_ms": at_ms, "monotonic_ms": at_ms,
                       "text": text, "clock_domain": "client"})
+    if paint is not None:
+        event["paint_evidence"] = paint
     return event
 
 
@@ -85,6 +96,11 @@ def healthy_turn(status="completed", aid="a1", cancel=None, deadline=False):
         "root_deadline_reached": deadline,
     }
     return turn
+
+
+def turn_with(attempt_obj):
+    return {"turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+            "attempts": [attempt_obj], "cancel": {}, "root_deadline_reached": False}
 
 
 def healthy_evidence():
@@ -259,6 +275,36 @@ def case_a15(tmp):
     return evaluate_run_dict(write_run(tmp, **healthy_evidence()), None)
 
 
+# ---- 复核第二轮：模型结束层 / gateway 层 / 渲染证据 ----
+
+def case_a16(tmp):
+    """篡改 6：gateway_write 的 session_id 换成别的会话，其余键不变。"""
+    ev = healthy_evidence()
+    ev["turns"] = [turn_with(attempt(gateway_session="s9"))]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a17(tmp):
+    """篡改 7：model_stream_end 携带别的 request / session。"""
+    ev = healthy_evidence()
+    ev["turns"] = [turn_with(attempt(model_end_keys={"request_id": "r9", "session_id": "s9"}))]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a18(tmp):
+    """篡改 8：gateway_write 缺 attempt_id，不得补默认值蒙混。"""
+    ev = healthy_evidence()
+    ev["turns"] = [turn_with(attempt(gateway_attempt=False))]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a19(tmp):
+    """篡改 9：渲染记录 rendered=true 但 paint_evidence=false，必须自相矛盾判红。"""
+    ev = healthy_evidence()
+    ev["renders"] = [ui_event("render", paint=False)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 # ---- UI 原生输出 → 求值器的唯一转换入口 ----
 
 def ui_snapshot():
@@ -382,6 +428,18 @@ CASES = [
      lambda r: _turn(r)["window"]["layers"].get("model_stream_end") is None),
     ("P05-A15", "negative", UNDECIDED, {"clock_offset_undetermined"}, case_a15,
      lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-A16", "negative", UNDECIDED, {"identity_mismatch"}, case_a16,
+     lambda r: any(m["layer"] == "gateway_write" and "session_id" in m["keys"]
+                   for m in _turn(r)["window"]["mismatches"])),
+    ("P05-A17", "negative", UNDECIDED, {"identity_mismatch"}, case_a17,
+     lambda r: any(m["layer"] == "model_stream_end"
+                   and {"request_id", "session_id"} <= set(m["keys"])
+                   for m in _turn(r)["window"]["mismatches"])),
+    ("P05-A18", "negative", UNDECIDED, {"missing_key"}, case_a18,
+     lambda r: any(m["layer"] == "gateway_write" and "attempt_id" in m["keys"]
+                   for m in _turn(r)["window"]["missing"])),
+    ("P05-A19", "negative", RED, {"render_evidence_conflict"}, case_a19,
+     lambda r: _turn(r)["window"]["layers"].get("ui_render", {}).get("paint_evidence") is False),
     ("P05-UI01", "positive", PASS, set(), case_ui01,
      lambda r: r["verdict"] == PASS and not _reasons(r)
      and {"session_id", "turn_id", "request_id", "trace_id", "attempt_id",

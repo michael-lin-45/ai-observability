@@ -23,10 +23,12 @@
 | 写出点 | 触发时机 | 必填字段 | 条数 |
 | --- | --- | --- | --- |
 | `gateway_write` | 终态事件构造完成、`emitter.send` 之前 | 五个身份键 + `attempt_id` + `at_ms` + `monotonic_ms` | 每个 attempt 终态恰好一条；chunk 可多条但不参与五层 |
-| `root_decision` | Root settlement 返回后 | 五个身份键 + `attempt_id` + `status` + `at_ms` | 每个 attempt 恰好一条 |
+| `root_decision` | 消费原 Root 裁定接口后（只读引用原裁定，不产生结算） | 五个身份键 + `attempt_id` + `status` + `at_ms` | 每个 attempt 记录一次裁定消费；模型重试 attempt 不等于 Root 结算周期，本层不新增结算行 |
 | `ctrl-signal` | controller 与 scheduler 两腿结算或期限到达后 | 四个父键 + `controller` / `scheduler` 次数 + `at_ms` | 每个 turn 恰好一条聚合记录 |
 
 `ctrl-signal` 两腿不对称时记 `ctrl_signal_asymmetric` 观察项，不关闭根腿 OPEN 问题，也不冒充 Root 终态。
+
+`root_decision` 只记录「已消费原裁定」，不新增结算周期：模型重试 attempt 与 Root 结算周期不是一回事，缺结算不得当 Root 失败，也不要求「每个 attempt 恰好一条 Root settlement」。
 
 ## 3. UI 可定位属性与关联方式
 
