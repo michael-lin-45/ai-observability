@@ -47,6 +47,46 @@ RENDER_EVIDENCE_CONFLICT = "render_evidence_conflict"
 RENDER_EVIDENCE_MISSING = "render_evidence_missing"
 # 时钟偏移界本身非法（start > end）：不能拿非法区间推导跨端先后。
 CLOCK_BOUND_INVALID = "clock_bound_invalid"
+# Root 选择了别的 attempt，UI 却把另一 attempt 记成完成渲染：由求值侧独立阻断，
+# 不依赖 UI 自报 identityConflict。
+RENDER_ATTEMPT_MISMATCH = "render_attempt_mismatch"
+# UI 事件序号重复或倒序：不得静默接受。
+EVENT_SEQ_DUPLICATE = "event_seq_duplicate"
+EVENT_SEQ_REGRESSED = "event_seq_regressed"
+
+
+def _cross_order(client_ms, server_ms, low, high) -> str:
+    """按「事件时间 + 偏移区间」判跨端先后：client 时钟 = server 时钟 + offset，offset ∈ [low, high]。
+
+    只有区间内所有 offset 都给出同一结论才算判得出来；区间覆盖两端差值时 UNDETERMINED。
+    """
+    if not isinstance(client_ms, (int, float)) or not isinstance(server_ms, (int, float)):
+        return "missing"
+    after = client_ms - low > server_ms
+    before = client_ms - high < server_ms
+    if after and not before:
+        return "after"
+    if before and not after:
+        return "before"
+    return "undetermined"
+
+
+def _check_event_seq(layer: str, events: list[dict], reasons: list, window: dict, verdict: str) -> str:
+    """同层 event_seq 重复/倒序检测：有值才校验，缺值不补。"""
+    seqs = [event.get("event_seq") for event in events
+            if isinstance(event, dict) and isinstance(event.get("event_seq"), int)
+            and not isinstance(event.get("event_seq"), bool)]
+    if len(seqs) != len(set(seqs)):
+        reasons.append(EVENT_SEQ_DUPLICATE)
+        window["mismatches"].append({"layer": layer, "keys": ["event_seq"],
+                                     "sequence": seqs})
+        verdict = _worst(verdict, UNDECIDED)
+    elif seqs != sorted(seqs):
+        reasons.append(EVENT_SEQ_REGRESSED)
+        window["mismatches"].append({"layer": layer, "keys": ["event_seq"],
+                                     "sequence": seqs})
+        verdict = _worst(verdict, UNDECIDED)
+    return verdict
 
 
 def _load(run_dir: Path, name: str):
@@ -352,6 +392,26 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
             window["missing"].append({"layer": "ui_render", "keys": ["paint_evidence"]})
             verdict = _worst(verdict, UNDECIDED)
 
+    # ---- UI 渲染归属 vs Root 选择：求值侧独立比对，不靠 UI 自报 identityConflict ----
+    selected_attempt = (root_event or {}).get("attempt_id")
+    render_attempt = render.get("attempt_id") if isinstance(render, dict) else None
+    if isinstance(render, dict):
+        if render_attempt in (None, ""):
+            reasons.append("missing_key")
+            window["missing"].append({"layer": "ui_render", "keys": ["attempt_id"]})
+            verdict = _worst(verdict, UNDECIDED)
+        elif selected_attempt and render_attempt != selected_attempt:
+            # Root 点了 a2，UI 却把 a1 记成完成渲染：即使 UI 不报冲突也必须阻断。
+            reasons.append(RENDER_ATTEMPT_MISMATCH)
+            window["mismatches"].append({"layer": "ui_render", "keys": ["attempt_id"],
+                                         "root_attempt_id": selected_attempt,
+                                         "render_attempt_id": render_attempt})
+            verdict = _worst(verdict, RED)
+
+    # ---- event_seq：同层重复/倒序不得静默接受 ----
+    verdict = _check_event_seq("ui_arrival", arrivals, reasons, window, verdict)
+    verdict = _check_event_seq("ui_render", renders, reasons, window, verdict)
+
     # ---- Root 终态 ----
     if len(roots) > 1:
         reasons.append("terminal_conflict")
@@ -461,20 +521,27 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         verdict = _worst(verdict, UNDECIDED)
     elif cross_machine:
         low, high = clock_offset_bound
-        window["observations"].append({"clock_offset_bound": [low, high]})
-        if low <= 0 <= high and not (low == 0 and high == 0):
-            # 偏移区间跨零：跨机先后顺序 UNDETERMINED，原始乱序字段保留
-            ordering = "UNDETERMINED"
-            reasons.append("clock_offset_undetermined")
-            verdict = _worst(verdict, UNDECIDED)
-        elif low > 0:
+        # 跨端先后必须用「事件自带时间 + 偏移区间」求证：客户端到达 vs 服务端 gateway 写出。
+        client_wall = (arrival or {}).get("sse_received_at_ms")
+        server_wall = (gateway or {}).get("at_ms") if gateway is not None \
+            else (root_event or {}).get("at_ms")
+        order = _cross_order(client_wall, server_wall, low, high)
+        window["observations"].append({"clock_offset_bound": [low, high],
+                                       "client_wall_ms": client_wall,
+                                       "server_wall_ms": server_wall,
+                                       "cross_order": order})
+        if order == "after":
             ordering = "CAUSAL"
-        elif low == 0 and high == 0:
-            # 偏差区间退化为确定零：按单调字段判因果
-            ordering = "CAUSAL"
+        elif order == "before":
+            ordering = "VIOLATION"
+            reasons.append("causality_violation")
+            verdict = _worst(verdict, RED)
         else:
+            # 区间覆盖两端差值 / 缺时间：顺序不可判定，不得默认因果成立。
             ordering = "UNDETERMINED"
             reasons.append("clock_offset_undetermined")
+            if order == "missing":
+                window["missing"].append({"layer": "cross_clock", "keys": ["event_time"]})
             verdict = _worst(verdict, UNDECIDED)
 
     window["ordering"] = ordering

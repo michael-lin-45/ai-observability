@@ -55,11 +55,11 @@ def root_event(status="completed", at_ms=200, aid="a1", turn="t1", request="r1",
 
 
 def ui_event(kind, rendered=True, at_ms=450, text="余额查询已完成", aid="a1", turn="t1",
-             request="r1", trace="tr1", paint=True):
+             request="r1", trace="tr1", paint=True, received_ms=400):
     event = identity(turn, request, trace)
     event.update({"attempt_id": aid})
     if kind == "arrival":
-        event.update({"received": True, "sse_received_at_ms": 400, "monotonic_ms": 450,
+        event.update({"received": True, "sse_received_at_ms": received_ms, "monotonic_ms": 450,
                       "clock_domain": "client"})
     else:
         event.update({"rendered": rendered, "rendered_at_ms": at_ms, "monotonic_ms": at_ms,
@@ -134,8 +134,11 @@ def case_a02(tmp):
     ]
     ev["roots"] = [root_event(), root_event(at_ms=600, aid="a2", turn="t2", request="r2", trace="tr2")]
     ev["ctrls"] = [ctrl_event(), ctrl_event(at_ms=600, turn="t2", request="r2", trace="tr2")]
-    ev["arrivals"] = [ui_event("arrival"), ui_event("arrival", aid="a2", turn="t2", request="r2", trace="tr2")]
-    ev["renders"] = [ui_event("render"), ui_event("render", aid="a2", turn="t2", request="r2", trace="tr2")]
+    ev["arrivals"] = [ui_event("arrival"),
+                      ui_event("arrival", aid="a2", turn="t2", request="r2", trace="tr2",
+                               received_ms=800)]
+    ev["renders"] = [ui_event("render"),
+                     ui_event("render", aid="a2", turn="t2", request="r2", trace="tr2", at_ms=850)]
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
@@ -200,7 +203,8 @@ def case_a06(tmp):
 
 
 def case_a07_v1(tmp):
-    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), [-15, 15])
+    """负控：偏移区间 [-500,500] 覆盖两端差值（客户端 400 / 服务端 300），跨端顺序不可判定。"""
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), [-500, 500])
 
 
 def case_a07_v2(tmp):
@@ -341,6 +345,36 @@ def case_a23(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
+def case_a24(tmp):
+    """负控：Root 选 a2、UI 只有 a1 渲染且不带冲突标记，求值侧必须独立阻断。"""
+    ev = healthy_evidence()
+    ev["turns"] = [{
+        "turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+        "attempts": [attempt(aid="a1"), attempt(aid="a2", model_ms=200, gateway_ms=350)],
+        "cancel": {}, "root_deadline_reached": False,
+    }]
+    ev["roots"] = [root_event(aid="a2", at_ms=260)]
+    ev["arrivals"] = [ui_event("arrival", aid="a1")]
+    ev["renders"] = [ui_event("render", aid="a1")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a25(tmp):
+    """负控：UI 渲染层 event_seq 重复（2,2），不得静默接受。"""
+    ev = healthy_evidence()
+    ev["renders"] = [dict(ui_event("render"), event_seq=2),
+                     dict(ui_event("render"), event_seq=2)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a26(tmp):
+    """负控：UI 渲染层 event_seq 倒序（3,1），不得静默接受。"""
+    ev = healthy_evidence()
+    ev["renders"] = [dict(ui_event("render"), event_seq=3),
+                     dict(ui_event("render"), event_seq=1)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 # ---- UI 原生输出 → 求值器的唯一转换入口 ----
 
 def ui_snapshot():
@@ -445,7 +479,8 @@ CASES = [
     ("P05-A06", "positive", PASS, {"fallback_success"}, case_a06,
      lambda r: len(_turn(r)["window"]["attempts"]) == 2),
     ("P05-A07-v1", "negative", UNDECIDED, {"clock_offset_undetermined"}, case_a07_v1,
-     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"
+     and any(o.get("cross_order") == "undetermined" for o in _turn(r)["window"]["observations"])),
     ("P05-A07-v2", "positive", PASS, set(), case_a07_v2,
      lambda r: _turn(r)["window"]["ordering"] == "CAUSAL"),
     ("P05-A08", "negative", UNDECIDED, {"missing_key"}, case_a08,
@@ -482,8 +517,16 @@ CASES = [
      lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
     ("P05-A22", "negative", RED, {"missing_source", "render_evidence_conflict"}, case_a22,
      lambda r: "missing_source" in _reasons(r) and "render_evidence_conflict" in _reasons(r)),
-    ("P05-A23", "negative", UNDECIDED, {"identity_conflict"}, case_a23,
-     lambda r: "identity_conflict" in _reasons(r) and r["verdict"] != PASS),
+    ("P05-A23", "negative", RED, {"identity_conflict", "render_attempt_mismatch"}, case_a23,
+     lambda r: "identity_conflict" in _reasons(r) and "render_attempt_mismatch" in _reasons(r)
+     and r["verdict"] != PASS),
+    ("P05-A24", "negative", RED, {"render_attempt_mismatch"}, case_a24,
+     lambda r: any(m.get("root_attempt_id") == "a2" and m.get("render_attempt_id") == "a1"
+                   for m in _turn(r)["window"]["mismatches"])),
+    ("P05-A25", "negative", UNDECIDED, {"event_seq_duplicate"}, case_a25,
+     lambda r: _turn(r)["window"]["layers"].get("ui_render") is not None),
+    ("P05-A26", "negative", UNDECIDED, {"event_seq_regressed"}, case_a26,
+     lambda r: _turn(r)["window"]["layers"].get("ui_render") is not None),
     ("P05-UI01", "positive", PASS, set(), case_ui01,
      lambda r: r["verdict"] == PASS and not _reasons(r)
      and {"session_id", "turn_id", "request_id", "trace_id", "attempt_id",
