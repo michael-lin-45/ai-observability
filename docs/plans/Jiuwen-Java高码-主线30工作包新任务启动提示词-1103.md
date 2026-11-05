@@ -1,5 +1,7 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **149-R01当前停止点（覆盖下方此前停止点）**：149-R01来源结算断点在源码/App组件/当前银行合同范围限定通过：Rb119b5e0保留同一私有FAILED封存见证，入队抛错后仅一次调用原Source回调，原运输异常仍抛出。最终定向3类42、App完整2050（0F/E、4个JDK17条件SKIP）、银行六类40均actual0；新闭包银行六矩阵及独立八HTTP窗全PASS，八冷读通过。SDK原FAILED/ACK和真实WRITE一次、同原input/turn的TURN_FAILED/receipt、body0、原PREPARED/WAITING守恒及源/依赖/装载/资源离场已核。旧149的4 FAIL/4 PASS、首次定向2F和临时负控采集缺口保历史，不拼签。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE，native/资金NOT_RUN。 用户已明确批准150-T4身份来源A：隔离Demo银行身份域、受控预配caller凭据与新会话归属，不改旧认证，无需重问。唯一下一施工为既有150-T4计划的T4-AUTH身份组件与SessionAccess消费合同；主线不接管外包C-11 HTTP/UI/gateway接线，生产T4交接/恢复及公开准入仍NOT_DELIVERED。142 Leaf来源A/B仍未选。
+
 > **150 T4-SOURCE当前停止点（覆盖下方T3历史）**：150 T4-SOURCE输入来源子门限定通过：真实SDK同Message ID产生两份不同的准入input/source，新增负控body/commit0且原PREPARED bytes不变；该类完整5项零F/E/skip、actual0/24.937秒。生产0，96 main class/160依赖同T3、父私仓和源稳定、资源离场已核。C-11缺银行caller验证器/持久归属，新Demo身份域需用户A/B选择；生产SDK交接/恢复仍NOT_DELIVERED，原生/资金NOT_RUN，正式94与149-R01不变。 A/B方案见150-T4准入来源方案；先核用户是否已选，不能把无回复/继续字样当新身份域批准。原C-11接线仍外包owner，不新Agent/worktree/服务或盲操作旧pending。
 
 > **150 T3当前停止点（覆盖下方T2/T1/149历史）**：150 T3持久单决定受理/合法重放、原确认轨受控claim及冷窗口源码组件限定通过：最终同源10类130项和银行6类39项均0F/E/skip、actual0，显式v2+pending+C-13完整六矩阵6 PASS/driver0。每次auth→持久重放→miss核版本；受理不消费，原money单赢家与执行身份原子绑定，CONSUMED缺回执保未知不重跑。四冷窗口留原SQLite/Redis/body/PID-exit，96 main class、160依赖/760装载与资源离场已核。首轮129项1F及中间绿保留不拼签。公开C-11来源WAITING_SOURCE、生产原SDK决定持久交接/恢复调度NOT_DELIVERED，C-13整体/A系列仍BLOCKED，149-R01 FAIL-OPEN及正式94不变。 下一150 T4原SDK决定持久交接/恢复owner，先核实际源和停止点，不重做已闭组件；不新身份系统/Agent/worktree，不碰旧pending/现役/资金或push。
@@ -85,3 +87,12 @@ P02完整T6、受限执行候选和转账确认/取消；P03完整嵌套/异线�
 140只读合同核对完成、生产方案待主人裁决：139同context初流INPUT_REQUIRED、后续Root/Leaf Task COMPLETED；源1.1等待事件SENT/attempt1，H2会话和轮次均waiting_user。冻结事件ID按producer/session/turn确定，内部callback保留旧事件；当前同源S已执行8项RootSettlementOutboxRestart测试明确内部callback不发新完成。因此不是重投遗漏，不能覆写旧事实或伪造第二用户轮。技术等待与真实用户等待的来源边界需新显式合同；推荐A延迟唯一最终输入结算，B为独立Root生命周期来源。140最终只读审计actual0/4.312秒，两库SHA及139manifest未变，四关键类来源绑定通过；首轮审计误判system-out actual1保留。未改R/S/Core/银行生产，未重跑Full、建候选或开业务服务，资金NOT_RUN。正式净变化0，94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。唯一下一步是主人选择140方案后冻结细化接口与实施范围；不重问Redis/H2/138归档选择，不碰旧pending。
 
 裁决入口：docs/plans/Jiuwen-Java高码-140-异步Root终态来源合同待裁决方案-1104.md；只读证据及方案与报告沿140，不增加正式分母。
+
+
+## 149-R01 来源结算断点与150身份A批准
+
+149-R01来源结算断点在源码/App组件/当前银行合同范围限定通过：Rb119b5e0保留同一私有FAILED封存见证，入队抛错后仅一次调用原Source回调，原运输异常仍抛出。最终定向3类42、App完整2050（0F/E、4个JDK17条件SKIP）、银行六类40均actual0；新闭包银行六矩阵及独立八HTTP窗全PASS，八冷读通过。SDK原FAILED/ACK和真实WRITE一次、同原input/turn的TURN_FAILED/receipt、body0、原PREPARED/WAITING守恒及源/依赖/装载/资源离场已核。旧149的4 FAIL/4 PASS、首次定向2F和临时负控采集缺口保历史，不拼签。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE，native/资金NOT_RUN。
+
+用户已明确批准150-T4身份来源A：隔离Demo银行身份域、受控预配caller凭据与新会话归属，不改旧认证，无需重问。唯一下一施工为既有150-T4计划的T4-AUTH身份组件与SessionAccess消费合同；主线不接管外包C-11 HTTP/UI/gateway接线，生产T4交接/恢复及公开准入仍NOT_DELIVERED。142 Leaf来源A/B仍未选。
+
+以《Jiuwen-Java高码-P04来源结算断点生产整改与当前合同报告-1105》、149-R01计划及本轮完整原件为准。受影响App实际POM clean install和当前银行fresh/六矩阵/八HTTP均为同一最终源闭包，未复用旧Full拼签；旧无owner会话不追认，旧pending不操作。

@@ -48,3 +48,12 @@ Spring BPP接口沿find-docs取得的最近版本7.0.5官方说明采用static B
 下一独立源码单元150按新转交授权接续P09 C-12/C-13及原Root裁定只读出口：先核BankPendingTransferReader和ServeInputBoundary.finishDurably/ServeInputSettlementReceipt/snapshot，复用原身份、执行claim与回执，C-11仍外包先行，不接管UI/gateway。149来源结算断点另记149-R01 FAIL-OPEN：整改必须绑定原private typed终态、producer/session/turn、SDK input、continuation/execution及owner/fence，恢复不重执行body；不能由公有SDK状态/日志/任意INPUT_REQUIRED反造权限，超时/断流不变取消、完成或资金回滚。生产或闭包改变后按影响做必要同源fresh、JAR与银行合同，不拼149/旧Full签新源。142 A/B仍未选；P04整案、P11/P12、原生与资金不代签。
 
 原件、完整命令及真实exit以本轮报告和evidence/jiuwen-p04-enqueue-149-1105为准。规则2026-11-05.r2；原阶段失败、设施错误及NOT_RUN保留，不重新签135等已闭子门。
+
+
+## 149-R01最终回执（覆盖此前在途状态，不改原149结果）
+
+149-R01来源结算断点在源码/App组件/当前银行合同范围限定通过：Rb119b5e0保留同一私有FAILED封存见证，入队抛错后仅一次调用原Source回调，原运输异常仍抛出。最终定向3类42、App完整2050（0F/E、4个JDK17条件SKIP）、银行六类40均actual0；新闭包银行六矩阵及独立八HTTP窗全PASS，八冷读通过。SDK原FAILED/ACK和真实WRITE一次、同原input/turn的TURN_FAILED/receipt、body0、原PREPARED/WAITING守恒及源/依赖/装载/资源离场已核。旧149的4 FAIL/4 PASS、首次定向2F和临时负控采集缺口保历史，不拼签。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE，native/资金NOT_RUN。
+
+用户已明确批准150-T4身份来源A：隔离Demo银行身份域、受控预配caller凭据与新会话归属，不改旧认证，无需重问。唯一下一施工为既有150-T4计划的T4-AUTH身份组件与SessionAccess消费合同；主线不接管外包C-11 HTTP/UI/gateway接线，生产T4交接/恢复及公开准入仍NOT_DELIVERED。142 Leaf来源A/B仍未选。
+
+报告及evidence/jiuwen-p04-source-settlement-149-r01-1105记录完整命令/exit/UTC/206完整XML、原JAR、713成员无损归档与各SHA。银行driver422.860秒，八HTTP295.750秒，冷读12.938秒；1518条实际装载记录及累计1213个PID/birth离场核验通过，非并发数/CPU。原“六矩阵运行中/八窗NOT_RUN”仅为此前开工快照。

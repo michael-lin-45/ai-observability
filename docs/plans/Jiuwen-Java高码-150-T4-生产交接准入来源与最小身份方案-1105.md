@@ -1,6 +1,20 @@
 # 150 T4 生产交接准入来源与最小身份方案
 
-状态：来源/合同核对；生产交接与新身份域NOT_RUN，待用户身份来源选择。起点W22a8164e，R618b525b、Sff114c92、Coreac367478；规则2026-11-05.r2。保留T1/T2/T3已闭组件，不重做Full、不启原生/资金或长驻服务。
+> 1105用户已明确选择A：批准隔离Demo银行身份域，受控预配caller凭据与新会话归属，不改旧认证。该来源选择已生效，无需重复询问；下文“待选择/pending”均为此前历史。当前先完成149-R01在途完整回归与资源离场，再依本文件A的边界实施验证器/持久归属消费合同及T4交接。批准不等于实现、凭据发布或生产准入验收通过；C-11实际接线仍归原外包owner。
+
+## 已批准A的下一施工单元：T4-AUTH
+
+149-R01收官后，先在当前A1实现独立Java验证器、同Runtime Redis持久归属及现有SessionAccess组合消费，不接管外包HTTP/UI/gateway。问题是C-12/C-13当前只有请求级SessionAccess端口，缺可信caller和持久owner；既有T1/T2/T3及T4-SOURCE结论仍按各自候选复用，身份来源选择不等于这些门已用新生产实现重验。
+
+验证器仅消费部署者显式预配的摘要/issuer/subject/credentialVersion/启停/有效期；原始opaque凭据只来自实际请求受控通道，每次请求重核当前配置，撤销不因幂等缓存绕过。不提供默认可用caller，不读取现有LLM、embedding或观测凭据。组件返回受控失败码，由原C-11接线映射未认证/跨归属响应；客户端身份头、session_id及binding_token不授身份。配置更新由部署者受控来源提供，不新增公开管理入口或在报告中创建凭据。
+
+显式新会话创建才生成server session并在独立命名空间原子create-only建立owner。创建请求引用若需重放，只能返回原创建事实/同owner，不补写旧session；未知写先读取原事实，不能猜未创建或覆盖。普通读/决定/重放只requireOwner，缺失、坏结构、跨system/caller、临时TTL、源不可读拒绝；不迁移或追认旧无owner会话。持久owner是准入事实，不代替Root/Leaf、原money claim或Source结算。
+
+能判红的直接门包括真实凭据校验、跨caller/system、撤销后读/写/重放、有效期边界、重复/坏配置、未知创建回执、并发create-only和原Redis冷恢复；组合门必须实际走auth+owner→决定重放→仅miss核原投影。测试仅独立临时caller/新Redis/新会话；不修改现有认证或资金数据。先定向新组件及受影响C-12/C-13回归，按真实装配/依赖变化确定当前银行必要门，create-only源副本和fresh实际POM输出；不因新身份库强跑无关全栈，也不把fixture作为已接线生产入口。
+
+本单元停止在身份组件与消费合同，C-11接线由原owner交付，生产原SDK持久交接/恢复T4仍须绑定原typed input、Root/Leaf与执行claim另行完成。新身份域无实际部署/凭据发布；native/资金/正式94不因该组件变化升级。输出/源HEAD/依赖/命令/exit/XML/时间和资源归属在开工时核定，不套用149-R01尚在运行的结果。
+
+状态：用户已批准身份来源A；身份组件和生产交接仍NOT_RUN/NOT_DELIVERED，不再等待A/B选择。此前来源子门的历史起点W22a8164e，R618b525b、Sff114c92、Coreac367478；规则2026-11-05.r2。保留T1/T2/T3已闭组件，不重做Full、不启原生/资金或长驻服务。
 
 ## 已核落点与不得复用的来源
 
@@ -10,7 +24,7 @@ C-13 Java原受理/claim已交付，但尚无生产dispatcher。TerminalDelivery
 
 C-11当前没有可复用的银行caller凭据验证器及caller→session持久事实。OBSSESSION/观测AuthUser只代表观测权限，ingest为服务凭据，binding_token仅观测；不能作为新银行执行授权。Root producer/session/turn也不是caller。
 
-## 建议A：隔离Demo银行身份域（待用户批准）
+## 已批准A：隔离Demo银行身份域（1105用户选择）
 
 只适用于DEMO_SIMULATION部署，独立于观测与真实银行。由部署者受控预配每个caller的高熵opaque bearer；服务端仅保存凭据摘要及issuer/subject/credentialVersion、启停、有效期配置，不在报告/日志/源码存秘密。不设默认可用凭据、不从session_id或X-User认人；缺失/坏凭据拒绝401，跨归属拒绝403，撤销后后续读/写/重放均拒绝。配置来源与首批caller由部署者明确，原application-local配置及LLM/embedding key不用于该域。
 
@@ -48,3 +62,10 @@ C-11当前没有可复用的银行caller凭据验证器及caller→session持久
 额外核到现有私有通路：A2AMessageContext.INPUT_CONTEXT_STATE_KEY从ServerCallContext state带入inputTurnContext，A2AProtocolAdapter传给ServeRequest；该字段JSON-ignored。后续优先通过这条现有通路保留真实原ServeInputBoundary/经原factory恢复的snapshot，不默认新增R/S协议，不使用ThreadLocal或公有metadata。仍须证明原身份对应真正被接纳的银行输入，并由真实private Root/Leaf源绑定；创建新的Factory.open不能冒作恢复原input，只有相同Message ID也不能证明源已保存。
 
 本来源子门不实现认证或生产持久交接，也未建立任何caller凭据/owner事实；身份域选择仍pending，没有因等待时间自动批准。原生、资金、新候选、生产恢复调度NOT_RUN/NOT_DELIVERED。下一依赖动作是用户选择本文件A/B后落实验证器与owner消费合同，再由原owner完成C-11接线、主线完成T4交接；其余已批准且不依赖新身份源的独立缺口可另单元推进。
+
+
+## 149-R01收官后的接续
+
+149-R01来源结算断点在源码/App组件/当前银行合同范围限定通过：Rb119b5e0保留同一私有FAILED封存见证，入队抛错后仅一次调用原Source回调，原运输异常仍抛出。最终定向3类42、App完整2050（0F/E、4个JDK17条件SKIP）、银行六类40均actual0；新闭包银行六矩阵及独立八HTTP窗全PASS，八冷读通过。SDK原FAILED/ACK和真实WRITE一次、同原input/turn的TURN_FAILED/receipt、body0、原PREPARED/WAITING守恒及源/依赖/装载/资源离场已核。旧149的4 FAIL/4 PASS、首次定向2F和临时负控采集缺口保历史，不拼签。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE，native/资金NOT_RUN。
+
+用户已明确批准150-T4身份来源A：隔离Demo银行身份域、受控预配caller凭据与新会话归属，不改旧认证，无需重问。唯一下一施工为既有150-T4计划的T4-AUTH身份组件与SessionAccess消费合同；主线不接管外包C-11 HTTP/UI/gateway接线，生产T4交接/恢复及公开准入仍NOT_DELIVERED。142 Leaf来源A/B仍未选。

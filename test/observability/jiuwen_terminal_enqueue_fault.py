@@ -4,9 +4,46 @@ import re
 from jiuwen_restricted_recovery import require
 from jiuwen_sdk_terminal_store_fault import validate_snapshot
 from jiuwen_terminal_response_fault import DESCRIPTOR
+from jiuwen_shadow_first_create import strict_json
 
 
 ITEM = 'com.openjiuwen.service.app.controller.a2a.TerminalDeliveryQueueItem'
+
+
+def validate_source_receipts(facts, observed, journal, pid, sid, task_id):
+    binding=strict_json(journal['binding'])
+    require(type(facts) is list and len(facts)==2,'ENQUEUE_SOURCE_FACT_COUNT')
+    failed=facts[1]
+    require(facts[0]['event_type']=='TURN_WAITING_USER' and facts[0]['turn_id']!=binding[5]
+            and failed['event_type']=='TURN_FAILED' and failed['status']=='FAILED'
+            and failed['session_id']==sid and failed['turn_id']==binding[5],'ENQUEUE_ORIGINAL_SOURCE_INPUT')
+    matching=[]
+    for row in observed:
+        task=strict_json(strict_json(row['raw'])['taskJson'])['task'];metadata=task.get('metadata',{})
+        receipt=metadata.get('_root_input_settlement_receipt',{});boundary=metadata.get('_root_input_settlement',{})
+        if receipt.get('event_id')!=failed['event_id']:continue
+        require(type(row['pid']) is int and row['pid']==pid and row['sid']==sid and task['contextId']==sid
+                and task['id']=='shadow:intent-bank-router:'+task_id and boundary.get('turn_id')==binding[5]
+                and boundary.get('session_id')==sid and boundary.get('producer')==failed['producer']
+                and receipt.get('sequence')==failed['sequence'] and type(receipt.get('sequence')) is int
+                and re.fullmatch('[a-f0-9]{64}',receipt.get('snapshot_digest',''))
+                and receipt['snapshot_digest']==row.get('snapshotDigestCalculated'),'ENQUEUE_ORIGINAL_SOURCE_RECEIPT')
+        frozen=boundary.get('frozen',{})
+        require(all(k in frozen and k in failed and frozen[k]==failed[k] for k in ('event_id','event_type','status','occurred_at','schema_version'))
+                and type(frozen.get('projection')) is dict and frozen['projection']==failed.get('safe_projection'),
+                'ENQUEUE_ORIGINAL_FROZEN_FACT')
+        batch=metadata.get('_remote_batch',{});sdk=batch.get('sdkInput',{})
+        require([sdk.get(k) for k in ('system','agent','task','context','conversation','input','producer')]==binding
+                and batch.get('inputBoundary',{}).get('turn_id')==binding[5],'ENQUEUE_ORIGINAL_SDK_INPUT')
+        claim=metadata.get('_core_resume_claim',{});continuation=metadata.get('_core_resume_continuation',{})
+        require(all(claim.get(k) is not None and claim[k]==continuation.get(k) for k in ('batchId','continuationId','attempt'))
+                and type(claim.get('attempt')) is int and claim['attempt']>=1
+                and claim.get('batchId')==batch.get('batchId') and claim.get('token')==continuation.get('owner')
+                and bool(continuation.get('owner')) and bool(continuation.get('executionId')),
+                'ENQUEUE_ORIGINAL_CONTINUATION_OWNER')
+        matching.append(row)
+    require(matching,'ENQUEUE_ORIGINAL_SOURCE_RECEIPT_MISSING')
+    return matching
 
 
 def validate_trace(rows, mode, sid, task, pid):
