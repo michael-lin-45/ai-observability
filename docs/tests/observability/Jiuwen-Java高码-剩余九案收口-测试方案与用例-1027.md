@@ -2559,3 +2559,10 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 150 T3持久单决定受理/合法重放、原确认轨受控claim及冷窗口源码组件限定通过：最终同源10类130项和银行6类39项均0F/E/skip、actual0，显式v2+pending+C-13完整六矩阵6 PASS/driver0。每次auth→持久重放→miss核版本；受理不消费，原money单赢家与执行身份原子绑定，CONSUMED缺回执保未知不重跑。四冷窗口留原SQLite/Redis/body/PID-exit，96 main class、160依赖/760装载与资源离场已核。首轮129项1F及中间绿保留不拼签。公开C-11来源WAITING_SOURCE、生产原SDK决定持久交接/恢复调度NOT_DELIVERED，C-13整体/A系列仍BLOCKED，149-R01 FAIL-OPEN及正式94不变。
 
 以T3计划/报告为权威。单决定域不含choice；仅原真实rail相容决定才能消费原permit，同一MSET绑定原owner/执行PID-birth。固定fence1为不可转让的一次claim代次，非lease接管围栏。真实body计数来自原BankTools内部，四冷窗口原件留存；受理不冒资金成功，重放免投影新鲜度但不免auth。生产原SDK持久交接/恢复接线仍未交付，下一T4按原owner、原claim与持久结果分窗；原生/资金/完整C-13仍未签。
+
+
+## 150 T4-SOURCE输入来源与准入准备
+
+150 T4-SOURCE输入来源子门限定通过：真实SDK同Message ID产生两份不同的准入input/source，新增负控body/commit0且原PREPARED bytes不变；该类完整5项零F/E/skip、actual0/24.937秒。生产0，96 main class/160依赖同T3、父私仓和源稳定、资源离场已核。C-11缺银行caller验证器/持久归属，新Demo身份域需用户A/B选择；生产SDK交接/恢复仍NOT_DELIVERED，原生/资金NOT_RUN，正式94与149-R01不变。
+
+以T4来源/身份方案及准备报告为准。原sealed终态恢复不派发body，Message ID非真实SDK/Source输入；现有私有context可复用但不能由public map补造。新身份域未批准、公开C-12/C-13/A系列保持BLOCKED；不将来源准备当生产交接或正式案通过。

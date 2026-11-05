@@ -1,5 +1,7 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **150 T4-SOURCE当前停止点（覆盖下方T3历史）**：150 T4-SOURCE输入来源子门限定通过：真实SDK同Message ID产生两份不同的准入input/source，新增负控body/commit0且原PREPARED bytes不变；该类完整5项零F/E/skip、actual0/24.937秒。生产0，96 main class/160依赖同T3、父私仓和源稳定、资源离场已核。C-11缺银行caller验证器/持久归属，新Demo身份域需用户A/B选择；生产SDK交接/恢复仍NOT_DELIVERED，原生/资金NOT_RUN，正式94与149-R01不变。 A/B方案见150-T4准入来源方案；先核用户是否已选，不能把无回复/继续字样当新身份域批准。原C-11接线仍外包owner，不新Agent/worktree/服务或盲操作旧pending。
+
 > **150 T3当前停止点（覆盖下方T2/T1/149历史）**：150 T3持久单决定受理/合法重放、原确认轨受控claim及冷窗口源码组件限定通过：最终同源10类130项和银行6类39项均0F/E/skip、actual0，显式v2+pending+C-13完整六矩阵6 PASS/driver0。每次auth→持久重放→miss核版本；受理不消费，原money单赢家与执行身份原子绑定，CONSUMED缺回执保未知不重跑。四冷窗口留原SQLite/Redis/body/PID-exit，96 main class、160依赖/760装载与资源离场已核。首轮129项1F及中间绿保留不拼签。公开C-11来源WAITING_SOURCE、生产原SDK决定持久交接/恢复调度NOT_DELIVERED，C-13整体/A系列仍BLOCKED，149-R01 FAIL-OPEN及正式94不变。 下一150 T4原SDK决定持久交接/恢复owner，先核实际源和停止点，不重做已闭组件；不新身份系统/Agent/worktree，不碰旧pending/现役/资金或push。
 
 > **150 T2当前停止点（覆盖下方T1/149历史接续）**：150 T2 C-12原Leaf身份/持久单调版本与只读Java组件、当前银行合同限定通过：最终同源fresh9类80项及银行6类39项均0F/E/skip、actual0；显式v2+pending能力完整六矩阵6 PASS/driver0，Leaf/AOF确认前冷恢复原身份/revision1。原carrier version1不改，独立Core副本+同Runtime Redis单键CAS；缺源/回退/坏结构/耗尽拒绝，不查询发号、修复或迁移。转义重复键负控1F、bank-01缺缓存与bank-02 driver失败保留，不拼签。87 main class（变更6/新增11）、160依赖及实际装载、真实exit/资源离场核验通过。C-11验证器/持久owner来源WAITING_SOURCE，公开C-12 HTTP/A系列BLOCKED，C-13 NOT_DELIVERED，149-R01 FAIL-OPEN及正式94不变。 下一150 T3复用原执行claim与决定持久重放；先核当前源/停止点，不重做已闭T1/T2。真实C-11验证器和owner来源见150计划条件移交，公开入口保持阻断；不新身份系统/Agent/worktree、迁移、资金窗口或push。
