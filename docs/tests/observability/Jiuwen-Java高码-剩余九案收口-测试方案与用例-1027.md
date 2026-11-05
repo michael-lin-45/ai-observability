@@ -2539,3 +2539,9 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 下一独立源码单元150按新转交授权接续P09 C-12/C-13及原Root裁定只读出口：先核BankPendingTransferReader和ServeInputBoundary.finishDurably/ServeInputSettlementReceipt/snapshot，复用原身份、执行claim与回执，C-11仍外包先行，不接管UI/gateway。149来源结算断点另记149-R01 FAIL-OPEN：整改必须绑定原private typed终态、producer/session/turn、SDK input、continuation/execution及owner/fence，恢复不重执行body；不能由公有SDK状态/日志/任意INPUT_REQUIRED反造权限，超时/断流不变取消、完成或资金回滚。生产或闭包改变后按影响做必要同源fresh、JAR与银行合同，不拼149/旧Full签新源。142 A/B仍未选；P04整案、P11/P12、原生与资金不代签。
 
 开工NOT_RUN/施工文字为历史快照，最终八案4红4绿以149报告及原件为准；私有Root/确认turn缺事实不能由审计0、SDK ACK或旧25组件方法代签。
+
+## 150 T1原Root裁定只读消费
+
+150 T1原Root裁定只读组件源码/组件限定通过：新增Reader和12方法（两种现行Source profile），最终fresh实际POM clean package exit0/38.734秒；原72个main class及160依赖JAR逐SHA不变，仅新增4个class，6类实际装载、原SQL事实/identity/receipt及资源离场后验通过。无Root/Outbox/HTTP新权威，不按公有字段或input非空补结论；读操作不append/retry，缺回执保持WAITING_SOURCE。首轮fixture JSON字段错误1E/exit1保留，新源完整12重跑不拼签。C-12/C-13仍NOT_DELIVERED、A系列BLOCKED，149-R01 FAIL-OPEN及正式94不变。
+
+12方法覆盖实际Source四结果、只读无operation、freeze无receipt、defer未accept、Jackson伪造、跨回执/身份、请求/展示Map篡改、真实append失败、成功后运输失败、冷恢复、读取异常与Unicode身份；循环分支不另充方法数。C-12单调版本/session投影、C-13鉴权后重放/真实body/竞争/崩溃尚未执行或交付，继续保留相应NOT_RUN/BLOCKED，不改正式94。
