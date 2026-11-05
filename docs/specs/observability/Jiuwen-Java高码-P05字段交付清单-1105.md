@@ -13,10 +13,14 @@
 | `request_id` | gateway 每次请求受理时生成 | SSE 每个事件体与三处证据 | SSE 事件字段 | `missing_key` / UNDECIDED |
 | `trace_id` | 上游 agent host 或 gateway 透传 | SSE 每个事件体与三处证据 | SSE 事件字段 | `missing_key` / UNDECIDED |
 | `attempt_id` | 上游 agent host（每次尝试） | 事件流终态事件、`gateway_write`、`root_decision` | SSE 终态事件字段 | `missing_source` 或 `unknown_attempt` / UNDECIDED |
-| `trace_sampled` | gateway | SSE 事件体 | SSE 事件字段 | 观察项，不阻断 |
+| `trace_sampled` | gateway | SSE 事件体 | SSE 事件字段；UI 存入 `P05UiRecord.traceSampled` | 缺失按 `missing_source`；有值原样透传（`false` 是有效值，不得当缺失）；观察项，不阻断 |
 | `event_seq` | gateway（按请求计数，一次请求一份，fallback 不重置） | SSE 每个事件体与 `gateway_write` | SSE 事件字段；UI **去重前**核验并原样记录 | 缺失按 `missing_source`；有值按请求作用域校验，重复/倒序记 `event_seq_duplicate` / `event_seq_regressed`（UNDECIDED） |
 
 要求：身份键必须进**事件体**，不能只进 HTTP header；`attempt_id` 必须随终态事件下发，否则 UI 无法把到达 / 渲染绑到具体 attempt。
+
+`trace_sampled` 采集状态（2026-11-06 补记）：**UI 侧已接线**——`P05UiRecord` 增 `traceSampled`，`bindP05Event` 读取 SSE 事件 `trace_sampled` 并写入到达 / 渲染快照，`ui_snapshot_to_events()` 映射为 `trace_sampled`；缺值按 `missing_source` 记缺，不补默认值、不补 `false` 占位。它与 `attempt_id` 分开记账：`attempt_id` 是两侧一致缺失（适配器恒传 `null`），`trace_sampled` 曾是「服务端有值、UI 未采集」的采集缺口，现已接线。窗口原件 `p05-20261106022411-r1` 采集于接线前，其中仍无该键，须按 `missing_source` 记，不得回溯补写。
+
+已知覆盖盲区：本轮 `trace_sampled` 只做**单事件透传**，不核「同一事件跨层（`ui_arrival` / `ui_render` / `root_decision` / `gateway_write`）取值是否一致」；跨层一致性校验**本轮不实现**，留待后续单独决定，不在本次接线中扩改。
 
 ## 2. 三处证据写入点
 

@@ -31,6 +31,10 @@ PASS, RED, FAIL, UNDECIDED, WAITING_SOURCE, NOT_RUN = (
 )
 
 PARENT_KEYS = ("session_id", "turn_id", "request_id", "trace_id")
+# 附属观察键：随事件透传，缺值按 missing_key 记缺；不参与父键作用域与身份严格匹配。
+# trace_sampled 与 attempt_id 分开记账：前者是“服务端有值、UI 未采集”的采集缺口，
+# 后者是“两侧一致缺失”（适配器恒传 null），原因码与类别不合并。
+AUX_KEYS = ("trace_sampled",)
 LAYERS = ("model_stream_end", "root_decision", "gateway_write", "ui_arrival", "ui_render")
 COMPLETION_WORDS = ("已完成", "完成", "成功", "success", "completed")
 SEVERITY = {PASS: 0, WAITING_SOURCE: 1, UNDECIDED: 2, FAIL: 3, RED: 4}
@@ -643,6 +647,7 @@ UI_FLAG_MAP = {
     "identityConflict": "identity_conflict",
     "conflictKeys": "conflict_keys",
     "eventSeq": "event_seq",
+    "traceSampled": "trace_sampled",
 }
 
 
@@ -679,6 +684,11 @@ def ui_snapshot_to_events(snapshot) -> dict:
         missing = [key for key in PARENT_KEYS if not event.get(key)]
         if missing:
             problems.append({"reason": "missing_key", "layer": layer, "keys": missing})
+        # 附属键按“键是否存在”判缺：false 是有效值，不得当缺失。
+        # 原因码按最小字段契约：trace_sampled 缺值记 missing_source，不并成身份键的 missing_key。
+        missing_aux = [key for key in AUX_KEYS if key not in event]
+        if missing_aux:
+            problems.append({"reason": "missing_source", "layer": layer, "keys": missing_aux})
         target.append(event)
         sequence.append(event)
     return {"arrival": arrival, "render": render, "sequence": sequence,

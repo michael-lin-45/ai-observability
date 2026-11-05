@@ -407,6 +407,42 @@ def case_ui01(tmp):
     return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=ui_snapshot())
 
 
+def _snapshot_with_trace(value):
+    snapshot = ui_snapshot()
+    for record in snapshot:
+        record["traceSampled"] = value
+    return snapshot
+
+
+def _converted_ui(snapshot):
+    from p05_timeline import ui_snapshot_to_events
+    return ui_snapshot_to_events(snapshot)
+
+
+def _converted_ui_events(snapshot):
+    converted = _converted_ui(snapshot)
+    return converted["arrival"] + converted["render"]
+
+
+def case_ui02(tmp):
+    """正控：trace_sampled 有值随事件透传，true/false 原样保留，不阻断判定。"""
+    ev = healthy_evidence()
+    ev["arrivals"] = []
+    ev["renders"] = []
+    root = write_run(tmp, **ev)
+    return evaluate_run(root, clock_offset_bound=[0, 0],
+                        ui_snapshot=_snapshot_with_trace(True))
+
+
+def case_ui03(tmp):
+    """负控：trace_sampled 缺值只记 missing_source，不补 false 占位。"""
+    ev = healthy_evidence()
+    ev["arrivals"] = []
+    ev["renders"] = []
+    root = write_run(tmp, **ev)
+    return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=ui_snapshot())
+
+
 def _ui_snapshot_with_seqs(arrival_seq, render_seq):
     snapshot = ui_snapshot()
     snapshot[0]["eventSeq"] = arrival_seq
@@ -646,6 +682,15 @@ CASES = [
      lambda r: r["verdict"] == PASS and not _reasons(r)
      and {"session_id", "turn_id", "request_id", "trace_id", "attempt_id",
           "sse_received_at_ms", "rendered_at_ms"} <= _converted_keys()),
+    ("P05-UI02", "positive", PASS, set(), case_ui02,
+     lambda r: r["verdict"] == PASS
+     and [e.get("trace_sampled") for e in _converted_ui_events(_snapshot_with_trace(True))] == [True, True]
+     and [e.get("trace_sampled") for e in _converted_ui_events(_snapshot_with_trace(False))] == [False, False]),
+    ("P05-UI03", "positive", PASS, set(), case_ui03,
+     lambda r: r["verdict"] == PASS
+     and all("trace_sampled" not in e for e in _converted_ui_events(ui_snapshot()))
+     and any(p.get("reason") == "missing_source" and "trace_sampled" in p.get("keys", [])
+             for p in _converted_ui(ui_snapshot())["problems"]),),
     ("P05-A27", "negative", UNDECIDED, {"event_seq_regressed"}, case_a27,
      lambda r: any(m.get("layer") == "ui_cross_layer" and m.get("sequence") == [9, 2]
                    for m in _turn(r)["window"]["mismatches"])),
