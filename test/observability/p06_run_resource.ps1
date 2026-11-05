@@ -12,7 +12,8 @@ function New-P06Result {
     [object[]]$Records = @(),
     [int[]]$Owners = @(),
     [object]$Cleanup = $null,
-    [string]$LockEvent = ''
+    [string]$LockEvent = '',
+    [object]$Lock = $null
   )
   [pscustomobject]@{
     Verdict = $Verdict
@@ -23,6 +24,7 @@ function New-P06Result {
     Owners = @($Owners)
     Cleanup = $Cleanup
     LockEvent = $LockEvent
+    Lock = $Lock
   }
 }
 
@@ -96,7 +98,8 @@ function Initialize-P06RunDirectory {
   param(
     [Parameter(Mandatory)][string]$RunDirectory,
     [Parameter(Mandatory)][string]$AllowedRoot,
-    [int[]]$Ports = @()
+    [int[]]$Ports = @(),
+    [switch]$HoldLock
   )
   try {
     $full = Resolve-P06RunPath -RunDirectory $RunDirectory -AllowedRoot $AllowedRoot
@@ -110,23 +113,36 @@ function Initialize-P06RunDirectory {
     }
     throw
   }
-  $portsFree = Test-P06PortsFree -Ports $Ports -RunDirectory $full
-  if ($portsFree.Verdict -ne 'PASS') { return $portsFree }
-  if (Test-Path -LiteralPath $full) {
-    return (New-P06Result -Verdict 'RED' -Reason 'path-exists' -Detail $full -RunDirectory $full)
-  }
   $parent = [System.IO.Path]::GetDirectoryName($full)
   if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
     return (New-P06Result -Verdict 'RED' -Reason 'parent-missing' -Detail $parent -RunDirectory $full)
   }
+  $portsFree = Test-P06PortsFree -Ports $Ports -RunDirectory $full
+  if ($portsFree.Verdict -ne 'PASS') { return $portsFree }
+  # One run lifecycle lock for initial start, resume, the real launcher and the C driver.
+  # It is taken before the directory is created so an initial starter cannot create a
+  # window while a resumer still holds the same run.
+  $lock = $null
+  $lockEvent = ''
+  if ($HoldLock) {
+    $entered = Enter-P06RunLock -RunDirectory $full
+    if ($entered.Result.Verdict -ne 'PASS') { return $entered.Result }
+    $lock = $entered
+    $lockEvent = [string]$entered.Result.LockEvent
+  }
+  if (Test-Path -LiteralPath $full) {
+    if ($lock) { Exit-P06RunLock -Lock $lock -Outcome 'released' -Verdict 'RED' -Reason 'path-exists' }
+    return (New-P06Result -Verdict 'RED' -Reason 'path-exists' -Detail $full -RunDirectory $full)
+  }
   try {
     $created = New-Item -ItemType Directory -Path $full -ErrorAction Stop
   } catch {
+    if ($lock) { Exit-P06RunLock -Lock $lock -Outcome 'released' -Verdict 'RED' -Reason 'path-exists' }
     return (New-P06Result -Verdict 'RED' -Reason 'path-exists' -Detail $_.Exception.Message -RunDirectory $full)
   }
   $marker = Join-Path $created.FullName 'evidence-marker.txt'
   [System.IO.File]::WriteAllText($marker, "created`n", [System.Text.UTF8Encoding]::new($false))
-  return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $created.FullName)
+  return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $created.FullName -Lock $lock -LockEvent $lockEvent)
 }
 
 function Stop-P06HeldProcess {
@@ -289,9 +305,18 @@ function Write-P06StreamText {
   $Stream.Flush()
 }
 
+function Get-P06RunLockPath {
+  # The lock lives next to the run directory, not inside it: an initial starter must
+  # take it before the directory exists, and a resumer must take the same file.
+  param([Parameter(Mandatory)][string]$RunDirectory)
+  $full = [System.IO.Path]::GetFullPath($RunDirectory)
+  $parent = [System.IO.Path]::GetDirectoryName($full)
+  return (Join-Path $parent ([System.IO.Path]::GetFileName($full) + '.run-lock.json'))
+}
+
 function Enter-P06RunLock {
   param([Parameter(Mandatory)][string]$RunDirectory)
-  $path = Join-Path $RunDirectory 'resume-lock.json'
+  $path = Get-P06RunLockPath -RunDirectory $RunDirectory
   try {
     # FileShare.None is an operating-system handle: the holder keeps it open for the
     # whole round, and a crashed holder releases it without leaving a re-usable guess.
@@ -371,6 +396,7 @@ function Invoke-P06StartSequence {
     [switch]$Resume
   )
   $resumeLock = $null
+  $releaseLock = $true
   $lockEvent = ''
   $finalVerdict = 'RED'
   $finalReason = 'startup-failed'
@@ -393,9 +419,6 @@ function Invoke-P06StartSequence {
         return (New-P06Result -Verdict 'RED' -Reason 'run-missing' -Detail $full -RunDirectory $full)
       }
       $ownershipPath = Join-Path $full 'ownership.json'
-      if (Test-Path -LiteralPath $ownershipPath) {
-        return (New-P06Result -Verdict 'RED' -Reason 'ownership-exists' -Detail $ownershipPath -RunDirectory $full)
-      }
       $markerPath = Join-Path $full 'evidence-marker.txt'
       if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) {
         return (New-P06Result -Verdict 'RED' -Reason 'marker-missing' -Detail $markerPath -RunDirectory $full)
@@ -427,7 +450,12 @@ function Invoke-P06StartSequence {
       }
       $initialized = New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $full
     } else {
-      $initialized = Initialize-P06RunDirectory -RunDirectory $RunDirectory -Ports $Ports -AllowedRoot $AllowedRoot
+      # The initial start takes the same run lifecycle lock before creating the directory.
+      $initialized = Initialize-P06RunDirectory -RunDirectory $RunDirectory -Ports $Ports -AllowedRoot $AllowedRoot -HoldLock
+      if ($initialized.Verdict -eq 'PASS') {
+        $resumeLock = $initialized.Lock
+        $lockEvent = [string]$initialized.LockEvent
+      }
     }
     if ($initialized.Verdict -ne 'PASS') {
       $finalVerdict = $initialized.Verdict
@@ -463,9 +491,12 @@ function Invoke-P06StartSequence {
     }
     $finalVerdict = 'PASS'
     $finalReason = 'ok'
-    return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -LockEvent $lockEvent)
+    # The lock stays held across the round. The caller owns the returned handle and
+    # must release it only after this round has recycled its own processes.
+    $releaseLock = $false
+    return (New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -LockEvent $lockEvent -Lock $resumeLock)
   } finally {
-    if ($resumeLock) {
+    if ($resumeLock -and $releaseLock) {
       Exit-P06RunLock -Lock $resumeLock -Outcome 'released' -Verdict $finalVerdict -Reason $finalReason
     }
   }

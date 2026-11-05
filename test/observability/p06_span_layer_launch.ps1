@@ -251,6 +251,8 @@ function Invoke-P06SpanLayerLaunch {
     [string]$BindIngestLedger = '',
     [string]$BindPersistLedger = '',
     [string]$BindReportPath = '',
+    [string[]]$BindAllowedScopes = @(),
+    [string]$BindAdapterScopePrefix = '',
     [switch]$VerifyReadiness,
     [int]$ReadinessTimeoutSeconds = 20,
     [scriptblock]$AfterPrecheckAction = $null,
@@ -287,8 +289,16 @@ function Invoke-P06SpanLayerLaunch {
   if ($distinct.Count -ne $ports.Count) {
     return (New-P06LaunchResult -ResourceResult (New-P06Result -Verdict 'RED' -Reason 'port-collision' -Detail ($ports -join ',')))
   }
-  $initialized = Initialize-P06RunDirectory -RunDirectory $RunDirectory -AllowedRoot $AllowedRoot -Ports $ports
+  $initialized = Initialize-P06RunDirectory -RunDirectory $RunDirectory -AllowedRoot $AllowedRoot -Ports $ports -HoldLock
   if ($initialized.Verdict -ne 'PASS') { return (New-P06LaunchResult -ResourceResult $initialized) }
+  # The same run lifecycle lock the resumer takes is held across every layer start,
+  # readiness gate and the binding gate. On PASS it is returned to the caller, which
+  # releases it only after recycling this round's own processes.
+  $lock = $initialized.Lock
+  $releaseRunLock = {
+    param([string]$Verdict, [string]$Reason)
+    if ($lock) { Exit-P06RunLock -Lock $lock -Outcome 'released' -Verdict $Verdict -Reason $Reason }
+  }
   if ($AfterPrecheckAction) {
     # Test seam for the timing takeover: the precheck and the create-only directory
     # already happened, and the marker exists, but no layer has been started yet.
@@ -305,12 +315,14 @@ function Invoke-P06SpanLayerLaunch {
       else { $process = Start-P06PlannedProcess -Spec $spec -RunDirectory $initialized.RunDirectory }
     } catch {
       $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+      & $releaseRunLock 'RED' 'startup-failed'
       $failed = New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $_.Exception.Message -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
       return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
     }
     $registered = Register-P06StartedProcess -Process $process -Name $spec.Name
     if ($registered.Verdict -ne 'PASS') {
       $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+      & $releaseRunLock 'RED' 'startup-failed'
       $failed = New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail $registered.Detail -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
       return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
     }
@@ -322,6 +334,7 @@ function Invoke-P06SpanLayerLaunch {
       $records.Add($owned) | Out-Null
       if ($ready.Verdict -ne 'PASS') {
         $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+        & $releaseRunLock 'RED' $ready.Reason
         $failed = New-P06Result -Verdict 'RED' -Reason $ready.Reason -Detail ("{0}: {1}" -f $ready.Reason, $ready.Detail) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup -Owners @($ready.Owners)
         return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
       }
@@ -332,6 +345,7 @@ function Invoke-P06SpanLayerLaunch {
       try { $owned.Process.Refresh() } catch { }
       if ($owned.Process.HasExited) {
         $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+        & $releaseRunLock 'RED' 'startup-failed'
         $failed = New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail ("{0} exited within the start window" -f $spec.Name) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
         return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
       }
@@ -348,9 +362,10 @@ function Invoke-P06SpanLayerLaunch {
     }
     $bind = Invoke-P06BindingCheck -RunDirectory $initialized.RunDirectory -RunId $BindRunId `
       -Export $BindExportLedger -Collector $BindCollectorLedger -Ingest $BindIngestLedger -Persist $BindPersistLedger `
-      -AdapterScope $BindAdapterScope -ReportPath $BindReportPath
+      -AdapterScope $BindAdapterScope -AllowedScopes $BindAllowedScopes -AdapterScopePrefix $BindAdapterScopePrefix -ReportPath $BindReportPath
     if ($bind.Verdict -ne 'PASS') {
       $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+      & $releaseRunLock $bind.Verdict $bind.Reason
       $blocked = New-P06Result -Verdict $bind.Verdict -Reason $bind.Reason -Detail ("binding gate blocked acceptance: {0}" -f $bind.Detail) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
       return (New-P06LaunchResult -ResourceResult $blocked -Plan $publicPlan)
     }
@@ -358,10 +373,11 @@ function Invoke-P06SpanLayerLaunch {
   $saved = Save-P06Ownership -RunDirectory $initialized.RunDirectory -Records @($records.ToArray())
   if ($saved.Verdict -ne 'PASS') {
     $cleanup = Invoke-P06OwnedCleanup -Records @($records.ToArray())
+    & $releaseRunLock 'RED' 'startup-failed'
     $failed = New-P06Result -Verdict 'RED' -Reason 'startup-failed' -Detail ("ownership save rejected: {0} {1}" -f $saved.Reason, $saved.Detail) -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Cleanup $cleanup
     return (New-P06LaunchResult -ResourceResult $failed -Plan $publicPlan)
   }
-  $ok = New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $initialized.RunDirectory -Records @($records.ToArray())
+  $ok = New-P06Result -Verdict 'PASS' -Reason 'ok' -RunDirectory $initialized.RunDirectory -Records @($records.ToArray()) -Lock $lock
   return (New-P06LaunchResult -ResourceResult $ok -Plan $publicPlan)
 }
 

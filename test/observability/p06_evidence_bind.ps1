@@ -31,6 +31,12 @@ function Expand-P06Record {
   # 读端必须按原件形状展开，不能要求上游为适配读端改写证据。
   param($Record)
   if (-not $Record) { return @() }
+  # A record that declares its own parse failure is not "a record with some valid spans":
+  # expanding spans must not drop the sibling parseError. Fixed reason code: parse-error.
+  $errorProperty = $Record.PSObject.Properties['parseError']
+  if ($errorProperty -and -not [string]::IsNullOrWhiteSpace([string]$errorProperty.Value)) {
+    throw [System.InvalidOperationException]::new('parse-error: ' + [string]$errorProperty.Value)
+  }
   $out = New-Object System.Collections.Generic.List[object]
   if ($Record.resourceSpans) {
     foreach ($resource in @($Record.resourceSpans)) {
@@ -60,24 +66,34 @@ function Read-P06SpanLedger {
   $text = [System.IO.File]::ReadAllText($Path).Trim()
   if ([string]::IsNullOrWhiteSpace($text)) { return @() }
   $spans = New-Object System.Collections.Generic.List[object]
-  if ($text.StartsWith('[')) {
-    foreach ($item in @(ConvertFrom-Json -InputObject $text)) {
-      foreach ($span in @(Expand-P06Record -Record $item)) { $spans.Add($span) | Out-Null }
-    }
-    return $spans.ToArray()
-  }
-  if ($text.StartsWith('{')) {
+  $document = $null
+  $documentParsed = $false
+  if ($text.StartsWith('[') -or $text.StartsWith('{')) {
     try {
       $document = ConvertFrom-Json -InputObject $text
-      foreach ($span in @(Expand-P06Record -Record $document)) { $spans.Add($span) | Out-Null }
-      return $spans.ToArray()
+      $documentParsed = $true
     } catch {
       # 多个 JSON 文档逐行拼接（tap 台账/collector JSONL），转逐行解析。
     }
   }
+  if ($documentParsed) {
+    # Expand is outside the JSON try: a record-level parseError must propagate instead of
+    # silently degrading into a line-by-line retry that could still look valid.
+    foreach ($item in @($document)) {
+      foreach ($span in @(Expand-P06Record -Record $item)) { $spans.Add($span) | Out-Null }
+    }
+    return $spans.ToArray()
+  }
+  $lineNo = 0
   foreach ($line in ($text -split "`r?`n")) {
+    $lineNo++
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
-    foreach ($span in @(Expand-P06Record -Record (ConvertFrom-Json -InputObject $line))) { $spans.Add($span) | Out-Null }
+    try {
+      $record = ConvertFrom-Json -InputObject $line
+    } catch {
+      throw [System.InvalidOperationException]::new(("parse-error: line {0} in {1}: {2}" -f $lineNo, $Path, $_.Exception.Message))
+    }
+    foreach ($span in @(Expand-P06Record -Record $record)) { $spans.Add($span) | Out-Null }
   }
   return $spans.ToArray()
 }
@@ -132,6 +148,8 @@ function Invoke-P06BindingCheck {
     [Parameter(Mandatory)][string]$Ingest,
     [Parameter(Mandatory)][string]$Persist,
     [string]$AdapterScope = '',
+    [string[]]$AllowedScopes = @(),
+    [string]$AdapterScopePrefix = '',
     [string]$PythonExe = 'python',
     [string]$RecomputeScript = (Join-Path $PSScriptRoot 'jiuwen_sdk_span_source_diff.py'),
     [string]$ReportPath = ''
@@ -154,10 +172,18 @@ function Invoke-P06BindingCheck {
     }
   }
   $sessionIds = New-Object System.Collections.Generic.List[string]
-  foreach ($source in @($Export, $Collector, $Ingest, $Persist)) {
-    foreach ($id in @(Get-P06SessionIds -Spans @(Read-P06SpanLedger -Path $source))) {
-      if (-not $sessionIds.Contains([string]$id)) { $sessionIds.Add([string]$id) | Out-Null }
+  try {
+    foreach ($source in @($Export, $Collector, $Ingest, $Persist)) {
+      foreach ($id in @(Get-P06SessionIds -Spans @(Read-P06SpanLedger -Path $source))) {
+        if (-not $sessionIds.Contains([string]$id)) { $sessionIds.Add([string]$id) | Out-Null }
+      }
     }
+  } catch {
+    $message = $_.Exception.Message
+    if ($message -like '*parse-error*') {
+      return (New-P06BindResult -Verdict 'RED' -Reason 'parse-error' -Detail $message -RunId $resolvedRunId -AdapterScope $AdapterScope)
+    }
+    return (New-P06BindResult -Verdict 'UNDECIDED' -Reason 'ledger-unreadable' -Detail $message -RunId $resolvedRunId -AdapterScope $AdapterScope)
   }
   if ($sessionIds.Count -eq 0) {
     return (New-P06BindResult -Verdict 'UNDECIDED' -Reason 'identity-missing' -Detail 'no session id in this run ledger' -RunId $resolvedRunId -AdapterScope $AdapterScope)
@@ -169,10 +195,18 @@ function Invoke-P06BindingCheck {
   if ([string]::IsNullOrWhiteSpace($AdapterScope)) {
     return (New-P06BindResult -Verdict 'UNDECIDED' -Reason 'adapter-scope-missing' -Detail 'adapterScope is required; an empty hit list is not zero hits' -RunId $resolvedRunId)
   }
+  $declaredScopes = @($AllowedScopes | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { [string]$_ })
+  if ($declaredScopes.Count -eq 0) {
+    # The old "zero hits on one meter scope" reading cannot distinguish no increment
+    # from a meter/scope mismatch. Without a declared SDK scope inventory, refuse to pass.
+    return (New-P06BindResult -Verdict 'UNDECIDED' -Reason 'adapter-scope-unverified' -Detail 'no SDK scope allowlist declared; meter-scope zero hit alone cannot decide adapter increment' -RunId $resolvedRunId -AdapterScope $AdapterScope)
+  }
   if (-not (Test-Path -LiteralPath $RecomputeScript -PathType Leaf)) {
     return (New-P06BindResult -Verdict 'UNDECIDED' -Reason 'recompute-missing' -Detail $RecomputeScript -RunId $resolvedRunId -AdapterScope $AdapterScope)
   }
   $arguments = @('-X', 'utf8', $RecomputeScript, '--export', $Export, '--collector', $Collector, '--ingest', $Ingest, '--persist', $Persist, '--run-id', $resolvedRunId, '--adapter-scope', $AdapterScope)
+  foreach ($scope in $declaredScopes) { $arguments += @('--allowed-scope', $scope) }
+  if (-not [string]::IsNullOrWhiteSpace($AdapterScopePrefix)) { $arguments += @('--adapter-scope-prefix', $AdapterScopePrefix) }
   if (-not [string]::IsNullOrWhiteSpace($ReportPath)) { $arguments += @('--report', $ReportPath) }
   $output = & $PythonExe @arguments 2>&1
   $exitCode = $LASTEXITCODE
@@ -190,13 +224,107 @@ function Invoke-P06BindingCheck {
   if ($hits.Count -gt 0) {
     return (New-P06BindResult -Verdict 'RED' -Reason 'adapter-increment' -Detail ("adapterHits={0}" -f $hits.Count) -RunId $resolvedRunId -AdapterScope $AdapterScope -AdapterHits $hits.Count -Report $report)
   }
+  $unregistered = @($report.adapterZeroProof.unregisteredScopes)
+  if ($unregistered.Count -gt 0) {
+    return (New-P06BindResult -Verdict 'RED' -Reason 'unregistered-scope' -Detail ([string]$report.summary) -RunId $resolvedRunId -AdapterScope $AdapterScope -Report $report)
+  }
   if ([string]$report.verdict -eq 'PASS') {
-    return (New-P06BindResult -Verdict 'PASS' -Reason 'ok' -Detail 'identity and adapter scope bound' -RunId $resolvedRunId -AdapterScope $AdapterScope -Report $report)
+    return (New-P06BindResult -Verdict 'PASS' -Reason 'ok' -Detail 'identity bound; adapter increment decided by exhaustive SDK scope inventory' -RunId $resolvedRunId -AdapterScope $AdapterScope -Report $report)
   }
   if ([string]$report.verdict -eq 'UNDECIDED') {
     return (New-P06BindResult -Verdict 'UNDECIDED' -Reason 'recompute-undecided' -Detail ([string]$report.summary) -RunId $resolvedRunId -AdapterScope $AdapterScope -Report $report)
   }
   return (New-P06BindResult -Verdict 'RED' -Reason 'recompute-red' -Detail ([string]$report.summary) -RunId $resolvedRunId -AdapterScope $AdapterScope -Report $report)
+}
+
+function Get-P06DirectoryDigest {
+  # Aggregate digest over sorted relative paths plus per-file SHA-256, so an exploded
+  # classpath can be re-derived and compared instead of trusted by directory name.
+  param([Parameter(Mandatory)][string]$Path)
+  $lines = New-Object System.Collections.Generic.List[string]
+  foreach ($file in @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force | Sort-Object FullName)) {
+    $relative = $file.FullName.Substring($Path.Length).TrimStart('\', '/').Replace('\', '/')
+    $lines.Add(($relative + '=' + (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash)) | Out-Null
+  }
+  $text = $lines -join "`n"
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text))
+    return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+  } finally { $sha.Dispose() }
+}
+
+function Get-P06GitProvenance {
+  # Records which commit / worktree state an executing input was taken from.
+  param([Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][string]$Path)
+  $head = (& git -C $Repo rev-parse HEAD 2>$null | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) { throw "git rev-parse HEAD failed in $Repo" }
+  $status = (& git -C $Repo status --porcelain -- $Path 2>$null | Out-String).Trim()
+  return [pscustomobject]@{
+    headCommit = $head
+    pathStatus = $status
+    worktreeClean = [string]::IsNullOrWhiteSpace($status)
+  }
+}
+
+function Write-P06ExecutionSourceBinding {
+  # Binds the *actually executed* inputs (fixture script, git-exported reranker snapshot,
+  # exploded application classpath, toolchain) to their provenance and loading method.
+  # A missing or re-hashed input is source-binding-unverified; nothing is inferred.
+  param(
+    [Parameter(Mandatory)][string]$RunDirectory,
+    [Parameter(Mandatory)][object[]]$Entries
+  )
+  $rows = New-Object System.Collections.Generic.List[object]
+  $problems = New-Object System.Collections.Generic.List[object]
+  foreach ($entry in @($Entries)) {
+    $row = [ordered]@{
+      role = [string]$entry.role
+      path = [string]$entry.path
+      kind = [string]$entry.kind
+      sourceRef = [string]$entry.sourceRef
+      sourceCommit = [string]$entry.sourceCommit
+      sourceState = [string]$entry.sourceState
+      loading = [string]$entry.loading
+      digestMode = if ($entry.digestMode) { [string]$entry.digestMode } else { 'file' }
+    }
+    if (-not (Test-Path -LiteralPath $row.path)) {
+      $row['sha256'] = ''
+      $row['verified'] = $false
+      $problems.Add([ordered]@{ role = $row.role; reason = 'source-binding-missing'; detail = $row.path }) | Out-Null
+      $rows.Add($row) | Out-Null
+      continue
+    }
+    if ($row.digestMode -eq 'directory') {
+      $row['sha256'] = Get-P06DirectoryDigest -Path $row.path
+      $row['files'] = @(Get-ChildItem -LiteralPath $row.path -Recurse -File -Force).Count
+    } else {
+      $row['sha256'] = (Get-FileHash -Algorithm SHA256 -LiteralPath $row.path).Hash.ToLower()
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$entry.expectedSha256)) {
+      $expected = ([string]$entry.expectedSha256).ToLower()
+      if ($row['sha256'] -ne $expected) {
+        $row['verified'] = $false
+        $problems.Add([ordered]@{ role = $row.role; reason = 'source-binding-unverified'; detail = ("expected={0} actual={1}" -f $expected, $row['sha256']) }) | Out-Null
+      } else {
+        $row['verified'] = $true
+      }
+    } else {
+      $row['verified'] = $true
+    }
+    $rows.Add($row) | Out-Null
+  }
+  $document = [ordered]@{
+    capturedAt = (Get-Date).ToString('o')
+    runDirectory = $RunDirectory
+    entries = @($rows.ToArray())
+    problems = @($problems.ToArray())
+  }
+  [System.IO.File]::WriteAllText((Join-Path $RunDirectory 'source-bind.json'), (ConvertTo-Json -InputObject $document -Depth 8), [System.Text.UTF8Encoding]::new($false))
+  if ($problems.Count -gt 0) {
+    return (New-P06BindResult -Verdict 'RED' -Reason ([string]$problems[0].reason) -Detail ("{0}: {1}" -f $problems[0].role, $problems[0].detail) -Report $document)
+  }
+  return (New-P06BindResult -Verdict 'PASS' -Reason 'ok' -Detail ("source binding recorded: {0} input(s)" -f $rows.Count) -Report $document)
 }
 
 function Get-P06FreezeHashes {

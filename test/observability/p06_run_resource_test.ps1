@@ -23,6 +23,7 @@ New-Item -ItemType Directory -Path $root | Out-Null
 $started = Get-Date
 $cases = New-Object System.Collections.Generic.List[object]
 $fixtures = New-Object System.Collections.Generic.List[object]
+$runLocks = New-Object System.Collections.Generic.List[object]
 $failed = $false
 
 function Add-Case {
@@ -128,6 +129,7 @@ try {
     { param($Directory) Start-Sleeper -Directory $Directory }
   )
   if ($res04.Verdict -ne 'PASS') { throw "P06-RES-04 setup failed: $($res04.Reason) $($res04.Detail)" }
+  if ($res04.Lock) { $runLocks.Add($res04.Lock) }
   foreach ($record in @($res04.Records)) { $fixtures.Add($record) | Out-Null }
   $marker04 = Join-Path $dir04 'evidence-marker.txt'
   $markerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $marker04).Hash
@@ -151,6 +153,7 @@ try {
     { param($Directory) Start-Sleeper -Directory $Directory }
   )
   if ($res05.Verdict -ne 'PASS') { throw "P06-RES-05 setup failed: $($res05.Reason) $($res05.Detail)" }
+  if ($res05.Lock) { $runLocks.Add($res05.Lock) }
   $real05 = $res05.Records[0]
   $fixtures.Add($real05) | Out-Null
   $fake = [pscustomobject]@{
@@ -177,6 +180,7 @@ try {
   )
   $ok06 = $false
   if ($res06.Verdict -eq 'PASS') {
+    if ($res06.Lock) { $runLocks.Add($res06.Lock) }
     $owned06 = $res06.Records[0]
     $cleanup06 = Invoke-P06OwnedCleanup -Records @($owned06)
     $marker06 = Test-Path -LiteralPath (Join-Path $dir06 'evidence-marker.txt')
@@ -302,6 +306,7 @@ try {
   $green13 = Invoke-P06StartSequence -RunDirectory $greenDir13 -AllowedRoot $root -Ports @() -Resume -Starters @(
     { param($Directory) $script:probeGreen13 = Start-Sleeper -Directory $Directory; $script:probeGreen13 }
   )
+  if ($green13.Lock) { $runLocks.Add($green13.Lock) }
   $cleanup13 = if ($green13.Verdict -eq 'PASS') { Invoke-P06OwnedCleanup -Records @($green13.Records) } else { $null }
   $missingDir13 = Join-Path $root 'res13-missing'
   $missing13 = Invoke-P06StartSequence -RunDirectory $missingDir13 -AllowedRoot $root -Ports @() -Resume -Starters @(
@@ -331,6 +336,7 @@ try {
     { param($Directory) Start-Sleeper -Directory $Directory }
   )
   if ($res14.Verdict -ne 'PASS') { throw "P06-RES-14 setup failed: $($res14.Reason) $($res14.Detail)" }
+  if ($res14.Lock) { $runLocks.Add($res14.Lock) }
   $r14a = $res14.Records[0]
   $r14b = $res14.Records[1]
   foreach ($record in @($r14a, $r14b)) { $fixtures.Add($record) | Out-Null }
@@ -368,7 +374,7 @@ try {
   $busyDir15 = Join-Path $root 'res15-busy'
   $initBusy15 = Initialize-P06RunDirectory -RunDirectory $busyDir15 -AllowedRoot $root
   if ($initBusy15.Verdict -ne 'PASS') { throw "P06-RES-15 busy setup failed: $($initBusy15.Reason)" }
-  $busyLock15 = Join-Path $busyDir15 'resume-lock.json'
+  $busyLock15 = Get-P06RunLockPath -RunDirectory $busyDir15
   $held15 = [System.IO.File]::Open($busyLock15, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
   $childOut15 = Join-Path $busyDir15 'child-result.json'
   $child15 = Start-Process -FilePath $pwshPath -PassThru -WindowStyle Hidden -ArgumentList @(
@@ -392,7 +398,7 @@ try {
   Stop-P06HeldProcess -Process $staleFixture15 -ExpectedPid ([int]$staleFixture15.Id)
   $deadline15 = (Get-Date).AddSeconds(10)
   while ((Test-Alive -ProcessId ([int]$liveStale15.Id)) -and (Get-Date) -lt $deadline15) { Start-Sleep -Milliseconds 100 }
-  $staleLock15 = Join-Path $staleDir15 'resume-lock.json'
+  $staleLock15 = Get-P06RunLockPath -RunDirectory $staleDir15
   $staleRecord15 = [ordered]@{
     event = 'lock-acquired'
     status = 'held'
@@ -405,6 +411,7 @@ try {
     { param($Directory) $script:probeStale15 = Start-Sleeper -Directory $Directory; $script:probeStale15 }
   )
   $staleCleanup15 = if ($stale15.Verdict -eq 'PASS') { Invoke-P06OwnedCleanup -Records @($stale15.Records) } else { $null }
+  if ($stale15.Lock) { Exit-P06RunLock -Lock $stale15.Lock -Outcome 'released' -Verdict 'PASS' -Reason 'res15-recycled' }
   $staleLockAfter15 = if (Test-Path -LiteralPath $staleLock15) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($staleLock15)) } else { $null }
   # 15c: a record that names a live process with the same identity is not provably stale.
   $uDir15 = Join-Path $root 'res15-unconfirmed'
@@ -418,7 +425,7 @@ try {
     startUtc = $liveU15.StartTime.ToUniversalTime().ToString('o')
     commandLine = ''
   }
-  $uLock15 = Join-Path $uDir15 'resume-lock.json'
+  $uLock15 = Get-P06RunLockPath -RunDirectory $uDir15
   $uRecord15 = [ordered]@{
     event = 'lock-acquired'
     status = 'held'
@@ -444,6 +451,54 @@ try {
     -and -not (Test-Path -LiteralPath (Join-Path $uDir15 'ownership.json')) `
     -and $uFixtureAlive15 -and ($uHashBefore15 -eq $uHashAfter15)
   Add-Case -Id 'P06-RES-15' -Ok $ok15 -Detail ("busy={0}/{1} stale={2}/{3} lock={4}/{5} unconfirmed={6}/{7} ownerFree={8} lockBytesSame={9}" -f $busyResult15.verdict, $busyResult15.reason, $stale15.Verdict, $stale15.LockEvent, $staleLockAfter15.event, $staleLockAfter15.status, $unconfirmed15.Verdict, $unconfirmed15.Reason, (-not (Test-Path -LiteralPath (Join-Path $uDir15 'ownership.json'))), ($uHashBefore15 -eq $uHashAfter15))
+  # P06-RES-16 initial start and resume share one run lifecycle lock (same file, same
+  # holder semantics), held until this round's own recycle ends.
+  $child16Script = Join-Path $root 'res16-resume-child.ps1'
+  @(
+    'param([string]$Lib,[string]$RunDir,[string]$AllowedRoot,[string]$Out,[string]$Signal)'
+    '. $Lib'
+    '$result = Invoke-P06StartSequence -RunDirectory $RunDir -AllowedRoot $AllowedRoot -Ports @() -Resume -Starters @()'
+    '[pscustomobject]@{ verdict = $result.Verdict; reason = $result.Reason; lockEvent = $result.LockEvent } | ConvertTo-Json | Set-Content -LiteralPath $Out -Encoding utf8'
+    '[System.IO.File]::WriteAllText($Signal, "held")'
+    'Start-Sleep -Seconds 6'
+    'if ($result.Lock) { Exit-P06RunLock -Lock $result.Lock -Outcome "released" -Verdict "PASS" -Reason "res16-child-recycled" }'
+  ) | Set-Content -LiteralPath $child16Script -Encoding ascii
+  # 16a: initial start holds the lock; another path's Resume must be refused.
+  $hold16Dir = Join-Path $root 'res16-initial-holds'
+  $hold16 = Invoke-P06StartSequence -RunDirectory $hold16Dir -AllowedRoot $root -Ports @() -Starters @()
+  if ($hold16.Verdict -ne 'PASS') { throw "P06-RES-16 initial holder setup failed: $($hold16.Reason)" }
+  if ($hold16.Lock) { $runLocks.Add($hold16.Lock) }
+  $busy16Out = Join-Path $hold16Dir 'resume-attempt.json'
+  $child16a = Start-Process -FilePath $pwshPath -PassThru -WindowStyle Hidden -ArgumentList @(
+    '-NoProfile', '-File', $child15Script, '-Lib', $lib, '-RunDir', $hold16Dir, '-AllowedRoot', $root, '-Out', $busy16Out
+  )
+  if (-not $child16a.WaitForExit(60000)) { $child16a.Kill() }
+  $busy16 = if (Test-Path -LiteralPath $busy16Out) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($busy16Out)) } else { $null }
+  # 16b: resume holds the lock; an initial start on the same run must be refused before
+  # creating anything (no directory/marker/ownership side effect).
+  $resume16Dir = Join-Path $root 'res16-resume-holds'
+  $init16 = Initialize-P06RunDirectory -RunDirectory $resume16Dir -AllowedRoot $root
+  if ($init16.Verdict -ne 'PASS') { throw "P06-RES-16 resume setup failed: $($init16.Reason)" }
+  $resume16Out = Join-Path $resume16Dir 'resume-result.json'
+  $resume16Signal = Join-Path $resume16Dir 'resume-held.signal'
+  $child16b = Start-Process -FilePath $pwshPath -PassThru -WindowStyle Hidden -ArgumentList @(
+    '-NoProfile', '-File', $child16Script, '-Lib', $lib, '-RunDir', $resume16Dir, '-AllowedRoot', $root, '-Out', $resume16Out, '-Signal', $resume16Signal
+  )
+  $deadline16 = (Get-Date).AddSeconds(30)
+  while (-not (Test-Path -LiteralPath $resume16Signal) -and (Get-Date) -lt $deadline16) { Start-Sleep -Milliseconds 100 }
+  $resumeHeld16 = Test-Path -LiteralPath $resume16Signal
+  $treeBefore16 = @(Get-ChildItem -LiteralPath $resume16Dir -Recurse -File -Force | Sort-Object FullName | ForEach-Object { $_.FullName + '=' + (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash }) -join "`n"
+  $initial16 = Initialize-P06RunDirectory -RunDirectory $resume16Dir -AllowedRoot $root -HoldLock
+  $treeAfter16 = @(Get-ChildItem -LiteralPath $resume16Dir -Recurse -File -Force | Sort-Object FullName | ForEach-Object { $_.FullName + '=' + (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash }) -join "`n"
+  if (-not $child16b.WaitForExit(60000)) { $child16b.Kill() }
+  $resume16Result = if (Test-Path -LiteralPath $resume16Out) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($resume16Out)) } else { $null }
+  $ok16 = $busy16 -and $busy16.reason -eq 'resume-busy' `
+    -and -not (Test-Path -LiteralPath (Join-Path $hold16Dir 'res16-started.txt')) `
+    -and $resumeHeld16 -and $resume16Result -and $resume16Result.verdict -eq 'PASS' `
+    -and $initial16.Verdict -eq 'RED' -and $initial16.Reason -eq 'resume-busy' `
+    -and -not (Test-Path -LiteralPath (Join-Path $resume16Dir 'ownership.json.during-initial')) `
+    -and ($treeBefore16 -eq $treeAfter16)
+  Add-Case -Id 'P06-RES-16' -Ok $ok16 -Detail ("initialHoldsResume={0}/{1} resumeHeld={2} initialWhileResume={3}/{4} treeSame={5} resume={6}" -f $busy16.verdict, $busy16.reason, $resumeHeld16, $initial16.Verdict, $initial16.Reason, ($treeBefore16 -eq $treeAfter16), $(if ($resume16Result) { $resume16Result.verdict } else { 'missing' }))
 } catch {
   $script:failed = $true
   Write-Output ("FAIL HARNESS " + $_.Exception.Message)
@@ -452,6 +507,9 @@ try {
   if ($listenerRecord) { $fixtures.Add($listenerRecord) | Out-Null }
   if ($fixtures.Count -gt 0) {
     Invoke-P06OwnedCleanup -Records @($fixtures.ToArray()) | Out-Null
+  }
+  foreach ($heldLock in $runLocks) {
+    try { Exit-P06RunLock -Lock $heldLock -Outcome 'released' -Verdict 'PASS' -Reason 'res-tests-recycled' } catch { }
   }
   if ($listener -and -not $listener.HasExited) {
     try { Stop-P06HeldProcess -Process $listener -ExpectedPid ([int]$listener.Id) } catch { }

@@ -77,7 +77,7 @@ function New-LayerSet {
 }
 
 function Invoke-Bind {
-  param([string]$Directory, [hashtable]$Layers, [string]$AdapterScope, [string]$ReportPath = '')
+  param([string]$Directory, [hashtable]$Layers, [string]$AdapterScope, [string]$ReportPath = '', [string[]]$AllowedScopes = @('sdk.genai'), [string]$Prefix = 'bank.', [switch]$NoAllowlist)
   $parameters = @{
     RunDirectory = $Directory
     Export = $Layers['export']
@@ -85,7 +85,9 @@ function Invoke-Bind {
     Ingest = $Layers['ingest']
     Persist = $Layers['persist']
     AdapterScope = $AdapterScope
+    AdapterScopePrefix = $Prefix
   }
+  if ($NoAllowlist) { $parameters['AllowedScopes'] = @() } else { $parameters['AllowedScopes'] = $AllowedScopes }
   if (-not [string]::IsNullOrWhiteSpace($ReportPath)) { $parameters['ReportPath'] = $ReportPath }
   return (Invoke-P06BindingCheck @parameters)
 }
@@ -166,6 +168,74 @@ try {
     -and $unchanged.Verdict -eq 'PASS' `
     -and $mutated.Verdict -eq 'RED' -and $mutated.Reason -eq 'freeze-mutated'
   Add-Case -Id 'P06-BIND-03' -Status $(if ($ok03) { 'PASS' } else { 'FAIL' }) -Detail ("manifest={0} incomplete={1}/{2} unchanged={3} mutated={4}/{5}" -f $manifestOk.Verdict, $incompleteResult.Verdict, $incompleteResult.Reason, $unchanged.Verdict, $mutated.Verdict, $mutated.Reason)
+  # P06-BIND-04 a record that carries valid spans plus a sibling parseError must not
+  # expand to "valid spans only"; fixed reason code parse-error.
+  $dir04 = Join-Path $root 'bind04-run'
+  New-Item -ItemType Directory -Path $dir04 | Out-Null
+  $errSpan = New-Span -SpanId '3333333333333333' -Scope 'sdk.genai' -SessionId 'bind04-run'
+  $errRecord = [ordered]@{ spans = @($errSpan); parseError = 'truncated span payload' }
+  $errJson = ConvertTo-Json -InputObject $errRecord -Depth 8
+  $layers04 = @{}
+  foreach ($layer in @('export', 'collector', 'ingest', 'persist')) {
+    $path = Join-Path $dir04 ($layer + '.json')
+    [System.IO.File]::WriteAllText($path, $errJson, [System.Text.UTF8Encoding]::new($false))
+    $layers04[$layer] = $path
+  }
+  $parse04 = Invoke-Bind -Directory $dir04 -Layers $layers04 -AdapterScope 'bank.adapter'
+  $greenDir04 = Join-Path $root 'bind04-green'
+  $greenLayers04 = New-LayerSet -Directory $greenDir04 -SessionId 'bind04-green'
+  $green04 = Invoke-Bind -Directory $greenDir04 -Layers $greenLayers04 -AdapterScope 'bank.adapter'
+  $ok04 = $parse04.Verdict -eq 'RED' -and $parse04.Reason -eq 'parse-error' -and $green04.Verdict -eq 'PASS'
+  Add-Case -Id 'P06-BIND-04' -Status $(if ($ok04) { 'PASS' } else { 'FAIL' }) -Detail ("parse={0}/{1} green={2}" -f $parse04.Verdict, $parse04.Reason, $green04.Verdict)
+
+  # P06-BIND-05 a span on the existing meter scope bank.native-execution is outside the
+  # declared SDK allowlist: the scope inventory catches the mismatch instead of reading
+  # zero adapter hits as zero increment.
+  $meterDir05 = Join-Path $root 'bind05-meter'
+  New-Item -ItemType Directory -Path $meterDir05 | Out-Null
+  $meterSpan = New-Span -SpanId '4444444444444444' -Scope 'bank.native-execution' -SessionId 'bind05-meter'
+  $layers05 = @{}
+  foreach ($layer in @('export', 'collector', 'ingest', 'persist')) {
+    $path = Join-Path $meterDir05 ($layer + '.json')
+    Write-Ledger -Path $path -Spans @($meterSpan)
+    $layers05[$layer] = $path
+  }
+  $meter05 = Invoke-Bind -Directory $meterDir05 -Layers $layers05 -AdapterScope 'bank.adapter' -Prefix ''
+  $ok05 = $meter05.Verdict -eq 'RED' -and $meter05.Reason -eq 'unregistered-scope' `
+    -and @($meter05.Report.adapterZeroProof.unregisteredScopes).Count -ge 1
+  Add-Case -Id 'P06-BIND-05' -Status $(if ($ok05) { 'PASS' } else { 'FAIL' }) -Detail ("meterScope={0}/{1} unregistered={2}" -f $meter05.Verdict, $meter05.Reason, @($meter05.Report.adapterZeroProof.unregisteredScopes).Count)
+
+  # P06-BIND-06 without a declared SDK scope allowlist the old zero-hit reading cannot
+  # pass: it is explicitly UNDECIDED.
+  $greenDir06 = Join-Path $root 'bind06-green'
+  $greenLayers06 = New-LayerSet -Directory $greenDir06 -SessionId 'bind06-green'
+  $green06 = Invoke-Bind -Directory $greenDir06 -Layers $greenLayers06 -AdapterScope 'bank.native-execution' -NoAllowlist
+  $ok06 = $green06.Verdict -eq 'UNDECIDED' -and $green06.Reason -eq 'adapter-scope-unverified'
+  Add-Case -Id 'P06-BIND-06' -Status $(if ($ok06) { 'PASS' } else { 'FAIL' }) -Detail ("noAllowlist={0}/{1}" -f $green06.Verdict, $green06.Reason)
+
+  # P06-BIND-07 execution-input source binding: verified entries PASS, a wrong expected
+  # SHA and a missing input are RED, and source-bind.json is written for audit.
+  $srcDir07 = Join-Path $root 'source-bind-run'
+  New-Item -ItemType Directory -Path $srcDir07 | Out-Null
+  $srcFile07 = Join-Path $root 'source-a.txt'
+  [System.IO.File]::WriteAllText($srcFile07, 'source-a-bytes', [System.Text.UTF8Encoding]::new($false))
+  $srcTree07 = Join-Path $root 'source-tree'
+  New-Item -ItemType Directory -Path $srcTree07 | Out-Null
+  [System.IO.File]::WriteAllText((Join-Path $srcTree07 'one.class'), 'one', [System.Text.UTF8Encoding]::new($false))
+  [System.IO.File]::WriteAllText((Join-Path $srcTree07 'two.class'), 'two', [System.Text.UTF8Encoding]::new($false))
+  $sha07 = (Get-FileHash -Algorithm SHA256 -LiteralPath $srcFile07).Hash.ToLower()
+  $good07 = Write-P06ExecutionSourceBinding -RunDirectory $srcDir07 -Entries @(
+    [ordered]@{ role = 'fixture'; path = $srcFile07; kind = 'worktree-script'; sourceRef = 'HEAD:fixture'; sourceCommit = 'BIND07'; sourceState = 'clean'; loading = 'python'; expectedSha256 = $sha07 },
+    [ordered]@{ role = 'classpath'; path = $srcTree07; kind = 'frozen-jar-extraction'; sourceRef = 'release'; sourceCommit = 'BIND07'; sourceState = 'frozen'; loading = '-cp'; digestMode = 'directory' }
+  )
+  $bad07 = Write-P06ExecutionSourceBinding -RunDirectory $srcDir07 -Entries @(
+    [ordered]@{ role = 'fixture'; path = $srcFile07; kind = 'worktree-script'; sourceRef = 'HEAD:fixture'; sourceCommit = 'BIND07'; sourceState = 'clean'; loading = 'python'; expectedSha256 = ('0' * 64) },
+    [ordered]@{ role = 'missing'; path = (Join-Path $root 'no-such-input'); kind = 'worktree-script'; sourceRef = 'HEAD'; sourceCommit = 'BIND07'; sourceState = 'clean'; loading = 'python' }
+  )
+  $ok07 = $good07.Verdict -eq 'PASS' -and $good07.Report.entries.Count -eq 2 `
+    -and $bad07.Verdict -eq 'RED' -and $bad07.Reason -eq 'source-binding-unverified' `
+    -and (Test-Path -LiteralPath (Join-Path $srcDir07 'source-bind.json'))
+  Add-Case -Id 'P06-BIND-07' -Status $(if ($ok07) { 'PASS' } else { 'FAIL' }) -Detail ("good={0} bad={1}/{2} bound={3}" -f $good07.Verdict, $bad07.Verdict, $bad07.Reason, (Test-Path -LiteralPath (Join-Path $srcDir07 'source-bind.json')))
 } catch {
   $script:failed = $true
   Add-Case -Id 'HARNESS' -Status 'FAIL' -Detail $_.Exception.Message

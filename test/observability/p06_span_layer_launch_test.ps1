@@ -35,6 +35,7 @@ $blocked = 0
 $undecided = 0
 $listener = $null
 $listenerRecord = $null
+$runLocks = New-Object System.Collections.Generic.List[object]
 
 function Add-Case {
   param([string]$Id, [string]$Status, [string]$Detail)
@@ -204,6 +205,7 @@ try {
     foreach ($record in @($started06.Records)) {
       if ($record.Pid -and (Test-Alive -ProcessId ([int]$record.Pid))) { $fixtures.Add($record) | Out-Null }
     }
+    if ($started06.Lock) { $runLocks.Add($started06.Lock) }
     $ownerFile = Join-Path $root 'stub-ok/ownership.json'
     $ownerText = if (Test-Path -LiteralPath $ownerFile) { [System.IO.File]::ReadAllText($ownerFile) } else { '' }
     $planBits = New-Object System.Collections.Generic.List[string]
@@ -252,6 +254,7 @@ try {
       if ($record.Pid -and (Test-Alive -ProcessId ([int]$record.Pid))) { $fixtures.Add($record) | Out-Null }
     }
     $greenCleanup12 = Invoke-P06OwnedCleanup -Records @($green12.Records)
+    if ($green12.Lock) { $runLocks.Add($green12.Lock) }
     $ok12 = $injected12.Verdict -eq 'RED' -and $injected12.Reason -eq 'startup-failed' `
       -and @($injected12.Records).Count -ge 1 -and $alive12.Count -eq 0 `
       -and (Test-Path -LiteralPath (Join-Path $root 'startup-fail/evidence-marker.txt')) `
@@ -278,6 +281,7 @@ try {
     if ($record.Pid -and (Test-Alive -ProcessId ([int]$record.Pid))) { $fixtures.Add($record) | Out-Null }
   }
   $greenCleanup13 = Invoke-P06OwnedCleanup -Records @($green13.Records)
+  if ($green13.Lock) { $runLocks.Add($green13.Lock) }
   $ok13 = $duplicate13.Verdict -eq 'RED' -and $duplicate13.Reason -eq 'duplicate-port' `
     -and -not (Test-Path -LiteralPath (Join-Path $root 'duplicate-port')) `
     -and $green13.Verdict -eq 'PASS' -and $greenCleanup13.Verdict -eq 'PASS'
@@ -304,11 +308,12 @@ try {
       -CollectorExe $collector -JavaExe $java -ClassPath $classPath -WorkingDirectory $repo -IngestToken $token `
       -VerifyReadiness -ReadinessTimeoutSeconds 25
     $cleanup14 = Invoke-P06OwnedCleanup -Records @($ready14.Records)
+    if ($ready14.Lock) { $runLocks.Add($ready14.Lock) }
     $aliveAfter14 = @($ready14.Records | Where-Object { Test-Alive -ProcessId ([int]$_.Pid) })
     $ok14 = $ready14.Verdict -eq 'PASS' -and @($ready14.Records).Count -eq 3 `
       -and (Test-Path -LiteralPath (Join-Path $root 'ready-green/ownership.json')) `
       -and $cleanup14.Verdict -eq 'PASS' -and @($aliveAfter14).Count -eq 0
-    Add-Case -Id 'P06-LAUNCH-14' -Status $(if ($ok14) { 'PASS' } else { 'FAIL' }) -Detail ("verdict={0} records={1} cleanup={2} aliveAfter={3}" -f $ready14.Verdict, @($ready14.Records).Count, $cleanup14.Verdict, @($aliveAfter14).Count)
+    Add-Case -Id 'P06-LAUNCH-14' -Status $(if ($ok14) { 'PASS' } else { 'FAIL' }) -Detail ("verdict={0} reason={1} detail={2} records={3} cleanup={4} aliveAfter={5}" -f $ready14.Verdict, $ready14.Reason, $ready14.Detail, @($ready14.Records).Count, $cleanup14.Verdict, @($aliveAfter14).Count)
 
     # P06-LAUNCH-15 readiness negative: a layer that stays alive without listening
     # and without its application signal is not ready, and its process is recycled.
@@ -392,6 +397,9 @@ try {
 } finally {
   if ($listenerRecord) { $fixtures.Add($listenerRecord) | Out-Null }
   if ($fixtures.Count -gt 0) { Invoke-P06OwnedCleanup -Records @($fixtures.ToArray()) | Out-Null }
+  foreach ($heldLock in $runLocks) {
+    try { Exit-P06RunLock -Lock $heldLock -Outcome 'released' -Verdict 'PASS' -Reason 'launch-tests-recycled' } catch { }
+  }
   if ($listener -and -not $listener.HasExited) {
     try { Stop-P06HeldProcess -Process $listener -ExpectedPid ([int]$listener.Id) } catch { }
   }

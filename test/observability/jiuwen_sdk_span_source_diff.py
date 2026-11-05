@@ -186,7 +186,8 @@ def _scope_of(entry):
 
 
 def classify(export, collector, ingest, persist, run_id=None,
-             approved_filters=(), adapter_scope=None):
+             approved_filters=(), adapter_scope=None, allowed_scopes=(),
+             adapter_scope_prefix=None):
     """Per-ID reconciliation of one run across the four layers.
 
     A layer argument of ``None`` means *that layer was not provided* (cannot decide);
@@ -291,28 +292,93 @@ def classify(export, collector, ingest, persist, run_id=None,
             findings.append({"spanId": span_id, "reasons": record["reasons"],
                              "counts": record["layers"]})
 
-    # adapter scope must not add spans at this boundary (EVT-10 increment 0);
-    # one span id is one increment even when it is visible in several layers
+    # Adapter increment is decided by an exhaustive instrumentation-scope inventory,
+    # not by zero hits on one meter-scope string. ``bank.native-execution`` is a meter
+    # scope from the existing platform meter, so its absence as a *span* scope proves
+    # nothing on its own. An adapter span that reuses the adapter namespace under a
+    # different literal scope is still counted through the declared prefix, and any
+    # span scope outside the declared SDK allowlist is reported instead of passing.
+    allowed = {str(scope) for scope in allowed_scopes}
+    scope_inventory = {}
+    for layer in LAYERS:
+        counts = {}
+        for entries in layers[layer].values():
+            for entry in entries:
+                name = _scope_of(entry) or "<no-scope>"
+                counts[name] = counts.get(name, 0) + 1
+        scope_inventory[layer] = counts
     adapter_hits = []
-    if adapter_scope:
-        aggregated = {}
+    adapter_family_scopes = set()
+    aggregated = {}
+    for layer in LAYERS:
+        for span_id, entries in layers[layer].items():
+            for entry in entries:
+                name = _scope_of(entry)
+                is_adapter = bool(name) and (
+                    (adapter_scope and name == adapter_scope) or
+                    (adapter_scope_prefix and name.startswith(adapter_scope_prefix)))
+                if is_adapter:
+                    adapter_family_scopes.add(name)
+                    aggregated.setdefault(span_id, []).append(LAYER_LABEL[layer])
+    for span_id, seen in sorted(aggregated.items()):
+        adapter_hits.append({"spanId": span_id, "layers": sorted(set(seen))})
+    for hit in adapter_hits:
+        findings.append({"spanId": hit["spanId"],
+                         "reasons": [f"ADAPTER_SPAN_INCREMENT@{','.join(hit['layers'])}"],
+                         "counts": {}})
+
+    # Unregistered scopes are a meter/scope mismatch signal, not proof of zero increment.
+    unregistered = []
+    if allowed:
+        seen_unregistered = set()
         for layer in LAYERS:
-            for span_id, entries in layers[layer].items():
-                for entry in entries:
-                    if _scope_of(entry) == adapter_scope:
-                        aggregated.setdefault(span_id, []).append(LAYER_LABEL[layer])
-        for span_id, seen in sorted(aggregated.items()):
-            adapter_hits.append({"spanId": span_id, "layers": sorted(set(seen))})
-        for hit in adapter_hits:
-            findings.append({"spanId": hit["spanId"],
-                             "reasons": [f"ADAPTER_SPAN_INCREMENT@{','.join(hit['layers'])}"],
-                             "counts": {}})
+            for name, count in scope_inventory[layer].items():
+                if name == "<no-scope>" or name in allowed:
+                    continue
+                key = (layer, name)
+                if key not in seen_unregistered:
+                    seen_unregistered.add(key)
+                    unregistered.append({"layer": layer, "scope": name, "count": count})
+    export_entries_all = [entry for entries in layers["export"].values() for entry in entries]
+    export_with_scope = sum(1 for entry in export_entries_all if _scope_of(entry))
+    meter_scope_observed = bool(adapter_scope) and any(
+        scope == adapter_scope for scope in
+        {name for counts in scope_inventory.values() for name in counts})
+    zero_proof = {
+        "method": "export-scope-inventory-exhaustive-allowlist",
+        "adapterScope": adapter_scope,
+        "adapterScopePrefix": adapter_scope_prefix,
+        "allowedScopes": sorted(allowed),
+        "exportSpanCount": len(export_entries_all),
+        "exportSpanWithScope": export_with_scope,
+        "scopeInventory": scope_inventory,
+        "adapterFamilyScopes": sorted(adapter_family_scopes),
+        "unregisteredScopes": unregistered,
+        "meterScopeObservedAsSpanScope": meter_scope_observed,
+        "note": ("bank.native-execution is an existing meter scope. Zero span hits on it is not "
+                 "evidence by itself; no increment is concluded only when every span scope is "
+                 "in the declared SDK allowlist and no span uses the adapter namespace."),
+    }
 
     missing_layers = [layer for layer in LAYERS if not provided[layer]]
     downstream_has_spans = any(layers[layer] for layer in ("collector", "ingest", "persist"))
+    scope_inventory_incomplete = bool(allowed) and bool(export_entries_all) and export_with_scope < len(export_entries_all)
     if missing_layers:
         verdict = UNDECIDED
         summary = ("missing layer input: " + ",".join(LAYER_LABEL[layer] for layer in missing_layers))
+    elif not allowed:
+        # A single meter-scope zero hit can no longer stand in for an increment check.
+        verdict = UNDECIDED
+        summary = ("no SDK scope allowlist declared; meter-scope zero hit alone cannot decide "
+                   "adapter increment")
+    elif scope_inventory_incomplete:
+        verdict = UNDECIDED
+        summary = ("export scope inventory incomplete: {0}/{1} spans carry a scope").format(
+            export_with_scope, len(export_entries_all))
+    elif unregistered:
+        verdict = RED
+        summary = "span scope outside declared SDK allowlist: " + ",".join(
+            sorted({item["scope"] for item in unregistered}))
     elif not layers["export"]:
         # Zero-span source is not proof of anything: with downstream spans it is a
         # real defect (spans appeared without a source), otherwise it is UNDECIDED.
@@ -343,6 +409,7 @@ def classify(export, collector, ingest, persist, run_id=None,
         "perId": per_id,
         "adapterScope": adapter_scope,
         "adapterHits": adapter_hits,
+        "adapterZeroProof": zero_proof,
         "approvedFilters": sorted(approved),
     }
 
@@ -370,12 +437,15 @@ def main(argv=None):
     parser.add_argument("--run-id")
     parser.add_argument("--approved-filter", action="append", default=[])
     parser.add_argument("--adapter-scope")
+    parser.add_argument("--adapter-scope-prefix")
+    parser.add_argument("--allowed-scope", action="append", default=[])
     parser.add_argument("--report")
     args = parser.parse_args(argv)
 
     report = classify(
         _load(args.export), _load(args.collector), _load(args.ingest), _load(args.persist),
-        run_id=args.run_id, approved_filters=args.approved_filter, adapter_scope=args.adapter_scope)
+        run_id=args.run_id, approved_filters=args.approved_filter, adapter_scope=args.adapter_scope,
+        allowed_scopes=args.allowed_scope, adapter_scope_prefix=args.adapter_scope_prefix)
 
     body = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:

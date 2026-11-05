@@ -1,10 +1,13 @@
 # Unified P06 native-driver resource-contract suite.
 # Exit 0 only when failed = 0 and blocked = 0 and undecided = 0.
-param([string]$OutputRoot = '')
+param(
+  [string]$OutputRoot = '',
+  [string]$RepoRoot = 'D:/GitHub/worktrees/mobile-ai-bank-demo-observation-1102'
+)
 $ErrorActionPreference = 'Stop'
 . $PROFILE
 
-$repo = 'D:/GitHub/worktrees/mobile-ai-bank-demo-observation-1102'
+$repo = [System.IO.Path]::GetFullPath($RepoRoot)
 $pwshPath = (Get-Process -Id $PID).Path
 
 $parent = if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
@@ -21,6 +24,7 @@ $suites = @(
   [pscustomobject]@{ Id = 'RES'; Script = 'p06_run_resource_test.ps1' },
   [pscustomobject]@{ Id = 'LAUNCH'; Script = 'p06_span_layer_launch_test.ps1' },
   [pscustomobject]@{ Id = 'BIND'; Script = 'p06_evidence_bind_test.ps1' },
+  [pscustomobject]@{ Id = 'ROUND'; Script = 'p06_round_verdict_test.ps1' },
   [pscustomobject]@{ Id = 'GATE'; Script = 'p06_launch_gate_test.ps1' }
 )
 
@@ -73,6 +77,12 @@ foreach ($suite in $suites) {
   } else {
     $suiteFailed++
     $caseRows.Add([pscustomobject]@{ suite = $suite.Id; id = ($suite.Id + '-HARNESS'); status = 'FAIL'; detail = 'child suite produced no direct-result.json' }) | Out-Null
+  }
+  # A child process that reports its own PASS rows but exits non-zero is still red.
+  # The exit code is part of the contract; a direct-result.json cannot absorb it.
+  if ($exitCode -ne 0) {
+    $suiteFailed++
+    $caseRows.Add([pscustomobject]@{ suite = $suite.Id; id = ($suite.Id + '-EXIT'); status = 'FAIL'; detail = ("child exited non-zero: exit={0}" -f $exitCode) }) | Out-Null
   }
   $failed += $suiteFailed
   $blocked += $suiteBlocked

@@ -23,6 +23,7 @@ if (Test-Path -LiteralPath $evidence) { throw "refusing to reuse evidence direct
 . (Join-Path $repo 'test/observability/p06_run_resource.ps1')
 . (Join-Path $repo 'test/observability/p06_span_layer_launch.ps1')
 . (Join-Path $repo 'test/observability/p06_evidence_bind.ps1')
+. (Join-Path $repo 'test/observability/p06_round_verdict.ps1')
 . (Join-Path $repo 'scripts/observability/jiuwen-bank-artifacts.ps1')
 
 $java = (Get-Command java).Source
@@ -164,9 +165,13 @@ function Get-ChildLedgerCount([string]$Path, [string]$Needle) {
 }
 
 $shell = $null
+$runLock = $null
 try {
-  $init = Initialize-P06RunDirectory -RunDirectory $runDir -AllowedRoot $allowedRoot -Ports $ports
+  # Same run lifecycle lock as initial start / resume / the real launcher; held through
+  # this round's recycle and released only after STOP has finished.
+  $init = Initialize-P06RunDirectory -RunDirectory $runDir -AllowedRoot $allowedRoot -Ports $ports -HoldLock
   if ($init.Verdict -ne 'PASS') { throw ("run dir init {0}: {1} {2}" -f $init.Verdict, $init.Reason, $init.Detail) }
+  $runLock = $init.Lock
   $runDir = $init.RunDirectory
   Write-Output ('RUN_DIR=' + $runDir)
 
@@ -293,6 +298,33 @@ bank:
   if ($saved.Verdict -ne 'PASS') { throw ("ownership save: {0} {1}" -f $saved.Reason, $saved.Detail) }
   Write-Output 'OWNERSHIP_SAVED'
 
+  # 7b) 实际执行输入的来源绑定：fixture 脚本、reranker 快照、解包 classpath、工具链。
+  # 冻结 manifest 只覆盖 release 内的文件；这里记录本轮真正加载的输入来自哪个提交/
+  # 工作树状态、以什么方式加载，形成可核对的来源绑定；无法核对的输入直接判红。
+  $fixtureRel = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
+  $fixtureProv = Get-P06GitProvenance -Repo $repo -Path $fixtureRel
+  $rerankerProv = Get-P06GitProvenance -Repo $repo -Path $rerankerRel
+  $rerankerBlob = (& git -C $repo rev-parse ('HEAD:' + $rerankerRel) 2>$null | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) { throw 'mock reranker blob missing' }
+  $javaVersion = (((& $java -version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
+  $pythonVersion = (((& python --version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
+  $worktreeState = if ($fixtureProv.worktreeClean) { 'worktree-clean-at-head' } else { 'worktree-dirty:' + $fixtureProv.pathStatus }
+  $sourceEntries = New-Object System.Collections.Generic.List[object]
+  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; path = $fixtureSrc; kind = 'worktree-script'; sourceRef = $fixtureRel; sourceCommit = $fixtureProv.headCommit; sourceState = $worktreeState; loading = ('python ' + $fixtureSrc + ' --port 19299') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; path = $rerankerTarget; kind = 'git-blob-snapshot'; sourceRef = ('HEAD:' + $rerankerRel); sourceCommit = $rerankerProv.headCommit; sourceState = ('blob=' + $rerankerBlob); loading = ('python ' + $rerankerTarget + ' 18099') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; path = $explode; kind = 'frozen-jar-extraction'; sourceRef = ('release=' + $ReleaseId + ';balanceJarSha256=' + $m.balanceJar.sha256); sourceCommit = [string]$m.sourceCommit; sourceState = ('repo-head=' + $fixtureProv.headCommit); loading = ('-cp ' + $agentCp); digestMode = 'directory' }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'balance-jar-source'; path = $m.balanceJar.path; kind = 'frozen-manifest'; sourceRef = ('release=' + $ReleaseId); sourceCommit = [string]$m.sourceCommit; sourceState = 'frozen-release'; loading = 'extracted into balance-exploded-classpath'; expectedSha256 = [string]$m.balanceJar.sha256 }) | Out-Null
+  $index = 0
+  foreach ($ext in @($m.extJars)) {
+    $sourceEntries.Add([ordered]@{ role = ('ext-jar-' + $index); path = [string]$ext.path; kind = 'frozen-manifest'; sourceRef = ('release=' + $ReleaseId); sourceCommit = [string]$m.sourceCommit; sourceState = 'frozen-release'; loading = 'classpath entry'; expectedSha256 = [string]$ext.sha256 }) | Out-Null
+    $index++
+  }
+  $sourceEntries.Add([ordered]@{ role = 'java'; path = $java; kind = 'toolchain'; sourceRef = $java; sourceCommit = ''; sourceState = $javaVersion; loading = 'java process launcher' }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'python'; path = $python; kind = 'toolchain'; sourceRef = $python; sourceCommit = ''; sourceState = $pythonVersion; loading = 'fixture and reranker launcher' }) | Out-Null
+  $sourceBind = Write-P06ExecutionSourceBinding -RunDirectory $runDir -Entries @($sourceEntries.ToArray())
+  Write-Output ('SOURCE_BIND=' + $sourceBind.Verdict + '/' + $sourceBind.Reason)
+
   $portEvidence = New-Object System.Collections.Generic.List[object]
   $ownedPids = @($records | ForEach-Object { [int]$_.Pid })
   foreach ($port in $ports) {
@@ -341,6 +373,11 @@ bank:
   $shell = $stop
   Write-Output ('STOPPED verdict={0} reason={1} {2}' -f $stop.Verdict, $stop.Reason, $stop.Detail)
   $stopSummary = [ordered]@{ verdict = $stop.Verdict; reason = $stop.Reason; detail = $stop.Detail }
+  # Recycle of this round's own processes is finished: the run lifecycle lock can go.
+  if ($runLock) {
+    Exit-P06RunLock -Lock $runLock -Outcome 'released' -Verdict $stop.Verdict -Reason ('round-recycled:' + $stop.Reason)
+    $runLock = $null
+  }
 
   # 11) 停栈后从本轮 H2 导出 persist 原件
   $spansCsv = Join-Path $runDir 'spans.csv'
@@ -368,9 +405,16 @@ bank:
   [IO.File]::WriteAllText((Join-Path $runDir 'postRunHashes.json'), (ConvertTo-Json -InputObject $post -Depth 4), [Text.UTF8Encoding]::new($false))
   $freeze = Compare-P06FreezeHashes -PreStart $preFreeze -PostRun $post
   Write-Output ('FREEZE=' + $freeze.Verdict + '/' + $freeze.Reason)
+  # The adapter increment is decided by the candidate's declared SDK span-scope allowlist,
+  # not by zero span hits on the meter scope bank.native-execution.
+  $allowedScopes = @()
+  if ($m.PSObject.Properties.Name -contains 'sdkScopeInventory') { $allowedScopes = @($m.sdkScopeInventory | ForEach-Object { [string]$_ }) }
+  $adapterPrefix = ''
+  if ($m.PSObject.Properties.Name -contains 'adapterScopePrefix') { $adapterPrefix = [string]$m.adapterScopePrefix }
   $bind = Invoke-P06BindingCheck -RunDirectory $runDir -RunId $RunId `
     -Export $exportLedger -Collector $collectorLedger -Ingest $ingestLedger -Persist $spansJson `
-    -AdapterScope $AdapterScope -PythonExe $python -ReportPath (Join-Path $runDir 'binding-report.json')
+    -AdapterScope $AdapterScope -AllowedScopes $allowedScopes -AdapterScopePrefix $adapterPrefix `
+    -PythonExe $python -ReportPath (Join-Path $runDir 'binding-report.json')
   Write-Output ('BIND=' + $bind.Verdict + '/' + $bind.Reason + '/' + $bind.Detail)
 
   $result = [ordered]@{
@@ -387,19 +431,20 @@ bank:
     processEvidence = $procEvidence
     stop = $stopSummary
     freeze = [ordered]@{ verdict = $freeze.Verdict; reason = $freeze.Reason; detail = $freeze.Detail }
-    bind = [ordered]@{ verdict = $bind.Verdict; reason = $bind.Reason; detail = $bind.Detail; runId = $bind.RunId; adapterScope = $bind.AdapterScope; adapterHits = $bind.AdapterHits }
+    bind = [ordered]@{ verdict = $bind.Verdict; reason = $bind.Reason; detail = $bind.Detail; runId = $bind.RunId; adapterScope = $bind.AdapterScope; adapterHits = $bind.AdapterHits; allowedScopes = @($allowedScopes) }
+    sourceBind = [ordered]@{ verdict = $sourceBind.Verdict; reason = $sourceBind.Reason; detail = $sourceBind.Detail }
   }
-  if ($turn.status -le 0) { $result['verdict'] = 'RED'; $result['reason'] = 'turn-failed' }
-  elseif (@($portEvidence | Where-Object { -not $_.allOwned }).Count -gt 0) { $result['verdict'] = 'RED'; $result['reason'] = 'port-not-owned' }
-  elseif ($freeze.Verdict -ne 'PASS') { $result['verdict'] = 'RED'; $result['reason'] = $freeze.Reason }
-  elseif ($bind.Verdict -ne 'PASS') { $result['verdict'] = $bind.Verdict; $result['reason'] = $bind.Reason }
-  else { $result['verdict'] = 'PASS'; $result['reason'] = 'ok' }
+  # One blocking gate per reason code; no failure is absorbed into PASS.
+  $roundVerdict = Get-P06RoundVerdict -Result $result
+  $result['verdict'] = $roundVerdict.Verdict
+  $result['reason'] = $roundVerdict.Reason
+  $result['verdictChecks'] = $roundVerdict.Checks
   [IO.File]::WriteAllText((Join-Path $runDir 'round-result.json'), (ConvertTo-Json -InputObject $result -Depth 8), [Text.UTF8Encoding]::new($false))
   Write-Output ('ROUND=' + $result['verdict'] + '/' + $result['reason'])
 
   # 13) 证据目录（原件仍留在 tmp，证据目录只放判定所需的小件）
   New-Item -ItemType Directory -Path $evidence | Out-Null
-  foreach ($name in @('round-result.json', 'readiness.json', 'port-evidence.json', 'process-evidence.json', 'preStartHashes.json', 'postRunHashes.json', 'binding-report.json', 'spans.csv', 'turn.json')) {
+  foreach ($name in @('round-result.json', 'readiness.json', 'port-evidence.json', 'process-evidence.json', 'preStartHashes.json', 'postRunHashes.json', 'binding-report.json', 'source-bind.json', 'spans.csv', 'turn.json')) {
     $p = Join-Path $runDir $name
     if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $evidence $name) }
   }
@@ -411,6 +456,10 @@ bank:
   Write-Output ('ERROR=' + "$_")
   if ($records.Count -gt 0) {
     try { $null = Invoke-P06OwnedCleanup -Records @($records.ToArray()) } catch { Write-Output ('CLEANUP_ERROR=' + "$_") }
+  }
+  if ($runLock) {
+    try { Exit-P06RunLock -Lock $runLock -Outcome 'released' -Verdict 'RED' -Reason 'round-error' } catch { Write-Output ('LOCK_ERROR=' + "$_") }
+    $runLock = $null
   }
   $errPath = if (Test-Path -LiteralPath $runDir) { Join-Path $runDir 'round-result.json' } else { $null }
   if ($errPath) {

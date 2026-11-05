@@ -61,16 +61,15 @@
 `-Resume` 的检查顺序与边界（2026-11-04 B1 实施后定，2026-11-05 增补 run 目录互斥，全部在公开入口可达）：
 
 1. 路径解析：根外 `path-outside-root`、Junction 逃出 `path-escape`（沿用第 2 步）。
-2. **`ownership.json` 先判**：存在即 `ownership-exists`，不读进程表、不启动任一层、不改写旧文件。
-3. run 目录不存在 `run-missing`；目录存在但无 `evidence-marker.txt` 记 `marker-missing`。两者都**不创建目录、不写 marker、不启动任一层**。
-4. **取得 run 目录级互斥句柄**：`OpenOrCreate` + `FileShare.None` 打开 `resume-lock.json`，取得后**保持打开到本轮结束**，不在端口预检或启动前释放。目录 + marker 存在**不等于**独占；两个续跑者必须在这里分出唯一持有者。
+2. run 目录不存在 `run-missing`；目录存在但无 `evidence-marker.txt` 记 `marker-missing`。两者都**不创建目录、不写 marker、不启动任一层**。
+3. **取得 run 生命周期互斥句柄**：`OpenOrCreate` + `FileShare.None` 打开 run 目录的兄弟锁文件 `<run 目录名>.run-lock.json`（初启、续跑、真实 launcher、C driver 共用同一文件与同一 holder 语义），取得后**保持打开到本轮回收结束**，不在端口预检或启动前释放。目录 + marker 存在**不等于**独占；两个续跑者、或初启与续跑之间必须在这里分出唯一持有者。初启在**建目录之前**取锁，因此续跑持锁期间初启不得创建目录。
    - 句柄已被另一存活续跑者持有：`resume-busy`，RED，不预检、不启动、不写 ownership。
    - 锁记录里的持有者身份（PID + UTC 启动时间 + 可执行路径）仍存活且相等：`lock-holder-unconfirmed`，RED，要求人工确认；不得静默接管。
    - 持有者进程已不存在，或进程身份（启动时间/路径）不相等：判为**陈旧**，允许接管，并在锁记录里记事件 `lock-stale-taken-over`；正常取得记 `lock-acquired`。两种事件必须可区分、可追溯。
    - 锁记录不可解析：`lock-holder-unconfirmed`，RED，保留现场待人工检查。
-5. **持锁后复核 `ownership.json`**：一轮可能在等待句柄期间完成并写出 ownership.json；持锁后必须再判一次，存在即 `ownership-exists`，防止晚到的续跑者重复启动。
-6. **端口预检重跑**：续跑不跳过第 1 步的端口检查（窗口开过之后端口仍可能被外方占用），`port-check-failed` / `port-occupied` 语义与全新初始化一致。
-7. 通过后沿用第 5–6 步：逐层启动、登记、全部就绪后用 `FileMode.CreateNew` 写 `ownership.json`；marker 不改写。结束后把 `resume-lock.json` 内容改写为 `status=released`（保留原事件与持有者），文件不删除。
+4. **持锁后判 `ownership.json`**：一轮可能在等待句柄期间完成并写出 ownership.json；持锁后必须再判一次，存在即 `ownership-exists`，防止晚到的续跑者重复启动。该判定必须发生在取得锁之后，因此初启持锁期间另一路径的续跑得到的是 `resume-busy`，而不是 `ownership-exists`。
+5. **端口预检重跑**：续跑不跳过第 1 步的端口检查（窗口开过之后端口仍可能被外方占用），`port-check-failed` / `port-occupied` 语义与全新初始化一致。
+6. 通过后沿用第 5–6 步：逐层启动、登记、全部就绪后用 `FileMode.CreateNew` 写 `ownership.json`；marker 不改写。结束后把 `<run 目录名>.run-lock.json` 内容改写为 `status=released`（保留原事件与持有者），文件不删除。初启、真实 launcher、C driver 的锁句柄都由调用方持有到本轮回收（STOP）完成后再释放。
 
 
 ## 3.6 证据绑定（1104 增补）
@@ -98,6 +97,16 @@ manifest 必含：外层 backend jar、balance/agent jar、ext 四个 jar、tapc
 `runId` 或 `adapterScope` 缺失时，该轮记 UNDECIDED，不写 PASS。`adapterScope` 必须给出取值（例如 `bank.adapter`），并以该取值证明 adapter 命中为 0；`null` 或空串不等于 0 命中，只能记 UNDECIDED。
 
 `adapterScope` 的取值必须**来自本轮真实采集配置与代码来源**（实际接入的 adapter 包名或配置项），不得由调用脚本虚构一个名字再用「零命中」冒充通过。虚构 scope 得到的零命中只说明「没查到」，不能证明「没有 adapter 增量」。无法从本轮配置与源码确定 scope 时，记 UNDECIDED。
+
+**adapter 增量判据（1105 外部复核后替换，不再以单个 meter scope 零命中作结论）**：`bank.native-execution` 是既有平台 meter 的 scope，不是 span scope；仅凭它零 Span 命中既可能表示无增量，也可能是 meter scope 与 span scope 不匹配。现行判据为**导出层 span scope 清单穷举 + 候选 manifest 声明的 SDK scope 允许清单**：
+
+- 候选 manifest 必须声明 `sdkScopeInventory`（本轮执行形态下 SDK 可能产生的 span scope 全集）。
+- 导出层每个 span 必须带 scope；有 span 缺 scope 记 `adapter-scope-unverified`（UNDECIDED），不得 PASS。
+- 观测到任何不在允许清单内的 scope（包括 `bank.native-execution` 这类 meter scope 被当作 span scope 使用）记 `unregistered-scope`（RED）。这样「meter scope 不匹配」会显式变红，而不是被读成零增量。
+- adapter 命中 = scope 等于 `adapterScope`，或落在 manifest 声明的 `adapterScopePrefix` 命名空间内（改名但同命名空间的 adapter span 仍计入）。命中大于 0 记 `adapter-increment`（RED）。
+- 只有「导出层 scope 覆盖率 100% + 全部 scope 在允许清单内 + adapter 命名空间零命中」才可判 adapter 增量为 0；报告须保存 scope 清单、允许清单、未登记 scope 与判据方法（`adapterZeroProof`），供独立复核。
+
+**执行输入来源绑定（1105 外部复核后新增，D 前必须）**：冻结 manifest 只覆盖 release 目录内的文件，不能单独支撑「本轮实际执行输入与加载来源一致」。C driver 在启动后写出 `source-bind.json`，逐项记录 fixture 模型脚本、从 HEAD 导出的 reranker 快照、运行目录解包的 balance classpath（目录聚合 digest）、ext jar、java/python 工具链的路径、SHA-256、来源提交/工作树状态与加载方式（`-cp`/命令行）。任一项缺失记 `source-binding-missing`，SHA 与 manifest 不符记 `source-binding-unverified`，两者均 RED；无法补证的输入在新候选 manifest 冻结为 unknown，不改写旧 manifest，也不追认旧结论。
 
 ## 3.7 启动窗口资源（1104 增补；1104 审查后修订）
 
@@ -127,10 +136,11 @@ manifest 必含：外层 backend jar、balance/agent jar、ext 四个 jar、tapc
   - 原因码固定：**bind 前被抢占 = `port-occupied`**（本负控的两个变体都属于这一类）；**本轮进程已拉起但自身启动失败 = `startup-failed`**（`P06-LAUNCH-07`/`12` 的变体，不得与抢占合并）。
 - **检查时端口已被占**：不建目录、不写 marker、不启动任一层，原因 `port-occupied`，不把 BLOCKED 写成通过。
 - **某层只开端口但未就绪**（进程存活、未监听/未返回应用就绪信号）：该层 RED，原因 `layer-not-ready`，已启动的自有进程回收，不进入后续层（`P06-LAUNCH-15`）。
-- **两个续跑者并发**：仅持有 run 目录 create-only 不等于互斥；第二个续跑者必须因 `resume-lock.json` 句柄被占而拿到 `resume-busy`，不预检、不启动、不写 ownership（`P06-RES-15` 变体①）。
+- **两个续跑者并发**：仅持有 run 目录 create-only 不等于互斥；第二个续跑者必须因 `<run 目录名>.run-lock.json` 句柄被占而拿到 `resume-busy`，不预检、不启动、不写 ownership（`P06-RES-15` 变体①）。
 - **陈旧锁**：持有者进程已消失才允许接管，且锁记录的事件从 `lock-acquired` 变为 `lock-stale-taken-over`；记录中的持有者仍存活且身份相等时给 `lock-holder-unconfirmed`，要求人工确认，不静默抢占（`P06-RES-15` 变体②③）。
+- **初启与续跑共用同一把锁（1105 外部复核后新增）**：初启持有期间，另一路径的续跑必须得到 `resume-busy`；续跑持有期间，初启必须在建目录之前被拒绝（`resume-busy`），目录内容与 marker 字节不变、不写 ownership（`P06-RES-16` 双向变体）。真实 launcher 与 C driver 同样在建目录/启动前取得该锁，并在本轮 STOP 回收完成后释放。
 
-锁的现场记录（`resume-lock.json`）至少包含：事件、状态（`held`/`released`）、取得 UTC、持有者 PID + UTC 启动时间 + 可执行路径 + 命令行、以及被接管时的上一持有者。**判定陈旧只看持有者进程是否真实存在及身份是否相等，不看目录/marker 是否存在，也不看锁文件时间戳单独推断**。
+锁的现场记录（`<run 目录名>.run-lock.json`，位于 run 目录同级）至少包含：事件、状态（`held`/`released`）、取得 UTC、持有者 PID + UTC 启动时间 + 可执行路径 + 命令行、以及被接管时的上一持有者。**判定陈旧只看持有者进程是否真实存在及身份是否相等，不看目录/marker 是否存在，也不看锁文件时间戳单独推断**。
 
 **能力限制（不得夸大）**：本实现没有操作系统层面的句柄交接能力（`Start-Process` 不能接收预绑定句柄），因此只能称「窗口所有权锁 + 启动前检查」。**不得宣称实现了操作系统层面的持续预占**。检查与真正 bind 之间仍存在 TOCTOU 窗口，只能靠第 3 条「每层真实绑定/就绪核验」在绑定失败时把整轮判红兜底；若日后需要严格预占，须换用支持句柄传递的启动方式并另开设计条目。
 **阶段 B 验证要求**：不仅要证明辅助函数按判据返回，还要证明**正式 driver 确实执行了上述窗口检查与绑定核验，且错误传导到最终退出码**（不能由夹具提前返回 RED，也不能只在单测里调用函数）。
@@ -156,8 +166,9 @@ manifest 必含：外层 backend jar、balance/agent jar、ext 四个 jar、tapc
 | `ownership-exists` | `-Resume` 入口（含持锁后复核）遇到已存在的 `ownership.json`（上一轮已完成） | RED，拒绝续跑，不截断 |
 | `run-missing` | `-Resume` 入口的 run 目录不存在 | RED，不建目录 |
 | `marker-missing` | `-Resume` 入口的 run 目录缺少 `evidence-marker.txt` | RED，不写 marker、不启动 |
-| `resume-busy` | `-Resume` 入口的 `resume-lock.json` 已被另一存活续跑者以独占句柄持有 | RED，不预检、不启动、不写 ownership |
+| `resume-busy` | run 生命周期锁 `<run 目录名>.run-lock.json` 已被另一存活持有者以独占句柄持有（续跑对续跑、续跑对初启均同码） | RED，不预检、不启动、不写 ownership、不建目录 |
 | `lock-holder-unconfirmed` | 锁记录指向仍存活且身份相等的持有者，或记录不可解析（不能证明陈旧，也不得静默接管） | RED，保留现场待人工确认 |
+| `lock-stale-taken-over` | 锁记录持有者进程已不存在或身份不等，判定陈旧后接管（事件，非 RED） | 记录事件，接管后继续原流程 |
 | `layer-not-ready` | 层进程存活，但超时内未同时满足监听 PID 归属与应用就绪信号 | RED，回收自有进程，不进入后续层 |
 | `duplicate-port` | `-ExportTapPort` 与 `-IngestTapPort` 取值相同 | RED，不建目录 |
 | `startup-failed` | 本轮进程启动抛错、身份不完整，或拉起后自身启动失败并退出（非端口抢占） | RED，回收自有进程 |
@@ -165,7 +176,17 @@ manifest 必含：外层 backend jar、balance/agent jar、ext 四个 jar、tapc
 | `cleanup-first-error` | 已核对进程的第一处停止失败 | RED，不再停后续 |
 | `identity-unbound` | `runId`、目录名、`conversation_id` 三者不全等 | RED，该轮不得写 PASS |
 | `adapter-scope-missing` | 未提供 `adapterScope`，或无法从真实配置与源码确定 | UNDECIDED |
-| `adapter-increment` | 本轮真实台账里 adapter 命中大于 0 | RED，该轮不得写 PASS |
+| `adapter-scope-unverified` | 候选未声明 `sdkScopeInventory`，或导出层存在不带 scope 的 span（无法用 scope 清单穷举） | UNDECIDED，不得 PASS |
+| `unregistered-scope` | 观测到不在声明的 SDK scope 允许清单内（含把 meter scope 当 span scope 使用） | RED，该轮不得写 PASS |
+| `adapter-increment` | 本轮真实台账里 adapter 命中大于 0（含 `adapterScopePrefix` 命名空间） | RED，该轮不得写 PASS |
+| `parse-error` | 读入记录声明 `parseError` 非空，或台账行 JSON 无法解析；该记录的有效 span 不得单独放行 | RED，该轮不得写 PASS |
+| `source-binding-missing` | 执行输入（fixture/reranker/classpath/工具链等）缺失或无法核对 | RED，该轮不得写 PASS |
+| `source-binding-unverified` | 执行输入 SHA/目录 digest 与 manifest 冻结值不符 | RED，该轮不得写 PASS |
+| `turn-failed` | 总判决时 turn 状态非 2xx 或缺失 | RED |
+| `persist-failed` | 总判决时 `persistExit != 0` 或缺失 | RED |
+| `cleanup-failed` | 总判决时 STOP/cleanup 判决非 PASS 或缺失 | RED |
+| `port-not-owned` | 总判决时任一端口监听归属不为本层 PID | RED |
+| `bind-missing` | 总判决时缺少四层绑定判决 | UNDECIDED |
 | `freeze-incomplete` | manifest 少必填项（含 ext 四项、tapclasses 等） | RED，拒绝启动 |
 | `freeze-mutated` | 启动前后路径集合或任一文件 SHA 不等 | RED，该轮作废 |
 
