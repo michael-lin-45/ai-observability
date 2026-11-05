@@ -14,7 +14,7 @@
 | `trace_id` | 上游 agent host 或 gateway 透传 | SSE 每个事件体与三处证据 | SSE 事件字段 | `missing_key` / UNDECIDED |
 | `attempt_id` | 上游 agent host（每次尝试） | 事件流终态事件、`gateway_write`、`root_decision` | SSE 终态事件字段 | `missing_source` 或 `unknown_attempt` / UNDECIDED |
 | `trace_sampled` | gateway | SSE 事件体 | SSE 事件字段 | 观察项，不阻断 |
-| `event_seq` | gateway | SSE 事件体 | SSE 事件字段 | 观察项，不阻断 |
+| `event_seq` | gateway（按请求计数，一次请求一份，fallback 不重置） | SSE 每个事件体与 `gateway_write` | SSE 事件字段；UI **去重前**核验并原样记录 | 缺失按 `missing_source`；有值按请求作用域校验，重复/倒序记 `event_seq_duplicate` / `event_seq_regressed`（UNDECIDED） |
 
 要求：身份键必须进**事件体**，不能只进 HTTP header；`attempt_id` 必须随终态事件下发，否则 UI 无法把到达 / 渲染绑到具体 attempt。
 
@@ -47,14 +47,21 @@ UI 原生记录字段为 camelCase 身份 + `sse_received_at` / `rendered_at` + 
 ## 4. 唯一转换入口
 
 - 入口：`ui_snapshot_to_events()`，实现在 `test/observability/p05_timeline.py`，**只此一处**。
-- 映射：`sessionId → session_id`、`turnId → turn_id`、`requestId → request_id`、`traceId → trace_id`、`attemptId → attempt_id`、`locatorId → locator_id`、`monotonicMs → monotonic_ms`、`sse_received_at → sse_received_at_ms`、`rendered_at → rendered_at_ms`；UI 记录标记 `clock_domain=client`。
+- 映射：`sessionId → session_id`、`turnId → turn_id`、`requestId → request_id`、`traceId → trace_id`、`attemptId → attempt_id`、`locatorId → locator_id`、`monotonicMs → monotonic_ms`、`sse_received_at → sse_received_at_ms`、`rendered_at → rendered_at_ms`、`eventSeq → event_seq`（原样搬运，不重排、不补值）；UI 记录标记 `clock_domain=client`。
 - 消费方式：`evaluate_run(run_dir, clock_offset_bound=..., ui_snapshot=snapshot)`。禁止在别处复制第二份映射，也禁止把 UI 记录直接改名后手塞给求值器。
 - 缺身份键不补空值：转换只搬运，缺什么就留给求值器判 `missing_key`。
+
+### 4.1 序号消费与作用域
+
+- **UI 消费序号**：`bindP05Event` 在按身份签名去重**之前**读 `lastSeq`；`event_seq <= 上一条` 命中即强制留痕，不被 `arrivals` / `renders` 去重集合吞掉，原始重复/倒序记录因此能进 snapshot。
+- **求值侧按请求作用域分组**：分组键为 `session_id` / `turn_id` / `request_id` / `trace_id`；`attempt_id` 不是作用域边界。禁止先按序号排序再证明单调；两个独立请求各自 `1→2` 的全局序列 `1→2→1→2` 是正常形态。
+- **同事件跨层同号**：同一 SSE 事件的 `ui_arrival` 与 `ui_render` 共享一个 `event_seq`；跨层只查倒序，`event_seq_duplicate` 仅用于同层重复。
+- **异常只记原始序列**：序号异常判 `UNDECIDED`，保留原始采集顺序与原始值，不重排后再判。
 
 ## 5. 渲染证据口径
 
 - `rendered=true` 必须有绘制证据（rAF 双回调）**且** DOM 节点存在；定时器到点不算绘制。
-- `document.hidden` 期间一律 `rendered=false`、不写 `rendered_at`，原因 `no_paint_evidence`；节点存在但没画出来记 `no_dom_node`。
+- `document.hidden` 期间一律 `rendered=false`、不写 `rendered_at`，原因 `page_hidden`；节点存在但没画出来记 `no_dom_node`，拿到节点但缺绘制证据记 `no_paint_evidence`。
 - 页面不可见时“定时器仍写了 rendered”是假绿，已固化为 UI 负控用例。
 
 ## 6. 交付顺序与 owner
