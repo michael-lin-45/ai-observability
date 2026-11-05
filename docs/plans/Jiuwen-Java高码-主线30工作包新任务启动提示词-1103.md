@@ -1,5 +1,9 @@
 # 主线30工作包：新聊天启动提示词（1103）
 
+> **148最终当前接续停止点（覆盖下方初轮及复核进行中）**：148最终限定收官（严格资格门新源）：生产0，代理8方法、真实Root HTTP四案、四冷读及独立最终I/O/身份后验均actual0。两条故障原调用未收到终态，GetTask读同原FAILED；健康两案收到原FAILED，body0/唯一PREPARED/原WAITING事实与SDK原字节不变。R/S/Core/A1及实际CP保持147资格，不新建构建或候选/native；正式94净变化0。权威为148执行记录、《P04耐久后客户端响应故障报告-1105》及evidence/jiuwen-p04-response-148-1105。 下一独立149只核当前真实Root HTTP入队前拒绝/入队后丢回执窗口；入队25方法组件资格不重开。142来源A/B未选，原生/资金/P11/P12不代签；先核cwd/branch/HEAD/status，保留用户规则、配置和外包WIP，不新Agent/worktree/push/自动合并。
+
+> **148当前施工（覆盖下方初轮收官文字）**：148收尾资格校验Important：旧谓词可能接受文件删除；原第一轮实际全量集合与147资格相等（qualification-review已核），故障事实保留。已改为声明根下完整目录/文件集合与digest精确相等，包含真实classpath XML；增加删除class/目录、添加、改动、空集负控。当前最终源另在final-http完整四案、四冷读重跑，不把旧四案或7方法拼签新源；生产/Java/JAR未改。
+
 > **147当前接续停止点（覆盖下方历史下一步）**：147限定回执：R 618b525b405cd93b0b320f47dd1ffe811702aa0c；App完整fresh 2042次、0F/0E/4条件skip、actual0；8目标及Python10通过，新App实物装载的SDK39/六矩阵和故障五案/五冷读全部通过。146-SDK-02/04仅新闭包可写SSE标准关联诊断PASS，原146 EOF FAIL-OPEN保留历史；不冒Task终态/资金/原生，正式94净变化0。详《P04故障SSE诊断整改报告-1105》及jiuwen-p04-sse-diagnostic-147-1105证据。 当前源码/组件及银行合同已闭，新候选/native和资金不在本轮。下一独立单元先核P04现行剩余矩阵的来源差分，只固定尚未覆盖且具备必要来源的单一窗口；不重开M18/M28/M29、不代142选择A/B，P11/P12仍按原必要门。详147执行记录与报告；先核实际cwd/branch/HEAD/status，用户规则/配置与外包变更保留不暂存。
 
 > **141限定收官（2026-11-05）**：修复S银行旧构造器丢来源模式/预算及A1两个SPI透传后，A1完整fresh384项、六SUT完整fresh66项、银行39项及六矩阵全部通过。候选B manifest `3e7e7fcc9c5948d7ad6385837ed668fac378f30f4e18bf88a551fab786f503d1`，native-05及独立后验真实0；私有Root9版、7次未结算预算诊断，原producer/session/turn及绝对期限不变，未提前Outbox，不假取消/完成/资金回滚；最终同turn唯一TURN_COMPLETED/SENT，H2会话/轮次及精确事件匹配，原Source私有Root键0，自有13进程/17端点离场。R/Core/S扩展未变门按原同源证据复用，失败native-01至04及冻结入口错误均保留，不拼签。权威为141执行记录、141报告及evidence/jiuwen-source-native-141-1105。正式净变化0，94仍85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP，AGT-020 WAITING_SOURCE，目录发布延期。停止在本条无资金Source-v2原生；唯一下一独立单元为受限转账确认/取消前置，先核版本/profile/operation/attempt/钱/Core原件，不向旧pending盲确认；119整体T6及资金/P11等未签。
