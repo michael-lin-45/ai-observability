@@ -80,24 +80,24 @@ release `jiuwen-p09a-1104-20261104-192808`；平台 ACK run `p09-ack-1104-202611
 | P09-A13 | 组件 PASS / 运行态 FAIL-OPEN | 负控 2 条（绑定卡无 search/exposure → `NO_DATA`；仅 turn → `NO_DATA`）、正控 3 条（同 turn 两曝光独立、点击率 0.5、500/75 → 0.15）各 exit 0；「50% 可见比例」仅夹具造数，**缺真实来源，照实标缺** |
 | release 有效性 | workflow 失效 | `jiuwen-p09a-1104-20261104-192808` 因 `workflow-bank/pom.xml` 的 `agent-core-java` 版本变更而**对 workflow 模块失效**，原 manifest 未改写；workflow 侧签收需新 release ID |
 
-## 8. 合同 v3（O1）对 A 用例的断言增补（2026-11-05，状态一律不变）
+## 8. 合同 v3.1（O1 + 1105 复核修正）对 A 用例的断言增补（2026-11-05，状态一律不变）
 
-合同落点：`docs/plans/Jiuwen-Java高码-P09确认取消入口最小契约-1104.md`（v3）；差分落点 `docs/plans/Jiuwen-Java高码-外包70-P09业务结果关联差分-1104.md` §A8。**本节只增补判据，不改编号、不改 §7 的 BLOCKED/NOT_RUN。**
+合同落点：`docs/plans/Jiuwen-Java高码-P09确认与取消入口最小契约-1104.md`（v3.1）；差分落点 `docs/plans/Jiuwen-Java高码-外包70-P09业务结果关联差分-1104.md` §A8；执行侧工单 `docs/plans/Jiuwen-Java高码-P09执行侧工单-C11C12C13-1105.md`。**本节只增补判据，不改编号、不改 §7 的 BLOCKED/NOT_RUN。**
 
-| 编号 | v3 增补判据 | 状态 |
+| 编号 | v3.1 增补判据 | 状态 |
 | --- | --- | --- |
 | P09-A01 | 必须先经调用者鉴权 + 会话归属校验；`operation_id`/`attempt` 取自 leaf **待确认操作视图**，不得等终态结算行或服务端重算 | BLOCKED |
 | P09-A02 | 一致项扩为**五项**：`session`、`leaf_task_id`、`operation_id`、`attempt`、`projection_version`；任一缺失/过期/不一致即判红 | BLOCKED |
 | P09-A03 | 取消仍须由原确认轨产生；无调用者凭据或归属不符时取消请求被拒；资金零移动不等于会话收口 | BLOCKED |
 | P09-A04–A05 | 判据不变；A05 的「成功」仍须 `DEMO_SIMULATION_RESULT`，不得以投影 `state` 或 pending 文案充当 | BLOCKED |
-| P09-A06 | 幂等域改为 `(session, operation, attempt)`：同决定重放返原结果且结算行仍 1 条；`CONFIRM`/`CANCEL` 竞争仅一胜，后到 409 且不得二次进工具体 | BLOCKED |
+| P09-A06 | 幂等域 `(session, operation, attempt)`：同决定重放返原结果；结算行数按首次决定计（`CONFIRM` 胜出 **1 条** / `CANCEL` 胜出 **0 条**）；**即使 `projection_version` 随后变化，同决定重放仍须 `200` + `replayed=true`，不得改判 `409`**；`CONFIRM`/`CANCEL` 竞争仅一胜，后到 409 且不得二次进工具体 | BLOCKED |
 | P09-A07 | 改**两腿**：token 篡改/过期 → 观测事件被拒；**同一合法业务确认/取消仍成功**。不得再用「缺 token 即拒业务」判绿 | BLOCKED |
-| P09-A08 | 判据不变；EOF 后不得落 `CANCELLED`，也不得因无 token 提前收口 | BLOCKED |
+| P09-A08 | EOF ≠ 取消：断连后不得落 `CANCELLED`，不得因无 token 提前收口；**已取得有效确认/已受理的操作断连后允许正常完成**（`CONFIRM` 1 条 / `CANCEL` 0 条）；**仅尚无有效确认**者断连后不得落成功结算。把「断连即禁止成功」套到已受理操作判红 | BLOCKED |
 | P09-A09 | 旧页面缺 `interaction` → `shown`/`clicked` 均为 0；但带合法调用者凭据的业务确认仍可成功（观测缺源不等于业务拒绝） | BLOCKED |
 | P09-A10 | 判据不变；桩注入不得被计为真实绑定事件 | BLOCKED |
 | P09-A11 | 不变（需 gateway + UI 进运行集合） | NOT_RUN |
 | P09-A12 | 过期只约束观测事件；组件 PASS 的 4 负 3 正判据不变，运行态仍记 FAIL-OPEN | 组件 PASS / 运行态 FAIL-OPEN |
 | P09-A13 | 判据不变；不得用 BUS-017 口径为投影字段授执行权 | 组件 PASS / 运行态 FAIL-OPEN |
 
-**可解除 BLOCKED 的前置**：主线执行侧给出稳定接口（待确认操作视图 + 版本）、入口上线并完成调用者鉴权与会话归属校验。仅凭本文档修订**不能**解除任何 A 项。
+**可解除 BLOCKED 的前置（三条并列，缺一不可验收）**：C-11 调用者鉴权 + 会话归属；C-12 待确认身份投影稳定接口 + 版本；C-13 单决定竞争、合法重放顺序与不二次进工具体。三条同级，不得只满足其中两条。仅凭本文档修订**不能**解除任何 A 项。
 
