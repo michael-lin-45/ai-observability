@@ -29,16 +29,14 @@ def identity(turn="t1", request="r1", trace="tr1", session="s1"):
 
 
 def attempt(aid="a1", status="completed", model_ms=100, gateway_ms=300, gateway_keys=True,
-            turn="t1", request="r1", trace="tr1"):
+            turn="t1", request="r1", trace="tr1", model_end=True):
     gateway = {"attempt_id": aid, "at_ms": gateway_ms, "monotonic_ms": gateway_ms}
     if gateway_keys:
         gateway.update(identity(turn, request, trace))
-    return {
-        "attempt_id": aid,
-        "status": status,
-        "model_stream_end": {"attempt_id": aid, "at_ms": model_ms, "monotonic_ms": model_ms},
-        "gateway_write": gateway,
-    }
+    item = {"attempt_id": aid, "status": status, "gateway_write": gateway}
+    if model_end:
+        item["model_stream_end"] = {"attempt_id": aid, "at_ms": model_ms, "monotonic_ms": model_ms}
+    return item
 
 
 def root_event(status="completed", at_ms=200, aid="a1", turn="t1", request="r1", trace="tr1"):
@@ -120,8 +118,8 @@ def case_a02(tmp):
     ]
     ev["roots"] = [root_event(), root_event(at_ms=600, aid="a2", turn="t2", request="r2", trace="tr2")]
     ev["ctrls"] = [ctrl_event(), ctrl_event(at_ms=600, turn="t2", request="r2", trace="tr2")]
-    ev["arrivals"] = [ui_event("arrival"), ui_event("arrival", turn="t2", request="r2", trace="tr2")]
-    ev["renders"] = [ui_event("render"), ui_event("render", turn="t2", request="r2", trace="tr2")]
+    ev["arrivals"] = [ui_event("arrival"), ui_event("arrival", aid="a2", turn="t2", request="r2", trace="tr2")]
+    ev["renders"] = [ui_event("render"), ui_event("render", aid="a2", turn="t2", request="r2", trace="tr2")]
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
@@ -216,6 +214,83 @@ def case_a10(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
+# ---- 外部复核的五种篡改：全部必须红，不得 PASS ----
+
+def case_a11(tmp):
+    """篡改 1：UI 记录改成其他 session，父请求键仍相同。"""
+    ev = healthy_evidence()
+    foreign_arrival = ui_event("arrival")
+    foreign_arrival["session_id"] = "s9"
+    foreign_render = ui_event("render")
+    foreign_render["session_id"] = "s9"
+    ev["arrivals"] = [foreign_arrival]
+    ev["renders"] = [foreign_render]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a12(tmp):
+    """篡改 2：UI 记录属于其他 attempt，轮次与请求键仍相同。"""
+    ev = healthy_evidence()
+    ev["arrivals"] = [ui_event("arrival", aid="a9")]
+    ev["renders"] = [ui_event("render", aid="a9")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a13(tmp):
+    """篡改 3：Root 引用不存在的 attempt，不得回退到别的 attempt。"""
+    ev = healthy_evidence()
+    ev["roots"] = [root_event(aid="a9")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a14(tmp):
+    """篡改 4：删除 model_stream_end，不得凭后续因果链推断通过。"""
+    ev = healthy_evidence()
+    ev["turns"] = [{
+        "turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+        "attempts": [attempt(model_end=False)],
+        "cancel": {}, "root_deadline_reached": False,
+    }]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a15(tmp):
+    """篡改 5：不提供跨端时钟偏移界，不得默认按因果成立。"""
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), None)
+
+
+# ---- UI 原生输出 → 求值器的唯一转换入口 ----
+
+def ui_snapshot():
+    """UI 原生输出：camelCase 身份 + sse_received_at / rendered_at（毫秒）。"""
+    return [
+        {"layer": "ui_arrival", "sessionId": "s1", "turnId": "t1", "requestId": "r1",
+         "traceId": "tr1", "attemptId": "a1", "received": True,
+         "sse_received_at": 400, "monotonicMs": 450, "turnBinding": "server"},
+        {"layer": "ui_render", "sessionId": "s1", "turnId": "t1", "requestId": "r1",
+         "traceId": "tr1", "attemptId": "a1", "rendered": True,
+         "rendered_at": 460, "monotonicMs": 460, "text": "余额查询已完成",
+         "turnBinding": "server", "paintEvidence": True},
+    ]
+
+
+def _converted_keys():
+    from p05_timeline import ui_snapshot_to_events
+    converted = ui_snapshot_to_events(ui_snapshot())
+    keys = set()
+    for event in converted["arrival"] + converted["render"]:
+        keys.update(event.keys())
+    return keys
+
+
+def case_ui01(tmp):
+    ev = healthy_evidence()
+    ev["arrivals"] = []
+    ev["renders"] = []
+    root = write_run(tmp, **ev)
+    return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=ui_snapshot())
+
+
 # ---- P05a 辅助完成信号 ----
 
 def case_p05a_a01(tmp):
@@ -255,8 +330,10 @@ def case_p05a_a06(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
-def evaluate_run_dict(run_dir, bound):
-    return evaluate_run(run_dir, clock_offset_bound=bound)
+def evaluate_run_dict(run_dir, bound, ui_snapshot=None):
+    if ui_snapshot is None:
+        return evaluate_run(run_dir, clock_offset_bound=bound)
+    return evaluate_run(run_dir, clock_offset_bound=bound, ui_snapshot=ui_snapshot)
 
 
 def _reasons(report):
@@ -295,6 +372,20 @@ CASES = [
      lambda r: _turn(r)["window"]["layers"].get("ui_render", {}).get("rendered") is False),
     ("P05-A10", "negative", RED, {"ui_text_conflict"}, case_a10,
      lambda r: "terminal_conflict" not in _reasons(r)),
+    ("P05-A11", "negative", UNDECIDED, {"identity_mismatch"}, case_a11,
+     lambda r: any("session_id" in m["keys"] for m in _turn(r)["window"]["mismatches"])),
+    ("P05-A12", "negative", UNDECIDED, {"identity_mismatch"}, case_a12,
+     lambda r: any("attempt_id" in m["keys"] for m in _turn(r)["window"]["mismatches"])),
+    ("P05-A13", "negative", UNDECIDED, {"unknown_attempt"}, case_a13,
+     lambda r: _turn(r)["verdict"] == UNDECIDED and "unknown_attempt" in _reasons(r)),
+    ("P05-A14", "negative", UNDECIDED, {"missing_source"}, case_a14,
+     lambda r: _turn(r)["window"]["layers"].get("model_stream_end") is None),
+    ("P05-A15", "negative", UNDECIDED, {"clock_offset_undetermined"}, case_a15,
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-UI01", "positive", PASS, set(), case_ui01,
+     lambda r: r["verdict"] == PASS and not _reasons(r)
+     and {"session_id", "turn_id", "request_id", "trace_id", "attempt_id",
+          "sse_received_at_ms", "rendered_at_ms"} <= _converted_keys()),
     ("P05a-A01", "positive", PASS, {"optional_signal_missing"}, case_p05a_a01,
      lambda r: _turn(r)["success"] is True),
     ("P05a-A02", "negative", FAIL, {"root_terminal_missing"}, case_p05a_a02,

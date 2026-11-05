@@ -35,6 +35,11 @@ LAYERS = ("model_stream_end", "root_decision", "gateway_write", "ui_arrival", "u
 COMPLETION_WORDS = ("已完成", "完成", "成功", "success", "completed")
 SEVERITY = {PASS: 0, WAITING_SOURCE: 1, UNDECIDED: 2, FAIL: 3, RED: 4}
 
+# 身份不符与 attempt 解析失败的固定原因码（用例按这些码断言，不靠自然语言）。
+IDENTITY_MISMATCH = "identity_mismatch"
+UNKNOWN_ATTEMPT = "unknown_attempt"
+AMBIGUOUS_ATTEMPT = "ambiguous_attempt"
+
 
 def _load(run_dir: Path, name: str):
     path = run_dir / name
@@ -52,12 +57,43 @@ def _events(document) -> list[dict]:
     return events if isinstance(events, list) else []
 
 
-def _event_for(events: list[dict], turn: dict) -> list[dict]:
-    """Exact turn identity only; never match by adjacent time or array index."""
-    return [event for event in events
-            if event.get("turn_id") == turn.get("turn_id")
-            and event.get("request_id") == turn.get("request_id")
-            and event.get("trace_id") == turn.get("trace_id")]
+def _match_events(events: list[dict], turn: dict, session, attempt_id=None,
+                  allowed_attempts=None, foreign_identities=None) -> tuple[list[dict], list[dict]]:
+    """逐事件严格比对身份；任何不符都记 ``identity_mismatch``，不得借别的轮次或 attempt。
+
+    返回 ``(matched, mismatches)``。mismatches 保留冒犯的键，供报告点名；
+    ``attempt_id`` 给定时该层事件必须带同一个 attempt，缺 attempt 也视为不符。
+    精确属于**别的轮次**的事件（四键全等于另一轮）直接跳过：那不是本轮的篡改，
+    而是别的轮的证据，不应污染本轮判定。
+    """
+    matched: list[dict] = []
+    mismatches: list[dict] = []
+    for event in events:
+        if foreign_identities and any(
+                all(event.get(key) == other.get(key) for key in PARENT_KEYS)
+                for other in foreign_identities):
+            continue
+        diff: list[str] = []
+        if session is not None and event.get("session_id") != session:
+            diff.append("session_id")
+        if event.get("turn_id") != turn.get("turn_id"):
+            diff.append("turn_id")
+        if event.get("request_id") != turn.get("request_id"):
+            diff.append("request_id")
+        if event.get("trace_id") != turn.get("trace_id"):
+            diff.append("trace_id")
+        event_attempt = event.get("attempt_id")
+        if attempt_id is not None and event_attempt != attempt_id:
+            diff.append("attempt_id")
+        elif attempt_id is None and allowed_attempts is not None \
+                and event_attempt not in (None, *allowed_attempts):
+            diff.append("attempt_id")
+        if diff:
+            mismatches.append({"layer": event.get("layer"), "keys": sorted(set(diff)),
+                               "attempt_id": event_attempt, "session_id": event.get("session_id")})
+        else:
+            matched.append(event)
+    return matched, mismatches
 
 
 def _missing_keys(record: dict) -> list[str]:
@@ -77,17 +113,28 @@ def _monotonic(record: dict):
     return value if isinstance(value, (int, float)) else None
 
 
-def _attempt_for(turn: dict, root_event: dict | None) -> dict | None:
+def _resolve_attempt(turn: dict, root_event: dict | None) -> tuple[dict | None, str | None]:
+    """Attempt 只做精确解析：Root 点了谁就是谁，找不到不回退到别的 attempt。
+
+    * Root 带 attempt_id 且不存在于本轮 attempts ⇒ ``unknown_attempt``，不 PASS。
+    * Root 带 attempt_id 但为空 ⇒ ``missing_key``。
+    * 无 Root 且只有唯一 attempt ⇒ 唯一解，不算回退。
+    * 无 Root 且多 attempt ⇒ ``ambiguous_attempt``，不猜。
+    """
     attempts = turn.get("attempts") or []
-    wanted = (root_event or {}).get("attempt_id")
-    if wanted:
+    if root_event is not None:
+        wanted = root_event.get("attempt_id")
+        if not wanted:
+            return None, "missing_key"
         for attempt in attempts:
             if attempt.get("attempt_id") == wanted:
-                return attempt
-    for attempt in reversed(attempts):
-        if attempt.get("status") in ("completed", "success"):
-            return attempt
-    return attempts[-1] if attempts else None
+                return attempt, None
+        return None, UNKNOWN_ATTEMPT
+    if len(attempts) == 1:
+        return attempts[0], None
+    if not attempts:
+        return None, "missing_source"
+    return None, AMBIGUOUS_ATTEMPT
 
 
 def _worst(current: str, candidate: str) -> str:
@@ -96,17 +143,52 @@ def _worst(current: str, candidate: str) -> str:
 
 def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
                    arrival_events: list[dict], render_events: list[dict],
-                   clock_offset_bound, render_file_present: bool) -> dict:
+                   clock_offset_bound, render_file_present: bool,
+                   run_session=None, foreign_identities=None) -> dict:
     reasons: list[str] = []
     verdict = PASS
     success = False
-    window = {"missing": [], "layers": {}, "attempts": [], "observations": []}
+    window = {"missing": [], "layers": {}, "attempts": [], "observations": [], "mismatches": []}
 
-    # ---- 绑定键：每层必须带齐父请求键；缺键即缺源，不做邻近匹配 ----
-    roots = _event_for(root_events, turn)
-    arrivals = _event_for(arrival_events, turn)
-    renders = _event_for(render_events, turn)
-    ctrls = _event_for(ctrl_events, turn)
+    # ---- 绑定键：session 必须可比；缺会话即缺键，不得拿别的会话顶上 ----
+    session = turn.get("session_id") or run_session
+    if session is None:
+        reasons.append("missing_key")
+        window["missing"].append({"layer": "timeline", "keys": ["session_id"]})
+        verdict = _worst(verdict, UNDECIDED)
+
+    # Root 先按父请求键匹配；会话、轮次、请求、trace 任一不符都记 identity_mismatch。
+    roots, root_mismatch = _match_events(root_events, turn, session,
+                                         foreign_identities=foreign_identities)
+    window["mismatches"].extend(root_mismatch)
+    if root_mismatch:
+        reasons.append(IDENTITY_MISMATCH)
+        verdict = _worst(verdict, UNDECIDED)
+
+    root_event = roots[0] if roots else None
+    attempt, attempt_problem = _resolve_attempt(turn, root_event)
+    if attempt is None:
+        # 找不到就是缺源/未知 attempt；不回退选取别的 attempt，也不凭因果链推断通过。
+        reasons.append(attempt_problem or "missing_source")
+        window["missing"].append({"layer": "attempt", "keys": ["attempt_id"],
+                                  "reason": attempt_problem})
+        return {"turn_id": turn.get("turn_id"), "verdict": UNDECIDED,
+                "reasons": sorted(set(reasons)), "success": False, "window": window}
+
+    attempt_id = attempt.get("attempt_id")
+    allowed = [item.get("attempt_id") for item in (turn.get("attempts") or [])]
+    arrivals, arrival_mismatch = _match_events(arrival_events, turn, session,
+                                               attempt_id=attempt_id,
+                                               foreign_identities=foreign_identities)
+    renders, render_mismatch = _match_events(render_events, turn, session,
+                                             attempt_id=attempt_id,
+                                             foreign_identities=foreign_identities)
+    ctrls, ctrl_mismatch = _match_events(ctrl_events, turn, session, allowed_attempts=allowed,
+                                         foreign_identities=foreign_identities)
+    window["mismatches"].extend(arrival_mismatch + render_mismatch + ctrl_mismatch)
+    if arrival_mismatch or render_mismatch or ctrl_mismatch:
+        reasons.append(IDENTITY_MISMATCH)
+        verdict = _worst(verdict, UNDECIDED)
 
     def note_key_missing(records, label):
         nonlocal verdict
@@ -121,15 +203,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     note_key_missing(arrivals, "ui_arrival")
     note_key_missing(renders, "ui_render")
 
-    root_event = roots[0] if roots else None
-    attempt = _attempt_for(turn, root_event)
-    if attempt is None:
-        reasons.append("missing_source")
-        window["missing"].append({"layer": "model_stream_end", "keys": ["attempt_id"]})
-        return {"turn_id": turn.get("turn_id"), "verdict": UNDECIDED,
-                "reasons": reasons, "success": False, "window": window}
-
-    window["attempts"].append({"attempt_id": attempt.get("attempt_id"), "status": attempt.get("status")})
+    window["attempts"].append({"attempt_id": attempt_id, "status": attempt.get("status")})
     for extra in (turn.get("attempts") or []):
         if extra is not attempt:
             window["attempts"].append({"attempt_id": extra.get("attempt_id"), "status": extra.get("status")})
@@ -142,6 +216,18 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     window["layers"]["root_decision"] = root_event
     window["layers"]["gateway_write"] = gateway
 
+    # 模型结束层是五层起点：缺失必须阻断，不得用后面的因果链推断“应该结束过”。
+    if model_end is None:
+        reasons.append("missing_source")
+        window["missing"].append({"layer": "model_stream_end", "keys": ["model_stream_end"]})
+        return {"turn_id": turn.get("turn_id"), "verdict": UNDECIDED,
+                "reasons": sorted(set(reasons)), "success": False, "window": window}
+    if model_end.get("attempt_id") not in (None, attempt_id):
+        reasons.append(IDENTITY_MISMATCH)
+        window["mismatches"].append({"layer": "model_stream_end", "keys": ["attempt_id"],
+                                     "attempt_id": model_end.get("attempt_id")})
+        verdict = _worst(verdict, UNDECIDED)
+
     if gateway is None:
         reasons.append("missing_source")
         window["missing"].append({"layer": "gateway_write", "keys": []})
@@ -149,21 +235,28 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         window["layers"]["ui_arrival"] = arrivals[0] if arrivals else None
         window["layers"]["ui_render"] = renders[0] if renders else None
         return {"turn_id": turn.get("turn_id"), "verdict": verdict,
-                "reasons": reasons, "success": False, "window": window}
+                "reasons": sorted(set(reasons)), "success": False, "window": window}
 
     missing = _missing_keys(gateway)
     if missing:
         reasons.append("missing_key")
         window["missing"].append({"layer": "gateway_write", "keys": missing})
         verdict = _worst(verdict, UNDECIDED)
+    if gateway.get("attempt_id") not in (None, attempt_id):
+        reasons.append(IDENTITY_MISMATCH)
+        window["mismatches"].append({"layer": "gateway_write", "keys": ["attempt_id"],
+                                     "attempt_id": gateway.get("attempt_id")})
+        verdict = _worst(verdict, UNDECIDED)
 
     # ---- UI 到达：只认客户端到达字段，gateway 写出不得顶替 ----
     arrival = arrivals[0] if arrivals else None
     window["layers"]["ui_arrival"] = arrival
     if arrival is None:
-        reasons.append("missing_source")
-        window["missing"].append({"layer": "ui_arrival", "keys": []})
-        verdict = _worst(verdict, UNDECIDED)
+        if not arrival_mismatch:
+            # 有事件但属于别的会话/attempt 时只记身份不符，不写成“缺源”
+            reasons.append("missing_source")
+            window["missing"].append({"layer": "ui_arrival", "keys": []})
+            verdict = _worst(verdict, UNDECIDED)
     elif arrival.get("received") is not True or arrival.get("sse_received_at_ms") is None:
         reasons.append("missing_arrival")
         window["missing"].append({"layer": "ui_arrival", "keys": ["sse_received_at_ms"]})
@@ -177,9 +270,10 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         window["missing"].append({"layer": "ui_render", "keys": []})
         verdict = _worst(verdict, UNDECIDED)
     elif render is None:
-        reasons.append("missing_source")
-        window["missing"].append({"layer": "ui_render", "keys": []})
-        verdict = _worst(verdict, UNDECIDED)
+        if not render_mismatch:
+            reasons.append("missing_source")
+            window["missing"].append({"layer": "ui_render", "keys": []})
+            verdict = _worst(verdict, UNDECIDED)
     elif render.get("rendered") is not True or render.get("rendered_at_ms") is None:
         reasons.append("missing_render")
         window["missing"].append({"layer": "ui_render", "keys": ["rendered_at_ms"]})
@@ -273,34 +367,102 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         reasons.append("causality_violation")
         verdict = _worst(verdict, RED)
 
-    if clock_offset_bound is not None and isinstance(clock_offset_bound, (list, tuple)) and len(clock_offset_bound) == 2:
+    cross_machine = any((record or {}).get("clock_domain") == "client"
+                        for record in (arrival, render))
+    bound_valid = isinstance(clock_offset_bound, (list, tuple)) and len(clock_offset_bound) == 2 \
+        and all(isinstance(value, (int, float)) and not isinstance(value, bool)
+                for value in clock_offset_bound)
+    if cross_machine and not bound_valid:
+        # 跨端但没有时钟偏移界：先后顺序不能默认成立，必须 UNDECIDED。
+        ordering = "UNDETERMINED"
+        reasons.append("clock_offset_undetermined")
+        window["observations"].append({"clock_offset_bound": "missing"})
+        verdict = _worst(verdict, UNDECIDED)
+    elif cross_machine:
         low, high = clock_offset_bound
-        cross_machine = any((record or {}).get("clock_domain") == "client"
-                            for record in (arrival, render))
-        if not cross_machine or (low == 0 and high == 0):
-            # 同一时钟域或偏差区间退化为确定零：按单调字段判因果
+        window["observations"].append({"clock_offset_bound": [low, high]})
+        if low <= 0 <= high and not (low == 0 and high == 0):
+            # 偏移区间跨零：跨机先后顺序 UNDETERMINED，原始乱序字段保留
+            ordering = "UNDETERMINED"
+            reasons.append("clock_offset_undetermined")
+            verdict = _worst(verdict, UNDECIDED)
+        elif low > 0:
+            ordering = "CAUSAL"
+        elif low == 0 and high == 0:
+            # 偏差区间退化为确定零：按单调字段判因果
             ordering = "CAUSAL"
         else:
-            window["observations"].append({"clock_offset_bound": [low, high]})
-            if low <= 0 <= high:
-                # 偏移区间跨零：跨机先后顺序 UNDETERMINED，原始乱序字段保留
-                ordering = "UNDETERMINED"
-                reasons.append("clock_offset_undetermined")
-                verdict = _worst(verdict, UNDECIDED)
-            elif low > 0:
-                ordering = "CAUSAL"
-            else:
-                ordering = "UNDETERMINED"
-                reasons.append("clock_offset_undetermined")
-                verdict = _worst(verdict, UNDECIDED)
+            ordering = "UNDETERMINED"
+            reasons.append("clock_offset_undetermined")
+            verdict = _worst(verdict, UNDECIDED)
 
     window["ordering"] = ordering
     return {"turn_id": turn.get("turn_id"), "verdict": verdict,
             "reasons": sorted(set(reasons)), "success": success, "window": window}
 
 
-def evaluate_run(run_dir, clock_offset_bound=None) -> dict:
-    """Evaluate one evidence directory. No service is started, no clock is invented."""
+UI_KEY_MAP = {
+    "sessionId": "session_id",
+    "turnId": "turn_id",
+    "requestId": "request_id",
+    "traceId": "trace_id",
+    "attemptId": "attempt_id",
+    "locatorId": "locator_id",
+    "monotonicMs": "monotonic_ms",
+}
+UI_TIME_MAP = {"sse_received_at": "sse_received_at_ms", "rendered_at": "rendered_at_ms"}
+UI_FLAG_MAP = {
+    "received": "received",
+    "rendered": "rendered",
+    "text": "text",
+    "uiTextConflict": "ui_text_conflict",
+    "turnBinding": "turn_binding",
+    "paintEvidence": "paint_evidence",
+    "unrenderedReason": "unrendered_reason",
+}
+
+
+def ui_snapshot_to_events(snapshot) -> dict:
+    """UI 原生记录 → 求值器证据事件的**唯一转换入口**（一处实现，不在别处复制映射）。
+
+    UI 侧输出 camelCase 身份与 ``sse_received_at`` / ``rendered_at``；
+    求值器读 snake_case 身份与 ``*_at_ms``。本函数负责这一次转换，
+    并把 UI 记录标记为客户端时钟域。缺身份键不伪造，原样留给求值器判 ``missing_key``。
+    """
+    arrival: list[dict] = []
+    render: list[dict] = []
+    problems: list[dict] = []
+    for record in snapshot or []:
+        layer = record.get("layer")
+        target = arrival if layer == "ui_arrival" else render if layer == "ui_render" else None
+        if target is None:
+            problems.append({"reason": "unknown_layer", "layer": layer})
+            continue
+        event: dict = {}
+        for source_key, target_key in UI_KEY_MAP.items():
+            if record.get(source_key) is not None:
+                event[target_key] = record[source_key]
+        for source_key, target_key in UI_TIME_MAP.items():
+            if record.get(source_key) is not None:
+                event[target_key] = record[source_key]
+        for source_key, target_key in UI_FLAG_MAP.items():
+            if record.get(source_key) is not None:
+                event[target_key] = record[source_key]
+        event["layer"] = layer
+        event["clock_domain"] = record.get("clock_domain") or "client"
+        missing = [key for key in PARENT_KEYS if not event.get(key)]
+        if missing:
+            problems.append({"reason": "missing_key", "layer": layer, "keys": missing})
+        target.append(event)
+    return {"arrival": arrival, "render": render, "problems": problems}
+
+
+def evaluate_run(run_dir, clock_offset_bound=None, ui_snapshot=None) -> dict:
+    """Evaluate one evidence directory. No service is started, no clock is invented.
+
+    ``ui_snapshot`` 传入 UI 原生记录时走唯一转换入口，避免 camelCase / ``*_at``
+    直接喂进来被判成 ``missing_arrival`` / ``missing_render``。
+    """
     root = Path(run_dir)
     timeline = _load(root, "timeline.json")
     if not timeline or not timeline.get("turns"):
@@ -309,15 +471,31 @@ def evaluate_run(run_dir, clock_offset_bound=None) -> dict:
 
     root_events = _events(_load(root, "root-terminal.json"))
     ctrl_events = _events(_load(root, "ctrl-signal.json"))
-    arrival_events = _events(_load(root, "ui-arrival.json"))
-    render_events = _events(_load(root, "ui-render.json"))
-    render_file_present = (root / "ui-render.json").exists()
+    if ui_snapshot is not None:
+        converted = ui_snapshot_to_events(ui_snapshot)
+        arrival_events = converted["arrival"]
+        render_events = converted["render"]
+        render_file_present = True
+    else:
+        arrival_events = _events(_load(root, "ui-arrival.json"))
+        render_events = _events(_load(root, "ui-render.json"))
+        render_file_present = (root / "ui-render.json").exists()
 
+    run_session = timeline.get("session_id")
     turns = []
     overall = PASS
-    for turn in timeline.get("turns") or []:
+    all_turns = timeline.get("turns") or []
+    for turn in all_turns:
+        foreign = []
+        for other in all_turns:
+            if other is turn:
+                continue
+            identity = {key: other.get(key) for key in PARENT_KEYS}
+            identity["session_id"] = other.get("session_id") or run_session
+            foreign.append(identity)
         result = _evaluate_turn(turn, root_events, ctrl_events, arrival_events,
-                                render_events, clock_offset_bound, render_file_present)
+                                render_events, clock_offset_bound, render_file_present,
+                                run_session, foreign)
         turns.append(result)
         overall = _worst(overall, result["verdict"])
 

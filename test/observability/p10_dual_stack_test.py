@@ -194,10 +194,51 @@ def case_a11():
 
 
 def case_a12():
-    # 没有真实双栈原件时，组件绿不得升级为运行态；本用例专门守住这条边界。
-    report = {"verdict": UNDECIDED, "groupReasons": ["COMPONENT_ONLY"],
-              "note": "未运行真实 8080 原栈与 Jiuwen 栈；不得用组件结果替代"}
-    return report, UNDECIDED, {"COMPONENT_ONLY"}, lambda r: r["verdict"] == UNDECIDED
+    """组件层结果提交给运行态准入入口：入口必须拒绝，不得自证。"""
+    from jiuwen_dual_stack_compare import require_runtime_pairing
+
+    component = run_compare()
+    assert component["verdict"] == PASS
+    # 组件结果只有字段结论，没有两栈运行证明；准入入口必须把它挡在运行态之外。
+    report = require_runtime_pairing({
+        "legacy": {"runtimeProof": {"componentVerdict": component["verdict"]}},
+        "jiuwen": {"runtimeProof": {"componentVerdict": component["verdict"]}},
+    })
+    return report, UNDECIDED, {"COMPONENT_ONLY"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "COMPONENT_ONLY" for problem in r["problems"])
+    )
+
+
+def case_a13():
+    """两侧各放一个空卡对象时，DOM 一一对应会假绿；空卡必须单独判红。"""
+    empty_cards = compare_dom({"cards": [{}]}, {"source": "fetch", "cards": [{}]})
+    return empty_cards, RED, {"EMPTY_CARD"}, lambda r: "EMPTY_CARD" in r["reasons"]
+
+
+def case_a14():
+    """无时区 ISO 时间不得被隐式当 UTC；缺时区必须 UNDECIDED。"""
+    api = compare_api_timestamp("2026-11-05T10:00:00.000", "2026-11-05T02:00:00.000Z", 200)
+    dom = compare_api_dom_timestamp("2026-11-05T10:00:00.000",
+                                    "2026-11-05T10:00:01.000+08:00", 1500)
+    report = {"verdict": UNDECIDED, "reasons": ["MISSING_TIMEZONE"],
+              "api": api, "dom": dom}
+    return report, UNDECIDED, {"MISSING_TIMEZONE"}, lambda r: (
+        r["api"]["reason"] == "MISSING_TIMEZONE" and r["dom"]["reason"] == "MISSING_TIMEZONE"
+    )
+
+
+def case_a15():
+    """两侧都删掉 sourceBound / artifactSource：无来源证明即判红。"""
+    sides = {"legacy": legacy_side(), "jiuwen": jiuwen_side()}
+    for side in sides.values():
+        side.pop("sourceBound", None)
+        side.pop("artifactSource", None)
+    report = compare(copy.deepcopy(FIXTURE), sides, fixture_file_sha256=FILE_SHA)
+    return report, RED, {"SOURCE_UNBOUND"}, lambda r: (
+        "SOURCE_UNBOUND" in r["groupReasons"]
+        and any(problem["reason"] == "SOURCE_UNBOUND_MISSING" for problem in r["problems"])
+    )
 
 
 CASES = [
@@ -214,6 +255,9 @@ CASES = [
     ("P10-A10", "negative", case_a10, RED, {"MISSING_DOM"}),
     ("P10-A11", "negative", case_a11, RED, {"CARD_DUPLICATE", "CARD_ORDER"}),
     ("P10-A12", "negative", case_a12, UNDECIDED, {"COMPONENT_ONLY"}),
+    ("P10-A13", "negative", case_a13, RED, {"EMPTY_CARD"}),
+    ("P10-A14", "negative", case_a14, UNDECIDED, {"MISSING_TIMEZONE"}),
+    ("P10-A15", "negative", case_a15, RED, {"SOURCE_UNBOUND"}),
 ]
 
 

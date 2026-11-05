@@ -27,7 +27,7 @@ import hashlib
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -58,31 +58,42 @@ def compare_normalized_digest(body: dict) -> str:
     return fixture_sha(body)
 
 
-def to_epoch_ms(value):
-    """ISO-8601（含时区）或 epoch 毫秒转 epoch 毫秒；无法解析时保留 None。"""
+def _parse_timestamp(value) -> tuple[float | None, str | None]:
+    """客户端时间戳 → epoch 毫秒；缺时区不按 UTC 猜测，直接返回问题码。
+
+    数字（含数字字符串）是绝对 epoch 毫秒，不需要时区；ISO-8601 字符串必须显式带
+    时区偏移或 ``Z``，否则 ``MISSING_TIMEZONE``，不得隐式补 UTC。
+    """
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
+        return float(value), None
     if not isinstance(value, str):
-        return None
+        return None, "UNPARSEABLE_TIMESTAMP"
     text = value.strip()
     if not text:
-        return None
+        return None, "UNPARSEABLE_TIMESTAMP"
     if re.fullmatch(r"-?\d+(?:\.\d+)?", text):
-        return float(text)
+        return float(text), None
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
-        return None
+        return None, "UNPARSEABLE_TIMESTAMP"
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.timestamp() * 1000.0
+        return None, "MISSING_TIMEZONE"
+    return parsed.timestamp() * 1000.0, None
+
+
+def to_epoch_ms(value):
+    """兼容入口：只返回毫秒；缺时区或无法解析均返回 None（原因见 ``_parse_timestamp``）。"""
+    return _parse_timestamp(value)[0]
 
 
 def compare_api_timestamp(left_value, right_value, tolerance_ms: int = 200) -> dict:
-    """API↔API 时间容差（默认 200ms）；双方都必须带时区或同一 epoch 基准。"""
-    left, right = to_epoch_ms(left_value), to_epoch_ms(right_value)
-    if left is None or right is None:
-        return {"result": UNDECIDED, "reason": "UNPARSEABLE_TIMESTAMP",
+    """API↔API 时间容差（默认 200ms）；双方都必须显式带时区或同一 epoch 基准。"""
+    left, left_problem = _parse_timestamp(left_value)
+    right, right_problem = _parse_timestamp(right_value)
+    problem = left_problem or right_problem
+    if problem:
+        return {"result": UNDECIDED, "reason": problem,
                 "left": left_value, "right": right_value, "toleranceMs": tolerance_ms}
     delta = abs(left - right)
     return {"result": PASS if delta <= tolerance_ms else RED,
@@ -91,9 +102,11 @@ def compare_api_timestamp(left_value, right_value, tolerance_ms: int = 200) -> d
 
 def compare_api_dom_timestamp(api_value, dom_value, tolerance_ms: int = 1500) -> dict:
     """同栈 API↔DOM 渲染时间容差（默认 1500ms），不是跨栈比较。"""
-    api, dom = to_epoch_ms(api_value), to_epoch_ms(dom_value)
-    if api is None or dom is None:
-        return {"result": UNDECIDED, "reason": "UNPARSEABLE_TIMESTAMP",
+    api, api_problem = _parse_timestamp(api_value)
+    dom, dom_problem = _parse_timestamp(dom_value)
+    problem = api_problem or dom_problem
+    if problem:
+        return {"result": UNDECIDED, "reason": problem,
                 "api": api_value, "dom": dom_value, "toleranceMs": tolerance_ms}
     delta = abs(api - dom)
     return {"result": PASS if delta <= tolerance_ms else RED,
@@ -113,8 +126,17 @@ def compare_dom(api: dict, dom: dict) -> dict:
         reasons.append("MOCK_DOM")
     api_cards = list((api or {}).get("cards") or [])
     dom_cards = list((dom or {}).get("cards") or [])
-    api_ids = [str(card.get("id")) for card in api_cards]
-    dom_ids = [str(card.get("id")) for card in dom_cards]
+    # 空卡 / 空卡集会天然“一一对应”，从而假绿；这里先独立判红。
+    if not api_cards and not dom_cards:
+        reasons.append("EMPTY_CARD_SET")
+        details.append({"side": "both", "index": -1, "card": []})
+    for side_label, cards in (("api", api_cards), ("dom", dom_cards)):
+        for index, card in enumerate(cards):
+            if not isinstance(card, dict) or not card or not str(card.get("id") or "").strip():
+                reasons.append("EMPTY_CARD")
+                details.append({"side": side_label, "index": index, "card": card})
+    api_ids = [str(card.get("id")) if isinstance(card, dict) else "" for card in api_cards]
+    dom_ids = [str(card.get("id")) if isinstance(card, dict) else "" for card in dom_cards]
     if len(dom_ids) != len(set(dom_ids)):
         reasons.append("CARD_DUPLICATE")
     if dom_ids != api_ids:
@@ -124,8 +146,10 @@ def compare_dom(api: dict, dom: dict) -> dict:
             reasons.append("EXTRA_DOM_FIELD")
         if set(dom_ids) == set(api_ids) and dom_ids != api_ids:
             reasons.append("CARD_ORDER")
-    dom_by_id = {str(card.get("id")): card for card in dom_cards}
+    dom_by_id = {str(card.get("id")): card for card in dom_cards if isinstance(card, dict)}
     for api_card in api_cards:
+        if not isinstance(api_card, dict):
+            continue
         card_id = str(api_card.get("id"))
         dom_card = dom_by_id.get(card_id)
         if dom_card is None:
@@ -219,6 +243,29 @@ def _scalar(value):
 
 STACKS = ("legacy", "jiuwen")
 
+COMPONENT_ONLY = "COMPONENT_ONLY"
+RUNTIME_PROOF_FIELDS = ("manifestPath", "manifestSha256", "processStartUtc",
+                        "exitCode", "rawResponsePath")
+
+
+def require_runtime_pairing(evidence: dict) -> dict:
+    """运行态准入入口：组件层结果不得被当成真实双栈结论。
+
+    只有两栈都给出本轮运行证明（冻结 manifest 路径与 SHA、进程启动时刻、退出码、
+    原始响应落盘路径），才把结论释放为运行态；任一缺失即 ``UNDECIDED`` +
+    组级 ``COMPONENT_ONLY``。比较器组件绿本身不携带这些字段，因此必然被拒。
+    """
+    problems: list[dict] = []
+    for stack in STACKS:
+        proof = ((evidence or {}).get(stack) or {}).get("runtimeProof") or {}
+        missing = [field for field in RUNTIME_PROOF_FIELDS if proof.get(field) in (None, "")]
+        if missing:
+            problems.append({"stack": stack, "reason": COMPONENT_ONLY, "missing": missing})
+    if problems:
+        return {"verdict": UNDECIDED, "groupReasons": [COMPONENT_ONLY],
+                "problems": problems, "runtimeReleased": False}
+    return {"verdict": PASS, "groupReasons": [], "problems": [], "runtimeReleased": True}
+
 
 def compare(fixture: dict, sides: dict, *, fixture_file_sha256: str | None = None,
             ignored_fields: list[str] | None = None) -> dict:
@@ -257,14 +304,30 @@ def compare(fixture: dict, sides: dict, *, fixture_file_sha256: str | None = Non
             problems.append({"field": f"{stack}.fixtureSha256", "reason": "SIDE_FIXTURE_MISMATCH",
                              "legacy": computed_sha, "jiuwen": declared})
 
-    # 来源未绑定（stub/mock/旧制品）不得进入数据对照；这条判据与字段值无关。
+    # 来源必须逐侧显式绑定：字段缺失不是「没声明」，而是没有来源证明，直接判红。
+    source_problems = []
     for stack in STACKS:
         side = sides.get(stack) or {}
-        if side.get("sourceBound") is False or side.get("artifactSource") in ("stub", "mock", "stale"):
-            problems.append({"field": f"{stack}.source", "reason": "SOURCE_UNBOUND",
-                             "legacy": side.get("artifactSource"), "jiuwen": side.get("sourceBound")})
-    if any(problem["reason"] == "SOURCE_UNBOUND" for problem in problems):
+        bound = side.get("sourceBound")
+        artifact = side.get("artifactSource")
+        if bound is not True:
+            source_problems.append({
+                "field": f"{stack}.sourceBound",
+                "reason": "SOURCE_UNBOUND_MISSING" if bound is None else "SOURCE_UNBOUND",
+                "legacy": side.get("sourceBound"), "jiuwen": side.get("artifactSource")})
+        if not artifact:
+            source_problems.append({"field": f"{stack}.artifactSource",
+                                    "reason": "SOURCE_UNBOUND_MISSING",
+                                    "legacy": side.get("sourceBound"), "jiuwen": None})
+        elif str(artifact).strip().lower() in ("stub", "mock", "stale"):
+            source_problems.append({"field": f"{stack}.artifactSource",
+                                    "reason": "SOURCE_UNBOUND",
+                                    "legacy": side.get("sourceBound"), "jiuwen": artifact})
+    if source_problems:
+        problems.extend(source_problems)
         group_reasons.append("SOURCE_UNBOUND")
+        return _report(RED, problems, checks, fixture, computed_sha,
+                       fixture_file_sha256, group_reasons)
     if problems:
         return _report(RED, problems, checks, fixture, computed_sha,
                        fixture_file_sha256, group_reasons)
