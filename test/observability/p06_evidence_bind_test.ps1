@@ -469,10 +469,10 @@ try {
   }
   $driverBalanceJar = Join-Path $driverRelease 'balance.jar'
   Copy-Item -LiteralPath $jarPath -Destination $driverBalanceJar
-  $driverFixture = Join-Path $repo 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  $driverFixtureRel = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
   $driverBaselinePath = Join-Path $driverRelease 'execution-inputs-baseline.json'
   $driverEntries = New-Object System.Collections.Generic.List[object]
-  $driverEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $driverFixture; sourceRef = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'; sourceCommit = $headCommit; sourceState = 'worktree'; loading = 'python fixture' }) | Out-Null
+  $driverEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $driverFixtureRel; sourceRef = $driverFixtureRel; sourceCommit = $headCommit; sourceState = 'head-blob'; loading = 'python snapshot' }) | Out-Null
   $driverEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $snapshotRel; sourceRef = $snapshotRel; sourceCommit = $headCommit; sourceState = 'head-blob'; loading = 'python snapshot' }) | Out-Null
   $driverEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $driverBalanceJar; sourceRef = ('release=' + $driverReleaseId); sourceCommit = $headCommit; sourceState = 'frozen-jar'; loading = '-cp exploded'; digestMode = 'directory' }) | Out-Null
   $driverEntries.Add([ordered]@{ role = 'balance-jar-source'; kind = 'frozen-manifest'; path = $driverBalanceJar; sourceRef = ('release=' + $driverReleaseId); sourceCommit = $headCommit; sourceState = 'frozen-jar'; loading = 'extracted into exploded classpath' }) | Out-Null

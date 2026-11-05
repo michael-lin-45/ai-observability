@@ -193,7 +193,12 @@ try {
 
   # 0b) 派生输入先就位（只读写文件，不启动任何进程）：pre 核验要核对的是本轮真正会加载的
   # 路径与字节，所以快照/解包必须先于核对完成。
-  $fixtureSrc = Join-Path $repo 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  # The fixture is loaded from a run-dir snapshot taken from the frozen HEAD blob, not from an
+  # unfrozen worktree path: whatever this round executes must equal the frozen bytes.
+  $fixtureRel = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  $fixtureTarget = Join-Path $runDir 'fixtures/deterministic_model.py'
+  New-Item -ItemType Directory -Path (Split-Path -Parent $fixtureTarget) -Force | Out-Null
+  [IO.File]::WriteAllBytes($fixtureTarget, (Get-P06GitBlobBytes -Repo $repo -Spec ('HEAD:' + $fixtureRel)))
   $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
   $rerankerTarget = Join-Path $runDir 'mock_reranker.snapshot.py'
   # Raw blob bytes: the snapshot must be byte-identical to what the frozen baseline pinned.
@@ -241,7 +246,7 @@ bank:
   $javaVersion = (((& $java -version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
   $pythonVersion = (((& python --version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
   $sourceEntries = New-Object System.Collections.Generic.List[object]
-  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'worktree-script'; path = $fixtureSrc; loading = ('python ' + $fixtureSrc + ' --port 19299') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $fixtureTarget; sourcePath = $fixtureRel; loading = ('python ' + $fixtureTarget + ' --port 19299 (bytes from HEAD:' + $fixtureRel + ')') }) | Out-Null
   $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $rerankerTarget; sourcePath = $rerankerRel; loading = ('python ' + $rerankerTarget + ' 18099 (bytes from HEAD:' + $rerankerRel + ')') }) | Out-Null
   $sourceEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $explode; sourcePath = [string]$m.balanceJar.path; digestMode = 'directory'; loading = ('-cp ' + $agentCp) }) | Out-Null
   $sourceEntries.Add([ordered]@{ role = 'balance-jar-source'; kind = 'frozen-manifest'; path = [string]$m.balanceJar.path; loading = 'extracted into balance-exploded-classpath' }) | Out-Null
@@ -334,7 +339,7 @@ bank:
 
   # 5) 夹具模型 + mock reranker（辅助进程：端口归属 + 可连接）
   # 快照字节已在 0b 就位并被 pre 核验过，这里只负责启动。
-  $null = Start-Owned 'fixture-model' $python @($fixtureSrc, '--port', '19299') $runDir
+  $null = Start-Owned 'fixture-model' $python @($fixtureTarget, '--port', '19299') $runDir
   $fr = $records[$records.Count - 1]
   $r = Wait-CLayer -Name 'fixture-model' -Record $fr -Ports @(19299) -TcpOnly -TimeoutSeconds 60
   if ($r.Verdict -ne 'PASS') { throw ("fixture readiness {0}: {1}" -f $r.Reason, $r.Detail) }
