@@ -20,7 +20,8 @@
  *
  * 逐层口径（本驱动只报状态，不给 PASS）：
  *   - 直接可取得：root_decision（服务端）、ui_arrival / ui_render（UI 侧）；
- *   - gateway_write：attempt_id=null 时 journal 的 attempts 为空、不导出该层 → 本地采集缺口；
+ *   - gateway_write：默认 gatewayMode=chain-excluded（UI 直连 18411）→ NOT_RUN/chain-excluded；
+ *     仅当显式 gatewayMode=in-chain 且 attempts 无该字段时才记本地采集缺口；
  *   - model_stream_end / attempt_id：适配器无真实来源 → 外部/上游缺源；
  *   - 整体判定留给求值器，驱动输出 overall=UNDECIDED，不预许 PASS。
  *
@@ -47,6 +48,7 @@ const DEFAULTS = {
   platformUrl: 'http://127.0.0.1:19080',
   platformSessionPath: '/api/v1/sessions/{sessionId}',
   gatewayPort: 18410,
+  gatewayMode: 'chain-excluded',
   javaPort: 18411,
   debugPort: 9333,
   chrome: 'C:\\Users\\Administrator\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe',
@@ -67,6 +69,7 @@ const ENV = {
   platformAuthHeader: 'P05_PLATFORM_AUTH_HEADER',
   platformAuthValue: 'P05_PLATFORM_AUTH_VALUE',
   gatewayPort: 'P05_GATEWAY_PORT',
+  gatewayMode: 'P05_GATEWAY_MODE',
   javaPort: 'P05_JAVA_PORT',
   debugPort: 'P05_DEBUG_PORT',
   chrome: 'P05_CHROME',
@@ -96,6 +99,7 @@ const VALUE_ARGS = {
   '--platform-auth-header': 'platformAuthHeader',
   '--platform-auth-value': 'platformAuthValue',
   '--gateway-port': 'gatewayPort',
+  '--gateway-mode': 'gatewayMode',
   '--java-port': 'javaPort',
   '--debug-port': 'debugPort',
   '--chrome': 'chrome',
@@ -189,6 +193,7 @@ const CONFIG = {
   platformAuthHeader: pick('platformAuthHeader', ''),
   platformAuthValue: pick('platformAuthValue', ''),
   gatewayPort: pickInt('gatewayPort', DEFAULTS.gatewayPort),
+  gatewayMode: pick('gatewayMode', DEFAULTS.gatewayMode),
   javaPort: pickInt('javaPort', DEFAULTS.javaPort),
   debugPort: pickInt('debugPort', DEFAULTS.debugPort),
   chrome: pick('chrome', DEFAULTS.chrome),
@@ -201,6 +206,9 @@ const CONFIG = {
   scenario: [],
 }
 
+if (!['chain-excluded', 'in-chain'].includes(CONFIG.gatewayMode)) {
+  throw new Error(`gatewayMode 只能是 chain-excluded|in-chain：${CONFIG.gatewayMode}`)
+}
 if (!CONFIG.chatPath.startsWith('/')) throw new Error(`chatPath 必须以 / 开头：${CONFIG.chatPath}`)
 if (!/^http:\/\//.test(CONFIG.appUrl)) throw new Error(`appUrl 必须是 http:// 地址：${CONFIG.appUrl}`)
 if (!/^http:\/\//.test(CONFIG.platformUrl)) throw new Error(`platformUrl 必须是 http:// 地址：${CONFIG.platformUrl}`)
@@ -658,7 +666,7 @@ function parseTimelineDoc(doc) {
 /**
  * 逐层缺源判据：
  * - root_decision：只有拿到持久回执才会写 root-terminal.json；
- * - gateway_write：attempt_id=null 时 journal 的 attempts 为空，该层没有导出 → 本地采集缺口；
+ * - gateway_write：默认 chain-excluded → NOT_RUN（gateway 不在链上，不是缺源）；in-chain 时才按 attempts 判缺源；
  * - model_stream_end / attempt_id：适配器无真实来源 → 上游缺源；
  * - ui_arrival / ui_render 来自 UI 记录，单独合并。
  * 缺源不补 0、不补默认值、不把文件存在等同于层存在。
@@ -702,15 +710,22 @@ function layerStatesFor(files, uiRecords) {
       },
     gateway_write: hasGateway
       ? { status: 'FOUND', class: 'direct_server', source: 'timeline.json:attempts[*].gateway_write' }
-      : {
-        status: 'MISSING_SOURCE',
-        class: 'local_collection',
-        source: 'timeline.json:attempts[*].gateway_write',
-        reason: attempts.length === 0
-          ? 'attempts 为空，gateway_write 随之没有导出点（本地采集缺口，非外部模型缺源）'
-          : 'attempts 存在但没有 gateway_write 字段',
-        remedy: '允许最小补录真实请求级写出事件；attempt 仍保持缺失',
-      },
+      : CONFIG.gatewayMode === 'chain-excluded'
+        ? {
+          status: 'NOT_RUN',
+          class: 'chain-excluded',
+          source: 'config:gatewayMode=chain-excluded',
+          reason: '本轮 UI 直连 workflow-bank，gateway 不在链上；该层不参与缺源判定',
+        }
+        : {
+          status: 'MISSING_SOURCE',
+          class: 'local_collection',
+          source: 'timeline.json:attempts[*].gateway_write',
+          reason: attempts.length === 0
+            ? 'attempts 为空，gateway_write 随之没有导出点（本地采集缺口，非外部模型缺源）'
+            : 'attempts 存在但没有 gateway_write 字段',
+          remedy: '允许最小补录真实请求级写出事件；attempt 仍保持缺失',
+        },
     model_stream_end: hasModelEnd
       ? { status: 'FOUND', class: 'direct_server', source: 'timeline.json:attempts[*].model_stream_end' }
       : {
@@ -730,13 +745,17 @@ function layerStatesFor(files, uiRecords) {
 
 function verdictOf(layers) {
   const found = Object.entries(layers).filter(([, v]) => v.status === 'FOUND').map(([k]) => k)
+  const notRun = Object.entries(layers)
+    .filter(([, v]) => v.status === 'NOT_RUN')
+    .map(([k, v]) => ({ layer: k, status: v.status, class: v.class, reason: v.reason || null }))
   const missing = Object.entries(layers)
-    .filter(([, v]) => v.status !== 'FOUND')
+    .filter(([, v]) => v.status !== 'FOUND' && v.status !== 'NOT_RUN')
     .map(([k, v]) => ({ layer: k, status: v.status, class: v.class, reason: v.reason || null }))
   return {
     overall: 'UNDECIDED',
     pAllowed: false,
     foundLayers: found,
+    notRunLayers: notRun,
     missingLayers: missing,
     note: '驱动只出逐层状态；整体判定与是否放行由求值器/验收结论给出，驱动内不预许 PASS',
   }
@@ -795,7 +814,7 @@ async function collectLayers(records) {
     targets: targets.map((t) => t.key),
     results,
     missingLayers: mergedMissing,
-    note: 'serverEvidence 逐层判定；文件存在但 attempts 为空仍记 gateway_write 缺源',
+    note: 'serverEvidence 逐层判定；gatewayMode=chain-excluded 时 gateway_write 记 NOT_RUN，不计入缺源',
   }
 }
 

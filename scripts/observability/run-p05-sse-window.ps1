@@ -570,6 +570,7 @@ function Invoke-WindowRun {
   }
   $state = @{ failedAt = $null; failure = $null; exitCode = 0 }
   $components = @()
+  $stubAudit = $null
   $failed = $false
   $script:Started = @()   # 每次 run 只回收本 run 启动的 PID，不复用上一轮记录
 
@@ -607,16 +608,49 @@ function Invoke-WindowRun {
 
     if ($ReuseBuildDir -and (Test-Path (Join-Path $ReuseBuildDir 'deps-summary.json'))) {
       $deps = Read-JsonFile (Join-Path $ReuseBuildDir 'deps-summary.json')
-      $build = [ordered]@{
-        reusedFrom = $ReuseBuildDir; m2 = $deps.privateRepo; depsSummaryDir = $ReuseBuildDir; deps = $deps
-        backend = @{ jar = $deps.jars[0].jar; sha256 = $deps.jars[0].sha256; bytes = $deps.jars[0].bytes }
-        workflow = @{ jar = $deps.jars[1].jar; sha256 = $deps.jars[1].sha256; bytes = $deps.jars[1].bytes }
+      $jars = @()
+      foreach ($jar in @($deps.jars)) {
+        $exists = $jar -and $jar.jar -and (Test-Path $jar.jar)
+        $actualSha = $(if ($exists) { (Get-FileHash $jar.jar -Algorithm SHA256).Hash } else { $null })
+        $actualBytes = $(if ($exists) { (Get-Item $jar.jar).Length } else { $null })
+        $jars += [ordered]@{
+          jar = $jar.jar; exists = [bool]$exists
+          recordedSha256 = $jar.sha256; actualSha256 = $actualSha
+          recordedBytes = $jar.bytes; actualBytes = $actualBytes
+          matches = [bool]($exists -and $actualSha -eq $jar.sha256 -and $actualBytes -eq $jar.bytes)
+        }
       }
-      Write-Step "复用已构建产物：$ReuseBuildDir"
+      $m2Path = $deps.privateRepo
+      $m2Exists = [bool]($m2Path -and (Test-Path $m2Path))
+      $complete = $m2Exists -and ($jars.Count -ge 2) -and (@($jars | Where-Object { -not $_.matches }).Count -eq 0)
+      $build = [ordered]@{
+        reusedFrom = $ReuseBuildDir
+        reuseSourceRun = Split-Path -Parent $ReuseBuildDir
+        depsSummaryDir = $ReuseBuildDir
+        depsSummaryFile = (Join-Path $ReuseBuildDir 'deps-summary.json')
+        closureSource = $deps.closureSource
+        privateRepo = $m2Path
+        privateRepoExists = $m2Exists
+        deps = $deps
+        jars = $jars
+        complete = $complete
+        backend = @{ jar = $jars[0].jar; sha256 = $jars[0].recordedSha256; bytes = $jars[0].recordedBytes }
+        workflow = @{ jar = $jars[1].jar; sha256 = $jars[1].recordedSha256; bytes = $jars[1].recordedBytes }
+      }
+      Write-Step "复用已构建产物：$ReuseBuildDir（complete=$complete）"
+      if (-not $complete) { throw "复用构建不完整：$ReuseBuildDir（私仓存在=$m2Exists，jar 校验见 build.jars）" }
     } else {
       Write-Step '构建（私有 Maven 仓 + 隔离输出）'
       $build = Invoke-Build -RunDir $RunDir -M2Source $ClosureRepo -M2Existing $ReuseBuild
       $build.depsSummaryDir = Split-Path -Parent $build.depsSummary
+      $build.depsSummaryFile = $build.depsSummary
+      $build.privateRepo = $build.m2
+      $build.privateRepoExists = (Test-Path $build.m2)
+      $build.jars = @(
+        [ordered]@{ jar = $build.backend.jar; exists = (Test-Path $build.backend.jar); recordedSha256 = $build.backend.sha256; actualSha256 = $build.backend.sha256; recordedBytes = $build.backend.bytes; actualBytes = $build.backend.bytes; matches = $true },
+        [ordered]@{ jar = $build.workflow.jar; exists = (Test-Path $build.workflow.jar); recordedSha256 = $build.workflow.sha256; actualSha256 = $build.workflow.sha256; recordedBytes = $build.workflow.bytes; actualBytes = $build.workflow.bytes; matches = $true }
+      )
+      $build.complete = $build.privateRepoExists -and (@($build.jars | Where-Object { -not $_.exists }).Count -eq 0)
     }
     $meta.build = $build
     Write-JsonFile (Join-Path $RunDir 'deps-summary.json') $build.deps
@@ -638,9 +672,11 @@ databases 16
 "@ | Set-Content -Path $redisConf -Encoding utf8
     $redisProc = Start-OwnedProcess -Name 'redis' -FilePath $REDIS_SERVER -ArgumentList @($redisConf) -WorkingDirectory $redisDir -LogDir (Join-Path $RunDir 'logs')
     $redisTcp = Wait-TcpPort $PORTS.redis 30 'redis'
+    # 与其余五层同一判据：监听 PID 必须属于本次启动的 redis（PID + CreationDate）。
+    $redisOwn = if ($redisTcp.ok) { Test-ListenerOwned $PORTS.redis $redisProc.pid (Get-Listeners @($PORTS.redis)) } else { @{ ok = $false; reason = 'tcp_not_ready' } }
     $redisPing = if ($redisTcp.ok) { Invoke-RedisCommand $PORTS.redis 'PING' } else { '' }
-    $redisReady = $redisTcp.ok -and ($redisPing -match 'PONG')
-    $components += [ordered]@{ name = 'redis'; pid = $redisProc.pid; port = $PORTS.redis; startedAt = $redisProc.startedAt; ready = $redisReady; probe = @{ tcp = $redisTcp; ping = $redisPing.Trim() } }
+    $redisReady = $redisTcp.ok -and $redisOwn.ok -and ($redisPing -match 'PONG')
+    $components += [ordered]@{ name = 'redis'; pid = $redisProc.pid; port = $PORTS.redis; startedAt = $redisProc.startedAt; ready = $redisReady; probe = @{ tcp = $redisTcp; listener = $redisOwn; ping = $redisPing.Trim() } }
     if (-not $redisReady) { $state.failedAt = 'redis'; throw 'Redis 未就绪' }
 
     # 2. backend（显式绑定 16389）
@@ -694,7 +730,10 @@ databases 16
     # 4. 桩模型（仅桩轮）
     if ($Selection.mode -eq 'Stub') {
       Write-Step '启动桩模型(19309)'
-      $stubProc = Start-OwnedProcess -Name 'stub-model' -FilePath 'python' -ArgumentList @($STUB_MODEL, '--port', "$($PORTS.stub)") -WorkingDirectory (Split-Path $STUB_MODEL) -LogDir (Join-Path $RunDir 'logs')
+      # 原始响应摘要（状态码/错误码/工具名/输入类别，不含 prompt）落盘，供 422 取证。
+      $stubAudit = Join-Path $RunDir 'logs/stub-model-audit.ndjson'
+      $meta.stubAudit = $stubAudit
+      $stubProc = Start-OwnedProcess -Name 'stub-model' -FilePath 'python' -ArgumentList @($STUB_MODEL, '--port', "$($PORTS.stub)", "--audit-file=$stubAudit") -WorkingDirectory (Split-Path $STUB_MODEL) -LogDir (Join-Path $RunDir 'logs')
       $stubReady = Wait-TcpPort $PORTS.stub 30 'stub-model'
       $stubOwn = Test-ListenerOwned $PORTS.stub $stubProc.pid (Get-Listeners @($PORTS.stub))
       $components += [ordered]@{ name = 'stub-model'; pid = $stubProc.pid; port = $PORTS.stub; startedAt = $stubProc.startedAt; ready = ($stubReady.ok -and $stubOwn.ok); probe = @{ tcp = $stubReady; listener = $stubOwn } }
@@ -745,11 +784,13 @@ databases 16
       '--evidence-dir', (Join-Path $RunDir 'p05-evidence'), '--artifacts-dir', (Join-Path $RunDir 'artifacts'),
       '--execution-id', $execId, '--platform-url', "http://127.0.0.1:$($PORTS.backend)",
       '--debug-port', "$($PORTS.cdp)", '--hidden-text', $HIDDEN_TEXT,
-      '--service-ports', (($PORTS.Values) -join ','), '--chrome', $Chrome
+      '--service-ports', (($PORTS.Values) -join ','), '--gateway-mode', 'chain-excluded', '--chrome', $Chrome
     )
     foreach ($scenario in $FIXED_SCENARIOS) { $driverArgs += @('--scenario', "$($scenario.name)=$($scenario.text)") }
     $driverOut = Join-Path $RunDir 'logs/driver.out.log'
     $driverErr = Join-Path $RunDir 'logs/driver.err.log'
+    # 桩审计按本次驱动执行切片，避免同 RunRoot 多次执行时把前一次的 422 混进本次证据。
+    $script:StubAuditOffset = $(if ($stubAudit -and (Test-Path $stubAudit)) { @(Get-Content $stubAudit -Encoding utf8).Count } else { 0 })
     $driverProc = Start-Process -FilePath 'node' -ArgumentList $driverArgs -WorkingDirectory $repoRoot -PassThru -RedirectStandardOutput $driverOut -RedirectStandardError $driverErr
     $deadline = (Get-Date).AddSeconds($DriverTimeoutSec)
     while ($true) {
@@ -765,6 +806,10 @@ databases 16
     $driverProc.Refresh()
     $driverExit = $driverProc.ExitCode
     $artifactsDir = Join-Path $RunDir "artifacts/$execId"
+    if ($stubAudit -and (Test-Path $stubAudit) -and (Test-Path $artifactsDir)) {
+      $fresh = @(Get-Content $stubAudit -Encoding utf8) | Select-Object -Skip $script:StubAuditOffset
+      if ($fresh) { $fresh | Set-Content -Path (Join-Path $artifactsDir 'stub-audit.ndjson') -Encoding utf8 }
+    }
     $scenarioRows = Read-DriverScenarioLayers $artifactsDir
     $meta.driver = [ordered]@{ executionId = $execId; exitCode = $driverExit; artifactsDir = $artifactsDir; scenarios = $scenarioRows; timeout = ($state.failure -eq 'DRIVER_TIMEOUT') }
     if ($driverExit -ne 0 -or $state.failure -eq 'DRIVER_TIMEOUT') {

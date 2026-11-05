@@ -26,9 +26,9 @@
 - [x] 固定用例 `balance=查一下余额`、`balance-supported=查询余额`，hidden 用 `查一下余额`；两轮相同。
 - [x] 真实轮失败（就绪失败/驱动非零）→ 保留 run，另建 `<stamp>-stub` 跑桩轮。
 - [x] run-meta 记 `gateway_write=NOT_RUN/chain-excluded`、`platformQuery=NOT_RUN`、overall=UNDECIDED。
-- [ ] 桩轮正控实测未成立：桩 `deterministic_model.py:29` 只接受 `intent_match/query_balance`，
-      workflow-bank agent 暴露的是 `run_balance_workflow/run_wealth_workflow`
-      （`WorkflowAgentHost.java:23`），故 `balance-supported=查询余额` 同样 422。缺口待下一轮修。
+- [x] 桩轮正控：`deterministic_model.py` 白名单扩到服务端实际声明的
+      `run_balance_workflow`（保留 `intent_match/query_balance`），并加只记状态/错误/工具名/输入类别的审计文件。
+      window `p05-sse-window-d` 中 `balance-supported` 出现 `12800.5 CNY` 成功节点，原始 422 已落盘。
 
 ## T5 回收
 
@@ -48,8 +48,8 @@
 
 - [x] 重核清单 → 真实轮 → 必要时桩轮 → 报告（结论先行，逐层 FOUND/MISSING，回收核查，截图/JSON 路径）。
 - [x] 未执行项写 NOT_RUN；不改判据、不改文本。
-- [ ] 驱动逐场景 `gateway_write` 仍输出 `MISSING_SOURCE/local_collection`，与规格 §7 的
-      `NOT_RUN/chain-excluded` 不一致（run-meta 侧已按规格记录）。驱动待改，未在本轮改判据。
+- [x] 驱动逐场景 `gateway_write` 已改为 `NOT_RUN/chain-excluded`（`--gateway-mode` 默认 chain-excluded），
+      与 run-meta 同值；run-meta 未回头迁就驱动。
 
 ## T8 提交
 
