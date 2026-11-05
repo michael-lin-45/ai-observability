@@ -1,5 +1,7 @@
 # 150 T4 生产交接准入来源与最小身份方案
 
+> **150 T4-ROOT当前停止点（1106，覆盖下方历史）**：150 T4-ROOT原持久Source只读SPI/DTO、银行鉴权消费组件及当前银行合同限定通过：Spec123项，S定向78及Full934项（4条件SKIP），银行18类189项、六类40项均零F/E；完整六矩阵6 PASS、12份原Source裁定读取一致，实际JAR另一JVM冷读一致。正式94不变，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。 C-12投影与C-13受理/原claim Java组件已交付；C-13生产SDK持久交接/恢复调度仍未交付，公开HTTP/UI/gateway由C-11原owner接线，A系列未签。下一优先T4-DISPATCH：原子受理+dispatch intent，绑定真实private Root/Leaf及post-prepare SDK/Source身份；发送或准入未知持久诊断、不盲重发、不复进body。身份A已批准不重问，142 Leaf来源A/B仍未选。
+
 > **T4-AUTH最终回执**：150 T4-AUTH在已批准A范围内源码/身份组件及SessionAccess组合消费限定通过：新增Demo caller校验、永久新会话owner/创建引用及原C-12/C-13请求级消费，普通读不补owner，旧会话不追认。最终fresh13类155项零F/E/skip、actual0；新JAR真实执行创建/原重放/撤销拒绝，8个新增class实际装载绑定。104 main class中旧96字节不变，装配/POM/依赖/R/S/Core不变；真实AOF冷副本守恒，105个累计PID/birth离场。首轮编译1保留，私仓复制中断原exit未采集、续作独立核齐无覆盖。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。 身份来源A已选择且Java身份组件已交付，无需重问；实际部署凭据与C-11公开HTTP/UI/gateway由原owner受控接线，当前公开准入/A系列仍BLOCKED。唯一下一主线单元为T4原SDK持久交接/恢复：原子保存唯一受理与dispatch intent，绑定原Root/Leaf/private input，经原handler交接；发送或准入未知不盲重发，不复进body。142 Leaf来源A/B仍未选，149-R01已闭结果保持。
 
 > 1105用户已明确选择A：批准隔离Demo银行身份域，受控预配caller凭据与新会话归属，不改旧认证。该来源选择已生效，无需重复询问；下文“待选择/pending”均为此前历史。当前先完成149-R01在途完整回归与资源离场，再依本文件A的边界实施验证器/持久归属消费合同及T4交接。批准不等于实现、凭据发布或生产准入验收通过；C-11实际接线仍归原外包owner。
@@ -97,3 +99,12 @@ targeted-01编译actual1/测试0，无XML，移除错误的App生产依赖借用
 
 
 1106接续收官：1105施工单元原测试/UTC记录保留，不因跨日改写；最终质量检查在1106接续，本地接收以实际commit回执为准。未推送，旧认证、用户配置与外包在途文件不暂存。
+
+
+## 150 T4-ROOT收官与下一步（1106）
+
+150 T4-ROOT原持久Source只读SPI/DTO、银行鉴权消费组件及当前银行合同限定通过：Spec123项，S定向78及Full934项（4条件SKIP），银行18类189项、六类40项均零F/E；完整六矩阵6 PASS、12份原Source裁定读取一致，实际JAR另一JVM冷读一致。正式94不变，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。 权威为150接收/施工记录、《Jiuwen-Java高码-P09原持久Root裁定只读出口与银行合同报告-1106》及evidence/jiuwen-p09-root-decision-port-150-root-1106。
+
+C-12投影与C-13受理/原claim Java组件已交付；C-13生产SDK持久交接/恢复调度仍未交付，公开HTTP/UI/gateway由C-11原owner接线，A系列未签。下一优先T4-DISPATCH：原子受理+dispatch intent，绑定真实private Root/Leaf及post-prepare SDK/Source身份；发送或准入未知持久诊断、不盲重发、不复进body。身份A已批准不重问，142 Leaf来源A/B仍未选。
+
+R=c774df931e55081fb737616f3219714342bc389f；S=a25d90877f95c90fa798daae48dde7fad4e09de2；Core=ac36747815034ea49af25e66f4887544a9be3696只读。W生产起点b8101c37762b2b8523baab5d2c5528a7282c2c5a；本批W提交后再记commit，不伪称未提交HEAD。构建根C:/Jiuwen/builds/p09-150-root-port-1106，独立私仓8399文件、父仓不写。规则2026-11-05.r2；用户规则/配置及外包WIP保留。
