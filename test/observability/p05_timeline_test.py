@@ -327,6 +327,20 @@ def case_a22(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
+def case_a23(tmp):
+    """篡改 13：UI 把异 attempt 终态洗回首 attempt，冲突码必须进结果，不得静默 PASS。"""
+    ev = healthy_evidence()
+    ev["turns"] = [{
+        "turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+        "attempts": [attempt(aid="a1"), attempt(aid="a2")],
+        "cancel": {}, "root_deadline_reached": False,
+    }]
+    ev["roots"] = [root_event(aid="a2")]
+    ev["renders"] = [dict(ui_event("render", aid="a1"), identity_conflict=True,
+                          conflict_keys=["attempt_id"], event_seq=2)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 # ---- UI 原生输出 → 求值器的唯一转换入口 ----
 
 def ui_snapshot():
@@ -468,6 +482,8 @@ CASES = [
      lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
     ("P05-A22", "negative", RED, {"missing_source", "render_evidence_conflict"}, case_a22,
      lambda r: "missing_source" in _reasons(r) and "render_evidence_conflict" in _reasons(r)),
+    ("P05-A23", "negative", UNDECIDED, {"identity_conflict"}, case_a23,
+     lambda r: "identity_conflict" in _reasons(r) and r["verdict"] != PASS),
     ("P05-UI01", "positive", PASS, set(), case_ui01,
      lambda r: r["verdict"] == PASS and not _reasons(r)
      and {"session_id", "turn_id", "request_id", "trace_id", "attempt_id",

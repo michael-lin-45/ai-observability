@@ -37,6 +37,8 @@ SEVERITY = {PASS: 0, WAITING_SOURCE: 1, UNDECIDED: 2, FAIL: 3, RED: 4}
 
 # 身份不符与 attempt 解析失败的固定原因码（用例按这些码断言，不靠自然语言）。
 IDENTITY_MISMATCH = "identity_mismatch"
+# UI 侧逐事件核身份发现与本请求首事件不一致：保留冲突，不得被首身份洗成一次成功。
+IDENTITY_CONFLICT = "identity_conflict"
 UNKNOWN_ATTEMPT = "unknown_attempt"
 AMBIGUOUS_ATTEMPT = "ambiguous_attempt"
 # 渲染层自相矛盾：声称已渲染但没有绘制证据。出布尔值不等于证据成立。
@@ -217,16 +219,32 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     attempt_id = attempt.get("attempt_id")
     allowed = [item.get("attempt_id") for item in (turn.get("attempts") or [])]
     arrivals, arrival_mismatch = _match_events(arrival_events, turn, session,
-                                               attempt_id=attempt_id,
+                                               allowed_attempts=allowed,
                                                foreign_identities=foreign_identities)
     renders, render_mismatch = _match_events(render_events, turn, session,
-                                             attempt_id=attempt_id,
+                                             allowed_attempts=allowed,
                                              foreign_identities=foreign_identities)
     ctrls, ctrl_mismatch = _match_events(ctrl_events, turn, session, allowed_attempts=allowed,
                                          foreign_identities=foreign_identities)
     window["mismatches"].extend(arrival_mismatch + render_mismatch + ctrl_mismatch)
     if arrival_mismatch or render_mismatch or ctrl_mismatch:
         reasons.append(IDENTITY_MISMATCH)
+        verdict = _worst(verdict, UNDECIDED)
+
+    # UI 自己标出的身份冲突逐条保留：即使键还能匹配上某个 attempt，
+    # 也不许把“异身份终态”当成本请求的成功渲染。
+    conflicts = [event for event in (*arrival_events, *render_events)
+                 if isinstance(event, dict) and event.get("identity_conflict") is True
+                 and event.get("turn_id") == turn.get("turn_id")
+                 and event.get("request_id") == turn.get("request_id")
+                 and event.get("trace_id") == turn.get("trace_id")]
+    if conflicts:
+        reasons.append(IDENTITY_CONFLICT)
+        for event in conflicts:
+            window["mismatches"].append({"layer": event.get("layer"),
+                                         "keys": list(event.get("conflict_keys") or []),
+                                         "attempt_id": event.get("attempt_id"),
+                                         "identity_conflict": True})
         verdict = _worst(verdict, UNDECIDED)
 
     def note_key_missing(records, label):
