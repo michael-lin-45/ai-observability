@@ -2472,3 +2472,14 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 直接负控为PREPARE真实ACK与before未转发区分、错误脚本/key/binding/action、重复/缺target、健康顺序/隐藏命令、类型及资源离场；同时回归原CONSUME validator。当前Java源/class/私仓未变，复用144完整合格结果；只fresh javac原HTTP fixture，不重复394或六矩阵。所有五案当前NOT_RUN，实际回执另落145报告；不新增正式案、不预签原生资金。
 
 145最终回执：代理相关26项actual0，完整owned叶五案及五副本独立冷读全部PASS；Java源码/class/私仓未变，复用144，不重跑394或六矩阵。首冷审计Gson envelope误读actual1保留，另名v2通过；不新增生产修改、原生或正式案签收。详145报告及精选；前文执行中/NOT_RUN为开工快照，Root联合/统一库/候选/native仍OPEN。
+
+
+## 146 P04早期SDK终态落盘（1105，耐久恢复通过／客户端stream未闭）
+
+146-SDK-01/02为before-query/stream：生产封存FAILED和同代私有marker已经存在，原SDK Task未写入FAILED，journal SEALED，实际I/O未转发。146-SDK-03/04为after-query/stream：原fenced WRITE真实返回整数1/OK再丢ACK，原SDK Task已FAILED。146-SDK-05为healthy-query：同真实远端失败、原SDK落盘无故障。五案解除注入后，不再发任何业务输入，必须生产恢复loop使同原input/source/event/fingerprint/head ACK，typed REMOTE_UNAVAILABLE，body0及原PREPARED不变。
+
+判据负控：公有FAILED不能顶替私有封存/marker、外sid/task/owner/PID/空input、错误generation及bool类型、checksum/marker不符、ACK先后混淆、假成功bool、缺drop/多余drop、OPEN孤儿或无真实IO均拒绝。当前六方法首跑绿合法，不造产品RED。仅测试载体与驱动变化，fresh javac并核实际加载，72生产类及未变私仓复用144资格，不无理由重跑394/六矩阵。
+
+旧M18/M28/M29各自范围仍组件PASS，146不重复它们或签新候选/native。完整五案执行中，正式94/AGT020与142 A/B状态不变。
+
+146最终回执：六负控及独立完整五案、五冷副本回读通过，生产0/正式净变化0。两故障stream仅WORKING/部分帧后EOF，无客户端终态，146-SDK-02/04客户端交付仍FAIL-OPEN；SDK最终FAILED/ACK不代客户端通过。下文/前文执行中为开工快照，详146报告。下一定点处理同源SDK错误传播/响应关闭顺序，不重开M18/M28/M29或代选142 A/B。
