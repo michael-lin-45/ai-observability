@@ -61,7 +61,7 @@ UI 原生记录字段为 camelCase 身份 + `sse_received_at` / `rendered_at` + 
 ## 5. 渲染证据口径
 
 - `rendered=true` 必须有绘制证据（rAF 双回调）**且** DOM 节点存在；定时器到点不算绘制。
-- `document.hidden` 期间一律 `rendered=false`、不写 `rendered_at`，原因 `page_hidden`；节点存在但没画出来记 `no_dom_node`，拿到节点但缺绘制证据记 `no_paint_evidence`。
+- `document.hidden` 期间一律 `rendered=false`、不写 `rendered_at`，原因 `no_paint_evidence`（`page_hidden` 为预留码，当前实现未写出）；节点存在但没画出来记 `no_dom_node`。真实 `visibilityState` 由采集记录另存，不靠原因码反推。
 - 页面不可见时“定时器仍写了 rendered”是假绿，已固化为 UI 负控用例。
 
 ## 6. 交付顺序与 owner
