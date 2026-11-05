@@ -434,6 +434,94 @@ def case_a28(tmp):
                         ui_snapshot=_ui_snapshot_with_seqs(1, 2))
 
 
+# ---- 多请求：序号按请求作用域分组，不按全局序列判回退 ----
+
+def _ui_identity(turn="t1", request="r1", trace="tr1", aid="a1"):
+    return {"sessionId": "s1", "turnId": turn, "requestId": request, "traceId": trace,
+            "attemptId": aid, "turnBinding": "server"}
+
+
+def _ui_pair(turn="t1", request="r1", trace="tr1", arrival_seq=1, render_seq=2,
+             aid="a1", received=400, rendered=460, mono_base=400):
+    arrival = {**_ui_identity(turn, request, trace, aid), "layer": "ui_arrival",
+               "received": True, "sse_received_at": received,
+               "monotonicMs": mono_base + 10, "eventSeq": arrival_seq}
+    render = {**_ui_identity(turn, request, trace, aid), "layer": "ui_render",
+              "rendered": True, "rendered_at": rendered,
+              "monotonicMs": mono_base + 20, "text": "余额查询已完成",
+              "paintEvidence": True, "eventSeq": render_seq}
+    return [arrival, render]
+
+
+def _two_request_evidence():
+    """两个独立请求：t1/r1 与 t2/r2，各自序号 1→2。"""
+    ev = healthy_evidence()
+    ev["turns"] = [
+        healthy_turn(),
+        {"turn_id": "t2", "request_id": "r2", "trace_id": "tr2",
+         "attempts": [attempt(aid="a2", model_ms=500, gateway_ms=700,
+                              turn="t2", request="r2", trace="tr2")],
+         "cancel": {}, "root_deadline_reached": False},
+    ]
+    ev["roots"] = [root_event(),
+                   root_event(at_ms=600, aid="a2", turn="t2", request="r2", trace="tr2")]
+    ev["ctrls"] = [ctrl_event(),
+                   ctrl_event(at_ms=610, turn="t2", request="r2", trace="tr2")]
+    ev["arrivals"] = []
+    ev["renders"] = []
+    return ev
+
+
+def _two_request_snapshot(order):
+    first = _ui_pair()
+    second = _ui_pair("t2", "r2", "tr2", aid="a2", received=800, rendered=850,
+                      mono_base=800)
+    if order == "consecutive":
+        return first + second
+    # 交错：r1 到达 → r2 到达 → r2 渲染 → r1 渲染
+    return [first[0], second[0], second[1], first[1]]
+
+
+def case_a29(tmp):
+    """连续两个请求：各自 1→2，不得把全局 1→2→1→2 判成回退。"""
+    root = write_run(tmp, **_two_request_evidence())
+    return evaluate_run(root, clock_offset_bound=[0, 0],
+                        ui_snapshot=_two_request_snapshot("consecutive"))
+
+
+def case_a30(tmp):
+    """交错两个请求：按请求分组后各 1→2，两个请求都不得被判红。"""
+    root = write_run(tmp, **_two_request_evidence())
+    return evaluate_run(root, clock_offset_bound=[0, 0],
+                        ui_snapshot=_two_request_snapshot("interleaved"))
+
+
+def case_a31(tmp):
+    """同一请求跨 attempt：a1 到达 1、a2 到达 2、a2 渲染 3，按请求计数仍单调。"""
+    ev = healthy_evidence()
+    ev["turns"] = [{
+        "turn_id": "t1", "request_id": "r1", "trace_id": "tr1",
+        "attempts": [attempt(aid="a1", status="failed", gateway_ms=400),
+                     attempt(aid="a2", model_ms=600, gateway_ms=700)],
+        "cancel": {}, "root_deadline_reached": False,
+    }]
+    ev["roots"] = [root_event(at_ms=650, aid="a2")]
+    ev["ctrls"] = [ctrl_event(at_ms=660)]
+    ev["arrivals"] = []
+    ev["renders"] = []
+    root = write_run(tmp, **ev)
+    snapshot = [
+        {**_ui_identity(aid="a1"), "layer": "ui_arrival", "received": True,
+         "sse_received_at": 400, "monotonicMs": 410, "eventSeq": 1},
+        {**_ui_identity(aid="a2"), "layer": "ui_arrival", "received": True,
+         "sse_received_at": 800, "monotonicMs": 820, "eventSeq": 2},
+        {**_ui_identity(aid="a2"), "layer": "ui_render", "rendered": True,
+         "rendered_at": 900, "monotonicMs": 910, "text": "余额查询已完成",
+         "paintEvidence": True, "eventSeq": 3},
+    ]
+    return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=snapshot)
+
+
 # ---- P05a 辅助完成信号 ----
 
 def case_p05a_a01(tmp):
@@ -563,6 +651,15 @@ CASES = [
                    for m in _turn(r)["window"]["mismatches"])),
     ("P05-A28", "positive", PASS, set(), case_a28,
      lambda r: _turn(r)["window"]["ordering"] == "CAUSAL" and _turn(r)["verdict"] == PASS),
+    ("P05-A29", "positive", PASS, set(), case_a29,
+     lambda r: all(t["verdict"] == PASS for t in r["turns"])
+     and not (_reasons(r) & {"event_seq_regressed", "event_seq_duplicate"})),
+    ("P05-A30", "positive", PASS, set(), case_a30,
+     lambda r: all(t["verdict"] == PASS for t in r["turns"])
+     and not (_reasons(r) & {"event_seq_regressed", "event_seq_duplicate"})),
+    ("P05-A31", "positive", PASS, set(), case_a31,
+     lambda r: _turn(r)["verdict"] == PASS and _turn(r)["success"] is True
+     and not (_reasons(r) & {"event_seq_regressed", "event_seq_duplicate"})),
     ("P05a-A01", "positive", PASS, {"optional_signal_missing"}, case_p05a_a01,
      lambda r: _turn(r)["success"] is True),
     ("P05a-A02", "negative", FAIL, {"root_terminal_missing"}, case_p05a_a02,

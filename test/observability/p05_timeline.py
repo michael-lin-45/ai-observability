@@ -112,24 +112,37 @@ def _pick_attempt_event(events: list[dict], attempt_id) -> dict | None:
     return None
 
 
+def _request_scope(event: dict) -> tuple:
+    """event_seq 的计数作用域：一个请求一份计数器，attempt 不是作用域边界。"""
+    return tuple(event.get(key) for key in PARENT_KEYS)
+
+
 def _check_cross_layer_seq(sequence: list[dict], reasons: list, window: dict,
                            verdict: str) -> str:
     """跨层 event_seq 校验：UI 去重/收敛会丢掉中间事件，分层校验看不到跨层倒序。
 
-    例如同身份 9→8→2 被收敛成「到达 9、渲染 2」，单层各只剩一条时序号单调，
-    但按采集顺序合并看是倒序；必须在去重后的记录里仍能点出这种跨层倒序。
-    只查倒序：同一个 SSE 事件会同时产出到达与渲染两条记录，跨层同号是正常采集形态。
+    先按请求身份（session/turn/request/trace）分组再校验，不拿全局序列 ``1→2→1→2``
+    当成回退：两个独立请求各自 1→2 是正常形态。同一请求内只查倒序；同一个 SSE 事件
+    会同时产出到达与渲染两条记录，跨层同号是正常采集形态。
     """
-    seqs = [event.get("event_seq") for event in sequence
-            if isinstance(event, dict) and isinstance(event.get("event_seq"), int)
-            and not isinstance(event.get("event_seq"), bool)]
-    if len(seqs) < 2:
-        return verdict
-    if seqs != sorted(seqs):
-        reasons.append(EVENT_SEQ_REGRESSED)
-        window["mismatches"].append({"layer": "ui_cross_layer", "keys": ["event_seq"],
-                                     "sequence": seqs})
-        return _worst(verdict, UNDECIDED)
+    groups: dict[tuple, list[int]] = {}
+    for event in sequence:
+        if not isinstance(event, dict):
+            continue
+        seq = event.get("event_seq")
+        if not isinstance(seq, int) or isinstance(seq, bool):
+            continue
+        groups.setdefault(_request_scope(event), []).append(seq)
+    for scope, seqs in groups.items():
+        if len(seqs) < 2:
+            continue
+        if seqs != sorted(seqs):
+            reasons.append(EVENT_SEQ_REGRESSED)
+            window["mismatches"].append({
+                "layer": "ui_cross_layer", "keys": ["event_seq"],
+                "request": dict(zip(PARENT_KEYS, scope)), "sequence": seqs,
+            })
+            verdict = _worst(verdict, UNDECIDED)
     return verdict
 
 
