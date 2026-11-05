@@ -2552,3 +2552,10 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 150 T2 C-12原Leaf身份/持久单调版本与只读Java组件、当前银行合同限定通过：最终同源fresh9类80项及银行6类39项均0F/E/skip、actual0；显式v2+pending能力完整六矩阵6 PASS/driver0，Leaf/AOF确认前冷恢复原身份/revision1。原carrier version1不改，独立Core副本+同Runtime Redis单键CAS；缺源/回退/坏结构/耗尽拒绝，不查询发号、修复或迁移。转义重复键负控1F、bank-01缺缓存与bank-02 driver失败保留，不拼签。87 main class（变更6/新增11）、160依赖及实际装载、真实exit/资源离场核验通过。C-11验证器/持久owner来源WAITING_SOURCE，公开C-12 HTTP/A系列BLOCKED，C-13 NOT_DELIVERED，149-R01 FAIL-OPEN及正式94不变。
 
 测试与合同以150 T2报告/计划为准：原真实typed等待/原operation/业务attempt、version1 carrier不变；新schema独立authority与Core副本一致才出视图。覆盖丢回复、并发版本、陈旧/跨身份/公有伪造、缺源/TTL/词法/耗尽和原取消。鉴权回调每次执行但真实C-11来源尚缺；validate不是consume-time fence，元数据RESOLVED不是资金成功/回滚。下一150 T3鉴权→原决定重放→仅miss核版本与实际原执行claim；真实HTTP认证、C-13决定竞争/崩溃、原生/资金仍独立未签。
+
+
+## 150 T3持久单决定与原执行claim限定回执
+
+150 T3持久单决定受理/合法重放、原确认轨受控claim及冷窗口源码组件限定通过：最终同源10类130项和银行6类39项均0F/E/skip、actual0，显式v2+pending+C-13完整六矩阵6 PASS/driver0。每次auth→持久重放→miss核版本；受理不消费，原money单赢家与执行身份原子绑定，CONSUMED缺回执保未知不重跑。四冷窗口留原SQLite/Redis/body/PID-exit，96 main class、160依赖/760装载与资源离场已核。首轮129项1F及中间绿保留不拼签。公开C-11来源WAITING_SOURCE、生产原SDK决定持久交接/恢复调度NOT_DELIVERED，C-13整体/A系列仍BLOCKED，149-R01 FAIL-OPEN及正式94不变。
+
+以T3计划/报告为权威。单决定域不含choice；仅原真实rail相容决定才能消费原permit，同一MSET绑定原owner/执行PID-birth。固定fence1为不可转让的一次claim代次，非lease接管围栏。真实body计数来自原BankTools内部，四冷窗口原件留存；受理不冒资金成功，重放免投影新鲜度但不免auth。生产原SDK持久交接/恢复接线仍未交付，下一T4按原owner、原claim与持久结果分窗；原生/资金/完整C-13仍未签。
