@@ -2545,3 +2545,10 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 150 T1原Root裁定只读组件源码/组件限定通过：新增Reader和12方法（两种现行Source profile），最终fresh实际POM clean package exit0/38.734秒；原72个main class及160依赖JAR逐SHA不变，仅新增4个class，6类实际装载、原SQL事实/identity/receipt及资源离场后验通过。无Root/Outbox/HTTP新权威，不按公有字段或input非空补结论；读操作不append/retry，缺回执保持WAITING_SOURCE。首轮fixture JSON字段错误1E/exit1保留，新源完整12重跑不拼签。C-12/C-13仍NOT_DELIVERED、A系列BLOCKED，149-R01 FAIL-OPEN及正式94不变。
 
 12方法覆盖实际Source四结果、只读无operation、freeze无receipt、defer未accept、Jackson伪造、跨回执/身份、请求/展示Map篡改、真实append失败、成功后运输失败、冷恢复、读取异常与Unicode身份；循环分支不另充方法数。C-12单调版本/session投影、C-13鉴权后重放/真实body/竞争/崩溃尚未执行或交付，继续保留相应NOT_RUN/BLOCKED，不改正式94。
+
+
+## 150 T2 C-12待确认投影限定回执
+
+150 T2 C-12原Leaf身份/持久单调版本与只读Java组件、当前银行合同限定通过：最终同源fresh9类80项及银行6类39项均0F/E/skip、actual0；显式v2+pending能力完整六矩阵6 PASS/driver0，Leaf/AOF确认前冷恢复原身份/revision1。原carrier version1不改，独立Core副本+同Runtime Redis单键CAS；缺源/回退/坏结构/耗尽拒绝，不查询发号、修复或迁移。转义重复键负控1F、bank-01缺缓存与bank-02 driver失败保留，不拼签。87 main class（变更6/新增11）、160依赖及实际装载、真实exit/资源离场核验通过。C-11验证器/持久owner来源WAITING_SOURCE，公开C-12 HTTP/A系列BLOCKED，C-13 NOT_DELIVERED，149-R01 FAIL-OPEN及正式94不变。
+
+测试与合同以150 T2报告/计划为准：原真实typed等待/原operation/业务attempt、version1 carrier不变；新schema独立authority与Core副本一致才出视图。覆盖丢回复、并发版本、陈旧/跨身份/公有伪造、缺源/TTL/词法/耗尽和原取消。鉴权回调每次执行但真实C-11来源尚缺；validate不是consume-time fence，元数据RESOLVED不是资金成功/回滚。下一150 T3鉴权→原决定重放→仅miss核版本与实际原执行claim；真实HTTP认证、C-13决定竞争/崩溃、原生/资金仍独立未签。
