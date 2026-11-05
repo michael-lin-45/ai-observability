@@ -1,5 +1,7 @@
 # Jiuwen Java高码剩余九案：测试方案与用例
 
+> **150 T4-AUTH当前停止点（覆盖下方历史）**：150 T4-AUTH在已批准A范围内源码/身份组件及SessionAccess组合消费限定通过：新增Demo caller校验、永久新会话owner/创建引用及原C-12/C-13请求级消费，普通读不补owner，旧会话不追认。最终fresh13类155项零F/E/skip、actual0；新JAR真实执行创建/原重放/撤销拒绝，8个新增class实际装载绑定。104 main class中旧96字节不变，装配/POM/依赖/R/S/Core不变；真实AOF冷副本守恒，105个累计PID/birth离场。首轮编译1保留，私仓复制中断原exit未采集、续作独立核齐无覆盖。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。 身份来源A已选择且Java身份组件已交付，无需重问；实际部署凭据与C-11公开HTTP/UI/gateway由原owner受控接线，当前公开准入/A系列仍BLOCKED。唯一下一主线单元为T4原SDK持久交接/恢复：原子保存唯一受理与dispatch intent，绑定原Root/Leaf/private input，经原handler交接；发送或准入未知不盲重发，不复进body。142 Leaf来源A/B仍未选，149-R01已闭结果保持。
+
 > **149-R01当前停止点（覆盖下方此前停止点）**：149-R01来源结算断点在源码/App组件/当前银行合同范围限定通过：Rb119b5e0保留同一私有FAILED封存见证，入队抛错后仅一次调用原Source回调，原运输异常仍抛出。最终定向3类42、App完整2050（0F/E、4个JDK17条件SKIP）、银行六类40均actual0；新闭包银行六矩阵及独立八HTTP窗全PASS，八冷读通过。SDK原FAILED/ACK和真实WRITE一次、同原input/turn的TURN_FAILED/receipt、body0、原PREPARED/WAITING守恒及源/依赖/装载/资源离场已核。旧149的4 FAIL/4 PASS、首次定向2F和临时负控采集缺口保历史，不拼签。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE，native/资金NOT_RUN。 用户已明确批准150-T4身份来源A：隔离Demo银行身份域、受控预配caller凭据与新会话归属，不改旧认证，无需重问。唯一下一施工为既有150-T4计划的T4-AUTH身份组件与SessionAccess消费合同；主线不接管外包C-11 HTTP/UI/gateway接线，生产T4交接/恢复及公开准入仍NOT_DELIVERED。142 Leaf来源A/B仍未选。
 
 > **135现行限定收官**：135源码/组件与当前银行合同限定收官：修复worker遗漏的对象顺序原bytes误判，Rf2222959896e59dfaf0dda63d391662c6b675ba3（1生产件/1测试件），S0ce0e55/Core ac367478不改；最终新源Runtime103源码族1564项（1560 PASS/4 SKIP）、S17类116项、S intent装配7项及银行6类39项，零F/E、actual0；新R闭包银行六矩阵全部PASS、driver actual0。旧AOF五绿一红、S首次ERROR及fixture错误原件保留，不拼失败Full。源/依赖/class/JAR/加载来源/起止/资源终核齐；候选/native/B118-044后半NOT_RUN，正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE。 详[135报告](./Jiuwen-Java高码-135-T6完整同源fresh与当前银行合同报告-1103.md)。下方施工发现/未执行为历史，候选/native独立。
@@ -2577,3 +2579,12 @@ B118-004/014/022/024/034仅T1协议子断言PASS，完整族不转签；其余39
 用户已明确批准150-T4身份来源A：隔离Demo银行身份域、受控预配caller凭据与新会话归属，不改旧认证，无需重问。唯一下一施工为既有150-T4计划的T4-AUTH身份组件与SessionAccess消费合同；主线不接管外包C-11 HTTP/UI/gateway接线，生产T4交接/恢复及公开准入仍NOT_DELIVERED。142 Leaf来源A/B仍未选。
 
 以《Jiuwen-Java高码-P04来源结算断点生产整改与当前合同报告-1105》、149-R01计划及本轮完整原件为准。受影响App实际POM clean install和当前银行fresh/六矩阵/八HTTP均为同一最终源闭包，未复用旧Full拼签；旧无owner会话不追认，旧pending不操作。
+
+
+## 150 T4-AUTH 已批准身份A的组件交付
+
+150 T4-AUTH在已批准A范围内源码/身份组件及SessionAccess组合消费限定通过：新增Demo caller校验、永久新会话owner/创建引用及原C-12/C-13请求级消费，普通读不补owner，旧会话不追认。最终fresh13类155项零F/E/skip、actual0；新JAR真实执行创建/原重放/撤销拒绝，8个新增class实际装载绑定。104 main class中旧96字节不变，装配/POM/依赖/R/S/Core不变；真实AOF冷副本守恒，105个累计PID/birth离场。首轮编译1保留，私仓复制中断原exit未采集、续作独立核齐无覆盖。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。
+
+身份来源A已选择且Java身份组件已交付，无需重问；实际部署凭据与C-11公开HTTP/UI/gateway由原owner受控接线，当前公开准入/A系列仍BLOCKED。唯一下一主线单元为T4原SDK持久交接/恢复：原子保存唯一受理与dispatch intent，绑定原Root/Leaf/private input，经原handler交接；发送或准入未知不盲重发，不复进body。142 Leaf来源A/B仍未选，149-R01已闭结果保持。
+
+以150-T4来源/身份方案、P09隔离Demo身份与持久会话归属组件报告及本轮原件为准。155是本轮受影响完整集合，不是整个A1 Full；首次编译没有测试XML，不算0失败绿。凭据预配source仅部署者受控摘要catalog，新身份组件不自动绑定旧观测/LLM凭据，不改变旧银行认证或替外包签HTTP。

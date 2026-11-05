@@ -1,5 +1,7 @@
 # 150 T4 生产交接准入来源与最小身份方案
 
+> **T4-AUTH最终回执**：150 T4-AUTH在已批准A范围内源码/身份组件及SessionAccess组合消费限定通过：新增Demo caller校验、永久新会话owner/创建引用及原C-12/C-13请求级消费，普通读不补owner，旧会话不追认。最终fresh13类155项零F/E/skip、actual0；新JAR真实执行创建/原重放/撤销拒绝，8个新增class实际装载绑定。104 main class中旧96字节不变，装配/POM/依赖/R/S/Core不变；真实AOF冷副本守恒，105个累计PID/birth离场。首轮编译1保留，私仓复制中断原exit未采集、续作独立核齐无覆盖。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。 身份来源A已选择且Java身份组件已交付，无需重问；实际部署凭据与C-11公开HTTP/UI/gateway由原owner受控接线，当前公开准入/A系列仍BLOCKED。唯一下一主线单元为T4原SDK持久交接/恢复：原子保存唯一受理与dispatch intent，绑定原Root/Leaf/private input，经原handler交接；发送或准入未知不盲重发，不复进body。142 Leaf来源A/B仍未选，149-R01已闭结果保持。
+
 > 1105用户已明确选择A：批准隔离Demo银行身份域，受控预配caller凭据与新会话归属，不改旧认证。该来源选择已生效，无需重复询问；下文“待选择/pending”均为此前历史。当前先完成149-R01在途完整回归与资源离场，再依本文件A的边界实施验证器/持久归属消费合同及T4交接。批准不等于实现、凭据发布或生产准入验收通过；C-11实际接线仍归原外包owner。
 
 ## 已批准A的下一施工单元：T4-AUTH
@@ -14,7 +16,7 @@
 
 本单元停止在身份组件与消费合同，C-11接线由原owner交付，生产原SDK持久交接/恢复T4仍须绑定原typed input、Root/Leaf与执行claim另行完成。新身份域无实际部署/凭据发布；native/资金/正式94不因该组件变化升级。输出/源HEAD/依赖/命令/exit/XML/时间和资源归属在开工时核定，不套用149-R01尚在运行的结果。
 
-状态：用户已批准身份来源A；身份组件和生产交接仍NOT_RUN/NOT_DELIVERED，不再等待A/B选择。此前来源子门的历史起点W22a8164e，R618b525b、Sff114c92、Coreac367478；规则2026-11-05.r2。保留T1/T2/T3已闭组件，不重做Full、不启原生/资金或长驻服务。
+状态：用户已批准身份来源A，T4-AUTH身份组件及SessionAccess消费限定PASS；公开C-11及生产T4交接仍NOT_DELIVERED，不再等待A/B选择。此前来源子门的历史起点W22a8164e，R618b525b、Sff114c92、Coreac367478；规则2026-11-05.r2。保留T1/T2/T3已闭组件，不重做Full、不启原生/资金或长驻服务。
 
 ## 已核落点与不得复用的来源
 
@@ -69,3 +71,29 @@ C-11当前没有可复用的银行caller凭据验证器及caller→session持久
 149-R01来源结算断点在源码/App组件/当前银行合同范围限定通过：Rb119b5e0保留同一私有FAILED封存见证，入队抛错后仅一次调用原Source回调，原运输异常仍抛出。最终定向3类42、App完整2050（0F/E、4个JDK17条件SKIP）、银行六类40均actual0；新闭包银行六矩阵及独立八HTTP窗全PASS，八冷读通过。SDK原FAILED/ACK和真实WRITE一次、同原input/turn的TURN_FAILED/receipt、body0、原PREPARED/WAITING守恒及源/依赖/装载/资源离场已核。旧149的4 FAIL/4 PASS、首次定向2F和临时负控采集缺口保历史，不拼签。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE，native/资金NOT_RUN。
 
 用户已明确批准150-T4身份来源A：隔离Demo银行身份域、受控预配caller凭据与新会话归属，不改旧认证，无需重问。唯一下一施工为既有150-T4计划的T4-AUTH身份组件与SessionAccess消费合同；主线不接管外包C-11 HTTP/UI/gateway接线，生产T4交接/恢复及公开准入仍NOT_DELIVERED。142 Leaf来源A/B仍未选。
+
+## T4-AUTH开工边界（1105，已批准A内实施）
+
+起点W3d7b35391f63ba3c4b0a8ce65c9a751c9a27cfee，Rb119b5e0/Sff114c92/Coreac367478。责任为BankDemoCallerVerifier、BankDemoSessionOwnership、BankDemoSessionAccess及精确测试；不改外包HTTP/UI/gateway、旧认证、现有自动装配或数据。生产入口仍default-off；真实凭据来源由部署者预配的摘要catalog提供，无默认caller，不在本轮创建实际部署凭据。
+
+唯一写入口createNewSession内部生成server session；原子保存owner与认证caller的创建请求引用，重复创建只读回原owner/session。普通requireOwner/SessionAccess无写权限。凭据每次由实际请求受控supplier交入并重核当前catalog/启停/有效期，owner按system+session严格持久核验；新凭据同issuer/subject可按受控轮换继续使用原新会话，不追认旧会话。未知创建回执只读原引用/owner，不盲重写；坏结构/TTL/不完整映射拒绝。无调用body/Source/money的权限。
+
+判红包括实际鉴权/跨用户与system、撤销后合法重放、有效期、重复digest、普通读补owner、未知创建回执、两创建者、持久事实损坏/TTL、冷AOF原事实守恒；组合实际C-12/C-13原端口，auth/owner必须早于决定重放/原投影读取。测试身份仅本轮随机临时值，不记录秘密；自有Redis串行/AOF always/PID+birth+真实退出。
+
+输出C:/Jiuwen/builds/p09-150-auth-1105，独立私有复制仓和create-only A1源副本、实际POM fresh target。149-R01私仓和默认M2不写，Runtime/S/Core不重建，149-R01 App Full按不变源/JAR复用；新身份类/受影响C-12/C-13与必要SDK类完整回归，以实际XML定集合。只有现有生产class/装配真实变化才扩银行六矩阵，未接线的认证不能由旧六矩阵代签。停止在新身份组件与SessionAccess消费合同；C-11公开接线及T4派发仍另门，正式94、AGT-020、原生/资金保持。
+
+
+## T4-AUTH最终回执与原owner消费接口
+
+150 T4-AUTH在已批准A范围内源码/身份组件及SessionAccess组合消费限定通过：新增Demo caller校验、永久新会话owner/创建引用及原C-12/C-13请求级消费，普通读不补owner，旧会话不追认。最终fresh13类155项零F/E/skip、actual0；新JAR真实执行创建/原重放/撤销拒绝，8个新增class实际装载绑定。104 main class中旧96字节不变，装配/POM/依赖/R/S/Core不变；真实AOF冷副本守恒，105个累计PID/birth离场。首轮编译1保留，私仓复制中断原exit未采集、续作独立核齐无覆盖。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。
+
+身份来源A已选择且Java身份组件已交付，无需重问；实际部署凭据与C-11公开HTTP/UI/gateway由原owner受控接线，当前公开准入/A系列仍BLOCKED。唯一下一主线单元为T4原SDK持久交接/恢复：原子保存唯一受理与dispatch intent，绑定原Root/Leaf/private input，经原handler交接；发送或准入未知不盲重发，不复进body。142 Leaf来源A/B仍未选，149-R01已闭结果保持。
+
+Java生产接口：BankDemoCallerVerifier(deploymentKind,systemKey,catalogSnapshotSupplier,clock)及verify(实际请求头)；BankDemoSessionOwnership(redis,verifier,clock)的createNewSession(实际请求头,创建请求引用)只生成新server session，requireOwner(实际请求头,session)只读；BankDemoSessionAccess(ownership,实际请求头supplier)直接实现原SessionAccess。caller DTO或任意身份头不能作为owner写入授权。supplier须由C-11原owner绑定受控配置/实际请求，不从客户端JSON或观测token认人；本库无默认bean或公开管理入口。
+
+预配catalog仅保存digest/issuer/subject/credentialVersion/启停/有效期，显式Demo和system域；最多1024条，opaque采用43–128位Base64URL字符，部署者生成高熵值。owner与创建引用合同version1，私有JSON字符串元组SHA键，记录不超过16KiB且TTL=-1。Kind只供原C-11 owner映射响应，本轮没有HTTP状态验收；坏源/结构/版本/TTL拒绝，未知创建回执不再写。实际部署caller由部署者预配，未把本轮临时身份发布到生效配置。
+
+targeted-01编译actual1/测试0，无XML，移除错误的App生产依赖借用后，targeted-02新两类20方法actual0；regression-final同源13类155方法0F/E/skip、actual0。实包核验独立排除target/classes，8个身份class从实际JAR加载，创建/原重放/撤销拒绝通过；JAR44908e03708bc7773b1d1c492097f744e92db07e6778f3b7594be8d37a60d354。旧96 main class/装配/依赖不变，新8；R/S/Core和原149-R01闭门不重开，不套旧六矩阵签认证。源码/class/JAR/XML/命令/真实exit/UTC及105个累计PID/birth离场见本轮报告与evidence。私仓复制原进程退出未采集，续作核8399文件已齐、补拷0，父仓未写。停止在组件消费合同，生产T4持久交接/恢复、公开C-11及A系列仍有后续门。
+
+
+1106接续收官：1105施工单元原测试/UTC记录保留，不因跨日改写；最终质量检查在1106接续，本地接收以实际commit回执为准。未推送，旧认证、用户配置与外包在途文件不暂存。
