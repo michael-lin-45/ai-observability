@@ -41,6 +41,10 @@ UNKNOWN_ATTEMPT = "unknown_attempt"
 AMBIGUOUS_ATTEMPT = "ambiguous_attempt"
 # 渲染层自相矛盾：声称已渲染但没有绘制证据。出布尔值不等于证据成立。
 RENDER_EVIDENCE_CONFLICT = "render_evidence_conflict"
+# 声称已渲染却缺 paint_evidence 字段：缺证据不得当成功渲染。
+RENDER_EVIDENCE_MISSING = "render_evidence_missing"
+# 时钟偏移界本身非法（start > end）：不能拿非法区间推导跨端先后。
+CLOCK_BOUND_INVALID = "clock_bound_invalid"
 
 
 def _load(run_dir: Path, name: str):
@@ -267,26 +271,23 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     window["layers"]["gateway_write"] = gateway
 
     # 模型结束层是五层起点：缺失必须阻断，不得用后面的因果链推断“应该结束过”。
+    # 但缺源不是短路：同一轮里已存在的渲染冲突等故障仍要逐条报出。
     if model_end is None:
         reasons.append("missing_source")
         window["missing"].append({"layer": "model_stream_end", "keys": ["model_stream_end"]})
-        return {"turn_id": turn.get("turn_id"), "verdict": UNDECIDED,
-                "reasons": sorted(set(reasons)), "success": False, "window": window}
-    # 模型结束层与 Root / gateway 用同一套五键绑定；缺父键或串到别的轮次都要点出来。
-    bind_layer(model_end, "model_stream_end")
+        verdict = _worst(verdict, UNDECIDED)
+    else:
+        # 模型结束层与 Root / gateway 用同一套五键绑定；缺父键或串到别的轮次都要点出来。
+        bind_layer(model_end, "model_stream_end")
 
     if gateway is None:
         reasons.append("missing_source")
         window["missing"].append({"layer": "gateway_write", "keys": []})
         verdict = _worst(verdict, UNDECIDED)
-        window["layers"]["ui_arrival"] = arrivals[0] if arrivals else None
-        window["layers"]["ui_render"] = renders[0] if renders else None
-        return {"turn_id": turn.get("turn_id"), "verdict": verdict,
-                "reasons": sorted(set(reasons)), "success": False, "window": window}
-
-    # gateway 写出与其它四层同规则：父键逐一同值、attempt 必须给出且精确。
-    # 缺 attempt_id 记 missing_key（不得补默认值），不因“有写出时间”就认。
-    bind_layer(gateway, "gateway_write")
+    else:
+        # gateway 写出与其它四层同规则：父键逐一同值、attempt 必须给出且精确。
+        # 缺 attempt_id 记 missing_key（不得补默认值），不因“有写出时间”就认。
+        bind_layer(gateway, "gateway_write")
 
     # ---- UI 到达：只认客户端到达字段，gateway 写出不得顶替 ----
     arrival = arrivals[0] if arrivals else None
@@ -319,13 +320,19 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         window["missing"].append({"layer": "ui_render", "keys": ["rendered_at_ms"]})
         verdict = _worst(verdict, FAIL)
 
-    # rendered=true 与 paint_evidence=false 自相矛盾：出布尔值不等于有绘制证据。
-    if isinstance(render, dict) and render.get("rendered") is True \
-            and render.get("paint_evidence") is False:
-        reasons.append(RENDER_EVIDENCE_CONFLICT)
-        window["mismatches"].append({"layer": "ui_render", "keys": ["paint_evidence"],
-                                     "rendered": True, "paint_evidence": False})
-        verdict = _worst(verdict, RED)
+    # rendered=true 必须有明确的绘制证据：显式 false 是自相矛盾（RED），
+    # 字段整个缺失是证据不足（UNDECIDED），两者都不能记成成功渲染。
+    if isinstance(render, dict) and render.get("rendered") is True:
+        paint = render.get("paint_evidence")
+        if paint is False:
+            reasons.append(RENDER_EVIDENCE_CONFLICT)
+            window["mismatches"].append({"layer": "ui_render", "keys": ["paint_evidence"],
+                                         "rendered": True, "paint_evidence": False})
+            verdict = _worst(verdict, RED)
+        elif paint is not True:
+            reasons.append(RENDER_EVIDENCE_MISSING)
+            window["missing"].append({"layer": "ui_render", "keys": ["paint_evidence"]})
+            verdict = _worst(verdict, UNDECIDED)
 
     # ---- Root 终态 ----
     if len(roots) > 1:
@@ -420,11 +427,19 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     bound_valid = isinstance(clock_offset_bound, (list, tuple)) and len(clock_offset_bound) == 2 \
         and all(isinstance(value, (int, float)) and not isinstance(value, bool)
                 for value in clock_offset_bound)
+    bound_ordered = bound_valid and clock_offset_bound[0] <= clock_offset_bound[1]
     if cross_machine and not bound_valid:
         # 跨端但没有时钟偏移界：先后顺序不能默认成立，必须 UNDECIDED。
         ordering = "UNDETERMINED"
         reasons.append("clock_offset_undetermined")
         window["observations"].append({"clock_offset_bound": "missing"})
+        verdict = _worst(verdict, UNDECIDED)
+    elif cross_machine and not bound_ordered:
+        # [5,1] 这类 start > end 不是区间；非法区间不得推导 CAUSAL，原地判 UNDECIDED。
+        ordering = "UNDETERMINED"
+        reasons.append(CLOCK_BOUND_INVALID)
+        window["observations"].append({"clock_offset_bound": list(clock_offset_bound),
+                                       "clock_bound_valid": False})
         verdict = _worst(verdict, UNDECIDED)
     elif cross_machine:
         low, high = clock_offset_bound
@@ -467,6 +482,9 @@ UI_FLAG_MAP = {
     "turnBinding": "turn_binding",
     "paintEvidence": "paint_evidence",
     "unrenderedReason": "unrendered_reason",
+    "identityConflict": "identity_conflict",
+    "conflictKeys": "conflict_keys",
+    "eventSeq": "event_seq",
 }
 
 

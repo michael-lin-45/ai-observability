@@ -249,59 +249,160 @@ ORIGINAL_UNREADABLE = "ORIGINAL_UNREADABLE"
 SHA_MISMATCH = "SHA_MISMATCH"
 INVALID_START_TIME = "INVALID_START_TIME"
 EXIT_CODE_NONZERO = "EXIT_CODE_NONZERO"
-RUNTIME_PROOF_FIELDS = ("manifestPath", "manifestSha256", "processStartUtc",
-                        "exitCode", "rawResponsePath")
-# 原件不存在/不可读不是“证据造假”，而是还没有原件：判 UNDECIDED，不自证成 FAIL。
-SOFT_RUNTIME_REASONS = (COMPONENT_ONLY, ORIGINAL_MISSING, ORIGINAL_UNREADABLE)
+MANIFEST_EMPTY = "MANIFEST_EMPTY"
+MANIFEST_SCHEMA_INVALID = "MANIFEST_SCHEMA_INVALID"
+STACK_MISMATCH = "STACK_MISMATCH"
+RUN_RELEASE_MISMATCH = "RUN_RELEASE_MISMATCH"
+ARTIFACT_MISMATCH = "ARTIFACT_MISMATCH"
+PROCESS_MISMATCH = "PROCESS_MISMATCH"
+EMPTY_RESPONSE = "EMPTY_RESPONSE"
+RESPONSE_DIGEST_MISMATCH = "RESPONSE_DIGEST_MISMATCH"
+SHARED_ORIGINAL = "SHARED_ORIGINAL"
+
+# 运行证明必须把 stack / run-release / 制品 / 进程 / 响应摘要各自绑定，字段非空不算证明。
+RUNTIME_PROOF_FIELDS = ("stack", "runId", "release", "manifestPath", "manifestSha256",
+                        "artifactPath", "artifactSha256", "processId", "processStartUtc",
+                        "rawResponsePath", "rawResponseSha256", "exitCode")
+MANIFEST_FIELDS = ("stack", "runId", "release", "artifactSha256", "processId",
+                   "processStartUtc", "responseSha256", "fixtureSha256")
+# 原件不存在/为空不是“证据造假”，而是还没有原件：判 UNDECIDED，不自证成 FAIL。
+SOFT_RUNTIME_REASONS = (COMPONENT_ONLY, ORIGINAL_MISSING, ORIGINAL_UNREADABLE, MANIFEST_EMPTY)
+
+
+def _sha256_bytes(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _read_original(proof: dict, field: str, stack: str) -> tuple[bytes | None, dict | None]:
+    path = Path(str(proof.get(field)))
+    if not path.is_file():
+        return None, {"stack": stack, "reason": ORIGINAL_MISSING, "field": field,
+                      "path": str(proof.get(field))}
+    try:
+        return path.read_bytes(), None
+    except OSError:
+        return None, {"stack": stack, "reason": ORIGINAL_UNREADABLE, "field": field,
+                      "path": str(proof.get(field))}
 
 
 def _verify_runtime_proof(proof: dict, stack: str) -> dict | None:
     """真核一条运行证明；返回问题项，``None`` 表示通过。
 
-    字段齐备后继续核：原件存在且可读 → SHA 与原件字节相符 → 启动时间可解析且带时区
-    → 退出码为 0。原件缺失只说明还没跑过，记 UNDECIDED；其余项不符记红。
+    一条证明要同时绑定：stack、run/release、实际制品字节、进程身份、原始响应字节。
+    只是字段非空不够；空 manifest、空响应、摘要不符都不得释放运行态。
     """
     missing = [field for field in RUNTIME_PROOF_FIELDS if proof.get(field) in (None, "")]
     if missing:
         return {"stack": stack, "reason": COMPONENT_ONLY, "missing": missing}
-    originals: dict[str, bytes] = {}
-    for field in ("manifestPath", "rawResponsePath"):
-        path = Path(str(proof.get(field)))
-        if not path.is_file():
-            return {"stack": stack, "reason": ORIGINAL_MISSING, "field": field,
-                    "path": str(proof.get(field))}
-        try:
-            originals[field] = path.read_bytes()
-        except OSError:
-            return {"stack": stack, "reason": ORIGINAL_UNREADABLE, "field": field,
-                    "path": str(proof.get(field))}
-    actual = hashlib.sha256(originals["manifestPath"]).hexdigest()
-    declared = str(proof.get("manifestSha256") or "").strip().lower()
-    if actual != declared:
-        return {"stack": stack, "reason": SHA_MISMATCH, "declared": declared, "actual": actual}
+
+    if proof.get("stack") != stack:
+        return {"stack": stack, "reason": STACK_MISMATCH, "expected": stack,
+                "actual": proof.get("stack")}
+
+    manifest_bytes, problem = _read_original(proof, "manifestPath", stack)
+    if problem:
+        return problem
+    artifact_bytes, problem = _read_original(proof, "artifactPath", stack)
+    if problem:
+        return problem
+    response_bytes, problem = _read_original(proof, "rawResponsePath", stack)
+    if problem:
+        return problem
+
+    if _sha256_bytes(manifest_bytes) != str(proof.get("manifestSha256") or "").strip().lower():
+        return {"stack": stack, "reason": SHA_MISMATCH,
+                "declared": proof.get("manifestSha256"),
+                "actual": _sha256_bytes(manifest_bytes)}
+
+    if not manifest_bytes.strip():
+        return {"stack": stack, "reason": MANIFEST_EMPTY, "path": str(proof.get("manifestPath"))}
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as invalid:
+        return {"stack": stack, "reason": MANIFEST_SCHEMA_INVALID, "detail": str(invalid)}
+    if not isinstance(manifest, dict):
+        return {"stack": stack, "reason": MANIFEST_SCHEMA_INVALID, "detail": "manifest 不是对象"}
+    missing_fields = [field for field in MANIFEST_FIELDS if manifest.get(field) in (None, "")]
+    if missing_fields:
+        return {"stack": stack, "reason": MANIFEST_SCHEMA_INVALID, "missing": missing_fields}
+
+    if manifest.get("stack") != stack:
+        return {"stack": stack, "reason": STACK_MISMATCH, "expected": stack,
+                "actual": manifest.get("stack")}
+    if (str(manifest.get("runId")) != str(proof.get("runId"))
+            or str(manifest.get("release")) != str(proof.get("release"))):
+        return {"stack": stack, "reason": RUN_RELEASE_MISMATCH,
+                "manifest": {"runId": manifest.get("runId"), "release": manifest.get("release")},
+                "proof": {"runId": proof.get("runId"), "release": proof.get("release")}}
+
+    artifact_actual = _sha256_bytes(artifact_bytes)
+    artifact_declared = str(proof.get("artifactSha256") or "").strip().lower()
+    if artifact_actual != artifact_declared \
+            or str(manifest.get("artifactSha256") or "").strip().lower() != artifact_declared:
+        return {"stack": stack, "reason": ARTIFACT_MISMATCH,
+                "declared": {"proof": artifact_declared,
+                             "manifest": manifest.get("artifactSha256")},
+                "actual": artifact_actual}
+
     _, time_problem = _parse_timestamp(proof.get("processStartUtc"))
     if time_problem:
         return {"stack": stack, "reason": INVALID_START_TIME, "detail": time_problem,
                 "value": proof.get("processStartUtc")}
+    if (str(manifest.get("processId")) != str(proof.get("processId"))
+            or str(manifest.get("processStartUtc")) != str(proof.get("processStartUtc"))):
+        return {"stack": stack, "reason": PROCESS_MISMATCH,
+                "manifest": {"processId": manifest.get("processId"),
+                             "processStartUtc": manifest.get("processStartUtc")},
+                "proof": {"processId": proof.get("processId"),
+                          "processStartUtc": proof.get("processStartUtc")}}
+
+    response_actual = _sha256_bytes(response_bytes)
+    response_declared = str(proof.get("rawResponseSha256") or "").strip().lower()
+    if not response_bytes.strip():
+        return {"stack": stack, "reason": EMPTY_RESPONSE,
+                "path": str(proof.get("rawResponsePath"))}
+    if response_actual != response_declared \
+            or str(manifest.get("responseSha256") or "").strip().lower() != response_declared:
+        return {"stack": stack, "reason": RESPONSE_DIGEST_MISMATCH,
+                "declared": {"proof": response_declared,
+                             "manifest": manifest.get("responseSha256")},
+                "actual": response_actual}
+
     exit_code = proof.get("exitCode")
     if isinstance(exit_code, bool) or not isinstance(exit_code, int) or exit_code != 0:
         return {"stack": stack, "reason": EXIT_CODE_NONZERO, "value": exit_code}
     return None
 
 
+def _shared_originals(left: dict, right: dict, stack_left: str, stack_right: str) -> list[dict]:
+    """两栈必须各自绑定本轮原件；共用同一份 manifest/制品/响应/run 不算两栈运行。"""
+    shared = []
+    for field in ("manifestPath", "artifactPath", "rawResponsePath", "runId"):
+        if str(left.get(field)) == str(right.get(field)):
+            shared.append({"reason": SHARED_ORIGINAL, "field": field,
+                           "stacks": [stack_left, stack_right], "value": str(left.get(field))})
+    return shared
+
+
 def require_runtime_pairing(evidence: dict) -> dict:
     """运行态准入入口：组件层结果不得被当成真实双栈结论。
 
-    两栈都给出可核验的本轮运行证明（原件存在可读、SHA 与原件字节相符、启动时间带时区、
-    退出码 0）才释放运行态。纯组件结果没有这些字段，必然被判 ``COMPONENT_ONLY``；
-    原件缺失判 ``UNDECIDED``（还没跑，不是失败自证），其余不符判红。
+    两栈都给出可核验的本轮运行证明（各自绑定 stack、run/release、实际制品、进程与
+    原始响应摘要）才释放运行态。纯组件结果没有这些字段，必然被判 ``COMPONENT_ONLY``；
+    原件缺失/空 manifest 判 ``UNDECIDED``（还没跑，不是失败自证），其余不符判红。
     """
     problems: list[dict] = []
+    verified: dict[str, dict] = {}
     for stack in STACKS:
         proof = ((evidence or {}).get(stack) or {}).get("runtimeProof") or {}
         problem = _verify_runtime_proof(proof, stack)
         if problem:
             problems.append(problem)
+        else:
+            verified[stack] = proof
+    if not problems and len(verified) == 2:
+        problems.extend(_shared_originals(verified["legacy"], verified["jiuwen"],
+                                          "legacy", "jiuwen"))
     if not problems:
         return {"verdict": PASS, "groupReasons": [], "problems": [], "runtimeReleased": True}
     reasons = sorted({problem["reason"] for problem in problems})

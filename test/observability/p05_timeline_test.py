@@ -55,7 +55,7 @@ def root_event(status="completed", at_ms=200, aid="a1", turn="t1", request="r1",
 
 
 def ui_event(kind, rendered=True, at_ms=450, text="余额查询已完成", aid="a1", turn="t1",
-             request="r1", trace="tr1", paint=None):
+             request="r1", trace="tr1", paint=True):
     event = identity(turn, request, trace)
     event.update({"attempt_id": aid})
     if kind == "arrival":
@@ -64,8 +64,8 @@ def ui_event(kind, rendered=True, at_ms=450, text="余额查询已完成", aid="
     else:
         event.update({"rendered": rendered, "rendered_at_ms": at_ms, "monotonic_ms": at_ms,
                       "text": text, "clock_domain": "client"})
-    if paint is not None:
-        event["paint_evidence"] = paint
+        if paint is not None:
+            event["paint_evidence"] = paint
     return event
 
 
@@ -305,6 +305,28 @@ def case_a19(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
+def case_a20(tmp):
+    """篡改 10：rendered=true 但缺 paint_evidence 字段，不得 PASS（缺字段即阻断）。"""
+    ev = healthy_evidence()
+    render = ui_event("render")
+    render.pop("paint_evidence", None)
+    ev["renders"] = [render]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_a21(tmp):
+    """篡改 11：时钟偏移界 start > end（[5,1]）不是合法区间，必须 UNDECIDED。"""
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), [5, 1])
+
+
+def case_a22(tmp):
+    """篡改 12：模型结束缺源 + 渲染冲突同时存在，两条原因都要在结果里（不得被短路吞掉）。"""
+    ev = healthy_evidence()
+    ev["turns"] = [turn_with(attempt(model_end=False))]
+    ev["renders"] = [ui_event("render", paint=False)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 # ---- UI 原生输出 → 求值器的唯一转换入口 ----
 
 def ui_snapshot():
@@ -440,6 +462,12 @@ CASES = [
                    for m in _turn(r)["window"]["missing"])),
     ("P05-A19", "negative", RED, {"render_evidence_conflict"}, case_a19,
      lambda r: _turn(r)["window"]["layers"].get("ui_render", {}).get("paint_evidence") is False),
+    ("P05-A20", "negative", UNDECIDED, {"render_evidence_missing"}, case_a20,
+     lambda r: "render_evidence_conflict" not in _reasons(r)),
+    ("P05-A21", "negative", UNDECIDED, {"clock_bound_invalid"}, case_a21,
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-A22", "negative", RED, {"missing_source", "render_evidence_conflict"}, case_a22,
+     lambda r: "missing_source" in _reasons(r) and "render_evidence_conflict" in _reasons(r)),
     ("P05-UI01", "positive", PASS, set(), case_ui01,
      lambda r: r["verdict"] == PASS and not _reasons(r)
      and {"session_id", "turn_id", "request_id", "trace_id", "attempt_id",

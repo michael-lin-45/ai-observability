@@ -240,40 +240,81 @@ def case_a15():
     )
 
 
-# ---- 运行证明门：不止字段非空，还要能核原件 ----
+# ---- 运行证明门：不止字段非空，还要绑定 stack/run/制品/进程/响应摘要 ----
 
-def runtime_proof(directory: Path, *, sha="auto", start="2026-11-05T10:00:00+08:00",
-                  exit_code=0) -> dict:
-    manifest = directory / "manifest.json"
-    raw = directory / "raw-response.json"
-    manifest.write_text('{"run":"p10"}', encoding="utf-8")
-    raw.write_text('{"ok":true}', encoding="utf-8")
-    actual = fixture_file_sha256(manifest)
-    return {"manifestPath": str(manifest),
-            "manifestSha256": actual if sha == "auto" else sha,
-            "processStartUtc": start, "exitCode": exit_code,
-            "rawResponsePath": str(raw)}
+def runtime_stack(directory: Path, stack: str, *, run_id=None,
+                  start="2026-11-05T10:00:00+08:00", exit_code=0,
+                  empty_manifest=False, empty_response=False, rewrite_response=False,
+                  corrupt_artifact=False, corrupt_process=False, manifest_sha=None) -> dict:
+    """构造一栈独立的运行原件与证明；每个负控只改一处，保持其余字段可核。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    run_id = run_id or f"run-{stack}"
+    artifact = directory / f"{stack}-artifact.bin"
+    artifact.write_bytes(f"{stack}-artifact-bytes".encode("utf-8"))
+    artifact_sha = fixture_file_sha256(artifact)
+
+    raw = directory / f"{stack}-response.json"
+    original_response = json.dumps({"stack": stack, "ok": True}, sort_keys=True).encode("utf-8")
+    raw.write_bytes(original_response)
+    response_sha = fixture_file_sha256(raw)
+    if rewrite_response:
+        # 声明摘要记录的是原始响应，原件随后被改写，摘要必须对不上。
+        raw.write_text(json.dumps({"stack": stack, "ok": False}, sort_keys=True), encoding="utf-8")
+    if empty_response:
+        raw.write_bytes(b"")
+
+    process_id = 7000 + (0 if stack == "legacy" else 1)
+    manifest = {
+        "stack": stack, "runId": run_id, "release": "release-r37",
+        "artifactId": artifact.name, "artifactSha256": artifact_sha,
+        "processId": process_id, "processStartUtc": start,
+        "responseSha256": response_sha, "fixtureSha256": FILE_SHA,
+    }
+    if corrupt_artifact:
+        # 证明与 manifest 一致地声明了一个不存在的制品摘要，真实字节仍是另一份。
+        manifest["artifactSha256"] = "0" * 64
+        artifact_sha = "0" * 64
+    manifest_path = directory / f"{stack}-manifest.json"
+    manifest_path.write_bytes(b"" if empty_manifest
+                              else json.dumps(manifest, ensure_ascii=False, sort_keys=True,
+                                              indent=2).encode("utf-8"))
+
+    proof = {
+        "stack": stack, "runId": run_id, "release": "release-r37",
+        "manifestPath": str(manifest_path),
+        "manifestSha256": manifest_sha or fixture_file_sha256(manifest_path),
+        "artifactPath": str(artifact), "artifactSha256": artifact_sha,
+        "processId": process_id + (100 if corrupt_process else 0),
+        "processStartUtc": start,
+        "rawResponsePath": str(raw), "rawResponseSha256": response_sha,
+        "exitCode": exit_code,
+    }
+    return proof
 
 
-def _pair(proof):
-    return {"legacy": {"runtimeProof": proof}, "jiuwen": {"runtimeProof": dict(proof)}}
+def runtime_pair(directory: Path, **overrides) -> dict:
+    return {"legacy": {"runtimeProof": runtime_stack(directory, "legacy", **overrides)},
+            "jiuwen": {"runtimeProof": runtime_stack(directory, "jiuwen", **overrides)}}
 
 
 def case_a16():
-    """正控：原件可读、SHA 与字节相符、启动时间带时区、退出码 0 才释放运行态。"""
+    """正控：两栈各自绑定原件、制品、进程与响应摘要，才释放运行态。"""
     with tempfile.TemporaryDirectory(prefix="p10-runtime-ok-") as tmp:
-        report = require_runtime_pairing(_pair(runtime_proof(Path(tmp))))
+        report = require_runtime_pairing(runtime_pair(Path(tmp)))
     return report, PASS, set(), lambda r: r["runtimeReleased"] is True and r["verdict"] == PASS
 
 
 def case_a17():
     """负控：原件路径不存在 → 还没跑过，UNDECIDED，不用 FAIL 自证。"""
     with tempfile.TemporaryDirectory(prefix="p10-runtime-missing-") as tmp:
-        proof = {"manifestPath": str(Path(tmp) / "manifest.json"),
-                 "manifestSha256": "0" * 64,
-                 "processStartUtc": "2026-11-05T10:00:00+08:00",
-                 "exitCode": 0, "rawResponsePath": str(Path(tmp) / "raw.json")}
-        report = require_runtime_pairing(_pair(proof))
+        missing = str(Path(tmp) / "absent.bin")
+        proofs = {}
+        for stack in ("legacy", "jiuwen"):
+            proof = runtime_stack(Path(tmp), stack)
+            for field in ("manifestPath", "artifactPath", "rawResponsePath"):
+                proof[field] = missing
+            proofs[stack] = {"runtimeProof": proof}
+        report = require_runtime_pairing(proofs)
     return report, UNDECIDED, {"ORIGINAL_MISSING"}, lambda r: (
         r["runtimeReleased"] is False
         and any(problem["reason"] == "ORIGINAL_MISSING" for problem in r["problems"]))
@@ -282,7 +323,7 @@ def case_a17():
 def case_a18():
     """负控：声明的 SHA 与原件字节不符，不得只看字段非空。"""
     with tempfile.TemporaryDirectory(prefix="p10-runtime-sha-") as tmp:
-        report = require_runtime_pairing(_pair(runtime_proof(Path(tmp), sha="0" * 64)))
+        report = require_runtime_pairing(runtime_pair(Path(tmp), manifest_sha="0" * 64))
     return report, RED, {"SHA_MISMATCH"}, lambda r: (
         r["runtimeReleased"] is False
         and any(problem["reason"] == "SHA_MISMATCH" for problem in r["problems"]))
@@ -292,7 +333,7 @@ def case_a19():
     """负控：启动时间不带时区，不得隐式按 UTC 解释。"""
     with tempfile.TemporaryDirectory(prefix="p10-runtime-time-") as tmp:
         report = require_runtime_pairing(
-            _pair(runtime_proof(Path(tmp), start="2026-11-05T10:00:00")))
+            runtime_pair(Path(tmp), start="2026-11-05T10:00:00"))
     return report, RED, {"INVALID_START_TIME"}, lambda r: (
         r["runtimeReleased"] is False
         and any(problem["reason"] == "INVALID_START_TIME" for problem in r["problems"]))
@@ -301,10 +342,50 @@ def case_a19():
 def case_a20():
     """负控：进程退出码非 0 的运行不算运行证明。"""
     with tempfile.TemporaryDirectory(prefix="p10-runtime-exit-") as tmp:
-        report = require_runtime_pairing(_pair(runtime_proof(Path(tmp), exit_code=1)))
+        report = require_runtime_pairing(runtime_pair(Path(tmp), exit_code=1))
     return report, RED, {"EXIT_CODE_NONZERO"}, lambda r: (
         r["runtimeReleased"] is False
         and any(problem["reason"] == "EXIT_CODE_NONZERO" for problem in r["problems"]))
+
+
+def case_a21():
+    """负控：空 manifest（0 字节）不得释放运行态，判 UNDECIDED。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-empty-manifest-") as tmp:
+        report = require_runtime_pairing(runtime_pair(Path(tmp), empty_manifest=True))
+    return report, UNDECIDED, {"MANIFEST_EMPTY"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "MANIFEST_EMPTY" for problem in r["problems"]))
+
+
+def case_a22():
+    """负控：空响应不得释放运行态，判 RED。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-empty-response-") as tmp:
+        report = require_runtime_pairing(runtime_pair(Path(tmp), empty_response=True))
+    return report, RED, {"EMPTY_RESPONSE"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "EMPTY_RESPONSE" for problem in r["problems"]))
+
+
+def case_a23():
+    """负控：原件响应被改写后摘要不符，不得放行。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-rewritten-") as tmp:
+        report = require_runtime_pairing(runtime_pair(Path(tmp), rewrite_response=True))
+    return report, RED, {"RESPONSE_DIGEST_MISMATCH"}, lambda r: (
+        r["runtimeReleased"] is False
+        and any(problem["reason"] == "RESPONSE_DIGEST_MISMATCH" for problem in r["problems"]))
+
+
+def case_a24():
+    """负控：制品摘要与进程身份对不上，两栈各报一条，不得放行。"""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-artifact-") as tmp:
+        report = require_runtime_pairing({
+            "legacy": {"runtimeProof": runtime_stack(Path(tmp), "legacy", corrupt_artifact=True)},
+            "jiuwen": {"runtimeProof": runtime_stack(Path(tmp), "jiuwen", corrupt_process=True)},
+        })
+    return report, RED, {"ARTIFACT_MISMATCH", "PROCESS_MISMATCH"}, lambda r: (
+        r["runtimeReleased"] is False
+        and "ARTIFACT_MISMATCH" in r["groupReasons"]
+        and "PROCESS_MISMATCH" in r["groupReasons"])
 
 
 CASES = [
@@ -329,6 +410,10 @@ CASES = [
     ("P10-A18", "negative", case_a18, RED, {"SHA_MISMATCH"}),
     ("P10-A19", "negative", case_a19, RED, {"INVALID_START_TIME"}),
     ("P10-A20", "negative", case_a20, RED, {"EXIT_CODE_NONZERO"}),
+    ("P10-A21", "negative", case_a21, UNDECIDED, {"MANIFEST_EMPTY"}),
+    ("P10-A22", "negative", case_a22, RED, {"EMPTY_RESPONSE"}),
+    ("P10-A23", "negative", case_a23, RED, {"RESPONSE_DIGEST_MISMATCH"}),
+    ("P10-A24", "negative", case_a24, RED, {"ARTIFACT_MISMATCH", "PROCESS_MISMATCH"}),
 ]
 
 
