@@ -27,6 +27,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -45,6 +46,136 @@ def fixture_sha(body: dict) -> str:
     payload = {key: value for key, value in body.items() if key != "sha256"}
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def fixture_file_sha256(path) -> str:
+    """SHA-256 of the fixture file bytes, independent of the normalized body digest."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def compare_normalized_digest(body: dict) -> str:
+    """去自引用 body 的规范化摘要；不得与 fixture_file_sha256 混用为同一判据。"""
+    return fixture_sha(body)
+
+
+def _parse_timestamp(value) -> tuple[float | None, str | None]:
+    """客户端时间戳 → epoch 毫秒；缺时区不按 UTC 猜测，直接返回问题码。
+
+    数字（含数字字符串）是绝对 epoch 毫秒，不需要时区；ISO-8601 字符串必须显式带
+    时区偏移或 ``Z``，否则 ``MISSING_TIMEZONE``，不得隐式补 UTC。
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value), None
+    if not isinstance(value, str):
+        return None, "UNPARSEABLE_TIMESTAMP"
+    text = value.strip()
+    if not text:
+        return None, "UNPARSEABLE_TIMESTAMP"
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+        return float(text), None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None, "UNPARSEABLE_TIMESTAMP"
+    if parsed.tzinfo is None:
+        return None, "MISSING_TIMEZONE"
+    return parsed.timestamp() * 1000.0, None
+
+
+def to_epoch_ms(value):
+    """兼容入口：只返回毫秒；缺时区或无法解析均返回 None（原因见 ``_parse_timestamp``）。"""
+    return _parse_timestamp(value)[0]
+
+
+def compare_api_timestamp(left_value, right_value, tolerance_ms: int = 200) -> dict:
+    """API↔API 时间容差（默认 200ms）；双方都必须显式带时区或同一 epoch 基准。"""
+    left, left_problem = _parse_timestamp(left_value)
+    right, right_problem = _parse_timestamp(right_value)
+    problem = left_problem or right_problem
+    if problem:
+        return {"result": UNDECIDED, "reason": problem,
+                "left": left_value, "right": right_value, "toleranceMs": tolerance_ms}
+    delta = abs(left - right)
+    return {"result": PASS if delta <= tolerance_ms else RED,
+            "deltaMs": delta, "toleranceMs": tolerance_ms}
+
+
+def compare_api_dom_timestamp(api_value, dom_value, tolerance_ms: int = 1500) -> dict:
+    """同栈 API↔DOM 渲染时间容差（默认 1500ms），不是跨栈比较。"""
+    api, api_problem = _parse_timestamp(api_value)
+    dom, dom_problem = _parse_timestamp(dom_value)
+    problem = api_problem or dom_problem
+    if problem:
+        return {"result": UNDECIDED, "reason": problem,
+                "api": api_value, "dom": dom_value, "toleranceMs": tolerance_ms}
+    delta = abs(api - dom)
+    return {"result": PASS if delta <= tolerance_ms else RED,
+            "deltaMs": delta, "toleranceMs": tolerance_ms}
+
+
+DOM_FIELDS = ("cardType", "title", "amount", "button", "entry", "completed")
+DOM_SOURCE_OK = ("fetch", "api", "real")
+
+
+def compare_dom(api: dict, dom: dict) -> dict:
+    """API 卡片与 DOM 卡片一一对应；来源、缺卡、重复、顺序、多余字段都单独判红。"""
+    reasons: list[str] = []
+    details: list[dict] = []
+    source = (dom or {}).get("source")
+    if source not in DOM_SOURCE_OK:
+        reasons.append("MOCK_DOM")
+    api_cards = list((api or {}).get("cards") or [])
+    dom_cards = list((dom or {}).get("cards") or [])
+    # 空卡 / 空卡集会天然“一一对应”，从而假绿；这里先独立判红。
+    if not api_cards and not dom_cards:
+        reasons.append("EMPTY_CARD_SET")
+        details.append({"side": "both", "index": -1, "card": []})
+    for side_label, cards in (("api", api_cards), ("dom", dom_cards)):
+        for index, card in enumerate(cards):
+            if not isinstance(card, dict) or not card or not str(card.get("id") or "").strip():
+                reasons.append("EMPTY_CARD")
+                details.append({"side": side_label, "index": index, "card": card})
+    api_ids = [str(card.get("id")) if isinstance(card, dict) else "" for card in api_cards]
+    dom_ids = [str(card.get("id")) if isinstance(card, dict) else "" for card in dom_cards]
+    if len(dom_ids) != len(set(dom_ids)):
+        reasons.append("CARD_DUPLICATE")
+    if dom_ids != api_ids:
+        if set(api_ids) - set(dom_ids):
+            reasons.append("MISSING_DOM")
+        if set(dom_ids) - set(api_ids):
+            reasons.append("EXTRA_DOM_FIELD")
+        if set(dom_ids) == set(api_ids) and dom_ids != api_ids:
+            reasons.append("CARD_ORDER")
+    dom_by_id = {str(card.get("id")): card for card in dom_cards if isinstance(card, dict)}
+    for api_card in api_cards:
+        if not isinstance(api_card, dict):
+            continue
+        card_id = str(api_card.get("id"))
+        dom_card = dom_by_id.get(card_id)
+        if dom_card is None:
+            continue
+        for field in sorted(set(dom_card) - set(api_card)):
+            reasons.append("EXTRA_DOM_FIELD")
+            details.append({"card": card_id, "field": field})
+        for field in DOM_FIELDS:
+            if field not in api_card:
+                continue
+            if field not in dom_card:
+                reasons.append("MISSING_DOM_FIELD")
+                details.append({"card": card_id, "field": field})
+            elif field == "amount":
+                api_value, api_problem = canonical_amount(api_card[field], field)
+                dom_value, dom_problem = canonical_amount(dom_card[field], field)
+                if api_problem or dom_problem or api_value != dom_value:
+                    reasons.append("VALUE_MISMATCH")
+                    details.append({"card": card_id, "field": field,
+                                    "api": api_card[field], "dom": dom_card[field]})
+            elif _scalar(api_card[field]) != _scalar(dom_card[field]):
+                reasons.append("VALUE_MISMATCH")
+                details.append({"card": card_id, "field": field,
+                                "api": api_card[field], "dom": dom_card[field]})
+    return {"verdict": RED if reasons else PASS,
+            "reasons": sorted(set(reasons)), "details": details}
 
 
 def canonical_amount(raw, currency_side):
@@ -112,26 +243,238 @@ def _scalar(value):
 
 STACKS = ("legacy", "jiuwen")
 
+COMPONENT_ONLY = "COMPONENT_ONLY"
+ORIGINAL_MISSING = "ORIGINAL_MISSING"
+ORIGINAL_UNREADABLE = "ORIGINAL_UNREADABLE"
+SHA_MISMATCH = "SHA_MISMATCH"
+INVALID_START_TIME = "INVALID_START_TIME"
+EXIT_CODE_NONZERO = "EXIT_CODE_NONZERO"
+MANIFEST_EMPTY = "MANIFEST_EMPTY"
+MANIFEST_SCHEMA_INVALID = "MANIFEST_SCHEMA_INVALID"
+STACK_MISMATCH = "STACK_MISMATCH"
+RUN_RELEASE_MISMATCH = "RUN_RELEASE_MISMATCH"
+ARTIFACT_MISMATCH = "ARTIFACT_MISMATCH"
+PROCESS_MISMATCH = "PROCESS_MISMATCH"
+EMPTY_RESPONSE = "EMPTY_RESPONSE"
+RESPONSE_DIGEST_MISMATCH = "RESPONSE_DIGEST_MISMATCH"
+SHARED_ORIGINAL = "SHARED_ORIGINAL"
 
-def compare(fixture: dict, sides: dict) -> dict:
-    """Field-level comparison of two stacks consuming one fixture."""
+# 运行证明必须把 stack / run-release / 制品 / 进程 / 响应摘要各自绑定，字段非空不算证明。
+RUNTIME_PROOF_FIELDS = ("stack", "runId", "release", "manifestPath", "manifestSha256",
+                        "artifactPath", "artifactSha256", "processId", "processStartUtc",
+                        "rawResponsePath", "rawResponseSha256", "exitCode")
+MANIFEST_FIELDS = ("stack", "runId", "release", "artifactSha256", "processId",
+                   "processStartUtc", "responseSha256", "fixtureSha256")
+# 原件不存在/为空不是“证据造假”，而是还没有原件：判 UNDECIDED，不自证成 FAIL。
+SOFT_RUNTIME_REASONS = (COMPONENT_ONLY, ORIGINAL_MISSING, ORIGINAL_UNREADABLE, MANIFEST_EMPTY)
+
+
+def _sha256_bytes(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _read_original(proof: dict, field: str, stack: str) -> tuple[bytes | None, dict | None]:
+    path = Path(str(proof.get(field)))
+    if not path.is_file():
+        return None, {"stack": stack, "reason": ORIGINAL_MISSING, "field": field,
+                      "path": str(proof.get(field))}
+    try:
+        return path.read_bytes(), None
+    except OSError:
+        return None, {"stack": stack, "reason": ORIGINAL_UNREADABLE, "field": field,
+                      "path": str(proof.get(field))}
+
+
+def _verify_runtime_proof(proof: dict, stack: str) -> dict | None:
+    """真核一条运行证明；返回问题项，``None`` 表示通过。
+
+    一条证明要同时绑定：stack、run/release、实际制品字节、进程身份、原始响应字节。
+    只是字段非空不够；空 manifest、空响应、摘要不符都不得释放运行态。
+    """
+    missing = [field for field in RUNTIME_PROOF_FIELDS if proof.get(field) in (None, "")]
+    if missing:
+        return {"stack": stack, "reason": COMPONENT_ONLY, "missing": missing}
+
+    if proof.get("stack") != stack:
+        return {"stack": stack, "reason": STACK_MISMATCH, "expected": stack,
+                "actual": proof.get("stack")}
+
+    manifest_bytes, problem = _read_original(proof, "manifestPath", stack)
+    if problem:
+        return problem
+    artifact_bytes, problem = _read_original(proof, "artifactPath", stack)
+    if problem:
+        return problem
+    response_bytes, problem = _read_original(proof, "rawResponsePath", stack)
+    if problem:
+        return problem
+
+    if _sha256_bytes(manifest_bytes) != str(proof.get("manifestSha256") or "").strip().lower():
+        return {"stack": stack, "reason": SHA_MISMATCH,
+                "declared": proof.get("manifestSha256"),
+                "actual": _sha256_bytes(manifest_bytes)}
+
+    if not manifest_bytes.strip():
+        return {"stack": stack, "reason": MANIFEST_EMPTY, "path": str(proof.get("manifestPath"))}
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as invalid:
+        return {"stack": stack, "reason": MANIFEST_SCHEMA_INVALID, "detail": str(invalid)}
+    if not isinstance(manifest, dict):
+        return {"stack": stack, "reason": MANIFEST_SCHEMA_INVALID, "detail": "manifest 不是对象"}
+    missing_fields = [field for field in MANIFEST_FIELDS if manifest.get(field) in (None, "")]
+    if missing_fields:
+        return {"stack": stack, "reason": MANIFEST_SCHEMA_INVALID, "missing": missing_fields}
+
+    if manifest.get("stack") != stack:
+        return {"stack": stack, "reason": STACK_MISMATCH, "expected": stack,
+                "actual": manifest.get("stack")}
+    if (str(manifest.get("runId")) != str(proof.get("runId"))
+            or str(manifest.get("release")) != str(proof.get("release"))):
+        return {"stack": stack, "reason": RUN_RELEASE_MISMATCH,
+                "manifest": {"runId": manifest.get("runId"), "release": manifest.get("release")},
+                "proof": {"runId": proof.get("runId"), "release": proof.get("release")}}
+
+    artifact_actual = _sha256_bytes(artifact_bytes)
+    artifact_declared = str(proof.get("artifactSha256") or "").strip().lower()
+    if artifact_actual != artifact_declared \
+            or str(manifest.get("artifactSha256") or "").strip().lower() != artifact_declared:
+        return {"stack": stack, "reason": ARTIFACT_MISMATCH,
+                "declared": {"proof": artifact_declared,
+                             "manifest": manifest.get("artifactSha256")},
+                "actual": artifact_actual}
+
+    _, time_problem = _parse_timestamp(proof.get("processStartUtc"))
+    if time_problem:
+        return {"stack": stack, "reason": INVALID_START_TIME, "detail": time_problem,
+                "value": proof.get("processStartUtc")}
+    if (str(manifest.get("processId")) != str(proof.get("processId"))
+            or str(manifest.get("processStartUtc")) != str(proof.get("processStartUtc"))):
+        return {"stack": stack, "reason": PROCESS_MISMATCH,
+                "manifest": {"processId": manifest.get("processId"),
+                             "processStartUtc": manifest.get("processStartUtc")},
+                "proof": {"processId": proof.get("processId"),
+                          "processStartUtc": proof.get("processStartUtc")}}
+
+    response_actual = _sha256_bytes(response_bytes)
+    response_declared = str(proof.get("rawResponseSha256") or "").strip().lower()
+    if not response_bytes.strip():
+        return {"stack": stack, "reason": EMPTY_RESPONSE,
+                "path": str(proof.get("rawResponsePath"))}
+    if response_actual != response_declared \
+            or str(manifest.get("responseSha256") or "").strip().lower() != response_declared:
+        return {"stack": stack, "reason": RESPONSE_DIGEST_MISMATCH,
+                "declared": {"proof": response_declared,
+                             "manifest": manifest.get("responseSha256")},
+                "actual": response_actual}
+
+    exit_code = proof.get("exitCode")
+    if isinstance(exit_code, bool) or not isinstance(exit_code, int) or exit_code != 0:
+        return {"stack": stack, "reason": EXIT_CODE_NONZERO, "value": exit_code}
+    return None
+
+
+def _shared_originals(left: dict, right: dict, stack_left: str, stack_right: str) -> list[dict]:
+    """两栈必须各自绑定本轮原件；共用同一份 manifest/制品/响应/run 不算两栈运行。"""
+    shared = []
+    for field in ("manifestPath", "artifactPath", "rawResponsePath", "runId"):
+        if str(left.get(field)) == str(right.get(field)):
+            shared.append({"reason": SHARED_ORIGINAL, "field": field,
+                           "stacks": [stack_left, stack_right], "value": str(left.get(field))})
+    return shared
+
+
+def require_runtime_pairing(evidence: dict) -> dict:
+    """运行态准入入口：组件层结果不得被当成真实双栈结论。
+
+    两栈都给出可核验的本轮运行证明（各自绑定 stack、run/release、实际制品、进程与
+    原始响应摘要）才释放运行态。纯组件结果没有这些字段，必然被判 ``COMPONENT_ONLY``；
+    原件缺失/空 manifest 判 ``UNDECIDED``（还没跑，不是失败自证），其余不符判红。
+    """
+    problems: list[dict] = []
+    verified: dict[str, dict] = {}
+    for stack in STACKS:
+        proof = ((evidence or {}).get(stack) or {}).get("runtimeProof") or {}
+        problem = _verify_runtime_proof(proof, stack)
+        if problem:
+            problems.append(problem)
+        else:
+            verified[stack] = proof
+    if not problems and len(verified) == 2:
+        problems.extend(_shared_originals(verified["legacy"], verified["jiuwen"],
+                                          "legacy", "jiuwen"))
+    if not problems:
+        return {"verdict": PASS, "groupReasons": [], "problems": [], "runtimeReleased": True}
+    reasons = sorted({problem["reason"] for problem in problems})
+    verdict = UNDECIDED if all(reason in SOFT_RUNTIME_REASONS for reason in reasons) else RED
+    return {"verdict": verdict, "groupReasons": reasons,
+            "problems": problems, "runtimeReleased": False}
+
+
+def compare(fixture: dict, sides: dict, *, fixture_file_sha256: str | None = None,
+            ignored_fields: list[str] | None = None) -> dict:
+    """Field-level comparison of two stacks consuming one fixture.
+
+    ``fixture_file_sha256`` 是夹具文件字节哈希，与 ``compare_normalized_digest`` 分开记录；
+    ``ignored_fields`` 只用来拒绝“配置忽略缺失字段”，比较器本身不提供静默忽略能力。
+    """
     problems: list[dict] = []
     checks: list[dict] = []
+    group_reasons: list[str] = []
 
     expected_sha = fixture.get("sha256")
     computed_sha = fixture_sha(fixture)
     if expected_sha != computed_sha:
         problems.append({"field": "fixture.sha256", "reason": "FIXTURE_DIGEST_MISMATCH",
                          "legacy": expected_sha, "jiuwen": computed_sha})
-        return _report(RED, problems, checks, fixture, expected_sha)
+        return _report(RED, problems, checks, fixture, expected_sha,
+                       fixture_file_sha256, group_reasons)
+
+    # 夹具文件字节与每侧声明的消费证明必须一致；摘要一致不代表消费了同一文件。
+    if fixture_file_sha256 is not None:
+        for stack in STACKS:
+            declared_file = (sides.get(stack) or {}).get("fixtureFileSha256")
+            if declared_file != fixture_file_sha256:
+                problems.append({"field": f"{stack}.fixtureFileSha256", "reason": "FIXTURE_FILE_DRIFT",
+                                 "legacy": fixture_file_sha256, "jiuwen": declared_file})
+        if problems:
+            group_reasons.append("FIXTURE_FILE_DRIFT")
+            return _report(RED, problems, checks, fixture, computed_sha,
+                           fixture_file_sha256, group_reasons)
 
     for stack in STACKS:
         declared = (sides.get(stack) or {}).get("fixtureSha256")
         if declared != computed_sha:
             problems.append({"field": f"{stack}.fixtureSha256", "reason": "SIDE_FIXTURE_MISMATCH",
                              "legacy": computed_sha, "jiuwen": declared})
+
+    # 来源必须逐侧显式绑定：字段缺失不是「没声明」，而是没有来源证明，直接判红。
+    source_problems = []
+    for stack in STACKS:
+        side = sides.get(stack) or {}
+        bound = side.get("sourceBound")
+        artifact = side.get("artifactSource")
+        if bound is not True:
+            source_problems.append({
+                "field": f"{stack}.sourceBound",
+                "reason": "SOURCE_UNBOUND_MISSING" if bound is None else "SOURCE_UNBOUND",
+                "legacy": side.get("sourceBound"), "jiuwen": side.get("artifactSource")})
+        if not artifact:
+            source_problems.append({"field": f"{stack}.artifactSource",
+                                    "reason": "SOURCE_UNBOUND_MISSING",
+                                    "legacy": side.get("sourceBound"), "jiuwen": None})
+        elif str(artifact).strip().lower() in ("stub", "mock", "stale"):
+            source_problems.append({"field": f"{stack}.artifactSource",
+                                    "reason": "SOURCE_UNBOUND",
+                                    "legacy": side.get("sourceBound"), "jiuwen": artifact})
+    if source_problems:
+        problems.extend(source_problems)
+        group_reasons.append("SOURCE_UNBOUND")
+        return _report(RED, problems, checks, fixture, computed_sha,
+                       fixture_file_sha256, group_reasons)
     if problems:
-        return _report(RED, problems, checks, fixture, computed_sha)
+        return _report(RED, problems, checks, fixture, computed_sha,
+                       fixture_file_sha256, group_reasons)
 
     # The shared fixture is an oracle, not merely a digest claimed by both sides.
     # Reject shared omissions and shared wrong values before side-to-side comparison.
@@ -144,6 +487,8 @@ def compare(fixture: dict, sides: dict) -> dict:
             return canonical_rate(value, item.get("annualRateUnit", "pct"))
         return _scalar(value), None
 
+    ignored = set(ignored_fields or [])
+    expected_views: dict[str, dict] = {}
     malformed = False
     for stack in ("legacy", "jiuwen"):
         side = sides.get(stack) or {}
@@ -154,10 +499,22 @@ def compare(fixture: dict, sides: dict) -> dict:
                 malformed = True
                 continue
             for field, expected in fixture[section].items():
+                key = f"{section}.{field}"
                 if field not in value:
-                    problems.append({"field": f"{stack}.{section}.{field}", "reason": "MISSING_REQUIRED_FIELD"})
-                elif canonical(field, value[field], value) != canonical(field, expected, fixture[section]):
-                    problems.append({"field": f"{stack}.{section}.{field}", "reason": "FIXTURE_VALUE_MISMATCH"})
+                    reason = "UNAPPROVED_MISSING" if key in ignored else "MISSING_REQUIRED_FIELD"
+                    problems.append({"field": f"{stack}.{key}", "reason": reason, "expected": expected})
+                    if reason == "UNAPPROVED_MISSING":
+                        group_reasons.append("UNAPPROVED_MISSING")
+                else:
+                    actual = value[field]
+                    ok = canonical(field, actual, value) == canonical(field, expected, fixture[section])
+                    expected_views.setdefault(key, {})[stack] = {
+                        "expected": expected, "actual": actual, "ok": ok,
+                        "canonical": canonical(field, actual, value),
+                    }
+                    if not ok:
+                        problems.append({"field": f"{stack}.{key}", "reason": "FIXTURE_VALUE_MISMATCH",
+                                         "legacy": expected, "jiuwen": actual})
         products = side.get("products")
         if not isinstance(products, list) or any(not isinstance(item, dict) for item in products):
             problems.append({"field": f"{stack}.products", "reason": "MISSING_REQUIRED_SECTION"})
@@ -173,12 +530,37 @@ def compare(fixture: dict, sides: dict) -> dict:
         for expected in fixture["products"]:
             item = by_id.get(expected["id"], {})
             for field, expected_value in expected.items():
+                key = f"products[{expected['id']}].{field}"
                 if field not in item:
-                    problems.append({"field": f"{stack}.products[{expected['id']}].{field}", "reason": "MISSING_REQUIRED_FIELD"})
-                elif canonical(field, item[field], item) != canonical(field, expected_value, expected):
-                    problems.append({"field": f"{stack}.products[{expected['id']}].{field}", "reason": "FIXTURE_VALUE_MISMATCH"})
+                    reason = "UNAPPROVED_MISSING" if key in ignored else "MISSING_REQUIRED_FIELD"
+                    problems.append({"field": f"{stack}.{key}", "reason": reason, "expected": expected_value})
+                    if reason == "UNAPPROVED_MISSING":
+                        group_reasons.append("UNAPPROVED_MISSING")
+                else:
+                    actual = item[field]
+                    ok = canonical(field, actual, item) == canonical(field, expected_value, expected)
+                    expected_views.setdefault(key, {})[stack] = {
+                        "expected": expected_value, "actual": actual, "ok": ok,
+                        "canonical": canonical(field, actual, item),
+                    }
+                    if not ok:
+                        problems.append({"field": f"{stack}.{key}", "reason": "FIXTURE_VALUE_MISMATCH",
+                                         "legacy": expected_value, "jiuwen": actual})
+
+    # 两侧都等于同一个错误值：字段级虽 EQUAL，但组级必须单独判红，不得当 PASS。
+    for key, views in expected_views.items():
+        left, right = views.get("legacy"), views.get("jiuwen")
+        if not left or not right or left["ok"] or right["ok"]:
+            continue
+        if left["canonical"] == right["canonical"]:
+            group_reasons.append("SHARED_WRONG_VALUE")
+            problems.append({"field": key, "reason": "SHARED_WRONG_VALUE",
+                             "legacy": left["actual"], "jiuwen": right["actual"],
+                             "expected": left["expected"]})
+
     if malformed:
-        return _report(RED, problems, checks, fixture, computed_sha)
+        return _report(RED, problems, checks, fixture, computed_sha,
+                       fixture_file_sha256, group_reasons)
 
     # account / risk scalars
     for section in ("account", "risk"):
@@ -267,18 +649,23 @@ def compare(fixture: dict, sides: dict) -> dict:
                 problems.append({"field": key, "reason": "VALUE_MISMATCH",
                                  "legacy": left_item.get(field), "jiuwen": right_item.get(field)})
 
-    return _report(RED if problems else PASS, problems, checks, fixture, computed_sha)
+    return _report(RED if problems else PASS, problems, checks, fixture, computed_sha,
+                   fixture_file_sha256, group_reasons)
 
 
-def _report(verdict, problems, checks, fixture, sha):
+def _report(verdict, problems, checks, fixture, sha,
+            fixture_file_sha256=None, group_reasons=None):
     return {
         "verdict": verdict,
         "fixtureId": fixture.get("fixtureId"),
+        "fixtureFileSha256": fixture_file_sha256,
+        "compareNormalizedDigest": sha,
         "fixtureSha256": sha,
+        "groupReasons": sorted(set(group_reasons or [])),
         "fieldsCompared": len(checks),
         "problems": problems,
         "problemCount": len(problems),
-        "note": "规范值比较；展示格式差异不计差异，任何字段差异都点名两侧来源",
+        "note": "规范值比较；夹具文件字节与规范化摘要分开，任何字段差异都点名两侧来源",
     }
 
 
@@ -297,11 +684,12 @@ def main(argv=None):
     try:
         fixture = load(args.fixture)
         sides = {"legacy": load(args.legacy), "jiuwen": load(args.jiuwen)}
+        file_digest = fixture_file_sha256(args.fixture)
     except (OSError, json.JSONDecodeError) as broken:
         print(json.dumps({"verdict": UNDECIDED, "reason": str(broken)}, ensure_ascii=False))
         return 2
 
-    report = compare(fixture, sides)
+    report = compare(fixture, sides, fixture_file_sha256=file_digest)
     body = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         Path(args.report).write_text(body, encoding="utf-8")
