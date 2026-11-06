@@ -24,6 +24,9 @@ import psutil
 
 MONEY_ROLES = ('intent', 'balance', 'transfer', 'wealth-advisor', 'wealth-purchase', 'general-assistant')
 MONEY_SYSTEM = 'mobile-bank-jiuwen-java'
+MONEY_PREPARE_PROFILE = 'consumer-transfer-money-v1'
+MONEY_DISPATCH_PROFILE = 'consumer-transfer-dispatch-v1'
+MONEY_DISPATCH_DECLARATION = 'isolated-original-sdk-v1'
 BOOTSTRAP_KEYS = ('OBS_BOOTSTRAP_ADMIN_USERNAME', 'OBS_BOOTSTRAP_ADMIN_PASSWORD')
 LEGACY_SDK_QUERY_PROPERTY = 'openjiuwen.service.query.legacy-sdk-stream-enabled'
 
@@ -33,7 +36,7 @@ def validate_money_shape(profile):
                 'manifest_sha256', 'role_lock_sha256', 'controller_sha256'}
     if (not isinstance(profile, dict) or set(profile) != expected
             or type(profile.get('schema')) is not int or profile['schema'] != 1
-            or profile['profileId'] != 'consumer-transfer-money-v1'
+            or profile['profileId'] not in (MONEY_PREPARE_PROFILE, MONEY_DISPATCH_PROFILE)
             or profile['system_key'] != MONEY_SYSTEM or profile['enabled_roles'] != ['transfer']):
         raise RuntimeError('MONEY_PROFILE_INVALID')
     for key in ('manifest_sha256', 'role_lock_sha256', 'controller_sha256'):
@@ -95,6 +98,18 @@ def legacy_sdk_query_arg(baseline, durable_profile, money_profile, fresh_databas
             or durable_profile.get('inputSourceMode') != 'DELAY_REMOTE_FINAL_V2'):
         raise RuntimeError('LEGACY_SDK_QUERY_PROFILE_INVALID')
     return '--' + LEGACY_SDK_QUERY_PROPERTY + '=true'
+
+
+def validate_dispatch_deployment(baseline, durable_profile, money_profile, fresh_database, resume_data):
+    declaration = baseline.get('nativeTransferDispatch')
+    enabled = money_profile is not None and money_profile['profileId'] == MONEY_DISPATCH_PROFILE
+    if declaration is None and not enabled:
+        return
+    if (declaration != MONEY_DISPATCH_DECLARATION or not enabled or not fresh_database or resume_data
+            or durable_profile is None or durable_profile.get('schema') != 4
+            or baseline.get('nativeDatabaseMode') != 'fresh-isolated-v1'
+            or baseline.get('legacySdkQueryBridge') is not None):
+        raise RuntimeError('NATIVE_TRANSFER_DISPATCH_PROFILE_INVALID')
 
 
 def clean_bootstrap_environment(environment):
@@ -163,6 +178,9 @@ def prepare_agent_launch(role, command, environment, profile):
     result = list(command) + ['--bank.money-execution.enabled=' + str(enabled).lower()]
     if enabled:
         result += ['--bank.money-execution.system-key=' + MONEY_SYSTEM]
+        if profile['profileId'] == MONEY_DISPATCH_PROFILE:
+            result += ['--bank.money-execution.pending-projection.enabled=true',
+                       '--bank.money-execution.decisions.enabled=true']
     return result, clean_money_environment(environment)
 
 
@@ -568,6 +586,8 @@ def main():
         raise RuntimeError('PORT_OCCUPIED_NO_PROCESS_STOPPED')
     env = clean_bootstrap_environment(clean_money_environment(os.environ))
     manifest_data = json.loads(manifest.read_text(encoding='utf-8'))
+    validate_dispatch_deployment(manifest_data['baseline'], durable_profile, money_profile,
+                                 args.fresh_database, args.resume_data)
     legacy_query = legacy_sdk_query_arg(manifest_data['baseline'], durable_profile, money_profile, args.fresh_database)
     explicit_endpoints = endpoints if manifest_data['baseline'].get('nativeEndpointProfile') is not None else None
     java_path = native_java(args.release, manifest_data)

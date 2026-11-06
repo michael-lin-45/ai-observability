@@ -73,6 +73,42 @@ class MoneyProfileTest(unittest.TestCase):
                 self.assertEqual(['--bank.money-execution.system-key=mobile-bank-jiuwen-java'] if enabled else [],[a for a in actual if a.startswith('--bank.money-execution.system-key=')])
                 self.assertEqual(environment,env);self.assertEqual(self.command(role),command)
 
+    def test_dispatch_requires_frozen_declaration_and_a_fresh_schema_four_window(self):
+        profile = {**self.profile, 'profileId': self.m.MONEY_DISPATCH_PROFILE}
+        self.save(profile)
+        self.assertEqual(profile, self.m.load_money_profile(self.file, self.root, self.controller))
+        baseline = {'nativeTransferDispatch': self.m.MONEY_DISPATCH_DECLARATION,
+                    'nativeDatabaseMode': 'fresh-isolated-v1'}
+        current = {'schema': 4}
+        self.m.validate_dispatch_deployment(baseline, current, profile, True, False)
+        self.m.validate_dispatch_deployment({}, current, self.profile, True, False)
+        for arguments in (
+                ({}, current, profile, True, False),
+                (baseline, current, None, True, False),
+                (baseline, current, self.profile, True, False),
+                (baseline, {'schema': 3}, profile, True, False),
+                (baseline, current, profile, False, False),
+                (baseline, current, profile, True, True),
+                ({**baseline, 'nativeDatabaseMode': 'owned-copy'}, current, profile, True, False),
+                ({**baseline, 'legacySdkQueryBridge': 'readonly-root-v1'}, current, profile, True, False)):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(RuntimeError, 'NATIVE_TRANSFER_DISPATCH_PROFILE_INVALID'):
+                self.m.validate_dispatch_deployment(*arguments)
+
+    def test_dispatch_flags_only_exist_on_the_owned_transfer_role(self):
+        dispatch = {**self.profile, 'profileId': self.m.MONEY_DISPATCH_PROFILE}
+        controlled = ['--bank.money-execution.pending-projection.enabled=true',
+                      '--bank.money-execution.decisions.enabled=true']
+        for role in self.m.MONEY_ROLES:
+            for profile in (None, self.profile, dispatch):
+                command, env = self.m.prepare_agent_launch(role, self.command(role),
+                    {'BANK_MONEY_EXECUTION_DECISIONS_ENABLED': 'true'}, profile)
+                self.assertEqual({}, env)
+                self.assertEqual(controlled if role == 'transfer' and profile == dispatch else [],
+                                 [arg for arg in command if arg in controlled])
+        for flag in controlled:
+            with self.assertRaisesRegex(RuntimeError, 'MONEY_AGENT_OPTIONS_CONFLICT'):
+                self.m.prepare_agent_launch('transfer', self.command('transfer') + [flag], {}, dispatch)
+
     def test_inherited_money_and_json_jvm_injection_are_removed_without_echo(self):
         env={'BANK_MONEY_EXECUTION_ENABLED':'true','bank.money-execution.system-key':'wrong',
             'SPRING_APPLICATION_JSON':'private-config','JAVA_TOOL_OPTIONS':'private-config','_JAVA_OPTIONS':'private-config','JDK_JAVA_OPTIONS':'private-config','SAFE':'keep'}
