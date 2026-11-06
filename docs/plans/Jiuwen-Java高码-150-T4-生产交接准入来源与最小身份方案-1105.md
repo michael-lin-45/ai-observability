@@ -1,6 +1,6 @@
 # 150 T4 生产交接准入来源与最小身份方案
 
-> **150 T4-ROOT当前停止点（1106，覆盖下方历史）**：150 T4-ROOT原持久Source只读SPI/DTO、银行鉴权消费组件及当前银行合同限定通过：Spec123项，S定向78及Full934项（4条件SKIP），银行18类189项、六类40项均零F/E；完整六矩阵6 PASS、12份原Source裁定读取一致，实际JAR另一JVM冷读一致。正式94不变，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。 C-12投影与C-13受理/原claim Java组件已交付；C-13生产SDK持久交接/恢复调度仍未交付，公开HTTP/UI/gateway由C-11原owner接线，A系列未签。下一优先T4-DISPATCH：原子受理+dispatch intent，绑定真实private Root/Leaf及post-prepare SDK/Source身份；发送或准入未知持久诊断、不盲重发、不复进body。身份A已批准不重问，142 Leaf来源A/B仍未选。
+> **150 T4-DISPATCH 当前停止点（1106）** 150 T4-DISPATCH 的 C-13 显式 v2 SDK 持久交接与恢复调度在 Java 执行侧及隔离银行合同范围完成。Runtime App Full 2062 项，4 个 JDK 17 条件 SKIP，零失败和错误。银行回归 204 项及六矩阵独立构建 42 项全部通过，完整六矩阵 6 PASS，封装 JAR 冷窗 7 PASS。 C-12 投影、C-13 执行侧和原持久 Root Source 出口均可供 Java 消费。公开 bank HTTP、gateway 和 UI 由 C-11 原 owner 接线。A 系列、新候选、原生及实际资金 NOT_RUN。正式 94 保持 85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。AGT-020 WAITING_SOURCE。
 
 > **T4-AUTH最终回执**：150 T4-AUTH在已批准A范围内源码/身份组件及SessionAccess组合消费限定通过：新增Demo caller校验、永久新会话owner/创建引用及原C-12/C-13请求级消费，普通读不补owner，旧会话不追认。最终fresh13类155项零F/E/skip、actual0；新JAR真实执行创建/原重放/撤销拒绝，8个新增class实际装载绑定。104 main class中旧96字节不变，装配/POM/依赖/R/S/Core不变；真实AOF冷副本守恒，105个累计PID/birth离场。首轮编译1保留，私仓复制中断原exit未采集、续作独立核齐无覆盖。正式94仍85 PASS/2 FAIL/6 NOT_RUN/1 SKIP，AGT-020 WAITING_SOURCE；新候选/native/实际资金NOT_RUN。 身份来源A已选择且Java身份组件已交付，无需重问；实际部署凭据与C-11公开HTTP/UI/gateway由原owner受控接线，当前公开准入/A系列仍BLOCKED。唯一下一主线单元为T4原SDK持久交接/恢复：原子保存唯一受理与dispatch intent，绑定原Root/Leaf/private input，经原handler交接；发送或准入未知不盲重发，不复进body。142 Leaf来源A/B仍未选，149-R01已闭结果保持。
 
@@ -108,3 +108,22 @@ targeted-01编译actual1/测试0，无XML，移除错误的App生产依赖借用
 C-12投影与C-13受理/原claim Java组件已交付；C-13生产SDK持久交接/恢复调度仍未交付，公开HTTP/UI/gateway由C-11原owner接线，A系列未签。下一优先T4-DISPATCH：原子受理+dispatch intent，绑定真实private Root/Leaf及post-prepare SDK/Source身份；发送或准入未知持久诊断、不盲重发、不复进body。身份A已批准不重问，142 Leaf来源A/B仍未选。
 
 R=c774df931e55081fb737616f3219714342bc389f；S=a25d90877f95c90fa798daae48dde7fad4e09de2；Core=ac36747815034ea49af25e66f4887544a9be3696只读。W生产起点b8101c37762b2b8523baab5d2c5528a7282c2c5a；本批W提交后再记commit，不伪称未提交HEAD。构建根C:/Jiuwen/builds/p09-150-root-port-1106，独立私仓8399文件、父仓不写。规则2026-11-05.r2；用户规则/配置及外包WIP保留。
+
+
+## C-11公开入口接线交付清单（1106）
+
+归属：C-11公开bank HTTP入口、gateway凭据通路及UI消费由外包原owner单写；主线提供已批准A的BankDemoCallerVerifier、BankDemoSessionOwnership、BankDemoSessionAccess和执行侧C-12/C-13/Root Java能力。主线不代写对方入口、不发布实际凭据、不启现役服务。T4-DISPATCH 的 Java 执行侧已随本轮原件交付。公开接线以原 owner 在自身入口上的真实验证为准。
+
+1. 原owner在隔离Demo部署受控配置调用者凭据目录与systemKey，保持无缺省放行；gateway转发真实请求Authorization到bank入口，不用OBSSESSION、观测binding_token或客户端身份头替代。实际凭据只走部署配置，不进报告、测试证据或响应。
+2. 仅真实会话创建入口调用BankDemoSessionOwnership.createNewSession；新会话和创建引用原子持久化。后续C-12/C-13/Root读取、首次决定、同决定重放都从当前请求取Authorization，调用BankDemoSessionAccess.authenticateAndAuthorize及其持久requireOwner路径；不补登旧会话。后台worker不读取请求线程凭据，不把凭据写进intent。
+3. C-12按session调用BankPendingTransferQueries.read，透出原Leaf标识/operation/attempt/version；C-13调用执行侧BankTransferDecisions.submit，顺序固定为auth+owner→原回执重放→miss核投影版本。真实v2接线须由固定Root/Leaf源装配ServePendingInputTargetQuery、原RequestHandler/Source factory与SdkUserInputDispatcher、同Runtime Redis和原Source只读port；由服务生命周期启动/停止同一BankTransferDispatches owner。公开HTTP响应只映射受理与回执，不在控制器重发原确认或执行body。
+4. 普通Root查询用BankRootDecisionQueries读取原producer/session/turn；按C-13业务tuple查询时调用鉴权的BankTransferDispatches.inspect，只返回实际准入绑定的rootInput与原Source状态。缺回执WAITING_SOURCE；发送未知保诊断，不从HTTP200、任意INPUT_REQUIRED、消息ID或ACCEPTED补结果。
+5. 完成标准：真凭据及真实会话归属贯通bank/gateway；无凭据/撤销/跨会话即使命中旧回执也拒绝；同决定保首回执且不新增SDK输入，异决定冲突，旧版本只在miss拒绝；记录SDK原准入/Source原回执与真实body计数，取消成功行0；超时/断流/冷重启不重新执行、不假造取消或资金结果。公开A系列在自身候选与实际入口证据齐备后另签。
+
+可并行：原owner准备隔离配置、gateway透传、C-12与Root读口联调。C-13 的接线可以消费已准出的 T4-DISPATCH Java 组件。公开开放仍须完成原 owner 的 C-11 装配与负控。只能整理证据：历史无owner会话、旧pending和未批准原生/实际资金窗口。身份来源A已批准，无须再选身份域；142 Leaf来源A/B不混同。
+
+## 150 T4-DISPATCH 交付回执（1106）
+
+150 T4-DISPATCH 的 C-13 显式 v2 SDK 持久交接与恢复调度在 Java 执行侧及隔离银行合同范围完成。Runtime App Full 2062 项，4 个 JDK 17 条件 SKIP，零失败和错误。银行回归 204 项及六矩阵独立构建 42 项全部通过，完整六矩阵 6 PASS，封装 JAR 冷窗 7 PASS。 C-12 投影、C-13 执行侧和原持久 Root Source 出口均可供 Java 消费。公开 bank HTTP、gateway 和 UI 由 C-11 原 owner 接线。A 系列、新候选、原生及实际资金 NOT_RUN。正式 94 保持 85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。AGT-020 WAITING_SOURCE。
+
+W 实施提交 `cc40493093ac908f0af845c218141ecf9cab9225`，R `dec0ddc467e65a6ca28df180144319767cb34caf`。详见[交付报告](../tests/observability/Jiuwen-Java高码-P09-C13持久SDK交接与冷恢复合同报告-1106.md)。
