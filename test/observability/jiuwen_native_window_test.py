@@ -79,6 +79,20 @@ class OwnershipTest(unittest.TestCase):
         self.assertEqual('http://127.0.0.1:18310', command[command.index('--gateway') + 1])
         self.assertEqual('http://127.0.0.1:19090', command[command.index('--observability') + 1])
 
+    def test_legacy_sdk_query_requires_explicit_fresh_no_money_source_v2(self):
+        baseline = {'legacySdkQueryBridge': 'readonly-root-v1'}
+        profile = {'schema': 3, 'inputSourceMode': 'DELAY_REMOTE_FINAL_V2'}
+        prop = 'OPENJIUWEN_SERVICE_QUERY_LEGACYSDKSTREAMENABLED'
+        self.assertNotIn(prop, self.m.clean_money_environment({prop: 'true'}))
+        self.assertIsNone(self.m.legacy_sdk_query_arg({}, profile, None, True))
+        self.assertEqual('--openjiuwen.service.query.legacy-sdk-stream-enabled=true',
+                         self.m.legacy_sdk_query_arg(baseline, profile, None, True))
+        for selected, durable, money, fresh in (
+                (baseline, profile, {}, True), (baseline, profile, None, False),
+                (baseline, {'schema': 2}, None, True), ({'legacySdkQueryBridge': True}, profile, None, True)):
+            with self.assertRaisesRegex(RuntimeError, 'LEGACY_SDK_QUERY_PROFILE_INVALID'):
+                self.m.legacy_sdk_query_arg(selected, durable, money, fresh)
+
     def test_endpoint_declaration_cannot_fall_back_to_legacy_or_a_different_manifest(self):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as directory:

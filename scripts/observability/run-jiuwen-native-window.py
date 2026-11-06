@@ -25,6 +25,7 @@ import psutil
 MONEY_ROLES = ('intent', 'balance', 'transfer', 'wealth-advisor', 'wealth-purchase', 'general-assistant')
 MONEY_SYSTEM = 'mobile-bank-jiuwen-java'
 BOOTSTRAP_KEYS = ('OBS_BOOTSTRAP_ADMIN_USERNAME', 'OBS_BOOTSTRAP_ADMIN_PASSWORD')
+LEGACY_SDK_QUERY_PROPERTY = 'openjiuwen.service.query.legacy-sdk-stream-enabled'
 
 
 def validate_money_shape(profile):
@@ -64,7 +65,8 @@ def load_money_profile(path, release, controller):
 
 
 def clean_money_environment(environment):
-    blocked = {'springapplicationjson', 'javatooloptions', 'javaoptions', 'jdkjavaoptions'}
+    blocked = {'springapplicationjson', 'javatooloptions', 'javaoptions', 'jdkjavaoptions',
+               normalized_property(LEGACY_SDK_QUERY_PROPERTY)}
     return {key: value for key, value in environment.items()
             if normalized_property(key) not in blocked
             and not normalized_property(key).startswith('bankmoneyexecution')}
@@ -82,6 +84,17 @@ def validate_native_profiles(deployment, durable_profile, money_profile, endpoin
         validate_money_shape(money_profile)
     elif money_profile is not None:
         raise RuntimeError('NO_MONEY_DURABLE_PROFILE_CONFLICT')
+
+
+def legacy_sdk_query_arg(baseline, durable_profile, money_profile, fresh_database):
+    selected = baseline.get('legacySdkQueryBridge')
+    if selected is None:
+        return None
+    if (selected != 'readonly-root-v1' or not fresh_database or money_profile is not None
+            or durable_profile is None or durable_profile.get('schema') != 3
+            or durable_profile.get('inputSourceMode') != 'DELAY_REMOTE_FINAL_V2'):
+        raise RuntimeError('LEGACY_SDK_QUERY_PROFILE_INVALID')
+    return '--' + LEGACY_SDK_QUERY_PROPERTY + '=true'
 
 
 def clean_bootstrap_environment(environment):
@@ -380,6 +393,16 @@ def handle_control(path, owned, perform, completed):
         return {'state': 'FAILED', 'reason': 'CONTROL_FILE_ERROR', 'error_type': type(error).__name__}
 
 
+def backend_frozen_ui_cors_args(lock, explicit_endpoints):
+    if explicit_endpoints is None or lock['ui']['observability'].get('mode') != 'frozen-build':
+        return []
+    port = explicit_endpoints['observability']
+    if type(port) is not int or not 1024 <= port <= 65535:
+        raise RuntimeError('FROZEN_UI_ENDPOINT_PROFILE_INVALID')
+    # The frozen proxy preserves the browser Origin. Admit only this window's loopback UI.
+    return [f'--app.cors.allowed-origins=http://127.0.0.1:{port}']
+
+
 def ui_launch_spec(lock, key, port, data, endpoints=None):
     ui = lock['ui'][key]
     root = Path(ui['root'])
@@ -544,7 +567,10 @@ def main():
     if any(listening(port) for port in ports):
         raise RuntimeError('PORT_OCCUPIED_NO_PROCESS_STOPPED')
     env = clean_bootstrap_environment(clean_money_environment(os.environ))
-    java_path = native_java(args.release, json.loads(manifest.read_text(encoding='utf-8')))
+    manifest_data = json.loads(manifest.read_text(encoding='utf-8'))
+    legacy_query = legacy_sdk_query_arg(manifest_data['baseline'], durable_profile, money_profile, args.fresh_database)
+    explicit_endpoints = endpoints if manifest_data['baseline'].get('nativeEndpointProfile') is not None else None
+    java_path = native_java(args.release, manifest_data)
     env['JAVA_HOME'] = str(java_path.parent.parent)
     env['PATH'] = env['JAVA_HOME'] + '/bin;' + env['PATH']
     for key in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'SPRING_PROFILES_ACTIVE', 'SERVER__PORT'):
@@ -615,6 +641,8 @@ def main():
                 if deployment is not None:
                     child_env = deployment.prepare_agent_environment(durable_profile, endpoints, role, command, child_env)
                     command,name=class_load_command(command,uuid.uuid4().hex);class_log=str(Path(kwargs['cwd'])/name)
+                if role == 'intent' and legacy_query is not None:
+                    command = [*command, legacy_query]
                 kwargs = dict(kwargs, env=child_env)
             else:
                 if deployment is not None:command=frozen_reranker_command(command,frozen)
@@ -648,7 +676,8 @@ def main():
         if args.fresh_database:
             database_launch_plan(args.database, args.data, True, False, back)
         spawn('backend', [java, '-Xmx512m', '-XX:ActiveProcessorCount=2', '-Dfile.encoding=UTF-8', '-jar', backend,
-                          '--server.port=' + str(endpoints['backend']), '--server.address=127.0.0.1'], args.data, back, backend)
+                          '--server.port=' + str(endpoints['backend']), '--server.address=127.0.0.1',
+                          *backend_frozen_ui_cors_args(lock, explicit_endpoints)], args.data, back, backend)
         col = dict(env)
         col['OBS_INGEST_TOKEN'] = ingest_value
         collector = frozen['collector/otelcol-contrib.exe']['path']
@@ -665,8 +694,7 @@ def main():
         spawn('gateway', [sys.executable, gateway, '--upstream', 'http://127.0.0.1:' + str(endpoints['intent']) + '/query', '--port', str(endpoints['gateway']),
                           '--system-key', 'mobile-bank-jiuwen-java', '--timeout', '210'], args.data, env, gateway)
         for role, port, key in [('mobile', endpoints['mobile'], 'mobile'), ('obsui', endpoints['observability'], 'observability')]:
-            explicit = endpoints if json.loads(manifest.read_text(encoding='utf-8'))['baseline'].get('nativeEndpointProfile') else None
-            command, ui_cwd, marker = ui_launch_spec(lock, key, port, args.data, explicit)
+            command, ui_cwd, marker = ui_launch_spec(lock, key, port, args.data, explicit_endpoints)
             ui_env = dict(env)
             if role == 'mobile': ui_env.update(VITE_BACKEND_PORT=str(endpoints['gateway']), VITE_API_PATH='/api/bank/chat', MSYS_NO_PATHCONV='1')
             spawn(role, command, ui_cwd, ui_env, marker)
