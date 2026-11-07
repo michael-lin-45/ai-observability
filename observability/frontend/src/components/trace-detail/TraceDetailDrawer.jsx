@@ -135,6 +135,7 @@ export default function TraceDetailDrawer({
   const dragState = useRef(null);
   // 打开后的首次 hash 同步标记（replaceState，避免污染浏览历史）
   const firstHashSync = useRef(false);
+  const openedTraceRef = useRef(null);
 
   // 布局恢复（localStorage tvd.layout）
   useEffect(() => {
@@ -145,7 +146,13 @@ export default function TraceDetailDrawer({
 
   // 打开/切换 trace：重置选中与视图（深链恢复优先）
   useEffect(() => {
-    if (!visible || !tvd) return;
+    if (!visible || !tvd) {
+      openedTraceRef.current = null;
+      return;
+    }
+    const previous = openedTraceRef.current;
+    if (previous?.traceId === tvd.traceId && previous.redactUserData === redactUserData) return;
+    openedTraceRef.current = { traceId: tvd.traceId, redactUserData };
     restoreFocusRef.current = document.activeElement;
     const st = parseTvdHash(window.location.hash);
     const nextView = st.view === 'graph' ? 'graph' : 'wf';
@@ -180,7 +187,7 @@ export default function TraceDetailDrawer({
       syncHash(true, tvd.traceId, nextView, nextSel || tvd.rootId);
       firstHashSync.current = true;
     }
-  }, [visible, tvd]);
+  }, [visible, tvd, redactUserData]);
 
   const collectedIndex = useMemo(() => {
     const map = new Map();

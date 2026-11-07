@@ -56,6 +56,7 @@ function TraceExplorerPage() {
   const transientTraceRef = useRef(false);
   const returnContextRef = useRef(null);
   const detailAbortRef = useRef(null);
+  const detailTargetRef = useRef(null);
 
   const handleSearch = useCallback(async (pageNum = 0, traceIdOverride = null) => {
     if (!ready) return; // L8：范围未就绪时停业务查询（提示由挂载 effect 设置）
@@ -107,6 +108,7 @@ function TraceExplorerPage() {
   useEffect(() => () => {
     listAbortRef.current?.abort();
     detailAbortRef.current?.abort();
+    detailTargetRef.current = null;
     loadedGenerationRef.current = null;
     initialLoadStartedRef.current = false;
   }, [scopeGeneration]);
@@ -183,9 +185,7 @@ function TraceExplorerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, mode, scopeGeneration]);
 
-  useGlobalRefresh(() => handleSearch(page));
-
-  const handleViewDetail = useCallback(async (trace) => {
+  const handleViewDetail = useCallback(async (trace, refreshing = false) => {
     if (!ready || !trace?.traceId) return;
     if (!modalVisibleRef.current) detailOpenerRef.current = document.activeElement;
     detailAbortRef.current?.abort();
@@ -193,13 +193,17 @@ function TraceExplorerPage() {
     detailAbortRef.current = controller;
     const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
     setError(null);
-    setModalVisible(false);
-    setSelectedTrace(null);
+    detailTargetRef.current = null;
+    if (!refreshing) {
+      setModalVisible(false);
+      setSelectedTrace(null);
+    }
     if (validateScope && ((trace.systemKey && !expectedSystems.includes(trace.systemKey))
       || (trace.sourceSystemKey && !expectedSystems.includes(trace.sourceSystemKey)))) {
       setError('链路不存在或无权访问');
       return;
     }
+    detailTargetRef.current = trace;
     setDetailLoading(true);
 
     try {
@@ -219,11 +223,18 @@ function TraceExplorerPage() {
       setModalVisible(true);
     } catch (err) {
       if (!current()) return;
+      setModalVisible(false);
+      setSelectedTrace(null);
       setError(err?.response?.status === 404 ? '链路不存在或无权访问' : err.message || '链路详情加载失败');
     } finally {
       if (current()) setDetailLoading(false);
     }
   }, [ready, validateScope, expectedSystems, scopeGeneration, isCurrent]);
+
+  useGlobalRefresh(() => Promise.all([
+    handleSearch(page),
+    detailTargetRef.current ? handleViewDetail(detailTargetRef.current, true) : null,
+  ]));
 
   const clearTraceUrl = useCallback((clearTraceQuery = false) => {
     if (typeof window === 'undefined') return;
@@ -242,6 +253,7 @@ function TraceExplorerPage() {
 
   const handleCloseModal = useCallback(() => {
     detailAbortRef.current?.abort();
+    detailTargetRef.current = null;
     setModalVisible(false);
     setSelectedTrace(null);
     const opener = detailOpenerRef.current;

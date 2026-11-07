@@ -78,6 +78,24 @@ test('详情头部保留可信系统归属，与原三视图共存', async () =>
   expect(await screen.findByLabelText('系统归属：crm')).toHaveTextContent('crm');
 });
 
+test('same Trace refresh preserves the selected inspector tab while adding spans', async () => {
+  const view = render(<TraceDetailDrawer trace={trace} visible onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '属性', exact: true }));
+  const arrived = { spanId: 'arrived-span', parentSpanId: null, operationName: 'arrived.operation',
+    spanKind: 'OTHER', durationMs: 20, attributes: {}, children: [] };
+  view.rerender(<TraceDetailDrawer trace={{ ...trace, spanTree: [...trace.spanTree, arrived] }} visible onClose={() => {}} />);
+  expect(screen.getByRole('tab', { name: '属性', exact: true })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByTestId('tvd-rows')).toHaveTextContent('arrived.operation');
+});
+
+test('reopening the same Trace starts a new inspector interaction', async () => {
+  const view = render(<TraceDetailDrawer trace={trace} visible onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '属性', exact: true }));
+  view.rerender(<TraceDetailDrawer trace={trace} visible={false} onClose={() => {}} />);
+  view.rerender(<TraceDetailDrawer trace={trace} visible onClose={() => {}} />);
+  expect(screen.getByRole('tab', { name: '输入', exact: true })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('OJ-TRACE-03 未知类型在真实结构树保留并明确未识别', async () => {
   const unknown = { spanId: 'unknown-sibling', parentSpanId: null, operationName: 'vendor opaque operation',
     spanKind: 'OTHER', durationMs: 50, statusCode: 'UNSET', attributes: {}, children: [] };
