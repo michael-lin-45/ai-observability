@@ -74,3 +74,5 @@ if ($LASTEXITCODE -ne 0) { throw 'row oracle rejected' }
 平台接收新包后须冻结`observability.ingest.span-source-v1-enabled=true`及实际加载JAR，不得在旧P06窗口上切换模式追认。原owner可只导出spans的TRACE_ID、SPAN_ID、PARENT_SPAN_ID、SERVICE_NAME、STATUS_CODE、ATTRIBUTES六列，保留真实CLOB对象；调用本工具`platform --source-envelope-v1 --time-unit epoch_ns`，其它input/mapping/output/receipt参数不变。该模式仅使用保留对象里的typed原始scope/纳秒，旧start_time/end_time即使被归一化也不参与对账。不允许SQL写常量scope或从tap/spec填充对象。
 
 默认列模式保持原严格合同。新v1对象仅为字段原件，不能单凭version字段、flag名或JSON存在断言运行来源；需绑定新Trace、执行前独立spec、实际backend JAR/启用配置。旧行缺对象必须拒绝。tapA的status与独立执行预置仍由原owner补齐，不因平台修复自动具备；原harness判据不变，实际EVT-10仍NOT_RUN。
+
+D48组件交付源码：955ab1c4b564917ea81070c5a808bcd31b1da991。最终单次Java18项零F/E/SKIP、Python33项独立通过，真实打包三class SHA一致、H2 CSV至原oracle合成桥通过。原件与唯一JAR保留于E:/Jiuwen-d48-originals-1107，JAR SHA fe0d1e15cd8b62c453e9e4d5f802b3befd4ccc8a9336d89916139b984070986e。该制品包含既有未提交D36源码，**不是clean HEAD候选，不能直接替换P06旧冻结包**；原owner应审查并受控接收适用源码后冻结真实运行闭包。真实执行spec仍WAITING_SOURCE、tap status原件仍缺源、实际oracle/五轮NOT_RUN。[组件摘要](../tests/observability/evidence/jiuwen-m1-span-source-1107/summary.json) · [清理回执](../tests/observability/evidence/jiuwen-m1-span-source-1107/cleanup-receipt.json)。
