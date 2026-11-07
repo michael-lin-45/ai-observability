@@ -426,7 +426,8 @@ export function toMetricView(entry, result) {
     toDisplayValue(reducedValue ?? latestPointValue, entry),
     digits,
   );
-  const first = points.find((point) => point.value !== 0);
+  // A trend needs an earlier bucket; the last point cannot be its own baseline.
+  const first = points.slice(0, -1).find((point) => point.value !== 0);
   // ★ 0919 全景审核 PANO-1：旧实现拿「窗口聚合值」（COUNTER 是 24h 总量）对比「首个 5m 桶」，
   //   对求和型指标环比必然虚高数十倍。改为**桶间同口径**（末桶 vs 首个非零桶），
   //   与 dashboardSpark 的「末桶 vs 首桶」口径一致；页面上该项语义是「窗内趋势」。
