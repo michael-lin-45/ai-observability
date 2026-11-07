@@ -14,11 +14,14 @@ public final class ScopedMetricQueryResults {
         MetricDataStatus status=null;
         Map<String,MetricDataStatus> states=new TreeMap<>();
         String sourceName="scoped-derived";
+        String incompleteTimerSource=null;
         for(String system:target.readableSystemKeys()) {
             MetricQueryResult result=source.apply(target.withSystemKey(system).withGrantedSystemKeys(List.of(system)));
             states.put(system,result.status());
             if(status==null || severity(result.status())>severity(status)) status=result.status();
             sourceName=result.source();
+            if(SqlMetricQueryAdapter.INCOMPLETE_TIMER_BASELINE_SOURCE.equals(result.source()))
+                incompleteTimerSource=result.source();
             freshness=Math.max(freshness,result.freshnessSeconds());
             if(result.sourceUpdatedAt()!=null && (updated==null || result.sourceUpdatedAt().isBefore(updated))) updated=result.sourceUpdatedAt();
             if(!result.points().isEmpty()) {
@@ -28,6 +31,11 @@ public final class ScopedMetricQueryResults {
                 }
             }
         }
+        // An all-systems view must not expose a healthy subset as the complete aggregate,
+        // or let a later empty system overwrite the precise refusal diagnostic.
+        if(incompleteTimerSource!=null) return new MetricQueryResult(target.metricId(),target.canonicalName(),
+                target.window(),List.of(),MetricDataStatus.UNAVAILABLE,updated,freshness,incompleteTimerSource)
+                .withSourceStates(states);
         points.sort(Comparator.comparing(MetricPoint::timestamp).thenComparing(MetricPoint::systemKey));
         return new MetricQueryResult(target.metricId(),target.canonicalName(),target.window(),points,
                 status==null?MetricDataStatus.NO_DATA:status,updated,freshness,sourceName).withSourceStates(states);

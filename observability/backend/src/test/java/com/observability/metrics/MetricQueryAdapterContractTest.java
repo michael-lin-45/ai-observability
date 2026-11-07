@@ -178,7 +178,9 @@ class MetricQueryAdapterContractTest {
                 List.of(1L, 10L, 20L)))).isEqualTo(MetricIngestResult.INSERTED);
 
         MetricQuery query = new MetricQuery(
-                "RUN-005", "gen_ai.client.operation.duration", POINT_TIME, POINT_TIME, "5m",
+                // The first actual baseline is 10:00. End the full five-minute window at
+                // 10:05, rather than claiming a complete 09:59..10:04 window from a partial delta.
+                "RUN-005", "gen_ai.client.operation.duration", CLOCK.instant(), CLOCK.instant(), "5m",
                 Map.of("model", "bank-model-v1")).withGrantedSystemKeys(java.util.List.of("mbank-demo"));
 
         MetricPoint point = sql.query(query).points().get(0);

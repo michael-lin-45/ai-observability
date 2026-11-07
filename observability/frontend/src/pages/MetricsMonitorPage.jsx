@@ -242,6 +242,9 @@ function StatusAlert({ entry, view, onRetry }) {
   if (status === 'NOT_IMPLEMENTED') {
     return <Alert type="info" showIcon message="该指标尚未实现" description="目录已保留稳定 ID，完成采集和存储后即可接入批量查询。" />;
   }
+  if (status === 'UNAVAILABLE' && view.result?.source === 'sql-cumulative-timer-baseline-missing') {
+    return <Alert type="warning" showIcon message="累计指标基线不完整" description="当前时间窗缺少可核对的累计起点，暂不展示不完整的次数或均值。" />;
+  }
   if (status === 'UNAVAILABLE') {
     return <Alert type="error" showIcon message="查询源不可用" description={`查询源：${view.result?.source || 'batch-api'}`} action={<Button size="small" onClick={onRetry}>重试</Button>} />;
   }

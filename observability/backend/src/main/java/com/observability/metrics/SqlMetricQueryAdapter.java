@@ -24,6 +24,8 @@ import java.util.Set;
 @Component
 public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort {
 
+    static final String INCOMPLETE_TIMER_BASELINE_SOURCE = "sql-cumulative-timer-baseline-missing";
+
     private static final TypeReference<Map<String, String>> TAG_TYPE = new TypeReference<>() { };
     private static final TypeReference<List<Long>> LONG_LIST_TYPE = new TypeReference<>() { };
     private static final TypeReference<List<Double>> DOUBLE_LIST_TYPE = new TypeReference<>() { };
@@ -263,6 +265,15 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 }
             }
         }
+        // A partial cumulative difference cannot stand in for a complete window mean.
+        // Keep the stored facts intact; the caller may request a window with a real baseline.
+        if (decoded.incompleteTimerSystems.contains(readable.get(0))) {
+            Instant observed = facts.stream().map(MetricFact::getObservedAt)
+                    .max(Comparator.naturalOrder()).orElseThrow();
+            return new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(),
+                    List.of(), MetricDataStatus.UNAVAILABLE, observed, freshnessSeconds(observed),
+                    INCOMPLETE_TIMER_BASELINE_SOURCE);
+        }
         if (points.isEmpty()) {
             return noData(query);
         }
@@ -436,6 +447,12 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 aggregate.addRaw(current, decoded.buckets(current));
             } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
                 if (previous == null && current.getWindowStart().isBefore(windowStart)) {
+                    if (key.instrument() == MetricInstrument.TIMER
+                            && ((current.getSampleCount() != null && current.getSampleCount() > 0)
+                            || (current.getSampleSum() != null && current.getSampleSum() != 0)
+                            || decoded.buckets(current).stream().anyMatch(count -> count > 0))) {
+                        decoded.incompleteTimerSystems.add(key.systemKey());
+                    }
                     previousBySource.put(identity, current);
                     continue;
                 }
@@ -455,6 +472,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     /** Owned only by a single query; neither entities nor decoded values survive into another request. */
     private final class DecodedFacts {
+        // Request-local, partitioned by authorized system: never poison another system's read.
+        private final Set<String> incompleteTimerSystems = new java.util.HashSet<>();
         private final Map<MetricFact, Map<String, String>> tags = new IdentityHashMap<>();
         private final Map<MetricFact, List<Double>> bounds = new IdentityHashMap<>();
         private final Map<MetricFact, List<Long>> buckets = new IdentityHashMap<>();

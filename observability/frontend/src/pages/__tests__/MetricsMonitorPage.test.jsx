@@ -357,3 +357,17 @@ test('D7 view promotes 8 KPI metrics and keeps the governance drawer collapsed',
   expect(screen.queryByText('GOV-016')).not.toBeInTheDocument();
   expect(screen.queryByText('GOV-012')).not.toBeInTheDocument();
 });
+
+
+test('missing cumulative baseline is a specific diagnosis with no fabricated partial value', async () => {
+  const catalog=[{ ...SAMPLE_CATALOG[1], metricId:'RUN-005', canonicalMetricId:'RUN-005', displayName:'大模型调用平均耗时' }];
+  mockOk(catalog);
+  fetchMetricBatch.mockResolvedValue({ 'RUN-005': { metricId:'RUN-005', points:[], status:'UNAVAILABLE', source:'sql-cumulative-timer-baseline-missing', sourceUpdatedAt:'2026-11-07T17:05:23.057598Z', freshnessSeconds:30 } });
+  render(<MetricsMonitorPage />);
+  const tile=(await screen.findByText('RUN-005')).closest('[data-testid="metric-tile"]');
+  fireEvent.keyDown(tile, {key:'Enter'});
+  expect(await screen.findByText('累计指标基线不完整')).toBeInTheDocument();
+  expect(screen.getByText('当前时间窗缺少可核对的累计起点，暂不展示不完整的次数或均值。')).toBeInTheDocument();
+  expect(screen.queryByText('查询源不可用')).not.toBeInTheDocument();
+  expect(screen.queryByText('1631.1')).not.toBeInTheDocument();
+});
