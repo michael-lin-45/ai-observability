@@ -15,7 +15,9 @@ public record MetricQueryResult(
         String source,
         MetricThresholdStatus thresholdStatus,
         @com.fasterxml.jackson.annotation.JsonProperty("source_states")
-        java.util.Map<String,MetricDataStatus> sourceStates) {
+        java.util.Map<String,MetricDataStatus> sourceStates,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        MetricRangeSummary rangeSummary) {
 
     public MetricQueryResult {
         points = points == null ? List.of() : List.copyOf(points);
@@ -23,6 +25,13 @@ public record MetricQueryResult(
                 ? MetricThresholdStatus.UNKNOWN
                 : thresholdStatus;
         sourceStates=sourceStates==null?java.util.Map.of():java.util.Map.copyOf(sourceStates);
+    }
+
+    /** Preserve callers compiled against the per-system response shape. */
+    public MetricQueryResult(String metricId,String canonicalName,String window,List<MetricPoint> points,
+            MetricDataStatus status,Instant sourceUpdatedAt,long freshnessSeconds,String source,
+            MetricThresholdStatus thresholdStatus,java.util.Map<String,MetricDataStatus> sourceStates) {
+        this(metricId,canonicalName,window,points,status,sourceUpdatedAt,freshnessSeconds,source,thresholdStatus,sourceStates,null);
     }
 
     /** Preserve the previous canonical constructor while adding per-system evidence states. */
@@ -82,16 +91,20 @@ public record MetricQueryResult(
     public MetricQueryResult withSource(String replacementSource) {
         return new MetricQueryResult(
                 metricId, canonicalName, window, points, status,
-                sourceUpdatedAt, freshnessSeconds, replacementSource, thresholdStatus,sourceStates);
+                sourceUpdatedAt, freshnessSeconds, replacementSource, thresholdStatus,sourceStates,rangeSummary);
     }
 
     public MetricQueryResult withThresholdStatus(MetricThresholdStatus replacementStatus) {
         return new MetricQueryResult(
                 metricId, canonicalName, window, points, status,
-                sourceUpdatedAt, freshnessSeconds, source, replacementStatus,sourceStates);
+                sourceUpdatedAt, freshnessSeconds, source, replacementStatus,sourceStates,rangeSummary);
     }
     public MetricQueryResult withSourceStates(java.util.Map<String,MetricDataStatus> states) {
         return new MetricQueryResult(metricId,canonicalName,window,points,status,sourceUpdatedAt,
-                freshnessSeconds,source,thresholdStatus,states);
+                freshnessSeconds,source,thresholdStatus,states,rangeSummary);
+    }
+    public MetricQueryResult withRangeSummary(MetricRangeSummary summary) {
+        return new MetricQueryResult(metricId,canonicalName,window,points,status,sourceUpdatedAt,
+                freshnessSeconds,source,thresholdStatus,sourceStates,summary);
     }
 }

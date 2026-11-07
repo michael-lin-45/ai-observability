@@ -1,6 +1,6 @@
-# M1-D60 范围汇总与5分钟趋势分离（待裁决）
+# M1-D60 范围汇总V1与5分钟趋势隔离合同（A已批准）
 
-状态UNDECIDED。已有批准的推荐只读V1与D58拒算均不重开；本方案涉及新的平台查询输出合同，只作离线复算和可审查范围，不先改API/生产源码。
+状态APPROVED_A / SOURCE_COMPONENT_PASS / EXPERIMENTAL_PLATFORM_READBACK_PASS（1108用户明确选择A，随后评审约束已实施）。已有批准的推荐只读V1与D58拒算均不重开。下文离线分析和A/B为批准前历史；原“仅离线、不改源码、停于备选合同”范围已由A施工记录替代，不再约束已授权施工。当前准出见末节及收尾报告。
 
 ## 实际问题与离线证据
 
@@ -24,7 +24,7 @@ D57A v2余额有4次真实SDK模型调用；全范围原API均值2236.493775ms�
 
 范围语义固定为“所选范围内已接收、且能完整归属的SDK采样区间汇总”。它不是所有真实调用的强完备性承诺，不含尚未上报的尾部；不能把累计快照当窗口值、插值分桶或从Span补数。只有原始起点可核、或左边界恰有真实同generation基线时才计算；无法证明该条件就拒算。未知恢复前缀不当新零起点，source key缺失/冲突、混代/重置不明、非有限/负值/不安全整数均拒算。不能只凭公开标签、字段存在或开关开启签SDK来源；实际源码/JAR/配置/导出证据仍须齐全。
 
-拟定字段闭集：schemaVersion、state、reason、from、to、systemKey、value、count、sum、sourceUpdatedAt、freshnessSeconds、dataStatus、source。value仅为sum/count的样本均值，规范单位沿目录；count为真实指标样本数，不是业务推荐/质量结论。首版不带p50/p95/p99；不得拿均值替分位数，也不增加每个银行场景的kind或改DEMO_RECOMMENDATION_RESULT_V1。
+字段闭集（评审补硬后17项）：schemaVersion、state、reason、from、to、systemKey、value、count、sum、sourceUpdatedAt、freshnessSeconds、dataStatus、source、unit、aggregation、satisfiesCatalogAggregation、label。value仅为sum/count的样本均值，规范单位沿目录；count为真实指标样本数，不是业务推荐/质量结论。首版不带p50/p95/p99；不得拿均值替分位数，也不增加每个银行场景的kind或改DEMO_RECOMMENDATION_RESULT_V1。
 
 | 状态 | 数字及页面语义 |
 |---|---|
@@ -37,7 +37,7 @@ D57A v2余额有4次真实SDK模型调用；全范围原API均值2236.493775ms�
 | count>0且真实sum=0 | 均值0合法；不并入无数据 |
 | 未识别版本或形状错误 | 接收端分别拒绝，不回落到不完整5m值 |
 
-页面先限RUN-005详情：标题明确“选定范围汇总（已接收样本）”；5m趋势继续单列状态，余额显示“趋势缺少区间起点基线”，不会用新汇总补曲线或把整项涂绿。必须显式选择手机银行系统，全部系统模式首版拒算范围汇总，不让健康子集冒总体；其余原查询语义保持。
+页面先限RUN-005详情：标题明确“整范围可复算样本数”；5m趋势继续单列状态，余额显示“趋势缺少区间起点基线”，不会用新汇总补曲线或把整项涂绿。必须显式选择手机银行系统，全部系统模式首版拒算范围汇总，不让健康子集冒总体；其余原查询语义保持。
 
 兼容顺序：先具备前端识别/拒绝能力，再接后端（默认关闭），同候选/源门核齐后最后显式启用。旧前端或旧后端不提前宣称支持。缓存键含汇总合同/开关/授权/范围；本轮实验先关缓存验证，正式缓存兼容另做实际门。只变平台两层，不顺手重建六银行或替换旧release；未经发布授权不改现役服务。
 
@@ -49,6 +49,40 @@ D57A v2余额有4次真实SDK模型调用；全范围原API均值2236.493775ms�
 
 ## 决策与停止点
 
-D60-DEC-01：推荐A，待用户明确新增平台查询合同后再改生产。此处不是重问D57推荐回执A。尚无A的源码、构建、HTTP或页面结果；当前只证明三个封存输入的离线可复算性。B不抹掉来源事实和缺口。正式94净变化0，Core外部smoke仍缺源，不由本分析代替。
+D60-DEC-01：1108用户明确批准A：RUN-005单系统只读范围汇总、默认关闭、保留5m拒算。此处不是重问D57推荐回执A。批准时尚无A的源码、构建、HTTP或页面结果；施工结果按独立回执填写。B不抹掉来源事实和缺口。正式94净变化0，Core外部smoke仍缺源，不由本分析代替。
 
 责任/来源/资源：主线观测后端/前端，起点11ddf119；输入只读D57A三窗、既有D58冻结成果；允许docs/plans、精选证据及离线helper，不改应用源码或原H2。私有E:/Jiuwen-d60-range-analysis-1108；不新增端点/数据库。判红包括5m被强补4次、累计出口被求和、缺来源仍给数、真0/未收到混同。停止于备选合同与离线证据，source/component/runtime/native/formal分账。
+
+
+## 1108 A施工记录
+
+用户已批准，起点09428779e94797af6876ff79176623b1406b853c；本轮为平台跨后端/前端合同单元。允许MetricQueryResult、SQL聚合、受治理查询缓存路径、RUN005详情及直接测试；源码create-only快照/私有Maven写前缀复用D58已核只读尾仓及POM，默认M2/银行/R/S/现役库不写。property为observability.metrics.run005-range-summary-v1-enabled，默认false；只对SQL的RUN005结果加可选字段。
+
+本轮先具备前端严格接收与版本/形状拒绝，再加默认关闭的后端。RUN005暂走已有受治理SQL/热源路由的无缓存分支，避免旧缓存静默丢新字段或跨开关复用；不改其它指标缓存。正式缓存支持待独立兼容验证，不能声称已上线完整缓存合同。若热源未提供本字段，前端明确NOT_PROVIDED，不以热源数值冒范围汇总。
+
+可失败判据/直接回归：真实29行在24h可汇总4次而5m仍拒算；重复出口、缺key、混代/重置、非有限、不安全count、未知恢复、无数据与真零、授权和多系统必须判红；字段缺省/off/未知版本/畸形/跨范围串值拒绝。原SQL窗口/授权/读预算、Result序列化/拷贝、查询服务绕缓存及UI曲线分离均回归。实际准出用新冻结后端/UI，把三窗原始OTLP重放至自有隔离H2并允许冷读自有重放库，原SDK H2不写；保留真实起止/命令/exit/class来源和四页关联；没有银行/模型/资金调用。停止于平台范围汇总边界，五分钟精确分布、四场景总签、外部Core smoke不扩写。
+
+
+## 1108 用户与指标专题评审补硬（施工约束）
+
+1. 查询合同独立rangeSummary.schemaVersion=1，新增unit=ms、aggregation=RANGE_MEAN_OVER_RECEIVED_SAMPLES、satisfiesCatalogAggregation=false、label=整范围可复算样本数。机器必须可判其不满足目录P50/P90/P95/P99定义。字段闭集升至17项；目录YAML及catalog_version=2026-10-31.1不改，原响应meta中的catalog_version、semantic_mapping_version保留用于对账。
+2. 配置键observability.metrics.run005-range-summary-v1-enabled，缺省false，与显式false同为NOT_ENABLED；仅显式true进入单位/身份/基线判定。生产开关由Run005RangeSummaryV1条件bean绑定，havingValue=true、matchIfMissing=false；没有该bean时SQL路径保持关闭。旧后端无字段为NOT_PROVIDED，显式开启但缺基线为UNAVAILABLE/LEFT_BASELINE_MISSING，缺单位为UNAVAILABLE/UNIT_NOT_VERIFIED，校验错误与这些状态分开。
+3. 合并前仅接受有持久ms归一证明的样本；入口按真实sourceUnit经现有catalog unitScale归一，再记录私有规范单位证明ms。s/us/缺失的存储单位均拒算，不能用metric_id或文案补证明；同key混入秒样本为负控。合法以秒上报且在可信入口正确归一的源不当作错误，需同时验证sum和bounds缩放以及持久ms。历史行无单位证明保持拒算，不回填ms，不动原H2。当前MetricFact没有单位字段。本轮按D60-DEC-02使用现有tags_json中的服务端私有版本化envelope保存unit与原始起点是否可核，不新增表列/DDL/迁移；入口丢弃同名公有属性的伪证明，SQL标签投影剔除该私有键。原H2不回填。
+4. 汇总区域标题固定“整范围可复算样本数”；相关字段/标题/注释禁用“趋势”“曲线”“5 分钟分布”“分钟级”，不拿看似分钟级的数字过验收。样本数、sum/count均值、单位及来源时间中性展示。
+5. 汇总与5m页面区域分开，汇总不得注入5m图表数据源、不得共坐标轴或tooltip、不得当端点。原D58拒算和points[]原样保留，不增加近似开关；数据状态/阈值不由汇总改绿。
+
+必须对照证据：同from/to同时汇总4次与5m UNAVAILABLE；同key存储s拒算；入口s正确归一并持久ms；缺单位拒算；false/缺省/true缺基线及旧版缺字段三态；机器aggregation字段与原meta版本；图表points不含任何汇总值及DOM区域禁词/不共轴tooltip。前三封存窗旧行均无私有单位证明时不能悄悄升级为正控，需要独立原始OTLP重放到新隔离库（不是新原生执行），或新版本真实源窗；旧库原件一律不改。
+
+
+D60-DEC-02：单位/起点证明采用服务端私有__obs_range_source_v1存储envelope，不新增schema。该键不能由公有标签授权；仅OTLP真实unitScale归一后写入，且原始起止纳秒完整、正整数、有序时才标记起点可核。其它写入口缺证明默认拒算。未知起点的兼容fallback仍服务旧查询，不能被范围汇总当已知零；私有字段从公有查询维度剔除。此前两个开发快照有nullable列草案，均不作为最终候选；没有启动旧H2、没有执行这些DDL，最终采用本节。
+
+配置语义按当前Spring Boot 3.5.5[官方注解源码](https://github.com/spring-projects/spring-boot/blob/v3.5.5/spring-boot-project/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/condition/ConditionalOnProperty.java)核验：havingValue=true且matchIfMissing=false；缺省与false不匹配。沿find-docs工作流，本会话未提供Context7文档工具，以匹配版本官方来源兜底，未安装/升级全局CLI。
+
+
+## 1108 A本单元收尾
+
+独立最终后端110项、UI72项及46文件编译actual0；四窗完整队列178.094秒actual0，另两项真实HTTP单位/显式false控制actual0。余额同from/to汇总4次与5m UNAVAILABLE/points[]并存；推荐两源各4次且STALE；旧响应缺字段仍限组件证据，现场未冒称旧后端已跑。schema1、ms、RANGE_MEAN_OVER_RECEIVED_SAMPLES、satisfiesCatalogAggregation=false、固定label及meta目录/语义版本逐响应核对。图源排除由真实ECharts组件断言，四张实际页区域分开；不声称现场读取了图实例内部数据。
+
+合法秒制报文经真实入口归一后接受，同key持久单位故障s明确UNIT_NOT_VERIFIED；并非所有原始s一律拒绝。默认缺省与显式false均NOT_ENABLED，true缺基线仍拒；旧5m拒算不改。历史失败及采集器字面量问题完整保留，最终四窗整轮重跑，不拼签。原件与源哈希、实际命令/退出/class/配置、资源离场及清理量见[收尾报告](../tests/observability/Jiuwen-Java高码-M1-D60封存区间离线复算报告-1108.md)。
+
+D58-T02范围汇总分支闭至平台封存源重放与查询/页面边界；精确5m历史分布、目录分位数、全四场景/七问四信号、正式94、P11、外部smoke各自分账。没有现役部署、推送、旧库迁移或新SDK/银行/模型调用。后续不重复本单元110/72与四页门，只有输入/闭包变化或新风险才扩大重跑。

@@ -35,6 +35,16 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private final Clock clock;
     private final Duration freshnessThreshold;
     private final BackendMetricCatalog catalog;
+    private boolean rangeSummaryV1Enabled;
+
+    @Autowired(required=false)
+    void enableRangeSummaryV1(Run005RangeSummaryV1 enabled) {
+        this.rangeSummaryV1Enabled = true;
+    }
+
+    void configureRangeSummary(boolean enabled) {
+        this.rangeSummaryV1Enabled = enabled;
+    }
 
     @Autowired
     public SqlMetricQueryAdapter(
@@ -89,7 +99,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         fact.setP99(observation.p99());
         fact.setBucketCountsJson(writeJson(observation.bucketCounts()));
         fact.setExplicitBoundsJson(writeJson(observation.explicitBounds()));
-        fact.setTagsJson(writeJson(observation.tags()));
+        fact.setTagsJson(writeJson(MetricRangeSourceMetadata.attach(observation.tags(),
+                observation.normalizedUnit(), observation.sourceStartVerified())));
         fact.setInstrument(observation.instrument());
         fact.setTemporality(observation.temporality());
         fact.setSource(observation.source());
@@ -142,9 +153,22 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                         bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of()), decoded);
         if(readable.size()==1) {
             MetricQueryResult result=scopedRead.apply(query);
-            return result.withSourceStates(Map.of(readable.get(0),result.status()));
+            return withRangeSummary(query, result.withSourceStates(Map.of(readable.get(0),result.status())),
+                    bySystem, decoded);
         }
-        return ScopedMetricQueryResults.queryEachSystem(query,scopedRead);
+        return withRangeSummary(query, ScopedMetricQueryResults.queryEachSystem(query,scopedRead),
+                bySystem, decoded);
+    }
+
+    private MetricQueryResult withRangeSummary(MetricQuery query, MetricQueryResult result,
+            Map<String,List<MetricFact>> bySystem, DecodedFacts decoded) {
+        if (!"RUN-005".equals(query.metricId())) return result;
+        List<MetricFact> facts = query.systemKey() == null ? List.of()
+                : deduplicateFacts(bySystem.getOrDefault(query.systemKey(), List.of()).stream()
+                    .filter(f -> catalog.physicalCanonicalNames(query.metricId()).contains(f.getCanonicalName()))
+                    .filter(f -> matches(decoded.tags(f), query.tags())).toList(), query.canonicalName());
+        return result.withRangeSummary(CumulativeTimerRangeSummary.evaluate(query, facts, clock,
+                catalog.freshnessThreshold(query.metricId(), freshnessThreshold), rangeSummaryV1Enabled));
     }
 
     /** SQL-only private operand read. It is intentionally unreachable through catalog-backed public APIs. */
@@ -586,7 +610,10 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     private Map<String, String> readTags(String json) {
         try {
-            return json == null || json.isBlank() ? Map.of() : objectMapper.readValue(json, TAG_TYPE);
+            Map<String,String> tags = json == null || json.isBlank() ? new LinkedHashMap<>()
+                    : new LinkedHashMap<>(objectMapper.readValue(json, TAG_TYPE));
+            tags.remove(MetricRangeSourceMetadata.KEY);
+            return Map.copyOf(tags);
         } catch (Exception e) {
             throw new IllegalStateException("Metric tags deserialization failed", e);
         }

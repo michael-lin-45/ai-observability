@@ -22,6 +22,7 @@ import {
   toMetricView,
 } from './metric-monitor/metricMonitorModel';
 import useMetricMonitorData from './metric-monitor/useMetricMonitorData';
+import { readRangeSummary } from './metric-monitor/rangeSummary';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import { applyMonitorOrder } from './display-config/displayOrder';
 import { useAppContext } from '../context/AppContext';
@@ -251,6 +252,32 @@ function StatusAlert({ entry, view, onRetry }) {
   return <Alert type={status === 'STALE' ? 'warning' : 'info'} showIcon message={metricPresentation(view.classification).label} description="该时间窗没有可用于当前卡片的有效新鲜值。" />;
 }
 
+export function RangeSummaryPanel({ result }) {
+  const summary = readRangeSummary(result?.rangeSummary, result?.rangeSummaryQuery);
+  const messages = {
+    NOT_PROVIDED: '当前查询源未提供范围汇总',
+    NOT_ENABLED: '范围汇总未启用',
+    UNSUPPORTED_VERSION: '范围汇总版本不支持',
+    INVALID_EXTENSION: '范围汇总校验失败',
+    UNAVAILABLE: '范围汇总不可用',
+    NO_DATA: '范围汇总没有已接收样本',
+  };
+  const reasons = {
+    SINGLE_SYSTEM_REQUIRED: '请选择一个已授权系统', UNIT_NOT_VERIFIED: '单位来源未核验',
+    LEFT_BASELINE_MISSING: '范围起点基线缺失', UNKNOWN_PREFIX: '来源起点未核验',
+    SOURCE_IDENTITY_MISSING: '来源身份缺失', SOURCE_CONFLICT: '来源存在冲突',
+    INVALID_SOURCE_DATA: '来源数据无效', INVALID_RANGE: '范围不适用',
+  };
+  return <div data-testid="range-summary" style={{ border: '1px solid #f0f0f0', padding: 14, marginBottom: 16, borderRadius: 8 }}>
+    <strong>整范围可复算样本数</strong>
+    {summary.state === 'AVAILABLE' ? <>
+      <div>样本均值 {formatValue(summary.value, 1)} ms · 样本数 {summary.count} · 时延合计 {formatValue(summary.sum, 1)} ms</div>
+      <div>{summary.dataStatus === 'STALE' ? '陈旧样本，请勿作为当前健康结论' : '已接收样本'} · 数据更新于 {new Date(summary.sourceUpdatedAt).toLocaleString('zh-CN', { hour12: false })}</div>
+    </> : <div>{messages[summary.state]}{summary.state === 'UNAVAILABLE' && reasons[summary.reason] ? `：${reasons[summary.reason]}` : ''}{summary.reason === 'ZERO_SAMPLES' ? '（来源报告 0 次；均值不可计算）' : ''}</div>}
+    <div style={{ color: 'rgba(0,0,0,.45)', marginTop: 6 }}>仅汇总可完整归属的已接收 SDK 采样区间，不代表尚未上报调用或业务质量。样本均值不满足目录分位数定义。</div>
+  </div>;
+}
+
 function DetailModalBody({ entry, view, range, onRetry }) {
   const { result, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification, requiresDimensionSelection, seriesCount } = view;
   const delta = deltaSemantic(deltaPct, direction);
@@ -259,10 +286,11 @@ function DetailModalBody({ entry, view, range, onRetry }) {
   const dimLabel = DIMS.find((item) => item.key === entry.dimension)?.label || entry.dimension;
   return (
     <div data-testid="detail-modal-body">
+      {entry.metricId === 'RUN-005' && <RangeSummaryPanel result={result} />}
       <div style={{ display: 'flex', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f0f5ff', borderRadius: 8 }}>
           {/* PANO-2：标签随聚合口径变化（窗口合计/均值/峰值…），不再一律叫「当前值」 */}
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{valueLabel}</div>
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{entry.metricId === 'RUN-005' ? '5分钟趋势统计' : valueLabel}</div>
           <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'JetBrains Mono',monospace" }}>{formatValue(current, digits)} <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{unit}</span></div>
         </div>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f6ffed', borderRadius: 8 }}>

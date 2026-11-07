@@ -16,12 +16,15 @@ function unavailableResults(metricIds) {
   }]));
 }
 
-function completeResults(metricIds, payload) {
+function completeResults(metricIds, payload, query, systemKey) {
   const received = payload && typeof payload === 'object' ? payload : {};
   const fallback = unavailableResults(metricIds);
   return Object.fromEntries(metricIds.map((metricId) => [
     metricId,
-    received[metricId] || fallback[metricId],
+    metricId === 'RUN-005' ? {
+      ...(received[metricId] || fallback[metricId]),
+      rangeSummaryQuery: { from: query.from, to: query.to, systemKey: systemKey || null },
+    } : received[metricId] || fallback[metricId],
   ]));
 }
 
@@ -104,7 +107,7 @@ export default function useMetricMonitorData(rangeKey) {
     )
       .then((payload) => {
         if (controller.signal.aborted) return;
-        setResults(completeResults(metricIds, validateScope ? payload.data : payload));
+        setResults(completeResults(metricIds, validateScope ? payload.data : payload, query, systemKey));
         setLastRefresh(new Date());
       })
       .catch((err) => {

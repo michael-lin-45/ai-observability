@@ -33,7 +33,18 @@ public record MetricObservation(
         MetricDataStatus status,
         Instant observedAt,
         String systemKey,
-        String sourceSeriesKey) {
+        String sourceSeriesKey,
+        String normalizedUnit, Boolean sourceStartVerified) {
+
+    /** Legacy producers have no persisted unit attestation; range summaries refuse it. */
+    public MetricObservation(String fingerprint, String metricId, String canonicalName,
+            Instant windowStart, Instant windowEnd, String window, Double value, Double count, Double sum,
+            Double p50, Double p95, Double p99, List<Long> bucketCounts, List<Double> explicitBounds,
+            Map<String,String> tags, MetricInstrument instrument, MetricAggregationTemporality temporality,
+            String source, MetricDataStatus status, Instant observedAt, String systemKey, String sourceSeriesKey) {
+        this(fingerprint,metricId,canonicalName,windowStart,windowEnd,window,value,count,sum,p50,p95,p99,
+                bucketCounts,explicitBounds,tags,instrument,temporality,source,status,observedAt,systemKey,sourceSeriesKey,null,null);
+    }
 
     public MetricObservation {
         Objects.requireNonNull(fingerprint, "fingerprint");
@@ -128,7 +139,7 @@ public record MetricObservation(
                 sha256(fingerprint + "|" + sourceIdentity.trim()),
                 metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
-                tags, instrument, temporality, source, status, observedAt, systemKey, sourceSeriesKey);
+                tags, instrument, temporality, source, status, observedAt, systemKey, sourceSeriesKey, normalizedUnit, sourceStartVerified);
     }
 
     /** Storage dimension only. The fingerprint material is intentionally unchanged. */
@@ -136,7 +147,7 @@ public record MetricObservation(
         return new MetricObservation(
                 fingerprint, metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
-                tags, instrument, temporality, source, status, observedAt, replacement, sourceSeriesKey);
+                tags, instrument, temporality, source, status, observedAt, replacement, sourceSeriesKey, normalizedUnit, sourceStartVerified);
     }
 
     /** Private series identity survives governed label projection; never becomes a query tag. */
@@ -146,7 +157,7 @@ public record MetricObservation(
         }
         return new MetricObservation(sha256(fingerprint + "|series|" + key), metricId, canonicalName,
                 windowStart, windowEnd, window, value, count, sum, p50, p95, p99,
-                bucketCounts, explicitBounds, tags, instrument, temporality, source, status, observedAt, systemKey, key);
+                bucketCounts, explicitBounds, tags, instrument, temporality, source, status, observedAt, systemKey, key, normalizedUnit, sourceStartVerified);
     }
 
     /** Provenance-only update; keep the idempotency identity stable across profile revisions. */
@@ -157,7 +168,15 @@ public record MetricObservation(
         return new MetricObservation(
                 fingerprint, metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, bucketCounts, explicitBounds,
-                tags, instrument, temporality, replacement, status, observedAt, systemKey, sourceSeriesKey);
+                tags, instrument, temporality, replacement, status, observedAt, systemKey, sourceSeriesKey, normalizedUnit, sourceStartVerified);
+    }
+
+    /** Called only after ingest has normalized values/bounds against the governed catalog. */
+    public MetricObservation withNormalizedUnit(String unit, boolean verifiedStart) {
+        if (!"ms".equals(unit)) throw new IllegalArgumentException("RUN-005 normalized unit must be ms");
+        return new MetricObservation(sha256(fingerprint + "|normalized-unit|" + unit + "|start-verified|" + verifiedStart), metricId,canonicalName,
+                windowStart,windowEnd,window,value,count,sum,p50,p95,p99,bucketCounts,explicitBounds,tags,
+                instrument,temporality,source,status,observedAt,systemKey,sourceSeriesKey,unit,verifiedStart);
     }
 
     private static String canonicalTags(Map<String, String> tags) {

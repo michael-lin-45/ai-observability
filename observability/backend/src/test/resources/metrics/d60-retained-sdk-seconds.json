@@ -1,0 +1,2965 @@
+{
+  "source": "Retained decoded D57A SDK wire, reshaped to OTLP JSON DTO without altering any sample value/unit/time/resource/scope",
+  "originals": [
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\10-metrics.json",
+      "sha256": "d8629bbf734ded035c3d569ee4a420e2ae26c17b4cc7d8c841dbe6fe3816b852",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\12-metrics.json",
+      "sha256": "9ce97af01c96148820b4e1eb339be3329fb1bd85362ef98554e51fccaf4157c6",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\13-metrics.json",
+      "sha256": "be673065e9b4eb712edba14500f7dbd8b23149430a3421147f19156f135fb082",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\14-metrics.json",
+      "sha256": "68296f47ce08be24eeaa4c30f2af7cc429f6192c621abed1f63ee06bdf35773e",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\15-metrics.json",
+      "sha256": "d4e4acb4a956467ab3acdd89b05ee3ab61c18f878318575ce895385e98bbacaf",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\17-metrics.json",
+      "sha256": "fd2ab60f450c2960ac04a707ae98a69ffa4cc5597a92ec164565bb4dd39186cf",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\18-metrics.json",
+      "sha256": "6ddd2ff86224e3039f192a17b01d288b67323c770175440b5fb04477d31f7cc4",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\2-metrics.json",
+      "sha256": "5f3d312e718c30542be54297faabceb01d31463a186dbf2cfb71485126e5db1a",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\21-metrics.json",
+      "sha256": "7671f5a572d2916ffa1dfa076ab3d7cbc50bb38365fac1806273f6215a724b92",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\22-metrics.json",
+      "sha256": "2777c768afff6342b3ea14a6fed03a9b587e85e3ca6257f596834250a0fffccf",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\24-metrics.json",
+      "sha256": "93d7274a9d1cb77c9e719a8ff706710e15337af7d0a738bd6df7975603756bf6",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\26-metrics.json",
+      "sha256": "223f85e98cb7b5583eaa78450bd16f5dcd6a2434af22f5dec0a22709cb2958cb",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\27-metrics.json",
+      "sha256": "9963f5ad0e43e569efc45c65bcdea537fa0769857db0df46e7ecd3cb1634d54e",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\28-metrics.json",
+      "sha256": "1529752a1637a15dbe2cb7f5af4d08779c4f2c06ba3eec5c047adf151679b169",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\29-metrics.json",
+      "sha256": "715736e86f67a52a65aa5e5ac5e210bee8852c3444b0e9695f4a347f640f4234",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\30-metrics.json",
+      "sha256": "730cf8c5797d36b7e46061d4411b2155a32d57ebe876a3fea0997ee5a92fb2a7",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\31-metrics.json",
+      "sha256": "8cf0fc86fe6e290303004863a5ea79833d3752f16abc513232dea7fa1a5a7082",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\32-metrics.json",
+      "sha256": "388a3cabba759714e9b73a46d5db6d38af52dc0f1ba53f22be0cec568fce6320",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\34-metrics.json",
+      "sha256": "19ccc0bb9054f3722f0a974faea70ce7a24ae8f547a0286f1eab64cecbb7d3f7",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\35-metrics.json",
+      "sha256": "70487021b39af38873026b61753764fb7b6abd98fb0a6d46edea8df7d890d7ff",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\36-metrics.json",
+      "sha256": "f48f972847a0ee870b998752273bb8aecece195776db8dc299fe82aadc816c3b",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\37-metrics.json",
+      "sha256": "a6378b98b8660d2026ebc112fa2491c20d8a7d3e82d3b9c63a0f1fd6307d1f9c",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\38-metrics.json",
+      "sha256": "60eb0442c4ae5416b348c50eb02b546935d366a3953af09d6aab013f5e78c34f",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\39-metrics.json",
+      "sha256": "a5e28be15d64946d8c6c2299792d4065c3402fc004494f40920fabe0627d873b",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\4-metrics.json",
+      "sha256": "cc73011de11677fbcd85de36f0ac4a63c753104ba78cf55d9b27c7f2fd4752bf",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\5-metrics.json",
+      "sha256": "4c54b7b6e3279e90a8accdf106abb8d8876db05ed9ff32750599011dd6471648",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\7-metrics.json",
+      "sha256": "80a38ee399ee5a52d914d30194e9571b4ee6623a9153f979d948a889a8457bde",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\8-metrics.json",
+      "sha256": "cb245be9e756b00630599b5b76ba9fe3498a838f86f43b1da96fd87f6aefe64d",
+      "rows": 1
+    },
+    {
+      "path": "E:\\Jiuwen-d57a-runtime-1107\\run-v2-balance-01\\analysis\\decoded\\9-metrics.json",
+      "sha256": "51aeae7ccf1b88c81165c87a79a3b80b83aa3549d508c3c10104e0c8191ff15a",
+      "rows": 1
+    }
+  ],
+  "payloads": [
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071112068269100",
+                        "count": 1,
+                        "sum": 2.1857853,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071112643400300",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071113059495900",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071113643909400",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071114058983000",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071114644350200",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071115058887300",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071107642899500",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071115648599900",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071116058112400",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071116647185600",
+                        "count": 2,
+                        "sum": 5.2430448,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071117058491000",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071117644537200",
+                        "count": 2,
+                        "sum": 5.2430448,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071118058360200",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071118644430300",
+                        "count": 2,
+                        "sum": 5.2430448,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071119059004900",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071119646502500",
+                        "count": 2,
+                        "sum": 5.2430448,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071120059296500",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071120647326800",
+                        "count": 2,
+                        "sum": 5.2430448,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071121058228000",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071121644009000",
+                        "count": 2,
+                        "sum": 5.2430448,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071122058692000",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071122644109400",
+                        "count": 2,
+                        "sum": 5.2430448,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071123057597700",
+                        "count": 2,
+                        "sum": 3.7029303000000002,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071108643912200",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071109643533500",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071110644216600",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-balance"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "balance-agent"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071088042155600",
+                        "timeUnixNano": "1794071111060549300",
+                        "count": 1,
+                        "sum": 2.1857853,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceMetrics": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "producer.id",
+                "value": {
+                  "stringValue": "d57a-intent"
+                }
+              },
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "intent-bank-router"
+                }
+              },
+              {
+                "key": "system_key",
+                "value": {
+                  "stringValue": "mobile-bank-jiuwen-java"
+                }
+              }
+            ]
+          },
+          "scopeMetrics": [
+            {
+              "scope": {
+                "name": "openjiuwen.gen_ai.model.v1"
+              },
+              "metrics": [
+                {
+                  "name": "gen_ai.client.operation.duration",
+                  "unit": "s",
+                  "histogram": {
+                    "aggregationTemporality": 2,
+                    "dataPoints": [
+                      {
+                        "attributes": [
+                          {
+                            "key": "gen_ai.operation.name",
+                            "value": {
+                              "stringValue": "chat"
+                            }
+                          },
+                          {
+                            "key": "gen_ai.request.model",
+                            "value": {
+                              "stringValue": "sensenova-6.8-flash-lite"
+                            }
+                          }
+                        ],
+                        "startTimeUnixNano": "1794071099614169500",
+                        "timeUnixNano": "1794071111643341200",
+                        "count": 1,
+                        "sum": 3.4980885,
+                        "explicitBounds": [
+                          0.005,
+                          0.01,
+                          0.025,
+                          0.05,
+                          0.1,
+                          0.2,
+                          0.5,
+                          1.0,
+                          2.0,
+                          5.0,
+                          10.0,
+                          30.0,
+                          60.0
+                        ],
+                        "bucketCounts": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

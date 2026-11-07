@@ -1335,6 +1335,15 @@ public class OtlpParserService {
                 "otlp",
                 MetricDataStatus.FRESH,
                 windowEnd).withSystemKey(systemKey).withSourceSeriesKey(sourceSeriesKey);
+        if ("RUN-005".equals(resolved.metricId())) {
+            boolean verifiedStart;
+            try {
+                verifiedStart = startTimeUnixNano != null && timeUnixNano != null
+                        && startTimeUnixNano.matches("[1-9][0-9]{0,18}") && timeUnixNano.matches("[1-9][0-9]{0,18}")
+                        && Long.parseLong(startTimeUnixNano) <= Long.parseLong(timeUnixNano);
+            } catch (NumberFormatException invalidStart) { verifiedStart = false; }
+            observation = observation.withNormalizedUnit(metricCatalog.describe(resolved.metricId()).unit(), verifiedStart);
+        }
         try {
             metricIngestPort.ingest(observation);
         } catch (MetricIngestException e) {

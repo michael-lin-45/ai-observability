@@ -75,3 +75,15 @@ test('no usable observations produce no sample or invented zero', () => {
   draw({ ...retained.data['RUN-005'], status: 'NO_DATA', points: [] });
   expect(renderer.chart.getOption()?.series ?? []).toEqual([]);
 });
+
+test('range summary cannot become a chart sample, endpoint, axis or tooltip value', () => {
+  const result = structuredClone(retained.data['RUN-005']);
+  result.rangeSummary = { schemaVersion: 1, state: 'AVAILABLE', value: 987654.3, count: 4, sum: 3950617.2 };
+  draw(result);
+  const option = renderer.chart.getOption();
+  expect(option.series[0].data).toEqual([1.9]);
+  expect(option.series).toHaveLength(1);
+  expect(option.xAxis).toHaveLength(1);
+  expect(option.yAxis).toHaveLength(1);
+  expect(JSON.stringify(option)).not.toContain('987654.3');
+});

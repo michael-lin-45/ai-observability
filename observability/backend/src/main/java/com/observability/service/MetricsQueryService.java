@@ -257,7 +257,10 @@ public class MetricsQueryService {
         // The same rule applies to derived metrics: a cache entry can outlive
         // a recording-rule/formula correction and reintroduce an invalid
         // percentage such as the former 133.33% AGT-002 value.
-        if (isAuthoritativeProjectionMetric(query)
+        if ("RUN-005".equals(query.metricId())
+                // V1 range evidence bypasses historical cache payloads until cache compatibility
+                // is separately verified. Keep authorization and the configured source route.
+                || isAuthoritativeProjectionMetric(query)
                 || (descriptor != null && descriptor.instrument() == MetricInstrument.DERIVED)
                 // A derived fallback must read every operand from its hot/SQL
                 // query path. Otherwise one operand can come from stale Redis

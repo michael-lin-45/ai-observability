@@ -88,7 +88,8 @@ class MetricsQueryServiceGovernedQueryTest {
 
     @Test
     void governedQueryUsesCacheBeforeCallingMetricPorts() {
-        MetricQuery query = query();
+        MetricQuery base = query();
+        MetricQuery query = new MetricQuery("RUN-002", "ai.agent.turn.server.duration", base.from(), base.to(), base.window(), Map.of());
         CachedMetricQueryService cache = mock(CachedMetricQueryService.class);
         when(cache.query(eq(query), any())).thenReturn(fresh(query, "redis-cache"));
         AtomicBoolean prometheusCalled = new AtomicBoolean(false);
@@ -105,6 +106,18 @@ class MetricsQueryServiceGovernedQueryTest {
         assertThat(result.source()).isEqualTo("redis-cache");
         assertThat(prometheusCalled).isFalse();
         verify(cache).query(eq(query), any());
+    }
+
+    @Test
+    void run005RangeContractBypassesOldCacheAndPreservesSummary() {
+        MetricQuery q=query();
+        var summary=new com.observability.metrics.MetricRangeSummary(1,"NOT_ENABLED","NOT_ENABLED",q.from(),q.to(),null,
+                null,null,null,null,-1,null,"sql-range-summary-v1","ms","RANGE_MEAN_OVER_RECEIVED_SAMPLES",false,"整范围可复算样本数");
+        var cache=mock(CachedMetricQueryService.class);var service=service();
+        service.configureGovernedMetricPorts(ignored->MetricQueryResult.unavailable(q,"prometheus"),
+                ignored->fresh(q,"sql").withRangeSummary(summary),"sql");
+        service.configureGovernedMetricCache(cache);
+        assertThat(service.queryGoverned(q).rangeSummary()).isEqualTo(summary);verifyNoInteractions(cache);
     }
 
     @Test
