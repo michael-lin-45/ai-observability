@@ -6,7 +6,7 @@
 
 **P06三件求助核实（1108，高优/缺来源）：** 转换/冻结工具已交付，当前955ab1c字节核齐、工具17+原oracle16共33项实际0；但真实本轮schema-v2 spec仍WAITING_SOURCE/未交付，不能说三件齐了。新五轮未跑、窗口尚未产生，不能让外包先找五轮目录，也不能拿旧15:31 r1 FAIL顶替。主线仍欠真实执行spec；先核独立fixture的逐执行身份/phase/attempt/service/scope及次数来源，在读取本轮待比较平台结果前逐轮冻结，再单轮；当前driver未见主线转换器接线，轮后freeze不合该前置。未伪造spec、未起五轮、未写外包。详[P06交接](Jiuwen-Java高码-P06-EVT10-oracle配套交接-1107.md)。
 
-**D58当前（高优，源码/组件已修，实际读取待资源）：** D58-T01已定点复现3红，最小修复不完整累计Timer均值误报，缺起点返回UNAVAILABLE/sql-cumulative-timer-baseline-missing，全授权系统不丢诊断或露出健康子集冒总体；合法零/起点/后续恢复/原counter与DELTA保持。最终fresh受影响8类58项零F/E/SKIP、UI54项及46文件构建通过，新后端/UI冻结，依赖全同D57A；三窗新HTTP/页面尚NOT_RUN，等待2400MiB资源门，不降门或停未知服务。D58-DEC-01、旧回归窗口对齐与失败回执已记录，D58-T02基线/完整范围汇总OPEN，历史精确分桶未追回、四场景PARTIAL、正式94净变化0。已保原件逐SHA后直接清理186,691,767逻辑字节。详[D58报告](../tests/observability/Jiuwen-Java高码-M1-D58累计指标跨窗基线诊断报告-1108.md)。
+**D58当前（高优/拒算修复已到实际平台边界）：** 原缺累计起点局部均值已修；源码58项/UI54组件门及新冻结JAR/UI串行读取三原窗十二页均完成。余额明确UNAVAILABLE/基线诊断、无部分数字；推荐off/on均4次且STALE保真，关闭明确NOT_ENABLED，启用仅2候选；11关键class逐窗来自冻结JAR、原H2 SHA不变。浏览器及owned PID+birth离场，端点全闲，9份过期认证文件逐SHA后直接清4461逻辑字节。D58-T01闭至真实平台拒算，T02精确5m分布/完整范围汇总仍OPEN另走D60；四场景PARTIAL、正式94净变化0。详[D58报告](../tests/observability/Jiuwen-Java高码-M1-D58累计指标跨窗基线诊断报告-1108.md)。
 
 **D57-A当前：批准合同已完成源码/组件和隔离实际推荐准入；四信号仍PARTIAL。** 三诊断分开、count仅真实候选条数、V1永久封口、平台→S→R→A1接收就绪/生产者最后启用已落地。真实窗发现理财应用未装观察rail，S4519f78最小修复后fresh完整六银行71零F/E/SKIP；R114/S56/A1 62/平台120及UI21各独立通过。v2余额/推荐off/on各4模型、13 Span/5日志、17/19/19关键class来源及十二张页面已核，推荐off明确NOT_ENABLED，on为工具返回2条候选。余额默认页只计2/4，D58-T01 OPEN（首累计基线跨5分钟边界）为下一高优，不用非对齐API绿掩盖页面缺口。Core外部smoke BLOCKED/NOT_RUN、七问手机人工/产品来源/模拟转账/升级回退分别未闭，正式94净变化0。未现役部署、未推送、未合外包；P05 r9仍UNDECIDED。 [D57-A报告](../tests/observability/Jiuwen-Java高码-M1-D57A推荐只读回执与关闭态诊断报告-1107.md)。
 
