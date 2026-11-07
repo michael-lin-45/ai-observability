@@ -278,8 +278,15 @@ export function RangeSummaryPanel({ result }) {
   </div>;
 }
 
-function DetailModalBody({ entry, view, range, onRetry }) {
+export function DetailModalBody({ entry, view, range, onRetry }) {
   const { result, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification, requiresDimensionSelection, seriesCount } = view;
+  const isRun005 = entry.metricId === 'RUN-005';
+  const latestBucket = points.length > 0 ? points[points.length - 1] : null;
+  const hasReceivedBucket = ['FRESH', 'STALE'].includes(classification.dataState)
+    && latestBucket && Number.isFinite(latestBucket.value)
+    && Number.isFinite(Date.parse(latestBucket.timestamp));
+  // The range reducer is not a five-minute bucket, even when rangeSummary is disabled.
+  const headlineValue = isRun005 ? (hasReceivedBucket ? latestBucket.value : null) : current;
   const delta = deltaSemantic(deltaPct, direction);
   const freshness = result?.freshnessSeconds >= 0 ? `${result.freshnessSeconds}s` : '—';
   const updated = result?.sourceUpdatedAt ? new Date(result.sourceUpdatedAt).toLocaleString('zh-CN', { hour12: false }) : '—';
@@ -290,8 +297,11 @@ function DetailModalBody({ entry, view, range, onRetry }) {
       <div style={{ display: 'flex', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f0f5ff', borderRadius: 8 }}>
           {/* PANO-2：标签随聚合口径变化（窗口合计/均值/峰值…），不再一律叫「当前值」 */}
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{entry.metricId === 'RUN-005' ? '5分钟趋势统计' : valueLabel}</div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'JetBrains Mono',monospace" }}>{formatValue(current, digits)} <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{unit}</span></div>
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{isRun005 ? '最近已接收5分钟桶均值' : valueLabel}</div>
+          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'JetBrains Mono',monospace" }}>{formatValue(headlineValue, digits)} <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{unit}</span></div>
+          {isRun005 && <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{hasReceivedBucket
+            ? `桶时间：${new Date(latestBucket.timestamp).toLocaleString('zh-CN', { hour12: false })}`
+            : '桶时间缺数'}</div>}
         </div>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f6ffed', borderRadius: 8 }}>
           {/* PANO-1：口径已改为末桶 vs 首个非零桶（窗内趋势），不是跨窗环比 */}

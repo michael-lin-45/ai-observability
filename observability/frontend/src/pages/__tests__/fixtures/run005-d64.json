@@ -1,0 +1,73 @@
+{
+  "metric": {
+    "metricId": "RUN-005",
+    "canonicalName": "gen_ai.client.operation.duration",
+    "window": "5m",
+    "points": [
+      {
+        "timestamp": "2026-11-07T23:00:00Z",
+        "value": 2577.8898500000005,
+        "count": 10,
+        "sum": 25778.898500000003,
+        "p50": 2500,
+        "p95": 4750,
+        "p99": 4950,
+        "tags": {
+          "model": "sensenova-6.8-flash-lite"
+        },
+        "systemKey": "mobile-bank-jiuwen-java",
+        "system_key": "mobile-bank-jiuwen-java"
+      },
+      {
+        "timestamp": "2026-11-07T23:05:00Z",
+        "value": 3047.1471142857154,
+        "count": 7,
+        "sum": 21330.029800000008,
+        "p50": 3500,
+        "p95": 8249.999999999996,
+        "p99": 9649.999999999998,
+        "tags": {
+          "model": "sensenova-6.8-flash-lite"
+        },
+        "systemKey": "mobile-bank-jiuwen-java",
+        "system_key": "mobile-bank-jiuwen-java"
+      }
+    ],
+    "status": "FRESH",
+    "sourceUpdatedAt": "2026-11-07T23:00:31.745015Z",
+    "freshnessSeconds": 528,
+    "source": "sql",
+    "thresholdStatus": "UNKNOWN",
+    "source_states": {
+      "mobile-bank-jiuwen-java": "FRESH"
+    },
+    "rangeSummary": {
+      "schemaVersion": 1,
+      "state": "NOT_ENABLED",
+      "reason": "NOT_ENABLED",
+      "from": "2026-11-06T23:05:00Z",
+      "to": "2026-11-07T23:05:00Z",
+      "systemKey": "mobile-bank-jiuwen-java",
+      "value": null,
+      "count": null,
+      "sum": null,
+      "sourceUpdatedAt": null,
+      "freshnessSeconds": -1,
+      "dataStatus": null,
+      "source": "sql-range-summary-v1",
+      "unit": "ms",
+      "aggregation": "RANGE_MEAN_OVER_RECEIVED_SAMPLES",
+      "satisfiesCatalogAggregation": false,
+      "label": "整范围可复算样本数"
+    }
+  },
+  "meta": {
+    "applied_systems": [
+      "mobile-bank-jiuwen-java"
+    ],
+    "scope_kind": "AUTHORIZED_SET",
+    "catalog_version": "2026-10-31.1",
+    "semantic_mapping_version": "2026-10-15.1"
+  },
+  "sourceLogSha256": "76011d991e740d5f023ef177fdb12c7bd53a46585f0e5dfd4e2c177bcfa0a464"
+}
