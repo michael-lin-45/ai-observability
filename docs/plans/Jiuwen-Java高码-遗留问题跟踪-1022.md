@@ -1,5 +1,7 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**D60当前（高优/新查询合同待裁决）：** 三个封存源窗按已知累计起点可离线复算各4次样本，余额2236.493775ms、推荐off3347.391675ms、on2973.554375ms，9个正负控actual0、输入SHA守恒；余额5m缺起点仍拒算。D60-DEC-01为UNDECIDED：推荐RUN-005单授权系统新增默认关闭的rangeSummary v1，与5m趋势分开；备选保留D58拒算。尚未实现新API/生产源码，不拿已接收区间汇总冒所有真实调用、分位数或业务质量。D58页面另收尾，P06来源另待，正式94净变化0。详[D60方案](Jiuwen-Java高码-M1-D60整窗汇总与五分钟趋势分离待裁决方案-1108.md)。
+
 **P06-D59当前（高优/工具组件已闭，真实来源待交付）：** 已加check-frozen拒绝缺冻/漂移/错轮/当前结果已存在，14新门+17转换冻结+16原oracle共47项独立通过，缺spec负控actual1且无gate receipt；不冒三件齐。D59-DEC-01纠正过强时序：原门是读取本轮待比较平台结果前冻结，不要求先于无关preSQL；D59-DEC-02保完整P06原owner负责原执行/ledger/native关联/driver，主线只做工具及必要平台源门。136原件已定位旧Core ac367/8b3028完整源锁，四关键文件匹配，不再列为完全缺源；真实缺口是成功执行ledger与native Span的identity/attempt/phase关联及tap status，spec仍WAITING_SOURCE、五轮NOT_RUN，正式94净变化0。已校验原件后清理159,422逻辑字节。详[D59报告](../tests/observability/Jiuwen-Java高码-P06-D59冻结准入与执行身份来源核对报告-1108.md)。
 
 **P06三件求助核实（1108，高优/缺来源）：** 转换/冻结工具已交付，当前955ab1c字节核齐、工具17+原oracle16共33项实际0；但真实本轮schema-v2 spec仍WAITING_SOURCE/未交付，不能说三件齐了。新五轮未跑、窗口尚未产生，不能让外包先找五轮目录，也不能拿旧15:31 r1 FAIL顶替。主线仍欠真实执行spec；先核独立fixture的逐执行身份/phase/attempt/service/scope及次数来源，在读取本轮待比较平台结果前逐轮冻结，再单轮；当前driver未见主线转换器接线，轮后freeze不合该前置。未伪造spec、未起五轮、未写外包。详[P06交接](Jiuwen-Java高码-P06-EVT10-oracle配套交接-1107.md)。
