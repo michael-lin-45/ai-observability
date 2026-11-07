@@ -1,0 +1,77 @@
+import React from 'react';
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import echarts from '../../lib/echarts';
+import { TrendChart } from '../MetricsMonitorPage';
+import { toMetricView } from '../metric-monitor/metricMonitorModel';
+import retained from './fixtures/run005-d39.json';
+
+// Exercise real ECharts 5 SVG geometry; jsdom's absent Canvas is not the oracle.
+const renderer = vi.hoisted(() => ({ chart: null }));
+vi.mock('../../hooks/useECharts', () => ({
+  default: () => ({
+    chartRef: { current: null },
+    initChart: () => renderer.chart,
+    setOption: option => renderer.chart.setOption({ ...option, animation: false }, true),
+  }),
+}));
+
+const entry = {
+  metricId: 'RUN-005', canonicalName: 'gen_ai.client.operation.duration',
+  status: 'AVAILABLE', semanticType: 'DURATION', instrument: 'TIMER',
+  unit: 'ms', displayUnit: 'ms', targetStatus: 'WAITING_SOURCE',
+};
+
+beforeEach(() => {
+  renderer.chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width: 800, height: 220 });
+});
+afterEach(() => {
+  cleanup();
+  renderer.chart.dispose();
+  renderer.chart = null;
+});
+
+function draw(result) {
+  const view = toMetricView(entry, result);
+  render(<TrendChart points={view.points} color={view.presentation.text} digits={view.digits} />);
+  return view;
+}
+
+function requireVisibleSingleSample(expected) {
+  const data = renderer.chart.getModel().getSeriesByIndex(0).getData();
+  expect(data.count()).toBe(1);
+  expect(renderer.chart.getOption().series[0].data).toEqual([expected]);
+  const sample = data.getItemGraphicEl(0);
+  expect(sample).toBeDefined();
+  expect(sample.getBoundingRect().width).toBeGreaterThan(0);
+  expect(sample.getBoundingRect().height).toBeGreaterThan(0);
+}
+
+test('the retained D39 STALE observation produces visible geometry without a fabricated second sample', () => {
+  const view = draw(retained.data['RUN-005']);
+  expect(view.classification.dataState).toBe('STALE');
+  expect(view.classification.thresholdState).toBe('UNKNOWN');
+  requireVisibleSingleSample(1.9);
+});
+
+test('one genuine zero observation is visible and stays zero', () => {
+  const result = structuredClone(retained.data['RUN-005']);
+  result.points[0].value = 0;
+  result.points[0].sum = 0;
+  draw(result);
+  requireVisibleSingleSample(0);
+});
+
+test('a multi-point series keeps the existing line and sample cardinality', () => {
+  const result = structuredClone(retained.data['RUN-005']);
+  result.points.push({ ...result.points[0], timestamp: '2026-11-07T06:20:00Z', value: 2, sum: 4 });
+  draw(result);
+  expect(renderer.chart.getOption().series[0].data).toEqual([1.9, 2]);
+  expect(renderer.chart.getModel().getSeriesByIndex(0).getData().count()).toBe(2);
+  expect(renderer.chart.getModel().getSeriesByIndex(0).getData().getItemGraphicEl(0)).toBeUndefined();
+});
+
+test('no usable observations produce no sample or invented zero', () => {
+  draw({ ...retained.data['RUN-005'], status: 'NO_DATA', points: [] });
+  expect(renderer.chart.getOption()?.series ?? []).toEqual([]);
+});

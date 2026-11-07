@@ -9,7 +9,7 @@ import Segmented from 'antd/es/segmented';
 import Spin from 'antd/es/spin';
 import { ClockCircleOutlined } from '@ant-design/icons';
 import ApiErrorAlert from '../components/ApiErrorAlert';
-import MiniSpark from '../components/charts/MiniSpark';
+import MiniSpark, { sparkSymbol, sparkSymbolSize } from '../components/charts/MiniSpark';
 import useECharts from '../hooks/useECharts';
 import {
   buildDisplayPlan,
@@ -104,7 +104,7 @@ function deltaSemantic(deltaPct, direction) {
   return formatDeltaSemantic(deltaPct, direction);
 }
 
-function TrendChart({ points, color, digits = 2 }) {
+export function TrendChart({ points, color, digits = 2 }) {
   const { chartRef, initChart, setOption } = useECharts();
   useEffect(() => {
     initChart();
@@ -133,7 +133,11 @@ function TrendChart({ points, color, digits = 2 }) {
         type: 'line',
         data: points.map((point) => point.value),
         smooth: true,
-        showSymbol: false,
+        // A lone observation has no line segment; keep its actual marker visible.
+        showSymbol: points.length === 1,
+        symbol: sparkSymbol(points),
+        symbolSize: sparkSymbolSize(points),
+        itemStyle: { color },
         lineStyle: { width: 1.8, color },
         areaStyle: { opacity: 0.12, color },
       }],
