@@ -80,3 +80,12 @@ D48组件交付源码：955ab1c4b564917ea81070c5a808bcd31b1da991。最终单次J
 ### D52 离线来源钉扎工具
 
 主线接回完整离线build_release/verify_offline/negctl/shared-lib工具切片，来源为ecdf2a5固定tree；外包脏的SDK inventory装配未自动合入。来源固定为完整commit:sourceRef，冻结、原始blob/object ID与只读校验同源；声明旧commit却冻结HEAD必须判红，禁止重写旧baseline或追认旧窗口。最终run5独立26项检查通过，其中一项执行原7负控；未起业务服务，不替代D1–D5/EVT-10。原owner明确接收并整合实际SDK scope闭包后再生成新离线候选，不能直接替换现役release。详[修复报告](../tests/observability/Jiuwen-Java高码-P06离线来源钉扎修复报告-1107.md)。真实spec、tap status与collector单轮仍待来源；三件求助不记成真实齐备。
+
+
+### 1108 当前三件交付核实与前置顺序更正
+
+**未三件齐备：真实本轮spec未交付；两转换器与冻结入口已完成。** 当前工具/test字节精确匹配955ab1c，重新运行工具17项与原oracle16项共33项全部通过、actual0；仅工具组件，不是EVT-10通过。[本次核实回执](../tests/observability/evidence/jiuwen-p06-evt10-recheck-1108/status.json)。
+
+外包最新说明的新五轮尚未执行，窗口尚未产生；15:31旧r1失败只能作历史诊断，不能拿来回答新五轮窗口路径。**不得把“先提供五轮窗口根目录”作为生成spec的前置**。当前应先取得独立受控执行fixture的trace/identity/attempt/phase/service/scope及次数/外部父来源，由主线freeze入口在任何平台读取前冻结逐轮spec，再单轮探针；不是等五轮跑完后倒造spec。
+
+主线仍欠“可执行真实spec”的交付，不能把freeze命令或合成测试spec当成完成。预置值必须与P06实际执行fixture及属性映射接通；缺实际来源先列出缺项对齐，不能改填release角色或由投后span反推。当前定点wrapper/driver未发现调用主线转换器；wrapper的轮后New-P06OracleFreezeReceipt也不能替代执行前冻结。需要原owner把已交付入口接在首个平台读取前、转换器接在真实导出之后；受控执行预置及两侧属性来源核齐后才产真实spec。未写外包仓库、未起五轮、未更换release或伪造身份。
