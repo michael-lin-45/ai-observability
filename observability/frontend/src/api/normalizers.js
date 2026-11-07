@@ -97,7 +97,7 @@ export function normalizeBusinessResult(turn = {}) {
   const invalid = () => ({ ...empty, businessResultState: 'WAITING_SOURCE', businessResultReason: 'INVALID_EXTENSION' });
   if (state === 'WAITING_SOURCE' && !['NO_EXTENSION', 'SIGNATURE_INVALID', 'BINDING_INVALID',
     'UNSUPPORTED_VERSION', 'INVALID_EXTENSION', 'UPSTREAM_SIGNAL_ABSENT', 'CHANNEL_NOT_BUILT',
-    'QUERY_NOT_CONNECTED', 'DEFINITION_NOT_PUBLISHED'].includes(rawReason)) return invalid();
+    'QUERY_NOT_CONNECTED', 'DEFINITION_NOT_PUBLISHED', 'NOT_ENABLED', 'UNSUPPORTED_RECEIPT_KIND'].includes(rawReason)) return invalid();
   const raw = firstDefined(turn.businessResult, turn.business_result);
   if (state === 'NOT_RECEIVED' || state === 'NOT_IMPLEMENTED') return empty;
   if (!raw) return state === 'AVAILABLE'
@@ -133,23 +133,40 @@ export function normalizeBusinessResult(turn = {}) {
       && (operation.outcome !== 'CANCELLED' || operation.resultCode !== 'CANCELLED')) return invalid();
     if (operation.confirmationDecision != null && !['CONFIRMED', 'CANCELLED'].includes(operation.confirmationDecision)) return invalid();
     if (operation.confirmationWaitMs != null && (!Number.isFinite(operation.confirmationWaitMs) || operation.confirmationWaitMs < 0)) return invalid();
+    if (operation.toolName === 'recommend_wealth' && operation.codeSource === 'TOOL_STATUS'
+        && (operation.receiptKind == null || ['DEMO_QUERY_RESULT', 'DEMO_SIMULATION_RESULT'].includes(operation.receiptKind))) return invalid();
     if (operation.receiptKind != null) {
-      if (!['DEMO_QUERY_RESULT', 'DEMO_SIMULATION_RESULT'].includes(operation.receiptKind) || operation.outcome !== 'COMPLETED'
+      if (!['DEMO_QUERY_RESULT', 'DEMO_SIMULATION_RESULT', 'DEMO_RECOMMENDATION_RESULT_V1'].includes(operation.receiptKind)) {
+        return { ...empty, businessResultState: 'WAITING_SOURCE', businessResultReason: 'UNSUPPORTED_RECEIPT_KIND' };
+      }
+      if (operation.outcome !== 'COMPLETED'
           || !row.receipt || typeof row.receipt !== 'object' || Array.isArray(row.receipt)) return invalid();
-      const query = operation.receiptKind === 'DEMO_QUERY_RESULT';
-      const keys = query ? ['balance', 'currency'] : ['amount', 'currency', 'transferId', 'purchaseId'];
-      // Mirror the ingest validator: closed key set, CNY currency, required numeric value.
-      if (Object.keys(row.receipt).some((key) => !keys.includes(key))) return invalid();
-      if (row.receipt.currency !== 'CNY') return invalid();
-      if (query && !(typeof row.receipt.balance === 'number' && Number.isFinite(row.receipt.balance))) return invalid();
-      if (!query && (!(typeof row.receipt.amount === 'number' && Number.isFinite(row.receipt.amount))
-          || !(typeof row.receipt.transferId === 'string' || typeof row.receipt.purchaseId === 'string'))) return invalid();
-      for (const key of keys) {
-        const value = row.receipt[key];
-        if (value === undefined || value === null) continue;
-        if ((key === 'balance' || key === 'amount') && (typeof value !== 'number' || !Number.isFinite(value))) return invalid();
-        if (!['balance', 'amount'].includes(key) && typeof value !== 'string') return invalid();
-        operation.receipt[key] = value;
+      if (operation.receiptKind === 'DEMO_RECOMMENDATION_RESULT_V1') {
+        const allowed = ['operationId', 'operation_id', 'toolCallId', 'tool_call_id', 'attempt', 'toolName', 'tool_name',
+          'outcome', 'resultCode', 'result_code', 'codeSource', 'code_source', 'confirmationDecision', 'confirmation_decision',
+          'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt'];
+        if (Object.keys(row).some(key => !allowed.includes(key))) return invalid();
+        if (raw.scope !== 'DEMO' || operation.toolName !== 'recommend_wealth' || operation.codeSource !== 'TOOL_STATUS'
+            || Object.keys(row.receipt).length !== 1 || !Object.hasOwn(row.receipt, 'recommendation_count')
+            || !Number.isInteger(row.receipt.recommendation_count)
+            || row.receipt.recommendation_count < 0 || row.receipt.recommendation_count > 32) return invalid();
+        operation.receipt = { recommendation_count: row.receipt.recommendation_count };
+      } else {
+        const query = operation.receiptKind === 'DEMO_QUERY_RESULT';
+        const keys = query ? ['balance', 'currency'] : ['amount', 'currency', 'transferId', 'purchaseId'];
+        // Mirror the ingest validator: closed key set, CNY currency, required numeric value.
+        if (Object.keys(row.receipt).some((key) => !keys.includes(key))) return invalid();
+        if (row.receipt.currency !== 'CNY') return invalid();
+        if (query && !(typeof row.receipt.balance === 'number' && Number.isFinite(row.receipt.balance))) return invalid();
+        if (!query && (!(typeof row.receipt.amount === 'number' && Number.isFinite(row.receipt.amount))
+            || !(typeof row.receipt.transferId === 'string' || typeof row.receipt.purchaseId === 'string'))) return invalid();
+        for (const key of keys) {
+          const value = row.receipt[key];
+          if (value === undefined || value === null) continue;
+          if ((key === 'balance' || key === 'amount') && (typeof value !== 'number' || !Number.isFinite(value))) return invalid();
+          if (!['balance', 'amount'].includes(key) && typeof value !== 'string') return invalid();
+          operation.receipt[key] = value;
+        }
       }
     }
     operations.push(operation);

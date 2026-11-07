@@ -103,6 +103,23 @@ class SessionBusinessResultQueryTest {
         verifyNoInteractions(facts, turns);
     }
 
+
+    @Test void recommendationCountAndControlledDiagnosticsRemainDistinctOnTheApi() throws Exception {
+        for (String reason:List.of("NOT_ENABLED","INVALID_EXTENSION","UNSUPPORTED_RECEIPT_KIND")) {
+            setup("1.1",Map.of("business_result_state","WAITING_SOURCE","business_result_reason",reason));
+            assertThat(firstTurn()).containsEntry("businessResultReason",reason).containsEntry("businessResultState","WAITING_SOURCE");
+            assertThat(firstTurn().get("businessResult")).isNull();
+        }
+        var operation=new LinkedHashMap<>(map(((List<?>)body().get("operations")).get(0)));
+        operation.put("tool_name","recommend_wealth");operation.put("receipt_kind","DEMO_RECOMMENDATION_RESULT_V1");
+        operation.put("receipt",Map.of("recommendation_count",2.0));
+        var rec=new LinkedHashMap<>(body());rec.put("operations",List.of(operation));
+        setup("1.1",Map.of("business_result_state","AVAILABLE","business_result",rec));
+        var output=map(firstTurn().get("businessResult"));
+        assertThat(map(map(((List<?>)output.get("operations")).get(0)).get("receipt"))).containsExactlyEntriesOf(Map.of("recommendation_count",2));
+        operation.put("receipt_kind","FUTURE_V2");setup("1.1",Map.of("business_result_state","AVAILABLE","business_result",rec));
+        assertThat(firstTurn()).containsEntry("businessResultReason","UNSUPPORTED_RECEIPT_KIND");
+    }
     @SuppressWarnings("unchecked") private Map<String,Object> firstTurn() {
         return ((List<Map<String,Object>>)service.getSessionDetail(session).get("turns")).get(0);
     }

@@ -228,4 +228,24 @@ class TraceRootFactBindingTest {
         assertThat(service.findTraceDetailForRead(TRACE,new SystemQueryScope(null,Set.of(SYSTEM))).isFound()).isFalse();
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
     }
+    @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(ints={0,2,32})
+    void recommendationCountDoesNotReplacePrivateRootIdentity(int count) throws Exception {
+        seed("COMPLETED",PRODUCER,1,"turn-1");
+        var op=new LinkedHashMap<String,Object>(Map.of("operation_id","op-rec","tool_call_id","call-rec","attempt",1,
+                "tool_name","recommend_wealth","outcome","COMPLETED","result_code","COMPLETED","code_source","TOOL_STATUS",
+                "receipt_kind","DEMO_RECOMMENDATION_RESULT_V1","receipt",Map.of("recommendation_count",count)));
+        String raw=mapper.writeValueAsString(Map.of("business_result_state","AVAILABLE","business_result",
+                Map.of("schema_version","1","scope","DEMO","summary","COMPLETED","operations",List.of(op))));
+        entityManager.createNativeQuery("update session_fact_events set safe_projection_json = :raw").setParameter("raw",raw).executeUpdate();entityManager.clear();
+        assertThat(detail().getBusinessStatus()).isEqualTo("COMPLETED");
+        assertThat(detail().getBusinessStatusSource()).isEqualTo("REGISTERED_ROOT_FACT");
+        assertThat(detail().getTelemetryCompleteness()).isEqualTo("NOT_PROVEN");
+        var root=find("root");root.setAttributes("{}");spans.saveAndFlush(root);unknown();
+    }
+    @Test void disabledRecommendationDiagnosticIsNotCompletedBusinessEvidence() throws Exception {
+        seed("MISSING",PRODUCER,1,"turn-1");
+        String raw=mapper.writeValueAsString(Map.of("business_result_state","WAITING_SOURCE","business_result_reason","NOT_ENABLED"));
+        entityManager.createNativeQuery("update session_fact_events set safe_projection_json = :raw").setParameter("raw",raw).executeUpdate();entityManager.clear();unknown();
+    }
+
 }

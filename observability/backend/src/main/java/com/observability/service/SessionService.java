@@ -420,7 +420,9 @@ public class SessionService {
                 result.put("operations", operations); view.put("businessResult", result);
             }
         } catch (IllegalArgumentException invalidPersistedObject) {
-            view.put("businessResultState", "WAITING_SOURCE"); view.put("businessResultReason", "INVALID_EXTENSION");
+            view.put("businessResultState", "WAITING_SOURCE");
+            view.put("businessResultReason", "UNSUPPORTED_RECEIPT_KIND".equals(invalidPersistedObject.getMessage())
+                    ? "UNSUPPORTED_RECEIPT_KIND" : "INVALID_EXTENSION");
             view.put("businessResult", null);
         }
         return view;

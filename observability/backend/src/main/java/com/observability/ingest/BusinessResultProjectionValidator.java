@@ -37,12 +37,12 @@ public final class BusinessResultProjectionValidator {
     private static final Set<String> SUMMARY = Set.of("COMPLETED", "FAILED", "CANCELLED", "MIXED");
     private static final Set<String> CODE_SOURCES = Set.of("TOOL_STATUS", "TOOL_CODE",
             "REMOTE_ERROR_CODE", "CONFIRMATION_STATUS");
-    private static final Set<String> RECEIPT_KINDS = Set.of("DEMO_QUERY_RESULT", "DEMO_SIMULATION_RESULT");
+    private static final Set<String> RECEIPT_KINDS = Set.of("DEMO_QUERY_RESULT", "DEMO_SIMULATION_RESULT", "DEMO_RECOMMENDATION_RESULT_V1");
     private static final Set<String> QUERY_RECEIPT = Set.of("balance", "currency");
     private static final Set<String> SIMULATION_RECEIPT = Set.of("amount", "currency", "transferId", "purchaseId");
     private static final Set<String> STATES = Set.of("AVAILABLE", "WAITING_SOURCE");
     private static final Set<String> REASONS = Set.of("NO_EXTENSION", "SIGNATURE_INVALID",
-            "BINDING_INVALID", "UNSUPPORTED_VERSION", "INVALID_EXTENSION");
+            "BINDING_INVALID", "UNSUPPORTED_VERSION", "INVALID_EXTENSION", "NOT_ENABLED", "UNSUPPORTED_RECEIPT_KIND");
 
     private BusinessResultProjectionValidator() {
     }
@@ -103,8 +103,13 @@ public final class BusinessResultProjectionValidator {
             String receiptKind = optionalText(operation.get("receipt_kind"), MAX_CODE);
             if ("TOOL_STATUS".equals(codeSource) && receiptKind == null) throw invalid();
             if (receiptKind != null) {
-                if (!RECEIPT_KINDS.contains(receiptKind)) throw invalid();
+                if (!RECEIPT_KINDS.contains(receiptKind)) throw new IllegalArgumentException("UNSUPPORTED_RECEIPT_KIND");
+                if ("DEMO_RECOMMENDATION_RESULT_V1".equals(receiptKind)
+                        && (!"DEMO".equals(scope) || !"recommend_wealth".equals(toolName)
+                            || !"TOOL_STATUS".equals(codeSource))) throw invalid();
                 if (!"COMPLETED".equals(outcome)) throw invalid();
+                if ("recommend_wealth".equals(toolName)
+                        && !"DEMO_RECOMMENDATION_RESULT_V1".equals(receiptKind)) throw invalid();
                 canonical.put("receipt_kind", receiptKind);
                 canonical.put("receipt", receipt(receiptKind, operation.get("receipt")));
             } else if (operation.containsKey("receipt")) {
@@ -154,6 +159,16 @@ public final class BusinessResultProjectionValidator {
 
     private static Map<String, Object> receipt(String kind, Object raw) {
         if (!(raw instanceof Map<?, ?> map)) throw invalid();
+        if ("DEMO_RECOMMENDATION_RESULT_V1".equals(kind)) {
+            if (!map.keySet().equals(Set.of("recommendation_count"))) throw invalid();
+            Object rawCount = map.get("recommendation_count");
+            if (!(rawCount instanceof Number number)) throw invalid();
+            int count;
+            try { count = new java.math.BigDecimal(number.toString()).intValueExact(); }
+            catch (RuntimeException malformed) { throw invalid(); }
+            if (count < 0 || count > 32) throw invalid();
+            return Map.of("recommendation_count", count);
+        }
         Set<String> allowed = "DEMO_QUERY_RESULT".equals(kind) ? QUERY_RECEIPT : SIMULATION_RECEIPT;
         requireAllowed(map, allowed);
         if (!map.containsKey("currency")) throw invalid();

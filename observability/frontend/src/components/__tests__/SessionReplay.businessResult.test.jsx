@@ -88,3 +88,43 @@ test('declared source capability gaps retain their governed absence reason witho
   expect(value.businessResultReason).toBe('CHANNEL_NOT_BUILT');
   expect(value.businessResult).toBeNull();
 });
+
+
+test('recommendation V1 shows actual tool candidates without success or quality language', () => {
+  const rec = { ...operation, toolName: 'recommend_wealth', receiptKind: 'DEMO_RECOMMENDATION_RESULT_V1', receipt: { recommendation_count: 2 } };
+  render(<SessionDetailModal session={session({ ...turn, businessResult: { ...turn.businessResult, operations: [rec] } })} visible onClose={() => {}} />);
+  expect(screen.getByText('工具返回 2 条候选')).toBeInTheDocument();
+  expect(screen.queryByText(/推荐成功|命中率|质量评分/)).not.toBeInTheDocument();
+});
+
+test.each([['NOT_ENABLED', '推荐只读回执未启用'], ['UNSUPPORTED_RECEIPT_KIND', '不支持的回执类型'], ['INVALID_EXTENSION', '回执校验失败']])('governed diagnostic %s stays distinct', (reason, label) => {
+  render(<SessionDetailModal session={session({ ...turn, businessResultState: 'WAITING_SOURCE', businessResultReason: reason, businessResult: null })} visible onClose={() => {}} />);
+  expect(screen.getByText(new RegExp(label))).toBeInTheDocument();
+  expect(screen.queryByText(/工具返回 [0-9]+ 条候选/)).not.toBeInTheDocument();
+});
+
+test.each([-1, 33, 2.5, '2', true, NaN, Infinity])('recommendation count %s cannot become a fact', (count) => {
+  const rec = { ...operation, toolName: 'recommend_wealth', receiptKind: 'DEMO_RECOMMENDATION_RESULT_V1', receipt: { recommendation_count: count } };
+  const value = normalizeSessionTurn({ ...turn, businessResult: { ...turn.businessResult, operations: [rec] } });
+  expect(value.businessResultReason).toBe('INVALID_EXTENSION');
+  expect(value.businessResult).toBeNull();
+});
+
+test('recommendation V1 rejects extra product fields, other tool, LIVE and unknown kind', () => {
+  const rec = { ...operation, toolName: 'recommend_wealth', receiptKind: 'DEMO_RECOMMENDATION_RESULT_V1', receipt: { recommendation_count: 2 } };
+  for (const raw of [
+    { ...turn.businessResult, operations: [{ ...rec, receipt: { ...rec.receipt, product: 'x' } }] },
+    { ...turn.businessResult, operations: [{ ...rec, product: 'x' }] },
+    { ...turn.businessResult, operations: [{ ...rec, toolName: 'query_balance' }] },
+    { ...turn.businessResult, scope: 'LIVE', operations: [rec] },
+  ]) expect(normalizeSessionTurn({ ...turn, businessResult: raw }).businessResultReason).toBe('INVALID_EXTENSION');
+  expect(normalizeSessionTurn({ ...turn, businessResult: { ...turn.businessResult, operations: [{ ...rec, receiptKind: 'FUTURE_V2' }] } }).businessResultReason).toBe('UNSUPPORTED_RECEIPT_KIND');
+});
+
+
+test('recommendation cannot masquerade as old balance or omit its kind', () => {
+  for (const rec of [
+    { ...operation, toolName: 'recommend_wealth' },
+    { ...operation, toolName: 'recommend_wealth', receiptKind: null, receipt: {} },
+  ]) expect(normalizeSessionTurn({ ...turn, businessResult: { ...turn.businessResult, operations: [rec] } }).businessResultReason).toBe('INVALID_EXTENSION');
+});
