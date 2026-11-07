@@ -197,6 +197,75 @@ def freeze(plan_raw, manifest_raw, run_id, destination, forbidden):
     return receipt
 
 
+
+def check_frozen(directory, manifest_path, run_id, forbidden, freeze_sha256):
+    """Read-only admission, not execution provenance or native acceptance.
+
+    The anchor must come from the original freeze, never be recomputed from a
+    possibly replaced receipt at launch. Call under the owner's run lock before
+    reading this round's platform results; unrelated preSQL is not a result read.
+    """
+    require(re.fullmatch(r"[0-9a-fA-F]{64}", freeze_sha256 or "") is not None,
+            "admission: original freeze hash required")
+    require(directory.is_dir() and not directory.is_symlink()
+            and not (getattr(directory.lstat(), "st_file_attributes", 0)
+                     & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)),
+            "admission: frozen directory missing or redirected")
+    directory = directory.resolve()
+    control = [directory / name for name in ("freeze.json", "spec.json", "release-manifest.json")]
+    require(all(path.is_file() and not path.is_symlink() for path in control),
+            "admission: frozen input missing or redirected")
+    freeze_raw = stable_read(control[0])
+    require(digest(freeze_raw) == freeze_sha256.lower(), "admission: freeze receipt hash mismatch")
+    receipt = decode(freeze_raw)
+    fields = {"phase", "frozenAt", "runId", "specPath", "specSha256", "manifestPath",
+              "manifestSha256", "declaredAbsentPlatformPaths", "scope"}
+    require(isinstance(receipt, dict) and set(receipt) == fields, "admission: freeze receipt schema mismatch")
+    require(receipt["phase"] == "frozen-before-platform-read", "admission: invalid freeze phase")
+    parse_epoch(receipt["frozenAt"], "iso", "admission freeze time")
+    require(re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", run_id or "") is not None
+            and receipt["runId"] == run_id, "admission: wrong round identity")
+    require(type(receipt["specPath"]) is str and type(receipt["manifestPath"]) is str
+            and Path(receipt["specPath"]).resolve() == control[1]
+            and Path(receipt["manifestPath"]).resolve() == control[2],
+            "admission: frozen path binding mismatch")
+    spec_raw, frozen_manifest_raw = stable_read(control[1]), stable_read(control[2])
+    require(digest(spec_raw) == receipt["specSha256"], "admission: spec changed after freeze")
+    require(digest(frozen_manifest_raw) == receipt["manifestSha256"],
+            "admission: manifest changed after freeze")
+    require(manifest_path.is_file() and not manifest_path.is_symlink(),
+            "admission: current release manifest missing or redirected")
+    current_manifest_raw = stable_read(manifest_path)
+    require(digest(current_manifest_raw) == receipt["manifestSha256"],
+            "admission: current release differs from frozen release")
+    plan = decode(spec_raw)
+    validate_spec(plan)
+    hexadecimal(plan["trace_id"], 32, "admission spec trace")
+    require(plan["unit"] == "epoch_ns", "admission: unsupported converter unit")
+    declared = receipt["declaredAbsentPlatformPaths"]
+    require(isinstance(declared, list) and bool(declared)
+            and all(type(path) is str and Path(path).is_absolute() for path in declared),
+            "admission: current result paths missing")
+    declared = [str(Path(path).resolve()) for path in declared]
+    actual = [str(path.resolve()) for path in forbidden]
+    require(bool(actual) and len(set(actual)) == len(actual)
+            and len(set(declared)) == len(declared) and set(actual) == set(declared),
+            "admission: current result path set differs from freeze")
+    require(all(not path.exists() and not path.is_symlink() for path in forbidden),
+            "admission: current platform result already exists")
+    # Recheck control bytes after path checks. The owner still owns launch locking.
+    require(digest(stable_read(control[0])) == freeze_sha256.lower()
+            and digest(stable_read(control[1])) == digest(spec_raw)
+            and digest(stable_read(control[2])) == digest(frozen_manifest_raw)
+            and digest(stable_read(manifest_path)) == digest(current_manifest_raw),
+            "admission: input changed during verification")
+    return {"verdict": "FROZEN_INPUTS_MATCH_SOURCE_REVIEW_REQUIRED",
+            "checkedAt": datetime.now(timezone.utc).isoformat(), "runId": run_id,
+            "traceId": plan["trace_id"], "freezeReceiptSha256": digest(freeze_raw),
+            "specSha256": digest(spec_raw), "manifestSha256": digest(current_manifest_raw),
+            "declaredAbsentPlatformPaths": declared,
+            "scope": "hash/round/order admission only; independent execution source and owner run lock remain required; no native/five-round acceptance"}
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -215,11 +284,29 @@ def main(argv=None):
         command.add_argument("--" + field, type=Path, required=True)
     command.add_argument("--run-id", required=True)
     command.add_argument("--platform-path", action="append", type=Path, required=True)
+    command = sub.add_parser("check-frozen")
+    for field in ("frozen-dir", "manifest", "receipt"):
+        command.add_argument("--" + field, type=Path, required=True)
+    command.add_argument("--run-id", required=True)
+    command.add_argument("--freeze-sha256", required=True)
+    command.add_argument("--platform-path", action="append", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "check-frozen":
+            require(not args.receipt.exists() and not args.receipt.is_symlink(),
+                    "admission: refusing receipt overwrite")
+            require(not args.receipt.resolve().is_relative_to(args.frozen_dir.resolve()),
+                    "admission: output receipt must be outside frozen inputs")
+            receipt = check_frozen(args.frozen_dir, args.manifest, args.run_id,
+                                   args.platform_path, args.freeze_sha256)
+            with args.receipt.open("x", encoding="utf-8") as stream:
+                json.dump(receipt, stream, indent=2)
+            print(receipt["verdict"])
+            return 0
         if args.command == "freeze":
             freeze(stable_read(args.plan), stable_read(args.manifest), args.run_id, args.output_dir, args.platform_path)
             print("SPEC_FROZEN_PROVENANCE_REVIEW_REQUIRED")
+            print("FREEZE_RECEIPT_SHA256=" + digest(stable_read(args.output_dir / "freeze.json")))
             return 0
         require(not args.output.exists() and not args.receipt.exists(), "output: refusing overwrite")
         require(args.output.resolve() != args.receipt.resolve(), "output: rows and receipt paths must differ")

@@ -32,7 +32,7 @@ python -X utf8 $Tool freeze --plan $Plan --manifest $Manifest --run-id $RunId --
 if ($LASTEXITCODE -ne 0) { throw 'spec freeze rejected' }
 ```
 
-产出 `spec.json`、原字节 `release-manifest.json` 和 `freeze.json`，create-only，记录真实冻结时间与SHA；若声明的平台捕获路径已存在立即拒绝。read-only文件属性及hash只证明字节/顺序守卫，不单独证明计划来源独立；该来源仍须人工审查。**冻结入口必须在原owner第一轮平台读取之前调用**，不要在五轮后调用旧freeze函数回填时序。
+产出 `spec.json`、原字节 `release-manifest.json` 和 `freeze.json`，create-only，记录真实冻结时间与SHA；若声明的平台捕获路径已存在立即拒绝。read-only文件属性及hash只证明字节/顺序守卫，不单独证明计划来源独立；该来源仍须人工审查。**冻结入口必须在读取本轮待比较平台结果之前调用**，不要在五轮后调用旧freeze函数回填时序。
 
 没有真实计划就没有可执行spec。当前主线没有生成带历史身份或占位身份的“本轮冻结件”。
 
@@ -86,6 +86,24 @@ D48组件交付源码：955ab1c4b564917ea81070c5a808bcd31b1da991。最终单次J
 
 **未三件齐备：真实本轮spec未交付；两转换器与冻结入口已完成。** 当前工具/test字节精确匹配955ab1c，重新运行工具17项与原oracle16项共33项全部通过、actual0；仅工具组件，不是EVT-10通过。[本次核实回执](../tests/observability/evidence/jiuwen-p06-evt10-recheck-1108/status.json)。
 
-外包最新说明的新五轮尚未执行，窗口尚未产生；15:31旧r1失败只能作历史诊断，不能拿来回答新五轮窗口路径。**不得把“先提供五轮窗口根目录”作为生成spec的前置**。当前应先取得独立受控执行fixture的trace/identity/attempt/phase/service/scope及次数/外部父来源，由主线freeze入口在任何平台读取前冻结逐轮spec，再单轮探针；不是等五轮跑完后倒造spec。
+外包最新说明的新五轮尚未执行，窗口尚未产生；15:31旧r1失败只能作历史诊断，不能拿来回答新五轮窗口路径。**不得把“先提供五轮窗口根目录”作为生成spec的前置**。当前应先取得独立受控执行fixture的trace/identity/attempt/phase/service/scope及次数/外部父来源，由主线freeze入口在读取本轮待比较平台结果前冻结逐轮spec，再单轮探针；不是等五轮跑完后倒造spec。
 
-主线仍欠“可执行真实spec”的交付，不能把freeze命令或合成测试spec当成完成。预置值必须与P06实际执行fixture及属性映射接通；缺实际来源先列出缺项对齐，不能改填release角色或由投后span反推。当前定点wrapper/driver未发现调用主线转换器；wrapper的轮后New-P06OracleFreezeReceipt也不能替代执行前冻结。需要原owner把已交付入口接在首个平台读取前、转换器接在真实导出之后；受控执行预置及两侧属性来源核齐后才产真实spec。未写外包仓库、未起五轮、未更换release或伪造身份。
+主线仍欠“可执行真实spec”的交付，不能把freeze命令或合成测试spec当成完成。预置值必须与P06实际执行fixture及属性映射接通；缺实际来源先列出缺项对齐，不能改填release角色或由投后span反推。当前定点wrapper/driver未发现调用主线转换器；wrapper的轮后New-P06OracleFreezeReceipt也不能替代执行前冻结。需要原owner把已交付入口接在读取本轮待比较平台结果前、转换器接在真实导出之后；受控执行预置及两侧属性来源核齐后才产真实spec。未写外包仓库、未起五轮、未更换release或伪造身份。
+
+
+### 1108 D59 现行顺序、真实来源与准入检查
+
+原harness冻结边界是读取**本轮待比较平台结果前**。旧“任何平台读取前、包括preSQL”过强作废；无关历史preSQL不等于当前结果读取，但不能仅靠文件名声明无关，亦不能用它或源/平台Span反推expected。SDK动态身份可由独立真实执行ledger生成后冻结，前置工作负载/phase预期仍需独立来源；**当前ledger与原生Span的关联未交付，不因此产生真实spec**。
+
+主线已从136原件定位并核齐旧8b3028 Core的ac367源码锁，原索取问题的“旧Core完整源码定位”部分已自行解决；外包308库存不是完整consumer锁，但不能扩写成主线完全无源。剩余源缺口详[D59报告](../tests/observability/Jiuwen-Java高码-P06-D59冻结准入与执行身份来源核对报告-1108.md)：私有工具invocation/ordinal/attempt没有写入native Span；错误/取消collector不含成功余额完整ledger。P06原owner应交完整独立执行来源、native关联/phase/attempt合同、tap真实status及driver一次接线，主线不拆接一半SDK协议。
+
+新增check-frozen在owner运行锁内、当前结果读取前调用；冻结时立即保存打印的FREEZE_RECEIPT_SHA256为$FreezeAnchor，不得到检查时对可能变更的回执现算。每轮真实runId与spec单独绑定，不能用一份冻结件套五轮。以下变量均须来自真实本轮来源，不是可照抄生成的spec：
+
+```powershell
+& $PythonExe $Tool check-frozen --frozen-dir $Frozen --manifest $Manifest --run-id $RunId --freeze-sha256 $FreezeAnchor --platform-path $CaptureCsv --platform-path $Platform --receipt $GateReceipt
+if ($LASTEXITCODE -ne 0) { throw 'EVT10 frozen inputs rejected; do not read current platform result' }
+```
+
+成功仅FROZEN_INPUTS_MATCH_SOURCE_REVIEW_REQUIRED；真实独立来源/实际加载/运行锁/五轮完整门均不被代替。缺件直接拒绝，无假gate receipt、不起服务。最终create-only源码快照47项（14新准入+17转换/冻结+16原oracle）独立通过，缺真实spec负控actual1且无输出。真实spec仍WAITING_SOURCE、五轮NOT_RUN，未写外包、未替换其release或宣称三件齐备。
+
+本单元七要素：P06-D59/共享验收工具与来源审查；起点8efbb199、既有Python和冻结8b3028/ac367源锁，只读外包；允许本工具/新准入测试/报告与主线单写总表，私有E:/Jiuwen-p06-admission-1108，无端点/数据库所有权新增；判红为缺冻/漂移/错轮/结果已读仍通过，或借工具绿签native；回归47项及真实release引用缺spec负控，原33工具门复用定义重跑实际；原生停在SOURCE_COMPONENT，真实ledger/native关联与五轮由P06原owner完成，Core外部smoke不替代；停止点工具准入与可审查来源缺口，实际spec仍不伪造。D59-DEC-01纠正过强时序，D59-DEC-02保持完整P06归属，均记入总表。
