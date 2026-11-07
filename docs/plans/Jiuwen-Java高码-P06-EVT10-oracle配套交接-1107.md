@@ -1,0 +1,70 @@
+# P06 EVT-10 oracle 配套交接（1107）
+
+本轮 `evt10-1107b-20261107-153134` 的已确认结果是 FAIL：requested5、attempted1、投前 SQL 0/5、oracle NOT_RUN/spec-missing。r1 在 collector readiness 失败，不能写成五轮在跑或投前 SQL 5/5。275文件/147.91MB诊断现场归原 owner 保留，主线不清理它。
+
+主线交付三个 CLI 入口：schema-v2 spec 冻结入口、H2 CSV→platform 行、tapA JSONL→source 行。**实际执行 spec 仍缺来源**：现有 release manifest 和 execution-inputs-baseline 是制品/角色清单，没有独立的 identity/phase/attempt/service/scope 执行预置。不能从已跑或历史 Span 行数、全局 SDK scopeInventory 倒造期望。
+
+工具位置：`D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101/test/observability/jiuwen_evt10_evidence.py`。原严格 harness `jiuwen_evt10_span_oracle.py` 未改；组件验证为29项（新工具13项、原oracle16项），不等于EVT-10原生通过。
+
+## 原 owner 下一单轮先补的输入
+
+1. 由独立执行 fixture 提供本轮的真实 Trace 和逐执行预期：`identity, attempt, phase, service, instrumentation_scope`，另列 phase 次数与外部父ID。逐轮分开，五轮不能随意复用一个不同Trace的 spec。预置必须先于平台结果读取，不能由投后行反推。
+2. SQL 当前六列不够。转换器要求真实的 `TRACE_ID, SPAN_ID, PARENT_SPAN_ID, SERVICE_NAME, ATTRIBUTES, START_TIME, END_TIME, STATUS_CODE, INSTRUMENTATION_SCOPE`（列名大小写不敏感）。scope必须来自平台独立持久记录，不能SQL写常量、借spec或tapA回填。现schema没有独立scope列，需先核真实存储出处；平台持久化若确有缺口另列主线必要整改，不靠转换器补造。
+3. tapA每个span必须保留原 `traceId, spanId, parentSpanId, serviceName, _scope, startNanos, endNanos, statusCode, attributes`；`statusCode`须从原SpanData得到 `UNSET/OK/ERROR`。旧describe摘要没有status，不可默认OK或UNSET。
+4. 两侧须保留可关联到独立预期的真实执行identity/attempt/phase属性。映射只指定原属性名，不能给常量值或让Span ID充当执行ID以掩盖重复埋点。若当前源没有这些事实，先补独立执行来源，再做oracle。
+5. H2时间必须有明确单位/时区及实际精度。带offset ISO可保留9位；无时区TIMESTAMP文本拒绝，不拼Z。源/平台若已丢纳秒，判差异；不截源时间、不降精度凑绿。
+
+当前driver的新诊断可能仍在改动。旧r1实际没有PRE_SQL行/目录，原因待绑定当次源码及单轮探针；不得用后来修改的driver顺序追认旧执行。原owner需捕获collector真实argv/PID/创建时间、stdout和stderr、实际exit以及两个端口归属；不能归为“环境偶发”。内存低于门限时不重开五轮。
+
+## 严格v2 spec与冻结
+
+spec只含原harness的六个字段：`schema_version=2, trace_id, unit, phases, expected_executions, external_parent_ids`。使用本转换器时unit为`epoch_ns`。run/release来源信息放独立freeze receipt，不能加进spec破坏严格schema。
+
+先由独立fixture生成真实 `$Plan`，再填本轮 `$RunId` 和原release `$Manifest`。以下变量必须指向本轮实际路径；不是可冒充来源的示例spec。
+
+```powershell
+$Tool = 'D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101/test/observability/jiuwen_evt10_evidence.py'
+# $Plan: 独立fixture给出的本轮v2预置清单
+# $Manifest: 本轮已冻结release manifest
+# $Frozen: 本轮不存在的新目录
+# $CaptureCsv / $Platform: 尚未产生的平台CSV/行JSON路径
+python -X utf8 $Tool freeze --plan $Plan --manifest $Manifest --run-id $RunId --output-dir $Frozen --platform-path $CaptureCsv --platform-path $Platform
+if ($LASTEXITCODE -ne 0) { throw 'spec freeze rejected' }
+```
+
+产出 `spec.json`、原字节 `release-manifest.json` 和 `freeze.json`，create-only，记录真实冻结时间与SHA；若声明的平台捕获路径已存在立即拒绝。read-only文件属性及hash只证明字节/顺序守卫，不单独证明计划来源独立；该来源仍须人工审查。**冻结入口必须在原owner第一轮平台读取之前调用**，不要在五轮后调用旧freeze函数回填时序。
+
+没有真实计划就没有可执行spec。当前主线没有生成带历史身份或占位身份的“本轮冻结件”。
+
+## 两路转换与oracle
+
+映射JSON为schema1，仅指定三项真实属性名。下列属性名是字段格式说明，须替换为独立fixture实际写入、两侧确实保留的键；不是生产新埋点或既有属性的声明。
+
+```json
+{"schema_version":1,"execution_attributes":{"identity":"<实际执行身份属性>","attempt":"<实际尝试属性>","phase":"<实际阶段属性>"}}
+```
+
+```powershell
+python -X utf8 $Tool platform --input $CaptureCsv --mapping $Mapping --time-unit iso --output $Platform --receipt $PlatformReceipt
+if ($LASTEXITCODE -ne 0) { throw 'platform rows rejected' }
+python -X utf8 $Tool source --input $Tap --mapping $Mapping --label $ActualTapLabel --output $Source --receipt $SourceReceipt
+if ($LASTEXITCODE -ne 0) { throw 'source rows rejected' }
+$Harness = 'D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101/test/observability/jiuwen_evt10_span_oracle.py'
+python -X utf8 $Harness --spec (Join-Path $Frozen 'spec.json') --platform $Platform --source $Source --output $Verdict
+if ($LASTEXITCODE -ne 0) { throw 'row oracle rejected' }
+```
+
+如SQL真实输出为整数纳秒，改用`--time-unit epoch_ns`，不得按数值位数猜单位。转换输出保留每条记录及重复，不去重、不补点；仅投影oracle字段，不带原prompt/任意attributes。输入和映射SHA、输出SHA、行数写receipt，输入变化/输出已存在/缺字段均拒绝。两路输出时间统一为精确纳秒字符串。source标签严格按实际tap label选择，不能把tapB当tapA。
+
+`CONVERTED_ROWS_ONLY`只代表字段转换；`ROW_COMPARISON_PASS`只代表原harness的逐行比较。二者均不独自证明实际SDK来源/装载、release/scope闭包、D1–D5四层、投前SQL与五轮准出。EVT-10仍按完整原判据接收。
+
+## 当前接收边界
+
+| 项 | 当前状态 |
+| --- | --- |
+| 冻结入口及两转换器 | 工具组件已交付，29项通过 |
+| 本轮真实schema-v2 spec | WAITING_SOURCE：独立执行预置不存在；无spec文件 |
+| 六列旧CSV / 缺status旧tap | 不足转换，明确拒绝，不补造 |
+| 15:31本轮 | FAIL；仅r1，投前SQL0/5，oracle NOT_RUN |
+| 下一次单轮探针/五轮 | 原owner按资源与新采集/前置冻结准入执行，主线本次未重跑 |
+| Core外部smoke | BLOCKED/未执行，和本工具回归无替代关系 |
