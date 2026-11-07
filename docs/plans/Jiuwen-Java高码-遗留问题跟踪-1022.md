@@ -1,5 +1,9 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+**D64当前（高优/当前候选七问基础观测限定完成）：** 首页四问逐点+三手输，7个唯一私有session/turn/event，原始57Span/23日志与冷库逐ID/scope/纳秒/状态同。六银行全money=false，H02真实WAITING_USER且资金键0；整窗17模型/sum47108.9283ms，页面两5m点10+7守恒，每问指标仍PARTIAL。原生128.281秒0；最终独立平台32步/38.078秒0，失败原件不拼签，七手机/七详情及指标/Trace已检。H04澄清/H07兜底不签RAG，H04–H07业务UNKNOWN，人工七问仍NOT_RUN。44归档条目校SHA后清E盘3,644,048逻辑字节，owned离场；外包14锚点未变，产品/P06/Core缺源保留，四场景PARTIAL、94净变化0。详[D64报告](../tests/observability/Jiuwen-Java高码-M1-D64当前候选手机七问基础观测报告-1108.md)。
+
+D64-DEC-01至05：复用完整冻结字节、新空库/身份/无资金、手机自动化不冒人工、整窗17次不填每问、完成轮不冒业务成功。D64-T01：七问覆盖全部总览指标仍未满足（BUS-001等缺来源）；产品/RAG、真实客服、THINK/Replay/P06完整协议继续原owner，缺源不占施工名额。下方旧七问47Span/D35仅历史，D64为当前57Span新窗，不回填旧轮。
+
 **D63当前（高优/会话安全读取限定完成）：** D62-T01总5893ms/5s小于首轮6604ms且确认轮缺值已确定复现；SessionService按同身份完整轮次校验，缺数输出null/NOT_RECEIVED，列表“—”与详情“时长缺数”实际通过。最终8类71零F/E/SKIP，新旧冻结包各11浏览器步/四图及逐DTO对照通过，96库不变、仅6个SessionService族class变化。旧H2、6604/null、业务COMPLETED及Demo回执不改；真实全程仍WAITING_SOURCE。3786条归档核SHA后直接清E盘142,058,070逻辑字节，owned离场。四场景仍PARTIAL、94净变化0。详[D63报告](../tests/observability/Jiuwen-Java高码-M1-D63会话总耗时缺源安全读取报告-1108.md)。
 
 D63-DEC-01：沿现有可空字段与fieldEvidence，不加新聚合/输出合同。D63-DEC-02：完整一致仅保留旧汇总，不用sum/max造总数，不改writer或旧事实。D63-DEC-03：同复合身份且复用已有turn读取；D62-T01只关闭误报子门，源E2E仍WAITING_SOURCE。下方D62-T01 OPEN是修前历史；产品/P06/Core缺源不占施工名额，外包完整协议不拆接。
