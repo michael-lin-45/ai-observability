@@ -76,3 +76,7 @@ if ($LASTEXITCODE -ne 0) { throw 'row oracle rejected' }
 默认列模式保持原严格合同。新v1对象仅为字段原件，不能单凭version字段、flag名或JSON存在断言运行来源；需绑定新Trace、执行前独立spec、实际backend JAR/启用配置。旧行缺对象必须拒绝。tapA的status与独立执行预置仍由原owner补齐，不因平台修复自动具备；原harness判据不变，实际EVT-10仍NOT_RUN。
 
 D48组件交付源码：955ab1c4b564917ea81070c5a808bcd31b1da991。最终单次Java18项零F/E/SKIP、Python33项独立通过，真实打包三class SHA一致、H2 CSV至原oracle合成桥通过。原件与唯一JAR保留于E:/Jiuwen-d48-originals-1107，JAR SHA fe0d1e15cd8b62c453e9e4d5f802b3befd4ccc8a9336d89916139b984070986e。该制品包含既有未提交D36源码，**不是clean HEAD候选，不能直接替换P06旧冻结包**；原owner应审查并受控接收适用源码后冻结真实运行闭包。真实执行spec仍WAITING_SOURCE、tap status原件仍缺源、实际oracle/五轮NOT_RUN。[组件摘要](../tests/observability/evidence/jiuwen-m1-span-source-1107/summary.json) · [清理回执](../tests/observability/evidence/jiuwen-m1-span-source-1107/cleanup-receipt.json)。
+
+### D52 离线来源钉扎工具
+
+主线接回完整离线build_release/verify_offline/negctl/shared-lib工具切片，来源为ecdf2a5固定tree；外包脏的SDK inventory装配未自动合入。来源固定为完整commit:sourceRef，冻结、原始blob/object ID与只读校验同源；声明旧commit却冻结HEAD必须判红，禁止重写旧baseline或追认旧窗口。最终run5独立26项检查通过，其中一项执行原7负控；未起业务服务，不替代D1–D5/EVT-10。原owner明确接收并整合实际SDK scope闭包后再生成新离线候选，不能直接替换现役release。详[修复报告](../tests/observability/Jiuwen-Java高码-P06离线来源钉扎修复报告-1107.md)。真实spec、tap status与collector单轮仍待来源；三件求助不记成真实齐备。
