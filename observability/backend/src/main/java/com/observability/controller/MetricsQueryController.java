@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -94,7 +95,7 @@ public class MetricsQueryController {
      *
      * @param from 开始时间 ISO 8601
      * @param to   结束时间 ISO 8601
-     * @param step 聚合窗口（1m/5m/15m/1h）
+     * @param step 受治理聚合窗口（当前仅5m）
      */
     @GetMapping("/history")
     public ApiResponse<List<MetricsAgg>> getHistory(
@@ -104,7 +105,12 @@ public class MetricsQueryController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
         var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
-        var result=metricsQueryService.getHistoryResult(from,to,step,scope);
+        Instant now = clock.instant();
+        Instant effectiveTo = to == null ? now : to;
+        Instant effectiveFrom = from == null ? now.minusSeconds(3_600) : from;
+        String effectiveStep = step == null || step.isBlank() ? "5m" : step;
+        validateAuxiliaryWindow(effectiveFrom, effectiveTo, effectiveStep);
+        var result=metricsQueryService.getHistoryResult(effectiveFrom,effectiveTo,effectiveStep,scope);
         var response=com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result.data()),scope);
         response.getMeta().put("source_states",result.sourceStates());response.getMeta().put("system_source_states",result.systemSourceStates());
         return response;
@@ -118,10 +124,22 @@ public class MetricsQueryController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
         var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        if (hours < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid metric hours");
+        Instant effectiveTo = clock.instant();
+        validateAuxiliaryWindow(effectiveTo.minusSeconds(hours * 3_600L), effectiveTo, "5m");
         var result=metricsQueryService.getTrendResult(hours,scope);
         var response=com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result.data()),scope);
         response.getMeta().put("source_states",result.sourceStates());response.getMeta().put("system_source_states",result.systemSourceStates());
         return response;
+    }
+
+    private void validateAuxiliaryWindow(Instant from, Instant to, String step) {
+        try {
+            metricCatalog.validateQueryWindow(from, to, step);
+        } catch (IllegalArgumentException invalidWindow) {
+            // Only admission errors are client errors. Source/store failures remain server errors.
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid metric range or step");
+        }
     }
 
     /**

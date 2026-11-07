@@ -435,6 +435,17 @@ public class BackendMetricCatalog {
         }
     }
 
+    /** Shared admission check; callers can reject client windows before touching source stores. */
+    public void validateQueryWindow(Instant from, Instant to, String window) {
+        if (from == null || to == null || from.isAfter(to)
+                || Duration.between(from, to).compareTo(MAX_QUERY_RANGE) > 0) {
+            throw new IllegalArgumentException("Metric query range is invalid or too large");
+        }
+        if (!QUERY_WINDOWS.contains(window)) {
+            throw new IllegalArgumentException("Metric query window is not available");
+        }
+    }
+
     public MetricQuery governQuery(
             String metricId,
             String callerCanonicalName,
@@ -449,13 +460,7 @@ public class BackendMetricCatalog {
                 && !physicalCanonicalNames(snapshot, canonical.id()).contains(callerCanonicalName)) {
             throw new IllegalArgumentException("Metric canonical name does not match catalog");
         }
-        if (from == null || to == null || from.isAfter(to)
-                || Duration.between(from, to).compareTo(MAX_QUERY_RANGE) > 0) {
-            throw new IllegalArgumentException("Metric query range is invalid or too large");
-        }
-        if (!QUERY_WINDOWS.contains(window)) {
-            throw new IllegalArgumentException("Metric query window is not available");
-        }
+        validateQueryWindow(from, to, window);
         Map<String, String> tags = requestedTags == null ? Map.of() : requestedTags;
         if (tags.size() > MAX_QUERY_TAGS || !canonical.allowedTags().containsAll(tags.keySet())) {
             throw new IllegalArgumentException("Metric query contains unsupported tags");
