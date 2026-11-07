@@ -68,3 +68,9 @@ if ($LASTEXITCODE -ne 0) { throw 'row oracle rejected' }
 | 15:31本轮 | FAIL；仅r1，投前SQL0/5，oracle NOT_RUN |
 | 下一次单轮探针/五轮 | 原owner按资源与新采集/前置冻结准入执行，主线本次未重跑 |
 | Core外部smoke | BLOCKED/未执行，和本工具回归无替代关系 |
+
+### D48 对外包的接续条件
+
+平台接收新包后须冻结`observability.ingest.span-source-v1-enabled=true`及实际加载JAR，不得在旧P06窗口上切换模式追认。原owner可只导出spans的TRACE_ID、SPAN_ID、PARENT_SPAN_ID、SERVICE_NAME、STATUS_CODE、ATTRIBUTES六列，保留真实CLOB对象；调用本工具`platform --source-envelope-v1 --time-unit epoch_ns`，其它input/mapping/output/receipt参数不变。该模式仅使用保留对象里的typed原始scope/纳秒，旧start_time/end_time即使被归一化也不参与对账。不允许SQL写常量scope或从tap/spec填充对象。
+
+默认列模式保持原严格合同。新v1对象仅为字段原件，不能单凭version字段、flag名或JSON存在断言运行来源；需绑定新Trace、执行前独立spec、实际backend JAR/启用配置。旧行缺对象必须拒绝。tapA的status与独立执行预置仍由原owner补齐，不因平台修复自动具备；原harness判据不变，实际EVT-10仍NOT_RUN。

@@ -191,5 +191,36 @@ class FreezeAndCliTest(unittest.TestCase):
             self.assertFalse((root / "bad.json").exists())
 
 
+class SourceEnvelopeProjectionTest(unittest.TestCase):
+    def stored_csv(self, **metadata_changes):
+        metadata = {"version": 1, "trace_id": TRACE, "span_id": "2" * 16, "parent_span_id": None,
+                    "instrumentation_scope": "sdk.scope", "scope_version": "1.0",
+                    "start_time_unix_nano": NS, "end_time_unix_nano": "1700000000000000002", "status_code": "OK"}
+        metadata.update(metadata_changes)
+        data = attrs()
+        data["obs.otlp.source.v1"] = metadata
+        return csv_bytes(ATTRIBUTES=json.dumps(data), START_TIME="0", END_TIME="0", INSTRUMENTATION_SCOPE="ignored")
+
+    def test_explicit_envelope_mode_keeps_exact_source_and_ignores_normalized_display_time(self):
+        self.assertEqual(platform_rows(self.stored_csv(), MAPPING, "epoch_ns", True), source())
+
+    def test_legacy_rows_cannot_implicitly_fill_missing_envelope(self):
+        with self.assertRaisesRegex(OracleFailure, "envelope v1 missing"):
+            platform_rows(csv_bytes(), MAPPING, "epoch_ns", True)
+
+    def test_wrong_version_binding_status_or_raw_time_reject(self):
+        for change in [{"version": True}, {"version": 2}, {"trace_id": "a" * 32},
+                       {"span_id": "b" * 16}, {"parent_span_id": "a" * 16}, {"status_code": "ERROR"},
+                       {"start_time_unix_nano": "18446744073709551616"}, {"start_time_unix_nano": 1},
+                       {"start_time_unix_nano": "1.2"}, {"instrumentation_scope": ""}]:
+            with self.subTest(change=change), self.assertRaises(OracleFailure):
+                platform_rows(self.stored_csv(**change), MAPPING, "epoch_ns", True)
+
+    def test_scope_and_one_nanosecond_differences_still_fail_the_unmodified_oracle(self):
+        for change in [{"instrumentation_scope": "wrong.scope"}, {"start_time_unix_nano": "1700000000000000002"}]:
+            with self.subTest(change=change), self.assertRaises(OracleFailure):
+                oracle(spec(), platform_rows(self.stored_csv(**change), MAPPING, "epoch_ns", True), source())
+
+
 if __name__ == "__main__":
     unittest.main()

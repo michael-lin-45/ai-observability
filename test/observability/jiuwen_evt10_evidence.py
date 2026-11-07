@@ -105,7 +105,7 @@ def row(trace, span, parent, service, scope, start, end, status, unit, attrs, ma
     return result
 
 
-def platform_rows(raw, mapping, time_unit):
+def platform_rows(raw, mapping, time_unit, source_envelope=False):
     reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
     try:
         header = [name.strip().lower() for name in next(reader)]
@@ -114,14 +114,36 @@ def platform_rows(raw, mapping, time_unit):
     require(len(header) == len(set(header)), "platform: duplicate column")
     required = {"trace_id", "span_id", "parent_span_id", "service_name", "attributes",
                 "start_time", "end_time", "status_code", "instrumentation_scope"}
+    if source_envelope:
+        require(time_unit == "epoch_ns", "platform: source envelope requires epoch_ns")
+        required = {"trace_id", "span_id", "parent_span_id", "service_name", "attributes", "status_code"}
     require(required <= set(header), "platform: missing time/status/scope or identity columns")
     result = []
     for values in reader:
         require(len(values) == len(header), "platform: CSV row width mismatch")
         data = dict(zip(header, values))
+        attrs = attributes(data["attributes"])
+        if source_envelope:
+            metadata = attrs.get("obs.otlp.source.v1")
+            require(isinstance(metadata, dict) and type(metadata.get("version")) is int
+                    and metadata["version"] == 1, "platform: source envelope v1 missing")
+            require(set(metadata) == {"version", "trace_id", "span_id", "parent_span_id",
+                    "instrumentation_scope", "scope_version", "start_time_unix_nano",
+                    "end_time_unix_nano", "status_code"}, "platform: source envelope schema mismatch")
+            require(metadata["scope_version"] is None or type(metadata["scope_version"]) is str,
+                    "platform: invalid source scope version")
+            require(metadata["trace_id"] == data["trace_id"] and metadata["span_id"] == data["span_id"]
+                    and (metadata["parent_span_id"] or "0" * 16) == (data["parent_span_id"] or "0" * 16)
+                    and metadata["status_code"] == data["status_code"], "platform: source envelope binding mismatch")
+            for key in ("start_time_unix_nano", "end_time_unix_nano"):
+                value = metadata[key]
+                require(type(value) is str and re.fullmatch("0|[1-9][0-9]{0,19}", value)
+                        and int(value) <= 2**64 - 1, "platform: invalid source nanoseconds")
+            data.update(instrumentation_scope=metadata["instrumentation_scope"],
+                        start_time=metadata["start_time_unix_nano"], end_time=metadata["end_time_unix_nano"])
         result.append(row(data["trace_id"], data["span_id"], data["parent_span_id"], data["service_name"],
                           data["instrumentation_scope"], data["start_time"], data["end_time"],
-                          data["status_code"], time_unit, attributes(data["attributes"]), mapping))
+                          data["status_code"], time_unit, attrs, mapping))
     require(bool(result), "platform: no rows")
     return result
 
@@ -184,6 +206,8 @@ def main(argv=None):
             command.add_argument("--" + field, type=Path, required=True)
         if name == "platform":
             command.add_argument("--time-unit", choices=("iso", "epoch_ns", "epoch_ms", "epoch_s"), required=True)
+            command.add_argument("--source-envelope-v1", action="store_true",
+                                 help="Read opt-in backend typed OTLP provenance from persisted attributes; no legacy fallback")
         else:
             command.add_argument("--label", required=True)
     command = sub.add_parser("freeze")
@@ -201,7 +225,7 @@ def main(argv=None):
         require(args.output.resolve() != args.receipt.resolve(), "output: rows and receipt paths must differ")
         raw, mapping_raw = stable_read(args.input), stable_read(args.mapping)
         mapping = mapping_config(decode(mapping_raw))
-        rows = (platform_rows(raw, mapping, args.time_unit) if args.command == "platform"
+        rows = (platform_rows(raw, mapping, args.time_unit, args.source_envelope_v1) if args.command == "platform"
                 else source_rows(raw, mapping, args.label))
         with args.output.open("x", encoding="utf-8") as stream:
             json.dump(rows, stream, indent=2)
@@ -209,6 +233,8 @@ def main(argv=None):
                    "inputSha256": digest(raw), "mappingSha256": digest(mapping_raw),
                    "outputSha256": digest(args.output.read_bytes()), "outputTimeUnit": "epoch_ns",
                    "scope": "field projection only; not oracle/native acceptance"}
+        if args.command == "platform":
+            receipt["platformFormat"] = "source-envelope-v1" if args.source_envelope_v1 else "explicit-columns"
         with args.receipt.open("x", encoding="utf-8") as stream:
             json.dump(receipt, stream, indent=2)
         print("CONVERTED_ROWS_ONLY")

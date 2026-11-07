@@ -86,6 +86,9 @@ public class OtlpParserService {
     @Value("${observability.ingest.clock-skew.enabled:true}")
     private boolean clockSkewDetectionEnabled = true;
 
+    @Value("${observability.ingest.span-source-v1-enabled:false}")
+    private boolean spanSourceV1Enabled;
+
     public OtlpParserService(RedisMetricsService redisMetricsService,
                              MetricsAggRepository metricsAggRepository,
                              SpanRepository spanRepository,
@@ -662,7 +665,7 @@ public class OtlpParserService {
                 if (scopeSpan.getSpans() == null) continue;
                 for (var span : scopeSpan.getSpans()) {
                     try {
-                        SpanEntity entity = buildSpanEntity(span, serviceName, resolution.systemKey());
+                        SpanEntity entity = buildSpanEntity(span, serviceName, resolution.systemKey(), scopeSpan.getScope());
                         all.add(entity);
                         svcOf.put(entity, serviceName);
                     } catch (Exception e) {
@@ -770,7 +773,8 @@ public class OtlpParserService {
      * Parsing and unit conversion strictly follow the OTLP spec:
      * nanoToMillis = ns/1e6, durationMs = endMs - startMs.
      */
-    private SpanEntity buildSpanEntity(OtlpTracePayload.Span span, String serviceName, String systemKey) {
+    private SpanEntity buildSpanEntity(OtlpTracePayload.Span span, String serviceName, String systemKey,
+                                       OtlpMetricPayload.Scope scope) throws com.fasterxml.jackson.core.JsonProcessingException {
         SpanEntity entity = new SpanEntity();
         entity.setTraceId(span.getTraceId());
         entity.setSpanId(span.getSpanId());
@@ -793,6 +797,7 @@ public class OtlpParserService {
         }
 
         applySpanAttributes(entity, span.getAttributes(), span.getEvents());
+        OtlpSpanSourceEnvelope.store(objectMapper, entity, span, scope, spanSourceV1Enabled, maskingPolicy);
         return entity;
     }
 
