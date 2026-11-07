@@ -150,7 +150,10 @@ public class SessionService {
         // 系统/跨 producer 合法碰撞，按裸 id 汇总会把别的身份的 token 并进行这一行。
         List<Map<String, Object>> content = new ArrayList<>();
         for (Session s : pageSlice) {
-            content.add(toSessionListVO(s, tokensForRead(s)));
+            List<SessionTurn> turns = sessionTurnRepository
+                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                            s.getSystemKey(), s.getProducer(), s.getSessionId());
+            content.add(toSessionListVO(s, tokensForRead(s, turns), turns));
         }
 
         return Map.of(
@@ -341,7 +344,7 @@ public class SessionService {
                 .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
                         session.getSystemKey(), session.getProducer(), session.getSessionId());
 
-        Map<String, Object> detail = toSessionDetailVO(session);
+        Map<String, Object> detail = toSessionDetailVO(session, turns);
         List<com.observability.session.SessionFactEvent> sessionFacts =
                 factRepository == null || session.getSystemKey() == null || session.getProducer() == null
                         ? List.of() : factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
@@ -505,10 +508,10 @@ public class SessionService {
 
     private record TokenRead(Long value, String source) { }
 
-    private Map<String, Object> toSessionListVO(Session s, TokenRead totalTokens) {
+    private Map<String, Object> toSessionListVO(Session s, TokenRead totalTokens, List<SessionTurn> turns) {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
-        Long durationMs = measuredDuration(s);
+        Long durationMs = measuredDuration(s, turns);
         Long tokenVal = totalTokens.value();
 
         vo.put("sessionId", s.getSessionId());
@@ -583,11 +586,11 @@ public class SessionService {
         return !up.equals("CHAT") && !up.equals("UNKNOWN") && !up.equals("UNSUPPORTED");
     }
 
-    private Map<String, Object> toSessionDetailVO(Session s) {
+    private Map<String, Object> toSessionDetailVO(Session s, List<SessionTurn> turns) {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
-        Long durationMs = measuredDuration(s);
-        TokenRead tokenRead = tokensForRead(s);
+        Long durationMs = measuredDuration(s, turns);
+        TokenRead tokenRead = tokensForRead(s, turns);
         Long tokenVal = tokenRead.value();
 
         vo.put("sessionId", s.getSessionId());
@@ -843,10 +846,7 @@ public class SessionService {
      * missing. Only mbank-demo keeps legacy sampled telemetry fallback, labelled as such;
      * an independent session projection is used only when there are no turns.
      */
-    private TokenRead tokensForRead(Session session) {
-        List<SessionTurn> turns = sessionTurnRepository
-                .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                        session.getSystemKey(), session.getProducer(), session.getSessionId());
+    private TokenRead tokensForRead(Session session, List<SessionTurn> turns) {
         boolean any = false;
         long known = 0;
         for (SessionTurn turn : turns) {
@@ -875,14 +875,27 @@ public class SessionService {
                 : new TokenRead(null, "WAITING_SOURCE");
     }
 
-    private static Long measuredDuration(Session session) {
-        if (session.getDurationMs() != null) {
-            return session.getDurationMs();
+    /** A stored event span is not a complete duration when a declared turn lacks timing. */
+    private static Long measuredDuration(Session session, List<SessionTurn> turns) {
+        long known = 0;
+        if (!turns.isEmpty() || (session.getTurnCount() != null && session.getTurnCount() > 0)) {
+            if (session.getTurnCount() == null || session.getTurnCount() != turns.size()) return null;
+            for (SessionTurn turn : turns) {
+                if (!Objects.equals(session.getSystemKey(), turn.getSystemKey())
+                        || !Objects.equals(session.getProducer(), turn.getProducer())
+                        || !Objects.equals(session.getSessionId(), turn.getSessionId())
+                        || turn.getDurationMs() == null || turn.getDurationMs() < 0) return null;
+                try { known = Math.addExact(known, turn.getDurationMs()); }
+                catch (ArithmeticException overflow) { return null; }
+            }
         }
-        if (session.getDurationSeconds() != null && session.getDurationSeconds() > 0) {
-            return session.getDurationSeconds() * 1000;
+        Long stored = session.getDurationMs();
+        if (stored == null && session.getDurationSeconds() != null && session.getDurationSeconds() > 0) {
+            try { stored = Math.multiplyExact(session.getDurationSeconds(), 1000L); }
+            catch (ArithmeticException overflow) { return null; }
         }
-        return null;
+        // Keep the existing aggregate only when consistent; do not synthesize a sum or max here.
+        return stored != null && stored >= 0 && stored >= known ? stored : null;
     }
 
     /**
