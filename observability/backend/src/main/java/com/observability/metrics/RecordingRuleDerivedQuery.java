@@ -146,6 +146,16 @@ public final class RecordingRuleDerivedQuery {
             boolean zeroIfNumeratorAbsent) {
         MetricQueryResult numerator = sources.apply(sourceQuery(target, numeratorId, numeratorTags));
         MetricQueryResult denominator = sources.apply(sourceQuery(target, denominatorId, Map.of()));
+        // SDK_ROOT_TASK_START_V1 has no paired whole-Root terminal source yet.
+        // RUN-002 is a turn duration: even same-system/agent outcomes cannot prove a Root Run ended.
+        // Public entrypoint tags may only force refusal here; they never authorize a terminal.
+        if ("AGT-002".equals(target.metricId()) && isUsable(denominator)
+                && denominator.points().stream().anyMatch(point ->
+                    "sdk_root_task".equals(point.tags().get("entrypoint"))
+                    && finite(point.value()) && point.value() > 0)) {
+            return MetricQueryResult.noData(target, "sql-derived-root-task-terminal-unverified");
+        }
+
         // A missing result series is not evidence that terminal observation exists.
         // Only known *other* outcomes in the same system/bucket may witness a real zero.
         List<MetricQueryResult> zeroWitnesses = new ArrayList<>();

@@ -1,6 +1,15 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
 
+## 1108 D77 当前：Root开始计数及单轮终态隔离（A1/SQL组件）
+
+SDK_ROOT_TASK_START_V1显式映射AGT-001的Root Task首次持久Working开始，私有(system,agent,owner,task)身份依R原出生/created/gen1去重；同Task续输入/内部callback不算新开始。bank.run-start-metrics.enabled缺省false，独立producer/scope/DELTA，低基数agent_id与entrypoint=sdk_root_task；八组合4输入/3Task、fake/foreign/第二Root/503互不压制与旧R开关均已验证。A1完整61项actual0。详[D77报告](../tests/observability/Jiuwen-Java高码-M1-D77私有Root开始计数与比率隔离报告-1108.md)。
+
+D77-DEC-01至05已记：Run映射限Root SDK Task；默认关/显式版本/唯一来源；独立导出不影响业务；不发RUN-002；新增跨单轮终态拒算。原SQL能把其它单轮completed借成Root成功率FRESH，现所选系统/范围含正数sdk_root_task开始时，整Root终态尚未有来源，AGT-002整项NO_DATA；同/异agent与三种终态均不能借证，旧不含该来源规则保留。原3开始wire→生产Parser/H2/query/重复幂等成立，最终完整111零F/E/SKIP/actual0。早选择器/窗口/H2精度/JSON顺序的失败与无效早绿原样保留，不拼签。新A1四项class/resource变化，平台719class仅派生类1变/9资源不变。
+
+六阶段原件逐SHA固化，所有自有资源离场；183001869B副本删除自动审核blocked by policy，释放0/未绕过。正式94净变化0/AGT-020 WAITING_SOURCE/四场景PARTIAL；Core外部smoke BLOCKED/NOT_RUN，Prom D73-P01 OPEN留P10 owner。外包14:39 SGT增量仍缺源不接管。下一D78新R/A1六银行完整回归+新平台冻结/七问native/API页；D75旧包页不能签新源，RUN-002/Root终态/资金不冒发。
+
+
 ## 1108 D76 当前：私有首次SDK Working来源（R源码/组件，未发Run指标）
 
 R7fabe70e新增默认未安装的RootTaskStart：ROOT精确source tuple、原出生私有permit、created/gen1、原队列出生/WORKING真实持久匹配后才构造，pipeline私有seal验证owner；同Task新输入、重放、内部callback不增加开始。观察者独立容错，不写新Redis、不改执行/终态/计时。首组169绿、两个新增Root callback夹具170各1E保留，按原入口阶段顺序修夹具，定向1绿后最终七完整类170零F/E/SKIP、actual0，未拼签。详[D76报告](../tests/observability/Jiuwen-Java高码-M1-D76私有SDK首次Working来源报告-1108.md)。
