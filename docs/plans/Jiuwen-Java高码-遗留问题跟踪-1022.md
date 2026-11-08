@@ -2148,3 +2148,8 @@ root-outbox 现存 14 条 DEAD（历史 HTTP500 / INVALID_INGEST_ACK）。同 ID
 幂等语义由 backend `SessionEventIngestService` 既有实现保证，本轮以历史 DEAD 事件实测闭环。outbox 侧 14 条 DEAD 的自动重投属部署运维动作（重投 API 可用），不构成本挂账的剩余缺口。
 
 </details>
+
+
+**D67当前（高优/既有GenAI适配源码接收）：** D36/D57既有A1完整9文件切片接收；模块121源SHA全同D57。当前D57A-v2准确私有依赖闭包fresh 7类37项0F/E/SKIP、actual0/24.516秒；新JAR113生产class及4项元数据等同原native A1，旧native不扩签。默认关闭/显式GENAI_MODEL_V1，只记真实provider；Core API依赖为实验私有SHA，Core外部smoke仍缺源、不提交Core、不声明默认M2可发布。145归档条目校SHA；清理13,134,442逻辑字节可重建副本时自动审批blocked by policy，删除0、保留三目录，D67-CLEANUP OPEN。自有进程离场。四场景PARTIAL、94净变化0。详[D67报告](../tests/observability/Jiuwen-Java高码-M1-D67GenAI适配源码接收与依赖核验报告-1108.md)。
+
+D67-DEC-01至03：仅收已批准且完整的A1默认关闭实验切片；准确私有依赖闭包直接回归+逐class对照，Core缺源不替门、原native保持原身份；先固证后只清当轮中间物，自动拒删保留且不绕过。D67-CLEANUP挂起，不阻塞源码组件交接；其它指标/产品源仍待真实来源。
