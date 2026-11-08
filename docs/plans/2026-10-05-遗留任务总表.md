@@ -1,3 +1,7 @@
+## 1109 D85已交、D86当前：新R闭包重验
+
+D84业务窗口exit0但新单轮raw/H2均0，单轮门FAIL_OPEN和页面NOT_RUN永久保留。D85旧原包复现wrapper丢源，R7b12c37e按同一原始请求的真实包装链身份修复，外来复制属性仍拒绝；完整13族215项actual0/151.406秒，源/四tail稳定、自有离场。D86以新R+D83原A1/平台重新完整六银行并起全新native/页面，不复用D84指标缺源窗口；四场景PARTIAL/正式94/Root整段缺源不变。
+
 ## 1109 D83 已交与D84当前：新单轮包进入原生门
 
 D81按推荐A接续，B新增整Root合同未批。D82 R私有HTTP来源b2882ffe、W a9420c4：最终完整213项actual0。D83 A1完整67项/平台完整113项零F/E/SKIP/actual0；两种旧R六ABI控制0，默认不安装、显式新源缺API拒绝。独立DELTA ms单轮直方图及bank query覆盖不足时AGT-002/REL-005 NO_DATA已实现；原件E:/Jiuwen-d83-originals-1109，详D83组件报告。D84新R/A1/平台已冻结，完整六银行回归在跑，随后真实手机OTLP→H2→SQL/页；尚不签新native。产品/RAG等原缺源不占独立任务，正式94/四场景PARTIAL不变。
