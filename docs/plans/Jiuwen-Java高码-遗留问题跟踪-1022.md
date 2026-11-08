@@ -1,6 +1,13 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
 
+## 1108 D71 BUS-001源码与组件限定交付（覆盖D70本指标未施工状态）
+
+BUS-001已完成原SDK私有新输入/持久登记观察与A1默认关闭HANDOFF_KEYWORD_V1 owner；原完整消息经根项目HandoffKeyword单源编译匹配，每新消息至多一次，不记人工接通/金融终态。独立开关、不耦合business-result；新owner DELTA，原GenAI累计不变；错来源/版本/缺Root及新A1混旧R显式启用拒绝。Runtime161、A1最终46、平台最终64各自零F/E/SKIP、actual0，实际原文→H2/SQL值3；失败轮及错评估窗诊断已纠正留档，未改平台生产。详[D71报告](../tests/observability/Jiuwen-Java高码-M1-D71主动转人工请求指标来源与组件报告-1108.md)。
+
+D71-DEC-01至05：私有见证/持久新登记；原词表单源默认关；崩溃/出口可能丢点不回填且不承诺exactly-once；独立DELTA；独立配置。正式94净变化0/AGT-020 WAITING_SOURCE，四场景PARTIAL、七问手工/新银行六矩阵与平台页面NOT_RUN；Core外部smoke缺源BLOCKED/NOT_RUN不替代。下一D72新银行闭包及H05同轮native/page，不能拼旧绿。已归档校验后直接清本轮24副本178,653,220B逻辑大小，证据/夹具/Redis诊断不动。
+
+
 ## 1108 D70 当前施工入口（覆盖D69“只等外包来源”的全局停点）
 
 D64原库只读实测：匿名隔离11类67次/NO_TRUSTED_BINDING，受信business_events/answer_presented/answer_feedback均0，私有fact7、RUN-005快照217行≠17次模型。21个默认缺数指标已逐项标来源/责任/依赖，不统一归因平台丢数。6项前端事件（含SQL投影USG-003）、3项评价、3项真实Java RAG仍需原完整协议/真实互动；另9项是主线SDK规范来源施工，不能全部写WAITING_EXTERNAL。详[D70报告](../tests/observability/Jiuwen-Java高码-M1-D70总览缺数来源与下一施工入口报告-1108.md)。
