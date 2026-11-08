@@ -349,6 +349,44 @@ class RecordingRuleDerivedQueryTest {
         assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
     }
 
+    @Test
+    void partialSdkQueryTimersCannotAuthorizeEitherWholeRootOrAllInputRatios() {
+        for (String metric : List.of("AGT-002", "REL-005"))
+            for (String outcome : List.of("completed", "error"))
+                for (double requestCount : List.of(1d, 2d)) {
+                    MetricQuery target = target(metric).withSystemKey("mobile-bank-jiuwen-java").withGrantedSystemKeys(List.of("mobile-bank-jiuwen-java"));
+                    MetricQueryResult result = query.evaluate(target, source -> {
+                        assertThat(source.systemKey()).isEqualTo("mobile-bank-jiuwen-java");
+                        if (source.metricId().equals("RUN-002")) {
+                            if (!source.tags().isEmpty() && !outcome.equals(source.tags().get("result")))
+                                return MetricQueryResult.noData(source, "sql");
+                            return fresh(source, List.of(new MetricPoint(AT, 50d, 1d, null,
+                                    null, null, null, Map.of("endpoint", "/query", "result", outcome, "agent_id", "root"))));
+                        }
+                        return fresh(source, requestCount, requestCount);
+                    });
+                    assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+                    assertThat(result.source()).isEqualTo("sql-derived-sdk-query-turn-coverage-unverified");
+                }
+    }
+
+    @Test
+    void queryTurnRefusalDoesNotChangeOtherSystemsOrNonQuerySources() {
+        for (String system : List.of("owned", "mobile-bank-jiuwen-java")) {
+            String endpoint = system.equals("owned") ? "/query" : "/api/workflow";
+            MetricQueryResult result = query.evaluate(target("REL-005").withSystemKey(system).withGrantedSystemKeys(List.of(system)), source -> {
+                if (source.metricId().equals("REL-016")) return fresh(source, 2, 2d);
+                if (source.metricId().equals("RUN-002") && (source.tags().isEmpty()
+                        || "error".equals(source.tags().get("result"))))
+                    return fresh(source, List.of(new MetricPoint(AT, 50d, 1d, null,
+                            null, null, null, Map.of("endpoint", endpoint, "result", "error"))));
+                return MetricQueryResult.noData(source, "sql");
+            });
+            assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+            assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.5);
+        }
+    }
+
     private MetricQuery target(String metricId) {
         return catalog.governQuery(
                 metricId, null, AT.minusSeconds(300), AT, "5m", Map.of());

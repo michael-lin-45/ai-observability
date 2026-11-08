@@ -156,6 +156,16 @@ public final class RecordingRuleDerivedQuery {
             return MetricQueryResult.noData(target, "sql-derived-root-task-terminal-unverified");
         }
 
+        // SDK_QUERY_HTTP_TURN_V1 covers MVC query responses, not every admitted input.
+        // Public endpoint tags only deny a ratio; matching counts cannot prove coverage.
+        if ("mobile-bank-jiuwen-java".equals(target.systemKey())) {
+            MetricQueryResult turns = sources.apply(sourceQuery(target, "RUN-002", Map.of()));
+            if (isUsable(turns) && turns.points().stream().anyMatch(point ->
+                    Set.of("/query", "/v1/query").contains(point.tags().getOrDefault("endpoint", "")))) {
+                return MetricQueryResult.noData(target, "sql-derived-sdk-query-turn-coverage-unverified");
+            }
+        }
+
         // A missing result series is not evidence that terminal observation exists.
         // Only known *other* outcomes in the same system/bucket may witness a real zero.
         List<MetricQueryResult> zeroWitnesses = new ArrayList<>();
