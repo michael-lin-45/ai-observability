@@ -1,5 +1,9 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+## 1109 D80 当前Core组合BODY六族：组件限定交付
+
+144两源/8个BODY class与D78候选相同，但Core包542成员不同，故对真实当前Core/R组合独立fresh六族。最终body-02六XML/33项零F/E/SKIP/actual0（48.719秒），初25项只四族不拼签；test-JVM依赖和8class绑定、source/tail稳定、145条×2归档校SHA与owned离场俱全。清当轮23310327逻辑B，旧拒绝路径不重试；正式94净变化0/完整P03及native未签。详[D80报告](../tests/observability/Jiuwen-Java高码-M1-D80当前Core闭包BODY直接回归报告-1109.md)。
+
 ## 1109 D78 当前施工：新R/A1闭包真实七问
 
 D77后停止点已核，主线HEAD b34cc231，暂存区空。使用独立S源码快照/fresh私有Maven head，R D76与A1/平台D77原件；完整六银行回归后冻结新候选，以SQL验证三独立计数、缺终态拒算与同轮七问页面。其它dirty保留不接收。详[D78施工记录](Jiuwen-Java高码-M1-D78新闭包七问与Root开始原生验证-1109.md)。正式94/四场景状态暂不变。
