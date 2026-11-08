@@ -1,5 +1,9 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
+## 1109 D81 待指标合同分流裁决
+
+D78 4614c168、D80 eb70ca3f、D79 0b57b690均为本地限定交付，未push。D81只读表征actual0：真实1Root/2输入，一轮计时有源另一轮缺源，业务演示完成不能铸造Root比率；RUN-002目录明确单轮TIMER/ms，不接Root终态计数。按1109交接的新大选型要求，已交[两条合同与负控方案](Jiuwen-Java高码-M1-D81单轮与Root终态来源分流方案-1109.md)并请求A/B：A推荐先补单轮来源、整Root成功率仍NO_DATA；B先定新增整Root生命周期目录/配对合同。WAITING_DECISION，新源/接口/目录/查询尚未施工；产品/RAG及原外包协议缺源保持原owner。正式94/四场景PARTIAL不变。
+
 ## 1109 D79 同闭包受限模拟与四信号：原生限定交付
 
 D78准确六包/平台/冻结D65 UI复用，新fixture对142依赖fresh javac0/1class。资源门首窗exit2无服务/输入；资源恢复后新窗126.313秒actual0，最终独立完整UI02 107.343秒actual0，失败UI及前置驱动保留不拼签。原SDK确认发送/准入/body各1、永久CONSUMED/唯一Demo回执；同Root两输入的开始1/请求2真实OTLP→H2→SQL/页守恒，17Span/6日志/4模型，缺终态两比率NO_DATA。详[D79报告](../tests/observability/Jiuwen-Java高码-M1-D79同闭包受限模拟与四信号报告-1109.md)。
