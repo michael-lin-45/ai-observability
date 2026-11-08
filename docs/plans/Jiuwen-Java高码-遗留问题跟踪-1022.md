@@ -1,3 +1,9 @@
+## 1109 D90当前T6限定交付与D91当前
+
+当前实验R/S/Core/A1准确绑定后，S17/121、银行6/42与完整六网络矩阵全部通过/实际0，原Task/Work/ACK/冻结bytes/body唯一及源/资源首尾核齐；完整P02/native/正式94不借签。Core当前源存在，D36未提交实验补丁保边界，外部smoke缺源分开。D90报告为本组合权威，旧135/失败bank01不拼签。canonical测试快照补原POM根级唯一Handoff源/相对布局。
+
+D91继续当前耐久SDK确认前统一Redis失联的装配适用性，旧M28/M29不是未跑；D80 BODY已适用，不重刷。B D89待重大合同裁决；产品/RAG、P06先验spec及THINK/Replay/Core外部smoke原缺源不扩签。清当轮6目录639049806逻辑B，含DB/当前只读消费源及原始数据保留。正式94与四场景PARTIAL不变。
+
 ## 1109 D88来源表征与D89/D90分流
 
 当前SDK五场表征仅签等待/终态入口行为，不签可靠Root终态或比率。运行时Core源真实存在/clean/ac367478，外部smoke缺源与T6不同，初合并阻塞推断撤回；15/25命名class变化需D90当前闭包必要门。D89已交出生队列可靠事实完整待决合同，仍WAITING_DECISION，不阻D90当前T6施工；AGT-002/REL-005现行NO_DATA不变。D88报告及原件保存失败/更正。正式94净变化0、AGT-020 WAITING_SOURCE、四场景PARTIAL。
