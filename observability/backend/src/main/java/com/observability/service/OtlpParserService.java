@@ -50,6 +50,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.HashMap;
 
@@ -685,7 +686,7 @@ public class OtlpParserService {
             recordClockSkew(group);
             SpanDurationNormalizer.normalize(group);
             java.util.Set<String> systems = new java.util.LinkedHashSet<>();
-            for (SpanEntity e : group) {
+            for (SpanEntity e : inParentFirstOrder(group)) {
                 if (e.getSystemKey() != null) {
                     systems.add(e.getSystemKey());
                 }
@@ -721,6 +722,55 @@ public class OtlpParserService {
             throw new IllegalStateException("Failed to persist " + saveFailures + " spans");
         }
         return new ParseOutcome(parsed, saveFailures, saveFailures > 0);
+    }
+
+    private static List<SpanEntity> inParentFirstOrder(List<SpanEntity> group) {
+        if (group.size() < 2) return group;
+
+        Map<String, Integer> firstById = new HashMap<>();
+        for (int i = 0; i < group.size(); i++) {
+            String id = group.get(i).getSpanId();
+            if (id != null) firstById.putIfAbsent(id, i);
+        }
+
+        Map<String, Integer> lastById = new HashMap<>();
+        Map<Integer, List<Integer>> dependents = new HashMap<>();
+        int[] pending = new int[group.size()];
+        var ready = new PriorityQueue<Integer>();
+        for (int i = 0; i < group.size(); i++) {
+            SpanEntity span = group.get(i);
+            String parentId = span.getParentSpanId();
+            Integer parent = parentId == null || parentId.isBlank() || parentId.chars().allMatch(c -> c == '0')
+                    ? null : firstById.get(parentId);
+            String id = span.getSpanId();
+            Integer previous = id == null ? null : lastById.put(id, i);
+            if (previous != null) {
+                // Keep the existing first-successful-write policy for duplicate IDs.
+                dependents.computeIfAbsent(previous, key -> new ArrayList<>()).add(i);
+                pending[i]++;
+            }
+            if (parent != null && parent != i && !parent.equals(previous)) {
+                dependents.computeIfAbsent(parent, key -> new ArrayList<>()).add(i);
+                pending[i]++;
+            }
+            if (pending[i] == 0) ready.add(i);
+        }
+        if (dependents.isEmpty()) return group;
+
+        // Repository writes are individually visible. Commit observed parents before their children.
+        List<SpanEntity> ordered = new ArrayList<>(group.size());
+        while (!ready.isEmpty()) {
+            int index = ready.remove();
+            ordered.add(group.get(index));
+            for (int child : dependents.getOrDefault(index, List.of())) {
+                if (--pending[child] == 0) ready.add(child);
+            }
+        }
+        // A malformed cycle has no parent-first order. Keep ingesting its remaining rows.
+        for (int i = 0; i < group.size(); i++) {
+            if (pending[i] > 0) ordered.add(group.get(i));
+        }
+        return ordered;
     }
 
     public record ParseOutcome(int parsed, int failed, boolean partial) {

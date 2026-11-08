@@ -29,10 +29,12 @@ public final class TraceRootFactBinding {
     private final SessionTurnRepository turns;
     private final ObjectMapper mapper;
     private final String profileSha;
+    private final boolean sdkInputEnabled;
 
     private TraceRootFactBinding(SystemDirectory directory, SessionFactEventRepository facts,
-            SessionTurnRepository turns, ObjectMapper mapper, String profileSha) {
+            SessionTurnRepository turns, ObjectMapper mapper, String profileSha, boolean sdkInputEnabled) {
         this.directory=directory;this.facts=facts;this.turns=turns;this.mapper=mapper;this.profileSha=profileSha;
+        this.sdkInputEnabled=sdkInputEnabled;
     }
 
     static TraceRootFactBinding load(String file, String expectedSha, SystemDirectory directory,
@@ -52,11 +54,15 @@ public final class TraceRootFactBinding {
             if(node==null || !node.isObject())throw new IllegalArgumentException();
             Set<String> names=new HashSet<>();node.fieldNames().forEachRemaining(names::add);
             if(!node.isObject() || !names.equals(Set.of("schemaVersion","systemKey","rootServiceName","sessionProducer","entryProfileId"))
-                    || !node.path("schemaVersion").isInt() || node.path("schemaVersion").intValue()!=1
+                    || !node.path("schemaVersion").isInt()
                     || !text(node,"systemKey",SYSTEM) || !text(node,"rootServiceName",ROOT)
-                    || !text(node,"sessionProducer",PRODUCER)
-                    || !text(node,"entryProfileId","consumer-restricted-recovery-v1"))throw new IllegalArgumentException();
-            TraceRootFactBinding binding=new TraceRootFactBinding(directory,facts,turns,strict,expectedSha);
+                    || !text(node,"sessionProducer",PRODUCER))throw new IllegalArgumentException();
+            boolean sdkInputEnabled=node.path("schemaVersion").intValue()==2
+                    && text(node,"entryProfileId","consumer-sdk-root-v2");
+            boolean legacy=node.path("schemaVersion").intValue()==1
+                    && text(node,"entryProfileId","consumer-restricted-recovery-v1");
+            if(!legacy && !sdkInputEnabled)throw new IllegalArgumentException();
+            TraceRootFactBinding binding=new TraceRootFactBinding(directory,facts,turns,strict,expectedSha,sdkInputEnabled);
             if(binding.registered()==null)throw new IllegalArgumentException();
             return binding;
         } catch(Exception invalid) {
@@ -97,7 +103,11 @@ public final class TraceRootFactBinding {
         }
         if(roots.size()!=1)return Optional.empty();
         SpanEntity root=roots.get(0);
-        if(!"SERVER".equals(root.getKind()) || !ROOT.equals(root.getServiceName()))return Optional.empty();
+        boolean sdkOperation="agent.root.sdk_input".equals(root.getOperationName());
+        boolean sdkInput="INTERNAL".equals(root.getKind()) && sdkOperation;
+        if(sdkInputEnabled && sdkOperation && !sdkInput)return Optional.empty();
+        if(!ROOT.equals(root.getServiceName()) || !("SERVER".equals(root.getKind())
+                || (sdkInputEnabled && sdkInput)))return Optional.empty();
         // Memoized ancestry proves every node reaches this one Root, including cycle rejection.
         Set<String> connected=new HashSet<>(Set.of(root.getSpanId()));
         for(SpanEntity span:snapshot) {
@@ -129,6 +139,9 @@ public final class TraceRootFactBinding {
                             && sid.equals(f.getSessionId()) && traceId.equals(f.getTraceId())).toList();
             if(exactFacts.size()!=1)return Optional.empty();
             SessionFactEvent fact=exactFacts.get(0);
+            // SDK Span coordinates only select a persisted private-input fact. They never decide its outcome.
+            // The ordinary SERVER profile retains its original contract without requiring this new coordinate.
+            if(sdkInput && (blank(fact.getTurnId()) || !text(attributes,"turn.id",fact.getTurnId())))return Optional.empty();
             var exactTurns=turns.findBySystemKeyAndProducerAndSessionIdAndTraceId(SYSTEM,PRODUCER,sid,traceId);
             if(exactTurns.size()!=1)return Optional.empty();
             var turn=exactTurns.get(0);

@@ -55,6 +55,15 @@ class TraceRootFactBindingConfigurationTest {
     @Test void exactApprovedFileAndRegistrationEnableOneBinding() throws Exception {
         enabled(PROFILE).run(c->assertThat(c).hasNotFailed().hasSingleBean(TraceRootFactBinding.class));
     }
+    @Test void sdkVersionRequiresItsExactClosedProfile() throws Exception {
+        String sdk=PROFILE.replace("\"schemaVersion\":1","\"schemaVersion\":2")
+                .replace("consumer-restricted-recovery-v1","consumer-sdk-root-v2");
+        enabled(sdk).run(c->assertThat(c).hasNotFailed().hasSingleBean(TraceRootFactBinding.class));
+        enabled(PROFILE.replace("\"schemaVersion\":1","\"schemaVersion\":2"))
+                .run(c->assertThat(c.getStartupFailure()).hasRootCauseMessage("TRACE_ROOT_FACT_BINDING_INVALID"));
+        enabled(PROFILE.replace("consumer-restricted-recovery-v1","consumer-sdk-root-v2"))
+                .run(c->assertThat(c.getStartupFailure()).hasRootCauseMessage("TRACE_ROOT_FACT_BINDING_INVALID"));
+    }
     @Test void absentFileAndHashMismatchFailStartupWithoutParserText() throws Exception {
         runner.withPropertyValues("observability.trace.root-fact-binding.enabled=true")
                 .run(c->assertThat(c.getStartupFailure()).hasRootCauseMessage("TRACE_ROOT_FACT_BINDING_INVALID"));

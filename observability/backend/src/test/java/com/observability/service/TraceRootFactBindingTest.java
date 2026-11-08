@@ -92,6 +92,7 @@ class TraceRootFactBindingTest {
     @Autowired DirectoryFixture directory;
     @Autowired EntityManagerFactory factory;
     @Autowired EntityManager entityManager;
+    @org.junit.jupiter.api.io.TempDir Path sdkProfiles;
     final ObjectMapper mapper=new ObjectMapper();
 
     @BeforeEach void setup() {
@@ -136,6 +137,114 @@ class TraceRootFactBindingTest {
     com.observability.dto.TraceDetailVO detail(){return service.findTraceDetailForRead(TRACE,new SystemQueryScope(null,Set.of(SYSTEM))).detail();}
     void unknown(){assertThat(detail().getBusinessStatus()).isEqualTo("UNKNOWN");assertThat(detail().getBusinessStatusSource()).isEqualTo("WAITING_SOURCE");}
     SpanEntity find(String id){return spans.findAll().stream().filter(s->id.equals(s.getSpanId())).findFirst().orElseThrow();}
+
+    TraceRootFactBinding sdkBinding() throws Exception {
+        Path file=sdkProfiles.resolve("sdk-root-v2.json");
+        byte[] bytes=PROFILE.replace("\"schemaVersion\":1","\"schemaVersion\":2")
+                .replace("consumer-restricted-recovery-v1","consumer-sdk-root-v2").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(file,bytes);
+        return TraceRootFactBinding.load(file.toString(),HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(bytes)),directory,facts,turns,mapper);
+    }
+    void sdkRoot(String turn) throws Exception {
+        var root=find("root");root.setKind("INTERNAL");root.setOperationName("agent.root.sdk_input");
+        root.setAttributes(mapper.writeValueAsString(Map.of("session.id",SID,"turn.id",turn)));
+        spans.saveAndFlush(root);
+    }
+    @ParameterizedTest @ValueSource(strings={"FAILED","COMPLETED","CANCELLED","WAITING_USER","ACTIVE"})
+    void sdkProfileJoinsOnlyTheExactPersistedInputTurnAndRetainsLegacyIsolation(String state) throws Exception {
+        seed(state,PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");
+        var projection=sdkBinding().resolve(TRACE,spans.findAll()).orElseThrow();
+        assertThat(projection.businessStatus()).isEqualTo(state);
+        assertThat(projection.turnId()).isEqualTo("private-sdk-turn");
+        unknown(); // The same SDK shape is still refused by the original SERVER-only deployment.
+    }
+    @Test void sdkProfileStillSupportsTheOriginalServerEntry() throws Exception {
+        seed("COMPLETED",PRODUCER,1,"server-turn");
+        assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isPresent();
+    }
+    @ParameterizedTest @ValueSource(strings={"old-generation","", "another-input"})
+    void sdkWrongInputCoordinateCannotBorrowARealCompletedFact(String coordinate) throws Exception {
+        seed("COMPLETED",PRODUCER,1,"private-sdk-turn");sdkRoot(coordinate);
+        assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+    }
+    @Test void sdkMissingTurnCoordinateCannotBeSuppliedByALeaf() throws Exception {
+        seed("COMPLETED",PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");
+        var root=find("root");root.setAttributes(mapper.writeValueAsString(Map.of("session.id",SID)));spans.saveAndFlush(root);
+        var leaf=find("leaf");leaf.setAttributes(mapper.writeValueAsString(Map.of("session.id",SID,"turn.id","private-sdk-turn")));
+        spans.saveAndFlush(leaf);assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+    }
+    @ParameterizedTest @ValueSource(strings={"INPUT_REQUIRED","COMPLETED","CANCELLED","funds rolled back"})
+    void publicSdkFieldsAndLogsCannotSupplyAPersistedBusinessDecision(String publicDecision) throws Exception {
+        sdkRoot("private-sdk-turn");var root=find("root");
+        root.setAttributes(mapper.writeValueAsString(Map.of("session.id",SID,"turn.id","private-sdk-turn",
+                "business_status",publicDecision,"task.state",publicDecision,"log",publicDecision)));
+        spans.saveAndFlush(root);assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+    }
+    @ParameterizedTest @ValueSource(strings={"http.request","agent.root.sdk_input.fake","INPUT_REQUIRED"})
+    void arbitraryInternalOperationsAreNotSdkAdmission(String operation) throws Exception {
+        seed("COMPLETED",PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");
+        var root=find("root");root.setOperationName(operation);spans.saveAndFlush(root);
+        assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+    }
+    @Test void sdkWaitingSurvivesTimeoutAndStreamLossDiagnostics() throws Exception {
+        seed("WAITING_USER",PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");var root=find("root");
+        root.setStatusCode("ERROR");
+        root.setAttributes(mapper.writeValueAsString(Map.of("session.id",SID,"turn.id","private-sdk-turn",
+                "diagnostic","stream disconnected after timeout; cancelled")));
+        root.setEndTime(AT.plusSeconds(86400));spans.saveAndFlush(root);
+        assertThat(sdkBinding().resolve(TRACE,spans.findAll()).orElseThrow().businessStatus()).isEqualTo("WAITING_USER");
+        assertThat(facts.findAll()).singleElement().satisfies(f->assertThat(f.getStatus()).isEqualTo("WAITING_USER"));
+    }
+    @Test void sdkProjectionWithoutReliableFactAndDuplicateFactsRemainMissing() throws Exception {
+        seed("COMPLETED",PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");
+        seed("COMPLETED",PRODUCER,2,"another-turn");
+        assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+        facts.deleteAllInBatch();assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+    }
+    @Test void sdkTechnicalCompletionWithoutTypedBusinessResultRemainsMissing() throws Exception {
+        seed("MISSING",PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");
+        assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+    }
+    @ParameterizedTest @ValueSource(strings={"second-root","broken-parent","duplicate-span","wrong-root-service",
+            "foreign-system","foreign-producer","leaf-alias","unregistered-leaf","client-kind","server-disguise"})
+    void sdkProfileRetainsAllStructuralAndCrossDomainRejections(String variant) throws Exception {
+        seed("COMPLETED",PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");
+        var root=find("root");var leaf=find("leaf");
+        switch(variant) {
+            case "second-root" -> spans.saveAndFlush(span("second",null,ROOT,"SERVER"));
+            case "broken-parent" -> {leaf.setParentSpanId("missing");spans.saveAndFlush(leaf);}
+            case "duplicate-span" -> spans.saveAndFlush(span("leaf","dispatch",LEAF,"SERVER"));
+            case "wrong-root-service" -> {root.setServiceName(LEAF);spans.saveAndFlush(root);}
+            case "foreign-system" -> {root.setSystemKey("foreign-system");spans.saveAndFlush(root);}
+            case "foreign-producer" -> {
+                root.setAttributes(mapper.writeValueAsString(Map.of("session.id",SID,"turn.id","private-sdk-turn",
+                        "obs.producer","foreign-source")));spans.saveAndFlush(root);
+            }
+            case "leaf-alias" -> {leaf.setAttributes("{\"sessionId\":\"foreign-session\"}");spans.saveAndFlush(leaf);}
+            case "unregistered-leaf" -> {leaf.setServiceName("unknown-service");spans.saveAndFlush(leaf);}
+            case "client-kind" -> {root.setKind("CLIENT");spans.saveAndFlush(root);}
+            case "server-disguise" -> {root.setKind("SERVER");spans.saveAndFlush(root);}
+            default -> throw new AssertionError("unknown negative fixture");
+        }
+        assertThat(sdkBinding().resolve(TRACE,spans.findAll())).isEmpty();
+    }
+    @Test void sdkAuthorizedQueryProjectsOnlyBusinessStatusAndKeepsCompletenessIndependent() throws Exception {
+        seed("COMPLETED",PRODUCER,1,"private-sdk-turn");sdkRoot("private-sdk-turn");
+        Object original=org.springframework.test.util.ReflectionTestUtils.getField(service,"traceRootFactBinding");
+        try {
+            org.springframework.test.util.ReflectionTestUtils.setField(service,"traceRootFactBinding",sdkBinding());
+            var d=detail();assertThat(d.getBusinessStatus()).isEqualTo("COMPLETED");
+            assertThat(d.getBusinessStatusSource()).isEqualTo("REGISTERED_ROOT_FACT");
+            assertThat(d.getTelemetryCompleteness()).isEqualTo("NOT_PROVEN");
+            assertThat(d.getStatusCode()).isEqualTo("OK");
+            assertThat(d.getInputText()).isNotEqualTo("private-turn-input");
+            assertThat(d.getOutputText()).isNotEqualTo("private-turn-output");
+            assertThat(service.findTraceDetailForRead(TRACE,new SystemQueryScope(null,Set.of())).isFound()).isFalse();
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(service,"traceRootFactBinding",original);
+        }
+    }
 
     @ParameterizedTest @ValueSource(strings={"FAILED","COMPLETED","CANCELLED","WAITING_USER","ACTIVE"})
     void registeredRootProjectsExactFactAcrossLeafWithoutChangingTechnicalOrCompleteness(String state) throws Exception {
