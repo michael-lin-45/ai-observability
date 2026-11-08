@@ -1,3 +1,9 @@
+## 1109 D91当前：确认前统一Redis失联门限定交付
+
+当前D90耐久SDK装配的最终完整四窗run05全部PASS/实际0/77.125秒；两故障原ID -32603/body0，恢复同AOF后原Task JSON内容/许可bytes/等待事实保持，健康两窗body1/原binding/唯一永久CONSUMED。生产0，不签整P04/native/真实资金；M28/M29旧profile、D80 BODY适用门保留。前置失败/同名模块恢复/reader误判及run04均原样保留，以审后完整run05为准，详D91报告。
+
+当前T6 D90已交；D89 B可靠Root事实/出生队列仍WAITING_DECISION，不拆半套实施。产品/RAG、P06先验spec及THINK/Replay/Core外部smoke仍原owner/source；外包仅本轮两HEAD/四锚点未变，非全dirty树结论。执行中未知资金/联合恢复和公开办理保原后置门。D91消费者结束后清5处561799185逻辑B，D90 b2/source含DB整处跳过，原数据/候选/旧拒绝路径保留。正式94净变化0、AGT020 WAITING_SOURCE、四场景PARTIAL。
+
 ## 1109 D90当前T6限定交付与D91当前
 
 当前实验R/S/Core/A1准确绑定后，S17/121、银行6/42与完整六网络矩阵全部通过/实际0，原Task/Work/ACK/冻结bytes/body唯一及源/资源首尾核齐；完整P02/native/正式94不借签。Core当前源存在，D36未提交实验补丁保边界，外部smoke缺源分开。D90报告为本组合权威，旧135/失败bank01不拼签。canonical测试快照补原POM根级唯一Handoff源/相对布局。
