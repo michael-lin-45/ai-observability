@@ -1,5 +1,7 @@
 # M1-D60 范围汇总V1与5分钟趋势隔离合同（A已批准）
 
+> 1108新增评审核对：前半部为历史待裁决草稿；当前以本页“用户与指标专题评审补硬”“A本单元收尾”及下方新增补充为准。已补硬实现与证据分层见[定点核对](../reviews/observability/Jiuwen-Java高码-D60新增条款现行合同核对-1108.md)，不将离线量纲对照当原生运行验证。
+
 状态APPROVED_A / SOURCE_COMPONENT_PASS / EXPERIMENTAL_PLATFORM_READBACK_PASS（1108用户明确选择A，随后评审约束已实施）。已有批准的推荐只读V1与D58拒算均不重开。下文离线分析和A/B为批准前历史；原“仅离线、不改源码、停于备选合同”范围已由A施工记录替代，不再约束已授权施工。当前准出见末节及收尾报告。
 
 ## 实际问题与离线证据
@@ -86,3 +88,18 @@ D60-DEC-02：单位/起点证明采用服务端私有__obs_range_source_v1存储
 合法秒制报文经真实入口归一后接受，同key持久单位故障s明确UNIT_NOT_VERIFIED；并非所有原始s一律拒绝。默认缺省与显式false均NOT_ENABLED，true缺基线仍拒；旧5m拒算不改。历史失败及采集器字面量问题完整保留，最终四窗整轮重跑，不拼签。原件与源哈希、实际命令/退出/class/配置、资源离场及清理量见[收尾报告](../tests/observability/Jiuwen-Java高码-M1-D60封存区间离线复算报告-1108.md)。
 
 D58-T02范围汇总分支闭至平台封存源重放与查询/页面边界；精确5m历史分布、目录分位数、全四场景/七问四信号、正式94、P11、外部smoke各自分账。没有现役部署、推送、旧库迁移或新SDK/银行/模型调用。后续不重复本单元110/72与四页门，只有输入/闭包变化或新风险才扩大重跑。
+
+
+## 1108 新增评审补充：数值、同请求与缓存硬约定
+
+所有入汇总样本必须先按source_series_key对应的真实来源unitScale归一到目录ms、保存服务端私有归一证明，再按key计算已接收首末差分，最后合并count/sum。缺证明、持久单位不在ms或同key单位冲突整项拒算；不得在查询层靠canonical名猜单位，也不把原始合法s未经归一直接相加。
+
+JSON数值类型固定为number：count非负安全整数；sum有限非负；count>0时value为有限非负sum/count。没有可用数值用null，真实零样本只保count=0/sum=0/value=null；字符串“4.0”与number 4不同，字符串必须拒绝。
+
+同一请求的rangeSummary与5m points/status为独立字段，不允许互相填充或以汇总改写5m状态、图源、轴、tooltip、端点。无需拆两个HTTP请求，不能把独立语义塞回同一曲线。meta继续保catalog_version与semantic_mapping_version，rangeSummary.schemaVersion单独版本化。
+
+开关切换后旧缓存不得命中。现行RUN-005无论缺省/false/true都绕过governedMetricCache，不读历史payload；未来若恢复缓存，必须独立验证含合同/开关/授权/范围的键及失效规则，未验证前保持绕过。旧后端无字段仅接收端NOT_PROVIDED，不与NOT_ENABLED或UNAVAILABLE混同。
+
+本轮不重做已闭D60后端110/UI72/四HTTP页门；源一致项按SHA复用，后续变更页面本次增验6文件82项零失败/跳过。原始SDK新native/现役归一验证仍NOT_RUN，隔离Parser/H2及原始报文重放的运行证据按原范围保留。详[新增条款核对](../reviews/observability/Jiuwen-Java高码-D60新增条款现行合同核对-1108.md)。
+
+第10类负控明确登记为“单位与归一证明”：缺单位/无证明、同key持久s单位冲突、合法原始s经显式入口归一、伪造公有ms/起点证明。由既有真实Parser/H2测试及独立HTTP单位故障窗承载；原9项离线数学正负控仍按原分母，不把两类执行次数相加凑数。本轮另将图表隔离用例加强为完整合法17字段汇总，先验AVAILABLE再验不进真实ECharts数据/轴/tooltip；最终6文件82项全部通过。

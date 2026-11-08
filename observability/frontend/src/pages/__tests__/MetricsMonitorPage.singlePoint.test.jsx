@@ -5,6 +5,7 @@ import echarts from '../../lib/echarts';
 import { TrendChart } from '../MetricsMonitorPage';
 import { toMetricView } from '../metric-monitor/metricMonitorModel';
 import retained from './fixtures/run005-d39.json';
+import { readRangeSummary } from '../metric-monitor/rangeSummary';
 
 // Exercise real ECharts 5 SVG geometry; jsdom's absent Canvas is not the oracle.
 const renderer = vi.hoisted(() => ({ chart: null }));
@@ -78,7 +79,13 @@ test('no usable observations produce no sample or invented zero', () => {
 
 test('range summary cannot become a chart sample, endpoint, axis or tooltip value', () => {
   const result = structuredClone(retained.data['RUN-005']);
-  result.rangeSummary = { schemaVersion: 1, state: 'AVAILABLE', value: 987654.3, count: 4, sum: 3950617.2 };
+  const expected = { from: '2026-11-06T06:00:00Z', to: '2026-11-07T07:00:00Z', systemKey: 'mobile-bank-jiuwen-java' };
+  result.rangeSummary = { schemaVersion: 1, state: 'AVAILABLE', reason: 'RECEIVED_INTERVALS', ...expected,
+    value: 987654.3, count: 4, sum: 3950617.2, sourceUpdatedAt: result.sourceUpdatedAt,
+    freshnessSeconds: result.freshnessSeconds, dataStatus: 'STALE', source: 'sql-range-summary-v1', unit: 'ms',
+    aggregation: 'RANGE_MEAN_OVER_RECEIVED_SAMPLES', satisfiesCatalogAggregation: false, label: '整范围可复算样本数' };
+  result.rangeSummaryQuery = expected;
+  expect(readRangeSummary(result.rangeSummary, expected).state).toBe('AVAILABLE');
   draw(result);
   const option = renderer.chart.getOption();
   expect(option.series[0].data).toEqual([1.9]);
