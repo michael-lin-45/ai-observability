@@ -146,7 +146,22 @@ public final class RecordingRuleDerivedQuery {
             boolean zeroIfNumeratorAbsent) {
         MetricQueryResult numerator = sources.apply(sourceQuery(target, numeratorId, numeratorTags));
         MetricQueryResult denominator = sources.apply(sourceQuery(target, denominatorId, Map.of()));
-        return ratioSeries(target, numerator, denominator, true, zeroIfNumeratorAbsent);
+        // A missing result series is not evidence that terminal observation exists.
+        // Only known *other* outcomes in the same system/bucket may witness a real zero.
+        List<MetricQueryResult> zeroWitnesses = new ArrayList<>();
+        if (zeroIfNumeratorAbsent && isUsable(denominator)
+                && denominator.points().stream().anyMatch(point -> {
+                    Double value = valueAt(denominator, point.timestamp(), false);
+                    return finite(value) && value > 0 && !finite(valueAt(numerator, point.timestamp(), true));
+                })) {
+            String selectedResult = numeratorTags.get("result");
+            for (String result : List.of("completed", "error", "cancelled")) {
+                if (!result.equals(selectedResult)) {
+                    zeroWitnesses.add(sources.apply(sourceQuery(target, numeratorId, Map.of("result", result))));
+                }
+            }
+        }
+        return ratioSeries(target, numerator, denominator, true, zeroIfNumeratorAbsent, zeroWitnesses);
     }
 
     private MetricQueryResult run024(
@@ -175,6 +190,13 @@ public final class RecordingRuleDerivedQuery {
             MetricQueryResult denominator,
             boolean numeratorUsesCount,
             boolean zeroIfNumeratorAbsent) {
+        return ratioSeries(target, numerator, denominator, numeratorUsesCount, zeroIfNumeratorAbsent, null);
+    }
+
+    private MetricQueryResult ratioSeries(
+            MetricQuery target, MetricQueryResult numerator, MetricQueryResult denominator,
+            boolean numeratorUsesCount, boolean zeroIfNumeratorAbsent,
+            List<MetricQueryResult> zeroWitnesses) {
         if (!isUsable(denominator)) {
             return MetricQueryResult.noData(target, sourceName(numerator, denominator));
         }
@@ -192,6 +214,7 @@ public final class RecordingRuleDerivedQuery {
         }
 
         List<MetricPoint> derivedPoints = new ArrayList<>();
+        List<MetricQueryResult> usedWitnesses = new ArrayList<>();
         for (Instant timestamp : timestamps) {
             Double denominatorValue = valueAt(denominator, timestamp, false);
             if (!finite(denominatorValue) || denominatorValue <= 0.0) {
@@ -201,6 +224,16 @@ public final class RecordingRuleDerivedQuery {
             if (!finite(numeratorValue)) {
                 if (!zeroIfNumeratorAbsent) {
                     continue;
+                }
+                if (zeroWitnesses != null) {
+                    MetricQueryResult witness = zeroWitnesses.stream().filter(result -> {
+                        Double count = valueAt(result, timestamp, true);
+                        return finite(count) && count > 0.0;
+                    }).findFirst().orElse(null);
+                    if (witness == null) {
+                        continue;
+                    }
+                    if (!usedWitnesses.contains(witness)) usedWitnesses.add(witness);
                 }
                 numeratorValue = 0.0;
             }
@@ -225,7 +258,8 @@ public final class RecordingRuleDerivedQuery {
         if (derivedPoints.isEmpty()) {
             return MetricQueryResult.noData(target, sourceName(numerator, denominator));
         }
-        return derivedResult(target, derivedPoints, numerator, denominator);
+        return derivedResult(target, derivedPoints, numerator, denominator,
+                usedWitnesses.toArray(MetricQueryResult[]::new));
     }
 
     private MetricQueryResult sumRequired(
@@ -333,32 +367,27 @@ public final class RecordingRuleDerivedQuery {
             MetricQuery target,
             List<MetricPoint> points,
             MetricQueryResult left,
-            MetricQueryResult right) {
+            MetricQueryResult right, MetricQueryResult... additionalSources) {
         points.sort(Comparator.comparing(MetricPoint::timestamp));
-        Instant updatedAt = java.util.stream.Stream.of(left, right)
+        List<MetricQueryResult> evidence = new ArrayList<>();
+        if (left != null) evidence.add(left);
+        if (right != null) evidence.add(right);
+        for (MetricQueryResult result : additionalSources) if (result != null) evidence.add(result);
+        Instant updatedAt = evidence.stream()
                 .filter(java.util.Objects::nonNull)
                 .map(MetricQueryResult::sourceUpdatedAt)
                 .filter(java.util.Objects::nonNull)
                 .max(Comparator.naturalOrder())
                 .orElseGet(() -> points.get(points.size() - 1).timestamp());
-        long freshness = java.util.stream.Stream.of(left, right)
+        long freshness = evidence.stream()
                 .filter(java.util.Objects::nonNull)
                 .mapToLong(MetricQueryResult::freshnessSeconds)
                 .max().orElse(-1L);
         return new MetricQueryResult(
                 target.metricId(), target.canonicalName(), target.window(),
-                points, derivedStatus(left, right), updatedAt, freshness,
+                points, evidence.stream().anyMatch(result -> result.status() == MetricDataStatus.STALE)
+                        ? MetricDataStatus.STALE : MetricDataStatus.FRESH, updatedAt, freshness,
                 sourceName(left, right));
-    }
-
-    private static MetricDataStatus derivedStatus(
-            MetricQueryResult left,
-            MetricQueryResult right) {
-        return java.util.stream.Stream.of(left, right)
-                .filter(java.util.Objects::nonNull)
-                .anyMatch(result -> result.status() == MetricDataStatus.STALE)
-                ? MetricDataStatus.STALE
-                : MetricDataStatus.FRESH;
     }
 
     private static String sourceName(MetricQueryResult left, MetricQueryResult right) {

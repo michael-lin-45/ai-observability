@@ -1,6 +1,13 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
 
+## 1108 D73 当前：SQL终态缺源拒绝补零（不扩大D72候选签收）
+
+定点核到AGT-002分母为AGT-001、REL-005分母为REL-016；原实现只有分母且RUN-002完全缺源仍FRESH0，干净RED13项2F/0E。已最小修SQL派生：补零须同授权system/同bucket已知其它终态正count，错桶/异系统/INPUT_REQUIRED/无count不借证，STALE不能洗新。最终12类98项零F/E/SKIP、actual0，H2和查询服务出口负控通过；719class仅派生类1个变化，9资源不变。无新请求/Run/终态发点、无新JAR部署/native签收。详[D73报告](../tests/observability/Jiuwen-Java高码-M1-D73终态缺源比率拒绝补零报告-1108.md)。
+
+D73-DEC-01至04：先修缺源假0；已知终态见证只表达观察统计；不改其它派生/目录公式；D73-P01 OPEN为Prometheus规则仍相同补零，未改未跑、保留P10原完整owner，不以SQL绿签双路径。8构建副本清理自动审核blocked by policy，58,105,900B保留/删除0，未绕过。正式94净变化0/AGT-020 WAITING_SOURCE/四场景PARTIAL，Core外部smoke缺源不替代。下一D74收敛REL-016与BUS-001共享私有入场owner及明确SQL路径；Run开始/成功分子来源单列，不拿10journal/7会话凑数。
+
+
 ## 1108 D72 当前：新六银行与BUS-001同轮闭环（覆盖D71待native状态）
 
 无新增生产修改；R42c3a57f/Wb1c06c7新闭包完整六银行71项零F/E/SKIP、Maven0；回执脚本origin遮蔽导致后处理1，原命令/XML完备，独立更正来源指针核84条源与六包。新7问/7会话/7事件/7turn/59Span/23日志逐原ID核齐，整窗18模型调用不分摊每问；H04本轮实际recommend_wealth2条，非旧窗只澄清。H05私有持久input→DELTA原文→H2唯一1→平台页面1已通过，仅主动请求不证明人工接通。10条含续链journal不是10请求。详[D72报告](../tests/observability/Jiuwen-Java高码-M1-D72新银行闭包七问与转人工同轮指标报告-1108.md)。

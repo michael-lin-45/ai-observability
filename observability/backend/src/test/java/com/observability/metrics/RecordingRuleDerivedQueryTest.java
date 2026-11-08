@@ -57,7 +57,7 @@ class RecordingRuleDerivedQueryTest {
     }
 
     @Test
-    void agt002IsZeroWhenRunsStartedButNoneCompleted() {
+    void agt002IsUnknownWhenRunTerminalSourceIsEntirelyMissing() {
         MetricQuery target = target("AGT-002");
         MetricQueryResult result = query.evaluate(target, source -> {
             if ("AGT-001".equals(source.metricId())) {
@@ -66,8 +66,8 @@ class RecordingRuleDerivedQueryTest {
             return MetricQueryResult.noData(source, "sql");
         });
 
-        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
-        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
     }
 
     @Test
@@ -88,7 +88,7 @@ class RecordingRuleDerivedQueryTest {
     }
 
     @Test
-    void rel005IsZeroWhenAcceptedTurnsExistWithoutErrors() {
+    void rel005IsUnknownWhenRequestTerminalSourceIsEntirelyMissing() {
         MetricQueryResult result = query.evaluate(target("REL-005"), source -> {
             if ("REL-016".equals(source.metricId())) {
                 return fresh(source, 155.0, 155.0);
@@ -96,8 +96,8 @@ class RecordingRuleDerivedQueryTest {
             return MetricQueryResult.noData(source, "sql");
         });
 
-        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
-        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
     }
 
     @Test
@@ -269,6 +269,84 @@ class RecordingRuleDerivedQueryTest {
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.8);
+    }
+
+    @Test
+    void knownOtherTerminalOutcomesPermitARealZero() {
+        for (String id : List.of("AGT-002", "REL-005")) {
+            String denominator = id.equals("AGT-002") ? "AGT-001" : "REL-016";
+            String other = id.equals("AGT-002") ? "error" : "completed";
+            MetricQueryResult result = query.evaluate(target(id), source -> {
+                if (source.metricId().equals(denominator)) return fresh(source, 4, 4.0);
+                if (source.metricId().equals("RUN-002") && other.equals(source.tags().get("result")))
+                    return fresh(source, 100, 4.0);
+                return MetricQueryResult.noData(source, "sql");
+            });
+            assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+            assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+        }
+    }
+
+    @Test
+    void cancelledTerminalCountCanWitnessZeroButNotCancellationOfOtherRequests() {
+        MetricQueryResult result = query.evaluate(target("AGT-002"), source -> {
+            if (source.metricId().equals("AGT-001")) return fresh(source, 4, 4.0);
+            if (source.metricId().equals("RUN-002") && "cancelled".equals(source.tags().get("result")))
+                return fresh(source, 100, 1.0);
+            return MetricQueryResult.noData(source, "sql");
+        });
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isZero();
+            assertThat(point.count()).isEqualTo(4.0); // still the started denominator, not one cancelled run
+        });
+    }
+
+    @Test
+    void terminalWitnessMustHaveAPositiveCountAtTheExactBucket() {
+        for (String mode : List.of("shifted", "zero-count", "value-only", "waiting-source")) {
+            MetricQueryResult result = query.evaluate(target("REL-005"), source -> {
+                if (source.metricId().equals("REL-016")) return fresh(source, 4, 4.0);
+                if (source.metricId().equals("RUN-002") && "completed".equals(source.tags().get("result"))) {
+                    if (mode.equals("waiting-source")) return MetricQueryResult.waitingExternal(source, "fixture");
+                    return fresh(source, List.of(point(mode.equals("shifted") ? AT.minusSeconds(300) : AT,
+                            100, mode.equals("value-only") ? null : mode.equals("zero-count") ? 0.0 : 4.0)));
+                }
+                return MetricQueryResult.noData(source, "sql");
+            });
+            assertThat(result.status()).as(mode).isEqualTo(MetricDataStatus.NO_DATA);
+            assertThat(result.points()).as(mode).isEmpty();
+        }
+    }
+
+    @Test
+    void rangeDoesNotFillAnotherBucketFromOneObservedTerminal() {
+        Instant earlier = AT.minusSeconds(300);
+        MetricQueryResult result = query.evaluate(target("REL-005"), source -> {
+            if (source.metricId().equals("REL-016")) return fresh(source, List.of(point(earlier, 4, 4.0), point(AT, 4, 4.0)));
+            if (source.metricId().equals("RUN-002") && "completed".equals(source.tags().get("result")))
+                return fresh(source, List.of(point(earlier, 100, 4.0)));
+            return MetricQueryResult.noData(source, "sql");
+        });
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.timestamp()).isEqualTo(earlier);assertThat(point.value()).isZero();
+        });
+    }
+
+    @Test
+    void zeroUsesTheWitnessFreshnessAndPreservesSystemGrant() {
+        MetricQuery scoped = target("REL-005").withSystemKey("owned").withGrantedSystemKeys(List.of("owned"));
+        MetricQueryResult result = query.evaluate(scoped, source -> {
+            assertThat(source.systemKey()).isEqualTo("owned");
+            assertThat(source.readableSystemKeys()).containsExactly("owned");
+            if (source.metricId().equals("REL-016")) return fresh(source, 4, 4.0);
+            if (source.metricId().equals("RUN-002") && "completed".equals(source.tags().get("result")))
+                return new MetricQueryResult(source.metricId(), source.canonicalName(), source.window(),
+                        List.of(point(AT, 100, 4.0)), MetricDataStatus.STALE, AT.minusSeconds(90), 90, "sql");
+            return MetricQueryResult.noData(source, "sql");
+        });
+        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+        assertThat(result.freshnessSeconds()).isEqualTo(90);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
     }
 
     private MetricQuery target(String metricId) {

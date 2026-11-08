@@ -35,6 +35,42 @@ import static org.mockito.Mockito.when;
 class MetricsQueryServiceGovernedQueryTest {
 
     @Test
+    void sqlDenominatorWithoutTerminalSourceDoesNotReachUiAsFreshZero() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        Instant at = Instant.parse("2026-11-08T04:00:00Z");
+        for (String id : List.of("AGT-002", "REL-005")) {
+            MetricsQueryService service = service(catalog);
+            String denominator = id.equals("AGT-002") ? "AGT-001" : "REL-016";
+            service.configureGovernedMetricPorts(q -> MetricQueryResult.noData(q, "prometheus"), q -> {
+                if (q.metricId().equals(denominator)) return new MetricQueryResult(q.metricId(),q.canonicalName(),q.window(),
+                        List.of(new MetricPoint(at,4.0,null,null,null,null,null,Map.of())),MetricDataStatus.FRESH,at,0,"sql");
+                return MetricQueryResult.noData(q,"sql");
+            }, "sql");
+            MetricQueryResult result = service.queryGoverned(catalog.governQuery(id,null,at,at,"5m",Map.of()));
+            assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+            assertThat(result.points()).isEmpty();
+        }
+    }
+
+    @Test
+    void sqlKnownCompletedBucketStillProvidesObservedZeroErrorRate() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        Instant at = Instant.parse("2026-11-08T04:00:00Z");
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(q -> MetricQueryResult.noData(q,"prometheus"), q -> {
+            if (q.metricId().equals("REL-016")) return new MetricQueryResult(q.metricId(),q.canonicalName(),q.window(),
+                    List.of(new MetricPoint(at,4.0,null,null,null,null,null,Map.of())),MetricDataStatus.FRESH,at,0,"sql");
+            if (q.metricId().equals("RUN-002") && "completed".equals(q.tags().get("result")))
+                return new MetricQueryResult(q.metricId(),q.canonicalName(),q.window(),
+                    List.of(new MetricPoint(at,100.0,4.0,400.0,null,null,null,Map.of())),MetricDataStatus.FRESH,at,0,"sql");
+            return MetricQueryResult.noData(q,"sql");
+        },"sql");
+        MetricQueryResult result=service.queryGoverned(catalog.governQuery("REL-005",null,at,at,"5m",Map.of()));
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+    }
+
+    @Test
     void prometheusOutageFallsBackToAuthoritativeSqlWithVisibleSource() {
         MetricQuery query = query();
         MetricQueryPort prometheus = ignored -> MetricQueryResult.unavailable(query, "prometheus");
