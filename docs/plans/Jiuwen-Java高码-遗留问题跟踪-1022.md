@@ -1,6 +1,15 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
 
+## 1108 D70 当前施工入口（覆盖D69“只等外包来源”的全局停点）
+
+D64原库只读实测：匿名隔离11类67次/NO_TRUSTED_BINDING，受信business_events/answer_presented/answer_feedback均0，私有fact7、RUN-005快照217行≠17次模型。21个默认缺数指标已逐项标来源/责任/依赖，不统一归因平台丢数。6项前端事件（含SQL投影USG-003）、3项评价、3项真实Java RAG仍需原完整协议/真实互动；另9项是主线SDK规范来源施工，不能全部写WAITING_EXTERNAL。详[D70报告](../tests/observability/Jiuwen-Java高码-M1-D70总览缺数来源与下一施工入口报告-1108.md)。
+
+**下一主线单元：BUS-001主动请求计数来源（SOURCE_IMPLEMENTATION_REQUIRED，未施工通过）。** 先核原SDK真实新输入的私有typed入场/持久身份、完整原消息和恢复/重放去重；复用Spring AI现行关键词计数语义，默认关/显式版本/唯一owner。只记请求，不证明人工接通，不修改外包UI/gateway/回复模式，不借日志或INPUT_REQUIRED发点、不回填67条隔离诊断。若实际接缝不具备可信来源，保留缺数并记录必要来源合同，不伪造适配。
+
+D70-DEC-01至03：21项按真实源分类、隔离不放宽；主线优先收敛BUS-001服务端最小来源，不将外包原件到达作为全局开工条件；UV/评价/漏斗/RAG原owner完整负责，七问额外评价/卡片动作须另测。查询source=sql不等于一定SDK；BoundInteraction V1只shown/clicked，不扩动作补UV。外包新定点无Java BUS-001发射切片，仅workflow-bank话术。四场景PARTIAL/正式94净变化0，Core缺源和低优公开办理边界仍原样。
+
+
 ## 1108 D69 权威当前队列（仅覆盖D54–D69，保留其它原案）
 
 主线HEAD `c989379`已接D67 A1与D68平台源码；本轮D69不改生产，补D64余额/推荐Trace、日志及钻取缺页（41浏览器步骤actual0/44.750秒、8图逐检），当前16格按D64查询与D62模拟独立窗口更新。逐问指标仍PARTIAL，产品NOT_RUN，七问人工NOT_RUN；正式94=85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP、AGT-020 WAITING_SOURCE不变。完整[D69报告](../tests/observability/Jiuwen-Java高码-M1-D69当前四场景矩阵与日志钻取补证报告-1108.md)。
