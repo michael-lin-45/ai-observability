@@ -1,6 +1,13 @@
 # Jiuwen Java 高码 — 遗留问题跟踪（1022）
 
 
+## 1108 D72 当前：新六银行与BUS-001同轮闭环（覆盖D71待native状态）
+
+无新增生产修改；R42c3a57f/Wb1c06c7新闭包完整六银行71项零F/E/SKIP、Maven0；回执脚本origin遮蔽导致后处理1，原命令/XML完备，独立更正来源指针核84条源与六包。新7问/7会话/7事件/7turn/59Span/23日志逐原ID核齐，整窗18模型调用不分摊每问；H04本轮实际recommend_wealth2条，非旧窗只澄清。H05私有持久input→DELTA原文→H2唯一1→平台页面1已通过，仅主动请求不证明人工接通。10条含续链journal不是10请求。详[D72报告](../tests/observability/Jiuwen-Java高码-M1-D72新银行闭包七问与转人工同轮指标报告-1108.md)。
+
+D72-DEC-01至03：新App/A1完整银行回归、仅Root显式owner、独立H2/Redis直连LLM无代理/全money关闭；既有负控按同制品复用，P06 Collector/外部Core smoke不替代。原件/失败审计留档、所有自有进程离场；递归删除自动审核blocked by policy，D72两构建目录936,813,433B仍保留/删除0B，不绕过。正式94净变化0/AGT-020 WAITING_SOURCE/四场景PARTIAL；产品解读真实RAG、模拟转账成功本轮未签。下一D73定点核REL-016/AGT-002共享原SDK生命周期来源与分母，不能以entry数或日志凑指标。
+
+
 ## 1108 D71 BUS-001源码与组件限定交付（覆盖D70本指标未施工状态）
 
 BUS-001已完成原SDK私有新输入/持久登记观察与A1默认关闭HANDOFF_KEYWORD_V1 owner；原完整消息经根项目HandoffKeyword单源编译匹配，每新消息至多一次，不记人工接通/金融终态。独立开关、不耦合business-result；新owner DELTA，原GenAI累计不变；错来源/版本/缺Root及新A1混旧R显式启用拒绝。Runtime161、A1最终46、平台最终64各自零F/E/SKIP、actual0，实际原文→H2/SQL值3；失败轮及错评估窗诊断已纠正留档，未改平台生产。详[D71报告](../tests/observability/Jiuwen-Java高码-M1-D71主动转人工请求指标来源与组件报告-1108.md)。
