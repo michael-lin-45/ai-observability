@@ -42,3 +42,5 @@
 选择A只批准上述单轮合同施工，不顺势批准B的新目录或Root生命周期平面；选择B须先完成其具体配对/目录准入和负控。缺Java产品/RAG、P06 spec、真实THINK/Replay、Core外部smoke继续各自WAITING_SOURCE/BLOCKED，不拿A或B替代。正式94及四场景PARTIAL不变。
 
 只读表征实际exit0：[characterization.json](../tests/observability/evidence/jiuwen-m1-d81-1109/characterization.json)。当前D79确为1 Root/2输入，一轮有duration/另一轮缺原duration，业务演示COMPLETED但AGT-002/REL-005仍NO_DATA，RUN-002事实0；当前后端逐SHA等于D77原包。此负控只证明原保护/语义分流，不签任何新生产源。已向用户发A/B选择请求；答复前新接口/目录/查询施工NOT_RUN，不改00/79现行合同。
+
+续作决定（用户“继续后续任务”）：按前文推荐A推进，B不在本轮批准范围。D82先做原SDK手机/query私有时钟及真实传输完成来源，默认未安装/不发指标；S现有duration不冒HTTP完成，整Root成功率仍NO_DATA。新source/组件/闭包门逐项独立，原WAITING_DECISION不再作A线全局停止点。
