@@ -20,6 +20,22 @@ python -B -X utf8 scripts/observability/p10_capture_business.py --run-root <RUN_
 
 `python -B -X utf8 tmp/test/hm11_index_component_1110.py` 只读既有后端产物与测试依赖，编译本次测试源码到私有输出。javac 0、JUnit 14/14、进程 exit 0。命令、产物基准 SHA 和本次源码 SHA 见 `tmp/test/hm11-index-component-1110/receipt.json`。本次属于组件验收器修复，外部模型计量原生窗未重跑。
 
+## 1110 第二批开发回执
+
+逐文件、提交、运行入口、退出码和 SHA-256 见[源码与运行锁](../tests/observability/evidence/closure70-c11-1110/source-and-run-lock.json)。私有运行和历史原件仍保存在 W 的 `tmp/test`。
+
+- P10 夹具绑定 `3825582`。采集前后核对两栈各自启动路径、fixture 版本和内容、记录类型、数据集摘要、装载回执以及进程身份。组件 8/8。已回收的 `0025` 仅通过归档绑定复核，完整新窗仍待执行。下一步由同一候选同时保留两栈各自结构化真值出口、认证平台查询和角色负控。
+- D73-P01 `a5a731f`。按主线同窗 flat 负控复跑，补规则前 `promtool test rules observability/prometheus/rule-tests.yml` 退出 1，AGT-002 和 REL-005 错出 0。修后同命令退出 0，`promtool check rules observability/prometheus/recording-rules.yml` 退出 0，检查 41 条规则。下一步由 P10 owner 绑定实际运行配置复验原生窗。
+- H-M12-ORIGINS / METADATA `62030f9`。要求精确类名集合、实际端点、同一正 PID 及原类型状态和布尔值。组件 27/27，旧 healthy、append-barrier、append-failure 回执各自只读复核通过。下一步独立处理 H-M12-CLEANUP。
+
+### P09 C-11 私有源码候选
+
+按主线回执采用显式 `creationRequest`，调用方在创建重试时原样复用。私有候选使用独立 `POST /api/jiuwen/workflow-bank/sessions` 创建路由，成功后再携真实认证和返回的会话调用原 chat HTTP 入口。会话创建与 chat 分开执行，创建重放不会重放聊天。网关与原 UI 如何供应该引用和透传认证由主线复核，本轮保留为待裁决。
+
+交付 [POM 装配](../tests/observability/evidence/closure70-c11-1110/pom-assembly.patch) 和 [Controller 与认证入口](../tests/observability/evidence/closure70-c11-1110/controller-admission.patch)。以 W 固定 `ee0a152` 生成，`git apply --cached --check` 在私有索引退出 0，当前 W 分别 `git apply --check` 退出 0。W 的 POM 和 Controller 有其他在途修改，两份补丁保留待 owner 审核。复验使用固定 Workflow JAR 的嵌套依赖及 `b8101c3` 权威身份 JAR，以实际 `javac` 编译两份源码再启动。POM Maven 打包和网关装配待验。
+
+`python tmp/test/p09-c11-patch-1110/run_c11.py --run run-05` 退出 0。14 项实际 HTTP 检查覆盖缺身份、缺创建引用、外部会话 ID 注入、重放、调用方隔离、属主聊天、撤权和冷启动后的重放及撤权。Redis 6385 从私有 AOF 重载，首轮和重启后均为 4 条归属与创建键。Workflow 绑定 18412，18309 仅检查为空，未接平台。实际类装载首轮和冷启动均核对了候选 classes 与权威 JAR。两轮 PID 已回收。保留 `run-01` 编译入口错误、`run-03` 回收时 Memurai 断开请求套接字、`run-04` 18411 已被其他进程占用的失败原件。当前仅私有 Workflow HTTP 与 Redis 层通过，网关、原 UI 卡片/漏斗和正式 C-11 留待下一步。下一步请主线复核接口及 POM 后，使用固定制品经网关和原 UI 跑同一组身份负控。
+
 ## 待源与待裁决
 
 | 单元 | 待确认点 | 可独立推进的工作 |
@@ -28,7 +44,7 @@ python -B -X utf8 scripts/observability/p10_capture_business.py --run-root <RUN_
 | P06 | Route B 的真实 identity 产生边界、attempt 所属执行域和 phase 状态仍需源侧共同确认，独立账本须可在读平台结果前冻结。主线已给 `--source-envelope-v1 --time-unit epoch_ns` 与显式启用合同。 | 使用已交 tapA 新工具，等待独立预置与真实双路绑定后先单轮。历史 pre-SQL 5/5 与 oracle NOT_RUN 分列。 |
 | P07/H-M9 | 已批准的 D67 真实 provider 源可复用。逐调用唯一性需用同候选的独立受控调用原件对账，需主线协作核定 provider 见证来源与可用制品。 | D54 原归档限定复核已完成。保留 AGT-020 WAITING_SOURCE。 |
 | P05/P05a | Root 裁定与辅助完成的可消费接口、模型完成和真实 attempt 仍缺同一窗口。THINK/Replay 待原 owner 提供安全投影与 Replay 原件。 | 继续使用 r18/r6 各自边界。现有求值器拒绝以其它 attempt 的辅助信号推断当前 Root。 |
-| P09 C-11 | W 的 1106 工单记载历史 `window-1106n` 八项联调与 1107 停放。原停放路径和该窗目录当前均不在 W，历史结论按工单范围留存。主线已提供 `b8101c3` 原身份包和固定 JAR，不应重写 verifier 或 Redis owner。新 HTTP 装配需要在当前 workflow 构建中只恢复 C-11 所需调用链，明确新会话创建引用的稳定来源与请求头映射。C12/C13 待主线原执行，受限 D87 不能作为公开接线。 | gateway 转发已补安全负控。优先寻找原停放件或按权威接口重接 C-11，接通后实测撤权、跨 caller、未知会话、创建重放和绑定卡片。仅针对 W HTTP 适配落盘。 |
+| P09 C-11 | W 的 1106 工单记载历史 `window-1106n` 八项联调与 1107 停放。原停放路径和该窗目录当前均不在 W，历史结论按工单范围留存。主线已提供 `b8101c3` 原身份包和固定 JAR，不应重写 verifier 或 Redis owner。新 HTTP 装配需要在当前 workflow 构建中只恢复 C-11 所需调用链，明确新会话创建引用的稳定来源与请求头映射。C12/C13 待主线原执行，受限 D87 不能作为公开接线。 | gateway 转发已补安全负控。私有补丁已按权威接口接通并实测，主线审查后用固定制品补网关和绑定卡片。 |
 | 工具 Minor | H-M11-INDEX 组件补门已交。M36-M01 需独立 Runtime 测试位置。 | 其它 Minor 保留逐 ID 队列，复用等价现行修复需各自核原件。 |
 
 ## 主线协作
