@@ -28,6 +28,20 @@ def nonblank(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def endpoint(name, expected):
+    if expected == "STATE":
+        return "/api/bank/state"
+    if expected == "READY":
+        return "/api/jiuwen/workflow-bank/runtime-info"
+    return "/api/bank/chat" if name.startswith("legacy-") else "/api/jiuwen/workflow-bank/chat"
+
+
+def v1_text_length(raw):
+    # v1 records decoded text length in its "bytes" field. Saved Windows
+    # SSE files use CRLF, while the historical response counted LF.
+    return len(raw.decode("utf-8").replace("\r\n", "\n").encode("utf-16-le")) // 2
+
+
 def check_body(raw, filename, expected, session):
     if filename.endswith(".sse"):
         payloads = [line[5:].strip() for line in raw.decode("utf-8").splitlines() if line.startswith("data:")]
@@ -83,20 +97,14 @@ def verify(receipt_path):
         result = {"name": name, "expected": expected, "file": filename}
         try:
             url = urlsplit(entry["url"])
-            endpoint = "/api/bank/chat" if name.startswith("legacy-chat") else "/api/jiuwen/workflow-bank/chat"
-            if expected in {"STATE", "READY"}:
-                endpoint = "/api/bank/state" if expected == "STATE" else "/api/jiuwen/workflow-bank/runtime-info"
             query = f"sessionId={session}" if session else ""
-            if (url.scheme, url.hostname, url.path, url.query) != ("http", "127.0.0.1", endpoint, query):
+            if (url.scheme, url.hostname, url.path, url.query) != ("http", "127.0.0.1", endpoint(name, expected), query):
                 raise ValueError("capture endpoint or session mismatch")
             if Path(entry["file"]).name != filename or entry["status"] != 200:
                 raise ValueError("capture filename or HTTP status mismatch")
             raw = receipt_path.with_name(filename).read_bytes()
             result["sha256"] = hashlib.sha256(raw).hexdigest()
-            # v1 records decoded text length in its "bytes" field. The saved
-            # Windows SSE files use CRLF, while the response counted LF.
-            body = raw.decode("utf-8").replace("\r\n", "\n")
-            if len(body.encode("utf-16-le")) // 2 != entry["bytes"]:
+            if v1_text_length(raw) != entry["bytes"]:
                 raise ValueError("v1 response text length mismatch")
             if not check_body(raw, filename, expected, session):
                 raise ValueError("response does not match expected phase")

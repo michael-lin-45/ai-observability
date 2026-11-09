@@ -1,11 +1,16 @@
 import json
+import os
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "observability"))
 from p10_verify_capture import checks, verify
+from p10_capture_business import BACKENDS, MESSAGES, capture, listener_snapshot
 
 
 class CaptureTest(unittest.TestCase):
@@ -70,6 +75,66 @@ class CaptureTest(unittest.TestCase):
         del self.entries["legacy-chat-wealth-turn2"]
         with self.assertRaises(ValueError):
             self.run_check()
+
+    @unittest.skipUnless(os.name == "nt", "Windows window ownership contract")
+    def test_live_capture_observes_two_owned_http_backends(self):
+        root = self.receipt.parent.resolve()
+        evidence = root / "evidence"
+        evidence.mkdir()
+        served = []
+        responses = {
+            (urlsplit(entry["url"]).path, parse_qs(urlsplit(entry["url"]).query).get("sessionId", [None])[0],
+             MESSAGES.get(name)): self.receipt.with_name(entry["file"]).read_bytes()
+            for name, entry in self.entries.items()
+        }
+
+        class Handler(BaseHTTPRequestHandler):
+            def reply(self):
+                url = urlsplit(self.path)
+                session = parse_qs(url.query).get("sessionId", [None])[0]
+                count = int(self.headers.get("Content-Length", 0))
+                message = json.loads(self.rfile.read(count))["message"] if count else None
+                key = (url.path, session, message)
+                served.append(key)
+                payload = responses.get(key)
+                self.send_response(200 if payload is not None else 404)
+                self.end_headers()
+                if payload is not None:
+                    self.wfile.write(payload)
+
+            do_GET = reply
+            do_POST = reply
+
+        def start():
+            server = HTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+
+            def close():
+                server.shutdown()
+                thread.join()
+                server.server_close()
+
+            self.addCleanup(close)
+            return server.server_port
+
+        ports = [start(), start()]
+        snapshot = {row["port"]: row for row in listener_snapshot(ports)}
+        owners = [
+            dict(name=name, ports=[port], ready=True, pid=os.getpid(), createdAt=snapshot[port]["createdAt"])
+            for name, port in zip(BACKENDS.values(), ports, strict=True)
+        ]
+        (evidence / "owners.json").write_text(json.dumps(owners), encoding="utf-8")
+        (root / "run-meta.json").write_text(json.dumps(dict(runRoot=str(root), result="READY", runId="probe",
+                                                          fixtureEnabled=True, components=owners)), encoding="utf-8")
+        self.assertEqual(0, capture(root))
+        self.assertEqual(list(responses), served)
+        result = json.loads((evidence / "business-capture" / "phase-verification.json").read_bytes())
+        self.assertEqual("PASS", result["verdict"])
+        self.assertEqual(8, len(result["items"]))
+        with self.assertRaises(FileExistsError):
+            capture(root)
+        self.assertEqual(8, len(served))
 
 
 if __name__ == "__main__":
