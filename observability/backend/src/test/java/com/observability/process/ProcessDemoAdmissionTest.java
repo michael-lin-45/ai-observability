@@ -31,6 +31,7 @@ class ProcessDemoAdmissionTest {
     private Path resources;
     private Path acceptanceFile;
     private ObjectNode acceptance;
+    private String windowSha;
     private final TraceProcessProperties properties = new TraceProcessProperties();
     private final MockEnvironment environment = new MockEnvironment();
 
@@ -43,9 +44,23 @@ class ProcessDemoAdmissionTest {
         environment.setProperty("server.address", "127.0.0.1");
         environment.setProperty("spring.datasource.url", "jdbc:h2:file:" + db + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE");
 
+        var assets = JSON.createObjectNode().put("runtime_identity", ProcessDemoAdmission.runtimeIdentity())
+                .put("storage_identity", Files.getOwner(run).getName())
+                .put("db_path", db + ".mv.db").put("source_artifact_paths", ProcessDemoAdmission.portable(evidence));
+        var window = JSON.createObjectNode().put("decision_id", ProcessDemoAdmission.DECISION)
+                .put("run_id", "test-only-run").put("run_directory", ProcessDemoAdmission.portable(run))
+                .put("acceptance_expires_at", END.toString()).put("decided_at", START.toString());
+        window.set("asset_custodians", assets);
+        window.putObject("model_roles").put("test_role", "test-only");
+        byte[] windowBytes = JSON.writeValueAsBytes(window);
+        windowSha = ProcessDemoAdmission.sha(windowBytes);
+        Files.write(run.resolve("window.json"), windowBytes);
+
         var manifest = JSON.createObjectNode().put("run_id", "test-only-run")
-                .put("data_classification", "SYNTHETIC_ONLY").put("transport", "LOOPBACK_ISOLATED");
-        manifest.putArray("cases").addObject().put("trace_id", TRACE)
+                .put("data_classification", "SYNTHETIC_ONLY").put("transport", "LOOPBACK_ISOLATED")
+                .put("window_sha256", windowSha);
+        manifest.set("model_roles", window.get("model_roles"));
+        manifest.putArray("cases").addObject().put("name", "wealth-recommend").put("trace_id", TRACE)
                 .put("input_sha256", "a".repeat(64)).put("account_source", "SYNTHETIC_FIXTURE");
         byte[] manifestBytes = JSON.writeValueAsBytes(manifest);
         Files.write(run.resolve("data-manifest.json"), manifestBytes);
@@ -54,14 +69,11 @@ class ProcessDemoAdmissionTest {
                 .put("decision_id", ProcessDemoAdmission.DECISION).put("decision", "ACCEPTED_CONDITIONAL")
                 .put("activation_status", "READY").put("run_id_binding", "test-only-run")
                 .put("started_at", START.toString()).put("acceptance_expires_at", END.toString())
-                .put("data_manifest_sha", ProcessDemoAdmission.sha(manifestBytes));
+                .put("data_manifest_sha", ProcessDemoAdmission.sha(manifestBytes)).put("window_sha256", windowSha);
         acceptance.putObject("acceptor_identity").put("kind", "AI_AGENT").put("name", "Codex");
         acceptance.putObject("scope").put("max_runs", 1).put("max_duration_hours", 24)
                 .put("data_classification", "SYNTHETIC_ONLY").put("database", "NEW_ISOLATED_ONLY");
-        acceptance.putObject("asset_custodians")
-                .put("runtime_identity", ProcessDemoAdmission.runtimeIdentity())
-                .put("storage_identity", Files.getOwner(run).getName())
-                .put("db_path", db + ".mv.db").put("source_artifact_paths", ProcessDemoAdmission.portable(evidence));
+        acceptance.set("asset_custodians", assets);
         acceptanceFile = run.resolve("acceptance.json");
         resources = run.resolve("resources.json");
         properties.setEnabled(true);
@@ -144,8 +156,21 @@ class ProcessDemoAdmissionTest {
         assertThat(at(START).hides("b".repeat(32))).isFalse();
     }
 
+    @Test
+    void rejectsOldDecisionWrongExpiryAndTamperedWindow() throws Exception {
+        acceptance.put("decision_id", "D02-PROCESS-DEMO-1108");
+        bind();
+        assertThat(at(START).reserve(List.of())).isEqualTo(RUN_SCOPE_MISMATCH);
+        acceptance.put("decision_id", ProcessDemoAdmission.DECISION);
+        acceptance.put("acceptance_expires_at", END.plusSeconds(1).toString());
+        bind();
+        assertThat(at(START).reserve(List.of())).isEqualTo(RUN_SCOPE_MISMATCH);
+        Files.writeString(run.resolve("window.json"), "{}");
+        assertThat(at(START).reserve(List.of())).isEqualTo(RECORD_TAMPERED);
+    }
+
     private ProcessDemoAdmission at(Instant now) {
-        return new ProcessDemoAdmission(properties, environment, Clock.fixed(now, ZoneOffset.UTC));
+        return new ProcessDemoAdmission(properties, environment, Clock.fixed(now, ZoneOffset.UTC), windowSha);
     }
 
     private static SpanEntity span(String trace, int id) {
@@ -162,7 +187,7 @@ class ProcessDemoAdmissionTest {
         properties.setP0AcceptanceSha256(sha);
         JSON.writeValue(temporary.resolve(ProcessDemoAdmission.DECISION + ".json").toFile(),
                 JSON.createObjectNode().put("run_id", "test-only-run").put("acceptance_record_sha", sha)
-                        .put("started_at", START.toString()));
+                        .put("started_at", START.toString()).put("window_sha256", windowSha));
         var ledger = JSON.createObjectNode().put("run_id", "test-only-run")
                 .put("acceptance_record_id", ProcessDemoAdmission.DECISION).put("acceptance_record_sha", sha)
                 .put("started_at", START.toString()).put("deadline", END.toString())

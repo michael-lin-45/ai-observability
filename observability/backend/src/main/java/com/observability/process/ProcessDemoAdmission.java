@@ -10,6 +10,7 @@ import com.sun.security.auth.module.NTSystem;
 import com.sun.security.auth.module.UnixSystem;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -44,8 +45,9 @@ public class ProcessDemoAdmission {
     static final long DIRECTORY_QUOTA = 1024L * 1024 * 1024;
     static final long MAX_BASELINE = DIRECTORY_QUOTA / 4;
     static final long DISK_RESERVE = 2 * DIRECTORY_QUOTA;
-    static final String DECISION = "D02-PROCESS-DEMO-1108";
-    static final Instant ACCEPTANCE_END = Instant.parse("2026-11-13T10:00:00Z");
+    static final String DECISION = "D02-PROCESS-DEMO-1109-A1";
+    static final Instant ACCEPTANCE_END = Instant.parse("2026-11-10T10:00:00Z");
+    private static final String WINDOW_SHA256 = "414d80da392c704b66fa2b11f4adb91fad26ddf550c70a880424dd6703076f51";
     static final String SYNTHETIC = "SYNTHETIC_ONLY";
 
     public enum Decision {
@@ -61,12 +63,19 @@ public class ProcessDemoAdmission {
     private final TraceProcessProperties properties;
     private final Environment environment;
     private final Clock clock;
+    private final String windowSha256;
 
+    @Autowired
     public ProcessDemoAdmission(TraceProcessProperties properties, Environment environment,
                                 @Qualifier("processRetentionClock") Clock clock) {
+        this(properties, environment, clock, WINDOW_SHA256);
+    }
+
+    ProcessDemoAdmission(TraceProcessProperties properties, Environment environment, Clock clock, String windowSha256) {
         this.properties = properties;
         this.environment = environment;
         this.clock = clock;
+        this.windowSha256 = windowSha256;
     }
 
     @PostConstruct
@@ -119,13 +128,22 @@ public class ProcessDemoAdmission {
         if (!Files.notExists(directory.resolve("invalidated.json"), LinkOption.NOFOLLOW_LINKS)) {
             return Decision.ACCEPTANCE_INVALIDATED;
         }
+        byte[] windowBytes = bytes(directory.resolve("window.json"));
+        if (!windowSha256.equals(sha(windowBytes))) return Decision.RECORD_TAMPERED;
+        JsonNode window = JSON.readTree(windowBytes);
         byte[] acceptanceBytes = bytes(directory.resolve("acceptance.json"));
         String digest = sha(acceptanceBytes);
         if (!digest.equals(properties.getP0AcceptanceSha256())) return Decision.RECORD_TAMPERED;
         JsonNode acceptance = JSON.readTree(acceptanceBytes);
         JsonNode scope = acceptance.path("scope");
         String run = directory.getFileName().toString();
-        if (!DECISION.equals(text(acceptance, "decision_id"))
+        if (!DECISION.equals(text(window, "decision_id"))
+                || !ACCEPTANCE_END.equals(Instant.parse(text(window, "acceptance_expires_at")))
+                || !run.equals(text(window, "run_id"))
+                || !portable(directory).equals(text(window, "run_directory"))
+                || !windowSha256.equals(text(acceptance, "window_sha256"))
+                || !window.path("asset_custodians").equals(acceptance.path("asset_custodians"))
+                || !DECISION.equals(text(acceptance, "decision_id"))
                 || !"ACCEPTED_CONDITIONAL".equals(text(acceptance, "decision"))
                 || !"READY".equals(text(acceptance, "activation_status"))
                 || !"AI_AGENT".equals(text(acceptance.path("acceptor_identity"), "kind"))
@@ -136,7 +154,8 @@ public class ProcessDemoAdmission {
         if (!SYNTHETIC.equals(text(scope, "data_classification"))) return Decision.DATA_NOT_SYNTHETIC;
 
         JsonNode binding = read(directory.getParent().resolve(DECISION + ".json"));
-        if (!run.equals(text(binding, "run_id")) || !digest.equals(text(binding, "acceptance_record_sha"))) {
+        if (!run.equals(text(binding, "run_id")) || !digest.equals(text(binding, "acceptance_record_sha"))
+                || !windowSha256.equals(text(binding, "window_sha256"))) {
             return Decision.RUN_SCOPE_MISMATCH;
         }
         JsonNode custodians = acceptance.path("asset_custodians");
@@ -155,12 +174,16 @@ public class ProcessDemoAdmission {
         if (!started.equals(Instant.parse(text(acceptance, "started_at")))) return Decision.RECORD_TAMPERED;
         Instant deadline = started.plus(Duration.ofHours(24));
         if (expiry.isBefore(deadline)) deadline = expiry;
-        if (!ACCEPTANCE_END.equals(expiry) || now.isBefore(started)) return Decision.RUN_SCOPE_MISMATCH;
+        if (!ACCEPTANCE_END.equals(expiry) || now.isBefore(started)
+                || started.isBefore(Instant.parse(text(window, "decided_at")))) return Decision.RUN_SCOPE_MISMATCH;
         if (!now.isBefore(deadline)) return Decision.ACCEPTANCE_EXPIRED;
 
         byte[] manifestBytes = bytes(directory.resolve("data-manifest.json"));
         if (!sha(manifestBytes).equals(text(acceptance, "data_manifest_sha"))) return Decision.RECORD_TAMPERED;
-        Set<String> allowed = allowedTraces(JSON.readTree(manifestBytes), run);
+        JsonNode manifest = JSON.readTree(manifestBytes);
+        if (!windowSha256.equals(text(manifest, "window_sha256"))
+                || !window.path("model_roles").equals(manifest.path("model_roles"))) return Decision.RECORD_TAMPERED;
+        Set<String> allowed = allowedTraces(manifest, run);
         if (allowed.isEmpty()) return Decision.DATA_NOT_SYNTHETIC;
 
         Path resourceFile = directory.resolve("resources.json");
@@ -220,11 +243,11 @@ public class ProcessDemoAdmission {
         JsonNode cases = manifest.path("cases");
         if (!run.equals(text(manifest, "run_id")) || !SYNTHETIC.equals(text(manifest, "data_classification"))
                 || !"LOOPBACK_ISOLATED".equals(text(manifest, "transport"))
-                || !cases.isArray() || cases.size() > TRACE_LIMIT) return Set.of();
+                || !cases.isArray() || cases.size() != 1) return Set.of();
         Set<String> allowed = new HashSet<>();
         for (JsonNode testCase : cases) {
             String traceId = text(testCase, "trace_id");
-            if (!traceId.matches("[0-9a-f]{32}") || !allowed.add(traceId)
+            if (!"wealth-recommend".equals(text(testCase, "name")) || !traceId.matches("[0-9a-f]{32}") || !allowed.add(traceId)
                     || !text(testCase, "input_sha256").matches("[0-9a-f]{64}")
                     || !"SYNTHETIC_FIXTURE".equals(text(testCase, "account_source"))) return Set.of();
         }
