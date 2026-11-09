@@ -107,7 +107,7 @@ class RecordingRuleDerivedQueryTest {
             if ("REL-016".equals(source.metricId())) {
                 assertThat(source.window()).isEqualTo("1m");
                 return fresh(source, List.of(
-                        point(earlier, 12.0, null),
+                        point(earlier, 120.0, null),
                         point(AT, 30.0, null)));
             }
             return MetricQueryResult.noData(source, "sql");
@@ -116,7 +116,17 @@ class RecordingRuleDerivedQueryTest {
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.points()).hasSize(2);
         assertThat(result.points()).extracting(MetricPoint::value)
-                .containsExactly(0.2, 0.5);
+                .containsExactly(2.0, 0.5);
+    }
+
+    @Test
+    void rel001DoesNotFillAnEmptyBucketFromItsLeftBoundary() {
+        MetricQuery target = catalog.governQuery("REL-001", null, AT, AT, "5m", Map.of());
+        MetricQueryResult result = query.evaluate(target, source ->
+                fresh(source, List.of(point(AT.minusSeconds(300), 120.0, null))));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
     }
 
     @Test

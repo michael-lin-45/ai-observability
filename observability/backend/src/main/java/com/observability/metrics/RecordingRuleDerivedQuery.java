@@ -104,7 +104,8 @@ public final class RecordingRuleDerivedQuery {
             Instant windowStart = evaluationTime.minus(outputWindow);
             for (Map.Entry<Instant, Double> entry : requestCounts.entrySet()) {
                 Instant sampleTime = entry.getKey();
-                if (sampleTime.isAfter(evaluationTime) || sampleTime.isBefore(windowStart)) {
+                // A minute point is labelled by its end time; the left boundary belongs to the prior window.
+                if (sampleTime.isAfter(evaluationTime) || !sampleTime.isAfter(windowStart)) {
                     continue;
                 }
                 peakCount = peakCount == null
