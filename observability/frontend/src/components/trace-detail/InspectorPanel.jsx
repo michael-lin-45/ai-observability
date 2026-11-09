@@ -876,7 +876,7 @@ function ReasoningFragmentProof({ evidence }) {
       <ol>
         {evidence.fragments.map((fragment, index) => (
           <li key={index}>
-            {fragment.utf8Bytes} UTF-8 字节 · <code style={{ overflowWrap: 'anywhere' }}>{fragment.hmacSha256}</code>
+            {fragment.utf8Bytes} UTF-8 字节 · <code>{fragment.hmacSha256}</code>
           </li>
         ))}
       </ol>
@@ -887,7 +887,7 @@ function ReasoningFragmentProof({ evidence }) {
 function ProcessRecordTable({ rows }) {
   if (rows.length === 0) return null;
   return (
-    <table className="tvd-attribute-table" data-testid="tvd-process-records">
+    <table className="tvd-attribute-table tvd-process-table" data-testid="tvd-process-records">
       <thead>
         <tr><th>记录</th><th>来源 / 状态</th><th>内容与证据</th></tr>
       </thead>
