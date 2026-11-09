@@ -8,6 +8,7 @@ import com.observability.dto.OtlpMetricPayload;
 import com.observability.dto.OtlpTracePayload;
 import com.observability.ingest.IngestMaskingPolicy;
 import com.observability.ingest.GraphIdentitySafety;
+import com.observability.ingest.OpenJiuwenCompletionPolicy;
 import com.observability.ingest.PythonReprParser;
 import com.observability.ingest.SystemDirectory;
 import com.observability.ingest.SystemResolution;
@@ -890,6 +891,9 @@ public class OtlpParserService {
             entity.setStatusCode("UNSET");
         }
 
+        if ("mobile-bank-jiuwen-java".equals(systemKey)) {
+            span.setAttributes(OpenJiuwenCompletionPolicy.project(span.getAttributes(), objectMapper));
+        }
         applySpanAttributes(entity, span.getAttributes(), span.getEvents(), scope);
         OtlpSpanSourceEnvelope.store(objectMapper, entity, span, scope, spanSourceV1Enabled, maskingPolicy);
         return entity;

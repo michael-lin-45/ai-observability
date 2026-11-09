@@ -1,0 +1,47 @@
+package com.observability.ingest;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.dto.OtlpMetricPayload;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class OpenJiuwenCompletionPolicyTest {
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    @Test
+    void stripsNestedReasoningAndPreservesOrdinaryContent() throws Exception {
+        var original = attribute("gen_ai.completion",
+                """
+                {"content":"answer","reasoning_content":"private-1","choices":[
+                    {"delta":{"reasoningContent":"private-2","content":"body"}}]}
+                """);
+        var session = attribute("session.id", "test-session");
+        var projected = OpenJiuwenCompletionPolicy.project(List.of(original, session), mapper);
+        assertThat(mapper.readTree(projected.get(0).getValue().getStringValue())).isEqualTo(
+                mapper.readTree("""
+                        {"content":"answer","choices":[{"delta":{"content":"body"}}]}
+                        """));
+        assertThat(projected.get(1)).isSameAs(session);
+        assertThat(original.getValue().getStringValue()).contains("private-1", "private-2");
+    }
+
+    @Test
+    void dropsUndecodableAndAmbiguousCompletions() {
+        assertThat(OpenJiuwenCompletionPolicy.project(List.of(
+                attribute("gen_ai.completion", "broken"),
+                attribute("gen_ai.completion", "{\"content\":1,\"content\":2}"),
+                attribute("gen_ai.completion", "{} {}")), mapper)).isEmpty();
+    }
+
+    private static OtlpMetricPayload.Attribute attribute(String key, String text) {
+        var value = new OtlpMetricPayload.Value();
+        value.setStringValue(text);
+        var attribute = new OtlpMetricPayload.Attribute();
+        attribute.setKey(key);
+        attribute.setValue(value);
+        return attribute;
+    }
+}
