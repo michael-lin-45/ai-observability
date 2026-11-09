@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "observability"))
 from p10_verify_capture import checks, verify
-from p10_capture_business import BACKENDS, MESSAGES, capture, listener_snapshot
+from p10_capture_business import BACKENDS, FIXTURE, MESSAGES, canonical, capture, fixture_bindings, listener_snapshot, sha256
 
 
 class CaptureTest(unittest.TestCase):
@@ -76,6 +76,53 @@ class CaptureTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_check()
 
+    def fixture_window(self, owners):
+        root = self.receipt.parent.resolve()
+        fixture_bytes = FIXTURE.read_bytes()
+        fixture = json.loads(fixture_bytes)
+        paths = {}
+        for stack, owner in owners.items():
+            dataset_path = root / f"{stack}-data" / "dataset.json"
+            dataset_path.parent.mkdir()
+            fields = dict(target=stack, fixtureFileSha256=sha256(fixture_bytes), fixtureBodyDigest=fixture["sha256"])
+            dataset = dict(fields, schema="p10-fixture-dataset-v1", case="FE-11", fixtureId=fixture["fixtureId"],
+                           fixtureVersion=fixture["version"], expectationSource="fixture",
+                           records={key: fixture[key] for key in ("account", "risk", "products")})
+            digest = sha256(canonical(dataset))
+            dataset_path.write_bytes(canonical(dict(dataset, datasetSha256=digest)))
+            dataset_path.with_name("load-receipt.json").write_bytes(
+                canonical(dict(fields, schema="p10-load-receipt-v1", datasetSha256=digest, stackDbLoaded=False)))
+            paths[stack] = str(dataset_path)
+            owner["envWitness"] = {"keys": [
+                {"key": key, "value": value}
+                for key, value in (("P10_FIXTURE_ENABLED", "true"), ("P10_FIXTURE_DATASET", str(dataset_path)),
+                                   ("P10_FIXTURE_DATASET_PATH", str(dataset_path)))
+            ]}
+        return paths
+
+    def test_rejects_changed_fixture_even_with_consistent_dataset_digest(self):
+        root = self.receipt.parent.resolve()
+        owners = {"legacy": {}, "jiuwen": {}}
+        paths = self.fixture_window(owners)
+        path = Path(paths["jiuwen"])
+        dataset = json.loads(path.read_bytes())
+        dataset.pop("datasetSha256")
+        dataset["records"]["products"][0]["annualRatePct"] = "0.01"
+        digest = sha256(canonical(dataset))
+        path.write_bytes(canonical(dict(dataset, datasetSha256=digest)))
+        receipt = path.with_name("load-receipt.json")
+        receipt.write_bytes(canonical(dict(json.loads(receipt.read_bytes()), datasetSha256=digest)))
+        with self.assertRaisesRegex(ValueError, "does not match the source fixture"):
+            fixture_bindings(root, owners, paths)
+
+    def test_rejects_startup_path_for_the_other_stack(self):
+        root = self.receipt.parent.resolve()
+        owners = {"legacy": {}, "jiuwen": {}}
+        paths = self.fixture_window(owners)
+        owners["jiuwen"]["envWitness"]["keys"][1]["value"] = paths["legacy"]
+        with self.assertRaisesRegex(ValueError, "startup witness mismatch"):
+            fixture_bindings(root, owners, paths)
+
     @unittest.skipUnless(os.name == "nt", "Windows window ownership contract")
     def test_live_capture_observes_two_owned_http_backends(self):
         root = self.receipt.parent.resolve()
@@ -124,13 +171,16 @@ class CaptureTest(unittest.TestCase):
             dict(name=name, ports=[port], ready=True, pid=os.getpid(), createdAt=snapshot[port]["createdAt"])
             for name, port in zip(BACKENDS.values(), ports, strict=True)
         ]
+        datasets = self.fixture_window(dict(zip(BACKENDS, owners, strict=True)))
         (evidence / "owners.json").write_text(json.dumps(owners), encoding="utf-8")
         (root / "run-meta.json").write_text(json.dumps(dict(runRoot=str(root), result="READY", runId="probe",
-                                                          fixtureEnabled=True, components=owners)), encoding="utf-8")
+                                                          fixtureEnabled=True, components=owners,
+                                                          datasets=datasets)), encoding="utf-8")
         self.assertEqual(0, capture(root))
         self.assertEqual(list(responses), served)
         result = json.loads((evidence / "business-capture" / "phase-verification.json").read_bytes())
         self.assertEqual("PASS", result["verdict"])
+        self.assertEqual("PASS", result["bindingVerdict"])
         self.assertEqual(8, len(result["items"]))
         with self.assertRaises(FileExistsError):
             capture(root)
