@@ -615,7 +615,7 @@ groups:
             (
               sum without (metric_id, statistic, instrument, window, result, intent, agent_id, model, modality, endpoint) (
                 workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="completed"}
-              )
+              ) > 0
               or
               0 * (
                 sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result, intent, agent_id, model, modality, endpoint) (
@@ -684,7 +684,7 @@ groups:
             (
               sum without (metric_id, statistic, instrument, window, result) (
                 workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="error"}
-              )
+              ) > 0
               or
               0 * (
                 sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result) (

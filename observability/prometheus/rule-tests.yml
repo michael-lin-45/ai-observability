@@ -194,6 +194,10 @@ tests:
         values: '0+0.5x40'
       - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="cancelled"}'
         values: '0+1x8 8+0x31'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="completed"}'
+        values: '0+1x8 8+0x31'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="error"}'
+        values: '0+1x8 8+0x31'
     promql_expr_test:
       - expr: 'workbuddy:metric:window_value{metric_id="AGT-002",window="5m",statistic="value"}'
         eval_time: 10m
