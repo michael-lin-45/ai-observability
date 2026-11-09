@@ -1,3 +1,9 @@
+## 1109 D93当前原生断流故障门交付
+
+run-03 0/172.922 秒，独立只读 0/2.000 秒。原 /query Task 持久 WORKING 后断本轮 socket；同 Task COMPLETED，原事件唯一 SENT，断流阶段请求/Root 各 1、RUN-002 NO_DATA。后续新网关余额控制正常完成，累计请求/Root 各 2、query 1 条 16997.5613 ms。AOF 原值/H2/原 Source/Trace 对账，整窗模型 8，两比率 NO_DATA。生产 0 改，不签 DOM、整 P04、公开确认/资金；详 D93 报告。
+
+D93 冷读按原 gen1 entry 匹配，不用 root 元数据；前两次探针错误保留不拼签。D89 B 仍待决；产品 RAG/P06 先验/THINK/Replay/Core 外部 smoke 仍原 owner 缺源，未新接外包。后置资金/公开办理/P11/P12 保原依赖。正式 94 净变化 0、四场景 PARTIAL。
+
 ## 1109 D92当前原生API故障门交付，下一D93
 
 最终/query与gateway准入前失联/恢复正控四窗0/100.640秒，完整只读后验0/1.797秒。失联无对应SDK Task/journal/Source/四路指标/provider；恢复新会话2个，真实query_balance/原Root gen1/WORKING→COMPLETED、事件与冷H2/Trace/log逐身份核齐，请求/Root开始/query各2，总19121.974ms，整窗模型8，两比率NO_DATA。生产0改，不签DOM/整P04/资金，详D92报告。
