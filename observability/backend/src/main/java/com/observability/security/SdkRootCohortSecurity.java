@@ -18,7 +18,7 @@ import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 public class SdkRootCohortSecurity {
     @Bean
     @Order(0)
-    SecurityFilterChain sdkRootCohortSecurity(HttpSecurity http) throws Exception {
+    SecurityFilterChain sdkRootCohortSecurityFilterChain(HttpSecurity http) throws Exception {
         return http.securityMatcher(new AntPathRequestMatcher(SdkRootCohortController.PATH,"POST"))
                 .csrf(AbstractHttpConfigurer::disable).requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

@@ -3,15 +3,24 @@ package com.observability.metrics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.observability.controller.SdkRootCohortController;
+import com.observability.security.SdkRootCohortSecurity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
+import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.support.GenericWebApplicationContext;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -112,6 +121,28 @@ class SdkRootCohortQueryTest {
                 .andExpect(status().isAccepted()).andExpect(header().string("X-Sdk-Root-Cohort-Receipt",digest));
         assertThat(at(0,30).points().get(0).value()).isEqualTo(1.0);
     }
+
+    @Test void enablingCohortRegistersItsScannedSecurityChain() {
+        try (var context = new GenericWebApplicationContext(new MockServletContext())) {
+            context.setAllowBeanDefinitionOverriding(false);
+            context.setEnvironment(new MockEnvironment().withProperty(SdkRootCohortQuery.ENABLED, "true"));
+            new AnnotatedBeanDefinitionReader(context).register(WebSecurityTestConfig.class);
+            var scanner = new ClassPathBeanDefinitionScanner(context, false);
+            scanner.addIncludeFilter(new AssignableTypeFilter(SdkRootCohortSecurity.class));
+            scanner.scan(SdkRootCohortSecurity.class.getPackageName());
+            context.refresh();
+
+            var chain = context.getBean("sdkRootCohortSecurityFilterChain", SecurityFilterChain.class);
+            var request = new MockHttpServletRequest("POST", SdkRootCohortController.PATH);
+            request.setServletPath(SdkRootCohortController.PATH);
+            assertThat(chain.matches(request)).isTrue();
+            request.setMethod("GET");
+            assertThat(chain.matches(request)).isFalse();
+        }
+    }
+
+    @EnableWebSecurity
+    static class WebSecurityTestConfig {}
 
     private MetricQueryResult at(long a,long b){
         return source.query(new MetricQuery("AGT-002","agent_success",Instant.ofEpochMilli(from+a),
