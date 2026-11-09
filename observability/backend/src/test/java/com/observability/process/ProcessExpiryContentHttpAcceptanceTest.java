@@ -580,6 +580,74 @@ class ProcessExpiryContentHttpAcceptanceTest {
 
     @Test
     void javaAgentExportsSyntheticRecommendationToAuthenticatedTrace(@TempDir Path sandbox) throws Exception {
+        String trace = runRecommendationFixture(sandbox, "");
+        JsonNode detail = authenticatedDetail(trace);
+        JsonNode evidence = detail.path("processEvidence");
+        assertThat(evidence.path("captureState").asText())
+                .as("process reasons %s", evidence.path("reasonCodes")).isEqualTo("CAPTURED");
+        JsonNode records = evidence.path("records");
+        assertThat(records).hasSize(6);
+        var byKind = new java.util.HashMap<String, JsonNode>();
+        int reasoning = 0;
+        for (JsonNode record : records) {
+            String kind = record.path("recordKind").asText();
+            if ("REASONING_OBSERVED".equals(kind)) reasoning++;
+            else byKind.put(kind, record);
+        }
+        assertThat(reasoning).isEqualTo(3);
+        assertThat(byKind.keySet()).containsExactlyInAnyOrder("TOOL_STARTED", "TOOL_COMPLETED", "RULE_EVALUATED");
+        JsonNode rule = byKind.get("RULE_EVALUATED");
+        assertThat(rule.path("sourceChannel").asText()).isEqualTo("SPRING_RULE");
+        assertThat(rule.path("ruleId").asText()).isEqualTo("SAA_RISK_BRANCH");
+        assertThat(rule.path("actual").path("value").asText()).isEqualTo("稳健");
+        assertThat(rule.path("data").path("output_count").path("value").asInt()).isEqualTo(3);
+        assertThat(rule.path("causeRecordId").asText())
+                .isEqualTo(byKind.get("TOOL_STARTED").path("recordId").asText());
+        records.forEach(record -> {
+            if (!"REASONING_OBSERVED".equals(record.path("recordKind").asText())) return;
+            assertThat(record.path("sourceChannel").asText()).isEqualTo("SPRING_MODEL");
+            var data = record.path("data");
+            assertThat(data.path("observed_fragments").path("value").asInt()).isEqualTo(1);
+            assertThat(data.path("content_source").path("value").asText()).isEqualTo("CAPTURE_SUMMARY");
+            assertThat(data.path("content_text").path("value").asText()).isEqualTo(TEST_ONLY_TEXT);
+        });
+        assertThat(detail.toString()).doesNotContain("TEST_ONLY_PRIVATE_SOURCE_9471");
+        String ordinary = authenticatedQuery("/api/v1/traces/" + trace + "?includeProcess=false");
+        assertThat(ordinary).doesNotContain(TEST_ONLY_TEXT, "obs.process.record.v1", "TEST_ONLY_PRIVATE_SOURCE_9471");
+        System.out.println("[TEST_ONLY] Java agent OTLP → authenticated trace " + trace
+                + " reasoningRecords=" + reasoning + " executionFacts=" + byKind.size());
+    }
+
+    @Test
+    void javaAgentExportsNormalRecommendationExplanationToAuthenticatedTrace(@TempDir Path sandbox) throws Exception {
+        String trace = runRecommendationFixture(sandbox, "posthoc");
+        JsonNode evidence = authenticatedDetail(trace).path("processEvidence");
+        assertThat(evidence.path("captureState").asText()).isEqualTo("CAPTURED");
+        var reasons = new java.util.HashMap<String, JsonNode>();
+        var explanations = new java.util.ArrayList<JsonNode>();
+        evidence.path("records").forEach(record -> {
+            if ("REASONING_OBSERVED".equals(record.path("recordKind").asText())) {
+                reasons.put(record.path("recordId").asText(), record);
+            } else if ("EXPLANATION_PUBLISHED".equals(record.path("recordKind").asText())) {
+                explanations.add(record);
+            }
+        });
+        assertThat(explanations).hasSize(2).allSatisfy(record -> {
+            JsonNode cause = reasons.get(record.path("causeRecordId").asText());
+            assertThat(cause).isNotNull();
+            assertThat(cause.path("data").size()).isEqualTo(3);
+            assertThat(record.path("spanId").asText()).isNotEqualTo(cause.path("spanId").asText());
+            assertThat(record.path("data").size()).isEqualTo(1);
+            assertThat(record.path("data").path("public_explanation").path("value").asText())
+                    .isEqualTo("产品查询采用「稳健」风险筛选。选择前请核对产品风险、期限和申赎条件。");
+        });
+        String ordinary = authenticatedQuery("/api/v1/traces/" + trace + "?includeProcess=false");
+        assertThat(ordinary).doesNotContain("产品查询采用", "EXPLANATION_PUBLISHED", "TEST_ONLY_PRIVATE_SOURCE_9471");
+        System.out.println("[TEST_ONLY] Java agent posthoc → authenticated trace " + trace
+                + " explanations=" + explanations.size());
+    }
+
+    private String runRecommendationFixture(Path sandbox, String mode) throws Exception {
         String cpFile = System.getenv("REASONING_TEST_ONLY_CLASSPATH_FILE");
         Assumptions.assumeTrue(cpFile != null && !cpFile.isBlank(), "isolated root test classpath not provided");
         clock.now = Instant.now();
@@ -589,7 +657,7 @@ class ProcessExpiryContentHttpAcceptanceTest {
         Path args = sandbox.resolve("bank-test.args");
         Files.writeString(args, "-javaagent:\"" + agent.toString().replace('\\', '/') + "\"\n"
                 + "-Dfile.encoding=UTF-8\n-cp\n\"" + classpath + "\"\n"
-                + "com.mobileagent.app.observability.RecommendationReasoningTransportTest\n");
+                + "com.mobileagent.app.observability.RecommendationReasoningTransportTest\n" + mode + "\n");
         Path output = sandbox.resolve("bank-test.log");
         Path javaBinary = Path.of(System.getProperty("java.home"), "bin", "java");
         ProcessBuilder child = new ProcessBuilder(javaBinary.toString(), "@" + args.toAbsolutePath())
@@ -613,41 +681,7 @@ class ProcessExpiryContentHttpAcceptanceTest {
             var id = java.util.regex.Pattern.compile("TEST_ONLY_TRACE_ID=([a-f0-9]{32})").matcher(log);
             assertThat(id.find()).isTrue();
             String trace = id.group(1);
-            JsonNode detail = authenticatedDetail(trace);
-            JsonNode evidence = detail.path("processEvidence");
-            assertThat(evidence.path("captureState").asText())
-                    .as("process reasons %s", evidence.path("reasonCodes")).isEqualTo("CAPTURED");
-            JsonNode records = evidence.path("records");
-            assertThat(records).hasSize(6);
-            var byKind = new java.util.HashMap<String, JsonNode>();
-            int reasoning = 0;
-            for (JsonNode record : records) {
-                String kind = record.path("recordKind").asText();
-                if ("REASONING_OBSERVED".equals(kind)) reasoning++;
-                else byKind.put(kind, record);
-            }
-            assertThat(reasoning).isEqualTo(3);
-            assertThat(byKind.keySet()).containsExactlyInAnyOrder("TOOL_STARTED", "TOOL_COMPLETED", "RULE_EVALUATED");
-            JsonNode rule = byKind.get("RULE_EVALUATED");
-            assertThat(rule.path("sourceChannel").asText()).isEqualTo("SPRING_RULE");
-            assertThat(rule.path("ruleId").asText()).isEqualTo("SAA_RISK_BRANCH");
-            assertThat(rule.path("actual").path("value").asText()).isEqualTo("稳健");
-            assertThat(rule.path("data").path("output_count").path("value").asInt()).isEqualTo(3);
-            assertThat(rule.path("causeRecordId").asText())
-                    .isEqualTo(byKind.get("TOOL_STARTED").path("recordId").asText());
-            records.forEach(record -> {
-                if (!"REASONING_OBSERVED".equals(record.path("recordKind").asText())) return;
-                assertThat(record.path("sourceChannel").asText()).isEqualTo("SPRING_MODEL");
-                var data = record.path("data");
-                assertThat(data.path("observed_fragments").path("value").asInt()).isEqualTo(1);
-                assertThat(data.path("content_source").path("value").asText()).isEqualTo("CAPTURE_SUMMARY");
-                assertThat(data.path("content_text").path("value").asText()).isEqualTo(TEST_ONLY_TEXT);
-            });
-            assertThat(detail.toString()).doesNotContain("TEST_ONLY_PRIVATE_SOURCE_9471");
-            String ordinary = authenticatedQuery("/api/v1/traces/" + trace + "?includeProcess=false");
-            assertThat(ordinary).doesNotContain(TEST_ONLY_TEXT, "obs.process.record.v1", "TEST_ONLY_PRIVATE_SOURCE_9471");
-            System.out.println("[TEST_ONLY] Java agent OTLP → authenticated trace " + trace
-                    + " reasoningRecords=" + reasoning + " executionFacts=" + byKind.size());
+            return trace;
         } finally {
             if (process.isAlive()) process.destroyForcibly();
         }
