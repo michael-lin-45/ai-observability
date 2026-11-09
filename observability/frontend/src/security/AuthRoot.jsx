@@ -7,6 +7,7 @@ import { DisplayConfigProvider } from '../pages/display-config/DisplayConfigCont
 import ChangePasswordPage from '../pages/ChangePasswordPage';
 import LoginPage from '../pages/LoginPage';
 import antdTheme from '../theme/antdTheme';
+import { useI18n } from '../i18n/I18nProvider';
 import { useAuth } from './AuthContext';
 import {
   currentBasename,
@@ -22,8 +23,9 @@ import { ROUTE_MANIFEST } from './routeManifest';
  * navigation chrome.
  */
 export function AuthenticatedApplication() {
+  const { antdLocale } = useI18n();
   return (
-    <ConfigProvider theme={antdTheme}>
+    <ConfigProvider theme={antdTheme} locale={antdLocale}>
       <AppProvider>
         <DisplayConfigProvider>
           <AppLayout />

@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import SessionFilter from '../components/SessionFilter';
 import SessionTable from '../components/SessionTable';
@@ -20,6 +22,7 @@ import { openTraceDetail } from '../utils/nav';
  * Modal：头部 + 对话轮次 + 会话总结 + 满意度入口
  */
 function SessionViewerPage() {
+  useI18n();
   // L8 §N.10.1 规则2/3：列表查询随共享范围（systemKey 收窄 + generation 代际 + abort）
   const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [filters, setFilters] = useState({
@@ -310,7 +313,7 @@ function SessionViewerPage() {
           alignItems: 'center',
           justifyContent: 'space-between',
         }}>
-          <span>会话列表</span>
+          <span>{phrase('会话列表')}</span>
           {appliedSystems.length > 0 && (
             <span data-testid="applied-systems" role="status" style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', maxWidth: '70%', overflowWrap: 'anywhere' }}>
               实际查询范围：{appliedSystems.join('、')}
@@ -343,7 +346,7 @@ function SessionViewerPage() {
               disabled={page === 0}
               style={page === 0 ? paginationBtnDisabled : paginationBtn}
             >
-              上一页
+              {phrase('上一页')}
             </button>
             <span style={{ fontWeight: 500 }}>
               {page + 1} / {Math.ceil(totalElements / pageSize) || 1}
@@ -353,7 +356,7 @@ function SessionViewerPage() {
               disabled={(page + 1) * pageSize >= totalElements}
               style={(page + 1) * pageSize >= totalElements ? paginationBtnDisabled : paginationBtn}
             >
-              下一页
+              {phrase('下一页')}
             </button>
           </div>
         )}

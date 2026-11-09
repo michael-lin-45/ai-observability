@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nProvider";
+import { phrase } from "../i18n/phrases";
 import React, { useState } from 'react';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import { getSpanPresentation, safeAttributeEntries, maskSensitiveText } from '../utils/observabilityView';
@@ -14,13 +16,12 @@ import { getSpanPresentation, safeAttributeEntries, maskSensitiveText } from '..
  * - span: SpanNodeVO（选中的 span）
  */
 function SpanInspector({ span }) {
+  useI18n();
   const [showRaw, setShowRaw] = useState(false);
 
   if (!span) {
     return (
-      <div style={emptyStyle}>
-        未选中 Span——点击左侧行查看详情
-      </div>
+      <div style={emptyStyle}>{phrase("未选中 Span——点击左侧行查看详情")}</div>
     );
   }
 
@@ -61,8 +62,8 @@ function SpanInspector({ span }) {
 
       {/* 指标行 */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <MetricPill label="耗时" value={formatDuration(span.durationMs)} />
-        {model && <MetricPill label="模型" value={model} />}
+        <MetricPill label={phrase("耗时")} value={formatDuration(span.durationMs)} />
+        {model && <MetricPill label={phrase("模型")} value={model} />}
         {(inputTokens > 0 || outputTokens > 0) && (
           <MetricPill label="Tokens" value={`↑${inputTokens} ↓${outputTokens}`} />
         )}
@@ -75,7 +76,7 @@ function SpanInspector({ span }) {
       {hasIo ? (
         <div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 600 }}>输入 / 输出</span>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>{phrase("输入 / 输出")}</span>
             <button
               type="button"
               onClick={() => setShowRaw((v) => !v)}
@@ -83,18 +84,18 @@ function SpanInspector({ span }) {
               data-testid="io-raw-toggle"
               style={showRaw ? rawToggleActiveStyle : rawToggleStyle}
             >
-              {showRaw ? '🔒 隐藏原文' : '👁 显示原文'}
+              {showRaw ? phrase("🔒 隐藏原文") : phrase("👁 显示原文")}
             </button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <IoBlock
-              label="输入（提示词 / 上下文 / 用户输入）"
+              label={phrase("输入（提示词 / 上下文 / 用户输入）")}
               text={span.ioPrompt}
               showRaw={showRaw}
               tone="input"
             />
             <IoBlock
-              label="输出（模型返回）"
+              label={phrase("输出（模型返回）")}
               text={span.ioResponse}
               showRaw={showRaw}
               tone="output"
@@ -102,14 +103,12 @@ function SpanInspector({ span }) {
           </div>
         </div>
       ) : (
-        <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>
-          该 Span 无输入/输出原文（治理开关关闭或非 LLM/轮次级 span）
-        </div>
+        <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{phrase("该 Span 无输入/输出原文（治理开关关闭或非 LLM/轮次级 span）")}</div>
       )}
 
       {/* 属性表 */}
       <div>
-        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>属性</div>
+        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>{phrase("属性")}</div>
         {safeAttributeEntries(attributes).length > 0 ? (
           <dl style={{
             display: 'grid',
@@ -126,7 +125,7 @@ function SpanInspector({ span }) {
             ))}
           </dl>
         ) : (
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>无可展示属性</div>
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{phrase("无可展示属性")}</div>
         )}
       </div>
     </div>
@@ -134,6 +133,7 @@ function SpanInspector({ span }) {
 }
 
 function IoBlock({ label, text, showRaw, tone }) {
+  useI18n();
   const isInput = tone === 'input';
   return (
     <div
@@ -164,6 +164,7 @@ function IoBlock({ label, text, showRaw, tone }) {
 }
 
 function MetricPill({ label, value, mono }) {
+  useI18n();
   return (
     <span style={{
       display: 'inline-flex',

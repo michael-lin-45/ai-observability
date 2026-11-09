@@ -1,11 +1,12 @@
 import { collectMetricIds } from './displayFormula';
+import { dashboardCardText, metricDisplayName } from '../../i18n/metricPresentation';
 import { DASHBOARD_ALIAS_METRICS } from './evaluateDashboard';
 import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-monitor/metricMonitorModel';
 
 export function catalogDisplayName(expr, catalogEntries = []) {
   const catalog = catalogMap(catalogEntries);
   const names = resolveCatalogIds(expr)
-    .map((id) => catalog.get(id)?.displayName)
+    .map((id) => metricDisplayName(catalog.get(id)))
     .filter(Boolean);
   return [...new Set(names)].join(' + ');
 }
@@ -31,15 +32,17 @@ export function primaryLabelFor(card, effectiveTitle) {
 export function presentDashboardCard(card, evaluated, catalogEntries = []) {
   const catalog = catalogMap(catalogEntries);
   const catalogTitle = catalogDisplayName(card?.primary?.expr, catalog);
-  const title = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
-  const primaryLabel = primaryLabelFor(card, title);
+  const rawTitle = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
+  const title = dashboardCardText(card, 'title', rawTitle);
+  const primaryLabel = dashboardCardText(card, 'label', primaryLabelFor(card, rawTitle));
   const suppressed = isMissingNumberStatus(evaluated?.status);
   const primaryFormat = formatMetricValue(suppressed ? null : evaluated?.value, card?.primary?.expr, catalog);
   const secondary = Array.isArray(evaluated?.secondary) ? evaluated.secondary : [];
   const specs = Array.isArray(card?.secondary) ? card.secondary : [];
   const subLines = secondary.map((item, index) => {
     const expr = specs[index]?.expr || '';
-    const name = usableLabel(specs[index]?.label || item?.label, expr) || catalogDisplayName(expr, catalog);
+    const label = usableLabel(specs[index]?.label || item?.label, expr);
+    const name = dashboardCardText(card, 'label', label, expr) || catalogDisplayName(expr, catalog);
     const formatted = formatMetricValue(item?.value, expr, catalog);
     const valueText = formatted.text == null
       ? '—'

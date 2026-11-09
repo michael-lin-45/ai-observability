@@ -1,3 +1,5 @@
+import { useI18n } from "../../i18n/I18nProvider";
+import { phrase } from "../../i18n/phrases";
 import React from 'react';
 import ReactEChartsCore from './EChart';
 import Empty from 'antd/es/empty';
@@ -26,11 +28,12 @@ function BoxplotChart({
   height = 200,
   yAxisName = 'ms',
 }) {
+  useI18n();
   // When no data or categories are provided, show empty state
   if (!data || data.length === 0 || !categories || categories.length === 0) {
     return (
       <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Empty description="暂无箱线图数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty description={phrase("暂无箱线图数据")} image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }

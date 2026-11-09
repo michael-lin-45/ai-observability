@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nProvider";
+import { phrase } from "../i18n/phrases";
 import React from 'react';
 import { getSourceStatusMeta } from '../utils/observabilityView';
 
@@ -12,6 +14,7 @@ import { getSourceStatusMeta } from '../utils/observabilityView';
 function DataSourceStatusBadge({
   status, value, suffix = '', compact = false, showValue = true, showCode = false,
 }) {
+  useI18n();
   const meta = getSourceStatusMeta(status);
   const hasValue = meta.numeric && value !== null && value !== undefined && Number.isFinite(Number(value));
 
@@ -25,7 +28,7 @@ function DataSourceStatusBadge({
           {value}{suffix}
         </strong>
       )}
-      {showValue && !hasValue && <strong aria-label="无可用数值">—</strong>}
+      {showValue && !hasValue && <strong aria-label={phrase("无可用数值")}>—</strong>}
       <span
         style={{
           display: 'inline-flex',

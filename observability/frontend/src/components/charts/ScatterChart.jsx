@@ -1,3 +1,5 @@
+import { useI18n } from "../../i18n/I18nProvider";
+import { phrase } from "../../i18n/phrases";
 import React from 'react';
 import ReactEChartsCore from './EChart';
 import Empty from 'antd/es/empty';
@@ -28,11 +30,12 @@ function ScatterChart({
   yAxisMax = 32,
   markAreaMax = [220, 20],
 }) {
+  useI18n();
   // When no data is provided, show empty state
   if (!seriesData || seriesData.length === 0) {
     return (
       <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Empty description="暂无散点图数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty description={phrase("暂无散点图数据")} image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }

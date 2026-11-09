@@ -1,3 +1,6 @@
+import { phrase } from '../i18n/phrases';
+import { useI18n } from '../i18n/I18nProvider';
+import { dashboardZoneName } from '../i18n/metricPresentation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
@@ -32,6 +35,7 @@ const SUPPORTED_DASHBOARD_RANGES = new Set(['30m', '1h', '6h', '24h']);
 const DEFAULT_DASHBOARD_RANGE = '24h';
 
 function DashboardPage() {
+  useI18n();
   const { config } = useDisplayConfig();
   const { state } = useAppContext();
   const {
@@ -198,7 +202,7 @@ function DashboardPage() {
           <div key={zone.id}>
             <div style={sectionHeaderStyle(zone.color || '#1677ff')}>
               {zone.letter && <ZoneBadge letter={zone.letter} color={zone.color || '#1677ff'} />}
-              {zone.name}
+              {dashboardZoneName(zone)}
             </div>
             <div style={metricGridStyle}>
               {(zone.cards || []).map((card) => {
@@ -244,12 +248,12 @@ function DashboardPage() {
 
 export function emptyTextForStatus(status, error) {
   // 加载态有自己的口径：不能借用「暂无数据」，否则等于在数还没到时就宣称无数据（0915）
-  if (status === 'LOADING') return '加载中…';
-  if (status === 'WAITING_EXTERNAL') return '需外部输入';
-  if (status === 'WAITING_EVALUATION') return '待评测';
-  if (status === 'WAITING_SOURCE') return '待数据源';
-  if (status === 'NO_DATA' || status === 'EMPTY') return '暂无数据';
-  return error ? '待数据' : '暂无';
+  if (status === 'LOADING') return phrase('加载中…');
+  if (status === 'WAITING_EXTERNAL') return phrase('需外部输入');
+  if (status === 'WAITING_EVALUATION') return phrase('待评测');
+  if (status === 'WAITING_SOURCE') return phrase('待数据源');
+  if (status === 'NO_DATA' || status === 'EMPTY') return phrase('暂无数据');
+  return error ? phrase('待数据') : phrase('暂无');
 }
 
 function sectionHeaderStyle(color) {

@@ -1,5 +1,6 @@
 import React from 'react';
 import Alert from 'antd/es/alert';
+import { phrase } from '../i18n/phrases';
 
 /**
  * ApiErrorAlert — 统一 API 错误提示横幅（T-G 错误态）
@@ -14,16 +15,16 @@ function ApiErrorAlert({ error, onRetry }) {
       type="error"
       showIcon
       style={{ borderRadius: 8, marginBottom: 16 }}
-      message="数据加载失败"
+      message={phrase('数据加载失败')}
       description={
         <span>
-          {error}
+          {phrase(error)}
           {onRetry && (
             <a style={{ marginLeft: 8 }} onClick={onRetry}>
-              重试
+              {phrase('重试')}
             </a>
           )}
-          （已自动重试，不影响其他区块展示）
+          {phrase('（已自动重试，不影响其他区块展示）')}
         </span>
       }
     />

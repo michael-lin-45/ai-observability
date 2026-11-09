@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../../i18n/I18nProvider';
+import { metricDisplayName } from '../../i18n/metricPresentation';
+import { localizeColumns } from '../../i18n/phrases';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
@@ -61,6 +64,7 @@ function StatusTag({ value }) {
 }
 
 export default function MetricDictionaryPage() {
+  useI18n();
   const { hasPermission } = useAuth();
   const canWriteDraft = hasPermission(DRAFT_WRITE_PERMISSION);
   const canPublishDraft = hasPermission(DRAFT_PUBLISH_PERMISSION);
@@ -248,7 +252,7 @@ export default function MetricDictionaryPage() {
 
   const columns = [
     { title: '指标 ID', dataIndex: 'metricId', width: 108, fixed: 'left', render: (value) => <span className="metric-dictionary-id">{value}</span> },
-    { title: '指标名称', dataIndex: 'displayName', width: 180 },
+    { title: '指标名称', dataIndex: 'displayName', width: 180, render: (_, entry) => metricDisplayName(entry) },
     { title: '一级维度', dataIndex: 'dimension', width: 90 },
     { title: '二级维度', dataIndex: 'subDimension', width: 130 },
     { title: '数据来源', dataIndex: 'dataSource', width: 170, ellipsis: true },
@@ -340,7 +344,7 @@ export default function MetricDictionaryPage() {
             rowKey="metricId"
             loading={loading}
             dataSource={data.items}
-            columns={columns}
+            columns={localizeColumns(columns)}
             size="small"
             scroll={{ x: 1660 }}
             pagination={{

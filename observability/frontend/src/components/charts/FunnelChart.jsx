@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactEChartsCore from './EChart';
 import Empty from 'antd/es/empty';
+import { phrase } from '../../i18n/phrases';
 
 /**
  * FunnelChart — ECharts 漏斗图
@@ -17,7 +18,7 @@ function FunnelChart({ data = [], height = 280 }) {
   if (!data || data.length === 0) {
     return (
       <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Empty description="暂无漏斗数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty description={phrase('暂无漏斗数据')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }

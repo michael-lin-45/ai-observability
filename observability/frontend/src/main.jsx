@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './security/AuthContext';
 import { SystemScopeProvider } from './context/SystemScopeContext';
 import AuthRoot from './security/AuthRoot';
+import { I18nProvider } from './i18n/I18nProvider';
 import 'antd/dist/reset.css';
 import './responsive.css';
 
@@ -22,12 +23,14 @@ const BASENAME = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '') || '/';
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter basename={BASENAME}>
-      <AuthProvider>
-        {/* L8：共享系统范围挂在 AuthProvider 内、AuthRoot 外（§N.10.1 单元2）。 */}
-        <SystemScopeProvider>
-          <AuthRoot />
-        </SystemScopeProvider>
-      </AuthProvider>
+      <I18nProvider>
+        <AuthProvider>
+          {/* L8：共享系统范围挂在 AuthProvider 内、AuthRoot 外（§N.10.1 单元2）。 */}
+          <SystemScopeProvider>
+            <AuthRoot />
+          </SystemScopeProvider>
+        </AuthProvider>
+      </I18nProvider>
     </BrowserRouter>
   </React.StrictMode>,
 );

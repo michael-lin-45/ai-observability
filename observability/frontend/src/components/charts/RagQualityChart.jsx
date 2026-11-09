@@ -36,7 +36,7 @@ function RagQualityChart({ topK, height = 240 }) {
     yAxis: {
       type: 'value',
       max: 100,
-      name: '相关性 / 命中率 %',
+      name: phrase("相关性 / 命中率 %"),
       nameTextStyle: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
       axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#f5f5f5' } },

@@ -8,6 +8,8 @@ import useAiInsightsEnabled from '../hooks/useAiInsightsEnabled';
 import { useAuth } from '../security/AuthContext';
 import { filterAccessibleRoutes } from '../security/permissionModel';
 import { ROUTE_MANIFEST, groupLabel } from '../security/routeManifest';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 const { Sider } = Layout;
 
@@ -28,12 +30,13 @@ export function getMenuItems(alertCount, subject = {}) {
     .filter((route) => route.component !== null);
   const byGroup = new Map();
   accessible.forEach((route) => {
+    const label = phrase(route.menuLabel || route.title);
     const item = {
       key: route.path,
       icon: route.icon ? React.createElement(route.icon) : null,
       label: route.path === '/alerts' && alertCount > 0
-        ? `${route.menuLabel || route.title} (${alertCount})`
-        : (route.menuLabel || route.title),
+        ? `${label} (${alertCount})`
+        : label,
     };
     const current = byGroup.get(route.group) || [];
     byGroup.set(route.group, [...current, item]);
@@ -42,7 +45,7 @@ export function getMenuItems(alertCount, subject = {}) {
     .filter(([, children]) => children.length > 0)
     .map(([group, children]) => ({
       type: 'group',
-      label: groupLabel(group),
+      label: phrase(groupLabel(group)),
       key: `group-${group}`,
       children,
     }));
@@ -55,6 +58,7 @@ export function getMenuItems(alertCount, subject = {}) {
  * - 底部状态：LIVE 脉冲指示器 + 版本信息
  */
 function Sidebar({ collapsed = false }) {
+  useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const { state } = useAppContext();

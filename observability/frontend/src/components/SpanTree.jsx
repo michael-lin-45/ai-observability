@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nProvider";
+import { phrase } from "../i18n/phrases";
 import React, { useState } from 'react';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import { getSpanPresentation, safeAttributeEntries, maskSensitiveText } from '../utils/observabilityView';
@@ -9,16 +11,17 @@ import { getSpanPresentation, safeAttributeEntries, maskSensitiveText } from '..
  * v1.2：节点支持展开「输入/输出」受控投影（ioPrompt/ioResponse，渲染前脱敏）。
  */
 function SpanTree({ nodes = [], reRouted = false, reRoutePath = '' }) {
+  useI18n();
   if (!Array.isArray(nodes) || nodes.length === 0) {
-    return <div style={emptyStyle}>暂无 Span 数据</div>;
+    return <div style={emptyStyle}>{phrase("暂无 Span 数据")}</div>;
   }
 
   return (
-    <div aria-label="Graph Span 树" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div aria-label={phrase("Graph Span 树")} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {reRouted && (
         <div style={rerouteStyle}>
-          <strong>发生重新路由</strong>
-          <span>{reRoutePath || '本轮包含多个 Graph Run，请按 run ID 分段查看。'}</span>
+          <strong>{phrase("发生重新路由")}</strong>
+          <span>{reRoutePath || phrase("本轮包含多个 Graph Run，请按 run ID 分段查看。")}</span>
         </div>
       )}
       {nodes.map((node, index) => (
@@ -29,6 +32,7 @@ function SpanTree({ nodes = [], reRouted = false, reRoutePath = '' }) {
 }
 
 function SpanTreeNode({ node, depth }) {
+  useI18n();
   const presentation = getSpanPresentation(node);
   const children = Array.isArray(node.children) ? node.children : [];
   const status = node.outcome || (node.statusCode === 'UNSET' ? 'OK' : node.statusCode) || 'OK';
@@ -80,7 +84,7 @@ function SpanTreeNode({ node, depth }) {
                 aria-expanded={ioOpen}
                 style={ioToggleStyle}
               >
-                {ioOpen ? '收起' : '输入/输出'}
+                {ioOpen ? phrase("收起") : phrase("输入/输出")}
               </button>
             )}
           </div>
@@ -116,16 +120,17 @@ function SpanTreeNode({ node, depth }) {
  * 数据来源：ai.io.* 属性受控投影，或 GRAPH_RUN 根 span 的 SessionTurn 回填。
  */
 function SpanIoPanel({ prompt, response }) {
+  useI18n();
   return (
     <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }} data-testid="span-io-panel">
       <div style={{ ...ioCardStyle, background: '#f6f8ff', borderLeft: '3px solid #1677ff', flex: 1, minWidth: 220 }}>
-        <div style={{ fontSize: 10, fontWeight: 700, color: '#1677ff', marginBottom: 4 }}>📥 输入（受控投影）</div>
+        <div style={{ fontSize: 10, fontWeight: 700, color: '#1677ff', marginBottom: 4 }}>{phrase("📥 输入（受控投影）")}</div>
         <div style={{ fontSize: 11, color: '#1a1a1a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.5 }}>
           {prompt ? maskSensitiveText(prompt) : '—'}
         </div>
       </div>
       <div style={{ ...ioCardStyle, background: '#f6fff6', borderLeft: '3px solid #52c41a', flex: 1, minWidth: 220 }}>
-        <div style={{ fontSize: 10, fontWeight: 700, color: '#52c41a', marginBottom: 4 }}>📤 输出（受控投影）</div>
+        <div style={{ fontSize: 10, fontWeight: 700, color: '#52c41a', marginBottom: 4 }}>{phrase("📤 输出（受控投影）")}</div>
         <div style={{ fontSize: 11, color: '#1a1a1a', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.5 }}>
           {response ? maskSensitiveText(response) : '—'}
         </div>
@@ -151,6 +156,7 @@ const ioToggleStyle = {
 };
 
 function Identifier({ label, value }) {
+  useI18n();
   return (
     <span>
       {label}{' '}

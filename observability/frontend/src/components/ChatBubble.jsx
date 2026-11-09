@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nProvider";
+import { phrase } from "../i18n/phrases";
 import React from 'react';
 
 /**
@@ -15,6 +17,7 @@ import React from 'react';
  * - meta: { duration, tokens, model, params, traceId, onTraceClick }
  */
 function ChatBubble({ role, content, meta }) {
+  useI18n();
   const isUser = role === 'user';
   const bubbleBg = isUser ? '#e6f4ff' : '#f6ffed';
   const avatarBg = isUser ? '#e6f4ff' : '#f6ffed';
@@ -51,7 +54,7 @@ function ChatBubble({ role, content, meta }) {
             marginBottom: 4,
           }}
         >
-          {isUser ? '用户' : 'AI 助手'}
+          {isUser ? phrase("用户") : phrase("AI 助手")}
         </div>
 
         {/* 气泡 */}
@@ -93,7 +96,7 @@ function ChatBubble({ role, content, meta }) {
             )}
             {meta.model && (
               <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                🧠 {meta.model}
+                🧠 {phrase(meta.model)}
               </span>
             )}
             {meta.params && (

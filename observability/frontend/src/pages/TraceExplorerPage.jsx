@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import React, { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
 import TraceTable from '../components/TraceTable';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
@@ -18,6 +20,7 @@ const TraceDetailDrawer = lazy(() => import('../components/trace-detail/TraceDet
  * 抽屉：瀑布分析 / 运行视图 双轨 + Inspector 五页签（详情交互合同见 TVD 规格 §7）
  */
 function TraceExplorerPage() {
+  useI18n();
   // L8 §N.10.1 规则2/3：列表查询随共享范围（systemKey 收窄 + generation 代际 + abort）
   const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [filters, setFilters] = useState({
@@ -372,7 +375,7 @@ function TraceExplorerPage() {
           onChange={(e) => setFilters(prev => ({ ...prev, intent: e.target.value }))}
           style={selectStyle}
         >
-          <option value="">全部意图</option>
+          <option value="">{phrase('全部意图')}</option>
           <option value="TRANSFER">TRANSFER</option>
           <option value="BILL_QUERY">BILL_QUERY</option>
           <option value="WEALTH">WEALTH</option>
@@ -384,12 +387,12 @@ function TraceExplorerPage() {
           onChange={(e) => setFilters(prev => ({ ...prev, agent: e.target.value }))}
           style={selectStyle}
         >
-          <option value="">全部智能体</option>
+          <option value="">{phrase('全部智能体')}</option>
           <option value="L0">L0</option>
           <option value="TransferService">TransferService</option>
           <option value="BillService">BillService</option>
         </select>
-        <button type="button" onClick={() => handleSearch(0)} style={btnStyle}>查询</button>
+        <button type="button" onClick={() => handleSearch(0)} style={btnStyle}>{phrase('查询')}</button>
       </div>
 
       {/* Trace 列表 */}
@@ -408,7 +411,7 @@ function TraceExplorerPage() {
           alignItems: 'center',
           justifyContent: 'space-between',
         }}>
-          <span>Trace 列表</span>
+          <span>{phrase('Trace 列表')}</span>
           <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>
             {traces.length} 条
           </span>
@@ -436,7 +439,7 @@ function TraceExplorerPage() {
               disabled={page === 0}
               style={page === 0 ? paginationBtnDisabled : paginationBtn}
             >
-              上一页
+              {phrase('上一页')}
             </button>
             <span style={{ fontWeight: 500 }}>
               {page + 1} / {Math.ceil(totalElements / pageSize) || 1}
@@ -446,7 +449,7 @@ function TraceExplorerPage() {
               disabled={(page + 1) * pageSize >= totalElements}
               style={(page + 1) * pageSize >= totalElements ? paginationBtnDisabled : paginationBtn}
             >
-              下一页
+              {phrase('下一页')}
             </button>
           </div>
         )}

@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nProvider";
+import { phrase } from "../i18n/phrases";
 import React from 'react';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import { getSpanKindMeta } from '../utils/observabilityView';
@@ -14,18 +16,17 @@ import { getSpanKindMeta } from '../utils/observabilityView';
  * - nodes: SpanNodeVO[]（trace.spanTree，根数组）
  */
 function GraphExecutionView({ nodes = [] }) {
+  useI18n();
   const runs = collectRuns(nodes);
 
   if (runs.length === 0) {
     return (
-      <div style={emptyStyle}>
-        暂无 Graph Run 数据（该 Trace 不含 agent.graph.* span，请在 Span 树查看）
-      </div>
+      <div style={emptyStyle}>{phrase("暂无 Graph Run 数据（该 Trace 不含 agent.graph.* span，请在 Span 树查看）")}</div>
     );
   }
 
   return (
-    <div aria-label="Graph 执行视图" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div aria-label={phrase("Graph 执行视图")} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {runs.map((run) => (
         <RunSegment key={run.runId || run.index} run={run} />
       ))}
@@ -87,6 +88,7 @@ function deriveGraphId(operationName) {
 }
 
 function RunSegment({ run }) {
+  useI18n();
   const interrupted = ['WAITING_USER', 'INTERRUPTED', 'REROUTE'].includes(
     String(run.outcome || '').toUpperCase()
   );
@@ -131,7 +133,7 @@ function RunSegment({ run }) {
                   </div>
                   <div style={{ display: 'flex', gap: 8, fontSize: 10, color: '#737373', whiteSpace: 'nowrap' }}>
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatDuration(n.durationMs)}</span>
-                    {n.atomic > 0 && <span>原子调用 ×{n.atomic}</span>}
+                    {n.atomic > 0 && <span>{phrase("原子调用 ×")}{n.atomic}</span>}
                   </div>
                 </div>
                 <div style={{ marginTop: 4 }}>
@@ -142,11 +144,11 @@ function RunSegment({ run }) {
           ))}
         </div>
       ) : (
-        <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>本轮无实际执行 Node Span</div>
+        <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{phrase("本轮无实际执行 Node Span")}</div>
       )}
 
       {interrupted && (
-        <div style={interruptedStyle}>⏸ 业务中断 · 等待用户补充（非系统错误）</div>
+        <div style={interruptedStyle}>{phrase("⏸ 业务中断 · 等待用户补充（非系统错误）")}</div>
       )}
     </section>
   );

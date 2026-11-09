@@ -1,3 +1,4 @@
+import { phrase } from '../i18n/phrases';
 const EXECUTION_STATUS = {
   OK: { label: '正常', tone: 'success', color: '#237804', background: '#f6ffed', border: '#b7eb8f' },
   COMPLETED: { label: '已完成', tone: 'success', color: '#237804', background: '#f6ffed', border: '#b7eb8f' },
@@ -53,10 +54,8 @@ export function getExecutionStatusMeta(status) {
 
 export function getSourceStatusMeta(status) {
   const normalized = normalizeStatus(status);
-  return {
-    status: normalized,
-    ...(SOURCE_STATUS[normalized] || SOURCE_STATUS.UNAVAILABLE),
-  };
+  const meta = SOURCE_STATUS[normalized] || SOURCE_STATUS.UNAVAILABLE;
+  return { status: normalized, ...meta, label: phrase(meta.label) };
 }
 
 export function maskSensitiveText(value) {

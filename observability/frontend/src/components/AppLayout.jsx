@@ -19,6 +19,8 @@ import useRouteAutoRefresh from '../hooks/useRouteAutoRefresh';
 import useAiInsightsEnabled from '../hooks/useAiInsightsEnabled';
 import { registerNavigate } from '../utils/nav';
 import { useAuth } from '../security/AuthContext';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import RequireAuth from '../security/RequireAuth';
 import RequirePermission from '../security/RequirePermission';
 import { ROUTE_MANIFEST, routeMetaByPath } from '../security/routeManifest';
@@ -80,7 +82,7 @@ class RouteErrorBoundary extends React.Component {
           type="error"
           showIcon
           style={{ borderRadius: 8 }}
-          message="页面渲染失败"
+          message={phrase('页面渲染失败')}
           description={
             <span>
               {this.state.error?.message || '未知错误'}
@@ -143,6 +145,7 @@ function ManifestRoutes({ auth, featureFlags }) {
  * - 右侧：Topbar + Content（React Router <Routes>）
  */
 function AppLayout() {
+  const { locale, setLocale, t } = useI18n();
   const { state, dispatch } = useAppContext();
   const auth = useAuth();
   const scope = useSystemScope();
@@ -248,10 +251,10 @@ function AppLayout() {
                 letterSpacing: '.3px',
               }}
             >
-              {routeMeta.title}
+              {phrase(routeMeta.title)}
             </Title>
             {!narrowHeader && (
-              <span style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{routeMeta.subtitle}</span>
+              <span style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{phrase(routeMeta.subtitle)}</span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -262,20 +265,31 @@ function AppLayout() {
               <Select
                 value={state.timeRange}
                 onChange={handleTimeChange}
-                options={TIME_OPTIONS}
+                options={TIME_OPTIONS.map(option => ({ ...option, label: phrase(option.label) }))}
                 style={{ width: 150 }}
                 size="small"
                 popupMatchSelectWidth={false}
                 className="app-topbar-select"
               />
             )}
+            <Select
+              aria-label={t('locale.switch')}
+              value={locale}
+              onChange={setLocale}
+              options={[
+                { value: 'zh-CN', label: t('locale.zh') },
+                { value: 'en-US', label: t('locale.en') },
+              ]}
+              size="small"
+              popupMatchSelectWidth={false}
+            />
             {auth.user && (
               <>
                 <span style={{ color: 'rgba(255,255,255,.82)', fontSize: 12 }}>
                   {auth.user.displayName || auth.user.username}
                 </span>
-                <Button size="small" onClick={() => navigate('/change-password')}>修改密码</Button>
-                <Button size="small" aria-label="退出" onClick={() => { void auth.logout(); }}>退出</Button>
+                <Button size="small" onClick={() => navigate('/change-password')}>{phrase('修改密码')}</Button>
+                <Button size="small" aria-label={phrase('退出')} onClick={() => { void auth.logout(); }}>{phrase('退出')}</Button>
               </>
             )}
             <Button
@@ -283,7 +297,7 @@ function AppLayout() {
               size="small"
               onClick={handleRefresh}
               className="app-topbar-refresh"
-              aria-label="刷新"
+              aria-label={phrase('刷新')}
             />
           </div>
         </div>

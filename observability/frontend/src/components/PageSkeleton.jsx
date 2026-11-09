@@ -1,4 +1,5 @@
 import React from 'react';
+import { phrase } from '../i18n/phrases';
 import './skeleton.css';
 
 /**
@@ -14,7 +15,7 @@ import './skeleton.css';
  */
 const CARD_COUNT = 6;
 
-function PageSkeleton({ label = '页面加载中…' }) {
+function PageSkeleton({ label = phrase('页面加载中…') }) {
   return (
     <div
       data-testid="page-skeleton"
