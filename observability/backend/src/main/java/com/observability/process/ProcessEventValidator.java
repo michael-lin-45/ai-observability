@@ -54,7 +54,6 @@ public class ProcessEventValidator {
     public static final int MAX_EVENTS_PER_SPAN = 64;
     public static final int MAX_EVENT_BYTES_PER_SPAN = 64 * 1024;
     public static final int MAX_TEXT_CODEPOINTS = 256;
-    public static final int MAX_CONTENT_BYTES = 256;
     public static final int MAX_REDACTION_VERSION_CHARS = 64;
     public static final int MAX_IDENTIFIER_LENGTH = 128;
 
@@ -428,7 +427,8 @@ public class ProcessEventValidator {
         if (root.has("offset_ms") && !UNSIGNED_DECIMAL.matcher(text(root, "offset_ms")).matches()) {
             return ValidationResult.reject(INVALID_SCHEMA);
         }
-        if (root.has("cause_record_id") && identifier(root, "cause_record_id") == null) {
+        if ((root.has("cause_record_id") || "EXPLANATION_PUBLISHED".equals(recordKind))
+                && identifier(root, "cause_record_id") == null) {
             return ValidationResult.reject(INVALID_SCHEMA);
         }
         if (root.has("subject_label") && !validText(root, "subject_label", MAX_IDENTIFIER_LENGTH)) {
@@ -651,8 +651,7 @@ public class ProcessEventValidator {
         if (source == null || !ProcessVocabulary.CONTENT_SOURCES.contains(source)) {
             return false;
         }
-        if (content == null || content.isEmpty()
-                || content.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_BYTES) {
+        if (!validText(content, MAX_TEXT_CODEPOINTS) || content.startsWith("\uFEFF")) {
             return false;
         }
         if (sha == null || !SHA256.matcher(sha).matches() || !sha.equals(sha256Hex(content))) {

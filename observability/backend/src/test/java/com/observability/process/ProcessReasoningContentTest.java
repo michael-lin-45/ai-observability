@@ -75,7 +75,7 @@ class ProcessReasoningContentTest {
     }
 
     @Test
-    @DisplayName("content_text 超过 256 字节：拒收")
+    @DisplayName("content_text 超过 256 字符：拒收")
     void rejectsOversizedContent() {
         assertThat(validator.validateReasoningContent(readable("CAPTURE_SUMMARY", "字".repeat(300)))).isFalse();
     }

@@ -37,6 +37,7 @@ import com.observability.repository.LogRepository;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.SpanRepository;
 import com.observability.process.ProcessEventValidator;
+import com.observability.process.ReasoningFragmentEvidence;
 import com.observability.process.ProcessVocabulary;
 import com.observability.process.TraceProcessProperties;
 import com.observability.process.ProcessDemoAdmission;
@@ -1092,6 +1093,7 @@ public class OtlpParserService {
                                      List<OtlpTracePayload.SpanEvent> events, OtlpMetricPayload.Scope scope) {
         List<OtlpTracePayload.SpanEvent> regularEvents = new ArrayList<>();
         List<ProcessEventValidator.RawEvent> processEvents = new ArrayList<>();
+        List<ProcessEventValidator.RawEvent> fragmentPackets = new ArrayList<>();
         if (events != null) {
             for (OtlpTracePayload.SpanEvent event : events) {
                 if (event == null || event.getName() == null || event.getName().isBlank()) {
@@ -1100,6 +1102,15 @@ public class OtlpParserService {
                 if (event.getName().startsWith("obs.process.")) {
                     if (ProcessVocabulary.RECORD_EVENT_NAME.equals(event.getName())) {
                         processEvents.add(rawProcessEvent(event));
+                    } else if (ReasoningFragmentEvidence.EVENT_NAME.equals(event.getName())) {
+                        // Two packets are sufficient to mark the identity as ambiguous.
+                        if (fragmentPackets.size() < 2) {
+                            // Validate the wire list before rawProcessEvent can collapse duplicate keys.
+                            var raw = event.getAttributes();
+                            fragmentPackets.add(raw != null && raw.size() == 1
+                                    ? rawProcessEvent(event)
+                                    : new ProcessEventValidator.RawEvent(event.getName(), event.getTimeUnixNano(), Map.of()));
+                        }
                     } else {
                         // 未知过程事件名整条丢弃，不保留内容。
                         rejectionLedger.record(entity.getSystemKey(), event.getName(), "RESERVED_PROCESS_EVENT", null);
@@ -1113,7 +1124,8 @@ public class OtlpParserService {
                 sanitizeAttributes(attrs, entity.getSystemKey()), regularEvents, entity);
         if (!processEvents.isEmpty() && processEventValidator != null) {
             if (traceProcessProperties == null || traceProcessProperties.isEnabled()) {
-                attributes = ingestProcessEvents(attributes, processEvents, entity, scope);
+                attributes = ingestProcessEvents(attributes, processEvents, fragmentPackets,
+                        uniqueProcessProviderCall(attrs), entity, scope);
             } else {
                 // 开关关闭时不落过程内容（设计 §7：未启用过程事件丢弃内容并计受控诊断）。
                 rejectionLedger.record(entity.getSystemKey(), ProcessVocabulary.RECORD_EVENT_NAME,
@@ -1121,6 +1133,19 @@ public class OtlpParserService {
             }
         }
         entity.setAttributes(attributes);
+    }
+
+    private String uniqueProcessProviderCall(List<OtlpMetricPayload.Attribute> attrs) {
+        if (attrs == null) return null;
+        String call = null;
+        boolean seen = false;
+        for (var attribute : attrs) {
+            if (attribute == null || !ReasoningFragmentEvidence.CALL_ATTRIBUTE.equals(attribute.getKey())) continue;
+            if (seen) return null;
+            seen = true;
+            call = attribute.getValue() == null ? null : attribute.getValue().getStringValue();
+        }
+        return call;
     }
 
     private ProcessEventValidator.RawEvent rawProcessEvent(OtlpTracePayload.SpanEvent event) {
@@ -1145,6 +1170,8 @@ public class OtlpParserService {
      */
     private String ingestProcessEvents(String baseJson,
                                        List<ProcessEventValidator.RawEvent> events,
+                                       List<ProcessEventValidator.RawEvent> fragmentPackets,
+                                       String providerCallId,
                                        SpanEntity entity, OtlpMetricPayload.Scope scope) {
         Instant receivedAt = Instant.now(processRetentionClock == null ? Clock.systemUTC() : processRetentionClock);
         ProcessEventValidator.IngestOutcome outcome = processEventValidator.validateForIngest(
@@ -1164,8 +1191,20 @@ public class OtlpParserService {
             ArrayNode storedEvents = root.has("otel.events") && root.get("otel.events").isArray()
                     ? (ArrayNode) root.get("otel.events") : root.putArray("otel.events");
             outcome.storedEvents().forEach(storedEvents::add);
+            ObjectNode metadata = processMetadata(outcome, receivedAt, scope);
+            if (!fragmentPackets.isEmpty()) {
+                JsonNode evidence = ReasoningFragmentEvidence.admit(objectMapper, fragmentPackets, outcome,
+                        entity.getTraceId(), entity.getSpanId(), providerCallId);
+                if (evidence != null) {
+                    metadata.put("fragment_provider_call_id", providerCallId);
+                    metadata.set(ReasoningFragmentEvidence.METADATA_KEY, evidence);
+                } else {
+                    rejectionLedger.record(entity.getSystemKey(), ReasoningFragmentEvidence.EVENT_NAME,
+                            ReasoningFragmentEvidence.INVALID, null);
+                }
+            }
             root.put(ProcessVocabulary.SERVER_METADATA_KEY,
-                    objectMapper.writeValueAsString(processMetadata(outcome, receivedAt, scope)));
+                    objectMapper.writeValueAsString(metadata));
             return objectMapper.writeValueAsString(root);
         } catch (Exception e) {
             // 元数据写入失败时不保留过程内容，避免产生不可判定期限的过程记录。

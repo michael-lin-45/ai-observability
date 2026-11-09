@@ -70,6 +70,8 @@ class ProcessExpiryContentHttpAcceptanceTest {
     static final String SYSTEM = "mbank-demo";
     static final String PRODUCER = "mobile-ai-bank-agent";
     static final String SCOPE = "saa-wealth-recommend";
+    static final String VENDOR_SYSTEM = "fixture-vendor-summary";
+    static final String VENDOR_PRODUCER = "fixture-vendor-producer";
     /** 夹具摘要：无真实业务内容、无 PII。 */
     static final String TEST_ONLY_TEXT = "推理片段提及：风险承受能力、波动风险。";
     static final String IMPLEMENTATION = "a".repeat(64);
@@ -79,7 +81,12 @@ class ProcessExpiryContentHttpAcceptanceTest {
             + "\"source_channels\":[\"SPRING_MODEL\",\"SPRING_PLANNER\",\"SPRING_TOOL\",\"SPRING_RULE\",\"SPRING_GRAPH\"],"
             + "\"source_kinds\":[\"MODEL_CALL\",\"MODEL_STAGE\",\"DECLARED_PLAN\",\"TOOL_EXECUTION\",\"RULE_RESULT\","
             + "\"MODEL_EXPLANATION\",\"RUNTIME_STEP\"],\"implementation_ref\":\"" + IMPLEMENTATION + "\","
-            + "\"readable_summary\":{\"source\":\"CAPTURE_SUMMARY\",\"redaction_version\":\"saa-recommend-topics-v1\"}}]}";
+            + "\"readable_summary\":{\"source\":\"CAPTURE_SUMMARY\",\"redaction_version\":\"saa-recommend-topics-v1\"}},"
+            + "{\"system_key\":\"" + VENDOR_SYSTEM + "\",\"producer\":\"" + VENDOR_PRODUCER + "\","
+            + "\"service_name\":\"" + VENDOR_PRODUCER + "\",\"scope_name\":\"" + SCOPE + "\",\"scope_version\":\"1\","
+            + "\"framework\":\"SAA\",\"source_channels\":[\"SPRING_MODEL\"],\"source_kinds\":[\"MODEL_STAGE\"],"
+            + "\"implementation_ref\":\"" + IMPLEMENTATION + "\","
+            + "\"readable_summary\":{\"source\":\"VENDOR_SUMMARY\",\"redaction_version\":\"fixture-redact-v1\"}}]}";
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -97,6 +104,8 @@ class ProcessExpiryContentHttpAcceptanceTest {
     JdbcTemplate jdbc;
     @Autowired
     ObjectMapper mapper;
+    @Autowired
+    ProcessEventValidator validator;
     String sessionCookie;
 
     final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
@@ -136,6 +145,11 @@ class ProcessExpiryContentHttpAcceptanceTest {
     void prepareAdmin() {
         // mbank-demo 与 producer 映射由 DemoSystemRegistrar 在启动时登记，这里不重复插入。
         jdbc.update("UPDATE auth_user SET must_change_password=false WHERE username=?", ADMIN);
+        jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) "
+                + "VALUES(?,?,'ACTIVE','default',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                VENDOR_SYSTEM, VENDOR_SYSTEM, "[\"" + VENDOR_PRODUCER + "\"]");
+        jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES(?,?,CURRENT_TIMESTAMP)",
+                VENDOR_PRODUCER, VENDOR_SYSTEM);
     }
 
     @org.junit.jupiter.api.BeforeEach
@@ -242,6 +256,329 @@ class ProcessExpiryContentHttpAcceptanceTest {
     }
 
     @Test
+    void metadataContractAcceptsThreeKeysAndRejectsContentKeysWithoutDegrading() throws Exception {
+        clock.now = Instant.now();
+        String trace = id();
+        String span = id().substring(0, 16);
+        ObjectNode valid = payload(trace, span);
+        ObjectNode data = (ObjectNode) valid.get("data");
+        data.remove(List.of("content_state", "content_source", "content_text", "content_sha256", "content_redaction_version"));
+        JsonNode evidence = ingestAndRead(trace, span, SYSTEM, PRODUCER, valid).path("processEvidence");
+        assertThat(evidence.path("capabilities").path("reasoningCaptureEnabled").asBoolean()).isTrue();
+        assertThat(evidence.path("records")).hasSize(1);
+        assertThat(evidence.path("records").get(0).path("data").properties())
+                .extracting(java.util.Map.Entry::getKey)
+                .containsExactlyInAnyOrder("observed_fragments", "first_offset_ms", "last_offset_ms");
+
+        for (String key : List.of("content_source", "content_text", "content_sha256", "content_redaction_version")) {
+            String rejectedTrace = id();
+            String rejectedSpan = id().substring(0, 16);
+            ObjectNode invalid = payload(rejectedTrace, rejectedSpan);
+            ObjectNode fields = (ObjectNode) invalid.get("data");
+            fields.remove(List.of("content_source", "content_text", "content_sha256", "content_redaction_version"));
+            typed(fields, "content_state", "TEXT", "METADATA_ONLY");
+            typed(fields, key, "TEXT", "invalid-content-fixture");
+            assertInvalidContent(rejectedSpan, SYSTEM, PRODUCER, invalid);
+            JsonNode detail = ingestAndRead(rejectedTrace, rejectedSpan, SYSTEM, PRODUCER, invalid);
+            assertThat(detail.path("processEvidence").path("records")).isEmpty();
+            assertRawExitsDoNotExposeContent(detail);
+        }
+    }
+
+    @Test
+    void vendorSummaryUsesItsOwnProfileAndRejectsSourceHashAndLengthFailures() throws Exception {
+        clock.now = Instant.now();
+        for (int chars : List.of(1, 256)) {
+            String trace = id();
+            String span = id().substring(0, 16);
+            String text = "字".repeat(chars);
+            ObjectNode vendor = vendorPayload(trace, span, text);
+            JsonNode records = ingestAndRead(trace, span, VENDOR_SYSTEM, VENDOR_PRODUCER, vendor)
+                    .path("processEvidence").path("records");
+            assertThat(records).hasSize(1);
+            JsonNode data = records.get(0).path("data");
+            assertThat(data.path("content_source").path("value").asText()).isEqualTo("VENDOR_SUMMARY");
+            assertThat(data.path("content_sha256").path("value").asText()).isEqualTo(sha256(text));
+            assertThat(data.path("content_text").path("value").asText()).isEqualTo(text);
+        }
+        for (String failure : List.of("missing", "illegal", "hash", "empty", "257", "bom", "explanation")) {
+            String trace = id();
+            String span = id().substring(0, 16);
+            ObjectNode invalid = vendorPayload(trace, span, switch (failure) {
+                case "empty" -> "";
+                case "257" -> "字".repeat(257);
+                case "bom" -> "\uFEFF字";
+                default -> "有效夹具摘要";
+            });
+            ObjectNode data = (ObjectNode) invalid.get("data");
+            switch (failure) {
+                case "missing" -> data.remove("content_source");
+                case "illegal" -> typed(data, "content_source", "TEXT", "INVALID_SOURCE");
+                case "hash" -> typed(data, "content_sha256", "TEXT", "0".repeat(64));
+                case "explanation" -> typed(data, "content_source", "TEXT", "POSTHOC_MODEL_EXPLANATION");
+                default -> { }
+            }
+            assertInvalidContent(span, VENDOR_SYSTEM, VENDOR_PRODUCER, invalid);
+            JsonNode detail = ingestAndRead(trace, span, VENDOR_SYSTEM, VENDOR_PRODUCER, invalid);
+            assertThat(detail.path("processEvidence").path("records")).isEmpty();
+            assertRawExitsDoNotExposeContent(detail);
+        }
+    }
+
+    @Test
+    void posthocExplanationRequiresVisibleReasoningCauseAndUsesOnlyItsPublicField() throws Exception {
+        clock.now = Instant.now();
+        String trace = id();
+        String span = id().substring(0, 16);
+        ObjectNode reasoning = payload(trace, span);
+        ObjectNode explanation = explanation(trace, span, reasoning.path("record_id").asText());
+        JsonNode records = ingestAndRead(trace, span, SYSTEM, PRODUCER, reasoning, explanation)
+                .path("processEvidence").path("records");
+        assertThat(records).hasSize(2);
+        JsonNode posthoc = java.util.stream.StreamSupport.stream(records.spliterator(), false)
+                .filter(row -> row.path("recordKind").asText().equals("EXPLANATION_PUBLISHED"))
+                .findFirst().orElseThrow();
+        assertThat(posthoc.path("causeRecordId").asText()).isEqualTo(reasoning.path("record_id").asText());
+        assertThat(posthoc.path("data").path("public_explanation").path("value").asText()).isEqualTo("TEST_ONLY 事后解释");
+        assertThat(posthoc.path("data").has("content_text")).isFalse();
+
+        String orphanTrace = id();
+        String orphanSpan = id().substring(0, 16);
+        ObjectNode orphan = explanation(orphanTrace, orphanSpan, reasoning.path("record_id").asText());
+        JsonNode hidden = ingestAndRead(orphanTrace, orphanSpan, SYSTEM, PRODUCER, orphan).path("processEvidence");
+        assertThat(hidden.path("records")).isEmpty();
+        assertThat(reasonCodes(hidden)).contains(ProcessEventValidator.INVALID_CONTENT);
+
+        String rejectedTrace = id();
+        String rejectedSpan = id().substring(0, 16);
+        ObjectNode invalid = explanation(rejectedTrace, rejectedSpan, reasoning.path("record_id").asText());
+        typed((ObjectNode) invalid.path("data"), "content_text", "TEXT", "不能冒充摘要");
+        assertInvalidContent(rejectedSpan, SYSTEM, PRODUCER, invalid);
+    }
+
+    private ObjectNode explanation(String trace, String span, String cause) throws Exception {
+        String invocation = trace + span;
+        ObjectNode result = mapper.createObjectNode().put("schema_version", "1")
+                .put("record_id", sha256(mapper.writeValueAsString(List.of(PRODUCER, "svc-expiry-content-01",
+                        invocation, "SPRING_MODEL", "2"))))
+                .put("source_instance_id", "svc-expiry-content-01").put("source_channel", "SPRING_MODEL")
+                .put("source_kind", "MODEL_EXPLANATION").put("record_kind", "EXPLANATION_PUBLISHED")
+                .put("invocation_id", invocation).put("source_sequence", "2").put("summary_code", "PUBLIC_EXPLANATION")
+                .put("cause_record_id", cause);
+        typed(result.putObject("data"), "public_explanation", "TEXT", "TEST_ONLY 事后解释");
+        return result;
+    }
+
+    @Test
+    void authenticatesRealSourceReplayAndKeepsEvidenceBoundToItsVisibleRecord() throws Exception {
+        String input = System.getenv("OBS_R07_REPLAY_INPUT");
+        Assumptions.assumeTrue(input != null, "isolated real-source replay input not provided");
+        verifySourceThroughAuthenticatedTrace(input);
+    }
+
+    @Test
+    void authenticatesNativeSourceAndPublishedExplanationUsingOriginalCause() throws Exception {
+        String input = System.getenv("OBS_R07_NATIVE_REPLAY_INPUT");
+        Assumptions.assumeTrue(input != null && Files.isRegularFile(Path.of(input)),
+                "isolated native pair input not provided");
+        verifySourceThroughAuthenticatedTrace(input);
+    }
+
+    private void verifySourceThroughAuthenticatedTrace(String input) throws Exception {
+        JsonNode original = mapper.readTree(Files.readAllBytes(Path.of(input)));
+        ObjectNode packet = (ObjectNode) original.path("packet");
+        ObjectNode record = (ObjectNode) original.path("record");
+        String trace = packet.path("traceId").asText();
+        String span = packet.path("spanId").asText();
+        String call = packet.path("providerCallId").asText();
+        clock.now = Instant.now();
+        Instant admittedAt = clock.instant();
+        ingestReplay(trace, span, "", SCOPE, call, record, packet, "",
+                original.path("source_record_time_nanos").asLong(0));
+        JsonNode sourceDetail = authenticatedDetail(trace, SYSTEM);
+        JsonNode sourceRecord = sourceDetail.path("processEvidence").path("records").get(0);
+        assertThat(sourceRecord.path("data")).isEqualTo(record.path("data"));
+        assertThat(sourceRecord.path("fragmentEvidence")).isEqualTo(packet);
+        assertThat(sourceRecord.path("fragmentEvidence").path("fragments"))
+                .hasSize(record.path("data").path("observed_fragments").path("value").asInt());
+        assertRawExitsDoNotExposeContent(sourceDetail);
+        String path = "/api/v1/traces/" + trace + "?systemKey=" + SYSTEM;
+        var unauthorized = client.send(HttpRequest.newBuilder(uri(path + "&includeProcess=true")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(unauthorized.statusCode()).isIn(401, 403);
+        assertThat(unauthorized.body()).doesNotContain(call, packet.path("fragments").get(0).path("hmacSha256").asText());
+        String ordinary = authenticatedQuery(path);
+        assertThat(ordinary).doesNotContain("fragmentEvidence", "fragment_evidence_v1", call);
+
+        JsonNode published = original.path("posthoc");
+        if (!published.isMissingNode()) {
+            String explanationSpan = original.path("decision").path("explanation_span").asText();
+            String cause = packet.path("recordId").asText();
+            ObjectNode explanation = published.has("wire_record")
+                    ? (ObjectNode) mapper.readTree(published.path("wire_record").asText())
+                    : explanation(trace, explanationSpan, cause);
+            assertThat(explanation.path("cause_record_id").asText()).isEqualTo(cause);
+            String text = published.path("public_explanation").asText();
+            assertThat(sha256(text)).isEqualTo(published.path("public_explanation_sha256").asText());
+            if (published.has("wire_record")) {
+                assertThat(explanation.path("data").path("public_explanation").path("value").asText())
+                        .isEqualTo(text);
+            } else {
+                typed((ObjectNode) explanation.path("data"), "public_explanation", "TEXT", text);
+            }
+            ingestReplay(trace, explanationSpan, span, SCOPE, null, explanation, null, "",
+                    published.path("wire_event_time_nanos").asLong(0));
+            JsonNode positive = authenticatedDetail(trace, SYSTEM).path("processEvidence").path("records");
+            assertThat(positive).hasSize(2);
+            JsonNode actual = findRecord(positive, "EXPLANATION_PUBLISHED");
+            assertThat(actual.path("causeRecordId").asText()).isEqualTo(cause);
+            assertThat(actual.path("data")).isEqualTo(explanation.path("data"));
+            assertThat(actual.has("fragmentEvidence")).isFalse();
+
+            String unrelatedSpan = id().substring(0, 16);
+            ObjectNode otherReasoning = payload(trace, unrelatedSpan);
+            ((ObjectNode) otherReasoning.path("data")).retain("observed_fragments", "first_offset_ms", "last_offset_ms");
+            ingestReplay(trace, unrelatedSpan, "", SCOPE, null, otherReasoning, null, "");
+            String wrongSpan = id().substring(0, 16);
+            ObjectNode wrongCause = explanation(trace, wrongSpan, otherReasoning.path("record_id").asText());
+            ingestReplay(trace, wrongSpan, span, SCOPE, null, wrongCause, null, "");
+            JsonNode afterWrongCause = authenticatedDetail(trace, SYSTEM).path("processEvidence");
+            assertThat(afterWrongCause.path("records")).hasSize(3);
+            assertThat(findRecord(afterWrongCause.path("records"), "EXPLANATION_PUBLISHED")).isEqualTo(actual);
+            assertThat(reasonCodes(afterWrongCause)).contains(ProcessEventValidator.INVALID_CONTENT);
+        }
+
+        String browser = System.getenv("OBS_R07_BROWSER_RUNNER");
+        if (browser != null) {
+            var process = new ProcessBuilder("node", browser, input).inheritIO();
+            process.environment().put("OBS_R07_PORT", Integer.toString(port));
+            process.environment().put("OBS_R07_USERNAME", ADMIN);
+            process.environment().put("OBS_R07_PASSWORD", PASSWORD);
+            Process child = process.start();
+            try {
+                assertThat(child.waitFor(70, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                assertThat(child.exitValue()).isZero();
+            } finally {
+                if (child.isAlive()) child.destroyForcibly();
+            }
+        }
+        clock.now = admittedAt.plus(Duration.ofDays(7));
+        JsonNode expired = authenticatedDetail(trace, SYSTEM);
+        assertThat(expired.path("processEvidence").path("captureState").asText()).isEqualTo("EXPIRED");
+        assertThat(expired.path("processEvidence").path("records")).isEmpty();
+        assertThat(expired.toString()).doesNotContain(call, packet.path("fragments").get(0).path("hmacSha256").asText());
+        assertRawExitsDoNotExposeContent(expired);
+    }
+
+    @Test
+    void rejectsMismatchedAndDuplicateFragmentPacketsWithoutRemovingReasoning() throws Exception {
+        clock.now = Instant.now();
+        String call = "d46918212a1f48ae8a4a65e3dba3d1a4";
+        for (String fault : List.of("call", "span", "trace", "invocation", "record", "scope", "missing",
+                "duplicate-event", "duplicate-attribute")) {
+            String trace = id();
+            String span = id().substring(0, 16);
+            ObjectNode record = payload(trace, span);
+            ObjectNode data = (ObjectNode) record.path("data");
+            data.retain("observed_fragments", "first_offset_ms", "last_offset_ms");
+            typed(data, "observed_fragments", "INTEGER", "1");
+            ObjectNode packet = mapper.createObjectNode().put("algorithm", "HMAC-SHA-256")
+                    .put("sourcePath", "choices[0].delta.reasoning").put("providerCallId", call)
+                    .put("traceId", trace).put("spanId", span).put("invocationId", trace + span)
+                    .put("recordId", record.path("record_id").asText());
+            packet.putArray("fragments").addObject().put("utf8Bytes", 5).put("hmacSha256", "f".repeat(64));
+            switch (fault) {
+                case "call" -> packet.put("providerCallId", "0".repeat(32));
+                case "span" -> packet.put("spanId", "0".repeat(16));
+                case "trace" -> packet.put("traceId", "0".repeat(32));
+                case "invocation" -> packet.put("invocationId", "0".repeat(48));
+                case "record" -> packet.put("recordId", "0".repeat(64));
+                default -> { }
+            }
+            ingestReplay(trace, span, "", "scope".equals(fault) ? "wrong-source-scope" : SCOPE, call,
+                    record, "missing".equals(fault) ? null : packet, fault);
+            JsonNode detail = authenticatedDetail(trace, SYSTEM);
+            JsonNode records = detail.path("processEvidence").path("records");
+            assertThat(records).as(fault).hasSize("scope".equals(fault) ? 0 : 1);
+            assertThat(detail.toString()).as(fault).doesNotContain("fragmentEvidence", "f".repeat(64), call);
+            assertRawExitsDoNotExposeContent(detail);
+        }
+    }
+
+    private JsonNode findRecord(JsonNode rows, String kind) {
+        return java.util.stream.StreamSupport.stream(rows.spliterator(), false)
+                .filter(row -> kind.equals(row.path("recordKind").asText())).findFirst().orElseThrow();
+    }
+
+    private void ingestReplay(String trace, String span, String parent, String scope, String providerCallId,
+                              ObjectNode record, ObjectNode packet, String fault) throws Exception {
+        ingestReplay(trace, span, parent, scope, providerCallId, record, packet, fault, 0);
+    }
+
+    private void ingestReplay(String trace, String span, String parent, String scope, String providerCallId,
+                              ObjectNode record, ObjectNode packet, String fault, long originalTime) throws Exception {
+        long time = originalTime == 0 ? clock.instant().toEpochMilli() * 1_000_000L : originalTime;
+        ObjectNode wire = (ObjectNode) mapper.readTree(traceJson(trace, span, time, record));
+        ObjectNode scopeSpan = (ObjectNode) wire.path("resourceSpans").get(0).path("scopeSpans").get(0);
+        ((ObjectNode) scopeSpan.path("scope")).put("name", scope);
+        ObjectNode otlpSpan = (ObjectNode) scopeSpan.path("spans").get(0);
+        otlpSpan.put("parentSpanId", parent);
+        if (providerCallId != null) {
+            ((com.fasterxml.jackson.databind.node.ArrayNode) otlpSpan.path("attributes")).addObject()
+                    .put("key", ReasoningFragmentEvidence.CALL_ATTRIBUTE).putObject("value")
+                    .put("stringValue", providerCallId);
+        }
+        if (packet != null) {
+            var events = (com.fasterxml.jackson.databind.node.ArrayNode) otlpSpan.path("events");
+            ObjectNode event = events.addObject().put("name", ReasoningFragmentEvidence.EVENT_NAME)
+                    .put("timeUnixNano", Long.toString(time));
+            var attributes = event.putArray("attributes");
+            attributes.addObject().put("key", ProcessVocabulary.PAYLOAD_KEY).putObject("value")
+                    .put("stringValue", packet.toString());
+            if ("duplicate-event".equals(fault)) events.add(event.deepCopy());
+            if ("duplicate-attribute".equals(fault)) attributes.add(attributes.get(0).deepCopy());
+        }
+        var response = client.send(HttpRequest.newBuilder(uri("/v1/traces"))
+                .header("Authorization", "Bearer " + INGEST).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(wire.toString())).build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(response.statusCode()).isEqualTo(200);
+    }
+
+    private ObjectNode vendorPayload(String trace, String span, String text) throws Exception {
+        ObjectNode result = payload(trace, span);
+        result.put("record_id", sha256(mapper.writeValueAsString(List.of(VENDOR_PRODUCER, "svc-expiry-content-01",
+                trace + span, "SPRING_MODEL", "1"))));
+        ObjectNode fields = (ObjectNode) result.get("data");
+        typed(fields, "content_source", "TEXT", "VENDOR_SUMMARY");
+        typed(fields, "content_text", "TEXT", text);
+        typed(fields, "content_sha256", "TEXT", sha256(text));
+        typed(fields, "content_redaction_version", "TEXT", "fixture-redact-v1");
+        return result;
+    }
+
+    private void assertInvalidContent(String span, String system, String producer, ObjectNode payload) {
+        var context = new ProcessEventValidator.SpanContext(system, producer, SCOPE, "1", span);
+        var raw = new ProcessEventValidator.RawEvent("obs.process.record.v1",
+                Long.toString(clock.instant().toEpochMilli() * 1_000_000L),
+                java.util.Map.of("obs.process.payload", payload.toString()));
+        var validation = validator.validateForIngest(List.of(raw), context, clock.instant());
+        assertThat(validation.accepted()).isEmpty();
+        assertThat(validation.rejected()).isEqualTo(1);
+        assertThat(validation.reasonCodes()).containsExactly(ProcessEventValidator.INVALID_CONTENT);
+    }
+
+    private JsonNode ingestAndRead(String trace, String span, String system, String producer, ObjectNode... payloads)
+            throws Exception {
+        String wire = traceJson(trace, span, clock.instant().toEpochMilli() * 1_000_000L, payloads)
+                .replace("\"stringValue\":\"" + PRODUCER + "\"", "\"stringValue\":\"" + producer + "\"");
+        var response = client.send(HttpRequest.newBuilder(uri("/v1/traces"))
+                .header("Authorization", "Bearer " + INGEST).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(wire)).build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return authenticatedDetail(trace, system);
+    }
+
+    @Test
     void javaAgentExportsSyntheticRecommendationToAuthenticatedTrace(@TempDir Path sandbox) throws Exception {
         String cpFile = System.getenv("REASONING_TEST_ONLY_CLASSPATH_FILE");
         Assumptions.assumeTrue(cpFile != null && !cpFile.isBlank(), "isolated root test classpath not provided");
@@ -317,7 +654,11 @@ class ProcessExpiryContentHttpAcceptanceTest {
     }
 
     JsonNode authenticatedDetail(String trace) throws Exception {
-        String path = "/api/v1/traces/" + trace + "?systemKey=" + SYSTEM + "&includeProcess=true";
+        return authenticatedDetail(trace, SYSTEM);
+    }
+
+    JsonNode authenticatedDetail(String trace, String system) throws Exception {
+        String path = "/api/v1/traces/" + trace + "?systemKey=" + system + "&includeProcess=true";
         String body = authenticatedQuery(path);
         JsonNode response = mapper.readTree(body);
         assertThat(response.path("code").asInt()).as("detail "+path).isEqualTo(0);
@@ -419,20 +760,23 @@ class ProcessExpiryContentHttpAcceptanceTest {
         node.put("value", value);
     }
 
-    String traceJson(String trace, String spanId, long eventTime, ObjectNode payload) throws Exception {
+    String traceJson(String trace, String spanId, long eventTime, ObjectNode... payloads) throws Exception {
         String resource = "{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"" + PRODUCER + "\"}}]}";
         String scope = "{\"name\":\"" + SCOPE + "\",\"version\":\"1\"}";
         String normalEvent = "{\"name\":\"exception-test-only\",\"timeUnixNano\":\"" + (eventTime + 1_000_000L)
                 + "\",\"attributes\":[{\"key\":\"exception.message\",\"value\":{\"stringValue\":\"TEST_ONLY non-process event\"}}]}";
-        String processEvent = "{\"name\":\"obs.process.record.v1\",\"timeUnixNano\":\"" + eventTime
-                + "\",\"attributes\":[{\"key\":\"obs.process.payload\",\"value\":{\"stringValue\":"
-                + mapper.writeValueAsString(payload.toString()) + "}}]}";
+        var processEvents = new java.util.ArrayList<String>();
+        for (ObjectNode payload : payloads) {
+            processEvents.add("{\"name\":\"obs.process.record.v1\",\"timeUnixNano\":\"" + eventTime
+                    + "\",\"attributes\":[{\"key\":\"obs.process.payload\",\"value\":{\"stringValue\":"
+                    + mapper.writeValueAsString(payload.toString()) + "}}]}");
+        }
         String span = "{\"traceId\":\"" + trace + "\",\"spanId\":\"" + spanId + "\",\"parentSpanId\":\"\","
                 + "\"name\":\"gen_ai.wealth.interpret.reasoning\",\"kind\":1,"
                 + "\"startTimeUnixNano\":\"" + (eventTime - 1_000_000_000L) + "\","
                 + "\"endTimeUnixNano\":\"" + eventTime + "\",\"status\":{\"code\":1},"
                 + "\"attributes\":[{\"key\":\"gen_ai.system\",\"value\":{\"stringValue\":\"openai\"}}],"
-                + "\"events\":[" + processEvent + "," + normalEvent + "]}";
+                + "\"events\":[" + String.join(",", processEvents) + "," + normalEvent + "]}";
         return "{\"resourceSpans\":[{\"resource\":" + resource + ",\"scopeSpans\":[{\"scope\":" + scope
                 + ",\"spans\":[" + span + "]}]}]}";
     }

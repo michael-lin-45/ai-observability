@@ -69,6 +69,29 @@ class ProcessEventReaderTest {
     }
 
     @Test
+    void reasoningCaptureRequiresModelStageForTheActualTraceSystem() {
+        when(spanRepository.findByTraceIdInAndSystemKeyIn(anyList(), anySet()))
+                .thenReturn(List.of(row("span-1", "{}")));
+        var callOnly = new ProcessSourceProfile.Source("crm", "crm", "crm", "scope", "1", "SAA",
+                Set.of("SPRING_MODEL"), Set.of("MODEL_CALL"), null);
+        var otherSystem = new ProcessSourceProfile.Source("other", "other", "other", "scope", "1", "SAA",
+                Set.of("SPRING_MODEL"), Set.of("MODEL_STAGE"), null);
+        when(profile.sources()).thenReturn(List.of(callOnly, otherSystem));
+        var noStage = reader.read("trace-1", Set.of("crm", "other"), NOW);
+        assertThat(noStage.capabilities().reasoningCaptureEnabled()).isFalse();
+        assertThat(noStage.records()).isEmpty();
+
+        var registered = new ProcessSourceProfile.Source("crm", "crm", "crm", "scope", "1", "SAA",
+                Set.of("SPRING_MODEL"), Set.of("MODEL_STAGE"), null);
+        when(profile.sources()).thenReturn(List.of(registered));
+        assertThat(reader.read("trace-1", Set.of("crm"), NOW).capabilities().reasoningCaptureEnabled()).isTrue();
+        when(properties.isEnabled()).thenReturn(false);
+        var disabled = reader.read("trace-1", Set.of("crm"), NOW);
+        assertThat(disabled.capabilities().reasoningCaptureEnabled()).isFalse();
+        assertThat(disabled.captureState()).isEqualTo(ProcessEventReader.DISABLED);
+    }
+
+    @Test
     void 同身份重复行即使内容一致也始终冲突且不返回内容() {
         when(spanRepository.findByTraceIdInAndSystemKeyIn(anyList(), anySet()))
                 .thenReturn(List.of(

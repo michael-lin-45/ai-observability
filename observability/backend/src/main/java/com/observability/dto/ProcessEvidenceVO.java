@@ -1,5 +1,6 @@
 package com.observability.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.List;
@@ -22,7 +23,8 @@ public record ProcessEvidenceVO(
             boolean enabled,
             List<SystemStatus> systems,
             List<ChannelStatus> channels,
-            String nativeReasoning) {
+            String nativeReasoning,
+            Boolean reasoningCaptureEnabled) {
     }
 
     public record SystemStatus(String systemKey, String status) {
@@ -63,7 +65,8 @@ public record ProcessEvidenceVO(
             String causeRecordId,
             List<EvidenceRefVO> evidenceRefs,
             String implementationRef,
-            String occurredAt) {
+            String occurredAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) JsonNode fragmentEvidence) {
     }
 
     public record EvidenceRefVO(String kind, String ref, boolean available) {

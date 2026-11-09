@@ -287,6 +287,24 @@ function normalizeEvidenceRefs(refs) {
   }));
 }
 
+function normalizeFragmentEvidence(record) {
+  const value = record?.fragmentEvidence;
+  if (record?.recordKind !== 'REASONING_OBSERVED' || value?.algorithm !== 'HMAC-SHA-256'
+      || value.recordId !== record.recordId || value.spanId !== record.spanId
+      || value.invocationId !== record.invocationId || value.traceId + value.spanId !== record.invocationId
+      || !['choices[0].delta.reasoning', 'choices[0].message.reasoning'].includes(value.sourcePath)
+      || typeof value.providerCallId !== 'string'
+      || !Array.isArray(value.fragments) || value.fragments.length < 1 || value.fragments.length > 128) return null;
+  const fragments = [];
+  for (const fragment of value.fragments) {
+    if (!Number.isInteger(fragment?.utf8Bytes) || fragment.utf8Bytes < 1 || fragment.utf8Bytes > 65536
+        || typeof fragment.hmacSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(fragment.hmacSha256)) return null;
+    fragments.push({ utf8Bytes: fragment.utf8Bytes, hmacSha256: fragment.hmacSha256 });
+  }
+  const { algorithm, traceId, spanId, invocationId, recordId, providerCallId, sourcePath } = value;
+  return { algorithm, traceId, spanId, invocationId, recordId, providerCallId, sourcePath, fragments };
+}
+
 /**
  * 过程 DTO 只接受固定顶层键，未知字段一律丢弃，避免未来后端扩字段被前端无声透传。
  * 原生 reasoning 恒为 NOT_PROVEN / WAITING_SOURCE——页面不得据此推断“模型正在思考”。
@@ -309,11 +327,16 @@ export function normalizeProcessEvidence(raw) {
       nativeReasoning: toUpperStatus(capabilities.nativeReasoning, 'NOT_PROVEN') === 'WAITING_SOURCE'
         ? 'WAITING_SOURCE'
         : 'NOT_PROVEN',
+      ...(typeof capabilities.reasoningCaptureEnabled === 'boolean'
+        ? { reasoningCaptureEnabled: capabilities.reasoningCaptureEnabled }
+        : {}),
     },
     records: normalizeArray(raw.records).map((record) => {
       const out = {};
       for (const key of PROCESS_RECORD_KEYS) out[key] = record?.[key] ?? null;
       out.evidenceRefs = normalizeEvidenceRefs(record?.evidenceRefs);
+      const fragmentEvidence = normalizeFragmentEvidence(record);
+      if (fragmentEvidence) out.fragmentEvidence = fragmentEvidence;
       return out;
     }),
     captureState: toUpperStatus(raw.captureState, 'UNAVAILABLE'),

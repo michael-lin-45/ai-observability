@@ -3,12 +3,42 @@ import {
   normalizeAlertEvent,
   normalizeInsightPayload,
   normalizePageEnvelope,
+  normalizeProcessEvidence,
   normalizeScopeMeta,
   normalizeSessionDetail,
   normalizeTraceDetail,
 } from '../normalizers';
 
 describe('observability API normalizers', () => {
+  test('keeps only the typed fragment proof associated with the reasoning record', () => {
+    const traceId = '1'.repeat(32);
+    const spanId = '2'.repeat(16);
+    const invocationId = traceId + spanId;
+    const recordId = '3'.repeat(64);
+    const record = { recordKind: 'REASONING_OBSERVED', spanId, recordId, invocationId };
+    const proof = {
+      algorithm: 'HMAC-SHA-256', traceId, spanId, invocationId, recordId,
+      providerCallId: '4'.repeat(32), sourcePath: 'choices[0].delta.reasoning',
+      fragments: [{ utf8Bytes: 3, hmacSha256: '5'.repeat(64) }],
+    };
+    const { records } = normalizeProcessEvidence({ records: [
+      { ...record, fragmentEvidence: { ...proof, secret: 'fixture-extra' } },
+      { ...record, fragmentEvidence: { ...proof, recordId: '6'.repeat(64) } },
+    ] });
+    expect(records[0].fragmentEvidence).toEqual(proof);
+    expect(records[1]).not.toHaveProperty('fragmentEvidence');
+  });
+
+  test('preserves the optional reasoning registration flag without inventing a value', () => {
+    for (const value of [false, true]) {
+      expect(normalizeProcessEvidence({ capabilities: { reasoningCaptureEnabled: value } }).capabilities)
+        .toHaveProperty('reasoningCaptureEnabled', value);
+    }
+    expect(normalizeProcessEvidence({ capabilities: {} }).capabilities).not.toHaveProperty('reasoningCaptureEnabled');
+    expect(normalizeProcessEvidence({ capabilities: { reasoningCaptureEnabled: 'false' } }).capabilities)
+      .not.toHaveProperty('reasoningCaptureEnabled');
+  });
+
   test('normalizes array and paged responses into one page envelope', () => {
     expect(normalizePageEnvelope([{ id: 1 }])).toMatchObject({
       content: [{ id: 1 }],

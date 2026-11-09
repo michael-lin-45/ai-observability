@@ -124,8 +124,8 @@ test('三条能力表述各自带状态，SDK 原生映射恒为 NOT_PROVEN', as
 
   expect(screen.getByTestId('tvd-tab-pr')).toBeInTheDocument();
   expect(screen.getByTestId('tvd-process-capture')).toHaveTextContent('CAPTURED');
-  expect(screen.getByTestId('tvd-process-reasoning-metadata')).toHaveTextContent('供应商推理元数据：本 Trace 无可读记录');
-  expect(screen.getByTestId('tvd-process-readable-content')).toHaveTextContent('可读推理摘要：本 Trace 无可读摘要');
+  expect(screen.getByTestId('tvd-process-reasoning-metadata')).toHaveTextContent('供应商推理元数据：未观察到独立推理');
+  expect(screen.getByTestId('tvd-process-readable-content')).toHaveTextContent('可读推理摘要：未取得可读内容');
   expect(screen.getByTestId('tvd-process-native-reasoning')).toHaveTextContent('SDK 原生映射：NOT_PROVEN');
   // 不再出现“平台不提供原生推理内容”这类与已观测事实冲突的表述。
   expect(screen.getByTestId('tvd-tab-pr')).not.toHaveTextContent('平台不提供原生推理内容');
@@ -176,7 +176,7 @@ test('工具实际执行的风险分支和零追加条目可以直接阅读', as
   };
   await openProcessTab({ ...baseTrace, processEvidence: evidence({ records: [rule] }) });
   expect(screen.getByTestId('tvd-process-wealth-risk')).toHaveTextContent('命中「稳健」风险分支，实际追加 0 条产品');
-  expect(screen.getByTestId('tvd-process-reasoning-metadata')).toHaveTextContent('无可读记录');
+  expect(screen.getByTestId('tvd-process-reasoning-metadata')).toHaveTextContent('未观察到独立推理');
 });
 
 test('恢复前台时过期立即隐藏，系统时钟回拨也不恢复旧响应', async () => {
@@ -212,12 +212,50 @@ test('METADATA_ONLY 只显示片段数与时间区间，不出现思考类文案
   const block = screen.getByTestId('tvd-reasoning-metadata-only');
   expect(block).toHaveTextContent('片段 13 段');
   expect(block).toHaveTextContent('+30.14s ~ +30.20s');
+  expect(block).toHaveTextContent('未取得可读内容');
+  expect(block).toHaveTextContent('证据定位：Span chat-call · 记录 rec-reasoning');
   for (const forbidden of ['思维链', '思考中', '正在推理', '字符', '计时']) {
     expect(block).not.toHaveTextContent(forbidden);
   }
   // 元数据层不展示可读摘要，也不把原始 data JSON 铺到页面上。
   expect(screen.queryByTestId('tvd-reasoning-text')).not.toBeInTheDocument();
   expect(screen.getByTestId('tvd-tab-pr')).not.toHaveTextContent('content_state');
+});
+
+test.each([undefined, '0'])('缺少或零片段只报告未观察到，时间或字符数不替代摘要 %s', async (count) => {
+  const record = reasoningRecord({
+    observed_fragments: count == null ? undefined : TYPED(count, 'INTEGER'),
+    character_count: TYPED('80', 'INTEGER'),
+  });
+  await openProcessTab({ ...baseTrace, processEvidence: evidence({ records: [record] }) });
+  const block = screen.getByTestId('tvd-reasoning-metadata-only');
+  expect(block).toHaveTextContent('未观察到独立推理');
+  expect(block).toHaveTextContent('未取得可读内容');
+  expect(block).toHaveTextContent('证据定位：Span chat-call');
+  expect(block).not.toHaveTextContent(/0 段|思考中|字符|计时/);
+  expect(screen.queryByTestId('tvd-reasoning-text')).not.toBeInTheDocument();
+});
+
+test.each([
+  { enabled: false },
+  { enabled: true, reasoningCaptureEnabled: false },
+])('采集关闭或模型阶段未登记时明确显示未启用', async (capabilities) => {
+  await openProcessTab({ ...baseTrace, processEvidence: evidence({ records: [], capabilities }) });
+  expect(screen.getByTestId('tvd-process-reasoning-metadata')).toHaveTextContent('未启用');
+  expect(screen.getByTestId('tvd-process-readable-content')).toHaveTextContent('未取得可读内容');
+});
+
+test('事后模型解释有独立标签和分组，并且只展示 public_explanation', async () => {
+  const explanation = {
+    recordId: 'explanation', spanId: 'chat-call', causeRecordId: 'rec-reasoning',
+    sourceChannel: 'SPRING_MODEL', sourceKind: 'MODEL_EXPLANATION', recordKind: 'EXPLANATION_PUBLISHED',
+    data: { public_explanation: TYPED('TEST_ONLY 事后解释'), content_text: TYPED('不能渲染成摘要') },
+  };
+  await openProcessTab({ ...baseTrace, processEvidence: evidence({ records: [reasoningRecord(), explanation] }) });
+  expect(screen.getByTestId('tvd-process-posthoc').closest('tr')).toHaveTextContent('事后模型解释');
+  expect(screen.getByTestId('tvd-process-posthoc')).toHaveTextContent('TEST_ONLY 事后解释');
+  expect(screen.getByTestId('tvd-tab-pr')).not.toHaveTextContent('不能渲染成摘要');
+  expect(screen.queryByTestId('tvd-reasoning-text')).not.toBeInTheDocument();
 });
 
 test('READABLE_SUMMARY 的 VENDOR_SUMMARY 显示供应商摘要标注', async () => {

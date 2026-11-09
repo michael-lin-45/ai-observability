@@ -94,7 +94,7 @@ public class ProcessEventReader {
     public ProcessEvidenceVO unavailable(String reasonCode) {
         return new ProcessEvidenceVO(
                 ProcessVocabulary.SCHEMA_VERSION,
-                capabilities(Set.of(), Map.of(), List.of()),
+                capabilities(Set.of(), Map.of(), List.of(), Set.of()),
                 List.of(),
                 UNAVAILABLE,
                 List.of(reasonCode),
@@ -138,6 +138,7 @@ public class ProcessEventReader {
         boolean templateMissing = false;
         List<Pending> pending = new ArrayList<>();
         Map<String, String> recordSystem = new HashMap<>();
+        Map<String, String> parentBySpan = new HashMap<>();
         Instant earliestExpiry = null;
 
         for (Map.Entry<String, List<SpanEntity>> group : groups.entrySet()) {
@@ -201,6 +202,7 @@ public class ProcessEventReader {
                 reasons.add(IDENTITY_CONFLICT);
                 continue;
             }
+            parentBySpan.put(row.getSpanId(), row.getParentSpanId());
             ProcessEventValidator.ReadOutcome outcome = validator.validateForRead(
                     singleAttributes, new ProcessEventValidator.SpanContext(
                             row.getSystemKey(), row.getServiceName(), meta.scopeName(), meta.scopeVersion(), row.getSpanId()),
@@ -220,7 +222,10 @@ public class ProcessEventReader {
             for (int i = 0; i < outcome.records().size(); i++) {
                 ProcessEventValidator.ValidatedRecord record = outcome.records().get(i);
                 int bytes = i < outcome.recordBytes().size() ? outcome.recordBytes().get(i) : 0;
-                pending.add(new Pending(row.getSpanId(), row.getSystemKey(), record, meta, bytes));
+                JsonNode evidence = ReasoningFragmentEvidence.matches(meta.fragmentEvidence(), record,
+                        row.getTraceId(), row.getSpanId(), meta.fragmentProviderCallId())
+                        ? meta.fragmentEvidence() : null;
+                pending.add(new Pending(row.getSpanId(), row.getSystemKey(), record, meta, bytes, evidence));
                 recordSystem.put(record.recordId(), row.getSystemKey());
                 if (earliestExpiry == null || meta.expiresAt().isBefore(earliestExpiry)) {
                     earliestExpiry = meta.expiresAt();
@@ -275,10 +280,24 @@ public class ProcessEventReader {
                     record.causeRecordId(),
                     refs,
                     record.implementationRef(),
-                    occurredAt(record.eventTimeNanos())));
+                    occurredAt(record.eventTimeNanos()),
+                    item.fragmentEvidence()));
         }
 
         records = enforceSerializedBudget(records, reasons);
+        Map<String, ProcessRecordVO> reasoningRecords = records.stream()
+                .filter(record -> "REASONING_OBSERVED".equals(record.recordKind()))
+                .collect(java.util.stream.Collectors.toMap(ProcessRecordVO::recordId, record -> record,
+                        (first, duplicate) -> first));
+        if (records.removeIf(record -> {
+            if (!"EXPLANATION_PUBLISHED".equals(record.recordKind())) return false;
+            ProcessRecordVO cause = reasoningRecords.get(record.causeRecordId());
+            return cause == null || !java.util.Objects.equals(recordSystem.get(cause.recordId()),
+                    recordSystem.get(record.recordId())) || !(cause.spanId().equals(record.spanId())
+                    || cause.spanId().equals(parentBySpan.get(record.spanId())));
+        })) {
+            reasons.add(ProcessEventValidator.INVALID_CONTENT);
+        }
 
         boolean hasRecords = !records.isEmpty();
         String captureState;
@@ -311,7 +330,8 @@ public class ProcessEventReader {
 
         return new ProcessEvidenceVO(
                 ProcessVocabulary.SCHEMA_VERSION,
-                capabilities(authorized, recordSystem, kept),
+                capabilities(authorized, recordSystem, kept, rows.stream().map(SpanEntity::getSystemKey)
+                        .filter(authorized::contains).collect(java.util.stream.Collectors.toSet())),
                 records,
                 captureState,
                 reasonCodes,
@@ -338,7 +358,8 @@ public class ProcessEventReader {
 
     private ProcessEvidenceVO.Capabilities capabilities(Set<String> authorizedSystems,
                                                         Map<String, String> recordSystem,
-                                                        List<Pending> kept) {
+                                                        List<Pending> kept,
+                                                        Set<String> traceSystems) {
         Set<String> capturedSystems = new LinkedHashSet<>(recordSystem.values());
         Set<String> capturedChannels = new LinkedHashSet<>();
         kept.forEach(item -> capturedChannels.add(item.record().sourceChannel()));
@@ -372,15 +393,24 @@ public class ProcessEventReader {
             channels.add(new ChannelStatus(channel,
                     capturedChannels.contains(channel) ? CAPTURED : ProcessEventValidator.CHANNEL_NOT_BUILT));
         }
-        return new ProcessEvidenceVO.Capabilities(
-                properties.isEnabled(), systems, channels, "NOT_PROVEN");
+        boolean enabled = properties.isEnabled();
+        Boolean reasoningEnabled = null;
+        if (!enabled) {
+            reasoningEnabled = false;
+        } else if (!traceSystems.isEmpty()) {
+            reasoningEnabled = profile.sources().stream()
+                    .filter(source -> traceSystems.contains(source.systemKey()))
+                    .anyMatch(source -> source.allows("SPRING_MODEL", "REASONING_OBSERVED")
+                            || source.allows("JIUWEN_MODEL", "REASONING_OBSERVED"));
+        }
+        return new ProcessEvidenceVO.Capabilities(enabled, systems, channels, "NOT_PROVEN", reasoningEnabled);
     }
 
     private ProcessEvidenceVO emptyEvidence(Instant evaluatedAt, String state, List<String> reasons,
                                             Map<String, String> recordSystem) {
         return new ProcessEvidenceVO(
                 ProcessVocabulary.SCHEMA_VERSION,
-                capabilities(Set.of(), recordSystem, List.of()),
+                capabilities(Set.of(), recordSystem, List.of(), Set.of()),
                 List.of(),
                 state,
                 reasons,
@@ -418,7 +448,8 @@ public class ProcessEventReader {
     }
 
     private record Metadata(Instant expiresAt, String templateVersion, List<String> conflicts, boolean cleaned,
-                            String scopeName, String scopeVersion) {
+                            String scopeName, String scopeVersion, String fragmentProviderCallId,
+                            JsonNode fragmentEvidence) {
     }
 
     private Metadata parseMetadata(JsonNode root) {
@@ -455,7 +486,8 @@ public class ProcessEventReader {
                 conflictNode.forEach(c -> conflicts.add(c.path("reason").asText("")));
             }
             return new Metadata(expiresAt, text(meta, "template_version"), conflicts, cleaned,
-                    text(meta, "source_scope_name"), text(meta, "source_scope_version"));
+                    text(meta, "source_scope_name"), text(meta, "source_scope_version"),
+                    text(meta, "fragment_provider_call_id"), meta.get(ReasoningFragmentEvidence.METADATA_KEY));
         } catch (Exception e) {
             return null;
         }
@@ -564,6 +596,7 @@ public class ProcessEventReader {
     }
 
     private record Pending(String spanId, String systemKey,
-                           ProcessEventValidator.ValidatedRecord record, Metadata metadata, int bytes) {
+                           ProcessEventValidator.ValidatedRecord record, Metadata metadata, int bytes,
+                           JsonNode fragmentEvidence) {
     }
 }

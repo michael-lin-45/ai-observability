@@ -731,7 +731,8 @@ const PROCESS_GROUPS = [
   { key: 'model', title: '实际模型调用', kinds: ['MODEL_STARTED', 'MODEL_COMPLETED', 'MODEL_FAILED', 'MODEL_CANCELLED'] },
   { key: 'tool', title: '实际工具调用', kinds: ['TOOL_STARTED', 'TOOL_COMPLETED', 'TOOL_FAILED'] },
   { key: 'result', title: '工具/规则结果', kinds: ['RULE_EVALUATED', 'STEP_STARTED', 'STEP_COMPLETED', 'STEP_FAILED', 'STEP_WAITING'] },
-  { key: 'basis', title: '推荐依据', kinds: ['EXPLANATION_PUBLISHED', 'PRESENTATION_OBSERVED'] },
+  { key: 'basis', title: '推荐依据', kinds: ['PRESENTATION_OBSERVED'] },
+  { key: 'explanation', title: '事后模型解释', kinds: ['EXPLANATION_PUBLISHED'] },
   { key: 'meta', title: '推理阶段记录', kinds: ['REASONING_OBSERVED', 'REASONING_MIRROR_OBSERVED'] },
 ];
 
@@ -741,7 +742,7 @@ const PROCESS_REASON_LABELS = {
   SOURCE_NOT_EMITTED: '源端未上报过程记录',
   CHANNEL_NOT_BUILT: '该来源通道尚未接入',
   NOT_IMPLEMENTED: '该来源过程能力未实现',
-  UNDECLARED_SOURCE: '来源未在 profile 中声明',
+  UNDECLARED_SOURCE: '来源未启用（未在 profile 中声明）',
   METADATA_UNAVAILABLE: '首写元数据缺失或非法，不提供过程内容',
   IDENTITY_CONFLICT: '检测到同身份重复行，不提供过程内容',
   RETENTION_EXPIRED: '过程内容已到期，平台不再返回',
@@ -807,6 +808,10 @@ function processDataInt(data, key) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function hasObservedReasoning(record) {
+  return record.recordKind === 'REASONING_OBSERVED' && processDataInt(record.data, 'observed_fragments') > 0;
+}
+
 function ReasoningObservedContent({ record }) {
   const data = record?.data ?? null;
   // 缺失或未知取值一律按 METADATA_ONLY 处理，未知内容不进入渲染。
@@ -817,8 +822,8 @@ function ReasoningObservedContent({ record }) {
 
   const meta = (
     <div className="tvd-reasoning-meta" data-testid="tvd-reasoning-metadata">
-      片段 {fragments == null ? '—' : `${fragments} 段`}
-      {firstMs != null && lastMs != null
+      {fragments > 0 ? `片段 ${fragments} 段` : '未观察到独立推理'}
+      {fragments > 0 && firstMs != null && lastMs != null
         ? ` · 时间区间 +${fmtD(firstMs)} ~ +${fmtD(lastMs)}（相对调用起点）`
         : ''}
     </div>
@@ -826,9 +831,15 @@ function ReasoningObservedContent({ record }) {
 
   const source = String(processDataValue(data, 'content_source') || '').toUpperCase();
   const text = processDataValue(data, 'content_text');
-  if (state !== 'READABLE_SUMMARY' || !Object.hasOwn(CONTENT_SOURCE_LABELS, source) || !text) {
-    // 元数据层只给片段数与时间区间：不展示字符数、计时器或任何“正在思考”类文案。
-    return <div data-testid="tvd-reasoning-metadata-only">{meta}</div>;
+  if (fragments <= 0 || state !== 'READABLE_SUMMARY' || !Object.hasOwn(CONTENT_SOURCE_LABELS, source) || !text) {
+    return (
+      <div data-testid="tvd-reasoning-metadata-only">
+        {meta}
+        <div>未取得可读内容</div>
+        <div>证据定位：Span {record.spanId} · 记录 {record.recordId}</div>
+        {fragments > 0 && <ReasoningFragmentProof evidence={record.fragmentEvidence} />}
+      </div>
+    );
   }
 
   const sourceLabel = CONTENT_SOURCE_LABELS[source];
@@ -847,7 +858,29 @@ function ReasoningObservedContent({ record }) {
       {text
         ? <div className={`tvd-reasoning-text ${sourceClass}`} data-testid="tvd-reasoning-text">{text}</div>
         : <div className="tvd-reasoning-meta" data-testid="tvd-reasoning-text-missing">摘要内容缺失</div>}
+      {fragments > 0 && <ReasoningFragmentProof evidence={record.fragmentEvidence} />}
     </div>
+  );
+}
+
+function ReasoningFragmentProof({ evidence }) {
+  if (evidence?.algorithm !== 'HMAC-SHA-256' || !evidence.fragments?.length) {
+    return <div>未取得片段哈希证据</div>;
+  }
+  return (
+    <details data-testid="tvd-reasoning-fragment-evidence">
+      <summary>片段哈希证据（HMAC-SHA-256，{evidence.fragments.length} 段）</summary>
+      <div>来源字段 <code>{evidence.sourcePath}</code> · 供应商调用 <code>{evidence.providerCallId}</code></div>
+      <div>Trace <code>{evidence.traceId}</code> · Span <code>{evidence.spanId}</code></div>
+      <div>调用定位 <code>{evidence.invocationId}</code> · 记录 <code>{evidence.recordId}</code></div>
+      <ol>
+        {evidence.fragments.map((fragment, index) => (
+          <li key={index}>
+            {fragment.utf8Bytes} UTF-8 字节 · <code style={{ overflowWrap: 'anywhere' }}>{fragment.hmacSha256}</code>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
@@ -867,7 +900,9 @@ function ProcessRecordTable({ rows }) {
           return (
             <tr key={r.recordId || `${r.spanId}-${r.recordKind}-${r.occurredAt}`} data-testid="tvd-process-record">
               <td className="tvd-attribute-key">
-                <div>{r.recordKind === 'REASONING_OBSERVED' ? '独立推理片段' : (r.summary || r.summaryCode || r.recordKind)}</div>
+                <div>{r.recordKind === 'REASONING_OBSERVED'
+                  ? (hasObservedReasoning(r) ? '独立推理片段' : '推理观测记录')
+                  : (r.recordKind === 'EXPLANATION_PUBLISHED' ? '事后模型解释' : (r.summary || r.summaryCode || r.recordKind))}</div>
                 <div style={{ fontSize: 11, color: 'var(--tvd-text-3)' }}>{r.recordKind}{r.result ? ` · ${r.result}` : ''}</div>
               </td>
               <td className="tvd-attribute-value">
@@ -882,7 +917,9 @@ function ProcessRecordTable({ rows }) {
                 {r.expected != null && <div>期望：{processJsonBrief(r.expected)}</div>}
                 {r.recordKind === 'REASONING_OBSERVED'
                   ? <ReasoningObservedContent record={r} />
-                  : !hasRiskFacts && r.data != null && <div><code>{processJsonBrief(r.data)}</code></div>}
+                  : r.recordKind === 'EXPLANATION_PUBLISHED'
+                    ? <div data-testid="tvd-process-posthoc">{processDataValue(r.data, 'public_explanation')}</div>
+                    : !hasRiskFacts && r.data != null && <div><code>{processJsonBrief(r.data)}</code></div>}
                 {r.implementationRef && <div>实现位置：{r.implementationRef}</div>}
                 {(r.evidenceRefs || []).length > 0 && (
                   <div>
@@ -948,8 +985,9 @@ function ProcessTab({ tvd, span }) {
   const records = expired || remainingMs == null ? [] : (evidence.records || []);
   const reasons = (evidence.reasonCodes || []).filter((code) => code && code !== 'NONE');
   const retention = evidence.retention;
-  const observed = records.filter((record) => record.recordKind === 'REASONING_OBSERVED'
-    && processDataInt(record.data, 'observed_fragments') > 0);
+  const observed = records.filter(hasObservedReasoning);
+  const reasoningDisabled = evidence.capabilities?.reasoningCaptureEnabled === false
+    || evidence.capabilities?.enabled === false;
   const readable = observed.some((record) => processDataValue(record.data, 'content_state') === 'READABLE_SUMMARY'
     && Object.hasOwn(CONTENT_SOURCE_LABELS, processDataValue(record.data, 'content_source'))
     && Boolean(processDataValue(record.data, 'content_text')));
@@ -959,10 +997,10 @@ function ProcessTab({ tvd, span }) {
       <div className="tvd-sec" data-testid="tvd-process-summary">
         <div className="tvd-mtag" data-testid="tvd-process-capture">采集状态：{expired ? 'EXPIRED' : evidence.captureState}</div>
         <div className="tvd-mtag" data-testid="tvd-process-reasoning-metadata">
-          供应商推理元数据：{observed.length > 0 ? '已观测' : '本 Trace 无可读记录'}
+          供应商推理元数据：{reasoningDisabled ? '未启用' : (observed.length > 0 ? '已观测' : '未观察到独立推理')}
         </div>
         <div className="tvd-mtag" data-testid="tvd-process-readable-content">
-          可读推理摘要：{readable ? '可查看' : '本 Trace 无可读摘要'}
+          可读推理摘要：{readable ? '可查看' : '未取得可读内容'}
         </div>
         <div className="tvd-mtag" data-testid="tvd-process-native-reasoning">
           SDK 原生映射：{evidence.capabilities?.nativeReasoning || 'NOT_PROVEN'}
