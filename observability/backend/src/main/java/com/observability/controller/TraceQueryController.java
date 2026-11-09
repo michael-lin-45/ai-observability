@@ -1,8 +1,10 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
+import com.observability.dto.ProcessEvidenceVO;
 import com.observability.dto.TraceDetailVO;
 import com.observability.dto.TraceListVO;
+import com.observability.process.ProcessEventReader;
 import com.observability.service.TraceQueryService;
 import com.observability.repository.SpanRepository;
 import com.observability.model.SpanEntity;
@@ -11,7 +13,9 @@ import com.observability.security.SecurityAuditService;
 import com.observability.security.SystemQueryScope;
 import com.observability.security.SystemScopeService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,6 +26,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 
 /**
@@ -40,6 +45,9 @@ public class TraceQueryController {
     /** 对象级授权被拒时的审计原因（审计白名单要求大写码形状）。 */
     static final String AUDIT_REASON_TRACE_OUT_OF_SCOPE = "TRACE_OUT_OF_SCOPE";
 
+    /** typed Reader 审计失败或读取异常时的固定原因码。 */
+    static final String SOURCE_STATUS_UNKNOWN = "SOURCE_STATUS_UNKNOWN";
+
     /** 404 的统一文案：越权与不存在必须逐字一致，不能在这里分出两种说法。 */
     static final String TRACE_NOT_FOUND_MESSAGE = "Trace not found";
 
@@ -47,15 +55,21 @@ public class TraceQueryController {
     private final SpanRepository spanRepository;
     private final SystemScopeService systemScopeService;
     private final SecurityAuditService securityAuditService;
+    private final ProcessEventReader processEventReader;
+    private final Clock processRetentionClock;
 
     public TraceQueryController(TraceQueryService traceQueryService,
                                 SpanRepository spanRepository,
                                 SystemScopeService systemScopeService,
-                                SecurityAuditService securityAuditService) {
+                                SecurityAuditService securityAuditService,
+                                ProcessEventReader processEventReader,
+                                @Qualifier("processRetentionClock") Clock processRetentionClock) {
         this.traceQueryService = traceQueryService;
         this.spanRepository = spanRepository;
         this.systemScopeService = systemScopeService;
         this.securityAuditService = securityAuditService;
+        this.processEventReader = processEventReader;
+        this.processRetentionClock = processRetentionClock;
     }
 
     /**
@@ -143,26 +157,66 @@ public class TraceQueryController {
     @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
     public ResponseEntity<ApiResponse<TraceDetailVO>> getTraceDetail(
             @PathVariable String traceId,
+            @RequestParam(required = false, defaultValue = "false") boolean includeProcess,
             @AuthenticationPrincipal CurrentUserPrincipal principal,
             HttpServletRequest request) {
         TraceQueryService.TraceDetailAccess access;
+        Set<String> visibleSystemKeys = systemScopeService.visibleSystemKeys(principal);
         try {
             // 详情按 traceId 定位，不接受 systemKey 收窄参数；授权集合仍然必须生效。
             access = traceQueryService.findTraceDetailForRead(traceId,
-                    new SystemQueryScope(null, systemScopeService.visibleSystemKeys(principal)));
+                    new SystemQueryScope(null, visibleSystemKeys));
         } catch (AccessDeniedException denied) {
             throw denied;
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .cacheControl(CacheControl.noStore())
                     .body(ApiResponse.error(500, "Failed to get trace detail: " + e.getMessage()));
         }
         if (access.isFound()) {
-            return ResponseEntity.ok(ApiResponse.ok(access.detail()));
+            if (includeProcess) {
+                attachProcess(access.detail(), traceId, visibleSystemKeys, principal, request);
+            }
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(ApiResponse.ok(access.detail()));
         }
         auditObjectScopeDenial(principal, request, traceId, access.deniedSystemKey());
         // 越权与不存在共用这一条出口：同 HTTP 状态、同 code、同文案 ⇒ 响应形态不可区分。
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .cacheControl(CacheControl.noStore())
                 .body(ApiResponse.error(HttpStatus.NOT_FOUND.value(), TRACE_NOT_FOUND_MESSAGE));
+    }
+
+    /**
+     * 只在用户明确打开选定 Trace 过程视图时读取过程内容。
+     * 授权已在详情 ACL 通过后完成；Reader 使用同一授权集合再做一次 SQL 收窄。
+     * 审计失败或读取异常时不返回过程内容，普通详情仍按受治理字段返回。
+     */
+    private void attachProcess(TraceDetailVO detail, String traceId, Set<String> visibleSystemKeys,
+                               CurrentUserPrincipal principal, HttpServletRequest request) {
+        try {
+            ProcessEvidenceVO evidence = processEventReader.read(
+                    traceId, visibleSystemKeys, Instant.now(processRetentionClock));
+            detail.setProcessEvidence(auditProcessRead(principal, request, traceId)
+                    ? evidence
+                    : processEventReader.unavailable(SOURCE_STATUS_UNKNOWN));
+        } catch (RuntimeException e) {
+            detail.setProcessEvidence(processEventReader.unavailable(SOURCE_STATUS_UNKNOWN));
+        }
+    }
+
+    private boolean auditProcessRead(CurrentUserPrincipal principal, HttpServletRequest request, String traceId) {
+        if (principal == null || securityAuditService == null) {
+            return false;
+        }
+        try {
+            securityAuditService.record(principal, "PROCESS_READ", "TRACE", traceId,
+                    "SUCCESS", Map.of(), request);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /**

@@ -2,6 +2,7 @@ package com.observability.openjiuwen;
 
 import com.observability.ingest.OtlpProtocolError;
 import com.observability.metrics.MetricRejectionLedger;
+import com.observability.process.ProcessDemoAdmission;
 import jakarta.annotation.PreDestroy;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
@@ -29,6 +30,8 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
             "/api/v1/traces", "/api/v1/logs", "/api/v1/metrics");
     private final MetricRejectionLedger ledger;
     private final long budgetNanos, idleNanos;
+    private final boolean boundDemo;
+    private final Semaphore demoTraces = new Semaphore(ProcessDemoAdmission.MAX_CONCURRENT_REQUESTS);
     private final Object admission = new Object();
     private final ArrayDeque<Pending> queue = new ArrayDeque<>();
     private final Set<Pending> live = ConcurrentHashMap.newKeySet();
@@ -39,15 +42,17 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
     });
 
     public OtlpBodyLimitFilter(MetricRejectionLedger ledger, Duration budget) {
-        this(ledger,budget,Duration.ofSeconds(10));
+        this(ledger,budget,Duration.ofSeconds(10), "");
     }
     @Autowired
     public OtlpBodyLimitFilter(MetricRejectionLedger ledger,
             @Value("${observability.otlp.read-budget:PT30S}") Duration budget,
-            @Value("${server.tomcat.connection-timeout:10s}") Duration idle) {
+            @Value("${server.tomcat.connection-timeout:10s}") Duration idle,
+            @Value("${observability.trace-process.p0-directory:}") String demoDirectory) {
         if (budget.isNegative() || budget.isZero() || budget.compareTo(Duration.ofSeconds(30))>0
                 || idle.isNegative() || idle.isZero()) throw new IllegalArgumentException("Invalid OTLP read budget");
         this.ledger=ledger; budgetNanos=budget.toNanos();
+        boundDemo = !demoDirectory.isBlank();
         long containerIdle=Math.min(idle.toNanos(),TimeUnit.SECONDS.toNanos(10));
         // Respond before the container closes an idle socket. Never extend its original budget.
         idleNanos=containerIdle-Math.min(TimeUnit.SECONDS.toNanos(1),containerIdle/4);
@@ -64,7 +69,9 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
             chain.doFilter(new ReplayRequest(request,received.bytes()),response); return;
         }
         String signal=request.getRequestURI().substring(request.getRequestURI().lastIndexOf('/')+1);
-        if(request.getContentLengthLong()>OtlpProtobufDecoder.MAX_BODY_BYTES) {
+        boolean demoTrace = boundDemo && "traces".equals(signal);
+        int maxBytes = demoTrace ? ProcessDemoAdmission.MAX_BODY_BYTES : OtlpProtobufDecoder.MAX_BODY_BYTES;
+        if(request.getContentLengthLong()>maxBytes) {
             reject(request,response,signal,413,"OTLP_BODY_LIMIT"); return;
         }
         String encoding=request.getHeader("Content-Encoding"); boolean gzip="gzip".equalsIgnoreCase(encoding);
@@ -74,7 +81,16 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
         if(!request.isAsyncSupported()) {
             reject(request,response,signal,503,"OTLP_ASYNC_REQUIRED"); return;
         }
-        var pending=new Pending(request,response,signal,gzip);
+        if (demoTrace && !demoTraces.tryAcquire()) {
+            reject(request,response,signal,503,"OTLP_READ_BUSY"); return;
+        }
+        Pending pending;
+        try {
+            pending = new Pending(request,response,signal,gzip,maxBytes,demoTrace);
+        } catch (RuntimeException failure) {
+            if (demoTrace) demoTraces.release();
+            throw failure;
+        }
         boolean start=false, busy=false;
         synchronized(admission) {
             if(closed) busy=true;
@@ -119,11 +135,15 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
     private final class Pending implements ReadListener,AsyncListener {
         final HttpServletRequest request; final HttpServletResponse response; final String signal; final boolean gzip;
         final AsyncContext async; final long created=System.nanoTime(); volatile long lastRead=created;
-        final AtomicBoolean done=new AtomicBoolean(),released=new AtomicBoolean();
+        final AtomicBoolean done=new AtomicBoolean(),released=new AtomicBoolean(),demoReleased=new AtomicBoolean();
+        final int maxBytes;
+        final boolean demoTrace;
         final ByteArrayOutputStream wire=new ByteArrayOutputStream();
         volatile boolean active; ServletInputStream input;
-        Pending(HttpServletRequest request,HttpServletResponse response,String signal,boolean gzip) {
+        Pending(HttpServletRequest request,HttpServletResponse response,String signal,boolean gzip,
+                int maxBytes, boolean demoTrace) {
             this.request=request; this.response=response; this.signal=signal; this.gzip=gzip;
+            this.maxBytes=maxBytes; this.demoTrace=demoTrace;
             async=request.startAsync(request,response);
             async.setTimeout(TimeUnit.NANOSECONDS.toMillis(budgetNanos)); async.addListener(this);
         }
@@ -139,7 +159,7 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
                 if(count<0) break;
                 if(count==0) return;
                 lastRead=System.nanoTime();
-                if(wire.size()+count>OtlpProtobufDecoder.MAX_BODY_BYTES) { fail(413,"OTLP_BODY_LIMIT"); return; }
+                if(wire.size()+count>maxBytes) { fail(413,"OTLP_BODY_LIMIT"); return; }
                 wire.write(buffer,0,count);
             }
         }
@@ -152,7 +172,7 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
                     try(var stream=new GZIPInputStream(new ByteArrayInputStream(bytes))) {
                         byte[] buffer=new byte[8192]; int count;
                         while((count=stream.read(buffer))!=-1) {
-                            if(expanded.size()+count>OtlpProtobufDecoder.MAX_BODY_BYTES) { fail(413,"OTLP_BODY_LIMIT"); return; }
+                            if(expanded.size()+count>maxBytes) { fail(413,"OTLP_BODY_LIMIT"); return; }
                             expanded.write(buffer,0,count);
                         }
                     }
@@ -178,13 +198,20 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
             catch(IOException | RuntimeException ignored) { /* disconnected/closed client; reason already recorded */ }
             finally {
                 release(this);
+                releaseDemo();
                 try { async.complete(); }
                 catch(IllegalStateException alreadyCompleted) { /* container already owns completion */ }
             }
         }
         @Override public void onTimeout(AsyncEvent event) { fail(408,"OTLP_BODY_TIMEOUT"); }
         @Override public void onError(AsyncEvent event) { onError(event.getThrowable()); }
-        @Override public void onComplete(AsyncEvent event) { if(done.compareAndSet(false,true)) release(this); }
+        @Override public void onComplete(AsyncEvent event) {
+            if(done.compareAndSet(false,true)) release(this);
+            releaseDemo();
+        }
+        private void releaseDemo() {
+            if (demoTrace && demoReleased.compareAndSet(false,true)) demoTraces.release();
+        }
         @Override public void onStartAsync(AsyncEvent event) { }
     }
     private record ReceivedBody(byte[] bytes) { }

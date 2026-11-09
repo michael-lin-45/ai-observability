@@ -62,6 +62,7 @@ public class SchemaInitializer implements ApplicationRunner {
             ScriptUtils.executeSqlScript(conn, new org.springframework.core.io.support.EncodedResource(
                     new ClassPathResource("schema.sql"), StandardCharsets.UTF_8));
             upgradeLegacyAttributeColumns(conn);
+            ensureSpanIdentityUniqueIndex(conn);
             log.info("[SchemaInitializer] Schema initialization completed successfully");
         } catch (Exception e) {
             log.warn("[SchemaInitializer] Schema initialization failed: errorType={}",
@@ -73,6 +74,21 @@ public class SchemaInitializer implements ApplicationRunner {
         // Demo fixtures are opt-in and must never be confused with observed facts.
         if (seedBusinessEventsEnabled) {
             seedBusinessEvents();
+        }
+    }
+
+    /**
+     * 新库必须带 {@code spans(trace_id, span_id)} 唯一约束，保证过程首写元数据不被重复行改写。
+     *
+     * <p>历史库可能已存在同身份重复行；此时建索引会失败，只能如实记录并保持可启动，
+     * 由 Reader 按最早期限/冲突规则拒绝返回过程内容，不得自动删除历史行。</p>
+     */
+    private void ensureSpanIdentityUniqueIndex(Connection connection) {
+        try (var statement = connection.createStatement()) {
+            statement.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_spans_trace_span ON spans(trace_id, span_id)");
+        } catch (Exception e) {
+            log.warn("[SchemaInitializer] Span identity unique index unavailable; historical duplicate rows "
+                    + "must be reconciled explicitly (errorType={})", e.getClass().getSimpleName());
         }
     }
 

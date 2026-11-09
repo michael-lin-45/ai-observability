@@ -46,7 +46,9 @@ test('loads a deep-linked Trace detail without waiting for the list request', as
   render(<TraceExplorerPage />);
 
   await waitFor(() => expect(api.fetchTraces).toHaveBeenCalled());
-  await waitFor(() => expect(api.fetchTraceDetail).toHaveBeenCalledWith('trace-1', { signal: expect.any(AbortSignal) }), { timeout: 200 });
+  await waitFor(() => expect(api.fetchTraceDetail).toHaveBeenCalledWith(
+    'trace-1', { signal: expect.any(AbortSignal), includeProcess: true },
+  ), { timeout: 200 });
 
   resolveList({ content: [{ traceId: 'trace-1' }], totalElements: 1 });
   expect(await screen.findByTestId('trace-drawer')).toBeInTheDocument();

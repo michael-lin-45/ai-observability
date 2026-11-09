@@ -1,5 +1,6 @@
 package com.observability.service;
 
+import com.observability.config.TraceProcessClockConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -15,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "observability.session.identity-migration.run-on-startup=true"
 })
-@Import(DataCleanupService.class)
+@Import({DataCleanupService.class, TraceProcessClockConfiguration.class})
 class DataCleanupMigrationModeTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired DataCleanupService cleanup;

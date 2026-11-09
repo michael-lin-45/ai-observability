@@ -561,6 +561,10 @@ export function buildTvdTrace(trace, opts = {}) {
     graphDefinitionUnavailableReason: trace.graphDefinitionUnavailableReason || null,
     collectedSpans: Array.isArray(trace.collectedSpans) ? trace.collectedSpans : [],
     businessRuns: Array.isArray(trace.businessRuns) ? trace.businessRuns : [],
+    // 过程子对象只在 includeProcess=true 的详情响应里出现；缺省 null 表示未请求。
+    // 组件内存持有，关闭/切换 Trace 时随 tvD 一起释放，不写入任何持久缓存。
+    processEvidence: trace.processEvidence && typeof trace.processEvidence === 'object'
+      ? trace.processEvidence : null,
     runCanvas: selectRunCanvas(trace),
     occ: executedNodeSequence({ spans }),
     visits: executedNodeVisits({ spans }),

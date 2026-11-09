@@ -13,7 +13,7 @@ import EvidenceValue from '../EvidenceValue';
  *   ROOT / 瀑布首行 / 路径 START：墙钟开始·结束、Run 短号、图定义快照/业务步骤链；
  *   概览不堆 Tokens / thread / userId / model / node_id（用量与属性页承担）；
  * - rtabs 轮次 TAB（grp≥2）：全部/#1…#N；「属性」页签组级例外（§5.5）；
- * - dtabs 五页签：输入/输出/用量·时延/属性/事件；纯前端态不进深链；
+ * - dtabs 六页签：输入/输出/用量·时延/属性/事件/推理过程；纯前端态不进深链；
  * - readmodal 全屏阅读弹层由父级（drawer）统一管理 ESC 分层。
  */
 
@@ -23,6 +23,7 @@ const TABS = [
   { key: 'mt', label: '用量·时延' },
   { key: 'at', label: '属性' },
   { key: 'ev', label: '事件' },
+  { key: 'pr', label: '推理过程' },
 ];
 
 const STATUS_CHIP = {
@@ -195,6 +196,7 @@ export default function InspectorPanel({
         {activeTab === 'mt' && <MetricsTab tvd={tvd} span={tabsSpan} isOverview={isOverview} childrenList={isAttrsTab ? tvd.childrenOf.get(span.id) || [] : children} />}
         {activeTab === 'at' && <AttrsTab span={span} isRoot={isRoot} isOverview={isOverview} tvd={tvd} />}
         {activeTab === 'ev' && <EventsTab span={tabsSpan} tvd={tvd} />}
+        {activeTab === 'pr' && <ProcessTab tvd={tvd} span={shown} />}
       </div>
     </aside>
   );
@@ -576,6 +578,40 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
   );
 }
 
+/** A 轨前端防御：过程保留键与 otel.events 中的过程事件不得进入通用属性/事件出口。 */
+function isProcessAttrKey(key) {
+  return String(key || '').startsWith('obs.process.');
+}
+
+function stripProcessAttrs(value) {
+  if (Array.isArray(value)) return value.map(stripProcessAttrs);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (!isProcessAttrKey(k)) out[k] = stripProcessAttrs(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+/** 返回可展示的 otel.events 文本；容器损坏或只剩过程事件时返回 null（整键不展示）。 */
+function projectEventsAttr(value) {
+  let events = value;
+  if (typeof value === 'string') {
+    try {
+      events = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(events)) return null;
+  const kept = events
+    .filter((e) => !String((e && e.name) || '').startsWith('obs.process.'))
+    .map(stripProcessAttrs);
+  return JSON.stringify(kept);
+}
+
 /** 属性页签（§6.2 at）：OTel 风格键值表（组级：ROOT/循环节点显示组级聚合）。 */
 function AttrsTab({ span, isRoot, isOverview, tvd }) {
   const entries = [];
@@ -583,6 +619,13 @@ function AttrsTab({ span, isRoot, isOverview, tvd }) {
     for (const [key, value] of Object.entries(sp.attributes || {})) {
       if (key === 'graph.definition' || key === 'ai.io.prompt' || key === 'ai.io.response'
           || key === 'graph.node.input' || key === 'graph.node.output') {
+        continue;
+      }
+      if (isProcessAttrKey(key)) continue;
+      if (key === 'otel.events') {
+        const projected = projectEventsAttr(value);
+        if (projected == null) continue;
+        entries.push([key, getObsRedactUserData() ? maskSensitiveText(projected) : projected]);
         continue;
       }
       const text = String(value);
@@ -679,5 +722,335 @@ function EventsTab({ span, tvd }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** 过程记录分类（设计 §11 公共 Trace 页面：公开计划/模型/工具/规则结果/推荐依据分别标注）。 */
+const PROCESS_GROUPS = [
+  { key: 'plan', title: '公开计划', kinds: ['PLAN_DECLARED'] },
+  { key: 'model', title: '实际模型调用', kinds: ['MODEL_STARTED', 'MODEL_COMPLETED', 'MODEL_FAILED', 'MODEL_CANCELLED'] },
+  { key: 'tool', title: '实际工具调用', kinds: ['TOOL_STARTED', 'TOOL_COMPLETED', 'TOOL_FAILED'] },
+  { key: 'result', title: '工具/规则结果', kinds: ['RULE_EVALUATED', 'STEP_STARTED', 'STEP_COMPLETED', 'STEP_FAILED', 'STEP_WAITING'] },
+  { key: 'basis', title: '推荐依据', kinds: ['EXPLANATION_PUBLISHED', 'PRESENTATION_OBSERVED'] },
+  { key: 'meta', title: '推理阶段记录', kinds: ['REASONING_OBSERVED', 'REASONING_MIRROR_OBSERVED'] },
+];
+
+const PROCESS_REASON_LABELS = {
+  NONE: '无异常',
+  CAPTURE_DISABLED: '过程采集未启用',
+  SOURCE_NOT_EMITTED: '源端未上报过程记录',
+  CHANNEL_NOT_BUILT: '该来源通道尚未接入',
+  NOT_IMPLEMENTED: '该来源过程能力未实现',
+  UNDECLARED_SOURCE: '来源未在 profile 中声明',
+  METADATA_UNAVAILABLE: '首写元数据缺失或非法，不提供过程内容',
+  IDENTITY_CONFLICT: '检测到同身份重复行，不提供过程内容',
+  RETENTION_EXPIRED: '过程内容已到期，平台不再返回',
+  QUERY_LIMIT_REACHED: '已达到过程查询上限，仅返回前缀记录',
+  TEMPLATE_UNAVAILABLE: '过程模板版本不可用，不提供过程内容',
+  SOURCE_STATUS_UNKNOWN: '来源状态未知（读取异常或审计失败）',
+  UNKNOWN: '来源不可确认',
+};
+
+function processReasonLabel(code) {
+  return PROCESS_REASON_LABELS[code] || code;
+}
+
+function processTimeLabel(value) {
+  if (!value) return '—';
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return String(value);
+  return new Date(parsed).toISOString().slice(11, 23);
+}
+
+function processJsonBrief(value, depth = 0) {
+  if (value == null) return null;
+  if (typeof value === 'string') return value;
+  try {
+    const text = JSON.stringify(value);
+    return text.length > 360 && depth === 0 ? `${text.slice(0, 360)}…` : text;
+  } catch (e) {
+    return String(value);
+  }
+}
+
+/** 到期可用时长 = expires_at - evaluated_at - RTT（单调时钟）；字段缺失返回 null（保持隐藏）。 */
+function processRemainingMs(evidence) {
+  if (!evidence || !evidence.retention) return null;
+  const evaluated = Date.parse(evidence.retention.evaluatedAt);
+  const expires = Date.parse(evidence.retention.expiresAt);
+  if (!Number.isFinite(evaluated) || !Number.isFinite(expires)) return null;
+  const { rttMs: rtt, receivedAtMono, receivedAtWall } = evidence;
+  const monoNow = globalThis.performance?.now();
+  if (![rtt, receivedAtMono, receivedAtWall, monoNow].every(Number.isFinite) || rtt < 0) return null;
+  const window = expires - evaluated - rtt;
+  if (window <= 0) return 0;
+  return window - Math.max(0, monoNow - receivedAtMono, Date.now() - receivedAtWall);
+}
+
+/** 内容层（设计 v0.8 §6.4）：按 content_state 分派；METADATA_ONLY 只展示片段数与时间区间。 */
+const CONTENT_SOURCE_LABELS = {
+  VENDOR_SUMMARY: '供应商摘要',
+  CAPTURE_SUMMARY: '采集端生成',
+};
+
+function processDataValue(data, key) {
+  const node = data == null ? null : data[key];
+  if (node == null) return null;
+  if (typeof node === 'object') return node.value ?? null;
+  return node;
+}
+
+function processDataInt(data, key) {
+  const value = processDataValue(data, key);
+  if (value == null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function ReasoningObservedContent({ record }) {
+  const data = record?.data ?? null;
+  // 缺失或未知取值一律按 METADATA_ONLY 处理，未知内容不进入渲染。
+  const state = String(processDataValue(data, 'content_state') || 'METADATA_ONLY').toUpperCase();
+  const fragments = processDataInt(data, 'observed_fragments');
+  const firstMs = processDataInt(data, 'first_offset_ms');
+  const lastMs = processDataInt(data, 'last_offset_ms');
+
+  const meta = (
+    <div className="tvd-reasoning-meta" data-testid="tvd-reasoning-metadata">
+      片段 {fragments == null ? '—' : `${fragments} 段`}
+      {firstMs != null && lastMs != null
+        ? ` · 时间区间 +${fmtD(firstMs)} ~ +${fmtD(lastMs)}（相对调用起点）`
+        : ''}
+    </div>
+  );
+
+  const source = String(processDataValue(data, 'content_source') || '').toUpperCase();
+  const text = processDataValue(data, 'content_text');
+  if (state !== 'READABLE_SUMMARY' || !Object.hasOwn(CONTENT_SOURCE_LABELS, source) || !text) {
+    // 元数据层只给片段数与时间区间：不展示字符数、计时器或任何“正在思考”类文案。
+    return <div data-testid="tvd-reasoning-metadata-only">{meta}</div>;
+  }
+
+  const sourceLabel = CONTENT_SOURCE_LABELS[source];
+  const sourceClass = source === 'VENDOR_SUMMARY' ? 'vendor' : 'capture';
+  return (
+    <div data-testid="tvd-reasoning-readable">
+      {meta}
+      <div
+        className={`tvd-reasoning-source ${sourceClass}`}
+        data-testid="tvd-reasoning-source"
+        data-source={source}
+      >
+        {sourceLabel}
+        {source ? `（${source}）` : ''}
+      </div>
+      {text
+        ? <div className={`tvd-reasoning-text ${sourceClass}`} data-testid="tvd-reasoning-text">{text}</div>
+        : <div className="tvd-reasoning-meta" data-testid="tvd-reasoning-text-missing">摘要内容缺失</div>}
+    </div>
+  );
+}
+
+function ProcessRecordTable({ rows }) {
+  if (rows.length === 0) return null;
+  return (
+    <table className="tvd-attribute-table" data-testid="tvd-process-records">
+      <thead>
+        <tr><th>记录</th><th>来源 / 状态</th><th>内容与证据</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => {
+          const appended = r.ruleId === 'SAA_RISK_BRANCH' ? processDataInt(r.data, 'output_count') : null;
+          const riskBranch = r.actual?.type === 'TEXT' ? r.actual.value : null;
+          const hasRiskFacts = r.recordKind === 'RULE_EVALUATED' && r.result === 'BRANCH_TAKEN'
+            && Number.isInteger(appended) && appended >= 0 && ['激进', '保守', '稳健'].includes(riskBranch);
+          return (
+            <tr key={r.recordId || `${r.spanId}-${r.recordKind}-${r.occurredAt}`} data-testid="tvd-process-record">
+              <td className="tvd-attribute-key">
+                <div>{r.recordKind === 'REASONING_OBSERVED' ? '独立推理片段' : (r.summary || r.summaryCode || r.recordKind)}</div>
+                <div style={{ fontSize: 11, color: 'var(--tvd-text-3)' }}>{r.recordKind}{r.result ? ` · ${r.result}` : ''}</div>
+              </td>
+              <td className="tvd-attribute-value">
+                <div>{r.sourceKind || '—'} / {r.sourceChannel || '—'}</div>
+                <div style={{ fontSize: 11, color: 'var(--tvd-text-3)' }}>{processTimeLabel(r.occurredAt)}</div>
+              </td>
+              <td className="tvd-attribute-value">
+                {r.ruleId && <div>规则 {r.ruleId} · {r.operator || '—'} → {r.result || '—'}</div>}
+                {hasRiskFacts
+                  ? <div data-testid="tvd-process-wealth-risk">命中「{riskBranch}」风险分支，实际追加 {appended} 条产品。</div>
+                  : r.actual != null && <div>实际：{processJsonBrief(r.actual)}</div>}
+                {r.expected != null && <div>期望：{processJsonBrief(r.expected)}</div>}
+                {r.recordKind === 'REASONING_OBSERVED'
+                  ? <ReasoningObservedContent record={r} />
+                  : !hasRiskFacts && r.data != null && <div><code>{processJsonBrief(r.data)}</code></div>}
+                {r.implementationRef && <div>实现位置：{r.implementationRef}</div>}
+                {(r.evidenceRefs || []).length > 0 && (
+                  <div>
+                    证据：
+                    {r.evidenceRefs.map((ref, i) => (
+                      <span key={i} className="tvd-tag" style={{ marginRight: 4 }}>
+                        {ref.kind}:{ref.available ? ref.ref : '不可用'}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * 推理过程页签（设计 §8.3 / §11）。
+ *
+ * 只服务已打开选定 Trace 的组件内存：不写 localStorage/IndexedDB，关闭或切换 Trace 即释放。
+ * 到期以 expires_at-evaluated_at-RTT 计算，非正值/校时字段缺失都隐藏记录；到期文案只表示
+ * 平台不再返回，绝不表述为“已删除”。SDK 原生映射恒标 NOT_PROVEN。
+ */
+function ProcessTab({ tvd, span }) {
+  const [tick, setTick] = useState(0);
+  const expiredEvidence = useRef(null);
+  const evidence = tvd.processEvidence || null;
+  const remainingMs = processRemainingMs(evidence);
+
+  useEffect(() => {
+    if (!evidence) return undefined;
+    const wake = () => {
+      const remaining = processRemainingMs(evidence);
+      if (remaining != null && remaining <= 0) expiredEvidence.current = evidence;
+      setTick((n) => n + 1);
+    };
+    if (remainingMs != null && remainingMs <= 0) expiredEvidence.current = evidence;
+    const timer = remainingMs > 0 && expiredEvidence.current !== evidence
+      ? setTimeout(wake, Math.min(Math.ceil(remainingMs), 2_147_483_647))
+      : null;
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('pageshow', wake);
+    return () => {
+      if (timer != null) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('pageshow', wake);
+    };
+  }, [evidence, remainingMs, tick]);
+
+  if (!evidence) {
+    return (
+      <div className="tvd-empty" data-testid="tvd-process-unrequested">
+        本次详情未请求推理过程（includeProcess=false）
+      </div>
+    );
+  }
+
+  const expired = expiredEvidence.current === evidence || (remainingMs != null && remainingMs <= 0);
+  const records = expired || remainingMs == null ? [] : (evidence.records || []);
+  const reasons = (evidence.reasonCodes || []).filter((code) => code && code !== 'NONE');
+  const retention = evidence.retention;
+  const observed = records.filter((record) => record.recordKind === 'REASONING_OBSERVED'
+    && processDataInt(record.data, 'observed_fragments') > 0);
+  const readable = observed.some((record) => processDataValue(record.data, 'content_state') === 'READABLE_SUMMARY'
+    && Object.hasOwn(CONTENT_SOURCE_LABELS, processDataValue(record.data, 'content_source'))
+    && Boolean(processDataValue(record.data, 'content_text')));
+
+  return (
+    <div data-testid="tvd-tab-pr" data-tick={tick}>
+      <div className="tvd-sec" data-testid="tvd-process-summary">
+        <div className="tvd-mtag" data-testid="tvd-process-capture">采集状态：{expired ? 'EXPIRED' : evidence.captureState}</div>
+        <div className="tvd-mtag" data-testid="tvd-process-reasoning-metadata">
+          供应商推理元数据：{observed.length > 0 ? '已观测' : '本 Trace 无可读记录'}
+        </div>
+        <div className="tvd-mtag" data-testid="tvd-process-readable-content">
+          可读推理摘要：{readable ? '可查看' : '本 Trace 无可读摘要'}
+        </div>
+        <div className="tvd-mtag" data-testid="tvd-process-native-reasoning">
+          SDK 原生映射：{evidence.capabilities?.nativeReasoning || 'NOT_PROVEN'}
+        </div>
+        {(evidence.capabilities?.systems || []).map((s) => (
+          <div key={s.systemKey} className="tvd-mtag">
+            来源 {s.systemKey}：{s.status}
+          </div>
+        ))}
+        {(evidence.capabilities?.channels || []).length > 0 && (
+          <div className="tvd-mtag">
+            通道：{(evidence.capabilities.channels || []).map((c) => `${c.channel}=${c.status}`).join('，')}
+          </div>
+        )}
+        {retention && (
+          <div className="tvd-mtag" data-testid="tvd-process-retention">
+            内容期限：{processTimeLabel(retention.expiresAt)}（到期只表示平台不再返回）
+          </div>
+        )}
+        {reasons.length > 0 && (
+          <div className="tvd-empty" data-testid="tvd-process-reasons">
+            {reasons.map((code) => `${processReasonLabel(code)}（${code}）`).join('；')}
+          </div>
+        )}
+      </div>
+
+      {expired && (
+        <div className="tvd-empty" data-testid="tvd-process-expired">
+          过程内容已到期，平台不再返回本 Trace 的过程内容；普通链路字段不受影响。
+        </div>
+      )}
+
+      {!expired && remainingMs != null && records.length === 0 && (
+        <div className="tvd-empty" data-testid="tvd-process-empty">
+          没有可展示的过程记录（采集状态 {evidence.captureState}）。
+        </div>
+      )}
+
+      {!expired && remainingMs == null && (evidence.records || []).length > 0 && (
+        <div className="tvd-empty" data-testid="tvd-process-hidden">
+          校时字段缺失，过程内容保持隐藏。
+        </div>
+      )}
+
+      {records.length > 0 && (() => {
+        const bySpan = new Map();
+        for (const record of records) {
+          const key = record.spanId || 'unknown';
+          if (!bySpan.has(key)) bySpan.set(key, []);
+          bySpan.get(key).push(record);
+        }
+        const spanNames = tvd.byId instanceof Map ? tvd.byId : new Map();
+        const ordered = [...bySpan.entries()].sort(([a], [b]) => {
+          if (a === span?.id) return -1;
+          if (b === span?.id) return 1;
+          return 0;
+        });
+        return ordered.map(([spanId, spanRecords]) => {
+          const spanName = spanNames.get(spanId)?.name || spanId;
+          const known = new Set(PROCESS_GROUPS.flatMap((g) => g.kinds));
+          const others = spanRecords.filter((r) => !known.has(r.recordKind));
+          return (
+            <div className="tvd-sec" key={spanId} data-testid={`tvd-process-span-${spanId}`}>
+              <h4>
+                {spanName}
+                <span className="tvd-tag" style={{ marginLeft: 6 }}>{spanId}</span>
+                {spanId === span?.id ? <span className="tvd-tag" style={{ marginLeft: 6 }}>当前 Span</span> : null}
+              </h4>
+              {PROCESS_GROUPS.map((group) => {
+                const rows = spanRecords.filter((r) => group.kinds.includes(r.recordKind));
+                if (rows.length === 0) return null;
+                return (
+                  <div key={group.key} data-testid={`tvd-process-${group.key}`}>
+                    <div className="tvd-io-note" role="status">{group.title}</div>
+                    <ProcessRecordTable rows={rows} />
+                  </div>
+                );
+              })}
+              {others.length > 0 && (
+                <div data-testid="tvd-process-other">
+                  <div className="tvd-io-note" role="status">其它记录</div>
+                  <ProcessRecordTable rows={others} />
+                </div>
+              )}
+            </div>
+          );
+        });
+      })()}
+    </div>
   );
 }

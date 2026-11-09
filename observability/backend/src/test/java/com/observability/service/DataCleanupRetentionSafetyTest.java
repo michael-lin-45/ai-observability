@@ -37,7 +37,7 @@ class DataCleanupRetentionSafetyTest {
             jdbc.execute("CREATE TABLE " + table + " (start_time TIMESTAMP, \"timestamp\" TIMESTAMP)");
             jdbc.update("INSERT INTO " + table + " VALUES (TIMESTAMP '2020-01-01 00:00:00', TIMESTAMP '2020-01-01 00:00:00')");
         }
-        cleanup = new DataCleanupService();
+        cleanup = new DataCleanupService(java.time.Clock.systemDefaultZone());
         ReflectionTestUtils.setField(cleanup, "dataSource", jdbc.getDataSource());
     }
 

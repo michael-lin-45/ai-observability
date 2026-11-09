@@ -211,7 +211,7 @@ class OpenJiuwenEnvelopeNormalizerTest {
         ObjectNode input = log("svc-a"); conflict(input); normalizer.normalize("logs", input);
         jdbc.update("UPDATE observation_identity_quarantine SET received_at=?", Instant.parse("2020-01-01T00:00:00Z"));
         ObjectNode recent = log("svc-b"); conflict(recent); normalizer.normalize("logs", recent);
-        var cleanup = new DataCleanupService(); ReflectionTestUtils.setField(cleanup, "dataSource", jdbc.getDataSource());
+        var cleanup = new DataCleanupService(java.time.Clock.systemDefaultZone()); ReflectionTestUtils.setField(cleanup, "dataSource", jdbc.getDataSource());
         ReflectionTestUtils.setField(cleanup, "retentionDays", 0); cleanup.cleanupOnStartup(); assertThat(count()).isEqualTo(2);
         ReflectionTestUtils.setField(cleanup, "retentionDays", 7);
         ReflectionTestUtils.setField(cleanup, "identityMigrationMaintenance", true); cleanup.scheduledCleanup(); assertThat(count()).isEqualTo(2);

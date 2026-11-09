@@ -3,6 +3,7 @@ package com.observability.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -15,8 +16,10 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 
 /**
  * 定期清理旧数据，防止 H2 数据库文件无限膨胀导致启动缓慢。
@@ -38,6 +41,13 @@ public class DataCleanupService implements ApplicationRunner {
 
     @Autowired
     private DataSource dataSource;
+
+    /** 日历边界时钟：继续按 systemDefaultZone 生成 yyyy-MM-dd，不得改成 UTC 造成整体偏移一天。 */
+    private final Clock cleanupCalendarClock;
+
+    public DataCleanupService(@Qualifier("cleanupCalendarClock") Clock cleanupCalendarClock) {
+        this.cleanupCalendarClock = cleanupCalendarClock;
+    }
 
     @Value("${observability.session.identity-migration.run-on-startup:false}")
     private boolean identityMigrationMaintenance;
@@ -77,9 +87,9 @@ public class DataCleanupService implements ApplicationRunner {
             return;
         }
         log.info("[DataCleanup] Starting startup cleanup, retention={} days", retentionDays);
-        Instant start = Instant.now();
+        Instant start = Instant.now(cleanupCalendarClock);
         long totalDeleted = doCleanup();
-        Duration elapsed = Duration.between(start, Instant.now());
+        Duration elapsed = Duration.between(start, Instant.now(cleanupCalendarClock));
         log.info("[DataCleanup] Startup cleanup completed: {} rows deleted in {} ms", totalDeleted, elapsed.toMillis());
     }
 
@@ -97,7 +107,8 @@ public class DataCleanupService implements ApplicationRunner {
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
 
-            String cutoff = java.time.LocalDate.now().minusDays(retentionDays).toString();
+            // 日历边界保持 systemDefaultZone 语义；注入 Clock 只用于可测，不得整体改成 UTC 偏移一天。
+            String cutoff = LocalDate.now(cleanupCalendarClock).minusDays(retentionDays).toString();
 
             for (String[] pair : TABLE_TIME_COLS) {
                 String table = pair[0];

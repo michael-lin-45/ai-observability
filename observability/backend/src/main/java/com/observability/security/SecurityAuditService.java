@@ -42,7 +42,9 @@ public class SecurityAuditService {
     private static final Set<String> DETAIL_KEYS = Set.of(
             "source", "enabled", "mustChangePassword", "roleCodes", "permissionCodes",
             "version", "authVersion", "referenceCount", "roleCode", "outcome", "changed",
-            "status", "affectedUserCount", "deniedSystemKey", "systemKey", "reason");
+            "status", "affectedUserCount", "deniedSystemKey", "systemKey", "reason",
+            "days", "cutoff", "deletedSpans", "deletedMetricsAgg", "deletedSnapshots",
+            "deletedLogs", "purged");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Pattern SAFE_ROLE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
@@ -50,6 +52,8 @@ public class SecurityAuditService {
     private static final Pattern SAFE_SYSTEM_KEY = Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
     /** Denial reasons are machine codes, never echoed request text. */
     private static final Pattern SAFE_DENIAL_REASON = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
+    /** Purge cutoff is an ISO instant (UTC), never free text. */
+    private static final Pattern SAFE_CUTOFF = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z");
     /**
      * 集合长度上限跟着权限目录走。写死数字的后果是：加第 N+1 个权限码时，整键
      * {@code permissionCodes} 会因"超限"被静默丢弃——审计里看起来像"这次没改权限"。
@@ -170,11 +174,12 @@ public class SecurityAuditService {
         if (value == null) {
             return null;
         }
-        if (value instanceof Boolean && Set.of("enabled", "mustChangePassword", "changed").contains(key)) {
+        if (value instanceof Boolean && Set.of("enabled", "mustChangePassword", "changed", "purged").contains(key)) {
             return value;
         }
         if (value instanceof Number number && Set.of("version", "authVersion", "referenceCount",
-                "affectedUserCount").contains(key)) {
+                "affectedUserCount", "days", "deletedSpans", "deletedMetricsAgg", "deletedSnapshots",
+                "deletedLogs").contains(key)) {
             long numeric = number.longValue();
             return numeric >= 0 ? numeric : null;
         }
@@ -189,6 +194,7 @@ public class SecurityAuditService {
                         ? stringValue : null;
                 case "reason" -> SAFE_DENIAL_REASON.matcher(stringValue).matches()
                         ? stringValue : null;
+                case "cutoff" -> SAFE_CUTOFF.matcher(stringValue).matches() ? stringValue : null;
                 default -> null;
             };
         }

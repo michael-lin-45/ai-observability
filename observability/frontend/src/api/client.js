@@ -213,8 +213,29 @@ export function fetchUnknownObservations({ signal } = {}) {
   return client.get('/admin/unknown-observations', { signal });
 }
 
-export function fetchTraceDetail(traceId, { signal } = {}) {
-  return client.get(`/traces/${encodeURIComponent(traceId)}`, { signal }).then(normalizeTraceDetail);
+/**
+ * Trace 详情。`includeProcess=true` 只在用户打开选定 Trace 的过程视图时使用；
+ * 缺省 false 时后端不运行过程 Reader、响应中也没有 processEvidence。
+ * RTT 用单调时钟在本地计算，供前端按 expires_at-evaluated_at-RTT 判断可用时长。
+ */
+export function fetchTraceDetail(traceId, { signal, includeProcess = false } = {}) {
+  const startedAt = globalThis.performance?.now();
+  const startedAtWall = Date.now();
+  return client.get(`/traces/${encodeURIComponent(traceId)}`, {
+    params: includeProcess ? { includeProcess: true } : undefined,
+    signal,
+  }).then((payload) => {
+    const detail = normalizeTraceDetail(payload);
+    const evidence = detail && detail.processEvidence;
+    if (evidence && typeof evidence === 'object') {
+      const nowMono = globalThis.performance?.now();
+      const nowWall = Date.now();
+      evidence.rttMs = Math.max(nowMono - startedAt, nowWall - startedAtWall);
+      evidence.receivedAtMono = nowMono;
+      evidence.receivedAtWall = nowWall;
+    }
+    return detail;
+  });
 }
 
 // ── Session API ──

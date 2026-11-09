@@ -272,6 +272,68 @@ export function normalizeSpanNode(span = {}) {
   };
 }
 
+const PROCESS_RECORD_KEYS = [
+  'recordId', 'spanId', 'sourceChannel', 'sourceKind', 'recordKind', 'invocationId',
+  'sourceSequence', 'summaryCode', 'summary', 'subjectLabel', 'ruleId', 'operator',
+  'result', 'actual', 'expected', 'data', 'causeRecordId', 'evidenceRefs',
+  'implementationRef', 'occurredAt',
+];
+
+function normalizeEvidenceRefs(refs) {
+  return normalizeArray(refs).map((ref) => ({
+    kind: ref?.kind ?? null,
+    ref: typeof ref?.ref === 'string' ? ref.ref : null,
+    available: ref?.available === true,
+  }));
+}
+
+/**
+ * 过程 DTO 只接受固定顶层键，未知字段一律丢弃，避免未来后端扩字段被前端无声透传。
+ * 原生 reasoning 恒为 NOT_PROVEN / WAITING_SOURCE——页面不得据此推断“模型正在思考”。
+ */
+export function normalizeProcessEvidence(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const capabilities = raw.capabilities && typeof raw.capabilities === 'object' ? raw.capabilities : {};
+  return {
+    schemaVersion: raw.schemaVersion ?? null,
+    capabilities: {
+      enabled: capabilities.enabled === true,
+      systems: normalizeArray(capabilities.systems).map((item) => ({
+        systemKey: item?.systemKey ?? null,
+        status: toUpperStatus(item?.status, 'UNAVAILABLE'),
+      })),
+      channels: normalizeArray(capabilities.channels).map((item) => ({
+        channel: item?.channel ?? null,
+        status: toUpperStatus(item?.status, 'UNAVAILABLE'),
+      })),
+      nativeReasoning: toUpperStatus(capabilities.nativeReasoning, 'NOT_PROVEN') === 'WAITING_SOURCE'
+        ? 'WAITING_SOURCE'
+        : 'NOT_PROVEN',
+    },
+    records: normalizeArray(raw.records).map((record) => {
+      const out = {};
+      for (const key of PROCESS_RECORD_KEYS) out[key] = record?.[key] ?? null;
+      out.evidenceRefs = normalizeEvidenceRefs(record?.evidenceRefs);
+      return out;
+    }),
+    captureState: toUpperStatus(raw.captureState, 'UNAVAILABLE'),
+    reasonCodes: normalizeArray(raw.reasonCodes).filter((code) => typeof code === 'string'),
+    limits: raw.limits && typeof raw.limits === 'object' ? {
+      maxRecordsPerTrace: toFiniteNumber(raw.limits.maxRecordsPerTrace),
+      maxBytesPerTrace: toFiniteNumber(raw.limits.maxBytesPerTrace),
+      maxScanSpans: toFiniteNumber(raw.limits.maxScanSpans),
+      maxScanBytes: toFiniteNumber(raw.limits.maxScanBytes),
+      maxRecordsPerSpan: toFiniteNumber(raw.limits.maxRecordsPerSpan),
+      maxBytesPerSpan: toFiniteNumber(raw.limits.maxBytesPerSpan),
+    } : null,
+    retention: raw.retention && typeof raw.retention === 'object' ? {
+      evaluatedAt: raw.retention.evaluatedAt ?? null,
+      expiresAt: raw.retention.expiresAt ?? null,
+      templateVersion: raw.retention.templateVersion ?? null,
+    } : null,
+  };
+}
+
 export function normalizeTraceDetail(payload) {
   if (!payload) return null;
   const durationMs = payload.durationStatus === 'UNAVAILABLE' ? null
@@ -287,6 +349,7 @@ export function normalizeTraceDetail(payload) {
     statusCode: toUpperStatus(firstDefined(payload.statusCode, payload.status), 'UNSET'),
     spanTree: normalizeArray(payload.spanTree).map(normalizeSpanNode),
     waterfallSpans: normalizeArray(payload.waterfallSpans),
+    processEvidence: normalizeProcessEvidence(payload.processEvidence),
   };
 }
 

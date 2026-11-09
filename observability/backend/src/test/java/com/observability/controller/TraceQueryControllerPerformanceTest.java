@@ -20,7 +20,8 @@ class TraceQueryControllerPerformanceTest {
     private final SpanRepository spanRepository = mock(SpanRepository.class);
     private final TraceQueryController controller = new TraceQueryController(
             mock(TraceQueryService.class), spanRepository,
-            mock(SystemScopeService.class), mock(SecurityAuditService.class));
+            mock(SystemScopeService.class), mock(SecurityAuditService.class),
+            mock(com.observability.process.ProcessEventReader.class), java.time.Clock.systemUTC());
 
     @Test
     void traceHealthUsesAProjectionProbeInsteadOfThePaginatedListQuery() {

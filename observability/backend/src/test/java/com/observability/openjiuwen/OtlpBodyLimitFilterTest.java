@@ -91,6 +91,36 @@ class OtlpBodyLimitFilterTest {
         roundTrip(request,response,(req,res)->fail("bomb reached downstream"));
         assertThat(response.getStatus()).isEqualTo(413);
     }
+    @Test void boundDemoRejectsExpandedTraceBodyOverOneMiB() throws Exception {
+        try (var demo = new OtlpBodyLimitFilter(ledger, Duration.ofSeconds(30), Duration.ofSeconds(10), "bound-run")) {
+            var request = request("application/x-protobuf", gzip(new byte[1024 * 1024 + 1]));
+            request.addHeader("Content-Encoding", "gzip");
+            var response = new MockHttpServletResponse();
+            demo.doFilter(request, response, (req, res) -> fail("oversize reached downstream"));
+            request.input.pump();
+            assertThat(response.getStatus()).isEqualTo(413);
+        }
+    }
+    @Test void boundDemoRetainsTwoRequestPermitsUntilAsyncResponseCompletion() throws Exception {
+        try (var demo = new OtlpBodyLimitFilter(ledger, Duration.ofSeconds(30), Duration.ofSeconds(10), "bound-run")) {
+            var first = request("application/json", new byte[]{1});
+            var second = request("application/json", new byte[]{1});
+            FilterChain chain = (req, res) -> fail("test does not redispatch to the controller");
+            for (var request : List.of(first, second)) {
+                demo.doFilter(request, new MockHttpServletResponse(), chain);
+                request.input.pump();
+            }
+            var overflow = new MockHttpServletResponse();
+            demo.doFilter(request("application/json", new byte[]{1}), overflow, chain);
+            assertThat(overflow.getStatus()).isEqualTo(503);
+            first.getAsyncContext().complete();
+            var accepted = request("application/json", new byte[]{1});
+            demo.doFilter(accepted, new MockHttpServletResponse(), chain);
+            assertThat(accepted.isAsyncStarted()).isTrue();
+            accepted.getAsyncContext().complete();
+            second.getAsyncContext().complete();
+        }
+    }
     @Test void notReadyInputNeverBlocksAnyCallerOrWorkerAndTotalTimeoutReleasesItsSlot() throws Exception {
         var request=request("application/x-protobuf",new byte[]{1}); request.input.ready=false;
         var response=new MockHttpServletResponse();

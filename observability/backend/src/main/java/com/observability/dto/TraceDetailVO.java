@@ -75,6 +75,12 @@ public class TraceDetailVO {
     /** 图定义不可用的固定原因码；不含原始图身份。 */
     private String graphDefinitionUnavailableReason;
 
+    /** A 轨推理过程 typed 结果；仅在 includeProcess=true 且授权/审计/期限均通过时存在。 */
+    private ProcessEvidenceVO processEvidence;
+
+    public ProcessEvidenceVO getProcessEvidence() { return processEvidence; }
+    public void setProcessEvidence(ProcessEvidenceVO value) { this.processEvidence = value; }
+
     // ── 重路由 (reRoute) ──
     /** 是否发生重路由：一条 trace 内出现 >1 个 L0（领域路由）span */
     private boolean reRouted;

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.*;
+import com.observability.ingest.ProcessAttributeReadPolicy;
 import com.observability.model.Session;
 import com.observability.model.SpanEntity;
 import com.observability.repository.SessionRepository;
@@ -1698,9 +1699,12 @@ public class TraceQueryService {
 
     private Map<String, String> parseAttributes(String attributesJson) {
         if (attributesJson == null || attributesJson.isBlank()) return Map.of();
+        // A 轨通用出口：过程原文与过程事件在进入任何 VO/序列化之前无条件剥离。
+        String projected = ProcessAttributeReadPolicy.project(attributesJson, objectMapper);
+        if (projected == null || projected.isBlank() || "{}".equals(projected)) return Map.of();
         try {
             Map<String, Object> decoded = objectMapper.readValue(
-                    attributesJson, new TypeReference<Map<String, Object>>() {});
+                    projected, new TypeReference<Map<String, Object>>() {});
             Map<String, String> raw = new LinkedHashMap<>();
             for (var entry : decoded.entrySet()) {
                 Object value = entry.getValue();

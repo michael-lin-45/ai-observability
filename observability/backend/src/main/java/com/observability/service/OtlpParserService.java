@@ -35,10 +35,21 @@ import com.observability.model.SpanEntity;
 import com.observability.repository.LogRepository;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.SpanRepository;
+import com.observability.process.ProcessEventValidator;
+import com.observability.process.ProcessVocabulary;
+import com.observability.process.TraceProcessProperties;
+import com.observability.process.ProcessDemoAdmission;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.math.BigInteger;
 import java.security.MessageDigest;
@@ -83,6 +94,21 @@ public class OtlpParserService {
     private final IngestMaskingPolicy maskingPolicy;
     private final boolean partialFailureTolerant;
     private final boolean preserveLegacySystem;
+
+    /** 过程校验与首写元数据；测试/裁剪上下文未装配时保持旧行为。 */
+    @Autowired(required = false)
+    private ProcessEventValidator processEventValidator;
+
+    /** 显式开关；未装配（单测/裁剪上下文）时按旧行为处理。 */
+    @Autowired(required = false)
+    private TraceProcessProperties traceProcessProperties;
+
+    @Autowired(required = false)
+    private ProcessDemoAdmission processDemoAdmission;
+
+    @Autowired(required = false)
+    @Qualifier("processRetentionClock")
+    private Clock processRetentionClock;
 
     @Value("${observability.ingest.clock-skew.enabled:true}")
     private boolean clockSkewDetectionEnabled = true;
@@ -677,6 +703,7 @@ public class OtlpParserService {
             }
         }
 
+        enforceProcessAdmission(all);
         Map<String, List<SpanEntity>> byTrace = new LinkedHashMap<>();
         for (SpanEntity e : all) {
             byTrace.computeIfAbsent(e.getTraceId(), k -> new ArrayList<>()).add(e);
@@ -698,6 +725,10 @@ public class OtlpParserService {
                     spanRepository.save(e);
                     parsed++;
                     pushRecentTrace(e.getTraceId(), svcOf.get(e), e.getOperationName());
+                } catch (org.springframework.dao.DataIntegrityViolationException duplicateIdentity) {
+                    // 唯一约束拦截的并发重复身份：保留既有物理行与首写期限，不改写元数据。
+                    log.debug("[OtlpParser] Duplicate span identity skipped traceId={}, spanId={}",
+                            e.getTraceId(), e.getSpanId());
                 } catch (Exception ex) {
                     saveFailures++;
                     rejectionLedger.record(e.getSystemKey(), e.getOperationName(), "PERSIST_FAILED", ex);
@@ -722,6 +753,19 @@ public class OtlpParserService {
             throw new IllegalStateException("Failed to persist " + saveFailures + " spans");
         }
         return new ParseOutcome(parsed, saveFailures, saveFailures > 0);
+    }
+
+    private void enforceProcessAdmission(List<SpanEntity> spans) {
+        List<SpanEntity> processSpans = spans.stream().filter(span -> span.getAttributes() != null
+                && span.getAttributes().contains("\"" + ProcessVocabulary.SERVER_METADATA_KEY + "\"")).toList();
+        if (processSpans.isEmpty()) return;
+        var decision = processDemoAdmission == null ? ProcessDemoAdmission.Decision.P0_UNBOUND
+                : processDemoAdmission.reserve(processSpans);
+        if (decision == ProcessDemoAdmission.Decision.READY) return;
+        for (SpanEntity span : processSpans) {
+            span.setAttributes(stripProcessEvents(span.getAttributes()));
+            rejectionLedger.record(span.getSystemKey(), ProcessVocabulary.RECORD_EVENT_NAME, decision.name(), null);
+        }
     }
 
     private static List<SpanEntity> inParentFirstOrder(List<SpanEntity> group) {
@@ -846,7 +890,7 @@ public class OtlpParserService {
             entity.setStatusCode("UNSET");
         }
 
-        applySpanAttributes(entity, span.getAttributes(), span.getEvents());
+        applySpanAttributes(entity, span.getAttributes(), span.getEvents(), scope);
         OtlpSpanSourceEnvelope.store(objectMapper, entity, span, scope, spanSourceV1Enabled, maskingPolicy);
         return entity;
     }
@@ -1041,9 +1085,140 @@ public class OtlpParserService {
 
     private void applySpanAttributes(SpanEntity entity,
                                      List<OtlpMetricPayload.Attribute> attrs,
-                                     List<OtlpTracePayload.SpanEvent> events) {
-        entity.setAttributes(buildAttributesJson(
-                sanitizeAttributes(attrs, entity.getSystemKey()), events, entity));
+                                     List<OtlpTracePayload.SpanEvent> events, OtlpMetricPayload.Scope scope) {
+        List<OtlpTracePayload.SpanEvent> regularEvents = new ArrayList<>();
+        List<ProcessEventValidator.RawEvent> processEvents = new ArrayList<>();
+        if (events != null) {
+            for (OtlpTracePayload.SpanEvent event : events) {
+                if (event == null || event.getName() == null || event.getName().isBlank()) {
+                    continue;
+                }
+                if (event.getName().startsWith("obs.process.")) {
+                    if (ProcessVocabulary.RECORD_EVENT_NAME.equals(event.getName())) {
+                        processEvents.add(rawProcessEvent(event));
+                    } else {
+                        // 未知过程事件名整条丢弃，不保留内容。
+                        rejectionLedger.record(entity.getSystemKey(), event.getName(), "RESERVED_PROCESS_EVENT", null);
+                    }
+                } else {
+                    regularEvents.add(event);
+                }
+            }
+        }
+        String attributes = buildAttributesJson(
+                sanitizeAttributes(attrs, entity.getSystemKey()), regularEvents, entity);
+        if (!processEvents.isEmpty() && processEventValidator != null) {
+            if (traceProcessProperties == null || traceProcessProperties.isEnabled()) {
+                attributes = ingestProcessEvents(attributes, processEvents, entity, scope);
+            } else {
+                // 开关关闭时不落过程内容（设计 §7：未启用过程事件丢弃内容并计受控诊断）。
+                rejectionLedger.record(entity.getSystemKey(), ProcessVocabulary.RECORD_EVENT_NAME,
+                        "CAPTURE_DISABLED", null);
+            }
+        }
+        entity.setAttributes(attributes);
+    }
+
+    private ProcessEventValidator.RawEvent rawProcessEvent(OtlpTracePayload.SpanEvent event) {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        if (event.getAttributes() != null) {
+            for (OtlpMetricPayload.Attribute attribute : event.getAttributes()) {
+                if (attribute == null || attribute.getKey() == null || attribute.getValue() == null) {
+                    continue;
+                }
+                String value = attribute.getValue().getStringValue();
+                if (value != null) {
+                    attributes.put(attribute.getKey(), value);
+                }
+            }
+        }
+        return new ProcessEventValidator.RawEvent(event.getName(), event.getTimeUnixNano(), attributes);
+    }
+
+    /**
+     * 过程事件首写：严格校验后只保存规范载荷；首个物理行写入时生成
+     * {@code obs.process.server.v1} 元数据（期限 = min(首写+7d, 最早事件+7d)）。
+     */
+    private String ingestProcessEvents(String baseJson,
+                                       List<ProcessEventValidator.RawEvent> events,
+                                       SpanEntity entity, OtlpMetricPayload.Scope scope) {
+        Instant receivedAt = Instant.now(processRetentionClock == null ? Clock.systemUTC() : processRetentionClock);
+        ProcessEventValidator.IngestOutcome outcome = processEventValidator.validateForIngest(
+                events,
+                new ProcessEventValidator.SpanContext(entity.getSystemKey(), entity.getServiceName(),
+                        scope == null ? null : scope.getName(), scope == null ? null : scope.getVersion(), entity.getSpanId()),
+                receivedAt);
+        for (String reason : outcome.reasonCodes()) {
+            rejectionLedger.record(entity.getSystemKey(), ProcessVocabulary.RECORD_EVENT_NAME, reason, null);
+        }
+        if (!outcome.hasAccepted()) {
+            return baseJson;
+        }
+        try {
+            JsonNode parsed = objectMapper.readTree(baseJson);
+            ObjectNode root = parsed != null && parsed.isObject() ? (ObjectNode) parsed : objectMapper.createObjectNode();
+            ArrayNode storedEvents = root.has("otel.events") && root.get("otel.events").isArray()
+                    ? (ArrayNode) root.get("otel.events") : root.putArray("otel.events");
+            outcome.storedEvents().forEach(storedEvents::add);
+            root.put(ProcessVocabulary.SERVER_METADATA_KEY,
+                    objectMapper.writeValueAsString(processMetadata(outcome, receivedAt, scope)));
+            return objectMapper.writeValueAsString(root);
+        } catch (Exception e) {
+            // 元数据写入失败时不保留过程内容，避免产生不可判定期限的过程记录。
+            rejectionLedger.record(entity.getSystemKey(), ProcessVocabulary.SERVER_METADATA_KEY,
+                    "METADATA_UNAVAILABLE", null);
+            log.warn("[OtlpParser] Process metadata write failed spanId={}, errorType={}",
+                    entity.getSpanId(), e.getClass().getSimpleName());
+            return stripProcessEvents(baseJson);
+        }
+    }
+
+    private ObjectNode processMetadata(ProcessEventValidator.IngestOutcome outcome, Instant receivedAt,
+                                       OtlpMetricPayload.Scope scope) {
+        Instant firstExpiry = receivedAt.plus(Duration.ofDays(7));
+        Instant earliest = outcome.earliestAcceptedEventTime();
+        Instant eventExpiry = (earliest == null ? receivedAt : earliest).plus(Duration.ofDays(7));
+        Instant expiresAt = eventExpiry.isBefore(firstExpiry) ? eventExpiry : firstExpiry;
+
+        ObjectNode meta = objectMapper.createObjectNode();
+        meta.put("schema_version", ProcessVocabulary.SCHEMA_VERSION);
+        meta.put("first_accepted_at", receivedAt.toString());
+        meta.put("expires_at", expiresAt.toString());
+        meta.put("process_payload_sha256", outcome.canonicalSha());
+        meta.put("template_version", ProcessVocabulary.TEMPLATE_VERSION);
+        meta.put("profile_ref", "process-profile-v1");
+        meta.put("source_scope_name", scope.getName());
+        meta.put("source_scope_version", scope.getVersion());
+        meta.put("cleanup_state", "ACTIVE");
+        meta.putArray("conflicts");
+        ObjectNode counts = meta.putObject("ingest_counts");
+        counts.put("accepted", outcome.accepted().size());
+        counts.put("rejected", outcome.rejected());
+        counts.put("dropped", outcome.dropped());
+        counts.put("expired", outcome.expiredRecords());
+        return meta;
+    }
+
+    private String stripProcessEvents(String baseJson) {
+        try {
+            JsonNode parsed = objectMapper.readTree(baseJson);
+            if (parsed instanceof ObjectNode root && root.has("otel.events") && root.get("otel.events").isArray()) {
+                ArrayNode events = (ArrayNode) root.get("otel.events");
+                for (int i = events.size() - 1; i >= 0; i--) {
+                    if (ProcessVocabulary.RECORD_EVENT_NAME.equals(events.get(i).path("name").asText(""))) {
+                        events.remove(i);
+                    }
+                }
+                if (events.isEmpty()) {
+                    root.remove("otel.events");
+                }
+                root.remove(ProcessVocabulary.SERVER_METADATA_KEY);
+                return objectMapper.writeValueAsString(root);
+            }
+        } catch (Exception ignored) {
+            // 保持原始串由下游出口策略再剥离。
+        }
+        return baseJson;
     }
 
     /**
@@ -1068,6 +1243,11 @@ public class OtlpParserService {
                 continue;
             }
             String key = attribute.getKey();
+            if (key.startsWith("obs.process.")) {
+                // 过程命名空间只允许出现在闭环事件里，普通属性一律拒绝并丢弃内容。
+                rejectionLedger.record(systemKey, key, "RESERVED_PROCESS_ATTRIBUTE", null);
+                continue;
+            }
             if (key.startsWith("openjiuwen.")) {
                 GovernedKeyGroups.Action action = groups == null
                         ? GovernedKeyGroups.Action.UNCLASSIFIED
