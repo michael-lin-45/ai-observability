@@ -1,3 +1,7 @@
+## 1109 D94 手机网关断流归因已修复
+
+下游写入 ConnectionError 退出转发并释放上游，错误归因/重复写入的干净基线已复现。修复后真 TCP 正负控和四组既有网关回归均实际 0。原生 0/91.063 秒，冷读 0/2.172 秒。同原 Task 从 WORKING 到 COMPLETED，原 Source SENT，网关一次下游断流。Root 单轮计时实测仍有 1 条 15558.8337 ms，健康网关新增 1 条。两段传输各用本段证据。正式净变化 0，四场景 PARTIAL。下一步依赖 D89 合同裁决或外部原件到达。
+
 ## 1109 D93当前原生断流故障门交付
 
 run-03 0/172.922 秒，独立只读 0/2.000 秒。原 /query Task 持久 WORKING 后断本轮 socket；同 Task COMPLETED，原事件唯一 SENT，断流阶段请求/Root 各 1、RUN-002 NO_DATA。后续新网关余额控制正常完成，累计请求/Root 各 2、query 1 条 16997.5613 ms。AOF 原值/H2/原 Source/Trace 对账，整窗模型 8，两比率 NO_DATA。生产 0 改，不签 DOM、整 P04、公开确认/资金；详 D93 报告。
