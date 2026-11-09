@@ -83,7 +83,6 @@ D78外包原件覆盖说明（1109，保留历史）：P06五轮已执行且preS
 
 D78限定交付：新六银行71零F/E/SKIP/actual0；新七问274.969秒0/完整页面门138.110秒0，7会话/59Span/23日志/整窗18模型。私有Root首次持久Working7→原始wire/H2/SQL/页7；请求7/转人工1独立，AGT-002/REL-005仍NO_DATA。原件逐SHA、自有离场，清本轮936904781逻辑B，旧拒绝路径不重试。正式94净变化0/四场景PARTIAL；详[D78报告](../tests/observability/Jiuwen-Java高码-M1-D78新闭包七问与Root开始原生报告-1109.md)。下一D79以相同合格包推进受限模拟；缺源产品/RAG继续WAITING_SOURCE。
 
-
 ## 1108 D77 当前：Root开始计数及单轮终态隔离（A1/SQL组件）
 
 SDK_ROOT_TASK_START_V1显式映射AGT-001的Root Task首次持久Working开始，私有(system,agent,owner,task)身份依R原出生/created/gen1去重；同Task续输入/内部callback不算新开始。bank.run-start-metrics.enabled缺省false，独立producer/scope/DELTA，低基数agent_id与entrypoint=sdk_root_task；八组合4输入/3Task、fake/foreign/第二Root/503互不压制与旧R开关均已验证。A1完整61项actual0。详[D77报告](../tests/observability/Jiuwen-Java高码-M1-D77私有Root开始计数与比率隔离报告-1108.md)。
@@ -205,6 +204,117 @@ D61-DEC-01：不放宽24h/5m治理，只把两个辅助入口的参数拒绝映�
 **D58当前（高优/拒算修复已到实际平台边界）：** 原缺累计起点局部均值已修；源码58项/UI54组件门及新冻结JAR/UI串行读取三原窗十二页均完成。余额明确UNAVAILABLE/基线诊断、无部分数字；推荐off/on均4次且STALE保真，关闭明确NOT_ENABLED，启用仅2候选；11关键class逐窗来自冻结JAR、原H2 SHA不变。浏览器及owned PID+birth离场，端点全闲，9份过期认证文件逐SHA后直接清4461逻辑字节。D58-T01闭至真实平台拒算，T02范围汇总分支已由D60闭至平台封存源重放边界，历史精确5m分布仍未知；四场景PARTIAL、正式94净变化0。详[D58报告](../tests/observability/Jiuwen-Java高码-M1-D58累计指标跨窗基线诊断报告-1108.md)。
 
 **D57-A当前：批准合同已完成源码/组件和隔离实际推荐准入；四信号仍PARTIAL。** 三诊断分开、count仅真实候选条数、V1永久封口、平台→S→R→A1接收就绪/生产者最后启用已落地。真实窗发现理财应用未装观察rail，S4519f78最小修复后fresh完整六银行71零F/E/SKIP；R114/S56/A1 62/平台120及UI21各独立通过。v2余额/推荐off/on各4模型、13 Span/5日志、17/19/19关键class来源及十二张页面已核，推荐off明确NOT_ENABLED，on为工具返回2条候选。余额默认页只计2/4，D58-T01 OPEN（首累计基线跨5分钟边界）为下一高优，不用非对齐API绿掩盖页面缺口。Core外部smoke BLOCKED/NOT_RUN、七问手机人工/产品来源/模拟转账/升级回退分别未闭，正式94净变化0。未现役部署、未推送、未合外包；P05 r9仍UNDECIDED。 [D57-A报告](../tests/observability/Jiuwen-Java高码-M1-D57A推荐只读回执与关闭态诊断报告-1107.md)。
+
+
+下方D57 UNDECIDED与生产0改为批准前历史快照，不再作为当前状态。
+
+**D57当前：推荐最小只读回执方案已细化，生产合同仍UNDECIDED。** 旧查询回执严格要求balance/currency，不能用虚构余额承载推荐。D56实际R/S/A1与D48平台class完成33项旧闭集表征，compile/run实际0，旧kind正控及未知新kind拒绝均符合原合同；不是新合同或真实业务通过。推荐A显式DEMO_RECOMMENDATION_RESULT_V1、只记真实推荐条目数、默认关闭/部署显式启用及跨层严格匹配；备选B保UNKNOWN先推进其他场景，已请求选择。生产源码/POM/配置0改，D56-T02 OPEN、四场景PARTIAL、Core外部smoke BLOCKED/NOT_RUN、正式94净变化0。34原件逐SHA归档后直接清理8,573,381字节自有副本，自有进程离场。 [D57报告](../tests/observability/Jiuwen-Java高码-M1-D57旧回执闭集表征与推荐合同待裁决报告-1107.md)。
+
+
+**D56当前：新S已实装，余额限定通过，推荐业务结果准入OPEN。** S39项与新六银行68项分别零F/E/SKIP，24内嵌SHA核齐，六包业务class/资源与D51相同。新S e699de60在两个真实无资金Source-v2窗加载，恢复新presentation/duration缺省命中；各窗4模型调用、13 Span/5日志及唯一私有turn/event，八张认证平台页已齐。余额RUN005 mean2999.2484ms、主链业务COMPLETED；推荐mean4029.01875ms，会话completed但因recommend_wealth未登记受控业务结果，Trace UNKNOWN/WAITING_SOURCE，D56-T02 OPEN，不放宽平台。原始THINK/Replay仍缺本轮原件，外包14:07定点无新增。Core smoke BLOCKED/NOT_RUN、四场景PARTIAL、正式94净变化0。原件1086+569件逐SHA保留，直接清理990,969,403字节派生；唯一新六包/基准/诊断保留，自有进程离场，未推送。 [D56报告](../tests/observability/Jiuwen-Java高码-M1-D56新S实装与余额推荐四信号实验报告-1107.md)。
+
+
+**D55当前：恢复首字计时缺口在S源码/组件层限定修复d24ccadf7。** v1/v2未冻结恢复反例先2红，普通入场/冻结原字节2正控绿；最小条件修复后一次相关39项零F/E/SKIP、Maven实际0。恢复后原入场起点未知就省略optional presentation，业务BODY/私有身份与结算、原始流不变；正常采集和冻结结算原字节保留。无银行重打包或现役迁移，D54-T01为SOURCE_COMPONENT_FIXED/运行迁移NOT_RUN；四场景PARTIAL、Core外部smoke BLOCKED/NOT_RUN、正式94净变化0。1645原件逐SHA归档，自有资源离场后直接清理35,129,731字节过程副本，基准/原件/外包不动。 [D55报告](../tests/observability/Jiuwen-Java高码-M1-D55恢复首字计时可用性修复报告-1107.md)。
+
+
+**D54当前：同Root余额四信号实验限定完成。** 同一/query的新私有turn唯一入库并completed，4次真实SenseNova调用对应RUN005 mean2387.8521ms，13 Span与5执行日志逐ID/源scope/纳秒核齐，主链完成来源REGISTERED_ROOT_FACT、续段UNKNOWN及完整性NOT_PROVEN独立保留；四张认证平台页面已齐。D54-T01恢复后首字epoch来源OPEN，2184ms不签全程首字，主线S跟踪，不据此判P05。无生产代码修改/Core提交/推送，Core外部smoke仍BLOCKED、四场景PARTIAL、七问人工NOT_RUN、正式94净变化0。431原件逐SHA归档，owner资源离场后直接清理63,962,017字节本轮构建/工具缓存/临时认证；原件、基准、D52及外包不动。 [D54报告](../tests/observability/Jiuwen-Java高码-M1-D54同Root余额四信号实验报告-1107.md)。
+
+
+## 2026-11-07 主线优先级、决策与外包接收
+
+**D53当前：余额叶真实模型来源及平台计量限定通过。** D51余额原JAR实际加载六类可核，SenseNova直连原SDK Task完成、query_balance一次；canonical两模型调用原字节进入D48打包平台，count2/sum4167.5025ms/mean2083.75125ms，重复累计帧不增量。独立新平台冷库5 Span/2日志逐ID及HTTP钻取齐，页面2083.8ms+STALE/UNKNOWN/无前值保原时间；新会话事实0，不能补签旧H01或四场景。无生产代码改动/Core提交/推送，四场景PARTIAL/正式94净变化0。失败原件保留，自有资源离场；172原件固化后直接清理11,676,528字节本轮构建/缓存/临时认证，C/D及D52目录不动。[D53报告](../tests/observability/Jiuwen-Java高码-M1-D53余额真实模型指标与平台证据-1107.md)。
+
+**D52当前：P06离线来源钉扎工具限定完成。** 主线按ecdf2a5固定tree接回完整离线freeze/verify/negctl/library切片，冻结和只读校验统一读取完整commit:sourceRef，旧HEAD假pin及重算自摘要/外锚仍拒绝。最终单轮26项检查通过，覆盖原7负控；真实javac/三入口仅用合成夹具，无业务服务。未合外包脏SDK inventory、未改driver/tap/UI/gateway或原manifest/baseline。真实spec与tap status仍WAITING_SOURCE，EVT-10 NOT_RUN；11:36:35Z窄核仍无新probe/collector回执。Core外部smoke BLOCKED，正式94净变化0。[D52报告](../tests/observability/Jiuwen-Java高码-P06离线来源钉扎修复报告-1107.md)。 原件已归档校验；四过程目录直接删除遭自动审批审查拒绝（仅blocked by policy），未执行/释放0，保留并不重试。
+
+**D51当前：General A1依赖缺口源码/制品限定完成。** S提交5002df0a4，仅General POM加入其他五角色已使用的A1及两项组件测试；业务Java、资源和默认配置未改。新单次Maven68项零F/E/SKIP、actual0，六个新实验JAR共24个四进口SHA一致；与D49比较六角色main class/资源全部相同，General只增加A1库。默认不开capture/GenAi、显式原开关沿用原handler并能返回确定性夹具文本、工具配置仍空；不证明真实模型测量、手机UI、stream/cancel或SDK私有终态。D49旧统一门失败仍保历史，新制品门独立通过。Core smoke仍BLOCKED，不提交Core或推远端，不签正式候选。277原件固化后直接清理939,146,363字节构建副本，D脚本5,266字节迁E；唯一新六JAR及旧D49原件保留。[M1报告D51](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md)。
+
+**D50当前：D48真实Spring/JPA留存补门完成。** 测试提交cae50cd，生产改动0；最终单次15项零F/E/SKIP（新6+原直接9），actual0。显式true/未设置默认false经真实Spring注入，完整schema.sql、Hibernate ddl-auto=none和独立MySQL模式H2，真实SpanRepository事务提交后由SQL读回，CSV六列全部取SQL，原始scope/纳秒保留。合成oracle比较0退出、1ns差异负控1退出。714个生产class与D48唯一JAR逐SHA一致，fresh测试输出，不新建运行时JAR；不是HTTP/OpenJiuwen profile/SDK原生签收。首轮默认模式15绿及第二轮MySQL元数据大小写造成6条前置失败保留，最终不拼签。5605文件固化后直接清理48,053,605字节过程副本，五脚本25,151字节迁E；原件与D48基准不动。P06原件及Core外部smoke仍缺源，正式94净变化0。[M1报告D50](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md)。
+
+**D49当前：测试资源子门恢复，观测装配仍PARTIAL。** S仅测试修复8ba90c790：身份核验后正常关闭自有Redis并断言退出0，异常仍清理/保红。D44同闭包fresh Maven实际0，所选七模块66项零F/E/SKIP，六JAR形成；20个共有生产class与D44相同，业务生产改动0。原wrapper1保留：general-assistant POM无A1，原统一四进口门未满足；按实际POM核对23个进口点不代此门PASS，general模型来源能力另核。两force控制未复现旧文件锁，不宣称必然子进程根因。287文件归档及唯一六实验JAR保留后直接清理938,672,609字节过程副本，D三脚本13,410字节迁至E原件，记录自有身份离场。Core外部smoke BLOCKED、acceptance-tests/新银行原生NOT_RUN、正式94不变。P06截至10:09Z限定核对仍缺新spec、tap status和三基线原件，缺源不占新施工名额。[M1报告D49](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md)。
+
+**D48当前：源码/组件限定完成，实际EVT-10仍NOT_RUN。** 955ab1c仅提交本轮7文件/定点parser改动，D36既有改动及用户规则仍未暂存。原始typed scope/纳秒以默认关闭v1对象保存于现有CLOB，不迁移旧库；最终单次18项Java零F/E/SKIP、33项Python通过，实际打包JAR三class加载SHA与原件一致，合成H2 CSV→转换器→原oracle通过。制品含既有未提交D36源，不能称clean HEAD候选或替换P06冻结包。真实spec仍缺独立执行预置，tap原件仍缺status，约定外包目录未见三基线；两转换器和冻结入口可交，真实“三件齐备”未完成。4602文件逐SHA归档/原JAR条目对齐后直接清理六过程目录142,801,796字节；D移出六过程脚本28,652字节至原件目录，基准/外包/现役数据不动。见[M1 D48](Jiuwen-Java高码-M1四场景最小观测基线-1106.md)与[交接合同](Jiuwen-Java高码-P06-EVT10-oracle配套交接-1107.md)。
+
+**D47新增必要前置：OPEN / 生产修复未执行。** 已定点核到parser忽略typed scope、先截原始纳秒到毫秒再入库；D36-r09实际class反汇编同结论，未指认为P06加载包。仅改SQL不够，后续须在新隔离H2证明原始scope/纳秒独立持久化与导出，负控禁止attributes/spec/tap补造、禁止归一化覆盖原时间；旧库迁移不在本轮。内存约1237MB，不与根因会话争启动/构建；限定目录仍只见资源门STOPPED，没有三基线或三入口接入回执。9原件归档校验后清理577,180字节过程副本，C/D/外包删除0。见[M1 D47](Jiuwen-Java高码-M1四场景最小观测基线-1106.md)。
+
+外部Core smoke当前状态（用户已完成来源核对）：**BLOCKED（缺JiuwenTestJava/agent_core_java源码来源及Linux/mock环境）/执行NOT_RUN**。不再重复检索；提交/推送仍受门约束。D44纠正将此门扩大到全部本地实验的解释，仅推进实验装配，绝不以A1替代外部smoke或借签正式候选。
+
+以工作簿「两线任务排序」和下表推进。每条记录来源、接收范围、正负控及剩余条件。主线单写总表与正式账本。外包进度按施工批次复查，先独立验证已交付切片，再按依赖顺序合入。
+
+| 顺序 | 工作项 | 当前状态与下一门 |
+| --- | --- | --- |
+| 基线 | M1-H01–H07 手机手工必测 | **人工手工 NOT_RUN，真实手机 UI 自动化输入关联 7/7**。D35 新隔离查询部署已逐点首页四条加三手输，同轮私有 Root、事件、会话、Trace、日志与停机 H2 对齐。H02 窄视口截图裁切，视觉呈现 PARTIAL；H04 未进解读，H07 未进 RAG。后续人工仍按七条基线保留操作及四信号。 [D35 核验](../tests/observability/evidence/jiuwen-m1-profile-composition-1107/final-verification.json) |
+| 1 | M1 手机银行余额闭环 | **业务入口与同轮持久终态通过，四信号 PARTIAL**。候选 `222795e6` 的手机前端本机转发及直达 `/query` 各一次真实余额工具、完整 BODY、唯一 Root Outbox 和冷库投影。Runtime 变更保存为 `9adb5270`，主线启动器为 `d422052`。首窗正文 FAIL 原件保留。指标与 Trace 剩余项单独跟踪。 |
+| 2 | M1 理财推荐与 M4 安全 Replay | **推荐原生定向 PASS，四信号 PARTIAL**。候选 `0ff7ea83` 的 H03 同轮真实推荐工具一次、唯一 COMPLETE 和 Outbox。日志实际钻取通过。业务扩展 `WAITING_SOURCE/NO_EXTENSION`，独立 SDK 推荐 16 个 USAGE、0 个 THINK，安全 Replay 只证 BODY。见 [当前候选](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-理财当前候选与-h07-trace-迟到复验)。 |
+| 2a | M1-T01 Trace 首读缺父 | **同批缺父修复通过 H01/H03 原生定向门**。新后端候选 `e88ab9d2` 的 26 个 Span 已逐 ID 对齐，16 条同批父子边全部父先入库，首读同批缺父为 0。5 条跨批迟到在 SDK 导出时已分开，按现有 `PARTIAL` 展示，最终读齐。见 [新候选复验](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-trace-同批修复原生复验)。 |
+| 2b | M1 Trace 首读可见性 | **OPEN**。候选 `0ff7ea83` 的 H01、H02、H03、H04 首读均少于冷库。H07 初窗冷库 0，独立补测首次 404，约 4.1 秒后同轮 4 个 Span，停窗逐 ID 对齐。迟到与缺失原件单列，待分层定位。见 [原生及迟到对账](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-理财当前候选与-h07-trace-迟到复验)。 |
+| 3 | M1 产品解读 | **OPEN，Java bank 产品来源待接入**。本轮同D32六JAR的新查询部署，H04两窗分别为理财问询和推荐，H07通用未匹配，无产品来源工具。外包新增移植草稿在workflow-bank，当前bank角色未接线，B8共享内存RAG暂缓。草稿的固定余额、目录替代推荐/工具已登记接收风险；74/74缺同轮测试原件，WAITING_SOURCE，未提交切片不接作生产交付。回复模式与语料仍归外包。 [新来源复核](../tests/observability/evidence/jiuwen-m1-profile-composition-1107/external-source-review.json) |
+| 3a | M1 七原句观测缺口 | **OPEN**。H05 演示 reranker 纠偏通过定向诊断，修复版最高 0.01、无转账叶且唯一完成。首读 Trace 暂缺，冷库同轮可读。 `BUS-001 NO_DATA`、实际客服接通、手机手工七条分别待验。BUS-001 已定位到 Java 可信用户入场与去重投递之间，现候选无指标出口。H06/H07 Root 日志及余额续段已各自补齐。见 [定向复验](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-h05-演示-reranker-转账误匹配修复)。 |
+| 3b | M1-L01 Root 流式执行日志 | **H06/H07 原生通过**。实际 Root 的 `JiuwenCoreAgentExtHandler` 接入既有执行日志桥，使用请求 Span 与私有输入轮次。S 本地提交 `f9b176e`，修前 2 例判红，修后定向 100 项、六角色合同 66 项通过。新候选两条本地完成轮均有唯一完成事件、Root 日志对及在线 Trace 钻取和冷库证据。H02 仅启动日志，无转账执行或完成事件。见 [实测报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-root-流式日志补齐与原生定向复验)。 |
+| 3c | M1-L02 余额续段日志关联 | **H01 原生通过**。S `130700549` 用私有 Source-v2 恢复身份创建独立续段 Span，保持原 turn 与原完成 Trace 的关联。H01 根续段日志对按新 Trace 钻取，冷库和平台一致，无未关联 Root 日志。H06 保留入口 Trace，H02 等待负控只有启动日志。修前回归 1 例判红，修后 101 项及六角色 66 项通过。见 [实测报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-余额续段-trace-与日志关联)。 |
+| 3d | M1-M01 指标来源核对 | **源码组件已补齐，新银行候选原生 WAITING_SOURCE**。D36真实provider dispatch的版本化canonical秒直方图已完成Core/A1与H2/query组件验证；D39原SDK样本经真实Collector/打包后端/API/页面及负控通过，保留STALE。开关默认关闭；D32/D35旧六包的RUN-005仍NO_DATA，不反认旧原轮。当前待外部Core smoke来源、提交门与新六包装载/云模型原生验证。A1诊断scope仍隔离，AGT-020 WAITING_SOURCE、BUS-020 WAITING_EXTERNAL单列。 [D36交付](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d36-源码组件交付与冷库关联) |
+| 3e | M1-H02 首句等待可见性 | **原生定向 PASS**。候选 `0ff7ea83` 的公开 SSE 5.787 秒唯一待输入，同轮首代 Root/Leaf SDK ACK、提示与唯一 `TURN_WAITING_USER/SENT` 对齐。平台冷副本补图完毕。模拟资金成功及四场景整体准出单列。见 [新候选原生报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-h02-新冻结候选原生复验)。 |
+| 4 | M1 模拟转账成功 | **隔离原 SDK 成功及确认轮关联门 PASS，四信号 PARTIAL**。候选 013669b4 证明新会话单次原 SDK 受理、单次模拟 body、持久 CONSUMED、Root/Leaf 二代 ACK 和唯一 Root COMPLETED 回执。成功回执、会话、10 个 Span 和 Root/Leaf 日志同 Trace，Root 终态日志实际钻取通过。指标缺源，Trace 业务终态和 E2E 展示另立 D33，公开 C-11 沿原 owner。 [D32 原生与四信号](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d32-原-sdk-确认轮-trace-与日志钻取) |
+| 4a | M1-D27 确认轮派发装配 | **S 组件与银行合同 PASS，确认原生 FAIL**。候选 a7f0511d 同轮受理后，实际 S 装饰器落到严格默认拒绝，Redis 冷读证实传输诊断且无确认结算。S daeaa763f 已修透传，实际 POM 938 项中 934 通过、4 跳过，银行 66 项全通过。新候选、全新模拟会话及四信号待盘位。原会话保留作只读证据。见 [实测与修复](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d27-原生装配反例与-s-单次派发修复)。 |
+| 5 | M2 外包 P06 接收 | **PARTIAL**。D1–D5 的 25 个 Span 已对账，结论限对应冻结 release。EVT-10 缺预设 phase 和独立持久精确时间、状态、scope，仍 `NOT_RUN`。原 D1–D5 的实际启动与 scope 来源只对对应 release 有效。外包 `ecdf2a5` 的离线冻结负控在主线私有副本复跑 7/7，原件 SHA 不变。追加负控复现基准写着旧 `sourceCommit` 却锁入当前 `HEAD` 的 blob。该来源冻结缺陷已由D52主线095f98a修复并接回完整离线工具切片；实际scope启动闭包/独立执行spec/status仍待原owner，原EVT-10不改签。见 [七例回执](../tests/observability/evidence/jiuwen-p06-freeze-intake-1107/receipt.json) 和 [漂移复现](../tests/observability/evidence/jiuwen-p06-freeze-intake-1107/head-drift-receipt.json)。 |
+| 接收批次 1 | P05/P05a 离线时序判定工具 | **已合入主线 `98402d39db9436874b8e62ae870de8f23318c026`**。只接外包 `93b04ee61173f5b7ad16e8429a0230b38ac81988` 的两个 Python 文件。主线独立复跑 43/43，运行态 `NOT_RUN`。五层字段、attempt 与 trace_sampled 缺源分类可供后续用，原生 UI、gateway、真实模型合同仍由外包负责。 |
+| 接收批次 2 | P10 双栈原件核验组件 | **已合入主线 `7f79686f3a1ed1a7b5dd9a803fc2219e6f38f865`**。只接外包 `58291a5b6d267292a850c06f560917c652f987f4` 的比较器切片，复用双方同 blob 的既有夹具。主线 P10 25/25、比较器回归 14/14。真实双栈仍 `NOT_RUN`。与余额运行无依赖，利用启动等待独立接收。 |
+| 等源 | P07、P13、真实拒办 P08 | P07、P13 `WAITING_SOURCE`，不占施工位。P07 的 `AGT-020` 目录保持延迟，P13 仅原件取证。P08 后置，既有 SCT05 FAIL 保留。 |
+| 独立门 | P11、P12、正式 94 案 | P11、P12 本批 `NOT_RUN`。正式基线为 85 PASS / 2 FAIL / 6 NOT_RUN / 1 SKIP。 |
+
+| 决策 | 依据及执行边界 |
+| --- | --- |
+| M1-D01 入场采用 A | 用户明确选择在 Java `/query` 内复用原 SDK 入场，保留现有网关协议。新清单显式启用只读 Source-v2，原私有 typed 状态与持久身份作为唯一裁定。超预算或断流只作诊断。 |
+| M1-D02 本机转发与模型 | 手机前端和银行网关的转发限于本机回环地址。银行模型请求直连 SenseNova，运行环境去除代理设置，沿用配置指定的 embedding。 |
+| M1-D03 SDK 正文来源 | 首窗实际发现 SDK 终态存档缺 ROLE_USER。正文读取改用原 SDK birth 与已鉴权 callback 的私有 journal 代次链，另核原 Root 持久裁定。普通外部输入或旧代次不能取得原轮正文。 |
+| M1-D04 外包接收方式 | 用户授权逐批接回可用能力和只读助手跟踪。主线按依赖挑选最小切片，核准确 commit、影响文件和负控后合入，逐项记接收结论。缺原件或依赖未闭的项进入等待队列。 |
+| M1-D05 Windows 构建证据保留 | 代次修复后的 Runtime 48 项通过。第一遍六角色因 JUnit 删除临时 Redis AOF 和日志时遇到 Windows 文件占用失败，真实退出保留。只在新源码副本上重跑完整六角色，并显式保留隔离夹具文件，继续核对所有进程离场。 |
+| M1-D06 手机手工底线与 Spring AI 对照 | 用户固定首页四条及三条手输为每轮手工验收底线，自动化可扩展。余额资产卡、转账预置选项、单轮与多轮返回、渲染及共享内存产品 RAG 由外包先提交差异分析。主线产品解读沿真实种子来源验证。用户明确 H04 正控与 H07 目录外负控，并提供了无依据答复样例。H04 的两种路径和 H07 无依据回复属于 Spring AI 对照。当前主线按 Jiuwen 基础观测证据判定，回复模式迁移由外包跟踪。 |
+| M1-D07 验证后回收 | 用户要求先固化证据和哈希，再直接清理已结束且无依赖的构建副本和过程目录。后续窗口沿用此收尾步骤。本轮已清 6 个重复 JAR 和 20 个 Maven 过程目录，D 盘实测增加 926,453,760 字节，冻结候选复核 exit 0。 |
+| M1-D08 Root 流式日志边界 | 复用现有日志桥和流式 observer 的终止判定。日志属于执行观测。Root 业务终态仍由原私有裁定和 Outbox 给出。无有效请求 Span 的日志不补写 Trace，余额续段作为单独遗留。本窗按 M1-D07 回收重复输出，D 盘可用空间实测共增 4,051,460,096 字节。 |
+| M1-D09 续作 Span 归属 | 只从经恢复的私有 Source-v2 边界读取原 turn 与原 Trace。没有入口 carrier 且采样成功时创建独立续段 Span，沿用已有 carrier 的路径保持原身份。沿余额实际续作核启动、终止、平台钻取及冷库。天气和转账首句作对照。本窗验证后直接回收重复 JAR、Maven 副本、构建目录和未使用源码，D 盘可用空间实测增加 1,831,976,960 字节。 |
+| M1-D10 指标来源与首读范围 | 同一冻结候选只读取治理指标和 Trace，不启用银行诊断 Meter。模型 Span、指标 Fact 与属性治理记录分别计数。首读到齐以实际 API 时间及冷库逐 Span ID 判定，批次总量不用于推断个别 Span 的上游来源。 |
+| M1-D11 Trace 逐 ID 分层 | 在现候选用原样回环转发量两处 OTLP 边界，保留批次、逐 ID、时点和哈希。SDK 内部队列、采集器内部与平台逐行提交不从 HTTP 200 反推。跨批迟到与同批部分可见分别建判据。此诊断只覆盖 H01/H03，P06 的独立四层及 EVT-10 按原合同。 |
+| M1-D12 同批 Trace 写入 | 先用独立 H2 写线程和读线程复现。仅在同一请求同一 Trace 中已有父 Span 时调整持久化顺序，父缺源仍按 `PARTIAL` 展示。保留真实单条落库故障的其余行、响应状态和重试去重合同。直接回归为同批、跨批、JSON 两入口、存储故障、权限投影。停止在平台组件，后续使用独立候选验证原生链路。 |
+| M1-D13 新后端原生定向门 | 后端采用父候选 Temurin 17.0.19 重新打包，拒绝首包工具链漂移和安全余量不足。可执行差异限解析器，7 个内部类仅行号变化，银行六角色和附属制品保持同 SHA。新 H2/Redis、模型直连，两跳 OTLP 观测沿用。H01/H03 各有 8 条同批父子边，全部父先入库，无同批缺父。停在专项原生门，正式账本、手机手工和资金窗口独立。 |
+| M1-D14 RUN-005 来源裁决 | 源码、六角色实际类加载、冻结制品与采集配置已定位源头缺口。建议在真实模型调用边界补唯一 GenAI 指标生产者，默认关闭并隔离验证。保留秒转毫秒、现有指标目录、银行诊断 scope。待来源裁决后再动生产。H05 只读复算单列，BUS-001 用户意图与实际客服接通分别验。 |
+| M1-D15 H05 演示路由纠偏 | 仅在关键词模式识别独立人工请求，保留转账与定分接口。首窗发现 Core 的外层指令，保留实际判红。按真实报文回归 30 项通过，第二窗 H05 走兜底、H02 仍命中转账且保持私有待输入。仅更换诊断 reranker，冻结候选不改，实际接通和 BUS-001 独立挂账。 |
+| M1-D16 原用户输入与晚到等待 | BUS-001 只计可信原用户入场，内部续作、助手和公开字段不计。原桥每次 HTTP 新建消息 ID，跨 HTTP 重试幂等尚缺绑定。H02 只读原 AOF 定位，晚到待输入的权威出口需按 140-A 硬约束验证。不得把技术诊断转成用户等待或业务终态。 |
+| M1-D17 H02 晚到待输入双证明 | 复用当前私有 Root/Leaf 持久身份、叶业务签名与原 SDK 提交封印。两条证明同时通过才可进入 Root 判定，绑定当前原始 input、Task、context、dispatch 和世代。公有字段、日志、任意 INPUT_REQUIRED、未 ACK、变化快照和旧世代均无权推进。超时或断流仅留诊断，保留原 Root 供可信来源续作。见 [原件与负控](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-h02-同轮晚到待输入权威复核)。 |
+| M1-D18 H02 原窗口接线 | R 从原 Root 流式执行按私有 dispatch 绑定回读同一首代 Leaf，最多等 30 秒。保留技术见证及既有资金交接门。Root 当前世代 CAS 成功后用既有出口投递，结算前再校原签名和 SDK ACK。外来来源、断流、超时、CAS 冲突保留原待裁定，由现有诊断扫描记录。组件证据与新制品原生准出分开。 |
+| M1-D19 H02 新候选原生复验 | R 92b4abb1、S db5c38465。C 盘 create-only 源码与私有构建，D 盘独立冻结六角色和同 SHA 平台支撑。用新 H2、Redis 与请求身份复验 H01 余额和 H02 首句，检查银行 SSE、同轮 SDK、Outbox、会话、Trace、日志与指标查询。资金关闭，余额需唯一完成，H02 首句需唯一待输入且无完成、取消或资金执行。两批 12 个已结束构建的重复 fat JAR 经冻结副本 SHA 核验后删除，保留原件、旧制品和回滚依赖。 |
+| M1-D20 理财当前候选验收 | 复用 0ff7ea83 和六角色冻结启动合同，资金关闭，使用新隔离 H2、Redis 与身份。H03 核真实推荐工具、唯一 Root 完成和同轮四信号。H04 同时跑首页原句、产品解读和稳利宝指定产品，区分路由、产品来源、默认选项和续接。H07 核无依据答复及无串用产品。另以新会话直达 SDK 采集推荐 typed THINK 与安全 Replay 来源，两轮证据分开。主线停在可观测和差异判定，Spring AI 回复模式迁移归外包。 |
+| M1-D21 H07 延迟对照 | 保留初窗冷库无 Span 原件。用相同候选的新轮只延长同 Trace 读取到 20 秒，核逐 ID 到齐，不重放旧会话。产品 RAG 无匹配与通用未匹配兜底继续分判。见 [定向证据](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-理财当前候选与-h07-trace-迟到复验)。 |
+| M1-D22 模拟转账准入定位 | 沿候选 0ff7ea83 的只读 Source-v2 开单一隔离窗，复用六角色、附属制品和新 H2 注册夹具。只送一次带收款人与金额的模拟输入，校验私有 Leaf、Root、Outbox 和资金键空间，核实际启动器拒绝配置混用。验收边界是停点及授权缺口定位，模拟成功须另有真实 PREPARED 和唯一模拟 Core 回执。T4-DISPATCH 矩阵复用，公开入口和历史 pending 不纳入本窗。已实证原 Leaf 操作存在且无 PREPARED。后续以新隔离 Demo caller 和原 SDK 入场做 schema 4 的无确认准备门，独立核归属、原 Root 目标、许可与唯一回执出口，保留只读桥限制。 |
+| M1-D23 模拟转账原 SDK 准备门 | 复用 0ff7ea83 六角色和平台原件，独立冻结 schema 4，只对 transfer 打开许可准备。C 盘放新冻结，D 盘放新 H2、Redis、Outbox 和运行原件。用已批准 Demo caller 类建立并核新归属，验证外来 caller 被拒，只发一次带收款人与金额的原 SDK 请求，校验原 Root/Leaf/SDK ACK、Core 捕获、同一 binding 的无 TTL PREPARED 和 Root 目标。资金 body、确认、历史 pending 与公开 C-11 不在准备门。叶 PREPARED 与新归属已证，Root 目标单列失败。下一修复必须证明保留技术见证时仍重验私有同轮绑定、签名和首代 ACK。错误签名、其他世代、错身份、仅公有等待、缺许可或断流均不得取得目标。 |
+| M1-D24 Root 迟到等待只读交接 | R 92b4abb1，原生反例 59442ba5。在原 SDK 已持久确认的首代 Leaf 等待重新验证签名、私有 Source-v2、原 SDK 输入、dispatch、task 与 Root 技术见证，再用现有 A1 策略核真实 PREPARED。保留原技术见证，查询保持只读。定向测同一目标、错操作、缺许可、ACK 世代变化、无可信叶与并发 Root 更新。资金执行和 C-11 单列。修前同轮目标判红，修后七族 91 项通过。实际 Runtime 新旧 JAR 在同一原生 AOF 的独立副本验证，旧拒绝、新返回一致 Origin，错签名和错 attempt 仍拒。新增运行范围仅为只读制品组件。 |
+| M1-D25 新隔离候选与持久派发准入 | 沿 R 0ba707d1、S db5c38465 和原 A1/Core，先走 S 扩展与六运行角色实际 POM 并锁依赖。拟在独立 schema 4 部署下显式开启 transfer 持久投影和原决策轨，只准新隔离 H2、Redis、Demo 归属和原 SDK。按原签名、首代 ACK、PREPARED 和可读投影核 Root 目标。正式模拟执行只有在同进程原 RequestHandler 及持久鉴权 worker 实际装配并可取原唯一回执时才进行。启动器 415528b 和新冻结 ebce3083 已通过准备门，真实投影与 Root 目标同轮对齐。候选装配缺口经包及实际加载核实，未发送确认。 |
+| M1-D26 隔离 Demo Root C-13 模拟执行 | 复用 ebce3083 完整冻结制品，Root 用独立 test-only 装配在同一 JVM 消费真实 RequestHandler、输入边界、决策来源和 Redis。采用本轮 ACL 私有文件驱动及已批准 Demo 归属，无 HTTP 决策入口。只对全新会话同一 PREPARED、投影和 Root 目标允许一次确认；核外来 caller、幂等重放、一个原 SDK 准入和唯一 body/终态/回执。独立记录实际制品、额外装配与正式 94 案边界。已实测隔离 C-13 鉴权、同请求重放、单派发、单准入、单 mock body 和 CONSUMED。Root 确认终态失败，转 D27。见 [本窗实测](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-隔离-c-13-原-sdk-模拟执行与-root-错终态)。 |
+| M1-D27 Root 确认轮持久续接与唯一结算 | Runtime 以 0ba707d1 和冻结 ebce3083 的确认轮原件为基线。选用原 Source-v2、Root 影子、Leaf ACK、推送和 Core CAS。受控原 SDK 确认只派发一次，快返释放原执行线程。由第二代 Leaf 的真实 SDK ACK、同派发签名及持久推送恢复原 Root 输入，沿原执行 CAS 续接。旧世代、仅公有 INPUT_REQUIRED、日志文案、错派发、未 ACK 及伪造来源均须判红。超时、断流或期限到期只留可追踪诊断。Runtime 本地 bc1525d0，208 项定向回归通过，成品与受测生产 class 逐项对 SHA。现有整包脚本 C 盘余量不足，下一步逐角色构建并完成新候选冻结，使用全新隔离会话核唯一业务回执、会话、Trace、日志和指标。见 [D27 实测](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d27-原-sdk-确认轮持久续接)。已 CONSUMED 的原操作禁止再确认。 |
+| M1-D28 S 遥测装配与续作盘位 | 依据实际类加载与 Redis 的 SDK_SINGLE_DISPATCH_UNSUPPORTED 修复单次能力透传，继续使用原调用 Span 与持久签名。六角色只做实际 POM 测试回归以控制磁盘开销。下一候选按滚动角色构建和双盘独立冻结，本布局启动门槛 C 1,650,057,839 字节、D 771,139,840 字节。原生按实际制品和配置校验。用户另行安排回收站清理，本线只读监测。新会话验证唯一模拟 body、Root 同轮可信回执及四信号，历史失败会话保持只读取证。 |
+| M1-D29 E 盘隔离构建与原生复验 | C、D 余量仍未达上一布局门槛。E 为本地健康 NTFS 卷，开工前实测可用 309,070,966,784 字节，本布局预检门槛 2,421,197,679 字节。源码副本、私有构建仓、独立冻结制品和新运行数据分别落在 E 盘 create-only 目录。主线保留证据索引，C、D 复用既有只读原件。固定 R bc1525d0、S daeaa763f、原 A1/Core，并以真实打包产物和新 H2、Redis 验证本轮模拟确认。 [盘位预检](../tests/observability/evidence/jiuwen-m1-d27-native-1107/repaired-disk-monitor.ndjson) |
+| M1-D30 原 SDK 主队列复用 | E 盘候选 f77f7f4b 已实际派发一次，原 Leaf 模拟 body 返回一次，持久许可 CONSUMED。Root 持久收到 Leaf 签名并进入 READY_TO_RESUME，实际 SDK 仍保留开放主队列，Root 续接等待关闭而超时。R 仅在已鉴权、绑定原 Root 持久输入的续接路径允许 tap 当前开放主队列，并保留新进程无队列路径及同一 Task/context/SDK 世代复核。真实 SDK 队列暖态首跑 11 项中 1 失败。修复后须过直接回归及新候选原生，旧 CONSUMED 只读取证。 [新窗与队列反例](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d27-单次派发原生通过与-root-队列续接反例) |
+| M1-D31 签名回执复核 | R dbcddb07 的 281 项组件回归通过，候选 21811159 原生进入 Root 续接。实际签名回执中 attempt 和 amount 经 SDK 持久读回为 Long，经验签解码为 Integer，旧 Map 比较误拒。两份原件规范化完整签名完全相同。R 改为比较双方已重新验签的规范化回执，沿用原输入身份、Leaf ACK、指纹和 Root Core CAS。待新候选和新会话验证成功终态，历史 CONSUMED 只读。 [实际续接与编码反例](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d30-root-原生续接与签名回执数值比较反例) |
+| M1-D32 原 SDK 确认轮关联与日志 | **原生定向 PASS**。R 93dee700、S f34cdd069，各自组件 105/66 全通过。新冻结候选 013669b4 的模拟确认保持一次原 SDK 派发、一次 body、二代 Root/Leaf ACK 和唯一成功。私有批次旁存采样坐标，与 Source-v2 trace/turn 匹配，Span 当场结束，旧格式沿用。成功 Trace bacddaeff858ef0a7b66acfc2493bb79 有 10 个逐 ID 对齐 Span，Root 与 Leaf 日志各一对，Root 终态日志实际钻取同 ID。新身份、原 AOF、H2、截图和实际加载 SHA 完整绑定，自有进程/端口离场。指标 NO_DATA、Trace 展示和手机手工各自记账。 [原生证据](../tests/observability/evidence/jiuwen-m1-d32-1107/run-10/observation-checks.json) |
+| M1-D33 异步确认 Trace 展示 | **业务终态来源已由D36/D37补齐；可信E2E起止仍WAITING_SOURCE**。原schema1保持拒绝，schema2真实平台已唯一绑定SDK INTERNAL Root与持久fact/turn。短入场Span仍当场结束，后续异步派发/续接不在其时窗，不能扩大成全程；Source-v2恢复边界明确不产duration_ms。00 I-8及72 N.29的CLOCK_SKEW、不可用总耗时和NOT_PROVEN完整性保留。后续需真实生命周期来源，不用名称、公共字段、重建时间或业务完成消除缺口。 [D37平台证据](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d37-sdk-root-真实平台读窗) |
+| M1-D34 Trace 迟到后的详情刷新 | **平台组件与实际前端页面 PASS**。主线 02a4849 将当前详情接入既有全局刷新及并发守卫，保留当前页签。首读404后顶栏刷新、真实30秒自动刷新、关闭晚到、撤权及系统错配已验。定向89/89，构建exit0。页面使用新前端与D32停机H2独立副本，只注入一次详情404，其后真实认证API两次均为同Trace、同10个Span。首窗私有代理端口错误已留失败原件，第二窗通过。自有PID/端口离场，证据归档验SHA后清理当轮构建、缓存、H2副本和临时目录。四场景准出、手机手工和正式94独立。 [本轮核验](../tests/observability/evidence/jiuwen-m1-trace-refresh-1107/final-verification.json) |
+| M1-D35 同源候选与手机七条 UI | **UI 输入关联门 7/7，呈现与四场景总准出 PARTIAL**。D32 六银行 JAR 同 SHA 复用，schema3查询/schema4确认组合原守卫拒绝，独立冻结无资金查询部署 efde321d，保留确认部署013669b4。新H2/Redis与七个新会话，首页四点击加三手输，每条唯一Root及同轮平台/冷库逐ID一致，第三窗canonical47Span。六完成、一待输入，资金开关全false，资金键0。首窗探针预算中止、第二窗动画截图、第三窗完整正文分别留原件；H02截图裁切单列视觉限制。自有PID/端口离场，E盘清理10,993,664字节，原件与冻结保留。 [最终核验](../tests/observability/evidence/jiuwen-m1-profile-composition-1107/final-verification.json) |
+| M1-D36 事实来源扩展施工 | **源码组件与真实冷原件关联已完成，新候选原生OPEN**。按推荐联合续作的主线选择已记决策表。新canonical模型源默认关闭/GENAI_MODEL_V1，原Trace回调与工具owner不变；Core23、A1 Full493含1条件SKIP、当前R105/S66分别有同源fresh回执。SDK Root schema2核精确INTERNAL入口、持久turn与唯一typed fact，SDK SERVER伪装及公共身份负控拒绝；平台最终定向156。原SDK两调用OTLP→H2/query count/sum/桶×1000对账；D32十Span冷原件唯一关联COMPLETED，0/0退出且原库不变。原生新六包/六角色覆盖、云模型与手机新窗未执行。Core源库要求外部jiuwen-test-java smoke，已索取来源，保留WAITING_SOURCE与未提交四文件补丁；不以组件绿替换。E2E/I-8、产品源、THINK/Replay/P13和原94保持。 [交付与续作](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d36-源码组件交付与冷库关联) · [分域原件](../tests/observability/evidence/jiuwen-m1-genai-source-1107/component-closeout.json) |
+| M1-D37 SDK Root真实平台读窗 | **真实认证HTTP及平台页面定向通过，非新银行原生**。D36后端原件与D35冻结前端读取两个D32冷副本，schema1 UNKNOWN/WAITING_SOURCE、schema2 COMPLETED/REGISTERED_ROOT_FACT。原10Span及唯一fact/turn不变，4条日志实际钻取同Trace；业务完成、技术OK、完整性NOT_PROVEN独立显示，E2E仍不可用。583列结构和七张受保护表逐行摘要一致，原库SHA不变。自有资源离场，原件验SHA后直接清理15,667,631字节副本。Core外部smoke和新银行六包/四场景原生仍待各自准入。 [平台读窗](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d37-sdk-root-真实平台读窗) |
+| M1-D38 A1完整回归与HTTP纵向补门 | **A1 Full单次493全执行；外围守卫exit1已独立核清**。已有条件门本轮启用，0F/0E/0SKIP；九个本机HTTP/A2A/SQLite内部场景与唯一事件逐条对齐。原余额成功腿与业务失败、缺扩展、MAC损坏、断传和THINK安全夹具均按原合同。首轮依赖描述符失配测试0留原件；第二轮Maven0，Python1源树守卫仅因新增class-load日志，120原源码与尾仓未变。不是外部smoke或新云模型/银行原生，不改D36历史SKIP。外包两HEAD/九SHA未变，原件校验后直接清理51,095,952字节副本，自有资源离场。 [完整报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d38-a1-完整回归与真实-http-纵向补门) |
+| M1-D39 RUN-005真实Collector与平台 | **平台集成通过，非新银行原生**。D38原SDK两调用原字节经冻结Collector到D36后端，count/sum/桶及时间/min/max逐点守恒，H2唯一RUN-005事实，count2/sum3.7753ms/mean1.88765ms；重复及diagnostic scope负控不增量。实际页面1.9ms且STALE/陈旧警示，未改采样时间凑FRESH。其它系统NO_DATA、越权403、匿名/机器采集令牌读401。原库/业务表守恒，自有服务离场，直接清理117,459,700字节副本。前失败窗留原件；Core外部smoke、新候选及四场景原生仍待各自准入。 [报告与证据](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d39-run-005-真实-collector-至平台链路) |
+| M1-D40 单采样点趋势 | **源码/组件完成，平台补门已由D41完成**。65064ca仅三前端文件，单点显圆点/多点折线/空数据不造零；真实SVG红2/4、绿4/4，相关57项与新构建exit0。同D39原件Canvas修前0/修后26标记像素，STALE/UNKNOWN和基数1保持。平台四窗各自未完成，第四窗缺finally回执保持审计缺口；不借组件补签。Core外部smoke用户确认中，新候选/四场景原生仍待门。直接删除55,301,019字节（约52.74MiB）构建/过程副本；E可用量观测增加58,089,472字节，C/D删除0，自有进程/端口离场。 [报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d40-单采样点趋势显示修复) |
+| M1-D41 D40完整平台页补门 | **已完成，四场景仍PARTIAL**。同一真实认证后端/冷库副本，旧/新前端完整页Canvas标记0/26，1.9ms/STALE/UNKNOWN和陈旧警示不变；两API仅freshness自然增长，583列/七表摘要守恒，Python/浏览器步骤0。实际class来源、命令/起止/退出及截图绑定，直接清理8,771,800字节，自有资源离场。P06仅残项文档变化，EVT-10原SQL/oracle/五轮仍缺，不改准入。D40失败历史保持，仅其当前平台页缺口闭；新原生/Core烟测不借签。[报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d41-d40完整平台页面补门) |
+| M1-D42 单桶趋势误报0% | **源码/组件与真实平台页已完成**。9dd7896仅两前端文件，独立前桶不足显示无前值，真实两桶相等0%保持；RED8项2失败/6通过、GREEN8通过、相关6文件61通过、新46文件构建0。实际认证平台页无前值+可见单点26像素、1.9ms/STALE/UNKNOWN保持，583列/七表摘要守恒。直接删除20,570,867字节（19.62MiB）本轮构建/过程副本，E可用量观测增加23,654,400字节，C/D删除0、自有资源离场；正式94净变化0，不借签新银行原生或Core缺源门。[报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d42-单桶窗内趋势的可用前值) |
+| M1-D43 四场景16格与来源前置 | **审计已完成，四场景PARTIAL/单闭环NOT_READY**。16格固定同轮session/private turn/event/Trace及配置、原件/页面SHA；28引用守恒、六查询银行JAR实际字节与原D32 manifest一致。产品全NOT_RUN，H04推荐/H07兜底不借签；D39独立样本不反填原银行NO_DATA。当前R/S入场四文件与冻结源一致，BUS-001独立入场事实、跨HTTP稳定消息身份/单一协议owner仍OPEN/WAITING_SOURCE，未实施新协议。两外包HEAD/九锚点未变，无新增准入。本轮源码/新原生0、正式94净变化0。[矩阵与前置](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md#1107-d43-四场景16格现行证据与来源前置) |
+| M1-D44 当前源码银行实验 | **FAIL，已停止**。纠正Core提交前smoke被扩大为全部本地实验门的解释；外部smoke用户确认BLOCKED/未执行，Core不提交/推送。六银行fresh目标在intent JUnit TempDir close错误处停，65/0F/1E/0SKIP、Maven1，后五模块NOT_RUN，source/seed/tail守恒。原件保留，未开新银行/平台窗；让位P06求助，不以旧绿补包。 |
+| M1-D45 P06 oracle配套 | **工具已交e3add25，实际specWAITING_SOURCE**。freeze+CSV/platform+tapA/source，最终29项单次通过（新13+原16），原harness不改；旧六列/缺status/缺scope/time/执行身份不补造。用户确认本轮15:31失败r1、投前SQL0/5、oracleNOT_RUN；collector与PRE_SQL需原owner新源码绑定单轮诊断。无预置清单不造实际spec，当前driver已改不反认旧执行SHA。D44/D45原件验SHA后清理11,565,373/116,144字节，本线已记录进程离场，外包数据0删除、正式94净变化0。[可转交命令](Jiuwen-Java高码-P06-EVT10-oracle配套交接-1107.md) |
+| M1-D46 Collector根因支持 | **只读对照已交，根因OPEN**。同SHA D39历史首日志0.183秒、1.045秒开始的OTLP请求200；不同配置/路径/工况，不替代根因会话三次基线。体积/--version时长不能直接推出全启动必慢，P06 60秒与P05 480秒尚不能合成同根或排除资源。未见当前P06典型手工双流顺序读模式，不反认旧r1根因。主线不另起collector，根因会话统一续作；P05未发请求的四信号/后两组NOT_RUN，P06 oracle不借签。 |
+
+原始 141B、1107 入场复测和方案 A 首窗失败分别保留在 [M1 四场景实测报告](../tests/observability/Jiuwen-Java高码-M1四场景最小观测基线报告-1106.md)。当前代码、制品与后续状态以该报告新增窗和本节为准。
+
+接收批次 1 原件为 [外包 revision、文件 SHA 和主线命令](../tests/observability/evidence/jiuwen-p05-timeline-intake-1107/receipt.json) 与 [逐用例判定](../tests/observability/evidence/jiuwen-p05-timeline-intake-1107/suite.json)。
+
+接收批次 2 原件为 [外包 revision、共用夹具和命令](../tests/observability/evidence/jiuwen-p10-comparator-intake-1107/receipt.json) 与 [逐用例判定](../tests/observability/evidence/jiuwen-p10-comparator-intake-1107/suite.json)。
 
 **1031 SP三方只读组件已证（R d39300f9/A1生产实现）：Root原等待+叶八元身份/参数+资金实时PREPARED联合，冻结后不重绑，消费/取消/未知返回UNCERTAIN。目标6测4F1E→全绿；Spec单模块fresh95、A1完整fresh258零失败零skip、src/整私仓守恒。尚未装Root签名origin/CAS，完整SP仍OPEN，正式85/2/6/1不变。下一真实签名waiting与原shadow冻结、FAILED receipt后重臂。详79§11.30.23/测试§39.23及组件报告。**
 
@@ -2320,6 +2430,44 @@ root-outbox 现存 14 条 DEAD（历史 HTTP500 / INVALID_INGEST_ACK）。同 ID
 幂等语义由 backend `SessionEventIngestService` 既有实现保证，本轮以历史 DEAD 事件实测闭环。outbox 侧 14 条 DEAD 的自动重投属部署运维动作（重投 API 可用），不构成本挂账的剩余缺口。
 
 </details>
+
+
+1107 D36收尾补记：源码组件结果与正式案分域不变，四场景仍PARTIAL。新Core必须与A1同批，外部smoke缺源已索取；已检查的连接GitHub查询未返回同名仓库，不借其它测试组替代。21组构建副本直接清理，删除阶段E可用量观测增加约822.90MiB；唯一过程原件受控归档，待续Core源保留。21,255字节重复ZIP因自动审批审查blocked by policy留存，作为低影响流程记录，不另占施工位。见M1报告D36资源段与同批最终复核。
+
+D52本地交付提交095f98ac364ae979107cd15a2b89449135b651b1；仅17件本轮工具/报告/证据与交接说明，用户规则及其他在途改动未暂存，未推远端。运行文件SHA与Git LF blob分列记录，不冒充跨EOL字节相等。
+
+D53交付提交01bdab8f502b0d8363266d143dacd8f9b9bc31c2（25件独立报告/原件摘要/截图），暂存区为空、未推远端。用户规则和其他在途生产改动保持原状。
+
+D54-T01 OPEN（主线S）：恢复新capture使用本地单调起点，而first_body_ms/BODY.offset_ms缺原始入场epoch绑定；先确定性覆盖restored与已冻结原字节分支，再按可用性保守输出，不将全请求墙钟当首字。P05五层UI/gateway合同仍原owner；暂无公开P05判定。D54四页面和同turn私有事实独立存档，后续推荐同Root为新施工单元。
+
+D54-T01进度覆盖：源码d24ccadf798177ed66d07eaf323fd464022d25e3及39项组件回归已交；新银行候选接入/实际恢复输出验证尚未执行，不能再称源码未修，也不能称现役已修。D54报告提交30afde86d879b82b28405ecda7e5f4aa23933e83；所有旧失败/旧采样仍保历史。
+
+D55交付回执47a675b6cc15b295e1697e48e17e89e81dbaa063（独立报告及19件精选证据）；S源码d24ccadf798177ed66d07eaf323fd464022d25e3。暂存区空、未推送；下一施工单元为新候选接入S修复及同Root推荐验证，D54旧包/旧数据不改。
+
+1107 D54/D55传输补正提交c2429ab4f67e08ff6b5cd2f51b290fa1eb8ed470：局部证据目录-text保存原件字节，Git对象逐SHA 48/48一致；用户根.gitattributes不动，旧提交归一化字节不再作为原件SHA载体。
+
+1107 13:43:11–13:43:12 UTC 外包定点增量核对：HEAD仍ecdf2a551a5e1d017000d7f9fa1c1482d17e3a80，自12:27:20Z以来既定P05/P06目录和回执无新增原件；真实spec/identity/preSQL/probe/collector三基线/rootcause/接收回执仍缺新来源，不推断owner是否已读主线交接。无扩大扫描、写外包树、启动服务或合并。
+
+| D56跟踪项 | 当前状态 | 责任及下一步 |
+| --- | --- | --- |
+| D54-T01新S实装 | EXPERIMENTAL_RUNTIME_VERIFIED | 主线S；当前余额/推荐恢复均缺省未知计时，原全程首字未测准，旧D54不追认 |
+| D56-T02推荐业务结果 | OPEN | 主线A1；先核受控receipt白名单/负控，再接可信只读推荐结果，不放宽TraceRootFactBinding，不改外包UI/gateway |
+| 推荐THINK/Replay | NOT_PROVEN / NOT_RUN | 外包P05保留完整所有权，不能从归档Task或presentation缺省推无THINK |
+| P06原件接收 | WAITING_SOURCE | 14:07:47–14:07:55Z定点仍ecdf2a5，无新spec/identity/tap status/collector原件，不重复开五轮 |
+
+D56决策台账：S依赖变化所以按实际POM/fresh重打并回归受影响集合，未变Core/R/A1逐SHA复用；新包仍实验、不绕Core外部smoke提交门。首个私有复制件权限失败保留，新attempt只改自有副本。页面新鲜度按本窗真实源时间，不强套D54旧STALE条件；推荐会话与Trace状态按来源分层，不按余额回执判据凑绿。余额三页采集与定向日志各自按实际步骤认定，不把日志脚本旧FOUR标签当Full通过。读页不重放模型/业务；清理只动校验后的E盘自有派生，原件/基准/外包不动；局部-text保入库原字节，用户根规则不覆盖。
+
+唯一下一主线单元为D56-T02最小可信推荐结果接入；产品解读、模拟转账及七问人工、升级回退分别排期。当前不从旧pending盲发确认，不借公开完成或日志推资金成功。
+
+D56交付回执c870a62e94d1cef1cb952d40974a3c1f79a95aa7（独立报告与精选证据共77件，75个被记录Git对象SHA全部与原件一致）。本地提交、未推送、暂存区空；D56-T02为下一主线单元，推荐Trace仍UNKNOWN，用户规则和其他在途源码不暂存。
+
+### 1107 D57推荐只读合同决策点
+
+D56-T02不是只登记工具名：R/S/平台闭集都要求旧query回执balance/currency，不能虚构余额。推荐A显式DEMO_RECOMMENDATION_RESULT_V1，仅真实工具结果的recommendation_count（0..32）及部署默认关闭/显式启用；新kind/tool/scope匹配、私有身份、原Root与资金门保留。备选B保留UNKNOWN并先做其他场景。当前UNDECIDED，尚未改生产合同；先做旧闭集表征与负控准备，详[可审查合同与范围](Jiuwen-Java高码-M1-D57推荐只读回执合同与接入范围-1107.md)。
+
+D57决策台账：新增kind必须先明确合同，不能借旧query字段或放宽Root准入；确认前只做不依赖新合同的表征。当前33项只证旧边界，合成fixture不冒真实工具出口。14:39:37–14:39:38Z外包定点仍ecdf2a5无新增原件/切片，不重复追缺源、不写/合并外包。唯一下一步待A/B选择；A后按方案实施和必要验证，B则推荐UNKNOWN保留并换独立场景。
+
+D57准备交付33b8455fc275b0c36564a568c12f7cea41fb7cc2：13件独立合同/报告/证据，10个记录Git对象SHA与原件一致；暂存区空、未推送。新合同选择仍UNDECIDED，不能将继续任务视为已批准新kind；生产0改，后续依A/B选择接续。
 
 
 **D67当前（高优/既有GenAI适配源码接收）：** D36/D57既有A1完整9文件切片接收；模块121源SHA全同D57。当前D57A-v2准确私有依赖闭包fresh 7类37项0F/E/SKIP、actual0/24.516秒；新JAR113生产class及4项元数据等同原native A1，旧native不扩签。默认关闭/显式GENAI_MODEL_V1，只记真实provider；Core API依赖为实验私有SHA，Core外部smoke仍缺源、不提交Core、不声明默认M2可发布。145归档条目校SHA；清理13,134,442逻辑字节可重建副本时自动审批blocked by policy，删除0、保留三目录，D67-CLEANUP OPEN。自有进程离场。四场景PARTIAL、94净变化0。详[D67报告](../tests/observability/Jiuwen-Java高码-M1-D67GenAI适配源码接收与依赖核验报告-1108.md)。
