@@ -531,19 +531,22 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
             verdict = _worst(verdict, RED)
 
     # ---- 辅助完成信号：不是根终态 ----
-    ctrl_signal = None
+    selected_ctrls = [event for event in ctrls if attempt_id and event.get("attempt_id") == attempt_id]
     if len(ctrls) > 1:
-        ctrl_signal = ctrls[0]
         reasons.append("optional_signal_duplicated")
         window["observations"].append({"ctrl_signals": len(ctrls),
-                                       "controller": [c.get("controller") for c in ctrls],
-                                       "scheduler": [c.get("scheduler") for c in ctrls]})
-    elif ctrls:
-        ctrl_signal = ctrls[0]
-    else:
+                                       "controller": [c.get("controller") for c in selected_ctrls],
+                                       "scheduler": [c.get("scheduler") for c in selected_ctrls]})
+    unbound_ctrls = [event for event in ctrls if event not in selected_ctrls]
+    if unbound_ctrls:
+        window["observations"].append({"ctrl_unbound_attempt_ids": _attempt_ids(unbound_ctrls),
+                                       "ctrl_unbound_count": len(unbound_ctrls),
+                                       "root_attempt_id": attempt_id})
+    if not selected_ctrls:
         reasons.append("optional_signal_missing")
 
-    if ctrl_signal:
+    if selected_ctrls:
+        ctrl_signal = selected_ctrls[0]
         controller, scheduler = ctrl_signal.get("controller"), ctrl_signal.get("scheduler")
         window["observations"].append({"controller": controller, "scheduler": scheduler})
         if controller != scheduler:
