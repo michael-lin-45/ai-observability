@@ -18,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (-not $MobileUiPath) {
-  $MobileUiPath = Join-Path (Split-Path -Parent $repoRoot) 'mobile-ai-bank-ui'
+  $MobileUiPath = Join-Path $repoRoot 'mobile-ui'
 }
 $MobileUiPath = [System.IO.Path]::GetFullPath($MobileUiPath)
 $mobilePackage = Join-Path $MobileUiPath 'package.json'
