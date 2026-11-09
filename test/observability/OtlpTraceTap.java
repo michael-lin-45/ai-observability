@@ -19,7 +19,7 @@
  * Ledger: one JSON object per export request, each carrying a flat span list
  *   {"label":"sdk-export","receivedAt":"...","contentType":"...","bytes":N,
  *    "spans":[{"spanId":"..","traceId":"..","parentSpanId":"..","name":"..",
- *              "startNanos":N,"endNanos":N,"_scope":"..","attributes":{..}}]}
+ *              "startNanos":N,"endNanos":N,"_scope":"..","statusCode":"..","attributes":{..}}]}
  * The span shape matches jiuwen_sdk_span_source_diff.py's normalizer (spanId/_scope/
  * attributes), so the ledger is usable as a layer original without translation.
  *
@@ -205,6 +205,12 @@ public final class OtlpTraceTap {
                     entry.put("endNanos", span.getEndTimeUnixNano());
                     entry.put("_scope", scopeName);
                     entry.put("serviceName", service);
+                    entry.put("statusCode", switch (span.getStatus().getCode()) {
+                        case STATUS_CODE_UNSET -> "UNSET";
+                        case STATUS_CODE_OK -> "OK";
+                        case STATUS_CODE_ERROR -> "ERROR";
+                        case UNRECOGNIZED -> "UNRECOGNIZED";
+                    });
                     Map<String, Object> attributes = new LinkedHashMap<>();
                     for (KeyValue kv : span.getAttributesList()) {
                         attributes.put(kv.getKey(), value(kv));

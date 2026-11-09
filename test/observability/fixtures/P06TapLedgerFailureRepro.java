@@ -1,4 +1,6 @@
 import com.sun.net.httpserver.HttpServer;
+import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
+import io.opentelemetry.proto.trace.v1.Status;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
@@ -29,6 +31,7 @@ public class P06TapLedgerFailureRepro {
         request.setAccessible(true);
         byte[] first = (byte[]) request.invoke(null, "aa01", "0af7651916cd43dd8448eb211c80319c", "first", "source", 1L);
         byte[] second = (byte[]) request.invoke(null, "aa02", "0af7651916cd43dd8448eb211c80319c", "second", "source", 2L);
+        verifyStatuses(first);
         sink.createContext("/", exchange -> {
             byte[] body = exchange.getRequestBody().readAllBytes();
             int ordinal = received.incrementAndGet();
@@ -51,6 +54,9 @@ public class P06TapLedgerFailureRepro {
             Files.delete(ledger); // empty directory owned by this invocation
             Files.move(saved, ledger);
             String text = Files.readString(ledger);
+            if (!text.contains("\"statusCode\":\"UNSET\"") || !text.contains("\"_scope\":\"source\"")) {
+                throw new AssertionError("wire status or scope missing from the ledger");
+            }
             long lines = text.lines().count();
             System.out.println("{\"firstStatus\":" + status1 + ",\"appendFailureStatus\":" + status2
                 + ",\"downstreamRequests\":" + received.get() + ",\"ledgerRecords\":" + lines
@@ -58,6 +64,21 @@ public class P06TapLedgerFailureRepro {
                 + ",\"recordedParseError\":" + text.contains("parseError") + "}");
         } finally { tap.stop(0); sink.stop(0); }
     }
+
+    private static void verifyStatuses(byte[] raw) throws Exception {
+        var request = ExportTraceServiceRequest.parseFrom(raw).toBuilder();
+        var span = request.getResourceSpansBuilder(0).getScopeSpansBuilder(0).getSpansBuilder(0);
+        String[] expected = {"UNSET", "OK", "ERROR", "UNRECOGNIZED"};
+        int[] codes = {0, 1, 2, 99};
+        for (int i = 0; i < codes.length; i++) {
+            span.setStatus(Status.newBuilder().setCodeValue(codes[i]));
+            var rows = OtlpTraceTap.describe(ExportTraceServiceRequest.parseFrom(request.build().toByteArray()));
+            if (!expected[i].equals(rows.get(0).get("statusCode")) || !"source".equals(rows.get(0).get("_scope"))) {
+                throw new AssertionError("unexpected decoded wire status or scope for code " + codes[i]);
+            }
+        }
+    }
+
     static int post(int port, byte[] body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/v1/traces").openConnection();
         connection.setConnectTimeout(3000); connection.setReadTimeout(3000);
