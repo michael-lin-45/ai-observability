@@ -307,7 +307,7 @@ class BankNativeMeterPipelineAcceptanceTest {
                     }else assertThat(receipt.path("agentStreamOutputs").size()).isZero();
                     for(var event:receipt.path("agentStreamOutputs")){
                         assertThat(event.path("type").textValue()).isIn("controller_output","task_output","llm_output","llm_usage","llm_reasoning","answer");
-                        assertThat(event.path("index").isIntegralNumber()).isTrue();assertThat(event.path("index").intValue()).isGreaterThanOrEqualTo(0);
+                        verifyAgentStreamIndex(event.path("index"));
                         assertThat(event.path("round").isIntegralNumber()).isTrue();assertThat(event.path("round").intValue()).isIn(0,1);
                         assertThat(event.path("originalPayloadValidated").isBoolean()).isTrue();assertThat(event.path("originalPayloadValidated").booleanValue()).isTrue();
                     }
@@ -371,6 +371,25 @@ class BankNativeMeterPipelineAcceptanceTest {
             }catch(Throwable failure){if(primary!=null)primary.addSuppressed(failure);else throw failure;}
         }
     }
+    private static void verifyAgentStreamIndex(JsonNode index) {
+        assertThat(index.isIntegralNumber() && index.canConvertToInt())
+                .as("agent stream index must be an exact int").isTrue();
+        assertThat(index.intValue()).isGreaterThanOrEqualTo(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "4294967296", "-4294967296", "\"0\"", "0.0", "null"})
+    void agentStreamIndexRejectsInvalidValues(String encodedIndex) throws Exception {
+        var index = json.readTree(encodedIndex);
+        assertThatThrownBy(() -> verifyAgentStreamIndex(index)).isInstanceOf(AssertionError.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, Integer.MAX_VALUE})
+    void agentStreamIndexAcceptsExactNonnegativeInt(int index) {
+        verifyAgentStreamIndex(json.getNodeFactory().numberNode(index));
+    }
+
     private void verifyAgentStreamMarkers(JsonNode receipt){
         String nonce=receipt.path("nonce").textValue();assertThat(nonce).isNotNull();assertThat(UUID.fromString(nonce).toString()).isEqualTo(nonce);
         assertThat(receipt.path("providerResponses").isArray()).isTrue();assertThat(receipt.path("providerResponses").size()).isEqualTo(2);
