@@ -161,6 +161,9 @@ class ProcessDemoAdmissionTest {
         acceptance.put("decision_id", "D02-PROCESS-DEMO-1108");
         bind();
         assertThat(at(START).reserve(List.of())).isEqualTo(RUN_SCOPE_MISMATCH);
+        acceptance.put("decision_id", "D02-PROCESS-DEMO-1109-A1");
+        bind();
+        assertThat(at(START).reserve(List.of())).isEqualTo(RUN_SCOPE_MISMATCH);
         acceptance.put("decision_id", ProcessDemoAdmission.DECISION);
         acceptance.put("acceptance_expires_at", END.plusSeconds(1).toString());
         bind();

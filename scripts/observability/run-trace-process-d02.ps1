@@ -11,11 +11,12 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'trace-process-shutdown.ps1')
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 function Hash($Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
-$windowSource = Join-Path $repo 'docs/tests/observability/evidence/d02-next-window-1109-a1/decision.json'
-$windowSha = '414d80da392c704b66fa2b11f4adb91fad26ddf550c70a880424dd6703076f51'
+$windowSource = Join-Path $repo 'docs/tests/observability/evidence/d02-next-window-1109-a2/decision.json'
+$windowSha = '82644476650e5c703471680ba6d9bae5f845e47b45f45d92769c25d8de5ce034'
 if ((Hash $windowSource) -cne $windowSha) { throw 'D02 immutable decision SHA mismatch.' }
 $window = Get-Content -LiteralPath $windowSource -Raw | ConvertFrom-Json -AsHashtable -DateKind String
 $decision = $window.decision_id
+$backendReadySeconds = 180
 $expires = [DateTimeOffset]::Parse($window.acceptance_expires_at)
 $runId = $window.run_id
 $runDir = [IO.Path]::GetFullPath($window.run_directory)
@@ -24,7 +25,7 @@ $binding = Join-Path $root "$decision.json"
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $rootAcl = Get-Acl -LiteralPath $root
 $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
-if ($decision -cne 'D02-PROCESS-DEMO-1109-A1' -or $expires -ne [DateTimeOffset]::Parse('2026-11-10T10:00:00Z') -or
+if ($decision -cne 'D02-PROCESS-DEMO-1109-A2' -or $window.backend_readiness_seconds -ne $backendReadySeconds -or $expires -ne [DateTimeOffset]::Parse('2026-11-10T10:00:00Z') -or
     $identity.User.Value -cne $window.asset_custodians.runtime_identity.Substring(8) -or
     $rootAcl.Owner -cne $window.asset_custodians.storage_identity -or -not $rootAcl.AreAccessRulesProtected -or
     (Get-Item -LiteralPath $root).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
@@ -42,12 +43,13 @@ foreach ($key in $artifacts.Keys) {
     if (-not $artifacts[$key].StartsWith("$repo\", [StringComparison]::OrdinalIgnoreCase)) { throw 'Foreign artifact path.' }
     $hashes[$key] = Hash $artifacts[$key]
 }
-$artifactLockPath = Join-Path $repo 'docs/tests/observability/evidence/d02-next-window-1109-a1/artifacts.json'
+$artifactLockPath = Join-Path $repo 'docs/tests/observability/evidence/d02-next-window-1109-a2/artifacts.json'
 if ((Resolve-Path -LiteralPath $ArtifactsManifest).Path -ne (Resolve-Path -LiteralPath $artifactLockPath).Path) {
     throw 'D02 requires the reviewed artifact manifest.'
 }
 $artifactLock = Get-Content -LiteralPath $artifactLockPath -Raw | ConvertFrom-Json -AsHashtable -DateKind String
 if ($artifactLock.decision_sha256 -cne $windowSha -or $artifactLock.runner_sha256 -cne (Hash $PSCommandPath) -or
+    $artifactLock.backend_readiness_seconds -ne $backendReadySeconds -or
     $artifactLock.shutdown_helper_sha256 -cne (Hash (Join-Path $PSScriptRoot 'trace-process-shutdown.ps1'))) {
     throw 'D02 launcher or decision pin mismatch.'
 }
@@ -121,7 +123,7 @@ if (-not $Run) {
     [pscustomobject]@{ status='PREFLIGHT_ONLY'; decision_id=$decision; window_sha256=$windowSha
         expires_utc=$expires.ToString('O'); run_id=$runId; run_directory=$runDir
         runtime_identity=$window.asset_custodians.runtime_identity; storage_identity=$rootAcl.Owner
-        artifact_sha256=$hashes; model_roles=$window.model_roles; binding_consumed=$false }
+        artifact_sha256=$hashes; model_roles=$window.model_roles; backend_readiness_seconds=$backendReadySeconds; binding_consumed=$false }
     return
 }
 
@@ -159,8 +161,8 @@ function Start-Java($Name, $Arguments, $Environment) {
     }
     $process
 }
-function Wait-Ready($Process, $Port, $Name, $Text) {
-    $until = [DateTimeOffset]::UtcNow.AddSeconds(75)
+function Wait-Ready($Process, $Port, $Name, $Text, [int]$TimeoutSeconds) {
+    $until = [DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)
     do {
         if ($Process.HasExited) { throw "$Name exited before readiness." }
         $owns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
@@ -302,7 +304,7 @@ try {
         '--observability.trace.wealth-recommend-process-facts=true',
         '--observability.trace.include-prompt=false', '--observability.trace.include-completion=false'
     ) $bankEnv
-    Wait-Ready $bankProcess $bankPort 'bank' 'Started '
+    Wait-Ready $bankProcess $bankPort 'bank' 'Started ' 75
     $obsProcess = Start-Java 'backend' @(
         '-Dfile.encoding=UTF-8', '-jar', $artifacts.backend, '--server.address=127.0.0.1', "--server.port=$obsPort",
         "--management.server.port=$opsPort", '--management.server.address=127.0.0.1',
@@ -313,7 +315,7 @@ try {
         '--observability.demo.seed-business-events=false', '--observability.trace-process.enabled=true',
         "--observability.trace-process.p0-directory=$runDir", "--observability.trace-process.p0-acceptance-sha256=$acceptanceSha"
     ) $obsEnv
-    Wait-Ready $obsProcess $obsPort 'backend' 'trusted demo producer registered'
+    Wait-Ready $obsProcess $obsPort 'backend' 'trusted demo producer registered' $backendReadySeconds
     if ((Get-Content -LiteralPath $resources -Raw | ConvertFrom-Json).admission_reason -ne 'READY') { throw 'D02 runtime refused the bound resources.' }
     New-Json (Join-Path $evidence 'runtime.json') @{
         run_id=$runId;bank_pid=$bankProcess.Id;backend_pid=$obsProcess.Id;bank_port=$bankPort;backend_port=$obsPort

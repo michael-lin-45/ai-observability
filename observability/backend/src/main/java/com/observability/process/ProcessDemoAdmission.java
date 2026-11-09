@@ -45,9 +45,9 @@ public class ProcessDemoAdmission {
     static final long DIRECTORY_QUOTA = 1024L * 1024 * 1024;
     static final long MAX_BASELINE = DIRECTORY_QUOTA / 4;
     static final long DISK_RESERVE = 2 * DIRECTORY_QUOTA;
-    static final String DECISION = "D02-PROCESS-DEMO-1109-A1";
+    static final String DECISION = "D02-PROCESS-DEMO-1109-A2";
     static final Instant ACCEPTANCE_END = Instant.parse("2026-11-10T10:00:00Z");
-    private static final String WINDOW_SHA256 = "414d80da392c704b66fa2b11f4adb91fad26ddf550c70a880424dd6703076f51";
+    private static final String WINDOW_SHA256 = "82644476650e5c703471680ba6d9bae5f845e47b45f45d92769c25d8de5ce034";
     static final String SYNTHETIC = "SYNTHETIC_ONLY";
 
     public enum Decision {
