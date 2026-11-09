@@ -16,6 +16,7 @@ import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
+import com.observability.metrics.SdkRootCohortQuery;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.metrics.RecordingRuleDerivedQuery;
@@ -83,6 +84,8 @@ public class MetricsQueryService {
             });
     private MetricQueryPort prometheusMetricQueryPort;
     private MetricQueryPort sqlMetricQueryPort;
+    @Autowired(required = false)
+    private SdkRootCohortQuery sdkRootCohortQuery;
     private MetricQueryPort businessEventFunnelQueryPort;
     private MetricQueryPort satisfactionFunnelQueryPort;
     private CachedMetricQueryService governedMetricCache;
@@ -257,7 +260,7 @@ public class MetricsQueryService {
         // The same rule applies to derived metrics: a cache entry can outlive
         // a recording-rule/formula correction and reintroduce an invalid
         // percentage such as the former 133.33% AGT-002 value.
-        if ("RUN-005".equals(query.metricId())
+        if (usesSdkRootCohort(query) || "RUN-005".equals(query.metricId())
                 // V1 range evidence bypasses historical cache payloads until cache compatibility
                 // is separately verified. Keep authorization and the configured source route.
                 || isAuthoritativeProjectionMetric(query)
@@ -275,7 +278,14 @@ public class MetricsQueryService {
         return queryGovernedUncached(query, derivationStack);
     }
 
+    private boolean usesSdkRootCohort(MetricQuery query) {
+        return sdkRootCohortQuery != null && "sql".equalsIgnoreCase(governedQuerySource) && "AGT-002".equals(query.metricId());
+    }
+
     private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack) {
+        if (usesSdkRootCohort(query)) {
+            return sdkRootCohortQuery.query(query);
+        }
         // The business/feedback projections are authoritative for their stable
         // IDs.  Even NO_DATA is meaningful here (there is no valid fact yet);
         // never fall through to an old Prometheus series or Redis cache that
