@@ -292,35 +292,62 @@ def grant_scope(opener, jar, base, user, system_key):
             "reason": f"授予系统范围失败 HTTP {status} code={code} message={message}"}
 
 
-def first_nonempty(values):
-    for value in values:
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
+def unique_identity(values):
+    identities = {value for value in values if isinstance(value, str) and value.strip()}
+    return next(iter(identities)) if len(identities) == 1 else None
 
 
 def scenario_identity(doc):
     """同轮关联键：六个字段全部原样取自场景原件，不跨场景合并、不补造。"""
     binding = doc.get("requestBinding") or {}
     same = binding.get("sameRequest") or {}
-    frames = binding.get("frames") or {}
     presence = binding.get("sixFields") or {}
-    records = (doc.get("ui") or {}).get("records") or []
-    trace_records = [r for r in records if isinstance(r, dict) and r.get("traceId")]
-    seqs = [r.get("eventSeq") for r in records if isinstance(r, dict) and r.get("eventSeq") is not None]
-    sampled = [r.get("traceSampled") for r in records if isinstance(r, dict) and r.get("traceSampled") is not None]
+    wire_ids = binding.get("wireRequestIds") or []
+    session_id = unique_identity(same.get("frameSessions") or [])
+    turn_id = unique_identity(same.get("frameTurns") or [])
+    request_id = unique_identity(wire_ids)
+    trace_id = unique_identity(same.get("frameTraceIds") or [])
+    recorded_status = same.get("status")
+    legacy = "identity" not in same
+    declared = same.get("identity")
+    records = []
+    status = "PARTIAL"
+    if recorded_status == "UNBOUND" or (wire_ids and request_id is None):
+        status = "UNBOUND"
+    elif declared is not None:
+        expected = (session_id, turn_id, request_id, trace_id)
+        if (same.get("routeMatches") is True and all(expected) and isinstance(declared, dict) and
+                tuple(declared.get(key) for key in ("sessionId", "turnId", "requestId", "traceId")) == expected):
+            status = "BOUND" if recorded_status == "BOUND" else "PARTIAL"
+        else:
+            status = "UNBOUND"
+
+    if status != "UNBOUND" and all((session_id, turn_id, request_id)) and (legacy or declared):
+        records = [record for record in (doc.get("ui") or {}).get("records") or []
+                   if isinstance(record, dict) and record.get("sessionId") == session_id and
+                   record.get("turnId") == turn_id and record.get("requestId") == request_id]
+        if legacy:
+            trace_id = unique_identity(record.get("traceId") for record in records)
+        records = [record for record in records if trace_id and record.get("traceId") == trace_id]
+        if status == "BOUND" and not records:
+            status = "PARTIAL"
+    else:
+        session_id = turn_id = request_id = trace_id = None
+
+    seqs = [r["eventSeq"] for r in records if r.get("eventSeq") is not None]
+    sampled = [r["traceSampled"] for r in records if r.get("traceSampled") is not None]
     identity = {
-        "session_id": first_nonempty(list(same.get("frameSessions") or []) + list(same.get("uiSessions") or [])),
-        "turn_id": first_nonempty(list(same.get("frameTurns") or []) + list(same.get("uiTurns") or [])),
-        "request_id": first_nonempty(list(binding.get("wireRequestIds") or [])),
+        "session_id": session_id,
+        "turn_id": turn_id,
+        "request_id": request_id,
         "cdpRequestId": binding.get("cdpRequestId"),
-        "trace_id": first_nonempty([r.get("traceId") for r in trace_records]) or
-                    (frames.get("traceId") if isinstance(frames, dict) else None),
-        "trace_sampled": sampled[0] if sampled else presence.get("trace_sampled"),
+        "trace_id": trace_id,
+        "trace_sampled": sampled[0] if sampled else None,
         "event_seq": min(seqs) if seqs else None,
         "event_seq_raw": seqs,
         "sixFieldsPresence": presence,
-        "requestBindingStatus": same.get("status"),
+        "requestBindingStatus": status,
+        "recordedRequestBindingStatus": recorded_status,
         "attemptIdInFrames": binding.get("attemptId", {}).get("status") if isinstance(binding.get("attemptId"), dict) else None,
     }
     identity["missing"] = [key for key in ("session_id", "turn_id", "request_id", "trace_id")
@@ -980,7 +1007,7 @@ def main():
                 "ui_arrival": layer_status(doc, "ui_arrival"),
                 "ui_render": layer_status(doc, "ui_render"),
                 "screenshot": (doc.get("screenshot") or {}).get("file"),
-                "sameRequest": (doc.get("requestBinding") or {}).get("sameRequest", {}).get("status"),
+                "sameRequest": identity["requestBindingStatus"],
             },
             "signals": signals,
             "logProbe": logs,

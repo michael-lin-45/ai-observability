@@ -902,6 +902,7 @@ async function captureSameRequest(requestId, scenarioName, cdpMessages) {
     file: null, fileBytes: 0, fileSha256: null,
     presence: null, attemptValues: [], notes: [],
     docSessions: [], docTurns: [], docSeqs: [], wireRequestIds: [], docTraceIds: [],
+    identities: [], completeIdentity: false,
   }
   if (!requestId) {
     record.notes.push('routing.matchedRequests 为空，无 requestId 可绑定')
@@ -948,6 +949,13 @@ async function captureSameRequest(requestId, scenarioName, cdpMessages) {
     record.docSeqs = docs.map((d) => d && d.event_seq).filter((v) => v != null)
     record.wireRequestIds = [...new Set(docs.map((d) => d && d.request_id).filter(Boolean))]
     record.docTraceIds = [...new Set(docs.map((d) => d && d.trace_id).filter(Boolean))]
+    const identities = docs.map((doc) => ({
+      sessionId: doc?.session_id, turnId: doc?.turn_id, requestId: doc?.request_id, traceId: doc?.trace_id,
+    }))
+    const complete = identities.filter((identity) =>
+      Object.values(identity).every((value) => typeof value === 'string' && value.trim()))
+    record.identities = [...new Set(complete.map((identity) => JSON.stringify(identity)))].map((key) => JSON.parse(key))
+    record.completeIdentity = complete.length > 0 && complete.length === docs.length
   } else if (!record.notes.length) {
     record.notes.push('该请求没有可取得的帧字节')
   }
@@ -1001,36 +1009,39 @@ function readOutbox(sessionIds) {
   }
 }
 
-/** 同一请求绑定：帧 / UI 增量 / outbox 三源按 requestId+session+turn 对齐，缺一不合并。 */
+/** 同一请求绑定：CDP 路由、帧与 UI 对齐四键，outbox 另按其实际提供的三键核对。 */
 function bindScenarioEvidence({ scenario, routing, records, frames }) {
   const docSessions = new Set(frames.docSessions || [])
   const recSessions = new Set(records.map((r) => r.sessionId).filter(Boolean))
   const docTurns = new Set(frames.docTurns || [])
   const recTurns = new Set(records.map((r) => r.turnId).filter(Boolean))
   const frameSeqs = frames.docSeqs || []
-  const uiSeqs = records.map((r) => r.eventSeq).filter((v) => v != null)
-  const outbox = readOutbox([...recSessions, ...docSessions])
-  // 帧给出 turn 时只保留该 turn 的 outbox 行；不给 turn 才退回 session 全量并标注。
-  const outboxRows = docTurns.size
-    ? outbox.rows.filter((r) => docTurns.has(r.turnId))
-    : outbox.rows
-  const outboxFilteredBy = docTurns.size ? 'frame_turn_ids' : 'session_all_rows'
+  const routeMatches = Boolean(frames.requestId &&
+    routing.matchedRequests.some((request) => request.requestId === frames.requestId) &&
+    routing.matchedResponses.some((response) => response.requestId === frames.requestId))
+  const identities = frames.identities || []
+  const identity = routeMatches && frames.completeIdentity && identities.length === 1 ? identities[0] : null
+  const uiRecords = identity ? records.filter((record) =>
+    record.sessionId === identity.sessionId && record.turnId === identity.turnId &&
+    record.requestId === identity.requestId && record.traceId === identity.traceId) : []
+  const uiSeqs = uiRecords.map((r) => r.eventSeq).filter((v) => v != null)
+  const outbox = readOutbox(identity ? [identity.sessionId] : [])
+  const outboxRows = identity ? outbox.rows.filter((row) => row.sessionId === identity.sessionId &&
+    row.turnId === identity.turnId && row.traceId === identity.traceId) : []
   const outboxTurns = new Set(outboxRows.map((r) => r.turnId).filter(Boolean))
-  const sessionAgree = docSessions.size ? [...docSessions].every((s) => recSessions.has(s)) : null
-  const turnAgree = docTurns.size ? [...docTurns].every((t) => recTurns.has(t) || outboxTurns.has(t)) : null
-  const sameRequestStatus = !frames.requestId
+  const sessionAgree = identity ? uiRecords.length > 0 : null
+  const turnAgree = identity ? uiRecords.length > 0 || outboxRows.length > 0 : null
+  const sameRequestStatus = !routeMatches || identities.length > 1
     ? 'UNBOUND'
-    : sessionAgree === false
-      ? 'UNBOUND'
-      : sessionAgree === true && turnAgree === true
-        ? 'BOUND'
-        : 'PARTIAL'
+    : uiRecords.length > 0 && outboxRows.length > 0 ? 'BOUND' : 'PARTIAL'
   return {
     scenario,
     cdpRequestId: frames.requestId,
     wireRequestIds: frames.wireRequestIds || [],
     sameRequest: {
       status: sameRequestStatus,
+      identity,
+      routeMatches,
       requestIdSource: 'routing.matchedRequests（该场景实际聊天请求）',
       idSpaces: 'cdpRequestId 为 CDP 网络请求标识；wireRequestIds 为 SSE 帧内 request_id 字段，两者不是同一命名空间',
       sessionAgree,
@@ -1038,20 +1049,21 @@ function bindScenarioEvidence({ scenario, routing, records, frames }) {
       frameSessions: [...docSessions],
       uiSessions: [...recSessions],
       frameTurns: [...docTurns],
+      frameTraceIds: frames.docTraceIds || [],
       uiTurns: [...recTurns],
-      note: 'requestId 锁定同一请求；session/turn 不一致时只报 PARTIAL/UNBOUND，不跨请求合并',
+      note: 'UI 绑定 session/turn/request/trace；outbox 按原生 session/turn/trace 对齐。缺源为 PARTIAL，路由或身份冲突为 UNBOUND',
     },
     sixFields: frames.presence,
     attemptId: frames.presence && frames.presence.attempt_id
       ? { status: 'FOUND', values: frames.attemptValues }
-      : { status: 'MISSING', note: '帧与 outbox 均未出现 attempt_id；只报缺失，不推定原因' },
-    uiDelta: { status: records.length ? 'FOUND' : 'MISSING', recordCount: records.length, eventSeqs: uiSeqs },
+      : { status: 'MISSING', note: '原帧未提供 attempt_id；只报缺失，不推定原因' },
+    uiDelta: { status: uiRecords.length ? 'FOUND' : 'MISSING', recordCount: uiRecords.length, eventSeqs: uiSeqs },
     outbox: {
-      status: outbox.status,
+      status: outbox.status === 'FOUND' && !outboxRows.length ? 'EMPTY' : outbox.status,
       configured: outbox.configured,
       reason: outbox.reason,
       basename: outbox.basename,
-      filteredBy: outboxFilteredBy,
+      filteredBy: identity ? 'frame_session_turn_trace' : 'no_frame_identity',
       rowCount: outboxRows.length,
       sessionTotalRows: outbox.rows.length,
       eventTypes: [...new Set(outboxRows.map((r) => r.eventType).filter(Boolean))],

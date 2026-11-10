@@ -385,4 +385,10 @@ Windows 定向 13 项通过，非法长度、分段早拒及截断三项连续�
 
 r18 复核纠正历史归档关于“窗口内无 root-terminal.json”的括注。四份逐请求 journal 与原 UI 记录逐条按 session/turn/request/trace 对齐，再通过 receipt ID 和序号与原 SQLite 库及 WAL 的私有副本核对。四条本地输入结算分别对应 `TURN_COMPLETED` 序号 1 至 4。只有第 4 条持有该采购场景归档的同请求原 SSE `CHUNK → COMPLETE → [DONE]`。四条 UI 均有到达与 render hook，各自的 `paintEvidence=false`。r18 原件和 r6 平台轮次分别保留。
 
-待主线裁决的范围是 Workflow 追问的状态投影。当前 Controller 先调用 `WorkflowInputBoundary.completed`，带 `question` 时再发 `INTERRUPTED`，随后 journal 仍记 `completed`。需要主线确认 Workflow 适配器输入结算如何与 D89 整 Root 的 `WAITING_INPUT` 对齐，以及下一轮要采哪份权威状态。当前按历史输入结算签收。模型完成、真实 attempt、辅助完成、取消回退和 THINK/Replay 仍待同轮来源。新原生窗口与正式案 `NOT_RUN`，净变化 0。唯一下一步是取得主线裁定及同轮模型/网关/原 UI 来源，按各请求重采。[逐项对账、启动绑定与差分](../tests/observability/evidence/closure70-1110-handoff/p05-request-scope-r18-lock.json)
+主线已裁定 Workflow 追问的状态归属。r18 的 `TURN_COMPLETED` 按各请求的 input settlement 签收，SSE `INTERRUPTED` 属于业务等待。主线当前 Workflow Controller 是只读载体。D89 以 Runtime 原 SDK Root 的 typed Source 和 epoch 为权威，现有 D89 原生证据未覆盖 W 的采购路径。该路径今后若进入主线，先建立同 Root 与代次的绑定，再单列状态契约及负控。模型完成、真实 attempt、辅助完成、取消回退和 THINK/Replay 仍待同轮来源。新原生窗口与正式案 `NOT_RUN`，净变化 0。[逐项对账、启动绑定与差分](../tests/observability/evidence/closure70-1110-handoff/p05-request-scope-r18-lock.json)
+
+### P05 / 原帧与四信号矩阵精确关联
+
+r18 的旧矩阵把末次 wire request 与首轮 UI Trace 拼接。旧驱动也允许同 turn 的其他 request、Trace 或 outbox 行参与 `BOUND`。新驱动先核 CDP 路由和原帧唯一四键，再以 session/turn/request/trace 取原 UI 记录，以 outbox 自有的 session/turn/trace 取持久行。矩阵单独显示原档状态，历史缺帧四键字段时把本次重生成的绑定限为 `PARTIAL`，只从同 session/turn/request 的唯一 UI Trace 取索引。
+
+驱动 7 项、矩阵 5 项定向反例均由退出 1 转为 0。用历史 r18 原 SSE 和原 UI、SQLite 私有副本重放，末次请求只关联原 Trace、UI 序号 1/2 与 outbox 序号 4。r12 六场景和 r18 三场景的独立离线矩阵均退出 0，平台层按各轮保留 `NOT_RUN`。新隔离服务启动、新原生及正式案 `NOT_RUN`，净变化 0。下一步在同一冻结候选采到真实 attempt、网关、模型完成和原 UI 画面后，逐请求复核新绑定。[差分、离线命令与原件](../tests/observability/evidence/closure70-1110-handoff/p05-wire-identity-lock.json)
