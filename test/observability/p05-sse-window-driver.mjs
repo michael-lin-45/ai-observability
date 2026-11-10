@@ -32,9 +32,11 @@
  * 配置优先级：命令行 > 环境变量 > DEFAULTS。所有入口/路径/端口都不写死在流程里。
  */
 import { execFileSync, spawn } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 /** 真实窗口固定候选：只读场景；驱动不自动判定业务只读性，候选由本表冻结。 */
 const FIXED_CANDIDATES = [
@@ -53,11 +55,16 @@ const DEFAULTS = {
   debugPort: 9333,
   chrome: 'C:\\Users\\Administrator\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe',
   renderTimeoutMs: 45000,
+  appReadyTimeoutMs: 180000,
   evidenceWaitMs: 3000,
   platformTimeoutMs: 5000,
   cdpTimeoutMs: 30000,
   scenarios: FIXED_CANDIDATES.map((c) => `${c.name}=${c.text}`).join(';;'),
+  stepWaitMs: 5000,
   hiddenText: FIXED_CANDIDATES[0].text,
+  hiddenTextSupported: '',
+  outboxDb: '',
+  windowForeground: false,
   pwsh: 'pwsh.exe',
 }
 
@@ -74,6 +81,7 @@ const ENV = {
   debugPort: 'P05_DEBUG_PORT',
   chrome: 'P05_CHROME',
   renderTimeoutMs: 'P05_RENDER_TIMEOUT_MS',
+  appReadyTimeoutMs: 'P05_APP_READY_TIMEOUT_MS',
   evidenceWaitMs: 'P05_EVIDENCE_WAIT_MS',
   platformTimeoutMs: 'P05_PLATFORM_TIMEOUT_MS',
   cdpTimeoutMs: 'P05_CDP_TIMEOUT_MS',
@@ -82,7 +90,11 @@ const ENV = {
   executionId: 'P05_EXECUTION_ID',
   servicePorts: 'P05_SERVICE_PORTS',
   scenarios: 'P05_SCENARIOS',
+  stepWaitMs: 'P05_STEP_WAIT_MS',
   hiddenText: 'P05_HIDDEN_TEXT',
+  hiddenTextSupported: 'P05_HIDDEN_TEXT_SUPPORTED',
+  outboxDb: 'P05_OUTBOX_DB',
+  windowForeground: 'P05_WINDOW_FOREGROUND',
   probeEvidence: 'P05_PROBE_EVIDENCE',
   pwsh: 'P05_PWSH',
 }
@@ -104,22 +116,32 @@ const VALUE_ARGS = {
   '--debug-port': 'debugPort',
   '--chrome': 'chrome',
   '--render-timeout-ms': 'renderTimeoutMs',
+  '--app-ready-timeout-ms': 'appReadyTimeoutMs',
   '--evidence-wait-ms': 'evidenceWaitMs',
   '--platform-timeout-ms': 'platformTimeoutMs',
   '--cdp-timeout-ms': 'cdpTimeoutMs',
   '--service-ports': 'servicePorts',
   '--hidden-text': 'hiddenText',
+  '--hidden-text-supported': 'hiddenTextSupported',
+  '--outbox-db': 'outboxDb',
+  '--metrics-url': 'metricsUrl',
   '--probe-evidence': 'probeEvidence',
   '--pwsh': 'pwsh',
   '--scenario': 'scenario',
+  '--steps': 'steps',
+  '--step-wait-ms': 'stepWaitMs',
 }
 
 const BOOL_ARGS = new Set(['--dry-run'])
 
 function parseArgs(argv) {
-  const out = { positional: [], scenario: [] }
+  const out = { positional: [], scenario: [], steps: [] }
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
+    if (token === '--foreground-window') {
+      out.foregroundWindow = true
+      continue
+    }
     if (BOOL_ARGS.has(token)) {
       out.dryRun = true
       continue
@@ -136,6 +158,7 @@ function parseArgs(argv) {
     const value = inline != null ? inline : argv[(i += 1)]
     if (value == null) throw new Error(`参数 ${key} 缺少取值`)
     if (name === 'scenario') out.scenario.push(value)
+    else if (name === 'steps') out.steps.push(value)
     else out[name] = value
   }
   return out
@@ -175,6 +198,41 @@ function parseScenarios(raw) {
   return parts.map(parseScenario)
 }
 
+/**
+ * 步骤链：`--steps name=<json>` 可重复；json 是步骤数组，元素形如 {"click":"买入"}。
+ * 可选能力，默认不传时 CONFIG.stepChains 为空，runScenario 的既有路径逐行不变。
+ */
+function parseStepChain(raw) {
+  const idx = raw.indexOf('=')
+  if (idx < 0) throw new Error(`步骤链格式应为 name=<json>：${raw}`)
+  const name = raw.slice(0, idx).trim()
+  const json = raw.slice(idx + 1).trim()
+  if (!name) throw new Error(`步骤链场景名不可为空：${raw}`)
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new Error(`步骤链场景名只允许字母数字._-：${name}`)
+  let rawSteps
+  try { rawSteps = JSON.parse(json) } catch (error) { throw new Error(`步骤链不是合法 JSON（${name}）：${error.message}`) }
+  if (!Array.isArray(rawSteps) || !rawSteps.length) throw new Error(`步骤链必须是非空数组（${name}）：${json}`)
+  const steps = rawSteps.map((step, i) => {
+    if (!step || typeof step !== 'object' || Array.isArray(step)) {
+      throw new Error(`第 ${i + 1} 步必须是对象（${name}）：${JSON.stringify(step)}`)
+    }
+    const click = typeof step.click === 'string' ? step.click.trim() : ''
+    if (!click) throw new Error(`第 ${i + 1} 步缺少非空 "click" 文本（${name}）：${JSON.stringify(step)}`)
+    return { index: i + 1, click }
+  })
+  return { name, steps }
+}
+
+function parseStepChains(rawList) {
+  const chains = new Map()
+  for (const raw of rawList) {
+    const { name, steps } = parseStepChain(raw)
+    if (chains.has(name)) throw new Error(`步骤链重复定义场景：${name}`)
+    chains.set(name, steps)
+  }
+  return chains
+}
+
 const executionId = String(pick('executionId', '') ||
   `exec-${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${process.pid}`)
 if (!/^[A-Za-z0-9._-]+$/.test(executionId)) throw new Error(`executionId 只允许字母数字._-：${executionId}`)
@@ -198,12 +256,23 @@ const CONFIG = {
   debugPort: pickInt('debugPort', DEFAULTS.debugPort),
   chrome: pick('chrome', DEFAULTS.chrome),
   renderTimeoutMs: Number(pick('renderTimeoutMs', DEFAULTS.renderTimeoutMs)),
+  appReadyTimeoutMs: Number(pick('appReadyTimeoutMs', DEFAULTS.appReadyTimeoutMs)),
   evidenceWaitMs: Number(pick('evidenceWaitMs', DEFAULTS.evidenceWaitMs)),
   platformTimeoutMs: Number(pick('platformTimeoutMs', DEFAULTS.platformTimeoutMs)),
   cdpTimeoutMs: Number(pick('cdpTimeoutMs', DEFAULTS.cdpTimeoutMs)),
+  stepWaitMs: Number(pick('stepWaitMs', DEFAULTS.stepWaitMs)),
   hiddenText: pick('hiddenText', DEFAULTS.hiddenText),
+  hiddenTextSupported: pick('hiddenTextSupported', DEFAULTS.hiddenTextSupported),
+  outboxDb: pick('outboxDb', DEFAULTS.outboxDb),
+  // collector 自指标（otelcol 的 Prometheus 自指标），场景前后各抓一次求差；只读，不启停组件。
+  metricsUrl: pick('metricsUrl', 'http://127.0.0.1:19320/metrics'),
+  // 导出批刷新等待：span 批量导出默认有几秒滞后，收尾后先等再抓，避免增量跨窗串到下一场景。
+  metricsSettleMs: Number(pick('metricsSettleMs', 6000)),
+  windowForeground: Boolean(args.foregroundWindow) ||
+    ['1', 'true', 'yes'].includes(String(pick('windowForeground', 'false')).toLowerCase()),
   pwsh: pick('pwsh', DEFAULTS.pwsh),
   scenario: [],
+  stepChains: new Map(),
 }
 
 if (!['chain-excluded', 'in-chain'].includes(CONFIG.gatewayMode)) {
@@ -233,6 +302,19 @@ CONFIG.scenario = args.scenario.length
   ? args.scenario.map(parseScenario)
   : parseScenarios(pick('scenarios', DEFAULTS.scenarios))
 
+// 可选步骤链：只挂在显式 --steps 命名的可见场景上；未配置时为空 Map，既有流程不走这段。
+CONFIG.stepChains = parseStepChains(args.steps)
+const scenarioNames = new Set(CONFIG.scenario.map((s) => s.name))
+for (const stepName of CONFIG.stepChains.keys()) {
+  if (!scenarioNames.has(stepName)) throw new Error(`--steps 引用了未在 --scenario 中定义的场景：${stepName}`)
+}
+
+// 隐藏页场景：负控恒跑；合法余额正控仅在显式给出文本时追加（缺省不改现有行为）。
+CONFIG.hiddenScenario = [{ name: 'hidden', text: CONFIG.hiddenText }]
+if (CONFIG.hiddenTextSupported) {
+  CONFIG.hiddenScenario.push({ name: 'hidden-supported', text: CONFIG.hiddenTextSupported })
+}
+
 const LOCK = path.join(CONFIG.run, '.p05-sse-driver.lock')
 const CLAIM = path.join(CONFIG.artifactsDir, '.execution-claim')
 
@@ -240,30 +322,139 @@ const CLAIM = path.join(CONFIG.artifactsDir, '.execution-claim')
 const safeName = (value) => String(value).replace(/[^A-Za-z0-9._-]/g, '_')
 const EVIDENCE_FILES = ['timeline.json', 'root-terminal.json', 'settlement-unavailable.json', 'transport-failure.json']
 
-/** 只读端口归属摘录：不启停任何进程，仅查询当前监听者。 */
+/** 进程名（只读）：tasklist 直调，避免 pwsh 启动开销。 */
+function processNameOf(pid) {
+  try {
+    const raw = execFileSync('tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {
+      encoding: 'utf8', timeout: 10000,
+    })
+    const match = raw.trim().match(/^"([^"]+)"/)
+    return match ? match[1] : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 只读端口归属摘录：不启停任何进程，仅查询当前监听者。
+ * 用 netstat 直调并在本进程解析（实测 82ms）；本机 pwsh Get-NetTCPConnection 单次 27s，
+ * 超出调用超时会静默返回空表，导致归属恒不可证。
+ * 必须同时取 TCP 与 TCPv6：`-p TCP` 只含 IPv4，会漏掉 `[::1]` 类监听（实测 port 49668 即被漏掉）。
+ */
 function listenerSnapshot(ports) {
   if (!ports.length) return { checkedAt: new Date().toISOString(), ports: [], listeners: [], error: 'no ports' }
-  const cmd = [
-    `Get-NetTCPConnection -LocalPort ${ports.join(',')} -State Listen -ErrorAction SilentlyContinue |`,
-    'ForEach-Object {',
-    '  $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue;',
-    "  '{0}|{1}|{2}|{3}' -f $_.LocalPort, $_.OwningProcess, $p.ProcessName, $p.StartTime",
-    '}',
-  ].join(' ') + '; exit 0'
+  const source = 'netstat -ano -p TCP+TCPv6'
   try {
-    const raw = execFileSync(CONFIG.pwsh, ['-NoProfile', '-Command', cmd], {
-      encoding: 'utf8', timeout: 20000,
-    })
-    const listeners = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
-      const [port, pid, name, started] = line.split('|')
-      return { port: Number(port), pid: Number(pid), processName: name, started: started || null }
-    })
-    return { checkedAt: new Date().toISOString(), ports, listeners, error: null }
+    const raw = ['TCP', 'TCPv6']
+      .map((family) => execFileSync('netstat.exe', ['-ano', '-p', family], { encoding: 'utf8', timeout: 30000 }))
+      .join('\n')
+    const seen = new Map()
+    for (const line of raw.split(/\r?\n/)) {
+      const match = line.trim().match(/^TCP\s+(\S+)\s+(\S+)\s+LISTENING\s+(\d+)$/)
+      if (!match) continue
+      const local = match[1]
+      const idx = local.lastIndexOf(':')
+      if (idx < 0) continue
+      const port = Number(local.slice(idx + 1))
+      if (!ports.includes(port)) continue
+      const pid = Number(match[3])
+      const key = `${port}|${pid}`
+      if (seen.has(key)) continue
+      seen.set(key, { port, pid, processName: processNameOf(pid), started: null })
+    }
+    return { checkedAt: new Date().toISOString(), ports, listeners: [...seen.values()], error: null, source }
   } catch (error) {
     return {
-      checkedAt: new Date().toISOString(), ports, listeners: [], error: String(error.message || error),
+      checkedAt: new Date().toISOString(), ports, listeners: [], error: String(error.message || error), source,
     }
   }
+}
+
+/**
+ * collector 自指标快照（只读）：场景发出前 / 收尾后各抓一次 19320/metrics，按计数器名求差。
+ * 归属只能是「场景时间窗」：otelcol 的 Prometheus 计数器没有 request 标签，不能按 requestId 归属；
+ * 差值只代表 collector 流水线计数有增量，不代表平台业务指标已产出（载体目前只发 Trace）。
+ */
+const METRICS_COUNTERS = [
+  'otelcol_receiver_accepted_spans',
+  'otelcol_receiver_refused_spans',
+  'otelcol_receiver_failed_spans',
+  'otelcol_receiver_accepted_log_records',
+  'otelcol_receiver_refused_log_records',
+  'otelcol_receiver_failed_log_records',
+  'otelcol_exporter_sent_spans',
+  'otelcol_exporter_send_failed_spans',
+  'otelcol_exporter_sent_log_records',
+  'otelcol_exporter_send_failed_log_records',
+]
+
+/** 一次 /metrics 抓取：不抛错，失败也落盘（status=scrape_failed），避免因取数失败中断场景。 */
+async function scrapeMetrics() {
+  const at = new Date().toISOString()
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 5000)
+    let res
+    try {
+      res = await fetch(CONFIG.metricsUrl, { signal: controller.signal })
+    } finally {
+      clearTimeout(timer)
+    }
+    const body = await res.text()
+    const counters = {}
+    const families = []
+    for (const line of body.split(/\r?\n/)) {
+      if (line.startsWith('# TYPE ')) {
+        families.push(line.split(/\s+/)[2])
+        continue
+      }
+      const match = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+([0-9.eE+-]+)\s*$/)
+      if (!match || !METRICS_COUNTERS.includes(match[1])) continue
+      counters[match[1]] = (counters[match[1]] || 0) + Number(match[3])
+    }
+    return { ok: res.ok, at, url: CONFIG.metricsUrl, httpStatus: res.status,
+      bytes: body.length, counters, familyCount: families.length,
+      familyNames: families.slice(0, 60), error: null }
+  } catch (error) {
+    return { ok: false, at, url: CONFIG.metricsUrl, httpStatus: null,
+      bytes: 0, counters: {}, error: String((error && error.message) || error) }
+  }
+}
+
+/** 收尾后快照：先按 metricsSettleMs 等待导出批刷新，再抓取，避免 span 批量导出滞后把增量算进下一场景窗口。 */
+async function scrapeMetricsAfterSettle() {
+  await sleep(CONFIG.metricsSettleMs)
+  const snapshot = await scrapeMetrics()
+  snapshot.settleMs = CONFIG.metricsSettleMs
+  return snapshot
+}
+
+/** 场景前后快照求差；字段名与文案只表达时间窗归属，不暗示 requestId 标签归属。 */
+function metricsDelta(before, after) {
+  const payload = {
+    attribution: 'scenario_time_window',
+    attributionNote: 'collector /metrics 计数器无 request 标签；差值按场景时间窗归属，不是 requestId 标签归属',
+    scopeNote: 'observed 只代表该窗内 collector 流水线计数有增量，不代表业务指标已产出',
+    url: CONFIG.metricsUrl,
+    counters: METRICS_COUNTERS,
+    window: { start: before.at, end: after.at, settleMs: after.settleMs || 0 },
+    before,
+    after,
+  }
+  if (!before.ok || !after.ok) {
+    return { ...payload, status: 'scrape_failed', delta: null,
+      error: before.error || after.error || `http_${before.httpStatus || after.httpStatus}` }
+  }
+  const delta = {}
+  let observed = false
+  let resetDetected = false
+  for (const name of METRICS_COUNTERS) {
+    const value = (after.counters[name] || 0) - (before.counters[name] || 0)
+    delta[name] = value
+    if (value > 0) observed = true
+    if (value < 0) resetDetected = true
+  }
+  return { ...payload, status: observed ? 'observed' : 'zero_delta', delta, resetDetected }
 }
 
 /** 进程祖先链（只读）：用于确认调试口占用者是本次 spawn 的 Chrome 或其子进程。 */
@@ -356,22 +547,35 @@ if (CONFIG.dryRun) {
     evidenceDir: CONFIG.evidenceDir,
     evidenceDirExists: evidenceExists,
     evidenceDirWillBeCreatedByWindow: !evidenceExists,
+    windowForeground: CONFIG.windowForeground,
+    foregroundNote: CONFIG.windowForeground
+      ? '开窗前会把自有 Chrome 窗口置前；可见性/窗口状态与 rAF 探针逐场景落盘，不伪造 paintEvidence'
+      : '不置前；页面若被遮挡，document.hidden 可能为 true，绘制证据会如实记 false',
     evidenceLayout: '<evidenceDir>/<session_id>/<request_id>/{timeline,root-terminal,settlement-unavailable,transport-failure}.json',
-    expectedOutputs: CONFIG.scenario.flatMap((s) => [
-      path.join(CONFIG.artifactsDir, `scenario-${s.name}.json`),
-      path.join(CONFIG.artifactsDir, `scenario-${s.name}.png`),
-    ]).concat([
-      path.join(CONFIG.artifactsDir, 'scenario-hidden.json'),
-      path.join(CONFIG.artifactsDir, 'scenario-hidden.png'),
+    expectedOutputs: [
+      ...CONFIG.scenario.flatMap((s) => [
+        path.join(CONFIG.artifactsDir, `scenario-${s.name}.json`),
+        path.join(CONFIG.artifactsDir, `scenario-${s.name}.png`),
+      ]),
+      ...CONFIG.hiddenScenario.flatMap((h) => [
+        path.join(CONFIG.artifactsDir, `scenario-${h.name}.json`),
+        path.join(CONFIG.artifactsDir, `scenario-${h.name}.png`),
+      ]),
       path.join(CONFIG.artifactsDir, 'driver-summary.json'),
       path.join(CONFIG.artifactsDir, 'driver-failure.json（仅失败时）'),
-    ]),
+    ],
     scenarios: CONFIG.scenario,
     scenarioSource,
+    steps: CONFIG.stepChains.size ? Object.fromEntries(CONFIG.stepChains) : null,
+    stepNote: CONFIG.stepChains.size
+      ? '发送该场景文本后按可见文本依次点击；找不到或点不动即停止，结果写进 scenario JSON 的 purchaseSteps'
+      : '未配置 --steps：不执行任何点击步骤，产物结构与既有行为一致',
     fixedCandidates: FIXED_CANDIDATES,
     fixedCandidateNote: '真实窗口只跑只读场景；候选表在驱动内冻结，不接受临时扩写。',
-    hiddenScenario: true,
-    hiddenText: CONFIG.hiddenText,
+    hiddenScenario: CONFIG.hiddenScenario,
+    outboxDb: CONFIG.outboxDb
+      ? { configured: true, basenameOnly: path.basename(CONFIG.outboxDb) }
+      : { configured: false, consequence: 'outbox 绑定记 MISSING_SOURCE，不用 UI 记录补造' },
     layerPlan: {
       direct: ['root_decision', 'ui_arrival', 'ui_render'],
       missing: {
@@ -446,6 +650,7 @@ let browser = null
 let appSession = null
 let appTarget = null
 let ownershipVerified = false
+let foregroundRecord = null
 let phase = 'init'
 
 const write = (name, data) => fs.writeFileSync(path.join(CONFIG.artifactsDir, name), JSON.stringify(data, null, 2), 'utf8')
@@ -653,6 +858,219 @@ function sseReport(rec, routing) {
     eventCount: events.length,
     events: events.slice(0, 60),
     note: 'eventCount 只统计 CDP EventSourceMessageReceived；fetch 流式响应即使 content-type 为 text/event-stream 也可能为 0，不据此判定无流',
+  }
+}
+
+const SIX_FRAME_FIELDS = ['session_id', 'turn_id', 'request_id', 'trace_id', 'trace_sampled', 'event_seq']
+const sha256Of = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
+
+/** 把 SSE 原文按帧切分：每帧保留 data 原文；能解析成 JSON 的单独给文档视图。 */
+function parseSseFrames(text) {
+  const frames = []
+  const docs = []
+  for (const block of String(text).split(/\r?\n\r?\n/)) {
+    const dataLines = block.split(/\r?\n/).filter((line) => line.startsWith('data:'))
+    if (!dataLines.length) continue
+    const payload = dataLines.map((line) => line.slice(5).replace(/^\s/, '')).join('\n')
+    frames.push({ raw: payload, bytes: Buffer.byteLength(payload) })
+    if (payload.trim() === '[DONE]') continue
+    try { docs.push(JSON.parse(payload)) } catch { docs.push({ __unparsed: payload.slice(0, 120) }) }
+  }
+  return { frames, docs }
+}
+
+/** 六个身份字段 + attempt_id 的实际出现情况（只问「在不在帧里」，不定性）。 */
+function frameFieldPresence(docs) {
+  const presence = {}
+  for (const field of SIX_FRAME_FIELDS) {
+    presence[field] = docs.some((doc) => doc && Object.prototype.hasOwnProperty.call(doc, field) && doc[field] !== null)
+  }
+  const attemptValues = docs.map((doc) => (doc && doc.attempt_id != null ? doc.attempt_id : null)).filter((v) => v != null)
+  presence.attempt_id = attemptValues.length > 0
+  return { presence, attemptValues }
+}
+
+/**
+ * 同一浏览器请求的原始帧：先取该 requestId 的 CDP SSE 消息，再尝试 Network.getResponseBody。
+ * 两条都不成 → NOT_AVAILABLE，写明卡点；不用自建 fetch 的 tee 证据替代最后一跳。
+ * 原件写 artifacts 目录；本对象只给脱敏摘要（路径、字节、SHA、字段存在性）。
+ */
+async function captureSameRequest(requestId, scenarioName, cdpMessages) {
+  const record = {
+    requestId, method: null, status: 'NOT_AVAILABLE',
+    frameCount: 0, bytes: 0, sha256: null,
+    file: null, fileBytes: 0, fileSha256: null,
+    presence: null, attemptValues: [], notes: [],
+    docSessions: [], docTurns: [], docSeqs: [], wireRequestIds: [], docTraceIds: [],
+  }
+  if (!requestId) {
+    record.notes.push('routing.matchedRequests 为空，无 requestId 可绑定')
+    return record
+  }
+  let frames = []
+  let docs = []
+  if (cdpMessages.length) {
+    const parsed = parseSseFrames(cdpMessages.map((m) => `data: ${m.data}`).join('\n\n'))
+    frames = parsed.frames
+    docs = parsed.docs
+    record.method = 'cdp-event-source-messages'
+  }
+  try {
+    const body = await browser.send('Network.getResponseBody', { requestId }, appSession)
+    const buf = body.base64Encoded ? Buffer.from(body.body, 'base64') : Buffer.from(body.body, 'utf8')
+    const parsed = parseSseFrames(buf.toString('utf8'))
+    if (parsed.frames.length) {
+      record.method = record.method ? `${record.method}+Network.getResponseBody` : 'Network.getResponseBody'
+      frames = parsed.frames
+      docs = parsed.docs
+    } else {
+      record.notes.push('Network.getResponseBody 有返回体但切不出 SSE 帧（可能被压缩或只有非 data 行）')
+    }
+    const file = path.join(CONFIG.artifactsDir, `sse-raw-${scenarioName}-${requestId}.bin`)
+    fs.writeFileSync(file, buf)
+    record.file = path.basename(file)
+    record.fileBytes = buf.length
+    record.fileSha256 = sha256Of(buf)
+  } catch (error) {
+    record.notes.push(`Network.getResponseBody 失败：${String((error && error.message) || error).slice(0, 180)}`)
+  }
+  if (frames.length) {
+    const joined = frames.map((f) => f.raw).join('\n\n')
+    record.status = 'FOUND'
+    record.frameCount = frames.length
+    record.bytes = Buffer.byteLength(joined)
+    record.sha256 = sha256Of(joined)
+    const fp = frameFieldPresence(docs)
+    record.presence = fp.presence
+    record.attemptValues = fp.attemptValues
+    record.docSessions = [...new Set(docs.map((d) => d && d.session_id).filter(Boolean))]
+    record.docTurns = [...new Set(docs.map((d) => d && d.turn_id).filter(Boolean))]
+    record.docSeqs = docs.map((d) => d && d.event_seq).filter((v) => v != null)
+    record.wireRequestIds = [...new Set(docs.map((d) => d && d.request_id).filter(Boolean))]
+    record.docTraceIds = [...new Set(docs.map((d) => d && d.trace_id).filter(Boolean))]
+  } else if (!record.notes.length) {
+    record.notes.push('该请求没有可取得的帧字节')
+  }
+  record.note = '仅覆盖该 requestId 自身；原件受控保存在 artifacts，索引只入脱敏摘要'
+  return record
+}
+
+/** 读 adapter 的 session_event_outbox（只读副本/只读打开），按 session 归集，不补造行。 */
+function readOutbox(sessionIds) {
+  const base = { configured: Boolean(CONFIG.outboxDb), status: 'MISSING_SOURCE', rows: [], reason: null }
+  let dbPath = CONFIG.outboxDb
+  if (!dbPath) {
+    const dataDir = path.join(CONFIG.run, 'workflow-bank-data')
+    try {
+      const found = fs.readdirSync(dataDir).filter((f) => /session-events.*\.db$/i.test(f))
+      if (found.length) dbPath = path.join(dataDir, found[0])
+    } catch {}
+  }
+  if (!dbPath) { base.reason = 'outbox_path_not_configured_or_discoverable'; return base }
+  base.basename = path.basename(dbPath)
+  if (!fs.existsSync(dbPath)) { base.reason = 'outbox_db_not_found'; return base }
+  try {
+    const db = new DatabaseSync(dbPath, { readOnly: true })
+    const wanted = [...new Set(sessionIds.filter(Boolean))]
+    const rows = []
+    const stmt = db.prepare('SELECT event_id, session_id, sequence_no, status, event_json FROM session_event_outbox WHERE session_id = ?')
+    for (const sid of wanted) {
+      for (const row of stmt.all(sid)) {
+        let doc = null
+        try { doc = JSON.parse(row.event_json) } catch {}
+        rows.push({
+          eventId: row.event_id,
+          sessionId: row.session_id,
+          sequenceNo: row.sequence_no,
+          status: row.status,
+          eventType: doc && doc.event_type,
+          turnId: doc && doc.turn_id,
+          traceId: doc && doc.trace_id,
+        })
+      }
+    }
+    db.close()
+    base.status = rows.length ? 'FOUND' : 'EMPTY'
+    base.sessionIdsQueried = wanted
+    base.rows = rows
+    return base
+  } catch (error) {
+    base.status = 'ERROR'
+    base.reason = String((error && error.message) || error).slice(0, 180)
+    return base
+  }
+}
+
+/** 同一请求绑定：帧 / UI 增量 / outbox 三源按 requestId+session+turn 对齐，缺一不合并。 */
+function bindScenarioEvidence({ scenario, routing, records, frames }) {
+  const docSessions = new Set(frames.docSessions || [])
+  const recSessions = new Set(records.map((r) => r.sessionId).filter(Boolean))
+  const docTurns = new Set(frames.docTurns || [])
+  const recTurns = new Set(records.map((r) => r.turnId).filter(Boolean))
+  const frameSeqs = frames.docSeqs || []
+  const uiSeqs = records.map((r) => r.eventSeq).filter((v) => v != null)
+  const outbox = readOutbox([...recSessions, ...docSessions])
+  // 帧给出 turn 时只保留该 turn 的 outbox 行；不给 turn 才退回 session 全量并标注。
+  const outboxRows = docTurns.size
+    ? outbox.rows.filter((r) => docTurns.has(r.turnId))
+    : outbox.rows
+  const outboxFilteredBy = docTurns.size ? 'frame_turn_ids' : 'session_all_rows'
+  const outboxTurns = new Set(outboxRows.map((r) => r.turnId).filter(Boolean))
+  const sessionAgree = docSessions.size ? [...docSessions].every((s) => recSessions.has(s)) : null
+  const turnAgree = docTurns.size ? [...docTurns].every((t) => recTurns.has(t) || outboxTurns.has(t)) : null
+  const sameRequestStatus = !frames.requestId
+    ? 'UNBOUND'
+    : sessionAgree === false
+      ? 'UNBOUND'
+      : sessionAgree === true && turnAgree === true
+        ? 'BOUND'
+        : 'PARTIAL'
+  return {
+    scenario,
+    cdpRequestId: frames.requestId,
+    wireRequestIds: frames.wireRequestIds || [],
+    sameRequest: {
+      status: sameRequestStatus,
+      requestIdSource: 'routing.matchedRequests（该场景实际聊天请求）',
+      idSpaces: 'cdpRequestId 为 CDP 网络请求标识；wireRequestIds 为 SSE 帧内 request_id 字段，两者不是同一命名空间',
+      sessionAgree,
+      turnAgree,
+      frameSessions: [...docSessions],
+      uiSessions: [...recSessions],
+      frameTurns: [...docTurns],
+      uiTurns: [...recTurns],
+      note: 'requestId 锁定同一请求；session/turn 不一致时只报 PARTIAL/UNBOUND，不跨请求合并',
+    },
+    sixFields: frames.presence,
+    attemptId: frames.presence && frames.presence.attempt_id
+      ? { status: 'FOUND', values: frames.attemptValues }
+      : { status: 'MISSING', note: '帧与 outbox 均未出现 attempt_id；只报缺失，不推定原因' },
+    uiDelta: { status: records.length ? 'FOUND' : 'MISSING', recordCount: records.length, eventSeqs: uiSeqs },
+    outbox: {
+      status: outbox.status,
+      configured: outbox.configured,
+      reason: outbox.reason,
+      basename: outbox.basename,
+      filteredBy: outboxFilteredBy,
+      rowCount: outboxRows.length,
+      sessionTotalRows: outbox.rows.length,
+      eventTypes: [...new Set(outboxRows.map((r) => r.eventType).filter(Boolean))],
+      sequenceNos: outboxRows.map((r) => r.sequenceNo),
+      turnIds: [...outboxTurns],
+    },
+    sequenceAlignment: {
+      frameSeqs,
+      uiSeqs,
+      outboxSeqs: outboxRows.map((r) => r.sequenceNo),
+      commonFrameUiCount: frameSeqs.filter((s) => uiSeqs.includes(s)).length,
+      note: '只做交集计数，不排序、不补造缺失序号',
+    },
+    frames: {
+      method: frames.method, status: frames.status, frameCount: frames.frameCount,
+      bytes: frames.bytes, sha256: frames.sha256,
+      file: frames.file, fileBytes: frames.fileBytes, fileSha256: frames.fileSha256,
+      notes: frames.notes,
+    },
   }
 }
 
@@ -969,6 +1387,316 @@ async function capture(name) {
   return shot.data.length
 }
 
+/**
+ * 截图只是辅助证据：CDP 截图在本机会偶发 30s 超时（window-m/n 实测），
+ * 不能因为取证工具卡住把整轮判据（ui_render/paintEvidence）作废。失败如实记 error，不伪造成功。
+ */
+async function captureSafe(name) {
+  try {
+    const base64Bytes = await capture(name)
+    return { file: name, base64Bytes, error: null }
+  } catch (error) {
+    return { file: name, base64Bytes: null, error: String(error.message || error) }
+  }
+}
+
+/**
+ * 真实窗口状态与置前：只记录事实，不伪造可见性。
+ * `Target.activateTarget` 只切标签页，不把 Windows 窗口提到前台；页面被遮挡时
+ * Chrome 的原生遮挡检测会把 document.hidden 置 true（这正是本轮无绘制证据的候选根因）。
+ */
+async function windowState() {
+  try {
+    const { windowId, bounds } = await browser.send('Browser.getWindowForTarget', { targetId: appTarget.targetId })
+    return { windowId, state: bounds.windowState, bounds: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height } }
+  } catch (error) {
+    return { error: String((error && error.message) || error) }
+  }
+}
+
+async function foregroundWindow() {
+  const record = { attempted: CONFIG.windowForeground, before: await windowState() }
+  if (!CONFIG.windowForeground) return record
+  try {
+    if (record.before.windowId != null && record.before.state === 'minimized') {
+      await browser.send('Browser.setWindowBounds', {
+        windowId: record.before.windowId,
+        bounds: { windowState: 'normal' },
+      })
+    }
+    await browser.send('Target.activateTarget', { targetId: appTarget.targetId })
+    // WScript.Shell.AppActivate 按 PID 置前（含从最小化恢复）；失败只记事实，不改判据。
+    execFileSync(CONFIG.pwsh, [
+      '-NoProfile', '-Command',
+      `$ws = New-Object -ComObject WScript.Shell; [void]$ws.AppActivate(${chromePid})`,
+    ], { stdio: 'ignore', timeout: 15000 })
+    record.ok = true
+  } catch (error) {
+    record.ok = false
+    record.error = String((error && error.message) || error)
+  }
+  record.after = await windowState()
+  return record
+}
+
+/** rAF 双帧探针：只记录回调次数与第二帧可见性，不参与 rendered 判定。 */
+async function installRafProbe() {
+  return evaluate(browser, appSession, `
+    (() => {
+      const probe = { frames: 0, secondFrameVisible: null, startedAt: Date.now() }
+      window.__P05_RAF_PROBE__ = probe
+      let n = 0
+      const tick = () => {
+        n += 1
+        probe.frames = n
+        if (n === 2) probe.secondFrameVisible = !document.hidden
+        if (n < 200) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+      return true
+    })()
+  `)
+}
+
+async function readRafProbe() {
+  return evaluate(browser, appSession, `window.__P05_RAF_PROBE__ || null`)
+}
+
+async function readVisibility() {
+  return evaluate(browser, appSession, `({ state: document.visibilityState, hidden: document.hidden })`)
+}
+
+/** 页面可交互状态：textarea 与发送按钮是否存在，是填字/点击的前置条件。 */
+async function appReadiness() {
+  return evaluate(browser, appSession, `
+    (() => {
+      const ta = document.querySelector('textarea')
+      const sendBtn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '发送')
+      return {
+        readyState: document.readyState,
+        hasTextarea: Boolean(ta),
+        hasSendButton: Boolean(sendBtn),
+        sendDisabled: sendBtn ? sendBtn.disabled : null,
+        rootChildren: (document.querySelector('#root') || document.body).children.length,
+        bodyText: (document.body.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 120),
+        visibility: document.visibilityState,
+        hidden: document.hidden,
+      }
+    })()
+  `)
+}
+
+/**
+ * 等 UI 真正可交互：Vite dev 首屏（模块按需编译）实测可达 60s+，
+ * 早于 textarea/发送按钮出现就填字只会得到 no textarea/no send button。
+ */
+async function waitForAppReady(timeoutMs = CONFIG.appReadyTimeoutMs) {
+  const started = Date.now()
+  let state = await appReadiness()
+  while (Date.now() - started < timeoutMs) {
+    if (state && state.hasTextarea && state.hasSendButton) {
+      return { state, waitedMs: Date.now() - started }
+    }
+    await sleep(500)
+    state = await appReadiness()
+  }
+  await recordFailure('app_not_ready', { waitedMs: Date.now() - started, state })
+  throw new Error(`timeout waiting app ready (${timeoutMs}ms): textarea=${state && state.hasTextarea} sendButton=${state && state.hasSendButton} readyState=${state && state.readyState}`)
+}
+
+/** 失败现场取证：DOM/可见性/窗口态/截图与失败本身绑同一轮。 */
+async function recordFailure(kind, details) {
+  const record = { kind, at: new Date().toISOString(), details }
+  try {
+    record.dom = await evaluate(browser, appSession, `
+      [...document.querySelectorAll('[data-message-id],[data-turn-id]')].map((n) => {
+        const attrs = {}
+        for (const a of n.attributes) if (a.name.startsWith('data-')) attrs[a.name] = a.value
+        const rect = n.getBoundingClientRect()
+        return { attrs, text: (n.innerText || '').slice(0, 120), rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }
+      })
+    `)
+  } catch (error) { record.domError = String(error.message || error) }
+  try { record.visibility = await readVisibility() } catch (error) { record.visibilityError = String(error.message || error) }
+  try { record.windowState = await windowState() } catch (error) { record.windowStateError = String(error.message || error) }
+  try {
+    const pngBytes = await capture(`failure-${kind}.png`)
+    record.screenshot = { file: `failure-${kind}.png`, base64Bytes: pngBytes }
+  } catch (error) { record.screenshotError = String(error.message || error) }
+  write(`failure-${kind}.json`, record)
+  return record
+}
+
+/** 填字后发送按钮可能短暂仍 disabled；限时重试，仍不可点则失败取证并抛出。 */
+async function clickSendWhenEnabled(name, timeoutMs = 10000) {
+  const started = Date.now()
+  let last = null
+  while (Date.now() - started < timeoutMs) {
+    last = await clickSend()
+    if (last && last.ok) return last
+    await sleep(250)
+  }
+  await recordFailure(`send_${name}`, { waitedMs: Date.now() - started, last })
+  throw new Error(`send failed: ${JSON.stringify(last)}`)
+}
+
+/**
+ * 可选步骤链（默认关闭）：发送该场景文本后，按页面可见文本依次点击，
+ * 用于复现“理财推荐 → 买入 → 选金额 → 确认 → 储蓄卡”这类卡片链路。
+ * 只在显式 --steps 命中该场景时被调用；既有采集流程不经过这里。
+ */
+async function domSnapshot() {
+  return evaluate(browser, appSession, `
+    (() => {
+      const text = (document.body && document.body.innerText) || ''
+      return { nodes: document.querySelectorAll('*').length, textLength: text.length, textTail: text.slice(-160) }
+    })()
+  `)
+}
+
+/** 按可见文本找元素并点击：精确 > 包含，从最具体节点扩散到最近的可交互祖先（只认文本，不猜序号/金额）。 */
+async function clickByText(target) {
+  return evaluate(browser, appSession, `
+    (() => {
+      const target = ${JSON.stringify(target)}
+      const norm = (s) => String(s == null ? '' : s).replace(/\\s+/g, ' ').trim()
+      const visible = (el) => {
+        const rect = el.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) return false
+        const style = getComputedStyle(el)
+        return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
+      }
+      const INTERACTIVE = 'button, a, [role="button"], [role="option"], summary, input[type="button"], input[type="submit"]'
+      let best = null
+      for (const el of [...document.querySelectorAll('body *')]) {
+        if (!visible(el)) continue
+        const text = norm(el.innerText || el.textContent)
+        if (!text) continue
+        const aria = norm(el.getAttribute('aria-label'))
+        const exact = text === target || aria === target
+        const contains = text.includes(target) || aria.includes(target)
+        if (!exact && !contains) continue
+        const btn = el.closest(INTERACTIVE)
+        const node = btn || el
+        const rank = exact ? 0 : 1
+        const nodeText = norm(node.innerText || node.textContent)
+        const score = [rank, btn ? 0 : 1, nodeText.length]
+        if (!best || score[0] < best.score[0] ||
+          (score[0] === best.score[0] && (score[1] < best.score[1] ||
+            (score[1] === best.score[1] && score[2] < best.score[2])))) {
+          best = {
+            node, score, matchedText: nodeText.slice(0, 120),
+            matchedBy: exact ? 'exact' : 'contains',
+            interactive: Boolean(btn),
+          }
+        }
+      }
+      if (!best) {
+        return { found: false, clicked: false, disabled: null, matchedText: null, tag: null, interactive: false, matchedBy: null, reason: 'no visible element matched', target }
+      }
+      const node = best.node
+      const base = { found: true, clicked: false, disabled: Boolean(node.disabled), matchedText: best.matchedText, tag: node.tagName.toLowerCase(), interactive: best.interactive, matchedBy: best.matchedBy, reason: null, target }
+      if (node.disabled) return { ...base, disabled: true, reason: 'disabled' }
+      try {
+        node.scrollIntoView({ block: 'center', inline: 'center' })
+        node.click()
+      } catch (error) {
+        return { ...base, reason: 'click_error: ' + String(error && error.message ? error.message : error) }
+      }
+      return { ...base, clicked: true }
+    })()
+  `)
+}
+
+/** 逐步执行并落盘：找不到或点不动即停止，记录 stoppedAt；每步用 DOM 快照前后对比判断是否变化。 */
+async function runPurchaseSteps(name) {
+  const steps = CONFIG.stepChains.get(name)
+  if (!steps || !steps.length) return null
+  const startedAt = new Date().toISOString()
+  const startedMs = Date.now()
+  const records = []
+  let stoppedAt = null
+  for (const step of steps) {
+    const before = await domSnapshot()
+    const clickStartedMs = Date.now()
+    const click = await clickByText(step.click)
+    let after = before
+    let changed = false
+    if (click.clicked) {
+      const waitStarted = Date.now()
+      let changedAt = 0
+      while (Date.now() - waitStarted < CONFIG.stepWaitMs) {
+        await sleep(120)
+        after = await domSnapshot()
+        const differs = after.nodes !== before.nodes || after.textLength !== before.textLength || after.textTail !== before.textTail
+        if (differs) {
+          changed = true
+          changedAt = Date.now()
+        } else if (changed && Date.now() - changedAt >= 800) {
+          // 点击已生效且页面稳定 800ms：等助手回复流式结束后再进入下一步，避免抢在选项卡渲染前点击。
+          break
+        }
+      }
+    }
+    records.push({
+      index: step.index,
+      target: step.click,
+      found: click.found,
+      clicked: click.clicked,
+      disabled: click.disabled,
+      matchedBy: click.matchedBy,
+      matchedText: click.matchedText,
+      tag: click.tag,
+      reason: click.reason,
+      domBefore: before,
+      domAfter: after,
+      domChanged: changed,
+      waitedMs: Date.now() - clickStartedMs,
+    })
+    if (!click.found) { stoppedAt = { index: step.index, target: step.click, reason: 'not-found' }; break }
+    if (!click.clicked) { stoppedAt = { index: step.index, target: step.click, reason: click.reason || 'not-clicked' }; break }
+  }
+  return {
+    configured: true,
+    steps: records,
+    completed: records.filter((r) => r.clicked).length,
+    stoppedAt,
+    rule: '按可见文本顺序点击；某步 found=false 或 clicked=false 即停止后续步骤并记录 stoppedAt',
+    snapshotRule: 'domBefore/domAfter 比较节点数、可见文本长度与尾部；点击后 stepWaitMs 内轮询等待变化，并在变化后等页面稳定 800ms',
+    stepWaitMs: CONFIG.stepWaitMs,
+    startedAt,
+    endedAt: new Date().toISOString(),
+    durationMs: Date.now() - startedMs,
+  }
+}
+
+/**
+ * 按 `data-turn-id` 精确查节点（不回退 locator）。只记录事实；
+ * 与 hook 的 `rendered` 分开：hook 的 rendered = painted && 节点存在，隐藏时无法区分“没画”和“没节点”。
+ */
+async function domProbe(turnIds) {
+  const ids = turnIds.filter(Boolean)
+  if (!ids.length) return []
+  return evaluate(browser, appSession, `
+    (${JSON.stringify(ids)}).map((turnId) => {
+      const node = document.querySelector('[data-turn-id="' + turnId + '"]')
+      if (!node) return { turnId, present: false }
+      const rect = node.getBoundingClientRect()
+      const style = getComputedStyle(node)
+      return {
+        turnId,
+        present: true,
+        text: (node.textContent || '').trim().slice(0, 80),
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        hasSize: rect.width > 0 && rect.height > 0,
+        display: style.display,
+        visibility: style.visibility,
+        opacity: style.opacity,
+      }
+    })
+  `)
+}
+
 async function readVisible() {
   return evaluate(browser, appSession, `
     (() => ({
@@ -992,18 +1720,44 @@ async function runScenario({ name, text }) {
   network.reset()
   await browser.send('Target.activateTarget', { targetId: appTarget.targetId })
   await sleep(300)
+  const appReady = await waitForAppReady()
   const baseline = await timelineLength()
   const filled = await fill(text)
+  if (!filled || !filled.ok) {
+    await recordFailure(`fill_${name}`, { text, filled, appReady })
+    throw new Error(`fill failed: ${JSON.stringify(filled)}`)
+  }
+  // 可见页场景逐个再置前一次：防止运行中被其他窗口遮挡后 document.hidden 变 true。
+  if (CONFIG.windowForeground) {
+    await foregroundWindow()
+    await sleep(200)
+  }
   await sleep(300)
-  const sent = await clickSend()
+  const visibilityAtSend = await readVisibility()
+  const windowStateAtSend = await windowState()
+  await installRafProbe()
+  // 指标：发出前快照（与下一行的发送紧邻，时间窗只覆盖本场景）。
+  const metricsBefore = await scrapeMetrics()
+  const sent = await clickSendWhenEnabled(name)
   const delta = await waitForRender(baseline)
   await sleep(700)
+  // 可选步骤链：卡片已渲染后再按文本点击；未配置 --steps 时返回 null，后续采集逐行不变。
+  const purchaseSteps = await runPurchaseSteps(name)
   const state = await readVisible()
+  const rafProbe = await readRafProbe()
+  const windowStateAtRead = await windowState()
+  const renderTurnIds = delta.filter((r) => r.layer === 'ui_render' && r.turnId).map((r) => r.turnId)
+  const domProbeRecords = await domProbe(renderTurnIds)
   const records = state.raw.slice(baseline)
   const routing = routingReport(network.snapshot())
   const sse = sseReport(network.snapshot(), routing)
-  const pngBytes = await capture(`scenario-${name}.png`)
+  const matchedReq = routing.matchedRequests.at(-1) || null
+  const cdpSse = matchedReq ? network.snapshot().sse.filter((e) => e.requestId === matchedReq.requestId) : []
+  const frames = await captureSameRequest(matchedReq ? matchedReq.requestId : null, name, cdpSse)
+  const shotPng = await captureSafe(`scenario-${name}.png`)
   const layers = await collectLayers(records)
+  // 指标：收尾后快照，与发出前快照求差；归属为场景时间窗，不是 requestId 标签归属。
+  const metricsLocal = metricsDelta(metricsBefore, await scrapeMetricsAfterSettle())
   const platform = await queryPlatform(records)
   const services = listenerSnapshot([...exclusivePorts, ...servicePorts])
   const analysis = analyzeRecords(records)
@@ -1025,13 +1779,22 @@ async function runScenario({ name, text }) {
     startedAt: scenarioStartedAt,
     endedAt: new Date().toISOString(),
     durationMs: Date.now() - startedMs,
+    appReady,
     fill: filled,
     send: sent,
     visibilityState: state.visibilityState,
     hidden: state.hidden,
+    visibilityAtSend,
+    visibilityAtRead: { state: state.visibilityState, hidden: state.hidden },
+    visibilityLog: await evaluate(browser, appSession, `window.__P05_VIS__ || null`),
+    windowStateAtSend,
+    windowStateAtRead,
+    rafProbe,
+    domProbe: domProbeRecords,
     baselineRecordCount: baseline,
     routing,
     sse,
+    requestBinding: bindScenarioEvidence({ scenario: name, routing, records, frames }),
     ui: {
       records,
       rawSnapshotRecordCount: state.raw.length,
@@ -1042,8 +1805,10 @@ async function runScenario({ name, text }) {
     verdict,
     serverEvidence: layers,
     platformQuery: platform,
+    metricsLocal,
     services,
-    screenshot: { file: `scenario-${name}.png`, base64Bytes: pngBytes },
+    screenshot: shotPng,
+    ...(purchaseSteps ? { purchaseSteps } : {}),
   }
   write(`scenario-${name}.json`, out)
   rememberIdentity(records, name)
@@ -1052,6 +1817,7 @@ async function runScenario({ name, text }) {
     startedAt: out.startedAt,
     endedAt: out.endedAt,
     durationMs: out.durationMs,
+    appReadyWaitMs: appReady.waitedMs,
     recordCount: records.length,
     groupCount: analysis.groupCount,
     missingIdentityCount: analysis.missingIdentityCount,
@@ -1063,32 +1829,66 @@ async function runScenario({ name, text }) {
     sseEventCount: sse.eventCount,
     verdictOverall: verdict.overall,
     missingLayers: verdict.missingLayers,
-    screenshotBytes: pngBytes,
+    screenshotBytes: shotPng.base64Bytes,
+    requestBindingStatus: out.requestBinding.sameRequest.status,
+    frameStatus: frames.status,
+    frameSha256: frames.sha256,
+    frameBytes: frames.bytes,
+    attemptIdInFrames: frames.presence ? frames.presence.attempt_id : null,
+    metricsLocalStatus: metricsLocal.status,
   }
-  console.log(`[scenario] ${name} status=${out.status} records=${records.length} groups=${analysis.groupCount} route=${routing.status}/${routing.verified} sse=${sse.eventCount} missing=${verdict.missingLayers.length} png=${pngBytes}B`)
+  summary.scenarios[name].visibilityAtSend = visibilityAtSend.state
+  summary.scenarios[name].visibilityAtRead = state.visibilityState
+  summary.scenarios[name].windowStateAtSend = windowStateAtSend.state
+  summary.scenarios[name].rafFrames = rafProbe ? rafProbe.frames : null
+  summary.scenarios[name].rafSecondFrameVisible = rafProbe ? rafProbe.secondFrameVisible : null
+  summary.scenarios[name].paintEvidence = records.filter((r) => r.layer === 'ui_render').map((r) => r.paintEvidence)
+  summary.scenarios[name].domProbe = domProbeRecords
+  if (purchaseSteps) {
+    summary.scenarios[name].purchaseSteps = {
+      configured: true,
+      executed: purchaseSteps.steps.length,
+      completed: purchaseSteps.completed,
+      stoppedAt: purchaseSteps.stoppedAt,
+    }
+  }
+  console.log(`[scenario] ${name} status=${out.status} ready=${appReady.waitedMs}ms records=${records.length} groups=${analysis.groupCount} route=${routing.status}/${routing.verified} sse=${sse.eventCount} missing=${verdict.missingLayers.length} png=${shotPng.base64Bytes}B vis=${visibilityAtSend.state} win=${windowStateAtSend.state} raf=${rafProbe ? rafProbe.frames : 'n/a'} painted=${JSON.stringify(summary.scenarios[name].paintEvidence)} metrics=${metricsLocal.status}`)
   return out
 }
 
 /** 隐藏页场景：新建并激活空白标签让应用标签进 hidden，再发送；不伪造 visibilityState。 */
-async function runHiddenScenario(text) {
+async function runHiddenScenario({ name, text }) {
   const scenarioStartedAt = new Date().toISOString()
   const startedMs = Date.now()
-  phase = 'scenario:hidden'
+  phase = `scenario:${name}`
   network.reset()
   await browser.send('Target.activateTarget', { targetId: appTarget.targetId })
   await sleep(300)
+  const appReady = await waitForAppReady()
   const baseline = await timelineLength()
   const filled = await fill(text)
+  if (!filled || !filled.ok) {
+    await recordFailure(`fill_${name}`, { text, filled, appReady })
+    throw new Error(`fill failed: ${JSON.stringify(filled)}`)
+  }
   await sleep(300)
   const { targetId: blankTarget } = await browser.send('Target.createTarget', { url: 'about:blank', background: true })
   await browser.send('Target.activateTarget', { targetId: blankTarget })
   await sleep(400)
   const visibilityAtSend = await evaluate(browser, appSession, `({ state: document.visibilityState, hidden: document.hidden })`)
-  const sent = await clickSend()
+  const windowStateAtSend = await windowState()
+  await installRafProbe()
+  // 指标：发出前快照（负控同样按时间窗取差值，不因走 chat 引导而跳过）。
+  const metricsBefore = await scrapeMetrics()
+  const sent = await clickSendWhenEnabled(name)
   await waitForRender(baseline, CONFIG.renderTimeoutMs)
   await sleep(700)
   const records = await evaluate(browser, appSession, `(window.__P05_UI_TIMELINE__ || []).slice(${baseline})`)
   const visibilityLog = await evaluate(browser, appSession, `window.__P05_VIS__`)
+  const rafProbe = await readRafProbe()
+  const windowStateAtRead = await windowState()
+  const renderTurnIds = records.filter((r) => r.layer === 'ui_render' && r.turnId).map((r) => r.turnId)
+  const domProbeRecords = await domProbe(renderTurnIds)
   const visibilityAtRead = await evaluate(browser, appSession, `({ state: document.visibilityState, hidden: document.hidden })`)
   const nodes = await evaluate(browser, appSession, `
     [...document.querySelectorAll('[data-message-id]')].map((n) => {
@@ -1099,8 +1899,13 @@ async function runHiddenScenario(text) {
   `)
   const routing = routingReport(network.snapshot())
   const sse = sseReport(network.snapshot(), routing)
-  const pngBytes = await capture('scenario-hidden.png')
+  const matchedReq = routing.matchedRequests.at(-1) || null
+  const cdpSse = matchedReq ? network.snapshot().sse.filter((e) => e.requestId === matchedReq.requestId) : []
+  const frames = await captureSameRequest(matchedReq ? matchedReq.requestId : null, name, cdpSse)
+  const shotPng = await captureSafe(`scenario-${name}.png`)
   const layers = await collectLayers(records)
+  // 指标：收尾后快照，与发出前快照求差；归属为场景时间窗，不是 requestId 标签归属。
+  const metricsLocal = metricsDelta(metricsBefore, await scrapeMetricsAfterSettle())
   const platform = await queryPlatform(records)
   const services = listenerSnapshot([...exclusivePorts, ...servicePorts])
   const analysis = analyzeRecords(records)
@@ -1109,7 +1914,7 @@ async function runHiddenScenario(text) {
     : layerStatesFor({}, records)
   const verdict = verdictOf(layerStates)
   const out = {
-    scenario: 'hidden',
+    scenario: name,
     status: routing.verified ? 'COLLECTED' : 'ROUTING_MISMATCH',
     source: 'p05-sse-window-driver.mjs（headful Chrome + CDP，activateTarget 切后台）',
     appUrl: CONFIG.appUrl,
@@ -1119,32 +1924,45 @@ async function runHiddenScenario(text) {
     startedAt: scenarioStartedAt,
     endedAt: new Date().toISOString(),
     durationMs: Date.now() - startedMs,
+    appReady,
     baselineRecordCount: baseline,
     fill: filled,
     send: sent,
     visibilityAtSend,
     visibilityAtRead,
     visibilityLog,
+    windowStateAtSend,
+    windowStateAtRead,
+    rafProbe,
+    domProbe: domProbeRecords,
     routing,
     sse,
+    requestBinding: bindScenarioEvidence({ scenario: name, routing, records, frames }),
     ui: { records, nodes },
     grouping: analysis,
     layers: layerStates,
     verdict,
     serverEvidence: layers,
     platformQuery: platform,
+    metricsLocal,
     services,
-    screenshot: { file: 'scenario-hidden.png', base64Bytes: pngBytes },
+    screenshot: shotPng,
   }
-  write('scenario-hidden.json', out)
-  rememberIdentity(records, 'hidden')
-  summary.scenarios.hidden = {
+  write(`scenario-${name}.json`, out)
+  rememberIdentity(records, name)
+  summary.scenarios[name] = {
     status: out.status,
     startedAt: out.startedAt,
     endedAt: out.endedAt,
     durationMs: out.durationMs,
+    appReadyWaitMs: appReady.waitedMs,
     visibilityAtSend: visibilityAtSend.state,
     visibilityAtRead: visibilityAtRead.state,
+    windowStateAtSend: windowStateAtSend.state,
+    rafFrames: rafProbe ? rafProbe.frames : null,
+    rafSecondFrameVisible: rafProbe ? rafProbe.secondFrameVisible : null,
+    paintEvidence: records.filter((r) => r.layer === 'ui_render').map((r) => r.paintEvidence),
+    domProbe: domProbeRecords,
     recordCount: records.length,
     groupCount: analysis.groupCount,
     missingIdentityCount: analysis.missingIdentityCount,
@@ -1156,9 +1974,15 @@ async function runHiddenScenario(text) {
     sseEventCount: sse.eventCount,
     verdictOverall: verdict.overall,
     missingLayers: verdict.missingLayers,
-    screenshotBytes: pngBytes,
+    screenshotBytes: shotPng.base64Bytes,
+    requestBindingStatus: out.requestBinding.sameRequest.status,
+    frameStatus: frames.status,
+    frameSha256: frames.sha256,
+    frameBytes: frames.bytes,
+    attemptIdInFrames: frames.presence ? frames.presence.attempt_id : null,
+    metricsLocalStatus: metricsLocal.status,
   }
-  console.log(`[scenario] hidden status=${out.status} records=${records.length} groups=${analysis.groupCount} vis=${visibilityAtSend.state} route=${routing.status}/${routing.verified} sse=${sse.eventCount} missing=${verdict.missingLayers.length} png=${pngBytes}B`)
+  console.log(`[scenario] ${name} status=${out.status} records=${records.length} groups=${analysis.groupCount} vis=${visibilityAtSend.state} route=${routing.status}/${routing.verified} sse=${sse.eventCount} missing=${verdict.missingLayers.length} png=${shotPng.base64Bytes}B metrics=${metricsLocal.status}`)
   return out
 }
 
@@ -1208,8 +2032,14 @@ try {
 
   phase = 'connect'
   const version = await fetchJson(`http://127.0.0.1:${CONFIG.debugPort}/json/version`)
-  const owner = listenerSnapshot([CONFIG.debugPort]).listeners[0] || null
-  const chain = owner ? processChain(owner.pid) : []
+  // 端口归属核验：Chrome 刚起时 netstat/CIM 可能短暂查不到监听者，轮询到达再判。
+  let owner = null
+  let chain = []
+  for (let i = 0; i < 10 && !owner; i += 1) {
+    owner = listenerSnapshot([CONFIG.debugPort]).listeners[0] || null
+    if (!owner) await sleep(400)
+  }
+  chain = owner ? processChain(owner.pid) : []
   ownershipVerified = Boolean(owner && (owner.pid === chromePid || chain.some((p) => p.pid === chromePid)))
   ownership = {
     debugPort: CONFIG.debugPort,
@@ -1269,6 +2099,8 @@ try {
       requestId: p.requestId,
       eventName: p.eventName ?? null,
       dataExcerpt: String(p.data ?? '').slice(0, 200),
+      data: String(p.data ?? ''),
+      dataBytes: Buffer.byteLength(String(p.data ?? '')),
       at: new Date().toISOString(),
     })
   }))
@@ -1308,10 +2140,16 @@ try {
     })()
   `)
 
+  phase = 'foreground'
+  foregroundRecord = await foregroundWindow()
+  console.log(`[window] foreground attempted=${foregroundRecord.attempted} ok=${foregroundRecord.ok} before=${foregroundRecord.before.state} after=${foregroundRecord.after ? foregroundRecord.after.state : 'n/a'}`)
+
   for (const scenario of CONFIG.scenario) {
     await runScenario(scenario)
   }
-  await runHiddenScenario(CONFIG.hiddenText)
+  for (const hidden of CONFIG.hiddenScenario) {
+    await runHiddenScenario(hidden)
+  }
 } catch (error) {
   failure = {
     at: new Date().toISOString(),
@@ -1355,6 +2193,8 @@ if (failure) {
     endedAt: new Date().toISOString(),
     preflight,
     ownership,
+    windowForeground: CONFIG.windowForeground,
+    foreground: foregroundRecord,
     scenarios: summary.scenarios,
     identityReuse: summary.identityReuse,
     ownershipAtEnd: listenerSnapshot([...exclusivePorts, ...servicePorts]),

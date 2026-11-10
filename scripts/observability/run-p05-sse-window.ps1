@@ -24,10 +24,23 @@ param(
   [switch]$SelfTest,
   [ValidateSet('none', 'step-fail', 'timeout', 'exception', 'interrupt-sim')]
   [string]$FaultInjection = 'none',
+  # 补跑用：只跑必要场景（格式 name=text，可重复）；缺省用 FIXED_SCENARIOS。
+  [string[]]$Scenario = @(),
+  # 固定场景夹具（JSON）；缺省取 test/observability/fixtures/four-scenario-plan.json。
+  [string]$ScenarioFile = '',
+  # 可见页场景要求真实前台窗口时显式打开；不置前时保持既有行为。
+  [switch]$ForegroundWindow,
   [int]$BackendReadyTimeoutSec = 240,
   [int]$JavaReadyTimeoutSec = 180,
   [int]$UiReadyTimeoutSec = 90,
-  [int]$DriverTimeoutSec = 480
+  # otelcol 冷启动（394MB 二进制）在本机可能远超 60s；补跑时按实测显式放宽并记入 meta。
+  [int]$CollectorReadyTimeoutSec = 60,
+  [int]$DriverTimeoutSec = 480,
+  # 驱动结束后、回收前保留窗口 N 秒，供同轮平台四信号查询；缺省 0 保持既有即时回收行为。
+  [int]$PostDriverPauseSec = 0,
+  # 可选点击步骤链：每项形如 `场景名=[{"click":"买入"},{"click":"¥10,000"},{"click":"储蓄卡"}]`，
+  # 原样透传给驱动的 --steps；缺省空数组时不传该参数，驱动行为与既有完全一致。
+  [string[]]$Steps = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,19 +49,28 @@ $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 # ---- 冻结配置：端口、路径、用例、身份来源 ----
 $PORTS = [ordered]@{
   ui = 18477; gateway = 18410; java = 18411; backend = 19080; management = 19081
-  redis = 16389; otlp = 19318; prometheus = 19320; stub = 19309; cdp = 9333
+  redis = 16389; otlp = 19318; otlpGrpc = 19319; prometheus = 19320; stub = 19309; cdp = 9333
 }
 $FROZEN_PORTS = @($PORTS.Values)
 $SHARED_REDIS_PORT = 6379
 $GATEWAY_PORT = $PORTS.gateway
 $CHAT_PATH = '/api/jiuwen/workflow-bank/chat'
 
-# 固定用例：两轮完全相同；第一项为负控（桩拒绝），第二项为正控（真实/桩共同支持）。
+# 固定用例：缺省读取四场景夹具（查余额 → 理财推荐 → 产品解读 → 模拟转账），
+# 夹具缺失时退回内置正控/负控两场景。
 $FIXED_SCENARIOS = @(
   @{ name = 'balance'; text = '查一下余额' },
   @{ name = 'balance-supported'; text = '查询余额' }
 )
+if (-not $ScenarioFile) { $ScenarioFile = Join-Path $repoRoot 'test/observability/fixtures/four-scenario-plan.json' }
+if ($ScenarioFile -and (Test-Path $ScenarioFile)) {
+  $scenarioDoc = Get-Content ([IO.Path]::GetFullPath($ScenarioFile)) -Raw -Encoding utf8 | ConvertFrom-Json
+  $FIXED_SCENARIOS = @($scenarioDoc.scenarios | Sort-Object order | ForEach-Object { @{ name = $_.name; text = $_.text } })
+  Write-Host "[window] 场景夹具：$ScenarioFile（$($FIXED_SCENARIOS.Count) 条）"
+}
 $HIDDEN_TEXT = '查一下余额'
+# 隐藏页成功场景（合法余额输入）：仅显式给出时追加，缺省不改变既有两场景行为。
+$HIDDEN_TEXT_SUPPORTED = '查询余额'
 
 if (-not $RunRoot) { $RunRoot = Join-Path $repoRoot ('tmp/test/p05-sse-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 $RunRoot = [IO.Path]::GetFullPath($RunRoot)
@@ -75,6 +97,8 @@ $script:Started = @()
 $script:RunLockPath = $null
 $script:Events = @()
 $script:ResultCode = 0
+# 宿主电源保护：窗口期阻止 Modern Standby，并记录 Standby 与窗口的重叠区间（失败归因用）。
+. (Join-Path $PSScriptRoot 'observability-host-power.ps1')
 
 function Write-Step([string]$Message) { Write-Host "[window] $Message" }
 
@@ -158,19 +182,22 @@ function Get-Occupancy([int[]]$Ports, [object[]]$Snapshot) {
   return $Snapshot | Where-Object { $Ports -contains $_.port }
 }
 
-function Enter-RunLock([string]$RunDir) {
-  $lock = Join-Path $RunDir '.window.lock'
-  if (-not (Test-Path $RunDir)) { New-Item -ItemType Directory -Path $RunDir -Force | Out-Null }
+function Enter-RunLock([string]$Base) {
+  # 并发锁：只挡「同一 base 同时开两个窗口」，不决定数据目录。
+  # 锁文件放在 base 的同级（`<base>.lock`），避免把 base 目录提前写成非空、影响原子领取。
+  $lock = "$Base.lock"
+  $lockDir = Split-Path -Parent $lock
+  if ($lockDir -and -not (Test-Path $lockDir)) { New-Item -ItemType Directory -Path $lockDir -Force | Out-Null }
   try {
     $stream = [IO.File]::Open($lock, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
     $writer = [IO.StreamWriter]::new($stream)
-    $writer.WriteLine((@{ pid = $PID; startedAt = (Get-Date).ToUniversalTime().ToString('o'); script = 'run-p05-sse-window.ps1' } | ConvertTo-Json -Compress))
+    $writer.WriteLine((@{ pid = $PID; startedAt = (Get-Date).ToUniversalTime().ToString('o'); script = 'run-p05-sse-window.ps1'; base = $Base } | ConvertTo-Json -Compress))
     $writer.Dispose()
     $stream.Dispose()
   } catch {
     $holder = ''
     try { $holder = Get-Content $lock -Raw -ErrorAction SilentlyContinue } catch {}
-    throw "LOCK_HELD: 该 run 目录已有窗口持有锁：$lock；持有者=$holder"
+    throw "LOCK_HELD: 该 RunRoot 已有窗口持有并发锁：$lock；持有者=$holder"
   }
   $script:RunLockPath = $lock
 }
@@ -180,6 +207,47 @@ function Exit-RunLock() {
     try { Remove-Item $script:RunLockPath -Force } catch {}
   }
   $script:RunLockPath = $null
+}
+
+function Claim-RunRoot([string]$Base) {
+  # 原子领取独立 RunRoot：每次执行（含重试）独占一个新目录，顺序重入不覆盖旧元数据与日志。
+  # 原子点 = 在候选目录内 CreateNew 创建 `.run-claim`：并发或顺序的第二个领取者必然失败并换名。
+  # 已存在的非空目录一律视为他人产物，不接管（防止旧版目录被覆盖）。
+  $attempt = 0
+  while ($true) {
+    $candidate = $(if ($attempt -eq 0) { $Base } else { "$Base-r$($attempt + 1)" })
+    $exists = Test-Path $candidate
+    if ($exists) {
+      $entries = @(Get-ChildItem -Path $candidate -Force -ErrorAction SilentlyContinue)
+      if ($entries.Count -gt 0) { $attempt++; continue }
+    } else {
+      New-Item -ItemType Directory -Path $candidate -Force | Out-Null
+    }
+    $claimPath = Join-Path $candidate '.run-claim'
+    try {
+      $stream = [IO.File]::Open($claimPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+      $writer = [IO.StreamWriter]::new($stream)
+      $writer.WriteLine((@{ pid = $PID; claimedAt = (Get-Date).ToUniversalTime().ToString('o'); requested = $Base; script = 'run-p05-sse-window.ps1' } | ConvertTo-Json -Compress))
+      $writer.Dispose()
+      $stream.Dispose()
+      return $candidate
+    } catch {
+      # 并发另一执行者刚抢到同一候选目录：换名继续领。
+      $attempt++
+      if ($attempt -gt 64) { throw "RUNROOT_CLAIM_EXHAUSTED: 64 次候选均被占用（base=$Base）" }
+    }
+  }
+}
+
+function Get-ControlledModelApiKey([string]$Path) {
+  # 受控回落：与 scripts/observability/jiuwen-bank-artifacts.ps1 的 Get-LocalModelApiKey 同一来源
+  #（单点凭据 config/application-local.yml，已 gitignore）。只返回值；调用方不得打印、不得落盘。
+  if (-not $Path) { $Path = Join-Path $repoRoot 'config/application-local.yml' }
+  if (-not (Test-Path -LiteralPath $Path)) { return '' }
+  foreach ($line in Get-Content -LiteralPath $Path -Encoding utf8) {
+    if ($line -match '^\s+api-key:\s*(.+?)\s*$') { return ($Matches[1].Trim().Trim("'").Trim('"')) }
+  }
+  return ''
 }
 
 function Read-ModelEnv([string]$Path) {
@@ -204,15 +272,21 @@ function Add-V1Segment([string]$Base) {
   return "$trimmed/v1"
 }
 
-function Resolve-ModelSelection([string]$Mode, [string]$EnvFile) {
+function Resolve-ModelSelection([string]$Mode, [string]$EnvFile, [string]$ControlledKeyFile) {
   if ($Mode -eq 'Stub') {
     return [pscustomobject]@{
       mode = 'Stub'; complete = $true; reason = 'explicit_stub'
       base = 'http://127.0.0.1:19309/v1'; name = 'bank-fixture-a'; key = 'fixture-not-a-credential'
-      realModelQualityClaimed = $false; missing = @()
+      keySource = 'stub-fixture'; realModelQualityClaimed = $false; missing = @()
     }
   }
   $vals = Read-ModelEnv $EnvFile
+  $keySource = 'env-file'
+  if (-not $vals.ContainsKey('OJ_MODEL_KEY') -or [string]::IsNullOrWhiteSpace($vals['OJ_MODEL_KEY'])) {
+    # 仅在缺 OJ_MODEL_KEY 时回落受控来源；仍缺则继续硬失败。
+    $controlled = Get-ControlledModelApiKey $ControlledKeyFile
+    if ($controlled) { $vals['OJ_MODEL_KEY'] = $controlled; $keySource = 'controlled-local-yml' }
+  }
   $missing = @()
   foreach ($name in @('OJ_MODEL_BASE', 'OJ_MODEL_NAME', 'OJ_MODEL_KEY')) {
     if (-not $vals.ContainsKey($name) -or [string]::IsNullOrWhiteSpace($vals[$name])) { $missing += $name }
@@ -220,18 +294,22 @@ function Resolve-ModelSelection([string]$Mode, [string]$EnvFile) {
   if ($missing.Count -gt 0) {
     return [pscustomobject]@{
       mode = 'Real'; complete = $false; reason = 'REAL_MODEL_CONFIG_INCOMPLETE'
-      base = $null; name = $null; key = $null; realModelQualityClaimed = $false; missing = $missing
+      base = $null; name = $null; key = $null; keySource = $null; realModelQualityClaimed = $false; missing = $missing
     }
   }
   return [pscustomobject]@{
     mode = 'Real'; complete = $true; reason = 'real_model_config_present'
     base = (Add-V1Segment $vals['OJ_MODEL_BASE']); name = $vals['OJ_MODEL_NAME']; key = $vals['OJ_MODEL_KEY']
-    realModelQualityClaimed = $true; missing = @()
+    keySource = $keySource; realModelQualityClaimed = $true; missing = @()
   }
 }
 
 function Start-OwnedProcess {
-  param([string]$Name, [string]$FilePath, [string[]]$ArgumentList, [string]$WorkingDirectory, [hashtable]$EnvVars, [string]$LogDir)
+  param(
+    [string]$Name, [string]$FilePath, [string[]]$ArgumentList, [string]$WorkingDirectory, [hashtable]$EnvVars, [string]$LogDir,
+    # 单线程冷启动（如 394 MB 的 collector）在 JVM 饱和时会被压到极低份额；显式提高其优先级。
+    [ValidateSet('Normal', 'AboveNormal', 'High')][string]$PriorityClass = ''
+  )
   $saved = @{}
   try {
     if ($EnvVars) {
@@ -244,6 +322,10 @@ function Start-OwnedProcess {
     $stderr = Join-Path $LogDir "$Name.err.log"
     $proc = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory `
       -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
+    # 本机 PowerShell 的 Start-Process 无 -PriorityClass 参数，只能启动后设置。
+    if ($PriorityClass) {
+      try { $proc.PriorityClass = $PriorityClass } catch { Write-Host "[window] 设置 $Name 优先级失败：$($_.Exception.Message)" }
+    }
   } finally {
     foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
   }
@@ -251,16 +333,22 @@ function Start-OwnedProcess {
   $record = [pscustomobject]@{
     name = $Name; pid = $proc.Id; createdAt = (Get-CimTime $cim)
     startedAt = (Get-Date).ToUniversalTime().ToString('o'); stdout = $stdout; stderr = $stderr
+    priorityClass = $(if ($PriorityClass) { $PriorityClass } else { $null })
   }
   $script:Started += $record
   return $record
 }
 
 function Wait-HttpPredicate {
-  param([string]$Url, [scriptblock]$Predicate, [int]$TimeoutSec, [string]$Name)
+  # -ProcessId>0 时同时盯进程本身：进程已退出立即失败，超时并附 CPU/WS 快照，
+  # 用来区分「慢」（仍在消耗 CPU）与「死」（0 CPU、无日志、端口不监听）。
+  param([string]$Url, [scriptblock]$Predicate, [int]$TimeoutSec, [string]$Name, [int]$ProcessId = 0)
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   $last = $null
   while ((Get-Date) -lt $deadline) {
+    if ($ProcessId -gt 0 -and -not (Get-ProcessInfo $ProcessId)) {
+      return @{ ok = $false; status = $null; error = "process_exited(pid=$ProcessId)"; url = $Url; timeoutSec = $TimeoutSec; exited = $true }
+    }
     try {
       $response = Invoke-WebRequest -Uri $Url -TimeoutSec 3 -SkipHttpErrorCheck
       $body = $null
@@ -278,7 +366,18 @@ function Wait-HttpPredicate {
     }
     Start-Sleep -Milliseconds 1500
   }
-  return @{ ok = $false; status = $null; error = $last; url = $Url; timeoutSec = $TimeoutSec }
+  $processSnapshot = $null
+  if ($ProcessId -gt 0) {
+    $gp = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($gp) {
+      $processSnapshot = @{
+        pid = $ProcessId; alive = $true
+        cpuSeconds = [math]::Round($gp.TotalProcessorTime.TotalSeconds, 2)
+        wsMb = [int]($gp.WorkingSet64 / 1MB); threads = $gp.Threads.Count
+      }
+    }
+  }
+  return @{ ok = $false; status = $null; error = $last; url = $Url; timeoutSec = $TimeoutSec; process = $processSnapshot }
 }
 
 function Wait-TcpPort([int]$Port, [int]$TimeoutSec, [string]$Name) {
@@ -393,7 +492,13 @@ function Invoke-Build {
 
 function Invoke-ChromeFallback {
   param([string]$ArtifactsDir, [int]$CdpPort)
-  $record = [ordered]@{ source = $null; chromePid = $null; profile = $null; identity = $null; killed = $false; profileRemoved = $false; cdpAfter = @() }
+  # 回收判据（定稿）：
+  # 1) 进程：以「PID 不存在」为清理完成。身份核验只在进程存活时有意义，pid_not_found 记为已退出、不算残留。
+  # 2) 存活中的 PID 必须先核身份（chrome.exe）；核不符（PID 复用/未知进程）不杀，留 skipped 人工处理。
+  # 3) profile 目录：以「目录不存在」为独立完成判据，不用进程状态代替。
+  # 4) cleanupComplete = 进程不存在 且 profile 不存在 且 CDP 端口无监听。
+  $record = [ordered]@{ source = $null; chromePid = $null; profile = $null; identity = $null; killed = $false;
+    profileRemoved = $false; processAbsent = $false; profileAbsent = $false; cdpAfter = @(); cleanupComplete = $false }
   $summary = Read-JsonFile (Join-Path $ArtifactsDir 'driver-summary.json')
   if ($summary -and $summary.chromePid) {
     $record.source = 'driver-summary.json'
@@ -420,10 +525,13 @@ function Invoke-ChromeFallback {
         $record.killed = $true
       }
     } else {
+      # PID 已不存在：进程清理完成（不核身份），profile 删除结果单独记。
       $record.identity = @{ pid = $record.chromePid; verified = $false; reason = 'pid_not_found' }
+      $record.processAbsent = $true
     }
   } else {
     $record.identity = @{ verified = $false; reason = 'no_driver_chrome_record' }
+    $record.processAbsent = $true
   }
   if ($record.profile -and $record.profile -like '*p05-sse-chrome-*') {
     try {
@@ -433,8 +541,12 @@ function Invoke-ChromeFallback {
         $record.profileRemoved = $true
       }
     } catch {}
+    $record.profileAbsent = -not (Test-Path ([IO.Path]::GetFullPath($record.profile)))
+  } else {
+    $record.profileAbsent = $true
   }
-  $record.cdpAfter = Get-Listeners @($CdpPort)
+  $record.cdpAfter = @(Get-Listeners @($CdpPort))
+  $record.cleanupComplete = ($record.processAbsent -and $record.profileAbsent -and $record.cdpAfter.Count -eq 0)
   return $record
 }
 
@@ -549,14 +661,19 @@ function Invoke-WindowRun {
     [object]$SwitchFrom = $null, [string]$ReuseBuild = ''
   )
   $meta = [ordered]@{
-    runDir = $RunDir; runIndex = $Index; startedAt = $null; endedAt = $null
+    runDir = $RunDir; runRootRequested = $RunDir; runRootPolicy = 'atomic-claim-per-execution'
+    runIndex = $Index; startedAt = $null; endedAt = $null
     source = @{ demo = (Get-RepoSnapshot $repoRoot); ui = (Get-RepoSnapshot $UiRoot) }
     model = [ordered]@{
       mode = $Selection.mode; name = $Selection.name; baseHostOnly = $(if ($Selection.base) { (([uri]$Selection.base).Host) } else { $null })
       realModelQualityClaimed = $Selection.realModelQualityClaimed; complete = $Selection.complete; reason = $Selection.reason
+      keySource = $Selection.keySource; keyPresent = [bool]$Selection.key
       missing = $Selection.missing; switch = $SwitchFrom
     }
     components = @(); readiness = @(); build = $null; driver = $null
+    readinessTimeouts = @{ backend = $BackendReadyTimeoutSec; java = $JavaReadyTimeoutSec; ui = $UiReadyTimeoutSec; collector = $CollectorReadyTimeoutSec }
+    scenarios = $effectiveScenarios
+    foregroundWindow = [bool]$ForegroundWindow
     layerAccounting = [ordered]@{
       root_decision = 'FOUND/MISSING 由驱动逐场景给出'
       ui_arrival = 'FOUND/MISSING 由驱动逐场景给出'
@@ -569,6 +686,9 @@ function Invoke-WindowRun {
     overall = 'UNDECIDED'
   }
   $state = @{ failedAt = $null; failure = $null; exitCode = 0 }
+  $effectiveScenarios = @(
+    if ($Scenario.Count) { $Scenario } else { $FIXED_SCENARIOS | ForEach-Object { "$($_.name)=$($_.text)" } }
+  )
   $components = @()
   $stubAudit = $null
   $failed = $false
@@ -576,6 +696,8 @@ function Invoke-WindowRun {
 
   try {
     $meta.startedAt = (Get-Date).ToUniversalTime().ToString('o')
+    # 窗口期阻止 Modern Standby：Standby 会挂起/压缩桌面进程，collector 会「活着但不绑定端口」。
+    $meta.keepAwake = Enter-ObservabilityKeepAwake -Reason 'p05-sse-window'
 
     Write-Step "preflight：核 $($FROZEN_PORTS -join ',')；6379 只观察"
     $snapshot = Get-Listeners ([int[]]($FROZEN_PORTS + $SHARED_REDIS_PORT))
@@ -589,6 +711,10 @@ function Invoke-WindowRun {
     }
 
     Enter-RunLock $RunDir
+    $requestedRunDir = $RunDir
+    $RunDir = Claim-RunRoot $RunDir
+    $meta.runDir = $RunDir
+    if ($RunDir -ne $requestedRunDir) { Write-Step "请求的 RunRoot 已被占用，本次原子领取：$RunDir" }
     foreach ($dir in @('db', 'redis', 'workflow-bank-data', 'p05-evidence', 'logs', 'artifacts')) {
       New-Item -ItemType Directory -Path (Join-Path $RunDir $dir) -Force | Out-Null
     }
@@ -682,6 +808,21 @@ databases 16
     # 2. backend（显式绑定 16389）
     Write-Step '启动 backend(19080/19081)'
     $dbPath = ((Join-Path $RunDir 'db/observability') -replace '\\', '/')
+    # 新库必须先登记载体系统/生产者（见 fixtures/p05-window-system-registration.sql）。
+    # backend 的 spring.sql.init.mode=always 会重跑 schema.sql（幂等），所以先离线建表再登记，避免二次启停。
+    $h2Jar = Join-Path $build.privateRepo 'com/h2database/h2/2.3.232/h2-2.3.232.jar'
+    if (-not (Test-Path $h2Jar)) { $state.failedAt = 'backend'; throw "隔离仓缺 H2 工具 jar：$h2Jar" }
+    $h2Url = "jdbc:h2:file:$dbPath;MODE=MySQL;DATABASE_TO_LOWER=TRUE"
+    $seedScripts = @(
+      (Join-Path $repoRoot 'observability/backend/src/main/resources/schema.sql'),
+      (Join-Path $repoRoot 'test/observability/fixtures/p05-window-system-registration.sql')
+    )
+    foreach ($seedScript in $seedScripts) {
+      $h2Run = Start-Process -FilePath 'java' -NoNewWindow -Wait -PassThru `
+        -ArgumentList @('-cp', $h2Jar, 'org.h2.tools.RunScript', '-url', $h2Url, '-user', 'SA', '-script', $seedScript, '-options', "CHARSET 'UTF-8'")
+      if ($h2Run.ExitCode -ne 0) { $state.failedAt = 'backend'; throw "H2 预置失败（exit=$($h2Run.ExitCode)）：$seedScript" }
+    }
+    Write-Host "[window] 已预置系统登记：mobile-bank-jiuwen-java（schema + registration）"
     $backendEnv = @{
       OBS_REDIS_HOST = '127.0.0.1'; OBS_REDIS_PORT = "$($PORTS.redis)"; OBS_REDIS_DATABASE = '0'
       OBS_INGEST_TOKEN = $token; OBS_METRIC_QUERY_SOURCE = 'sql'
@@ -719,11 +860,35 @@ databases 16
     # 3. collector
     Write-Step '启动 collector(19318/19320)'
     $collectorEnv = @{ OBS_NATIVE_PLATFORM_URL = "http://127.0.0.1:$($PORTS.backend)"; OBS_E2E_INGEST_TOKEN = $token }
-    $collectorProc = Start-OwnedProcess -Name 'collector' -FilePath $COLLECTOR_EXE -ArgumentList @('--config', $COLLECTOR_CFG) -WorkingDirectory $repoRoot -EnvVars $collectorEnv -LogDir (Join-Path $RunDir 'logs')
-    $collectorReady = Wait-HttpPredicate -Url "http://127.0.0.1:$($PORTS.prometheus)/metrics" -Predicate { param($body, $response) $response.StatusCode -eq 200 } -TimeoutSec 60 -Name 'collector'
+    $collectorProc = Start-OwnedProcess -Name 'collector' -FilePath $COLLECTOR_EXE -ArgumentList @('--config', $COLLECTOR_CFG) -WorkingDirectory $repoRoot -EnvVars $collectorEnv -LogDir (Join-Path $RunDir 'logs') -PriorityClass 'High'
+    $collectorReady = Wait-HttpPredicate -Url "http://127.0.0.1:$($PORTS.prometheus)/metrics" -Predicate { param($body, $response) $response.StatusCode -eq 200 } -TimeoutSec $CollectorReadyTimeoutSec -Name 'collector' -ProcessId $collectorProc.pid
     $collectorOwn = Test-ListenerOwned $PORTS.prometheus $collectorProc.pid (Get-Listeners @($PORTS.prometheus, $PORTS.otlp))
-    $components += [ordered]@{ name = 'collector'; pid = $collectorProc.pid; port = $PORTS.prometheus; startedAt = $collectorProc.startedAt; ready = ($collectorReady.ok -and $collectorOwn.ok); probe = @{ http = $collectorReady; listener = $collectorOwn } }
-    if (-not ($collectorReady.ok -and $collectorOwn.ok)) { $state.failedAt = 'collector'; throw "collector 未就绪：$($collectorReady.error)" }
+    $components += [ordered]@{ name = 'collector'; pid = $collectorProc.pid; port = $PORTS.prometheus; startedAt = $collectorProc.startedAt; priorityClass = $collectorProc.priorityClass; ready = ($collectorReady.ok -and $collectorOwn.ok); probe = @{ http = $collectorReady; listener = $collectorOwn } }
+    if (-not ($collectorReady.ok -and $collectorOwn.ok)) {
+      $state.failedAt = 'collector'
+      # 失败归因快照：命令全文、日志体积、进程 CPU/WS、电源请求与 Standby 重叠。
+      # 现场口径与 P06 的 collector-cmd.json / collector-diag.jsonl 对齐；token 只记变量名，不落值。
+      $meta.collectorFailure = [ordered]@{
+        commandLine = ('{0} --config {1}' -f $COLLECTOR_EXE, $COLLECTOR_CFG)
+        workingDirectory = $repoRoot
+        envNames = @($collectorEnv.Keys)
+        pid = $collectorProc.pid
+        startedAt = $collectorProc.startedAt
+        priorityClass = $collectorProc.priorityClass
+        stdoutBytes = $(if (Test-Path -LiteralPath $collectorProc.stdout) { (Get-Item -LiteralPath $collectorProc.stdout).Length } else { -1 })
+        stderrBytes = $(if (Test-Path -LiteralPath $collectorProc.stderr) { (Get-Item -LiteralPath $collectorProc.stderr).Length } else { -1 })
+        httpProbe = $collectorReady
+        process = $collectorReady.process
+        listener = $collectorOwn
+        # 快照而非引用：finally 里的 Exit 会把共享对象的 held 改回 false。
+        keepAwake = [ordered]@{
+          held = $script:ObsKeepAwake.held; enteredAt = $script:ObsKeepAwake.enteredAt
+          apiReturn = $script:ObsKeepAwake.apiReturn; error = $script:ObsKeepAwake.error
+        }
+        standby = Get-ObservabilityStandbyOverlaps -Since ([datetime]$meta.startedAt) -Until (Get-Date)
+      }
+      throw "collector 未就绪：$($collectorReady.error)"
+    }
 
     if ($FaultInjection -eq 'step-fail') { throw 'INJECTED_STEP_FAIL' }
 
@@ -748,7 +913,8 @@ databases 16
       "--server.port=$($PORTS.java)", '--workflow.bank.owner-registered=true',
       "--workflow.bank.data-dir=$(Join-Path $RunDir 'workflow-bank-data')",
       "--workflow.bank.p05-evidence-dir=$(Join-Path $RunDir 'p05-evidence')",
-      "--workflow.bank.otlp.endpoint=http://127.0.0.1:$($PORTS.otlp)",
+      # 19319 = collector 的 OTLP/gRPC 入口（19318 只接 OTLP/HTTP，gRPC 到那里必失败）。
+      "--workflow.bank.otlp.endpoint=http://127.0.0.1:$($PORTS.otlpGrpc)",
       "--workflow.bank.platform-base-url=http://127.0.0.1:$($PORTS.backend)",
       '--workflow.bank.execution-mode=agent', '--workflow.bank.trace.sample-rate=1.0',
       "--workflow.bank.model.api-base=$($Selection.base)", "--workflow.bank.model.name=$($Selection.name)"
@@ -784,9 +950,15 @@ databases 16
       '--evidence-dir', (Join-Path $RunDir 'p05-evidence'), '--artifacts-dir', (Join-Path $RunDir 'artifacts'),
       '--execution-id', $execId, '--platform-url', "http://127.0.0.1:$($PORTS.backend)",
       '--debug-port', "$($PORTS.cdp)", '--hidden-text', $HIDDEN_TEXT,
+      '--hidden-text-supported', $HIDDEN_TEXT_SUPPORTED,
+      '--outbox-db', (Join-Path $RunDir 'workflow-bank-data/wf-session-events.db'),
       '--service-ports', (($PORTS.Values) -join ','), '--gateway-mode', 'chain-excluded', '--chrome', $Chrome
     )
-    foreach ($scenario in $FIXED_SCENARIOS) { $driverArgs += @('--scenario', "$($scenario.name)=$($scenario.text)") }
+    if ($ForegroundWindow) { $driverArgs += '--foreground-window' }
+    # 场景文本可含空格（如“产品解读 稳盈90天”）；Start-Process 直接拼参数串，必须显式加引号。
+    foreach ($item in $effectiveScenarios) { $driverArgs += @('--scenario', "`"$item`"") }
+    # 步骤链 JSON 自带双引号：整体用双引号包住，内层引号按 \" 转义，否则 Start-Process 会截断参数。
+    foreach ($chain in $Steps) { $driverArgs += @('--steps', ('"' + $chain.Replace('"', '\"') + '"')) }
     $driverOut = Join-Path $RunDir 'logs/driver.out.log'
     $driverErr = Join-Path $RunDir 'logs/driver.err.log'
     # 桩审计按本次驱动执行切片，避免同 RunRoot 多次执行时把前一次的 422 混进本次证据。
@@ -806,6 +978,10 @@ databases 16
     $driverProc.Refresh()
     $driverExit = $driverProc.ExitCode
     $artifactsDir = Join-Path $RunDir "artifacts/$execId"
+    if ($PostDriverPauseSec -gt 0) {
+      Write-Host "[window] 驱动结束（exit=$driverExit），保留组件 $PostDriverPauseSec 秒供平台查询：$artifactsDir"
+      Start-Sleep -Seconds $PostDriverPauseSec
+    }
     if ($stubAudit -and (Test-Path $stubAudit) -and (Test-Path $artifactsDir)) {
       $fresh = @(Get-Content $stubAudit -Encoding utf8) | Select-Object -Skip $script:StubAuditOffset
       if ($fresh) { $fresh | Set-Content -Path (Join-Path $artifactsDir 'stub-audit.ndjson') -Encoding utf8 }
@@ -821,6 +997,10 @@ databases 16
     if (-not $state.failure) { $state.failure = $_.Exception.Message }
     Write-Host "[window] 失败于 $($state.failedAt)：$($state.failure)"
   } finally {
+    if ($meta.keepAwake) {
+      $meta.hostStandbyOverlaps = Get-ObservabilityStandbyOverlaps -Since ([datetime]$meta.startedAt) -Until (Get-Date)
+      $meta.keepAwake = Exit-ObservabilityKeepAwake
+    }
     if ($state.blocked) {
       $meta.endedAt = (Get-Date).ToUniversalTime().ToString('o')
       $meta.failedAt = $state.failedAt
@@ -860,12 +1040,17 @@ function Invoke-PreflightOnly {
     $script:ResultCode = 2
     return
   }
-  New-Item -ItemType Directory -Path $RunRoot -Force | Out-Null
-  Write-JsonFile (Join-Path $RunRoot 'preflight.json') ([ordered]@{
-      at = (Get-Date).ToUniversalTime().ToString('o'); checkedPorts = $FROZEN_PORTS; result = 'FREE'
-      sharedRedisObserved = @($snapshot | Where-Object { $_.port -eq $SHARED_REDIS_PORT })
-    })
-  Write-Host '[preflight] FREE：十口全空；6379 仅观察'
+  Enter-RunLock $RunRoot
+  try {
+    $claimed = Claim-RunRoot $RunRoot
+    Write-JsonFile (Join-Path $claimed 'preflight.json') ([ordered]@{
+        at = (Get-Date).ToUniversalTime().ToString('o'); checkedPorts = $FROZEN_PORTS; result = 'FREE'
+        runRootRequested = $RunRoot
+        sharedRedisObserved = @($snapshot | Where-Object { $_.port -eq $SHARED_REDIS_PORT })
+      })
+    Write-Host "[preflight] FREE：十口全空；6379 仅观察"
+    Write-Host "[preflight] runDir=$claimed"
+  } finally { Exit-RunLock }
   $script:ResultCode = 0
 }
 
@@ -873,15 +1058,20 @@ function Invoke-DryRunPlan {
   $selection = Resolve-ModelSelection $ModelMode $ModelEnvFile
   $plan = [ordered]@{
     mode = 'dry-run'; runRoot = $RunRoot
+    runRootPolicy = 'atomic-claim-per-execution：请求 base，实际领取 base 或 base-rN；重试另建'
     ports = [ordered]@{ frozen = $FROZEN_PORTS; sharedRedisObservedOnly = $SHARED_REDIS_PORT }
     preflightSnapshot = @(Get-Listeners ([int[]]($FROZEN_PORTS + $SHARED_REDIS_PORT)))
     model = [ordered]@{
       requested = $ModelMode; resolved = $selection.mode; complete = $selection.complete; reason = $selection.reason
       missing = $selection.missing; name = $selection.name
       baseHostOnly = $(if ($selection.base) { (([uri]$selection.base).Host) } else { $null })
+      keySource = $selection.keySource; keyPresent = [bool]$selection.key
       realModelQualityClaimed = $selection.realModelQualityClaimed
     }
-    scenarios = @($FIXED_SCENARIOS | ForEach-Object { "$($_.name)=$($_.text)" })
+    scenarios = @(
+      if ($Scenario.Count) { $Scenario } else { $FIXED_SCENARIOS | ForEach-Object { "$($_.name)=$($_.text)" } }
+    )
+    foregroundWindow = [bool]$ForegroundWindow
     hiddenText = $HIDDEN_TEXT
     proxy = @{ uiPort = $PORTS.ui; target = "http://127.0.0.1:$($PORTS.java)"; chatPath = $CHAT_PATH; gatewayStarts = $false; gatewayReason = 'protocol_mismatch/chain-excluded' }
     startupOrder = @('redis', 'backend', 'collector', 'stub-model(仅桩轮)', 'workflow-bank', 'ui')
@@ -900,21 +1090,79 @@ function Invoke-SelfTest {
   $failures = @()
   $results = @()
 
-  # 1) 同 run 重入
+  # 1) 并发锁（只挡并发，不决定目录）
   $tempRun = Join-Path $repoRoot ('tmp/test/p05-window-selftest-' + (Get-Date -Format 'HHmmss'))
   New-Item -ItemType Directory -Path $tempRun -Force | Out-Null
-  $lock = Join-Path $tempRun '.window.lock'
+  $lock = "$tempRun.lock"
   '{ "holder": "selftest" }' | Set-Content -Path $lock -Encoding utf8
   try {
     Enter-RunLock $tempRun
-    $results += [ordered]@{ check = 'lock-reentry'; expected = 'LOCK_HELD'; actual = 'acquired'; pass = $false }
+    $results += [ordered]@{ check = 'lock-concurrency'; expected = 'LOCK_HELD'; actual = 'acquired'; pass = $false }
     Exit-RunLock
   } catch {
-    $results += [ordered]@{ check = 'lock-reentry'; expected = 'LOCK_HELD'; actual = $_.Exception.Message; pass = ($_.Exception.Message -like 'LOCK_HELD*') }
+    $results += [ordered]@{ check = 'lock-concurrency'; expected = 'LOCK_HELD'; actual = $_.Exception.Message; pass = ($_.Exception.Message -like 'LOCK_HELD*') }
   }
   Remove-Item $lock -Force -ErrorAction SilentlyContinue
 
-  # 2) 回收身份不符
+  # 2) RunRoot 顺序重入：第二次执行必须领到新目录，且旧元数据与日志字节保持原样
+  $claimBase = Join-Path $repoRoot ('tmp/test/p05-claim-selftest-' + (Get-Date -Format 'HHmmss'))
+  $oldDir = Claim-RunRoot $claimBase
+  $oldMeta = Join-Path $oldDir 'run-meta.json'
+  $oldLog = Join-Path $oldDir 'logs/driver.out.log'
+  New-Item -ItemType Directory -Path (Join-Path $oldDir 'logs') -Force | Out-Null
+  '{"sentinel":"first-run","bytes":1234}' | Set-Content -Path $oldMeta -Encoding utf8
+  "sentinel-line-1`nsentinel-line-2" | Set-Content -Path $oldLog -Encoding utf8
+  $metaHashBefore = (Get-FileHash $oldMeta -Algorithm SHA256).Hash
+  $logHashBefore = (Get-FileHash $oldLog -Algorithm SHA256).Hash
+  $metaBytesBefore = (Get-Item $oldMeta).Length
+  $logBytesBefore = (Get-Item $oldLog).Length
+  $newDir = Claim-RunRoot $claimBase
+  $metaHashAfter = (Get-FileHash $oldMeta -Algorithm SHA256).Hash
+  $logHashAfter = (Get-FileHash $oldLog -Algorithm SHA256).Hash
+  $oldClaimExists = Test-Path (Join-Path $oldDir '.run-claim')
+  $newDistinct = ($newDir -ne $oldDir) -and (Test-Path $newDir) -and (Test-Path (Join-Path $newDir '.run-claim'))
+  $results += [ordered]@{
+    check = 'runroot-sequential-reentry'; expected = 'new dir + old bytes unchanged'
+    actual = [ordered]@{ oldDir = $oldDir; newDir = $newDir; oldClaimExists = $oldClaimExists; metaShaBefore = $metaHashBefore; metaShaAfter = $metaHashAfter; logShaBefore = $logHashBefore; logShaAfter = $logHashAfter }
+    pass = ($newDistinct -and $oldClaimExists -and $metaHashBefore -eq $metaHashAfter -and $logHashBefore -eq $logHashAfter -and $metaBytesBefore -eq (Get-Item $oldMeta).Length -and $logBytesBefore -eq (Get-Item $oldLog).Length)
+  }
+
+  # 3) 非空目录不接管（旧版遗留目录不覆盖）
+  $legacyBase = Join-Path $repoRoot ('tmp/test/p05-claim-legacy-' + (Get-Date -Format 'HHmmss'))
+  New-Item -ItemType Directory -Path $legacyBase -Force | Out-Null
+  'legacy-content' | Set-Content -Path (Join-Path $legacyBase 'run-meta.json') -Encoding utf8
+  $legacyShaBefore = (Get-FileHash (Join-Path $legacyBase 'run-meta.json') -Algorithm SHA256).Hash
+  $legacyClaimed = Claim-RunRoot $legacyBase
+  $legacyShaAfter = (Get-FileHash (Join-Path $legacyBase 'run-meta.json') -Algorithm SHA256).Hash
+  $results += [ordered]@{
+    check = 'runroot-legacy-not-adopted'; expected = 'claim outside non-empty dir'
+    actual = [ordered]@{ legacyDir = $legacyBase; claimed = $legacyClaimed; legacyMetaShaBefore = $legacyShaBefore; legacyMetaShaAfter = $legacyShaAfter }
+    pass = ($legacyClaimed -ne $legacyBase -and $legacyShaBefore -eq $legacyShaAfter)
+  }
+
+  # 4) OJ_MODEL_KEY 受控回落：无来源仍硬失败；有来源可解析；摘要不含 key 值
+  $stamp = Get-Date -Format 'HHmmss'
+  $envNoKey = Join-Path $repoRoot "tmp/test/p05-model-env-$stamp.sh"
+  $fakeYml = Join-Path $repoRoot "tmp/test/p05-model-env-$stamp.yml"
+  $missingYml = Join-Path $repoRoot "tmp/test/p05-model-env-$stamp-missing.yml"
+  $fakeKey = 'SELFTEST-NOT-A-CREDENTIAL-4B1F9C'
+  @('export OJ_MODEL_BASE=http://127.0.0.1:1/v1', 'export OJ_MODEL_NAME=selftest-model') | Set-Content -Path $envNoKey -Encoding utf8
+  @('spring:', '  ai:', "    api-key: $fakeKey") | Set-Content -Path $fakeYml -Encoding utf8
+  $noSource = Resolve-ModelSelection 'Real' $envNoKey $missingYml
+  $results += [ordered]@{
+    check = 'model-key-no-source'; expected = 'REAL_MODEL_CONFIG_INCOMPLETE'
+    actual = [ordered]@{ complete = $noSource.complete; reason = $noSource.reason; missing = $noSource.missing }
+    pass = ($noSource.complete -eq $false -and $noSource.reason -eq 'REAL_MODEL_CONFIG_INCOMPLETE' -and $noSource.missing -contains 'OJ_MODEL_KEY')
+  }
+  $withSource = Resolve-ModelSelection 'Real' $envNoKey $fakeYml
+  $summaryText = ([ordered]@{ keySource = $withSource.keySource; keyPresent = [bool]$withSource.key } | ConvertTo-Json -Compress)
+  $results += [ordered]@{
+    check = 'model-key-fallback'; expected = 'controlled-local-yml；摘要不含 key 值'
+    actual = [ordered]@{ complete = $withSource.complete; keySource = $withSource.keySource; keyValueInSummary = ($summaryText -like "*$fakeKey*"); envFileKeyStillWins = $false }
+    pass = ($withSource.complete -eq $true -and $withSource.keySource -eq 'controlled-local-yml' -and -not ($summaryText -like "*$fakeKey*"))
+  }
+
+  # 5) 回收身份不符
   $probe = Start-Process -FilePath 'pwsh.exe' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 20') -PassThru -WindowStyle Hidden
   Start-Sleep -Milliseconds 600
   $identity = Test-PidIdentity $probe.Id '2000-01-01T00:00:00.0000000Z'
@@ -924,7 +1172,7 @@ function Invoke-SelfTest {
   $results += [ordered]@{ check = 'identity-match'; expected = 'match'; actual = $match.reason; pass = $match.ok }
   Stop-Process -Id $probe.Id -Force -ErrorAction SilentlyContinue
 
-  # 3) 预占端口
+  # 6) 预占端口
   $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 19400)
   $listener.Start()
   $snap = Get-Listeners @(19400)
@@ -935,7 +1183,14 @@ function Invoke-SelfTest {
   foreach ($r in $results) { if (-not $r.pass) { $failures += $r.check } }
   $report = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); pid = $PID; results = $results; failures = $failures; pass = ($failures.Count -eq 0) }
   $report | ConvertTo-Json -Depth 8
-  try { Remove-Item $tempRun -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+  try {
+    foreach ($path in @($tempRun, $claimBase, $oldDir, $newDir, $legacyBase, $legacyClaimed)) {
+      if ($path -and (Test-Path $path)) { Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    foreach ($path in @("$tempRun.lock", "$claimBase.lock", "$legacyBase.lock", $envNoKey, $fakeYml, $missingYml)) {
+      if (Test-Path $path) { Remove-Item -Path $path -Force -ErrorAction SilentlyContinue }
+    }
+  } catch {}
   $script:ResultCode = $(if ($failures.Count -gt 0) { 1 } else { 0 })
 }
 

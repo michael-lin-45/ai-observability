@@ -1,0 +1,95 @@
+{
+  "version": "four-scenario-v2",
+  "note": "固定四场景与输入；数组顺序即执行顺序。release 打包时与 jar/驱动/矩阵脚本一并真实复制。",
+  "expectSource": "产品目录 BankProductCatalog（B4 未验证改动，工作树版本）+ 用户确认的默认两产品（稳利宝、汇添富）。期望值抄目录字段，不抄运行输出；旧版期望的 稳盈90天/进取180天 已不在目录中。",
+  "baselineSource": {
+    "matrix": {
+      "source": "demo 运行态基线（BankTools.query_balance 真实返回，写死不在夹具）",
+      "totalAssets": "328650.00",
+      "available": "78650.00",
+      "frozen": "250000.00",
+      "note": "四场景矩阵按此基线判余额；不读 scenarios[balance].expectText。"
+    },
+    "p10Seam": {
+      "source": "P10 接缝（p10.fixture.enabled=true 时生效）",
+      "totalAssets": "12800.5",
+      "note": "仅接缝启用时使用；两套基线分开记，不互相污染。"
+    }
+  },
+  "negativeControl": {
+    "name": "hidden",
+    "text": "查一下余额",
+    "source": "run-p05-sse-window.ps1 -HIDDEN_TEXT（驱动固定追加的负控场景，不在 scenarios 数组内）",
+    "expectFrameTypes": ["CHUNK", "COMPLETE"],
+    "expectNoErrorFrame": true,
+    "businessType": "chat",
+    "expectText": ["没能直接执行银行操作", "查询余额"],
+    "reason": "裁定 2：输入未被演示模型识别或模型侧不可用时给可读引导，不以 SSE ERROR + 错误码兜底"
+  },
+  "changeLog": [
+    {
+      "at": "2026-11-07",
+      "contract": "负控期望由 ERROR 帧改为可读引导 chat 回复",
+      "negativeControl": {
+        "before": { "frameTypes": ["ERROR"], "errorCode": "MODEL_UNAVAILABLE", "errorMessage": "工作流执行失败，请稍后重试" },
+        "after": { "frameTypes": ["CHUNK", "COMPLETE"], "businessType": "chat", "expectText": ["没能直接执行银行操作", "查询余额"] }
+      },
+      "note": "控制器对 MODEL_UNAVAILABLE / DEMO_INPUT_UNSUPPORTED 返回普通对话回复；不再把异常或 5xx 当兜底结果。"
+    },
+    {
+      "at": "2026-11-07",
+      "contract": "默认两个产品 = 稳利宝 + 汇添富",
+      "wealth": {
+        "before": ["稳盈90天", "R2", "2.8%"],
+        "after": ["稳利宝", "R2", "3.0%~3.8%", "中低风险", "灵活申赎", "汇添富", "R3", "3.8%~5.8%", "中风险", "锁定3~6个月"]
+      },
+      "product": {
+        "before": { "text": "产品解读 稳盈90天", "expectText": ["稳盈90天", "R2", "2.8%"] },
+        "after": {
+          "text": "产品解读 稳利宝",
+          "expectText": ["稳利宝", "WLB", "理财", "R2", "中低风险", "3.0%~3.8%", "灵活申赎", "1万", "申购费率: 0", "国债、政策性金融债、银行存款"]
+        }
+      },
+      "note": "product 场景为单产品解读（稳利宝）；「默认两产品」契约在正向组用真实模型验证（见 closure-plan §9.1）。"
+    }
+  ],
+  "scenarios": [
+    {
+      "order": 1,
+      "name": "balance",
+      "text": "查询余额",
+      "plan": "bank.balance.readonly.v1",
+      "agentTool": "run_balance_workflow",
+      "businessType": "query_balance",
+      "expectText": ["12800.5", "DEMO"],
+      "expectTextScope": "仅 p10.fixture.enabled=true 接缝使用；矩阵基线见 baselineSource.matrix（328650.00 / 78650.00）。"
+    },
+    {
+      "order": 2,
+      "name": "wealth",
+      "text": "推荐理财产品",
+      "plan": "bank.wealth.recommend.v1",
+      "agentTool": "run_wealth_workflow",
+      "businessType": "recommend_wealth",
+      "expectText": ["稳利宝", "R2", "3.0%~3.8%", "中低风险", "灵活申赎", "汇添富", "R3", "3.8%~5.8%", "中风险", "锁定3~6个月"]
+    },
+    {
+      "order": 3,
+      "name": "product",
+      "text": "产品解读 稳利宝",
+      "plan": "bank.product.explain.v1",
+      "agentTool": "run_product_workflow",
+      "businessType": "explain_product",
+      "expectText": ["稳利宝", "WLB", "理财", "R2", "中低风险", "3.0%~3.8%", "灵活申赎", "1万", "申购费率: 0", "国债、政策性金融债、银行存款"]
+    },
+    {
+      "order": 4,
+      "name": "transfer",
+      "text": "给张三转账100元",
+      "plan": "bank.transfer.demo.v1",
+      "agentTool": "run_transfer_workflow",
+      "businessType": "execute_transfer",
+      "expectText": ["张三", "100", "TR-DEMO-0001"]
+    }
+  ]
+}
