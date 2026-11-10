@@ -10,6 +10,7 @@ import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.type.filter.AssignableTypeFilter;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -33,6 +34,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -45,12 +48,13 @@ class SdkRootCohortQueryTest {
     private long from;
     private JdbcTemplate jdbc;
     private SdkRootCohortQuery source;
+    private MockEnvironment env;
 
     @BeforeEach void open() {
         var db=new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","");
         new ResourceDatabasePopulator(new ClassPathResource("controlled-ddl/sdk-root-cohort-v1.sql")).execute(db);
         jdbc=new JdbcTemplate(db);
-        var env=new MockEnvironment().withProperty(PREFIX+"system-key",SYS).withProperty(PREFIX+"agent-id",AGENT)
+        env=new MockEnvironment().withProperty(PREFIX+"system-key",SYS).withProperty(PREFIX+"agent-id",AGENT)
                 .withProperty(PREFIX+"source-owner",OWNER).withProperty(PREFIX+"epoch",EPOCH)
                 .withProperty(PREFIX+"max-proof-age-ms","60000")
                 .withProperty("BANK_ROOT_COHORT_SIGNING_KEY",Base64.getEncoder().encodeToString(KEY));
@@ -120,6 +124,20 @@ class SdkRootCohortQueryTest {
                 .header("Idempotency-Key",digest).header("X-Sdk-Root-Cohort-Signature",signature(bytes)))
                 .andExpect(status().isAccepted()).andExpect(header().string("X-Sdk-Root-Cohort-Receipt",digest));
         assertThat(at(0,30).points().get(0).value()).isEqualTo(1.0);
+    }
+
+    @Test void failedCheckpointDoesNotAcknowledgeAndExactReplayCanFlush() throws Exception {
+        var faultedJdbc = spy(jdbc);
+        doThrow(new DataAccessResourceFailureException("checkpoint failed"))
+                .doCallRealMethod().when(faultedJdbc).execute("CHECKPOINT SYNC");
+        source = new SdkRootCohortQuery(faultedJdbc,
+                new DataSourceTransactionManager(jdbc.getDataSource()), env);
+        var frame = frame();
+        frame.withArray("roots").add(root("a",10,20,"FAILED"));
+
+        assertThatThrownBy(() -> accept(frame)).isInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(accept(frame)).isEqualTo(sha(JSON.writeValueAsBytes(frame)));
+        assertThat(jdbc.queryForObject("select count(*) from obs_sdk_root_lifecycle_fact", Integer.class)).isEqualTo(1);
     }
 
     @Test void enablingCohortRegistersItsScannedSecurityChain() {

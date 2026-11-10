@@ -8,6 +8,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.crypto.Mac;
@@ -44,6 +45,7 @@ public class SdkRootCohortQuery implements MetricQueryPort {
     public SdkRootCohortQuery(JdbcTemplate jdbc, PlatformTransactionManager transactions, Environment env) {
         this.jdbc = jdbc;
         tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         system = setting(env, "system-key");
         agent = setting(env, "agent-id");
         owner = setting(env, "source-owner");
@@ -68,6 +70,8 @@ public class SdkRootCohortQuery implements MetricQueryPort {
         }
         validate(frame, Instant.now().toEpochMilli());
         tx.executeWithoutResult(status -> persist(frame));
+        // The outbox drops its pending bytes on this receipt. Flush H2 after the commit.
+        jdbc.execute("CHECKPOINT SYNC");
         return digest;
     }
 
