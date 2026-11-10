@@ -259,16 +259,20 @@ public class LogQueryService {
 
     private record Scalar(String value, boolean present, boolean conflict) { }
 
-    private static Scalar scalar(JsonNode attrs, List<String> keys, boolean trim) {
+    private static Scalar scalar(JsonNode attrs, List<String> keys, boolean identity) {
         String found = null;
         if (attrs == null) return new Scalar(null, false, false);
         for (String key : keys) {
             JsonNode node = attrs.get(key);
             if (node == null || node.isNull()) continue;
-            if (!node.isValueNode()) return new Scalar(null, true, true);
+            // Drill-through identities must agree with the text-only filter. Response codes
+            // are display metadata and can still be numeric.
+            if (!node.isValueNode() || (identity && !node.isTextual())) {
+                return new Scalar(null, true, true);
+            }
             String value = node.asText();
-            if (value.isBlank()) continue;
-            if (trim) value = value.trim();
+            if (identity) value = value.trim();
+            if (identity ? value.isEmpty() : value.isBlank()) continue;
             if (found != null && !found.equals(value)) return new Scalar(null, true, true);
             found = value;
         }

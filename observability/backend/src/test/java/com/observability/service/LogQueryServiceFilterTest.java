@@ -1,6 +1,8 @@
 package com.observability.service;
 
 import com.observability.dto.LogEntryVO;
+import com.observability.ingest.ObsSystemProducer;
+import com.observability.ingest.ObsSystemProducerRepository;
 import com.observability.model.LogEntity;
 import com.observability.repository.LogRepository;
 import com.observability.security.SystemQueryScope;
@@ -20,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @Import(LogQueryService.class)
@@ -48,6 +51,9 @@ class LogQueryServiceFilterTest {
 
     @Autowired
     private LogQueryService logQueryService;
+
+    @Autowired
+    private ObsSystemProducerRepository producers;
 
     @BeforeEach
     void clearLogs() {
@@ -147,6 +153,49 @@ class LogQueryServiceFilterTest {
             });
         }
         assertThat(messages).containsExactly("agreeing aliases", "spaced JSON", "plain");
+    }
+
+    @Test
+    void onlyTextualSessionAndProducerIdentitiesCanDriveNavigation() {
+        for (String producerId : List.of("123", "drill-producer")) {
+            ObsSystemProducer producer = new ObsSystemProducer();
+            producer.setProducer(producerId);
+            producer.setSystemKey("openjiuwen");
+            producer.setCreatedAt(Instant.now());
+            producers.save(producer);
+        }
+        logRepository.save(logWithAttributes(
+                "{\"session.id\":\"123\",\"producer\":\"123\",\"response.code\":200}", "text identifiers"));
+        logRepository.save(logWithAttributes(
+                "{\"session.id\":123,\"producer\":\"123\"}", "numeric session"));
+        logRepository.save(logWithAttributes(
+                "{\"session.id\":true,\"producer\":\"123\"}", "boolean session"));
+        logRepository.save(logWithAttributes(
+                "{\"session.id\":\"123\",\"session_id\":123,\"producer\":\"123\"}", "mixed session aliases"));
+        LogEntity invalidProducer = logWithAttributes(
+                "{\"session.id\":\"123\",\"producer\":123}", "numeric producer");
+        invalidProducer.setServiceName("drill-producer");
+        logRepository.save(invalidProducer);
+        LogEntity missingProducer = logWithAttributes(
+                "{\"session.id\":\" 123 \",\"session_id\":null}", "legacy service");
+        missingProducer.setServiceName("drill-producer");
+        logRepository.save(missingProducer);
+
+        var scope = new SystemQueryScope("openjiuwen", Set.of("openjiuwen"));
+        var page = logQueryService.queryLogs(null, null, null, null, null, null, null, 0, 50, scope);
+        assertThat((List<?>) page.get("content")).map(LogEntryVO.class::cast)
+                .extracting(LogEntryVO::getMessage, LogEntryVO::getSessionId, LogEntryVO::getProducer,
+                        LogEntryVO::getResponseCode, LogEntryVO::getResponseCodeStatus)
+                .containsExactlyInAnyOrder(
+                        tuple("text identifiers", "123", "123", "200", "UNKNOWN"),
+                        tuple("numeric session", null, "123", null, "NOT_PROVIDED"),
+                        tuple("boolean session", null, "123", null, "NOT_PROVIDED"),
+                        tuple("mixed session aliases", null, "123", null, "NOT_PROVIDED"),
+                        tuple("numeric producer", "123", null, null, "NOT_PROVIDED"),
+                        tuple("legacy service", "123", "drill-producer", null, "NOT_PROVIDED"));
+
+        var filtered = logQueryService.queryLogs(null, null, null, null, null, "123", null, 0, 50, scope);
+        assertThat(filtered.get("totalElements")).isEqualTo(3L);
     }
 
     @Test
