@@ -125,7 +125,8 @@ def _persist_layer(path: Path):
 
 
 def collect(directory: Path, spans_csv: Path | None, run_id: str | None = None,
-            adapter_scope: str | None = None):
+            adapter_scope: str | None = None, allowed_scopes=None,
+            adapter_scope_prefix: str | None = None):
     layers = {}
     notes = []
     for layer, name in LEDGER_FILES.items():
@@ -168,7 +169,9 @@ def collect(directory: Path, spans_csv: Path | None, run_id: str | None = None,
         notes.append(f"persist csv missing: {spans_csv}")
 
     report = classify(layers["export"], layers["collector"], layers["ingest"], layers["persist"],
-                      run_id=run_id, adapter_scope=adapter_scope)
+                      run_id=run_id, adapter_scope=adapter_scope,
+                      allowed_scopes=allowed_scopes or (),
+                      adapter_scope_prefix=adapter_scope_prefix)
     report["layerCounts"] = {layer: (None if value is None else len(value)) for layer, value in layers.items()}
     report["notes"] = notes
     blockers = [note for note in notes if "parseError" in note]
@@ -209,7 +212,8 @@ def _overall_verdict(reports, blockers, expected_declared):
 
 
 def collect_by_session(directories, spans_csv: Path | None, adapter_scope: str | None = None,
-                       expected_sessions=None):
+                       expected_sessions=None, allowed_scopes=None,
+                       adapter_scope_prefix: str | None = None):
     """Group every layer by the span's own ``session.id``.
 
     The session set is the union of export, collector and ingest. A round that exists
@@ -313,7 +317,9 @@ def collect_by_session(directories, spans_csv: Path | None, adapter_scope: str |
         report = classify(export_by_session.get(session, []),
                           collector_by_session.get(session, []),
                           ingest_by_session.get(session, []),
-                          persist, run_id=session, adapter_scope=adapter_scope)
+                          persist, run_id=session, adapter_scope=adapter_scope,
+                          allowed_scopes=allowed_scopes or (),
+                          adapter_scope_prefix=adapter_scope_prefix)
         report["sessionId"] = session
         report["layerCounts"] = {
             "export": len(export_by_session.get(session, [])),
@@ -347,6 +353,9 @@ def main(argv=None):
     parser.add_argument("--report", default=None)
     parser.add_argument("--expected-sessions", default=None,
                         help="comma separated session ids; a missing one blocks the run")
+    parser.add_argument("--allowed-scope", action="append", default=[],
+                        help="SDK span scope from the frozen inventory; repeatable")
+    parser.add_argument("--adapter-scope-prefix", default=None)
     args = parser.parse_args(argv)
 
     spans_csv = Path(args.spans_csv) if args.spans_csv else None
@@ -358,7 +367,9 @@ def main(argv=None):
         expected = None
         if args.expected_sessions:
             expected = [part.strip() for part in args.expected_sessions.split(",") if part.strip()]
-        result = collect_by_session(directories, spans_csv, args.adapter_scope, expected)
+        result = collect_by_session(directories, spans_csv, args.adapter_scope, expected,
+                                    allowed_scopes=args.allowed_scope,
+                                    adapter_scope_prefix=args.adapter_scope_prefix)
         out_dir = Path(args.out_dir) if args.out_dir else None
         if out_dir:
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -387,7 +398,9 @@ def main(argv=None):
     if not args.dir:
         parser.error("--dir is required unless --group-by-session is used")
     directory = Path(args.dir)
-    report = collect(directory, spans_csv, args.run_id, args.adapter_scope)
+    report = collect(directory, spans_csv, args.run_id, args.adapter_scope,
+                     allowed_scopes=args.allowed_scope,
+                     adapter_scope_prefix=args.adapter_scope_prefix)
 
     if args.report:
         Path(args.report).write_text(

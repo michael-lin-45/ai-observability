@@ -44,6 +44,8 @@ def layers(export, collector, ingest, persist):
 def reconcile(export, collector, ingest, persist, **kwargs):
     data = layers(export, collector, ingest, persist)
     kwargs.setdefault("run_id", RUN)
+    # The allowlist gate is part of the verdict; sample spans use one SDK scope.
+    kwargs.setdefault("allowed_scopes", ["core.tracerotel"])
     return classify(data["export"], data["collector"], data["ingest"], data["persist"], **kwargs)
 
 
@@ -161,6 +163,18 @@ class SpanSourceDiffTest(unittest.TestCase):
         report = reconcile(otlp("aa01"), otlp("aa01"), otlp("aa01"), otlp("aa01"))
         self.assertEqual(PASS, report["verdict"], report["summary"])
 
+    def test_otlp_jsonl_batch_list_is_accepted(self):
+        # Collector JSONL loads as a list of resourceSpans batches, one per line.
+        def otlp(span_ids):
+            return {"resourceSpans": [{"scopeSpans": [{"scope": {"name": "core.tracerotel"},
+                    "spans": [{"spanId": span_id, "name": "tool.x", "runId": RUN}
+                              for span_id in span_ids]}]}]}
+        export = [span("aa01"), span("aa02")]
+        collector = [otlp(["aa01"]), otlp(["aa02"])]
+        report = reconcile(export, collector, export, export)
+        self.assertEqual(PASS, report["verdict"], report["summary"])
+        self.assertEqual([], report["findings"])
+
     def test_cli_exit_codes(self):
         script = ROOT / "test" / "observability" / "jiuwen_sdk_span_source_diff.py"
         spans = [span("aa01")]
@@ -172,7 +186,8 @@ class SpanSourceDiffTest(unittest.TestCase):
                 paths[name] = str(path)
             base = [sys.executable, "-X", "utf8", str(script),
                     "--export", paths["export"], "--collector", paths["collector"],
-                    "--ingest", paths["ingest"], "--persist", paths["persist"], "--run-id", RUN]
+                    "--ingest", paths["ingest"], "--persist", paths["persist"], "--run-id", RUN,
+                    "--allowed-scope", "core.tracerotel"]
             ok = subprocess.run(base, capture_output=True, text=True)
             self.assertEqual(0, ok.returncode, ok.stderr[-800:])
             self.assertEqual(PASS, json.loads(ok.stdout)["verdict"])

@@ -65,16 +65,37 @@ def _iter_otlp_spans(payload):
                 yield span
 
 
+def _flatten_records(items):
+    """Expand tap ledger records and OTLP/JSON batches into plain span dicts.
+
+    Collector JSONL is one OTLP ``resourceSpans`` document per line, so a list item may
+    itself be a batch rather than a single span; without this expansion each batch would
+    be mistaken for a span and land under ``<no-span-id>``.
+    """
+    out = []
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("spans"), list):
+            out.extend(item["spans"])
+        elif isinstance(item, dict) and item.get("resourceSpans") is not None:
+            out.extend(_iter_otlp_spans(item))
+        else:
+            out.append(item)
+    return out
+
+
 def normalize(raw, layer):
     """Return {spanId: [entry, ...]} plus per-id metadata.
 
-    ``raw`` is either an OTLP/JSON document, a list of span dicts, or an already
+    ``raw`` is either an OTLP/JSON document, a tap ledger record set (one JSON
+    object per export with a ``spans`` array), a list of span dicts, or an already
     extracted ``{spanId: meta}`` mapping. Repeated IDs are preserved so duplicates
     stay visible instead of being silently collapsed by a dict.
     """
     spans = {}
     if isinstance(raw, dict) and raw.get("resourceSpans") is not None:
         entries = list(_iter_otlp_spans(raw))
+    elif isinstance(raw, dict) and isinstance(raw.get("spans"), list):
+        entries = _flatten_records([raw])
     elif isinstance(raw, dict):
         # already-extracted mapping: {spanId: meta|list[meta]}
         for span_id, meta in raw.items():
@@ -86,11 +107,19 @@ def normalize(raw, layer):
                 spans.setdefault(span_id, []).append(entry)
         return spans
     elif isinstance(raw, list):
-        entries = raw
+        entries = _flatten_records(raw)
     else:
         raise ValueError(f"unsupported span source for layer {layer}: {type(raw)!r}")
 
+    flat = []
     for entry in entries:
+        if isinstance(entry, list):
+            flat.extend(entry)
+        else:
+            flat.append(entry)
+    for entry in flat:
+        if not isinstance(entry, dict):
+            continue
         span_id = entry.get("spanId") or entry.get("span_id") or entry.get("id")
         if not span_id:
             # A span without identity cannot be reconciled; keep it visible.
@@ -101,16 +130,43 @@ def normalize(raw, layer):
     return spans
 
 
+def _attr_map(entry):
+    """Attributes arrive either as a flat dict or as OTLP [{key, value:{stringValue}}]."""
+    attrs = entry.get("attributes")
+    if isinstance(attrs, dict):
+        return attrs
+    if isinstance(attrs, list):
+        out = {}
+        for item in attrs:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("key")
+            value = item.get("value")
+            if isinstance(value, dict):
+                for candidate in ("stringValue", "intValue", "doubleValue", "boolValue"):
+                    if value.get(candidate) is not None:
+                        out[key] = value[candidate]
+                        break
+                else:
+                    if value.get("arrayValue") is not None:
+                        out[key] = value["arrayValue"]
+            elif value is not None:
+                out[key] = value
+        return out
+    return {}
+
+
 def _run_of(entry):
-    for key in ("runId", "run_id", "turnId", "turn_id", "batchId", "batch_id"):
+    for key in ("runId", "run_id", "turnId", "turn_id", "batchId", "batch_id",
+                "session.id", "session_id", "conversation_id", "conversationId"):
         value = entry.get(key)
         if value:
             return str(value)
-    attrs = entry.get("attributes") or {}
-    if isinstance(attrs, dict):
-        for key in ("run.id", "run_id", "turn.id", "turn_id", "batch.id"):
-            if attrs.get(key):
-                return str(attrs[key])
+    attrs = _attr_map(entry)
+    for key in ("run.id", "run_id", "turn.id", "turn_id", "batch.id",
+                "session.id", "session_id", "conversation_id", "conversation.id"):
+        if attrs.get(key):
+            return str(attrs[key])
     return None
 
 
@@ -119,11 +175,10 @@ def _filter_rule(entry):
         value = entry.get(key)
         if value:
             return str(value)
-    attrs = entry.get("attributes") or {}
-    if isinstance(attrs, dict):
-        for key in ("filter.rule", "drop.rule", "sampler.rule"):
-            if attrs.get(key):
-                return str(attrs[key])
+    attrs = _attr_map(entry)
+    for key in ("filter.rule", "drop.rule", "sampler.rule"):
+        if attrs.get(key):
+            return str(attrs[key])
     return None
 
 
@@ -132,14 +187,14 @@ def _scope_of(entry):
     if isinstance(scope, dict):
         scope = scope.get("name")
     if not scope:
-        attrs = entry.get("attributes") or {}
-        if isinstance(attrs, dict):
-            scope = attrs.get("otel.scope.name") or attrs.get("scope.name")
+        attrs = _attr_map(entry)
+        scope = attrs.get("otel.scope.name") or attrs.get("scope.name")
     return str(scope) if scope else None
 
 
 def classify(export, collector, ingest, persist, run_id=None,
-             approved_filters=(), adapter_scope=None):
+             approved_filters=(), adapter_scope=None, allowed_scopes=(),
+             adapter_scope_prefix=None):
     """Per-ID reconciliation of one run across the four layers.
 
     A layer argument of ``None`` means *that layer was not provided* (cannot decide);
@@ -244,28 +299,115 @@ def classify(export, collector, ingest, persist, run_id=None,
             findings.append({"spanId": span_id, "reasons": record["reasons"],
                              "counts": record["layers"]})
 
-    # adapter scope must not add spans at this boundary (EVT-10 increment 0);
-    # one span id is one increment even when it is visible in several layers
+    # Adapter increment is decided by an exhaustive instrumentation-scope inventory,
+    # not by zero hits on one meter-scope string. ``bank.native-execution`` is a meter
+    # scope from the existing platform meter, so its absence as a *span* scope proves
+    # nothing on its own. An adapter span that reuses the adapter namespace under a
+    # different literal scope is still counted through the declared prefix, and any
+    # span scope outside the declared SDK allowlist is reported instead of passing.
+    allowed = {str(scope) for scope in allowed_scopes}
+    scope_inventory = {}
+    for layer in LAYERS:
+        counts = {}
+        for entries in layers[layer].values():
+            for entry in entries:
+                name = _scope_of(entry) or "<no-scope>"
+                counts[name] = counts.get(name, 0) + 1
+        scope_inventory[layer] = counts
     adapter_hits = []
-    if adapter_scope:
-        aggregated = {}
-        for layer in LAYERS:
-            for span_id, entries in layers[layer].items():
-                for entry in entries:
-                    if _scope_of(entry) == adapter_scope:
-                        aggregated.setdefault(span_id, []).append(LAYER_LABEL[layer])
-        for span_id, seen in sorted(aggregated.items()):
-            adapter_hits.append({"spanId": span_id, "layers": sorted(set(seen))})
-        for hit in adapter_hits:
-            findings.append({"spanId": hit["spanId"],
-                             "reasons": [f"ADAPTER_SPAN_INCREMENT@{','.join(hit['layers'])}"],
-                             "counts": {}})
+    adapter_family_scopes = set()
+    aggregated = {}
+    for layer in LAYERS:
+        for span_id, entries in layers[layer].items():
+            for entry in entries:
+                name = _scope_of(entry)
+                is_adapter = bool(name) and (
+                    (adapter_scope and name == adapter_scope) or
+                    (adapter_scope_prefix and name.startswith(adapter_scope_prefix)))
+                if is_adapter:
+                    adapter_family_scopes.add(name)
+                    aggregated.setdefault(span_id, []).append(LAYER_LABEL[layer])
+    for span_id, seen in sorted(aggregated.items()):
+        adapter_hits.append({"spanId": span_id, "layers": sorted(set(seen))})
+    for hit in adapter_hits:
+        findings.append({"spanId": hit["spanId"],
+                         "reasons": [f"ADAPTER_SPAN_INCREMENT@{','.join(hit['layers'])}"],
+                         "counts": {}})
 
+    # Unregistered scopes are a meter/scope mismatch signal, not proof of zero increment.
+    unregistered = []
+    if allowed:
+        seen_unregistered = set()
+        for layer in LAYERS:
+            for name, count in scope_inventory[layer].items():
+                if name == "<no-scope>" or name in allowed:
+                    continue
+                key = (layer, name)
+                if key not in seen_unregistered:
+                    seen_unregistered.add(key)
+                    unregistered.append({"layer": layer, "scope": name, "count": count})
+    export_entries_all = [entry for entries in layers["export"].values() for entry in entries]
+    export_with_scope = sum(1 for entry in export_entries_all if _scope_of(entry))
+    meter_scope_observed = bool(adapter_scope) and any(
+        scope == adapter_scope for scope in
+        {name for counts in scope_inventory.values() for name in counts})
+    # "No adapter increment" is only established when each of these holds; a zero hit on one
+    # meter scope is not one of them. Every condition is independently re-checkable from the
+    # scope inventory and unregisteredScopes in the same report.
     missing_layers = [layer for layer in LAYERS if not provided[layer]]
+    conditions = [
+        {"id": "all-layers-provided", "holds": not missing_layers,
+         "detail": "export/collector/ingest/persist inputs are all present"},
+        {"id": "sdk-allowlist-declared", "holds": bool(allowed),
+         "detail": "the SDK span scope allowlist was declared for this run"},
+        {"id": "export-scope-inventory-complete",
+         "holds": bool(export_entries_all) and export_with_scope == len(export_entries_all),
+         "detail": "every SDK export span carries an instrumentation scope name"},
+        {"id": "no-scope-outside-allowlist", "holds": bool(allowed) and not unregistered,
+         "detail": "no span scope falls outside the declared SDK allowlist"},
+        {"id": "no-adapter-namespace-span", "holds": not adapter_family_scopes,
+         "detail": "no span uses the adapter scope or adapter scope prefix"},
+    ]
+    zero_proof = {
+        "method": "export-scope-inventory-exhaustive-allowlist",
+        "adapterScope": adapter_scope,
+        "adapterScopePrefix": adapter_scope_prefix,
+        "allowedScopes": sorted(allowed),
+        "exportSpanCount": len(export_entries_all),
+        "exportSpanWithScope": export_with_scope,
+        "scopeInventory": scope_inventory,
+        "adapterFamilyScopes": sorted(adapter_family_scopes),
+        "unregisteredScopes": unregistered,
+        "meterScopeObservedAsSpanScope": meter_scope_observed,
+        "conditions": conditions,
+        "zeroIncrementEstablished": all(item["holds"] for item in conditions),
+        "meterScopeMismatchReasonCode": "unregistered-scope",
+        "note": ("bank.native-execution is an existing meter scope. Zero span hits on it is not "
+                 "evidence by itself, and a span that does carry it is a meter/scope mismatch "
+                 "(unregistered-scope), not 'zero increment'. No increment is concluded only when "
+                 "zeroIncrementEstablished is true: all four layers present, the SDK allowlist "
+                 "declared, every export span scoped, nothing outside the allowlist, and no adapter "
+                 "namespace span."),
+    }
+
     downstream_has_spans = any(layers[layer] for layer in ("collector", "ingest", "persist"))
+    scope_inventory_incomplete = bool(allowed) and bool(export_entries_all) and export_with_scope < len(export_entries_all)
     if missing_layers:
         verdict = UNDECIDED
         summary = ("missing layer input: " + ",".join(LAYER_LABEL[layer] for layer in missing_layers))
+    elif not allowed:
+        # A single meter-scope zero hit can no longer stand in for an increment check.
+        verdict = UNDECIDED
+        summary = ("no SDK scope allowlist declared; meter-scope zero hit alone cannot decide "
+                   "adapter increment")
+    elif scope_inventory_incomplete:
+        verdict = UNDECIDED
+        summary = ("export scope inventory incomplete: {0}/{1} spans carry a scope").format(
+            export_with_scope, len(export_entries_all))
+    elif unregistered:
+        verdict = RED
+        summary = "span scope outside declared SDK allowlist: " + ",".join(
+            sorted({item["scope"] for item in unregistered}))
     elif not layers["export"]:
         # Zero-span source is not proof of anything: with downstream spans it is a
         # real defect (spans appeared without a source), otherwise it is UNDECIDED.
@@ -296,13 +438,23 @@ def classify(export, collector, ingest, persist, run_id=None,
         "perId": per_id,
         "adapterScope": adapter_scope,
         "adapterHits": adapter_hits,
+        "adapterZeroProof": zero_proof,
         "approvedFilters": sorted(approved),
     }
 
 
 def _load(path):
     text = Path(path).read_text(encoding="utf-8")
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        # Tap ledgers and collector JSONL are one JSON document per line.
+        records = []
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped:
+                records.append(json.loads(stripped))
+        return records
 
 
 def main(argv=None):
@@ -314,12 +466,15 @@ def main(argv=None):
     parser.add_argument("--run-id")
     parser.add_argument("--approved-filter", action="append", default=[])
     parser.add_argument("--adapter-scope")
+    parser.add_argument("--adapter-scope-prefix")
+    parser.add_argument("--allowed-scope", action="append", default=[])
     parser.add_argument("--report")
     args = parser.parse_args(argv)
 
     report = classify(
         _load(args.export), _load(args.collector), _load(args.ingest), _load(args.persist),
-        run_id=args.run_id, approved_filters=args.approved_filter, adapter_scope=args.adapter_scope)
+        run_id=args.run_id, approved_filters=args.approved_filter, adapter_scope=args.adapter_scope,
+        allowed_scopes=args.allowed_scope, adapter_scope_prefix=args.adapter_scope_prefix)
 
     body = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:

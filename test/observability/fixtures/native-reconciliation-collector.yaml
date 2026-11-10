@@ -1,6 +1,10 @@
 receivers:
   otlp:
     protocols:
+      # workflow-bank 的 ObservedGraphTracer 用 OtlpGrpcSpanExporter，必须给 gRPC 入口；
+      # HTTP 19318 保留给其它 OTLP/HTTP 生产者（两协议不能共用同一端口）。
+      grpc:
+        endpoint: 127.0.0.1:19319
       http:
         endpoint: 127.0.0.1:19318
 exporters:

@@ -16,8 +16,9 @@
       --fixture test/observability/fixtures/jiuwen_dual_stack_fixture.json \
       --legacy legacy.json --jiuwen jiuwen.json [--report out.json]
 
-本器只做离线对比（N9-FE01/FE02）。真实 API+DOM 的原生腿（N9-FE03/FE04）必须有自有窗口，
-不在本器能力范围内，也不由本器的绿替代。
+本器离线对比（N9-FE01/FE02）。传入 --runtime-admission 时，先用开窗前清单及
+--prelaunch-sha256 核两栈 runtimeProof 的实际制品，再做字段对比。真实 API+DOM 的
+原生腿（N9-FE03/FE04）必须有自有窗口和原件。
 """
 
 from __future__ import annotations
@@ -242,6 +243,7 @@ def _scalar(value):
 
 
 STACKS = ("legacy", "jiuwen")
+PRELAUNCH_ROLES = {"legacy": "legacy-backend", "jiuwen": "workflow-backend"}
 
 COMPONENT_ONLY = "COMPONENT_ONLY"
 ORIGINAL_MISSING = "ORIGINAL_MISSING"
@@ -285,7 +287,7 @@ def _read_original(proof: dict, field: str, stack: str) -> tuple[bytes | None, d
                       "path": str(proof.get(field))}
 
 
-def _verify_runtime_proof(proof: dict, stack: str) -> dict | None:
+def _verify_runtime_proof(proof: dict, stack: str, fixture_digest: str | None) -> dict | None:
     """真核一条运行证明；返回问题项，``None`` 表示通过。
 
     一条证明要同时绑定：stack、run/release、实际制品字节、进程身份、原始响应字节。
@@ -329,6 +331,9 @@ def _verify_runtime_proof(proof: dict, stack: str) -> dict | None:
     if manifest.get("stack") != stack:
         return {"stack": stack, "reason": STACK_MISMATCH, "expected": stack,
                 "actual": manifest.get("stack")}
+    if fixture_digest is not None and manifest.get("fixtureSha256") != fixture_digest:
+        return {"stack": stack, "reason": "FIXTURE_FILE_DRIFT", "field": "manifest.fixtureSha256",
+                "expected": fixture_digest, "actual": manifest.get("fixtureSha256")}
     if (str(manifest.get("runId")) != str(proof.get("runId"))
             or str(manifest.get("release")) != str(proof.get("release"))):
         return {"stack": stack, "reason": RUN_RELEASE_MISMATCH,
@@ -378,24 +383,75 @@ def _shared_originals(left: dict, right: dict, stack_left: str, stack_right: str
     """两栈必须各自绑定本轮原件；共用同一份 manifest/制品/响应/run 不算两栈运行。"""
     shared = []
     for field in ("manifestPath", "artifactPath", "rawResponsePath", "runId"):
-        if str(left.get(field)) == str(right.get(field)):
+        left_value, right_value = str(left[field]), str(right[field])
+        try:
+            same = (left_value == right_value if field == "runId"
+                    else Path(left_value).samefile(right_value))
+        except OSError:
+            shared.append({"reason": ORIGINAL_UNREADABLE, "field": field,
+                           "stacks": [stack_left, stack_right]})
+            continue
+        if same:
             shared.append({"reason": SHARED_ORIGINAL, "field": field,
-                           "stacks": [stack_left, stack_right], "value": str(left.get(field))})
+                           "stacks": [stack_left, stack_right], "value": left_value})
     return shared
 
 
-def require_runtime_pairing(evidence: dict) -> dict:
+def _verify_prelaunch_binding(proofs: dict, manifest_path: Path, manifest_sha256: str) -> list[dict]:
+    original, problem = _read_original({"prelaunchManifestPath": manifest_path}, "prelaunchManifestPath", "pair")
+    if problem:
+        return [problem]
+
+    actual_sha256 = _sha256_bytes(original)
+    if actual_sha256 != manifest_sha256.lower():
+        return [{"reason": SHA_MISMATCH, "field": "prelaunchManifestPath",
+                 "declared": manifest_sha256, "actual": actual_sha256}]
+
+    try:
+        artifacts = json.loads(original)["artifacts"]
+        expected = {stack: artifacts[role] for stack, role in PRELAUNCH_ROLES.items()}
+        for entry in expected.values():
+            if (not Path(entry["path"]).is_absolute() or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
+                    or entry.get("independentFile") is not True):
+                raise ValueError("expected independent artifact path and SHA-256")
+    except (KeyError, TypeError, UnicodeDecodeError, ValueError) as invalid:
+        return [{"reason": MANIFEST_SCHEMA_INVALID, "field": "prelaunchManifestPath", "detail": str(invalid)}]
+
+    problems = []
+    for stack, proof in proofs.items():
+        frozen = expected[stack]
+        actual = {"path": proof["artifactPath"], "sha256": proof["artifactSha256"].strip().lower()}
+        if Path(actual["path"]) != Path(frozen["path"]) or actual["sha256"] != frozen["sha256"]:
+            problems.append({"reason": "SOURCE_UNBOUND", "stack": stack, "field": "artifact",
+                             "expected": {"path": frozen["path"], "sha256": frozen["sha256"]}, "actual": actual})
+    return problems
+
+
+def require_runtime_pairing(evidence: dict, *, fixture_path: Path | None = None,
+                            prelaunch_manifest_path: Path | None = None,
+                            prelaunch_manifest_sha256: str | None = None) -> dict:
     """运行态准入入口：组件层结果不得被当成真实双栈结论。
 
     两栈都给出可核验的本轮运行证明（各自绑定 stack、run/release、实际制品、进程与
     原始响应摘要）才释放运行态。纯组件结果没有这些字段，必然被判 ``COMPONENT_ONLY``；
     原件缺失/空 manifest 判 ``UNDECIDED``（还没跑，不是失败自证），其余不符判红。
+    运行态须给独立夹具原件，两个 manifest 均须匹配该文件的字节摘要。
+    开窗前清单和独立记录的清单 SHA 必须绑定两栈实际制品路径及字节。
     """
     problems: list[dict] = []
+    fixture_digest = None
+    if fixture_path is not None:
+        original, problem = _read_original({"fixturePath": fixture_path}, "fixturePath", "pair")
+        if problem:
+            problems.append(problem)
+        elif not original.strip():
+            problems.append({"reason": ORIGINAL_UNREADABLE, "field": "fixturePath", "path": str(fixture_path)})
+        else:
+            fixture_digest = _sha256_bytes(original)
     verified: dict[str, dict] = {}
     for stack in STACKS:
         proof = ((evidence or {}).get(stack) or {}).get("runtimeProof") or {}
-        problem = _verify_runtime_proof(proof, stack)
+        problem = _verify_runtime_proof(proof, stack, fixture_digest)
         if problem:
             problems.append(problem)
         else:
@@ -403,6 +459,15 @@ def require_runtime_pairing(evidence: dict) -> dict:
     if not problems and len(verified) == 2:
         problems.extend(_shared_originals(verified["legacy"], verified["jiuwen"],
                                           "legacy", "jiuwen"))
+        if not problems:
+            missing = [name for name, value in (
+                ("fixturePath", fixture_digest), ("prelaunchManifestPath", prelaunch_manifest_path),
+                ("prelaunchManifestSha256", prelaunch_manifest_sha256),
+            ) if not value]
+            if missing:
+                problems.append({"reason": COMPONENT_ONLY, "missing": missing})
+            else:
+                problems.extend(_verify_prelaunch_binding(verified, prelaunch_manifest_path, prelaunch_manifest_sha256))
     if not problems:
         return {"verdict": PASS, "groupReasons": [], "problems": [], "runtimeReleased": True}
     reasons = sorted({problem["reason"] for problem in problems})
@@ -679,7 +744,12 @@ def main(argv=None):
     parser.add_argument("--legacy", required=True)
     parser.add_argument("--jiuwen", required=True)
     parser.add_argument("--report")
+    parser.add_argument("--runtime-admission", action="store_true", help="verify both runtime proofs before comparing fields")
+    parser.add_argument("--prelaunch-manifest", type=Path)
+    parser.add_argument("--prelaunch-sha256")
     args = parser.parse_args(argv)
+    if (args.prelaunch_manifest or args.prelaunch_sha256) and not args.runtime_admission:
+        parser.error("prelaunch arguments require --runtime-admission")
 
     try:
         fixture = load(args.fixture)
@@ -689,12 +759,22 @@ def main(argv=None):
         print(json.dumps({"verdict": UNDECIDED, "reason": str(broken)}, ensure_ascii=False))
         return 2
 
-    report = compare(fixture, sides, fixture_file_sha256=file_digest)
+    admission = None
+    if args.runtime_admission:
+        admission = require_runtime_pairing(sides, fixture_path=Path(args.fixture),
+                                            prelaunch_manifest_path=args.prelaunch_manifest,
+                                            prelaunch_manifest_sha256=args.prelaunch_sha256)
+    if admission is not None and not admission["runtimeReleased"]:
+        report = {**admission, "fieldsCompared": 0}
+    else:
+        report = compare(fixture, sides, fixture_file_sha256=file_digest)
+        if admission is not None:
+            report["runtimeAdmission"] = admission
     body = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         Path(args.report).write_text(body, encoding="utf-8")
     print(body)
-    return 0 if report["verdict"] == PASS else 1
+    return {PASS: 0, RED: 1, UNDECIDED: 2}[report["verdict"]]
 
 
 if __name__ == "__main__":

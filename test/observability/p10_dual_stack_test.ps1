@@ -1,0 +1,32 @@
+# P10 组件级证据运行入口（不启动 8080 原栈、Jiuwen 栈或浏览器）。
+# 真实双栈原生运行需要独立窗口与 release；本入口只验证比较器契约，运行态记 NOT_RUN。
+param(
+    [string]$RunId = (Get-Date -Format 'yyyyMMdd-HHmmss')
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$runDir = Join-Path $repo "tmp/test/p10-$RunId"
+$outFile = Join-Path $runDir 'component-summary.json'
+$consoleFile = Join-Path $runDir 'console.txt'
+
+if (Test-Path -LiteralPath $runDir) {
+    throw "run 目录已存在，create-only 拒绝覆盖：$runDir"
+}
+New-Item -ItemType Directory -Path $runDir -Force | Out-Null
+
+Push-Location $repo
+try {
+    python -X utf8 test/observability/p10_dual_stack_test.py --out $outFile 2>&1 |
+        Tee-Object -FilePath $consoleFile
+    $exitCode = $LASTEXITCODE
+} finally {
+    Pop-Location
+}
+
+$layerLine = "evidence_layer=COMPONENT`nruntime=NOT_RUN`nrun_id=$RunId`nexit_code=$exitCode"
+Set-Content -LiteralPath (Join-Path $runDir 'layer.txt') -Value $layerLine -Encoding utf8
+
+Write-Output "p10 component run: $runDir"
+Write-Output "exit=$exitCode"
+exit $exitCode

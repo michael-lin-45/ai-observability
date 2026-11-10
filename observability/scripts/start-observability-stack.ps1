@@ -565,13 +565,17 @@ if ((ShouldStart 'agent')) {
   # `spring-boot.run.jvmArguments` 属性包成一个带引号的 Start-Process 参数。
   # 否则 ArgumentList 会按空格拆开，只有第一个 javaagent 参数能传到 forked JVM，
   # 其余 `-Dotel.*` 会落到 Maven CLI，应用进程实际看不到这些开关。
-  $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=otlp -Dotel.logs.exporter=otlp -Dotel.instrumentation.runtime-telemetry.enabled=false"
+  $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=none -Dotel.logs.exporter=otlp -Dotel.instrumentation.runtime-telemetry.enabled=false"
   $jvmArgumentsProperty = '-Dspring-boot.run.jvmArguments="{0}"' -f $jvmArgs
   Test-ModelCredentialConfig -Root $root
   Start-Component -Key 'agent' -Name 'mobile-agent' -Probe $probes.agent -TimeoutSec 300 -Action {
     $agentEnv = @{
       'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
       'SPRING_PROFILES_ACTIVE' = 'dev'
+      # The Spring Micrometer registry owns bank metrics. The Java agent exports traces and logs.
+      'MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED' = 'true'
+      'MANAGEMENT_OTLP_METRICS_EXPORT_URL' = 'http://127.0.0.1:4318/v1/metrics'
+      'OTEL_SERVICE_NAME' = 'mobile-ai-bank-agent'
       'SERVER_PORT' = '8080'
       'OBSERVABILITY_RAG_REFERENCE_ENABLED' = 'true'
       'OBSERVABILITY_E2E_FORCE_ERROR_TOKEN' = '__e2e006_provider_error__'

@@ -1,0 +1,608 @@
+{
+  "schema": "p10-dual-stack-contract-v1",
+  "case": "FE-11",
+  "unitId": "P10-DUAL-STACK-1104",
+  "status": "offline-prep-1107",
+  "note": "P10 同数据源与逐字段对照表的机器可读定稿。比较器、开栈脚本与本轮报告只引用本文件，不另写第二份字段清单；改口径必须同批改本文件与 1107 定稿文档，禁止事后解释。",
+  "sameDataSource": {
+    "roundBinding": {
+      "windowIdTemplate": "<runId>",
+      "runRootTemplate": "tmp/test/p10-window-A-<runId>",
+      "case": "FE-11",
+      "oneRoundOneInput": true,
+      "note": "一轮只跑一次输入；两栈各自只读打开同一绝对路径，不复制后修改，不为某一栈改写数据凑一致"
+    },
+    "fixture": {
+      "path": "test/observability/fixtures/jiuwen_dual_stack_fixture.json",
+      "fixtureFileSha256": "741d30c85848b36ddc561e720dfd4d0b45c05fe1988dcff7405a1ed72aafcd96",
+      "fixtureId": "fe11-dual-stack-1102",
+      "datasetVersion": "2026-11-02",
+      "recordCount": {
+        "account": 1,
+        "risk": 1,
+        "products": 3
+      }
+    },
+    "identities": [
+      {
+        "id": "fixture_file_sha256",
+        "role": "两栈是否读同一份输入的唯一判据",
+        "required": true,
+        "how": "对 fixture 原始字节算 SHA-256；两侧都必须声明并等于该值",
+        "notForSameSource": false
+      },
+      {
+        "id": "fixture_dataset_id",
+        "role": "说明字段",
+        "required": true,
+        "how": "fixture.fixtureId；写入报告，不参与同源判定",
+        "notForSameSource": true
+      },
+      {
+        "id": "record_count",
+        "role": "说明字段",
+        "required": true,
+        "how": "按段计数；与 fixture 实际条数核对，不参与同源判定",
+        "notForSameSource": true
+      },
+      {
+        "id": "compare_normalized_digest",
+        "role": "比较器归一化摘要，用于报告可核与差异定位",
+        "required": true,
+        "how": "去自引用字段后对 body 做规范化再哈希；单独落盘",
+        "notForSameSource": true
+      },
+      {
+        "id": "round_run_id",
+        "role": "本轮绑定",
+        "required": true,
+        "how": "窗口 runId = run 根目录名；两栈 runId 必须不同（同名即 SHARED_ORIGINAL）",
+        "notForSameSource": false
+      },
+      {
+        "id": "release_binding",
+        "role": "来源绑定",
+        "required": true,
+        "how": "每栈各自 manifest（路径集合 + 逐文件 SHA）+ runId + release + 进程身份；任一侧非本轮冻结制品即 source-unbound",
+        "notForSameSource": false
+      }
+    ],
+    "preconditions": [
+      "两侧 fixture_file_sha256 不等 → 整组 RED，原因 fixture-drift，不进入字段对照",
+      "任一侧不是本轮冻结制品 → 整组 RED，原因 source-unbound",
+      "两侧 runId / manifestPath / artifactPath / rawResponsePath 任一相同 → RED，原因 SHARED_ORIGINAL",
+      "两侧各自把同一 fixture 数据集载入自己的独立库；不得一侧用默认种子库、另一侧用夹具库"
+    ],
+    "datasetLoading": {
+      "requirement": "两栈必须从同一 fixture 数据集装载各自的独立库，夹具既是输入也是预期值来源",
+      "knownSources": [
+        {
+          "source": "P10 夹具",
+          "reference": "test/observability/fixtures/jiuwen_dual_stack_fixture.json",
+          "values": "尾号8888 / balance 12345.67 / availableBalance 12000.00 / P-001..P-003"
+        },
+        {
+          "source": "原栈默认种子",
+          "reference": "scripts/wealth/db/init_db.py",
+          "values": "尾号8888 属 ACC_HUANG_01 黄志强 / balance 350000.00；产品为 fund_product，无 P-001..P-003"
+        },
+        {
+          "source": "Jiuwen 上游演示数据",
+          "reference": "upstream bank-demo-common BankTools.java（只读）",
+          "values": "balance 12800.50 / 稳盈90天 2.8% / 进取180天 3.6%"
+        }
+      ],
+      "finding": "三处数值互不相同；按现装默认数据直接开栈，字段对照必然全 RED 且无法区分‘实现错’与‘数据源不同’",
+      "options": [
+        {
+          "id": "load-fixture",
+          "description": "两栈各自用自己的装载器把同一 fixture 数据集载入独立库，夹具同时作预期基线",
+          "recommended": true,
+          "selected": true
+        },
+        {
+          "id": "repin-fixture",
+          "description": "以一份新的单源数据集同时替换夹具预期与两栈装载数据，并重新冻结 fixture_file_sha256",
+          "recommended": false,
+          "selected": false
+        }
+      ],
+      "decision": "load-fixture",
+      "decidedAt": "2026-11-07",
+      "decisionEvidence": "用户书面定案：两栈各自把同一份夹具数据集载入自己的独立库，夹具兼作预期基线；理由是同数据落到可校验字节哈希与各自独立库上，方案 B 要动既有种子、回归面更大",
+      "expectationBoundary": {
+        "rule": "预期只从夹具取",
+        "allowedSources": ["test/observability/fixtures/jiuwen_dual_stack_fixture.json"],
+        "forbidden": [
+          "从任一栈的实际输出回填预期",
+          "从左侧或右侧的响应生成预期值",
+          "从装载回执或装载产物反推预期",
+          "两侧相等即认绿（shared_wrong_value）"
+        ],
+        "enforcement": "p10_dataset_load.verify 的 expected 只读夹具；预检校验本节存在且禁止项不少于 4 条"
+      },
+      "loadPlan": {
+        "artifactSchema": "p10-fixture-dataset-v1",
+        "artifactContent": "夹具 account/risk/products 原样无损 + fixtureFileSha256 + fixtureBodyDigest + expectationSource=fixture",
+        "legacy": {
+          "target": "legacy",
+          "artifactPath": "tmp/test/p10-window-A-<runId>/legacy-data/dataset.json",
+          "receiptPath": "tmp/test/p10-window-A-<runId>/legacy-data/load-receipt.json",
+          "loader": "test/observability/p10_dataset_load.py build --target legacy --out-dir <dir>",
+          "readBack": "test/observability/p10_dataset_load.py verify --dir <dir>",
+          "nonEmptyPolicy": "目录已有数据集但无回执 → REFUSED DATASET_NOT_EMPTY_UNMANAGED；仅窗口私有目录允许 --reset 重建，禁止覆盖任何主库",
+          "repeatPolicy": "回执 fixtureFileSha256 相同且 datasetSha256 自洽 → REPEAT_LOAD_REUSED 幂等复用；不同 → REFUSED FIXTURE_REPIN",
+          "atomicity": "单次写 dataset.json，回执最后写；失败不留半份",
+          "mismatchGate": "FIXTURE_LOAD_MISMATCH：装载校验不 PASS 不得进入字段对照"
+        },
+        "jiuwen": {
+          "target": "jiuwen",
+          "artifactPath": "tmp/test/p10-window-A-<runId>/jiuwen-data/dataset.json",
+          "receiptPath": "tmp/test/p10-window-A-<runId>/jiuwen-data/load-receipt.json",
+          "loader": "test/observability/p10_dataset_load.py build --target jiuwen --out-dir <dir>",
+          "readBack": "test/observability/p10_dataset_load.py verify --dir <dir>",
+          "nonEmptyPolicy": "同上：无回执的既有数据集一律 REFUSED DATASET_NOT_EMPTY_UNMANAGED",
+          "repeatPolicy": "同上：同哈希幂等复用，异哈希 REFUSED FIXTURE_REPIN",
+          "atomicity": "同上",
+          "mismatchGate": "FIXTURE_LOAD_MISMATCH：装载校验不 PASS 不得进入字段对照"
+        }
+      },
+      "verification": {
+        "reportFile": "load-report.json",
+        "verdicts": ["PASS", "FIXTURE_LOAD_MISMATCH"],
+        "reportVerdictRule": "任一字段非 EQUAL 即 FIXTURE_LOAD_MISMATCH，不设容差",
+        "fieldRules": [
+          "金额与最低起购、年化收益率按 Decimal 精确比较，不四舍五入",
+          "文案只归一空白与不可见字符后精确比较",
+          "null / 空串 / 缺键 / [] 四态分开判定",
+          "多字段记 EXTRA_FIELD，缺字段记 MISSING_FIELD，均判不一致",
+          "产品数组顺序敏感"
+        ],
+        "scopeLimit": "装载物层（夹具→数据集→回读）与接缝读取器自证（JVM 内、默认关闭）已覆盖；栈进程级装载为 NOT_RUN",
+        "stackDbLoaded": false
+      },
+      "stackSeams": [
+        {
+          "stack": "legacy",
+          "status": "implemented",
+          "approved": true,
+          "switch": "p10.fixture.enabled",
+          "switchDefault": false,
+          "datasetSwitch": "p10.fixture.dataset-path",
+          "gap": "页面余额与理财推荐原由 MockBankingService 硬编码；接缝打开时改读 tmp/test 内 dataset.json，关闭时保持原硬编码（逐字节不变）",
+          "evidence": "src/main/java/com/mobileagent/app/fixture/P10FixtureDataset.java + MockBankingService 分支；自证 tmp/test/p10-seam-selfcheck-1107/seam-selfcheck.json verdict=PASS",
+          "touchpoints": [
+            "src/main/java/com/mobileagent/app/mock/MockBankingService.java",
+            "src/main/java/com/mobileagent/app/fixture/P10FixtureDataset.java",
+            "src/main/resources/application.yml"
+          ],
+          "runtimeLoad": "NOT_RUN"
+        },
+        {
+          "stack": "legacy",
+          "field": "products[].annualRatePct",
+          "status": "mapping-gap",
+          "approved": false,
+          "gap": "customer_risk.db 的 fund_product 无年化收益率列；接缝直接读数据集，该字段不经库表，装库路径仍缺此列",
+          "evidence": "scripts/wealth/db/init_db.py 建表语句",
+          "touchpoints": ["scripts/wealth/db/init_db.py"]
+        },
+        {
+          "stack": "jiuwen",
+          "status": "implemented",
+          "approved": true,
+          "switch": "P10_FIXTURE_ENABLED (p10.fixture.enabled)",
+          "switchDefault": false,
+          "datasetSwitch": "P10_FIXTURE_DATASET",
+          "gap": "BankTools 业务值原为 Java 硬编码；接缝打开时改读 tmp/test 内 dataset.json，关闭时保持原硬编码（逐字节不变）",
+          "evidence": "bank-demo-common/.../agent/P10FixtureDataset.java + BankTools 分支；自证 tmp/test/p10-seam-selfcheck-1107/seam-selfcheck.json verdict=PASS",
+          "touchpoints": [
+            "demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/bank-demo-common/src/main/java/com/openjiuwen/example/bankintent/agent/BankTools.java",
+            "demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/bank-demo-common/src/main/java/com/openjiuwen/example/bankintent/agent/P10FixtureDataset.java"
+          ],
+          "runtimeLoad": "NOT_RUN"
+        }
+      ],
+      "seamToggle": {
+        "defaultEnabled": false,
+        "allowedRoot": "tmp/test",
+        "readOnly": true,
+        "restoreOnTeardown": true,
+        "evidence": "tmp/test/p10-seam-selfcheck-1107/seam-toggle-evidence.json；窗口驱动必须记录打开与恢复 false 两个时点",
+        "switchNames": {"legacy": "p10.fixture.enabled", "jiuwen": "P10_FIXTURE_ENABLED"},
+        "datasetSwitchNames": {"legacy": "p10.fixture.dataset-path", "jiuwen": "P10_FIXTURE_DATASET"},
+        "forbidden": [
+          "运行期写回数据集或刷业务状态",
+          "关闭时改变两栈任何对外行为",
+          "改响应字段、SSE 帧结构或观测身份键"
+        ],
+        "selfCheck": "test/observability/p10_seam_selfcheck.py"
+      },
+      "windowPhases": {
+        "script": "test/observability/p10_window_phases.py",
+        "phases": ["open", "compare", "restore"],
+        "evidencePerPhase": ["enteredAt", "finishedAt", "switch", "compareItemsExecuted"],
+        "restoreProofRequired": ["readerLoaded", "originalLiteralsPresent", "fallbackBranchIntact"],
+        "evidenceFile": "tmp/test/p10-window-phases-1107/phase-evidence.json",
+        "windowMode": "IMPLEMENTED_CONFIRM_REQUIRED",
+        "launcher": "scripts/observability/p10-dual-stack-window.ps1",
+        "launcherHelpers": "scripts/observability/window-ownership.ps1",
+        "confirmSwitch": "-ConfirmRun",
+        "defaultStartsProcesses": false,
+        "offlineSelfcheck": "tmp/test/p10-dual-stack-window-1108/selfcheck.json",
+        "fe11": "NOT_RUN"
+      },
+      "processLoadEvidence": {
+        "schema": "p10-stack-load-evidence-v1",
+        "script": "test/observability/p10_stack_load_evidence.py",
+        "requiredCriteria": ["PL-1", "PL-2", "PL-3", "PL-4", "PL-5"],
+        "itemCount": 24,
+        "alignmentSource": "load-report.json checkedFieldCount",
+        "actualSource": "PROCESS",
+        "syntheticVerdict": "SELFCHECK_PASS",
+        "evidencePathTemplate": "tmp/test/p10-window-A-<runId>/evidence/stack-load-<stack>.json",
+        "runtime": "NOT_RUN"
+      },
+      "windowBlocking": "接缝已实现且默认关闭；开窗必须显式打开开关并复跑接缝自证，收尾未恢复 enabled=false 即窗口失败"
+    }
+  },
+  "partitions": [
+    {
+      "id": "api",
+      "source": "两栈 HTTP API JSON",
+      "comparator": "jiuwen_dual_stack_compare.compare",
+      "implemented": true,
+      "groups": [
+        {
+          "id": "statusAndType",
+          "participation": "schema-probe",
+          "rule": "exact",
+          "fields": ["cardType", "businessStatus", "turnStatus"],
+          "absencePolicy": "两侧响应 schema 都不含该字段时整组记 NOT_APPLICABLE_SCHEMA 并在报告点名；只有一侧含即 MISSING_LEFT/RIGHT 判 RED；不得静默跳过"
+        },
+        {
+          "id": "fixtureIdentifiers",
+          "participation": "fixture-fixed",
+          "rule": "fixture_equal",
+          "fields": ["risk.level", "products[].id", "products[].risk"]
+        },
+        {
+          "id": "runtimeIdentity",
+          "participation": "runtime-evidence",
+          "rule": "intra_side_only",
+          "fields": ["sessionId", "turnId", "requestId", "traceId", "attemptId", "operationId", "leafTaskId", "cardId"],
+          "note": "各侧内部自洽即可；禁止跨栈字符串相等比较，禁止拿夹具 ID 卡运行时 ID"
+        },
+        {
+          "id": "amountCurrency",
+          "participation": "fixture-fixed",
+          "rule": "decimal_equal_no_round",
+          "fields": ["account.balance", "account.availableBalance", "products[].minAmount", "account.currency", "products[].currency"]
+        },
+        {
+          "id": "rate",
+          "participation": "fixture-fixed",
+          "rule": "decimal_equal_no_round_unit_normalized",
+          "fields": ["products[].annualRatePct", "products[].annualRateUnit"],
+          "note": "unit 必须逐侧声明；缺声明即 AMBIGUOUS_UNIT 判红，不猜 pct/ratio"
+        },
+        {
+          "id": "nullHandling",
+          "participation": "fixture-fixed",
+          "rule": "distinct",
+          "fields": ["risk.assessmentNote"],
+          "note": "null / 空串 / 缺键 / [] 四态分开判定；缺键不得当 null"
+        },
+        {
+          "id": "text",
+          "participation": "fixture-fixed",
+          "rule": "whitespace_normalized_exact",
+          "fields": ["account.accountLabel", "products[].name"],
+          "note": "只归一空白与不可见字符，禁止模糊匹配"
+        },
+        {
+          "id": "timestamp",
+          "participation": "schema-probe",
+          "rule": "tolerance",
+          "fields": ["createdAt", "updatedAt", "atMs"],
+          "toleranceMs": { "apiToApi": 200 },
+          "absencePolicy": "两侧响应 schema 都不含时间字段时整组记 NOT_APPLICABLE_SCHEMA 并在报告点名；只一侧含即 MISSING_* 判 RED；不得丢弃时间字段"
+        },
+        {
+          "id": "arrayOrder",
+          "participation": "fixture-fixed",
+          "rule": "order_sensitive",
+          "fields": ["products[]"],
+          "note": "本轮不声明任何集合型数组；顺序敏感"
+        }
+      ]
+    },
+    {
+      "id": "dom",
+      "source": "真实浏览器打开两栈 UI 后抽取的 DOM 字段",
+      "comparator": "jiuwen_dual_stack_compare.compare_dom",
+      "implemented": true,
+      "groups": [
+        {
+          "id": "domCard",
+          "participation": "runtime-evidence",
+          "rule": "one_to_one_with_api",
+          "fields": ["cardType", "title", "amount", "button", "entry", "completed"],
+          "toleranceMs": { "apiToDom": 1500 },
+          "notes": [
+            "DOM 与 API 字段一一对应；卡片 id 用于配对",
+            "source 必须是 fetch / api / real；mock 判 RED mock_dom",
+            "API 有卡片而页面无卡片判 RED missing_dom",
+            "卡片重复判 card_duplicate、顺序打乱判 card_order，不去重凑绿",
+            "页面出现 API 里没有的字段判 RED extra_dom_field"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity",
+      "source": "P05 最小字段契约的五身份键 + 办理身份键",
+      "comparator": "pending-window-implementation",
+      "implemented": false,
+      "implementationNote": "本轮只定稿参与集合与判定规则；逐侧自洽校验随窗口实现，组件层不得代真实运行",
+      "groups": [
+        {
+          "id": "turnIdentity",
+          "participation": "runtime-evidence",
+          "rule": "intra_side_required",
+          "fields": ["session_id", "turn_id", "request_id", "trace_id", "attempt_id", "trace_sampled"],
+          "missingPolicy": "missing_key → UNDECIDED；trace_id 未采样允许 null 且 trace_sampled=false，不得伪造"
+        },
+        {
+          "id": "eventOrder",
+          "participation": "runtime-evidence",
+          "rule": "intra_side_monotonic_per_request",
+          "fields": ["event_seq"],
+          "missingPolicy": "missing_source；同层重复 event_seq_duplicate、倒序 event_seq_regressed 均记 UNDECIDED 并保留原始序列"
+        },
+        {
+          "id": "operationIdentity",
+          "participation": "runtime-evidence",
+          "rule": "intra_side_required",
+          "fields": ["leaf_task_id", "operation_id", "attempt", "projection_version", "state"],
+          "note": "operation_id 由 leaf 生成、只读引用；跨栈不比较字符串"
+        }
+      ]
+    },
+    {
+      "id": "logs",
+      "source": "两栈结构化日志与会话事件",
+      "comparator": "pending-window-implementation",
+      "implemented": false,
+      "groups": [
+        {
+          "id": "logDeterministic",
+          "participation": "runtime-evidence",
+          "rule": "normalized_equal",
+          "fields": ["event_type", "status", "safe_projection.intent", "safe_projection.channel"],
+          "note": "每轮按 turn 聚合后比较集合与取值；同一侧内 sequence 单调"
+        },
+        {
+          "id": "logIdentity",
+          "participation": "runtime-evidence",
+          "rule": "intra_side_required",
+          "fields": ["session_id", "turn_id", "trace_id", "sequence", "producer", "system_key"],
+          "note": "仅核各侧非空与自洽；producer/system_key 取值按侧登记，不跨栈比较"
+        }
+      ]
+    },
+    {
+      "id": "metrics",
+      "source": "两栈每轮业务事实计数与观测指标",
+      "comparator": "pending-window-implementation",
+      "implemented": false,
+      "groups": [
+        {
+          "id": "businessCounts",
+          "participation": "fixture-fixed",
+          "rule": "exact_count",
+          "fields": ["turn.count", "card.count", "product.count", "tool.invocation.count", "distinct.tool.name.set"],
+          "note": "计数按同一轮同一计划；两侧必须相等且等于夹具预期"
+        },
+        {
+          "id": "runtimeMetrics",
+          "participation": "recorded-not-compared",
+          "rule": "not_compared",
+          "fields": ["latency.p50", "latency.p90", "latency.p99", "token.usage", "throughput", "cpu", "gc", "jvm.heap", "uptime", "otlp.sampled", "otlp.dropped", "metric_fact.rows", "event_seq.max"],
+          "note": "运行抖动、采样与指标目录 ID 未分配（G-M01 待决）；只记录不参与对照，也不得因不同而判红"
+        }
+      ]
+    }
+  ],
+  "allowedDifferences": [
+    {
+      "id": "displayMoneyFormatting",
+      "scope": "amountCurrency",
+      "reason": "千分位、货币符号、尾零、整型/浮点展示差异",
+      "verification": "归一后按 Decimal 精确比较；不得四舍五入",
+      "normalization": true,
+      "ignoreField": false
+    },
+    {
+      "id": "rateUnitDeclaration",
+      "scope": "rate",
+      "reason": "pct 与 ratio 两种声明形式",
+      "verification": "各侧必须声明 annualRateUnit；缺声明判 AMBIGUOUS_UNIT，不猜",
+      "normalization": true,
+      "ignoreField": false
+    },
+    {
+      "id": "textWhitespace",
+      "scope": "text",
+      "reason": "空白与不可见字符差异",
+      "verification": "只归一无害字符后精确相等；禁止模糊匹配",
+      "normalization": true,
+      "ignoreField": false
+    },
+    {
+      "id": "timestampTolerance",
+      "scope": "timestamp",
+      "reason": "同机两 JVM 调度与 GC 抖动、JSON 毫秒截断",
+      "verification": "API↔API 200 ms、API↔DOM 1500 ms；超差即 DIFF；预设阈值不得为变绿放大",
+      "normalization": false,
+      "ignoreField": false
+    },
+    {
+      "id": "runtimeIdentityValues",
+      "scope": "runtimeIdentity",
+      "reason": "session/turn/request/trace/attempt/operation/card 由各栈自己生成",
+      "verification": "只核各侧内部引用自洽；跨栈字符串不等不算差异",
+      "normalization": false,
+      "ignoreField": false
+    },
+    {
+      "id": "implementationLabels",
+      "scope": "logs",
+      "reason": "service.name / producer / 线程与进程元数据随实现不同",
+      "verification": "按侧登记后记录，不跨栈比较",
+      "normalization": false,
+      "ignoreField": false
+    },
+    {
+      "id": "logSeverityMapping",
+      "scope": "logs",
+      "reason": "两侧日志级别映射可能不同",
+      "verification": "同侧跨层一致才有效；跨栈不比较",
+      "normalization": false,
+      "ignoreField": false
+    },
+    {
+      "id": "modelWordingAndSummaries",
+      "scope": "logs",
+      "reason": "safe_projection 文案由各栈模板与模型生成",
+      "verification": "不比较文案；业务值一律回到 API 字段比较",
+      "normalization": false,
+      "ignoreField": false
+    },
+    {
+      "id": "domLocatorAttributes",
+      "scope": "dom",
+      "reason": "data-* 定位属性格式随实现不同",
+      "verification": "只用于关联 turn 与卡片，不参与字段比较",
+      "normalization": false,
+      "ignoreField": false
+    },
+    {
+      "id": "declaredButAbsentField",
+      "scope": "schema-probe",
+      "reason": "声明的字段两侧响应 schema 都还没有",
+      "verification": "整组记 NOT_APPLICABLE_SCHEMA 并在报告点名；不得静默跳过；只一侧缺仍判 RED",
+      "normalization": false,
+      "ignoreField": false
+    }
+  ],
+  "neverAllowed": [
+    "漏字段、多字段、缺键当 null",
+    "两侧相等但都偏离夹具预期（shared_wrong_value）",
+    "舍入后比较或为凑绿放大容差",
+    "忽略表跳过字段",
+    "mock fetch 贴卡、API 有卡片页面无卡片、卡片重复或乱序",
+    "两侧共用同一 manifest/制品/响应/runId",
+    "用组件层结果冒充真实双栈结论"
+  ],
+  "prelaunch": {
+    "ports": {
+      "legacyStack": [
+        { "port": 8080, "layer": "原栈后端", "note": "设计固定；若被常驻进程持有，须 owner 判定是否同一 release，不得 kill" },
+        { "port": 18180, "layer": "原 UI 页面服务", "note": "不复用 5173" }
+      ],
+      "jiuwenStack": [
+        { "port": 18411, "layer": "workflow-bank controller", "sharedWithP05": true, "note": "P05 同口；必须等 P05 收尾并确认释放后再开" },
+        { "port": 15173, "layer": "Jiuwen 新框架 UI", "note": "独立于 18180" },
+        { "port": "18500-18507", "layer": "Jiuwen 八个 agent", "note": "载体默认 18200-18207 偏移 300" },
+        { "port": "19190,19191", "layer": "观测平台后端", "note": "避开 P06 19090/19091" },
+        { "port": "19419,19421", "layer": "collector OTLP / metrics", "note": "避开 P06 19319/19321" },
+        { "port": "14328,14330", "layer": "export tap / ingest tap", "note": "避开 P06 14318/14320，两口互斥" },
+        { "port": 16479, "layer": "Jiuwen Redis", "note": "避开 P06 16379 与共享 6379" },
+        { "port": 18199, "layer": "mock reranker", "note": "避开 P06 18099" },
+        { "port": 19399, "layer": "确定性 fixture 模型", "note": "避开 P06 19299" }
+      ],
+      "notStarted": [
+        { "port": 18410, "layer": "gateway", "note": "P05 同口径 chain-excluded；UI 直连 18411，本轮不占用" }
+      ],
+      "forbidden": [
+        { "port": 6379, "note": "共享 Redis（快照 PID 4524 系统服务）；只观察，不连接、不写入、不停止" }
+      ],
+      "p05OwnedAtSnapshot20261107": [
+        { "port": 18411, "owner": "java PID 28168", "note": "首测占用；01:11 复查已释放，见 recheckAt20261107T0111" },
+        { "port": "19080,19081", "owner": "java PID 1324", "note": "首测占用；复查已释放；P10 用 19190/19191" },
+        { "port": 16389, "owner": "memurai PID 15876", "note": "首测占用；复查已释放；P10 用 16479" },
+        { "port": 18477, "owner": "node PID 3228", "note": "首测占用；复查已释放；P10 原 UI 用 18180" },
+        { "port": "19318,19320", "owner": "PID 27784", "note": "首测占用；复查已释放；P10 用 19419/19421" },
+        { "port": 19309, "owner": "PID 20688", "note": "首测占用；复查已释放；P10 用 19399" },
+        { "port": 9333, "owner": "P05 观察口", "note": "首测未见监听；P10 不使用" }
+      ],
+      "recheckAt20261107T0111": {
+        "status": "released",
+        "detail": "18411/18477/19080/19081/16389/19318/19320/19309 均无监听，PID 28168/1324/15876/3228 已退出；6379 PID 4524 仍在",
+        "note": "端口阻塞已清除，但开栈仍等用户信号且可用内存未达阈值"
+      },
+      "recheckAt20261107PreflightRerun": {
+        "status": "declared-free",
+        "detail": "P10 声明端口全部无监听；6379 PID 4524 仍在；18200-18204 由 PID 10224/16168/496/9852/26572 持有（非 P10 声明端口，P10 用 18500-18507）",
+        "note": "端口不阻塞；开栈仍等用户信号，可用内存 161 MB 远低于 4000 MB"
+      },
+      "rules": [
+        "启动前一次性只读检查全部端口；任一被占即不建目录、不启动任一层，原因 port-occupied",
+        "查询异常不得当成空闲",
+        "每层监听 PID 必须等于本层登记 PID 且该层自身就绪信号成立；端口 OPEN 不算就绪",
+        "失败只回收本轮登记的自有进程，外来进程不 kill"
+      ]
+    },
+    "directories": [
+      { "path": "tmp/test/p10-window-A-<runId>/lock", "purpose": "窗口所有权锁", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/legacy-data", "purpose": "原栈独立库", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/legacy-logs", "purpose": "原栈日志", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/jiuwen-data", "purpose": "Jiuwen 独立库", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/jiuwen-outbox", "purpose": "Jiuwen 出站", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/jiuwen-logs", "purpose": "Jiuwen 日志", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/evidence", "purpose": "两栈原件、DOM 抽取、截图、比较报告", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/browser-profile", "purpose": "浏览器上下文隔离", "createOnly": true },
+      { "path": "tmp/test/p10-window-A-<runId>/m2", "purpose": "构建私有 Maven 本地仓（2026-11-08 起默认不创建）", "createOnly": true, "note": "复用现有 ~/.m2/repository（-Dmaven.repo.local=<现有仓库>），不复制私有副本；单副本约 3 GB，磁盘不可承受" }
+    ],
+    "memory": {
+      "snapshot20261107": { "totalMB": 16081, "freeMB": 3263, "freeMBEarlier": 2647, "freeMBMid": 1174, "freeMBLatest": 161, "latestAt": "2026-11-07 预检复跑（--check-ports）", "freeMBUserRecheck": 712, "totalMBUserRecheck": 16082, "userRecheckAt": "2026-11-07 用户复核", "diskDFreeGB": 6.88, "diskDFreeGBEarlier": 6.88, "diskDFreeGBUserHourAgo": 49.76, "diskDFreeGBRecheck": 30.80, "diskDFreeGBRecheckEarlierSameRound": 33.76, "diskCFreeGBRecheck": 8.78, "diskRecheckAt": "2026-11-07 开窗前复测（Get-CimInstance Win32_LogicalDisk + fsutil 双口径一致；同一轮两次读数相隔数分钟）", "diskRecheckNote": "D 空闲在数小时内 6.88 → 49.76 → 33.76 → 30.80 GB 波动，同一轮两次读数仍掉 2.96 GB，非 P10 线造成（P10 自有 tmp/test 目录合计 <1 MB）；回收站 D 盘 308.9 MB / 2447 文件；D 盘当前写者未归因 writer=NOT_ATTRIBUTED" },
+      "thresholds": {
+        "beforeWindowFreeMB": 4000,
+        "afterEachLayerFreeMB": 2500
+      },
+      "rules": [
+        "开栈前可用内存低于 beforeWindowFreeMB 即整窗 BLOCKED，不建目录、不起进程",
+        "任一层启动后可用内存低于 afterEachLayerFreeMB 即回收自有进程并整窗 RED",
+        "阈值是预设门槛，不是实测上限；调整须同批改本文件与定稿文档并说明理由"
+      ]
+    },
+    "dependencies": [
+      "原栈 release：冻结目录 + manifest（路径集合 + 每文件 SHA），来源确认为本轮制品",
+      "Jiuwen 栈 release：冻结目录 + manifest，端口写死在 manifest，不写死在设计",
+      "两栈 dataset 装载器：把同一 fixture 数据集载入各自独立库（见 sameDataSource.datasetLoading）",
+      "两栈 P10 接缝：默认关闭，只读 tmp/test 内 dataset.json；开窗前复跑 test/observability/p10_seam_selfcheck.py（必须 PASS），窗口收尾恢复 enabled=false 并留存 seam-toggle 证据",
+      "Jiuwen 接缝改动位于 bank-demo-common：窗口须用私有 m2（tmp/test 窗口目录）重建并核对 agent 制品已含 P10FixtureDataset，不得写用户 ~/.m2",
+      "浏览器：真实 Chrome（不用 mock fetch），独立 browser-profile 与输出目录",
+      "Python 3（比较器与采集脚本）与 PowerShell 7（窗口脚本入口）"
+    ],
+    "serialization": [
+      "P10 与 P05 共用 18411：P05 收尾并确认该口与其进程全部释放前，P10 不开栈",
+      "P10 与 P06 C 段端口组零交集；两窗口串行，不并发起栈",
+      "同一时刻只允许一条栈或一个浏览器上下文；窗口内不并行起第二套栈"
+    ]
+  },
+  "evidenceFiles": [
+    "left-api.json",
+    "right-api.json",
+    "left-dom.json",
+    "right-dom.json",
+    "compare.json",
+    "manifests.json",
+    "console.txt",
+    "field-set.json",
+    "layer.txt",
+    "seam-toggle.json",
+    "seam-selfcheck.json"
+  ]
+}

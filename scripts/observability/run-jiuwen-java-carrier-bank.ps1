@@ -258,6 +258,7 @@ Write-Host "   ext 制品来源 $m2Root"
 Write-Host "   ext 字节清单 $extStamp"
 Write-Host "   ext 类路径追加 $($extJars.Count) 个 jar（$ExtVersion）"
 
+. (Join-Path $PSScriptRoot 'jiuwen-openai-base.ps1')
 $stamp  = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outDir = Join-Path $repoRoot "tmp/test/jiuwen-bank-run/$stamp"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -266,6 +267,8 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $envFile = if($ModelEnvironmentFile){[IO.Path]::GetFullPath($ModelEnvironmentFile)}else{Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh'}
 $modelSettings = Get-JiuwenBankModelSettings $ModelMode $envFile $ModelName $FixtureModelPort
 $base=$modelSettings.base; $model=$modelSettings.model; $key=$modelSettings.key
+# openjiuwen 客户端只拼 "/chat/completions" 不补 /v1（见 jiuwen-openai-base.ps1 开头说明）
+$base = Add-JiuwenV1Segment $base
 $fixtureSource = Join-Path $carrierDir 'adapter/testing/deterministic_model.py'
 if($ModelMode -eq 'A' -and ($AllAgents -or $Scenario -ne 'balance' -or ($Only -and $Only -ne 'balance-agent'))) {
   throw 'Mode A currently supports only the read-only balance entry/leaf scenario'

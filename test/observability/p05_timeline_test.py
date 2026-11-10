@@ -69,9 +69,10 @@ def ui_event(kind, rendered=True, at_ms=450, text="余额查询已完成", aid="
     return event
 
 
-def ctrl_event(controller=1, scheduler=1, at_ms=200, status=None, turn="t1", request="r1", trace="tr1"):
+def ctrl_event(controller=1, scheduler=1, at_ms=200, status=None, turn="t1", request="r1", trace="tr1",
+               aid="a1"):
     event = identity(turn, request, trace)
-    event.update({"controller": controller, "scheduler": scheduler, "at_ms": at_ms})
+    event.update({"controller": controller, "scheduler": scheduler, "at_ms": at_ms, "attempt_id": aid})
     if status:
         event["status"] = status
     return event
@@ -133,7 +134,7 @@ def case_a02(tmp):
          "cancel": {}, "root_deadline_reached": False},
     ]
     ev["roots"] = [root_event(), root_event(at_ms=600, aid="a2", turn="t2", request="r2", trace="tr2")]
-    ev["ctrls"] = [ctrl_event(), ctrl_event(at_ms=600, turn="t2", request="r2", trace="tr2")]
+    ev["ctrls"] = [ctrl_event(), ctrl_event(at_ms=600, turn="t2", request="r2", trace="tr2", aid="a2")]
     ev["arrivals"] = [ui_event("arrival"),
                       ui_event("arrival", aid="a2", turn="t2", request="r2", trace="tr2",
                                received_ms=800)]
@@ -502,7 +503,7 @@ def _two_request_evidence():
     ev["roots"] = [root_event(),
                    root_event(at_ms=600, aid="a2", turn="t2", request="r2", trace="tr2")]
     ev["ctrls"] = [ctrl_event(),
-                   ctrl_event(at_ms=610, turn="t2", request="r2", trace="tr2")]
+                   ctrl_event(at_ms=610, turn="t2", request="r2", trace="tr2", aid="a2")]
     ev["arrivals"] = []
     ev["renders"] = []
     return ev
@@ -542,7 +543,7 @@ def case_a31(tmp):
         "cancel": {}, "root_deadline_reached": False,
     }]
     ev["roots"] = [root_event(at_ms=650, aid="a2")]
-    ev["ctrls"] = [ctrl_event(at_ms=660)]
+    ev["ctrls"] = [ctrl_event(at_ms=660, aid="a2")]
     ev["arrivals"] = []
     ev["renders"] = []
     root = write_run(tmp, **ev)
@@ -556,6 +557,41 @@ def case_a31(tmp):
          "paintEvidence": True, "eventSeq": 3},
     ]
     return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=snapshot)
+
+
+def case_clock_boundary(tmp, bound):
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), bound)
+
+
+def case_clock_invalid_time(tmp, received_ms=float("inf")):
+    ev = healthy_evidence()
+    ev["arrivals"][0]["sse_received_at_ms"] = received_ms
+    ev["turns"][0]["attempts"][0]["gateway_write"]["at_ms"] = 300.5
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_clock_missing_gateway(tmp):
+    ev = healthy_evidence()
+    ev["turns"][0]["attempts"][0].pop("gateway_write")
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_clock_local_violation(tmp):
+    ev = healthy_evidence()
+    ev["turns"][0]["attempts"][0]["model_stream_end"]["monotonic_ms"] = 250
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_duplicate_attempt_id(tmp):
+    ev = healthy_evidence()
+    ev["turns"][0]["attempts"].append(attempt(aid="a1", status="failed"))
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_duplicate_root_with_unknown_attempt(tmp):
+    ev = healthy_evidence()
+    ev["roots"] = [root_event(aid="unknown"), root_event()]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
 # ---- P05a 辅助完成信号 ----
@@ -579,6 +615,12 @@ def case_p05a_a03(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
+def case_p05a_later_ctrl_conflict(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = [ctrl_event(status="completed"), ctrl_event(status="failed")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 def case_p05a_a04(tmp):
     ev = healthy_evidence()
     ev["ctrls"] = [ctrl_event(), ctrl_event()]
@@ -594,6 +636,22 @@ def case_p05a_a05(tmp):
 def case_p05a_a06(tmp):
     ev = healthy_evidence()
     ev["ctrls"] = [ctrl_event(controller=1, scheduler=0)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_prior_attempt(tmp):
+    ev = healthy_evidence()
+    ev["turns"][0]["attempts"] = [attempt(aid="a1", status="failed"), attempt(aid="a2")]
+    ev["roots"] = [root_event(aid="a2")]
+    ev["arrivals"] = [ui_event("arrival", aid="a2")]
+    ev["renders"] = [ui_event("render", aid="a2")]
+    ev["ctrls"] = [ctrl_event(status="failed", aid="a1")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_unknown_attempt(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = [ctrl_event(aid=None)]
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
@@ -705,18 +763,47 @@ CASES = [
     ("P05-A31", "positive", PASS, set(), case_a31,
      lambda r: _turn(r)["verdict"] == PASS and _turn(r)["success"] is True
      and not (_reasons(r) & {"event_seq_regressed", "event_seq_duplicate"})),
+    ("P05-C-CLOCK-UPPER-TOUCH", "negative", UNDECIDED, {"clock_offset_undetermined"},
+     lambda tmp: case_clock_boundary(tmp, [0, 100]),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-LOWER-TOUCH", "negative", UNDECIDED, {"clock_offset_undetermined"},
+     lambda tmp: case_clock_boundary(tmp, [100, 150]),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-NONFINITE-BOUND", "negative", UNDECIDED, {"clock_bound_invalid"},
+     lambda tmp: case_clock_boundary(tmp, [float("-inf"), 0]),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-NONFINITE-TIME", "negative", UNDECIDED, {"clock_offset_undetermined", "missing_arrival"},
+     case_clock_invalid_time, lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-OVERFLOW-TIME", "negative", UNDECIDED, {"clock_offset_undetermined", "missing_arrival"},
+     lambda tmp: case_clock_invalid_time(tmp, 10**400),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-MISSING-GATEWAY", "negative", UNDECIDED, {"missing_source", "clock_offset_undetermined"},
+     case_clock_missing_gateway, lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-LOCAL-VIOLATION", "negative", RED, {"causality_violation"},
+     case_clock_local_violation, lambda r: _turn(r)["window"]["ordering"] == "VIOLATION"),
+    ("P05-C-DUPLICATE-ATTEMPT", "negative", UNDECIDED, {"ambiguous_attempt"}, case_duplicate_attempt_id,
+     lambda r: _turn(r)["success"] is False and "fallback_success" not in _reasons(r)),
+    ("P05-C-DUPLICATE-ROOT", "negative", RED, {"terminal_conflict", "unknown_attempt"},
+     case_duplicate_root_with_unknown_attempt,
+     lambda r: _turn(r)["success"] is False and {"root_terminal_count": 2} in _turn(r)["window"]["observations"]),
     ("P05a-A01", "positive", PASS, {"optional_signal_missing"}, case_p05a_a01,
      lambda r: _turn(r)["success"] is True),
     ("P05a-A02", "negative", FAIL, {"root_terminal_missing"}, case_p05a_a02,
      lambda r: _turn(r)["window"]["layers"].get("root_decision") is None),
     ("P05a-A03", "negative", RED, {"terminal_conflict"}, case_p05a_a03,
      lambda r: "ui_text_conflict" not in _reasons(r)),
+    ("P05a-C-LATER-CONFLICT", "negative", RED, {"optional_signal_duplicated", "terminal_conflict"},
+     case_p05a_later_ctrl_conflict, lambda r: _turn(r)["success"] is True),
     ("P05a-A04", "positive", PASS, {"optional_signal_duplicated"}, case_p05a_a04,
      lambda r: _turn(r)["success"] is True),
     ("P05a-A05", "positive", PASS, set(), case_p05a_a05,
      lambda r: any(o.get("ctrl_before_root") is True for o in _turn(r)["window"]["observations"])),
     ("P05a-A06", "negative", UNDECIDED, {"ctrl_signal_asymmetric"}, case_p05a_a06,
      lambda r: _turn(r)["success"] is True),
+    ("P05a-A06-prior-attempt", "negative", PASS, {"optional_signal_missing"}, case_p05a_prior_attempt,
+     lambda r: "terminal_conflict" not in _reasons(r) and _turn(r)["success"] is True),
+    ("P05a-A01-unbound", "negative", PASS, {"optional_signal_missing"}, case_p05a_unknown_attempt,
+     lambda r: not any("controller" in item for item in _turn(r)["window"]["observations"])),
 ]
 
 
