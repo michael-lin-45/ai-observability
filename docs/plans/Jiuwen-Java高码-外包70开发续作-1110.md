@@ -113,6 +113,10 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 - **Legacy 裁决。** 0240 的原 JAR 实际以 default profile 启动，命令无 Java agent。制品的 `otel` profile 下有 OpenTelemetry appender 和现行脱敏过滤器。既有启动脚本的 Java Agent recipe 注册 `mobile-ai-bank-agent` 到 `mbank-demo`，原库按该 service 精确查询为 Span 0、日志 0。根 logger 全量转发的字段边界和 N.28 固定事件需要分别核对。已交主线选择受治理的 Legacy 出口，本轮只读定位，Legacy 新运行 `NOT_RUN`。
 - **范围与唯一下一步。** 当前通过的是 Workflow 固定候选的隔离日志平台腿。两栈新窗的同夹具消费、业务逐字段、原 UI、同 Trace 平台和 FE-11 各自待验，正式案净变化 0。待主线独立复核候选并确认 Legacy 日志出口后，用一个新隔离双栈窗口按既有判据分别采集。
 
+## P07 D64 与 D67 原件关联
+
+D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
+
 ## 待源与待裁决
 
 | 单元 | 待确认点 | 可独立推进的工作 |
