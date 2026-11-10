@@ -837,9 +837,14 @@ databases 16
       (Join-Path $repoRoot 'test/observability/fixtures/p05-window-system-registration.sql')
     )
     foreach ($seedScript in $seedScripts) {
-      $h2Run = Start-Process -FilePath 'java' -NoNewWindow -Wait -PassThru `
-        -ArgumentList @('-cp', $h2Jar, 'org.h2.tools.RunScript', '-url', $h2Url, '-user', 'SA', '-script', $seedScript, '-options', "CHARSET 'UTF-8'")
-      if ($h2Run.ExitCode -ne 0) { $state.failedAt = 'backend'; throw "H2 预置失败（exit=$($h2Run.ExitCode)）：$seedScript" }
+      $h2Arguments = @('-cp', $h2Jar, 'org.h2.tools.RunScript', '-url', $h2Url, '-user', 'SA', '-script', $seedScript, '-options', "CHARSET 'UTF-8'")
+      & {
+        $PSNativeCommandArgumentPassing = 'Standard'
+        $PSNativeCommandUseErrorActionPreference = $false
+        & java.exe @h2Arguments
+      }
+      $h2Exit = $LASTEXITCODE
+      if ($h2Exit -ne 0) { $state.failedAt = 'backend'; throw "H2 预置失败（exit=$h2Exit）：$seedScript" }
     }
     Write-Host "[window] 已预置系统登记：mobile-bank-jiuwen-java（schema + registration）"
     $backendEnv = @{
