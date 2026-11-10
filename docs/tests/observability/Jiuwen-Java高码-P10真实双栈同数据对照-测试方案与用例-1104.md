@@ -1,5 +1,7 @@
 # P10 真实双栈同数据对照：测试方案与用例（1104）
 
+2026-11-10 共享底座验证入口见[主线并发准出测试用例](Jiuwen-Java高码-主线并发准出测试用例-1110.md#双栈共享底座验收)。B7-47 的两银行 SSE 受控检索、真实 Embedding、同 UI 和平台四信号独立登记。本文的 P10 fixture 与 FE-11 保留既定判据。
+
 对应设计：`docs/specs/observability/Jiuwen-Java高码-P10真实双栈同数据对照-开发设计-1104.md`。
 
 2026-11-09 对齐真实窗口。历史子项见 [P10 窗口证据清单](../../../.trae/specs/p10-window-side-fix/checklist.md)，第 10 节为最新闭包补测。
