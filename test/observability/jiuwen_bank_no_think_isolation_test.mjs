@@ -25,5 +25,11 @@ try{
   const proof=JSON.parse(readFileSync(join(out,'browser/result.json'),'utf8'));
   assert.ok(proof.mockedPublicRequests>0,'Actual public requests must be intercepted');
   assert.equal(proof.foreignRequests.length,0,'No foreign browser requests allowed');
+  assert.equal(proof.publicRawMarkerHits, 0, 'Public event payloads cannot carry the raw marker');
+  assert.deepEqual(proof.legs.map(leg => leg.withSyntheticRaw), [false, true]);
+  assert.ok(proof.legs.every(leg => leg.thinkEvents === 0 && leg.visibleThinkingBlocks === 0
+    && leg.rawMarkerHits === 0 && leg.answerVisible && leg.terminal === 'COMPLETE' && leg.done
+    && leg.debugStorage.turnCount > 0 && leg.debugStorage.thinkEvents === 0 && leg.debugStorage.rawMarkerHits === 0));
+  assert.equal(proof.legs[0].responseSha256, proof.legs[1].responseSha256);
   console.log('Inherited absolute telemetry configuration cannot escape the fixture boundary');
 }finally{tap.closeAllConnections();await new Promise(done=>tap.close(done));}

@@ -122,12 +122,18 @@ entry_chunk_text = ''.join(texts(entry_events))
 expect(entry_chunk_text == answer_of(entry),
        '入口正文只能来自顶层增量/全文其中一条，不得把叶子转发的同句再铺一遍：'
        '拼接 %r / 上游 %r' % (entry_chunk_text, answer_of(entry)))
-top_reasoning = [c for c in entry if c.get('type') == 'llm_reasoning'
-                 and ((c.get('payload') or {}).get('content'))]
-think_events = texts(entry_events, 'THINK')
-expect(len(think_events) == len(top_reasoning),
-       'THINK 只能来自顶层 llm_reasoning（%d 条），实得 %d 条 ⇒ 认转发件时不许把叶子的'
-       '推理也铺给用户' % (len(top_reasoning), len(think_events)))
+def is_reasoning(chunk):
+    inner = chunk.get('content')
+    return chunk.get('type') == 'llm_reasoning' or (
+        isinstance(inner, dict) and inner.get('type') == 'llm_reasoning'
+    )
+
+
+expect(any(is_reasoning(chunk) for chunk in entry), '历史录制必须覆盖供应商原文输入')
+expect(not any(event.get('type') == 'THINK' for event in entry_events),
+       '普通银行 SSE 不透传供应商原文')
+without_reasoning = translate_stream(chunk for chunk in entry if not is_reasoning(chunk))
+expect(without_reasoning == entry_events, '有无供应商原文的正文、卡片与终态必须相同')
 
 # ── 4) 反控制 B：把结构源拿掉就必须不出卡（证明卡不是从文案猜出来的） ─────────
 without_nested = [c for c in entry
@@ -168,4 +174,4 @@ if failures:
     sys.exit(1)
 
 print('OK  真上游录制回放成立（6 组：叶子直连正向、入口委托认转发件、正文不重复、'
-      'THINK 只来自顶层、删结构源不出卡、话术不出卡）')
+      '供应商原文关闭、删结构源不出卡、话术不出卡）')
