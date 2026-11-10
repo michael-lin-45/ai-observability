@@ -6,6 +6,8 @@ import com.observability.controller.SdkRootCohortController;
 import com.observability.security.SdkRootCohortSecurity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
 import org.springframework.core.io.ClassPathResource;
@@ -124,6 +126,33 @@ class SdkRootCohortQueryTest {
                 .header("Idempotency-Key",digest).header("X-Sdk-Root-Cohort-Signature",signature(bytes)))
                 .andExpect(status().isAccepted()).andExpect(header().string("X-Sdk-Root-Cohort-Receipt",digest));
         assertThat(at(0,30).points().get(0).value()).isEqualTo(1.0);
+    }
+
+    enum WrongWireType { TEXT_TIME, FRACTIONAL_GENERATION, TEXT_CONFLICT, NUMERIC_CONFLICT, NUMERIC_TASK, NUMERIC_SCHEMA }
+
+    @ParameterizedTest
+    @EnumSource(WrongWireType.class)
+    void signedBatchWithWrongScalarTypeIsRejectedBeforePersistence(WrongWireType type) throws Exception {
+        var frame = frame();
+        var row = root("123", 10, 20, "SUCCESS");
+        var birth = (ObjectNode) row.get("birth");
+        var terminal = (ObjectNode) row.get("terminal");
+        switch (type) {
+            case TEXT_TIME -> frame.put("fromMs", Long.toString(from));
+            case FRACTIONAL_GENERATION -> birth.put("generation", 1.5);
+            case TEXT_CONFLICT -> row.put("conflict", "false");
+            case NUMERIC_CONFLICT -> row.put("conflict", 0);
+            case NUMERIC_TASK -> row.put("taskId", 123);
+            case NUMERIC_SCHEMA -> terminal.put("sourceSchema", 1.1);
+        }
+        frame.withArray("roots").add(row);
+        byte[] bytes = JSON.writeValueAsBytes(frame);
+        var mvc = MockMvcBuilders.standaloneSetup(new SdkRootCohortController(source)).build();
+        mvc.perform(post(SdkRootCohortController.PATH).contentType("application/json").content(bytes)
+                .header("Idempotency-Key", sha(bytes)).header("X-Sdk-Root-Cohort-Signature", signature(bytes)))
+                .andExpect(status().isBadRequest()).andExpect(header().doesNotExist("X-Sdk-Root-Cohort-Receipt"));
+        assertThat(jdbc.queryForObject("select count(*) from obs_sdk_root_source_coverage", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from obs_sdk_root_lifecycle_fact", Integer.class)).isZero();
     }
 
     @Test void failedCheckpointDoesNotAcknowledgeAndExactReplayCanFlush() throws Exception {
