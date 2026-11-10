@@ -334,3 +334,11 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 旧窗口入口曾在 driver 结束后按单一 spec 路径补冻，已移除该分支。默认缺源直接挂起，旧 `-SpecPath` 明确拒绝；原有投前 SQL 和四层诊断须显式给 `-DiagnosticPreSql`，按原资源门并单列 `oracle=NOT_RUN`。本轮只复跑入口止步控制，未实际执行诊断。四次入口实测均退出 2，前三次无窗口输出，显式诊断因缺测试 release 在资源门停止。主线工具 47 项及现有捕获工具 16 项离线通过。原 tapA 和平台 CSV 各在对应转换器退出 1，无转换行或回执产生。
 
 下一步由 SDK owner 提供独立成功／恢复账本及原生 Span 关联。拿齐同候选 tapA 状态和平台持久来源后，只开一轮，在 owner 锁内接入逐轮冻结、读前检查与真实双路转换。真实 spec `WAITING_SOURCE`，新原生和 oracle `NOT_RUN`，正式案净变化 0。[逐轮原件、源码 SHA 和止步控制](../tests/observability/evidence/closure70-1110-handoff/p06-evt10-source-recheck-lock.json)
+
+## P09 / 可信卡片视口和 CSS 可见性
+
+U `cf739a0` 修复挂载即发 `shown`，`f6e88c7` 补透明祖先与 CSS 变化。只观察实际子卡片的非零视口交集，并检查标签页可见、卡片 `visibility` 和祖先不透明度。交集内但被样式隐藏时，仅监听相关样式变化及过渡／动画结束，重新获取交集。上报后和卸载时清理监听。该判据属于绑定卡曝光，BUS-017 的 50% 判据仍按原来源独立验收。
+
+独立构建生产渲染组件，在真实 Edge 中使用私有测试卡和接收端。旧包 `before-03` 退出 1，首版 `css-before` 三项退出 1。最终首屏、实际滚入、滚出再进、同绑定重挂、点击及 403 等六项退出 0。实际透明祖先 `0→1`、原地 `visibility:hidden→visible` 和初始透明进入动画三项退出 0。禁用按钮实际按下无点击和业务回调，旧卡无绑定仍能触发回调，私有 403 拒绝后不重放。TypeScript 退出 0，Vitest 15 项通过，浏览器会话关闭且测试监听已离场。
+
+浏览器输入与接收端均为 `TEST_ONLY`。C-11 原调用者仍 `WAITING_SOURCE`，真实业务签发、平台持久和 SCT-14 为 `NOT_RUN`，正式案净变化 0。下一步是在同一冻结原 UI 窗接实际 tool output、权威调用者和认证平台，按同卡对账 shown/clicked 与停机持久行。[单文件补丁、制品和逐项原件](../tests/observability/evidence/closure70-c11-1110/ui-bound-card-viewport-lock.json)
