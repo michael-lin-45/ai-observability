@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "observability"))
+from p10_pl_evidence import bind_business_capture, collect_channels
 from p10_verify_capture import CAPTURE_SCHEMA_V1, CAPTURE_SCHEMA_V2, checks, verify
 from p10_capture_business import (
     BACKENDS, FIXTURE, MESSAGES, canonical, capture, fixture_bindings, listener_snapshot, sha256,
@@ -338,6 +339,13 @@ class CaptureTest(unittest.TestCase):
             self.assertEqual(sha256(raw), entry["sha256"])
             self.assertEqual(len(raw), entry["bytes"])
         self.assertEqual("PASS", verify(receipt_path, require_v2=True)["verdict"])
+        captures = receipt_path.parent
+        (captures / "legacy-chat-wealth-probe-shadow.json").write_text(
+            json.dumps({"status": "COMPLETED", "content": "shadow" * 100}), encoding="utf-8")
+        selected = bind_business_capture(captures, root, "probe", require_v2=True)
+        channels = collect_channels(captures, "legacy", "probe", selected)
+        self.assertEqual("legacy-chat-wealth-probe-turn3.json",
+                         Path(channels["chat-wealth"]["path"]).name)
         binding = json.loads((evidence / "business-capture" / "fixture-binding-before.json").read_bytes())
         self.assertEqual("db-truth" if use_db_truth else "fixture", binding["expectationSource"])
         with self.assertRaises(FileExistsError):

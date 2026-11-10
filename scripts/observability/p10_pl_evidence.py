@@ -7,7 +7,8 @@
   --load-receipt <file>          datasetSha256 / stackDbLoaded
   --captures <dir>               采集目录（见下方文件名约定）
   --out <dir>                    输出目录（默认 <captures>/pl）
-  --run <runId>                  只取文件名含该 runId 的采集件（可选）
+  --run <runId>                  约束采集回执轮次，历史采集按文件名筛选（可选）
+  --require-v2                   仅接受按原字节和两栈端口绑定的 v2 回执
 
 采集件文件名约定（缺哪个就记哪个通道 NOT_RUN，不猜值）：
   legacy-chat-balance*.json | raw-legacy-balance*.json       余额问题 HTTP 响应
@@ -41,6 +42,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from p10_verify_capture import CAPTURE_SCHEMA_V1, CAPTURE_SCHEMA_V2, verify
+
 SCHEMA = "p10-stack-load-evidence-v1"
 
 AMOUNT_RX = re.compile(r"^[0-9]+(?:\.[0-9]+)?$")
@@ -70,9 +73,8 @@ def token_hit(text: str, expected: str) -> bool:
     return expected in body
 
 
-def sse_text(path: Path) -> str:
+def sse_text(raw: str) -> str:
     chunks = []
-    raw = path.read_text(encoding="utf-8", errors="replace")
     for line in raw.splitlines():
         line = line.strip()
         if line.startswith("data:"):
@@ -86,11 +88,11 @@ def sse_text(path: Path) -> str:
     return "\n".join(chunks) if chunks else raw
 
 
-def json_text(path: Path) -> str:
+def json_text(raw: str) -> str:
     try:
-        obj = load_json(path)
-    except (OSError, json.JSONDecodeError):
-        return path.read_text(encoding="utf-8", errors="replace")
+        obj = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
     return json.dumps(obj, ensure_ascii=False)
 
 
@@ -129,16 +131,12 @@ def pick(captures: Path, patterns: list[str], run: str = "") -> Path | None:
     return max(hits, key=lambda p: p.stat().st_size)
 
 
-def answer_issue(kind: str, path: Path) -> str | None:
+def answer_issue(kind: str, raw: str) -> str | None:
     """采集件存在不等于业务有答案：只认真正完成的应答。
 
     返回 None 表示可用；返回字符串表示该采集件不可用于字段判定（并说明原因）。
     HTTP 200、文件非空、DOM 出现都不单独构成「有答案」。
     """
-    try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
-    except OSError as exc:
-        return f"读取失败：{exc}"
     if kind == "json":
         try:
             obj = json.loads(raw)
@@ -175,7 +173,42 @@ def answer_issue(kind: str, path: Path) -> str | None:
     return None
 
 
-def collect_channels(captures: Path, stack: str, run: str) -> dict:
+def bind_business_capture(captures: Path, run_root: Path, run: str, require_v2: bool = False):
+    receipt_path = captures / "pl-capture-receipt.json"
+    if not receipt_path.is_file():
+        if require_v2:
+            raise ValueError("a v2 capture receipt is required")
+        return None
+    raw = receipt_path.read_bytes()
+    receipt = json.loads(raw)
+    if not isinstance(receipt, dict):
+        raise ValueError("invalid capture receipt")
+    if receipt.get("schema") == CAPTURE_SCHEMA_V1 and not require_v2:
+        return None
+    if receipt.get("schema") != CAPTURE_SCHEMA_V2:
+        raise ValueError("a v2 capture receipt is required")
+    if captures not in {run_root / "evidence", run_root / "evidence" / "business-capture"} \
+            or receipt_path.resolve(strict=True) != receipt_path:
+        raise ValueError("v2 capture receipt must belong to the evidence directory")
+    meta = load_json(run_root / "run-meta.json")
+    if (Path(meta["runRoot"]).resolve(strict=True) != run_root or meta["runId"] != receipt.get("runId")
+            or (run and meta["runId"] != run) or meta["result"] != "READY" or meta["fixtureEnabled"] is not True):
+        raise ValueError("v2 capture receipt must bind to the READY fixture window")
+    result = verify(receipt_path, require_v2=True)
+    if result["originalReceiptSha256"] != sha256_bytes(raw) or result["verdict"] != "PASS":
+        raise ValueError("v2 capture phase or raw evidence check failed")
+    owners = load_json(run_root / "evidence" / "owners.json")
+    for stack, owner_name in (("legacy", "legacy-backend"), ("jiuwen", "jiuwen-workflow")):
+        ports = [owner.get("ports") for owner in owners if owner.get("name") == owner_name]
+        if ports != [[receipt["ownerPorts"][stack]]]:
+            raise ValueError(f"v2 capture port does not match the window's {stack} owner")
+    return {
+        "receipt": {"path": str(receipt_path), "sha256": result["originalReceiptSha256"], "schema": CAPTURE_SCHEMA_V2},
+        "items": {item["name"]: item for item in result["items"]},
+    }
+
+
+def collect_channels(captures: Path, stack: str, run: str, capture_binding=None) -> dict:
     channels: dict[str, dict] = {}
 
     def add(name: str, path: Path | None, kind: str):
@@ -190,28 +223,41 @@ def collect_channels(captures: Path, stack: str, run: str) -> dict:
                 "sha256": sha256_bytes(path.read_bytes()),
             }
             return
+        raw = path.read_bytes()
+        decoded = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         if kind == "sse":
-            text = sse_text(path)
+            text = sse_text(decoded)
         elif kind == "json":
-            text = json_text(path)
+            text = json_text(decoded)
         else:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        issue = answer_issue(kind, path)
+            text = decoded
+        issue = answer_issue(kind, decoded)
         channels[name] = {
             "status": "NOT_RUN" if issue else "PRESENT", "path": str(path), "text": text,
-            "reason": issue, "bytes": path.stat().st_size,
-            "sha256": sha256_bytes(path.read_bytes()),
+            "reason": issue, "bytes": len(raw), "sha256": sha256_bytes(raw),
         }
 
+    def add_business(channel: str, receipt_name: str, patterns: list[str], kind: str):
+        if capture_binding is None:
+            add(channel, pick(captures, patterns, run), kind)
+            return
+        item = capture_binding["items"][receipt_name]
+        path = captures / item["file"]
+        if path.resolve(strict=True) != path:
+            raise ValueError("v2 response must be an original file in the capture directory")
+        add(channel, path, kind)
+        if channels[channel]["sha256"] != item["sha256"]:
+            raise ValueError("v2 response bytes changed after verification")
+
     if stack == "legacy":
-        add("chat-balance", pick(captures, ["legacy-chat-balance*.json", "raw-legacy-balance*.json"], run), "json")
-        add("chat-wealth", pick(captures, ["legacy-chat-wealth*.json", "raw-legacy-wealth*turn*.json",
-                                          "raw-legacy-wealth*.json"], run), "json")
-        add("state", pick(captures, ["legacy-state*.json"], run), "json")
+        add_business("chat-balance", "legacy-chat-balance", ["legacy-chat-balance*.json", "raw-legacy-balance*.json"], "json")
+        add_business("chat-wealth", "legacy-chat-wealth-turn3", ["legacy-chat-wealth*.json", "raw-legacy-wealth*turn*.json",
+                                                               "raw-legacy-wealth*.json"], "json")
+        add_business("state", "legacy-state", ["legacy-state*.json"], "json")
     else:
-        add("chat-balance", pick(captures, ["jiuwen-chat-balance*.sse", "raw-jiuwen-balance*.sse"], run), "sse")
-        add("chat-wealth", pick(captures, ["jiuwen-chat-wealth*.sse", "raw-jiuwen-wealth*.sse"], run), "sse")
-        add("runtime-info", pick(captures, ["jiuwen-runtime-info*.json", "raw-jiuwen-runtime-info*.json"], run), "json")
+        add_business("chat-balance", "jiuwen-chat-balance", ["jiuwen-chat-balance*.sse", "raw-jiuwen-balance*.sse"], "sse")
+        add_business("chat-wealth", "jiuwen-chat-wealth", ["jiuwen-chat-wealth*.sse", "raw-jiuwen-wealth*.sse"], "sse")
+        add_business("runtime-info", "jiuwen-runtime-info", ["jiuwen-runtime-info*.json", "raw-jiuwen-runtime-info*.json"], "json")
 
     # DOM 收据文件名不带 runId，不能按 run 过滤
     add("dom", pick(captures / "dom", [f"{stack}-ui*.json"], ""), "dom")
@@ -421,7 +467,7 @@ def evaluate(field: str, expected, stack: str, channels: dict, product_names: li
             "reason": f"已检索 {', '.join(searched)}，均无该字段输出"}
 
 
-def build_stack(stack: str, args) -> dict:
+def build_stack(stack: str, args, capture_binding=None) -> dict:
     captures = Path(args.captures).resolve()
     report = load_json(Path(args.load_report))
     receipt = load_json(Path(args.load_receipt)) if args.load_receipt else {}
@@ -431,7 +477,7 @@ def build_stack(stack: str, args) -> dict:
     if owner is None:
         owner = next((o for o in owners if o.get("name", "").startswith(primary_name)), None)
 
-    channels = collect_channels(captures, stack, args.run)
+    channels = collect_channels(captures, stack, args.run, capture_binding)
     names_by_idx: dict[int, str] = {}
     for entry in report.get("fields") or []:
         idx = product_index(entry["field"])
@@ -501,6 +547,7 @@ def build_stack(stack: str, args) -> dict:
             "loadReceipt": str(Path(args.load_receipt).resolve()) if args.load_receipt else "",
             "reportFieldCount": len(items),
             "matched": equal,
+            **({"businessCapture": capture_binding["receipt"]} if capture_binding is not None else {}),
         },
         "items": items,
         "channels": {k: {kk: vv for kk, vv in v.items() if kk != "text"} for k, v in channels.items()},
@@ -528,6 +575,7 @@ def main() -> int:
     parser.add_argument("--run", default="", help="只取文件名含该 runId 的采集件")
     parser.add_argument("--dataset-path", default="")
     parser.add_argument("--observed-at", default="")
+    parser.add_argument("--require-v2", action="store_true")
     args = parser.parse_args()
 
     captures = Path(args.captures).resolve()
@@ -538,13 +586,18 @@ def main() -> int:
         print("ERROR owners.json 不存在", file=sys.stderr)
         return 2
 
+    stacks = ["legacy", "jiuwen"] if args.stack == "both" else [args.stack]
+    try:
+        binding = bind_business_capture(captures, Path(args.run_root).resolve(), args.run, args.require_v2)
+        results = [(stack, build_stack(stack, args, binding)) for stack in stacks]
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 2
+
     out_dir = Path(args.out).resolve() if args.out else captures / "pl"
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    stacks = ["legacy", "jiuwen"] if args.stack == "both" else [args.stack]
     rc = 0
-    for stack in stacks:
-        evidence = build_stack(stack, args)
+    for stack, evidence in results:
         out = out_dir / f"pl-{stack}.json"
         out.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
         cov = out_dir / f"coverage-{stack}.json"
