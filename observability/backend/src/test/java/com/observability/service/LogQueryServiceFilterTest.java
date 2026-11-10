@@ -117,6 +117,53 @@ class LogQueryServiceFilterTest {
     }
 
     @Test
+    void identityFiltersResolveTopLevelAliasesBeforeCountingAndPaging() {
+        logRepository.save(log("alice", "session-1", "plain"));
+        logRepository.save(logWithAttributes("{ \"userId\" : \"alice\", \"session_id\" : \"session-1\" }", "spaced JSON"));
+        logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"session.id\":\"session-1\","
+                + "\"session_id\":\" session-1 \"}", "agreeing aliases"));
+        logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"session.id\":\"session-1\","
+                + "\"session_id\":\"other\"}", "conflicting session"));
+        logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"userId\":\"bob\","
+                + "\"session.id\":\"session-1\"}", "conflicting user"));
+        logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"nested\":{\"session.id\":\"session-1\"}}", "nested only"));
+        logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"session.id\":\"session-1\","
+                + "\"session_id\":[]}", "non-scalar alias"));
+        logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"session.id\":\"session-1\","
+                + "\"session.id\":\"other\"}", "duplicate key"));
+        logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"session.id\":\"session-1\"", "malformed JSON"));
+
+        var scope = new SystemQueryScope("openjiuwen", Set.of("openjiuwen"));
+        List<String> messages = new ArrayList<>();
+        for (int page = 0; page < 2; page++) {
+            Map<String, Object> result = logQueryService.queryLogs(
+                    null, null, null, null, "alice", "session-1", null, page, 2, scope);
+            assertThat(result.get("totalElements")).isEqualTo(3L);
+            assertThat(result.get("totalPages")).isEqualTo(2);
+            assertThat(result.get("content")).asList().allSatisfy(item -> {
+                LogEntryVO row = (LogEntryVO) item;
+                assertThat(row.getSessionId()).isEqualTo("session-1");
+                messages.add(row.getMessage());
+            });
+        }
+        assertThat(messages).containsExactly("agreeing aliases", "spaced JSON", "plain");
+    }
+
+    @Test
+    void identityFiltersDecodeEscapedHistoricalKeysAndValues() {
+        logRepository.save(logWithAttributes("{\"user\\u002eid\":\"\\u0061lice\","
+                + "\"session.id\":\"\\tsession\\u002d1\"}", "escaped identity"));
+        var scope = new SystemQueryScope("openjiuwen", Set.of("openjiuwen"));
+        var result = logQueryService.queryLogs(null, null, null, null, "alice", "session-1", null, 0, 2, scope);
+        assertThat(result.get("totalElements")).isEqualTo(1L);
+        assertThat(result.get("content")).asList().singleElement().satisfies(item -> {
+            LogEntryVO row = (LogEntryVO) item;
+            assertThat(row.getMessage()).isEqualTo("escaped identity");
+            assertThat(row.getSessionId()).isEqualTo("session-1");
+        });
+    }
+
+    @Test
     void sameTimestampLogsRemainInStableOrderAcrossPages() {
         LogEntity newer = log("alice", "session-1", "newer");
         newer.setTimestamp(newer.getTimestamp().plusSeconds(1));

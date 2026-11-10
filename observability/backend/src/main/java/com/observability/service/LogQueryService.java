@@ -1,6 +1,8 @@
 package com.observability.service;
 
 import com.observability.dto.LogEntryVO;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.ingest.IngestMaskingPolicy;
@@ -9,15 +11,15 @@ import com.observability.model.LogEntity;
 import com.observability.repository.LogRepository;
 import com.observability.security.SystemQueryScope;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
-import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -27,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * 日志查询服务 — H2 过滤 + 分页
@@ -38,10 +41,21 @@ public class LogQueryService {
     private static final List<String> USER_ID_KEYS = List.of("user.id", "user_id", "userId", "user.id.token");
     private static final List<String> SESSION_ID_KEYS =
             List.of("session.id", "session_id", "openjiuwen.session_id", "sessionId", "conversation_id");
+    private static final String LOG_ATTRIBUTE_MATCH = """
+            CASE ?
+                WHEN IS NULL, 'null' THEN 0
+                WHEN LIKE '"%' THEN CASE REGEXP_REPLACE(
+                    STRINGDECODE(SUBSTRING(?, 2, CHAR_LENGTH(?) - 2)), '^[\\x00-\\x20]+|[\\x00-\\x20]+$', '')
+                    WHEN '' THEN 0 WHEN ? THEN 1 ELSE -1 END
+                ELSE -1
+            END
+            """;
 
     private final LogRepository logRepository;
     private final ObsSystemProducerRepository producers;
-    private final ObjectMapper metadataMapper = new ObjectMapper();
+    private final ObjectMapper metadataMapper = new ObjectMapper()
+            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final IngestMaskingPolicy masking = new IngestMaskingPolicy();
 
     public LogQueryService(LogRepository logRepository, ObsSystemProducerRepository producers) {
@@ -115,11 +129,9 @@ public class LogQueryService {
                         criteriaBuilder.lower(root.get("message")),
                         containsPattern(qParam.toLowerCase(Locale.ROOT)), '!'));
             }
-            if (userIdParam != null) {
-                predicates.add(matchesAnyJsonAttribute(root, criteriaBuilder, USER_ID_KEYS, userIdParam));
-            }
-            if (sessionIdParam != null) {
-                predicates.add(matchesAnyJsonAttribute(root, criteriaBuilder, SESSION_ID_KEYS, sessionIdParam));
+            if (userIdParam != null || sessionIdParam != null) {
+                predicates.add(matchesLogIdentities((HibernateCriteriaBuilder) criteriaBuilder,
+                        root.get("attributes"), userIdParam, sessionIdParam));
             }
             predicates.add(root.get("systemKey").in(readable));
             // Logs in a batch may share a timestamp. Break ties before applying the page offset.
@@ -186,25 +198,48 @@ public class LogQueryService {
         return value.trim();
     }
 
-    private static Predicate matchesAnyJsonAttribute(
-            Root<LogEntity> root, CriteriaBuilder criteriaBuilder, List<String> keys, String value) {
-        Predicate[] alternatives = keys.stream()
-                .map(key -> criteriaBuilder.like(
-                        root.get("attributes"), containsPattern(jsonAttribute(key, value)), '!'))
-                .toArray(Predicate[]::new);
-        return criteriaBuilder.or(alternatives);
+    private static Predicate matchesLogIdentities(HibernateCriteriaBuilder builder, Expression<String> attributes,
+                                                  String userId, String sessionId) {
+        List<Predicate> possible = new ArrayList<>();
+        List<Predicate> verified = new ArrayList<>();
+        if (userId != null) {
+            possible.add(containsUnescapedIdentity(builder, attributes, userId));
+            verified.add(matchesLogIdentity(builder, attributes, USER_ID_KEYS, userId));
+        }
+        if (sessionId != null) {
+            possible.add(containsUnescapedIdentity(builder, attributes, sessionId));
+            verified.add(matchesLogIdentity(builder, attributes, SESSION_ID_KEYS, sessionId));
+        }
+        // Unescaped JSON strings may only have plain spaces around the value. If the row
+        // contains escapes, only the structured check can rule it out.
+        Predicate mayMatch = builder.or(builder.gt(builder.locate(attributes, "\\"), 0),
+                builder.and(possible.toArray(Predicate[]::new)));
+        return builder.isTrue(builder.<Boolean>selectCase()
+                .when(mayMatch, builder.and(verified.toArray(Predicate[]::new))).otherwise(false));
     }
 
-    private static String jsonAttribute(String key, String value) {
-        String jsonEscaped = value
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\b", "\\b")
-                .replace("\f", "\\f")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\t", "\\t");
-        return "\"" + key + "\":\"" + jsonEscaped + "\"";
+    private static Predicate containsUnescapedIdentity(HibernateCriteriaBuilder builder,
+                                                       Expression<String> attributes, String value) {
+        String pattern = "\" *" + Pattern.quote(value) + " *\"";
+        return builder.isTrue(builder.function("regexp_like", Boolean.class, attributes, builder.value(pattern)));
+    }
+
+    private static Predicate matchesLogIdentity(HibernateCriteriaBuilder builder,
+                                                Expression<String> attributes, List<String> keys, String value) {
+        List<Predicate> matches = new ArrayList<>();
+        List<Predicate> compatible = new ArrayList<>();
+        var expected = builder.value(value);
+        for (String key : keys) {
+            // Keys come from the fixed alias lists. Guard before parsing historical malformed JSON.
+            var field = builder.sql("CAST(((CASE WHEN ? IS JSON OBJECT WITH UNIQUE KEYS THEN ? ELSE '{}' END)"
+                    + " FORMAT JSON).\"" + key + "\" AS VARCHAR)", String.class, attributes, attributes);
+            var match = builder.sql(LOG_ATTRIBUTE_MATCH, Integer.class, field, field, field, expected);
+            matches.add(builder.equal(match, 1));
+            compatible.add(builder.ge(match, 0));
+        }
+        // At least one textual match, and every other alias must be missing or agree.
+        return builder.and(builder.or(matches.toArray(Predicate[]::new)),
+                builder.and(compatible.toArray(Predicate[]::new)));
     }
 
     private static String containsPattern(String literal) {
