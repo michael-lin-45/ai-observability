@@ -35,7 +35,8 @@ import java.util.zip.ZipFile;
  * Java 17 standard library, reads literal source sheets from the approved workbook, validates the
  * 97 stable metric IDs (96 preserved plus the approved GM01 tool count) and writes deterministic YAML. D1-D7 are authoritative for metric
  * definitions; 指标主数据 supplies catalog metadata, while 指标字典 is used as an ID/projection
- * reconciliation view. Run from the repository root:</p>
+ * reconciliation view. Run from the repository root. Set {@code BANK_UI_REPO} when the
+ * mobile bank UI is outside the default sibling directory:</p>
  *
  * <pre>
  * java "-Dfile.encoding=UTF-8" tools/observability/MetricCatalogGenerator.java \
@@ -79,6 +80,7 @@ public final class MetricCatalogGenerator {
             "USG-014", "USG-015", "RUN-015", "RUN-016", "QLT-013", "QLT-016");
     private static final Path DEFAULT_EVIDENCE_PATH = Path.of(
             "tools", "observability", "metric-implementation-evidence.tsv");
+    private static final String BANK_UI_REFERENCE_PREFIX = "../mobile-ai-bank-ui/";
     private static final List<String> EVIDENCE_HEADER = List.of(
             "metric_id",
             "implementation_status",
@@ -686,9 +688,20 @@ public final class MetricCatalogGenerator {
     private static void validateReferences(String metricId, String kind, String references) {
         for (String reference : references.split(";")) {
             String pathText = reference.strip().split("#", 2)[0];
-            require(!pathText.isBlank() && Files.exists(Path.of(pathText)),
+            require(!pathText.isBlank() && referenceExists(pathText),
                     kind + " does not exist for " + metricId + ": " + reference);
         }
+    }
+
+    private static boolean referenceExists(String reference) {
+        String configuredUiRoot = System.getenv("BANK_UI_REPO");
+        if (configuredUiRoot == null || configuredUiRoot.isBlank()
+                || !reference.startsWith(BANK_UI_REFERENCE_PREFIX)) {
+            return Files.exists(Path.of(reference));
+        }
+        Path uiRoot = Path.of(configuredUiRoot).toAbsolutePath().normalize();
+        Path target = uiRoot.resolve(reference.substring(BANK_UI_REFERENCE_PREFIX.length())).normalize();
+        return target.startsWith(uiRoot) && Files.exists(target);
     }
 
     private static String collectionFor(
