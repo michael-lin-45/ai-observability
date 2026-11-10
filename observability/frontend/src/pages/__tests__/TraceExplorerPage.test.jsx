@@ -24,6 +24,7 @@ vi.mock('../../components/TraceTable', () => ({
 vi.mock('../../components/trace-detail/TraceDetailDrawer', () => ({
   default: ({ visible, trace, onClose }) => visible && trace ? (
     <div data-testid="trace-drawer">
+      <span>{trace.traceId}</span>
       <button type="button" onClick={onClose}>关闭 Trace</button>
     </div>
   ) : null,
@@ -52,6 +53,40 @@ test('loads a deep-linked Trace detail without waiting for the list request', as
 
   resolveList({ content: [{ traceId: 'trace-1' }], totalElements: 1 });
   expect(await screen.findByTestId('trace-drawer')).toBeInTheDocument();
+});
+
+test('a same-page hash targeting another Trace replaces the open detail', async () => {
+  window.history.replaceState(null, '', '/trace?systemKey=bank#trace=prepare&view=wf&sel=first');
+  api.fetchTraces.mockResolvedValue({ content: [], totalElements: 0 });
+  api.fetchTraceDetail.mockImplementation(async (traceId) => ({
+    traceId, systemKey: 'bank', spanTree: [],
+  }));
+  render(<TraceExplorerPage />);
+  expect(await screen.findByText('prepare')).toBeInTheDocument();
+
+  window.history.replaceState(null, '', '/trace?systemKey=bank#trace=confirm&view=wf&sel=second');
+  fireEvent(window, new HashChangeEvent('hashchange'));
+  expect(await screen.findByText('confirm')).toBeInTheDocument();
+  expect(screen.queryByText('prepare')).not.toBeInTheDocument();
+  expect(api.fetchTraceDetail.mock.calls.map(([id]) => id)).toEqual(['prepare', 'confirm']);
+
+  window.history.replaceState(null, '', '/trace?systemKey=bank#trace=confirm&view=graph&sel=third');
+  fireEvent(window, new PopStateEvent('popstate'));
+  expect(api.fetchTraceDetail).toHaveBeenCalledTimes(2);
+});
+
+test('a same-page deep link with mismatched source scope clears the old Trace', async () => {
+  window.history.replaceState(null, '', '/trace?systemKey=bank#trace=prepare&view=wf');
+  api.fetchTraces.mockResolvedValue({ content: [], totalElements: 0 });
+  api.fetchTraceDetail.mockResolvedValueOnce({ traceId: 'prepare', systemKey: 'bank', spanTree: [] });
+  api.fetchTraceDetail.mockResolvedValueOnce({ traceId: 'confirm', systemKey: 'foreign', spanTree: [] });
+  render(<TraceExplorerPage />);
+  expect(await screen.findByText('prepare')).toBeInTheDocument();
+
+  window.history.replaceState(null, '', '/trace?systemKey=bank#trace=confirm&view=wf');
+  fireEvent(window, new PopStateEvent('popstate'));
+  expect(await screen.findByText(/链路不存在或无权访问/)).toBeInTheDocument();
+  expect(screen.queryByTestId('trace-drawer')).not.toBeInTheDocument();
 });
 
 test('closing a deep-linked Trace clears its transient traceId filter and reloads the list', async () => {

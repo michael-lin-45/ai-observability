@@ -203,6 +203,7 @@ function TraceExplorerPage() {
     }
     if (validateScope && ((trace.systemKey && !expectedSystems.includes(trace.systemKey))
       || (trace.sourceSystemKey && !expectedSystems.includes(trace.sourceSystemKey)))) {
+      setDetailLoading(false);
       setError('链路不存在或无权访问');
       return;
     }
@@ -234,6 +235,40 @@ function TraceExplorerPage() {
       if (current()) setDetailLoading(false);
     }
   }, [ready, validateScope, expectedSystems, scopeGeneration, isCurrent]);
+
+  useEffect(() => {
+    if (!ready) return undefined;
+
+    const restoreTrace = () => {
+      const match = window.location.hash.match(/^#trace=([^&]+)/);
+      if (!match) return;
+      const sourceSystemKey = new URLSearchParams(window.location.search).get('systemKey');
+      let traceId;
+      try {
+        traceId = decodeURIComponent(match[1]);
+      } catch {
+        detailAbortRef.current?.abort();
+        detailTargetRef.current = null;
+        setSelectedTrace(null);
+        setModalVisible(false);
+        setDetailLoading(false);
+        setError('链路深链编码无效');
+        return;
+      }
+
+      // The drawer restores span/view history within its own Trace.
+      const current = detailTargetRef.current;
+      if (current?.traceId === traceId && (current.sourceSystemKey ?? null) === sourceSystemKey) return;
+      handleViewDetail({ traceId, sourceSystemKey });
+    };
+
+    window.addEventListener('hashchange', restoreTrace);
+    window.addEventListener('popstate', restoreTrace);
+    return () => {
+      window.removeEventListener('hashchange', restoreTrace);
+      window.removeEventListener('popstate', restoreTrace);
+    };
+  }, [ready, handleViewDetail]);
 
   useGlobalRefresh(() => Promise.all([
     handleSearch(page),
