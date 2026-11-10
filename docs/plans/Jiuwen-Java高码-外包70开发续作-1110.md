@@ -284,3 +284,9 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 固定平台 `40166677` 配置 `OBS_METRIC_QUERY_SOURCE=prometheus`，真实认证批量查询走实际 Prometheus `query_range`，原请求和矩阵均保留。已修规则下直接 Prometheus 比率没有 `denominator-only` 值。平台对同一系统的 AGT-002 却返回 `FRESH`，原矩阵只含 `statistic=count`（19.224），平台点的 `value=null`。同次 REL-005 为 `NO_DATA`。在首个确定性偏差处停止，`d73-prom-platform-03` 退出 1，原库与监听守恒。前两轮驱动关于后续查询数量、采样秒截断的断言失败也保留。
 
 下一步在适配层要求比率值存在才接受观测，保持真实零值与有来源的派生回退，再复验认证接口和真实银行发射。D73-P01 为 `OPEN`，银行发射 `NOT_RUN`。[原矩阵与平台失败回执锁](../tests/observability/evidence/closure70-p10-platform-1110/d73-prom-platform-route-failure-lock.json)
+
+## Workflow / FE-11 账户总额来源
+
+按主线裁定在治理④和 SQLite URI 修复后的固定源码上交七文件补丁。通过数据集及库 SHA 校验后，仅 `expectationSource=fixture` 且私有库存在 `p10_fixture_account_total` 时启用总额。实际 `query_balance` 用同一读取查询、同一客户与账户取独立总额，逐一校验总额、可用余额、标签和币种。结构化卡的 `account.total` 来自独立字段。错客户、错账户、错值均发 `P10_FIXTURE_ACCOUNT_MISMATCH`，该次无卡。历史 fixture 缺表、`db-truth` 和关闭三种路径实测保留原可用余额形态。
+
+私有 Maven 30 项退出 0，固定 JAR `cd9f88e6` 与前一包的 140 个内嵌依赖逐 SHA 一致。固定包七种真实 SSE 退出 0，正确绑定发可用 12000.00、总额 12345.67、CNY 与对应标签。库副本包含字面 `#`，原库 SHA 守恒，监听和进程已离场。七文件补丁在独立私有副本做应用检查并复现源码 SHA。原 UI、Legacy 及正式 FE-11 待主线独立接收和联验。[源码差分与制品运行锁](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-fixture-account-total-lock.json)
