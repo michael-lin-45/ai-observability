@@ -45,6 +45,7 @@ param(
   [int]$MemoryFloorMB = 4000,
   [switch]$BuildLegacy,
   [switch]$SkipAgents,
+  [switch]$SharedProductRag,
   [int]$FixtureModelPort = 19399,
   # 开关关闭的一次对照窗：P10_FIXTURE_ENABLED=false，用于 restore 证明（与开窗输出对比）
   [switch]$SwitchOff,
@@ -1082,6 +1083,9 @@ function Invoke-Window {
     $meta = [ordered]@{ runId = $RunId; runRoot = $runRoot; startedAt = (Get-Date).ToUniversalTime().ToString('o'); components = @(); mavenRepo = $MavenRepo; privateM2 = $false; fixtureDataset = $FixtureDataset; datasets = $datasets; otlpEndpoint = $OtlpEndpoint }
     # 8 个 agent 属于辅助观测面：单个起不来时不拆整窗，逐个记账后继续，便于拿到逐项原因
     $agentFailures = @()
+    $sharedRagToken = if ($SharedProductRag) {
+      [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    }
 
     foreach ($s in ($Specs | Sort-Object order)) {
       Write-Step ("启动 {0}（端口 {1}）" -f $s.name, ($s.ports -join ','))
@@ -1093,12 +1097,20 @@ function Invoke-Window {
       if ($s.name -eq 'legacy-backend') {
         # 账户真源：与命令行参数同值的环境变量注入；两条都成立时回执必须是 source=CONFIGURED
         $env['WORKFLOW_BANK_ACCOUNT_DB'] = $ACCOUNT_DB_PATH
+        if ($SharedProductRag) {
+          $s.args = @($s.args) + @('--rag.enabled=true', '--bank.shared-rag.enabled=true')
+          $env['BANK_SHARED_RAG_TOKEN'] = $sharedRagToken
+        }
       }
       if ($s.name -eq 'jiuwen-workflow') {
         # agent 模式要求模型三元组非空；指向回环确定性模型（mode A，不声明真实模型质量）
         $env['MODEL_API_BASE'] = "http://127.0.0.1:$FixtureModelPort/v1"
         $env['MODEL_API_KEY'] = 'dummy'
         $env['MODEL_NAME'] = 'bank-fixture-a'
+        if ($SharedProductRag) {
+          $env['WORKFLOW_BANK_SHARED_RAG_URL'] = 'http://127.0.0.1:8080/internal/bank/product-knowledge'
+          $env['WORKFLOW_BANK_SHARED_RAG_TOKEN'] = $sharedRagToken
+        }
         # 真实 ingest token 走环境变量（Spring 宽松绑定 workflow.bank.ingest-token），不进命令行
         if ($tokenInfo.ok) { $env['WORKFLOW_BANK_INGEST_TOKEN'] = [string]$tokenInfo.token }
         $s.args = @($s.args) + @(
