@@ -122,7 +122,8 @@ public class LogQueryService {
                 predicates.add(matchesAnyJsonAttribute(root, criteriaBuilder, SESSION_ID_KEYS, sessionIdParam));
             }
             predicates.add(root.get("systemKey").in(readable));
-            query.orderBy(criteriaBuilder.desc(root.get("timestamp")));
+            // Logs in a batch may share a timestamp. Break ties before applying the page offset.
+            query.orderBy(criteriaBuilder.desc(root.get("timestamp")), criteriaBuilder.desc(root.get("id")));
             return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
         };
 

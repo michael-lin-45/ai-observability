@@ -1,14 +1,21 @@
 package com.observability.service;
 
+import com.observability.dto.LogEntryVO;
 import com.observability.model.LogEntity;
 import com.observability.repository.LogRepository;
+import com.observability.security.SystemQueryScope;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -17,6 +24,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @Import(LogQueryService.class)
 class LogQueryServiceFilterTest {
+
+    private static final ThreadLocal<List<String>> PAGE_QUERIES = new ThreadLocal<>();
+
+    @DynamicPropertySource
+    static void inspectSql(DynamicPropertyRegistry registry) {
+        registry.add("spring.jpa.properties.hibernate.session_factory.statement_inspector", PageQueryInspector.class::getName);
+    }
+
+    public static final class PageQueryInspector implements StatementInspector {
+        @Override
+        public String inspect(String sql) {
+            List<String> queries = PAGE_QUERIES.get();
+            if (queries != null && sql.contains("from logs ") && sql.contains("order by ")) {
+                queries.add(sql);
+            }
+            return sql;
+        }
+    }
 
     @Autowired
     private LogRepository logRepository;
@@ -89,6 +114,44 @@ class LogQueryServiceFilterTest {
                 .extracting(row -> ((com.observability.dto.LogEntryVO) row).getMessage())
                 .containsExactly("literal match");
         assertThat(result.get("totalElements")).isEqualTo(1L);
+    }
+
+    @Test
+    void sameTimestampLogsRemainInStableOrderAcrossPages() {
+        LogEntity newer = log("alice", "session-1", "newer");
+        newer.setTimestamp(newer.getTimestamp().plusSeconds(1));
+        logRepository.save(newer);
+        for (int i = 1; i <= 12; i++) {
+            logRepository.save(log("alice", "session-1", "tie-" + i));
+        }
+        LogEntity older = log("alice", "session-1", "older");
+        older.setTimestamp(older.getTimestamp().minusSeconds(1));
+        logRepository.save(older);
+        LogEntity outsideScope = log("alice", "session-1", "different system");
+        outsideScope.setSystemKey("mbank-demo");
+        logRepository.save(outsideScope);
+
+        var scope = new SystemQueryScope("openjiuwen", Set.of("mbank-demo", "openjiuwen"));
+        List<String> messages = new ArrayList<>();
+        List<String> statements = new ArrayList<>();
+        PAGE_QUERIES.set(statements);
+        try {
+            for (int page = 0; page < 4; page++) {
+                Map<String, Object> result = logQueryService.queryLogs(
+                        null, null, null, null, null, "session-1", null, page, 4, scope);
+                assertThat(result.get("totalElements")).isEqualTo(14L);
+                assertThat(result.get("totalPages")).isEqualTo(4);
+                for (Object row : (List<?>) result.get("content")) {
+                    messages.add(((LogEntryVO) row).getMessage());
+                }
+            }
+        } finally {
+            PAGE_QUERIES.remove();
+        }
+        assertThat(statements).hasSize(4).allSatisfy(sql ->
+                assertThat(sql).containsPattern("order by \\w+\\.\"timestamp\" desc,\\s*\\w+\\.id desc"));
+        assertThat(messages).containsExactly("newer", "tie-12", "tie-11", "tie-10", "tie-9", "tie-8",
+                "tie-7", "tie-6", "tie-5", "tie-4", "tie-3", "tie-2", "tie-1", "older");
     }
 
     private LogEntity log(String userId, String sessionId, String message) {
