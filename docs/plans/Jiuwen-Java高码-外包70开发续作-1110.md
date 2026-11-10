@@ -143,6 +143,12 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 
 启用的两条 OTLP 日志逐条匹配 Servlet Span、固定事件、两个内部 UUID 与 API 日志主键和毫秒时间。停机只读 H2 核对两条日志及三个 Servlet Span，原 0240 H2 SHA 守恒，五个自有进程离场。driver 退出 0。验收范围是单栈诊断；正常业务、双栈同夹具、原 UI、FE-11 仍为 `NOT_RUN`，正式案净变化 0。唯一下一步是主线独立复核该平台腿并对齐两栈固定入口，再进入已批准的新双栈窗口。[认证和冷读原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-authenticated-platform-lock.json)
 
+### Legacy OTLP 启动实参资源硬化
+
+主线复核原认证诊断的 OTLP resource，确认 Logs 和 Traces 均带 `process.command_line`，其中可见诊断启动值。已保留旧窗原件。新私有候选在专用 profile 启动时要求 Java Agent 配置 `otel.resource.disabled.keys` 的固定六键列表，覆盖命令、命令行、参数、可执行名称和路径、进程标题。只改 `LegacyGovernedTurnLog` 与对应测试，主线当前固定私有 index 顺序应用两份补丁退出 0。实际 Java Agent 为 2.28.1。固定 JAR SHA-256 为 `6f7a23e66942c4bbef026d5c22a6a6c5b4ae873281c2c5b7fcc8fb0dc5af82ac`，149 个嵌套 JAR 与前包同 SHA。14 项定向全绿，缺过滤和仅过滤一个键的实际启动均在 Logback 初始化退出 1。[OpenTelemetry 资源配置](https://opentelemetry.io/docs/languages/java/configuration/#properties-resource)
+
+硬化全应用四场景退出 0，Collector Logs/Traces 无六个被禁键和启动诊断值。硬化认证窗退出 0，18 项权限及负控保持，冷库两条日志和三个 Servlet Span 对齐。临时回环转发器留存 Agent 原始 Protobuf 并原字节转发。7 个报文均无六键、诊断启动值和故意注入的测试值；独立解码对齐两日志及五个 Span，其中三条 Servlet Span 对应真实诊断。角色、制品、原 0240 H2 和进程回收均入锁。下一步由主线把同一启动保护绑定纳入双栈候选，再按实际原件验正常业务、原 UI 和 FE-11。[两文件增量](../tests/observability/evidence/closure70-p10-platform-1110/legacy-otel-resource-scrub.patch) · [二进制与运行原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-otel-resource-scrub-lock.json)
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
