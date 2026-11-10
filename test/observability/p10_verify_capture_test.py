@@ -11,8 +11,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "observability"))
-from p10_verify_capture import checks, verify
-from p10_capture_business import BACKENDS, FIXTURE, MESSAGES, canonical, capture, fixture_bindings, listener_snapshot, sha256
+from p10_verify_capture import CAPTURE_SCHEMA_V1, CAPTURE_SCHEMA_V2, checks, verify
+from p10_capture_business import (
+    BACKENDS, FIXTURE, MESSAGES, canonical, capture, fixture_bindings, listener_snapshot, sha256,
+)
 
 
 class CaptureTest(unittest.TestCase):
@@ -52,10 +54,66 @@ class CaptureTest(unittest.TestCase):
         self.receipt.with_name(entry["file"]).write_bytes(raw)
         entry["bytes"] = len(text.replace("\r\n", "\n").encode("utf-16-le")) // 2
 
-    def run_check(self):
-        self.receipt.write_text(json.dumps(dict(schema="p10-pl-captures-v1", runId="probe", verdict="FAIL",
-                                                captures=list(self.entries.values()))), encoding="utf-8")
-        return verify(self.receipt)["verdict"]
+    def run_check(self, *, owner_ports=None, require_v2=False):
+        receipt = dict(schema=CAPTURE_SCHEMA_V1, runId="probe", verdict="FAIL",
+                       captures=list(self.entries.values()))
+        if owner_ports is not None:
+            receipt.update(schema=CAPTURE_SCHEMA_V2, ownerPorts=owner_ports)
+        self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+        return verify(self.receipt, require_v2=require_v2)["verdict"]
+
+    def prepare_v2(self):
+        ports = {"legacy": 8080, "jiuwen": 18411}
+        for name, entry in self.entries.items():
+            raw = self.receipt.with_name(entry["file"]).read_bytes()
+            entry.update(sha256=sha256(raw), bytes=len(raw))
+            entry["url"] = entry["url"].replace(":8080/", f":{ports[name.split('-', 1)[0]]}/")
+        return ports
+
+    def test_v2_rejects_stripped_sha_even_when_replaced_bytes_have_same_length(self):
+        ports = self.prepare_v2()
+        self.assertEqual("PASS", self.run_check(owner_ports=ports, require_v2=True))
+        entry = self.entries["legacy-chat-balance"]
+        file = self.receipt.with_name(entry["file"])
+        file.write_bytes(file.read_bytes().replace(b"answer", b"forged"))
+        del entry["sha256"]
+        self.assertEqual("FAIL", self.run_check(owner_ports=ports, require_v2=True))
+        result = verify(self.receipt, require_v2=True)
+        self.assertEqual("response SHA-256 required for v2 capture", result["items"][0]["reason"])
+
+    def test_v2_rejects_other_stack_port_even_when_raw_bytes_match(self):
+        ports = self.prepare_v2()
+        entry = self.entries["legacy-chat-balance"]
+        entry["url"] = entry["url"].replace(":8080/", ":18411/")
+        self.assertEqual("FAIL", self.run_check(owner_ports=ports, require_v2=True))
+        self.assertEqual("capture port does not match the recorded stack owner",
+                         verify(self.receipt, require_v2=True)["items"][0]["reason"])
+
+    def test_v2_rejects_duplicate_owner_ports(self):
+        ports = self.prepare_v2()
+        ports["jiuwen"] = ports["legacy"]
+        with self.assertRaisesRegex(ValueError, "invalid distinct stack owner ports"):
+            self.run_check(owner_ports=ports, require_v2=True)
+
+    def test_v2_counts_raw_bytes_without_v1_text_normalization(self):
+        ports = self.prepare_v2()
+        entry = self.entries["jiuwen-chat-balance"]
+        raw_size = entry["bytes"]
+        text = self.receipt.with_name(entry["file"]).read_bytes().decode("utf-8")
+        entry["bytes"] = len(text.replace("\r\n", "\n").encode("utf-16-le")) // 2
+        self.assertNotEqual(raw_size, entry["bytes"])
+        self.assertEqual("FAIL", self.run_check(owner_ports=ports, require_v2=True))
+        result = verify(self.receipt, require_v2=True)
+        item = next(item for item in result["items"] if item["name"] == "jiuwen-chat-balance")
+        self.assertEqual("response raw byte length mismatch", item["reason"])
+
+    def test_legacy_phase_replay_is_explicit_and_cannot_satisfy_strict_mode(self):
+        self.assertEqual("PASS", self.run_check())
+        historical = verify(self.receipt)
+        self.assertEqual("legacy-phase-diagnostic", historical["receiptMode"])
+        self.assertEqual(0, historical["declaredResponseSha256Count"])
+        with self.assertRaisesRegex(ValueError, "a v2 capture receipt is required"):
+            verify(self.receipt, require_v2=True)
 
     def test_interrupted_turns_followed_by_completed_are_valid(self):
         self.assertEqual("PASS", self.run_check())
@@ -268,12 +326,18 @@ class CaptureTest(unittest.TestCase):
         result = json.loads((evidence / "business-capture" / "phase-verification.json").read_bytes())
         self.assertEqual("PASS", result["verdict"])
         self.assertEqual("PASS", result["bindingVerdict"])
+        self.assertEqual("raw-bytes-and-recorded-owner-port", result["receiptMode"])
+        self.assertEqual(8, result["declaredResponseSha256Count"])
         self.assertEqual(8, len(result["items"]))
-        receipt = json.loads((evidence / "business-capture" / "pl-capture-receipt.json").read_bytes())
-        digests = {entry["file"]: entry["sha256"] for entry in receipt["captures"]}
-        self.assertEqual(8, len(digests))
-        for file, digest in digests.items():
-            self.assertEqual(sha256(Path(file).read_bytes()), digest)
+        receipt_path = evidence / "business-capture" / "pl-capture-receipt.json"
+        receipt = json.loads(receipt_path.read_bytes())
+        self.assertEqual(CAPTURE_SCHEMA_V2, receipt["schema"])
+        self.assertEqual(dict(zip(BACKENDS, ports, strict=True)), receipt["ownerPorts"])
+        for entry in receipt["captures"]:
+            raw = Path(entry["file"]).read_bytes()
+            self.assertEqual(sha256(raw), entry["sha256"])
+            self.assertEqual(len(raw), entry["bytes"])
+        self.assertEqual("PASS", verify(receipt_path, require_v2=True)["verdict"])
         binding = json.loads((evidence / "business-capture" / "fixture-binding-before.json").read_bytes())
         self.assertEqual("db-truth" if use_db_truth else "fixture", binding["expectationSource"])
         with self.assertRaises(FileExistsError):

@@ -342,3 +342,11 @@ U `cf739a0` 修复挂载即发 `shown`，`f6e88c7` 补透明祖先与 CSS 变化
 独立构建生产渲染组件，在真实 Edge 中使用私有测试卡和接收端。旧包 `before-03` 退出 1，首版 `css-before` 三项退出 1。最终首屏、实际滚入、滚出再进、同绑定重挂、点击及 403 等六项退出 0。实际透明祖先 `0→1`、原地 `visibility:hidden→visible` 和初始透明进入动画三项退出 0。禁用按钮实际按下无点击和业务回调，旧卡无绑定仍能触发回调，私有 403 拒绝后不重放。TypeScript 退出 0，Vitest 15 项通过，浏览器会话关闭且测试监听已离场。
 
 浏览器输入与接收端均为 `TEST_ONLY`。C-11 原调用者仍 `WAITING_SOURCE`，真实业务签发、平台持久和 SCT-14 为 `NOT_RUN`，正式案净变化 0。下一步是在同一冻结原 UI 窗接实际 tool output、权威调用者和认证平台，按同卡对账 shown/clicked 与停机持久行。[单文件补丁、制品和逐项原件](../tests/observability/evidence/closure70-c11-1110/ui-bound-card-viewport-lock.json)
+
+## P10 / 业务采集回执 v2
+
+旧格式允许新采集与历史回放走同一路径。保留阶段匹配时，删去原字节摘要可让同长度替换和异栈端口被旧验证器接受。组件反例退出 1，保留原件。
+
+新采集写 `p10-pl-captures-v2`，每条必须绑定实际原字节长度和 SHA-256，各端点匹配采集时已核的两栈不同 owner 端口。相同端口在发请求前拒绝。验收侧可用 `--require-v2` 明确拒绝历史格式。v1 仅按历史阶段回放，结果显式标为 `legacy-phase-diagnostic`。端口记录用于对账，实际启动与 PID 仍依原窗口证据。
+
+18 项定向测试退出 0。fixture、DB-truth 两个隔离回环窗口各收 8 份原响应，摘要、字节长度及端口逐项通过，自有监听离场。0025、0240 历史各 8/8 通过阶段复核，严格模式各退出 2，原回执及响应字节守恒。正式 FE-11 `NOT_RUN`，净变化 0。下一步在新的真实双栈候选使用 v2 采集并按原门分层核验。[源码和运行原件锁](../tests/observability/evidence/closure70-p10-platform-1110/p10-capture-receipt-v2-lock.json)

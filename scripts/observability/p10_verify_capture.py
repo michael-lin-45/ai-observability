@@ -9,6 +9,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+CAPTURE_SCHEMA_V1 = "p10-pl-captures-v1"
+CAPTURE_SCHEMA_V2 = "p10-pl-captures-v2"
+
+
 def checks(run_id):
     for stack in ("legacy", "jiuwen"):
         for scenario, key in (("balance", "bal"), ("wealth", "wlt")):
@@ -76,12 +80,23 @@ def check_body(raw, filename, expected, session):
     return not body.get("question") and nonblank(body.get("content"))
 
 
-def verify(receipt_path):
+def verify(receipt_path, *, require_v2=False):
     receipt_bytes = receipt_path.read_bytes()
     receipt = json.loads(receipt_bytes)
     run_id = receipt["runId"]
-    if receipt["schema"] != "p10-pl-captures-v1" or not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+    schema = receipt["schema"]
+    if schema not in (CAPTURE_SCHEMA_V1, CAPTURE_SCHEMA_V2) or not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
         raise ValueError("invalid receipt schema or run ID")
+    bound = schema == CAPTURE_SCHEMA_V2
+    if require_v2 and not bound:
+        raise ValueError("a v2 capture receipt is required")
+    owner_ports = receipt["ownerPorts"] if bound else None
+    if bound and (
+        not isinstance(owner_ports, dict) or set(owner_ports) != {"legacy", "jiuwen"}
+        or any(type(port) is not int or not 1 <= port <= 65535 for port in owner_ports.values())
+        or owner_ports["legacy"] == owner_ports["jiuwen"]
+    ):
+        raise ValueError("invalid distinct stack owner ports")
     entries = receipt["captures"]
     expected_checks = list(checks(run_id))
     entry_names = [entry["name"] for entry in entries]
@@ -98,16 +113,23 @@ def verify(receipt_path):
         try:
             url = urlsplit(entry["url"])
             query = f"sessionId={session}" if session else ""
-            if (url.scheme, url.hostname, url.path, url.query) != ("http", "127.0.0.1", endpoint(name, expected), query):
+            if ((url.scheme, url.hostname, url.path, url.query) !=
+                    ("http", "127.0.0.1", endpoint(name, expected), query)
+                    or url.username is not None or url.password is not None or url.fragment):
                 raise ValueError("capture endpoint or session mismatch")
+            if bound and url.port != owner_ports[name.split("-", 1)[0]]:
+                raise ValueError("capture port does not match the recorded stack owner")
             if Path(entry["file"]).name != filename or entry["status"] != 200:
                 raise ValueError("capture filename or HTTP status mismatch")
             raw = receipt_path.with_name(filename).read_bytes()
             result["sha256"] = hashlib.sha256(raw).hexdigest()
+            if bound and "sha256" not in entry:
+                raise ValueError("response SHA-256 required for v2 capture")
             if "sha256" in entry and entry["sha256"] != result["sha256"]:
                 raise ValueError("response SHA-256 mismatch")
-            if v1_text_length(raw) != entry["bytes"]:
-                raise ValueError("v1 response text length mismatch")
+            size = len(raw) if bound else v1_text_length(raw)
+            if size != entry["bytes"]:
+                raise ValueError("response raw byte length mismatch" if bound else "v1 response text length mismatch")
             if not check_body(raw, filename, expected, session):
                 raise ValueError("response does not match expected phase")
         except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
@@ -118,6 +140,8 @@ def verify(receipt_path):
     return {
         "schema": "p10-business-capture-verification-v1",
         "scope": "captured response phase checks",
+        "receiptMode": "raw-bytes-and-recorded-owner-port" if bound else "legacy-phase-diagnostic",
+        "declaredResponseSha256Count": sum("sha256" in entry for entry in entries),
         "runId": run_id,
         "originalReceiptSha256": hashlib.sha256(receipt_bytes).hexdigest(),
         "originalVerdict": receipt.get("verdict"),
@@ -130,9 +154,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--require-v2", action="store_true", help="reject historical v1 phase-only receipts")
     args = parser.parse_args()
     try:
-        result = verify(args.receipt)
+        result = verify(args.receipt, require_v2=args.require_v2)
         with args.out.open("x", encoding="utf-8") as out:
             json.dump(result, out, ensure_ascii=False, indent=2)
             out.write("\n")

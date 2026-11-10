@@ -15,7 +15,7 @@ from contextlib import closing
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from p10_verify_capture import check_body, checks, endpoint, v1_text_length, verify
+from p10_verify_capture import CAPTURE_SCHEMA_V2, check_body, checks, endpoint, verify
 
 
 BACKENDS = {"legacy": "legacy-backend", "jiuwen": "jiuwen-workflow"}
@@ -218,7 +218,12 @@ def window_owners(root):
         if owner["pid"] != ready[0]["pid"] or owner["ports"] != ready[0]["ports"] \
                 or len(owner["ports"]) != 1 or not owner.get("createdAt"):
             raise ValueError(f"mismatched {stack} owner/readiness")
+        port = owner["ports"][0]
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError(f"invalid {stack} owner port")
         owners[stack] = owner
+    if owners["legacy"]["ports"] == owners["jiuwen"]["ports"]:
+        raise ValueError("stack owner ports must be distinct")
     return run_id, owners, meta["datasets"]
 
 
@@ -227,6 +232,7 @@ def capture(root, truth_snapshot=None):
     run_id, owners, datasets = window_owners(root)
     require_live_owners(owners)
     binding = fixture_bindings(root, owners, datasets, truth_snapshot)
+    owner_ports = {stack: owner["ports"][0] for stack, owner in owners.items()}
     output = root / "evidence" / "business-capture"
     output.mkdir()
     write_json(output / "fixture-binding-before.json", binding)
@@ -235,7 +241,7 @@ def capture(root, truth_snapshot=None):
     wealth_valid = True
     for name, filename, session, expected in checks(run_id):
         stack = name.split("-", 1)[0]
-        url = f"http://127.0.0.1:{owners[stack]['ports'][0]}{endpoint(name, expected)}"
+        url = f"http://127.0.0.1:{owner_ports[stack]}{endpoint(name, expected)}"
         if session:
             url += "?" + urllib.parse.urlencode({"sessionId": session})
         request = urllib.request.Request(url)
@@ -258,17 +264,17 @@ def capture(root, truth_snapshot=None):
             result["reason"] = type(error).__name__
         (output / filename).write_bytes(raw)
         try:
-            size = v1_text_length(raw)
             ok = status == 200 and check_body(raw, filename, expected, session)
         except (ValueError, AttributeError, TypeError, KeyError):
-            size, ok = 0, False
+            ok = False
         if wealth_turn:
             wealth_valid = ok
-        entries.append(dict(result, status=status, bytes=size, sha256=sha256(raw), ok=ok))
+        entries.append(dict(result, status=status, bytes=len(raw), sha256=sha256(raw), ok=ok))
     receipt = output / "pl-capture-receipt.json"
     verdict = "PASS" if all(entry["ok"] for entry in entries) else "FAIL"
-    write_json(receipt, {"schema": "p10-pl-captures-v1", "runId": run_id, "captures": entries, "verdict": verdict})
-    result = verify(receipt)
+    write_json(receipt, {"schema": CAPTURE_SCHEMA_V2, "runId": run_id, "ownerPorts": owner_ports,
+                         "captures": entries, "verdict": verdict})
+    result = verify(receipt, require_v2=True)
     try:
         if fixture_bindings(root, owners, datasets, truth_snapshot) != binding:
             raise ValueError("fixture bytes or load receipt changed during capture")
