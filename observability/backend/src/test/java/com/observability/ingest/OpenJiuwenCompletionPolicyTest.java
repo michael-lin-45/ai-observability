@@ -36,6 +36,15 @@ class OpenJiuwenCompletionPolicyTest {
                 attribute("gen_ai.completion", "{} {}")), mapper)).isEmpty();
     }
 
+    @Test
+    void dropsLegacyRawCopyEvenWithoutNativeCompletion() {
+        var duplicate = attribute("response_string", "synthetic raw response");
+        var session = attribute("session.id", "test-session");
+        assertThat(OpenJiuwenCompletionPolicy.project(List.of(duplicate, session), mapper))
+                .containsExactly(session);
+        assertThat(duplicate.getValue().getStringValue()).isEqualTo("synthetic raw response");
+    }
+
     private static OtlpMetricPayload.Attribute attribute(String key, String text) {
         var value = new OtlpMetricPayload.Value();
         value.setStringValue(text);

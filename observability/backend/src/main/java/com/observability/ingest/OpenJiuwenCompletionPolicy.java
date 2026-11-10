@@ -10,9 +10,10 @@ import com.observability.dto.OtlpMetricPayload;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Removes provider reasoning from the native completion before any storage projection. */
+/** Projects the native completion and removes its raw legacy copy before storage. */
 public final class OpenJiuwenCompletionPolicy {
     private static final String COMPLETION = "gen_ai.completion";
+    private static final String RAW_COPY = "response_string";
     private static final List<String> PRIVATE_FIELDS = List.of("reasoning_content", "reasoningContent", "reasoning");
 
     private OpenJiuwenCompletionPolicy() {
@@ -20,16 +21,17 @@ public final class OpenJiuwenCompletionPolicy {
 
     public static List<OtlpMetricPayload.Attribute> project(List<OtlpMetricPayload.Attribute> attributes,
                                                             ObjectMapper mapper) {
-        if (attributes == null || attributes.stream().noneMatch(OpenJiuwenCompletionPolicy::isCompletion)) {
+        if (attributes == null || attributes.stream().noneMatch(OpenJiuwenCompletionPolicy::isProtected)) {
             return attributes;
         }
         List<OtlpMetricPayload.Attribute> safe = new ArrayList<>(attributes.size());
         for (OtlpMetricPayload.Attribute attribute : attributes) {
-            if (!isCompletion(attribute)) {
+            if (!isProtected(attribute)) {
                 safe.add(attribute);
                 continue;
             }
-            if (attribute.getValue() == null || attribute.getValue().getStringValue() == null) {
+            if (RAW_COPY.equals(attribute.getKey()) || attribute.getValue() == null
+                    || attribute.getValue().getStringValue() == null) {
                 continue;
             }
             try {
@@ -54,8 +56,8 @@ public final class OpenJiuwenCompletionPolicy {
         return safe;
     }
 
-    private static boolean isCompletion(OtlpMetricPayload.Attribute attribute) {
-        return attribute != null && COMPLETION.equals(attribute.getKey());
+    private static boolean isProtected(OtlpMetricPayload.Attribute attribute) {
+        return attribute != null && (COMPLETION.equals(attribute.getKey()) || RAW_COPY.equals(attribute.getKey()));
     }
 
     private static void strip(JsonNode node) {
