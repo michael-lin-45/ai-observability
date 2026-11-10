@@ -8,7 +8,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.observability.dto.OtlpMetricPayload;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Projects the native completion and removes its raw legacy copy before storage. */
 public final class OpenJiuwenCompletionPolicy {
@@ -54,6 +56,15 @@ public final class OpenJiuwenCompletionPolicy {
             }
         }
         return safe;
+    }
+
+    public static Map<String, String> hideLegacyResponseCopy(Map<String, String> attributes) {
+        if (!attributes.containsKey(RAW_COPY)) {
+            return attributes;
+        }
+        Map<String, String> projected = new LinkedHashMap<>(attributes);
+        projected.remove(RAW_COPY);
+        return projected;
     }
 
     private static boolean isProtected(OtlpMetricPayload.Attribute attribute) {

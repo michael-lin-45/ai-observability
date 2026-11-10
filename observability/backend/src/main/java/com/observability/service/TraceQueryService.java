@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.*;
+import com.observability.ingest.OpenJiuwenCompletionPolicy;
 import com.observability.ingest.ProcessAttributeReadPolicy;
 import com.observability.model.Session;
 import com.observability.model.SpanEntity;
@@ -1578,6 +1579,9 @@ public class TraceQueryService {
 
         // 解析 attributes JSON → Map
         Map<String, String> rawAttrs = parseAttributes(entity.getAttributes());
+        if ("mobile-bank-jiuwen-java".equals(entity.getSystemKey())) {
+            rawAttrs = OpenJiuwenCompletionPolicy.hideLegacyResponseCopy(rawAttrs);
+        }
         Map<String, String> safeAttrs = com.observability.ingest.GraphIdentitySafety
                 .safeAttributeProjection(rawAttrs, objectMapper);
         Map<String, String> attrs = overlayGovernedColumns(entity, maybeMaskAttributes(safeAttrs));
