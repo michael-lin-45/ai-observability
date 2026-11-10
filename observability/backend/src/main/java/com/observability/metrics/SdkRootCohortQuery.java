@@ -102,7 +102,9 @@ public class SdkRootCohortQuery implements MetricQueryPort {
                     || birth.sourceOccurredAt() != null || birth.observedMs() < frame.fromMs()
                     || birth.observedMs() >= frame.throughMs()) throw bad();
             var end = root.terminal();
-            if (end != null && (!validFact(root.taskId(), end, "TERMINAL") || end.observedMs() < birth.observedMs()
+            if (end != null && (!validFact(root.taskId(), end, "TERMINAL")
+                    || (end.generation() == birth.generation() && !end.inputId().equals(birth.inputId()))
+                    || end.observedMs() < birth.observedMs()
                     || end.observedMs() > now || !List.of("SUCCESS", "FAILED", "UNKNOWN", "UNSUPPORTED")
                        .contains(Objects.toString(end.outcome(), ""))
                     || !id(end.sourceEventId()) || end.sourceSequence() == null || end.sourceSequence() < 0

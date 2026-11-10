@@ -128,6 +128,31 @@ class SdkRootCohortQueryTest {
         assertThat(at(0,30).points().get(0).value()).isEqualTo(1.0);
     }
 
+    @Test void signedFirstGenerationTerminalMustBelongToTheBirthInput() throws Exception {
+        var frame = frame();
+        var row = root("a", 10, 20, "SUCCESS");
+        var terminal = (ObjectNode) row.get("terminal");
+        terminal.put("inputId", "different-input");
+        frame.withArray("roots").add(row);
+        byte[] invalid = JSON.writeValueAsBytes(frame);
+        var mvc = MockMvcBuilders.standaloneSetup(new SdkRootCohortController(source)).build();
+
+        var submission = post(SdkRootCohortController.PATH).contentType("application/json").content(invalid)
+                .header("Idempotency-Key", sha(invalid))
+                .header("X-Sdk-Root-Cohort-Signature", signature(invalid));
+        mvc.perform(submission).andExpect(status().isBadRequest())
+                .andExpect(header().doesNotExist("X-Sdk-Root-Cohort-Receipt"));
+        assertThat(jdbc.queryForObject("select count(*) from obs_sdk_root_source_coverage", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from obs_sdk_root_lifecycle_fact", Integer.class)).isZero();
+        assertThat(at(0, 30).status()).isEqualTo(MetricDataStatus.NO_DATA);
+
+        terminal.put("inputId", "input-a");
+        assertThat(accept(frame)).isEqualTo(sha(JSON.writeValueAsBytes(frame)));
+        mvc.perform(submission).andExpect(status().isBadRequest())
+                .andExpect(header().doesNotExist("X-Sdk-Root-Cohort-Receipt"));
+        assertThat(at(0, 30).points()).singleElement().satisfies(point -> assertThat(point.value()).isEqualTo(1.0));
+    }
+
     enum WrongWireType { TEXT_TIME, FRACTIONAL_GENERATION, TEXT_CONFLICT, NUMERIC_CONFLICT, NUMERIC_TASK, NUMERIC_SCHEMA }
 
     @ParameterizedTest
