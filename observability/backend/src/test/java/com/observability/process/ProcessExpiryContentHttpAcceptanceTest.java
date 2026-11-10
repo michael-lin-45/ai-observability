@@ -288,10 +288,9 @@ class ProcessExpiryContentHttpAcceptanceTest {
     @Test
     void vendorSummaryUsesItsOwnProfileAndRejectsSourceHashAndLengthFailures() throws Exception {
         clock.now = Instant.now();
-        for (int chars : List.of(1, 256)) {
+        for (String text : List.of("字", "字".repeat(257), "字".repeat(1365) + "a")) {
             String trace = id();
             String span = id().substring(0, 16);
-            String text = "字".repeat(chars);
             ObjectNode vendor = vendorPayload(trace, span, text);
             JsonNode records = ingestAndRead(trace, span, VENDOR_SYSTEM, VENDOR_PRODUCER, vendor)
                     .path("processEvidence").path("records");
@@ -301,12 +300,14 @@ class ProcessExpiryContentHttpAcceptanceTest {
             assertThat(data.path("content_sha256").path("value").asText()).isEqualTo(sha256(text));
             assertThat(data.path("content_text").path("value").asText()).isEqualTo(text);
         }
-        for (String failure : List.of("missing", "illegal", "hash", "empty", "257", "bom", "explanation")) {
+        for (String failure : List.of("missing", "illegal", "hash", "empty", "text_budget", "payload_budget",
+                "bom", "explanation")) {
             String trace = id();
             String span = id().substring(0, 16);
             ObjectNode invalid = vendorPayload(trace, span, switch (failure) {
                 case "empty" -> "";
-                case "257" -> "字".repeat(257);
+                case "text_budget" -> "字".repeat(1365) + "ab";
+                case "payload_budget" -> "\"".repeat(4096);
                 case "bom" -> "\uFEFF字";
                 default -> "有效夹具摘要";
             });

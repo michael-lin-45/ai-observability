@@ -125,7 +125,8 @@ test('三条能力表述各自带状态，SDK 原生映射恒为 NOT_PROVEN', as
   expect(screen.getByTestId('tvd-tab-pr')).toBeInTheDocument();
   expect(screen.getByTestId('tvd-process-capture')).toHaveTextContent('CAPTURED');
   expect(screen.getByTestId('tvd-process-reasoning-metadata')).toHaveTextContent('供应商推理元数据：未观察到独立推理');
-  expect(screen.getByTestId('tvd-process-readable-content')).toHaveTextContent('可读推理摘要：未取得可读内容');
+  expect(screen.queryByTestId('tvd-process-readable-content')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('tvd-reasoning-summary')).not.toBeInTheDocument();
   expect(screen.getByTestId('tvd-process-native-reasoning')).toHaveTextContent('SDK 原生映射：NOT_PROVEN');
   // 不再出现“平台不提供原生推理内容”这类与已观测事实冲突的表述。
   expect(screen.getByTestId('tvd-tab-pr')).not.toHaveTextContent('平台不提供原生推理内容');
@@ -242,7 +243,8 @@ test.each([
 ])('采集关闭或模型阶段未登记时明确显示未启用', async (capabilities) => {
   await openProcessTab({ ...baseTrace, processEvidence: evidence({ records: [], capabilities }) });
   expect(screen.getByTestId('tvd-process-reasoning-metadata')).toHaveTextContent('未启用');
-  expect(screen.getByTestId('tvd-process-readable-content')).toHaveTextContent('未取得可读内容');
+  expect(screen.queryByTestId('tvd-process-readable-content')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('tvd-reasoning-summary')).not.toBeInTheDocument();
 });
 
 test('事后模型解释有独立标签和分组，并且只展示 public_explanation', async () => {
@@ -259,10 +261,11 @@ test('事后模型解释有独立标签和分组，并且只展示 public_explan
 });
 
 test('READABLE_SUMMARY 的 VENDOR_SUMMARY 显示供应商摘要标注', async () => {
+  const originalText = '供应商摘要示例。'.repeat(120);
   await openProcessTab({
     ...baseTrace,
     processEvidence: evidence({
-      records: [reasoningRecord({ content_state: TYPED('READABLE_SUMMARY'), ...readableData('VENDOR_SUMMARY', '供应商摘要示例') })],
+      records: [reasoningRecord({ content_state: TYPED('READABLE_SUMMARY'), ...readableData('VENDOR_SUMMARY', originalText) })],
     }),
   });
 
@@ -270,7 +273,11 @@ test('READABLE_SUMMARY 的 VENDOR_SUMMARY 显示供应商摘要标注', async ()
   expect(source).toHaveTextContent('供应商摘要');
   expect(source).toHaveAttribute('data-source', 'VENDOR_SUMMARY');
   expect(source.className).toContain('vendor');
-  expect(screen.getByTestId('tvd-reasoning-text')).toHaveTextContent('供应商摘要示例');
+  const summary = screen.getByTestId('tvd-reasoning-summary');
+  expect(summary).not.toHaveAttribute('open');
+  fireEvent.click(source.closest('summary'));
+  expect(summary).toHaveAttribute('open');
+  expect(screen.getByTestId('tvd-reasoning-text').textContent).toBe(originalText);
 });
 
 test('READABLE_SUMMARY 的 CAPTURE_SUMMARY 文案与视觉与供应商摘要可区分', async () => {

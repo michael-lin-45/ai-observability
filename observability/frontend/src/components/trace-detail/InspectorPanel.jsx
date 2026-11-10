@@ -812,10 +812,18 @@ function hasObservedReasoning(record) {
   return record.recordKind === 'REASONING_OBSERVED' && processDataInt(record.data, 'observed_fragments') > 0;
 }
 
+function readableReasoningSummary(record) {
+  if (!hasObservedReasoning(record)) return null;
+  const data = record.data;
+  const state = String(processDataValue(data, 'content_state') || '').toUpperCase();
+  const source = String(processDataValue(data, 'content_source') || '').toUpperCase();
+  const text = processDataValue(data, 'content_text');
+  return state === 'READABLE_SUMMARY' && Object.hasOwn(CONTENT_SOURCE_LABELS, source)
+    && typeof text === 'string' && text.length > 0 ? { source, text } : null;
+}
+
 function ReasoningObservedContent({ record }) {
   const data = record?.data ?? null;
-  // 缺失或未知取值一律按 METADATA_ONLY 处理，未知内容不进入渲染。
-  const state = String(processDataValue(data, 'content_state') || 'METADATA_ONLY').toUpperCase();
   const fragments = processDataInt(data, 'observed_fragments');
   const firstMs = processDataInt(data, 'first_offset_ms');
   const lastMs = processDataInt(data, 'last_offset_ms');
@@ -829,9 +837,8 @@ function ReasoningObservedContent({ record }) {
     </div>
   );
 
-  const source = String(processDataValue(data, 'content_source') || '').toUpperCase();
-  const text = processDataValue(data, 'content_text');
-  if (fragments <= 0 || state !== 'READABLE_SUMMARY' || !Object.hasOwn(CONTENT_SOURCE_LABELS, source) || !text) {
+  const summary = readableReasoningSummary(record);
+  if (!summary) {
     return (
       <div data-testid="tvd-reasoning-metadata-only">
         {meta}
@@ -842,22 +849,24 @@ function ReasoningObservedContent({ record }) {
     );
   }
 
+  const { source, text } = summary;
   const sourceLabel = CONTENT_SOURCE_LABELS[source];
   const sourceClass = source === 'VENDOR_SUMMARY' ? 'vendor' : 'capture';
   return (
     <div data-testid="tvd-reasoning-readable">
       {meta}
-      <div
-        className={`tvd-reasoning-source ${sourceClass}`}
-        data-testid="tvd-reasoning-source"
-        data-source={source}
-      >
-        {sourceLabel}
-        {source ? `（${source}）` : ''}
-      </div>
-      {text
-        ? <div className={`tvd-reasoning-text ${sourceClass}`} data-testid="tvd-reasoning-text">{text}</div>
-        : <div className="tvd-reasoning-meta" data-testid="tvd-reasoning-text-missing">摘要内容缺失</div>}
+      <details className="tvd-reasoning-summary" data-testid="tvd-reasoning-summary">
+        <summary>
+          <span
+            className={`tvd-reasoning-source ${sourceClass}`}
+            data-testid="tvd-reasoning-source"
+            data-source={source}
+          >
+            {sourceLabel}（{source}）
+          </span>
+        </summary>
+        <div className={`tvd-reasoning-text ${sourceClass}`} data-testid="tvd-reasoning-text">{text}</div>
+      </details>
       {fragments > 0 && <ReasoningFragmentProof evidence={record.fragmentEvidence} />}
     </div>
   );
@@ -988,9 +997,7 @@ function ProcessTab({ tvd, span }) {
   const observed = records.filter(hasObservedReasoning);
   const reasoningDisabled = evidence.capabilities?.reasoningCaptureEnabled === false
     || evidence.capabilities?.enabled === false;
-  const readable = observed.some((record) => processDataValue(record.data, 'content_state') === 'READABLE_SUMMARY'
-    && Object.hasOwn(CONTENT_SOURCE_LABELS, processDataValue(record.data, 'content_source'))
-    && Boolean(processDataValue(record.data, 'content_text')));
+  const readable = observed.some((record) => readableReasoningSummary(record) !== null);
 
   return (
     <div data-testid="tvd-tab-pr" data-tick={tick}>
@@ -999,9 +1006,11 @@ function ProcessTab({ tvd, span }) {
         <div className="tvd-mtag" data-testid="tvd-process-reasoning-metadata">
           供应商推理元数据：{reasoningDisabled ? '未启用' : (observed.length > 0 ? '已观测' : '未观察到独立推理')}
         </div>
-        <div className="tvd-mtag" data-testid="tvd-process-readable-content">
-          可读推理摘要：{readable ? '可查看' : '未取得可读内容'}
-        </div>
+        {readable && (
+          <div className="tvd-mtag" data-testid="tvd-process-readable-content">
+            可读推理摘要：{'可查看'}
+          </div>
+        )}
         <div className="tvd-mtag" data-testid="tvd-process-native-reasoning">
           SDK 原生映射：{evidence.capabilities?.nativeReasoning || 'NOT_PROVEN'}
         </div>

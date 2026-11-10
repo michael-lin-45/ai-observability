@@ -608,6 +608,7 @@
 #traceDrawerV2 .tvd-process-table td{overflow-wrap:anywhere;word-break:normal}
 #traceDrawerV2 .tvd-process-table details ol{padding-inline-start:1.3em}
 #traceDrawerV2 .tvd-reasoning-meta{font-family:var(--tvd-font-mono);font-size:11.5px;color:var(--tvd-text-2);line-height:1.7}
+#traceDrawerV2 .tvd-reasoning-summary>summary{cursor:pointer}
 #traceDrawerV2 .tvd-reasoning-source{display:inline-block;font-size:10px;font-weight:700;border-radius:var(--tvd-r-pill);padding:1px 8px;margin:6px 0 4px;border:1px solid}
 #traceDrawerV2 .tvd-reasoning-source.vendor{color:#0958d9;background:#e6f4ff;border-color:#91caff}
 #traceDrawerV2 .tvd-reasoning-source.capture{color:#531dab;background:#f9f0ff;border-color:#d3adf7}

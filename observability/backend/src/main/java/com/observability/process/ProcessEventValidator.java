@@ -46,6 +46,8 @@ public class ProcessEventValidator {
     public static final String RETENTION_EXPIRED = "RETENTION_EXPIRED";
 
     public static final int MAX_PAYLOAD_BYTES = 2048;
+    private static final int MAX_VENDOR_SUMMARY_BYTES = 4 * 1024;
+    private static final int MAX_VENDOR_SUMMARY_PAYLOAD_BYTES = 8 * 1024;
     public static final int MAX_DIRECT_FIELDS = 32;
     public static final int MAX_DATA_KEYS = 8;
     public static final int MAX_REFS = 4;
@@ -351,7 +353,9 @@ public class ProcessEventValidator {
         if (payload == null || payload.isBlank()) {
             return ValidationResult.reject(INVALID_SCHEMA);
         }
-        if (utf8(payload).length > MAX_PAYLOAD_BYTES) {
+        int payloadBytes = utf8(payload).length;
+        boolean vendorSource = "VENDOR_SUMMARY".equals(source.readableSummarySource()) && matchesScope(source, ctx);
+        if (payloadBytes > (vendorSource ? MAX_VENDOR_SUMMARY_PAYLOAD_BYTES : MAX_PAYLOAD_BYTES)) {
             return ValidationResult.reject(INVALID_CONTENT);
         }
         JsonNode root;
@@ -454,6 +458,11 @@ public class ProcessEventValidator {
                 || "REASONING_OBSERVED".equals(recordKind) && !validateSummaryApproval(data, root, source, ctx))) {
             return ValidationResult.reject(INVALID_CONTENT);
         }
+        int payloadLimit = vendorSource && "REASONING_OBSERVED".equals(recordKind) && isVendorSummary(root.path("data"))
+                ? MAX_VENDOR_SUMMARY_PAYLOAD_BYTES : MAX_PAYLOAD_BYTES;
+        if (payloadBytes > payloadLimit) {
+            return ValidationResult.reject(INVALID_CONTENT);
+        }
         JsonNode refs = root.get("evidence_refs");
         if (refs != null && !validateRefs(refs)) {
             return ValidationResult.reject(INVALID_CONTENT);
@@ -471,7 +480,7 @@ public class ProcessEventValidator {
         } catch (Exception e) {
             return ValidationResult.reject(INVALID_ENCODING);
         }
-        if (utf8(canonicalJson).length > MAX_PAYLOAD_BYTES) {
+        if (utf8(canonicalJson).length > payloadLimit) {
             return ValidationResult.reject(INVALID_CONTENT);
         }
         ValidatedRecord record = new ValidatedRecord(
@@ -550,6 +559,10 @@ public class ProcessEventValidator {
     }
 
     private boolean validateTyped(JsonNode node) {
+        return validateTyped(node, MAX_TEXT_CODEPOINTS);
+    }
+
+    private boolean validateTyped(JsonNode node, int maxTextCodePoints) {
         if (node == null || !node.isObject() || node.size() != 2 || !node.has("type") || !node.has("value")) {
             return false;
         }
@@ -559,7 +572,7 @@ public class ProcessEventValidator {
             return false;
         }
         return switch (type) {
-            case "TEXT" -> validText(value, MAX_TEXT_CODEPOINTS);
+            case "TEXT" -> validText(value, maxTextCodePoints);
             case "INTEGER" -> SIGNED_INTEGER.matcher(value).matches() && !"-0".equals(value);
             case "DECIMAL" -> validDecimal(value);
             case "BOOLEAN" -> "true".equals(value) || "false".equals(value);
@@ -598,12 +611,15 @@ public class ProcessEventValidator {
             return false;
         }
         Set<String> allowed = ProcessVocabulary.DATA_KEYS_BY_KIND.get(recordKind);
+        boolean vendorSummary = "REASONING_OBSERVED".equals(recordKind) && isVendorSummary(data);
         for (String key : fieldNames(data)) {
             if (!allowed.contains(key)) {
                 return false;
             }
             JsonNode typed = data.get(key);
-            if (!validateTyped(typed)) {
+            int maxTextCodePoints = vendorSummary && "content_text".equals(key)
+                    ? MAX_VENDOR_SUMMARY_BYTES : MAX_TEXT_CODEPOINTS;
+            if (!validateTyped(typed, maxTextCodePoints)) {
                 return false;
             }
             String type = text(typed, "type");
@@ -651,13 +667,21 @@ public class ProcessEventValidator {
         if (source == null || !ProcessVocabulary.CONTENT_SOURCES.contains(source)) {
             return false;
         }
-        if (!validText(content, MAX_TEXT_CODEPOINTS) || content.startsWith("\uFEFF")) {
+        boolean vendorSummary = "VENDOR_SUMMARY".equals(source);
+        if (!validText(content, vendorSummary ? MAX_VENDOR_SUMMARY_BYTES : MAX_TEXT_CODEPOINTS)
+                || content.startsWith("\uFEFF")
+                || vendorSummary && utf8(content).length > MAX_VENDOR_SUMMARY_BYTES) {
             return false;
         }
         if (sha == null || !SHA256.matcher(sha).matches() || !sha.equals(sha256Hex(content))) {
             return false;
         }
         return version != null && !version.isBlank() && version.length() <= MAX_REDACTION_VERSION_CHARS;
+    }
+
+    private static boolean isVendorSummary(JsonNode data) {
+        return "READABLE_SUMMARY".equals(data.path("content_state").path("value").asText())
+                && "VENDOR_SUMMARY".equals(data.path("content_source").path("value").asText());
     }
 
     boolean validateSummaryApproval(JsonNode data, JsonNode event, ProcessSourceProfile.Source source, SpanContext ctx) {
