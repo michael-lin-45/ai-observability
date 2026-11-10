@@ -227,7 +227,8 @@ class BankNativeMeterPipelineAcceptanceTest {
         root=repositoryRoot();manifest=Path.of(external).toRealPath();String bound=sha(manifest);
         assertThat(bound).isEqualTo(System.getProperty("r37.model.pipeline.manifestSha256"));
         spec=json.readTree(Files.readAllBytes(manifest));assertThat(spec.path("version").asText()).isEqualTo("bank-model-meter-pipeline-input/v1");
-        var artifacts=verifyArtifacts();classpath=String.join(System.getProperty("path.separator"),spec.path("classpath").findValuesAsText("path"));
+        var artifacts = verifyArtifacts();
+        classpath = verifyModelClasspath(spec.path("classpath"));
         Path output=Path.of(System.getProperty("r37.model.pipeline.evidence")).toAbsolutePath().normalize();Files.createDirectories(output);run=Files.createDirectory(output.resolve((fullAgentStream?"agent-stream-":"")+(enabled?"enabled":"disabled")));
         String nonce=UUID.randomUUID().toString();producer="m10-"+nonce;token="owned-m10-"+UUID.randomUUID();
         Process collector=null;Path config=run.resolve("collector.yaml"),childConfig=run.resolve("child.properties");
@@ -1044,6 +1045,109 @@ class BankNativeMeterPipelineAcceptanceTest {
         }
         throw new AssertionError("COLLECTOR_HEALTH_TIMEOUT");
     }
+    static String verifyModelClasspath(JsonNode classpath) throws Exception {
+        assertThat(classpath.isArray() && !classpath.isEmpty()).as("explicit Model classpath").isTrue();
+        List<String> paths = new ArrayList<>();
+        String separator = System.getProperty("path.separator");
+        for (var artifact : classpath) {
+            assertThat(artifact.path("path").isTextual()).isTrue();
+            Path path = Path.of(artifact.path("path").textValue());
+            assertThat(path.isAbsolute()).as("absolute Model JAR: %s", path).isTrue();
+            Path jar = path.toRealPath();
+            assertThat(jar.getFileName().toString()).endsWith(".jar");
+            assertThat(jar.toString()).doesNotContain(separator);
+            verifyClosedJar(jar);
+            paths.add(jar.toString());
+        }
+        return String.join(separator, paths);
+    }
+
+    private static void verifyClosedJar(Path path) throws Exception {
+        try (var jar = new java.util.jar.JarFile(path.toFile(), false)) {
+            for (var entry : Collections.list(jar.entries())) {
+                if (entry.isDirectory()) continue;
+                try (var input = new java.util.zip.CheckedInputStream(jar.getInputStream(entry),
+                        new java.util.zip.CRC32())) {
+                    long bytes = input.transferTo(java.io.OutputStream.nullOutputStream());
+                    assertThat(bytes).as("%s!/%s size", path, entry.getName()).isEqualTo(entry.getSize());
+                    assertThat(input.getChecksum().getValue())
+                            .as("%s!/%s CRC", path, entry.getName()).isEqualTo(entry.getCrc());
+                }
+                if (entry.getName().equalsIgnoreCase(java.util.jar.JarFile.MANIFEST_NAME)) {
+                    try (var input = jar.getInputStream(entry)) {
+                        var attributes = new java.util.jar.Manifest(input).getMainAttributes();
+                        assertThat(attributes.getValue(java.util.jar.Attributes.Name.CLASS_PATH))
+                                .as("%s manifest Class-Path", path).isNull();
+                    }
+                }
+                if (entry.getName().equalsIgnoreCase("META-INF/INDEX.LIST")) {
+                    try (var input = jar.getInputStream(entry)) {
+                        // The JDK JarIndex parser treats any line ending in .jar as a target.
+                        var targets = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()
+                                .filter(line -> line.endsWith(".jar")).toList();
+                        assertThat(targets).as("%s JarIndex targets", path)
+                                .containsExactly(path.getFileName().toString());
+                    }
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"self-index", "manifest-reference", "external-index", "corrupt-crc"})
+    void modelClasspathRequiresSelfContainedIntactJars(String variant) throws Exception {
+        Path path = unitWork.resolve("sealed.jar");
+        byte[] payload = {7, 12, 41, 88};
+        var checksum = new java.util.zip.CRC32();
+        checksum.update(payload);
+        try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(path))) {
+            if (variant.equals("manifest-reference")) {
+                jar.putNextEntry(new java.util.jar.JarEntry(java.util.jar.JarFile.MANIFEST_NAME));
+                jar.write("Manifest-Version: 1.0\r\nClass-Path: hidden.jar\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+                jar.closeEntry();
+            }
+            if (variant.endsWith("index")) {
+                jar.putNextEntry(new java.util.jar.JarEntry("META-INF/INDEX.LIST"));
+                var index = "JarIndex-Version: 1.0\n\nsealed.jar\nexample\n";
+                if (variant.equals("external-index")) index += "hidden.jar\nexternal\n";
+                jar.write(index.getBytes(StandardCharsets.UTF_8));
+                jar.closeEntry();
+            }
+            var entry = new java.util.jar.JarEntry("example/payload");
+            entry.setMethod(java.util.zip.ZipEntry.STORED);
+            entry.setSize(payload.length);
+            entry.setCrc(checksum.getValue());
+            jar.putNextEntry(entry);
+            jar.write(payload);
+            jar.closeEntry();
+        }
+        if (variant.equals("corrupt-crc")) {
+            try (var jar = new java.io.RandomAccessFile(path.toFile(), "rw")) {
+                jar.seek(26);
+                int nameBytes = jar.readUnsignedByte() | jar.readUnsignedByte() << 8;
+                int extraBytes = jar.readUnsignedByte() | jar.readUnsignedByte() << 8;
+                long dataOffset = 30L + nameBytes + extraBytes;
+                jar.seek(dataOffset);
+                assertThat(jar.read()).isEqualTo(payload[0]);
+                jar.seek(dataOffset);
+                jar.write(0);
+            }
+        }
+        var classpath = json.createArrayNode();
+        classpath.addObject().put("path", path.toString());
+        if (variant.equals("self-index")) {
+            assertThat(verifyModelClasspath(classpath)).isEqualTo(path.toRealPath().toString());
+        } else {
+            String reason = switch (variant) {
+                case "manifest-reference" -> "Class-Path";
+                case "external-index" -> "JarIndex targets";
+                case "corrupt-crc" -> "CRC";
+                default -> throw new AssertionError(variant);
+            };
+            assertThatThrownBy(() -> verifyModelClasspath(classpath)).hasMessageContaining(reason);
+        }
+    }
+
     private Map<String,String> verifyArtifacts() throws Exception {
         var result=new TreeMap<String,String>();
         for(var item:spec.path("classpath")) {
