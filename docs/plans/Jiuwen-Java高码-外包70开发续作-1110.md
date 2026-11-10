@@ -312,3 +312,11 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 旧求值器将同一父请求的重复 `attempt_id` 误记为 fallback 成功，只检查首条同 attempt 的辅助信号，也会在首条 Root 的 attempt 无法解析时漏掉已存在的重复 Root。三个最小输入的原旧判定分别是 PASS、PASS、UNDECIDED，驱动退出 1，原件保留。
 
 修后重复 attempt 判 `UNDECIDED/ambiguous_attempt`，后发辅助状态冲突和重复 Root 判 `RED/terminal_conflict`。同 attempt 的一致辅助重复仍保留计数，其他 attempt 的辅助信号仍单列，Root 成败保留原裁定。三项复验退出 0，时间线 48 项、私有原 UI hook 转换组合 4 项退出 0。生产运行与正式案状态按原门。同轮五层及辅助原件到齐后接续原生验证。[源码、红绿输入与组合回执](../tests/observability/evidence/closure70-1110-handoff/p05-receipt-ambiguity-lock.json)
+
+## Workflow / FE-11 A03 业务结果时间
+
+以主线已接收的严格目录源码和固定 JAR `ff477b61` 为基线。单文件补丁在私有严格账户 fixture 下，在成功结果及结构化卡片组装完成后、发送首个携卡 SSE 帧之前读取 `java.time.Instant.now()`，只写入携带 `account` 或 `products` 的顶层 `CHUNK`。源码排除已中断 worker，运行中断仍为 `NOT_RUN`。时间随原业务输出由服务端产生。
+
+离线 Maven 35 项退出 0，固定 JAR `c39afde1`，140 个内嵌依赖逐 SHA 一致，仅控制器及其两个内部类字节有差异。固定包和基线共五个隔离启动、11 个原 SSE 请求，驱动退出 0。严格账户、全目录、原推荐各只在实际携卡帧带一次 UTC，均落在请求开始与客户端首次观察到该帧之间。零卡、未支持账户、原 `ERROR`、`COMPLETE`、`[DONE]`、历史无总额表、DB-truth、关闭态和旧包均无字段。原库与 fixture SHA 守恒，监听清零。
+
+双栈 API 与原 UI DOM 的 A03 仍为 `UNDECIDED`，正式 FE-11 为 `NOT_RUN`，正式案净变化 0。唯一下一步是主线独立接收并重编两栈，用原浏览器按同轮请求验证原 200 ms 与 1500 ms 门槛。[单文件补丁、源码、制品与逐项原件](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-fixture-a03-time-lock.json)
