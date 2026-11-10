@@ -272,3 +272,9 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 `p10-admission-a06-a07-02` 使用独立的 W 冻结副本和私有库。A06 只改右栈原夹具尾部字节，两栈各真实消费对应数据集，右栈业务卡与正控一致。准入以两份原夹具文件 SHA 判 `FIXTURE_FILE_DRIFT`。A07 用实际旧包和真实原 SSE，准入判 `SOURCE_UNBOUND`。两个负控均退出 1，比较字段数为 0。正控制品与夹具身份通过准入，原严格业务口径仍判 `SHARED_WRONG_VALUE`。
 
 总驱动退出 0，首轮驱动断言失败保留，原件 SHA 守恒，本轮监听和自有进程全部离场。结论限独立私有真实 API 准入，正式 FE-11 `NOT_RUN`。下一步由主线接入独立开窗清单及其 SHA，并按正式夹具口径复验。[源码、制品及逐案回执锁](../tests/observability/evidence/closure70-p10-platform-1110/fe11-a06-a07-admission-lock.json)
+
+## P10 / FE-11 A08–A12 负控
+
+- **A08 两个变体。** 开窗前独立复制夹具，把期望可用余额改为 12000.01。两栈实际消费同一文件 SHA 的独立数据集，均返回工具余额 85300.50，原比较器判 `SHARED_WRONG_VALUE`。配置忽略实际响应缺少的账户总额时，两个缺字段均报 `UNAPPROVED_MISSING`。私有运行 `p10-admission-a08-01` 退出 0。
+- **A09–A11 两栈原浏览器。** 真实理财 SSE 和三张原卡先通过正控。A09 从独立私有桩路由返原 SSE 字节，原页面卡片与正控相同，网络台账标记桩且真实业务入口未收到该次末请求，判 `MOCK_DOM`。A10 保持真实 SSE 后移除页面卡片，判 `MISSING_DOM`。A11 实际复制一张和倒序重排分别判 `CARD_DUPLICATE`／`CARD_ORDER`，保留原 DOM 顺序。恢复页面后正控再次通过。固定制品窗口 `p10-dom-negatives-02` 退出 0，首轮继承的模型回执计数断言失败保留。
+- **A12 组件边界。** 离线比较器原结果 PASS、退出 0。相同输入进入运行准入得 `UNDECIDED/COMPONENT_ONLY`、退出 2。私有 API 和浏览器窗口的自有资源已离场。结论分别按实际试验输入及注入范围登记，正式 FE-11 `NOT_RUN`，正式案净变化 0。下一步由主线独立复核并继续正式夹具、A03 字段和新窗逐案准入。[实参、原 SSE、原浏览器及逐案回执锁](../tests/observability/evidence/closure70-p10-platform-1110/fe11-a08-a12-negative-lock.json)
