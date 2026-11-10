@@ -113,6 +113,21 @@ function Read-JsonFile([string]$Path) {
   try { return (Get-Content -Path $Path -Raw -Encoding utf8 | ConvertFrom-Json) } catch { return $null }
 }
 
+function Test-BootJarRole([string]$Path, [string]$StartClass) {
+  $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+  try {
+    $manifest = $archive.GetEntry('META-INF/MANIFEST.MF')
+    $classEntry = 'BOOT-INF/classes/' + $StartClass.Replace('.', '/') + '.class'
+    if (-not $manifest -or -not $archive.GetEntry($classEntry)) { return $false }
+    $reader = [IO.StreamReader]::new($manifest.Open())
+    try {
+      $mainAttributes = ($reader.ReadToEnd() -split '\r?\n\r?\n', 2)[0]
+      $startEntries = @($mainAttributes -split '\r?\n' | Where-Object { $_ -like 'Start-Class:*' })
+      return $startEntries.Count -eq 1 -and $startEntries[0] -ceq "Start-Class: $StartClass"
+    } finally { $reader.Dispose() }
+  } finally { $archive.Dispose() }
+}
+
 function Get-ProcessInfo([int]$ProcessId) {
   return Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction SilentlyContinue
 }
@@ -745,9 +760,16 @@ function Invoke-WindowRun {
       }
       $m2Path = $deps.privateRepo
       $m2Exists = [bool]($m2Path -and (Test-Path $m2Path))
-      $complete = $m2Exists -and ($jars.Count -ge 2) -and (@($jars | Where-Object { -not $_.matches }).Count -eq 0)
-      Write-Step "复用已构建产物：$ReuseBuild（complete=$complete）"
+      $complete = $m2Exists -and ($jars.Count -eq 2) -and (@($jars | Where-Object { -not $_.matches }).Count -eq 0)
       if (-not $complete) { throw "复用构建不完整：$ReuseBuild（私仓存在=$m2Exists，jar 校验见 build.jars）" }
+      # deps-summary.json 旧格式固定为平台、Workflow 两项。摘要匹配后再核制品的实际启动类。
+      if (-not (Test-BootJarRole $jars[0].jar 'com.observability.ObservabilityBackendApplication')) {
+        throw "复用构建角色不符：首项须为平台 JAR：$($jars[0].jar)"
+      }
+      if (-not (Test-BootJarRole $jars[1].jar 'com.bankdemo.jiuwen.workflow.WorkflowBankApplication')) {
+        throw "复用构建角色不符：第二项须为 Workflow JAR：$($jars[1].jar)"
+      }
+      Write-Step "复用已构建产物：$ReuseBuild（complete=$complete）"
       $build = [ordered]@{
         reusedFrom = $ReuseBuild
         reuseSourceRun = Split-Path -Parent $ReuseBuild
