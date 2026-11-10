@@ -550,7 +550,14 @@ try {
       $lines.Add("INSERT INTO auth_user_role (user_id, role_id) SELECT u.id, r.id FROM auth_user u JOIN auth_role r ON r.code='$($account.role)' WHERE u.username='$($account.username)' AND NOT EXISTS (SELECT 1 FROM auth_user_role ur WHERE ur.user_id=u.id AND ur.role_id=r.id);") | Out-Null
     }
     $lines.Add("UPDATE auth_user SET must_change_password=FALSE WHERE username='jiuwen-admin';") | Out-Null
-    $lines.Add("INSERT INTO obs_user_system_scope (user_id, system_key, granted_by, created_at) SELECT u.id, s.system_key, 'manual-seed', CURRENT_TIMESTAMP FROM auth_user u JOIN obs_system s ON 1=1 WHERE u.username IN ('jiuwen-operator','jiuwen-viewer','jiuwen-auditor') AND NOT EXISTS (SELECT 1 FROM obs_user_system_scope g WHERE g.user_id=u.id AND g.system_key=s.system_key);") | Out-Null
+    # ★ B7-59 修复（2026-11-10，主人裁定最小授权）：读权限管控生效的前提是 grant 数据面默认最小化。
+    #   旧逻辑 auth_user × obs_system 笛卡尔积授予全部系统 → viewer/auditor/operator 都能读任何系统，
+    #   系统级 scope 拦截形同虚设。改为：先回收白名单外的 manual-seed 行，再按白名单补缺（幂等）。
+    #   白名单 = 双栈演示目标系统；新系统接入后如需给这些账号开读，走管理页逐个授予，不在此回填。
+    $scopeWhitelist = @('mbank-demo','mobile-bank-jiuwen-java')
+    $scopeInList = ($scopeWhitelist -join "','")
+    $lines.Add("DELETE FROM obs_user_system_scope WHERE granted_by='manual-seed' AND system_key NOT IN ('$scopeInList');") | Out-Null
+    $lines.Add("INSERT INTO obs_user_system_scope (user_id, system_key, granted_by, created_at) SELECT u.id, s.system_key, 'manual-seed', CURRENT_TIMESTAMP FROM auth_user u JOIN obs_system s ON s.system_key IN ('$scopeInList') WHERE u.username IN ('jiuwen-operator','jiuwen-viewer','jiuwen-auditor') AND NOT EXISTS (SELECT 1 FROM obs_user_system_scope g WHERE g.user_id=u.id AND g.system_key=s.system_key);") | Out-Null
     $seedSql = Join-Path $durableHome 'seed-accounts.sql'
     # ★ 必须写「无 BOM」UTF-8：H2 RunScript 会把 BOM 当 SQL 首字符并报
     #   Syntax error in SQL statement "[*]\feff-- ..."（2026-10-09 实际踩到）。
