@@ -285,7 +285,7 @@ def _read_original(proof: dict, field: str, stack: str) -> tuple[bytes | None, d
                       "path": str(proof.get(field))}
 
 
-def _verify_runtime_proof(proof: dict, stack: str) -> dict | None:
+def _verify_runtime_proof(proof: dict, stack: str, fixture_digest: str | None) -> dict | None:
     """真核一条运行证明；返回问题项，``None`` 表示通过。
 
     一条证明要同时绑定：stack、run/release、实际制品字节、进程身份、原始响应字节。
@@ -329,6 +329,9 @@ def _verify_runtime_proof(proof: dict, stack: str) -> dict | None:
     if manifest.get("stack") != stack:
         return {"stack": stack, "reason": STACK_MISMATCH, "expected": stack,
                 "actual": manifest.get("stack")}
+    if fixture_digest is not None and manifest.get("fixtureSha256") != fixture_digest:
+        return {"stack": stack, "reason": "FIXTURE_FILE_DRIFT", "field": "manifest.fixtureSha256",
+                "expected": fixture_digest, "actual": manifest.get("fixtureSha256")}
     if (str(manifest.get("runId")) != str(proof.get("runId"))
             or str(manifest.get("release")) != str(proof.get("release"))):
         return {"stack": stack, "reason": RUN_RELEASE_MISMATCH,
@@ -384,18 +387,28 @@ def _shared_originals(left: dict, right: dict, stack_left: str, stack_right: str
     return shared
 
 
-def require_runtime_pairing(evidence: dict) -> dict:
+def require_runtime_pairing(evidence: dict, *, fixture_path: Path | None = None) -> dict:
     """运行态准入入口：组件层结果不得被当成真实双栈结论。
 
     两栈都给出可核验的本轮运行证明（各自绑定 stack、run/release、实际制品、进程与
     原始响应摘要）才释放运行态。纯组件结果没有这些字段，必然被判 ``COMPONENT_ONLY``；
     原件缺失/空 manifest 判 ``UNDECIDED``（还没跑，不是失败自证），其余不符判红。
+    运行态须给独立夹具原件，两个 manifest 均须匹配该文件的字节摘要。
     """
     problems: list[dict] = []
+    fixture_digest = None
+    if fixture_path is not None:
+        original, problem = _read_original({"fixturePath": fixture_path}, "fixturePath", "pair")
+        if problem:
+            problems.append(problem)
+        elif not original.strip():
+            problems.append({"reason": ORIGINAL_UNREADABLE, "field": "fixturePath", "path": str(fixture_path)})
+        else:
+            fixture_digest = _sha256_bytes(original)
     verified: dict[str, dict] = {}
     for stack in STACKS:
         proof = ((evidence or {}).get(stack) or {}).get("runtimeProof") or {}
-        problem = _verify_runtime_proof(proof, stack)
+        problem = _verify_runtime_proof(proof, stack, fixture_digest)
         if problem:
             problems.append(problem)
         else:
@@ -403,6 +416,8 @@ def require_runtime_pairing(evidence: dict) -> dict:
     if not problems and len(verified) == 2:
         problems.extend(_shared_originals(verified["legacy"], verified["jiuwen"],
                                           "legacy", "jiuwen"))
+        if fixture_digest is None:
+            problems.append({"reason": COMPONENT_ONLY, "missing": ["fixturePath"]})
     if not problems:
         return {"verdict": PASS, "groupReasons": [], "problems": [], "runtimeReleased": True}
     reasons = sorted({problem["reason"] for problem in problems})

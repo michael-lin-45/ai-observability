@@ -245,7 +245,8 @@ def case_a15():
 def runtime_stack(directory: Path, stack: str, *, run_id=None,
                   start="2026-11-05T10:00:00+08:00", exit_code=0,
                   empty_manifest=False, empty_response=False, rewrite_response=False,
-                  corrupt_artifact=False, corrupt_process=False, manifest_sha=None) -> dict:
+                  corrupt_artifact=False, corrupt_process=False, manifest_sha=None,
+                  manifest_fixture_sha=FILE_SHA) -> dict:
     """构造一栈独立的运行原件与证明；每个负控只改一处，保持其余字段可核。"""
     directory.mkdir(parents=True, exist_ok=True)
     run_id = run_id or f"run-{stack}"
@@ -268,7 +269,7 @@ def runtime_stack(directory: Path, stack: str, *, run_id=None,
         "stack": stack, "runId": run_id, "release": "release-r37",
         "artifactId": artifact.name, "artifactSha256": artifact_sha,
         "processId": process_id, "processStartUtc": start,
-        "responseSha256": response_sha, "fixtureSha256": FILE_SHA,
+        "responseSha256": response_sha, "fixtureSha256": manifest_fixture_sha,
     }
     if corrupt_artifact:
         # 证明与 manifest 一致地声明了一个不存在的制品摘要，真实字节仍是另一份。
@@ -300,7 +301,7 @@ def runtime_pair(directory: Path, **overrides) -> dict:
 def case_a16():
     """正控：两栈各自绑定原件、制品、进程与响应摘要，才释放运行态。"""
     with tempfile.TemporaryDirectory(prefix="p10-runtime-ok-") as tmp:
-        report = require_runtime_pairing(runtime_pair(Path(tmp)))
+        report = require_runtime_pairing(runtime_pair(Path(tmp)), fixture_path=FIXTURE_PATH)
     return report, PASS, set(), lambda r: r["runtimeReleased"] is True and r["verdict"] == PASS
 
 
@@ -388,6 +389,23 @@ def case_a24():
         and "PROCESS_MISMATCH" in r["groupReasons"])
 
 
+def case_runtime_fixture_rehash():
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-fixture-") as tmp:
+        proofs = runtime_pair(Path(tmp), manifest_fixture_sha=SHA)
+        report = require_runtime_pairing(proofs, fixture_path=FIXTURE_PATH)
+    return report, RED, {"FIXTURE_FILE_DRIFT"}, lambda r: (
+        not r["runtimeReleased"] and {p["stack"] for p in r["problems"]} == {"legacy", "jiuwen"}
+    )
+
+
+def case_runtime_fixture_missing():
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-no-fixture-") as tmp:
+        report = require_runtime_pairing(runtime_pair(Path(tmp)))
+    return report, UNDECIDED, {"COMPONENT_ONLY"}, lambda r: (
+        not r["runtimeReleased"] and r["problems"] == [{"reason": "COMPONENT_ONLY", "missing": ["fixturePath"]}]
+    )
+
+
 CASES = [
     ("P10-A01", "positive", case_a01, PASS, set()),
     ("P10-A02", "positive", case_a02, PASS, set()),
@@ -414,6 +432,8 @@ CASES = [
     ("P10-A22", "negative", case_a22, RED, {"EMPTY_RESPONSE"}),
     ("P10-A23", "negative", case_a23, RED, {"RESPONSE_DIGEST_MISMATCH"}),
     ("P10-A24", "negative", case_a24, RED, {"ARTIFACT_MISMATCH", "PROCESS_MISMATCH"}),
+    ("P10-C-FIXTURE-REHASH", "negative", case_runtime_fixture_rehash, RED, {"FIXTURE_FILE_DRIFT"}),
+    ("P10-C-FIXTURE-MISSING", "negative", case_runtime_fixture_missing, UNDECIDED, {"COMPONENT_ONLY"}),
 ]
 
 
