@@ -298,10 +298,29 @@ def runtime_pair(directory: Path, **overrides) -> dict:
             "jiuwen": {"runtimeProof": runtime_stack(directory, "jiuwen", **overrides)}}
 
 
+def freeze_test_artifacts(directory: Path, proofs: dict) -> Path:
+    artifacts = {}
+    for stack, role in (("legacy", "legacy-backend"), ("jiuwen", "workflow-backend")):
+        proof = proofs[stack]["runtimeProof"]
+        artifacts[role] = {"path": proof["artifactPath"], "sha256": proof["artifactSha256"],
+                           "independentFile": True}
+    path = directory / "prelaunch-manifest.json"
+    path.write_text(json.dumps({"artifacts": artifacts}), encoding="utf-8")
+    return path
+
+
+def anchored_pairing(proofs: dict, prelaunch: Path) -> dict:
+    return require_runtime_pairing(proofs, fixture_path=FIXTURE_PATH,
+                                   prelaunch_manifest_path=prelaunch,
+                                   prelaunch_manifest_sha256=fixture_file_sha256(prelaunch))
+
+
 def case_a16():
     """正控：两栈各自绑定原件、制品、进程与响应摘要，才释放运行态。"""
     with tempfile.TemporaryDirectory(prefix="p10-runtime-ok-") as tmp:
-        report = require_runtime_pairing(runtime_pair(Path(tmp)), fixture_path=FIXTURE_PATH)
+        directory = Path(tmp)
+        proofs = runtime_pair(directory)
+        report = anchored_pairing(proofs, freeze_test_artifacts(directory, proofs))
     return report, PASS, set(), lambda r: r["runtimeReleased"] is True and r["verdict"] == PASS
 
 
@@ -400,9 +419,74 @@ def case_runtime_fixture_rehash():
 
 def case_runtime_fixture_missing():
     with tempfile.TemporaryDirectory(prefix="p10-runtime-no-fixture-") as tmp:
-        report = require_runtime_pairing(runtime_pair(Path(tmp)))
+        directory = Path(tmp)
+        proofs = runtime_pair(directory)
+        prelaunch = freeze_test_artifacts(directory, proofs)
+        report = require_runtime_pairing(proofs, prelaunch_manifest_path=prelaunch,
+                                         prelaunch_manifest_sha256=fixture_file_sha256(prelaunch))
     return report, UNDECIDED, {"COMPONENT_ONLY"}, lambda r: (
         not r["runtimeReleased"] and r["problems"] == [{"reason": "COMPONENT_ONLY", "missing": ["fixturePath"]}]
+    )
+
+
+def case_runtime_old_artifact():
+    """Old bytes, runtime proof and run manifest all agree; prelaunch still rejects."""
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-old-artifact-") as tmp:
+        directory = Path(tmp)
+        proofs = runtime_pair(directory / "frozen")
+        prelaunch = freeze_test_artifacts(directory, proofs)
+        stale = proofs["jiuwen"]["runtimeProof"]
+        artifact = Path(stale["artifactPath"])
+        artifact.write_bytes(b"prior verified build")
+        stale["artifactSha256"] = fixture_file_sha256(artifact)
+        manifest = Path(stale["manifestPath"])
+        content = json.loads(manifest.read_bytes())
+        content["artifactSha256"] = stale["artifactSha256"]
+        manifest.write_text(json.dumps(content), encoding="utf-8")
+        stale["manifestSha256"] = fixture_file_sha256(manifest)
+        report = anchored_pairing(proofs, prelaunch)
+    return report, RED, {"SOURCE_UNBOUND"}, lambda r: (
+        not r["runtimeReleased"] and len(r["problems"]) == 1
+        and r["problems"][0]["stack"] == "jiuwen"
+        and r["problems"][0]["actual"]["path"] == r["problems"][0]["expected"]["path"]
+        and r["problems"][0]["actual"]["sha256"] != r["problems"][0]["expected"]["sha256"]
+    )
+
+
+def case_runtime_artifact_path():
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-artifact-path-") as tmp:
+        directory = Path(tmp)
+        proofs = runtime_pair(directory / "frozen")
+        prelaunch = freeze_test_artifacts(directory, proofs)
+        same_bytes = directory / "different-location.bin"
+        proof = proofs["jiuwen"]["runtimeProof"]
+        same_bytes.write_bytes(Path(proof["artifactPath"]).read_bytes())
+        proof["artifactPath"] = str(same_bytes)
+        report = anchored_pairing(proofs, prelaunch)
+    return report, RED, {"SOURCE_UNBOUND"}, lambda r: (
+        not r["runtimeReleased"] and r["problems"][0]["actual"]["sha256"] == r["problems"][0]["expected"]["sha256"]
+    )
+
+
+def case_runtime_prelaunch_missing():
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-prelaunch-missing-") as tmp:
+        report = require_runtime_pairing(runtime_pair(Path(tmp)), fixture_path=FIXTURE_PATH)
+    return report, UNDECIDED, {"COMPONENT_ONLY"}, lambda r: (
+        not r["runtimeReleased"] and r["problems"][0]["missing"] == ["prelaunchManifestPath", "prelaunchManifestSha256"]
+    )
+
+
+def case_runtime_prelaunch_rehash():
+    with tempfile.TemporaryDirectory(prefix="p10-runtime-prelaunch-rehash-") as tmp:
+        directory = Path(tmp)
+        proofs = runtime_pair(directory)
+        prelaunch = freeze_test_artifacts(directory, proofs)
+        pinned = fixture_file_sha256(prelaunch)
+        prelaunch.write_bytes(prelaunch.read_bytes() + b"\n")
+        report = require_runtime_pairing(proofs, fixture_path=FIXTURE_PATH,
+                                         prelaunch_manifest_path=prelaunch, prelaunch_manifest_sha256=pinned)
+    return report, RED, {"SHA_MISMATCH"}, lambda r: (
+        not r["runtimeReleased"] and r["problems"][0]["field"] == "prelaunchManifestPath"
     )
 
 
@@ -434,6 +518,10 @@ CASES = [
     ("P10-A24", "negative", case_a24, RED, {"ARTIFACT_MISMATCH", "PROCESS_MISMATCH"}),
     ("P10-C-FIXTURE-REHASH", "negative", case_runtime_fixture_rehash, RED, {"FIXTURE_FILE_DRIFT"}),
     ("P10-C-FIXTURE-MISSING", "negative", case_runtime_fixture_missing, UNDECIDED, {"COMPONENT_ONLY"}),
+    ("P10-C-OLD-ARTIFACT", "negative", case_runtime_old_artifact, RED, {"SOURCE_UNBOUND"}),
+    ("P10-C-ARTIFACT-PATH", "negative", case_runtime_artifact_path, RED, {"SOURCE_UNBOUND"}),
+    ("P10-C-PRELAUNCH-MISSING", "negative", case_runtime_prelaunch_missing, UNDECIDED, {"COMPONENT_ONLY"}),
+    ("P10-C-PRELAUNCH-REHASH", "negative", case_runtime_prelaunch_rehash, RED, {"SHA_MISMATCH"}),
 ]
 
 

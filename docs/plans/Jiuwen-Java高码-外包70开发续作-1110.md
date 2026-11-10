@@ -264,3 +264,11 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 - **A03 `UNDECIDED`。** 主线 `authenticated-pair-06` 的六份实际浏览器原 SSE 均无可比的业务时间字段，两栈原浏览器脚本也未采同义 DOM 字段。独立核对退出 0。浏览器开窗时间、HTTP Date、turn 前缀和平台 Trace/Fact 时间保留各自含义。待主线确认两栈与原 UI 可比的同义字段，沿用 200 ms 跨 API、1500 ms 同栈 API 到 DOM。
 - **A05 私有候选 `PASS`。** 复用 pair-06 实际银行 JAR、同源冻结原 UI 和同 SHA 只读 SQLite 副本。W 单窗中两栈各实点余额及理财原推荐入口两次。Legacy 每次实选「稳健」「中期」，中断阶段无产品卡且本次会话保持一致。重复各从新会话开始。12 份原业务 SSE 与 8 组 DOM 逐次对账，同栈两次字段、卡数和顺序一致，每组一张余额卡或三张无重复产品卡，产品均只读。回环模型和平台协议使用私有试验输入。
 - **原件和续作。** `p10-a05-repeat-04` 退出 0，前三轮启动失败保留，自有进程及监听已离场。正式 FE-11 按逐案原门，正式案净变化 0。下一步由主线独立接收 A05，正式 fixture 与 A03 字段裁定记录在本节。[双栈源审计、实参和逐次原件锁](../tests/observability/evidence/closure70-p10-platform-1110/fe11-a03-a05-pair06-lock.json)
+
+## P10 / FE-11 A06 与 A07 准入
+
+旧运行门只检查单栈回执和所报制品是否自洽。私有窗口实际启动旧 Workflow 包 `c5b57035`，其原 API、类加载、进程和响应均匹配本轮回执，旧门仍误放行。现在 `--runtime-admission --prelaunch-manifest <path> --prelaunch-sha256 <独立记录的SHA>` 在字段比较前核两栈实际 JAR 路径和 SHA。现有离线比较命令按原方式运行。组件 31 项和原比较器 14 项各退出 0。
+
+`p10-admission-a06-a07-02` 使用独立的 W 冻结副本和私有库。A06 只改右栈原夹具尾部字节，两栈各真实消费对应数据集，右栈业务卡与正控一致。准入以两份原夹具文件 SHA 判 `FIXTURE_FILE_DRIFT`。A07 用实际旧包和真实原 SSE，准入判 `SOURCE_UNBOUND`。两个负控均退出 1，比较字段数为 0。正控制品与夹具身份通过准入，原严格业务口径仍判 `SHARED_WRONG_VALUE`。
+
+总驱动退出 0，首轮驱动断言失败保留，原件 SHA 守恒，本轮监听和自有进程全部离场。结论限独立私有真实 API 准入，正式 FE-11 `NOT_RUN`。下一步由主线接入独立开窗清单及其 SHA，并按正式夹具口径复验。[源码、制品及逐案回执锁](../tests/observability/evidence/closure70-p10-platform-1110/fe11-a06-a07-admission-lock.json)
