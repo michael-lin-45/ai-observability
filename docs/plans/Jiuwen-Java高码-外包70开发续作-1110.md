@@ -290,3 +290,11 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 按主线裁定在治理④和 SQLite URI 修复后的固定源码上交七文件补丁。通过数据集及库 SHA 校验后，仅 `expectationSource=fixture` 且私有库存在 `p10_fixture_account_total` 时启用总额。实际 `query_balance` 用同一读取查询、同一客户与账户取独立总额，逐一校验总额、可用余额、标签和币种。结构化卡的 `account.total` 来自独立字段。错客户、错账户、错值均发 `P10_FIXTURE_ACCOUNT_MISMATCH`，该次无卡。历史 fixture 缺表、`db-truth` 和关闭三种路径实测保留原可用余额形态。
 
 私有 Maven 30 项退出 0，固定 JAR `cd9f88e6` 与前一包的 140 个内嵌依赖逐 SHA 一致。固定包七种真实 SSE 退出 0，正确绑定发可用 12000.00、总额 12345.67、CNY 与对应标签。库副本包含字面 `#`，原库 SHA 守恒，监听和进程已离场。七文件补丁在独立私有副本做应用检查并复现源码 SHA。原 UI、Legacy 及正式 FE-11 待主线独立接收和联验。[源码差分与制品运行锁](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-fixture-account-total-lock.json)
+
+## P10 / FE-11 全目录与客户风险来源
+
+`p10-catalog-risk-01` 用主线 Legacy `08ed9a29`、Workflow `5b53e5a7` 和账户原 UI r3，在两栈实点「理财 → 看看全部产品」。两栈仍提交现有推荐问，Legacy 实点「稳健」「中期」后返回。原 SSE 和原 DOM 都只显示 `P-001/P-002`、3.25%／1.85%，R3 `P-003` 被当前适当性规则正确排除。试探的产品、目录和风险评估 GET 各返回 404，固定源映射也未发现对应全目录及当前客户风险读接口。进入理财页时「风险测评有效」徽标可见，页面在该段没有银行 API 请求。
+
+严格账户 SQLite `0171b8b9` 用当前客户和账户只读关联原风险评估，值为「稳健」、状态有效，适当性表对 R1/R2 匹配，对 R3 不匹配。原 `fund_product` 无三条 fixture 代码和独立年化列，评估表也无 `assessmentNote` 列。库与原夹具 SHA 守恒，只读写入负控拒绝。浏览器和只读审计均退出 0，监听和进程已离场。
+
+待主线裁定的最小接线为独立的只读全目录入口，显式绑定原 fixture 文件，展示三项与原年化，保持不可申购。当前客户风险应从同账户的有效评估读取，入口使用可信会话客户，缺权限或缺评估分别返回明确状态。`assessmentNote` 缺列与原夹具 null 的映射须单列裁定。原推荐用例继续验证 R3 排除，全目录和风险 API/DOM 各按自己的真实请求归档。正式 A02/A04 和 FE-11 仍按原门。[来源、实参和原浏览器证据](../tests/observability/evidence/closure70-p10-platform-1110/fe11-catalog-risk-source-lock.json)
