@@ -127,6 +127,12 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 - **组件与隔离运行。** 两个采样配置的定向组件退出 0。最小 Spring 上下文读取同一打包 Logback 配置，经真实 Java Agent 和 Collector 验证默认关、零采样、启用、错 producer 四场景。`legacy-runtime-05` 实际 `java -jar` 启动，原 `/api/bank/chat` 四次受控诊断请求均为 HTTP 200 和业务 `ERROR`。默认关、零采样日志为 0。启用的两条日志各自匹配真实 Servlet Span、两个内部 UUID，错 producer 启动退出 1。运行使用独立资料和端口，关闭广域 Logback/JUL 自动导出，远程 Trace 传播关闭，五个自有进程退出且端口无残留。
 - **失败原件与裁决。** `01` 保留冻结 appender 拒绝零长度预安装队列的现场，私有修正版设为一个槽位。`02` 受内存门阻断，未启动。`03` 补齐私有相对 SQLite 目录前启动失败。`04` 原件显示 Java Agent 的 JUL instrumentation 单独导出四条 Tomcat 日志，`05` 在私有启动绑定显式关闭后通过。主线接入需明确专用 profile 和两项广域日志开关，同窗按原 Trace 传播合同核实。当前隔离 PASS 到 Collector 出口，Legacy 认证平台、正常业务、双栈新窗及 FE-11 为 `NOT_RUN`，正式案净变化 0。下一步由主线独立复核并对齐接线，再验证双栈新窗的 Legacy 平台腿。[源码、制品、运行及失败原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-governed-turn-log-lock.json)
 
+### Legacy 主线基线适配与双补门
+
+- **允许差分。** 按主线固定 `f357ab783d38b3981cae032e21aa27a354fb2e65` 做六文件私有适配。旧差分在 `BankController.java:62` 附近失败，主线已提交基线新增了超时字段并调整 HTTP 入口。当次 live 并行差分为 `@@ -284 +284 @@` 的报告参数，和新补丁不重叠。固定 index 和实际树的应用检查均退出 0。主线现场源码由原写者保留。
+- **启动与业务隔离。** 两个 profile 同时启用时，专用 Logback filter 初始化即要求四个实际 JVM 参数，后续 Spring bean 同样检查。固定 JAR 实际启动的错 producer、缺传播保护、缺 Logback 自动出口禁用、缺 JUL 禁用四个负控均在 Logback 初始化退出 1。Spring 属性不能替代 JVM 条件。观察器 `RuntimeException` 在控制器入口隔离。MockMvc 注入故障前后，HTTP 200、Content-Type、业务 `COMPLETED` 和完整响应字节一致。
+- **制品与运行。** 私有 Maven 目标 14 项全绿。固定 JAR SHA-256 为 `7514f24ae75566592d7e2ef54aa6d13037444e12e467a7c3dd879db060493c55`，封存 149 个嵌套 JAR 摘要。小型 Spring 上下文用该候选类与同字节配置实际连 Java Agent/Collector，四场景通过。默认关闭、零采样无日志，启用单日志匹配 Span 与两个内部 UUID，错 producer 拒绝。全应用复验首次低于既有 3 GiB 门槛，未启动，`BLOCKED`。下一步在达到门槛的独立窗执行固定 JAR 的 Legacy 全应用诊断，再和主线对齐双栈入口。认证平台、正常业务和 FE-11 继续按各自门，正式净变化 0。[适配差分](../tests/observability/evidence/closure70-p10-platform-1110/legacy-governed-turn-log-mainline.patch) · [构建、应用检查和运行回执](../tests/observability/evidence/closure70-p10-platform-1110/legacy-governed-turn-log-mainline-lock.json)
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
