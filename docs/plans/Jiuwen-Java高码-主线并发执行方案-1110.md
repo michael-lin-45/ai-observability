@@ -5,7 +5,7 @@
 ## 产品与排序
 
 1. 可观测平台是交付主体。先闭合四场景实际用到的指标、会话、Trace、日志和页面钻取。保留七问作为人工入口基线。手机银行只提供固定数据、可操作入口和可信终态，体验一致性仅在实际阻碍展示或验证时施工。
-2. 现有 D78/D79/D86/D87、D89/D97 依绑定的候选、输入和范围复用。D73 银行真发射和共享迁移各有独立门。原生供应商摘要、P06 独立 SDK 执行/恢复账本与先验 spec、P07/AGT-020、P05 THINK/Replay、C11 原凭据继续分项跟踪。Java 产品/RAG 先复用已过的受控共享检索门。真实 Embedding 配额及同窗平台原件另列。
+2. 现有 D78/D79/D86/D87、D89/D97 依绑定的候选、输入和范围复用。D73 银行真发射和共享迁移各有独立门。原生供应商摘要、P06 独立 SDK 执行/恢复账本与先验 spec、P07/AGT-020、P05 THINK/Replay、C11 原凭据继续分项跟踪。Java 产品/RAG 复用已通过的共享检索和真实 Embedding 子门。同窗平台原件另列。
 3. 双栈比较先锁共享运行底座及同一手机入口。原 P10/FE-11 全量门、A03 冷首调优化、公开办理漏斗和深度资金恢复后置。已知 A03 RED 保留，门槛 200 ms 和 1500 ms 沿用原案。升级回退及正式签收在对应准出门具备后另排。
 
 ## 双栈共享底座与当前接收顺序
@@ -19,7 +19,7 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 [业务对齐方案](两栈业务实现对齐需求与方案-1107.md) · [账户真源规格](../specs/spring-account-truth-ssot-1108/spec.md) · [P10 原用例](../tests/observability/Jiuwen-Java高码-P10真实双栈同数据对照-测试方案与用例-1104.md) · [1101 双栈共享验收](../tests/observability/Jiuwen-Java高码-主线并发准出测试用例-1110.md#双栈共享底座验收)
 
-受控产品解读子门通过。两份 Java 包实际经各自 SSE 入口解释同一产品，检索均为 `HIT`，主引用均为 `product:WLB-WJ`。未知产品均为 `EMPTY`。隔离窗使用确定性模型及 Embedding。真实 Embedding 构建索引时返回 403 配额耗尽，真实供应商窗口 `BLOCKED`。共享 UI、认证平台及正式准出仍按各自原生门执行。 [双栈原件索引](../tests/observability/evidence/jiuwen-shared-product-rag-1110/receipt.json)
+两份 Java 包的共享检索子门通过。更新后的 `xop3qwen8bembedding` 在隔离窗构建 49 条文档的共享索引。两栈对稳利宝稳健版均为 `HIT`，索引版本和主引用 `product:WLB-WJ` 一致，未知产品均为 `EMPTY`。对话模型为确定性回环测试源。上次供应商 403 保留为历史原件。共享 UI、认证平台及正式准出仍按各自原生门执行。 [真实 Embedding 回执](../tests/observability/evidence/jiuwen-shared-product-rag-1110/real-embedding.json) · [历史受控与 403](../tests/observability/evidence/jiuwen-shared-product-rag-1110/receipt.json)
 
 ## 分工与启用条件
 

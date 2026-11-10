@@ -35,4 +35,4 @@
 
 首个新对照使用一份冻结手机制品和同一个 SQLite 文件，实际浏览器触发两栈余额、推荐和产品目录，共八条原 SSE。账户和只读产品字段通过夹具判据，推荐请求次数为 Spring 3、Workflow 1。适用范围为受控只读 `TEST_ONLY`。新共享平台实例、Redis 两引擎命名空间和业务 RAG 仍须独立实跑。 [原件](evidence/jiuwen-p10-fe11-entry-1110/a1-shared-stack-intake.json)
 
-本次共享 RAG 的两银行 SSE 受控对照为 `PASS`。稳利宝稳健版为 `HIT`，索引版本为 `demo-product-catalog-v1`，主引用为 `product:WLB-WJ`，文档版本为 `product-catalog-v1`。受控未知产品、403 凭据负控和 owner 停止后的提示通过。真实 Embedding 因配额 403 为 `BLOCKED`。正式 H07 的原输入、浏览器 DOM、平台认证四信号仍按新候选验证。 [本轮索引与命令](evidence/jiuwen-shared-product-rag-1110/receipt.json)
+共享 RAG 的两银行 SSE 受控对照和真实 Embedding 复测均为 `PASS`。真实 Embedding 使用 `xop3qwen8bembedding`，索引含 49 条文档。稳利宝稳健版两栈均为 `HIT`，索引版本 `demo-product-catalog-v1`、主引用 `product:WLB-WJ`、文档版本 `product-catalog-v1` 一致。未知产品 `EMPTY`、缺凭据 403 和 owner 停止后的提示均通过。对话模型使用测试源。正式 H07 的原输入、浏览器 DOM、平台认证四信号仍为 `NOT_RUN`。 [真实 Embedding 原件](evidence/jiuwen-shared-product-rag-1110/real-embedding.json) · [历史受控与 403](evidence/jiuwen-shared-product-rag-1110/receipt.json)
