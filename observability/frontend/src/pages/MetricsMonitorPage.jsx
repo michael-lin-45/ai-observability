@@ -279,7 +279,8 @@ export function RangeSummaryPanel({ result }) {
 }
 
 export function DetailModalBody({ entry, view, range, onRetry }) {
-  const { result, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification, requiresDimensionSelection, seriesCount } = view;
+  const { result, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification,
+    requiresSystemSelection, requiresDimensionSelection, seriesCount } = view;
   const isRun005 = entry.metricId === 'RUN-005';
   const latestBucket = points.length > 0 ? points[points.length - 1] : null;
   const hasReceivedBucket = ['FRESH', 'STALE'].includes(classification.dataState)
@@ -321,7 +322,9 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
           <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{result?.source || '—'} · 新鲜度 {freshness}</span>
         </div>
         {classification.dataState === 'STALE' && <Alert style={{ marginBottom: 10 }} type="warning" showIcon message="以下为陈旧数据，请勿作为当前健康结论" />}
-        {requiresDimensionSelection ? (
+        {requiresSystemSelection ? (
+          <Alert type="info" showIcon message="请选择一个已授权系统" />
+        ) : requiresDimensionSelection ? (
           <Alert type="info" showIcon message={`存在 ${seriesCount} 个业务维度序列`} description="这些序列缺少可安全合并的分子/分母或聚合权重，因此页面不会任选一个值冒充总体值。请按目录允许标签查询后再比较。" />
         ) : points.length > 0 ? <TrendChart points={points} color={presentation.bar} digits={digits} /> : <StatusAlert entry={entry} view={view} onRetry={onRetry} />}
       </div>

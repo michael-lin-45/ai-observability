@@ -33,6 +33,7 @@ const EN = {
   '最近1小时': 'Last 1 hour',
   '最近6小时': 'Last 6 hours',
   '最近24小时': 'Last 24 hours',
+  '请选择一个已授权系统': 'Select one authorized system',
   'AI 业务可观测总览': 'AI observability overview',
   '可用': 'Available',
   '等待外部系统': 'Waiting for external system',

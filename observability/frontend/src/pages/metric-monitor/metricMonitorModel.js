@@ -320,6 +320,13 @@ function weightedRatio(group) {
   ) / denominator;
 }
 
+function isSplitSystemRatio(entry, result) {
+  if (entry?.semanticType !== 'RATIO') return false;
+  const systems = Object.keys(result?.source_states || {});
+  return systems.length > 1 && Array.isArray(result?.points) && result.points.some((point) =>
+    systems.includes(point?.system_key ?? point?.systemKey ?? point?.tags?.system_key));
+}
+
 /**
  * Reduce the 5-minute points returned for a selected range into one formula
  * sample. Sum metrics are range totals; distinct counts use the latest
@@ -331,6 +338,9 @@ function weightedRatio(group) {
  * dimension and presents it as an overall value.
  */
 export function reduceMetricResult(entry, result) {
+  if (isSplitSystemRatio(entry, result)) {
+    return { value: null, status: result.status === 'FRESH' ? 'MULTI_DIMENSION' : result.status };
+  }
   const sourcePoints = (Array.isArray(result?.points) ? result.points : [])
     .filter((point) => pointValue(point) !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
@@ -396,7 +406,9 @@ export function reduceMetricResult(entry, result) {
 }
 
 export function toMetricView(entry, result) {
-  const sourcePoints = (Array.isArray(result?.points) ? result.points : [])
+  const requiresSystemSelection = isSplitSystemRatio(entry, result);
+  const viewResult = requiresSystemSelection ? { ...result, points: [] } : result;
+  const sourcePoints = (Array.isArray(viewResult?.points) ? viewResult.points : [])
     .filter((point) => pointValue(point) !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const rawPoints = sourcePoints.filter((point) => isValidMetricValue(pointValue(point), entry));
@@ -437,10 +449,11 @@ export function toMetricView(entry, result) {
     : null;
   const classification = classifyMetric(
     entry,
-    result,
+    viewResult,
   );
-  const presentation = requiresDimensionSelection
-    ? { label: `${seriesCount} 个维度序列`, kind: 'multi', bar: '#722ed1', text: '#722ed1', bg: '#f9f0ff' }
+  const presentation = requiresSystemSelection || requiresDimensionSelection
+    ? { label: requiresSystemSelection ? '请选择一个已授权系统' : `${seriesCount} 个维度序列`,
+        kind: 'multi', bar: '#722ed1', text: '#722ed1', bg: '#f9f0ff' }
     : metricPresentation(classification);
   return {
     entry,
@@ -458,5 +471,6 @@ export function toMetricView(entry, result) {
     unit: normalizeDisplayUnit(entry?.displayUnit || entry?.unit || ''),
     seriesCount,
     requiresDimensionSelection,
+    requiresSystemSelection,
   };
 }

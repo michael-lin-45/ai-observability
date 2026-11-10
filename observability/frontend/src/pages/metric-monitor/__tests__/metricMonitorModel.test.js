@@ -246,6 +246,50 @@ test('does not select one gauge dimension as an overall dashboard value', () => 
   expect(sample).toEqual({ value: null, status: 'MULTI_DIMENSION' });
 });
 
+const cohortRatio = { metricId: 'AGT-002', semanticType: 'RATIO', instrument: 'DERIVED', displayUnit: '%' };
+const springRatio = { timestamp: NOW.toISOString(), value: 0.75, count: 4, system_key: 'mbank-demo' };
+
+test('keeps a fresh system point out of the combined headline and trend when another system has no coverage', () => {
+  const result = {
+    status: 'NO_DATA',
+    source: 'scoped-derived',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'NO_DATA' },
+    points: [springRatio],
+  };
+  expect(reduceMetricResult(cohortRatio, result)).toEqual({ value: null, status: 'NO_DATA' });
+  expect(toMetricView(cohortRatio, result)).toMatchObject({
+    current: null, points: [], deltaPct: null, requiresSystemSelection: true,
+    classification: { dataState: 'NO_DATA', includeInHealth: false },
+  });
+});
+
+test('does not connect two systems as one ratio trend even when both sources are fresh', () => {
+  const result = {
+    status: 'FRESH',
+    thresholdStatus: 'OK',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'FRESH' },
+    points: [springRatio, {
+      timestamp: '2026-08-30T03:05:00.000Z', value: 1, count: 1,
+      tags: { system_key: 'mobile-bank-jiuwen-java' },
+    }],
+  };
+  expect(reduceMetricResult(cohortRatio, result)).toEqual({ value: null, status: 'MULTI_DIMENSION' });
+  expect(toMetricView(cohortRatio, result)).toMatchObject({
+    current: null, points: [], deltaPct: null, requiresSystemSelection: true,
+    classification: { includeInHealth: false },
+  });
+});
+
+test('preserves a genuine single-system zero and an untagged aggregate', () => {
+  const single = { status: 'FRESH', source_states: { 'mbank-demo': 'FRESH' }, points: [{ ...springRatio, value: 0 }] };
+  expect(toMetricView(cohortRatio, single)).toMatchObject({ current: 0, points: [{ value: 0 }] });
+  const aggregate = {
+    status: 'FRESH', source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'FRESH' },
+    points: [{ timestamp: NOW.toISOString(), value: 0.8 }],
+  };
+  expect(toMetricView(cohortRatio, aggregate)).toMatchObject({ current: 80, points: [{ value: 80 }] });
+});
+
 test('uses catalog waiting state before a query result exists', () => {
   expect(classifyMetric({ status: 'WAITING_EVALUATION' }, undefined).dataState)
     .toBe('WAITING_EVALUATION');
