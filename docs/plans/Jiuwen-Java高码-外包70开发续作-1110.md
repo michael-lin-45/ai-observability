@@ -370,3 +370,11 @@ W 的 PL 生成器旧路径按文件名及体积选取响应，原件反例实�
 主线独立复验的 `+1` 非法长度在 Windows 遇到 WinError 10053。原测试通过 `HTTPConnection.endheaders(body)` 分开发头和体，可能与网关按合同早拒并关连接竞争。测试现用一次写入完整请求核 400，另用只发头的歧义请求核 400、连接结束和零上游。截断仍按完整写入短体后关闭写半边验证。网关源码 SHA 与原候选一致。
 
 Windows 定向 13 项通过，非法长度、分段早拒及截断三项连续五轮通过。下一步由主线独立应用一文件测试补丁复验，正式 C‑11 仍 `NOT_RUN`。[补丁、命令及原件](../tests/observability/evidence/closure70-c11-1110/workflow-gateway-framing-windows-test-lock.json)
+
+## P10 / 开关输出恢复对照
+
+旧工具会把关窗错误、缺 COMPLETE 的 SSE 或多份候选中的任意最大文件当成恢复输出。三个实际旧 CLI 反例被误记 `OBSERVABLE`，保留原回执。
+
+现在每侧必须有唯一已完成的业务响应。关窗须不含夹具值且明确命中已登记回退值，金额按完整数字匹配。v2 复用精确回执来源，历史目录候选按完成态筛选。已有运行元数据时核两侧真实开关状态，可分开指定 run ID。无启动元数据的材料明确记录 `unbound`，结论限于输出对照。
+
+组件自检 7 项、实际离线对照 CLI 7 组完成。错误、EOF、多候选、无回退值分别保留原因。原 `0240` / `truth-off2` 的 ON/OFF 启动记录对得上，此归档入口中 OFF 仅有 HTTP 汇总，缺工具所需原响应，四条对照均 `NOT_RUN`。正式 FE‑11 `NOT_RUN`，净变化 0。下一步在独立 ON/OFF 窗保留可逐条复核的原完成响应。[差分、命令与原件](../tests/observability/evidence/closure70-p10-platform-1110/p10-restore-contrast-lock.json)

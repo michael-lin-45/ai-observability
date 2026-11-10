@@ -6,7 +6,7 @@
 
   可观测口径（OBSERVABLE）
     开关开：某个问答的输出里出现夹具期望值（如 12345.67）
-    开关关：同一问答的输出里不出现该夹具值（回到内置演示值）
+    开关关：同一问答成功完成，输出不含该夹具值，且有已登记的演示回退值
     ⇒ 开关在进程输出层可被区分，恢复成立
 
   NOT_OBSERVABLE
@@ -23,7 +23,7 @@
 模式：
   plan       输出采集与对照计划（不起进程）
   compare    --on <dir> --off <dir> 对照，写 restore-proof.json
-  selfcheck  用合成样例验证三种判定分支（不读真实采集件）
+  selfcheck  用合成样例验证判定分支（不读真实采集件）
 
 采集件命名与 p10_pl_evidence.py 一致：
   legacy: legacy-chat-balance*.json / raw-legacy-balance*.json
@@ -39,6 +39,9 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+from p10_pl_evidence import bind_business_capture
+from p10_verify_capture import check_body
 
 SCHEMA = "p10-restore-proof-v1"
 
@@ -83,42 +86,73 @@ CRITERION = (
 )
 
 
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def answer_text(raw: bytes, name: str) -> str | None:
+    if name.endswith(".sse"):
+        frames = [json.loads(line[5:].strip()) for line in raw.decode("utf-8").splitlines()
+                  if line.startswith("data:") and line[5:].strip() != "[DONE]"]
+        session = frames[-1].get("session_id") if frames else None
+        if not isinstance(session, str) or not session.strip() or not check_body(raw, name, "COMPLETED", session):
+            return None
+        bodies = [frame for frame in frames if frame.get("type") in {"CHUNK", "COMPLETE"}]
+    else:
+        if not check_body(raw, name, "COMPLETED", None):
+            return None
+        bodies = [json.loads(raw)]
+    parts = [body["content"] for body in bodies if isinstance(body.get("content"), str)]
+    parts.extend(json.dumps(body["cards"], ensure_ascii=False) for body in bodies if isinstance(body.get("cards"), list))
+    return "\n".join(parts)
 
 
-def read_text(path: Path) -> str:
-    raw = path.read_text(encoding="utf-8", errors="replace")
-    if path.suffix.lower() == ".sse":
-        chunks = []
-        for line in raw.splitlines():
-            line = line.strip()
-            if not line.startswith("data:"):
-                continue
-            payload = line[5:].strip()
-            try:
-                obj = json.loads(payload)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(obj, dict) and isinstance(obj.get("content"), str):
-                chunks.append(obj["content"])
-        return "\n".join(chunks) if chunks else raw
-    try:
-        obj = json.loads(raw)
-        return json.dumps(obj, ensure_ascii=False)
-    except json.JSONDecodeError:
-        return raw
+def capture_context(captures: Path, run: str, expected_switch: bool):
+    # A historical capture may predate the recorded startup metadata.
+    root = captures.parent.parent if captures.parent.name == "evidence" else captures.parent
+    meta_path = root / "run-meta.json"
+    if meta_path.is_file():
+        meta = json.loads(meta_path.read_bytes())
+        if (Path(meta["runRoot"]).resolve(strict=True) != root
+                or meta.get("fixtureEnabled") is not expected_switch
+                or (run and meta.get("runId") != run)):
+            raise ValueError("capture metadata does not match the requested switch side or run")
+        run = meta["runId"]
+        witness = {"mode": "recorded", "runId": run, "fixtureEnabled": expected_switch}
+    else:
+        witness = {"mode": "unbound"}
+    binding = bind_business_capture(captures, root, run)
+    return run, witness, binding
 
 
-def find(captures: Path, patterns: list[str], run: str) -> Path | None:
-    hits: list[Path] = []
-    for pattern in patterns:
-        hits.extend(sorted(captures.glob(pattern)))
-    if run:
-        hits = [p for p in hits if run in p.name]
-    if not hits:
-        return None
-    return max(hits, key=lambda p: p.stat().st_size)
+def select_answer(captures: Path, probe: dict, run: str, binding):
+    if binding is None:
+        paths = sorted({path for pattern in probe["pattern"] for path in captures.glob(pattern)
+                        if not run or run in path.name})
+        expected_sha = None
+    else:
+        name = f"{probe['stack']}-chat-{probe['id']}"
+        if name == "legacy-chat-wealth":
+            name += "-turn3"
+        item = binding["items"][name]
+        paths = [captures / item["file"]]
+        expected_sha = item["sha256"]
+    if not paths:
+        return None, {"path": None, "sha256": None, "status": "MISSING"}
+    inspected, valid = [], []
+    for path in paths:
+        raw = path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        if expected_sha and (digest != expected_sha or path.resolve(strict=True) != path):
+            raise ValueError("v2 response path or bytes changed after verification")
+        try:
+            text = answer_text(raw, path.name)
+        except (ValueError, TypeError, AttributeError, KeyError):
+            text = None
+        proof = {"path": str(path), "sha256": digest, "status": "COMPLETED" if text is not None else "INCOMPLETE"}
+        inspected.append(proof)
+        if text is not None:
+            valid.append((text, proof))
+    if len(valid) == 1:
+        return valid[0]
+    return None, {"path": None, "sha256": None, "status": "AMBIGUOUS" if valid else "INCOMPLETE",
+                  "candidates": inspected}
 
 
 def contains(text: str, tokens: list[str]) -> list[str]:
@@ -126,7 +160,12 @@ def contains(text: str, tokens: list[str]) -> list[str]:
     body = text.replace(",", "").replace("，", "")
     hits = []
     for token in tokens:
-        if token.replace(",", "").replace("，", "") in body:
+        expected = token.replace(",", "").replace("，", "")
+        if re.fullmatch(r"\d+(?:\.\d+)?", expected):
+            matched = re.search(rf"(?<![\d.+-]){re.escape(expected)}(?![\d.])", body)
+        else:
+            matched = expected in body
+        if matched:
             hits.append(token)
     return hits
 
@@ -186,21 +225,18 @@ def judge(probe: dict, on_text: str | None, off_text: str | None) -> dict:
             ),
             "evidence": recorded,
         }
-    if on_fix and not off_fix:
-        identical = recorded["textsIdentical"]
-        if identical:
-            return {
-                "verdict": "NOT_OBSERVABLE",
-                "reasonCode": "IDENTICAL_TEXT",
-                "reason": "开/关两次文本完全一致，无法用输出差异证明开关（需先排除采集串用同一份文件）",
-                "evidence": recorded,
-            }
+    if not off_demo:
         return {
-            "verdict": "OBSERVABLE",
-            "reason": "开窗输出夹具值、关窗不再输出夹具值，开关在输出层可区分",
+            "verdict": "NOT_OBSERVABLE",
+            "reasonCode": "OFF_FALLBACK_NOT_WITNESSED",
+            "reason": "关窗不含夹具值，但未见已登记的演示回退值",
             "evidence": recorded,
         }
-    return {"verdict": "NOT_OBSERVABLE", "reasonCode": "UNCLASSIFIED", "reason": "未能归类", "evidence": recorded}
+    return {
+        "verdict": "OBSERVABLE",
+        "reason": "开窗输出夹具值，关窗输出不同且命中演示回退值",
+        "evidence": recorded,
+    }
 
 
 def compare(args) -> int:
@@ -209,19 +245,32 @@ def compare(args) -> int:
         if not d.is_dir():
             print(f"ERROR 采集目录不存在：{d}", file=sys.stderr)
             return 2
+    if on_dir == off_dir:
+        print("ERROR 开窗和关窗必须使用不同的采集目录", file=sys.stderr)
+        return 2
     probes = []
-    for probe in PROBES:
-        on_path = find(on_dir, probe["pattern"], args.run)
-        off_path = find(off_dir, probe["pattern"], args.run)
-        on_text = read_text(on_path) if on_path else None
-        off_text = read_text(off_path) if off_path else None
-        result = judge(probe, on_text, off_text)
-        result.update({
-            "id": probe["id"], "stack": probe["stack"], "question": probe["question"],
-            "on": {"path": str(on_path) if on_path else None, "sha256": sha256(on_path) if on_path else None},
-            "off": {"path": str(off_path) if off_path else None, "sha256": sha256(off_path) if off_path else None},
-        })
-        probes.append(result)
+    try:
+        on_run, on_switch, on_binding = capture_context(on_dir, args.on_run or args.run, True)
+        off_run, off_switch, off_binding = capture_context(off_dir, args.off_run or args.run, False)
+        for probe in PROBES:
+            on_text, on = select_answer(on_dir, probe, on_run, on_binding)
+            off_text, off = select_answer(off_dir, probe, off_run, off_binding)
+            statuses = (on["status"], off["status"])
+            if "MISSING" in statuses:
+                result = judge(probe, on_text, off_text)
+            elif "AMBIGUOUS" in statuses or "INCOMPLETE" in statuses:
+                result = {
+                    "verdict": "NOT_OBSERVABLE",
+                    "reasonCode": "CAPTURE_AMBIGUOUS" if "AMBIGUOUS" in statuses else "RESPONSE_NOT_COMPLETED",
+                    "reason": "开关对照需要每侧各一条已完成的业务响应",
+                }
+            else:
+                result = judge(probe, on_text, off_text)
+            result.update(id=probe["id"], stack=probe["stack"], question=probe["question"], on=on, off=off)
+            probes.append(result)
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 2
 
     summary = {}
     for p in probes:
@@ -234,6 +283,7 @@ def compare(args) -> int:
         "observedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "observableCriterion": CRITERION,
         "onCaptures": str(on_dir), "offCaptures": str(off_dir),
+        "switchWitness": {"on": on_switch, "off": off_switch},
         "probes": probes,
         "summary": {"verdict": overall, "counts": summary, "note": "任一 probe 非 OBSERVABLE 时整体不能算恢复成立"},
     }
@@ -287,6 +337,8 @@ def selfcheck(args) -> int:
         ("identical_no_fixture", '{"content":"总资产 328,650.00"}', '{"content":"总资产 328,650.00"}', "NOT_OBSERVABLE"),
         ("identical_both_fixture", '{"content":"12,345.67"}', '{"content":"12,345.67"}', "NOT_OBSERVABLE"),
         ("on_not_wired", '{"content":"总资产 328,650.00"}', '{"content":"服务暂不可用"}', "FAIL_NOT_WIRED"),
+        ("off_fallback_missing", "总资产 12345.67", "总资产 42.00", "NOT_OBSERVABLE"),
+        ("numeric_substring", "总资产 912345.67", "总资产 328650.00", "FAIL_NOT_WIRED"),
     ]
     failures = []
     for name, on_text, off_text, expected in cases:
@@ -315,7 +367,9 @@ def main() -> int:
     parser.add_argument("--on", default="")
     parser.add_argument("--off", default="")
     parser.add_argument("--out", default="")
-    parser.add_argument("--run", default="", help="只取文件名含该 runId 的采集件")
+    parser.add_argument("--run", default="", help="历史用法，两侧共用文件名过滤")
+    parser.add_argument("--on-run", default="", help="开窗 runId")
+    parser.add_argument("--off-run", default="", help="关窗 runId")
     args = parser.parse_args()
     if args.mode == "compare":
         if not args.on or not args.off:
