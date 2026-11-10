@@ -196,6 +196,13 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 接收顺序为账户真值两份源及限定接线、默认关 fixture 与 NAV 投影、只读卡投影及现有 SSE 成功分支。只移植已列的类和方法，不批量导入原提交里的购买、转账、对比、账户列表或其他适配。治理日志需另绑已有 SDK 制品与主线签发的 request 身份，P05 持久裁定按原 owner 的门推进。主线适配编译与合窗 FE-11 保持 `NOT_RUN`。[源码指纹、原差分退出状态和接收顺序](../tests/observability/evidence/closure70-p10-platform-1110/workflow-readonly-mainline-dependencies.json)
 
 
+### Workflow 主线源适配 ① 账户工具
+
+以主线 `4cb17e7` 固定源码构建独立六文件补丁。显式绑定账户库时，原工具卡进入 `BankWorkflowBalanceTool`，只读查询当前客户后把同一次结果传给 `format_balance`。未配置数据库时保留上游演示行为。绑定后客户无可用账户时走既有失败回包，禁止补值或发成功终态。无总资产或持仓推算。账户源与工具两文件逐字复用 `00b2b12`；Controller、计划与投影只改账户接线。
+
+主线原 POM 所需 Core 0.1.16 由历史隔离仓 SHA 固定，18 项定向测试通过。实际 JAR `e55116b5652eb3e484d39cd58985539636576cd1d0ca21e43c76917bbeed352e` 的 4 条私有 SSE 覆盖原余额、原理财、绑定后的 SQLite 余额和错客户 `ACCOUNT_NO_AVAILABLE`。过程使用回环协议应答端，认证平台、浏览器和正式案分列。先前的依赖缺件和错写负控期望码原件均保留。下一步在此层上接同版只读夹具。[差分与原件](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-readonly-account-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
