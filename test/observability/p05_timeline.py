@@ -261,9 +261,12 @@ def _resolve_attempt(turn: dict, root_event: dict | None) -> tuple[dict | None, 
     * Root 带 attempt_id 且不存在于本轮 attempts ⇒ ``unknown_attempt``，不 PASS。
     * Root 带 attempt_id 但为空 ⇒ ``missing_key``。
     * 无 Root 且只有唯一 attempt ⇒ 唯一解，不算回退。
-    * 无 Root 且多 attempt ⇒ ``ambiguous_attempt``，不猜。
+    * 同一父请求重复 attempt_id，或无 Root 且多 attempt ⇒ ``ambiguous_attempt``。
     """
     attempts = turn.get("attempts") or []
+    identified = [attempt for attempt in attempts if attempt.get("attempt_id") not in (None, "")]
+    if len(identified) != len(_attempt_ids(identified)):
+        return None, AMBIGUOUS_ATTEMPT
     if root_event is not None:
         wanted = root_event.get("attempt_id")
         if not wanted:
@@ -308,6 +311,10 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         reasons.append(IDENTITY_MISMATCH)
         verdict = _worst(verdict, UNDECIDED)
 
+    if len(roots) > 1:
+        reasons.append("terminal_conflict")
+        window["observations"].append({"root_terminal_count": len(roots)})
+        verdict = _worst(verdict, RED)
     root_event = roots[0] if roots else None
     attempt, attempt_problem = _resolve_attempt(turn, root_event)
     if attempt is None:
@@ -315,7 +322,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         reasons.append(attempt_problem or "missing_source")
         window["missing"].append({"layer": "attempt", "keys": ["attempt_id"],
                                   "reason": attempt_problem})
-        return {"turn_id": turn.get("turn_id"), "verdict": UNDECIDED,
+        return {"turn_id": turn.get("turn_id"), "verdict": _worst(verdict, UNDECIDED),
                 "reasons": sorted(set(reasons)), "success": False, "window": window}
 
     attempt_id = attempt.get("attempt_id")
@@ -490,9 +497,6 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         verdict = _check_cross_layer_seq(ui_sequence, reasons, window, verdict)
 
     # ---- Root 终态 ----
-    if len(roots) > 1:
-        reasons.append("terminal_conflict")
-        verdict = _worst(verdict, RED)
     root_status = (root_event or {}).get("status")
     root_missing = root_event is None or root_status in (None, "missing")
     if root_missing:
@@ -504,7 +508,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         else:
             verdict = _worst(verdict, UNDECIDED)
     else:
-        success = root_status in ("completed", "success")
+        success = len(roots) == 1 and root_status in ("completed", "success")
 
     # ---- 取消三分：各自独立终态，任一都不写 success ----
     cancel = turn.get("cancel") or {}
@@ -545,8 +549,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     if not selected_ctrls:
         reasons.append("optional_signal_missing")
 
-    if selected_ctrls:
-        ctrl_signal = selected_ctrls[0]
+    for ctrl_signal in selected_ctrls:
         controller, scheduler = ctrl_signal.get("controller"), ctrl_signal.get("scheduler")
         window["observations"].append({"controller": controller, "scheduler": scheduler})
         if controller != scheduler:
@@ -562,7 +565,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
             window["observations"].append({"ctrl_before_root": ctrl_at < root_at})
 
     # ---- UI 文案与根字段冲突：单列 ui_text_conflict ----
-    if root_status not in (None, "missing") and render is not None:
+    if len(roots) == 1 and root_status not in (None, "missing") and render is not None:
         if _is_completion_text(render.get("text")) and not success:
             reasons.append("ui_text_conflict")
             verdict = _worst(verdict, RED)

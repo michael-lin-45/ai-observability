@@ -559,6 +559,18 @@ def case_a31(tmp):
     return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=snapshot)
 
 
+def case_duplicate_attempt_id(tmp):
+    ev = healthy_evidence()
+    ev["turns"][0]["attempts"].append(attempt(aid="a1", status="failed"))
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_duplicate_root_with_unknown_attempt(tmp):
+    ev = healthy_evidence()
+    ev["roots"] = [root_event(aid="unknown"), root_event()]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 # ---- P05a 辅助完成信号 ----
 
 def case_p05a_a01(tmp):
@@ -577,6 +589,12 @@ def case_p05a_a02(tmp):
 def case_p05a_a03(tmp):
     ev = healthy_evidence()
     ev["ctrls"] = [ctrl_event(status="failed")]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_p05a_later_ctrl_conflict(tmp):
+    ev = healthy_evidence()
+    ev["ctrls"] = [ctrl_event(status="completed"), ctrl_event(status="failed")]
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
@@ -722,12 +740,19 @@ CASES = [
     ("P05-A31", "positive", PASS, set(), case_a31,
      lambda r: _turn(r)["verdict"] == PASS and _turn(r)["success"] is True
      and not (_reasons(r) & {"event_seq_regressed", "event_seq_duplicate"})),
+    ("P05-C-DUPLICATE-ATTEMPT", "negative", UNDECIDED, {"ambiguous_attempt"}, case_duplicate_attempt_id,
+     lambda r: _turn(r)["success"] is False and "fallback_success" not in _reasons(r)),
+    ("P05-C-DUPLICATE-ROOT", "negative", RED, {"terminal_conflict", "unknown_attempt"},
+     case_duplicate_root_with_unknown_attempt,
+     lambda r: _turn(r)["success"] is False and {"root_terminal_count": 2} in _turn(r)["window"]["observations"]),
     ("P05a-A01", "positive", PASS, {"optional_signal_missing"}, case_p05a_a01,
      lambda r: _turn(r)["success"] is True),
     ("P05a-A02", "negative", FAIL, {"root_terminal_missing"}, case_p05a_a02,
      lambda r: _turn(r)["window"]["layers"].get("root_decision") is None),
     ("P05a-A03", "negative", RED, {"terminal_conflict"}, case_p05a_a03,
      lambda r: "ui_text_conflict" not in _reasons(r)),
+    ("P05a-C-LATER-CONFLICT", "negative", RED, {"optional_signal_duplicated", "terminal_conflict"},
+     case_p05a_later_ctrl_conflict, lambda r: _turn(r)["success"] is True),
     ("P05a-A04", "positive", PASS, {"optional_signal_duplicated"}, case_p05a_a04,
      lambda r: _turn(r)["success"] is True),
     ("P05a-A05", "positive", PASS, set(), case_p05a_a05,

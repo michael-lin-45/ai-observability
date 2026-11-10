@@ -306,3 +306,9 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 严格目录读前后校验启动锁定的库 SHA 及 WAL／journal。错客户、错评级、无显式服务端客户、启动后库字节漂移、历史无表、DB-truth、默认关闭及未注册 owner 均有实际负控。客户端伪造客户、账户及风险字段未改变服务器绑定。该绑定用于私有 fixture 窗，P09 C-11 登录验收单列。
 
 最终固定 JAR `364f76c4`，35 项定向和 11 个私有启动场景／13 个 HTTP 请求均按判据通过。140 个内嵌依赖与基线逐 SHA 一致，五文件补丁独立应用逐源 SHA 一致。原夹具与库 SHA 守恒，本轮进程和监听清零。主线接续独立重编、Legacy 及共享原 UI 联验，正式 FE-11 `NOT_RUN`。[补丁、制品与原 SSE](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-fixture-catalog-risk-lock.json)
+
+## P05 / P05a 重复证据与冲突判定
+
+旧求值器将同一父请求的重复 `attempt_id` 误记为 fallback 成功，只检查首条同 attempt 的辅助信号，也会在首条 Root 的 attempt 无法解析时漏掉已存在的重复 Root。三个最小输入的原旧判定分别是 PASS、PASS、UNDECIDED，驱动退出 1，原件保留。
+
+修后重复 attempt 判 `UNDECIDED/ambiguous_attempt`，后发辅助状态冲突和重复 Root 判 `RED/terminal_conflict`。同 attempt 的一致辅助重复仍保留计数，其他 attempt 的辅助信号仍单列，Root 成败保留原裁定。三项复验退出 0，时间线 48 项、私有原 UI hook 转换组合 4 项退出 0。生产运行与正式案状态按原门。同轮五层及辅助原件到齐后接续原生验证。[源码、红绿输入与组合回执](../tests/observability/evidence/closure70-1110-handoff/p05-receipt-ambiguity-lock.json)
