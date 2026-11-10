@@ -20,7 +20,7 @@ param(
   [string]$ReleaseDir = '',
   [string]$LegacyJar = '',
   [string]$WorkflowJar = '',
-  [string]$LegacyUiRoot = 'D:\GitHub\worktrees\mobile-ai-bank-ui-observation-1102',
+  [string]$LegacyUiRoot = 'D:\GitHub\mobile-ai-bank-ui',
   [string]$FixtureDataset = '',
   # 接缝数据集：默认由契约构建器逐栈生成；-FixtureDataset 仅作显式覆盖（仍需结构校验）
   [switch]$SkipDatasetBuild,
@@ -168,7 +168,7 @@ function Get-ComponentSpecs {
     readyRule = "body.status=UP"
   }
 
-  # 2 原栈 UI 18180（vite dev server，独立 UI 工作树；不复用 5173）
+  # 2 原栈 UI 18180（vite dev server，手机银行 UI 主仓）
   $uiScript = Join-Path $LegacyUiRoot 'node_modules/vite/bin/vite.js'
   $specs += [pscustomobject]@{
     name = 'legacy-ui'; stack = 'legacy'; ports = @(18180); order = 2

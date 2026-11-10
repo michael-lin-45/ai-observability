@@ -77,7 +77,7 @@ $RunRoot = [IO.Path]::GetFullPath($RunRoot)
 if ($ReuseBuildDir) { $ReuseBuildDir = [IO.Path]::GetFullPath($ReuseBuildDir) }
 if (-not $ModelEnvFile) { $ModelEnvFile = Join-Path $repoRoot 'tmp/test/jiuwen-model/env.sh' }
 if (-not $DriverPath) { $DriverPath = Join-Path $repoRoot 'test/observability/p05-sse-window-driver.mjs' }
-if (-not $UiRoot) { $UiRoot = 'D:\GitHub\worktrees\mobile-ai-bank-ui-observation-1102' }
+if (-not $UiRoot) { $UiRoot = 'D:\GitHub\mobile-ai-bank-ui' }
 if (-not $Chrome) { $Chrome = 'C:\Users\Administrator\AppData\Local\Google\Chrome\Application\chrome.exe' }
 # 闭包选择：必须同时含 workflow-bank 的两个非中央仓坐标
 #   com.openjiuwen:agent-core-java:0.1.17-obs-bank-consumer-1
@@ -1057,7 +1057,7 @@ function Invoke-PreflightOnly {
 function Invoke-DryRunPlan {
   $selection = Resolve-ModelSelection $ModelMode $ModelEnvFile
   $plan = [ordered]@{
-    mode = 'dry-run'; runRoot = $RunRoot
+    mode = 'dry-run'; runRoot = $RunRoot; uiRoot = $UiRoot
     runRootPolicy = 'atomic-claim-per-execution：请求 base，实际领取 base 或 base-rN；重试另建'
     ports = [ordered]@{ frozen = $FROZEN_PORTS; sharedRedisObservedOnly = $SHARED_REDIS_PORT }
     preflightSnapshot = @(Get-Listeners ([int[]]($FROZEN_PORTS + $SHARED_REDIS_PORT)))
