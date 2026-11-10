@@ -1,9 +1,11 @@
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -76,7 +78,7 @@ class CaptureTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_check()
 
-    def fixture_window(self, owners):
+    def fixture_window(self, owners, db_records=None, catalog=None):
         root = self.receipt.parent.resolve()
         fixture_bytes = FIXTURE.read_bytes()
         fixture = json.loads(fixture_bytes)
@@ -86,12 +88,14 @@ class CaptureTest(unittest.TestCase):
             dataset_path.parent.mkdir()
             fields = dict(target=stack, fixtureFileSha256=sha256(fixture_bytes), fixtureBodyDigest=fixture["sha256"])
             dataset = dict(fields, schema="p10-fixture-dataset-v1", case="FE-11", fixtureId=fixture["fixtureId"],
-                           fixtureVersion=fixture["version"], expectationSource="fixture",
-                           records={key: fixture[key] for key in ("account", "risk", "products")})
+                           fixtureVersion=fixture["version"], expectationSource="db-truth" if catalog else "fixture",
+                           records=db_records or {key: fixture[key] for key in ("account", "risk", "products")})
             digest = sha256(canonical(dataset))
             dataset_path.write_bytes(canonical(dict(dataset, datasetSha256=digest)))
-            dataset_path.with_name("load-receipt.json").write_bytes(
-                canonical(dict(fields, schema="p10-load-receipt-v1", datasetSha256=digest, stackDbLoaded=False)))
+            receipt = dict(fields, schema="p10-load-receipt-v1", datasetSha256=digest, stackDbLoaded=False)
+            if catalog:
+                receipt.update(expectationSource="db-truth", catalog=catalog)
+            dataset_path.with_name("load-receipt.json").write_bytes(canonical(receipt))
             paths[stack] = str(dataset_path)
             owner["envWitness"] = {"keys": [
                 {"key": key, "value": value}
@@ -99,6 +103,70 @@ class CaptureTest(unittest.TestCase):
                                    ("P10_FIXTURE_DATASET_PATH", str(dataset_path)))
             ]}
         return paths
+
+    def db_truth_window(self, owners):
+        root = self.receipt.parent.resolve()
+        snapshot = root / "catalog-copy.db"
+        with closing(sqlite3.connect(snapshot)) as db:
+            db.executescript("""
+                CREATE TABLE customer_account (account_id, account_label, balance, currency);
+                INSERT INTO customer_account VALUES ('ACC_SHEN_01', 'fixture-account', 77.51, 'CNY');
+                CREATE TABLE suitability_rule (customer_risk_level, fund_risk_level, result);
+                INSERT INTO suitability_rule VALUES ('稳健', 'R1', 'matched'), ('稳健', 'R2', 'matched'),
+                                                    ('稳健', 'R3', 'unmatched');
+                CREATE TABLE fund_product (fund_code, fund_name, currency, min_amount, nav, risk_level, is_on_sale);
+                INSERT INTO fund_product VALUES ('300', 'C', 'CNY', 3, 1.03, 'R2', 1),
+                                                ('200', 'B', 'CNY', 2, 1.02, 'R2', 1),
+                                                ('100', 'A', 'CNY', 1, 1.01, 'R1', 1),
+                                                ('020', 'off-sale', 'CNY', 1, 1, 'R1', 0),
+                                                ('010', 'ineligible', 'CNY', 1, 1, 'R3', 1),
+                                                ('400', 'limit', 'CNY', 4, 1.04, 'R1', 1);
+            """)
+        fixture = json.loads(FIXTURE.read_bytes())
+        records = {
+            "account": dict(accountLabel="fixture-account", balance="77.51", availableBalance="77.51", currency="CNY"),
+            "risk": fixture["risk"],
+            "products": [
+                dict(id="100", name="A", currency="CNY", minAmount="1.00", nav="1.0100", risk="R1"),
+                dict(id="200", name="B", currency="CNY", minAmount="2.00", nav="1.0200", risk="R2"),
+                dict(id="300", name="C", currency="CNY", minAmount="3.00", nav="1.0300", risk="R2"),
+            ],
+        }
+        catalog = dict(dbPath=str(root / "recorded-source.db"), dbSha256=sha256(snapshot.read_bytes()),
+                       customerRiskLabel="稳健", selectedIds=["100", "200", "300"])
+        return self.fixture_window(owners, records, catalog), snapshot
+
+    def test_rejects_a_different_snapshot_even_when_records_match(self):
+        root = self.receipt.parent.resolve()
+        owners = {"legacy": {}, "jiuwen": {}}
+        datasets, snapshot = self.db_truth_window(owners)
+        with closing(sqlite3.connect(snapshot)) as db:
+            db.execute("PRAGMA user_version = 17")
+        with self.assertRaisesRegex(ValueError, "does not bind to the private snapshot"):
+            fixture_bindings(root, owners, datasets, snapshot)
+
+    def test_rejects_two_rehashed_datasets_that_disagree_with_sqlite(self):
+        root = self.receipt.parent.resolve()
+        owners = {"legacy": {}, "jiuwen": {}}
+        datasets, snapshot = self.db_truth_window(owners)
+        for name in datasets.values():
+            path = Path(name)
+            dataset = json.loads(path.read_bytes())
+            dataset.pop("datasetSha256")
+            dataset["records"]["products"][0]["nav"] = "8.1234"
+            digest = sha256(canonical(dataset))
+            path.write_bytes(canonical(dict(dataset, datasetSha256=digest)))
+            receipt = path.with_name("load-receipt.json")
+            receipt.write_bytes(canonical(dict(json.loads(receipt.read_bytes()), datasetSha256=digest)))
+        with self.assertRaisesRegex(ValueError, "does not match the DB-truth snapshot"):
+            fixture_bindings(root, owners, datasets, snapshot)
+
+    def test_rejects_db_truth_without_explicit_snapshot(self):
+        root = self.receipt.parent.resolve()
+        owners = {"legacy": {}, "jiuwen": {}}
+        datasets, _ = self.db_truth_window(owners)
+        with self.assertRaisesRegex(ValueError, "does not match the source fixture"):
+            fixture_bindings(root, owners, datasets)
 
     def test_rejects_changed_fixture_even_with_consistent_dataset_digest(self):
         root = self.receipt.parent.resolve()
@@ -125,6 +193,13 @@ class CaptureTest(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows window ownership contract")
     def test_live_capture_observes_two_owned_http_backends(self):
+        self.exercise_live_capture(False)
+
+    @unittest.skipUnless(os.name == "nt", "Windows window ownership contract")
+    def test_live_db_truth_capture_observes_two_owned_http_backends(self):
+        self.exercise_live_capture(True)
+
+    def exercise_live_capture(self, use_db_truth):
         root = self.receipt.parent.resolve()
         evidence = root / "evidence"
         evidence.mkdir()
@@ -171,19 +246,25 @@ class CaptureTest(unittest.TestCase):
             dict(name=name, ports=[port], ready=True, pid=os.getpid(), createdAt=snapshot[port]["createdAt"])
             for name, port in zip(BACKENDS.values(), ports, strict=True)
         ]
-        datasets = self.fixture_window(dict(zip(BACKENDS, owners, strict=True)))
+        owner_map = dict(zip(BACKENDS, owners, strict=True))
+        if use_db_truth:
+            datasets, snapshot_path = self.db_truth_window(owner_map)
+        else:
+            datasets, snapshot_path = self.fixture_window(owner_map), None
         (evidence / "owners.json").write_text(json.dumps(owners), encoding="utf-8")
         (root / "run-meta.json").write_text(json.dumps(dict(runRoot=str(root), result="READY", runId="probe",
                                                           fixtureEnabled=True, components=owners,
                                                           datasets=datasets)), encoding="utf-8")
-        self.assertEqual(0, capture(root))
+        self.assertEqual(0, capture(root, snapshot_path))
         self.assertEqual(list(responses), served)
         result = json.loads((evidence / "business-capture" / "phase-verification.json").read_bytes())
         self.assertEqual("PASS", result["verdict"])
         self.assertEqual("PASS", result["bindingVerdict"])
         self.assertEqual(8, len(result["items"]))
+        binding = json.loads((evidence / "business-capture" / "fixture-binding-before.json").read_bytes())
+        self.assertEqual("db-truth" if use_db_truth else "fixture", binding["expectationSource"])
         with self.assertRaises(FileExistsError):
-            capture(root)
+            capture(root, snapshot_path)
         self.assertEqual(8, len(served))
 
 

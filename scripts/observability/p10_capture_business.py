@@ -5,11 +5,14 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import closing
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from p10_verify_capture import check_body, checks, endpoint, v1_text_length, verify
@@ -44,12 +47,63 @@ def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def fixture_bindings(root, owners, datasets):
+def truth_records(snapshot, fixture):
+    snapshot = snapshot.resolve(strict=True)
+    if any(snapshot.with_name(snapshot.name + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+        raise ValueError("DB-truth snapshot must be a standalone SQLite file")
+    digest = sha256(snapshot.read_bytes())
+    catalog_limit = len(fixture["products"])
+    try:
+        with closing(sqlite3.connect(snapshot.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+            accounts = db.execute(
+                "SELECT account_label, balance, currency FROM customer_account WHERE account_id = ?",
+                ("ACC_SHEN_01",),
+            ).fetchall()
+            products = db.execute(
+                """
+                SELECT fund_code, fund_name, currency, min_amount, nav, risk_level
+                FROM fund_product
+                WHERE is_on_sale = 1 AND risk_level IN (
+                    SELECT fund_risk_level FROM suitability_rule
+                    WHERE customer_risk_level = ? AND result = 'matched'
+                )
+                ORDER BY fund_code ASC LIMIT ?
+                """,
+                ("稳健", catalog_limit),
+            ).fetchall()
+        if len(accounts) != 1 or len(products) != catalog_limit:
+            raise ValueError("DB-truth snapshot does not contain the expected account and catalog sample")
+        label, balance, currency = accounts[0]
+        balance = f"{Decimal(str(balance)):.2f}"
+        records = {
+            "account": {"accountLabel": label, "balance": balance, "availableBalance": balance,
+                        "currency": currency},
+            "risk": fixture["risk"],
+            "products": [
+                {"id": code, "name": name, "currency": currency, "minAmount": f"{Decimal(str(minimum)):.2f}",
+                 "nav": f"{Decimal(str(nav)):.4f}", "risk": risk}
+                for code, name, currency, minimum, nav, risk in products
+            ],
+        }
+    except (sqlite3.Error, InvalidOperation) as error:
+        raise ValueError("could not read the DB-truth snapshot") from error
+    if sha256(snapshot.read_bytes()) != digest:
+        raise ValueError("DB-truth snapshot changed while reading")
+    return records, {"path": str(snapshot), "sha256": digest}
+
+
+def fixture_bindings(root, owners, datasets, truth_snapshot=None):
     fixture_bytes = FIXTURE.read_bytes()
     fixture = json.loads(fixture_bytes)
     source_sha = sha256(fixture_bytes)
-    expected_records = canonical({key: fixture[key] for key in ("account", "risk", "products")})
+    records = {key: fixture[key] for key in ("account", "risk", "products")}
+    snapshot = None
+    if truth_snapshot is not None:
+        records, snapshot = truth_records(truth_snapshot, fixture)
+    expected_records = canonical(records)
+    mode = "db-truth" if snapshot else "fixture"
     bindings = {}
+    catalog_source = None
     for stack, owner in owners.items():
         path = Path(datasets[stack])
         if not path.is_absolute() or not path.resolve().is_relative_to(root):
@@ -72,15 +126,18 @@ def fixture_bindings(root, owners, datasets):
             "fixtureVersion": fixture["version"],
             "fixtureFileSha256": source_sha,
             "fixtureBodyDigest": fixture["sha256"],
-            "expectationSource": "fixture",
+            "expectationSource": mode,
         }
         if any(dataset.get(key) != value for key, value in dataset_id.items()) \
                 or canonical(dataset.get("records")) != expected_records:
-            raise ValueError(f"{stack} dataset does not match the source fixture")
+            source = "DB-truth snapshot" if snapshot else "source fixture"
+            raise ValueError(f"{stack} dataset does not match the {source}")
         payload = {key: value for key, value in dataset.items()
                    if key not in {"datasetSha256", "loadedAt", "destination"}}
         digest = sha256(canonical(payload))
         receipt_path = path.with_name("load-receipt.json")
+        if not receipt_path.resolve(strict=True).is_relative_to(root):
+            raise ValueError(f"{stack} receipt is outside the private window")
         receipt_bytes = receipt_path.read_bytes()
         receipt = json.loads(receipt_bytes)
         if dataset.get("datasetSha256") != digest or any(
@@ -90,11 +147,24 @@ def fixture_bindings(root, owners, datasets):
             }.items()
         ):
             raise ValueError(f"{stack} dataset load receipt mismatch")
+        if receipt.get("expectationSource", "fixture") != mode:
+            raise ValueError(f"{stack} load receipt expectation source mismatch")
+        if snapshot:
+            catalog = receipt["catalog"]
+            source_path = Path(catalog["dbPath"])
+            if (not source_path.is_absolute() or source_path.resolve() == Path(snapshot["path"])
+                    or (catalog_source is not None and source_path.resolve() != catalog_source)
+                    or catalog["dbSha256"] != snapshot["sha256"] or catalog["customerRiskLabel"] != "稳健"
+                    or catalog["selectedIds"] != [product["id"] for product in records["products"]]):
+                raise ValueError(f"{stack} DB-truth load receipt does not bind to the private snapshot")
+            catalog_source = source_path.resolve()
         bindings[stack] = {"path": str(path), "fileSha256": sha256(data_bytes), "datasetSha256": digest,
                            "receiptPath": str(receipt_path), "receiptSha256": sha256(receipt_bytes),
                            "stackDbLoaded": receipt.get("stackDbLoaded")}
     return {"scope": "startup injection and dataset bytes", "sourcePath": str(FIXTURE),
-            "fixtureFileSha256": source_sha, "fixtureVersion": fixture["version"], "stacks": bindings}
+            "fixtureFileSha256": source_sha, "fixtureVersion": fixture["version"], "expectationSource": mode,
+            **({"dbTruthSnapshot": snapshot, "recordedCatalogPath": str(catalog_source)} if snapshot else {}),
+            "stacks": bindings}
 
 
 def listener_snapshot(ports):
@@ -152,11 +222,11 @@ def window_owners(root):
     return run_id, owners, meta["datasets"]
 
 
-def capture(root):
+def capture(root, truth_snapshot=None):
     root = root.resolve(strict=True)
     run_id, owners, datasets = window_owners(root)
     require_live_owners(owners)
-    binding = fixture_bindings(root, owners, datasets)
+    binding = fixture_bindings(root, owners, datasets, truth_snapshot)
     output = root / "evidence" / "business-capture"
     output.mkdir()
     write_json(output / "fixture-binding-before.json", binding)
@@ -200,7 +270,7 @@ def capture(root):
     write_json(receipt, {"schema": "p10-pl-captures-v1", "runId": run_id, "captures": entries, "verdict": verdict})
     result = verify(receipt)
     try:
-        if fixture_bindings(root, owners, datasets) != binding:
+        if fixture_bindings(root, owners, datasets, truth_snapshot) != binding:
             raise ValueError("fixture bytes or load receipt changed during capture")
         require_live_owners(owners)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
@@ -223,14 +293,16 @@ def main():
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--check-fixture-only", action="store_true",
                         help="inspect recorded dataset bindings without a live process or business request")
+    parser.add_argument("--db-truth-snapshot", type=Path,
+                        help="verify the DB-truth mode against a private standalone SQLite copy")
     args = parser.parse_args()
     try:
         if args.check_fixture_only:
             root = args.run_root.resolve(strict=True)
             _, owners, datasets = window_owners(root)
-            print(json.dumps(fixture_bindings(root, owners, datasets), ensure_ascii=False, indent=2))
+            print(json.dumps(fixture_bindings(root, owners, datasets, args.db_truth_snapshot), ensure_ascii=False, indent=2))
             return 0
-        return capture(args.run_root)
+        return capture(args.run_root, args.db_truth_snapshot)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         return 2
