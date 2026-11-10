@@ -10,14 +10,24 @@ import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.metrics.SdkRootCohortQuery;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.RedisMetricsSnapshotRepository;
 import com.observability.repository.SpanRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +43,55 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class MetricsQueryServiceGovernedQueryTest {
+
+    @Test
+    void sdkRootCohortKeepsOtherGrantedSystemsOnTheirSqlPath() {
+        String bank = "mobile-bank-jiuwen-java";
+        String spring = "mbank-demo";
+        long toMs = System.currentTimeMillis() - 1000;
+        Instant to = Instant.ofEpochMilli(toMs);
+        var db = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        new ResourceDatabasePopulator(new ClassPathResource("controlled-ddl/sdk-root-cohort-v1.sql")).execute(db);
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("insert into obs_sdk_root_source_coverage values(?,?,?,?,?,?,?,?,?,false)",
+                bank, "router", "owner", "epoch", toMs - 300_000, toMs, toMs + 300_000, "roster", 1);
+        jdbc.update("insert into obs_sdk_root_lifecycle_fact values(?,?,?,?,?,?,false)",
+                bank, "root", toMs - 2000, toMs - 1000, "SUCCESS", "terminal");
+        String prefix = "observability.metrics.sdk-root-cohort.";
+        var env = new MockEnvironment().withProperty(prefix + "system-key", bank)
+                .withProperty(prefix + "agent-id", "router").withProperty(prefix + "source-owner", "owner")
+                .withProperty(prefix + "epoch", "epoch").withProperty(prefix + "max-proof-age-ms", "600000")
+                .withProperty("BANK_ROOT_COHORT_SIGNING_KEY", Base64.getEncoder().encodeToString(new byte[32]));
+        var cohort = new SdkRootCohortQuery(jdbc, new DataSourceTransactionManager(db), env);
+        var catalog = new BackendMetricCatalog();
+        var service = service(catalog);
+        ReflectionTestUtils.setField(service, "sdkRootCohortQuery", cohort);
+        service.configureGovernedMetricPorts(q -> { throw new AssertionError("Unexpected hot query"); }, q -> {
+            assertThat(q.readableSystemKeys()).containsExactly(spring);
+            return fresh(q, "sql", 0.75);
+        }, "sql");
+        MetricQuery both = catalog.governQuery("AGT-002", null, to.minusSeconds(300), to, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(spring, bank));
+
+        assertThat(service.queryGoverned(both.withSystemKey(spring)).points())
+                .singleElement().extracting(MetricPoint::value).isEqualTo(0.75);
+        assertThat(service.queryGoverned(both.withSystemKey(bank)).points())
+                .singleElement().extracting(MetricPoint::value).isEqualTo(1.0);
+        MetricQueryResult combined = service.queryGoverned(both);
+        assertThat(combined.source()).isEqualTo("scoped-derived");
+        assertThat(combined.sourceStates()).containsExactlyInAnyOrderEntriesOf(
+                Map.of(spring, MetricDataStatus.FRESH, bank, MetricDataStatus.FRESH));
+        assertThat(combined.points()).extracting(MetricPoint::systemKey).containsExactlyInAnyOrder(spring, bank);
+        assertThat(combined.points()).extracting(MetricPoint::value).containsExactlyInAnyOrder(0.75, 1.0);
+
+        jdbc.update("update obs_sdk_root_source_coverage set covered_through=? where system_key=?", toMs - 1, bank);
+        assertThat(service.queryGoverned(both.withSystemKey(bank)).status()).isEqualTo(MetricDataStatus.NO_DATA);
+        MetricQueryResult partial = service.queryGoverned(both);
+        assertThat(partial.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(partial.sourceStates()).containsExactlyInAnyOrderEntriesOf(
+                Map.of(spring, MetricDataStatus.FRESH, bank, MetricDataStatus.NO_DATA));
+        assertThat(partial.points()).singleElement().extracting(MetricPoint::systemKey).isEqualTo(spring);
+    }
 
     @Test
     void sqlDenominatorWithoutTerminalSourceDoesNotReachUiAsFreshZero() {

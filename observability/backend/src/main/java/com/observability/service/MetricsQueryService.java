@@ -234,6 +234,10 @@ public class MetricsQueryService {
         if (catalogState != null) {
             return catalogState;
         }
+        if (usesSdkRootCohort(query) && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
+            return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
+                    scoped -> queryGoverned(scoped, derivationStack)).withSource("scoped-derived");
+        }
         if (descriptor != null
                 && descriptor.instrument() == MetricInstrument.DERIVED
                 && !descriptor.derivedSourceIds().isEmpty()) {
@@ -279,7 +283,9 @@ public class MetricsQueryService {
     }
 
     private boolean usesSdkRootCohort(MetricQuery query) {
-        return sdkRootCohortQuery != null && "sql".equalsIgnoreCase(governedQuerySource) && "AGT-002".equals(query.metricId());
+        return sdkRootCohortQuery != null && "sql".equalsIgnoreCase(governedQuerySource)
+                && "AGT-002".equals(query.metricId()) && query.hasResolvedSystemScope()
+                && query.readableSystemKeys().contains(sdkRootCohortQuery.systemKey());
     }
 
     private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack) {

@@ -56,6 +56,10 @@ public class SdkRootCohortQuery implements MetricQueryPort {
         signingKey = new SecretKeySpec(key, "HmacSHA256");
     }
 
+    public String systemKey() {
+        return system;
+    }
+
     public String accept(byte[] bytes, String digest, String signature) {
         if (bytes.length == 0 || bytes.length > MAX_BODY || !hex(digest) || !hex(signature)
                 || !digest.equals(sha(bytes)) || !MessageDigest.isEqual(HexFormat.of().parseHex(signature), mac(bytes))) {
