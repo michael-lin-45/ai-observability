@@ -43,6 +43,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+. (Join-Path $PSScriptRoot 'jiuwen-openai-base.ps1')
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $carrierDir = Join-Path $repoRoot "demo/$Carrier"
 $demoDir = Join-Path $carrierDir 'upstream/fast-intent-versatile-routing-demo'
@@ -74,6 +75,16 @@ function Clean-EnvValue([string]$v) {
   return $t.Trim()
 }
 
+function Get-LocalModelApiKey([string]$RepositoryRoot) {
+  # 单点凭据：生成侧 key 只存在 config/application-local.yml（gitignore），env 文件不再复制一份。
+  $local = Join-Path $RepositoryRoot 'config/application-local.yml'
+  if (!(Test-Path -LiteralPath $local)) { return '' }
+  foreach ($line in (Get-Content -LiteralPath $local)) {
+    if ($line -match '^\s+api-key:\s*(.+?)\s*$') { return ($Matches[1].Trim().Trim("'").Trim('"')) }
+  }
+  return ''
+}
+
 $base = ''; $name = ''; $key = ''
 if ($Tier -eq 'B') {
   foreach ($line in (Get-Content -LiteralPath $envFile)) {
@@ -81,7 +92,11 @@ if ($Tier -eq 'B') {
     elseif ($line -match '^\s*(?:export\s+)?OJ_MODEL_NAME=(.*)$') { $name = Clean-EnvValue $Matches[1] }
     elseif ($line -match '^\s*(?:export\s+)?OJ_MODEL_KEY=(.*)$') { $key = Clean-EnvValue $Matches[1] }
   }
+  # key 优先 env 文件（历史轮次兼容），缺席则回落到 config/application-local.yml 单点来源。
+  if (-not $key) { $key = Get-LocalModelApiKey $repoRoot }
   if (-not $base -or -not $name -or -not $key) { Write-Host 'ERR: 模型三元组不完整（base/name/key）'; exit 2 }
+  # openjiuwen 客户端只拼 "/chat/completions" 不补 /v1（见 jiuwen-openai-base.ps1 开头说明）
+  $base = Add-JiuwenV1Segment $base
   Write-Host "   模型已注入：base 长度 $($base.Length)、模型名 $name、key 长度 $($key.Length)（值不落任何文件与日志）"
 }
 # 变量命名与赋值形态刻意避开"密钥名紧跟等号"这类形状（本仓 secret_scan 允许误报不允许漏报）：

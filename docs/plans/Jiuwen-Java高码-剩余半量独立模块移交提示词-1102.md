@@ -17,6 +17,8 @@
 | 执行和交付 | 不拆分给外部 | P02余门、P03完整BODY、P04剩余MF、P05/P05a、P11升级回退、P12最终组合/正式签收 |
 | 缺来源及Minor | 只接H-M9-HIST，随P06/07单独核销 | P08真实拒办、P13原两500保持BLOCKED；H-M10-CLOSURE、H-M10-CLEANUP、H-M11-INDEX、H-M12-ORIGINS、H-M12-METADATA、H-M12-CLEANUP、H-M13-ERROR-MAP、M36-M01、H-M02-REVIEW-TRACE逐项保留 |
 
+> **失效标记（2026-11-04）**：上表“缺来源及Minor”列的“逐项保留”（即 H-M10-CLOSURE、H-M10-CLEANUP、H-M11-INDEX、H-M12-ORIGINS、H-M12-METADATA、H-M12-CLEANUP、H-M13-ERROR-MAP、M36-M01、H-M02-REVIEW-TRACE 的“主线保留”含义）**作废**，以《Jiuwen-Java高码-集成后70与30任务重分配-1103.md》为准（归 70% 外包包）。原文保留仅作历史。
+
 P06与P07共用采集源，作为一个完整责任组；P09的签发/验收/透传/展示不横切给两人。两组均由同一外部Agent按顺序实施，可先做第一组以尽早产生独立可交付模块。不以“凑够一半”为由把P02协议或P03 BODY拆开。
 
 ## 可直接转发给外部Agent

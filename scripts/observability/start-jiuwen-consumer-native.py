@@ -24,7 +24,7 @@ def main():
     ap.add_argument("--data-dir",type=pathlib.Path,required=True)
     ap.add_argument("--closure-root",type=pathlib.Path,required=True)
     ap.add_argument("--vault-root",type=pathlib.Path,required=True)
-    ap.add_argument("--model",default="qwen3.7-flash-2026-07-15")
+    ap.add_argument("--model",default="sensenova-6.8-flash-lite")
     ap.add_argument("--verify-only",action="store_true")
     ap.add_argument("--startup-budget",type=int,default=180)
     args=ap.parse_args()

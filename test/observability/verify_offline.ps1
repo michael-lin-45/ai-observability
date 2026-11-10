@@ -21,6 +21,7 @@ $release = Join-Path $ReleaseRoot $ReleaseId
 $manifestPath = Join-Path $release 'manifest.json'
 $manifest = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($manifestPath))
 $baselinePath = [string]$manifest.executionInputsBaseline.path
+$baselineDoc = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($baselinePath))
 $check = Join-Path $RunRoot ('verify-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $check | Out-Null
 $summary = [ordered]@{ releaseId = $ReleaseId; manifestPath = $manifestPath; baselinePath = $baselinePath; checks = New-Object System.Collections.Generic.List[object] }
@@ -32,14 +33,32 @@ function Add-Check([string]$Name, [bool]$Ok, [string]$Observed) {
   Write-Output ("{0} {1} {2}" -f $tag, $Name, $Observed)
 }
 
+function Get-FrozenBlobBytes([string]$Role) {
+  # Frozen commit/blob, never HEAD: an already-frozen candidate must replay the same bytes
+  # after HEAD moves. A missing role, missing commit/ref or digest mismatch fails here.
+  $entry = @($baselineDoc.entries) | Where-Object { [string]$_.role -eq $Role } | Select-Object -First 1
+  if (-not $entry) { throw ('baseline role missing: ' + $Role) }
+  if ([string]::IsNullOrWhiteSpace([string]$entry.sourceCommit) -or [string]::IsNullOrWhiteSpace([string]$entry.sourceRef)) {
+    throw ('baseline role ' + $Role + ' has no frozen commit/ref')
+  }
+  $spec = ([string]$entry.sourceCommit) + ':' + [string]$entry.sourceRef
+  $bytes = Get-P06GitBlobBytes -Repo $Repo -Spec $spec
+  $sha = Get-P06BytesSha256 -Bytes $bytes
+  $expected = [string]$entry.sourceSha256
+  if ([string]::IsNullOrWhiteSpace($expected)) { $expected = [string]$entry.expectedSha256 }
+  if ([string]::IsNullOrWhiteSpace($expected)) { throw ('baseline role ' + $Role + ' has no pinned digest') }
+  if ($sha -ne $expected.ToLower()) { throw ('frozen blob mismatch for ' + $Role + ': expected=' + $expected + ' actual=' + $sha + ' spec=' + $spec) }
+  return $bytes
+}
+
 function Get-ActualEntries([string]$RunDirectory) {
-  $fixtureRel = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
-  $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
+  $fixtureRel = ([string](@($baselineDoc.entries) | Where-Object { [string]$_.role -eq 'fixture-model' } | Select-Object -First 1).sourceRef)
+  $rerankerRel = ([string](@($baselineDoc.entries) | Where-Object { [string]$_.role -eq 'mock-reranker-snapshot' } | Select-Object -First 1).sourceRef)
   $fixtureTarget = Join-Path $RunDirectory 'fixtures/deterministic_model.py'
   New-Item -ItemType Directory -Path (Split-Path -Parent $fixtureTarget) -Force | Out-Null
-  [System.IO.File]::WriteAllBytes($fixtureTarget, (Get-P06GitBlobBytes -Repo $Repo -Spec ('HEAD:' + $fixtureRel)))
+  [System.IO.File]::WriteAllBytes($fixtureTarget, (Get-FrozenBlobBytes 'fixture-model'))
   $rerankerTarget = Join-Path $RunDirectory 'mock_reranker.snapshot.py'
-  [System.IO.File]::WriteAllBytes($rerankerTarget, (Get-P06GitBlobBytes -Repo $Repo -Spec ('HEAD:' + $rerankerRel)))
+  [System.IO.File]::WriteAllBytes($rerankerTarget, (Get-FrozenBlobBytes 'mock-reranker-snapshot'))
   $explodedBalance = Join-Path (Join-Path $RunDirectory 'exploded') 'balance'
   if (-not (Test-Path -LiteralPath $explodedBalance)) {
     [System.IO.Compression.ZipFile]::ExtractToDirectory([string]$manifest.balanceJar.path, $explodedBalance)
