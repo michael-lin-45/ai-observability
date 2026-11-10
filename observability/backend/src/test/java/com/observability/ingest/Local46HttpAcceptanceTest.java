@@ -190,11 +190,17 @@ class Local46HttpAcceptanceTest {
         assertThat(query.at("/data/content/0/message").asText()).isEqualTo(MASKED);
         assertNoRaw(query.toString());
         assertThat(OWNED_REDIS.isAlive()).isTrue();
-        assertThat(redis.getRecentLogs()).isNotEmpty().anySatisfy(raw -> {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        List<String> recentLogs = redis.getRecentLogs();
+        while (recentLogs.isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+            recentLogs = redis.getRecentLogs();
+        }
+        assertThat(recentLogs).isNotEmpty().anySatisfy(raw -> {
             try { assertThat(mapper.readTree(raw).path("message").asText()).isEqualTo(MASKED); }
             catch (Exception error) { throw new AssertionError(error); }
         });
-        redis.getRecentLogs().forEach(Local46HttpAcceptanceTest::assertNoRaw);
+        recentLogs.forEach(Local46HttpAcceptanceTest::assertNoRaw);
     }
 
     @Test void session06MalformedSiblingIsQuarantinedWhileGoodItemsAndRetryContinue() throws Exception {

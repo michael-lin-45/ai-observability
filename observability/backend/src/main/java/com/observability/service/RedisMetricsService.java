@@ -1,12 +1,15 @@
 package com.observability.service;
 
 import com.observability.redis.ObservabilityRedisKeys;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -34,6 +37,12 @@ public class RedisMetricsService {
     );
 
     private final StringRedisTemplate redis;
+    private final ThreadPoolExecutor recentLogWriter = new ThreadPoolExecutor(
+            1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(128), task -> {
+                Thread worker = new Thread(task, "obs-recent-logs");
+                worker.setDaemon(true);
+                return worker;
+            }, new ThreadPoolExecutor.DiscardPolicy());
 
     @Autowired
     public RedisMetricsService(StringRedisTemplate redis, ObservabilityRedisKeys redisKeys) {
@@ -351,10 +360,16 @@ public class RedisMetricsService {
     }
 
     public void pushRecentLog(String logJson) {
-        safeOp(() -> {
+        // H2 already holds the log. Drop cache updates at capacity instead of delaying the OTLP response.
+        recentLogWriter.execute(() -> safeOp(() -> {
             redis.opsForList().leftPush(LOGS_RECENT, logJson);
             redis.opsForList().trim(LOGS_RECENT, 0, 999);
-        });
+        }));
+    }
+
+    @PreDestroy
+    void stopRecentLogWriter() {
+        recentLogWriter.shutdownNow();
     }
 
     public List<String> getRecentLogs() {
