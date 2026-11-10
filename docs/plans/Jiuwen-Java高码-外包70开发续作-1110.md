@@ -203,6 +203,13 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 主线原 POM 所需 Core 0.1.16 由历史隔离仓 SHA 固定，18 项定向测试通过。实际 JAR `e55116b5652eb3e484d39cd58985539636576cd1d0ca21e43c76917bbeed352e` 的 4 条私有 SSE 覆盖原余额、原理财、绑定后的 SQLite 余额和错客户 `ACCOUNT_NO_AVAILABLE`。过程使用回环协议应答端，认证平台、浏览器和正式案分列。先前的依赖缺件和错写负控期望码原件均保留。下一步在此层上接同版只读夹具。[差分与原件](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-readonly-account-lock.json)
 
 
+### Workflow 主线源适配 ② 同版只读夹具
+
+在账户层之后增加五文件。开关开启时，私有启动目录下的 jiuwen 数据集和冷 SQLite 都须与显式 SHA 匹配。夹具仅作为校验和风险准入，推荐实际执行原注册工具。将原工具返回的代码、名称、风险、净值或年化、起购额和币种逐项对照固定夹具后再交原输出链。关闭保留主线原理财筛选，开启时越界风险不返回夹具产品。
+
+19 项定向测试通过，固定包 `da018250fe515ef7f5917874d8f029b731f937e69f2fe30f31854d42a046c615` 的 8 条私有 SSE 通过。错目标、错夹具 SHA、错 SQLite SHA 三次实际启动均退出 1；异风险与购买请求无夹具结果。此运行使用回环协议应答端。下一步在这两层上附加只读 SSE 卡片。[差分与原件](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-readonly-fixture-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
