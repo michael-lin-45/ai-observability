@@ -63,7 +63,7 @@ W `8e4d945` 让源读取、编译和运行共享首错保留策略。进程回�
 - H-M13-ERROR-MAP `a833434`。两个真实 Error 故障腿比较完整确定性工具返回 Map。旧判据 6/10、四种变异漏判，修后 10/10。无生产源码差分。
 - H-M02-REVIEW-TRACE。主线原 `76ff19e` 的 review 回执逐项列出两个 Important 和唯一 Minor，Minor 对应非法 ISO offset 被归一化。原作者当时升为 Important 并同批修复。当前 W oracle 组件复验 16/16。该条审计定位完成，EVT-10 原生状态另记。
 
-M36-M01 已按 Runtime 当前 `130af877` 准备[只改测试的补丁](../tests/observability/evidence/closure70-c11-1110/m36-typed-http-test.patch)。V1、legacy 和 reactive 的 typed 正向用例补 `type=error` 与原请求 `conversation_id` 精确相等断言。Runtime 只读应用检查退出 0，实际 HTTP 测试仍为 NOT_RUN。下一步在独立 Runtime 测试分支运行三路定向回归。[源码与检查回执](../tests/observability/evidence/closure70-c11-1110/m36-typed-http-test-lock.json)
+M36-M01 已按 Runtime 当前 `130af877` 准备[只改测试的补丁](../tests/observability/evidence/closure70-c11-1110/m36-typed-http-test.patch)。V1、legacy 和 reactive 的 typed 正向用例补 `type=error` 与原请求 `conversation_id` 精确相等断言。原分包只读应用检查退出 0。主线随后在独立 Runtime 副本执行 Servlet 与 WebFlux 的 27 项 HTTP 回归，实际退出 0，V1、legacy、reactive 三条 typed 正向均核对原 type 和会话 ID。两个接入 R 的测试文件和两份原 XML 已逐 SHA 复核，M36-M01 按测试补门范围完成。[主线接收复核锁](../tests/observability/evidence/closure70-c11-1110/m36-typed-http-intake-lock.json)[源码与检查回执](../tests/observability/evidence/closure70-c11-1110/m36-typed-http-test-lock.json)
 
 ### P09 C-11 原 UI 契约草案
 
@@ -234,7 +234,7 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 | P07/H-M9 | 已批准的 D67 真实 provider 源可复用。逐调用唯一性需用同候选的独立受控调用原件对账，需主线协作核定 provider 见证来源与可用制品。 | D54 原归档限定复核已完成。保留 AGT-020 WAITING_SOURCE。 |
 | P05/P05a | Root 裁定与辅助完成的可消费接口、模型完成和真实 attempt 仍缺同一窗口。THINK/Replay 待原 owner 提供安全投影与 Replay 原件。 | 继续使用 r18/r6 各自边界。现有求值器拒绝以其它 attempt 的辅助信号推断当前 Root。 |
 | P09 C-11 | W 的 1106 工单记载历史 `window-1106n` 八项联调与 1107 停放。原停放路径和该窗目录当前均不在 W，历史结论按工单范围留存。主线已提供 `b8101c3` 原身份包和固定 JAR，不应重写 verifier 或 Redis owner。新 HTTP 装配需要在当前 workflow 构建中只恢复 C-11 所需调用链，明确新会话创建引用的稳定来源与请求头映射。C12/C13 待主线原执行，受限 D87 不能作为公开接线。 | gateway 转发已补安全负控。私有制品和网关联调已通过，主线独立复核后补原 UI 绑定卡片。 |
-| 工具 Minor | H-M11-INDEX 组件补门已交。M36-M01 需独立 Runtime 测试位置。 | M10、M12、M13 和 M02 审计证据已登记。M36-M01 仍待独立 Runtime 测试位置。 |
+| 工具 Minor | H-M11-INDEX 组件补门已交。M36-M01 已由主线在独立 Runtime 副本复跑并接入两个测试文件。 | M10、M12、M13 和 M02 审计证据已登记。 |
 
 ## 主线协作
 
