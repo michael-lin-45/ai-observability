@@ -63,6 +63,55 @@ function renderData(withDriver = false) {
 }
 
 describe('指标监控共享范围接线', () => {
+  test('切换时间范围后，新查询完成前不返回旧桶值或旧刷新时间', async () => {
+    let finish;
+    fetchMetricBatch.mockResolvedValueOnce({
+      data: { 'USG-002': { ...BATCH_DATA['USG-002'], points: [{ value: 7 }] } },
+      meta: { applied_systems: ['mbank-demo', 'crm'] },
+    }).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const wrapper = ({ children }) => <SystemScopeProvider>{children}</SystemScopeProvider>;
+    const { result, rerender } = renderHook(({ rangeKey }) => useMetricMonitorData(rangeKey), {
+      wrapper, initialProps: { rangeKey: '24h' },
+    });
+    await waitFor(() => expect(result.current.results['USG-002']?.points[0].value).toBe(7));
+    expect(result.current.lastRefresh).toBeInstanceOf(Date);
+
+    rerender({ rangeKey: '30m' });
+    await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalledTimes(2));
+    expect(result.current.loading).toBe(true);
+    expect(result.current.results).toEqual({});
+    expect(result.current.lastRefresh).toBeNull();
+
+    await act(async () => { finish({
+      data: { 'USG-002': { ...BATCH_DATA['USG-002'], status: 'NO_DATA' } },
+      meta: { applied_systems: ['mbank-demo', 'crm'] },
+    }); });
+    expect(result.current.results['USG-002']).toMatchObject({ status: 'NO_DATA', points: [] });
+  });
+
+  test('从全部授权系统切到单系统时，旧范围指标值不在新范围回显', async () => {
+    let finish;
+    fetchMetricBatch.mockResolvedValueOnce({
+      data: { 'USG-002': { ...BATCH_DATA['USG-002'], points: [{ value: 21 }] } },
+      meta: { applied_systems: ['mbank-demo', 'crm'] },
+    }).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const wrapper = ({ children }) => <SystemScopeProvider>{children}</SystemScopeProvider>;
+    const { result } = renderHook(() => ({ ...useMetricMonitorData('24h'), selectSystem: useSystemScope().selectSystem }),
+      { wrapper });
+    await waitFor(() => expect(result.current.results['USG-002']?.points[0].value).toBe(21));
+
+    act(() => { result.current.selectSystem('crm'); });
+    await waitFor(() => expect(fetchMetricBatch).toHaveBeenLastCalledWith(expect.objectContaining({ systemKey: 'crm' })));
+    expect(result.current.results).toEqual({});
+    expect(result.current.lastRefresh).toBeNull();
+
+    await act(async () => { finish({
+      data: { 'USG-002': { ...BATCH_DATA['USG-002'], points: [{ value: 0 }] } },
+      meta: { applied_systems: ['crm'] },
+    }); });
+    expect(result.current.results['USG-002']).toMatchObject({ status: 'FRESH', points: [{ value: 0 }] });
+  });
+
   test('卸载后迟到的不符meta不得刷新me或重试旧查询', async () => {
     let finish;
     fetchMetricBatch.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));

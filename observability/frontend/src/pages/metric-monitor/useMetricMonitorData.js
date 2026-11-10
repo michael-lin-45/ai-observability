@@ -4,6 +4,8 @@ import useGlobalRefresh from '../../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../../hooks/useScopedQuery';
 import { normalizeCatalogPayload, rangeToQuery } from './metricMonitorModel';
 
+const EMPTY_RESULTS = Object.freeze({});
+
 function unavailableResults(metricIds) {
   return Object.fromEntries(metricIds.map((metricId) => [metricId, {
     metricId,
@@ -38,12 +40,13 @@ export default function useMetricMonitorData(rangeKey) {
     metrics: [],
   });
   const [catalogLoaded, setCatalogLoaded] = useState(false);
-  const [results, setResults] = useState({});
+  const [batch, setBatch] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [lastRefresh, setLastRefresh] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const batchAbortRef = useRef(null);
+  const queryKey = `${scopeGeneration}:${rangeKey}`;
+  const visibleBatch = ready && batch?.queryKey === queryKey ? batch : null;
 
   const refresh = useCallback(() => setRefreshToken((token) => token + 1), []);
 
@@ -74,7 +77,7 @@ export default function useMetricMonitorData(rangeKey) {
     // L8 §N.10.1 规则1/4：目录是全局字典照常加载；批量查询受共享范围门控。
     if (!ready) {
       batchAbortRef.current?.abort();
-      setResults({});
+      setBatch(null);
       setError(mode === 'none'
         ? '尚未获系统授权，指标批量查询已停用。'
         : mode === 'selection-required'
@@ -87,6 +90,7 @@ export default function useMetricMonitorData(rangeKey) {
     const controller = new AbortController();
     batchAbortRef.current = controller;
     const query = rangeToQuery(rangeKey, new Date());
+    setBatch(previous => previous?.queryKey === queryKey ? previous : null);
     setLoading(true);
     setError(null);
     // L8 §N.10.1 规则2/5：single/all 从共享范围取数 + applied_systems 校验（legacy 不校验）。
@@ -107,12 +111,19 @@ export default function useMetricMonitorData(rangeKey) {
     )
       .then((payload) => {
         if (controller.signal.aborted) return;
-        setResults(completeResults(metricIds, validateScope ? payload.data : payload, query, systemKey));
-        setLastRefresh(new Date());
+        setBatch({
+          queryKey,
+          results: completeResults(metricIds, validateScope ? payload.data : payload, query, systemKey),
+          lastRefresh: new Date(),
+        });
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        setResults(unavailableResults(metricIds));
+        setBatch(previous => ({
+          queryKey,
+          results: unavailableResults(metricIds),
+          lastRefresh: previous?.queryKey === queryKey ? previous.lastRefresh : null,
+        }));
         setError(err?.message || '指标批量查询失败，当前卡片均标记为不可用。');
       })
       .finally(() => {
@@ -120,16 +131,16 @@ export default function useMetricMonitorData(rangeKey) {
       });
     return () => { controller.abort(); };
     // scopeGeneration 进依赖：generation 变化强制重取；scope 只取 refreshScope（稳定）。
-  }, [catalogLoaded, catalogState.metrics, rangeKey, refreshToken, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
+  }, [catalogLoaded, catalogState.metrics, rangeKey, queryKey, refreshToken, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
 
   useGlobalRefresh(refresh);
 
   return {
     ...catalogState,
-    results,
-    loading,
+    results: visibleBatch?.results ?? EMPTY_RESULTS,
+    loading: loading || (ready && catalogLoaded && catalogState.metrics.length > 0 && !visibleBatch),
     error,
-    lastRefresh,
+    lastRefresh: visibleBatch?.lastRefresh ?? null,
     refresh,
   };
 }
