@@ -117,6 +117,8 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
 
+主线补交的 `adapter-full-r03/raw-otlp/6-3.pb` 与 `actual-genai-two-calls.pb` 原字节一致。私有解码退出 0。`openjiuwen.gen_ai.model.v1` 的秒直方图单点 count=2、sum=0.0041231 s、exemplars=0，属性仅有模型与操作名。由此保留两调用组件出口证据；原 SDK owner、逐调用独立身份及 `AGT-020` 继续按 `WAITING_SOURCE`。[OTLP 原件和解码回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-two-calls-wire-audit.json)
+
 ## 待源与待裁决
 
 | 单元 | 待确认点 | 可独立推进的工作 |
