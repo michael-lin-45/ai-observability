@@ -63,6 +63,8 @@ W `8e4d945` 让源读取、编译和运行共享首错保留策略。进程回�
 - H-M13-ERROR-MAP `a833434`。两个真实 Error 故障腿比较完整确定性工具返回 Map。旧判据 6/10、四种变异漏判，修后 10/10。无生产源码差分。
 - H-M02-REVIEW-TRACE。主线原 `76ff19e` 的 review 回执逐项列出两个 Important 和唯一 Minor，Minor 对应非法 ISO offset 被归一化。原作者当时升为 Important 并同批修复。当前 W oracle 组件复验 16/16。该条审计定位完成，EVT-10 原生状态另记。
 
+M36-M01 已按 Runtime 当前 `130af877` 准备[只改测试的补丁](../tests/observability/evidence/closure70-c11-1110/m36-typed-http-test.patch)。V1、legacy 和 reactive 的 typed 正向用例补 `type=error` 与原请求 `conversation_id` 精确相等断言。Runtime 只读应用检查退出 0，实际 HTTP 测试仍为 NOT_RUN。下一步在独立 Runtime 测试分支运行三路定向回归。[源码与检查回执](../tests/observability/evidence/closure70-c11-1110/m36-typed-http-test-lock.json)
+
 ### P09 C-11 原 UI 契约草案
 
 主线确认原 UI 的认证来源 `WAITING_SOURCE`。以 U `8c520aa` 私有副本交[会话准入模块补丁](../tests/observability/evidence/closure70-c11-1110/ui-session-contract.patch)，U 当前只读应用检查退出 0。草案仅在标签页存储创建引用，刷新及网络重试沿用同一引用，用户显式新建时轮换。创建成功消费 201/200 返回的权威会话，缺身份、401/403、畸形回执与迟到旧结果均不发 chat。严格 TypeScript 编译退出 0，契约 7/7。下一步取得真实认证 owner 后，再将草案接到原 UI，验证真实 shown/clicked 和办理漏斗。
