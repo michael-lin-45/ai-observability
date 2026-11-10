@@ -133,6 +133,10 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 - **启动与业务隔离。** 两个 profile 同时启用时，专用 Logback filter 初始化即要求四个实际 JVM 参数，后续 Spring bean 同样检查。固定 JAR 实际启动的错 producer、缺传播保护、缺 Logback 自动出口禁用、缺 JUL 禁用四个负控均在 Logback 初始化退出 1。Spring 属性不能替代 JVM 条件。观察器 `RuntimeException` 在控制器入口隔离。MockMvc 注入故障前后，HTTP 200、Content-Type、业务 `COMPLETED` 和完整响应字节一致。
 - **制品与运行。** 私有 Maven 目标 14 项全绿。固定 JAR SHA-256 为 `7514f24ae75566592d7e2ef54aa6d13037444e12e467a7c3dd879db060493c55`，封存 149 个嵌套 JAR 摘要。小型 Spring 上下文用该候选类与同字节配置实际连 Java Agent/Collector，四场景通过。默认关闭、零采样无日志，启用单日志匹配 Span 与两个内部 UUID，错 producer 拒绝。全应用复验首次低于既有 3 GiB 门槛，未启动，`BLOCKED`。下一步在达到门槛的独立窗执行固定 JAR 的 Legacy 全应用诊断，再和主线对齐双栈入口。认证平台、正常业务和 FE-11 继续按各自门，正式净变化 0。[适配差分](../tests/observability/evidence/closure70-p10-platform-1110/legacy-governed-turn-log-mainline.patch) · [构建、应用检查和运行回执](../tests/observability/evidence/closure70-p10-platform-1110/legacy-governed-turn-log-mainline-lock.json)
 
+### Legacy 固定主线包全应用复验
+
+`legacy-mainline-runtime-02` 的默认关闭真实 HTTP 已得到预期诊断 `ERROR`，无日志。切零采样前可用内存降至 2,729,529,344 B，按 3 GiB 门提前回收，退出 2。`03` 在每次新 JVM 前保持同一门槛，短时不足可等待，端口所有权冲突直接停止。实际 `java -jar` 四个场景完成，driver 退出 0。四条真实诊断均 HTTP 200、业务 `ERROR`；默认关闭与零采样为 0，启用两条均对上本次 Servlet Span 和内部 UUID，错 producer 启动退出 1。已核固定包 SHA、实际类装载、Collector 输出和五个自有进程离场，旧 0240 JAR 原字节守恒。下一步按主线指定的 0240 平台与私有冷库验证 Legacy 单栈鉴权链。正常业务、双栈、FE-11 和正式案仍按各自门。[全应用原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-mainline-full-runtime-lock.json)
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
