@@ -420,27 +420,22 @@ function Test-ListenerOwned([int]$Port, [int]$RootPid, [object[]]$Snapshot) {
 }
 
 function Invoke-Build {
-  param([string]$RunDir, [string]$M2Source, [string]$M2Existing)
+  param([string]$RunDir, [string]$M2Source)
   $result = [ordered]@{ m2 = $null; m2Source = $M2Source; copied = $null; backend = $null; workflow = $null; deps = $null }
-  if ($M2Existing -and (Test-Path $M2Existing)) {
-    $result.m2 = $M2Existing
-    $result.m2Source = 'reused_from_previous_run'
-  } else {
-    if (-not (Test-Path $M2Source)) { throw "私有 Maven 闭包不存在：$M2Source" }
-    # 复制前先核坐标，避免为坏闭包白拷 2.9GB。
-    foreach ($coord in @(
-        'com/openjiuwen/agent-core-java/0.1.17-obs-bank-consumer-1/agent-core-java-0.1.17-obs-bank-consumer-1.jar',
-        'com/openjiuwen/example/bank-acceptance-demo-common/0.1.2/bank-acceptance-demo-common-0.1.2.jar'
-      )) {
-      if (-not (Test-Path (Join-Path $M2Source $coord))) { throw "闭包缺少坐标：$coord（闭包 $M2Source）" }
-    }
-    $m2 = Join-Path $RunDir 'm2-repo'
-    New-Item -ItemType Directory -Path $m2 -Force | Out-Null
-    & robocopy.exe $M2Source $m2 /MIR /NFL /NDL /NJH /NJS /NP /MT:8 | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "robocopy 复制私仓失败：exit=$LASTEXITCODE" }
-    $result.copied = @{ at = (Get-Date).ToUniversalTime().ToString('o'); files = @(Get-ChildItem $m2 -Recurse -File).Count }
-    $result.m2 = $m2
+  if (-not (Test-Path $M2Source)) { throw "私有 Maven 闭包不存在：$M2Source" }
+  # 复制前先核坐标，避免为坏闭包白拷 2.9GB。
+  foreach ($coord in @(
+      'com/openjiuwen/agent-core-java/0.1.17-obs-bank-consumer-1/agent-core-java-0.1.17-obs-bank-consumer-1.jar',
+      'com/openjiuwen/example/bank-acceptance-demo-common/0.1.2/bank-acceptance-demo-common-0.1.2.jar'
+    )) {
+    if (-not (Test-Path (Join-Path $M2Source $coord))) { throw "闭包缺少坐标：$coord（闭包 $M2Source）" }
   }
+  $m2 = Join-Path $RunDir 'm2-repo'
+  New-Item -ItemType Directory -Path $m2 -Force | Out-Null
+  & robocopy.exe $M2Source $m2 /MIR /NFL /NDL /NJH /NJS /NP /MT:8 | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "robocopy 复制私仓失败：exit=$LASTEXITCODE" }
+  $result.copied = @{ at = (Get-Date).ToUniversalTime().ToString('o'); files = @(Get-ChildItem $m2 -Recurse -File).Count }
+  $result.m2 = $m2
 
   $m2Arg = "-Dmaven.repo.local=$($result.m2)"
   $buildDir = Join-Path $RunDir 'build'
@@ -732,8 +727,10 @@ function Invoke-WindowRun {
     if (-not (Test-Path $TOKEN_FILE)) { throw "ingest token 权威文件不存在：$TOKEN_FILE" }
     $token = (Get-Content $TOKEN_FILE -Raw).Trim()
 
-    if ($ReuseBuildDir -and (Test-Path (Join-Path $ReuseBuildDir 'deps-summary.json'))) {
-      $deps = Read-JsonFile (Join-Path $ReuseBuildDir 'deps-summary.json')
+    if ($ReuseBuild) {
+      $depsSummaryFile = Join-Path $ReuseBuild 'deps-summary.json'
+      $deps = Read-JsonFile $depsSummaryFile
+      if (-not $deps) { throw "复用构建清单缺失或无效：$depsSummaryFile" }
       $jars = @()
       foreach ($jar in @($deps.jars)) {
         $exists = $jar -and $jar.jar -and (Test-Path $jar.jar)
@@ -749,11 +746,13 @@ function Invoke-WindowRun {
       $m2Path = $deps.privateRepo
       $m2Exists = [bool]($m2Path -and (Test-Path $m2Path))
       $complete = $m2Exists -and ($jars.Count -ge 2) -and (@($jars | Where-Object { -not $_.matches }).Count -eq 0)
+      Write-Step "复用已构建产物：$ReuseBuild（complete=$complete）"
+      if (-not $complete) { throw "复用构建不完整：$ReuseBuild（私仓存在=$m2Exists，jar 校验见 build.jars）" }
       $build = [ordered]@{
-        reusedFrom = $ReuseBuildDir
-        reuseSourceRun = Split-Path -Parent $ReuseBuildDir
-        depsSummaryDir = $ReuseBuildDir
-        depsSummaryFile = (Join-Path $ReuseBuildDir 'deps-summary.json')
+        reusedFrom = $ReuseBuild
+        reuseSourceRun = Split-Path -Parent $ReuseBuild
+        depsSummaryDir = $ReuseBuild
+        depsSummaryFile = $depsSummaryFile
         closureSource = $deps.closureSource
         privateRepo = $m2Path
         privateRepoExists = $m2Exists
@@ -763,11 +762,9 @@ function Invoke-WindowRun {
         backend = @{ jar = $jars[0].jar; sha256 = $jars[0].recordedSha256; bytes = $jars[0].recordedBytes }
         workflow = @{ jar = $jars[1].jar; sha256 = $jars[1].recordedSha256; bytes = $jars[1].recordedBytes }
       }
-      Write-Step "复用已构建产物：$ReuseBuildDir（complete=$complete）"
-      if (-not $complete) { throw "复用构建不完整：$ReuseBuildDir（私仓存在=$m2Exists，jar 校验见 build.jars）" }
     } else {
       Write-Step '构建（私有 Maven 仓 + 隔离输出）'
-      $build = Invoke-Build -RunDir $RunDir -M2Source $ClosureRepo -M2Existing $ReuseBuild
+      $build = Invoke-Build -RunDir $RunDir -M2Source $ClosureRepo
       $build.depsSummaryDir = Split-Path -Parent $build.depsSummary
       $build.depsSummaryFile = $build.depsSummary
       $build.privateRepo = $build.m2
