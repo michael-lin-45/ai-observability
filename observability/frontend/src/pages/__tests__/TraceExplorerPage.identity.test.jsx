@@ -13,10 +13,11 @@ const api = vi.hoisted(() => ({
   fetchTraceDetail: vi.fn(),
 }));
 const sw = vi.hoisted(() => vi.fn());
+const navOn = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client', () => api);
 vi.mock('../../hooks/useGlobalRefresh', () => ({ default: () => {} }));
-vi.mock('../../utils/nav', () => ({ on: () => () => {}, sw }));
+vi.mock('../../utils/nav', () => ({ on: navOn, sw }));
 vi.mock('../../components/TraceTable', () => ({
   default: ({ onViewDetail }) => (
     <div data-testid="trace-table">
@@ -38,10 +39,12 @@ beforeEach(() => {
   api.fetchTraces.mockReset().mockResolvedValue({ content: [], totalElements: 0 });
   api.fetchTraceDetail.mockReset().mockResolvedValue({ traceId: 'trace-1', spanTree: [] });
   sw.mockReset();
+  navOn.mockReset().mockReturnValue(() => {});
   window.history.replaceState(null, '', '/trace');
 });
 
 test('带身份的会话来源：关闭抽屉回跳 restore URL 保全三元组', async () => {
+  api.fetchTraceDetail.mockResolvedValue({ traceId: 'trace-1', systemKeys: ['crm', 'bank'], spanTree: [] });
   window.history.replaceState(
     null,
     '',
@@ -56,6 +59,42 @@ test('带身份的会话来源：关闭抽屉回跳 restore URL 保全三元组'
     '/session?restoreSessionId=sess-1&systemKey=crm&producer=producer-a',
     { replace: true },
   ));
+});
+
+const sessionReturn = 'returnTo=session&returnSessionId=sess-1&returnSystemKey=crm&returnProducer=producer-a';
+
+test.each([
+  `/trace?traceId=trace-1&${sessionReturn}`,
+  `/trace?${sessionReturn}#trace=trace-1`,
+])('会话来源深链拒绝仅归另一系统的同 ID Trace：%s', async (url) => {
+  window.history.replaceState(null, '', url);
+  api.fetchTraceDetail.mockResolvedValue({ traceId: 'trace-1', systemKeys: ['bank'], spanTree: [] });
+  render(<TraceExplorerPage />);
+  await screen.findByText(/链路不存在或无权访问/);
+  expect(screen.queryByTestId('trace-drawer')).toBeNull();
+});
+
+test('已挂载的 Trace 页收到会话导航时仍核对来源系统', async () => {
+  api.fetchTraceDetail.mockResolvedValue({ traceId: 'trace-1', systemKeys: ['bank'], spanTree: [] });
+  render(<TraceExplorerPage />);
+  const listener = navOn.mock.calls.find(([event]) => event === 'trace:open')[1];
+  await act(async () => listener({ detail: {
+    traceId: 'trace-1',
+    returnContext: { returnTo: 'session', sessionId: 'sess-1', systemKey: 'crm', producer: 'producer-a' },
+  } }));
+  expect(screen.getByText(/链路不存在或无权访问/)).toBeInTheDocument();
+  expect(screen.queryByTestId('trace-drawer')).toBeNull();
+});
+
+test('浏览历史切换同 ID Trace 的会话来源时重新核对归属', async () => {
+  api.fetchTraceDetail.mockResolvedValue({ traceId: 'trace-1', systemKeys: ['bank'], spanTree: [] });
+  window.history.replaceState(null, '', '/trace#trace=trace-1');
+  render(<TraceExplorerPage />);
+  await screen.findByTestId('trace-drawer');
+  window.history.replaceState(null, '', `/trace?${sessionReturn}#trace=trace-1`);
+  await act(async () => window.dispatchEvent(new PopStateEvent('popstate')));
+  await screen.findByText(/链路不存在或无权访问/);
+  expect(screen.queryByTestId('trace-drawer')).toBeNull();
 });
 
 test('无身份旧链接回跳保持旧 URL 形态（兼容）', async () => {

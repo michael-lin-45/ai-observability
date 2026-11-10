@@ -13,6 +13,16 @@ import TraceDrawerLoadBoundary, { TraceDrawerFallback } from '../components/trac
 // A closed drawer must not delay the list query behind the three heavy detail views.
 const TraceDetailDrawer = lazy(() => import('../components/trace-detail/TraceDetailDrawer'));
 
+function readSessionReturnContext(params) {
+  const sessionId = params.get('returnSessionId');
+  if (params.get('returnTo') !== 'session' || !sessionId) return null;
+  return { sessionId, systemKey: params.get('returnSystemKey'), producer: params.get('returnProducer') };
+}
+
+function sessionSourceSystem(context) {
+  return context?.sessionId && context.producer ? context.systemKey ?? null : null;
+}
+
 /**
  * 链路追踪页 — 列表 + 全屏 TVD 详情抽屉（v2.0 方案B 金融风）
  *
@@ -147,28 +157,19 @@ function TraceExplorerPage() {
     const params = new URLSearchParams(window.location.search);
     const qTraceId = params.get('traceId');
     const sourceSystemKey = params.get('systemKey');
+    const returnContext = readSessionReturnContext(params);
+    const sessionSystemKey = sessionSourceSystem(returnContext);
     // Do not start the list request for an unauthorized source link: its
     // initial setError(null) would erase the detail's controlled denial.
-    if ((qTraceId || hashMatch) && validateScope && sourceSystemKey && !expectedSystems.includes(sourceSystemKey)) {
+    if ((qTraceId || hashMatch) && validateScope && [sourceSystemKey, sessionSystemKey]
+      .some((key) => key && !expectedSystems.includes(key))) {
       setError('链路不存在或无权访问');
       return;
     }
     const qSessionId = params.get('sessionId');
-    const returnTo = params.get('returnTo');
-    const returnSessionId = params.get('returnSessionId');
-    // T5-D（§N.7.1）：来源会话身份成对时保全三元组，半身份不注入
-    const returnSystemKey = params.get('returnSystemKey');
-    const returnProducer = params.get('returnProducer');
-    if (returnTo === 'session' && returnSessionId) {
-      returnContextRef.current = {
-        sessionId: returnSessionId,
-        ...(returnSystemKey && returnProducer
-          ? { systemKey: returnSystemKey, producer: returnProducer }
-          : {}),
-      };
-    }
+    returnContextRef.current = returnContext;
     if (hashMatch) {
-      try { handleViewDetail({ traceId: decodeURIComponent(hashMatch[1]), sourceSystemKey }); }
+      try { handleViewDetail({ traceId: decodeURIComponent(hashMatch[1]), sourceSystemKey, sessionSystemKey }); }
       catch { setError('链路深链编码无效'); }
       handleSearch(0);
     } else if (qTraceId) {
@@ -177,7 +178,7 @@ function TraceExplorerPage() {
       // Deep-link navigation must not serialize the list request ahead of the
       // detail request.  The drawer can render as soon as the trace detail is
       // available while the filtered list fills in behind it.
-      handleViewDetail({ traceId: qTraceId, sourceSystemKey });
+      handleViewDetail({ traceId: qTraceId, sourceSystemKey, sessionSystemKey });
       handleSearch(0, qTraceId);
     } else if (qSessionId) {
       setFilters((f) => ({ ...f, sessionId: qSessionId }));
@@ -201,8 +202,8 @@ function TraceExplorerPage() {
       setModalVisible(false);
       setSelectedTrace(null);
     }
-    if (validateScope && ((trace.systemKey && !expectedSystems.includes(trace.systemKey))
-      || (trace.sourceSystemKey && !expectedSystems.includes(trace.sourceSystemKey)))) {
+    if (validateScope && [trace.systemKey, trace.sourceSystemKey, trace.sessionSystemKey]
+      .some((key) => key && !expectedSystems.includes(key))) {
       setDetailLoading(false);
       setError('链路不存在或无权访问');
       return;
@@ -221,6 +222,8 @@ function TraceExplorerPage() {
         // not a narrowing of the server's whole-trace object ACL: ordinary
         // list/detail navigation still permits fully authorized multi-system traces.
         || (trace.sourceSystemKey && (actualSystems.length !== 1 || actualSystems[0] !== trace.sourceSystemKey))
+        // A session link can open a shared Trace if it includes the originating system.
+        || (trace.sessionSystemKey && !actualSystems.includes(trace.sessionSystemKey))
         || (validateScope && (!actualSystems.length
           || actualSystems.some((key) => typeof key !== 'string' || !expectedSystems.includes(key))))) throw new Error('链路不存在或无权访问');
       setSelectedTrace(detail);
@@ -242,7 +245,10 @@ function TraceExplorerPage() {
     const restoreTrace = () => {
       const match = window.location.hash.match(/^#trace=([^&]+)/);
       if (!match) return;
-      const sourceSystemKey = new URLSearchParams(window.location.search).get('systemKey');
+      const params = new URLSearchParams(window.location.search);
+      const sourceSystemKey = params.get('systemKey');
+      const returnContext = readSessionReturnContext(params);
+      const sessionSystemKey = sessionSourceSystem(returnContext);
       let traceId;
       try {
         traceId = decodeURIComponent(match[1]);
@@ -257,9 +263,11 @@ function TraceExplorerPage() {
       }
 
       // The drawer restores span/view history within its own Trace.
+      returnContextRef.current = returnContext;
       const current = detailTargetRef.current;
-      if (current?.traceId === traceId && (current.sourceSystemKey ?? null) === sourceSystemKey) return;
-      handleViewDetail({ traceId, sourceSystemKey });
+      if (current?.traceId === traceId && (current.sourceSystemKey ?? null) === sourceSystemKey
+        && (current.sessionSystemKey ?? null) === sessionSystemKey) return;
+      handleViewDetail({ traceId, sourceSystemKey, sessionSystemKey });
     };
 
     window.addEventListener('hashchange', restoreTrace);
@@ -357,8 +365,9 @@ function TraceExplorerPage() {
   useEffect(() => {
     const off = on('trace:open', ({ detail }) => {
       if (detail && detail.traceId) {
-        returnContextRef.current = detail.returnContext?.returnTo === 'session' ? detail.returnContext : null;
-        handleViewDetail({ traceId: detail.traceId });
+        const returnContext = detail.returnContext?.returnTo === 'session' ? detail.returnContext : null;
+        returnContextRef.current = returnContext;
+        handleViewDetail({ traceId: detail.traceId, sessionSystemKey: sessionSourceSystem(returnContext) });
       }
     });
     return off;
