@@ -155,6 +155,15 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 
 下一门需主线选定 Legacy 夹具装配和共享原 UI 候选，并用同一新隔离窗口核实际装载路径、夹具摘要、业务 API、真实浏览器和平台。FE-11 仍逐 A01–A12 独立判定。[双栈源码、制品和历史装载索引](../tests/observability/evidence/closure70-p10-platform-1110/p10-dual-stack-admission-lock.json)
 
+### P10 Legacy 最小同源接线的历史候选
+
+以主线 `7b353615` 和两份治理日志补丁为固定输入，仅交默认关读取器、原账户/理财工具接线及测试三个文件。私有 index 顺序应用退出 0，主线当时 `4cb17e7` 的只读应用检查退出 0。46 项定向回归通过。实际启动 JAR SHA-256 为 `596d37d105d0f10a9c0465011388231088b65e42ad5dd88665d618a409d553bd`，使用固定技能文件、同版夹具与私有冷 SQLite。关闭仍读原业务结果，打开余额为 85300.50 CNY，受控推荐返回夹具三项 NAV，错栈数据与错 DB SHA 各退出 1。
+
+`legacy-shared-fixture-03` 以回环模型控制选路和参数提取，读取真实工具响应。两个首页原问句走实际 HTTP，推荐分别提交风险「稳健」与期限「中期」。冻结 UI 解析函数对两轮实际追问的标签及请求值逐项相符。它对夹具开启后的终态文本未解析出账户或产品卡。该候选未跑真实浏览器、认证平台或真实模型。
+
+主线预审指出当前理财工具可为异风险、类型及主题回显同一目录，当前补丁仅作历史候选。下一步补可证准入及真实异选项负控，裁决记录为 `FE-11 WAITING`，正式案净变化 0。[三文件历史差分](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-mainline.patch) · [源码、制品与回执锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-mainline-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
