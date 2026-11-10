@@ -550,7 +550,6 @@ try {
       $lines.Add("INSERT INTO auth_user_role (user_id, role_id) SELECT u.id, r.id FROM auth_user u JOIN auth_role r ON r.code='$($account.role)' WHERE u.username='$($account.username)' AND NOT EXISTS (SELECT 1 FROM auth_user_role ur WHERE ur.user_id=u.id AND ur.role_id=r.id);") | Out-Null
     }
     $lines.Add("UPDATE auth_user SET must_change_password=FALSE WHERE username='jiuwen-admin';") | Out-Null
-    $lines.Add("INSERT INTO obs_user_system_scope (user_id, system_key, granted_by, created_at) SELECT u.id, s.system_key, 'manual-seed', CURRENT_TIMESTAMP FROM auth_user u JOIN obs_system s ON 1=1 WHERE u.username IN ('jiuwen-operator','jiuwen-viewer','jiuwen-auditor') AND NOT EXISTS (SELECT 1 FROM obs_user_system_scope g WHERE g.user_id=u.id AND g.system_key=s.system_key);") | Out-Null
     $seedSql = Join-Path $durableHome 'seed-accounts.sql'
     # ★ 必须写「无 BOM」UTF-8：H2 RunScript 会把 BOM 当 SQL 首字符并报
     #   Syntax error in SQL statement "[*]\feff-- ..."（2026-10-09 实际踩到）。
@@ -564,6 +563,11 @@ try {
     }
     $publicLines | Set-Content -LiteralPath $accountFile -Encoding utf8
   }
+
+  # Reconcile the three demo accounts on every restart, including existing databases.
+  $scopeSeedSql = Join-Path $PSScriptRoot 'seed-jiuwen-manual-system-scopes.sql'
+  & java -cp $h2.FullName org.h2.tools.RunScript '-url' $jdbc '-user' 'sa' '-script' $scopeSeedSql
+  if ($LASTEXITCODE -ne 0) { throw '演示账号系统授权播种失败。' }
 
   Start-OwnedProcess $processes $npmCmd @('run', 'dev', '--', '--host', '127.0.0.1') (Join-Path $repoRoot 'observability\frontend') 'obs-ui' $logDir | Out-Null
   Wait-OwnedPort $processes $UiPort $logDir
