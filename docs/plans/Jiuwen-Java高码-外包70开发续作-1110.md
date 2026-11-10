@@ -278,3 +278,9 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 - **A08 两个变体。** 开窗前独立复制夹具，把期望可用余额改为 12000.01。两栈实际消费同一文件 SHA 的独立数据集，均返回工具余额 85300.50，原比较器判 `SHARED_WRONG_VALUE`。配置忽略实际响应缺少的账户总额时，两个缺字段均报 `UNAPPROVED_MISSING`。私有运行 `p10-admission-a08-01` 退出 0。
 - **A09–A11 两栈原浏览器。** 真实理财 SSE 和三张原卡先通过正控。A09 从独立私有桩路由返原 SSE 字节，原页面卡片与正控相同，网络台账标记桩且真实业务入口未收到该次末请求，判 `MOCK_DOM`。A10 保持真实 SSE 后移除页面卡片，判 `MISSING_DOM`。A11 实际复制一张和倒序重排分别判 `CARD_DUPLICATE`／`CARD_ORDER`，保留原 DOM 顺序。恢复页面后正控再次通过。固定制品窗口 `p10-dom-negatives-02` 退出 0，首轮继承的模型回执计数断言失败保留。
 - **A12 组件边界。** 离线比较器原结果 PASS、退出 0。相同输入进入运行准入得 `UNDECIDED/COMPONENT_ONLY`、退出 2。私有 API 和浏览器窗口的自有资源已离场。结论分别按实际试验输入及注入范围登记，正式 FE-11 `NOT_RUN`，正式案净变化 0。下一步由主线独立复核并继续正式夹具、A03 字段和新窗逐案准入。[实参、原 SSE、原浏览器及逐案回执锁](../tests/observability/evidence/closure70-p10-platform-1110/fe11-a08-a12-negative-lock.json)
+
+## P10 / D73-P01 认证 Prometheus 路由
+
+固定平台 `40166677` 配置 `OBS_METRIC_QUERY_SOURCE=prometheus`，真实认证批量查询走实际 Prometheus `query_range`，原请求和矩阵均保留。已修规则下直接 Prometheus 比率没有 `denominator-only` 值。平台对同一系统的 AGT-002 却返回 `FRESH`，原矩阵只含 `statistic=count`（19.224），平台点的 `value=null`。同次 REL-005 为 `NO_DATA`。在首个确定性偏差处停止，`d73-prom-platform-03` 退出 1，原库与监听守恒。前两轮驱动关于后续查询数量、采样秒截断的断言失败也保留。
+
+下一步在适配层要求比率值存在才接受观测，保持真实零值与有来源的派生回退，再复验认证接口和真实银行发射。D73-P01 为 `OPEN`，银行发射 `NOT_RUN`。[原矩阵与平台失败回执锁](../tests/observability/evidence/closure70-p10-platform-1110/d73-prom-platform-route-failure-lock.json)
