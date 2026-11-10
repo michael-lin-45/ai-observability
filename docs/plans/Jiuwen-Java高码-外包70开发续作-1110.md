@@ -350,3 +350,11 @@ U `cf739a0` 修复挂载即发 `shown`，`f6e88c7` 补透明祖先与 CSS 变化
 新采集写 `p10-pl-captures-v2`，每条必须绑定实际原字节长度和 SHA-256，各端点匹配采集时已核的两栈不同 owner 端口。相同端口在发请求前拒绝。验收侧可用 `--require-v2` 明确拒绝历史格式。v1 仅按历史阶段回放，结果显式标为 `legacy-phase-diagnostic`。端口记录用于对账，实际启动与 PID 仍依原窗口证据。
 
 18 项定向测试退出 0。fixture、DB-truth 两个隔离回环窗口各收 8 份原响应，摘要、字节长度及端口逐项通过，自有监听离场。0025、0240 历史各 8/8 通过阶段复核，严格模式各退出 2，原回执及响应字节守恒。正式 FE-11 `NOT_RUN`，净变化 0。下一步在新的真实双栈候选使用 v2 采集并按原门分层核验。[源码和运行原件锁](../tests/observability/evidence/closure70-p10-platform-1110/p10-capture-receipt-v2-lock.json)
+
+## P09 / C-11 认证网关请求边界
+
+旧网关会把重复 `Content-Length`、`Transfer-Encoding` 或比声明短的认证请求转给上游。回环反例中，上游收到请求并返回 201，负控退出 1。已收紧显式身份路由，歧义或非法长度在读体前拒绝，已读字节不足在发上游前拒绝，响应 HTTP 400 并关闭连接。合法创建的原字节和受控调用者凭据照常透传。
+
+原身份与流式定向 12 项通过，默认路由合同退出 0。用最终源码实际启动网关，6 条 HTTP 中 1 条合法请求准确到达测试上游，5 条负控均为 400、零上游调用。网关及自有测试监听已离场。[两文件补丁、实参与原件](../tests/observability/evidence/closure70-c11-1110/workflow-gateway-authenticated-framing-lock.json)
+
+复核主线视口接收与 W C-11 原件后，原 UI 权威凭据仍 `WAITING_SOURCE`，真实 tool output 签发到认证平台及正式 C-11、SCT-14 仍为 `NOT_RUN`。下一步在同一冻结窗口接权威原调用者、真实签发和平台持久事实，正式案净变化 0。
