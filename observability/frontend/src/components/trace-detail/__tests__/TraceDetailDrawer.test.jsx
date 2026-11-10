@@ -377,11 +377,18 @@ describe('TC-TVD-060/061 ESC 分层与深链', () => {
     expect(window.location.hash).toContain('view=graph');
   });
 
-  test('深链打开直达 view+sel；非法 sel 回落', () => {
+  test('深链打开直达 view+sel', () => {
     window.history.replaceState(null, '', '/trace#trace=trace-graph-91&view=graph&sel=chat-call');
     render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
     expect(screen.getByTestId('tvd-graphview')).toBeInTheDocument();
     expect(screen.getByTestId('tvd-dtitle')).toHaveTextContent('qwen-plus');
+  });
+
+  test('深链指定的 Span 未采集时给出提示', () => {
+    window.history.replaceState(null, '', '/trace#trace=trace-graph-91&view=wf&sel=missing-span');
+    render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
+    expect(screen.getByTestId('tvd-locate-note')).toHaveTextContent('此 Trace 未采集所请求的 Span');
+    expect(screen.getByTestId('tvd-dtitle')).not.toHaveTextContent('missing-span');
   });
 });
 

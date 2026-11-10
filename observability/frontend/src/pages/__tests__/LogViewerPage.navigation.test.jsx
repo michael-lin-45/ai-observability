@@ -9,7 +9,7 @@ import { fetchLogs } from '../../api/client';
 import { SystemScopeProvider } from '../../context/SystemScopeContext';
 import LogViewerPage from '../LogViewerPage';
 
-function Location() { const location = useLocation(); return <output data-testid="location">{location.pathname + location.search}</output>; }
+function Location() { const location = useLocation(); return <output data-testid="location">{location.pathname + location.search + location.hash}</output>; }
 function show(rows) {
   fetchLogs.mockResolvedValue({ content: rows, totalElements: rows.length, applied_systems: ['a', 'b'] });
   return render(<SystemScopeProvider><MemoryRouter initialEntries={['/logs']}><LogViewerPage /><Location /></MemoryRouter></SystemScopeProvider>);
@@ -23,6 +23,12 @@ test('log Trace navigation preserves the row identity in a merged scope', async 
   show([{ id: 1, message: 'row-b', systemKey: 'b', traceId: 'trace/with?chars' }]);
   fireEvent.click(await screen.findByRole('button', { name: '查看Trace trace/with?chars' }));
   expect(screen.getByTestId('location')).toHaveTextContent('/trace?traceId=trace%2Fwith%3Fchars&systemKey=b');
+});
+
+test('log Trace navigation selects the span carried by the log row', async () => {
+  show([{ id: 6, message: 'tool log', systemKey: 'b', traceId: 'trace/with?chars', spanId: 'child/span' }]);
+  fireEvent.click(await screen.findByRole('button', { name: '查看Trace trace/with?chars' }));
+  expect(screen.getByTestId('location')).toHaveTextContent('/trace?systemKey=b#trace=trace%2Fwith%3Fchars&view=wf&sel=child%2Fspan');
 });
 
 test('direct replay navigation keeps all three identities, never just the shared session id', async () => {

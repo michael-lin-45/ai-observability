@@ -1,3 +1,4 @@
+import { phrase } from '../../i18n/phrases';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
 import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree, collectedSpanRecord } from './tvdModel';
@@ -156,10 +157,11 @@ export default function TraceDetailDrawer({
     restoreFocusRef.current = document.activeElement;
     const st = parseTvdHash(window.location.hash);
     const nextView = st.view === 'graph' ? 'graph' : 'wf';
-    // sel 缺省/非法 → ROOT 概览（demo buildHash 语义：Inspector 常驻，打开即概览）
     const collectedIds = new Set((tvd.collectedSpans || []).map((s) => s.spanId));
-    const nextSel = st.sel && (tvd.byId.has(st.sel) || collectedIds.has(st.sel)) ? st.sel : tvd.rootId;
-    setLocateNote('');
+    const requestedSpan = st.trace === tvd.traceId ? st.sel : null;
+    const hasRequestedSpan = requestedSpan && (tvd.byId.has(requestedSpan) || collectedIds.has(requestedSpan));
+    const nextSel = hasRequestedSpan ? requestedSpan : tvd.rootId;
+    setLocateNote(requestedSpan && !hasRequestedSpan ? '此 Trace 未采集所请求的 Span' : '');
     setView(nextView);
     setSelectedId(nextSel);
     setActiveTab('in');
@@ -330,6 +332,7 @@ export default function TraceDetailDrawer({
   /* ── 选中（§7.1 单一入口） ── */
   const select = useCallback((id) => {
     if (!tvd || !id || (!tvd.byId.has(id) && !collectedIndex.has(id))) return;
+    setLocateNote('');
     setSelectedId(id);
     setCurRound(0);
     setHover(null);
@@ -807,7 +810,7 @@ export default function TraceDetailDrawer({
           onPointerUp={onResizerUp}
           data-testid="tvd-resizer"
         />
-        {locateNote && <div data-testid="tvd-locate-note">{locateNote}</div>}
+        {locateNote && <div data-testid="tvd-locate-note">{phrase(locateNote)}</div>}
         <InspectorPanel
           tvd={tvd}
           span={inspectorSpan}

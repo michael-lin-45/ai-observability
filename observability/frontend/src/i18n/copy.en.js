@@ -1,5 +1,6 @@
 // System-owned UI copy only. Never rewrite stored records or business values.
 export const additionalPhrases = {
+  "此 Trace 未采集所请求的 Span": "The requested span was not collected for this trace",
   "节点输入": "Node input",
   "节点输出": "Node output",
   "规则模式(确定性路由)": "Rule-based mode (deterministic routing)",

@@ -25,7 +25,7 @@ import SessionViewerPage from '../SessionViewerPage';
 import TraceExplorerPage from '../TraceExplorerPage';
 import LogViewerPage from '../LogViewerPage';
 import { SystemScopeProvider, useSystemScope } from '../../context/SystemScopeContext';
-import { fetchLogs, fetchSessions, fetchTraces } from '../../api/client';
+import { fetchLogs, fetchSessionDetail, fetchSessions, fetchTraceDetail, fetchTraces } from '../../api/client';
 
 /**
  * L8 §N.10.1 五页面接线（列表三页）：同一共享范围 → systemKey 收窄 + AbortController
@@ -91,6 +91,31 @@ describe('列表三页共享范围接线', () => {
     await waitFor(() => expect(screen.getByText(/查询范围不一致/)).toBeInTheDocument());
     expect(screen.queryByTestId('applied-systems')).not.toBeInTheDocument();
     expect(screen.queryByText('foreign-secret')).not.toBeInTheDocument();
+  });
+
+  test('会话缺少可信 Trace 和 Token 时不按系统与裸 sessionId 补链', async () => {
+    window.history.replaceState(null, '', '/session?sessionId=shared&systemKey=crm&producer=producer-a');
+    try {
+      fetchSessionDetail.mockResolvedValueOnce({
+        sessionId: 'shared', systemKey: 'crm', producer: 'producer-a', tokens: null,
+        fieldEvidence: { tokens: { status: 'WAITING_SOURCE' } },
+        turns: [{ turnIndex: 1, traceId: null }],
+      });
+      fetchTraces.mockResolvedValue({
+        content: [{ traceId: 'wrong-trace', systemKey: 'crm', producer: 'producer-b' }],
+      });
+      fetchTraceDetail.mockResolvedValueOnce({
+        traceId: 'wrong-trace', systemKey: 'crm',
+        collectedSpans: [{ spanKind: 'GEN_AI', tokenBreakdown: { inputTokens: 999, outputTokens: 1 } }],
+      });
+      renderPage(<SessionViewerPage />);
+      await screen.findByRole('dialog', { name: '会话回放' });
+      expect(fetchTraces).not.toHaveBeenCalled();
+      expect(fetchTraceDetail).not.toHaveBeenCalled();
+      expect(screen.getByText('Token 缺数')).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, '', '/x');
+    }
   });
 
   test('日志合并列表显示每行的系统归属，缺失身份不猜当前系统', async () => {

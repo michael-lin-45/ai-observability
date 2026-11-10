@@ -6,6 +6,7 @@ import { maskSensitiveText } from '../utils/observabilityView';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { normalizeScopeMeta } from '../api/normalizers';
+import { buildTvdHash } from '../components/trace-detail/tvdModel';
 
 /**
  * 日志查询页 — 表格 + 级别筛选 + 全文搜索 + TraceID/UserID/SessionID 输入
@@ -125,7 +126,11 @@ function LogViewerPage() {
     if (log.traceId && log.systemKey) {
       // 必须走 SPA 路由：window.location.href 是绝对路径，在 /obs/ 前缀部署下
       // 会把 /obs 吃掉并整页跳转，直接被 nginx 兜底到手机银行站点（0915 同类问题）。
-      navigate(`/trace?${new URLSearchParams({ traceId: log.traceId, systemKey: log.systemKey })}`);
+      const query = new URLSearchParams(log.spanId
+        ? { systemKey: log.systemKey }
+        : { traceId: log.traceId, systemKey: log.systemKey });
+      const hash = log.spanId ? buildTvdHash(log.traceId, 'wf', log.spanId) : '';
+      navigate(`/trace?${query}${hash}`);
     }
   };
 
