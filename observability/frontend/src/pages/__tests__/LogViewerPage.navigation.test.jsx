@@ -1,12 +1,12 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 const auth = vi.hoisted(() => ({ value: null }));
 vi.mock('../../api/client', async (original) => ({ ...await original(), fetchLogs: vi.fn() }));
 vi.mock('../../security/AuthContext', () => ({ useOptionalAuth: () => auth.value, useAuth: () => auth.value }));
 import { fetchLogs } from '../../api/client';
-import { SystemScopeProvider } from '../../context/SystemScopeContext';
+import { SystemScopeProvider, useSystemScope } from '../../context/SystemScopeContext';
 import LogViewerPage from '../LogViewerPage';
 
 function Location() { const location = useLocation(); return <output data-testid="location">{location.pathname + location.search + location.hash}</output>; }
@@ -49,4 +49,36 @@ test('unknown vendor code is visible without an INFO or 200 success inference', 
   expect(await screen.findByLabelText('响应码状态 UNKNOWN')).toHaveTextContent('未知');
   expect(screen.getByLabelText('响应码状态 UNKNOWN')).toHaveTextContent('vendor-X42');
   expect(screen.queryByText(/成功|失败/)).not.toBeInTheDocument();
+});
+
+test('changing the log scope restarts pagination and drops the previous total while loading', async () => {
+  function SelectSystem() {
+    const { selectSystem } = useSystemScope();
+    return <button type="button" onClick={() => selectSystem('b')}>选择系统 B</button>;
+  }
+  let resolveSystemB;
+  const systemB = new Promise(resolve => { resolveSystemB = resolve; });
+  fetchLogs.mockImplementation(({ systemKey, page }) => {
+    if (systemKey === 'b') return systemB;
+    return Promise.resolve({ content: [{ id: page + 1, message: `combined page ${page + 1}`, systemKey: 'a' }],
+      totalElements: 101, applied_systems: ['a', 'b'] });
+  });
+  render(<SystemScopeProvider><MemoryRouter initialEntries={['/logs']}>
+    <SelectSystem /><LogViewerPage />
+  </MemoryRouter></SystemScopeProvider>);
+
+  fireEvent.click(await screen.findByRole('button', { name: '下一页' }));
+  await screen.findByText(/combined page 2/);
+  expect(fetchLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+
+  fireEvent.click(screen.getByRole('button', { name: '选择系统 B' }));
+  await waitFor(() => expect(fetchLogs).toHaveBeenLastCalledWith(expect.objectContaining({ systemKey: 'b', page: 0 })));
+  expect(screen.queryByText('共 101 条')).not.toBeInTheDocument();
+  expect(screen.queryByText('共 0 条')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '下一页' })).not.toBeInTheDocument();
+  resolveSystemB({ content: [{ id: 3, message: 'system B row', systemKey: 'b' }],
+    totalElements: 1, applied_systems: ['b'] });
+  await screen.findByText(/system B row/);
+  expect(screen.getByText('共 1 条')).toBeInTheDocument();
+  expect(screen.queryByText(/combined page/)).not.toBeInTheDocument();
 });

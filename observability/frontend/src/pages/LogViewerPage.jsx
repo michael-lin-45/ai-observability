@@ -27,7 +27,7 @@ function LogViewerPage() {
   const navigate = useNavigate();
   // L8 §N.10.1 规则2/3：日志查询随共享范围（systemKey 收窄 + generation 代际 + abort）
   const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
-  const [logs, setLogs] = useState([]);
+  const [logResult, setLogResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const logAbortRef = useRef(null);
@@ -42,7 +42,9 @@ function LogViewerPage() {
   // 分页
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
-  const [totalElements, setTotalElements] = useState(0);
+  const visibleResult = ready && logResult?.generation === scopeGeneration ? logResult : null;
+  const logs = visibleResult?.logs ?? [];
+  const totalElements = visibleResult?.totalElements ?? 0;
 
   // 用 ref 获取最新状态，避免 useCallback stale closure（范围状态同此模式）
   const stateRef = useRef({ level, searchQ, searchTraceId, searchUserId, searchSessionId, page, pageSize });
@@ -61,8 +63,7 @@ function LogViewerPage() {
         : sc.mode === 'selection-required'
           ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
           : '系统范围尚未就绪，日志查询暂未开始。');
-      setLogs([]);
-      setTotalElements(0);
+      setLogResult(null);
       setLoading(false);
       return;
     }
@@ -88,18 +89,15 @@ function LogViewerPage() {
         isCurrent: () => !controller.signal.aborted && sc.isCurrent(sc.scopeGeneration) });
       const result = scopedResult?.data ?? scopedResult;
       if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration)) return;
-      if (result) {
-        setLogs(result.content || []);
-        setTotalElements(result.totalElements || 0);
-      } else {
-        setLogs([]);
-        setTotalElements(0);
-      }
+      setLogResult(result ? {
+        generation: sc.scopeGeneration,
+        logs: result.content || [],
+        totalElements: result.totalElements || 0,
+      } : null);
     } catch (err) {
       if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration)) return;
       setError(err.message);
-      setLogs([]);
-      setTotalElements(0);
+      setLogResult(null);
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -112,7 +110,8 @@ function LogViewerPage() {
     if (!ready) { loadLogs(); return; }
     if (loadedGenerationRef.current === scopeGeneration) return;
     loadedGenerationRef.current = scopeGeneration;
-    loadLogs();
+    setPage(0);
+    loadLogs({ page: 0 });
   }, [ready, scopeGeneration, loadLogs]);
 
   useEffect(() => () => {
@@ -121,6 +120,8 @@ function LogViewerPage() {
   }, [scopeGeneration]);
 
   useGlobalRefresh(loadLogs);
+
+  const isLoading = loading || (ready && loadedGenerationRef.current !== scopeGeneration);
 
   const handleTraceClick = (log) => {
     if (log.traceId && log.systemKey) {
@@ -230,9 +231,11 @@ function LogViewerPage() {
         />
         <button onClick={handleSearch} style={btnStyle}>查询</button>
 
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-          共 {totalElements} 条
-        </span>
+        {(visibleResult || !isLoading) && (
+          <span style={{ marginLeft: 'auto', fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
+            共 {totalElements} 条
+          </span>
+        )}
       </div>
 
       <div style={{ fontSize: 11, color: '#595959', background: '#f6f8fa', border: '1px solid #e5e7eb', borderRadius: 6, padding: '8px 10px' }}>
@@ -246,17 +249,17 @@ function LogViewerPage() {
         boxShadow: '0 1px 2px rgba(0,0,0,.03)',
         overflow: 'hidden',
       }}>
-        {loading && (
+        {isLoading && (
           <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
             加载中...
           </div>
         )}
-        {!loading && logs.length === 0 && (
+        {!isLoading && logs.length === 0 && (
           <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
             暂无日志数据
           </div>
         )}
-        {!loading && logs.map((log, idx) => {
+        {!isLoading && logs.map((log, idx) => {
           const lvlConfig = LEVEL_CONFIG[log.level] || LEVEL_CONFIG.INFO;
           return (
             <div
