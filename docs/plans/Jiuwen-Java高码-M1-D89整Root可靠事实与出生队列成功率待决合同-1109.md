@@ -6,6 +6,8 @@
 
 状态：PROPOSED / WAITING_DECISION。依据D81 B“只有目录、来源与配对方案通过后才做完整实现；不先改一半writer/查询再补合同”。本文具体化重大选型，不是实施批准；R/S/Spec/A1/平台/目录及数据库均未改，新增接口/表/源/查询/原生全NOT_RUN。现行D87 AGT-002/REL-005拒算继续有效。
 
+1110 外包收敛已定。外包完成 `b8d0f6b` 最终交接，后续由主线施工。旧工作树暂保留冻结件、数据库与仍被引用的原件。主线 `0e70b7b` 接入 P10 与 C11；P05 r18 采购证据仅按逐请求输入结算和离线验证签收。W 的业务 SSE `INTERRUPTED` 表示等待下一次输入，可与单次输入结算 `TURN_COMPLETED` 同时成立。D89 整 Root 取 Runtime 原 SDK typed Source、同 Root 和 epoch；已验原生窗口未覆盖 W 采购路径。主线只读 Workflow 没有该问题分支。该路径如后续进入主线，先建立同 Root/代次绑定，再定义状态投影和负控。[最终接收](../tests/observability/evidence/jiuwen-closure70-final-intake-1110.json)
+
 ## 1. 可审查的建议
 
 建议选B-COHORT-V1：独立可靠生命周期事实平面，按出生时间窗口配对同一原SDK Root Task；所有出生Root均已可信终结且来源完整才计算AGT-002。任一等待/未结束/缺源/矛盾/未支持状态，整项NO_DATA，不显示0%。不增加公开COUNTER目录项，不把Task终态塞RUN-002，不改变AGT-001现有私有出生定义，不改变REL-005的全输入缺覆盖拒算。
