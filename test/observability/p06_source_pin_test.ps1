@@ -27,6 +27,7 @@ $null = Invoke-FixtureGit @('config', 'user.email', 'offline-fixture@example.inv
 $null = Invoke-FixtureGit @('config', 'core.autocrlf', 'false')
 $fixture = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
 $reranker = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
+$adapterReranker = 'demo/mobile-bank-jiuwen-java/adapter/testing/mock_reranker.py'
 $tapRef = 'test/observability/OtlpTraceTap.java'
 foreach ($ref in @($fixture, $reranker, $tapRef)) { New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $repo $ref)) -Force | Out-Null }
 [byte[]]$old = [Text.Encoding]::UTF8.GetBytes("# 第一版`r`nprint('old')`r`n")
@@ -40,6 +41,8 @@ $null = Invoke-FixtureGit @('add', '.'); $null = Invoke-FixtureGit @('commit', '
 $oldCommit = Invoke-FixtureGit @('rev-parse', 'HEAD')
 [IO.File]::WriteAllBytes((Join-Path $repo $fixture), $new)
 [IO.File]::WriteAllBytes((Join-Path $repo $reranker), $new)
+[byte[]]$adapterBytes = [Text.Encoding]::UTF8.GetBytes("# adapter fixture`n")
+[IO.File]::WriteAllBytes((Join-Path $repo $adapterReranker), $adapterBytes)
 [IO.File]::WriteAllText((Join-Path $repo $tapRef), 'public class OtlpTraceTap { public static final String VERSION = "new"; }')
 $null = Invoke-FixtureGit @('add', '.'); $null = Invoke-FixtureGit @('commit', '--quiet', '-m', 'new fixture')
 $newCommit = Invoke-FixtureGit @('rev-parse', 'HEAD')
@@ -176,6 +179,21 @@ Check 'real-build-entry-and-pinned-javac-source' {
   Assert (Test-Path -LiteralPath (Join-Path $release 'tapclasses/OtlpTraceTap.class')) 'no actual javac output'
   $bytes = [IO.File]::ReadAllBytes((Join-Path $release 'OtlpTraceTap.java'))
   Assert ((Get-P06BytesSha256 $bytes) -eq (Get-P06PinnedGitSource -Repo $repo -Entry @{ sourceCommit = $oldCommit; sourceRef = $tapRef }).sha256) 'javac source from HEAD'
+  $oldReranker = (ConvertFrom-Json -AsHashtable ([IO.File]::ReadAllText((Join-Path $release 'execution-inputs-baseline.json')))).entries |
+    Where-Object { $_.role -eq 'mock-reranker-snapshot' }
+  Assert ($oldReranker.sourceRef -eq $reranker -and $oldReranker.expectedSha256 -eq $oldSha) 'historical release picked the later adapter'
+}
+Check 'new-release-pins-adapter-reranker-in-declared-commit' {
+  $adapterArgs = $buildArgs.Clone()
+  $adapterArgs.SourceCommit = $newCommit
+  $adapterArgs.ReleaseId = 'synthetic-adapter'
+  & (Join-Path $PSScriptRoot 'build_release.ps1') @adapterArgs *> (Join-Path $OutputRoot 'build-adapter.log')
+  $release = Join-Path $releases $adapterArgs.ReleaseId
+  $newReranker = (ConvertFrom-Json -AsHashtable ([IO.File]::ReadAllText((Join-Path $release 'execution-inputs-baseline.json')))).entries |
+    Where-Object { $_.role -eq 'mock-reranker-snapshot' }
+  Assert ($newReranker.sourceRef -eq $adapterReranker -and $newReranker.expectedSha256 -eq (Get-P06BytesSha256 $adapterBytes)) 'new release used the vendor bytes'
+  & pwsh.exe -File (Join-Path $PSScriptRoot 'verify_offline.ps1') -Repo $repo -ReleaseRoot $releases -RunRoot $runs -ReleaseId $adapterArgs.ReleaseId *> (Join-Path $OutputRoot 'verify-adapter.log')
+  Assert ($LASTEXITCODE -eq 0) ([IO.File]::ReadAllText((Join-Path $OutputRoot 'verify-adapter.log')))
 }
 Check 'real-offline-verify-entry' {
   & pwsh.exe -File (Join-Path $PSScriptRoot 'verify_offline.ps1') -Repo $repo -ReleaseRoot $releases -RunRoot $runs -ReleaseId synthetic-cli *> (Join-Path $OutputRoot 'verify.log')

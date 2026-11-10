@@ -38,8 +38,8 @@
 
   凭据与端点注入：`bank.demo.llm.*` 由本脚本按 gitignore 的 tmp/ 工作目录生成
   `application-intent_local.yml`（上游按 `optional:file:./application-intent_local.yml`
-  从**工作目录**读取），真值不落仓库、不进命令行、不进日志。reranker 默认起上游自带的
-  `mock_reranker.py`（真 reranker 未接入时用确定性打分，不影响链路形态判据）。
+  从**工作目录**读取），真值不落仓库、不进命令行、不进日志。手机银行默认运行本提交锁定的 adapter 测试重排器。
+  显式快照报告继续验证并使用对应的上游原始脚本。
   会话事件那条腿的 ingest token 自 10-22 起统一从权威文件
   `observability/backend/data/obs-ingest-token.txt` 读取、只经环境变量注入；
   **token 缺失时本脚本直接退出而不是静默关掉会话事件**
@@ -390,9 +390,7 @@ if ($ModelMode -eq 'A') {
   Write-Host ('ISOLATED_MODEL_STARTED pid=' + $fixture.Id)
 }
 
-# 1) mock reranker。默认跑 **git 快照里那份原始脚本**，不跑工作区副本：
-#    并行会话会在 `upstream/` 里就地改 mock（本仓规矩是 upstream 只读），用被改过的副本
-#    打出来的结论不属于这棵树。取不到 blob 时直接退出（不回退到磁盘副本），要回退就显式加 -UseDiskRerankerScript。
+# 1) mock reranker。默认锁定 Git blob，显式的快照报告和磁盘诊断保留原来源。
 $rerankerScript = Join-Path $demoDir 'mock_reranker.py'
 if ($RerankerSnapshotReport) {
   if ($UseDiskRerankerScript) { throw 'Choose verified snapshot report or unverified disk mock, not both' }
@@ -410,7 +408,12 @@ if ($RerankerSnapshotReport) {
 } elseif (-not $UseDiskRerankerScript) {
   $pristineMock = Join-Path $outDir 'work/mock_reranker.snapshot.py'
   New-Item -ItemType Directory -Force -Path (Split-Path $pristineMock) | Out-Null
-  $blob = "HEAD:demo/$Carrier/upstream/bank-intent-acceptance-demo/mock_reranker.py"
+  $sourceRef = if ($Carrier -eq 'mobile-bank-jiuwen-java') {
+    'demo/mobile-bank-jiuwen-java/adapter/testing/mock_reranker.py'
+  } else {
+    "demo/$Carrier/upstream/bank-intent-acceptance-demo/mock_reranker.py"
+  }
+  $blob = "HEAD:${sourceRef}"
   # Start-Process 的标准输出重定向按进程原字节落盘。cmd 的 > 会按控制台码页重编码，
   # mock 里的中文关键词会被写坏，reranker 对余额查询全给 0.01。
   $git = (Get-Command git).Source
@@ -420,7 +423,9 @@ if ($RerankerSnapshotReport) {
   $blobBytes = (& git -C $repoRoot cat-file -s $blob | Out-String).Trim()
   if ($show.ExitCode -ne 0) { $blobBytes = '' }
   if ($LASTEXITCODE -eq 0 -and (Get-Item -LiteralPath $pristineMock).Length -eq [int]$blobBytes) {
-    if ((Get-FileHash $rerankerScript).Hash -ne (Get-FileHash $pristineMock).Hash) {
+    $diskSource = Join-Path $repoRoot $sourceRef
+    if ((Test-Path -LiteralPath $diskSource -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $diskSource).Hash -ne (Get-FileHash -LiteralPath $pristineMock).Hash) {
       Write-Host '   mock reranker：工作区副本与快照 blob 不一致（并行会话改过），本轮按 blob 跑'
     }
     $rerankerScript = $pristineMock
