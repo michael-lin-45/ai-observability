@@ -32,39 +32,54 @@ public final class OpenJiuwenCompletionPolicy {
                 safe.add(attribute);
                 continue;
             }
-            if (!COMPLETION.equals(attribute.getKey()) || attribute.getValue() == null
-                    || attribute.getValue().getStringValue() == null) {
+            if (!COMPLETION.equals(attribute.getKey()) || attribute.getValue() == null) {
                 continue;
             }
-            try {
-                JsonNode body = mapper.reader()
-                        .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
-                                DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                        .readTree(attribute.getValue().getStringValue());
-                if (body == null || (!body.isObject() && !body.isArray())) {
-                    continue;
-                }
-                strip(body);
+            String completion = projectCompletion(attribute.getValue().getStringValue(), mapper);
+            if (completion != null) {
                 var value = new OtlpMetricPayload.Value();
-                value.setStringValue(mapper.writeValueAsString(body));
+                value.setStringValue(completion);
                 var projected = new OtlpMetricPayload.Attribute();
                 projected.setKey(COMPLETION);
                 projected.setValue(value);
                 safe.add(projected);
-            } catch (JsonProcessingException invalid) {
-                // An undecodable completion cannot be inspected safely.
             }
         }
         return safe;
     }
 
-    public static Map<String, String> hideLegacyResponseCopy(Map<String, String> attributes) {
-        if (attributes.keySet().stream().noneMatch(OpenJiuwenCompletionPolicy::isPrivateAttribute)) {
+    public static Map<String, String> projectLegacyAttributes(Map<String, String> attributes,
+                                                              ObjectMapper mapper) {
+        boolean hasCompletion = attributes.containsKey(COMPLETION);
+        if (!hasCompletion && attributes.keySet().stream().noneMatch(OpenJiuwenCompletionPolicy::isPrivateAttribute)) {
             return attributes;
         }
         Map<String, String> projected = new LinkedHashMap<>(attributes);
         projected.keySet().removeIf(OpenJiuwenCompletionPolicy::isPrivateAttribute);
+        if (hasCompletion) {
+            projected.compute(COMPLETION, (key, value) -> projectCompletion(value, mapper));
+        }
         return projected;
+    }
+
+    private static String projectCompletion(String raw, ObjectMapper mapper) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            JsonNode body = mapper.reader()
+                    .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
+                            DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readTree(raw);
+            if (body == null || (!body.isObject() && !body.isArray())) {
+                return null;
+            }
+            strip(body);
+            return mapper.writeValueAsString(body);
+        } catch (JsonProcessingException invalid) {
+            // An undecodable completion cannot be inspected safely.
+            return null;
+        }
     }
 
     private static boolean isProtected(OtlpMetricPayload.Attribute attribute) {

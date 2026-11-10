@@ -1580,7 +1580,7 @@ public class TraceQueryService {
         // 解析 attributes JSON → Map
         Map<String, String> rawAttrs = parseAttributes(entity.getAttributes());
         if ("mobile-bank-jiuwen-java".equals(entity.getSystemKey())) {
-            rawAttrs = OpenJiuwenCompletionPolicy.hideLegacyResponseCopy(rawAttrs);
+            rawAttrs = OpenJiuwenCompletionPolicy.projectLegacyAttributes(rawAttrs, objectMapper);
         }
         Map<String, String> safeAttrs = com.observability.ingest.GraphIdentitySafety
                 .safeAttributeProjection(rawAttrs, objectMapper);
