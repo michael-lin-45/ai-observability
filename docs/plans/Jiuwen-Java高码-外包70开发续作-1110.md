@@ -111,7 +111,13 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 - **源码与制品。** 固定 W `3fb0bfce4e8915b0cf4d0a5d95692b2786f37725`，私有副本应用两份 Workflow 日志源码差分。候选与同源码未补丁基线分别用同一私有仓离线 Maven 打包，两次退出 0，均跳过测试。140 个嵌套 JAR 的文件名和 SHA 完全一致。相对 0240 的 139 个嵌套 JAR，两个新包均多同一 JCS 1.1。首次 `platform-fat-04` 因直接比较 0240 旧包闭包在启动前退出 1。保留原件，改用同源重建基线核验，单列历史依赖差异。固定候选 JAR SHA-256 为 `bead796a98618a1235293ab8d9f10307cc10fd5a9eb446893fba97712b92ecc7`。类装载回执核实 Workflow 源类来自 fat JAR，日志 SDK 与 HTTP exporter 来自其中的扩展与 OTel 1.64.0 嵌套 JAR。
 - **隔离运行。** `platform-03` 用 classpath 原型，`platform-fat-05` 用 `java -jar` 固定候选，各自三次实际只读余额请求、两条 Collector 日志、16 个权限和查询校验、停机后两条 H2 冷读，均退出 0。关闭态管理员 Trace 200 且同 Trace 日志 0。启用态每请求恰有一条绑定同一根 Span 的日志。同系统无读权限两端均 403，异系统 Trace 404、日志 403，匿名日志 401。固定事件和源生成的 turn/request 命中，受控会话值和伪造请求值未进入治理日志。两窗日志 ID、Trace/Span 和毫秒时间分别对齐 API 和冷读。首轮离线校验曾将 H2 本地时间当成 UTC，后按平台制品的 `Asia/Shanghai` 配置复核，保留首次差值原件。原 0240 H2 SHA 两窗守恒，五个自有进程逐窗回收，私有端口无残留监听。[构建、启动、原件和回收锁](../tests/observability/evidence/closure70-p10-platform-1110/platform-and-legacy-run-lock.json)
 - **Legacy 裁决。** 0240 的原 JAR 实际以 default profile 启动，命令无 Java agent。制品的 `otel` profile 下有 OpenTelemetry appender 和现行脱敏过滤器。既有启动脚本的 Java Agent recipe 注册 `mobile-ai-bank-agent` 到 `mbank-demo`，原库按该 service 精确查询为 Span 0、日志 0。根 logger 全量转发的字段边界和 N.28 固定事件需要分别核对。已交主线选择受治理的 Legacy 出口，本轮只读定位，Legacy 新运行 `NOT_RUN`。
-- **范围与唯一下一步。** 当前通过的是 Workflow 固定候选的隔离日志平台腿。两栈新窗的同夹具消费、业务逐字段、原 UI、同 Trace 平台和 FE-11 各自待验，正式案净变化 0。待主线独立复核候选并确认 Legacy 日志出口后，用一个新隔离双栈窗口按既有判据分别采集。
+- **范围与唯一下一步。** 当前通过的是 Workflow 固定候选的隔离日志平台腿。两栈新窗的同夹具消费、业务逐字段、原 UI、同 Trace 平台和 FE-11 各自待验，正式案净变化 0。主线已接收 Workflow 私有运行证据，Legacy 专用出口另见下节。双栈新窗依赖主线对齐接线。
+
+## P10 Legacy 固定候选与诊断 HTTP
+
+- **源码与制品。** 主线确认复用 `otel` profile 的专用出口。W 私有四文件差分保留原控制器构造和默认关闭，专用 logger 只接受固定 `legacy.turn.observed` 与内部生成的两个 UUID。采样中的本地真实 Span 接收同一组关联键，日志不接入会话和用户字段。未补丁的两个控制器 class 重编字节与 0240 原包一致。私有候选保留 149 个内嵌 JAR 的原字节，固定 JAR SHA-256 为 `3873c9f522fb02550c70e8eb71f2c27b594ed0f3ad8111de491f0d7414cec8c9`。W 应用检查退出 0，主线控制器第 62 行上下文冲突，接线待主线单独适配。
+- **组件与隔离运行。** 两个采样配置的定向组件退出 0。最小 Spring 上下文读取同一打包 Logback 配置，经真实 Java Agent 和 Collector 验证默认关、零采样、启用、错 producer 四场景。`legacy-runtime-05` 实际 `java -jar` 启动，原 `/api/bank/chat` 四次受控诊断请求均为 HTTP 200 和业务 `ERROR`。默认关、零采样日志为 0。启用的两条日志各自匹配真实 Servlet Span、两个内部 UUID，错 producer 启动退出 1。运行使用独立资料和端口，关闭广域 Logback/JUL 自动导出，远程 Trace 传播关闭，五个自有进程退出且端口无残留。
+- **失败原件与裁决。** `01` 保留冻结 appender 拒绝零长度预安装队列的现场，私有修正版设为一个槽位。`02` 受内存门阻断，未启动。`03` 补齐私有相对 SQLite 目录前启动失败。`04` 原件显示 Java Agent 的 JUL instrumentation 单独导出四条 Tomcat 日志，`05` 在私有启动绑定显式关闭后通过。主线接入需明确专用 profile 和两项广域日志开关，同窗按原 Trace 传播合同核实。当前隔离 PASS 到 Collector 出口，Legacy 认证平台、正常业务、双栈新窗及 FE-11 为 `NOT_RUN`，正式案净变化 0。下一步由主线独立复核并对齐接线，再验证双栈新窗的 Legacy 平台腿。[源码、制品、运行及失败原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-governed-turn-log-lock.json)
 
 ## P07 D64 与 D67 原件关联
 
