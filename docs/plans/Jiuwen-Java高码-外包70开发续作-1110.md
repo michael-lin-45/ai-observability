@@ -113,6 +113,10 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 - **Legacy 裁决。** 0240 的原 JAR 实际以 default profile 启动，命令无 Java agent。制品的 `otel` profile 下有 OpenTelemetry appender 和现行脱敏过滤器。既有启动脚本的 Java Agent recipe 注册 `mobile-ai-bank-agent` 到 `mbank-demo`，原库按该 service 精确查询为 Span 0、日志 0。根 logger 全量转发的字段边界和 N.28 固定事件需要分别核对。已交主线选择受治理的 Legacy 出口，本轮只读定位，Legacy 新运行 `NOT_RUN`。
 - **范围与唯一下一步。** 当前通过的是 Workflow 固定候选的隔离日志平台腿。两栈新窗的同夹具消费、业务逐字段、原 UI、同 Trace 平台和 FE-11 各自待验，正式案净变化 0。主线已接收 Workflow 私有运行证据，Legacy 专用出口另见下节。双栈新窗依赖主线对齐接线。
 
+### P10 新采集回执的原始字节 SHA
+
+沿用 `p10-pl-captures-v1`，本工具每条新响应记录原字节 SHA-256，包括失败响应。阶段复核会拒绝有摘要却对不上的原件。旧窗没有该字段，按原长度及阶段判据复放。修前同长度内容替换错误通过，两条真实 loopback 采集缺字段。修后定向 13 项通过，两个采集模式各验八个摘要。0025 和 0240 原回执只读复放各 8/8，原摘要守恒。下一窗使用新采集器，按同窗原件和回执验证每条摘要。[命令、退出和原件锁](../tests/observability/evidence/closure70-p10-platform-1110/p10-capture-digest-lock.json)
+
 ## P10 Legacy 固定候选与诊断 HTTP
 
 - **源码与制品。** 主线确认复用 `otel` profile 的专用出口。W 私有四文件差分保留原控制器构造和默认关闭，专用 logger 只接受固定 `legacy.turn.observed` 与内部生成的两个 UUID。采样中的本地真实 Span 接收同一组关联键，日志不接入会话和用户字段。未补丁的两个控制器 class 重编字节与 0240 原包一致。私有候选保留 149 个内嵌 JAR 的原字节，固定 JAR SHA-256 为 `3873c9f522fb02550c70e8eb71f2c27b594ed0f3ad8111de491f0d7414cec8c9`。W 应用检查退出 0，主线控制器第 62 行上下文冲突，接线待主线单独适配。

@@ -60,6 +60,14 @@ class CaptureTest(unittest.TestCase):
     def test_interrupted_turns_followed_by_completed_are_valid(self):
         self.assertEqual("PASS", self.run_check())
 
+    def test_declared_digest_rejects_same_length_response_replacement(self):
+        entry = self.entries["legacy-chat-balance"]
+        response = self.receipt.with_name(entry["file"])
+        entry["sha256"] = sha256(response.read_bytes())
+        self.assertEqual("PASS", self.run_check())
+        response.write_bytes(response.read_bytes().replace(b"answer", b"forged"))
+        self.assertEqual("FAIL", self.run_check())
+
     def test_incomplete_final_turn_fails(self):
         self.replace("legacy-chat-wealth-turn3",
                      '{"status":"INTERRUPTED","question":"more?","intent":"WEALTH_RECOMMEND"}')
@@ -261,6 +269,11 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual("PASS", result["verdict"])
         self.assertEqual("PASS", result["bindingVerdict"])
         self.assertEqual(8, len(result["items"]))
+        receipt = json.loads((evidence / "business-capture" / "pl-capture-receipt.json").read_bytes())
+        digests = {entry["file"]: entry["sha256"] for entry in receipt["captures"]}
+        self.assertEqual(8, len(digests))
+        for file, digest in digests.items():
+            self.assertEqual(sha256(Path(file).read_bytes()), digest)
         binding = json.loads((evidence / "business-capture" / "fixture-binding-before.json").read_bytes())
         self.assertEqual("db-truth" if use_db_truth else "fixture", binding["expectationSource"])
         with self.assertRaises(FileExistsError):

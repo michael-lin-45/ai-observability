@@ -264,7 +264,7 @@ def capture(root, truth_snapshot=None):
             size, ok = 0, False
         if wealth_turn:
             wealth_valid = ok
-        entries.append(dict(result, status=status, bytes=size, ok=ok))
+        entries.append(dict(result, status=status, bytes=size, sha256=sha256(raw), ok=ok))
     receipt = output / "pl-capture-receipt.json"
     verdict = "PASS" if all(entry["ok"] for entry in entries) else "FAIL"
     write_json(receipt, {"schema": "p10-pl-captures-v1", "runId": run_id, "captures": entries, "verdict": verdict})

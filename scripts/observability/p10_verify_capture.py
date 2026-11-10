@@ -104,6 +104,8 @@ def verify(receipt_path):
                 raise ValueError("capture filename or HTTP status mismatch")
             raw = receipt_path.with_name(filename).read_bytes()
             result["sha256"] = hashlib.sha256(raw).hexdigest()
+            if "sha256" in entry and entry["sha256"] != result["sha256"]:
+                raise ValueError("response SHA-256 mismatch")
             if v1_text_length(raw) != entry["bytes"]:
                 raise ValueError("v1 response text length mismatch")
             if not check_body(raw, filename, expected, session):
