@@ -149,6 +149,12 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 
 硬化全应用四场景退出 0，Collector Logs/Traces 无六个被禁键和启动诊断值。硬化认证窗退出 0，18 项权限及负控保持，冷库两条日志和三个 Servlet Span 对齐。临时回环转发器留存 Agent 原始 Protobuf 并原字节转发。7 个报文均无六键、诊断启动值和故意注入的测试值；独立解码对齐两日志及五个 Span，其中三条 Servlet Span 对应真实诊断。角色、制品、原 0240 H2 和进程回收均入锁。下一步由主线把同一启动保护绑定纳入双栈候选，再按实际原件验正常业务、原 UI 和 FE-11。[两文件增量](../tests/observability/evidence/closure70-p10-platform-1110/legacy-otel-resource-scrub.patch) · [二进制与运行原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-otel-resource-scrub-lock.json)
 
+### P10 双栈正常业务入场清点
+
+按 JAR 实际字节核，主线派生 Legacy 诊断包缺 `P10FixtureDataset` 与 `AccountTruthStartupReceipt`，0240 Legacy 原包含两者，私有 Workflow 包含 `P10FixtureSeam`。W 分段来源已钉扎，夹具读取与推荐接线见 `24412cf`，账户真值及启动见证见 `00b2b12`，开关配置与其它实际入口以锁内逐文件 SHA 为准。0240 两份按栈构建的数据集绑定同一 fixture 文件和正文摘要，records 逐项相同。两个历史原 UI 启动和 DOM 回执已索引。U 当前有并行未提交内容，新的 UI 来源待主线冻结。
+
+下一门需主线选定 Legacy 夹具装配和共享原 UI 候选，并用同一新隔离窗口核实际装载路径、夹具摘要、业务 API、真实浏览器和平台。FE-11 仍逐 A01–A12 独立判定。[双栈源码、制品和历史装载索引](../tests/observability/evidence/closure70-p10-platform-1110/p10-dual-stack-admission-lock.json)
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
