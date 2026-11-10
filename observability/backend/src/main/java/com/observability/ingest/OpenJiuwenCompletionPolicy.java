@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Projects the native completion and removes its raw legacy copy before storage. */
+/** Projects native completion and keeps raw reasoning fields off the ordinary Trace path. */
 public final class OpenJiuwenCompletionPolicy {
     private static final String COMPLETION = "gen_ai.completion";
     private static final String RAW_COPY = "response_string";
@@ -32,7 +32,7 @@ public final class OpenJiuwenCompletionPolicy {
                 safe.add(attribute);
                 continue;
             }
-            if (RAW_COPY.equals(attribute.getKey()) || attribute.getValue() == null
+            if (!COMPLETION.equals(attribute.getKey()) || attribute.getValue() == null
                     || attribute.getValue().getStringValue() == null) {
                 continue;
             }
@@ -59,16 +59,20 @@ public final class OpenJiuwenCompletionPolicy {
     }
 
     public static Map<String, String> hideLegacyResponseCopy(Map<String, String> attributes) {
-        if (!attributes.containsKey(RAW_COPY)) {
+        if (attributes.keySet().stream().noneMatch(OpenJiuwenCompletionPolicy::isPrivateAttribute)) {
             return attributes;
         }
         Map<String, String> projected = new LinkedHashMap<>(attributes);
-        projected.remove(RAW_COPY);
+        projected.keySet().removeIf(OpenJiuwenCompletionPolicy::isPrivateAttribute);
         return projected;
     }
 
     private static boolean isProtected(OtlpMetricPayload.Attribute attribute) {
-        return attribute != null && (COMPLETION.equals(attribute.getKey()) || RAW_COPY.equals(attribute.getKey()));
+        return attribute != null && (COMPLETION.equals(attribute.getKey()) || isPrivateAttribute(attribute.getKey()));
+    }
+
+    private static boolean isPrivateAttribute(String key) {
+        return RAW_COPY.equals(key) || (key != null && PRIVATE_FIELDS.contains(key));
     }
 
     private static void strip(JsonNode node) {
