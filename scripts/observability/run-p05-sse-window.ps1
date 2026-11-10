@@ -608,7 +608,14 @@ function Resolve-CollectorRecorderPlan {
     $hash = (Get-FileHash -LiteralPath $files[$role] -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($hash -cne $freeze.sha256[$role]) { throw "COLLECTOR_RECORDER_HASH_MISMATCH: $role" }
   }
-  return @{ port = [int]$freeze.port; scope = $Scope; runDir = $frozenRunDir
+  $traceSender = $freeze.bankTraceSender
+  if ($null -ne $traceSender -and (
+      $traceSender.artifactSha256 -cnotmatch '^[0-9a-f]{64}$' -or
+      $traceSender.sender -cne 'io.opentelemetry.exporter.sender.grpc.managedchannel.internal.UpstreamGrpcSenderProvider' -or
+      $traceSender.peer -cnotmatch '^http://127\.0\.0\.1:[0-9]+$')) {
+    throw 'BANK_TRACE_SENDER_FREEZE_INVALID'
+  }
+  return @{ port = [int]$freeze.port; scope = $Scope; runDir = $frozenRunDir; bankTraceSender = $traceSender
     freezeSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant() }
 }
 
@@ -684,12 +691,103 @@ function Read-ScopedDrainProof([string]$RunDir, [string]$Name, [string]$Expected
   finally { $stream.Dispose() }
 }
 
-function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankProcess) {
+function New-BankTraceJournalBinding {
+  param([hashtable]$Plan, [string]$RunDir, [string]$Artifact, $Collector, [int]$CollectorPort)
+  if (-not $Plan -or -not $Plan.bankTraceSender) { return $null }
+  $frozen = $Plan.bankTraceSender
+  $actualPeer = "http://127.0.0.1:$CollectorPort"
+  $jar = [IO.Path]::GetFullPath($Artifact)
+  $hash = (Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($hash -cne $frozen.artifactSha256 -or $actualPeer -cne $frozen.peer -or [IO.Path]::GetFullPath($RunDir) -ine $Plan.runDir) {
+    throw 'BANK_TRACE_LAUNCH_BINDING_MISMATCH'
+  }
+  if (-not (Test-PidIdentity $Collector.pid $Collector.createdAt).ok -or
+      -not (Test-ListenerOwned $CollectorPort $Collector.pid (Get-Listeners @($CollectorPort))).ok) {
+    throw 'BANK_TRACE_COLLECTOR_PEER_UNVERIFIED'
+  }
+  $journal = Join-Path $RunDir 'workflow-trace-sender.jsonl'
+  if (Test-Path -LiteralPath $journal) { throw 'BANK_TRACE_JOURNAL_ALREADY_EXISTS' }
+  return @{ runId = (Split-Path -Leaf $RunDir); scope = $Plan.scope; bankPid = $null; peer = $actualPeer
+    collectorPid = $Collector.pid; sender = $frozen.sender; journalPath = $journal
+    artifact = $jar; artifactSha256 = $hash; freezeSha256 = $Plan.freezeSha256 }
+}
+
+function Read-BankTraceJournal {
+  param([string]$RunDir, [string]$ExpectedScope, $BankProcess, [hashtable]$Binding)
+  $result = [ordered]@{ status = 'NOT_PROVEN'; reason = 'BANK_TRACE_BINDING_MISSING'; journalSha256 = $null
+    expectedBatches = 0; matched = @(); warnings = @(); journalClosed = $false }
+  if (-not $Binding -or -not $BankProcess) { return $result }
+  try {
+    $path = [IO.Path]::GetFullPath($Binding.journalPath)
+    if ($Binding.runId -cne (Split-Path -Leaf $RunDir) -or $Binding.scope -cne $ExpectedScope -or
+        $Binding.bankPid -ne $BankProcess.pid -or (Split-Path -Parent $path) -ine [IO.Path]::GetFullPath($RunDir) -or
+        $Binding.artifactSha256 -cnotmatch '^[0-9a-f]{64}$' -or $Binding.freezeSha256 -cnotmatch '^[0-9a-f]{64}$') {
+      $result.reason = 'BANK_TRACE_BINDING_MISMATCH'
+      return $result
+    }
+    $result.reason = 'BANK_TRACE_ARTIFACT_MISMATCH'
+    if ((Get-FileHash -LiteralPath $Binding.artifact -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Binding.artifactSha256) {
+      return $result
+    }
+    $result.reason = 'BANK_TRACE_JOURNAL_MISSING'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $result }
+    $bytes = [IO.File]::ReadAllBytes($path)
+    $result.journalSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+    $rows = @(foreach ($line in ([Text.Encoding]::UTF8.GetString($bytes) -split '\r?\n')) {
+      if (-not [string]::IsNullOrWhiteSpace($line)) { $line | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+    })
+    $result.reason = 'BANK_TRACE_JOURNAL_IDENTITY_MISMATCH'
+    if (-not $rows.Count -or @($rows | Where-Object {
+      $_.schemaVersion -isnot [long] -or $_.schemaVersion -ne 1 -or $_.runId -cne $Binding.runId -or
+      $_.scope -cne $Binding.scope -or $_.bankPid -isnot [long] -or $_.bankPid -ne $Binding.bankPid -or
+      $_.sender -cne $Binding.sender -or $_.peer -cne $Binding.peer -or $_.signal -cne 'traces' -or $_.transport -cne 'OTLP_GRPC'
+    }).Count) { return $result }
+    $closed = @($rows | Where-Object event -ceq 'SENDER_CLOSED')
+    $result.journalClosed = $closed.Count -eq 1 -and $rows[-1].event -ceq 'SENDER_CLOSED'
+    $send = @($rows | Where-Object event -ceq 'SEND')
+    $result.expectedBatches = $send.Count
+    $result.reason = 'BANK_TRACE_JOURNAL_INCOMPLETE'
+    if (-not $send.Count -or
+        @($send | Where-Object { $_.batch -isnot [long] -or $_.batch -le 0 }).Count -or
+        @($send.batch | Sort-Object -Unique).Count -ne $send.Count) { return $result }
+    $outcomes = @($rows | Where-Object { $_.event -cnotin @('SEND', 'SENDER_CLOSED') })
+    if (@($outcomes | Where-Object { $_.batch -isnot [long] -or $_.batch -cnotin $send.batch }).Count) { return $result }
+    $result.reason = 'BANK_TRACE_RESPONSE_UNVERIFIED'
+    foreach ($batch in $send) {
+      $responses = @($outcomes | Where-Object batch -eq $batch.batch)
+      if ($responses.Count -ne 1 -or [Array]::IndexOf($rows, $responses[0]) -le [Array]::IndexOf($rows, $batch)) { continue }
+      $ack = $responses[0]
+      if ($ack.event -cne 'ACKNOWLEDGED' -or $ack.code -isnot [long] -or $ack.code -ne 0 -or
+          $ack.requestSha256 -cnotmatch '^[0-9a-f]{64}$' -or $ack.transportAttempt -isnot [long] -or $ack.transportAttempt -le 0 -or
+          $ack.responseDecodeSource -cne 'MANAGED_GRPC_UNARY_OTLP_TRACE_RESPONSE' -or
+          $ack.rejectedSpans -isnot [long] -or $ack.rejectedSpans -ne 0 -or
+          $ack.responseWarning -isnot [bool] -or $ack.responseSha256 -cnotmatch '^[0-9a-f]{64}$') { continue }
+      $row = @{ signal = 'traces'; batch = $batch.batch; requestSha256 = $ack.requestSha256; transportAttempt = $ack.transportAttempt
+        transport = $ack.transport; code = $ack.code; responseSha256 = $ack.responseSha256; responseWarning = $ack.responseWarning }
+      $result.matched += $row
+      if ($ack.responseWarning) { $result.warnings += $row }
+    }
+    if (-not $result.journalClosed) {
+      $result.reason = 'BANK_TRACE_JOURNAL_NOT_SEALED'
+    } elseif ($result.matched.Count -eq $send.Count) {
+      $result.status = 'MATCHED'
+      $result.reason = $null
+    }
+  } catch {
+    $result.reason = 'BANK_TRACE_JOURNAL_UNREADABLE'
+    $result.matched = @()
+    $result.warnings = @()
+  }
+  return $result
+}
+
+function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankProcess, [hashtable]$TraceBinding) {
   $result = [ordered]@{
     stop = @{ status = 'NOT_PROVEN' }; exporterAck = @{ status = 'NOT_PROVEN'; matched = @() }
-    sourceSha256 = $null; error = $null
+    sourceSha256 = $null; error = $null; traceTransport = $null
   }
   if (-not $BankProcess -or $ExpectedScope -ceq 'UNCONFIGURED') { return $result }
+  $result.traceTransport = Read-BankTraceJournal $RunDir $ExpectedScope $BankProcess $TraceBinding
   try {
     $snapshot = Read-ScopedDrainProof $RunDir 'bank-exporter-drain-proof.json' $ExpectedScope
     if (-not $snapshot) { return $result }
@@ -705,11 +803,26 @@ function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankPr
         lastInputSha256 = $proof.stop.lastInputSha256; receiptSha256 = $proof.stop.receiptSha256 }
     }
     $expected = @($proof.expected | Where-Object { $_ })
-    $keys = @($expected | ForEach-Object { "$($_.signal):$($_.requestSha256)" } | Sort-Object -Unique)
-    if ($keys.Count -ne $expected.Count) { throw 'DUPLICATE_BANK_BATCH' }
+    $keys = @(foreach ($batch in $expected) {
+      if ($batch.signal -ceq 'traces') { "traces:$($batch.batch)" }
+      else { "$($batch.signal):$($batch.requestSha256)" }
+    })
+    if (@($keys | Sort-Object -Unique).Count -ne $expected.Count) { throw 'DUPLICATE_BANK_BATCH' }
+    $traceExpected = @($expected | Where-Object signal -ceq 'traces')
+    $traceInventoryComplete = -not $TraceBinding -or ($result.traceTransport.status -ceq 'MATCHED' -and
+        $traceExpected.Count -eq $result.traceTransport.expectedBatches)
     $matched = @(foreach ($batch in $expected) {
       if ($batch.signal -cnotin @('logs', 'metrics', 'traces') -or $batch.requestSha256 -cnotmatch '^[0-9a-f]{64}$') {
         throw 'INVALID_BANK_BATCH'
+      }
+      if ($batch.signal -ceq 'traces') {
+        if ($batch.batch -is [long] -and $batch.batch -gt 0 -and $batch.transportAttempt -is [long] -and
+            $batch.transportAttempt -gt 0 -and $result.traceTransport.status -ceq 'MATCHED') {
+          $result.traceTransport.matched | Where-Object {
+            $_.batch -eq $batch.batch -and $_.requestSha256 -ceq $batch.requestSha256 -and $_.transportAttempt -eq $batch.transportAttempt
+          } | Select-Object -First 1
+        }
+        continue
       }
       $ack = $proof.acks | Where-Object {
         $_.signal -ceq $batch.signal -and $_.requestSha256 -ceq $batch.requestSha256 -and $_.code -is [long] -and
@@ -722,8 +835,8 @@ function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankPr
       }
     })
     $result.exporterAck = @{
-      status = $(if ($expected.Count -gt 0 -and $matched.Count -eq $expected.Count) { 'MATCHED' } else { 'NOT_PROVEN' })
-      expectedCount = $expected.Count; matched = $matched
+      status = $(if ($traceInventoryComplete -and $expected.Count -gt 0 -and $matched.Count -eq $expected.Count) { 'MATCHED' } else { 'NOT_PROVEN' })
+      expectedCount = $expected.Count; matched = $matched; traceInventoryComplete = $traceInventoryComplete
     }
   } catch {
     $result.error = $_.Exception.Message
@@ -897,7 +1010,7 @@ function Invoke-Recycle {
         $upstreamUnverified = @($upstream | Where-Object { $_.aliveAfter -or $_.treePidsAfter.Count }).Count -gt 0 -or
           @($receipt.skipped | Where-Object { $_.name -in @('ui', 'workflow-bank') }).Count -gt 0
         $receipt.bankProcess = $upstream | Where-Object name -eq 'workflow-bank' | Select-Object -First 1
-        $receipt.bankEvidence = Read-BankDrainEvidence $RunDir $script:CollectorDrainScope $receipt.bankProcess
+        $receipt.bankEvidence = Read-BankDrainEvidence $RunDir $script:CollectorDrainScope $receipt.bankProcess $script:BankTraceJournalBinding
         $backend = $script:Started | Where-Object name -eq 'backend' | Select-Object -First 1
         $recorder = $script:Started | Where-Object name -eq 'collector-recorder' | Select-Object -First 1
         try {
@@ -1042,6 +1155,7 @@ function Invoke-WindowRun {
   $stubAudit = $null
   $failed = $false
   $runClaimed = $false
+  $script:BankTraceJournalBinding = $null
   $script:Started = @()   # 每次 run 只回收本 run 启动的 PID，不复用上一轮记录
 
   try {
@@ -1294,7 +1408,12 @@ databases 16
 
     # 5. workflow-bank
     Write-Step '启动 workflow-bank(18411)'
-    $wfEnv = @{ SPRING_APPLICATION_JSON = (@{ 'workflow.bank.ingest-token' = $token; 'workflow.bank.model.api-key' = $Selection.key } | ConvertTo-Json -Compress) }
+    $wfEnv = @{
+      SPRING_APPLICATION_JSON = (@{ 'workflow.bank.ingest-token' = $token; 'workflow.bank.model.api-key' = $Selection.key } | ConvertTo-Json -Compress)
+      WORKFLOW_BANK_TRACE_SENDER_JOURNAL = ''
+      WORKFLOW_BANK_TRACE_SENDER_RUN = ''
+      WORKFLOW_BANK_TRACE_SENDER_SCOPE = ''
+    }
     $wfArgs = @(
       '-jar', $build.workflow.jar,
       "--server.port=$($PORTS.java)", '--workflow.bank.owner-registered=true',
@@ -1306,7 +1425,20 @@ databases 16
       '--workflow.bank.execution-mode=agent', '--workflow.bank.trace.sample-rate=1.0',
       "--workflow.bank.model.api-base=$($Selection.base)", "--workflow.bank.model.name=$($Selection.name)"
     )
+    $state.failedAt = 'workflow-bank'
+    $bankTraceBinding = New-BankTraceJournalBinding -Plan $script:CollectorRecorderPlan -RunDir $RunDir `
+      -Artifact $build.workflow.jar -Collector $collectorProc -CollectorPort $PORTS.otlpGrpc
+    if ($bankTraceBinding) {
+      $wfEnv.WORKFLOW_BANK_TRACE_SENDER_JOURNAL = $bankTraceBinding.journalPath
+      $wfEnv.WORKFLOW_BANK_TRACE_SENDER_RUN = $bankTraceBinding.runId
+      $wfEnv.WORKFLOW_BANK_TRACE_SENDER_SCOPE = $bankTraceBinding.scope
+    }
     $wfProc = Start-OwnedProcess -Name 'workflow-bank' -FilePath 'java' -ArgumentList $wfArgs -WorkingDirectory $RunDir -EnvVars $wfEnv -LogDir (Join-Path $RunDir 'logs')
+    if ($bankTraceBinding) {
+      $bankTraceBinding.bankPid = $wfProc.pid
+      $script:BankTraceJournalBinding = $bankTraceBinding
+      $meta.bankTraceJournal = $bankTraceBinding
+    }
     $wfReady = Wait-HttpPredicate -Url "http://127.0.0.1:$($PORTS.java)/api/jiuwen/workflow-bank/runtime-info" -Predicate { param($body) $body -and $body.ready -eq $true -and $body.execution_mode -eq 'agent' } -TimeoutSec $JavaReadyTimeoutSec -Name 'workflow-bank'
     $wfOwn = if ($wfReady.ok) { Test-ListenerOwned $PORTS.java $wfProc.pid (Get-Listeners @($PORTS.java)) } else { @{ ok = $false; reason = 'http_not_ready' } }
     $components += [ordered]@{ name = 'workflow-bank'; pid = $wfProc.pid; port = $PORTS.java; startedAt = $wfProc.startedAt; ready = ($wfReady.ok -and $wfOwn.ok); probe = @{ http = $wfReady; listener = $wfOwn } }
