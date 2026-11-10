@@ -353,7 +353,8 @@ function Start-OwnedProcess {
     if ($EnvVars) {
       foreach ($key in $EnvVars.Keys) {
         $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
-        [Environment]::SetEnvironmentVariable($key, [string]$EnvVars[$key], 'Process')
+        $value = if ($null -eq $EnvVars[$key]) { [NullString]::Value } else { [string]$EnvVars[$key] }
+        [Environment]::SetEnvironmentVariable($key, $value, 'Process')
       }
     }
     $stdout = Join-Path $LogDir "$Name.out.log"
@@ -365,7 +366,10 @@ function Start-OwnedProcess {
       try { $proc.PriorityClass = $PriorityClass } catch { Write-Host "[window] 设置 $Name 优先级失败：$($_.Exception.Message)" }
     }
   } finally {
-    foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
+    foreach ($key in $saved.Keys) {
+      $value = if ($null -eq $saved[$key]) { [NullString]::Value } else { $saved[$key] }
+      [Environment]::SetEnvironmentVariable($key, $value, 'Process')
+    }
   }
   $cim = Get-ProcessInfo $proc.Id
   $record = [pscustomobject]@{
@@ -615,6 +619,12 @@ function Resolve-CollectorRecorderPlan {
       $traceSender.peer -cnotmatch '^http://127\.0\.0\.1:[0-9]+$')) {
     throw 'BANK_TRACE_SENDER_FREEZE_INVALID'
   }
+  if ($null -ne $traceSender.controlledStop -and (
+      $traceSender.controlledStop -isnot [System.Collections.IDictionary] -or
+      $traceSender.controlledStop.timeoutMs -isnot [long] -or
+      $traceSender.controlledStop.timeoutMs -lt 20 -or $traceSender.controlledStop.timeoutMs -gt 30000)) {
+    throw 'BANK_CONTROLLED_STOP_FREEZE_INVALID'
+  }
   return @{ port = [int]$freeze.port; scope = $Scope; runDir = $frozenRunDir; bankTraceSender = $traceSender
     freezeSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant() }
 }
@@ -676,7 +686,7 @@ function Read-CollectorDrainSample([string]$Text) {
   return $sample
 }
 
-function Read-ScopedDrainProof([string]$RunDir, [string]$Name, [string]$ExpectedScope) {
+function Read-ScopedDrainProof([string]$RunDir, [string]$Name, [string]$ExpectedScope, [switch]$IncludeRaw) {
   # A window-owned recorder publishes one atomic snapshot derived from raw observations.
   $path = Join-Path $RunDir $Name
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
@@ -687,7 +697,11 @@ function Read-ScopedDrainProof([string]$RunDir, [string]$Name, [string]$Expected
   }
   if ($proof.runId -cne (Split-Path -Leaf $RunDir)) { throw 'PROOF_RUN_MISMATCH' }
   $stream = [IO.MemoryStream]::new($raw)
-  try { return @{ data = $proof; sha256 = (Get-FileHash -InputStream $stream).Hash.ToLowerInvariant() } }
+  try {
+    $snapshot = @{ data = $proof; sha256 = (Get-FileHash -InputStream $stream).Hash.ToLowerInvariant() }
+    if ($IncludeRaw) { $snapshot.raw = $raw }
+    return $snapshot
+  }
   finally { $stream.Dispose() }
 }
 
@@ -707,15 +721,18 @@ function New-BankTraceJournalBinding {
   }
   $journal = Join-Path $RunDir 'workflow-trace-sender.jsonl'
   if (Test-Path -LiteralPath $journal) { throw 'BANK_TRACE_JOURNAL_ALREADY_EXISTS' }
+  if ($null -ne $frozen.controlledStop -and (Test-Path -LiteralPath (Join-Path $RunDir 'workflow-bank-stop-receipt.json'))) {
+    throw 'BANK_STOP_RECEIPT_ALREADY_EXISTS'
+  }
   return @{ runId = (Split-Path -Leaf $RunDir); scope = $Plan.scope; bankPid = $null; peer = $actualPeer
     collectorPid = $Collector.pid; sender = $frozen.sender; journalPath = $journal
-    artifact = $jar; artifactSha256 = $hash; freezeSha256 = $Plan.freezeSha256 }
+    artifact = $jar; artifactSha256 = $hash; freezeSha256 = $Plan.freezeSha256; controlledStop = $frozen.controlledStop }
 }
 
 function Read-BankTraceJournal {
   param([string]$RunDir, [string]$ExpectedScope, $BankProcess, [hashtable]$Binding)
   $result = [ordered]@{ status = 'NOT_PROVEN'; reason = 'BANK_TRACE_BINDING_MISSING'; journalSha256 = $null
-    expectedBatches = 0; matched = @(); warnings = @(); journalClosed = $false }
+    expectedBatches = 0; matched = @(); warnings = @(); journalClosed = $false; terminalComplete = $false; closedAtUtc = $null }
   if (-not $Binding -or -not $BankProcess) { return $result }
   try {
     $path = [IO.Path]::GetFullPath($Binding.journalPath)
@@ -744,6 +761,7 @@ function Read-BankTraceJournal {
     }).Count) { return $result }
     $closed = @($rows | Where-Object event -ceq 'SENDER_CLOSED')
     $result.journalClosed = $closed.Count -eq 1 -and $rows[-1].event -ceq 'SENDER_CLOSED'
+    if ($result.journalClosed) { $result.closedAtUtc = $rows[-1].atUtc }
     $send = @($rows | Where-Object event -ceq 'SEND')
     $result.expectedBatches = $send.Count
     $result.reason = 'BANK_TRACE_JOURNAL_INCOMPLETE'
@@ -752,11 +770,14 @@ function Read-BankTraceJournal {
         @($send.batch | Sort-Object -Unique).Count -ne $send.Count) { return $result }
     $outcomes = @($rows | Where-Object { $_.event -cnotin @('SEND', 'SENDER_CLOSED') })
     if (@($outcomes | Where-Object { $_.batch -isnot [long] -or $_.batch -cnotin $send.batch }).Count) { return $result }
+    $terminalEvents = @('ACKNOWLEDGED', 'PARTIAL_REJECTION', 'MALFORMED_RESPONSE', 'GRPC_ERROR', 'TRANSPORT_ERROR', 'REQUEST_UNVERIFIED')
+    $terminalCount = 0
     $result.reason = 'BANK_TRACE_RESPONSE_UNVERIFIED'
     foreach ($batch in $send) {
       $responses = @($outcomes | Where-Object batch -eq $batch.batch)
       if ($responses.Count -ne 1 -or [Array]::IndexOf($rows, $responses[0]) -le [Array]::IndexOf($rows, $batch)) { continue }
       $ack = $responses[0]
+      if ($ack.event -cin $terminalEvents) { $terminalCount++ }
       if ($ack.event -cne 'ACKNOWLEDGED' -or $ack.code -isnot [long] -or $ack.code -ne 0 -or
           $ack.requestSha256 -cnotmatch '^[0-9a-f]{64}$' -or $ack.transportAttempt -isnot [long] -or $ack.transportAttempt -le 0 -or
           $ack.responseDecodeSource -cne 'MANAGED_GRPC_UNARY_OTLP_TRACE_RESPONSE' -or
@@ -767,6 +788,8 @@ function Read-BankTraceJournal {
       $result.matched += $row
       if ($ack.responseWarning) { $result.warnings += $row }
     }
+    $result.terminalComplete = $result.journalClosed -and $rows[-1].batch -is [long] -and
+        $rows[-1].batch -eq $send.Count -and $terminalCount -eq $send.Count
     if (-not $result.journalClosed) {
       $result.reason = 'BANK_TRACE_JOURNAL_NOT_SEALED'
     } elseif ($result.matched.Count -eq $send.Count) {
@@ -781,13 +804,117 @@ function Read-BankTraceJournal {
   return $result
 }
 
-function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankProcess, [hashtable]$TraceBinding) {
+
+function ConvertFrom-BankStopTime($Value) {
+  # ConvertFrom-Json may deserialize an ISO timestamp as DateTime or as text.
+  if ($Value -is [datetime] -and $Value.Kind -eq [DateTimeKind]::Utc) { return [datetimeoffset]$Value }
+  $stamp = [datetimeoffset]::MinValue
+  if ($Value -is [string] -and $Value -cmatch 'Z$' -and
+      [datetimeoffset]::TryParse($Value, [Globalization.CultureInfo]::InvariantCulture,
+        [Globalization.DateTimeStyles]::RoundtripKind, [ref]$stamp)) { return $stamp }
+  return $null
+}
+
+function Read-BankControlledStopEvidence {
+  param([string]$RunDir, [string]$ExpectedScope, $BankProcess, [hashtable]$Binding, $TraceTransport)
+  $result = @{ status = 'NOT_PROVEN'; reason = 'BANK_STOP_RECEIPT_MISSING'; receiptSha256 = $null }
+  if (-not $Binding -or $null -eq $Binding.controlledStop -or -not $BankProcess) { return $result }
+  try {
+    $snapshot = Read-ScopedDrainProof $RunDir 'workflow-bank-stop-receipt.json' $ExpectedScope
+    if (-not $snapshot) { return $result }
+    $proof = $snapshot.data
+    $result.receiptSha256 = $snapshot.sha256
+    $result.reason = 'BANK_STOP_RECEIPT_IDENTITY_MISMATCH'
+    if ($proof.schemaVersion -isnot [long] -or $proof.schemaVersion -ne 1 -or
+        $proof.bankPid -isnot [long] -or $proof.bankPid -ne $BankProcess.pid -or
+        $Binding.bankPid -ne $BankProcess.pid -or $proof.runId -cne $Binding.runId -or
+        $proof.scope -cne $Binding.scope) { return $result }
+    $result.reason = 'BANK_STOP_WORKERS_UNVERIFIED'
+    if ($proof.status -cne 'QUIESCED' -or $proof.workerState -cne 'QUIESCED' -or
+        $proof.accepted -isnot [long] -or $proof.accepted -le 0 -or
+        $proof.completed -isnot [long] -or $proof.completed -ne $proof.accepted -or
+        $proof.settled -isnot [long] -or $proof.settled -ne $proof.accepted -or
+        $proof.lastInputSha256 -cnotmatch '^[0-9a-f]{64}$' -or
+        $proof.lastAcceptedRequestId -isnot [string] -or
+        $proof.lastAcceptedRequestId -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { return $result }
+    $result.reason = 'BANK_STOP_SENDER_SEAL_UNVERIFIED'
+    if (-not $TraceTransport.terminalComplete -or $TraceTransport.expectedBatches -lt 1 -or
+        $proof.senderSeal.journalSha256 -cne $TraceTransport.journalSha256 -or
+        $proof.senderSeal.batches -isnot [long] -or $proof.senderSeal.batches -ne $TraceTransport.expectedBatches -or
+        $proof.senderSeal.closedAtUtc -cne $TraceTransport.closedAtUtc) { return $result }
+    $result.reason = 'BANK_STOP_TIME_UNVERIFIED'
+    $cutoff = ConvertFrom-BankStopTime $proof.stoppedAtUtc
+    $closed = ConvertFrom-BankStopTime $proof.senderSeal.closedAtUtc
+    $observed = ConvertFrom-BankStopTime $proof.observedAtUtc
+    $processObserved = ConvertFrom-BankStopTime $BankProcess.observedAt
+    if (-not $cutoff -or -not $closed -or -not $observed -or -not $processObserved -or
+        $cutoff -gt $closed -or $closed -gt $observed -or $observed -gt $processObserved) { return $result }
+    $result.status = 'QUIESCED'
+    $result.reason = $null
+    $result.stoppedAtUtc = $observed.ToUniversalTime().ToString('o')
+    $result.inputCutoffAtUtc = $cutoff.ToUniversalTime().ToString('o')
+    $result.senderClosedAtUtc = $closed.ToUniversalTime().ToString('o')
+    $result.lastInputSha256 = $proof.lastInputSha256
+    $result.lastAcceptedRequestId = $proof.lastAcceptedRequestId
+    $result.inputHashSource = 'BANK_CAPTURED_HTTP_BODY'
+    $result.accepted = $proof.accepted
+    $result.completed = $proof.completed
+    $result.settled = $proof.settled
+  } catch { $result.reason = 'BANK_STOP_RECEIPT_UNREADABLE' }
+  return $result
+}
+
+function Invoke-BankControlledStop {
+  param([string]$RunDir, $BankProcess, [hashtable]$Binding, [int]$BankPort, [string]$Token)
+  $result = @{ status = 'NOT_PROVEN'; reason = 'BANK_STOP_LAUNCH_UNVERIFIED'; http = $null; receiptSha256 = $null }
+  if (-not $Binding -or $null -eq $Binding.controlledStop -or $Token.Length -lt 32 -or
+      $Binding.bankPid -ne $BankProcess.pid -or
+      -not (Test-PidIdentity $BankProcess.pid $BankProcess.createdAt).ok -or
+      -not (Test-ListenerOwned $BankPort $BankProcess.pid (Get-Listeners @($BankPort))).ok) { return $result }
+  try {
+    $url = "http://127.0.0.1:$BankPort/internal/workflow-bank/drain"
+    # The bank bounds worker stop, delivery-worker close (25s), and provider flush/shutdown (20s).
+    $timeout = [int][math]::Ceiling($Binding.controlledStop.timeoutMs / 1000.0) + 50
+    $arguments = @{Uri = $url; Method = 'Post'; Body = ''; NoProxy = $true; SkipHttpErrorCheck = $true
+      MaximumRedirection = 0; Headers = @{ 'X-Workflow-Drain-Token' = $Token }}
+    if ((Get-Command Invoke-WebRequest).Parameters.ContainsKey('OperationTimeoutSeconds')) {
+      $arguments.ConnectionTimeoutSeconds = 5
+      $arguments.OperationTimeoutSeconds = $timeout
+    } else {
+      $arguments.TimeoutSec = $timeout
+    }
+    $response = Invoke-WebRequest @arguments
+    $result.http = [int]$response.StatusCode
+    $result.reason = 'BANK_STOP_HTTP_UNVERIFIED'
+    if ($result.http -ne 200) { return $result }
+    $result.reason = 'BANK_STOP_RESPONSE_MISMATCH'
+    $snapshot = Read-ScopedDrainProof $RunDir 'workflow-bank-stop-receipt.json' $Binding.scope -IncludeRaw
+    if (-not $snapshot) { return $result }
+    $body = if ($response.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($response.Content) } else { [string]$response.Content }
+    $file = [Text.Encoding]::UTF8.GetString($snapshot.raw)
+    if ($body.Trim() -cne $file.Trim()) { return $result }
+    $result.receiptSha256 = $snapshot.sha256
+    $result.status = 'MATCHED'
+    $result.reason = $null
+  } catch { $result.reason = 'BANK_STOP_CONTROL_FAILED' }
+  return $result
+}
+
+function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankProcess, [hashtable]$TraceBinding, [hashtable]$ControlAttempt) {
   $result = [ordered]@{
     stop = @{ status = 'NOT_PROVEN' }; exporterAck = @{ status = 'NOT_PROVEN'; matched = @() }
     sourceSha256 = $null; error = $null; traceTransport = $null
   }
   if (-not $BankProcess -or $ExpectedScope -ceq 'UNCONFIGURED') { return $result }
   $result.traceTransport = Read-BankTraceJournal $RunDir $ExpectedScope $BankProcess $TraceBinding
+  if ($null -ne $TraceBinding.controlledStop) {
+    $result.stop = Read-BankControlledStopEvidence $RunDir $ExpectedScope $BankProcess $TraceBinding $result.traceTransport
+    if ($result.stop.status -ceq 'QUIESCED' -and ($ControlAttempt.status -cne 'MATCHED' -or
+        $ControlAttempt.receiptSha256 -cne $result.stop.receiptSha256)) {
+      $result.stop.status = 'NOT_PROVEN'
+      $result.stop.reason = 'BANK_STOP_CONTROL_UNVERIFIED'
+    }
+  }
   try {
     $snapshot = Read-ScopedDrainProof $RunDir 'bank-exporter-drain-proof.json' $ExpectedScope
     if (-not $snapshot) { return $result }
@@ -796,7 +923,7 @@ function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankPr
     $result.sourceSha256 = $snapshot.sha256
     $sealedAt = [datetimeoffset]::MinValue
     $stopAt = [datetimeoffset]::Parse($BankProcess.observedAt)
-    if ($proof.stop.lastInputSha256 -cmatch '^[0-9a-f]{64}$' -and
+    if ($null -eq $TraceBinding.controlledStop -and $proof.stop.lastInputSha256 -cmatch '^[0-9a-f]{64}$' -and
         $proof.stop.receiptSha256 -cmatch '^[0-9a-f]{64}$' -and
         [datetimeoffset]::TryParse([string]$proof.stop.stoppedAtUtc, [ref]$sealedAt) -and $sealedAt -le $stopAt) {
       $result.stop = @{ status = 'QUIESCED'; stoppedAtUtc = $sealedAt.ToUniversalTime().ToString('o')
@@ -988,6 +1115,7 @@ function Invoke-Recycle {
     order = @('ui', 'workflow-bank', 'stub-model', 'collector', 'collector-recorder', 'backend', 'redis')
     stopped = @(); skipped = @(); portsAfter = @(); pidsAfter = @(); chrome = $null; verified = $false
     collectorDrain = @{ status = 'NOT_PROVEN'; reason = 'COLLECTOR_NOT_OWNED_OR_NOT_RUNNING' }
+    controlledBankStop = $null
     bankProcess = $null; bankEvidence = $null
   }
   foreach ($name in $receipt.order) {
@@ -1010,7 +1138,7 @@ function Invoke-Recycle {
         $upstreamUnverified = @($upstream | Where-Object { $_.aliveAfter -or $_.treePidsAfter.Count }).Count -gt 0 -or
           @($receipt.skipped | Where-Object { $_.name -in @('ui', 'workflow-bank') }).Count -gt 0
         $receipt.bankProcess = $upstream | Where-Object name -eq 'workflow-bank' | Select-Object -First 1
-        $receipt.bankEvidence = Read-BankDrainEvidence $RunDir $script:CollectorDrainScope $receipt.bankProcess $script:BankTraceJournalBinding
+        $receipt.bankEvidence = Read-BankDrainEvidence $RunDir $script:CollectorDrainScope $receipt.bankProcess $script:BankTraceJournalBinding $receipt.controlledBankStop
         $backend = $script:Started | Where-Object name -eq 'backend' | Select-Object -First 1
         $recorder = $script:Started | Where-Object name -eq 'collector-recorder' | Select-Object -First 1
         try {
@@ -1025,6 +1153,21 @@ function Invoke-Recycle {
             $receipt.stopped += [ordered]@{ name = $name; pid = $entry.pid; alreadyExited = $true; stopMode = 'ALREADY_EXITED'; observedAt = (Get-Date).ToUniversalTime().ToString('o') }
           } else {
             $receipt.skipped += [ordered]@{ name = $name; pid = $entry.pid; reason = "IDENTITY_MISMATCH_AFTER_DRAIN: $($identity.reason)" }
+          }
+          continue
+        }
+      }
+      if ($name -ceq 'workflow-bank' -and $null -ne $script:BankTraceJournalBinding.controlledStop) {
+        $stopArguments = @{RunDir = $RunDir; BankProcess = $entry; Binding = $script:BankTraceJournalBinding
+          BankPort = $script:PORTS.java; Token = $script:BankControlledStopToken}
+        $receipt.controlledBankStop = Invoke-BankControlledStop @stopArguments
+        $identity = Test-PidIdentity $entry.pid $entry.createdAt
+        if (-not $identity.ok) {
+          if ($identity.reason -ceq 'pid_not_found') {
+            $receipt.stopped += [ordered]@{name = $name; pid = $entry.pid; alreadyExited = $true
+              stopMode = 'ALREADY_EXITED'; observedAt = (Get-Date).ToUniversalTime().ToString('o')}
+          } else {
+            $receipt.skipped += [ordered]@{name = $name; pid = $entry.pid; reason = "IDENTITY_MISMATCH_AFTER_BANK_CONTROL: $($identity.reason)"}
           }
           continue
         }
@@ -1156,6 +1299,7 @@ function Invoke-WindowRun {
   $failed = $false
   $runClaimed = $false
   $script:BankTraceJournalBinding = $null
+  $script:BankControlledStopToken = $null
   $script:Started = @()   # 每次 run 只回收本 run 启动的 PID，不复用上一轮记录
 
   try {
@@ -1413,6 +1557,8 @@ databases 16
       WORKFLOW_BANK_TRACE_SENDER_JOURNAL = ''
       WORKFLOW_BANK_TRACE_SENDER_RUN = ''
       WORKFLOW_BANK_TRACE_SENDER_SCOPE = ''
+      WORKFLOW_BANK_DRAIN_TOKEN = $null
+      WORKFLOW_BANK_DRAIN_TIMEOUT_MS = $null
     }
     $wfArgs = @(
       '-jar', $build.workflow.jar,
@@ -1432,6 +1578,11 @@ databases 16
       $wfEnv.WORKFLOW_BANK_TRACE_SENDER_JOURNAL = $bankTraceBinding.journalPath
       $wfEnv.WORKFLOW_BANK_TRACE_SENDER_RUN = $bankTraceBinding.runId
       $wfEnv.WORKFLOW_BANK_TRACE_SENDER_SCOPE = $bankTraceBinding.scope
+      if ($null -ne $bankTraceBinding.controlledStop) {
+        $script:BankControlledStopToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+        $wfEnv.WORKFLOW_BANK_DRAIN_TOKEN = $script:BankControlledStopToken
+        $wfEnv.WORKFLOW_BANK_DRAIN_TIMEOUT_MS = [string]$bankTraceBinding.controlledStop.timeoutMs
+      }
     }
     $wfProc = Start-OwnedProcess -Name 'workflow-bank' -FilePath 'java' -ArgumentList $wfArgs -WorkingDirectory $RunDir -EnvVars $wfEnv -LogDir (Join-Path $RunDir 'logs')
     if ($bankTraceBinding) {
