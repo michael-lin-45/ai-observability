@@ -35,6 +35,9 @@ param(
   [int]$UiReadyTimeoutSec = 90,
   # otelcol 冷启动（394MB 二进制）在本机可能远超 60s；补跑时按实测显式放宽并记入 meta。
   [int]$CollectorReadyTimeoutSec = 60,
+  [ValidateRange(1, 120)][int]$CollectorDrainTimeoutSec = 15,
+  [ValidateSet('UNCONFIGURED', 'TEST_ONLY', 'NATIVE')][string]$CollectorDrainScope = 'UNCONFIGURED',
+  [string]$CollectorDrainManifest = '',
   [int]$DriverTimeoutSec = 480,
   # 驱动结束后、回收前保留窗口 N 秒，供同轮平台四信号查询；缺省 0 保持既有即时回收行为。
   [int]$PostDriverPauseSec = 0,
@@ -89,6 +92,7 @@ $BACKEND_DIR = Join-Path $repoRoot 'observability/backend'
 $WORKFLOW_DIR = Join-Path $repoRoot 'demo/mobile-bank-jiuwen-java/adapter/workflow-bank'
 $COLLECTOR_EXE = Join-Path $repoRoot 'observability/otelcol-contrib.exe'
 $COLLECTOR_CFG = Join-Path $repoRoot 'test/observability/fixtures/native-reconciliation-collector.yaml'
+$COLLECTOR_RECORDER = Join-Path $PSScriptRoot 'p05-collector-recorder.py'
 $REDIS_SERVER = 'D:\Tools\Redis\bin\redis-server.exe'
 $STUB_MODEL = Join-Path $repoRoot 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
 $TOKEN_FILE = Join-Path $BACKEND_DIR 'data/obs-ingest-token.txt'
@@ -570,12 +574,299 @@ function Invoke-ChromeFallback {
   return $record
 }
 
+function Resolve-CollectorRecorderPlan {
+  param([string]$Manifest, [string]$Scope, [string]$RunDir, [string]$RunnerPath,
+    [string]$RecorderPath, [string]$CollectorPath, [string]$ConfigPath, [int[]]$UnavailablePorts)
+  if ($Scope -ceq 'UNCONFIGURED') {
+    if ($Manifest) { throw 'COLLECTOR_RECORDER_SCOPE_REQUIRED' }
+    return $null
+  }
+  if (-not $Manifest) { throw 'COLLECTOR_RECORDER_MANIFEST_REQUIRED' }
+  $raw = [IO.File]::ReadAllBytes([IO.Path]::GetFullPath($Manifest))
+  $freeze = [Text.Encoding]::UTF8.GetString($raw) | ConvertFrom-Json -AsHashtable
+  if ($freeze.runDir -isnot [string] -or -not [IO.Path]::IsPathFullyQualified($freeze.runDir)) {
+    throw 'COLLECTOR_RECORDER_MANIFEST_SCOPE_MISMATCH'
+  }
+  $frozenRunDir = [IO.Path]::GetFullPath($freeze.runDir)
+  if ($freeze.scope -cne $Scope -or $frozenRunDir -ine [IO.Path]::GetFullPath($RunDir)) {
+    throw 'COLLECTOR_RECORDER_MANIFEST_SCOPE_MISMATCH'
+  }
+  if ($freeze.port -isnot [long] -or $freeze.port -lt 1 -or $freeze.port -gt 65535 -or $freeze.port -in $UnavailablePorts) {
+    throw 'COLLECTOR_RECORDER_MANIFEST_PORT_INVALID'
+  }
+  $files = @{ runner = $RunnerPath; recorder = $RecorderPath; collector = $CollectorPath; config = $ConfigPath }
+  foreach ($role in $files.Keys) {
+    $hash = (Get-FileHash -LiteralPath $files[$role] -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -cne $freeze.sha256[$role]) { throw "COLLECTOR_RECORDER_HASH_MISMATCH: $role" }
+  }
+  return @{ port = [int]$freeze.port; scope = $Scope; runDir = $frozenRunDir
+    freezeSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant() }
+}
+
+function Start-CollectorRecorder {
+  param([hashtable]$Plan, [string]$RunDir, [string]$RecorderPath, [int]$BackendPort, $Backend, [string]$CollectorToken, [string]$PlatformToken)
+  if ([string]::IsNullOrWhiteSpace($CollectorToken) -or [string]::IsNullOrWhiteSpace($PlatformToken) `
+      -or $CollectorToken -ceq $PlatformToken) {
+    throw 'COLLECTOR_RECORDER_DISTINCT_TOKENS_REQUIRED'
+  }
+  $arguments = @('-B', '-X', 'utf8', $RecorderPath, '--run-dir', $RunDir, '--scope', $Plan.scope,
+    '--port', "$($Plan.port)", '--backend-port', "$BackendPort", '--backend-pid', "$($Backend.pid)",
+    '--freeze-sha256', $Plan.freezeSha256)
+  $python = (Get-Command python.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+  $recorderEnv = @{ P05_RECORDER_INBOUND_TOKEN = $CollectorToken; P05_RECORDER_PLATFORM_TOKEN = $PlatformToken
+    OBS_E2E_INGEST_TOKEN = ''; OBS_INGEST_TOKEN = '' }
+  $proc = Start-OwnedProcess -Name 'collector-recorder' -FilePath $python -ArgumentList $arguments `
+    -WorkingDirectory $RunDir -EnvVars $recorderEnv -LogDir (Join-Path $RunDir 'logs')
+  $predicate = { param($body) $body.recorderPid -eq $proc.pid -and $body.freezeSha256 -ceq $Plan.freezeSha256 }.GetNewClosure()
+  $ready = Wait-HttpPredicate -Url "http://127.0.0.1:$($Plan.port)/ready" -Predicate $predicate `
+    -TimeoutSec 10 -Name 'collector-recorder' -ProcessId $proc.pid
+  $listener = Test-ListenerOwned $Plan.port $proc.pid (Get-Listeners @($Plan.port))
+  if (-not $ready.ok -or -not $listener.ok) {
+    throw "COLLECTOR_RECORDER_NOT_OWNED_OR_READY: $($ready.error), $($listener.reason)"
+  }
+  return $proc
+}
+
+function Set-CollectorRecorderBinding {
+  param([hashtable]$Plan, [string]$RunDir, $Recorder, $Collector, $Backend)
+  $binding = @{ runId = (Split-Path -Leaf $RunDir); scope = $Plan.scope; freezeSha256 = $Plan.freezeSha256
+    recorderPid = $Recorder.pid; collectorPid = $Collector.pid; backendPid = $Backend.pid }
+  $path = Join-Path $RunDir 'collector-recorder-binding.json'
+  Write-JsonFile "$path.next" $binding
+  [IO.File]::Move("$path.next", $path)
+  $predicate = { param($body) $body.recorderPid -eq $Recorder.pid -and $body.collectorPid -eq $Collector.pid `
+    -and $body.freezeSha256 -ceq $Plan.freezeSha256 }.GetNewClosure()
+  $ready = Wait-HttpPredicate -Url "http://127.0.0.1:$($Plan.port)/ready" -Predicate $predicate `
+    -TimeoutSec 8 -Name 'collector-recorder-binding' -ProcessId $Recorder.pid
+  if (-not $ready.ok) { throw 'COLLECTOR_RECORDER_BINDING_UNVERIFIED' }
+  return $binding
+}
+
+function Read-CollectorDrainSample([string]$Text) {
+  $sample = @{ queue = @{}; inFlight = @{} }
+  foreach ($line in ($Text -split '\r?\n')) {
+    if ($line -cmatch '^otelcol_exporter_(queue_size|in_flight_requests)\{([^}]+)\}\s+(\d+(?:\.\d+)?)$') {
+      $metric = $Matches[1]
+      $labels = $Matches[2]
+      $value = [double]::Parse($Matches[3], [Globalization.CultureInfo]::InvariantCulture)
+      if ($labels -cnotmatch '(?:^|,)exporter="otlp_http/json_backend"(?:,|$)') { continue }
+      if ($labels -cnotmatch '(?:^|,)data_type="(logs|metrics|traces)"(?:,|$)') { continue }
+      $signal = $Matches[1]
+      $bucket = if ($metric -ceq 'queue_size') { $sample.queue } else { $sample.inFlight }
+      if ($bucket.ContainsKey($signal)) { throw "Duplicate Collector $metric for $signal" }
+      $bucket[$signal] = $value
+    }
+  }
+  return $sample
+}
+
+function Read-ScopedDrainProof([string]$RunDir, [string]$Name, [string]$ExpectedScope) {
+  # A window-owned recorder publishes one atomic snapshot derived from raw observations.
+  $path = Join-Path $RunDir $Name
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+  $raw = [IO.File]::ReadAllBytes($path)
+  $proof = [Text.Encoding]::UTF8.GetString($raw) | ConvertFrom-Json -AsHashtable
+  if ($proof.scope -cne $ExpectedScope -or $ExpectedScope -ceq 'UNCONFIGURED') {
+    throw 'PROOF_SCOPE_MISMATCH'
+  }
+  if ($proof.runId -cne (Split-Path -Leaf $RunDir)) { throw 'PROOF_RUN_MISMATCH' }
+  $stream = [IO.MemoryStream]::new($raw)
+  try { return @{ data = $proof; sha256 = (Get-FileHash -InputStream $stream).Hash.ToLowerInvariant() } }
+  finally { $stream.Dispose() }
+}
+
+function Read-BankDrainEvidence([string]$RunDir, [string]$ExpectedScope, $BankProcess) {
+  $result = [ordered]@{
+    stop = @{ status = 'NOT_PROVEN' }; exporterAck = @{ status = 'NOT_PROVEN'; matched = @() }
+    sourceSha256 = $null; error = $null
+  }
+  if (-not $BankProcess -or $ExpectedScope -ceq 'UNCONFIGURED') { return $result }
+  try {
+    $snapshot = Read-ScopedDrainProof $RunDir 'bank-exporter-drain-proof.json' $ExpectedScope
+    if (-not $snapshot) { return $result }
+    $proof = $snapshot.data
+    if ($proof.bankPid -ne $BankProcess.pid) { throw 'BANK_PROOF_PROCESS_MISMATCH' }
+    $result.sourceSha256 = $snapshot.sha256
+    $sealedAt = [datetimeoffset]::MinValue
+    $stopAt = [datetimeoffset]::Parse($BankProcess.observedAt)
+    if ($proof.stop.lastInputSha256 -cmatch '^[0-9a-f]{64}$' -and
+        $proof.stop.receiptSha256 -cmatch '^[0-9a-f]{64}$' -and
+        [datetimeoffset]::TryParse([string]$proof.stop.stoppedAtUtc, [ref]$sealedAt) -and $sealedAt -le $stopAt) {
+      $result.stop = @{ status = 'QUIESCED'; stoppedAtUtc = $sealedAt.ToUniversalTime().ToString('o')
+        lastInputSha256 = $proof.stop.lastInputSha256; receiptSha256 = $proof.stop.receiptSha256 }
+    }
+    $expected = @($proof.expected | Where-Object { $_ })
+    $keys = @($expected | ForEach-Object { "$($_.signal):$($_.requestSha256)" } | Sort-Object -Unique)
+    if ($keys.Count -ne $expected.Count) { throw 'DUPLICATE_BANK_BATCH' }
+    $matched = @(foreach ($batch in $expected) {
+      if ($batch.signal -cnotin @('logs', 'metrics', 'traces') -or $batch.requestSha256 -cnotmatch '^[0-9a-f]{64}$') {
+        throw 'INVALID_BANK_BATCH'
+      }
+      $ack = $proof.acks | Where-Object {
+        $_.signal -ceq $batch.signal -and $_.requestSha256 -ceq $batch.requestSha256 -and $_.code -is [long] -and
+        (($_.transport -ceq 'OTLP_HTTP' -and $_.code -eq 200) -or ($_.transport -ceq 'OTLP_GRPC' -and $_.code -eq 0)) -and
+        $_.responseSha256 -cmatch '^[0-9a-f]{64}$'
+      } | Select-Object -Last 1
+      if ($ack) {
+        @{ signal = $batch.signal; requestSha256 = $batch.requestSha256; transport = $ack.transport
+          code = $ack.code; responseSha256 = $ack.responseSha256 }
+      }
+    })
+    $result.exporterAck = @{
+      status = $(if ($expected.Count -gt 0 -and $matched.Count -eq $expected.Count) { 'MATCHED' } else { 'NOT_PROVEN' })
+      expectedCount = $expected.Count; matched = $matched
+    }
+  } catch {
+    $result.error = $_.Exception.Message
+  }
+  return $result
+}
+
+function Read-CollectorAckProof([string]$RunDir, [int]$CollectorPid, [int]$BackendPid, [string]$ExpectedScope,
+    [int]$RecorderPid, [string]$FreezeSha256) {
+  $snapshot = Read-ScopedDrainProof $RunDir 'collector-drain-proof.json' $ExpectedScope
+  if (-not $snapshot) { return $null }
+  $proof = $snapshot.data
+  if ($proof.collectorPid -ne $CollectorPid -or $proof.backendPid -ne $BackendPid -or -not $proof.expected) {
+    throw 'COLLECTOR_PROOF_PROCESS_OR_BATCH_MISMATCH'
+  }
+
+  if ($RecorderPid -gt 0 -and ($proof.recorderPid -ne $RecorderPid -or $proof.freezeSha256 -cne $FreezeSha256)) {
+    throw 'COLLECTOR_PROOF_RECORDER_MISMATCH'
+  }
+  $batches = @($proof.expected)
+  $keys = @($batches | ForEach-Object { "$($_.signal):$($_.bodySha256)" } | Sort-Object -Unique)
+  if ($keys.Count -ne $batches.Count) { throw 'Duplicate expected Collector batch' }
+  $signals = @($batches | ForEach-Object { $_.signal } | Sort-Object -Unique)
+  $matched = foreach ($batch in $batches) {
+    if ($batch.signal -cnotin @('logs', 'metrics', 'traces') -or $batch.bodySha256 -cnotmatch '^[0-9a-f]{64}$') {
+      throw 'Malformed expected Collector batch'
+    }
+    $traceBatch = $batch.signal -ceq 'traces'
+    if ($traceBatch -and ($batch.recordCount -isnot [long] -or $batch.recordCount -le 0)) {
+      throw 'TRACE_EXPECTED_COUNT_UNVERIFIED'
+    }
+    $ack = @($proof.attempts | Where-Object {
+      $_.signal -ceq $batch.signal -and $_.bodySha256 -ceq $batch.bodySha256 -and
+      $_.http -is [long] -and $_.http -eq 200 -and $_.appCode -is [long] -and $_.appCode -eq 0 -and
+      $_.responseSha256 -cmatch '^[0-9a-f]{64}$' -and
+      (-not $traceBatch -or (
+        $_.collectorResponseFlushed -is [bool] -and $_.collectorResponseFlushed -and
+        $_.parsed -is [long] -and $_.parsed -eq $batch.recordCount -and
+        $_.failed -is [long] -and $_.failed -eq 0 -and
+        $_.quarantined -is [long] -and $_.quarantined -eq 0 -and
+        $_.partial -is [bool] -and -not $_.partial
+      ))
+    } | Select-Object -Last 1)
+    if ($ack) {
+      [ordered]@{ signal = $batch.signal; bodySha256 = $batch.bodySha256; http = $ack[0].http
+        appCode = $ack[0].appCode; responseSha256 = $ack[0].responseSha256 }
+    }
+  }
+  return [ordered]@{
+    scope = $proof.scope; signals = $signals; expectedCount = $batches.Count; matched = @($matched | Where-Object { $_ })
+    sourceSha256 = $snapshot.sha256
+  }
+}
+
+function Wait-CollectorDrain {
+  param([string]$RunDir, $Collector, $Backend, $Recorder, [hashtable]$RecorderPlan, [bool]$UpstreamStopped, [int]$TimeoutSec, [int]$MetricsPort, [int]$BackendPort, [string]$ExpectedScope, $BankEvidence)
+  $receipt = [ordered]@{
+    status = 'NOT_PROVEN'; reason = 'UPSTREAM_STOP_UNVERIFIED'; queueStatus = 'NOT_OBSERVED'
+    downstreamAckStatus = 'NOT_PROVEN'; downstreamDrainStatus = 'NOT_PROVEN'; upstreamStopped = $UpstreamStopped
+    expectedScope = $ExpectedScope
+    startedAt = (Get-Date).ToUniversalTime().ToString('o'); timeoutSec = $TimeoutSec; samples = 0
+    lastSample = $null; lastProbeError = $null; proof = $null; platformListening = $false
+  }
+  $lastMetrics = $null
+  try {
+    if ($ExpectedScope -ceq 'UNCONFIGURED') { $receipt.reason = 'DRAIN_PROFILE_NOT_FROZEN'; return $receipt }
+    if (-not $UpstreamStopped) { return $receipt }
+    if (-not $Recorder -or -not $RecorderPlan -or -not (Test-PidIdentity $Recorder.pid $Recorder.createdAt).ok) {
+      $receipt.reason = 'DRAIN_RECORDER_OWNERSHIP_UNVERIFIED'
+      return $receipt
+    }
+    $identity = if ($Backend) { Test-PidIdentity $Backend.pid $Backend.createdAt }
+    $listeners = @(Get-Listeners @($MetricsPort, $BackendPort, $RecorderPlan.port))
+    $recorderListener = Test-ListenerOwned $RecorderPlan.port $Recorder.pid $listeners
+    $backendListener = Test-ListenerOwned $BackendPort $Backend.pid $listeners
+    $collectorListener = Test-ListenerOwned $MetricsPort $Collector.pid $listeners
+    $receipt.initialOwnership = @{ backendIdentity = $identity; backend = $backendListener; collector = $collectorListener; recorder = $recorderListener; snapshot = $listeners }
+    if (-not $identity.ok -or -not $backendListener.ok -or -not $collectorListener.ok -or -not $recorderListener.ok) {
+      $receipt.reason = 'DRAIN_ENDPOINT_OWNERSHIP_UNVERIFIED'
+      return $receipt
+    }
+    $receipt.platformListening = $true
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    do {
+      $receipt.reason = 'DRAIN_TIMEOUT'
+      $receipt.lastProbeError = $null
+      try {
+        $reply = Invoke-WebRequest -Uri "http://127.0.0.1:$($MetricsPort)/metrics" -TimeoutSec 1 -NoProxy
+        $lastMetrics = $reply.Content
+        $sample = Read-CollectorDrainSample $lastMetrics
+        $receipt.proof = $null
+        $receipt.downstreamAckStatus = 'NOT_PROVEN'
+        $receipt.samples++
+        $receipt.lastSample = $sample
+        try { $receipt.proof = Read-CollectorAckProof $RunDir $Collector.pid $Backend.pid $ExpectedScope $Recorder.pid $RecorderPlan.freezeSha256 }
+        catch { $receipt.lastProbeError = $_.Exception.Message }
+        $signals = @($receipt.proof.signals)
+        $missingQueue = @(@('logs', 'metrics', 'traces') | Where-Object { -not $sample.queue.ContainsKey($_) })
+        $nonzero = @($sample.queue.Values | Where-Object { $_ -gt 0 }) + @($sample.inFlight.Values | Where-Object { $_ -gt 0 })
+        $missingFlight = @($signals | Where-Object { $_ -and -not $sample.inFlight.ContainsKey($_) })
+        $receipt.queueStatus = if ($nonzero.Count) { 'PENDING' } elseif ($missingQueue.Count -or $missingFlight.Count -or -not $receipt.proof) {
+          'INCOMPLETE'
+        } else { 'ZERO' }
+        $receipt.downstreamAckStatus = if ($receipt.proof -and $receipt.proof.matched.Count -eq $receipt.proof.expectedCount) {
+          'MATCHED'
+        } else { 'NOT_PROVEN' }
+        if ($receipt.queueStatus -eq 'ZERO' -and $receipt.downstreamAckStatus -eq 'MATCHED') {
+          $listeners = @(Get-Listeners @($MetricsPort, $BackendPort, $RecorderPlan.port))
+          $receipt.platformListening = (Test-ListenerOwned $BackendPort $Backend.pid $listeners).ok
+          if ($receipt.platformListening -and (Test-ListenerOwned $MetricsPort $Collector.pid $listeners).ok `
+              -and (Test-ListenerOwned $RecorderPlan.port $Recorder.pid $listeners).ok `
+              -and (Test-PidIdentity $Recorder.pid $Recorder.createdAt).ok) {
+            $receipt.downstreamDrainStatus = 'DRAINED'
+            if ($BankEvidence.stop.status -ceq 'QUIESCED') {
+              $receipt.status = 'DRAINED'
+              $receipt.reason = $null
+            } else {
+              $receipt.reason = 'BANK_QUIESCENCE_UNVERIFIED'
+            }
+          } else {
+            $receipt.reason = 'DRAIN_ENDPOINT_LOST'
+          }
+          return $receipt
+        }
+      } catch {
+        $receipt.lastProbeError = $_.Exception.Message
+      }
+      if ($watch.Elapsed.TotalSeconds -lt $TimeoutSec) { Start-Sleep -Milliseconds 250 }
+    } while ($watch.Elapsed.TotalSeconds -lt $TimeoutSec)
+    $listeners = @(Get-Listeners @($BackendPort))
+    $receipt.platformListening = (Test-ListenerOwned $BackendPort $Backend.pid $listeners).ok
+    if ($receipt.lastProbeError -ceq 'PROOF_SCOPE_MISMATCH') { $receipt.reason = 'PROOF_SCOPE_MISMATCH' }
+    elseif ($receipt.queueStatus -eq 'ZERO') { $receipt.reason = 'DOWNSTREAM_ACK_UNVERIFIED' }
+    return $receipt
+  } finally {
+    if ($null -ne $lastMetrics) {
+      $path = Join-Path $RunDir 'collector-drain-last-metrics.txt'
+      Set-Content -LiteralPath $path -Value $lastMetrics -Encoding utf8 -NoNewline
+      $receipt.lastMetrics = @{ path = $path; sha256 = (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() }
+    }
+    $receipt.endedAt = (Get-Date).ToUniversalTime().ToString('o')
+  }
+}
+
 function Invoke-Recycle {
-  param([string]$RunDir, [int[]]$Ports)
+  param([string]$RunDir, [Alias('Ports')][int[]]$OwnedPorts)
   $receipt = [ordered]@{
     startedAt = (Get-Date).ToUniversalTime().ToString('o')
-    order = @('ui', 'workflow-bank', 'stub-model', 'collector', 'backend', 'redis')
+    order = @('ui', 'workflow-bank', 'stub-model', 'collector', 'collector-recorder', 'backend', 'redis')
     stopped = @(); skipped = @(); portsAfter = @(); pidsAfter = @(); chrome = $null; verified = $false
+    collectorDrain = @{ status = 'NOT_PROVEN'; reason = 'COLLECTOR_NOT_OWNED_OR_NOT_RUNNING' }
+    bankProcess = $null; bankEvidence = $null
   }
   foreach ($name in $receipt.order) {
     $entries = @($script:Started | Where-Object { $_.name -eq $name })
@@ -583,14 +874,41 @@ function Invoke-Recycle {
       $identity = Test-PidIdentity $entry.pid $entry.createdAt
       if ($identity.reason -eq 'pid_not_found') {
         # 组件自行退出：不是残留，也不属于身份不符；单独记录，不阻断 verified。
-        $receipt.stopped += [ordered]@{ name = $name; pid = $entry.pid; alreadyExited = $true }
+        $receipt.stopped += [ordered]@{ name = $name; pid = $entry.pid; alreadyExited = $true; stopMode = 'ALREADY_EXITED'; observedAt = (Get-Date).ToUniversalTime().ToString('o') }
         continue
       }
       if (-not $identity.ok) {
         $receipt.skipped += [ordered]@{ name = $name; pid = $entry.pid; reason = "IDENTITY_MISMATCH: $($identity.reason)"; expected = $identity.expected; actual = $identity.actual }
         continue
       }
+      if ($name -eq 'collector') {
+        $bank = @($script:Started | Where-Object name -eq 'workflow-bank')
+        $upstream = @($receipt.stopped | Where-Object { $_.name -in @('ui', 'workflow-bank') })
+        $bankStopped = $bank.Count -eq 1 -and $upstream.pid -contains $bank[0].pid
+        $upstreamUnverified = @($upstream | Where-Object { $_.aliveAfter -or $_.treePidsAfter.Count }).Count -gt 0 -or
+          @($receipt.skipped | Where-Object { $_.name -in @('ui', 'workflow-bank') }).Count -gt 0
+        $receipt.bankProcess = $upstream | Where-Object name -eq 'workflow-bank' | Select-Object -First 1
+        $receipt.bankEvidence = Read-BankDrainEvidence $RunDir $script:CollectorDrainScope $receipt.bankProcess
+        $backend = $script:Started | Where-Object name -eq 'backend' | Select-Object -First 1
+        $recorder = $script:Started | Where-Object name -eq 'collector-recorder' | Select-Object -First 1
+        try {
+          $receipt.collectorDrain = Wait-CollectorDrain -RunDir $RunDir -Collector $entry -Backend $backend `
+            -Recorder $recorder -RecorderPlan $script:CollectorRecorderPlan -UpstreamStopped ($bankStopped -and -not $upstreamUnverified) -TimeoutSec $CollectorDrainTimeoutSec -MetricsPort $script:PORTS.prometheus -BackendPort $script:PORTS.backend -ExpectedScope $script:CollectorDrainScope -BankEvidence $receipt.bankEvidence
+        } catch {
+          $receipt.collectorDrain = @{ status = 'NOT_PROVEN'; reason = 'DRAIN_PROBE_FAILED'; error = $_.Exception.Message }
+        }
+        $identity = Test-PidIdentity $entry.pid $entry.createdAt
+        if (-not $identity.ok) {
+          if ($identity.reason -eq 'pid_not_found') {
+            $receipt.stopped += [ordered]@{ name = $name; pid = $entry.pid; alreadyExited = $true; stopMode = 'ALREADY_EXITED'; observedAt = (Get-Date).ToUniversalTime().ToString('o') }
+          } else {
+            $receipt.skipped += [ordered]@{ name = $name; pid = $entry.pid; reason = "IDENTITY_MISMATCH_AFTER_DRAIN: $($identity.reason)" }
+          }
+          continue
+        }
+      }
       $tree = @(Get-ProcessTreeIds $entry.pid)
+      $forceAt = (Get-Date).ToUniversalTime().ToString('o')
       foreach ($treePid in ($tree | Sort-Object -Descending)) {
         Stop-Process -Id $treePid -Force -ErrorAction SilentlyContinue
       }
@@ -602,7 +920,9 @@ function Invoke-Recycle {
       }
       $receipt.stopped += [ordered]@{
         name = $name; pid = $entry.pid; startedAt = $entry.startedAt; stoppedAt = $stoppedAt
+        stopMode = 'FORCE_REQUESTED'; observedAt = $forceAt
         treeSize = $tree.Count; aliveAfter = [bool](Get-ProcessInfo $entry.pid)
+        treePidsAfter = @($tree | Where-Object { $_ -ne $entry.pid -and (Get-ProcessInfo $_) })
       }
     }
   }
@@ -611,15 +931,15 @@ function Invoke-Recycle {
 
   $deadline = (Get-Date).AddSeconds(30)
   do {
-    $snapshot = Get-Listeners $Ports
+    $snapshot = Get-Listeners $OwnedPorts
     if (-not ($snapshot | Where-Object { $_.port -ne $SHARED_REDIS_PORT })) { break }
     Start-Sleep -Seconds 2
   } while ((Get-Date) -lt $deadline)
-  $snapshot = Get-Listeners $Ports
+  $snapshot = Get-Listeners $OwnedPorts
   foreach ($entry in $script:Started) {
     $receipt.pidsAfter += [ordered]@{ name = $entry.name; pid = $entry.pid; alive = [bool](Get-ProcessInfo $entry.pid) }
   }
-  $receipt.portsAfter = @($Ports | ForEach-Object {
+  $receipt.portsAfter = @($OwnedPorts | ForEach-Object {
       $portValue = $_
       $mine = $snapshot | Where-Object { $_.port -eq $portValue }
       [ordered]@{ port = $portValue; listening = [bool]$mine; owners = @($mine) }
@@ -735,6 +1055,9 @@ function Invoke-WindowRun {
     $RunDir = Claim-RunRoot $RunDir
     $meta.runDir = $RunDir
     if ($RunDir -ne $requestedRunDir) { Write-Step "请求的 RunRoot 已被占用，本次原子领取：$RunDir" }
+    if ($script:CollectorRecorderPlan -and $RunDir -ine $script:CollectorRecorderPlan.runDir) {
+      throw 'COLLECTOR_RECORDER_CLAIMED_RUN_MISMATCH'
+    }
     foreach ($dir in @('db', 'redis', 'workflow-bank-data', 'p05-evidence', 'logs', 'artifacts')) {
       New-Item -ItemType Directory -Path (Join-Path $RunDir $dir) -Force | Out-Null
     }
@@ -894,6 +1217,19 @@ databases 16
     # 3. collector
     Write-Step '启动 collector(19318/19320)'
     $collectorEnv = @{ OBS_NATIVE_PLATFORM_URL = "http://127.0.0.1:$($PORTS.backend)"; OBS_E2E_INGEST_TOKEN = $token }
+    $recorderProc = $null
+    if ($script:CollectorRecorderPlan) {
+      $state.failedAt = 'collector-recorder'
+      $recorderToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+      $recorderProc = Start-CollectorRecorder -Plan $script:CollectorRecorderPlan -RunDir $RunDir `
+        -RecorderPath $COLLECTOR_RECORDER -BackendPort $PORTS.backend -Backend $backendProc `
+        -CollectorToken $recorderToken -PlatformToken $token
+      $collectorEnv.OBS_NATIVE_PLATFORM_URL = "http://127.0.0.1:$($script:CollectorRecorderPlan.port)"
+      $collectorEnv.OBS_E2E_INGEST_TOKEN = $recorderToken
+      $collectorEnv.OBS_INGEST_TOKEN = ''
+      $collectorEnv.P05_RECORDER_INBOUND_TOKEN = ''
+      $collectorEnv.P05_RECORDER_PLATFORM_TOKEN = ''
+    }
     $collectorProc = Start-OwnedProcess -Name 'collector' -FilePath $COLLECTOR_EXE -ArgumentList @('--config', $COLLECTOR_CFG) -WorkingDirectory $repoRoot -EnvVars $collectorEnv -LogDir (Join-Path $RunDir 'logs') -PriorityClass 'High'
     $collectorReady = Wait-HttpPredicate -Url "http://127.0.0.1:$($PORTS.prometheus)/metrics" -Predicate { param($body, $response) $response.StatusCode -eq 200 } -TimeoutSec $CollectorReadyTimeoutSec -Name 'collector' -ProcessId $collectorProc.pid
     $collectorOwn = Test-ListenerOwned $PORTS.prometheus $collectorProc.pid (Get-Listeners @($PORTS.prometheus, $PORTS.otlp))
@@ -925,6 +1261,13 @@ databases 16
     }
 
     if ($FaultInjection -eq 'step-fail') { throw 'INJECTED_STEP_FAIL' }
+
+    if ($recorderProc) {
+      $state.failedAt = 'collector-recorder-binding'
+      $meta.collectorRecorder = Set-CollectorRecorderBinding -Plan $script:CollectorRecorderPlan `
+        -RunDir $RunDir -Recorder $recorderProc -Collector $collectorProc -Backend $backendProc
+      $state.failedAt = $null
+    }
 
     # 4. 桩模型（仅桩轮）
     if ($Selection.mode -eq 'Stub') {
@@ -1041,7 +1384,7 @@ databases 16
       $meta.components = @()
       Write-Step 'preflight 阻断：未启动任何组件，未创建 run 目录，无回收动作'
     } else {
-      Write-Step '回收（UI → workflow-bank(+桩) → collector → backend → Redis）'
+      Write-Step '回收（UI → workflow-bank(+桩) → Collector 排空采样 → collector → backend → Redis）'
       try { $meta.components = $components } catch {}
       $recycle = Invoke-Recycle -RunDir $RunDir -Ports ([int[]]$FROZEN_PORTS)
       Write-JsonFile (Join-Path $RunDir 'recycle-receipt.json') $recycle
@@ -1049,6 +1392,7 @@ databases 16
       $meta.endedAt = (Get-Date).ToUniversalTime().ToString('o')
       $meta.failedAt = $state.failedAt
       $meta.failure = $state.failure
+      $meta.collectorDrainScope = $CollectorDrainScope
       $meta.recycle = $recycle
       $meta.exitCode = $(if ($state.failedAt) { 1 } else { 0 })
       Write-JsonFile (Join-Path $RunDir 'run-meta.json') $meta
@@ -1107,7 +1451,8 @@ function Invoke-DryRunPlan {
     hiddenText = $HIDDEN_TEXT
     proxy = @{ uiPort = $PORTS.ui; target = "http://127.0.0.1:$($PORTS.java)"; chatPath = $CHAT_PATH; gatewayStarts = $false; gatewayReason = 'protocol_mismatch/chain-excluded' }
     startupOrder = @('redis', 'backend', 'collector', 'stub-model(仅桩轮)', 'workflow-bank', 'ui')
-    recycleOrder = @('ui', 'workflow-bank', 'stub-model', 'collector', 'backend', 'redis')
+    recycleOrder = @('ui', 'workflow-bank', 'stub-model', 'collector-drain', 'collector', 'backend', 'redis')
+    collectorDrain = @{ scope = $CollectorDrainScope; timeoutSec = $CollectorDrainTimeoutSec; downstreamProof = 'collector-drain-proof.json'; bankProof = 'bank-exporter-drain-proof.json' }
     build = @{ privateRepoSource = $ClosureRepo; backendOutput = 'pom property observability.build.dir'; workflowOutput = 'module copy + target' }
     pathsExist = [ordered]@{
       driver = (Test-Path $DriverPath); uiRoot = (Test-Path $UiRoot); chrome = (Test-Path $Chrome)
@@ -1227,6 +1572,13 @@ function Invoke-SelfTest {
 }
 
 # ---- 入口 ----
+$script:CollectorRecorderPlan = Resolve-CollectorRecorderPlan -Manifest $CollectorDrainManifest -Scope $CollectorDrainScope `
+  -RunDir $RunRoot -RunnerPath $PSCommandPath -RecorderPath $COLLECTOR_RECORDER -CollectorPath $COLLECTOR_EXE `
+  -ConfigPath $COLLECTOR_CFG -UnavailablePorts ([int[]]($FROZEN_PORTS + $SHARED_REDIS_PORT))
+if ($script:CollectorRecorderPlan) {
+  $PORTS['collectorRecorder'] = $script:CollectorRecorderPlan.port
+  $FROZEN_PORTS = @($PORTS.Values)
+}
 if ($SelfTest) { Invoke-SelfTest; exit $script:ResultCode }
 if ($DryRun) { Invoke-DryRunPlan; exit $script:ResultCode }
 if ($PreflightOnly) { Invoke-PreflightOnly; exit $script:ResultCode }
@@ -1238,7 +1590,7 @@ if (-not $selection.complete) { Write-Step "真实模型不可用：$($selection
 $run1 = Invoke-WindowRun -RunDir $RunRoot -Selection $selection -Index 1 -ReuseBuild $ReuseBuildDir
 $resultRuns = @($run1)
 $run2 = $null
-if ($run1.failedAt -and -not $run1.blocked -and $ModelMode -eq 'Auto') {
+if ($run1.failedAt -and -not $run1.blocked -and $ModelMode -eq 'Auto' -and -not $script:CollectorRecorderPlan) {
   $stubDir = "$RunRoot-stub"
   $stubSelection = Resolve-ModelSelection 'Stub' $ModelEnvFile
   Write-Step "真实轮失败（$($run1.failedAt)/$($run1.failure)），另建桩轮：$stubDir"
