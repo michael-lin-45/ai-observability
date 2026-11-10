@@ -171,6 +171,15 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 47 项定向测试通过。新 JAR `b202d75099bfa4be83e083e4e506076803bfead5354de181006e5775320e3f3b` 实际运行 `legacy-shared-fixture-05` 退出 0。首页余额和理财原问句走实际 HTTP，回环模型控制 L2 推荐/筛选两条路。正控分别走「稳健→中期」及「基金」。异风险「激进」和异类型「保险」均从实际追问选项提交，响应明确说明夹具不覆盖，未返回产品或触发推荐工具。错目标与错 DB SHA 分别退出 1，夹具与冷 SQLite 摘要无漂移。该包的原 UI、认证平台、真实模型及合窗 FE-11 分列 `NOT_RUN`，正式案净变化 0。下一门由主线接收固定差分后实点两条原首页入口。[准入增量](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-admission.patch) · [原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-admission-lock.json)
 
 
+### P10 Workflow 正常 SSE 只读卡
+
+基于 W `3fb0bfc` 及原 `bead796a` 治理日志候选，在私有载体补三文件。只从完成的余额、理财计划最终输出构造显示卡，沿原 CHUNK 透传。账户保留原工具 `accountLabel/currency/available`，产品保留代码、名称、风险、起购币种和独立 `nav`。卡片无总资产补值、购买入口或交互绑定，仍使用原业务文本。源应用检查退出 0，三项定向测试通过，实际 JAR `7293079ab549004cad243c31c89da02614892905dcbf6de296a8f532187b2309` 的 141 个嵌套 JAR 与基线同 SHA。
+
+`workflow-readonly-cards-03` 以同版夹具和启动 cwd 下的 `tmp/test` 冷副本复验。两个原问句在治理日志关闭与开启下各跑一次，共四次真实 SSE `CHUNK → COMPLETE`，卡字段及 turn/request/trace 逐项对齐。认证查询及负控 18 项通过，冷库保留两条治理日志，自有进程均回收。早期私有窗保留未注册、脚本变量冲突、候选旧 SHA 门和夹具目录越界的失败原件。
+
+新共享 UI 的合成输入浏览器回执属于 `TEST_ONLY`。下一步由主线把该 Workflow 制品和新冻结 UI 组合后实点两条首页入口。真实浏览器合窗、真实模型及 FE-11 仍 `NOT_RUN`，正式案净变化 0。[三文件差分](../tests/observability/evidence/closure70-p10-platform-1110/workflow-readonly-cards.patch) · [SSE、平台和制品锁](../tests/observability/evidence/closure70-p10-platform-1110/workflow-readonly-cards-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
