@@ -609,6 +609,7 @@ groups:
 
       # AGT-002 成功结束 Run 数 / 已开始 Run 数。
       # 只有本窗同标签的其它已知终态有新增计数，缺 completed 时才补 0。
+      # SDK Root 出生和 SDK Query HTTP 时延均不能见证整 Root 终态。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
@@ -628,7 +629,11 @@ groups:
               sum without (metric_id, statistic, instrument, window, intent, agent_id, model, modality, endpoint) (
                 workbuddy:metric:window_value{metric_id="AGT-001",window="5m",statistic="value"}
               ) > 0
-            ),
+            )
+            unless on (system_key)
+              (workbuddy:metric:window_value{metric_id="AGT-001",window="5m",statistic="value",system_key!="",entrypoint="sdk_root_task"} > 0)
+            unless on (system_key)
+              (workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",system_key="mobile-bank-jiuwen-java",endpoint=~"/query|/v1/query"} > 0),
             "metric_id", "AGT-002", "application", ".*"
           )
         labels:
@@ -678,6 +683,7 @@ groups:
           instrument: derived
 
       # REL-005 服务异常请求数 / 有效请求总数。分母单独出现时不补 0。
+      # SDK Query HTTP 时延只覆盖 MVC 路径，不能见证所有准入输入的结果。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
@@ -697,7 +703,9 @@ groups:
               sum without (metric_id, statistic, instrument, window) (
                 workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
               ) > 0
-            ),
+            )
+            unless on (system_key)
+              (workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",system_key="mobile-bank-jiuwen-java",endpoint=~"/query|/v1/query"} > 0),
             "metric_id", "REL-005", "application", ".*"
           )
         labels:

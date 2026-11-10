@@ -217,3 +217,66 @@ tests:
         exp_samples:
           - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="REL-018",statistic="value",window="5m"}'
             value: 0
+
+  # A matching HTTP count for /query cannot certify either whole-Root completion or full input coverage.
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_ai_agent_run_count_total{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/query",ai_metric_id="AGT-001",ai_metric_kind="counter"}'
+        values: '0+1x40'
+      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/query",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+1x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/query",ai_metric_id="RUN-002",ai_metric_kind="timer",result="completed"}'
+        values: '0+1x40'
+      - series: 'workbuddy_ai_agent_run_count_total{application="demo",system_key="other-bank",ai_metric_id="AGT-001",ai_metric_kind="counter"}'
+        values: '0+1x40'
+      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",system_key="other-bank",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+1x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="other-bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="completed"}'
+        values: '0+1x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id=~"AGT-002|REL-005",window="5m",statistic="value",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'workbuddy:metric:window_value{metric_id=~"AGT-001|REL-016",window="5m",statistic="value",system_key="mobile-bank-jiuwen-java"} > bool 0'
+        eval_time: 10m
+        exp_samples:
+          - labels: '{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/query",instrument="counter",metric_id="AGT-001",statistic="value",window="5m"}'
+            value: 1
+          - labels: '{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/query",instrument="counter",metric_id="REL-016",statistic="value",window="5m"}'
+            value: 1
+      - expr: 'workbuddy:metric:window_value{metric_id=~"AGT-002|REL-005",window="5m",statistic="value",system_key="other-bank"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{application="demo",system_key="other-bank",instrument="derived",metric_id="AGT-002",statistic="value",window="5m"}'
+            value: 1
+          - labels: 'workbuddy:metric:window_value{application="demo",system_key="other-bank",instrument="derived",metric_id="REL-005",statistic="value",window="5m"}'
+            value: 0
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",system_key="mobile-bank-jiuwen-java",endpoint="/query"} > bool 0'
+        eval_time: 10m
+        exp_samples:
+          - labels: '{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/query",instrument="timer",metric_id="RUN-002",result="completed",statistic="count",window="5m"}'
+            value: 1
+
+  # Reject a positive HTTP error ratio for the SDK query alias as well.
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/v1/query",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+1x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",endpoint="/v1/query",ai_metric_id="RUN-002",ai_metric_kind="timer",result="error"}'
+        values: '0+1x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-005",window="5m",statistic="value",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples: []
+
+  # The SDK Root marker denies turn-based success even when a different endpoint is used.
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_ai_agent_run_count_total{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",entrypoint="sdk_root_task",ai_metric_id="AGT-001",ai_metric_kind="counter"}'
+        values: '0+1x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="mobile-bank-jiuwen-java",producer_id="shared",entrypoint="sdk_root_task",endpoint="/v1/chat",ai_metric_id="RUN-002",ai_metric_kind="timer",result="completed"}'
+        values: '0+1x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-002",window="5m",statistic="value",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples: []
