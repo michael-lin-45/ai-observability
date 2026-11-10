@@ -164,6 +164,13 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 主线预审指出当前理财工具可为异风险、类型及主题回显同一目录，当前补丁仅作历史候选。下一步补可证准入及真实异选项负控，裁决记录为 `FE-11 WAITING`，正式案净变化 0。[三文件历史差分](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-mainline.patch) · [源码、制品与回执锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-mainline-lock.json)
 
 
+### P10 Legacy 夹具准入复验
+
+在历史接线后增量四文件。固定 `R2` 场景接收「稳健」，产品按夹具风险及目录中的精确代码类型匹配，具体主题缺来源时明确拒绝。推荐追问的风险按钮原值进入 graph state，超出场景先结束当前业务路径。默认关闭继续原路由与工具。四份补丁在主线固定基线的私有 index 顺序应用，并核对四个增量文件的实际源码字节。
+
+47 项定向测试通过。新 JAR `b202d75099bfa4be83e083e4e506076803bfead5354de181006e5775320e3f3b` 实际运行 `legacy-shared-fixture-05` 退出 0。首页余额和理财原问句走实际 HTTP，回环模型控制 L2 推荐/筛选两条路。正控分别走「稳健→中期」及「基金」。异风险「激进」和异类型「保险」均从实际追问选项提交，响应明确说明夹具不覆盖，未返回产品或触发推荐工具。错目标与错 DB SHA 分别退出 1，夹具与冷 SQLite 摘要无漂移。该包的原 UI、认证平台、真实模型及合窗 FE-11 分列 `NOT_RUN`，正式案净变化 0。下一门由主线接收固定差分后实点两条原首页入口。[准入增量](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-admission.patch) · [原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-shared-fixture-admission-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
