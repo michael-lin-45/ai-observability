@@ -210,6 +210,15 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 19 项定向测试通过，固定包 `da018250fe515ef7f5917874d8f029b731f937e69f2fe30f31854d42a046c615` 的 8 条私有 SSE 通过。错目标、错夹具 SHA、错 SQLite SHA 三次实际启动均退出 1；异风险与购买请求无夹具结果。此运行使用回环协议应答端。下一步在这两层上附加只读 SSE 卡片。[差分与原件](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-readonly-fixture-lock.json)
 
 
+### Workflow 主线源适配 ③ 结构化只读卡片
+
+在账户与夹具两层之上交三文件差分。只从完成的只读计划结果构造卡片，沿现有 `CHUNK` 发出。账户保留可用余额、币种与标签，产品保留三条原工具 NAV，设置 `buyEnabled=false`。默认未绑定账户库仍走原演示文本，夹具关闭的理财仍走原筛选。无购买动作或交互绑定。主线旧计划没有购买常量，首轮测试编译原件已留存，负控改为直接提交未注册的计划标识。
+
+最终固定 JAR `66f65d2c9ae7c96543d43543914f2b78b9d74ffafe11ce672ba97da62b59e6ff`。26 项定向测试与 8 条私有 SSE 通过，三种错绑实际启动退出 1。三层内嵌依赖逐项同 SHA，按①②③在主线固定私有 index 顺序应用退出 0。回环应答端只提供协议 ACK，认证平台、浏览器与合窗 FE-11 保持 `NOT_RUN`。
+
+④ 治理日志单列。JAR 内已有 Solution 日志 Bridge 和自动配置，当前主线 Workflow Controller 缺同轮服务端 request UUID，输入边界仍走主线的 `complete/fail`。需由主线提供 request、turn 和实际采样根 span 的绑定，再适配默认关日志出口并复验认证与冷库。正式案净变化 0。[卡片差分和运行锁](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-readonly-cards-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
