@@ -364,7 +364,7 @@ class BankNativeMeterPipelineAcceptanceTest {
         }catch(Throwable failure){primary=failure;throw failure;}
         finally{
             Process toStop=collector;boolean reached=completed;
-            try{cleanupSteps(()->{if(toStop!=null)stopCollector(toStop);},()->{for(var process:owned)if(process.isAlive()){process.destroyForcibly();assertThat(process.waitFor(10,TimeUnit.SECONDS)).isTrue();}},
+            try{cleanupSteps(()->{if(toStop!=null)stopCollector(toStop);},this::reapOwnedProcesses,
                 ()->Files.deleteIfExists(childConfig),()->{if(Files.exists(config))assertThat(sha(config)).isEqualTo(sha(run.resolve("collector-config-recorded.yaml")));},()->Files.deleteIfExists(config),
                 ()->{assertThat(sha(manifest)).isEqualTo(bound);assertThat(verifyArtifacts()).isEqualTo(artifacts);},
                 ()->write("summary.json",Map.of("completed",reached&&cleanupFailures.isEmpty(),"enabled",enabled,"processes",exits,"cleanupFailures",cleanupFailures,"manifestSha256",bound,"catalogSourceStatus","WAITING_SOURCE")));
@@ -731,6 +731,59 @@ class BankNativeMeterPipelineAcceptanceTest {
             if(primary!=null)throw new AssertionError(primary);
         } finally {if(interrupted)Thread.currentThread().interrupt();}
     }
+    private void reapOwnedProcesses() throws Exception {
+        List<CleanupStep> reaps = new ArrayList<>();
+        for (Process process : owned) {
+            reaps.add(() -> {
+                if (!process.isAlive()) return;
+                process.destroyForcibly();
+                assertThat(process.waitFor(10, TimeUnit.SECONDS))
+                        .as("owned child exited: %s", process.pid()).isTrue();
+            });
+        }
+        cleanupSteps(reaps.toArray(CleanupStep[]::new));
+    }
+
+    @Test void modelCleanupReapsLaterOwnedProcessAfterFirstFailure() throws Exception {
+        run = unitWork;
+        Path source = Files.writeString(run.resolve("CleanupBlock.java"), """
+                public class CleanupBlock {
+                    public static void main(String[] args) throws Exception {
+                        new java.util.concurrent.CountDownLatch(1).await();
+                    }
+                }
+                """);
+        var firstFailure = new IllegalStateException("first owned process cleanup failure");
+        owned.add(new Process() {
+            @Override public boolean isAlive() { return true; }
+            @Override public void destroy() { throw firstFailure; }
+            @Override public java.io.OutputStream getOutputStream() { throw new UnsupportedOperationException(); }
+            @Override public java.io.InputStream getInputStream() { throw new UnsupportedOperationException(); }
+            @Override public java.io.InputStream getErrorStream() { throw new UnsupportedOperationException(); }
+            @Override public int waitFor() { throw new UnsupportedOperationException(); }
+            @Override public int exitValue() { throw new IllegalThreadStateException(); }
+        });
+        Process later = startProcess(List.of(Path.of(System.getProperty("java.home"), "bin", "java.exe")
+                .toString(), slash(source)), "later-owned-child", Map.of());
+        var laterCheck = new AtomicBoolean();
+        try {
+            assertThat(later.isAlive()).isTrue();
+            assertThat(catchThrowable(() -> cleanupSteps(this::reapOwnedProcesses, () -> laterCheck.set(true))))
+                    .isSameAs(firstFailure);
+            assertThat(later.isAlive()).isFalse();
+            assertThat(laterCheck).isTrue();
+            assertThat(cleanupFailures).contains("step-0:IllegalStateException");
+            System.out.println("M10_CLEANUP_CONTROL " + json.writeValueAsString(Map.of(
+                    "laterOwnedPid", later.pid(), "laterOwnedExit", later.exitValue(),
+                    "firstFailure", firstFailure.getClass().getSimpleName(), "laterCheckRan", laterCheck.get())));
+        } finally {
+            if (later.isAlive()) {
+                later.destroyForcibly();
+                assertThat(later.waitFor(10, TimeUnit.SECONDS)).isTrue();
+            }
+        }
+    }
+
     private JsonNode knownPoint(int index) {
         var p=json.createObjectNode().put("name","bank.jiuwen.tool.execution.count").put("scope","bank.native-execution")
                 .put("scopeVersion","").put("unit","{call}").put("value",2).put("tool","query_balance")
