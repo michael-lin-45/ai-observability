@@ -173,7 +173,7 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 
 ### P10 Workflow 正常 SSE 只读卡
 
-基于 W `3fb0bfc` 及原 `bead796a` 治理日志候选，在私有载体补三文件。只从完成的余额、理财计划最终输出构造显示卡，沿原 CHUNK 透传。账户保留原工具 `accountLabel/currency/available`，产品保留代码、名称、风险、起购币种和独立 `nav`。卡片无总资产补值、购买入口或交互绑定，仍使用原业务文本。源应用检查退出 0，三项定向测试通过，实际 JAR `7293079ab549004cad243c31c89da02614892905dcbf6de296a8f532187b2309` 的 141 个嵌套 JAR 与基线同 SHA。
+基于 W `3fb0bfc` 及原 `bead796a` 治理日志候选，在私有载体补三文件。只从完成的余额、理财计划最终输出构造显示卡，沿原 CHUNK 透传。账户保留原工具 `accountLabel/currency/available`，产品保留代码、名称、风险、起购币种和独立 `nav`。卡片无总资产补值、购买入口或交互绑定，仍使用原业务文本。源应用检查退出 0，三项定向测试通过，实际 JAR `7293079ab549004cad243c31c89da02614892905dcbf6de296a8f532187b2309` 的 140 个嵌套 JAR 与基线同 SHA。
 
 `workflow-readonly-cards-03` 以同版夹具和启动 cwd 下的 `tmp/test` 冷副本复验。两个原问句在治理日志关闭与开启下各跑一次，共四次真实 SSE `CHUNK → COMPLETE`，卡字段及 turn/request/trace 逐项对齐。认证查询及负控 18 项通过，冷库保留两条治理日志，自有进程均回收。早期私有窗保留未注册、脚本变量冲突、候选旧 SHA 门和夹具目录越界的失败原件。
 
@@ -187,6 +187,13 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 72 项定向测试通过。固定 JAR `ea38677adfb656dfb487fffc25ace3cf497b4466eb6996ae938f84e0fb9a5dd6` 实际运行 `legacy-readonly-cards-02` 退出 0。24 次 HTTP 核对 SSE 和 JSON，包括余额、稳健／中期推荐、基金筛选、异风险和异类型。无工具的回环模型声称产品与净值时，既有校验回退且不发卡。真实工具完成后模型正文另有测试净值时，卡片仍保留工具原值。两条错绑启动退出 1，私有进程已回收。首轮脚本在收到推荐 SSE 后因变量名冲突中止，原件留存。
 
 主线使用新 JAR 和冻结 UI 实点是下一步。此制品真实模型、认证平台、原浏览器及合窗 FE-11 保持 `NOT_RUN`，正式案净变化 0。[允许差分](../tests/observability/evidence/closure70-p10-platform-1110/legacy-readonly-cards.patch) · [运行原件与制品锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-readonly-cards-lock.json)
+
+
+### P10 Workflow 主线最小源码对齐
+
+主线 `4cb17e7` 仍使用上游余额工具，`format_balance` 是 identity，Controller 尚无固定制品中的卡片、请求身份和持久裁定接线。两个原补丁的只读直接应用均退出 1，冲突位于 Controller。主线已独立实点原固定 Workflow 包及新 UI，并收录一张余额卡和三张净值卡。该结果限于已验固定包。按实际 ZIP 文件重核，Workflow 两包均有 140 个内嵌 JAR，先前锁计入了目录项，现已更正。
+
+接收顺序为账户真值两份源及限定接线、默认关 fixture 与 NAV 投影、只读卡投影及现有 SSE 成功分支。只移植已列的类和方法，不批量导入原提交里的购买、转账、对比、账户列表或其他适配。治理日志需另绑已有 SDK 制品与主线签发的 request 身份，P05 持久裁定按原 owner 的门推进。主线适配编译与合窗 FE-11 保持 `NOT_RUN`。[源码指纹、原差分退出状态和接收顺序](../tests/observability/evidence/closure70-p10-platform-1110/workflow-readonly-mainline-dependencies.json)
 
 
 ## P07 D64 与 D67 原件关联
