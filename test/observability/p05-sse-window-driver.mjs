@@ -1163,20 +1163,30 @@ function layerStatesFor(files, uiRecords) {
 
 function verdictOf(layers) {
   const found = Object.entries(layers).filter(([, v]) => v.status === 'FOUND').map(([k]) => k)
+  const perRequest = Object.entries(layers).filter(([, v]) => v.status === 'PER_REQUEST').map(([k]) => k)
   const notRun = Object.entries(layers)
     .filter(([, v]) => v.status === 'NOT_RUN')
     .map(([k, v]) => ({ layer: k, status: v.status, class: v.class, reason: v.reason || null }))
   const missing = Object.entries(layers)
-    .filter(([, v]) => v.status !== 'FOUND' && v.status !== 'NOT_RUN')
+    .filter(([, v]) => v.status !== 'FOUND' && v.status !== 'NOT_RUN' && v.status !== 'PER_REQUEST')
     .map(([k, v]) => ({ layer: k, status: v.status, class: v.class, reason: v.reason || null }))
   return {
     overall: 'UNDECIDED',
     pAllowed: false,
     foundLayers: found,
+    perRequestLayers: perRequest,
     notRunLayers: notRun,
     missingLayers: missing,
     note: '驱动只出逐层状态；整体判定与是否放行由求值器/验收结论给出，驱动内不预许 PASS',
   }
+}
+
+function scenarioLayerStates(results, records) {
+  if (results.length === 1) return results[0].layers
+  if (results.length === 0) return layerStatesFor({}, records)
+  return Object.fromEntries(Object.entries(layerStatesFor({}, [])).map(([name, layer]) => [name, layer.status === 'NOT_RUN'
+    ? layer
+    : { status: 'PER_REQUEST', class: 'request_scoped', source: 'serverEvidence.results[].layers' }]))
 }
 
 /**
@@ -1213,7 +1223,9 @@ async function collectLayers(records) {
       if (complete || Date.now() > deadline) break
       await sleep(200)
     }
-    const layers = layerStatesFor(files, records)
+    const requestRecords = records.filter((record) =>
+      record.sessionId === target.sessionId && record.requestId === target.requestId)
+    const layers = layerStatesFor(files, requestRecords)
     const verdict = verdictOf(layers)
     results.push({
       ...target,
@@ -1761,9 +1773,7 @@ async function runScenario({ name, text }) {
   const platform = await queryPlatform(records)
   const services = listenerSnapshot([...exclusivePorts, ...servicePorts])
   const analysis = analyzeRecords(records)
-  const layerStates = layers.results.length === 1
-    ? layers.results[0].layers
-    : layerStatesFor({}, records)
+  const layerStates = scenarioLayerStates(layers.results, records)
   const verdict = verdictOf(layerStates)
   const out = {
     scenario: name,
@@ -1775,7 +1785,7 @@ async function runScenario({ name, text }) {
     serverTargetCount: layers.results.length,
     serverTargetNote: layers.results.length === 1
       ? null
-      : '本场景找到多个 session/request 证据目录，逐层判定按最保守处理（不合并冒充单目标）',
+      : '多请求场景按 serverEvidence.results[].layers 逐条读取；零请求保留缺源状态',
     startedAt: scenarioStartedAt,
     endedAt: new Date().toISOString(),
     durationMs: Date.now() - startedMs,
@@ -1828,6 +1838,7 @@ async function runScenario({ name, text }) {
     routeContentType: routing.contentType,
     sseEventCount: sse.eventCount,
     verdictOverall: verdict.overall,
+    perRequestLayers: verdict.perRequestLayers,
     missingLayers: verdict.missingLayers,
     screenshotBytes: shotPng.base64Bytes,
     requestBindingStatus: out.requestBinding.sameRequest.status,
@@ -1909,9 +1920,7 @@ async function runHiddenScenario({ name, text }) {
   const platform = await queryPlatform(records)
   const services = listenerSnapshot([...exclusivePorts, ...servicePorts])
   const analysis = analyzeRecords(records)
-  const layerStates = layers.results.length === 1
-    ? layers.results[0].layers
-    : layerStatesFor({}, records)
+  const layerStates = scenarioLayerStates(layers.results, records)
   const verdict = verdictOf(layerStates)
   const out = {
     scenario: name,
@@ -1973,6 +1982,7 @@ async function runHiddenScenario({ name, text }) {
     routeContentType: routing.contentType,
     sseEventCount: sse.eventCount,
     verdictOverall: verdict.overall,
+    perRequestLayers: verdict.perRequestLayers,
     missingLayers: verdict.missingLayers,
     screenshotBytes: shotPng.base64Bytes,
     requestBindingStatus: out.requestBinding.sameRequest.status,

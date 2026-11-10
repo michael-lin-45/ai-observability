@@ -378,3 +378,11 @@ Windows 定向 13 项通过，非法长度、分段早拒及截断三项连续�
 现在每侧必须有唯一已完成的业务响应。关窗须不含夹具值且明确命中已登记回退值，金额按完整数字匹配。v2 复用精确回执来源，历史目录候选按完成态筛选。已有运行元数据时核两侧真实开关状态，可分开指定 run ID。无启动元数据的材料明确记录 `unbound`，结论限于输出对照。
 
 组件自检 7 项、实际离线对照 CLI 7 组完成。错误、EOF、多候选、无回退值分别保留原因。原 `0240` / `truth-off2` 的 ON/OFF 启动记录对得上，此归档入口中 OFF 仅有 HTTP 汇总，缺工具所需原响应，四条对照均 `NOT_RUN`。正式 FE‑11 `NOT_RUN`，净变化 0。下一步在独立 ON/OFF 窗保留可逐条复核的原完成响应。[差分、命令与原件](../tests/observability/evidence/closure70-p10-platform-1110/p10-restore-contrast-lock.json)
+
+## P05 / r18 采购逐请求归属
+
+采购场景有四条请求。旧摘要在有多个目标时以空服务端输入计算 `root_decision=MISSING`，每条目标同时读了全场景 UI 记录。离线用 r18 原件复现了每条渲染计数被写成四条、缺渲染的请求借到旁路渲染和场景误报 Root 缺失。驱动现按 session/request 筛选 UI，场景多请求以 `PER_REQUEST` 指向各自层状态。单目标仍直接读目标层。直连窗口的网关仍为 `NOT_RUN`。六项定向复验、时间线组件 54 项及两脚本语法检查通过。
+
+r18 复核纠正历史归档关于“窗口内无 root-terminal.json”的括注。四份逐请求 journal 与原 UI 记录逐条按 session/turn/request/trace 对齐，再通过 receipt ID 和序号与原 SQLite 库及 WAL 的私有副本核对。四条本地输入结算分别对应 `TURN_COMPLETED` 序号 1 至 4。只有第 4 条持有该采购场景归档的同请求原 SSE `CHUNK → COMPLETE → [DONE]`。四条 UI 均有到达与 render hook，各自的 `paintEvidence=false`。r18 原件和 r6 平台轮次分别保留。
+
+待主线裁决的范围是 Workflow 追问的状态投影。当前 Controller 先调用 `WorkflowInputBoundary.completed`，带 `question` 时再发 `INTERRUPTED`，随后 journal 仍记 `completed`。需要主线确认 Workflow 适配器输入结算如何与 D89 整 Root 的 `WAITING_INPUT` 对齐，以及下一轮要采哪份权威状态。当前按历史输入结算签收。模型完成、真实 attempt、辅助完成、取消回退和 THINK/Replay 仍待同轮来源。新原生窗口与正式案 `NOT_RUN`，净变化 0。唯一下一步是取得主线裁定及同轮模型/网关/原 UI 来源，按各请求重采。[逐项对账、启动绑定与差分](../tests/observability/evidence/closure70-1110-handoff/p05-request-scope-r18-lock.json)

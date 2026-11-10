@@ -675,9 +675,9 @@ function Invoke-WindowRun {
     scenarios = $effectiveScenarios
     foregroundWindow = [bool]$ForegroundWindow
     layerAccounting = [ordered]@{
-      root_decision = 'FOUND/MISSING 由驱动逐场景给出'
-      ui_arrival = 'FOUND/MISSING 由驱动逐场景给出'
-      ui_render = 'FOUND/MISSING 由驱动逐场景给出'
+      root_decision = 'FOUND/MISSING 由驱动逐请求给出；多请求场景摘要为 PER_REQUEST'
+      ui_arrival = 'FOUND/MISSING 由驱动逐请求给出；多请求场景摘要为 PER_REQUEST'
+      ui_render = 'FOUND/MISSING 由驱动逐请求给出；多请求场景摘要为 PER_REQUEST'
       gateway_write = @{ status = 'NOT_RUN'; class = 'chain-excluded'; reason = 'UI 直连 18411；本轮链上无 gateway' }
       attempt_id = @{ status = 'MISSING_SOURCE'; class = 'local_identity' }
       model_stream_end = @{ status = 'MISSING_SOURCE'; class = 'external_model' }
