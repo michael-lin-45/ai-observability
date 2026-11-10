@@ -219,6 +219,15 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 ④ 治理日志单列。JAR 内已有 Solution 日志 Bridge 和自动配置，当前主线 Workflow Controller 缺同轮服务端 request UUID，输入边界仍走主线的 `complete/fail`。需由主线提供 request、turn 和实际采样根 span 的绑定，再适配默认关日志出口并复验认证与冷库。正式案净变化 0。[卡片差分和运行锁](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-readonly-cards-lock.json)
 
 
+### Workflow 主线源适配 ④ 治理日志
+
+在 `4cb17e7` 加①②③后交三个文件。沿现有 SDK Bridge 与自动配置，Workflow 专用开关默认关闭。服务端为每次准入请求生成 UUID，将它与现有 input turn 绑定到实际采样的 `workflow.input` 根 span。完成只读执行后发固定 `workflow.turn.observed`，属性只有 `turn.id` 和 `request.id`。该事件表示本轮执行被观察，原 SSE 协议及 `complete/fail` 裁定路径按原方式运行。主线在途网关及账户库路径修复由各自写者保留。
+
+固定 JAR `2fd564f4261129d6b9623e35ce788042881a62355e9ba9aabb2bbc002f3a16e1`，27 项定向测试通过，140 个内嵌 JAR 与③逐 SHA 一致。实际五次 SSE 覆盖默认关、零采样、未配置根 span 和启用的两条并发请求。两条原生根 span 重叠 264.680 ms，各有唯一 Trace、Span、turn 和 request。原 OTLP HTTP Protobuf 两条记录独立解码后与根 span 逐项一致，伪造头、请求体身份及原会话未进入治理日志。错 producer 实际启动退出 1，组件另用真实 SDK 验无效 span 拒绝。首轮验证器把可省略的 `severityText` 当成必填而退出 1，已保留原件，第二轮按实际 INFO 编号复验退出 0。
+
+同窗认证平台、H2 冷读和原浏览器由主线接续，FE-11 和 P05 完整终态保持原门。正式案净变化 0。[允许差分与原件锁](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-governed-turn-log-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
