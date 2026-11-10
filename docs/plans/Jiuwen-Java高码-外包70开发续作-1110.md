@@ -71,6 +71,39 @@ M36-M01 已按 Runtime 当前 `130af877` 准备[只改测试的补丁](../tests/
 
 [P10 0240 证据锁](../tests/observability/evidence/closure70-c11-1110/p10-0240-review-lock.json)及[工具和 UI 契约证据锁](../tests/observability/evidence/closure70-c11-1110/minor-and-ui-contract-lock.json)记录源码、制品、命令、退出码和逐项原件。
 
+## 1110 后续验证与日志来源
+
+### P10 真值采集与 FE-11 准入
+
+W `6307bfa` 增加显式 `--db-truth-snapshot`。只读独立 SQLite 副本，核账户、适当性选样、产品精确字段、夹具风险及两个启动回执。采集前后都重验，默认仍走规范 fixture。组件 12/12。归档 `0025` 规范模式与 `0240` DB 真值模式分别退出 0，交叉模式退出 2。W `d93fe7a` 要求 FE-11 运行 manifest 匹配独立夹具原件的字节 SHA。两份同错且重算摘要的 manifest 在修前误放行，修后 RED。缺独立夹具返回 UNDECIDED。判据组件 27/27、原比较器 14/14。
+
+| FE-11 判据 | 当前证据与待补项 |
+| --- | --- |
+| A01 | `0025` 规范 fixture、`0240` DB 真值分别复核了两栈启动绑定。下一窗需记录同候选实际消费。 |
+| A02 | `0240` 原业务响应阶段 8/8、DB 对照每栈 22 EQUAL 和 2 N/A。工具结构化实际值与同轮 API/DOM 逐字段对账待验。 |
+| A03 | 200 ms 跨 API 和 1500 ms 同栈 API/DOM 已做组件判定。同轮原始时间链未齐。 |
+| A04 | `0240` 两栈原 DOM PASS。原判据要求的 API 和 DOM 字段逐一关联待验。 |
+| A05 | 重复请求组件通过。冻结候选的重复请求、字段、顺序与原卡去重待验。 |
+| A06 | 夹具漂移和模式错绑组件拒绝。新窗右栈真实换件负控未执行。 |
+| A07 | 来源和制品错绑组件拒绝。新窗实际桩/旧制品拒绝待验。 |
+| A08 | 忽略缺字段、两侧同错值组件判红。认证权限已做归档冷克隆独立复验。同轮业务、源与平台对账仍缺。 |
+| A09 | mock DOM 组件判红。冻结浏览器路径负控未执行。 |
+| A10 | 缺卡组件判红。真实 API 与缺卡 DOM 负控未执行。 |
+| A11 | 重复、乱序组件判红。原浏览器负控未执行。 |
+| A12 | 组件结果单独为 UNDECIDED。历史 `truth-off2` 的 OFF 只单签归档腿。 |
+
+### 0240 同 Trace 与 Workflow 日志原型
+
+两条 Jiuwen 原 SSE 和 Workflow `p05.turn` 本地日志的会话、turn、request、trace 精确相等。原 H2 冷副本只读 SQL 对出 12 和 17 个 Span，同 Trace 日志均 0。库内其它 103 条日志属于另两个来源。Legacy 原启动处于 default profile。按原平台 JAR 和冷副本重新验证真实认证 API，12/12。管理员查 Trace 200、日志 200 且 `totalElements=0`。同系统无读权限查两种信号均 403，异系统查 Trace 404、日志 403。原 H2 SHA 守恒。前三次诊断分别停于把 health 探针指向业务端口、私有口令摘要缺编码前缀、读取了错误的日志总数字段，原件保留。
+
+按 00 R-85 和 72 N.28 在私有 Workflow 副本准备[默认关闭的补丁](../tests/observability/evidence/closure70-p10-1110/workflow-governed-turn-log.patch)。沿用冻结 JAR 中原 `JavaExecutionLogAutoConfiguration`、其有界 SDK provider 和独立 HTTP 日志出口。实际注册 producer 为 `mobile-bank-jiuwen-java-workflow`，现有平台注册对应 `mobile-bank-jiuwen-java`。固定 `workflow.turn.observed` 正文及事件名，使用本请求真实 Span 上下文。记录属性只有源生成的 turn/request；会话凭据源仍为 WAITING_SOURCE，省略 session。两条启用请求的真实 Collector 日志逐项对回 SSE 和本请求根 Span；默认关与 sample=0 不出该日志。客户端伪造 trace/request、提交原始 session 的值没有进入日志。错误 producer 启动明确拒绝。私有运行 classpath 复用原包嵌套库和两份覆写源码，live Workflow POM/controller 仍由原写者保留。此轮证据到 Collector 文件出口，下一步以独立复核后的固定制品在同一新窗验平台落库、认证查询和 Legacy 对应日志来源。
+
+### P09 绑定请求重定向
+
+U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback HTTP 端点的组件负控，修前第二端点收到 1 次请求、exit 1，修后 0 次且 Vitest 8/8。原 UI 鉴权来源与 P09-A11/A12/A13 保持各自门。
+
+[命令、源码、制品和原件锁](../tests/observability/evidence/closure70-p10-1110/followup-run-lock.json)
+
 ## 待源与待裁决
 
 | 单元 | 待确认点 | 可独立推进的工作 |
