@@ -364,3 +364,9 @@ U `cf739a0` 修复挂载即发 `shown`，`f6e88c7` 补透明祖先与 CSS 变化
 W 的 PL 生成器旧路径按文件名及体积选取响应，原件反例实际选中一份回执外的大文件。新路径发现 v2 时先检查同轮 READY 元数据、原字节与登记的两栈端口，再从回执精确选择各通道。Legacy 理财固定取已完成的第三轮，文本与摘要取自同一次原字节读取。v1 或无回执保留历史诊断入口，`--require-v2` 可明确收紧。
 
 18 项定向通过。实际 CLI 对同一隔离回执排除遮蔽文件，等长替换及回执内部一致但与窗口相反的两栈端口均退出 2、无报告输出。0025 历史入口可只读复核，严格模式拒绝旧格式。W 只签采集消费与来源绑定子门，正式 PL‑24 和 FE‑11 各按原判据。下一步用同一新真实窗口的 v2 原件复核。[命令与原件锁](../tests/observability/evidence/closure70-p10-platform-1110/p10-pl-v2-consumer-lock.json)
+
+### C-11 Windows 早拒测试稳定性
+
+主线独立复验的 `+1` 非法长度在 Windows 遇到 WinError 10053。原测试通过 `HTTPConnection.endheaders(body)` 分开发头和体，可能与网关按合同早拒并关连接竞争。测试现用一次写入完整请求核 400，另用只发头的歧义请求核 400、连接结束和零上游。截断仍按完整写入短体后关闭写半边验证。网关源码 SHA 与原候选一致。
+
+Windows 定向 13 项通过，非法长度、分段早拒及截断三项连续五轮通过。下一步由主线独立应用一文件测试补丁复验，正式 C‑11 仍 `NOT_RUN`。[补丁、命令及原件](../tests/observability/evidence/closure70-c11-1110/workflow-gateway-framing-windows-test-lock.json)
