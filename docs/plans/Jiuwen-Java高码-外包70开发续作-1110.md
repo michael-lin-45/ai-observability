@@ -180,6 +180,15 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 新共享 UI 的合成输入浏览器回执属于 `TEST_ONLY`。下一步由主线把该 Workflow 制品和新冻结 UI 组合后实点两条首页入口。真实浏览器合窗、真实模型及 FE-11 仍 `NOT_RUN`，正式案净变化 0。[三文件差分](../tests/observability/evidence/closure70-p10-platform-1110/workflow-readonly-cards.patch) · [SSE、平台和制品锁](../tests/observability/evidence/closure70-p10-platform-1110/workflow-readonly-cards-lock.json)
 
 
+### P10 Legacy 正常回包只读卡
+
+在主线固定 `7b353615`、两份治理补丁及 `e92a426` 夹具准入之后交付增量。账户卡复用同次真实查询的标签、币种与可用余额。产品卡取同次推荐或筛选工具的真实代码、名称、风险、起购金额和独立净值；同轮来源核验后才进入终态。卡片无总资产补值、购买入口或交互绑定。状态、业务正文及既有追问协议保持原样，默认关闭不下发新字段。私有固定 index 和当时主线在途树的只读应用检查均退出 0。
+
+72 项定向测试通过。固定 JAR `ea38677adfb656dfb487fffc25ace3cf497b4466eb6996ae938f84e0fb9a5dd6` 实际运行 `legacy-readonly-cards-02` 退出 0。24 次 HTTP 核对 SSE 和 JSON，包括余额、稳健／中期推荐、基金筛选、异风险和异类型。无工具的回环模型声称产品与净值时，既有校验回退且不发卡。真实工具完成后模型正文另有测试净值时，卡片仍保留工具原值。两条错绑启动退出 1，私有进程已回收。首轮脚本在收到推荐 SSE 后因变量名冲突中止，原件留存。
+
+主线使用新 JAR 和冻结 UI 实点是下一步。此制品真实模型、认证平台、原浏览器及合窗 FE-11 保持 `NOT_RUN`，正式案净变化 0。[允许差分](../tests/observability/evidence/closure70-p10-platform-1110/legacy-readonly-cards.patch) · [运行原件与制品锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-readonly-cards-lock.json)
+
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
