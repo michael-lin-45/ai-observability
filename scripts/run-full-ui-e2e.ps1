@@ -18,7 +18,18 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (-not $MobileUiPath) {
-  $MobileUiPath = Join-Path $repoRoot 'mobile-ui'
+  $parent = [System.IO.DirectoryInfo]::new($repoRoot).Parent
+  while ($parent) {
+    $candidate = Join-Path $parent.FullName 'mobile-ai-bank-ui'
+    if (Test-Path -LiteralPath (Join-Path $candidate 'package.json') -PathType Leaf) {
+      $MobileUiPath = $candidate
+      break
+    }
+    $parent = $parent.Parent
+  }
+  if (-not $MobileUiPath) {
+    throw '找不到独立 mobile-ai-bank-ui 仓，请通过 -MobileUiPath 指定其路径。'
+  }
 }
 $MobileUiPath = [System.IO.Path]::GetFullPath($MobileUiPath)
 $mobilePackage = Join-Path $MobileUiPath 'package.json'
