@@ -48,6 +48,27 @@ W `8e4d945` 让源读取、编译和运行共享首错保留策略。进程回�
 
 以上命令、退出、源码与制品 SHA、实际启动绑定和逐项原件见[制品、网关与回收证据锁](../tests/observability/evidence/closure70-c11-1110/packaged-gateway-and-cleanup-lock.json)。
 
+## 中断续作后的独立验证
+
+### P10 0240 的 DB 真值与 PL 生成器
+
+`0240` 原窗为 ON，Legacy 和 Jiuwen 的原 UI DOM 均 PASS，回收 `verified=true`。旧业务采集仍把 Legacy 两次正常追问判红，原回执保留。用阶段验证器重验 8/8、退出 0。该窗两个私有数据集声明 `db-truth`，规范 fixture 验证器按设计退出 2。按两栈启动路径、各自摘要和 load receipt 独立核定，两个数据集的实际 records 相等。将来源 SQLite 按原回执 SHA 复制到私有目录，以原加载器分别重做 24 字段回读，两次退出 0，源库与副本前后 SHA 一致。这是归档真值及启动绑定复核。
+
+原 `pl-db` 字段结果各 22/24 EQUAL、2 N/A。另有元数据缺陷，Legacy 的路径与来源误标，Jiuwen 同时误用了 Legacy 回执及摘要。现有生成器属于 W 既有未跟踪文件，主线也未能确认写者。已交[私有最小补丁](../tests/observability/evidence/closure70-c11-1110/p10-pl-stack-binding.patch)。同一 `0240` 原件复现旧串绑，新生成器分别绑定 owner 路径、来源、摘要和各自回执，22/24 结果及逐字段判据一致。原调用参数、跨栈回执、跨栈数据路径三个负控均退出 2 且未写输出。另核 `truth-off2` 是 OFF，原账户/推荐 HTTP 回执 PASS、两栈 DOM PASS、回收 verified。该 OFF 腿与 ON 对照分开。下一步由原写者复核补丁并在下一次同轮真实采集中交正确绑定，以及认证平台同 Trace 日志。FE-11 仍独立。
+
+### 工具补门
+
+- H-M10-CLEANUP `2565961`。每个自有子进程独立回收，保留首错并继续后续步骤。定向 18/18，首错注入后第二个真实 JVM 受控退出 1，后续校验仍执行。
+- H-M10-CLOSURE `8f0d283`。实际 Model 复跑入口检查封存 JAR 的显式路径、entry CRC、manifest Class-Path 和 JarIndex。定向 19/19。原封存 161 个 JAR 中缺 `a1-m8-tested-main.jar`，入口在启动前拒绝。现存 160 个均按历史 SHA、CRC 和隐式依赖复核通过。
+- H-M13-ERROR-MAP `a833434`。两个真实 Error 故障腿比较完整确定性工具返回 Map。旧判据 6/10、四种变异漏判，修后 10/10。无生产源码差分。
+- H-M02-REVIEW-TRACE。主线原 `76ff19e` 的 review 回执逐项列出两个 Important 和唯一 Minor，Minor 对应非法 ISO offset 被归一化。原作者当时升为 Important 并同批修复。当前 W oracle 组件复验 16/16。该条审计定位完成，EVT-10 原生状态另记。
+
+### P09 C-11 原 UI 契约草案
+
+主线确认原 UI 的认证来源 `WAITING_SOURCE`。以 U `8c520aa` 私有副本交[会话准入模块补丁](../tests/observability/evidence/closure70-c11-1110/ui-session-contract.patch)，U 当前只读应用检查退出 0。草案仅在标签页存储创建引用，刷新及网络重试沿用同一引用，用户显式新建时轮换。创建成功消费 201/200 返回的权威会话，缺身份、401/403、畸形回执与迟到旧结果均不发 chat。严格 TypeScript 编译退出 0，契约 7/7。下一步取得真实认证 owner 后，再将草案接到原 UI，验证真实 shown/clicked 和办理漏斗。
+
+[P10 0240 证据锁](../tests/observability/evidence/closure70-c11-1110/p10-0240-review-lock.json)及[工具和 UI 契约证据锁](../tests/observability/evidence/closure70-c11-1110/minor-and-ui-contract-lock.json)记录源码、制品、命令、退出码和逐项原件。
+
 ## 待源与待裁决
 
 | 单元 | 待确认点 | 可独立推进的工作 |
@@ -57,7 +78,7 @@ W `8e4d945` 让源读取、编译和运行共享首错保留策略。进程回�
 | P07/H-M9 | 已批准的 D67 真实 provider 源可复用。逐调用唯一性需用同候选的独立受控调用原件对账，需主线协作核定 provider 见证来源与可用制品。 | D54 原归档限定复核已完成。保留 AGT-020 WAITING_SOURCE。 |
 | P05/P05a | Root 裁定与辅助完成的可消费接口、模型完成和真实 attempt 仍缺同一窗口。THINK/Replay 待原 owner 提供安全投影与 Replay 原件。 | 继续使用 r18/r6 各自边界。现有求值器拒绝以其它 attempt 的辅助信号推断当前 Root。 |
 | P09 C-11 | W 的 1106 工单记载历史 `window-1106n` 八项联调与 1107 停放。原停放路径和该窗目录当前均不在 W，历史结论按工单范围留存。主线已提供 `b8101c3` 原身份包和固定 JAR，不应重写 verifier 或 Redis owner。新 HTTP 装配需要在当前 workflow 构建中只恢复 C-11 所需调用链，明确新会话创建引用的稳定来源与请求头映射。C12/C13 待主线原执行，受限 D87 不能作为公开接线。 | gateway 转发已补安全负控。私有制品和网关联调已通过，主线独立复核后补原 UI 绑定卡片。 |
-| 工具 Minor | H-M11-INDEX 组件补门已交。M36-M01 需独立 Runtime 测试位置。 | 其它 Minor 保留逐 ID 队列，复用等价现行修复需各自核原件。 |
+| 工具 Minor | H-M11-INDEX 组件补门已交。M36-M01 需独立 Runtime 测试位置。 | M10、M12、M13 和 M02 审计证据已登记。M36-M01 仍待独立 Runtime 测试位置。 |
 
 ## 主线协作
 
