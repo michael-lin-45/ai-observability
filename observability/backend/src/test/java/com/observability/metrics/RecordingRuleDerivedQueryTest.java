@@ -150,10 +150,13 @@ class RecordingRuleDerivedQueryTest {
                 "../prometheus/recording-rules.yml"));
         assertThat(rules).contains("gen_ai_client_operation_duration_seconds_sum");
         assertThat(rules).contains(") * 1000");
-        int rel005 = rules.indexOf("metric_id=\"RUN-002\",statistic=\"count\",result=\"error\"");
-        int rel016 = rules.indexOf("metric_id=\"REL-016\"", rel005);
+        int rel005 = rules.indexOf("metric_id: REL-005");
         assertThat(rel005).isGreaterThan(0);
-        assertThat(rel016).isGreaterThan(rel005);
+        String rel005Rule = rules.substring(rules.lastIndexOf("- record:", rel005), rel005).replace("\r\n", "\n");
+        assertThat(rel005Rule).contains(
+                "metric_id=\"RUN-002\",window=\"5m\",statistic=\"count\",result=\"error\"",
+                "\n            /\n",
+                "metric_id=\"REL-016\",window=\"5m\",statistic=\"value\"");
     }
 
     @Test

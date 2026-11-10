@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.access.AccessDeniedException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -86,6 +88,26 @@ class PrometheusMetricQueryAdapterSystemScopeTest {
         assertThat(result.points()).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource({"AGT-002, ai.agent.run.success.rate", "REL-005, ai.agent.http.request.error.rate"})
+    void denominatorAloneDoesNotPublishOrRefreshATerminalRatio(String metricId, String canonicalName) {
+        Instant observedAt = POINT_TIME.minusSeconds(900);
+        var count = ratioSeries(metricId, "count", POINT_TIME, 19.224);
+        var adapter = adapterReturning(count, ratioSeries(metricId, "value", observedAt, 0.0));
+        var query = new MetricQuery(metricId, canonicalName, observedAt, POINT_TIME, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(GRANTED_A));
+
+        var missing = adapterReturning(count).query(query);
+        assertThat(missing.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(missing.points()).isEmpty();
+        assertThat(missing.sourceUpdatedAt()).isNull();
+
+        var observed = adapter.query(query);
+        assertThat(observed.status()).isEqualTo(MetricDataStatus.STALE);
+        assertThat(observed.sourceUpdatedAt()).isEqualTo(observedAt);
+        assertThat(observed.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+    }
+
     @Test
     void anEmptyGrantReadsNothingAndNeverCallsTheSource() {
         MetricQueryResult result = adapterReturning(series(GRANTED_A, 100.0))
@@ -138,5 +160,12 @@ class PrometheusMetricQueryAdapterSystemScopeTest {
                 Map.of("metric_id", "RUN-005", "window", "5m", "statistic", "value",
                         "system_key", systemKey, "model", "bank-model-v1"),
                 List.of(new PrometheusRangeClient.PrometheusSample(POINT_TIME, value)));
+    }
+
+    private static PrometheusRangeClient.PrometheusSeries ratioSeries(
+            String metricId, String statistic, Instant timestamp, double value) {
+        return new PrometheusRangeClient.PrometheusSeries(
+                Map.of("metric_id", metricId, "window", "5m", "statistic", statistic, "system_key", GRANTED_A),
+                List.of(new PrometheusRangeClient.PrometheusSample(timestamp, value)));
     }
 }

@@ -145,29 +145,66 @@ tests:
         eval_time: 10m
         exp_samples: []
 
-  # AGT-002 must produce a real zero when runs started but none completed.
+  # A denominator alone cannot establish either terminal ratio.
   - interval: 15s
     input_series:
       - series: 'workbuddy_ai_agent_run_count_total{application="demo",ai_metric_id="AGT-001",ai_metric_kind="counter"}'
         values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+2.5x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-002",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-005",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples: []
+
+  # A positive known alternate terminal in the same system and window permits zero.
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_ai_agent_run_count_total{application="demo",system_key="bank",ai_metric_id="AGT-001",ai_metric_kind="counter"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",system_key="bank",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="cancelled"}'
+        values: '0+0.5x40'
     promql_expr_test:
       - expr: 'workbuddy:metric:window_value{metric_id="AGT-002",window="5m",statistic="value"}'
         eval_time: 10m
         exp_samples:
-          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="AGT-002",statistic="value",window="5m"}'
+          - labels: 'workbuddy:metric:window_value{application="demo",system_key="bank",instrument="derived",metric_id="AGT-002",statistic="value",window="5m"}'
             value: 0
-
-  # REL-005 must produce a real zero when accepted requests exist but no error series exists.
-  - interval: 15s
-    input_series:
-      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",ai_metric_id="REL-016",ai_metric_kind="counter"}'
-        values: '0+2.5x40'
-    promql_expr_test:
       - expr: 'workbuddy:metric:window_value{metric_id="REL-005",window="5m",statistic="value"}'
         eval_time: 10m
         exp_samples:
-          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="REL-005",statistic="value",window="5m"}'
+          - labels: 'workbuddy:metric:window_value{application="demo",system_key="bank",instrument="derived",metric_id="REL-005",statistic="value",window="5m"}'
             value: 0
+
+  # Foreign systems, unknown outcomes, flat counters and prior windows cannot witness zero.
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_ai_agent_run_count_total{application="demo",system_key="bank",ai_metric_id="AGT-001",ai_metric_kind="counter"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_http_request_count_total{application="demo",system_key="bank",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+2.5x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="other",ai_metric_id="RUN-002",ai_metric_kind="timer",result="cancelled"}'
+        values: '0+0.5x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="unknown"}'
+        values: '0+0.5x40'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="cancelled"}'
+        values: '0+1x8 8+0x31'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="completed"}'
+        values: '0+1x8 8+0x31'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{application="demo",system_key="bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="error"}'
+        values: '0+1x8 8+0x31'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-002",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-005",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples: []
 
   # REL-018 must produce a real zero when calls started but none failed.
   - interval: 15s

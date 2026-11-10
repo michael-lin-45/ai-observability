@@ -608,22 +608,26 @@ groups:
           instrument: derived
 
       # AGT-002 成功结束 Run 数 / 已开始 Run 数。
-      # 有开始、尚无 completed 时与 REL-005 同构补 0，不得因缺 completed 序列变成空窗。
+      # 只有本窗同标签的其它已知终态有新增计数，缺 completed 时才补 0。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
             (
               sum without (metric_id, statistic, instrument, window, result, intent, agent_id, model, modality, endpoint) (
-                workbuddy:metric:window_value{metric_id="RUN-002",statistic="count",result="completed"}
-              )
+                workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="completed"}
+              ) > 0
               or
-              0 * sum without (metric_id, statistic, instrument, window, ai_metric_id, ai_metric_kind, intent, agent_id, model, modality, endpoint) (
-                workbuddy:metric:window_value{metric_id="AGT-001",statistic="value"}
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result, intent, agent_id, model, modality, endpoint) (
+                  increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_id="RUN-002",ai_metric_kind="timer",result=~"error|cancelled"}[5m])
+                ) > 0
               )
             )
             /
-            sum without (metric_id, statistic, instrument, window, intent, agent_id, model, modality, endpoint) (
-              workbuddy:metric:window_value{metric_id="AGT-001",statistic="value"}
+            (
+              sum without (metric_id, statistic, instrument, window, intent, agent_id, model, modality, endpoint) (
+                workbuddy:metric:window_value{metric_id="AGT-001",window="5m",statistic="value"}
+              ) > 0
             ),
             "metric_id", "AGT-002", "application", ".*"
           )
@@ -673,22 +677,26 @@ groups:
           statistic: value
           instrument: derived
 
-      # REL-005 服务异常请求数 / 有效请求总数
+      # REL-005 服务异常请求数 / 有效请求总数。分母单独出现时不补 0。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
             (
               sum without (metric_id, statistic, instrument, window, result) (
-                workbuddy:metric:window_value{metric_id="RUN-002",statistic="count",result="error"}
-              )
+                workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="error"}
+              ) > 0
               or
-              0 * sum without (metric_id, statistic, instrument, window, ai_metric_id, ai_metric_kind) (
-                workbuddy:metric:window_value{metric_id="REL-016",statistic="value"}
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result) (
+                  increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_id="RUN-002",ai_metric_kind="timer",result=~"completed|cancelled"}[5m])
+                ) > 0
               )
             )
             /
-            sum without (metric_id, statistic, instrument, window) (
-              workbuddy:metric:window_value{metric_id="REL-016",statistic="value"}
+            (
+              sum without (metric_id, statistic, instrument, window) (
+                workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+              ) > 0
             ),
             "metric_id", "REL-005", "application", ".*"
           )

@@ -116,12 +116,16 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         if (byPoint.isEmpty()) {
             return MetricQueryResult.noData(query, "prometheus");
         }
+        // These ratios publish the denominator as count even when terminal coverage is missing.
+        boolean requiresRatioValue = "AGT-002".equals(query.metricId()) || "REL-005".equals(query.metricId());
         List<MetricPoint> points = byPoint.entrySet().stream()
                 .map(entry -> entry.getValue().freeze(entry.getKey().timestamp()))
                 // Recording rules intentionally keep timer count/sum series alive
                 // during idle windows.  Those buckets are not observations and
                 // must not leak into the governed API as phantom points.
-                .filter(MetricPoint::hasObservation)
+                .filter(point -> requiresRatioValue
+                        ? point.value() != null && Double.isFinite(point.value())
+                        : point.hasObservation())
                 .sorted(java.util.Comparator.comparing(MetricPoint::timestamp)
                         .thenComparing(point -> new TreeMap<>(point.tags()).toString())
                         // Cross-system grants keep a deterministic order per attributed system.
