@@ -101,6 +101,8 @@ function Get-P06SpanLayerPlan {
     }
     WorkingDirectory = $WorkingDirectory
     Readiness = $collectorReadiness
+    # 394 MB 单线程冷启动：抬高优先级，避免被同机 JVM 压到极低 CPU 份额后「活着但不监听」。
+    PriorityClass = 'High'
   }
   return @($export, $ingest, $collector)
 }
@@ -133,8 +135,15 @@ function Start-P06PlannedProcess {
     foreach ($key in $Spec.Environment.Keys) {
       [System.Environment]::SetEnvironmentVariable([string]$key, [string]$Spec.Environment[$key], 'Process')
     }
-    return Start-Process -FilePath $Spec.FileName -ArgumentList @($Spec.Arguments) -WorkingDirectory $Spec.WorkingDirectory `
+    $proc = Start-Process -FilePath $Spec.FileName -ArgumentList @($Spec.Arguments) -WorkingDirectory $Spec.WorkingDirectory `
       -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    # 本机 PowerShell 的 Start-Process 无 -PriorityClass 参数：collector 是 394 MB 的单线程冷启动，
+    # 在 JVM/构建饱和时会被压到极低 CPU 份额（日志 0 字节、端口不监听），这里显式提到 High。
+    if ($Spec.PSObject.Properties.Name -contains 'PriorityClass' -and $Spec.PriorityClass) {
+      try { $proc.PriorityClass = [string]$Spec.PriorityClass }
+      catch { Write-Warning ('set priority failed for {0}: {1}' -f $Spec.Name, $_.Exception.Message) }
+    }
+    return $proc
   } finally {
     foreach ($key in $Spec.Environment.Keys) {
       [System.Environment]::SetEnvironmentVariable([string]$key, $previous[$key], 'Process')
@@ -187,7 +196,10 @@ function Wait-P06LayerReady {
     [Parameter(Mandatory)]$Spec,
     [Parameter(Mandatory)]$Record,
     [Parameter(Mandatory)][string]$RunDirectory,
-    [int]$TimeoutSeconds = 20
+    [int]$TimeoutSeconds = 20,
+    # 探针用：给出路径时每次轮询追加一行 JSONL（时间戳、归属、端口、http/tcp、日志体积），
+    # 用来区分「启动超时」「从未监听」「重定向没写进文件」。默认空串，行为与既有用例一致。
+    [string]$DiagPath = ''
   )
   $readiness = $Spec.Readiness
   $ports = @($readiness.Ports)
@@ -221,6 +233,39 @@ function Wait-P06LayerReady {
     $tcpOk = $true
     foreach ($port in @($readiness.ConnectPorts)) {
       if (-not (Test-P06TcpReady -Port ([int]$port))) { $tcpOk = $false }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($DiagPath)) {
+      $exited = $false
+      $exitCode = $null
+      $cpuSeconds = $null
+      $wsMb = $null
+      try {
+        $Record.Process.Refresh()
+        $exited = [bool]$Record.Process.HasExited
+        if ($exited) { $exitCode = $Record.Process.ExitCode }
+        # 未退出时用 CPU 与工作集区分「还在初始化」和「挂住不动」。
+        if (-not $exited) {
+          $cpuSeconds = [Math]::Round($Record.Process.TotalProcessorTime.TotalSeconds, 1)
+          $wsMb = [int]($Record.Process.WorkingSet64 / 1MB)
+        }
+      } catch { }
+      $diag = [ordered]@{
+        ts = (Get-Date).ToUniversalTime().ToString('o')
+        layer = [string]$Spec.Name
+        pid = [int]$Record.Pid
+        exited = $exited
+        exitCode = $exitCode
+        owned = $ownedCount
+        ports = @($ports)
+        foreign = @($foreignOwners)
+        cpuSeconds = $cpuSeconds
+        wsMb = $wsMb
+        logOk = $logOk
+        httpOk = $httpOk
+        tcpOk = $tcpOk
+        logSizes = @($logFiles | ForEach-Object { if (Test-Path -LiteralPath $_) { (New-Object IO.FileInfo $_).Length } else { -1 } })
+      }
+      [IO.File]::AppendAllText($DiagPath, ((ConvertTo-Json -InputObject $diag -Compress) + "`n"), [Text.UTF8Encoding]::new($false))
     }
     if ($allOwned -and $logOk -and $httpOk -and $tcpOk) {
       return (New-P06Result -Verdict 'PASS' -Reason 'ok' -Detail ("{0} ready: owned={1}/{2} log={3} http={4} tcp={5}" -f $Spec.Name, $ownedCount, $ports.Count, $logOk, $httpOk, $tcpOk) -RunDirectory $RunDirectory -Records @($Record))

@@ -464,7 +464,7 @@ try {
   $driverReleaseId = 'p06-bind16-' + (Get-Date -Format 'yyyyMMddHHmmss')
   $driverRelease = Join-Path $repo ('tmp/test/releases/' + $driverReleaseId)
   New-Item -ItemType Directory -Path $driverRelease -Force | Out-Null
-  foreach ($name in @('backend.jar', 'agent.jar', 'ext-0.jar', 'ext-1.jar', 'ext-2.jar', 'ext-3.jar', 'OtlpTraceTap.class')) {
+  foreach ($name in @('backend.jar', 'agent.jar', 'ext-0.jar', 'ext-1.jar', 'ext-2.jar', 'ext-3.jar', 'OtlpTraceTap.class', 'aux-collector.bin', 'aux-redis.bin')) {
     [System.IO.File]::WriteAllText((Join-Path $driverRelease $name), ("bytes-" + $name), [System.Text.UTF8Encoding]::new($false))
   }
   $driverBalanceJar = Join-Path $driverRelease 'balance.jar'
@@ -496,6 +496,16 @@ try {
       [ordered]@{ path = $path; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash }
     })
     tapClasses = @([ordered]@{ path = (Join-Path $driverRelease 'OtlpTraceTap.class'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $driverRelease 'OtlpTraceTap.class')).Hash })
+    # 0a) 启动二进制绑定门排在 0b) source-binding pre 之前，因此合成 manifest 也必须登记
+    # collectorExe 与 externalAux；否则本用例会先撞 startup-binary-unbound，失去"pre 先于任何层"的原判据。
+    # collector/redis 用合成文件（只在 pre 之前做路径+sha 绑定，不会被启动）；
+    # java/python 必须是真实工具链，因为 pre 之前要取它们的版本并写入来源条目。
+    collectorExe = [ordered]@{ path = (Join-Path $driverRelease 'aux-collector.bin'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $driverRelease 'aux-collector.bin')).Hash }
+    externalAux = @(
+      [ordered]@{ name = 'redis-server'; path = (Join-Path $driverRelease 'aux-redis.bin'); sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $driverRelease 'aux-redis.bin')).Hash },
+      [ordered]@{ name = 'java'; path = $java; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $java).Hash },
+      [ordered]@{ name = 'python'; path = $python; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $python).Hash }
+    )
     protobufJar = [ordered]@{ path = $proto; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $proto).Hash }
     otlpJar = [ordered]@{ path = $otlp; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $otlp).Hash }
     collectorConfig = [ordered]@{ path = $yaml; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $yaml).Hash }
@@ -513,13 +523,21 @@ try {
   $driverResult = if (Test-Path -LiteralPath $driverResultPath) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($driverResultPath)) } else { $null }
   $driverSourceBindPath = Join-Path $driverRunDir 'source-bind.json'
   $driverSourceBind = if (Test-Path -LiteralPath $driverSourceBindPath) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($driverSourceBindPath)) } else { $null }
+  # 0a) 启动绑定门必须先在合成 manifest 上 PASS（门序：startup-binary-binding -> source-binding pre），
+  # 否则下面"pre 先于任何层"的结论就不成立。
+  $driverStartupBindPath = Join-Path $driverRunDir 'startup-bind.json'
+  $driverStartupBind = if (Test-Path -LiteralPath $driverStartupBindPath) { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($driverStartupBindPath)) } else { $null }
+  $driverSourceProblem = if ($driverSourceBind -and @($driverSourceBind.problems).Count -gt 0) { [string]$driverSourceBind.problems[0].reason } else { '' }
   $ok16 = $driverExit -eq 1 `
     -and $driverResult -and $driverResult.verdict -eq 'RED' `
     -and $driverResult.blocked -eq 'source-preflight' `
     -and $driverResult.reason -eq 'source-role-missing' `
+    -and $driverStartupBind -and $driverStartupBind.verdict -eq 'PASS' -and $driverStartupBind.reason -eq 'ok' `
+    -and @($driverStartupBind.binaries).Count -eq 4 `
+    -and @($driverStartupBind.binaries | Where-Object { -not $_.ok }).Count -eq 0 `
     -and [int]$driverResult.layersStarted -eq 0 `
     -and [int]$driverResult.requestsSent -eq 0 `
-    -and $driverSourceBind -and $driverSourceBind.phase -eq 'pre' -and @($driverSourceBind.problems).Count -gt 0 -and [string]$driverSourceBind.problems[0].reason -eq 'source-role-missing' `
+    -and $driverSourceBind -and $driverSourceBind.phase -eq 'pre' -and $driverSourceProblem -eq 'source-role-missing' `
     -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'turn.json')) `
     -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'readiness.json')) `
     -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'process-evidence.json')) `
@@ -527,7 +545,7 @@ try {
     -and -not (Test-Path -LiteralPath (Join-Path $driverRunDir 'redis')) `
     -and $driverStdout -match 'PREFLIGHT_BLOCKED=source-role-missing' `
     -and -not [regex]::IsMatch($driverStdout, '(?m)^STARTED ')
-  Add-Case -Id 'P06-BIND-16' -Status $(if ($ok16) { 'PASS' } else { 'FAIL' }) -Detail ("exit={0} verdict={1}/{2} blocked={3} layers={4} requests={5} turn={6} readiness={7} db={8} startedLine={9} sourceBind={10}/{11}" -f $driverExit, $driverResult.verdict, $driverResult.reason, $driverResult.blocked, $driverResult.layersStarted, $driverResult.requestsSent, (Test-Path -LiteralPath (Join-Path $driverRunDir 'turn.json')), (Test-Path -LiteralPath (Join-Path $driverRunDir 'readiness.json')), (Test-Path -LiteralPath (Join-Path $driverRunDir 'db')), [regex]::IsMatch($driverStdout, '(?m)^STARTED '), [string]$driverSourceBind.problems[0].reason, $driverSourceBind.phase)
+  Add-Case -Id 'P06-BIND-16' -Status $(if ($ok16) { 'PASS' } else { 'FAIL' }) -Detail ("exit={0} verdict={1}/{2} blocked={3} layers={4} requests={5} turn={6} readiness={7} db={8} startedLine={9} sourceBind={10}/{11} startupBind={12}/{13}" -f $driverExit, $driverResult.verdict, $driverResult.reason, $driverResult.blocked, $driverResult.layersStarted, $driverResult.requestsSent, (Test-Path -LiteralPath (Join-Path $driverRunDir 'turn.json')), (Test-Path -LiteralPath (Join-Path $driverRunDir 'readiness.json')), (Test-Path -LiteralPath (Join-Path $driverRunDir 'db')), [regex]::IsMatch($driverStdout, '(?m)^STARTED '), [string]$driverSourceProblem, $driverSourceBind.phase, [string]$driverStartupBind.verdict, [string]$driverStartupBind.reason)
 } catch {
   $script:failed = $true
   Add-Case -Id 'HARNESS' -Status 'FAIL' -Detail $_.Exception.Message

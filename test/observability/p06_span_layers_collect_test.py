@@ -62,7 +62,7 @@ class CollectTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spans = [span("aa01"), span("aa02")]
             directory, csv_path = self._dir(tmp, spans, spans, spans, spans)
-            report = collect(directory, csv_path, RUN)
+            report = collect(directory, csv_path, RUN, allowed_scopes=["bank.agent"])
         self.assertEqual("PASS", report["verdict"], report)
         self.assertEqual({"export": 2, "collector": 2, "ingest": 2, "persist": 2}, report["layerCounts"])
 
@@ -70,7 +70,7 @@ class CollectTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spans = [span("aa01"), span("aa02")]
             directory, csv_path = self._dir(tmp, spans, spans, spans, spans[:1])
-            report = collect(directory, csv_path, RUN)
+            report = collect(directory, csv_path, RUN, allowed_scopes=["bank.agent"])
         self.assertEqual("RED", report["verdict"], report)
         reasons = [f["reasons"] for f in report["findings"] if f["spanId"] == "aa02"]
         self.assertIn("MISSING_AT_PERSISTENCE", reasons[0])
@@ -79,7 +79,7 @@ class CollectTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spans = [span("aa01")]
             directory, csv_path = self._dir(tmp, spans, None, spans, spans)
-            report = collect(directory, csv_path, RUN)
+            report = collect(directory, csv_path, RUN, allowed_scopes=["bank.agent"])
         self.assertEqual("UNDECIDED", report["verdict"], report)
         self.assertIsNone(report["layerCounts"]["collector"])
         self.assertTrue(any("collector file missing" in note for note in report["notes"]))
@@ -89,7 +89,7 @@ class CollectTest(unittest.TestCase):
             spans = [span("aa01")]
             directory, csv_path = self._dir(tmp, spans, spans, spans, spans,
                                             tap_errors=("IllegalArgumentException: boom",))
-            report = collect(directory, csv_path, RUN)
+            report = collect(directory, csv_path, RUN, allowed_scopes=["bank.agent"])
         self.assertTrue(any("parseError" in note for note in report["notes"]), report["notes"])
         self.assertEqual("RED", report["verdict"], report)
         self.assertTrue(any("PARSE_ERROR" in f["reasons"] for f in report["findings"]))
@@ -100,7 +100,7 @@ class CollectTest(unittest.TestCase):
             for entry in spans:
                 entry["attributes"] = {"run.id": "another-run"}
             directory, csv_path = self._dir(tmp, spans, spans, spans, spans)
-            report = collect(directory, csv_path, RUN)
+            report = collect(directory, csv_path, RUN, allowed_scopes=["bank.agent"])
         self.assertEqual("RED", report["verdict"], report)
         reasons = [f["reasons"] for f in report["findings"] if f["spanId"] == "aa01"]
         self.assertIn("RUN_MISMATCH@another-run", reasons[0])
@@ -156,7 +156,8 @@ class SessionAssemblyTest(unittest.TestCase):
             root = Path(tmp)
             spans = [span("aa01"), span("aa02")]
             csv_path = write_round(root / "round-a", "session-a", spans)
-            result = collect_by_session([root / "round-a"], csv_path, expected_sessions=["session-a"])
+            result = collect_by_session([root / "round-a"], csv_path, expected_sessions=["session-a"],
+                                        allowed_scopes=["bank.agent"])
         self.assertEqual("PASS", result["verdict"], result)
         self.assertEqual([], result["blockers"])
 
@@ -164,7 +165,7 @@ class SessionAssemblyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             csv_path = write_round(root / "round-a", "session-a", [span("aa01")])
-            result = collect_by_session([root / "round-a"], csv_path)
+            result = collect_by_session([root / "round-a"], csv_path, allowed_scopes=["bank.agent"])
         self.assertEqual("UNDECIDED", result["verdict"], result)
         self.assertTrue(any("expected sessions were not declared" in note for note in result["notes"]))
 
@@ -173,7 +174,8 @@ class SessionAssemblyTest(unittest.TestCase):
             root = Path(tmp)
             csv_path = write_round(root / "round-a", "session-a", [span("aa01")])
             result = collect_by_session(
-                [root / "round-a"], csv_path, expected_sessions=["session-a", "session-b"])
+                [root / "round-a"], csv_path, expected_sessions=["session-a", "session-b"],
+                allowed_scopes=["bank.agent"])
         self.assertEqual("RED", result["verdict"], result)
         self.assertEqual("RED", result["reports"]["session-b"]["verdict"])
         self.assertTrue(any(item == "MISSING_ROUND:session-b" for item in result["blockers"]))
@@ -183,7 +185,8 @@ class SessionAssemblyTest(unittest.TestCase):
             root = Path(tmp)
             csv_path = write_round(root / "round-a", "session-a", [span("aa01")],
                                    parse_error="IllegalArgumentException: boom")
-            result = collect_by_session([root / "round-a"], csv_path, expected_sessions=["session-a"])
+            result = collect_by_session([root / "round-a"], csv_path, expected_sessions=["session-a"],
+                                        allowed_scopes=["bank.agent"])
         self.assertEqual("RED", result["verdict"], result)
         self.assertTrue(any("parseError" in item for item in result["blockers"]))
 
@@ -195,7 +198,7 @@ class SessionAssemblyTest(unittest.TestCase):
             foreign["traceId"] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             csv_path = write_round(root / "round-a", "session-a", [span("aa01")],
                                    collector_extra=(foreign,))
-            result = collect_by_session([root / "round-a"], csv_path)
+            result = collect_by_session([root / "round-a"], csv_path, allowed_scopes=["bank.agent"])
         self.assertEqual("RED", result["verdict"], result)
         self.assertIn("session-b", result["reports"])
         self.assertEqual("RED", result["reports"]["session-b"]["verdict"])
@@ -210,7 +213,8 @@ class SessionAssemblyTest(unittest.TestCase):
             stray["attributes"] = {"run.id": RUN}
             record["spans"].append(stray)
             export_path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-            result = collect_by_session([root / "round-a"], csv_path, expected_sessions=["session-a"])
+            result = collect_by_session([root / "round-a"], csv_path, expected_sessions=["session-a"],
+                                        allowed_scopes=["bank.agent"])
         self.assertEqual("RED", result["verdict"], result)
         self.assertTrue(any("cannot be attributed" in item for item in result["blockers"]))
 
@@ -221,7 +225,8 @@ class SessionAssemblyTest(unittest.TestCase):
             empty = root / "round-b"
             empty.mkdir()
             result = collect_by_session([root / "round-a", empty], csv_path,
-                                        expected_sessions=["session-a"])
+                                        expected_sessions=["session-a"],
+                                        allowed_scopes=["bank.agent"])
         self.assertEqual("RED", result["verdict"], result)
         self.assertTrue(any("ledger missing" in item for item in result["blockers"]))
 

@@ -8,10 +8,22 @@ param(
   [string]$AdapterScope = 'bank.native-execution',
   [string]$SourceBaselinePath = '',
   [int]$FlushWaitSeconds = 20,
-  [int]$IngestWaitSeconds = 120
+  [int]$IngestWaitSeconds = 120,
+  # Negative control only: mutate the in-memory expectation of one startup binary so the
+  # startup-binary-binding gate must go RED before any process starts. The manifest on disk
+  # is never edited.
+  [ValidateSet('none', 'bad-path', 'bad-sha')][string]$FaultBinding = 'none',
+  # EVT-10 补证：在 schema 建成、应用尚未打开库、任何请求都未发出时，导出一份投递前 SQL 基线。
+  # 默认关闭，保持既有轮次的字节与判定不变。
+  [switch]$PreSqlSnapshot,
+  # 探针用：export-tap/ingest-tap/collector 的就绪预算。默认 60 秒，与既有轮次及 LAUNCH-15 负控一致；
+  # 只在单轮探针里放大，用来区分「60 秒不够」和「永远不会监听」。
+  [int]$LayerReadyTimeoutSeconds = 60
 )
 
 $ErrorActionPreference = 'Stop'
+# 探针回显：参数是否真的传到脚本。跑单一轮时据此区分「开关没传进来」和「插入点没命中」。
+Write-Output ('PRE_SQL_SWITCH=' + $(if ($PreSqlSnapshot) { 'enabled' } else { 'disabled' }))
 $repo = 'D:/GitHub/worktrees/mobile-ai-bank-demo-observation-1102'
 $release = Join-Path $repo ("tmp/test/releases/" + $ReleaseId)
 $manifestPath = Join-Path $release 'manifest.json'
@@ -25,10 +37,12 @@ if (Test-Path -LiteralPath $evidence) { throw "refusing to reuse evidence direct
 . (Join-Path $repo 'test/observability/p06_span_layer_launch.ps1')
 . (Join-Path $repo 'test/observability/p06_evidence_bind.ps1')
 . (Join-Path $repo 'test/observability/p06_round_verdict.ps1')
+. (Join-Path $repo 'test/observability/p06_evt10_capture.ps1')
 . (Join-Path $repo 'scripts/observability/jiuwen-bank-artifacts.ps1')
 
-$java = (Get-Command java).Source
-$python = (Get-Command python).Source
+# 实际启动的 java/python 只在启动绑定门之后从 manifest 取；这里不从 PATH 猜。
+$java = ''
+$python = ''
 $token = (Get-Content -LiteralPath (Join-Path $repo 'observability/backend/data/obs-ingest-token.txt') -Raw).Trim()
 if ($token.Length -lt 16) { throw 'ingest token missing' }
 
@@ -174,6 +188,35 @@ function Get-ChildLedgerCount([string]$Path, [string]$Needle) {
   return ([regex]::Matches($text, [regex]::Escape($Needle))).Count
 }
 
+$baselineDoc = $null
+
+function Get-FrozenBaselineEntry([string]$Role) {
+  if (-not $baselineDoc) { throw ('source baseline not loaded before frozen snapshot: ' + $Role) }
+  $entry = @($baselineDoc.entries) | Where-Object { [string]$_.role -eq $Role } | Select-Object -First 1
+  if (-not $entry) { throw ('source baseline lacks role ' + $Role) }
+  if ([string]::IsNullOrWhiteSpace([string]$entry.sourceCommit) -or [string]::IsNullOrWhiteSpace([string]$entry.sourceRef)) {
+    throw ('source baseline role ' + $Role + ' has no frozen commit/ref')
+  }
+  return $entry
+}
+
+function Get-FrozenSnapshotBytes([string]$Role) {
+  # Bytes come from the commit/blob pinned by the frozen baseline, never from HEAD. A later
+  # HEAD move must not change what an already-frozen candidate replays. A missing blob or a
+  # digest mismatch fails here; there is no HEAD fallback.
+  $entry = Get-FrozenBaselineEntry $Role
+  $spec = ([string]$entry.sourceCommit) + ':' + [string]$entry.sourceRef
+  $bytes = Get-P06GitBlobBytes -Repo $repo -Spec $spec
+  $sha = Get-P06BytesSha256 -Bytes $bytes
+  $expected = [string]$entry.sourceSha256
+  if ([string]::IsNullOrWhiteSpace($expected)) { $expected = [string]$entry.expectedSha256 }
+  if ([string]::IsNullOrWhiteSpace($expected)) { throw ('source baseline role ' + $Role + ' has no pinned digest') }
+  if ($sha -ne $expected.ToLower()) {
+    throw ('frozen blob mismatch for ' + $Role + ': expected=' + $expected + ' actual=' + $sha + ' spec=' + $spec)
+  }
+  return $bytes
+}
+
 $shell = $null
 $runLock = $null
 try {
@@ -191,18 +234,111 @@ try {
   [IO.File]::WriteAllText((Join-Path $runDir 'preStartHashes.json'), (ConvertTo-Json -InputObject $preFreeze -Depth 4), [Text.UTF8Encoding]::new($false))
   Write-Output ('PRE_START_FILES=' + $preFreeze.Count)
 
+  # 0a) 启动二进制绑定：collectorExe 与 externalAux（redis-server/java/python）的实际启动
+  # 路径与摘要只从 manifest 取，不沿用 PATH 或写死路径。任一项缺失、不存在或摘要不符即
+  # RED，且这一门在任何进程启动之前完成，因此失败时 layersStarted=0。
+  $auxByName = [ordered]@{}
+  foreach ($auxEntry in @($m.externalAux)) {
+    if ($auxEntry) { $auxByName[[string]$auxEntry.name] = $auxEntry }
+  }
+  $startupBinaries = New-Object System.Collections.Generic.List[object]
+  $startupBinaries.Add([ordered]@{ name = 'collectorExe'; path = [string]$m.collectorExe.path; sha256 = [string]$m.collectorExe.sha256 }) | Out-Null
+  foreach ($auxName in @('redis-server', 'java', 'python')) {
+    if ($auxByName.Contains($auxName)) {
+      $startupBinaries.Add([ordered]@{ name = $auxName; path = [string]$auxByName[$auxName].path; sha256 = [string]$auxByName[$auxName].sha256 }) | Out-Null
+    } else {
+      $startupBinaries.Add([ordered]@{ name = $auxName; path = ''; sha256 = '' }) | Out-Null
+    }
+  }
+  # Negative control changes only the in-memory expectation; the manifest stays untouched.
+  if ($FaultBinding -eq 'bad-path') {
+    foreach ($b in $startupBinaries) { if ($b.name -eq 'redis-server') { $b.path = [string]$b.path + '.missing' } }
+  } elseif ($FaultBinding -eq 'bad-sha') {
+    foreach ($b in $startupBinaries) { if ($b.name -eq 'redis-server') { $b.sha256 = ('0' * 64) } }
+  }
+  $startupRows = New-Object System.Collections.Generic.List[object]
+  $startupProblems = New-Object System.Collections.Generic.List[object]
+  foreach ($b in $startupBinaries) {
+    $row = [ordered]@{ name = [string]$b.name; path = [string]$b.path; expectedSha256 = ([string]$b.sha256).ToUpper(); actualSha256 = ''; exists = $false; ok = $false; problem = '' }
+    if ([string]::IsNullOrWhiteSpace([string]$b.path)) {
+      $row.problem = 'manifest-path-missing'
+    } elseif (-not (Test-Path -LiteralPath ([string]$b.path) -PathType Leaf)) {
+      $row.problem = 'path-missing'
+    } elseif ([string]::IsNullOrWhiteSpace([string]$b.sha256)) {
+      $row.problem = 'manifest-sha-missing'
+    } else {
+      $row.exists = $true
+      $row.actualSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath ([string]$b.path)).Hash
+      if ($row.actualSha256 -ne ([string]$b.sha256).ToUpper()) { $row.problem = 'sha-mismatch' } else { $row.ok = $true }
+    }
+    if (-not $row.ok) { $startupProblems.Add($row) | Out-Null }
+    $startupRows.Add($row) | Out-Null
+  }
+  $portSnapshot = New-Object System.Collections.Generic.List[object]
+  foreach ($port in $ports) { $portSnapshot.Add([ordered]@{ port = $port; listeners = @(Get-P06ListenOwners -Port $port) }) | Out-Null }
+  $startupBind = [ordered]@{
+    faultBinding = $FaultBinding
+    verdict = if ($startupProblems.Count -eq 0) { 'PASS' } else { 'RED' }
+    reason = if ($startupProblems.Count -eq 0) { 'ok' } else { 'startup-binary-unbound' }
+    detail = if ($startupProblems.Count -eq 0) { 'all startup binaries match manifest path and sha256' } else { (@($startupProblems | ForEach-Object { ([string]$_.name + '=' + [string]$_.problem) }) -join ';') }
+    layersStarted = [int]$records.Count
+    startedProcesses = 0
+    ownedProcesses = @()
+    portOwnersBeforeStart = @($portSnapshot.ToArray())
+    binaries = @($startupRows.ToArray())
+    problems = @($startupProblems.ToArray())
+  }
+  [IO.File]::WriteAllText((Join-Path $runDir 'startup-bind.json'), (ConvertTo-Json -InputObject $startupBind -Depth 6), [Text.UTF8Encoding]::new($false))
+  Write-Output ('STARTUP_BIND=' + $startupBind['verdict'] + '/' + $startupBind['reason'] + ' layers=' + $records.Count + ' fault=' + $FaultBinding)
+  if ($startupBind['verdict'] -ne 'PASS') {
+    $startupBlock = [ordered]@{
+      runId = $RunId
+      releaseId = $ReleaseId
+      runDir = $runDir
+      adapterScope = $AdapterScope
+      verdict = 'RED'
+      reason = 'startup-binary-unbound'
+      blocked = 'startup-binary-binding'
+      stage = 'pre-start'
+      layersStarted = [int]$records.Count
+      startedProcesses = 0
+      requestsSent = 0
+      startupBind = $startupBind
+    }
+    [IO.File]::WriteAllText((Join-Path $runDir 'round-result.json'), (ConvertTo-Json -InputObject $startupBlock -Depth 8), [Text.UTF8Encoding]::new($false))
+    if ($runLock) {
+      Exit-P06RunLock -Lock $runLock -Outcome 'released' -Verdict 'RED' -Reason 'preflight-blocked:startup-binary-unbound'
+      $runLock = $null
+    }
+    if (-not (Test-Path -LiteralPath $evidence)) { New-Item -ItemType Directory -Path $evidence | Out-Null }
+    foreach ($name in @('startup-bind.json', 'round-result.json')) {
+      $p = Join-Path $runDir $name
+      if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $evidence $name) }
+    }
+    Write-Output ('STARTUP_BIND_BLOCKED layers=0 requests=0 fault=' + $FaultBinding)
+    exit 1
+  }
+  $redisExe = [string]$auxByName['redis-server'].path
+  $java = [string]$auxByName['java'].path
+  $python = [string]$auxByName['python'].path
+  $collectorExe = [string]$m.collectorExe.path
+
   # 0b) 派生输入先就位（只读写文件，不启动任何进程）：pre 核验要核对的是本轮真正会加载的
   # 路径与字节，所以快照/解包必须先于核对完成。
-  # The fixture is loaded from a run-dir snapshot taken from the frozen HEAD blob, not from an
-  # unfrozen worktree path: whatever this round executes must equal the frozen bytes.
-  $fixtureRel = 'demo/mobile-bank-jiuwen-java/adapter/testing/deterministic_model.py'
+  # 夹具字节取自冻结基准登记的 commit/blob，不从 HEAD 取：旧候选不能随 HEAD 移动失去
+  # 可重放性；取不到或与基准摘要不符即失败，不回退 HEAD。
+  if (-not (Test-Path -LiteralPath $baselinePath -PathType Leaf)) { throw ('source baseline missing: ' + $baselinePath) }
+  $baselineDoc = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($baselinePath))
+  $fixtureEntry = Get-FrozenBaselineEntry 'fixture-model'
+  $fixtureRel = [string]$fixtureEntry.sourceRef
   $fixtureTarget = Join-Path $runDir 'fixtures/deterministic_model.py'
   New-Item -ItemType Directory -Path (Split-Path -Parent $fixtureTarget) -Force | Out-Null
-  [IO.File]::WriteAllBytes($fixtureTarget, (Get-P06GitBlobBytes -Repo $repo -Spec ('HEAD:' + $fixtureRel)))
-  $rerankerRel = 'demo/mobile-bank-jiuwen-java/upstream/bank-intent-acceptance-demo/mock_reranker.py'
+  [IO.File]::WriteAllBytes($fixtureTarget, (Get-FrozenSnapshotBytes 'fixture-model'))
+  $rerankerEntry = Get-FrozenBaselineEntry 'mock-reranker-snapshot'
+  $rerankerRel = [string]$rerankerEntry.sourceRef
   $rerankerTarget = Join-Path $runDir 'mock_reranker.snapshot.py'
-  # Raw blob bytes: the snapshot must be byte-identical to what the frozen baseline pinned.
-  $rerankerBytes = Get-P06GitBlobBytes -Repo $repo -Spec ('HEAD:' + $rerankerRel)
+  # Raw blob bytes from the frozen commit: the snapshot must equal what the baseline pinned.
+  $rerankerBytes = Get-FrozenSnapshotBytes 'mock-reranker-snapshot'
   [IO.File]::WriteAllBytes($rerankerTarget, $rerankerBytes)
   $explode = Join-Path $runDir 'exploded/balance'
   New-Item -ItemType Directory -Path $explode -Force | Out-Null
@@ -246,8 +382,8 @@ bank:
   $javaVersion = (((& $java -version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
   $pythonVersion = (((& python --version 2>&1 | Out-String).Trim() -split "`r?`n")[0])
   $sourceEntries = New-Object System.Collections.Generic.List[object]
-  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $fixtureTarget; sourcePath = $fixtureRel; loading = ('python ' + $fixtureTarget + ' --port 19299 (bytes from HEAD:' + $fixtureRel + ')') }) | Out-Null
-  $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $rerankerTarget; sourcePath = $rerankerRel; loading = ('python ' + $rerankerTarget + ' 18099 (bytes from HEAD:' + $rerankerRel + ')') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'fixture-model'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $fixtureTarget; sourcePath = $fixtureRel; loading = ('python ' + $fixtureTarget + ' --port 19299 (bytes from frozen ' + [string]$fixtureEntry.sourceCommit + ':' + [string]$fixtureEntry.sourceRef + ')') }) | Out-Null
+  $sourceEntries.Add([ordered]@{ role = 'mock-reranker-snapshot'; kind = 'git-blob-snapshot'; pathMode = 'git-blob-derived'; path = $rerankerTarget; sourcePath = $rerankerRel; loading = ('python ' + $rerankerTarget + ' 18099 (bytes from frozen ' + [string]$rerankerEntry.sourceCommit + ':' + [string]$rerankerEntry.sourceRef + ')') }) | Out-Null
   $sourceEntries.Add([ordered]@{ role = 'balance-exploded-classpath'; kind = 'frozen-jar-extraction'; pathMode = 'jar-extraction-derived'; path = $explode; sourcePath = [string]$m.balanceJar.path; digestMode = 'directory'; loading = ('-cp ' + $agentCp) }) | Out-Null
   $sourceEntries.Add([ordered]@{ role = 'balance-jar-source'; kind = 'frozen-manifest'; path = [string]$m.balanceJar.path; loading = 'extracted into balance-exploded-classpath' }) | Out-Null
   $index = 0
@@ -299,13 +435,34 @@ bank:
   if ($LASTEXITCODE -ne 0) { throw "schema init exit $LASTEXITCODE" }
   Write-Output 'SCHEMA_OK'
 
+  # 1b) EVT-10 投递前 SQL 基线（默认关闭）。
+  # 此时 schema 已建、应用尚未打开库（无文件锁冲突）、任何请求都未发出，且 source-binding pre 已 PASS。
+  # 每轮一份、create-only，路径与命名固定：<runDir>/pre-sql/<runId>-pre-spans.{csv,json}。
+  # 变量名必须与开关参数不同：PowerShell 变量名大小写不敏感，$preSqlSnapshot 赋值会把
+  # $PreSqlSnapshot 开关直接清成 $null（20261107 22:07 探针实测 switch=False 即此因）。
+  $snap = $null
+  Write-Output ('PRE_SQL_POINT=enter runDir=' + $runDir + ' switch=' + [bool]$PreSqlSnapshot)
+  if ($PreSqlSnapshot) {
+    # 批次键：RunId 形如 <批次前缀>-r<N>-<yyyyMMdd>-<HHmmss>。index 按批次隔离，
+    # 否则上一批已用的名额会与本批累计，最后几轮被 "round cap reached" 误杀。
+    $preSqlGroupKey = $RunId
+    if ($RunId -match '^(.+)-r\d+-\d{8}-\d{6}$') { $preSqlGroupKey = $Matches[1] }
+    $snap = Write-P06PreSqlSnapshot -RunDir $runDir -RunId $RunId -ManifestPath $manifestPath `
+      -JavaExe $java -H2JarPath $m.h2Jar.path -DbUrl $dbUrl -GroupRoot $allowedRoot -GroupKey $preSqlGroupKey
+    Write-Output ('PRE_SQL_GROUP=' + $preSqlGroupKey)
+    Write-Output ('PRE_SQL=' + $snap.Verdict + '/' + $snap.Reason + ' rows=' + $snap.RowCount)
+    Write-Output ('PRE_SQL_POINT=done verdict=' + $snap.Verdict)
+  } else {
+    Write-Output 'PRE_SQL_POINT=skipped switch-disabled'
+  }
+
   # 2) redis：端口归属 + RESP PING
   $redisData = Join-Path $runDir 'redis'
   New-Item -ItemType Directory -Path $redisData | Out-Null
   $redisConf = Join-Path $runDir 'redis.conf'
   @('bind 127.0.0.1', 'port 16379', ("dir " + $redisData.Replace('\','/')), 'dbfilename p06c.rdb', 'appendonly no', 'save ""', 'daemonize no', 'logfile ""') |
     Set-Content -LiteralPath $redisConf -Encoding utf8NoBOM
-  $redis = Start-Owned 'redis' 'D:/Tools/Redis/bin/redis-server.exe' @((Resolve-Path $redisConf).Path) $runDir
+  $redis = Start-Owned 'redis' $redisExe @((Resolve-Path $redisConf).Path) $runDir
   $redisRec = $records[$records.Count - 1]
   $r = Wait-CLayer -Name 'redis' -Record $redisRec -Ports @(16379) -RedisPing -TimeoutSeconds 30
   if ($r.Verdict -ne 'PASS') { throw ("redis readiness {0}: {1}" -f $r.Reason, $r.Detail) }
@@ -323,16 +480,45 @@ bank:
   $classPath = $tapClassDir + ';' + $m.protobufJar.path + ';' + $m.otlpJar.path
   $plan = @(Get-P06SpanLayerPlan -RunDirectory $runDir -ExportTapPort 14318 -IngestTapPort 14320 `
       -IngestDownstream 'http://127.0.0.1:19090' -CollectorConfig $m.collectorConfig.path `
-      -CollectorExe $m.collectorExe.path -JavaExe $java -ClassPath $classPath -IngestToken $token -WorkingDirectory $release)
+      -CollectorExe $collectorExe -JavaExe $java -ClassPath $classPath -IngestToken $token -WorkingDirectory $release)
   foreach ($spec in $plan) {
+    # 探针：collector 的启动命令、PID、启动时刻逐条落日志，并在轮询期写 JSONL 探针（端口/日志体积/退出码）。
+    $diagPath = if ($spec.Name -eq 'collector') { Join-Path $runDir 'collector-diag.jsonl' } else { '' }
+    $envText = (@($spec.Environment.Keys) | ForEach-Object { $_ + '=' + [string]$spec.Environment[$_] }) -join ';'
+    Write-Output ("CMD {0}: {1} {2} env[{3}]" -f $spec.Name, $spec.FileName, (@($spec.Arguments) -join ' '), $envText)
     $process = Start-P06PlannedProcess -Spec $spec -RunDirectory $runDir
     $reg = Register-P06StartedProcess -Process $process -Name $spec.Name
     if ($reg.Verdict -ne 'PASS') { throw ("register {0}: {1} {2}" -f $spec.Name, $reg.Reason, $reg.Detail) }
     $owned = $reg.Records[0]
     $records.Add($owned) | Out-Null
-    Write-Output ("STARTED {0} pid={1}" -f $spec.Name, $process.Id)
-    $ready = Wait-P06LayerReady -Spec $spec -Record $owned -RunDirectory $runDir -TimeoutSeconds 60
-    if ($ready.Verdict -ne 'PASS') { throw ("{0} readiness {1}: {2}" -f $spec.Name, $ready.Reason, $ready.Detail) }
+    Write-Output ("STARTED {0} pid={1} at={2}" -f $spec.Name, $process.Id, (Get-Date).ToString('HH:mm:ss.fff'))
+    if ($spec.Name -eq 'collector') {
+      $cmdDoc = [ordered]@{
+        fileName = [string]$spec.FileName
+        arguments = @($spec.Arguments)
+        workingDirectory = [string]$spec.WorkingDirectory
+        environment = @($spec.Environment.Keys | ForEach-Object { [ordered]@{ name = [string]$_; value = [string]$spec.Environment[$_] } })
+        pid = [int]$process.Id
+        # 回读实际生效的优先级：PriorityClass 设置失败只发 warning，若这里仍是 Normal，
+        # 说明本次并未在 High 下跑，归因「挂起」前必须先排除这一条。
+        priorityClass = $(try { [string]$process.PriorityClass } catch { 'unknown' })
+        startedAt = (Get-Date).ToUniversalTime().ToString('o')
+      }
+      [IO.File]::WriteAllText((Join-Path $runDir 'collector-cmd.json'), (ConvertTo-Json -InputObject $cmdDoc -Depth 6), [Text.UTF8Encoding]::new($false))
+    }
+    $ready = Wait-P06LayerReady -Spec $spec -Record $owned -RunDirectory $runDir -TimeoutSeconds $LayerReadyTimeoutSeconds -DiagPath $diagPath
+    if ($ready.Verdict -ne 'PASS') {
+      if ($spec.Name -eq 'collector') {
+        foreach ($lf in @('collector.log', 'collector.err.log')) {
+          $lp = Join-Path $runDir $lf
+          $size = if (Test-Path -LiteralPath $lp) { (Get-Item -LiteralPath $lp).Length } else { -1 }
+          Write-Output ("COLLECTOR_LOG {0} bytes={1}" -f $lf, $size)
+        }
+        $probeCount = if (Test-Path -LiteralPath $diagPath) { @(Get-Content -LiteralPath $diagPath).Count } else { 0 }
+        Write-Output ('COLLECTOR_PROBES=' + $probeCount)
+      }
+      throw ("{0} readiness {1}: {2}" -f $spec.Name, $ready.Reason, $ready.Detail)
+    }
     $readiness.Add([ordered]@{ layer = $spec.Name; pid = [int]$owned.Pid; ports = @($spec.Readiness.Ports); criteria = $ready.Detail; secondsToReady = ''; verdict = 'PASS' }) | Out-Null
     Write-Output ("READY {0}: {1}" -f $spec.Name, $ready.Detail)
   }
@@ -472,6 +658,7 @@ bank:
       portEvidence = $portEvidence.ToArray()
       processEvidence = $procEvidence
       stop = $stopSummary
+      startupBind = $startupBind
       freeze = [ordered]@{ verdict = $freeze.Verdict; reason = $freeze.Reason; detail = $freeze.Detail }
       bind = [ordered]@{ verdict = $bind.Verdict; reason = $bind.Reason; detail = $bind.Detail; runId = $bind.RunId; adapterScope = $bind.AdapterScope; adapterHits = $bind.AdapterHits; allowedScopes = @($allowedScopes) }
       sourceBind = [ordered]@{ verdict = $sourceBind.Verdict; reason = $sourceBind.Reason; detail = $sourceBind.Detail; baseline = $baselinePath }
@@ -487,13 +674,27 @@ bank:
     return $tailResult
   }
   $runLock = $null
-  $result = $roundOutcome
+  # Invoke-P06RoundTail re-emits the tail's text lines; keep them visible on stdout but do not
+  # let them turn the result object into an array (string index would silently read as null).
+  $result = $null
+  foreach ($item in @($roundOutcome)) {
+    if ($item -is [string]) { Write-Output $item } else { $result = $item }
+  }
+  if (-not $result) { throw 'round tail returned no result object' }
 
   # 13) 证据目录（原件仍留在 tmp，证据目录只放判定所需的小件）
   New-Item -ItemType Directory -Path $evidence | Out-Null
-  foreach ($name in @('round-result.json', 'readiness.json', 'port-evidence.json', 'process-evidence.json', 'preStartHashes.json', 'postRunHashes.json', 'binding-report.json', 'source-bind.json', 'source-bind-post.json', 'spans.csv', 'turn.json')) {
+  foreach ($name in @('round-result.json', 'readiness.json', 'port-evidence.json', 'process-evidence.json', 'preStartHashes.json', 'postRunHashes.json', 'binding-report.json', 'source-bind.json', 'source-bind-post.json', 'spans.csv', 'turn.json', 'startup-bind.json')) {
     $p = Join-Path $runDir $name
     if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $evidence $name) }
+  }
+  # EVT-10 投递前基线随轮次一并留证（仅在开启时存在；默认关闭不产生该目录）。
+  if ($snap) {
+    $preSqlEvidence = Join-Path $evidence 'pre-sql'
+    New-Item -ItemType Directory -Path $preSqlEvidence | Out-Null
+    foreach ($p in @($snap.Csv, $snap.Json)) {
+      if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $preSqlEvidence }
+    }
   }
 
   if ($result['verdict'] -eq 'PASS') { exit 0 }

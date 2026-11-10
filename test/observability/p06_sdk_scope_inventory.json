@@ -1,0 +1,78 @@
+{
+  "schema": "p06-sdk-scope-inventory/v1",
+  "generatedAt": "2026-11-06T04:05:00+08:00",
+  "method": "static-source-enumeration",
+  "note": "span scope 允许清单只从源码结构静态穷举，不从运行期 span 回填。meter scope 不进入 span 清单；若以 span scope 出现，按 unregistered-scope 判红。",
+  "executionForm": "balance-agent 原生 Java 栈：redis / backend / export-tap / ingest-tap / collector / fixture-model / mock-reranker / balance-agent",
+  "sdkSource": {
+    "artifact": "agent-core-java-0.1.17-obs-bank-consumer-1.jar",
+    "sourceBaseline": "v0.1.16",
+    "sourceCommit": "308d7bbfc2b2f8365e4dd47d8694c8c34fb18c31",
+    "sourceRepo": "D:/GitHub/agent-core-java-930-otel (core module)",
+    "artifactCrossCheck": "对冻结 SDK jar 逐 class 做字符串常量扫描，命中的 scope 形常量只有下列 4 条，且与源码常量逐一对应；jar 内无其他 getTracer/getMeter 调用点，无运行期拼接 scope 的代码路径。"
+  },
+  "entries": [
+    {
+      "scope": "openjiuwen.tracer.otel",
+      "sourceFile": "core/src/main/java/com/openjiuwen/extensions/tracerotel/OtelTracerConfig.java",
+      "line": 176,
+      "kind": "literal",
+      "definition": "Builder 默认 tracerName",
+      "usedAt": "core/src/main/java/com/openjiuwen/extensions/tracerotel/OtelTracerSetup.java:97 provider.get(config.getTracerName())"
+    },
+    {
+      "scope": "openjiuwen.agent_teams.observability",
+      "sourceFile": "core/src/main/java/com/openjiuwen/agentteams/observability/ObservabilitySetup.java",
+      "line": 65,
+      "kind": "literal",
+      "definition": "CALLBACK_TRACER_NAME",
+      "usedAt": "ObservabilitySetup.java:228、:304"
+    },
+    {
+      "scope": "openjiuwen.agent_teams.observability.monitor",
+      "sourceFile": "core/src/main/java/com/openjiuwen/agentteams/observability/ObservabilitySetup.java",
+      "line": 66,
+      "kind": "literal",
+      "definition": "MONITOR_TRACER_NAME",
+      "usedAt": "OtelTeamMonitorHandler.java:41（同名常量）、:613"
+    },
+    {
+      "scope": "openjiuwen.agent_teams.observability.rail",
+      "sourceFile": "core/src/main/java/com/openjiuwen/agentteams/observability/ObservabilityRail.java",
+      "line": 73,
+      "kind": "literal",
+      "definition": "TRACER_NAME",
+      "usedAt": "ObservabilityRail.java:1196-1197"
+    }
+  ],
+  "excluded": [
+    {
+      "scope": "bank.native-execution",
+      "kind": "meter",
+      "sourceFile": "demo/mobile-bank-jiuwen-java/adapter/business-result/src/main/java/com/bankdemo/jiuwen/result/meter/OwnedSdkNativeMeterSource.java",
+      "line": 34,
+      "reason": "平台 meter scope，不是 span scope；作为 span scope 出现即 unregistered-scope"
+    },
+    {
+      "scope": "bank",
+      "kind": "meter",
+      "sourceFile": "demo/mobile-bank-jiuwen-java/adapter/business-result/src/main/java/com/bankdemo/jiuwen/result/BusinessResultAutoConfiguration.java",
+      "line": 191,
+      "reason": "noop meter 回退（不导出）"
+    },
+    {
+      "scope": "bank-disabled",
+      "kind": "meter",
+      "sourceFile": "demo/mobile-bank-jiuwen-java/adapter/business-result/src/main/java/com/bankdemo/jiuwen/result/BusinessResultAutoConfiguration.java",
+      "line": 159,
+      "reason": "noop meter 回退（不导出）"
+    },
+    {
+      "scope": "bank-workflow",
+      "kind": "literal",
+      "sourceFile": "demo/mobile-bank-jiuwen-java/adapter/workflow-bank/src/main/java/com/bankdemo/jiuwen/workflow/ObservedGraphTracer.java",
+      "line": 37,
+      "reason": "workflow-bank 进程的 adapter tracer scope；该进程不在本轮执行形态内，且若出现属于 adapter 命名空间（bank.），应计 adapter-increment"
+    }
+  ]
+}

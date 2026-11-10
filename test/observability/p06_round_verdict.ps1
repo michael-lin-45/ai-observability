@@ -94,6 +94,19 @@ function Get-P06RoundVerdict {
     Detail = ("bind={0}/{1}" -f $(if ($bindVerdict) { $bindVerdict } else { 'missing' }), $bindReason)
   }) | Out-Null
 
+  # Startup binaries must be the ones the manifest pinned. Without this gate a round could
+  # run whatever PATH or a hard-coded path pointed at and still look green.
+  $startupBind = if (Test-P06HasProperty $Result 'startupBind') { $Result.startupBind } else { $null }
+  $startupVerdict = if (Test-P06HasProperty $startupBind 'verdict') { [string]$startupBind.verdict } else { '' }
+  $startupReason = if (Test-P06HasProperty $startupBind 'reason') { [string]$startupBind.reason } else { 'startup-bind-missing' }
+  $startupLayers = if (Test-P06HasProperty $startupBind 'layersStarted') { [int]$startupBind.layersStarted } else { -1 }
+  $checks.Add([pscustomobject]@{
+    Id = 'startup-binding'; Ok = (($startupVerdict -eq 'PASS') -and ($startupLayers -eq 0))
+    Verdict = 'RED'
+    Reason = $(if ($startupVerdict) { $startupReason } else { 'startup-bind-missing' })
+    Detail = ("startupBind={0}/{1} layersAtGate={2}" -f $(if ($startupVerdict) { $startupVerdict } else { 'missing' }), $startupReason, $startupLayers)
+  }) | Out-Null
+
   $blocking = @($checks | Where-Object { -not $_.Ok })
   if ($blocking.Count -eq 0) {
     return [pscustomobject]@{ Verdict = 'PASS'; Reason = 'ok'; Detail = 'all round gates passed'; Checks = @($checks.ToArray()) }

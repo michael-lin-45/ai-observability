@@ -66,11 +66,18 @@ def _iter_otlp_spans(payload):
 
 
 def _flatten_records(items):
-    """Expand tap ledger records ({"label":..,"spans":[...]}) into plain span dicts."""
+    """Expand tap ledger records and OTLP/JSON batches into plain span dicts.
+
+    Collector JSONL is one OTLP ``resourceSpans`` document per line, so a list item may
+    itself be a batch rather than a single span; without this expansion each batch would
+    be mistaken for a span and land under ``<no-span-id>``.
+    """
     out = []
     for item in items:
         if isinstance(item, dict) and isinstance(item.get("spans"), list):
             out.extend(item["spans"])
+        elif isinstance(item, dict) and item.get("resourceSpans") is not None:
+            out.extend(_iter_otlp_spans(item))
         else:
             out.append(item)
     return out
