@@ -228,18 +228,26 @@ function Exit-RunLock() {
   $script:RunLockPath = $null
 }
 
-function Claim-RunRoot([string]$Base) {
+function Test-RunRootVacant([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return $true }
+  return (Test-Path -LiteralPath $Path -PathType Container) -and
+    (@(Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop).Count -eq 0)
+}
+
+function Claim-RunRoot {
+  param([string]$Base, [switch]$Exact)
   # 原子领取独立 RunRoot：每次执行（含重试）独占一个新目录，顺序重入不覆盖旧元数据与日志。
   # 原子点 = 在候选目录内 CreateNew 创建 `.run-claim`：并发或顺序的第二个领取者必然失败并换名。
   # 已存在的非空目录一律视为他人产物，不接管（防止旧版目录被覆盖）。
   $attempt = 0
   while ($true) {
     $candidate = $(if ($attempt -eq 0) { $Base } else { "$Base-r$($attempt + 1)" })
-    $exists = Test-Path $candidate
-    if ($exists) {
-      $entries = @(Get-ChildItem -Path $candidate -Force -ErrorAction SilentlyContinue)
-      if ($entries.Count -gt 0) { $attempt++; continue }
-    } else {
+    if (-not (Test-RunRootVacant $candidate)) {
+      if ($Exact) { throw 'FROZEN_RUNROOT_OCCUPIED' }
+      $attempt++
+      continue
+    }
+    if (-not (Test-Path -LiteralPath $candidate)) {
       New-Item -ItemType Directory -Path $candidate -Force | Out-Null
     }
     $claimPath = Join-Path $candidate '.run-claim'
@@ -251,6 +259,7 @@ function Claim-RunRoot([string]$Base) {
       $stream.Dispose()
       return $candidate
     } catch {
+      if ($Exact) { throw }
       # 并发另一执行者刚抢到同一候选目录：换名继续领。
       $attempt++
       if ($attempt -gt 64) { throw "RUNROOT_CLAIM_EXHAUSTED: 64 次候选均被占用（base=$Base）" }
@@ -1032,6 +1041,7 @@ function Invoke-WindowRun {
   $components = @()
   $stubAudit = $null
   $failed = $false
+  $runClaimed = $false
   $script:Started = @()   # 每次 run 只回收本 run 启动的 PID，不复用上一轮记录
 
   try {
@@ -1050,14 +1060,14 @@ function Invoke-WindowRun {
       throw 'PORT_OCCUPIED'
     }
 
+    $state.failedAt = 'preflight'
     Enter-RunLock $RunDir
     $requestedRunDir = $RunDir
-    $RunDir = Claim-RunRoot $RunDir
+    $RunDir = Claim-RunRoot $RunDir -Exact:([bool]$script:CollectorRecorderPlan)
+    $runClaimed = $true
+    $state.failedAt = $null
     $meta.runDir = $RunDir
     if ($RunDir -ne $requestedRunDir) { Write-Step "请求的 RunRoot 已被占用，本次原子领取：$RunDir" }
-    if ($script:CollectorRecorderPlan -and $RunDir -ine $script:CollectorRecorderPlan.runDir) {
-      throw 'COLLECTOR_RECORDER_CLAIMED_RUN_MISMATCH'
-    }
     foreach ($dir in @('db', 'redis', 'workflow-bank-data', 'p05-evidence', 'logs', 'artifacts')) {
       New-Item -ItemType Directory -Path (Join-Path $RunDir $dir) -Force | Out-Null
     }
@@ -1368,6 +1378,7 @@ databases 16
       if (-not $state.failure) { $state.failure = "DRIVER_EXIT_$driverExit" }
     }
   } catch {
+    if (-not $runClaimed) { $state.blocked = $true }
     if (-not $state.failedAt) { $state.failedAt = 'exception' }
     if (-not $state.failure) { $state.failure = $_.Exception.Message }
     Write-Host "[window] 失败于 $($state.failedAt)：$($state.failure)"
@@ -1376,7 +1387,8 @@ databases 16
       $meta.hostStandbyOverlaps = Get-ObservabilityStandbyOverlaps -Since ([datetime]$meta.startedAt) -Until (Get-Date)
       $meta.keepAwake = Exit-ObservabilityKeepAwake
     }
-    if ($state.blocked) {
+    if (-not $runClaimed) {
+      Exit-RunLock
       $meta.endedAt = (Get-Date).ToUniversalTime().ToString('o')
       $meta.failedAt = $state.failedAt
       $meta.failure = $state.failure
@@ -1416,8 +1428,22 @@ function Invoke-PreflightOnly {
     $script:ResultCode = 2
     return
   }
-  Enter-RunLock $RunRoot
   try {
+    Enter-RunLock $RunRoot
+    if ($script:CollectorRecorderPlan) {
+      if (-not (Test-RunRootVacant $RunRoot)) {
+        Write-Host '[preflight] BLOCKED：FROZEN_RUNROOT_OCCUPIED'
+        $script:ResultCode = 2
+        return
+      }
+      [ordered]@{
+        at = (Get-Date).ToUniversalTime().ToString('o'); checkedPorts = $FROZEN_PORTS; result = 'FREE'
+        runRootRequested = $RunRoot; runRootClaimed = $false; freezeSha256 = $script:CollectorRecorderPlan.freezeSha256
+        sharedRedisObserved = @($snapshot | Where-Object { $_.port -eq $SHARED_REDIS_PORT })
+      } | ConvertTo-Json -Depth 8
+      $script:ResultCode = 0
+      return
+    }
     $claimed = Claim-RunRoot $RunRoot
     Write-JsonFile (Join-Path $claimed 'preflight.json') ([ordered]@{
         at = (Get-Date).ToUniversalTime().ToString('o'); checkedPorts = $FROZEN_PORTS; result = 'FREE'
@@ -1426,6 +1452,11 @@ function Invoke-PreflightOnly {
       })
     Write-Host "[preflight] FREE：十口全空；6379 仅观察"
     Write-Host "[preflight] runDir=$claimed"
+  } catch {
+    if (-not $script:CollectorRecorderPlan -or $_.Exception.Message -notlike 'LOCK_HELD:*') { throw }
+    Write-Host '[preflight] BLOCKED：LOCK_HELD'
+    $script:ResultCode = 2
+    return
   } finally { Exit-RunLock }
   $script:ResultCode = 0
 }
