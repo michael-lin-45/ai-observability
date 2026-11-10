@@ -320,3 +320,9 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 离线 Maven 35 项退出 0，固定 JAR `c39afde1`，140 个内嵌依赖逐 SHA 一致，仅控制器及其两个内部类字节有差异。固定包和基线共五个隔离启动、11 个原 SSE 请求，驱动退出 0。严格账户、全目录、原推荐各只在实际携卡帧带一次 UTC，均落在请求开始与客户端首次观察到该帧之间。零卡、未支持账户、原 `ERROR`、`COMPLETE`、`[DONE]`、历史无总额表、DB-truth、关闭态和旧包均无字段。原库与 fixture SHA 守恒，监听清零。
 
 双栈 API 与原 UI DOM 的 A03 仍为 `UNDECIDED`，正式 FE-11 为 `NOT_RUN`，正式案净变化 0。唯一下一步是主线独立接收并重编两栈，用原浏览器按同轮请求验证原 200 ms 与 1500 ms 门槛。[单文件补丁、源码、制品与逐项原件](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-fixture-a03-time-lock.json)
+
+## P05 / P05a 跨端时钟区间与顺序
+
+六项组件反例在旧求值器上退出 1。偏移区间任一端等于观察差值时仍可能同刻，旧逻辑分别误给 PASS 或 RED。无穷偏移和无穷到达时间也曾误给 PASS。缺网关写出时，旧逻辑取 Root 时间推断跨端先后，且确定的本地逆序可被跨端顺序覆盖。
+
+现在仅在整个有效偏移区间都支持同一严格先后时定序。区间端点相等和缺网关时判顺序未知，拒绝非有限时间，保留已有同端逆序。时间线 54 项退出 0，复用原 UI hook 私有副本实采后组合 4 项退出 0。原生同轮、真实 DOM 与正式案状态按原门。唯一下一步是拿到同轮独立模型完成、Root、网关、原 UI 和辅助完成原件后逐层验证。[差分与红绿原件](../tests/observability/evidence/closure70-1110-handoff/p05-clock-order-lock.json)

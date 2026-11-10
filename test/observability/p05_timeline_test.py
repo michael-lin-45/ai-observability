@@ -559,6 +559,28 @@ def case_a31(tmp):
     return evaluate_run(root, clock_offset_bound=[0, 0], ui_snapshot=snapshot)
 
 
+def case_clock_boundary(tmp, bound):
+    return evaluate_run_dict(write_run(tmp, **healthy_evidence()), bound)
+
+
+def case_clock_invalid_time(tmp):
+    ev = healthy_evidence()
+    ev["arrivals"][0]["sse_received_at_ms"] = float("inf")
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_clock_missing_gateway(tmp):
+    ev = healthy_evidence()
+    ev["turns"][0]["attempts"][0].pop("gateway_write")
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_clock_local_violation(tmp):
+    ev = healthy_evidence()
+    ev["turns"][0]["attempts"][0]["model_stream_end"]["monotonic_ms"] = 250
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 def case_duplicate_attempt_id(tmp):
     ev = healthy_evidence()
     ev["turns"][0]["attempts"].append(attempt(aid="a1", status="failed"))
@@ -740,6 +762,21 @@ CASES = [
     ("P05-A31", "positive", PASS, set(), case_a31,
      lambda r: _turn(r)["verdict"] == PASS and _turn(r)["success"] is True
      and not (_reasons(r) & {"event_seq_regressed", "event_seq_duplicate"})),
+    ("P05-C-CLOCK-UPPER-TOUCH", "negative", UNDECIDED, {"clock_offset_undetermined"},
+     lambda tmp: case_clock_boundary(tmp, [0, 100]),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-LOWER-TOUCH", "negative", UNDECIDED, {"clock_offset_undetermined"},
+     lambda tmp: case_clock_boundary(tmp, [100, 150]),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-NONFINITE-BOUND", "negative", UNDECIDED, {"clock_bound_invalid"},
+     lambda tmp: case_clock_boundary(tmp, [float("-inf"), 0]),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-NONFINITE-TIME", "negative", UNDECIDED, {"clock_offset_undetermined", "missing_arrival"},
+     case_clock_invalid_time, lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-MISSING-GATEWAY", "negative", UNDECIDED, {"missing_source", "clock_offset_undetermined"},
+     case_clock_missing_gateway, lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
+    ("P05-C-CLOCK-LOCAL-VIOLATION", "negative", RED, {"causality_violation"},
+     case_clock_local_violation, lambda r: _turn(r)["window"]["ordering"] == "VIOLATION"),
     ("P05-C-DUPLICATE-ATTEMPT", "negative", UNDECIDED, {"ambiguous_attempt"}, case_duplicate_attempt_id,
      lambda r: _turn(r)["success"] is False and "fallback_success" not in _reasons(r)),
     ("P05-C-DUPLICATE-ROOT", "negative", RED, {"terminal_conflict", "unknown_attempt"},

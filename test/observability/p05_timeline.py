@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 PASS, RED, FAIL, UNDECIDED, WAITING_SOURCE, NOT_RUN = (
@@ -49,7 +50,7 @@ AMBIGUOUS_ATTEMPT = "ambiguous_attempt"
 RENDER_EVIDENCE_CONFLICT = "render_evidence_conflict"
 # 声称已渲染却缺 paint_evidence 字段：缺证据不得当成功渲染。
 RENDER_EVIDENCE_MISSING = "render_evidence_missing"
-# 时钟偏移界本身非法（start > end）：不能拿非法区间推导跨端先后。
+# 时钟偏移界必须是有限数值区间，且 start <= end。
 CLOCK_BOUND_INVALID = "clock_bound_invalid"
 # Root 选择了别的 attempt，UI 却把另一 attempt 记成完成渲染：由求值侧独立阻断，
 # 不依赖 UI 自报 identityConflict。
@@ -61,18 +62,21 @@ EVENT_SEQ_DUPLICATE = "event_seq_duplicate"
 EVENT_SEQ_REGRESSED = "event_seq_regressed"
 
 
+def _finite_ms(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and -math.inf < value < math.inf
+
+
 def _cross_order(client_ms, server_ms, low, high) -> str:
     """按「事件时间 + 偏移区间」判跨端先后：client 时钟 = server 时钟 + offset，offset ∈ [low, high]。
 
     只有区间内所有 offset 都给出同一结论才算判得出来；区间覆盖两端差值时 UNDETERMINED。
     """
-    if not isinstance(client_ms, (int, float)) or not isinstance(server_ms, (int, float)):
+    if not _finite_ms(client_ms) or not _finite_ms(server_ms):
         return "missing"
-    after = client_ms - low > server_ms
-    before = client_ms - high < server_ms
-    if after and not before:
+    difference = client_ms - server_ms
+    if difference > high:
         return "after"
-    if before and not after:
+    if difference < low:
         return "before"
     return "undetermined"
 
@@ -252,7 +256,7 @@ def _monotonic(record: dict):
     if not isinstance(record, dict):
         return None
     value = record.get("monotonic_ms")
-    return value if isinstance(value, (int, float)) else None
+    return value if _finite_ms(value) else None
 
 
 def _resolve_attempt(turn: dict, root_event: dict | None) -> tuple[dict | None, str | None]:
@@ -437,7 +441,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
         reasons.append("missing_key")
         window["missing"].append({"layer": "ui_arrival", "keys": ["attempt_id"]})
         verdict = _worst(verdict, UNDECIDED)
-    elif arrival.get("received") is not True or arrival.get("sse_received_at_ms") is None:
+    elif arrival.get("received") is not True or not _finite_ms(arrival.get("sse_received_at_ms")):
         reasons.append("missing_arrival")
         window["missing"].append({"layer": "ui_arrival", "keys": ["sse_received_at_ms"]})
         verdict = _worst(verdict, UNDECIDED)
@@ -586,48 +590,43 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
     cross_machine = any((record or {}).get("clock_domain") == "client"
                         for record in (arrival, render))
     bound_valid = isinstance(clock_offset_bound, (list, tuple)) and len(clock_offset_bound) == 2 \
-        and all(isinstance(value, (int, float)) and not isinstance(value, bool)
-                for value in clock_offset_bound)
-    bound_ordered = bound_valid and clock_offset_bound[0] <= clock_offset_bound[1]
-    if cross_machine and not bound_valid:
-        # 跨端但没有时钟偏移界：先后顺序不能默认成立，必须 UNDECIDED。
-        ordering = "UNDETERMINED"
+        and all(_finite_ms(value) for value in clock_offset_bound) \
+        and clock_offset_bound[0] <= clock_offset_bound[1]
+    cross_ordering = "CAUSAL"
+    if cross_machine and clock_offset_bound is None:
+        cross_ordering = "UNDETERMINED"
         reasons.append("clock_offset_undetermined")
         window["observations"].append({"clock_offset_bound": "missing"})
         verdict = _worst(verdict, UNDECIDED)
-    elif cross_machine and not bound_ordered:
-        # [5,1] 这类 start > end 不是区间；非法区间不得推导 CAUSAL，原地判 UNDECIDED。
-        ordering = "UNDETERMINED"
+    elif cross_machine and not bound_valid:
+        cross_ordering = "UNDETERMINED"
         reasons.append(CLOCK_BOUND_INVALID)
-        window["observations"].append({"clock_offset_bound": list(clock_offset_bound),
+        window["observations"].append({"clock_offset_bound": clock_offset_bound,
                                        "clock_bound_valid": False})
         verdict = _worst(verdict, UNDECIDED)
     elif cross_machine:
         low, high = clock_offset_bound
         # 跨端先后必须用「事件自带时间 + 偏移区间」求证：客户端到达 vs 服务端 gateway 写出。
         client_wall = (arrival or {}).get("sse_received_at_ms")
-        server_wall = (gateway or {}).get("at_ms") if gateway is not None \
-            else (root_event or {}).get("at_ms")
+        server_wall = (gateway or {}).get("at_ms")
         order = _cross_order(client_wall, server_wall, low, high)
         window["observations"].append({"clock_offset_bound": [low, high],
                                        "client_wall_ms": client_wall,
                                        "server_wall_ms": server_wall,
                                        "cross_order": order})
-        if order == "after":
-            ordering = "CAUSAL"
-        elif order == "before":
+        if order == "before":
             ordering = "VIOLATION"
             reasons.append("causality_violation")
             verdict = _worst(verdict, RED)
-        else:
-            # 区间覆盖两端差值 / 缺时间：顺序不可判定，不得默认因果成立。
-            ordering = "UNDETERMINED"
+        elif order != "after":
+            # 区间覆盖两端差值（含端点）或缺时间：顺序不可判定。
+            cross_ordering = "UNDETERMINED"
             reasons.append("clock_offset_undetermined")
             if order == "missing":
                 window["missing"].append({"layer": "cross_clock", "keys": ["event_time"]})
             verdict = _worst(verdict, UNDECIDED)
 
-    window["ordering"] = ordering
+    window["ordering"] = ordering if ordering == "VIOLATION" else cross_ordering
     return {"turn_id": turn.get("turn_id"), "verdict": verdict,
             "reasons": sorted(set(reasons)), "success": success, "window": window}
 
