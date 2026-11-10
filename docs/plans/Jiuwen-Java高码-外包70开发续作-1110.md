@@ -298,3 +298,11 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 严格账户 SQLite `0171b8b9` 用当前客户和账户只读关联原风险评估，值为「稳健」、状态有效，适当性表对 R1/R2 匹配，对 R3 不匹配。原 `fund_product` 无三条 fixture 代码和独立年化列，评估表也无 `assessmentNote` 列。库与原夹具 SHA 守恒，只读写入负控拒绝。浏览器和只读审计均退出 0，监听和进程已离场。
 
 待主线裁定的最小接线为独立的只读全目录入口，显式绑定原 fixture 文件，展示三项与原年化，保持不可申购。当前客户风险应从同账户的有效评估读取，入口使用可信会话客户，缺权限或缺评估分别返回明确状态。`assessmentNote` 缺列与原夹具 null 的映射须单列裁定。原推荐用例继续验证 R3 排除，全目录和风险 API/DOM 各按自己的真实请求归档。正式 A02/A04 和 FE-11 仍按原门。[来源、实参和原浏览器证据](../tests/observability/evidence/closure70-p10-platform-1110/fe11-catalog-risk-source-lock.json)
+
+## Workflow / FE-11 独立目录与真实评估
+
+主线裁定后的五文件补丁基于已接账户总额的固定源码。中英文精确命令复用原 chat 前置，仅在启用严格 fixture、已有账户总额绑定、服务端显式配置客户时查询。目录从锁定的原 fixture 取三条，R3 `P-003` 可见，全部只读。现有 R2 推荐实测仍为 `P-001/P-002`。风险 SQL 同时限定已核客户与所选账户，按查询时有效期判断。有效「稳健」回 `R2`，缺失或过期回 `level:null`，独立目录仍有三条。两类均显式返回 `assessmentNote:null` 和 `assessmentNoteStatus=not_provided`。
+
+严格目录读前后校验启动锁定的库 SHA 及 WAL／journal。错客户、错评级、无显式服务端客户、启动后库字节漂移、历史无表、DB-truth、默认关闭及未注册 owner 均有实际负控。客户端伪造客户、账户及风险字段未改变服务器绑定。该绑定用于私有 fixture 窗，P09 C-11 登录验收单列。
+
+最终固定 JAR `364f76c4`，35 项定向和 11 个私有启动场景／13 个 HTTP 请求均按判据通过。140 个内嵌依赖与基线逐 SHA 一致，五文件补丁独立应用逐源 SHA 一致。原夹具与库 SHA 守恒，本轮进程和监听清零。主线接续独立重编、Legacy 及共享原 UI 联验，正式 FE-11 `NOT_RUN`。[补丁、制品与原 SSE](../tests/observability/evidence/closure70-p10-platform-1110/workflow-mainline-fixture-catalog-risk-lock.json)
