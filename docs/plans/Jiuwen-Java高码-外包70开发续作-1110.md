@@ -104,6 +104,14 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 
 [命令、源码、制品和原件锁](../tests/observability/evidence/closure70-p10-1110/followup-run-lock.json)
 
+## P10 私有平台与固定制品续作
+
+- **PL 单文件交接。** W `ab283c9` 交可独立审查的 `scripts/observability/p10_pl_evidence.py`。主线 `471b8310` 缺该文件，补丁只新增该路径，运行依赖为 Python 标准库。主线当前树和固定 HEAD 私有 index 的应用检查均退出 0。实际应用后的私有副本重放 0240，两栈各 22 EQUAL、2 N/A，退出 0。串用数据路径、串用回执和使用旧参数三项分别退出 2。原 0240 回执及阶段项留档，窗口调用方的候选绑定单列。[补丁与回执](../tests/observability/evidence/closure70-p10-platform-1110/p10-pl-evidence-mainline-lock.json)
+- **源码与制品。** 固定 W `3fb0bfce4e8915b0cf4d0a5d95692b2786f37725`，私有副本应用两份 Workflow 日志源码差分。候选与同源码未补丁基线分别用同一私有仓离线 Maven 打包，两次退出 0，均跳过测试。140 个嵌套 JAR 的文件名和 SHA 完全一致。相对 0240 的 139 个嵌套 JAR，两个新包均多同一 JCS 1.1。首次 `platform-fat-04` 因直接比较 0240 旧包闭包在启动前退出 1。保留原件，改用同源重建基线核验，单列历史依赖差异。固定候选 JAR SHA-256 为 `bead796a98618a1235293ab8d9f10307cc10fd5a9eb446893fba97712b92ecc7`。类装载回执核实 Workflow 源类来自 fat JAR，日志 SDK 与 HTTP exporter 来自其中的扩展与 OTel 1.64.0 嵌套 JAR。
+- **隔离运行。** `platform-03` 用 classpath 原型，`platform-fat-05` 用 `java -jar` 固定候选，各自三次实际只读余额请求、两条 Collector 日志、16 个权限和查询校验、停机后两条 H2 冷读，均退出 0。关闭态管理员 Trace 200 且同 Trace 日志 0。启用态每请求恰有一条绑定同一根 Span 的日志。同系统无读权限两端均 403，异系统 Trace 404、日志 403，匿名日志 401。固定事件和源生成的 turn/request 命中，受控会话值和伪造请求值未进入治理日志。两窗日志 ID、Trace/Span 和毫秒时间分别对齐 API 和冷读。首轮离线校验曾将 H2 本地时间当成 UTC，后按平台制品的 `Asia/Shanghai` 配置复核，保留首次差值原件。原 0240 H2 SHA 两窗守恒，五个自有进程逐窗回收，私有端口无残留监听。[构建、启动、原件和回收锁](../tests/observability/evidence/closure70-p10-platform-1110/platform-and-legacy-run-lock.json)
+- **Legacy 裁决。** 0240 的原 JAR 实际以 default profile 启动，命令无 Java agent。制品的 `otel` profile 下有 OpenTelemetry appender 和现行脱敏过滤器。既有启动脚本的 Java Agent recipe 注册 `mobile-ai-bank-agent` 到 `mbank-demo`，原库按该 service 精确查询为 Span 0、日志 0。根 logger 全量转发的字段边界和 N.28 固定事件需要分别核对。已交主线选择受治理的 Legacy 出口，本轮只读定位，Legacy 新运行 `NOT_RUN`。
+- **范围与唯一下一步。** 当前通过的是 Workflow 固定候选的隔离日志平台腿。两栈新窗的同夹具消费、业务逐字段、原 UI、同 Trace 平台和 FE-11 各自待验，正式案净变化 0。待主线独立复核候选并确认 Legacy 日志出口后，用一个新隔离双栈窗口按既有判据分别采集。
+
 ## 待源与待裁决
 
 | 单元 | 待确认点 | 可独立推进的工作 |
