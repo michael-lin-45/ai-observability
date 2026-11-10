@@ -319,6 +319,16 @@ function Resolve-ModelSelection([string]$Mode, [string]$EnvFile, [string]$Contro
   }
 }
 
+function Join-WindowsProcessArguments([string[]]$Arguments) {
+  $quoted = foreach ($argument in $Arguments) {
+    # Preserve backslashes before embedded quotes and before the closing quote.
+    $escaped = [regex]::Replace($argument, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '\\+\z', '$0$0')
+    '"' + $escaped + '"'
+  }
+  return $quoted -join ' '
+}
+
 function Start-OwnedProcess {
   param(
     [string]$Name, [string]$FilePath, [string[]]$ArgumentList, [string]$WorkingDirectory, [hashtable]$EnvVars, [string]$LogDir,
@@ -335,7 +345,7 @@ function Start-OwnedProcess {
     }
     $stdout = Join-Path $LogDir "$Name.out.log"
     $stderr = Join-Path $LogDir "$Name.err.log"
-    $proc = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory `
+    $proc = Start-Process -FilePath $FilePath -ArgumentList (Join-WindowsProcessArguments $ArgumentList) -WorkingDirectory $WorkingDirectory `
       -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
     # 本机 PowerShell 的 Start-Process 无 -PriorityClass 参数，只能启动后设置。
     if ($PriorityClass) {
@@ -979,15 +989,13 @@ databases 16
       '--service-ports', (($PORTS.Values) -join ','), '--gateway-mode', 'chain-excluded', '--chrome', $Chrome
     )
     if ($ForegroundWindow) { $driverArgs += '--foreground-window' }
-    # 场景文本可含空格（如“产品解读 稳盈90天”）；Start-Process 直接拼参数串，必须显式加引号。
-    foreach ($item in $effectiveScenarios) { $driverArgs += @('--scenario', "`"$item`"") }
-    # 步骤链 JSON 自带双引号：整体用双引号包住，内层引号按 \" 转义，否则 Start-Process 会截断参数。
-    foreach ($chain in $Steps) { $driverArgs += @('--steps', ('"' + $chain.Replace('"', '\"') + '"')) }
+    foreach ($item in $effectiveScenarios) { $driverArgs += @('--scenario', $item) }
+    foreach ($chain in $Steps) { $driverArgs += @('--steps', $chain) }
     $driverOut = Join-Path $RunDir 'logs/driver.out.log'
     $driverErr = Join-Path $RunDir 'logs/driver.err.log'
     # 桩审计按本次驱动执行切片，避免同 RunRoot 多次执行时把前一次的 422 混进本次证据。
     $script:StubAuditOffset = $(if ($stubAudit -and (Test-Path $stubAudit)) { @(Get-Content $stubAudit -Encoding utf8).Count } else { 0 })
-    $driverProc = Start-Process -FilePath 'node' -ArgumentList $driverArgs -WorkingDirectory $repoRoot -PassThru -RedirectStandardOutput $driverOut -RedirectStandardError $driverErr
+    $driverProc = Start-Process -FilePath 'node' -ArgumentList (Join-WindowsProcessArguments $driverArgs) -WorkingDirectory $repoRoot -PassThru -RedirectStandardOutput $driverOut -RedirectStandardError $driverErr -WindowStyle Hidden
     $deadline = (Get-Date).AddSeconds($DriverTimeoutSec)
     while ($true) {
       $alive = Get-ProcessInfo $driverProc.Id
