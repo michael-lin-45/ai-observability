@@ -326,3 +326,11 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 六项组件反例在旧求值器上退出 1。偏移区间任一端等于观察差值时仍可能同刻，旧逻辑分别误给 PASS 或 RED。无穷偏移和无穷到达时间也曾误给 PASS。缺网关写出时，旧逻辑取 Root 时间推断跨端先后，且确定的本地逆序可被跨端顺序覆盖。
 
 现在仅在整个有效偏移区间都支持同一严格先后时定序。区间端点相等和缺网关时判顺序未知，拒绝非有限时间，保留已有同端逆序。时间线 54 项退出 0，复用原 UI hook 私有副本实采后组合 4 项退出 0。原生同轮、真实 DOM 与正式案状态按原门。唯一下一步是拿到同轮独立模型完成、Root、网关、原 UI 和辅助完成原件后逐层验证。[差分与红绿原件](../tests/observability/evidence/closure70-1110-handoff/p05-clock-order-lock.json)
+
+## P06 / EVT-10 独立先验与启动入口
+
+历史 `evt10-1107d-20261108-163358` 的五轮投前 SQL 5/5。逐轮重新核对四层原件，各轮五个 Trace／Span ID 对齐。两份 tap 摘要各有五个 scope，但 tapA 没有原生 `statusCode`。Collector 的状态与 scope 另列。平台 CSV 没有状态、起止纳秒或独立 scope 封套。旧 release 执行路径当前缺失，已归档 manifest 的 SHA 与历史记录一致。没有同候选独立执行账本、恢复 identity／attempt／phase 到 native Span 的关联，或本轮可执行 schema-v2 spec。
+
+旧窗口入口曾在 driver 结束后按单一 spec 路径补冻，已移除该分支。默认缺源直接挂起，旧 `-SpecPath` 明确拒绝；原有投前 SQL 和四层诊断须显式给 `-DiagnosticPreSql`，按原资源门并单列 `oracle=NOT_RUN`。本轮只复跑入口止步控制，未实际执行诊断。四次入口实测均退出 2，前三次无窗口输出，显式诊断因缺测试 release 在资源门停止。主线工具 47 项及现有捕获工具 16 项离线通过。原 tapA 和平台 CSV 各在对应转换器退出 1，无转换行或回执产生。
+
+下一步由 SDK owner 提供独立成功／恢复账本及原生 Span 关联。拿齐同候选 tapA 状态和平台持久来源后，只开一轮，在 owner 锁内接入逐轮冻结、读前检查与真实双路转换。真实 spec `WAITING_SOURCE`，新原生和 oracle `NOT_RUN`，正式案净变化 0。[逐轮原件、源码 SHA 和止步控制](../tests/observability/evidence/closure70-1110-handoff/p06-evt10-source-recheck-lock.json)
