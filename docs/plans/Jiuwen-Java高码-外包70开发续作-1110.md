@@ -137,6 +137,12 @@ U `de46ae5` 让现有绑定 POST 拒绝 307 等重定向。两个私有 loopback
 
 `legacy-mainline-runtime-02` 的默认关闭真实 HTTP 已得到预期诊断 `ERROR`，无日志。切零采样前可用内存降至 2,729,529,344 B，按 3 GiB 门提前回收，退出 2。`03` 在每次新 JVM 前保持同一门槛，短时不足可等待，端口所有权冲突直接停止。实际 `java -jar` 四个场景完成，driver 退出 0。四条真实诊断均 HTTP 200、业务 `ERROR`；默认关闭与零采样为 0，启用两条均对上本次 Servlet Span 和内部 UUID，错 producer 启动退出 1。已核固定包 SHA、实际类装载、Collector 输出和五个自有进程离场，旧 0240 JAR 原字节守恒。下一步按主线指定的 0240 平台与私有冷库验证 Legacy 单栈鉴权链。正常业务、双栈、FE-11 和正式案仍按各自门。[全应用原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-mainline-full-runtime-lock.json)
 
+### Legacy 单栈认证平台诊断
+
+`legacy-platform-diagnostic-01` 新窗以固定 Legacy JAR、0240 实际平台 JAR 和独立 0240 冷库副本启动，开窗前从库中读回 `mobile-ai-bank-agent → mbank-demo`。三条新诊断请求均为 HTTP 200、业务 `ERROR`。18 次认证和负控符合预期。目标读者 Trace/日志均 200，关闭态日志为 0，启用态每条为 1。同系统无日志权限 Trace 200、日志 403；异系统 Trace 404、日志 403；匿名两端均 401。
+
+启用的两条 OTLP 日志逐条匹配 Servlet Span、固定事件、两个内部 UUID 与 API 日志主键和毫秒时间。停机只读 H2 核对两条日志及三个 Servlet Span，原 0240 H2 SHA 守恒，五个自有进程离场。driver 退出 0。验收范围是单栈诊断；正常业务、双栈同夹具、原 UI、FE-11 仍为 `NOT_RUN`，正式案净变化 0。唯一下一步是主线独立复核该平台腿并对齐两栈固定入口，再进入已批准的新双栈窗口。[认证和冷读原件锁](../tests/observability/evidence/closure70-p10-platform-1110/legacy-authenticated-platform-lock.json)
+
 ## P07 D64 与 D67 原件关联
 
 D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所指内嵌制品逐项同 SHA。源码边界为 `OwnedSdkNativeMeterSource` 的 `PeriodicMetricReader` 与 HTTP OTLP exporter，启用后的 provider 调用走 `openjiuwen.gen_ai.model.v1`。D64 整窗四个 producer 共 17 样本和 47108.9283 ms，对齐原 `RUN-005` 查询的 17 和原平台页面的 10+7。该证据范围为历史整窗聚合。`AGT-020` 的原查询为 `WAITING_SOURCE`，无数据点。下一步取原 SDK GenAI owner 的实际 reader/exporter 与独立调用标识，再同 Metric Fact、查询及原 UI 逐调用对账。[制品及聚合回执](../tests/observability/evidence/closure70-p10-platform-1110/p07-d64-d67-source-audit.json)
@@ -147,7 +153,7 @@ D67 独立制品的五个 adapter meter 类，与 D64 六角色启动回执所�
 
 | 单元 | 待确认点 | 可独立推进的工作 |
 | --- | --- | --- |
-| P10 | PL-24 的真值层继续按已裁定的账户 SQLite 与产品 fixture 分源。需明确本次候选哪两处可交同轮结构化工具输出，及两个运行源的受治理日志出口。旧 `0025` 文本未暴露所有字段，日志冷库零行。若要加新日志来源，先与主线核日志 owner、脱敏字段与 Trace 上下文边界。 | 业务采集入口、权限负控与 D73-P01 组件已交。下一窗复用固定角色前置与进程所有权，逐栈记录 fixture、实际 API、原 DOM、认证 Trace/日志。FE-11 仍逐 A01–A12 判定。 |
+| P10 | Workflow 与 Legacy 的治理日志各有单栈私有平台原件。待主线固定双栈制品、同版本夹具实际消费、结构化工具字段及同窗原浏览器绑定。FE-11 的 A01–A12 独立判定，D73-P01 仍待真实发射与平台 Prometheus 路由。 | 复用两条单栈诊断的准入、权限负控和冷读方法。下一门为已对齐入口的同一新双栈窗口。 |
 | P06 | Route B 的真实 identity 产生边界、attempt 所属执行域和 phase 状态仍需源侧共同确认，独立账本须可在读平台结果前冻结。主线已给 `--source-envelope-v1 --time-unit epoch_ns` 与显式启用合同。 | 使用已交 tapA 新工具，等待独立预置与真实双路绑定后先单轮。历史 pre-SQL 5/5 与 oracle NOT_RUN 分列。 |
 | P07/H-M9 | 已批准的 D67 真实 provider 源可复用。逐调用唯一性需用同候选的独立受控调用原件对账，需主线协作核定 provider 见证来源与可用制品。 | D54 原归档限定复核已完成。保留 AGT-020 WAITING_SOURCE。 |
 | P05/P05a | Root 裁定与辅助完成的可消费接口、模型完成和真实 attempt 仍缺同一窗口。THINK/Replay 待原 owner 提供安全投影与 Replay 原件。 | 继续使用 r18/r6 各自边界。现有求值器拒绝以其它 attempt 的辅助信号推断当前 Root。 |
