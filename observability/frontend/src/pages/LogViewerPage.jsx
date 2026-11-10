@@ -22,6 +22,8 @@ const LEVEL_CONFIG = {
   ERROR: { color: '#ff4d4f', bg: '#fff2f0', border: '#ffccc7' },
   DEBUG: { color: '#8c8c8c', bg: '#f5f5f5', border: '#d9d9d9' },
 };
+const PAGE_SIZE = 50;
+const INITIAL_QUERY = { level: '', searchQ: '', searchTraceId: '', searchUserId: '', searchSessionId: '', page: 0 };
 
 function LogViewerPage() {
   const navigate = useNavigate();
@@ -33,27 +35,27 @@ function LogViewerPage() {
   const logAbortRef = useRef(null);
 
   // 筛选
-  const [level, setLevel] = useState('');
   const [searchQ, setSearchQ] = useState('');
   const [searchTraceId, setSearchTraceId] = useState('');
   const [searchUserId, setSearchUserId] = useState('');
   const [searchSessionId, setSearchSessionId] = useState('');
 
-  // 分页
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(50);
-  const visibleResult = ready && logResult?.generation === scopeGeneration ? logResult : null;
+  // 刷新、分页和切换系统都沿用已提交的筛选条件。
+  const [query, setQuery] = useState(INITIAL_QUERY);
+  const queryRef = useRef(INITIAL_QUERY);
+  const { level, page } = query;
+  const visibleResult = ready && logResult?.generation === scopeGeneration && logResult?.query === query
+    ? logResult : null;
   const logs = visibleResult?.logs ?? [];
   const totalElements = visibleResult?.totalElements ?? 0;
 
-  // 用 ref 获取最新状态，避免 useCallback stale closure（范围状态同此模式）
-  const stateRef = useRef({ level, searchQ, searchTraceId, searchUserId, searchSessionId, page, pageSize });
-  stateRef.current = { level, searchQ, searchTraceId, searchUserId, searchSessionId, page, pageSize };
   const scopeRef = useRef(null);
   scopeRef.current = { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, refreshScope: scope.refreshScope, isCurrent };
 
-  const loadLogs = useCallback(async (overrideParams = {}) => {
-    const s = { ...stateRef.current, ...overrideParams };
+  const loadLogs = useCallback(async (overrideParams) => {
+    const requestedQuery = overrideParams ? { ...queryRef.current, ...overrideParams } : queryRef.current;
+    queryRef.current = requestedQuery;
+    setQuery(requestedQuery);
     const sc = scopeRef.current;
     // L8 §N.10.1 规则1/4：范围未就绪/零授权时停业务查询并给受控提示
     if (!sc.ready) {
@@ -74,13 +76,13 @@ function LogViewerPage() {
     setError(null);
     try {
       const scopedResult = await fetchWithScopeValidation(() => fetchLogs({
-        level: s.level || undefined,
-        q: s.searchQ || undefined,
-        traceId: s.searchTraceId || undefined,
-        userId: s.searchUserId || undefined,
-        sessionId: s.searchSessionId || undefined,
-        page: s.page,
-        size: s.pageSize,
+        level: requestedQuery.level || undefined,
+        q: requestedQuery.searchQ || undefined,
+        traceId: requestedQuery.searchTraceId || undefined,
+        userId: requestedQuery.searchUserId || undefined,
+        sessionId: requestedQuery.searchSessionId || undefined,
+        page: requestedQuery.page,
+        size: PAGE_SIZE,
         ...(sc.systemKey ? { systemKey: sc.systemKey } : {}),
         signal: controller.signal,
         includeMeta: sc.validateScope,
@@ -91,6 +93,7 @@ function LogViewerPage() {
       if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration)) return;
       setLogResult(result ? {
         generation: sc.scopeGeneration,
+        query: requestedQuery,
         logs: result.content || [],
         totalElements: result.totalElements || 0,
       } : null);
@@ -110,7 +113,6 @@ function LogViewerPage() {
     if (!ready) { loadLogs(); return; }
     if (loadedGenerationRef.current === scopeGeneration) return;
     loadedGenerationRef.current = scopeGeneration;
-    setPage(0);
     loadLogs({ page: 0 });
   }, [ready, scopeGeneration, loadLogs]);
 
@@ -136,13 +138,10 @@ function LogViewerPage() {
   };
 
   const handleSearch = () => {
-    setPage(0);
-    loadLogs({ page: 0 });
+    loadLogs({ searchQ, searchTraceId, searchUserId, searchSessionId, page: 0 });
   };
 
   const handleLevelChange = (lvl) => {
-    setLevel(lvl);
-    setPage(0);
     loadLogs({ level: lvl, page: 0 });
   };
 
@@ -348,22 +347,22 @@ function LogViewerPage() {
       </div>
 
       {/* 分页 */}
-      {totalElements > pageSize && (
+      {totalElements > PAGE_SIZE && (
         <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
           <button
-            onClick={() => { const p = Math.max(0, page - 1); setPage(p); loadLogs({ page: p }); }}
+            onClick={() => loadLogs({ page: page - 1 })}
             disabled={page === 0}
             style={{ ...btnStyle, background: page === 0 ? '#d9d9d9' : '#1677ff' }}
           >
             上一页
           </button>
           <span style={{ padding: '6px 12px', fontSize: 13, color: 'rgba(0,0,0,.65)' }}>
-            {page + 1} / {Math.ceil(totalElements / pageSize)}
+            {page + 1} / {Math.ceil(totalElements / PAGE_SIZE)}
           </span>
           <button
-            onClick={() => { const p = page + 1; setPage(p); loadLogs({ page: p }); }}
-            disabled={(page + 1) * pageSize >= totalElements}
-            style={{ ...btnStyle, background: (page + 1) * pageSize >= totalElements ? '#d9d9d9' : '#1677ff' }}
+            onClick={() => loadLogs({ page: page + 1 })}
+            disabled={(page + 1) * PAGE_SIZE >= totalElements}
+            style={{ ...btnStyle, background: (page + 1) * PAGE_SIZE >= totalElements ? '#d9d9d9' : '#1677ff' }}
           >
             下一页
           </button>

@@ -7,6 +7,7 @@ vi.mock('../../api/client', async (original) => ({ ...await original(), fetchLog
 vi.mock('../../security/AuthContext', () => ({ useOptionalAuth: () => auth.value, useAuth: () => auth.value }));
 import { fetchLogs } from '../../api/client';
 import { SystemScopeProvider, useSystemScope } from '../../context/SystemScopeContext';
+import { GLOBAL_REFRESH_EVENT } from '../../lib/pageRefresh';
 import LogViewerPage from '../LogViewerPage';
 
 function Location() { const location = useLocation(); return <output data-testid="location">{location.pathname + location.search + location.hash}</output>; }
@@ -81,4 +82,49 @@ test('changing the log scope restarts pagination and drops the previous total wh
   await screen.findByText(/system B row/);
   expect(screen.getByText('共 1 条')).toBeInTheDocument();
   expect(screen.queryByText(/combined page/)).not.toBeInTheDocument();
+});
+
+test('refresh and paging keep the submitted Trace ID while the search field is edited', async () => {
+  fetchLogs.mockImplementation(({ traceId, page }) => Promise.resolve({
+    content: [{ id: page + 1, message: `page ${page} for ${traceId || 'all'}`, systemKey: 'a' }],
+    totalElements: 101, applied_systems: ['a', 'b'],
+  }));
+  render(<SystemScopeProvider><MemoryRouter><LogViewerPage /></MemoryRouter></SystemScopeProvider>);
+
+  await screen.findByText(/page 0 for all/);
+  const traceField = screen.getByPlaceholderText('trace.id');
+  fireEvent.change(traceField, { target: { value: 'submitted' } });
+  fireEvent.click(screen.getByRole('button', { name: '查询' }));
+  await screen.findByText(/page 0 for submitted/);
+
+  fireEvent.change(traceField, { target: { value: 'draft' } });
+  const callsBeforeRefresh = fetchLogs.mock.calls.length;
+  fireEvent(window, new CustomEvent(GLOBAL_REFRESH_EVENT));
+  expect(fetchLogs).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
+  await waitFor(() => expect(fetchLogs).toHaveBeenLastCalledWith(expect.objectContaining({ traceId: 'submitted', page: 0 })));
+  await screen.findByText(/page 0 for submitted/);
+  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+  await screen.findByText(/page 1 for submitted/);
+  expect(fetchLogs).toHaveBeenLastCalledWith(expect.objectContaining({ traceId: 'submitted', page: 1 }));
+  expect(traceField).toHaveValue('draft');
+});
+
+test('submitting a new Trace ID hides the previous result and pagination until its response arrives', async () => {
+  let resolveSearch;
+  const result = new Promise(resolve => { resolveSearch = resolve; });
+  fetchLogs.mockImplementation(({ traceId }) => traceId ? result : Promise.resolve({
+    content: [{ id: 1, message: 'previous rows', systemKey: 'a' }],
+    totalElements: 101, applied_systems: ['a', 'b'],
+  }));
+  render(<SystemScopeProvider><MemoryRouter><LogViewerPage /></MemoryRouter></SystemScopeProvider>);
+  await screen.findByText(/previous rows/);
+  fireEvent.change(screen.getByPlaceholderText('trace.id'), { target: { value: 'new-trace' } });
+  fireEvent.click(screen.getByRole('button', { name: '查询' }));
+
+  expect(fetchLogs).toHaveBeenLastCalledWith(expect.objectContaining({ traceId: 'new-trace', page: 0 }));
+  expect(screen.queryByText('共 101 条')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '下一页' })).not.toBeInTheDocument();
+  resolveSearch({ content: [], totalElements: 0, applied_systems: ['a', 'b'] });
+  expect(await screen.findByText('暂无日志数据')).toBeInTheDocument();
+  expect(screen.getByText('共 0 条')).toBeInTheDocument();
 });
