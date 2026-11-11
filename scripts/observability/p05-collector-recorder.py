@@ -54,22 +54,34 @@ class Recorder:
         self.expected = {}
         self.attempts = []
         self.binding = None
+        retained = set(getattr(args, "retain_wire_signal", []))
+        if args.retain_trace_wire:
+            retained.add("traces")
+        directories = {"traces": "trace", "metrics": "metrics", "logs": "logs"}
+        if not retained.issubset(directories):
+            raise ValueError("Unknown retained wire signal")
+        self.wire_dirs = {
+            signal: self.run_dir / f"collector-{directories[signal]}-wire" for signal in sorted(retained)
+        }
+        self.wire_dir = self.wire_dirs.get("traces")  # Preserve the existing trace-only interface/path.
         if self.proof_file.exists() or self.binding_file.exists():
             raise ValueError("Recorder run already has a binding or proof")
+        for directory in self.wire_dirs.values():
+            directory.mkdir()
 
     def collector_pid(self):
         with self.lock:
-            if self.binding is None:
-                try:
-                    value = json.loads(self.binding_file.read_bytes())
-                    if any(value.get(key) != expected for key, expected in self.identity.items()):
-                        return None
-                    pid = value.get("collectorPid")
-                    if type(pid) is int and pid > 0:
-                        self.binding = pid
-                except (FileNotFoundError, ValueError, AttributeError):
+            try:
+                value = json.loads(self.binding_file.read_bytes())
+                if any(value.get(key) != expected for key, expected in self.identity.items()):
                     return None
-            return self.binding
+                pid = value.get("collectorPid")
+                if type(pid) is not int or pid <= 0 or self.binding not in (None, pid):
+                    return None
+                self.binding = pid
+                return pid
+            except (FileNotFoundError, ValueError, AttributeError):
+                return None
 
     def publish(self, collector_pid):
         snapshot = {
@@ -89,6 +101,19 @@ class Recorder:
                     raise
                 time.sleep(0.02)
 
+    def save_wire(self, attempt, name, raw):
+        directory = self.wire_dirs.get(attempt["signal"])
+        if directory is None:
+            return
+        path = directory / f"attempt-{attempt['physicalAttempt']:06d}.{name}.bin"
+        temporary = path.with_suffix(".next")
+        with temporary.open("xb") as stream:
+            stream.write(raw)
+        temporary.replace(path)
+        attempt[name + "Wire"] = {
+            "path": path.relative_to(self.run_dir).as_posix(), "bytes": len(raw), "sha256": digest(raw),
+        }
+
     def begin(self, collector_pid, signal, raw):
         key = digest(raw)
         with self.lock:
@@ -96,10 +121,24 @@ class Recorder:
             if signal == "traces":
                 expected["recordCount"] = trace_count(raw)
             self.expected.setdefault((signal, key), expected)
-            attempt = {"signal": signal, "bodySha256": key, "collectorResponseFlushed": False}
+            attempt = {
+                "physicalAttempt": len(self.attempts) + 1, "signal": signal, "bodySha256": key,
+                "platformResponseState": "NOT_RECEIVED", "collectorResponseFlushed": False,
+            }
+            self.save_wire(attempt, "request", raw)
             self.attempts.append(attempt)
             self.publish(collector_pid)
             return attempt
+
+    def observe_response(self, collector_pid, attempt, state, status, raw=None):
+        with self.lock:
+            attempt.update(platformResponseState=state, platformHttpObserved=status)
+            if raw is not None:
+                name = "response" if state == "COMPLETE" else "responsePrefix"
+                self.save_wire(attempt, name, raw)
+                if state == "COMPLETE":
+                    attempt["responseSha256"] = digest(raw)
+            self.publish(collector_pid)
 
     def finish(self, collector_pid, attempt, status, body):
         try:
@@ -184,21 +223,37 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             os._exit(1)  # A stale proof must lose its live recorder owner.
         connection = http.client.HTTPConnection("127.0.0.1", self.recorder.backend_port, timeout=6)
+        status = None
+        body = None
+        response_state = "NOT_RECEIVED"
         try:
             connection.request("POST", self.path, body=raw, headers={
                 "Content-Type": "application/json", "Authorization": self.recorder.platform_authorization,
             })
             reply = connection.getresponse()
+            status = reply.status
+            expected_length = reply.length
+            content_type = reply.getheader("Content-Type", "application/json")
             body = reply.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
-                raise OSError("Platform response exceeded recorder limit")
-            status = reply.status
-            content_type = reply.getheader("Content-Type", "application/json")
+                response_state, body = "OVERSIZE", None
+            elif expected_length is not None and len(body) != expected_length:
+                response_state = "TRUNCATED"
+            else:
+                response_state = "COMPLETE"
+        except http.client.IncompleteRead as failure:
+            response_state, body = "TRUNCATED", failure.partial
         except (OSError, http.client.HTTPException):
-            self.send_error(502)
-            return
+            response_state = "READ_FAILED" if status is not None else "NOT_RECEIVED"
         finally:
             connection.close()
+        try:
+            self.recorder.observe_response(collector_pid, attempt, response_state, status, body)
+        except OSError:
+            os._exit(1)
+        if response_state != "COMPLETE":
+            self.send_error(502)
+            return
         try:
             self.respond(status, body, content_type)
         except OSError:
@@ -217,6 +272,11 @@ def main():
     parser.add_argument("--backend-port", type=int, required=True)
     parser.add_argument("--backend-pid", type=int, required=True)
     parser.add_argument("--freeze-sha256", required=True)
+    parser.add_argument("--retain-trace-wire", action="store_true",
+                        help="Retain trace request and response entity bytes in the private run directory")
+    parser.add_argument("--retain-wire-signal", choices=("traces", "metrics", "logs"),
+                        action="append", default=[],
+                        help="Opt in to entity-byte retention for one signal; repeat to select more signals")
     args = parser.parse_args()
     if not all(1 <= value <= 65535 for value in (args.port, args.backend_port)):
         parser.error("Ports must be positive loopback port numbers")
