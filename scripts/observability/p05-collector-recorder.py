@@ -114,7 +114,7 @@ class Recorder:
             "path": path.relative_to(self.run_dir).as_posix(), "bytes": len(raw), "sha256": digest(raw),
         }
 
-    def begin(self, collector_pid, signal, raw):
+    def begin(self, collector_pid, signal, raw, content_type=None):
         key = digest(raw)
         with self.lock:
             expected = {"signal": signal, "bodySha256": key}
@@ -125,6 +125,8 @@ class Recorder:
                 "physicalAttempt": len(self.attempts) + 1, "signal": signal, "bodySha256": key,
                 "platformResponseState": "NOT_RECEIVED", "collectorResponseFlushed": False,
             }
+            if content_type is not None:
+                attempt["requestContentType"] = content_type
             self.save_wire(attempt, "request", raw)
             self.attempts.append(attempt)
             self.publish(collector_pid)
@@ -140,9 +142,9 @@ class Recorder:
                     attempt["responseSha256"] = digest(raw)
             self.publish(collector_pid)
 
-    def finish(self, collector_pid, attempt, status, body):
+    def finish(self, collector_pid, attempt, status, body, content_type="application/json"):
         try:
-            envelope = json.loads(body)
+            envelope = json.loads(body) if content_type.split(";", 1)[0].strip().lower() == "application/json" else {}
             if not isinstance(envelope, dict):
                 envelope = {}
         except (ValueError, RecursionError):
@@ -151,7 +153,7 @@ class Recorder:
         if not isinstance(data, dict):
             data = {}
         with self.lock:
-            attempt.update(http=status, appCode=envelope.get("code"),
+            attempt.update(http=status, appCode=envelope.get("code"), responseContentType=content_type,
                            responseSha256=digest(body), collectorResponseFlushed=True)
             if attempt["signal"] == "traces":
                 attempt.update({key: data.get(key) for key in ("parsed", "failed", "quarantined", "partial")})
@@ -198,9 +200,10 @@ class Handler(BaseHTTPRequestHandler):
         if collector_pid is None:
             self.send_error(503)
             return
+        content_type = self.headers.get("Content-Type", "")
         if (self.headers.get("Content-Encoding", "identity") != "identity"
                 or self.headers.get("Transfer-Encoding")
-                or self.headers.get_content_type() != "application/json"):
+                or self.headers.get_content_type() not in {"application/json", "application/x-protobuf"}):
             self.send_error(415)
             return
         try:
@@ -219,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            attempt = self.recorder.begin(collector_pid, signal, raw)
+            attempt = self.recorder.begin(collector_pid, signal, raw, content_type)
         except OSError:
             os._exit(1)  # A stale proof must lose its live recorder owner.
         connection = http.client.HTTPConnection("127.0.0.1", self.recorder.backend_port, timeout=6)
@@ -228,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
         response_state = "NOT_RECEIVED"
         try:
             connection.request("POST", self.path, body=raw, headers={
-                "Content-Type": "application/json", "Authorization": self.recorder.platform_authorization,
+                "Content-Type": content_type, "Authorization": self.recorder.platform_authorization,
             })
             reply = connection.getresponse()
             status = reply.status
@@ -259,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return
         try:
-            self.recorder.finish(collector_pid, attempt, status, body)
+            self.recorder.finish(collector_pid, attempt, status, body, content_type)
         except OSError:
             os._exit(1)
 
