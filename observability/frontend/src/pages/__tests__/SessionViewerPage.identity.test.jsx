@@ -82,7 +82,18 @@ test('详情404清掉旧行兜底并显示同形错误，不继续展示回放',
   api.fetchSessionDetail.mockRejectedValue({ response: { status: 404 }, message: 'not found' });
   render(<SessionViewerPage />);
   fireEvent.click(await screen.findByTestId('view-s1'));
-  await waitFor(() => expect(screen.getByText(/会话不存在或无权访问/)).toBeInTheDocument());
+  expect(await screen.findByText('会话不存在或无权访问')).toHaveAttribute('role', 'status');
+  expect(screen.queryByText(/后端数据加载失败/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('详情服务故障保留后端错误提示', async () => {
+  api.fetchSessions.mockResolvedValue({ content: [{ sessionId: 's1', systemKey: 'crm', producer: 'p' }], totalElements: 1 });
+  api.fetchSessionDetail.mockRejectedValue({ response: { status: 503 }, message: 'fixture service unavailable' });
+  render(<SessionViewerPage />);
+  fireEvent.click(await screen.findByTestId('view-s1'));
+  expect(await screen.findByText(/后端数据加载失败.*fixture service unavailable/)).toBeInTheDocument();
+  expect(screen.queryByText('会话不存在或无权访问')).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 

@@ -1,19 +1,32 @@
 package com.observability.session;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.observability.model.Session;
 import com.observability.model.SessionTurn;
+import com.observability.model.SpanEntity;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
+import com.observability.repository.SpanRepository;
+import com.observability.security.IngestServicePrincipal;
+import com.observability.security.SystemQueryScope;
+import com.observability.service.SessionService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(showSql = false, properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -48,6 +61,194 @@ class SessionEventIngestServiceTest {
 
     @Autowired
     private SessionTurnRepository turnRepository;
+
+    @Autowired
+    private SpanRepository spans;
+
+    private static final String ATTEMPT_A = "ea79e158-2952-405e-b19f-013812345678";
+    private static final String ATTEMPT_B = "4e6f189b-3031-46f2-8c45-65f4b855510c";
+    private static final String SHARED_TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+    @BeforeEach
+    void authenticateSpringIngest() {
+        authenticateIngest(Set.of("mbank-demo"));
+    }
+
+    @AfterEach
+    void clearIngestAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void authenticateIngest(Set<String> systems) {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                new IngestServicePrincipal("telemetry-ingest", systems), null, List.of()));
+        SecurityContextHolder.setContext(context);
+    }
+
+    @Test
+    void springAttemptRequiresRegisteredMachineScopeBeforeAnyFactOrDuplicateRead() {
+        var request = requestAttempt("mobile-ai-bank-agent", "attempt-acl", "turn", 1, "TURN_COMPLETED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_A, "output_summary", "a".repeat(8192)));
+        authenticateIngest(Set.of("jiuwenclaw"));
+        assertThatThrownBy(() -> ingestService.ingest(request)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("INGEST_SYSTEM_DENIED");
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", "mobile-ai-bank-agent", "attempt-acl")).isEmpty();
+        authenticateSpringIngest();
+        assertThat(ingestService.ingest(request).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        authenticateIngest(Set.of("jiuwenclaw"));
+        assertThatThrownBy(() -> ingestService.ingest(request)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("INGEST_SYSTEM_DENIED");
+    }
+
+    @Test
+    void batchKeepsPerItemResultsAndHealthySiblingsWhenSpringAttemptIsDenied() {
+        var allowed = requestAttempt("jiuwenclaw", "batch-allowed", "turn-a", 1, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("output_summary", "safe"));
+        var later = requestAttempt("jiuwenclaw", "batch-allowed", "turn-b", 2, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("output_summary", "safe"));
+        var denied = requestAttempt("mobile-ai-bank-agent", "batch-denied", "turn", 1, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_A));
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var controller = new SessionEventIngestController(ingestService, mapper);
+        authenticateIngest(Set.of("jiuwenclaw"));
+        var first = controller.ingestBatch(mapper.valueToTree(List.of(allowed, denied, later)));
+        assertThat(first.getStatusCode().value()).isEqualTo(207);
+        var results = mapper.valueToTree(first.getBody()).path("data").path("results");
+        assertThat(results.get(0).path("http_status").asInt()).isEqualTo(202);
+        assertThat(results.get(1).path("http_status").asInt()).isEqualTo(403);
+        assertThat(results.get(1).path("result").path("data").path("reason_code").asText()).isEqualTo("INGEST_SYSTEM_DENIED");
+        assertThat(results.get(2).path("http_status").asInt()).isEqualTo(202);
+        var retry = controller.ingestBatch(mapper.valueToTree(List.of(allowed, denied, later)));
+        var replay = mapper.valueToTree(retry.getBody()).path("data").path("results");
+        assertThat(replay.get(0).path("http_status").asInt()).isEqualTo(200);
+        assertThat(replay.get(1).path("http_status").asInt()).isEqualTo(403);
+        assertThat(replay.get(2).path("http_status").asInt()).isEqualTo(200);
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", "mobile-ai-bank-agent", "batch-denied")).isEmpty();
+    }
+
+    @Test
+    void lengthExceptionAppliesOnlyToBothSummaryFieldsForAuthorizedSpringTerminalAttempts() {
+        String spring = "mobile-ai-bank-agent";
+        assertThat(ingestService.ingest(requestAttempt(spring, "ordinary-limit", "turn", 1, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("output_summary", "a".repeat(512)))).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(requestAttempt(spring, "ordinary-limit", "turn", 2, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("output_summary", "a".repeat(513)))).reasonCode()).isEqualTo("SAFE_PROJECTION_VALUE_TOO_LONG");
+        assertThat(ingestService.ingest(requestAttempt(spring, "attempt-limit", "turn", 1, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_A, "input_summary", "a".repeat(8192)))).outcome())
+                .isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(requestAttempt(spring, "attempt-limit", "turn", 2, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_B, "input_summary", "a".repeat(8193)))).reasonCode())
+                .isEqualTo("SAFE_PROJECTION_VALUE_TOO_LONG");
+        assertThat(ingestService.ingest(requestAttempt(spring, "attempt-limit", "turn", 2, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_B, "intent", "a".repeat(513)))).reasonCode())
+                .isEqualTo("SAFE_PROJECTION_VALUE_TOO_LONG");
+        var wrongSchema = new SessionEventIngestRequest("1.1", "a".repeat(64), "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:30:00Z"), spring, "wrong-schema", "turn", 1, SHARED_TRACE,
+                null, null, null, "COMPLETED", null, Map.of("attempt_id", ATTEMPT_A));
+        assertThat(ingestService.ingest(wrongSchema).reasonCode()).isEqualTo("SAFE_PROJECTION_FIELD_NOT_ALLOWED");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void deduplicatesSpringAttemptsAndKeepsSameSessionAndTraceIdsIsolated() {
+        String sessionId = "attempt-collision";
+        var spring = "mobile-ai-bank-agent";
+        var owner = "jiuwenclaw";
+        var first = requestAttempt(spring, sessionId, "turn", 1, "TURN_FAILED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_A, "attempt_tokens_measured", true, "tokens", 0,
+                        "output_summary", "early failure"));
+        assertThat(ingestService.ingest(first).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(first).outcome()).isEqualTo(SessionEventIngestOutcome.DUPLICATE);
+        assertThat(ingestService.ingest(requestAttempt(spring, sessionId, "turn", 2, "TURN_COMPLETED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_B, "tokens", 10, "output_summary", "new answer"))).outcome())
+                .isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(requestAttempt(spring, sessionId, "turn", 3, "TURN_FAILED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_B, "tokens", 900, "output_summary", "late duplicate"))).outcome())
+                .isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(requestAttempt(owner, sessionId, "turn", 1, "TURN_COMPLETED", SHARED_TRACE,
+                Map.of("output_summary", "other bank", "tokens", 70))).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        span("foreign", owner, "foreign-model", 999);
+        span("own", "mbank-demo", "own-model", 3);
+
+        var service = new SessionService(sessionRepository, turnRepository, spans, factRepository);
+        var own = service.resolveSessionForRead(sessionId, null, null, new SystemQueryScope(null, Set.of("mbank-demo")));
+        var other = service.resolveSessionForRead(sessionId, null, null, new SystemQueryScope(null, Set.of(owner)));
+        assertThat(own.detail()).containsEntry("turnCount", 1).containsEntry("tokens", 10L);
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", spring, sessionId)).hasSize(3);
+        var ownTurn = ((List<Map<String, Object>>) own.detail().get("turns")).get(0);
+        var otherTurn = ((List<Map<String, Object>>) other.detail().get("turns")).get(0);
+        assertThat(ownTurn).containsEntry("aiMessage", "new answer").containsEntry("model", "own-model")
+                .containsEntry("tokens", 10).containsEntry("recordedAttemptTokens", 10L);
+        assertThat(ownTurn.get("attempts")).isEqualTo(List.of(
+                new SessionRequestAttempt(ATTEMPT_A, SHARED_TRACE, "failed", 0),
+                new SessionRequestAttempt(ATTEMPT_B, SHARED_TRACE, "completed", 10)));
+        assertThat(otherTurn).containsEntry("aiMessage", "other bank").containsEntry("model", "foreign-model")
+                .containsEntry("tokens", 70).doesNotContainKey("attempts");
+
+        assertThat(ingestService.ingest(requestAttempt(spring, "attempt-fallback", "turn", 1, "TURN_FAILED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_A, "tokens", 0))).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        var legacyFallback = service.resolveSessionForRead("attempt-fallback", null, null,
+                new SystemQueryScope(null, Set.of("mbank-demo"))).detail();
+        assertThat(legacyFallback).containsEntry("tokens", 3L).containsEntry("tokenSource", "TRACE_TELEMETRY");
+        var waiting = new SessionEventIngestRequest("1.0", "attempt-fallback-2", "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:21:47Z"), spring, "attempt-fallback", "turn", 2, null,
+                null, null, null, "WAITING", null, Map.of("attempt_id", ATTEMPT_B));
+        assertThat(ingestService.ingest(waiting).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        var missing = service.resolveSessionForRead("attempt-fallback", null, null,
+                new SystemQueryScope(null, Set.of("mbank-demo"))).detail();
+        var missingTurn = ((List<Map<String, Object>>) missing.get("turns")).get(0);
+        assertThat(missingTurn).containsEntry("traceId", "").containsEntry("recordedAttemptTokens", null);
+        assertThat(missingTurn.get("attempts")).isEqualTo(List.of(
+                new SessionRequestAttempt(ATTEMPT_A, SHARED_TRACE, "failed", null),
+                new SessionRequestAttempt(ATTEMPT_B, null, "waiting", null)));
+        assertThat(missing).containsEntry("tokens", null);
+    }
+
+    @Test
+    void admitsLongSpringSummariesOnlyForValidatedTerminalAttempts() {
+        var longSummary = "13812345678 " + "a".repeat(8180);
+        assertThat(ingestService.ingest(requestAttempt("mobile-ai-bank-agent", "limits", "turn", 1, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_A, "output_summary", longSummary))).outcome())
+                .isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(turnRepository.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                "mbank-demo", "mobile-ai-bank-agent", "limits").get(0).getAiResponse())
+                .contains("138****5678").doesNotContain("13812345678");
+        assertThat(ingestService.ingest(requestAttempt("mobile-ai-bank-agent", "limits", "turn", 2, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_B, "output_summary", longSummary + "a"))).reasonCode())
+                .isEqualTo("SAFE_PROJECTION_VALUE_TOO_LONG");
+        assertThat(ingestService.ingest(requestAttempt("mobile-ai-bank-agent", "limits", "turn", 3, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", "not-an-id"))).reasonCode()).isEqualTo("ATTEMPT_ID_INVALID");
+        assertThat(ingestService.ingest(requestAttempt("jiuwenclaw", "limits", "turn", 1, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_A))).reasonCode()).isEqualTo("SAFE_PROJECTION_FIELD_NOT_ALLOWED");
+        assertThat(ingestService.ingest(requestAttempt("mobile-ai-bank-agent", "limits", "turn", 4, "TURN_STARTED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_A))).reasonCode()).isEqualTo("SAFE_PROJECTION_FIELD_NOT_ALLOWED");
+        assertThat(ingestService.ingest(requestAttempt("jiuwenclaw", "limits", "turn", 2, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("output_summary", longSummary))).reasonCode()).isEqualTo("SAFE_PROJECTION_VALUE_TOO_LONG");
+        assertThat(ingestService.ingest(requestAttempt("mobile-ai-bank-agent", "limits", "turn", 5, "TURN_COMPLETED",
+                SHARED_TRACE, Map.of("attempt_id", ATTEMPT_B, "attempt_tokens_measured", true))).reasonCode())
+                .isEqualTo("ATTEMPT_TOKEN_EVIDENCE_INVALID");
+    }
+
+    private SessionEventIngestRequest requestAttempt(String producer, String sessionId, String turnId, long sequence,
+            String type, String traceId, Map<String, Object> projection) {
+        return new SessionEventIngestRequest("1.0", sessionId + "-" + sequence, type,
+                Instant.parse("2026-08-25T03:21:45Z").plusSeconds(sequence), producer, sessionId, turnId,
+                sequence, traceId, null, null, null, "TURN_FAILED".equals(type) ? "FAILED" : "COMPLETED", null, projection);
+    }
+
+    private void span(String id, String system, String model, int tokens) {
+        var span = new SpanEntity();
+        span.setTraceId(SHARED_TRACE);
+        span.setSpanId(id);
+        span.setSystemKey(system);
+        span.setStartTime(Instant.parse("2026-08-25T03:21:45Z"));
+        span.setAttributes("{\"gen_ai.request.model\":\"" + model + "\",\"ai.token.output\":" + tokens + "}");
+        spans.saveAndFlush(span);
+    }
 
     @org.springframework.boot.test.context.TestConfiguration
     static class PresentationOwnerDirectory {

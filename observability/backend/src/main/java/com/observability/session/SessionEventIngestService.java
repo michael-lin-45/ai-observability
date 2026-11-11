@@ -4,20 +4,27 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
+import com.observability.ingest.DemoSystemRegistrar;
 import com.observability.ingest.SystemResolution;
 import com.observability.ingest.SystemResolver;
 import com.observability.ingest.GraphIdentitySafety;
 import com.observability.metrics.MetricRejectionLedger;
+import com.observability.security.IngestServicePrincipal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
 @Service
@@ -218,15 +225,15 @@ public class SessionEventIngestService {
 
         // Only an explicit new-root capability opts the old cancellation into this check.
         // Pure legacy 1.0, including SEC-03 UNKNOWN behavior, is unchanged.
-        String registeredRootSystem = null;
+        String registeredOwnerSystem = null;
         if (rootCancelBoundary) {
             if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion())
                     || !"SESSION_CANCELLED".equals(request.eventType()) || !"CANCELLED".equals(request.status())) {
                 return SessionEventIngestResult.invalid(request.eventId(), "ROOT_CANCEL_CAPABILITY_MISMATCH");
             }
-            registeredRootSystem = stampSystem(request.producer());
-            if (systemResolver == null || registeredRootSystem == null || registeredRootSystem.isBlank()
-                    || SystemResolution.UNKNOWN.equalsIgnoreCase(registeredRootSystem)) {
+            registeredOwnerSystem = stampSystem(request.producer());
+            if (systemResolver == null || registeredOwnerSystem == null || registeredOwnerSystem.isBlank()
+                    || SystemResolution.UNKNOWN.equalsIgnoreCase(registeredOwnerSystem)) {
                 return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
             }
         }
@@ -246,6 +253,20 @@ public class SessionEventIngestService {
             return SessionEventIngestResult.invalid(request.eventId(), contractError);
         }
 
+        if (request.safeProjection().containsKey(SessionRequestAttempt.ID_FIELD)) {
+            var resolution = systemResolver == null ? SystemResolution.unregistered() : systemResolver.resolveProducer(request.producer());
+            if (!resolution.matched() || !DemoSystemRegistrar.DEMO_SYSTEM_KEY.equals(resolution.systemKey())) {
+                return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
+            }
+            registeredOwnerSystem = resolution.systemKey();
+            var authentication = SecurityContextHolder.getContext().getAuthentication();
+            if (authentication == null || !authentication.isAuthenticated()
+                    || !(authentication.getPrincipal() instanceof IngestServicePrincipal principal)
+                    || !principal.allowedSystems().contains(registeredOwnerSystem)) {
+                throw new SpringAttemptScopeDenied();
+            }
+        }
+
         if (inboxRepository.existsByProducerAndEventId(request.producer(), request.eventId())) {
             return classifyDuplicate(request);
         }
@@ -261,7 +282,7 @@ public class SessionEventIngestService {
         }
 
         Instant receivedAt = Instant.now();
-        String systemKey = rootCancelBoundary ? registeredRootSystem : stampSystem(request.producer());
+        String systemKey = registeredOwnerSystem != null ? registeredOwnerSystem : stampSystem(request.producer());
         if (isInputSchema(request) && (systemResolver == null || systemKey == null || systemKey.isBlank()
                 || SystemResolution.UNKNOWN.equalsIgnoreCase(systemKey))) {
             return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
@@ -328,6 +349,20 @@ public class SessionEventIngestService {
 
     private String validateCurrentContract(SessionEventIngestRequest request) {
         String eventType = normalize(request.eventType());
+        boolean hasAttempt = request.safeProjection().containsKey(SessionRequestAttempt.ID_FIELD);
+        if (hasAttempt) {
+            if (!SessionRequestAttempt.isSource(request.schemaVersion(), request.producer(), request.eventType())) {
+                return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+            }
+            if (!SessionRequestAttempt.validId(request.safeProjection().get(SessionRequestAttempt.ID_FIELD))) {
+                return "ATTEMPT_ID_INVALID";
+            }
+        }
+        if (request.safeProjection().containsKey(SessionRequestAttempt.TOKENS_MEASURED_FIELD)
+                && (!hasAttempt || !Boolean.TRUE.equals(request.safeProjection().get(SessionRequestAttempt.TOKENS_MEASURED_FIELD))
+                    || !(request.safeProjection().get("tokens") instanceof Integer tokens) || tokens < 0)) {
+            return "ATTEMPT_TOKEN_EVIDENCE_INVALID";
+        }
         if (isInputSchema(request)) {
             if (!request.eventId().matches("[0-9a-f]{64}")) return "EVENT_ID_INVALID";
             if (blank(request.eventType()) || !INPUT_SETTLEMENTS.containsKey(request.eventType())) return "EVENT_TYPE_INVALID";
@@ -365,6 +400,8 @@ public class SessionEventIngestService {
         }
         for (var entry : request.safeProjection().entrySet()) {
             if (!SAFE_PROJECTION_FIELDS.contains(entry.getKey())
+                    && !SessionRequestAttempt.ID_FIELD.equals(entry.getKey())
+                    && !SessionRequestAttempt.TOKENS_MEASURED_FIELD.equals(entry.getKey())
                     && !(isInputSchema(request) && "outcome_reason".equals(entry.getKey()))) {
                 return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
             }
@@ -406,11 +443,13 @@ public class SessionEventIngestService {
                     && !(value instanceof Boolean)) {
                 return "SAFE_PROJECTION_VALUE_INVALID";
             }
-            if (value instanceof String text && text.length() > 512) {
+            int maxLength = hasAttempt && ("input_summary".equals(entry.getKey()) || "output_summary".equals(entry.getKey()))
+                    ? 8192 : 512;
+            if (value instanceof String text && text.length() > maxLength) {
                 return "SAFE_PROJECTION_VALUE_TOO_LONG";
             }
         }
-        try { projectionMasking.mask(request.safeProjection()); }
+        try { maskProjection(request.safeProjection()); }
         catch (IllegalArgumentException unsafe) { return unsafe.getMessage(); }
         return null;
     }
@@ -488,10 +527,20 @@ public class SessionEventIngestService {
 
     private String serializeProjection(SessionEventIngestRequest request) {
         try {
-            return objectMapper.writeValueAsString(projectionMasking.mask(request.safeProjection()));
+            return objectMapper.writeValueAsString(maskProjection(request.safeProjection()));
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Safe projection cannot be serialized", exception);
         }
+    }
+
+    private Map<String, Object> maskProjection(Map<String, Object> projection) {
+        if (!projection.containsKey(SessionRequestAttempt.ID_FIELD)) return projectionMasking.mask(projection);
+        var content = new LinkedHashMap<>(projection);
+        Object attemptId = content.remove(SessionRequestAttempt.ID_FIELD);
+        // The envelope check admits a structured UUID from the request producer only.
+        var masked = projectionMasking.mask(content);
+        masked.put(SessionRequestAttempt.ID_FIELD, attemptId);
+        return masked;
     }
 
     private String digest(SessionEventIngestRequest request) {
@@ -519,6 +568,12 @@ public class SessionEventIngestService {
             rejectionLedger.record(resolution.systemKey(), producer, "UNREGISTERED_SYSTEM", null);
         }
         return resolution.systemKey();
+    }
+
+    static final class SpringAttemptScopeDenied extends ResponseStatusException {
+        SpringAttemptScopeDenied() {
+            super(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
+        }
     }
 
     private static boolean blank(String value) {

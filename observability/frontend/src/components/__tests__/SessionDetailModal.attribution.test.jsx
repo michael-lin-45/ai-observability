@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import SessionDetailModal from '../SessionDetailModal';
+import { getActiveLocale, setActiveLocale } from '../../i18n/locale';
 
 /**
  * T5-D（设计 72 §N.10.1 归属与导航）：会话详情头部保全 systemKey/producer；
@@ -99,4 +100,34 @@ test('轮次 Trace 跳转同样传递会话三元组身份', () => {
     systemKey: 'crm',
     producer: 'producer-a',
   });
+});
+
+test('request attempts are localized and trace links require the resolved session identity', () => {
+  const original = getActiveLocale();
+  const onTraceClick = vi.fn();
+  const session = {
+    ...baseSession,
+    systemKey: 'mbank-demo',
+    producer: 'mobile-ai-bank-agent',
+    turns: [{ turnNumber: 1, attempts: [
+      { attemptId: 'first-id', traceId: 'shared-trace', status: 'failed', tokens: 0 },
+      { attemptId: 'second-id', traceId: null, status: 'waiting', tokens: null },
+    ], recordedAttemptTokens: null }],
+  };
+  try {
+    setActiveLocale('en-US');
+    const { rerender } = render(<SessionDetailModal session={session} visible onClose={() => {}} onTraceClick={onTraceClick} />);
+    expect(screen.getByRole('region', { name: 'Recorded request attempts' })).toHaveTextContent('0 Token');
+    expect(screen.getByRole('region', { name: 'Recorded request attempts' })).toHaveTextContent('Request awaiting input');
+    expect(screen.queryByText(/Recorded attempt tokens:/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View trace for attempt 2' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View trace for attempt 1' }));
+    expect(onTraceClick).toHaveBeenCalledWith('shared-trace', {
+      systemKey: 'mbank-demo', producer: 'mobile-ai-bank-agent', sessionId: 'sess-1', sourceSystemKey: 'mbank-demo',
+    });
+    rerender(<SessionDetailModal session={{ ...session, producer: null }} visible onClose={() => {}} onTraceClick={onTraceClick} />);
+    expect(screen.queryByRole('button', { name: 'View trace for attempt 1' })).toBeNull();
+  } finally {
+    setActiveLocale(original);
+  }
 });

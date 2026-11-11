@@ -35,6 +35,7 @@ function SessionViewerPage() {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [detailNotice, setDetailNotice] = useState(null);
   const searchAbortRef = useRef(null);
 
   // Pagination state
@@ -113,7 +114,10 @@ function SessionViewerPage() {
     restoreHandledRef.current = false;
   }, [scopeGeneration]);
 
-  useEffect(() => { setAppliedSystems([]); }, [scopeGeneration]);
+  useEffect(() => {
+    setAppliedSystems([]);
+    setDetailNotice(null);
+  }, [scopeGeneration]);
 
   // L8：首次挂载与 generation 变化（切系统/切账户/授权变更）时自动加载；
   // 筛选条件变化仍由用户点「查询」触发，避免输入即查询。
@@ -149,6 +153,7 @@ function SessionViewerPage() {
     const hasIdentity = Boolean(session.systemKey && session.producer);
     const candidatePage = Number.isInteger(session.candidatePage) ? session.candidatePage : null;
     setError(null);
+    setDetailNotice(null);
     if (candidatePage == null) {
       setSessionCandidates([]);
       setCandidatePageMeta(null);
@@ -156,11 +161,11 @@ function SessionViewerPage() {
     setModalVisible(false);
     setSelectedSession(null);
     if (Boolean(session.systemKey) !== Boolean(session.producer)) {
-      setError('会话深链必须提供完整身份（systemKey 与 producer）。');
+      setDetailNotice('会话深链必须提供完整身份（systemKey 与 producer）。');
       return;
     }
     if (validateScope && hasIdentity && !expectedSystems.includes(session.systemKey)) {
-      setError('会话不存在或无权访问；请确认当前系统范围。');
+      setDetailNotice('会话不存在或无权访问');
       return;
     }
     setDetailLoading(true);
@@ -178,7 +183,8 @@ function SessionViewerPage() {
       if (!detail || (validateScope && !expectedSystems.includes(detail.systemKey))
         || detail.sessionId !== session.sessionId
         || (hasIdentity && (detail.systemKey !== session.systemKey || detail.producer !== session.producer))) {
-        throw new Error('会话不存在或无权访问');
+        setDetailNotice('会话不存在或无权访问');
+        return;
       }
       setSelectedSession(transformSessionDetail(detail));
       setModalVisible(true);
@@ -211,10 +217,12 @@ function SessionViewerPage() {
             total,
           });
         } else {
-          setError('会话候选身份与当前系统范围不一致，已停止呈现。');
+          setDetailNotice('会话候选身份与当前系统范围不一致，已停止呈现。');
         }
+      } else if (err?.response?.status === 404) {
+        setDetailNotice('会话不存在或无权访问');
       } else {
-        setError(err?.response?.status === 404 ? '会话不存在或无权访问' : err.message || '会话详情加载失败');
+        setError(err.message || '会话详情加载失败');
       }
     } finally {
       if (current()) setDetailLoading(false);
@@ -262,6 +270,7 @@ function SessionViewerPage() {
           ...(context.systemKey && context.producer
             ? { systemKey: context.systemKey, producer: context.producer }
             : {}),
+          ...(context.sourceSystemKey ? { sourceSystemKey: context.sourceSystemKey } : {}),
         }
         : undefined;
       openTraceDetail(traceId, returnContext);
@@ -289,11 +298,27 @@ function SessionViewerPage() {
         </div>
       )}
 
+      {detailNotice && (
+        <div role="status" style={{
+          padding: 10,
+          background: '#f5f8fc',
+          border: '1px solid #d6e2ef',
+          borderRadius: 6,
+          color: '#284966',
+          fontSize: 12,
+        }}>
+          {phrase(detailNotice)}
+        </div>
+      )}
+
       {/* 筛选栏 */}
       <SessionFilter
         filters={filters}
         onChange={handleFilterChange}
-        onSearch={() => handleSearch(0)}
+        onSearch={() => {
+          setDetailNotice(null);
+          handleSearch(0);
+        }}
       />
 
       {/* 会话列表 */}

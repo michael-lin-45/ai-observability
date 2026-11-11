@@ -6,6 +6,7 @@ import com.observability.model.SessionTurn;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.SpanRepository;
+import com.observability.session.SessionRequestAttempt;
 import com.observability.model.SpanEntity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -351,9 +352,17 @@ public class SessionService {
                                 session.getSystemKey(), session.getProducer(), session.getSessionId());
         Map<String, String> reasons = new HashMap<>();
         Map<String, com.observability.session.SessionFactEvent> businessFacts = new HashMap<>();
+        Map<String, Map<String, SessionRequestAttempt>> attemptsByTurn = new HashMap<>();
         for (com.observability.session.SessionFactEvent fact : sessionFacts) {
             if (fact.getEventType() != null && Set.of("TURN_COMPLETED", "TURN_FAILED", "TURN_WAITING_USER").contains(fact.getEventType())
-                    && fact.getTurnId() != null) businessFacts.putIfAbsent(fact.getTurnId(), fact);
+                    && fact.getTurnId() != null) {
+                businessFacts.putIfAbsent(fact.getTurnId(), fact);
+                SessionRequestAttempt attempt = SessionRequestAttempt.from(fact, readProjection(fact.getSafeProjectionJson()));
+                if (attempt != null) {
+                    attemptsByTurn.computeIfAbsent(fact.getTurnId(), ignored -> new LinkedHashMap<>())
+                            .putIfAbsent(attempt.attemptId(), attempt);
+                }
+            }
             if ("1.1".equals(fact.getSchemaVersion())
                     && "TURN_WAITING_USER".equals(fact.getEventType())
                     && "WAITING_USER".equals(fact.getStatus())
@@ -365,6 +374,13 @@ public class SessionService {
         List<Map<String, Object>> turnVOs = new ArrayList<>();
         for (SessionTurn turn : turns) {
             Map<String, Object> view = toTurnVO(turn);
+            var recordedAttempts = attemptsByTurn.get(turn.getTurnId());
+            if (recordedAttempts != null) {
+                var attempts = List.copyOf(recordedAttempts.values());
+                view.put("attempts", attempts);
+                view.put("recordedAttemptTokens", attempts.stream().allMatch(attempt -> attempt.tokens() != null)
+                        ? attempts.stream().mapToLong(SessionRequestAttempt::tokens).sum() : null);
+            }
             if (reasons.containsKey(turn.getTurnId())) view.put("outcomeReason", reasons.get(turn.getTurnId()));
             view.putAll(businessResultView(businessFacts.get(turn.getTurnId()), session.getSystemKey()));
             view.put("presentation", presentationView(businessFacts.get(turn.getTurnId())));
@@ -659,8 +675,8 @@ public class SessionService {
         String resolvedModel = null;
         Long resolvedTtft = null;
         try {
-            if (t.getTraceId() != null) {
-                List<SpanEntity> spans = spanRepository.findByTraceIdOrderByStartTimeAsc(t.getTraceId());
+            if (t.getTraceId() != null && t.getSystemKey() != null) {
+                List<SpanEntity> spans = spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(t.getTraceId(), t.getSystemKey());
                 if (spans != null && !spans.isEmpty()) {
                     for (SpanEntity s : spans) {
                         if (t.getSystemKey() != null && !t.getSystemKey().equals(s.getSystemKey())) continue;
@@ -817,7 +833,7 @@ public class SessionService {
             }
             if (traceIds.isEmpty()) return null;
 
-            List<SpanEntity> spans = spanRepository.findByTraceIdIn(traceIds);
+            List<SpanEntity> spans = spanRepository.findByTraceIdInAndSystemKeyIn(traceIds, List.of(session.getSystemKey()));
             if (spans == null || spans.isEmpty()) return null;
 
             boolean found = false;

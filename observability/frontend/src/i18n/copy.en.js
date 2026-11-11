@@ -1,5 +1,13 @@
 // System-owned UI copy only. Never rewrite stored records or business values.
 export const additionalPhrases = {
+  "会话不存在或无权访问": "Session not found or access denied",
+  "会话深链必须提供完整身份（systemKey 与 producer）。": "The session link must include both systemKey and producer.",
+  "会话候选身份与当前系统范围不一致，已停止呈现。": "Session matches could not be verified for the current system scope.",
+  "已记录尝试 Token 合计 {0}": "Recorded attempt tokens: {0}",
+  "请求完成": "Request completed",
+  "请求等待输入": "Request awaiting input",
+  "请求已取消": "Request cancelled",
+  "查看尝试 {0} 的 Trace": "View trace for attempt {0}",
   "此 Trace 未采集所请求的 Span": "The requested span was not collected for this trace",
   "节点输入": "Node input",
   "节点输出": "Node output",

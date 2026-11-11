@@ -4,10 +4,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -136,6 +138,10 @@ public class SessionMaterializer {
             if (state.inputSettled && !"1.1".equals(fact.getSchemaVersion())) {
                 continue;
             }
+            SessionRequestAttempt attempt = SessionRequestAttempt.from(fact, projection);
+            if (attempt != null && !state.beginAttempt(attempt.attemptId())) {
+                continue;
+            }
             state.sequenceNo = Math.max(state.sequenceNo, fact.getSequenceNo());
             state.timestamp = later(state.timestamp, fact.getOccurredAt());
             state.traceId = text(fact.getTraceId(), state.traceId);
@@ -147,7 +153,7 @@ public class SessionMaterializer {
             state.agentPath = text(projection.get("agent_path"), state.agentPath);
             state.confidence = decimal(projection.get("confidence"), state.confidence);
             state.durationMs = whole(projection.get("duration_ms"), state.durationMs);
-            state.tokens = integer(projection.get("tokens"), state.tokens);
+            state.tokens = attempt == null ? integer(projection.get("tokens"), state.tokens) : attempt.tokens();
             state.rerouted = state.rerouted || bool(projection.get("rerouted"));
 
             if ("1.1".equals(fact.getSchemaVersion())) {
@@ -421,6 +427,7 @@ public class SessionMaterializer {
 
         private final String turnId;
         private final long firstSequence;
+        private final Set<String> requestAttempts = new HashSet<>();
         private long sequenceNo;
         private Instant timestamp;
         private String inputSummary;
@@ -443,6 +450,23 @@ public class SessionMaterializer {
             this.firstSequence = firstSequence;
             this.sequenceNo = firstSequence;
             this.timestamp = timestamp;
+        }
+
+        private boolean beginAttempt(String attemptId) {
+            if (!requestAttempts.add(attemptId)) return false;
+            // The producer reports a complete projection for each HTTP attempt.
+            inputSummary = null;
+            outputSummary = null;
+            intent = null;
+            agentPath = null;
+            confidence = null;
+            durationMs = null;
+            tokens = null;
+            traceId = null;
+            graphRunId = null;
+            payloadRef = null;
+            rerouted = false;
+            return true;
         }
     }
 }

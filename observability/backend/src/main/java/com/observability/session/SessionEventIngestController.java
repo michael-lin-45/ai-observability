@@ -46,13 +46,18 @@ public class SessionEventIngestController {
                 results.add(batchResult(response));
                 continue;
             }
-            var outcome = rootCancelBoundary == null ? ingestService.ingest(request) : ingestService.ingest(request, true);
-            if (outcome.outcome() == SessionEventIngestOutcome.INVALID) {
-                String id = ingestService.quarantineMalformedPayload(item, "INVALID_PAYLOAD");
-                response = SessionEventHttpResponses.of(HttpStatus.UNPROCESSABLE_ENTITY, "SESSION_EVENT_INVALID",
-                        id, "QUARANTINED", "INVALID_PAYLOAD");
-            } else {
-                response = SessionEventHttpResponses.forOutcome(outcome);
+            try {
+                var outcome = rootCancelBoundary == null ? ingestService.ingest(request) : ingestService.ingest(request, true);
+                if (outcome.outcome() == SessionEventIngestOutcome.INVALID) {
+                    String id = ingestService.quarantineMalformedPayload(item, "INVALID_PAYLOAD");
+                    response = SessionEventHttpResponses.of(HttpStatus.UNPROCESSABLE_ENTITY, "SESSION_EVENT_INVALID",
+                            id, "QUARANTINED", "INVALID_PAYLOAD");
+                } else {
+                    response = SessionEventHttpResponses.forOutcome(outcome);
+                }
+            } catch (SessionEventIngestService.SpringAttemptScopeDenied denied) {
+                response = SessionEventHttpResponses.of(HttpStatus.FORBIDDEN, "SESSION_EVENT_SCOPE_DENIED",
+                        request.eventId(), "REJECTED", denied.getReason());
             }
             results.add(batchResult(response));
         }
