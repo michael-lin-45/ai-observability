@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 SIGNALS = {f"/v1/{signal}": signal for signal in ("traces", "metrics", "logs")}
+BANK_PATHS = {"/api/v1/sessions/events": "sessions", "/api/v1/sessions/events/batch": "sessions",
+              "/api/v1/graph-topologies": "graph-topologies", "/api/v1/graph-runs": "graph-runs"}
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -54,6 +56,10 @@ class Recorder:
         self.expected = {}
         self.attempts = []
         self.binding = None
+        self.retain_bank_wire = bool(getattr(args, "retain_bank_wire", False))
+        self.bank_proof_file = self.run_dir / "bank-ingest-wire-proof.json"
+        self.bank_attempts, self.bank_expected = [], {}
+        self.bank_wire_dirs = {v: self.run_dir / ("bank-" + v + "-wire") for v in set(BANK_PATHS.values())} if self.retain_bank_wire else {}
         retained = set(getattr(args, "retain_wire_signal", []))
         if args.retain_trace_wire:
             retained.add("traces")
@@ -66,7 +72,9 @@ class Recorder:
         self.wire_dir = self.wire_dirs.get("traces")  # Preserve the existing trace-only interface/path.
         if self.proof_file.exists() or self.binding_file.exists():
             raise ValueError("Recorder run already has a binding or proof")
-        for directory in self.wire_dirs.values():
+        if self.retain_bank_wire and self.bank_proof_file.exists():
+            raise ValueError("Bank wire proof already exists")
+        for directory in [*self.wire_dirs.values(), *self.bank_wire_dirs.values()]:
             directory.mkdir()
 
     def collector_pid(self):
@@ -83,18 +91,21 @@ class Recorder:
             except (FileNotFoundError, ValueError, AttributeError):
                 return None
 
-    def publish(self, collector_pid):
+    def publish(self, collector_pid, bank=False):
         snapshot = {
             **self.identity,
             "collectorPid": collector_pid,
-            "expected": list(self.expected.values()),
-            "attempts": self.attempts,
+            "expected": list((self.bank_expected if bank else self.expected).values()),
+            "attempts": self.bank_attempts if bank else self.attempts,
         }
-        temp = self.proof_file.with_suffix(".next")
+        proof_file = self.bank_proof_file if bank else self.proof_file
+        if bank:
+            snapshot["sourcePlane"] = "BANK_API_CHANNEL_NOT_PROCESS_ATTESTATION"
+        temp = proof_file.with_suffix(".next")
         temp.write_text(json.dumps(snapshot, separators=(",", ":")), encoding="utf-8")
         for attempt in range(5):
             try:
-                temp.replace(self.proof_file)
+                temp.replace(proof_file)
                 return
             except PermissionError:
                 if attempt == 4:
@@ -102,7 +113,7 @@ class Recorder:
                 time.sleep(0.02)
 
     def save_wire(self, attempt, name, raw):
-        directory = self.wire_dirs.get(attempt["signal"])
+        directory = (self.bank_wire_dirs if attempt.get("sourcePlane") == "BANK_API" else self.wire_dirs).get(attempt["signal"])
         if directory is None:
             return
         path = directory / f"attempt-{attempt['physicalAttempt']:06d}.{name}.bin"
@@ -114,22 +125,27 @@ class Recorder:
             "path": path.relative_to(self.run_dir).as_posix(), "bytes": len(raw), "sha256": digest(raw),
         }
 
-    def begin(self, collector_pid, signal, raw, content_type=None):
+    def begin(self, collector_pid, signal, raw, content_type=None, bank=False, request_path=None, headers=None):
         key = digest(raw)
         with self.lock:
             expected = {"signal": signal, "bodySha256": key}
             if signal == "traces":
                 expected["recordCount"] = trace_count(raw)
-            self.expected.setdefault((signal, key), expected)
+            expected_map = self.bank_expected if bank else self.expected
+            attempts = self.bank_attempts if bank else self.attempts
+            expected_map.setdefault((signal, key), expected)
             attempt = {
-                "physicalAttempt": len(self.attempts) + 1, "signal": signal, "bodySha256": key,
+                "physicalAttempt": len(attempts) + 1, "signal": signal, "bodySha256": key,
                 "platformResponseState": "NOT_RECEIVED", "collectorResponseFlushed": False,
             }
             if content_type is not None:
                 attempt["requestContentType"] = content_type
+            if bank:
+                attempt.pop("collectorResponseFlushed", None)
+                attempt.update(sourcePlane="BANK_API", requestPath=request_path, sourceResponseFlushed=False, upstreamRequestState="NOT_SENT", requestContentEncoding=headers.get("Content-Encoding"), idempotencyKey=headers.get("Idempotency-Key"), rootCancel=headers.get("X-OpenJiuwen-Root-Cancel"))
             self.save_wire(attempt, "request", raw)
-            self.attempts.append(attempt)
-            self.publish(collector_pid)
+            attempts.append(attempt)
+            self.publish(collector_pid, bank)
             return attempt
 
     def observe_response(self, collector_pid, attempt, state, status, raw=None):
@@ -140,7 +156,14 @@ class Recorder:
                 self.save_wire(attempt, name, raw)
                 if state == "COMPLETE":
                     attempt["responseSha256"] = digest(raw)
-            self.publish(collector_pid)
+            self.publish(collector_pid, attempt.get("sourcePlane") == "BANK_API")
+
+    def observe_upstream(self, collector_pid, attempt, raw, state):
+        with self.lock:
+            attempt["upstreamRequestState"] = state
+            if raw is not None:
+                self.save_wire(attempt, "upstreamRequest", raw)
+            self.publish(collector_pid, True)
 
     def finish(self, collector_pid, attempt, status, body, content_type="application/json"):
         try:
@@ -154,10 +177,25 @@ class Recorder:
             data = {}
         with self.lock:
             attempt.update(http=status, appCode=envelope.get("code"), responseContentType=content_type,
-                           responseSha256=digest(body), collectorResponseFlushed=True)
+                           responseSha256=digest(body))
+            attempt["sourceResponseFlushed" if attempt.get("sourcePlane") == "BANK_API" else "collectorResponseFlushed"] = True
             if attempt["signal"] == "traces":
                 attempt.update({key: data.get(key) for key in ("parsed", "failed", "quarantined", "partial")})
-            self.publish(collector_pid)
+            self.publish(collector_pid, attempt.get("sourcePlane") == "BANK_API")
+
+
+class EntityRecordingConnection(http.client.HTTPConnection):
+    """Pinned stdlib sends headers once, then byte-body chunks. Never retain header bytes."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._header_sent = False
+        self.entity_parts = []
+    def send(self, data):
+        super().send(data)
+        if not self._header_sent:
+            self._header_sent = True
+        else:
+            self.entity_parts.append(bytes(data))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -188,7 +226,8 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(200, body)
 
     def do_POST(self):
-        signal = SIGNALS.get(self.path)
+        bank = self.recorder.retain_bank_wire and self.path in BANK_PATHS
+        signal = BANK_PATHS[self.path] if bank else SIGNALS.get(self.path)
         if signal is None:
             self.send_error(404)
             return
@@ -203,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
         content_type = self.headers.get("Content-Type", "")
         if (self.headers.get("Content-Encoding", "identity") != "identity"
                 or self.headers.get("Transfer-Encoding")
-                or self.headers.get_content_type() not in {"application/json", "application/x-protobuf"}):
+                or self.headers.get_content_type() not in ({"application/json"} if bank else {"application/json", "application/x-protobuf"})):
             self.send_error(415)
             return
         try:
@@ -222,17 +261,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            attempt = self.recorder.begin(collector_pid, signal, raw, content_type)
+            attempt = self.recorder.begin(collector_pid, signal, raw, content_type, bank, self.path, self.headers)
         except OSError:
             os._exit(1)  # A stale proof must lose its live recorder owner.
-        connection = http.client.HTTPConnection("127.0.0.1", self.recorder.backend_port, timeout=6)
+        connection_class = EntityRecordingConnection if bank else http.client.HTTPConnection
+        connection = connection_class("127.0.0.1", self.recorder.backend_port, timeout=6)
         status = None
         body = None
         response_state = "NOT_RECEIVED"
         try:
-            connection.request("POST", self.path, body=raw, headers={
-                "Content-Type": content_type, "Authorization": self.recorder.platform_authorization,
-            })
+            forward_headers = {"Content-Type": content_type, "Authorization": self.recorder.platform_authorization}
+            if bank:
+                for name in ("Accept", "Idempotency-Key", "X-OpenJiuwen-Root-Cancel"):
+                    if self.headers.get(name) is not None:
+                        forward_headers[name] = self.headers[name]
+            connection.request("POST", self.path, body=raw, headers=forward_headers)
+            if bank:
+                emitted = b"".join(connection.entity_parts)
+                self.recorder.observe_upstream(collector_pid, attempt, emitted, "SENT_BY_HTTP_CLIENT" if emitted == raw else "ENTITY_MISMATCH")
             reply = connection.getresponse()
             status = reply.status
             expected_length = reply.length
@@ -249,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, http.client.HTTPException):
             response_state = "READ_FAILED" if status is not None else "NOT_RECEIVED"
         finally:
+            if bank and attempt["upstreamRequestState"] == "NOT_SENT":
+                self.recorder.observe_upstream(collector_pid, attempt, None, "SEND_FAILED_PREFIX_NOT_CAPTURED")
             connection.close()
         try:
             self.recorder.observe_response(collector_pid, attempt, response_state, status, body)
@@ -275,6 +323,8 @@ def main():
     parser.add_argument("--backend-port", type=int, required=True)
     parser.add_argument("--backend-pid", type=int, required=True)
     parser.add_argument("--freeze-sha256", required=True)
+    parser.add_argument("--retain-bank-wire", action="store_true",
+                        help="Enable exact bank ingest POST paths and retain entity bytes in separate bank ledger")
     parser.add_argument("--retain-trace-wire", action="store_true",
                         help="Retain trace request and response entity bytes in the private run directory")
     parser.add_argument("--retain-wire-signal", choices=("traces", "metrics", "logs"),
