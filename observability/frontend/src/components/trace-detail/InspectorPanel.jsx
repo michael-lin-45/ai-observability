@@ -1,3 +1,5 @@
+import { useI18n } from '../../i18n/I18nProvider';
+import { phrase } from '../../i18n/phrases';
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
 import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo, displayDuration } from './tvdModel';
@@ -55,6 +57,7 @@ export default function InspectorPanel({
   onOpenReader,
   showLocate = true,
 }) {
+  useI18n();
   if (!span) {
     return (
       <aside className="tvd-detail" id="tvd-detail" data-testid="tvd-detail">
@@ -101,8 +104,13 @@ export default function InspectorPanel({
           </span>
           <span className="tvd-tag">
             <span dangerouslySetInnerHTML={ic('clock')} />
-            {fmtD(isOverview && wall ? wall.durationMs : displayDuration(shown, tvd))}
+            {isOverview && <span>{phrase('Trace 概览')} · </span>}
+            {isOverview && tvd.totalDurationMs == null && !(shown.rawDurationMs < 0) ? phrase('不可用') : fmtD(isOverview && wall ? wall.durationMs : displayDuration(shown, tvd))}
           </span>
+          {isOverview && shown.type === 'graph' && (
+            <span className="tvd-tag" data-testid="tvd-selected-span-duration">{phrase('当前图运行')} {fmtD(displayDuration(shown, tvd))}</span>
+          )}
+          {isOverview && tvd.durationReason === 'BUSINESS_ENVELOPE' && <span className="tvd-tag" data-testid="tvd-duration-source">{phrase('Trace 时长来源：业务包络')}</span>}
           {shown.clockSkewReason && (
             <span
               className="tvd-tag tvd-clock-skew"
@@ -114,10 +122,10 @@ export default function InspectorPanel({
             </span>
           )}
           {isOverview && wallStart && (
-            <span className="tvd-tag" data-testid="tvd-wall-start">开始 {wallStart}</span>
+            <span className="tvd-tag" data-testid="tvd-wall-start">{phrase(isOverview ? 'Trace 开始' : '开始')} {wallStart}</span>
           )}
-          {isOverview && wallEnd && (
-            <span className="tvd-tag" data-testid="tvd-wall-end">结束 {wallEnd}</span>
+          {isOverview && wallEnd && tvd.totalDurationMs != null && (
+            <span className="tvd-tag" data-testid="tvd-wall-end">{phrase('Trace 结束')} {wallEnd}</span>
           )}
           {!isRoot && !isOverview && <span className="tvd-tag">起点 +{fmtD(shown.s || 0)}</span>}
           {!isOverview && shown.model && <span className="tvd-tag">{shown.model}</span>}

@@ -1,5 +1,13 @@
 // System-owned UI copy only. Never rewrite stored records or business values.
 export const additionalPhrases = {
+  "Trace 概览": "Trace overview",
+  "当前图运行": "Selected graph run",
+  "Trace 时长来源：业务包络": "Trace duration source: business envelope",
+  "Trace 开始": "Trace start",
+  "Trace 结束": "Trace end",
+  "业务包络时长": "Business envelope duration",
+  "首响超过时长区间，计时口径待核": "First response exceeds the duration interval; timing needs review",
+
   "会话不存在或无权访问": "Session not found or access denied",
   "会话深链必须提供完整身份（systemKey 与 producer）。": "The session link must include both systemKey and producer.",
   "会话候选身份与当前系统范围不一致，已停止呈现。": "Session matches could not be verified for the current system scope.",

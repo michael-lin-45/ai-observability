@@ -544,6 +544,7 @@ export function buildTvdTrace(trace, opts = {}) {
     fieldEvidence: trace.fieldEvidence || {},
     totalMs,
     totalDurationMs,
+    durationReason: trace.durationReason ?? null,
     e2eFirstMs,
     traceStartEpochMs,
     statusCode: String(trace.statusCode || trace.status || 'UNSET').toUpperCase(),

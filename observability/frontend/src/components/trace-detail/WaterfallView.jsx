@@ -1,3 +1,5 @@
+import { phrase } from '../../i18n/phrases';
+import { useI18n } from '../../i18n/I18nProvider';
 import React, { useMemo, useRef } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok } from './tvdTokens';
 import { barGeom, selfDuration, SLOW_MS, displayDuration, isChatHttpHat } from './tvdModel';
@@ -82,6 +84,7 @@ export default function WaterfallView({
   businessFilterOn,
   onToggleBusinessFilter,
 }) {
+  useI18n();
   const total = tvd.totalMs || 1;
   const timeScaleAvailable = tvd.totalDurationMs != null;
   const e2eFrac = timeScaleAvailable && tvd.e2eFirstMs != null && total > 0 ? tvd.e2eFirstMs / total : null;
@@ -127,7 +130,7 @@ export default function WaterfallView({
         </div>
         <div className="tvd-column-head time" role="columnheader">
           <span>时长分布</span>
-          <span className="tvd-column-count">E2E {tvd.totalDurationMs == null ? '不可用' : fmtD(tvd.totalDurationMs)}</span>
+          <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
         </div>
       </div>
       <div className="tvd-axiswrap">

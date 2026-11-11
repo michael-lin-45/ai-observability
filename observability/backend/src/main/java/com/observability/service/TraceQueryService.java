@@ -466,8 +466,9 @@ public class TraceQueryService {
         for (SpanEntity span : chainSpans) {
             if (!hasValidDuration(span) || span.getStartTime() == null || span.getEndTime() == null) continue;
             String operation = span.getOperationName();
-            if (operation == null || !(operation.startsWith("L0:") || operation.startsWith("L1")
-                    || operation.startsWith("L2:") || operation.startsWith("llm:"))) continue;
+            if (operation == null || !(operation.startsWith("L0:") || operation.startsWith("L0-")
+                    || operation.startsWith("L1") || operation.startsWith("L2:") || operation.startsWith("L2-")
+                    || operation.startsWith("llm:") || operation.startsWith("agent.graph.run "))) continue;
             start = start == null ? span.getStartTime().toEpochMilli() : Math.min(start, span.getStartTime().toEpochMilli());
             end = end == null ? span.getEndTime().toEpochMilli() : Math.max(end, span.getEndTime().toEpochMilli());
         }

@@ -1,0 +1,14 @@
+[
+  {
+    "derived": "input-2-trace.json",
+    "derivedSha256": "6a19a041a18a9d4b56ea2eff7722f87046cf2cc23175d1d0e3b059e80379586f",
+    "originalApiSha256": "cf1a99a4ee314ec96fa0235ff0de29c9740b200b5b860a0db95ae0c67aa42010",
+    "kind": "Derived source test fixture, not raw run evidence; IO text removed, measured timing/IDs unchanged"
+  },
+  {
+    "derived": "input-3-trace.json",
+    "derivedSha256": "9f0c61569ad49caba25b62baff27d0d8e38dbc471894faf00930765fae505ec8",
+    "originalApiSha256": "cd9bed58dea847f049207e705e76bf8d53fe884b896734dbc13e31c821f90e3d",
+    "kind": "Derived source test fixture, not raw run evidence; IO text removed, measured timing/IDs unchanged"
+  }
+]

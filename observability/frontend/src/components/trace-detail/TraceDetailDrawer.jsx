@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
@@ -45,6 +46,7 @@ export default function TraceDetailDrawer({
   trace, traces, visible, onClose, onNavigate,
   navCanPrev, navCanNext, onNavigateAdjacent,
 }) {
+  useI18n();
   const [redactUserData, setRedactUserData] = useState(getObsRedactUserData);
   useEffect(() => {
     const onRedact = () => setRedactUserData(getObsRedactUserData());
@@ -596,7 +598,7 @@ export default function TraceDetailDrawer({
         <div className="tvd-stats" id="tvd-stats" aria-label="Trace 核心指标">
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
-            <span className="tvd-pf-label">E2E 总耗时</span>
+            <span className="tvd-pf-label">{trace.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : phrase('E2E 总耗时')}</span>
             <b title={trace.durationReason || undefined}>{tvd.totalDurationMs == null ? '不可用' : fmtD(tvd.totalDurationMs)}</b>
           </span>
           <span className="tvd-primary-fact emphasis" title="Agent 入口收到请求至首次返回用户" data-testid="tvd-stat-e2e">
@@ -605,6 +607,9 @@ export default function TraceDetailDrawer({
             <b>{tvd.e2eFirstMs != null ? fmtD(tvd.e2eFirstMs) : '—'}</b>
           </span>
         </div>
+        {tvd.totalDurationMs != null && tvd.e2eFirstMs != null && tvd.e2eFirstMs > tvd.totalDurationMs && (
+          <span className="tvd-chip warn" data-testid="tvd-timing-interval-mismatch">{phrase('首响超过时长区间，计时口径待核')}</span>
+        )}
         <div className="tvd-head-actions">
           <div className="tvd-trace-nav" role="group" aria-label="相邻 Trace">
             <button
