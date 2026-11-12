@@ -376,7 +376,10 @@ class PublicAndMachineIngestSecurityTest {
 
     @Test
     void serviceAuthorityIsNotPartOfHumanPermissionCatalog() {
-        assertThat(PermissionCodes.ALL).hasSize(24);
+        assertThat(PermissionCodes.ALL).hasSize(26)
+                .contains(PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE);
+        assertThat(PermissionCodes.DEFAULT_BOOTSTRAP_PERMISSIONS).hasSize(24)
+                .doesNotContain(PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE);
         assertThat(PermissionCodes.ALL).doesNotContain(IngestTokenFilter.INGEST_AUTHORITY);
     }
 

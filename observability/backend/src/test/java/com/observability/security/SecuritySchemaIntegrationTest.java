@@ -100,7 +100,8 @@ class SecuritySchemaIntegrationTest {
                     PermissionCodes.OBS_PROMPT_READ, PermissionCodes.OBS_PROMPT_WRITE,
                     PermissionCodes.OBS_USER_READ, PermissionCodes.OBS_USER_WRITE,
                     PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE,
-                    PermissionCodes.OBS_SECURITY_AUDIT_READ, PermissionCodes.OBS_ADMIN_DIAGNOSTICS);
+                    PermissionCodes.OBS_SECURITY_AUDIT_READ, PermissionCodes.OBS_ADMIN_DIAGNOSTICS,
+                    PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE);
             assertThat(PermissionCodes.ALL).containsExactlyElementsOf(PermissionCodes.ORDERED);
             assertThat(PermissionCodes.isKnown(PermissionCodes.OBS_DASHBOARD_READ)).isTrue();
             assertThat(PermissionCodes.isKnown("OBS_NOT_IN_CATALOG")).isFalse();

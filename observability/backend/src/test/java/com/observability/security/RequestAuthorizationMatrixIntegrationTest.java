@@ -524,7 +524,19 @@ class RequestAuthorizationMatrixIntegrationTest {
             }
         }
         assertThat(problems).isEmpty();
-        assertThat(CODE_PROBES).hasSize(PermissionCodes.ALL.size() - 1);
+        ordinaryEndpointProbeCatalogExcludesOnlyDashboardAndRawDiagnostics();
+    }
+
+    /** Catalog-only RAW permissions use separate gated diagnostics, not this ordinary endpoint matrix. */
+    @Test
+    void ordinaryEndpointProbeCatalogExcludesOnlyDashboardAndRawDiagnostics() {
+        Set<String> separate = Set.of(PermissionCodes.OBS_DASHBOARD_READ,
+                PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE);
+        assertThat(PermissionCodes.ALL).containsAll(separate);
+        Set<String> expected = new LinkedHashSet<>(PermissionCodes.ALL);
+        expected.removeAll(separate);
+        assertThat(CODE_PROBES).hasSize(23).extracting(CodeProbe::code)
+                .doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(expected);
     }
 
     private record CodeProbe(String code, ProbeRequest grant, ProbeRequest neighbour) {

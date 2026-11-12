@@ -535,7 +535,7 @@ public class SecurityBootstrapInitializer implements ApplicationRunner {
                 PermissionCodes.OBS_INSIGHT_READ);
         return List.of(
                 new RoleDefinition("SUPER_ADMIN", "Super administrator", "All observability and security permissions",
-                        PermissionCodes.ALL),
+                        PermissionCodes.DEFAULT_BOOTSTRAP_PERMISSIONS),
                 new RoleDefinition("OPERATOR", "Operator", "Monitoring, alert and insight operations",
                         union(monitoringRead,
                                 Set.of(PermissionCodes.OBS_INSIGHT_ACTION,
