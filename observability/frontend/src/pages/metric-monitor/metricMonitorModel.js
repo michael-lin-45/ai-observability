@@ -97,10 +97,19 @@ export function normalizeDisplayUnit(unit) {
   return String(unit).replace(/毫秒/g, 'ms');
 }
 
+// Only numeric scalars are metric samples. Blank strings, booleans and containers
+// must remain missing rather than being coerced to a healthy zero.
+function finiteMetricNumber(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
 /** Canonical values for percent units are fractions, never display percentages. */
 export function isValidMetricValue(value, entry) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return false;
-  const numeric = Number(value);
+  const numeric = finiteMetricNumber(value);
+  if (numeric === null) return false;
   return entry?.displayUnit !== '%' || (numeric >= 0 && numeric <= 1);
 }
 
@@ -149,10 +158,11 @@ export function chartDigits(entry) {
 }
 
 export function roundChartNumber(value, digits = 2) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+  const numeric = finiteMetricNumber(value);
+  if (numeric === null) return null;
   const places = Math.min(2, Math.max(0, Number.isFinite(Number(digits)) ? Number(digits) : 2));
   const factor = 10 ** places;
-  return Math.round(Number(value) * factor) / factor;
+  return Math.round(numeric * factor) / factor;
 }
 
 export function formatChartNumber(value, digits = 2) {
@@ -173,17 +183,17 @@ export function formatChartNumber(value, digits = 2) {
 export function pointValue(point) {
   if (!point) return null;
   for (const field of ['value', 'p95', 'p50']) {
-    const value = point[field];
-    if (value !== null && value !== undefined && Number.isFinite(Number(value))) {
-      return Number(value);
+    const value = finiteMetricNumber(point[field]);
+    if (value !== null) {
+      return value;
     }
   }
   // count/sum only carry a displayable value when the bucket has samples;
   // empty buckets (count=0, sum=0) must read as "no data", never as 0
   for (const field of ['count', 'sum']) {
-    const value = point[field];
-    if (value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) !== 0) {
-      return Number(value);
+    const value = finiteMetricNumber(point[field]);
+    if (value !== null && value !== 0) {
+      return value;
     }
   }
   return null;
@@ -248,10 +258,10 @@ export function metricPresentation(classification) {
 
 function percentileOf(group, field) {
   const valued = (Array.isArray(group) ? group : [])
-    .filter((point) => Number.isFinite(Number(point?.[field])));
+    .filter((point) => finiteMetricNumber(point?.[field]) !== null);
   if (valued.length === 0) return null;
   if (valued.length === 1) return Number(valued[0][field]);
-  const weighted = valued.every((point) => Number.isFinite(Number(point.count)) && Number(point.count) > 0);
+  const weighted = valued.every((point) => finiteMetricNumber(point.count) !== null && Number(point.count) > 0);
   if (weighted) {
     const count = valued.reduce((total, point) => total + Number(point.count), 0);
     return valued.reduce((total, point) => total + Number(point[field]) * Number(point.count), 0) / count;
@@ -282,7 +292,7 @@ function aggregateValue(entry, group) {
   if (values.length === 1) return values[0];
 
   if (entry?.instrument === 'TIMER') {
-    const hasWeights = group.every((point) => Number.isFinite(Number(point.count)) && Number.isFinite(Number(point.sum)));
+    const hasWeights = group.every((point) => finiteMetricNumber(point.count) !== null && finiteMetricNumber(point.sum) !== null);
     if (hasWeights) {
       const count = group.reduce((total, point) => total + Number(point.count), 0);
       if (count > 0) return group.reduce((total, point) => total + Number(point.sum), 0) / count;
@@ -308,8 +318,8 @@ function aggregateValue(entry, group) {
 
 function weightedRatio(group) {
   const weighted = group.filter((point) =>
-    Number.isFinite(Number(point?.value))
-    && Number.isFinite(Number(point?.count))
+    finiteMetricNumber(point?.value) !== null
+    && finiteMetricNumber(point?.count) !== null
     && Number(point.count) > 0);
   if (weighted.length !== group.length || weighted.length === 0) return null;
   const denominator = weighted.reduce((total, point) => total + Number(point.count), 0);
@@ -389,9 +399,9 @@ export function reduceMetricResult(entry, result) {
     value = entry?.semanticType === 'RATIO'
       ? (weightedRatio(rawPoints) ?? pointValue(latest))
       : pointValue(latest);
-    p50 = Number.isFinite(Number(latest.p50)) ? Number(latest.p50) : null;
-    p95 = Number.isFinite(Number(latest.p95)) ? Number(latest.p95) : null;
-    p99 = Number.isFinite(Number(latest.p99)) ? Number(latest.p99) : null;
+    p50 = finiteMetricNumber(latest.p50);
+    p95 = finiteMetricNumber(latest.p95);
+    p99 = finiteMetricNumber(latest.p99);
   }
   if (!isValidMetricValue(value, entry)) {
     return { value: null, status: 'NO_DATA' };
