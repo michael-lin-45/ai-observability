@@ -27,11 +27,12 @@ public final class OtlpProtobufIngest {
         this.decoder = decoder; this.ingest = ingest; this.ledger = ledger;
     }
 
-    public ResponseEntity<byte[]> ingest(String signal, byte[] body) {
+    public ResponseEntity<byte[]> ingest(String signal, byte[] body) {return ingest(signal,body,null);}
+    public ResponseEntity<byte[]> ingest(String signal, byte[] body,com.observability.ingest.NativeDiagnosticIngress.RequestContext context) {
         try {
             var payload = decoder.decode(signal, body);
             long count = OtlpProtobufDecoder.recordCount(signal, payload);
-            Map<String, Object> outcome = ingest.ingest(signal, payload);
+            Map<String, Object> outcome = ingest.ingest(signal, payload,context);
             // Trace re-delivery may insert 0 because of idempotency: it is not rejection.
             long rejected = "metrics".equals(signal)
                     ? count - number(outcome, "accepted")

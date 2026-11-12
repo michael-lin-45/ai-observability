@@ -33,6 +33,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     private final String configuredToken;
     private final JsonSecurityResponseWriter responseWriter;
     private final Set<String> allowedSystems;
+    private final com.observability.ingest.NativeDiagnosticIngress diagnostics;
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter) {
         this(configuredToken, responseWriter, Set.of());
@@ -40,6 +41,11 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
                               Set<String> allowedSystems) {
+        this(configuredToken,responseWriter,allowedSystems,com.observability.ingest.NativeDiagnosticIngress.disabled());
+    }
+
+    public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter, Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics) {
+        this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
         this.configuredToken = configuredToken == null ? "" : configuredToken;
         this.responseWriter = responseWriter;
         this.allowedSystems = allowedSystems == null ? Set.of() : Set.copyOf(allowedSystems);
@@ -56,8 +62,12 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
             return;
         }
 
+        request.removeAttribute(com.observability.ingest.NativeDiagnosticIngress.REQUEST_ATTRIBUTE);
         String presented = bearerToken(request.getHeader("Authorization"));
-        if (configuredToken.isBlank() || presented == null || !constantTimeEquals(configuredToken, presented)) {
+        boolean shared=!configuredToken.isBlank()&&presented!=null&&constantTimeEquals(configuredToken,presented);
+        boolean tracePost=Set.of("/v1/traces","/api/v1/traces").contains(applicationPath(request));
+        var diagnostic=(!shared&&tracePost)?diagnostics.authenticate(presented):java.util.Optional.<com.observability.ingest.NativeDiagnosticIngress.RequestContext>empty();
+        if (!shared && diagnostic.isEmpty()) {
             String path = applicationPath(request);
             boolean otlp = Set.of("/v1/traces", "/v1/logs", "/v1/metrics",
                     "/api/v1/traces", "/api/v1/logs", "/api/v1/metrics").contains(path);
@@ -68,7 +78,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         }
 
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
-                new IngestServicePrincipal("telemetry-ingest", allowedSystems),
+                new IngestServicePrincipal(diagnostic.isPresent()?"native-diagnostic-trace":"telemetry-ingest", diagnostic.isPresent()?diagnostic.get().allowedSystems():allowedSystems),
                 null,
                 List.of(new SimpleGrantedAuthority(INGEST_AUTHORITY)));
         ((UsernamePasswordAuthenticationToken) authentication)
@@ -76,12 +86,15 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         var securityContext = SecurityContextHolder.getContext();
         Authentication previous = securityContext.getAuthentication();
         securityContext.setAuthentication(authentication);
+        diagnostic.ifPresent(context->request.setAttribute(com.observability.ingest.NativeDiagnosticIngress.REQUEST_ATTRIBUTE,context));
         try {
             filterChain.doFilter(request, response);
         } finally {
             // SecurityContextPersistenceFilter may save the context after this
             // filter returns; never let the service identity enter a browser
             // Session or replace the human context that was loaded for it.
+            request.removeAttribute(com.observability.ingest.NativeDiagnosticIngress.REQUEST_ATTRIBUTE);
+            diagnostic.ifPresent(com.observability.ingest.NativeDiagnosticIngress.RequestContext::close);
             securityContext.setAuthentication(previous);
         }
     }

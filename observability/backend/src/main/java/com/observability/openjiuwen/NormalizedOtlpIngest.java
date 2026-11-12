@@ -51,7 +51,8 @@ public class NormalizedOtlpIngest {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OTLP_PAYLOAD");
         }
     }
-    public Map<String, Object> ingest(String signal, JsonNode payload) {
+    public Map<String, Object> ingest(String signal, JsonNode payload) {return ingest(signal,payload,null);}
+    public Map<String, Object> ingest(String signal, JsonNode payload,com.observability.ingest.NativeDiagnosticIngress.RequestContext context) {
         if (payload == null || !payload.isObject()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OTLP_PAYLOAD");
         }
@@ -77,7 +78,8 @@ public class NormalizedOtlpIngest {
             case "logs" -> Map.of("parsed", parser.parseLogs(decode(result.payload(), OtlpLogPayload.class)),
                     "quarantined", result.quarantined());
             case "traces" -> {
-                var outcome = parser.parseTracesOutcome(decode(result.payload(), OtlpTracePayload.class));
+                var bundle=context==null?null:context.materialize(mapper,result.payload());
+                var outcome = bundle==null?parser.parseTracesOutcome(decode(result.payload(), OtlpTracePayload.class)):parser.parseDiagnosticTraces(bundle);
                 yield Map.of("parsed", outcome.parsed(), "failed", outcome.failed(), "partial", outcome.partial(),
                         "quarantined", result.quarantined());
             }

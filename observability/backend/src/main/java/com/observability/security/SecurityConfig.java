@@ -233,6 +233,7 @@ public class SecurityConfig {
             PublicIngestRateLimiter loginAttemptRateLimiter,
             @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
             @Value("${OBS_INGEST_SYSTEMS:}") String ingestSystems,
+            com.observability.ingest.NativeDiagnosticIngress nativeDiagnosticIngress,
             @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) throws Exception {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookiePath("/");
@@ -424,7 +425,7 @@ public class SecurityConfig {
                 CsrfFilter.class);
         http.addFilterBefore(new LoginAttemptGuardFilter(loginAttemptRateLimiter, clientIdentityResolver, writer),
                 UsernamePasswordAuthenticationFilter.class);
-        http.addFilterBefore(new IngestTokenFilter(ingestToken, writer, parseIngestSystems(ingestSystems)),
+        http.addFilterBefore(new IngestTokenFilter(ingestToken, writer, parseIngestSystems(ingestSystems),nativeDiagnosticIngress),
                 AuthorizationFilter.class);
         http.addFilterAfter(new AuthVersionFilter(authUserRepository, sessionRegistry, writer),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class);

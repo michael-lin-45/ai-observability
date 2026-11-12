@@ -674,7 +674,9 @@ public class OtlpParserService {
         return parseTracesOutcome(payload).parsed();
     }
 
-    public ParseOutcome parseTracesOutcome(OtlpTracePayload payload) {
+    public ParseOutcome parseTracesOutcome(OtlpTracePayload payload) {return parseTracesOutcome(payload,null);}
+    public ParseOutcome parseDiagnosticTraces(com.observability.ingest.NativeDiagnosticTraceBundle bundle){return parseTracesOutcome(bundle.payload(),bundle);}
+    private ParseOutcome parseTracesOutcome(OtlpTracePayload payload,com.observability.ingest.NativeDiagnosticTraceBundle diagnostics) {
         if (payload == null || payload.getResourceSpans() == null) {
             log.warn("[OtlpParser] Empty traces payload");
             return new ParseOutcome(0, 0, false);
@@ -684,17 +686,34 @@ public class OtlpParserService {
         int saveFailures = 0;
         List<SpanEntity> all = new ArrayList<>();
         Map<SpanEntity, String> svcOf = new IdentityHashMap<>();
+        int resourceOrdinal=-1;
         for (var resourceSpan : payload.getResourceSpans()) {
+            resourceOrdinal++;
             if (resourceSpan.getScopeSpans() == null) continue;
             String serviceName = resourceSpan.getServiceName();
             Map<String, String> resourceAttributes = resourceSpan.getResource() == null
                     ? Map.of() : resourceSpan.getResource().attributeMap();
             SystemResolution resolution = resolutionFor(serviceName, resourceAttributes);
+            int scopeOrdinal=-1;
             for (var scopeSpan : resourceSpan.getScopeSpans()) {
+                scopeOrdinal++;
                 if (scopeSpan.getSpans() == null) continue;
+                int spanOrdinal=-1;
                 for (var span : scopeSpan.getSpans()) {
+                    spanOrdinal++;
                     try {
-                        SpanEntity entity = buildSpanEntity(span, serviceName, resolution.systemKey(), scopeSpan.getScope());
+                        var diagnostic = diagnostics==null?null:diagnostics.project(new com.observability.ingest.NativeDiagnosticTraceBundle.Ordinal(resourceOrdinal,scopeOrdinal,spanOrdinal),span,serviceName,resolution.systemKey(),scopeSpan.getScope());
+                        var storedSpan=span;
+                        if(diagnostic!=null&&"SELECTED".equals(diagnostic.status())){
+                            storedSpan=objectMapper.convertValue(span,OtlpTracePayload.Span.class);
+                            if(storedSpan.getAttributes()!=null)storedSpan.setAttributes(storedSpan.getAttributes().stream().filter(a->a==null||a.getKey()==null||!com.observability.ingest.NativeDiagnosticShapeValidator.KEYS.contains(a.getKey())).toList());
+                            for(var refusal:diagnostic.refused().entrySet())if(com.observability.ingest.NativeDiagnosticShapeValidator.KEYS.contains(refusal.getKey()))rejectionLedger.record(resolution.systemKey(),refusal.getKey(),refusal.getValue(),null);
+                        }
+                        SpanEntity entity = buildSpanEntity(storedSpan, serviceName, resolution.systemKey(), scopeSpan.getScope());
+                        if(diagnostic!=null&&"SELECTED".equals(diagnostic.status())&&diagnostics.live()){
+                            var attributes=(com.fasterxml.jackson.databind.node.ObjectNode)objectMapper.readTree(entity.getAttributes());
+                            diagnostic.diagnostics().forEach(attributes::put);entity.setAttributes(objectMapper.writeValueAsString(attributes));
+                        }
                         all.add(entity);
                         svcOf.put(entity, serviceName);
                     } catch (Exception e) {
@@ -723,6 +742,11 @@ public class OtlpParserService {
                     if (e.getTraceId() != null && e.getSpanId() != null
                             && spanRepository.existsByTraceIdAndSpanId(e.getTraceId(), e.getSpanId())) {
                         continue;
+                    }
+                    if(diagnostics!=null&&!diagnostics.live()){
+                        var attributes=(com.fasterxml.jackson.databind.node.ObjectNode)objectMapper.readTree(e.getAttributes());
+                        for(String key:com.observability.ingest.NativeDiagnosticShapeValidator.KEYS)if(attributes.remove(key)!=null)rejectionLedger.record(e.getSystemKey(),key,"NATIVE_DIAGNOSTIC_CONTEXT_EXPIRED",null);
+                        e.setAttributes(objectMapper.writeValueAsString(attributes));
                     }
                     spanRepository.save(e);
                     parsed++;

@@ -31,10 +31,11 @@ public class OtlpV1Receiver {
         this.protobuf = protobuf;
     }
 
+    public org.springframework.http.ResponseEntity<byte[]> receiveProtobuf(String signal,byte[] payload){return receiveProtobuf(signal,payload,null);}
     @PostMapping(value = "/{signal:traces|metrics|logs}", consumes = OtlpProtobufIngest.CONTENT_TYPE)
     public org.springframework.http.ResponseEntity<byte[]> receiveProtobuf(
-            @PathVariable String signal, @RequestBody(required = false) byte[] payload) {
-        return protobuf.ingest(signal, payload);
+            @PathVariable String signal, @RequestBody(required = false) byte[] payload,jakarta.servlet.http.HttpServletRequest request) {
+        return protobuf.ingest(signal, payload,com.observability.ingest.NativeDiagnosticIngress.requestContext(request));
     }
 
     @PostMapping(value = "/metrics", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -43,10 +44,11 @@ public class OtlpV1Receiver {
         return ApiResponse.ok(ingest.ingestMetricsJson(payload));
     }
 
+    public ApiResponse<Map<String,Object>> receiveTraces(JsonNode payload)throws JsonProcessingException{return receiveTraces(payload,null);}
     @PostMapping(value = "/traces", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponse<Map<String, Object>> receiveTraces(@RequestBody JsonNode payload) throws JsonProcessingException {
+    public ApiResponse<Map<String, Object>> receiveTraces(@RequestBody JsonNode payload,jakarta.servlet.http.HttpServletRequest request) throws JsonProcessingException {
         log.debug("[OTLP/v1] Received traces");
-        return ApiResponse.ok(ingest.ingest("traces", payload));
+        return ApiResponse.ok(ingest.ingest("traces", payload,com.observability.ingest.NativeDiagnosticIngress.requestContext(request)));
     }
 
     @PostMapping(value = "/logs", consumes = MediaType.APPLICATION_JSON_VALUE)
