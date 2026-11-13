@@ -25,6 +25,7 @@ final class RawApprovalLoader {
  }
  private RawApprovalLoader(RawApprovalRootAdmissionInspector.NativeFixtureLease lease){if(lease==null)throw denied();root=lease.root();pins=lease.pins();testOnly=true;heldFixture=lease;}
  static RawApprovalLoader testOnlyHeldPins(RawApprovalRootAdmissionInspector.NativeFixtureLease lease){return new RawApprovalLoader(lease);}
+ boolean testOnlySourcePinsLive(){return heldFixture==null||heldFixture.sourcePinsLive();}
  Loaded load(String approvedRef){byte[] data=null;try{
   data=readPin(approvedRef,null,16384);String digest=sha(data);JsonNode n=JSON.readTree(data);
   fields(n,"schemaVersion","origin","approvalRef","basis","approverRef","notBefore","approvedUntil","operator","systemKey","producer","receiver","profile","invocation","allowedProofs","limits");if(num(n,"schemaVersion")!=1)throw denied();Origin origin=Origin.valueOf(text(n,"origin"));if(heldFixture!=null&&origin!=Origin.TEST_ONLY)throw denied();if(origin==Origin.TEST_ONLY&&!testOnly)throw denied();if(!id(text(n,"approvalRef")).equals(approvedRef))throw denied();

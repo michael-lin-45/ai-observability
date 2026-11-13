@@ -53,6 +53,32 @@ final class RawReasoningSessionAccess {
         };
     }
 
+    /** Necessary human approval-creation gate only: never mints a window or authenticates a source DTO. */
+    java.util.function.BooleanSupplier bindApproval(CurrentUserPrincipal operator, HttpSession session,
+            String approvedSystem, long approvedAuthVersion, String approvedSessionId) {
+        if (operator == null || session == null || approvedSystem == null || approvedSystem.isBlank()
+                || !approvedSystem.matches("[A-Za-z0-9._-]{1,128}") || approvedSessionId == null
+                || operator.getAuthVersion() != approvedAuthVersion || !approvedSessionId.equals(session.getId())) {
+            return () -> false;
+        }
+        long userId = operator.getUserId();
+        return () -> {
+            try {
+                if (!sessionIsLive(session, approvedSessionId, userId, approvedAuthVersion)) return false;
+                var user = users.findById(userId).orElse(null);
+                if (user == null || !user.isEnabled() || user.isMustChangePassword()
+                        || user.getAuthVersion() != approvedAuthVersion
+                        || (user.getLockedUntil() != null && user.getLockedUntil().isAfter(clock.instant()))) return false;
+                var permissions = CurrentUserPrincipal.from(user).getPermissionCodes();
+                boolean allowed = permissions.contains(RAW_READ)
+                        && permissions.contains("OBS_TRACE_RAW_TEST_MANAGE")
+                        && permissions.contains(PermissionCodes.OBS_TRACE_READ)
+                        && scopes.visibleSystemKeys(user).contains(approvedSystem);
+                return allowed && sessionIsLive(session, approvedSessionId, userId, approvedAuthVersion);
+            } catch (RuntimeException staleOrUnavailable) { return false; }
+        };
+    }
+
     private boolean sessionIsLive(HttpSession session, String sessionId, long userId, long authVersion) {
         var registered = sessions.getSessionInformation(sessionId);
         if (registered == null || registered.isExpired() || !sessionId.equals(session.getId())) {

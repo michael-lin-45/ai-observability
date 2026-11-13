@@ -51,6 +51,7 @@ final class RawApprovalRootAdmissionInspector {
   synchronized boolean readerThreadsTerminated(){return children.values().stream().allMatch(OwnedPinChild::readerThreadsTerminated);}
   synchronized List<Map<String,Object>> childObservations(){var rows=new ArrayList<Map<String,Object>>();for(var e:children.entrySet()){var c=e.getValue();rows.add(Map.of("ref",e.getKey(),"pid",c.pid(),"birth",c.childBirth(),"pinIdentity",c.pinIdentity(),"rootIdentity",c.rootIdentity(),"reads",c.reads(),"actualExit",c.actualExit(),"readerThreadsTerminated",c.readerThreadsTerminated()));}return rows;}
   synchronized void terminateOwnedFixtureForDeathControl(String ref)throws Exception {if(closed||!children.containsKey(ref))throw denied();children.get(ref).terminateOwnedFixtureForDeathControl();}
+  synchronized boolean sourcePinsLive(){try{if(closed)return false;for(var child:children.values())child.live();return true;}catch(Exception failed){try{close();}catch(Exception cleanup){}return false;}}
   synchronized byte[] readPin(String name,String expected,int max)throws Exception {
    var pin=pins.get(name);if(pin==null||!pin.sha256().equals(expected)||max<1||max>16384)throw denied();
    try{if(closed)throw denied();for(var c:children.values())c.live();return children.get(name).readPin(name,expected,max);}
