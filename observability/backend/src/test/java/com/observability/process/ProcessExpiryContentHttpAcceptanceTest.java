@@ -4,6 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.observability.ObservabilityBackendApplication;
+import com.observability.model.AuthRole;
+import com.observability.model.AuthUser;
+import com.observability.model.ObsUserSystemScope;
+import com.observability.repository.AuthPermissionRepository;
+import com.observability.repository.AuthRoleRepository;
+import com.observability.repository.AuthUserRepository;
+import com.observability.repository.UserSystemScopeRepository;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -72,6 +80,11 @@ class ProcessExpiryContentHttpAcceptanceTest {
     static final String SCOPE = "saa-wealth-recommend";
     static final String VENDOR_SYSTEM = "fixture-vendor-summary";
     static final String VENDOR_PRODUCER = "fixture-vendor-producer";
+    static final String MULTI_SYSTEM = "fixture-multi-source";
+    static final String ROOT_PRODUCER = "fixture-root-producer";
+    static final String LEAF_PRODUCER = "fixture-leaf-producer";
+    static final String ROOT_SERVICE = "fixture-root";
+    static final String LEAF_SERVICE = "fixture-leaf";
     /** 夹具摘要：无真实业务内容、无 PII。 */
     static final String TEST_ONLY_TEXT = "推理片段提及：风险承受能力、波动风险。";
     static final String IMPLEMENTATION = "a".repeat(64);
@@ -86,7 +99,17 @@ class ProcessExpiryContentHttpAcceptanceTest {
             + "\"service_name\":\"" + VENDOR_PRODUCER + "\",\"scope_name\":\"" + SCOPE + "\",\"scope_version\":\"1\","
             + "\"framework\":\"SAA\",\"source_channels\":[\"SPRING_MODEL\"],\"source_kinds\":[\"MODEL_STAGE\"],"
             + "\"implementation_ref\":\"" + IMPLEMENTATION + "\","
-            + "\"readable_summary\":{\"source\":\"VENDOR_SUMMARY\",\"redaction_version\":\"fixture-redact-v1\"}}]}";
+            + "\"readable_summary\":{\"source\":\"VENDOR_SUMMARY\",\"redaction_version\":\"fixture-redact-v1\"}},"
+            + modelSource(ROOT_SERVICE, ROOT_PRODUCER, "fixture-root-scope", "1") + ","
+            + modelSource(LEAF_SERVICE, LEAF_PRODUCER, "fixture-leaf-scope", "2") + ","
+            + modelSource(ROOT_SERVICE, VENDOR_PRODUCER, "fixture-root-scope", "1") + "]}";
+
+    private static String modelSource(String service, String producer, String scope, String version) {
+        return "{\"system_key\":\"" + MULTI_SYSTEM + "\",\"producer\":\"" + producer + "\","
+                + "\"service_name\":\"" + service + "\",\"scope_name\":\"" + scope + "\","
+                + "\"scope_version\":\"" + version + "\",\"framework\":\"JIUWEN\","
+                + "\"source_channels\":[\"JIUWEN_MODEL\"],\"source_kinds\":[\"MODEL_STAGE\"]}";
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -106,6 +129,10 @@ class ProcessExpiryContentHttpAcceptanceTest {
     ObjectMapper mapper;
     @Autowired
     ProcessEventValidator validator;
+    @Autowired AuthPermissionRepository permissions;
+    @Autowired AuthRoleRepository roles;
+    @Autowired AuthUserRepository users;
+    @Autowired UserSystemScopeRepository scopes;
     String sessionCookie;
 
     final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
@@ -150,6 +177,13 @@ class ProcessExpiryContentHttpAcceptanceTest {
                 VENDOR_SYSTEM, VENDOR_SYSTEM, "[\"" + VENDOR_PRODUCER + "\"]");
         jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES(?,?,CURRENT_TIMESTAMP)",
                 VENDOR_PRODUCER, VENDOR_SYSTEM);
+        jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) "
+                + "VALUES(?,?,'ACTIVE','default',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                MULTI_SYSTEM, MULTI_SYSTEM, "[\"" + ROOT_SERVICE + "\",\"" + LEAF_SERVICE + "\"]");
+        for (String producer : List.of(ROOT_PRODUCER, LEAF_PRODUCER)) {
+            jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES(?,?,CURRENT_TIMESTAMP)",
+                    producer, MULTI_SYSTEM);
+        }
     }
 
     @org.junit.jupiter.api.BeforeEach
@@ -283,6 +317,182 @@ class ProcessExpiryContentHttpAcceptanceTest {
             assertThat(detail.path("processEvidence").path("records")).isEmpty();
             assertRawExitsDoNotExposeContent(detail);
         }
+    }
+
+    @Test
+    void readsBothSourcesWithinOneSystemAndRejectsCrossedResourceIdentity() throws Exception {
+        clock.now = Instant.now();
+        assertJiuwenSource(ROOT_SERVICE, ROOT_PRODUCER, "fixture-root-scope", "1", ROOT_PRODUCER, true);
+        assertJiuwenSource(LEAF_SERVICE, LEAF_PRODUCER, "fixture-leaf-scope", "2", LEAF_PRODUCER, true);
+        assertJiuwenSource(ROOT_SERVICE, LEAF_PRODUCER, "fixture-root-scope", "1", ROOT_PRODUCER, false);
+        assertJiuwenSource(ROOT_SERVICE, ROOT_PRODUCER, "fixture-leaf-scope", "2", ROOT_PRODUCER, false);
+        assertJiuwenSource(LEAF_SERVICE, LEAF_PRODUCER, "fixture-leaf-scope", "1", LEAF_PRODUCER, false);
+        assertJiuwenSource(ROOT_SERVICE, VENDOR_PRODUCER, "fixture-root-scope", "1", VENDOR_PRODUCER, false);
+        assertJiuwenSource(ROOT_SERVICE, "", "fixture-root-scope", "1", ROOT_PRODUCER, false);
+        assertJiuwenSource(ROOT_SERVICE, null, "fixture-root-scope", "1", ROOT_PRODUCER, false);
+    }
+
+    private String assertJiuwenSource(String service, String producer, String scope, String version,
+                                    String recordProducer, boolean accepted) throws Exception {
+        String trace = id();
+        String span = id().substring(0, 16);
+        ObjectNode record = payload(trace, span);
+        record.put("source_channel", "JIUWEN_MODEL");
+        record.put("record_id", sha256(mapper.writeValueAsString(List.of(recordProducer,
+                record.path("source_instance_id").asText(), record.path("invocation_id").asText(),
+                "JIUWEN_MODEL", record.path("source_sequence").asText()))));
+        ObjectNode data = (ObjectNode) record.path("data");
+        data.remove(List.of("content_source", "content_text", "content_sha256", "content_redaction_version"));
+        typed(data, "content_state", "TEXT", "METADATA_ONLY");
+        ObjectNode wire = (ObjectNode) mapper.readTree(traceJson(trace, span,
+                clock.instant().toEpochMilli() * 1_000_000L, record));
+        ObjectNode scopeNode = (ObjectNode) wire.at("/resourceSpans/0/scopeSpans/0/scope");
+        scopeNode.put("name", scope).put("version", version);
+        var attrs = (com.fasterxml.jackson.databind.node.ArrayNode) wire.at("/resourceSpans/0/resource/attributes");
+        ((ObjectNode) attrs.get(0).path("value")).put("stringValue", service);
+        if (producer != null) {
+            attrs.addObject().put("key", "producer.id").putObject("value").put("stringValue", producer);
+        }
+        var response = client.send(HttpRequest.newBuilder(uri("/v1/traces"))
+                .header("Authorization", "Bearer " + INGEST).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(wire.toString())).build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode detail = authenticatedDetail(trace, MULTI_SYSTEM);
+        JsonNode records = detail.path("processEvidence").path("records");
+        assertThat(records).as("%s/%s/%s/%s", service, producer, scope, version).hasSize(accepted ? 1 : 0);
+        if (accepted) {
+            assertThat(records.get(0).path("recordId").asText()).isEqualTo(record.path("record_id").asText());
+        }
+        assertThat(detail.path("collectedSpans")).isNotEmpty();
+        assertThat(detail.toString()).doesNotContain("source_producer", "obs.process.server.v1");
+        assertRawExitsDoNotExposeContent(detail);
+        return trace;
+    }
+
+    @Test
+    void scopedReadersUseSameSystemForBothProducers() throws Exception {
+        clock.now = Instant.now();
+        String rootTrace = assertJiuwenSource(ROOT_SERVICE, ROOT_PRODUCER, "fixture-root-scope", "1", ROOT_PRODUCER, true);
+        String leafTrace = assertJiuwenSource(LEAF_SERVICE, LEAF_PRODUCER, "fixture-leaf-scope", "2", LEAF_PRODUCER, true);
+        String target = scopedSession("target", MULTI_SYSTEM, "OBS_TRACE_READ");
+        String foreign = scopedSession("foreign", VENDOR_SYSTEM, "OBS_TRACE_READ");
+        String noTrace = scopedSession("no-trace", MULTI_SYSTEM, "OBS_METRICS_READ");
+        for (String trace : List.of(rootTrace, leafTrace)) {
+            String detail = "/api/v1/traces/" + trace + "?includeProcess=true&systemKey=" + MULTI_SYSTEM;
+            var allowed = queryAs(target, detail);
+            assertThat(allowed.statusCode()).isEqualTo(200);
+            assertThat(allowed.headers().firstValue("cache-control")).hasValueSatisfying(v -> assertThat(v).contains("no-store"));
+            var records = mapper.readTree(allowed.body()).at("/data/processEvidence/records");
+            assertThat(records).hasSize(1);
+            assertThat(records.get(0).path("recordId").asText())
+                    .isEqualTo(authenticatedDetail(trace, MULTI_SYSTEM).at("/processEvidence/records/0/recordId").asText());
+            var outside = queryAs(foreign, detail);
+            var unknown = queryAs(foreign, "/api/v1/traces/" + id() + "?includeProcess=true");
+            assertThat(outside.statusCode()).isEqualTo(404);
+            assertThat(unknown.statusCode()).isEqualTo(404);
+            assertThat(mapper.readTree(outside.body()).path("code")).isEqualTo(mapper.readTree(unknown.body()).path("code"));
+            assertThat(mapper.readTree(outside.body()).path("message")).isEqualTo(mapper.readTree(unknown.body()).path("message"));
+            assertThat(queryAs(noTrace, detail).statusCode()).isEqualTo(403);
+        }
+        System.out.printf("AGENT2 ACL root=%s leaf=%s each=200,404,403; auth/me exact grants checked%n", rootTrace, leafTrace);
+    }
+
+    @Test
+    void onlyAbsentHistoricalScopeMayUseUniqueLegacySource() throws Exception {
+        clock.now = Instant.now();
+        String trace = id();
+        String span = id().substring(0, 16);
+        ObjectNode started = payload(trace, span);
+        started.put("source_kind", "MODEL_CALL").put("record_kind", "MODEL_STARTED").put("summary_code", "MODEL_STARTED");
+        started.remove("data");
+        var initial = ingestAndRead(trace, span, SYSTEM, PRODUCER, started);
+        assertThat(initial.at("/processEvidence/records")).hasSize(1);
+        ObjectNode attrs = storedAttributes(trace, span);
+        String key = ProcessVocabulary.SERVER_METADATA_KEY;
+        ObjectNode meta = (ObjectNode) mapper.readTree(attrs.path(key).asText());
+        meta.remove(List.of("source_producer", "source_scope_name", "source_scope_version"));
+        assertThat(persistMetadataAndRead(trace, span, SYSTEM, attrs, meta)).hasSize(1);
+
+        ObjectNode explicitNull = meta.deepCopy().putNull("source_scope_name").putNull("source_scope_version");
+        ObjectNode wrongTypes = meta.deepCopy().put("source_scope_name", 3).put("source_scope_version", false);
+        ObjectNode partial = meta.deepCopy().put("source_scope_name", SCOPE);
+        var nullRecords = persistMetadataAndRead(trace, span, SYSTEM, attrs, explicitNull);
+        var malformedRecords = persistMetadataAndRead(trace, span, SYSTEM, attrs, wrongTypes);
+        var partialRecords = persistMetadataAndRead(trace, span, SYSTEM, attrs, partial);
+        System.out.printf("AGENT2 legacy trace=%s span=%s absent=1 explicitNull=%d wrongTypes=%d partial=%d%n",
+                trace, span, nullRecords.size(), malformedRecords.size(), partialRecords.size());
+        org.assertj.core.api.SoftAssertions.assertSoftly(check -> {
+            check.assertThat(nullRecords).as("explicit null scope").isEmpty();
+            check.assertThat(malformedRecords).as("wrong scope JSON types").isEmpty();
+            check.assertThat(partialRecords).as("partial scope").isEmpty();
+        });
+    }
+
+    @Test
+    void historicalSourceWithTwoMatchingProducersStaysHidden() throws Exception {
+        clock.now = Instant.now();
+        String trace = assertJiuwenSource(ROOT_SERVICE, ROOT_PRODUCER, "fixture-root-scope", "1", ROOT_PRODUCER, true);
+        String span = jdbc.queryForObject("SELECT span_id FROM spans WHERE trace_id=?", String.class, trace);
+        ObjectNode attrs = storedAttributes(trace, span);
+        ObjectNode meta = (ObjectNode) mapper.readTree(attrs.path(ProcessVocabulary.SERVER_METADATA_KEY).asText());
+        meta.remove("source_producer");
+        assertThat(persistMetadataAndRead(trace, span, MULTI_SYSTEM, attrs, meta)).isEmpty();
+        System.out.printf("AGENT2 ambiguous legacy trace=%s span=%s records=0%n", trace, span);
+    }
+
+    private ObjectNode storedAttributes(String trace, String span) throws Exception {
+        return (ObjectNode) mapper.readTree(jdbc.queryForObject(
+                "SELECT attributes FROM spans WHERE trace_id=? AND span_id=?", String.class, trace, span));
+    }
+
+    private JsonNode persistMetadataAndRead(String trace, String span, String system, ObjectNode attrs, ObjectNode meta) throws Exception {
+        attrs.put(ProcessVocabulary.SERVER_METADATA_KEY, meta.toString());
+        assertThat(jdbc.update("UPDATE spans SET attributes=? WHERE trace_id=? AND span_id=?",
+                attrs.toString(), trace, span)).isEqualTo(1);
+        var detail = authenticatedDetail(trace, system);
+        assertThat(detail.path("collectedSpans")).isNotEmpty();
+        assertThat(detail.toString()).doesNotContain(ProcessVocabulary.SERVER_METADATA_KEY);
+        return detail.at("/processEvidence/records");
+    }
+
+    private String scopedSession(String username, String system, String permission) throws Exception {
+        Instant now = Instant.now();
+        var role = roles.saveAndFlush(AuthRole.builder().code("AGENT2_" + username).name(username)
+                .systemRole(false).createdAt(now).updatedAt(now)
+                .permissions(new java.util.LinkedHashSet<>(List.of(permissions.findById(permission).orElseThrow())))
+                .build());
+        var user = users.saveAndFlush(AuthUser.builder().username(username).displayName(username)
+                .passwordHash(PasswordEncoderFactories.createDelegatingPasswordEncoder().encode(PASSWORD))
+                .enabled(true).mustChangePassword(false).failedAttempts(0).authVersion(0)
+                .passwordChangedAt(now).createdAt(now).updatedAt(now)
+                .roles(new java.util.LinkedHashSet<>(List.of(role))).build());
+        scopes.saveAndFlush(ObsUserSystemScope.builder().userId(user.getId()).systemKey(system)
+                .grantedBy("private-reason-acl").createdAt(now).build());
+        String session = loginAs(username);
+        var me = queryAs(session, "/api/v1/auth/me");
+        assertThat(me.statusCode()).isEqualTo(200);
+        var identity = mapper.readTree(me.body()).path("data");
+        assertThat(identity.path("readableSystemKeys").toString()).isEqualTo(mapper.createArrayNode().add(system).toString());
+        assertThat(identity.path("permissions").toString()).isEqualTo(mapper.createArrayNode().add(permission).toString());
+        return session;
+    }
+
+    private String loginAs(String username) throws Exception {
+        var csrf = client.send(HttpRequest.newBuilder(uri("/api/v1/auth/csrf")).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(csrf.statusCode()).isEqualTo(200);
+        String token = mapper.readTree(csrf.body()).at("/data/token").asText();
+        var response = client.send(HttpRequest.newBuilder(uri("/api/v1/auth/login"))
+                .header("Cookie", cookie(csrf, "XSRF-TOKEN")).header("X-XSRF-TOKEN", token)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password="
+                        + URLEncoder.encode(PASSWORD, StandardCharsets.UTF_8))).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return cookie(response, "OBSSESSION");
+    }
+
+    private HttpResponse<String> queryAs(String session, String path) throws Exception {
+        return client.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(12))
+                .header("Cookie", session).GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test

@@ -76,7 +76,11 @@ public class ProcessEventValidator {
             "subject_label", "subject_ref", "implementation_ref", "rule_id", "operator", "result",
             "actual", "expected", "data", "evidence_refs");
 
-    public record SpanContext(String systemKey, String serviceName, String scopeName, String scopeVersion, String spanId) {
+    public record SpanContext(String systemKey, String serviceName, String producer, String scopeName,
+                              String scopeVersion, String spanId) {
+        public SpanContext(String systemKey, String serviceName, String scopeName, String scopeVersion, String spanId) {
+            this(systemKey, serviceName, null, scopeName, scopeVersion, spanId);
+        }
     }
 
     public record RawEvent(String name, String timeUnixNano, Map<String, String> attributes) {
@@ -272,11 +276,14 @@ public class ProcessEventValidator {
         if (ctx == null) {
             return null;
         }
-        if (allowLegacy && ctx.scopeName() == null && ctx.scopeVersion() == null) {
-            return profile.resolveLegacy(ctx.systemKey(), ctx.serviceName()).orElse(null);
+        if (ctx.producer() != null) {
+            return profile.resolve(ctx.systemKey(), ctx.serviceName(), ctx.producer(),
+                    ctx.scopeName(), ctx.scopeVersion()).orElse(null);
         }
-        return profile.resolve(ctx.systemKey(), ctx.serviceName(), ctx.scopeName())
-                .filter(source -> source.scopeVersion().equals(ctx.scopeVersion())).orElse(null);
+        return (allowLegacy
+                ? profile.resolveLegacyRead(ctx.systemKey(), ctx.serviceName(), ctx.scopeName(), ctx.scopeVersion())
+                : profile.resolveLegacyIngest(ctx.systemKey(), ctx.serviceName(), ctx.scopeName(), ctx.scopeVersion()))
+                .orElse(null);
     }
 
     private ArrayNode extractEvents(JsonNode rootAttributes, Set<String> reasons) {

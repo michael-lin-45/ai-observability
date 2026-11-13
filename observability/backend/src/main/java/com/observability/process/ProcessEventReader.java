@@ -205,7 +205,8 @@ public class ProcessEventReader {
             parentBySpan.put(row.getSpanId(), row.getParentSpanId());
             ProcessEventValidator.ReadOutcome outcome = validator.validateForRead(
                     singleAttributes, new ProcessEventValidator.SpanContext(
-                            row.getSystemKey(), row.getServiceName(), meta.scopeName(), meta.scopeVersion(), row.getSpanId()),
+                            row.getSystemKey(), row.getServiceName(), meta.producer(), meta.scopeName(), meta.scopeVersion(),
+                            row.getSpanId()),
                     evaluatedAt);
             if (outcome.reasonCodes().contains(ProcessEventValidator.UNDECLARED_SOURCE)
                     || outcome.reasonCodes().contains(ProcessEventValidator.CHANNEL_NOT_BUILT)) {
@@ -448,7 +449,7 @@ public class ProcessEventReader {
     }
 
     private record Metadata(Instant expiresAt, String templateVersion, List<String> conflicts, boolean cleaned,
-                            String scopeName, String scopeVersion, String fragmentProviderCallId,
+                            String producer, String scopeName, String scopeVersion, String fragmentProviderCallId,
                             JsonNode fragmentEvidence) {
     }
 
@@ -485,8 +486,16 @@ public class ProcessEventReader {
             if (conflictNode != null && conflictNode.isArray()) {
                 conflictNode.forEach(c -> conflicts.add(c.path("reason").asText("")));
             }
+            String producer = text(meta, "source_producer");
+            String scopeName = text(meta, "source_scope_name");
+            String scopeVersion = text(meta, "source_scope_version");
+            if ((meta.has("source_producer") && producer == null)
+                    || (meta.has("source_scope_name") && scopeName == null)
+                    || (meta.has("source_scope_version") && scopeVersion == null)) {
+                return null;
+            }
             return new Metadata(expiresAt, text(meta, "template_version"), conflicts, cleaned,
-                    text(meta, "source_scope_name"), text(meta, "source_scope_version"),
+                    producer, scopeName, scopeVersion,
                     text(meta, "fragment_provider_call_id"), meta.get(ReasoningFragmentEvidence.METADATA_KEY));
         } catch (Exception e) {
             return null;

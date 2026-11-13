@@ -675,7 +675,9 @@ public class OtlpParserService {
     }
 
     public ParseOutcome parseTracesOutcome(OtlpTracePayload payload) {return parseTracesOutcome(payload,null);}
+
     public ParseOutcome parseDiagnosticTraces(com.observability.ingest.NativeDiagnosticTraceBundle bundle){return parseTracesOutcome(bundle.payload(),bundle);}
+
     private ParseOutcome parseTracesOutcome(OtlpTracePayload payload,com.observability.ingest.NativeDiagnosticTraceBundle diagnostics) {
         if (payload == null || payload.getResourceSpans() == null) {
             log.warn("[OtlpParser] Empty traces payload");
@@ -694,6 +696,9 @@ public class OtlpParserService {
             Map<String, String> resourceAttributes = resourceSpan.getResource() == null
                     ? Map.of() : resourceSpan.getResource().attributeMap();
             SystemResolution resolution = resolutionFor(serviceName, resourceAttributes);
+            String processProducer = processEventValidator != null
+                    && (traceProcessProperties == null || traceProcessProperties.isEnabled())
+                    ? processProducer(resourceSpan.getResource(), resolution.systemKey()) : null;
             int scopeOrdinal=-1;
             for (var scopeSpan : resourceSpan.getScopeSpans()) {
                 scopeOrdinal++;
@@ -709,7 +714,8 @@ public class OtlpParserService {
                             if(storedSpan.getAttributes()!=null)storedSpan.setAttributes(storedSpan.getAttributes().stream().filter(a->a==null||a.getKey()==null||!com.observability.ingest.NativeDiagnosticShapeValidator.KEYS.contains(a.getKey())).toList());
                             for(var refusal:diagnostic.refused().entrySet())if(com.observability.ingest.NativeDiagnosticShapeValidator.KEYS.contains(refusal.getKey()))rejectionLedger.record(resolution.systemKey(),refusal.getKey(),refusal.getValue(),null);
                         }
-                        SpanEntity entity = buildSpanEntity(storedSpan, serviceName, resolution.systemKey(), scopeSpan.getScope());
+                        SpanEntity entity = buildSpanEntity(storedSpan, serviceName, resolution.systemKey(),
+                                processProducer, scopeSpan.getScope());
                         if(diagnostic!=null&&"SELECTED".equals(diagnostic.status())&&diagnostics.live()){
                             var attributes=(com.fasterxml.jackson.databind.node.ObjectNode)objectMapper.readTree(entity.getAttributes());
                             diagnostic.diagnostics().forEach(attributes::put);entity.setAttributes(objectMapper.writeValueAsString(attributes));
@@ -894,7 +900,8 @@ public class OtlpParserService {
      * nanoToMillis = ns/1e6, durationMs = endMs - startMs.
      */
     private SpanEntity buildSpanEntity(OtlpTracePayload.Span span, String serviceName, String systemKey,
-                                       OtlpMetricPayload.Scope scope) throws com.fasterxml.jackson.core.JsonProcessingException {
+                                       String processProducer, OtlpMetricPayload.Scope scope)
+            throws com.fasterxml.jackson.core.JsonProcessingException {
         SpanEntity entity = new SpanEntity();
         entity.setTraceId(span.getTraceId());
         entity.setSpanId(span.getSpanId());
@@ -919,7 +926,7 @@ public class OtlpParserService {
         if ("mobile-bank-jiuwen-java".equals(systemKey)) {
             span.setAttributes(OpenJiuwenCompletionPolicy.project(span.getAttributes(), objectMapper));
         }
-        applySpanAttributes(entity, span.getAttributes(), span.getEvents(), scope);
+        applySpanAttributes(entity, span.getAttributes(), span.getEvents(), processProducer, scope);
         OtlpSpanSourceEnvelope.store(objectMapper, entity, span, scope, spanSourceV1Enabled, maskingPolicy);
         return entity;
     }
@@ -1114,7 +1121,8 @@ public class OtlpParserService {
 
     private void applySpanAttributes(SpanEntity entity,
                                      List<OtlpMetricPayload.Attribute> attrs,
-                                     List<OtlpTracePayload.SpanEvent> events, OtlpMetricPayload.Scope scope) {
+                                     List<OtlpTracePayload.SpanEvent> events, String producer,
+                                     OtlpMetricPayload.Scope scope) {
         List<OtlpTracePayload.SpanEvent> regularEvents = new ArrayList<>();
         List<ProcessEventValidator.RawEvent> processEvents = new ArrayList<>();
         List<ProcessEventValidator.RawEvent> fragmentPackets = new ArrayList<>();
@@ -1149,7 +1157,7 @@ public class OtlpParserService {
         if (!processEvents.isEmpty() && processEventValidator != null) {
             if (traceProcessProperties == null || traceProcessProperties.isEnabled()) {
                 attributes = ingestProcessEvents(attributes, processEvents, fragmentPackets,
-                        uniqueProcessProviderCall(attrs), entity, scope);
+                        uniqueProcessProviderCall(attrs), entity, producer, scope);
             } else {
                 // 开关关闭时不落过程内容（设计 §7：未启用过程事件丢弃内容并计受控诊断）。
                 rejectionLedger.record(entity.getSystemKey(), ProcessVocabulary.RECORD_EVENT_NAME,
@@ -1196,11 +1204,11 @@ public class OtlpParserService {
                                        List<ProcessEventValidator.RawEvent> events,
                                        List<ProcessEventValidator.RawEvent> fragmentPackets,
                                        String providerCallId,
-                                       SpanEntity entity, OtlpMetricPayload.Scope scope) {
+                                       SpanEntity entity, String producer, OtlpMetricPayload.Scope scope) {
         Instant receivedAt = Instant.now(processRetentionClock == null ? Clock.systemUTC() : processRetentionClock);
         ProcessEventValidator.IngestOutcome outcome = processEventValidator.validateForIngest(
                 events,
-                new ProcessEventValidator.SpanContext(entity.getSystemKey(), entity.getServiceName(),
+                new ProcessEventValidator.SpanContext(entity.getSystemKey(), entity.getServiceName(), producer,
                         scope == null ? null : scope.getName(), scope == null ? null : scope.getVersion(), entity.getSpanId()),
                 receivedAt);
         for (String reason : outcome.reasonCodes()) {
@@ -1215,7 +1223,7 @@ public class OtlpParserService {
             ArrayNode storedEvents = root.has("otel.events") && root.get("otel.events").isArray()
                     ? (ArrayNode) root.get("otel.events") : root.putArray("otel.events");
             outcome.storedEvents().forEach(storedEvents::add);
-            ObjectNode metadata = processMetadata(outcome, receivedAt, scope);
+            ObjectNode metadata = processMetadata(outcome, receivedAt, producer, scope);
             if (!fragmentPackets.isEmpty()) {
                 JsonNode evidence = ReasoningFragmentEvidence.admit(objectMapper, fragmentPackets, outcome,
                         entity.getTraceId(), entity.getSpanId(), providerCallId);
@@ -1240,8 +1248,40 @@ public class OtlpParserService {
         }
     }
 
+    private String processProducer(OtlpMetricPayload.Resource resource, String systemKey) {
+        if (resource == null || resource.getAttributes() == null) {
+            return null;
+        }
+        // Null is a missing legacy attribute. An empty value marks invalid or ambiguous identity
+        // and must never enter legacy resolution.
+        String producer = null;
+        boolean serviceSeen = false;
+        for (OtlpMetricPayload.Attribute attr : resource.getAttributes()) {
+            if (attr == null) {
+                continue;
+            }
+            if ("service.name".equals(attr.getKey())) {
+                if (serviceSeen) {
+                    return "";
+                }
+                serviceSeen = true;
+            }
+            if ("producer.id".equals(attr.getKey())) {
+                if (producer != null || attr.getValue() == null || attr.getValue().getStringValue() == null) {
+                    return "";
+                }
+                producer = attr.getValue().getStringValue();
+            }
+        }
+        if (producer != null && (producer.isBlank() || systemDirectory == null
+                || systemDirectory.systemKeyForProducer(producer).filter(systemKey::equals).isEmpty())) {
+            return "";
+        }
+        return producer;
+    }
+
     private ObjectNode processMetadata(ProcessEventValidator.IngestOutcome outcome, Instant receivedAt,
-                                       OtlpMetricPayload.Scope scope) {
+                                       String producer, OtlpMetricPayload.Scope scope) {
         Instant firstExpiry = receivedAt.plus(Duration.ofDays(7));
         Instant earliest = outcome.earliestAcceptedEventTime();
         Instant eventExpiry = (earliest == null ? receivedAt : earliest).plus(Duration.ofDays(7));
@@ -1254,6 +1294,9 @@ public class OtlpParserService {
         meta.put("process_payload_sha256", outcome.canonicalSha());
         meta.put("template_version", ProcessVocabulary.TEMPLATE_VERSION);
         meta.put("profile_ref", "process-profile-v1");
+        if (producer != null) {
+            meta.put("source_producer", producer);
+        }
         meta.put("source_scope_name", scope.getName());
         meta.put("source_scope_version", scope.getVersion());
         meta.put("cleanup_state", "ACTIVE");

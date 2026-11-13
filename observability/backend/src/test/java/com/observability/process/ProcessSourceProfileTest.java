@@ -39,7 +39,7 @@ class ProcessSourceProfileTest {
 
         assertTrue(profile.isConfigured());
         ProcessSourceProfile.Source source = profile
-                .resolve("mbank-demo", "mobile-ai-bank-agent", "saa-wealth-recommend")
+                .resolve("mbank-demo", "mobile-ai-bank-agent", "mobile-ai-bank-agent", "saa-wealth-recommend", "1")
                 .orElseThrow();
 
         assertTrue(source.allows("SPRING_PLANNER", "PLAN_DECLARED"));
@@ -56,5 +56,36 @@ class ProcessSourceProfileTest {
                 "\"source_kinds\":[\"MODEL_STARTED\"");
 
         assertThrows(IllegalStateException.class, () -> parse(invalid));
+    }
+
+    @Test
+    void bindsEachDimensionAndDoesNotGuessWhenLegacyIdentityIsAmbiguous() {
+        String second = WEALTH_SOURCE.replace("\"producer\":\"mobile-ai-bank-agent\"", "\"producer\":\"second\"");
+        String next = WEALTH_SOURCE.replace("\"scope_version\":\"1\"", "\"scope_version\":\"2\"");
+        ProcessSourceProfile profile = parse(WEALTH_SOURCE + "," + second + "," + next);
+        String system = "mbank-demo";
+        String service = "mobile-ai-bank-agent";
+        String scope = "saa-wealth-recommend";
+        assertTrue(profile.resolve(system, service, service, scope, "1").isPresent());
+        assertTrue(profile.resolve(system, service, "second", scope, "1").isPresent());
+        assertTrue(profile.resolve(system, service, service, scope, "2").isPresent());
+        assertFalse(profile.resolve(system, service, "second", scope, "2").isPresent());
+        assertFalse(profile.resolve("another-system", service, service, scope, "1").isPresent());
+        assertFalse(profile.resolve(system, "another-service", service, scope, "1").isPresent());
+        assertFalse(profile.resolve(system, service, service, "another-scope", "1").isPresent());
+        assertFalse(profile.resolveLegacyIngest(system, service, scope, "1").isPresent());
+        assertFalse(profile.resolveLegacyRead(system, service, null, null).isPresent());
+        assertFalse(profile.resolveLegacyRead(system, service, scope, "1").isPresent());
+        assertFalse(profile.resolveLegacyRead(system, service, scope, null).isPresent());
+        assertTrue(profile.resolveLegacyRead(system, service, scope, "2").isPresent());
+        assertTrue(parse(WEALTH_SOURCE).resolveLegacyRead(system, service, null, null).isPresent());
+        assertTrue(parse(WEALTH_SOURCE).resolveLegacyIngest(system, service, scope, "1").isPresent());
+    }
+
+    @Test
+    void rejectsDuplicateIdentityEvenWhenSourceCapabilitiesDiffer() {
+        String differentCapabilities = WEALTH_SOURCE.replace("\"MODEL_CALL\",", "")
+                .replace("\"SPRING_MODEL\",", "");
+        assertThrows(IllegalStateException.class, () -> parse(WEALTH_SOURCE + "," + differentCapabilities));
     }
 }

@@ -59,6 +59,9 @@ public class ProcessSourceProfile {
             "system_key", "producer", "service_name", "scope_name", "scope_version",
             "framework", "source_channels", "source_kinds", "implementation_ref", "readable_summary");
 
+    private record Binding(String systemKey, String serviceName, String producer, String scopeName,
+                           String scopeVersion) { }
+
     private final TraceProcessProperties properties;
     private final Map<String, List<Source>> bySystemKey = new LinkedHashMap<>();
     private boolean configured;
@@ -94,11 +97,12 @@ public class ProcessSourceProfile {
             if (sources == null || !sources.isArray() || sources.size() < 1 || sources.size() > 32) {
                 throw invalid("sources must be an array of 1..32 items");
             }
-            Set<String> seenSystemKeys = new LinkedHashSet<>();
+            Set<Binding> seenBindings = new LinkedHashSet<>();
             for (JsonNode node : sources) {
                 Source source = parseSource(node);
-                if (!seenSystemKeys.add(source.systemKey())) {
-                    throw invalid("duplicate system_key: " + source.systemKey());
+                if (!seenBindings.add(new Binding(source.systemKey(), source.serviceName(), source.producer(),
+                        source.scopeName(), source.scopeVersion()))) {
+                    throw invalid("duplicate source binding for system_key: " + source.systemKey());
                 }
                 bySystemKey.computeIfAbsent(source.systemKey(), k -> new ArrayList<>()).add(source);
             }
@@ -217,12 +221,33 @@ public class ProcessSourceProfile {
         return bySystemKey.keySet();
     }
 
-    public Optional<Source> resolve(String systemKey, String serviceName, String scopeName) {
-        return sourcesFor(systemKey, serviceName).filter(source -> source.scopeName().equals(scopeName)).findFirst();
+    Optional<Source> resolve(String systemKey, String serviceName, String producer,
+                             String scopeName, String scopeVersion) {
+        return sourcesFor(systemKey, serviceName)
+                .filter(source -> source.producer().equals(producer) && scopeMatches(source, scopeName, scopeVersion))
+                .findFirst();
     }
 
-    Optional<Source> resolveLegacy(String systemKey, String serviceName) {
-        return sourcesFor(systemKey, serviceName).findFirst();
+    Optional<Source> resolveLegacyIngest(String systemKey, String serviceName, String scopeName, String scopeVersion) {
+        if (!configured || systemKey == null || bySystemKey.getOrDefault(systemKey, List.of()).size() != 1) {
+            return Optional.empty();
+        }
+        return sourcesFor(systemKey, serviceName)
+                .filter(source -> scopeMatches(source, scopeName, scopeVersion))
+                .findFirst();
+    }
+
+    Optional<Source> resolveLegacyRead(String systemKey, String serviceName, String scopeName, String scopeVersion) {
+        List<Source> matches = sourcesFor(systemKey, serviceName)
+                .filter(source -> (scopeName == null && scopeVersion == null)
+                        || scopeMatches(source, scopeName, scopeVersion))
+                .limit(2)
+                .toList();
+        return matches.size() == 1 ? Optional.of(matches.get(0)) : Optional.empty();
+    }
+
+    private static boolean scopeMatches(Source source, String scopeName, String scopeVersion) {
+        return source.scopeName().equals(scopeName) && source.scopeVersion().equals(scopeVersion);
     }
 
     private java.util.stream.Stream<Source> sourcesFor(String systemKey, String serviceName) {
