@@ -85,6 +85,9 @@ public class SessionEventIngestService {
             "caused_by_event_id",
             "epoch");
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.observability.ingest.BankInputExecutionIdentity executionIdentity;
+
     private final SessionInboxEventRepository inboxRepository;
     private final SessionFactEventRepository factRepository;
     private final SessionEventQuarantineRepository quarantineRepository;
@@ -248,6 +251,24 @@ public class SessionEventIngestService {
             return SessionEventIngestResult.unsupportedSchema(request.eventId());
         }
 
+        com.observability.ingest.BankInputExecutionIdentity.Group inputExecution;
+        try {
+            inputExecution = com.observability.ingest.BankInputExecutionIdentity.group(request.safeProjection(), true);
+            com.observability.ingest.BankInputExecutionIdentity.sessionShape(request.schemaVersion(),request.eventType(),request.status(),inputExecution);
+            if (inputExecution != null) {
+                if (executionIdentity == null) throw new com.observability.ingest.BankInputExecutionIdentity.ScopeDenied();
+                executionIdentity.authorize(request.producer());
+                registeredOwnerSystem = com.observability.ingest.BankInputExecutionIdentity.SYSTEM;
+                if(objectMapper.writeValueAsBytes(request).length > 65536)
+                    return SessionEventIngestResult.invalid(request.eventId(),"EVENT_TOO_LARGE");
+                var canonical = objectMapper.valueToTree(request);
+                ((com.fasterxml.jackson.databind.node.ObjectNode)canonical).set("safe_projection",objectMapper.valueToTree(maskProjection(request.safeProjection())));
+                if(objectMapper.writeValueAsBytes(canonical).length > 65536)
+                    return SessionEventIngestResult.invalid(request.eventId(),"EVENT_TOO_LARGE");
+            }
+        } catch(com.observability.ingest.BankInputExecutionIdentity.ScopeDenied denied) { throw denied; }
+          catch(org.springframework.web.server.ResponseStatusException invalid) { return SessionEventIngestResult.invalid(request.eventId(),invalid.getReason()); }
+          catch(com.fasterxml.jackson.core.JsonProcessingException invalid) { return SessionEventIngestResult.invalid(request.eventId(),"SAFE_PROJECTION_VALUE_INVALID"); }
         String contractError = validateCurrentContract(request);
         if (contractError != null) {
             return SessionEventIngestResult.invalid(request.eventId(), contractError);
@@ -402,7 +423,8 @@ public class SessionEventIngestService {
             if (!SAFE_PROJECTION_FIELDS.contains(entry.getKey())
                     && !SessionRequestAttempt.ID_FIELD.equals(entry.getKey())
                     && !SessionRequestAttempt.TOKENS_MEASURED_FIELD.equals(entry.getKey())
-                    && !(isInputSchema(request) && "outcome_reason".equals(entry.getKey()))) {
+                    && !(isInputSchema(request) && "outcome_reason".equals(entry.getKey()))
+                    && !com.observability.ingest.BankInputExecutionIdentity.reserved(entry.getKey(),true)) {
                 return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
             }
             if ("presentation".equals(entry.getKey())) {
@@ -534,12 +556,13 @@ public class SessionEventIngestService {
     }
 
     private Map<String, Object> maskProjection(Map<String, Object> projection) {
-        if (!projection.containsKey(SessionRequestAttempt.ID_FIELD)) return projectionMasking.mask(projection);
-        var content = new LinkedHashMap<>(projection);
+        var group = com.observability.ingest.BankInputExecutionIdentity.group(projection,true);
+        var content = group == null ? new LinkedHashMap<>(projection) : com.observability.ingest.BankInputExecutionIdentity.without(projection,true);
+        boolean hasAttempt = content.containsKey(SessionRequestAttempt.ID_FIELD);
         Object attemptId = content.remove(SessionRequestAttempt.ID_FIELD);
-        // The envelope check admits a structured UUID from the request producer only.
         var masked = projectionMasking.mask(content);
-        masked.put(SessionRequestAttempt.ID_FIELD, attemptId);
+        if(hasAttempt) masked.put(SessionRequestAttempt.ID_FIELD,attemptId);
+        if(group != null) masked.putAll(group.values(true));
         return masked;
     }
 

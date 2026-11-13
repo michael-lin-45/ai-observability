@@ -19,6 +19,8 @@ import java.io.IOException;
 /** Both public machine paths share normalization before lossy typed deserialization. */
 @Component
 public class NormalizedOtlpIngest {
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.observability.ingest.BankInputExecutionIdentity executionIdentity;
     private final OpenJiuwenEnvelopeNormalizer normalizer;
     private final ObjectMapper mapper;
     private final OtlpParserService parser;
@@ -60,6 +62,9 @@ public class NormalizedOtlpIngest {
             ledger.record(null, "otlp.traces", "OTLP_SPAN_LIMIT", null);
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "OTLP_SPAN_LIMIT");
         }
+        var executionValidator = executionIdentity == null ? new com.observability.ingest.BankInputExecutionIdentity(null) : executionIdentity;
+        var executionPreflight = executionValidator.preflight(signal,payload);
+        payload=executionPreflight.payload();
         Class<?> type = switch (signal) {
             case "metrics" -> OtlpMetricPayload.class;
             case "logs" -> OtlpLogPayload.class;
@@ -68,20 +73,25 @@ public class NormalizedOtlpIngest {
         };
         // Shape preflight only. Never replace the authoritative raw tree with this lossy temporary DTO.
         decode(payload, type);
+        if("logs".equals(signal)&&executionPreflight.hasOwnedLogs()){
+            if(!executionValidator.normalizerMatches(normalizer,mapper))throw com.observability.ingest.BankInputExecutionIdentity.error("INPUT_EXECUTION_NORMALIZER_UNAVAILABLE");
+            var normalized=executionValidator.normalizeOwnedLogs(executionPreflight);
+            var decoded=executionValidator.decodeNormalizedLogs(normalized);
+            return Map.of("parsed",parser.parseLogs(decoded.payload(),decoded.projection()),"quarantined",decoded.quarantined()+executionPreflight.rejected());
+        }
         var result = normalizer.normalize(signal, payload);
         return switch (signal) {
             case "metrics" -> {
                 var outcome = parser.parseMetricsOutcome(decode(result.payload(), OtlpMetricPayload.class));
                 yield Map.of("parsed", outcome.traversed() + result.metricTraversalQuarantined(),
-                        "accepted", outcome.accepted(), "quarantined", result.quarantined());
+                        "accepted", outcome.accepted(), "quarantined", result.quarantined()+executionPreflight.rejected());
             }
-            case "logs" -> Map.of("parsed", parser.parseLogs(decode(result.payload(), OtlpLogPayload.class)),
-                    "quarantined", result.quarantined());
+            case "logs" -> Map.of("parsed",parser.parseLogs(decode(result.payload(),OtlpLogPayload.class)),"quarantined",result.quarantined()+executionPreflight.rejected());
             case "traces" -> {
                 var bundle=context==null?null:context.materialize(mapper,result.payload());
                 var outcome = bundle==null?parser.parseTracesOutcome(decode(result.payload(), OtlpTracePayload.class)):parser.parseDiagnosticTraces(bundle);
                 yield Map.of("parsed", outcome.parsed(), "failed", outcome.failed(), "partial", outcome.partial(),
-                        "quarantined", result.quarantined());
+                        "quarantined", result.quarantined()+executionPreflight.rejected());
             }
             default -> throw new IllegalArgumentException("unsupported signal");
         };

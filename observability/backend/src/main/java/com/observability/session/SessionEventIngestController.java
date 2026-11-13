@@ -55,6 +55,8 @@ public class SessionEventIngestController {
                 } else {
                     response = SessionEventHttpResponses.forOutcome(outcome);
                 }
+            } catch (com.observability.ingest.BankInputExecutionIdentity.ScopeDenied denied) {
+                response = SessionEventHttpResponses.of(HttpStatus.FORBIDDEN, "SESSION_EVENT_SCOPE_DENIED",request.eventId(),"REJECTED",denied.getReason());
             } catch (SessionEventIngestService.SpringAttemptScopeDenied denied) {
                 response = SessionEventHttpResponses.of(HttpStatus.FORBIDDEN, "SESSION_EVENT_SCOPE_DENIED",
                         request.eventId(), "REJECTED", denied.getReason());

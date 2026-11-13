@@ -78,6 +78,8 @@ import java.util.HashMap;
 @Slf4j
 @Service
 public class OtlpParserService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.observability.ingest.BankInputExecutionIdentity executionIdentity;
 
     private final RedisMetricsService redisMetricsService;
     private final MetricsAggRepository metricsAggRepository;
@@ -708,14 +710,24 @@ public class OtlpParserService {
                     spanOrdinal++;
                     try {
                         var diagnostic = diagnostics==null?null:diagnostics.project(new com.observability.ingest.NativeDiagnosticTraceBundle.Ordinal(resourceOrdinal,scopeOrdinal,spanOrdinal),span,serviceName,resolution.systemKey(),scopeSpan.getScope());
+                        var inputExecution=com.observability.ingest.BankInputExecutionIdentity.typedGroup(span.getAttributes());
+                        if(inputExecution!=null) {
+                            if(executionIdentity==null)throw new com.observability.ingest.BankInputExecutionIdentity.ScopeDenied();
+                            executionIdentity.authorizeTyped(resourceSpan.getResource()==null?null:resourceSpan.getResource().getAttributes(),span.getAttributes(),true);
+                        }
                         var storedSpan=span;
-                        if(diagnostic!=null&&"SELECTED".equals(diagnostic.status())){
+                        if(inputExecution!=null) {
                             storedSpan=objectMapper.convertValue(span,OtlpTracePayload.Span.class);
+                            storedSpan.setAttributes(com.observability.ingest.BankInputExecutionIdentity.without(span.getAttributes()));
+                        }
+                        if(diagnostic!=null&&"SELECTED".equals(diagnostic.status())){
+                            storedSpan=objectMapper.convertValue(storedSpan,OtlpTracePayload.Span.class);
                             if(storedSpan.getAttributes()!=null)storedSpan.setAttributes(storedSpan.getAttributes().stream().filter(a->a==null||a.getKey()==null||!com.observability.ingest.NativeDiagnosticShapeValidator.KEYS.contains(a.getKey())).toList());
                             for(var refusal:diagnostic.refused().entrySet())if(com.observability.ingest.NativeDiagnosticShapeValidator.KEYS.contains(refusal.getKey()))rejectionLedger.record(resolution.systemKey(),refusal.getKey(),refusal.getValue(),null);
                         }
-                        SpanEntity entity = buildSpanEntity(storedSpan, serviceName, resolution.systemKey(),
+                        SpanEntity entity = buildSpanEntity(storedSpan, serviceName, inputExecution==null?resolution.systemKey():com.observability.ingest.BankInputExecutionIdentity.SYSTEM,
                                 processProducer, scopeSpan.getScope());
+                        entity.setAttributes(com.observability.ingest.BankInputExecutionIdentity.attach(objectMapper,entity.getAttributes(),inputExecution,false));
                         if(diagnostic!=null&&"SELECTED".equals(diagnostic.status())&&diagnostics.live()){
                             var attributes=(com.fasterxml.jackson.databind.node.ObjectNode)objectMapper.readTree(entity.getAttributes());
                             diagnostic.diagnostics().forEach(attributes::put);entity.setAttributes(objectMapper.writeValueAsString(attributes));
@@ -938,7 +950,13 @@ public class OtlpParserService {
      *
      * @return 成功解析�?logRecord 数量
      */
-    public int parseLogs(OtlpLogPayload payload) {
+    public int parseLogs(OtlpLogPayload payload) { return parseLogs(payload,null); }
+
+    public int parseLogs(OtlpLogPayload payload,com.observability.ingest.BankInputExecutionIdentity.NormalizedLogProjection projection) {
+        if(projection!=null){
+            if(executionIdentity==null)throw new com.observability.ingest.BankInputExecutionIdentity.ScopeDenied();
+            executionIdentity.beginNormalizedLogs(projection,payload,objectMapper);
+        }
         if (payload == null || payload.getResourceLogs() == null) {
             log.warn("[OtlpParser] Empty logs payload");
             return 0;
@@ -961,19 +979,26 @@ public class OtlpParserService {
                         identityAttributes.putAll(attributeMap(record.getAttributes()));
                         SystemResolution resolution = resolutionFor(
                                 resourceLog.getServiceName(), identityAttributes);
+                        var inputExecution=com.observability.ingest.BankInputExecutionIdentity.typedGroup(record.getAttributes());
+                        if(inputExecution!=null) {
+                            if(record.getAttributes().size()>256)throw com.observability.ingest.BankInputExecutionIdentity.error("OTLP_ATTRIBUTE_LIMIT");
+                            if(executionIdentity==null)throw new com.observability.ingest.BankInputExecutionIdentity.ScopeDenied();
+                            if(projection==null) executionIdentity.authorizeAppLogTyped(resourceLog.getResource()==null?null:resourceLog.getResource().getAttributes(),scopeLog.getScope(),record);
+                            else executionIdentity.authorizeNormalizedLog(projection,payload,resourceLog,scopeLog,record,objectMapper);
+                        }
                         LogEntity entity = new LogEntity();
                         entity.setTraceId(record.getTraceId());
                         entity.setSpanId(record.getSpanId());
                         entity.setLevel(record.getNormalizedLevel());
                         entity.setServiceName(resourceLog.getServiceName());
-                        entity.setSystemKey(resolution.systemKey());
+                        entity.setSystemKey(inputExecution==null?resolution.systemKey():com.observability.ingest.BankInputExecutionIdentity.SYSTEM);
                         String message = record.getMessage() == null ? "" : maskingPolicy.maskText(record.getMessage());
                         entity.setMessage(message);
                         entity.setTimestamp(Instant.ofEpochMilli(
                                 OtlpLogPayload.LogRecord.nanoToMillis(record.getTimeUnixNano())));
-                        entity.setAttributes(maskingPolicy.maskText(
-                                boundedLogAttributes.serialize(sanitizeAttributes(
-                                        record.getAttributes(), resolution.systemKey()))));
+                        String ordinaryAttributes=maskingPolicy.maskText(boundedLogAttributes.serialize(sanitizeAttributes(
+                                inputExecution==null?record.getAttributes():com.observability.ingest.BankInputExecutionIdentity.without(record.getAttributes()),entity.getSystemKey())));
+                        entity.setAttributes(com.observability.ingest.BankInputExecutionIdentity.attach(objectMapper,ordinaryAttributes,inputExecution,true));
 
                         logRepository.save(entity);
                         parsed++;
