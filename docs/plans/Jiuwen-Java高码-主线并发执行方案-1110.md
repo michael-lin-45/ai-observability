@@ -1230,6 +1230,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 01:09 JAVA-06 0055 独核及留存边界｜A3 26 项只读复核通过上述传输、详情与 H2 冷读范围。A1 独立复算银行冷快照：.db 和 -wal 同索引，-shm 摘要有差异，写入者未证，三件留存逐 SHA 一致未签。原事件字节和业务链结论按证据范围保留。A3 01:20 SGT 核后继封存与工作读副本，A2 01:25 SGT 交 OBS-4SIG/B7-13/B7-14 的同候选余额原件盘点。两线不启动服务，不重复转账。[独核与差异回执](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/java06-1121-0055-peer-disposition.json)。
 
+1121 01:19 JAVA-06 留存修正及 JAVA-02 接续｜A3 离线复现旧 helper 可改封存 -shm。新 helper 只查询独立工作副本，新样本封存三件和原始事件均字节守恒，限定收件。0055 实跑留存差异和写入者未知继续保留，新运行如采用须钉新 SHA。A2/A3 已查范围均未见 1119 同候选余额完整链，OBS-4SIG/B7-13/B7-14 保 PARTIAL。A3 先交固定 Boot／账户库／真实发射绑定，A2 负责采集、接收、查询和页面；A2 后续接收准备投递目前无活动 turn，01:35 SGT 一并复核。无新运行票。[快照修正核收](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/java06-snapshot-helper-intake-1121.json) · [余额盘点](E:/worktree/1101/agent2/java02-balance-evidence-intake-1121-01/receipt.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
