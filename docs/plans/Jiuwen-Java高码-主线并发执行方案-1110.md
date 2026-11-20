@@ -321,6 +321,28 @@ R1后续唯一只读业务窗仍待实际候选/必要自测/平台与银行入�
 
 原用例/测试映射：OBS-MIG-14/19/22/23，触发RAG时沿原H29；OtlpLogIngestTest、OtlpProtobufReceiverTest、NormalizedOtlpIngestBoundaryTest。具体分层与执行边界见[包级测试矩阵](../tests/observability/Jiuwen-Java高码-主线并发准出测试用例-1110.md#package-tests-1115)。
 
+#### 1120 1119 同候选交付顺序
+
+1. 保持 JAVA-06 当前接收端收口和具名检查点。A1 核同候选原件和测试窗口，A2 按 JAVA-02 收口，A3 提供银行生产者与独立原件。兼容批次可独立推进，不为无关指标、推理原文或正式子门增加启动条件。
+2. OBS-4SIG、B7-13、B7-14 同用一笔 1119 真实只读余额输入。先查上一轮是否已存在等价证据，核代码、制品、实际进程与入口是否相同。已有等价子门直接引用。需要新运行时，先闭当前输入到生产原件、OTLP 实收与 ACK、授权 API／冷库、页面四段。用 system、producer、session、turn、trace、span 和可用的执行键逐段对齐，缺一段就登记原 ID、负责人和恢复条件。原两轮验收随后沿既有合同，首次一轮只签已经实证的子门。
+3. 当前实现复用 OtlpParserService、TraceQueryService、会话查询、既有授权页、GenAiModelMeter 和 MetricQueryPort／metric_fact。参考 Agent Insight 0.10.0 的来源适配、Trace 分桶与迟到批次处理来核覆盖，确有短缺才扩写 TimeLine 或补测试。缺 Usage 保持未知，时间推断和静默窗用于诊断。正式桶、独立证据 ledger、真实执行者、业务终态与覆盖沿原合同。P05、P06-SOURCE、D73-P01、D89 按各自待源项记。
+4. Java 发行静态基线为 v0.1.17 `617c24c9`，本项目候选则锁定补丁 Core `d7ca958f`、Runtime Spec、Solution 和实际 Boot 内嵌 SHA。ReAct 流式聚合 Usage 可用于诊断，直接 List、cache、cost 和 TTFT 各自来源与装载待测。Studio、Swarm 的发行锁和实装分栏，后续仍按 Java、Python、Swarm、Studio。[独立源码与制品核查](E:/worktree/1101/agent1/worktree-migration-1120/release-and-insight-source-audit.json)
+
+社区清单保留 10 个候选，OJ-07 合入 OJ-06 的语义合同条目。社区排序用于提案，项目只在真实交付硬依赖无法由当前候选满足时等待来源。
+
+| 社区候选 | 社区优先级 | 现有项目映射和恢复条件 |
+| --- | --- | --- |
+| OJ-03 | P0 | JAVA-02、OBS-4SIG。核实际日志 Trace ID 和嵌套 MDC 保存恢复。A2 消费、A3 核实际源。 |
+| OJ-05 | P0 | JAVA-01。Java 沿现行来源锁、内嵌与装载。Studio 和 Swarm 分别核发行依赖和已安装版本。 |
+| OJ-08 | P0 | JAVA-02、P05、P07-TOOL。真实并行／重试和执行器身份齐时核实例归属。 |
+| OJ-01 | P1 | JAVA-03、AGT-020／021。Agent 单次归集使用可信实例和 Usage，缺官方值留空。 |
+| OJ-02 | P1 | JAVA-03、P05、P07-LAT。流式聚合先作诊断，正式独立 MetricData 及直接 List／高级字段逐门核。 |
+| OJ-04 | P1 | JAVA-01。实际有效配置沿现有启动证明，Python／Swarm 的初始化冲突随对应接入处理。 |
+| OJ-06 | P1 | JAVA-02／03。沿身份、单位、语义版本和来源真值守卫排重，包含 OJ-07。 |
+| OJ-11 | P1 | JAVA-05、D73-P01、D89。需源端真实结束或已知不完整信号和覆盖才推正式终态。 |
+| OJ-13 | P1 | JAVA-05、P06-SOURCE。请求结束与执行终态分别绑实际键、ledger 与证据。 |
+| OJ-16 | P1 | JAVA-01／02。按已有采样、原件、ACK、导出失败和 flush 链逐段定位。 |
+
 <a id="java-03"></a>
 ### JAVA-03 模型、工具与Agent基础计量
 
@@ -1185,6 +1207,26 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1120 22:43 JAVA-06 私有制品初核｜新版 Solution 及银行 Boot 已生成。A1 逐一核过内嵌库，除唯一 Solution 替换外其余 209 个库字节一致，直接使用新 Solution JAR 的定向组件 11/11。A3 继续交来源锁和银行候选绑定，23:00 SGT 核收。共享制品和真实接收仍待验证。[制品对比](E:/worktree/1101/agent3/java06-art-1120/artifact-comparison.json) · [实际 JAR 组件原件](E:/worktree/1101/agent3/java06-art-1120/actual-jar-01/receipt.json)。
 
 1120 22:52 JAVA-06 1119 制品绑定接收｜A3 在 23:00 SGT 前交齐，A1 接收银行 POM、Solution 完整补丁与来源锁三文件，新坐标 0.1.3-bank-compat-1120-java06-01。JAR/POM 和 Boot 取独立同 SHA 冻结副本，原仓守恒。离线重放用空白可写仓，在现行 1119 的 maven.repo.local.tail 首位加入接收回执中的 repoTail，依赖树解析新坐标退出 0。私有 Solution 36/36、实际新 JAR 11/11，Boot 内其余 209 库同字节。A2 正独核新版 JSON 与平台合同，23:10 SGT 核原件和一个最小同请求联调的就绪条件。真实 Boot 运行、银行到平台和认证读回保持 NOT_RUN，尚无启动票。[冻结接收](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/reception.json) · [依赖解析回放](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/maven-dependency-replay.json)。
+
+1120 22:54 JAVA-06 新制品独核收件｜A2 已重算同一制品及新普通/owned 原件，平台既有校验器进程内只读通过。A3 按已接收的新 1119 银行包准备一笔确定性验证，23:15 SGT 交同请求入口、隔离资源和安全收尾材料或缺件。仅私有准备，尚未签启动票。[独立核收](E:/worktree/1101/agent2/java06-fixed-artifact-intake-1120/receipt.md)。
+
+1120 23:07 JAVA-06 分层裁定与条件排期｜A3 早于 23:15 交准备清单。只做一笔确定性公开 HTTP 的银行 outbox 到真实平台实收、ACK 和授权查询，逐值核同请求身份与返回时间，模型/真资金预算为 0。实际同一 HTTP 请求的独立工具回调原值继续 WAITING_SOURCE，既有实际 JAR 组件证据保原层。A3 银行、A2 接收与独核、A1 准入，23:25 SGT 冻结、23:30 核票，暂列 23:40 至次日 00:05，23:52 输入截止。两线私有离线准备中，暂无启动票和业务输入票，缺件按时释放。[条件排期](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/conditional-window-1120-2340.json) · [A3 准备清单](E:/worktree/1101/agent3/java06-joint-prep-1120/readiness.md)。
+
+1120 23:11 JAVA-06 接收计数裁定｜条件窗增 A2 的回环 18795 透明记录器，银行机器请求只经该口转发 18792。三个精确 POST 路由每路最多一次后端转发，入站重复与转发分计，重复/未知即停并按案失败。保存原 body、实际后端状态和 ACK，凭据与请求头不落盘。人态查询与管理直连平台，记录器之前的发送失败另按银行原件记录。23:25 SGT 仍须核两线固定收件、五口和启停，只做私有准备。[条件窗补记](E:\worktree\1101\agent1\worktree-migration-1120\java06-release-1119/conditional-window-1120-2340-receiver-addendum.json)。
+
+1120 23:28 JAVA-06 冻结未齐，释放本窗｜23:25 截止已收 A3 银行 runner 的 18/18 离线守卫测试和 A2 平台制品、透传组件。A2 尚缺把本轮启停、独立人态授权、机器正负控和冷读接入同一可执行入口，旧入口仍绑定旧制品；两边实际交接未核。已释放 23:40 至次日 00:05 预留，未签票，本窗无业务输入。A2 唯一收口，23:55 SGT 核可执行收件或具体缺件；A3 保留现行银行原件，待接收端就绪再联检。真实运行 NOT_RUN，独立 callback 原值 WAITING_SOURCE。[释放回执](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/window-release-1120-2340.json)。
+
+1120 23:57 JAVA-06 接收父入口离线收件｜A2 于 23:52 完成，A1 核 28 项 SHA、7 项离线实退与两端语法。A2 父入口、平台包及透传已齐，原运行票样本留拒绝证据。旧银行 runner 钉已释放的时段，A3 仅重绑时段；A2 再核同张样票及三类受控凭据注入。11月21日 00:05 SGT 冻结、00:10 核票，新条件窗 00:15–00:40，00:28 输入截止。未签启动票，实际接收、认证读回和正式准出仍 NOT_RUN。[父入口原件](E:/worktree/1101/agent2/java06-joint-receiver-prep-1120/parent-candidate01/delivery.md) · [新条件窗](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/conditional-window-1121-0015.json)。
+
+1121 00:04 JAVA-06 新联调票签发｜最终 A2/A3 同票两端离线实退 0，A3 新时段守卫 24/24，28 项启动输入 SHA 与运行资源核齐。A1 按 9357b0a 签一次演示验证票，A2 唯一执行接收父入口并委托已钉 A3 runner。00:15–00:40 SGT，00:26 银行启动截止、00:28 输入截止、00:34 银行停机截止，00:20 先核启动原件或拒绝。令牌、管理和人态凭据均使用本窗私有新值，仅进程注入，无现役账号。一次业务请求，模型／浏览器／真实资金 0。实际传输、授权查询、冷读及收尾待证，独立同请求 callback 时间 WAITING_SOURCE。[签发回执](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/java06-1121-0015-issuance.json)。
+
+1121 00:24 JAVA-06 0015 实际失败与释放｜接收注册、健康、管理 200/401、机器 400/401/401 和专域人态权限均过。银行 runner 启进程后，将斜杠格式不同的同一 Java 路径误判 BANK_WRONG_EXECUTABLE，关停又落 BANK_STOP_IDENTITY_MISSING，业务 POST 为 0。A2 重核同票 PID、出生时间、Java、Boot 与私有根后强制清理已知银行进程，A1 实核 PID 不在、五口全空。原始失败和补收尾分存，原 bank 退出码缺失不补造。票已消费，不重用，真实接收、ACK、详情及冷读 NOT_RUN。A3 00:35 SGT 交私有路径归一与真实退出判据验证，暂无新预留。[实际关闭回执](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/java06-1121-0015-actual-closeout.json)。
+
+1121 00:33 JAVA-06 路径与关停修复离线核收｜A3 早于 00:35 交私有差分，A1 核真实原 exe 正反斜杠的失败复现、绝对路径归一及 43/43 离线原件。PID、精确出生、冻结 Boot 实参与真的退出要求继续保留。0015 仍 FAIL，旧运行目录原样保留；两线只重绑新根/时段并核同一张未授权票。00:43 SGT 冻结，00:48 核票，暂列 00:55–01:20，01:08 输入截止；未签票，实际复跑 NOT_RUN。[修复原件](E:/worktree/1101/agent3/java06-runner-1121-pathfix-01/delivery.md) · [条件排期](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/conditional-window-1121-0055.json)。
+
+1121 00:40 JAVA-06 0055 新票签发｜已按冻结点前收两线同票，A1 复核接收入口、28 输入、银行路径修复版只重绑两根和时段，最终票两端离线实退 0。签 A2 唯一执行，00:55–01:20 SGT，01:06 银行启动截止、01:08 输入截止、01:14 停银行，01:00 核启动层。前次 0015 原件与失败保护，新根隔离；一笔演示请求，模型／浏览器／真资金 0，独立 callback 原值 WAITING_SOURCE，实际联调尚未启动。[签发回执](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/java06-1121-0055-issuance.json)。
+
+1121 01:04 JAVA-06 0055 定向实跑核收｜9357b0a 固定候选真实一笔演示 POST，父入口与银行 runner 各退出 0，三路各 1 入／1 转发，ACK 为 200/200/202。A1 实核银行 outbox 与接收原 body 同 SHA，授权详情 GET 200 以系统、生产者、会话、轮次和操作键对齐，冷库读回同 event/operation，工具结果返回时间 2026-11-20T16:55:35.311243500Z 全链精确一致。银行受控强停 -1，后端／Redis／relay 正常退 0，五口无监听；自然银行退出未证。真实传输及授权读回按本笔范围通过，独立 callback WAITING_SOURCE，本案无 Trace/浏览器/外部模型，正式 NOT_RUN。0015 原失败保留，0055 票已消费。A3 01:10 SGT 独核同轮原件。[实际关闭回执](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/java06-1121-0055-actual-closeout.json)。
 
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
