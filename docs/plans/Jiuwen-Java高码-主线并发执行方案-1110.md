@@ -1174,6 +1174,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1120 1119 迁移优先｜用户要求先完成工作树迁移，再恢复原遗留开发。A2、A3、A4 仅处理 1119 的可验证差额，A1 单写；旧联调和普通开发暂停。现行方案、Markdown 总表、测试用例及 Excel 同步入口均从 E 盘 1119 读取，Excel 本地镜像已复制。D 旧工作树及私有原件按实际路径保留；历史相对运行证据若 E 树无文件，则按 D 原工作树解析。[控制文件迁移回执](E:/worktree/1101/agent1/worktree-migration-1120/control-files-relocation.json)。
 
+1120 1119 工作树迁移收口｜现行方案、总表、用例、镜像与巡检已使用 1119。源接收：A2 JAVA-06 平台 806ff12、Token 准入 beb36e2；A3 账户与网关四文件 c344d26；A4 OTLP 定向测试 0eb866e。收件只覆盖已测差额，真实平台、真实模型和正式验收分别待证。旧树保留为证据检查点；私有待接源码按 SHA 归档。推荐原文的前后端与关联来源已搬到私有暂存，待实际读取路由、活授权与上传可信 EOF 合同，暂留 WAITING_SOURCE；主线未启用。[迁移原件](E:/worktree/1101/agent1/worktree-migration-1120/) · [RAW 差额复核](E:/worktree/1101/agent4/recommend-raw-migration-review-1120/receipt-checklist.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
