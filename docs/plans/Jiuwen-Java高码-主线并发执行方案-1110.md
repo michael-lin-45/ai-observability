@@ -1316,6 +1316,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 07:38 JAVA-02 限定 Trace 组合结构核收｜A4 已钉银行 631BADBF、Collector 51F0/352A、固定 C215 与限定 Session recorder，组合父、统一清单和实测离线预检 07:55 SGT 核，A3 负责同候选差额独核。预留 08:12–08:32，08:09 冻结，08:14 领用截止、08:22 停新、08:27 硬收尾。签票前核 18791–18799 实际归属、两新根、全链路请求及排空/关库预算。只运行两次银行 readiness 与一笔只读余额，零重试；实际独占 gRPC接收计数、可信 SSE traceId、原 Root/graph/query_balance 父子关系、Relay/C215 双 ACK 无拒绝或 partial、排空和冷库逐键一致为限定判据。任一缺失则对应子门失败或缺源。逐 RPC PB/ACK、授权 Trace 页面留 WAITING_SOURCE，治理日志、指标、模型及浏览器不占本窗。当前仅预留、无新票、实际 NOT_RUN。[组合结构](E:/worktree/1101/agent4/java02-trace-combination-prep-1121-01/structure.md)。
 
+1121 07:42 JAVA-02 治理日志银行侧离线核收｜A3 复用固定 674D、EF3AF 和真实 Root 路径，26 个参数预览、同端口负控退出 0，source8 私有 oracle 19/19，A1 核命令与回执摘要。显式注册现成 LoggerProvider、两层日志开关和独占 /v1/logs，各自绑定同票真实 Trace gRPC 和采样 1.0。无需银行生产源码差额。旧 BeanDefinition 只证注册，后继同一真实请求须证 provider 实例、raw source8、治理前拒绝及合法 sibling、ACK/排空和冷库 canonical9。需 Trace 组合后继单独定票，银行日志实际 NOT_RUN、首跳 WAITING_SOURCE，未预留第二个运行窗。07:55 SGT 核现行 Trace 组合，08:12 条件窗保留。[银行日志离线交付](E:\worktree\1101\agent3\java02-logs-bank-prep-1121-01\delivery.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
