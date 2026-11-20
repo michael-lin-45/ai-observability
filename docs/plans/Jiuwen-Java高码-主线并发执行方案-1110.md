@@ -1260,6 +1260,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 03:42 JAVA-02 0335 独核与接口裁决｜A3 独核同轮完整 data JSON SSE、真实 202 与同事件 SENT，A1 核原 recorder 的实际调用。父 wire 等待的 DOWNSTREAM_RESPONSE 是旧 Handler 写完响应后产生的有效判据，0335 包装器缺 event 委托，致该记录未出现，非应改成仅认上游阶段。旧 guard 又只认具名 event 行而误标真实 SSE。A4 独占新 relay 委托和写成/写失败离线回归，A3 独占新 SSE 终止分类与正负控。两线已开工，04:00 SGT 核件。0335 收到的真实余额和会话原件仍按各自范围，整体 FAIL，授权读回、冷读 NOT_RUN，不改现场、不复用旧票。[独核回执](E:/worktree/1101/agent3/java02-balance-audit-1121-0335/review.md) · [A4 实跑封存](E:/worktree/1101/agent4/java02-session-action-1121-0335-02/signed-run-receipt.json)
 
+1121 03:47 JAVA-02 SSE 终止分类离线核收｜A3 EF3A 新 guard 用 0335 原 SSE 和兼容旧具名帧做正负控，A1 复跑 36 项退出 0，原 SSE SHA 守恒。固定余额 data JSON COMPLETE/[DONE] 正常分类，缺尾、重复、错身份或失败终止拒绝。guard 分类保留 capture/WAITING_SOURCE 范围，独立的余额金额/路由 oracle 及会话回执继续分别验。新 SHA 已交 A4 绑定新 relay/父入口，04:00 SGT 核收，未签启动票。0335 整体 FAIL 和授权/冷读 NOT_RUN 保留。[银行离线原件](E:/worktree/1101/agent3/java02-balance-sse-1121-01/receipt.json)
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
