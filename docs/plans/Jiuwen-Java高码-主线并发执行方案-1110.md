@@ -1180,6 +1180,12 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1120 22:32 JAVA-06 私有组件收件｜A1 核实际旧 Boot 内嵌 Solution、原 encoder 字节、六步日志及普通/owned 同请求 SQLite 原件。旧版可复现字段缺失，单文件私有候选 11/11 通过，均保留 DTO 返回时间与请求身份，旧事件、取消和未知仍留缺失。A3 续作唯一新坐标的私有 Solution JAR/POM 和银行来源锁候选，23:00 SGT 交实际新 JAR 的同请求验证或具体阻塞。A2 待同一候选核平台接收与认证查询。共享银行发射保持 WAITING_SOURCE，真实联调和正式验收 NOT_RUN，无当前启动票。[独立核收回执](E:/worktree/1101/agent1/worktree-migration-1120/java06-bank-wire-component-intake.json)。
 
+1120 22:38 JAVA-06 消费合同复核｜A2 用 1119 平台源码对应的校验器对普通、owned 两个候选与两个旧件做进程内只读检查，退出 0。候选时间与同轮 DTO 纳秒值相同，旧件可解析且时间仍缺省。只核导出 JSON 与绑定身份，旧 31 项平台组件证据按原范围复用。A3 正在制作新银行冻结包，23:00 SGT 核 JAR 嵌套与实际测试，真实接收、认证查询和 Trace 仍为 NOT_RUN。[A2 原件](E:/worktree/1101/agent2/java06-wire-readback-1120/receipt.md)。
+
+1120 22:43 JAVA-06 私有制品初核｜新版 Solution 及银行 Boot 已生成。A1 逐一核过内嵌库，除唯一 Solution 替换外其余 209 个库字节一致，直接使用新 Solution JAR 的定向组件 11/11。A3 继续交来源锁和银行候选绑定，23:00 SGT 核收。共享制品和真实接收仍待验证。[制品对比](E:/worktree/1101/agent3/java06-art-1120/artifact-comparison.json) · [实际 JAR 组件原件](E:/worktree/1101/agent3/java06-art-1120/actual-jar-01/receipt.json)。
+
+1120 22:52 JAVA-06 1119 制品绑定接收｜A3 在 23:00 SGT 前交齐，A1 接收银行 POM、Solution 完整补丁与来源锁三文件，新坐标 0.1.3-bank-compat-1120-java06-01。JAR/POM 和 Boot 取独立同 SHA 冻结副本，原仓守恒。离线重放用空白可写仓，在现行 1119 的 maven.repo.local.tail 首位加入接收回执中的 repoTail，依赖树解析新坐标退出 0。私有 Solution 36/36、实际新 JAR 11/11，Boot 内其余 209 库同字节。A2 正独核新版 JSON 与平台合同，23:10 SGT 核原件和一个最小同请求联调的就绪条件。真实 Boot 运行、银行到平台和认证读回保持 NOT_RUN，尚无启动票。[冻结接收](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/reception.json) · [依赖解析回放](E:/worktree/1101/agent1/worktree-migration-1120/java06-release-1119/maven-dependency-replay.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
