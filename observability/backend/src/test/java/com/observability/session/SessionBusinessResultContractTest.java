@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.ingest.RegisteredSystem;
 import com.observability.ingest.SystemDirectory;
 import com.observability.ingest.SystemResolver;
@@ -31,6 +32,7 @@ class SessionBusinessResultContractTest {
     @Autowired SessionFactEventRepository facts;
     @Autowired SessionInboxEventRepository inbox;
     @Autowired SessionRepository sessions;
+    @Autowired ObjectMapper objectMapper;
 
     @TestConfiguration
     static class Directory {
@@ -54,9 +56,47 @@ class SessionBusinessResultContractTest {
             assertThat(fact.getSafeProjectionJson()).contains("\"schema_version\":\"1\"")
                 .contains("\"business_result_state\":\"AVAILABLE\"")
                 .contains("\"operation_id\":\"op-1\"")
-                .contains("\"code_source\":\"TOOL_STATUS\"");
+                .contains("\"code_source\":\"TOOL_STATUS\"").doesNotContain("result_returned_at_utc");
         });
         assertThat(unknownSessions()).isZero();
+    }
+
+    @Test
+    void transferResultTimePersistsWithTheSameEventAndOperationIdentity() throws Exception {
+        String turn = "turn-result-time";
+        String toolCallId = "workflow:" + turn + ":execute_transfer";
+        Map<String, Object> op = operation("op-time", toolCallId, 1, "COMPLETED", 0);
+        op.put("tool_name", "execute_transfer");
+        op.put("receipt_kind", "DEMO_SIMULATION_RESULT");
+        op.put("receipt", Map.of("amount", 1, "currency", "CNY", "transferId", "demo-transfer"));
+        op.put("result_returned_at_utc", "2026-11-18T01:02:03.1200Z");
+        var event = completed(turn, "AVAILABLE", null, object("COMPLETED", op));
+
+        assertThat(ingest.ingest(event).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(facts.findAll()).singleElement().satisfies(fact -> {
+            assertThat(fact.getEventId()).isEqualTo(event.eventId());
+            assertThat(fact.getSystemKey()).isEqualTo("p161-bank");
+            assertThat(fact.getProducer()).isEqualTo(event.producer());
+            assertThat(fact.getSessionId()).isEqualTo(event.sessionId());
+            assertThat(fact.getTurnId()).isEqualTo(turn);
+            assertThat(fact.getSequenceNo()).isEqualTo(event.sequence());
+        });
+        var stored = objectMapper.readTree(facts.findAll().get(0).getSafeProjectionJson())
+                .path("business_result").path("operations").get(0);
+        assertThat(stored.path("operation_id").asText()).isEqualTo("op-time");
+        assertThat(stored.path("tool_call_id").asText()).isEqualTo(toolCallId);
+        assertThat(stored.path("attempt").intValue()).isEqualTo(1);
+        assertThat(stored.path("result_returned_at_utc").asText()).isEqualTo("2026-11-18T01:02:03.120Z");
+
+        op.put("result_returned_at_utc", "2026-11-18T01:02:03.120Z");
+        assertThat(ingest.ingest(completed(turn, "AVAILABLE", null, object("COMPLETED", op))).outcome())
+                .isEqualTo(SessionEventIngestOutcome.DUPLICATE);
+
+        op.put("result_returned_at_utc", "2026-11-18T01:02:03.121Z");
+        assertThat(ingest.ingest(completed(turn, "AVAILABLE", null, object("COMPLETED", op))).outcome())
+                .isEqualTo(SessionEventIngestOutcome.EVENT_CONFLICT);
+        assertThat(facts.count()).isEqualTo(1);
+        assertThat(inbox.count()).isEqualTo(1);
     }
 
     @Test
@@ -128,6 +168,11 @@ class SessionBusinessResultContractTest {
         for (int i = 0; i < 17; i++) tooMany.add(operation("op-" + i, "call-" + i, 1, "COMPLETED", i));
         Map<String, Object> projection = projection("AVAILABLE", null,
             object("COMPLETED", tooMany.toArray(Map[]::new)));
+        Map<String, Object> malformedTime = operation("op-time", "call-time", 1, "COMPLETED", 100);
+        malformedTime.put("result_returned_at_utc", "2026-11-18T01:02:03");
+        var malformedResult = ingest.ingest(completed("turn-invalid-time",
+            projection("AVAILABLE", null, object("COMPLETED", malformedTime))));
+        assertThat(malformedResult.outcome()).isEqualTo(SessionEventIngestOutcome.INVALID);
 
         assertThat(ingest.ingest(completed("turn-invalid", projection)).outcome())
             .isEqualTo(SessionEventIngestOutcome.INVALID);

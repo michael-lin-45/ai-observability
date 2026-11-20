@@ -3,6 +3,8 @@ package com.observability.ingest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -32,7 +34,8 @@ public final class BusinessResultProjectionValidator {
 
     private static final Set<String> TOP = Set.of("schema_version", "scope", "summary", "operations");
     private static final Set<String> OP = Set.of("operation_id", "tool_call_id", "attempt", "tool_name",
-            "outcome", "result_code", "code_source", "receipt_kind", "receipt", "confirmation_wait_ms", "confirmation_decision");
+            "outcome", "result_code", "code_source", "receipt_kind", "receipt", "confirmation_wait_ms",
+            "confirmation_decision", "result_returned_at_utc");
     private static final Set<String> OUTCOMES = Set.of("COMPLETED", "FAILED", "CANCELLED");
     private static final Set<String> SUMMARY = Set.of("COMPLETED", "FAILED", "CANCELLED", "MIXED");
     private static final Set<String> CODE_SOURCES = Set.of("TOOL_STATUS", "TOOL_CODE",
@@ -89,6 +92,14 @@ public final class BusinessResultProjectionValidator {
             canonical.put("outcome", outcome);
             canonical.put("result_code", resultCode);
             canonical.put("code_source", codeSource);
+            if (operation.containsKey("result_returned_at_utc")) {
+                String rawReturnedAt = text(operation.get("result_returned_at_utc"), 64, true);
+                try {
+                    canonical.put("result_returned_at_utc", Instant.parse(rawReturnedAt).toString());
+                } catch (DateTimeParseException invalidTimestamp) {
+                    throw invalid();
+                }
+            }
 
             if (operation.containsKey("confirmation_decision")) {
                 String decision = text(operation.get("confirmation_decision"), 32, true);

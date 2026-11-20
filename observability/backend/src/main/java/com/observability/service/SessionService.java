@@ -426,7 +426,8 @@ public class SessionService {
                             Map.entry("attempt", "attempt"), Map.entry("tool_name", "toolName"), Map.entry("outcome", "outcome"),
                             Map.entry("result_code", "resultCode"), Map.entry("code_source", "codeSource"),
                             Map.entry("confirmation_decision", "confirmationDecision"), Map.entry("confirmation_wait_ms", "confirmationWaitMs"),
-                            Map.entry("receipt_kind", "receiptKind")).entrySet()) {
+                            Map.entry("receipt_kind", "receiptKind"),
+                            Map.entry("result_returned_at_utc", "resultReturnedAtUtc")).entrySet()) {
                         if (raw.containsKey(field.getKey())) operation.put(field.getValue(), raw.get(field.getKey()));
                     }
                     if (raw.get("receipt") instanceof Map<?,?> receipt) {

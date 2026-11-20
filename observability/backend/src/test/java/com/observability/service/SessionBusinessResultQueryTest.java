@@ -30,9 +30,25 @@ class SessionBusinessResultQueryTest {
         assertThat(operation).containsEntry("operationId", "operation-a").containsEntry("toolCallId", "call-a")
                 .containsEntry("resultCode", "COMPLETED").containsEntry("codeSource", "TOOL_STATUS")
                 .containsEntry("confirmationDecision", "CONFIRMED");
+        assertThat(operation).doesNotContainKey("resultReturnedAtUtc");
         assertThat(map(operation.get("receipt")).get("balance")).isEqualTo(0);
         verify(facts).findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc("bank-a", "owner-a", "shared-sid");
         verify(facts, never()).findBySessionIdOrderBySequenceNoAsc(anyString());
+    }
+
+    @Test void queryExposesNormalizedResultReturnedAtUtc() throws Exception {
+        Map<String,Object> original = body();
+        var envelope = new LinkedHashMap<>(original);
+        var operation = new LinkedHashMap<>((Map<String,Object>)((List<?>)original.get("operations")).get(0));
+        operation.put("result_returned_at_utc", "2026-11-18T01:02:03.1200Z");
+        envelope.put("operations", List.of(operation));
+        setup("1.1", Map.of("business_result_state", "AVAILABLE", "business_result", envelope));
+
+        var result = map(firstTurn().get("businessResult"));
+        var actual = map(((List<?>)result.get("operations")).get(0));
+        assertThat(actual).containsEntry("operationId", "operation-a")
+                .containsEntry("attempt", 1)
+                .containsEntry("resultReturnedAtUtc", "2026-11-18T01:02:03.120Z");
     }
 
     @Test void partialResultsKeepTheirWaitingStateAndDoNotChangeTheRuntimeOutcome() throws Exception {

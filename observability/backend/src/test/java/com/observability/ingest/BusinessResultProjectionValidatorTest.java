@@ -27,7 +27,30 @@ class BusinessResultProjectionValidatorTest {
         assertThat(operations).hasSize(1);
         assertThat(operations.get(0)).containsEntry("operation_id", "op-1")
             .containsEntry("tool_call_id", "call-1").containsEntry("attempt", 1)
-            .containsEntry("code_source", "TOOL_STATUS");
+            .containsEntry("code_source", "TOOL_STATUS")
+            .doesNotContainKey("result_returned_at_utc");
+    }
+
+    @Test
+    void normalizesOptionalResultReturnedAtUtcAndRejectsMalformedValues() {
+        Map<String, Object> withTime = operation("op-1", "call-1", 1, "query_balance",
+            "DEMO_QUERY_RESULT", Map.of("balance", 1, "currency", "CNY"));
+        withTime.put("result_returned_at_utc", "2026-11-18T01:02:03.1200Z");
+        Map<String, Object> canonical = BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED", "operations", List.of(withTime)));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> operations = (List<Map<String, Object>>) canonical.get("operations");
+        assertThat(operations.get(0)).containsEntry("operation_id", "op-1")
+            .containsEntry("attempt", 1)
+            .containsEntry("result_returned_at_utc", "2026-11-18T01:02:03.120Z");
+
+        Map<String, Object> malformed = operation("op-2", "call-2", 1, "query_balance",
+            "DEMO_QUERY_RESULT", Map.of("balance", 1, "currency", "CNY"));
+        malformed.put("result_returned_at_utc", "2026-11-18T01:02:03");
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(malformed))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
     }
 
     @Test

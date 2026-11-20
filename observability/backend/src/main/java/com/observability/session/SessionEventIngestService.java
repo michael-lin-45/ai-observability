@@ -549,7 +549,13 @@ public class SessionEventIngestService {
 
     private String serializeProjection(SessionEventIngestRequest request) {
         try {
-            return objectMapper.writeValueAsString(maskProjection(request.safeProjection()));
+            Map<String, Object> projection = new LinkedHashMap<>(request.safeProjection());
+            Object businessResult = projection.get("business_result");
+            if (businessResult != null) {
+                projection.put("business_result",
+                        com.observability.ingest.BusinessResultProjectionValidator.validate(businessResult));
+            }
+            return objectMapper.writeValueAsString(maskProjection(projection));
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Safe projection cannot be serialized", exception);
         }
